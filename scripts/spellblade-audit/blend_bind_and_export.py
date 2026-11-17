@@ -21,5 +21,5 @@ for act in bpy.data.actions:
 print('TRACKS', len(ad.nla_tracks))
 bpy.ops.export_scene.gltf(filepath=out, export_format='GLB', export_animations=True, export_animation_mode='NLA_TRACKS',
                           export_skins=True, export_def_bones=False, export_force_sampling=True, export_frame_step=1,
-                          export_apply=False, export_yup=True, export_extras=False)
+                          export_apply=False, export_yup=True, export_extras=False, export_anim_slide_to_zero=True)
 print('EXPORTED', out)
