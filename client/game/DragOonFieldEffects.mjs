@@ -6,6 +6,7 @@ import { DRAG_OON_GEOMETRY, DRAG_OON_TUNING } from '../../shared/src/dragOonConf
 import { dragOonCannonRays } from '../../shared/sim/dragOonGeometry.mjs';
 import { findSwordWorldHit } from '../../shared/src/collision.mjs';
 import { puffTexture, windStreakTexture, starTexture } from './softTextures.mjs';
+import { loadDragOonDebrisKit } from '../worlds/DragOonRenderer.mjs';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -156,9 +157,16 @@ class InstancedParticlePool {
         this._quat.setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
         if (p.spin) this._quat.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), p.spin));
         this._scale.set(size, size, size);
-      } else if (p.orientMode === 'tumble') {
-        this._quat.setFromEuler(new THREE.Euler(p.spin * 1.3, p.spin * 0.9, p.spin * 1.7));
-        this._scale.set(size, size * 0.42, size * 0.78);
+      } else if (p.orientMode === 'tumble' || p.orientMode === 'prefab') {
+        const sr = p.spinRates ?? [1.3, 0.9, 1.7];
+        this._quat.setFromEuler(new THREE.Euler(p.spin * sr[0], p.spin * sr[1], p.spin * sr[2]));
+        if (p.orientMode === 'prefab') {
+          const shrink = frac > 0.78 ? Math.max(0.01, 1 - (frac - 0.78) / 0.22) : 1;
+          const ps = (p.size0 ?? 1) * shrink;
+          this._scale.set(ps, ps, ps);
+        } else {
+          this._scale.set(size, size * 0.42, size * 0.78);
+        }
       } else {
         if (cameraQuat) this._quat.copy(cameraQuat);
         else this._quat.identity();
@@ -169,16 +177,20 @@ class InstancedParticlePool {
       this._mat.compose(this._pos, this._quat, this._scale);
       this.mesh.setMatrixAt(i, this._mat);
 
-      if (p.color0 && p.color1) {
+      if (this.useUniformColor || p.orientMode === 'prefab') {
+        this._col.setRGB(1, 1, 1);
+      } else if (p.color0 && p.color1) {
         this._col.copy(p.color0).lerp(p.color1, frac);
       } else if (p.color0) {
         this._col.copy(p.color0);
       } else {
         this._col.setRGB(1, 0.5, 0.2);
       }
-      // Additive / faded instance brightness scales naturally cleanly via instanceColor!
-      const lum = (p.brightness ?? 1) * fade;
-      this._col.multiplyScalar(lum);
+      if (!this.useUniformColor && p.orientMode !== 'prefab') {
+        // Additive / faded instance brightness scales naturally cleanly via instanceColor!
+        const lum = (p.brightness ?? 1) * fade;
+        this._col.multiplyScalar(lum);
+      }
       this.mesh.setColorAt(i, this._col);
     }
     this.mesh.count = count;
@@ -253,9 +265,21 @@ export class DragOonFieldEffects {
     });
     this.sparkPool = new InstancedParticlePool(this.group, this.quadGeo, this.sparkMat, 220);
 
-    // 5. Authored iron debris shards (All Abort!, Rite, Fuel launch/slam clods)
+    // 5. Authored iron debris shards + V4.2 debris-kit prefabs (All Abort!, Rite, component destruction, clods)
     this.debrisMat = new THREE.MeshStandardMaterial({ color: 0x45494e, metalness: 0.72, roughness: 0.55 });
     this.debrisPool = new InstancedParticlePool(this.group, this.debrisGeo, this.debrisMat, 140);
+    this.disposed = false;
+    this.debrisKitPools = new Map();
+    loadDragOonDebrisKit()?.then((prefabs) => {
+      if (!prefabs || this.disposed) return;
+      for (const [name, { geometry, material }] of prefabs.entries()) {
+        const pool = new InstancedParticlePool(this.group, geometry, material, 24);
+        pool.useUniformColor = true;
+        pool.mesh.castShadow = true;
+        pool.mesh.receiveShadow = true;
+        this.debrisKitPools.set(name, pool);
+      }
+    });
 
     // 6. Ragged charcoal + glowing ember terrain scorches (Flight Like Hell suppression & Raze)
     this.scorchDecalMat = new THREE.MeshBasicMaterial({
@@ -332,11 +356,84 @@ export class DragOonFieldEffects {
     this._pendingEvents.push(event);
   }
 
+  #spawnDebrisKit(prefabName, opts) {
+    const pool = this.debrisKitPools.get(prefabName);
+    if (pool) {
+      pool.spawn({
+        ...opts,
+        orientMode: 'prefab',
+        spinRates: [0.8 + Math.random() * 0.9, 0.7 + Math.random() * 0.9, 0.9 + Math.random() * 1.1],
+      });
+      return true;
+    }
+    this.debrisPool.spawn({
+      ...opts,
+      orientMode: 'tumble',
+      color0: ELEMENT_COLORS.steel,
+      color1: ELEMENT_COLORS.smokeDark,
+      brightness: 0.85,
+    });
+    return false;
+  }
+
   #handleEvent(event, snapshot) {
     const camPos = this.camera?.position ?? null;
-    const pt = event.point ?? event.origin ?? null;
+    const mHost = event.machineId ? (snapshot?.machines?.find(x => x?.id === event.machineId)) : snapshot?.dragOon;
+    const pt = event.point ?? event.origin ?? (mHost ? { x: mHost.x ?? 0, y: mHost.y ?? 0, z: mHost.z ?? 0 } : null);
     const scale = this.#distScale(pt, camPos);
-    if (scale <= 0.01 && event.type !== 'dragOonDestroyed') return;
+    if (scale <= 0.01 && event.type !== 'dragOonDestroyed' && event.type !== 'dragOonComponentDestroyed') return;
+
+    if (event.type === 'dragOonComponentDestroyed' && pt) {
+      const cid = String(event.componentId || '');
+      let spawnPt = { x: pt.x, y: (pt.y ?? 0) + 0.9, z: pt.z };
+      let prefabs = ['Debris_DragonScale_Plate_Small', 'Debris_Sorcery_Shutter_Bent'];
+      if (cid.startsWith('Wheel_')) {
+        const w = DRAG_OON_GEOMETRY.wheels.find(x => x.id === cid);
+        if (w && mHost) {
+          const cy = Math.cos(mHost.heading ?? 0), sy = Math.sin(mHost.heading ?? 0);
+          spawnPt = {
+            x: (mHost.x ?? 0) + w.pivot[0] * cy + w.pivot[2] * sy,
+            y: (mHost.y ?? 0) + w.pivot[1],
+            z: (mHost.z ?? 0) - w.pivot[0] * sy + w.pivot[2] * cy,
+          };
+        }
+        prefabs = ['Debris_Wheel_Half_Broken', 'Debris_DragonScale_Plate_Small'];
+      } else if (cid === 'Cannons') {
+        if (mHost) {
+          const cy = Math.cos(mHost.heading ?? 0), sy = Math.sin(mHost.heading ?? 0);
+          spawnPt = {
+            x: (mHost.x ?? 0) - 2.3 * sy,
+            y: (mHost.y ?? 0) + 0.75,
+            z: (mHost.z ?? 0) - 2.3 * cy,
+          };
+        }
+        prefabs = ['Debris_Cannon_Shroud_Fragment', 'Debris_Steam_Manifold_Pipe', 'Debris_DragonScale_Plate_Small'];
+      } else if (cid === 'Drive') {
+        prefabs = ['Debris_Steam_Manifold_Pipe', 'Debris_DragonScale_Plate_Large', 'Debris_Sorcery_Shutter_Bent'];
+      }
+      for (let i = 0; i < prefabs.length + 2; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = 4.2 + Math.random() * 5.8;
+        this.#spawnDebrisKit(prefabs[i % prefabs.length], {
+          x: spawnPt.x + this.#jitter(0.35), y: spawnPt.y + 0.25, z: spawnPt.z + this.#jitter(0.35),
+          vx: Math.cos(ang) * spd, vy: 4.0 + Math.random() * 4.5, vz: Math.sin(ang) * spd,
+          gravity: 19, floorY: 0.14, bounce: 0.28,
+          spin: Math.random() * 6, spinVel: this.#jitter(9),
+          life: 1.9 + Math.random() * 0.8, age: 0, size0: 0.92 + Math.random() * 0.2,
+        });
+      }
+      this.glowPool.spawn({
+        x: spawnPt.x, y: spawnPt.y, z: spawnPt.z, vx: 0, vy: 0.6, vz: 0,
+        life: 0.28, age: 0, size0: 0.7, size1: 2.3,
+        color0: ELEMENT_COLORS.fireHot, color1: ELEMENT_COLORS.fire, brightness: 1.45,
+      });
+      this.smokePool.spawn({
+        x: spawnPt.x, y: spawnPt.y + 0.2, z: spawnPt.z, vx: this.#jitter(1), vy: 2.4, vz: this.#jitter(1),
+        drag: 1.4, life: 1.2, age: 0, size0: 0.8, size1: 2.6,
+        color0: ELEMENT_COLORS.smokeWarm, color1: ELEMENT_COLORS.smokeDark, brightness: 0.68, fadeIn: true,
+      });
+      return;
+    }
 
     if (event.type === 'dragOonLeapPhase' && pt) {
       const m = (snapshot?.machines?.find(x => x?.id === event.machineId)) || snapshot?.dragOon;
@@ -488,21 +585,28 @@ export class DragOonFieldEffects {
         });
       }
 
-      // Stage 3: Authored breakable-style metallic hull debris chunks
-      const fragCount = Math.round((isRite ? 32 : 18) * clamp(this.density, 0.5, 1.0));
+      // Stage 3: Authored V4.2 metallic hull, scale plate, wheel, shutter, cannon & manifold debris fragments
+      const kitNames = [
+        'Debris_DragonScale_Plate_Large',
+        'Debris_DragonScale_Plate_Small',
+        'Debris_Wheel_Half_Broken',
+        'Debris_Sorcery_Shutter_Bent',
+        'Debris_Cannon_Shroud_Fragment',
+        'Debris_Steam_Manifold_Pipe',
+      ];
+      const fragCount = Math.round((isRite ? 30 : 18) * clamp(this.density, 0.5, 1.0));
       for (let i = 0; i < fragCount; i++) {
-        const ang = Math.random() * Math.PI * 2;
-        const spd = (5.5 + Math.random() * 11) * scaleMult;
-        this.debrisPool.spawn({
-          x: pt.x + this.#jitter(1.4), y: (pt.y ?? 0) + 1.1 + Math.random() * 0.8, z: pt.z + this.#jitter(1.4),
+        const ang = (i / Math.max(1, fragCount)) * Math.PI * 2 + this.#jitter(0.35);
+        const spd = (5.5 + Math.random() * 11.5) * scaleMult;
+        this.#spawnDebrisKit(kitNames[i % kitNames.length], {
+          x: pt.x + this.#jitter(1.5), y: (pt.y ?? 0) + 1.1 + Math.random() * 0.9, z: pt.z + this.#jitter(1.5),
           vx: Math.cos(ang) * spd,
-          vy: 5.5 + Math.random() * 10 * scaleMult,
+          vy: 5.8 + Math.random() * 10.5 * scaleMult,
           vz: Math.sin(ang) * spd,
-          gravity: 20, floorY: 0.12, bounce: 0.25,
-          orientMode: 'tumble', spin: Math.random() * 6, spinVel: this.#jitter(10),
-          life: 1.6 + Math.random() * 0.8, age: 0,
-          size0: 0.85 + Math.random() * 0.55, size1: 0.2,
-          color0: ELEMENT_COLORS.steel, color1: ELEMENT_COLORS.smokeDark, brightness: 0.85,
+          gravity: 20, floorY: 0.14, bounce: 0.28,
+          spin: Math.random() * 6, spinVel: this.#jitter(10),
+          life: 2.1 + Math.random() * 1.0, age: 0,
+          size0: (0.85 + Math.random() * 0.45) * (isRite ? 1.12 : 1.0), size1: 0.2,
         });
       }
 
@@ -1183,10 +1287,17 @@ export class DragOonFieldEffects {
     this.sparkPool.step(safeDt, camQuat);
     this.debrisPool.step(safeDt, camQuat);
     this.scorchDecalPool.step(safeDt, camQuat);
+    for (const pool of this.debrisKitPools.values()) pool.step(safeDt, camQuat);
   }
 
   dispose() {
+    this.disposed = true;
     this.group.removeFromParent();
+    for (const pool of this.debrisKitPools.values()) {
+      pool.clear();
+      pool.mesh.geometry?.dispose?.();
+    }
+    this.debrisKitPools.clear();
     this.quadGeo.dispose();
     this.crossedStreakGeo.dispose();
     this.debrisGeo.dispose();

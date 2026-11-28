@@ -1,23 +1,78 @@
 import * as THREE from 'three';
-import { BI_BYE_OPERATOR_POSES as DATA } from './biByeOperatorPoses.mjs';
+import { DRAG_OON_POSES_EULER_DEG } from './dragOonCrewPoses.mjs';
 import { spellHandTurns } from './spellHand.mjs';
 
 const clean = (name) => name.replace(/[[\].:/]/g, '');
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const DEG = Math.PI / 180;
 const _axisX = new THREE.Vector3(1, 0, 0);
-const _axisY = new THREE.Vector3(0, 1, 0);
+const _axisTmp = new THREE.Vector3();
 const _qTmp = new THREE.Quaternion();
+const _qBlend = new THREE.Quaternion();
+const _eTmp = new THREE.Euler(0, 0, 0, 'XYZ');
 const _vA = new THREE.Vector3();
 const _vB = new THREE.Vector3();
 const _vC = new THREE.Vector3();
 const _openPalm = spellHandTurns({ palm: 0.9, spread: 0.7 });
 const _fistGrip = spellHandTurns({ fist: 1 });
 
+function poseEulerToBoneDeltaQuat(boneName, degTuple) {
+  const [rx, ry, rz] = degTuple;
+  // Neon's JSON Eulers follow DRAG-OON's +Z-forward right-handed rig frame; Spellblade's glTF bind frame faces -Z
+  // (Y-rotated 180 deg for axial spine/head bones, plus -180 deg X baked on thigh/shin bones).
+  if (boneName.startsWith('upper_arm') || boneName.startsWith('forearm') || boneName.startsWith('hand')) {
+    _eTmp.set(rx * DEG, ry * DEG, rz * DEG, 'XYZ');
+  } else if (boneName.startsWith('thigh') || boneName.startsWith('shin')) {
+    _eTmp.set(-rx * DEG, ry * DEG, rz * DEG, 'XYZ');
+  } else {
+    _eTmp.set(-rx * DEG, ry * DEG, -rz * DEG, 'XYZ');
+  }
+  return new THREE.Quaternion().setFromEuler(_eTmp);
+}
+
 /**
- * Braced interior seated pose for DRAG-OON operators and passengers (V4.1 cabin).
- * Keeps pelvis on the 1.06 m bench (with rig root shifted onto the 0.68 m deck),
- * tucks spine/helmet safely below the 2.38 m roof armor (<= 2.12 m), stows the sword inside,
- * and extends the sorcery forearm through open embrasures when a passenger casts.
+ * Resolve & compile V4.2 JSON pose tables into bone-name -> delta Quaternion maps.
+ */
+export const COMPILED_DRAG_OON_POSES = Object.freeze(
+  Object.fromEntries(
+    Object.entries(DRAG_OON_POSES_EULER_DEG).map(([poseName, bones]) => [
+      poseName,
+      Object.freeze(
+        Object.fromEntries(
+          Object.entries(bones).map(([boneName, tuple]) => [clean(boneName), poseEulerToBoneDeltaQuat(boneName, tuple)])
+        )
+      ),
+    ])
+  )
+);
+
+/**
+ * Apply a compiled V4.2 DRAG-OON pose idempotently relative to the skeleton's bind `rest` transforms.
+ * Never alters `pelvis.position` so the canonical [0, -1.0568, 0] root offset under `seat_*` is never duplicated.
+ */
+export function applyDragOonCompiledPose(bones, restMap, poseName, weight = 1) {
+  const table = COMPILED_DRAG_OON_POSES[poseName];
+  if (!table) return false;
+  const w = clamp(weight, 0, 1);
+  for (const [cleanName, deltaQ] of Object.entries(table)) {
+    const bone = bones.get(cleanName);
+    const rest = bone ? restMap.get(bone) : null;
+    if (!bone || !rest) continue;
+    _qTmp.copy(rest.q).multiply(deltaQ);
+    if (w >= 0.999) {
+      bone.quaternion.copy(_qTmp);
+    } else {
+      bone.quaternion.slerp(_qTmp, w);
+    }
+  }
+  return true;
+}
+
+/**
+ * Interior seated, casting, braced, and aisle-transition pose controller for DRAG-OON V4.2.
+ * Works directly on `spellblade.glb`'s 66-joint hierarchy with bind pelvis at +1.0568 m paired with
+ * the runtime [0, -1.0568, 0] root offset under `seat_*`, keeping all 5 occupants cleanly enclosed
+ * (helmet crown <= 2.16 m under 2.38 m interior ceiling) and restoring all bones + sword on evacuation.
  */
 export class DragOonOccupantPose {
   constructor(root, bones, siegeStow = null) {
@@ -26,12 +81,6 @@ export class DragOonOccupantPose {
     this.siegeStow = siegeStow;
     this.active = false;
     this.rest = new Map([...bones.values()].map((b) => [b, { p: b.position.clone(), q: b.quaternion.clone() }]));
-    this.wheelPose = new Map(
-      Object.entries(DATA.poses.wheel).map(([name, t]) => [
-        clean(name),
-        { p: new THREE.Vector3(...t.position), q: new THREE.Quaternion(...t.quaternion) },
-      ])
-    );
     this.sword = root.getObjectByName('HeroSword');
     this.castBlend = 0;
   }
@@ -46,63 +95,62 @@ export class DragOonOccupantPose {
       this.swordVisible = this.sword?.visible ?? true;
     }
 
-    // Apply fitted seated lower-body leg bend while lowering pelvis from 1.057m to 0.44m above floor (bench height)
-    for (const [name, xform] of this.wheelPose) {
-      const bone = this.bones.get(name);
-      if (!bone) continue;
-      bone.position.copy(xform.p);
-      bone.quaternion.copy(xform.q);
-      if (name === 'pelvis') {
-        // Sit snugly on the interior deck bench with pelvis at +0.28m so helmet crests never peek through upper armor slits.
-        bone.position.y = 0.28;
-      }
+    // Start from exact bind rest transforms every frame so repeated/blended updates stay idempotent
+    for (const [bone, t] of this.rest) {
+      bone.position.copy(t.p);
+      bone.quaternion.copy(t.q);
     }
 
-    // Subtle braced crouch lean so helmet crown never clears the 2.38m interior ceiling even during recoil/camp fire
-    const spine = this.bone('spine');
-    if (spine) spine.quaternion.multiply(_qTmp.setFromAxisAngle(_axisX, 0.30));
-    const chest = this.bone('chest');
-    if (chest) chest.quaternion.multiply(_qTmp.setFromAxisAngle(_axisX, 0.14));
-    const neck = this.bone('neck');
-    if (neck) neck.quaternion.multiply(_qTmp.setFromAxisAngle(_axisX, -0.16));
+    // Transition duck/sprint poses along the rear ramp / interior aisle (feet on aisle Y = 0.68 m)
+    if (ctx.transitionKind === 'board' || ctx.transitionKind === 'disembark') {
+      const tPose = ctx.transitionKind === 'disembark'
+        ? 'Emergency_Evacuation_Sprint'
+        : 'Boarding_Duck_And_Seat_Transition';
+      applyDragOonCompiledPose(this.bones, this.rest, tPose, 1);
+      if (this.sword) this.sword.visible = false;
+      this.root.updateWorldMatrix(true, true);
+      return;
+    }
+
+    const braced = Boolean(ctx.leaping || ctx.riteActive || ctx.campFire || ctx.sealed);
+    const isPax = ctx.role === 'passenger';
+    const canCastOut = Boolean(isPax && ctx.casting && !ctx.sealed && !ctx.riteActive);
+    this.castBlend += ((canCastOut ? 1 : 0) - this.castBlend) * clamp((dt || 1 / 60) * 14, 0, 1);
+
+    if (braced) {
+      applyDragOonCompiledPose(this.bones, this.rest, 'Bracing_FuelsTheLimit_And_RiteOfAscension', 1);
+    } else if (isPax) {
+      applyDragOonCompiledPose(this.bones, this.rest, 'Outward_Seated_Passenger', 1);
+      applyDragOonCompiledPose(this.bones, this.rest, 'Sword_Stowed_Seated', 1);
+      if (this.castBlend > 0.01) {
+        applyDragOonCompiledPose(this.bones, this.rest, 'Passenger_Aperture_Spellcast', this.castBlend);
+      }
+    } else {
+      applyDragOonCompiledPose(this.bones, this.rest, 'Braced_Seated_Operator', 1);
+      applyDragOonCompiledPose(this.bones, this.rest, 'Sword_Stowed_Seated', 1);
+    }
+
+    // Subtle head look vertical tracking while keeping crown safely under 2.38 m roof
     const head = this.bone('head');
     if (head) {
       const lookPitch = clamp(ctx.pitch ?? 0, -0.35, 0.35);
-      head.quaternion.multiply(_qTmp.setFromAxisAngle(_axisX, -0.12 - lookPitch * 0.35));
+      head.quaternion.multiply(_qBlend.setFromAxisAngle(_axisX, lookPitch * 0.35));
     }
 
-    // Stow sword cleanly inside the hull (reuse fitted stowed sword when available, else hide exterior blade)
+    // Stow HeroSword safely while inside the armored cabin so no blade protrudes through steel plates
     if (this.sword) this.sword.visible = false;
     if (this.siegeStow?.stowed) {
-      this.siegeStow.stowed.visible = true;
-    }
-
-    // Passenger casting extends left gauntlet toward embrasure aperture when unsealed; operator braces hands inside cabin
-    const canCastOut = Boolean(ctx.role === 'passenger' && ctx.casting && !ctx.sealed && !ctx.riteActive);
-    this.castBlend += ((canCastOut ? 1 : 0) - this.castBlend) * clamp((dt || 1 / 60) * 14, 0, 1);
-
-    // Tuck right sword arm safely across lap inside hull
-    const uaR = this.bone('upper_arm.R');
-    const faR = this.bone('forearm.R');
-    if (uaR) uaR.quaternion.multiply(_qTmp.setFromAxisAngle(_axisX, -0.35));
-    if (faR) faR.quaternion.multiply(_qTmp.setFromAxisAngle(_axisY, -0.25));
-
-    // Left sorcery arm: braced inside by default, reaches forward/outward into aperture on cast
-    const uaL = this.bone('upper_arm.L');
-    const faL = this.bone('forearm.L');
-    if (uaL && faL && this.castBlend < 0.05) {
-      uaL.quaternion.multiply(_qTmp.setFromAxisAngle(_axisX, -0.22));
+      this.siegeStow.stowed.visible = false;
     }
 
     const turns = this.castBlend > 0.25 ? _openPalm : _fistGrip;
     for (const t of turns) {
       const bone = this.bones.get(clean(t.bone));
-      if (bone) bone.quaternion.multiply(_qTmp.setFromAxisAngle(_axisX.fromArray(t.axis), t.angle));
+      if (bone) bone.quaternion.multiply(_qBlend.setFromAxisAngle(_axisTmp.fromArray(t.axis), t.angle));
     }
-    _axisX.set(1, 0, 0);
 
     this.root.updateWorldMatrix(true, true);
-    if (this.castBlend > 0.02 && ctx.apertureWorld) {
+    if (!braced && this.castBlend > 0.02 && ctx.apertureWorld) {
       this.#reachLeftArm(ctx.apertureWorld, this.castBlend);
     }
   }
@@ -118,7 +166,7 @@ export class DragOonOccupantPose {
     const wrist = c.getWorldPosition(_vC);
     const l1 = start.distanceTo(elbow);
     const l2 = elbow.distanceTo(wrist);
-    const goal = wrist.clone().lerp(targetWorld, weight);
+    const goal = wrist.clone().lerp(targetWorld, clamp(weight, 0, 0.85));
     const delta = goal.clone().sub(start);
     if (delta.lengthSq() < 1e-6) return;
     const axis = delta.clone().normalize();
@@ -154,7 +202,7 @@ export class DragOonOccupantPose {
       bone.position.copy(t.p);
       bone.quaternion.copy(t.q);
     }
-    if (this.sword) this.sword.visible = this.swordVisible;
+    if (this.sword) this.sword.visible = this.swordVisible ?? true;
     if (this.siegeStow?.stowed) this.siegeStow.stowed.visible = false;
     this.castBlend = 0;
     this.active = false;

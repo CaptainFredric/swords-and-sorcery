@@ -1,0 +1,91 @@
+// Embedded V4.2 crew station & skeletal pose definitions exported directly from
+// docs/assets/drag-oon-v4.2/drag_oon_v42_spellblade_crew_poses.json so browser,
+// esbuild HTML5 exports, and Node tests share a zero-fetch single source of truth.
+
+export const DRAG_OON_ROOT_OFFSET_UNDER_SEAT = -1.0568;
+
+export const DRAG_OON_CREW_STATIONS = Object.freeze({
+  seat_operator: Object.freeze({ localPos: Object.freeze([0.0, 1.06, 0.72]), yawDeg: 0.0, swordStow: Object.freeze([0.66, 1.14, 0.78]) }),
+  seat_passenger_L1: Object.freeze({ localPos: Object.freeze([0.96, 1.06, -0.25]), yawDeg: 75.0, fxSpellcast: Object.freeze([2.08, 1.7, -0.2]), swordStow: Object.freeze([1.3, 1.14, -0.67]) }),
+  seat_passenger_R1: Object.freeze({ localPos: Object.freeze([-0.96, 1.06, -0.25]), yawDeg: -75.0, fxSpellcast: Object.freeze([-2.08, 1.7, -0.2]), swordStow: Object.freeze([-1.3, 1.14, -0.67]) }),
+  seat_passenger_L2: Object.freeze({ localPos: Object.freeze([0.96, 1.06, -1.65]), yawDeg: 115.0, fxSpellcast: Object.freeze([2.08, 1.7, -1.7]), swordStow: Object.freeze([1.3, 1.14, -2.07]) }),
+  seat_passenger_R2: Object.freeze({ localPos: Object.freeze([-0.96, 1.06, -1.65]), yawDeg: -115.0, fxSpellcast: Object.freeze([-2.08, 1.7, -1.7]), swordStow: Object.freeze([-1.3, 1.14, -2.07]) }),
+});
+
+export const DRAG_OON_POSES_EULER_DEG = Object.freeze({
+  Braced_Seated_Operator: Object.freeze({
+    spine: Object.freeze([8.0, 0.0, 0.0]),
+    chest: Object.freeze([6.0, 0.0, 0.0]),
+    neck: Object.freeze([-6.0, 0.0, 0.0]),
+    'upper_arm.L': Object.freeze([42.0, 8.0, 12.0]),
+    'forearm.L': Object.freeze([-36.0, 0.0, 0.0]),
+    'upper_arm.R': Object.freeze([42.0, -8.0, -12.0]),
+    'forearm.R': Object.freeze([-36.0, 0.0, 0.0]),
+    'thigh.L': Object.freeze([-84.0, 6.0, 0.0]),
+    'shin.L': Object.freeze([86.0, 0.0, 0.0]),
+    'thigh.R': Object.freeze([-84.0, -6.0, 0.0]),
+    'shin.R': Object.freeze([86.0, 0.0, 0.0]),
+  }),
+  Outward_Seated_Passenger: Object.freeze({
+    spine: Object.freeze([10.0, 0.0, 0.0]),
+    chest: Object.freeze([6.0, 0.0, 0.0]),
+    neck: Object.freeze([-8.0, 0.0, 0.0]),
+    'upper_arm.L': Object.freeze([28.0, 10.0, 14.0]),
+    'forearm.L': Object.freeze([-48.0, 0.0, 0.0]),
+    'upper_arm.R': Object.freeze([28.0, -10.0, -14.0]),
+    'forearm.R': Object.freeze([-48.0, 0.0, 0.0]),
+    'thigh.L': Object.freeze([-86.0, 8.0, 0.0]),
+    'shin.L': Object.freeze([92.0, 0.0, 0.0]),
+    'thigh.R': Object.freeze([-86.0, -8.0, 0.0]),
+    'shin.R': Object.freeze([92.0, 0.0, 0.0]),
+  }),
+  Passenger_Aperture_Spellcast: Object.freeze({
+    spine: Object.freeze([14.0, -8.0, 0.0]),
+    chest: Object.freeze([8.0, -10.0, 0.0]),
+    neck: Object.freeze([-10.0, 12.0, 0.0]),
+    'upper_arm.L': Object.freeze([74.0, 6.0, 8.0]),
+    'forearm.L': Object.freeze([-12.0, 0.0, 0.0]),
+    'hand.L': Object.freeze([-15.0, 0.0, 0.0]),
+    'upper_arm.R': Object.freeze([22.0, -14.0, -18.0]),
+    'forearm.R': Object.freeze([-62.0, 0.0, 0.0]),
+    'thigh.L': Object.freeze([-86.0, 8.0, 0.0]),
+    'shin.L': Object.freeze([92.0, 0.0, 0.0]),
+    'thigh.R': Object.freeze([-86.0, -8.0, 0.0]),
+    'shin.R': Object.freeze([92.0, 0.0, 0.0]),
+  }),
+  Sword_Stowed_Seated: Object.freeze({
+    'upper_arm.R': Object.freeze([18.0, -24.0, -20.0]),
+    'forearm.R': Object.freeze([-54.0, 0.0, 0.0]),
+  }),
+  Boarding_Duck_And_Seat_Transition: Object.freeze({
+    spine: Object.freeze([26.0, 0.0, 0.0]),
+    chest: Object.freeze([14.0, 0.0, 0.0]),
+    neck: Object.freeze([-22.0, 0.0, 0.0]),
+    'thigh.L': Object.freeze([-32.0, 0.0, 0.0]),
+    'shin.L': Object.freeze([42.0, 0.0, 0.0]),
+    'thigh.R': Object.freeze([-32.0, 0.0, 0.0]),
+    'shin.R': Object.freeze([42.0, 0.0, 0.0]),
+  }),
+  Emergency_Evacuation_Sprint: Object.freeze({
+    spine: Object.freeze([30.0, 0.0, 0.0]),
+    chest: Object.freeze([16.0, 0.0, 0.0]),
+    neck: Object.freeze([-24.0, 0.0, 0.0]),
+    'thigh.L': Object.freeze([-40.0, 0.0, 0.0]),
+    'shin.L': Object.freeze([48.0, 0.0, 0.0]),
+    'thigh.R': Object.freeze([-40.0, 0.0, 0.0]),
+    'shin.R': Object.freeze([48.0, 0.0, 0.0]),
+  }),
+  Bracing_FuelsTheLimit_And_RiteOfAscension: Object.freeze({
+    spine: Object.freeze([28.0, 0.0, 0.0]),
+    chest: Object.freeze([18.0, 0.0, 0.0]),
+    neck: Object.freeze([12.0, 0.0, 0.0]),
+    'upper_arm.L': Object.freeze([52.0, 22.0, 18.0]),
+    'forearm.L': Object.freeze([-78.0, 0.0, 0.0]),
+    'upper_arm.R': Object.freeze([52.0, -22.0, -18.0]),
+    'forearm.R': Object.freeze([-78.0, 0.0, 0.0]),
+    'thigh.L': Object.freeze([-90.0, 6.0, 0.0]),
+    'shin.L': Object.freeze([96.0, 0.0, 0.0]),
+    'thigh.R': Object.freeze([-90.0, -6.0, 0.0]),
+    'shin.R': Object.freeze([96.0, 0.0, 0.0]),
+  }),
+});

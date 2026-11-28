@@ -2993,8 +2993,8 @@ function updateSiegeWorkshopStageUI(status) {
       statusBox.hidden = false;
       if (statusText) {
         statusText.textContent = status.firstFrameReady
-          ? 'Experimental prototype · V4.1 production 3D model'
-          : (status.loadState === 'error' ? 'Experimental fallback geometry · V4.1 model failed to load' : 'Loading V4.1 DRAG-OON 3D model…');
+          ? 'Experimental prototype · V4.2 production 3D model'
+          : (status.loadState === 'error' ? 'Experimental fallback geometry · V4.2 model failed to load' : 'Loading V4.2 DRAG-OON 3D model…');
       }
       if (retryBtn) retryBtn.hidden = status.loadState !== 'error';
     }

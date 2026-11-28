@@ -944,8 +944,8 @@ export class RemotePlayers {
     };
     if(pb.alive&&pb.operatingRamId)Object.assign(plan,{ramMounted:true,clip:'Idle',time:0,layers:null,concurrent:null});
     if(pb.alive&&pb.operatingBallistaId)Object.assign(plan,{mounted:true,clip:'Idle',time:0,layers:null,concurrent:null});
-    if(pb.alive&&(pb.operatingDragOonId||pb.aboardDragOonId)){
-      const dragId = pb.operatingDragOonId || pb.aboardDragOonId;
+    if (pb.alive && (pb.operatingDragOonId || pb.aboardDragOonId || pb.dragOonTransition)) {
+      const dragId = pb.operatingDragOonId || pb.aboardDragOonId || pb.dragOonTransition?.machineId;
       const dragM = (this.latestSnapshot?.machines?.find(m => m?.id === dragId)) || this.latestSnapshot?.dragOon;
       const casting = Boolean(state === 'cast' || (pb.castEndsAt ?? 0) > serverNow);
       Object.assign(plan, {
@@ -959,7 +959,10 @@ export class RemotePlayers {
           casting,
           pitch: pb.pitch ?? 0,
           sealed: Boolean(dragM?.campFire?.sealed),
+          campFire: Boolean(dragM?.campFire?.active),
+          leaping: Boolean(dragM?.leap?.phase === 'airborne' || dragM?.leap?.phase === 'prep'),
           riteActive: Boolean(dragM?.rite?.active),
+          transitionKind: pb.dragOonTransition?.kind ?? null,
         },
       });
     }

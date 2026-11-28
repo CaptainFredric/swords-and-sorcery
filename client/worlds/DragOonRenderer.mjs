@@ -1,5 +1,5 @@
-// Production V4.1 renderer for DRAG-OON (master & LOD GLBs, isolated per-instance thermal materials,
-// 4-layer Comp_* animation composition, procedural wheel/cannon articulation, and node/camera queries).
+// Production V4.2 renderer for DRAG-OON (master & LOD GLBs, debris kit preloader, isolated per-instance
+// thermal materials, 4-layer Comp_* animation composition, procedural wheel/cannon articulation, and node queries).
 // Procedural geometry is retained strictly as a temporary loading / dev-failure fallback.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -9,8 +9,9 @@ import { MachineAnimationComposition } from './MachineAnimationComposition.mjs';
 import { DRAG_OON_GEOMETRY, DRAG_OON_TUNING } from '../../shared/src/dragOonConfig.mjs';
 
 export const DRAG_OON_ASSETS = Object.freeze({
-  master: '/client/assets/props/drag-oon/drag-oon-v4.1-master.glb?v=37d639e6f3eef173',
-  lod: '/client/assets/props/drag-oon/drag-oon-v4.1-lod.glb?v=97937f893fda463e',
+  master: '/client/assets/props/drag-oon/drag-oon-v4.2-master.glb?v=8c7c4dbbf08e4f86',
+  lod: '/client/assets/props/drag-oon/drag-oon-v4.2-lod.glb?v=6e810d89c94cac8e',
+  debrisKit: '/client/assets/props/drag-oon/drag-oon-v4.2-debris-kit.glb?v=6aa8116ce52c611b',
 });
 
 const LOD_SWITCH_OUT_DIST = 36;
@@ -45,13 +46,39 @@ export function loadDragOonAsset(variant = 'master') {
     const promise = loader.loadAsync(appUrl(DRAG_OON_ASSETS[key]))
       .then((gltf) => ({ variant: key, scene: gltf.scene, animations: gltf.animations ?? [] }))
       .catch((err) => {
-        console.warn(`DRAG-OON V4.1 ${key} GLB failed to load; keeping fallback`, err);
+        console.warn(`DRAG-OON V4.2 ${key} GLB failed to load; keeping fallback`, err);
         ASSET_CACHE.delete(key);
         return null;
       });
     ASSET_CACHE.set(key, promise);
   }
   return ASSET_CACHE.get(key);
+}
+
+export function loadDragOonDebrisKit() {
+  if (!ASSET_CACHE.has('debrisKit')) {
+    const loader = new GLTFLoader();
+    const promise = loader.loadAsync(appUrl(DRAG_OON_ASSETS.debrisKit))
+      .then((gltf) => {
+        const prefabs = new Map();
+        gltf.scene.traverse((n) => {
+          if (!n.isMesh || !n.geometry) return;
+          const key = n.parent?.name?.startsWith('Debris_') ? n.parent.name : n.name.replace(/_Mesh$/, '');
+          if (!key.startsWith('Debris_')) return;
+          const geo = n.geometry.clone();
+          geo.computeBoundingSphere();
+          prefabs.set(key, { geometry: geo, material: n.material });
+        });
+        return prefabs;
+      })
+      .catch((err) => {
+        console.warn('DRAG-OON V4.2 debris kit GLB failed to load; falling back to iron chunks', err);
+        ASSET_CACHE.delete('debrisKit');
+        return null;
+      });
+    ASSET_CACHE.set('debrisKit', promise);
+  }
+  return ASSET_CACHE.get('debrisKit');
 }
 
 function setEmissiveGlow(mat, baseHex, glowHex, intensity) {
@@ -205,7 +232,7 @@ export class DragOonRenderer {
   #buildProductionInstance(asset) {
     // Rotate GLB +Z forward into Castleward's -Z forward vehicle local frame.
     const wrapper = everywhere(new THREE.Group());
-    wrapper.name = `DragOonV41_${asset.variant}`;
+    wrapper.name = `DragOonV42_${asset.variant}`;
     const model = asset.scene.clone(true);
     model.rotation.y = Math.PI;
     wrapper.add(model);

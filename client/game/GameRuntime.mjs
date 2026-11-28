@@ -4850,8 +4850,9 @@ export class GameRuntime {
                 : ([[ -0.96, 1.06, 0.25 ], [ 0.96, 1.06, 0.25 ], [ -0.96, 1.06, 1.65 ], [ 0.96, 1.06, 1.65 ]][stationIndex ?? 0] || [0, 1.06, 0.25]);
               seatOut.set(localSeat[0], localSeat[1] + (role === 'passenger' ? settleY : 0), localSeat[2]).applyQuaternion(chassisQuat).add(entry.renderer.root.position);
             }
-            // Offset -0.38m down along chassis Y so the seated Spellblade rig floor sits on the 0.68m deck and pelvis rests on the 1.06m seat
-            rig.root.position.copy(seatOut).addScaledVector(chassisUp, -0.38);
+            // Canonical V4.2 placement: seat_* anchors pelvis at Y=+1.06 m; Spellblade root sits at boot soles
+            // with bind pelvis at Y=+1.0568 m, so apply exact [0, -1.0568, 0] offset along chassis up.
+            rig.root.position.copy(seatOut).addScaledVector(chassisUp, -1.0568);
 
             let localYaw = 0;
             let apertureWorld = null;
@@ -4877,6 +4878,8 @@ export class GameRuntime {
               casting,
               pitch: playerRecord?.pitch ?? 0,
               sealed: Boolean(machineState.campFire?.sealed),
+              campFire: Boolean(machineState.campFire?.active),
+              leaping: Boolean(machineState.leap?.phase === 'airborne' || machineState.leap?.phase === 'prep'),
               riteActive: Boolean(machineState.rite?.active),
               apertureWorld,
             }, dt);
@@ -4897,16 +4900,20 @@ export class GameRuntime {
             placeSeatedRig(paxRig, paxPlayer, 'passenger', i);
           }
 
-          // Smooth aisle walk during cooperative boarding/evacuation transitions
+          // Smooth aisle walk along V4.2 entry_rear -> aisle_rear -> aisle_mid -> aisle_front -> seat_*
           for (const tr of machineState.crewTransitions ?? []) {
             const trRig = tr.playerId === this.localAuth?.id ? this.remotePlayers.self : this.remotePlayers.rigs.get(tr.playerId);
             if (!trRig?.root?.visible) continue;
             const total = Math.max(0.2, (tr.endsAt ?? 0) - (tr.startedAt ?? 0));
             const rawFrac = Math.max(0, Math.min(1, (this.socket.serverNow() - (tr.startedAt ?? 0)) / total));
             const frac = tr.kind === 'disembark' ? 1 - rawFrac : rawFrac;
-            const aislePt = new THREE.Vector3(0, frac < 0.25 ? 0.1 + frac * 2.2 : 0.68 + settleY, 3.85 - frac * 3.8).applyQuaternion(chassisQuat).add(entry.renderer.root.position);
+            const aisleZ = 3.85 - frac * 3.8;
+            const aisleY = frac < 0.25 ? 0.1 + frac * 2.32 : 0.68 + settleY;
+            const aislePt = new THREE.Vector3(0, aisleY, aisleZ).applyQuaternion(chassisQuat).add(entry.renderer.root.position);
             trRig.root.position.copy(aislePt);
-            trRig.root.quaternion.copy(chassisQuat);
+            const qWalkYaw = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), tr.kind === 'disembark' ? Math.PI : 0);
+            trRig.root.quaternion.copy(chassisQuat).multiply(qWalkYaw);
+            trRig.visualInstance?.animator?.dragOonPose?.apply?.({ transitionKind: tr.kind }, dt);
           }
         }
       }
