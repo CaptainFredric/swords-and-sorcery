@@ -75,6 +75,10 @@ test('Multiplayer WebSocket crew executes Burning Brotherhood, Camp+Steam, Brimm
   await countdownP;
   room.countdownEndsAt = game.now() - 0.01;
   await cOp.next('snapshot', s => s.roomState === 'PLAYING');
+  // Remove auto-provisioned team-fill bots so only the 4 controlled WebSocket clients compete deterministically
+  for (const [pid, pl] of room.players) {
+    if (pl.actorKind === 'bot') room.players.delete(pid);
+  }
 
   // Stage 1: Verify Desolation Spray + Camp Fire + Steam the Team across WebSocket crew
   const dCamp = createDragOon({ id: 'drag-net-camp', x: 0, y: 0, z: 0, heading: 0, team: TEAMS.ATTACKERS, skill: { id: 'campFire', phase: 'idle', readyAt: 0 } });
