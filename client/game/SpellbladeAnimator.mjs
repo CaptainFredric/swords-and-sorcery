@@ -541,7 +541,8 @@ export class SpellbladeAnimator {
       if (!this.dragOonPose?.active) this.reset();
       this.dragOonPose ??= new DragOonOccupantPose(this.root, this.bones, this.siege);
       this.dragOonPose.apply(plan.dragOonSeated, dt);
-      this.#applyCharacter({ pinned: true });
+      // Do NOT run ordinary idle/turn/crouch character overrides or free-hanging cloth inside
+      // DRAG-OON's tight 5.4-6.5 cm interior corridor; keep pauldrons tracked only.
       this.#followPauldrons();
       this.onPose?.(plan);
       return true;
@@ -746,6 +747,7 @@ export class SpellbladeAnimator {
 
   /** Fully reset all touched bones, compositional tracks, fading actions, and mixer channels to clean baseline. */
   reset() {
+    this.dragOonPose?.release?.();
     this.#restoreCharacter();
     this.#restoreTouched();
     if (this.composing) {

@@ -19,10 +19,10 @@ const _fistGrip = spellHandTurns({ fist: 1 });
 function poseEulerToBoneDeltaQuat(boneName, degTuple) {
   const [rx, ry, rz] = degTuple;
   // Neon's JSON Eulers follow DRAG-OON's +Z-forward right-handed rig frame; Spellblade's glTF bind frame faces -Z
-  // (Y-rotated 180 deg for axial spine/head bones, plus -180 deg X baked on thigh/shin bones).
+  // (Y-rotated 180 deg for axial spine/head bones, plus -180 deg X baked on thigh/shin/tabard flap bones).
   if (boneName.startsWith('upper_arm') || boneName.startsWith('forearm') || boneName.startsWith('hand')) {
     _eTmp.set(rx * DEG, ry * DEG, rz * DEG, 'XYZ');
-  } else if (boneName.startsWith('thigh') || boneName.startsWith('shin')) {
+  } else if (boneName.startsWith('thigh') || boneName.startsWith('shin') || boneName.startsWith('tabard')) {
     _eTmp.set(-rx * DEG, ry * DEG, rz * DEG, 'XYZ');
   } else {
     _eTmp.set(-rx * DEG, ry * DEG, -rz * DEG, 'XYZ');
@@ -107,14 +107,17 @@ export class DragOonOccupantPose {
         ? 'Emergency_Evacuation_Sprint'
         : 'Boarding_Duck_And_Seat_Transition';
       applyDragOonCompiledPose(this.bones, this.rest, tPose, 1);
+      const pelvis = this.bone('pelvis');
+      if (pelvis) pelvis.position.y -= 0.32;
       if (this.sword) this.sword.visible = false;
       this.root.updateWorldMatrix(true, true);
       return;
     }
 
-    const braced = Boolean(ctx.leaping || ctx.riteActive || ctx.campFire || ctx.sealed);
+    const braced = Boolean(ctx.leaping || ctx.riteActive);
     const isPax = ctx.role === 'passenger';
-    const canCastOut = Boolean(isPax && ctx.casting && !ctx.sealed && !ctx.riteActive);
+    const shutterOpen = ctx.shutterOpen !== false && !ctx.sealed && !ctx.campFire && !ctx.riteActive;
+    const canCastOut = Boolean(isPax && ctx.casting && shutterOpen);
     this.castBlend += ((canCastOut ? 1 : 0) - this.castBlend) * clamp((dt || 1 / 60) * 14, 0, 1);
 
     if (braced) {
@@ -130,11 +133,11 @@ export class DragOonOccupantPose {
       applyDragOonCompiledPose(this.bones, this.rest, 'Sword_Stowed_Seated', 1);
     }
 
-    // Subtle head look vertical tracking while keeping crown safely under 2.38 m roof
+    // Subtle head look vertical tracking clamped tightly so helmet crown stays strictly below ceiling
     const head = this.bone('head');
-    if (head) {
-      const lookPitch = clamp(ctx.pitch ?? 0, -0.35, 0.35);
-      head.quaternion.multiply(_qBlend.setFromAxisAngle(_axisX, lookPitch * 0.35));
+    if (head && !braced) {
+      const lookPitch = clamp(ctx.pitch ?? 0, -0.25, 0.25);
+      head.quaternion.multiply(_qBlend.setFromAxisAngle(_axisX, lookPitch * 0.25));
     }
 
     // Stow HeroSword safely while inside the armored cabin so no blade protrudes through steel plates
@@ -150,7 +153,7 @@ export class DragOonOccupantPose {
     }
 
     this.root.updateWorldMatrix(true, true);
-    if (!braced && this.castBlend > 0.02 && ctx.apertureWorld) {
+    if (!braced && shutterOpen && this.castBlend > 0.02 && ctx.apertureWorld) {
       this.#reachLeftArm(ctx.apertureWorld, this.castBlend);
     }
   }

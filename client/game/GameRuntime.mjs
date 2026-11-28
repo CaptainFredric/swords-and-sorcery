@@ -24,6 +24,7 @@ import {soFistFrame,SO_FIST_STATION} from '../../shared/sim/soFistGeometry.mjs';
 import { playerMovementWorld } from '../../shared/sim/playerMovementWorld.mjs';
 import {ramCameraFollow,ramCameraOrbit,ramSightPoint} from './ramCamera.mjs';
 import { dragOonCameraTarget } from './dragOonCamera.mjs';
+import { DRAG_OON_VERIFIED_SEAT_OFFSETS } from './dragOonCrewPoses.mjs';
 import {soFistOperator} from '../../shared/sim/soFistication.mjs';
 import { gestureMachines } from './spellbladeGestures.mjs';
 import { boxWorld } from '../../shared/src/orientedBox.mjs';
@@ -4832,55 +4833,86 @@ export class GameRuntime {
           }
         } else if (entry.type === 'dragoon') {
           const seatOut = new THREE.Vector3();
+          const seatQuat = new THREE.Quaternion();
           const apOut = new THREE.Vector3();
           const chassisQuat = new THREE.Quaternion().setFromEuler(
             new THREE.Euler(machineState.chassisPitch ?? 0, machineState.heading ?? 0, machineState.chassisRoll ?? 0, 'YXZ')
           );
-          const chassisUp = new THREE.Vector3(0, 1, 0).applyQuaternion(chassisQuat);
           const settleY = machineState.campFire?.settled ? -0.195 : 0;
           const placeSeatedRig = (rig, playerRecord, role, stationIndex) => {
-            if (!rig?.root?.visible) return;
+            if (!rig?.root?.visible || !playerRecord?.alive) {
+              rig?.visualInstance?.animator?.dragOonPose?.release?.();
+              return;
+            }
             const stIds = ['L1', 'R1', 'L2', 'R2'];
             const stId = stIds[stationIndex ?? 0] ?? 'L1';
             const seatNodeName = role === 'operator' ? 'seat_operator' : `seat_passenger_${stId}`;
-            const hasGlbSeat = Boolean(entry.renderer.getNodeWorldPosition?.(seatNodeName, seatOut));
-            if (!hasGlbSeat) {
+            const sealed = Boolean(machineState.campFire?.sealed);
+            const campFire = Boolean(machineState.campFire?.active);
+            const leaping = Boolean(machineState.leap?.phase === 'airborne' || machineState.leap?.phase === 'prep');
+            const riteActive = Boolean(machineState.rite?.active);
+            const braced = leaping || riteActive;
+            const shutterOpen = role === 'passenger'
+              && !sealed && !campFire && !riteActive
+              && (entry.renderer.isShutterOpen ? entry.renderer.isShutterOpen(stationIndex ?? 0) : true);
+            const casting = Boolean(shutterOpen && (playerRecord?.castEndsAt ?? 0) > this.socket.serverNow());
+
+            // Select exact Neon-verified seat-local root offset without duplicating offsets inside bone transforms
+            let seatOffset;
+            if (braced) {
+              seatOffset = DRAG_OON_VERIFIED_SEAT_OFFSETS.Bracing_FuelsTheLimit_And_RiteOfAscension;
+            } else if (role === 'operator') {
+              seatOffset = DRAG_OON_VERIFIED_SEAT_OFFSETS.Braced_Seated_Operator;
+            } else {
+              const base = DRAG_OON_VERIFIED_SEAT_OFFSETS.Outward_Seated_Passenger;
+              const castOff = DRAG_OON_VERIFIED_SEAT_OFFSETS.Passenger_Aperture_Spellcast;
+              const castW = rig.visualInstance?.animator?.dragOonPose?.castBlend ?? (casting ? 1 : 0);
+              seatOffset = [
+                base[0] + (castOff[0] - base[0]) * castW,
+                base[1] + (castOff[1] - base[1]) * castW,
+                base[2] + (castOff[2] - base[2]) * castW,
+              ];
+            }
+
+            const hasGlbTransform = Boolean(entry.renderer.getSeatWorldTransform?.(seatNodeName, seatOffset, seatOut, seatQuat));
+            if (hasGlbTransform) {
+              rig.root.position.copy(seatOut);
+              rig.root.quaternion.copy(seatQuat);
+            } else {
+              // Procedural fallback transform inheriting chassis pitch, roll, heading, and Camp Fire suspension
               const localSeat = role === 'operator'
                 ? [0, 1.06 + settleY, -0.72]
                 : ([[ -0.96, 1.06, 0.25 ], [ 0.96, 1.06, 0.25 ], [ -0.96, 1.06, 1.65 ], [ 0.96, 1.06, 1.65 ]][stationIndex ?? 0] || [0, 1.06, 0.25]);
-              seatOut.set(localSeat[0], localSeat[1] + (role === 'passenger' ? settleY : 0), localSeat[2]).applyQuaternion(chassisQuat).add(entry.renderer.root.position);
+              const yawRad = role === 'operator' ? 0 : ([75, -75, 115, -115][stationIndex ?? 0] * Math.PI) / 180;
+              // Rotate seatOffset from GLB seat local (+Z outward) by model.rotation.y=PI + yawRad into chassis local
+              const qSeatLocal = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI + yawRad);
+              const offVec = new THREE.Vector3(...seatOffset).applyQuaternion(qSeatLocal);
+              seatOut.set(localSeat[0], localSeat[1] + settleY, localSeat[2]).add(offVec).applyQuaternion(chassisQuat).add(entry.renderer.root.position);
+              const qFace = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yawRad);
+              rig.root.position.copy(seatOut);
+              rig.root.quaternion.copy(chassisQuat).multiply(qFace);
             }
-            // Canonical V4.2 placement: seat_* anchors pelvis at Y=+1.06 m; Spellblade root sits at boot soles
-            // with bind pelvis at Y=+1.0568 m, so apply exact [0, -1.0568, 0] offset along chassis up.
-            rig.root.position.copy(seatOut).addScaledVector(chassisUp, -1.0568);
 
-            let localYaw = 0;
             let apertureWorld = null;
-            if (role === 'passenger') {
+            if (role === 'passenger' && shutterOpen) {
               const hasAp = Boolean(entry.renderer.getNodeWorldPosition?.(`fx_spellcast_${stId}`, apOut));
               if (!hasAp) {
                 const stFallback = [[-2.08, 1.7, 0.2], [2.08, 1.7, 0.2], [-2.08, 1.7, 1.7], [2.08, 1.7, 1.7]][stationIndex ?? 0];
                 apOut.set(stFallback[0], stFallback[1] + settleY, stFallback[2]).applyQuaternion(chassisQuat).add(entry.renderer.root.position);
               }
               apertureWorld = apOut.clone();
-              // Compute outward yaw in chassis local space so occupant faces outward into the embrasure cleanly
-              const localDelta = apertureWorld.clone().sub(seatOut).applyQuaternion(chassisQuat.clone().invert());
-              localYaw = Math.atan2(-localDelta.x, -localDelta.z);
             }
 
-            const qLocal = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), localYaw);
-            rig.root.quaternion.copy(chassisQuat).multiply(qLocal);
-
-            const casting = Boolean((playerRecord?.castEndsAt ?? 0) > this.socket.serverNow());
             rig.visualInstance?.animator?.dragOonPose?.apply?.({
               role,
               station: stationIndex ?? 0,
               casting,
+              shutterOpen,
               pitch: playerRecord?.pitch ?? 0,
-              sealed: Boolean(machineState.campFire?.sealed),
-              campFire: Boolean(machineState.campFire?.active),
-              leaping: Boolean(machineState.leap?.phase === 'airborne' || machineState.leap?.phase === 'prep'),
-              riteActive: Boolean(machineState.rite?.active),
+              sealed,
+              campFire,
+              leaping,
+              riteActive,
               apertureWorld,
             }, dt);
           };
@@ -4907,10 +4939,17 @@ export class GameRuntime {
             const total = Math.max(0.2, (tr.endsAt ?? 0) - (tr.startedAt ?? 0));
             const rawFrac = Math.max(0, Math.min(1, (this.socket.serverNow() - (tr.startedAt ?? 0)) / total));
             const frac = tr.kind === 'disembark' ? 1 - rawFrac : rawFrac;
-            const aisleZ = 3.85 - frac * 3.8;
-            const aisleY = frac < 0.25 ? 0.1 + frac * 2.32 : 0.68 + settleY;
-            const aislePt = new THREE.Vector3(0, aisleY, aisleZ).applyQuaternion(chassisQuat).add(entry.renderer.root.position);
-            trRig.root.position.copy(aislePt);
+            const pEntry = entry.renderer.getNodeWorldPosition?.('entry_rear', new THREE.Vector3());
+            const pAisleR = entry.renderer.getNodeWorldPosition?.('aisle_rear', new THREE.Vector3());
+            const pAisleF = entry.renderer.getNodeWorldPosition?.('aisle_front', new THREE.Vector3());
+            if (pEntry && pAisleR && pAisleF) {
+              if (frac < 0.35) trRig.root.position.lerpVectors(pEntry, pAisleR, frac / 0.35);
+              else trRig.root.position.lerpVectors(pAisleR, pAisleF, (frac - 0.35) / 0.65);
+            } else {
+              const aisleZ = 3.85 - frac * 3.8;
+              const aisleY = frac < 0.25 ? 0.1 + frac * 2.32 : 0.68 + settleY;
+              trRig.root.position.set(0, aisleY, aisleZ).applyQuaternion(chassisQuat).add(entry.renderer.root.position);
+            }
             const qWalkYaw = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), tr.kind === 'disembark' ? Math.PI : 0);
             trRig.root.quaternion.copy(chassisQuat).multiply(qWalkYaw);
             trRig.visualInstance?.animator?.dragOonPose?.apply?.({ transitionKind: tr.kind }, dt);

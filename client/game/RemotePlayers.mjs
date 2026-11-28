@@ -1034,10 +1034,10 @@ export class RemotePlayers {
           d.vortexBladeYaw = (d.vortexBladeYaw ?? measured) + off * Math.min(1, dt * 10);
         }
       }
-      // badly off balance: the whole knight sways as he fights to keep his feet (never his aim); dizzy after a
-      // Vortex, he rocks more slowly, and it settles
-      const unsteady = Math.max(0, ((pb.stagger?.level ?? 0) - 45) / 55);
-      const dizzy = pb.alive ? Math.max(0, Math.min(1, ((pb.dizzyUntil ?? -Infinity) - serverNow) / ULTIMATES.vortex.dizzySec)) : 0;
+      // Badly off balance / dizzy sway never rocks occupants into the 5.4 cm cockpit neighbor corridor
+      const inDragOon = Boolean(pb.operatingDragOonId || pb.aboardDragOonId || pb.dragOonTransition);
+      const unsteady = inDragOon ? 0 : Math.max(0, ((pb.stagger?.level ?? 0) - 45) / 55);
+      const dizzy = inDragOon || !pb.alive ? 0 : Math.max(0, Math.min(1, ((pb.dizzyUntil ?? -Infinity) - serverNow) / ULTIMATES.vortex.dizzySec));
       const phase = (d.swayPhase ??= Math.random() * 6);
       shell.visualInstance.root.rotation.z = (unsteady > 0 ? Math.sin(nowMs / 1000 * 5.3 + phase) * 0.06 * unsteady : 0)
         + (dizzy > 0 ? Math.sin(nowMs / 1000 * 6.6 + phase) * 0.11 * dizzy : 0);

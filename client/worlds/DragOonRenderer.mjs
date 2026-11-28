@@ -139,6 +139,7 @@ export class DragOonRenderer {
     this.steamBurstAt = -Infinity;
     this.lastSteamSeqSeen = null;
     this.campBlend = 0;
+    this.riteSealBlend = 0;
     this.bayBlend = 0;
     this.underShutterBlend = 0;
     this.shutterBlends = [0, 0, 0, 0];
@@ -380,6 +381,27 @@ export class DragOonRenderer {
   }
 
   /**
+   * Transform a verified seat-local root offset (X, Y, Z in GLB `seat_*` frame, where +Z is outward
+   * toward controls/embrasure and +Y is up) into world position and Spellblade -Z facing quaternion.
+   * Automatically inherits chassis heading, pitch, roll, and suspension settling (Camp Fire -0.195 m).
+   */
+  getSeatWorldTransform(seatNodeName, localOffset = [0, 0, 0], outPos = new THREE.Vector3(), outQuat = new THREE.Quaternion()) {
+    const inst = this.getActiveInstance();
+    const node = inst?.nodes.get(seatNodeName);
+    if (!node) return false;
+    this.root.updateMatrixWorld(true);
+    outPos.set(localOffset[0] ?? 0, localOffset[1] ?? 0, localOffset[2] ?? 0).applyMatrix4(node.matrixWorld);
+    node.getWorldQuaternion(outQuat);
+    // GLB `seat_*` faces local +Z outward; Spellblade faces -Z, so rotate 180 deg around local Y.
+    outQuat.multiply(new THREE.Quaternion(0, 1, 0, 0));
+    return true;
+  }
+
+  isShutterOpen(stationIndex) {
+    return (this.shutterBlends[stationIndex] ?? 0) > 0.35;
+  }
+
+  /**
    * Resolves production GLB camera locators (noting GLB cameras look along local -Z)
    * or falls back smoothly to DRAG_OON_GEOMETRY camera definitions before load completes.
    */
@@ -463,15 +485,18 @@ export class DragOonRenderer {
     if (!comp) return;
     comp.begin(dt);
 
-    // Track transitions smoothly
+    // Track transitions smoothly; seal operator visor & all flank shutters synchronously upon Rite ignition
     const campTarget = !destroyed && m.campFire?.active && !m.campFire?.reopeningAt ? 1 : 0;
     const campRate = campTarget > this.campBlend
       ? 1 / Math.max(0.1, DRAG_OON_TUNING.campFire.settleSec)
       : 1 / Math.max(0.1, DRAG_OON_TUNING.campFire.reopenSec);
     this.campBlend = clamp(this.campBlend + Math.sign(campTarget - this.campBlend) * campRate * dt, 0, 1);
 
+    const riteSealTarget = !destroyed && m.rite?.active ? 1 : 0;
+    this.riteSealBlend += (riteSealTarget - this.riteSealBlend) * clamp(dt * 18, 0, 1);
+
     const bayOpenTarget = !destroyed && !m.campFire?.sealed && !m.rite?.active && (m.crewTransitions?.length ?? 0) > 0 ? 1 : 0;
-    this.bayBlend += (bayOpenTarget - this.bayBlend) * clamp(dt * 8, 0, 1);
+    this.bayBlend += (bayOpenTarget - this.bayBlend) * clamp(dt * (m.rite?.active ? 18 : 8), 0, 1);
 
     const underOpenTarget = !destroyed && (m.leap?.phase === 'prep' || m.leap?.phase === 'airborne' || m.flightLikeHell?.active || m.rite?.active) ? 1 : 0;
     this.underShutterBlend += (underOpenTarget - this.underShutterBlend) * clamp(dt * 14, 0, 1);
@@ -485,11 +510,14 @@ export class DragOonRenderer {
     const steamAge = serverNow - this.steamBurstAt;
     const steamActive = Boolean(!destroyed && steamClip && steamAge >= 0 && steamAge <= steamClip.duration);
 
-    // ---- LAYER 1: Persistent Base Pose & Camp Fire Seals ----
+    // ---- LAYER 1: Persistent Base Pose, Camp Fire & Synchronized Rite Seals ----
     if (this.campBlend > 0.001) {
       sampleProgressClip(comp, 'Comp_CampFire_Suspension_Stance', name => name.startsWith('Chassis_Suspension_Body'), this.campBlend, 1);
-      sampleProgressClip(comp, 'Comp_Visor_Shutter_Seal', name => name.startsWith('Operator_Visor_Shutter'), this.campBlend, 1);
       sampleProgressClip(comp, 'Comp_Cannons_Fortified_Tuck', name => name.startsWith('CannonMount_') || name.startsWith('CannonAssembly_'), this.campBlend, 1);
+    }
+    const visorSeal = Math.max(this.campBlend, this.riteSealBlend);
+    if (visorSeal > 0.001) {
+      sampleProgressClip(comp, 'Comp_Visor_Shutter_Seal', name => name.startsWith('Operator_Visor_Shutter'), visorSeal, 1);
     }
 
     // ---- LAYER 2: Independent Shutters & Rear Boarding Bay ----
@@ -507,7 +535,7 @@ export class DragOonRenderer {
     for (let i = 0; i < 4; i++) {
       const id = stationIds[i];
       const openTarget = !destroyed && !m.campFire?.sealed && !m.rite?.active && Boolean(m.passengers?.[i]) ? 1 : 0;
-      this.shutterBlends[i] += (openTarget - this.shutterBlends[i]) * clamp(dt * 10, 0, 1);
+      this.shutterBlends[i] += (openTarget - this.shutterBlends[i]) * clamp(dt * (m.rite?.active ? 18 : 10), 0, 1);
       if (this.shutterBlends[i] > 0.005) {
         sampleProgressClip(
           comp,
