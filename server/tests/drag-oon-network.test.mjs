@@ -122,6 +122,10 @@ test('Multiplayer WebSocket crew executes Burning Brotherhood, Camp+Steam, Brimm
   pFoe.health = 100; pFoe.alive = true; pFoe.dragOonMaxHealthLoss = 0;
   pFoe.respawnAt = null; pFoe.burn = null; pFoe.burns = []; pFoe.deaths = 0;
   pOp.kills = 0; pP1.kills = 0; pP2.kills = 0;
+  pOp.staggerUntil = 0; pP1.staggerUntil = 0; pP2.staggerUntil = 0;
+  for (const pl of room.players.values()) {
+    if (pl.team === TEAMS.DEFENDERS && pl.id !== pFoe.id) pl.deaths = 0;
+  }
   pFoe.position = { x: 0, y: 0, z: -2.2 };
   const killsBeforeRite = 0;
 
@@ -172,6 +176,9 @@ test('Multiplayer WebSocket crew executes Burning Brotherhood, Camp+Steam, Brimm
   });
   assert.ok(deadSnap, 'Every committed crew member dies across networked sockets on Rite detonation');
   assert.ok(pFoe.health < 100 || !pFoe.alive, 'Foe beneath/near explosion is struck cleanly');
-  const expectedEnemyKills = killsBeforeRite + (pFoe.deaths ?? (pFoe.alive ? 0 : 1));
-  assert.equal(pOp.kills ?? 0, expectedEnemyKills, 'Operator earns credit only for enemy killed, zero teamkill or self-kill credits');
+  const enemyDeathsAfterRite = [...room.players.values()]
+    .filter(p => p.team === TEAMS.DEFENDERS)
+    .reduce((sum, p) => sum + (p.deaths ?? (p.alive ? 0 : 1)), 0);
+  const expectedEnemyKills = killsBeforeRite + enemyDeathsAfterRite;
+  assert.equal(pOp.kills ?? 0, expectedEnemyKills, 'Operator earns credit only for enemies killed, zero teamkill or self-kill credits');
 });

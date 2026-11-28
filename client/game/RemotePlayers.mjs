@@ -957,6 +957,7 @@ export class RemotePlayers {
           role: pb.aboardDragOonId ? 'passenger' : 'operator',
           station: pb.dragOonStation ?? 0,
           casting,
+          previewOnly: true,
           pitch: pb.pitch ?? 0,
           sealed: Boolean(dragM?.campFire?.sealed),
           campFire: Boolean(dragM?.campFire?.active),

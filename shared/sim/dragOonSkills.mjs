@@ -211,10 +211,10 @@ export function requestDragOonSkill(room, m, player, message, now) {
     return null;
   }
 
-  // 2. FLIGHT LIKE HELL (usable while airborne; press/toggle or hold)
+  // 2. FLIGHT LIKE HELL (usable while airborne; tap U to toggle on/off; only ends on release if explicit hold:true)
   if (skillId === 'flightLikeHell') {
-    if (m.flightLikeHell?.active) {
-      if (!down || message?.toggle !== false) {
+    if (!down) {
+      if (message?.hold === true && m.flightLikeHell?.active) {
         m.flightLikeHell.active = false;
         m.flightLikeHell.endedAt = now;
         m.skill.phase = 'idle';
@@ -224,7 +224,15 @@ export function requestDragOonSkill(room, m, player, message, now) {
       }
       return null;
     }
-    if (!down) return null;
+    if (m.flightLikeHell?.active) {
+      m.flightLikeHell.active = false;
+      m.flightLikeHell.endedAt = now;
+      m.skill.phase = 'idle';
+      m.skill.readyAt = now + SKILL_COOLDOWNS.flightLikeHell;
+      stowCannonsSafe(m);
+      room?.events?.push({ type: 'dragOonSkillEnded', machineId: m.id, skill: 'flightLikeHell', reason: 'manual', at: now });
+      return null;
+    }
     if (m.grounded) return 'Flight Like Hell can only engage while airborne.';
     if (now + 1e-8 < (m.skill?.readyAt ?? 0)) return 'Flight Like Hell is recovering.';
     if ((m.fuel ?? 0) < 6) return 'Insufficient fuel for Flight Like Hell.';

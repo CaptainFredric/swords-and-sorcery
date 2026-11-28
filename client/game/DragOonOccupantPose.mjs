@@ -117,8 +117,14 @@ export class DragOonOccupantPose {
     const braced = Boolean(ctx.leaping || ctx.riteActive);
     const isPax = ctx.role === 'passenger';
     const shutterOpen = ctx.shutterOpen !== false && !ctx.sealed && !ctx.campFire && !ctx.riteActive;
-    const canCastOut = Boolean(isPax && ctx.casting && shutterOpen);
-    this.castBlend += ((canCastOut ? 1 : 0) - this.castBlend) * clamp((dt || 1 / 60) * 14, 0, 1);
+    const canCastOut = Boolean(isPax && !braced && ctx.casting && shutterOpen);
+    if (braced) {
+      this.castBlend = 0;
+    } else if (!ctx.previewOnly) {
+      const rate = canCastOut ? 14 : 30;
+      this.castBlend += ((canCastOut ? 1 : 0) - this.castBlend) * clamp((dt || 1 / 60) * rate, 0, 1);
+      if (this.castBlend < 0.005 && !canCastOut) this.castBlend = 0;
+    }
 
     if (braced) {
       applyDragOonCompiledPose(this.bones, this.rest, 'Bracing_FuelsTheLimit_And_RiteOfAscension', 1);

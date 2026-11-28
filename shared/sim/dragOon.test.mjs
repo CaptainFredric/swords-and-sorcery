@@ -333,6 +333,9 @@ test('All 4 Skills: Raze inverse radius-duration, Flight Like Hell reversible HP
   applyRoomCommand(room, driver, { type: 'practiceDragOon', action: 'setFlightStage', stage: 'airborne' }, t);
   const engaged = applyRoomCommand(room, driver, { type: 'siegeSkill', down: true }, t);
   assert.deepEqual(engaged, {});
+  // Releasing key after a normal tap must NOT cancel Flight Like Hell immediately
+  applyRoomCommand(room, driver, { type: 'siegeSkill', down: false }, t + 0.08);
+  assert.equal(m.flightLikeHell?.active, true, 'Tap-release of U keeps Flight Like Hell engaged');
   t = advance(room, 1.0, 1 / 60, t);
   assert.ok(enemy.maxHealth < 100 && enemy.dragOonMaxHealthLoss > 0, 'Flight Like Hell applies reversible maxHealth reduction');
   assert.ok(isPointSuppressedByDragOon(room, enemy.position, t), 'Scorched zone suppresses overlapping area');

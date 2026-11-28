@@ -146,7 +146,9 @@ function practiceDragOon(room, player, action, now) {
   if (action !== 'build' && !old) return { rejected: 'Build DRAG-OON first.' };
   const others = old ? dragOonOccupantIds(old).filter(id => id !== player.id) : [];
   if (others.length) return { rejected: 'Another Spellblade is currently inside DRAG-OON.' };
-  if (old && !old.grounded) return { rejected: 'Land DRAG-OON before rebuilding or dismantling.' };
+  if (old && !old.grounded && old.mode !== 'DESTROYED' && old.health > 0) {
+    return { rejected: 'Land DRAG-OON before rebuilding or dismantling.' };
+  }
 
   let plan = null;
   const exits = {};

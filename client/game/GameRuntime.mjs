@@ -4841,6 +4841,7 @@ export class GameRuntime {
           const settleY = machineState.campFire?.settled ? -0.195 : 0;
           const placeSeatedRig = (rig, playerRecord, role, stationIndex) => {
             if (!rig?.root?.visible || !playerRecord?.alive) {
+              if (role === 'passenger') entry.renderer.setPassengerCastBlend?.(stationIndex ?? 0, 0);
               rig?.visualInstance?.animator?.dragOonPose?.release?.();
               return;
             }
@@ -4915,6 +4916,9 @@ export class GameRuntime {
               riteActive,
               apertureWorld,
             }, dt);
+            if (role === 'passenger') {
+              entry.renderer.setPassengerCastBlend?.(stationIndex ?? 0, rig.visualInstance?.animator?.dragOonPose?.castBlend ?? 0);
+            }
           };
 
           const opPlayer = machineState.operatorId === this.localAuth?.id

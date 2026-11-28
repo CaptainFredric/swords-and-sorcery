@@ -143,7 +143,9 @@ export class DragOonRenderer {
     this.bayBlend = 0;
     this.underShutterBlend = 0;
     this.shutterBlends = [0, 0, 0, 0];
+    this.passengerCastBlends = [0, 0, 0, 0];
     this.lastState = null;
+    this.lastServerNow = 0;
 
     this.#ensureVariantLoaded('master');
     if (!this.preferMaster) this.#ensureVariantLoaded('lod');
@@ -301,7 +303,12 @@ export class DragOonRenderer {
         inst.wrapper.visible = false;
         this.chassisPivot.add(inst.wrapper);
         this.variantInstances.set(variant, inst);
-        this.#syncActiveVariant();
+        const picked = this.#syncActiveVariant();
+        if (picked === inst && this.lastState) {
+          const destroyed = this.lastState.mode === 'DESTROYED' || this.lastState.health <= 0;
+          this.#composeProductionAnimations(inst, this.lastServerNow ?? 0, this.lastState, 0, destroyed);
+          this.#updateMaterials(inst, this.lastServerNow ?? 0, this.lastState, destroyed);
+        }
       }
       return this.variantInstances.get(variant);
     });
@@ -399,6 +406,12 @@ export class DragOonRenderer {
 
   isShutterOpen(stationIndex) {
     return (this.shutterBlends[stationIndex] ?? 0) > 0.35;
+  }
+
+  setPassengerCastBlend(stationIndex, blend) {
+    if (stationIndex >= 0 && stationIndex < 4) {
+      this.passengerCastBlends[stationIndex] = clamp(blend || 0, 0, 1);
+    }
   }
 
   /**
@@ -534,8 +547,16 @@ export class DragOonRenderer {
     const stationIds = ['L1', 'R1', 'L2', 'R2'];
     for (let i = 0; i < 4; i++) {
       const id = stationIds[i];
-      const openTarget = !destroyed && !m.campFire?.sealed && !m.rite?.active && Boolean(m.passengers?.[i]) ? 1 : 0;
-      this.shutterBlends[i] += (openTarget - this.shutterBlends[i]) * clamp(dt * (m.rite?.active ? 18 : 10), 0, 1);
+      const occupied = Boolean(m.passengers?.[i]);
+      if (!occupied || destroyed || m.rite?.active) this.passengerCastBlends[i] = 0;
+      const openTarget = !destroyed && !m.campFire?.sealed && !m.rite?.active && occupied ? 1 : 0;
+      // Hold shutter clear while a passenger's casting arm retracts into the hull (e.g. Camp Fire activation)
+      const armRetractClearance = !destroyed && !m.rite?.active && this.passengerCastBlends[i] > 0.12
+        ? Math.min(1, this.passengerCastBlends[i] * 1.45)
+        : 0;
+      const targetBlend = Math.max(openTarget, armRetractClearance);
+      const speed = m.rite?.active ? 18 : (targetBlend < this.shutterBlends[i] ? 14 : 10);
+      this.shutterBlends[i] += (targetBlend - this.shutterBlends[i]) * clamp(dt * speed, 0, 1);
       if (this.shutterBlends[i] > 0.005) {
         sampleProgressClip(
           comp,
@@ -620,6 +641,7 @@ export class DragOonRenderer {
       return;
     }
     this.lastState = m;
+    this.lastServerNow = serverNow;
     this.root.visible = true;
     const x = m.x ?? m.position?.x ?? 0;
     const y = m.y ?? m.position?.y ?? 0;
