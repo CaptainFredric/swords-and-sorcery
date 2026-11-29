@@ -189,8 +189,16 @@ Allied Spellblades can climb inside to cast spells from shielded apertures, infu
       name: "FUEL'S THE LIMIT",
       icon: 'fuelsTheLimit',
       summary: 'Ignite fuel beneath your hull to propel yourself through the air and crash down upon foes.',
-      facts: '26 fuel · 12s cooldown · underside blast + landing slam',
-      line: 'Blast skyward off your underside ignition shutters without harming hull or crew, steer across the arc, and slam down upon enemies.',
+      facts: '12–35 fuel (hold 0–1.2s) · 12s cooldown · velocity crush + shockwave',
+      line: 'Hold Jump to charge underside ignition (or tap for a quick hop), blast enemies underneath without harming hull or crew, and crash down with impact-speed crushing force.',
+    },
+    {
+      id: 'campFire',
+      name: 'CAMP FIRE',
+      icon: 'campFire',
+      summary: 'Toggle fortified ground seal with perimeter hearth flames and shielded aperture hatches.',
+      facts: 'Innate grounded fortify · ~4 fuel/s · 20 DPS perimeter · uninterrupted Steel repair',
+      line: 'Lower suspension to seal hatches against enemy boarding and external casts while scorching the surrounding hull perimeter. Active Steel wards keep their repair pool if uninterrupted; if extinguished or fuel runs empty, hatches remain sealed without flame burn or passive regen until reopened.',
     },
     {
       id: 'steamTheTeam',
@@ -226,15 +234,15 @@ Allied Spellblades can climb inside to cast spells from shielded apertures, infu
     },
   ],
   controls: {
-    desktop: '[W/A/S/D] Pivot & Drive · [Left Click / Hold F] Desolation Spray · [Space] Fuel’s the Limit · [Right Click / G] Steam the Team · [U] Skill · [R] Rite of Ascension · [Z] Camera · [T] Board / Evacuate · [Q] Passenger Cast',
-    touch: 'Left Stick: Pivot & Drive · SPRAY: Desolation Spray · LEAP: Fuel’s the Limit · STEAM: Steam the Team · SKILL: Skill · ULT: Rite · MOUNT / LEAVE: Board or Evacuate · CAST (Pax): Aperture Spell',
+    desktop: '[W/A/S/D] Pivot & Drive · [Left Click / Hold F] Desolation Spray · [Hold Space] Fuel’s the Limit · [Right Click / G] Steam the Team · [C / Ctrl] Camp Fire · [U] Skill · [R] Rite of Ascension · [Z] Camera · [T] Board / Evacuate · [Q] Passenger Cast',
+    touch: 'Left Stick: Pivot & Drive · SPRAY: Desolation Spray · LEAP: Hold Fuel’s the Limit · STEAM: Steam the Team · CAMP: Camp Fire · SKILL: Skill · ULT: Rite · MOUNT / LEAVE: Board or Evacuate · CAST (Pax): Aperture Spell',
   },
 });
 
 const EXPLANATIONS={
  razeThePasture:'Hold Skill to flood fuel into an expanding ground ring, then release to ignite after a brief delay. Tight releases burn for over 14 seconds; wide holds deliver heavy initial blast damage for a shorter burn.',
- flightLikeHell:'Engage while airborne to tilt both twin cannons straight down, hovering softly while scorching everything beneath you. Inflicts reversible max health loss and suppresses overlapping enemy field hazards until landing safely. With Full Gale active and an opted-in crew carrying full Spells & Chivalry, ignite Rite of Ascension to unite the prowess of your crew to ascend upon an inferno, guide DRAG-OON toward its final destination, and unleash a catastrophic explosion.',
- campFire:'Settle the chassis and seal every hatch, venting excess heat while periodically mending nearby allies. Sealed armor halves Steel repair costs and blocks enemy boarding, while external passenger casts pause until reopened.',
+ flightLikeHell:'Engage while airborne to tilt both twin cannons downward into momentum-assisted thrust, pausing and re-igniting midair until landing. Inflicts reversible max health loss, suppresses overlapping enemy hazards, and climbs under held Jump with Full Gale. With Full Gale active and an opted-in crew carrying full Spells & Chivalry, ignite Rite of Ascension to unite the prowess of your crew to ascend upon an inferno, guide DRAG-OON toward its final destination, and unleash a catastrophic explosion.',
+ campFire:'Settle the chassis and seal every hatch to block enemy boarding, shield active Steel ward repairs from attack erosion, and light hull-conforming perimeter flames until exited or extinguished.',
  brimmingWithPotential:'Push furnace pressure past normal limits to amplify flame and steam damage up to +65% while drawing heavier heat and risking internal burn trauma to crew above 110 heat.',
  boltToTheOccasion:'Prime independent heavy aiming while Deployed, then fire Bolt II on a second Skill press (or Right Click). You may keep firing Bolt I in between (after a 0.2s safety catch). Cancelling before Bolt II spends no cooldown; firing starts a 24s cooldown.',
  coldHowTouching:'Give Bolt I projectiles proximity frost detonation on near misses until you fire Bolt II. Adds no homing or bonus damage; enters a 24s cooldown once Bolt II ends the effect.',
@@ -255,7 +263,7 @@ const SKILL_SECTIONS={
   {title:'Rite of Ascension',text:'Unite the prowess of your crew to ascend upon an inferno. Guide DRAG-OON toward its final destination and unleash a catastrophic explosion. Requires Flight Like Hell, Full Gale infusion, and every seated crewmate opting in with full Spells & Chivalry Prowess.'}
  ],
  campFire:[
-  {title:'Fortified Sanctuary',text:'Lowers suspension onto blocking hearth flames and locks every hatch. Halves allied Steel repair cost, vents heat smoothly, and gradually restores nearby allies while halting enemy boarding.'},
+  {title:'Fortified Sanctuary',text:'Lowers suspension onto the hull perimeter (~80 DPS settling crush), locks all hatches against enemy boarding and external casts, protects active Steel ward repair pools, and burns the surrounding ring (~20 DPS, ~4 fuel/s) until exited or extinguished.'},
  ],
  brimmingWithPotential:[
   {title:'Overpressure Curve',text:'Push internal pressure into the 100–220 overpressure band for up to +65% flame and steam power. Above 115 heat, overheated boiler fumes sear seated crew until heat vents back down.'},
@@ -298,7 +306,7 @@ const SKILL_SUMMARIES={
  doNotStopMyAscension:'Fuel rotor Dashes with flight charge until you fire. With Spells & Chivalry, commit to a Valkyrie Dive.',
  razeThePasture:'Hold to soak an expanding target area with fuel, trading burn duration against initial ignition blast.',
  flightLikeHell:'Tilt cannons downward in midair to hover-scorch foes with reversible max health loss and stifle enemy fields.',
- campFire:'Seal all hatches and settle in place, venting heat, cutting repair cost, and steadily restoring allies.',
+ campFire:'Seal hatches and settle in place with hull-perimeter hearth flames, blocking boarding and protecting active Steel repair reserves.',
  brimmingWithPotential:'Run the furnace into redline overpressure for amplified flame and steam output at heavy thermal risk.',
 };
 function formatSkills(machineId, selected) {

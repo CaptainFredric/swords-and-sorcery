@@ -547,31 +547,31 @@ export class DragOonFieldEffects {
       // Clean transient per-machine emission state when destroyed
       if (event.machineId) this.machineState.delete(event.machineId);
 
-      // Stage 1: Blinding core ignition flash
+      // Stage 1: Sharper core ignition flash pulsing cleanly into expansion
       this.glowPool.spawn({
-        x: pt.x, y: (pt.y ?? 0) + 0.8, z: pt.z,
-        vx: 0, vy: 0.5, vz: 0,
-        life: isRite ? 0.38 : 0.24, age: 0,
-        size0: 1.5 * scaleMult, size1: 7.5 * scaleMult,
-        color0: ELEMENT_COLORS.fireHot, color1: ELEMENT_COLORS.fire, brightness: 2.2,
+        x: pt.x, y: (pt.y ?? 0) + 0.85, z: pt.z,
+        vx: 0, vy: 0.4, vz: 0,
+        life: isRite ? 0.24 : 0.18, age: 0,
+        size0: 1.8 * scaleMult, size1: 8.6 * scaleMult,
+        color0: ELEMENT_COLORS.lightning, color1: ELEMENT_COLORS.fireHot, brightness: 2.35,
       });
 
       // Stage 2: Rolling fireball tongues & shock sparks
-      const fbCount = Math.round((isRite ? 42 : 24) * clamp(this.density, 0.5, 1.0));
+      const fbCount = Math.round((isRite ? 44 : 26) * clamp(this.density, 0.5, 1.0));
       for (let i = 0; i < fbCount; i++) {
         const phi = Math.random() * Math.PI * 2;
         const elev = (Math.random() - 0.15) * 0.9;
-        const spd = (5 + Math.random() * 14) * scaleMult;
+        const spd = (5.5 + Math.random() * 14.5) * scaleMult;
         this.glowPool.spawn({
-          x: pt.x + this.#jitter(1.2), y: (pt.y ?? 0) + 0.9 + Math.random() * 0.9, z: pt.z + this.#jitter(1.2),
+          x: pt.x + this.#jitter(1.1), y: (pt.y ?? 0) + 0.9 + Math.random() * 0.9, z: pt.z + this.#jitter(1.1),
           vx: Math.cos(phi) * Math.cos(elev) * spd,
-          vy: Math.sin(elev) * spd + (isRite ? 4.5 : 2.5),
+          vy: Math.sin(elev) * spd + (isRite ? 4.8 : 2.6),
           vz: Math.sin(phi) * Math.cos(elev) * spd,
-          drag: 2.0,
-          life: (isRite ? 0.85 : 0.58) + Math.random() * 0.4, age: 0,
-          size0: 1.2 * scaleMult, size1: 3.4 * scaleMult,
-          color0: brimming || isRite ? ELEMENT_COLORS.lightning : ELEMENT_COLORS.fireHot,
-          color1: ELEMENT_COLORS.fire, brightness: 1.5,
+          drag: 1.9,
+          life: (isRite ? 0.95 : 0.62) + Math.random() * 0.42, age: 0,
+          size0: 1.3 * scaleMult, size1: 3.6 * scaleMult,
+          color0: brimming || isRite ? ELEMENT_COLORS.fireHot : ELEMENT_COLORS.lightning,
+          color1: ELEMENT_COLORS.fire, brightness: 1.55,
         });
         this.streakPool.spawn({
           x: pt.x, y: (pt.y ?? 0) + 1.0, z: pt.z,
@@ -658,39 +658,40 @@ export class DragOonFieldEffects {
     const vy = (dir.y + this.#jitter(spread)) * jetSpeed + 0.35;
     const vz = (dir.z + this.#jitter(spread)) * jetSpeed;
 
+    const travelSec = (sprayRange / Math.max(4, jetSpeed)) * clipScale;
     this.streakPool.spawn({
-      x: origin.x + dir.x * 0.2,
-      y: origin.y + dir.y * 0.2,
-      z: origin.z + dir.z * 0.2,
+      x: origin.x + dir.x * 0.16,
+      y: origin.y + dir.y * 0.16,
+      z: origin.z + dir.z * 0.16,
       vx, vy, vz,
-      drag: gale >= 1 ? 1.4 : 2.1,
+      drag: gale >= 1 ? 1.0 : 1.35,
       orientMode: 'velocity',
-      stretch: 2.2 + light * 0.7,
-      widthScale: 0.48 + fire * 0.16,
-      life: (0.28 + rangeMult * 0.14) * (gale >= 1 ? 1.35 : 1.0) * clipScale,
+      stretch: 2.6 + light * 0.7,
+      widthScale: 0.44 + fire * 0.16,
+      life: Math.max(0.16, travelSec * (gale >= 1 ? 1.45 : 0.92)),
       age: 0,
-      size0: 0.42 + fire * 0.12,
-      size1: (0.85 + fire * 0.25) * (0.45 + 0.55 * clipScale),
+      size0: 0.38 + fire * 0.12,
+      size1: (0.95 + fire * 0.28) * (0.45 + 0.55 * clipScale),
       color0: coreColor,
       color1: endColor,
-      brightness: 1.45 + fire * 0.2,
+      brightness: 1.6 + fire * 0.2,
     });
 
-    // 2. Turbulent broadening combustion cloud + dissipating smoke
+    // 2. Turbulent broadening combustion tongue + billowing tip
     this.glowPool.spawn({
       x: origin.x + dir.x * 0.45,
       y: origin.y + dir.y * 0.45,
       z: origin.z + dir.z * 0.45,
-      vx: vx * 0.78, vy: vy * 0.78 + 0.55, vz: vz * 0.78,
-      drag: gale >= 1 ? 1.5 : 2.4,
-      swirl: gale >= 1 ? this.#jitter(2.2) : 0,
-      life: (0.34 + rangeMult * 0.12) * clipScale,
+      vx: vx * 0.84, vy: vy * 0.84 + 0.5, vz: vz * 0.84,
+      drag: gale >= 1 ? 1.1 : 1.65,
+      swirl: gale >= 1 ? this.#jitter(2.4) : this.#jitter(0.8),
+      life: Math.max(0.20, travelSec * (gale >= 1 ? 1.65 : 1.02)),
       age: 0,
-      size0: 0.4 + fire * 0.14,
-      size1: (1.25 + fire * 0.35) * (0.45 + 0.55 * clipScale),
-      color0: frost >= 1 ? ELEMENT_COLORS.frostWhite : ELEMENT_COLORS.fireHot,
+      size0: 0.36 + fire * 0.12,
+      size1: (1.35 + fire * 0.38) * (0.45 + 0.55 * clipScale),
+      color0: frost >= 1 && fire < 1 ? ELEMENT_COLORS.frostWhite : ELEMENT_COLORS.fireHot,
       color1: endColor,
-      brightness: frost >= 1 ? 1.15 : 1.3,
+      brightness: frost >= 1 && fire < 1 ? 1.2 : 1.38,
       spin: Math.random() * 6, spinVel: this.#jitter(3.2),
     });
 
@@ -840,6 +841,16 @@ export class DragOonFieldEffects {
           color0: col0, color1: col1,
           brightness: steel ? 0.96 : 0.86,
           fadeIn: true, spin: Math.random() * 6, spinVel: this.#jitter(1.8),
+        });
+      }
+      if (isNewRing) {
+        // Pressurized horizontal nozzle blast streak before billowing out
+        this.streakPool.spawn({
+          x: ventPt.x + ox * 0.25, y: ventPt.y - 0.35, z: ventPt.z + oz * 0.25,
+          vx: ox * (r?.speed ?? 16) * 1.25, vy: 0.4, vz: oz * (r?.speed ?? 16) * 1.25,
+          drag: 2.2, orientMode: 'velocity', stretch: 2.4, widthScale: 0.52,
+          life: 0.32, age: 0, size0: 0.65, size1: 1.45,
+          color0: col0, color1: col1, brightness: 1.15,
         });
       }
       if (fire && isNewRing) {
@@ -1098,30 +1109,48 @@ export class DragOonFieldEffects {
           }
         }
 
-        // C. Camp Fire irregular living perimeter hearth flames
+        // C. Camp Fire hull-conforming rectangular hearth perimeter flames (active flames state ONLY)
         if (m.campFire?.flamesActive) {
           if (serverNow >= st.nextCampAt) {
-            st.nextCampAt = serverNow + clamp(0.065 / scale, 0.05, 0.14);
-            const idx = Math.floor(Math.random() * 8);
-            const ringPt = (resolveOrigin ? resolveOrigin(m.id, `fx_campfire_ring_0${idx + 1}`) : null) ?? {
-              x: m.x + DRAG_OON_GEOMETRY.campFireRingOrigins[idx][0],
-              y: m.y + 0.25,
-              z: m.z + DRAG_OON_GEOMETRY.campFireRingOrigins[idx][2],
-            };
-            this.glowPool.spawn({
-              x: ringPt.x + this.#jitter(0.45), y: ringPt.y + 0.1, z: ringPt.z + this.#jitter(0.45),
-              vx: this.#jitter(0.9), vy: 1.8 + Math.random() * 1.9, vz: this.#jitter(0.9),
-              life: 0.48 + Math.random() * 0.2, age: 0, size0: 0.55, size1: 1.45,
-              color0: ELEMENT_COLORS.fireHot, color1: ELEMENT_COLORS.fire, brightness: 1.1,
-            });
-            if (Math.random() < 0.45) {
-              this.smokePool.spawn({
-                x: ringPt.x + this.#jitter(0.35), y: ringPt.y + 0.6, z: ringPt.z + this.#jitter(0.35),
-                vx: this.#jitter(0.6), vy: 1.5 + Math.random() * 1.0, vz: this.#jitter(0.6),
-                life: 0.75, age: 0, size0: 0.5, size1: 1.5,
-                color0: ELEMENT_COLORS.smokeWarm, color1: ELEMENT_COLORS.smokeDark, brightness: 0.55, fadeIn: true,
+            st.nextCampAt = serverNow + clamp(0.055 / scale, 0.045, 0.12);
+            const origins = DRAG_OON_GEOMETRY.campFireRingOrigins;
+            const pickCount = Math.max(2, Math.round(4 * clamp(scale, 0.5, 1.0)));
+            for (let p = 0; p < pickCount; p++) {
+              const idx = Math.floor(Math.random() * origins.length);
+              const ringPt = (resolveOrigin ? resolveOrigin(m.id, `fx_campfire_ring_0${idx + 1}`) : null) ?? {
+                x: m.x + origins[idx][0] * Math.cos(m.heading ?? 0) + origins[idx][2] * Math.sin(m.heading ?? 0),
+                y: m.y + 0.22,
+                z: m.z - origins[idx][0] * Math.sin(m.heading ?? 0) + origins[idx][2] * Math.cos(m.heading ?? 0),
+              };
+              this.glowPool.spawn({
+                x: ringPt.x + this.#jitter(0.55), y: ringPt.y + 0.08, z: ringPt.z + this.#jitter(0.55),
+                vx: this.#jitter(0.85), vy: 1.9 + Math.random() * 2.1, vz: this.#jitter(0.85),
+                life: 0.44 + Math.random() * 0.22, age: 0, size0: 0.58, size1: 1.55,
+                color0: ELEMENT_COLORS.fireHot, color1: ELEMENT_COLORS.fire, brightness: 1.25,
               });
+              if (Math.random() < 0.35) {
+                this.smokePool.spawn({
+                  x: ringPt.x + this.#jitter(0.35), y: ringPt.y + 0.55, z: ringPt.z + this.#jitter(0.35),
+                  vx: this.#jitter(0.5), vy: 1.6 + Math.random() * 1.1, vz: this.#jitter(0.5),
+                  life: 0.7, age: 0, size0: 0.45, size1: 1.35,
+                  color0: ELEMENT_COLORS.smokeWarm, color1: ELEMENT_COLORS.smokeDark, brightness: 0.52, fadeIn: true,
+                });
+              }
             }
+          }
+        }
+
+        // Furnace Vent localized overheat / Brimming wisps (never turning exterior hull into solid red block)
+        if ((m.heat ?? 0) > 100 || m.brimming?.active) {
+          if (Math.random() < 0.28 * clamp(scale, 0.4, 1.0)) {
+            const hotScale = clamp(((m.heat ?? 100) - 95) / 100, 0.25, 1.2);
+            const vent = (resolveOrigin ? resolveOrigin(m.id, 'fx_steam_vent_Rear') : null) ?? { x: m.x, y: (m.y ?? 0) + 2.1, z: m.z };
+            this.glowPool.spawn({
+              x: vent.x + this.#jitter(0.65), y: vent.y + 0.15, z: vent.z + this.#jitter(0.65),
+              vx: this.#jitter(0.8), vy: 2.4 + hotScale * 1.6, vz: this.#jitter(0.8),
+              life: 0.38, age: 0, size0: 0.28, size1: 0.65 * hotScale,
+              color0: ELEMENT_COLORS.lightning, color1: ELEMENT_COLORS.fire, brightness: 1.2,
+            });
           }
         }
 

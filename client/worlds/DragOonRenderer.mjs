@@ -464,6 +464,7 @@ export class DragOonRenderer {
     const heatNorm = clamp(heat / DRAG_OON_TUNING.heatMax, 0, 1.0);
     const overFrac = clamp((heat - DRAG_OON_TUNING.heatMax) / Math.max(1, DRAG_OON_TUNING.overpressureHeatMax - DRAG_OON_TUNING.heatMax), 0, 1);
     const spraying = Boolean(m.sprayHeld || m.flightLikeHell?.active || m.rite?.active);
+    const chargingLeap = m.leap?.phase === 'charging' ? clamp(m.leap?.charge ?? 0, 0, 1) : 0;
     const leaping = Boolean(m.leap?.phase === 'prep' || m.leap?.phase === 'airborne' || m.flightLikeHell?.active || m.rite?.active);
     const steaming = (serverNow - this.steamBurstAt) < 1.1;
     const brimming = Boolean(m.brimming?.active || heat > DRAG_OON_TUNING.heatMax);
@@ -471,7 +472,7 @@ export class DragOonRenderer {
     const brimPulse = brimming ? (0.85 + 0.15 * Math.sin(serverNow * (16 + overFrac * 18))) : 1;
 
     const cannonIntensity = destroyed ? 0 : (spraying ? 1.25 : 0) + heatNorm * 0.45 + overFrac * 0.85 * brimPulse;
-    const underIntensity = destroyed ? 0 : (m.rite?.active ? 2.2 : leaping ? 1.45 : 0) + heatNorm * 0.2 + overFrac * 0.4;
+    const underIntensity = destroyed ? 0 : (m.rite?.active ? 2.2 : leaping ? 1.45 : chargingLeap > 0 ? 0.35 + chargingLeap * 0.95 : 0) + heatNorm * 0.2 + overFrac * 0.4;
     const furnaceIntensity = destroyed ? 0 : (0.15 + heatNorm * 0.65 + (brimming ? (0.75 + overFrac * 1.4) * brimPulse : 0));
     const steamIntensity = destroyed ? 0 : (steaming ? 1.35 : 0) + heatNorm * 0.25 + overFrac * 0.9 * brimPulse;
 
@@ -511,7 +512,7 @@ export class DragOonRenderer {
     const bayOpenTarget = !destroyed && !m.campFire?.sealed && !m.rite?.active && (m.crewTransitions?.length ?? 0) > 0 ? 1 : 0;
     this.bayBlend += (bayOpenTarget - this.bayBlend) * clamp(dt * (m.rite?.active ? 18 : 8), 0, 1);
 
-    const underOpenTarget = !destroyed && (m.leap?.phase === 'prep' || m.leap?.phase === 'airborne' || m.flightLikeHell?.active || m.rite?.active) ? 1 : 0;
+    const underOpenTarget = !destroyed && (m.leap?.phase === 'charging' || m.leap?.phase === 'prep' || m.leap?.phase === 'airborne' || m.flightLikeHell?.active || m.rite?.active) ? 1 : 0;
     this.underShutterBlend += (underOpenTarget - this.underShutterBlend) * clamp(dt * 14, 0, 1);
 
     // Detect fresh steam ring from snapshot if onSteam() event missed late joiner
@@ -628,6 +629,9 @@ export class DragOonRenderer {
     }
 
     // Spec requirement: clamp grounded Suspension Body Y >= restY - 0.195 so additive vibration never breaks ground floor!
+    if (inst.bodyNode && m.leap?.phase === 'charging' && !this.campBlend) {
+      inst.bodyNode.position.y -= clamp(m.leap.charge ?? 0, 0, 1) * 0.095;
+    }
     if (inst.bodyNode && m.grounded) {
       inst.bodyNode.position.y = Math.max(inst.bodyRestY + DRAG_OON_GEOMETRY.campFireSettleY, inst.bodyNode.position.y);
     }

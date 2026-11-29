@@ -451,7 +451,8 @@ export class HUD {
           '<div class="dragoon-act" data-dg-act="spray"><em></em><b>LMB</b><small></small></div>' +
           '<div class="dragoon-act" data-dg-act="leap"><em></em><b>SPC</b><small></small></div>' +
           '<div class="dragoon-act" data-dg-act="steam"><em></em><b>RMB</b><small></small></div>' +
-          '<div class="dragoon-act" data-dg-act="skill"><em></em><b>U</b><small></small></div>' +
+          '<div class="dragoon-act" data-dg-act="campFire"><em></em><b>C</b><small></small></div>' +
+          '<div class="dragoon-act is-skill" data-dg-act="skill"><em></em><b>U</b><small></small></div>' +
           '<div class="dragoon-act is-rite" data-dg-act="rite" hidden><em></em><b>R</b><small></small></div>' +
           '<div class="dragoon-act is-pax" data-dg-act="leave" hidden><em></em><b>T</b><small>EVAC</small></div>' +
         '</div>' +
@@ -1579,7 +1580,7 @@ export class HUD {
     }
 
     // Compact ability & skill dock
-    const setAct = (name, icon, keyTxt, statusTxt, { cdPct = 0, active = false, hidden = false, ready = true } = {}) => {
+    const setAct = (name, icon, keyTxt, statusTxt, { cdPct = 0, chargePct = 0, charging = false, extinguished = false, active = false, hidden = false, ready = true } = {}) => {
       const box = deckEl.querySelector(`[data-dg-act="${name}"]`);
       if (!box) return;
       box.hidden = Boolean(hidden);
@@ -1589,21 +1590,42 @@ export class HUD {
       box.querySelector('b').textContent = keyTxt;
       box.querySelector('small').textContent = statusTxt;
       box.classList.toggle('is-active', Boolean(active));
+      box.classList.toggle('is-charging', Boolean(charging));
+      box.classList.toggle('is-extinguished', Boolean(extinguished));
       box.classList.toggle('is-cooling', cdPct > 0.01);
       box.classList.toggle('is-unready', !ready);
       box.style.setProperty('--cd', String(Math.max(0, Math.min(1, cdPct))));
+      box.style.setProperty('--charge', String(Math.max(0, Math.min(1, chargePct))));
     };
 
     const isPax = d.role === 'passenger';
     const ab = d.abilities;
     setAct('spray', ab.spray.icon, ab.spray.key, ab.spray.active ? 'ON' : 'SPRAY', { active: ab.spray.active, hidden: isPax });
-    setAct('leap', ab.leap.icon, ab.leap.key, ab.leap.remaining > 0.05 ? `${ab.leap.remaining.toFixed(0)}s` : 'LEAP', {
-      cdPct: ab.leap.remaining / ab.leap.total, active: ab.leap.active, hidden: isPax,
+    const leapTxt = ab.leap.charging ? `${Math.round((ab.leap.charge ?? 0) * 100)}%`
+      : ab.leap.remaining > 0.05 ? `${ab.leap.remaining.toFixed(0)}s` : 'LEAP';
+    setAct('leap', ab.leap.icon, ab.leap.key, leapTxt, {
+      cdPct: ab.leap.remaining / ab.leap.total,
+      chargePct: ab.leap.charge ?? 0,
+      charging: ab.leap.charging,
+      active: ab.leap.active,
+      hidden: isPax,
     });
     setAct('steam', ab.steam.icon, ab.steam.key, ab.steam.remaining > 0.05 ? `${ab.steam.remaining.toFixed(0)}s` : 'STEAM', {
       cdPct: ab.steam.remaining / ab.steam.total, hidden: isPax,
     });
-    setAct('skill', ab.skill.icon, ab.skill.key, ab.skill.active ? 'ON' : ab.skill.remaining > 0.05 ? `${ab.skill.remaining.toFixed(0)}s` : 'SKILL', {
+    const campTxt = ab.campFire.active
+      ? (ab.campFire.flamesActive ? 'LIT' : 'OUT')
+      : ab.campFire.remaining > 0.05 ? `${ab.campFire.remaining.toFixed(0)}s` : 'CAMP';
+    setAct('campFire', ab.campFire.icon, ab.campFire.key, campTxt, {
+      cdPct: ab.campFire.remaining / Math.max(0.1, ab.campFire.total),
+      active: ab.campFire.active && ab.campFire.flamesActive,
+      extinguished: ab.campFire.extinguished,
+      hidden: isPax,
+    });
+    const skName = ab.skill.shortName ?? 'SKILL';
+    const skTxt = ab.skill.active ? `${skName}`
+      : ab.skill.remaining > 0.05 ? `${ab.skill.remaining.toFixed(0)}s` : skName;
+    setAct('skill', ab.skill.icon, ab.skill.key, skTxt, {
       cdPct: ab.skill.remaining / ab.skill.total, active: ab.skill.active, hidden: isPax,
     });
     const riteStateText = d.rite.active ? `${d.rite.remaining.toFixed(1)}s`

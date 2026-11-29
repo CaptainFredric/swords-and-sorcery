@@ -117,6 +117,10 @@ test('SiegeMachinePicker, Workshop, Practice, Private rules, and fleetRenderKind
     'Ignite fuel beneath your hull to propel yourself through the air and crash down upon foes.',
   );
   assert.equal(dragEntry.skills.find((s) => s.id === 'flightLikeHell')?.equipped, true);
+  assert.equal(dragEntry.skills.length, 3, 'DRAG-OON Armory loadout offers 3 Siege Skills');
+  assert.ok(dragEntry.attacks.some((a) => a.id === 'campFire'), 'Camp Fire promoted to innate abilities in Armory');
+  assert.doesNotMatch(JSON.stringify(dragEntry), /halves Steel repair|mending nearby allies/i,
+    'Armory copy must not claim unimplemented Camp Fire heal or half repair cost');
 
   const pracCopy = practiceSiegeCopy('drag-oon');
   assert.equal(pracCopy?.name, 'DRAG-OON');
@@ -194,6 +198,23 @@ test('dragOonDeckView computes hatched fuel penalty, 64/36 heat split, 5-seat Cr
   assert.equal(deck.riteRelevant, true);
   assert.equal(deck.abilities.spray.icon, 'desolationSpray');
   assert.equal(deck.abilities.skill.icon, 'flightLikeHell');
+  assert.equal(deck.abilities.skill.shortName, 'FLIGHT');
+  assert.equal(deck.abilities.campFire.icon, 'campFire');
+
+  // Verify extinguished Camp Fire & charging Leap deck state
+  const cfExtSnap = {
+    machines: [makeDragOonSnapshot({
+      leap: { phase: 'charging', charge: 0.75 },
+      campFire: { active: true, sealed: true, flamesActive: false },
+      campFireReadyAt: 0,
+    })],
+    players: [op],
+  };
+  const extDeck = dragOonDeckView(op, cfExtSnap, 12);
+  assert.equal(extDeck.abilities.leap.charging, true);
+  assert.equal(extDeck.abilities.leap.charge, 0.75);
+  assert.equal(extDeck.abilities.campFire.active, true);
+  assert.equal(extDeck.abilities.campFire.extinguished, true);
 
   const paxDeck = dragOonDeckView(pax1, snap, 12, { touch: true });
   assert.equal(paxDeck.role, 'passenger');

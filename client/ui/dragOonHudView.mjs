@@ -107,10 +107,14 @@ export function dragOonDeckView(local, snapshot, now = 0, { bindings = registry.
   // 5. Abilities & Skills (uses bespoke icons + compact timers)
   const leapRem = Math.max(0, (d.leapReadyAt ?? 0) - now);
   const steamRem = Math.max(0, (d.steamReadyAt ?? 0) - now);
+  const campRem = Math.max(0, (d.campFireReadyAt ?? 0) - now);
   const skillId = d.skill?.id ?? 'razeThePasture';
+  const skillShort = skillId === 'flightLikeHell' ? 'FLIGHT'
+    : skillId === 'brimmingWithPotential' ? 'BRIM'
+    : 'RAZE';
   const skillRem = Math.max(0, (d.skill?.readyAt ?? 0) - now);
   const skillActive = Boolean(
-    d.skill?.phase === 'active' || d.raze?.phase || d.flightLikeHell?.active || d.campFire?.active || d.brimming?.active
+    d.skill?.phase === 'active' || d.raze?.phase || d.flightLikeHell?.active || d.brimming?.active
   );
   const selfCommit = Boolean(d.riteCommitments?.[local.id]);
 
@@ -118,6 +122,7 @@ export function dragOonDeckView(local, snapshot, now = 0, { bindings = registry.
   const castKey = touch ? 'CAST' : key('spell');
   const riteKey = touch ? 'ULT' : key('ultimate');
   const skillKey = touch ? 'SKILL' : key('siegeSkill');
+  const campKey = touch ? 'CAMP' : key('crouch');
   const jumpKey = touch ? 'LEAP' : key('jump');
 
   const transition = local.dragOonTransition
@@ -170,15 +175,34 @@ export function dragOonDeckView(local, snapshot, now = 0, { bindings = registry.
     },
     abilities: {
       spray: { icon: 'desolationSpray', key: touch ? 'FIRE' : 'LMB', active: Boolean(d.sprayHeld) },
-      leap: { icon: 'fuelsTheLimit', key: jumpKey, remaining: leapRem, total: DRAG_OON_TUNING.leap.cooldownSec, active: d.leap?.phase === 'airborne' },
+      leap: {
+        icon: 'fuelsTheLimit',
+        key: jumpKey,
+        remaining: leapRem,
+        total: DRAG_OON_TUNING.leap.cooldownSec,
+        charging: d.leap?.phase === 'charging',
+        charge: d.leap?.phase === 'charging' ? clamp(d.leap?.charge ?? 0, 0, 1) : 0,
+        active: d.leap?.phase === 'airborne' || d.leap?.phase === 'prep',
+      },
       steam: { icon: 'steamTheTeam', key: touch ? 'STEAM' : 'RMB', remaining: steamRem, total: DRAG_OON_TUNING.steam.cooldownSec },
+      campFire: {
+        icon: 'campFire',
+        key: campKey,
+        remaining: d.campFire?.active ? 0 : campRem,
+        total: DRAG_OON_TUNING.campFire.cooldownSec,
+        active: Boolean(d.campFire?.active),
+        flamesActive: Boolean(d.campFire?.flamesActive),
+        extinguished: Boolean(d.campFire?.sealed && !d.campFire?.flamesActive),
+        sealed: Boolean(d.campFire?.sealed),
+      },
       skill: {
         id: skillId,
         icon: skillId,
+        shortName: skillShort,
         label: siegeSkillLabel(d, now),
         key: skillKey,
         remaining: skillActive ? 0 : skillRem,
-        total: skillId === 'flightLikeHell' ? 28 : skillId === 'brimmingWithPotential' ? 26 : skillId === 'campFire' ? 24 : 22,
+        total: skillId === 'flightLikeHell' ? 28 : skillId === 'brimmingWithPotential' ? 26 : 22,
         active: skillActive,
       },
     },

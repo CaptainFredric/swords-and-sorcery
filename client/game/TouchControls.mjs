@@ -833,7 +833,7 @@ export class TouchControls {
       const flightSkillShort=flightSkillId==='narrowToOne'?'NARROW':
         flightSkillId==='doNotStopMyAscension'?'ASCEND':'FIRE AWAY';
       const dragSkillIcon = db?.skill?.id ?? 'razeThePasture';
-      for(const [action,name] of [['attack',dragOp?'desolationSpray':mounted&&!flight?(ram?'ram':combat.primary.icon):'attack'],['dash',flight?'flightDash':'dash'],['crouch',ram?'lower':'crouch'],['guard',dragOp?'steamTheTeam':'guard'],['jump',dragOp?'fuelsTheLimit':'jump'],['siegeSkill',dragOp?dragSkillIcon:flight?flightSkillIcon:ram?(rb?.skill?.id==='longArmToTheJaw'?'longArmToTheJaw':rb?.skill?.id==='hellpingHand'?'hellpingHand':'beatToThePunch'):biByeSkillIcon(bl,serverNow)],['siegeBoth','boltBoth'],['siegeSweep','siegeSweep'],['deploy',ballista?modeButton.icon:'deploy'],['siegeWeapon',flight?'repeater':'siegeWeapon'],['interact',mounted?'eject':'interact']]){
+      for(const [action,name] of [['attack',dragOp?'desolationSpray':mounted&&!flight?(ram?'ram':combat.primary.icon):'attack'],['dash',flight?'flightDash':'dash'],['crouch',dragOp?'campFire':ram?'lower':'crouch'],['guard',dragOp?'steamTheTeam':'guard'],['jump',dragOp?'fuelsTheLimit':'jump'],['siegeSkill',dragOp?dragSkillIcon:flight?flightSkillIcon:ram?(rb?.skill?.id==='longArmToTheJaw'?'longArmToTheJaw':rb?.skill?.id==='hellpingHand'?'hellpingHand':'beatToThePunch'):biByeSkillIcon(bl,serverNow)],['siegeBoth','boltBoth'],['siegeSweep','siegeSweep'],['deploy',ballista?modeButton.icon:'deploy'],['siegeWeapon',flight?'repeater':'siegeWeapon'],['interact',mounted?'eject':'interact']]){
         const button=this.buttons[action];if(button&&button.dataset.icon!==name){
           button.querySelector('svg').innerHTML=ICONS[name];button.dataset.icon=name;
         }
@@ -847,10 +847,12 @@ export class TouchControls {
       if(dragOp&&db){
         const atk=this.buttons.attack?.querySelector('span');if(atk)atk.textContent='SPRAY';
         const grd=this.buttons.guard?.querySelector('span');if(grd)grd.textContent='STEAM';
-        const jmp=this.buttons.jump?.querySelector('span');if(jmp)jmp.textContent='LEAP';
+        const jmp=this.buttons.jump?.querySelector('span');if(jmp)jmp.textContent=db.leap?.phase==='charging'?`${Math.round((db.leap.charge??0)*100)}%`:'LEAP';
+        const crh=this.buttons.crouch?.querySelector('span');if(crh)crh.textContent=db.campFire?.active?(db.campFire.flamesActive?'LIT':'SEALED'):'CAMP';
         this.buttons.attack?.setAttribute('aria-label','Hold Desolation Spray');
         this.buttons.guard?.setAttribute('aria-label','Steam the Team');
-        this.buttons.jump?.setAttribute('aria-label',"Fuel's the Limit leap");
+        this.buttons.jump?.setAttribute('aria-label',"Hold Fuel's the Limit to charge leap");
+        this.buttons.crouch?.setAttribute('aria-label','Toggle Camp Fire fortify');
       }else if(dragPax&&db){
         const spl=this.buttons.spell?.querySelector('span');if(spl)spl.textContent='CAST';
         const itr=this.buttons.interact?.querySelector('span');if(itr)itr.textContent='LEAVE';
@@ -861,11 +863,15 @@ export class TouchControls {
         const spl=this.buttons.spell?.querySelector('span');if(spl&&spl.textContent==='CAST')spl.textContent='SPELL';
         this.buttons.jump.querySelector('span').textContent=ram?(liftUp?'LIFT UP':'RAISE'):'JUMP';
       }
-      this.buttons.crouch.querySelector('span').textContent=ram?(liftDown?'LIFT DOWN':'LOWER'):'CROUCH';
+      if(!dragOp){
+        this.buttons.crouch.querySelector('span').textContent=ram?(liftDown?'LIFT DOWN':'LOWER'):'CROUCH';
+      }
       this.buttons.jump.setAttribute('aria-label',liftUp?'Raising entire hydraulic assembly':
-        ram?'Hold to tilt front upward; swipe upward while held to lift upper assembly':'Jump');
-      this.buttons.crouch.setAttribute('aria-label',liftDown?'Lowering entire hydraulic assembly':
-        ram?'Hold to tilt front downward; swipe downward while held to lower upper assembly':'Crouch');
+        ram?'Hold to tilt front upward; swipe upward while held to lift upper assembly':dragOp?"Hold Fuel's the Limit to charge leap":'Jump');
+      if(!dragOp){
+        this.buttons.crouch.setAttribute('aria-label',liftDown?'Lowering entire hydraulic assembly':
+          ram?'Hold to tilt front downward; swipe downward while held to lower upper assembly':'Crouch');
+      }
       this.buttons.sprint.querySelector('span').textContent=ram?'CHARGE':'SPRINT';
       this.mounted=mounted;
       // After mount transitions (which reset held controls), paint the real
@@ -993,7 +999,8 @@ export class TouchControls {
 
       if(this.buttons.siegeSkill){
         const button=this.buttons.siegeSkill,machine=dragOp?db:flight?fb:ram?rb:bl,skill=machine?.skill,remaining=Math.max(0,(skill?.readyAt??0)-serverNow);
-        const label=dragOp?(db?.raze?.phase==='holding'?'IGNITE':db?.campFire?.sealed?'UNSEAL':db?.brimming?.active?'END BRIM':db?.flightLikeHell?.active?'END AIR':'SKILL'):flight?(skill?.phase==='active'?(flightSkillId==='narrowToOne'?(skill.trackingState==='noClearShot'?'NO SHOT':skill.trackingState==='sightLost'?'SIGHT LOST':skill.trackingState==='locked'?'LOCKED':skill.trackingState==='preview'?'MARKED':'ACQUIRE'):
+        const dragSkillShort=skill?.id==='flightLikeHell'?'FLIGHT':skill?.id==='brimmingWithPotential'?'BRIM':'RAZE';
+        const label=dragOp?(db?.raze?.phase==='holding'?'IGNITE':db?.brimming?.active?'END BRIM':db?.flightLikeHell?.active?'END AIR':dragSkillShort):flight?(skill?.phase==='active'?(flightSkillId==='narrowToOne'?(skill.trackingState==='noClearShot'?'NO SHOT':skill.trackingState==='sightLost'?'SIGHT LOST':skill.trackingState==='locked'?'LOCKED':skill.trackingState==='preview'?'MARKED':'ACQUIRE'):
           flightSkillId==='doNotStopMyAscension'?'CHARGE':'FIRE AWAY'):
           flightSkillShort):siegeSkillControlLabel(machine,serverNow);
         button.hidden=!mounted||dragPax;button.querySelector('span').textContent=label==='II PREPARING'?'II PREP':label==='II RELEASING'?'II RELEASE':label;
@@ -1809,10 +1816,14 @@ export class TouchControls {
     }
     if(this.input.mountedDragOon&&action==='jump'){
       if (this.input.dragOonRiteActive) this.socket?.send?.({ type: 'dragOonRiteDetonate' });
-      else this.socket?.send?.({type:'dragOonLeap'});
+      else {
+        this.jumpHeld = true;
+        this.socket?.send?.({ type: 'dragOonLeap', down: true });
+      }
       return;
     }
     if(this.input.mountedDragOon&&action==='guard'){this.socket?.send?.({type:'dragOonSteam'});return;}
+    if(this.input.mountedDragOon&&action==='crouch'){this.socket?.send?.({type:'dragOonCampFire'});return;}
     if (action === 'jump') {
       if (this.input.mountedFlight || this.flightMounted) {
         this.jumpHeld=true;
@@ -1884,8 +1895,12 @@ export class TouchControls {
         this.input.flightUltimate?.(false, `touch:${pointerId}`);
       } else this.input.ultimateRelease?.(`touch:${pointerId}`,cancelled);
     }
-    if(this.input.mountedDragOon&&action==='jump')return;
-    if(this.input.mountedDragOon&&action==='guard')return;
+    if(this.input.mountedDragOon&&action==='jump'){
+      this.jumpHeld = false;
+      this.socket?.send?.({ type: 'dragOonLeap', down: false });
+      return;
+    }
+    if(this.input.mountedDragOon&&(action==='guard'||action==='crouch'))return;
     if (action === 'jump') {
       // A long hold is Rise only. A fast tap is Hop only. Dragging the
       // same held finger looks around and suppresses accidental Hop on lift.

@@ -269,12 +269,14 @@ export function killFeedDeath(event,killerName=null,victimName='someone',{mode=n
  ],event,'fire');
  if(source==='dragoon-all-abort')return {text:`${v} stood too close when ${apostrophe(k)} furnace ruptured`,kind:'fire'};
  if(source==='dragoon-flight-like-hell')return {text:`${v} stood directly beneath ${apostrophe(k)} inferno`,kind:'fire'};
- if(source==='dragoon-steam')return {text:`${k} steamed ${v} clear off the field`,kind:'steel'};
- if(source==='dragoon-leap-slam')return {text:`${k} dropped DRAG-OON squarely onto ${v}`,kind:'fire'};
+ if(source==='dragoon-steam'||source==='dragoon-steam-fire-dot')return {text:`${k} steamed ${v} clear off the field`,kind:'steel'};
+ if(source==='dragoon-leap-slam'||source==='dragoon-leap-ignition')return {text:`${k} dropped DRAG-OON squarely onto ${v}`,kind:'fire'};
+ if(source==='dragoon-landing-slam')return {text:`${k} felled ${v} with DRAG-OON landing shockwave`,kind:'siege'};
+ if(source==='dragoon-landing-crush'||source==='dragoon-undercarriage-crush')return {text:`${k} crushed ${v} beneath DRAG-OON`,kind:'siege'};
  if(source==='dragoon-raze'||source==='dragoon-raze-dot')return {text:`${v} lingered in ${apostrophe(k)} burning pasture`,kind:'fire'};
  if(source==='dragoon-camp-fire')return {text:`${v} drew too close to ${apostrophe(k)} campfire`,kind:'fire'};
- if(source==='dragoon-desolation-spray'||source==='dragoon-flame-dot'||source==='dragoon-radiant-heat'){
-   return {text:`${k} scorched ${v} with Desolation Spray`,kind:'fire'};
+ if(source==='dragoon-desolation-spray'||source==='dragoon-flame'||source==='dragoon-flame-dot'||source==='dragoon-radiant-heat'||source==='dragoon-steel-sweep'){
+   return {text:`${k} scorched ${v} with Desolation Spray`,kind:source==='dragoon-steel-sweep'?'steel':'fire'};
  }
  return {text:`${k} slew ${v}`,kind:'sword'};
 }
