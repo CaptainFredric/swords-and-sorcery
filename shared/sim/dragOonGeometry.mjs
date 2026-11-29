@@ -85,8 +85,11 @@ export function clampDragOonPassengerAim(m, slotIndex, rawYaw, rawPitch = 0) {
 export function dragOonCannonRays(m) {
   const frame = dragOonFrame(m);
   const yaw = clamp(m?.cannonYaw ?? 0, -DRAG_OON_TUNING.cannonYawMax, DRAG_OON_TUNING.cannonYawMax);
-  const defaultPitch = (m?.flightLikeHell?.active) ? -1.18 : 0;
-  const pitch = clamp(m?.cannonPitch ?? defaultPitch, m?.flightLikeHell?.active ? -1.42 : DRAG_OON_TUNING.cannonPitchMin, DRAG_OON_TUNING.cannonPitchMax);
+  const flightOrRite = Boolean(m?.flightLikeHell?.active || m?.rite?.active);
+  const defaultPitch = flightOrRite ? -Math.PI / 2 : 0;
+  const minPitch = flightOrRite ? -Math.PI / 2 - 0.42 : DRAG_OON_TUNING.cannonPitchMin;
+  const maxPitch = flightOrRite ? -0.95 : DRAG_OON_TUNING.cannonPitchMax;
+  const pitch = clamp(m?.cannonPitch ?? defaultPitch, minPitch, maxPitch);
   const rays = [];
   for (const side of [DRAG_OON_GEOMETRY.cannons.left, DRAG_OON_GEOMETRY.cannons.right]) {
     const cFrame = dragOonFrameFromAngles(side.mount, yaw, pitch, 0, frame);

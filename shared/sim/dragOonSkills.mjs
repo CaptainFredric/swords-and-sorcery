@@ -10,7 +10,7 @@ import { areAllies } from '../src/teams.mjs';
 import { postureOf } from '../src/body.mjs';
 import { surfaceHeightAt, segmentAabbHit } from '../src/collision.mjs';
 import { applyDamage } from './combat.mjs';
-import { getFleetMachines, damageFleetMachine } from './fleetGeometry.mjs';
+import { getFleetMachines, getFleetSolids, damageFleetMachine } from './fleetGeometry.mjs';
 import { addDragOonHeat, addDragOonOverheatPenalty, spendDragOonFuel } from './dragOonThermal.mjs';
 import { addSuppressionZone, createRazeField } from './dragOonFields.mjs';
 import { dragOonCannonRays } from './dragOonGeometry.mjs';
@@ -65,6 +65,11 @@ export function applyDragOonMaxHealthDamage(room, victim, reductionAmount, now) 
  */
 export function stepDragOonInfernoCone(room, m, tracker, now, world = room?.world, {
   dps = DRAG_OON_TUNING.flightLikeHell.damagePerSec,
+  dpsNear = null,
+  dpsFar = null,
+  fullDamageRadius = DRAG_OON_TUNING.flightLikeHell.fullDamageRadius ?? 2.0,
+  exposureBurnMaxDps = 0,
+  exposureBurnDurationSec = 0,
   guardDrainPerSec = DRAG_OON_TUNING.flightLikeHell.guardDrainPerSec,
   coneLength = DRAG_OON_TUNING.flightLikeHell.coneLength,
   coneHalfAngleDeg = DRAG_OON_TUNING.flightLikeHell.coneHalfAngleDeg,
@@ -87,6 +92,11 @@ export function stepDragOonInfernoCone(room, m, tracker, now, world = room?.worl
   const len = Math.hypot(cx, cy, cz) || 1;
   const coneDir = { x: cx / len, y: cy / len, z: cz / len };
   const apex = { x: m.x, y: m.y + 0.55, z: m.z };
+  const ownPrefix = `dragoon-${m.id}-`;
+  const obstructionSolids = [
+    ...(world?.solids ?? []),
+    ...getFleetSolids(room, m.id),
+  ].filter(s => !String(s.id ?? '').startsWith(ownPrefix));
 
   if (suppressGround && coneDir.y < -0.15) {
     const reachT = Math.min(coneLength, Math.max(0.5, (m.y + 0.55) / Math.max(0.25, -coneDir.y)));
@@ -96,7 +106,10 @@ export function stepDragOonInfernoCone(room, m, tracker, now, world = room?.worl
     if (floorY != null && m.y - floorY <= coneLength) {
       const hitDist = Math.min(coneLength, Math.max(0.5, (apex.y - floorY) / Math.max(0.25, -coneDir.y)));
       const scorchCenter = { x: apex.x + coneDir.x * hitDist, y: floorY, z: apex.z + coneDir.z * hitDist };
-      addSuppressionZone(room, m, scorchCenter, now);
+      const blockedToGround = obstructionSolids.some(s =>
+        segmentAabbHit([apex.x, apex.y, apex.z], [scorchCenter.x, scorchCenter.y + 0.2, scorchCenter.z], s)
+      );
+      if (!blockedToGround) addSuppressionZone(room, m, scorchCenter, now);
     }
   }
 
@@ -105,8 +118,13 @@ export function stepDragOonInfernoCone(room, m, tracker, now, world = room?.worl
   if (now - tracker.lastTickAt < tickInterval - 1e-6) return coneDir;
   tracker.lastTickAt = now;
 
-  const rawDmg = dps * tickInterval * (m.brimmingBonusMult ?? 1);
+  const nearDps = dpsNear ?? dps;
+  const farDps = dpsFar ?? nearDps;
   const cosLimit = Math.cos((coneHalfAngleDeg * Math.PI) / 180);
+  const sampleDps = (dist3) => {
+    const u = clamp((dist3 - fullDamageRadius) / Math.max(0.1, coneLength - fullDamageRadius), 0, 1);
+    return (nearDps + (farDps - nearDps) * u) * (m.brimmingBonusMult ?? 1);
+  };
 
   for (const target of room.players?.values?.() ?? []) {
     if (!target.alive || sameTeam(room, m.operatorId, m.team, target) || target.operatingDragOonId === m.id || target.aboardDragOonId === m.id) continue;
@@ -116,12 +134,13 @@ export function stepDragOonInfernoCone(room, m, tracker, now, world = room?.worl
     if (dist3 > coneLength || dist3 < 0.01) continue;
     const dot = (dx * coneDir.x + dy * coneDir.y + dz * coneDir.z) / dist3;
     if (dot < cosLimit) continue;
-    if ((world?.solids ?? []).some(s => !String(s.id ?? '').startsWith('dragoon-') && segmentAabbHit([apex.x, apex.y, apex.z], [chest.x, chest.y, chest.z], s))) continue;
+    if (obstructionSolids.some(s => segmentAabbHit([apex.x, apex.y, apex.z], [chest.x, chest.y, chest.z], s))) continue;
 
     if (target.guarding) {
       target.guardStamina = Math.max(0, (target.guardStamina ?? 0) - guardDrainPerSec * tickInterval);
       target.lastGuardDrainAt = now;
     }
+    const rawDmg = sampleDps(dist3) * tickInterval;
     const actualDmg = rawDmg * (target.guarding && target.guardStamina > 0 ? 0.65 : 1);
     const beforeHp = target.health;
     const hitAccepted = applyDamage(room, m.operatorId, target.id, actualDmg, source, now, null, {
@@ -134,15 +153,41 @@ export function stepDragOonInfernoCone(room, m, tracker, now, world = room?.worl
         applyDragOonMaxHealthDamage(room, target, dealt * maxHealthShare, now);
       }
     }
+    if (hitAccepted && target.alive && exposureBurnMaxDps > 0 && exposureBurnDurationSec > 0) {
+      const exposureFactor = clamp(1 - (dist3 / Math.max(0.1, coneLength)) * 0.55, 0.35, 1);
+      const burnInterval = 0.5;
+      const licks = Math.max(1, Math.round(exposureBurnDurationSec / burnInterval));
+      const perLick = exposureBurnMaxDps * burnInterval * exposureFactor * (target.guarding && target.guardStamina > 0 ? 0.5 : 1);
+      const prevPerLick = (target.burn && now < target.burn.until) ? (target.burn.perLick ?? 0) : 0;
+      if (perLick >= prevPerLick - 0.05) {
+        target.burn = {
+          attackerId: m.operatorId ?? null,
+          perLick,
+          licksLeft: licks,
+          interval: burnInterval,
+          nextAt: (target.burn && now < target.burn.until && target.burn.nextAt > now) ? target.burn.nextAt : now + burnInterval,
+          until: now + licks * burnInterval,
+        };
+      }
+    }
   }
 
   for (const other of getFleetMachines(room)) {
     if (!other || other.id === m.id || other.retired || other.health <= 0) continue;
     if (m.team && other.team && m.team === other.team) continue;
-    const dx = other.x - apex.x, dy = other.y - apex.y, dz = other.z - apex.z;
+    const chest = { x: other.x, y: (other.y ?? 0) + 1.1, z: other.z };
+    const dx = chest.x - apex.x, dy = chest.y - apex.y, dz = chest.z - apex.z;
     const dist3 = Math.hypot(dx, dy, dz);
-    if (dist3 <= coneLength && (dx * coneDir.x + dy * coneDir.y + dz * coneDir.z) / Math.max(0.1, dist3) >= cosLimit * 0.85) {
-      damageFleetMachine(room, other, rawDmg, m.operatorId, source, now, { point: { x: other.x, y: other.y, z: other.z } });
+    if (dist3 > coneLength) continue;
+    if ((dx * coneDir.x + dy * coneDir.y + dz * coneDir.z) / Math.max(0.1, dist3) < cosLimit * 0.85) continue;
+    // Do not let other's own solid block our cone to it; check world solids + non-target fleet solids
+    const blocked = obstructionSolids.some(s =>
+      (!s.machineId || s.machineId !== other.id) &&
+      segmentAabbHit([apex.x, apex.y, apex.z], [chest.x, chest.y, chest.z], s)
+    );
+    if (!blocked) {
+      const machineRaw = sampleDps(dist3) * tickInterval;
+      damageFleetMachine(room, other, machineRaw, m.operatorId, source, now, { point: { x: other.x, y: other.y, z: other.z } });
     }
   }
   return coneDir;
@@ -216,39 +261,41 @@ export function requestDragOonSkill(room, m, player, message, now) {
     if (!down) {
       if (message?.hold === true && m.flightLikeHell?.active) {
         m.flightLikeHell.active = false;
-        m.flightLikeHell.endedAt = now;
+        m.flightLikeHell.pausedAt = now;
         m.skill.phase = 'idle';
-        m.skill.readyAt = now + SKILL_COOLDOWNS.flightLikeHell;
         stowCannonsSafe(m);
-        room?.events?.push({ type: 'dragOonSkillEnded', machineId: m.id, skill: 'flightLikeHell', reason: 'manual', at: now });
+        room?.events?.push({ type: 'dragOonSkillPaused', machineId: m.id, skill: 'flightLikeHell', reason: 'manual', at: now });
       }
       return null;
     }
     if (m.flightLikeHell?.active) {
       m.flightLikeHell.active = false;
-      m.flightLikeHell.endedAt = now;
+      m.flightLikeHell.pausedAt = now;
       m.skill.phase = 'idle';
-      m.skill.readyAt = now + SKILL_COOLDOWNS.flightLikeHell;
       stowCannonsSafe(m);
-      room?.events?.push({ type: 'dragOonSkillEnded', machineId: m.id, skill: 'flightLikeHell', reason: 'manual', at: now });
+      room?.events?.push({ type: 'dragOonSkillPaused', machineId: m.id, skill: 'flightLikeHell', reason: 'manual', at: now });
       return null;
     }
     if (m.grounded) return 'Flight Like Hell can only engage while airborne.';
-    if (now + 1e-8 < (m.skill?.readyAt ?? 0)) return 'Flight Like Hell is recovering.';
+    const resumingSession = Boolean(m.flightLikeHell?.sessionActive);
+    if (!resumingSession && now + 1e-8 < (m.skill?.readyAt ?? 0)) return 'Flight Like Hell is recovering.';
     if ((m.fuel ?? 0) < 6) return 'Insufficient fuel for Flight Like Hell.';
     if ((m.components?.Cannons?.health ?? 1) <= 0) return 'Cannons must be functional for Flight Like Hell.';
 
     m.sprayHeld = false;
     m.flightLikeHell = {
       active: true,
-      startedAt: now,
+      sessionActive: true,
+      startedAt: m.flightLikeHell?.startedAt ?? now,
+      pausedAt: null,
       endedAt: null,
-      hitCadence: {},
+      hitCadence: m.flightLikeHell?.hitCadence ?? {},
+      lastTickAt: now - 0.25,
       aimYawOffset: 0,
     };
     m.skill.phase = 'active';
-    m.cannonPitch = -1.25;
-    room?.events?.push({ type: 'dragOonSkillStarted', machineId: m.id, skill: 'flightLikeHell', at: now });
+    m.cannonPitch = -Math.PI / 2;
+    room?.events?.push({ type: 'dragOonSkillStarted', machineId: m.id, skill: 'flightLikeHell', resumed: resumingSession, at: now });
     return null;
   }
 
@@ -353,45 +400,91 @@ export function stepDragOonSkills(room, m, dt, now, world = room.world) {
   }
 
   // ---- 2. Flight Like Hell ----
+  if (m.flightLikeHell?.sessionActive && m.grounded && !m.flightLikeHell.active) {
+    m.flightLikeHell.sessionActive = false;
+    m.flightLikeHell.endedAt = now;
+    m.skill.phase = 'idle';
+    m.skill.readyAt = now + SKILL_COOLDOWNS.flightLikeHell;
+    stowCannonsSafe(m);
+    room?.events?.push({ type: 'dragOonSkillEnded', machineId: m.id, skill: 'flightLikeHell', reason: 'landed', at: now });
+  }
   if (m.flightLikeHell?.active) {
     const t = DRAG_OON_TUNING.flightLikeHell;
     const fuelSpend = t.fuelPerSec * dt;
     const hasPilot = Boolean(m.operatorId && room?.players?.get?.(m.operatorId)?.alive);
     const cannonsIntact = (m.components?.Cannons?.health ?? 1) > 0;
-    if (m.grounded || !hasPilot || !cannonsIntact || !spendDragOonFuel(m, fuelSpend)) {
+    const outOfFuel = !m.grounded && hasPilot && cannonsIntact && !spendDragOonFuel(m, fuelSpend);
+    if (m.grounded || !hasPilot || !cannonsIntact || outOfFuel) {
       m.flightLikeHell.active = false;
-      m.flightLikeHell.endedAt = now;
       m.skill.phase = 'idle';
-      m.skill.readyAt = now + SKILL_COOLDOWNS.flightLikeHell;
       stowCannonsSafe(m);
-      room?.events?.push({
-        type: 'dragOonSkillEnded',
-        machineId: m.id,
-        skill: 'flightLikeHell',
-        reason: m.grounded ? 'grounded' : !cannonsIntact ? 'cannons_destroyed' : !hasPilot ? 'pilot_lost' : 'fuel_exhausted',
-        at: now,
-      });
+      if (m.grounded || !hasPilot || !cannonsIntact) {
+        m.flightLikeHell.sessionActive = false;
+        m.flightLikeHell.endedAt = now;
+        m.skill.readyAt = now + SKILL_COOLDOWNS.flightLikeHell;
+        room?.events?.push({
+          type: 'dragOonSkillEnded',
+          machineId: m.id,
+          skill: 'flightLikeHell',
+          reason: m.grounded ? 'grounded' : !cannonsIntact ? 'cannons_destroyed' : 'pilot_lost',
+          at: now,
+        });
+      } else {
+        m.flightLikeHell.pausedAt = now;
+        room?.events?.push({ type: 'dragOonSkillPaused', machineId: m.id, skill: 'flightLikeHell', reason: 'fuel_exhausted', at: now });
+      }
     } else {
       addDragOonHeat(m, t.heatPerSec * dt, tiers.frost ?? 0);
       addDragOonOverheatPenalty(m, t.overheatCapPenaltyPerSec * dt);
-      if (m.leap?.phase === 'airborne') m.leap.flightCushioned = true;
 
-      // Gravity counter / hover / Full Gale powered climb!
+      const op = room?.players?.get?.(m.operatorId);
+      const opInput = op?.alive && op.operatingDragOonId === m.id ? (op.input ?? {}) : {};
+      const fIn = clamp(opInput.forward ?? 0, -1, 1);
+      const rIn = clamp(opInput.right ?? 0, -1, 1);
+
+      // Momentum-assisted vertical curve, descent braking (~1-1.5 m/s), or explicit Full Gale Jump-hold ascent
       const galeTier = tiers.gale ?? 0;
-      if (galeTier >= 2) {
-        m.velocity.y = clamp(m.velocity.y + 18 * dt, -2.0, t.galeAscentSpeed);
+      const wantsGaleAscent = galeTier >= 2 && Boolean(opInput.dragOonJump || opInput.jump);
+      if (wantsGaleAscent) {
+        m.velocity.y = clamp((m.velocity.y ?? 0) + t.galeAscentAccel * dt, -2.0, t.galeAscentSpeed);
+      } else if ((m.velocity.y ?? 0) > 0) {
+        m.velocity.y -= (t.verticalDecelBase + t.verticalUpwardDrag * m.velocity.y) * dt;
+      } else if ((m.velocity.y ?? 0) < -t.controlledDescentSpeed) {
+        m.velocity.y = Math.min(-t.controlledDescentSpeed, m.velocity.y + t.descentBrakeAccel * dt);
       } else {
-        m.velocity.y = Math.max(-t.maxDescentSpeed, m.velocity.y + (t.hoverGravityCounter - 22.0) * dt);
+        m.velocity.y = Math.max(-t.controlledDescentSpeed, (m.velocity.y ?? 0) - t.verticalDecelBase * dt);
       }
 
-      // Align downward cannons smoothly to operator look while Flight Like Hell fires
-      const op = room?.players?.get?.(m.operatorId);
-      const yawDiff = op ? Math.atan2(Math.sin((op.input?.yaw ?? m.heading) - m.heading), Math.cos((op.input?.yaw ?? m.heading) - m.heading)) : 0;
-      m.cannonYaw = clamp(yawDiff * 0.55, -0.5, 0.5);
-      m.cannonPitch = clamp(-1.35 + ((op?.pitch ?? 0) * 0.35), -1.48, -1.02);
+      // Thrust-vector horizontal steering (~5-7 m/s^2 accel, ~4-5 m/s cruise) & smooth yaw turn (~40 deg/s)
+      m.heading = (m.heading ?? 0) - rIn * t.yawTurnRate * dt;
+      const fwd = { x: -Math.sin(m.heading ?? 0), z: -Math.cos(m.heading ?? 0) };
+      const right = { x: Math.cos(m.heading ?? 0), z: -Math.sin(m.heading ?? 0) };
+      const wishX = fwd.x * fIn + right.x * rIn * 0.55;
+      const wishZ = fwd.z * fIn + right.z * rIn * 0.55;
+      const wishMag = Math.hypot(wishX, wishZ);
+      const targetVx = wishMag > 1e-4 ? (wishX / wishMag) * t.lateralMaxSpeed * Math.min(1, wishMag) : 0;
+      const targetVz = wishMag > 1e-4 ? (wishZ / wishMag) * t.lateralMaxSpeed * Math.min(1, wishMag) : 0;
+      const dvx = targetVx - (m.velocity.x ?? 0);
+      const dvz = targetVz - (m.velocity.z ?? 0);
+      const dvMag = Math.hypot(dvx, dvz);
+      if (dvMag > 1e-5) {
+        const step = Math.min(dvMag, t.lateralAccel * dt);
+        m.velocity.x = (m.velocity.x ?? 0) + (dvx / dvMag) * step;
+        m.velocity.z = (m.velocity.z ?? 0) + (dvz / dvMag) * step;
+      }
+
+      // Articulated cannon deflection (~20 deg = 0.35 rad) visually & mechanically aligned with thrust vector
+      m.cannonPitch = clamp(-Math.PI / 2 - fIn * t.thrustVectorMaxAngleRad, -Math.PI / 2 - 0.40, -1.05);
+      m.cannonYaw = clamp(-rIn * t.thrustVectorMaxAngleRad, -0.45, 0.45);
+      m.chassisPitch = clamp(-fIn * 0.14, -0.18, 0.18);
+      m.chassisRoll = clamp(rIn * 0.14, -0.18, 0.18);
 
       stepDragOonInfernoCone(room, m, m.flightLikeHell, now, world, {
-        dps: t.damagePerSec,
+        dpsNear: t.damagePerSec,
+        dpsFar: t.damagePerSecFar,
+        fullDamageRadius: t.fullDamageRadius,
+        exposureBurnMaxDps: t.exposureBurnMaxDps,
+        exposureBurnDurationSec: t.exposureBurnDurationSec,
         guardDrainPerSec: t.guardDrainPerSec,
         coneLength: t.coneLength,
         coneHalfAngleDeg: t.coneHalfAngleDeg,

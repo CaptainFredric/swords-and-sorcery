@@ -401,20 +401,31 @@ export const DRAG_OON_TUNING = Object.freeze({
     maxFieldsPerMachine: 4,
   }),
 
-  // Skill 2: Flight Like Hell
+  // Skill 2: Flight Like Hell (momentum-assisted propulsion, multi-burst aerial session, distance-attenuated exhaust)
   flightLikeHell: Object.freeze({
     cooldownSec: 28,
-    fuelPerSec: 34.0,
-    hoverGravityCounter: 20.5, // Near-hover with net gentle descent (~1.5 m/s^2)
-    maxDescentSpeed: 3.4,
-    galeAscentSpeed: 5.2, // Full Gale enables active climb while discharging
+    fuelPerSec: 22.0,
+    verticalDecelBase: 1.5,
+    verticalUpwardDrag: 0.5,       // verticalAcceleration = -1.5 - 0.5 * upwardVelocity -> ~20-24m apex
+    descentBrakeAccel: 22.0,       // strong downward-velocity braking
+    controlledDescentSpeed: 1.25,  // ~1-1.5 m/s controlled sink while thrusting
+    galeAscentSpeed: 5.2,          // Full Gale enables active climb only while holding Jump
+    galeAscentAccel: 14.0,
+    lateralAccel: 6.0,             // ~5-7 m/s^2 horizontal steering accel
+    lateralMaxSpeed: 4.5,          // ~4-5 m/s controlled aerial cruise
+    yawTurnRate: 0.70,             // ~40 deg/s smooth aerial yaw turn
+    thrustVectorMaxAngleRad: 0.35, // ~20 deg nozzle deflection visually & mechanically
     coneLength: 14.0,
     coneHalfAngleDeg: 28,
-    damagePerSec: 78, // Highest sustained DoT in Castleward during concentrated exposure
+    fullDamageRadius: 2.0,
+    damagePerSec: 120,             // 120 DPS at 0-2m tapering cleanly to 25 DPS at 14m
+    damagePerSecFar: 25,
+    exposureBurnMaxDps: 6,
+    exposureBurnDurationSec: 2.0,
     guardDrainPerSec: 65,
     structureDps: 90,
-    heatPerSec: 26,
-    overheatCapPenaltyPerSec: 22,
+    heatPerSec: 22,
+    overheatCapPenaltyPerSec: 12,
     maxHealthReductionShare: 0.42, // Reversible server-authoritative max HP reduction fraction of damage dealt
     maxHealthFloor: 25, // Provisional prototype floor; cleared on respawn/round reset
     scorchRadius: 5.2,

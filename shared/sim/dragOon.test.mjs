@@ -7,6 +7,7 @@ import { DRAG_OON_ID, DRAG_OON_TUNING } from '../src/dragOonConfig.mjs';
 import { stepRoom, applyDamage, tryCastSpell } from './combat.mjs';
 import { serializeSnapshot, applyRoomCommand } from './wire.mjs';
 import { createDragOon, damageDragOon, triggerAllAbortDestruction } from './dragOon.mjs';
+import { stepDragOonSkills } from './dragOonSkills.mjs';
 import { beginSiegeSteel, stepSiegeSteel } from './siegeSteel.mjs';
 import { STEEL, STEEL_DAMAGE_RANGES } from '../src/steel.mjs';
 import { GAME } from '../src/combat.mjs';
@@ -846,4 +847,121 @@ test('Stage 2 — Fuel’s the Limit charged leap (short/med/full/vertical), vel
   const restingLoss = 300 - uFoe.health;
   assert.ok(restingLoss >= 7 && restingLoss <= 13, `Resting undercarriage crush ~40 DPS over 0.25s (~10 dmg, got ${restingLoss.toFixed(1)})`);
   assert.equal(uFoe.crouched, true, 'Victim under hull remains lowered/pinned while beneath undercarriage');
+});
+
+test('Stage 3 — Flight Like Hell momentum propulsion, Full Gale jump climb, multi-toggle session, steering & attenuated obstructed cone', () => {
+  // 1. Momentum propulsion + multi-burst ON -> OFF -> ON in one aerial episode + cooldown starts on landing
+  const room = makeRoom(GAME_MODES.FFA);
+  const driver = addActor(room, 'drv', { x: 0, z: 0, team: TEAMS.ATTACKERS }, 1);
+  const m = createDragOon({
+    id: 'd-flight', x: 0, y: 0, z: 0, heading: 0, team: TEAMS.ATTACKERS,
+    skill: { id: 'flightLikeHell', phase: 'idle', readyAt: 0 }, fuel: 100,
+  });
+  room.addMachine(m);
+  assignDragOonCrewInstant(room, m, driver, { role: 'operator', now: 1 });
+  driver.input = { forward: 0, right: 0, jump: false, dragOonJump: true, yaw: 0, pitch: 0 };
+
+  assert.deepEqual(applyRoomCommand(room, driver, { type: 'dragOonLeap', down: true }, 2.0), {});
+  let t = advance(room, 1.2, 1 / 60, 2.0);
+  driver.input.dragOonJump = false;
+  assert.deepEqual(applyRoomCommand(room, driver, { type: 'dragOonLeap', down: false }, t), {});
+  t = advance(room, DRAG_OON_TUNING.leap.prepSec + 0.05, 1 / 60, t);
+  assert.equal(m.grounded, false);
+
+  // Engage Flight Like Hell right after full launch
+  assert.deepEqual(applyRoomCommand(room, driver, { type: 'siegeSkill', down: true }, t), {});
+  assert.equal(m.flightLikeHell?.active, true);
+  let peakY = m.y;
+  for (let i = 0; i < 150; i++) {
+    t += 1 / 60;
+    stepRoom(room, 1 / 60, t, makeFlatWorld());
+    if (m.y > peakY) peakY = m.y;
+    if (m.velocity.y < 0) break;
+  }
+  assert.ok(peakY >= 19.0 && peakY <= 26.5, `Momentum-assisted climb reaches ~20-24m (got ${peakY.toFixed(2)}m)`);
+
+  // Toggle OFF midair -> pauses without starting cooldown; toggle back ON in same jump!
+  assert.deepEqual(applyRoomCommand(room, driver, { type: 'siegeSkill', down: true }, t), {});
+  assert.equal(m.flightLikeHell?.active, false);
+  assert.equal(m.flightLikeHell?.sessionActive, true);
+  assert.ok((m.skill.readyAt ?? 0) <= t, 'Midair pause must not lock Flight Like Hell on cooldown');
+  t = advance(room, 0.25, 1 / 60, t);
+  m.fuel = Math.max(m.fuel, 40);
+  assert.deepEqual(applyRoomCommand(room, driver, { type: 'siegeSkill', down: true }, t), {});
+  assert.equal(m.flightLikeHell?.active, true, 'Operator can re-engage Flight Like Hell in same aerial session');
+
+  // Descent braking slows falling velocity down to ~1-1.5 m/s controlled sink + thrust-vector steering
+  m.velocity.y = -12.0;
+  driver.input = { forward: 1, right: 1, jump: false, dragOonJump: false, yaw: 0, pitch: 0 };
+  const h0 = m.heading;
+  t = advance(room, 0.75, 1 / 60, t);
+  assert.ok(m.velocity.y <= -0.9 && m.velocity.y >= -1.6, `Controlled descent settled ~1-1.5 m/s (got ${m.velocity.y.toFixed(2)})`);
+  const horiz = Math.hypot(m.velocity.x, m.velocity.z);
+  assert.ok(horiz >= 3.5 && horiz <= 5.2, `Lateral thrust cruise ~4-5 m/s (got ${horiz.toFixed(2)})`);
+  assert.ok(Math.abs(m.heading - h0) >= 0.35, 'Airborne yaw rotates ~35-45 deg/s');
+  assert.ok(Math.abs(m.cannonPitch - (-Math.PI / 2 - DRAG_OON_TUNING.flightLikeHell.thrustVectorMaxAngleRad)) < 0.08,
+    'Articulated cannons visually & mechanically tilt ~20 deg for thrust vectoring');
+
+  // Landing terminates session & starts full cooldown
+  m.y = 0.2; m.velocity.y = -2.0;
+  t = advance(room, 0.3, 1 / 60, t);
+  assert.equal(m.grounded, true);
+  assert.equal(m.flightLikeHell?.active, false);
+  assert.equal(m.flightLikeHell?.sessionActive, false);
+  assert.ok(m.skill.readyAt > t + 20, 'Landing begins full Flight Like Hell cooldown');
+
+  // 2. Full Gale climbs ONLY when operator explicitly holds Jump, not passively!
+  const gRoom = makeRoom(GAME_MODES.FFA);
+  const gDrv = addActor(gRoom, 'gDrv', { x: 0, z: 0, team: TEAMS.ATTACKERS }, 1);
+  const gp1 = addActor(gRoom, 'gp1', { x: 0, z: 0, team: TEAMS.ATTACKERS, spell: 'gale' }, 1);
+  const gp2 = addActor(gRoom, 'gp2', { x: 0, z: 0, team: TEAMS.ATTACKERS, spell: 'gale' }, 1);
+  const gm = createDragOon({
+    id: 'd-gale-flight', x: 0, y: 8, z: 0, heading: 0, team: TEAMS.ATTACKERS, grounded: false,
+    skill: { id: 'flightLikeHell', phase: 'idle', readyAt: 0 }, fuel: 100,
+  });
+  gm.leap = { phase: 'airborne', launchedAt: 0.5, charge: 0.5, launchAnimState: 'airborne', selfBlastExempt: true };
+  gRoom.addMachine(gm);
+  assignDragOonCrewInstant(gRoom, gm, gDrv, { role: 'operator', now: 1 });
+  assignDragOonCrewInstant(gRoom, gm, gp1, { role: 'passenger', station: 0, now: 1 });
+  assignDragOonCrewInstant(gRoom, gm, gp2, { role: 'passenger', station: 1, now: 1 });
+  gDrv.input = { forward: 0, right: 0, jump: false, dragOonJump: false, yaw: 0, pitch: 0 };
+  applyRoomCommand(gRoom, gDrv, { type: 'siegeSkill', down: true }, 2.0);
+  let gt = advance(gRoom, 0.6, 1 / 60, 2.0);
+  assert.ok(gm.velocity.y < 0, 'Even with Full Gale, releasing Jump does NOT passively climb');
+  gDrv.input.dragOonJump = true;
+  gt = advance(gRoom, 0.7, 1 / 60, gt);
+  assert.ok(gm.velocity.y >= 4.5 && gm.velocity.y <= 5.5, `Holding Jump with Full Gale climbs ~5.2 m/s (got ${gm.velocity.y.toFixed(2)})`);
+
+  // 3. Distance-attenuated exhaust damage (120 near -> 25 far) + wall obstruction on players & enemy machines
+  const dRoom = makeRoom(GAME_MODES.FFA, makeFlatWorld([
+    { id: 'coverWall', minX: -2, maxX: 2, minY: 0, maxY: 8, minZ: 4, maxZ: 6, center: [0, 4, 5], size: [4, 8, 2] },
+  ]));
+  const dDrv = addActor(dRoom, 'dDrv', { x: 0, z: 0, team: TEAMS.ATTACKERS }, 1);
+  const fNear = addActor(dRoom, 'fNear', { x: 0, z: 0, team: TEAMS.DEFENDERS }, 1);
+  fNear.maxHealth = 200; fNear.health = 200;
+  fNear.position.y = 12.2; // 1.35m from apex (0..2m band -> ~120 DPS)
+  const fFar = addActor(dRoom, 'fFar', { x: 0, z: 0, team: TEAMS.DEFENDERS }, 1);
+  fFar.maxHealth = 200; fFar.health = 200;
+  fFar.position.y = 0; // 13.5m from apex (near 14m limit -> ~25-35 DPS)
+  const fBehindWall = addActor(dRoom, 'fBehindWall', { x: 0, z: 6.5, team: TEAMS.DEFENDERS }, 1);
+  fBehindWall.position.y = 0;
+
+  const dm = createDragOon({
+    id: 'd-cone', x: 0, y: 13.0, z: 0, heading: 0, team: TEAMS.ATTACKERS, grounded: false,
+    skill: { id: 'flightLikeHell', phase: 'active', readyAt: 0 }, fuel: 100,
+  });
+  dm.flightLikeHell = { active: true, sessionActive: true, startedAt: 1, lastTickAt: 1.9, hitCadence: {} };
+  dm.cannonPitch = -Math.PI / 2;
+  dRoom.addMachine(dm);
+  assignDragOonCrewInstant(dRoom, dm, dDrv, { role: 'operator', now: 1 });
+  // Step once at t=2.16 (>= tickInterval 0.25) keeping positions steady
+  dDrv.input = { forward: 0, right: 0, jump: false, dragOonJump: false, yaw: 0, pitch: 0 };
+  stepDragOonSkills(dRoom, dm, 0.016, 2.2, dRoom.world);
+
+  const nearEv = dRoom.events.find(e => e.type === 'damage' && e.victimId === 'fNear' && e.source === 'dragoon-flight-like-hell');
+  const farEv = dRoom.events.find(e => e.type === 'damage' && e.victimId === 'fFar' && e.source === 'dragoon-flight-like-hell');
+  assert.ok(nearEv && nearEv.amount >= 25 && nearEv.amount <= 34, `Near exhaust (0-2m) deals ~120 DPS -> ~30 per 0.25s tick (got ${nearEv?.amount})`);
+  assert.ok(farEv && farEv.amount >= 4 && farEv.amount <= 11, `Far exhaust (~13m) tapers down toward ~25 DPS -> ~6-8 per tick (got ${farEv?.amount})`);
+  assert.ok(fNear.burn && fNear.burn.perLick / fNear.burn.interval <= 6.1, 'Exposure burn stays bounded <= 6 DPS');
+  assert.equal(fBehindWall.health, 100, 'Solid wall blocks exhaust cone behind it');
 });

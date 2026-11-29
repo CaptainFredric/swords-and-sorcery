@@ -458,8 +458,22 @@ export function requestFiresTheLimit(room, m, player, now, { down, charge } = {}
 }
 
 export function stepFiresTheLimit(room, m, dt, now, world = room.world) {
-  const leap = m?.leap;
-  if (!leap) return false;
+  let leap = m?.leap;
+  if (!leap) {
+    if (!m?.grounded && !m?.rite?.active) {
+      leap = m.leap = {
+        phase: 'airborne',
+        launchedAt: now - 0.5,
+        charge: 0,
+        dir: { x: -Math.sin(m.heading ?? 0), z: -Math.cos(m.heading ?? 0) },
+        launchHorizSpeed: 0,
+        launchAnimState: 'airborne',
+        selfBlastExempt: true,
+      };
+    } else {
+      return false;
+    }
+  }
   const t = DRAG_OON_TUNING.leap;
 
   if (leap.phase === 'charging') {
@@ -544,32 +558,31 @@ export function stepFiresTheLimit(room, m, dt, now, world = room.world) {
     leap.launchAnimState = 'airborne';
     const op = room?.players?.get?.(m.operatorId);
     const input = op?.alive && op.operatingDragOonId === m.id ? op.input ?? {} : {};
-    const fwd = { x: -Math.sin(m.heading ?? 0), z: -Math.cos(m.heading ?? 0) };
-    const right = { x: Math.cos(m.heading ?? 0), z: -Math.sin(m.heading ?? 0) };
-    const wishX = fwd.x * clamp(input.forward ?? 0, -1, 1) + right.x * clamp(input.right ?? 0, -1, 1);
-    const wishZ = fwd.z * clamp(input.forward ?? 0, -1, 1) + right.z * clamp(input.right ?? 0, -1, 1);
-    const wishLen = Math.hypot(wishX, wishZ);
-    if (wishLen > 1e-4) {
-      const nx = wishX / wishLen;
-      const nz = wishZ / wishLen;
-      const clampedWish = Math.min(1, wishLen);
-      const along = m.velocity.x * nx + m.velocity.z * nz;
-      const targetAlong = t.airControlMaxSpeed * clampedWish;
-      if (along < targetAlong) {
-        const step = Math.min(t.airControlAccel * dt, targetAlong - along);
-        m.velocity.x += nx * step;
-        m.velocity.z += nz * step;
-        const cap = Math.max(leap.launchHorizSpeed ?? 0, t.airControlMaxSpeed);
-        const curHoriz = Math.hypot(m.velocity.x, m.velocity.z);
-        if (curHoriz > cap) {
-          m.velocity.x *= cap / curHoriz;
-          m.velocity.z *= cap / curHoriz;
-        }
-      }
-    }
-
     const flightActive = Boolean(m.flightLikeHell?.active);
     if (!flightActive) {
+      const fwd = { x: -Math.sin(m.heading ?? 0), z: -Math.cos(m.heading ?? 0) };
+      const right = { x: Math.cos(m.heading ?? 0), z: -Math.sin(m.heading ?? 0) };
+      const wishX = fwd.x * clamp(input.forward ?? 0, -1, 1) + right.x * clamp(input.right ?? 0, -1, 1);
+      const wishZ = fwd.z * clamp(input.forward ?? 0, -1, 1) + right.z * clamp(input.right ?? 0, -1, 1);
+      const wishLen = Math.hypot(wishX, wishZ);
+      if (wishLen > 1e-4) {
+        const nx = wishX / wishLen;
+        const nz = wishZ / wishLen;
+        const clampedWish = Math.min(1, wishLen);
+        const along = m.velocity.x * nx + m.velocity.z * nz;
+        const targetAlong = t.airControlMaxSpeed * clampedWish;
+        if (along < targetAlong) {
+          const step = Math.min(t.airControlAccel * dt, targetAlong - along);
+          m.velocity.x += nx * step;
+          m.velocity.z += nz * step;
+          const cap = Math.max(leap.launchHorizSpeed ?? 0, t.airControlMaxSpeed);
+          const curHoriz = Math.hypot(m.velocity.x, m.velocity.z);
+          if (curHoriz > cap) {
+            m.velocity.x *= cap / curHoriz;
+            m.velocity.z *= cap / curHoriz;
+          }
+        }
+      }
       m.velocity.y -= t.gravity * dt;
     }
 
@@ -600,10 +613,18 @@ export function stepFiresTheLimit(room, m, dt, now, world = room.world) {
       leap.recoveryEndsAt = now + t.recoverySec;
       leap.impactDownSpeed = impactDownSpeed;
       leap.crushStrength = impact.crushStrength;
-      if (m.flightLikeHell?.active) {
+      if (m.flightLikeHell?.active || m.flightLikeHell?.sessionActive) {
+        const wasActive = Boolean(m.flightLikeHell.active);
         m.flightLikeHell.active = false;
+        m.flightLikeHell.sessionActive = false;
         m.flightLikeHell.endedAt = now;
-        room?.events?.push({ type: 'dragOonSkillEnded', machineId: m.id, skill: 'flightLikeHell', reason: 'landed', at: now });
+        if (m.skill?.id === 'flightLikeHell') {
+          m.skill.phase = 'idle';
+          m.skill.readyAt = now + DRAG_OON_TUNING.flightLikeHell.cooldownSec;
+        }
+        if (wasActive) {
+          room?.events?.push({ type: 'dragOonSkillEnded', machineId: m.id, skill: 'flightLikeHell', reason: 'landed', at: now });
+        }
       }
       room?.events?.push({
         type: 'dragOonLeapPhase',
