@@ -146,6 +146,8 @@ export class DragOonRenderer {
     this.passengerCastBlends = [0, 0, 0, 0];
     this.lastState = null;
     this.lastServerNow = 0;
+    this._matrixDirty = true;
+    this._flipYQuat = new THREE.Quaternion(0, 1, 0, 0);
 
     this.#ensureVariantLoaded('master');
     if (!this.preferMaster) this.#ensureVariantLoaded('lod');
@@ -358,6 +360,12 @@ export class DragOonRenderer {
     if (Number.isFinite(atSec)) this.steamBurstAt = atSec;
   }
 
+  #ensureWorldMatrix() {
+    if (!this._matrixDirty) return;
+    this._matrixDirty = false;
+    this.root.updateMatrixWorld(true);
+  }
+
   getComponentWorldPosition(componentId) {
     const inst = this.getActiveInstance();
     if (inst) {
@@ -367,7 +375,7 @@ export class DragOonRenderer {
         : componentId;
       const node = inst.nodes.get(targetName);
       if (node) {
-        this.root.updateMatrixWorld(true);
+        this.#ensureWorldMatrix();
         const out = new THREE.Vector3();
         node.getWorldPosition(out);
         return out;
@@ -381,7 +389,7 @@ export class DragOonRenderer {
     const inst = this.getActiveInstance();
     const node = inst?.nodes.get(nodeName);
     if (node) {
-      this.root.updateMatrixWorld(true);
+      this.#ensureWorldMatrix();
       return node.getWorldPosition(out);
     }
     return null;
@@ -396,11 +404,11 @@ export class DragOonRenderer {
     const inst = this.getActiveInstance();
     const node = inst?.nodes.get(seatNodeName);
     if (!node) return false;
-    this.root.updateMatrixWorld(true);
+    this.#ensureWorldMatrix();
     outPos.set(localOffset[0] ?? 0, localOffset[1] ?? 0, localOffset[2] ?? 0).applyMatrix4(node.matrixWorld);
     node.getWorldQuaternion(outQuat);
     // GLB `seat_*` faces local +Z outward; Spellblade faces -Z, so rotate 180 deg around local Y.
-    outQuat.multiply(new THREE.Quaternion(0, 1, 0, 0));
+    outQuat.multiply(this._flipYQuat);
     return true;
   }
 
@@ -432,7 +440,7 @@ export class DragOonRenderer {
 
     const node = inst?.nodes.get(nodeName);
     if (node) {
-      this.root.updateMatrixWorld(true);
+      this.#ensureWorldMatrix();
       node.getWorldPosition(outPos);
       node.getWorldQuaternion(outQuat);
       return { position: outPos, quaternion: outQuat, source: 'glb', nodeName };
@@ -447,7 +455,7 @@ export class DragOonRenderer {
       ? DRAG_OON_GEOMETRY.cameras.airborneDown
       : DRAG_OON_GEOMETRY.cameras.aimExternal;
 
-    this.root.updateMatrixWorld(true);
+    this.#ensureWorldMatrix();
     outPos.set(local[0], local[1], local[2]).applyMatrix4(this.chassisPivot.matrixWorld);
     const yaw = (this.lastState?.heading ?? 0) + (role === 'passenger' && st ? st.yawOffset : 0);
     const pitch = role === 'passenger' && view !== 'sight' ? -0.35 : airborne ? -0.66 : -0.17;
@@ -709,6 +717,7 @@ export class DragOonRenderer {
         setEmissiveGlow(this.fbBeaconMat, 0x33373d, 0x33373d, 0);
       }
     }
+    this._matrixDirty = true;
   }
 
   dispose() {

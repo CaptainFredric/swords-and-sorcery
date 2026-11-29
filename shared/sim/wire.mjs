@@ -522,10 +522,13 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
     dragOonRevision: room.dragOonRevision ?? 0,
     dragOon: serializeDragOon(room.dragOon, nowSec),
     dragOonFlames: (room.dragOonFlames ?? []).map(f => ({
-      id: f.id, machineId: f.machineId, ownerId: f.ownerId, team: f.team ?? null,
-      position: f.position, direction: f.direction, radius: f.radius,
-      barricade: Boolean(f.barricade), steelTier: f.steelTier ?? 0,
-      tiers: f.tiers ? { ...f.tiers } : null, bornAt: f.bornAt, expiresAt: f.expiresAt,
+      id: f.id, machineId: f.machineId,
+      position: { x: Math.round(f.position.x * 100) / 100, y: Math.round(f.position.y * 100) / 100, z: Math.round(f.position.z * 100) / 100 },
+      radius: Math.round((f.radius ?? 0.95) * 100) / 100,
+      ...(f.barricade ? { barricade: true } : {}),
+      ...(f.steelTier ? { steelTier: f.steelTier } : {}),
+      ...(f.tiers ? { tiers: f.tiers } : {}),
+      bornAt: f.bornAt, expiresAt: f.expiresAt,
     })),
     dragOonSteamRings: (room.dragOonSteamRings ?? []).map(r => ({
       id: r.id, machineId: r.machineId, ownerId: r.ownerId, team: r.team ?? null,

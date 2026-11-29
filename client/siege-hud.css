@@ -193,8 +193,40 @@
 .machine-gauge[data-kind="dragoon"] .machine-gauge-context { display: none !important; }
 .machine-gauge[data-kind="dragoon"] { width: auto; max-width: min(560px, 90vw); background: transparent; border: none; box-shadow: none; padding: 0; }
 .dragoon-deck { gap: 5px; padding: 3px 6px; }
-.touch-ui .dragoon-deck-actions { display: none; }
-.touch-ui .hud.dragoon-mounted .machine-gauge { width: min(230px, 42%); }
+.dragoon-comp-strip { display: flex; align-items: center; gap: 6px; margin-top: 1px; font: 900 7px/1 'Alegreya Sans', sans-serif; letter-spacing: .04em; color: #c7b892; }
+.dg-comp-grp { display: inline-flex; align-items: center; gap: 2px; }
+.dg-comp-bar { width: 10px; height: 4px; border-radius: 1px; background: #8ac979; border: 1px solid #2b3524; }
+.dg-wheel-dots { display: inline-flex; gap: 1.5px; }
+.dg-comp-dot { width: 4px; height: 4px; border-radius: 1px; background: #8ac979; border: .5px solid #232a1f; }
+.dg-comp-bar.st-damaged, .dg-comp-dot.st-damaged { background: #e8b84f; border-color: #4f3d16; }
+.dg-comp-bar.st-critical, .dg-comp-dot.st-critical { background: #ef6d38; border-color: #541d0f; }
+.dg-comp-bar.st-destroyed, .dg-comp-dot.st-destroyed { background: #3b2622; border-color: #8f473c; opacity: .7; }
+/* Mobile reduced instrumentation: strictly 230-250px wide x 50-60px tall in bottom-center lane, no action dock */
+.touch-ui .hud.dragoon-mounted .abilities { display: none !important; }
+.touch-ui .dragoon-deck-actions { display: none !important; }
+.touch-ui .hud.dragoon-mounted .machine-gauge {
+  width: clamp(224px, 38cqw, 248px); max-width: calc(100% - 208px);
+  left: 50%; right: auto; transform: translateX(-50%); bottom: var(--safe-b, 0px);
+}
+.touch-ui .hud.dragoon-mounted .dragoon-deck {
+  grid-template-columns: auto 1fr; gap: 4px; padding: 3px 5px;
+}
+.touch-ui .hud.dragoon-mounted .dragoon-crew-pod { gap: 1px; }
+.touch-ui .hud.dragoon-mounted .dragoon-crew-grid {
+  grid-template-columns: repeat(3, 13px); grid-template-rows: 13px 13px; gap: 1px;
+}
+.touch-ui .hud.dragoon-mounted .dragoon-seat { width: 12px; height: 12px; }
+.touch-ui .hud.dragoon-mounted .dragoon-seat[data-seat="OP"] { width: 14px; height: 14px; }
+.touch-ui .hud.dragoon-mounted .dragoon-seat i { width: 7px; height: 7px; }
+.touch-ui .hud.dragoon-mounted .dragoon-inf-strip { gap: 1.5px; min-height: 9px; }
+.touch-ui .hud.dragoon-mounted .dragoon-inf-pip { width: 9px; height: 9px; }
+.touch-ui .hud.dragoon-mounted .dragoon-inf-pip svg { width: 6px; height: 6px; }
+.touch-ui .hud.dragoon-mounted .dragoon-bars { min-width: 0; gap: 1px; }
+.touch-ui .hud.dragoon-mounted .dragoon-bar-head { font-size: 7px; line-height: 1; }
+.touch-ui .hud.dragoon-mounted .dragoon-track { height: 4px; margin-top: 0; }
+.touch-ui .hud.dragoon-mounted .dragoon-comp-strip { gap: 4px; font-size: 6px; margin-top: 0; }
+.touch-ui .hud.dragoon-mounted .dg-comp-bar { width: 8px; height: 3.5px; }
+.touch-ui .hud.dragoon-mounted .dg-comp-dot { width: 3.5px; height: 3.5px; }
 .hud.ram-mounted .ballista-hud { display: none; }
 .hud.flight-mounted .flight-metric.hull { display: none; }
 @container app (max-width: 780px) {

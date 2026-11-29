@@ -5,7 +5,7 @@
 import {
   DEFAULT_ON_FOOT_LAYOUT,
   DEFAULT_FLIGHT_LAYOUT,
-  DEFAULT_BALLISTA_LAYOUT,DEFAULT_RAM_LAYOUT,TOUCH_LAYOUT_PAGES,layoutForMode,
+  DEFAULT_BALLISTA_LAYOUT,DEFAULT_RAM_LAYOUT,DEFAULT_DRAG_OON_LAYOUT,TOUCH_LAYOUT_PAGES,layoutForMode,
   mirrorLayoutHorizontal,
   clampPlacement,
   loadTouchLayout,
@@ -133,7 +133,8 @@ export class TouchLayoutEditor {
     if(this.opacityOutput)this.opacityOutput.textContent=this.opacitySlider.value+'%';
     this.active = true;
     document.body.classList.add('touch-layout-editor-open');
-    this.mode = mode ?? (this.touchControls.flightMounted ? 'flight':
+    this.mode = mode ?? (this.touchControls.dragMounted ? 'dragOon':
+      this.touchControls.flightMounted ? 'flight':
       this.touchControls.ramMounted?'ram':this.touchControls.ballistaMounted?'ballista':'onFoot');
     this.selectedAction=null;
     this.root.classList.remove('hidden');
@@ -201,7 +202,7 @@ export class TouchLayoutEditor {
 
   resetCurrentMode() {
     const defaults={onFoot:DEFAULT_ON_FOOT_LAYOUT,flight:DEFAULT_FLIGHT_LAYOUT,
-      ballista:DEFAULT_BALLISTA_LAYOUT,ram:DEFAULT_RAM_LAYOUT};
+      ballista:DEFAULT_BALLISTA_LAYOUT,ram:DEFAULT_RAM_LAYOUT,dragOon:DEFAULT_DRAG_OON_LAYOUT};
     this.layouts.presets??={};
     this.layouts.presets[this.mode]='right';
     this.layouts[this.mode]=structuredClone(defaults[this.mode]);
@@ -214,7 +215,7 @@ export class TouchLayoutEditor {
     this.layouts.presets??={};
     this.layouts.presets[this.mode]=handedness;
     const defaults={onFoot:DEFAULT_ON_FOOT_LAYOUT,flight:DEFAULT_FLIGHT_LAYOUT,
-      ballista:DEFAULT_BALLISTA_LAYOUT,ram:DEFAULT_RAM_LAYOUT};
+      ballista:DEFAULT_BALLISTA_LAYOUT,ram:DEFAULT_RAM_LAYOUT,dragOon:DEFAULT_DRAG_OON_LAYOUT};
     const chosen=handedness==='left'?mirrorLayoutHorizontal(defaults[this.mode]):
       structuredClone(defaults[this.mode]);
     this.layouts[this.mode]=chosen; // do not destroy edits on other pages
@@ -253,8 +254,12 @@ export class TouchLayoutEditor {
     if(!placement)return;
     this.#syncDimensionSliders(placement);
     if(this.selectedName)this.selectedName.textContent=action==='stick'?'MOVEMENT JOYSTICK':
-      action==='siegeWeapon'?'BOLT CONTROL':action==='valkyrieStencil'?
-      'VALKYRIE STENCIL':action.toUpperCase();
+      action==='siegeWeapon'?'BOLT CONTROL':action==='valkyrieStencil'?'VALKYRIE STENCIL':
+      this.mode==='dragOon'?({
+        attack:'DESOLATION SPRAY',guard:'STEAM THE TEAM',jump:"FUEL'S THE LIMIT / RISE",
+        crouch:'CAMP FIRE',siegeSkill:'DRAG-OON SKILL',ultimate:'RITE OF ASCENSION',
+        spell:'PASSENGER SPELL',interact:'LEAVE / MOUNT',siegeView:'VIEW',
+      }[action]??action.toUpperCase()):action.toUpperCase();
 
     const rect = button.getBoundingClientRect();
     this.dragStart = {

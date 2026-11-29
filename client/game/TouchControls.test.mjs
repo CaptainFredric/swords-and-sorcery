@@ -21,7 +21,7 @@ class Node extends EventTarget {
       },
       contains(c) { return classes.has(c); },
     };
-    this.style = { setProperty() {} }; this.nodes = new Map();
+    this.style = { setProperty() {}, removeProperty() {} }; this.nodes = new Map();
   }
   append(node) { this.children.push(node); }
   setAttribute(k, v) { this.attributes ??= new Map(); this.attributes.set(k, String(v)); }
@@ -2053,4 +2053,147 @@ test('Flight Jump look remains available even when an Ascension rune guide is vi
  assert.equal(sent.some(m=>m.type==='flightHop'),false,
   'a camera-dragged Jump is not a tap-Hop, even with the rune guide');
  e.controls.dispose();
+});
+
+test('DRAG-OON Operator touch controls cover Spray, Steam, Leap charge + Rise, Camp Fire 4 states, Flight suspension, Rite, evac & clean restoration',()=>{
+ const db = {
+  id: 'dg-touch-1', kind: 'dragoon', mode: 'ACTIVE', health: 1800, maxHealth: 2200,
+  fuel: 80, fuelMax: 100, heat: 25, grounded: true,
+  skill: { id: 'flightLikeHell', phase: 'idle', readyAt: 0 },
+  leap: null, leapReadyAt: 0, steamReadyAt: 0, campFireReadyAt: 0,
+  infusions: { tiers: { gale: 2 }, counts: { gale: 2 } },
+  campFire: null, flightLikeHell: null, rite: null,
+  riteCommitments: {}, riteStatus: { eligible: false, committedCount: 0, participantCount: 3 },
+  components: { Cannons: { health: 480 }, Drive: { health: 540 } },
+ };
+ const p = {
+  id: 'op-t', alive: true, spell: 'fireball', ultimate: 'chivalry', prowess: 100,
+  position: { x: 0, y: 0, z: 0 }, operatingDragOonId: 'dg-touch-1',
+ };
+ const { controls, input, send } = setup(p);
+ input.mountedDragOon = true;
+ const sent = [];
+ input.socket.send = (m) => sent.push(m);
+ controls.socket = input.socket;
+
+ controls.update(p, 10, { snapshot: { machines: [db] } });
+ assert.equal(controls.layer.classList.contains('touch-dragoon'), true);
+ assert.equal(controls.layer.classList.contains('touch-dragoon-operator'), true);
+ assert.equal(controls.buttons.attack.hidden, false);
+ assert.equal(controls.buttons.attack.querySelector('span').textContent, 'SPRAY');
+ assert.equal(controls.buttons.guard.querySelector('span').textContent, 'STEAM');
+ assert.equal(controls.buttons.jump.querySelector('span').textContent, 'LEAP');
+ assert.equal(controls.buttons.crouch.querySelector('span').textContent, 'CAMP');
+ assert.equal(controls.buttons.siegeSkill.querySelector('span').textContent, 'FLIGHT');
+ assert.equal(controls.buttons.spell.hidden, true);
+ assert.equal(controls.buttons.dash.hidden, true);
+ assert.equal(controls.buttons.technique.hidden, true);
+
+ // Held Leap charges -> pointercancel cleanly sends release down:false so Leap never sticks
+ send('pointerdown', 600, 300, { action: 'jump', pointerId: 901 });
+ assert.ok(sent.some(m => m.type === 'dragOonLeap' && m.down === true));
+ assert.equal(controls.movement().jump, true);
+ send('pointercancel', 600, 300, { action: 'jump', pointerId: 901, target: controls.layer });
+ assert.ok(sent.some(m => m.type === 'dragOonLeap' && m.down === false));
+ assert.equal(controls.movement().jump, false);
+
+ // Leap charging percentage display
+ db.leap = { phase: 'charging', charge: 0.68 };
+ controls.update(p, 10.2, { snapshot: { machines: [db] } });
+ assert.equal(controls.buttons.jump.querySelector('span').textContent, '68%');
+ assert.equal(controls.buttons.jump.classList.contains('charging'), true);
+
+ // Airborne + Full Gale + Flight Like Hell -> Jump shows RISE, Skill shows BURNING vs PAUSED
+ db.leap = null; db.grounded = false;
+ db.flightLikeHell = { active: true, sessionActive: true };
+ controls.update(p, 10.5, { snapshot: { machines: [db] } });
+ assert.equal(controls.buttons.jump.querySelector('span').textContent, 'RISE');
+ assert.equal(controls.buttons.siegeSkill.querySelector('span').textContent, 'BURNING');
+ db.flightLikeHell = { active: false, sessionActive: true };
+ controls.update(p, 10.7, { snapshot: { machines: [db] } });
+ assert.equal(controls.buttons.siegeSkill.querySelector('span').textContent, 'PAUSED');
+ assert.equal(controls.buttons.siegeSkill.classList.contains('skill-suspended'), true);
+
+ // Camp Fire: open -> LIT -> OUT (extinguished-sealed still tappable!) -> OPENING
+ db.grounded = true; db.flightLikeHell = null;
+ db.campFire = { active: true, sealed: true, flamesActive: true };
+ controls.update(p, 11, { snapshot: { machines: [db] } });
+ assert.equal(controls.buttons.crouch.querySelector('span').textContent, 'LIT');
+ db.campFire = { active: true, sealed: true, flamesActive: false };
+ controls.update(p, 11.2, { snapshot: { machines: [db] } });
+ assert.equal(controls.buttons.crouch.querySelector('span').textContent, 'OUT');
+ assert.equal(controls.buttons.crouch.getAttribute('aria-disabled'), 'false', 'extinguished Camp Fire remains reopenable');
+ send('pointerdown', 180, 180, { action: 'crouch', pointerId: 902 });
+ assert.ok(sent.some(m => m.type === 'dragOonCampFire'));
+ send('pointerup', 180, 180, { action: 'crouch', pointerId: 902 });
+ db.campFire = { active: true, sealed: true, flamesActive: false, reopeningAt: 12.1 };
+ controls.update(p, 11.4, { snapshot: { machines: [db] } });
+ assert.equal(controls.buttons.crouch.querySelector('span').textContent, 'OPENING');
+
+ // Hidden buttons never intercept touch input (e.g. hidden Dash)
+ const dashTapCount = sent.length;
+ send('pointerdown', 400, 300, { action: 'dash', pointerId: 903 });
+ assert.equal(controls.held.has(903), false, 'hidden dash button cannot capture pointer');
+ assert.equal(sent.length, dashTapCount);
+
+ // Leaving DRAG-OON restores ordinary Spellblade controls cleanly
+ input.mountedDragOon = false;
+ controls.update({ ...p, operatingDragOonId: null }, 13, { snapshot: { machines: [] } });
+ assert.equal(controls.layer.classList.contains('touch-dragoon'), false);
+ assert.equal(controls.buttons.attack.querySelector('span').textContent, 'ATTACK');
+ assert.equal(controls.buttons.jump.querySelector('span').textContent, 'JUMP');
+ assert.equal(controls.buttons.crouch.querySelector('span').textContent, 'CROUCH');
+ assert.equal(controls.buttons.spell.hidden, false);
+ controls.dispose();
+});
+
+test('DRAG-OON Passenger touch hides operator weapons/stick, keeps equipped spell, enforces Camp Fire aperture seal, and preserves Steel',()=>{
+ const db = {
+  id: 'dg-pax-1', kind: 'dragoon', mode: 'ACTIVE', health: 1900, maxHealth: 2200,
+  fuel: 90, fuelMax: 100, heat: 30, grounded: true,
+  skill: { id: 'flightLikeHell', phase: 'idle', readyAt: 0 },
+  campFire: null, rite: null,
+  riteCommitments: {}, riteStatus: { eligible: false, committedCount: 0, participantCount: 2 },
+ };
+ const pax = {
+  id: 'pax-t', alive: true, spell: 'frostfire', spellReadyAt: 0, ultimate: 'chivalry', prowess: 100,
+  position: { x: 0, y: 0, z: 0 }, aboardDragOonId: 'dg-pax-1', dragOonStation: 0,
+ };
+ const { controls, input, calls, send } = setup(pax);
+ input.aboardDragOon = true;
+ controls.socket = input.socket;
+
+ controls.update(pax, 10, { snapshot: { machines: [db] } });
+ assert.equal(controls.layer.classList.contains('touch-dragoon-passenger'), true);
+ assert.equal(controls.stickBase.hidden, true);
+ assert.equal(controls.buttons.attack.hidden, true);
+ assert.equal(controls.buttons.guard.hidden, true);
+ assert.equal(controls.buttons.jump.hidden, true);
+ assert.equal(controls.buttons.crouch.hidden, true);
+ assert.equal(controls.buttons.siegeSkill.hidden, true);
+ assert.equal(controls.buttons.spell.hidden, false);
+ assert.equal(controls.buttons.spell.dataset.spell, 'frostfire');
+ assert.equal(controls.buttons.spell.getAttribute('aria-disabled'), 'false');
+
+ send('pointerdown', 600, 300, { action: 'spell', pointerId: 910 });
+ send('pointerup', 600, 300, { action: 'spell', pointerId: 910 });
+ assert.ok(calls.some(c => c[0] === 'cast'), 'open aperture allows passenger equipped spell cast');
+
+ // Camp Fire sealed blocks Frostfire while preserving Sheathe in Steel!
+ db.campFire = { active: true, sealed: true, flamesActive: true };
+ controls.update(pax, 10.2, { snapshot: { machines: [db] } });
+ assert.equal(controls.buttons.spell.querySelector('span').textContent, 'SEALED');
+ assert.equal(controls.buttons.spell.getAttribute('aria-disabled'), 'true');
+ const callsBeforeSealed = calls.length;
+ send('pointerdown', 600, 300, { action: 'spell', pointerId: 911 });
+ send('pointerup', 600, 300, { action: 'spell', pointerId: 911 });
+ assert.equal(calls.length, callsBeforeSealed, 'sealed aperture refuses non-Steel spell cast');
+
+ controls.update({ ...pax, spell: 'steel' }, 10.4, { snapshot: { machines: [db] } });
+ assert.equal(controls.buttons.spell.dataset.spell, 'steel');
+ assert.equal(controls.buttons.spell.getAttribute('aria-disabled'), 'false');
+ send('pointerdown', 600, 300, { action: 'spell', pointerId: 912 });
+ send('pointerup', 600, 300, { action: 'spell', pointerId: 912 });
+ assert.equal(calls.length, callsBeforeSealed + 1, 'Sheathe in Steel still casts inside sealed Camp Fire');
+ controls.dispose();
 });

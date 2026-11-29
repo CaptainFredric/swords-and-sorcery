@@ -157,7 +157,7 @@ test('SiegeMachinePicker, Workshop, Practice, Private rules, and fleetRenderKind
   assert.match(flhSkill.line, /unite the prowess of your crew to ascend upon an inferno/i);
 });
 
-test('dragOonDeckView computes hatched fuel penalty, 64/36 heat split, 5-seat Crew Diamond, and Rite reuse', () => {
+test('dragOonDeckView computes hatched fuel penalty, 64/36 heat split, 5-seat Crew Diamond, and Rite reuse', async () => {
   const op = { id: 'op1', name: 'Perry', alive: true, team: 'ATTACKERS', operatingDragOonId: 'drag-oon-1', ultimate: 'chivalry', prowess: 100 };
   const pax1 = { id: 'pax1', name: 'Rowan', alive: true, team: 'ATTACKERS', aboardDragOonId: 'drag-oon-1', dragOonStation: 0, spell: 'gale', ultimate: 'chivalry', prowess: 100 };
   const pax2 = { id: 'pax2', name: 'Bram', alive: true, team: 'ATTACKERS', aboardDragOonId: 'drag-oon-1', dragOonStation: 1, spell: 'steel', ultimate: 'chivalry', prowess: 100 };
@@ -222,4 +222,29 @@ test('dragOonDeckView computes hatched fuel penalty, 64/36 heat split, 5-seat Cr
   assert.equal(paxDeck.passenger.apertureOpen, true);
   assert.equal(paxDeck.passenger.castKey, 'CAST');
   assert.equal(paxDeck.passenger.leaveKey, 'LEAVE');
+  assert.equal(paxDeck.components.wheelsAlive, 8);
+  assert.equal(paxDeck.components.drive.state, 'intact');
+
+  const { dragOonTouchControlsView } = await import('./dragOonHudView.mjs');
+  const opView = dragOonTouchControlsView(op, {
+    ...d,
+    grounded: false,
+    flightLikeHell: { active: false, sessionActive: true },
+    campFire: { active: true, sealed: true, flamesActive: false },
+  }, 12);
+  assert.equal(opView.actions.siegeSkill.label, 'PAUSED');
+  assert.equal(opView.actions.crouch.label, 'OUT');
+  assert.equal(opView.actions.crouch.disabled, false);
+
+  const paxSealed = dragOonTouchControlsView(pax1, {
+    ...d,
+    campFire: { active: true, sealed: true, flamesActive: true },
+  }, 12);
+  assert.equal(paxSealed.actions.spell.label, 'SEALED');
+  assert.equal(paxSealed.actions.spell.disabled, true);
+  const paxSteel = dragOonTouchControlsView({ ...pax1, spell: 'steel' }, {
+    ...d,
+    campFire: { active: true, sealed: true, flamesActive: true },
+  }, 12);
+  assert.equal(paxSteel.actions.spell.disabled, false);
 });

@@ -72,6 +72,7 @@ class InstancedParticlePool {
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.frustumCulled = false;
     this.mesh.count = 0;
+    this.mesh.visible = false;
     const white = new THREE.Color(1, 1, 1);
     for (let i = 0; i < capacity; i++) this.mesh.setColorAt(i, white);
     if (this.mesh.instanceColor) this.mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
@@ -80,9 +81,13 @@ class InstancedParticlePool {
     this._mat = new THREE.Matrix4();
     this._pos = new THREE.Vector3();
     this._quat = new THREE.Quaternion();
+    this._qTmp = new THREE.Quaternion();
+    this._euler = new THREE.Euler();
     this._scale = new THREE.Vector3();
     this._col = new THREE.Color();
     this._up = new THREE.Vector3(0, 1, 0);
+    this._xAxis = new THREE.Vector3(1, 0, 0);
+    this._zAxis = new THREE.Vector3(0, 0, 1);
     this._dir = new THREE.Vector3();
   }
 
@@ -102,9 +107,19 @@ class InstancedParticlePool {
   }
 
   step(dt, cameraQuat = null) {
-    const keep = [];
-    for (let i = 0; i < this.items.length; i++) {
-      const p = this.items[i];
+    const items = this.items;
+    if (items.length === 0) {
+      if (this.mesh.count !== 0 || this.mesh.visible) {
+        this.mesh.count = 0;
+        this.mesh.visible = false;
+      }
+      return;
+    }
+
+    // In-place compaction: zero per-frame array allocations
+    let write = 0;
+    for (let i = 0; i < items.length; i++) {
+      const p = items[i];
       p.age += dt;
       if (p.age >= p.life) continue;
       if (p.gravity) p.vy -= p.gravity * dt;
@@ -114,8 +129,9 @@ class InstancedParticlePool {
       }
       if (p.swirl) {
         const s = p.swirl * dt;
-        const nx = p.vx * Math.cos(s) - p.vz * Math.sin(s);
-        const nz = p.vx * Math.sin(s) + p.vz * Math.cos(s);
+        const cs = Math.cos(s), sn = Math.sin(s);
+        const nx = p.vx * cs - p.vz * sn;
+        const nz = p.vx * sn + p.vz * cs;
         p.vx = nx; p.vz = nz;
       }
       p.x += p.vx * dt;
@@ -132,13 +148,20 @@ class InstancedParticlePool {
         }
       }
       p.spin = (p.spin ?? 0) + (p.spinVel ?? 0) * dt;
-      keep.push(p);
+      items[write++] = p;
     }
-    this.items = keep;
+    items.length = write;
 
-    const count = Math.min(this.capacity, keep.length);
+    const count = Math.min(this.capacity, write);
+    if (count === 0) {
+      this.mesh.count = 0;
+      this.mesh.visible = false;
+      return;
+    }
+    this.mesh.visible = true;
+
     for (let i = 0; i < count; i++) {
-      const p = keep[i];
+      const p = items[i];
       const frac = clamp(p.age / Math.max(0.001, p.life), 0, 1);
       const fade = p.fadeIn ? clamp(frac / 0.14, 0, 1) * (1 - Math.pow(frac, p.fadePow ?? 1.4)) : (1 - Math.pow(frac, p.fadePow ?? 1.25));
       const size = lerp(p.size0, p.size1, Math.pow(frac, p.growPow ?? 0.65));
@@ -154,12 +177,16 @@ class InstancedParticlePool {
         }
         this._scale.set(size * (p.widthScale ?? 0.55), size * (p.stretch ?? 2.4), size * (p.widthScale ?? 0.55));
       } else if (p.orientMode === 'flat') {
-        this._quat.setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
-        if (p.spin) this._quat.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), p.spin));
+        this._quat.setFromAxisAngle(this._xAxis, -Math.PI / 2);
+        if (p.spin) {
+          this._qTmp.setFromAxisAngle(this._zAxis, p.spin);
+          this._quat.multiply(this._qTmp);
+        }
         this._scale.set(size, size, size);
       } else if (p.orientMode === 'tumble' || p.orientMode === 'prefab') {
         const sr = p.spinRates ?? [1.3, 0.9, 1.7];
-        this._quat.setFromEuler(new THREE.Euler(p.spin * sr[0], p.spin * sr[1], p.spin * sr[2]));
+        this._euler.set(p.spin * sr[0], p.spin * sr[1], p.spin * sr[2]);
+        this._quat.setFromEuler(this._euler);
         if (p.orientMode === 'prefab') {
           const shrink = frac > 0.78 ? Math.max(0.01, 1 - (frac - 0.78) / 0.22) : 1;
           const ps = (p.size0 ?? 1) * shrink;
@@ -170,7 +197,10 @@ class InstancedParticlePool {
       } else {
         if (cameraQuat) this._quat.copy(cameraQuat);
         else this._quat.identity();
-        if (p.spin) this._quat.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), p.spin));
+        if (p.spin) {
+          this._qTmp.setFromAxisAngle(this._zAxis, p.spin);
+          this._quat.multiply(this._qTmp);
+        }
         this._scale.set(size, size * (p.aspect ?? 1), size);
       }
 
@@ -199,8 +229,9 @@ class InstancedParticlePool {
   }
 
   clear() {
-    this.items = [];
+    this.items.length = 0;
     this.mesh.count = 0;
+    this.mesh.visible = false;
   }
 }
 
@@ -243,27 +274,27 @@ export class DragOonFieldEffects {
 
     // 1. Soft alpha-blended billowing smoke, pressurized Steam, dust, molten Steel mist
     this.smokeMat = new THREE.MeshBasicMaterial({
-      map: puff, color: 0xffffff, transparent: true, opacity: 0.78, depthWrite: false, side: THREE.DoubleSide,
+      map: puff, color: 0xffffff, transparent: true, opacity: 0.76, depthWrite: false, side: THREE.FrontSide,
     });
-    this.smokePool = new InstancedParticlePool(this.group, this.quadGeo, this.smokeMat, 480);
+    this.smokePool = new InstancedParticlePool(this.group, this.quadGeo, this.smokeMat, 360);
 
     // 2. Luminous additive flames & explosion fireballs
     this.glowMat = new THREE.MeshBasicMaterial({
-      map: puff, color: 0xffffff, transparent: true, opacity: 0.88, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+      map: puff, color: 0xffffff, transparent: true, opacity: 0.86, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.FrontSide,
     });
-    this.glowPool = new InstancedParticlePool(this.group, this.quadGeo, this.glowMat, 560);
+    this.glowPool = new InstancedParticlePool(this.group, this.quadGeo, this.glowMat, 420);
 
     // 3. Directional jet flame tongues, Lightning Conduct arcs, Gale swirls & rocket exhaust streaks
     this.streakMat = new THREE.MeshBasicMaterial({
       map: streak, color: 0xffffff, transparent: true, opacity: 0.92, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
     });
-    this.streakPool = new InstancedParticlePool(this.group, this.crossedStreakGeo, this.streakMat, 380);
+    this.streakPool = new InstancedParticlePool(this.group, this.crossedStreakGeo, this.streakMat, 320);
 
     // 4. Twinkle stars & electric flashes
     this.sparkMat = new THREE.MeshBasicMaterial({
-      map: star, color: 0xffffff, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+      map: star, color: 0xffffff, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.FrontSide,
     });
-    this.sparkPool = new InstancedParticlePool(this.group, this.quadGeo, this.sparkMat, 220);
+    this.sparkPool = new InstancedParticlePool(this.group, this.quadGeo, this.sparkMat, 180);
 
     // 5. Authored iron debris shards + V4.2 debris-kit prefabs (All Abort!, Rite, component destruction, clods)
     this.debrisMat = new THREE.MeshStandardMaterial({ color: 0x45494e, metalness: 0.72, roughness: 0.55 });
@@ -308,6 +339,8 @@ export class DragOonFieldEffects {
     this.dbgConePool = [];
 
     this._pendingEvents = [];
+    this._flameClusters = [];
+    this._activeMachines = new Set();
   }
 
   setDensity(density = 1) {
@@ -819,7 +852,7 @@ export class DragOonFieldEffects {
       const dz = ventPt.z - center.z;
       const len = Math.hypot(dx, dz) || 1;
       const ox = dx / len, oz = dz / len;
-      const burstsPerVent = isNewRing ? 4 : 2;
+      const burstsPerVent = isNewRing ? 3 : 1;
       for (let b = 0; b < burstsPerVent; b++) {
         const angOff = this.#jitter(0.32);
         const rx = ox * Math.cos(angOff) - oz * Math.sin(angOff);
@@ -832,11 +865,11 @@ export class DragOonFieldEffects {
           vx: rx * spd,
           vy: (Math.random() - 0.3) * 1.8 + 0.6,
           vz: rz * spd,
-          drag: gale ? 1.25 : 2.1,
-          life: (gale ? 1.15 : 0.75) + Math.random() * 0.25,
+          drag: gale ? 1.3 : 2.15,
+          life: (gale ? 1.05 : 0.68) + Math.random() * 0.22,
           age: 0,
-          size0: steel ? 1.6 : 1.15,
-          size1: steel ? 4.4 : 3.4,
+          size0: steel ? 1.45 : 1.05,
+          size1: steel ? 3.2 : 2.65,
           aspect: 0.85,
           color0: col0, color1: col1,
           brightness: steel ? 0.96 : 0.86,
@@ -1039,16 +1072,20 @@ export class DragOonFieldEffects {
       this.#handleEvent(this._pendingEvents.shift(), snapshot);
     }
 
+    const activeTotal = this.smokePool.items.length + this.glowPool.items.length + this.streakPool.items.length;
+    const budget = activeTotal > 260 ? clamp(1 - (activeTotal - 260) / 360, 0.32, 1.0) : 1.0;
+
     if (snapshot) {
       const nozzleIds = ['fx_nozzle_L_outer', 'fx_nozzle_L_inner', 'fx_nozzle_R_outer', 'fx_nozzle_R_inner'];
       const razeTargets = [];
-      const activeMachineIds = new Set();
+      const activeMachineIds = this._activeMachines;
+      activeMachineIds.clear();
 
       for (const m of snapshot.machines ?? []) {
         if (!m || m.kind !== 'dragoon' || m.retired || m.health <= 0 || m.mode === 'DESTROYED') continue;
         activeMachineIds.add(m.id);
         const st = this.#stateFor(m.id);
-        const scale = this.#distScale(m, camPos);
+        const scale = this.#distScale(m, camPos) * budget;
         if (scale <= 0.01) continue;
 
         const tiers = m.infusions?.tiers ?? {};
@@ -1058,16 +1095,26 @@ export class DragOonFieldEffects {
         if (spraying) {
           st.wasSpraying = true;
           if (serverNow >= st.nextSprayAt) {
-            st.nextSprayAt = serverNow + clamp(0.036 / scale, 0.032, 0.10);
+            st.nextSprayAt = serverNow + clamp(0.040 / scale, 0.036, 0.11);
             const rays = dragOonCannonRays(m);
             const speedMult = (tiers.lightning ?? 0) >= 2 ? 1.55 : (tiers.lightning ?? 0) >= 1 ? 1.28 : 1.0;
             const rangeMult = (tiers.fire ?? 0) >= 2 ? 1.38 : (tiers.fire ?? 0) >= 1 ? 1.2 : 1.0;
             const sprayRange = DRAG_OON_TUNING.spray.baseRange * rangeMult;
+            // Coaxial left/right bank solid raycasts (2 checks instead of 4, skipped when distant)
+            let bankHits = null;
+            if (world?.solids && scale >= 0.35) {
+              const oL = (resolveOrigin ? resolveOrigin(m.id, nozzleIds[0]) : null) ?? rays[0].origin;
+              const oR = (resolveOrigin ? resolveOrigin(m.id, nozzleIds[2]) : null) ?? rays[2].origin;
+              bankHits = [
+                findSwordWorldHit([oL.x, oL.y, oL.z], [rays[0].direction.x, rays[0].direction.y, rays[0].direction.z], sprayRange, world.solids),
+                findSwordWorldHit([oR.x, oR.y, oR.z], [rays[2].direction.x, rays[2].direction.y, rays[2].direction.z], sprayRange, world.solids),
+              ];
+            }
             for (let i = 0; i < rays.length; i++) {
               const r = rays[i];
               const glbOrigin = resolveOrigin ? resolveOrigin(m.id, nozzleIds[i]) : null;
               const orig = glbOrigin ?? r.origin;
-              const wallHit = world?.solids ? findSwordWorldHit([orig.x, orig.y, orig.z], [r.direction.x, r.direction.y, r.direction.z], sprayRange, world.solids) : null;
+              const wallHit = bankHits ? bankHits[i >> 1] : null;
               this.#spawnSprayNozzle(orig, r.direction, tiers, speedMult, rangeMult, wallHit, sprayRange);
             }
           }
@@ -1218,33 +1265,53 @@ export class DragOonFieldEffects {
 
       this.#syncRazeAimRings(razeTargets, serverNow);
 
-      // F. World-space lingering Desolation Spray segments (persisting after machine moves!)
-      const flames = (snapshot.dragOonFlames ?? []).filter(f => serverNow < f.expiresAt);
-      for (let i = 0; i < flames.length; i++) {
-        const f = flames[i];
-        const sc = this.#distScale(f.position, camPos);
-        if (sc > 0.01) this.#spawnLingeringFlame(f, sc);
+      // F. World-space lingering Desolation Spray segments (spatially coalesced to prevent redundant overdraw)
+      const flames = snapshot.dragOonFlames;
+      if (flames?.length) {
+        const clusters = this._flameClusters;
+        clusters.length = 0;
+        for (let i = 0; i < flames.length; i++) {
+          const f = flames[i];
+          if (serverNow >= f.expiresAt) continue;
+          const sc = this.#distScale(f.position, camPos) * budget;
+          if (sc <= 0.01) continue;
+          const fx = f.position.x, fz = f.position.z;
+          let coalesced = false;
+          for (let c = 0; c < clusters.length; c += 2) {
+            const dx = fx - clusters[c], dz = fz - clusters[c + 1];
+            if (dx * dx + dz * dz < 1.35) { coalesced = true; break; }
+          }
+          if (coalesced) continue;
+          clusters.push(fx, fz);
+          this.#spawnLingeringFlame(f, sc);
+        }
       }
 
       // G. Steam the Team expanding billowing steam walls
-      const rings = (snapshot.dragOonSteamRings ?? []).filter(r => serverNow < (r.visualUntil ?? r.expiresAt));
-      for (const r of rings) {
-        const hostM = (snapshot.machines ?? []).find(x => x?.id === r.machineId) || null;
-        const st = this.#stateFor(r.machineId || 'steam-global');
-        const isNew = r.bornAt > st.seenSteamAt + 0.05;
-        if (isNew || serverNow - st.seenSteamAt >= 0.08) {
-          if (isNew) st.seenSteamAt = r.bornAt;
-          else st.seenSteamAt = serverNow;
-          if (this.#distScale(r.origin, camPos) > 0.01) {
-            this.#spawnSteamDischarge(hostM, resolveOrigin, r, isNew);
+      const rings = snapshot.dragOonSteamRings;
+      if (rings?.length) {
+        for (let i = 0; i < rings.length; i++) {
+          const r = rings[i];
+          if (serverNow >= (r.visualUntil ?? r.expiresAt)) continue;
+          const hostM = (snapshot.machines ?? []).find(x => x?.id === r.machineId) || null;
+          const st = this.#stateFor(r.machineId || 'steam-global');
+          const isNew = r.bornAt > st.seenSteamAt + 0.05;
+          if (isNew || serverNow - st.seenSteamAt >= 0.08) {
+            if (isNew) st.seenSteamAt = r.bornAt;
+            else st.seenSteamAt = serverNow;
+            if (this.#distScale(r.origin, camPos) * budget > 0.01) {
+              this.#spawnSteamDischarge(hostM, resolveOrigin, r, isNew);
+            }
           }
         }
       }
 
       // H. Animated World Raze Burning Fields & Charred Ground Scars
-      const razeFields = (snapshot.dragOonRazeFields ?? []).filter(rf => serverNow < rf.expiresAt);
-      for (const rf of razeFields) {
-        const sc = this.#distScale(rf.center, camPos);
+      const razeFields = snapshot.dragOonRazeFields;
+      if (razeFields?.length) for (let i = 0; i < razeFields.length; i++) {
+        const rf = razeFields[i];
+        if (serverNow >= rf.expiresAt) continue;
+        const sc = this.#distScale(rf.center, camPos) * budget;
         if (sc <= 0.01) continue;
         const age = serverNow - rf.bornAt;
         const lifeFrac = clamp((rf.expiresAt - serverNow) / Math.max(0.1, rf.expiresAt - rf.bornAt), 0.1, 1);
@@ -1281,9 +1348,11 @@ export class DragOonFieldEffects {
       }
 
       // I. Severe Flight / Rite suppression scars (ragged scorch texture + glowing smoldering wisps, NOT flat black circles!)
-      const scorches = (snapshot.dragOonSuppressionZones ?? []).filter(z => serverNow < z.expiresAt);
-      for (const sz of scorches) {
-        const sc = this.#distScale(sz.center, camPos);
+      const scorches = snapshot.dragOonSuppressionZones;
+      if (scorches?.length) for (let i = 0; i < scorches.length; i++) {
+        const sz = scorches[i];
+        if (serverNow >= sz.expiresAt) continue;
+        const sc = this.#distScale(sz.center, camPos) * budget;
         if (sc <= 0.01) continue;
         const rad = sz.radius ?? 5.2;
         const age = serverNow - sz.bornAt;

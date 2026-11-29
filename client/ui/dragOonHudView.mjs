@@ -1,10 +1,38 @@
 import { siegeSkillLabel } from './siegeSkillView.mjs';
 import { keyLabel, registry } from '../settings/settingsRegistry.mjs';
-import { DRAG_OON_ELEMENTS, DRAG_OON_TUNING } from '../../shared/src/dragOonConfig.mjs';
+import { DRAG_OON_ELEMENTS, DRAG_OON_GEOMETRY, DRAG_OON_TUNING } from '../../shared/src/dragOonConfig.mjs';
 import { elementForSpell } from '../../shared/src/oneHitInfusions.mjs';
+import { spellFor } from '../../shared/src/spells.mjs';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const SEAT_IDS = Object.freeze(['L1', 'R1', 'L2', 'R2']);
+
+function componentState(comp, maxFallback = 1) {
+  const maxHp = Math.max(1, comp?.maxHealth ?? maxFallback);
+  const hp = clamp(comp?.health ?? maxHp, 0, maxHp);
+  const ratio = hp / maxHp;
+  const state = hp <= 0 ? 'destroyed' : ratio <= 0.35 ? 'critical' : ratio < 0.72 ? 'damaged' : 'intact';
+  return { health: hp, maxHealth: maxHp, ratio, state };
+}
+
+export function dragOonComponentsView(d) {
+  const comps = d?.components ?? {};
+  const wheelDefs = DRAG_OON_GEOMETRY.wheels;
+  const wheels = wheelDefs.map(w => ({
+    id: w.id,
+    ...componentState(comps[w.id], w.health ?? 260),
+  }));
+  const wheelsAlive = wheels.filter(w => w.health > 0).length;
+  const cannons = componentState(comps.Cannons, DRAG_OON_GEOMETRY.cannons.health ?? 480);
+  const drive = componentState(comps.Drive, DRAG_OON_GEOMETRY.drive?.health ?? 540);
+  return {
+    wheels,
+    wheelsAlive,
+    wheelsTotal: wheels.length,
+    cannons,
+    drive,
+  };
+}
 
 function playerElement(player) {
   if (!player?.spell) return null;
@@ -214,6 +242,242 @@ export function dragOonDeckView(local, snapshot, now = 0, { bindings = registry.
     } : null,
     leaveKey,
     transition,
+    components: dragOonComponentsView(d),
+  };
+}
+
+const DRAG_SKILL_META = Object.freeze({
+  razeThePasture: Object.freeze({ name: 'Raze the Pasture', short: 'RAZE', cooldownSec: DRAG_OON_TUNING.raze.cooldownSec }),
+  flightLikeHell: Object.freeze({ name: 'Flight Like Hell', short: 'FLIGHT', cooldownSec: DRAG_OON_TUNING.flightLikeHell.cooldownSec }),
+  brimmingWithPotential: Object.freeze({ name: 'Brimming with Potential', short: 'BRIM', cooldownSec: DRAG_OON_TUNING.brimming?.cooldownSec ?? 26 }),
+});
+
+/**
+ * Single authoritative source of truth for all DRAG-OON Operator & Passenger mobile touch buttons:
+ * role visibility, icons, labels, charge/cooldown fractions, eligibility and accessibility descriptions.
+ */
+export function dragOonTouchControlsView(local, d, serverNow = 0, { practice = false, practiceToolsVisible = false } = {}) {
+  if (!local?.alive || !d || d.retired || d.health <= 0 || d.mode === 'DESTROYED') return null;
+  const isOp = local.operatingDragOonId === d.id;
+  const isPax = !isOp && local.aboardDragOonId === d.id;
+  if (!isOp && !isPax) return null;
+
+  const role = isOp ? 'operator' : 'passenger';
+  const riteActive = Boolean(d.rite?.active);
+  const sealed = Boolean(d.campFire?.sealed);
+  const campActive = Boolean(d.campFire?.active);
+  const flamesActive = Boolean(d.campFire?.flamesActive);
+  const reopening = Boolean(campActive && d.campFire?.reopeningAt);
+  const tiers = d.infusions?.tiers ?? {};
+  const riteStatus = d.riteStatus;
+  const selfCommitted = Boolean(d.riteCommitments?.[local.id]);
+  const chivalryReady = local.ultimate === 'chivalry' && (practice || (local.prowess ?? 0) >= 100);
+  const galeReady = (tiers.gale ?? 0) >= 2 && d.skill?.id === 'flightLikeHell';
+  const riteRelevant = Boolean(
+    riteActive || riteStatus?.eligible || selfCommitted || (riteStatus?.committedCount ?? 0) > 0 || (galeReady && chivalryReady) || (galeReady && isOp)
+  );
+
+  // Leave / Timed evacuation
+  const evac = local.dragOonTransition?.kind === 'disembark' ? local.dragOonTransition : null;
+  const evacTotal = Math.max(0.1, (evac?.endsAt ?? serverNow) - (evac?.startedAt ?? serverNow - 1));
+  const evacRem = evac ? Math.max(0, (evac.endsAt ?? serverNow) - serverNow) : 0;
+
+  // Rite button (shared Operator + Passenger with role-accurate affordances)
+  const riteRem = riteActive ? Math.max(0, (d.rite.maxEndAt ?? serverNow) - serverNow) : 0;
+  let riteLabel = 'RITE';
+  let riteAria = 'Toggle Rite of Ascension commitment';
+  if (riteActive) {
+    riteLabel = isOp ? 'DETONATE' : 'ASCEND';
+    riteAria = isOp ? 'Detonate Rite of Ascension now' : `Rite of Ascension ascending (${Math.ceil(riteRem)}s)`;
+  } else if (isOp && riteStatus?.eligible && selfCommitted) {
+    riteLabel = 'LAUNCH';
+    riteAria = 'Activate Rite of Ascension terminal ascent';
+  } else if (selfCommitted) {
+    riteLabel = 'PLEDGED';
+    riteAria = 'Rite of Ascension committed (tap to withdraw)';
+  }
+
+  const actions = {
+    pause: { visible: true },
+    scores: { visible: true },
+    practiceTools: { visible: Boolean(practiceToolsVisible) },
+    siegeView: { visible: true, icon: 'siegeView', label: 'VIEW', ariaLabel: 'Change DRAG-OON camera view' },
+    interact: {
+      visible: true,
+      icon: 'eject',
+      label: evac ? 'LEAVING' : 'LEAVE',
+      remaining: evacRem,
+      total: evacTotal,
+      active: Boolean(evac),
+      disabled: false,
+      ariaLabel: evac ? `Evacuating DRAG-OON (${evacRem.toFixed(1)}s)` : 'Begin timed evacuation',
+    },
+    ultimate: {
+      visible: riteRelevant,
+      icon: local.ultimate === 'chivalry' ? 'chivalry' : 'sunder',
+      label: riteLabel,
+      remaining: riteActive ? riteRem : 0,
+      total: DRAG_OON_TUNING.riteOfAscension.maxFlightSec ?? 8,
+      active: riteActive,
+      committed: selfCommitted,
+      eligible: Boolean(riteStatus?.eligible),
+      disabled: Boolean(isPax && riteActive),
+      ariaLabel: riteAria,
+    },
+  };
+
+  if (isOp) {
+    // 1. Attack -> Desolation Spray
+    const noFuelSpray = (d.fuel ?? 0) < 0.5;
+    const sprayLocked = sealed || riteActive;
+    actions.attack = {
+      visible: true,
+      icon: 'desolationSpray',
+      label: 'SPRAY',
+      active: Boolean(d.sprayHeld),
+      disabled: sprayLocked || noFuelSpray,
+      remaining: 0,
+      total: 1,
+      ariaLabel: sprayLocked ? 'Desolation Spray unavailable while hatches are sealed' : noFuelSpray ? 'Desolation Spray: low fuel' : 'Hold Desolation Spray',
+    };
+
+    // 2. Guard -> Steam the Team
+    const steamRem = Math.max(0, (d.steamReadyAt ?? 0) - serverNow);
+    actions.guard = {
+      visible: true,
+      icon: 'steamTheTeam',
+      label: 'STEAM',
+      remaining: steamRem,
+      total: DRAG_OON_TUNING.steam.cooldownSec,
+      active: steamRem > DRAG_OON_TUNING.steam.cooldownSec - 1.0,
+      disabled: riteActive || steamRem > 0.05,
+      ariaLabel: steamRem > 0.05 ? `Steam the Team: ${Math.ceil(steamRem)}s cooldown` : 'Steam the Team',
+    };
+
+    // 3. Jump -> Fuel's the Limit OR Full Gale Rise while Flight Like Hell active
+    const leapCharging = d.leap?.phase === 'charging';
+    const leapCharge = leapCharging ? clamp(d.leap?.charge ?? 0, 0, 1) : 0;
+    const flightRiseReady = Boolean(!d.grounded && d.flightLikeHell?.active && (tiers.gale ?? 0) >= 2 && !riteActive);
+    const leapRem = (leapCharging || flightRiseReady) ? 0 : Math.max(0, (d.leapReadyAt ?? 0) - serverNow);
+    actions.jump = {
+      visible: true,
+      icon: flightRiseReady ? 'rise' : 'fuelsTheLimit',
+      label: leapCharging ? `${Math.round(leapCharge * 100)}%` : flightRiseReady ? 'RISE' : 'LEAP',
+      charge: leapCharge,
+      charging: leapCharging,
+      flightRiseReady,
+      remaining: leapRem,
+      total: DRAG_OON_TUNING.leap.cooldownSec,
+      disabled: sealed || (!flightRiseReady && leapRem > 0.05),
+      ariaLabel: leapCharging
+        ? `Charging Fuel's the Limit: ${Math.round(leapCharge * 100)}%`
+        : flightRiseReady
+          ? 'Hold to power-ascend with Full Gale during Flight Like Hell'
+          : leapRem > 0.05
+            ? `Fuel's the Limit: ${Math.ceil(leapRem)}s cooldown`
+            : "Hold Fuel's the Limit to charge leap and release to launch",
+    };
+
+    // 4. Crouch -> Camp Fire (open / lit / extinguished-sealed / reopening)
+    const campRem = campActive ? 0 : Math.max(0, (d.campFireReadyAt ?? 0) - serverNow);
+    const reopenRem = reopening ? Math.max(0, (d.campFire.reopeningAt ?? serverNow) - serverNow) : 0;
+    const campLabel = reopening ? 'OPENING'
+      : campActive ? (flamesActive ? 'LIT' : 'OUT')
+      : 'CAMP';
+    const campState = reopening ? 'reopening'
+      : campActive ? (flamesActive ? 'lit' : 'out')
+      : 'open';
+    actions.crouch = {
+      visible: true,
+      icon: 'campFire',
+      label: campLabel,
+      campState,
+      remaining: reopening ? reopenRem : campRem,
+      total: reopening ? DRAG_OON_TUNING.campFire.reopenSec : DRAG_OON_TUNING.campFire.cooldownSec,
+      active: campActive && flamesActive,
+      extinguished: Boolean(campActive && !flamesActive),
+      reopening,
+      disabled: riteActive || (!campActive && campRem > 0.05),
+      ariaLabel: reopening
+        ? `Camp Fire hatches reopening (${reopenRem.toFixed(1)}s)`
+        : campActive && !flamesActive
+          ? 'Camp Fire sealed & extinguished (tap to reopen hatches)'
+          : campActive
+            ? 'Camp Fire lit & sealed (tap to reopen hatches)'
+            : campRem > 0.05
+              ? `Camp Fire resetting (${Math.ceil(campRem)}s)`
+              : 'Engage Camp Fire fortify & hull-ring flames',
+    };
+
+    // 5. Siege Skill -> Equipped Raze, Flight Like Hell, or Brimming
+    const skillId = d.skill?.id ?? 'razeThePasture';
+    const meta = DRAG_SKILL_META[skillId] ?? DRAG_SKILL_META.razeThePasture;
+    const flightSuspended = Boolean(skillId === 'flightLikeHell' && d.flightLikeHell?.sessionActive && !d.flightLikeHell?.active && !d.grounded);
+    const skillActive = Boolean(
+      d.skill?.phase === 'active' || d.raze?.phase || d.flightLikeHell?.active || d.brimming?.active
+    );
+    const skillRem = (skillActive || flightSuspended) ? 0 : Math.max(0, (d.skill?.readyAt ?? 0) - serverNow);
+    let skillLabel = meta.short;
+    if (skillId === 'razeThePasture') {
+      if (d.raze?.phase === 'holding') skillLabel = 'IGNITE';
+      else if (d.raze?.phase === 'delay') skillLabel = 'PRIMED';
+    } else if (skillId === 'flightLikeHell') {
+      if (d.flightLikeHell?.active) skillLabel = 'BURNING';
+      else if (flightSuspended) skillLabel = 'PAUSED';
+    } else if (skillId === 'brimmingWithPotential') {
+      if (d.brimming?.active) skillLabel = 'SURGE';
+    }
+    actions.siegeSkill = {
+      visible: true,
+      icon: skillId,
+      label: skillLabel,
+      active: skillActive,
+      suspended: flightSuspended,
+      remaining: skillRem,
+      total: meta.cooldownSec,
+      disabled: riteActive || (!skillActive && !flightSuspended && skillRem > 0.05),
+      ariaLabel: `${meta.name}: ${flightSuspended ? 'airborne session paused, tap to resume' : skillActive ? 'active, tap to toggle' : skillRem > 0.05 ? `${Math.ceil(skillRem)}s cooldown` : 'ready'}`,
+    };
+  } else {
+    // Passenger: remove all operator weapons/movement; retain equipped spell + aperture/Camp Fire status
+    const spell = spellFor(local.spell);
+    const isSteel = spell.id === 'steel';
+    const steelWardActive = Boolean(
+      isSteel && d.siegeSteel && d.siegeSteel.state !== 'expired' && serverNow < (d.siegeSteel.protectionUntil ?? 0)
+    );
+    const spellCooling = !practice && (local.spellReadyAt ?? 0) - serverNow > 0.01;
+    const spellRem = spellCooling ? Math.max(0, (local.spellReadyAt ?? 0) - serverNow) : 0;
+    const apertureBlocked = Boolean((sealed || riteActive) && !isSteel);
+    const spellLabel = apertureBlocked ? 'SEALED'
+      : steelWardActive ? 'WARD'
+      : (spell.short ?? spell.label).toUpperCase();
+    actions.spell = {
+      visible: true,
+      icon: spell.id,
+      spellId: spell.id,
+      label: spellLabel,
+      remaining: spellRem,
+      total: spell.cooldownSec,
+      wardActive: steelWardActive,
+      sealed: apertureBlocked,
+      disabled: apertureBlocked || steelWardActive || spellRem > 0.01,
+      ariaLabel: apertureBlocked
+        ? `${spell.label}: aperture sealed during Camp Fire`
+        : steelWardActive
+          ? 'Sheathe in Steel: hull ward active'
+          : spellRem > 0.01
+            ? `${spell.label}: ${Math.ceil(spellRem)}s cooldown`
+            : `Cast ${spell.label}${isSteel ? ' (repairs & shields hull inside)' : ' from crew aperture'}`,
+    };
+  }
+
+  return {
+    role,
+    isOp,
+    isPax,
+    sealed,
+    riteActive,
+    actions,
   };
 }
 

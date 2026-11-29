@@ -446,6 +446,7 @@ export class HUD {
           '<div class="dragoon-bar-row"><div class="dragoon-bar-head"><span>HULL</span><output data-dg-hull-val></output></div><div class="dragoon-track"><div class="dragoon-fill is-hull" data-dg-hull-fill></div></div></div>' +
           '<div class="dragoon-bar-row"><div class="dragoon-bar-head"><span>FUEL</span><output data-dg-fuel-val></output></div><div class="dragoon-track is-fuel"><div class="dragoon-fill is-fuel" data-dg-fuel-fill></div><div class="dragoon-fuel-disabled" data-dg-fuel-disabled></div></div></div>' +
           '<div class="dragoon-bar-row"><div class="dragoon-bar-head"><span>FURNACE</span><output data-dg-heat-val></output></div><div class="dragoon-track is-heat"><div class="dragoon-heat-overzone" data-dg-heat-overzone></div><div class="dragoon-fill is-heat" data-dg-heat-fill></div><div class="dragoon-fill is-heat-over" data-dg-heat-overfill></div><i class="dragoon-heat-danger-tick" data-dg-heat-tick></i></div></div>' +
+          '<div class="dragoon-comp-strip" data-dragoon-comps></div>' +
         '</div>' +
         '<div class="dragoon-deck-actions" data-dragoon-actions>' +
           '<div class="dragoon-act" data-dg-act="spray"><em></em><b>LMB</b><small></small></div>' +
@@ -1579,7 +1580,24 @@ export class HUD {
       }
     }
 
-    // Compact ability & skill dock
+    // Compact component condition strip (wheels + cannons + drive)
+    const compHost = deckEl.querySelector('[data-dragoon-comps]');
+    if (compHost && d.components) {
+      const c = d.components;
+      const compKey = `${c.drive.state}|${c.cannons.state}|${c.wheels.map(w => w.state).join(',')}`;
+      if (compHost.dataset.key !== compKey) {
+        compHost.dataset.key = compKey;
+        const wheelDots = c.wheels.map(w => `<i class="dg-comp-dot st-${w.state}" title="${w.id}: ${Math.ceil(w.health)}/${w.maxHealth}"></i>`).join('');
+        compHost.innerHTML =
+          `<span class="dg-comp-grp" title="Drive ${Math.ceil(c.drive.health)}/${c.drive.maxHealth}"><b>DRV</b><i class="dg-comp-bar st-${c.drive.state}"></i></span>` +
+          `<span class="dg-comp-grp" title="Cannons ${Math.ceil(c.cannons.health)}/${c.cannons.maxHealth}"><b>GUN</b><i class="dg-comp-bar st-${c.cannons.state}"></i></span>` +
+          `<span class="dg-comp-grp is-wheels" title="Wheels ${c.wheelsAlive}/${c.wheelsTotal}"><b>WHL</b><span class="dg-wheel-dots">${wheelDots}</span></span>`;
+      }
+    }
+
+    if (this.ballistaControls?.touch) return;
+
+    // Compact ability & skill dock (desktop only)
     const setAct = (name, icon, keyTxt, statusTxt, { cdPct = 0, chargePct = 0, charging = false, extinguished = false, active = false, hidden = false, ready = true } = {}) => {
       const box = deckEl.querySelector(`[data-dg-act="${name}"]`);
       if (!box) return;
