@@ -2,15 +2,15 @@
 // - Desolation Spray (articulated 4-nozzle flame emitter + rare aerosol gag + radiant heat aura)
 // - Fire's the Limit (grounded self-exempt explosive launch, aerial control, landing slam + rupture)
 // - Steam the Team (heat-driven expanding annular steam discharge, cooling, extinguishing, infusions)
-import { DRAG_OON_TUNING } from '../src/dragOonConfig.mjs';
+import { DRAG_OON_GEOMETRY, DRAG_OON_TUNING } from '../src/dragOonConfig.mjs';
 import { areAllies } from '../src/teams.mjs';
 import { postureOf } from '../src/body.mjs';
 import { surfaceHeightAt, segmentAabbHit } from '../src/collision.mjs';
-import { launchBody, shoveBody } from '../src/movement.mjs';
+import { MOVEMENT, launchBody, shoveBody } from '../src/movement.mjs';
 import { RUPTURE, planRupture } from '../src/rupture.mjs';
 import { applyDamage } from './combat.mjs';
 import { getFleetMachines, getMachineKind, damageFleetMachine } from './fleetGeometry.mjs';
-import { dragOonCannonRays, dragOonUndersideOrigin, dragOonTerrainPose, dragOonClear } from './dragOonGeometry.mjs';
+import { dragOonCannonRays, dragOonUndersideOrigin, dragOonTerrainPose, dragOonClear, dragOonFootprintMetrics } from './dragOonGeometry.mjs';
 import { addDragOonHeat, spendDragOonFuel, ventDragOonHeat } from './dragOonThermal.mjs';
 import { addSuppressionZone, isPointSuppressedByDragOon } from './dragOonFields.mjs';
 
@@ -167,55 +167,293 @@ export function stepDragOonRadiantHeat(room, m, now) {
   }
 }
 
+function lerp(a, b, t) {
+  return a + (b - a) * clamp(t, 0, 1);
+}
+
+/** Max charge (0..1) affordable given current tank fuel. */
+export function maxLeapChargeForFuel(fuel) {
+  const t = DRAG_OON_TUNING.leap;
+  const minF = t.shortTap.fuelCost;
+  const midF = t.mediumCharge.fuelCost;
+  const fullF = t.fullCharge.fuelCost;
+  if (!(fuel >= minF)) return 0;
+  if (fuel >= fullF) return 1;
+  if (fuel >= midF) return 0.5 + 0.5 * ((fuel - midF) / Math.max(0.1, fullF - midF));
+  return 0.5 * ((fuel - minF) / Math.max(0.1, midF - minF));
+}
+
+/** Derives ballistic velocities, fuel cost, heat gain, and ignition blast from normalized charge (0..1). */
+export function computeLeapKinematics(charge, fuelAvailable = Infinity, dirMag = 1) {
+  const t = DRAG_OON_TUNING.leap;
+  const c = clamp(Math.min(charge, Number.isFinite(fuelAvailable) ? maxLeapChargeForFuel(fuelAvailable) : 1), 0, 1);
+  const a = c <= 0.5 ? t.shortTap : t.mediumCharge;
+  const b = c <= 0.5 ? t.mediumCharge : t.fullCharge;
+  const u = c <= 0.5 ? c * 2 : (c - 0.5) * 2;
+  const height = lerp(a.height, b.height, u);
+  const fullSpan = lerp(a.distance, b.distance, u);
+  const fuelCost = lerp(a.fuelCost, b.fuelCost, u);
+  const blastDamage = lerp(a.blastDamage, b.blastDamage, u);
+  const heatGain = lerp(a.heatGain, b.heatGain, u);
+  const g = t.gravity;
+  const upSpeed = Math.sqrt(2 * g * height);
+  const airTime = (2 * upSpeed) / g;
+  const directionalScale = clamp(dirMag, 0, 1);
+  const targetDistance = directionalScale > 0.08
+    ? fullSpan * directionalScale
+    : t.neutralHorizontalMax * c;
+  const horizSpeed = targetDistance / Math.max(0.1, airTime);
+  return { charge: c, height, distance: targetDistance, airTime, upSpeed, horizSpeed, fuelCost, blastDamage, heatGain };
+}
+
+function sampleLeapDirection(m, player) {
+  const f = clamp(player?.input?.forward ?? 0, -1, 1);
+  const r = clamp(player?.input?.right ?? 0, -1, 1);
+  const yaw = m.heading ?? 0;
+  const fwd = { x: -Math.sin(yaw), z: -Math.cos(yaw) };
+  const right = { x: Math.cos(yaw), z: -Math.sin(yaw) };
+  const rawMag = Math.hypot(f, r);
+  let ix = rawMag > 0.08 ? fwd.x * f + right.x * r : fwd.x;
+  let iz = rawMag > 0.08 ? fwd.z * f + right.z * r : fwd.z;
+  const len = Math.hypot(ix, iz) || 1;
+  return { dir: { x: ix / len, z: iz / len }, dirMag: Math.min(1, rawMag) };
+}
+
+function finalizeLeapCharge(room, m, player, leap, now, explicitCharge = null) {
+  const t = DRAG_OON_TUNING.leap;
+  const elapsed = Math.max(0, now - (leap?.startedAt ?? now));
+  const rawCharge = explicitCharge != null
+    ? clamp(explicitCharge, 0, 1)
+    : (elapsed <= t.quickTapThresholdSec ? 0 : clamp(elapsed / Math.max(0.1, t.maxChargeSec), 0, 1));
+  const { dir, dirMag } = sampleLeapDirection(m, player);
+  const effectiveCharge = Math.min(rawCharge, maxLeapChargeForFuel(m.fuel ?? 0));
+  leap.phase = 'prep';
+  leap.charge = effectiveCharge;
+  leap.releasedAt = now;
+  leap.igniteAt = now + t.prepSec;
+  leap.dir = dir;
+  leap.dirMag = dirMag;
+  leap.launchAnimState = 'shutters_opening';
+  m.leapReadyAt = now + t.cooldownSec;
+  room?.events?.push({
+    type: 'dragOonLeapPhase',
+    machineId: m.id,
+    phase: 'shutters_opening',
+    charge: effectiveCharge,
+    at: now,
+  });
+}
+
+function pinUnderMachine(target, m, metrics, now, dt, { campFire = false } = {}) {
+  const t = DRAG_OON_TUNING.leap;
+  target.crouched = true;
+  target.underMachinePin = {
+    machineId: m.id,
+    kind: 'dragoon',
+    escapeDir: metrics.escapeDir,
+    speedScale: t.undercarriagePinSpeedScale,
+    extrudeSpeed: t.undercarriageExtrudeSpeed,
+    until: now + Math.max(dt * 2, 0.14),
+    campFire: Boolean(campFire),
+    startedAt: target.underMachinePin?.machineId === m.id ? target.underMachinePin.startedAt : now,
+  };
+}
+
 /**
- * Innate: Fuel's the Limit — ignite underside fuel for explosive leap + heavy slam.
- * Uses explicit self-launch exception (never damages owning DRAG-OON).
+ * Velocity-dependent landing direct crush (oriented hull footprint, non-stacking)
+ * and surrounding perimeter shockwave (with bridge vertical separation + Full Steel rupture).
  */
-export function requestFiresTheLimit(room, m, player, now) {
+export function resolveDragOonLandingImpact(room, m, downwardSpeed, center, now, world = room?.world) {
+  const t = DRAG_OON_TUNING.leap;
+  const speed = Math.max(0, downwardSpeed);
+  const crushStrength = Math.min(
+    t.directCrushMaxStrength,
+    Math.pow(speed / Math.max(0.1, t.directCrushReferenceSpeed), t.directCrushPower)
+  );
+  const directDmg = Math.min(165, t.directCrushBaseDamage * crushStrength);
+  const steelTier = m.infusions?.tiers?.steel ?? 0;
+  const radius = steelTier >= 2 ? t.shockwaveRadiusSteel2 : t.shockwaveRadiusBase;
+  const directHitIds = new Set();
+
+  // 1. Direct oriented-footprint crush (non-stacking with surrounding shockwave)
+  for (const target of room.players?.values?.() ?? []) {
+    if (!target.alive || sameTeam(room, m.operatorId, m.team, target) || target.operatingDragOonId === m.id || target.aboardDragOonId === m.id) continue;
+    if (Math.abs(target.position.y - center.y) > 2.2) continue;
+    const metrics = dragOonFootprintMetrics(m, target.position, MOVEMENT.playerRadius * 0.7);
+    if (!metrics.inside) continue;
+    directHitIds.add(target.id);
+    if (directDmg > 0.5) {
+      applyDamage(room, m.operatorId, target.id, directDmg, 'dragoon-landing-crush', now, null, {
+        infusionTiers: m.infusions?.tiers,
+        crushStrength,
+      });
+    }
+    if (target.alive) {
+      pinUnderMachine(target, m, metrics, now, 1 / 60);
+    }
+  }
+
+  // 2. Surrounding shockwave (~50 at edge -> ~15 at outer radius -> 0 outside), skipping direct-crush victims
+  if (speed >= t.shockwaveMinSpeed) {
+    const shockScale = clamp(crushStrength, 0.2, 1.25);
+    for (const target of room.players?.values?.() ?? []) {
+      if (!target.alive || directHitIds.has(target.id) || sameTeam(room, m.operatorId, m.team, target) || target.operatingDragOonId === m.id || target.aboardDragOonId === m.id) continue;
+      if (Math.abs(target.position.y - center.y) > 2.6) continue;
+      const metrics = dragOonFootprintMetrics(m, target.position, MOVEMENT.playerRadius * 0.5);
+      if (metrics.edgeDistance > radius) continue;
+      const falloff = clamp(1 - metrics.edgeDistance / Math.max(0.1, radius), 0, 1);
+      const dmg = (t.shockwaveFarDamage + (t.shockwaveNearDamage - t.shockwaveFarDamage) * falloff) * shockScale;
+      const pushMag = t.slamKnockback * (0.45 + 0.55 * falloff) * shockScale;
+      applyDamage(room, m.operatorId, target.id, dmg, 'dragoon-landing-slam', now, {
+        x: metrics.escapeDir.x * pushMag,
+        y: Math.max(2.0, 4.0 * shockScale),
+        z: metrics.escapeDir.z * pushMag,
+      }, { infusionTiers: m.infusions?.tiers });
+    }
+
+    for (const other of getFleetMachines(room)) {
+      if (!other || other.id === m.id || other.retired || other.health <= 0) continue;
+      if (m.team && other.team && m.team === other.team) continue;
+      const metrics = dragOonFootprintMetrics(m, { x: other.x, z: other.z }, 1.2);
+      if (metrics.edgeDistance <= radius + 2.2) {
+        const falloff = clamp(1 - metrics.edgeDistance / Math.max(0.1, radius + 2.2), 0.35, 1);
+        damageFleetMachine(room, other, t.shockwaveNearDamage * 1.15 * falloff * shockScale, m.operatorId, 'dragoon-landing-slam', now, { point: center });
+      }
+    }
+
+    if (steelTier >= 2) {
+      const fwdDir = { x: -Math.sin(m.heading ?? 0), z: -Math.cos(m.heading ?? 0) };
+      const fissures = planRupture(world, center, fwdDir, RUPTURE);
+      if (fissures.length) {
+        room.ruptures ??= [];
+        const r = {
+          id: `dragoon-rup-${m.id}-${++m.fieldSeq}`,
+          ownerId: m.operatorId ?? null,
+          origin: { ...center },
+          fissures,
+          bornAt: now,
+          reached: 0,
+          caught: [],
+          oneHit: { steel: 2, radial: true, tiers: { ...(m.infusions?.tiers ?? {}) } },
+        };
+        room.ruptures.push(r);
+        room.events?.push({ type: 'rupture', id: r.id, ownerId: r.ownerId, origin: center, speed: RUPTURE.speed, fissures, radial: true, steel: 2, at: now });
+      }
+    }
+  }
+
+  return { crushStrength, directDmg, directCount: directHitIds.size, steelRupture: steelTier >= 2 && speed >= t.shockwaveMinSpeed };
+}
+
+/**
+ * Continuous collision-based undercarriage crushing while grounded, rolling, landing,
+ * or compressing into Camp Fire. Pins/lowers survivors while extruding them toward exit.
+ */
+export function stepDragOonUndercarriage(room, m, dt, now) {
+  if (!m || m.retired || m.health <= 0 || m.mode === 'DESTROYED') return;
+  if (!m.grounded && m.leap?.phase !== 'recovery' && !m.campFire?.active) return;
+  if (!(dt > 0)) return;
+  const t = DRAG_OON_TUNING.leap;
+  const campSettling = Boolean(m.campFire?.active && (!m.campFire.settled || (now - (m.campFire.startedAt ?? m.campFire.activatedAt ?? now)) <= 1.0));
+  const moving = Math.abs(m.speed ?? 0) >= 0.35 || Math.abs(m.turnVel ?? 0) >= 0.1;
+  const dps = campSettling
+    ? t.undercarriageDpsCampFire
+    : moving
+      ? t.undercarriageDpsMoving
+      : t.undercarriageDpsResting;
+
+  for (const target of room?.players?.values?.() ?? []) {
+    if (!target.alive || sameTeam(room, m.operatorId, m.team, target) || target.operatingDragOonId === m.id || target.aboardDragOonId === m.id) {
+      if (target.underMachinePin?.machineId === m.id) target.underMachinePin = null;
+      continue;
+    }
+    if (target.position.y < m.y - 0.7 || target.position.y > m.y + 1.45) {
+      if (target.underMachinePin?.machineId === m.id) target.underMachinePin = null;
+      continue;
+    }
+    const metrics = dragOonFootprintMetrics(m, target.position, MOVEMENT.playerRadius * 0.65);
+    if (!metrics.inside) {
+      if (target.underMachinePin?.machineId === m.id) target.underMachinePin = null;
+      continue;
+    }
+    pinUnderMachine(target, m, metrics, now, dt, { campFire: campSettling });
+    applyDamage(room, m.operatorId, target.id, dps * dt, 'dragoon-undercarriage-crush', now, null, {
+      ongoing: true,
+      campFireCrush: campSettling,
+    });
+  }
+}
+
+/**
+ * Innate: Fuel's the Limit — held-Jump charge (0..1.2s) over g=14 m/s^2,
+ * self-exempt underside ignition blast, directional/vertical trajectory, and velocity-based crush.
+ */
+export function requestFiresTheLimit(room, m, player, now, { down, charge } = {}) {
+  const t = DRAG_OON_TUNING.leap;
   if (!m || m.retired || m.health <= 0 || m.mode === 'DESTROYED' || m.operatorId !== player?.id) {
     return { rejected: 'Operate DRAG-OON to use Fuel’s the Limit.' };
   }
   if (m.rite?.active) return { rejected: 'Cannot leap during Rite of Ascension.' };
+
+  // Handle explicit key release while charging
+  if (down === false) {
+    if (m.leap?.phase === 'charging') {
+      finalizeLeapCharge(room, m, player, m.leap, now, charge ?? null);
+    }
+    return {};
+  }
+
+  // While Flight Like Hell + Full Gale is active midair, Space is ascent hold rather than starting a leap
+  if (m.flightLikeHell?.active && !m.grounded) return {};
+
   if (m.campFire?.active) return { rejected: 'Unseal Camp Fire before launching.' };
   if (m.raze?.phase === 'holding') return { rejected: 'Release Raze the Pasture before launching.' };
   if (!m.grounded) return { rejected: 'Fuel’s the Limit requires grounded ignition.' };
-  if (m.leap && ['prep', 'airborne', 'recovery'].includes(m.leap.phase)) {
+  if (m.leap && ['charging', 'prep', 'airborne', 'recovery'].includes(m.leap.phase)) {
     return { rejected: 'Fuel’s the Limit is already active.' };
   }
   if (now + 1e-8 < (m.leapReadyAt ?? 0)) {
     return { rejected: 'Fuel’s the Limit is cooling down.' };
   }
-  if ((m.fuel ?? 0) + 1e-8 < DRAG_OON_TUNING.leap.fuelCost) {
+  if ((m.fuel ?? 0) + 1e-8 < t.shortTap.fuelCost) {
     return { rejected: 'Insufficient fuel for Fuel’s the Limit.' };
   }
 
-  const f = clamp(player.input?.forward ?? 0, -1, 1);
-  const r = clamp(player.input?.right ?? 0, -1, 1);
-  const yaw = m.heading ?? 0;
-  const fwd = { x: -Math.sin(yaw), z: -Math.cos(yaw) };
-  const right = { x: Math.cos(yaw), z: -Math.sin(yaw) };
-  // Default toward forward facing unless player explicitly steers backward/sideways intent.
-  let ix = Math.abs(f) + Math.abs(r) > 0.15 ? fwd.x * f + right.x * r : fwd.x;
-  let iz = Math.abs(f) + Math.abs(r) > 0.15 ? fwd.z * f + right.z * r : fwd.z;
-  const len = Math.hypot(ix, iz) || 1;
-  ix /= len; iz /= len;
+  const sampled = sampleLeapDirection(m, player);
+  if (down === true) {
+    m.leap = {
+      phase: 'charging',
+      startedAt: now,
+      charge: 0,
+      maxChargeSec: t.maxChargeSec,
+      sawHeldInput: Boolean(player.input?.dragOonJump || player.input?.jump),
+      dir: sampled.dir,
+      dirMag: sampled.dirMag,
+      selfBlastExempt: true,
+      launchAnimState: 'shutters_opening',
+    };
+    room?.events?.push({
+      type: 'dragOonLeapPhase',
+      machineId: m.id,
+      phase: 'charging',
+      charge: 0,
+      at: now,
+    });
+    return { leap: m.leap };
+  }
 
+  // Legacy immediate invocation without explicit down/release launches a quick tap (or explicit normalized charge)
   m.leap = {
-    phase: 'prep',
+    phase: 'charging',
     startedAt: now,
-    igniteAt: now + DRAG_OON_TUNING.leap.prepSec,
-    dir: { x: ix, z: iz },
+    charge: 0,
+    maxChargeSec: t.maxChargeSec,
+    dir: sampled.dir,
+    dirMag: sampled.dirMag,
     selfBlastExempt: true,
     launchAnimState: 'shutters_opening',
-    flightCushioned: false,
   };
-  m.leapReadyAt = now + DRAG_OON_TUNING.leap.cooldownSec;
-  room?.events?.push({
-    type: 'dragOonLeapPhase',
-    machineId: m.id,
-    phase: 'shutters_opening',
-    at: now,
-  });
+  finalizeLeapCharge(room, m, player, m.leap, now, charge ?? 0);
   return { leap: m.leap };
 }
 
@@ -224,23 +462,47 @@ export function stepFiresTheLimit(room, m, dt, now, world = room.world) {
   if (!leap) return false;
   const t = DRAG_OON_TUNING.leap;
 
+  if (leap.phase === 'charging') {
+    const op = m.operatorId ? room?.players?.get?.(m.operatorId) : null;
+    if (!op || !op.alive || !m.grounded || m.campFire?.active || m.raze?.phase === 'holding' || m.rite?.active || (m.fuel ?? 0) < t.shortTap.fuelCost) {
+      m.leap = null;
+      return false;
+    }
+    const elapsed = Math.max(0, now - leap.startedAt);
+    const maxAffordable = maxLeapChargeForFuel(m.fuel ?? 0);
+    const heldRatio = elapsed <= t.quickTapThresholdSec ? 0 : clamp(elapsed / Math.max(0.1, t.maxChargeSec), 0, 1);
+    leap.charge = Math.min(heldRatio, maxAffordable);
+    leap.launchAnimState = 'shutters_opening';
+    const jumpHeldNow = Boolean(op.input?.dragOonJump);
+    if (jumpHeldNow) leap.sawHeldInput = true;
+    else if (leap.sawHeldInput && elapsed > 0.04) {
+      finalizeLeapCharge(room, m, op, leap, now, null);
+      return true;
+    }
+    return false;
+  }
+
   if (leap.phase === 'prep') {
     leap.launchAnimState = now - leap.startedAt > t.prepSec * 0.5 ? 'fuel_discharge' : 'shutters_opening';
     if (now + 1e-9 < leap.igniteAt) return true;
-    if (!spendDragOonFuel(m, t.fuelCost)) {
+    const kin = computeLeapKinematics(leap.charge ?? 0, m.fuel ?? 0, leap.dirMag ?? 1);
+    if (!spendDragOonFuel(m, kin.fuelCost)) {
       m.leap = null;
       return false;
     }
     const tiers = m.infusions?.tiers ?? {};
-    addDragOonHeat(m, t.heatGain, tiers.frost ?? 0);
+    addDragOonHeat(m, kin.heatGain, tiers.frost ?? 0);
     leap.phase = 'airborne';
     leap.launchAnimState = 'ignition';
     leap.launchedAt = now;
+    leap.charge = kin.charge;
+    leap.launchHorizSpeed = kin.horizSpeed;
+    leap.launchOrigin = { x: m.x, z: m.z };
     m.grounded = false;
     m.velocity = {
-      x: leap.dir.x * t.launchForwardSpeed,
-      y: t.launchUpSpeed,
-      z: leap.dir.z * t.launchForwardSpeed,
+      x: leap.dir.x * kin.horizSpeed,
+      y: kin.upSpeed,
+      z: leap.dir.z * kin.horizSpeed,
     };
 
     // Apply underside ignition blast ONLY to nearby enemies / enemy machines (explicit self-exempt!)
@@ -251,25 +513,25 @@ export function stepFiresTheLimit(room, m, dt, now, world = room.world) {
       if (d > t.launchBlastRadius) continue;
       const falloff = clamp(1 - d / t.launchBlastRadius, 0.35, 1);
       const len = Math.hypot(target.position.x - origin.x, target.position.z - origin.z) || 1;
-      applyDamage(room, m.operatorId, target.id, t.launchBlastDamage * falloff, 'dragoon-leap-ignition', now, {
+      applyDamage(room, m.operatorId, target.id, kin.blastDamage * falloff, 'dragoon-leap-ignition', now, {
         x: ((target.position.x - origin.x) / len) * t.launchKnockback * falloff,
         y: 4.5,
         z: ((target.position.z - origin.z) / len) * t.launchKnockback * falloff,
       });
     }
-    // Damage enemy siege machines in underside blast radius while exempting self (`m.id`).
     for (const other of getFleetMachines(room)) {
       if (!other || other.id === m.id || other.retired || other.health <= 0) continue;
       if (m.team && other.team && m.team === other.team) continue;
       const d = Math.hypot(other.x - origin.x, other.y - origin.y, other.z - origin.z);
       if (d <= t.launchBlastRadius + 2) {
-        damageFleetMachine(room, other, t.launchBlastDamage * 0.75, m.operatorId, 'dragoon-leap-ignition', now, { point: origin });
+        damageFleetMachine(room, other, kin.blastDamage * 0.75, m.operatorId, 'dragoon-leap-ignition', now, { point: origin });
       }
     }
     room?.events?.push({
       type: 'dragOonLeapPhase',
       machineId: m.id,
       phase: 'launch',
+      charge: kin.charge,
       origin,
       direction: leap.dir,
       selfExempt: true,
@@ -280,20 +542,32 @@ export function stepFiresTheLimit(room, m, dt, now, world = room.world) {
 
   if (leap.phase === 'airborne') {
     leap.launchAnimState = 'airborne';
-    // Track whether Flight Like Hell cushioned this descent.
-    if (m.flightLikeHell?.active) leap.flightCushioned = true;
-
     const op = room?.players?.get?.(m.operatorId);
     const input = op?.alive && op.operatingDragOonId === m.id ? op.input ?? {} : {};
-    // Limited ballistic midair control (never turns Drag-oon into a nimble flyer).
     const fwd = { x: -Math.sin(m.heading ?? 0), z: -Math.cos(m.heading ?? 0) };
     const right = { x: Math.cos(m.heading ?? 0), z: -Math.sin(m.heading ?? 0) };
     const wishX = fwd.x * clamp(input.forward ?? 0, -1, 1) + right.x * clamp(input.right ?? 0, -1, 1);
     const wishZ = fwd.z * clamp(input.forward ?? 0, -1, 1) + right.z * clamp(input.right ?? 0, -1, 1);
-    m.velocity.x += wishX * t.airControlAccel * dt;
-    m.velocity.z += wishZ * t.airControlAccel * dt;
+    const wishLen = Math.hypot(wishX, wishZ);
+    if (wishLen > 1e-4) {
+      const nx = wishX / wishLen;
+      const nz = wishZ / wishLen;
+      const clampedWish = Math.min(1, wishLen);
+      const along = m.velocity.x * nx + m.velocity.z * nz;
+      const targetAlong = t.airControlMaxSpeed * clampedWish;
+      if (along < targetAlong) {
+        const step = Math.min(t.airControlAccel * dt, targetAlong - along);
+        m.velocity.x += nx * step;
+        m.velocity.z += nz * step;
+        const cap = Math.max(leap.launchHorizSpeed ?? 0, t.airControlMaxSpeed);
+        const curHoriz = Math.hypot(m.velocity.x, m.velocity.z);
+        if (curHoriz > cap) {
+          m.velocity.x *= cap / curHoriz;
+          m.velocity.z *= cap / curHoriz;
+        }
+      }
+    }
 
-    // Gravity (modified while Flight Like Hell is firing downward).
     const flightActive = Boolean(m.flightLikeHell?.active);
     if (!flightActive) {
       m.velocity.y -= t.gravity * dt;
@@ -303,86 +577,46 @@ export function stepFiresTheLimit(room, m, dt, now, world = room.world) {
     const nextZ = m.z + m.velocity.z * dt;
     const nextY = m.y + m.velocity.y * dt;
 
-    // Horizontal solid obstacle containment
     const canSlideX = dragOonClear({ ...m, x: nextX, y: Math.max(m.y, nextY), z: m.z }, world);
     const canSlideZ = dragOonClear({ ...m, x: canSlideX ? nextX : m.x, y: Math.max(m.y, nextY), z: nextZ }, world);
     if (canSlideX) m.x = nextX; else m.velocity.x = 0;
     if (canSlideZ) m.z = nextZ; else m.velocity.z = 0;
 
-    // Terrain landing detection
     const floor = surfaceHeightAt(m.x, m.z, Math.max(m.y, nextY) + 1.2, world);
     if (floor != null && nextY <= floor + 0.02 && m.velocity.y <= 0 && (now - (leap.launchedAt ?? now) > 0.08)) {
+      const impactDownSpeed = Math.max(0, -(m.velocity.y ?? 0));
       m.y = floor;
       const pose = dragOonTerrainPose(m, world);
       if (pose) Object.assign(m, pose);
       m.grounded = true;
-      const slamMult = leap.flightCushioned ? t.flightSlamReductionFactor : 1;
-      const steelTier = m.infusions?.tiers?.steel ?? 0;
-      const radius = steelTier >= 2 ? t.slamRadiusSteel2 : t.slamRadiusBase;
-      const dmg = t.slamDamageBase * slamMult;
       const center = { x: m.x, y: floor, z: m.z };
-
-      // Landing Slam!
-      for (const target of room.players?.values?.() ?? []) {
-        if (!target.alive || sameTeam(room, m.operatorId, m.team, target) || target.operatingDragOonId === m.id || target.aboardDragOonId === m.id) continue;
-        const d = Math.hypot(target.position.x - center.x, target.position.z - center.z);
-        if (d > radius || Math.abs(target.position.y - center.y) > 2.8) continue;
-        const falloff = clamp(1 - (d / radius) * 0.45, 0.5, 1);
-        const len = d || 1;
-        applyDamage(room, m.operatorId, target.id, dmg * falloff, 'dragoon-landing-slam', now, {
-          x: ((target.position.x - center.x) / len) * t.slamKnockback * falloff * slamMult,
-          y: 4.0 * slamMult,
-          z: ((target.position.z - center.z) / len) * t.slamKnockback * falloff * slamMult,
-        }, { infusionTiers: m.infusions?.tiers });
-      }
-      for (const other of getFleetMachines(room)) {
-        if (!other || other.id === m.id || other.retired || other.health <= 0) continue;
-        if (m.team && other.team && m.team === other.team) continue;
-        const d = Math.hypot(other.x - center.x, other.z - center.z);
-        if (d <= radius + 2.2) {
-          damageFleetMachine(room, other, dmg * 0.85, m.operatorId, 'dragoon-landing-slam', now, { point: center });
-        }
-      }
-
-      // Full Steel triggers landing ground rupture waves!
-      if (steelTier >= 2) {
-        const fwdDir = { x: -Math.sin(m.heading ?? 0), z: -Math.cos(m.heading ?? 0) };
-        const fissures = planRupture(world, center, fwdDir, RUPTURE);
-        if (fissures.length) {
-          room.ruptures ??= [];
-          const r = {
-            id: `dragoon-rup-${m.id}-${++m.fieldSeq}`,
-            ownerId: m.operatorId ?? null,
-            origin: { ...center },
-            fissures,
-            bornAt: now,
-            reached: 0,
-            caught: [],
-            oneHit: { steel: 2, radial: true, tiers: { ...(m.infusions?.tiers ?? {}) } },
-          };
-          room.ruptures.push(r);
-          room.events?.push({ type: 'rupture', id: r.id, ownerId: r.ownerId, origin: center, speed: RUPTURE.speed, fissures, radial: true, steel: 2, at: now });
-        }
-      }
+      const impact = resolveDragOonLandingImpact(room, m, impactDownSpeed, center, now, world);
 
       m.velocity = { x: 0, y: 0, z: 0 };
       m.cannonPitch = DRAG_OON_TUNING.cannonLandingSafePitch;
       m.cannonYaw = DRAG_OON_TUNING.cannonLandingSafeYaw;
       leap.phase = 'recovery';
-      leap.launchAnimState = 'landing';
+      leap.launchAnimState = 'landing_slam';
       leap.recoveryEndsAt = now + t.recoverySec;
-      // Cleanly end Flight Like Hell upon unexpected / normal landing
+      leap.impactDownSpeed = impactDownSpeed;
+      leap.crushStrength = impact.crushStrength;
       if (m.flightLikeHell?.active) {
         m.flightLikeHell.active = false;
         m.flightLikeHell.endedAt = now;
-        m.cannonPitch = DRAG_OON_TUNING.cannonLandingSafePitch;
-        m.cannonYaw = DRAG_OON_TUNING.cannonLandingSafeYaw;
         room?.events?.push({ type: 'dragOonSkillEnded', machineId: m.id, skill: 'flightLikeHell', reason: 'landed', at: now });
       }
-      room?.events?.push({ type: 'dragOonLeapPhase', machineId: m.id, phase: 'landing', point: center, cushioned: leap.flightCushioned, steelRupture: steelTier >= 2, at: now });
+      room?.events?.push({
+        type: 'dragOonLeapPhase',
+        machineId: m.id,
+        phase: 'landing',
+        point: center,
+        impactDownSpeed,
+        crushStrength: impact.crushStrength,
+        steelRupture: impact.steelRupture,
+        at: now,
+      });
     } else {
       m.y = nextY;
-      // Airborne vertical burn scorches suppression beneath Drag-oon while Flight Like Hell fires
       if (flightActive && floor != null && m.y - floor <= DRAG_OON_TUNING.flightLikeHell.coneLength) {
         addSuppressionZone(room, m, { x: m.x, y: floor, z: m.z }, now);
       }

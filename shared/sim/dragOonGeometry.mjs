@@ -189,6 +189,53 @@ export function dragOonFirstHit(m, start, end, grow = 0) {
   return best;
 }
 
+/**
+ * Evaluates a point against DRAG-OON's oriented horizontal hull footprint.
+ * Returns whether the point is inside the footprint, horizontal distance from the perimeter,
+ * and an outward XZ unit vector pointing toward the nearest hull side/end edge.
+ */
+export function dragOonFootprintMetrics(m, point, pad = 0) {
+  const frame = dragOonFrame(m);
+  const cz = DRAG_OON_GEOMETRY.centerZOffset ?? -0.187;
+  const center = boxWorld(frame, [0, 0, cz]);
+  const dx = (point?.x ?? 0) - center[0];
+  const dz = (point?.z ?? 0) - center[2];
+  const ax = frame.axes[0];
+  const az = frame.axes[2];
+  const axHoriz = Math.hypot(ax[0], ax[2]) || 1;
+  const azHoriz = Math.hypot(az[0], az[2]) || 1;
+  const rx = ax[0] / axHoriz;
+  const rz = ax[2] / axHoriz;
+  const bx = az[0] / azHoriz;
+  const bz = az[2] / azHoriz;
+  const lx = dx * rx + dz * rz;
+  const lz = dx * bx + dz * bz;
+  const halfW = DRAG_OON_GEOMETRY.width * 0.47 + pad;
+  const halfL = DRAG_OON_GEOMETRY.length * 0.47 + pad;
+  const overX = Math.max(0, Math.abs(lx) - halfW);
+  const overZ = Math.max(0, Math.abs(lz) - halfL);
+  const inside = overX === 0 && overZ === 0;
+  const edgeDistance = Math.hypot(overX, overZ);
+  let escapeDir;
+  if (inside) {
+    const gapX = halfW - Math.abs(lx);
+    const gapZ = halfL - Math.abs(lz);
+    if (gapX <= gapZ) {
+      const signX = lx >= 0 ? 1 : -1;
+      escapeDir = { x: rx * signX, z: rz * signX };
+    } else {
+      const signZ = lz >= 0 ? 1 : -1;
+      escapeDir = { x: bx * signZ, z: bz * signZ };
+    }
+  } else {
+    const ex = rx * (lx >= 0 ? overX : -overX) + bx * (lz >= 0 ? overZ : -overZ);
+    const ez = rz * (lx >= 0 ? overX : -overX) + bz * (lz >= 0 ? overZ : -overZ);
+    const len = Math.hypot(ex, ez) || 1;
+    escapeDir = { x: ex / len, z: ez / len };
+  }
+  return { inside, edgeDistance, escapeDir, localX: lx, localZ: lz, halfW, halfL };
+}
+
 export function dragOonMachineryOverlap(a, b) {
   if (!a || !b) return false;
   if (alignedSeparated(a, b)) return false;

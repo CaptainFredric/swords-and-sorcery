@@ -641,13 +641,16 @@ export function applyRoomCommand(room, player, message, time) {
         siegeTarget:(player.operatingBallistaId||player.operatingFightFlightId)&&message.siegeTarget&&['x','y','z'].every(k=>Number.isFinite(message.siegeTarget[k]))?Object.fromEntries(['x','y','z'].map(k=>[k,message.siegeTarget[k]])):null,
         forward: Math.max(-1, Math.min(1, Number(message.forward) || 0)),
         right: Math.max(-1, Math.min(1, Number(message.right) || 0)),
-        // The ram and Drag-oon never consume generic Jump/Crouch as foot locomotion.
+        // The ram and Drag-oon never consume generic Jump/Crouch as foot locomotion,
+        // while forwarding dedicated dragOonJump / dragOonCrouch controls to the machine.
         jump: Boolean(!player.operatingRamId&&!player.operatingDragOonId&&!player.aboardDragOonId&&!player.restlessCarrying&&message.jump),
+        dragOonJump: Boolean(player.operatingDragOonId && (message.dragOonJump || message.jump)),
         // Explicit held controls for mobile. Legacy Space retains tap/hold jump.
         flightRise: Boolean(player.operatingFightFlightId&&message.flightRise),
         flightLower: Boolean(player.operatingFightFlightId&&message.flightLower),
         sprint: Boolean(message.sprint)&&!player.restlessCarrying,
         crouch: Boolean(!player.operatingRamId&&!player.operatingDragOonId&&!player.aboardDragOonId&&message.crouch),
+        dragOonCrouch: Boolean(player.operatingDragOonId && (message.dragOonCrouch || message.crouch)),
         ramRaise: Boolean(player.operatingRamId&&message.ramRaise),
         ramLower: Boolean(player.operatingRamId&&message.ramLower),
         ramPitchUp: Boolean(player.operatingRamId&&message.ramPitchUp),
@@ -880,7 +883,10 @@ export function applyRoomCommand(room, player, message, time) {
       return room.mode === GAME_MODES.PRACTICE && dismissPerryDialogue(room, player, time) ? {} : { rejected: PRACTICE_REJECTED };
     case 'dragOonLeap': {
       const d = player.operatingDragOonId ? (room.machines?.get(player.operatingDragOonId) || room.dragOon) : room.dragOon;
-      const res = requestFiresTheLimit(room, d, player, time);
+      const res = requestFiresTheLimit(room, d, player, time, {
+        down: message.down,
+        charge: message.charge,
+      });
       return res?.rejected ? { rejected: res.rejected } : {};
     }
     case 'dragOonSteam': {

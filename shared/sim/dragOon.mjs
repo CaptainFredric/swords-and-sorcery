@@ -36,6 +36,7 @@ import {
   stepDesolationSpray,
   stepDragOonRadiantHeat,
   stepFiresTheLimit,
+  stepDragOonUndercarriage,
 } from './dragOonAbilities.mjs';
 import { applyDragOonFrostInterference, createRazeField } from './dragOonFields.mjs';
 import { stepDragOonRite } from './dragOonRite.mjs';
@@ -231,6 +232,9 @@ export function stepDragOon(room, m, dt, now, world = room.world) {
   }
 
   m.position = { x: m.x, y: m.y, z: m.z };
+
+  // Continuous undercarriage crushing & lowered/restrained survivor escape state
+  stepDragOonUndercarriage(room, m, dt, now);
 
   // Innate weapons & radiant heat
   const spraying = stepDesolationSpray(room, m, dt, now);

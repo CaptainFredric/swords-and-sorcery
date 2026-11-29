@@ -2,7 +2,7 @@ import { queueDefeatVoice, stepDefeatVoices } from './defeatChorus.mjs';
 import { getFleetMachines, getFleetSolids, getFleetHitVolumes, getMachineHitVolumes, raycastFleet, blastFleet, getMachineKind, damageFleetMachine } from './fleetGeometry.mjs';
 import { stepDragOon, blastDragOon } from './dragOon.mjs';
 import { stepDragOonFields, isPointSuppressedByDragOon, dragOonProjectileAttenuation, applyDragOonBarricadeResistance } from './dragOonFields.mjs';
-import { dragOonOperatorPose, dragOonPassengerStationPose, clampDragOonPassengerAim } from './dragOonGeometry.mjs';
+import { dragOonOperatorPose, dragOonPassengerStationPose, clampDragOonPassengerAim, dragOonFootprintMetrics } from './dragOonGeometry.mjs';
 import { dragOonPassengerCanCast } from './dragOonCrew.mjs';
 import {stepFightFlight,dismountFightFlight} from './fightFlight.mjs';
 import {modeCall} from './modeRuntime.mjs';
@@ -4182,7 +4182,24 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
       }
     } else if (!aboardFlight && !aboardDragPax) {
       applyDragOonBarricadeResistance(room, player, dt, nowSec);
-      const moved = movePlayer(player, input, dt, nowSec, effectiveWorld);
+      const pin = player.underMachinePin;
+      if (pin && nowSec > pin.until) player.underMachinePin = null;
+      let excludedIds = pin && nowSec <= pin.until ? [pin.machineId] : null;
+      for (const fm of getFleetMachines(room)) {
+        if (!fm || fm.retired || fm.health <= 0 || getMachineKind(fm) !== 'dragoon') continue;
+        const overheadFalling = !fm.grounded && (fm.velocity?.y ?? 0) < -0.5 && player.position.y < fm.y + 1.0 &&
+          dragOonFootprintMetrics(fm, player.position, MOVEMENT.playerRadius * 0.7).inside;
+        const alreadyUnderBelly = fm.grounded && player.position.y >= fm.y - 0.7 && player.position.y <= fm.y + 1.45 &&
+          dragOonFootprintMetrics(fm, player.position, 0.15).inside;
+        if (overheadFalling || alreadyUnderBelly) {
+          excludedIds ??= [];
+          if (!excludedIds.includes(fm.id)) excludedIds.push(fm.id);
+        }
+      }
+      const moveWorld = excludedIds
+        ? playerMovementWorld(world, { machines: getFleetMachines(room), excludeMachineIds: excludedIds })
+        : effectiveWorld;
+      const moved = movePlayer(player, input, dt, nowSec, moveWorld);
       player.position = moved.position;
       player.velocity = moved.velocity;
       player.grounded = moved.grounded;

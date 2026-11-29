@@ -723,3 +723,127 @@ test('Stage 1 — Permanent Sheathed in Steel semantics, no double mitigation & 
   assert.equal(wardBeforeHit.state, 'expired');
   assert.ok(wardBeforeHit.healed >= wardBeforeHit.maximum - spentOutside - 1e-3);
 });
+
+test('Stage 2 — Fuel’s the Limit charged leap (short/med/full/vertical), velocity-dependent landing & undercarriage crush', () => {
+  // Helper to run one directional leap charge for `holdSec` and measure apex, horizontal distance, air time, fuel spent, and blast
+  function runLeapCase(holdSec, dirInput = { forward: 1, right: 0 }) {
+    const room = makeRoom(GAME_MODES.FFA);
+    const driver = addActor(room, 'drv', { x: 0, z: 0, team: TEAMS.ATTACKERS }, 1);
+    const enemyBlast = addActor(room, 'blastFoe', { x: 2.8, z: 0, team: TEAMS.DEFENDERS }, 1);
+    const m = createDragOon({ id: 'd-charge', x: 0, y: 0, z: 0, heading: 0, team: TEAMS.ATTACKERS, fuel: 100 });
+    room.addMachine(m);
+    assignDragOonCrewInstant(room, m, driver, { role: 'operator', now: 1 });
+    driver.input = { forward: dirInput.forward, right: dirInput.right, jump: false, dragOonJump: true, yaw: 0, pitch: 0 };
+
+    const fuelStart = m.fuel;
+    assert.deepEqual(applyRoomCommand(room, driver, { type: 'dragOonLeap', down: true }, 2.0), {});
+    assert.equal(m.leap?.phase, 'charging');
+    let t = 2.0;
+    if (holdSec > 0) {
+      t = advance(room, holdSec, 1 / 60, t);
+    }
+    driver.input.dragOonJump = false;
+    assert.deepEqual(applyRoomCommand(room, driver, { type: 'dragOonLeap', down: false }, t), {});
+    assert.equal(m.leap?.phase, 'prep');
+
+    let peakY = 0;
+    let launchedAt = null;
+    let landedAt = null;
+    let launchPos = { x: m.x, z: m.z };
+    let fuelSpent = 0;
+    for (let i = 0; i < 240; i++) {
+      t += 1 / 60;
+      stepRoom(room, 1 / 60, t, makeFlatWorld());
+      if (!m.grounded && launchedAt == null) {
+        launchedAt = t;
+        launchPos = m.leap?.launchOrigin ?? { x: m.x, z: m.z };
+        fuelSpent = fuelStart - m.fuel;
+      }
+      if (m.y > peakY) peakY = m.y;
+      if (launchedAt != null && m.grounded) {
+        landedAt = t;
+        break;
+      }
+    }
+    const ignEv = room.events.find(e => e.type === 'damage' && e.victimId === 'blastFoe' && e.source === 'dragoon-leap-ignition');
+    return {
+      peakY,
+      distance: Math.hypot(m.x - launchPos.x, m.z - launchPos.z),
+      airTime: landedAt != null && launchedAt != null ? landedAt - launchedAt : 0,
+      fuelSpent,
+      blastDmg: ignEv?.amount ?? 0,
+    };
+  }
+
+  // Short tap (0 s), Medium (0.6 s), Full (1.2 s)
+  const shortRes = runLeapCase(0);
+  assert.ok(shortRes.peakY >= 2.2 && shortRes.peakY <= 2.9, `Short height ~2.5m (got ${shortRes.peakY.toFixed(2)})`);
+  assert.ok(shortRes.distance >= 6.0 && shortRes.distance <= 8.2, `Short distance ~7m (got ${shortRes.distance.toFixed(2)})`);
+  assert.ok(shortRes.airTime >= 1.05 && shortRes.airTime <= 1.38, `Short airTime ~1.2s (got ${shortRes.airTime.toFixed(2)})`);
+  assert.ok(Math.abs(shortRes.fuelSpent - 12) < 1.5, `Short fuel ~12 (got ${shortRes.fuelSpent.toFixed(1)})`);
+  assert.ok(shortRes.blastDmg > 5 && shortRes.blastDmg <= 16, `Short blast max 15 (got ${shortRes.blastDmg.toFixed(1)})`);
+
+  const medRes = runLeapCase(0.6);
+  assert.ok(medRes.peakY >= 6.4 && medRes.peakY <= 7.6, `Med height ~7m (got ${medRes.peakY.toFixed(2)})`);
+  assert.ok(medRes.distance >= 16.5 && medRes.distance <= 20.0, `Med distance ~18m (got ${medRes.distance.toFixed(2)})`);
+  assert.ok(medRes.airTime >= 1.85 && medRes.airTime <= 2.15, `Med airTime ~2.0s (got ${medRes.airTime.toFixed(2)})`);
+  assert.ok(Math.abs(medRes.fuelSpent - 22) < 1.8, `Med fuel ~22 (got ${medRes.fuelSpent.toFixed(1)})`);
+
+  const fullRes = runLeapCase(1.2);
+  assert.ok(fullRes.peakY >= 13.3 && fullRes.peakY <= 14.7, `Full height ~14m (got ${fullRes.peakY.toFixed(2)})`);
+  assert.ok(fullRes.distance >= 28.0 && fullRes.distance <= 32.5, `Full distance ~30m (got ${fullRes.distance.toFixed(2)})`);
+  assert.ok(fullRes.airTime >= 2.65 && fullRes.airTime <= 3.05, `Full airTime ~2.83s (got ${fullRes.airTime.toFixed(2)})`);
+  assert.ok(Math.abs(fullRes.fuelSpent - 35) < 2.2, `Full fuel ~35 (got ${fullRes.fuelSpent.toFixed(1)})`);
+
+  // Neutral directional input launches near-vertically (0..2m horizontal span)
+  const vertRes = runLeapCase(1.2, { forward: 0, right: 0 });
+  assert.ok(vertRes.peakY >= 13.0, 'Neutral full leap still achieves full height (~14m)');
+  assert.ok(vertRes.distance <= 2.0, `Neutral leap stays near-vertical <=2m (got ${vertRes.distance.toFixed(2)}m)`);
+
+  // Landing velocity-dependent direct crush (oriented hull footprint, ~110, non-stacking),
+  // surrounding shockwave (~50 -> ~15), and vertical bridge exclusion!
+  const worldBridge = makeFlatWorld();
+  const cRoom = makeRoom(GAME_MODES.FFA, worldBridge);
+  const cDrv = addActor(cRoom, 'cDrv', { x: 0, z: 0, team: TEAMS.ATTACKERS }, 1);
+  // 1) Under footprint (rotated yaw=Math.PI/2, local point near center): takes direct crush (~110 lethal or near)
+  const fUnder = addActor(cRoom, 'fUnder', { x: 0, z: 0.5, team: TEAMS.DEFENDERS }, 1);
+  fUnder.maxHealth = 200; fUnder.health = 200; // high HP so we measure exact direct crush without capping at 100
+  // 2) Nearby shockwave target outside hull footprint (~4m away)
+  const fShock = addActor(cRoom, 'fShock', { x: 0, z: -4.2, team: TEAMS.DEFENDERS }, 1);
+  // 3) Elevated target on high bridge directly overhead (same XZ, y=4.8) — must be immune to ground slam!
+  const fBridge = addActor(cRoom, 'fBridge', { x: 0, z: -3.5, team: TEAMS.DEFENDERS }, 1);
+  fBridge.position.y = 4.8;
+  fBridge.grounded = false;
+
+  const cm = createDragOon({ id: 'd-crush', x: 0, y: 0.5, z: 0, heading: 0, team: TEAMS.ATTACKERS, grounded: false });
+  cm.velocity = { x: 0, y: -19.8, z: 0 };
+  cm.leap = { phase: 'airborne', launchedAt: 0.5, charge: 1.0, launchAnimState: 'airborne', selfBlastExempt: true };
+  cRoom.addMachine(cm);
+  assignDragOonCrewInstant(cRoom, cm, cDrv, { role: 'operator', now: 1 });
+  stepRoom(cRoom, 1 / 30, 2.0, worldBridge);
+
+  const directEvents = cRoom.events.filter(e => e.type === 'damage' && e.victimId === 'fUnder' && e.source === 'dragoon-landing-crush');
+  const underShockEvents = cRoom.events.filter(e => e.type === 'damage' && e.victimId === 'fUnder' && e.source === 'dragoon-landing-slam');
+  assert.equal(directEvents.length, 1, 'Victim inside oriented footprint suffers direct crush');
+  assert.equal(underShockEvents.length, 0, 'Direct crush and surrounding shockwave must NOT stack');
+  assert.ok(directEvents[0].amount >= 100 && directEvents[0].amount <= 120, `Full-leap direct crush ~110 (got ${directEvents[0].amount})`);
+  assert.equal(fUnder.crouched, true, 'Surviving crushed victim enters lowered/pinned crouched state');
+  assert.equal(fUnder.underMachinePin?.machineId, cm.id);
+
+  const shockEv = cRoom.events.find(e => e.type === 'damage' && e.victimId === 'fShock' && e.source === 'dragoon-landing-slam');
+  assert.ok(shockEv && shockEv.amount >= 20 && shockEv.amount <= 50, `Shockwave damage in 15..50 range (got ${shockEv?.amount})`);
+  assert.equal(fBridge.health, 100, 'Elevated bridge target outside vertical reach ignores ground landing shockwave');
+
+  // Undercarriage continuous crushing (resting ~40 DPS vs Camp Fire settling ~80 DPS)
+  const uRoom = makeRoom(GAME_MODES.FFA);
+  const uDrv = addActor(uRoom, 'uDrv', { x: 0, z: 0, team: TEAMS.ATTACKERS }, 1);
+  const uFoe = addActor(uRoom, 'uFoe', { x: 0, z: 0, team: TEAMS.DEFENDERS }, 1);
+  uFoe.maxHealth = 300; uFoe.health = 300;
+  const um = createDragOon({ id: 'd-under', x: 0, y: 0, z: 0, heading: 0, team: TEAMS.ATTACKERS, grounded: true });
+  uRoom.addMachine(um);
+  assignDragOonCrewInstant(uRoom, um, uDrv, { role: 'operator', now: 1 });
+  advance(uRoom, 0.25, 1 / 60, 2.0);
+  const restingLoss = 300 - uFoe.health;
+  assert.ok(restingLoss >= 7 && restingLoss <= 13, `Resting undercarriage crush ~40 DPS over 0.25s (~10 dmg, got ${restingLoss.toFixed(1)})`);
+  assert.equal(uFoe.crouched, true, 'Victim under hull remains lowered/pinned while beneath undercarriage');
+});

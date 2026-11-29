@@ -155,7 +155,7 @@ export class InputController {
     if(this.mountedRam&&action==='jump'){this.ramSpaceDownAt=performance.now();this.ramLiftUsed=Boolean(this.held('dash')||this.held('crouch'));return;}
     if(this.mountedDragOon&&action==='jump'){
       if (this.dragOonRiteActive) this.socket?.send?.({ type: 'dragOonRiteDetonate' });
-      else this.socket?.send?.({ type: 'dragOonLeap' });
+      else this.socket?.send?.({ type: 'dragOonLeap', down: true });
       return;
     }
     if (HELD.has(action)) return;
@@ -196,6 +196,10 @@ export class InputController {
       this.ramSpaceDownAt=null;
       if(!this.ramLiftUsed&&dtMs<260)this.ramShunt();
       this.ramLiftUsed=false;
+      return;
+    }
+    if(this.mountedDragOon&&action==='jump'){
+      this.socket?.send?.({ type: 'dragOonLeap', down: false });
       return;
     }
     if (!action || HELD.has(action) || MENU_ACTIONS.has(action)) return;
@@ -776,6 +780,8 @@ export class InputController {
       forward: moveAllowed ? (moving('forward') ? 1 : 0) - (moving('back') ? 1 : 0) + (touch?.forward ?? 0) : 0,
       right: moveAllowed ? (moving('right') ? 1 : 0) - (moving('left') ? 1 : 0) + (touch?.right ?? 0) : 0,
       jump: !this.mountedRam && !this.mountedDragOon && !this.aboardDragOon && (this.held('jump') || Boolean(touch?.jump)) && this.allowAction?.('jump', false) !== false,
+      dragOonJump: Boolean(this.mountedDragOon && (this.held('jump') || Boolean(touch?.jump)) && this.allowAction?.('jump', false) !== false),
+      dragOonCrouch: Boolean(this.mountedDragOon && (this.held('crouch') || Boolean(touch?.crouch)) && this.allowAction?.('crouch', false) !== false),
       // Flight rail uses distinct held inputs: never recast Rise as Jump or Lower as Crouch.
       // Only forward live, mounted, authorized touch input to the authoritative host.
       flightRise: Boolean(this.enabled && this.mountedFlight && moveAllowed && touch?.flightRise),
