@@ -28,7 +28,34 @@ export const STEEL_DAMAGE_RANGES = Object.freeze({
   'bibye-conditioning': Object.freeze({ min: 12, max: 18 }),              // 12 - 18
   'bibye-siege': Object.freeze({ min: 55, max: 85 }),                     // 55 - 85
   'bibye-shockwave': Object.freeze({ min: 10, max: 35 }),                 // 10 - 35
+  'bibye-sweep': Object.freeze({ min: 28, max: 45 }),                     // 28 - 45
   'fight-flight-repeater': Object.freeze({ min: 2, max: 4 }),             // 2 - 4
+  'fight-flight-rotor': Object.freeze({ min: 18, max: 42 }),              // 18 - 42
+  'so-fist': Object.freeze({ min: 48, max: 110 }),                        // 48 - 110
+  'so-fist-flick': Object.freeze({ min: 51, max: 80 }),                   // 51 - 80
+  'ram-charge': Object.freeze({ min: 25, max: 65 }),                      // 25 - 65
+  coreflagration: Object.freeze({ min: 13, max: 20 }),                    // 13 - 20
+  line_of_conduct: Object.freeze({ min: 12, max: 20 }),                   // 12 - 20
+  ember: Object.freeze({ min: 2, max: 4 }),                               // 2 - 4
+  vortexFire: Object.freeze({ min: 4, max: 7 }),                          // 4 - 7
+  vortexBlaze: Object.freeze({ min: 9, max: 15 }),                        // 9 - 15
+  'dragoon-flame': Object.freeze({ min: 2, max: 8 }),                     // continuous spray tick
+  'dragoon-flame-dot': Object.freeze({ min: 2, max: 6 }),                 // spray flame tick
+  'dragoon-steel-sweep': Object.freeze({ min: 9, max: 14 }),              // steel spray sweep
+  'dragoon-steam': Object.freeze({ min: 15, max: 28 }),                   // pressurized steam burst
+  'dragoon-steam-fire-dot': Object.freeze({ min: 1, max: 2 }),            // infused steam DoT
+  'dragoon-raze': Object.freeze({ min: 18, max: 28 }),                    // raze blast
+  'dragoon-raze-dot': Object.freeze({ min: 1, max: 3 }),                  // raze lingering burn
+  'dragoon-camp-fire': Object.freeze({ min: 2, max: 5 }),                 // camp fire hearth tick
+  'dragoon-radiant-heat': Object.freeze({ min: 1, max: 2 }),              // radiant heat tick
+  'dragoon-leap-ignition': Object.freeze({ min: 15, max: 45 }),           // leap launch blast
+  'dragoon-landing-slam': Object.freeze({ min: 15, max: 50 }),            // landing shockwave
+  'dragoon-landing-crush': Object.freeze({ min: 70, max: 110 }),          // direct hull crush
+  'dragoon-undercarriage-crush': Object.freeze({ min: 5, max: 10 }),      // undercarriage crush pulse
+  'dragoon-flight-like-hell': Object.freeze({ min: 6, max: 24 }),         // flight exhaust tick
+  'dragoon-rite-exhaust': Object.freeze({ min: 8, max: 30 }),             // rite exhaust tick
+  'dragoon-rite-of-ascension': Object.freeze({ min: 95, max: 150 }),      // rite detonation
+  'dragoon-all-abort': Object.freeze({ min: 55, max: 85 }),               // machine destruction blast
 });
 
 export const STEEL = Object.freeze({
@@ -62,16 +89,19 @@ export function steelMitigate(steel, rawDamage, source, nowSec, explicitMin = nu
   if (strength <= 0.005) {
     return { amount: rawDamage, turned: 0, strength: 0 };
   }
+  const rawIsInt = Number.isInteger(rawDamage);
   const range = STEEL_DAMAGE_RANGES[source];
   let min = explicitMin;
   let max = range ? range.max : rawDamage;
   if (min === null || min === undefined) {
-    min = range ? range.min : Math.round(rawDamage * (GAME.swordGlance / GAME.swordDamage));
+    const scaledMin = rawDamage * (GAME.swordGlance / GAME.swordDamage);
+    min = range ? range.min : (rawIsInt ? Math.round(scaledMin) : scaledMin);
   }
   min = Math.min(rawDamage, min);
   const maxReduction = Math.max(0, (max - min) * strength);
   const reduction = Math.min(Math.max(0, (rawDamage - min) * strength), maxReduction);
-  const felt = Math.max(0, Math.round(rawDamage - reduction));
+  const unroundedFelt = Math.max(0, rawDamage - reduction);
+  const felt = Math.min(rawDamage, rawIsInt ? Math.round(unroundedFelt) : unroundedFelt);
   const turned = Math.max(0, rawDamage - felt);
   return { amount: felt, turned, strength };
 }

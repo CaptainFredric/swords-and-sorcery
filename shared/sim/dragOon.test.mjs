@@ -7,6 +7,9 @@ import { DRAG_OON_ID, DRAG_OON_TUNING } from '../src/dragOonConfig.mjs';
 import { stepRoom, applyDamage, tryCastSpell } from './combat.mjs';
 import { serializeSnapshot, applyRoomCommand } from './wire.mjs';
 import { createDragOon, damageDragOon, triggerAllAbortDestruction } from './dragOon.mjs';
+import { beginSiegeSteel, stepSiegeSteel } from './siegeSteel.mjs';
+import { STEEL, STEEL_DAMAGE_RANGES } from '../src/steel.mjs';
+import { GAME } from '../src/combat.mjs';
 import { assignDragOonCrewInstant, computeDragOonInfusions } from './dragOonCrew.mjs';
 import { effectiveFuelCapacity, spendDragOonFuel, addDragOonHeat, addDragOonOverheatPenalty, ventDragOonHeat, stepDragOonThermal } from './dragOonThermal.mjs';
 import { isPointSuppressedByDragOon, dragOonProjectileAttenuation } from './dragOonFields.mjs';
@@ -667,4 +670,56 @@ test('11. Team-room All Abort! internal hazard & Rite of Ascension damaging rock
   assert.equal(pax1.deaths, 1);
   assert.equal(pax2.deaths, 1);
   assert.equal(farEnemy.alive, true, 'Out-of-range enemy outside explosion stays alive');
+});
+
+test('Stage 1 — Permanent Sheathed in Steel semantics, no double mitigation & conditional Camp Fire repair reserve', () => {
+  const room = makeRoom(GAME_MODES.FFA);
+  const driver = addActor(room, 'drv', { x: 0, z: 0, team: TEAMS.ATTACKERS }, 1);
+  const enemy = addActor(room, 'foe', { x: 0, z: -10, yaw: Math.PI, team: TEAMS.DEFENDERS }, 1);
+  const m = createDragOon({ id: 'drag-steel', x: 0, y: 0, z: 0, heading: 0, team: TEAMS.ATTACKERS });
+  room.addMachine(m);
+  assignDragOonCrewInstant(room, m, driver, { role: 'operator', now: 1 });
+
+  // 1. Weak hit below source min must NEVER be amplified
+  const beforeWeak = m.health;
+  assert.equal(damageDragOon(room, m, 10, enemy.id, 'fireball', 2.0), true);
+  assert.equal(beforeWeak - m.health, 10, 'Weak fireball (< range.min) deals exact 10 with zero amplification');
+
+  // 2. Standard hit reduces to Castleward Steel min
+  const beforeStd = m.health;
+  assert.equal(damageDragOon(room, m, 18, enemy.id, 'fireball', 2.1), true);
+  assert.equal(beforeStd - m.health, STEEL_DAMAGE_RANGES.fireball.min, 'Standard fireball mitigated to range.min (13)');
+
+  const beforeSword = m.health;
+  assert.equal(damageDragOon(room, m, GAME.swordDamage, enemy.id, 'sword', 2.2), true);
+  assert.equal(beforeSword - m.health, GAME.swordGlance, 'Clean sword strike mitigated to swordGlance (19)');
+
+  // 3. Boosted hit above source max must NOT discard excess damage
+  const beforeBoost = m.health;
+  assert.equal(damageDragOon(room, m, 100, enemy.id, 'fireball', 2.3), true);
+  assert.equal(beforeBoost - m.health, 100 - (STEEL_DAMAGE_RANGES.fireball.max - STEEL_DAMAGE_RANGES.fireball.min),
+    'Excess damage above fireball range.max passes through cleanly');
+
+  // 4. Active crew Steel ward must NOT double-mitigate incoming damage, yet still erodes bonusPrevented outside Camp Fire
+  assert.equal(beginSiegeSteel(room, m, 'dragoon', driver, 3.0), true);
+  const wardBeforeHit = m.siegeSteel;
+  assert.equal(damageDragOon(room, m, 18, enemy.id, 'fireball', 3.2), true);
+  const wardHitEvent = room.events.filter(e => e.type === 'dragOonDamaged').at(-1);
+  assert.equal(wardHitEvent.amount, STEEL_DAMAGE_RANGES.fireball.min,
+    'Active ward does NOT double-mitigate permanent Steel on hull');
+  assert.ok(wardBeforeHit.bonusPrevented > 0,
+    'Damage taken under active Steel outside Camp Fire spends conditional bonus repair reserve');
+
+  // 5. While sealed in Camp Fire, bonusPrevented must NOT erode further on incoming attacks
+  const spentOutside = wardBeforeHit.bonusPrevented;
+  m.campFire = { active: true, activatedAt: 3.3, until: Infinity, flamesExtinguished: false };
+  assert.equal(damageDragOon(room, m, 18, enemy.id, 'fireball', 3.4), true);
+  const campHitEvent = room.events.filter(e => e.type === 'dragOonDamaged').at(-1);
+  assert.equal(campHitEvent.amount, STEEL_DAMAGE_RANGES.fireball.min,
+    'Camp Fire + Steel still prevents double mitigation');
+  assert.equal(wardBeforeHit.bonusPrevented, spentOutside,
+    'Camp Fire protects active Steel repair reserve against erosion from incoming hits');
+  stepSiegeSteel(room, m, 3.0 + STEEL.fullSec + STEEL.fadeSec + 0.5);
+  assert.equal(wardBeforeHit.state, 'expired');
+  assert.ok(wardBeforeHit.healed >= wardBeforeHit.maximum - spentOutside - 1e-3);
 });

@@ -142,7 +142,7 @@ export function stepDragOonInfernoCone(room, m, tracker, now, world = room?.worl
     const dx = other.x - apex.x, dy = other.y - apex.y, dz = other.z - apex.z;
     const dist3 = Math.hypot(dx, dy, dz);
     if (dist3 <= coneLength && (dx * coneDir.x + dy * coneDir.y + dz * coneDir.z) / Math.max(0.1, dist3) >= cosLimit * 0.85) {
-      damageFleetMachine(room, other, rawDmg, m.operatorId, 'fireball', now, { point: { x: other.x, y: other.y, z: other.z } });
+      damageFleetMachine(room, other, rawDmg, m.operatorId, source, now, { point: { x: other.x, y: other.y, z: other.z } });
     }
   }
   return coneDir;

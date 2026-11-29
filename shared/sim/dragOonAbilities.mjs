@@ -263,7 +263,7 @@ export function stepFiresTheLimit(room, m, dt, now, world = room.world) {
       if (m.team && other.team && m.team === other.team) continue;
       const d = Math.hypot(other.x - origin.x, other.y - origin.y, other.z - origin.z);
       if (d <= t.launchBlastRadius + 2) {
-        damageFleetMachine(room, other, t.launchBlastDamage * 0.75, m.operatorId, 'fireball', now, { point: origin });
+        damageFleetMachine(room, other, t.launchBlastDamage * 0.75, m.operatorId, 'dragoon-leap-ignition', now, { point: origin });
       }
     }
     room?.events?.push({
@@ -340,7 +340,7 @@ export function stepFiresTheLimit(room, m, dt, now, world = room.world) {
         if (m.team && other.team && m.team === other.team) continue;
         const d = Math.hypot(other.x - center.x, other.z - center.z);
         if (d <= radius + 2.2) {
-          damageFleetMachine(room, other, dmg * 0.85, m.operatorId, 'ram', now, { point: center });
+          damageFleetMachine(room, other, dmg * 0.85, m.operatorId, 'dragoon-landing-slam', now, { point: center });
         }
       }
 

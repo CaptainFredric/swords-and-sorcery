@@ -191,8 +191,8 @@ export const DRAG_OON_TUNING = Object.freeze({
   cruiseTurnRate: 0.92,
   maxSlopePitchRad: 0.42, // ~24 deg
   maxSlopeRollRad: 0.36,
-  // Perpetual Sheathed in Steel armor values on armored hull
-  innateSteelStrength: 0.55,
+  // Perpetual Sheathed in Steel armor values on armored hull (full Castleward Steel mitigation)
+  innateSteelStrength: 1.0,
   // Armor prevents DoTs from damaging hull directly; direct hits still apply.
   hullDotImmuneSources: Object.freeze([
     'burn', 'valkyrie-flame', 'valkyrie-burn', 'fight-flight-burning-ground',

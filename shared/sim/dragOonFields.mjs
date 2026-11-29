@@ -401,7 +401,7 @@ export function stepDragOonFields(room, dt, nowSec, world = room.world) {
           sourceMachine.sprayMachineCadence[other.id] = nowSec;
           const falloff = (seg.steelTier ?? 0) >= 2 ? 1 : clamp(1 - (seg.travelled / Math.max(0.1, seg.maxRange)) * 0.54, 0.46, 1);
           const dmg = DRAG_OON_TUNING.spray.damagePerSecNear * falloff * (seg.powerMult ?? 1) * DRAG_OON_TUNING.spray.damageTickIntervalSec;
-          damageFleetMachine(room, other, dmg, seg.ownerId, 'fireball', nowSec, { point: seg.position });
+          damageFleetMachine(room, other, dmg, seg.ownerId, 'dragoon-flame', nowSec, { point: seg.position });
         }
       }
     }

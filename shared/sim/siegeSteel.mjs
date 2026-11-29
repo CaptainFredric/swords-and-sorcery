@@ -91,19 +91,26 @@ export function mitigateSiegeSteel(room, m, amount, source, now, {
   const shield = steelMitigate(ward.steel, amount, source, now, explicitMin);
   const actual = Math.min(innateAmount, shield.amount);
   const turned = Math.max(0, innateAmount - actual);
-  if (turned > EPS) {
+  // DRAG-OON already carries permanent full-strength Steel on its hull, so active crew Steel
+  // must never double-mitigate incoming damage. Instead, measure what the active ward would have
+  // mitigated against the raw hit for repair-reserve erosion (still skipped while sealed in Camp Fire).
+  const effectiveTurned = ward.kind === 'dragoon' && m.perpetualSteel
+    ? Math.max(turned, shield.turned)
+    : turned;
+  if (effectiveTurned > EPS) {
     // Camp Fire fortification protects DRAG-OON's finite Steel repair reserve from erosion
     // by incoming attacks so the full legitimate repair still completes without multiplying HP pools.
     const campProtected = ward.kind === 'dragoon' && Boolean(m.campFire?.active && !m.campFire.reopeningAt);
-    const spend = campProtected ? 0 : Math.min(turned, Math.max(0, ward.maximum - ward.minimum - ward.bonusPrevented));
+    const spend = campProtected ? 0 : Math.min(effectiveTurned, Math.max(0, ward.maximum - ward.minimum - ward.bonusPrevented));
     ward.bonusPrevented += spend;
-    ward.blockedDamage += turned;
+    ward.blockedDamage += effectiveTurned;
     ward.steel = steelTakes(ward.steel, now);
     ward.protectionUntil = ward.steel.fullUntil + STEEL.fadeSec;
     ward.repairUntil = ward.protectionUntil;
     room.events?.push({
       type: 'siegeSteelBlocked', machineId: m.id, componentId,
-      source, attackerDamagePrevented: turned, bonusSpent: spend, campProtected, point, at: now,
+      source, attackerDamagePrevented: turned, wardPrevented: effectiveTurned,
+      bonusSpent: spend, campProtected, point, at: now,
     });
   }
   return { amount: actual, turned };

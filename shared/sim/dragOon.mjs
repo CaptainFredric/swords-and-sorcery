@@ -4,7 +4,7 @@
 // - Integrated thermal/fuel state, abilities, cooperative crew, and Skills stepping
 // - Single authoritative All Abort! destruction event, crew explosion damage & survivor ejection
 import { GAME } from '../src/combat.mjs';
-import { STEEL_DAMAGE_RANGES } from '../src/steel.mjs';
+import { STEEL, STEEL_DAMAGE_RANGES, steelMitigate } from '../src/steel.mjs';
 import { areAllies } from '../src/teams.mjs';
 import { RUPTURE, planRupture } from '../src/rupture.mjs';
 import { DRAG_OON_GEOMETRY, DRAG_OON_ID, DRAG_OON_KIND, DRAG_OON_TUNING } from '../src/dragOonConfig.mjs';
@@ -272,11 +272,12 @@ export function damageDragOon(room, m, amount, attackerId, source, now, {
   componentId = 'hull',
   point = null,
   isSelfLaunch = false,
+  steelMinimum = null,
 } = {}) {
   if (!m || m.retired || m.health <= 0 || m.mode === 'DESTROYED') return false;
   if (!Number.isFinite(amount) || !(amount > 0)) return false;
 
-  // Explicit Fire's the Limit self-launch exemption (never unconditional explosion immunity).
+  // Explicit Fuel's the Limit self-launch exemption (never unconditional explosion immunity).
   if (isSelfLaunch || source === 'dragoon-leap-ignition-self') return false;
 
   // Own operator/passenger friendly fire check outside Practice self-testing
@@ -295,19 +296,25 @@ export function damageDragOon(room, m, amount, attackerId, source, now, {
   const target = componentId === 'hull' ? m : m.components[componentId];
   if (target.health <= 0) return false;
 
-  // Perpetual innate Sheathed in Steel armor mitigation on armored enclosure + active crew Steel ward
-  const perpetualScale = 1 - DRAG_OON_TUNING.innateSteelStrength * 0.45;
-  const steelRange = STEEL_DAMAGE_RANGES[source];
-  const innateMitigated = steelRange
-    ? Math.max(steelRange.min ?? 1, Math.min(amount * perpetualScale, steelRange.max ?? amount))
-    : amount * perpetualScale;
+  // Permanent Sheathed in Steel mitigation using Castleward's authoritative Steel rules:
+  // never amplifies weak hits below incoming amount and never discards excess damage above range.max.
+  const innateStrength = clamp(DRAG_OON_TUNING.innateSteelStrength ?? 1.0, 0, 1);
+  const innateSteelState = innateStrength > 0
+    ? {
+        startedAt: now - 1,
+        fullUntil: now + (innateStrength >= 1 ? STEEL.fullSec : -(1 - innateStrength) * STEEL.fadeSec),
+      }
+    : null;
+  const innateMit = innateSteelState ? steelMitigate(innateSteelState, amount, source, now, steelMinimum) : { amount };
+  const innateMitigated = Math.min(amount, innateMit.amount);
 
   const ward = mitigateSiegeSteel(room, m, amount, source, now, {
     innateAmount: innateMitigated,
     componentId,
+    explicitMin: steelMinimum,
     point,
   });
-  const finalAmount = Math.max(0, Math.round(ward.amount * 10) / 10);
+  const finalAmount = Math.min(amount, Math.max(0, Math.round(ward.amount * 100) / 100));
   if (!(finalAmount > 0)) return false;
 
   const old = target.health;
@@ -452,7 +459,7 @@ export function triggerAllAbortDestruction(room, m, now, {
       const d = Math.hypot(other.x - origin.x, other.y - origin.y, other.z - origin.z);
       if (d <= radius + 2.5) {
         const falloff = clamp(1 - d / (radius + 2.5), 0.45, 1);
-        damageFleetMachine(room, other, blastDamage * 1.15 * falloff, attackerId ?? m.operatorId, 'fireball', now, { point: origin });
+        damageFleetMachine(room, other, blastDamage * 1.15 * falloff, attackerId ?? m.operatorId, 'dragoon-rite-of-ascension', now, { point: origin });
       }
     }
     if ((frozenTiers.fire ?? 0) >= 1) {
