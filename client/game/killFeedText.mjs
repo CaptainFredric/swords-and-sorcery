@@ -241,7 +241,7 @@ export function killFeedDeath(event,killerName=null,victimName='someone',{mode=n
  if(source==='abyss')return text([
    `${k} sent ${v} into the abyss`,
    `${v} attained a grounded perspective, courtesy of ${k}`,
-   `And ${v} ran off to kingdom come—don't come back`,
+   `And ${v} ran off to King-don't-come-back`,
  ],event,'abyss');
  if(source==='gauntlet')return {text:`${k} laid ${v} low with a gauntlet`,kind:'sword'};
  if(source==='line_of_conduct')return text([
