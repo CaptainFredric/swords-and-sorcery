@@ -202,7 +202,7 @@ test('additional dry remarks are available rarely; gale exaggeration and abyss k
  assert.ok(gales.has('Rowan blew that way out of proportion'));
  const falls=new Set(Array.from({length:180},(_,i)=>killFeedDeath(
    death('abyss',null,i/30),'Rowan','Perry').text));
- assert.ok(falls.has("And Perry ran off to kingdom come—don't come back"));
+ assert.ok(falls.has("And Perry ran off to King-don't-come-back"));
 });
 test('team-targeted accusation is impossible outside the victim viewer team and real repeated deaths',()=>{
  const options={mode:'BREAKTHROUGH'};
