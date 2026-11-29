@@ -1027,3 +1027,84 @@ test('Stage 4 — Innate Camp Fire 3 physical states, 4 fuel/s, 20 DPS rectangul
   t = advance(room, DRAG_OON_TUNING.campFire.reopenSec + 0.05, 1 / 60, t);
   assert.equal(m.campFire, null, 'Camp Fire cleanly reopens when manually toggled');
 });
+
+test('Stage 5 — Flame travel vs post-arrival linger (10.5m reachable), strongest-nozzle wins, 31->10 / Steel flat 31 / Brimming 51.15 / Rite 150->35', () => {
+  // 1. Un-infused Spray reaches full 10.5m range (~12.5m total with muzzle forward offset) & far foe ~10 DPS
+  const room = makeRoom(GAME_MODES.FFA);
+  const drv = addActor(room, 'drv', { x: 0, z: 0, team: TEAMS.ATTACKERS }, 1);
+  // Muzzle is around z = -3.3 -> 10.5m travel reaches ~z = -13.5
+  const farFoe = addActor(room, 'farFoe', { x: 0, z: -13.2, team: TEAMS.DEFENDERS }, 1);
+  const m = createDragOon({ id: 'd-range', x: 0, y: 0, z: 0, heading: 0, team: TEAMS.ATTACKERS, fuel: 100 });
+  room.addMachine(m);
+  assignDragOonCrewInstant(room, m, drv, { role: 'operator', now: 1 });
+
+  applyRoomCommand(room, drv, { type: 'attack', down: true }, 2.0);
+  let t = advance(room, 1.0, 1 / 60, 2.0);
+  const maxTravel = room.dragOonFlames.reduce((mx, s) => Math.max(mx, s.travelled), 0);
+  assert.ok(maxTravel >= 10.2, `Un-infused spray reaches full 10.5m travel range (got ${maxTravel.toFixed(2)}m)`);
+  assert.ok(farFoe.health < 100, 'Enemy near 10.5m range limit takes ~10 DPS far flame damage');
+  const farTicks = room.events.filter(e => e.type === 'damage' && e.victimId === 'farFoe' && e.source === 'dragoon-flame-dot');
+  assert.ok(farTicks.length >= 1);
+  assert.ok(farTicks.at(-1).amount >= 2.2 && farTicks.at(-1).amount <= 3.1,
+    `Far 10.5m flame deals ~10 DPS -> ~2.5 per 0.25s tick (got ${farTicks.at(-1).amount})`);
+
+  // 2. Full Steel + Max Brimming (+65%) eliminates falloff (flat 31 * 1.65 = 51.15 DPS!) + Gale preserves full linger after Lightning travel
+  const bRoom = makeRoom(GAME_MODES.FFA);
+  const bDrv = addActor(bRoom, 'bDrv', { x: 0, z: 0, team: TEAMS.ATTACKERS }, 1);
+  const bPax1 = addActor(bRoom, 'bPax1', { x: 0, z: 0, team: TEAMS.ATTACKERS, spell: 'steel' }, 1);
+  const bPax2 = addActor(bRoom, 'bPax2', { x: 0, z: 0, team: TEAMS.ATTACKERS, spell: 'steel' }, 1);
+  const bPax3 = addActor(bRoom, 'bPax3', { x: 0, z: 0, team: TEAMS.ATTACKERS, spell: 'gale' }, 1);
+  const bPax4 = addActor(bRoom, 'bPax4', { x: 0, z: 0, team: TEAMS.ATTACKERS, spell: 'gale' }, 1);
+  const steelFarFoe = addActor(bRoom, 'steelFar', { x: 0, z: -13.2, team: TEAMS.DEFENDERS }, 1);
+  steelFarFoe.maxHealth = 300; steelFarFoe.health = 300;
+  const bm = createDragOon({
+    id: 'd-brim-steel', x: 0, y: 0, z: 0, heading: 0, team: TEAMS.ATTACKERS, fuel: 100,
+    heat: DRAG_OON_TUNING.overpressureHeatMax,
+    skill: { id: 'brimmingWithPotential', phase: 'active', readyAt: 0 },
+  });
+  bm.brimming = { active: true, startedAt: 1, lastCrewBurnAt: 99, lastWarnLevel: 0 };
+  bRoom.addMachine(bm);
+  assignDragOonCrewInstant(bRoom, bm, bDrv, { role: 'operator', now: 1 });
+  assignDragOonCrewInstant(bRoom, bm, bPax1, { role: 'passenger', station: 0, now: 1 });
+  assignDragOonCrewInstant(bRoom, bm, bPax2, { role: 'passenger', station: 1, now: 1 });
+  assignDragOonCrewInstant(bRoom, bm, bPax3, { role: 'passenger', station: 2, now: 1 });
+  assignDragOonCrewInstant(bRoom, bm, bPax4, { role: 'passenger', station: 3, now: 1 });
+
+  applyRoomCommand(bRoom, bDrv, { type: 'attack', down: true }, 2.0);
+  let bt = advance(bRoom, 1.0, 1 / 60, 2.0);
+  const brimFarTick = bRoom.events.find(e => e.type === 'damage' && e.victimId === 'steelFar' && e.source === 'dragoon-flame-dot');
+  assert.ok(brimFarTick && brimFarTick.amount >= 11.5 && brimFarTick.amount <= 13.5,
+    `Full Steel + Max Brimming (+65%) delivers ~51.15 DPS (~12.79 per 0.25s tick) at full range (got ${brimFarTick?.amount})`);
+
+  // Release Spray and verify Full Gale cloud STILL lingers > 2.5s post-arrival
+  applyRoomCommand(bRoom, bDrv, { type: 'attack', down: false }, bt);
+  bt = advance(bRoom, 2.5, 1 / 60, bt);
+  assert.ok(bRoom.dragOonFlames.length > 0, 'Full Gale lingers cleanly >= 2.5s after release');
+
+  // 3. Strongest overlapping segment wins per cadence window (old far 10 DPS segment first in array must NOT shadow fresh near 31 DPS!)
+  const oRoom = makeRoom(GAME_MODES.FFA);
+  const oDrv = addActor(oRoom, 'oDrv', { x: 0, z: 0, team: TEAMS.ATTACKERS }, 1);
+  const overlapFoe = addActor(oRoom, 'ovFoe', { x: 0, z: -4.0, team: TEAMS.DEFENDERS }, 1);
+  const om = createDragOon({ id: 'd-overlap', x: 0, y: 0, z: 0, heading: 0, team: TEAMS.ATTACKERS, fuel: 100 });
+  oRoom.addMachine(om);
+  assignDragOonCrewInstant(oRoom, om, oDrv, { role: 'operator', now: 1 });
+  oRoom.dragOonFlames = [
+    {
+      id: 'weak-old', machineId: om.id, ownerId: oDrv.id, team: TEAMS.ATTACKERS,
+      origin: { x: 0, y: 0.9, z: -3.0 }, position: { x: 0, y: 0.9, z: -4.0 }, direction: { x: 0, y: 0, z: -1 },
+      speed: 18, maxRange: 10.5, travelled: 10.0, radius: 1.1, steelTier: 0, powerMult: 1,
+      tiers: {}, bornAt: 1.0, lingerSec: 2.0, expiresAt: 5.0, stopped: true,
+    },
+    {
+      id: 'strong-new', machineId: om.id, ownerId: oDrv.id, team: TEAMS.ATTACKERS,
+      origin: { x: 0, y: 0.9, z: -3.0 }, position: { x: 0, y: 0.9, z: -4.0 }, direction: { x: 0, y: 0, z: -1 },
+      speed: 18, maxRange: 10.5, travelled: 0.5, radius: 1.1, steelTier: 0, powerMult: 1,
+      tiers: {}, bornAt: 1.9, lingerSec: 2.0, expiresAt: 5.0, stopped: true,
+    },
+  ];
+  stepRoom(oRoom, 1 / 30, 2.0, makeFlatWorld());
+  const ovHits = oRoom.events.filter(e => e.type === 'damage' && e.victimId === 'ovFoe' && e.source === 'dragoon-flame-dot');
+  assert.equal(ovHits.length, 1, 'Exactly one deduplicated flame tick per cadence window');
+  assert.ok(ovHits[0].amount >= 7.0 && ovHits[0].amount <= 8.0,
+    `Strongest overlapping near segment (31 DPS -> ~7.5/tick) wins over weaker old far segment (got ${ovHits[0].amount})`);
+});

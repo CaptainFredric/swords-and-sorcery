@@ -305,14 +305,16 @@ export function stepDragOonFields(room, dt, nowSec, world = room.world) {
     room.dragOonRazeFields = room.dragOonRazeFields.filter(f => nowSec < f.expiresAt);
   }
 
-  // 2. Advance & resolve Desolation Spray segments (including Steel+Gale lingering barricades).
+  // 2. Advance & resolve Desolation Spray segments with travel/linger separation & spatial coalesce.
   if (room.dragOonFlames?.length) {
     const aliveFlames = [];
-    const perTargetHitCheck = new Map(); // Deduplicate overlapping segments/nozzles in the same tick step
+    const bestPlayerHits = new Map();
+    const bestMachineHits = new Map();
     for (const seg of room.dragOonFlames) {
       if (nowSec >= seg.expiresAt) continue;
       if (isPointSuppressedByDragOon(room, seg.position, nowSec)) continue;
 
+      let coalesced = false;
       if (!seg.stopped && seg.travelled < seg.maxRange) {
         const stepDist = Math.min(seg.maxRange - seg.travelled, seg.speed * dt);
         const nextPos = {
@@ -322,22 +324,50 @@ export function stepDragOonFields(room, dt, nowSec, world = room.world) {
         };
         if (lineBlocked(world, seg.position, nextPos)) {
           seg.stopped = true;
+          seg.stoppedAt = nowSec;
+          seg.expiresAt = nowSec + (seg.lingerSec ?? 0.18);
         } else {
           const ground = surfaceHeightAt(nextPos.x, nextPos.z, nextPos.y + 0.5, world);
           if (ground != null && nextPos.y < ground + 0.15) {
             nextPos.y = ground + 0.18;
             seg.stopped = true;
+            seg.stoppedAt = nowSec;
+            seg.expiresAt = nowSec + (seg.lingerSec ?? 0.18);
           }
           seg.position = nextPos;
           seg.travelled += stepDist;
-          if (seg.travelled >= seg.maxRange - 1e-4) seg.stopped = true;
+          if (!seg.stopped && seg.travelled >= seg.maxRange - 1e-4) {
+            seg.stopped = true;
+            seg.stoppedAt = nowSec;
+            seg.expiresAt = nowSec + (seg.lingerSec ?? 0.18);
+          }
+        }
+        if (seg.stopped) {
+          const prev = aliveFlames.find(other =>
+            other.stopped &&
+            other.machineId === seg.machineId &&
+            (other.tiers?.gale ?? 0) === (seg.tiers?.gale ?? 0) &&
+            Math.hypot(other.position.x - seg.position.x, other.position.y - seg.position.y, other.position.z - seg.position.z) < 0.72
+          );
+          if (prev) {
+            prev.expiresAt = Math.max(prev.expiresAt, seg.expiresAt);
+            prev.radius = Math.max(prev.radius, seg.radius);
+            prev.powerMult = Math.max(prev.powerMult ?? 1, seg.powerMult ?? 1);
+            prev.steelTier = Math.max(prev.steelTier ?? 0, seg.steelTier ?? 0);
+            prev.travelled = Math.min(prev.travelled, seg.travelled);
+            coalesced = true;
+          }
         }
       }
-      aliveFlames.push(seg);
+      if (!coalesced) aliveFlames.push(seg);
 
-      // Hostile Spellblade damage & Steel sweep / Frostfire interference evaluation
       const sourceMachine = machinesById.get(seg.machineId);
       const cycleMap = sourceMachine ? (sourceMachine.sprayVictimCadence ??= {}) : {};
+      const falloff = (seg.steelTier ?? 0) >= 2
+        ? 1
+        : clamp(1 - (seg.travelled / Math.max(0.1, seg.maxRange)) * (1 - DRAG_OON_TUNING.spray.minFalloffRatio), DRAG_OON_TUNING.spray.minFalloffRatio, 1);
+      const candDps = DRAG_OON_TUNING.spray.damagePerSecNear * falloff * (seg.powerMult ?? 1);
+
       for (const target of room.players.values()) {
         if (!target.alive || target.operatingDragOonId === seg.machineId || target.aboardDragOonId === seg.machineId) continue;
         if (sameTeam(room, seg.ownerId, seg.team, target)) continue;
@@ -363,33 +393,14 @@ export function stepDragOonFields(room, dt, nowSec, world = room.world) {
           }
         }
 
-        // Deduplicated sustained flame tick across all 4 nozzle origins per machine
         const lastAt = cycleMap[target.id] ?? -Infinity;
         if (nowSec - lastAt < DRAG_OON_TUNING.spray.damageTickIntervalSec - 1e-6) continue;
-        if (perTargetHitCheck.has(key)) continue;
-        perTargetHitCheck.set(key, seg);
-
-        cycleMap[target.id] = nowSec;
-        const falloff = (seg.steelTier ?? 0) >= 2
-          ? 1
-          : clamp(1 - (seg.travelled / Math.max(0.1, seg.maxRange)) * (1 - DRAG_OON_TUNING.spray.minFalloffRatio), DRAG_OON_TUNING.spray.minFalloffRatio, 1);
-        const dps = DRAG_OON_TUNING.spray.damagePerSecNear * falloff * (seg.powerMult ?? 1);
-        const dmg = dps * DRAG_OON_TUNING.spray.damageTickIntervalSec;
-
-        if (guarded) {
-          target.guardStamina = Math.max(0, (target.guardStamina ?? 0) - dmg * 0.75);
-          target.lastGuardDrainAt = nowSec;
-        }
-        applyDamage(room, seg.ownerId, target.id, dmg * (guarded ? 0.42 : 1), 'dragoon-flame-dot', nowSec, null, {
-          ongoing: true,
-          infusionTiers: seg.tiers,
-        });
-        if (target.alive && (seg.tiers?.frost ?? 0) >= 2) {
-          applyDragOonFrostInterference(room, target, seg.ownerId, nowSec, DRAG_OON_TUNING.spray.frostRecoveryDurationSec);
+        const prevBest = bestPlayerHits.get(key);
+        if (!prevBest || candDps > prevBest.dps) {
+          bestPlayerHits.set(key, { seg, target, cycleMap, dps: candDps, guarded });
         }
       }
 
-      // Enemy siege machines damaged once per cadence interval per target machine
       if (sourceMachine) {
         sourceMachine.sprayMachineCadence ??= {};
         for (const other of getFleetMachines(room)) {
@@ -397,14 +408,39 @@ export function stepDragOonFields(room, dt, nowSec, world = room.world) {
           if (seg.team && other.team && seg.team === other.team) continue;
           const d = Math.hypot(other.x - seg.position.x, other.y + 1.0 - seg.position.y, other.z - seg.position.z);
           if (d > seg.radius + 2.2) continue;
+          if (lineBlocked(world, seg.position, { x: other.x, y: (other.y ?? 0) + 1.0, z: other.z })) continue;
           const lastM = sourceMachine.sprayMachineCadence[other.id] ?? -Infinity;
           if (nowSec - lastM < DRAG_OON_TUNING.spray.damageTickIntervalSec - 1e-6) continue;
-          sourceMachine.sprayMachineCadence[other.id] = nowSec;
-          const falloff = (seg.steelTier ?? 0) >= 2 ? 1 : clamp(1 - (seg.travelled / Math.max(0.1, seg.maxRange)) * 0.54, 0.46, 1);
-          const dmg = DRAG_OON_TUNING.spray.damagePerSecNear * falloff * (seg.powerMult ?? 1) * DRAG_OON_TUNING.spray.damageTickIntervalSec;
-          damageFleetMachine(room, other, dmg, seg.ownerId, 'dragoon-flame', nowSec, { point: seg.position });
+          const mKey = `${seg.machineId}:${other.id}`;
+          const prevM = bestMachineHits.get(mKey);
+          if (!prevM || candDps > prevM.dps) {
+            bestMachineHits.set(mKey, { seg, other, sourceMachine, dps: candDps });
+          }
         }
       }
+    }
+
+    for (const hit of bestPlayerHits.values()) {
+      const { seg, target, cycleMap, dps, guarded } = hit;
+      cycleMap[target.id] = nowSec;
+      const dmg = dps * DRAG_OON_TUNING.spray.damageTickIntervalSec;
+      if (guarded) {
+        target.guardStamina = Math.max(0, (target.guardStamina ?? 0) - dmg * 0.75);
+        target.lastGuardDrainAt = nowSec;
+      }
+      applyDamage(room, seg.ownerId, target.id, dmg * (guarded ? 0.42 : 1), 'dragoon-flame-dot', nowSec, null, {
+        ongoing: true,
+        infusionTiers: seg.tiers,
+      });
+      if (target.alive && (seg.tiers?.frost ?? 0) >= 2) {
+        applyDragOonFrostInterference(room, target, seg.ownerId, nowSec, DRAG_OON_TUNING.spray.frostRecoveryDurationSec);
+      }
+    }
+    for (const hit of bestMachineHits.values()) {
+      const { seg, other, sourceMachine, dps } = hit;
+      sourceMachine.sprayMachineCadence[other.id] = nowSec;
+      const dmg = dps * DRAG_OON_TUNING.spray.damageTickIntervalSec;
+      damageFleetMachine(room, other, dmg, seg.ownerId, 'dragoon-flame', nowSec, { point: seg.position });
     }
     room.dragOonFlames = aliveFlames;
   }

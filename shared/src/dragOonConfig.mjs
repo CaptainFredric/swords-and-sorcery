@@ -232,16 +232,16 @@ export const DRAG_OON_TUNING = Object.freeze({
     lightningSpeedMult: Object.freeze([1, 1.55, 2.05]),
     baseSwathRadius: 0.95,
     fireRadiusMult: Object.freeze([1, 1.38, 1.52]),
-    baseSegmentLifetimeSec: 0.42,
-    galeLifetimeSec: Object.freeze([0.42, 1.95, 3.6]),
-    // Coherent tick accounting: damage applies per exposed victim once per cadence window,
-    // never multiplied 4x across the four visual nozzles.
-    damagePerSecNear: 28,
-    damagePerSecFar: 13,
-    minFalloffRatio: 0.46,
+    // Post-arrival linger duration AFTER travel reaches maxRange / wall / ground:
+    // Lightning accelerates travel without reducing post-arrival persistence; Gale extends linger.
+    lingerDurationSec: Object.freeze([0.18, 1.65, 3.2]),
+    // Coherent tick accounting: strongest overlapping nozzle wins per cadence window (~31 -> ~10 DPS).
+    damagePerSecNear: 31,
+    damagePerSecFar: 10,
+    minFalloffRatio: 10 / 31,
     damageTickIntervalSec: 0.25,
-    maxActiveSegments: 36, // Bounded server-side representation across all nozzles
-    emitIntervalSec: 0.08,
+    maxActiveSegments: 96, // Bounded server-side representation across all nozzles + stationary coalesce
+    emitIntervalSec: 0.10,
     steelAttenuation: Object.freeze([0, 0.45, 0.68]),
     steelMoveDrag: Object.freeze([0, 0.25, 0.78]), // 0.78 near-solid barricade resistance
     steelSweepImpactDamage: 24,
@@ -350,7 +350,8 @@ export const DRAG_OON_TUNING = Object.freeze({
     minDetonateDelaySec: 0.35, // Brief ignition lock before deliberate operator trigger can detonate
     exhaustConeLength: 16.5,
     exhaustConeHalfAngleDeg: 30,
-    exhaustDps: 84,
+    exhaustDps: 150,
+    exhaustDpsFar: 35,
     exhaustGuardDrainPerSec: 70,
     blastRadiusBase: 14.5,
     blastDamageBase: 165,

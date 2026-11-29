@@ -342,7 +342,9 @@ export function stepDragOonRite(room, m, dt, now, world = room?.world, { onDeton
 
   // Sustained damaging downward inferno exhaust while ascending (stops immediately if detonated)
   stepDragOonInfernoCone(room, m, rite, now, world, {
-    dps: t.exhaustDps,
+    dpsNear: t.exhaustDps,
+    dpsFar: t.exhaustDpsFar,
+    fullDamageRadius: 2.0,
     guardDrainPerSec: t.exhaustGuardDrainPerSec,
     coneLength: t.exhaustConeLength,
     coneHalfAngleDeg: t.exhaustConeHalfAngleDeg,

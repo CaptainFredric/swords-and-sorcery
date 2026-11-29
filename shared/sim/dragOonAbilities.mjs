@@ -100,17 +100,21 @@ export function stepDesolationSpray(room, m, dt, now) {
     const yawRate = (m.cannonYawVel ?? 0) + (m.turnVel ?? 0);
     const speed = t.baseSpeed * (t.lightningSpeedMult[clamp(tiers.lightning ?? 0, 0, 2)] ?? 1);
     const radius = t.baseSwathRadius * (t.fireRadiusMult[clamp(tiers.fire ?? 0, 0, 2)] ?? 1);
-    const lifetime = t.galeLifetimeSec[clamp(tiers.gale ?? 0, 0, 2)] ?? t.baseSegmentLifetimeSec;
-    const steelTier = tiers.steel ?? 0;
     const galeTier = tiers.gale ?? 0;
+    const lingerSec = t.lingerDurationSec[clamp(galeTier, 0, 2)] ?? 0.18;
+    const travelSec = t.baseRange / Math.max(0.1, speed);
+    const steelTier = tiers.steel ?? 0;
     const barricade = steelTier >= 2 && galeTier >= 2;
     const powerMult = m.brimmingBonusMult ?? 1;
+    const cap = t.maxActiveSegments * Math.max(1, getFleetMachines(room).length);
 
     room.dragOonFlames ??= [];
     for (const r of rays) {
       if (isPointSuppressedByDragOon(room, r.origin, now)) continue;
-      if (room.dragOonFlames.length >= t.maxActiveSegments * Math.max(1, getFleetMachines(room).length)) {
-        room.dragOonFlames.shift();
+      if (room.dragOonFlames.length >= cap) {
+        const stoppedIdx = room.dragOonFlames.findIndex(f => f.stopped);
+        if (stoppedIdx >= 0) room.dragOonFlames.splice(stoppedIdx, 1);
+        else room.dragOonFlames.shift();
       }
       const sweepTangent = {
         x: -r.direction.z * (yawRate >= 0 ? -1 : 1),
@@ -137,7 +141,9 @@ export function stepDesolationSpray(room, m, dt, now) {
         powerMult,
         tiers: { ...tiers },
         bornAt: now,
-        expiresAt: now + lifetime,
+        lingerSec,
+        stoppedAt: null,
+        expiresAt: now + travelSec + lingerSec + 0.1,
         stopped: false,
       });
     }
