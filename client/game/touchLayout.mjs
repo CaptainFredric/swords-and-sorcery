@@ -144,6 +144,23 @@ const BI_BYE_UTILITIES=Object.freeze({
  siegeView:{right:106,bottom:168,size:46},
 });
 
+export const DRAG_OON_ACTIONS=Object.freeze({
+ stick:{left:96,bottom:110,size:112,type:'stick',custom:true},
+ attack:{right:18,bottom:14,size:78,custom:true},
+ guard:{right:108,bottom:18,size:60,custom:true},
+ jump:{right:20,bottom:102,size:60,custom:true},
+ crouch:{left:164,bottom:187,size:50,custom:true},
+ siegeSkill:{right:92,bottom:98,size:58,custom:true},
+ ultimate:{right:24,bottom:174,size:52,custom:true},
+ spell:{right:162,bottom:96,size:54,custom:true},
+ siegeView:{right:10,top:8,size:38,custom:true},
+ interact:{right:54,top:8,size:38,custom:true},
+ pause:{left:10,top:8,size:38,custom:true},
+ scores:{left:54,top:8,size:38,custom:true},
+ practiceTools:{left:10,top:56,size:44,custom:true},
+});
+export const DEFAULT_DRAG_OON_LAYOUT=Object.freeze(DRAG_OON_ACTIONS);
+
 /**
  * A stored/custom touch layout may put Steel directly over a mounted Skill.
  * Move only the visible Steel surface at runtime; never rewrite the user's
@@ -218,10 +235,11 @@ export const DEFAULT_RAM_LAYOUT=Object.freeze(mountedTouchLayout(DEFAULT_ON_FOOT
 export const TOUCH_LAYOUT_PAGES=Object.freeze([
  {id:'onFoot',label:'SPELLBLADE'}, {id:'flight',label:'FLIGHT'},
  {id:'ballista',label:'BALLISTA'}, {id:'ram',label:'RAM'},
+ {id:'dragOon',label:'DRAG-OON'},
 ]);
 export const layoutForMode=(layouts,mode)=>
  mode==='flight'?layouts.flight:mode==='ballista'?layouts.ballista:
- mode==='ram'?layouts.ram:layouts.onFoot;
+ mode==='ram'?layouts.ram:mode==='dragOon'?layouts.dragOon:layouts.onFoot;
 
 export function clampPlacement(item, viewport = { width: 800, height: 450 }) {
   const clamped = { ...item, custom: true };
@@ -264,10 +282,11 @@ export function clampPlacement(item, viewport = { width: 800, height: 450 }) {
 // V2 stores only user-authored DIFFERENCES. Current presets, not the
 // browser's old full-layout snapshot, remain the source of truth.
 export const TOUCH_LAYOUT_SCHEMA_VERSION=2;
-const PAGES=['onFoot','flight','ballista','ram'];
+const PAGES=['onFoot','flight','ballista','ram','dragOon'];
 const defaultsForPage=mode=>mode==='flight'?DEFAULT_FLIGHT_LAYOUT:
   mode==='ballista'?DEFAULT_BALLISTA_LAYOUT:
-  mode==='ram'?DEFAULT_RAM_LAYOUT:DEFAULT_ON_FOOT_LAYOUT;
+  mode==='ram'?DEFAULT_RAM_LAYOUT:
+  mode==='dragOon'?DEFAULT_DRAG_OON_LAYOUT:DEFAULT_ON_FOOT_LAYOUT;
 const safeSide=side=>side==='left'?'left':'right';
 const baseForPage=(mode,side='right')=>clonePlacements(
   safeSide(side)==='left'?mirrorLayoutHorizontal(defaultsForPage(mode)):defaultsForPage(mode));
@@ -382,6 +401,12 @@ function migrateLegacyLayout(parsed){
       // edits inherited into mounted controls. Copy, do not alias, them.
       const onFoot=legacyPage('onFoot',originalOnFoot,legacySide('onFoot',originalOnFoot));
       saved=mountedTouchLayout(onFoot,parsed.handedness,mode==='ballista'?'biBye':'generic');
+    }
+    if(mode==='dragOon'&&!saved){
+      const side=safeSide(parsed.handedness);
+      presets.dragOon=side;
+      result.dragOon=baseForPage('dragOon',side);
+      continue;
     }
     presets[mode]=legacySide(mode,saved);
     result[mode]=legacyPage(mode,saved,presets[mode]);

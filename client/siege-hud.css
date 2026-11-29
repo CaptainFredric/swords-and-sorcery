@@ -84,12 +84,150 @@
 .drive-housing-track { height: 9px; margin-top: 4px; border: 1px solid #64553c; background: #10110e; position: relative; overflow: hidden; }
 .drive-housing-track::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 23%, #18181490 23% 25%); }
 .drive-housing-fill { width: var(--drive-pressure, 0%); height: 100%; background: linear-gradient(#f4d58b, #a98037); transition: width .12s linear; }
+.drive-housing[data-kind="dragoon"] .drive-housing-fill { background: linear-gradient(#ffb057, #d6551f); }
+.drive-housing[data-kind="dragoon"].overheated { border-color: #ef633c; box-shadow: inset 0 1px #ffb499, 0 0 10px rgba(239, 99, 60, .45); }
+.drive-housing[data-kind="dragoon"].overheated .drive-housing-fill { background: linear-gradient(#ffe08a, #e2381c); }
+.health-block.max-hp-reduced .health-value { color: #ffd4a6; }
 .hud.ram-mounted .bottom-hud { position: absolute; inset: 16px auto auto 22px; width: 250px; display: block; }
 .hud.ram-mounted .bottom-hud .health-block { width: 100%; }
 .hud.ram-mounted .guard-block { display: block !important; position: static; margin-top: 7px; width: 100%; transform: none; opacity: 1 !important; }
 .hud.ram-mounted .guard-track { height: 4px; margin-top: 2px; }
 .hud.ram-mounted .guard-block span { display: none; }
 .hud.ram-mounted .abilities { display: none; }
+.hud.dragoon-mounted.dragoon-passenger .abilities { display: flex; }
+.hud.dragoon-mounted .machine-gauge { width: min(560px, calc(100% - 40px)); }
+.machine-gauge[data-kind="dragoon"] .machine-health-assembly,
+.machine-gauge[data-kind="dragoon"] .machine-pitch,
+.machine-gauge[data-kind="dragoon"] .machine-piston,
+.machine-gauge[data-kind="dragoon"] .machine-gauge-context { display: none !important; }
+.machine-gauge[data-kind="dragoon"] { width: auto; max-width: min(720px, 95vw); background: transparent; border: none; box-shadow: none; padding: 0; }
+.dragoon-deck {
+  display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 6px;
+  padding: 4px 6px; border: 1.5px solid #927543; outline: 1px solid #1e1810;
+  background: linear-gradient(180deg, rgba(46, 40, 31, .94), rgba(20, 21, 18, .96));
+  box-shadow: inset 0 1px #cfaa5a88, 0 3px 10px #000b; pointer-events: auto;
+}
+.dragoon-deck[hidden] { display: none !important; }
+.dragoon-deck[data-role="passenger"] .dragoon-deck-actions .dragoon-act:not(.is-rite):not(.is-pax) { display: none; }
+.dragoon-deck.is-heat-danger { border-color: #ef633c; box-shadow: inset 0 1px #ffab8c88, 0 0 12px rgba(239, 99, 60, .4); }
+.dragoon-deck.is-rite-eligible { border-color: #ffd36a; box-shadow: inset 0 1px #fff1b8, 0 0 14px rgba(255, 198, 72, .45); }
+.dragoon-crew-pod { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.dragoon-crew-grid {
+  display: grid; grid-template-columns: repeat(3, 16px); grid-template-rows: 15px 15px; gap: 1.5px; align-items: center; justify-items: center;
+}
+.dragoon-seat {
+  position: relative; width: 15px; height: 15px; border-radius: 50%; border: 1px solid #6b5b41;
+  background: rgba(16, 17, 15, .85); display: flex; align-items: center; justify-content: center; opacity: .42;
+}
+.dragoon-seat[data-seat="L1"] { grid-column: 1; grid-row: 1; }
+.dragoon-seat[data-seat="R1"] { grid-column: 3; grid-row: 1; }
+.dragoon-seat[data-seat="OP"] { grid-column: 2; grid-row: 1 / span 2; width: 18px; height: 18px; border-color: #a68649; }
+.dragoon-seat[data-seat="L2"] { grid-column: 1; grid-row: 2; }
+.dragoon-seat[data-seat="R2"] { grid-column: 3; grid-row: 2; }
+.dragoon-seat[data-occupied="true"] { opacity: 1; background: rgba(45, 42, 34, .95); border-color: #d0ad62; }
+.dragoon-seat[data-self="true"] { box-shadow: 0 0 5px #ffe39588; }
+.dragoon-seat i { width: 9px; height: 9px; display: flex; color: #efe4c8; }
+.dragoon-seat i svg { width: 100%; height: 100%; stroke: currentColor; fill: none; stroke-width: 1.9; }
+.dragoon-seat b { position: absolute; font: 900 6px/1 'Alegreya Sans', sans-serif; color: #a7997a; }
+.dragoon-seat[data-occupied="true"] b { display: none; }
+.dragoon-seat.is-heat-trauma { border-color: #ff6234; background: rgba(105, 28, 16, .9); }
+.dragoon-seat.is-chivalry .dragoon-inf-ring .ring-bg { stroke: #d7ab46; opacity: .7; }
+.dragoon-seat.is-committed { border-color: #ffd86f; box-shadow: 0 0 6px #ffb93c; }
+.dragoon-inf-ring { position: absolute; inset: -2px; width: calc(100% + 4px); height: calc(100% + 4px); pointer-events: none; transform: rotate(-90deg); }
+.dragoon-inf-ring circle { fill: none; stroke-width: 2; }
+.dragoon-inf-ring .ring-bg { stroke: transparent; }
+.dragoon-inf-ring .ring-arc { stroke: transparent; stroke-dasharray: 63; stroke-dashoffset: 63; }
+.dragoon-seat[data-element="fire"] i { color: #ff9c63; }
+.dragoon-seat[data-element="frost"] i { color: #9ce2ff; }
+.dragoon-seat[data-element="gale"] i { color: #a8f5be; }
+.dragoon-seat[data-element="lightning"] i { color: #ffe785; }
+.dragoon-seat[data-element="steel"] i { color: #cfdbe6; }
+.dragoon-inf-strip { display: flex; gap: 2px; min-height: 11px; }
+.dragoon-inf-pip {
+  position: relative; width: 11px; height: 11px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  border: 1px solid rgba(255,255,255,.35); background: rgba(18, 18, 16, .85);
+}
+.dragoon-inf-pip svg { width: 7px; height: 7px; stroke: currentColor; fill: none; stroke-width: 2; }
+.dragoon-inf-pip.tier-1 { border-style: dashed; }
+.dragoon-inf-pip.tier-2 { border-width: 1.5px; box-shadow: 0 0 4px currentColor; }
+.dragoon-inf-pip.el-fire { color: #ff8e4f; } .dragoon-inf-pip.el-frost { color: #8ad8ff; } .dragoon-inf-pip.el-gale { color: #9cf2b2; } .dragoon-inf-pip.el-lightning { color: #ffe370; } .dragoon-inf-pip.el-steel { color: #d5e0ea; }
+.dragoon-bars { display: grid; gap: 2px; min-width: 124px; }
+.dragoon-bar-head { display: flex; justify-content: space-between; font: 900 8px/1 'Alegreya Sans', sans-serif; letter-spacing: .06em; color: #e2cfa1; }
+.dragoon-track { position: relative; height: 6px; margin-top: 1px; background: #12110d; border: 1px solid #59472b; overflow: hidden; }
+.dragoon-fill.is-hull { height: 100%; background: linear-gradient(#f7db70, #b18423); transition: width .12s linear; }
+.dragoon-fill.is-fuel { height: 100%; background: linear-gradient(#94c8e6, #3d7aa3); transition: width .1s linear; }
+.dragoon-fuel-disabled {
+  position: absolute; top: 0; right: 0; bottom: 0;
+  background: repeating-linear-gradient(135deg, rgba(168, 72, 46, .55) 0 4px, rgba(44, 22, 18, .78) 4px 8px);
+  border-left: 1px solid #d46b48;
+}
+.dragoon-heat-overzone { position: absolute; top: 0; right: 0; bottom: 0; background: rgba(120, 32, 18, .35); border-left: 1px solid #b55436; }
+.dragoon-fill.is-heat { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, #e09a43, #e65922); transition: width .1s linear; }
+.dragoon-fill.is-heat-over { position: absolute; left: 64%; top: 0; bottom: 0; background: linear-gradient(90deg, #ff7a33, #ff2e18); box-shadow: 0 0 6px #ff3e1c; transition: width .1s linear; }
+.dragoon-heat-danger-tick { position: absolute; top: 0; bottom: 0; width: 2px; background: #ffd47a; opacity: .85; }
+.dragoon-deck-actions { display: flex; gap: 3px; align-items: center; }
+.dragoon-act {
+  position: relative; min-width: 30px; width: 30px; height: 31px; border: 1px solid #7f6841; background: rgba(20, 19, 15, .92);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; overflow: hidden;
+}
+.dragoon-act.is-skill { width: auto; min-width: 34px; padding-inline: 3px; }
+.dragoon-act::before {
+  content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 100%; background: rgba(255, 166, 48, .34);
+  transform-origin: bottom; transform: scaleY(var(--charge, 0)); pointer-events: none; z-index: 0;
+}
+.dragoon-act::after {
+  content: ''; position: absolute; inset: 0; background: rgba(8, 8, 8, .72); transform-origin: bottom;
+  transform: scaleY(var(--cd, 0)); pointer-events: none;
+}
+.dragoon-act em { width: 13px; height: 13px; display: flex; color: #e8d39f; z-index: 1; }
+.dragoon-act em svg { width: 100%; height: 100%; stroke: currentColor; fill: none; stroke-width: 1.8; }
+.dragoon-act b { position: absolute; top: 1px; left: 2px; font: 900 6px/1 'Alegreya Sans', sans-serif; color: #c7b488; z-index: 1; }
+.dragoon-act small { font: 800 6.5px/1 'Alegreya Sans', sans-serif; color: #dfd4b8; z-index: 1; letter-spacing: .02em; }
+.dragoon-act.is-active { border-color: #ffd368; box-shadow: inset 0 0 6px rgba(255, 194, 72, .45); }
+.dragoon-act.is-charging { border-color: #ffae42; box-shadow: 0 0 8px rgba(255, 150, 46, .55); }
+.dragoon-act.is-extinguished { border-color: #6b7d8c; background: rgba(24, 30, 36, .92); }
+.dragoon-act.is-rite.is-active { border-color: #ff9c42; box-shadow: 0 0 8px rgba(255, 132, 46, .65); }
+.dragoon-act.is-unready { opacity: .44; filter: saturate(.65); border-color: #554832; }
+.touch-ui .machine-gauge[data-kind="dragoon"] .machine-health-assembly,
+.machine-gauge[data-kind="dragoon"] .machine-pitch,
+.machine-gauge[data-kind="dragoon"] .machine-piston,
+.machine-gauge[data-kind="dragoon"] .machine-gauge-context { display: none !important; }
+.machine-gauge[data-kind="dragoon"] { width: auto; max-width: min(560px, 90vw); background: transparent; border: none; box-shadow: none; padding: 0; }
+.dragoon-deck { gap: 5px; padding: 3px 6px; }
+.dragoon-comp-strip { display: flex; align-items: center; gap: 6px; margin-top: 1px; font: 900 7px/1 'Alegreya Sans', sans-serif; letter-spacing: .04em; color: #c7b892; }
+.dg-comp-grp { display: inline-flex; align-items: center; gap: 2px; }
+.dg-comp-bar { width: 10px; height: 4px; border-radius: 1px; background: #8ac979; border: 1px solid #2b3524; }
+.dg-wheel-dots { display: inline-flex; gap: 1.5px; }
+.dg-comp-dot { width: 4px; height: 4px; border-radius: 1px; background: #8ac979; border: .5px solid #232a1f; }
+.dg-comp-bar.st-damaged, .dg-comp-dot.st-damaged { background: #e8b84f; border-color: #4f3d16; }
+.dg-comp-bar.st-critical, .dg-comp-dot.st-critical { background: #ef6d38; border-color: #541d0f; }
+.dg-comp-bar.st-destroyed, .dg-comp-dot.st-destroyed { background: #3b2622; border-color: #8f473c; opacity: .7; }
+/* Mobile reduced instrumentation: strictly 230-250px wide x 50-60px tall in bottom-center lane, no action dock */
+.touch-ui .hud.dragoon-mounted .abilities { display: none !important; }
+.touch-ui .dragoon-deck-actions { display: none !important; }
+.touch-ui .hud.dragoon-mounted .machine-gauge {
+  width: clamp(224px, 38cqw, 248px); max-width: calc(100% - 208px);
+  left: 50%; right: auto; transform: translateX(-50%); bottom: var(--safe-b, 0px);
+}
+.touch-ui .hud.dragoon-mounted .dragoon-deck {
+  grid-template-columns: auto 1fr; gap: 4px; padding: 3px 5px;
+}
+.touch-ui .hud.dragoon-mounted .dragoon-crew-pod { gap: 1px; }
+.touch-ui .hud.dragoon-mounted .dragoon-crew-grid {
+  grid-template-columns: repeat(3, 13px); grid-template-rows: 13px 13px; gap: 1px;
+}
+.touch-ui .hud.dragoon-mounted .dragoon-seat { width: 12px; height: 12px; }
+.touch-ui .hud.dragoon-mounted .dragoon-seat[data-seat="OP"] { width: 14px; height: 14px; }
+.touch-ui .hud.dragoon-mounted .dragoon-seat i { width: 7px; height: 7px; }
+.touch-ui .hud.dragoon-mounted .dragoon-inf-strip { gap: 1.5px; min-height: 9px; }
+.touch-ui .hud.dragoon-mounted .dragoon-inf-pip { width: 9px; height: 9px; }
+.touch-ui .hud.dragoon-mounted .dragoon-inf-pip svg { width: 6px; height: 6px; }
+.touch-ui .hud.dragoon-mounted .dragoon-bars { min-width: 0; gap: 1px; }
+.touch-ui .hud.dragoon-mounted .dragoon-bar-head { font-size: 7px; line-height: 1; }
+.touch-ui .hud.dragoon-mounted .dragoon-track { height: 4px; margin-top: 0; }
+.touch-ui .hud.dragoon-mounted .dragoon-comp-strip { gap: 4px; font-size: 6px; margin-top: 0; }
+.touch-ui .hud.dragoon-mounted .dg-comp-bar { width: 8px; height: 3.5px; }
+.touch-ui .hud.dragoon-mounted .dg-comp-dot { width: 3.5px; height: 3.5px; }
 .hud.ram-mounted .ballista-hud { display: none; }
 .hud.flight-mounted .flight-metric.hull { display: none; }
 @container app (max-width: 780px) {

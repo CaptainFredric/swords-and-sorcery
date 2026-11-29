@@ -692,7 +692,7 @@ export class RemotePlayers {
     const shell = this.self;
     // First person hides the body immediately after dismount. Restore its rig
     // and sword now rather than retaining the seated pose until it is drawn again.
-    if (!player.alive || (!player.operatingBallistaId && !player.operatingFightFlightId)) {
+    if (!player.alive || (!player.operatingBallistaId && !player.operatingFightFlightId && !player.operatingDragOonId && !player.aboardDragOonId)) {
       shell.visualInstance?.animator?.releaseMounted();
       shell.root.rotation.set(0,at?.yaw??player.yaw??0,0);
     }
@@ -943,7 +943,30 @@ export class RemotePlayers {
         ...spellHandTurns(d.spellHand)],
     };
     if(pb.alive&&pb.operatingRamId)Object.assign(plan,{ramMounted:true,clip:'Idle',time:0,layers:null,concurrent:null});
-    if(pb.alive&&pb.operatingBallistaId)Object.assign(plan,{mounted:true,clip:'Idle',layers:null,concurrent:null});
+    if(pb.alive&&pb.operatingBallistaId)Object.assign(plan,{mounted:true,clip:'Idle',time:0,layers:null,concurrent:null});
+    if (pb.alive && (pb.operatingDragOonId || pb.aboardDragOonId || pb.dragOonTransition)) {
+      const dragId = pb.operatingDragOonId || pb.aboardDragOonId || pb.dragOonTransition?.machineId;
+      const dragM = (this.latestSnapshot?.machines?.find(m => m?.id === dragId)) || this.latestSnapshot?.dragOon;
+      const casting = Boolean(state === 'cast' || (pb.castEndsAt ?? 0) > serverNow);
+      Object.assign(plan, {
+        clip: 'Idle',
+        time: 0,
+        layers: null,
+        concurrent: null,
+        dragOonSeated: {
+          role: pb.aboardDragOonId ? 'passenger' : 'operator',
+          station: pb.dragOonStation ?? 0,
+          casting,
+          previewOnly: true,
+          pitch: pb.pitch ?? 0,
+          sealed: Boolean(dragM?.campFire?.sealed),
+          campFire: Boolean(dragM?.campFire?.active),
+          leaping: Boolean(dragM?.leap?.phase === 'airborne' || dragM?.leap?.phase === 'prep'),
+          riteActive: Boolean(dragM?.rite?.active),
+          transitionKind: pb.dragOonTransition?.kind ?? null,
+        },
+      });
+    }
     if(pb.alive&&pb.operatingFightFlightId){
       if(!pb.attackActive&&!pb.guarding)Object.assign(plan,{flightMounted:true,clip:'Idle',layers:null,concurrent:null});
       else plan.flightMounted=true;
@@ -1012,10 +1035,10 @@ export class RemotePlayers {
           d.vortexBladeYaw = (d.vortexBladeYaw ?? measured) + off * Math.min(1, dt * 10);
         }
       }
-      // badly off balance: the whole knight sways as he fights to keep his feet (never his aim); dizzy after a
-      // Vortex, he rocks more slowly, and it settles
-      const unsteady = Math.max(0, ((pb.stagger?.level ?? 0) - 45) / 55);
-      const dizzy = pb.alive ? Math.max(0, Math.min(1, ((pb.dizzyUntil ?? -Infinity) - serverNow) / ULTIMATES.vortex.dizzySec)) : 0;
+      // Badly off balance / dizzy sway never rocks occupants into the 5.4 cm cockpit neighbor corridor
+      const inDragOon = Boolean(pb.operatingDragOonId || pb.aboardDragOonId || pb.dragOonTransition);
+      const unsteady = inDragOon ? 0 : Math.max(0, ((pb.stagger?.level ?? 0) - 45) / 55);
+      const dizzy = inDragOon || !pb.alive ? 0 : Math.max(0, Math.min(1, ((pb.dizzyUntil ?? -Infinity) - serverNow) / ULTIMATES.vortex.dizzySec));
       const phase = (d.swayPhase ??= Math.random() * 6);
       shell.visualInstance.root.rotation.z = (unsteady > 0 ? Math.sin(nowMs / 1000 * 5.3 + phase) * 0.06 * unsteady : 0)
         + (dizzy > 0 ? Math.sin(nowMs / 1000 * 6.6 + phase) * 0.11 * dizzy : 0);
