@@ -2085,6 +2085,8 @@ test('DRAG-OON Operator touch controls cover Spray, Steam, Leap charge + Rise, C
  assert.equal(controls.buttons.jump.querySelector('span').textContent, 'LEAP');
  assert.equal(controls.buttons.crouch.querySelector('span').textContent, 'CAMP');
  assert.equal(controls.buttons.siegeSkill.querySelector('span').textContent, 'FLIGHT');
+ assert.equal(controls.buttons.siegeSkill.getAttribute('aria-disabled'), 'true', 'Flight Like Hell unavailable while grounded');
+ assert.equal(controls.buttons.ultimate.dataset.icon, 'riteOfAscension', 'Mobile Rite uses bespoke Rite of Ascension icon');
  assert.equal(controls.buttons.spell.hidden, true);
  assert.equal(controls.buttons.dash.hidden, true);
  assert.equal(controls.buttons.technique.hidden, true);
@@ -2113,6 +2115,14 @@ test('DRAG-OON Operator touch controls cover Spray, Steam, Leap charge + Rise, C
  controls.update(p, 10.7, { snapshot: { machines: [db] } });
  assert.equal(controls.buttons.siegeSkill.querySelector('span').textContent, 'PAUSED');
  assert.equal(controls.buttons.siegeSkill.classList.contains('skill-suspended'), true);
+ assert.equal(controls.buttons.crouch.getAttribute('aria-disabled'), 'true', 'Camp Fire unavailable while airborne');
+ assert.equal(controls.buttons.crouch.classList.contains('is-disabled'), true);
+ assert.equal(controls.buttons.crouch.hidden, false, 'Camp Fire keeps its control position while airborne');
+ assert.equal(controls.buttons.jump.getAttribute('aria-disabled'), 'true', 'Leap unavailable midair without active Full Gale Rise');
+ db.skill = { id: 'razeThePasture', phase: 'idle', readyAt: 0 };
+ db.flightLikeHell = null;
+ controls.update(p, 10.8, { snapshot: { machines: [db] } });
+ assert.equal(controls.buttons.siegeSkill.getAttribute('aria-disabled'), 'true', 'Raze the Pasture unavailable while airborne');
 
  // Camp Fire: open -> LIT -> OUT (extinguished-sealed still tappable!) -> OPENING
  db.grounded = true; db.flightLikeHell = null;
@@ -2136,7 +2146,7 @@ test('DRAG-OON Operator touch controls cover Spray, Steam, Leap charge + Rise, C
  assert.equal(controls.held.has(903), false, 'hidden dash button cannot capture pointer');
  assert.equal(sent.length, dashTapCount);
 
- // Leaving DRAG-OON restores ordinary Spellblade controls cleanly
+ // Leaving DRAG-OON restores ordinary Spellblade controls cleanly, and reboarding restores bespoke Rite SVG
  input.mountedDragOon = false;
  controls.update({ ...p, operatingDragOonId: null }, 13, { snapshot: { machines: [] } });
  assert.equal(controls.layer.classList.contains('touch-dragoon'), false);
@@ -2144,6 +2154,12 @@ test('DRAG-OON Operator touch controls cover Spray, Steam, Leap charge + Rise, C
  assert.equal(controls.buttons.jump.querySelector('span').textContent, 'JUMP');
  assert.equal(controls.buttons.crouch.querySelector('span').textContent, 'CROUCH');
  assert.equal(controls.buttons.spell.hidden, false);
+ assert.equal(controls.buttons.ultimate.dataset.icon, 'chivalry');
+ input.mountedDragOon = true;
+ db.skill = { id: 'flightLikeHell', phase: 'idle', readyAt: 0 };
+ controls.update(p, 13.2, { snapshot: { machines: [db] } });
+ assert.equal(controls.buttons.ultimate.dataset.icon, 'riteOfAscension');
+ assert.ok(controls.buttons.ultimate.querySelector('svg')?.innerHTML?.includes('M8 14 12 3l4 11z'), 'Reboarding restores actual riteOfAscension SVG paths');
  controls.dispose();
 });
 

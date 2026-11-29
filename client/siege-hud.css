@@ -187,6 +187,7 @@
 .dragoon-act.is-charging { border-color: #ffae42; box-shadow: 0 0 8px rgba(255, 150, 46, .55); }
 .dragoon-act.is-extinguished { border-color: #6b7d8c; background: rgba(24, 30, 36, .92); }
 .dragoon-act.is-rite.is-active { border-color: #ff9c42; box-shadow: 0 0 8px rgba(255, 132, 46, .65); }
+.dragoon-act.is-unready { opacity: .44; filter: saturate(.65); border-color: #554832; }
 .touch-ui .machine-gauge[data-kind="dragoon"] .machine-health-assembly,
 .machine-gauge[data-kind="dragoon"] .machine-pitch,
 .machine-gauge[data-kind="dragoon"] .machine-piston,

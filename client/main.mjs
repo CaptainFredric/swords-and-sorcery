@@ -55,6 +55,7 @@ import { GAME } from '../shared/src/combat.mjs';
 import { seekView } from './menu/seekView.mjs';
 import { MenuController, shouldRouteSocketError } from './menu/MenuController.mjs';
 import { MenuScene } from './menu/MenuScene.mjs';
+import { loadDragOonAsset, loadDragOonDebrisKit } from './worlds/DragOonRenderer.mjs';
 import { MenuPresentation, PRESENTATION } from './menu/menuPresentation.mjs';
 import { HeraldPanel } from './ui/HeraldPanel.mjs';
 import { SCREEN_IDS, ScreenRouter } from './ui/ScreenRouter.mjs';
@@ -3866,9 +3867,11 @@ for(const action of ['spawn','reset','remove'])$('#practice-hostile-'+action)?.a
 });
 for(const action of ['build','rebuild','dismantle'])$('#practice-'+action+'-bibye').addEventListener('click',async()=>{
   if(preparingSiege)return;const machine=$('#practice-siege-type').value,room=latestSnapshot?.roomCode;
-  if((machine==='so-fist-ication'||machine==='fight-and-flight')&&action!=='dismantle'){
+  if((machine==='so-fist-ication'||machine==='fight-and-flight'||machine==='drag-oon')&&action!=='dismantle'){
     preparingSiege=true;updateInspectionControls();$('#practice-siege-type').disabled=true;$('#practice-siege-status').hidden=false;$('#practice-siege-status').textContent='Preparing carriage…';
-    const loaded=machine==='fight-and-flight'?await runtime.flightRenderer?.load():await runtime.world?.soFistication?.load(true);
+    const loaded=machine==='drag-oon'
+      ?await Promise.all([loadDragOonAsset('master'),loadDragOonDebrisKit()]).then(([m])=>Boolean(m))
+      :machine==='fight-and-flight'?await runtime.flightRenderer?.load():await runtime.world?.soFistication?.load(true);
     preparingSiege=false;$('#practice-siege-type').disabled=false;updateInspectionControls();
     if(latestSnapshot?.roomCode!==room||latestSnapshot?.mode!=='PRACTICE')return;
     $('#practice-siege-status').hidden=Boolean(loaded);

@@ -232,9 +232,43 @@ test('dragOonDeckView computes hatched fuel penalty, 64/36 heat split, 5-seat Cr
     flightLikeHell: { active: false, sessionActive: true },
     campFire: { active: true, sealed: true, flamesActive: false },
   }, 12);
+  assert.equal(opView.actions.ultimate.icon, 'riteOfAscension');
   assert.equal(opView.actions.siegeSkill.label, 'PAUSED');
   assert.equal(opView.actions.crouch.label, 'OUT');
   assert.equal(opView.actions.crouch.disabled, false);
+
+  const airborneLocked = dragOonTouchControlsView(op, {
+    ...d,
+    grounded: false,
+    campFire: null,
+    flightLikeHell: null,
+    skill: { id: 'razeThePasture', phase: 'idle', readyAt: 0 },
+  }, 12);
+  assert.equal(airborneLocked.actions.crouch.label, 'CAMP');
+  assert.equal(airborneLocked.actions.crouch.disabled, true);
+  assert.equal(airborneLocked.actions.jump.disabled, true);
+  assert.equal(airborneLocked.actions.siegeSkill.disabled, true);
+
+  const groundedFlightLocked = dragOonTouchControlsView(op, {
+    ...d,
+    grounded: true,
+    campFire: null,
+    flightLikeHell: null,
+    skill: { id: 'flightLikeHell', phase: 'idle', readyAt: 0 },
+  }, 12);
+  assert.equal(groundedFlightLocked.actions.siegeSkill.disabled, true);
+  assert.equal(groundedFlightLocked.actions.crouch.disabled, false);
+
+  // DragOonRenderer.hit only flashes on actual damage events, never on spray pulses or Steam
+  const { DragOonRenderer } = await import('../worlds/DragOonRenderer.mjs');
+  const fakeRenderer = { lastState: { id: 'drag-1' }, hitFlashUntil: 0 };
+  assert.equal(DragOonRenderer.prototype.hit.call(fakeRenderer, { type: 'dragOonSprayPulse', machineId: 'drag-1' }), false);
+  assert.equal(DragOonRenderer.prototype.hit.call(fakeRenderer, { type: 'dragOonSteam', machineId: 'drag-1' }), false);
+  assert.equal(DragOonRenderer.prototype.hit.call(fakeRenderer, { type: 'dragOonDamaged', machineId: 'other', amount: 40 }), false);
+  assert.equal(DragOonRenderer.prototype.hit.call(fakeRenderer, { type: 'dragOonDamaged', machineId: 'drag-1', amount: 0 }), false);
+  assert.equal(fakeRenderer.hitFlashUntil, 0);
+  assert.equal(DragOonRenderer.prototype.hit.call(fakeRenderer, { type: 'dragOonDamaged', machineId: 'drag-1', amount: 42 }), true);
+  assert.ok(fakeRenderer.hitFlashUntil > 0);
 
   const paxSealed = dragOonTouchControlsView(pax1, {
     ...d,

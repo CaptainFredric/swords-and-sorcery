@@ -406,19 +406,34 @@ export class TouchControls {
   // Keep the killfeed BELOW their real interactive rectangles even after a
   // player customizes or mirrors the layout; objective placement is separate.
   #syncMobileFeedLane() {
-    const feed=globalThis.document?.querySelector?.('#kill-feed');
-    if(!feed?.style?.setProperty||!this.active||this.previewMode)return;
+    const doc = globalThis.document;
+    const feed=doc?.querySelector?.('#kill-feed');
+    const hudEl = doc?.querySelector?.('#hud');
+    if(!this.active||this.previewMode)return;
     const width=this.layer.clientWidth;
     const ballista=this.layer.classList.contains('touch-ballista');
     let top=ballista?52:(width<=540?142:width<=700?68:72);
-    for(const action of ['siegeView','interact','deploy','siegeWeapon']){
-      const btn=this.buttons[action];
-      if(!btn||btn.hidden||globalThis.getComputedStyle?.(btn)?.display==='none')continue;
-      if(Number.isFinite(btn.offsetTop)&&Number.isFinite(btn.offsetHeight)&&
-         btn.offsetTop<top+Math.min(100,this.layer.clientHeight*.26))
-        top=Math.max(top,btn.offsetTop+btn.offsetHeight+8);
+    let topLeftRight = 0;
+    for (const [action, btn] of Object.entries(this.buttons)) {
+      if (!btn || btn.hidden || globalThis.getComputedStyle?.(btn)?.display === 'none') continue;
+      const bTop = btn.offsetTop;
+      const bLeft = btn.offsetLeft;
+      const bW = btn.offsetWidth;
+      const bH = btn.offsetHeight;
+      if (action !== 'practiceTools' && Number.isFinite(bTop) && Number.isFinite(bLeft) && Number.isFinite(bW) && bTop < 64 && bLeft < 180) {
+        topLeftRight = Math.max(topLeftRight, bLeft + bW);
+      }
+      if (feed?.style?.setProperty && ['siegeView', 'interact', 'deploy', 'siegeWeapon'].includes(action) &&
+          Number.isFinite(bTop) && Number.isFinite(bH) &&
+          bTop < top + Math.min(100, this.layer.clientHeight * .26)) {
+        top = Math.max(top, bTop + bH + 8);
+      }
     }
-    feed.style.setProperty('--mobile-feed-top',Math.ceil(top)+'px');
+    if (feed?.style?.setProperty) feed.style.setProperty('--mobile-feed-top', Math.ceil(top) + 'px');
+    if (hudEl?.style?.setProperty) {
+      const clearance = Math.max(104, topLeftRight > 0 ? Math.ceil(topLeftRight + 10) : 104);
+      hudEl.style.setProperty('--touch-health-left', clearance + 'px');
+    }
   }
 
   setCustomOpacity(opacity) {
@@ -449,6 +464,16 @@ export class TouchControls {
         ['attack','guard','dash','jump','spell','ultimate','technique','crouch','gauntlet','interact','siegeView','pause','scores','practiceTools'];
       for(const [action,button]of Object.entries(this.buttons))
         button.hidden=!visible.includes(action);
+      if (dragOon) {
+        for (const [act, iconName] of [['attack', 'desolationSpray'], ['guard', 'steamTheTeam'], ['jump', 'fuelsTheLimit'], ['crouch', 'campFire'], ['ultimate', 'riteOfAscension']]) {
+          const btn = this.buttons[act];
+          const svgEl = btn?.querySelector?.('svg');
+          if (btn && svgEl && ICONS[iconName] && btn.dataset.icon !== iconName) {
+            svgEl.innerHTML = ICONS[iconName];
+            btn.dataset.icon = iconName;
+          }
+        }
+      }
       this.layer.classList.toggle('mounted-steel-available',mounted);
     }
     this.valkyrieStencil.hidden=activeMode!=='flight';
@@ -1284,6 +1309,7 @@ export class TouchControls {
     // (the button is the ultimate carried: its own mark and name)
     if (button.dataset.ultimate !== view.ultimate.id) {
       button.dataset.ultimate = view.ultimate.id;
+      button.dataset.icon = view.ultimate.id;
       const name = (view.ultimate.short ?? view.ultimate.label).toUpperCase();
       button.setAttribute('aria-label', name);
       button.querySelector('svg')?.replaceWith(document.createRange().createContextualFragment(iconSvg(view.ultimate.id, 'sunder')));

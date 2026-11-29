@@ -1109,7 +1109,7 @@ export class HUD {
     if (turned >= 1) {
       const word = document.createElement('b');
       word.className = 'armour-turned';
-      word.style.left = `${at}%`;
+      word.style.left = `${Math.min(72, at)}%`;
       word.innerHTML = `⛨ ${Math.round(turned)}<small>GLANCING</small>`;
       this.armour.append(word);
       setTimeout(() => word.remove(), 950);
@@ -1618,7 +1618,7 @@ export class HUD {
 
     const isPax = d.role === 'passenger';
     const ab = d.abilities;
-    setAct('spray', ab.spray.icon, ab.spray.key, ab.spray.active ? 'ON' : 'SPRAY', { active: ab.spray.active, hidden: isPax });
+    setAct('spray', ab.spray.icon, ab.spray.key, ab.spray.active ? 'ON' : 'SPRAY', { active: ab.spray.active, ready: !ab.spray.disabled, hidden: isPax });
     const leapTxt = ab.leap.charging ? `${Math.round((ab.leap.charge ?? 0) * 100)}%`
       : ab.leap.remaining > 0.05 ? `${ab.leap.remaining.toFixed(0)}s` : 'LEAP';
     setAct('leap', ab.leap.icon, ab.leap.key, leapTxt, {
@@ -1626,10 +1626,11 @@ export class HUD {
       chargePct: ab.leap.charge ?? 0,
       charging: ab.leap.charging,
       active: ab.leap.active,
+      ready: !ab.leap.airLocked && ab.leap.remaining <= 0.05 && !d.sealed && !d.rite?.active,
       hidden: isPax,
     });
     setAct('steam', ab.steam.icon, ab.steam.key, ab.steam.remaining > 0.05 ? `${ab.steam.remaining.toFixed(0)}s` : 'STEAM', {
-      cdPct: ab.steam.remaining / ab.steam.total, hidden: isPax,
+      cdPct: ab.steam.remaining / ab.steam.total, ready: !ab.steam.disabled && ab.steam.remaining <= 0.05, hidden: isPax,
     });
     const campTxt = ab.campFire.active
       ? (ab.campFire.flamesActive ? 'LIT' : 'OUT')
@@ -1638,13 +1639,14 @@ export class HUD {
       cdPct: ab.campFire.remaining / Math.max(0.1, ab.campFire.total),
       active: ab.campFire.active && ab.campFire.flamesActive,
       extinguished: ab.campFire.extinguished,
+      ready: !ab.campFire.airLocked && !d.rite?.active && (ab.campFire.active || ab.campFire.remaining <= 0.05),
       hidden: isPax,
     });
     const skName = ab.skill.shortName ?? 'SKILL';
     const skTxt = ab.skill.active ? `${skName}`
       : ab.skill.remaining > 0.05 ? `${ab.skill.remaining.toFixed(0)}s` : skName;
     setAct('skill', ab.skill.icon, ab.skill.key, skTxt, {
-      cdPct: ab.skill.remaining / ab.skill.total, active: ab.skill.active, hidden: isPax,
+      cdPct: ab.skill.remaining / ab.skill.total, active: ab.skill.active, ready: !ab.skill.airLocked && !d.rite?.active && (ab.skill.active || ab.skill.remaining <= 0.05), hidden: isPax,
     });
     const riteStateText = d.rite.active ? `${d.rite.remaining.toFixed(1)}s`
       : d.rite.eligible ? (isPax ? 'READY' : 'ASCEND')

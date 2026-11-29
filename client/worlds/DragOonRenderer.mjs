@@ -352,8 +352,15 @@ export class DragOonRenderer {
     return this.variantInstances.get(this.activeVariant) ?? null;
   }
 
-  hit() {
+  hit(event) {
+    if (!event) return false;
+    const isDamage = event.type === 'dragOonDamaged' || event.type === 'dragOonMaxHealthDamaged';
+    if (!isDamage) return false;
+    if (event.machineId && this.lastState?.id && event.machineId !== this.lastState.id) return false;
+    const dmg = event.amount ?? event.damage ?? event.finalDamage ?? 0;
+    if (!(dmg > 0)) return false;
     this.hitFlashUntil = performance.now() + 140;
+    return true;
   }
 
   onSteam(atSec) {
@@ -494,11 +501,18 @@ export class DragOonRenderer {
     setEmissiveGlow(inst.materialsByName.get('Mat_HeatZone_FurnaceInterior'), 0x200a06, overFrac > 0.4 ? 0xff6d1c : 0xff3b10, furnaceIntensity);
     setEmissiveGlow(inst.materialsByName.get('Mat_HeatZone_SteamVents'), 0x000000, steaming ? 0xd2efff : 0xff7030, steamIntensity);
 
-    // Exterior armor retains recognizable dark iron/crimson scale identity (only flashes on direct impact hit).
+    // Exterior armor retains Neon's original metallic material state; only actual impact hits briefly flash it.
     for (const armorMat of ARMOR_MATERIALS) {
       const mat = inst.materialsByName.get(armorMat);
       if (!mat) continue;
-      setEmissiveGlow(mat, 0x000000, 0x993a24, flash ? 0.38 : 0);
+      if (flash && !destroyed) {
+        mat.emissive?.setHex(0x993a24);
+        mat.emissiveIntensity = 0.34;
+      } else {
+        if (mat.emissive && mat.userData?.baseEmissive) mat.emissive.copy(mat.userData.baseEmissive);
+        else mat.emissive?.setHex(0x000000);
+        mat.emissiveIntensity = mat.userData?.baseEmissiveIntensity ?? 0;
+      }
     }
   }
 

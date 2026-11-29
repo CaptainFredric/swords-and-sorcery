@@ -202,7 +202,12 @@ export function dragOonDeckView(local, snapshot, now = 0, { bindings = registry.
       key: riteKey,
     },
     abilities: {
-      spray: { icon: 'desolationSpray', key: touch ? 'FIRE' : 'LMB', active: Boolean(d.sprayHeld) },
+      spray: {
+        icon: 'desolationSpray',
+        key: touch ? 'FIRE' : 'LMB',
+        active: Boolean(d.sprayHeld),
+        disabled: Boolean(d.campFire?.sealed || d.rite?.active || (d.fuel ?? 0) < 0.5),
+      },
       leap: {
         icon: 'fuelsTheLimit',
         key: jumpKey,
@@ -211,8 +216,15 @@ export function dragOonDeckView(local, snapshot, now = 0, { bindings = registry.
         charging: d.leap?.phase === 'charging',
         charge: d.leap?.phase === 'charging' ? clamp(d.leap?.charge ?? 0, 0, 1) : 0,
         active: d.leap?.phase === 'airborne' || d.leap?.phase === 'prep',
+        airLocked: Boolean(!d.grounded && d.leap?.phase !== 'charging' && !(d.flightLikeHell?.active && (tiers.gale ?? 0) >= 2)),
       },
-      steam: { icon: 'steamTheTeam', key: touch ? 'STEAM' : 'RMB', remaining: steamRem, total: DRAG_OON_TUNING.steam.cooldownSec },
+      steam: {
+        icon: 'steamTheTeam',
+        key: touch ? 'STEAM' : 'RMB',
+        remaining: steamRem,
+        total: DRAG_OON_TUNING.steam.cooldownSec,
+        disabled: Boolean(d.rite?.active),
+      },
       campFire: {
         icon: 'campFire',
         key: campKey,
@@ -222,9 +234,9 @@ export function dragOonDeckView(local, snapshot, now = 0, { bindings = registry.
         flamesActive: Boolean(d.campFire?.flamesActive),
         extinguished: Boolean(d.campFire?.sealed && !d.campFire?.flamesActive),
         sealed: Boolean(d.campFire?.sealed),
+        airLocked: Boolean(!d.campFire?.active && (!d.grounded || d.leap?.phase === 'airborne')),
       },
       skill: {
-        id: skillId,
         icon: skillId,
         shortName: skillShort,
         label: siegeSkillLabel(d, now),
@@ -232,6 +244,10 @@ export function dragOonDeckView(local, snapshot, now = 0, { bindings = registry.
         remaining: skillActive ? 0 : skillRem,
         total: skillId === 'flightLikeHell' ? 28 : skillId === 'brimmingWithPotential' ? 26 : 22,
         active: skillActive,
+        airLocked: Boolean(
+          (skillId === 'razeThePasture' && !d.grounded && !d.raze?.phase)
+          || (skillId === 'flightLikeHell' && d.grounded && !d.flightLikeHell?.active && !d.flightLikeHell?.sessionActive)
+        ),
       },
     },
     passenger: isPax ? {
@@ -314,7 +330,7 @@ export function dragOonTouchControlsView(local, d, serverNow = 0, { practice = f
     },
     ultimate: {
       visible: riteRelevant,
-      icon: local.ultimate === 'chivalry' ? 'chivalry' : 'sunder',
+      icon: 'riteOfAscension',
       label: riteLabel,
       remaining: riteActive ? riteRem : 0,
       total: DRAG_OON_TUNING.riteOfAscension.maxFlightSec ?? 8,
@@ -358,6 +374,7 @@ export function dragOonTouchControlsView(local, d, serverNow = 0, { practice = f
     const leapCharging = d.leap?.phase === 'charging';
     const leapCharge = leapCharging ? clamp(d.leap?.charge ?? 0, 0, 1) : 0;
     const flightRiseReady = Boolean(!d.grounded && d.flightLikeHell?.active && (tiers.gale ?? 0) >= 2 && !riteActive);
+    const leapAirLocked = Boolean(!flightRiseReady && !leapCharging && !d.grounded);
     const leapRem = (leapCharging || flightRiseReady) ? 0 : Math.max(0, (d.leapReadyAt ?? 0) - serverNow);
     actions.jump = {
       visible: true,
@@ -368,19 +385,22 @@ export function dragOonTouchControlsView(local, d, serverNow = 0, { practice = f
       flightRiseReady,
       remaining: leapRem,
       total: DRAG_OON_TUNING.leap.cooldownSec,
-      disabled: sealed || (!flightRiseReady && leapRem > 0.05),
+      disabled: sealed || riteActive || leapAirLocked || (!flightRiseReady && leapRem > 0.05),
       ariaLabel: leapCharging
         ? `Charging Fuel's the Limit: ${Math.round(leapCharge * 100)}%`
         : flightRiseReady
           ? 'Hold to power-ascend with Full Gale during Flight Like Hell'
-          : leapRem > 0.05
-            ? `Fuel's the Limit: ${Math.ceil(leapRem)}s cooldown`
-            : "Hold Fuel's the Limit to charge leap and release to launch",
+          : leapAirLocked
+            ? "Fuel's the Limit unavailable while airborne"
+            : leapRem > 0.05
+              ? `Fuel's the Limit: ${Math.ceil(leapRem)}s cooldown`
+              : "Hold Fuel's the Limit to charge leap and release to launch",
     };
 
-    // 4. Crouch -> Camp Fire (open / lit / extinguished-sealed / reopening)
+    // 4. Crouch -> Camp Fire (open / lit / extinguished-sealed / reopening; requires grounded to light)
     const campRem = campActive ? 0 : Math.max(0, (d.campFireReadyAt ?? 0) - serverNow);
     const reopenRem = reopening ? Math.max(0, (d.campFire.reopeningAt ?? serverNow) - serverNow) : 0;
+    const campAirLocked = Boolean(!campActive && (!d.grounded || d.leap?.phase === 'airborne'));
     const campLabel = reopening ? 'OPENING'
       : campActive ? (flamesActive ? 'LIT' : 'OUT')
       : 'CAMP';
@@ -397,24 +417,30 @@ export function dragOonTouchControlsView(local, d, serverNow = 0, { practice = f
       active: campActive && flamesActive,
       extinguished: Boolean(campActive && !flamesActive),
       reopening,
-      disabled: riteActive || (!campActive && campRem > 0.05),
+      disabled: riteActive || campAirLocked || (!campActive && campRem > 0.05),
       ariaLabel: reopening
         ? `Camp Fire hatches reopening (${reopenRem.toFixed(1)}s)`
-        : campActive && !flamesActive
-          ? 'Camp Fire sealed & extinguished (tap to reopen hatches)'
-          : campActive
-            ? 'Camp Fire lit & sealed (tap to reopen hatches)'
-            : campRem > 0.05
-              ? `Camp Fire resetting (${Math.ceil(campRem)}s)`
-              : 'Engage Camp Fire fortify & hull-ring flames',
+        : campAirLocked
+          ? 'Camp Fire unavailable while airborne'
+          : campActive && !flamesActive
+            ? 'Camp Fire sealed & extinguished (tap to reopen hatches)'
+            : campActive
+              ? 'Camp Fire lit & sealed (tap to reopen hatches)'
+              : campRem > 0.05
+                ? `Camp Fire resetting (${Math.ceil(campRem)}s)`
+                : 'Engage Camp Fire fortify & hull-ring flames',
     };
 
-    // 5. Siege Skill -> Equipped Raze, Flight Like Hell, or Brimming
+    // 5. Siege Skill -> Equipped Raze (grounded), Flight Like Hell (airborne), or Brimming
     const skillId = d.skill?.id ?? 'razeThePasture';
     const meta = DRAG_SKILL_META[skillId] ?? DRAG_SKILL_META.razeThePasture;
     const flightSuspended = Boolean(skillId === 'flightLikeHell' && d.flightLikeHell?.sessionActive && !d.flightLikeHell?.active && !d.grounded);
     const skillActive = Boolean(
       d.skill?.phase === 'active' || d.raze?.phase || d.flightLikeHell?.active || d.brimming?.active
+    );
+    const skillContextLocked = Boolean(
+      (skillId === 'razeThePasture' && !d.grounded && !d.raze?.phase)
+      || (skillId === 'flightLikeHell' && d.grounded && !d.flightLikeHell?.active && !flightSuspended)
     );
     const skillRem = (skillActive || flightSuspended) ? 0 : Math.max(0, (d.skill?.readyAt ?? 0) - serverNow);
     let skillLabel = meta.short;
@@ -435,8 +461,12 @@ export function dragOonTouchControlsView(local, d, serverNow = 0, { practice = f
       suspended: flightSuspended,
       remaining: skillRem,
       total: meta.cooldownSec,
-      disabled: riteActive || (!skillActive && !flightSuspended && skillRem > 0.05),
-      ariaLabel: `${meta.name}: ${flightSuspended ? 'airborne session paused, tap to resume' : skillActive ? 'active, tap to toggle' : skillRem > 0.05 ? `${Math.ceil(skillRem)}s cooldown` : 'ready'}`,
+      disabled: riteActive || skillContextLocked || (!skillActive && !flightSuspended && skillRem > 0.05),
+      ariaLabel: skillId === 'razeThePasture' && skillContextLocked
+        ? 'Raze the Pasture unavailable while airborne'
+        : skillId === 'flightLikeHell' && skillContextLocked
+          ? 'Flight Like Hell requires airborne launch'
+          : `${meta.name}: ${flightSuspended ? 'airborne session paused, tap to resume' : skillActive ? 'active, tap to toggle' : skillRem > 0.05 ? `${Math.ceil(skillRem)}s cooldown` : 'ready'}`,
     };
   } else {
     // Passenger: remove all operator weapons/movement; retain equipped spell + aperture/Camp Fire status

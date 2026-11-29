@@ -266,9 +266,12 @@ button, input { touch-action: manipulation; }
 
 
 /* the touch HUD moves health and stamina to the top, clear of both thumbs; the buttons show their own cooldowns */
-.touch-ui .bottom-hud { top: calc(var(--safe-t) + 9px); bottom: auto; left: calc(var(--safe-l) + 104px); right: auto; display: block; }
+.touch-ui .bottom-hud { top: calc(var(--safe-t) + 9px); bottom: auto; left: var(--touch-health-left, calc(var(--safe-l) + 104px)); right: auto; display: block; }
 .touch-ui .health-block { width: 150px; }
 .touch-ui .health-label { font-size: 13px; margin-bottom: 3px; }
+.touch-ui .health-block:has(.health-armour.sheathed) .health-label { margin-bottom: 8px; }
+.touch-ui .health-armour.sheathed .armour-tag { top: -21px; right: 0; font-size: 8px; letter-spacing: .12em; }
+.touch-ui .hud:not(.flight-mounted) .bottom-hud:has(.health-armour.sheathed) .guard-block { margin-top: 10px; }
 .touch-ui .health-track { height: 10px; }
 .touch-ui .guard-track { height: 7px; }
 .touch-ui .guard-block { position: static; transform: none; width: 150px; margin-top: 6px; }
