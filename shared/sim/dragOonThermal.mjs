@@ -91,6 +91,7 @@ export function stepDragOonThermal(m, dt, now, {
   frostTier = 0,
   fireTier = 0,
   spendingFuel = false,
+  pauseFuelRegen = false,
   brimmingActive = false,
   flightActive = false,
   sprayActive = false,
@@ -113,10 +114,10 @@ export function stepDragOonThermal(m, dt, now, {
 
   const effectiveCap = effectiveFuelCapacity(m);
 
-  // Fuel replenishment after delay when not actively expending fuel.
+  // Fuel replenishment after delay when not actively expending fuel (paused while Camp Fire sealed).
   if (spendingFuel) {
     m.lastFuelSpendAt = now;
-  } else if (now - (m.lastFuelSpendAt ?? -Infinity) >= t.fuelRegenDelaySec) {
+  } else if (!pauseFuelRegen && now - (m.lastFuelSpendAt ?? -Infinity) >= t.fuelRegenDelaySec) {
     m.fuel = Math.min(effectiveCap, (m.fuel ?? 0) + t.fuelRegenPerSec * dt);
   }
   clampDragOonFuel(m);

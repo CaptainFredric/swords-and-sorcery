@@ -28,7 +28,7 @@ import { getFleetMachines, getMachineKind } from './fleetGeometry.mjs';
 import { DRAG_OON_ID } from '../src/dragOonConfig.mjs';
 import { effectiveFuelCapacity } from './dragOonThermal.mjs';
 import { triggerDesolationSpray, requestFiresTheLimit, requestSteamTheTeam } from './dragOonAbilities.mjs';
-import { requestDragOonSkill } from './dragOonSkills.mjs';
+import { requestDragOonSkill, requestDragOonCampFire } from './dragOonSkills.mjs';
 import { requestDragOonBoard, requestDragOonDisembark } from './dragOonCrew.mjs';
 import { setDragOonRiteCommit, activateDragOonRite, detonateDragOonRite } from './dragOonRite.mjs';
 import { triggerAllAbortDestruction } from './dragOon.mjs';
@@ -235,6 +235,7 @@ export function serializeDragOon(m, nowSec = 0) {
     leap: m.leap ? { ...m.leap } : null,
     leapReadyAt: m.leapReadyAt ?? 0,
     steamReadyAt: m.steamReadyAt ?? 0,
+    campFireReadyAt: m.campFireReadyAt ?? 0,
     raze: m.raze ? { ...m.raze, ...(m.raze.center ? { center: { ...m.raze.center } } : {}) } : null,
     flightLikeHell: m.flightLikeHell ? { ...m.flightLikeHell } : null,
     campFire: m.campFire ? { ...m.campFire } : null,
@@ -567,7 +568,7 @@ export function applyRoomCommand(room, player, message, time) {
     && !(message.type==='oneHitRelease'&&message.cancel===true)
     && ['input','attack','guard','cast','castPreparedSpell','castPreparedSlot',
       'castCurrentSpell','dash','gauntlet','ultimate','technique','oneHitRelease','oneHitFire','oneHitDetonate',
-      'flightDash','flightHop','flightUltimateHold','siegeOperate','dragOonLeap','dragOonSteam',
+      'flightDash','flightHop','flightUltimateHold','siegeOperate','dragOonLeap','dragOonSteam','dragOonCampFire',
       'bibyeOperate','bibyeFire','bibyeHeavyFire','bibyeCombinedFire','bibyeSharpTurn'].includes(message.type)) return {};
   // During a round draft no combat actions are legal; even a forged client
   // message cannot attack, move, or operate a machine before the clock ends.
@@ -893,6 +894,11 @@ export function applyRoomCommand(room, player, message, time) {
       const d = player.operatingDragOonId ? (room.machines?.get(player.operatingDragOonId) || room.dragOon) : room.dragOon;
       const res = requestSteamTheTeam(room, d, player, time);
       return res?.rejected ? { rejected: res.rejected } : {};
+    }
+    case 'dragOonCampFire': {
+      const d = player.operatingDragOonId ? (room.machines?.get(player.operatingDragOonId) || room.dragOon) : room.dragOon;
+      const reason = requestDragOonCampFire(room, d, player, time);
+      return reason ? { rejected: reason } : {};
     }
     case 'dragOonRiteCommit': {
       const dragId = player.operatingDragOonId || player.aboardDragOonId;

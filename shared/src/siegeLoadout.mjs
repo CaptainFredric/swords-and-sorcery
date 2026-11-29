@@ -7,7 +7,7 @@ export const SIEGE_SKILL_OPTIONS=Object.freeze({
  biBye:Object.freeze(['boltToTheOccasion','coldHowTouching','lookAroundAndFindOut']),
  soFist:Object.freeze(['beatToThePunch','longArmToTheJaw','hellpingHand']),
  fightFlight:Object.freeze(['fireAwayRightHere','narrowToOne','doNotStopMyAscension']),
- dragOon:Object.freeze(['razeThePasture','flightLikeHell','campFire','brimmingWithPotential'])
+ dragOon:Object.freeze(['razeThePasture','flightLikeHell','brimmingWithPotential'])
 });
 export const SIEGE_SKILL_NAMES=Object.freeze({
  boltToTheOccasion:'Bolt to the Occasion',

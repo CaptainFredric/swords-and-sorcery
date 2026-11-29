@@ -25,6 +25,8 @@ import { setDragOonRiteCommit } from './dragOonRite.mjs';
 import { clampDragOonFuel, effectiveFuelCapacity } from './dragOonThermal.mjs';
 import { triggerAllAbortDestruction } from './dragOon.mjs';
 
+const PRACTICE_REJECTED = 'Available in Practice only.';
+
 export const PRACTICE_DUMMY_MODES = Object.freeze({
   PASSIVE: 'PASSIVE',
   GUARDING: 'GUARDING',
@@ -386,7 +388,7 @@ export function configurePracticeDragOon(room, player, message, nowSec = 0) {
       m.skill = { ...(m.skill ?? {}), id: 'razeThePasture', phase: 'idle', readyAt: nowSec };
       m.practiceOverrides = { simulatedPassengers: [], infusions: { steel: 2, gale: 2 } };
     } else if (preset === 'campSteam') {
-      m.skill = { ...(m.skill ?? {}), id: 'campFire', phase: 'idle', readyAt: nowSec };
+      m.skill = { ...(m.skill ?? {}), id: 'razeThePasture', phase: 'idle', readyAt: nowSec };
       m.heat = 78;
       m.health = Math.min(m.maxHealth, Math.max(400, m.health - 650));
       m.practiceOverrides = { simulatedPassengers: [], infusions: { steel: 2, fire: 1 } };

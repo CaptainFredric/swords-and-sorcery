@@ -169,6 +169,7 @@ export class InputController {
     if(this.mountedRam&&(action==='dash'||action==='crouch')){this.ramLiftUsed=true;if(action==='dash')return;}
     if(this.mountedRam&&action==='guard'){this.ramShunt();return;}
     if(this.mountedDragOon&&action==='guard'){this.socket?.send?.({type:'dragOonSteam'});return;}
+    if(this.mountedDragOon&&action==='crouch'){this.socket?.send?.({type:'dragOonCampFire'});return;}
     if((this.mountedDragOon||this.aboardDragOon)&&action==='ultimate'){
       if (this.dragOonRiteActive && this.mountedDragOon) {
         this.socket?.send?.({ type: 'dragOonRiteDetonate' });
@@ -209,7 +210,7 @@ export class InputController {
     if(action==='siegeWeapon'&&!this.mountedFlight&&!this.mountedRam&&!this.mountedBallista&&!this.mountedDragOon&&!this.aboardDragOon){this.technique(false,'KeyX');return;}
     if(this.mountedFlight&&action==='dash'){this.flightDash(false,'key');return;}
     if(this.mountedRam&&action==='guard')return;
-    if(this.mountedDragOon&&action==='guard')return;
+    if(this.mountedDragOon&&(action==='guard'||action==='crouch'))return;
     if((this.mountedDragOon||this.aboardDragOon)&&action==='ultimate')return;
     if(this.mountedFlight&&action==='ultimate'){this.flightUltimate(false,'key');return;}
     if (action === 'guard') this.setGuard(this.held('guard'), 'desktop');

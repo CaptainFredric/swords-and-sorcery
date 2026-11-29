@@ -13,7 +13,7 @@ import { applyDamage } from './combat.mjs';
 import { getFleetMachines, getFleetSolids, damageFleetMachine } from './fleetGeometry.mjs';
 import { addDragOonHeat, addDragOonOverheatPenalty, spendDragOonFuel } from './dragOonThermal.mjs';
 import { addSuppressionZone, createRazeField } from './dragOonFields.mjs';
-import { dragOonCannonRays } from './dragOonGeometry.mjs';
+import { dragOonCannonRays, dragOonFootprintMetrics } from './dragOonGeometry.mjs';
 import { dragOonOccupantIds, cancelCrewTransitionsForPlayer } from './dragOonCrew.mjs';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -194,8 +194,54 @@ export function stepDragOonInfernoCone(room, m, tracker, now, world = room?.worl
 }
 
 /** Exposed predicate used by shared/sim/siegeSteel.mjs when Camp Fire protects Steel repairs. */
-export function isDragOonCampFireUninterrupted(m, now = 0) {
-  return Boolean(m?.campFire?.active && !m.campFire.reopeningAt && m.health > 0 && !m.retired && (now <= (m.campFire.until ?? Infinity)));
+/**
+ * Innate Grounded Fortify Toggle: Camp Fire.
+ * Supports three states cleanly: Open, Sealed + Flames Active, Sealed + Extinguished.
+ * Never auto-expires on a fixed 12s timer and never auto-reignites flames from idle fuel.
+ */
+export function requestDragOonCampFire(room, m, player, now = 0) {
+  if (!m || m.retired || m.health <= 0 || m.mode === 'DESTROYED' || m.operatorId !== player?.id) {
+    return 'Operate DRAG-OON to toggle Camp Fire.';
+  }
+  if (m.rite?.active) return 'Cannot fortify during Rite of Ascension.';
+  if (m.campFire?.active) {
+    if (!m.campFire.reopeningAt) {
+      m.campFire.reopeningAt = now + DRAG_OON_TUNING.campFire.reopenSec;
+      room?.events?.push({ type: 'dragOonCampFireReopening', machineId: m.id, endsAt: m.campFire.reopeningAt, at: now });
+    }
+    return null;
+  }
+  if (!m.grounded || m.leap?.phase === 'airborne') return 'Camp Fire requires solid ground.';
+  if (now + 1e-8 < (m.campFireReadyAt ?? 0)) return 'Camp Fire hatches are resetting.';
+  const t = DRAG_OON_TUNING.campFire;
+  const canLightFlames = (m.fuel ?? 0) + 1e-8 >= t.minFuelToIgnite;
+  for (const tr of [...(m.crewTransitions ?? [])]) {
+    if (tr.kind === 'board') {
+      const actor = room.players?.get?.(tr.playerId);
+      if (actor) cancelCrewTransitionsForPlayer(m, actor);
+    }
+  }
+  m.sprayHeld = false;
+  m.campFire = {
+    active: true,
+    sealed: true,
+    settled: false,
+    flamesActive: canLightFlames,
+    startedAt: now,
+    activatedAt: now,
+    settledAt: now + t.settleSec,
+    until: Infinity,
+    reopeningAt: null,
+    extinguishedAt: canLightFlames ? null : now,
+    lastBurnAt: -Infinity,
+  };
+  room?.events?.push({
+    type: 'dragOonCampFireStarted',
+    machineId: m.id,
+    flamesActive: canLightFlames,
+    at: now,
+  });
+  return null;
 }
 
 function stowCannonsSafe(m) {
@@ -240,7 +286,7 @@ export function requestDragOonSkill(room, m, player, message, now) {
     }
     if (m.raze?.phase === 'holding' || m.raze?.phase === 'delay') return null;
     if (now + 1e-8 < (m.skill?.readyAt ?? 0)) return 'Raze the Pasture is cooling down.';
-    if (!m.grounded || m.campFire?.active || m.flightLikeHell?.active) return 'Raze the Pasture requires grounded open operation.';
+    if (!m.grounded || m.flightLikeHell?.active) return 'Raze the Pasture requires grounded operation.';
     if ((m.fuel ?? 0) < DRAG_OON_TUNING.raze.fuelBaseCost) return 'Insufficient fuel for Raze the Pasture.';
     spendDragOonFuel(m, DRAG_OON_TUNING.raze.fuelBaseCost);
     m.sprayHeld = false;
@@ -299,41 +345,10 @@ export function requestDragOonSkill(room, m, player, message, now) {
     return null;
   }
 
-  // 3. CAMP FIRE (fortified ground seal)
+  // Innate Camp Fire toggle (legacy fallback if m.skill.id === 'campFire')
   if (skillId === 'campFire') {
     if (!down) return null;
-    if (m.campFire?.active) {
-      if (!m.campFire.reopeningAt) {
-        m.campFire.reopeningAt = now + DRAG_OON_TUNING.campFire.reopenSec;
-        room?.events?.push({ type: 'dragOonCampFireReopening', machineId: m.id, endsAt: m.campFire.reopeningAt, at: now });
-      }
-      return null;
-    }
-    if (!m.grounded || m.leap?.phase === 'airborne') return 'Camp Fire requires solid ground.';
-    if (now + 1e-8 < (m.skill?.readyAt ?? 0)) return 'Camp Fire is cooling down.';
-    if ((m.fuel ?? 0) < 8) return 'Insufficient fuel for Camp Fire flames.';
-    // Cancel pending outdoor boarding so nobody glitches halfway through the sealed hatch
-    for (const tr of [...(m.crewTransitions ?? [])]) {
-      if (tr.kind === 'board') {
-        const actor = room.players?.get?.(tr.playerId);
-        if (actor) cancelCrewTransitionsForPlayer(m, actor);
-      }
-    }
-    m.sprayHeld = false;
-    m.campFire = {
-      active: true,
-      sealed: true,
-      settled: false,
-      flamesActive: true,
-      startedAt: now,
-      settledAt: now + DRAG_OON_TUNING.campFire.settleSec,
-      until: now + DRAG_OON_TUNING.campFire.durationSec,
-      reopeningAt: null,
-      lastBurnAt: -Infinity,
-    };
-    m.skill.phase = 'active';
-    room?.events?.push({ type: 'dragOonSkillStarted', machineId: m.id, skill: 'campFire', at: now });
-    return null;
+    return requestDragOonCampFire(room, m, player, now);
   }
 
   // 4. BRIMMING WITH POTENTIAL (toggleable escalating overpressure)
@@ -495,27 +510,40 @@ export function stepDragOonSkills(room, m, dt, now, world = room.world) {
     }
   }
 
-  // ---- 3. Camp Fire ----
+  // ---- 3. Innate Camp Fire (no fixed auto-expiry; 3 physical states; hull-conforming perimeter flames) ----
   if (m.campFire?.active) {
     const cf = m.campFire;
     const t = DRAG_OON_TUNING.campFire;
     if (!cf.settled && now >= cf.settledAt) cf.settled = true;
 
-    // Auto-expire, fuel depletion, or manual/crew-exit reopen
-    if ((cf.reopeningAt && now >= cf.reopeningAt) || now >= cf.until || (cf.flamesActive && !spendDragOonFuel(m, t.fuelPerSec * dt))) {
-      const reason = cf.reopeningAt ? 'reopened' : now >= cf.until ? 'expired' : 'fuel_exhausted';
+    if (!m.grounded || m.rite?.active || (cf.reopeningAt && now >= cf.reopeningAt)) {
+      const reason = cf.reopeningAt ? 'reopened' : m.rite?.active ? 'rite' : 'ungrounded';
       m.campFire = null;
-      m.skill.phase = 'idle';
-      m.skill.readyAt = now + SKILL_COOLDOWNS.campFire;
-      room?.events?.push({ type: 'dragOonSkillEnded', machineId: m.id, skill: 'campFire', reason, at: now });
-    } else if (cf.flamesActive && now - (cf.lastBurnAt ?? -Infinity) >= t.perimeterIntervalSec - 1e-6) {
-      cf.lastBurnAt = now;
-      const dmg = t.perimeterDps * t.perimeterIntervalSec;
-      for (const target of room.players?.values?.() ?? []) {
-        if (!target.alive || sameTeam(room, m.operatorId, m.team, target) || target.operatingDragOonId === m.id || target.aboardDragOonId === m.id) continue;
-        const d = Math.hypot(target.position.x - m.x, target.position.y - m.y, target.position.z - m.z);
-        if (d > t.perimeterRadius) continue;
-        applyDamage(room, m.operatorId, target.id, dmg, 'dragoon-camp-fire', now, null, { ongoing: true });
+      m.campFireReadyAt = now + t.cooldownSec;
+      room?.events?.push({ type: 'dragOonCampFireEnded', machineId: m.id, reason, at: now });
+    } else if (cf.flamesActive) {
+      if (!spendDragOonFuel(m, t.fuelPerSec * dt)) {
+        // Flames go out while sealed hull persists cleanly with zero passive fuel regen & no auto-reignite
+        cf.flamesActive = false;
+        cf.extinguishedAt = now;
+        room?.events?.push({ type: 'dragOonCampFireExtinguished', machineId: m.id, reason: 'fuel_exhausted', at: now });
+      } else if (now - (cf.lastBurnAt ?? -Infinity) >= t.perimeterIntervalSec - 1e-6) {
+        cf.lastBurnAt = now;
+        const dmg = t.perimeterDps * t.perimeterIntervalSec * (m.brimmingBonusMult ?? 1);
+        const extend = t.perimeterExtend ?? 1.25;
+        const obstructions = world?.solids ?? [];
+        for (const target of room.players?.values?.() ?? []) {
+          if (!target.alive || sameTeam(room, m.operatorId, m.team, target) || target.operatingDragOonId === m.id || target.aboardDragOonId === m.id) continue;
+          if (Math.abs(target.position.y - m.y) > 2.2) continue;
+          const metrics = dragOonFootprintMetrics(m, target.position, 0.25);
+          if (!metrics.inside && metrics.edgeDistance > extend) continue;
+          const blocked = obstructions.some(s =>
+            !String(s.id ?? '').startsWith('dragoon-') &&
+            segmentAabbHit([m.x, m.y + 0.9, m.z], [target.position.x, target.position.y + postureOf(target).height * 0.5, target.position.z], s)
+          );
+          if (blocked) continue;
+          applyDamage(room, m.operatorId, target.id, dmg, 'dragoon-camp-fire', now, null, { ongoing: true });
+        }
       }
     }
   }

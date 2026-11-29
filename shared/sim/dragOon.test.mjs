@@ -4,6 +4,7 @@ import { Room } from './Room.mjs';
 import { GAME_MODES } from '../src/modes.mjs';
 import { TEAMS } from '../src/teams.mjs';
 import { DRAG_OON_ID, DRAG_OON_TUNING } from '../src/dragOonConfig.mjs';
+import { SIEGE_SKILL_OPTIONS, normalizeSiegeLoadout } from '../src/siegeLoadout.mjs';
 import { stepRoom, applyDamage, tryCastSpell } from './combat.mjs';
 import { serializeSnapshot, applyRoomCommand } from './wire.mjs';
 import { createDragOon, damageDragOon, triggerAllAbortDestruction } from './dragOon.mjs';
@@ -357,18 +358,17 @@ test('All 4 Skills: Raze inverse radius-duration, Flight Like Hell reversible HP
   advance(room, 0.1, 1 / 60, t);
   assert.ok(Math.abs(m.cannonPitch) < 0.5, 'Landing recovers cannons safely');
 
-  // 3. Camp Fire seals hatches (blocks ordinary passenger aperture spells, slows disembark, vents heat, allows repair Steel)
-  applyRoomCommand(room, driver, { type: 'practiceDragOon', action: 'setSkill', skill: 'campFire' }, t);
+  // 3. Innate Camp Fire seals hatches (blocks ordinary passenger aperture spells, slows disembark, allows repair Steel)
   applyRoomCommand(room, driver, { type: 'practiceDragOon', action: 'setHeat', heat: 85 }, t);
-  const campOn = applyRoomCommand(room, driver, { type: 'siegeSkill', down: true }, t);
+  const campOn = applyRoomCommand(room, driver, { type: 'dragOonCampFire' }, t);
   assert.deepEqual(campOn, {});
   assert.equal(m.campFire.sealed, true);
   assert.equal(tryCastSpell(room, pax.id, { x: 0, y: 0, z: -1 }, t + 0.1), false, 'Camp Fire seal blocks external aperture spells');
   pax.spell = 'steel';
   assert.equal(tryCastSpell(room, pax.id, { x: 0, y: 0, z: -1 }, t + 0.1), true, 'Sealed crew can still cast Sheathe in Steel repair');
 
-  // 4. Brimming with Potential activates and boosts risk/output
-  applyRoomCommand(room, driver, { type: 'siegeSkill', down: true }, t + 0.2); // toggle camp off
+  // 4. Brimming with Potential activates cleanly alongside Camp Fire & boosts output
+  applyRoomCommand(room, driver, { type: 'dragOonCampFire' }, t + 0.2); // toggle camp off (starts reopening)
   applyRoomCommand(room, driver, { type: 'practiceDragOon', action: 'setSkill', skill: 'brimmingWithPotential' }, t + 0.2);
   applyRoomCommand(room, driver, { type: 'practiceDragOon', action: 'setHeat', heat: 125 }, t + 0.2);
   const brimOn = applyRoomCommand(room, driver, { type: 'siegeSkill', down: true }, t + 0.3);
@@ -964,4 +964,66 @@ test('Stage 3 — Flight Like Hell momentum propulsion, Full Gale jump climb, mu
   assert.ok(farEv && farEv.amount >= 4 && farEv.amount <= 11, `Far exhaust (~13m) tapers down toward ~25 DPS -> ~6-8 per tick (got ${farEv?.amount})`);
   assert.ok(fNear.burn && fNear.burn.perLick / fNear.burn.interval <= 6.1, 'Exposure burn stays bounded <= 6 DPS');
   assert.equal(fBehindWall.health, 100, 'Solid wall blocks exhaust cone behind it');
+});
+
+test('Stage 4 — Innate Camp Fire 3 physical states, 4 fuel/s, 20 DPS rectangular hull ring, no 12s auto-expiry & 3-skill roster', () => {
+  // Verify Camp Fire promoted out of equippable Siege Skills
+  const room = makeRoom(GAME_MODES.FFA);
+  const driver = addActor(room, 'drv', { x: 0, z: 0, team: TEAMS.ATTACKERS }, 1);
+  // Enemy standing 1.0m off the front bumper (z = -4.2, outside old 4.2m circular vs length=6.65m edge, inside 1.25m hull perimeter!)
+  const frontFoe = addActor(room, 'frontFoe', { x: 0, z: -4.25, team: TEAMS.DEFENDERS }, 1);
+  // Enemy standing 3.0m outside the side (well outside 1.25m perimeter)
+  const farFoe = addActor(room, 'farFoe', { x: 5.5, z: 0, team: TEAMS.DEFENDERS }, 1);
+  const m = createDragOon({
+    id: 'd-cf', x: 0, y: 0, z: 0, heading: 0, team: TEAMS.ATTACKERS,
+    skill: { id: 'razeThePasture', phase: 'idle', readyAt: 0 }, fuel: 30, heat: 0,
+  });
+  room.addMachine(m);
+  assignDragOonCrewInstant(room, m, driver, { role: 'operator', now: 1 });
+
+  // Verify Camp Fire promoted out of equippable Siege Skills
+  assert.deepEqual(SIEGE_SKILL_OPTIONS.dragOon, ['razeThePasture', 'flightLikeHell', 'brimmingWithPotential']);
+  assert.equal(normalizeSiegeLoadout({ dragOon: 'campFire' }).dragOon, 'razeThePasture',
+    'Camp Fire is no longer in equippable Skill roster');
+
+  // State 1 -> State 2: Toggle innate Camp Fire ON -> Sealed + Flames Active
+  assert.deepEqual(applyRoomCommand(room, driver, { type: 'dragOonCampFire' }, 2.0), {});
+  assert.equal(m.campFire?.sealed, true);
+  assert.equal(m.campFire?.flamesActive, true);
+
+  // Coexists cleanly with equipped Raze the Pasture while sealed!
+  assert.deepEqual(applyRoomCommand(room, driver, { type: 'siegeSkill', down: true }, 2.1), {});
+  assert.equal(m.raze?.phase, 'holding', 'Raze can still charge while fortified inside Camp Fire');
+  assert.deepEqual(applyRoomCommand(room, driver, { type: 'siegeSkill', down: false }, 2.2), {});
+
+  // 1s of Camp Fire consumes ~4 fuel/s and deals ~20 DPS within 1.25m of rectangular hull perimeter
+  const fuelBefore = m.fuel;
+  let t = advance(room, 1.0, 1 / 60, 2.2);
+  assert.ok(fuelBefore - m.fuel >= 3.5, `Camp Fire burns ~4 fuel/s (spent ${(fuelBefore - m.fuel).toFixed(2)})`);
+  assert.ok(frontFoe.health < 100 && frontFoe.health >= 75, `Front bumper foe inside 1.25m hull ring takes ~20 DPS (hp=${frontFoe.health})`);
+  assert.equal(farFoe.health, 100, 'Enemy outside 1.25m rectangular perimeter takes zero burn');
+
+  // Run out of fuel -> enters State 3: Sealed + Extinguished (zero flames, zero passive fuel regen, persists past 12s!)
+  t = advance(room, 14.0, 1 / 60, t);
+  assert.equal(m.campFire?.active, true, 'Camp Fire does NOT auto-expire after 12s');
+  assert.equal(m.campFire?.sealed, true, 'Hull stays fortified & sealed even after flames go out');
+  assert.equal(m.campFire?.flamesActive, false, 'Flames extinguish cleanly upon fuel depletion');
+  const fuelAtExtinguish = m.fuel;
+  assert.ok(fuelAtExtinguish < 0.05, `Tank depleted at flameout (fuel=${fuelAtExtinguish})`);
+
+  // No flame damage while extinguished
+  const extinguishedAt = t;
+  const hpExtinguished = frontFoe.health;
+  room.events.length = 0;
+  t = advance(room, 1.5, 1 / 60, t);
+  assert.equal(m.fuel, fuelAtExtinguish, 'Zero auto-reignite or passive fuel regen while sealed extinguished');
+  assert.equal(room.events.filter(e => e.type === 'damage' && e.source === 'dragoon-camp-fire' && e.at >= extinguishedAt).length, 0,
+    'Zero perimeter flame burn events while extinguished');
+  assert.ok(frontFoe.health >= hpExtinguished, 'No perimeter flame burn HP loss while extinguished');
+
+  // Toggle back to State 1 (Open)
+  assert.deepEqual(applyRoomCommand(room, driver, { type: 'dragOonCampFire' }, t), {});
+  assert.ok(m.campFire.reopeningAt > t);
+  t = advance(room, DRAG_OON_TUNING.campFire.reopenSec + 0.05, 1 / 60, t);
+  assert.equal(m.campFire, null, 'Camp Fire cleanly reopens when manually toggled');
 });

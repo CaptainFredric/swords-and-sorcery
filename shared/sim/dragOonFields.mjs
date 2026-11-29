@@ -230,7 +230,8 @@ export function extinguishWithSteamRing(room, ring, nowSec) {
   for (const m of getFleetMachines(room)) {
     if (getMachineKind(m) === 'dragoon' && m.campFire?.flamesActive && inRing({ x: m.x, y: m.y, z: m.z })) {
       m.campFire.flamesActive = false;
-      room.events?.push({ type: 'dragOonCampFireExtinguished', machineId: m.id, byMachineId: ring.machineId, at: nowSec });
+      m.campFire.extinguishedAt = nowSec;
+      room.events?.push({ type: 'dragOonCampFireExtinguished', machineId: m.id, byMachineId: ring.machineId, reason: 'extinguished', at: nowSec });
     }
   }
   // Extinguish active burning zones (Valkyrie + Disaster fire fields) where ring reaches cleanly

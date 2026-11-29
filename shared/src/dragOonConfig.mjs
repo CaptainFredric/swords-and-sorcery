@@ -433,14 +433,14 @@ export const DRAG_OON_TUNING = Object.freeze({
     maxScorchZonesPerMachine: 12,
   }),
 
-  // Skill 3: Camp Fire
+  // Innate Fortify: Camp Fire (grounded crouch/fortify toggle; 3 physical states without auto-expiry)
   campFire: Object.freeze({
-    cooldownSec: 24,
+    cooldownSec: 4.0,
     settleSec: 0.45,
     reopenSec: 0.90,
-    durationSec: 12.0,
-    fuelPerSec: 2.5,
-    perimeterRadius: 4.2,
+    minFuelToIgnite: 4.0,
+    fuelPerSec: 4.0,
+    perimeterExtend: 1.25,
     perimeterDps: 20,
     perimeterIntervalSec: 0.5,
   }),
