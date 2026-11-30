@@ -185,6 +185,51 @@ test('Desolation Spray prep delay removed by Lightning 2 + aerosol gag cosmetic 
   assert.ok(enemy.health < 100, 'Desolation Spray damages enemy in front cone');
 });
 
+test('boarding takes the sword from the crew and mounted Attack belongs only to Spray', () => {
+  const room = makeRoom();
+  const m = createDragOon({ id: 'drag-attack-routing', x: 0, y: 0, z: 0, heading: 0 });
+  room.addMachine(m);
+  const driver = addActor(room, 'driver', { x: 0, z: 3 });
+  const passenger = addActor(room, 'passenger', { x: -1.8, z: 1.5 });
+  const attack = (actor, down, now) => applyRoomCommand(room, actor, { type: 'attack', down }, now);
+
+  for (const actor of [driver, passenger]) {
+    attack(actor, true, 2);
+    assert.equal(actor.attackActive, true, 'an on-foot Attack starts a sword chain');
+  }
+  assert.equal(assignDragOonCrewInstant(room, m, driver, { now: 2.01 }), true);
+  assert.equal(assignDragOonCrewInstant(room, m, passenger, { role: 'passenger', now: 2.01 }), true);
+  assert.equal(m.sprayHeld, false, 'an on-foot hold cannot become Spray just by boarding');
+  for (const actor of [driver, passenger]) {
+    assert.equal(actor.attackActive, false, 'the sword chain ends on taking a seat');
+    assert.equal(actor.attackButton, false, 'the on-foot hold cannot come back by itself');
+  }
+
+  room.events.length = 0;
+  attack(passenger, true, 2.02);
+  attack(passenger, false, 2.03);
+  assert.equal(m.sprayHeld, false);
+  attack(driver, true, 2.04);
+  const now = advance(room, 0.5, 1 / 60, 2.04);
+  assert.equal(m.sprayHeld, true);
+  assert.ok(room.events.some(event => event.type === 'dragOonSprayStarted' && event.operatorId === driver.id));
+  assert.equal(room.events.some(event => event.type === 'swordSwing' || event.type === 'attackStarted'), false);
+  attack(driver, false, now);
+  assert.equal(m.sprayHeld, false);
+  assert.ok(room.events.some(event => event.type === 'dragOonSprayEnded' && event.reason === 'released'));
+
+  attack(driver, true, now + 0.05);
+  assert.equal(m.sprayHeld, true);
+  room.dismountPlayerFromMachines(driver, now + 0.06, false);
+  assert.equal(m.sprayHeld, false, 'leaving interrupts an active Spray hold');
+  const afterExit = advance(room, 0.5, 1 / 60, now + 0.06);
+  assert.equal(driver.attackActive, false, 'Spray does not carry over to his sword');
+  room.events.length = 0;
+  attack(driver, true, afterExit);
+  advance(room, 0.5, 1 / 60, afterExit);
+  assert.ok(room.events.some(event => event.type === 'swordSwing' && event.playerId === driver.id));
+});
+
 test('Fires the Limit: underside launch is explicitly self-exempt, arcs, and lands with Slam', () => {
   const room = makeRoom(GAME_MODES.FFA);
   const driver = addActor(room, 'd', { x: 0, z: 0, team: TEAMS.ATTACKERS }, 1);
