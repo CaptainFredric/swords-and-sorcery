@@ -49,6 +49,9 @@ test('createWhirlBlade follows changing blade pitch/yaw continuously across revo
   swordSocket.localToWorld(expectedTip);
   scene.worldToLocal(expectedTip);
   assert.ok(lastTip.distanceTo(expectedTip) < 1e-4, `trail leading tip must match HeroSword tip transform`);
+  const color = whirl.mesh.geometry.getAttribute('color');
+  assert.equal(color.getW(tipCount * 2 - 1), 1, 'the leading edge has full vertex opacity');
+  assert.ok(color.getW(1) < 0.3, 'the tail fades to transparency');
 
   // Interruption dissolves ribbon rapidly without ghost geometry remaining
   for (let i = 0; i < 8; i++) {

@@ -2275,7 +2275,7 @@ export class GameRuntime {
           const gale = Boolean(player?.spell === 'gale');
           const lift = Boolean(player?.swordTechnique?.galeLift || (gale && player?.grounded === false));
           this.#play(whirlSpinRecipe(Math.random, { revolution: 0, gale }), mine ? null : at, mine ? 1 : 0.85);
-          if (at) this.effects.whirlVfx(at, player?.yaw ?? 0, { galeLift: lift });
+          if (at && lift) this.effects.whirlGaleLift(at, player?.yaw ?? 0);
           this.#sayMoments(this.moments.whirlStarted(event.playerId), event.at);
         }
       }
@@ -4659,18 +4659,18 @@ export class GameRuntime {
     }
     this.ownWhirlTurn = ownTurn;
     this.#showAfflictions(dt);
-    // Whirl Like the Wind continuous presentation: white crescents + light green gale ascent
+    // The sword ribbon follows the blade. Keep Gale ascent as a separate effect.
     const whirlPlayers = this.latestSnapshot?.players ?? [];
     for (const p of whirlPlayers) {
       if (p.swordTechnique?.id === 'whirl_wind' && p.swordTechnique.phase === 'active') {
+        const lift = p.swordTechnique.galeLift || (p.spell === 'gale' && p.grounded === false);
+        if (!lift) continue;
         const at = this.#bodyPosition(p.id);
-        const gale = p.spell === 'gale';
-        const lift = Boolean(p.swordTechnique.galeLift || (gale && p.grounded === false));
         const key = `whirl:${p.id}`;
         const last = this.lastWhirlVfxAt?.get(key) ?? 0;
         if (timeSec - last >= 0.15) {
           (this.lastWhirlVfxAt ??= new Map()).set(key, timeSec);
-          if (at) this.effects.whirlVfx(at, p.yaw ?? 0, { galeLift: lift, count: 5 });
+          if (at) this.effects.whirlGaleLift(at, p.yaw ?? 0);
         }
       }
     }

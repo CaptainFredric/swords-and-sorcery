@@ -5,10 +5,10 @@ import * as THREE from 'three';
 import { VORTEX_BLADES } from './vortexBlade.mjs';
 
 const MAX_SAMPLES = 54;
-const DEFAULT_FADE_SEC = 0.26;
-const TIP_COLOR = new THREE.Color(0xe4fcff);
-const BASE_COLOR = new THREE.Color(0x63d6c4);
-const WAKE_COLOR = new THREE.Color(0x1f6e78);
+const DEFAULT_FADE_SEC = 0.34;
+const TIP_COLOR = new THREE.Color(0xf2ffff);
+const BASE_COLOR = new THREE.Color(0x52e0c8);
+const WAKE_COLOR = new THREE.Color(0x16686e);
 
 let cachedWhirlTex = null;
 
@@ -23,10 +23,10 @@ function whirlRibbonTexture() {
   // U runs across blade span: u=0 is hilt/base (feathered soft), u=1 is sharp tip edge (crisp bright)
   const grad = g.createLinearGradient(0, 0, 64, 0);
   grad.addColorStop(0.0, 'rgba(255,255,255,0.0)');
-  grad.addColorStop(0.28, 'rgba(255,255,255,0.22)');
-  grad.addColorStop(0.76, 'rgba(255,255,255,0.72)');
-  grad.addColorStop(0.95, 'rgba(255,255,255,0.95)');
-  grad.addColorStop(1.0, 'rgba(255,255,255,0.28)');
+  grad.addColorStop(0.24, 'rgba(255,255,255,0.38)');
+  grad.addColorStop(0.72, 'rgba(255,255,255,0.85)');
+  grad.addColorStop(0.94, 'rgba(255,255,255,1.0)');
+  grad.addColorStop(1.0, 'rgba(255,255,255,0.30)');
   g.fillStyle = grad;
   g.fillRect(0, 0, 64, 16);
   const tex = new THREE.CanvasTexture(canvas);
@@ -49,7 +49,7 @@ export function createWhirlBlade(
   const tipLocal = new THREE.Vector3(aim[0] * length, aim[1] * length, aim[2] * length);
 
   const positions = new Float32Array(MAX_SAMPLES * 2 * 3);
-  const colors = new Float32Array(MAX_SAMPLES * 2 * 3);
+  const colors = new Float32Array(MAX_SAMPLES * 2 * 4);
   const uvs = new Float32Array(MAX_SAMPLES * 2 * 2);
   const indices = [];
   for (let i = 0; i < MAX_SAMPLES - 1; i++) {
@@ -68,7 +68,7 @@ export function createWhirlBlade(
 
   const geometry = new THREE.BufferGeometry();
   const posAttr = new THREE.BufferAttribute(positions, 3);
-  const colAttr = new THREE.BufferAttribute(colors, 3);
+  const colAttr = new THREE.BufferAttribute(colors, 4);
   posAttr.setUsage(THREE.DynamicDrawUsage);
   colAttr.setUsage(THREE.DynamicDrawUsage);
   geometry.setAttribute('position', posAttr);
@@ -82,10 +82,10 @@ export function createWhirlBlade(
     map: tex,
     vertexColors: true,
     transparent: true,
-    opacity: 0.72,
+    opacity: 0.86,
     depthWrite: false,
     side: THREE.DoubleSide,
-    blending: THREE.AdditiveBlending,
+    blending: THREE.NormalBlending,
   });
 
   const mesh = new THREE.Mesh(geometry, material);
@@ -108,8 +108,6 @@ export function createWhirlBlade(
 
   const sampleBladeEndPoints = (outBase, outTip) => {
     if (!socket || !parent) return false;
-    socket.updateMatrixWorld?.(true);
-    parent.updateMatrixWorld?.(true);
     outBase.copy(baseLocal);
     outTip.copy(tipLocal);
     socket.localToWorld(outBase);
@@ -119,8 +117,8 @@ export function createWhirlBlade(
     return Number.isFinite(outTip.x) && Number.isFinite(outBase.x);
   };
 
-  const pushSample = (bx, by, bz, tx, ty, tz) => {
-    samples.push({ bx, by, bz, tx, ty, tz, age: 0 });
+  const pushSample = (bx, by, bz, tx, ty, tz, age = 0) => {
+    samples.push({ bx, by, bz, tx, ty, tz, age });
     if (samples.length > MAX_SAMPLES) samples.shift();
   };
 
@@ -174,7 +172,10 @@ export function createWhirlBlade(
             } else {
               tmpMidTip.set((prev.tx + tmpTip.x) * 0.5, (prev.ty + tmpTip.y) * 0.5, (prev.tz + tmpTip.z) * 0.5);
             }
-            pushSample(tmpMidBase.x, tmpMidBase.y, tmpMidBase.z, tmpMidTip.x, tmpMidTip.y, tmpMidTip.z);
+            pushSample(tmpMidBase.x, tmpMidBase.y, tmpMidBase.z, tmpMidTip.x, tmpMidTip.y, tmpMidTip.z, prev.age * 0.5);
+          } else if (tipMove >= length * 1.9 && tmpBase.distanceToSquared(tmpMidBase.set(prev.bx, prev.by, prev.bz)) > 1) {
+            // A view change or respawn can relocate the hand between frames.
+            samples.length = 0;
           }
         }
         pushSample(tmpBase.x, tmpBase.y, tmpBase.z, tmpTip.x, tmpTip.y, tmpTip.z);
@@ -201,19 +202,20 @@ export function createWhirlBlade(
       positions[pi + 5] = s.tz;
 
       const life = Math.max(0, 1 - s.age / fadeSeconds);
-      const tailTaper = Math.pow(life, 1.35);
-      // Hilt/base vertex gets soft cyan-teal wake; tip vertex gets bright celadon-white leading edge
+      const ci = i * 8;
+      const tailTaper = Math.pow(life, 1.2);
+      // Hilt/base vertex gets cool teal wake; tip vertex gets crisp celadon-white leading edge
       tmpColor.copy(BASE_COLOR).lerp(WAKE_COLOR, 1 - life);
-      const baseLum = tailTaper * 0.35;
-      colors[pi] = tmpColor.r * baseLum;
-      colors[pi + 1] = tmpColor.g * baseLum;
-      colors[pi + 2] = tmpColor.b * baseLum;
+      colors[ci] = tmpColor.r;
+      colors[ci + 1] = tmpColor.g;
+      colors[ci + 2] = tmpColor.b;
+      colors[ci + 3] = tailTaper * 0.52;
 
-      tmpColor.copy(TIP_COLOR).lerp(BASE_COLOR, (1 - life) * 0.65);
-      const tipLum = tailTaper * 0.78;
-      colors[pi + 3] = tmpColor.r * tipLum;
-      colors[pi + 4] = tmpColor.g * tipLum;
-      colors[pi + 5] = tmpColor.b * tipLum;
+      tmpColor.copy(TIP_COLOR).lerp(BASE_COLOR, (1 - life) * 0.55);
+      colors[ci + 4] = tmpColor.r;
+      colors[ci + 5] = tmpColor.g;
+      colors[ci + 6] = tmpColor.b;
+      colors[ci + 7] = tailTaper;
     }
 
     posAttr.needsUpdate = true;
