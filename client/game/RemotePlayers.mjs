@@ -21,6 +21,7 @@ import { gaitFootfall, plannedGait } from './sound/footsteps.mjs';
 import { STEEL_RIPPLE, createSteelSheen } from './steelSheen.mjs';
 import { createSunderBlade } from './sunderBlade.mjs';
 import { VORTEX_BLADES, createVortexBlade } from './vortexBlade.mjs';
+import { createWhirlBlade } from './whirlBlade.mjs';
 import { ULTIMATES, vortexAngle, vortexWindup } from '../../shared/src/ultimates.mjs';
 import { disasterBodyTurn, disasterHolding } from './oneHitCamera.mjs';
 import { DISASTER_CLIPS, whiteFlagDefeat, whiteFlagFoe } from './spellbladeAnimationPlan.mjs';
@@ -584,6 +585,7 @@ export class RemotePlayers {
         shell.steelSheen?.dispose();
         shell.sunderBlade?.dispose();
         shell.vortexBlade?.dispose();
+        shell.whirlBlade?.dispose();
         shell.chivalryLink?.dispose();
         disposeRemoteVisualShell(shell);
         this.rigs.delete(id);
@@ -702,7 +704,10 @@ export class RemotePlayers {
     shell.emblem = player.emblem ?? 'grimoirelee';
     shell.visualInstance?.setEmblem?.(shell.emblem);
     if (!visible || !at?.position) {
-      if (shell.root.visible) shell.vortexBlade?.set(0, nowMs / 1000, { swinging: false });
+      if (shell.root.visible) {
+        shell.vortexBlade?.set(0, nowMs / 1000, { swinging: false });
+        shell.whirlBlade?.reset();
+      }
       shell.root.visible = false;
       return;
     }
@@ -1037,8 +1042,19 @@ export class RemotePlayers {
           d.vortexBladeYaw = (d.vortexBladeYaw ?? measured) + off * Math.min(1, dt * 10);
         }
       }
-      // Badly off balance / dizzy sway never rocks occupants into the 5.4 cm cockpit neighbor corridor
       const inDragOon = Boolean(pb.operatingDragOonId || pb.aboardDragOonId || pb.dragOonTransition);
+      const mountedOther = Boolean(pb.operatingRamId || pb.operatingBallistaId || pb.operatingFightFlightId);
+      const whirlActive = Boolean(pb.alive && !inDragOon && !mountedOther && techniqueAction?.id === 'whirl_wind' && techniqueAction.phase === 'active');
+      const whirlInterrupted = Boolean(!pb.alive || inDragOon || mountedOther || (techniqueAction?.id === 'whirl_wind' && techniqueAction.phase === 'interrupted'));
+      if (whirlActive || shell.whirlBlade) {
+        if (shell.whirlBladeOf !== shell.visualInstance) {
+          shell.whirlBlade?.dispose();
+          shell.whirlBlade = createWhirlBlade(shell.visualInstance, { blade: VORTEX_BLADES.thirdPerson, trailParent: this.scene });
+          shell.whirlBladeOf = shell.visualInstance;
+        }
+        shell.whirlBlade.set(whirlActive, nowMs / 1000, { dt, interrupted: whirlInterrupted });
+      }
+      // Badly off balance / dizzy sway never rocks occupants into the 5.4 cm cockpit neighbor corridor
       const unsteady = inDragOon ? 0 : Math.max(0, ((pb.stagger?.level ?? 0) - 45) / 55);
       const dizzy = inDragOon || !pb.alive ? 0 : Math.max(0, Math.min(1, ((pb.dizzyUntil ?? -Infinity) - serverNow) / ULTIMATES.vortex.dizzySec));
       const phase = (d.swayPhase ??= Math.random() * 6);
@@ -1132,6 +1148,7 @@ export class RemotePlayers {
       shell.steelSheen?.dispose();
       shell.sunderBlade?.dispose();
       shell.vortexBlade?.dispose();
+      shell.whirlBlade?.dispose();
       shell.chivalryLink?.dispose();
       disposeRemoteVisualShell(shell);
     }

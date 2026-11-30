@@ -46,6 +46,7 @@ function handBetween(a, b, t) {
 import { everywhere, onViewLayer } from './viewLayers.mjs';
 import { createSunderBlade } from './sunderBlade.mjs';
 import { VORTEX_BLADES, createVortexBlade } from './vortexBlade.mjs';
+import { createWhirlBlade } from './whirlBlade.mjs';
 import { FP_VORTEX, vortexSpinPose, vortexStartupPose } from './fpVortex.mjs';
 import { ULTIMATES } from '../../shared/src/ultimates.mjs';
 import { LocalSwordChain } from './localSwordChain.mjs';
@@ -1096,6 +1097,18 @@ export class WeaponView {
       }
       const fire = this.vortexHeld?.fire ?? 0;
       this.vortexBlade.set(fire, timeSec, { swinging: Boolean(this.vortexHeld?.swinging), gather: this.vortexHeld?.gather ?? 0, spinning: Boolean(this.vortexHeld?.spinning) });
+      const whirlTech = this.combatPlayer?.alive !== false && this.combatPlayer?.swordTechnique?.id === 'whirl_wind'
+        ? this.combatPlayer.swordTechnique : null;
+      const whirlActive = Boolean(!pose?.mounted && whirlTech?.phase === 'active');
+      const whirlInterrupted = Boolean(whirlTech?.phase === 'interrupted' || this.combatPlayer?.alive === false || pose?.mounted);
+      if (whirlActive || this.whirlBlade) {
+        if (this.whirlBladeOf !== this.productionInstance) {
+          this.whirlBlade?.dispose();
+          this.whirlBlade = createWhirlBlade(this.productionInstance, { blade: VORTEX_BLADES.firstPerson, trailParent: this.group });
+          this.whirlBladeOf = this.productionInstance;
+        }
+        this.whirlBlade.set(whirlActive, timeSec, { dt, interrupted: whirlInterrupted });
+      }
       // dizzy: the view rocks, slowly, and settles (roll only: the aim is where it was)
       const dizzy = this.dizzy ?? 0;
       if (dizzy > 0.01) motion.camera.roll += Math.sin(timeSec * 6.6) * 0.04 * dizzy;
@@ -1359,6 +1372,9 @@ export class WeaponView {
     this.sunderBlade = null;
     this.vortexBlade?.dispose();
     this.vortexBlade = null;
+    this.whirlBlade?.dispose();
+    this.whirlBlade = null;
+    this.whirlBladeOf = null;
     this.assetGeneration += 1;
     if (this.productionInstance) {
       this.productionOffset.remove(this.productionInstance.root);

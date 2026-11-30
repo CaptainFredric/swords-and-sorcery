@@ -46,6 +46,15 @@ export function addDragOonHeat(m, rawDelta, frostTier = 0) {
   return m.heat;
 }
 
+/** Crew exposure starts at insulation failure. Weapon output uses a separate heat range. */
+export function dragOonCrewHeatDps(heat) {
+  const { insulationHeatThreshold, crewDpsMin, crewDpsMax } = DRAG_OON_TUNING.brimming;
+  if (heat < insulationHeatThreshold) return 0;
+  const heatFraction = clamp((heat - insulationHeatThreshold) /
+    (DRAG_OON_TUNING.overpressureHeatMax - insulationHeatThreshold), 0, 1);
+  return crewDpsMin + (crewDpsMax - crewDpsMin) * heatFraction ** 2;
+}
+
 export function addDragOonOverheatPenalty(m, rawDelta) {
   if (!m || !(rawDelta > 0)) return effectiveFuelCapacity(m);
   m.overheatPenalty = clamp(

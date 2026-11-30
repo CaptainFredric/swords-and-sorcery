@@ -11,7 +11,7 @@ import { postureOf } from '../src/body.mjs';
 import { surfaceHeightAt, segmentAabbHit } from '../src/collision.mjs';
 import { applyDamage } from './combat.mjs';
 import { getFleetMachines, getFleetSolids, damageFleetMachine } from './fleetGeometry.mjs';
-import { addDragOonHeat, addDragOonOverheatPenalty, spendDragOonFuel } from './dragOonThermal.mjs';
+import { addDragOonHeat, addDragOonOverheatPenalty, dragOonCrewHeatDps, spendDragOonFuel } from './dragOonThermal.mjs';
 import { addSuppressionZone, createRazeField } from './dragOonFields.mjs';
 import { dragOonCannonRays, dragOonFootprintMetrics } from './dragOonGeometry.mjs';
 import { dragOonOccupantIds, cancelCrewTransitionsForPlayer } from './dragOonCrew.mjs';
@@ -575,12 +575,11 @@ export function stepDragOonSkills(room, m, dt, now, world = room.world) {
     : 1;
 
   // Crew internal thermal trauma above insulation threshold (bypasses hull DoT immunity!).
-  if ((m.heat ?? 0) >= DRAG_OON_TUNING.brimming.insulationHeatThreshold) {
+  const crewDps = dragOonCrewHeatDps(m.heat ?? 0);
+  if (crewDps > 0) {
     m.lastInternalHeatBurnAt ??= now - 0.5;
     if (now - m.lastInternalHeatBurnAt >= 0.5 - 1e-6) {
       m.lastInternalHeatBurnAt = now;
-      const crewDps = DRAG_OON_TUNING.brimming.crewDpsMin +
-        (DRAG_OON_TUNING.brimming.crewDpsMax - DRAG_OON_TUNING.brimming.crewDpsMin) * overFrac;
       const hurt = crewDps * 0.5;
       for (const oid of dragOonOccupantIds(m)) {
         const crewActor = room?.players?.get?.(oid);

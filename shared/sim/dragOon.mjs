@@ -16,6 +16,8 @@ import { beginSiegeWreck, stepSiegeWreck } from './siegeWreck.mjs';
 import { mitigateSiegeSteel, endSiegeSteel } from './siegeSteel.mjs';
 import {
   dragOonFrame,
+  dragOonAimAtPoint,
+  dragOonCannonAngles,
   dragOonSolids,
   dragOonTerrainPose,
   dragOonClear,
@@ -146,19 +148,34 @@ export function stepDragOon(room, m, dt, now, world = room.world) {
   });
   if (m.allAbortResolved || m.health <= 0 || m.mode === 'DESTROYED') return;
 
-  // Pilot aims dual low cannon assemblies independently within ±60° yaw and pitch arc
+  // Pilot aims dual low cannon assemblies independently within ±60° yaw and pitch arc,
+  // converging onto active crosshair siegeTarget when supplied by camera view.
   const pilot = m.operatorId ? room?.players?.get?.(m.operatorId) : null;
   const input = pilot?.alive && (pilot.staggerUntil ?? 0) <= now ? pilot.input ?? {} : {};
   if (!riteActive && pilot?.alive && !m.campFire?.active && !m.flightLikeHell?.active && m.raze?.phase !== 'holding') {
     const yawDiff = Math.atan2(Math.sin((input.yaw ?? m.heading) - m.heading), Math.cos((input.yaw ?? m.heading) - m.heading));
-    const targetCannonYaw = clamp(yawDiff, -DRAG_OON_TUNING.cannonYawMax, DRAG_OON_TUNING.cannonYawMax);
-    const targetCannonPitch = clamp(input.pitch ?? 0, DRAG_OON_TUNING.cannonPitchMin, DRAG_OON_TUNING.cannonPitchMax);
+    const fallback = {
+      yaw: clamp(yawDiff, -DRAG_OON_TUNING.cannonYawMax, DRAG_OON_TUNING.cannonYawMax),
+      pitch: clamp(input.pitch ?? 0, DRAG_OON_TUNING.cannonPitchMin, DRAG_OON_TUNING.cannonPitchMax),
+    };
+    const frame = dragOonFrame(m);
     const oldYaw = m.cannonYaw ?? 0;
     const maxStep = 2.6 * dt;
-    m.cannonYaw = clamp(oldYaw + clamp(targetCannonYaw - oldYaw, -maxStep, maxStep), -DRAG_OON_TUNING.cannonYawMax, DRAG_OON_TUNING.cannonYawMax);
-    m.cannonPitch = clamp((m.cannonPitch ?? 0) + clamp(targetCannonPitch - (m.cannonPitch ?? 0), -maxStep, maxStep), DRAG_OON_TUNING.cannonPitchMin, DRAG_OON_TUNING.cannonPitchMax);
+    const aim = {};
+    for (const [bank, side] of Object.entries(DRAG_OON_GEOMETRY.cannons)) {
+      const wanted = dragOonAimAtPoint(frame, side, input.siegeTarget, fallback);
+      const current = dragOonCannonAngles(m, bank);
+      aim[bank] = {
+        yaw: current.yaw + clamp(wanted.yaw - current.yaw, -maxStep, maxStep),
+        pitch: current.pitch + clamp(wanted.pitch - current.pitch, -maxStep, maxStep),
+      };
+    }
+    m.cannonAim = aim;
+    m.cannonYaw = (aim.left.yaw + aim.right.yaw) * 0.5;
+    m.cannonPitch = (aim.left.pitch + aim.right.pitch) * 0.5;
     m.cannonYawVel = dt > 1e-6 ? (m.cannonYaw - oldYaw) / dt : 0;
   } else {
+    m.cannonAim = null;
     m.cannonYawVel = 0;
   }
 

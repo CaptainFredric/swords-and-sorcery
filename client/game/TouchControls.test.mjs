@@ -2213,3 +2213,108 @@ test('DRAG-OON Passenger touch hides operator weapons/stick, keeps equipped spel
  assert.equal(calls.length, callsBeforeSealed + 1, 'Sheathe in Steel still casts inside sealed Camp Fire');
  controls.dispose();
 });
+
+test('Mounting & leaving DRAG-OON across all roles cleanly restores Dash, Sprint, Technique, Gauntlet, and Weapon controls', () => {
+  const db = {
+    id: 'dg-rest-1', kind: 'dragoon', mode: 'ACTIVE', health: 2200, maxHealth: 2200,
+    fuel: 100, fuelMax: 100, heat: 0, grounded: true,
+    skill: { id: 'flightLikeHell', phase: 'idle', readyAt: 0 },
+    campFire: null, rite: null,
+    riteCommitments: {}, riteStatus: { eligible: false, committedCount: 0, participantCount: 1 },
+  };
+  const basePlayer = {
+    id: 'rest-p', alive: true, spell: 'fireball', spellReadyAt: 0, dashReadyAt: 0,
+    technique: 'whirl_wind', swordTechniqueReadyAt: 0, ultimate: 'sunder', prowess: 40,
+    position: { x: 0, y: 0, z: 0 },
+  };
+  const { controls, input, calls, send } = setup(basePlayer);
+  controls.socket = input.socket;
+  controls.setGauntletButton(true);
+  controls.applyLayout({ onFoot: { dash: { x: 0.14, y: -0.22 } } });
+
+  // 1. Enter DRAG-OON Operator -> hidden controls stay unreachable
+  input.mountedDragOon = true;
+  controls.update({ ...basePlayer, operatingDragOonId: 'dg-rest-1' }, 10, { snapshot: { machines: [db] } });
+  for (const hidden of ['dash', 'sprint', 'gauntlet', 'technique', 'spell']) {
+    assert.equal(controls.buttons[hidden].hidden, true, `Operator hides ${hidden}`);
+  }
+
+  // 2. Exit Operator -> On Foot (Dash/Sprint/Technique/Gauntlet/Spell all restored & Dash fires!)
+  input.mountedDragOon = false;
+  controls.update({ ...basePlayer }, 11, { snapshot: { machines: [db] } });
+  for (const restored of ['attack', 'guard', 'dash', 'jump', 'crouch', 'sprint', 'spell', 'ultimate', 'technique', 'gauntlet', 'siegeView']) {
+    assert.equal(controls.buttons[restored].hidden, false, `Exiting Operator must unhide ${restored}`);
+  }
+  assert.equal(controls.layer.classList.contains('gauntlet-on'), true, 'Gauntlet setting preserved after DRAG-OON exit');
+  assert.equal(controls.buttons.attack.querySelector('span').textContent, 'ATTACK');
+  assert.equal(controls.buttons.guard.querySelector('span').textContent, 'GUARD');
+  assert.equal(controls.buttons.jump.querySelector('span').textContent, 'JUMP');
+  assert.equal(controls.buttons.crouch.querySelector('span').textContent, 'CROUCH');
+  assert.equal(controls.buttons.technique.querySelector('span').textContent, 'WHIRL');
+  assert.equal(controls.buttons.spell.dataset.spell, 'fireball');
+
+  const preDash = calls.length;
+  send('pointerdown', 620, 320, { action: 'dash', pointerId: 951 });
+  send('pointerup', 620, 320, { action: 'dash', pointerId: 951 });
+  assert.ok(calls.slice(preDash).some((c) => c[0] === 'dash'), 'Restored Dash button activates Dash');
+
+  const origTechnique = input.technique.bind(input);
+  const origGauntlet = input.gauntlet.bind(input);
+  const actions = [];
+  input.socket.gauntlet = (...args) => actions.push(['socket.gauntlet', ...args]);
+  input.socket.technique = (...args) => actions.push(['socket.technique', ...args]);
+  input.technique = (active, source) => { actions.push(['technique', active, source]); return origTechnique(active, source); };
+  input.gauntlet = (...args) => { actions.push(['gauntlet', ...args]); return origGauntlet(...args); };
+
+  const preTech = actions.length;
+  send('pointerdown', 610, 320, { action: 'technique', pointerId: 952 });
+  send('pointerup', 610, 320, { action: 'technique', pointerId: 952 });
+  assert.ok(actions.slice(preTech).some((c) => c[0] === 'technique' && c[1] === true), 'Restored Technique button activates Whirl/Riposte');
+
+  const preFist = actions.length;
+  send('pointerdown', 600, 320, { action: 'gauntlet', pointerId: 953 });
+  send('pointerup', 600, 320, { action: 'gauntlet', pointerId: 953 });
+  assert.ok(actions.slice(preFist).some((c) => c[0] === 'gauntlet'), 'Restored Gauntlet button activates Fist');
+
+  // 3. Board as Passenger during SEALED Camp Fire -> then Leave On Foot -> all weapon + movement controls restored!
+  input.aboardDragOon = true;
+  db.campFire = { active: true, sealed: true, flamesActive: true };
+  controls.update({ ...basePlayer, aboardDragOonId: 'dg-rest-1', dragOonStation: 1 }, 12, { snapshot: { machines: [db] } });
+  assert.equal(controls.stickBase.hidden, true);
+  assert.equal(controls.buttons.attack.hidden, true);
+  assert.equal(controls.buttons.spell.querySelector('span').textContent, 'SEALED');
+
+  input.aboardDragOon = false;
+  controls.update({ ...basePlayer }, 13, { snapshot: { machines: [db] } });
+  assert.equal(controls.stickBase.hidden, false, 'Leaving Passenger restores movement joystick');
+  for (const restored of ['attack', 'guard', 'dash', 'jump', 'crouch', 'sprint', 'spell', 'ultimate', 'technique', 'gauntlet']) {
+    assert.equal(controls.buttons[restored].hidden, false, `Leaving Passenger must restore ${restored}`);
+  }
+  assert.notEqual(controls.buttons.spell.querySelector('span').textContent, 'SEALED', 'Leaving sealed Passenger clears SEALED label');
+  assert.equal(controls.buttons.spell.getAttribute('aria-disabled'), 'false');
+
+  const preSpell = calls.length;
+  send('pointerdown', 600, 300, { action: 'spell', pointerId: 954 });
+  send('pointerup', 600, 300, { action: 'spell', pointerId: 954 });
+  assert.ok(calls.slice(preSpell).some((c) => c[0] === 'cast'), 'Restored Spell casts normally on foot');
+
+  // 4. Death while operating DRAG-OON -> Respawn on foot + previewEditMode roundtrip + Practice remount
+  input.mountedDragOon = true;
+  controls.update({ ...basePlayer, operatingDragOonId: 'dg-rest-1' }, 14, { snapshot: { machines: [db] } });
+  input.mountedDragOon = false;
+  controls.update({ ...basePlayer, alive: false, operatingDragOonId: null }, 15, { snapshot: { machines: [db] } });
+  assert.equal(controls.layer.classList.contains('touch-dragoon'), false, 'Death clears touch-dragoon class');
+  controls.update({ ...basePlayer, alive: true, operatingDragOonId: null }, 16, { snapshot: { machines: [db] } });
+  assert.equal(controls.buttons.dash.hidden, false, 'Respawn restores Dash');
+  assert.equal(controls.buttons.sprint.hidden, false, 'Respawn restores Sprint');
+
+  // Direct previewEditMode('dragOon') -> previewEditMode(null) leaves no leaked hidden controls
+  controls.previewEditMode('dragOon');
+  assert.equal(controls.buttons.dash.hidden, true);
+  controls.previewEditMode(null);
+  assert.equal(controls.buttons.dash.hidden, false, 'Exiting previewEditMode restores Dash');
+
+  // Verify Dash custom user layout rule wasn't erased across transitions
+  assert.equal(controls.layouts.onFoot?.dash?.x, 0.14);
+  controls.dispose();
+});

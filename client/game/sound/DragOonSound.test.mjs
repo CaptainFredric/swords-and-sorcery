@@ -188,6 +188,17 @@ test('Brimming starts at a simmer, brightens with heat, softens on venting and r
   assert.ok(boil.cue.fades.length);
 });
 
+test('the residual danger cue starts at the same 105 heat as the crew warning', () => {
+  const { sound, slots } = fixture();
+  const m = machine('oven', { heat: 104.9 });
+  sound.update([m], options(5));
+  assert.ok(!slots(m.id).includes('pressure'));
+  sound.update([{ ...m, heat: 105 }], options(5.1));
+  assert.ok(slots(m.id).includes('pressure'));
+  sound.update([{ ...m, heat: 104.9 }], options(5.2));
+  assert.ok(!slots(m.id).includes('pressure'));
+});
+
 test('component failure uses its location and does not double up the terminal damage cue', () => {
   const { send, shots, tags } = fixture();
   const m = machine();

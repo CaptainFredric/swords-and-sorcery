@@ -78,7 +78,7 @@ export function dragOonDeckView(local, snapshot, now = 0, { bindings = registry.
   const fuelEmptyAvailPct = Math.max(0, 100 - fuelFillPct - fuelDisabledPct);
 
   // 3. Furnace Heat: give 0..100 normal operation 64% of bar width so combat heat stays readable;
-  // allocate right 36% distinctly to 100..220 Brimming overpressure with crew-danger tick at 110.
+  // allocate the right 36% to Brimming overpressure with the crew warning marker.
   const heatVal = clamp(d.heat ?? 0, 0, DRAG_OON_TUNING.overpressureHeatMax);
   const normalSpan = DRAG_OON_TUNING.heatMax; // 100
   const overSpan = DRAG_OON_TUNING.overpressureHeatMax - normalSpan; // 120
@@ -88,7 +88,7 @@ export function dragOonDeckView(local, snapshot, now = 0, { bindings = registry.
   const overFillPct = heatVal > normalSpan ? ((heatVal - normalSpan) / overSpan) * overShare : 0;
   const crewDangerTickPct = normalShare + ((DRAG_OON_TUNING.crew.dangerHeatThreshold - normalSpan) / overSpan) * overShare;
   const overheated = heatVal > normalSpan || (d.overheatPenalty ?? 0) > 0.5;
-  const heatDanger = heatVal > DRAG_OON_TUNING.crew.dangerHeatThreshold;
+  const heatDanger = heatVal >= DRAG_OON_TUNING.crew.dangerHeatThreshold;
 
   // 4. 5-Position Spatial Crew + Rite Reuse
   const tiers = d.infusions?.tiers ?? {};
@@ -554,8 +554,8 @@ export function dragOonHudView(local, snapshot, now, { bindings = registry.defau
       statusParts.push('HATCHES SEALED · EXTERNAL CASTS LOCKED');
     } else {
       statusParts.push(`FUEL ${Math.round(d.fuel ?? 0)}/${Math.round(d.effectiveFuelMax ?? DRAG_OON_TUNING.fuelMax)}`);
-      if ((d.heat ?? 0) > DRAG_OON_TUNING.crew.dangerHeatThreshold) statusParts.push('OVERPRESSURE DANGER');
     }
+    if ((d.heat ?? 0) >= DRAG_OON_TUNING.crew.dangerHeatThreshold) statusParts.push('OVERPRESSURE DANGER');
     if (d.rite?.active) {
       statusParts.push('RITE ASCENDING');
     } else if (d.riteStatus?.eligible) {
@@ -579,7 +579,7 @@ export function dragOonHudView(local, snapshot, now, { bindings = registry.defau
     })
     .filter(Boolean);
   const statusParts = [`FUEL ${Math.round(d.fuel ?? 0)}/${fuelCap}`];
-  if (heatVal > DRAG_OON_TUNING.crew.dangerHeatThreshold) statusParts.push('OVERPRESSURE DANGER');
+  if ((d.heat ?? 0) >= DRAG_OON_TUNING.crew.dangerHeatThreshold) statusParts.push('OVERPRESSURE DANGER');
   else statusParts.push(`HEAT ${heatVal}`);
   if (tierParts.length > 0) statusParts.push(`INFUSED: ${tierParts.join(' · ')}`);
   if (d.rite?.active) {

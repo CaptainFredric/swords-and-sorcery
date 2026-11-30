@@ -8,6 +8,8 @@ import { SIEGE_SKILL_OPTIONS, normalizeSiegeLoadout } from '../src/siegeLoadout.
 import { stepRoom, applyDamage, tryCastSpell } from './combat.mjs';
 import { serializeSnapshot, applyRoomCommand } from './wire.mjs';
 import { createDragOon, damageDragOon, triggerAllAbortDestruction } from './dragOon.mjs';
+import { dragOonCannonRays } from './dragOonGeometry.mjs';
+import { resolveDragOonLandingImpact } from './dragOonAbilities.mjs';
 import { stepDragOonSkills } from './dragOonSkills.mjs';
 import { beginSiegeSteel, stepSiegeSteel } from './siegeSteel.mjs';
 import { STEEL, STEEL_DAMAGE_RANGES } from '../src/steel.mjs';
@@ -63,6 +65,142 @@ function advance(room, seconds, dt = 1 / 60, startNow = 10) {
   }
   return t;
 }
+
+test('both authoritative cannon banks converge on one crosshair point within their stops', () => {
+  const room = makeRoom(GAME_MODES.FFA);
+  const pilot = addActor(room, 'gunner', { team: TEAMS.ATTACKERS });
+  const m = createDragOon({ id: 'targeted-gunner', x: 0, z: 0, team: TEAMS.ATTACKERS });
+  room.addMachine(m);
+  assignDragOonCrewInstant(room, m, pilot, { role: 'operator', now: 1 });
+  const target = { x: 0.6, y: 1.35, z: -9 };
+  applyRoomCommand(room, pilot, { type: 'input', yaw: 0, pitch: 0, siegeTarget: target }, 2);
+  const at = advance(room, 0.65, 1 / 60, 2);
+  const snap = serializeSnapshot(room, at).machines.find(machine => machine.id === m.id);
+  const rays = dragOonCannonRays(snap);
+  for (const [first, second] of [[rays[0], rays[1]], [rays[2], rays[3]]]) {
+    const delta = ['x','y','z'].map(k => target[k] - (first.origin[k] + second.origin[k]) / 2);
+    const along = delta.reduce((v, n, i) => v + n * first.direction[['x','y','z'][i]], 0);
+    const miss = Math.hypot(...delta.map((n, i) => n - along * first.direction[['x','y','z'][i]]));
+    assert.ok(miss < 0.04, `bank misses crosshair point by ${miss}m`);
+  }
+  applyRoomCommand(room, pilot, { type: 'input', yaw: 0, pitch: 0, siegeTarget: { x: 20, y: 35, z: -3 } }, at);
+  advance(room, 0.8, 1 / 60, at);
+  for (const bank of Object.values(m.cannonAim)) {
+    assert.ok(Math.abs(bank.yaw) <= DRAG_OON_TUNING.cannonYawMax);
+    assert.ok(bank.pitch <= DRAG_OON_TUNING.cannonPitchMax);
+  }
+});
+
+test('landing force expands the actual damage footprint and Full Steel splits ground all around', () => {
+  const land = (speed, steel = 0) => {
+    const room = makeRoom(GAME_MODES.FFA);
+    const pilot = addActor(room, 'landing-pilot', { team: TEAMS.ATTACKERS });
+    const near = addActor(room, 'near', { x: 4, team: TEAMS.DEFENDERS });
+    const far = addActor(room, 'far', { x: 7.3, team: TEAMS.DEFENDERS });
+    const edge = addActor(room, 'edge', { x: 10, team: TEAMS.DEFENDERS });
+    const m = createDragOon({ id: 'impact-test', x: 0, z: 0, team: TEAMS.ATTACKERS });
+    room.addMachine(m);
+    assignDragOonCrewInstant(room, m, pilot, { role: 'operator', now: 1 });
+    m.infusions.tiers.steel = steel;
+    const impact = resolveDragOonLandingImpact(room, m, speed, { x: 0, y: 0, z: 0 }, 2);
+    const amount = victim => room.events.find(e => e.victimId === victim.id && e.source === 'dragoon-landing-slam')?.amount ?? 0;
+    return { impact, near: amount(near), far: amount(far), edge: amount(edge), fissures: room.ruptures?.[0]?.fissures ?? [] };
+  };
+  const light = land(8);
+  const hard = land(20);
+  assert.equal(light.far, 0, 'light landing does not reach the distant knight');
+  assert.ok(hard.near > hard.far && hard.far > light.far, 'hard landing reaches farther with damage falloff');
+  assert.equal(hard.edge, 0);
+  assert.ok(hard.impact.shockwave.width > light.impact.shockwave.width);
+  assert.ok(hard.impact.shockwave.length > hard.impact.shockwave.width);
+  assert.equal(land(2).impact.shockwave, null);
+  const steel = land(20, 2);
+  assert.equal(steel.fissures.length, 8);
+  for (const k of ['x', 'z']) {
+    assert.ok(steel.fissures.some(f => f.dir[k] > 0.9));
+    assert.ok(steel.fissures.some(f => f.dir[k] < -0.9));
+  }
+});
+
+function brimmingCrew(spells = ['gale', 'gale', 'line_of_conduct', 'line_of_conduct']) {
+  const room = makeRoom(GAME_MODES.FFA);
+  const operator = addActor(room, 'thermal-op', { team: TEAMS.ATTACKERS });
+  const passengers = spells.map((spell, i) => addActor(room, `thermal-pax-${i}`, { spell, team: TEAMS.ATTACKERS }));
+  const crew = [operator, ...passengers];
+  const machine = createDragOon({ id: 'thermal-machine', x: 0, z: 0, team: TEAMS.ATTACKERS,
+    skill: { id: 'brimmingWithPotential', phase: 'idle', readyAt: 0 } });
+  room.addMachine(machine);
+  assert.equal(assignDragOonCrewInstant(room, machine, operator, { role: 'operator', now: 1 }), true);
+  passengers.forEach((passenger, i) => {
+    assert.equal(assignDragOonCrewInstant(room, machine, passenger, { role: 'passenger', station: i, now: 1 }), true);
+  });
+  passengers[0].steel = { calledAt: 1, fullUntil: 120, fadeUntil: 125, damagedAt: -Infinity };
+  return { room, operator, crew, machine };
+}
+
+test('crew heat has an independent quadratic curve, inclusive threshold, and half-second cadence', () => {
+  for (const [heat, halfSecondHurt] of [[109.99, 0], [110, 0.25], [165, 0.9375], [220, 3]]) {
+    const { room, crew, machine } = brimmingCrew();
+    machine.heat = heat;
+    stepDragOonSkills(room, machine, 1 / 60, 2, room.world);
+    stepDragOonSkills(room, machine, 1 / 60, 2.49, room.world);
+    for (const actor of crew) assert.ok(Math.abs(actor.health - (100 - halfSecondHurt)) < 1e-6, `${heat} heat: ${actor.health} HP`);
+    stepDragOonSkills(room, machine, 1 / 60, 2.5, room.world);
+    for (const actor of crew) assert.ok(Math.abs(actor.health - (100 - 2 * halfSecondHurt)) < 1e-6);
+    assert.ok(Math.abs(machine.brimmingBonusMult - (1 + 0.65 * (heat - 100) / 120)) < 1e-6);
+  }
+});
+
+test('sustained Brimming and corrective actions produce survivable crew outcomes with measured health', t => {
+  const fullFire = ['fireball', 'fireball', 'gale', 'line_of_conduct'];
+  const fullFrost = ['frostfire', 'frostfire', 'gale', 'line_of_conduct'];
+  const experiences = [
+    { name: 'Hold Brimming', expectDeath: true },
+    { name: 'Deactivate and cool', stop: true },
+    { name: 'Deactivate and vent', stop: true, vent: true },
+    { name: 'Full Fire, deactivate only', spells: fullFire, stop: true, expectDeath: true },
+    { name: 'Full Fire, deactivate and vent', spells: fullFire, stop: true, vent: true },
+    { name: 'Full Frost, deactivate and cool', spells: fullFrost, stop: true },
+  ];
+  for (const scenario of experiences) {
+    const { room, crew, machine, operator } = brimmingCrew(scenario.spells);
+    const dt = 1 / 60;
+    let tick = 0;
+    const now = () => 2 + tick * dt;
+    const step = () => {
+      tick++;
+      stepRoom(room, dt, now(), room.world);
+    };
+    const stats = () => ({ sec: +(tick * dt).toFixed(2), heat: +machine.heat.toFixed(2), hp: crew.map(p => +p.health.toFixed(2)) });
+    assert.deepEqual(applyRoomCommand(room, operator, { type: 'siegeSkill', down: true }, now()), {});
+    while (machine.heat < 220 && tick < 1800) step();
+    assert.equal(machine.heat, 220);
+    assert.equal(machine.retainedOverpressureHeat, scenario.spells === fullFire);
+    assert.ok(crew.every(p => p.alive), scenario.name);
+    const peak = stats();
+    if (scenario.stop) {
+      assert.deepEqual(applyRoomCommand(room, operator, { type: 'siegeSkill', down: true }, now()), {});
+      assert.equal(machine.brimming.active, false);
+    }
+    let vented = null;
+    if (scenario.vent) {
+      assert.deepEqual(applyRoomCommand(room, operator, { type: 'dragOonSteam' }, now()), {});
+      assert.equal(machine.heat, 172);
+      vented = stats();
+    }
+    const peakTick = tick;
+    const recoverySamples = [];
+    while (machine.heat >= 110 && crew.every(p => p.alive) && tick - peakTick < 3600) {
+      step();
+      if ((tick - peakTick) % 300 === 0) recoverySamples.push(stats());
+    }
+    const end = stats();
+    t.diagnostic(JSON.stringify({ scenario: scenario.name, peak, vented, recoverySamples, end, elapsedAfterPeak: +((tick - peakTick) * dt).toFixed(2) }));
+    assert.equal(crew.every(p => !p.alive), Boolean(scenario.expectDeath), scenario.name);
+    if (!scenario.expectDeath) assert.ok(machine.heat < 110 && crew.every(p => p.health > 0), scenario.name);
+    assert.ok(end.hp.every(hp => hp === end.hp[0]), 'all occupants take the same damage, including personal Steel');
+  }
+});
 
 test('Practice build/dismantle and zero-radius 8-wheel pivot-in-place kinematics', () => {
   const room = makeRoom(GAME_MODES.PRACTICE);

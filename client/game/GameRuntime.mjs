@@ -546,7 +546,16 @@ export class GameRuntime {
         return;
       }
       if (['siegeView','siegeZoom'].includes(action) && pressed && this.localAuth?.alive && (this.localAuth?.operatingBallistaId||this.localAuth?.operatingRamId||this.localAuth?.operatingFightFlightId||this.localAuth?.operatingDragOonId||this.localAuth?.aboardDragOonId)) {
-        if(this.localAuth?.operatingRamId||this.localAuth?.operatingFightFlightId||this.localAuth?.operatingDragOonId||this.localAuth?.aboardDragOonId){if(action==='siegeView')this.siegeView=this.siegeView==='third'?'sight':'third';return;}
+        if (this.localAuth?.operatingDragOonId) {
+          if (action === 'siegeView') {
+            this.siegeView = this.siegeView === 'third' ? 'sight'
+              : this.siegeView === 'sight' ? 'cockpit' : 'third';
+            const label = this.siegeView === 'sight' ? 'GUNNER VIEW' : this.siegeView === 'cockpit' ? 'COCKPIT VIEW' : 'THIRD PERSON';
+            this.hud.flashText?.(label, '', 650);
+          }
+          return;
+        }
+        if(this.localAuth?.operatingRamId||this.localAuth?.operatingFightFlightId||this.localAuth?.aboardDragOonId){if(action==='siegeView')this.siegeView=this.siegeView==='third'?'sight':'third';return;}
         const next=biByeViewAction({view:this.siegeView,returnView:this.siegeReturnView},action==='siegeZoom'?'zoom':'tap');
         this.siegeView=next.view;this.siegeReturnView=next.returnView;
       }
@@ -2266,7 +2275,7 @@ export class GameRuntime {
           const gale = Boolean(player?.spell === 'gale');
           const lift = Boolean(player?.swordTechnique?.galeLift || (gale && player?.grounded === false));
           this.#play(whirlSpinRecipe(Math.random, { revolution: 0, gale }), mine ? null : at, mine ? 1 : 0.85);
-          if (at) this.effects.whirlVfx(at, player?.yaw ?? 0, { galeLift: lift });
+          if (at && lift) this.effects.whirlGaleLift(at, player?.yaw ?? 0);
           this.#sayMoments(this.moments.whirlStarted(event.playerId), event.at);
         }
       }
@@ -3993,6 +4002,22 @@ export class GameRuntime {
       return {...wanted,siegeTarget:this.flightSiegeTarget,
         viewFov:this.camera.fov,viewAspect:this.camera.aspect,mounted:true};
     }
+    if (this.localAuth?.operatingDragOonId) {
+      const origin = this.siegeCamera?.position ?? this.camera.position;
+      const forward = aimVector(wanted.yaw, wanted.pitch);
+      const originVector = [origin.x, origin.y, origin.z];
+      const groundAt = (x, z, y) => surfaceHeightAt(x, z, y, this.activeWorld);
+      const distance = Math.max(2.2, reticleDistance(originVector, forward, {
+        reach: this.#reach, groundAt, bodies: this.remotePlayers.bodies(),
+      }, { aimReach: 28, bodyRadius: 0.45 }));
+      const siegeTarget = {
+        x: origin.x + forward[0] * distance,
+        y: origin.y + forward[1] * distance,
+        z: origin.z + forward[2] * distance,
+      };
+      this.input.siegeTarget = siegeTarget;
+      return { ...wanted, siegeTarget, mounted: true };
+    }
     const b=this.latestSnapshot?.bibyeBallista;
     if(this.localAuth?.operatingRamId)return {...wanted,mounted:true};
     if(!this.localAuth?.operatingBallistaId||!b||b.mode==='DESTROYED'){
@@ -4136,32 +4161,38 @@ export class GameRuntime {
     let ramOrbit=null;
     if (mounted) {
       const locator = (ram||drag)?null:bRenderer?.getMountedCameraPosition?.(this.siegeView, target);
-      if(drag){
+      if (!drag) {
+        this.dragOonCamState = null;
+        this.dragOonCamDist = null;
+      }
+      if (drag) {
         const isPax = Boolean(this.localAuth?.aboardDragOonId);
         const role = isPax ? 'passenger' : 'operator';
         const station = this.localAuth?.dragOonStation ?? 0;
         const airborne = Boolean(!b.grounded || b.flightLikeHell?.active || b.rite?.active);
-        const sightPose = this.siegeView === 'sight'
-          ? bRenderer?.getMountedCameraPose?.('sight', { role, station, airborne })
+        const sightPose = (this.siegeView === 'sight' || (!isPax && this.siegeView === 'cockpit'))
+          ? bRenderer?.getMountedCameraPose?.(this.siegeView, { role, station, airborne })
           : null;
-        const paxPose = this.siegeView !== 'sight' && isPax
+        const paxPose = this.siegeView === 'third' && isPax
           ? bRenderer?.getMountedCameraPose?.('third', { role: 'passenger', station, airborne })
           : null;
+        this.dragOonCamState ??= { airBlend: airborne ? 1 : 0, riteBlend: b.rite?.active ? 1 : 0 };
         const camRes = dragOonCameraTarget({
           reach: this.#reach,
           machine: b,
-          view: this.siegeView,
+          view: (isPax && this.siegeView === 'cockpit') ? 'third' : this.siegeView,
           role,
           sightPose,
           paxPose,
           yaw: this.input.yaw,
           pitch: this.input.pitch,
           previousDist: this.dragOonCamDist ?? null,
+          camState: this.dragOonCamState,
           dt,
         });
-        this.dragOonCamDist = camRes.dist;
+        this.dragOonCamDist = camRes.view === 'third' && !isPax ? camRes.dist : null;
         target.set(...camRes.position);
-      }else if(ram){
+      } else if (ram) {
         if(this.siegeView==='third'){const anchor=boxWorld(soFistFrame(b),[0,1.45,0]);ramOrbit=ramCameraOrbit(anchor,this.input.yaw,this.input.pitch);target.set(...clip(this.#reach,anchor,ramOrbit.position,.25));}
         else {
           const sight = bRenderer?.authoredElevation ? ramSightPoint(b) : SO_FIST_STATION.sight;
@@ -4200,7 +4231,10 @@ export class GameRuntime {
       this.ramCameraAnchor=null;this.siegeCamera.position.lerp(target, blend);
       // Clip the interpolated camera too: a safe destination alone does not
       // make the path between two safe views passable through scenery.
-      if(mounted&&this.clearBlend>0){
+      if (mounted && drag) {
+        const anchor = [b.x ?? b.position.x, (b.y ?? b.position.y) + 1.55, b.z ?? b.position.z];
+        this.siegeCamera.position.fromArray(clip(this.#reach, anchor, this.siegeCamera.position.toArray(), 0.24));
+      } else if(mounted&&this.clearBlend>0){
         const anchor=boxWorld(biByeRootFrame({...b,...b.position}),[0,1.45,-1.88]);
         this.siegeCamera.position.fromArray(clip(this.#reach,anchor,this.siegeCamera.position.toArray(),.18));
       }
@@ -4600,7 +4634,7 @@ export class GameRuntime {
           pitch: mounted ? 0 : this.input.pitch,
       }, serverNow, nowMs, dt, outside && (!mounted || isOperatingFlight || Boolean(this.localAuth?.operatingDragOonId || this.localAuth?.aboardDragOonId) || (this.siegeView === 'third' && this.siegeCamera?.position.distanceTo(this.camera.position) > 1.2)) || this.socket.inspectionAvailable&&(this.inspectionFree||this.inspectionSplit));
       if (this.remotePlayers.self?.setCockpitHeadHidden) {
-        const isFirstPersonDragOp = Boolean(this.localAuth?.operatingDragOonId && this.siegeView === 'sight');
+        const isFirstPersonDragOp = Boolean(this.localAuth?.operatingDragOonId && (this.siegeView === 'sight' || this.siegeView === 'cockpit'));
         this.remotePlayers.self.setCockpitHeadHidden(isFpFlight || isFirstPersonDragOp);
       }
       this.flightRenderer?.setFirstPerson?.(isFpFlight);
@@ -4625,18 +4659,18 @@ export class GameRuntime {
     }
     this.ownWhirlTurn = ownTurn;
     this.#showAfflictions(dt);
-    // Whirl Like the Wind continuous presentation: white crescents + light green gale ascent
+    // The sword ribbon follows the blade. Keep Gale ascent as a separate effect.
     const whirlPlayers = this.latestSnapshot?.players ?? [];
     for (const p of whirlPlayers) {
       if (p.swordTechnique?.id === 'whirl_wind' && p.swordTechnique.phase === 'active') {
+        const lift = p.swordTechnique.galeLift || (p.spell === 'gale' && p.grounded === false);
+        if (!lift) continue;
         const at = this.#bodyPosition(p.id);
-        const gale = p.spell === 'gale';
-        const lift = Boolean(p.swordTechnique.galeLift || (gale && p.grounded === false));
         const key = `whirl:${p.id}`;
         const last = this.lastWhirlVfxAt?.get(key) ?? 0;
         if (timeSec - last >= 0.15) {
           (this.lastWhirlVfxAt ??= new Map()).set(key, timeSec);
-          if (at) this.effects.whirlVfx(at, p.yaw ?? 0, { galeLift: lift, count: 5 });
+          if (at) this.effects.whirlGaleLift(at, p.yaw ?? 0);
         }
       }
     }
