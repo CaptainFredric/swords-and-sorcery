@@ -73,8 +73,9 @@ try{
  await tap('#siege-story-details summary');
  assert.equal(await evaluate("document.querySelector('#siege-story-details').open"),true);
  const armoryParagraphs=await evaluate("[...document.querySelectorAll('#siege-story-content p')].map(p=>p.textContent)");
- assert.equal(armoryParagraphs.length,25);
- assert.equal(armoryParagraphs[12],'Not anymore.');
+ assert.equal(armoryParagraphs.length,24);
+ assert.equal(armoryParagraphs[11],'Not anymore.');
+ assert.equal(armoryParagraphs[15],"They'll likely be overwhelmed by your gratitude.");
  assert.equal(armoryParagraphs[17],'But for now...');
  assert.equal(armoryParagraphs.at(-1),"There won't be any leftovers.");
  await until(()=>evaluate("window.__ssMenu?.siegeWorkshop?.getActiveModelStatus().firstFrameReady"),'authored DRAG-OON visible for capture');
@@ -162,7 +163,7 @@ try{
  await send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});
  await sleep(350);
  record.mobile=[];
- for(const [machine,title,paragraphs] of [['fight-and-flight','FIGHT-AND-FLIGHT',9],['drag-oon','DRAG-OON',25]]){
+ for(const [machine,title,paragraphs] of [['fight-and-flight','FIGHT-AND-FLIGHT',9],['drag-oon','DRAG-OON',24]]){
   await evaluate(`(() => {
    const select=document.querySelector('#practice-siege-type');
    select.value=${JSON.stringify(machine)};

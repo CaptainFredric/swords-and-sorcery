@@ -179,15 +179,13 @@ So what should a Spellblade and his friends do to ensure they are able to bring 
 
 Well, for starters, one will likely need plates. Heavily armored, enclosed plating that surrounds and protects you from constructive criticism about your intentions.
 
-Then, well, you will likely need to bring the open flames yourself. They are hardly going to roast themselves now, are they? Aim at them what they are missing out on.
+Then, well, you will likely need to bring the open flames yourself. They are hardly going to roast themselves now, are they?
 
-Oh wait, what about potholes? Or barbed wire, bridges, moats, traps...
+Oh wait, what about potholes? Or barricades, bridges, moats, traps...
 
 Well. You know they mean no ill will. You will get over it. Literally! Have a blast right over those obstacles, and land with a crushing reminder that you will not be late!
 
-No potholes will obstruct you from the potluck.
-
-All of this, now, may seem to accumulate excessive pressure upon our Spellblade. He has been dispensing burning praise, has had too much on his plate (or has dropped a few plates?), and has been trying not to leap toward excessive conclusions.
+By now, our Spellblade may be under a lot of pressure. He's been dispensing burning praise, has had too much on his plate, and has been trying not to leap to conclusions.
 
 Perhaps... perhaps it is time to let some steam out as well.
 
@@ -197,19 +195,19 @@ You were under a lot of pressure!
 
 Not anymore.
 
-Perhaps during this, you could afford to hunker down and move all of your cooking utensils inside for now. Start a campfire! Finally commit to those repairs you have been working on!
+Perhaps during this, you could afford to hunker down and move all of your cooking utensils inside for now. Start a campfire and finally get to those repairs without having to step outside!
 
 Though the oven can become quite hot, and teaches anyone who stays too close to you without waiting their turn a stern lesson!
 
-And if you happen to be way above that sort of matter, well. Dump the flames downward! Leave some for the rest of them! When they find out the sheer quantity of fire you're putting down, they likely won't handle your gratitude for long.
+And if you happen to be way above that sort of matter, well. Dump the flames downward! Leave some for the rest of them!
+
+They'll likely be overwhelmed by your gratitude.
 
 Rise higher and higher! When you're out of fuel, crash back down to simmer down to your heart's content.
 
 But for now...
 
 The Spellblade and his companions have finally arrived, and they are here to spread their warm feelings to everyone and everything involved!
-
-And there's no stopping them!
 
 And... depending on the ingredients you and your comrades bring... you can create the bestest feast ever!
 

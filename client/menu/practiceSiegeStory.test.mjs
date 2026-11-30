@@ -37,17 +37,23 @@ test('DRAG-OON Practice lore uses the complete Armory story with standalone comi
  assert.ok(copy.preview.length<150);
 
  const paragraphs=practiceSiegeParagraphs(copy.line).map(tokens=>tokens.map(t=>t.text).join(''));
- assert.equal(paragraphs.length,25);
+ assert.equal(paragraphs.length,24);
  assert.match(paragraphs[0],/^A Spellblade tends to get tired of seeing leftovers/);
  assert.match(paragraphs[2],/un-fair share/);
  assert.match(paragraphs[3],/constructive criticism/);
- assert.match(paragraphs[8],/burning praise/);
- assert.equal(paragraphs[12],'Not anymore.');
+ assert.equal(paragraphs[4],'Then, well, you will likely need to bring the open flames yourself. They are hardly going to roast themselves now, are they?');
+ assert.equal(paragraphs[5],'Oh wait, what about potholes? Or barricades, bridges, moats, traps...');
+ assert.equal(paragraphs[7],"By now, our Spellblade may be under a lot of pressure. He's been dispensing burning praise, has had too much on his plate, and has been trying not to leap to conclusions.");
+ assert.equal(paragraphs[11],'Not anymore.');
+ assert.match(paragraphs[12],/campfire and finally get to those repairs without having to step outside!/);
+ assert.equal(paragraphs[15],"They'll likely be overwhelmed by your gratitude.");
  assert.equal(paragraphs[17],'But for now...');
- assert.match(paragraphs[20],/bestest feast ever/);
- assert.equal(paragraphs[22],'To commemorate the ascension, no one can step foot in that area for a long time after.');
- assert.match(paragraphs[23],/well-done/);
- assert.equal(paragraphs[24],"There won't be any leftovers.");
+ assert.match(paragraphs[19],/bestest feast ever/);
+ assert.equal(paragraphs[20],'No one in a wide area will ever need to eat again.');
+ assert.equal(paragraphs[21],'To commemorate the ascension, no one can step foot in that area for a long time after.');
+ assert.match(paragraphs[22],/well-done/);
+ assert.equal(paragraphs[23],"There won't be any leftovers.");
+ assert.doesNotMatch(copy.line,/No potholes will obstruct|there.s no stopping them|dropped a few plates/);
 });
 test('Practise lore paragraph tokenizer preserves punctuation without treating its contents as HTML',()=>{
  assert.deepEqual(practiceSiegeParagraphs('A *bold* choice.\n\nMore words.'),[
