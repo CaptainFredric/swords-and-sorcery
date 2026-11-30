@@ -4161,7 +4161,11 @@ export class GameRuntime {
     let ramOrbit=null;
     if (mounted) {
       const locator = (ram||drag)?null:bRenderer?.getMountedCameraPosition?.(this.siegeView, target);
-      if(drag){
+      if (!drag) {
+        this.dragOonCamState = null;
+        this.dragOonCamDist = null;
+      }
+      if (drag) {
         const isPax = Boolean(this.localAuth?.aboardDragOonId);
         const role = isPax ? 'passenger' : 'operator';
         const station = this.localAuth?.dragOonStation ?? 0;
@@ -4188,11 +4192,7 @@ export class GameRuntime {
         });
         this.dragOonCamDist = camRes.dist;
         target.set(...camRes.position);
-      }else{
-        this.dragOonCamState = null;
-        this.dragOonCamDist = null;
-      }
-      if(!drag&&ram){
+      } else if (ram) {
         if(this.siegeView==='third'){const anchor=boxWorld(soFistFrame(b),[0,1.45,0]);ramOrbit=ramCameraOrbit(anchor,this.input.yaw,this.input.pitch);target.set(...clip(this.#reach,anchor,ramOrbit.position,.25));}
         else {
           const sight = bRenderer?.authoredElevation ? ramSightPoint(b) : SO_FIST_STATION.sight;
