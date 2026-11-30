@@ -34,6 +34,8 @@
 //     (the breastplate's black side panels, where they turn to the side under the arms, in the plastron's steel)
 //   node scripts/transplant-spellblade-clips.mjs --add-aventail [--apply]
 //     (a gorget round the neck, hung inside the helmet and the face plate into the scarf: the collar's shards closed)
+//   node scripts/transplant-spellblade-clips.mjs --flat-plume [--apply]   and   --cap-crest [--apply]
+//     (the helmet's red plume blocks one flat red, no slits; the crest's slot closed under it, no cracks)
 //   node scripts/transplant-spellblade-clips.mjs --repaint-side-panels [--apply]
 //     (the breastplate's flanks belt to armhole, by their place round the trunk, in the plastron's steel)
 //   node scripts/transplant-spellblade-clips.mjs --close-sides [--apply]
@@ -1002,6 +1004,89 @@ function addAventail(baseFile, spec = AVENTAIL) {
   return { data: out.data, before: sha(base.raw), after: sha(out.data), bytes: out.data.length, clips: result.clips,
     report: [...result.report, ...out.report, { rows: heights.length, columns: N, radius: [Math.min(...R.flat()), Math.max(...R.flat())].map((x) => +x.toFixed(3)) }] };
 }
+// The plume, one red. The helmet's own red blocks (the plume's base, on the shell) sample their colour from islands of
+// the atlas cut close against its bronze and steel, so their faces showed thin bright slits along the islands' edges,
+// across the red, close to and from the follow camera behind. Each face of the shell painted the plume's red (more
+// than half the texels it covers, `faces`, read from main's shell) is given one flat red texel of the same atlas, with
+// its own vertices so the colour does not bleed into the steel beside it.
+const FLAT_PLUME = Object.freeze({ mesh: 'HelmetShell', faces: 'tools/blender/characters/spellblade/helmet/plume.json', texel: Object.freeze([0.3516, 0.2051]) });
+// The crest's slot closed. The crest was cut out of the shell, so the shell has a slot under it whose edge and the
+// crest's base edge nearly coincide; where they part by a millimetre or two the helmet's dark inside showed through as
+// thin black cracks along the crest, from the follow camera and the Armory's. A cap closes the crest from below: its
+// base loop carried `out` beyond itself (square to the crest, about its middle) and `under` into the head (toward its
+// middle, `centre` above the head joint), so it lies just under the shell past the slot's edge, in the plume's flat red,
+// drawn with the shell (one draw).
+const CAP_CREST = Object.freeze({ mesh: 'Crest', into: 'HelmetShell', out: 0.006, under: 0.004, centre: 0.1, texel: Object.freeze([0.3516, 0.2051]) });
+function flatPlume(baseFile, spec = FLAT_PLUME) {
+  const base = glb(baseFile), doc = structuredClone(base.doc), bin0 = base.bin;
+  const SIZE = { 5121: 1, 5123: 2, 5125: 4, 5126: 4 }, COUNT = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
+  const read = (index) => { const a = doc.accessors[index], v = doc.bufferViews[a.bufferView], n = COUNT[a.type], size = SIZE[a.componentType];
+    const o = (v.byteOffset ?? 0) + (a.byteOffset ?? 0), stride = v.byteStride ?? n * size;
+    return Array.from({ length: a.count }, (_, i) => Array.from({ length: n }, (_, c) => { const at = o + i * stride + c * size;
+      return a.componentType === 5126 ? bin0.readFloatLE(at) : size === 4 ? bin0.readUInt32LE(at) : size === 2 ? bin0.readUInt16LE(at) : bin0.readUInt8(at); })); };
+  const list = JSON.parse(readFileSync(resolve(spec.faces), 'utf8'));
+  const mesh = doc.meshes.find((m) => m.name === spec.mesh), prim = mesh.primitives[0], A = prim.attributes;
+  const P = read(A.POSITION), N = read(A.NORMAL), T = read(A.TEXCOORD_0), J = read(A.JOINTS_0), W = read(A.WEIGHTS_0), I = read(prim.indices).map((r) => r[0]);
+  if (I.length / 3 !== list.count) throw Error(`The ${spec.mesh} is not the one ${spec.faces} was classified on`);
+  const weights = doc.accessors[A.WEIGHTS_0];
+  for (const f of list.red) for (let k = 0; k < 3; k += 1) { const v = I[3 * f + k]; I[3 * f + k] = P.length; P.push(P[v]); N.push(N[v]); T.push([...spec.texel]); J.push(J[v]); W.push(W[v]); }
+  let bin = Buffer.from(bin0.subarray(0, doc.buffers[0].byteLength));
+  const append = (data, target) => { bin = Buffer.concat([bin, Buffer.alloc(align(bin.length) - bin.length)]);
+    doc.bufferViews.push({ buffer: 0, byteOffset: bin.length, byteLength: data.length, target }); bin = Buffer.concat([bin, data]); return doc.bufferViews.length - 1; };
+  const put = (rows, Ctor, componentType, type, extra = {}) => { const arr = new Ctor(rows.flat());
+    return doc.accessors.push({ bufferView: append(Buffer.from(arr.buffer), extra.target ?? 34962), componentType, count: rows.length, type, ...extra.more }) - 1; };
+  const lo = [0, 1, 2].map((c) => Math.min(...P.map((q) => q[c]))), hi = [0, 1, 2].map((c) => Math.max(...P.map((q) => q[c])));
+  A.POSITION = put(P, Float32Array, 5126, 'VEC3', { more: { min: lo, max: hi } });
+  A.NORMAL = put(N, Float32Array, 5126, 'VEC3');
+  A.TEXCOORD_0 = put(T, Float32Array, 5126, 'VEC2');
+  A.JOINTS_0 = put(J, Uint8Array, 5121, 'VEC4');
+  // (the weights as they were stored: bytes or floats)
+  A.WEIGHTS_0 = weights.componentType === 5126 ? put(W, Float32Array, 5126, 'VEC4') : put(W, weights.componentType === 5123 ? Uint16Array : Uint8Array, weights.componentType, 'VEC4', { more: { normalized: true } });
+  prim.indices = put(I.map((i) => [i]), P.length > 65535 ? Uint32Array : Uint16Array, P.length > 65535 ? 5125 : 5123, 'SCALAR', { target: 34963 });
+  const data = encode(doc, compact(doc, Buffer.concat([bin, Buffer.alloc(align(bin.length) - bin.length)])));
+  return { data, before: sha(base.raw), after: sha(data), bytes: data.length, clips: doc.animations.map((a) => a.name), report: [{ mesh: spec.mesh, painted: list.red.length }] };
+}
+function capCrest(baseFile, spec = CAP_CREST) {
+  const base = glb(baseFile), doc = base.doc, bin = base.bin, skin = doc.skins[0];
+  const names = skin.joints.map((j) => doc.nodes[j].name);
+  const read = (i) => { const a = doc.accessors[i], v = doc.bufferViews[a.bufferView], n = { SCALAR: 1, VEC3: 3, MAT4: 16 }[a.type];
+    const size = { 5123: 2, 5125: 4, 5126: 4 }[a.componentType], st = v.byteStride ?? size * n, o = (v.byteOffset ?? 0) + (a.byteOffset ?? 0);
+    const rd = (q) => a.componentType === 5126 ? bin.readFloatLE(q) : a.componentType === 5125 ? bin.readUInt32LE(q) : bin.readUInt16LE(q);
+    return Array.from({ length: a.count }, (_, i) => Array.from({ length: n }, (_, c) => rd(o + i * st + c * size))); };
+  const m = read(skin.inverseBindMatrices)[names.indexOf('head')];
+  const head = [0, 1, 2].map((r) => -(m[r * 4] * m[12] + m[r * 4 + 1] * m[13] + m[r * 4 + 2] * m[14]));
+  head[1] += spec.centre;
+  const prim = doc.meshes.find((x) => x.name === spec.mesh).primitives[0];
+  const pos = read(prim.attributes.POSITION), idx = read(prim.indices).map((r) => r[0]);
+  // the crest's base: its open edge, welded and walked round
+  const key = (p) => p.map((x) => x.toFixed(5)).join(','), weld = new Map(), id = pos.map((p) => { const k = key(p); if (!weld.has(k)) weld.set(k, weld.size); return weld.get(k); });
+  const at = new Map(); pos.forEach((p, i) => { if (!at.has(id[i])) at.set(id[i], p); });
+  const count = new Map(), ek = (a, b) => (a < b ? `${a}_${b}` : `${b}_${a}`);
+  for (let t = 0; t < idx.length; t += 3) for (const [a, b] of [[idx[t], idx[t + 1]], [idx[t + 1], idx[t + 2]], [idx[t + 2], idx[t]]]) count.set(ek(id[a], id[b]), (count.get(ek(id[a], id[b])) ?? 0) + 1);
+  const nb = new Map();
+  for (const [k, c] of count) { if (c !== 1) continue; const [a, b] = k.split('_').map(Number); (nb.get(a) ?? nb.set(a, []).get(a)).push(b); (nb.get(b) ?? nb.set(b, []).get(b)).push(a); }
+  let loop = [];
+  for (const start of nb.keys()) { const walk = [start]; let prev = null, cur = start;
+    for (;;) { const next = nb.get(cur).find((x) => x !== prev && !walk.includes(x)); if (next === undefined) break; walk.push(next); prev = cur; cur = next; }
+    if (walk.length > loop.length) loop = walk; }
+  const ring = loop.map((k) => at.get(k));
+  const mid = [0, 1, 2].map((c) => ring.reduce((s, q) => s + q[c], 0) / ring.length);
+  const unit = (v) => { const l = Math.hypot(...v) || 1; return v.map((x) => x / l); };
+  const into = (q, d) => { const t = unit(head.map((h, c) => h - q[c])); return q.map((x, c) => x + t[c] * d); };
+  const cap = ring.map((q) => { const o = unit([q[0] - mid[0], 0, q[2] - mid[2]]); return into(q.map((x, c) => x + o[c] * spec.out), spec.under); });
+  const centre = into(mid, spec.under);
+  const position = [...centre, ...cap.flat()], normal = [], uv = [], index = [];
+  for (const q of [centre, ...cap]) { normal.push(...unit(q.map((x, c) => x - head[c]))); uv.push(...spec.texel); }
+  // (wound so each face looks out of the head)
+  for (let k = 0; k < cap.length; k += 1) { const a = 1 + k, b = 1 + ((k + 1) % cap.length);
+    const e1 = cap[b - 1].map((x, c) => x - centre[c]), e2 = cap[a - 1].map((x, c) => x - centre[c]);
+    const n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+    const out = n.reduce((s, x, c) => s + x * (centre[c] - head[c]), 0) > 0;
+    index.push(...(out ? [0, b, a] : [0, a, b])); }
+  const result = addMeshes(baseFile, [{ name: 'Crest.Cap', into: spec.into, bone: 'head', position, normal, uv, index }], 'Helmet Steel');
+  return { ...result, report: [...result.report, { loop: ring.length }] };
+}
+
 // Faces taken out of meshes in an encoded GLB: `drop[name](geometry, face)` true for each face to go. (The geometry
 // given is the mesh as it was read before, same vertices and faces.)
 function dropFaces(data, drop, geometries) {
@@ -1771,6 +1856,12 @@ if (arg('--seat-prop')) {
 } else if (process.argv.includes('--repaint-front-sides')) {
   key = 'thirdPerson'; file = 'spellblade.glb';
   result = repaintFrontSides(join(dir, file));
+} else if (process.argv.includes('--flat-plume')) {
+  key = 'thirdPerson'; file = 'spellblade.glb';
+  result = flatPlume(join(dir, file));
+} else if (process.argv.includes('--cap-crest')) {
+  key = 'thirdPerson'; file = 'spellblade.glb';
+  result = capCrest(join(dir, file));
 } else if (process.argv.includes('--add-aventail')) {
   key = 'thirdPerson'; file = 'spellblade.glb';
   result = addAventail(join(dir, file));
