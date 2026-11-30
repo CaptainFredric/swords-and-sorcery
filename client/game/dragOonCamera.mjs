@@ -1,43 +1,34 @@
-// Third-person and aperture camera solver for DRAG-OON.
-// Keeps pillars/walls from bisecting the view, smooths rapid inward pulls and
-// gradual outward obstruction recovery, and preserves landing-zone framing in flight.
+// Camera solver for DRAG-OON across Elevated 3P default, Exterior Gunner ('sight'),
+// optional Interior Cockpit ('cockpit'), Passenger aperture/side 3P, smooth
+// grounded<->airborne transitions, and wall/roof occlusion clipping.
 import { clip } from './deathCam.mjs';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
-function sweptMinDist(reach, pivot, desired, margin = 0.36) {
-  const dx = desired[0] - pivot[0];
-  const dy = desired[1] - pivot[1];
-  const dz = desired[2] - pivot[2];
-  const targetDist = Math.hypot(dx, dy, dz);
-  if (targetDist < 1e-4) return 0;
+const OFFSETS = [
+  [0, 0, 0],
+  [0.28, 0.16, 0],
+  [-0.28, 0.16, 0],
+  [0.24, -0.18, 0],
+  [-0.24, -0.18, 0],
+];
 
-  // Probe center ray + small lateral/vertical shoulder rays so masonry pillars or
-  // wall corners do not clip across the near frustum edge.
-  const lenXZ = Math.hypot(dx, dz) || 1;
-  const rx = -dz / lenXZ;
-  const rz = dx / lenXZ;
-  const probeOffsets = [
-    [0, 0, 0],
-    [rx * 0.28, 0, rz * 0.28],
-    [-rx * 0.28, 0, -rz * 0.28],
-    [0, 0.24, 0],
-  ];
-
-  let bestDist = targetDist;
-  for (const [ox, oy, oz] of probeOffsets) {
-    const p = [pivot[0] + ox * 0.5, pivot[1] + oy * 0.5, pivot[2] + oz * 0.5];
-    const d = [desired[0] + ox, desired[1] + oy, desired[2] + oz];
-    const clipped = clip(reach, p, d, margin);
-    const dist = Math.hypot(clipped[0] - p[0], clipped[1] - p[1], clipped[2] - p[2]);
-    if (dist < bestDist) bestDist = dist;
+export function sweptMinDist(reach, pivot, eye) {
+  let minT = 1;
+  const dx = eye[0] - pivot[0];
+  const dy = eye[1] - pivot[1];
+  const dz = eye[2] - pivot[2];
+  const horiz = Math.hypot(dx, dz) || 1;
+  const rx = -dz / horiz;
+  const rz = dx / horiz;
+  for (const [ox, oy] of OFFSETS) {
+    const end = [eye[0] + rx * ox, eye[1] + oy, eye[2] + rz * ox];
+    const t = reach ? reach(pivot, end) : 1;
+    if (Number.isFinite(t) && t < minT) minT = t;
   }
-  return bestDist;
+  return clamp(minT, 0.12, 1);
 }
 
-/**
- * Compute desired camera target & smoothed collision distance for DRAG-OON.
- */
 export function dragOonCameraTarget({
   reach,
   machine,
@@ -48,89 +39,93 @@ export function dragOonCameraTarget({
   yaw = 0,
   pitch = 0,
   previousDist = null,
+  camState = null,
   dt = 1 / 60,
-}) {
-  const bx = machine?.x ?? 0;
-  const by = machine?.y ?? 0;
-  const bz = machine?.z ?? 0;
-  const safeReach = reach ?? (() => 1);
+} = {}) {
+  const bx = machine?.x ?? machine?.position?.x ?? 0;
+  const by = machine?.y ?? machine?.position?.y ?? 0;
+  const bz = machine?.z ?? machine?.position?.z ?? 0;
   const hullCore = [bx, by + 1.55, bz];
 
-  if (view === 'sight') {
-    const p = sightPose?.position
-      ? [sightPose.position.x, sightPose.position.y, sightPose.position.z]
-      : [bx, by + 2.15, bz];
-    return {
-      position: clip(safeReach, hullCore, p, 0.18),
-      dist: previousDist,
-    };
+  // Exterior Gunner ('sight'), optional Interior Cockpit ('cockpit'), and Passenger aperture ('sight')
+  if ((view === 'sight' || view === 'cockpit') && sightPose?.position) {
+    const desired = [sightPose.position.x, sightPose.position.y, sightPose.position.z];
+    const safePos = reach ? clip(reach, hullCore, desired, 0.24) : desired;
+    return { position: safePos, dist: 0, view };
   }
 
-  const airborne = Boolean(!machine?.grounded || machine?.flightLikeHell?.active || machine?.rite?.active);
+  // Passenger exterior 3P anchor clipped safely against nearby courtyard walls/bridges
+  if (role === 'passenger' && paxPose?.position) {
+    const desired = [paxPose.position.x, paxPose.position.y, paxPose.position.z];
+    const safePos = reach ? clip(reach, hullCore, desired, 0.28) : desired;
+    return { position: safePos, dist: 0, view };
+  }
+
+  // Smooth continuous transition between grounded, airborne (Leap / Flight), and Rite states
+  const airborne = Boolean(machine && (!machine.grounded || machine.flightLikeHell?.active || machine.rite?.active));
   const riteActive = Boolean(machine?.rite?.active);
-
-  if (role === 'passenger') {
-    const anchor = paxPose?.position
-      ? [paxPose.position.x, paxPose.position.y + 0.18, paxPose.position.z]
-      : [bx, by + 3.25, bz];
-    const cp = Math.cos(clamp(pitch, -0.55, 0.65));
-    const maxDist = 2.05;
-    const desired = [
-      anchor[0] + Math.sin(yaw) * cp * maxDist,
-      anchor[1] + Math.sin(clamp(-pitch, -0.45, 0.55)) * maxDist + 0.32,
-      anchor[2] + Math.cos(yaw) * cp * maxDist,
-    ];
-    // Clip both from hull core (so orbit never burrows back through DRAG-OON wall) and from embrasure anchor
-    const hullCleared = clip(safeReach, hullCore, desired, 0.28);
-    const safePt = clip(safeReach, anchor, hullCleared, 0.22);
-    return { position: safePt, dist: null };
+  const targetAir = airborne ? 1 : 0;
+  const targetRite = riteActive ? 1 : 0;
+  const stepDt = clamp(dt || 0.016, 0.001, 0.1);
+  let airBlend = targetAir;
+  let riteBlend = targetRite;
+  if (camState && typeof camState === 'object') {
+    const blendAlpha = 1 - Math.exp(-8.0 * stepDt);
+    airBlend = Number.isFinite(camState.airBlend)
+      ? camState.airBlend + (targetAir - camState.airBlend) * blendAlpha
+      : targetAir;
+    riteBlend = Number.isFinite(camState.riteBlend)
+      ? camState.riteBlend + (targetRite - camState.riteBlend) * blendAlpha
+      : targetRite;
+    camState.airBlend = airBlend;
+    camState.riteBlend = riteBlend;
   }
 
-  // Operator third-person view: widen during fast airborne/Rite trajectories and raise pivot
-  // so downward landing zones stay clearly framed below the chassis.
-  const velMag = Math.hypot(machine?.velocity?.x ?? 0, machine?.velocity?.y ?? 0, machine?.velocity?.z ?? 0);
-  const pivot = [
-    bx,
-    by + (riteActive ? 3.25 : airborne ? 3.05 : 2.38),
-    bz,
+  // Elevated 3P operator pivot (~3.45m grounded -> ~3.95m airborne) with slight forward
+  // focus lead so DRAG-OON occupies the lower viewport while keeping terrain/landing clear.
+  const pivotHeight = 3.45 + airBlend * 0.50 + riteBlend * 0.25;
+  const forwardLead = 0.45 + airBlend * 0.20;
+  const rawPivot = [
+    bx - Math.sin(yaw) * forwardLead,
+    by + pivotHeight,
+    bz - Math.cos(yaw) * forwardLead,
   ];
-  const baseDist = riteActive
-    ? 10.6 + Math.min(2.2, velMag * 0.08)
-    : airborne
-      ? 9.1 + Math.min(1.4, velMag * 0.06)
-      : 8.1;
+  const safePivot = reach ? clip(reach, hullCore, rawPivot, 0.30) : rawPivot;
 
-  const clampedPitch = clamp(pitch, -0.6, 0.85);
+  const vel = machine?.velocity ?? {};
+  const speed = Math.hypot(vel.x ?? 0, vel.y ?? 0, vel.z ?? 0);
+  const targetDist = 8.1 + airBlend * 1.25 + riteBlend * 2.1 + clamp(speed / 24, 0, 1.4);
+  const liftOffset = 1.85 + airBlend * 0.40 + riteBlend * 0.45;
+  const clampedPitch = clamp(pitch, -0.82, 0.72);
   const cp = Math.cos(clampedPitch);
-  const liftOffset = riteActive ? 2.85 : airborne ? 2.35 : 1.35;
-  const fullRay = [
-    Math.sin(yaw) * cp,
-    Math.sin(clamp(-pitch, -0.45, 0.85)) + liftOffset / baseDist,
-    Math.cos(yaw) * cp,
-  ];
-  const rayLen = Math.hypot(fullRay[0], fullRay[1], fullRay[2]) || 1;
-  const dir = [fullRay[0] / rayLen, fullRay[1] / rayLen, fullRay[2] / rayLen];
-  const desired = [
-    pivot[0] + dir[0] * baseDist,
-    pivot[1] + dir[1] * baseDist,
-    pivot[2] + dir[2] * baseDist,
+  const fwd = [-Math.sin(yaw) * cp, Math.sin(clampedPitch), -Math.cos(yaw) * cp];
+
+  const desiredEye = [
+    safePivot[0] - fwd[0] * targetDist,
+    safePivot[1] - fwd[1] * targetDist + liftOffset,
+    safePivot[2] - fwd[2] * targetDist,
   ];
 
-  const freeDist = Math.max(1.85, sweptMinDist(safeReach, pivot, desired, 0.36));
-  let smoothDist = freeDist;
-  if (Number.isFinite(previousDist) && dt > 0) {
-    // Fast inward compression when wall appears; smooth gentle outward recovery when clearing pillars
-    const rate = freeDist < previousDist ? 22 : 5.5;
-    const blend = 1 - Math.exp(-Math.max(0, dt) * rate);
-    smoothDist = previousDist + (freeDist - previousDist) * blend;
+  const t = sweptMinDist(reach, safePivot, desiredEye);
+  const safeDist = Math.max(1.25, targetDist * t);
+  let finalDist = safeDist;
+  if (Number.isFinite(previousDist) && previousDist > 0.1) {
+    const rate = safeDist < previousDist ? 26 : 5.5;
+    const alpha = 1 - Math.exp(-rate * stepDt);
+    finalDist = previousDist + (safeDist - previousDist) * alpha;
   }
+
+  const ratio = finalDist / Math.max(0.1, targetDist);
+  const finalEye = [
+    safePivot[0] + (desiredEye[0] - safePivot[0]) * ratio,
+    safePivot[1] + (desiredEye[1] - safePivot[1]) * ratio,
+    safePivot[2] + (desiredEye[2] - safePivot[2]) * ratio,
+  ];
 
   return {
-    position: [
-      pivot[0] + dir[0] * smoothDist,
-      pivot[1] + dir[1] * smoothDist,
-      pivot[2] + dir[2] * smoothDist,
-    ],
-    dist: smoothDist,
+    position: finalEye,
+    dist: finalDist,
+    airBlend,
+    view,
   };
 }

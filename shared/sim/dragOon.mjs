@@ -4,6 +4,7 @@
 // - Integrated thermal/fuel state, abilities, cooperative crew, and Skills stepping
 // - Single authoritative All Abort! destruction event, crew explosion damage & survivor ejection
 import { GAME } from '../src/combat.mjs';
+import { boxWorld } from '../src/orientedBox.mjs';
 import { STEEL, STEEL_DAMAGE_RANGES, steelMitigate } from '../src/steel.mjs';
 import { areAllies } from '../src/teams.mjs';
 import { RUPTURE, planRupture } from '../src/rupture.mjs';
@@ -146,13 +147,31 @@ export function stepDragOon(room, m, dt, now, world = room.world) {
   });
   if (m.allAbortResolved || m.health <= 0 || m.mode === 'DESTROYED') return;
 
-  // Pilot aims dual low cannon assemblies independently within ±60° yaw and pitch arc
+  // Pilot aims dual low cannon assemblies independently within ±60° yaw and pitch arc,
+  // converging onto active crosshair siegeTarget when supplied by camera view.
   const pilot = m.operatorId ? room?.players?.get?.(m.operatorId) : null;
   const input = pilot?.alive && (pilot.staggerUntil ?? 0) <= now ? pilot.input ?? {} : {};
   if (!riteActive && pilot?.alive && !m.campFire?.active && !m.flightLikeHell?.active && m.raze?.phase !== 'holding') {
     const yawDiff = Math.atan2(Math.sin((input.yaw ?? m.heading) - m.heading), Math.cos((input.yaw ?? m.heading) - m.heading));
-    const targetCannonYaw = clamp(yawDiff, -DRAG_OON_TUNING.cannonYawMax, DRAG_OON_TUNING.cannonYawMax);
-    const targetCannonPitch = clamp(input.pitch ?? 0, DRAG_OON_TUNING.cannonPitchMin, DRAG_OON_TUNING.cannonPitchMax);
+    let targetCannonYaw = clamp(yawDiff, -DRAG_OON_TUNING.cannonYawMax, DRAG_OON_TUNING.cannonYawMax);
+    let targetCannonPitch = clamp(input.pitch ?? 0, DRAG_OON_TUNING.cannonPitchMin, DRAG_OON_TUNING.cannonPitchMax);
+    const st = input.siegeTarget;
+    if (st && Number.isFinite(st.x) && Number.isFinite(st.y) && Number.isFinite(st.z)) {
+      const cFrame = dragOonFrame(m);
+      const mountMid = boxWorld(cFrame, [0, DRAG_OON_GEOMETRY.cannons.left.mount[1], DRAG_OON_GEOMETRY.cannons.left.mount[2]]);
+      const dx = st.x - mountMid[0];
+      const dy = st.y - mountMid[1];
+      const dz = st.z - mountMid[2];
+      const ax = cFrame.axes;
+      const lx = dx * ax[0][0] + dy * ax[0][1] + dz * ax[0][2];
+      const ly = dx * ax[1][0] + dy * ax[1][1] + dz * ax[1][2];
+      const lz = dx * ax[2][0] + dy * ax[2][1] + dz * ax[2][2];
+      const localHoriz = Math.hypot(lx, lz);
+      if (localHoriz > 0.8) {
+        targetCannonYaw = clamp(Math.atan2(-lx, -lz), -DRAG_OON_TUNING.cannonYawMax, DRAG_OON_TUNING.cannonYawMax);
+        targetCannonPitch = clamp(Math.atan2(ly, localHoriz), DRAG_OON_TUNING.cannonPitchMin, DRAG_OON_TUNING.cannonPitchMax);
+      }
+    }
     const oldYaw = m.cannonYaw ?? 0;
     const maxStep = 2.6 * dt;
     m.cannonYaw = clamp(oldYaw + clamp(targetCannonYaw - oldYaw, -maxStep, maxStep), -DRAG_OON_TUNING.cannonYawMax, DRAG_OON_TUNING.cannonYawMax);
