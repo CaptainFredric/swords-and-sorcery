@@ -100,19 +100,18 @@ function loopPlan(m, now, spray, surface) {
     const load = clamp01(speed / 5 + turn * .24);
     main = ['roll', .14 + .21 * load, .51 + .85 * load + (surface === 'stone' ? .08 : 0)];
   }
-  if (!secondary && pressure && !m.rite?.active) secondary = ['pressure', .14 + .14 * heat, .79 + .40 * heat];
+  if (!secondary && m.brimming?.active && !m.rite?.active) {
+    const warmUp = clamp01((now - (m.brimming.startedAt ?? now)) / 1.8);
+    const heatProgress = clamp01(((m.heat ?? 0) - 35) / (DRAG_OON_TUNING.overpressureHeatMax - 35));
+    const boil = warmUp * warmUp * (3 - 2 * warmUp) * heatProgress;
+    secondary = ['kettle', .14 + .43 * boil, .79 + .28 * boil, 355 + 3140 * boil];
+  } else if (!secondary && pressure && !m.rite?.active) {
+    secondary = ['pressure', .14 + .14 * heat, .79 + .40 * heat];
+  }
   if (!main && !secondary && (m.operatorId || heat > .10 || m.campFire?.sealed)) {
     main = ['furnace', .08 + .11 * heat, .84 + .19 * heat];
   } else if (!secondary && main?.[0] === 'camp') secondary = ['furnace', .09 + .09 * heat, .90];
   return [main, secondary];
-}
-
-function enclosedFilter(ctx) {
-  const filter = ctx.createBiquadFilter();
-  filter.type = 'lowpass';
-  filter.frequency.value = 1080;
-  filter.Q.value = .6;
-  return { input: filter, output: filter, nodes: [filter] };
 }
 
 export class DragOonSound {
@@ -186,10 +185,16 @@ export class DragOonSound {
       voice.loops[slot] = null;
     }
     if (!next) return;
-    const [kind, gain, rate] = next;
+    const [kind, gain, rate, cutoff] = next;
+    const hz = cutoff == null ? (enclosed ? 1080 : null) : cutoff * (enclosed ? .73 : 1);
     const mix = { bus: 'sfx', pan: place.pan, gain: place.gain * gain, rate };
     if (voice.loops[slot]) {
-      voice.loops[slot].handle.place(mix);
+      const current = voice.loops[slot];
+      current.handle.place(mix);
+      if (cutoff != null && current.filter && Math.abs(hz - current.hz) >= 4) {
+        current.filter.frequency.setTargetAtTime(hz, this.engine.ctx.currentTime, .13);
+        current.hz = hz;
+      }
       return;
     }
     if (!this.buffers.has(kind)) this.buffers.set(kind, this.engine.buffer(dragOonLoopSamples(kind), DRAG_OON_LOOP_RATE));
@@ -198,9 +203,16 @@ export class DragOonSound {
     // two nearby machines engage a sustained ability together.
     let hash = 0;
     for (const c of String(m.id)) hash = ((hash * 31) + c.charCodeAt(0)) >>> 0;
-    const handle = this.engine.playBuffer(buffer, { ...mix, loop: true, attack: .10, offset: (hash % 613) / 160,
-      shape: enclosed ? enclosedFilter : null });
-    if (handle) voice.loops[slot] = { kind, enclosed, handle };
+    let filter;
+    const shape = hz == null ? null : ctx => {
+      filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = hz;
+      filter.Q.value = .6;
+      return { input: filter, output: filter, nodes: [filter] };
+    };
+    const handle = this.engine.playBuffer(buffer, { ...mix, loop: true, attack: .10, offset: (hash % 613) / 160, shape });
+    if (handle) voice.loops[slot] = { kind, enclosed, handle, filter, hz };
   }
 
   #drop(id) {

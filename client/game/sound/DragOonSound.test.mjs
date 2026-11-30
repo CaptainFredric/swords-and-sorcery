@@ -15,9 +15,16 @@ function fixture() {
   const engine = {
     running: true,
     levels: { effects: 1 },
+    ctx: { currentTime: 0, createBiquadFilter() {
+      return { Q: {}, frequency: { value: 0, targets: [], setTargetAtTime(hz) { this.targets.push(hz); } } };
+    } },
     play(recipe, mix) { const cue = handle(); shots.push({ recipe, mix, cue }); return cue; },
     buffer(samples, rate) { return { samples, duration: samples.length / rate }; },
-    playBuffer(buffer, mix) { const cue = handle(); buffers.push({ buffer, mix, cue }); return cue; },
+    playBuffer(buffer, mix) {
+      const cue = handle(), shaped = mix.shape?.(this.ctx);
+      buffers.push({ buffer, mix, cue, filter: shaped?.input });
+      return cue;
+    },
   };
   const sound = new DragOonSound(engine);
   const tags = () => shots.map(({ recipe }) => recipe.tag.replace('dragoon-', ''));
@@ -146,10 +153,10 @@ test('Brimming and Raze fire select independent state voices and fading fields a
   const m = machine('oven', { brimming: { active: true }, heat: 146 });
   send('dragOonSkillStarted', { skill: 'brimmingWithPotential' }, m);
   sound.update([m], options());
-  assert.deepEqual(slots(m.id), ['pressure']);
+  assert.deepEqual(slots(m.id), ['kettle']);
   send('dragOonRazeStarted', {}, m, 6);
   sound.update([{ ...m, raze: { phase: 'holding', radius: 5 } }], options(6));
-  assert.deepEqual(slots(m.id), ['raze','pressure']);
+  assert.deepEqual(slots(m.id), ['raze','kettle']);
   send('dragOonRazeReleased', {}, m, 6.2);
   send('dragOonRazeIgnited', { radius: 5 }, m, 6.6);
   const field = { id: 'f', center: m.position, radius: 5, burning: true, expiresAt: 8 };
@@ -158,6 +165,27 @@ test('Brimming and Raze fire select independent state voices and fading fields a
   sound.update([m], options(8, { razeFields: [field] }));
   assert.deepEqual(slots('raze-field:f'), []);
   assert.deepEqual(tags(), ['brimmingEngage','razeStart','razeRelease','razeIgnite']);
+});
+
+test('Brimming starts at a simmer, brightens with heat, softens on venting and releases the whistle', () => {
+  const { sound, buffers, slots } = fixture();
+  const m = machine('oven', { brimming: { active: true, startedAt: 5 }, heat: 105 });
+  sound.update([m], options());
+  assert.deepEqual(slots(m.id), ['kettle']);
+  const boil = buffers.at(-1);
+  assert.equal(boil.filter.frequency.value, 355);
+  sound.update([{ ...m, heat: 140 }], options(6.2));
+  const warm = boil.filter.frequency.targets.at(-1);
+  assert.ok(warm > 1500);
+  sound.update([{ ...m, heat: 200 }], options(8));
+  const hot = boil.filter.frequency.targets.at(-1);
+  assert.ok(hot > warm + 900);
+  assert.ok(boil.cue.mix.at(-1).gain > boil.mix.gain * 3);
+  sound.update([{ ...m, heat: 150 }], options(8.1));
+  assert.ok(boil.filter.frequency.targets.at(-1) < hot);
+  sound.update([{ ...m, heat: 150, brimming: { active: false } }], options(8.2));
+  assert.deepEqual(slots(m.id), ['pressure']);
+  assert.ok(boil.cue.fades.length);
 });
 
 test('component failure uses its location and does not double up the terminal damage cue', () => {

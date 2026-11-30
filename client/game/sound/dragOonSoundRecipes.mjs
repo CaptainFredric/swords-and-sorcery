@@ -163,6 +163,7 @@ const LOOP = {
   spray:    { seconds: 6.3, low: 182, body: 1160, detail: 3300, bass: .31, flow: .69, air: .24, beating: .26, pulse: 0 },
   thruster: { seconds: 7.6, low: 104, body: 515, detail: 2080, bass: .72, flow: .54, air: .21, beating: .28, pulse: 0 },
   gale:     { seconds: 5.3, low: 215, body: 920, detail: 1750, bass: .07, flow: .52, air: .22, beating: .37, pulse: 0 },
+  kettle:   { seconds: 6.2, low: 135, body: 590, detail: 2620, bass: .39, flow: .34, air: .23, beating: .28, pulse: 8.6, whistle: 728, kettle: true },
   pressure: { seconds: 6.5, low: 119, body: 730, detail: 2290, bass: .56, flow: .44, air: .17, beating: .54, pulse: 3.6, whistle: 153 },
   camp:     { seconds: 7.1, low: 165, body: 660, detail: 3150, bass: .39, flow: .39, air: .19, beating: .30, pulse: 5.3 },
   raze:     { seconds: 5.4, low: 119, body: 560, detail: 2100, bass: .38, flow: .47, air: .19, beating: .38, pulse: 4.2 },
@@ -195,9 +196,13 @@ export function dragOonLoopSamples(kind, rand = Math.random, rate = DRAG_OON_LOO
     const churn = 1 + p.beating * (.58 * Math.sin(t * 8.17 + 37 * lumpy) + .42 * Math.sin(t * 17.3));
     const turbulence = (low * p.bass * 2.1 + (mid - low) * p.flow + (top - mid) * p.air) * churn;
     const metal = knock * (Math.sin((i - tickAt) * 2 * Math.PI * 223 / rate) * .51 + (top - mid) * .56);
-    phase += p.whistle ? 2 * Math.PI * p.whistle * (1 + lumpy * 3.4) / rate : 0;
+    phase += p.whistle ? 2 * Math.PI * p.whistle * (1 + lumpy * (p.kettle ? 1.3 : 3.4)) / rate : 0;
     const strain = p.whistle ? Math.sin(phase) * .038 * churn : 0;
-    samples[i] = Math.tanh(turbulence * 1.45 + metal + strain) * .74;
+    // A vent whistle has a soft harmonic and breath flutter. The low roll
+    // and irregular bubble knocks remain audible underneath it.
+    const steam = p.kettle
+      ? (.137 * Math.sin(phase) + .038 * Math.sin(2 * phase)) * (churn + 5.2 * lumpy) : 0;
+    samples[i] = Math.tanh(turbulence * 1.45 + metal + strain + steam) * .74;
   }
   for (let i = 0; i < overlap; i++) {
     const blend = i / overlap;
