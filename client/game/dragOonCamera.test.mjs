@@ -54,11 +54,11 @@ test('dragOonCameraTarget elevates grounded 3P view smoothly and clips Gunner/Co
   const reachWall = (from, to) => segmentAabbHit(from, to, wallInFront)?.t ?? 1;
   const gunnerOpen = dragOonCameraTarget({
     reach: () => 1, machine: grounded, view: 'sight',
-    sightPose: { position: { x: 0, y: 3.04, z: -1.55 } },
+    sightPose: { position: { x: 0, y: 2.58, z: -1.95 } },
   });
   const gunnerClipped = dragOonCameraTarget({
     reach: reachWall, machine: grounded, view: 'sight',
-    sightPose: { position: { x: 0, y: 3.04, z: -1.55 } },
+    sightPose: { position: { x: 0, y: 2.58, z: -1.95 } },
   });
   assert.ok(gunnerOpen.position[2] < -1.5, 'open gunner pose resolves forward over prow');
   assert.ok(gunnerClipped.position[2] > gunnerOpen.position[2] + 0.25, 'adjacent wall clips gunner camera inward');

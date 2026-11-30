@@ -1039,7 +1039,7 @@ export class DragOonFieldEffects {
   }
 
   #updateFlightScorchTrails(m, st, rays, isRite, world, serverNow) {
-    const length = (isRite ? DRAG_OON_TUNING.riteOfAscension.exhaustConeLength : DRAG_OON_TUNING.flightLikeHell.coneLength) * 1.15;
+    const length = Math.max(14.5, (isRite ? DRAG_OON_TUNING.riteOfAscension.exhaustConeLength : DRAG_OON_TUNING.flightLikeHell.coneLength) * 1.38);
     // Sample Left & Right primary nozzle rays (indices 0 & 2) cleanly for paired continuous trails
     const sideIndices = rays.length >= 3 ? [0, 2] : [0];
     for (let s = 0; s < sideIndices.length; s++) {
