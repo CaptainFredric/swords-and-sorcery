@@ -26,7 +26,7 @@ export function sweptMinDist(reach, pivot, eye) {
     const t = reach ? reach(pivot, end) : 1;
     if (Number.isFinite(t) && t < minT) minT = t;
   }
-  return clamp(minT, 0.12, 1);
+  return clamp(minT, 0, 1);
 }
 
 export function dragOonCameraTarget({
@@ -107,13 +107,11 @@ export function dragOonCameraTarget({
   ];
 
   const t = sweptMinDist(reach, safePivot, desiredEye);
-  const safeDist = Math.max(1.25, targetDist * t);
-  let finalDist = safeDist;
-  if (Number.isFinite(previousDist) && previousDist > 0.1) {
-    const rate = safeDist < previousDist ? 26 : 5.5;
-    const alpha = 1 - Math.exp(-rate * stepDt);
-    finalDist = previousDist + (safeDist - previousDist) * alpha;
-  }
+  const safeDist = Math.max(0, targetDist * t - (t < 1 ? 0.2 : 0));
+  // Inward clipping is immediate. Ease back outward only after clearance returns.
+  const finalDist = Number.isFinite(previousDist) && previousDist < safeDist
+    ? previousDist + (safeDist - previousDist) * (1 - Math.exp(-5.5 * stepDt))
+    : safeDist;
 
   const ratio = finalDist / Math.max(0.1, targetDist);
   const finalEye = [

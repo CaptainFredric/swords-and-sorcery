@@ -4190,7 +4190,7 @@ export class GameRuntime {
           camState: this.dragOonCamState,
           dt,
         });
-        this.dragOonCamDist = camRes.dist;
+        this.dragOonCamDist = camRes.view === 'third' && !isPax ? camRes.dist : null;
         target.set(...camRes.position);
       } else if (ram) {
         if(this.siegeView==='third'){const anchor=boxWorld(soFistFrame(b),[0,1.45,0]);ramOrbit=ramCameraOrbit(anchor,this.input.yaw,this.input.pitch);target.set(...clip(this.#reach,anchor,ramOrbit.position,.25));}
@@ -4231,7 +4231,10 @@ export class GameRuntime {
       this.ramCameraAnchor=null;this.siegeCamera.position.lerp(target, blend);
       // Clip the interpolated camera too: a safe destination alone does not
       // make the path between two safe views passable through scenery.
-      if(mounted&&this.clearBlend>0){
+      if (mounted && drag) {
+        const anchor = [b.x ?? b.position.x, (b.y ?? b.position.y) + 1.55, b.z ?? b.position.z];
+        this.siegeCamera.position.fromArray(clip(this.#reach, anchor, this.siegeCamera.position.toArray(), 0.24));
+      } else if(mounted&&this.clearBlend>0){
         const anchor=boxWorld(biByeRootFrame({...b,...b.position}),[0,1.45,-1.88]);
         this.siegeCamera.position.fromArray(clip(this.#reach,anchor,this.siegeCamera.position.toArray(),.18));
       }

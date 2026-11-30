@@ -89,7 +89,7 @@ export const DRAG_OON_GEOMETRY = Object.freeze({
   ]),
   cameras: Object.freeze({
     fp: Object.freeze([0, 2.15, -1.30]),
-    gunnerExterior: Object.freeze([0, 2.58, -1.95]),
+    gunnerExterior: Object.freeze([0, 2.46, -2.05]),
     aimExternal: Object.freeze([0, 3.45, 4.40]),
     airborneDown: Object.freeze([0, 3.30, 3.50]),
   }),

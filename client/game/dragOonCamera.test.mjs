@@ -15,6 +15,7 @@ test('dragOonCameraTarget avoids masonry obstruction with fast inward pull and s
   // Pillar between pivot and camera compresses inward
   const blocked = dragOonCameraTarget({ reach: reachBlocked, machine, yaw: 0, pitch: 0, previousDist: open.dist, dt: 0.05 });
   assert.ok(blocked.dist < 6.0, `expected fast inward pull past pillar, got ${blocked.dist}`);
+  assert.ok(blocked.position[2] < 3.25, 'the first obstructed frame stays in front of the pillar');
 
   // Once clear, recovery is gradual rather than an instantaneous snap back to max dist
   const recovered = dragOonCameraTarget({ reach: () => 1, machine, yaw: 0, pitch: 0, previousDist: blocked.dist, dt: 0.05 });
@@ -54,11 +55,11 @@ test('dragOonCameraTarget elevates grounded 3P view smoothly and clips Gunner/Co
   const reachWall = (from, to) => segmentAabbHit(from, to, wallInFront)?.t ?? 1;
   const gunnerOpen = dragOonCameraTarget({
     reach: () => 1, machine: grounded, view: 'sight',
-    sightPose: { position: { x: 0, y: 2.58, z: -1.95 } },
+    sightPose: { position: { x: 0, y: 2.46, z: -2.05 } },
   });
   const gunnerClipped = dragOonCameraTarget({
     reach: reachWall, machine: grounded, view: 'sight',
-    sightPose: { position: { x: 0, y: 2.58, z: -1.95 } },
+    sightPose: { position: { x: 0, y: 2.46, z: -2.05 } },
   });
   assert.ok(gunnerOpen.position[2] < -1.5, 'open gunner pose resolves forward over prow');
   assert.ok(gunnerClipped.position[2] > gunnerOpen.position[2] + 0.25, 'adjacent wall clips gunner camera inward');
