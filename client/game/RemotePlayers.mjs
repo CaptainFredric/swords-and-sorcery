@@ -17,7 +17,7 @@ import {
 } from './remoteVisualState.mjs';
 import { castPoseWindowFromEvent, castPoseWindowFromSnapshot, resolveSpellbladeState } from './spellbladePose.mjs';
 import { airborneLegFlex, crouchPose, guardTurns, landingStrength, lookTurns, pruneReactions } from './spellbladeMotion.mjs';
-import { gaitFootfall } from './sound/footsteps.mjs';
+import { gaitFootfall, plannedGait } from './sound/footsteps.mjs';
 import { STEEL_RIPPLE, createSteelSheen } from './steelSheen.mjs';
 import { createSunderBlade } from './sunderBlade.mjs';
 import { VORTEX_BLADES, createVortexBlade } from './vortexBlade.mjs';
@@ -974,10 +974,12 @@ export class RemotePlayers {
     // the character layer: the weight of the body in motion, and now and then a gesture (drawn over the pose, last)
     shell.visualInstance?.animator?.setCharacter?.(this.#character(pb, shell, d, state, serverNow, recovering));
     setRemoteVisualPlan(shell, plan, dt);
-    // a foot comes down where the gait clip puts it (its rate follows the knight's speed)
+    // a foot comes down where the gait clip puts it (its rate follows the knight's speed): whenever a gait carries his
+    // legs, a cut, a guard or a cast on the move included (those ran on in silence)
     const gait = shell.visualInstance?.animator?.gaitPhase;
-    if (!pb.operatingRamId && !pb.operatingFightFlightId && (state === 'run' || state === 'sprint') && Number.isFinite(gait) && Number.isFinite(d.lastGait) && gaitFootfall(d.lastGait, gait)) {
-      if (id) this.onFootstep?.(id, shell.root.position, state === 'sprint' ? 1 : 0, Boolean(pb.crouched));
+    const legs = !pb.operatingRamId && !pb.operatingFightFlightId ? plannedGait(plan) : null;
+    if (legs && Number.isFinite(gait) && Number.isFinite(d.lastGait) && gaitFootfall(d.lastGait, gait)) {
+      if (id) this.onFootstep?.(id, shell.root.position, legs === 'Sprint' ? 1 : 0, Boolean(pb.crouched));
     }
     d.lastGait = gait;
 

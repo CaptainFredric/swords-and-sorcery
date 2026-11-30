@@ -13,7 +13,7 @@ import { surfaceHeightAt } from '../../../shared/src/collision.mjs';
 import { yawFacing } from './tourPath.mjs';
 import { hearingFor, voicePlacement } from '../../game/sound/voiceRules.mjs';
 import { linesFor } from '../../game/sound/voiceLines.mjs';
-import { footstepRecipe, gaitFootfall, surfaceAt, variantPicker } from '../../game/sound/footsteps.mjs';
+import { footstepRecipe, gaitFootfall, plannedGait, surfaceAt, variantPicker } from '../../game/sound/footsteps.mjs';
 import {
   COMPACT_SHOT, FIGHT_SHOT, clearEye, fightPair, fightShot, followAim, followEye, followPlan, frameSide, lookFor, placeFight,
 } from './tourCamera.mjs';
@@ -587,7 +587,7 @@ export class TourDirector {
     this.lastGait ??= {};
     const before = this.lastGait[key];
     this.lastGait[key] = gait;
-    if (!this.sound || !this.visible || (clip !== 'Run' && clip !== 'Sprint') || !gaitFootfall(before, gait)) return;
+    if (!this.sound || !this.visible || !plannedGait({ clip }) || !gaitFootfall(before, gait)) return;
     this.stepVariant ??= variantPicker();
     const recipe = footstepRecipe(Math.random, { surface: surfaceAt(this.world, position.x, position.z, position.y), variant: this.stepVariant(key) });
     this.#play(recipe, position, TOUR_STEPS);

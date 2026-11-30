@@ -92,6 +92,22 @@ export function footfallsCrossed(from, to) {
   return Math.floor(to + 0.5) - Math.floor(from + 0.5);
 }
 
+// The gait clips (Walk, Run, Sprint) each put a sole down at 0 and at 0.5 of their cycle, one foot then the other:
+// measured on the shipped boots (footstepContacts.test.mjs), and each clip's planted sole slides back at the pace it is
+// played for (1.95, 7.66 and 11.0 m/s against 1.9, 7.5 and 11), so a step heard there is a foot seen landing.
+const GAITS = new Set(['Walk', 'Run', 'Sprint']);
+
+/**
+ * The gait clip carrying a plan's legs ('Walk' | 'Run' | 'Sprint'), or null. A knight cutting, guarding or casting on
+ * the move runs on under it (its legs are the locomotion layer's), so his feet still fall; a mounted or seated one's
+ * do not.
+ */
+export function plannedGait(plan) {
+  if (!plan || plan.mounted || plan.ramMounted || plan.flightMounted || plan.dragOonSeated) return null;
+  const clip = plan.layers?.locomotion?.clip ?? plan.clip;
+  return GAITS.has(clip) ? clip : null;
+}
+
 /** Whether a gait clip's phase (0..1 over two steps, starting on a contact) passed a footfall from `from` to `to`. */
 export function gaitFootfall(from, to) {
   if (!Number.isFinite(from) || !Number.isFinite(to)) return false;
