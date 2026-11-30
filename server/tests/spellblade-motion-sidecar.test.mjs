@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { loadGlb, localPose, overlayMotion, worldMatrices, apply } from '../../scripts/lib/glbPose.mjs';
+import { loadGlb, localPose, overlayMotion, composeMotion, worldMatrices, apply } from '../../scripts/lib/glbPose.mjs';
 import { skinnedHeights, skinnedMeshes } from '../../scripts/lib/glbSkin.mjs';
 import { SWORD_TECHNIQUE_CONTRACTS } from '../../shared/src/swordTechniqueContracts.mjs';
 import { riposteBraceClipTime, swordTechniqueAnimationPlan } from '../../client/game/spellbladeAnimationPlan.mjs';
@@ -130,7 +130,12 @@ test('the techniques stand on the canonical floor and their clips meet end to en
 });
 
 test('the corrected first cut uses the newer grounded legs and PR #457 sword contact and raised follow-through', () => {
-  const latest = canonical(), source = withMotion();
+  // The knight as the client composes him (SpellbladeAssets: withMotionClips), which honours the manifest's
+  // motionOverrides: since the de8c8655 model (752247e9) it no longer lays the sidecar's Slash_1 over the model's
+  // own first cut (motionOverrides: []), so the cut shown is the model's. overlayMotion would measure a clip never drawn.
+  const latest = canonical();
+  const source = composeMotion(canonical(), new URL('spellblade-motion.glb', dir).pathname,
+    { overrides: manifest.thirdPerson.motionOverrides ?? ['Slash_1'] });
   const modelPose = (model,t) => worldMatrices(model,localPose(model,[{clip:'Slash_1',time:t,weight:1}]));
   const point = (model,t,bone,p=[0,0,0]) => apply(modelPose(model,t)[model.byName.get(bone)],p);
   const tip = (model,t) => point(model,t,'hand.R',TIP);
@@ -141,13 +146,15 @@ test('the corrected first cut uses the newer grounded legs and PR #457 sword con
   assert.ok(starting[0]>0.6,'starts on the right');
   assert.ok(hit[0]<0.35 && hit[2]<-1.5,'physical blade crosses the enemy at the contact');
   assert.ok(end[0]<-0.7,'follows through on the left');
-  // The sidecar never animates the feet. Those belong exclusively to the
-  // canonical new model under production composition (the 89-clip gait).
-  const motion=loadGlb(new URL('spellblade-motion.glb',dir).pathname);
+  // The feet belong exclusively to the canonical new model under production
+  // composition (the 89-clip gait). The sidecar file's Slash_1 has carried leg
+  // tracks since it was built (3b0b9241); composition never takes them, even
+  // where a manifest still lays the sidecar's Slash_1 over the model.
+  const overridden=composeMotion(canonical(),new URL('spellblade-motion.glb',dir).pathname,{overrides:['Slash_1']});
   const feet=['thigh.L','shin.L','foot.L','thigh.R','shin.R','foot.R'];
-  for(const channel of motion.clips.get('Slash_1').channels){
-    const name=motion.gltf.nodes[channel.node].name;
-    assert.ok(!feet.includes(name),`Slash_1 sidecar took over the new footwork: ${name}`);
+  for(const t of [0,clip.contact,clip.far])for(const bone of feet){
+    const a=point(overridden,t,bone),b=point(latest,t,bone);
+    assert.ok(Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2])<1e-9,`Slash_1 sidecar took over the new footwork: ${bone} at ${t}`);
   }
   // The new model itself retains its complete grounded pose and finished
   // follow-through; measuring its actual contact prevents a blind override.

@@ -79,7 +79,8 @@ test('the banner drawn aside, rod and all, quick going and a touch slower back; 
 
 test('the yard\'s controls: WATCH THE YARD on the front door, SHOW MENU in the yard, part of the front door screen only', () => {
   const menu = html.slice(html.indexOf('<section id="menu"'), html.indexOf('</section>', html.indexOf('class="yard-controls"')));
-  assert.match(menu, /data-yard-watch[^>]*><span>WATCH THE YARD<\/span>/);
+  // (an eye glyph may lead the label, hidden from assistive technology)
+  assert.match(menu, /data-yard-watch[^>]*>(?:<svg class="yard-eye"[^>]*aria-hidden="true">[\s\S]*?<\/svg>)?<span>WATCH THE YARD<\/span>/);
   assert.match(menu, /<div class="yard-observe" data-yard-observe hidden>/);
   assert.match(menu, /data-yard-show><span>SHOW MENU<\/span>/);
   // the yard's sound and subtitles are the Settings' own switches, not a sound of its own

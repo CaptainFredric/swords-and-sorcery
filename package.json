@@ -19,6 +19,7 @@
     "node": ">=22"
   },
   "devDependencies": {
-    "esbuild": "0.25.0"
+    "esbuild": "0.25.0",
+    "three": "0.169.0"
   }
 }
