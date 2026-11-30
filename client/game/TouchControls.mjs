@@ -80,6 +80,16 @@ const BUTTONS = [
   { action: 'flightLower', label: 'LOWER', icon: 'lower' },
 ];
 
+const PERSISTENT_TOUCH_ACTIONS = new Set(['pause', 'scores', 'practiceTools']);
+const ROLE_CONTROL_VISIBILITY = {
+  onFoot: new Set(['attack', 'guard', 'dash', 'jump', 'crouch', 'sprint', 'spell', 'ultimate', 'technique', 'gauntlet', 'siegeView']),
+  dragOp: new Set(['attack', 'guard', 'jump', 'crouch', 'siegeSkill', 'ultimate', 'interact', 'siegeView']),
+  dragPax: new Set(['spell', 'ultimate', 'interact', 'siegeView']),
+  ballista: new Set(['attack', 'guard', 'jump', 'crouch', 'sprint', 'dash', 'ultimate', 'siegeSkill', 'siegeSweep', 'interact', 'siegeView']),
+  ram: new Set(['attack', 'guard', 'jump', 'crouch', 'sprint', 'dash', 'ultimate', 'ramFlick', 'siegeSkill', 'interact', 'siegeView']),
+  flight: new Set(['attack', 'guard', 'jump', 'crouch', 'sprint', 'dash', 'ultimate', 'siegeSkill', 'siegeWeapon', 'interact', 'siegeView']),
+};
+
 const svg = (icon) => iconSvg(icon);
 
 // where a finger is in the game's own frame (the game may be lying sideways on a screen that stays upright)
@@ -260,6 +270,7 @@ export class TouchControls {
     if (this.buttons.flightRise) this.buttons.flightRise.hidden = true;
     if (this.buttons.flightLower) this.buttons.flightLower.hidden = true;
     this.applyLayout(this.layouts);
+    this.gauntletShown = false;
 
     this.layer.addEventListener('pointerdown', this.#down);
     this.layer.addEventListener('pointermove', this.#move);
@@ -475,6 +486,8 @@ export class TouchControls {
         }
       }
       this.layer.classList.toggle('mounted-steel-available',mounted);
+    } else {
+      this.#applyRoleVisibility(activeMode);
     }
     this.valkyrieStencil.hidden=activeMode!=='flight';
     this.valkyrieStencil.classList.toggle('preview',Boolean(mode)&&flight);
@@ -633,7 +646,10 @@ export class TouchControls {
     // the player edits Ballista, Ram, Flight or on-foot controls.
     if (this.layer.classList.contains('touch-layout-editing')) return;
     if (this.inspectionFlight) return;
-    if (!local) return;
+    if (!local) {
+      this.#clearMountedRoles();
+      return;
+    }
     // The real equipped infusion is already in the latest snapshot before
     // the held Ultimate acknowledgment arrives. Use it to grant immediate
     // thumb-look during a legitimate Full Lightning press, not just Gale+Lightning.
@@ -847,9 +863,11 @@ export class TouchControls {
       };
       if (drag && db) {
         this.#clearDragOonFlightStates();
+        this.#applyRoleVisibility(dragOp ? 'dragOp' : 'dragPax');
         this.#syncDragOonTouch(local, db, serverNow, practice, setMountedRecovery);
       } else {
         this.#clearDragOonState();
+        this.#applyRoleVisibility(flight ? 'flight' : ram ? 'ram' : ballista ? 'ballista' : 'onFoot');
         this.stickBase.hidden = false;
         this.dragPaxSpellEligible = false;
         if(ballista&&bl){
@@ -1137,6 +1155,42 @@ export class TouchControls {
     this.buttons.ultimate?.classList.remove('valkyrie-ready', 'valkyrie-prep');
   }
 
+  #applyRoleVisibility(role) {
+    const key = role === 'dragOon' ? 'dragOp' : role;
+    const allowed = ROLE_CONTROL_VISIBILITY[key] ?? ROLE_CONTROL_VISIBILITY.onFoot;
+    for (const [action, btn] of Object.entries(this.buttons)) {
+      if (!btn || PERSISTENT_TOUCH_ACTIONS.has(action)) continue;
+      // Dynamic mount-conditional buttons keep existing per-frame logic in mounted branches;
+      // when returning on foot, reconcile every base action deterministically.
+      if (key !== 'onFoot' && ['spell', 'deploy', 'siegeBoth', 'siegeWeapon'].includes(action)) continue;
+      const shouldHide = !allowed.has(action);
+      if (btn.hidden !== shouldHide) btn.hidden = shouldHide;
+    }
+    if (this.stickBase) {
+      const stickHidden = key === 'dragPax';
+      if (this.stickBase.hidden !== stickHidden) this.stickBase.hidden = stickHidden;
+    }
+  }
+
+  #clearMountedRoles() {
+    this.#clearDragOonState();
+    this.#clearDragOonFlightStates();
+    this.ramMounted = false;
+    this.ballistaMounted = false;
+    this.flightMounted = false;
+    this.dragMounted = false;
+    this.dragOpMounted = false;
+    this.dragPaxMounted = false;
+    this.mounted = false;
+    this.dragPaxSpellEligible = false;
+    this.layer.classList.remove(
+      'touch-mounted', 'touch-ram', 'touch-ballista', 'touch-flight',
+      'touch-dragoon', 'touch-dragoon-operator', 'touch-dragoon-passenger',
+      'airborne', 'mounted-steel-available',
+    );
+    this.#applyRoleVisibility('onFoot');
+  }
+
   #clearDragOonState() {
     for (const action of ['attack', 'guard', 'jump', 'crouch', 'siegeSkill', 'ultimate', 'spell', 'interact', 'siegeView']) {
       const btn = this.buttons[action];
@@ -1153,8 +1207,14 @@ export class TouchControls {
     this.buttons.siegeSkill?.removeAttribute?.('aria-disabled');
     this.buttons.interact?.removeAttribute?.('aria-disabled');
     this.buttons.attack?.removeAttribute?.('aria-disabled');
-    if (this.buttons.ultimate && this.buttons.ultimate.dataset) {
+    this.buttons.guard?.removeAttribute?.('aria-disabled');
+    this.buttons.jump?.removeAttribute?.('aria-disabled');
+    this.buttons.spell?.removeAttribute?.('aria-disabled');
+    if (this.buttons.ultimate?.dataset) {
       delete this.buttons.ultimate.dataset.rite;
+    }
+    if (this.buttons.spell?.dataset?.face?.includes?.(':dragoon-pax:')) {
+      delete this.buttons.spell.dataset.face;
     }
   }
 
@@ -1370,7 +1430,11 @@ export class TouchControls {
 
   /** The gauntlet's own button (a setting; hidden unless asked for). */
   setGauntletButton(shown) {
-    this.layer.classList.toggle('gauntlet-on', Boolean(shown));
+    this.gauntletShown = Boolean(shown);
+    this.layer.classList.toggle('gauntlet-on', this.gauntletShown);
+    if (this.buttons?.gauntlet) {
+      this.buttons.gauntlet.hidden = Boolean(this.mounted);
+    }
   }
 
   // the spell button wears the carried spell, or, while that cools, the gauntlet
