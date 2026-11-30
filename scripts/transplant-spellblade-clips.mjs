@@ -795,7 +795,9 @@ function addJsonMeshes(baseFile, file, material = 'SpellbladeLeftGauntlet1') {
 // the window between them (a smooth curve in angle), and the plate is laid a little inside the plates (`inset`) and
 // `overlap` degrees and metres under their edges, so no seam shows. Each vertex is weighted as the plate vertices
 // nearest it are (the breastplate's and the backplate's, inverse distance), so it bends with them; in their steel.
-const CLOSE_SIDES = Object.freeze({ from: 1.23, to: 1.505, step: 0.01, sides: Object.freeze([[50, 130], [230, 310]]), dTheta: 2.5, inset: 0.005,
+// Both sides are one mesh on a grid of about 2.5 cm (572 triangles, one draw): the cuirass is convex round the trunk,
+// so the grid's chords lie inside the surface and it reads as smooth as the plates around it.
+const CLOSE_SIDES = Object.freeze({ from: 1.23, to: 1.505, rows: 12, sides: Object.freeze([[48, 138], [222, 312]]), columns: 14, inset: 0.005,
   axisZ: -0.02, neighbours: 8, material: 'Helmet Steel', uv: Object.freeze([0.1397, 0.5742]) });
 function closeSides(baseFile, spec = CLOSE_SIDES) {
   if (process.env.SIDES) spec = { ...spec, ...JSON.parse(process.env.SIDES) };
@@ -821,10 +823,12 @@ function closeSides(baseFile, spec = CLOSE_SIDES) {
       const qv = [tv[1] * e1[2] - tv[2] * e1[1], tv[2] * e1[0] - tv[0] * e1[2], tv[0] * e1[1] - tv[1] * e1[0]]; const v = (d[0] * qv[0] + d[1] * qv[1] + d[2] * qv[2]) / det; if (v < 0 || u + v > 1) continue;
       const t = (e2[0] * qv[0] + e2[1] * qv[1] + e2[2] * qv[2]) / det; if (t > 0.05 && (best === null || t > best)) best = t; }
     return best; };
-  const parts = [], report = [];
+  const report = [];
+  const position = [], normal = [], uv = [], weights = [], index = [];
   for (const [side, [a0, a1]] of [['R', spec.sides[0]], ['L', spec.sides[1]]]) {
-    const angles = []; for (let d = a0; d <= a1 + 1e-9; d += spec.dTheta) angles.push(d);
-    const heights = []; for (let y = spec.from; y <= spec.to + 1e-9; y += spec.step) heights.push(+y.toFixed(4));
+    // (spaced by count, so both ends land exactly: a step that does not divide the span drops the last column)
+    const angles = Array.from({ length: spec.columns }, (_, k) => a0 + ((a1 - a0) * k) / (spec.columns - 1));
+    const heights = Array.from({ length: spec.rows }, (_, i) => +(spec.from + ((spec.to - spec.from) * i) / (spec.rows - 1)).toFixed(4));
     // the plates' radius, then the window carried across: each row's gap a smooth (cosine) blend of the radii either side
     const R = heights.map((y) => angles.map((d) => ray(y, d)));
     let open = 0;
@@ -843,7 +847,7 @@ function closeSides(baseFile, spec = CLOSE_SIDES) {
     let G = R.map((row) => row.slice());
     for (let pass = 0; pass < 4; pass += 1) G = G.map((row, i) => row.map((_, k) => { let s = 0, n = 0;
       for (let di = -1; di <= 1; di += 1) for (let dk = -1; dk <= 1; dk += 1) { const r = G[i + di]?.[k + dk]; if (r !== undefined) { s += r; n += 1; } } return s / n; }));
-    const position = [], normal = [], uv = [], weights = [], index = [];
+    const first = position.length / 3;
     const point = (i, k) => { const r = G[i][k] - spec.inset, th = (angles[k] * Math.PI) / 180; return [r * Math.sin(th), heights[i], spec.axisZ - r * Math.cos(th)]; };
     for (let i = 0; i < heights.length; i += 1) for (let k = 0; k < angles.length; k += 1) {
       const p = point(i, k);
@@ -862,13 +866,12 @@ function closeSides(baseFile, spec = CLOSE_SIDES) {
     }
     const row = angles.length;
     for (let i = 0; i < heights.length - 1; i += 1) for (let k = 0; k < angles.length - 1; k += 1) {
-      const q = i * row + k;
+      const q = first + i * row + k;
       index.push(q, q + row, q + 1, q + 1, q + row, q + row + 1);
     }
-    parts.push({ name: `Cuirass.${side}.Side`, bone: 'chest', material: spec.material, position, normal, uv, index, weights });
     report.push({ side, open, rows: heights.length, columns: angles.length });
   }
-  const result = addMeshes(baseFile, parts, spec.material);
+  const result = addMeshes(baseFile, [{ name: 'Cuirass.Sides', bone: 'chest', material: spec.material, position, normal, uv, index, weights }], spec.material);
   return { ...result, report: [...report, ...result.report] };
 }
 
