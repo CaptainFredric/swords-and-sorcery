@@ -216,6 +216,7 @@ export function serializeDragOon(m, nowSec = 0) {
     chassisRoll: m.chassisRoll ?? 0,
     cannonYaw: m.cannonYaw ?? 0,
     cannonPitch: m.cannonPitch ?? 0,
+    ...(m.cannonAim ? { cannonAim: { left: { ...m.cannonAim.left }, right: { ...m.cannonAim.right } } } : {}),
     speed: m.speed ?? 0,
     turnVel: m.turnVel ?? 0,
     velocity: m.velocity ? { ...m.velocity } : { x: 0, y: 0, z: 0 },

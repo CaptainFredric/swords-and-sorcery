@@ -28,7 +28,7 @@ function shotFor(e) {
       if (e.phase === 'launch') return ['launch', .49 + .51 * clamp01(e.charge ?? 0)];
       if (e.phase === 'landing') {
         const strength = dragOonLandingStrength(e);
-        return ['land', .17 + .83 * strength ** .76, { strength }];
+        return ['land', .14 + 1.03 * strength ** .92, { strength }];
       }
       return null;
     case 'dragOonSprayStarted':

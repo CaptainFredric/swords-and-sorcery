@@ -4,11 +4,13 @@
 import * as THREE from 'three';
 import { DRAG_OON_GEOMETRY, DRAG_OON_TUNING } from '../../shared/src/dragOonConfig.mjs';
 import { dragOonCannonRays } from '../../shared/sim/dragOonGeometry.mjs';
+import { ringRadiusAt } from '../../shared/sim/dragOonFields.mjs';
 import { findSwordWorldHit, surfaceHeightAt } from '../../shared/src/collision.mjs';
 import { puffTexture, windStreakTexture, starTexture } from './softTextures.mjs';
 import { groundContactAt } from './groundContact.mjs';
 import { createScorchTrailTexture, interpolateScorchPoints, sampleExhaustSurfaceContact, SCORCH_MATERIAL_STYLES } from './dragOonScorch.mjs';
 import { loadDragOonDebrisKit } from '../worlds/DragOonRenderer.mjs';
+import { DragOonImpactEffects } from './dragOonImpactEffects.mjs';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -25,6 +27,8 @@ const ELEMENT_COLORS = Object.freeze({
   lightningBright: new THREE.Color(0xe0f2fe),
   steel: new THREE.Color(0x748292),
   steelIron: new THREE.Color(0x3f4752),
+  forgeHaze: new THREE.Color(0xb3b3ac),
+  forgeTail: new THREE.Color(0x626662),
   steelMolten: new THREE.Color(0xd9873b),
   smokeDark: new THREE.Color(0x231e1c),
   smokeWarm: new THREE.Color(0x47352c),
@@ -35,6 +39,35 @@ const ELEMENT_COLORS = Object.freeze({
   steamCold: new THREE.Color(0xd4ecf7),
   steamHot: new THREE.Color(0xf2cfb3),
 });
+
+function infusionColors(tiers, core, tail, steam = false) {
+  const light = tiers.lightning ?? 0;
+  const gale = tiers.gale ?? 0;
+  const frost = tiers.frost ?? 0;
+  const fire = tiers.fire ?? 0;
+  const steel = tiers.steel ?? 0;
+  return [
+    core.clone().lerp(ELEMENT_COLORS.fireHot, steam ? fire * 0.20 : 0)
+      .lerp(ELEMENT_COLORS.gale, gale * 0.23)
+      .lerp(ELEMENT_COLORS.frostWhite, frost * 0.27)
+      .lerp(ELEMENT_COLORS.lightningBright, light * 0.19)
+      .lerp(ELEMENT_COLORS.forgeHaze, steel * 0.46),
+    tail.clone().lerp(ELEMENT_COLORS.fire, fire * 0.16)
+      .lerp(ELEMENT_COLORS.galeDeep, gale * 0.36)
+      .lerp(ELEMENT_COLORS.frost, frost * 0.32)
+      .lerp(ELEMENT_COLORS.lightning, light * 0.24)
+      .lerp(ELEMENT_COLORS.forgeTail, steel * 0.49),
+  ];
+}
+
+function enableParticleOpacity(material) {
+  material.onBeforeCompile = shader => {
+    shader.vertexShader = 'attribute float aParticleOpacity; varying float vParticleOpacity;\n' +
+      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvParticleOpacity = aParticleOpacity;');
+    shader.fragmentShader = 'varying float vParticleOpacity;\n' +
+      shader.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.a *= vParticleOpacity;');
+  };
+}
 
 let cachedScorchTex = null;
 function scorchDecalTexture() {
@@ -75,8 +108,14 @@ function scorchDecalTexture() {
 }
 
 class InstancedParticlePool {
-  constructor(parent, geometry, material, capacity) {
+  constructor(parent, geometry, material, capacity, fadeOpacity = false) {
     this.capacity = capacity;
+    if (fadeOpacity) {
+      geometry = geometry.clone();
+      this.opacity = new THREE.InstancedBufferAttribute(new Float32Array(capacity), 1).setUsage(THREE.DynamicDrawUsage);
+      geometry.setAttribute('aParticleOpacity', this.opacity);
+      enableParticleOpacity(material);
+    }
     this.mesh = new THREE.InstancedMesh(geometry, material, capacity);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.frustumCulled = false;
@@ -237,15 +276,16 @@ class InstancedParticlePool {
         this._col.setRGB(1, 0.5, 0.2);
       }
       if (!this.useUniformColor && p.orientMode !== 'prefab') {
-        // Additive / faded instance brightness scales naturally cleanly via instanceColor!
-        const lum = (p.brightness ?? 1) * fade;
+        const lum = (p.brightness ?? 1) * (this.opacity ? 1 : fade);
         this._col.multiplyScalar(lum);
       }
+      this.opacity?.setX(i, (p.opacity ?? 1) * fade);
       this.mesh.setColorAt(i, this._col);
     }
     this.mesh.count = count;
     this.mesh.instanceMatrix.needsUpdate = true;
     if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+    if (this.opacity) this.opacity.needsUpdate = true;
   }
 
   clear() {
@@ -271,6 +311,7 @@ export class DragOonFieldEffects {
     this.debugHitVolumes = false;
     this.density = 1;
     this.machineState = new Map(); // Per-machine isolated timers & transition memory
+    this.steamState = new Map();
 
     const puff = puffTexture();
     const streak = windStreakTexture();
@@ -297,6 +338,21 @@ export class DragOonFieldEffects {
       map: puff, color: 0xffffff, transparent: true, opacity: 0.76, depthWrite: false, side: THREE.FrontSide,
     });
     this.smokePool = new InstancedParticlePool(this.group, this.quadGeo, this.smokeMat, 360);
+
+    this.plumeMat = new THREE.MeshBasicMaterial({
+      map: puff, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide,
+    });
+    this.plumePool = new InstancedParticlePool(this.group, this.crossedStreakGeo, this.plumeMat, 270, true);
+    this.vaporMat = new THREE.MeshBasicMaterial({
+      map: puff, transparent: true, opacity: 0.86, depthWrite: false,
+    });
+    this.vaporPool = new InstancedParticlePool(this.group, this.quadGeo, this.vaporMat, 240, true);
+    this.impactEffects = new DragOonImpactEffects(this.group);
+    this.radiantAuras = [];
+    this.radiantGeo = new THREE.RingGeometry(0.91, 1, 64).rotateX(-Math.PI / 2);
+    this.radiantMat = new THREE.MeshBasicMaterial({
+      color: 0xe24f30, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide,
+    });
 
     // 2. Luminous additive flames & explosion fireballs
     this.glowMat = new THREE.MeshBasicMaterial({
@@ -395,7 +451,8 @@ export class DragOonFieldEffects {
         nextFlameTickAt: 0,
         nextScorchSmokeAt: 0,
         wasSpraying: false,
-        seenSteamAt: -Infinity,
+        campPhase: 0,
+        nextRadiantAt: 0,
         prevScorchHits: [null, null],
       };
       this.machineState.set(machineId, st);
@@ -502,7 +559,7 @@ export class DragOonFieldEffects {
     if (event.type === 'dragOonLeapPhase' && pt) {
       if (event.phase !== 'launch' && event.phase !== 'landing') return;
       const m = (snapshot?.machines?.find(x => x?.id === event.machineId)) || snapshot?.dragOon;
-      const tiers = m?.infusions?.tiers ?? {};
+      const tiers = event.tiers ?? m?.infusions?.tiers ?? {};
       const steelTier = tiers.steel ?? 0;
       const fireTier = tiers.fire ?? 0;
       const galeTier = tiers.gale ?? 0;
@@ -512,7 +569,17 @@ export class DragOonFieldEffects {
       const crush = clamp(Number(event.crushStrength) || (downSpd > 0 ? downSpd / 14 : 0.65), 0.15, 1.35);
       const impactScale = isLand ? clamp(0.28 + crush * 0.72, 0.25, 1.35) : 0.85;
       const nCount = Math.max(4, Math.round((isLand ? 24 : 14) * impactScale * (0.5 + 0.5 * scale)));
-      const rad = event.radius ?? (isLand ? (steelTier >= 2 ? 7.8 : 5.2) * (0.65 + 0.4 * impactScale) : 3.8);
+      const wave = event.shockwave;
+      const launchRadius = event.radius ?? DRAG_OON_TUNING.leap.launchBlastRadius;
+      const ignitionCore = launchRadius * 0.57;
+      if (isLand && wave) {
+        this.impactEffects.spawn(pt, wave, event.at, { steel: steelTier >= 2, strength: impactScale });
+      } else if (!isLand) {
+        const floor = this._activeWorld ? surfaceHeightAt(pt.x, pt.z, pt.y, this._activeWorld) : pt.y;
+        this.impactEffects.spawn({ ...pt, y: floor ?? pt.y }, {
+          width: launchRadius, length: launchRadius, height: 1.2, inner: 0.54,
+        }, event.at, { ignition: true, strength: 0.6 + 0.4 * (event.charge ?? 0) });
+      }
       const contact = this._activeWorld ? (groundContactAt(this._activeWorld, pt.x, pt.z, pt.y ?? 0) ?? 'earth') : 'earth';
       const dustCol = contact === 'grass' ? ELEMENT_COLORS.dustGrass
         : contact === 'stone' ? ELEMENT_COLORS.dustStone
@@ -520,14 +587,13 @@ export class DragOonFieldEffects {
         : ELEMENT_COLORS.dustEarth;
 
       // Focused orange combustion pulse without washed-out white screen flash
-      if (!isLand || impactScale > 0.35) {
+      if (!isLand) {
         this.glowPool.spawn({
           x: pt.x, y: (pt.y ?? 0) + 0.38, z: pt.z,
           vx: 0, vy: 0.5, vz: 0,
-          life: isLand ? 0.22 : 0.18, age: 0,
-          size0: rad * 0.24, size1: rad * (isLand ? 0.72 : 0.58),
-          color0: steelTier >= 2 ? ELEMENT_COLORS.steelMolten : ELEMENT_COLORS.fireHot,
-          color1: ELEMENT_COLORS.fireDeep, brightness: isLand ? 0.45 + 0.32 * impactScale : 0.68,
+          life: 0.18, age: 0,
+          size0: ignitionCore * 0.42, size1: ignitionCore * 0.82,
+          color0: ELEMENT_COLORS.fire, color1: ELEMENT_COLORS.fireDeep, brightness: 0.84,
         });
       }
 
@@ -583,17 +649,6 @@ export class DragOonFieldEffects {
             color1: ELEMENT_COLORS.smokeDark, brightness: 0.88,
           });
         }
-      }
-      if (isLand && impactScale > 0.35) {
-        const stStyle = SCORCH_MATERIAL_STYLES[contact] ?? SCORCH_MATERIAL_STYLES.earth;
-        this.scorchDecalPool.spawn({
-          x: pt.x, y: (pt.y ?? 0) + 0.03, z: pt.z,
-          vx: 0, vy: 0, vz: 0, orientMode: 'surface', nx: 0, ny: 1, nz: 0, spin: Math.random() * 6,
-          widthScale: 1, stretch: 1, colorPow: 0.32,
-          life: 3.8 + impactScale * 1.4, age: 0, size0: rad * 0.62, size1: rad * 0.66,
-          color0: new THREE.Color(stStyle.ember), color1: new THREE.Color(stStyle.char),
-          brightness: 0.65 * impactScale,
-        });
       }
     } else if (event.type === 'dragOonRiteAscended' && pt) {
       // Dramatic multi-vent collective launch ignition!
@@ -715,260 +770,170 @@ export class DragOonFieldEffects {
     }
   }
 
-  #spawnSprayNozzle(origin, dir, tiers, speedMult = 1, rangeMult = 1, wallHit = null, sprayRange = 10.5) {
-    const fire = tiers.fire ?? 0;
-    const frost = tiers.frost ?? 0;
-    const gale = tiers.gale ?? 0;
-    const light = tiers.lightning ?? 0;
-    const steel = tiers.steel ?? 0;
-
-    // Cohesive, nozzle-attached pressurized stream without washed-out additive glow balls.
-    // Visually separate Steel iron barrage, Gale sustained emerald wind, Lightning crisp arcs, and Frost crystal mist.
-    const isSteelDom = steel >= 2 && fire < 2 && frost < 2;
-    const isGaleDom = gale >= 2 && steel < 2 && fire < 2 && frost < 2;
-    const isFrostDom = frost >= 1 && fire < 1;
-
-    const coreColor = isFrostDom ? ELEMENT_COLORS.frostWhite
-      : light >= 1 ? ELEMENT_COLORS.lightningBright
-      : isSteelDom ? ELEMENT_COLORS.steelMolten
-      : isGaleDom ? ELEMENT_COLORS.gale
-      : ELEMENT_COLORS.fireHot;
-    const endColor = isFrostDom ? ELEMENT_COLORS.frost
-      : isSteelDom ? ELEMENT_COLORS.steelIron
-      : steel >= 2 && gale >= 2 ? ELEMENT_COLORS.steelMolten
-      : isGaleDom ? ELEMENT_COLORS.galeDeep
-      : gale >= 1 ? ELEMENT_COLORS.gale
-      : ELEMENT_COLORS.fireDeep;
-
-    const jetSpeed = (17 + fire * 2.4 + light * 5.2 + gale * 2.0) * speedMult;
-    const clipScale = wallHit ? clamp(wallHit.distance / Math.max(2, sprayRange), 0.14, 1.0) : 1.0;
-    const spread = isSteelDom ? 0.045 : (0.055 + fire * 0.032);
-    const vx = (dir.x + this.#jitter(spread)) * jetSpeed;
-    const vy = (dir.y + this.#jitter(spread)) * jetSpeed + (isSteelDom ? 0.15 : 0.28);
-    const vz = (dir.z + this.#jitter(spread)) * jetSpeed;
-
-    const travelSec = (sprayRange / Math.max(4, jetSpeed)) * clipScale;
-    this.streakPool.spawn({
-      x: origin.x + dir.x * 0.08,
-      y: origin.y + dir.y * 0.08,
-      z: origin.z + dir.z * 0.08,
-      vx, vy, vz,
-      drag: isGaleDom ? 0.75 : isSteelDom ? 0.9 : 1.25,
-      orientMode: 'velocity',
-      stretch: isGaleDom ? 3.2 : 2.5 + light * 0.65,
-      widthScale: isSteelDom ? 0.34 : isGaleDom ? 0.42 : 0.38 + fire * 0.12,
-      life: Math.max(0.14, travelSec * (isGaleDom ? 1.55 : 0.95)),
-      age: 0,
-      size0: 0.28 + fire * 0.09,
-      size1: (0.76 + fire * 0.22) * (0.45 + 0.55 * clipScale),
-      color0: coreColor,
-      color1: endColor,
-      brightness: isSteelDom ? 0.88 : 0.95 + light * 0.18,
+  #spawnSprayNozzle(origin, dir, tiers, colors, wallHit) {
+    const t = DRAG_OON_TUNING.spray;
+    const fire = tiers.fire ?? 0, steel = tiers.steel ?? 0;
+    const gale = tiers.gale ?? 0, frost = tiers.frost ?? 0, lightning = tiers.lightning ?? 0;
+    const speed = t.baseSpeed * t.lightningSpeedMult[lightning];
+    const width = t.fireRadiusMult[fire];
+    const reach = Math.min(t.baseRange, wallHit?.distance ?? t.baseRange);
+    if (reach < 0.10) return;
+    const travel = reach / speed;
+    const [core, tail] = colors;
+    const spread = 0.025 + fire * 0.016 + gale * 0.014;
+    const vx = (dir.x + this.#jitter(spread)) * speed;
+    const vy = (dir.y + this.#jitter(spread)) * speed;
+    const vz = (dir.z + this.#jitter(spread)) * speed;
+    this.plumePool.spawn({
+      x: origin.x, y: origin.y, z: origin.z, vx, vy, vz,
+      orientMode: 'velocity', stretch: 1.55 + gale * 0.26 + lightning * 0.22, widthScale: 1.08,
+      life: Math.max(0.005, travel), age: 0,
+      size0: 0.60 + steel * 0.16, size1: (1.95 + steel * 0.20 + frost * 0.10) * width,
+      color0: core, color1: tail, colorPow: 0.68, brightness: 0.94,
+      opacity: 0.86 + steel * 0.12, fadePow: 2.0,
     });
 
-    // Nozzle-coupled flame / wind core ribbons (restrained brightness <= 0.62 so overlapping quads never clip white!)
-    this.glowPool.spawn({
-      x: origin.x + dir.x * 0.22,
-      y: origin.y + dir.y * 0.22,
-      z: origin.z + dir.z * 0.22,
-      vx: vx * 0.82, vy: vy * 0.82 + (isGaleDom ? 0.18 : 0.42), vz: vz * 0.82,
-      drag: isGaleDom ? 0.9 : 1.55,
-      swirl: gale >= 1 ? this.#jitter(2.8) : this.#jitter(0.65),
-      life: Math.max(0.18, travelSec * (gale >= 1 ? 1.55 : 0.98)),
-      age: 0,
-      size0: 0.26 + fire * 0.08,
-      size1: (0.86 + fire * 0.28) * (0.45 + 0.55 * clipScale),
-      color0: isGaleDom ? ELEMENT_COLORS.gale : isSteelDom ? ELEMENT_COLORS.steelMolten : coreColor,
-      color1: endColor,
-      brightness: isFrostDom ? 0.58 : isSteelDom ? 0.45 : isGaleDom ? 0.55 : 0.62,
-      spin: Math.random() * 6, spinVel: this.#jitter(3.6),
-    });
-
-    if (wallHit && Math.random() < 0.5) {
-      const [px, py, pz] = wallHit.point;
-      const [nx, ny, nz] = wallHit.normal ?? [0, 1, 0];
-      this.glowPool.spawn({
-        x: px + nx * 0.1, y: py + ny * 0.1, z: pz + nz * 0.1,
-        vx: nx * 3.8 + this.#jitter(2.6), vy: Math.max(0.6, ny * 2.2 + Math.random() * 1.8), vz: nz * 3.8 + this.#jitter(2.6),
-        drag: 2.8, life: 0.24, age: 0,
-        size0: 0.34, size1: 0.82,
-        color0: coreColor, color1: endColor, brightness: 0.58,
-      });
-    }
-
-    // Steel hammered iron shards & sparking embers OR Frost vapor / combustion soot
-    if (isSteelDom || steel >= 2) {
-      this.smokePool.spawn({
-        x: origin.x + dir.x * 0.35, y: origin.y + dir.y * 0.35, z: origin.z + dir.z * 0.35,
-        vx: vx * 0.72, vy: vy * 0.72, vz: vz * 0.72,
-        drag: 1.5, life: 0.45, age: 0, size0: 0.42, size1: 1.15,
-        color0: ELEMENT_COLORS.steel, color1: ELEMENT_COLORS.steelIron, brightness: 0.85,
-        fadeIn: true, spin: Math.random() * 6, spinVel: this.#jitter(2.4),
-      });
-      if (Math.random() < 0.55) {
-        this.sparkPool.spawn({
-          x: origin.x + dir.x * 0.25, y: origin.y + dir.y * 0.25, z: origin.z + dir.z * 0.25,
-          vx: dir.x * (jetSpeed * 1.12) + this.#jitter(1.8),
-          vy: dir.y * (jetSpeed * 1.12) + this.#jitter(1.4),
-          vz: dir.z * (jetSpeed * 1.12) + this.#jitter(1.8),
-          gravity: 9.5, life: 0.26 + Math.random() * 0.12, age: 0,
-          size0: 0.38, size1: 0.12,
-          color0: ELEMENT_COLORS.steelMolten, color1: ELEMENT_COLORS.fire, brightness: 0.95,
-        });
-      }
-    } else if (!isGaleDom && Math.random() < 0.36) {
-      this.smokePool.spawn({
-        x: origin.x + dir.x * 0.85,
-        y: origin.y + dir.y * 0.85,
-        z: origin.z + dir.z * 0.85,
-        vx: vx * 0.5, vy: vy * 0.5 + (isFrostDom ? -0.2 : 0.9), vz: vz * 0.5,
-        drag: 2.0,
-        life: 0.5 + gale * 0.2,
-        age: 0,
-        size0: 0.42,
-        size1: 1.25,
-        color0: isFrostDom ? ELEMENT_COLORS.steamCold : ELEMENT_COLORS.smokeWarm,
-        color1: isFrostDom ? ELEMENT_COLORS.frost : ELEMENT_COLORS.smokeDark,
-        brightness: 0.48,
-        fadeIn: true, spin: Math.random() * 6, spinVel: this.#jitter(1.5),
-      });
-    }
-
-    // Lightning crisp rapid snap arcs along nozzle cone
-    if (light >= 1 && Math.random() < 0.58) {
-      const distOut = 0.6 + Math.random() * 4.2 * clipScale;
+    // The same plume carries fragments at the highest intensity: hot flecks, frost,
+    // or short electric snaps. They follow the discharge and inherit its obstruction.
+    if ((fire >= 2 || frost >= 2 || lightning >= 1 || steel >= 2) && Math.random() < 0.48) {
       this.sparkPool.spawn({
-        x: origin.x + dir.x * distOut + this.#jitter(0.18),
-        y: origin.y + dir.y * distOut + this.#jitter(0.22),
-        z: origin.z + dir.z * distOut + this.#jitter(0.18),
-        vx: dir.x * 12 + this.#jitter(5), vy: dir.y * 12 + this.#jitter(4.5), vz: dir.z * 12 + this.#jitter(5),
-        life: 0.11 + Math.random() * 0.06, age: 0,
-        size0: 0.48 + light * 0.18, size1: 0.12,
-        color0: ELEMENT_COLORS.lightningBright, color1: ELEMENT_COLORS.lightning, brightness: 1.1,
+        x: origin.x, y: origin.y, z: origin.z, vx: vx * 0.92, vy: vy * 0.92, vz: vz * 0.92,
+        life: travel * 0.66, age: 0, size0: 0.25 + lightning * 0.07, size1: 0.14,
+        color0: lightning >= 1 ? ELEMENT_COLORS.lightning : frost >= 2 ? ELEMENT_COLORS.frostWhite
+          : steel >= 2 ? ELEMENT_COLORS.steel : ELEMENT_COLORS.fireHot,
+        color1: tail, brightness: 0.56,
       });
     }
   }
 
   #spawnLingeringFlame(seg, rateFactor) {
-    if (Math.random() > 0.36 * rateFactor) return;
-    const t = seg.tiers ?? {};
-    const steelGale = (t.steel ?? 0) >= 2 && (t.gale ?? 0) >= 2;
-    const frost = (t.frost ?? 0) >= 1;
-    const gale = (t.gale ?? 0) >= 1;
-    const steel = (t.steel ?? 0) >= 1;
-    const light = (t.lightning ?? 0) >= 1;
-
-    if (steelGale || seg.barricade || steel >= 2) {
-      this.smokePool.spawn({
-        x: seg.position.x + this.#jitter(0.42),
-        y: seg.position.y + 0.22 + Math.random() * 0.78,
-        z: seg.position.z + this.#jitter(0.42),
-        vx: this.#jitter(0.75), vy: 0.45 + Math.random() * 0.55, vz: this.#jitter(0.75),
-        swirl: gale ? 2.4 : 0.4,
-        life: 0.52 + (gale ? 0.32 : 0),
-        age: 0,
-        size0: (seg.radius ?? 0.95) * 0.85,
-        size1: (seg.radius ?? 0.95) * 1.45,
-        color0: steelGale ? ELEMENT_COLORS.steelMolten : ELEMENT_COLORS.steel,
-        color1: ELEMENT_COLORS.steelIron,
-        brightness: steelGale ? 0.82 : 0.72,
-        fadeIn: true, spin: Math.random() * 6, spinVel: this.#jitter(2.2),
-      });
-      this.glowPool.spawn({
-        x: seg.position.x + this.#jitter(0.35),
-        y: seg.position.y + 0.14 + Math.random() * 0.5,
-        z: seg.position.z + this.#jitter(0.35),
-        vx: this.#jitter(0.8), vy: 0.75 + Math.random() * 0.65, vz: this.#jitter(0.8),
-        swirl: 2.6,
-        life: 0.34, age: 0,
-        size0: 0.42, size1: 0.95,
-        color0: ELEMENT_COLORS.steelMolten, color1: ELEMENT_COLORS.fireDeep, brightness: 0.46,
-      });
-    } else {
-      this.glowPool.spawn({
-        x: seg.position.x + this.#jitter(0.42),
-        y: seg.position.y + Math.random() * 0.34,
-        z: seg.position.z + this.#jitter(0.42),
-        vx: this.#jitter(0.75), vy: 0.95 + Math.random() * 0.8, vz: this.#jitter(0.75),
-        swirl: gale ? 2.8 : 0.5,
-        life: 0.38, age: 0,
-        size0: (seg.radius ?? 0.9) * 0.52, size1: (seg.radius ?? 0.9) * 1.02,
-        color0: frost ? ELEMENT_COLORS.frostWhite : light ? ELEMENT_COLORS.lightning : gale >= 2 ? ELEMENT_COLORS.gale : ELEMENT_COLORS.fireHot,
-        color1: frost ? ELEMENT_COLORS.frost : gale ? ELEMENT_COLORS.galeDeep : ELEMENT_COLORS.fireDeep,
-        brightness: 0.52,
-      });
-    }
+    if (Math.random() > 0.42 * rateFactor) return;
+    const tiers = seg.tiers ?? {};
+    const steel = tiers.steel ?? 0, gale = tiers.gale ?? 0, frost = tiers.frost ?? 0;
+    const [core, tail] = infusionColors(tiers, ELEMENT_COLORS.fire, ELEMENT_COLORS.fireDeep);
+    const radius = seg.radius ?? DRAG_OON_TUNING.spray.baseSwathRadius;
+    this.plumePool.spawn({
+      x: seg.position.x + this.#jitter(radius * 0.32),
+      y: seg.position.y + this.#jitter(0.25), z: seg.position.z + this.#jitter(radius * 0.32),
+      vx: this.#jitter(0.9 + gale * 0.35), vy: 0.65 + Math.random() * 1.2,
+      vz: this.#jitter(0.9 + gale * 0.35),
+      orientMode: 'velocity', stretch: 1.35, widthScale: 1.22, drag: 1.3,
+      life: 0.28 + gale * 0.14 + steel * 0.06 + frost * 0.05, age: 0,
+      size0: radius * 0.72, size1: radius * (1.75 + steel * 0.2),
+      color0: core, color1: tail, brightness: 0.78,
+      opacity: seg.barricade ? 0.93 : 0.56 + steel * 0.14, fadeIn: true,
+    });
   }
 
-  #spawnSteamDischarge(m, originResolver, r, isNewRing) {
-    const t = r?.tiers ?? m?.infusions?.tiers ?? {};
-    const heat = clamp((m?.heat ?? 0) / 140, 0, 1.4);
-    const steel = (t.steel ?? 0) >= 2;
-    const gale = (t.gale ?? 0) >= 2;
-    const fire = (t.fire ?? 0) >= 1;
-    const frost = (t.frost ?? 0) >= 1;
-
-    const vents = [
-      'fx_steam_vent_Front', 'fx_steam_vent_FL', 'fx_steam_vent_ML', 'fx_steam_vent_RL',
-      'fx_steam_vent_Rear', 'fx_steam_vent_RR', 'fx_steam_vent_MR', 'fx_steam_vent_FR',
-    ];
-    const center = r?.origin ?? { x: m?.x ?? 0, y: m?.y ?? 0, z: m?.z ?? 0 };
-    const col0 = frost ? ELEMENT_COLORS.frostWhite : steel ? ELEMENT_COLORS.steel : heat > 0.7 ? ELEMENT_COLORS.steamHot : ELEMENT_COLORS.steamCold;
-    const col1 = fire ? ELEMENT_COLORS.smokeWarm : ELEMENT_COLORS.steamCold;
-
-    for (let i = 0; i < 8; i++) {
-      const ventPt = (originResolver && m ? originResolver(m.id, vents[i]) : null) || {
-        x: center.x + DRAG_OON_GEOMETRY.steamExhaustOrigins[i][0],
-        y: center.y + DRAG_OON_GEOMETRY.steamExhaustOrigins[i][1],
-        z: center.z + DRAG_OON_GEOMETRY.steamExhaustOrigins[i][2],
-      };
-      const dx = ventPt.x - center.x;
-      const dz = ventPt.z - center.z;
-      const len = Math.hypot(dx, dz) || 1;
-      const ox = dx / len, oz = dz / len;
-      const burstsPerVent = isNewRing ? 3 : 1;
-      for (let b = 0; b < burstsPerVent; b++) {
-        const angOff = this.#jitter(0.16);
-        const rx = ox * Math.cos(angOff) - oz * Math.sin(angOff);
-        const rz = ox * Math.sin(angOff) + oz * Math.cos(angOff);
-        const spd = (r?.speed ?? 16) * (0.95 + Math.random() * 0.35);
-        this.smokePool.spawn({
-          x: ventPt.x + rx * 0.18,
-          y: ventPt.y - 0.15 + Math.random() * 0.25,
-          z: ventPt.z + rz * 0.18,
-          vx: rx * spd,
-          vy: (Math.random() - 0.2) * 1.4 + 0.5,
-          vz: rz * spd,
-          drag: gale ? 1.15 : 1.75,
-          life: (gale ? 0.95 : 0.62) + Math.random() * 0.20,
-          age: 0,
-          size0: steel ? 0.85 : 0.65,
-          size1: steel ? 2.6 : 2.25,
-          aspect: 0.92,
-          color0: col0, color1: col1,
-          brightness: steel ? 0.88 : 0.78,
-          fadeIn: true, spin: Math.random() * 6, spinVel: this.#jitter(2.1),
-        });
+  #spawnSteamFog(ring, state, serverNow, scale) {
+    const { origin, tiers = {}, maxRadius, thickness, height } = ring;
+    const radius = ringRadiusAt(ring, serverNow);
+    const fire = tiers?.fire ?? 0, steel = tiers?.steel ?? 0;
+    const gale = tiers?.gale ?? 0, frost = tiers?.frost ?? 0, lightning = tiers?.lightning ?? 0;
+    const [core, tail] = infusionColors(tiers ?? {}, ELEMENT_COLORS.steamCold, ELEMENT_COLORS.steamHot, true);
+    const width = Math.max(thickness, 2.75 + radius * 0.13);
+    const sectors = 24;
+    const start = [origin.x, origin.y + 1.1, origin.z];
+    const obstacles = this._activeWorld?.solids;
+    for (let i = 0; i < sectors; i++) {
+      // On lower quality, alternate sectors over successive emissions.
+      if (scale < 0.57 && (i + state.steamPass) % 2 !== 0) continue;
+      const angle = i * Math.PI * 2 / sectors;
+      const xDir = Math.cos(angle), zDir = Math.sin(angle);
+      if (obstacles && state.steamStops[i] == null) {
+        const hit = findSwordWorldHit(start, [xDir, 0, zDir], maxRadius, obstacles);
+        state.steamStops[i] = hit?.distance ?? Infinity;
       }
-      if (isNewRing) {
-        // Coherent pressurized radial manifold vent streak
-        this.streakPool.spawn({
-          x: ventPt.x + ox * 0.14, y: ventPt.y - 0.08, z: ventPt.z + oz * 0.14,
-          vx: ox * (r?.speed ?? 18) * 1.45, vy: 0.35, vz: oz * (r?.speed ?? 18) * 1.45,
-          drag: 1.9, orientMode: 'velocity', stretch: 2.6, widthScale: 0.42,
-          life: 0.28, age: 0, size0: 0.48, size1: 1.15,
-          color0: col0, color1: col1, brightness: 0.82,
-        });
-      }
-      if (fire && isNewRing) {
-        this.glowPool.spawn({
-          x: ventPt.x, y: ventPt.y - 0.08, z: ventPt.z,
-          vx: ox * 11, vy: 1.1, vz: oz * 11, drag: 2.2,
-          life: 0.30, age: 0, size0: 0.48, size1: 1.35,
-          color0: ELEMENT_COLORS.fireHot, color1: ELEMENT_COLORS.fireDeep, brightness: 0.56,
+      if (radius > (state.steamStops[i] ?? Infinity) + thickness * 0.23) continue;
+      const distance = Math.max(0.5, radius - Math.random() * thickness * 0.55);
+      const x = origin.x + xDir * distance;
+      const z = origin.z + zDir * distance;
+      const floor = this._activeWorld ? surfaceHeightAt(x, z, origin.y + 0.45, this._activeWorld) : origin.y;
+      if (floor == null || Math.abs(floor - origin.y) > height) continue;
+      const drift = Math.min(3, ring.speed * 0.09) * (1 + gale * 0.22);
+      this.vaporPool.spawn({
+        x, y: floor + Math.min(height * 0.45, 0.66 + Math.random() * 0.27 * height), z,
+        vx: xDir * drift + this.#jitter(0.38), vy: 0.28 + fire * 0.18, vz: zDir * drift + this.#jitter(0.38),
+        drag: 1.15, life: 0.47 + gale * 0.17 + frost * 0.10, age: 0,
+        size0: width * 0.73, size1: width * (1.17 + steel * 0.08), aspect: 0.71 + fire * 0.14,
+        color0: core, color1: tail, brightness: 0.90,
+        opacity: 0.52 + 0.085 * steel + 0.045 * frost, fadeIn: true,
+        spin: Math.random() * 6, spinVel: this.#jitter(1.2 + gale * 0.3),
+      });
+      if (lightning && (i + state.steamPass) % (lightning === 2 ? 3 : 6) === 0 && serverNow < ring.expiresAt) {
+        this.sparkPool.spawn({
+          x, y: floor + 0.45 + Math.random() * height * 0.48, z,
+          vx: xDir * drift, vy: this.#jitter(0.5), vz: zDir * drift,
+          life: 0.11 + lightning * 0.025, age: 0, size0: 0.44 + lightning * 0.12, size1: 0.22,
+          color0: ELEMENT_COLORS.lightning, color1: ELEMENT_COLORS.lightningBright, brightness: 0.65,
         });
       }
     }
+    state.steamPass++;
+  }
+
+  #syncRadiantHeat(machine, state, now, index, scale) {
+    let ring = this.radiantAuras[index];
+    if (!ring) {
+      ring = new THREE.Mesh(this.radiantGeo, this.radiantMat);
+      ring.name = 'DragOonFullFireRadiantHeat';
+      this.group.add(ring);
+      this.radiantAuras[index] = ring;
+    }
+    const radius = DRAG_OON_TUNING.spray.radiantHeatRadius;
+    ring.scale.setScalar(radius);
+    ring.position.set(machine.x, (machine.y ?? 0) + 0.037, machine.z);
+    ring.visible = true;
+    if (now < state.nextRadiantAt) return;
+    state.nextRadiantAt = now + 0.11 / Math.max(0.5, scale);
+    const angle = Math.random() * Math.PI * 2;
+    const distance = radius * (0.86 + Math.random() * 0.13);
+    this.vaporPool.spawn({
+      x: machine.x + Math.cos(angle) * distance, y: machine.y + 0.25,
+      z: machine.z + Math.sin(angle) * distance, vx: 0, vy: 0.72, vz: 0,
+      life: 0.55, age: 0, size0: 0.36, size1: 1.22, opacity: 0.28,
+      color0: ELEMENT_COLORS.fire, color1: ELEMENT_COLORS.fireDeep, fadeIn: true,
+    });
+  }
+
+  #spawnCampFire(machine, state, tiers, scale) {
+    const width = DRAG_OON_GEOMETRY.width * 0.47 + DRAG_OON_TUNING.campFire.perimeterExtend * 0.65;
+    const length = DRAG_OON_GEOMETRY.length * 0.47 + DRAG_OON_TUNING.campFire.perimeterExtend * 0.65;
+    const perimeter = 4 * (width + length);
+    const c = Math.cos(machine.heading ?? 0), s = Math.sin(machine.heading ?? 0);
+    const [smokeCore, smokeTail] = infusionColors(tiers, ELEMENT_COLORS.smokeWarm, ELEMENT_COLORS.smokeDark);
+    const fire = tiers.fire ?? 0;
+    const count = Math.max(6, Math.round(11 * scale));
+    for (let i = 0; i < count; i++) {
+      const distance = ((i + state.campPhase) / count * perimeter) % perimeter;
+      let lx, lz;
+      if (distance < 2 * width) {
+        lx = -width + distance; lz = -length;
+      } else if (distance < 2 * width + 2 * length) {
+        lx = width; lz = -length + distance - 2 * width;
+      } else if (distance < 4 * width + 2 * length) {
+        lx = width - (distance - 2 * width - 2 * length); lz = length;
+      } else {
+        lx = -width; lz = length - (distance - 4 * width - 2 * length);
+      }
+      lz += DRAG_OON_GEOMETRY.centerZOffset;
+      const x = machine.x + lx * c + lz * s;
+      const z = machine.z - lx * s + lz * c;
+      const floor = this._activeWorld ? surfaceHeightAt(x, z, machine.y + 0.15, this._activeWorld) : machine.y;
+      if (floor == null || Math.abs(floor - machine.y) > 1.0) continue;
+      this.plumePool.spawn({
+        x, y: floor + 0.18, z, vx: this.#jitter(0.45), vy: 2.1 + Math.random() * 1.5, vz: this.#jitter(0.45),
+        orientMode: 'velocity', stretch: 1.55, widthScale: 1.15,
+        life: 0.53 + (tiers.gale ?? 0) * 0.045, age: 0, size0: 0.74, size1: 1.29 + fire * 0.16,
+        color0: ELEMENT_COLORS.fireHot, color1: ELEMENT_COLORS.fire, opacity: 0.95, fadeIn: true,
+      });
+      if (i % 4 === 0) this.vaporPool.spawn({
+        x, y: floor + 0.4, z, vx: this.#jitter(0.4), vy: 1.45, vz: this.#jitter(0.4),
+        life: 0.62, age: 0, size0: 0.51, size1: 1.44, color0: smokeCore,
+        color1: smokeTail, opacity: 0.40, fadeIn: true,
+      });
+    }
+    state.campPhase = (state.campPhase + 0.47) % 1;
   }
 
   #spawnInfernoJet(m, rays, isRite, scale, contacts) {
@@ -1198,9 +1163,11 @@ export class DragOonFieldEffects {
       this.#handleEvent(this._pendingEvents.shift(), snapshot);
     }
 
-    const activeTotal = this.smokePool.items.length + this.glowPool.items.length + this.streakPool.items.length;
+    const activeTotal = this.smokePool.items.length + this.glowPool.items.length + this.streakPool.items.length +
+      this.plumePool.items.length + this.vaporPool.items.length;
     const budget = activeTotal > 260 ? clamp(1 - (activeTotal - 260) / 360, 0.32, 1.0) : 1.0;
 
+    let radiantCount = 0;
     if (snapshot) {
       const nozzleIds = ['fx_nozzle_L_outer', 'fx_nozzle_L_inner', 'fx_nozzle_R_outer', 'fx_nozzle_R_inner'];
       const razeTargets = [];
@@ -1215,33 +1182,27 @@ export class DragOonFieldEffects {
         if (scale <= 0.01) continue;
 
         const tiers = m.infusions?.tiers ?? {};
-        const spraying = Boolean(m.sprayHeld);
+        if ((tiers.fire ?? 0) >= 2) this.#syncRadiantHeat(m, st, serverNow, radiantCount++, scale);
+        const spraying = Boolean(m.sprayHeld && serverNow >= (m.sprayActiveAt ?? -Infinity));
 
         // A. Desolation Spray continuous multi-nozzle stream + extinguishing tail
         if (spraying) {
           st.wasSpraying = true;
           if (serverNow >= st.nextSprayAt) {
-            st.nextSprayAt = serverNow + clamp(0.040 / scale, 0.036, 0.11);
+            const interval = 0.043 - (tiers.lightning ?? 0) * 0.006 - ((tiers.fire ?? 0) + (tiers.steel ?? 0)) * 0.002;
+            st.nextSprayAt = serverNow + clamp(interval / scale, 0.027, 0.10);
             const rays = dragOonCannonRays(m);
-            const speedMult = (tiers.lightning ?? 0) >= 2 ? 1.55 : (tiers.lightning ?? 0) >= 1 ? 1.28 : 1.0;
-            const rangeMult = (tiers.fire ?? 0) >= 2 ? 1.38 : (tiers.fire ?? 0) >= 1 ? 1.2 : 1.0;
-            const sprayRange = DRAG_OON_TUNING.spray.baseRange * rangeMult;
-            // Coaxial left/right bank solid raycasts (2 checks instead of 4, skipped when distant)
-            let bankHits = null;
-            if (world?.solids && scale >= 0.35) {
-              const oL = (resolveOrigin ? resolveOrigin(m.id, nozzleIds[0]) : null) ?? rays[0].origin;
-              const oR = (resolveOrigin ? resolveOrigin(m.id, nozzleIds[2]) : null) ?? rays[2].origin;
-              bankHits = [
-                findSwordWorldHit([oL.x, oL.y, oL.z], [rays[0].direction.x, rays[0].direction.y, rays[0].direction.z], sprayRange, world.solids),
-                findSwordWorldHit([oR.x, oR.y, oR.z], [rays[2].direction.x, rays[2].direction.y, rays[2].direction.z], sprayRange, world.solids),
-              ];
-            }
-            for (let i = 0; i < rays.length; i++) {
-              const r = rays[i];
-              const glbOrigin = resolveOrigin ? resolveOrigin(m.id, nozzleIds[i]) : null;
-              const orig = glbOrigin ?? r.origin;
-              const wallHit = bankHits ? bankHits[i >> 1] : null;
-              this.#spawnSprayNozzle(orig, r.direction, tiers, speedMult, rangeMult, wallHit, sprayRange);
+            const colors = infusionColors(tiers, ELEMENT_COLORS.fireHot, ELEMENT_COLORS.fireDeep);
+            const sprayRange = DRAG_OON_TUNING.spray.baseRange;
+            // Use each nozzle's actual origin and articulated direction. Near a
+            // corner one bank can clear the wall while the other hits it.
+            for (const ray of rays) {
+              const origin = resolveOrigin?.(m.id, ray.nozzleId) ?? ray.origin;
+              const wall = world?.solids && findSwordWorldHit(
+                [origin.x, origin.y, origin.z], [ray.direction.x, ray.direction.y, ray.direction.z],
+                sprayRange, world.solids,
+              );
+              this.#spawnSprayNozzle(origin, ray.direction, tiers, colors, wall);
             }
           }
         } else if (st.wasSpraying) {
@@ -1333,40 +1294,20 @@ export class DragOonFieldEffects {
             const isLit = Boolean(m.campFire?.flamesActive);
             const isReopening = Boolean((m.campFire?.reopeningAt ?? 0) > serverNow);
             st.nextCampAt = serverNow + clamp((isLit ? 0.058 : 0.11) / scale, 0.045, 0.16);
-            const origins = DRAG_OON_GEOMETRY.campFireRingOrigins;
-            const pickCount = Math.max(isLit ? 2 : 1, Math.round((isLit ? 4 : 2) * clamp(scale, 0.5, 1.0)));
-            for (let p = 0; p < pickCount; p++) {
-              const idx = Math.floor(Math.random() * origins.length);
-              const ringPt = (resolveOrigin ? resolveOrigin(m.id, `fx_campfire_ring_0${idx + 1}`) : null) ?? {
-                x: m.x + origins[idx][0] * Math.cos(m.heading ?? 0) + origins[idx][2] * Math.sin(m.heading ?? 0),
-                y: m.y + 0.22,
-                z: m.z - origins[idx][0] * Math.sin(m.heading ?? 0) + origins[idx][2] * Math.cos(m.heading ?? 0),
-              };
-              if (isLit) {
-                this.glowPool.spawn({
-                  x: ringPt.x + this.#jitter(0.45), y: ringPt.y + 0.06, z: ringPt.z + this.#jitter(0.45),
-                  vx: this.#jitter(0.65), vy: 1.6 + Math.random() * 1.7, vz: this.#jitter(0.65),
-                  life: 0.38 + Math.random() * 0.18, age: 0, size0: 0.42, size1: 1.05,
-                  color0: ELEMENT_COLORS.fireHot, color1: ELEMENT_COLORS.fireDeep, brightness: 0.62,
-                });
-                if (Math.random() < 0.35) {
-                  this.smokePool.spawn({
-                    x: ringPt.x + this.#jitter(0.32), y: ringPt.y + 0.48, z: ringPt.z + this.#jitter(0.32),
-                    vx: this.#jitter(0.45), vy: 1.4 + Math.random() * 1.0, vz: this.#jitter(0.45),
-                    life: 0.65, age: 0, size0: 0.38, size1: 1.15,
-                    color0: ELEMENT_COLORS.smokeWarm, color1: ELEMENT_COLORS.smokeDark, brightness: 0.48, fadeIn: true,
-                  });
-                }
-              } else {
-                // Extinguished while sealed OR reopening: subtle smoldering ash / cool steam purge wisps, zero open flames
-                this.smokePool.spawn({
-                  x: ringPt.x + this.#jitter(0.4), y: ringPt.y + 0.12, z: ringPt.z + this.#jitter(0.4),
-                  vx: this.#jitter(isReopening ? 1.4 : 0.4), vy: 0.9 + Math.random() * 1.0, vz: this.#jitter(isReopening ? 1.4 : 0.4),
-                  life: 0.72, age: 0, size0: 0.36, size1: isReopening ? 1.35 : 0.95,
-                  color0: isReopening ? ELEMENT_COLORS.steamCold : ELEMENT_COLORS.smokeWarm,
-                  color1: ELEMENT_COLORS.smokeDark, brightness: isReopening ? 0.72 : 0.42, fadeIn: true,
-                });
-              }
+            if (isLit) {
+              this.#spawnCampFire(m, st, tiers, scale);
+            } else {
+              const origins = DRAG_OON_GEOMETRY.campFireRingOrigins;
+              const i = Math.floor(Math.random() * origins.length);
+              const p = resolveOrigin?.(m.id, `fx_campfire_ring_0${i + 1}`);
+              const x = p?.x ?? m.x + origins[i][0] * Math.cos(m.heading ?? 0) + origins[i][2] * Math.sin(m.heading ?? 0);
+              const z = p?.z ?? m.z - origins[i][0] * Math.sin(m.heading ?? 0) + origins[i][2] * Math.cos(m.heading ?? 0);
+              this.vaporPool.spawn({
+                x, y: (p?.y ?? m.y) + 0.18, z, vx: this.#jitter(0.55), vy: 1.2, vz: this.#jitter(0.55),
+                life: 0.72, age: 0, size0: 0.38, size1: isReopening ? 1.45 : 0.9,
+                color0: isReopening ? ELEMENT_COLORS.steamCold : ELEMENT_COLORS.smokeWarm,
+                color1: ELEMENT_COLORS.smokeDark, opacity: isReopening ? 0.65 : 0.37, fadeIn: true,
+              });
             }
           }
         }
@@ -1477,17 +1418,22 @@ export class DragOonFieldEffects {
         for (let i = 0; i < rings.length; i++) {
           const r = rings[i];
           if (serverNow >= (r.visualUntil ?? r.expiresAt)) continue;
-          const hostM = (snapshot.machines ?? []).find(x => x?.id === r.machineId) || null;
-          const st = this.#stateFor(r.machineId || 'steam-global');
-          const isNew = r.bornAt > st.seenSteamAt + 0.05;
-          if (isNew || serverNow - st.seenSteamAt >= 0.08) {
-            if (isNew) st.seenSteamAt = r.bornAt;
-            else st.seenSteamAt = serverNow;
-            if (this.#distScale(r.origin, camPos) * budget > 0.01) {
-              this.#spawnSteamDischarge(hostM, resolveOrigin, r, isNew);
-            }
+          const scale = this.#distScale(r.origin, camPos) * budget;
+          if (scale <= 0.01) continue;
+          let st = this.steamState.get(r.id);
+          if (!st) {
+            st = { nextSteamAt: 0, steamStops: [], steamPass: 0 };
+            this.steamState.set(r.id, st);
+          }
+          // Let the last vapor drift away during the visual tail.
+          if (serverNow >= st.nextSteamAt && serverNow < r.expiresAt) {
+            st.nextSteamAt = serverNow + clamp(0.075 / Math.max(0.55, scale), 0.068, 0.14);
+            this.#spawnSteamFog(r, st, serverNow, scale);
           }
         }
+      }
+      for (const id of this.steamState.keys()) {
+        if (!rings?.some(r => r.id === id && serverNow < (r.visualUntil ?? r.expiresAt))) this.steamState.delete(id);
       }
 
       // H. Animated World Raze Burning Fields & Charred Ground Scars
@@ -1554,6 +1500,11 @@ export class DragOonFieldEffects {
       this.#updateDebugVolumes(snapshot, serverNow);
     }
 
+    this.radiantMat.opacity = 0.12 + 0.035 * (0.5 + 0.5 * Math.sin(serverNow * 5));
+    for (let i = radiantCount; i < this.radiantAuras.length; i++) this.radiantAuras[i].visible = false;
+    this.impactEffects.step(serverNow);
+    this.plumePool.step(safeDt, camQuat);
+    this.vaporPool.step(safeDt, camQuat);
     this.smokePool.step(safeDt, camQuat);
     this.glowPool.step(safeDt, camQuat);
     this.streakPool.step(safeDt, camQuat);
@@ -1566,6 +1517,7 @@ export class DragOonFieldEffects {
   dispose() {
     this.disposed = true;
     this.group.removeFromParent();
+    this.steamState.clear();
     for (const pool of this.debrisKitPools.values()) {
       pool.clear();
       pool.mesh.geometry?.dispose?.();
@@ -1587,5 +1539,12 @@ export class DragOonFieldEffects {
     this.sparkMat.dispose();
     this.debrisMat.dispose();
     this.scorchDecalMat.dispose();
+    this.plumePool.mesh.geometry.dispose();
+    this.vaporPool.mesh.geometry.dispose();
+    this.plumeMat.dispose();
+    this.vaporMat.dispose();
+    this.radiantGeo.dispose();
+    this.radiantMat.dispose();
+    this.impactEffects.dispose();
   }
 }

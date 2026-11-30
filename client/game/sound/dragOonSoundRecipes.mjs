@@ -45,6 +45,11 @@ export function dragOonRecipe(kind, { strength = .65, surface = 'earth', timing 
         bed(154,.27,.49,{filter:'lowpass',q:.68}), plate(214,.40,hard ? .27 : .16,.006),
         debris, bed(490,.20,.30,{at:.045,sweepTo:177,q:2.4}),
         ...ratchet(hard ? 6 : 3,.069,.042,.21)];
+      if (hard) {
+        // Fast ground slap above the low hit keeps the landing audible on small speakers.
+        layers.push(bed(1280,.16,.35 + .24 * strength,{attack:.001,sweepTo:360,q:.75}),
+          weighty(54,.43,.40 + .24 * strength,.012));
+      }
       if (strength > .79) layers.push(plate(123,.55,.13,.026), growl(.029,.43,.28));
       reverb = surface === 'stone' ? .26 : .14;
       break;

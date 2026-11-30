@@ -278,7 +278,17 @@ export function resolveDragOonLandingImpact(room, m, downwardSpeed, center, now,
   );
   const directDmg = Math.min(165, t.directCrushBaseDamage * crushStrength);
   const steelTier = m.infusions?.tiers?.steel ?? 0;
-  const radius = steelTier >= 2 ? t.shockwaveRadiusSteel2 : t.shockwaveRadiusBase;
+  const heading = m.heading ?? 0;
+  const force = speed / t.directCrushReferenceSpeed;
+  const reachScale = clamp(0.36 + 0.64 * force ** 0.85, 0.36, 1.23);
+  const reach = (steelTier >= 2 ? t.shockwaveRadiusSteel2 : t.shockwaveRadiusBase) * reachScale;
+  const shockwave = speed >= t.shockwaveMinSpeed ? {
+    width: DRAG_OON_GEOMETRY.width * 0.47 + reach,
+    length: DRAG_OON_GEOMETRY.length * 0.47 + reach,
+    height: clamp(1.1 + force * 1.5, 1.1, 2.6),
+    heading,
+    inner: 0.56,
+  } : null;
   const directHitIds = new Set();
 
   // 1. Direct oriented-footprint crush (non-stacking with surrounding shockwave)
@@ -299,20 +309,33 @@ export function resolveDragOonLandingImpact(room, m, downwardSpeed, center, now,
     }
   }
 
-  // 2. Surrounding shockwave (~50 at edge -> ~15 at outer radius -> 0 outside), skipping direct-crush victims
-  if (speed >= t.shockwaveMinSpeed) {
+  // 2. A shallow impact volume grows with touchdown speed. High damage near the chassis
+  // eases into a fringe, then fades all the way to zero at the visible outer boundary.
+  if (shockwave) {
     const shockScale = clamp(crushStrength, 0.2, 1.25);
+    const c = Math.cos(heading), s = Math.sin(heading);
+    const distanceInWave = (point, pad = 0) => {
+      const dx = point.x - center.x, dz = point.z - center.z;
+      return Math.hypot((dx * c - dz * s) / (shockwave.width + pad),
+        (dx * s + dz * c) / (shockwave.length + pad),
+        (point.y - center.y) / shockwave.height);
+    };
+    const innerEdgeDamage = lerp(t.shockwaveFarDamage, t.shockwaveNearDamage, 0.45);
+    const waveDamage = d => {
+      if (d <= shockwave.inner) return lerp(t.shockwaveNearDamage, innerEdgeDamage, d / shockwave.inner) * shockScale;
+      if (d <= 0.82) return lerp(innerEdgeDamage, t.shockwaveFarDamage, (d - shockwave.inner) / (0.82 - shockwave.inner)) * shockScale;
+      return lerp(t.shockwaveFarDamage, 0, (d - 0.82) / 0.18) * shockScale;
+    };
     for (const target of room.players?.values?.() ?? []) {
       if (!target.alive || directHitIds.has(target.id) || sameTeam(room, m.operatorId, m.team, target) || target.operatingDragOonId === m.id || target.aboardDragOonId === m.id) continue;
-      if (Math.abs(target.position.y - center.y) > 2.6) continue;
+      const distance = distanceInWave(target.position);
+      if (distance >= 1) continue;
       const metrics = dragOonFootprintMetrics(m, target.position, MOVEMENT.playerRadius * 0.5);
-      if (metrics.edgeDistance > radius) continue;
-      const falloff = clamp(1 - metrics.edgeDistance / Math.max(0.1, radius), 0, 1);
-      const dmg = (t.shockwaveFarDamage + (t.shockwaveNearDamage - t.shockwaveFarDamage) * falloff) * shockScale;
-      const pushMag = t.slamKnockback * (0.45 + 0.55 * falloff) * shockScale;
+      const dmg = waveDamage(distance);
+      const pushMag = t.slamKnockback * (dmg / t.shockwaveNearDamage);
       applyDamage(room, m.operatorId, target.id, dmg, 'dragoon-landing-slam', now, {
         x: metrics.escapeDir.x * pushMag,
-        y: Math.max(2.0, 4.0 * shockScale),
+        y: pushMag * 0.34,
         z: metrics.escapeDir.z * pushMag,
       }, { infusionTiers: m.infusions?.tiers });
     }
@@ -320,16 +343,21 @@ export function resolveDragOonLandingImpact(room, m, downwardSpeed, center, now,
     for (const other of getFleetMachines(room)) {
       if (!other || other.id === m.id || other.retired || other.health <= 0) continue;
       if (m.team && other.team && m.team === other.team) continue;
-      const metrics = dragOonFootprintMetrics(m, { x: other.x, z: other.z }, 1.2);
-      if (metrics.edgeDistance <= radius + 2.2) {
-        const falloff = clamp(1 - metrics.edgeDistance / Math.max(0.1, radius + 2.2), 0.35, 1);
-        damageFleetMachine(room, other, t.shockwaveNearDamage * 1.15 * falloff * shockScale, m.operatorId, 'dragoon-landing-slam', now, { point: center });
+      const distance = distanceInWave(other.position ?? other, 1.2);
+      if (distance < 1) {
+        damageFleetMachine(room, other, waveDamage(distance) * 1.15, m.operatorId, 'dragoon-landing-slam', now, { point: center });
       }
     }
 
     if (steelTier >= 2) {
-      const fwdDir = { x: -Math.sin(m.heading ?? 0), z: -Math.cos(m.heading ?? 0) };
-      const fissures = planRupture(world, center, fwdDir, RUPTURE);
+      const fwdDir = { x: -s, z: -c };
+      const arms = Array.from({ length: 8 }, (_, i) => {
+        const angle = i * 45;
+        const radians = angle * Math.PI / 180;
+        const length = 1 / Math.hypot(Math.sin(radians) / shockwave.width, Math.cos(radians) / shockwave.length);
+        return { angle, reach: length };
+      });
+      const fissures = planRupture(world, center, fwdDir, { ...RUPTURE, arms });
       if (fissures.length) {
         room.ruptures ??= [];
         const r = {
@@ -348,7 +376,7 @@ export function resolveDragOonLandingImpact(room, m, downwardSpeed, center, now,
     }
   }
 
-  return { crushStrength, directDmg, directCount: directHitIds.size, steelRupture: steelTier >= 2 && speed >= t.shockwaveMinSpeed };
+  return { crushStrength, directDmg, directCount: directHitIds.size, shockwave, steelRupture: steelTier >= 2 && Boolean(shockwave) };
 }
 
 /**
@@ -554,6 +582,8 @@ export function stepFiresTheLimit(room, m, dt, now, world = room.world) {
       charge: kin.charge,
       origin,
       direction: leap.dir,
+      radius: t.launchBlastRadius,
+      tiers: { ...tiers },
       selfExempt: true,
       at: now,
     });
@@ -614,6 +644,7 @@ export function stepFiresTheLimit(room, m, dt, now, world = room.world) {
       m.velocity = { x: 0, y: 0, z: 0 };
       m.cannonPitch = DRAG_OON_TUNING.cannonLandingSafePitch;
       m.cannonYaw = DRAG_OON_TUNING.cannonLandingSafeYaw;
+      m.cannonAim = null;
       leap.phase = 'recovery';
       leap.launchAnimState = 'landing_slam';
       leap.recoveryEndsAt = now + t.recoverySec;
@@ -639,6 +670,8 @@ export function stepFiresTheLimit(room, m, dt, now, world = room.world) {
         point: center,
         impactDownSpeed,
         crushStrength: impact.crushStrength,
+        shockwave: impact.shockwave,
+        tiers: { ...m.infusions?.tiers },
         steelRupture: impact.steelRupture,
         at: now,
       });

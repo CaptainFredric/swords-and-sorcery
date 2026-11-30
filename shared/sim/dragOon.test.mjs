@@ -8,6 +8,8 @@ import { SIEGE_SKILL_OPTIONS, normalizeSiegeLoadout } from '../src/siegeLoadout.
 import { stepRoom, applyDamage, tryCastSpell } from './combat.mjs';
 import { serializeSnapshot, applyRoomCommand } from './wire.mjs';
 import { createDragOon, damageDragOon, triggerAllAbortDestruction } from './dragOon.mjs';
+import { dragOonCannonRays } from './dragOonGeometry.mjs';
+import { resolveDragOonLandingImpact } from './dragOonAbilities.mjs';
 import { stepDragOonSkills } from './dragOonSkills.mjs';
 import { beginSiegeSteel, stepSiegeSteel } from './siegeSteel.mjs';
 import { STEEL, STEEL_DAMAGE_RANGES } from '../src/steel.mjs';
@@ -63,6 +65,62 @@ function advance(room, seconds, dt = 1 / 60, startNow = 10) {
   }
   return t;
 }
+
+test('both authoritative cannon banks converge on one crosshair point within their stops', () => {
+  const room = makeRoom(GAME_MODES.FFA);
+  const pilot = addActor(room, 'gunner', { team: TEAMS.ATTACKERS });
+  const m = createDragOon({ id: 'targeted-gunner', x: 0, z: 0, team: TEAMS.ATTACKERS });
+  room.addMachine(m);
+  assignDragOonCrewInstant(room, m, pilot, { role: 'operator', now: 1 });
+  const target = { x: 0.6, y: 1.35, z: -9 };
+  applyRoomCommand(room, pilot, { type: 'input', yaw: 0, pitch: 0, siegeTarget: target }, 2);
+  const at = advance(room, 0.65, 1 / 60, 2);
+  const snap = serializeSnapshot(room, at).machines.find(machine => machine.id === m.id);
+  const rays = dragOonCannonRays(snap);
+  for (const [first, second] of [[rays[0], rays[1]], [rays[2], rays[3]]]) {
+    const delta = ['x','y','z'].map(k => target[k] - (first.origin[k] + second.origin[k]) / 2);
+    const along = delta.reduce((v, n, i) => v + n * first.direction[['x','y','z'][i]], 0);
+    const miss = Math.hypot(...delta.map((n, i) => n - along * first.direction[['x','y','z'][i]]));
+    assert.ok(miss < 0.04, `bank misses crosshair point by ${miss}m`);
+  }
+  applyRoomCommand(room, pilot, { type: 'input', yaw: 0, pitch: 0, siegeTarget: { x: 20, y: 35, z: -3 } }, at);
+  advance(room, 0.8, 1 / 60, at);
+  for (const bank of Object.values(m.cannonAim)) {
+    assert.ok(Math.abs(bank.yaw) <= DRAG_OON_TUNING.cannonYawMax);
+    assert.ok(bank.pitch <= DRAG_OON_TUNING.cannonPitchMax);
+  }
+});
+
+test('landing force expands the actual damage footprint and Full Steel splits ground all around', () => {
+  const land = (speed, steel = 0) => {
+    const room = makeRoom(GAME_MODES.FFA);
+    const pilot = addActor(room, 'landing-pilot', { team: TEAMS.ATTACKERS });
+    const near = addActor(room, 'near', { x: 4, team: TEAMS.DEFENDERS });
+    const far = addActor(room, 'far', { x: 7.3, team: TEAMS.DEFENDERS });
+    const edge = addActor(room, 'edge', { x: 10, team: TEAMS.DEFENDERS });
+    const m = createDragOon({ id: 'impact-test', x: 0, z: 0, team: TEAMS.ATTACKERS });
+    room.addMachine(m);
+    assignDragOonCrewInstant(room, m, pilot, { role: 'operator', now: 1 });
+    m.infusions.tiers.steel = steel;
+    const impact = resolveDragOonLandingImpact(room, m, speed, { x: 0, y: 0, z: 0 }, 2);
+    const amount = victim => room.events.find(e => e.victimId === victim.id && e.source === 'dragoon-landing-slam')?.amount ?? 0;
+    return { impact, near: amount(near), far: amount(far), edge: amount(edge), fissures: room.ruptures?.[0]?.fissures ?? [] };
+  };
+  const light = land(8);
+  const hard = land(20);
+  assert.equal(light.far, 0, 'light landing does not reach the distant knight');
+  assert.ok(hard.near > hard.far && hard.far > light.far, 'hard landing reaches farther with damage falloff');
+  assert.equal(hard.edge, 0);
+  assert.ok(hard.impact.shockwave.width > light.impact.shockwave.width);
+  assert.ok(hard.impact.shockwave.length > hard.impact.shockwave.width);
+  assert.equal(land(2).impact.shockwave, null);
+  const steel = land(20, 2);
+  assert.equal(steel.fissures.length, 8);
+  for (const k of ['x', 'z']) {
+    assert.ok(steel.fissures.some(f => f.dir[k] > 0.9));
+    assert.ok(steel.fissures.some(f => f.dir[k] < -0.9));
+  }
+});
 
 test('Practice build/dismantle and zero-radius 8-wheel pivot-in-place kinematics', () => {
   const room = makeRoom(GAME_MODES.PRACTICE);
