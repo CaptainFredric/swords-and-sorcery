@@ -21,7 +21,7 @@ export const FOOTSTEPS = Object.freeze({
 const SURFACE_OF = Object.freeze({ stone: 'stone', limestone: 'stone', arcane: 'stone', timber: 'stone', grass: 'grass', earth: 'earth' });
 
 /** The surface under a point: 'stone', 'grass' or 'earth' (a ramp or stair is stone; nothing known: earth). */
-export function surfaceAt(world, x, z, y = 0) {
+export function surfaceAt(world, x, z, y = 0, { timber = false } = {}) {
   let best = null;
   let height = -Infinity;
   for (const floor of world?.floors ?? []) {
@@ -31,7 +31,7 @@ export function surfaceAt(world, x, z, y = 0) {
     const top = floor.y ?? floor.center[1] + floor.size[1] / 2;
     if (top <= y + 0.65 && top > height + 1e-6) {
       height = top;
-      best = SURFACE_OF[floor.material] ?? 'earth';
+      best = timber && floor.material === 'timber' ? 'timber' : (SURFACE_OF[floor.material] ?? 'earth');
     }
   }
   for (const ramp of world?.ramps ?? []) {

@@ -24,6 +24,7 @@ import {soFistFrame,SO_FIST_STATION} from '../../shared/sim/soFistGeometry.mjs';
 import { playerMovementWorld } from '../../shared/sim/playerMovementWorld.mjs';
 import {ramCameraFollow,ramCameraOrbit,ramSightPoint} from './ramCamera.mjs';
 import { dragOonCameraTarget } from './dragOonCamera.mjs';
+import { dragOonPassengerStationPose } from '../../shared/sim/dragOonGeometry.mjs';
 import { DRAG_OON_VERIFIED_SEAT_OFFSETS } from './dragOonCrewPoses.mjs';
 import {soFistOperator} from '../../shared/sim/soFistication.mjs';
 import { gestureMachines } from './spellbladeGestures.mjs';
@@ -1704,8 +1705,11 @@ export class GameRuntime {
       if(event.type?.startsWith('bibye')&&event.ballistaId&&event.ballistaId!==this.latestSnapshot?.bibyeBallista?.id)continue;
       this.siegeSound.event(event,this.latestSnapshot?.bibyeBallista,this.socket.serverNow());this.ramSound.event(event,this.latestSnapshot?.soFistication,this.socket.serverNow());this.flightSound.event(event,this.latestSnapshot?.fightFlight,this.socket.serverNow());
       if(event.type?.startsWith('dragOon')){
-        const dState=(event.machineId?this.latestSnapshot?.machines?.find(m=>m?.id===event.machineId):null)||this.latestSnapshot?.dragOon;
-        this.dragOonSound.event(event,dState,this.socket.serverNow());
+        const dState = this.#siegeMachine(event.machineId);
+        const componentPoint = !event.point && event.componentId && event.componentId !== 'hull'
+          ? this.#siegeComponentPosition(event.machineId, event.componentId) : null;
+        this.dragOonSound.event(componentPoint ? { ...event, point: componentPoint } : event,
+          dState, this.#dragOonAudioOptions(true));
         this.dragOonEffects?.onEvent(event);
         if (event.type === 'dragOonSteam' && event.machineId) {
           this.fleetRenderer?.getRenderer(event.machineId)?.onSteam?.(event.at ?? this.socket.serverNow());
@@ -1998,7 +2002,7 @@ export class GameRuntime {
         // Fireball's generic fire gathering underneath the crackling current.
         if(spell.id!=='line_of_conduct')
           this.#play(castRecipe(Math.random, { spell: spell.id, release }),
-            event.playerId === me ? null : this.#bodyPosition(event.playerId),
+            event.playerId === me ? null : this.#dragOonCastOrigin(event.playerId) ?? this.#bodyPosition(event.playerId),
             event.playerId === me ? 0.9 : 0.6);
         if (spell.kind === 'cone') {
           // my own lets go when the server's does (and now it surely will); another's is seen gathering in their hand
@@ -2560,6 +2564,7 @@ export class GameRuntime {
     if (this.latestSnapshot?.fightFlight?.id === machineId) return this.latestSnapshot.fightFlight;
     if (this.latestSnapshot?.bibyeBallista?.id === machineId) return this.latestSnapshot.bibyeBallista;
     if (this.latestSnapshot?.soFistication?.id === machineId) return this.latestSnapshot.soFistication;
+    if (this.latestSnapshot?.dragOon?.id === machineId) return this.latestSnapshot.dragOon;
     return null;
   }
 
@@ -2581,6 +2586,28 @@ export class GameRuntime {
       if (pos) return pos;
     }
     return null;
+  }
+
+  #dragOonAudioOptions(event = false) {
+    const auth = this.localAuth;
+    return {
+      active: this.playing && !this.socket.inspectionFrozen && (event || this.input.enabled),
+      listener: this.localState?.position ?? auth?.position,
+      yaw: this.input.yaw,
+      now: this.socket.serverNow(),
+      room: this.latestSnapshot?.roomCode,
+      world: this.activeWorld,
+      razeFields: this.latestSnapshot?.dragOonRazeFields,
+      aboardId: auth?.operatingDragOonId ?? auth?.aboardDragOonId,
+      compact: Boolean(this.input.touchFocus),
+    };
+  }
+
+  #dragOonCastOrigin(id) {
+    const player = this.latestSnapshot?.players?.find(p => p.id === id);
+    if (!player?.aboardDragOonId || !Number.isInteger(player.dragOonStation)) return null;
+    const m = this.#siegeMachine(player.aboardDragOonId);
+    return m ? dragOonPassengerStationPose(m, player.dragOonStation, 'aperture') : null;
   }
 
   // where a Spellblade is drawn right now (me: my predicted body; others: their interpolated body)
@@ -4633,8 +4660,9 @@ export class GameRuntime {
       this.lastRamCharging = false;
     }
     this.flightSound.update(this.latestSnapshot?.fightFlight,{active:this.playing&&this.input.enabled&&!this.socket.inspectionFrozen,listener:this.localState?.position??this.localAuth?.position,yaw:this.input.yaw,now:this.socket.serverNow()});
-    const activeDragState = this.latestSnapshot?.dragOon || this.latestSnapshot?.machines?.find(m => m?.kind === 'dragoon');
-    this.dragOonSound.update(activeDragState,{active:this.playing&&this.input.enabled&&!this.socket.inspectionFrozen,listener:this.localState?.position??this.localAuth?.position,yaw:this.input.yaw,now:this.socket.serverNow()});
+    const dragOons = (this.latestSnapshot?.machines ?? []).filter(m => m?.kind === 'dragoon');
+    if (!dragOons.length && this.latestSnapshot?.dragOon) dragOons.push(this.latestSnapshot.dragOon);
+    this.dragOonSound.update(dragOons, this.#dragOonAudioOptions());
     if(this.ramRoom!==this.latestSnapshot?.roomCode){this.ramRoom=this.latestSnapshot?.roomCode;this.ramMotion=new BiByeMotion();}
     this.ramMotion.push(this.latestSnapshot?.soFistication??null,[],this.latestSnapshot?.serverTime??this.socket.serverNow(),this.latestSnapshot?.soFistRevision??0);
     const ramView=this.ramMotion.sample(this.socket.serverNow(),this.socket.playingLocally,this.socket.inspectionFrozen,dt);this.ramRenderer.update(ramView.clock,ramView.ballista);
