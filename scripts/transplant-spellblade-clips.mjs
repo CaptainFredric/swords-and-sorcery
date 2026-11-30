@@ -36,6 +36,8 @@
 //     (a gorget round the neck, hung inside the helmet and the face plate into the scarf: the collar's shards closed)
 //   node scripts/transplant-spellblade-clips.mjs --flat-plume [--apply]   and   --cap-crest [--apply]
 //     (the helmet's red plume blocks one flat red, no slits; the crest's slot closed under it, no cracks)
+//   node scripts/transplant-spellblade-clips.mjs --shade-sides-top [--apply]
+//     (the side plates' top under each shoulder in the gorget's mid steel)
 //   node scripts/transplant-spellblade-clips.mjs --repaint-side-panels [--apply]
 //     (the breastplate's flanks belt to armhole, by their place round the trunk, in the plastron's steel)
 //   node scripts/transplant-spellblade-clips.mjs --close-sides [--apply]
@@ -1018,18 +1020,39 @@ const FLAT_PLUME = Object.freeze({ mesh: 'HelmetShell', faces: 'tools/blender/ch
 // drawn with the shell (one draw).
 const CAP_CREST = Object.freeze({ mesh: 'Crest', into: 'HelmetShell', out: 0.006, under: 0.004, centre: 0.1, texel: Object.freeze([0.3516, 0.2051]) });
 function flatPlume(baseFile, spec = FLAT_PLUME) {
+  const list = JSON.parse(readFileSync(resolve(spec.faces), 'utf8')), red = new Set(list.red);
+  return retexture(baseFile, spec.mesh, spec.texel, (f, faces) => {
+    if (faces !== list.count) throw Error(`The ${spec.mesh} is not the one ${spec.faces} was classified on`);
+    return red.has(f);
+  });
+}
+// The side plates' top under the shoulder, in the gorget's mid steel. Between the pauldron's red mantle and the scarf's
+// tattered end, at the front of each shoulder, the plates' top showed in the plastron's light steel, and the scarf's
+// tatters across it read as a torn pale patch (Armory, 2026-11-30). Their faces above `from` (rows of the plates' own
+// grid: the change runs along a clean line) are given the gorget's texel, so it reads as the shadowed underside it is.
+const SIDES_TOP = Object.freeze({ mesh: 'Cuirass.Sides', from: 1.455, plate: Object.freeze([0.1397, 0.5742]), texel: Object.freeze([0.21, 0.3887]) });
+function shadeSidesTop(baseFile, spec = SIDES_TOP) {
+  return retexture(baseFile, spec.mesh, spec.texel, (f, faces, P, T, I) => {
+    const tri = [I[3 * f], I[3 * f + 1], I[3 * f + 2]];
+    return tri.reduce((s, v) => s + P[v][1], 0) / 3 > spec.from && tri.every((v) => Math.abs(T[v][0] - spec.plate[0]) < 1e-6 && Math.abs(T[v][1] - spec.plate[1]) < 1e-6);
+  });
+}
+// Faces of a mesh's one primitive given one texel (`pick(face, faces, P, T, I)` true), each with its own three
+// vertices so the colour does not bleed into its neighbours.
+function retexture(baseFile, meshName, texel, pick) {
   const base = glb(baseFile), doc = structuredClone(base.doc), bin0 = base.bin;
   const SIZE = { 5121: 1, 5123: 2, 5125: 4, 5126: 4 }, COUNT = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
   const read = (index) => { const a = doc.accessors[index], v = doc.bufferViews[a.bufferView], n = COUNT[a.type], size = SIZE[a.componentType];
     const o = (v.byteOffset ?? 0) + (a.byteOffset ?? 0), stride = v.byteStride ?? n * size;
     return Array.from({ length: a.count }, (_, i) => Array.from({ length: n }, (_, c) => { const at = o + i * stride + c * size;
       return a.componentType === 5126 ? bin0.readFloatLE(at) : size === 4 ? bin0.readUInt32LE(at) : size === 2 ? bin0.readUInt16LE(at) : bin0.readUInt8(at); })); };
-  const list = JSON.parse(readFileSync(resolve(spec.faces), 'utf8'));
-  const mesh = doc.meshes.find((m) => m.name === spec.mesh), prim = mesh.primitives[0], A = prim.attributes;
+  const mesh = doc.meshes.find((m) => m.name === meshName);
+  if (!mesh || mesh.primitives.length !== 1) throw Error('Expected one primitive on ' + meshName);
+  const prim = mesh.primitives[0], A = prim.attributes;
   const P = read(A.POSITION), N = read(A.NORMAL), T = read(A.TEXCOORD_0), J = read(A.JOINTS_0), W = read(A.WEIGHTS_0), I = read(prim.indices).map((r) => r[0]);
-  if (I.length / 3 !== list.count) throw Error(`The ${spec.mesh} is not the one ${spec.faces} was classified on`);
-  const weights = doc.accessors[A.WEIGHTS_0];
-  for (const f of list.red) for (let k = 0; k < 3; k += 1) { const v = I[3 * f + k]; I[3 * f + k] = P.length; P.push(P[v]); N.push(N[v]); T.push([...spec.texel]); J.push(J[v]); W.push(W[v]); }
+  const weights = doc.accessors[A.WEIGHTS_0], faces = I.length / 3, picked = [];
+  for (let f = 0; f < faces; f += 1) if (pick(f, faces, P, T, I)) picked.push(f);
+  for (const f of picked) for (let k = 0; k < 3; k += 1) { const v = I[3 * f + k]; I[3 * f + k] = P.length; P.push(P[v]); N.push(N[v]); T.push([...texel]); J.push(J[v]); W.push(W[v]); }
   let bin = Buffer.from(bin0.subarray(0, doc.buffers[0].byteLength));
   const append = (data, target) => { bin = Buffer.concat([bin, Buffer.alloc(align(bin.length) - bin.length)]);
     doc.bufferViews.push({ buffer: 0, byteOffset: bin.length, byteLength: data.length, target }); bin = Buffer.concat([bin, data]); return doc.bufferViews.length - 1; };
@@ -1040,11 +1063,11 @@ function flatPlume(baseFile, spec = FLAT_PLUME) {
   A.NORMAL = put(N, Float32Array, 5126, 'VEC3');
   A.TEXCOORD_0 = put(T, Float32Array, 5126, 'VEC2');
   A.JOINTS_0 = put(J, Uint8Array, 5121, 'VEC4');
-  // (the weights as they were stored: bytes or floats)
+  // (the weights as they were stored: bytes, shorts or floats)
   A.WEIGHTS_0 = weights.componentType === 5126 ? put(W, Float32Array, 5126, 'VEC4') : put(W, weights.componentType === 5123 ? Uint16Array : Uint8Array, weights.componentType, 'VEC4', { more: { normalized: true } });
   prim.indices = put(I.map((i) => [i]), P.length > 65535 ? Uint32Array : Uint16Array, P.length > 65535 ? 5125 : 5123, 'SCALAR', { target: 34963 });
   const data = encode(doc, compact(doc, Buffer.concat([bin, Buffer.alloc(align(bin.length) - bin.length)])));
-  return { data, before: sha(base.raw), after: sha(data), bytes: data.length, clips: doc.animations.map((a) => a.name), report: [{ mesh: spec.mesh, painted: list.red.length }] };
+  return { data, before: sha(base.raw), after: sha(data), bytes: data.length, clips: doc.animations.map((a) => a.name), report: [{ mesh: meshName, painted: picked.length }] };
 }
 function capCrest(baseFile, spec = CAP_CREST) {
   const base = glb(baseFile), doc = base.doc, bin = base.bin, skin = doc.skins[0];
@@ -1859,6 +1882,9 @@ if (arg('--seat-prop')) {
 } else if (process.argv.includes('--flat-plume')) {
   key = 'thirdPerson'; file = 'spellblade.glb';
   result = flatPlume(join(dir, file));
+} else if (process.argv.includes('--shade-sides-top')) {
+  key = 'thirdPerson'; file = 'spellblade.glb';
+  result = shadeSidesTop(join(dir, file));
 } else if (process.argv.includes('--cap-crest')) {
   key = 'thirdPerson'; file = 'spellblade.glb';
   result = capCrest(join(dir, file));
