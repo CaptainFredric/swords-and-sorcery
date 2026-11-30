@@ -50,16 +50,16 @@ test('dragOonCameraTarget elevates grounded 3P view smoothly and clips Gunner/Co
   assert.ok(a1.airBlend > 0.05 && a1.airBlend < 0.35, `expected smooth partial takeoff blend, got ${a1.airBlend}`);
 
   // Wall occlusion clips both Exterior Gunner ('sight') and Interior Cockpit ('cockpit') safely inside clearance
-  const wallInFront = { center: [0, 2.0, -1.85], size: [4.0, 4.0, 0.3] };
+  const wallInFront = { center: [0, 2.0, -1.35], size: [4.0, 4.0, 0.3] };
   const reachWall = (from, to) => segmentAabbHit(from, to, wallInFront)?.t ?? 1;
   const gunnerOpen = dragOonCameraTarget({
     reach: () => 1, machine: grounded, view: 'sight',
-    sightPose: { position: { x: 0, y: 3.12, z: -2.05 } },
+    sightPose: { position: { x: 0, y: 3.04, z: -1.55 } },
   });
   const gunnerClipped = dragOonCameraTarget({
     reach: reachWall, machine: grounded, view: 'sight',
-    sightPose: { position: { x: 0, y: 3.12, z: -2.05 } },
+    sightPose: { position: { x: 0, y: 3.04, z: -1.55 } },
   });
-  assert.ok(gunnerOpen.position[2] < -2.0, 'open gunner pose resolves forward over prow');
+  assert.ok(gunnerOpen.position[2] < -1.5, 'open gunner pose resolves forward over prow');
   assert.ok(gunnerClipped.position[2] > gunnerOpen.position[2] + 0.25, 'adjacent wall clips gunner camera inward');
 });
