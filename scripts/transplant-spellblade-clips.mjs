@@ -32,12 +32,17 @@
 //     (the upper arms' plate remade 16-sided and smooth-shaded, in place of the 8-sided Blender prism)
 //   node scripts/transplant-spellblade-clips.mjs --repaint-front-sides [--apply]
 //     (the breastplate's black side panels, where they turn to the side under the arms, in the plastron's steel)
+//   node scripts/transplant-spellblade-clips.mjs --add-aventail [--apply]
+//     (a gorget round the neck, hung inside the helmet and the face plate into the scarf: the collar's shards closed)
+//   node scripts/transplant-spellblade-clips.mjs --repaint-side-panels [--apply]
+//     (the breastplate's flanks belt to armhole, by their place round the trunk, in the plastron's steel)
 //   node scripts/transplant-spellblade-clips.mjs --close-sides [--apply]
 //     (the cuirass closed under each arm: a side plate where the breastplate and backplate never met)
 //   node scripts/transplant-spellblade-clips.mjs --close-loops Sprint [--apply]
 //     (a looping clip whose tracks end away from where they begin, each turned back onto its start over the cycle)
 //   node scripts/transplant-spellblade-clips.mjs --clean-rims [--apply]
 //     (the pauldrons' sawtooth open edge trimmed of its spikes and eased into a clean line)
+//     RIMS='{"meshes":["HelmetJaw","HelmetShell"],"below":1.69,"front":40}' ... --clean-rims: the helmet's lower rim, as one surface
 //   node scripts/transplant-spellblade-clips.mjs --mirror-back [--apply]
 //     (the breastplate's front reflected to make his back: replaces the Backplate's geometry)
 //   node scripts/transplant-spellblade-clips.mjs --add-backplate [--apply]
@@ -65,7 +70,9 @@ const sha = (b) => createHash('sha256').update(b).digest('hex');
 const arg = (name) => { const i = process.argv.indexOf(name); return i < 0 ? null : process.argv[i + 1]; };
 
 function glb(file) {
-  const raw = readFileSync(file);
+  return parse(readFileSync(file), file);
+}
+function parse(raw, file = 'buffer') {
   if (raw.readUInt32LE(0) !== MAGIC || raw.readUInt32LE(4) !== 2 || raw.readUInt32LE(8) !== raw.length) throw Error('Invalid GLB: ' + file);
   let doc = null, bin = null, at = 12;
   while (at < raw.length) {
@@ -875,6 +882,148 @@ function closeSides(baseFile, spec = CLOSE_SIDES) {
   return { ...result, report: [...report, ...result.report] };
 }
 
+// The neck. Between the helmet's rim (1.62 m behind) and the top of the scarf (1.555 m, painted on the breastplate)
+// the supplied model showed the breastplate's dark collar column, its top torn into teeth, and the backplate's own
+// copy of the front collar's flanges (the back is the front mirrored), standing 13-19 cm out as loose grey blades up to
+// and past the helmet's rim: "jagged shards" under the helmet, and from the follow camera, which looks at the back of
+// his neck the whole game. Under the chin the face plate runs on down into the scarf as a recess 8-10 cm deep, its
+// paint a dark ground streaked with light strokes: a cavity of shards from the front. A gorget closes it all: a ring
+// of plate round the neck, hung inside the helmet's rim and the face plate and tucked into the scarf. Its radius about
+// the neck is found by rays out from the neck's axis: just inside the helmet, the face plate (his front, within
+// `face` degrees, beyond `split` of the axis), the scarf and the pauldrons, carried down between them where nothing is
+// hit, never inside the collar (the breastplate's other faces in the band) by less than `inset`, and behind the face
+// plate no wider than `cap` (as wide as the helmet it read as a thick column). The backplate's blades in the band are
+// taken out, and any collar face behind the face plate that would stand through the gorget. It is weighted as the
+// collar is (chest -> neck -> head up the column, head above), so it goes with the helmet, and drawn with the side
+// plates (`into`, the same material): no draw call of its own.
+const AVENTAIL = Object.freeze({ from: 1.47, to: 1.665, rows: 9, columns: 28, into: 'Cuirass.Sides', inset: 0.006, axisZ: -0.02, face: 78, split: 0.125, cap: 0.135,
+  // (a flat mid steel of the helmet's atlas, (75, 70, 82): in the plastron's light steel the neck was a pale column;
+  // this reads as the shadowed underside of the helm)
+  band: 1.548, backBand: 1.515, reach: 0.2, blend: Object.freeze([1.48, 1.6]), material: 'Helmet Steel', uv: Object.freeze([0.21, 0.3887]),
+  faces: 'tools/blender/characters/spellblade/backplate/faces.json' });
+function addAventail(baseFile, spec = AVENTAIL) {
+  if (process.env.AVENTAIL) spec = { ...spec, ...JSON.parse(process.env.AVENTAIL) };
+  const base = glb(baseFile), doc = base.doc, bin = base.bin;
+  const read = (i) => { const a = doc.accessors[i], v = doc.bufferViews[a.bufferView], n = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 }[a.type];
+    const size = { 5121: 1, 5123: 2, 5125: 4, 5126: 4 }[a.componentType], st = v.byteStride ?? size * n, o = (v.byteOffset ?? 0) + (a.byteOffset ?? 0);
+    const rd = (q) => a.componentType === 5126 ? bin.readFloatLE(q) : a.componentType === 5123 ? bin.readUInt16LE(q) : a.componentType === 5125 ? bin.readUInt32LE(q) : bin.readUInt8(q);
+    return Array.from({ length: a.count }, (_, i) => Array.from({ length: n }, (_, c) => rd(o + i * st + c * size))); };
+  const geometry = (name) => { const p = doc.meshes.find((m) => m.name === name).primitives[0];
+    return { pos: read(p.attributes.POSITION), idx: read(p.indices).map((r) => r[0]) }; };
+  const radius = (q) => Math.hypot(q[0], q[2] - spec.axisZ);
+  // 0 his front, 90 his right, 180 his back, 270 his left
+  const angle = (q) => { const d = (Math.atan2(q[0], -(q[2] - spec.axisZ)) * 180) / Math.PI; return d < 0 ? d + 360 : d; };
+  const front = (d) => d < spec.face || d > 360 - spec.face;
+  const red = new Set(JSON.parse(readFileSync(resolve(spec.faces), 'utf8')).red);
+  const breast = geometry('Breastplate'), back = geometry('Backplate');
+  if (breast.idx.length / 3 !== 6562) throw Error('The breastplate is not the one faces.json was classified on');
+  const triangles = (g, keep) => { const out = []; for (let t = 0; t < g.idx.length; t += 3) if (keep(t / 3)) out.push([g.pos[g.idx[t]], g.pos[g.idx[t + 1]], g.pos[g.idx[t + 2]]]); return out; };
+  const centre = (g, f) => [0, 1, 2].map((c) => (g.pos[g.idx[3 * f]][c] + g.pos[g.idx[3 * f + 1]][c] + g.pos[g.idx[3 * f + 2]][c]) / 3);
+  const all = (name) => { const g = geometry(name); return triangles(g, () => true); };
+  const helmet = [...all('HelmetShell'), ...all('HelmetJaw')];
+  const scarf = [...triangles(breast, (f) => red.has(f)), ...all('TabardBack')];
+  const pauldrons = [...all('Pauldron.L'), ...all('Pauldron.R')];
+  const collar = triangles(breast, (f) => { if (red.has(f)) return false; const c = centre(breast, f); return c[1] > spec.from - 0.03 && radius(c) < spec.reach; });
+  // every hit of a ray out from the neck's axis at (y, angle), as distances
+  const hits = (tris, y, deg) => { const th = (deg * Math.PI) / 180, o = [0, y, spec.axisZ], d = [Math.sin(th), 0, -Math.cos(th)], out = [];
+    for (const P of tris) { const e1 = P[1].map((c, i) => c - P[0][i]), e2 = P[2].map((c, i) => c - P[0][i]);
+      const pv = [d[1] * e2[2] - d[2] * e2[1], d[2] * e2[0] - d[0] * e2[2], d[0] * e2[1] - d[1] * e2[0]]; const det = e1[0] * pv[0] + e1[1] * pv[1] + e1[2] * pv[2]; if (Math.abs(det) < 1e-12) continue;
+      const tv = o.map((c, i) => c - P[0][i]); const u = (tv[0] * pv[0] + tv[1] * pv[1] + tv[2] * pv[2]) / det; if (u < 0 || u > 1) continue;
+      const qv = [tv[1] * e1[2] - tv[2] * e1[1], tv[2] * e1[0] - tv[0] * e1[2], tv[0] * e1[1] - tv[1] * e1[0]]; const v = (d[0] * qv[0] + d[1] * qv[1] + d[2] * qv[2]) / det; if (v < 0 || u + v > 1) continue;
+      const t = (e2[0] * qv[0] + e2[1] * qv[1] + e2[2] * qv[2]) / det; if (t > 0.04 && t < 0.3) out.push(t); }
+    return out; };
+  const nearest = (h) => (h.length ? Math.min(...h) : null), farthest = (h) => (h.length ? Math.max(...h) : null);
+  const angles = Array.from({ length: spec.columns }, (_, k) => (360 * k) / spec.columns);
+  const heights = Array.from({ length: spec.rows }, (_, i) => +(spec.from + ((spec.to - spec.from) * i) / (spec.rows - 1)).toFixed(4));
+  const N = angles.length, wrap = (k) => (k + N) % N;
+  // the ceiling (just inside the helmet, the face plate, the scarf, a pauldron) and the floor (outside the collar)
+  const ceil = [], floor = [];
+  for (const y of heights) {
+    const c = [], f = [];
+    for (const d of angles) {
+      const col = hits(collar, y, d), plate = front(d) ? col.filter((t) => t > spec.split) : [], under = front(d) ? col.filter((t) => t <= spec.split) : col;
+      const over = [nearest(hits(helmet, y, d)), nearest(hits(scarf, y, d)), nearest(hits(pauldrons, y, d)), nearest(plate)].filter((x) => x !== null);
+      c.push(over.length ? Math.min(...over) - spec.inset : null);
+      const fl = farthest(under); f.push(fl === null ? null : fl + spec.inset);
+    }
+    ceil.push(c); floor.push(f);
+  }
+  // hung from the ceiling; carried down each column (cosine) between what is hit, then round each row
+  const fill = (line, closed) => { const n = line.length, known = line.map((r, k) => (r === null ? null : k)).filter((k) => k !== null);
+    if (!known.length) return line;
+    return line.map((r, k) => { if (r !== null) return r;
+      let lo = null, hi = null;
+      for (let s = 1; s < n && (lo === null || hi === null); s += 1) {
+        if (lo === null) { const j = closed ? wrap(k - s) : k - s; if ((closed || j >= 0) && line[j] !== null) lo = [s, line[j]]; }
+        if (hi === null) { const j = closed ? wrap(k + s) : k + s; if ((closed || j < n) && line[j] !== null) hi = [s, line[j]]; }
+      }
+      if (!lo) return hi[1]; if (!hi) return lo[1];
+      const t = lo[0] / (lo[0] + hi[0]), e = (1 - Math.cos(Math.PI * t)) / 2; return lo[1] + (hi[1] - lo[1]) * e; }); };
+  let R = ceil.map((row) => row.slice());
+  for (let k = 0; k < N; k += 1) { const col = fill(R.map((row) => row[k]), false); col.forEach((r, i) => { R[i][k] = r; }); }
+  R = R.map((row) => fill(row, true).map((r) => r ?? 0.13));
+  // never inside the collar; and behind his front no wider than `cap` (the collar's flanges there are trimmed instead)
+  R = R.map((row, i) => row.map((r, k) => (floor[i][k] === null ? r : Math.max(r, floor[i][k]))));
+  R = R.map((row) => row.map((r, k) => (front(angles[k]) ? r : Math.min(r, spec.cap))));
+  for (let pass = 0; pass < 4; pass += 1) R = R.map((row, i) => row.map((_, k) => { let s = 0, n = 0;
+    for (let di = -1; di <= 1; di += 1) for (let dk = -1; dk <= 1; dk += 1) { const r = R[i + di]?.[wrap(k + dk)]; if (r !== undefined) { s += r; n += 1; } } return s / n; }));
+  // (the smoothing must not lift it through the helmet, the face plate, the scarf or a pauldron)
+  R = R.map((row, i) => row.map((r, k) => (ceil[i][k] === null ? r : Math.min(r, ceil[i][k]))));
+  const point = (i, k) => { const r = R[i][wrap(k)], th = (angles[wrap(k)] * Math.PI) / 180; return [r * Math.sin(th), heights[i], spec.axisZ - r * Math.cos(th)]; };
+  const position = [], normal = [], uv = [], index = [], weights = [];
+  const [b0, b1] = spec.blend;
+  for (let i = 0; i < heights.length; i += 1) for (let k = 0; k < N; k += 1) {
+    const p = point(i, k);
+    const du = point(Math.min(heights.length - 1, i + 1), k).map((c, q) => c - point(Math.max(0, i - 1), k)[q]);
+    const dv = point(i, k + 1).map((c, q) => c - point(i, k - 1)[q]);
+    let n = [du[1] * dv[2] - du[2] * dv[1], du[2] * dv[0] - du[0] * dv[2], du[0] * dv[1] - du[1] * dv[0]];
+    if (n[0] * p[0] + n[2] * (p[2] - spec.axisZ) < 0) n = n.map((c) => -c);
+    const l = Math.hypot(...n) || 1;
+    position.push(...p); normal.push(...n.map((c) => c / l)); uv.push(...spec.uv);
+    const t = Math.max(0, Math.min(1, (p[1] - b0) / (b1 - b0)));
+    weights.push([['chest', (1 - t) ** 2], ['neck', 2 * t * (1 - t)], ['head', t ** 2]].filter(([, w]) => w > 1e-4));
+  }
+  for (let i = 0; i < heights.length - 1; i += 1) for (let k = 0; k < N; k += 1) { const q = i * N + k, q1 = i * N + wrap(k + 1); index.push(q, q + N, q1, q1, q + N, q1 + N); }
+  // the gorget's radius at a point (bilinear in angle and height), for the trim
+  const at = (q) => { const y = q[1]; if (y < heights[0] || y > heights[heights.length - 1]) return null;
+    const fk = (angle(q) / 360) * N, fi = ((y - heights[0]) / (heights[heights.length - 1] - heights[0])) * (heights.length - 1);
+    const k0 = Math.floor(fk) % N, i0 = Math.min(heights.length - 2, Math.floor(fi)), u = fk - Math.floor(fk), v = fi - i0, k1 = wrap(k0 + 1);
+    return R[i0][k0] * (1 - u) * (1 - v) + R[i0][k1] * u * (1 - v) + R[i0 + 1][k0] * (1 - u) * v + R[i0 + 1][k1] * u * v; };
+  const result = addMeshes(baseFile, [{ name: 'Aventail', into: spec.into, bone: 'neck', material: spec.material, position, normal, uv, index, weights }], spec.material);
+  // the trim: the backplate's blades in the band, and collar faces (behind the face plate) standing through the gorget
+  const outside = (g, f) => [0, 1, 2].some((c) => { const q = g.pos[g.idx[3 * f + c]], r = at(q); return r !== null && radius(q) > r - 0.002; });
+  const drop = {
+    // (the backplate's from a little lower: its blades' roots stood through the scarf's top)
+    Backplate: (g, f) => { const c = centre(g, f); return c[1] > spec.backBand && radius(c) < spec.reach; },
+    Breastplate: (g, f) => { if (red.has(f)) return false; const c = centre(g, f);
+      return c[1] > spec.band && radius(c) < spec.reach && !front(angle(c)) && outside(g, f); },
+  };
+  const out = dropFaces(result.data, drop, { Breastplate: breast, Backplate: back });
+  return { data: out.data, before: sha(base.raw), after: sha(out.data), bytes: out.data.length, clips: result.clips,
+    report: [...result.report, ...out.report, { rows: heights.length, columns: N, radius: [Math.min(...R.flat()), Math.max(...R.flat())].map((x) => +x.toFixed(3)) }] };
+}
+// Faces taken out of meshes in an encoded GLB: `drop[name](geometry, face)` true for each face to go. (The geometry
+// given is the mesh as it was read before, same vertices and faces.)
+function dropFaces(data, drop, geometries) {
+  const { doc, bin: bin0 } = parse(data);
+  let bin = Buffer.from(bin0.subarray(0, doc.buffers[0].byteLength));
+  const append = (buf, target) => { bin = Buffer.concat([bin, Buffer.alloc(align(bin.length) - bin.length)]);
+    doc.bufferViews.push({ buffer: 0, byteOffset: bin.length, byteLength: buf.length, target }); bin = Buffer.concat([bin, buf]); return doc.bufferViews.length - 1; };
+  const report = [];
+  for (const [name, test] of Object.entries(drop)) {
+    const prim = doc.meshes.find((m) => m.name === name).primitives[0], g = geometries[name];
+    const keep = [];
+    for (let t = 0; t < g.idx.length; t += 3) if (!test(g, t / 3)) keep.push(g.idx[t], g.idx[t + 1], g.idx[t + 2]);
+    const wide = g.pos.length > 65535;
+    const buf = wide ? Buffer.from(new Uint32Array(keep).buffer) : Buffer.from(new Uint16Array(keep).buffer);
+    prim.indices = doc.accessors.push({ bufferView: append(buf, 34963), componentType: wide ? 5125 : 5123, count: keep.length, type: 'SCALAR' }) - 1;
+    report.push({ mesh: name, trianglesBefore: g.idx.length / 3, trianglesAfter: keep.length / 3 });
+  }
+  bin = Buffer.concat([bin, Buffer.alloc(align(bin.length) - bin.length)]);
+  doc.buffers[0].byteLength = bin.length;
+  return { data: encode(doc, compact(doc, bin)), report };
+}
+
 // The breastplate's sides in steel. Its paint is a light plastron narrowing in a V, flanked by near-black side panels
 // (31,36,42) that wrap round under the arms: seen from a quarter or the side, that black ran on into the open side
 // of the cuirass (now closed, closeSides) and read as one gaping hole by the shoulder. The faces of the dark panels
@@ -883,7 +1032,16 @@ function closeSides(baseFile, spec = CLOSE_SIDES) {
 // three vertices (copies of its corners, the steel texel), so the colour does not bleed into its neighbours.
 const FRONT_SIDES = Object.freeze({ mesh: 'Breastplate', from: 1.15, to: 1.52, side: 0.5, plate: Object.freeze([0.1397, 0.5742]),
   faces: 'tools/blender/characters/spellblade/backplate/faces.json' });
+// The cuirass's sides down to the belt. #586's repaint took only the dark faces that turn square to the side, from
+// 1.15 m: down each flank the faces that lean forward, back or down, and the recess under the cuirass's lip to the
+// belt, were left black, and with the unclassed grey ones beside them the paint ran in a sawtooth, a torn, fur-like
+// fringe under each arm, at game distance in every side view (playtest, 2026-11-30). Every dark face from 55 to 140
+// degrees round the trunk on either side, belt to armhole, and the unclassed ones just above the belt, are given the
+// plastron's steel: one plate down each flank (the belt is the scarf's class, so it keeps its leather), the front's
+// V and its dark flanks as they were.
+const SIDE_PANELS = Object.freeze({ ...FRONT_SIDES, from: 1.08, to: 1.52, around: Object.freeze([55, 140]), other: Object.freeze([1.115, 1.3]), axisZ: -0.02 });
 function repaintFrontSides(baseFile, spec = FRONT_SIDES) {
+  if (process.env.PANELS && spec.around) spec = { ...spec, ...JSON.parse(process.env.PANELS) };
   const base = glb(baseFile), doc = structuredClone(base.doc), bin0 = base.bin;
   const SIZE = { 5121: 1, 5123: 2, 5125: 4, 5126: 4 }, COUNT = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
   const read = (index) => { const a = doc.accessors[index], v = doc.bufferViews[a.bufferView], n = COUNT[a.type], size = SIZE[a.componentType];
@@ -893,16 +1051,24 @@ function repaintFrontSides(baseFile, spec = FRONT_SIDES) {
   const mesh = doc.meshes.find((m) => m.name === spec.mesh);
   if (!mesh || mesh.primitives.length !== 1) throw Error('Expected one primitive on ' + spec.mesh);
   const prim = mesh.primitives[0], A = prim.attributes;
-  const dark = new Set(JSON.parse(readFileSync(resolve(spec.faces), 'utf8')).dark);
+  const classes = JSON.parse(readFileSync(resolve(spec.faces), 'utf8')), dark = new Set(classes.dark), red = new Set(classes.red);
   const P = read(A.POSITION), N = read(A.NORMAL), T = read(A.TEXCOORD_0), J = read(A.JOINTS_0), W = read(A.WEIGHTS_0), I = read(prim.indices).map((r) => r[0]);
   if (I.length / 3 !== 6562) throw Error('The breastplate is not the one faces.json was classified on');
   let painted = 0;
   for (let t = 0; t < I.length; t += 3) {
-    if (!dark.has(t / 3)) continue;
     const tri = [I[t], I[t + 1], I[t + 2]];
     const y = tri.reduce((s, v) => s + P[v][1], 0) / 3;
-    const n = [0, 1, 2].map((k) => tri.reduce((s, v) => s + N[v][k], 0)); const l = Math.hypot(...n) || 1;
-    if (y < spec.from || y > spec.to || Math.abs(n[0] / l) < spec.side) continue;
+    if (spec.around) {
+      // (by where the face is round the trunk, not which way it faces; the unclassed grey above the belt as well)
+      const c = [0, 2].map((k) => tri.reduce((s, v) => s + P[v][k], 0) / 3), d = Math.abs(Math.atan2(c[0], -(c[1] - spec.axisZ))) * 180 / Math.PI;
+      if (d < spec.around[0] || d > spec.around[1] || red.has(t / 3)) continue;
+      if (!(dark.has(t / 3) && y >= spec.from && y <= spec.to) && !(!dark.has(t / 3) && y >= spec.other[0] && y <= spec.other[1])) continue;
+      if (tri.every((v) => Math.abs(T[v][0] - spec.plate[0]) < 1e-6 && Math.abs(T[v][1] - spec.plate[1]) < 1e-6)) continue;
+    } else {
+      if (!dark.has(t / 3)) continue;
+      const n = [0, 1, 2].map((k) => tri.reduce((s, v) => s + N[v][k], 0)); const l = Math.hypot(...n) || 1;
+      if (y < spec.from || y > spec.to || Math.abs(n[0] / l) < spec.side) continue;
+    }
     tri.forEach((v, k) => { I[t + k] = P.length; P.push(P[v]); N.push(N[v]); T.push([...spec.plate]); J.push(J[v]); W.push(W[v]); });
     painted += 1;
   }
@@ -993,10 +1159,32 @@ function addMeshes(baseFile, parts, material = 'SpellbladeLeftGauntlet1') {
   };
   const accessor = (arr, componentType, type, count, extra = {}) =>
     doc.accessors.push({ bufferView: append(Buffer.from(arr.buffer, arr.byteOffset, arr.byteLength), extra.target), componentType, count, type, ...(extra.min ? { min: extra.min, max: extra.max } : {}) }) - 1;
+  const readAll = (i) => { const a = doc.accessors[i], v = doc.bufferViews[a.bufferView], n = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 }[a.type];
+    const size = { 5121: 1, 5123: 2, 5125: 4, 5126: 4 }[a.componentType], st = v.byteStride ?? size * n, o = (v.byteOffset ?? 0) + (a.byteOffset ?? 0);
+    const rd = (q) => a.componentType === 5126 ? bin.readFloatLE(q) : a.componentType === 5123 ? bin.readUInt16LE(q) : a.componentType === 5125 ? bin.readUInt32LE(q) : bin.readUInt8(q);
+    const scale = a.normalized ? (a.componentType === 5121 ? 255 : 65535) : 1;
+    return Array.from({ length: a.count * n }, (_, i) => rd(o + Math.floor(i / n) * st + (i % n) * size) / scale); };
   const report = [];
   for (const part of parts) {
     const existing = doc.meshes.findIndex((m) => m.name === part.name);
     if (existing >= 0 && !part.replace) throw Error('The model already has ' + part.name);
+    if (part.into) {
+      // (drawn with another mesh of the same material, appended to its geometry: one draw, not two)
+      const host = doc.meshes.find((m) => m.name === part.into);
+      if (!host || host.primitives.length !== 1) throw Error('Expected one primitive on ' + part.into);
+      const hp = host.primitives[0], A = hp.attributes, base = doc.accessors[A.POSITION].count;
+      const names = skin.joints.map((j) => doc.nodes[j].name);
+      const J = readAll(A.JOINTS_0), W = readAll(A.WEIGHTS_0);
+      const weights = Array.from({ length: base }, (_, i) => [0, 1, 2, 3].map((c) => [names[J[i * 4 + c]], W[i * 4 + c]]).filter(([, w]) => w > 0));
+      const count = part.position.length / 3;
+      const merged = { ...part, into: undefined, replace: true, name: part.into,
+        position: [...readAll(A.POSITION), ...part.position], normal: [...readAll(A.NORMAL), ...part.normal], uv: [...readAll(A.TEXCOORD_0), ...part.uv],
+        weights: [...weights, ...Array.from({ length: count }, (_, i) => (part.weights?.[i]?.length ? part.weights[i] : [[part.bone, 1]]))],
+        index: [...readAll(hp.indices), ...part.index.map((q) => q + base)] };
+      parts.push(merged);
+      report.push({ mesh: part.name, into: part.into, vertices: count, triangles: part.index.length / 3 });
+      continue;
+    }
     const k = skin.joints.findIndex((j) => doc.nodes[j].name === part.bone);
     if (k < 0) throw Error('No joint ' + part.bone);
     const count = part.position.length / 3;
@@ -1359,6 +1547,9 @@ function closeLoops(baseFile, names, threshold = { rotation: (0.5 * Math.PI) / 1
 }
 
 function cleanRims(baseFile, spec = CLEAN_RIMS) {
+  if (process.env.RIMS) spec = { ...spec, ...JSON.parse(process.env.RIMS) };
+  // (where: `below` a height and outside `front` degrees of his front, about the neck's axis, when given)
+  const where = (q) => (spec.below === undefined || q[1] < spec.below) && (spec.front === undefined || Math.abs(Math.atan2(q[0], -(q[2] + 0.02))) * 180 / Math.PI > spec.front);
   const base = glb(baseFile), doc = structuredClone(base.doc), bin0 = Buffer.from(base.bin);
   const view = (index) => { const a = doc.accessors[index], v = doc.bufferViews[a.bufferView];
     const size = { 5123: 2, 5125: 4, 5126: 4 }[a.componentType], n = { SCALAR: 1, VEC3: 3 }[a.type];
@@ -1366,50 +1557,60 @@ function cleanRims(baseFile, spec = CLEAN_RIMS) {
   let bin = Buffer.from(bin0.subarray(0, doc.buffers[0].byteLength));
   const append = (data, target) => { bin = Buffer.concat([bin, Buffer.alloc(align(bin.length) - bin.length)]);
     doc.bufferViews.push({ buffer: 0, byteOffset: bin.length, byteLength: data.length, target }); bin = Buffer.concat([bin, data]); return doc.bufferViews.length - 1; };
-  const report = [];
+  // The meshes are taken as one surface, welded where their vertices meet: the helmet's shell and jaw meet along a
+  // zigzag seam, open edges of each alone but no edge of the helmet, which must not be trimmed.
+  const key = (p) => p.map((x) => x.toFixed(5)).join(',');
+  const weld = new Map(), parts = [];
   for (const name of spec.meshes) {
     const mesh = doc.meshes.find((m) => m.name === name);
     if (!mesh) throw Error('No mesh ' + name);
     for (const prim of mesh.primitives) {
       const P = view(prim.attributes.POSITION), I = view(prim.indices);
-      const count = P.a.count;
-      const pos = Array.from({ length: count }, (_, i) => [0, 1, 2].map((c) => bin.readFloatLE(P.o + i * P.stride + c * 4)));
-      let index = Array.from({ length: I.a.count }, (_, i) => (I.size === 4 ? bin.readUInt32LE(I.o + i * 4) : bin.readUInt16LE(I.o + i * 2)));
-      const key = (p) => p.map((x) => x.toFixed(5)).join(',');
-      const weld = new Map(), id = pos.map((p) => { const k = key(p); if (!weld.has(k)) weld.set(k, weld.size); return weld.get(k); });
-      const ekey = (a, b) => (a < b ? `${a}_${b}` : `${b}_${a}`);
-      const openEdges = (idx) => { const m = new Map();
-        for (let t = 0; t < idx.length; t += 3) for (const [a, b] of [[idx[t], idx[t + 1]], [idx[t + 1], idx[t + 2]], [idx[t + 2], idx[t]]]) { const k = ekey(id[a], id[b]); m.set(k, (m.get(k) ?? 0) + 1); }
-        return new Set([...m].filter(([, c]) => c === 1).map(([k]) => k)); };
-      const before = index.length / 3;
-      // the spikes, `passes` deep
-      for (let pass = 0; pass < spec.passes; pass += 1) {
-        const open = openEdges(index), keep = [];
-        for (let t = 0; t < index.length; t += 3) {
-          const tri = [index[t], index[t + 1], index[t + 2]];
-          const n = [[0, 1], [1, 2], [2, 0]].filter(([x, y]) => open.has(ekey(id[tri[x]], id[tri[y]]))).length;
-          if (n < 2) keep.push(...tri);
-        }
-        index = keep;
-      }
-      // the open edge eased along itself
-      for (let it = 0; it < spec.iterations; it += 1) {
-        const open = openEdges(index), nb = new Map();
-        for (const k of open) { const [a, b] = k.split('_').map(Number); (nb.get(a) ?? nb.set(a, []).get(a)).push(b); (nb.get(b) ?? nb.set(b, []).get(b)).push(a); }
-        const at = new Map(); pos.forEach((p, i) => { if (!at.has(id[i])) at.set(id[i], p); });
-        const moved = new Map();
-        for (const [w, list] of nb) { if (list.length !== 2) continue;
-          const p = at.get(w), q = at.get(list[0]), r = at.get(list[1]);
-          moved.set(w, p.map((x, c) => x + ((q[c] + r[c]) / 2 - x) * spec.smooth)); }
-        pos.forEach((p, i) => { const m = moved.get(id[i]); if (m) pos[i] = m; });
-      }
-      const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
-      pos.forEach((p, i) => p.forEach((x, c) => { bin.writeFloatLE(x, P.o + i * P.stride + c * 4); lo[c] = Math.min(lo[c], x); hi[c] = Math.max(hi[c], x); }));
-      P.a.min = lo; P.a.max = hi;
-      const data = count > 65535 ? Buffer.from(new Uint32Array(index).buffer) : Buffer.from(new Uint16Array(index).buffer);
-      prim.indices = doc.accessors.push({ bufferView: append(data, 34963), componentType: count > 65535 ? 5125 : 5123, count: index.length, type: 'SCALAR' }) - 1;
-      report.push({ mesh: name, trianglesBefore: before, trianglesAfter: index.length / 3 });
+      const pos = Array.from({ length: P.a.count }, (_, i) => [0, 1, 2].map((c) => bin.readFloatLE(P.o + i * P.stride + c * 4)));
+      const index = Array.from({ length: I.a.count }, (_, i) => (I.size === 4 ? bin.readUInt32LE(I.o + i * 4) : bin.readUInt16LE(I.o + i * 2)));
+      const id = pos.map((p) => { const k = key(p); if (!weld.has(k)) weld.set(k, weld.size); return weld.get(k); });
+      parts.push({ name, prim, P, pos, index, id, before: index.length / 3 });
     }
+  }
+  const ekey = (a, b) => (a < b ? `${a}_${b}` : `${b}_${a}`);
+  const openEdges = () => { const m = new Map();
+    for (const { index: idx, id } of parts) for (let t = 0; t < idx.length; t += 3) for (const [a, b] of [[idx[t], idx[t + 1]], [idx[t + 1], idx[t + 2]], [idx[t + 2], idx[t]]]) { const k = ekey(id[a], id[b]); m.set(k, (m.get(k) ?? 0) + 1); }
+    return new Set([...m].filter(([, c]) => c === 1).map(([k]) => k)); };
+  // the spikes, `passes` deep
+  for (let pass = 0; pass < spec.passes; pass += 1) {
+    const open = openEdges();
+    for (const part of parts) {
+      const { index, id, pos } = part, keep = [];
+      for (let t = 0; t < index.length; t += 3) {
+        const tri = [index[t], index[t + 1], index[t + 2]];
+        const n = [[0, 1], [1, 2], [2, 0]].filter(([x, y]) => open.has(ekey(id[tri[x]], id[tri[y]]))).length;
+        const c = [0, 1, 2].map((k) => (pos[tri[0]][k] + pos[tri[1]][k] + pos[tri[2]][k]) / 3);
+        if (n < 2 || !where(c)) keep.push(...tri);
+      }
+      part.index = keep;
+    }
+  }
+  // the open edge eased along itself
+  for (let it = 0; it < spec.iterations; it += 1) {
+    const open = openEdges(), nb = new Map();
+    for (const k of open) { const [a, b] = k.split('_').map(Number); (nb.get(a) ?? nb.set(a, []).get(a)).push(b); (nb.get(b) ?? nb.set(b, []).get(b)).push(a); }
+    const at = new Map(); for (const { pos, id } of parts) pos.forEach((p, i) => { if (!at.has(id[i])) at.set(id[i], p); });
+    const moved = new Map();
+    for (const [w, list] of nb) { if (list.length !== 2) continue;
+      const p = at.get(w), q = at.get(list[0]), r = at.get(list[1]);
+      if (!where(p)) continue;
+      moved.set(w, p.map((x, c) => x + ((q[c] + r[c]) / 2 - x) * spec.smooth)); }
+    for (const { pos, id } of parts) pos.forEach((p, i) => { const m = moved.get(id[i]); if (m) pos[i] = m; });
+  }
+  const report = [];
+  for (const { name, prim, P, pos, index, before } of parts) {
+    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    pos.forEach((p, i) => p.forEach((x, c) => { bin.writeFloatLE(x, P.o + i * P.stride + c * 4); lo[c] = Math.min(lo[c], x); hi[c] = Math.max(hi[c], x); }));
+    P.a.min = lo; P.a.max = hi;
+    const count = pos.length;
+    const data = count > 65535 ? Buffer.from(new Uint32Array(index).buffer) : Buffer.from(new Uint16Array(index).buffer);
+    prim.indices = doc.accessors.push({ bufferView: append(data, 34963), componentType: count > 65535 ? 5125 : 5123, count: index.length, type: 'SCALAR' }) - 1;
+    report.push({ mesh: name, trianglesBefore: before, trianglesAfter: index.length / 3 });
   }
   doc.buffers[0].byteLength = bin.length;
   const data = encode(doc, compact(doc, bin));
@@ -1564,9 +1765,15 @@ if (arg('--seat-prop')) {
 } else if (process.argv.includes('--round-rerebrace')) {
   key = 'thirdPerson'; file = 'spellblade.glb';
   result = roundRerebrace(join(dir, file));
+} else if (process.argv.includes('--repaint-side-panels')) {
+  key = 'thirdPerson'; file = 'spellblade.glb';
+  result = repaintFrontSides(join(dir, file), SIDE_PANELS);
 } else if (process.argv.includes('--repaint-front-sides')) {
   key = 'thirdPerson'; file = 'spellblade.glb';
   result = repaintFrontSides(join(dir, file));
+} else if (process.argv.includes('--add-aventail')) {
+  key = 'thirdPerson'; file = 'spellblade.glb';
+  result = addAventail(join(dir, file));
 } else if (process.argv.includes('--close-sides')) {
   key = 'thirdPerson'; file = 'spellblade.glb';
   result = closeSides(join(dir, file));
