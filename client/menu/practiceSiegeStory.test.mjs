@@ -29,6 +29,26 @@ test('Fight-and-Flight Practice teaser and complete nine-paragraph Armory lore s
  assert.ok(paragraphs.some(p=>p.some(t=>t.em&&t.text==='they')),
   'the original intentional italics should render as actual emphasis');
 });
+test('DRAG-OON Practice lore uses the complete Armory story with standalone comic beats',()=>{
+ const copy=practiceSiegeCopy('drag-oon');
+ const armory=siegeArmoryView(undefined,{experimental:true}).find(m=>m.id==='dragOon');
+ assert.equal(copy.line,armory.line);
+ assert.equal(copy.subtitle,'LEFT THE STOVE ON, ON PURPOSE.');
+ assert.ok(copy.preview.length<150);
+
+ const paragraphs=practiceSiegeParagraphs(copy.line).map(tokens=>tokens.map(t=>t.text).join(''));
+ assert.equal(paragraphs.length,25);
+ assert.match(paragraphs[0],/^A Spellblade tends to get tired of seeing leftovers/);
+ assert.match(paragraphs[2],/un-fair share/);
+ assert.match(paragraphs[3],/constructive criticism/);
+ assert.match(paragraphs[8],/burning praise/);
+ assert.equal(paragraphs[12],'Not anymore.');
+ assert.equal(paragraphs[17],'But for now...');
+ assert.match(paragraphs[20],/bestest feast ever/);
+ assert.equal(paragraphs[22],'To commemorate the ascension, no one can step foot in that area for a long time after.');
+ assert.match(paragraphs[23],/well-done/);
+ assert.equal(paragraphs[24],"There won't be any leftovers.");
+});
 test('Practise lore paragraph tokenizer preserves punctuation without treating its contents as HTML',()=>{
  assert.deepEqual(practiceSiegeParagraphs('A *bold* choice.\n\nMore words.'),[
   [{text:'A ',em:false},{text:'bold',em:true},{text:' choice.',em:false}],
