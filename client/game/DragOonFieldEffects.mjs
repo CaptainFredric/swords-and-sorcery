@@ -337,7 +337,7 @@ export class DragOonFieldEffects {
       map: scorchTex,
       color: 0xffffff,
       transparent: true,
-      opacity: 0.78,
+      opacity: 0.86,
       depthWrite: false,
       side: THREE.DoubleSide,
       polygonOffset: true,
@@ -971,17 +971,11 @@ export class DragOonFieldEffects {
     }
   }
 
-  #spawnInfernoJet(m, rays, isRite, scale, world = null) {
+  #spawnInfernoJet(m, rays, isRite, scale, contacts) {
     const tiers = isRite ? (m.rite?.frozenTiers ?? m.infusions?.tiers ?? {}) : (m.infusions?.tiers ?? {});
     const length = isRite ? DRAG_OON_TUNING.riteOfAscension.exhaustConeLength : DRAG_OON_TUNING.flightLikeHell.coneLength;
-    const meanDir = { x: 0, y: 0, z: 0 };
-    for (const r of rays) { meanDir.x += r.direction.x; meanDir.y += r.direction.y; meanDir.z += r.direction.z; }
-    const dl = Math.hypot(meanDir.x, meanDir.y, meanDir.z) || 1;
-    meanDir.x /= dl; meanDir.y /= dl; meanDir.z /= dl;
-
-    const numPods = rays.length > 0 ? rays : [{ origin: { x: m.x, y: m.y + 0.45, z: m.z }, direction: meanDir }];
-    for (let i = 0; i < numPods.length; i += 2) {
-      const r = numPods[i];
+    for (let i = 0; i < rays.length; i += 2) {
+      const r = rays[i];
       const jetSpd = isRite ? 26 : 22;
       const spread = isRite ? 0.18 : 0.14;
       const vx = (r.direction.x + this.#jitter(spread)) * jetSpd;
@@ -1005,10 +999,10 @@ export class DragOonFieldEffects {
       });
     }
 
-    // Surface-conforming radial exhaust splash using real world terrain height
-    if (meanDir.y < -0.15) {
-      const probeContact = sampleExhaustSurfaceContact({ x: m.x, y: m.y + 0.5, z: m.z }, meanDir, length + 1.5, world);
-      const hitPt = probeContact?.point ?? (m.y <= length + 1.0 ? { x: m.x + meanDir.x * (m.y + 0.5) / (-meanDir.y), y: 0, z: m.z + meanDir.z * (m.y + 0.5) / (-meanDir.y) } : null);
+    // Impact particles follow the same bounded nozzle contacts as the scorch.
+    if (contacts) {
+      const probeContact = contacts.find(contact => contact?.normal.y > 0.6);
+      const hitPt = probeContact?.point;
       if (hitPt) {
         const contactKind = probeContact?.material ?? 'earth';
         const dustCol = contactKind === 'grass' ? ELEMENT_COLORS.dustGrass
@@ -1038,41 +1032,30 @@ export class DragOonFieldEffects {
     }
   }
 
-  #updateFlightScorchTrails(m, st, rays, isRite, world, serverNow) {
-    const length = Math.max(14.5, (isRite ? DRAG_OON_TUNING.riteOfAscension.exhaustConeLength : DRAG_OON_TUNING.flightLikeHell.coneLength) * 1.38);
-    // Sample Left & Right primary nozzle rays (indices 0 & 2) cleanly for paired continuous trails
-    const sideIndices = rays.length >= 3 ? [0, 2] : [0];
-    for (let s = 0; s < sideIndices.length; s++) {
-      const r = rays[sideIndices[s]];
-      if (!r) continue;
-      const contact = sampleExhaustSurfaceContact(r.origin, r.direction, length, world);
+  #updateFlightScorchTrails(st, contacts, isRite, world) {
+    for (let s = 0; s < contacts.length; s++) {
+      const contact = contacts[s];
       if (!contact) {
         st.prevScorchHits[s] = null;
         continue;
       }
-      // Sustained exposure darkening when hovering over an existing hot scorch spot
-      let refreshedDwell = false;
-      for (const p of this.scorchDecalPool.active) {
-        const dx = p.x - contact.point.x;
-        const dy = p.y - contact.point.y;
-        const dz = p.z - contact.point.z;
-        if (dx * dx + dy * dy + dz * dz < 0.48) {
-          p.age = Math.min(p.age, 0.24);
-          p.brightness = Math.min(1.18, (p.brightness ?? 0.75) + 0.08);
-          refreshedDwell = true;
-          break;
-        }
-      }
-      if (refreshedDwell) {
-        st.prevScorchHits[s] = contact;
+      const prev = st.prevScorchHits[s];
+      const dwell = prev?.material === contact.material && prev.surface === contact.surface &&
+        prev.kind === contact.kind && prev.normal.x * contact.normal.x +
+        prev.normal.y * contact.normal.y + prev.normal.z * contact.normal.z > 0.95 &&
+        Math.hypot(prev.point.x - contact.point.x, prev.point.y - contact.point.y, prev.point.z - contact.point.z) < 0.34;
+      if (dwell && this.scorchDecalPool.items.includes(prev.decal)) {
+        // Keep the mark charred during sustained heat without adding another layer.
+        prev.decal.age = Math.min(prev.decal.age, prev.decal.life * 0.7);
+        prev.decal.brightness = Math.max(0.35, prev.decal.brightness - 0.035);
         continue;
       }
-      const stamps = interpolateScorchPoints(st.prevScorchHits[s], contact, world, { spacing: 0.46, maxSteps: 8 });
-      const matStyle = SCORCH_MATERIAL_STYLES[contact.material] ?? SCORCH_MATERIAL_STYLES.earth;
+      const stamps = interpolateScorchPoints(dwell ? null : prev, contact, world, { spacing: 0.46, maxSteps: 8 });
       const baseSize = isRite ? 0.92 : 0.72;
       for (const stamp of stamps) {
+        const matStyle = SCORCH_MATERIAL_STYLES[stamp.material] ?? SCORCH_MATERIAL_STYLES.earth;
         const n = stamp.normal ?? { x: 0, y: 1, z: 0 };
-        this.scorchDecalPool.spawn({
+        const decal = {
           x: stamp.point.x + n.x * 0.032,
           y: stamp.point.y + n.y * 0.032,
           z: stamp.point.z + n.z * 0.032,
@@ -1091,9 +1074,11 @@ export class DragOonFieldEffects {
           color0: new THREE.Color(matStyle.ember),
           color1: new THREE.Color(matStyle.char),
           brightness: matStyle.brightness,
-        });
+        };
+        this.scorchDecalPool.spawn(decal);
+        contact.decal = decal;
       }
-      if (stamps.length > 0 || !st.prevScorchHits[s]) {
+      if (stamps.length > 0) {
         st.prevScorchHits[s] = contact;
       }
     }
@@ -1307,14 +1292,26 @@ export class DragOonFieldEffects {
         if (m.flightLikeHell?.active || m.rite?.active) {
           const isRite = Boolean(m.rite?.active);
           const interval = clamp((isRite ? 0.032 : 0.042) / scale, 0.03, 0.11);
-          const rays = dragOonCannonRays(m).map((r, i) => ({
-            ...r,
-            origin: (resolveOrigin ? resolveOrigin(m.id, nozzleIds[i]) : null) ?? r.origin,
-          }));
-          if (serverNow >= (isRite ? st.nextRiteAt : st.nextFlightAt)) {
+          const spawnJet = serverNow >= (isRite ? st.nextRiteAt : st.nextFlightAt);
+          const sampleScorch = serverNow >= st.nextScorchAt;
+          if (spawnJet || sampleScorch) {
+            const rays = dragOonCannonRays(m).map((r, i) => ({
+              ...r,
+              origin: resolveOrigin?.(m.id, nozzleIds[i]) ?? r.origin,
+            }));
+            const length = isRite ? DRAG_OON_TUNING.riteOfAscension.exhaustConeLength : DRAG_OON_TUNING.flightLikeHell.coneLength;
+            const contacts = sampleScorch
+              ? [rays[0], rays[2]].map(r => sampleExhaustSurfaceContact(r.origin, r.direction, length, world))
+              : null;
+            if (sampleScorch) {
+              st.nextScorchAt = serverNow + clamp(0.048 / Math.max(0.5, scale), 0.04, 0.1);
+              this.#updateFlightScorchTrails(st, contacts, isRite, world);
+            }
+            if (spawnJet) this.#spawnInfernoJet(m, rays, isRite, scale, contacts);
+          }
+          if (spawnJet) {
             if (isRite) st.nextRiteAt = serverNow + interval;
             else st.nextFlightAt = serverNow + interval;
-            this.#spawnInfernoJet(m, rays, isRite, scale, world);
             if (isRite) {
               const core = (resolveOrigin ? resolveOrigin(m.id, 'fx_launch_explosion') : null) ?? { x: m.x, y: m.y + 0.3, z: m.z };
               this.glowPool.spawn({
@@ -1324,10 +1321,6 @@ export class DragOonFieldEffects {
                 color0: ELEMENT_COLORS.fireHot, color1: ELEMENT_COLORS.fireDeep, brightness: 0.72,
               });
             }
-          }
-          if (serverNow >= st.nextScorchAt) {
-            st.nextScorchAt = serverNow + clamp(0.048 / Math.max(0.5, scale), 0.04, 0.1);
-            this.#updateFlightScorchTrails(m, st, rays, isRite, world, serverNow);
           }
         } else {
           st.prevScorchHits[0] = null;

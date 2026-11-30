@@ -1,7 +1,7 @@
 // Exhaust-ray surface contact solver, terrain-material scorch styles, and
 // continuous trail interpolation for Flight Like Hell and Rite of Ascension.
 import * as THREE from 'three';
-import { segmentAabbHit, surfaceHeightAt } from '../../shared/src/collision.mjs';
+import { findSwordWorldHit, surfaceHeightAt } from '../../shared/src/collision.mjs';
 import { groundContactAt } from './groundContact.mjs';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -124,73 +124,70 @@ export function sampleExhaustSurfaceContact(origin, dir, maxDist, world) {
   const dx = dir.x / len;
   const dy = dir.y / len;
   const dz = dir.z / len;
-  const end = [origin.x + dx * maxDist, origin.y + dy * maxDist, origin.z + dz * maxDist];
   const start = [origin.x, origin.y, origin.z];
 
-  let bestSolidHit = null;
-  let bestSolid = null;
-  for (const solid of world?.solids ?? []) {
-    const hit = segmentAabbHit(start, end, solid);
-    if (hit && (!bestSolidHit || hit.t < bestSolidHit.t)) {
-      bestSolidHit = hit;
-      bestSolid = solid;
-    }
+  const solidHit = findSwordWorldHit(start, [dx, dy, dz], maxDist, world?.solids ?? []);
+  let surface = null;
+  let surfaceDist = solidHit?.distance ?? maxDist;
+  let normal = { x: 0, y: 1, z: 0 };
+
+  for (const floor of world?.floors ?? []) {
+    if (dy >= -1e-6) break;
+    const t = (floor.y - origin.y) / dy;
+    if (t < 0 || t > surfaceDist) continue;
+    const x = origin.x + dx * t;
+    const z = origin.z + dz * t;
+    if (Math.abs(x - floor.center[0]) > floor.size[0] / 2 ||
+        Math.abs(z - floor.center[2]) > floor.size[2] / 2) continue;
+    surface = floor;
+    surfaceDist = t;
   }
 
-  const maxFloorDist = bestSolidHit ? bestSolidHit.t * maxDist : maxDist;
-  const steps = 8;
-  let prevDist = 0;
-  for (let i = 1; i <= steps; i++) {
-    const tDist = (i / steps) * maxFloorDist;
-    const px = origin.x + dx * tDist;
-    const py = origin.y + dy * tDist;
-    const pz = origin.z + dz * tDist;
-    const prevY = origin.y + dy * prevDist;
-    const sh = world ? surfaceHeightAt(px, pz, Math.max(prevY, py) + 0.45, world) : 0;
-    if (sh !== null && py <= sh + 0.04) {
-      let lo = prevDist;
-      let hi = tDist;
-      for (let k = 0; k < 4; k++) {
-        const mid = (lo + hi) * 0.5;
-        const mx = origin.x + dx * mid;
-        const my = origin.y + dy * mid;
-        const mz = origin.z + dz * mid;
-        const msh = world ? surfaceHeightAt(mx, mz, Math.max(origin.y, my) + 0.45, world) : 0;
-        if (msh !== null && my <= msh + 0.02) hi = mid;
-        else lo = mid;
-      }
-      const hx = origin.x + dx * hi;
-      const mz = origin.z + dz * hi;
-      const hy = world ? (surfaceHeightAt(hx, mz, Math.max(origin.y, origin.y + dy * hi) + 0.45, world) ?? 0) : 0;
-      const normal = world ? estimateFloorNormal(hx, hy, mz, world) : { x: 0, y: 1, z: 0 };
-      const material = world ? (groundContactAt(world, hx, mz, hy) ?? 'earth') : 'earth';
-      return {
-        point: { x: hx, y: hy, z: mz },
-        normal,
-        dist: hi,
-        material,
-        kind: 'floor',
-      };
-    }
-    prevDist = tDist;
+  for (const ramp of world?.ramps ?? []) {
+    const alongX = ramp.axis !== 'z';
+    const startAt = alongX ? ramp.minX : ramp.minZ;
+    const width = (alongX ? ramp.maxX : ramp.maxZ) - startAt;
+    if (width <= 0) continue;
+    const slope = (ramp.endY - ramp.startY) / width;
+    const offset = (alongX ? origin.x : origin.z) - startAt;
+    const approach = dy - slope * (alongX ? dx : dz);
+    if (approach >= -1e-6) continue;
+    const t = (ramp.startY + slope * offset - origin.y) / approach;
+    if (t < 0 || t > surfaceDist) continue;
+    const x = origin.x + dx * t;
+    const z = origin.z + dz * t;
+    if (x < ramp.minX || x > ramp.maxX || z < ramp.minZ || z > ramp.maxZ) continue;
+    surface = ramp;
+    surfaceDist = t;
+    const scale = 1 / Math.hypot(1, slope);
+    normal = { x: alongX ? -slope * scale : 0, y: scale, z: alongX ? 0 : -slope * scale };
   }
 
-  if (bestSolidHit) {
-    let [nx, ny, nz] = bestSolidHit.normal ?? [0, 1, 0];
-    // Guarantee normal faces back toward nozzle origin
-    if (nx * dx + ny * dy + nz * dz > 0) {
-      nx = -nx;
-      ny = -ny;
-      nz = -nz;
-    }
-    const nLen = Math.hypot(nx, ny, nz) || 1;
-    const pt = bestSolidHit.point;
+  if (surface || (!world && !solidHit && dy < -1e-6 && origin.y >= 0 && origin.y / -dy <= maxDist)) {
+    const dist = surface ? surfaceDist : origin.y / -dy;
+    const point = { x: origin.x + dx * dist, y: origin.y + dy * dist, z: origin.z + dz * dist };
     return {
-      point: { x: pt[0], y: pt[1], z: pt[2] },
-      normal: { x: nx / nLen, y: ny / nLen, z: nz / nLen },
-      dist: bestSolidHit.t * maxDist,
-      material: 'stone',
-      kind: ny / nLen > 0.65 ? 'roof' : 'wall',
+      point,
+      normal,
+      dist,
+      material: surface?.material ?? (world ? groundContactAt(world, point.x, point.z, point.y) : null) ?? 'earth',
+      kind: 'floor',
+      surface,
+    };
+  }
+  if (solidHit) {
+    const [nx, ny, nz] = solidHit.normal;
+    // Inside an obstacle there is no exposed impact face.
+    if (nx === 0 && ny === 0 && nz === 0) return null;
+    const facing = nx * dx + ny * dy + nz * dz > 0 ? -1 : 1;
+    const [x, y, z] = solidHit.point;
+    return {
+      point: { x, y, z },
+      normal: { x: nx * facing, y: ny * facing, z: nz * facing },
+      dist: solidHit.distance,
+      material: solidHit.box.material ?? 'stone',
+      kind: ny * facing > 0.65 ? 'roof' : 'wall',
+      surface: solidHit.box,
     };
   }
 
@@ -203,24 +200,22 @@ export function sampleExhaustSurfaceContact(origin, dir, maxDist, world) {
  */
 export function interpolateScorchPoints(prevContact, nextContact, world, { spacing = 0.46, maxSteps = 8 } = {}) {
   if (!nextContact) return [];
-  if (!prevContact) {
-    return [{
-      ...nextContact,
-      yaw: Math.random() * Math.PI * 2,
-      fresh: true,
-    }];
-  }
+  const fresh = () => [{ ...nextContact, yaw: Math.random() * Math.PI * 2 }];
+  if (!prevContact) return fresh();
   const dx = nextContact.point.x - prevContact.point.x;
   const dy = nextContact.point.y - prevContact.point.y;
   const dz = nextContact.point.z - prevContact.point.z;
   const dist = Math.hypot(dx, dy, dz);
-  if (dist > 7.5 || Math.abs(dy) > 2.4) {
-    // Crossing across discontinuity (ledge/gap): start clean rather than smearing across chasm!
-    return [{
-      ...nextContact,
-      yaw: Math.random() * Math.PI * 2,
-      fresh: true,
-    }];
+  const sameKind = prevContact.kind === nextContact.kind;
+  const sameFace = prevContact.surface === nextContact.surface &&
+    prevContact.normal.x * nextContact.normal.x + prevContact.normal.y * nextContact.normal.y +
+    prevContact.normal.z * nextContact.normal.z > 0.95;
+  if (!sameKind || (nextContact.kind !== 'floor' && !sameFace) ||
+      dist > 7.5 || Math.abs(dy) > 2.4) return fresh();
+  if (nextContact.kind === 'floor' && dist > 0.24 && world?.solids?.length) {
+    const hit = findSwordWorldHit([prevContact.point.x, prevContact.point.y + 0.1, prevContact.point.z],
+      [dx, dy, dz], dist, world.solids);
+    if (hit && hit.t > 0 && hit.t < 1) return fresh();
   }
   if (dist < 0.24) return [];
 
@@ -235,18 +230,18 @@ export function interpolateScorchPoints(prevContact, nextContact, world, { spaci
     let normal = nextContact.normal;
     if (nextContact.kind === 'floor' && world) {
       const sh = surfaceHeightAt(sx, sz, sy + 0.55, world);
-      if (sh !== null && Math.abs(sh - sy) < 0.7) {
-        sy = sh;
-        normal = estimateFloorNormal(sx, sy, sz, world);
-      }
+      if (sh === null || Math.abs(sh - sy) >= 0.7) return fresh();
+      sy = sh;
+      normal = estimateFloorNormal(sx, sy, sz, world);
     }
     stamps.push({
       point: { x: sx, y: sy, z: sz },
       normal,
-      material: nextContact.material ?? 'earth',
+      material: i < steps && nextContact.kind === 'floor' && world
+        ? (groundContactAt(world, sx, sz, sy) ?? nextContact.material)
+        : nextContact.material ?? 'earth',
       kind: nextContact.kind ?? 'floor',
       yaw: travelAngle + (Math.random() - 0.5) * 0.22,
-      fresh: true,
     });
   }
   return stamps;

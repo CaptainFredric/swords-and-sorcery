@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import * as THREE from 'three';
 import { sampleExhaustSurfaceContact, interpolateScorchPoints } from './dragOonScorch.mjs';
+import { DragOonFieldEffects } from './DragOonFieldEffects.mjs';
+import { getWorld } from '../../shared/worlds/registry.mjs';
 
 const TEST_WORLD = {
   floors: [
@@ -52,4 +55,68 @@ test('interpolateScorchPoints produces continuous trail segments without bridgin
   const far = { point: { x: 0, y: 0, z: -14 }, normal: { x: 0, y: 1, z: 0 }, material: 'grass', kind: 'floor' };
   const jump = interpolateScorchPoints(c1, far, TEST_WORLD);
   assert.equal(jump.length, 1);
+});
+
+test('exhaust finds narrow platforms within range and stops a trail at a change of surface', () => {
+  const deck = { center: [0.5, 1.9, 0], size: [0.18, 0.2, 1], y: 2, material: 'timber' };
+  const world = { ...TEST_WORLD, floors: [TEST_WORLD.floors[0], deck] };
+  const from = { x: 0, y: 2.5, z: 0 };
+  const diagonal = { x: 1, y: -1, z: 0 };
+  assert.equal(sampleExhaustSurfaceContact(from, diagonal, 0.65, world), null);
+  const upper = sampleExhaustSurfaceContact(from, diagonal, 8, world);
+  assert.equal(upper.material, 'timber');
+  assert.deepEqual(upper.point, { x: 0.5, y: 2, z: 0 });
+  const lower = sampleExhaustSurfaceContact({ x: 0, y: 2.5, z: 0 }, { x: 0, y: -1, z: 0 }, 8, world);
+  assert.deepEqual(interpolateScorchPoints(upper, lower, world).map(s => s.point), [lower.point]);
+});
+
+test('DragOonFieldEffects emits continuous GPU-instanced scorch trails during moving Flight Like Hell without runtime errors', () => {
+  const prevDoc = globalThis.document;
+  const noopCtx = new Proxy({}, {
+    get: () => () => ({ addColorStop() {} }),
+  });
+  globalThis.document = {
+    createElement: () => ({ width: 64, height: 64, getContext: () => noopCtx }),
+  };
+  try {
+    const scene = new THREE.Scene();
+    const fx = new DragOonFieldEffects(scene);
+    const world = getWorld('castleward');
+    const m = {
+      id: 'dg-scorch-live',
+      kind: 'dragoon',
+      x: 0,
+      y: 2.2,
+      z: 0,
+      heading: 0,
+      cannonYaw: 0,
+      cannonPitch: -Math.PI / 2,
+      health: 2200,
+      grounded: false,
+      flightLikeHell: { active: true },
+      infusions: { tiers: {} },
+    };
+    let now = 10.0;
+    for (let i = 0; i < 12; i++) {
+      now += 0.06;
+      m.z -= 0.75;
+      fx.update({ machines: [m], events: [] }, now, 0.06, null, world);
+    }
+    assert.ok(fx.scorchDecalPool.items.length >= 6, `expected continuous scorch stamps, got ${fx.scorchDecalPool.items.length}`);
+    assert.equal(fx.scorchDecalPool.mesh.count, fx.scorchDecalPool.items.length);
+    assert.equal(fx.scorchDecalPool.mesh.visible, true);
+    const oldCount = fx.scorchDecalPool.mesh.count;
+    for (let i = 0; i < 12; i++) {
+      now += 0.06;
+      fx.update({ machines: [m], events: [] }, now, 0.06, null, world);
+    }
+    assert.equal(fx.scorchDecalPool.mesh.count, oldCount, 'hovering should char the retained marks without layering');
+    m.y = 30;
+    now += 0.06;
+    fx.update({ machines: [m], events: [] }, now, 0.06, null, world);
+    assert.equal(fx.scorchDecalPool.mesh.count, oldCount, 'exhaust beyond reach should leave existing marks alone');
+    fx.dispose();
+  } finally {
+    globalThis.document = prevDoc;
+  }
 });
