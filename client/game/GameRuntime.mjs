@@ -122,6 +122,7 @@ import { CourtOfMeritRenderer, COURT_OF_MERIT_LIGHTING } from '../worlds/CourtOf
 import {
   canPresentLocalAction,
   handsTaken,
+  isDragOonCrew,
   localWeaponReleaseForEvent,
   localWeaponReleaseForSnapshot,
 } from './localActionPresentation.mjs';
@@ -560,7 +561,7 @@ export class GameRuntime {
     this.pressedAt = { attack: -Infinity, guard: -Infinity };
     this.input.onAttackLocal = (held) => {
       if (this.trialControlsLocked) { this.weapon.setAttack(false); return; }
-      if (this.localAuth?.operatingBallistaId || this.localAuth?.operatingRamId || this.localAuth?.operatingDragOonId || this.localAuth?.aboardDragOonId) {
+      if (this.localAuth?.operatingBallistaId || this.localAuth?.operatingRamId || isDragOonCrew(this.localAuth)) {
         return;
       }
       if (held) this.pressedAt.attack = this.socket.serverNow();
@@ -574,7 +575,7 @@ export class GameRuntime {
     };
     this.input.onGuardLocal = (held) => {
       if (this.trialControlsLocked) { this.weapon.setGuard(false); return; }
-      if (this.localAuth?.operatingBallistaId || this.localAuth?.operatingRamId || this.localAuth?.operatingDragOonId || this.localAuth?.aboardDragOonId || (held && this.localAuth?.operatingFightFlightId && !this.latestSnapshot?.fightFlight?.grounded && !combatActionPolicy(this.localAuth, this.socket.serverNow()).concurrent)) return;
+      if (this.localAuth?.operatingBallistaId || this.localAuth?.operatingRamId || isDragOonCrew(this.localAuth) || (held && this.localAuth?.operatingFightFlightId && !this.latestSnapshot?.fightFlight?.grounded && !combatActionPolicy(this.localAuth, this.socket.serverNow()).concurrent)) return;
       if (held) this.pressedAt.guard = this.socket.serverNow();
       if (this.socket.inspectionFrozen) return;
       if (!held) {
@@ -1630,15 +1631,14 @@ export class GameRuntime {
       const rammedAt = this.localRam?.at;
       this.localState.dashUntil = Number.isFinite(rammedAt) && dashUntil > rammedAt && dashUntil - rammedAt < MOVEMENT.dashDuration + 0.3 ? rammedAt : dashUntil;
     }
-    const released = localWeaponReleaseForSnapshot(auth, this.socket.serverNow());
-    this.#applyWeaponRelease(released);
-    if (released?.attack && released?.guard) this.weapon.cancelCast();
+    this.#applyWeaponRelease(localWeaponReleaseForSnapshot(auth, this.socket.serverNow()));
     // Guard follows authority, including its single automatic raise and later interruptions.
-    const concurrent = combatActionPolicy(auth, this.socket.serverNow()).concurrent && auth.alive;
+    const dragOonCrew = isDragOonCrew(auth);
+    const concurrent = !dragOonCrew && combatActionPolicy(auth, this.socket.serverNow()).concurrent && auth.alive;
     if (concurrent && (auth.staggerUntil ?? 0) <= this.socket.serverNow()) {
       this.weapon.setGuard(Boolean(auth.guarding) && auth.guardStamina > 0);
       if (this.input.attackHeld) this.weapon.setAttack(true);
-    } else if (this.wasConcurrent && !concurrent) {
+    } else if (this.wasConcurrent && !concurrent && !dragOonCrew) {
       // the ultimate over, its automatic raise goes with it: my guard is whatever my own hand is doing
       this.weapon.setGuard(this.input.guardHeld && auth.alive && auth.guardStamina > 0);
     }
@@ -2897,7 +2897,7 @@ export class GameRuntime {
   // it at once, as they show a press (the host's word follows)
   #resumeHeld(now) {
     const auth = this.localAuth;
-    if (!this.playing || this.socket.inspectionFrozen || !auth?.alive || auth.operatingBallistaId || auth.operatingRamId || now<(this.shockBacklashUntil??-Infinity)) return;
+    if (!this.playing || this.socket.inspectionFrozen || !auth?.alive || auth.operatingBallistaId || auth.operatingRamId || isDragOonCrew(auth) || now<(this.shockBacklashUntil??-Infinity)) return;
     const concurrent = combatActionPolicy(auth, now).concurrent;
     const wanted = heldActions({ attack: this.input.attackHeld, guard: this.input.guardHeld,
       attackPressedAt: this.pressedAt.attack, guardPressedAt: this.pressedAt.guard, concurrent });
