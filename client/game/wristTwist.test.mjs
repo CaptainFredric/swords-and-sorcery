@@ -48,3 +48,16 @@ test('run twice in a frame, the second pass changes nothing', () => {
   assert.equal(twice.roll, 0);
   assert.deepEqual(twice.hand, once.hand);
 });
+
+test('the heavy cut: an arm rolled 200 in all (117 at the elbow, 83 at the wrist) shares 100 each, and unrolls without a jump', () => {
+  // (each joint is read within a half turn and the two summed as they are: wrapping the sum turned the forearm half
+  // round in a frame as this arm unrolled through 180, 2026-11-29)
+  let last = null;
+  for (let k = 0; k < 30; k++) {
+    const spread = spreadWristRoll(pose(117 - k * 3, 83 - k * 2));
+    const roll = deg(forearmRoll(spread.forearm, forearmRest, axis));
+    if (k === 0) close(roll, 100);
+    if (last !== null) assert.ok(Math.abs(roll - last) < 4, `the forearm turned ${Math.abs(roll - last).toFixed(1)} degrees in a frame`);
+    last = roll;
+  }
+});

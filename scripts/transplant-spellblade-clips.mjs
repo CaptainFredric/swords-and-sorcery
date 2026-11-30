@@ -28,6 +28,8 @@
 //     (the breastplate's waist blended pelvis -> spine -> chest over 27 cm instead of changing hands in 10)
 //   node scripts/transplant-spellblade-clips.mjs --blend-collar [--apply]
 //     (the collar's column, the helmet's chin, blended chest -> neck -> head so it goes with the helmet)
+//   node scripts/transplant-spellblade-clips.mjs --close-loops Sprint [--apply]
+//     (a looping clip whose tracks end away from where they begin, each turned back onto its start over the cycle)
 //   node scripts/transplant-spellblade-clips.mjs --clean-rims [--apply]
 //     (the pauldrons' sawtooth open edge trimmed of its spikes and eased into a clean line)
 //   node scripts/transplant-spellblade-clips.mjs --mirror-back [--apply]
@@ -1054,6 +1056,100 @@ function mirrorBack(baseFile, spec = MIRROR_BACK) {
 // vertices are eased toward the middle of their two neighbours along it (`smooth`, `iterations`), so the rim runs
 // clean. Positions shared by several vertices (UV seams) move together. Rigid meshes only (one bone each).
 const CLEAN_RIMS = Object.freeze({ meshes: Object.freeze(['Pauldron.L', 'Pauldron.R']), passes: 2, smooth: 0.5, iterations: 3 });
+/**
+ * Close a looping clip's seams. The strut's Sprint (2026-11-21) keys its arms as a raise that never comes back: the
+ * spell arm's forearm lifts 61 degrees in the first 0.18 s and holds there, so every stride it snapped 61 degrees down
+ * in a frame as the clip wrapped (its upper arms 15-28, the right forearm 21, the tabard 14). Each track that ends
+ * more than `threshold` from its start is turned back onto it over the whole cycle, a turn about one axis (a shift,
+ * for a position) growing from nothing at the start to the whole seam at the end, along a cubic whose ends also take
+ * up the difference in speed across the wrap (along that axis): the arm swings on through the seam rather than
+ * stopping in it. Keys stay where they are; only their values change. Tracks that already close are not touched.
+ */
+function closeLoops(baseFile, names, threshold = { rotation: (0.5 * Math.PI) / 180, translation: 0.001 }) {
+  const base = glb(baseFile), doc = structuredClone(base.doc);
+  const read = (id) => {
+    const acc = doc.accessors[id], v = doc.bufferViews[acc.bufferView], n = { SCALAR: 1, VEC3: 3, VEC4: 4 }[acc.type];
+    if (acc.componentType !== 5126 || !n) throw Error('Only float animation data can be closed');
+    const off = (v.byteOffset ?? 0) + (acc.byteOffset ?? 0), stride = v.byteStride ?? n * 4;
+    return Array.from({ length: acc.count }, (_, i) => Array.from({ length: n }, (_, c) => base.bin.readFloatLE(off + i * stride + c * 4)));
+  };
+  const mul = (a, b) => [
+    a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
+    a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
+    a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3],
+    a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2],
+  ];
+  const conj = (q) => [-q[0], -q[1], -q[2], q[3]];
+  const unit = (q) => { const l = Math.hypot(...q) || 1; return q.map((x) => x / l); };
+  // a turn's axis and angle (the short way), and its rotation vector
+  const axisAngle = (q) => { const h = q[3] < 0 ? q.map((x) => -x) : q, s = Math.hypot(h[0], h[1], h[2]);
+    return s < 1e-9 ? { axis: [1, 0, 0], angle: 0 } : { axis: [h[0] / s, h[1] / s, h[2] / s], angle: 2 * Math.atan2(s, h[3]) }; };
+  const turnOf = (axis, angle) => { const s = Math.sin(angle / 2); return [axis[0] * s, axis[1] * s, axis[2] * s, Math.cos(angle / 2)]; };
+  const rotate = (q, v) => mul(mul(q, [...v, 0]), conj(q)).slice(0, 3);
+  const dot = (a, b) => a.reduce((s, x, i) => s + x * b[i], 0);
+  // angular velocity (parent frame) from one key to the next
+  const spin = (a, b, dt) => { const { axis, angle } = axisAngle(mul(b, conj(a))); return axis.map((x) => (x * angle) / dt); };
+  // the cubic from 0 to `total` over `span`, leaving at speed m0 and arriving at m1
+  const hermite = (u, span, total, m0, m1) => (u ** 3 - 2 * u ** 2 + u) * span * m0 + (-2 * u ** 3 + 3 * u ** 2) * total + (u ** 3 - u ** 2) * span * m1;
+  const blobs = [base.bin.subarray(0, doc.buffers[0].byteLength)];
+  let length = doc.buffers[0].byteLength;
+  const pad = align(length) - length; blobs.push(Buffer.alloc(pad)); length += pad;
+  const add = (rows, type) => {
+    const flat = rows.flat(), data = Buffer.from(new Float32Array(flat).buffer);
+    const view = doc.bufferViews.push({ buffer: 0, byteOffset: length, byteLength: data.length }) - 1;
+    blobs.push(data, Buffer.alloc(align(data.length) - data.length)); length += align(data.length);
+    return doc.accessors.push({ bufferView: view, componentType: 5126, count: rows.length, type }) - 1;
+  };
+  const report = [];
+  for (const name of names) {
+    const clip = doc.animations.find((a) => a.name === name);
+    if (!clip) throw Error('No production clip ' + name);
+    const span = Math.max(...clip.samplers.map((sm) => doc.accessors[sm.input].max[0]));
+    const closed = [];
+    for (const c of clip.channels) {
+      const path = c.target.path;
+      if (path !== 'rotation' && path !== 'translation') continue;
+      const sm = clip.samplers[c.sampler];
+      const times = read(sm.input).map((r) => r[0]);
+      let values = read(sm.output);
+      const n = values.length;
+      if (n < 2) continue;
+      if (Math.abs(times[n - 1] - span) > 1e-4 || Math.abs(times[0]) > 1e-4) {
+        // (a track that stops short holds its last key to the wrap: said, not guessed at)
+        report.push({ clip: name, skipped: doc.nodes[c.target.node].name, why: 'keys do not span the clip' });
+        continue;
+      }
+      const dt0 = times[1] - times[0], dt1 = times[n - 1] - times[n - 2];
+      if (path === 'rotation') {
+        values = values.map(unit);
+        const seam = unit(mul(values[0], conj(values[n - 1])));
+        const { axis, angle } = axisAngle(seam);
+        if (angle <= threshold.rotation) continue;
+        // speed along the axis leaving the start, and arriving at the end (carried round by the seam's own turn)
+        const w0 = dot(spin(values[0], values[1], dt0), axis), w1 = dot(rotate(turnOf(axis, angle), spin(values[n - 2], values[n - 1], dt1)), axis);
+        const m = w1 - w0;
+        const out = times.map((t, i) => unit(mul(turnOf(axis, hermite(t / span, span, angle, angle / span + m / 2, angle / span - m / 2)), values[i])));
+        for (let i = 1; i < n; i++) if (dot(out[i], out[i - 1]) < 0) out[i] = out[i].map((x) => -x);
+        sm.output = add(out, 'VEC4');
+        closed.push(`${doc.nodes[c.target.node].name} ${(angle * 180 / Math.PI).toFixed(1)} deg`);
+      } else {
+        const seam = values[0].map((x, k) => x - values[n - 1][k]);
+        if (Math.hypot(...seam) <= threshold.translation) continue;
+        const out = times.map((t, i) => values[i].map((x, k) => {
+          const v0 = (values[1][k] - values[0][k]) / dt0, v1 = (values[n - 1][k] - values[n - 2][k]) / dt1, m = v1 - v0;
+          return x + hermite(t / span, span, seam[k], seam[k] / span + m / 2, seam[k] / span - m / 2);
+        }));
+        sm.output = add(out, 'VEC3');
+        closed.push(`${doc.nodes[c.target.node].name} ${(Math.hypot(...seam) * 100).toFixed(1)} cm`);
+      }
+    }
+    report.push({ clip: name, closed });
+  }
+  const bin = compact(doc, Buffer.concat(blobs));
+  const data = encode(doc, bin);
+  return { data, before: sha(base.raw), after: sha(data), bytes: data.length, clips: doc.animations.map((a) => a.name), report };
+}
+
 function cleanRims(baseFile, spec = CLEAN_RIMS) {
   const base = glb(baseFile), doc = structuredClone(base.doc), bin0 = Buffer.from(base.bin);
   const view = (index) => { const a = doc.accessors[index], v = doc.bufferViews[a.bufferView];
@@ -1257,6 +1353,9 @@ if (arg('--seat-prop')) {
 } else if (process.argv.includes('--blend-collar')) {
   key = 'thirdPerson'; file = 'spellblade.glb';
   result = blendWaist(join(dir, file), COLLAR);
+} else if (arg('--close-loops')) {
+  key = 'thirdPerson'; file = 'spellblade.glb';
+  result = closeLoops(join(dir, file), arg('--close-loops').split(',').filter(Boolean));
 } else if (process.argv.includes('--clean-rims')) {
   key = 'thirdPerson'; file = 'spellblade.glb';
   result = cleanRims(join(dir, file));
