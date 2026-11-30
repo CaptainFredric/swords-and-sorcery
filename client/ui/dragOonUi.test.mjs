@@ -186,8 +186,12 @@ test('dragOonDeckView computes hatched fuel penalty, 64/36 heat split, 5-seat Cr
   assert.equal(deck.heat.overShare, 36);
   assert.equal(deck.heat.normalFillPct, 64);
   assert.ok(deck.heat.overFillPct > 11 && deck.heat.overFillPct < 13);
-  assert.ok(deck.heat.crewDangerTickPct > 68 && deck.heat.crewDangerTickPct < 69);
+  assert.equal(deck.heat.crewDangerTickPct, 65.5);
   assert.equal(deck.heat.danger, true);
+  const atHeat = heat => ({ machines: [{ ...d, heat, campFire: { sealed: true } }], players: snap.players });
+  assert.equal(dragOonDeckView(op, atHeat(104.9), 12).heat.danger, false);
+  assert.equal(dragOonDeckView(op, atHeat(105), 12).heat.danger, true);
+  assert.match(dragOonHudView(pax1, atHeat(105), 12).status, /HATCHES SEALED.*OVERPRESSURE DANGER/);
 
   assert.equal(deck.seats.OP.committed, true);
   assert.equal(deck.seats.L1.element, 'gale');

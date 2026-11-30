@@ -76,7 +76,8 @@ function loopPlan(m, now, spray, surface) {
   const speed = Math.abs(m.speed ?? 0);
   const turn = Math.abs(m.turnVel ?? 0);
   const rolling = m.grounded && !m.campFire?.active && (speed > .14 || turn > .10);
-  const pressure = m.brimming?.active || m.retainedOverpressureHeat || (m.heat ?? 0) > DRAG_OON_TUNING.crew.dangerHeatThreshold;
+  const warningHeat = DRAG_OON_TUNING.crew.dangerHeatThreshold;
+  const pressure = m.brimming?.active || m.retainedOverpressureHeat || (m.heat ?? 0) >= warningHeat;
   let main, secondary;
   if (m.rite?.active) {
     const age = clamp01((now - m.rite.startedAt) / DRAG_OON_TUNING.rite.maxFlightSec);
@@ -102,7 +103,11 @@ function loopPlan(m, now, spray, surface) {
   }
   if (!secondary && m.brimming?.active && !m.rite?.active) {
     const warmUp = clamp01((now - (m.brimming.startedAt ?? now)) / 1.8);
-    const heatProgress = clamp01(((m.heat ?? 0) - 35) / (DRAG_OON_TUNING.overpressureHeatMax - 35));
+    const currentHeat = m.heat ?? 0;
+    // The first audible rise reaches its warning tone with the HUD marker.
+    const warming = clamp01((currentHeat - 35) / (warningHeat - 35));
+    const overpressure = clamp01((currentHeat - warningHeat) / (DRAG_OON_TUNING.overpressureHeatMax - warningHeat));
+    const heatProgress = 0.36 * warming + 0.64 * overpressure;
     const boil = warmUp * warmUp * (3 - 2 * warmUp) * heatProgress;
     secondary = ['kettle', .14 + .43 * boil, .79 + .28 * boil, 355 + 3140 * boil];
   } else if (!secondary && pressure && !m.rite?.active) {

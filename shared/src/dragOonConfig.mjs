@@ -330,7 +330,7 @@ export const DRAG_OON_TUNING = Object.freeze({
     pilotContributes: false,
     allowMultiPreparedSpells: false, // Explicit rule: 1 primary equipped spell contribution per passenger by default
     repairAssistBonusFraction: 0.15,
-    dangerHeatThreshold: 115, // Triggers crew warning indicators
+    dangerHeatThreshold: 105, // Warns before the insulation fails.
   }),
 
   // Experimental Terminal Ability: Rite of Ascension (Flight Like Hell + Full Gale + Spells & Chivalry collective opt-in)
@@ -452,8 +452,8 @@ export const DRAG_OON_TUNING = Object.freeze({
     cooldownSec: 26,
     heatPerSec: 19.0,
     insulationHeatThreshold: 110, // Above this, crew begins suffering internal thermal damage
-    crewDpsMin: 3.5,
-    crewDpsMax: 16.0,
+    crewDpsMin: 0.5,
+    crewDpsMax: 6.0,
     outputBonusMax: 0.65, // Up to +65% flame damage output at peak overpressure
     fullFireCooldownDecayMult: 0.42, // Full Fire halves/slows dissipation, persisted on retained state
   }),

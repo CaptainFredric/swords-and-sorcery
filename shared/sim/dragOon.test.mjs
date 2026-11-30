@@ -122,6 +122,86 @@ test('landing force expands the actual damage footprint and Full Steel splits gr
   }
 });
 
+function brimmingCrew(spells = ['gale', 'gale', 'line_of_conduct', 'line_of_conduct']) {
+  const room = makeRoom(GAME_MODES.FFA);
+  const operator = addActor(room, 'thermal-op', { team: TEAMS.ATTACKERS });
+  const passengers = spells.map((spell, i) => addActor(room, `thermal-pax-${i}`, { spell, team: TEAMS.ATTACKERS }));
+  const crew = [operator, ...passengers];
+  const machine = createDragOon({ id: 'thermal-machine', x: 0, z: 0, team: TEAMS.ATTACKERS,
+    skill: { id: 'brimmingWithPotential', phase: 'idle', readyAt: 0 } });
+  room.addMachine(machine);
+  assert.equal(assignDragOonCrewInstant(room, machine, operator, { role: 'operator', now: 1 }), true);
+  passengers.forEach((passenger, i) => {
+    assert.equal(assignDragOonCrewInstant(room, machine, passenger, { role: 'passenger', station: i, now: 1 }), true);
+  });
+  passengers[0].steel = { calledAt: 1, fullUntil: 120, fadeUntil: 125, damagedAt: -Infinity };
+  return { room, operator, crew, machine };
+}
+
+test('crew heat has an independent quadratic curve, inclusive threshold, and half-second cadence', () => {
+  for (const [heat, halfSecondHurt] of [[109.99, 0], [110, 0.25], [165, 0.9375], [220, 3]]) {
+    const { room, crew, machine } = brimmingCrew();
+    machine.heat = heat;
+    stepDragOonSkills(room, machine, 1 / 60, 2, room.world);
+    stepDragOonSkills(room, machine, 1 / 60, 2.49, room.world);
+    for (const actor of crew) assert.ok(Math.abs(actor.health - (100 - halfSecondHurt)) < 1e-6, `${heat} heat: ${actor.health} HP`);
+    stepDragOonSkills(room, machine, 1 / 60, 2.5, room.world);
+    for (const actor of crew) assert.ok(Math.abs(actor.health - (100 - 2 * halfSecondHurt)) < 1e-6);
+    assert.ok(Math.abs(machine.brimmingBonusMult - (1 + 0.65 * (heat - 100) / 120)) < 1e-6);
+  }
+});
+
+test('sustained Brimming and corrective actions produce survivable crew outcomes with measured health', t => {
+  const fullFire = ['fireball', 'fireball', 'gale', 'line_of_conduct'];
+  const fullFrost = ['frostfire', 'frostfire', 'gale', 'line_of_conduct'];
+  const experiences = [
+    { name: 'Hold Brimming', expectDeath: true },
+    { name: 'Deactivate and cool', stop: true },
+    { name: 'Deactivate and vent', stop: true, vent: true },
+    { name: 'Full Fire, deactivate only', spells: fullFire, stop: true, expectDeath: true },
+    { name: 'Full Fire, deactivate and vent', spells: fullFire, stop: true, vent: true },
+    { name: 'Full Frost, deactivate and cool', spells: fullFrost, stop: true },
+  ];
+  for (const scenario of experiences) {
+    const { room, crew, machine, operator } = brimmingCrew(scenario.spells);
+    const dt = 1 / 60;
+    let tick = 0;
+    const now = () => 2 + tick * dt;
+    const step = () => {
+      tick++;
+      stepRoom(room, dt, now(), room.world);
+    };
+    const stats = () => ({ sec: +(tick * dt).toFixed(2), heat: +machine.heat.toFixed(2), hp: crew.map(p => +p.health.toFixed(2)) });
+    assert.deepEqual(applyRoomCommand(room, operator, { type: 'siegeSkill', down: true }, now()), {});
+    while (machine.heat < 220 && tick < 1800) step();
+    assert.equal(machine.heat, 220);
+    assert.equal(machine.retainedOverpressureHeat, scenario.spells === fullFire);
+    assert.ok(crew.every(p => p.alive), scenario.name);
+    const peak = stats();
+    if (scenario.stop) {
+      assert.deepEqual(applyRoomCommand(room, operator, { type: 'siegeSkill', down: true }, now()), {});
+      assert.equal(machine.brimming.active, false);
+    }
+    let vented = null;
+    if (scenario.vent) {
+      assert.deepEqual(applyRoomCommand(room, operator, { type: 'dragOonSteam' }, now()), {});
+      assert.equal(machine.heat, 172);
+      vented = stats();
+    }
+    const peakTick = tick;
+    const recoverySamples = [];
+    while (machine.heat >= 110 && crew.every(p => p.alive) && tick - peakTick < 3600) {
+      step();
+      if ((tick - peakTick) % 300 === 0) recoverySamples.push(stats());
+    }
+    const end = stats();
+    t.diagnostic(JSON.stringify({ scenario: scenario.name, peak, vented, recoverySamples, end, elapsedAfterPeak: +((tick - peakTick) * dt).toFixed(2) }));
+    assert.equal(crew.every(p => !p.alive), Boolean(scenario.expectDeath), scenario.name);
+    if (!scenario.expectDeath) assert.ok(machine.heat < 110 && crew.every(p => p.health > 0), scenario.name);
+    assert.ok(end.hp.every(hp => hp === end.hp[0]), 'all occupants take the same damage, including personal Steel');
+  }
+});
+
 test('Practice build/dismantle and zero-radius 8-wheel pivot-in-place kinematics', () => {
   const room = makeRoom(GAME_MODES.PRACTICE);
   const p = addActor(room, 'p1', { x: 0, z: 8, yaw: 0 }, 1);
