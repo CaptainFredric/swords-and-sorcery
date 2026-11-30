@@ -9,7 +9,7 @@
 
 Replace DRAG-OON's uniform full-body armor protection with **8 targetable, visibly destructible exterior armored assemblies** that share structural hull damage progression while enforcing **localized loss of innate Sheathed in Steel mitigation** wherever enemy attacks strip away plating.
 
-Players attacking from disciplined flanks, rear arches, or aerial plunges can crack open a specific face, visually blow off its dragon-scale/forged plates, and punish that unarmored breach cleanly — while cooperative allies and **Camp Fire** positioning provide clear counterplay to shield or repair damaged faces.
+Attacks from a flank, the rear, or above can expose a specific region of the hull. Intact regions continue to receive their existing protection. Cooperative Steel and Camp Fire are candidates for restoring damaged plating through the existing repair economy.
 
 ---
 
@@ -35,10 +35,11 @@ Aligned directly onto V4.2's existing `Armor_Damage_Zones` hierarchy (`4.650 x 2
 ## 3. Core Armor vs. Hull Damage & Steel Mitigation Rules
 
 ### 3.1 Dual Integrity Propagation (Shared Hull + Per-Region Steel)
-Every region holds a normalized integrity state (`plateHp / plateMaxHp`), visually progressing through:
-- **Intact (`> 65%`):** Full metallic sheen, minor scorch scuffs.
-- **Damaged (`1%..65%`):** Bent plate seams, localized smoke/sparks (`fx_dmg_*`), flickering Steel glint on impact.
-- **Breached / Stripped (`0%`):** Plate detaches using `drag-oon-v4.2-debris-kit.glb` fragments, revealing inner timber framing / glowing iron skeleton.
+Each region would expose three art states. Gameplay can set the wear thresholds after playtesting.
+
+- **Intact:** Full metallic sheen and light scorch scuffs.
+- **Damaged:** Bent seams, localized smoke and sparks, and a Steel glint on impact.
+- **Breached:** The plate detaches using the existing debris kit, revealing the inner timber and iron frame.
 
 **Damage Routing:**
 1. Incoming hit locates the struck assembly slab (oriented box hit / ray entry point / nearest impact normal face).
@@ -46,7 +47,7 @@ Every region holds a normalized integrity state (`plateHp / plateMaxHp`), visual
    - DRAG-OON's perpetual **Sheathed in Steel** Castleward mitigation applies cleanly (`steelMitigate` semantics, full DoT immunity on the armored face).
    - Damage reduces **both** the struck region's `plateHp` (proportional wear) **and** shared nominal Hull HP (`2,200`) at the mitigated rate.
 3. Once a region reaches **Breached (`0%`)**:
-   - **Per-Region Steel Loss:** Hits entering that breached face **bypass innate Sheathed in Steel mitigation** (taking full `1.0x` direct attack damage directly to shared Hull HP and losing DoT immunity on localized burning pools inside that breached cavity!).
+   - **Per-Region Steel Loss:** Attacks that strike the breached face bypass its innate Sheathed in Steel mitigation. Active Steel wards still follow their own rules. Decide separately whether and how persistent area damage can be assigned to a particular hull region.
    - An intact nearby region still retains full Steel mitigation — rewarding directional positioning, gunnery aim, and flanking without forcing arbitrary single-plate instant deaths.
 
 ---
@@ -58,27 +59,24 @@ Every region holds a normalized integrity state (`plateHp / plateMaxHp`), visual
 * **Gauntlets & Projectiles (Fireball, Frostfire, Gale, Coreflagration, Chivalry Bolt):** Ballistic impact point + surface normal selects the facing external slab; blast splash resolves strictly along exterior line-of-sight (`blocked` by intact front/flank plates before reaching opposite side or crew!).
 * **Melee / Plunge / Aerial Ultimates (Disaster Plunge, Fight-and-Flight Valkyrie Dive):** Impact normal heavily biases `furnaceCrown` (`ny < -0.5` descending from overhead) or struck flank/prow.
 * **Siege Attacks (`Bi-Bye-llista`, `So-Fist-ication`, enemy `DRAG-OON`):**
-  * Ballista bolts strike exact trajectory face; high kinetic armor-shredding bonus targets external plates cleanly.
+  * Ballista bolts use their actual trajectory and struck face. Keep the existing damage rules for the initial evaluation.
   * `So-Fist-ication` ram impacts resolve along horizontal collision normal (`frontHeraldry`, `portSkirt`, `starboardSkirt`, `rearHatch`).
 * **Collisions & Self-Landings (`Fuel's the Limit`, Terrain):** Authoritative `selfBlastExempt` still prevents self-damage on underside launch ignition; hard terrain landings stress `bellySkid` only mildly on extreme vertical impacts without randomly stripping flank/roof armor.
 
 ### 4.2 Full Steel Infusion & Camp Fire Behavior
 * **Cooperative Full Steel Infusion:**
-  * Restores/reinforces damaged plating first (prioritizing breached `0%` plates or the lowest-percentage face around the active crew member's station sector), using the established `400` armor-repair reserve pool.
-  * Once a breached plate heals above `25%` **Re-Plated Threshold**, the plate visually re-latches (mesh visibility restored cleanly) and innate Steel mitigation resumes on that sector.
+  * Evaluate whether active Steel repairs should restore damaged plating under the existing finite repair reserve and repair caps. Define priority when both the shared hull and a region need repair.
+  * If breached armor is eligible for repair, synchronize the visible plate returning with any restoration of innate Steel. Set the repair threshold through playtesting.
 * **Camp Fire Settlement (`-0.195 m` stance + shutters closed):**
   * Physically seals lower skirt seam (`portSkirt` & `starboardSkirt` drop flush with ground skids, blocking underside splash bleed under flanks).
-  * `Operator_Visor_Shutter` and `Sorcery_Shutter_L1/R1/L2/R2` lock flush into `frontHeraldry` and flank envelopes, boosting frontal/flank splash containment AND accelerating Full Steel field re-plating on settled flanks.
+  * Keep the existing shutter and aperture rules. Test whether Camp Fire's existing protection for internal repairs would also apply to regional armor.
 
 ### 4.3 Sub-Component Interactions (`Wheels`, `Cannons`, `Drive`)
-* **Armor Shielding Multiplier:** While its covering plate is `> 0%`, sub-components receive normal mitigated pass-through. Once the covering region is breached (`0%`):
-  * `portSkirt === 0%` → `Wheel_L1..L4` take `~1.4x` direct sub-component damage multiplier from port hits.
-  * `starboardSkirt === 0%` → `Wheel_R1..R4` take `~1.4x` starboard multiplier.
-  * `portCannonShroud === 0%` / `starboardCannonShroud === 0%` → `Cannons` take exposed direct damage & elevated spark emission (`fx_dmg_sparks_cannon_L/R`).
-  * `furnaceCrown === 0%` or `rearHatch === 0%` → `Drive` suffers exposed thermal & kinetic damage multiplier + venting smoke (`fx_dmg_smoke_furnace`).
+* Keep existing component hit volumes and damage routing for the initial evaluation. Stage distinct visual feedback for exposed wheels, cannon shrouds, and the furnace, using their existing sparks and smoke anchors.
+* Test whether a single attack can breach a plate and then strike a component. Any change to component vulnerability or a damage multiplier needs a separate balance decision.
 
 ### 4.4 Crew Enclosure & Safety Guarantees
-* Physical interior enclosure poses (`drag_oon_v42_spellblade_crew_poses_verified.json`) and Camp Fire full seal **never break**; stripped flank plates expose small localized embrasure vulnerability only when shutters are actively open and flanked directly from outside (`splash bleed` capped modestly so occupants still enjoy fortified cover rather than instant death through walls).
+* Preserve seated poses, crew protection, aperture eligibility, Camp Fire sealing, and evacuation across all art states. Exposing the hull does not expose passengers. Any future crew vulnerability requires a separate design and collision contract.
 
 ---
 
@@ -91,7 +89,7 @@ Every region holds a normalized integrity state (`plateHp / plateMaxHp`), visual
 
 ### 5.2 Wire Serialization & Bandwidth Budget
 * Encode all `8` regions in snapshot state as a compact fixed **8-byte `armor` array** (or quantized `0..100` integer per slot packed in existing delta snapshots, `< 32` JSON chars / `8` binary bytes per machine) + discrete `dragOonArmorBreached` / `dragOonArmorRepaired` events for crisp sound/debris triggers.
-* Adds `< 0.1 KB/s` bandwidth per machine, staying well within M1 performance & snapshot budgets (`~16–18 KB`).
+* Estimate the bandwidth from measured snapshot rate, actual encoding, and expected fleet size. Compare a full fleet with and without regional state before setting the network budget.
 
 ### 5.3 Desktop & Mobile Reticle + Compact HUD Targeting
 * **World Reticle Feedback (Desktop & Mobile):** When crosshair ray intersects an intact armored face, show crisp metallic riveted-shield reticle pip; when hovering a **Breached (`0%`)** exposed region, pulse amber/crimson weak-point bracket so mobile and desktop players immediately read exposed flanks.
