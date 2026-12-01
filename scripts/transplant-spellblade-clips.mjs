@@ -43,6 +43,8 @@
 //     gauntlet/bands-R.json, bands-L.json: the vambraces' bands straight, each quad one colour)
 //   node scripts/transplant-spellblade-clips.mjs --repaint-side-panels [--apply]
 //     (the breastplate's flanks belt to armhole, by their place round the trunk, in the plastron's steel)
+//   node scripts/transplant-spellblade-clips.mjs --drop-faces tools/blender/characters/spellblade/backplate/islands.json [--apply]
+//     then --close-flanks [--apply]  (the backplate's loose side islands out, a band of plate behind the flanks' edge)
 //   node scripts/transplant-spellblade-clips.mjs --close-sides [--apply]
 //     (the cuirass closed under each arm: a side plate where the breastplate and backplate never met)
 //   node scripts/transplant-spellblade-clips.mjs --close-loops Sprint [--apply]
@@ -813,6 +815,15 @@ function addJsonMeshes(baseFile, file, material = 'SpellbladeLeftGauntlet1') {
 // so the grid's chords lie inside the surface and it reads as smooth as the plates around it.
 const CLOSE_SIDES = Object.freeze({ from: 1.23, to: 1.505, rows: 12, sides: Object.freeze([[48, 138], [222, 312]]), columns: 14, inset: 0.005,
   axisZ: -0.02, neighbours: 8, material: 'Helmet Steel', uv: Object.freeze([0.1397, 0.5742]) });
+// The flanks behind each arm, belt to the side plates. The backplate is the breastplate's front mirrored, and its copy
+// of the front's side lames came out as loose islands (217 faces on his left, 117 and 89 on his right) lying across
+// the breastplate's own back edge, itself a sawtooth: in every side and three-quarter view from behind (the Armory
+// turned, 2026-12-01) the flank under each arm read as a heap of grey shards. The islands are dropped
+// (backplate/islands.json); where they were, and behind the breastplate's back edge, a band of plate like the side
+// plates above it (`into` them, one draw) is laid just inside the plates from 100 to 170 degrees round on each side,
+// belt to waist, so the edge lies on steel of its own colour and no hole shows through to the mail.
+const CLOSE_FLANKS = Object.freeze({ ...CLOSE_SIDES, name: 'Cuirass.Flank', into: 'Cuirass.Sides', from: 1.08, to: 1.33, rows: 11,
+  sides: Object.freeze([[100, 170], [190, 260]]), columns: 15, inset: 0.006 });
 function closeSides(baseFile, spec = CLOSE_SIDES) {
   if (process.env.SIDES) spec = { ...spec, ...JSON.parse(process.env.SIDES) };
   const base = glb(baseFile), doc = base.doc, skin = doc.skins[0], bin = base.bin;
@@ -885,7 +896,8 @@ function closeSides(baseFile, spec = CLOSE_SIDES) {
     }
     report.push({ side, open, rows: heights.length, columns: angles.length });
   }
-  const result = addMeshes(baseFile, [{ name: 'Cuirass.Sides', bone: 'chest', material: spec.material, position, normal, uv, index, weights }], spec.material);
+  // (a further band, `name`, may be drawn `into` the side plates already there)
+  const result = addMeshes(baseFile, [{ name: spec.name ?? 'Cuirass.Sides', into: spec.into, bone: 'chest', material: spec.material, position, normal, uv, index, weights }], spec.material);
   return { ...result, report: [...report, ...result.report] };
 }
 
@@ -1044,6 +1056,18 @@ function flatFaces(baseFile, file) {
     if (faces !== list.count) throw Error(`The ${list.mesh} is not the one ${file} was listed on (${faces} faces, not ${list.count})`);
     return texel.has(f);
   });
+}
+// Listed faces of one mesh dropped (`file`: the mesh, its face count when listed, the faces, and why).
+function dropListedFaces(baseFile, file) {
+  const list = JSON.parse(readFileSync(resolve(file), 'utf8')), gone = new Set(list.faces);
+  const base = glb(baseFile), doc = base.doc, bin = base.bin;
+  const prim = doc.meshes.find((m) => m.name === list.mesh).primitives[0];
+  const a = doc.accessors[prim.indices], v = doc.bufferViews[a.bufferView], o = (v.byteOffset ?? 0) + (a.byteOffset ?? 0);
+  const idx = Array.from({ length: a.count }, (_, i) => (a.componentType === 5125 ? bin.readUInt32LE(o + i * 4) : bin.readUInt16LE(o + i * 2)));
+  if (idx.length / 3 !== list.count) throw Error(`The ${list.mesh} is not the one ${file} was listed on (${idx.length / 3} faces, not ${list.count})`);
+  const count = doc.accessors[prim.attributes.POSITION].count;
+  const out = dropFaces(base.raw, { [list.mesh]: (g, f) => gone.has(f) }, { [list.mesh]: { idx, pos: { length: count } } });
+  return { data: out.data, before: sha(base.raw), after: sha(out.data), bytes: out.data.length, clips: doc.animations.map((x) => x.name), report: out.report };
 }
 function shadeSidesTop(baseFile, spec = SIDES_TOP) {
   return retexture(baseFile, spec.mesh, spec.texel, (f, faces, P, T, I) => {
@@ -1896,6 +1920,9 @@ if (arg('--seat-prop')) {
 } else if (process.argv.includes('--flat-plume')) {
   key = 'thirdPerson'; file = 'spellblade.glb';
   result = flatPlume(join(dir, file));
+} else if (arg('--drop-faces')) {
+  key = 'thirdPerson'; file = 'spellblade.glb';
+  result = dropListedFaces(join(dir, file), arg('--drop-faces'));
 } else if (arg('--flat-faces')) {
   key = 'thirdPerson'; file = 'spellblade.glb';
   result = flatFaces(join(dir, file), arg('--flat-faces'));
@@ -1911,6 +1938,9 @@ if (arg('--seat-prop')) {
 } else if (process.argv.includes('--close-sides')) {
   key = 'thirdPerson'; file = 'spellblade.glb';
   result = closeSides(join(dir, file));
+} else if (process.argv.includes('--close-flanks')) {
+  key = 'thirdPerson'; file = 'spellblade.glb';
+  result = closeSides(join(dir, file), CLOSE_FLANKS);
 } else if (arg('--close-loops')) {
   key = 'thirdPerson'; file = 'spellblade.glb';
   result = closeLoops(join(dir, file), arg('--close-loops').split(',').filter(Boolean));
