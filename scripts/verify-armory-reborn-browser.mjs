@@ -65,6 +65,18 @@ async function evaluate(expression) {
   return r.result?.value;
 }
 
+// An authored machine GLB (SO-FIST-ICATION's is 7 MB) can take longer than one 15 s
+// CDP call in CI's software-rendered Chrome: start the load, then poll for it.
+async function whenMachineLoaded(id, ms = 90000) {
+  const flag = `__workshopLoaded_${id}`;
+  await evaluate(`window.${flag}=false;window.__ssMenu?.siegeWorkshop?.whenLoaded('${id}').then(()=>{window.${flag}=true;});true`);
+  const end = Date.now() + ms;
+  while (!(await evaluate(`window.${flag}===true`))) {
+    if (Date.now() > end) throw new Error(`${id} authored GLB did not load within ${ms / 1000} s`);
+    await sleep(250);
+  }
+}
+
 async function point(x, y, touch = false) {
   if(touch) {
     await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});
@@ -381,7 +393,7 @@ try {
 
   // 1. Verify SO-FIST-ICATION authored GLB
   console.log('[VERIFY] Awaiting authored SO-FIST-ICATION GLB load...');
-  await evaluate("window.__ssMenu?.siegeWorkshop?.whenLoaded('soFist').then(() => true)");
+  await whenMachineLoaded('soFist');
   await sleep(300);
 
   const soFistStatus = await evaluate(`(() => {
@@ -468,7 +480,7 @@ try {
   // 2. Verify BI-BYE-LLISTA authored GLB
   console.log('[VERIFY] Selecting BI-BYE-LLISTA tab...');
   await evaluate("document.querySelector('[data-siege-tab=\\'biBye\\']').click()");
-  await evaluate("window.__ssMenu?.siegeWorkshop?.whenLoaded('biBye').then(() => true)");
+  await whenMachineLoaded('biBye');
   await sleep(300);
 
   const bibyeStatus = await evaluate(`(() => {
@@ -517,7 +529,7 @@ try {
   // 3. Verify FIGHT-AND-FLIGHT authored GLB & all 9 lore paragraphs
   console.log('[VERIFY] Selecting FIGHT-AND-FLIGHT tab & expanding Story of Siege...');
   await evaluate("document.querySelector('[data-siege-tab=\\'fightFlight\\']').click()");
-  await evaluate("window.__ssMenu?.siegeWorkshop?.whenLoaded('fightFlight').then(() => true)");
+  await whenMachineLoaded('fightFlight');
   await sleep(300);
   await evaluate("document.querySelector('#siege-story-details').open = true");
   await sleep(300);
