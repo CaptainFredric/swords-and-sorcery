@@ -133,7 +133,7 @@ try {
   await until(()=>evaluate("document.querySelector('#loading-veil')?.classList.contains('done')"),'menu loaded',170);
   await evaluate("document.querySelector('#player-name').value='Gauge Tester';document.querySelector('#breakthrough-button').click()");
   await until(()=>evaluate("!document.querySelector('#breakthrough-menu').classList.contains('hidden')"),'modes menu');
-  await evaluate("document.querySelector('[data-arena=high-grounds]').click();document.querySelector('#breakthrough-play-bots').click()");
+  await evaluate("document.querySelector('#breakthrough-arena [data-arena=high-grounds]').click();document.querySelector('#breakthrough-play-bots').click()");
   await until(()=>evaluate("window.__ssRuntime?.latestSnapshot?.roomState==='PLAYING'"),'gameplay',200);
   await evaluate(`(async()=>{
     const r=window.__ssRuntime;

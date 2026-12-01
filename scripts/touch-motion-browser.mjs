@@ -85,7 +85,7 @@ try{
   await until(()=>evalPage("document.querySelector('#loading-veil')?.classList.contains('done')"),'main menu',160);
   await evalPage("document.querySelector('#player-name').value='Motion Probe';document.querySelector('#breakthrough-button').click()");
   await until(()=>evalPage("!document.querySelector('#breakthrough-menu').classList.contains('hidden')"),'team mode menu');
-  await evalPage("document.querySelector('[data-arena=high-grounds]').click();document.querySelector('#breakthrough-play-bots').click()");
+  await evalPage("document.querySelector('#breakthrough-arena [data-arena=high-grounds]').click();document.querySelector('#breakthrough-play-bots').click()");
   await until(()=>evalPage("window.__ssRuntime?.latestSnapshot?.roomState==='PLAYING'"),'live solo match',180);
   await evalPage("window.__ssRuntime.enableTouch();window.__ssRuntime.touch.setActive(true)");
   // Freeze the normal display refresh for deterministic screenshot sampling.
