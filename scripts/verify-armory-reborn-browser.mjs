@@ -702,11 +702,11 @@ try {
     deviceScaleFactor: 2,
     mobile: true,
   });
-  await sleep(750);
-  assert.equal(await evaluate(`(() => {
+  // the re-layout after the resize settles on rendered frames: a permanent overflow still fails after the wait
+  assert.equal(await until(()=>evaluate(`(() => {
     const r=document.querySelector('.inspector-inner').getBoundingClientRect();
     return r.right<=innerWidth+1 && r.left>=0;
-  })()`),true,'the whole inspector is inside the landscape viewport');
+  })()`), 'the landscape inspector settles'),true,'the whole inspector is inside the landscape viewport');
   await screenshot('10-landscape-mobile-inspector.png');
   await evaluate(`document.querySelector('[data-equipment-info="gale"]').click()`);
   await screenshot('10b-landscape-mobile-equipment-info.png');
