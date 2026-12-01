@@ -40,13 +40,13 @@ let seq = 0;
 const pending = new Map();
 const exceptions = [];
 
-function send(method, params = {}) {
+function send(method, params = {}, timeoutMs = 15000) {
   const id = ++seq;
   const p = new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       pending.delete(id);
       reject(new Error(`${method} timed out`));
-    }, 15000);
+    }, timeoutMs);
     pending.set(id, {
       resolve: (v) => { clearTimeout(timer); resolve(v); },
       reject: (e) => { clearTimeout(timer); reject(e); },
@@ -117,7 +117,8 @@ async function dragPreview(name, touch = false) {
 }
 
 async function screenshot(filename) {
-  const r = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
+  // a frame full of projectiles can take a software-rendered Chrome well past 15 s to draw
+  const r = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false }, 60000);
   const filePath = join(OUT_DIR, filename);
   await writeFile(filePath, Buffer.from(r.data, 'base64'));
   console.log(`[VERIFY] Captured screenshot: ${filePath}`);
@@ -553,7 +554,10 @@ try {
   assert.ok(await until(()=>evaluate('window.__ssMenu.siegeWorkshop.machinePivot.position.y>1'), 'the flight demonstration climbs'),
     'the flight demonstration really pitches and climbs');
   await screenshot('06a-flight-dash-loop.png');
-  await sleep(4550);
+  // the dive lands on rendered frames: wait for the crash (scorch up, all three down), not a fixed 4550 ms
+  await until(()=>evaluate(`(() => {const ws=window.__ssMenu.siegeWorkshop;
+    return (ws.performance.effects.find(e=>e.type==='valkyrie')?.scorch?.material.opacity??0)>.7
+      && ws.performance.actors.length===3 && ws.performance.actors.every(a=>a.root.rotation.z<-.9);})()`), 'the Valkyrie crash lands', 240);
   const crashed=await evaluate(`(() => {
     const ws=window.__ssMenu.siegeWorkshop;
     return {
@@ -578,8 +582,7 @@ try {
   await evaluate('document.querySelector("[data-siege-skill=fireAwayRightHere]").click()');
   assert.equal(await evaluate('window.__ssMenu.siegeWorkshop.performance.projectiles.length'),36);
   assert.equal(await evaluate('window.__ssMenu.siegeWorkshop.performance.actors.length'),3);
-  await sleep(2900);
-  assert.ok(await evaluate('window.__ssMenu.siegeWorkshop.performance.actors.some(a=>a.lastHp<100)'),
+  assert.ok(await until(()=>evaluate('window.__ssMenu.siegeWorkshop.performance.actors.some(a=>a.lastHp<100)'), 'repeater fire lands', 240),
     'three visible 100-HP training targets lose HP under sustained repeater fire');
   await screenshot('06c-flight-fire-away-hp.png');
   await evaluate('document.querySelector("#siege-preview-stop").click()');
