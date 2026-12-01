@@ -504,7 +504,8 @@ try {
   await evaluate('document.querySelector("[data-siege-skill=boltToTheOccasion]").click()');
   assert.deepEqual(await evaluate('window.__ssMenu.siegeWorkshop.performance.projectiles.map(p=>p.shot.kind)'),
     ['heavy','frost'], 'mobile Bolt II is demonstrated BEFORE the conditioning bolt');
-  await sleep(1450);
+  // the heavy bolt takes its muzzle origin when it fires, on a rendered frame: wait for that rather than 1450 ms
+  await until(()=>evaluate('Boolean(window.__ssMenu.siegeWorkshop.performance.projectiles[0]?.from)'), 'the heavy bolt fires');
   const forwardBolt=await evaluate(`(() => {
     const ws=window.__ssMenu.siegeWorkshop;
     const shot=ws.performance.projectiles[0];
