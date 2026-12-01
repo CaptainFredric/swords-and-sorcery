@@ -38,6 +38,9 @@
 //     (the helmet's red plume blocks one flat red, no slits; the crest's slot closed under it, no cracks)
 //   node scripts/transplant-spellblade-clips.mjs --shade-sides-top [--apply]
 //     (the side plates' top under each shoulder in the gorget's mid steel)
+//   node scripts/transplant-spellblade-clips.mjs --flat-faces tools/blender/characters/spellblade/backplate/flanks.json [--apply]
+//     (listed faces of one mesh given flat texels: the slivers left dark along the plastron's trim, in its steel; and
+//     gauntlet/bands-R.json, bands-L.json: the vambraces' bands straight, each quad one colour)
 //   node scripts/transplant-spellblade-clips.mjs --repaint-side-panels [--apply]
 //     (the breastplate's flanks belt to armhole, by their place round the trunk, in the plastron's steel)
 //   node scripts/transplant-spellblade-clips.mjs --close-sides [--apply]
@@ -1031,6 +1034,17 @@ function flatPlume(baseFile, spec = FLAT_PLUME) {
 // tatters across it read as a torn pale patch (Armory, 2026-11-30). Their faces above `from` (rows of the plates' own
 // grid: the change runs along a clean line) are given the gorget's texel, so it reads as the shadowed underside it is.
 const SIDES_TOP = Object.freeze({ mesh: 'Cuirass.Sides', from: 1.455, plate: Object.freeze([0.1397, 0.5742]), texel: Object.freeze([0.21, 0.3887]) });
+// Listed faces of one mesh given one flat texel. `file` names the mesh, its face count when the faces were listed (a
+// guard: the list is only good for that mesh), the texel and the faces; each list says what it paints and why.
+// (`faces` is a list of face indices with one `texel` for all, or of [face, u, v] each with its own)
+function flatFaces(baseFile, file) {
+  const list = JSON.parse(readFileSync(resolve(file), 'utf8'));
+  const texel = new Map(list.faces.map((entry) => Array.isArray(entry) ? [entry[0], entry.slice(1)] : [entry, list.texel]));
+  return retexture(baseFile, list.mesh, (f) => texel.get(f), (f, faces) => {
+    if (faces !== list.count) throw Error(`The ${list.mesh} is not the one ${file} was listed on (${faces} faces, not ${list.count})`);
+    return texel.has(f);
+  });
+}
 function shadeSidesTop(baseFile, spec = SIDES_TOP) {
   return retexture(baseFile, spec.mesh, spec.texel, (f, faces, P, T, I) => {
     const tri = [I[3 * f], I[3 * f + 1], I[3 * f + 2]];
@@ -1038,7 +1052,7 @@ function shadeSidesTop(baseFile, spec = SIDES_TOP) {
   });
 }
 // Faces of a mesh's one primitive given one texel (`pick(face, faces, P, T, I)` true), each with its own three
-// vertices so the colour does not bleed into its neighbours.
+// vertices so the colour does not bleed into its neighbours. (`texel` may be a function of the face, for a texel each.)
 function retexture(baseFile, meshName, texel, pick) {
   const base = glb(baseFile), doc = structuredClone(base.doc), bin0 = base.bin;
   const SIZE = { 5121: 1, 5123: 2, 5125: 4, 5126: 4 }, COUNT = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
@@ -1052,7 +1066,7 @@ function retexture(baseFile, meshName, texel, pick) {
   const P = read(A.POSITION), N = read(A.NORMAL), T = read(A.TEXCOORD_0), J = read(A.JOINTS_0), W = read(A.WEIGHTS_0), I = read(prim.indices).map((r) => r[0]);
   const weights = doc.accessors[A.WEIGHTS_0], faces = I.length / 3, picked = [];
   for (let f = 0; f < faces; f += 1) if (pick(f, faces, P, T, I)) picked.push(f);
-  for (const f of picked) for (let k = 0; k < 3; k += 1) { const v = I[3 * f + k]; I[3 * f + k] = P.length; P.push(P[v]); N.push(N[v]); T.push([...texel]); J.push(J[v]); W.push(W[v]); }
+  for (const f of picked) for (let k = 0; k < 3; k += 1) { const v = I[3 * f + k]; I[3 * f + k] = P.length; P.push(P[v]); N.push(N[v]); T.push([...(typeof texel === 'function' ? texel(f) : texel)]); J.push(J[v]); W.push(W[v]); }
   let bin = Buffer.from(bin0.subarray(0, doc.buffers[0].byteLength));
   const append = (data, target) => { bin = Buffer.concat([bin, Buffer.alloc(align(bin.length) - bin.length)]);
     doc.bufferViews.push({ buffer: 0, byteOffset: bin.length, byteLength: data.length, target }); bin = Buffer.concat([bin, data]); return doc.bufferViews.length - 1; };
@@ -1882,6 +1896,9 @@ if (arg('--seat-prop')) {
 } else if (process.argv.includes('--flat-plume')) {
   key = 'thirdPerson'; file = 'spellblade.glb';
   result = flatPlume(join(dir, file));
+} else if (arg('--flat-faces')) {
+  key = 'thirdPerson'; file = 'spellblade.glb';
+  result = flatFaces(join(dir, file), arg('--flat-faces'));
 } else if (process.argv.includes('--shade-sides-top')) {
   key = 'thirdPerson'; file = 'spellblade.glb';
   result = shadeSidesTop(join(dir, file));
