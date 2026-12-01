@@ -45,6 +45,9 @@
 //     (the breastplate's flanks belt to armhole, by their place round the trunk, in the plastron's steel)
 //   node scripts/transplant-spellblade-clips.mjs --drop-faces tools/blender/characters/spellblade/backplate/islands.json [--apply]
 //     then --close-flanks [--apply]  (the backplate's loose side islands out, a band of plate behind the flanks' edge)
+//   node scripts/transplant-spellblade-clips.mjs --face-plate [--apply]
+//     (the face remade after the concept's T visor: a dark backing, the brow's rim, cheek panels, chin bar and slot;
+//     what of the old face goes is in tools/blender/characters/spellblade/face/face.json)
 //   node scripts/transplant-spellblade-clips.mjs --close-sides [--apply]
 //     (the cuirass closed under each arm: a side plate where the breastplate and backplate never met)
 //   node scripts/transplant-spellblade-clips.mjs --close-loops Sprint [--apply]
@@ -1069,6 +1072,199 @@ function dropListedFaces(baseFile, file) {
   const out = dropFaces(base.raw, { [list.mesh]: (g, f) => gone.has(f) }, { [list.mesh]: { idx, pos: { length: count } } });
   return { data: out.data, before: sha(base.raw), after: sha(out.data), bytes: out.data.length, clips: doc.animations.map((x) => x.name), report: out.report };
 }
+// The face rebuilt. The face plate under the visor was a heap of the generated model's shards: the breastplate's head
+// end, the jaw band behind it, the visor's shadow and the brow's ragged lower edge all lay at one depth, each in its own
+// paint, cutting through one another, with the gorget (#589) and the inside of the helmet's back showing through the
+// gaps; the plate itself sheared with the neck (its weights blended chest to head). From the Armory it read as a dark
+// jumble of slivers round the glow, with orange chips under the chin and cheeks (2026-12-01). Four repairs in place
+// (trimming its spikes, smoothing its edge, flat paint, a shrink-wrapped grid) did no better, so it is remade, after the
+// concept's T visor: what of the old face goes is listed in face.json (made on this model); then
+//  - a backing: a dark band round the inside of the face (`backing`, about the head's axis), in the visor's shadow,
+//    so the slit and the slot are an opening onto darkness, not onto the shards and the helmet's far side;
+//  - the brow's front cut along its rim (`rim` in the lists, rising round the sides), and a band (`brow`) from it up to `top` flush with
+//    the brow's own face, in the gorget's mid steel (its shadowed lip), so the brow ends in one clean edge; its underside closed back to the
+//    backing, and round the sides (`ceiling`) inside the shell, so from below the slit shows no inside of the helmet;
+//  - the plate (`face`): two faceted cheek panels whose top runs just under each glow arm and whose inner edge is the
+//    glow's stem, a chin bar under the slot, a chamfer along the bottom, the slot's walls and floor; flat steel, the
+//    chamfers in the gorget's mid steel, rigid on the head like the helmet, so it no longer shears.
+// The dark parts are in the visor's shadow, which is near black, with their normals turned in to the head (so they
+// stay unlit) and their faces wound to face the way they are seen. The shell and the visor's shadow take the new
+// geometry: no new draw.
+const FACE_PLATE = Object.freeze({
+  lists: 'tools/blender/characters/spellblade/face/face.json', axisZ: -0.02, centre: Object.freeze([0, 1.62, -0.02]),
+  plate: Object.freeze([0.1397, 0.5742]), mid: Object.freeze([0.21, 0.3887]),
+  backing: Object.freeze({ radius: 0.125, step: 5, bands: Object.freeze([[95, [1.585, 1.62, 1.66, 1.71]], [62.5, [1.535, 1.56, 1.585]]]) }),
+  rise: Object.freeze([Object.freeze([45, 60, 0.022]), Object.freeze([60, 66, 0.009])]),
+  brow: Object.freeze({ top: 1.702, ref: Object.freeze([1.703, 1.708]), span: 60, step: 2.5, nasal: Object.freeze([-3, 13]), out: 0.0015,
+    inner: 0.118, near: Object.freeze([1.6, 1.75]) }),
+  ceiling: Object.freeze({ from: 57.5, to: 97.5, step: 2.5, y: 1.686, at: Object.freeze([1.688, 1.695]), gap: 0.002, near: Object.freeze([1.6, 1.78]) }),
+  face: Object.freeze({ inner: 0.044, profile: Object.freeze([[0.044, -0.185], [0.064, -0.188], [0.101, -0.144], [0.123, -0.104], [0.129, -0.072]]),
+    top: Object.freeze([[0.044, 1.598], [0.05, 1.604], [0.06, 1.62], [0.07, 1.627], [0.08, 1.634], [0.09, 1.639], [0.1, 1.647], [0.123, 1.652]]),
+    cuts: Object.freeze([0.05, 0.06, 0.07, 0.08, 0.09]), bottom: 1.528, chamfer: 0.006, depth: 0.012, slotZ: -0.166, chinTop: 1.552, slotTop: 1.645 }),
+});
+function rebuildFacePlate(baseFile, spec = FACE_PLATE) {
+  const list = JSON.parse(readFileSync(resolve(spec.lists), 'utf8'));
+  const base = glb(baseFile), doc = structuredClone(base.doc), bin0 = base.bin;
+  const SIZE = { 5121: 1, 5123: 2, 5125: 4, 5126: 4 }, COUNT = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
+  const read = (index) => { const a = doc.accessors[index], v = doc.bufferViews[a.bufferView], n = COUNT[a.type], size = SIZE[a.componentType];
+    const o = (v.byteOffset ?? 0) + (a.byteOffset ?? 0), stride = v.byteStride ?? n * size;
+    return Array.from({ length: a.count }, (_, i) => Array.from({ length: n }, (_, c) => { const at = o + i * stride + c * size;
+      return a.componentType === 5126 ? bin0.readFloatLE(at) : size === 4 ? bin0.readUInt32LE(at) : size === 2 ? bin0.readUInt16LE(at) : bin0.readUInt8(at); })); };
+  const head = doc.skins[0].joints.findIndex((j) => doc.nodes[j].name === 'head');
+  const prims = {};
+  const open = (name, prim, count) => {
+    const p = doc.meshes.find((m) => m.name === name).primitives[prim], A = p.attributes;
+    if (Object.keys(A).sort().join() !== 'JOINTS_0,NORMAL,POSITION,TEXCOORD_0,WEIGHTS_0') throw Error('Unexpected attributes on ' + name);
+    const g = { p, P: read(A.POSITION), N: read(A.NORMAL), T: read(A.TEXCOORD_0), J: read(A.JOINTS_0), W: read(A.WEIGHTS_0), I: read(p.indices).map((r) => r[0]),
+      joints: doc.accessors[A.JOINTS_0].componentType, weights: doc.accessors[A.WEIGHTS_0].componentType };
+    if (count !== undefined && g.I.length / 3 !== count) throw Error(`The ${name} is not the one ${spec.lists} was listed on (${g.I.length / 3} faces, not ${count})`);
+    g.one = { 5126: 1, 5121: 255, 5123: 65535 }[g.weights];
+    return (prims[name + '#' + prim] = g);
+  };
+  const shell = open('HelmetShell', 0, list.shell.count), jaw = open('HelmetJaw', 0, list.jaw.count);
+  const breast = open('Breastplate', 0, list.breastplate.count), sides = open('Cuirass.Sides', 0, list.sides.count);
+  const shadow = open('Visor', 0, list.visor.count);
+  const sub = (a, b) => a.map((x, i) => x - b[i]), cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const unit = (v) => { const l = Math.hypot(...v) || 1; return v.map((x) => x / l); };
+  const ZC = spec.axisZ, rad = (deg) => (deg * Math.PI) / 180, round = (a, r, y) => [Math.sin(a) * r, y, ZC - Math.cos(a) * r];
+  const keep = (g, gone) => { g.I = g.I.filter((_, i) => !gone.has(Math.floor(i / 3))); };
+  const vertex = (g, p, n, t) => { g.P.push(p); g.N.push(n); g.T.push([...t]); g.J.push([head, 0, 0, 0]); g.W.push([g.one, 0, 0, 0]); return g.P.length - 1; };
+  // 1. the brow's front cut along the rim, the part below it dropped. The rim is higher toward the sides: the level
+  // rises with the angle round the head (`rise`: from, to, by how much, eased), the same as the band's foot below.
+  const rim = list.shell.rim, below = new Set(), cache = new Map();
+  const ease = (deg, [from, to, by]) => { const u = Math.min(1, Math.max(0, (Math.abs(deg) - from) / (to - from))); return by * u * u * (3 - 2 * u); };
+  const level = (p) => { const deg = (Math.atan2(p[0], -(p[2] - ZC)) * 180) / Math.PI; return rim + spec.rise.reduce((s, r) => s + ease(deg, r), 0); };
+  const side = (i) => shell.P[i][1] - level(shell.P[i]);
+  const mid = (a, b) => { const [k0, k1] = a < b ? [a, b] : [b, a], key = k0 + '_' + k1;
+    if (!cache.has(key)) { const g = shell, s0 = side(k0), s1 = side(k1), t = s0 / (s0 - s1), lerp = (u, v) => u.map((x, i) => x + (v[i] - x) * t);
+      const near = t < 0.5 ? k0 : k1;
+      g.P.push(lerp(g.P[k0], g.P[k1])); g.N.push(unit(lerp(g.N[k0], g.N[k1]))); g.T.push(lerp(g.T[k0], g.T[k1])); g.J.push([...g.J[near]]); g.W.push([...g.W[near]]);
+      cache.set(key, g.P.length - 1); }
+    return cache.get(key); };
+  for (const f of list.shell.cut) {
+    const v = shell.I.slice(3 * f, 3 * f + 3), s = v.map(side);
+    if (s.every((x) => x >= 0)) continue;
+    if (s.every((x) => x <= 0)) { below.add(f); continue; }
+    const k = [0, 1, 2].find((i) => (s[i] > 0) !== (s[(i + 1) % 3] > 0) && (s[i] > 0) !== (s[(i + 2) % 3] > 0));
+    const a = v[k], b = v[(k + 1) % 3], c = v[(k + 2) % 3], ab = mid(a, b), ac = mid(a, c);
+    shell.I.splice(3 * f, 3, a, ab, ac); shell.I.push(ab, b, c, ab, c, ac);
+    const pair = [shell.I.length / 3 - 2, shell.I.length / 3 - 1];
+    if (s[k] > 0) pair.forEach((x) => below.add(x)); else below.add(f);
+  }
+  keep(shell, below);
+  keep(jaw, new Set(list.jaw.drop)); keep(breast, new Set(list.breastplate.drop)); keep(sides, new Set(list.sides.drop));
+  // rays out from the head's axis, against the shell as it now is (its own faces only, by height)
+  const tris = (lo, hi) => { const out = [];
+    for (let f = 0; f < shell.I.length / 3; f += 1) { const q = shell.I.slice(3 * f, 3 * f + 3).map((i) => shell.P[i]), cy = (q[0][1] + q[1][1] + q[2][1]) / 3;
+      if (cy > lo && cy < hi) out.push(shell.I.slice(3 * f, 3 * f + 3)); }
+    return out; };
+  const hits = (y, a, faces) => { const o = [0, y, ZC], d = [Math.sin(a), 0, -Math.cos(a)], out = [];
+    for (const [i0, i1, i2] of faces) { const A = shell.P[i0], e1 = sub(shell.P[i1], A), e2 = sub(shell.P[i2], A), p = cross(d, e2), det = e1[0] * p[0] + e1[1] * p[1] + e1[2] * p[2];
+      if (Math.abs(det) < 1e-12) continue;
+      const s = sub(o, A), u = (s[0] * p[0] + s[1] * p[1] + s[2] * p[2]) / det; if (u < 0 || u > 1) continue;
+      const q = cross(s, e1), v = (d[0] * q[0] + d[1] * q[1] + d[2] * q[2]) / det; if (v < 0 || u + v > 1) continue;
+      const t = (e2[0] * q[0] + e2[1] * q[1] + e2[2] * q[2]) / det;
+      out.push({ t }); }
+    return out; };
+  // 2. the backing, in place of the visor's old shadow
+  const dark = { ...shadow, P: [], N: [], T: [], J: [], W: [], I: [] }; prims['Visor#0'] = dark;
+  for (const [span, rows] of spec.backing.bands) {
+    const angles = []; for (let t = -span; t <= span + 1e-6; t += spec.backing.step) angles.push(t);
+    const first = dark.P.length, C = angles.length;
+    for (const y of rows) for (const t of angles) vertex(dark, round(rad(t), spec.backing.radius, y), [0, 0, 0], [0, 0]);
+    for (let j = 0; j < rows.length - 1; j += 1) for (let i = 0; i < C - 1; i += 1) { const a = first + j * C + i, b = a + 1, c = a + C, e = c + 1; dark.I.push(a, e, b, a, c, e); }
+  }
+  // (a quad of the dark wound to face down: the slit's ceiling, seen from below)
+  const ceiling = (pts) => { const n = pts.map((p) => vertex(dark, p, [0, 0, 0], [0, 0])), down = cross(sub(pts[1], pts[0]), sub(pts[2], pts[0]))[1] < 0;
+    dark.I.push(...(down ? [n[0], n[1], n[2], n[0], n[2], n[3]] : [n[0], n[2], n[1], n[0], n[3], n[2]])); };
+  // 3. the brow's band and its underside
+  const B = spec.brow, brow = tris(...B.near).filter((q) => q.reduce((s, i) => s + shell.P[i][2], 0) / 3 < 0);
+  const columns = [];
+  for (let t = -B.span; t <= B.span + 1e-6; t += B.step) {
+    const nasal = t > B.nasal[0] && t < B.nasal[1];
+    const found = B.ref.map((y) => hits(y, rad(t), brow).filter((h) => h.t > 0.05).sort((p, q) => q.t - p.t)[0]).filter(Boolean);
+    columns.push({ t, r: !nasal && found.length ? Math.max(...found.map((h) => h.t)) + B.out : null });
+  }
+  // (behind the nasal's point, and where a ray found nothing, the radius carried across from either side)
+  const known = columns.map((c, i) => (c.r === null ? -1 : i)).filter((i) => i >= 0);
+  columns.forEach((c, i) => { if (c.r !== null) return; const lo = known.filter((k) => k < i).pop(), hi = known.find((k) => k > i);
+    if (lo === undefined || hi === undefined) return; const w = (i - lo) / (hi - lo); c.r = columns[lo].r * (1 - w) + columns[hi].r * w; });
+  const low = (t) => rim + ease(t, spec.rise[0]);
+  for (let k = 0; k + 1 < columns.length; k += 1) {
+    const c0 = columns[k], c1 = columns[k + 1]; if (c0.r === null || c1.r === null) continue;
+    const a0 = rad(c0.t), a1 = rad(c1.t), l0 = low(c0.t), l1 = low(c1.t);
+    const n = [round(a0, c0.r, l0), round(a1, c1.r, l1), round(a1, c1.r, B.top), round(a0, c0.r, B.top)].map((p) => {
+      const a = Math.atan2(p[0], -(p[2] - ZC)); return vertex(shell, p, [Math.sin(a), 0, -Math.cos(a)], spec.mid); });
+    shell.I.push(n[0], n[2], n[1], n[0], n[3], n[2]);
+    ceiling([round(a0, B.inner, l0), round(a1, B.inner, l1), round(a1, c1.r, l1), round(a0, c0.r, l0)]);
+  }
+  // 4. the slit's ceiling round the sides, just inside the shell
+  const Cg = spec.ceiling, inside = tris(...Cg.near);
+  for (const side of [1, -1]) {
+    const cols = [];
+    for (let t = Cg.from; t <= Cg.to + 1e-6; t += Cg.step) {
+      const found = Cg.at.flatMap((y) => hits(y, rad(side * t), inside).filter((h) => h.t > 0.12).map((h) => h.t));
+      cols.push({ a: rad(side * t), r: found.length ? Math.min(...found) - Cg.gap : null });
+    }
+    for (let k = 0; k + 1 < cols.length; k += 1) { const c0 = cols[k], c1 = cols[k + 1]; if (c0.r === null || c1.r === null) continue;
+      ceiling([round(c0.a, B.inner, Cg.y), round(c1.a, B.inner, Cg.y), round(c1.a, c1.r, Cg.y), round(c0.a, c0.r, Cg.y)]); }
+  }
+  // 5. the plate: quads given counter-clockwise as seen from outside
+  const F = spec.face, quad = (pts, texel) => { const g = texel === null ? dark : shell, n = unit(cross(sub(pts[1], pts[0]), sub(pts[3], pts[0])));
+    const v = pts.map((p) => vertex(g, p, n, texel ?? [0, 0])); g.I.push(v[0], v[1], v[2], v[0], v[2], v[3]); };
+  const ytop = (x) => { const tp = F.top; if (x <= tp[0][0]) return tp[0][1];
+    for (let k = 0; k + 1 < tp.length; k += 1) if (x <= tp[k + 1][0]) return tp[k][1] + ((tp[k + 1][1] - tp[k][1]) * (x - tp[k][0])) / (tp[k + 1][0] - tp[k][0]);
+    return tp[tp.length - 1][1]; };
+  const inward = (x, z, t) => { const dx = -x, dz = ZC - z, l = Math.hypot(dx, dz); return [x + (dx / l) * t, z + (dz / l) * t]; };
+  const profile = [];
+  F.profile.forEach(([x0, z0], k) => { profile.push([x0, z0]); const next = F.profile[k + 1]; if (!next) return;
+    for (const c of F.cuts) if (x0 < c && c < next[0]) profile.push([c, z0 + ((next[1] - z0) * (c - x0)) / (next[0] - x0)]); });
+  const yb = F.bottom, ch = F.chamfer;
+  for (const side of [1, -1]) {
+    const Q = (pts, texel) => quad(side > 0 ? pts : [pts[0], pts[3], pts[2], pts[1]].map((p) => [-p[0], p[1], p[2]]), texel);
+    for (let k = 0; k + 1 < profile.length; k += 1) {
+      const [x0, z0] = profile[k], [x1, z1] = profile[k + 1];
+      const a = [x1, yb + ch, z1], b = [x0, yb + ch, z0], c = [x0, ytop(x0), z0], d = [x1, ytop(x1), z1];
+      Q([a, b, c, d], spec.plate);
+      const i0 = inward(x0, z0, ch), i1 = inward(x1, z1, ch);
+      Q([[i1[0], yb, i1[1]], [i0[0], yb, i0[1]], b, a], spec.mid);
+      const j0 = inward(x0, z0, F.depth), j1 = inward(x1, z1, F.depth);
+      Q([d, c, [j0[0], ytop(x0), j0[1]], [j1[0], ytop(x1), j1[1]]], null);
+    }
+    const [x0, z0] = profile[0];
+    Q([[x0, F.chinTop, z0], [x0, F.chinTop, F.slotZ], [x0, ytop(x0), F.slotZ], [x0, ytop(x0), z0]], null);
+  }
+  const x = F.inner, zf = F.profile[0][1];
+  quad([[x, F.chinTop, F.slotZ], [-x, F.chinTop, F.slotZ], [-x, F.slotTop, F.slotZ], [x, F.slotTop, F.slotZ]], null);
+  quad([[x, F.chinTop, zf], [-x, F.chinTop, zf], [-x, F.chinTop, F.slotZ], [x, F.chinTop, F.slotZ]], null);
+  quad([[x, yb + ch, zf], [-x, yb + ch, zf], [-x, F.chinTop, zf], [x, F.chinTop, zf]], spec.plate);
+  quad([[x, yb, zf + ch], [-x, yb, zf + ch], [-x, yb + ch, zf], [x, yb + ch, zf]], spec.mid);
+  // 6. the dark turned in to the head, so it stays unlit
+  dark.N = dark.P.map((p) => unit(sub(spec.centre, p)));
+  // written back, each primitive's own accessor types kept
+  let bin = Buffer.from(bin0.subarray(0, doc.buffers[0].byteLength));
+  const append = (data, target) => { bin = Buffer.concat([bin, Buffer.alloc(align(bin.length) - bin.length)]);
+    doc.bufferViews.push({ buffer: 0, byteOffset: bin.length, byteLength: data.length, target }); bin = Buffer.concat([bin, data]); return doc.bufferViews.length - 1; };
+  const put = (rows, Ctor, componentType, type, extra = {}) => { const arr = new Ctor(rows.flat());
+    return doc.accessors.push({ bufferView: append(Buffer.from(arr.buffer), extra.target ?? 34962), componentType, count: rows.length, type, ...extra.more }) - 1; };
+  const typed = { 5121: Uint8Array, 5123: Uint16Array, 5126: Float32Array };
+  const report = [];
+  for (const [name, g] of Object.entries(prims)) {
+    const A = g.p.attributes, before = doc.accessors[g.p.indices].count / 3;
+    const lo = [0, 1, 2].map((c) => Math.min(...g.P.map((q) => q[c]))), hi = [0, 1, 2].map((c) => Math.max(...g.P.map((q) => q[c])));
+    A.POSITION = put(g.P, Float32Array, 5126, 'VEC3', { more: { min: lo, max: hi } });
+    A.NORMAL = put(g.N, Float32Array, 5126, 'VEC3');
+    A.TEXCOORD_0 = put(g.T, Float32Array, 5126, 'VEC2');
+    A.JOINTS_0 = put(g.J, typed[g.joints], g.joints, 'VEC4');
+    A.WEIGHTS_0 = put(g.W, typed[g.weights], g.weights, 'VEC4', g.weights === 5126 ? {} : { more: { normalized: true } });
+    const wide = g.P.length > 65535;
+    g.p.indices = put(g.I.map((i) => [i]), wide ? Uint32Array : Uint16Array, wide ? 5125 : 5123, 'SCALAR', { target: 34963 });
+    report.push({ primitive: name, trianglesBefore: before, trianglesAfter: g.I.length / 3 });
+  }
+  doc.buffers[0].byteLength = align(bin.length);
+  const data = encode(doc, compact(doc, Buffer.concat([bin, Buffer.alloc(align(bin.length) - bin.length)])));
+  return { data, before: sha(base.raw), after: sha(data), bytes: data.length, clips: doc.animations.map((a) => a.name), report };
+}
 function shadeSidesTop(baseFile, spec = SIDES_TOP) {
   return retexture(baseFile, spec.mesh, spec.texel, (f, faces, P, T, I) => {
     const tri = [I[3 * f], I[3 * f + 1], I[3 * f + 2]];
@@ -1923,6 +2119,9 @@ if (arg('--seat-prop')) {
 } else if (arg('--drop-faces')) {
   key = 'thirdPerson'; file = 'spellblade.glb';
   result = dropListedFaces(join(dir, file), arg('--drop-faces'));
+} else if (process.argv.includes('--face-plate')) {
+  key = 'thirdPerson'; file = 'spellblade.glb';
+  result = rebuildFacePlate(join(dir, file));
 } else if (arg('--flat-faces')) {
   key = 'thirdPerson'; file = 'spellblade.glb';
   result = flatFaces(join(dir, file), arg('--flat-faces'));
