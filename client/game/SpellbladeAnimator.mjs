@@ -9,7 +9,7 @@ import { COPS, COP_SHARE, pauldronFollow } from './pauldronFollow.mjs';
 import { MountedSwordArm } from './mountedSwordArm.mjs';
 import { GESTURE_ARMS, PALM_REACH } from './spellbladeGestures.mjs';
 import { solveArm } from './swordArmIK.mjs';
-import { WRIST_SHARE, WRIST_TWIST_ARMS, forearmRoll, spreadWristRoll } from './wristTwist.mjs';
+import { WRIST_RATE, WRIST_SHARE, WRIST_TWIST_ARMS, forearmRoll, spreadWristRoll } from './wristTwist.mjs';
 import { alignRiposteBraceBlade } from './riposteBracePresentation.mjs';
 
 // a Sword Technique's clips (third person); how long the pose it is entered from takes to die away (a Whirl's spin
@@ -137,7 +137,7 @@ export class SpellbladeAnimator {
       for (const { forearm, hand } of WRIST_TWIST_ARMS) {
         const f = this.bones.get(forearm), h = this.bones.get(hand);
         if (f && h && h.parent === f && h.position.lengthSq() > 1e-8) {
-          this.wristTwist.push({ forearm: f, hand: h, forearmRest: f.quaternion.toArray(), handRest: h.quaternion.toArray(), axis: h.position.clone().normalize().toArray() });
+          this.wristTwist.push({ forearm: f, hand: h, forearmRest: f.quaternion.toArray(), handRest: h.quaternion.toArray(), axis: h.position.clone().normalize().toArray(), lastRoll: null });
         }
       }
     }
@@ -632,8 +632,16 @@ export class SpellbladeAnimator {
   // (before the elbows' cops follow their forearms: they take the forearm's twist with it)
   #spreadWristTwist() {
     for (const arm of this.wristTwist) {
-      const spread = spreadWristRoll({ forearm: arm.forearm.quaternion.toArray(), hand: arm.hand.quaternion.toArray(), forearmRest: arm.forearmRest, handRest: arm.handRest, axis: arm.axis });
+      // (the turn taken the frame before, so a share at the edge of its half turn does not flicker between the two)
+      const spread = spreadWristRoll({ forearm: arm.forearm.quaternion.toArray(), hand: arm.hand.quaternion.toArray(), forearmRest: arm.forearmRest, handRest: arm.handRest, axis: arm.axis }, WRIST_SHARE, arm.lastRoll, WRIST_RATE * (this.frameStep || 1 / 60));
+      arm.lastRoll = spread.roll;
       if (!spread.roll) continue;
+      // (touched, so the next frame starts from the clip's own sample: where a clip holds the forearm's key the mixer
+      // skips writing it, and the share then read its own last result and compounded, frame on frame, until the
+      // forearm carried the hand's whole roll, 100 degrees off the clip, and snapped back 71 in a frame when the key
+      // moved again, in the slams' recoveries; 2026-11-30)
+      this.#touch(arm.forearm);
+      this.#touch(arm.hand);
       arm.forearm.quaternion.fromArray(spread.forearm);
       arm.hand.quaternion.fromArray(spread.hand);
     }
@@ -671,6 +679,7 @@ export class SpellbladeAnimator {
     }
     this.releaseMounted();
     const step = Number.isFinite(dt) ? Math.max(0, Math.min(0.1, dt)) : 0;
+    this.frameStep = step;
     if (plan?.layers) {
       this.#restoreTouched();
       if (!this.composing) {
@@ -867,6 +876,7 @@ export class SpellbladeAnimator {
   /** Fully reset all touched bones, compositional tracks, fading actions, and mixer channels to clean baseline. */
   reset() {
     this.dragOonPose?.release?.();
+    for (const arm of this.wristTwist) arm.lastRoll = null;
     this.#restoreCharacter();
     this.#restoreTouched();
     if (this.composing) {

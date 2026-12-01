@@ -61,3 +61,49 @@ test('the heavy cut: an arm rolled 200 in all (117 at the elbow, 83 at the wrist
     last = roll;
   }
 });
+
+test('a hand rolling on through a half turn does not spin the forearm round as its reading passes 180', () => {
+  // (each joint is read within a half turn: summed as read, the share jumped half a turn the frame the hand's reading
+  // went from 179 to -179, and the forearm spun round while the hand stayed put, 2026-11-30)
+  let last = null, previous = null;
+  for (let k = 0; k <= 30; k++) {
+    const arm = pose(100, 150 + k * 2);
+    const spread = spreadWristRoll(arm, undefined, previous);
+    previous = spread.roll;
+    const roll = deg(forearmRoll(spread.forearm, forearmRest, axis));
+    if (last !== null) assert.ok(Math.abs(((roll - last + 540) % 360) - 180) < 4, `the forearm turned ${roll - last} degrees in a frame (hand at ${150 + k * 2})`);
+    assert.ok(same(mul(spread.forearm, spread.hand), mul(arm.forearm, arm.hand)), 'the hand stays put');
+    last = roll;
+  }
+});
+
+test('at the edge of its quarter turn the share keeps the turn it took the frame before rather than flicker', () => {
+  // the hand alone rolled 160 to 200 from its bind: the share is a turn of 80 to 100 degrees, or the other way round
+  // (-100 to -80); from frame to frame it stays on one
+  let last = null, previous = null;
+  for (let k = 0; k <= 20; k++) {
+    const spread = spreadWristRoll(pose(0, 160 + k * 2), undefined, previous);
+    previous = spread.roll;
+    const roll = deg(forearmRoll(spread.forearm, forearmRest, axis));
+    if (last !== null) assert.ok(Math.abs(((roll - last + 540) % 360) - 180) < 4, `the forearm turned ${roll - last} degrees in a frame`);
+    last = roll;
+  }
+  // (with nothing kept, the least turn: a quarter turn the other way past 180)
+  close(Math.abs(deg(spreadWristRoll(pose(0, 200)).roll)), 80);
+});
+
+test('a flourish rolling the hand on past half a turn moves the share round over frames, not in one', () => {
+  // (the Riposte's parry rolls the sword hand 225 degrees in a quarter second: the share must go to the other half turn
+  // some time, and does at no more than maxStep a frame)
+  const step = rad(30);
+  let previous = null, last = null, moved = 0;
+  for (let k = 0; k <= 40; k++) {
+    const spread = spreadWristRoll(pose(0, -150 - k * 6), undefined, previous, step);
+    if (previous !== null) assert.ok(Math.abs(((deg(spread.roll - previous) + 540) % 360) - 180) <= 30 + 1e-6, 'the turn changed by more than a step');
+    previous = spread.roll;
+    const roll = deg(forearmRoll(spread.forearm, forearmRest, axis));
+    if (last !== null) { const d = Math.abs(((roll - last + 540) % 360) - 180); moved = Math.max(moved, d); }
+    last = roll;
+  }
+  assert.ok(moved <= 30 + 3 + 1e-6, `the forearm turned ${moved.toFixed(1)} degrees in a frame`);
+});
