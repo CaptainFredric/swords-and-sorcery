@@ -7,6 +7,7 @@ import { appUrl } from '../appUrl.mjs';
 import { everywhere } from '../game/viewLayers.mjs';
 import { MachineAnimationComposition } from './MachineAnimationComposition.mjs';
 import { DRAG_OON_GEOMETRY, DRAG_OON_TUNING } from '../../shared/src/dragOonConfig.mjs';
+import { dragOonCannonAngles } from '../../shared/sim/dragOonGeometry.mjs';
 
 export const DRAG_OON_ASSETS = Object.freeze({
   master: '/client/assets/props/drag-oon/drag-oon-v4.2-master.glb?v=8c7c4dbbf08e4f86',
@@ -439,8 +440,10 @@ export class DragOonRenderer {
     let nodeName = 'cam_aim_external';
     if (role === 'passenger' && st) {
       nodeName = view === 'sight' ? `fx_spellcast_${st.id}` : st.cameraNode;
-    } else if (view === 'sight') {
+    } else if (view === 'cockpit') {
       nodeName = 'fp_camera';
+    } else if (view === 'sight') {
+      nodeName = 'cam_gunner_exterior';
     } else if (airborne) {
       nodeName = 'cam_airborne_down';
     }
@@ -456,8 +459,10 @@ export class DragOonRenderer {
     // Fallback math aligned with Castleward frame
     const local = role === 'passenger' && st
       ? (view === 'sight' ? st.aperture : st.camera)
-      : view === 'sight'
+      : view === 'cockpit'
       ? DRAG_OON_GEOMETRY.cameras.fp
+      : view === 'sight'
+      ? DRAG_OON_GEOMETRY.cameras.gunnerExterior
       : airborne
       ? DRAG_OON_GEOMETRY.cameras.airborneDown
       : DRAG_OON_GEOMETRY.cameras.aimExternal;
@@ -624,13 +629,14 @@ export class DragOonRenderer {
     // Procedural twin cannon aim when not tucked inside Camp Fire
     if (this.campBlend < 0.75) {
       const aimWeight = 1 - this.campBlend / 0.75;
-      const yaw = (m.cannonYaw ?? 0) * aimWeight;
-      const pitch = (m.cannonPitch ?? 0) * aimWeight;
-      if (inst.cannonMounts.left) inst.cannonMounts.left.rotation.y += yaw;
-      if (inst.cannonMounts.right) inst.cannonMounts.right.rotation.y += yaw;
-      // Negative rotation.x inside GLB +Z forward raises barrels upward; negative sim pitch (-1.25 down) -> positive rotation.x
-      if (inst.cannonMounts.leftAsm) inst.cannonMounts.leftAsm.rotation.x -= pitch;
-      if (inst.cannonMounts.rightAsm) inst.cannonMounts.rightAsm.rotation.x -= pitch;
+      for (const bank of ['left', 'right']) {
+        const { yaw, pitch } = dragOonCannonAngles(m, bank);
+        const mount = inst.cannonMounts[bank];
+        const barrel = inst.cannonMounts[`${bank}Asm`];
+        if (mount) mount.rotation.y += yaw * aimWeight;
+        // The GLB faces +Z inside its half-turned model root.
+        if (barrel) barrel.rotation.x -= pitch * aimWeight;
+      }
     }
 
     // ---- LAYER 4: Additive Brimming Flutter & Grounded Vertical Safety Clamp ----
@@ -700,12 +706,11 @@ export class DragOonRenderer {
         w.mesh.visible = hp > 0;
         w.mesh.rotation.x = m.wheelRolls?.[i] ?? 0;
       }
-      const cy = m.cannonYaw ?? 0;
-      const cp = m.cannonPitch ?? 0;
-      for (const c of this.fallbackCannons) {
+      for (const [i, c] of this.fallbackCannons.entries()) {
+        const { yaw, pitch } = dragOonCannonAngles(m, i === 0 ? 'left' : 'right');
         c.rotation.order = 'YXZ';
-        c.rotation.y = cy;
-        c.rotation.x = cp;
+        c.rotation.y = yaw;
+        c.rotation.x = pitch;
       }
       const sealed = Boolean(m.campFire?.sealed);
       for (const s of this.fallbackShutters) {

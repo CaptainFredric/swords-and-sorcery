@@ -1,7 +1,6 @@
 import { siegeArmoryView } from './siegeArmoryView.mjs';
 
-// Practice does not have its own competing version of the three machines'
-// stories. It borrows the authors' actual Armory lore and one-line subtitles.
+// Practice borrows the Armory's authored stories and one-line subtitles.
 const ids=Object.freeze({
  'bi-bye-llista':'biBye',
  'so-fist-ication':'soFist',

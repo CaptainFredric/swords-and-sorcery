@@ -81,23 +81,46 @@ export function clampDragOonPassengerAim(m, slotIndex, rawYaw, rawPitch = 0) {
   return { yaw, pitch, direction, clamped: Math.abs(diff - clampedDiff) > 1e-4 };
 }
 
+/** The simulated and rendered joints share the same angles. Flight owns both banks together. */
+export function dragOonCannonAngles(m, bank) {
+  const flightOrRite = Boolean(m?.flightLikeHell?.active || m?.rite?.active);
+  const aim = flightOrRite ? null : m?.cannonAim?.[bank];
+  const yaw = clamp(aim?.yaw ?? m?.cannonYaw ?? 0, -DRAG_OON_TUNING.cannonYawMax, DRAG_OON_TUNING.cannonYawMax);
+  const minPitch = flightOrRite ? -Math.PI / 2 - 0.42 : DRAG_OON_TUNING.cannonPitchMin;
+  const maxPitch = flightOrRite ? -0.95 : DRAG_OON_TUNING.cannonPitchMax;
+  const pitch = clamp(aim?.pitch ?? m?.cannonPitch ?? (flightOrRite ? -Math.PI / 2 : 0), minPitch, maxPitch);
+  return { yaw, pitch };
+}
+
+export function dragOonAimAtPoint(frame, side, target, fallback) {
+  if (!target || ![target.x, target.y, target.z].every(Number.isFinite)) return fallback;
+  const pivot = boxWorld(frame, side.mount);
+  const delta = [target.x - pivot[0], target.y - pivot[1], target.z - pivot[2]];
+  const [x, y, z] = frame.axes.map(axis => axis[0] * delta[0] + axis[1] * delta[1] + axis[2] * delta[2]);
+  const [offsetX, offsetY, offsetZ] = side.assemblyOffset;
+  const reach = Math.hypot(x, z);
+  if (reach < 0.8 || z >= 0) return fallback;
+  const yaw = clamp(Math.atan2(-x, -z) + Math.asin(clamp(offsetX / reach, -1, 1)),
+    -DRAG_OON_TUNING.cannonYawMax, DRAG_OON_TUNING.cannonYawMax);
+  const forward = -Math.sin(yaw) * x - Math.cos(yaw) * z + offsetZ;
+  const pitch = clamp(Math.atan2(y - offsetY, Math.max(0.1, forward)),
+    DRAG_OON_TUNING.cannonPitchMin, DRAG_OON_TUNING.cannonPitchMax);
+  return { yaw, pitch };
+}
+
 /** Resolves world-space cannon nozzle origins and direction vectors from articulated aim. */
 export function dragOonCannonRays(m) {
   const frame = dragOonFrame(m);
-  const yaw = clamp(m?.cannonYaw ?? 0, -DRAG_OON_TUNING.cannonYawMax, DRAG_OON_TUNING.cannonYawMax);
-  const flightOrRite = Boolean(m?.flightLikeHell?.active || m?.rite?.active);
-  const defaultPitch = flightOrRite ? -Math.PI / 2 : 0;
-  const minPitch = flightOrRite ? -Math.PI / 2 - 0.42 : DRAG_OON_TUNING.cannonPitchMin;
-  const maxPitch = flightOrRite ? -0.95 : DRAG_OON_TUNING.cannonPitchMax;
-  const pitch = clamp(m?.cannonPitch ?? defaultPitch, minPitch, maxPitch);
   const rays = [];
-  for (const side of [DRAG_OON_GEOMETRY.cannons.left, DRAG_OON_GEOMETRY.cannons.right]) {
-    const cFrame = dragOonFrameFromAngles(side.mount, yaw, pitch, 0, frame);
+  for (const [bank, side] of Object.entries(DRAG_OON_GEOMETRY.cannons)) {
+    const { yaw, pitch } = dragOonCannonAngles(m, bank);
+    const yawFrame = dragOonFrameFromAngles(side.mount, yaw, 0, 0, frame);
+    const cFrame = dragOonFrameFromAngles(side.assemblyOffset, 0, pitch, 0, yawFrame);
     const dir = boxWorld(cFrame, [0, 0, -1], true);
     const len = Math.hypot(dir[0], dir[1], dir[2]) || 1;
     const direction = { x: dir[0] / len, y: dir[1] / len, z: dir[2] / len };
     for (const nozzle of side.nozzles) {
-      const origin = boxWorld(cFrame, nozzle.local);
+      const origin = boxWorld(cFrame, nozzle.local.map((n, i) => n - side.assemblyOffset[i]));
       rays.push({
         cannonId: side.id,
         nozzleId: nozzle.id,

@@ -9,7 +9,7 @@ import { COPS, COP_SHARE, pauldronFollow } from './pauldronFollow.mjs';
 import { MountedSwordArm } from './mountedSwordArm.mjs';
 import { GESTURE_ARMS, PALM_REACH } from './spellbladeGestures.mjs';
 import { solveArm } from './swordArmIK.mjs';
-import { WRIST_SHARE, WRIST_TWIST_ARMS, forearmRoll, spreadWristRoll } from './wristTwist.mjs';
+import { WRIST_RATE, WRIST_SHARE, WRIST_TWIST_ARMS, forearmRoll, spreadWristRoll, wristRoll } from './wristTwist.mjs';
 import { alignRiposteBraceBlade } from './riposteBracePresentation.mjs';
 
 // a Sword Technique's clips (third person); how long the pose it is entered from takes to die away (a Whirl's spin
@@ -76,11 +76,14 @@ export const ELBOW_TUCK = Object.freeze({
   ease: 0.15, rate: (240 * Math.PI) / 180, offset: Object.freeze([0.03, 0.06]), drop: Object.freeze([0.05, 0.12]), release: Object.freeze([(150 * Math.PI) / 180, Math.PI]),
 });
 const smooth01 = (x) => { const t = Math.max(0, Math.min(1, x)); return t * t * (3 - 2 * t); };
-const wrapAngle = (angle) => Math.atan2(Math.sin(angle), Math.cos(angle));
 // the magic hand through a cast's release (openCastPalm): its palm toward `palm` (root space: forward, a little out to
 // his left and up), its fingers as near `fingers` as that allows, weighted over the Cast clip's phase: in from
-// ramp[0] to ramp[1], held to ramp[2], out by ramp[3]
-export const CAST_PALM = Object.freeze({ palm: Object.freeze([-0.2, 0.08, -1]), fingers: Object.freeze([0.1, 1, 0.1]), ramp: Object.freeze([0.3, 0.45, 0.72, 0.88]) });
+// ramp[0] to ramp[1], held to ramp[2], out by ramp[3]; the weight changing no faster than `rate` a second.
+// (The turn is some 120 degrees off the clip's own hand: put on over 0.3 to 0.45 and off over 0.72 to 0.88, five
+// frames each way at a 0.3 s gather, the hand whipped round at 50 to 65 degrees a frame and stopped dead; 2026-11-30.
+// So it comes in over the gather's quiet end and goes out over the whole recovery. A spell with no gather starts the
+// clip at its release, already inside the hold: `rate` eases that in rather than snap it in a frame.)
+export const CAST_PALM = Object.freeze({ palm: Object.freeze([-0.2, 0.08, -1]), fingers: Object.freeze([0.1, 1, 0.1]), ramp: Object.freeze([0.1, 0.5, 0.7, 1]), rate: 8 });
 function castPhaseOf(plan, duration) {
   const layer = plan?.layers?.sorcery ?? plan;
   if (layer?.clip !== 'Cast') return NaN;
@@ -137,7 +140,7 @@ export class SpellbladeAnimator {
       for (const { forearm, hand } of WRIST_TWIST_ARMS) {
         const f = this.bones.get(forearm), h = this.bones.get(hand);
         if (f && h && h.parent === f && h.position.lengthSq() > 1e-8) {
-          this.wristTwist.push({ forearm: f, hand: h, forearmRest: f.quaternion.toArray(), handRest: h.quaternion.toArray(), axis: h.position.clone().normalize().toArray() });
+          this.wristTwist.push({ forearm: f, hand: h, forearmRest: f.quaternion.toArray(), handRest: h.quaternion.toArray(), axis: h.position.clone().normalize().toArray(), lastRoll: null });
         }
       }
     }
@@ -568,22 +571,27 @@ export class SpellbladeAnimator {
 
   // The magic hand's cast: the clip turns the palm round to face out to his left as the spell leaves it (playtest:
   // "turns to the left a bit too much"). Through the release it is turned instead to face forward, the way the spell
-  // goes, fingers up: an open palm put outward. Only the hand turns (the wrist stays where it is); the wrist twist
-  // that follows shares the roll with the forearm. Weighted in and out over CAST_PALM.ramp (the Cast clip's own
+  // goes, fingers up: an open palm put outward. Only the hand turns (the wrist stays where it is), its roll shared
+  // with the forearm here. Weighted in and out over CAST_PALM.ramp (the Cast clip's own
   // 0..1 phase), so the gather and the recovery are the clip's.
   //
-  // The palm put forward is near half a turn of roll from the bind (palm down, the wrist bent back): the shortest turn
-  // onto it carried the hand's own roll past 180 on the way in and out, where the wrist twist reads it as the other way
-  // round and the forearm flipped half round in a frame (2026-11-29). So the turn is split into the hand's bend and the
-  // arm's roll about the forearm's line; the roll is taken the way that keeps the arm's whole within half a turn, and
-  // shared here between the forearm and the hand as the wrist twist would share it (each then well inside a half turn,
-  // which the wrist twist finds already shared and leaves).
+  // The palm put forward is near half a turn of roll from the bind (palm down, the wrist bent back): turned onto it,
+  // the hand's own roll passed 180 on the way in and out, where the wrist twist read it as the other way round and the
+  // forearm flipped half round in a frame (2026-11-29). So the arm's whole roll is carried on here from frame to frame
+  // and shared between the forearm and the hand as the wrist twist would share it (each then well inside a half turn,
+  // which the wrist twist finds already shared and leaves). The hand itself takes the shorter way onto the palm.
+  // (Split into a bend and a roll, each blended, it went the long way round both, some 240 degrees where 120 would do,
+  // and the bends' blend changed sides half way out, where the two were half a turn apart: 148 degrees in a frame;
+  // 2026-11-30.)
   openCastPalm() {
     const u = this.castPhase;
-    if (!this.elbowTuck || !Number.isFinite(u)) return;
+    if (!this.elbowTuck) { this.castPalm = 0; this.castPalmRoll = this.castPalmTurn = null; return; }
     const [a, b, c, d] = CAST_PALM.ramp;
-    const w = u <= a || u >= d ? 0 : u < b ? smooth01((u - a) / (b - a)) : u <= c ? 1 : smooth01((d - u) / (d - c));
-    if (w <= 1e-3) return;
+    const want = !Number.isFinite(u) || u <= a || u >= d ? 0 : u < b ? smooth01((u - a) / (b - a)) : u <= c ? 1 : smooth01((d - u) / (d - c));
+    // (no faster than `rate`: a still pose, stepped by nothing, takes the phase's weight as it is)
+    const was = this.castPalm ?? 0, most = this.frameStep > 0 ? CAST_PALM.rate * this.frameStep : Infinity;
+    const w = this.castPalm = was + Math.max(-most, Math.min(most, want - was));
+    if (w <= 1e-3) { this.castPalmRoll = this.castPalmTurn = null; return; }
     const api = this.boneApi;
     const fingers = api.direction('hand.L', [0, 1, 0]), palm = api.direction('hand.L', [0, 0, 1]);
     const wantPalm = norm3(CAST_PALM.palm);
@@ -593,47 +601,64 @@ export class SpellbladeAnimator {
     const from = new THREE.Matrix4().makeBasis(_v.fromArray(fingers), new THREE.Vector3().fromArray(palm), new THREE.Vector3().fromArray(cross3(fingers, palm)));
     const to = new THREE.Matrix4().makeBasis(new THREE.Vector3().fromArray(wantFingers), new THREE.Vector3().fromArray(wantPalm), new THREE.Vector3().fromArray(cross3(wantFingers, wantPalm)));
     const turn = new THREE.Quaternion().setFromRotationMatrix(to).multiply(new THREE.Quaternion().setFromRotationMatrix(from).invert());
+    // taken on from frame to frame the way it was first taken (the shorter way): as the clip's hand comes back round
+    // toward half a turn from the palm, the shorter way changes sides, and a blend part way along it flipped the hand
+    // (109 degrees in a frame on the way out, 2026-11-30)
+    if (this.castPalmTurn ? turn.dot(this.castPalmTurn) < 0 : turn.w < 0) turn.set(-turn.x, -turn.y, -turn.z, -turn.w);
+    this.castPalmTurn = turn.clone();
+    const length = Math.hypot(turn.x, turn.y, turn.z);
+    const angle = 2 * Math.acos(Math.max(-1, Math.min(1, turn.w))) * w;
+    if (length < 1e-9 || angle < 1e-4) return;
+    const about = [turn.x / length, turn.y / length, turn.z / length];
     const hand = this.bone('hand.L');
     const arm = this.wristTwist.find((entry) => entry.hand === hand);
     if (!arm || !hand?.parent) {
-      // (no wrist twist to read it the wrong way round: the shortest turn, `w` of the way)
-      const partial = new THREE.Quaternion().slerp(turn, w);
-      const angle = 2 * Math.acos(Math.min(1, Math.abs(partial.w)));
-      if (angle < 1e-4) return;
-      api.rotate('hand.L', [partial.x, partial.y, partial.z].map((x) => x * Math.sign(partial.w || 1)), angle);
+      // (no wrist twist to read it the wrong way round: the turn, `w` of the way)
+      api.rotate('hand.L', about, angle);
       return;
     }
-    // the hand's own turn now and wanted (in the forearm's frame, from its bind), each a bend and a roll about the
-    // forearm's line
+    // the hand `w` of the way along it (in the forearm's frame)
     const P = hand.parent.getWorldQuaternion(new THREE.Quaternion()).premultiply(_rootQuatInv);
-    const goal = P.clone().invert().multiply(turn).multiply(P).multiply(hand.quaternion);
-    const rest = new THREE.Quaternion().fromArray(arm.handRest), restInv = rest.clone().invert();
+    const local = (q) => P.clone().invert().multiply(q).multiply(P);
+    const partial = local(new THREE.Quaternion().setFromAxisAngle(_v.fromArray(about), angle)).multiply(hand.quaternion);
+    const goal = local(turn).multiply(hand.quaternion);
+    // the arm's whole roll about the forearm's line, from the clip's (the two joints' readings summed, as the wrist twist
+    // reads it) `w` of the way to the palm's, the difference carried on from the frame before so no reading's wrap at
+    // half a turn shows. (Not read off the hand part way: near a half turn's bend from its bind, as it passes on the
+    // way, the hand's roll is barely defined, and the forearm sharing it spun 55 degrees in a frame.)
     const ax = new THREE.Vector3().fromArray(arm.axis).normalize();
-    const split = (q) => {
-      const D = q.clone().multiply(restInv);
-      const k = D.x * ax.x + D.y * ax.y + D.z * ax.z;
-      const roll = wrapAngle(2 * Math.atan2(k, D.w));
-      return { bend: D.multiply(new THREE.Quaternion().setFromAxisAngle(ax, roll).invert()), roll };
-    };
-    const now = split(hand.quaternion), wanted = split(goal);
     const elbow = forearmRoll(arm.forearm.quaternion.toArray(), arm.forearmRest, arm.axis);
-    const start = wrapAngle(elbow + now.roll), end = wrapAngle(elbow + wanted.roll);
-    const roll = now.roll + (end - start) * w;
-    // the forearm takes its share of the arm's whole (as the wrist twist shares it), the hand turned back by as much
-    const whole = start + (end - start) * w;
+    const clip = wristRoll(hand.quaternion.toArray(), arm.handRest, arm.axis);
+    let delta = wristRoll(goal.toArray(), arm.handRest, arm.axis) - clip;
+    delta -= 2 * Math.PI * Math.round(((Number.isFinite(this.castPalmRoll) ? delta - this.castPalmRoll : delta)) / (2 * Math.PI));
+    this.castPalmRoll = delta;
+    const whole = elbow + clip + delta * w;
+    // the forearm takes its share of it (as the wrist twist shares it), the hand turned back by as much; the wrist
+    // twist leaves this arm alone this frame
     const share = whole * (1 - WRIST_SHARE) - elbow;
     this.#touch(arm.forearm);
     this.#touch(hand);
     arm.forearm.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(ax, share));
-    hand.quaternion.copy(new THREE.Quaternion().setFromAxisAngle(ax, -share).multiply(now.bend.slerp(wanted.bend, w)).multiply(new THREE.Quaternion().setFromAxisAngle(ax, roll)).multiply(rest));
+    hand.quaternion.copy(new THREE.Quaternion().setFromAxisAngle(ax, -share).multiply(partial));
+    arm.palmShared = true;
     arm.forearm.updateMatrixWorld(true);
   }
 
   // (before the elbows' cops follow their forearms: they take the forearm's twist with it)
   #spreadWristTwist() {
     for (const arm of this.wristTwist) {
-      const spread = spreadWristRoll({ forearm: arm.forearm.quaternion.toArray(), hand: arm.hand.quaternion.toArray(), forearmRest: arm.forearmRest, handRest: arm.handRest, axis: arm.axis });
+      // (an arm the cast's palm has shared this frame, it leaves: kept, a share of none)
+      if (arm.palmShared) { arm.palmShared = false; arm.lastRoll = 0; continue; }
+      // (the turn taken the frame before, so a share at the edge of its half turn does not flicker between the two)
+      const spread = spreadWristRoll({ forearm: arm.forearm.quaternion.toArray(), hand: arm.hand.quaternion.toArray(), forearmRest: arm.forearmRest, handRest: arm.handRest, axis: arm.axis }, WRIST_SHARE, arm.lastRoll, WRIST_RATE * (this.frameStep || 1 / 60));
+      arm.lastRoll = spread.roll;
       if (!spread.roll) continue;
+      // (touched, so the next frame starts from the clip's own sample: where a clip holds the forearm's key the mixer
+      // skips writing it, and the share then read its own last result and compounded, frame on frame, until the
+      // forearm carried the hand's whole roll, 100 degrees off the clip, and snapped back 71 in a frame when the key
+      // moved again, in the slams' recoveries; 2026-11-30)
+      this.#touch(arm.forearm);
+      this.#touch(arm.hand);
       arm.forearm.quaternion.fromArray(spread.forearm);
       arm.hand.quaternion.fromArray(spread.hand);
     }
@@ -671,6 +696,7 @@ export class SpellbladeAnimator {
     }
     this.releaseMounted();
     const step = Number.isFinite(dt) ? Math.max(0, Math.min(0.1, dt)) : 0;
+    this.frameStep = step;
     if (plan?.layers) {
       this.#restoreTouched();
       if (!this.composing) {
@@ -867,6 +893,9 @@ export class SpellbladeAnimator {
   /** Fully reset all touched bones, compositional tracks, fading actions, and mixer channels to clean baseline. */
   reset() {
     this.dragOonPose?.release?.();
+    for (const arm of this.wristTwist) arm.lastRoll = null;
+    this.castPalm = 0;
+    this.castPalmRoll = this.castPalmTurn = null;
     this.#restoreCharacter();
     this.#restoreTouched();
     if (this.composing) {

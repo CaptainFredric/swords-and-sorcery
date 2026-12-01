@@ -6,6 +6,7 @@ import { areAllies } from '../src/teams.mjs';
 import { segmentAabbHit } from '../src/collision.mjs';
 import { DRAG_OON_ELEMENTS, DRAG_OON_GEOMETRY, DRAG_OON_TUNING } from '../src/dragOonConfig.mjs';
 import { launchBody } from '../src/movement.mjs';
+import { cancelAttack, releaseButtons } from './combat.mjs';
 import {
   dragOonFrame,
   dragOonOperatorPose,
@@ -187,9 +188,10 @@ export function assignDragOonCrewInstant(room, m, player, { role = 'operator', s
   player.velocity = { x: 0, y: 0, z: 0 };
   player.impulse = { x: 0, z: 0 };
   player.sprinting = false;
+  cancelAttack(room, player.id, now);
+  releaseButtons(player);
   player.guardHeld = false;
   player.guarding = false;
-  player.attackHeld = false;
   computeDragOonInfusions(room, m);
   room?.events?.push({ type: 'dragOonCrewBoarded', machineId: m.id, playerId: player.id, role, station: player.dragOonStation ?? null, at: now });
   return true;
@@ -344,6 +346,7 @@ export function removeDragOonOccupant(room, m, player, { exitPos = null, at = 0,
   player.attackHeld = false;
   player.guardHeld = false;
   player.guarding = false;
+  releaseButtons(player);
   computeDragOonInfusions(room, m);
   room?.events?.push({ type: 'dragOonCrewExited', machineId: m.id, playerId: player.id, wasOperator, reason, at });
   return true;

@@ -21,7 +21,7 @@ export const FOOTSTEPS = Object.freeze({
 const SURFACE_OF = Object.freeze({ stone: 'stone', limestone: 'stone', arcane: 'stone', timber: 'stone', grass: 'grass', earth: 'earth' });
 
 /** The surface under a point: 'stone', 'grass' or 'earth' (a ramp or stair is stone; nothing known: earth). */
-export function surfaceAt(world, x, z, y = 0) {
+export function surfaceAt(world, x, z, y = 0, { timber = false } = {}) {
   let best = null;
   let height = -Infinity;
   for (const floor of world?.floors ?? []) {
@@ -31,7 +31,7 @@ export function surfaceAt(world, x, z, y = 0) {
     const top = floor.y ?? floor.center[1] + floor.size[1] / 2;
     if (top <= y + 0.65 && top > height + 1e-6) {
       height = top;
-      best = SURFACE_OF[floor.material] ?? 'earth';
+      best = timber && floor.material === 'timber' ? 'timber' : (SURFACE_OF[floor.material] ?? 'earth');
     }
   }
   for (const ramp of world?.ramps ?? []) {
@@ -90,6 +90,22 @@ export function footstepRecipe(rand = Math.random, { surface = 'earth', heavy = 
 export function footfallsCrossed(from, to) {
   if (!Number.isFinite(from) || !Number.isFinite(to) || to <= from) return 0;
   return Math.floor(to + 0.5) - Math.floor(from + 0.5);
+}
+
+// The gait clips (Walk, Run, Sprint) each put a sole down at 0 and at 0.5 of their cycle, one foot then the other:
+// measured on the shipped boots (footstepContacts.test.mjs), and each clip's planted sole slides back at the pace it is
+// played for (1.95, 7.66 and 11.0 m/s against 1.9, 7.5 and 11), so a step heard there is a foot seen landing.
+const GAITS = new Set(['Walk', 'Run', 'Sprint']);
+
+/**
+ * The gait clip carrying a plan's legs ('Walk' | 'Run' | 'Sprint'), or null. A knight cutting, guarding or casting on
+ * the move runs on under it (its legs are the locomotion layer's), so his feet still fall; a mounted or seated one's
+ * do not.
+ */
+export function plannedGait(plan) {
+  if (!plan || plan.mounted || plan.ramMounted || plan.flightMounted || plan.dragOonSeated) return null;
+  const clip = plan.layers?.locomotion?.clip ?? plan.clip;
+  return GAITS.has(clip) ? clip : null;
 }
 
 /** Whether a gait clip's phase (0..1 over two steps, starting on a contact) passed a footfall from `from` to `to`. */

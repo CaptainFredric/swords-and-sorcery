@@ -171,9 +171,53 @@ const DRAG_OON_MACHINE = Object.freeze({
   subtitle: 'LEFT THE STOVE ON, ON PURPOSE.',
   overview: 'Heavy eight-wheeled armored fortress with twin four-nozzle flame cannons and four shielded crew casting stations.',
   preview: 'Heavy eight-wheeled armored fortress with twin four-nozzle flame cannons and four shielded crew casting stations.',
-  line: `An armored mobile furnace built around twin low-mounted four-nozzle flame cannons and eight independently steered wheels.
+  line: `A Spellblade tends to get tired of seeing leftovers remain after a hearty battle. He has fought so hard to ensure otherwise, and yet his foes remain standing there! Like they own the place.
 
-Allied Spellblades can climb inside to cast spells from shielded apertures, infusing DRAG-OON's flame, steam, and leaps with their elements.`,
+It certainly doesn't help getting killed before you get there.
+
+So what should a Spellblade and his friends do to ensure they are able to bring their un-fair share of the potluck?
+
+Well, for starters, one will likely need plates. Heavily armored, enclosed plating that surrounds and protects you from constructive criticism about your intentions.
+
+Then, well, you will likely need to bring the open flames yourself. They are hardly going to roast themselves now, are they?
+
+Oh wait, what about potholes? Or barricades, bridges, moats, traps...
+
+Well. You know they mean no ill will. You will get over it. Literally! Have a blast right over those obstacles, and land with a crushing reminder that you will not be late!
+
+By now, our Spellblade may be under a lot of pressure. He's been dispensing burning praise, has had too much on his plate, and has been trying not to leap to conclusions.
+
+Perhaps... perhaps it is time to let some steam out as well.
+
+Don't just steam the dinner, steam the team as well. It can relax your systems... and possibly convince others to relax as well, depending on how much you needed to vent out.
+
+You were under a lot of pressure!
+
+Not anymore.
+
+Perhaps during this, you could afford to hunker down and move all of your cooking utensils inside for now. Start a campfire and finally get to those repairs without having to step outside!
+
+Though the oven can become quite hot, and teaches anyone who stays too close to you without waiting their turn a stern lesson!
+
+And if you happen to be way above that sort of matter, well. Dump the flames downward! Leave some for the rest of them!
+
+They'll likely be overwhelmed by your gratitude.
+
+Rise higher and higher! When you're out of fuel, crash back down to simmer down to your heart's content.
+
+But for now...
+
+The Spellblade and his companions have finally arrived, and they are here to spread their warm feelings to everyone and everything involved!
+
+And... depending on the ingredients you and your comrades bring... you can create the bestest feast ever!
+
+No one in a wide area will ever need to eat again.
+
+To commemorate the ascension, no one can step foot in that area for a long time after.
+
+Next time you start a cookout, bring a few extra armored plates and a healthy appetite for things that are well-done.
+
+There won't be any leftovers.`,
   facts: '2200 hull · 8-wheel pivot · 100 fuel · 4 crew apertures',
   attacks: [
     {

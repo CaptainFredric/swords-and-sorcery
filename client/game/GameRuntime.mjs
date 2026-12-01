@@ -24,6 +24,7 @@ import {soFistFrame,SO_FIST_STATION} from '../../shared/sim/soFistGeometry.mjs';
 import { playerMovementWorld } from '../../shared/sim/playerMovementWorld.mjs';
 import {ramCameraFollow,ramCameraOrbit,ramSightPoint} from './ramCamera.mjs';
 import { dragOonCameraTarget } from './dragOonCamera.mjs';
+import { dragOonPassengerStationPose } from '../../shared/sim/dragOonGeometry.mjs';
 import { DRAG_OON_VERIFIED_SEAT_OFFSETS } from './dragOonCrewPoses.mjs';
 import {soFistOperator} from '../../shared/sim/soFistication.mjs';
 import { gestureMachines } from './spellbladeGestures.mjs';
@@ -122,6 +123,7 @@ import { CourtOfMeritRenderer, COURT_OF_MERIT_LIGHTING } from '../worlds/CourtOf
 import {
   canPresentLocalAction,
   handsTaken,
+  isDragOonCrew,
   localWeaponReleaseForEvent,
   localWeaponReleaseForSnapshot,
 } from './localActionPresentation.mjs';
@@ -544,7 +546,16 @@ export class GameRuntime {
         return;
       }
       if (['siegeView','siegeZoom'].includes(action) && pressed && this.localAuth?.alive && (this.localAuth?.operatingBallistaId||this.localAuth?.operatingRamId||this.localAuth?.operatingFightFlightId||this.localAuth?.operatingDragOonId||this.localAuth?.aboardDragOonId)) {
-        if(this.localAuth?.operatingRamId||this.localAuth?.operatingFightFlightId||this.localAuth?.operatingDragOonId||this.localAuth?.aboardDragOonId){if(action==='siegeView')this.siegeView=this.siegeView==='third'?'sight':'third';return;}
+        if (this.localAuth?.operatingDragOonId) {
+          if (action === 'siegeView') {
+            this.siegeView = this.siegeView === 'third' ? 'sight'
+              : this.siegeView === 'sight' ? 'cockpit' : 'third';
+            const label = this.siegeView === 'sight' ? 'GUNNER VIEW' : this.siegeView === 'cockpit' ? 'COCKPIT VIEW' : 'THIRD PERSON';
+            this.hud.flashText?.(label, '', 650);
+          }
+          return;
+        }
+        if(this.localAuth?.operatingRamId||this.localAuth?.operatingFightFlightId||this.localAuth?.aboardDragOonId){if(action==='siegeView')this.siegeView=this.siegeView==='third'?'sight':'third';return;}
         const next=biByeViewAction({view:this.siegeView,returnView:this.siegeReturnView},action==='siegeZoom'?'zoom':'tap');
         this.siegeView=next.view;this.siegeReturnView=next.returnView;
       }
@@ -560,7 +571,7 @@ export class GameRuntime {
     this.pressedAt = { attack: -Infinity, guard: -Infinity };
     this.input.onAttackLocal = (held) => {
       if (this.trialControlsLocked) { this.weapon.setAttack(false); return; }
-      if (this.localAuth?.operatingBallistaId || this.localAuth?.operatingRamId || this.localAuth?.operatingDragOonId || this.localAuth?.aboardDragOonId) {
+      if (this.localAuth?.operatingBallistaId || this.localAuth?.operatingRamId || isDragOonCrew(this.localAuth)) {
         return;
       }
       if (held) this.pressedAt.attack = this.socket.serverNow();
@@ -574,7 +585,7 @@ export class GameRuntime {
     };
     this.input.onGuardLocal = (held) => {
       if (this.trialControlsLocked) { this.weapon.setGuard(false); return; }
-      if (this.localAuth?.operatingBallistaId || this.localAuth?.operatingRamId || this.localAuth?.operatingDragOonId || this.localAuth?.aboardDragOonId || (held && this.localAuth?.operatingFightFlightId && !this.latestSnapshot?.fightFlight?.grounded && !combatActionPolicy(this.localAuth, this.socket.serverNow()).concurrent)) return;
+      if (this.localAuth?.operatingBallistaId || this.localAuth?.operatingRamId || isDragOonCrew(this.localAuth) || (held && this.localAuth?.operatingFightFlightId && !this.latestSnapshot?.fightFlight?.grounded && !combatActionPolicy(this.localAuth, this.socket.serverNow()).concurrent)) return;
       if (held) this.pressedAt.guard = this.socket.serverNow();
       if (this.socket.inspectionFrozen) return;
       if (!held) {
@@ -1630,15 +1641,14 @@ export class GameRuntime {
       const rammedAt = this.localRam?.at;
       this.localState.dashUntil = Number.isFinite(rammedAt) && dashUntil > rammedAt && dashUntil - rammedAt < MOVEMENT.dashDuration + 0.3 ? rammedAt : dashUntil;
     }
-    const released = localWeaponReleaseForSnapshot(auth, this.socket.serverNow());
-    this.#applyWeaponRelease(released);
-    if (released?.attack && released?.guard) this.weapon.cancelCast();
+    this.#applyWeaponRelease(localWeaponReleaseForSnapshot(auth, this.socket.serverNow()));
     // Guard follows authority, including its single automatic raise and later interruptions.
-    const concurrent = combatActionPolicy(auth, this.socket.serverNow()).concurrent && auth.alive;
+    const dragOonCrew = isDragOonCrew(auth);
+    const concurrent = !dragOonCrew && combatActionPolicy(auth, this.socket.serverNow()).concurrent && auth.alive;
     if (concurrent && (auth.staggerUntil ?? 0) <= this.socket.serverNow()) {
       this.weapon.setGuard(Boolean(auth.guarding) && auth.guardStamina > 0);
       if (this.input.attackHeld) this.weapon.setAttack(true);
-    } else if (this.wasConcurrent && !concurrent) {
+    } else if (this.wasConcurrent && !concurrent && !dragOonCrew) {
       // the ultimate over, its automatic raise goes with it: my guard is whatever my own hand is doing
       this.weapon.setGuard(this.input.guardHeld && auth.alive && auth.guardStamina > 0);
     }
@@ -1704,8 +1714,11 @@ export class GameRuntime {
       if(event.type?.startsWith('bibye')&&event.ballistaId&&event.ballistaId!==this.latestSnapshot?.bibyeBallista?.id)continue;
       this.siegeSound.event(event,this.latestSnapshot?.bibyeBallista,this.socket.serverNow());this.ramSound.event(event,this.latestSnapshot?.soFistication,this.socket.serverNow());this.flightSound.event(event,this.latestSnapshot?.fightFlight,this.socket.serverNow());
       if(event.type?.startsWith('dragOon')){
-        const dState=(event.machineId?this.latestSnapshot?.machines?.find(m=>m?.id===event.machineId):null)||this.latestSnapshot?.dragOon;
-        this.dragOonSound.event(event,dState,this.socket.serverNow());
+        const dState = this.#siegeMachine(event.machineId);
+        const componentPoint = !event.point && event.componentId && event.componentId !== 'hull'
+          ? this.#siegeComponentPosition(event.machineId, event.componentId) : null;
+        this.dragOonSound.event(componentPoint ? { ...event, point: componentPoint } : event,
+          dState, this.#dragOonAudioOptions(true));
         this.dragOonEffects?.onEvent(event);
         if (event.type === 'dragOonSteam' && event.machineId) {
           this.fleetRenderer?.getRenderer(event.machineId)?.onSteam?.(event.at ?? this.socket.serverNow());
@@ -1998,7 +2011,7 @@ export class GameRuntime {
         // Fireball's generic fire gathering underneath the crackling current.
         if(spell.id!=='line_of_conduct')
           this.#play(castRecipe(Math.random, { spell: spell.id, release }),
-            event.playerId === me ? null : this.#bodyPosition(event.playerId),
+            event.playerId === me ? null : this.#dragOonCastOrigin(event.playerId) ?? this.#bodyPosition(event.playerId),
             event.playerId === me ? 0.9 : 0.6);
         if (spell.kind === 'cone') {
           // my own lets go when the server's does (and now it surely will); another's is seen gathering in their hand
@@ -2262,7 +2275,7 @@ export class GameRuntime {
           const gale = Boolean(player?.spell === 'gale');
           const lift = Boolean(player?.swordTechnique?.galeLift || (gale && player?.grounded === false));
           this.#play(whirlSpinRecipe(Math.random, { revolution: 0, gale }), mine ? null : at, mine ? 1 : 0.85);
-          if (at) this.effects.whirlVfx(at, player?.yaw ?? 0, { galeLift: lift });
+          if (at && lift) this.effects.whirlGaleLift(at, player?.yaw ?? 0);
           this.#sayMoments(this.moments.whirlStarted(event.playerId), event.at);
         }
       }
@@ -2560,6 +2573,7 @@ export class GameRuntime {
     if (this.latestSnapshot?.fightFlight?.id === machineId) return this.latestSnapshot.fightFlight;
     if (this.latestSnapshot?.bibyeBallista?.id === machineId) return this.latestSnapshot.bibyeBallista;
     if (this.latestSnapshot?.soFistication?.id === machineId) return this.latestSnapshot.soFistication;
+    if (this.latestSnapshot?.dragOon?.id === machineId) return this.latestSnapshot.dragOon;
     return null;
   }
 
@@ -2581,6 +2595,28 @@ export class GameRuntime {
       if (pos) return pos;
     }
     return null;
+  }
+
+  #dragOonAudioOptions(event = false) {
+    const auth = this.localAuth;
+    return {
+      active: this.playing && !this.socket.inspectionFrozen && (event || this.input.enabled),
+      listener: this.localState?.position ?? auth?.position,
+      yaw: this.input.yaw,
+      now: this.socket.serverNow(),
+      room: this.latestSnapshot?.roomCode,
+      world: this.activeWorld,
+      razeFields: this.latestSnapshot?.dragOonRazeFields,
+      aboardId: auth?.operatingDragOonId ?? auth?.aboardDragOonId,
+      compact: Boolean(this.input.touchFocus),
+    };
+  }
+
+  #dragOonCastOrigin(id) {
+    const player = this.latestSnapshot?.players?.find(p => p.id === id);
+    if (!player?.aboardDragOonId || !Number.isInteger(player.dragOonStation)) return null;
+    const m = this.#siegeMachine(player.aboardDragOonId);
+    return m ? dragOonPassengerStationPose(m, player.dragOonStation, 'aperture') : null;
   }
 
   // where a Spellblade is drawn right now (me: my predicted body; others: their interpolated body)
@@ -2897,7 +2933,7 @@ export class GameRuntime {
   // it at once, as they show a press (the host's word follows)
   #resumeHeld(now) {
     const auth = this.localAuth;
-    if (!this.playing || this.socket.inspectionFrozen || !auth?.alive || auth.operatingBallistaId || auth.operatingRamId || now<(this.shockBacklashUntil??-Infinity)) return;
+    if (!this.playing || this.socket.inspectionFrozen || !auth?.alive || auth.operatingBallistaId || auth.operatingRamId || isDragOonCrew(auth) || now<(this.shockBacklashUntil??-Infinity)) return;
     const concurrent = combatActionPolicy(auth, now).concurrent;
     const wanted = heldActions({ attack: this.input.attackHeld, guard: this.input.guardHeld,
       attackPressedAt: this.pressedAt.attack, guardPressedAt: this.pressedAt.guard, concurrent });
@@ -3966,6 +4002,22 @@ export class GameRuntime {
       return {...wanted,siegeTarget:this.flightSiegeTarget,
         viewFov:this.camera.fov,viewAspect:this.camera.aspect,mounted:true};
     }
+    if (this.localAuth?.operatingDragOonId) {
+      const origin = this.siegeCamera?.position ?? this.camera.position;
+      const forward = aimVector(wanted.yaw, wanted.pitch);
+      const originVector = [origin.x, origin.y, origin.z];
+      const groundAt = (x, z, y) => surfaceHeightAt(x, z, y, this.activeWorld);
+      const distance = Math.max(2.2, reticleDistance(originVector, forward, {
+        reach: this.#reach, groundAt, bodies: this.remotePlayers.bodies(),
+      }, { aimReach: 28, bodyRadius: 0.45 }));
+      const siegeTarget = {
+        x: origin.x + forward[0] * distance,
+        y: origin.y + forward[1] * distance,
+        z: origin.z + forward[2] * distance,
+      };
+      this.input.siegeTarget = siegeTarget;
+      return { ...wanted, siegeTarget, mounted: true };
+    }
     const b=this.latestSnapshot?.bibyeBallista;
     if(this.localAuth?.operatingRamId)return {...wanted,mounted:true};
     if(!this.localAuth?.operatingBallistaId||!b||b.mode==='DESTROYED'){
@@ -4109,32 +4161,38 @@ export class GameRuntime {
     let ramOrbit=null;
     if (mounted) {
       const locator = (ram||drag)?null:bRenderer?.getMountedCameraPosition?.(this.siegeView, target);
-      if(drag){
+      if (!drag) {
+        this.dragOonCamState = null;
+        this.dragOonCamDist = null;
+      }
+      if (drag) {
         const isPax = Boolean(this.localAuth?.aboardDragOonId);
         const role = isPax ? 'passenger' : 'operator';
         const station = this.localAuth?.dragOonStation ?? 0;
         const airborne = Boolean(!b.grounded || b.flightLikeHell?.active || b.rite?.active);
-        const sightPose = this.siegeView === 'sight'
-          ? bRenderer?.getMountedCameraPose?.('sight', { role, station, airborne })
+        const sightPose = (this.siegeView === 'sight' || (!isPax && this.siegeView === 'cockpit'))
+          ? bRenderer?.getMountedCameraPose?.(this.siegeView, { role, station, airborne })
           : null;
-        const paxPose = this.siegeView !== 'sight' && isPax
+        const paxPose = this.siegeView === 'third' && isPax
           ? bRenderer?.getMountedCameraPose?.('third', { role: 'passenger', station, airborne })
           : null;
+        this.dragOonCamState ??= { airBlend: airborne ? 1 : 0, riteBlend: b.rite?.active ? 1 : 0 };
         const camRes = dragOonCameraTarget({
           reach: this.#reach,
           machine: b,
-          view: this.siegeView,
+          view: (isPax && this.siegeView === 'cockpit') ? 'third' : this.siegeView,
           role,
           sightPose,
           paxPose,
           yaw: this.input.yaw,
           pitch: this.input.pitch,
           previousDist: this.dragOonCamDist ?? null,
+          camState: this.dragOonCamState,
           dt,
         });
-        this.dragOonCamDist = camRes.dist;
+        this.dragOonCamDist = camRes.view === 'third' && !isPax ? camRes.dist : null;
         target.set(...camRes.position);
-      }else if(ram){
+      } else if (ram) {
         if(this.siegeView==='third'){const anchor=boxWorld(soFistFrame(b),[0,1.45,0]);ramOrbit=ramCameraOrbit(anchor,this.input.yaw,this.input.pitch);target.set(...clip(this.#reach,anchor,ramOrbit.position,.25));}
         else {
           const sight = bRenderer?.authoredElevation ? ramSightPoint(b) : SO_FIST_STATION.sight;
@@ -4173,7 +4231,10 @@ export class GameRuntime {
       this.ramCameraAnchor=null;this.siegeCamera.position.lerp(target, blend);
       // Clip the interpolated camera too: a safe destination alone does not
       // make the path between two safe views passable through scenery.
-      if(mounted&&this.clearBlend>0){
+      if (mounted && drag) {
+        const anchor = [b.x ?? b.position.x, (b.y ?? b.position.y) + 1.55, b.z ?? b.position.z];
+        this.siegeCamera.position.fromArray(clip(this.#reach, anchor, this.siegeCamera.position.toArray(), 0.24));
+      } else if(mounted&&this.clearBlend>0){
         const anchor=boxWorld(biByeRootFrame({...b,...b.position}),[0,1.45,-1.88]);
         this.siegeCamera.position.fromArray(clip(this.#reach,anchor,this.siegeCamera.position.toArray(),.18));
       }
@@ -4573,7 +4634,7 @@ export class GameRuntime {
           pitch: mounted ? 0 : this.input.pitch,
       }, serverNow, nowMs, dt, outside && (!mounted || isOperatingFlight || Boolean(this.localAuth?.operatingDragOonId || this.localAuth?.aboardDragOonId) || (this.siegeView === 'third' && this.siegeCamera?.position.distanceTo(this.camera.position) > 1.2)) || this.socket.inspectionAvailable&&(this.inspectionFree||this.inspectionSplit));
       if (this.remotePlayers.self?.setCockpitHeadHidden) {
-        const isFirstPersonDragOp = Boolean(this.localAuth?.operatingDragOonId && this.siegeView === 'sight');
+        const isFirstPersonDragOp = Boolean(this.localAuth?.operatingDragOonId && (this.siegeView === 'sight' || this.siegeView === 'cockpit'));
         this.remotePlayers.self.setCockpitHeadHidden(isFpFlight || isFirstPersonDragOp);
       }
       this.flightRenderer?.setFirstPerson?.(isFpFlight);
@@ -4598,18 +4659,18 @@ export class GameRuntime {
     }
     this.ownWhirlTurn = ownTurn;
     this.#showAfflictions(dt);
-    // Whirl Like the Wind continuous presentation: white crescents + light green gale ascent
+    // The sword ribbon follows the blade. Keep Gale ascent as a separate effect.
     const whirlPlayers = this.latestSnapshot?.players ?? [];
     for (const p of whirlPlayers) {
       if (p.swordTechnique?.id === 'whirl_wind' && p.swordTechnique.phase === 'active') {
+        const lift = p.swordTechnique.galeLift || (p.spell === 'gale' && p.grounded === false);
+        if (!lift) continue;
         const at = this.#bodyPosition(p.id);
-        const gale = p.spell === 'gale';
-        const lift = Boolean(p.swordTechnique.galeLift || (gale && p.grounded === false));
         const key = `whirl:${p.id}`;
         const last = this.lastWhirlVfxAt?.get(key) ?? 0;
         if (timeSec - last >= 0.15) {
           (this.lastWhirlVfxAt ??= new Map()).set(key, timeSec);
-          if (at) this.effects.whirlVfx(at, p.yaw ?? 0, { galeLift: lift, count: 5 });
+          if (at) this.effects.whirlGaleLift(at, p.yaw ?? 0);
         }
       }
     }
@@ -4633,8 +4694,9 @@ export class GameRuntime {
       this.lastRamCharging = false;
     }
     this.flightSound.update(this.latestSnapshot?.fightFlight,{active:this.playing&&this.input.enabled&&!this.socket.inspectionFrozen,listener:this.localState?.position??this.localAuth?.position,yaw:this.input.yaw,now:this.socket.serverNow()});
-    const activeDragState = this.latestSnapshot?.dragOon || this.latestSnapshot?.machines?.find(m => m?.kind === 'dragoon');
-    this.dragOonSound.update(activeDragState,{active:this.playing&&this.input.enabled&&!this.socket.inspectionFrozen,listener:this.localState?.position??this.localAuth?.position,yaw:this.input.yaw,now:this.socket.serverNow()});
+    const dragOons = (this.latestSnapshot?.machines ?? []).filter(m => m?.kind === 'dragoon');
+    if (!dragOons.length && this.latestSnapshot?.dragOon) dragOons.push(this.latestSnapshot.dragOon);
+    this.dragOonSound.update(dragOons, this.#dragOonAudioOptions());
     if(this.ramRoom!==this.latestSnapshot?.roomCode){this.ramRoom=this.latestSnapshot?.roomCode;this.ramMotion=new BiByeMotion();}
     this.ramMotion.push(this.latestSnapshot?.soFistication??null,[],this.latestSnapshot?.serverTime??this.socket.serverNow(),this.latestSnapshot?.soFistRevision??0);
     const ramView=this.ramMotion.sample(this.socket.serverNow(),this.socket.playingLocally,this.socket.inspectionFrozen,dt);this.ramRenderer.update(ramView.clock,ramView.ballista);
