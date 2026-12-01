@@ -409,9 +409,9 @@ try {
   // The first Skill is held until stopped. A second press genuinely replays it.
   await until(()=>evaluate('Boolean(window.__ssMenu.siegeWorkshop.knight)'), 'authentic training Spellblade');
   await evaluate('document.querySelector("[data-siege-skill=longArmToTheJaw]").click()');
-  await sleep(800);
+  // the performance clock runs on rendered frames, which CI's software Chrome draws slowly: wait for it, not a fixed 800 ms
   assert.equal(await evaluate('window.__ssMenu.siegeWorkshop.performance.skill'), 'longArmToTheJaw');
-  assert.ok(await evaluate('window.__ssMenu.siegeWorkshop.performance.time') > .6);
+  assert.ok(await until(()=>evaluate('window.__ssMenu.siegeWorkshop.performance.time > .6'), 'the held Skill plays past 0.6 s'));
   assert.ok(await evaluate(`(() => {
     const ws=window.__ssMenu.siegeWorkshop;
     return ws.previewAnimation?.layers?.has('01_Ram_Strike_Full_Cycle')
@@ -423,8 +423,7 @@ try {
   assert.equal(await evaluate('window.__ssMenu.siegeWorkshop.performance.active'),false);
   assert.equal(await evaluate('window.__ssMenu.siegeWorkshop.machinePivot.position.y'),0);
   await evaluate('document.querySelector("[data-siege-skill=beatToThePunch]").click()');
-  await sleep(1650);
-  assert.ok(await evaluate('window.__ssMenu.siegeWorkshop.machinePivot.position.z') < -1.3,
+  assert.ok(await until(()=>evaluate('window.__ssMenu.siegeWorkshop.machinePivot.position.z < -1.3'), 'Beat to the Punch reverses'),
     'Beat to the Punch visibly reverses out of the shed');
   // The Spellblade must share the inspection turntable with the ram.
   // Dragging can change the view, never the staged contact relationship.
@@ -550,8 +549,7 @@ try {
   assert.match(flightStatus.model.childName, /Authored_fightFlight/);
   assert.ok(flightStatus.model.bounds.size.y > 0.5, 'fightFlight model has non-zero authored bounds');
   await evaluate('document.querySelector("[data-siege-skill=doNotStopMyAscension]").click()');
-  await sleep(1950);
-  assert.ok(await evaluate('window.__ssMenu.siegeWorkshop.machinePivot.position.y')>1,
+  assert.ok(await until(()=>evaluate('window.__ssMenu.siegeWorkshop.machinePivot.position.y>1'), 'the flight demonstration climbs'),
     'the flight demonstration really pitches and climbs');
   await screenshot('06a-flight-dash-loop.png');
   await sleep(4550);
