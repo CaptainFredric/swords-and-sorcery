@@ -148,8 +148,8 @@ try{
   await capture('00f-landscape-front-door');
   if(cue.visible){
     await evaluate("document.querySelector('#menu-more').click()");
-    await sleep(650);
-    assert.ok(await evaluate("document.querySelector('#menu-options').scrollTop>0"),'chevron actually scrolls');
+    // a smooth scroll: CI's slower Chrome may not have begun it in a fixed 650 ms, so wait for it (up to 4.5 s)
+    assert.ok(await waitFor(()=>evaluate("document.querySelector('#menu-options').scrollTop>0"),'chevron actually scrolls',30),'chevron actually scrolls');
     await evaluate("document.querySelector('#menu-options').scrollTop=document.querySelector('#menu-options').scrollHeight");
     await waitFor(()=>evaluate("document.querySelector('#menu-more').hidden"),'chevron disappears at end');
   }
