@@ -235,7 +235,8 @@ try{
 
   // Open inspector to verify sliding panel and layout
   await evaluate("document.querySelector('#armory-slot-sorcery').click()");
-  await sleep(150);
+  // let the opening panel settle (CI's slower Chrome was still laying it out at a fixed 150 ms): two equal widths 150 ms apart
+  {let last=-1;await waitFor(async()=>{const w=await evaluate("(()=>{const p=document.querySelector('#armory-inspector');return p.classList.contains('closed')?-1:p.clientWidth})()");const settled=w>0&&w===last;last=w;return settled;},'Armory inspector settles',30);}
   const inspectorLayout=await evaluate(`(() => {
     const panel=document.querySelector('#armory-inspector');
     const scroll=panel.querySelector('.inspector-scroll');
