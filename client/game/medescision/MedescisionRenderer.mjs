@@ -44,6 +44,7 @@ export class MedescisionRenderer {
 
   #adopt(gltf) {
     if (this.model) { this.stopClip(); this.holder.remove(this.model); if (this.flyer) this.group.remove(this.flyer); this.mixer?.stopAllAction(); }
+    this.cueAction?.stop(); this.cueAction = null; // (a cue in progress belongs to the old model's mixer)
     this.nodes = {}; this.rest = new Map(); this.wreck = null; this.clipAction = null;
     const model = gltf.scene;
     model.rotation.y = Math.PI; // the model faces +z; the game's machines face −z at heading 0

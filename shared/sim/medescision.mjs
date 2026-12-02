@@ -69,7 +69,12 @@ export const MEDESCISION = Object.freeze({
 /** The carriage's geometry, per model, in its own frame (side to its right, up, forward), from the GLB's locators:
  *  pivot = Harpoon_Elevation_Mount, muzzleReach = from there to fx_tether_origin, seat = seat_operator,
  *  cradle = seat_patient_cradle, release = patient_release_left (the model's +x is the game's left). 'v2.1' is the
- *  model the prototype was built on; 'v2.2' is Gemini's shorter candidate (lab only, selectModel). */
+ *  model the prototype was built on; 'v2.2' is Gemini's shorter candidate (lab only, selectModel).
+ *  'v2.2' is PROVISIONAL until the definitive asset offsets are agreed with Codex: the asset's launcher muzzle
+ *  (fx_harpoon_muzzle, 0.11 m up and 0.72 m forward of the pitch pivot at rest) and its cable origin
+ *  (fx_tether_origin, 0.01 m down and 0.66 m forward) are distinct points; this table uses the cable origin for both
+ *  launch and tether, as V2.1 always has. Its wheelbase, axles and pitch floor are gameplay decisions taken only in
+ *  the lab. (The model's +x is the game's left: patient_release_left is side −1.75 here; V2.1's table had +1.75.) */
 export const MEDESCISION_MODELS = Object.freeze({
   'v2.1': Object.freeze({ pivot: Object.freeze([0, 1.73, 1.66]), muzzleReach: 0.96, seat: Object.freeze([0, 1.5, -1.82]),
     cradle: Object.freeze([0, 1.2, -0.06]), exit: Object.freeze([0, 0, -3.25]), release: Object.freeze([-1.75, 0, -0.06]),

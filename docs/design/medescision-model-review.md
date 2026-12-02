@@ -148,6 +148,13 @@ as the working model once its rear flank is settled (V2.2b, or the pitch floor b
 | Loading clip | `Anim_Patient_Loading_Full_Sequence`, 3.2 s. Now played as a cue on admission, rails and straps only (the suspension dip would move the launcher); `Anim_Bed_Open_Load_Close` plays the same way on discharge. While it plays the visible muzzle stays within 0.01 m of the simulated one |
 | Slopes | Not judged: the carriage does not pitch with the ground in the sim, and cannot climb Castleward's only drivable ramp |
 
+**Provisional.** The V2.2 entry in the sim (`MEDESCISION_MODELS['v2.2']`) is lab-only and waits on Codex's definitive
+offsets. Codex's audit and my in-game measurements agree. At rest the launcher muzzle is 0.11 m up and 0.72 m
+forward of the pitch pivot (Y 1.49, Z 1.66), and the cable origin is 0.01 m down and 0.66 m forward. The entry
+launches and tethers from the cable origin; keeping the two apart is the next step, once the offsets are agreed. Its
+wheelbase (2.94) and pitch floor are gameplay decisions, taken only for the lab. V2.1's own table also changed: its
+release point now follows `patient_release_left` (the game's left, side −1.75), where it had been +1.75 (the right).
+
 **Aim clearance.** Ray tests from the elevation pivot along the barrel and round its edge, out to the head's tip,
 against the GLB's own meshes and proxies for both riders, every 2° of yaw and pitch. On V2.2 the head:
 
@@ -156,10 +163,19 @@ against the GLB's own meshes and proxies for both riders, every 2° of yaw and p
 - meets the loading rails below −16° to −4° between 128° and 138°;
 - needs about 0° at the 140° stop.
 
-It does not reach the patient above those pitches. Gemini proposed holding pitch at +12° or more beyond 110°, which
+It does not reach the patient above those pitches. The two sides were measured separately, every 2°, and match to
+within the 1° step; the floor uses the higher of the two at each yaw. Highest blocked pitch + 1°, by yaw:
+
+| Yaw | 74 | 78 | 82 | 86 | 90 | 94 | 98 | 102 | 106 | 110 | 114 | 118 | 122-126 | 128 | 130 | 132 | 134 | 136 | 138 | 140 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Floor (°), each side | −20 | −18 | −15 | −12 | −12 | −11 | −10 | −11 | −12 | −13 | −16 | −20 | −20 | −19 | −16 | −8 | −7 | −7 | −6 | −1 | Gemini proposed holding pitch at +12° or more beyond 110°, which
 would take most of the rear flank away. Instead the sim now has a measured smooth floor for V2.2 (`rearPitch`). The
 head lifts as it comes round rather than stopping. 9,809 poses at or above the floor were clear. V2.1 has no floor:
 its head only meets its own hull at −20°, at ±30° and ±140°.
+
+The floor is a proposal for a lab mode, not a gameplay limit. The full yaw range (±140°) is kept on both models.
+Crossing the rear flank, the head rises as fast as the floor does (up to 9° in one step between 130° and 132°). It
+lifts rather than stops, and that lift has not been smoothed.
 
 Not tested: open prongs on the launcher (the game opens them only on the flying head), the thrust extension, the open
 loading rail, and contacts within 0.5 m of the pivot (the breech sitting in its turntable).
