@@ -1095,7 +1095,7 @@ function dropListedFaces(baseFile, file) {
 // geometry: no new draw.
 const FACE_PLATE = Object.freeze({
   lists: 'tools/blender/characters/spellblade/face/face.json', axisZ: -0.02, centre: Object.freeze([0, 1.62, -0.02]),
-  plate: Object.freeze([0.1397, 0.5742]), mid: Object.freeze([0.21, 0.3887]), underOut: 1.33, void: Object.freeze([0.0044, 0.0052, 0.007]),
+  plate: Object.freeze([0.3179, 0.1685]), mid: Object.freeze([0.21, 0.3887]), underOut: 1.33, void: Object.freeze([0.0044, 0.0052, 0.007]),
   backing: Object.freeze({ radius: 0.125, step: 5, bands: Object.freeze([[95, [1.585, 1.62, 1.66, 1.71]], [62.5, [1.535, 1.56, 1.585]]]) }),
   rise: Object.freeze([Object.freeze([45, 60, 0.022]), Object.freeze([60, 66, 0.009])]),
   brow: Object.freeze({ top: 1.702, ref: Object.freeze([1.703, 1.708]), span: 60, step: 2.5, nasal: Object.freeze([-3, 13]), out: 0.0015,
