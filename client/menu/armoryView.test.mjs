@@ -71,15 +71,16 @@ test('Coreflagration is listed in the Armory, can be equipped, and carries its a
   assert.match(core.line, /burning stone/);
 });
 
-test('How to Play states Chivalry’s actual duration', () => {
-  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  assert.ok(html.includes(`cast together for ${ULTIMATES.chivalry.activeSec} seconds.`));
+// (the Chronicles manual no longer describes each Ultimate; the Armory's card is where Chivalry's length is stated)
+test('the Armory states Chivalry’s actual duration', () => {
+  const source = readFileSync(new URL('./armoryView.mjs', import.meta.url), 'utf8');
+  assert.ok(source.includes(`For ${ULTIMATES.chivalry.activeSec} seconds, Sprint, attack, Guard, Dash and cast together.`));
 });
 
-test('Shared Practice invites use the available Private Match route', () => {
+test('Shared Practice invites use the available Private Rooms route', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  assert.match(html, /Friends: open Private Match, enter this code under Join by Code, then choose Join\./);
-  assert.match(html, /<h2>PRIVATE MATCH<\/h2>/);
+  assert.match(html, /Friends: open Private Rooms, enter this code under Join by Code, then choose Join\./);
+  assert.match(html, /<h2>PRIVATE ROOMS<\/h2>/);
   assert.match(html, /OR JOIN BY CODE/);
 });
 
@@ -123,4 +124,15 @@ test('the longsword is the weapon and both Sword Techniques are equippable', () 
   const switched = armoryView('fireball', 'sunder', 'whirl_wind');
   assert.equal(switched.techniques.find((t) => t.id === 'whirl_wind').equipped, true);
   assert.equal(switched.techniques.find((t) => t.id === 'rigid_riposte').equipped, false);
+});
+
+
+test('equipment summaries cover all selectable equipment and stay compact',async()=>{
+  const {ARMORY_SUMMARIES}=await import('./armoryView.mjs');
+  const view=armoryView('fireball');
+  for(const item of [...view.techniques,...view.spells,...view.ultimates]){
+    assert.ok(ARMORY_SUMMARIES[item.id],item.id+' needs a compact summary');
+    assert.ok(ARMORY_SUMMARIES[item.id].length<=80,item.id+' exceeds 80 characters');
+    assert.ok(item.line&&item.facts,item.id+' retains full inspection details');
+  }
 });

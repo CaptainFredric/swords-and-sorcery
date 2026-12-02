@@ -118,6 +118,18 @@ export function disasterEarthImpactRecipe(rand=Math.random,{wave=false}={}){
     n('lowpass',300,.065,.62,.2*q,{at:.17,sweepTo:95}),
   ],.37,.13);
 }
+/** Gale's airborne terminal blast: compressed wind and a hollow shock boom,
+ * without the geological cracks reserved for an actual ground collision. */
+export function disasterAirImpactRecipe(rand=Math.random){
+  return recipe([
+    n('bandpass',1000*jitter(rand,.12),.002,.17,.39,{sweepTo:230,q:.92}),
+    n('lowpass',480,.008,.58,.32,{sweepTo:125}),
+    t('sine',120,48,.012,.39,.23),
+    n('highpass',2900*jitter(rand,.15),.004,.23,.13,{at:.055,sweepTo:700}),
+    n('bandpass',570,.025,.44,.18,{at:.12,sweepTo:230}),
+  ],.28,.09);
+}
+
 /** Infusion cast signature, differentiated before the main earth impact. */
 export function disasterInfusionChargeRecipe(element,rand=Math.random,{tier=1}={}){
   const full=Number(tier)>=2,m=full?1:.66;
@@ -150,6 +162,40 @@ export function disasterInfusionChargeRecipe(element,rand=Math.random,{tier=1}={
     default:return recipe([]);
   }
 }
+/** A sound for actually EARNING an infusion stage, not for simply
+ * starting the Ultimate. It uses each element's own timbre and stays quieter
+ * than a sword impact; Full is richer without doubling the volume. */
+export function disasterInfusionEarnedRecipe(element,rand=Math.random,{tier=1}={}){
+ const full=Number(tier)>=2,m=full?1:.68;
+ switch(element){
+  case 'fire':return recipe([
+   n('bandpass',1300*jitter(rand,.14),.005,.20,.18*m,{sweepTo:310}),
+   n('highpass',4900,.002,.11,.12*m,{at:.07,sweepTo:1600}),
+   t('triangle',185,105,.009,.28,.055*m),
+  ],.15);
+  case 'frost':return recipe([
+   n('highpass',5900,.005,.11,.15*m,{sweepTo:2450}),
+   ring(rand,full?1730:2020,{decay:full?.67:.41,gain:.10*m,partials:4,bright:1.15}),
+   n('bandpass',3250,.003,.09,.07*m,{at:.15,sweepTo:1450}),
+  ],.30);
+  case 'gale':return recipe([
+   n('bandpass',1700,.026,.35,.16*m,{sweepTo:430,q:.77}),
+   n('highpass',3700,.025,.23,.073*m,{sweepTo:1800}),
+   t('sine',220,87,.025,.26,.05*m),
+  ],.12);
+  case 'lightning':return recipe([
+   n('highpass',5800*jitter(rand,.14),.001,.09,.21*m,{sweepTo:2400}),
+   t('sawtooth',690,1750,.009,.16,.06*m),
+   n('bandpass',3300,.001,.065,.10*m,{at:.13,sweepTo:900}),
+  ],.18);
+  case 'steel':return recipe([
+   n('highpass',4400,.001,.045,.12*m,{sweepTo:1600}),
+   ring(rand,full?590:810,{decay:full?1:.62,gain:.11*m,partials:5,bright:.83}),
+   t('sine',95,55,.014,.30,.056*m),
+  ],.32);
+  default:return recipe([]);
+ }
+}
 /** Infusion impact signature: timbral identities distinct from base stone and from each other. */
 export function disasterInfusionImpactRecipe(element,rand=Math.random,{tier=1,wave=false}={}){
   const full=Number(tier)>=2,level=(full?1:.69)*(wave?.72:1);
@@ -177,18 +223,26 @@ export function disasterInfusionImpactRecipe(element,rand=Math.random,{tier=1,wa
       n('highpass',3400,.02,.43,.08*level,{at:.06,sweepTo:1100}),
     ],.13);
     case 'lightning':return recipe([
-      n('highpass',5700,.001,.085,.43*level,{sweepTo:1900}),
-      t('sawtooth',2300,440,.002,.22,.09*level),
-      n('bandpass',2800,.008,.26,.21*level,{at:.035,sweepTo:700,q:2}),
-      t('sine',94,44,.018,.39,.18*level,{at:.052}),
-    ],.29,.05);
+      // Immediate, unmistakable lightning crack at HALF and Full. Full has
+      // a longer low thunder body, but never doubles the direct strike.
+      n('highpass',6200*jitter(rand,.08),.001,.11,.39*level,{sweepTo:1400}),
+      n('bandpass',2900,.004,.22,.22*level,{at:.013,sweepTo:560,q:1.6}),
+      t('sawtooth',2400,420,.002,.17,.082*level),
+      t('sine',full?83:102,full?33:49,.016,full?.55:.29,.21*level,{at:.036}),
+      ...(full?[n('lowpass',440,.018,.46,.17*level,{at:.10,sweepTo:105})]:[]),
+    ],.30,.08);
     case 'steel':return recipe([
-      // A slow cavernous load-bearing groan, NOT a second fire explosion.
-      t('sine',67,28,.01,.92,.34*level),
-      n('lowpass',350,.03,.81,.21*level,{sweepTo:115}),
-      ring(rand,300,{decay:full?1.25:.8,gain:.15*level,partials:5,bright:.7}),
-      n('highpass',2700,.001,.055,.25*level),
-    ],.42,.15);
+      // Half Steel: a real anvil's sharp metal-on-metal strike, ringing
+      // above the original dense fracture. Full Steel strikes harder and
+      // sustains a longer overlapping second overtone. Ground impacts only
+      // (the soundscape does not play this recipe for midair eruptions).
+      n('highpass',4300*jitter(rand,.07),.001,.048,(full?.38:.26)*level),
+      ring(rand,full?780:940,{decay:full?1.32:.72,gain:(full?.28:.20)*level,partials:7,bright:1.18}),
+      ring(rand,full?370:455,{decay:full?1.45:.88,gain:(full?.22:.15)*level,partials:5,bright:.78}),
+      t('sine',71,30,.006,.53,.24*level),
+      n('lowpass',350,.012,.48,.13*level,{sweepTo:110}),
+      ...(full?[n('highpass',2900,.001,.08,.14*level,{at:.045})]:[]),
+    ],.39,.12);
     default:return recipe([]);
   }
 }
@@ -202,33 +256,37 @@ export function disasterFieldPulseRecipe(rand=Math.random,{strength=1}={}){
   ],.17);
 }
 /** Low-density, distinct ambient accents, never replay an entire blast. */
+/** Quiet, continuous field bed; no independent timers or infinite sources.
+ * The soundscape renews this every .86 seconds while the authoritative field
+ * exists. Held noise layers overlap, soften and fade with fieldStrength. */
 export function disasterInfusionFieldRecipe(element,rand=Math.random,{tier=1,strength=1}={}){
-  const s=clamp(strength)*(Number(tier)>=2?1:.62);
+  const s=clamp(strength)*(Number(tier)>=2?1:.65);
   switch(element){
     case 'fire':return recipe([
-      n('bandpass',2500*jitter(rand,.2),.004,.075,.11*s,{at:.035}),
-      n('lowpass',350,.02,.26,.06*s,{sweepTo:210}),
-      n('highpass',4300,.001,.025,.05*s,{at:.18}),
-    ],.12);
+      n('bandpass',1520*jitter(rand,.11),.05,.25,.085*s,{hold:.61,sweepTo:580,q:.78}),
+      n('lowpass',480,.06,.28,.045*s,{hold:.62,sweepTo:290}),
+      n('highpass',3900*jitter(rand,.16),.001,.044,.050*s,{at:.12}),
+      n('highpass',4900*jitter(rand,.2),.001,.028,.034*s,{at:.56}),
+    ],.11);
     case 'frost':return recipe([
-      n('highpass',4600,.025,.23,.055*s,{sweepTo:3200}),
-      ring(rand,1850*jitter(rand,.14),{decay:.3,gain:.028*s,partials:3}),
-      n('highpass',5900,.001,.03,.065*s,{at:.16}),
-    ],.24);
-    case 'gale':{
-      const wind=galeStreamRecipe(rand,{seconds:.42,weight:.2+.6*s});
-      return {...wind,layers:wind.layers.map(layer=>({...layer,gain:layer.gain*s}))};
-    }
+      n('highpass',3850*jitter(rand,.09),.09,.25,.050*s,{hold:.63,sweepTo:2500}),
+      ring(rand,1850*jitter(rand,.08),{decay:.27,gain:.030*s,partials:3}),
+      n('highpass',6200,.001,.048,.057*s,{at:.52}),
+    ],.21);
+    case 'gale':return recipe([
+      n('bandpass',920*jitter(rand,.09),.08,.25,.10*s,{hold:.64,sweepTo:1370,q:.65}),
+      n('highpass',2650,.08,.25,.034*s,{hold:.56,sweepTo:1400}),
+    ],.11);
     case 'lightning':return recipe([
-      n('highpass',5100,.001,.035,.12*s),
-      n('bandpass',2700,.01,.13,.073*s,{at:.095,q:2.2,sweepTo:1150}),
-      t('sawtooth',680,330,.002,.085,.025*s,{at:.11}),
-    ],.13);
+      n('highpass',5200*jitter(rand,.12),.025,.16,.056*s,{hold:.64,sweepTo:2400}),
+      n('bandpass',3100,.003,.09,.077*s,{at:.08,q:1.8,sweepTo:900}),
+      t('sawtooth',770,320,.002,.085,.024*s,{at:.49}),
+    ],.14);
     case 'steel':return recipe([
-      t('sine',64,42,.04,.45,.12*s),
-      n('lowpass',240,.03,.33,.055*s,{sweepTo:105}),
-      ring(rand,225,{decay:.39,gain:.028*s,partials:2,bright:.5}),
-    ],.18);
+      t('sine',64,42,.07,.25,.050*s,{hold:.64}),
+      n('lowpass',240,.05,.24,.033*s,{hold:.65,sweepTo:105}),
+      ring(rand,325,{decay:.31,gain:.017*s,partials:2,bright:.5}),
+    ],.15);
     default:return recipe([]);
   }
 }

@@ -3,6 +3,7 @@ import {soFistOperator,soFistEntry} from '../../shared/sim/soFistication.mjs';
 import {flightMountReach,ramMountReach,ballistaMountReach} from '../../shared/src/siegeMountReach.mjs';
 import {soFistTiming} from '../../shared/sim/soFistGeometry.mjs';
 import {BI_BYE_WEAPONS} from '../../shared/sim/biByeWeapons.mjs';
+import {FLIGHT_REPEATER} from '../../shared/src/flightRepeaterAim.mjs';
 import { biByeCondition } from '../../shared/sim/biByeComponents.mjs';
 import { PreparedSpellSelector, preparedSpellView } from './preparedSpellSelector.mjs';
 import { MOVEMENT } from '../../shared/src/movement.mjs';
@@ -14,9 +15,11 @@ import { screenTurn } from '../ui/screenTurn.mjs';
 import { ICONS, iconSvg } from '../ui/icons.mjs';
 import { ultimateView } from '../ui/ultimateView.mjs';
 import { siegeSkillControlLabel } from '../ui/siegeSkillView.mjs';
+import { SIEGE_SKILLS } from '../../shared/sim/siegeSkills.mjs';
 import { biByeModeButton, biByeSkillIcon, biByeCombatView, biByeSweepCooldownView } from '../ui/biByeControlView.mjs';
 import { practiceOverride } from '../../shared/src/practiceRecast.mjs';
 import { loadTouchLayout, applyLayoutItem, clearLayoutItem, mountedTouchLayout, layoutForMode, clearTouchButtonOverlap } from './touchLayout.mjs';
+import { dragOonTouchControlsView } from '../ui/dragOonHudView.mjs';
 import { touchMotionIndicator, TOUCH_MOTION_LABELS } from './touchMotionIndicator.mjs';
 import { VALKYRIE_RITUAL_POINTS,VALKYRIE_RITUAL_PATH,
   buildValkyrieRitualGeometry,ritualStartNear,createValkyrieRitual,
@@ -41,6 +44,11 @@ const aimDragAction=(action,flight,disaster=false,ram=false)=>
   (action==='ultimate'&&!flight&&disaster);
 // a quick tap must stay pressed for at least two input sends (50 ms apart) to reach the server
 const JUMP_LATCH_MS = 150;
+// Tap for a discrete rotor Hop; sustained Jump, without an initial Hop,
+// drives continuous powered ascent. A release during the tap window is the
+// ONLY ordinary Jump gesture that sends flightHop.
+const FLIGHT_TAP_MS = 170;
+const FLIGHT_LOOK_DRAG_PX = 14;
 
 const BUTTONS = [
   { action: 'attack', label: 'ATTACK' },
@@ -72,6 +80,16 @@ const BUTTONS = [
   { action: 'flightLower', label: 'LOWER', icon: 'lower' },
 ];
 
+const PERSISTENT_TOUCH_ACTIONS = new Set(['pause', 'scores', 'practiceTools']);
+const ROLE_CONTROL_VISIBILITY = {
+  onFoot: new Set(['attack', 'guard', 'dash', 'jump', 'crouch', 'sprint', 'spell', 'ultimate', 'technique', 'gauntlet', 'siegeView']),
+  dragOp: new Set(['attack', 'guard', 'jump', 'crouch', 'siegeSkill', 'ultimate', 'interact', 'siegeView']),
+  dragPax: new Set(['spell', 'ultimate', 'interact', 'siegeView']),
+  ballista: new Set(['attack', 'guard', 'jump', 'crouch', 'sprint', 'dash', 'ultimate', 'siegeSkill', 'siegeSweep', 'interact', 'siegeView']),
+  ram: new Set(['attack', 'guard', 'jump', 'crouch', 'sprint', 'dash', 'ultimate', 'ramFlick', 'siegeSkill', 'interact', 'siegeView']),
+  flight: new Set(['attack', 'guard', 'jump', 'crouch', 'sprint', 'dash', 'ultimate', 'siegeSkill', 'siegeWeapon', 'interact', 'siegeView']),
+};
+
 const svg = (icon) => iconSvg(icon);
 
 // where a finger is in the game's own frame (the game may be lying sideways on a screen that stays upright)
@@ -89,16 +107,23 @@ function gamePoint(event, layer) {
 export class TouchControls {
   constructor(root, input) {
     this.input = input;
+    this.socket = input?.socket ?? null;
     this.active = false;
+    this.dragLeapHeld = false;
+    this.dragOpMounted = false;
+    this.dragPaxMounted = false;
+    this.dragMounted = false;
+    this.dragPaxSpellEligible = false;
     this.stick = null;
     this.look = null;
     this.deniedButtons = new Set();
     this.held = new Map();   // pointerId -> action for held buttons
-    // Bolt stays held by the original finger; crossing into Jump fires one
-    // independent Hop without transferring or releasing the repeater pointer.
-    this.boltJumpTriggered = new Set();
+    // Bolt owns its original finger until release; passing over another
+    // button must never issue an unrequested Hop while firing.
     this.stickState = { forward: 0, right: 0, sprint: false };
     this.stickSprintRequested = false;
+    this.techniqueGesture=null;
+    this.techniqueTapReleases=new Set();
     this.sprintLatched = false;this.chargeHeld=false;
     this.valkyrieTouchLatched = new Map();
     this.ritual=null;
@@ -114,6 +139,9 @@ export class TouchControls {
     this.flightLowerSources = new Set();
     this.flightRailPointer = null;
     this.jumpHeld = false;
+    this.flightJumpDownAt = null;
+    this.flightJumpDragged = false;
+    this.flightJumpOrigin = null;
     this.jumpUntil = 0;
     this.ramLowerHeld = false;
     // Raise/Lower fingers tilt their front by default. An outward swipe
@@ -129,6 +157,10 @@ export class TouchControls {
         <svg class="touch-stick-shell" viewBox="0 0 112 162" preserveAspectRatio="none" aria-hidden="true">
           <path class="touch-cavity-normal" d="M24 60V16Q24 2 38 2H74Q88 2 88 16V60A56 56 0 1 1 24 60Z"/>
           <path class="touch-cavity-reverse" d="M24 60V16Q24 2 38 2H74Q88 2 88 16V60A56 56 0 0 1 88 152V196Q88 210 74 210H38Q24 210 24 196V152A56 56 0 0 1 24 60Z"/>
+          <g class="touch-rupture-cracks">
+            <path d="M51 6l-8 17 8 9-11 14 7 12M68 8l-9 16 8 13-10 17M29 34l14 9M84 27l-16 11"/>
+          </g>
+          <path class="touch-rupture-boundary" d="M24 60l13-5 11 6 11-7 11 5 18-5"/>
         </svg>
         <div class="touch-stick-knob"></div>
         <div class="touch-motion-guide" data-motion="idle" aria-hidden="true">
@@ -147,9 +179,10 @@ export class TouchControls {
       </div>
       ${BUTTONS.map(({ action, label, icon = action, cooldown }) => `
         <div class="touch-btn touch-${action}" data-action="${action}" role="button" aria-label="${label}">
-          <div class="touch-face">${svg(icon)}<span>${label}</span>${action === 'dash' ? '<small class="touch-status"></small>' : ''}${(cooldown||['attack','ramFlick','siegeSkill','siegeSweep'].includes(action)) ? '<i class="touch-cooldown"></i><b class="touch-timer"></b>' : ''}</div>
+          <div class="touch-face">${svg(icon)}<span>${label}</span>${action === 'siegeWeapon' ? '<b class="touch-bolt-ammo" aria-hidden="true"></b>' : ''}${action === 'dash' ? '<small class="touch-status"></small>' : ''}${(cooldown||['attack','guard','jump','crouch','ramFlick','siegeSkill','siegeSweep','interact','ultimate'].includes(action)) ? '<i class="touch-cooldown"></i><b class="touch-timer"></b>' : ''}</div>
         </div>`).join('')}`;
     root.append(this.layer);
+    // Ammo badge lives inside the Bolt face (including custom layouts).
     // A read-only, full-layer ink overlay connects the ACTUAL four Flight
     // buttons. It never becomes a fifth movable control or intercepts taps.
     // The original Jump finger is captured by the existing touch layer.
@@ -220,6 +253,7 @@ export class TouchControls {
     this.motionGuide = this.layer.querySelector('.touch-motion-guide');
     this.motionLabel = this.layer.querySelector('.touch-motion-label');
     this.buttons = Object.fromEntries(BUTTONS.map(({ action }) => [action, this.layer.querySelector(`[data-action="${action}"]`)]));
+    this.boltAmmoPill=this.buttons.siegeWeapon.querySelector('.touch-bolt-ammo');
     this.cooldowns = BUTTONS.filter((button) => button.cooldown).map(({ action, cooldown }) => ({
       element: this.buttons[action],
       timer: this.buttons[action].querySelector('.touch-timer'),
@@ -236,6 +270,7 @@ export class TouchControls {
     if (this.buttons.flightRise) this.buttons.flightRise.hidden = true;
     if (this.buttons.flightLower) this.buttons.flightLower.hidden = true;
     this.applyLayout(this.layouts);
+    this.gauntletShown = false;
 
     this.layer.addEventListener('pointerdown', this.#down);
     this.layer.addEventListener('pointermove', this.#move);
@@ -245,16 +280,17 @@ export class TouchControls {
     this.layer.addEventListener('contextmenu', (event) => event.preventDefault());
     // Embedded mobile browsers may fail pointer capture when a drag crosses an overlay
     // or browser chrome. Recover movement/end events delivered outside the touch layer.
+    const insideLayer = target => Boolean(target && typeof Node !== 'undefined' && target instanceof Node && this.layer.contains?.(target));
     this.onWindowStickMove = (event) => {
-      if (this.stick?.id === event.pointerId && !this.layer.contains?.(event.target)) this.#moveStick(event);
-      if (this.flightRailPointer === event.pointerId && !this.layer.contains?.(event.target)) this.#moveFlightRail(event);
+      if (this.stick?.id === event.pointerId && !insideLayer(event.target)) this.#moveStick(event);
+      if (this.flightRailPointer === event.pointerId && !insideLayer(event.target)) this.#moveFlightRail(event);
       if ((this.held.has(event.pointerId)||this.ritual?.pointerId===event.pointerId)
-        && !this.layer.contains?.(event.target)) this.#move(event);
+        && !insideLayer(event.target)) this.#move(event);
     };
     this.onWindowStickEnd = (event) => {
       if ((this.stick?.id === event.pointerId || this.flightRailPointer === event.pointerId ||
         this.held.has(event.pointerId)||this.ritual?.pointerId===event.pointerId)
-        && !this.layer.contains?.(event.target)) this.#up(event);
+        && !insideLayer(event.target)) this.#up(event);
     };
     window.addEventListener('pointermove', this.onWindowStickMove, { capture: true });
     window.addEventListener('pointerup', this.onWindowStickEnd, { capture: true });
@@ -303,7 +339,7 @@ export class TouchControls {
 
   applyLayout(layouts = this.layouts) {
     this.layouts = layouts;
-    const mode = this.previewMode ?? (this.flightMounted ? 'flight' : this.ramMounted ? 'ram':
+    const mode = this.previewMode ?? (this.dragMounted ? 'dragOon' : this.flightMounted ? 'flight' : this.ramMounted ? 'ram':
       this.ballistaMounted ? 'ballista' : 'onFoot');
     const layout = layoutForMode(layouts,mode)??(this.mounted?
       mountedTouchLayout(layouts.onFoot,layouts.handedness):layouts.onFoot);
@@ -331,7 +367,9 @@ export class TouchControls {
   #clearMountedSteelSkillOverlap() {
     const steel=this.buttons.spell,prime=this.buttons.siegeSkill;
     if(!steel||!prime)return;
-    if(!this.active||!this.mountedSteelEligible||!this.mounted||
+    // Never relocate a button while a finger is interacting with touch controls.
+    if(this.held.size>0||this.stick||this.look)return;
+    if(!this.active||!this.mountedSteelEligible||!this.mounted||this.dragMounted||
        this.layer.classList.contains('touch-layout-editing')||this.previewMode){
       steel.style.translate='';return;
     }
@@ -379,22 +417,34 @@ export class TouchControls {
   // Keep the killfeed BELOW their real interactive rectangles even after a
   // player customizes or mirrors the layout; objective placement is separate.
   #syncMobileFeedLane() {
-    const feed=globalThis.document?.querySelector?.('#kill-feed');
-    if(!feed?.style?.setProperty||!this.active||this.previewMode)return;
+    const doc = globalThis.document;
+    const feed=doc?.querySelector?.('#kill-feed');
+    const hudEl = doc?.querySelector?.('#hud');
+    if(!this.active||this.previewMode)return;
     const width=this.layer.clientWidth;
-    let top=width<=540?142:width<=700?68:72;
-    for(const action of ['siegeView','interact']){
-      const btn=this.buttons[action];
-      if(!btn||btn.hidden||globalThis.getComputedStyle?.(btn)?.display==='none')continue;
-      // Ballista intentionally keeps VIEW near the BOTH firing row. That
-      // button is already BELOW the feed and must not force kill messages
-      // onto the Attack button. Only controls intersecting the feed's
-      // upper lane reserve additional vertical space.
-      if(Number.isFinite(btn.offsetTop)&&Number.isFinite(btn.offsetHeight)&&
-         btn.offsetTop<top+Math.min(100,this.layer.clientHeight*.26))
-        top=Math.max(top,btn.offsetTop+btn.offsetHeight+9);
+    const ballista=this.layer.classList.contains('touch-ballista');
+    let top=ballista?52:(width<=540?142:width<=700?68:72);
+    let topLeftRight = 0;
+    for (const [action, btn] of Object.entries(this.buttons)) {
+      if (!btn || btn.hidden || globalThis.getComputedStyle?.(btn)?.display === 'none') continue;
+      const bTop = btn.offsetTop;
+      const bLeft = btn.offsetLeft;
+      const bW = btn.offsetWidth;
+      const bH = btn.offsetHeight;
+      if (action !== 'practiceTools' && Number.isFinite(bTop) && Number.isFinite(bLeft) && Number.isFinite(bW) && bTop < 64 && bLeft < 180) {
+        topLeftRight = Math.max(topLeftRight, bLeft + bW);
+      }
+      if (feed?.style?.setProperty && ['siegeView', 'interact', 'deploy', 'siegeWeapon'].includes(action) &&
+          Number.isFinite(bTop) && Number.isFinite(bH) &&
+          bTop < top + Math.min(100, this.layer.clientHeight * .26)) {
+        top = Math.max(top, bTop + bH + 8);
+      }
     }
-    feed.style.setProperty('--mobile-feed-top',Math.ceil(top)+'px');
+    if (feed?.style?.setProperty) feed.style.setProperty('--mobile-feed-top', Math.ceil(top) + 'px');
+    if (hudEl?.style?.setProperty) {
+      const clearance = Math.max(104, topLeftRight > 0 ? Math.ceil(topLeftRight + 10) : 104);
+      hudEl.style.setProperty('--touch-health-left', clearance + 'px');
+    }
   }
 
   setCustomOpacity(opacity) {
@@ -403,24 +453,41 @@ export class TouchControls {
 
   previewEditMode(mode) {
     this.previewMode = mode;
-    const activeMode=mode??(this.flightMounted?'flight':this.ramMounted?'ram':
+    const activeMode=mode??(this.dragMounted?'dragOon':this.flightMounted?'flight':this.ramMounted?'ram':
       this.ballistaMounted?'ballista':'onFoot');
-    const flight=activeMode==='flight',ram=activeMode==='ram',
-      ballista=activeMode==='ballista',mounted=flight||ram||ballista;
+    const dragOon=activeMode==='dragOon',flight=activeMode==='flight',ram=activeMode==='ram',
+      ballista=activeMode==='ballista',mounted=flight||ram||ballista||dragOon;
+    this.layer.classList.toggle('touch-dragoon',dragOon);
+    this.layer.classList.toggle('touch-dragoon-operator',dragOon);
+    this.layer.classList.toggle('touch-dragoon-passenger',false);
     this.layer.classList.toggle('touch-flight',flight);
     this.layer.classList.toggle('touch-ram',ram);
     this.layer.classList.toggle('touch-ballista',ballista);
     this.layer.classList.toggle('touch-mounted',mounted);
+    if (this.stickBase) this.stickBase.hidden = false;
     // Give each editor page its real mounted controls regardless of the
     // current player state. None of these preview presses reach gameplay.
     if(mode){
-      const visible=flight?['attack','guard','dash','jump','ultimate','siegeSkill','siegeWeapon','spell','interact','siegeView','pause','scores','practiceTools']:
-        ram?['attack','ramFlick','jump','crouch','siegeSkill','spell','interact','siegeView','pause','scores','practiceTools']:
+      const visible=dragOon?['attack','guard','jump','crouch','siegeSkill','ultimate','spell','interact','siegeView','pause','scores','practiceTools']:
+        flight?['attack','guard','dash','jump','ultimate','siegeSkill','siegeWeapon','spell','interact','siegeView','pause','scores','practiceTools']:
+        ram?['attack','ramFlick','dash','jump','crouch','siegeSkill','spell','interact','siegeView','pause','scores','practiceTools']:
         ballista?['attack','siegeSkill','siegeSweep','siegeWeapon','siegeBoth','deploy','spell','interact','siegeView','pause','scores','practiceTools']:
         ['attack','guard','dash','jump','spell','ultimate','technique','crouch','gauntlet','interact','siegeView','pause','scores','practiceTools'];
       for(const [action,button]of Object.entries(this.buttons))
         button.hidden=!visible.includes(action);
+      if (dragOon) {
+        for (const [act, iconName] of [['attack', 'desolationSpray'], ['guard', 'steamTheTeam'], ['jump', 'fuelsTheLimit'], ['crouch', 'campFire'], ['ultimate', 'riteOfAscension']]) {
+          const btn = this.buttons[act];
+          const svgEl = btn?.querySelector?.('svg');
+          if (btn && svgEl && ICONS[iconName] && btn.dataset.icon !== iconName) {
+            svgEl.innerHTML = ICONS[iconName];
+            btn.dataset.icon = iconName;
+          }
+        }
+      }
       this.layer.classList.toggle('mounted-steel-available',mounted);
+    } else {
+      this.#applyRoleVisibility(activeMode);
     }
     this.valkyrieStencil.hidden=activeMode!=='flight';
     this.valkyrieStencil.classList.toggle('preview',Boolean(mode)&&flight);
@@ -467,7 +534,6 @@ export class TouchControls {
     }
     for (const [pointerId, action] of this.held) this.#release(action, pointerId, true);
     this.held.clear();
-    this.boltJumpTriggered.clear();
     this.buttons.jump?.classList.remove('pressed');
     this.#resetFlightRail();
     this.flightRiseSources.clear();
@@ -490,8 +556,19 @@ export class TouchControls {
     this.crouchLatched = false;
     this.flightCrouchHeld = false;
     this.crouchTap = null;
+    if(this.techniqueGesture?.timer)clearTimeout(this.techniqueGesture.timer);
+    this.techniqueGesture=null;
+    for(const id of this.techniqueTapReleases)this.input.technique(false,`touch:${id}`);
+    this.techniqueTapReleases.clear();
     this.viewGesture = null;
     this.jumpHeld = false;
+    if (this.dragLeapHeld) {
+      this.dragLeapHeld = false;
+      (this.socket ?? this.input?.socket)?.send?.({ type: 'dragOonLeap', down: false });
+    }
+    this.flightJumpDownAt = null;
+    this.flightJumpDragged = false;
+    this.flightJumpOrigin = null;
     this.jumpUntil = 0;
     this.ramLowerHeld = false;
     this.ramTiltGestures.clear();
@@ -511,22 +588,29 @@ export class TouchControls {
     const pitchDown=[...this.ramTiltGestures.values()].some(g=>g.action==='crouch'&&!g.lift);
     const raise=[...this.ramTiltGestures.values()].some(g=>g.action==='jump'&&g.lift);
     const lower=[...this.ramTiltGestures.values()].some(g=>g.action==='crouch'&&g.lift);
+    // Only an actual quick RELEASE fires Hop. A still-held Jump rises
+    // continuously after the short intent threshold; it never first Hops.
+    const ritualJump=Boolean(this.ritual?.startedOnJump&&!this.ritual.completed&&
+      this.ritual.index===0&&this.ritual.segmentProgress<.08);
+    const heldFlightJump=Boolean(this.flightMounted&&this.flightJumpDownAt!=null&&
+      (this.jumpHeld||ritualJump)&&performance.now()-this.flightJumpDownAt>=FLIGHT_TAP_MS);
     const result = {
-      forward: moveAllowed ? this.stickState.forward : 0,
-      right: moveAllowed ? this.stickState.right : 0,
-      jump: this.ramMounted?false:
-        this.jumpHeld || (!this.inspectionFlight && !this.flightMounted && performance.now() < this.jumpUntil),
-      flightRise: Boolean(this.flightMounted && this.flightRiseHeld),
-      flightLower: Boolean(this.flightMounted && this.flightLowerHeld),
+      forward: (moveAllowed && !this.dragPaxMounted) ? this.stickState.forward : 0,
+      right: (moveAllowed && !this.dragPaxMounted) ? this.stickState.right : 0,
+      jump: this.ramMounted || this.dragPaxMounted ? false :
+        this.dragOpMounted ? Boolean(this.jumpHeld) :
+        !this.flightMounted&&(this.jumpHeld || (!this.inspectionFlight && performance.now() < this.jumpUntil)),
+      flightRise: Boolean(this.flightMounted&&(this.flightRiseHeld||heldFlightJump)),
+      flightLower: Boolean(this.flightMounted&&this.flightLowerHeld&&!heldFlightJump),
       ramRaise: Boolean(this.ramMounted && raise),
       ramLower: Boolean(this.ramMounted && lower),
       ramPitchUp: Boolean(this.ramMounted && pitchUp),
       ramPitchDown: Boolean(this.ramMounted && pitchDown),
-      sprint: this.flightMounted ? false : this.ramMounted
+      sprint: this.flightMounted || this.dragMounted ? false : this.ramMounted
         ? Boolean(this.chargeHeld || (moveAllowed && this.stickState.sprint))
         : Boolean(moveAllowed && (this.stickState.sprint || this.#gateHeld('sprint', this.sprintLatched && moving, 'touch-latch', false))),
       crouch: this.inspectionFlight ? Boolean(this.flightCrouchHeld) :
-        this.flightMounted ? false : this.ramMounted?false:
+        this.flightMounted || this.dragMounted || this.ramMounted ? false :
         Boolean(this.crouchLatched),
     };
     this.#showTouchDebug(result);
@@ -562,7 +646,10 @@ export class TouchControls {
     // the player edits Ballista, Ram, Flight or on-foot controls.
     if (this.layer.classList.contains('touch-layout-editing')) return;
     if (this.inspectionFlight) return;
-    if (!local) return;
+    if (!local) {
+      this.#clearMountedRoles();
+      return;
+    }
     // The real equipped infusion is already in the latest snapshot before
     // the held Ultimate acknowledgment arrives. Use it to grant immediate
     // thumb-look during a legitimate Full Lightning press, not just Gale+Lightning.
@@ -571,6 +658,12 @@ export class TouchControls {
       (local.ultimateState?.preparedTiers?.lightning ??
         local.practiceOneHit?.stages?.lightning ??
         local.oneHitInfusions?.lightning)===2);
+    this.fullGaleEquipped=Boolean(local.alive &&
+      local.ultimate==='one_hit_of_wonders' &&
+      (local.ultimateState?.preparedTiers?.gale ??
+        local.practiceOneHit?.stages?.gale ??
+        local.oneHitInfusions?.gale)===2);
+    this.stickBase.classList.toggle('rupture-blocked',Boolean(local.tornGround));
     this.galeAvailable = local.spell === 'gale' && (practice || (local.spellReadyAt ?? 0) <= serverNow || local.castingSpell === 'gale');
     this.prepared = preparedSpellView(local, serverNow);
     this.input.updatePreparedSpells(local, serverNow);
@@ -580,21 +673,29 @@ export class TouchControls {
     const bl = snapshot?.bibyeBallista;
     const fb = snapshot?.fightFlight;
     const rb = snapshot?.soFistication;
+    const dragOp = Boolean(local.alive && local.operatingDragOonId);
+    const dragPax = Boolean(local.alive && !dragOp && local.aboardDragOonId);
+    const drag = dragOp || dragPax;
+    const db = (drag ? (snapshot?.machines?.find(m => m?.id === (local.operatingDragOonId || local.aboardDragOonId))) : null)
+      || snapshot?.dragOon || snapshot?.machines?.find(m => m?.kind === 'dragoon' && m.health > 0 && !m.retired);
     const ram = Boolean(local.alive && local.operatingRamId);
     const flight = Boolean(local.alive && local.operatingFightFlightId);
-    const mounted = Boolean(local.alive && (local.operatingBallistaId || local.operatingRamId || local.operatingFightFlightId));
+    const mounted = Boolean(local.alive && (local.operatingBallistaId || local.operatingRamId || local.operatingFightFlightId || drag));
     this.buttons.technique.hidden=mounted;
     const label=this.buttons.technique.querySelector('span');
     if(label)label.textContent=local.technique==='whirl_wind'?'WHIRL':'RIPOSTE';
-    const machine = flight ? fb : ram ? rb : bl;
+    const machine = drag ? db : flight ? fb : ram ? rb : bl;
     const machineAlive = Boolean(machine && (machine.health ?? 0) > 0 && machine.mode !== 'DESTROYED' && !machine.retired);
     const hasBaseSteel = local.spell === 'steel';
     const hasPreparedSteel = Boolean(this.prepared?.visible && this.prepared.spells?.some((s) => s.id === 'steel'));
-    const canMountedSteel = Boolean(mounted && machineAlive && (hasBaseSteel || hasPreparedSteel));
+    const canMountedSteel = Boolean(mounted && !drag && machineAlive && (hasBaseSteel || hasPreparedSteel));
     this.layer.classList.toggle('mounted-steel-available', canMountedSteel);
     this.mountedSteelEligible = canMountedSteel;
 
-    if (mounted) {
+    if (drag && db) {
+      // DRAG-OON manages its own role-specific spell, cooldown and steel ward state.
+      this.buttons.spell?.classList.remove('fist', 'frost', 'gale', 'steel', 'coreflagration', 'steel-ward-active');
+    } else if (mounted) {
       if (canMountedSteel) {
         this.buttons.spell.hidden = false;
         this.buttons.spell.classList.remove('fist', 'frost', 'gale', 'coreflagration');
@@ -656,6 +757,7 @@ export class TouchControls {
     // the Practice Yard: the real cooldown shown, and a mark while the button works anyway
     this.buttons.spell?.classList.toggle('practice', practiceOverride(local, 'spell', serverNow, practice));
     this.buttons.dash?.classList.toggle('practice', practiceOverride(local, 'dash', serverNow, practice));
+    this.buttons.technique?.classList.toggle('practice', !local.swordTechnique&&practiceOverride(local,'technique',serverNow,practice));
     for (const { element, timer, key, seconds } of this.cooldowns) {
       if (this.flightMounted && element === this.buttons.dash) {
         element.classList.remove('cooling');
@@ -675,19 +777,29 @@ export class TouchControls {
       timer.textContent = ready ? '' : remaining.toFixed(remaining < 1 ? 1 : 0);
     }
     this.buttons.sprint.classList.toggle('sprinting', Boolean(local.sprinting));
-    this.buttons.crouch?.classList.toggle('crouched', Boolean(local.crouched));
+    this.buttons.crouch?.classList.toggle('crouched', !drag && Boolean(local.crouched));
     // its word says what it is doing: CROUCH to go down, DOWN while it holds the knight low
-    const crouchWord = this.crouchLatched ? 'DOWN' : 'CROUCH';
-    const crouchLabel = this.buttons.crouch?.querySelector('span');
-    if (crouchLabel && crouchLabel.textContent !== crouchWord) crouchLabel.textContent = crouchWord;
-    this.buttons.guard.classList.toggle('drained', (local.guardStamina ?? 100) < 1);
-    this.#showUltimate(local, serverNow, practice);
+    if (!drag) {
+      const crouchWord = this.crouchLatched ? 'DOWN' : 'CROUCH';
+      const crouchLabel = this.buttons.crouch?.querySelector('span');
+      if (crouchLabel && crouchLabel.textContent !== crouchWord) crouchLabel.textContent = crouchWord;
+    }
+    this.buttons.guard.classList.toggle('drained', !drag && (local.guardStamina ?? 100) < 1);
+    if (!drag) this.#showUltimate(local, serverNow, practice);
 
     // Ballista touch controls (Mount / Dismount / Deploy / Pack)
     if (this.buttons.interact || this.buttons.deploy) {
       const bl = snapshot?.bibyeBallista;
       const bx = bl?.position?.x ?? bl?.x;
       const bz = bl?.position?.z ?? bl?.z;
+      const dragOp=Boolean(local.alive&&local.operatingDragOonId),
+        dragPax=Boolean(local.alive&&!dragOp&&local.aboardDragOonId),
+        drag=dragOp||dragPax,
+        db=(drag?(snapshot?.machines?.find(m=>m?.id===(local.operatingDragOonId||local.aboardDragOonId))):null)||
+          snapshot?.dragOon||snapshot?.machines?.find(m=>m?.kind==='dragoon'&&m.health>0&&!m.retired);
+      const nearDragOon=Boolean(local.alive&&!drag&&db&&db.health>0&&!db.retired&&
+        !db.campFire?.sealed&&(!db.team||db.team===local.team)&&
+        Math.hypot((db.x??0)-local.position.x,(db.z??0)-local.position.z)<=5.2);
       const ram=Boolean(local.alive&&local.operatingRamId),flight=Boolean(local.alive&&local.operatingFightFlightId),
         ballista=Boolean(local.alive&&local.operatingBallistaId),
         fb=snapshot?.fightFlight,rb=snapshot?.soFistication,station=rb?soFistOperator(rb):null;
@@ -701,13 +813,15 @@ export class TouchControls {
       const nearRam=Boolean(local.alive&&rb&&rb.health>0&&!rb.retired&&
         !rb.operatorId&&(!rb.team||rb.team===local.team)&&
         ramMountReach(local,rb,soFistEntry(rb),station));
-      const mounted = Boolean(local.alive && (local.operatingBallistaId||local.operatingRamId||local.operatingFightFlightId));
+      const mounted = Boolean(local.alive && (local.operatingBallistaId||local.operatingRamId||local.operatingFightFlightId||drag));
       const layoutChanged=this.mounted!==mounted||this.flightMounted!==flight||
-        this.ramMounted!==ram||this.ballistaMounted!==ballista;
-      if(this.ramMounted!==undefined&&this.ramMounted!==ram||this.flightMounted!==flight)this.reset();
+        this.ramMounted!==ram||this.ballistaMounted!==ballista||this.dragMounted!==drag||
+        this.dragOpMounted!==dragOp||this.dragPaxMounted!==dragPax;
+      if((this.ramMounted!==undefined&&this.ramMounted!==ram)||this.flightMounted!==flight||
+        this.dragMounted!==drag||(drag&&this.dragOpMounted!==dragOp))this.reset();
       if(!local.alive && (this.valkyrieTouchLatched.size > 0 || this.held.size > 0)) this.reset();
       this.ramMounted=ram;this.ballistaMounted=ballista;
-      this.flightMounted=flight;this.mounted=mounted;
+      this.flightMounted=flight;this.dragMounted=drag;this.dragOpMounted=dragOp;this.dragPaxMounted=dragPax;this.mounted=mounted;
       const reverseAvailable=Boolean(ram&&rb?.reverseChargeAvailable);
       if(this.ramReverseAvailable!==reverseAvailable){
         this.ramReverseAvailable=reverseAvailable;
@@ -729,6 +843,13 @@ export class TouchControls {
       }
       this.layer.classList.toggle('touch-ballista',ballista);
       this.layer.classList.toggle('touch-flight',flight);
+      this.layer.classList.toggle('touch-dragoon',drag);
+      this.layer.classList.toggle('touch-dragoon-operator',dragOp);
+      this.layer.classList.toggle('touch-dragoon-passenger',dragPax);
+      this.layer.classList.toggle('touch-mounted', mounted);
+      // Sweep is a Ballista-only action. Never leave its touch target in the
+      // Flight corner, including on first mount or after editing layouts.
+      this.buttons.siegeSweep.hidden=!ballista;
       // Mounted weapon recovery uses the same dark shade/fill as spell
       // cooldowns. The controls own this information, not the giant status
       // banner in the middle of the Ballista's sightline.
@@ -740,252 +861,495 @@ export class TouchControls {
         const timer=button.querySelector('.touch-timer');
         if(timer)timer.textContent=value>.01?value.toFixed(value<2&&!Number.isInteger(value)?1:value<1?1:0):'';
       };
-      if(ballista&&bl){
-        const first=Math.max(0,(bl.smallBoltReadyAt??serverNow)-serverNow);
-        const second=Math.max(bl.mainBoltLoaded===false?
-          Math.max(0,(bl.reloadEndsAt??serverNow)-serverNow):0,
-          bl.skill?.phase==='idle'?Math.max(0,(bl.skill.readyAt??serverNow)-serverNow):0);
-        setMountedRecovery(this.buttons.attack,first,BI_BYE_WEAPONS.upperRecock);
-        setMountedRecovery(this.buttons.siegeSkill,second,
-          Math.max(BI_BYE_WEAPONS.heavyReload,bl.skill?.cooldownSec??0));
-        const sweep=biByeSweepCooldownView(bl,serverNow);
-        setMountedRecovery(this.buttons.siegeSweep,sweep.remaining,sweep.total);
-        this.buttons.siegeSweep?.setAttribute('aria-label',sweep.remaining>.01
-          ? `A Sharp Turn: ${Math.ceil(sweep.remaining)} seconds cooldown`
-          : 'A Sharp Turn: Sweep ready');
-      }else if(ram&&rb){
-        const cycle=soFistTiming(rb).cycle;
-        const piston=Math.max(0,cycle-Math.max(0,serverNow-(rb.strikeAt??-Infinity)));
-        const flick=Math.max(0,cycle-Math.max(0,serverNow-(rb.flickAt??-Infinity)));
-        // Both attacks spend one four-second mechanical cycle; neither button
-        // should appear ready while the other has the piston drive committed.
-        const recovery=Math.max(piston,flick);
-        setMountedRecovery(this.buttons.attack,recovery,cycle);
-        setMountedRecovery(this.buttons.ramFlick,recovery,cycle);
-        setMountedRecovery(this.buttons.siegeSkill,Math.max(0,(rb.skill?.readyAt??0)-serverNow),
-          Math.max(1,rb.skill?.cooldownSec??8));
-      }else{
-        for(const action of ['attack','ramFlick','siegeSkill','siegeSweep'])
-          setMountedRecovery(this.buttons[action],0,1);
-      }
-      const modeButton=biByeModeButton(bl),combat=biByeCombatView(bl,serverNow);
-      const flightSkillId=fb?.skill?.id??'fireAwayImRightHere';
-      const flightSkillIcon=flightSkillId==='narrowToOne'?'narrowToOne':
-        flightSkillId==='doNotStopMyAscension'?'doNotStopMyAscension':'fireAway';
-      const flightSkillName=flightSkillId==='narrowToOne'?'Narrow to One':
-        flightSkillId==='doNotStopMyAscension'?'Do Not Stop My Ascension!':"Fire Away? I'm Right Here.";
-      const flightSkillShort=flightSkillId==='narrowToOne'?'NARROW':
-        flightSkillId==='doNotStopMyAscension'?'ASCEND':'FIRE AWAY';
-      for(const [action,name] of [['attack',mounted&&!flight?(ram?'ram':combat.primary.icon):'attack'],['dash',flight?'flightDash':'dash'],['crouch',ram?'lower':'crouch'],['siegeSkill',flight?flightSkillIcon:ram?(rb?.skill?.id==='longArmToTheJaw'?'longArmToTheJaw':rb?.skill?.id==='hellpingHand'?'hellpingHand':'beatToThePunch'):biByeSkillIcon(bl,serverNow)],['siegeBoth','boltBoth'],['siegeSweep','siegeSweep'],['deploy',ballista?modeButton.icon:'deploy'],['siegeWeapon',flight?'repeater':'siegeWeapon'],['interact',mounted?'eject':'interact']]){
-        const button=this.buttons[action];if(button&&button.dataset.icon!==name){
-          button.querySelector('svg').innerHTML=ICONS[name];button.dataset.icon=name;
+      if (drag && db) {
+        this.#clearDragOonFlightStates();
+        this.#applyRoleVisibility(dragOp ? 'dragOp' : 'dragPax');
+        this.#syncDragOonTouch(local, db, serverNow, practice, setMountedRecovery);
+      } else {
+        this.#clearDragOonState();
+        this.#applyRoleVisibility(flight ? 'flight' : ram ? 'ram' : ballista ? 'ballista' : 'onFoot');
+        this.stickBase.hidden = false;
+        this.dragPaxSpellEligible = false;
+        if(ballista&&bl){
+          const first=Math.max(0,(bl.smallBoltReadyAt??serverNow)-serverNow);
+          const second=Math.max(bl.mainBoltLoaded===false?
+            Math.max(0,(bl.reloadEndsAt??serverNow)-serverNow):0,
+            bl.skill?.phase==='idle'?Math.max(0,(bl.skill.readyAt??serverNow)-serverNow):0);
+          setMountedRecovery(this.buttons.attack,first,BI_BYE_WEAPONS.upperRecock);
+          setMountedRecovery(this.buttons.siegeSkill,second,
+            Math.max(BI_BYE_WEAPONS.heavyReload,bl.skill?.cooldownSec??0));
+          const sweep=biByeSweepCooldownView(bl,serverNow);
+          setMountedRecovery(this.buttons.siegeSweep,sweep.remaining,sweep.total);
+          this.buttons.siegeSweep?.setAttribute('aria-label',sweep.remaining>.01
+            ? `A Sharp Turn: ${Math.ceil(sweep.remaining)} seconds cooldown`
+            : 'A Sharp Turn: Sweep ready');
+        }else if(ram&&rb){
+          const cycle=soFistTiming(rb).cycle;
+          const piston=Math.max(0,cycle-Math.max(0,serverNow-(rb.strikeAt??-Infinity)));
+          const flick=Math.max(0,cycle-Math.max(0,serverNow-(rb.flickAt??-Infinity)));
+          // Both attacks spend one four-second mechanical cycle; neither button
+          // should appear ready while the other has the piston drive committed.
+          const recovery=Math.max(piston,flick);
+          setMountedRecovery(this.buttons.attack,recovery,cycle);
+          setMountedRecovery(this.buttons.ramFlick,recovery,cycle);
+          setMountedRecovery(this.buttons.dash,Math.max(0,(rb.shuntReadyAt??0)-serverNow),5.5);
+          setMountedRecovery(this.buttons.siegeSkill,Math.max(0,(rb.skill?.readyAt??0)-serverNow),
+            Math.max(1,SIEGE_SKILLS[rb.skill?.id]?.cooldown??24));
+        }else if(flight&&fb){
+          // Fire Away / Narrow / Ascension use the same recovering ink as
+          // spells, not a separate READY panel. Active Skills have no shade.
+          const recovery=fb.skill?.phase==='active'?0:Math.max(0,(fb.skill?.readyAt??0)-serverNow);
+          setMountedRecovery(this.buttons.siegeSkill,recovery,24);
+        }else{
+          for(const action of ['attack','guard','jump','crouch','interact','ramFlick','siegeSkill','siegeSweep'])
+            setMountedRecovery(this.buttons[action],0,1);
         }
-      }
-      const airborne = Boolean(flight && !fb?.grounded);
-      this.layer.classList.toggle('airborne', airborne);
-      if (this.buttons.flightRise) this.buttons.flightRise.hidden = true;
-      if (this.buttons.flightLower) this.buttons.flightLower.hidden = true;
-      const liftUp=ram&&[...this.ramTiltGestures.values()].some(g=>g.lift&&g.action==='jump');
-      const liftDown=ram&&[...this.ramTiltGestures.values()].some(g=>g.lift&&g.action==='crouch');
-      this.buttons.jump.querySelector('span').textContent=ram?(liftUp?'LIFT UP':'RAISE'):'JUMP';
-      this.buttons.crouch.querySelector('span').textContent=ram?(liftDown?'LIFT DOWN':'LOWER'):'CROUCH';
-      this.buttons.jump.setAttribute('aria-label',liftUp?'Raising entire hydraulic assembly':
-        ram?'Hold to tilt front upward; swipe upward while held to lift upper assembly':'Jump');
-      this.buttons.crouch.setAttribute('aria-label',liftDown?'Lowering entire hydraulic assembly':
-        ram?'Hold to tilt front downward; swipe downward while held to lower upper assembly':'Crouch');
-      this.buttons.sprint.querySelector('span').textContent=ram?'CHARGE':'SPRINT';
-      this.mounted=mounted;
-      // After mount transitions (which reset held controls), paint the real
-      // server-confirmed movement state without a one-frame false idle flash.
-      this.#setMotionIndicator(touchMotionIndicator(local, snapshot, {
-         active: this.active, inspectionFlight: this.inspectionFlight,
-       }));
-      this.motionGuide.dataset.chargeDirection=String(ram&&rb?.charging?(rb?.chargeDirection??0):0);
-      this.motionLabel.textContent=ram&&rb?.charging&&rb?.chargeDirection<0
-        ?'CHARGING · REVERSE':TOUCH_MOTION_LABELS[this.motionGuide.dataset.motion]??'';
-
-      if (flight) {
-        this.buttons.attack?.setAttribute('aria-label','Sword attack');
-        const atkLabel = this.buttons.attack?.querySelector('span');
-        if (atkLabel && atkLabel.textContent !== 'SWORD') atkLabel.textContent = 'SWORD';
-        const guardUnavailable = airborne && !combatActionPolicy(local, serverNow).concurrent;
-        this.buttons.guard?.classList.toggle('airborne-forbidden', guardUnavailable);
-        this.buttons.guard?.setAttribute('aria-disabled',guardUnavailable?'true':'false');
-        this.buttons.guard?.setAttribute('aria-label', guardUnavailable ? 'Guard unavailable while airborne' : 'Guard');
-
-        const dashBtn = this.buttons.dash;
-        if (dashBtn) {
-          const dashGrounded = !airborne;
-          const spool=fb?.runGroundPhase;
-          const dashNoProwess = (local.prowess ?? 0) <= 0;
-          const dashNoRotor = (fb?.rotorHP ?? 0) <= 0;
-          const offensiveActive = Boolean(fb?.offensiveRun);
-          const valkyriePrep = Boolean(fb?.terminalPrep?.phase === 'holding');
-          // Grounded Dash is *available*: pressing it starts the 450 RPM
-          // spool sequence. Only missing Prowess/rotor should look disabled.
-          dashBtn.classList.toggle('flight-grounded', false);
-          dashBtn.classList.toggle('flight-spinning',Boolean(spool));
-          dashBtn.classList.toggle('flight-no-prowess', dashNoProwess);
-          dashBtn.classList.toggle('flight-no-rotor', dashNoRotor);
-          dashBtn.classList.toggle('flight-dash-active', offensiveActive);
-          dashBtn.classList.toggle('valkyrie-prep', valkyriePrep);
-          const dashSpan=dashBtn.querySelector('span');
-          if(dashSpan&&dashSpan.textContent!=='DASH')dashSpan.textContent='DASH';
-          const status=dashBtn.querySelector('.touch-status');
-          if(status)status.textContent=spool==='SPINUP'?'SPIN 450':spool==='ASCENT'?'LIFT':
-            dashNoRotor?'ROTOR':dashNoProwess&&!offensiveActive?'METER':'';
-          dashBtn.setAttribute('aria-label', valkyriePrep ? 'Hold Dash + Ultimate for one second to commit Ascension Valkyrie Dive' :
-            spool==='SPINUP'?'Spooling rotor to 450 RPM for ground Dash':
-            spool==='ASCENT'?'Taking off for ground Dash':
-            dashNoRotor?'Rotor destroyed':dashNoProwess?'Dash requires Prowess':
-            offensiveActive?'Offensive Flight Run Active':
-            dashGrounded?'Hold Dash to spin up and take off':'Hold Dash for Prowess-powered offensive run');
-        }
-
-        const practiceValkyrie=snapshot?.mode==='PRACTICE'&&!snapshot?.tutorial&&local.actorKind==='human';
-        const valkyrieReady=flight&&ascensionValkyrieReady(fb,local,serverNow,{practice:practiceValkyrie});
-        // The rune is faintly previewed whenever Ascension is equipped, so
-        // users can FIND the combination before the meter/Skill is ready.
-        // Only a fully ready server-eligible state captures a ritual pointer.
-        const valkyriePreview=Boolean(flight&&local.alive&&fb?.health>0&&
-          !fb?.retired&&!fb?.terminalDive&&!fb?.terminalDiveSpent&&
-          fb?.skill?.id==='doNotStopMyAscension');
-        this.valkyrieEligible=valkyrieReady;
-        this.valkyriePreview=valkyriePreview;
-        this.valkyrieReason=valkyrieReady?'READY':
-          fb?.terminalDiveSpent?'ALREADY USED':
-          !fb?.rotorHP?'ROTOR DAMAGED':
-          !fb?.flightCharge?'RECHARGE ROTOR':
-          fb?.skill?.phase!=='active'?'ACTIVATE ASCENSION':
-          local.ultimate!=='chivalry'?'EQUIP CHIVALRY':
-          local.ultimateState?'CHIVALRY IN USE':
-          (!practiceValkyrie&&(local.prowess??0)<100)?'FILL CHIVALRY METER':'NOT READY';
-        this.valkyrieStencil.hidden=!(valkyriePreview||this.previewMode==='flight');
-        this.valkyrieStencil.classList.toggle('ready',valkyrieReady);
-        this.valkyrieStencil.classList.toggle('unready',!valkyrieReady);
-        this.#syncValkyrieGeometry();
-        // The visible preview must remain traceable even before it can fire.
-        if(!valkyriePreview&&this.previewMode!=='flight')this.#clearValkyrieRitual();
-        else if(!this.ritual&&!this.ritualVisual)
-          this.valkyrieStatus.textContent=valkyrieReady?'ᛞ · TRACE FROM JUMP':
-            'ᛞ · '+this.valkyrieReason;
-        const uBtn = this.buttons.ultimate;
-        if (uBtn) {
-          const valkyriePrep = Boolean(fb?.terminalPrep?.phase === 'holding');
-          uBtn.classList.toggle('valkyrie-ready', valkyrieReady);
-          uBtn.classList.toggle('valkyrie-prep', valkyriePrep);
-          if (valkyriePrep) {
-            const remaining = Math.max(0, (fb.terminalPrep.until - serverNow)).toFixed(1);
-            uBtn.querySelector('span').textContent = `DIVE ${remaining}s`;
-            uBtn.setAttribute('aria-label', `Committing Valkyrie Dive: ${remaining}s remaining`);
+        const modeButton=biByeModeButton(bl),combat=biByeCombatView(bl,serverNow);
+        const flightSkillId=fb?.skill?.id??'fireAwayImRightHere';
+        const flightSkillIcon=flightSkillId==='narrowToOne'?'narrowToOne':
+          flightSkillId==='doNotStopMyAscension'?'doNotStopMyAscension':'fireAway';
+        const flightSkillName=flightSkillId==='narrowToOne'?'Narrow to One':
+          flightSkillId==='doNotStopMyAscension'?'Do Not Stop My Ascension!':"Fire Away? I'm Right Here.";
+        const flightSkillShort=flightSkillId==='narrowToOne'?'NARROW':
+          flightSkillId==='doNotStopMyAscension'?'ASCEND':'FIRE AWAY';
+        for(const [action,name] of [['attack',mounted&&!flight?(ram?'ram':combat.primary.icon):'attack'],['dash',flight?'flightDash':'dash'],['crouch',ram?'lower':'crouch'],['guard','guard'],['jump','jump'],['siegeSkill',flight?flightSkillIcon:ram?(rb?.skill?.id==='longArmToTheJaw'?'longArmToTheJaw':rb?.skill?.id==='hellpingHand'?'hellpingHand':'beatToThePunch'):biByeSkillIcon(bl,serverNow)],['siegeBoth','boltBoth'],['siegeSweep','siegeSweep'],['deploy',ballista?modeButton.icon:'deploy'],['siegeWeapon',flight?'repeater':'siegeWeapon'],['interact',mounted?'eject':'interact']]){
+          const button=this.buttons[action];if(button&&button.dataset.icon!==name){
+            button.querySelector('svg').innerHTML=ICONS[name];button.dataset.icon=name;
           }
         }
-      } else {
-        const atkLabel = this.buttons.attack?.querySelector('span');
-        if(atkLabel)atkLabel.textContent=mounted?(ram?'PISTON':combat.primary.label):'ATTACK';
-        this.buttons.attack.setAttribute('aria-label',ballista?combat.primary.description:ram?'Ram piston attack':'Attack');
-        this.valkyrieEligible=false;
-        this.valkyriePreview=false;
-        this.valkyrieStencil.hidden=this.previewMode!=='flight';
-        this.valkyrieStencil.classList.toggle('ready',false);
-        this.valkyrieStencil.classList.toggle('unready',true);
-        this.#clearValkyrieRitual();
-        this.buttons.guard?.classList.remove('airborne-forbidden');
-        this.buttons.dash?.classList.remove('flight-grounded', 'flight-no-prowess', 'flight-no-rotor', 'flight-dash-active', 'flight-spinning', 'valkyrie-prep');
-        this.buttons.dash.querySelector('span').textContent='DASH';
-        const status=this.buttons.dash.querySelector('.touch-status');if(status)status.textContent='';
-        this.buttons.ultimate?.classList.remove('valkyrie-ready', 'valkyrie-prep');
-      }
+        const airborne = Boolean(flight && !fb?.grounded);
+        this.layer.classList.toggle('airborne', airborne);
+        if (this.buttons.flightRise) this.buttons.flightRise.hidden = true;
+        if (this.buttons.flightLower) this.buttons.flightLower.hidden = true;
+        const liftUp=ram&&[...this.ramTiltGestures.values()].some(g=>g.lift&&g.action==='jump');
+        const liftDown=ram&&[...this.ramTiltGestures.values()].some(g=>g.lift&&g.action==='crouch');
+        const grd=this.buttons.guard?.querySelector('span');if(grd&&grd.textContent!=='GUARD')grd.textContent='GUARD';
+        if(!mounted){this.buttons.guard?.setAttribute('aria-label','Guard');this.buttons.guard?.setAttribute('aria-disabled','false');}
+        this.buttons.jump.querySelector('span').textContent=ram?(liftUp?'LIFT UP':'RAISE'):'JUMP';
+        this.buttons.crouch.querySelector('span').textContent=ram?(liftDown?'LIFT DOWN':'LOWER'):'CROUCH';
+        this.buttons.jump.setAttribute('aria-label',liftUp?'Raising entire hydraulic assembly':
+          ram?'Hold to tilt front upward; swipe upward while held to lift upper assembly':'Jump');
+        this.buttons.crouch.setAttribute('aria-label',liftDown?'Lowering entire hydraulic assembly':
+          ram?'Hold to tilt front downward; swipe downward while held to lower upper assembly':'Crouch');
+        this.buttons.sprint.querySelector('span').textContent=ram?'CHARGE':'SPRINT';
+        this.mounted=mounted;
+        this.#setMotionIndicator(touchMotionIndicator(local, snapshot, {
+           active: this.active, inspectionFlight: this.inspectionFlight,
+         }));
+        this.motionGuide.dataset.chargeDirection=String(ram&&rb?.charging?(rb?.chargeDirection??0):0);
+        this.motionLabel.textContent=ram&&rb?.charging&&rb?.chargeDirection<0
+          ?'CHARGING · REVERSE':TOUCH_MOTION_LABELS[this.motionGuide.dataset.motion]??'';
 
-      if(this.buttons.siegeSkill){
-        const button=this.buttons.siegeSkill,machine=flight?fb:ram?rb:bl,skill=machine?.skill,remaining=Math.max(0,(skill?.readyAt??0)-serverNow);
-        const label=flight?(skill?.phase==='active'?(flightSkillId==='narrowToOne'?(skill.trackingState==='noClearShot'?'NO SHOT':skill.trackingState==='sightLost'?'SIGHT LOST':skill.trackingState==='locked'?'LOCKED':skill.trackingState==='preview'?'MARKED':'ACQUIRE'):
-          flightSkillId==='doNotStopMyAscension'?'CHARGE':'ACTIVE'):
-          remaining>0?Math.ceil(remaining)+'s':flightSkillShort):siegeSkillControlLabel(machine,serverNow);
-        button.hidden=!mounted;button.querySelector('span').textContent=label==='II PREPARING'?'II PREP':label==='II RELEASING'?'II RELEASE':label;
-        button.setAttribute('aria-label',`${flight?flightSkillName:ram?(skill?.id==='longArmToTheJaw'?'Long Arm to the Jaw':'Beat to the Punch'):'Bolt to the Occasion'}: ${skill?.phase==='primed'&&ram?'primed, increasingly unstable':remaining>0&&skill?.phase==='idle'?Math.ceil(remaining)+' seconds cooldown':label}`);
         if (flight) {
-          const firing = Boolean(fb?.lastShotAt && (serverNow - fb.lastShotAt) < 0.16) || this.input?.flightFireHeld;
-          button.classList.toggle('firing', firing);
-          button.classList.toggle('repeater-active', firing);
-          button.classList.toggle('skill-active', skill?.phase === 'active');
-        } else {
-          button.classList.remove('firing', 'repeater-active', 'skill-active');
-        }
-      }
-      if(this.buttons.siegeBoth){
-        const secondary=ballista?combat.secondary:null;
-        this.buttons.siegeBoth.hidden=!secondary;
-        this.buttons.siegeBoth.dataset.volley=secondary??'';
-        this.buttons.siegeBoth.setAttribute('aria-label',combat.secondaryDescription??'Combined volley unavailable');
-      }
-      const near=Boolean(local.alive&&bl&&bl.health>0&&
-        bl.mode!=='DESTROYED'&&!bl.retired&&!bl.operatorId&&
-        (!bl.team||bl.team===local.team)&&ballistaMountReach(local,bl));
-      this.layer.classList.toggle('touch-mounted', mounted);
-      if (this.buttons.siegeView) {
-        // VIEW is now a Spellblade control too: upper right while on foot.
-        // Keep its pointer gesture alive through frame updates so taps register.
-        const onFoot=!mounted;
-        this.buttons.siegeView.hidden=!local.alive;
-        this.buttons.siegeView.querySelector('span').textContent=onFoot||ram||flight?'VIEW':'VIEW ↑';
-        this.buttons.siegeView.classList.toggle('on',onFoot&&onFootThirdPerson);
-        this.buttons.siegeView.setAttribute('aria-pressed',String(onFoot&&onFootThirdPerson));
-        this.buttons.siegeView.setAttribute('aria-label',onFoot
-          ? `Spellblade view: ${onFootThirdPerson?'third person':'first person'}. Tap to switch.`
-          : ram?'Change ram view':flight?'Change flying machine view'
-          :'Tap to change ballista view. Swipe up to zoom ahead of the bow. Tap again to return.');
-        if(!local.alive)this.viewGesture=null;
-      }
-      if (this.buttons.siegeWeapon) {
-        this.buttons.siegeWeapon.hidden = !mounted || ram || (!flight&&bl?.mode !== 'DEPLOYED');
-        const next = flight?'BOLT':bl?.weaponFocus === 'MAIN' ? 'UPPER' : 'MAIN';
-        this.buttons.siegeWeapon.querySelector('span').textContent = next;
-        this.buttons.siegeWeapon.setAttribute('aria-label',flight?'Hold to fire the left-hand repeating crossbow':`Control ${next.toLowerCase()} launcher${next === 'UPPER' ? ' and cancel alignment' : ''}`);
-      }
+          this.buttons.attack?.setAttribute('aria-label','Sword attack');
+          const atkLabel = this.buttons.attack?.querySelector('span');
+          if (atkLabel && atkLabel.textContent !== 'SWORD') atkLabel.textContent = 'SWORD';
+          const guardUnavailable = airborne && !combatActionPolicy(local, serverNow).concurrent;
+          this.buttons.guard?.classList.toggle('airborne-forbidden', guardUnavailable);
+          this.buttons.guard?.setAttribute('aria-disabled',guardUnavailable?'true':'false');
+          this.buttons.guard?.setAttribute('aria-label', guardUnavailable ? 'Guard unavailable while airborne' : 'Guard');
 
-      if (mounted) {
-        if (this.buttons.interact) {
-          this.buttons.interact.hidden = false;
-          delete this.buttons.interact.dataset.mountTarget;
-          const label = this.buttons.interact.querySelector('span');
-          const text = flight ? 'EJECT' : 'LEAVE';
-          if (label && label.textContent !== text) label.textContent = text;
-          this.buttons.interact.setAttribute('aria-label',flight?'Tap to eject into clear space; hold to brake before ejecting':ram?'Leave ram':'Dismount ballista');
-          this.buttons.interact.classList.toggle('terminal-locked', Boolean(fb?.terminalDive));
+          const dashBtn = this.buttons.dash;
+          if (dashBtn) {
+            const dashGrounded = !airborne;
+            const spool=fb?.runGroundPhase;
+            const dashNoProwess = (local.prowess ?? 0) <= 0;
+            const dashNoRotor = (fb?.rotorHP ?? 0) <= 0;
+            const offensiveActive = Boolean(fb?.offensiveRun);
+            const valkyriePrep = Boolean(fb?.terminalPrep?.phase === 'holding');
+            dashBtn.classList.toggle('flight-grounded', false);
+            dashBtn.classList.toggle('flight-spinning',Boolean(spool));
+            dashBtn.classList.toggle('flight-no-prowess', dashNoProwess);
+            dashBtn.classList.toggle('flight-no-rotor', dashNoRotor);
+            dashBtn.classList.toggle('flight-dash-active', offensiveActive);
+            dashBtn.classList.toggle('valkyrie-prep', valkyriePrep);
+            const dashSpan=dashBtn.querySelector('span');
+            if(dashSpan&&dashSpan.textContent!=='DASH')dashSpan.textContent='DASH';
+            const status=dashBtn.querySelector('.touch-status');
+            if(status)status.textContent=spool==='SPINUP'?'SPIN 450':spool==='ASCENT'?'LIFT':
+              dashNoRotor?'ROTOR':dashNoProwess&&!offensiveActive?'METER':'';
+            dashBtn.setAttribute('aria-label', valkyriePrep ? 'Hold Dash + Ultimate for one second to commit Ascension Valkyrie Dive' :
+              spool==='SPINUP'?'Spooling rotor to 450 RPM for ground Dash':
+              spool==='ASCENT'?'Taking off for ground Dash':
+              dashNoRotor?'Rotor destroyed':dashNoProwess?'Dash requires Prowess':
+              offensiveActive?'Offensive Flight Run Active':
+              dashGrounded?'Hold Dash to spin up and take off':'Hold Dash for Prowess-powered offensive run');
+          }
+
+          const practiceValkyrie=snapshot?.mode==='PRACTICE'&&!snapshot?.tutorial&&local.actorKind==='human';
+          const valkyrieReady=flight&&ascensionValkyrieReady(fb,local,serverNow,{practice:practiceValkyrie});
+          const valkyriePreview=Boolean(flight&&local.alive&&fb?.health>0&&
+            !fb?.retired&&!fb?.terminalDive&&!fb?.terminalDiveSpent&&
+            fb?.skill?.id==='doNotStopMyAscension');
+          this.valkyrieEligible=valkyrieReady;
+          this.valkyriePreview=valkyriePreview;
+          this.valkyrieReason=valkyrieReady?'READY':
+            fb?.terminalDiveSpent?'ALREADY USED':
+            !fb?.rotorHP?'ROTOR DAMAGED':
+            !fb?.flightCharge?'RECHARGE ROTOR':
+            fb?.skill?.phase!=='active'?'ACTIVATE ASCENSION':
+            local.ultimate!=='chivalry'?'EQUIP CHIVALRY':
+            local.ultimateState?'CHIVALRY IN USE':
+            (!practiceValkyrie&&(local.prowess??0)<100)?'FILL CHIVALRY METER':'NOT READY';
+          this.valkyrieStencil.hidden=!(valkyriePreview||this.previewMode==='flight');
+          this.valkyrieStencil.classList.toggle('ready',valkyrieReady);
+          this.valkyrieStencil.classList.toggle('unready',!valkyrieReady);
+          this.#syncValkyrieGeometry();
+          if(!valkyriePreview&&this.previewMode!=='flight')this.#clearValkyrieRitual();
+          else if(!this.ritual&&!this.ritualVisual)
+            this.valkyrieStatus.textContent=valkyrieReady?'ᛞ · TRACE FROM JUMP':
+              'ᛞ · '+this.valkyrieReason;
+          const uBtn = this.buttons.ultimate;
+          if (uBtn) {
+            const valkyriePrep = Boolean(fb?.terminalPrep?.phase === 'holding');
+            uBtn.classList.toggle('valkyrie-ready', valkyrieReady);
+            uBtn.classList.toggle('valkyrie-prep', valkyriePrep);
+            if (valkyriePrep) {
+              const remaining = Math.max(0, (fb.terminalPrep.until - serverNow)).toFixed(1);
+              uBtn.querySelector('span').textContent = `DIVE ${remaining}s`;
+              uBtn.setAttribute('aria-label', `Committing Valkyrie Dive: ${remaining}s remaining`);
+            }
+          }
+        } else if (ram) {
+          const atkLabel = this.buttons.attack?.querySelector('span');
+          if(atkLabel)atkLabel.textContent='PISTON';
+          this.buttons.attack.setAttribute('aria-label','Ram piston attack');
+          const dashBtn = this.buttons.dash;
+          if (dashBtn) {
+            dashBtn.hidden = false;
+            dashBtn.querySelector('span').textContent = 'SHUNT';
+            const lowPressure = (rb?.pressure ?? 0) < 18;
+            dashBtn.classList.toggle('flight-no-prowess', lowPressure);
+            dashBtn.setAttribute('aria-label', lowPressure ? 'Shunt unavailable: low Drive Pressure' : 'Shunt forward burst · costs 18 Drive Pressure');
+          }
+          this.#clearDragOonFlightStates();
+        } else {
+          const atkLabel = this.buttons.attack?.querySelector('span');
+          if(atkLabel)atkLabel.textContent=mounted?combat.primary.label:'ATTACK';
+          this.buttons.attack.setAttribute('aria-label',ballista?combat.primary.description:'Attack');
+          this.#clearDragOonFlightStates();
+          this.buttons.dash.querySelector('span').textContent='DASH';
+          const status=this.buttons.dash.querySelector('.touch-status');if(status)status.textContent='';
         }
-        if (this.buttons.deploy) {
-          // Ram and Fight-and-Flight can be mounted when no Ballista exists.
-          // Never dereference a null Ballista merely to hide its Deploy button.
-          const possible=Boolean(ballista&&bl&&biByeCondition(bl).canDeploy);
-          this.buttons.deploy.hidden=!ballista||(!possible&&!modeButton.disabled);
-          const label=this.buttons.deploy.querySelector('span');
-          if(label&&label.textContent!==modeButton.label)label.textContent=modeButton.label;
-          this.buttons.deploy.setAttribute('aria-label',modeButton.disabled?modeButton.label+' in progress':modeButton.label==='MOBILE'?'Pack into mobile configuration':'Deploy heavy siege mode');
-          this.buttons.deploy.setAttribute('aria-disabled',modeButton.disabled?'true':'false');
+
+        if(this.buttons.siegeSkill){
+          const button=this.buttons.siegeSkill,machine=flight?fb:ram?rb:bl,skill=machine?.skill,remaining=Math.max(0,(skill?.readyAt??0)-serverNow);
+          const label=flight?(skill?.phase==='active'?(flightSkillId==='narrowToOne'?(skill.trackingState==='noClearShot'?'NO SHOT':skill.trackingState==='sightLost'?'SIGHT LOST':skill.trackingState==='locked'?'LOCKED':skill.trackingState==='preview'?'MARKED':'ACQUIRE'):
+            flightSkillId==='doNotStopMyAscension'?'CHARGE':'FIRE AWAY'):
+            flightSkillShort):siegeSkillControlLabel(machine,serverNow);
+          button.hidden=!mounted;button.querySelector('span').textContent=label==='II PREPARING'?'II PREP':label==='II RELEASING'?'II RELEASE':label;
+          button.setAttribute('aria-label',`${flight?flightSkillName:ram?(skill?.id==='longArmToTheJaw'?'Long Arm to the Jaw':skill?.id==='hellpingHand'?'HELLping Hand':'Beat to the Punch'):(skill?.id==='coldHowTouching'?'Cold, How Touching':skill?.id==='lookAroundAndFindOut'?'Look Around and Find Out':'Bolt to the Occasion')}: ${skill?.phase==='primed'&&ram?'primed, increasingly unstable':remaining>0&&skill?.phase==='idle'?Math.ceil(remaining)+' seconds cooldown':label}`);
+          if (flight) {
+            const firing = Boolean(fb?.lastShotAt && (serverNow - fb.lastShotAt) < 0.16) || this.input?.flightFireHeld;
+            button.classList.toggle('firing', firing);
+            button.classList.toggle('repeater-active', firing);
+            button.classList.toggle('skill-active', skill?.phase === 'active');
+          } else {
+            button.classList.remove('firing', 'repeater-active', 'skill-active');
+          }
         }
-      } else if (nearFlight||nearRam||(near && bl?.mode !== 'DESTROYED')) {
-        if (this.buttons.interact) {
-          this.buttons.interact.hidden = false;
-          const label = this.buttons.interact.querySelector('span');
-          if (label && label.textContent !== 'MOUNT') label.textContent = 'MOUNT';
-          // The MOUNT label and its command must name the same station.
-          // Without this, generic siegeOperate may select a different machine.
-          this.buttons.interact.dataset.mountTarget = nearFlight ? 'fight-and-flight'
-            : nearRam ? 'so-fist-ication' : 'bi-bye-llista';
-          this.buttons.interact.setAttribute('aria-label',nearFlight?'Mount Fight-and-Flight':nearRam?'Operate ram':'Mount ballista');
+        if(this.buttons.siegeBoth){
+          const secondary=ballista?combat.secondary:null;
+          this.buttons.siegeBoth.hidden=!secondary;
+          this.buttons.siegeBoth.dataset.volley=secondary??'';
+          this.buttons.siegeBoth.setAttribute('aria-label',combat.secondaryDescription??'Combined volley unavailable');
         }
-        if (this.buttons.deploy) this.buttons.deploy.hidden = true;
-      } else {
-        if (this.buttons.interact) {
-          this.buttons.interact.hidden = true;
-          delete this.buttons.interact.dataset.mountTarget;
+        const near=Boolean(local.alive&&bl&&bl.health>0&&
+          bl.mode!=='DESTROYED'&&!bl.retired&&!bl.operatorId&&
+          (!bl.team||bl.team===local.team)&&ballistaMountReach(local,bl));
+        if (this.buttons.siegeView) {
+          const onFoot=!mounted;
+          this.buttons.siegeView.hidden=!local.alive;
+          this.buttons.siegeView.querySelector('span').textContent=onFoot||ram||flight?'VIEW':'VIEW ↑';
+          this.buttons.siegeView.classList.toggle('on',onFoot&&onFootThirdPerson);
+          this.buttons.siegeView.setAttribute('aria-pressed',String(onFoot&&onFootThirdPerson));
+          this.buttons.siegeView.setAttribute('aria-label',onFoot
+            ? `Spellblade view: ${onFootThirdPerson?'third person':'first person'}. Tap to switch.`
+            : ram?'Change ram view':flight?'Change flying machine view'
+            :'Tap to change ballista view. Swipe up to zoom ahead of the bow. Tap again to return.');
+          if(!local.alive)this.viewGesture=null;
         }
-        if (this.buttons.deploy) this.buttons.deploy.hidden = true;
+        if (this.buttons.siegeWeapon) {
+          this.buttons.siegeWeapon.hidden = !mounted || ram || (!flight&&bl?.mode !== 'DEPLOYED');
+          const next = flight?'BOLT':bl?.weaponFocus === 'MAIN' ? 'UPPER' : 'MAIN';
+          this.buttons.siegeWeapon.querySelector('span').textContent = next;
+          if(this.boltAmmoPill){
+            this.boltAmmoPill.textContent=flight?Math.max(0,Math.floor(fb?.ammo??0))+'/'+FLIGHT_REPEATER.capacity:'';
+          }
+          this.buttons.siegeWeapon.setAttribute('aria-label',flight?`Hold to fire the left-hand repeating crossbow; ammo ${Math.max(0,Math.floor(fb?.ammo??0))} of ${FLIGHT_REPEATER.capacity}`:`Control ${next.toLowerCase()} launcher${next === 'UPPER' ? ' and cancel alignment' : ''}`);
+        }
+
+        if (mounted) {
+          if (this.buttons.interact) {
+            this.buttons.interact.hidden = false;
+            delete this.buttons.interact.dataset.mountTarget;
+            const label = this.buttons.interact.querySelector('span');
+            const text = flight ? 'EJECT' : 'LEAVE';
+            if (label && label.textContent !== text) label.textContent = text;
+            this.buttons.interact.setAttribute('aria-label',flight?'Tap to eject into clear space; hold to brake before ejecting':ram?'Leave ram':'Dismount ballista');
+            this.buttons.interact.classList.toggle('terminal-locked', Boolean(fb?.terminalDive));
+          }
+          if (this.buttons.deploy) {
+            const possible=Boolean(ballista&&bl&&biByeCondition(bl).canDeploy);
+            this.buttons.deploy.hidden=!ballista||(!possible&&!modeButton.disabled);
+            const label=this.buttons.deploy.querySelector('span');
+            if(label&&label.textContent!==modeButton.label)label.textContent=modeButton.label;
+            this.buttons.deploy.setAttribute('aria-label',modeButton.disabled?modeButton.label+' in progress':modeButton.label==='MOBILE'?'Pack into mobile configuration':'Deploy heavy siege mode');
+            this.buttons.deploy.setAttribute('aria-disabled',modeButton.disabled?'true':'false');
+          }
+        } else if (nearDragOon||nearFlight||nearRam||(near && bl?.mode !== 'DESTROYED')) {
+          if (this.buttons.interact) {
+            this.buttons.interact.hidden = false;
+            const label = this.buttons.interact.querySelector('span');
+            if (label && label.textContent !== 'MOUNT') label.textContent = 'MOUNT';
+            this.buttons.interact.dataset.mountTarget = nearDragOon ? 'drag-oon'
+              : nearFlight ? 'fight-and-flight'
+              : nearRam ? 'so-fist-ication' : 'bi-bye-llista';
+            this.buttons.interact.setAttribute('aria-label',nearDragOon?'Board DRAG-OON':nearFlight?'Mount Fight-and-Flight':nearRam?'Operate ram':'Mount ballista');
+          }
+          if (this.buttons.deploy) this.buttons.deploy.hidden = true;
+        } else {
+          if (this.buttons.interact) {
+            this.buttons.interact.hidden = true;
+            delete this.buttons.interact.dataset.mountTarget;
+          }
+          if (this.buttons.deploy) this.buttons.deploy.hidden = true;
+        }
       }
     }
     this.#clearMountedSteelSkillOverlap();
+    this.#clearMountViewOverlap();
     this.#syncMobileFeedLane();
+  }
+
+  // Protect saved layouts too; use unrotated CSS coordinates on phones
+  // whose game shell is turned sideways. Do not alter saved preferences.
+  #clearMountViewOverlap() {
+    const mount=this.buttons.interact,view=this.buttons.siegeView;
+    if(!mount||!view)return;
+    // Never relocate a button under a player's active finger.
+    if(this.held.size>0||this.stick||this.look)return;
+    mount.style.translate='';
+    if(!this.active||this.mounted||mount.hidden||view.hidden||this.previewMode||
+       this.layer.classList.contains('touch-layout-editing'))return;
+    const rect=b=>Number.isFinite(b?.offsetLeft)&&Number.isFinite(b?.offsetTop)&&b.offsetWidth>0&&b.offsetHeight>0?
+      {left:b.offsetLeft,top:b.offsetTop,right:b.offsetLeft+b.offsetWidth,bottom:b.offsetTop+b.offsetHeight}:null;
+    const moving=rect(mount),fixed=rect(view);
+    if(!moving||!fixed)return;
+    const bounds={left:0,top:0,right:this.layer.clientWidth,bottom:this.layer.clientHeight};
+    const others=Object.values(this.buttons).filter(b=>b!==mount&&b!==view&&!b.hidden&&
+      globalThis.getComputedStyle?.(b)?.display!=='none').map(rect).filter(Boolean);
+    const shift=clearTouchButtonOverlap(moving,fixed,bounds,others);
+    if(shift&&(shift.dx||shift.dy))mount.style.translate=`${Math.round(shift.dx)}px ${Math.round(shift.dy)}px`;
+  }
+
+  #clearDragOonFlightStates() {
+    this.valkyrieEligible=false;
+    this.valkyriePreview=false;
+    this.valkyrieStencil.hidden=this.previewMode!=='flight';
+    this.valkyrieStencil.classList.toggle('ready',false);
+    this.valkyrieStencil.classList.toggle('unready',true);
+    this.#clearValkyrieRitual();
+    this.buttons.guard?.classList.remove('airborne-forbidden');
+    this.buttons.dash?.classList.remove('flight-grounded', 'flight-no-prowess', 'flight-no-rotor', 'flight-dash-active', 'flight-spinning', 'valkyrie-prep');
+    this.buttons.ultimate?.classList.remove('valkyrie-ready', 'valkyrie-prep');
+  }
+
+  #applyRoleVisibility(role) {
+    const key = role === 'dragOon' ? 'dragOp' : role;
+    const allowed = ROLE_CONTROL_VISIBILITY[key] ?? ROLE_CONTROL_VISIBILITY.onFoot;
+    for (const [action, btn] of Object.entries(this.buttons)) {
+      if (!btn || PERSISTENT_TOUCH_ACTIONS.has(action)) continue;
+      // Dynamic mount-conditional buttons keep existing per-frame logic in mounted branches;
+      // when returning on foot, reconcile every base action deterministically.
+      if (key !== 'onFoot' && ['spell', 'deploy', 'siegeBoth', 'siegeWeapon'].includes(action)) continue;
+      const shouldHide = !allowed.has(action);
+      if (btn.hidden !== shouldHide) btn.hidden = shouldHide;
+    }
+    if (this.stickBase) {
+      const stickHidden = key === 'dragPax';
+      if (this.stickBase.hidden !== stickHidden) this.stickBase.hidden = stickHidden;
+    }
+  }
+
+  #clearMountedRoles() {
+    this.#clearDragOonState();
+    this.#clearDragOonFlightStates();
+    this.ramMounted = false;
+    this.ballistaMounted = false;
+    this.flightMounted = false;
+    this.dragMounted = false;
+    this.dragOpMounted = false;
+    this.dragPaxMounted = false;
+    this.mounted = false;
+    this.dragPaxSpellEligible = false;
+    this.layer.classList.remove(
+      'touch-mounted', 'touch-ram', 'touch-ballista', 'touch-flight',
+      'touch-dragoon', 'touch-dragoon-operator', 'touch-dragoon-passenger',
+      'airborne', 'mounted-steel-available',
+    );
+    this.#applyRoleVisibility('onFoot');
+  }
+
+  #clearDragOonState() {
+    for (const action of ['attack', 'guard', 'jump', 'crouch', 'siegeSkill', 'ultimate', 'spell', 'interact', 'siegeView']) {
+      const btn = this.buttons[action];
+      if (!btn) continue;
+      btn.classList.remove(
+        'active', 'charging', 'flight-rise-ready', 'campfire-lit', 'campfire-out', 'campfire-reopening',
+        'skill-suspended', 'skill-active', 'rite-active', 'rite-committed', 'rite-eligible',
+        'aperture-sealed', 'evacuating', 'is-disabled', 'on',
+      );
+      if (action === 'jump') btn.style?.setProperty?.('--charge', '0');
+    }
+    this.buttons.ultimate?.removeAttribute?.('aria-disabled');
+    this.buttons.crouch?.removeAttribute?.('aria-disabled');
+    this.buttons.siegeSkill?.removeAttribute?.('aria-disabled');
+    this.buttons.interact?.removeAttribute?.('aria-disabled');
+    this.buttons.attack?.removeAttribute?.('aria-disabled');
+    this.buttons.guard?.removeAttribute?.('aria-disabled');
+    this.buttons.jump?.removeAttribute?.('aria-disabled');
+    this.buttons.spell?.removeAttribute?.('aria-disabled');
+    if (this.buttons.ultimate?.dataset) {
+      delete this.buttons.ultimate.dataset.rite;
+    }
+    if (this.buttons.spell?.dataset?.face?.includes?.(':dragoon-pax:')) {
+      delete this.buttons.spell.dataset.face;
+    }
+  }
+
+  #syncDragOonTouch(local, db, serverNow, practice, setMountedRecovery) {
+    const view = dragOonTouchControlsView(local, db, serverNow, {
+      practice,
+      practiceToolsVisible: !this.buttons.practiceTools?.hidden,
+    });
+    if (!view) return;
+
+    this.layer.classList.toggle('airborne', Boolean(!db.grounded && view.isOp));
+    if (this.buttons.flightRise) this.buttons.flightRise.hidden = true;
+    if (this.buttons.flightLower) this.buttons.flightLower.hidden = true;
+    if (this.buttons.ramFlick) this.buttons.ramFlick.hidden = true;
+    if (this.buttons.siegeBoth) this.buttons.siegeBoth.hidden = true;
+    if (this.buttons.siegeSweep) this.buttons.siegeSweep.hidden = true;
+    if (this.buttons.deploy) this.buttons.deploy.hidden = true;
+    if (this.buttons.siegeWeapon) this.buttons.siegeWeapon.hidden = true;
+
+    // Operator retains movement joystick; Passenger hides all movement and weapon surfaces.
+    if (this.stickBase) this.stickBase.hidden = view.isPax;
+    for (const hiddenAction of ['dash', 'sprint', 'gauntlet', 'technique']) {
+      const btn = this.buttons[hiddenAction];
+      if (btn) btn.hidden = true;
+    }
+    if (view.isOp) {
+      this.buttons.spell.hidden = true;
+      this.dragPaxSpellEligible = false;
+    } else {
+      for (const opAction of ['attack', 'guard', 'jump', 'crouch', 'siegeSkill']) {
+        if (this.buttons[opAction]) this.buttons[opAction].hidden = true;
+      }
+      this.dragPaxSpellEligible = Boolean(view.actions.spell && !view.actions.spell.disabled);
+    }
+
+    const paintButton = (action, spec) => {
+      const btn = this.buttons[action];
+      if (!btn) return;
+      if (!spec || !spec.visible) {
+        btn.hidden = true;
+        return;
+      }
+      btn.hidden = false;
+      if (spec.icon && btn.dataset.icon !== spec.icon) {
+        const svgEl = btn.querySelector('svg');
+        if (svgEl && ICONS[spec.icon]) svgEl.innerHTML = ICONS[spec.icon];
+        btn.dataset.icon = spec.icon;
+      }
+      const span = btn.querySelector('span');
+      if (span && spec.label != null && span.textContent !== spec.label) span.textContent = spec.label;
+      if (spec.ariaLabel) btn.setAttribute('aria-label', spec.ariaLabel);
+      btn.setAttribute('aria-disabled', spec.disabled ? 'true' : 'false');
+      btn.classList.toggle('is-disabled', Boolean(spec.disabled));
+      if (spec.total != null) setMountedRecovery(btn, spec.remaining ?? 0, spec.total);
+    };
+
+    paintButton('siegeView', view.actions.siegeView);
+    paintButton('interact', view.actions.interact);
+    this.buttons.interact?.classList.toggle('evacuating', Boolean(view.actions.interact?.active));
+    if (this.buttons.interact?.dataset) delete this.buttons.interact.dataset.mountTarget;
+
+    paintButton('ultimate', view.actions.ultimate);
+    const uBtn = this.buttons.ultimate;
+    const uSpec = view.actions.ultimate;
+    if (uBtn && uSpec) {
+      uBtn.dataset.action = 'ultimate';
+      uBtn.dataset.ultimate = uSpec.icon ?? 'chivalry';
+      uBtn.dataset.rite = uSpec.active ? 'active' : uSpec.eligible ? 'eligible' : uSpec.committed ? 'committed' : 'idle';
+      uBtn.classList.toggle('active', Boolean(uSpec.active));
+      uBtn.classList.toggle('rite-active', Boolean(uSpec.active));
+      uBtn.classList.toggle('rite-eligible', Boolean(uSpec.eligible));
+      uBtn.classList.toggle('rite-committed', Boolean(uSpec.committed));
+      uBtn.classList.toggle('ready', Boolean(uSpec.committed || uSpec.eligible));
+      uBtn.classList.remove('charging', 'practice', 'practice-meter', 'prowess-draining');
+      delete uBtn.dataset.prowessValue;
+      uBtn.style?.removeProperty?.('--practice-prowess-label');
+      uBtn.style?.setProperty?.('--left', uSpec.active ? String(Math.max(0, Math.min(1, (uSpec.remaining ?? 0) / Math.max(0.1, uSpec.total ?? 8)))) : '0');
+    }
+
+    if (view.isOp) {
+      paintButton('attack', view.actions.attack);
+      this.buttons.attack?.classList.toggle('active', Boolean(view.actions.attack?.active));
+
+      paintButton('guard', view.actions.guard);
+
+      paintButton('jump', view.actions.jump);
+      const jBtn = this.buttons.jump;
+      const jSpec = view.actions.jump;
+      if (jBtn && jSpec) {
+        jBtn.classList.toggle('charging', Boolean(jSpec.charging));
+        jBtn.classList.toggle('flight-rise-ready', Boolean(jSpec.flightRiseReady));
+        jBtn.style?.setProperty?.('--charge', (jSpec.charge ?? 0).toFixed(3));
+      }
+
+      paintButton('crouch', view.actions.crouch);
+      const cBtn = this.buttons.crouch;
+      const cSpec = view.actions.crouch;
+      if (cBtn && cSpec) {
+        cBtn.classList.toggle('campfire-lit', cSpec.campState === 'lit');
+        cBtn.classList.toggle('campfire-out', cSpec.campState === 'out');
+        cBtn.classList.toggle('campfire-reopening', cSpec.campState === 'reopening');
+        cBtn.classList.toggle('on', cSpec.campState === 'lit');
+      }
+
+      paintButton('siegeSkill', view.actions.siegeSkill);
+      const sBtn = this.buttons.siegeSkill;
+      const sSpec = view.actions.siegeSkill;
+      if (sBtn && sSpec) {
+        sBtn.classList.toggle('skill-active', Boolean(sSpec.active));
+        sBtn.classList.toggle('skill-suspended', Boolean(sSpec.suspended));
+        sBtn.classList.remove('firing', 'repeater-active');
+      }
+      this.#setMotionIndicator(touchMotionIndicator(local, this.latestSnapshot, {
+        active: this.active, inspectionFlight: this.inspectionFlight,
+      }));
+      this.motionGuide.dataset.chargeDirection = '0';
+      this.motionLabel.textContent = TOUCH_MOTION_LABELS[this.motionGuide.dataset.motion] ?? '';
+    } else if (view.isPax) {
+      paintButton('spell', view.actions.spell);
+      const spBtn = this.buttons.spell;
+      const spSpec = view.actions.spell;
+      if (spBtn && spSpec) {
+        spBtn.dataset.spell = spSpec.spellId;
+        spBtn.dataset.face = `${spSpec.spellId}:dragoon-pax:${spSpec.sealed ? 'sealed' : spSpec.wardActive ? 'ward' : 'open'}`;
+        spBtn.classList.remove('fist', 'frost', 'gale', 'steel', 'coreflagration');
+        spBtn.classList.toggle('frost', spSpec.spellId === 'frostfire');
+        spBtn.classList.toggle('gale', spSpec.spellId === 'gale');
+        spBtn.classList.toggle('steel', spSpec.spellId === 'steel');
+        spBtn.classList.toggle('coreflagration', spSpec.spellId === 'coreflagration');
+        spBtn.classList.toggle('steel-ward-active', Boolean(spSpec.wardActive));
+        spBtn.classList.toggle('aperture-sealed', Boolean(spSpec.sealed));
+        const badge = spBtn.querySelector('.touch-badge');
+        if (badge) badge.innerHTML = '';
+      }
+    }
   }
 
   #setMotionIndicator(mode) {
@@ -1005,6 +1369,7 @@ export class TouchControls {
     // (the button is the ultimate carried: its own mark and name)
     if (button.dataset.ultimate !== view.ultimate.id) {
       button.dataset.ultimate = view.ultimate.id;
+      button.dataset.icon = view.ultimate.id;
       const name = (view.ultimate.short ?? view.ultimate.label).toUpperCase();
       button.setAttribute('aria-label', name);
       button.querySelector('svg')?.replaceWith(document.createRange().createContextualFragment(iconSvg(view.ultimate.id, 'sunder')));
@@ -1022,7 +1387,9 @@ export class TouchControls {
       ? aerialTravel
         ? 'Drag to look freely and teleport in 3D with Full Gale and Full Lightning'
         : 'Drag to look freely; Full Lightning teleports along the ground, even when you look up'
-      : (view.ultimate.short ?? view.ultimate.label).toUpperCase());
+      : view.action==='detonate'?'Detonate the flying Gale wave':
+        (view.ultimate.short ?? view.ultimate.label).toUpperCase());
+    button.dataset.action=view.action??'ultimate';
     // Its normal Ultimate word comes back as soon as the held aim ends.
     const word = teleportAim ? 'DRAG TO AIM' :
       (view.word ?? (view.ultimate.short ?? view.ultimate.label).toUpperCase());
@@ -1033,6 +1400,10 @@ export class TouchControls {
     button.style.setProperty('--left', view.state === 'active' ? view.charge.toFixed(3) : '0');
     button.classList.toggle('charging', view.state === 'charging' || view.state === 'locked');
     button.classList.toggle('ready', view.state === 'ready');
+    button.classList.toggle('practice',practice&&view.state==='ready');
+    button.classList.toggle('practice-meter',practice&&view.state==='ready');
+    if(practice){button.dataset.prowessValue='true';button.style.setProperty('--practice-prowess-label',JSON.stringify(Math.floor(Math.max(0,Math.min(100,local.prowess??0)))+'%'));}
+    else {delete button.dataset.prowessValue;button.style?.removeProperty?.('--practice-prowess-label');}
     button.classList.toggle('active', view.state === 'active' || view.state === 'bracing');
     button.style.setProperty('--charge', view.charge.toFixed(3));
     const prowess = Math.max(0, Math.min(100, local.prowess ?? 0));
@@ -1059,7 +1430,11 @@ export class TouchControls {
 
   /** The gauntlet's own button (a setting; hidden unless asked for). */
   setGauntletButton(shown) {
-    this.layer.classList.toggle('gauntlet-on', Boolean(shown));
+    this.gauntletShown = Boolean(shown);
+    this.layer.classList.toggle('gauntlet-on', this.gauntletShown);
+    if (this.buttons?.gauntlet) {
+      this.buttons.gauntlet.hidden = Boolean(this.mounted);
+    }
   }
 
   // the spell button wears the carried spell, or, while that cools, the gauntlet
@@ -1194,6 +1569,7 @@ export class TouchControls {
     }
   }
   #clearValkyrieRitual() {
+    if(this.ritual?.startedOnJump)this.flightJumpDownAt=null;
     this.ritual=null;
     this.ritualVisual=null;
     if(this.ritualGlowTimer!==null){
@@ -1215,15 +1591,34 @@ export class TouchControls {
     this.#clearValkyrieRitual();
     event.preventDefault();
     try{this.layer.setPointerCapture?.(event.pointerId);}catch{}
+    this.flightJumpDownAt=performance.now();
     this.ritual={...createValkyrieRitual(event.pointerId,performance.now(),
       this.valkyrieGeometry.points,this.valkyrieGeometry.reversePoints),
-      startedOnJump:true,startPoint:point};
+      startedOnJump:true,startPoint:point,startClientX:event.clientX,startClientY:event.clientY};
     this.#paintValkyrieRitual();
     return true;
   }
   #ritualMove(event) {
     const g=this.ritual;if(!g||g.pointerId!==event.pointerId)return false;
     event.preventDefault();
+    // A visible Dagaz guide must not monopolize Jump forever. An off-path
+    // drag is ordinary camera steering; a stroke following its first diagonal
+    // continues to draw the rune. Convert without creating a flightHop.
+    if(g.index===0&&g.segmentProgress<.08&&!g.completed){
+      const p=this.#ritualPoint(event),first=g.points[0],next=g.points[1];
+      const dx=next[0]-first[0],dy=next[1]-first[1];
+      const length=Math.hypot(dx,dy)||1;
+      const off=Math.abs((p.x-first[0])*dy-(p.y-first[1])*dx)/length;
+      if(off>54&&Math.hypot(p.x-first[0],p.y-first[1])>64){
+        this.ritual=null;this.ritualVisual=null;this.#paintValkyrieRitual();
+        this.#press('jump',event);
+        this.flightJumpDownAt=g.startedAt;
+        this.flightJumpDragged=true;
+        const aim=this.aim?.get(event.pointerId);
+        if(aim){aim.clientX=g.startClientX;aim.clientY=g.startClientY;}
+        return false; // continue through ordinary #move camera handling
+      }
+    }
     // Native coalesced pointer samples capture fast diagonal and crossing
     // strokes that browsers otherwise deliver as one enormous final move.
     const events=typeof event.getCoalescedEvents==='function'?
@@ -1259,7 +1654,7 @@ export class TouchControls {
     event.preventDefault();
     if(event.type==='pointerup'&&g.startedOnJump&&!g.completed&&
        g.index===0&&g.segmentProgress<.08&&
-       performance.now()-g.startedAt<230){
+       performance.now()-g.startedAt<FLIGHT_TAP_MS){
       this.input.flightHop?.();
     }
     // The final horizontal sweep merely ARMS the ritual. Only a deliberate
@@ -1269,7 +1664,7 @@ export class TouchControls {
       this.valkyrieStatus.textContent='ᛞ · VALKYRIE!';
     }
     // Show the partial or complete stroke briefly AFTER the thumb lifts.
-    this.ritual=null;this.ritualVisual=g;
+    this.ritual=null;this.flightJumpDownAt=null;this.ritualVisual=g;
     this.#paintValkyrieRitual();
     if(this.ritualGlowTimer!==null)clearTimeout(this.ritualGlowTimer);
     this.ritualGlowTimer=setTimeout(()=>{
@@ -1307,6 +1702,9 @@ export class TouchControls {
     if (this.#ritualStart(event)) return;
     const isMouse = event.pointerType === 'mouse';
     let button = event.target.closest?.('[data-action]');
+    if (button && (button.hidden || globalThis.getComputedStyle?.(button)?.display === 'none')) {
+      button = null;
+    }
     // Favor the real hydraulic touch rectangle if customized controls overlap
     // the Leave button: no hydraulic press may become a dismount.
     if(this.ramMounted&&!isMouse&&button?.dataset.action==='interact'){
@@ -1342,14 +1740,14 @@ export class TouchControls {
     const point = gamePoint(event, this.layer);
     // The ring is a real touch target. It does not float when pressed; a
     // resized/fullscreen mobile viewport cannot teleport the player's control.
-    const onStick = event.target.closest?.('.touch-stick');
+    const onStick = !this.dragPaxMounted && event.target.closest?.('.touch-stick');
     // The shell extends outside the ring, including on user-mirrored layouts.
     // A fresh press on either portion of that SAME channel owns the stick.
-    const shell=this.stickShell?.getBoundingClientRect?.();
+    const shell = !this.dragPaxMounted ? this.stickShell?.getBoundingClientRect?.() : null;
     const inShell=Boolean(shell&&event.clientX>=shell.left&&event.clientX<=shell.right&&
       event.clientY>=shell.top&&event.clientY<=shell.bottom);
-    if (onStick || inShell || (point.x >= 0 && point.x < this.layer.clientWidth * STICK_ZONE
-      && point.y >= 0 && point.y <= this.layer.clientHeight)) {
+    if (!this.dragPaxMounted && (onStick || inShell || (point.x >= 0 && point.x < this.layer.clientWidth * STICK_ZONE
+      && point.y >= 0 && point.y <= this.layer.clientHeight))) {
       // If the browser lost a previous finger's release, a fresh press on the visible
       // ring can reclaim movement instead of leaving the joystick stranded.
       if (onStick && this.stick && this.stick.id !== event.pointerId) this.#endStick();
@@ -1367,7 +1765,7 @@ export class TouchControls {
     if(this.viewGesture?.id===event.pointerId){
       const point=gamePoint(event,this.layer),g=this.viewGesture,dx=point.x-g.x,dy=g.y-point.y;
       g.travel=Math.max(g.travel,Math.hypot(dx,dy));
-      if(!g.zoomed&&(this.ballistaMounted||this.ramMounted||this.flightMounted)&&dy>=32&&dy>Math.abs(dx)*1.25){g.zoomed=true;this.input.onAction?.('siegeZoom',true);}
+      if(!g.zoomed&&(this.ballistaMounted||this.ramMounted||this.flightMounted||this.dragMounted)&&dy>=32&&dy>Math.abs(dx)*1.25){g.zoomed=true;this.input.onAction?.('siegeZoom',true);}
       return;
     }
     if (this.galeGesture?.id === event.pointerId) {
@@ -1409,18 +1807,19 @@ export class TouchControls {
     }
     const looking = this.look?.id === event.pointerId ? this.look : null;
     const held = this.held.get(event.pointerId);
-    // Pointer capture keeps the event target at the original Bolt button.
-    // Read actual finger coordinates instead: firing never releases, while
-    // entering Jump adds exactly one separate authoritative upward impulse.
-    if(this.flightMounted && held==='siegeWeapon' && event.pointerType!=='mouse' &&
-      !this.boltJumpTriggered.has(event.pointerId) && this.#fingerOverJump(event)){
-      this.boltJumpTriggered.add(event.pointerId);
-      const source=`touch-bolt-jump:${event.pointerId}`;
-      if(this.#gateHeld('jump',true,source)){
-        this.input.flightHop?.();
-        this.buttons.jump?.classList.add('pressed');
+    if(held==='technique'&&this.techniqueGesture?.id===event.pointerId&&
+       !this.techniqueGesture.engaged){
+      const p=gamePoint(event,this.layer),g=this.techniqueGesture;
+      if(Math.hypot(p.x-g.x,p.y-g.y)>16){
+        g.cancelled=true;
+        if(g.timer){clearTimeout(g.timer);g.timer=null;}
       }
-      this.#gateHeld('jump',false,source,false);
+    }
+    // Cross-button pointer capture never turns a firing swipe into a Hop.
+    if(this.flightMounted&&held==='jump'&&this.flightJumpOrigin){
+      const d=Math.hypot(event.clientX-this.flightJumpOrigin.x,
+        event.clientY-this.flightJumpOrigin.y);
+      if(d>FLIGHT_LOOK_DRAG_PX)this.flightJumpDragged=true;
     }
     const aiming = aimDragAction(held,this.flightMounted,true,this.ramMounted) ? this.aim?.get(event.pointerId) : null;
     const tracker = looking ?? aiming;
@@ -1438,7 +1837,8 @@ export class TouchControls {
     // authoritative held state remains the source of actual teleport legality.
     if(held==='ultimate'&&
       !(this.input.ultimateGesture==='charge'&&
-        (this.input.disasterThreeDAim||this.fullLightningEquipped)))return;
+        (this.input.disasterThreeDAim||this.fullLightningEquipped||this.fullGaleEquipped) ||
+        (this.fullGaleEquipped&&Number.isFinite(this.input.oneHitAimUntil))))return;
     if (!this.#gateHeld('look', true, `touch-look:${event.pointerId}`, false)) return;
     const look = this.input.look ?? { touch: 1, invertY: false };
     this.input.turn(yaw * look.touch, pitch * look.touch * (look.invertY ? -1 : 1));
@@ -1492,7 +1892,7 @@ export class TouchControls {
     if (this.stick?.id === event.pointerId) this.#endStick();
     if (this.look?.id === event.pointerId) this.look = null;
     const action = this.held.get(event.pointerId);
-    if(this.boltJumpTriggered.delete(event.pointerId))this.buttons.jump?.classList.remove('pressed');
+
     if(action==='siegeView'&&this.viewGesture?.id===event.pointerId){
       const g=this.viewGesture;this.viewGesture=null;
       if(event.type==='pointerup'&&!g.zoomed&&g.travel<18&&this.input.enabled)this.input.onAction?.('siegeView',true);
@@ -1506,6 +1906,24 @@ export class TouchControls {
       if (isDeliberateTap(tap, { at: performance.now(), x: point.x, y: point.y, lifted: event.type === 'pointerup' })) {
         this.crouchLatched = !this.crouchLatched;
         this.buttons.crouch.classList.toggle('on', this.crouchLatched);
+      }
+    }
+    if(action==='technique'&&this.techniqueGesture?.id===event.pointerId){
+      const gesture=this.techniqueGesture;this.techniqueGesture=null;
+      if(gesture.timer)clearTimeout(gesture.timer);
+      const point=gamePoint(event,this.layer);
+      if(!gesture.engaged&&!gesture.cancelled&&
+        isDeliberateTap(gesture,{at:performance.now(),x:point.x,y:point.y,
+          lifted:event.type==='pointerup'})){
+        // Keep the tap alive across at least two input sends, just like
+        // Jump; a press/release within one send would be invisible to server.
+        const id=event.pointerId,source=`touch:${id}`;
+        this.techniqueTapReleases.add(id);
+        this.input.technique(true,source);
+        setTimeout(()=>{
+          if(!this.techniqueTapReleases.delete(id))return;
+          this.input.technique(false,source);
+        },110);
       }
     }
     if (action) {
@@ -1529,20 +1947,6 @@ export class TouchControls {
     }
   };
 
-  #fingerOverJump(event){
-    const jump=this.buttons.jump;
-    if(!jump||jump.hidden)return false;
-    const x=event.clientX,y=event.clientY;
-    if(!Number.isFinite(x)||!Number.isFinite(y))return false;
-    // getBoundingClientRect is in viewport coordinates, including when the
-    // game canvas is rotated to landscape by ScreenTurn.
-    const rect=jump.getBoundingClientRect?.();
-    if(rect&&Number.isFinite(rect.left)&&Number.isFinite(rect.right)&&
-      Number.isFinite(rect.top)&&Number.isFinite(rect.bottom))
-      return x>=rect.left&&x<=rect.right&&y>=rect.top&&y<=rect.bottom;
-    return document.elementFromPoint?.(x,y)?.closest?.('[data-action="jump"]')===jump;
-  }
-
   #gateHeld(action, requested, source, notify = true) {
     if (this.input.gateHeldAction) return this.input.gateHeldAction(action, requested, source, notify);
     return requested && this.input.allowAction?.(action, notify) !== false;
@@ -1565,14 +1969,33 @@ export class TouchControls {
       return;
     }
     const element = this.buttons[action];
-    if(action==='deploy'&&element?.getAttribute('aria-disabled')==='true'){
+    const sock = this.socket ?? this.input?.socket;
+    if((action==='deploy'||(this.dragMounted&&(action==='spell'||action==='ultimate')))&&element?.getAttribute('aria-disabled')==='true'){
       this.deniedButtons.add(event.pointerId);
       return;
     }
     element?.classList.add('pressed');
-    if (action === 'attack') this.input.setAttack(true, `touch:${event.pointerId}`);
-    if (action === 'guard') this.input.setGuard(true, `touch:${event.pointerId}`);
-    if (action === 'technique') this.input.technique(true, `touch:${event.pointerId}`);
+    if (action === 'attack') {
+      if (this.dragPaxMounted) return;
+      this.input.setAttack(true, `touch:${event.pointerId}`);
+    }
+    if (action === 'guard' && !this.dragMounted) this.input.setGuard(true, `touch:${event.pointerId}`);
+    if(action==='technique'){
+      // A quick swipe across WHIRL must never activate it. A deliberate
+      // release is a tap; a stationary hold arms after 130 ms, whereupon
+      // the same thumb can drag to aim throughout the continuing spins.
+      const point=gamePoint(event,this.layer);
+      const gesture={id:event.pointerId,x:point.x,y:point.y,at:performance.now(),
+        engaged:false,cancelled:false,timer:null};
+      gesture.timer=setTimeout(()=>{
+        gesture.timer=null;
+        if(this.techniqueGesture!==gesture||gesture.cancelled||
+          !this.held.has(gesture.id))return;
+        gesture.engaged=true;
+        this.input.technique(true,`touch:${gesture.id}`);
+      },130);
+      this.techniqueGesture=gesture;
+    }
     if (action === 'flightRise') {
       this.flightRiseSources.add(event.pointerId);
       this.flightRiseHeld = true;
@@ -1582,7 +2005,7 @@ export class TouchControls {
       this.flightLowerHeld = true;
     }
     if (action === 'spell') {
-      if (this.mounted) {
+      if (this.mounted && !this.dragPaxMounted) {
         if (!this.mountedSteelEligible) return;
         if (this.prepared?.visible) {
           if (this.prepared.spells?.some((s) => s.id === 'steel')) {
@@ -1602,6 +2025,7 @@ export class TouchControls {
         }
         return;
       }
+      if (this.dragPaxMounted && !this.dragPaxSpellEligible) return;
       if (this.galeAvailable && !this.prepared?.visible) {
         this.galeGesture = { id: event.pointerId, ...gamePoint(event, this.layer), mode: 'balanced' };
         this.input.cast();
@@ -1619,21 +2043,46 @@ export class TouchControls {
     if (action === 'gauntlet') this.input.gauntlet();
     if (action === 'ramFlick') this.input.ramFlick?.();
     if (action === 'ultimate') {
+      if (this.input.mountedDragOon || this.input.aboardDragOon || this.dragMounted) {
+        if (this.input.dragOonRiteActive && (this.input.mountedDragOon || this.dragOpMounted)) {
+          sock?.send?.({ type: 'dragOonRiteDetonate' });
+        } else if ((this.input.mountedDragOon || this.dragOpMounted) && this.input.dragOonRiteEligible && this.input.dragOonRiteCommitted) {
+          sock?.send?.({ type: 'dragOonRiteActivate' });
+        } else {
+          sock?.send?.({ type: 'dragOonRiteCommit', committed: !this.input.dragOonRiteCommitted });
+        }
+        return;
+      }
       if (this.input.mountedFlight || this.flightMounted) {
         this.input.flightUltimate?.(true, `touch:${event.pointerId}`);
       } else this.input.ultimate(`touch:${event.pointerId}`);
     }
     if (action === 'dash') {
       if (this.input.mountedFlight || this.flightMounted) this.input.flightDash(true, `touch:${event.pointerId}`);
+      else if (this.input.mountedRam || this.ramMounted) this.input.ramShunt?.();
       else this.input.dash();
     }
     if(this.ramMounted&&(action==='jump'||action==='crouch')){
       this.ramTiltGestures.set(event.pointerId,{action,clientX:event.clientX,clientY:event.clientY,lift:false});
       return; // ram controls cannot also emit ordinary Jump/Crouch
     }
+    if((this.input.mountedDragOon||this.dragOpMounted)&&action==='jump'){
+      if (this.input.dragOonRiteActive) sock?.send?.({ type: 'dragOonRiteDetonate' });
+      else {
+        this.jumpHeld = true;
+        this.dragLeapHeld = true;
+        sock?.send?.({ type: 'dragOonLeap', down: true });
+      }
+      return;
+    }
+    if((this.input.mountedDragOon||this.dragOpMounted)&&action==='guard'){sock?.send?.({type:'dragOonSteam'});return;}
+    if((this.input.mountedDragOon||this.dragOpMounted)&&action==='crouch'){sock?.send?.({type:'dragOonCampFire'});return;}
     if (action === 'jump') {
       if (this.input.mountedFlight || this.flightMounted) {
-        this.input.flightHop?.();
+        this.jumpHeld=true;
+        this.flightJumpDownAt=performance.now();
+        this.flightJumpDragged=false;
+        this.flightJumpOrigin={x:event.clientX,y:event.clientY};
       } else {
         this.jumpHeld = true;
         this.jumpUntil = performance.now() + JUMP_LATCH_MS;
@@ -1680,7 +2129,8 @@ export class TouchControls {
     if (action === 'interact' && this.input.flightEjectHeld)this.input.flightEject?.(false,cancelled);
     if (action === 'attack') this.input.setAttack(false, `touch:${pointerId}`);
     if (action === 'guard') this.input.setGuard(false, `touch:${pointerId}`);
-    if (action === 'technique') this.input.technique(false, `touch:${pointerId}`);
+    if (action === 'technique'&&!this.techniqueTapReleases.has(pointerId))
+      this.input.technique(false, `touch:${pointerId}`);
     if (action === 'flightRise') {
       this.flightRiseSources.delete(pointerId);
       this.flightRiseHeld = this.flightRiseSources.size > 0;
@@ -1690,13 +2140,32 @@ export class TouchControls {
       this.flightLowerHeld = this.flightLowerSources.size > 0;
     }
     if (action === 'siegeWeapon' && this.input.mountedFlight) this.input.flightFire(false, `touch:${pointerId}`);
+    if (action === 'siegeSkill' && (this.input.mountedDragOon || this.dragMounted)) this.input.siegeSkillRelease?.();
     if (action === 'dash' && (this.input.mountedFlight || this.flightMounted)) this.input.flightDash(false, `touch:${pointerId}`);
     if (action === 'ultimate') {
+      if (this.input.mountedDragOon || this.input.aboardDragOon || this.dragMounted) return;
       if (this.input.mountedFlight || this.flightMounted) {
         this.input.flightUltimate?.(false, `touch:${pointerId}`);
       } else this.input.ultimateRelease?.(`touch:${pointerId}`,cancelled);
     }
-    if (action === 'jump') this.jumpHeld = false;
+    if((this.input.mountedDragOon||this.dragOpMounted||this.dragLeapHeld)&&action==='jump'){
+      this.jumpHeld = false;
+      this.dragLeapHeld = false;
+      (this.socket ?? this.input?.socket)?.send?.({ type: 'dragOonLeap', down: false });
+      return;
+    }
+    if((this.input.mountedDragOon||this.dragOpMounted)&&(action==='guard'||action==='crouch'))return;
+    if (action === 'jump') {
+      // A long hold is Rise only. A fast tap is Hop only. Dragging the
+      // same held finger looks around and suppresses accidental Hop on lift.
+      if(this.flightMounted&&!cancelled&&this.flightJumpDownAt!=null&&
+        performance.now()-this.flightJumpDownAt<FLIGHT_TAP_MS&&
+        !this.flightJumpDragged)this.input.flightHop?.();
+      this.jumpHeld = false;
+      this.flightJumpDownAt = null;
+      this.flightJumpDragged = false;
+      this.flightJumpOrigin = null;
+    }
     if(action==='crouch'&&this.ramMounted)
       this.ramLowerHeld=[...this.held].some(([id,held])=>id!==pointerId&&held==='crouch'&&!this.deniedButtons.has(id));
     if(action==='crouch'&&(this.inspectionFlight || this.flightMounted))this.flightCrouchHeld=[...this.held].some(([id,held])=>id!==pointerId&&held==='crouch'&&!this.deniedButtons.has(id));

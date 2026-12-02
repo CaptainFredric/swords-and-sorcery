@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {Room} from '../../shared/sim/Room.mjs';
-import {tryUltimate,releaseOneHitCharge,stepRoom} from '../../shared/sim/combat.mjs';
+import {tryUltimate,releaseOneHitCharge,detonateOneHitWave,stepRoom} from '../../shared/sim/combat.mjs';
 import {ONE_HIT_RULES} from '../../shared/src/oneHitOfWondersRules.mjs';
 import {oneHitChargingLightning} from '../../shared/src/oneHitInfusions.mjs';
 const DT=1/30;
@@ -145,7 +145,7 @@ test('A non-Gale Ultimate falling during windup PLUNGES to actual ground, not an
   assert.equal(room.events.filter(e=>e.type==='oneHitWave').length,0);
   assert.equal(room.oneHitFields.length,1,'field appears at actual landing');
 });
-test('Non-Fire terminal gust inflicts ALL infusion statuses without inventing decisive HP',()=>{
+test('Non-Fire terminal Gale explosion damages through its whole ground AOE and carries every infusion',()=>{
   const {room,a,b}=setup();
   b.position={x:6.3,y:0,z:1.4};
   b.pendingSpell={spell:'fireball',castAt:99};
@@ -159,17 +159,20 @@ test('Non-Fire terminal gust inflicts ALL infusion statuses without inventing de
   assert.ok(event?.groundBlast);
   assert.equal(event.radius,2.2);
   assert.ok(event.fieldId);
-  assert.equal(b.health,100,'no Fire: status and pressure, not an additional HP strike');
+  assert.ok(b.health<100,'a nearby defender takes real radial HP damage even without Fire');
   assert.ok(b.shaken,'Shaken');
   assert.ok(b.blustered,'Blustered even on non-Fire terminal gust');
   assert.ok(b.electricalBacklash,'Shocking Conduct');
   assert.ok(b.oneHitFrozenUntil>9,'Flash Freeze');
   assert.equal(b.pendingSpell,null,'Steel interruption');
   assert.ok(b.spellReadyAt>9,'Full Steel resets Skill cooldown');
-  assert.equal(room.oneHitFields.length,1);
-  assert.deepEqual(room.oneHitFields[0].tiers,tiers);
-  assert.equal(room.oneHitFields[0].radius,event.radius);
-  assert.equal(room.events.some(e=>e.type==='damage'&&e.victimId===b.id&&e.source==='one_hit_of_wonders'),false);
+  // (Full Frost with Full Gale also leaves its own wake along the blade's path, 9eb7f06f: the explosion's field is the other)
+  const fields=room.oneHitFields.filter(f=>!f.trail);
+  assert.equal(fields.length,1);
+  assert.equal(fields[0].id,event.fieldId);
+  assert.deepEqual(fields[0].tiers,tiers);
+  assert.equal(fields[0].radius,event.radius);
+  assert.equal(room.events.filter(e=>e.type==='damage'&&e.victimId===b.id&&e.source==='one_hit_of_wonders').length,1,'one guarded-or-hurt decisive contact per cast');
 });
 test('An untouched enemy entering the base field gets decaying Shaken once, without re-entry farming',()=>{
   const {room,a,b}=setup();
@@ -202,4 +205,102 @@ test('Base-field rock fracture telegraph persists, fades with field strength and
   assert.match(effects,/shaken-fissures/);
   assert.match(effects,/if \(entry\.rock\) this\.#disposeIce\(entry\.rock\)/);
   assert.match(effects,/const radius=field\.radius/);
+});
+
+test('Gale terminal ground AOE hurts an off-line target, but Guard blocks HP while statuses still reach them',()=>{
+  const encounter=guard=>{
+    const {room,a,b}=setup({gale:2,lightning:1});
+    b.position={x:6.2,y:0,z:1.45};b.health=100;
+    // (facing the blast: the input's yaw too, or the next tick turns the knight back to its spawn facing)
+    b.guarding=guard;b.guardStartedAt=0;b.yaw=-.4;b.input.yaw=-.4;b.guardStamina=100;
+    room.oneHitWaves=[{id:'radial-contact',ownerId:a.id,position:{x:5,y:.65,z:0},
+      direction:{x:1,y:0,z:0},tiers:{gale:2,lightning:1},bornAt:9,distance:5,hitIds:[]}];
+    const terrain={...world,solids:[{id:'wall',center:[7,2,0],size:[.2,6,10]}]};
+    tick(room,9,9.3,terrain);
+    const impact=room.events.find(e=>e.type==='oneHitImpact'&&e.impactId==='radial-contact');
+    assert.ok(impact?.groundBlast,'the wave really detonates against terrain');
+    assert.ok(impact.radius>=2.2);
+    return {room,b};
+  };
+  const bare=encounter(false);
+  assert.ok(bare.b.health<100,'side-step misses the travelling blade but not its circular ground explosion');
+  assert.ok(bare.b.electricalBacklash,'the missed blade still delivers Conduct');
+  const guarded=encounter(true);
+  assert.equal(guarded.b.health,100,'Guard prevents the radial HP hit');
+  assert.ok(guarded.b.electricalBacklash,'a guarded victim still feels elemental Conduct');
+  assert.ok(guarded.b.blustered,'radial pressure still Blusters through Guard');
+});
+
+test('Gale+Lightning sky burst sends one independent bolt straight to distant ground without other infusions',()=>{
+  const {room,a,b}=setup();
+  b.position={x:6.1,y:0,z:.8};b.health=100;
+  const tiers={fire:0,frost:0,gale:2,lightning:1,steel:0};
+  room.oneHitWaves=[{id:'sky-bolt',ownerId:a.id,position:{x:5,y:7,z:0},
+    direction:{x:1,y:0,z:0},tiers,bornAt:9,distance:5,hitIds:[]}];
+  const wall={...world,solids:[{id:'high-wall',center:[7,5,0],size:[.2,10,10]}]};
+  tick(room,9,9.3,wall);
+  const impact=room.events.find(e=>e.type==='oneHitImpact'&&e.impactId==='sky-bolt');
+  const bolt=room.events.find(e=>e.type==='oneHitLightningGroundStrike'&&e.waveId==='sky-bolt');
+  assert.ok(impact?.air,'blade explodes in free air');
+  assert.ok(bolt,'lightning falls from the airborne detonation to solid ground');
+  assert.ok(bolt.origin.y-bolt.point.y>5,'ground height is independent of blast height');
+  assert.equal(bolt.point.y,0);
+  assert.ok(b.health<100,'target below the wave takes one independent lightning strike');
+  assert.ok(b.electricalBacklash,'it carries Shocking Conduct');
+  assert.ok(!room.events.some(e=>e.type==='rupture'),'an air blast does not split the ground merely because lightning travels down');
+});
+
+test('Gale+Lightning reaches modeled ground arbitrarily far below; other infusion effects stay in midair',()=>{
+  const {room,a,b}=setup();
+  b.position={x:6,y:0,z:0};b.health=100;b.spellReadyAt=0;
+  const tiers={fire:2,frost:2,gale:2,lightning:1,steel:2};
+  room.oneHitWaves=[{id:'very-high-bolt',ownerId:a.id,
+    position:{x:6,y:160,z:0},direction:{x:1,y:0,z:0},
+    tiers,bornAt:9,distance:5,hitIds:[]}];
+  assert.equal(detonateOneHitWave(room,a.id,'very-high-bolt',9.1),true);
+  const blast=room.events.find(e=>e.type==='oneHitImpact'&&e.impactId==='very-high-bolt');
+  const bolt=room.events.find(e=>e.type==='oneHitLightningGroundStrike'&&e.waveId==='very-high-bolt');
+  assert.equal(blast?.air,true);
+  assert.equal(blast.point.y,160,'the Gale explosion must not be dragged down to the target');
+  assert.equal(bolt?.origin.y,160);
+  assert.equal(bolt?.point.y,0,'the independent bolt reaches ground with no height cutoff');
+  assert.deepEqual(blast.lightningGroundPoint,bolt.point,
+    'the visible continuous bolt uses the same ground endpoint as real Lightning damage');
+  assert.ok(b.health<100&&b.electricalBacklash,'only Lightning hits the knight below');
+  assert.equal(b.blustered??null,null,'the Gale explosion remains high above');
+  assert.equal(b.oneHitFrostSlow??null,null,'Frost does not follow the bolt');
+  assert.equal(b.spellReadyAt,0,'Steel does not reset cooldowns through the bolt');
+  assert.equal(room.oneHitFields.at(-1).position.y,160,'lingering field stays at explosion altitude');
+  assert.equal(room.oneHitBurnZones.at(-1).position.y,160,'Fire remains suspended at the explosion');
+  assert.equal(room.events.some(e=>e.type==='rupture'),false,'the bolt does not fracture ground as a Steel slam');
+});
+
+test('airborne Gale+Lightning targets the highest supported surface below, never empty space',()=>{
+  const run=(floors,footY)=>{
+    const {room,a,b}=setup();
+    room.world={...world,floors,ramps:[]};
+    b.position={x:6,y:footY,z:0};b.health=100;
+    room.oneHitWaves=[{id:'long-drop',ownerId:a.id,
+      position:{x:6,y:300,z:0},direction:{x:1,y:0,z:0},
+      tiers:{gale:2,lightning:1},bornAt:9,distance:7,hitIds:[]}];
+    assert.equal(detonateOneHitWave(room,a.id,'long-drop',9.1),true);
+    return {room,b,bolt:room.events.find(e=>e.type==='oneHitLightningGroundStrike')};
+  };
+  const low={id:'ground',center:[0,-.1,0],size:[200,.2,200],y:0};
+  const high={id:'platform',center:[6,41.9,0],size:[4,.2,4],y:42};
+  const platform=run([low,high],42);
+  assert.equal(platform.bolt?.point.y,42,'bolt stops at the highest floor, not the bottom of the world');
+  assert.deepEqual(platform.room.events.find(e=>e.type==='oneHitImpact')?.lightningGroundPoint,
+    platform.bolt.point,'the 300m visual strand shares the authoritative elevated landing');
+  assert.ok(platform.b.health<100);
+  const voidWorld=run([],0);
+  assert.equal(voidWorld.bolt,undefined,'nothing is conjured beneath an unsupported void');
+  const voidBlast=voidWorld.room.events.find(e=>e.type==='oneHitImpact');
+  assert.equal(voidBlast?.lightningGroundPoint,undefined,
+    'the unsupported void still has no damaging ground contact');
+  assert.ok(voidBlast?.lightningVoidPoint?.y<=voidWorld.room.world.abyssY-24,
+    'the visible strand passes below the world rather than stopping at the sky explosion');
+  assert.equal(voidBlast.lightningVoidPoint.x,voidBlast.point.x);
+  assert.equal(voidBlast.lightningVoidPoint.z,voidBlast.point.z);
+  assert.equal(voidWorld.b.health,100);
 });

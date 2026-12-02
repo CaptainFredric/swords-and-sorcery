@@ -26,10 +26,22 @@ test('browser and installed app icons have valid SVG or declared PNG sizes', asy
   }
 });
 
+test('Node tests load the same Three.js release the browser import map serves', async () => {
+  // The browser takes Three.js from the CDN import map; the renderer and rig tests take it from the devDependency.
+  const html = await read('client/index.html');
+  const pkg = JSON.parse(await read('package.json'));
+  const served = [...html.matchAll(/cdn\.jsdelivr\.net\/npm\/three@([^/"]+)\//g)].map((m) => m[1]);
+  assert.ok(served.length >= 1, 'the import map serves Three.js');
+  assert.deepEqual([...new Set(served)], [pkg.devDependencies.three], 'one exact release, in both places');
+});
+
 test('main menu exposes multiplayer, solo and private flows without presenting a web-dashboard card stack', async () => {
   const html = await read('client/index.html');
   assert.match(html, /id=["']quick-play["']/);
   assert.match(html, /id=["']solo-button["']/);
+  assert.match(html, /id=["']duel-button["']/);
+  assert.match(html, /id=["']duel-start-now["']/);
+  assert.match(html, /id=["']seek-duel["']/);
   assert.match(html, /id=["']private-button["']/);
   assert.match(html, /id=["']bot-duel["']/);
   assert.match(html, /id=["']practice-mode["']/);
@@ -48,9 +60,12 @@ test('front-door copy stays player-facing instead of exposing implementation not
   const menuSlice = html.slice(html.indexOf('id="menu"'), html.indexOf('id="lobby"')).replace(/<!--[\s\S]*?-->/g, '');
 
   assert.doesNotMatch(menuSlice, /No second tab|No second device|authoritative|CURRENT GROUND|CALL YOUR RIVALS|MUSTERING|Every route is reachable on foot/i);
+  // (the front door's own lines, as the menu reorganisation of PR #561 wrote them)
   assert.match(menuSlice, /Browse public matches/i);
-  assert.match(menuSlice, /Bot Duel, practice and training tools|Fight a bot or practice/i);
-  assert.match(menuSlice, /Invite friends with a room code/i);
+  assert.match(menuSlice, /Challenge another player or fight a bot/i);
+  assert.match(menuSlice, /Find or host public battles/i);
+  assert.match(menuSlice, /PRACTICE &amp; TUTORIAL/i);
+  assert.match(menuSlice, /Create a room or join by code/i);
 });
 
 test('front door prioritizes title, play choices and the Spellblade over secondary combat annotations', async () => {

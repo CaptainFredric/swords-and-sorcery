@@ -235,10 +235,12 @@
   transform: skewX(-24deg);
 }
 .armour-plate.cracked::after { opacity: .9; }
+/* Reserve clean vertical clearance above and below the riveted plates across all HUD layouts */
+.health-block:has(.health-armour.sheathed) .health-label { margin-bottom: 9px; }
 /* its name over the frame's end, as strong as the armour */
 .armour-tag {
-  position: absolute; right: -5px; top: -21px; font: 800 9px/1 Georgia, serif; letter-spacing: .16em; color: #e4ecf3;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, .8); opacity: 0; transition: opacity .25s linear; pointer-events: none;
+  position: absolute; right: 0; top: -24px; font: 800 8.5px/1 Georgia, serif; letter-spacing: .15em; color: #e4ecf3;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .85); opacity: 0; transition: opacity .25s linear; pointer-events: none; white-space: nowrap;
 }
 .health-armour.sheathed .armour-tag { opacity: calc(.35 + .65 * var(--steel)); }
 /* while it holds, a glint runs along the plates now and then */
@@ -261,7 +263,7 @@
 }
 @keyframes armour-spark { to { transform: translate(var(--dx), var(--dy)) scale(.3); opacity: 0; } }
 .armour-turned {
-  position: absolute; bottom: calc(100% + 6px); transform: translateX(-50%); font: 900 12px/1 Georgia, serif; color: #eef4f9;
+  position: absolute; bottom: calc(100% + 12px); transform: translateX(-50%); font: 900 11px/1 Georgia, serif; color: #eef4f9;
   text-shadow: 0 0 6px rgba(190, 215, 240, .8), 0 1px 2px rgba(0, 0, 0, .9); white-space: nowrap; pointer-events: none;
   animation: armour-turned .9s ease-out forwards;
 }
@@ -358,7 +360,10 @@
 .subtitle.show { opacity: 1; transform: translate(-50%, 0); }
 .subtitle b { margin-right: 8px; color: #e6c47c; font: 800 11px/1 var(--font-script, system-ui, sans-serif); letter-spacing: .16em; text-transform: uppercase; }
 .subtitle.mine span { color: #fff3d6; }
-.touch-ui .subtitle { bottom: calc(var(--safe-b, 0px) + 16px); max-width: min(440px, 44cqw); padding: 4px 10px 5px; font-size: 14px; }
+.touch-ui .subtitle {
+  bottom: calc(var(--safe-b, 0px) + 16px); max-width: min(420px, 44cqw); padding: 2px 7px 3px; font-size: 13px; line-height: 1.22;
+  background: rgba(12, 10, 8, .36); text-shadow: 0 1px 3px rgba(0, 0, 0, .95), 0 0 6px rgba(0, 0, 0, .55);
+}
 /* Ram has two raised instrument badges: context and PISTON READY. */
 .hud.ram-mounted {--siege-label-clearance:44px;}
 /* Only mounted captions move: sit precisely above the real measured hull
@@ -580,3 +585,6 @@
   .high-grounds-foundry summary { padding:7px 9px; font-size:9px; }
   .high-grounds-machine-buttons button { min-height:35px; padding:4px 7px; }
 }
+
+/* Leave the actual Prowess number readable beside the Practice marker. */
+.ability.ultimate.practice-meter::before {content:"\\221E";left:6px;right:auto;bottom:4px;font-size:11px;letter-spacing:0;}

@@ -44,9 +44,23 @@ test('optimistic local presentation obeys authoritative incapacitation and coold
 test('snapshots roll back poses that are impossible under authoritative state', () => {
   const ready = { alive: true, staggerUntil: 0, guardStamina: 100 };
   assert.equal(localWeaponReleaseForSnapshot(ready, 10), null);
-  assert.deepEqual(localWeaponReleaseForSnapshot({ ...ready, alive: false }, 10), { attack: true, guard: true });
-  assert.deepEqual(localWeaponReleaseForSnapshot({ ...ready, staggerUntil: 11 }, 10), { attack: true, guard: true });
+  assert.deepEqual(localWeaponReleaseForSnapshot({ ...ready, alive: false }, 10), { attack: true, guard: true, cast: true });
+  assert.deepEqual(localWeaponReleaseForSnapshot({ ...ready, staggerUntil: 11 }, 10), { attack: true, guard: true, cast: true });
   assert.deepEqual(localWeaponReleaseForSnapshot({ ...ready, guardStamina: 0 }, 10), { attack: false, guard: true });
+});
+
+test('DRAG-OON crew cannot start or resume a personal weapon pose from a held control', () => {
+  const onFoot = { alive: true, guardStamina: 100, spell: 'fireball' };
+  const operator = { ...onFoot, operatingDragOonId: 'machine' };
+  const passenger = { ...onFoot, aboardDragOonId: 'machine' };
+  for (const crew of [operator, passenger]) {
+    assert.equal(canPresentLocalAction('attack', crew, null, 10), false);
+    assert.equal(canPresentLocalAction('guard', crew, null, 10), false);
+    assert.deepEqual(localWeaponReleaseForSnapshot(crew, 10), { attack: true, guard: true });
+  }
+  assert.equal(canPresentLocalAction('cast', passenger, null, 10), true);
+  assert.equal(canPresentLocalAction('attack', onFoot, null, 11), true);
+  assert.equal(canPresentLocalAction('attack', { ...onFoot, operatingFightFlightId: 'flight' }, null, 11), true);
 });
 
 test('a Blazing Vortex has both hands from the moment it is lit to the end of its recovery: nothing else is shown in them', async () => {
@@ -59,7 +73,7 @@ test('a Blazing Vortex has both hands from the moment it is lit to the end of it
   for (const auth of [lit, spinning, recovering]) {
     assert.equal(handsTaken(auth, 10.2), true);
     for (const action of ['attack', 'guard', 'cast', 'dash']) assert.equal(canPresentLocalAction(action, auth, state, 10.2), false, `${action} is not shown`);
-    assert.deepEqual(localWeaponReleaseForSnapshot(auth, 10.2), { attack: true, guard: true }, 'and what was held is let go');
+    assert.deepEqual(localWeaponReleaseForSnapshot(auth, 10.2), { attack: true, guard: true, cast: true }, 'and what was held is let go');
   }
   // after it, and all through a Sunder, the hands are the knight's own
   assert.equal(handsTaken(recovering, 10.6), false);

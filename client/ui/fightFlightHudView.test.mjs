@@ -32,11 +32,13 @@ test('Flight HUD labels selected indefinite Skills and shows actionable lock fee
  assert.equal(a.skillIcon,'doNotStopMyAscension');
 });
 
-test('Mounted Flight preserves the desktop E ability tile while other siege machines conceal it',()=>{
+test('Mounted Flight retains Dash E, ram shows Skill U, and ballista shows Sharp Turn E plus Skill U',()=>{
  const css=readFileSync(new URL('../../client/styles.css',import.meta.url),'utf8');
  const hud=readFileSync(new URL('./HUD.mjs',import.meta.url),'utf8');
  const armory=readFileSync(new URL('../main.mjs',import.meta.url),'utf8');
- assert.match(css,/\.ballista-mounted:not\(\.flight-mounted\) \.abilities \{ display: none; \}/);
+ assert.match(css,/\.ballista-mounted:not\(\.flight-mounted\) \.abilities \{display:flex;\}/);
+ assert.match(css,/\.ballista-mounted:not\(\.flight-mounted\) \.abilities \.ability:not\(\.siege-skill-ability\) \{display:none !important;\}/);
+ assert.match(hud,/mountedSiegeSkillTile\(local,snapshot,serverNow\)/);
  assert.doesNotMatch(css,/\.ballista-mounted \.abilities \{ display: none; \}/);
  assert.match(hud,/inFlight\?'FLIGHT DASH':'DASH'/);
  assert.match(hud,/iconSvg\(dashFace\)/);
@@ -98,4 +100,32 @@ test('Broken rotor does not leave a permanent DESCENDING warning over the game',
  v=fightFlightHudView(p,{fightFlight:m},15);
  assert.equal(v.warning,'','rotor remains lost, but landing cannot keep a DESCENDING alert');
  assert.match(v.title,/ROTOR LOST/);
+});
+
+test('Charge-funded Fire Away HUD shows battery endurance, not borrowed bolts or an active timer',()=>{
+ const p={id:'pilot',alive:true,operatingFightFlightId:'f',siegeLoadout:{fightFlight:'fireAwayRightHere'}};
+ const m={id:'f',grounded:false,mode:'AIRBORNE',health:250,rotorHP:100,rotorRPM:450,
+  flightCharge:22.5,ammo:18,ammoDebt:0,skill:{id:'fireAwayImRightHere',phase:'active',activeUntil:null,readyAt:25}};
+ const v=fightFlightHudView(p,{fightFlight:m},12);
+ assert.match(v.skillText,/CHARGE 23\/100/);assert.doesNotMatch(v.skillText,/3\.5|NaN|Infinity/);
+ assert.match(v.status,/CHARGE 23\/100/);assert.doesNotMatch(v.status,/DEBT/);
+ assert.equal(v.ammo,18);assert.equal(v.skillActive,true);
+ m.flightCharge=9;
+ assert.match(fightFlightHudView(p,{fightFlight:m},13).warning,/LANDING RISK/);
+ m.skill.phase='idle';m.ammo=0;
+ assert.equal(fightFlightHudView(p,{fightFlight:m},14).ammo,0);
+ assert.match(fightFlightHudView(p,{fightFlight:m},14).skillText,/11s/);
+});
+
+test('Flight instruments are in the health stack; no central status panel or duplicated READY tile',()=>{
+ const hud=readFileSync(new URL('./HUD.mjs',import.meta.url),'utf8');
+ const mobile=readFileSync(new URL('../mobile.css',import.meta.url),'utf8');
+ const controls=readFileSync(new URL('../game/TouchControls.mjs',import.meta.url),'utf8');
+ assert.match(hud,/flightChargeRail/);
+ assert.match(hud,/guardBlock.append\(this.flightChargeRail\)/);
+ assert.doesNotMatch(hud,/this\.flightPanel/);
+ assert.match(mobile,/touch-flight \.touch-siegeSweep \{display:none!important;\}/);
+ assert.match(controls,/this\.buttons\.siegeSweep\.hidden=!ballista/);
+ assert.match(controls,/setMountedRecovery\(this\.buttons\.siegeSkill,recovery,24\)/);
+ assert.match(controls,/touch-bolt-ammo/);
 });

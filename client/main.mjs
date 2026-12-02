@@ -1,6 +1,8 @@
-import { stableLobbyMarkup, lobbyControls, arenaOptions } from './menu/lobbyControls.mjs';
+import { stableLobbyMarkup, lobbyControls, arenaOptions, syncRuleForm, ruleFormSettings } from './menu/lobbyControls.mjs';
 import { ONE_HIT_PRESETS } from '../shared/src/oneHitInfusions.mjs';
+import {SIEGE_SKILL_OPTIONS,SIEGE_SKILL_NAMES} from '../shared/src/siegeLoadout.mjs';
 import {privateRoomPreview,PRIVATE_MODE_DEFAULTS,privateMode} from './menu/privateRoomRules.mjs';
+import {normalizeRoomFilter,applyDraftToRuleForm} from './menu/roomDraft.mjs';
 import { createRepeatActivation } from './menu/repeatActivation.mjs';
 import { TutorialSession } from './tutorial/TutorialSession.mjs';
 import { TutorialView } from './tutorial/TutorialView.mjs';
@@ -19,6 +21,8 @@ import { ULTIMATES } from '../shared/src/ultimates.mjs';
 import { RenownController } from './menu/RenownController.mjs';
 import { GameLink, LINK_RESTORED, linkStatusView } from './network/GameLink.mjs';
 import { HUD } from './ui/HUD.mjs';
+import {preloadSiegePortraits} from './ui/SiegeMachinePicker.mjs';
+import {appUrl} from './appUrl.mjs';
 import { AFFLICTIONS } from './ui/afflictionView.mjs';
 import {highGroundsFoundryView,HIGH_GROUNDS_MACHINE_KEYS} from './ui/highGroundsHudView.mjs';
 import { GameRuntime } from './game/GameRuntime.mjs';
@@ -36,12 +40,13 @@ import { gateRecipe, uiClankRecipe, warDrumRecipe } from './game/sound/atmospher
 import { unsheatheRecipe } from './game/sound/soundRecipes.mjs';
 import { arenaGateCopy, challengeCopy, countdownSeconds, romanCount } from './menu/challengeCard.mjs';
 import { lobbyView, roomRows } from './menu/lobbyView.mjs';
-import { armoryView, preparedArmoryView, SWORD_TECHNIQUES } from './menu/armoryView.mjs';
+import { ARMORY_SUMMARIES, armoryView, preparedArmoryView, SWORD_TECHNIQUES } from './menu/armoryView.mjs';
 import {iconSvg} from './ui/icons.mjs';
 import {siegeArmoryView} from './menu/siegeArmoryView.mjs';
 import {practiceSiegeCopy,practiceSiegeParagraphs} from './menu/practiceSiegeStory.mjs';
 import { createArmorySelection } from './menu/armorySelection.mjs';
 import { loadArmoryCues, playArmorySound } from './menu/armorySound.mjs';
+import { observeCommandArt } from './menu/commandArt.mjs';
 import { loadArmoryLocation, saveArmoryLocation } from './menu/armoryLocation.mjs';
 import { CLOTH } from '../shared/src/cosmetics.mjs';
 import { arenasForMode } from '../shared/src/modes.mjs';
@@ -50,6 +55,7 @@ import { GAME } from '../shared/src/combat.mjs';
 import { seekView } from './menu/seekView.mjs';
 import { MenuController, shouldRouteSocketError } from './menu/MenuController.mjs';
 import { MenuScene } from './menu/MenuScene.mjs';
+import { loadDragOonAsset, loadDragOonDebrisKit } from './worlds/DragOonRenderer.mjs';
 import { MenuPresentation, PRESENTATION } from './menu/menuPresentation.mjs';
 import { HeraldPanel } from './ui/HeraldPanel.mjs';
 import { SCREEN_IDS, ScreenRouter } from './ui/ScreenRouter.mjs';
@@ -67,6 +73,7 @@ const menuWorld = $('#menu-world');
 const menuSpellblade = $('#menu-spellblade');
 const menu = $('#menu');
 const soloMenu = $('#solo-menu');
+const siegeBladesMenu = $('#siege-blades-menu');
 const breakthroughMenu = $('#breakthrough-menu');
 const armoryMenu = $('#armory-menu');
 const privateMenu = $('#private-menu');
@@ -225,18 +232,41 @@ const winnerTitle = $('#winner-title');
 const rematchButton = $('#rematch');
 const rematchCopy = $('#rematch-copy');
 
-const menuOptions = $('#menu-options');
-const menuMore = $('#menu-more');
+// Every scrollable command banner gets the same unobtrusive, actionable cue.
+// Reserve a footer only when overflow exists; never cover a command or create
+// a feedback loop where the footer itself manufactures overflow.
+const bannerScrolls=[];
 function updateMenuScrollCue() {
-  menuMore.hidden = menuOptions.clientHeight === 0 || menuOptions.scrollHeight - menuOptions.clientHeight - menuOptions.scrollTop < 12;
+  for(const {panel,scroller,cue} of bannerScrolls){
+    if(!scroller.clientHeight){cue.hidden=true;panel.classList.remove('has-scroll-cue');continue;}
+    const overflow=scroller.scrollHeight-scroller.clientHeight>14;
+    panel.classList.toggle('has-scroll-cue',overflow);
+    const remaining=scroller.scrollHeight-scroller.clientHeight-scroller.scrollTop;
+    cue.hidden=!overflow||remaining<14;
+  }
 }
-menuOptions.addEventListener('scroll', updateMenuScrollCue, { passive: true });
 const menuScrollObserver = new ResizeObserver(updateMenuScrollCue);
-for (const element of [menuOptions, $('#menu .game-brand'), $('#menu .command-rail')]) menuScrollObserver.observe(element);
-menuMore.addEventListener('click', () => menuOptions.scrollBy({
-  top: menuOptions.clientHeight * 0.65,
-  behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
-}));
+for(const [i,scroller] of [...document.querySelectorAll('#menu > .banner-panel > .banner-scroll, #solo-menu > .banner-panel > .banner-scroll, #siege-blades-menu > .banner-panel > .banner-scroll, #breakthrough-menu > .banner-panel > .banner-scroll, #rooms-menu > .banner-panel > .banner-scroll, #private-menu > .banner-panel > .banner-scroll')].entries()){
+  const panel=scroller.parentElement;
+  let cue=panel.querySelector('.menu-scroll-cue');
+  if(!cue){
+    cue=document.createElement('button');cue.type='button';cue.className='menu-scroll-cue';cue.hidden=true;
+    scroller.id ||= 'banner-scroll-'+i;
+    cue.setAttribute('aria-controls',scroller.id);cue.setAttribute('aria-label','Show more options');
+    cue.innerHTML='<span>MORE OPTIONS</span><svg class="scroll-cue-chevron" aria-hidden="true" viewBox="0 0 20 12" width="18" height="12"><path d="m2 2 8 8 8-8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    panel.append(cue);
+  }
+  bannerScrolls.push({panel,scroller,cue});
+  scroller.addEventListener('scroll',updateMenuScrollCue,{passive:true});
+  cue.addEventListener('click',()=>scroller.scrollBy({top:scroller.clientHeight*.65,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'}));
+  menuScrollObserver.observe(scroller);
+  for(const child of scroller.children)menuScrollObserver.observe(child);
+}
+const bannerChangeObserver=new MutationObserver(()=>requestAnimationFrame(updateMenuScrollCue));
+for(const el of document.querySelectorAll('#menu,#solo-menu,#siege-blades-menu,#breakthrough-menu,#rooms-menu,#private-menu')){
+  bannerChangeObserver.observe(el,{attributes:true,attributeFilter:['class','data-panel','data-purpose']});
+}
+requestAnimationFrame(updateMenuScrollCue);
 
 const hud = new HUD();
 // one sound engine for the whole page; it unlocks on the first click or key press. Around it: the wind and bell of
@@ -251,6 +281,7 @@ const armoryFeedback = createArmorySelection({
 // the player's settings, saved in this browser (see settings/settingsRegistry.mjs for what exists and how to add more)
 // (a phone or tablet starts on its own defaults: Balanced quality)
 const settings = new SettingsStore({ registry, device: isTouchPrimary() ? 'touch' : 'desktop' });
+const setCommandArtQuality = observeCommandArt(menu, $('#menu-options'), settings.get('display.quality'));
 sound.setLevels(soundLevels(settings));
 // a phone app that holds its screen upright: the game can lie sideways on it (Settings › Display › Screen)
 screenTurn?.configure(turnOptions(settings));
@@ -269,6 +300,7 @@ if (new URLSearchParams(location.search).has('debug')) globalThis.__ssLink = soc
 const menuController = new MenuController(socket, localStorage);
 const router = new ScreenRouter({
   [SCREEN_IDS.MAIN_MENU]: menu,
+  [SCREEN_IDS.SIEGE_BLADES_MENU]: siegeBladesMenu,
   [SCREEN_IDS.SOLO_MENU]: soloMenu,
   [SCREEN_IDS.BREAKTHROUGH_MENU]: breakthroughMenu,
   [SCREEN_IDS.PRIVATE_MENU]: privateMenu,
@@ -296,12 +328,15 @@ function liftVeil() {
   stopWatchingLoad();
   loadingFill.style.transform = 'scaleX(1)';
   loadingVeil.classList.add('done');
-  // the establishing shot settles on the Spellblade as the veil lifts
-  menuScene?.setShot(router.current ?? SCREEN_IDS.MAIN_MENU, 2.8);
+  // the establishing shot settles on the Spellblade as the veil lifts (do not clobber active Armory sub-stage shots)
+  if (router.current !== SCREEN_IDS.ARMORY) {
+    menuScene?.setShot(router.current ?? SCREEN_IDS.MAIN_MENU, 2.8);
+  }
   offerTutorial();
 }
-// never keep the menu hostage: lift after a while even on a very slow connection
-setTimeout(liftVeil, 12000);
+// never keep the menu hostage: allow click-to-dismiss and lift promptly on slower connections
+loadingVeil?.addEventListener('click', liftVeil, { once: true });
+setTimeout(liftVeil, 3200);
 
 // start both character downloads at once; the menu, the first-person arms and opponents then share them
 preloadSpellbladeAssets().catch(() => {});
@@ -312,6 +347,7 @@ try {
   menuScene = new MenuScene(menuSpellblade, { onReady: () => setTimeout(liftVeil, 250), sound, voice, banner: $('#menu .banner-panel'), armoryScreen: $('#armory-menu') });
   menuScene.setTourAllowed(tourAllowed());
   menuScene.siegeWorkshop.onPreviewChange=skill=>updateSiegePreviewUI(skill);
+  menuScene.siegeWorkshop.onStateChange=status=>updateSiegeWorkshopStageUI(status);
 } catch (error) {
   console.warn('Spellblade menu preview unavailable:', error);
   menuSpellblade.classList.add('menu-scene-unavailable');
@@ -327,6 +363,14 @@ menuScene?.setSubtitles(viewOptions(settings).subtitles);
 endCaption.setEnabled(viewOptions(settings).subtitles);
 
 let runtime = null;
+// HELLping's small proximity button is another way of pressing the SAME
+// authoritative U/T actions. It never sends a target ID, auto-captures,
+// or bypasses Guard, allied consent, machine state or cooldown.
+hud.onSiegeContextAction=action=>{
+ if(!runtime?.input?.enabled)return;
+ if(action==='siegeSkill')runtime.input.siegeSkill();
+ else if(action==='interact')runtime.input.interact();
+};
 let tutorialSession = null;
 // (what the Spellblade has out: both arms come in with the lesson's lines; out everywhere else)
 const tutorialEquipment = new TutorialEquipment({ session: () => tutorialSession });
@@ -349,11 +393,63 @@ let pendingFailureScreen = SCREEN_IDS.MAIN_MENU;
 const params = new URLSearchParams(location.search);
 const invitedRoom = params.get('room');
 const autoSolo = params.get('solo');
+const identityBars = [...document.querySelectorAll('[data-identity-bar]')];
+function setIdentityEditing(bar, editing, { focus = false } = {}) {
+  if (!bar) return;
+  const editor = bar.querySelector('.identity-pill-editor');
+  const btn = bar.querySelector('[data-identity-edit]');
+  const input = editor?.querySelector('input');
+  if (!editor || !btn) return;
+  bar.classList.toggle('editing', editing);
+  editor.hidden = !editing;
+  btn.setAttribute('aria-expanded', String(editing));
+  btn.textContent = editing ? 'Done' : 'Edit';
+  if (editing && focus && input) {
+    input.focus();
+    input.select?.();
+  }
+}
+function syncIdentityBars({ collapseIfValid = false } = {}) {
+  const trimmed = nameInput.value.trim();
+  const display = trimmed || 'Assigned on entry';
+  for (const bar of identityBars) {
+    const labelEl = bar.querySelector('[data-identity-name]');
+    if (labelEl) labelEl.textContent = display;
+    bar.classList.toggle('missing-name', !trimmed);
+    if (collapseIfValid) {
+      setIdentityEditing(bar, false);
+    }
+  }
+}
 nameInput.value = menuController.savedName();
 for (const field of nameFields) {
   field.value = nameInput.value;
-  field.addEventListener('input', () => { for (const other of nameFields) if (other !== field) other.value = field.value; });
+  field.addEventListener('input', () => {
+    for (const other of nameFields) if (other !== field) other.value = field.value;
+    syncIdentityBars();
+  });
 }
+for (const bar of identityBars) {
+  const btn = bar.querySelector('[data-identity-edit]');
+  const input = bar.querySelector('.identity-pill-editor input');
+  btn?.addEventListener('click', () => {
+    const next = !bar.classList.contains('editing');
+    if (next) setIdentityEditing(bar, true, { focus: true });
+    else if (nameInput.value.trim()) setIdentityEditing(bar, false);
+  });
+  input?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === 'Escape') {
+      e.preventDefault();
+      if (nameInput.value.trim()) setIdentityEditing(bar, false);
+    }
+  });
+  input?.addEventListener('blur', () => {
+    setTimeout(() => {
+      if (!bar.contains(document.activeElement) && nameInput.value.trim()) setIdentityEditing(bar, false);
+    }, 120);
+  });
+}
+syncIdentityBars({ collapseIfValid: true });
 if (invitedRoom) roomInput.value = invitedRoom.toUpperCase().replace(/[^A-Z2-9]/g, '').slice(0, 5);
 if (invitedRoom && localStorage.getItem('ss-room-code') !== roomInput.value) {
   socket.token = null;
@@ -362,7 +458,7 @@ if (invitedRoom && localStorage.getItem('ss-room-code') !== roomInput.value) {
 }
 
 function isMenuBackedScreen(screenId) {
-  return [SCREEN_IDS.MAIN_MENU, SCREEN_IDS.SOLO_MENU, SCREEN_IDS.BREAKTHROUGH_MENU, SCREEN_IDS.PRIVATE_MENU, SCREEN_IDS.ROOMS_MENU, SCREEN_IDS.HOW_TO_PLAY, SCREEN_IDS.LOBBY, SCREEN_IDS.ARMORY].includes(screenId);
+  return [SCREEN_IDS.MAIN_MENU, SCREEN_IDS.SIEGE_BLADES_MENU, SCREEN_IDS.SOLO_MENU, SCREEN_IDS.BREAKTHROUGH_MENU, SCREEN_IDS.PRIVATE_MENU, SCREEN_IDS.ROOMS_MENU, SCREEN_IDS.HOW_TO_PLAY, SCREEN_IDS.LOBBY, SCREEN_IDS.ARMORY].includes(screenId);
 }
 
 // the Spellblade's round behind the front door: for capable settings, and not for anyone who asked for less motion
@@ -389,7 +485,8 @@ function route(screenId) {
   // on the front door he is out on his round; every other screen finds him at his place
   menuScene?.setTouring(screenId === SCREEN_IDS.MAIN_MENU);
   const crossingArmory=previous===SCREEN_IDS.ARMORY||screenId===SCREEN_IDS.ARMORY;
-  menuScene?.setBreakthroughPresentation(screenId === SCREEN_IDS.BREAKTHROUGH_MENU,
+  menuScene?.setBreakthroughPresentation(
+    screenId === SCREEN_IDS.BREAKTHROUGH_MENU || screenId === SCREEN_IDS.SIEGE_BLADES_MENU,
     {immediate:previous!==screenId&&!crossingArmory});
   if (screenId === SCREEN_IDS.ARMORY) {
     navigateToArmorySection(armoryLocation.region || 'kit', {
@@ -413,6 +510,7 @@ function route(screenId) {
   if(previous!==screenId){
     const bannerId={
       [SCREEN_IDS.SOLO_MENU]:'solo-menu',
+      [SCREEN_IDS.SIEGE_BLADES_MENU]:'siege-blades-menu',
       [SCREEN_IDS.ROOMS_MENU]:'rooms-menu',
       [SCREEN_IDS.BREAKTHROUGH_MENU]:'breakthrough-menu',
       [SCREEN_IDS.PRIVATE_MENU]:'private-menu',
@@ -423,12 +521,14 @@ function route(screenId) {
   if (screenId === SCREEN_IDS.PLAYING && previous !== null && currentRoomState === 'PLAYING') openArenaGate(latestSnapshot ?? latestLobby ?? {});
   renderSeek();
   syncSoundscape();
+  syncIdentityBars({ collapseIfValid: true });
+  requestAnimationFrame(updateMenuScrollCue);
   // in the Armory he holds the chosen spell up in his palm (and its cards' sounds are made ready for the first press)
   menuScene?.showSpell(screenId === SCREEN_IDS.ARMORY ? settings.get('loadout.spell') : null);
   if (screenId === SCREEN_IDS.ARMORY) loadArmoryCues(sound);
   $('.turn-hint')?.classList.toggle('hidden', screenId === SCREEN_IDS.MAIN_MENU && tourAllowed());
   noteYard();
-  if (screenId === SCREEN_IDS.MAIN_MENU) requestAnimationFrame(updateMenuScrollCue);
+  requestAnimationFrame(updateMenuScrollCue);
 }
 
 // what you hear follows where you are: the courtyard and the hall theme in the menus, the battle theme in a match
@@ -448,13 +548,15 @@ function syncSoundscape() {
   } else if (inArena) {
     ambience.setScene('arena');
     const fighting = latestSnapshot?.roomState === 'PLAYING';
-    const flight=latestSnapshot?.fightFlight;
+    const fleet = latestSnapshot?.machines ?? [];
+    const flight = (latestSnapshot?.fightFlight?.operatorId === runtime?.playerId || latestSnapshot?.fightFlight?.terminalDive?.operatorId === runtime?.playerId)
+      ? latestSnapshot.fightFlight
+      : (fleet.find(m => m.kind === 'flight' && (m.operatorId === runtime?.playerId || m.terminalDive?.operatorId === runtime?.playerId)) || latestSnapshot?.fightFlight);
     const yours=Boolean(flight&&runtime?.playerId&&
       (flight.operatorId===runtime.playerId||flight.terminalDive?.operatorId===runtime.playerId));
-    // Wagner's Ride is the TERMINAL sacrifice's own cue only.
-    // An ordinary offensive Dash, Ascension Skill, or one-second chord
-    // preparation must never replace the arena music.
-    const valkyrie=Boolean(fighting&&yours&&flight?.terminalDive&&!flight.terminalDive.resolved);
+    // Flight to the Valkyrie cue plays when initiating the hidden skill (terminal chord preparation)
+    // as well as during the committed sacrificial dive.
+    const valkyrie=Boolean(fighting&&yours&&(flight?.terminalPrep || (flight?.terminalDive&&!flight.terminalDive.resolved)));
     // The ride is a temporary, player-specific cue. It overrides an otherwise
     // fixed soundtrack only during this deliberately equipped machine action.
     const piece=valkyrie?'valkyrie':fighting?(overridePiece??fightPieceFor(latestSnapshot)):(overridePiece??null);
@@ -623,12 +725,20 @@ function ensureRuntime() {
 function runMenuAction(result, failureScreen) {
   pendingFailureScreen = failureScreen;
   if (result.ok) {
+    if(result.name){nameFields.forEach(field=>{field.value=result.name;});syncIdentityBars({collapseIfValid:true});}
     showMenuError('');
     return true;
   }
   showMenuError(result.error);
   route(failureScreen);
-  if (/name/i.test(result.error)) nameFields.find(field => field.offsetParent !== null)?.focus();
+  if (/name/i.test(result.error)) {
+    const visibleBar = identityBars.find((bar) => bar.offsetParent !== null);
+    if (visibleBar) {
+      setIdentityEditing(visibleBar, true, { focus: true });
+    } else {
+      nameFields.find(field => field.offsetParent !== null)?.focus();
+    }
+  }
   return false;
 }
 
@@ -688,13 +798,11 @@ function updateLobby(message) {
 setInterval(() => { if (router.current === SCREEN_IDS.LOBBY) renderLobby(); }, 500);
 
 $('#lobby-settings').addEventListener('change', event => {
-  if (event.target.name !== 'mode') return;
-  const form=event.target.form,team=event.target.value==='BREAKTHROUGH'||event.target.value==='HIGH_GROUNDS';
-  form.elements.worldId.innerHTML=arenaOptions(event.target.value,null);
-  form.querySelector('[data-score-field]').hidden=event.target.value!=='FFA';
-  form.querySelector('[data-team-field]').hidden=!team;
-  form.querySelector('[data-bot-field]').hidden=!(team||event.target.value==='EDGE_OF_VICTORY');
-  form.elements.minutes.value=event.target.value==='HIGH_GROUNDS'?12:event.target.value==='BREAKTHROUGH'?5:6;
+  const form=event.target.form;
+  if (!form?.elements.mode) return;
+  if (event.target.name === 'mode') form.elements.worldId.innerHTML=arenaOptions(event.target.value,null);
+  if (event.target.name === 'mode' || event.target.name === 'format')
+    syncRuleForm(form,form.elements.mode.value,{resetTime:event.target.name==='mode'});
 });
 $('#lobby-settings').addEventListener('submit', event => {
   event.preventDefault();
@@ -704,14 +812,10 @@ $('#lobby-settings').addEventListener('submit', event => {
     socket.send({type:'swapPlayers',firstId:form.elements.firstId.value,secondId:form.elements.secondId.value});
     return;
   }
-  const minutes=Number(form.elements.minutes.value),score=Number(form.elements.scoreToWin.value);
   const mode=form.elements.mode?.value??latestLobby.mode;
-  if(!form.elements.minutes.value||!Number.isFinite(minutes)||minutes<1||minutes>30 || (mode==='FFA'&&(!Number.isInteger(score)||score<1||score>100))) {
-    $('#lobby-error').textContent='Choose a valid match time (1–30 minutes) and, for Free-for-All, a score (1–100).';
-    return;
-  }
-  socket.send({type:'configureRoom',settings:{mode,worldId:form.elements.worldId.value,
-    matchSeconds:Math.round(minutes*60),...(mode==='FFA'?{scoreToWin:score}:mode==='EDGE_OF_VICTORY'?{botSkill:form.elements.botSkill.value}:{teamSize:Number(form.elements.teamSize.value),botSkill:form.elements.botSkill.value})}});
+  const request=ruleFormSettings(form,mode);
+  if(request.error){$('#lobby-error').textContent=request.error;return;}
+  socket.send({type:'configureRoom',settings:request.settings});
 });
 
 // --- seeking a duel: the banner in the practice yard ---
@@ -722,7 +826,16 @@ function renderSeek() {
   if (!view.visible) return;
   $('#seek-title').textContent = view.title;
   $('#seek-detail').textContent = view.detail;
-  $('#seek-bot').classList.toggle('hidden', !view.offerBot);
+  const botBtn = $('#seek-bot');
+  const botNote = $('#seek-bot-note');
+  if (botBtn) {
+    botBtn.textContent = view.botLabel ?? 'FIGHT A BOT INSTEAD';
+    botBtn.classList.toggle('hidden', !view.offerBot);
+  }
+  if (botNote) {
+    botNote.textContent = view.botNote ?? 'Ends human matchmaking search';
+    botNote.classList.toggle('hidden', !view.offerBot);
+  }
 }
 setInterval(renderSeek, 500);
 socket.on('seeking', (status) => { seekStatus = status; renderSeek(); });
@@ -731,22 +844,44 @@ socket.on('duelFound', () => {
   renderSeek();
   hud.flashText('A CHALLENGER ANSWERS', 'ready', 1400);
 });
+socket.on('siegeFound', () => {
+  seekStatus = null;
+  renderSeek();
+  hud.flashText('OPPONENT FOUND · SIEGE BLADES', 'ready', 1600);
+});
 $('#seek-cancel').addEventListener('click', () => socket.cancelSeek());
-$('#seek-bot').addEventListener('click', () => socket.seekBotDuel());
+$('#seek-bot').addEventListener('click', () => {
+  if (seekStatus?.queue === 'siege') socket.seekBotSiege();
+  else socket.seekBotDuel();
+});
 
 // --- Open Rooms: one browser across all server-supported public battle modes ---
 let roomsTimer = null;
 let publicRooms = [];
 let roomFilter = 'ALL';
 let selectedPublicCode = null;
+let roomsReturnScreen = SCREEN_IDS.MAIN_MENU;
+let privateReturnScreen = SCREEN_IDS.MAIN_MENU;
+let pendingRoomDraft = null;
+let armoryReturnScreen = SCREEN_IDS.MAIN_MENU;
 const roomCreateForm = $('#room-create-form');
 const roomSelectedInfo = $('#room-selected-info');
 const roomJoinButton = $('#room-join');
 const roomFilters = $('#room-filters');
 
-function openRooms(mode = 'ALL') {
+function backLabelForScreen(screenId) {
+  if (screenId === SCREEN_IDS.SIEGE_BLADES_MENU) return '← SIEGE BLADES';
+  if (screenId === SCREEN_IDS.BREAKTHROUGH_MENU) return '← MODES OF METTLE';
+  return '← BACK';
+}
+
+function openRooms(mode = 'ALL', { draft = null, returnTo = SCREEN_IDS.MAIN_MENU } = {}) {
   showMenuError('');
-  roomFilter = ['ALL','FFA','BREAKTHROUGH','HIGH_GROUNDS'].includes(mode) ? mode : 'ALL';
+  roomFilter = normalizeRoomFilter(mode);
+  roomsReturnScreen = returnTo ?? SCREEN_IDS.MAIN_MENU;
+  pendingRoomDraft = draft ? { mode: roomFilter === 'ALL' ? draft.mode : roomFilter, ...draft } : null;
+  const roomsBackBtn = $('#rooms-back');
+  if (roomsBackBtn) roomsBackBtn.textContent = backLabelForScreen(roomsReturnScreen);
   roomsMenu.dataset.panel = 'list';
   roomCreateForm.hidden = true;
   renderPublicRooms();
@@ -827,21 +962,19 @@ roomJoinButton.addEventListener('click', () => {
   if (selectedPublicCode) runMenuAction(menuController.joinPrivate(selectedPublicCode, nameInput.value), SCREEN_IDS.ROOMS_MENU);
 });
 
-function syncPublicRoomForm() {
+function syncPublicRoomForm(draft = null) {
   const mode=roomCreateForm.elements.mode.value;
-  const team=mode==='BREAKTHROUGH'||mode==='HIGH_GROUNDS';
-  roomCreateForm.elements.worldId.innerHTML=arenaOptions(mode,null);
-  roomCreateForm.querySelector('[data-score-field]').hidden=mode!=='FFA';
-  roomCreateForm.querySelector('[data-team-field]').hidden=!team;
-  roomCreateForm.querySelector('[data-bot-field]').hidden=!(team||mode==='EDGE_OF_VICTORY');
-  roomCreateForm.elements.minutes.value=mode==='HIGH_GROUNDS'?12:mode==='BREAKTHROUGH'?5:6;
+  applyDraftToRuleForm(roomCreateForm, mode, draft && draft.mode === mode ? draft : null);
 }
-roomCreateForm.elements.mode.addEventListener('change',syncPublicRoomForm);
+roomCreateForm.elements.mode.addEventListener('change',()=>syncPublicRoomForm(pendingRoomDraft));
+roomCreateForm.elements.format.addEventListener('change',()=>syncRuleForm(roomCreateForm,roomCreateForm.elements.mode.value));
+roomCreateForm.elements.teamSize.addEventListener('change',()=>syncRuleForm(roomCreateForm,roomCreateForm.elements.mode.value));
 $('#raise-room').addEventListener('click', () => {
   roomCreateForm.hidden = false;
   resetCompanionCrown(roomsMenu);
-  roomCreateForm.elements.mode.value=roomFilter==='ALL'?'FFA':roomFilter;
-  syncPublicRoomForm();
+  const targetMode = roomFilter === 'ALL' ? (pendingRoomDraft?.mode ?? 'FFA') : roomFilter;
+  roomCreateForm.elements.mode.value = targetMode;
+  syncPublicRoomForm(pendingRoomDraft);
   roomsMenu.dataset.panel='details';
   renderPublicRooms();
 });
@@ -851,14 +984,9 @@ $('#room-create-cancel').addEventListener('click', () => {
 });
 roomCreateForm.addEventListener('submit', event => {
   event.preventDefault();
-  const f=roomCreateForm.elements,mode=f.mode.value,minutes=Number(f.minutes.value),score=Number(f.scoreToWin.value);
-  if (!Number.isFinite(minutes)||minutes<1||minutes>30||(mode==='FFA'&&(!Number.isInteger(score)||score<1||score>100))) {
-    showMenuError('Choose a time from 1 to 30 minutes and a valid Free-for-All score.');
-    return;
-  }
-  const settings={mode,worldId:f.worldId.value,matchSeconds:Math.round(minutes*60),
-    ...(mode==='FFA'?{scoreToWin:score}:mode==='EDGE_OF_VICTORY'?{botSkill:f.botSkill.value}:{teamSize:Number(f.teamSize.value),botSkill:f.botSkill.value})};
-  runMenuAction(menuController.createPublic(nameInput.value,settings),SCREEN_IDS.ROOMS_MENU);
+  const request=ruleFormSettings(roomCreateForm,roomCreateForm.elements.mode.value);
+  if (request.error) { showMenuError(request.error); return; }
+  runMenuAction(menuController.createPublic(nameInput.value,request.settings),SCREEN_IDS.ROOMS_MENU);
 });
 // the end of a match: a stinger for the winner or the fallen (once per match), and the victor's shout
 let endHeardFor = null;
@@ -912,6 +1040,21 @@ function updateEnd(snapshot) {
     rematchCopy.textContent = 'A new run begins at the first wave.';
     return;
   }
+  if (snapshot.mode === 'SIEGE_BLADES') {
+    const me = snapshot.players.find(p => p.id === socket.playerId);
+    const sb = snapshot.siegeBlades;
+    const scores = sb?.scores ?? { ATTACKERS: 0, DEFENDERS: 0 };
+    const won = Boolean(snapshot.winnerTeam && snapshot.winnerTeam === me?.team);
+    winnerTitle.textContent = snapshot.winnerTeam ? (won ? 'VICTORY' : 'DEFEAT') : 'DRAW';
+    finalBoard.innerHTML = `<div class="bt-end-summary"><strong>SIEGE BLADES · AZURE ${scores.ATTACKERS ?? 0} : CRIMSON ${scores.DEFENDERS ?? 0}</strong><small>${escapeHtml((snapshot.finishReason ?? 'Siege match concluded').replaceAll('-', ' '))}</small></div>`
+      + [...snapshot.players].sort((a,b) => (a.team === me?.team ? -1 : 1) - (b.team === me?.team ? -1 : 1) || b.kills - a.kills)
+        .map(p => `<div class="final-row ${p.id === socket.playerId ? 'you' : ''}"><span class="bt-side-tag ${p.team === 'DEFENDERS' ? 'def' : 'att'}">${p.team === 'DEFENDERS' ? 'CRIM' : 'AZUR'}</span><b>${escapeHtml(p.name)}</b><strong>${p.kills} K</strong><em>${p.deaths} D</em></div>`).join('');
+    seekAnotherButton.classList.remove('hidden');
+    rematchButton.classList.remove('hidden');
+    rematchButton.textContent = 'PLAY AGAIN';
+    rematchCopy.textContent = 'Begin another round of Siege Blades.';
+    return;
+  }
   if (snapshot.mode === 'HIGH_GROUNDS') {
     const me = snapshot.players.find(p => p.id === socket.playerId);
     const scores = snapshot.highGrounds?.scores ?? { ATTACKERS: 0, DEFENDERS: 0 };
@@ -963,7 +1106,7 @@ function updateEnd(snapshot) {
   rematchButton.classList.toggle('hidden', alone);
   if (snapshot.mode === 'BOT_DUEL') {
     rematchButton.textContent = 'FIGHT AGAIN';
-    rematchCopy.textContent = seekStatus?.active ? 'Still seeking a challenger: fight on, or head back to the yard.' : 'Start another bot duel.';
+    rematchCopy.textContent = 'Start another bot duel.';
   } else if (duel) {
     rematchButton.textContent = 'REMATCH';
     rematchCopy.textContent = alone
@@ -1057,18 +1200,74 @@ function showPauseSection(section) {
   setPracticeVisible(practiceVisibleWanted);
 }
 
-$('#seek-duel').addEventListener('click', () => runMenuAction(menuController.seekDuel(nameInput.value), SCREEN_IDS.MAIN_MENU));
+$('#duel-button').addEventListener('click', () => openSoloPurpose('duel'));
+$('#seek-duel').addEventListener('click', () => runMenuAction(menuController.seekDuel(nameInput.value), SCREEN_IDS.SOLO_MENU));
+$('#duel-start-now').addEventListener('click', () => soloActivation.run());
+function currentSiegeDraft() {
+  const rawArena = menuController.breakthroughArena();
+  const worldId = ['outerworks', 'blackbell-foundry', 'high-grounds'].includes(rawArena) ? rawArena : 'high-grounds';
+  return {
+    mode: 'SIEGE_BLADES',
+    worldId,
+    teamSize: menuController.siegeSize(),
+    team: 'AUTO',
+    botSkill: menuController.breakthroughSkill(),
+    format: menuController.siegeFormat(),
+    matchRounds: menuController.siegeRounds(),
+    endlessRoundCap: menuController.siegeEndlessRounds(),
+    clashStarts: menuController.siegeClashStarts(),
+    experimentalDragOon: menuController.siegeExperimentalDragOon(),
+  };
+}
+function openSiegeBladesMenu() {
+  showMenuError('');
+  preloadSiegePortraits();
+  renderSiegeHub?.();
+  siegeBladesMenu.dataset.panel = 'list';
+  const scroller = siegeBladesMenu?.querySelector?.('.side-screen-inner .banner-scroll');
+  if (scroller) scroller.scrollTop = 0;
+  resetCompanionCrown(siegeBladesMenu);
+  route(SCREEN_IDS.SIEGE_BLADES_MENU);
+}
+$('#siege-blades-button')?.addEventListener('click', () => openSiegeBladesMenu());
+$('#mettle-to-siege')?.addEventListener('click', () => openSiegeBladesMenu());
+$('#siege-back')?.addEventListener('click', () => route(SCREEN_IDS.MAIN_MENU));
 $('#breakthrough-button')?.addEventListener('click', () => {
-  mettleActivation.reset(); showMenuError(''); breakthroughMenu.dataset.panel='list'; route(SCREEN_IDS.BREAKTHROUGH_MENU);
+  mettleActivation.reset(); showMenuError(''); showBreakthroughArena(); breakthroughMenu.dataset.panel='list'; route(SCREEN_IDS.BREAKTHROUGH_MENU);
 });
 $('#breakthrough-back')?.addEventListener('click', () => route(SCREEN_IDS.MAIN_MENU));
-$('#quick-play').addEventListener('click', () => openRooms());
-$('#rooms-back').addEventListener('click', () => route(SCREEN_IDS.MAIN_MENU));
+$('#quick-play').addEventListener('click', () => openRooms('ALL', { returnTo: SCREEN_IDS.MAIN_MENU }));
+$('#rooms-back').addEventListener('click', () => route(roomsReturnScreen ?? SCREEN_IDS.MAIN_MENU));
 $('#quick-join').addEventListener('click', () => runMenuAction(
   menuController.quickPlay(nameInput.value,roomFilter),SCREEN_IDS.ROOMS_MENU));
-seekAnotherButton.addEventListener('click', () => runMenuAction(menuController.seekDuel(nameInput.value), SCREEN_IDS.MAIN_MENU));
-$('#solo-button').addEventListener('click', () => { soloActivation.reset(); showMenuError(''); soloMenu.dataset.panel='list'; route(SCREEN_IDS.SOLO_MENU); });
+seekAnotherButton.addEventListener('click', () => {
+  if (latestSnapshot?.mode === 'SIEGE_BLADES') {
+    runMenuAction(menuController.seekSiege(nameInput.value), SCREEN_IDS.SIEGE_BLADES_MENU);
+  } else {
+    runMenuAction(menuController.seekDuel(nameInput.value), SCREEN_IDS.MAIN_MENU);
+  }
+});
+$('#solo-button').addEventListener('click', () => openSoloPurpose('training'));
+function openSoloPurpose(purpose) {
+  soloActivation.reset(); showMenuError('');
+  const duel=purpose==='duel';
+  soloMenu.dataset.purpose=duel?'duel':'training';
+  $('#solo-eyebrow').textContent=duel?'THE CHALLENGE':'TRAINING';
+  $('#solo-heading').textContent=duel?'CHOOSE YOUR RIVAL':'PRACTICE & TUTORIAL';
+  $('#solo-intro').textContent=duel?'One on one. Fight a bot now or seek another player.':'Train at your own pace, alone or with friends.';
+  $('#solo-list-return').textContent=duel?'← DUEL OPTIONS':'← ACTIVITIES';
+  const advTools = $('#advanced-practice-tools');
+  if (advTools) advTools.open = false;
+  chooseSoloActivity(duel?'bot-duel':'practice-mode');
+  soloMenu.dataset.panel='list';
+  soloMenu.querySelector('.side-screen-inner .banner-scroll').scrollTop=0;
+  resetCompanionCrown(soloMenu);
+  route(SCREEN_IDS.SOLO_MENU);
+}
 $('#private-button').addEventListener('click', () => {
+  privateReturnScreen = SCREEN_IDS.MAIN_MENU;
+  const pBack = $('#private-back');
+  if (pBack) pBack.textContent = '← BACK';
   privateActivation.reset(); showMenuError(''); privateMenu.dataset.panel='list';
   route(SCREEN_IDS.PRIVATE_MENU);
 });
@@ -1139,14 +1338,14 @@ $('#how-button').addEventListener('click', () => {
 });
 // the Spellblade answers a choice on the front door: a salute before going it alone, his blade raised high when
 // calling for others, the blade presented on the way to the Armory
-const MENU_REACTIONS = { 'solo-button': 'salute', 'breakthrough-button': 'rally', 'seek-duel': 'rally', 'quick-play': 'rally', 'private-button': 'rally', 'armory-button': 'present', 'how-button': 'look' };
+const MENU_REACTIONS = { 'solo-button': 'salute', 'siege-blades-button': 'rally', 'breakthrough-button': 'rally', 'duel-button': 'rally', 'seek-duel': 'rally', 'quick-play': 'rally', 'private-button': 'rally', 'armory-button': 'present', 'how-button': 'look' };
 for (const [id, reaction] of Object.entries(MENU_REACTIONS)) $(`#${id}`)?.addEventListener('click', () => menuScene?.react(reaction));
 $('#solo-back').addEventListener('click', () => route(SCREEN_IDS.MAIN_MENU));
-$('#private-back').addEventListener('click', () => route(SCREEN_IDS.MAIN_MENU));
+$('#private-back').addEventListener('click', () => route(privateReturnScreen ?? SCREEN_IDS.MAIN_MENU));
 $('[data-close-how]').addEventListener('click', () => route(SCREEN_IDS.MAIN_MENU));
 // the solo arena: a chip each, the chosen one lit
 const soloArena = $('#solo-arena');
-let soloActivity = 'bot-duel';
+let soloActivity = 'practice-mode';
 const soloArenaMode = () => soloActivity === 'bot-duel' ? 'BOT_DUEL' : 'PRACTICE';
 function showSoloArena() {
   const mode = soloArenaMode();
@@ -1220,13 +1419,19 @@ soloRival.addEventListener('click', (event) => {
 });
 showSoloRival();
 
-// --- Breakthrough setup controls -------------------------------------------------------------------------------
+// --- Breakthrough & Siege setup controls -----------------------------------------------------------------------
+let mettleSoloMode = null;
+const selectedMettleMode = () => mettleSoloMode ?? (menuController.breakthroughArena() === 'restless-day' ? 'RESTLESS_DAY'
+  : menuController.breakthroughArena() === 'high-grounds' ? 'HIGH_GROUNDS' : 'BREAKTHROUGH');
 const breakthroughSize = $('#breakthrough-size');
 function showBreakthroughSize() {
   if (!breakthroughSize) return;
   const chosen = menuController.breakthroughSize();
   for (const chip of breakthroughSize.querySelectorAll('[data-size]')) {
-    const on = Number(chip.dataset.size) === chosen;
+    const sizeVal = Number(chip.dataset.size);
+    chip.hidden = sizeVal === 1;
+    const tag = chip.querySelector('[data-size-recommended]'); if (tag) tag.hidden = false;
+    const on = sizeVal === chosen;
     chip.classList.toggle('mine', on);
     chip.setAttribute('aria-checked', String(on));
   }
@@ -1236,51 +1441,250 @@ breakthroughSize?.addEventListener('click', (event) => {
   if (!chip) return;
   menuController.chooseBreakthroughSize(Number(chip.dataset.size));
   showBreakthroughSize();
+  showBreakthroughArena();
 });
 showBreakthroughSize();
 
-const breakthroughArena = $('#breakthrough-arena');
-const breakthroughSubtitle = $('#breakthrough-scenario-subtitle');
-let mettleSoloMode = null;
-const selectedMettleMode = () => mettleSoloMode ?? (menuController.breakthroughArena() === 'restless-day' ? 'RESTLESS_DAY'
-  : menuController.breakthroughArena() === 'high-grounds' ? 'HIGH_GROUNDS' : 'BREAKTHROUGH');
-const breakthroughCopy = $('#breakthrough-panel-copy');
-function showBreakthroughArena() {
-  if (!breakthroughArena) return;
-  const chosen = menuController.breakthroughArena();
-  const mode = selectedMettleMode();
-  const solo = mode === 'RENOWN_TRIALS' || mode === 'EDGE_OF_VICTORY';
-  const renown = mode === 'RENOWN_TRIALS';
-  breakthroughMenu.dataset.soloMode = solo ? 'true' : 'false';
-  breakthroughMenu.querySelector('.mettle-companion').hidden = solo;
-  $('#mettle-options').hidden = solo;
-  $('#mettle-renown-arena').hidden = !renown;
-  $('#mettle-renown-rehearse').hidden = !renown;
-  $('#breakthrough-create-private').hidden = solo;
-  const launch = $('#breakthrough-play-bots');
-  launch.querySelector('span').textContent = renown ? 'BEGIN REWARDED TRIAL' : solo ? 'ENTER EDGE OF VICTORY' : 'PLAY WITH BOTS';
-  launch.querySelector('small').textContent = renown ? 'Solo waves on the server with account Renown' : solo
-    ? 'Solo · last knight standing against three rivals' : 'Launch a team battle, with bots filling open slots';
-  for (const button of $('#mettle-modes').querySelectorAll('[data-mettle-mode]')) {
-    button.classList.toggle('selected',button.dataset.mettleMode===mode);
-    button.setAttribute('aria-pressed',String(button.dataset.mettleMode===mode));
-  }
-  for (const chip of breakthroughArena.querySelectorAll('[data-arena]')) {
-    chip.hidden = mode==='RESTLESS_DAY'?chip.dataset.arena!=='restless-day':mode==='HIGH_GROUNDS'?chip.dataset.arena!=='high-grounds':(chip.dataset.arena==='high-grounds'||chip.dataset.arena==='restless-day');
-    const on = chip.dataset.arena === chosen;
+// Dedicated Siege Blades Battle Orders (shared persistence with MenuController)
+function markChips(container, attr, predicate) {
+  if (!container) return;
+  for (const chip of container.querySelectorAll(`[${attr}]`)) {
+    const on = Boolean(predicate(chip));
     chip.classList.toggle('mine', on);
     chip.setAttribute('aria-checked', String(on));
   }
-  $('#breakthrough-size').hidden=mode==='RESTLESS_DAY';
-  $('#breakthrough-find-public').hidden=solo||mode==='RESTLESS_DAY';
+}
+function renderSiegeHub() {
+  if (!siegeBladesMenu) return;
+  const size = menuController.siegeSize();
+  const format = menuController.siegeFormat();
+  const rounds = menuController.siegeRounds();
+  const endlessCap = menuController.siegeEndlessRounds();
+  const clash = menuController.siegeClashStarts();
+  const skill = menuController.breakthroughSkill();
+  let arena = menuController.breakthroughArena();
+  if (!['outerworks', 'blackbell-foundry', 'high-grounds'].includes(arena)) {
+    arena = 'high-grounds';
+  }
+  markChips($('#siege-hub-size'), 'data-size', (c) => Number(c.dataset.size) === size);
+  markChips($('#siege-hub-arena'), 'data-arena', (c) => c.dataset.arena === arena);
+  markChips($('#siege-hub-format'), 'data-siege-format', (c) => c.dataset.siegeFormat === format);
+  const roundsEl = $('#siege-hub-rounds');
+  if (roundsEl) {
+    roundsEl.hidden = format !== 'MATCH';
+    markChips(roundsEl, 'data-siege-rounds', (c) => Number(c.dataset.siegeRounds) === rounds);
+  }
+  const endlessEl = $('#siege-hub-endless-rounds');
+  if (endlessEl) {
+    endlessEl.hidden = format !== 'ENDLESS';
+    markChips(endlessEl, 'data-endless-rounds', (c) => Number(c.dataset.endlessRounds) === endlessCap);
+  }
+  const clashEl = $('#siege-hub-clash-wrap');
+  if (clashEl) {
+    clashEl.hidden = !(format === 'ENDLESS' && size === 1);
+    markChips(clashEl, 'data-clash', (c) => (c.dataset.clash === 'on') === clash);
+  }
+  const expDrag = menuController.siegeExperimentalDragOon();
+  const expBtn = $('#siege-hub-exp-dragoon');
+  if (expBtn) {
+    expBtn.classList.toggle('mine', expDrag);
+    expBtn.setAttribute('aria-pressed', String(expDrag));
+    expBtn.setAttribute('aria-checked', String(expDrag));
+    expBtn.textContent = expDrag ? 'DRAG-OON PROTOTYPE ON (BOTS / PRIVATE)' : 'DRAG-OON (BOTS / PRIVATE)';
+  }
+  markChips($('#siege-hub-rival'), 'data-skill', (c) => c.dataset.skill === skill);
+  const noteEl = $('#siege-hub-rival-note');
+  if (noteEl) noteEl.textContent = RIVAL_NOTES[skill] ?? '';
+  const summaryEl = $('#siege-orders-summary');
+  if (summaryEl) {
+    const arenaName = arena === 'outerworks' ? 'THE OUTERWORKS' : arena === 'blackbell-foundry' ? 'BLACKBELL FOUNDRY' : 'THE HIGH GROUNDS';
+    const formatText = format === 'MATCH' ? `MATCH (${rounds} ROUNDS)` : (endlessCap ? `ENDLESS (${endlessCap} CAP)` : 'ENDLESS (NO CAP)');
+    const clashText = format === 'ENDLESS' && size === 1 ? ` · ${clash ? 'CLASH ON' : 'CLASH OFF'}` : '';
+    const expText = expDrag ? ' · DRAG-OON EXP' : '';
+    const skillText = skill === 'spellblade' ? 'THE SPELLBLADE' : skill.toUpperCase();
+    summaryEl.textContent = `${size}V${size} · ${arenaName} · ${formatText}${clashText}${expText} · ${skillText}`;
+  }
+}
+$('#siege-hub-size')?.addEventListener('click', (e) => {
+  const chip = e.target.closest?.('[data-size]');
+  if (!chip) return;
+  menuController.chooseSiegeSize(Number(chip.dataset.size));
+  renderSiegeHub();
+});
+$('#siege-hub-arena')?.addEventListener('click', (e) => {
+  const chip = e.target.closest?.('[data-arena]');
+  if (!chip) return;
+  menuController.chooseBreakthroughArena(chip.dataset.arena);
+  renderSiegeHub();
+  showBreakthroughArena();
+});
+$('#siege-hub-format')?.addEventListener('click', (e) => {
+  const chip = e.target.closest?.('[data-siege-format]');
+  if (!chip) return;
+  menuController.chooseSiegeFormat(chip.dataset.siegeFormat);
+  renderSiegeHub();
+});
+$('#siege-hub-rounds')?.addEventListener('click', (e) => {
+  const chip = e.target.closest?.('[data-siege-rounds]');
+  if (!chip) return;
+  menuController.chooseSiegeRounds(Number(chip.dataset.siegeRounds));
+  renderSiegeHub();
+});
+$('#siege-hub-endless-rounds')?.addEventListener('click', (e) => {
+  const chip = e.target.closest?.('[data-endless-rounds]');
+  if (!chip) return;
+  menuController.chooseSiegeEndlessRounds(Number(chip.dataset.endlessRounds));
+  renderSiegeHub();
+});
+$('#siege-hub-clash-wrap')?.addEventListener('click', (e) => {
+  const chip = e.target.closest?.('[data-clash]');
+  if (!chip) return;
+  menuController.chooseSiegeClashStarts(chip.dataset.clash === 'on');
+  renderSiegeHub();
+});
+$('#siege-hub-exp-dragoon')?.addEventListener('click', () => {
+  menuController.chooseSiegeExperimentalDragOon(!menuController.siegeExperimentalDragOon());
+  renderSiegeHub();
+});
+$('#siege-hub-rival')?.addEventListener('click', (e) => {
+  const chip = e.target.closest?.('[data-skill]');
+  if (!chip) return;
+  menuController.chooseBreakthroughSkill(chip.dataset.skill);
+  renderSiegeHub();
+  showBreakthroughRival();
+});
+$('#siege-options-btn')?.addEventListener('click', () => {
+  siegeBladesMenu.dataset.panel = 'details';
+  resetCompanionCrown(siegeBladesMenu);
+});
+$('#siege-list-return')?.addEventListener('click', () => {
+  siegeBladesMenu.dataset.panel = 'list';
+});
+$('#siege-seek')?.addEventListener('click', () => {
+  if ($('#siege-seek')?.disabled) return;
+  return runMenuAction(menuController.seekSiege(nameInput.value), SCREEN_IDS.SIEGE_BLADES_MENU);
+});
+$('#siege-play-bots')?.addEventListener('click', () => {
+  const draft = currentSiegeDraft();
+  return runMenuAction(menuController.siegeBlades(nameInput.value, {
+    format: draft.format,
+    teamSize: draft.teamSize,
+    worldId: draft.worldId,
+    botSkill: draft.botSkill,
+    team: 'AUTO',
+    machine: 'random',
+    matchRounds: draft.matchRounds,
+    endlessRoundCap: draft.endlessRoundCap,
+    clashStarts: draft.clashStarts,
+    experimentalDragOon: draft.experimentalDragOon,
+  }), SCREEN_IDS.SIEGE_BLADES_MENU);
+});
+$('#siege-browse-matches')?.addEventListener('click', () => {
+  openRooms('SIEGE_BLADES', { draft: currentSiegeDraft(), returnTo: SCREEN_IDS.SIEGE_BLADES_MENU });
+});
+$('#siege-create-private')?.addEventListener('click', () => {
+  openPrivateWithDraft('SIEGE_BLADES', currentSiegeDraft(), SCREEN_IDS.SIEGE_BLADES_MENU);
+});
+function openSiegeWorkshopFromMenu(machineId = null) {
+  if (machineId && ['soFist', 'biBye', 'fightFlight'].includes(machineId)) {
+    armoryLocation.siegeMachine = machineId;
+    saveArmoryLocation(armoryLocation);
+  }
+  armoryReturnScreen = SCREEN_IDS.SIEGE_BLADES_MENU;
+  armoryLocation.region = 'siege';
+  armoryLocation.previousRegion = 'kit';
+  armoryLocation.inspectorOpen = false;
+  saveArmoryLocation(armoryLocation);
+  renderArmory();
+  route(SCREEN_IDS.ARMORY);
+}
+$('#siege-open-workshop')?.addEventListener('click', () => openSiegeWorkshopFromMenu(null));
+renderSiegeHub();
+
+const breakthroughArena = $('#breakthrough-arena');
+const breakthroughSubtitle = $('#breakthrough-scenario-subtitle');
+const breakthroughCopy = $('#breakthrough-panel-copy');
+function currentMettleDraft() {
+  const mode = selectedMettleMode();
+  const worldId = mode === 'FFA' ? menuController.ffaArena()
+    : mode === 'EDGE_OF_VICTORY' ? 'ruined-keep'
+    : menuController.breakthroughArena();
+  return {
+    mode,
+    worldId,
+    teamSize: mode === 'RESTLESS_DAY' ? 5 : menuController.breakthroughSize(),
+    team: menuController.breakthroughTeam(),
+    botSkill: menuController.breakthroughSkill(),
+  };
+}
+function showBreakthroughArena() {
+  if (!breakthroughArena) return;
+  const mode = selectedMettleMode();
+  const renown = mode === 'RENOWN_TRIALS';
+  const edge = mode === 'EDGE_OF_VICTORY';
+  const ffa = mode === 'FFA';
+  const teamMode = mode === 'BREAKTHROUGH' || mode === 'HIGH_GROUNDS' || mode === 'RESTLESS_DAY';
+  const chosen = ffa ? menuController.ffaArena() : edge ? 'ruined-keep' : menuController.breakthroughArena();
+
+  breakthroughMenu.dataset.soloMode = renown ? 'true' : 'false';
+  breakthroughMenu.querySelector('.mettle-companion').hidden = renown;
+  $('#mettle-options').hidden = renown;
+  $('#mettle-renown-arena').hidden = !renown;
+  $('#mettle-renown-rehearse').hidden = !renown;
+  $('#breakthrough-create-private').hidden = renown;
+
+  const launch = $('#breakthrough-play-bots');
+  launch.hidden = ffa;
+  launch.classList.toggle('primary-command', !ffa);
+  launch.querySelector('span').textContent = renown ? 'BEGIN REWARDED TRIAL' : edge ? 'ENTER EDGE OF VICTORY' : 'PLAY WITH BOTS';
+  launch.querySelector('small').textContent = renown ? 'Solo waves on the server with account Renown' : edge
+    ? 'Solo · last knight standing against three rivals' : 'Launch a team battle, with bots filling open slots';
+
+  for (const button of $('#mettle-modes').querySelectorAll('[data-mettle-mode]')) {
+    button.classList.toggle('selected', button.dataset.mettleMode === mode);
+    button.setAttribute('aria-pressed', String(button.dataset.mettleMode === mode));
+  }
+  const ffaArenas = ['castleward', 'ruined-keep', 'court-of-merit', 'blackbell-foundry'];
+  for (const chip of breakthroughArena.querySelectorAll('[data-arena]')) {
+    const a = chip.dataset.arena;
+    if (ffa) chip.hidden = !ffaArenas.includes(a);
+    else if (edge) chip.hidden = a !== 'ruined-keep';
+    else chip.hidden = mode === 'RESTLESS_DAY' ? a !== 'restless-day' : mode === 'HIGH_GROUNDS' ? a !== 'high-grounds' : (a === 'high-grounds' || a === 'restless-day' || a === 'castleward' || a === 'ruined-keep' || a === 'court-of-merit');
+    const on = a === chosen;
+    chip.classList.toggle('mine', on);
+    chip.setAttribute('aria-checked', String(on));
+  }
+  $('#breakthrough-size').hidden = !teamMode || mode === 'RESTLESS_DAY';
+  const allegiance = $('#breakthrough-team');
+  if (allegiance) allegiance.hidden = !teamMode;
+  const rivalEl = $('#breakthrough-rival');
+  if (rivalEl) rivalEl.hidden = renown || ffa;
+  const rivalNoteEl = $('#breakthrough-rival-note');
+  if (rivalNoteEl) rivalNoteEl.hidden = renown || ffa;
+
+  const publicBtn = $('#breakthrough-find-public');
+  if (publicBtn) {
+    publicBtn.hidden = renown || mode === 'RESTLESS_DAY';
+    publicBtn.classList.toggle('primary-command', ffa);
+    publicBtn.querySelector('span').textContent = 'BROWSE PUBLIC MATCHES';
+    publicBtn.querySelector('small').textContent = ffa
+      ? 'Find or raise a public Free-for-All room'
+      : edge ? 'Find or raise a 4-knight Edge of Victory match'
+      : 'Find a battle with other Spellblades';
+  }
+  showBreakthroughSize();
   if (breakthroughSubtitle) {
-    breakthroughSubtitle.textContent = renown ? 'RAMPAGE TO RENOWN' : solo ? 'EDGE OF VICTORY' : chosen === 'outerworks' ? 'THE OUTERWORKS'
+    breakthroughSubtitle.textContent = renown ? 'RAMPAGE TO RENOWN' : edge ? 'EDGE OF VICTORY · RUINED KEEP'
+      : ffa ? `FREE-FOR-ALL · ${getWorld(chosen).name.toUpperCase()}`
+      : chosen === 'outerworks' ? 'THE OUTERWORKS'
       : chosen === 'blackbell-foundry' ? 'BLACKBELL FOUNDRY' : chosen === 'high-grounds' ? 'THE HIGH GROUNDS' : chosen === 'restless-day' ? 'RESTLESS DAY' : 'BASTION BREACH';
   }
   if (breakthroughCopy) {
     breakthroughCopy.textContent = renown
       ? 'Survive escalating waves. Overtime puts you at risk of execution. The Renowner judges each wave before settling earned Renown.'
-      : solo ? 'Be the last knight standing. The shrinking boundary marks where the Spellblade refuses to retreat.' : chosen === 'restless-day'
+      : edge ? 'Four Spellblades, collectible spells, no retreat. The shrinking boundary marks where the Spellblade refuses to leave.'
+      : ffa ? 'Every Spellblade for themselves. First to ten across classic arenas.'
+      : chosen === 'restless-day'
       ? 'Five attackers carry two heavy metal ladders across the field, breach both castle walls, and destroy the Rightful Renowner before sundown. Defend the institution—or make it to bed.'
       : chosen === 'outerworks'
       ? 'Advance through the Forward Redoubt and Barbican Gate. Attackers can operate the Bi-Bye-llista along the wide siege approach; infantry can flank through the Western Sally Trench.'
@@ -1294,13 +1698,13 @@ function showBreakthroughArena() {
 const mettleActivation = createRepeatActivation({
   selected: selectedMettleMode,
   select: chosen => {
-    mettleSoloMode = ['RENOWN_TRIALS', 'EDGE_OF_VICTORY'].includes(chosen) ? chosen : null;
+    mettleSoloMode = ['RENOWN_TRIALS', 'EDGE_OF_VICTORY', 'FFA'].includes(chosen) ? chosen : null;
     if (!mettleSoloMode) menuController.chooseBreakthroughArena(chosen==='RESTLESS_DAY'?'restless-day':chosen==='HIGH_GROUNDS'?'high-grounds':'bastion-breach');
     showBreakthroughArena();
-    // On a narrow display keep the tabs visible for the second tap.
-    // Battle orders remain accessible through the dedicated options button.
   },
-  activate: () => playMettleBots(),
+  activate: () => selectedMettleMode() === 'FFA'
+    ? openRooms('FFA', { draft: currentMettleDraft(), returnTo: SCREEN_IDS.BREAKTHROUGH_MENU })
+    : playMettleBots(),
 });
 $('#mettle-modes')?.addEventListener('click', event => {
   const chosen=event.target.closest?.('[data-mettle-mode]')?.dataset.mettleMode;
@@ -1309,8 +1713,10 @@ $('#mettle-modes')?.addEventListener('click', event => {
 breakthroughArena?.addEventListener('click', (event) => {
   const chip = event.target.closest?.('[data-arena]');
   if (!chip) return;
-  menuController.chooseBreakthroughArena(chip.dataset.arena);
+  if (selectedMettleMode() === 'FFA') menuController.chooseFfaArena(chip.dataset.arena);
+  else if (selectedMettleMode() !== 'EDGE_OF_VICTORY') menuController.chooseBreakthroughArena(chip.dataset.arena);
   showBreakthroughArena();
+  renderSiegeHub();
 });
 showBreakthroughArena();
 
@@ -1376,11 +1782,15 @@ const privateActivation = createRepeatActivation({
 });
 function privateFields(){
   const f=privateForm.elements;
+  const endlessOne=f.format.value==='ENDLESS'&&Number(f.teamSize.value)===1;
   return {worldId:f.worldId.value,minutes:f.minutes.value,scoreToWin:f.scoreToWin.value,
-    teamSize:f.teamSize.value,team:f.team.value,botSkill:f.botSkill.value};
+    teamSize:f.teamSize.value,team:f.team.value,botSkill:f.botSkill.value,
+    format:f.format.value,matchRounds:f.matchRounds.value,endlessRoundCap:f.endlessRoundCap.value,
+    clashStarts:endlessOne&&f.clashStarts?f.clashStarts.value==='on':null,
+    experimentalDragOon:Boolean(privateModeSelected==='SIEGE_BLADES'&&f.experimentalDragOon?.checked)};
 }
 function renderPrivateMode({reset=true}={}){
-  const mode=privateModeSelected,teamMode=mode==='BREAKTHROUGH'||mode==='HIGH_GROUNDS';
+  const mode=privateModeSelected,siege=mode==='SIEGE_BLADES',teamMode=mode==='BREAKTHROUGH'||mode==='HIGH_GROUNDS'||siege;
   for(const button of privateChoices.querySelectorAll('[data-private-mode]')){
     const on=button.dataset.privateMode===mode;
     button.classList.toggle('selected',on);
@@ -1393,8 +1803,17 @@ function renderPrivateMode({reset=true}={}){
   // user's focus, particularly on mobile. Refill only when mode changes.
   if(reset||!f.worldId.options.length)
     f.worldId.innerHTML=arenaOptions(mode,oldArena);
+  // (1v1 is a Siege Blades size only)
+  for(const option of f.teamSize.querySelectorAll('[data-siege-only]'))option.hidden=option.disabled=!siege;
   if(reset){
-    f.minutes.value=defaults.minutes;
+    if(defaults.minutes!==undefined)f.minutes.value=defaults.minutes;
+    if(siege){
+      f.format.value=defaults.format;
+      f.matchRounds.value=defaults.matchRounds;
+      f.endlessRoundCap.value=defaults.endlessRoundCap;
+      if(f.clashStarts)f.clashStarts.value='on';
+    }
+    if(f.experimentalDragOon)f.experimentalDragOon.checked=false;
     if(teamMode||mode==='EDGE_OF_VICTORY'){
       if(teamMode)f.teamSize.value=defaults.teamSize;
       if(teamMode)f.team.value=defaults.team;
@@ -1404,12 +1823,23 @@ function renderPrivateMode({reset=true}={}){
   privateForm.querySelector('[data-private-score]').hidden=mode!=='FFA';
   privateForm.querySelector('[data-private-bot]').hidden=!(teamMode||mode==='EDGE_OF_VICTORY');
   for(const attr of ['size','team','bot'])
-    privateForm.querySelector('[data-private-'+attr+']').hidden=!teamMode||(attr==='size'&&mode==='RESTLESS_DAY');
+    privateForm.querySelector('[data-private-'+attr+']').hidden=!teamMode||(attr==='size'&&mode==='RESTLESS_DAY')||(attr==='team'&&siege);
+  // Siege Blades plays rounds: its format and rounds replace the match time
+  const endless=siege&&f.format.value==='ENDLESS';
+  const clashShown=endless&&Number(f.teamSize.value)===1;
+  privateForm.querySelector('[data-private-time]').hidden=siege;
+  privateForm.querySelector('[data-private-format]').hidden=!siege;
+  privateForm.querySelector('[data-private-rounds]').hidden=!siege||endless;
+  privateForm.querySelector('[data-private-cap]').hidden=!endless;
+  const clashRow=privateForm.querySelector('[data-private-clash]');
+  if(clashRow)clashRow.hidden=!clashShown;
+  const expRow=privateForm.querySelector('[data-private-exp-dragoon]');
+  if(expRow)expRow.hidden=!siege;
   const note=mode==='EDGE_OF_VICTORY'?'The battlefield shrinks; your knight refuses to abandon the fight. Last survivor wins.':
     mode==='RESTLESS_DAY'?'Scale two castle walls and destroy the Rightful Renowner before sundown.':
     mode==='FFA'?'Every Spellblade for themselves. First to ten.':
     mode==='BREAKTHROUGH'?'Attack or defend successive fortress objectives.':
-    'Both armies attack and recapture outposts high above the abyss.';
+    siege?'Team battles in siege machines. Each round, choose the ram, the ballista or the flying repeater.':
     'Both armies attack and recapture outposts high above the abyss.';
   $('#private-mode-copy').textContent=note;
   const result=privateRoomPreview(mode,privateFields());
@@ -1441,11 +1871,12 @@ function offerTutorial() {
 }
 function closeTutorialOffer() { tutorialOffer.hidden = true; }
 $('[data-tutorial-onboarding-skip]').addEventListener('click', () => {
-  tutorialProgress.recordSkipped(); closeTutorialOffer(); $('#solo-button')?.focus();
+  tutorialProgress.recordSkipped();
+  closeTutorialOffer();
+  $('#duel-button').focus({ preventScroll: true });
 });
 $('[data-tutorial-begin]').addEventListener('click', () => {
   closeTutorialOffer();
-  if (!nameInput.value.trim()) nameFields.forEach(field=>{field.value='Spellblade';});
   startTutorial();
 });
 // The transcript: the asides heard (an aside is listed once it has been), the take being heard again, and the lesson
@@ -1504,7 +1935,7 @@ const tutorialView = new TutorialView($('#tutorial-lesson'), {
   onRestart: () => restartTutorialFrom(),
   onSkip: () => { tutorialProgress.recordSkipped(); runtime?.input.releaseInputs(); tutorialSession?.director.skip(); runtime?.input.releaseFocus(); },
   onPractice: () => returnToMenu({then:() => runMenuAction(menuController.practice(nameInput.value),SCREEN_IDS.SOLO_MENU)}),
-  onLeave: () => returnToMenu({then:() => route(SCREEN_IDS.SOLO_MENU)}),
+  onLeave: () => returnToMenu({then:() => openSoloPurpose('training')}),
 });
 const tutorialOpening = new TutorialOpening({
   hold: () => tutorialView.holdOpening(),
@@ -1558,11 +1989,9 @@ function revealTutorialControls(taught) {
 }
 function startTutorial() {
   showMenuError('');
-  let name = nameInput.value.trim().slice(0, 18);
-  if (!name) {
-    name = 'Spellblade';
-    nameFields.forEach((field) => { field.value = name; });
-  }
+  const name = menuController.nameForMatch(nameInput.value);
+  nameFields.forEach(field=>{field.value=name;});
+  syncIdentityBars({collapseIfValid:true});
   localStorage.setItem('ss-player-name', name);
   tutorialEquipment.reset();
   runtime?.weapon.setEquipment({ sword: false, hand: false });
@@ -1648,18 +2077,41 @@ const soloActivation = createRepeatActivation({
   select: chooseSoloActivity,
   activate: launchSoloActivity,
 });
-for(const id of Object.keys(soloChoices)) $('#'+id)?.addEventListener('click',()=>soloActivation.choose(id));
+for(const id of Object.keys(soloChoices)) $('#'+id)?.addEventListener('click',()=>{
+  if(id==='bot-duel'&&soloMenu.dataset.purpose==='duel'){
+    chooseSoloActivity(id); soloMenu.dataset.panel='details'; resetCompanionCrown(soloMenu);
+    return;
+  }
+  soloActivation.choose(id);
+});
 $('#solo-list-return').addEventListener('click',()=>{soloMenu.dataset.panel='list';});
 $('#solo-details')?.addEventListener('click',()=>{
   soloMenu.dataset.panel='details';resetCompanionCrown(soloMenu);
 });
 $('#solo-launch').addEventListener('click',()=>soloActivation.run());
+function openPrivateWithDraft(mode, draft = {}, returnTo = SCREEN_IDS.MAIN_MENU) {
+  privateReturnScreen = returnTo ?? SCREEN_IDS.MAIN_MENU;
+  const pBack = $('#private-back');
+  if (pBack) pBack.textContent = backLabelForScreen(privateReturnScreen);
+  privateActivation.reset();
+  privateModeSelected = privateMode(mode);
+  renderPrivateMode();
+  applyDraftToRuleForm(privateForm, privateModeSelected, draft);
+  renderPrivateMode({ reset: false });
+  privateMenu.dataset.panel = 'list';
+  route(SCREEN_IDS.PRIVATE_MENU);
+}
 $('#breakthrough-find-public')?.addEventListener('click', () => {
-  openRooms(menuController.breakthroughArena()==='high-grounds'?'HIGH_GROUNDS':'BREAKTHROUGH');
+  const draft = currentMettleDraft();
+  openRooms(draft.mode === 'RESTLESS_DAY' ? 'ALL' : draft.mode, {
+    draft,
+    returnTo: SCREEN_IDS.BREAKTHROUGH_MENU,
+  });
 });
 function playMettleBots() {
   if (mettleSoloMode === 'RENOWN_TRIALS') return runMenuAction(menuController.renownTrials(nameInput.value), SCREEN_IDS.BREAKTHROUGH_MENU);
-  if (mettleSoloMode === 'EDGE_OF_VICTORY') return runMenuAction(menuController.edgeOfVictory(nameInput.value), SCREEN_IDS.BREAKTHROUGH_MENU);
+  if (mettleSoloMode === 'EDGE_OF_VICTORY') return runMenuAction(menuController.edgeOfVictory(nameInput.value, menuController.breakthroughSkill()), SCREEN_IDS.BREAKTHROUGH_MENU);
+  if (mettleSoloMode === 'FFA') return openRooms('FFA', { draft: currentMettleDraft(), returnTo: SCREEN_IDS.BREAKTHROUGH_MENU });
   return runMenuAction(menuController.breakthrough(nameInput.value, {
     team: menuController.breakthroughTeam(),
     botSkill: menuController.breakthroughSkill(),
@@ -1671,20 +2123,8 @@ $('#breakthrough-play-bots')?.addEventListener('click', () => mettleActivation.r
 $('#mettle-renown-rehearse').addEventListener('click', () => runMenuAction(
   menuController.renownTrials(nameInput.value, { worldId: menuController.renownArena(), rehearsal: true }), SCREEN_IDS.BREAKTHROUGH_MENU));
 $('#breakthrough-create-private')?.addEventListener('click', () => {
-  // Private siege rooms should pass through the same rule review as every
-  // other private mode. Preserve the battle orders already chosen in Mettle.
-  const arena=menuController.breakthroughArena();
-  privateActivation.reset();
-  privateModeSelected=arena==='restless-day'?'RESTLESS_DAY':arena==='high-grounds'?'HIGH_GROUNDS':'BREAKTHROUGH';
-  renderPrivateMode();
-  const f=privateForm.elements;
-  f.worldId.value=arena;
-  f.teamSize.value=arena==='restless-day'?'5':String(menuController.breakthroughSize());
-  f.team.value=menuController.breakthroughTeam();
-  f.botSkill.value=menuController.breakthroughSkill();
-  renderPrivateMode({reset:false});
-  privateMenu.dataset.panel='list';
-  route(SCREEN_IDS.PRIVATE_MENU);
+  const draft = currentMettleDraft();
+  openPrivateWithDraft(draft.mode, draft, SCREEN_IDS.BREAKTHROUGH_MENU);
 });
 function startBotDuel() {
   if (!runMenuAction(menuController.botDuel(nameInput.value), SCREEN_IDS.SOLO_MENU)) return false;
@@ -1844,6 +2284,7 @@ startMatchButton.addEventListener('click', () => socket.ready(!startMatchButton.
 $('#switch-team')?.addEventListener('click', () => socket.switchTeam());
 // --- settings: every change reaches what it belongs to, at once ---
 function applySettings() {
+  setCommandArtQuality(settings.get('display.quality'));
   sound.setLevels(soundLevels(settings));
   if (sound.levels.muted || sound.levels.effects === 0 || sound.levels.master === 0) {
     armoryFeedback.cancel();
@@ -1861,7 +2302,7 @@ function applySettings() {
   screenTurn?.configure(turnOptions(settings));
   renderSoundToggles();
 }
-const siegeSelections=()=>({biBye:settings.get('loadout.bibyeSkill'),soFist:settings.get('loadout.soFistSkill'),fightFlight:settings.get('loadout.fightFlightSkill')});
+const siegeSelections=()=>({biBye:settings.get('loadout.bibyeSkill'),soFist:settings.get('loadout.soFistSkill'),fightFlight:settings.get('loadout.fightFlightSkill'),dragOon:settings.get('loadout.dragOonSkill')});
 const transmitLoadout=()=>socket.loadout(settings.get('loadout.spell'),settings.get('loadout.ultimate'),
   settings.get('loadout.preparedSpells'),siegeSelections(),settings.get('loadout.technique'));
 // Seed the solo host from the same validated settings the Armory displays, including after reload.
@@ -1901,7 +2342,7 @@ settings.onChange((change) => {
     transmitLoadout();
     renderArmory();
   }
-  if (change.id === 'loadout.bibyeSkill' || change.id === 'loadout.soFistSkill' || change.id === 'loadout.fightFlightSkill') { transmitLoadout(); renderArmory(); }
+  if (change.id === 'loadout.bibyeSkill' || change.id === 'loadout.soFistSkill' || change.id === 'loadout.fightFlightSkill' || change.id === 'loadout.dragOonSkill') { transmitLoadout(); renderArmory(); }
   if (change.id === 'audio.soundtrack') {
     syncSoundscape();
   }
@@ -1955,10 +2396,16 @@ function updatePlaques() {
   const equippedSpell = view.spells.find((s) => s.id === currentSpellId) || view.spells[0];
   const equippedUlt = view.ultimates.find((u) => u.id === currentUltId) || view.ultimates[0];
 
+  const technique=SWORD_TECHNIQUES.find(t=>t.id===settings.get('loadout.technique'));
+  const techGlyph=iconSvg(technique?.icon??'attack');
+  const spellGlyph=iconSvg(currentSpellId);
+  const shortcutTech=$('#armory-technique-glyph'),shortcutSpell=$('#armory-spell-glyph');
+  if(shortcutTech){shortcutTech.innerHTML=techGlyph;shortcutTech.title=technique?.name??'Sword';}
+  if(shortcutSpell){shortcutSpell.innerHTML=spellGlyph;shortcutSpell.title=equippedSpell.name;shortcutSpell.dataset.spell=currentSpellId;}
   const techIcon = $('#plaque-icon-technique');
-  if (techIcon) techIcon.textContent = '⚔';
+  if (techIcon) techIcon.innerHTML = techGlyph;
   const techName = $('#plaque-name-technique');
-  if (techName) techName.textContent = 'None equipped';
+  if (techName) techName.textContent = technique?.name??'None equipped';
 
   const sorceryIcon = $('#plaque-icon-sorcery');
   if (sorceryIcon) sorceryIcon.textContent = equippedSpell.mark;
@@ -2006,6 +2453,10 @@ function bannerOrdered(items, category, key) {
     .map(entry => entry.item);
 }
 
+// Separate sibling buttons: touching Info never selects or previews the equipment.
+function compactEquipmentRow(card, id, category, name) {
+  return `<div class="equipment-row">${card}<button class="equipment-info" type="button" data-equipment-info="${id}" data-info-category="${category}" aria-label="Details: ${escapeHtml(name)}" title="Equipment details">i</button></div>`;
+}
 function renderInspectorLists() {
   const currentSpell = settings.get('loadout.spell');
   const currentUlt = settings.get('loadout.ultimate');
@@ -2022,10 +2473,9 @@ function renderInspectorLists() {
       const isSelected = tech.id === armoryLocation.highlightedItem && armoryLocation.category === 'technique';
       const unavailable=Boolean(tech.disabled);
       const isJustEquipped = isEquipped && lastEquippedCategory === 'technique' && lastEquippedItemId === tech.id;
-      const factsText = typeof tech.facts === 'function' ? tech.facts(GAME) : tech.facts;
-      return `<button type="button" class="spell-card${isSelected ? ' selected' : ''}${isEquipped ? ' equipped' : ''}${isJustEquipped ? ' just-equipped' : ''}${unavailable ? ' disabled' : ''}" role="radio" aria-checked="${isEquipped}" data-technique="${tech.id}" ${unavailable ? 'aria-disabled="true"' : ''}>
+      return compactEquipmentRow(`<button type="button" class="spell-card${isSelected ? ' selected' : ''}${isEquipped ? ' equipped' : ''}${isJustEquipped ? ' just-equipped' : ''}${unavailable ? ' disabled' : ''}" role="radio" aria-checked="${isEquipped}" data-technique="${tech.id}" ${unavailable ? 'aria-disabled="true"' : ''}>
         <span class="spell-mark">${tech.mark}</span><span class="spell-name">${escapeHtml(tech.name)}</span>${isEquipped ? '<i>EQUIPPED</i>' : (unavailable ? '<i>UNAVAILABLE</i>' : '')}
-        <small>${escapeHtml(tech.line)}</small><em>${escapeHtml(factsText)}</em></button>`;
+        <small>${escapeHtml(ARMORY_SUMMARIES[tech.id] ?? tech.line)}</small></button>`,tech.id,'technique',tech.name);
     }).join('');
   }
 
@@ -2039,9 +2489,9 @@ function renderInspectorLists() {
     spellsContainer.innerHTML = sortedSpells.map((spell) => {
       const isSelected = spell.id === armoryLocation.highlightedItem && armoryLocation.category === 'sorcery';
       const isJustEquipped = spell.equipped && lastEquippedCategory === 'sorcery' && lastEquippedItemId === spell.id;
-      return `<button type="button" class="spell-card${isSelected ? ' selected' : ''}${spell.equipped ? ' equipped' : ''}${isJustEquipped ? ' just-equipped' : ''}" role="radio" aria-checked="${spell.equipped}" data-spell="${spell.id}">
+      return compactEquipmentRow(`<button type="button" class="spell-card${isSelected ? ' selected' : ''}${spell.equipped ? ' equipped' : ''}${isJustEquipped ? ' just-equipped' : ''}" role="radio" aria-checked="${spell.equipped}" data-spell="${spell.id}">
         <span class="spell-mark">${spell.mark}</span><span class="spell-name">${escapeHtml(spell.name)}</span>${spell.equipped ? '<i>EQUIPPED</i>' : ''}
-        <small>${escapeHtml(spell.line)}</small><em>${escapeHtml(spell.facts)}</em></button>`;
+        <small>${escapeHtml(ARMORY_SUMMARIES[spell.id] ?? spell.line)}</small></button>`,spell.id,'sorcery',spell.name);
     }).join('');
   }
 
@@ -2055,9 +2505,9 @@ function renderInspectorLists() {
     ultimatesContainer.innerHTML = sortedUlts.map((u) => {
       const isSelected = u.id === armoryLocation.highlightedItem && armoryLocation.category === 'masterstroke';
       const isJustEquipped = u.equipped && lastEquippedCategory === 'masterstroke' && lastEquippedItemId === u.id;
-      return `<button type="button" class="spell-card ultimate-card${isSelected ? ' selected' : ''}${u.equipped ? ' equipped' : ''}${isJustEquipped ? ' just-equipped' : ''}" role="radio" aria-checked="${u.equipped}" data-ultimate="${u.id}">
+      return compactEquipmentRow(`<button type="button" class="spell-card ultimate-card${isSelected ? ' selected' : ''}${u.equipped ? ' equipped' : ''}${isJustEquipped ? ' just-equipped' : ''}" role="radio" aria-checked="${u.equipped}" data-ultimate="${u.id}">
         <span class="spell-mark">${u.mark}</span><span class="spell-name">${escapeHtml(u.name)}</span>${u.equipped ? '<i>EQUIPPED</i>' : ''}
-        <small>${escapeHtml(u.line)}</small><em>${escapeHtml(u.facts)}</em></button>`;
+        <small>${escapeHtml(ARMORY_SUMMARIES[u.id] ?? u.line)}</small></button>`,u.id,'masterstroke',u.name);
     }).join('');
   }
 }
@@ -2273,7 +2723,34 @@ function highlightInspectorItem(category, itemId) {
   updateInspectorDetailCard();
 }
 
+let inspectorDetailReturn = null;
+function setInspectorDetail(open) {
+  const inspector = $('#armory-inspector');
+  const scroll = inspector.querySelector('.inspector-scroll');
+  inspector.classList.toggle('show-equipment-detail',open);
+  if(open)scroll.scrollTop=0;
+}
+function closeEquipmentDetails() {
+  const target=inspectorDetailReturn;
+  inspectorDetailReturn=null;
+  setInspectorDetail(false);
+  if(target){
+    $('#armory-inspector .inspector-scroll').scrollTop=target.scroll;
+    document.querySelector(`[data-equipment-info="${target.id}"]`)?.focus({preventScroll:true});
+  }
+}
+$('#armory-inspector').addEventListener('click',event=>{
+  const info=event.target.closest('[data-equipment-info]');
+  if(!info)return;
+  inspectorDetailReturn={id:info.dataset.equipmentInfo,scroll:$('#armory-inspector .inspector-scroll').scrollTop};
+  highlightInspectorItem(info.dataset.infoCategory,info.dataset.equipmentInfo);
+  setInspectorDetail(true);
+  $('#equipment-detail-back').focus({preventScroll:true});
+});
+$('#equipment-detail-back').addEventListener('click',closeEquipmentDetails);
 function openInspector(category, itemId = null) {
+  inspectorDetailReturn=null;
+  setInspectorDetail(false);
   armoryLocation.inspectorOpen = true;
   armoryLocation.category = category;
   if (!itemId) {
@@ -2308,7 +2785,7 @@ function openInspector(category, itemId = null) {
 
   renderInspectorLists();
   updateInspectorDetailCard();
-  scrollToEquippedItem(category, { smooth: false });
+  $('#armory-inspector .inspector-scroll').scrollTop=0;
 
   if (category === 'sorcery') {
     menuScene?.showSpell(itemId);
@@ -2316,6 +2793,8 @@ function openInspector(category, itemId = null) {
 }
 
 function closeInspector() {
+  inspectorDetailReturn=null;
+  setInspectorDetail(false);
   armoryLocation.inspectorOpen = false;
   saveArmoryLocation(armoryLocation);
   const inspector = $('#armory-inspector');
@@ -2351,8 +2830,12 @@ function updateSiegePreviewUI(skillId, unavailableSkill=null) {
       narrowToOne:'NARROW TO ONE',
       doNotStopMyAscension:'DO NOT STOP MY ASCENSION',
     };
-    hint.textContent=skillId ? `DEMONSTRATING ${names[skillId]??'SKILL'} · TAP AGAIN TO REPLAY`
-      :'SELECT A SKILL TO WATCH ITS WORKSHOP DEMONSTRATION.';
+    if (armoryLocation.siegeMachine === 'dragOon') {
+      hint.textContent = 'EXPERIMENTAL PROTOTYPE · SELECT A SKILL TO EQUIP FOR BOTS / PRIVATE PLAY & PRACTICE.';
+    } else {
+      hint.textContent=skillId ? `DEMONSTRATING ${names[skillId]??'SKILL'} · TAP AGAIN TO REPLAY`
+        :'SELECT A SKILL TO WATCH ITS WORKSHOP DEMONSTRATION.';
+    }
   }
 }
 
@@ -2387,17 +2870,187 @@ function prepareSiegeSkillReorder(skillId) {
   };
 }
 
+function renderSiegeDetailBody(container, item) {
+  if (!container) return;
+  if (Array.isArray(item?.sections) && item.sections.length > 0) {
+    container.innerHTML = item.sections.map((part) => `<div class="siege-detail-section">
+      <h5>${escapeHtml(part.title)}</h5>
+      <p>${escapeHtml(part.text)}</p>
+    </div>`).join('');
+  } else {
+    container.innerHTML = `<p class="inspector-card-desc">${escapeHtml(item?.line || item?.summary || '')}</p>`;
+  }
+}
+
+let siegeSkillDetailId = null;
+let siegeSkillDetailReturnFocus = null;
+let siegeAbilityDetailId = null;
+let siegeAbilityDetailReturnFocus = null;
+
+function syncSiegeInspectorFocus() {
+  const inspector = $('#armory-siege .siege-inspector');
+  const skillsSec = $('#siege-skills-section');
+  const abilitiesSec = $('#siege-abilities-section');
+  const inspectingSkill = Boolean(siegeSkillDetailId);
+  const inspectingAbility = Boolean(siegeAbilityDetailId);
+  skillsSec?.classList.toggle('is-inspecting', inspectingSkill);
+  abilitiesSec?.classList.toggle('is-inspecting', inspectingAbility);
+  inspector?.classList.toggle('showing-detail', inspectingSkill || inspectingAbility);
+}
+
+function setSiegeAbilityDetail(abilityId, machineId = armoryLocation.siegeMachine) {
+  siegeAbilityDetailId = abilityId;
+  const section = $('#siege-abilities-section');
+  const listEl = $('#siege-attacks-list');
+  const card = $('#siege-ability-detail-card');
+  if (!section || !listEl || !card) return;
+  if (!abilityId) {
+    card.hidden = true;
+    listEl.hidden = false;
+    section.classList.remove('showing-ability-detail');
+    syncSiegeInspectorFocus();
+    return;
+  }
+  if (siegeSkillDetailId) setSiegeSkillDetail(null);
+  const machine = siegeArmoryView(siegeSelections(), { experimental: machineId === 'dragOon' }).find((item) => item.id === machineId);
+  const ability = machine?.attacks?.find((atk) => atk.id === abilityId);
+  if (!ability) {
+    setSiegeAbilityDetail(null);
+    return;
+  }
+  const iconEl = $('#siege-ability-detail-icon');
+  if (iconEl) iconEl.innerHTML = iconSvg(ability.icon);
+  $('#siege-ability-detail-name').textContent = ability.name;
+  $('#siege-ability-detail-facts').textContent = ability.facts || '';
+  renderSiegeDetailBody($('#siege-ability-detail-desc'), ability);
+  const demoBtn = $('#siege-ability-detail-demo');
+  if (demoBtn) {
+    demoBtn.hidden = !ability.previewSkill;
+    demoBtn.dataset.siegeAttackPreview = ability.previewSkill || '';
+  }
+  listEl.hidden = true;
+  card.hidden = false;
+  section.classList.add('showing-ability-detail');
+  syncSiegeInspectorFocus();
+}
+
+function setSiegeSkillDetail(skillId, machineId = armoryLocation.siegeMachine) {
+  siegeSkillDetailId = skillId;
+  const section = $('#siege-skills-section');
+  const listEl = $('#armory-siege-machines');
+  const card = $('#siege-skill-detail-card');
+  if (!section || !listEl || !card) return;
+  if (!skillId) {
+    card.hidden = true;
+    listEl.hidden = false;
+    section.classList.remove('showing-skill-detail');
+    syncSiegeInspectorFocus();
+    return;
+  }
+  if (siegeAbilityDetailId) setSiegeAbilityDetail(null);
+  const machine = siegeArmoryView(siegeSelections(), { experimental: machineId === 'dragOon' }).find((item) => item.id === machineId);
+  const skill = machine?.skills?.find((s) => s.id === skillId);
+  if (!skill) {
+    setSiegeSkillDetail(null);
+    return;
+  }
+  $('#siege-skill-detail-name').textContent = skill.name;
+  const statusEl = $('#siege-skill-detail-status');
+  if (statusEl) {
+    statusEl.textContent = skill.equipped ? 'EQUIPPED' : 'AVAILABLE SKILL';
+    statusEl.classList.toggle('available', !skill.equipped);
+  }
+  renderSiegeDetailBody($('#siege-skill-detail-desc'), skill);
+  const equipBtn = $('#siege-skill-detail-equip');
+  if (equipBtn) {
+    equipBtn.hidden = Boolean(skill.equipped);
+    equipBtn.dataset.siegeMachine = machineId;
+    equipBtn.dataset.siegeSkill = skill.id;
+  }
+  const demoBtn = $('#siege-skill-detail-demo');
+  if (demoBtn) {
+    demoBtn.hidden = machineId === 'dragOon';
+    demoBtn.dataset.siegeMachine = machineId;
+    demoBtn.dataset.siegeSkill = skill.id;
+  }
+  listEl.hidden = true;
+  card.hidden = false;
+  section.classList.add('showing-skill-detail');
+  syncSiegeInspectorFocus();
+}
+
+function updateSiegeWorkshopStageUI(status) {
+  const stage = $('#armory-siege');
+  const img = $('#siege-static-preview');
+  const statusBox = $('#siege-model-status');
+  const statusText = $('#siege-model-status-text');
+  const retryBtn = $('#siege-model-retry');
+  if (!stage || !status?.id) return;
+  if (status.id === 'dragOon') {
+    if (img) img.hidden = true;
+    stage.classList.remove('is-static-preview');
+    stage.classList.add('is-experimental-prototype');
+    if (statusBox) {
+      statusBox.hidden = false;
+      if (statusText) {
+        statusText.textContent = status.firstFrameReady
+          ? 'Experimental prototype · V4.2 production 3D model'
+          : (status.loadState === 'error' ? 'Experimental fallback geometry · V4.2 model failed to load' : 'Loading V4.2 DRAG-OON 3D model…');
+      }
+      if (retryBtn) retryBtn.hidden = status.loadState !== 'error';
+    }
+    return;
+  }
+  stage.classList.remove('is-experimental-prototype');
+  const previewPath = appUrl(`/client/assets/props/siege-portraits/workshop-${status.id}.webp`);
+  if (img) {
+    if (img.dataset.machine !== status.id) {
+      img.dataset.machine = status.id;
+      img.src = previewPath;
+    }
+    img.hidden = Boolean(status.firstFrameReady);
+  }
+  stage.classList.toggle('is-static-preview', !status.firstFrameReady);
+  if (statusBox) {
+    if (status.firstFrameReady) {
+      statusBox.hidden = true;
+    } else if (status.loadState === 'error') {
+      statusBox.hidden = false;
+      if (statusText) statusText.textContent = 'Static preview · Interactive 3D failed to load';
+      if (retryBtn) retryBtn.hidden = false;
+    } else {
+      statusBox.hidden = false;
+      if (statusText) statusText.textContent = 'Loading interactive 3D…';
+      if (retryBtn) retryBtn.hidden = true;
+    }
+  }
+}
+
 function renderSiegeWorkshop(machineId = 'soFist') {
+  const switched = armoryLocation.siegeMachine !== machineId;
   armoryLocation.siegeMachine = machineId;
   saveArmoryLocation(armoryLocation);
+  if (switched) {
+    setSiegeSkillDetail(null);
+    setSiegeAbilityDetail(null);
+  }
 
   for (const tab of document.querySelectorAll('[data-siege-tab]')) {
     const isCurrent = tab.dataset.siegeTab === machineId;
     tab.classList.toggle('selected', isCurrent);
     tab.setAttribute('aria-pressed', String(isCurrent));
   }
+  const expBtn = $('#siege-experimental-dragoon-btn');
+  if (expBtn) {
+    const viewingExp = machineId === 'dragOon';
+    expBtn.setAttribute('aria-pressed', String(viewingExp));
+    expBtn.textContent = viewingExp ? '← RETURN TO CANONICAL MACHINES' : 'DRAG-OON PROTOTYPE LOADOUT →';
+  }
+  const badgeEl = $('#siege-badge');
+  if (badgeEl) badgeEl.textContent = machineId === 'dragOon' ? 'EXPERIMENTAL PROTOTYPE' : 'SIEGE MACHINE';
 
   menuScene?.siegeWorkshop?.selectMachine(machineId);
+  if (menuScene?.siegeWorkshop) updateSiegeWorkshopStageUI(menuScene.siegeWorkshop.getActiveModelStatus());
   const panel = $('#armory-siege .siege-inspector-scroll');
   if (panel && panel.dataset.machine !== machineId) {
     panel.dataset.machine = machineId;
@@ -2405,7 +3058,7 @@ function renderSiegeWorkshop(machineId = 'soFist') {
   }
 
   const selections = siegeSelections();
-  const machines = siegeArmoryView(selections);
+  const machines = siegeArmoryView(selections, { experimental: machineId === 'dragOon' });
   const m = machines.find((item) => item.id === machineId) || machines[0];
 
   $('#siege-title').textContent = m.name;
@@ -2415,27 +3068,33 @@ function renderSiegeWorkshop(machineId = 'soFist') {
 
   const attacksList = $('#siege-attacks-list');
   if (attacksList) {
-    attacksList.innerHTML = (m.attacks || []).map((atk) => `<div class="siege-attack-card">
-      <div class="siege-attack-head">
-        <strong>${escapeHtml(atk.name)}</strong>
-        <small>${escapeHtml(atk.facts)}</small>
-      </div>
-      <p>${escapeHtml(atk.line)}</p>
-      ${atk.previewSkill ? `<button type="button" class="siege-attack-preview" data-siege-attack-preview="${escapeHtml(atk.previewSkill)}">WATCH ARGON ANIMATION</button>` : ''}
+    attacksList.innerHTML = (m.attacks || []).map((atk) => `<div class="equipment-row siege-equipment-row siege-ability-row">
+      <button type="button" class="spell-card siege-ability-card" data-siege-ability-inspect="${escapeHtml(atk.id)}" data-siege-machine="${m.id}">
+        <span class="spell-mark" aria-hidden="true">${iconSvg(atk.icon)}</span>
+        <span class="spell-name">${escapeHtml(atk.name)}</span>
+        ${atk.previewSkill ? '<span class="siege-ability-demo-pill">DEMO</span>' : ''}
+        <small>${escapeHtml(atk.summary || atk.line)}</small>
+      </button>
+      <button type="button" class="equipment-info" data-siege-ability-info="${escapeHtml(atk.id)}" data-siege-machine="${m.id}" aria-label="Details: ${escapeHtml(atk.name)}" title="Full ability mechanics &amp; specs">i</button>
     </div>`).join('');
   }
+  if (siegeAbilityDetailId) setSiegeAbilityDetail(siegeAbilityDetailId, m.id);
 
   const sortedSkills=[...m.skills.filter(skill=>!skill.equipped),
     ...m.skills.filter(skill=>skill.equipped)];
   $('#armory-siege-machines').innerHTML = `
     <article class="siege-armory-card">
       <div class="armory-spells" role="radiogroup" aria-label="${m.name} Skills">
-        ${sortedSkills.map((skill) => `<button type="button" class="spell-card${skill.equipped ? ' equipped' : ''}" role="radio" aria-checked="${skill.equipped}" data-siege-machine="${m.id}" data-siege-skill="${skill.id}" ${m.skills.length === 1 ? 'disabled' : ''}>
-          <span class="spell-name">${escapeHtml(skill.name)}</span>${skill.equipped ? '<i>EQUIPPED</i>' : ''}
-          <small>${skill.line}</small></button>`).join('')}
+        ${sortedSkills.map((skill) => `<div class="equipment-row siege-equipment-row">
+          <button type="button" class="spell-card${skill.equipped ? ' equipped' : ''}" role="radio" aria-checked="${skill.equipped}" data-siege-machine="${m.id}" data-siege-skill="${skill.id}" ${m.skills.length === 1 ? 'disabled' : ''}>
+            <span class="spell-name">${escapeHtml(skill.name)}</span>${skill.equipped ? '<i>EQUIPPED</i>' : ''}
+            <small>${escapeHtml(skill.summary || skill.line)}</small></button>
+          <button type="button" class="equipment-info" data-siege-skill-info="${skill.id}" data-siege-machine="${m.id}" aria-label="Details: ${escapeHtml(skill.name)}" title="Full mechanics & controls">i</button>
+        </div>`).join('')}
       </div>
     </article>
   `;
+  if (siegeSkillDetailId) setSiegeSkillDetail(siegeSkillDetailId, m.id);
 
   $('#siege-ctrl-desktop').textContent = m.controls?.desktop || 'Standard vehicle movement';
   $('#siege-ctrl-touch').textContent = m.controls?.touch || 'Touch movement stick & aim';
@@ -2477,7 +3136,11 @@ function navigateToArmorySection(region, { preserveInspector = false, immediate 
 
   const backBtn = $('#armory-back');
   if (backBtn) {
-    backBtn.textContent = region === 'kit' && !armoryLocation.inspectorOpen ? '← MAIN MENU' : '← BACK';
+    backBtn.textContent = region === 'siege' && armoryReturnScreen === SCREEN_IDS.SIEGE_BLADES_MENU
+      ? '← SIEGE BLADES'
+      : region === 'kit' && !armoryLocation.inspectorOpen
+      ? '← MAIN MENU'
+      : '← BACK';
   }
 
   $('#armory-kit-tab')?.setAttribute('aria-pressed', String(region === 'kit'));
@@ -2525,7 +3188,7 @@ function renderArmory() {
 
 function renderPreparedArmory() {
   const root = $('#armory-prepared');
-  const chivalry = settings.get('loadout.ultimate') === 'chivalry';
+  const chivalry = settings.get('loadout.ultimate') === 'chivalry' && armoryLocation.category==='masterstroke' && armoryLocation.highlightedItem==='chivalry';
   root.classList.toggle('hidden', !chivalry);
   if (!chivalry) return;
   const starting = settings.get('loadout.spell');
@@ -2547,7 +3210,8 @@ $('#armory-inspector-categories').addEventListener('click', event => {
 $('#armory-equip-btn')?.addEventListener('click', () => {
   const cat = armoryLocation.category;
   const id = armoryLocation.highlightedItem;
-  equipInspectorItem(cat, id, { animate: true });
+  equipInspectorItem(cat, id, { animate: false });
+  closeEquipmentDetails();
 });
 
 $('#armory-techniques').addEventListener('click', (event) => {
@@ -2581,28 +3245,90 @@ $('#armory-prepared').addEventListener('click', (event) => {
 });
 
 $('#siege-attacks-list')?.addEventListener('click', (event) => {
-  const button=event.target.closest('[data-siege-attack-preview]');
-  if(!button)return;
-  const skill=button.dataset.siegeAttackPreview;
-  const started=menuScene?.siegeWorkshop?.playPreview(skill)===true;
-  updateSiegePreviewUI(started?skill:null,started?null:skill);
+  const infoBtn = event.target.closest('[data-siege-ability-info], [data-siege-ability-inspect]');
+  if (!infoBtn) return;
+  const abilityId = infoBtn.dataset.siegeAbilityInfo || infoBtn.dataset.siegeAbilityInspect;
+  siegeAbilityDetailReturnFocus = abilityId;
+  setSiegeAbilityDetail(abilityId, infoBtn.dataset.siegeMachine);
+  $('#siege-ability-detail-back')?.focus({ preventScroll: true });
+});
+
+$('#siege-ability-detail-back')?.addEventListener('click', () => {
+  const targetId = siegeAbilityDetailReturnFocus;
+  siegeAbilityDetailReturnFocus = null;
+  setSiegeAbilityDetail(null);
+  if (targetId) document.querySelector(`[data-siege-ability-info="${targetId}"]`)?.focus({ preventScroll: true });
+});
+
+$('#siege-ability-detail-demo')?.addEventListener('click', (event) => {
+  const skill = event.currentTarget.dataset.siegeAttackPreview;
+  if (!skill) return;
+  const started = menuScene?.siegeWorkshop?.playPreview(skill) === true;
+  updateSiegePreviewUI(started ? skill : null, started ? null : skill);
 });
 
 $('#armory-siege-machines').addEventListener('click', (event) => {
+  const infoBtn = event.target.closest('[data-siege-skill-info]');
+  if (infoBtn) {
+    siegeSkillDetailReturnFocus = infoBtn.dataset.siegeSkillInfo;
+    setSiegeSkillDetail(infoBtn.dataset.siegeSkillInfo, infoBtn.dataset.siegeMachine);
+    $('#siege-skill-detail-back')?.focus({ preventScroll: true });
+    return;
+  }
   const button = event.target.closest('[data-siege-skill]');
   if (!button || button.disabled) return;
   const setting = button.dataset.siegeMachine === 'biBye' ? 'loadout.bibyeSkill' :
     button.dataset.siegeMachine === 'soFist' ? 'loadout.soFistSkill' :
-    button.dataset.siegeMachine === 'fightFlight' ? 'loadout.fightFlightSkill' : null;
+    button.dataset.siegeMachine === 'fightFlight' ? 'loadout.fightFlightSkill' :
+    button.dataset.siegeMachine === 'dragOon' ? 'loadout.dragOonSkill' : null;
   if (setting) {
     const motion=prepareSiegeSkillReorder(button.dataset.siegeSkill);
     settings.set(setting, button.dataset.siegeSkill);
     renderSiegeWorkshop(armoryLocation.siegeMachine);
     motion();
-    const started=menuScene?.siegeWorkshop?.playPreview(button.dataset.siegeSkill)===true;
+    const started=button.dataset.siegeMachine!=='dragOon'&&menuScene?.siegeWorkshop?.playPreview(button.dataset.siegeSkill)===true;
     updateSiegePreviewUI(started?button.dataset.siegeSkill:null,
-      started?null:button.dataset.siegeSkill);
+      started?null:(button.dataset.siegeMachine==='dragOon'?null:button.dataset.siegeSkill));
   }
+});
+
+$('#siege-skill-detail-back')?.addEventListener('click', () => {
+  const targetId = siegeSkillDetailReturnFocus;
+  siegeSkillDetailReturnFocus = null;
+  setSiegeSkillDetail(null);
+  if (targetId) document.querySelector(`[data-siege-skill-info="${targetId}"]`)?.focus({ preventScroll: true });
+});
+
+$('#siege-skill-detail-demo')?.addEventListener('click', (event) => {
+  const btn = event.currentTarget;
+  const skillId = btn.dataset.siegeSkill;
+  if (!skillId || armoryLocation.siegeMachine === 'dragOon') return;
+  const started = menuScene?.siegeWorkshop?.playPreview(skillId) === true;
+  updateSiegePreviewUI(started ? skillId : null, started ? null : skillId);
+});
+
+$('#siege-skill-detail-equip')?.addEventListener('click', (event) => {
+  const btn = event.currentTarget;
+  const machineId = btn.dataset.siegeMachine;
+  const skillId = btn.dataset.siegeSkill;
+  const setting = machineId === 'biBye' ? 'loadout.bibyeSkill' :
+    machineId === 'soFist' ? 'loadout.soFistSkill' :
+    machineId === 'fightFlight' ? 'loadout.fightFlightSkill' :
+    machineId === 'dragOon' ? 'loadout.dragOonSkill' : null;
+  if (setting && skillId) {
+    settings.set(setting, skillId);
+    renderSiegeWorkshop(armoryLocation.siegeMachine);
+    setSiegeSkillDetail(skillId, machineId);
+  }
+});
+
+$('#siege-experimental-dragoon-btn')?.addEventListener('click', () => {
+  const next = armoryLocation.siegeMachine === 'dragOon' ? 'soFist' : 'dragOon';
+  renderSiegeWorkshop(next);
+});
+
+$('#siege-model-retry')?.addEventListener('click', () => {
+  menuScene?.siegeWorkshop?.retryLoad(armoryLocation.siegeMachine);
 });
 
 document.querySelector('.siege-machine-nav')?.addEventListener('click', (event) => {
@@ -2650,6 +3376,7 @@ $('#armory-siege')?.addEventListener('dblclick', (e) => {
 });
 
 $('#armory-button').addEventListener('click', () => {
+  armoryReturnScreen = SCREEN_IDS.MAIN_MENU;
   renderArmory();
   route(SCREEN_IDS.ARMORY);
 });
@@ -2662,17 +3389,25 @@ for (const id of ['armory-kit-tab', 'armory-siege-tab', 'armory-heraldry-tab']) 
   });
 }
 
+function exitArmoryToOrigin() {
+  const dest = armoryReturnScreen || SCREEN_IDS.MAIN_MENU;
+  armoryReturnScreen = SCREEN_IDS.MAIN_MENU;
+  route(dest);
+}
+
 $('#armory-back').addEventListener('click', () => {
   if (armoryLocation.region === 'challenges') {
     navigateToArmorySection(armoryLocation.previousRegion || 'kit');
   } else if (armoryLocation.inspectorOpen) {
     closeInspector();
+  } else if (armoryLocation.region === 'siege' && armoryReturnScreen !== SCREEN_IDS.MAIN_MENU) {
+    exitArmoryToOrigin();
   } else if (armoryLocation.region !== 'kit') {
     const source = armoryLocation.region;
     navigateToArmorySection('kit');
     $(source === 'heraldry' ? '#armory-slot-heraldry' : '#armory-nav-siege')?.focus({ preventScroll: true });
   } else {
-    route(SCREEN_IDS.MAIN_MENU);
+    exitArmoryToOrigin();
   }
 });
 
@@ -2762,7 +3497,7 @@ document.addEventListener('click', (event) => {
     || button.matches('[data-spell], [data-ultimate], #armory-button')) return;
   const back = button.classList.contains('back-button') || /leave|cancel|back/.test(button.id);
   const variant = back ? 'back' : button.classList.contains('primary-command') ? 'confirm' : 'press';
-  sound.play(uiClankRecipe(Math.random, { variant }), { bus: 'ui' });
+  sound.play(uiClankRecipe(Math.random, { variant }), { bus: 'ui', gain: button.id === 'siege-blades-button' ? 0.68 : 1 });
 }, { capture: true });
 document.addEventListener('keydown', event => {
   if (event.key !== 'Escape' || event.repeat) return;
@@ -2797,14 +3532,22 @@ document.addEventListener('keydown', event => {
       closeInspector();
       return;
     }
+    if (armoryLocation.region === 'siege' && armoryReturnScreen !== SCREEN_IDS.MAIN_MENU) {
+      exitArmoryToOrigin();
+      return;
+    }
     if (armoryLocation.region !== 'kit') {
       navigateToArmorySection('kit');
       return;
     }
-    route(SCREEN_IDS.MAIN_MENU);
+    exitArmoryToOrigin();
     return;
   }
-  if ([SCREEN_IDS.SOLO_MENU, SCREEN_IDS.BREAKTHROUGH_MENU, SCREEN_IDS.PRIVATE_MENU, SCREEN_IDS.ROOMS_MENU, SCREEN_IDS.HOW_TO_PLAY].includes(router.current)) {
+  if (router.current === SCREEN_IDS.PRIVATE_MENU) {
+    route(privateReturnScreen ?? SCREEN_IDS.MAIN_MENU);
+  } else if (router.current === SCREEN_IDS.ROOMS_MENU) {
+    route(roomsReturnScreen ?? SCREEN_IDS.MAIN_MENU);
+  } else if ([SCREEN_IDS.SOLO_MENU, SCREEN_IDS.SIEGE_BLADES_MENU, SCREEN_IDS.BREAKTHROUGH_MENU, SCREEN_IDS.HOW_TO_PLAY].includes(router.current)) {
     route(SCREEN_IDS.MAIN_MENU);
   } else if (router.current === SCREEN_IDS.LOBBY || router.current === SCREEN_IDS.END_SCREEN) {
     returnToMenu();
@@ -2871,6 +3614,58 @@ function practiceOneHitCommand(command){
   if(status){status.textContent='APPLYING PRACTICE INFUSIONS…';status.dataset.pending='true';}
   socket.practiceOneHit(command);
 }
+const HOSTILE_SKILL_SLOTS=Object.freeze({
+  'bi-bye-llista':'biBye','so-fist-ication':'soFist','fight-and-flight':'fightFlight','valkyrie':'fightFlight',
+});
+function updateHostileSkillChoices(machine,active=null){
+  const select=$('#practice-hostile-skill'),slot=HOSTILE_SKILL_SLOTS[machine];
+  if(!select||!slot||select.dataset.machine===machine)return;
+  const choices=machine==='valkyrie'?[['doNotStopMyAscension','DO NOT STOP MY ASCENSION!']]:[['auto','TACTICAL · AUTOMATIC'],
+    ...SIEGE_SKILL_OPTIONS[slot].map(id=>[id,SIEGE_SKILL_NAMES[id].toUpperCase()])];
+  select.replaceChildren(...choices.map(([value,label])=>new Option(label,value)));
+  select.value=active?.skill&&choices.some(([id])=>id===active.skill)?active.skill:choices[0][0];
+  select.disabled=machine==='valkyrie';
+  select.dataset.machine=machine;
+}
+const pendingDragOonControls=new Map();
+function markPendingDragOon(key,val){pendingDragOonControls.set(key,{val:String(val),until:performance.now()+3500});}
+function syncPracticeDragOonPanel(drag){
+  const panel=$('#practice-dragoon-config');
+  const machineType=$('#practice-siege-type')?.value;
+  if(!panel)return;
+  const liveDrag=drag&&!drag.retired?drag:null;
+  panel.hidden=!(machineType==='drag-oon'||liveDrag);
+  if(panel.hidden)return;
+  const now=performance.now();
+  const applySelect=(id,val)=>{
+    const el=$(id);if(!el||val===undefined||val===null)return;
+    const p=pendingDragOonControls.get(id);
+    if(p&&now<p.until)return;
+    pendingDragOonControls.delete(id);
+    if(el.value!==String(val))el.value=String(val);
+  };
+  if(liveDrag){
+    applySelect('#practice-dragoon-skill',liveDrag.skill?.id);
+    applySelect('#practice-dragoon-cap',liveDrag.passengerCapacity??4);
+    for(const sel of panel.querySelectorAll('[data-dragoon-infusion]')){
+      const elName=sel.dataset.dragoonInfusion;
+      const tier=liveDrag.infusions?.tiers?.[elName]??0;
+      const key='inf:'+elName;
+      const p=pendingDragOonControls.get(key);
+      if(p&&now<p.until)continue;
+      pendingDragOonControls.delete(key);
+      if(sel.value!==String(tier))sel.value=String(tier);
+    }
+    const status=$('#practice-dragoon-status');
+    if(status){
+      const tiers=Object.entries(liveDrag.infusions?.tiers??{}).filter(([,t])=>t>0).map(([k,t])=>`${k.toUpperCase()} ${t===2?'II':'I'}`);
+      status.textContent=`HULL ${Math.ceil(liveDrag.health)}/${liveDrag.maxHealth} · FUEL ${Math.round(liveDrag.fuel??0)}/${Math.round(liveDrag.effectiveFuelMax??100)} · HEAT ${Math.round(liveDrag.heat??0)} · SKILL ${(SIEGE_SKILL_NAMES[liveDrag.skill?.id]??liveDrag.skill?.id??'NONE').toUpperCase()}${tiers.length?' · '+tiers.join(' + '):''}`;
+    }
+  }else{
+    const status=$('#practice-dragoon-status');
+    if(status)status.textContent='Build DRAG-OON above to test fuel, heat, overheat penalties, infusions, and skills.';
+  }
+}
 function updateInspectionControls() {
   const destinationWorld = latestSnapshot?.mode === 'PRACTICE' && !latestSnapshot.tutorial ? latestSnapshot.worldId : null;
   const reposition = $('#practice-reposition');
@@ -2882,18 +3677,24 @@ function updateInspectionControls() {
   }
   const machineChoice=$('#practice-hostile-machine')?.value;
   const hostile=latestSnapshot?.players?.find(p=>p.practiceSiegeOperator?.machine===machineChoice);
+  updateHostileSkillChoices(machineChoice,hostile?.practiceSiegeOperator);
   const hostileStatus=$('#practice-hostile-status');
   if(hostileStatus){
     const role=hostile?.name??'No hostile operator';
     const alive=hostile?.health>0;
-    hostileStatus.textContent=hostile
-      ? `${role} · ${hostile.practiceSiegeOperator.difficulty.toUpperCase()} · ${alive?'ACTIVE':'DEFEATED'}`
+    hostileStatus.textContent=hostile?.practiceSiegeOperator?.machine==='valkyrie'
+      ? `${role} · REPEATING VALKYRIE DIVES · ${alive?'ACTIVE / REARMING':'RESPAWNING'}`
+      : hostile
+      ? `${role} · ${hostile.practiceSiegeOperator.difficulty.toUpperCase()} · ${alive?'ACTIVE':'DEFEATED'} · ${SIEGE_SKILL_NAMES[hostile.practiceSiegeOperator.skill]??'TACTICAL'}`
       : 'No hostile operator summoned.';
   }
   const machineType=$('#practice-siege-type').value;
   const ram=machineType==='so-fist-ication';
   const flight=machineType==='fight-and-flight';
-  const machine=Boolean(flight?latestSnapshot?.fightFlight:ram?latestSnapshot?.soFistication:latestSnapshot?.bibyeBallista);
+  const dragOon=machineType==='drag-oon';
+  const liveDrag=latestSnapshot?.dragOon&&!latestSnapshot.dragOon.retired?latestSnapshot.dragOon:null;
+  const machine=Boolean(dragOon?liveDrag:flight?latestSnapshot?.fightFlight:ram?latestSnapshot?.soFistication:latestSnapshot?.bibyeBallista);
+  syncPracticeDragOonPanel(liveDrag);
   const name=practiceSiegeCopy(machineType)?.name??'BI-BYE-LLISTA';
   renderPracticeSiegeStory(machineType);
   for(const action of ['build','rebuild','dismantle'])$('#practice-'+action+'-bibye').textContent=preparingSiege&&action!=='dismantle'?'PREPARING CARRIAGE…':action.toUpperCase()+(action==='build'?' A ':' ')+name;
@@ -3061,19 +3862,52 @@ $('#practice-hostile-machine')?.addEventListener('change',updateInspectionContro
 for(const action of ['spawn','reset','remove'])$('#practice-hostile-'+action)?.addEventListener('click',()=>{
   if(latestSnapshot?.mode!=='PRACTICE')return;
   const machine=$('#practice-hostile-machine').value,difficulty=$('#practice-hostile-difficulty').value;
-  socket.send({type:'practiceSiegeOpponent',action,machine,difficulty});
+  const skill=$('#practice-hostile-skill')?.value??'auto';
+  socket.send({type:'practiceSiegeOpponent',action,machine,difficulty,skill});
 });
 for(const action of ['build','rebuild','dismantle'])$('#practice-'+action+'-bibye').addEventListener('click',async()=>{
   if(preparingSiege)return;const machine=$('#practice-siege-type').value,room=latestSnapshot?.roomCode;
-  if((machine==='so-fist-ication'||machine==='fight-and-flight')&&action!=='dismantle'){
+  if((machine==='so-fist-ication'||machine==='fight-and-flight'||machine==='drag-oon')&&action!=='dismantle'){
     preparingSiege=true;updateInspectionControls();$('#practice-siege-type').disabled=true;$('#practice-siege-status').hidden=false;$('#practice-siege-status').textContent='Preparing carriage…';
-    const loaded=machine==='fight-and-flight'?await runtime.flightRenderer?.load():await runtime.world?.soFistication?.load(true);
+    const loaded=machine==='drag-oon'
+      ?await Promise.all([loadDragOonAsset('master'),loadDragOonDebrisKit()]).then(([m])=>Boolean(m))
+      :machine==='fight-and-flight'?await runtime.flightRenderer?.load():await runtime.world?.soFistication?.load(true);
     preparingSiege=false;$('#practice-siege-type').disabled=false;updateInspectionControls();
     if(latestSnapshot?.roomCode!==room||latestSnapshot?.mode!=='PRACTICE')return;
     $('#practice-siege-status').hidden=Boolean(loaded);
     if(!loaded){$('#practice-siege-status').textContent='The carriage could not load. Try Build again.';return;}
   }
   socket.send({type:'practiceSiege',action,machine});
+});
+const practiceDragOonPanel=$('#practice-dragoon-config');
+practiceDragOonPanel?.addEventListener('click',event=>{
+  const btn=event.target.closest?.('[data-dragoon-action]');
+  if(!btn||latestSnapshot?.mode!=='PRACTICE')return;
+  const action=btn.dataset.dragoonAction;
+  const val=Number(btn.dataset.dragoonVal);
+  if(action==='setFuel')socket.send({type:'practiceDragOon',action,fuel:val});
+  else if(action==='setHeat')socket.send({type:'practiceDragOon',action,heat:val});
+  else if(action==='setOverheatPenalty')socket.send({type:'practiceDragOon',action,penalty:val});
+  else if(action==='setHullHealth')socket.send({type:'practiceDragOon',action,health:val});
+  else if(action==='setFlightStage')socket.send({type:'practiceDragOon',action,stage:btn.dataset.dragoonStage});
+  else if(action==='presetScenario')socket.send({type:'practiceDragOon',action,preset:btn.dataset.dragoonPreset});
+  else socket.send({type:'practiceDragOon',action});
+});
+practiceDragOonPanel?.addEventListener('change',event=>{
+  if(latestSnapshot?.mode!=='PRACTICE')return;
+  const el=event.target;
+  if(el?.id==='practice-dragoon-skill'){
+    markPendingDragOon('#practice-dragoon-skill',el.value);
+    socket.send({type:'practiceDragOon',action:'setSkill',skill:el.value});
+  }else if(el?.id==='practice-dragoon-cap'){
+    markPendingDragOon('#practice-dragoon-cap',el.value);
+    socket.send({type:'practiceDragOon',action:'setPassengerCapacity',capacity:Number(el.value)});
+  }else if(el?.dataset?.dragoonInfusion){
+    markPendingDragOon('inf:'+el.dataset.dragoonInfusion,el.value);
+    socket.send({type:'practiceDragOon',action:'setInfusionTier',element:el.dataset.dragoonInfusion,tier:Number(el.value)});
+  }else if(el?.id==='practice-dragoon-hitboxes'){
+    runtime?.setDragOonDebugHitVolumes?.(Boolean(el.checked));
+  }
 });
 $('#shared-practice-copy')?.addEventListener('click',async()=>{
   const code=latestSnapshot?.sharedPractice?latestSnapshot?.roomCode:null;
@@ -3102,7 +3936,7 @@ $('#practice-spellblade').addEventListener('click', () => socket.practiceSpawnDu
 const KNIGHT_DRILL_KEY='ss-practice-ultimate-knight-drill-v1';
 const knightElements=['fire','frost','gale','lightning','steel'];
 const knightConfigPanel=$('#practice-ultimate-knight-config');
-const knightDrillDefaults=()=>({selection:'cycle',behavior:'follow',
+const knightDrillDefaults=()=>({selection:'cycle',behavior:'stay',behaviorExplicit:false,
   stages:Object.fromEntries(knightElements.map(id=>[id,0]))});
 function readSavedKnightDrill(){
   let raw=null;
@@ -3110,7 +3944,12 @@ function readSavedKnightDrill(){
   const result=knightDrillDefaults();
   if(['cycle','sunder','vortex','chivalry','one_hit_of_wonders'].includes(raw?.selection))
     result.selection=raw.selection;
-  if(['follow','stay'].includes(raw?.behavior))result.behavior=raw.behavior;
+  // Old v1 saves carried Follow as an implicit default even when the
+  // user never selected it. Migrate that implicit state to the new Stay
+  // default, but preserve any explicit Follow choice made after the update.
+  result.behaviorExplicit=raw?.behaviorExplicit===true;
+  if(raw?.behavior==='stay'||(raw?.behavior==='follow'&&result.behaviorExplicit))
+    result.behavior=raw.behavior;
   for(const element of knightElements)
     if([0,1,2].includes(raw?.stages?.[element]))
       result.stages[element]=raw.stages[element];
@@ -3147,7 +3986,7 @@ knightConfigPanel?.addEventListener('change',event=>{
     saveKnightDrill({...savedKnightDrill,selection:field.value});
     socket.send({type:'practiceUltimateKnightConfig',selection:field.value});
   }else if(field?.id==='practice-knight-behavior'){
-    saveKnightDrill({...savedKnightDrill,behavior:field.value});
+    saveKnightDrill({...savedKnightDrill,behavior:field.value,behaviorExplicit:true});
     socket.send({type:'practiceUltimateKnightConfig',behavior:field.value});
   }else if(field?.dataset?.knightElement){
     const element=field.dataset.knightElement,tier=Number(field.value);
@@ -3558,6 +4397,10 @@ const LINK_MARK = Object.freeze({ online: 'Multiplayer online', waking: 'Multipl
 const ONLINE_COMMANDS = ['#quick-play', '#private-button'];
 const seekDuelCopy = $('#seek-duel small');
 const SEEK_COPY = seekDuelCopy?.textContent ?? '';
+const siegeSeekBtn = $('#siege-seek');
+const siegeSeekCopy = $('#siege-seek-copy');
+const SIEGE_SEEK_COPY = siegeSeekCopy?.textContent ?? 'Online · 1v1 · 3 rounds · Rotating battlefield';
+const siegePlayBotsBtn = $('#siege-play-bots');
 function renderLinkStatus(status) {
   const view = linkStatusView(status);
   linkStatus.classList.toggle('hidden', !view.title);
@@ -3571,7 +4414,17 @@ function renderLinkStatus(status) {
   linkMark.dataset.tone = view.tone;
   linkMark.querySelector('[data-link-mark-label]').textContent = markLabel;
   linkMark.title = markLabel;
-  if (seekDuelCopy) seekDuelCopy.textContent = (view.online || view.tone === 'dormant') ? SEEK_COPY : 'Fight a Reanimated Armor instead (bot)';
+  if (seekDuelCopy) seekDuelCopy.textContent = (view.online || view.tone === 'dormant') ? SEEK_COPY : 'If multiplayer is unavailable, a bot steps in';
+  const siegeOnline = view.tone !== 'offline';
+  if (siegeSeekBtn) {
+    siegeSeekBtn.disabled = !siegeOnline;
+    siegeSeekBtn.setAttribute('aria-disabled', String(!siegeOnline));
+    siegeSeekBtn.classList.toggle('needs-server', !siegeOnline);
+    siegeSeekBtn.classList.toggle('primary-command', siegeOnline);
+  }
+  if (siegeSeekCopy) siegeSeekCopy.textContent = siegeOnline ? SIEGE_SEEK_COPY : 'Multiplayer offline — Play with Bots remains ready';
+  siegePlayBotsBtn?.classList.toggle('primary-command', !siegeOnline);
+  requestAnimationFrame(updateMenuScrollCue);
 }
 // the herald's banner, when the server answers after keeping everyone waiting
 const heraldToast = $('#herald-toast');
@@ -3610,15 +4463,15 @@ route(invitedRoom ? SCREEN_IDS.PRIVATE_MENU : SCREEN_IDS.MAIN_MENU);
 // On startup, solo play, tutorial, and local menus begin immediately with zero network requests.
 // A remote connection is established on demand when deliberately requesting multiplayer or resuming an active match.
 async function connectInitialSession() {
-  if (autoSolo === 'BREAKTHROUGH' && nameInput.value) {
+  if (autoSolo === 'BREAKTHROUGH') {
     runMenuAction(menuController.breakthrough(nameInput.value), SCREEN_IDS.SOLO_MENU);
     return;
   }
-  if (autoSolo === 'BOT_DUEL' && nameInput.value) {
+  if (autoSolo === 'BOT_DUEL') {
     runMenuAction(menuController.botDuel(nameInput.value), SCREEN_IDS.SOLO_MENU);
     return;
   }
-  if (autoSolo === 'PRACTICE' && nameInput.value) {
+  if (autoSolo === 'PRACTICE') {
     runMenuAction(menuController.practice(nameInput.value), SCREEN_IDS.SOLO_MENU);
     return;
   }
@@ -3630,12 +4483,11 @@ async function connectInitialSession() {
   const hadSession = Boolean(socket.token && localStorage.getItem('ss-room-code'));
   if (hadSession) {
     const reached = await Promise.race([
-      socket.connect(),
+      socket.connect({ timeoutMs: 2500 }),
       new Promise((resolve) => {
-        const off = socket.on('status', ({ status }) => {
-          if (status === 'connecting') return;
+        const off = socket.on('connection', ({ connected }) => {
           off();
-          resolve(status === 'online');
+          resolve(connected);
         });
       }),
     ]);

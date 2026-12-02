@@ -104,6 +104,22 @@ const ULTIMATE_WORDS = Object.freeze({
   },
 });
 
+// Quick equipment summaries are deliberately separate from the complete rules.
+export const ARMORY_SUMMARIES = Object.freeze({
+  rigid_riposte:'Thrust through an incoming attack; parry on the way in.',
+  whirl_wind:'Sweep all around you. Spend Prowess to keep spinning.',
+  fireball:'Hurl an explosive fireball that leaves foes burning.',
+  coreflagration:'Throw a fiery core that bursts twice. Parry it aside.',
+  frostfire:'Fire a cold bolt that slows foes until they thaw.',
+  gale:'Shove foes, bend projectiles, or launch yourself with wind.',
+  steel:'Harden your armor and turn your Dash into a battering ram.',
+  line_of_conduct:'Strike with lightning; leave a conductive line in its wake.',
+  sunder:'Turn sword strikes into earth-shattering slams that break through Guard.',
+  vortex:'Become a whirling storm of steel and flame. Favor either as you fight.',
+  chivalry:'Combine swordplay and sorcery without restraint. Wield three spells.',
+  one_hit_of_wonders:'Gather the elements through combat. Bring them crashing down together.',
+});
+
 export function armoryView(equipped, ultimate = 'sunder', technique = 'rigid_riposte') {
   return {
     blade: {

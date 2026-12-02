@@ -15,12 +15,14 @@ const PRESS = {
   siegeSkill: (input) => input.siegeSkill(),
   siegeSweep: (input) => input.siegeSweep(),
   siegeWeapon: (input) => input.siegeWeapon(),
+  ballistaFocus: (input) => input.siegeWeapon(),
   technique: (input) => input.technique(true,'binding'),
   scoreboard: (input) => { input.scoreboardHeld = true; },
 };
 const RELEASE = {
   attack: (input) => input.setAttack(false),
   guard: (input) => input.setGuard(false),
+  siegeSkill: (input) => input.siegeSkillRelease?.(),
   scoreboard: (input) => { input.scoreboardHeld = false; },
   technique: (input) => input.technique(false,'binding'),
 };
@@ -127,6 +129,20 @@ export class InputController {
     for (const [action, codes] of Object.entries(this.bindings)) for (const code of codes ?? []) this.actionOf.set(code, action);
   }
 
+  #actionFor(code) {
+    // Context-sensitive shared defaults:
+    // - E: Sharp Turn when mounted on ballista; otherwise Dash / ram hydraulic pitch.
+    // - X: Deploy/Retract when mounted on ballista; otherwise Technique / Flick / Flight Bolt.
+    // - B: Upper/main focus on ballista; accessible Skill shortcut on Fight-and-Flight.
+    if(this.mountedBallista&&this.bindings.siegeSweep?.includes(code))return 'siegeSweep';
+    if(this.mountedBallista&&this.bindings.deploy?.includes(code))return 'deploy';
+    if(this.mountedBallista&&this.bindings.ballistaFocus?.includes(code))return 'ballistaFocus';
+    if(this.mountedFlight&&this.bindings.ballistaFocus?.includes(code))return 'siegeSkill';
+    if((!this.mountedBallista)&&this.bindings.siegeWeapon?.includes(code))return 'siegeWeapon';
+    if(this.bindings.dash?.includes(code))return 'dash';
+    return this.actionOf.get(code);
+  }
+
   /** Whether any key bound to an action is held. */
   held(action) {
     for (const code of this.bindings[action] ?? []) if (this.keys.has(code)) return true;
@@ -134,16 +150,36 @@ export class InputController {
   }
 
   #press(code, repeat = false) {
-    const action = this.actionOf.get(code);
-    if (!action || repeat || HELD.has(action) || MENU_ACTIONS.has(action)) return;
+    const action = this.#actionFor(code);
+    if (!action || repeat || MENU_ACTIONS.has(action)) return;
+    if(this.mountedRam&&action==='jump'){this.ramSpaceDownAt=performance.now();this.ramLiftUsed=Boolean(this.held('dash')||this.held('crouch'));return;}
+    if(this.mountedDragOon&&action==='jump'){
+      if (this.dragOonRiteActive) this.socket?.send?.({ type: 'dragOonRiteDetonate' });
+      else this.socket?.send?.({ type: 'dragOonLeap', down: true });
+      return;
+    }
+    if (HELD.has(action)) return;
     if(this.mountedFlight&&action==='interact'){this.flightEject(true);return;}
     if(this.mountedFlight&&action==='siegeWeapon'){this.flightFire(true,'key');return;}
     // Mounted X is this ram's Finger Flick, not the ballista weapon-focus command.
     if(this.mountedRam&&action==='siegeWeapon'){this.ramFlick();return;}
-    if(action==='siegeWeapon'&&!this.mountedFlight&&!this.mountedRam&&!this.mountedBallista){this.technique(true,'KeyX');return;}
+    if(action==='siegeWeapon'&&!this.mountedFlight&&!this.mountedRam&&!this.mountedBallista&&!this.mountedDragOon&&!this.aboardDragOon){this.technique(true,'KeyX');return;}
     if(this.mountedFlight&&action==='dash'){this.flightDash(true,'key');return;}
     // On SO-FIST-ICATION, E is hydraulic Raise, not the on-foot Dash press.
-    if(this.mountedRam&&action==='dash')return;
+    if(this.mountedRam&&(action==='dash'||action==='crouch')){this.ramLiftUsed=true;if(action==='dash')return;}
+    if(this.mountedRam&&action==='guard'){this.ramShunt();return;}
+    if(this.mountedDragOon&&action==='guard'){this.socket?.send?.({type:'dragOonSteam'});return;}
+    if(this.mountedDragOon&&action==='crouch'){this.socket?.send?.({type:'dragOonCampFire'});return;}
+    if((this.mountedDragOon||this.aboardDragOon)&&action==='ultimate'){
+      if (this.dragOonRiteActive && this.mountedDragOon) {
+        this.socket?.send?.({ type: 'dragOonRiteDetonate' });
+      } else if (this.mountedDragOon && this.dragOonRiteEligible && this.dragOonRiteCommitted) {
+        this.socket?.send?.({ type: 'dragOonRiteActivate' });
+      } else {
+        this.socket?.send?.({ type: 'dragOonRiteCommit', committed: !this.dragOonRiteCommitted });
+      }
+      return;
+    }
     if(this.mountedFlight&&action==='ultimate'){this.flightUltimate(true,'key');return;}
     if (action === 'guard') this.setGuard(this.held('guard'), 'desktop');
     else if (action === 'attack') this.setAttack(this.held('attack'), 'desktop');
@@ -154,14 +190,28 @@ export class InputController {
   }
 
   #release(code) {
-    const action = this.actionOf.get(code);
+    const action = this.#actionFor(code);
     if (HELD.has(action) && !this.held(action)) this.gateHeldAction(action, false, 'desktop');
+    if(this.mountedRam&&action==='jump'){
+      const dtMs=this.ramSpaceDownAt!=null?(performance.now()-this.ramSpaceDownAt):Infinity;
+      this.ramSpaceDownAt=null;
+      if(!this.ramLiftUsed&&dtMs<260)this.ramShunt();
+      this.ramLiftUsed=false;
+      return;
+    }
+    if(this.mountedDragOon&&action==='jump'){
+      this.socket?.send?.({ type: 'dragOonLeap', down: false });
+      return;
+    }
     if (!action || HELD.has(action) || MENU_ACTIONS.has(action)) return;
     if(action==='interact'&&this.flightEjectHeld){this.flightEject(false);return;}
     if(this.mountedFlight&&action==='siegeWeapon'){this.flightFire(false,'key');return;}
     if(this.mountedRam&&action==='siegeWeapon')return; // Flick is one press, never a held strike.
-    if(action==='siegeWeapon'&&!this.mountedFlight&&!this.mountedRam&&!this.mountedBallista){this.technique(false,'KeyX');return;}
+    if(action==='siegeWeapon'&&!this.mountedFlight&&!this.mountedRam&&!this.mountedBallista&&!this.mountedDragOon&&!this.aboardDragOon){this.technique(false,'KeyX');return;}
     if(this.mountedFlight&&action==='dash'){this.flightDash(false,'key');return;}
+    if(this.mountedRam&&action==='guard')return;
+    if(this.mountedDragOon&&(action==='guard'||action==='crouch'))return;
+    if((this.mountedDragOon||this.aboardDragOon)&&action==='ultimate')return;
     if(this.mountedFlight&&action==='ultimate'){this.flightUltimate(false,'key');return;}
     if (action === 'guard') this.setGuard(this.held('guard'), 'desktop');
     else if (action === 'attack') this.setAttack(this.held('attack'), 'desktop');
@@ -245,7 +295,7 @@ export class InputController {
         this.cancelPreparedGesture();
         return;
       }
-      const action = this.actionOf.get(event.code);
+      const action = this.#actionFor(event.code);
       if (this.enabled && action) {
         event.preventDefault();
         if (this.blockedKeys.has(event.code)) return;
@@ -576,6 +626,12 @@ export class InputController {
     this.socket?.send?.({type:'ramFlick'});
   }
 
+  ramShunt(){
+    if(!this.enabled||!this.mountedRam||this.allowAction?.('move')===false)return;
+    const forward=this.movement().forward;
+    this.socket?.send?.({type:'ramShunt',direction:forward<-.25?-1:1});
+  }
+
   gauntlet() {
     // The ordinary gauntlet binding becomes the ram's third core attack.
     // It is not an additional selectable Skill, and never leaks on dismount.
@@ -645,7 +701,12 @@ export class InputController {
   siegeSkill() {
     if(this.enabled&&this.allowAction?.('siegeSkill')!==false)
       this.socket?.send?.({type:'siegeSkill',
+        ...(this.mountedDragOon?{down:true}:{}),
         ...(this.mountedFlight?{yaw:this.yaw,pitch:this.pitch}:{})});
+  }
+  siegeSkillRelease() {
+    if(this.mountedDragOon&&this.enabled)
+      this.socket?.send?.({type:'siegeSkill',down:false});
   }
 
   // One discrete mounted Hop packet. Touch Jump and Bolt-to-Jump swipe use
@@ -719,7 +780,9 @@ export class InputController {
     return {
       forward: moveAllowed ? (moving('forward') ? 1 : 0) - (moving('back') ? 1 : 0) + (touch?.forward ?? 0) : 0,
       right: moveAllowed ? (moving('right') ? 1 : 0) - (moving('left') ? 1 : 0) + (touch?.right ?? 0) : 0,
-      jump: !this.mountedRam && (this.held('jump') || Boolean(touch?.jump)) && this.allowAction?.('jump', false) !== false,
+      jump: !this.mountedRam && !this.mountedDragOon && !this.aboardDragOon && (this.held('jump') || Boolean(touch?.jump)) && this.allowAction?.('jump', false) !== false,
+      dragOonJump: Boolean(this.mountedDragOon && (this.held('jump') || Boolean(touch?.jump)) && this.allowAction?.('jump', false) !== false),
+      dragOonCrouch: Boolean(this.mountedDragOon && (this.held('crouch') || Boolean(touch?.crouch)) && this.allowAction?.('crouch', false) !== false),
       // Flight rail uses distinct held inputs: never recast Rise as Jump or Lower as Crouch.
       // Only forward live, mounted, authorized touch input to the authoritative host.
       flightRise: Boolean(this.enabled && this.mountedFlight && moveAllowed && touch?.flightRise),

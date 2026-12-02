@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {killFeedDeath,terminalAscensionFeed,vortexStreakFeed,graveTimeFeed,groupCheatingFeed,groupHeroFeed} from './killFeedText.mjs';
+import {killFeedDeath,dragOonRiteCrewFeed,terminalAscensionFeed,vortexStreakFeed,graveTimeFeed,groupCheatingFeed,groupHeroFeed,allowsSharedHeroEpitaph} from './killFeedText.mjs';
 
 const death=(source,killContext=null,at=12.25)=>({
  type:'death',source,killerId:'A',victimId:'B',at,...(killContext?{killContext}:{})
@@ -20,11 +20,11 @@ test('machine ammunition, swords, gauntlets and physical rotor have distinct kil
   'fight-flight-rotor':['rotor-blades','for a spin'],
   'bibye-siege':['stuck around','bad name','got through','bolted away','ballista bolt'],
   'bibye-conditioning':['chilled out','calm down'],
-  'so-fist':['handshake','broke','ahold'],
+  'so-fist':['handshake','broke','ahold','convinced'],
   'so-fist-flick':['showed','fainted','finger'],
   'knock-on-steel':['ran through','battering ram','battery'],
   'bibye-sharp-turn':['decoration','sharp turn','admired'],
-  'ram':['knocked down','misremembered'],
+  'ram':['knocked down','misremembered','convinced'],
  };
  for(const [source,verbs] of Object.entries(cases)){
    let seen=new Set();
@@ -94,7 +94,7 @@ test('Uncredited falls do not invent a machine killer or an opponent',()=>{
  assert.ok(!feed.text.includes('undefined'));
 });
 
-test('extreme overkill alone can yield the mock saint or paragon epitaph',()=>{
+test('extreme overkill preserves both existing saint and paragon epitaphs',()=>{
  const samples=Array.from({length:180},(_,i)=>killFeedDeath(
    {...death('sword',null,i/30),extremeOverkill:true},'Rowan','Perry').text);
  assert.ok(samples.includes('Saint Perry the Deceased'));
@@ -130,15 +130,20 @@ test('electrical reversal and near-full natural disaster report their actual cau
  const plain=killFeedDeath(death('one_hit_of_wonders'),'Rowan','Perry').text;
  assert.notEqual(plain,'Rowan was so cool that Perry experienced aftershocks');
 });
-test('fork, stunned, shocking conduct, armor and power are lightning-only variations',()=>{
+test('original Lightning lines remain available and armor claims require real Steel',()=>{
  const lines=new Set(Array.from({length:450},(_,i)=>killFeedDeath(
    death('line_of_conduct',null,i/30),'Rowan','Perry').text));
- for(const fragment of ['was stunned','fork stuck in the wrong place','shocking conduct',
-   'armor would insulate them','enough of Rowan\'s power'])
+ for(const fragment of ['was stunned','fork stuck in the wrong place','shocking conduct','enough of Rowan\'s power'])
    assert.ok([...lines].some(line=>line.includes(fragment)),fragment);
  const fire=new Set(Array.from({length:150},(_,i)=>killFeedDeath(
    death('fireball',null,i/30),'Rowan','Perry').text));
  assert.ok(![...fire].some(line=>/fork stuck|shocking conduct|insulate them/.test(line)));
+ assert.ok(![...lines].some(line=>line.includes('insulate them')),
+   'claiming armor insulation requires authoritative steeled evidence');
+ const armored=new Set(Array.from({length:450},(_,i)=>killFeedDeath(
+   {...death('line_of_conduct',null,i/30),steeled:true},'Rowan','Perry').text));
+ assert.ok(armored.has('Perry believed their armor would insulate them'));
+
 });
 test('the pelt requires a real repeater barrage and the friend requires an actual HELLping crush',()=>{
  const shots=new Set(Array.from({length:180},(_,i)=>killFeedDeath(
@@ -180,8 +185,11 @@ test('ballista bolt and the ram charge have their own absurd questions and batte
  const bolts=new Set(Array.from({length:300},(_,i)=>killFeedDeath(
    death('bibye-siege',null,i/30),'Rowan','Perry').text));
  assert.ok(bolts.has("Why did Rowan's ballista bolt kill you, Perry?"));
+ assert.ok([...bolts].some(t=>t.includes('bolted away')));
+ assert.ok([...bolts].some(t=>t.includes('got through')));
  const ram=new Set(Array.from({length:240},(_,i)=>killFeedDeath(
    death('knock-on-steel',null,i/30),'Rowan','Perry').text));
+ assert.ok(ram.has('Rowan was charged with assault and battery against Perry'));
  assert.ok(ram.has('Rowan assaulted Perry and no longer has battery'));
 });
 test('additional dry remarks are available rarely; gale exaggeration and abyss kingdom stay contextual',()=>{
@@ -194,7 +202,7 @@ test('additional dry remarks are available rarely; gale exaggeration and abyss k
  assert.ok(gales.has('Rowan blew that way out of proportion'));
  const falls=new Set(Array.from({length:180},(_,i)=>killFeedDeath(
    death('abyss',null,i/30),'Rowan','Perry').text));
- assert.ok(falls.has("And Perry ran off to kingdom come—don't come back"));
+ assert.ok(falls.has("And Perry ran off to King-don't-come-back"));
 });
 test('team-targeted accusation is impossible outside the victim viewer team and real repeated deaths',()=>{
  const options={mode:'BREAKTHROUGH'};
@@ -226,4 +234,159 @@ test('real multi-victim and multi-attacker events produce appropriate named grou
  assert.ok(groupHeroes.has('Rowan knows better than to mess with Perry, Basil'));
  assert.ok(groupHeroes.has("Perry and Basil didn't allow Rowan to be a hero..."));
  assert.equal(groupHeroFeed('Rowan',['Perry']),null);
+});
+
+test('Existing author-written phrases follow the actual lethal Disaster contact',()=>{
+ const scenarios=[
+  ['disaster-ground-slam',['knocked down','lay down arms'],'sword'],
+  ['disaster-windblade',['blew Perry away','became winded','blew that way out of proportion'],'gale'],
+  ['disaster-terminal-fire',['roasted','burned'],'fire'],
+ ];
+ for(const [context,parts,kind] of scenarios){
+  const seen=new Set(Array.from({length:180},(_,i)=>
+    killFeedDeath(death('one_hit_of_wonders',context,i/30),'Rowan','Perry').text));
+  assert.equal(seen.size,parts.length,context+' all variants circulate');
+  for(const part of parts)assert.ok([...seen].some(line=>line.includes(part)),context+' '+part);
+  for(const line of seen) {
+   assert.ok(line.includes('Rowan'),context+' names the killer');
+   // The author's intentional "blew that way out of proportion" Gale
+   // quip never identifies its victim. It was already valid in production:
+   // do not rewrite it to satisfy an overstrict test.
+   if(line.includes('blew that way out of proportion'))continue;
+   assert.ok(line.includes('Perry'),context+' names the victim');
+  }
+  assert.equal(killFeedDeath(death('one_hit_of_wonders',context),'Rowan','Perry').kind,kind);
+ }
+ const old=killFeedDeath(death('one_hit_of_wonders'),'Rowan','Perry');
+ assert.equal(old.text,'Rowan slew Perry','historic untagged events keep their existing fallback');
+ assert.match(killFeedDeath(death('one_hit_vortex'),'Rowan','Perry').text,/became winded/);
+ assert.match(killFeedDeath(death('one_hit_ground_fire'),'Rowan','Perry').text,/burned Perry down/);
+ assert.doesNotMatch(killFeedDeath(death('sword'),'Rowan','Perry').text,/Disaster|Windblade/);
+});
+test('a real objective-chase death always earns its tactical insult',()=>{
+ for(let i=0;i<80;i++){
+  const event={...death('sword',null,i/30),abandonedCaptureCircle:true};
+  assert.equal(killFeedDeath(event,'Rowan','Perry').text,
+    "Perry doesn't know how to stand in a circle");
+ }
+ const plain=new Set(Array.from({length:1500},(_,i)=>
+   killFeedDeath(death('sword',null,i/30),'Rowan','Perry',{mode:'HIGH_GROUNDS'}).text));
+ assert.ok(!plain.has("Perry doesn't know how to stand in a circle"));
+});
+test('team-blame requires repeated kills on a genuine teammate',()=>{
+ const options={mode:'BREAKTHROUGH'};
+ const loops=flags=>new Set(Array.from({length:600},(_,i)=>
+   killFeedDeath({...death('sword',null,i/30),...flags},'Rowan','Perry',options).text));
+ assert.ok(loops({sameKillerDeaths:3,sameTeamAsViewer:true}).has('Perry wants your team to lose'));
+ assert.ok(!loops({sameKillerDeaths:3,sameTeamAsViewer:false}).has('Perry wants your team to lose'));
+ assert.ok(!loops({sameKillerDeaths:1,sameTeamAsViewer:true}).has('Perry wants your team to lose'));
+});
+test('an actual Squire is never called a secret squire',()=>{
+ const lines=new Set(Array.from({length:9000},(_,i)=>
+   killFeedDeath(death('sword',null,i/30),'Rowan','Squire Rowan').text));
+ assert.ok(![...lines].some(line=>line.includes('squire in disguise')));
+ const knight=new Set(Array.from({length:9000},(_,i)=>
+   killFeedDeath(death('sword',null,i/30),'Rowan','Knight Perry').text));
+ assert.ok(knight.has('Knight Perry is actually a squire in disguise'));
+});
+
+test('a generic multi-assist gag cannot erase an earned weapon finisher or tactical insult',()=>{
+ for(const source of ['one_hit_of_wonders','one_hit_ground_fire','fight-flight-rotor','bibye-siege','so-fist-flick','abyss'])
+  assert.equal(allowsSharedHeroEpitaph({source,damageContributors:['a','b']}),false,source);
+ for(const context of ['chivalry','sunder','disaster-ground-slam','disaster-windblade','disaster-terminal-fire'])
+  assert.equal(allowsSharedHeroEpitaph({source:'sword',killContext:context}),false,context);
+ for(const [flag,value] of [['abandonedCaptureCircle',true],['guardWouldSave',true],
+   ['extremeOverkill',true],['sameKillerDeaths',3]])
+  assert.equal(allowsSharedHeroEpitaph({source:'sword',[flag]:value}),false,flag);
+ for(const source of ['sword','fireball','burn','frostfire','gale','gauntlet','ram'])
+  assert.equal(allowsSharedHeroEpitaph({source}),true,source+' supports ordinary genuine group-assist narration');
+});
+
+test('the six new author-written lines circulate only when their death context supports them',()=>{
+ const samples=(source,flags={},count=500,mode='BREAKTHROUGH')=>
+   new Set(Array.from({length:count},(_,i)=>
+     killFeedDeath({...death(source,null,i/30),...flags},'Rowan','Perry',{mode}).text));
+
+ // These two jokes require an actual large overkill, not a normal death.
+ const overkill=samples('sword',{extremeOverkill:true});
+ assert.ok(overkill.has('Perry is experiencing proper powerscaling'));
+ assert.ok(overkill.has("Perry's going on a mantel..."));
+ const ordinary=samples('sword',{},9000);
+ assert.ok(!ordinary.has('Perry is experiencing proper powerscaling'));
+ assert.ok(!ordinary.has("Perry's going on a mantel..."));
+
+ // The narrator encourages a repeatedly defeated player before it finally
+ // declares their will lost. Neither assessment appears for the first death.
+ const repeated=samples('sword',{sameKillerDeaths:3});
+ assert.ok(repeated.has('Keep it up, Perry!'));
+ assert.ok(!repeated.has('Perry has lost his will.'));
+ const prolonged=samples('sword',{sameKillerDeaths:4});
+ assert.ok(prolonged.has('Perry has lost his will.'));
+ assert.ok(!ordinary.has('Keep it up, Perry!'));
+ assert.ok(!ordinary.has('Perry has lost his will.'));
+
+ // The overly formal messenger is a RARE aside for an ordinary sword death.
+ assert.ok(ordinary.has('Perry has just received news that Rowan has bested him.'));
+ assert.ok(!samples('fight-flight-repeater',{},500).has(
+   'Perry has just received news that Rowan has bested him.'));
+
+ // Physical impacts get the negotiation gag. Ordinary arrow or lightning
+ // kills do not misrepresent their cause as a knockdown.
+ for(const source of ['ram','so-fist'])
+   assert.ok(samples(source).has('Rowan convinced Perry to lie down first'),source);
+ for(const source of ['fight-flight-repeater','line_of_conduct'])
+   assert.ok(!samples(source).has('Rowan convinced Perry to lie down first'),source);
+});
+
+test('new lines keep actual player names and do not claim a killer for uncredited falls',()=>{
+ const remarks=new Set(Array.from({length:700},(_,i)=>
+   killFeedDeath({...death('sword',null,i/30),extremeOverkill:true,
+     sameKillerDeaths:4},'Knight Ash','Baron Vale').text));
+ assert.ok(remarks.has('Baron Vale is experiencing proper powerscaling'));
+ assert.ok(remarks.has("Baron Vale's going on a mantel..."));
+ assert.ok(remarks.has('Keep it up, Baron Vale!'));
+ assert.ok(remarks.has('Baron Vale has lost his will.'));
+ const withoutKiller=killFeedDeath({source:'abyss',killerId:null,victimId:'B',at:5},
+   null,'Baron Vale');
+ assert.ok(!withoutKiller.text.includes('Rowan'));
+ assert.ok(!withoutKiller.text.includes('bested'));
+});
+
+test('elemental convergence and multi-infused Disaster produce natural-causes epitaphs',()=>{
+ const allFive={fire:2,frost:1,gale:2,lightning:1,steel:2};
+ assert.deepEqual(killFeedDeath({
+   source:'one_hit_of_wonders',killerId:'Rowan',victimId:'Perry',at:10,infusionTiers:allFive
+ },'Rowan','Perry'),{text:'Perry died from ALL-natural causes.',kind:'mixed'});
+ assert.deepEqual(killFeedDeath({
+   source:'one_hit_of_wonders',killerId:'Rowan',victimId:'Perry',at:10,
+   infusionTiers:{fire:2,frost:1,gale:0,lightning:0,steel:0}
+ },'Rowan','Perry'),{text:'Perry died from all-natural causes.',kind:'mixed'});
+ assert.deepEqual(killFeedDeath({
+   source:'fireball',killerId:'Rowan',victimId:'Perry',at:10,
+   elementalCauses:['frost','fire']
+ },'Rowan','Perry'),{text:'Perry died from natural causes.',kind:'mixed'});
+ assert.equal(allowsSharedHeroEpitaph({
+   source:'fireball',killerId:'Rowan',victimId:'Perry',elementalCauses:['frost','fire'],damageContributors:['Rowan','Rowan2']
+ }),false,'elemental convergence line is never overwritten by shared-hero joke');
+});
+
+test('DRAG-OON Rite, All Abort!, and Overpressure killfeed copy distinguishes crew from enemies',()=>{
+ const soloRite=Array.from({length:40},(_,i)=>killFeedDeath({type:'death',source:'dragoon-rite-crew',killerId:null,victimId:'p1',at:i/10},null,'Perry').text);
+ assert.ok(soloRite.some(t=>t==='Perry attended his final conflagregation.'));
+ assert.ok(soloRite.some(t=>t==='Perry went up in a ball of flame.'));
+ assert.equal(dragOonRiteCrewFeed(['Perry','Rowan']).text,'Perry and Rowan attended their last conflagregation.');
+ assert.equal(dragOonRiteCrewFeed(['Perry','Rowan','Bram']).text,'Perry, Rowan, and Bram attended their last conflagregation.');
+
+ const enemyRite=killFeedDeath({type:'death',source:'dragoon-rite-of-ascension',killerId:'op',victimId:'foe',at:5},'Rowan','Perry');
+ assert.ok(enemyRite.text.includes('Rowan')&&enemyRite.text.includes('Perry'));
+ assert.doesNotMatch(enemyRite.text,/conflagregation/);
+
+ assert.equal(
+  killFeedDeath({type:'death',source:'dragoon-all-abort-crew',killerId:null,victimId:'p1',at:5},null,'Perry').text,
+  'Perry is seriously considering an alternative method of transportation.'
+ );
+ assert.equal(
+  killFeedDeath({type:'death',source:'brimming-internal-heat',killerId:null,victimId:'p1',at:5},null,'Perry').text,
+  'The heat of the moment got the better of Perry.'
+ );
 });

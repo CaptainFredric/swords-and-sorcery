@@ -1,3 +1,4 @@
+import { getFleetMachines, getFleetSolids } from './fleetGeometry.mjs';
 import {siegeDisasterImpairment} from './oneHitMachineDisruption.mjs';
 import { edgeMachineProgressAllowed } from '../src/edgeBoundary.mjs';
 // Fight-and-Flight: server-authoritative Gate A locomotion. One actual machine per lifecycle.
@@ -7,7 +8,7 @@ import {resolvePlayerWorld,segmentAabbHit} from '../src/collision.mjs';
 import {flightMountReach} from '../src/siegeMountReach.mjs';
 import {getBiByeSolids} from './biByeLlista.mjs';
 import {soFistSolids} from './soFistGeometry.mjs';
-import {endFightFlightSkill,fightFlightHoverSupport,equippedFightFlightSkill,fightFlightSkillActive,NARROW_TO_ONE,ASCENSION} from './fightFlightSkill.mjs';
+import {endFightFlightSkill,fightFlightBarrageFiring,fightFlightChargeCostDt,equippedFightFlightSkill,fightFlightSkillActive,FIRE_AWAY,NARROW_TO_ONE,ASCENSION} from './fightFlightSkill.mjs';
 import {updateNarrowTracking} from './fightFlightTracking.mjs';
 import {VALKYRIE_RUN,practiceFlightRun} from './fightFlightRun.mjs';
 import {stepSiegeWreck} from './siegeWreck.mjs';
@@ -18,9 +19,9 @@ export const FIGHT_FLIGHT = Object.freeze({
   radius:.88,height:2.65,crouchHeight:2.15,rotorRadius:1.32,
   chargeMax:100,energyMax:100,mainHP:250,rotorHP:100,braceHP:80,
   hoverCost:8,climbCost:15,descentRecharge:5,groundSpeed:5.5,sprintSpeed:9.3,
-  neutralStabilizeSec:1.05,neutralDescentSpeed:.4,
-  neutralBobMetres:.15,neutralBobHz:1.0,
-  airHopCost:12,airHopVelocity:4.2,airHopHoldSec:.28,airHopCooldown:.95,
+  neutralStabilizeSec:1.05,neutralDescentSpeed:1.2,
+  neutralBobMetres:.20,neutralBobHz:.80,bobVelocity:.56,verticalResponse:5.8,
+  airHopCost:9.5,airHopVelocity:7.3,airHopHoldSec:.45,airHopCooldown:1.05,
   airSpeed:9,airAcceleration:9,groundAcceleration:11.5,gravity:13.5,
 });
 const cap=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -34,7 +35,7 @@ export function fightFlightSolids(m){
     center:[m.x,m.y+(m.crouched?1:1.15),m.z],size:[1.4,m.crouched?2:2.3,1.35]}];
 }
 const extraSolids=(room,m,world=room.world)=>[
-  ...(world?.solids??[]),...getBiByeSolids(room.biByeLlista),...soFistSolids(room.soFistication),
+  ...(world?.solids??[]),...getFleetSolids(room,m?.id),
 ];
 function collisionFree(p,solids,height=FIGHT_FLIGHT.height,radius=FIGHT_FLIGHT.radius){
   const q=resolvePlayerWorld(p,radius,solids,height);
@@ -42,6 +43,7 @@ function collisionFree(p,solids,height=FIGHT_FLIGHT.height,radius=FIGHT_FLIGHT.r
 }
 export function createFightFlight({x=0,y=0,z=0,heading=0,id=null,lifecycleId=null,team=null}={}){
   return {id:id??'fight-flight-1',lifecycleId:lifecycleId??id??'fight-flight-1',
+    class:'fight-and-flight',kind:'flight',type:'fight-and-flight',
     operatorId:null,team,x,y,z,heading,position:{x,y,z},velocity:{x:0,y:0,z:0},
     mode:'GROUNDED',crouched:false,grounded:true,health:250,maxHealth:250,
     rotorHP:100,braceLHP:80,braceRHP:80,rotorAngle:0,rotorAngularVelocity:0,rotorEpisodes:{},lastRotorDelta:0,
@@ -49,6 +51,7 @@ export function createFightFlight({x=0,y=0,z=0,heading=0,id=null,lifecycleId=nul
     rotorPowered:false,rotorBrakeHeld:false,rotorTargetRPM:0,rotorRPM:0,
     rotorSpinupAcceleration:90,rotorSpindownAcceleration:65,rotorLiftAuthority:0,
     jumpWasHeld:false,hopStartedAt:null,hopRequested:false,airHopRequested:false,
+    groundHopTakeoffAt:-Infinity,groundHopRiseAssisted:false,
     airHopRemaining:0,nextAirHopAt:-Infinity,verticalIntent:'IDLE',neutralHoverAt:null,
     neutralHoverHeight:null,neutralHoverFromRise:false,rotorLiftSuppressedUntil:0,
     ammo:FLIGHT_REPEATER.capacity,ammoDebt:0,nextShotAt:0,ammoProduction:0,firingOperatorId:null,shotSeq:0,lastShotAt:-Infinity,crossbowYaw:heading,crossbowPitch:0,
@@ -178,6 +181,10 @@ export function stepFightFlight(room,m,dt,now,world=room.world){
   const op=m.operatorId?room.players.get(m.operatorId):null;
   if(m.operatorId&&(!op||!op.alive)){if(op)dismountFightFlight(room,m,op,{force:true,at:now});else m.operatorId=null;}
   const input=op?.input??{};
+  // Movement and bolt release share wall-clock resource accounting during
+  // Fire Away. Otherwise 7Hz releases can outpace 30Hz flight expenditures
+  // on a throttled host, effectively creating free hover endurance.
+  const flightCostDt=fightFlightChargeCostDt(m,dt,now);
   const terminalPiloted=Boolean(m.terminalDive&&op?.alive&&op.operatingFightFlightId===m.id);
   const rawYaw=m.terminalDive?(terminalPiloted&&Number.isFinite(input.yaw)?input.yaw:m.heading):Number.isFinite(input.yaw)?input.yaw:m.heading;
   const yaw=Number.isFinite(rawYaw)?rawYaw:(Number.isFinite(m.heading)?m.heading:0);
@@ -249,7 +256,14 @@ export function stepFightFlight(room,m,dt,now,world=room.world){
   const explicitHop=Boolean(live&&m.hopRequested);
   const airHop=Boolean(explicitHop&&m.airHopRequested&&!m.grounded);
   m.hopRequested=false;m.airHopRequested=false; // one server-validated impulse
-  if(airHop&&intact&&!m.terminalDive&&!m.emergencyBrakeActive){
+  if(airHop&&intact&&!m.terminalDive&&!m.emergencyBrakeActive&&
+     m.flightCharge>=FIGHT_FLIGHT.airHopCost){
+    // One server-paid rotor-assisted impulse. Falling with a stopped rotor
+    // is a valid starting state; a destroyed rotor or empty battery is not.
+    const cold=(m.rotorRPM??0)<449.5;
+    m.rotorPowered=true;m.rotorAngularVelocity=Math.PI*15;m.rotorRPM=450;
+    m.rotorTargetRPM=450;m.rotorEnergy=Math.max(m.rotorEnergy??0,100);
+    if(cold)room.events?.push({type:'fightFlightAirHopSpinup',machineId:m.id,at:now});
     m.flightCharge=Math.max(0,m.flightCharge-FIGHT_FLIGHT.airHopCost);
     m.velocity.y=Math.max(m.velocity.y,FIGHT_FLIGHT.airHopVelocity);
     m.airHopRemaining=FIGHT_FLIGHT.airHopHoldSec;
@@ -269,7 +283,8 @@ export function stepFightFlight(room,m,dt,now,world=room.world){
   const sustainedRise=Boolean(input.flightRise||(legacyJump&&m.hopStartedAt==null));
   const launchRise=Boolean(live&&sustainedRise&&now-(m.landingAt??-Infinity)>.5);
   const legacyPress=legacyJump&&!m.jumpWasHeld;
-  const training=practiceFlightRun(room,m)&&!fightFlightSkillActive(m,now,ASCENSION.id);
+  const training=practiceFlightRun(room,m)&&!fightFlightSkillActive(m,now,ASCENSION.id)&&
+    !fightFlightSkillActive(m,now,FIRE_AWAY.id);
   if(training){m.flightCharge=Math.max(m.flightCharge,2.1);m.rotorPowered=true;}
   const canLaunch=intact&&!m.emergencyBrakeActive&&m.flightCharge>2;
   if(m.grounded){
@@ -279,9 +294,17 @@ export function stepFightFlight(room,m,dt,now,world=room.world){
       m.crouched=false;m.rotorPowered=true;
     }else{
     if(descend){m.rotorPowered=false;m.hopStartedAt=null;}
-    if(canLaunch&&!descend&&(explicitHop||legacyPress||input.flightRise||launchRise)){
+    // Tapping Jump while grounded is an unpowered, zero-charge hop;
+    // only sustained powered ascent requires a charged intact rotor.
+    if(!descend&&((explicitHop&&m.health>0)||
+      (canLaunch&&(legacyPress||input.flightRise||launchRise)))){
       m.grounded=false;m.mode='TAKEOFF';m.takeoffAt=now;m.crouched=false;
-      m.velocity.y=Math.max(m.velocity.y,3.2);
+      m.groundHopTakeoffAt=explicitHop?now:-Infinity;
+      m.groundHopRiseAssisted=false;
+      // A free mechanical ground hop must still be ascending when a mobile
+      // 270ms Jump hold becomes powered Rise. 3.95m/s peaks at ~293ms under
+      // the real 13.5m/s² gravity; no rotor or charge is used for the tap.
+      m.velocity.y=Math.max(m.velocity.y,explicitHop?3.95:3.2);
       if(legacyPress&&!input.flightRise&&!explicitHop){
         m.hopStartedAt=now;
         m.rotorPowered=true; // release inside the short-hop window cuts the motor
@@ -296,11 +319,27 @@ export function stepFightFlight(room,m,dt,now,world=room.world){
     m.mode=intact&&now-(m.takeoffAt??-Infinity)<1.1?'TAKEOFF':intact?'AIRBORNE':'FALLING';
   }
   if(live&&sustainedRise&&!m.grounded&&!m.emergencyBrakeActive&&intact&&m.flightCharge>0)m.rotorPowered=true;
+  // Ground Hop keeps the rotor OFF for a tap. When that SAME mobile Jump
+  // becomes held Rise (270ms), a normal half-second motor spool would
+  // arrive well after the Hop's apex. Bring the sound physical rotor to
+  // operating speed once, only on this charged and intact takeoff handoff.
+  // Other flight modes retain their ordinary spinup behavior and dynamics.
+  if(live&&input.flightRise&&!m.grounded&&intact&&m.flightCharge>0&&
+     !m.emergencyBrakeActive&&!m.groundHopRiseAssisted&&
+     now-(m.groundHopTakeoffAt??-Infinity)<=.65){
+    m.rotorPowered=true;
+    m.rotorAngularVelocity=Math.PI*15;
+    m.rotorEnergy=Math.max(m.rotorEnergy,100);
+    m.groundHopRiseAssisted=true;
+  }
   // A Rise release keeps the spinning rotor for neutral hover. Its *vertical*
   // command is nevertheless released immediately: no positive target velocity.
   const previousVerticalIntent=m.verticalIntent;
+  // (read after takeoff: a Space press that has just begun a hop is a Hop, not a Rise, so its quick release is not
+  // taken for a released Rise lever that keeps the rotor running below)
+  const rising=Boolean(input.flightRise||(legacyJump&&m.hopStartedAt==null));
   m.verticalIntent=!op?.alive?'IDLE':m.runGroundPhase==='ASCENT'?'RISE':
-    m.runGroundPhase==='SPINUP'?'IDLE':descend?'LOWER':live&&sustainedRise?'RISE':
+    m.runGroundPhase==='SPINUP'?'IDLE':descend?'LOWER':live&&rising?'RISE':
     m.hopStartedAt!=null||explicitHop||(m.airHopRemaining??0)>0?'HOP':'HOVER';
   if(m.grounded||m.verticalIntent!=='HOVER'){
     m.neutralHoverAt=null;m.neutralHoverHeight=null;m.neutralHoverFromRise=false;
@@ -355,7 +394,8 @@ export function stepFightFlight(room,m,dt,now,world=room.world){
   const forward=cap(finite(input.forward),-1,1),right=cap(finite(input.right),-1,1);
   const affliction=siegeDisasterImpairment(m,now);
   const speed=m.grounded?(input.sprint&&!m.crouched?FIGHT_FLIGHT.sprintSpeed:m.crouched?1.7:FIGHT_FLIGHT.groundSpeed):FIGHT_FLIGHT.airSpeed;
-  const impairedSpeed=speed*affliction.speed;
+  const modeMobility=room.mode==='SIEGE_BLADES'?1.12:1;
+  const impairedSpeed=speed*affliction.speed*(m.crouched?1:modeMobility);
   const run=m.offensiveRun&&!m.grounded;
   const flightPitch=m.runFlightPitch??0;
   const runHorizontal=VALKYRIE_RUN.speed*Math.cos(flightPitch);
@@ -364,7 +404,8 @@ export function stepFightFlight(room,m,dt,now,world=room.world){
     (-Math.sin(m.heading)*forward+Math.cos(m.heading)*right)*impairedSpeed;
   const dz=run?-Math.cos(thrustHeading)*runHorizontal:
     (-Math.cos(m.heading)*forward-Math.sin(m.heading)*right)*impairedSpeed;
-  const response=1-Math.exp(-dt*(m.grounded?FIGHT_FLIGHT.groundAcceleration:run?VALKYRIE_RUN.acceleration:1.25));
+  const driftScale=now<(m.siegeImpactDriftUntil??-Infinity)?.22:1;
+  const response=(1-Math.exp(-dt*(m.grounded?FIGHT_FLIGHT.groundAcceleration:run?VALKYRIE_RUN.acceleration:1.25*(room.mode==='SIEGE_BLADES'?1.2:1))))*driftScale;
   if(!m.terminalDive){m.velocity.x+=(dx-m.velocity.x)*response;m.velocity.z+=(dz-m.velocity.z)*response;}
   if(m.terminalDive){
     // Already committed momentum and gravity, not the live rider's jump/aim.
@@ -383,7 +424,7 @@ export function stepFightFlight(room,m,dt,now,world=room.world){
     }
     m.velocity.y+=(targetY-m.velocity.y)*response;
     if(!training&&!fightFlightSkillActive(m,now,ASCENSION.id))
-      m.flightCharge=cap(m.flightCharge-dt*(targetY>.2?FIGHT_FLIGHT.climbCost:FIGHT_FLIGHT.hoverCost),0,m.maxFlightCharge);
+      m.flightCharge=cap(m.flightCharge-flightCostDt*(targetY>.2?FIGHT_FLIGHT.climbCost:FIGHT_FLIGHT.hoverCost),0,m.maxFlightCharge);
   }else if(!m.grounded){
     const lift=m.rotorLiftAuthority;
     if(intact&&m.flightCharge>0&&lift>.15){
@@ -398,21 +439,45 @@ export function stepFightFlight(room,m,dt,now,world=room.world){
       const hoverHeight=(m.neutralHoverHeight??m.y)+bob;
       const hoverVelocity=m.neutralHoverFromRise?
         cap((hoverHeight-m.y)*3.1,-.5,1.05):0;
-      const targetVelocity=m.verticalIntent==='RISE'?3.7:descend?-3.4:
+      // The oscillation changes the real integrated altitude, not only the
+      // cosmetic model transform. It persists through climb, hover and lower;
+      // a slower response preserves a little momentum when the lever changes.
+      const bobVelocity=m.verticalIntent==='HOP'?0:
+        FIGHT_FLIGHT.bobVelocity*Math.sin(now*2*Math.PI*FIGHT_FLIGHT.neutralBobHz);
+      const baseVelocity=m.verticalIntent==='RISE'?3.7:descend?-3.4:
         m.verticalIntent==='HOP'?Math.max(0,m.velocity.y):
         settled?-FIGHT_FLIGHT.neutralDescentSpeed:hoverVelocity;
-      const correction=cap((targetVelocity-m.velocity.y)*9,-13,13)*lift;
-      const ay=(lift-1)*FIGHT_FLIGHT.gravity+correction;
-      m.velocity.y=cap(m.velocity.y+ay*dt,-12,5.4);
-      // Power assistance is only steady-altitude compensation. Ascending
-      // still spends the normal powered-climb charge; suppression is a choice.
+      const targetVelocity=baseVelocity+bobVelocity;
+      if(m.verticalIntent==='HOP'&&(m.airHopRemaining??0)>0){
+        // An actual upward arc, not a sustained hover at the initial impulse.
+        // Powered rotor lift catches the descent after the burst.
+        m.velocity.y=cap(m.velocity.y-FIGHT_FLIGHT.gravity*.8*dt,-12,FIGHT_FLIGHT.airHopVelocity);
+      }else{
+        const correction=cap((targetVelocity-m.velocity.y)*FIGHT_FLIGHT.verticalResponse,-11,11)*lift;
+        const ay=(lift-1)*FIGHT_FLIGHT.gravity+correction;
+        m.velocity.y=cap(m.velocity.y+ay*dt,-12,5.4);
+      }
+      // Every flight posture still pays its usual power cost. Fire Away's
+      // separate recharge below offsets level hover only after firing stops.
       const climbing=m.verticalIntent==='RISE';
-      const support=fightFlightHoverSupport(m,now,{climbing,descending:descend});
-      const cost=support?0:climbing?FIGHT_FLIGHT.climbCost:descend?2:FIGHT_FLIGHT.hoverCost;
-      m.flightCharge=cap(m.flightCharge-dt*cost,0,m.maxFlightCharge);
-      if(descend&&m.velocity.y<-.3)m.flightCharge=cap(m.flightCharge+dt*FIGHT_FLIGHT.descentRecharge,0,m.maxFlightCharge);
+      const cost=climbing?FIGHT_FLIGHT.climbCost:descend?2:FIGHT_FLIGHT.hoverCost;
+      m.flightCharge=cap(m.flightCharge-flightCostDt*cost,0,m.maxFlightCharge);
+      if(descend&&m.velocity.y<-.3&&
+          !fightFlightBarrageFiring(m,now))
+        m.flightCharge=cap(m.flightCharge+dt*FIGHT_FLIGHT.descentRecharge,0,m.maxFlightCharge);
     }else m.velocity.y=cap(m.velocity.y-FIGHT_FLIGHT.gravity*dt,-18,5.4);
-  }else{m.velocity.y=0;m.flightCharge=cap(m.flightCharge+dt*7,0,m.maxFlightCharge);}
+  }else{
+    m.velocity.y=0;
+    if(!fightFlightSkillActive(m,now,FIRE_AWAY.id))
+      m.flightCharge=cap(m.flightCharge+dt*7,0,m.maxFlightCharge);
+  }
+  // During Fire Away, the generator recovers at the normal level-hover rate
+  // whenever the trigger has genuinely been released. No income while held
+  // or during the 160ms post-shot grace window (anti-feathering). Climb and
+  // descent keep their normal net power cost; zero charge ends the Skill.
+  if(fightFlightSkillActive(m,now,FIRE_AWAY.id)&&m.flightCharge>0&&
+     !fightFlightBarrageFiring(m,now)&&m.rotorHP>0&&!m.emergencyBrakeActive)
+    m.flightCharge=cap(m.flightCharge+dt*FIGHT_FLIGHT.hoverCost,0,m.maxFlightCharge);
   if(m.edgeAutoLand&&!m.terminalDive){
     m.flightDashHeld=false;m.offensiveRun=false;m.runGroundPhase=null;m.runStopRequested=true;
     if(!m.grounded){
@@ -429,6 +494,18 @@ export function stepFightFlight(room,m,dt,now,world=room.world){
   // A fingertip hit is a one-time external collision impulse, not another
   // flight control request. Feed it into the normal collision-resolving solver
   // so aircraft cannot tunnel through walls, floor or ceilings on impact.
+  const siege=m.externalSiegeImpulse;
+  if(siege){
+    m.velocity.x=cap(m.velocity.x+siege.x,-24,24);
+    m.velocity.z=cap(m.velocity.z+siege.z,-24,24);
+    if((siege.y??0)>0){
+      m.velocity.y=Math.max(m.velocity.y,siege.y);
+      if(m.grounded&&siege.y>.5){
+        m.grounded=false;m.mode='AIRBORNE';m.y+=.04;m.neutralHoverAt=now;m.neutralHoverFromRise=false;
+      }
+    }
+    m.externalSiegeImpulse=null;
+  }
   const flick=m.externalFlickImpulse;
   if(flick){
     m.velocity.x=cap(m.velocity.x+(flick.x??0),-24,24);
@@ -438,9 +515,12 @@ export function stepFightFlight(room,m,dt,now,world=room.world){
     room.events?.push({type:'fightFlightFlickDeflected',machineId:m.id,at:now});
   }
   m.edgeBlocked=false;
-  const solids=extraSolids(room,m,world);
-  const steps=Math.max(1,Math.ceil(Math.hypot(m.velocity.x,m.velocity.y,m.velocity.z)*dt/.25));
   const h=m.crouched?FIGHT_FLIGHT.crouchHeight:FIGHT_FLIGHT.height;
+  const allSolids=extraSolids(room,m,world);
+  const solids=(now<(m.siegeImpactDriftUntil??-Infinity)&&!collisionFree(m,allSolids,h))
+    ? allSolids.filter(s=>s.kind!=='siege-chassis')
+    : allSolids;
+  const steps=Math.max(1,Math.ceil(Math.hypot(m.velocity.x,m.velocity.y,m.velocity.z)*dt/.25));
   for(let i=0;i<steps;i++){
     const previous={x:m.x,y:m.y,z:m.z},step=dt/steps;
     const candidate={x:m.x+m.velocity.x*step,y:m.y+m.velocity.y*step,z:m.z+m.velocity.z*step};
