@@ -280,6 +280,9 @@ try{
  // Sample on every handled snapshot as well as every drawn frame: a software
  // renderer draws about once a second, and a fall can be shorter than that.
  await guest.evaluate("(() => {const trace=window.__flightMotionTrace=[];let frames=0;function sample(){const s=window.__ssRuntime?.latestSnapshot,m=s?.fightFlight,p=s?.players?.find(p=>p.id==='"+hostRoom.id+"');if(m&&p&&trace.length<5000)trace.push({run:m.offensiveRun,pitch:m.runPitch,speed:Math.hypot(m.velocity?.x??0,m.velocity?.z??0),ejected:m.operatorId===null,grounded:p.grounded,y:p.position?.y,ammo:m.ammo,debt:m.ammoDebt,shotSeq:m.shotSeq});}function frame(){sample();if(++frames<850)requestAnimationFrame(frame);}requestAnimationFrame(frame);window.__ssRuntime?.socket?.on('snapshot',sample);})()");
+ // Dive toward the middle of the yard: from the higher climb the run carries far enough to clear the yard's
+ // edge, and a machine that falls past the world's floor is lost to the abyss (the pilot with it).
+ await host.evaluate("(() => {const r=window.__ssRuntime,m=r?.latestSnapshot?.fightFlight;if(m&&r.input)r.input.yaw=Math.atan2(m.x,m.z);})()");
  await host.key('E','rawKeyDown');
  const run=await waitFor(()=>guest.evaluate("(() => {const trace=window.__flightMotionTrace??[];return trace.find(s=>s.run&&s.pitch>.08&&s.speed>4)??null;})()"),
    'guest sees a moving Prowess-powered offensive flight run',140);
