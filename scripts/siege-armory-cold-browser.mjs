@@ -115,7 +115,11 @@ try{
   controls:await evaluate("({enabled:window.__ssRuntime?.input?.enabled,locked:!!document.pointerLockElement,inspection:window.__ssRuntime?.inspectionFree})")}));
  await key('W','rawKeyDown');
  await sleep(550);
- const moved=await evaluate(state);
+ // (a throttled CI runner draws a frame or two a second, so the held key can take longer than that to reach the
+ // game: keep holding until the knight moves, up to 10 s; a fast machine is past this after the 550 ms as before)
+ const distance=s=>Math.hypot(start.me.position.x-s.me.position.x,start.me.position.z-s.me.position.z);
+ let moved=await evaluate(state);
+ for(let i=0;i<100&&distance(moved)<.08;i++){await sleep(100);moved=await evaluate(state);}
  console.log('[COLD MOVE CHECK]',JSON.stringify({before:start.me.position,after:moved.me.position,
   controls:await evaluate("({enabled:window.__ssRuntime?.input?.enabled,forward:window.__ssRuntime?.input?.movement?.().forward})")}));
  if(Math.hypot(start.me.position.x-moved.me.position.x,start.me.position.z-moved.me.position.z)<.08)
