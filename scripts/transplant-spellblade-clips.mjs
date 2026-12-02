@@ -1095,7 +1095,7 @@ function dropListedFaces(baseFile, file) {
 // geometry: no new draw.
 const FACE_PLATE = Object.freeze({
   lists: 'tools/blender/characters/spellblade/face/face.json', axisZ: -0.02, centre: Object.freeze([0, 1.62, -0.02]),
-  plate: Object.freeze([0.1397, 0.5742]), mid: Object.freeze([0.21, 0.3887]), underOut: 1.33,
+  plate: Object.freeze([0.1397, 0.5742]), mid: Object.freeze([0.21, 0.3887]), underOut: 1.33, void: Object.freeze([0.0044, 0.0052, 0.007]),
   backing: Object.freeze({ radius: 0.125, step: 5, bands: Object.freeze([[95, [1.585, 1.62, 1.66, 1.71]], [62.5, [1.535, 1.56, 1.585]]]) }),
   rise: Object.freeze([Object.freeze([45, 60, 0.022]), Object.freeze([60, 66, 0.009])]),
   brow: Object.freeze({ top: 1.702, ref: Object.freeze([1.703, 1.708]), span: 60, step: 2.5, nasal: Object.freeze([-3, 13]), out: 0.0015,
@@ -1251,6 +1251,13 @@ function rebuildFacePlate(baseFile, spec = FACE_PLATE) {
   // a camera below and in front, and at that grazing angle it mirrored the warm yard as a brown band under the brow)
   dark.N = dark.P.map((p, i) => { if (!under.has(i)) return unit(sub(spec.centre, p));
     const a = Math.atan2(p[0], -(p[2] - ZC)); return unit([Math.sin(a) * spec.underOut, -1, -Math.cos(a) * spec.underOut]); });
+  // 7. the dark unlit (KHR_materials_unlit), one flat near black: lit, its faces round the sides of the backing, seen
+  // through the gap between the brow and the cheek panels from the Armory's three-quarter views, took the yard's warm
+  // lights as a brown strip whatever their normals; a void should not be lit at all
+  const shade = doc.materials[shadow.p.material];
+  shade.pbrMetallicRoughness = { baseColorFactor: [...spec.void, 1], metallicFactor: 0, roughnessFactor: 1 };
+  shade.extensions = { ...(shade.extensions ?? {}), KHR_materials_unlit: {} };
+  doc.extensionsUsed = [...new Set([...(doc.extensionsUsed ?? []), 'KHR_materials_unlit'])];
   // written back, each primitive's own accessor types kept
   let bin = Buffer.from(bin0.subarray(0, doc.buffers[0].byteLength));
   const append = (data, target) => { bin = Buffer.concat([bin, Buffer.alloc(align(bin.length) - bin.length)]);
@@ -1288,9 +1295,11 @@ function shadeSidesTop(baseFile, spec = SIDES_TOP) {
 // cut along the crest's own straight edges (x = +-`plane`, where it runs from 1.72 to 1.8 m); then what faces out inside
 // them is one flat gold down to the rim, and what falls outside of the listed bronze (crest.json, made on this model:
 // pieces of a cut face count as the face) is the dome's steel. The crest's flared top, above `high`, is as it was.
+// The brow's underside at its two ends (`lip` in the list) was bronze too; facing down under the brow it read as a
+// brown strip beside the slit from the Armory's three-quarter views, so it takes the face's mid steel (`lipTexel`).
 const GOLD_CREST = Object.freeze({ list: 'tools/blender/characters/spellblade/helmet/crest.json', axisZ: -0.02 });
 function goldCrest(baseFile, spec = GOLD_CREST) {
-  const list = JSON.parse(readFileSync(resolve(spec.list), 'utf8')), bronze = new Set(list.bronze);
+  const list = JSON.parse(readFileSync(resolve(spec.list), 'utf8')), bronze = new Set(list.bronze), lip = new Set(list.lip ?? []);
   const base = glb(baseFile), doc = structuredClone(base.doc), bin0 = base.bin;
   const SIZE = { 5121: 1, 5123: 2, 5125: 4, 5126: 4 }, COUNT = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
   const read = (index) => { const a = doc.accessors[index], v = doc.bufferViews[a.bufferView], n = COUNT[a.type], size = SIZE[a.componentType];
@@ -1332,6 +1341,7 @@ function goldCrest(baseFile, spec = GOLD_CREST) {
   const sideways = (f) => { const n = unit([0, 1, 2].map((q) => N[I[3 * f]][q] + N[I[3 * f + 1]][q] + N[I[3 * f + 2]][q])); return Math.abs(n[0]) > 0.7; };
   const paint = new Map();
   for (let f = 0; f < I.length / 3; f += 1) {
+    if (lip.has(origin[f])) { paint.set(f, list.lipTexel); continue; }
     if (!region(f)) continue;
     if (Math.abs(centre(f)[0]) < list.plane) { if (outward(f) || sideways(f)) paint.set(f, list.gold); }
     else if (bronze.has(origin[f])) paint.set(f, list.steel);
@@ -1351,9 +1361,9 @@ function goldCrest(baseFile, spec = GOLD_CREST) {
   A.WEIGHTS_0 = put(W, typed[weights.componentType], weights.componentType, 'VEC4', weights.componentType === 5126 ? {} : { more: { normalized: true } });
   prim.indices = put(I.map((i) => [i]), P.length > 65535 ? Uint32Array : Uint16Array, P.length > 65535 ? 5125 : 5123, 'SCALAR', { target: 34963 });
   const data = encode(doc, compact(doc, Buffer.concat([bin, Buffer.alloc(align(bin.length) - bin.length)])));
-  const gold = [...paint.values()].filter((t) => t === list.gold).length;
+  const gold = [...paint.values()].filter((t) => t === list.gold).length, under = [...paint.values()].filter((t) => t === list.lipTexel).length;
   return { data, before: sha(base.raw), after: sha(data), bytes: data.length, clips: doc.animations.map((a) => a.name),
-    report: [{ mesh: list.mesh, trianglesBefore: list.count, trianglesAfter: I.length / 3, cut: cuts, gold, steel: paint.size - gold }] };
+    report: [{ mesh: list.mesh, trianglesBefore: list.count, trianglesAfter: I.length / 3, cut: cuts, gold, steel: paint.size - gold - under, lip: under }] };
 }
 // Faces of a mesh's one primitive given one texel (`pick(face, faces, P, T, I)` true), each with its own three
 // vertices so the colour does not bleed into its neighbours. (`texel` may be a function of the face, for a texel each.)
