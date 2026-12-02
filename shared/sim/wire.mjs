@@ -1,25 +1,47 @@
 import { GALE_MODES } from '../src/galeModes.mjs';
+import {valkyrieFlameAllied,valkyrieFlameContains} from './valkyrieFlames.mjs';
+
+// Snapshot the same spatial/team rules as combat; clients only animate these
+// authoritative flags, never guess through walls or below another floor.
+function valkyrieVisualExposure(room,p,now){
+  if(!p.alive)return null;
+  let alliedUntil=0,hostileUntil=0;
+  for(const z of room.flightBurnZones??[]){
+    if(!valkyrieFlameContains(room,z,p,now))continue;
+    if(valkyrieFlameAllied(room,z,p))alliedUntil=Math.max(alliedUntil,z.expiresAt);
+    else hostileUntil=Math.max(hostileUntil,z.expiresAt);
+  }
+  return alliedUntil||hostileUntil?{alliedUntil,hostileUntil}:null;
+}
 import { combatActionPolicy } from '../src/combatActionPolicy.mjs';
 import {mountFightFlight,fightFlightMountProblem,dismountFightFlight,FIGHT_FLIGHT} from './fightFlight.mjs';
 import {requestFightFlightFire} from './fightFlightWeapons.mjs';
 import {requestFightFlightSkill} from './fightFlightSkill.mjs';
 import {requestFlightDash} from './fightFlightRun.mjs';
 import {setFlightUltimateHold,requestTerminalRitual} from './fightFlightTerminal.mjs';
-import {mountSoFistication,dismountSoFistication,fireSoFistication,flickSoFistication,primeSoFistSkill,soFistReverseChargeAvailable} from './soFistication.mjs';
+import {mountSoFistication,dismountSoFistication,fireSoFistication,flickSoFistication,shuntSoFistication,primeSoFistSkill,soFistReverseChargeAvailable} from './soFistication.mjs';
 import {boardHellpingHand,exitHellpingHand} from './soFistHellpingHand.mjs';
-import { practiceBiByeCommand,practiceSiegeCommand } from './practiceSiege.mjs';
-import { requestHighGroundsMachine } from './highGroundsFoundry.mjs';
-import {spawnPracticeSiegeOperator,removePracticeSiegeOperator,resetPracticeSiegeOperator} from './practiceSiegeOperators.mjs';
-import {requestBiByeSharpTurn,requestLookAroundAndFindOut,biByeSweepFireLocked} from './biByeSweep.mjs';
+import { requestBiByeSharpTurn,requestLookAroundAndFindOut,biByeSweepFireLocked} from './biByeSweep.mjs';
 import { requestColdHowTouching, requestBiByeIndependentHeavy, setBiByeWeaponFocus,requestBiByeHeavySkill,requestBiByeCombinedSkill,requestBiByeCoupledFromUpper } from './biByeWeapons.mjs';
 import { biByeDeployProgress } from './biByeComponents.mjs';
+import { getFleetMachines, getMachineKind } from './fleetGeometry.mjs';
+import { DRAG_OON_ID } from '../src/dragOonConfig.mjs';
+import { effectiveFuelCapacity } from './dragOonThermal.mjs';
+import { triggerDesolationSpray, requestFiresTheLimit, requestSteamTheTeam } from './dragOonAbilities.mjs';
+import { requestDragOonSkill, requestDragOonCampFire } from './dragOonSkills.mjs';
+import { requestDragOonBoard, requestDragOonDisembark } from './dragOonCrew.mjs';
+import { setDragOonRiteCommit, activateDragOonRite, detonateDragOonRite } from './dragOonRite.mjs';
+import { triggerAllAbortDestruction } from './dragOon.mjs';
+import { practiceBiByeCommand,practiceSiegeCommand } from './practiceSiege.mjs';
+import { requestHighGroundsMachine } from './highGroundsFoundry.mjs';
+import { spawnPracticeSiegeOperator, removePracticeSiegeOperator, resetPracticeSiegeOperator } from './practiceSiegeOperators.mjs';
+import { readyPracticeUltimate, configurePracticeOneHit, configurePracticeDragOon, removePracticeDummy, resetPracticePlayer, setPracticeDummyMode, spawnPracticeDummy } from './practice.mjs';
 // What a host (the game server, or the browser playing alone when the server cannot be reached) says to its
 // Spellblades and does with what they send. The same shapes either way, so the client cannot tell who is hosting
 // except by asking.
 
 import { tryCastSpell, castPreparedSpell, selectPreparedSpell, beginAttack, endAttack, pressButton, setGuard, tryCastOrGauntlet, tryDash, tryGauntletStrike, tryUltimate, releaseOneHitCharge, detonateOneHitWave, fireOneHitWave } from './combat.mjs';
 import { compensatedInputTime } from './history.mjs';
-import { readyPracticeUltimate, configurePracticeOneHit, removePracticeDummy, resetPracticePlayer, setPracticeDummyMode, spawnPracticeDummy } from './practice.mjs';
 import { configureUltimateKnight } from './UltimateKnight.mjs';
 import { mountBiByeLlista, dismountBiByeLlista, fireBiByeLlista, toggleBiByeDeploy, biByeTargetAim, BI_BYE_LLISTA_CONFIG } from './biByeLlista.mjs';
 import { answerPerryDialogue, dismissPerryDialogue, getPlayerPerryDialogue, isCanonizationUnlocked } from './StPerry.mjs';
@@ -33,6 +55,10 @@ import { requestSwordTechnique, techniqueView } from './swordTechniqueLive.mjs';
 import { modeCall, modeSnapshot } from './modeRuntime.mjs';
 import { interactRestlessLadder, ladderReach } from './restlessDayMode.mjs';
 
+function siegeLobbyRules(room) {
+  const rules = room.siegeBlades ?? room.siegeBladesSettings ?? {};
+  return { format: rules.format ?? 'MATCH', matchRounds: rules.matchRounds ?? 3, endlessRoundCap: rules.endlessRoundCap ?? 0 };
+}
 export function serializeLobby(room) {
   return {
     type: 'lobby',
@@ -50,6 +76,8 @@ export function serializeLobby(room) {
     matchSeconds: room.policy.matchSeconds,
     teamSize: room.policy.teamSize ?? null,
     botSkill: room.botSkill,
+    // (a Siege Blades room's own rules: its format and rounds, which stand in for a match time)
+    siegeRules: room.mode === GAME_MODES.SIEGE_BLADES ? siegeLobbyRules(room) : null,
     edgeOfVictory: edgeSnapshot(room),
     votes: null, // creator-hosted rules supersede majority voting
     players: [...room.players.values()].map((p) => ({
@@ -66,6 +94,180 @@ export function serializeLobby(room) {
       deaths: p.deaths,
     })),
   };
+}
+
+export function serializeFightFlight(m) {
+  if (!m) return null;
+  return {
+    ...m,
+    position: { x: m.x, y: m.y, z: m.z },
+    class: 'fight-and-flight',
+    kind: 'flight',
+  };
+}
+
+export function serializeSoFistication(m) {
+  if (!m) return null;
+  return {
+    ...m,
+    class: 'so-fist-ication',
+    kind: 'ram',
+    skill: { ...m.skill, failureThreshold: undefined },
+    position: { x: m.x, y: m.y, z: m.z },
+    fistHealth: m.components?.Fist?.health ?? 0,
+    fistMaxHealth: m.components?.Fist?.maxHealth ?? 0,
+    fistState: m.components?.Fist?.health <= 0 ? 'destroyed'
+      : m.detachedFist?.state ?? (m.fistMounted ? 'attached' : 'absent'),
+    drivePressure: m.pressure,
+    reverseChargeAvailable: soFistReverseChargeAvailable(m),
+    contacts: undefined, bodyEpisodes: undefined, recentVictims: undefined,
+    wheelContactAt: undefined, strokeVictims: undefined, strokeMachines: undefined,
+  };
+}
+
+export function serializeBiByeLlista(m, nowSec = 0) {
+  if (!m) return null;
+  return {
+    skill: { ...m.skill }, heavySkill: m.heavySkill, mainSkillUntil: m.mainSkillUntil,
+    sweepHeavyReadyAt: m.sweepHeavyReadyAt ?? 0,
+    lastSweepEndAt: m.lastSweepEndAt ?? null,
+    sweep: m.sweep ? { ...m.sweep, victims: undefined, machines: undefined } : null,
+    impactReaction: m.impactReaction, externalVelocity: m.externalVelocity,
+    outriggersDislodgedAt: Number.isFinite(m.outriggersDislodgedAt) ? m.outriggersDislodgedAt : null,
+    outriggersDislodgedUntil: Number.isFinite(m.outriggersDislodgedUntil) ? m.outriggersDislodgedUntil : null,
+    outriggersDislodgedSource: m.outriggersDislodgedSource,
+    builtAt: m.builtAt,
+    ownerId: m.ownerId ?? null,
+    id: m.id,
+    class: 'bi-bye-llista',
+    kind: 'ballista',
+    interactRadius: m.interactRadius,
+    position: { x: m.x, y: m.y, z: m.z },
+    x: m.x, y: m.y, z: m.z,
+    heading: m.heading,
+    chassisPitch: m.chassisPitch, chassisRoll: m.chassisRoll,
+    wheelOffsets: m.wheelOffsets ? [...m.wheelOffsets] : [0, 0, 0, 0, 0, 0],
+    stabilizerTilts: m.stabilizerTilts ? [...m.stabilizerTilts] : [0, 0, 0, 0],
+    deploymentReason: m.deploymentReason, deploymentRejectedAt: m.deploymentRejectedAt,
+    mainYaw: m.mainYaw, mainPitch: m.mainPitch,
+    upperYaw: m.upperYaw, upperPitch: m.upperPitch,
+    weaponFocus: m.weaponFocus, focusRevision: m.focusRevision,
+    coupling: m.coupling, couplingProgress: m.couplingProgress,
+    couplingReleaseFrom: m.couplingReleaseFrom,
+    couplingStartedAt: m.couplingStartedAt, couplingEndsAt: m.couplingEndsAt,
+    upperReleasedAt: m.upperReleasedAt, upperFiredAt: m.upperFiredAt,
+    upperShotKind: m.upperShotKind, mainReleasedAt: m.mainReleasedAt, heavyDelayTrippedAt: m.heavyDelayTrippedAt,
+    trackingSince: m.trackingSince, aimLimited: Boolean(m.aimLimited),
+    upperPending: m.mobileShotPendingAt != null,
+    upperQueued: Boolean(m.pendingIndependent),
+    combinedUpperPendingAt: m.combinedUpperPendingAt,
+    pendingCoupledFromUpper: Boolean(m.pendingCoupledFromUpper),
+    yaw: m.yaw,
+    pitch: m.pitch,
+    speed: m.speed ?? 0,
+    steer: m.steer ?? 0,
+    mode: m.mode,
+    deployProgress: biByeDeployProgress(m, nowSec),
+    components: structuredClone(m.components),
+    wheelRolls: m.wheelRolls ? [...m.wheelRolls] : [0, 0, 0, 0, 0, 0],
+    poseTime: nowSec,
+    retractFrom: m.retractFrom,
+    retractAim: m.retractAim ? { ...m.retractAim } : null,
+    modeTransitionEndsAt: Number.isFinite(m.modeTransitionEndsAt) ? m.modeTransitionEndsAt : null,
+    health: m.health,
+    lastHitAt: m.lastHitAt,
+    maxHealth: m.maxHealth,
+    state: m.state,
+    operatorId: m.operatorId,
+    firedAt: Number.isFinite(m.firedAt) ? m.firedAt : null,
+    mobileFiredAt: m.mobileFiredAt,
+    smallBoltReadyAt: m.smallBoltReadyAt,
+    reloadStartedAt: Number.isFinite(m.reloadStartedAt) ? m.reloadStartedAt : null,
+    reloadEndsAt: Number.isFinite(m.reloadEndsAt) ? m.reloadEndsAt : null,
+    destroyedAt: m.destroyedAt,
+    siegeSteel: m.siegeSteel ? { ...m.siegeSteel, steel: { ...m.siegeSteel.steel } } : null,
+    modeTransitionStartedAt: Number.isFinite(m.modeTransitionStartedAt) ? m.modeTransitionStartedAt : null,
+    smallBoltReady: nowSec + 1e-8 >= (m.smallBoltReadyAt ?? 0) && m.mobileShotPendingAt == null && !(m.coupling === 'FIRING' && m.upperReleasedAt == null),
+    mainBoltLoaded: Boolean(m.mainBoltLoaded),
+    reloadProgress: m.state === 'RELOADING'
+      ? Math.min(1.0, Math.max(0, (nowSec - m.reloadStartedAt) / BI_BYE_LLISTA_CONFIG.timing.reloadDurationSec))
+      : (m.state === 'LOADED' ? 1.0 : 0.0),
+  };
+}
+
+export function serializeDragOon(m, nowSec = 0) {
+  if (!m) return null;
+  return {
+    id: m.id,
+    class: DRAG_OON_ID,
+    kind: 'dragoon',
+    mode: m.mode,
+    retired: Boolean(m.retired),
+    team: m.team ?? null,
+    ownerId: m.ownerId ?? null,
+    operatorId: m.operatorId ?? null,
+    passengers: [...(m.passengers ?? [])],
+    passengerCapacity: m.passengerCapacity ?? 4,
+    crewTransitions: (m.crewTransitions ?? []).map(t => ({ ...t })),
+    x: m.x, y: m.y, z: m.z,
+    position: { x: m.x, y: m.y, z: m.z },
+    heading: m.heading ?? 0,
+    chassisPitch: m.chassisPitch ?? 0,
+    chassisRoll: m.chassisRoll ?? 0,
+    cannonYaw: m.cannonYaw ?? 0,
+    cannonPitch: m.cannonPitch ?? 0,
+    ...(m.cannonAim ? { cannonAim: { left: { ...m.cannonAim.left }, right: { ...m.cannonAim.right } } } : {}),
+    speed: m.speed ?? 0,
+    turnVel: m.turnVel ?? 0,
+    velocity: m.velocity ? { ...m.velocity } : { x: 0, y: 0, z: 0 },
+    grounded: Boolean(m.grounded),
+    wheelRolls: [...(m.wheelRolls ?? [])],
+    health: m.health,
+    maxHealth: m.maxHealth,
+    fuel: m.fuel,
+    fuelMax: m.fuelMax,
+    effectiveFuelMax: effectiveFuelCapacity(m),
+    heat: m.heat,
+    overheatPenalty: m.overheatPenalty ?? 0,
+    retainedOverpressureHeat: Boolean(m.retainedOverpressureHeat),
+    sprayHeld: Boolean(m.sprayHeld),
+    sprayPrepStartedAt: m.sprayPrepStartedAt ?? null,
+    sprayActiveAt: m.sprayActiveAt ?? null,
+    leap: m.leap ? { ...m.leap } : null,
+    leapReadyAt: m.leapReadyAt ?? 0,
+    steamReadyAt: m.steamReadyAt ?? 0,
+    campFireReadyAt: m.campFireReadyAt ?? 0,
+    raze: m.raze ? { ...m.raze, ...(m.raze.center ? { center: { ...m.raze.center } } : {}) } : null,
+    flightLikeHell: m.flightLikeHell ? { ...m.flightLikeHell } : null,
+    campFire: m.campFire ? { ...m.campFire } : null,
+    brimming: m.brimming ? { ...m.brimming } : null,
+    rite: m.rite ? { ...m.rite, frozenTiers: m.rite.frozenTiers ? { ...m.rite.frozenTiers } : null } : null,
+    riteCommitments: m.riteCommitments ? { ...m.riteCommitments } : {},
+    riteStatus: m.riteStatus ? {
+      ...m.riteStatus,
+      participants: (m.riteStatus.participants ?? []).map(p => ({ ...p })),
+    } : null,
+    skill: m.skill ? { ...m.skill } : null,
+    infusions: m.infusions ? { counts: { ...m.infusions.counts }, tiers: { ...m.infusions.tiers } } : null,
+    components: m.components ? Object.fromEntries(Object.entries(m.components).map(([k, v]) => [k, { ...v }])) : {},
+    siegeSteel: m.siegeSteel ? { ...m.siegeSteel, steel: { ...m.siegeSteel.steel } } : null,
+    destroyedAt: m.destroyedAt ?? null,
+    practiceOverrides: m.practiceOverrides ? {
+      simulatedPassengers: [...(m.practiceOverrides.simulatedPassengers ?? [])],
+      infusions: m.practiceOverrides.infusions ? { ...m.practiceOverrides.infusions } : null,
+    } : null,
+    serverNow: nowSec,
+  };
+}
+
+export function serializeMachine(m, nowSec = 0) {
+  if (!m) return null;
+  const kind = getMachineKind(m);
+  if (kind === 'ram') return serializeSoFistication(m);
+  if (kind === 'flight') return serializeFightFlight(m);
+  if (kind === 'ballista') return serializeBiByeLlista(m, nowSec);
+  if (kind === 'dragoon') return serializeDragOon(m, nowSec);
+  return null;
 }
 
 export function serializeSnapshot(room, nowSec, recipientId = null) {
@@ -97,6 +299,7 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
     overtime: Boolean(room.overtime),
     edgeOfVictory: edgeSnapshot(room),
     modeState: modeSnapshot(room,nowSec),
+    siegeBlades: room.mode === GAME_MODES.SIEGE_BLADES ? (modeSnapshot(room, nowSec) ?? null) : null,
     highGrounds: room.highGrounds ? {
       sites: room.highGrounds.sites.map(s => ({ ...s, position: { ...s.position } })),
       scores: { ...room.highGrounds.scores },
@@ -161,6 +364,9 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
       yaw: p.yaw,
       pitch: p.pitch,
       health: p.health,
+      maxHealth: p.maxHealth ?? 100,
+      dragOonMaxHealthLoss: p.dragOonMaxHealthLoss ?? 0,
+      dragOonFrostInterference: p.dragOonFrostInterference ? { ...p.dragOonFrostInterference } : null,
       guardStamina: p.guardStamina,
       guarding: p.guarding,
       sprinting: Boolean(p.sprinting),
@@ -238,7 +444,7 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
       chill: p.chill ? { slow: p.chill.slow, startedAt: p.chill.startedAt, until: p.chill.until } : null,
       burningUntil: p.burn?.until ?? 0,
       // Sheathed in Steel: when it was called and until when it holds full (it wears off evenly from there)
-      steel: p.steel ? { calledAt: p.steel.calledAt, fullUntil: p.steel.fullUntil, struck: Boolean(p.steel.struck), ...(p.steel.extended ? { extended: true } : {}), ...(p.steel.earning ? { earning: true } : {}) } : null,
+      steel: p.steel ? { calledAt: p.steel.calledAt, fullUntil: p.steel.fullUntil, struck: Boolean(p.steel.struck), ...(p.steel.earning ? { earning: true } : {}) } : null,
       dashReadyAt: p.dashReadyAt,
       dashUntil: p.dashUntil,
       // the Practice Yard's recast gates (practiceRecast.mjs): the real cooldowns above are shown as they are
@@ -247,6 +453,7 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
       // balance lost (for the view's unsteadiness and the warning near its break), prowess earned, the ultimate
       stagger: p.stagger ? { level: p.stagger.level, recoverUntil: p.stagger.recoverUntil } : null,
       prowess: p.prowess ?? 0,
+      valkyrieFlames: valkyrieVisualExposure(room,p,nowSec),
       oneHitInfusions: { fire:0,frost:0,gale:0,lightning:0,steel:0, ...(p.oneHitInfusions ?? {}) },
       shaken: p.shaken ? { ...p.shaken } : null,
       electricalBacklash: p.electricalBacklash ? { ...p.electricalBacklash } : null,
@@ -276,109 +483,72 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
       ultimateLockedUntil: p.ultimateLockedUntil ?? -Infinity,
       spawnProtectionUntil: p.spawnProtectionUntil,
       respawnAt: p.respawnAt,
+      ...(!p.alive && p.defeatedBy ? { defeatedBy: p.defeatedBy } : {}),
       lastInputSeq: p.lastInputSeq,
       operatingBallistaId: p.operatingBallistaId ?? null,
       operatingRamId: p.operatingRamId ?? null,
       operatingFightFlightId: p.operatingFightFlightId ?? null,
+      operatingDragOonId: p.operatingDragOonId ?? null,
+      aboardDragOonId: p.aboardDragOonId ?? null,
+      dragOonStation: p.dragOonStation ?? null,
+      dragOonTransition: p.dragOonTransition ? { ...p.dragOonTransition } : null,
     })),
     oneHitWaves: (room.oneHitWaves ?? []).map(w => ({
       id:w.id, ownerId:w.ownerId, position:{...w.position}, direction:{...w.direction},
       bornAt:w.bornAt, tiers:{...w.tiers},
     })),
     oneHitBurnZones: (room.oneHitBurnZones ?? []).map(z => ({
-      id:z.id, ownerId:z.ownerId, position:{...z.position}, radius:z.radius, bornAt:z.bornAt, until:z.until,
+      id:z.id, ownerId:z.ownerId, position:{...z.position}, radius:z.radius, yaw:z.yaw??null,
+      air:Boolean(z.air),direction:z.direction?{...z.direction}:null,
+      steelLocked:Boolean(z.steelLocked),
+      bornAt:z.bornAt, until:z.until,
     })),
     oneHitFields: (room.oneHitFields ?? []).map(f => ({
-      id:f.id, ownerId:f.ownerId, position:{...f.position}, radius:f.radius, bornAt:f.bornAt, until:f.until, tiers:{...f.tiers},
+      id:f.id, ownerId:f.ownerId, position:{...f.position}, radius:f.radius, yaw:f.yaw??null,
+      air:Boolean(f.air),direction:f.direction?{...f.direction}:null,
+      ...(f.trail?{trail:true,trailPoints:f.trailPoints.map(p=>({...p})),
+        activeAt:f.activeAt}:{}),
+      bornAt:f.bornAt, until:f.until, tiers:{...f.tiers},
     })),
     lineConductWires: (room.lineConductWires ?? []).map(w => ({
       id:w.id, ownerId:w.ownerId, origin:{...w.origin}, end:{...w.end}, until:w.until,
     })),
     projectiles: [...room.projectiles.values()].map((p) => ({ id: p.id, ownerId: p.ownerId, spell: p.spell, position: p.position, velocity: p.velocity, ...(p.corePhase ? { corePhase: p.corePhase, armedAt: p.armedAt ?? null, detonateAt: p.detonateAt ?? null } : {}) })),
     structures: room.structures,
+    machines: getFleetMachines(room).map(m => serializeMachine(m, nowSec)),
     fightFlightProjectiles:[...(room.fightFlightProjectiles?.values()??[])].map(p=>({id:p.id,machineId:p.machineId,ownerId:p.ownerId,position:p.position,velocity:p.velocity,bornAt:p.bornAt})),
     fightFlightRevision:room.fightFlightRevision??0,
     flightBurnZones:room.flightBurnZones??[],
-    fightFlight:room.fightFlight?{...room.fightFlight,position:{x:room.fightFlight.x,y:room.fightFlight.y,z:room.fightFlight.z}}:null,
+    fightFlight: serializeFightFlight(room.fightFlight),
+    dragOonRevision: room.dragOonRevision ?? 0,
+    dragOon: serializeDragOon(room.dragOon, nowSec),
+    dragOonFlames: (room.dragOonFlames ?? []).map(f => ({
+      id: f.id, machineId: f.machineId,
+      position: { x: Math.round(f.position.x * 100) / 100, y: Math.round(f.position.y * 100) / 100, z: Math.round(f.position.z * 100) / 100 },
+      radius: Math.round((f.radius ?? 0.95) * 100) / 100,
+      ...(f.barricade ? { barricade: true } : {}),
+      ...(f.steelTier ? { steelTier: f.steelTier } : {}),
+      ...(f.tiers ? { tiers: f.tiers } : {}),
+      bornAt: f.bornAt, expiresAt: f.expiresAt,
+    })),
+    dragOonSteamRings: (room.dragOonSteamRings ?? []).map(r => ({
+      id: r.id, machineId: r.machineId, ownerId: r.ownerId, team: r.team ?? null,
+      origin: r.origin, bornAt: r.bornAt, expiresAt: r.expiresAt, visualUntil: r.visualUntil,
+      maxRadius: r.maxRadius, speed: r.speed, thickness: r.thickness, height: r.height,
+      tiers: r.tiers ? { ...r.tiers } : null,
+    })),
+    dragOonRazeFields: (room.dragOonRazeFields ?? []).map(rf => ({
+      id: rf.id, machineId: rf.machineId, ownerId: rf.ownerId, team: rf.team ?? null,
+      center: rf.center, radius: rf.radius, bornAt: rf.bornAt, expiresAt: rf.expiresAt, burning: Boolean(rf.burning),
+    })),
+    dragOonSuppressionZones: (room.dragOonSuppressionZones ?? []).map(z => ({
+      id: z.id, machineId: z.machineId, ownerId: z.ownerId, team: z.team ?? null,
+      center: z.center, radius: z.radius, bornAt: z.bornAt, expiresAt: z.expiresAt,
+    })),
     soFistRevision:room.soFistRevision??0,
-    soFistication:room.soFistication?{...room.soFistication,skill:{...room.soFistication.skill,failureThreshold:undefined},position:{x:room.soFistication.x,y:room.soFistication.y,z:room.soFistication.z},
-      // All health and charge presentation comes from server-owned components.
-      fistHealth:room.soFistication.components?.Fist?.health??0,
-      fistMaxHealth:room.soFistication.components?.Fist?.maxHealth??0,
-      fistState:room.soFistication.components?.Fist?.health<=0?'destroyed':
-        room.soFistication.detachedFist?.state??(room.soFistication.fistMounted?'attached':'absent'),
-      drivePressure:room.soFistication.pressure,
-      reverseChargeAvailable:soFistReverseChargeAvailable(room.soFistication),
-      contacts:undefined,bodyEpisodes:undefined,recentVictims:undefined,strokeVictims:undefined,strokeMachines:undefined}:null,
+    soFistication: serializeSoFistication(room.soFistication),
     bibyeRevision: room.biByeRevision??0,
-    bibyeBallista: room.biByeLlista ? {
-      skill:{...room.biByeLlista.skill},heavySkill:room.biByeLlista.heavySkill,mainSkillUntil:room.biByeLlista.mainSkillUntil,
-      sweepHeavyReadyAt:room.biByeLlista.sweepHeavyReadyAt??0,
-      lastSweepEndAt:room.biByeLlista.lastSweepEndAt??null,
-      sweep:room.biByeLlista.sweep?{...room.biByeLlista.sweep,victims:undefined,machines:undefined}:null,
-      impactReaction:room.biByeLlista.impactReaction,externalVelocity:room.biByeLlista.externalVelocity,
-      outriggersDislodgedAt:Number.isFinite(room.biByeLlista.outriggersDislodgedAt)?room.biByeLlista.outriggersDislodgedAt:null,
-      outriggersDislodgedUntil:Number.isFinite(room.biByeLlista.outriggersDislodgedUntil)?room.biByeLlista.outriggersDislodgedUntil:null,
-      outriggersDislodgedSource:room.biByeLlista.outriggersDislodgedSource,
-      builtAt:room.biByeLlista.builtAt,
-      ownerId:room.biByeLlista.ownerId??null,
-      id: room.biByeLlista.id,
-      // Mobile and desktop MOUNT affordances must use the same authoritative
-      // reach as mountBiByeLlista, including the non-clipping front station.
-      interactRadius:room.biByeLlista.interactRadius,
-      position: { x: room.biByeLlista.x, y: room.biByeLlista.y, z: room.biByeLlista.z },
-      x: room.biByeLlista.x,
-      y: room.biByeLlista.y,
-      z: room.biByeLlista.z,
-      heading: room.biByeLlista.heading,
-      chassisPitch:room.biByeLlista.chassisPitch,chassisRoll:room.biByeLlista.chassisRoll,
-      wheelOffsets:[...room.biByeLlista.wheelOffsets],stabilizerTilts:[...room.biByeLlista.stabilizerTilts],
-      deploymentReason:room.biByeLlista.deploymentReason,deploymentRejectedAt:room.biByeLlista.deploymentRejectedAt,
-      mainYaw: room.biByeLlista.mainYaw, mainPitch: room.biByeLlista.mainPitch,
-      upperYaw: room.biByeLlista.upperYaw, upperPitch: room.biByeLlista.upperPitch,
-      weaponFocus: room.biByeLlista.weaponFocus, focusRevision: room.biByeLlista.focusRevision,
-      coupling: room.biByeLlista.coupling, couplingProgress: room.biByeLlista.couplingProgress,
-      couplingReleaseFrom: room.biByeLlista.couplingReleaseFrom,
-      couplingStartedAt: room.biByeLlista.couplingStartedAt, couplingEndsAt: room.biByeLlista.couplingEndsAt,
-      upperReleasedAt: room.biByeLlista.upperReleasedAt, upperFiredAt: room.biByeLlista.upperFiredAt,
-      upperShotKind: room.biByeLlista.upperShotKind, mainReleasedAt: room.biByeLlista.mainReleasedAt, heavyDelayTrippedAt: room.biByeLlista.heavyDelayTrippedAt,
-      trackingSince:room.biByeLlista.trackingSince,aimLimited:Boolean(room.biByeLlista.aimLimited),
-      upperPending: room.biByeLlista.mobileShotPendingAt != null,
-      upperQueued:Boolean(room.biByeLlista.pendingIndependent),
-      combinedUpperPendingAt:room.biByeLlista.combinedUpperPendingAt,
-      pendingCoupledFromUpper:Boolean(room.biByeLlista.pendingCoupledFromUpper),
-
-      yaw: room.biByeLlista.yaw,
-      pitch: room.biByeLlista.pitch,
-      speed: room.biByeLlista.speed ?? 0,
-      steer: room.biByeLlista.steer ?? 0,
-      mode: room.biByeLlista.mode,
-      deployProgress: biByeDeployProgress(room.biByeLlista, nowSec),
-      components: structuredClone(room.biByeLlista.components),
-      wheelRolls: [...room.biByeLlista.wheelRolls],
-      poseTime: nowSec,
-      retractFrom: room.biByeLlista.retractFrom,
-      retractAim: room.biByeLlista.retractAim ? {...room.biByeLlista.retractAim} : null,
-      modeTransitionEndsAt: Number.isFinite(room.biByeLlista.modeTransitionEndsAt) ? room.biByeLlista.modeTransitionEndsAt : null,
-      health: room.biByeLlista.health,
-      lastHitAt: room.biByeLlista.lastHitAt,
-      maxHealth: room.biByeLlista.maxHealth,
-      state: room.biByeLlista.state,
-      operatorId: room.biByeLlista.operatorId,
-      firedAt: Number.isFinite(room.biByeLlista.firedAt) ? room.biByeLlista.firedAt : null,
-      mobileFiredAt: room.biByeLlista.mobileFiredAt,
-      smallBoltReadyAt: room.biByeLlista.smallBoltReadyAt,
-      reloadStartedAt: Number.isFinite(room.biByeLlista.reloadStartedAt) ? room.biByeLlista.reloadStartedAt : null,
-      reloadEndsAt: Number.isFinite(room.biByeLlista.reloadEndsAt) ? room.biByeLlista.reloadEndsAt : null,
-      destroyedAt: room.biByeLlista.destroyedAt,
-      siegeSteel:room.biByeLlista.siegeSteel?{...room.biByeLlista.siegeSteel,steel:{...room.biByeLlista.siegeSteel.steel}}:null,
-      modeTransitionStartedAt: Number.isFinite(room.biByeLlista.modeTransitionStartedAt) ? room.biByeLlista.modeTransitionStartedAt : null,
-      smallBoltReady: nowSec + 1e-8 >= (room.biByeLlista.smallBoltReadyAt ?? 0) && room.biByeLlista.mobileShotPendingAt == null && !(room.biByeLlista.coupling === 'FIRING' && room.biByeLlista.upperReleasedAt == null),
-      mainBoltLoaded: Boolean(room.biByeLlista.mainBoltLoaded),
-      reloadProgress: room.biByeLlista.state === 'RELOADING'
-        ? Math.min(1.0, Math.max(0, (nowSec - room.biByeLlista.reloadStartedAt) / BI_BYE_LLISTA_CONFIG.timing.reloadDurationSec))
-        : (room.biByeLlista.state === 'LOADED' ? 1.0 : 0.0),
-    } : null,
+    bibyeBallista: serializeBiByeLlista(room.biByeLlista, nowSec),
     bibyeProjectiles: [...(room.bibyeProjectiles?.values() ?? [])].map((p) => ({
       id: p.id,
       subKind: p.subKind,
@@ -402,8 +572,14 @@ export function applyRoomCommand(room, player, message, time) {
     && !(message.type==='oneHitRelease'&&message.cancel===true)
     && ['input','attack','guard','cast','castPreparedSpell','castPreparedSlot',
       'castCurrentSpell','dash','gauntlet','ultimate','technique','oneHitRelease','oneHitFire','oneHitDetonate',
-      'flightDash','flightHop','flightUltimateHold','siegeOperate',
+      'flightDash','flightHop','flightUltimateHold','siegeOperate','dragOonLeap','dragOonSteam','dragOonCampFire',
       'bibyeOperate','bibyeFire','bibyeHeavyFire','bibyeCombinedFire','bibyeSharpTurn'].includes(message.type)) return {};
+  // During a round draft no combat actions are legal; even a forged client
+  // message cannot attack, move, or operate a machine before the clock ends.
+  if (room.mode === GAME_MODES.SIEGE_BLADES && message.type === 'siegeBladesChoose')
+    return modeCall(room, 'command', player, message, time) ?? {};
+  if (room.mode === GAME_MODES.SIEGE_BLADES &&
+      (room.siegeBlades?.selectionEndsAt != null || room.siegeBlades?.roundResetCountdown != null)) return {};
   // Mounted input belongs to the siege session; personal combat resumes on exit.
   if(message.type==='restlessLadder')return modeCall(room,'command',player,message,time)??{rejected:'No siege ladders in this mode.'};
   if(player?.restlessCarrying && ['attack','guard','cast','castPreparedSlot','castPreparedSpell','castCurrentSpell','dash','gauntlet','ultimate','technique'].includes(message.type))return {rejected:'Set down the heavy siege ladder first.'};
@@ -421,9 +597,11 @@ export function applyRoomCommand(room, player, message, time) {
      ['attack','guard','cast','castPreparedSlot','castPreparedSpell','castCurrentSpell',
       'dash','gauntlet','ultimate','oneHitRelease','technique'].includes(message.type) &&
       message.type!=='technique')return {};
-  const groundSiege=Boolean(player?.operatingBallistaId||player?.operatingRamId);
+  const groundSiege=Boolean(player?.operatingBallistaId||player?.operatingRamId||player?.operatingDragOonId);
   const flightSiege=Boolean(player?.operatingFightFlightId);
   const mounted=groundSiege||flightSiege;
+  const paxDrag=Boolean(player?.aboardDragOonId);
+  if(paxDrag&&message.down!==false&&['attack','guard','dash','gauntlet','ultimate','technique'].includes(message.type))return {};
   const preparedId=message.type==='castPreparedSlot'
     ?(Number.isInteger(message.slot)&&message.slot>=1&&message.slot<=3?player.preparedSpells?.[message.slot-1]:null)
     :message.spell??message.id;
@@ -465,16 +643,19 @@ export function applyRoomCommand(room, player, message, time) {
       if(player.operatingFightFlightId)player.flightInputAt=time;
       player.lastInputSeq = Number.isFinite(message.seq) ? message.seq : player.lastInputSeq;
       player.input = {
-        siegeTarget:(player.operatingBallistaId||player.operatingFightFlightId)&&message.siegeTarget&&['x','y','z'].every(k=>Number.isFinite(message.siegeTarget[k]))?Object.fromEntries(['x','y','z'].map(k=>[k,message.siegeTarget[k]])):null,
+        siegeTarget:(player.operatingBallistaId||player.operatingFightFlightId||player.operatingDragOonId)&&message.siegeTarget&&['x','y','z'].every(k=>Number.isFinite(message.siegeTarget[k]))?Object.fromEntries(['x','y','z'].map(k=>[k,message.siegeTarget[k]])):null,
         forward: Math.max(-1, Math.min(1, Number(message.forward) || 0)),
         right: Math.max(-1, Math.min(1, Number(message.right) || 0)),
-        // The ram never consumes generic Jump/Crouch input.
-        jump: Boolean(!player.operatingRamId&&!player.restlessCarrying&&message.jump),
+        // The ram and Drag-oon never consume generic Jump/Crouch as foot locomotion,
+        // while forwarding dedicated dragOonJump / dragOonCrouch controls to the machine.
+        jump: Boolean(!player.operatingRamId&&!player.operatingDragOonId&&!player.aboardDragOonId&&!player.restlessCarrying&&message.jump),
+        dragOonJump: Boolean(player.operatingDragOonId && (message.dragOonJump || message.jump)),
         // Explicit held controls for mobile. Legacy Space retains tap/hold jump.
         flightRise: Boolean(player.operatingFightFlightId&&message.flightRise),
         flightLower: Boolean(player.operatingFightFlightId&&message.flightLower),
         sprint: Boolean(message.sprint)&&!player.restlessCarrying,
-        crouch: Boolean(!player.operatingRamId&&message.crouch),
+        crouch: Boolean(!player.operatingRamId&&!player.operatingDragOonId&&!player.aboardDragOonId&&message.crouch),
+        dragOonCrouch: Boolean(player.operatingDragOonId && (message.dragOonCrouch || message.crouch)),
         ramRaise: Boolean(player.operatingRamId&&message.ramRaise),
         ramLower: Boolean(player.operatingRamId&&message.ramLower),
         ramPitchUp: Boolean(player.operatingRamId&&message.ramPitchUp),
@@ -493,10 +674,17 @@ export function applyRoomCommand(room, player, message, time) {
       return {};
     }
     case 'attack': {
-      if(player.operatingRamId&&room.soFistication?.operatorId===player.id){if(message.down&&player.alive)fireSoFistication(room,room.soFistication,time);return {};}
-      if (player.operatingBallistaId && room.biByeLlista?.operatorId === player.id) {
+      const opDrag = player.operatingDragOonId ? (room.machines?.get(player.operatingDragOonId) || room.dragOon) : null;
+      if (opDrag && opDrag.operatorId === player.id) {
+        triggerDesolationSpray(room, opDrag, player, Boolean(message.down), time);
+        return {};
+      }
+      const opRam = player.operatingRamId ? (room.machines?.get(player.operatingRamId) || room.soFistication) : null;
+      if(opRam && opRam.operatorId === player.id){if(message.down&&player.alive)fireSoFistication(room,opRam,time);return {};}
+      const opBallista = player.operatingBallistaId ? (room.machines?.get(player.operatingBallistaId) || room.biByeLlista) : null;
+      if (opBallista && opBallista.operatorId === player.id) {
         if (message.down) {
-          fireBiByeLlista(room, room.biByeLlista, time);
+          fireBiByeLlista(room, opBallista, time);
         }
         return {};
       }
@@ -507,10 +695,17 @@ export function applyRoomCommand(room, player, message, time) {
       return {};
     }
     case 'ramFlick': {
-      const b=room.soFistication;
+      const b = player.operatingRamId ? (room.machines?.get(player.operatingRamId) || room.soFistication) : room.soFistication;
       if(!player.alive||!player.operatingRamId||b?.operatorId!==player.id)
         return {rejected:'Operate SO-FIST-ICATION to flick.'};
       return flickSoFistication(room,b,time)?{}:{rejected:'The armored hand is unavailable or recovering.'};
+    }
+    case 'ramShunt': {
+      const b = player.operatingRamId ? (room.machines?.get(player.operatingRamId) || room.soFistication) : room.soFistication;
+      if(!player.alive||!player.operatingRamId||b?.operatorId!==player.id)
+        return {rejected:'Operate SO-FIST-ICATION to shunt.'};
+      const dir=Number.isFinite(message.direction)?message.direction:((player.input?.forward??0)<-.25?-1:1);
+      return shuntSoFistication(room,b,time,dir)?{}:{rejected:'Shunt cooling down, low Drive Pressure, or drive disabled.'};
     }
     case 'guard': {
       if(player.operatingFightFlightId&&room.fightFlight?.operatorId===player.id&&message.down&&!room.fightFlight.grounded&&!combatActionPolicy(player,time).concurrent)return {};
@@ -555,14 +750,14 @@ export function applyRoomCommand(room, player, message, time) {
       const m=room.fightFlight;
       if(!m||!player.alive||m.operatorId!==player.id||player.operatingFightFlightId!==m.id||m.terminalDive)
         return {rejected:'Only the living Fight-and-Flight operator may hop.'};
-      if(m.hopRequested||m.rotorHP<=0||m.health<=0||m.emergencyBrakeActive||m.flightCharge<=2)
-        return {rejected:'Hop requires an intact, charged machine.'};
+      if(m.hopRequested||m.health<=0||m.emergencyBrakeActive)
+        return {rejected:'Hop requires an intact machine without an engaged brake.'};
       if(!m.grounded){
-        // Airborne Jump is a single, short rotor-assisted pop, not held Rise
-        // or an endlessly repeatable flight-charge-free double jump.
-        if(m.offensiveRun||m.terminalPrep||!m.rotorPowered||
-          m.flightCharge<FIGHT_FLIGHT.airHopCost+2||time<(m.nextAirHopAt??0))
-          return {rejected:'Air Hop needs rotor power, charge and cooldown.'};
+        // Air Hop starts an intact rotor even while falling with a stopped
+        // motor. Ground tapping remains mechanical and costs no charge.
+        if(m.offensiveRun||m.terminalPrep||m.rotorHP<=0||
+          m.flightCharge<FIGHT_FLIGHT.airHopCost||time<(m.nextAirHopAt??0))
+          return {rejected:'Air Hop needs an intact rotor, charge and cooldown.'};
         m.airHopRequested=true;
         m.nextAirHopAt=time+FIGHT_FLIGHT.airHopCooldown;
       }
@@ -570,7 +765,7 @@ export function applyRoomCommand(room, player, message, time) {
       return {};
     }
     case 'flightEject': {
-      const m=room.fightFlight;
+      const m=player.operatingFightFlightId ? (room.machines?.get(player.operatingFightFlightId) || room.fightFlight) : room.fightFlight;
       if(!m||!player.alive||m.operatorId!==player.id||player.operatingFightFlightId!==m.id)
         return {rejected:'Operate Fight-and-Flight before ejecting.'};
       // A UI focus transition cancels Eject; a stale key-up/second touch must
@@ -588,23 +783,27 @@ export function applyRoomCommand(room, player, message, time) {
       return {};
     }
     case 'flightDash': {
-      const ok=requestFlightDash(room,room.fightFlight,player,Boolean(message.down),time);
+      const m=player.operatingFightFlightId ? (room.machines?.get(player.operatingFightFlightId) || room.fightFlight) : room.fightFlight;
+      const ok=requestFlightDash(room,m,player,Boolean(message.down),time);
       return ok?{}:{rejected:'Operate Fight-and-Flight to use Flight to the Valkyrie.'};
     }
     case 'flightTerminalRitual': {
       // All requirements are host-side. Gesture coordinates are deliberately
       // *not* trusted; clients can never supply damage, HP or blast radius.
-      const ok=requestTerminalRitual(room,room.fightFlight,player,time);
+      const m=player.operatingFightFlightId ? (room.machines?.get(player.operatingFightFlightId) || room.fightFlight) : room.fightFlight;
+      const ok=requestTerminalRitual(room,m,player,time);
       return ok?{}:{rejected:'Terminal Dive needs an airborne intact rotor, active Ascension and a full ready Chivalry.'};
     }
     // the ultimate's key (a full prowess meter): the brace begins
-    case 'ultimate':
+    case 'ultimate': {
       // Preserve legacy/ordinary Chivalry activation for a mounted tap. The
       // separate held chord owns the terminal path; never convert a Dash hold
       // into a normal Ultimate activation or spend its reserved meter.
-      if(player.operatingFightFlightId&&(room.fightFlight?.flightDashHeld||room.fightFlight?.terminalPrep||room.fightFlight?.terminalDive))
+      const m=player.operatingFightFlightId ? (room.machines?.get(player.operatingFightFlightId) || room.fightFlight) : null;
+      if(player.operatingFightFlightId&&(m?.flightDashHeld||m?.terminalPrep||m?.terminalDive))
         return {rejected:'Release Dash before activating ordinary Chivalry.'};
       tryUltimate(room,player.id,time,{held:message.held===true}); return {};
+    }
     case 'oneHitRelease':
       releaseOneHitCharge(room,player.id,time,{cancel:message.cancel===true,
         yaw:message.yaw,pitch:message.pitch}); return {};
@@ -613,7 +812,8 @@ export function applyRoomCommand(room, player, message, time) {
     case 'oneHitDetonate':
       detonateOneHitWave(room,player.id,message.waveId,time); return {};
     case 'flightUltimateHold': {
-      const result=setFlightUltimateHold(room,room.fightFlight,player,Boolean(message.down),time);
+      const m=player.operatingFightFlightId ? (room.machines?.get(player.operatingFightFlightId) || room.fightFlight) : room.fightFlight;
+      const result=setFlightUltimateHold(room,m,player,Boolean(message.down),time);
       if(result.rejected)return {rejected:result.rejected};
       if(result.tapUltimate&&!message.cancel)tryUltimate(room,player.id,time);
       return {};
@@ -637,10 +837,10 @@ export function applyRoomCommand(room, player, message, time) {
     }
     case 'practiceSiegeOpponent':{
       if(room.sharedPractice&&room.sharedPracticeHostId!==player.id)return {rejected:'Only the Shared Practice host may manage opponents.'};
-      const {action,machine,difficulty}=message;
-      if(action==='spawn')return spawnPracticeSiegeOperator(room,player,machine,difficulty,time);
+      const {action,machine,difficulty,skill}=message;
+      if(action==='spawn')return spawnPracticeSiegeOperator(room,player,machine,difficulty,time,skill??'auto');
       if(action==='remove')return removePracticeSiegeOperator(room,player,machine,time);
-      if(action==='reset')return resetPracticeSiegeOperator(room,player,machine,difficulty,time);
+      if(action==='reset')return resetPracticeSiegeOperator(room,player,machine,difficulty,time,skill??null);
       return {rejected:'Unknown hostile Practice operator action.'};
     }
     case 'highGroundsBuild':
@@ -648,6 +848,9 @@ export function applyRoomCommand(room, player, message, time) {
     case 'practiceSiege':
       if(room.sharedPractice&&room.sharedPracticeHostId!==player.id)return {rejected:'Only the Shared Practice host may manage siege machines.'};
       return practiceSiegeCommand(room,player,message.action,message.machine,time);
+    case 'practiceDragOon':
+      if(room.sharedPractice&&room.sharedPracticeHostId!==player.id)return {rejected:'Only the Shared Practice host may configure DRAG-OON.'};
+      return configurePracticeDragOon(room,player,message,time);
     case 'practiceBuildBiBye':
       if(room.sharedPractice&&room.sharedPracticeHostId!==player.id)return {rejected:'Only the Shared Practice host may build siege machines.'};
       return practiceBiByeCommand(room,player,'build',time);
@@ -683,8 +886,54 @@ export function applyRoomCommand(room, player, message, time) {
       return room.mode === GAME_MODES.PRACTICE && answerPerryDialogue(room, player, message.answer, time) ? {} : { rejected: PRACTICE_REJECTED };
     case 'practicePerryDismiss':
       return room.mode === GAME_MODES.PRACTICE && dismissPerryDialogue(room, player, time) ? {} : { rejected: PRACTICE_REJECTED };
+    case 'dragOonLeap': {
+      const d = player.operatingDragOonId ? (room.machines?.get(player.operatingDragOonId) || room.dragOon) : room.dragOon;
+      const res = requestFiresTheLimit(room, d, player, time, {
+        down: message.down,
+        charge: message.charge,
+      });
+      return res?.rejected ? { rejected: res.rejected } : {};
+    }
+    case 'dragOonSteam': {
+      const d = player.operatingDragOonId ? (room.machines?.get(player.operatingDragOonId) || room.dragOon) : room.dragOon;
+      const res = requestSteamTheTeam(room, d, player, time);
+      return res?.rejected ? { rejected: res.rejected } : {};
+    }
+    case 'dragOonCampFire': {
+      const d = player.operatingDragOonId ? (room.machines?.get(player.operatingDragOonId) || room.dragOon) : room.dragOon;
+      const reason = requestDragOonCampFire(room, d, player, time);
+      return reason ? { rejected: reason } : {};
+    }
+    case 'dragOonRiteCommit': {
+      const dragId = player.operatingDragOonId || player.aboardDragOonId;
+      const d = dragId ? (room.machines?.get(dragId) || room.dragOon) : room.dragOon;
+      const committed = message.committed !== false;
+      const res = setDragOonRiteCommit(room, d, player, committed, time);
+      return res?.rejected ? { rejected: res.rejected } : {};
+    }
+    case 'dragOonRiteActivate': {
+      const d = player.operatingDragOonId ? (room.machines?.get(player.operatingDragOonId) || room.dragOon) : room.dragOon;
+      const res = activateDragOonRite(room, d, player, time, {
+        onDetonate: (payload) => triggerAllAbortDestruction(room, d, time, payload),
+      });
+      return res?.rejected ? { rejected: res.rejected } : {};
+    }
+    case 'dragOonRiteDetonate': {
+      const d = player.operatingDragOonId ? (room.machines?.get(player.operatingDragOonId) || room.dragOon) : room.dragOon;
+      const res = detonateDragOonRite(room, d, player, time, 'manual', {
+        onDetonate: (payload) => triggerAllAbortDestruction(room, d, time, payload),
+      });
+      return res?.rejected ? { rejected: res.rejected } : {};
+    }
     case 'siegeSkill': {
-      const ram=room.soFistication,b=room.biByeLlista,f=room.fightFlight;
+      const d = player.operatingDragOonId ? (room.machines?.get(player.operatingDragOonId) || room.dragOon) : room.dragOon;
+      if (player.operatingDragOonId && d?.operatorId === player.id) {
+        const reason = requestDragOonSkill(room, d, player, message, time);
+        return reason ? { rejected: reason } : {};
+      }
+      const ram=player.operatingRamId ? (room.machines?.get(player.operatingRamId) || room.soFistication) : room.soFistication;
+      const b=player.operatingBallistaId ? (room.machines?.get(player.operatingBallistaId) || room.biByeLlista) : room.biByeLlista;
+      const f=player.operatingFightFlightId ? (room.machines?.get(player.operatingFightFlightId) || room.fightFlight) : room.fightFlight;
       const delta=a=>Math.atan2(Math.sin(a),Math.cos(a));
       const aim=player.operatingFightFlightId&&Number.isFinite(message.yaw)&&Number.isFinite(message.pitch)&&
         Math.abs(delta(message.yaw-(player.input?.yaw??player.yaw)))<.35&&
@@ -697,18 +946,18 @@ export function applyRoomCommand(room, player, message, time) {
       return reason?{rejected:reason}:{};
     }
     case 'fightFlightFire': {
-      const m=room.fightFlight;
+      const m=player.operatingFightFlightId ? (room.machines?.get(player.operatingFightFlightId) || room.fightFlight) : room.fightFlight;
       if(!requestFightFlightFire(room,m,player,Boolean(message.down),time))return {rejected:'Operate Fight-and-Flight to fire the repeater.'};
       return {};
     }
     case 'bibyeSharpTurn': {
-      const b=room.biByeLlista;
+      const b=player.operatingBallistaId ? (room.machines?.get(player.operatingBallistaId) || room.biByeLlista) : room.biByeLlista;
       if(!player.alive||!player.operatingBallistaId||b?.operatorId!==player.id)return {rejected:'Operate the ballista first.'};
       const reason=requestBiByeSharpTurn(room,b,player,time);
       return reason?{rejected:reason}:{};
     }
     case 'bibyeHeavyFire': {
-      const b=room.biByeLlista;
+      const b=player.operatingBallistaId ? (room.machines?.get(player.operatingBallistaId) || room.biByeLlista) : room.biByeLlista;
       if(biByeSweepFireLocked(b))return {rejected:'Bolt II is mechanically locked during the sweep.'};
       if(!player.alive||!player.operatingBallistaId||b?.operatorId!==player.id)return {rejected:'Operate the ballista first.'};
       const ray=Number.isFinite(message.yaw)&&Number.isFinite(message.pitch)?
@@ -720,7 +969,7 @@ export function applyRoomCommand(room, player, message, time) {
       return reason?{rejected:reason}:{};
     }
     case 'bibyeCombinedFire': {
-      const b=room.biByeLlista;
+      const b=player.operatingBallistaId ? (room.machines?.get(player.operatingBallistaId) || room.biByeLlista) : room.biByeLlista;
       if(biByeSweepFireLocked(b))return {rejected:'Bolt II cannot be queued during the spin.'};
       if(!player.alive||!player.operatingBallistaId||b?.operatorId!==player.id)return {rejected:'Operate the ballista first.'};
       const reason=requestBiByeCombinedSkill(room,b,player,time,biByeTargetAim);
@@ -732,7 +981,7 @@ export function applyRoomCommand(room, player, message, time) {
       // suppress a legitimate boarding request by an unmounted player:
       // mobile focus transitions can leave the flag stale between packets.
       const mounted=Boolean(player.operatingFightFlightId||
-        player.operatingRamId||player.operatingBallistaId);
+        player.operatingRamId||player.operatingBallistaId||player.operatingDragOonId||player.aboardDragOonId);
       if(room.mode===GAME_MODES.PRACTICE&&player.practiceUiFocus&&mounted)return {};
       // The touch HUD offers a named MOUNT action. Honor that exact choice,
       // subject to the normal server-owned reach, occupancy and collision
@@ -746,13 +995,33 @@ export function applyRoomCommand(room, player, message, time) {
           return {rejected:'Set down the siege ladder before mounting.'};
         let boarded=false;
         if(message.machine==='fight-and-flight'){
-          const reason=fightFlightMountProblem(room,room.fightFlight,player,time);
+          const candidates = [...room.machines.values()].filter(m => getMachineKind(m) === 'flight' && !m.operatorId && m.health > 0);
+          if (room.fightFlight && !room.machines.has(room.fightFlight.id)) candidates.push(room.fightFlight);
+          const target = candidates.find(m => Math.hypot(player.position.x - m.x, player.position.z - m.z) <= 5) || candidates[0];
+          const reason=fightFlightMountProblem(room,target,player,time);
           if(reason)return {rejected:reason};
-          boarded=mountFightFlight(room,room.fightFlight,player,time);
+          boarded=mountFightFlight(room,target,player,time);
         }else if(message.machine==='so-fist-ication'){
-          boarded=Boolean(room.soFistication&&mountSoFistication(room,room.soFistication,player,time));
+          const candidates = [...room.machines.values()].filter(m => getMachineKind(m) === 'ram' && !m.operatorId && m.health > 0);
+          if (room.soFistication && !room.machines.has(room.soFistication.id)) candidates.push(room.soFistication);
+          const target = candidates.find(m => Math.hypot(player.position.x - m.x, player.position.z - m.z) <= 6) || candidates[0];
+          boarded=Boolean(target&&mountSoFistication(room,target,player,time));
         }else if(message.machine==='bi-bye-llista'){
-          boarded=Boolean(room.biByeLlista&&mountBiByeLlista(room.biByeLlista,player,time));
+          const candidates = [...room.machines.values()].filter(m => getMachineKind(m) === 'ballista' && !m.operatorId && m.health > 0);
+          if (room.biByeLlista && !room.machines.has(room.biByeLlista.id)) candidates.push(room.biByeLlista);
+          const target = candidates.find(m => Math.hypot(player.position.x - m.x, player.position.z - m.z) <= 6) || candidates[0];
+          boarded=Boolean(target&&mountBiByeLlista(target,player,time));
+        }else if(message.machine===DRAG_OON_ID){
+          const candidates = [...room.machines.values()].filter(m => getMachineKind(m) === 'dragoon' && m.health > 0);
+          if (room.dragOon && !room.machines.has(room.dragOon.id)) candidates.push(room.dragOon);
+          const target = candidates.find(m => Math.hypot(player.position.x - m.x, player.position.z - m.z) <= 7.5) || candidates[0];
+          if(!target)return {rejected:'No DRAG-OON is available nearby.'};
+          const res=requestDragOonBoard(room,target,player,time,{
+            role: message.role ?? 'auto',
+            station: Number.isInteger(message.station) ? message.station : null,
+          });
+          if(res.rejected)return {rejected:res.rejected};
+          boarded=true;
         }else return {rejected:'Unknown siege machine.'};
         if(!boarded)return {rejected:'The selected siege machine cannot be boarded from here.'};
         player.practiceUiFocus=false;
@@ -761,20 +1030,47 @@ export function applyRoomCommand(room, player, message, time) {
       if(room.soFistication && player.hellpingCarriedBy===room.soFistication.id)
        {exitHellpingHand(room,room.soFistication,player,time);return {}; }
       if(boardHellpingHand(room,room.soFistication,player,time))return {};
-      if(room.mode===GAME_MODES.RESTLESS_DAY&&!player.operatingFightFlightId&&!player.operatingRamId&&!player.operatingBallistaId
+      if(room.mode===GAME_MODES.RESTLESS_DAY&&!player.operatingFightFlightId&&!player.operatingRamId&&!player.operatingBallistaId&&!player.operatingDragOonId&&!player.aboardDragOonId
          && (player.restlessCarrying || room.restlessDay?.ladders.some(l=>l.state!=='broken'&&l.state!=='carrying'&&ladderReach(l,player)<=3.8)))
         return interactRestlessLadder(room,player,time);
-      if(player.operatingFightFlightId){return dismountFightFlight(room,room.fightFlight,player,{at:time})?{}:{rejected:'No clear ejection corridor.'};}
-      if(player.operatingRamId){return dismountSoFistication(room,room.soFistication,player,{at:time})?{}:{rejected:'No safe exit. Move onto supported open ground.'};}
+      if(player.operatingDragOonId||player.aboardDragOonId){
+        const d = room.machines?.get(player.operatingDragOonId || player.aboardDragOonId) || room.dragOon;
+        const res = requestDragOonDisembark(room, d, player, time);
+        return res.rejected ? { rejected: res.rejected } : {};
+      }
+      if(player.operatingFightFlightId){
+        const f = room.machines?.get(player.operatingFightFlightId) || room.fightFlight;
+        return dismountFightFlight(room,f,player,{at:time})?{}:{rejected:'No clear ejection corridor.'};
+      }
+      if(player.operatingRamId){
+        const ram = room.machines?.get(player.operatingRamId) || room.soFistication;
+        return dismountSoFistication(room,ram,player,{at:time})?{}:{rejected:'No safe exit. Move onto supported open ground.'};
+      }
       if(player.operatingBallistaId)return applyRoomCommand(room,player,{type:'bibyeOperate'},time);
-      const ram=room.soFistication,b=room.biByeLlista,f=room.fightFlight;
-      if(f&&mountFightFlight(room,f,player,time)){player.practiceUiFocus=false;return {};}
-      if(ram&&mountSoFistication(room,ram,player,time)){player.practiceUiFocus=false;return {};}
-      if(b&&mountBiByeLlista(b,player,time)){player.practiceUiFocus=false;return {};}
+      const fleet = getFleetMachines(room);
+      for(const d of fleet.filter(m => getMachineKind(m) === 'dragoon' && m.health > 0)) {
+        if(Math.hypot(player.position.x - d.x, player.position.z - d.z) <= 5.5){
+          const res = requestDragOonBoard(room, d, player, time, {
+            role: message.role ?? 'auto',
+            station: Number.isInteger(message.station) ? message.station : null,
+          });
+          if(!res.rejected){player.practiceUiFocus=false;return {};}
+        }
+      }
+      for(const f of fleet.filter(m => getMachineKind(m) === 'flight' && !m.operatorId && m.health > 0)) {
+        if(mountFightFlight(room,f,player,time)){player.practiceUiFocus=false;return {};}
+      }
+      for(const ram of fleet.filter(m => getMachineKind(m) === 'ram' && !m.operatorId && m.health > 0)) {
+        if(mountSoFistication(room,ram,player,time)){player.practiceUiFocus=false;return {};}
+      }
+      for(const b of fleet.filter(m => getMachineKind(m) === 'ballista' && !m.operatorId && m.health > 0)) {
+        if(mountBiByeLlista(b,player,time)){player.practiceUiFocus=false;return {};}
+      }
       // A generic "approach a station" message concealed cockpit collisions,
       // elevations and busy combat states, making taps appear completely inert.
       // Report the actual nearest machine's reason without bypassing a single
       // server-side safety or team rule.
+      const f = room.fightFlight;
       if(f&&Math.hypot(player.position.x-f.x,player.position.z-f.z)<=5){
         const reason=fightFlightMountProblem(room,f,player,time);
         if(reason)return {rejected:reason};
@@ -785,28 +1081,32 @@ export function applyRoomCommand(room, player, message, time) {
       if(room.mode===GAME_MODES.PRACTICE&&player.practiceUiFocus&&player.operatingBallistaId)return {};
       if(player.operatingFightFlightId)return {rejected:'Land and dismount Fight-and-Flight first.'};
       if(player.operatingRamId)return {rejected:'Leave the ram before operating another machine.'};
-      if (!room.biByeLlista) return { rejected: 'No ballista available' };
-      if (room.biByeLlista.operatorId === player.id) {
-        const interrupted=room.biByeLlista.skill?.id==='coldHowTouching'&&
-          room.biByeLlista.skill?.phase==='active';
-        dismountBiByeLlista(room.biByeLlista, player, true, room.world, time);
-        if(interrupted)room.events.push({type:'siegeSkill',machineId:room.biByeLlista.id,
+      const b = (player.operatingBallistaId ? room.machines?.get(player.operatingBallistaId) : null)
+        || [...(room.machines?.values() ?? [])].find(m => getMachineKind(m) === 'ballista' && (!m.operatorId || m.operatorId === player.id))
+        || room.biByeLlista;
+      if (!b) return { rejected: 'No ballista available' };
+      if (b.operatorId === player.id) {
+        const interrupted=b.skill?.id==='coldHowTouching'&&
+          b.skill?.phase==='active';
+        dismountBiByeLlista(b, player, true, room.world, time);
+        if(interrupted)room.events.push({type:'siegeSkill',machineId:b.id,
           skill:'coldHowTouching',action:'ended',reason:'dismount',at:time});
       } else {
-        if(!mountBiByeLlista(room.biByeLlista,player,time))
+        if(!mountBiByeLlista(b,player,time))
           return {rejected:'Approach the ballista on the same level and finish any active attack.'};
         player.practiceUiFocus=false;
       }
       return {};
     }
     case 'bibyeToggleDeploy': {
-      if (!room.biByeLlista) return { rejected: 'No ballista available' };
-      if (room.biByeLlista.operatorId !== player.id) return { rejected: 'Must operate ballista to toggle deployment' };
-      toggleBiByeDeploy(room.biByeLlista, time, room.world);
+      const b = (player.operatingBallistaId ? room.machines?.get(player.operatingBallistaId) : null) || room.biByeLlista;
+      if (!b) return { rejected: 'No ballista available' };
+      if (b.operatorId !== player.id) return { rejected: 'Must operate ballista to toggle deployment' };
+      toggleBiByeDeploy(b, time, room.world);
       return {};
     }
     case 'bibyeWeaponFocus': {
-      const b = room.biByeLlista;
+      const b = (player.operatingBallistaId ? room.machines?.get(player.operatingBallistaId) : null) || room.biByeLlista;
       if (!player.alive || !b || b.operatorId !== player.id) return { rejected: 'Must operate ballista to change weapon' };
       const focus = message.focus ?? (b.weaponFocus === 'MAIN' ? 'UPPER' : 'MAIN');
       if (!setBiByeWeaponFocus(b, focus, time)) return { rejected: 'Deploy before switching weapon focus' };
@@ -814,7 +1114,8 @@ export function applyRoomCommand(room, player, message, time) {
       return {};
     }
     case 'bibyeCoupledFire': {
-      const b=room.biByeLlista;
+      const b = (player.operatingBallistaId ? room.machines?.get(player.operatingBallistaId) : null) || room.biByeLlista;
+      if (!b) return { rejected: 'No ballista available' };
       if(biByeSweepFireLocked(b))return {rejected:'Bolt II is locked during the spin.'};
       if(!player.alive||!player.operatingBallistaId||b?.operatorId!==player.id)
         return {rejected:'Operate the ballista before firing a coupled volley.'};
@@ -827,9 +1128,10 @@ export function applyRoomCommand(room, player, message, time) {
       return reason?{rejected:reason}:{};
     }
     case 'bibyeFire': {
-      if (!room.biByeLlista) return { rejected: 'No ballista available' };
-      if (room.biByeLlista.operatorId !== player.id) return { rejected: 'Must operate ballista to fire' };
-      fireBiByeLlista(room, room.biByeLlista, time);
+      const b = (player.operatingBallistaId ? room.machines?.get(player.operatingBallistaId) : null) || room.biByeLlista;
+      if (!b) return { rejected: 'No ballista available' };
+      if (b.operatorId !== player.id) return { rejected: 'Must operate ballista to fire' };
+      fireBiByeLlista(room, b, time);
       return {};
     }
     default: return {};

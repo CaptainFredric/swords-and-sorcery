@@ -10,12 +10,37 @@ const pick=(lines,event)=>{
 const text=(words,event,kind)=>({text:pick(words,event),kind});
 const apostrophe=name=>/s$/i.test(name)?name+"'":name+"'s";
 const isVortex=source=>['vortex','ember','vortexFire','vortexBlaze'].includes(source);
+const DISASTER_ELEMENTS=['fire','frost','gale','lightning','steel'];
+const isDisasterSource=(source,tiers)=>source==='one_hit_of_wonders'||
+  source.startsWith('one_hit_')||(source==='rupture'&&Boolean(tiers));
+function disasterElementCount(event){
+  const source=String(event?.source??'');
+  const tiers=event?.infusionTiers;
+  if(!isDisasterSource(source,tiers)||!tiers||typeof tiers!=='object')return 0;
+  return DISASTER_ELEMENTS.filter(el=>Number(tiers[el])>=1).length;
+}
+function elementalConvergenceCount(event){
+  if(!Array.isArray(event?.elementalCauses))return 0;
+  return [...new Set(event.elementalCauses.filter(el=>DISASTER_ELEMENTS.includes(el)))].length;
+}
 
-/** Pure, deterministic single-death copy and existing HUD color family. */
+ /** Pure, deterministic single-death copy and existing HUD color family. */
 export function killFeedDeath(event,killerName=null,victimName='someone',{mode=null}={}){
  const source=event?.source??'';
  const k=killerName,v=victimName||'someone';
  if(source==='fight-flight-terminal')return null; // one later Ascension summary, even on self-death
+ if(source==='dragoon-rite-crew'){
+   return text([
+     `${v} attended his final conflagregation.`,
+     `${v} went up in a ball of flame.`,
+   ],event,'fire');
+ }
+ if(source==='brimming-internal-heat'||source==='dragoon-overheat'||source==='overheat'){
+   return {text:`The heat of the moment got the better of ${v}.`,kind:'fire'};
+ }
+ if(source==='dragoon-all-abort-crew'||source==='dragoon-abort'||source==='destroy'){
+   return {text:`${v} is seriously considering an alternative method of transportation.`,kind:'fire'};
+ }
  if(!k||event.killerId===event.victimId){
    if(source==='abyss')return text([
      `${v} bought only a one-way ticket`,
@@ -37,22 +62,56 @@ export function killFeedDeath(event,killerName=null,victimName='someone',{mode=n
    return {text:`${v} got struck instead...`,kind:'fire'};
  if(source==='hellping-crush')
    return {text:`${k} wouldn't become ${apostrophe(v)} friend`,kind:'sword'};
+ const disasterCount=disasterElementCount(event);
+ if(disasterCount>=5)return {text:`${v} died from ALL-natural causes.`,kind:'mixed'};
+ if(disasterCount>=2)return {text:`${v} died from all-natural causes.`,kind:'mixed'};
+ if(source!=='abyss'&&elementalConvergenceCount(event)>=2)
+   return {text:`${v} died from natural causes.`,kind:'mixed'};
  if(source==='one_hit_of_wonders'&&event.killContext==='lightning-teleport-slam')
    return {text:`${v} forgot the element of surprise`,kind:'fire'};
  if(source==='one_hit_of_wonders'&&event.killContext==='nearly-full-disaster')
    return {text:`${k} was so cool that ${v} experienced aftershocks`,kind:'frost'};
+ // Reuse ONLY the author's pre-existing combat lines, selected by the
+ // authoritative contact subtype. Do not create extra prose here.
+ if(source==='one_hit_of_wonders') {
+   if(event.killContext==='disaster-ground-slam')return text([
+     `${k} knocked down ${v}`,
+     `${k} caused ${v} to lay down arms`,
+   ],event,'sword');
+   if(event.killContext==='disaster-windblade')return text([
+     `${k} blew ${v} away`,
+     `${v} became winded after ${apostrophe(k)} antics`,
+     `${k} blew that way out of proportion`,
+   ],event,'gale');
+   if(event.killContext==='disaster-terminal-fire')return text([
+     `${k} roasted ${v}`,
+     `${k} burned ${v} down`,
+   ],event,'fire');
+ }
+ if(source==='one_hit_ground_fire')return {text:`${k} burned ${v} down`,kind:'fire'};
+ if(source==='one_hit_vortex')return {text:`${v} became winded after ${apostrophe(k)} antics`,kind:'gale'};
  // Exceptional jokes are sampled, not permanent replacements for the finishing
  // weapon's identity. Never speculate about Guard, overkill or a losing streak:
  // the authoritative death event must explicitly prove each condition.
  const exceptional=[];
- if(event.extremeOverkill) exceptional.push(`Saint ${v} the Deceased`,`${v} became the paragon of death`);
- if(event.sameKillerDeaths>=3) exceptional.push(`${v} doesn't want to play anymore`);
+ if(event.extremeOverkill) exceptional.push(
+   `Saint ${v} the Deceased`,
+   `${v} became the paragon of death`,
+   `${v} is experiencing proper powerscaling`,
+   `${v}'s going on a mantel...`);
+ if(event.sameKillerDeaths>=3) exceptional.push(
+   `${v} doesn't want to play anymore`,
+   `Keep it up, ${v}!`);
+ if(event.sameKillerDeaths>=4) exceptional.push(`${v} has lost his will.`);
  if(event.sameKillerDeaths>=2) exceptional.push(
    `${v} is contemplating whether to continue`,
    `${v} should really stop holding back`);
  if(event.guardWouldSave) exceptional.push(`${v} should've guarded`);
- if(event.abandonedCaptureCircle) exceptional.push(
-   `${v} doesn't know how to stand in a circle`);
+ if(event.sameKillerDeaths>=3&&event.sameTeamAsViewer)
+   exceptional.push(`${v} wants your team to lose`);
+ // This joke is supported by the server's actual objective-chase evidence.
+ if(event.abandonedCaptureCircle)
+   return {text:`${v} doesn't know how to stand in a circle`,kind:'sword'};
  const standout=exceptional.length?pick([...exceptional,null,null],event):null;
  if(standout)return {text:standout,kind:'sword'};
  // These are deliberately rare: otherwise the chronicler's self-awareness and
@@ -60,13 +119,13 @@ export function killFeedDeath(event,killerName=null,victimName='someone',{mode=n
  const rare=[
    `${v} couldn't make it to the restroom in time`,
    `${v}! You made it onto here!`,
-   `${v} is actually a squire in disguise`,
+   ...(!/^squire\b/i.test(v)?[`${v} is actually a squire in disguise`]:[]),
    `${v} is wondering why this message is being shown`,
+   `${v} has just received news that ${k} has bested him.`,
    ...(mode==='RENOWN_TRIALS' ? [`${v} confused being bad with being remembered`] : []),
    ...(mode==='EDGE_OF_VICTORY' ? [`${v} will NOT be bouncing back`] : []),
    ...(!['RENOWN_TRIALS','EDGE_OF_VICTORY'].includes(mode)?[`${v} will take this personally`]:[]),
-   ...(event.sameKillerDeaths>=3&&event.sameTeamAsViewer?[
-     `${v} wants your team to lose`]:[]),
+
  ];
  const aside=source==='sword'&&!event.killContext?pick([...Array(70).fill(null),...rare],event):null;
  if(aside)return {text:aside,kind:'sword'};
@@ -114,6 +173,7 @@ export function killFeedDeath(event,killerName=null,victimName='someone',{mode=n
    `${k} gave ${v} the finger`,
  ],event,'sword');
  if(source==='so-fist')return text([
+   `${k} convinced ${v} to lie down first`,
    `${v} thought ${k} was offering a handshake`,
    `${v} couldn't survive ${apostrophe(k)} handshake`,
    `${k} broke ${apostrophe(v)} jaw`,
@@ -124,9 +184,11 @@ export function killFeedDeath(event,killerName=null,victimName='someone',{mode=n
    `${v} stood in the way of ${apostrophe(k)} battering ram`,
    `${k} taught ${v} not to stand in the way of a battering ram`,
    `${k} assaulted ${v} and no longer has battery`,
+   `${k} was charged with assault and battery against ${v}`,
  ],event,'sword');
  if(source==='ram')return text([
    `${k} knocked down ${v}`,
+   `${k} convinced ${v} to lie down first`,
    `${v} misremembered how sharp ${apostrophe(k)} blades were`,
  ],event,'sword');
  if(source==='coreflagration'){
@@ -179,7 +241,7 @@ export function killFeedDeath(event,killerName=null,victimName='someone',{mode=n
  if(source==='abyss')return text([
    `${k} sent ${v} into the abyss`,
    `${v} attained a grounded perspective, courtesy of ${k}`,
-   `And ${v} ran off to kingdom come—don't come back`,
+   `And ${v} ran off to King-don't-come-back`,
  ],event,'abyss');
  if(source==='gauntlet')return {text:`${k} laid ${v} low with a gauntlet`,kind:'sword'};
  if(source==='line_of_conduct')return text([
@@ -187,7 +249,7 @@ export function killFeedDeath(event,killerName=null,victimName='someone',{mode=n
    `${v} was stunned`,
    `${v} had a fork stuck in the wrong place`,
    `${v} displayed shocking conduct`,
-   `${v} believed their armor would insulate them`,
+   ...(event.steeled?[`${v} believed their armor would insulate them`]:[]),
    `${v} couldn't get enough of ${apostrophe(k)} power`,
  ],event,'fire');
  if(source==='sword')return text(mode==='RENOWN_TRIALS'?[
@@ -201,7 +263,37 @@ export function killFeedDeath(event,killerName=null,victimName='someone',{mode=n
    `${v} was defeated by ${apostrophe(k)} not-so-secret weapon`,
    `${k} caused ${v} to lay down arms`,
  ],event,'sword');
+ if(source==='dragoon-rite-of-ascension'||source==='dragoon-rite-exhaust')return text([
+   `${k} sent ${v} up in a ball of flame.`,
+   `${v} became ashes beneath ${apostrophe(k)} ascension.`,
+ ],event,'fire');
+ if(source==='dragoon-all-abort')return {text:`${v} stood too close when ${apostrophe(k)} furnace ruptured`,kind:'fire'};
+ if(source==='dragoon-flight-like-hell')return {text:`${v} stood directly beneath ${apostrophe(k)} inferno`,kind:'fire'};
+ if(source==='dragoon-steam'||source==='dragoon-steam-fire-dot')return {text:`${k} steamed ${v} clear off the field`,kind:'steel'};
+ if(source==='dragoon-leap-slam'||source==='dragoon-leap-ignition')return {text:`${k} dropped DRAG-OON squarely onto ${v}`,kind:'fire'};
+ if(source==='dragoon-landing-slam')return {text:`${k} felled ${v} with DRAG-OON landing shockwave`,kind:'siege'};
+ if(source==='dragoon-landing-crush'||source==='dragoon-undercarriage-crush')return {text:`${k} crushed ${v} beneath DRAG-OON`,kind:'siege'};
+ if(source==='dragoon-raze'||source==='dragoon-raze-dot')return {text:`${v} lingered in ${apostrophe(k)} burning pasture`,kind:'fire'};
+ if(source==='dragoon-camp-fire')return {text:`${v} drew too close to ${apostrophe(k)} campfire`,kind:'fire'};
+ if(source==='dragoon-desolation-spray'||source==='dragoon-flame'||source==='dragoon-flame-dot'||source==='dragoon-radiant-heat'||source==='dragoon-steel-sweep'){
+   return {text:`${k} scorched ${v} with Desolation Spray`,kind:source==='dragoon-steel-sweep'?'steel':'fire'};
+ }
  return {text:`${k} slew ${v}`,kind:'sword'};
+}
+/** Collective DRAG-OON Rite of Ascension epitaph for participating crew. */
+export function dragOonRiteCrewFeed(victims=[],event={}){
+  const names=[...new Set((Array.isArray(victims)?victims:[]).filter(Boolean))];
+  if(!names.length)return null;
+  if(names.length===1){
+    return text([
+      `${names[0]} attended his final conflagregation.`,
+      `${names[0]} went up in a ball of flame.`,
+    ],event,'fire');
+  }
+  const joined=names.length===2
+    ?`${names[0]} and ${names[1]}`
+    :`${names.slice(0,-1).join(', ')}, and ${names.at(-1)}`;
+  return {text:`${joined} attended their last conflagregation.`,kind:'fire'};
 }
 /** Terminal impact reports names once: individual death events still own all
  * scores, respawns, kill effects and voice work, but do not duplicate the feed. */
@@ -209,6 +301,15 @@ export function terminalAscensionFeed(pilotName,victims=[]){
  const names=[...new Set(victims.filter(Boolean))];
  return {text:names.length?`${pilotName} Ascended with ${names.join(', ')}`:
    `${pilotName} Ascended`,kind:'fire'};
+}
+// A shared-HP-damage group joke should never erase a distinctive, proven
+// lethal cause or a more specific tactical mistake. Basic combat finishes
+// can still share a group epitaph when two actual attackers contributed.
+export function allowsSharedHeroEpitaph(event) {
+  const ordinary=['sword','fireball','burn','frostfire','gale','gauntlet','ram'];
+  return ordinary.includes(event?.source)&&!event?.killContext&&
+    !event?.abandonedCaptureCircle&&!event?.guardWouldSave&&!event?.extremeOverkill&&
+    !(event?.sameKillerDeaths>=2)&&elementalConvergenceCount(event)<2;
 }
 // Real grouped casualties, collected by the client from authoritative death
 // events with the same credited killer within the same brief impact window.

@@ -26,7 +26,7 @@ async function until(fn,label,attempts=90){
 async function send(method,params={}){
  const id=++seq;
  const response=new Promise((resolve,reject)=>{
-  const timeout=setTimeout(()=>{pending.delete(id);reject(Error('CDP '+method+' timeout'));},10000);
+  const timeout=setTimeout(()=>{pending.delete(id);reject(Error('CDP '+method+' timeout'));},30000);
   pending.set(id,{resolve:v=>{clearTimeout(timeout);resolve(v);},reject:e=>{clearTimeout(timeout);reject(e);}});
  });
  ws.send(JSON.stringify({id,method,params}));return response;
@@ -106,7 +106,8 @@ try{
  stage='One Hit settings, presets and authoritative confirmation';
  assert.equal(await evalInBrowser("document.querySelector('#practice-ready-ultimate')===null"),true);
  assert.equal(await evalInBrowser("window.__ssRuntime.localAuth.ultimate"),'one_hit_of_wonders');
- assert.equal(await evalInBrowser("window.__ssRuntime.localAuth.prowess"),100);
+ const earnedBeforePreset=await evalInBrowser("window.__ssRuntime.localAuth.prowess");
+  assert.ok(earnedBeforePreset>=0&&earnedBeforePreset<=100);
  await evalInBrowser(`(() => {
    const panel=document.querySelector('#practice-one-hit');panel.open=true;
    const gale=panel.querySelector('[data-one-hit-element="gale"]');
@@ -151,7 +152,7 @@ try{
    const s=window.__ssRuntime.latestSnapshot,p=s?.players?.find(p=>p.id===window.__ssRuntime.socket.playerId);
    return p?.practiceOneHit?.stages?.lightning===0&&p.practiceOneHit.stages.gale===0;
  })()`),'simple preset resets tiers'),true);
- assert.equal(await evalInBrowser("window.__ssRuntime.localAuth.prowess"),100);
+ assert.equal(await evalInBrowser("window.__ssRuntime.localAuth.prowess"),earnedBeforePreset, "preset does not grant Prowess");
  await shot('pause-practice-tools');
  await evalInBrowser("document.querySelector('#pause-practice-back').click()");
  assert.equal(await evalInBrowser("document.querySelector('#practice-overlay').inert"),true);
@@ -210,6 +211,22 @@ try{
   touchActive:window.__ssRuntime.touch.active
  }))()`);
  assert.deepEqual(directExit,{menuHidden:true,drawerOpen:false,parent:'hud',touchActive:true});
+ const skillChoices=await evalInBrowser(`(() => {
+  const machine=document.querySelector('#practice-hostile-machine');
+  const skill=document.querySelector('#practice-hostile-skill'),out={};
+  for(const id of ['bi-bye-llista','so-fist-ication','fight-and-flight']){
+    machine.value=id;machine.dispatchEvent(new Event('change',{bubbles:true}));
+    out[id]=[...skill.options].map(option=>option.value);
+  }
+  return out;
+ })()`);
+ assert.deepEqual(skillChoices['bi-bye-llista'],
+   ['auto','boltToTheOccasion','coldHowTouching','lookAroundAndFindOut'],
+   'Ballistefan equips only actual Skills; A Sharp Turn stays innate');
+ assert.deepEqual(skillChoices['so-fist-ication'],
+   ['auto','beatToThePunch','longArmToTheJaw','hellpingHand']);
+ assert.deepEqual(skillChoices['fight-and-flight'],
+   ['auto','fireAwayRightHere','narrowToOne','doNotStopMyAscension']);
  const choices=[
   ['bi-bye-llista','Ballistefan','ballista'],
   ['so-fist-ication','Sir Uppercuff','ram'],

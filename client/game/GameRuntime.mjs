@@ -6,19 +6,26 @@ import { structureDefinitions, structureWorld } from '../../shared/sim/structure
 import {withRestlessLadders,constrainRestlessCarry} from '../../shared/sim/restlessDayMode.mjs';
 import { StructureRenderer } from '../worlds/StructureRenderer.mjs';
 import { EdgeBoundaryRenderer } from '../worlds/EdgeBoundaryRenderer.mjs';
+import { MachineFleetRenderer } from '../worlds/MachineFleetRenderer.mjs';
 import { edgePresentedRadius } from '../../shared/src/edgeBoundary.mjs';
 import {FightFlightRenderer} from '../worlds/FightFlightRenderer.mjs';
+import {ValkyrieKnightAuras} from '../worlds/valkyrieFireVisual.mjs';
 import {FlightCameraMotion} from './FlightCameraMotion.mjs';
 import {FlightDashPresentation,flightDashChasePose} from './flightDashPresentation.mjs';
-import {stableFlightCockpitEye,finiteFlightLook} from './flightCameraSafety.mjs';
+import {stableFlightCockpitEye,flightReticleOrigin,finiteFlightLook} from './flightCameraSafety.mjs';
 import {FLIGHT_REPEATER,flightMuzzle,flightDirection} from '../../shared/src/flightRepeaterAim.mjs';
 import {SoFisticationRenderer} from '../worlds/SoFisticationRenderer.mjs';
 import {BiByeMotion} from '../worlds/biByeMotion.mjs';
 import {SoFistSound} from './sound/SoFistSound.mjs';
 import {FlightSound} from './sound/FlightSound.mjs';
+import {DragOonSound} from './sound/DragOonSound.mjs';
+import {DragOonFieldEffects} from './DragOonFieldEffects.mjs';
 import {soFistFrame,SO_FIST_STATION} from '../../shared/sim/soFistGeometry.mjs';
 import { playerMovementWorld } from '../../shared/sim/playerMovementWorld.mjs';
 import {ramCameraFollow,ramCameraOrbit,ramSightPoint} from './ramCamera.mjs';
+import { dragOonCameraTarget } from './dragOonCamera.mjs';
+import { dragOonPassengerStationPose } from '../../shared/sim/dragOonGeometry.mjs';
+import { DRAG_OON_VERIFIED_SEAT_OFFSETS } from './dragOonCrewPoses.mjs';
 import {soFistOperator} from '../../shared/sim/soFistication.mjs';
 import { gestureMachines } from './spellbladeGestures.mjs';
 import { boxWorld } from '../../shared/src/orientedBox.mjs';
@@ -31,6 +38,7 @@ import { combatActionPolicy, combatBlocksSprint } from '../../shared/src/combatA
 import { heldActions } from '../../shared/src/heldActions.mjs';
 import * as THREE from 'three';
 import { OneHitLiveEffects } from './OneHitLiveEffects.mjs';
+import { windbladeImpactKick } from './disasterWavePresentation.mjs';
 import { getWorld } from '../../shared/worlds/registry.mjs';
 import { greenerPasturesWithBridgeRetries } from '../../shared/worlds/greenerPastures.mjs';
 import { bastionBreachForObjective } from '../../shared/worlds/bastionBreach.mjs';
@@ -43,7 +51,8 @@ import { shouldPredictSeparation, separationTickKey } from './separationCadence.
 import { segmentAabbHit, surfaceHeightAt } from '../../shared/src/collision.mjs';
 import { InputController } from './InputController.mjs';
 import { siegeSteelRepairPoint } from './siegeSteelRepairPoint.mjs';
-import {killFeedDeath,terminalAscensionFeed,vortexStreakFeed,graveTimeFeed,groupCheatingFeed,groupHeroFeed} from './killFeedText.mjs';
+import {killFeedDeath,dragOonRiteCrewFeed,terminalAscensionFeed,vortexStreakFeed,graveTimeFeed,groupCheatingFeed,groupHeroFeed,allowsSharedHeroEpitaph} from './killFeedText.mjs';
+import {killFeedAppearance} from './killFeedColor.mjs';
 import { sendMovementInput } from './movementInput.mjs';
 import { recordPredictedPose, predictedPoseAt } from './predictedPoseHistory.mjs';
 import { advancePredictedMovement, galeLiftPrediction } from './predictMovement.mjs';
@@ -64,10 +73,11 @@ import { blowDirection, cutTravel, glancing, hitKick, hitstopSeconds, impactPoin
 import {
   blockRecipe, burnLickRecipe, castRecipe, dashRecipe, fireballImpactRecipe, frostImpactRecipe, guardBreakRecipe, hurtRecipe, killRecipe,
   deniedRecipe, galeReleaseRecipe, preciseRecipe, softStrikeRecipe, strikeSurface, woodThunkRecipe, gauntletHitRecipe, gauntletSwingRecipe, parryRecipe, spatialize, steelCallRecipe, steelClangRecipe, steelRamRecipe, steelTickRecipe,
-  swingRecipe, swordHitRecipe, wallClangRecipe, conductShockRecipe, attackWindupRecipe, riposteHitRecipe, riposteDriveRecipe, whirlTurnRecipe,
+  swingRecipe, swordHitRecipe, wallClangRecipe, conductShockRecipe, attackWindupRecipe, riposteHitRecipe,
   groundSlamRecipe, ruptureRunRecipe, swordDrawRecipe, palmRevealRecipe, sunderRingRecipe, staggerBreakRecipe, staggerStrainRecipe, sunderDongRecipe, sunderDropRecipe, sunderForceRecipe,
   ultimateFizzleRecipe, ultimateReadyRecipe,
   emberImpactRecipe, emberRecipe, vortexCatchRecipe, vortexCutRecipe, vortexEndRecipe, vortexIgniteRecipe, vortexScrapeRecipe, vortexStarRecipe, vortexWhooshRecipe,
+  whirlSpinRecipe, riposteTwinkleRecipe, riposteThrustRecipe, rigidRiposteParryRecipe,
 } from './sound/soundRecipes.mjs';
 import { bellTollRecipe, gateRecipe, warDrumRecipe } from './sound/atmosphereRecipes.mjs';
 import { DisasterSoundscape } from './sound/DisasterSoundscape.mjs';
@@ -85,7 +95,8 @@ import { steelStrength } from '../../shared/src/steel.mjs';
 import { STEEL_RAM, chargeTarget, ramContact, ramStrength } from '../../shared/src/steelRam.mjs';
 import { STEEL_RIPPLE } from './steelSheen.mjs';
 import { chillScale, spellFor } from '../../shared/src/spells.mjs';
-import { UltimateLines, cryMoment, gauntletMoment, hearingFor, voicePlacement, voiceRate } from './sound/voiceRules.mjs';
+import { UltimateLines, VOICE_LINES, cryMoment, gauntletMoment, hearingFor, isLaughingEntry, voicePlacement, voiceRate } from './sound/voiceRules.mjs';
+import { lightningArrivalGag, whiteFlagDefeat } from './spellbladeAnimationPlan.mjs';
 import { MOMENTS, PROJECTILES, VoiceMoments, deathPose } from './sound/voiceMoments.mjs';
 import { VoiceScenes, eventDeterministicRoll } from './sound/voiceScenes.mjs';
 import { VoiceWatch } from './sound/voiceWatch.mjs';
@@ -112,13 +123,14 @@ import { CourtOfMeritRenderer, COURT_OF_MERIT_LIGHTING } from '../worlds/CourtOf
 import {
   canPresentLocalAction,
   handsTaken,
+  isDragOonCrew,
   localWeaponReleaseForEvent,
   localWeaponReleaseForSnapshot,
 } from './localActionPresentation.mjs';
 import { VIEW_LAYER, everywhere } from './viewLayers.mjs';
 import { LocalBladeSweep } from './localBladeSweep.mjs';
 import { BladeHeatmapDebug } from './BladeHeatmapDebug.mjs';
-import { aimVector, chaseAim, chaseCamera, chaseLimit, chaseWanted, reticleDistance, stepChase } from './vortexCamera.mjs';
+import { aimVector, chaseAim, chaseCamera, chaseLimit, chaseWanted, reticleDistance, stepChase, whirlCameraWanted } from './vortexCamera.mjs';
 import { disasterCameraWanted, disasterHolding, disasterTeleportAiming, stepDisasterReveal } from './oneHitCamera.mjs';
 import { planOneHitTeleport } from '../../shared/src/oneHitTrajectory.mjs';
 import { ONE_HIT_RULES } from '../../shared/src/oneHitOfWondersRules.mjs';
@@ -197,7 +209,7 @@ export class GameRuntime {
       listener:()=>this.localState?.position??this.localAuth?.position??null,
       playerPosition:id=>this.#bodyPosition(id),
     });
-    this.siegeSound = new BiByeSound(sound);this.ramSound=new SoFistSound(sound);this.flightSound=new FlightSound(sound);
+    this.siegeSound = new BiByeSound(sound);this.ramSound=new SoFistSound(sound);this.flightSound=new FlightSound(sound);this.dragOonSound=new DragOonSound(sound);
     this.flightDashPresentation=new FlightDashPresentation();
     this.voice = voice;
     // the score (for its stingers: my Spells & Chivalry taken up)
@@ -234,11 +246,14 @@ export class GameRuntime {
     this.edgeRenderer = new EdgeBoundaryRenderer(this.scene);
     this.ramRenderer=new SoFisticationRenderer(this.scene);this.ramMotion=new BiByeMotion();
     this.flightRenderer=new FightFlightRenderer(this.scene);
+    this.valkyrieAuras=new ValkyrieKnightAuras(this.scene);
+    this.fleetRenderer = new MachineFleetRenderer(this.scene);
     this.scene.background = new THREE.Color(SCENE_PRESENTATION.background);
     this.scene.fog = new THREE.FogExp2(SCENE_PRESENTATION.fogColor, SCENE_PRESENTATION.fogDensity);
     const view = this.#viewSize();
     this.camera = new THREE.PerspectiveCamera(78, view.width / view.height, 0.05, 180);
     this.scene.add(this.camera);
+    this.dragOonEffects = new DragOonFieldEffects(this.scene, this.camera);
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: true });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, this.view.pixelRatioCap));
     this.renderer.setSize(view.width, view.height);
@@ -284,7 +299,11 @@ export class GameRuntime {
     // another knight's Blazing Vortex: the star's ting as it is lit, and the beat of the blade, once a turn
     this.remotePlayers.onVortexSpark = (id) => this.#play(vortexStarRecipe(), this.#bodyPosition(id), 0.7);
     this.remotePlayers.onVortexTurn = (id, rate) => this.#play(vortexWhooshRecipe(Math.random, { rate }), this.#bodyPosition(id), 0.6);
-    this.remotePlayers.onWhirlTurn = (id, turn) => this.#play(whirlTurnRecipe(Math.random, { turn }), this.#bodyPosition(id), 0.65);
+    this.remotePlayers.onWhirlTurn = (id, revolution) => {
+      if (revolution === 0) return; // The technique-start event is the first turn's cue.
+      const gale = this.latestSnapshot?.players?.find(player => player.id === id)?.spell === 'gale';
+      this.#play(whirlSpinRecipe(Math.random, { revolution, gale }), this.#bodyPosition(id), 0.65);
+    };
     // the moments he has a line for, remembered a little while (voiceMoments.mjs)
     this.moments = new VoiceMoments();
     // and his longer scenes, each part said when the game has earned it (voiceScenes.mjs)
@@ -521,13 +540,22 @@ export class GameRuntime {
       // Z and the existing upper-right touch VIEW control also work on foot.
       // Never commandeer machine optics or inspection's free camera.
       if(action==='siegeView'&&pressed&&this.localAuth?.alive&&!this.inspectionFree&&
-        !this.localAuth.operatingBallistaId&&!this.localAuth.operatingRamId&&!this.localAuth.operatingFightFlightId){
+        !this.localAuth.operatingBallistaId&&!this.localAuth.operatingRamId&&!this.localAuth.operatingFightFlightId&&!this.localAuth.operatingDragOonId&&!this.localAuth.aboardDragOonId){
         this.onFootThirdPerson=!this.onFootThirdPerson;
         this.hud.flashText(this.onFootThirdPerson?'THIRD PERSON':'FIRST PERSON','',650);
         return;
       }
-      if (['siegeView','siegeZoom'].includes(action) && pressed && this.localAuth?.alive && (this.localAuth?.operatingBallistaId||this.localAuth?.operatingRamId||this.localAuth?.operatingFightFlightId)) {
-        if(this.localAuth?.operatingRamId||this.localAuth?.operatingFightFlightId){if(action==='siegeView')this.siegeView=this.siegeView==='third'?'sight':'third';return;}
+      if (['siegeView','siegeZoom'].includes(action) && pressed && this.localAuth?.alive && (this.localAuth?.operatingBallistaId||this.localAuth?.operatingRamId||this.localAuth?.operatingFightFlightId||this.localAuth?.operatingDragOonId||this.localAuth?.aboardDragOonId)) {
+        if (this.localAuth?.operatingDragOonId) {
+          if (action === 'siegeView') {
+            this.siegeView = this.siegeView === 'third' ? 'sight'
+              : this.siegeView === 'sight' ? 'cockpit' : 'third';
+            const label = this.siegeView === 'sight' ? 'GUNNER VIEW' : this.siegeView === 'cockpit' ? 'COCKPIT VIEW' : 'THIRD PERSON';
+            this.hud.flashText?.(label, '', 650);
+          }
+          return;
+        }
+        if(this.localAuth?.operatingRamId||this.localAuth?.operatingFightFlightId||this.localAuth?.aboardDragOonId){if(action==='siegeView')this.siegeView=this.siegeView==='third'?'sight':'third';return;}
         const next=biByeViewAction({view:this.siegeView,returnView:this.siegeReturnView},action==='siegeZoom'?'zoom':'tap');
         this.siegeView=next.view;this.siegeReturnView=next.returnView;
       }
@@ -543,7 +571,7 @@ export class GameRuntime {
     this.pressedAt = { attack: -Infinity, guard: -Infinity };
     this.input.onAttackLocal = (held) => {
       if (this.trialControlsLocked) { this.weapon.setAttack(false); return; }
-      if (this.localAuth?.operatingBallistaId || this.localAuth?.operatingRamId) {
+      if (this.localAuth?.operatingBallistaId || this.localAuth?.operatingRamId || isDragOonCrew(this.localAuth)) {
         return;
       }
       if (held) this.pressedAt.attack = this.socket.serverNow();
@@ -557,7 +585,7 @@ export class GameRuntime {
     };
     this.input.onGuardLocal = (held) => {
       if (this.trialControlsLocked) { this.weapon.setGuard(false); return; }
-      if (this.localAuth?.operatingBallistaId || this.localAuth?.operatingRamId || (held && this.localAuth?.operatingFightFlightId && !this.latestSnapshot?.fightFlight?.grounded && !combatActionPolicy(this.localAuth, this.socket.serverNow()).concurrent)) return;
+      if (this.localAuth?.operatingBallistaId || this.localAuth?.operatingRamId || isDragOonCrew(this.localAuth) || (held && this.localAuth?.operatingFightFlightId && !this.latestSnapshot?.fightFlight?.grounded && !combatActionPolicy(this.localAuth, this.socket.serverNow()).concurrent)) return;
       if (held) this.pressedAt.guard = this.socket.serverNow();
       if (this.socket.inspectionFrozen) return;
       if (!held) {
@@ -571,10 +599,11 @@ export class GameRuntime {
     this.input.onCastLocal = (metadata = {}) => {
       if (this.trialControlsLocked) return;
       const intendedSpell = metadata.spell ?? this.localAuth?.spell;
-      const mounted = Boolean(this.localAuth?.operatingBallistaId||this.localAuth?.operatingRamId||this.localAuth?.operatingFightFlightId);
-      // Preserve mounted casting restrictions. Only legitimate personal Steel
-      // gets its existing clench/ring prediction while aboard a siege machine.
+      const mounted = Boolean(this.localAuth?.operatingBallistaId||this.localAuth?.operatingRamId||this.localAuth?.operatingFightFlightId||this.localAuth?.operatingDragOonId);
+      const paxDrag = this.localAuth?.aboardDragOonId ? (this.latestSnapshot?.machines?.find(m => m?.id === this.localAuth.aboardDragOonId) || this.latestSnapshot?.dragOon) : null;
+      // Preserve mounted casting restrictions. Passengers in DRAG-OON cast freely unless hatches are sealed.
       if (mounted && intendedSpell!=='steel') return;
+      if (paxDrag?.campFire?.sealed && intendedSpell!=='steel') return;
       if (this.socket.inspectionFrozen) return;
       const now = this.socket.serverNow();
       const practice = this.#inPractice();
@@ -662,6 +691,7 @@ export class GameRuntime {
     // the meter full: a restrained note, once
     this.input.onPreparedSelector = (view) => this.hud.setPreparedSelector?.(view);
     this.hud.onUltimateReady = () => this.#play(ultimateReadyRecipe(), null, 0.9);
+    this.hud.onSiegeMachineChosen = machine => this.socket.send({ type: 'siegeBladesChoose', machine });
     this.input.onDashLocal = (dir) => {
       if (this.trialControlsLocked) return;
       if ((this.localAuth?.operatingBallistaId||this.localAuth?.operatingRamId||this.localAuth?.operatingFightFlightId)) return;
@@ -1340,6 +1370,7 @@ export class GameRuntime {
       }
       this.effects?.setDensity(this.view.particles ?? 1);
       this.oneHitEffects?.setDensity(Math.min(this.view.particles??1,this.touch ? .65 : 1));
+      this.dragOonEffects?.setDensity(Math.min(this.view.particles??1,this.touch ? .65 : 1));
       this.disasterSound?.setDensity(Math.min(this.view.particles??1,this.touch ? .65 : 1));
       this.#shadowDetail();
     }
@@ -1352,6 +1383,10 @@ export class GameRuntime {
     }
   }
 
+  setDragOonDebugHitVolumes(enabled) {
+    this.dragOonEffects?.setDebugHitVolumes?.(enabled);
+  }
+
   // phones and tablets: on-screen controls replace the mouse and keyboard
   enableTouch() {
     if (this.touch) return;
@@ -1362,6 +1397,7 @@ export class GameRuntime {
     this.touch.setGauntletButton(this.touchGauntlet);
     this.input.touch = this.touch;
     this.oneHitEffects?.setDensity(Math.min(this.view.particles??1,.65));
+    this.dragOonEffects?.setDensity(Math.min(this.view.particles??1,.65));
     this.disasterSound?.setDensity(Math.min(this.view.particles??1,.65));
     this.touch.setActive(this.input.touchFocus);
     this.syncInspection();
@@ -1388,7 +1424,7 @@ export class GameRuntime {
     // its full-screen preview and modal suppression over the next menu.
     if(wasPlaying&&!this.playing&&this.touchLayoutEditor?.active)
       this.touchLayoutEditor.close({resumeArena:false});
-    if (!this.playing) {this.localGale=null;this.localGaleWind=null;this.chase=0;this.chaseOut=0;this.chaseAim=null;this.#applyWeaponRelease({ attack: true, guard: true });this.siegeSound.stop();this.ramSound.stop();this.flightSound.stop();this.flightDashPresentation.reset();}
+    if (!this.playing) {this.localGale=null;this.localGaleWind=null;this.chase=0;this.chaseOut=0;this.chaseAim=null;this.#applyWeaponRelease({ attack: true, guard: true });this.siegeSound.stop();this.ramSound.stop();this.flightSound.stop();this.dragOonSound.stop();this.flightDashPresentation.reset();}
     if (!this.playing && !preservePointerLock) this.input.releaseFocus();
     this.syncInspection();
   }
@@ -1418,6 +1454,18 @@ export class GameRuntime {
       this.clearBlend=0;this.input.aimGain=1;
     }
     if(snapshot.roomCode===this.latestSnapshot?.roomCode&&(snapshot.soFistRevision??0)<(this.latestSnapshot?.soFistRevision??0))return;
+    const picking = snapshot.mode === 'SIEGE_BLADES' && snapshot.roomState === 'PLAYING' &&
+      Number.isFinite(snapshot.siegeBlades?.selectionEndsAt);
+    if (picking && !this.siegeSelectionOpen) {
+      // Let the player use actual buttons instead of leaving the mouse in
+      // pointer lock. Clear any carried attack/flight keys at this boundary.
+      this.releasePointer();
+      this.input.releaseInputs();
+      this.weapon.setAttack(false);
+      this.weapon.setGuard(false);
+      this.weapon.cancelCast();
+    }
+    this.siegeSelectionOpen = picking;
     this.latestSnapshot = snapshot;
     this.world?.setRestlessDayState?.(snapshot.modeState,snapshot);
     if (this.socket.inspectionAvailable) {
@@ -1431,7 +1479,7 @@ export class GameRuntime {
     this.remotePlayers.pushSnapshot(snapshot, this.presentationNow());
     this.effects.syncProjectiles(snapshot.projectiles ?? []);
     const auth = snapshot.players.find((p) => p.id === this.playerId);
-    const wasMounted = Boolean(this.localAuth?.operatingBallistaId||this.localAuth?.operatingRamId||this.localAuth?.operatingFightFlightId);
+    const wasMounted = Boolean(this.localAuth?.operatingBallistaId||this.localAuth?.operatingRamId||this.localAuth?.operatingFightFlightId||this.localAuth?.operatingDragOonId||this.localAuth?.aboardDragOonId);
     const previousFlightId=this.localAuth?.operatingFightFlightId??null;
     const currentFlightId=auth?.alive?auth.operatingFightFlightId??null:null;
     if(previousFlightId!==currentFlightId){
@@ -1459,13 +1507,32 @@ export class GameRuntime {
     // over to the server's if it counted the chain otherwise)
     if (auth?.attackActive) this.weapon.adoptVariant(auth.attackVariant ?? 0, auth.attackStartedAt, this.weapon.now() - this.socket.serverNow());
     this.input.oneHitWaveId=auth?.alive&&!auth.operatingFightFlightId&&!auth.operatingRamId&&
-      !auth.operatingBallistaId&&!auth.restlessCarrying ? auth.oneHitWaveId??null : null;
+      !auth.operatingBallistaId&&!auth.operatingDragOonId&&!auth.aboardDragOonId&&!auth.restlessCarrying ? auth.oneHitWaveId??null : null;
     this.input.oneHitAimUntil=auth?.alive&&auth.ultimateState?.id==='one_hit_of_wonders'&&
       auth.ultimateState.phase==='active' ? auth.ultimateState.oneHit?.aimUntil??null : null;
     this.input.mountedRam=Boolean(auth?.alive&&auth.operatingRamId);
     this.input.mountedFlight=Boolean(auth?.alive&&auth.operatingFightFlightId);
     this.input.mountedBallista=Boolean(auth?.alive&&auth.operatingBallistaId);
+    const dragState = (this.localAuth?.operatingDragOonId || this.localAuth?.aboardDragOonId)
+      ? (snapshot.machines?.find(m => m?.id === (this.localAuth.operatingDragOonId || this.localAuth.aboardDragOonId)) || snapshot.dragOon)
+      : null;
+    this.input.mountedDragOon=Boolean(auth?.alive&&auth.operatingDragOonId);
+    this.input.aboardDragOon=Boolean(auth?.alive&&auth.aboardDragOonId);
+    this.input.dragOonRiteActive=Boolean(dragState?.rite?.active);
+    this.input.dragOonRiteEligible=Boolean(dragState?.riteStatus?.eligible);
+    this.input.dragOonRiteCommitted=Boolean(dragState?.riteCommitments?.[auth?.id]);
     this.input.ballistaSkillPhase=this.input.mountedBallista?(snapshot.bibyeBallista?.skill?.phase??'idle'):'idle';
+    if((auth?.operatingDragOonId||auth?.aboardDragOonId)&&!wasMounted){
+      // DRAG-OON defaults strictly to third-person perspective
+      this.siegeView='third';
+      this.siegeCamera={position:this.camera.position.clone(),quaternion:this.camera.quaternion.clone()};
+      this.input.releaseInputs();this.weapon.setAttack(false);this.weapon.setGuard(false);
+      const dm=snapshot.machines?.find(m=>m?.id===(auth.operatingDragOonId||auth.aboardDragOonId))||snapshot.dragOon;
+      const heading=dm?.heading;
+      const stOffset = auth.aboardDragOonId ? (([75, -75, 115, -115][auth.dragOonStation ?? 0] ?? 75) * Math.PI / 180) : 0;
+      this.input.yaw=Number.isFinite(heading)?(heading+stOffset):(Number.isFinite(auth.yaw)?auth.yaw:(Number.isFinite(this.input.yaw)?this.input.yaw:0));
+      this.input.pitch=auth.aboardDragOonId ? -0.18 : 0;
+    }
     if(auth?.operatingFightFlightId&&!wasMounted){
       this.siegeView='sight';this.siegeCamera={position:this.camera.position.clone(),quaternion:this.camera.quaternion.clone()};
       this.input.releaseInputs();this.weapon.setAttack(false);this.weapon.setGuard(false);
@@ -1498,7 +1565,7 @@ export class GameRuntime {
       if (Number.isFinite(yaw)) this.input.yaw = yaw;
       if (Number.isFinite(pitch)) this.input.pitch = pitch;
     }
-    if (wasMounted && (!auth?.alive || !auth?.operatingBallistaId && !auth?.operatingRamId && !auth?.operatingFightFlightId)) {
+    if (wasMounted && (!auth?.alive || !auth?.operatingBallistaId && !auth?.operatingRamId && !auth?.operatingFightFlightId && !auth?.operatingDragOonId && !auth?.aboardDragOonId)) {
       this.flightDashPresentation.reset();
       this.siegeView='third';this.siegeReturnView=undefined;
       this.input.releaseInputs();
@@ -1527,7 +1594,7 @@ export class GameRuntime {
       this.input.yaw = auth.yaw;
       this.input.pitch = auth.pitch;
     } else {
-      if (auth.operatingBallistaId||auth.operatingRamId||auth.operatingFightFlightId) {
+      if (auth.operatingBallistaId||auth.operatingRamId||auth.operatingFightFlightId||auth.operatingDragOonId||auth.aboardDragOonId) {
         this.predictionHistory=[];
         this.predictionError = 0;
         this.localState.position = { ...auth.position };
@@ -1574,15 +1641,14 @@ export class GameRuntime {
       const rammedAt = this.localRam?.at;
       this.localState.dashUntil = Number.isFinite(rammedAt) && dashUntil > rammedAt && dashUntil - rammedAt < MOVEMENT.dashDuration + 0.3 ? rammedAt : dashUntil;
     }
-    const released = localWeaponReleaseForSnapshot(auth, this.socket.serverNow());
-    this.#applyWeaponRelease(released);
-    if (released?.attack && released?.guard) this.weapon.cancelCast();
+    this.#applyWeaponRelease(localWeaponReleaseForSnapshot(auth, this.socket.serverNow()));
     // Guard follows authority, including its single automatic raise and later interruptions.
-    const concurrent = combatActionPolicy(auth, this.socket.serverNow()).concurrent && auth.alive;
+    const dragOonCrew = isDragOonCrew(auth);
+    const concurrent = !dragOonCrew && combatActionPolicy(auth, this.socket.serverNow()).concurrent && auth.alive;
     if (concurrent && (auth.staggerUntil ?? 0) <= this.socket.serverNow()) {
       this.weapon.setGuard(Boolean(auth.guarding) && auth.guardStamina > 0);
       if (this.input.attackHeld) this.weapon.setAttack(true);
-    } else if (this.wasConcurrent && !concurrent) {
+    } else if (this.wasConcurrent && !concurrent && !dragOonCrew) {
       // the ultimate over, its automatic raise goes with it: my guard is whatever my own hand is doing
       this.weapon.setGuard(this.input.guardHeld && auth.alive && auth.guardStamina > 0);
     }
@@ -1624,11 +1690,13 @@ export class GameRuntime {
         this.hud.flashText('SHOCKED BY YOUR OWN BLOW','sunder',1200);
       }
       if(event.type==='oneHitCooldownsRestarted'&&event.playerId===this.playerId)this.hud.flashText('SKILLS KNOCKED BACK TO COOLDOWN','sunder',1500);
-      if(event.type==='steelExtended'&&event.playerId===this.playerId)this.hud.flashText('STEEL HOLDS UNTIL ITS COOLDOWN','sunder',1300);
       // All-Natural Disaster impacts and Gale-wave endings use the central
       // layered soundscape, avoiding a duplicate generic fireball/ground boom.
-      if(event.type==='oneHitBacklash')this.#play(conductShockRecipe(Math.random,{discharge:true,share:(event.amount??6)/12}),
-        event.victimId===this.playerId?null:this.#bodyPosition(event.victimId),.9);
+      if(event.type==='oneHitBacklash'){
+        this.#play(conductShockRecipe(Math.random,{discharge:true,share:(event.amount??6)/12}),
+          event.victimId===this.playerId?null:this.#bodyPosition(event.victimId),.9);
+        if(event.victimId)this.#sayMoments(this.moments.reversal(event.victimId,{laughing:this.#voiceWorld().isLaughing(event.victimId)}),event.at);
+      }
       if(event.type==='oneHitConduct')this.#play(conductShockRecipe(Math.random,{share:(event.initial??12)/12}),
         event.playerId===this.playerId?null:this.#bodyPosition(event.playerId),.6);
       if(event.type==='oneHitInfusion' && event.playerId===this.playerId){
@@ -1645,6 +1713,17 @@ export class GameRuntime {
       }
       if(event.type?.startsWith('bibye')&&event.ballistaId&&event.ballistaId!==this.latestSnapshot?.bibyeBallista?.id)continue;
       this.siegeSound.event(event,this.latestSnapshot?.bibyeBallista,this.socket.serverNow());this.ramSound.event(event,this.latestSnapshot?.soFistication,this.socket.serverNow());this.flightSound.event(event,this.latestSnapshot?.fightFlight,this.socket.serverNow());
+      if(event.type?.startsWith('dragOon')){
+        const dState = this.#siegeMachine(event.machineId);
+        const componentPoint = !event.point && event.componentId && event.componentId !== 'hull'
+          ? this.#siegeComponentPosition(event.machineId, event.componentId) : null;
+        this.dragOonSound.event(componentPoint ? { ...event, point: componentPoint } : event,
+          dState, this.#dragOonAudioOptions(true));
+        this.dragOonEffects?.onEvent(event);
+        if (event.type === 'dragOonSteam' && event.machineId) {
+          this.fleetRenderer?.getRenderer(event.machineId)?.onSteam?.(event.at ?? this.socket.serverNow());
+        }
+      }
       // one ballista bolt through a second knight: its knight may stop to admire his work (every observer has these
       // events; one reaction per bolt)
       if(event.type==='bibyeBoltImpact'&&event.hitKind==='player'&&event.landed&&event.ownerId&&event.projectileId){
@@ -1746,8 +1825,8 @@ export class GameRuntime {
         if (op && event.result !== 'guard' && event.result !== 'parry') this.#sayMoment(op, ['flightRotorHit']);
       }
       if(event.type==='fightFlightComponentHit'&&event.point){
-        if(event.component==='braceL'||event.component==='braceR'||event.component==='main')this.effects.splinters?.(event.point);
-        else this.effects.wallClang?.(event.point);
+        if(event.destroyed)this.effects.flightComponentBreak?.(event.point);
+        else this.effects.flightComponentHit?.(event.point);
         if(event.attackerId===this.playerId&&event.destroyed)this.hud.flashText('COMPONENT BROKEN','gold',800);
         const op = this.latestSnapshot?.fightFlight?.operatorId;
         if (op) this.#sayMoment(op, ['apparatusHit']);
@@ -1824,6 +1903,7 @@ export class GameRuntime {
       }
       if(event.type==='fightFlightTerminalCommitted'){
         if(event.trajectory){const at=event.trajectory;this.effects.sparks(at,0xe4a44c,9);}
+        if(event.operatorId)this.#sayMoments(this.moments.flightTerminalCommitted(event.operatorId),event.at);
       }
       if(event.type==='fightFlightTerminalExplosion'&&event.point){
         const radius=Math.max(2,Math.min(13,Number.isFinite(event.radius)?event.radius:8));
@@ -1839,7 +1919,11 @@ export class GameRuntime {
         // The aftershock is distinct from the damaging one-frame blast;
         // ground flame remains a separate host-owned hazard in the snapshot.
         this.flightRenderer.spawnTerminalHalo(event.point,
-          event.at??this.socket.serverNow(),event.fireDuration??7,radius,power);
+          event.at??this.socket.serverNow(),event.fireDuration??7,radius,power,
+          // The host publishes the same absolute expiry as the actual fire
+          // zone; null means there was no ground to catch fire. Do not time
+          // the cloud from animation playback or machine death.
+          event.groundBurnExpiresAt,event.machineId);
         this.#play(fireballImpactRecipe(),event.point,.85+.35*power);
       }
       if (event.type === 'siegeSteelOn') {
@@ -1894,6 +1978,7 @@ export class GameRuntime {
       }
       this.ramRenderer.hit(event);
       this.flightRenderer.hit(event);
+      this.fleetRenderer?.hit(event);
       this.teamVoiceEvents.onEvent(event);
       this.remotePlayers.onEvent(event, this.latestSnapshot);
       const frostFeedback=biByeFrostFeedback(event,this.playerId);
@@ -1912,6 +1997,7 @@ export class GameRuntime {
       this.#applyWeaponRelease(localWeaponReleaseForEvent(event, this.playerId, this.localAuth, event.at ?? this.socket.serverNow()));
 
       const me = this.playerId;
+      if (event.type === 'inDenial') this.#sayMoments(this.moments.inDenial(event), event.at);
       if (event.playerId === me || event.victimId === me) this.weapon.chivalryEvent(event);
       if (event.type === 'spellCast') {
         const spell = spellFor(event.spell);
@@ -1925,7 +2011,7 @@ export class GameRuntime {
         // Fireball's generic fire gathering underneath the crackling current.
         if(spell.id!=='line_of_conduct')
           this.#play(castRecipe(Math.random, { spell: spell.id, release }),
-            event.playerId === me ? null : this.#bodyPosition(event.playerId),
+            event.playerId === me ? null : this.#dragOonCastOrigin(event.playerId) ?? this.#bodyPosition(event.playerId),
             event.playerId === me ? 0.9 : 0.6);
         if (spell.kind === 'cone') {
           // my own lets go when the server's does (and now it surely will); another's is seen gathering in their hand
@@ -1955,6 +2041,11 @@ export class GameRuntime {
         // SORCERY!! now and then; when it keeps quiet, the wildcard may not
         // (or, rarely, a complaint about the thing gathering in his own palm: a spell that flies, not a gust or a ward)
         this.#sayMoment(event.playerId, ['spellCast', !spell.kind && 'projectileGather']);
+        if (!spell.kind) {
+          const casterPos = this.#bodyPosition(event.playerId);
+          const nearFoe = casterPos && (this.latestSnapshot?.players ?? []).find((p) => p.id !== event.playerId && p.alive !== false && p.position && Math.hypot(p.position.x - casterPos.x, p.position.z - casterPos.z) >= 5.5);
+          if (nearFoe) this.#sayMoments(this.moments.disasterRanged(event.playerId), event.at);
+        }
         // (during Spells & Chivalry: sorcery shown)
         this.scenes.chivalryUsed(event.playerId, 'spell');
       }
@@ -1987,6 +2078,7 @@ export class GameRuntime {
         this.scenes.damage(event);
         this.watch.damage(event);
         if (!event.ongoing) this.#sayMoments(this.moments.damage(event, this.#voiceWorld()), event.at);
+        else this.#sayMoments(this.moments.fireHazardDamage(event), event.at);
       }
       // a sword denied by the same foe again and again (their guard, their parry, or simply not being there)
       if ((event.type === 'block' && !event.vortex) || event.type === 'parry') {
@@ -2099,7 +2191,47 @@ export class GameRuntime {
       if (event.type === 'groundStrike') this.scenes.groundSlam(event.playerId, event.at);
       if (event.type === 'groundStrike') {
         this.#play(groundSlamRecipe(), event.playerId === me ? null : event.point, 1);
-        if (event.playerId === me) this.cameraKick = Math.max(this.cameraKick, 0.2);
+        // Terminal Gale ruptures reuse groundStrike for real fissures, but
+        // must not inherit the caster's heavy melee-slam camera jolt.
+        if (event.playerId === me && !event.oneHit?.terminalGale)
+          this.cameraKick = Math.max(this.cameraKick, 0.2);
+      }
+      // Windblade ground detonations give every nearby viewer a small,
+      // distance-fading nudge, never a second full melee-slam camera jolt.
+      if(event.type==='oneHitImpact'&&event.impactId&&event.groundBlast&&
+        (event.tiers?.gale??0)>=2){
+        const p=this.localState?.position??this.localAuth?.position;
+        this.cameraKick=Math.max(this.cameraKick??0,
+          windbladeImpactKick(p,event.groundPoint??event.point));
+      }
+      if(event.type==='oneHitTeleport'&&event.playerId){
+        const p=this.latestSnapshot?.players?.find((k)=>k.id===event.playerId)??(event.playerId===me?this.localAuth:null);
+        const gag=lightningArrivalGag(p,p?.ultimateState??{preparedTiers:event.tiers,commitAt:event.at,teleportHoldAt:event.teleportHoldAt});
+        const dist=event.from&&event.to?Math.hypot(event.to.x-event.from.x,(event.to.y??0)-(event.from.y??0),event.to.z-event.from.z):0;
+        if(gag==='back')this.#sayMoments(this.moments.disasterArrival(event.playerId,{flatBack:true}),event.at);
+        else if(gag==='face')this.#sayMoments(this.moments.disasterArrival(event.playerId,{faceplant:true}),event.at);
+        else if(dist>=8)this.#sayMoments(this.moments.disasterArrival(event.playerId),event.at);
+      }
+      if(event.type==='oneHitImpact'&&event.playerId){
+        if((event.tiers?.fire??0)>=2||(event.tiers?.lightning??0)>=1||(event.tiers?.frost??0)>=1){
+          this.#sayMoments(this.moments.hazardCreated(event.playerId,(event.tiers?.fire??0)>=2?'fire':'field'),event.at);
+        }
+        if((event.tiers?.frost??0)>=2&&(event.struck?.length??0)>0){
+          const anyLiving=(event.struck??[]).some((id)=>this.latestSnapshot?.players?.find((k)=>k.id===id)?.alive!==false);
+          if(anyLiving)this.#sayMoments(this.moments.targetFrozen(event.playerId),event.at);
+        }
+        const caster=this.latestSnapshot?.players?.find((k)=>k.id===event.playerId);
+        if((event.struck?.length??0)===0&&caster&&(caster.health??100)<=45){
+          this.#sayMoments(this.moments.disasterPredicament(event.playerId),event.at);
+        }
+      }
+      if(event.type==='oneHitWave'&&event.playerId){
+        const p=this.latestSnapshot?.players?.find((k)=>k.id===event.playerId);
+        const tiers=p?.ultimateState?.preparedTiers??{};
+        if((tiers.gale??0)>=1&&p?.position){
+          const farFoe=(this.latestSnapshot?.players??[]).find((k)=>k.id!==event.playerId&&k.alive!==false&&k.position&&Math.hypot(k.position.x-p.position.x,k.position.z-p.position.z)>=4.5);
+          if(farFoe)this.#sayMoments(this.moments.disasterRanged(event.playerId),event.at);
+        }
       }
       if (event.type === 'rupture') {
         this.effects.rupture(event.origin, event.fissures, { speed: event.speed, lastsSec: RUPTURE.lastsSec, width: RUPTURE.width, trailWidth: RUPTURE.trailWidth });
@@ -2130,14 +2262,25 @@ export class GameRuntime {
       }
       // a blade snagged on some small furnishing in passing: very rarely, the knight formally surrenders over it
       if (event.type === 'swordWorldImpact' && event.snag) this.#sayMoment(event.playerId, ['bladeSnag']);
+      if (event.type === 'swordTechniqueStarted') {
+        const at = this.#bodyPosition(event.playerId);
+        const mine = event.playerId === me;
+        if (event.id === 'rigid_riposte') {
+          this.#play(riposteTwinkleRecipe(), mine ? null : at, mine ? 1 : 0.85);
+          setTimeout(() => {
+            if (this.playing) this.#play(riposteThrustRecipe(), mine ? null : this.#bodyPosition(event.playerId), mine ? 0.9 : 0.75);
+          }, 220);
+        } else if (event.id === 'whirl_wind') {
+          const player = this.latestSnapshot?.players?.find((p) => p.id === event.playerId);
+          const gale = Boolean(player?.spell === 'gale');
+          const lift = Boolean(player?.swordTechnique?.galeLift || (gale && player?.grounded === false));
+          this.#play(whirlSpinRecipe(Math.random, { revolution: 0, gale }), mine ? null : at, mine ? 1 : 0.85);
+          if (at && lift) this.effects.whirlGaleLift(at, player?.yaw ?? 0);
+          this.#sayMoments(this.moments.whirlStarted(event.playerId), event.at);
+        }
+      }
       if (event.type === 'swordHit') this.#swordHit(event);
       if (event.type === 'swordTechniqueHit') this.#techniqueHit(event);
-      // the Riposte's lunge is heard as its brace lets go (0.22 s in, the contract's activeFrom), landed or not
-      if (event.type === 'swordTechniqueStarted' && event.id === 'rigid_riposte') {
-        const mine = event.playerId === me;
-        const delay = Math.max(0, (event.at ?? 0) + 0.2 - this.socket.serverNow());
-        this.#play(riposteDriveRecipe(), mine ? null : this.#bodyPosition(event.playerId), mine ? 0.9 : 0.7, delay);
-      }
       if (event.type === 'parry' || event.type === 'block' || event.type === 'guardBreak') this.#guardContact(event);
       // a guard just claimed to stop the threat, broken: the claim disproved (voiceScenes.mjs)
       if (event.type === 'guardBreak') this.scenes.guardBroken(event);
@@ -2146,6 +2289,7 @@ export class GameRuntime {
         if (event.attackerId === me && !(event.suppressParryReel ?? combatActionPolicy(this.localAuth, event.at ?? this.socket.serverNow()).suppressParryReel)) {
           this.weapon.parryReel();
         }
+        if (event.attackerId) this.#sayMoments(this.moments.reversal(event.attackerId, { laughing: this.#voiceWorld().isLaughing(event.attackerId) }), event.at);
       }
       if (event.type === 'block') {
         if (event.attackerId === me) this.hud.hit('block');
@@ -2202,9 +2346,13 @@ export class GameRuntime {
           const marker = damageHitMarker(event, me);
           if (marker) this.hud.hit(marker);
           // my numbers only: the blow's weight, rising off the body
-          const victim = this.#bodyPosition(event.victimId);
-          if (victim && event.amount > 0 && event.victimId !== me && this.view.damageNumbers) {
-            this.effects.damageNumber({ x: victim.x, y: victim.y + 1.85, z: victim.z }, event.amount, { heavy: event.amount >= 40 });
+          if (event.amount > 0 && event.victimId !== me && this.view.damageNumbers) {
+            const showNumber = () => {
+              const victim = this.#bodyPosition(event.victimId);
+              if (victim) this.effects.damageNumber({ x: victim.x, y: victim.y + 1.85, z: victim.z }, event.amount, { heavy: event.amount >= 40 });
+            };
+            if (event.source === 'sword') this.remotePlayers.showRiposteBraceCue(event.victimId, event.at, showNumber);
+            else showNumber();
           }
         }
         // (a ram knocks me through my own view itself, harder: #steelRam)
@@ -2234,7 +2382,7 @@ export class GameRuntime {
         const names=(event.victimIds??[]).map(id=>
           everyone.find(p=>p.id===id)?.name??'someone');
         const feed=terminalAscensionFeed(operator?.name??'The pilot',names);
-        this.hud.addFeed(feed.text,feed.kind);
+        this.hud.addFeed(feed.text,'ascension');
       }
       if (event.type === 'death') {
         this.flightVoState?.delete(event.victimId);
@@ -2418,14 +2566,21 @@ export class GameRuntime {
 
   #siegeMachine(machineId) {
     if (!machineId) return null;
+    if (Array.isArray(this.latestSnapshot?.machines)) {
+      const found = this.latestSnapshot.machines.find((m) => m && m.id === machineId);
+      if (found) return found;
+    }
     if (this.latestSnapshot?.fightFlight?.id === machineId) return this.latestSnapshot.fightFlight;
     if (this.latestSnapshot?.bibyeBallista?.id === machineId) return this.latestSnapshot.bibyeBallista;
     if (this.latestSnapshot?.soFistication?.id === machineId) return this.latestSnapshot.soFistication;
+    if (this.latestSnapshot?.dragOon?.id === machineId) return this.latestSnapshot.dragOon;
     return null;
   }
 
   #siegeComponentPosition(machineId, componentId) {
     if (!machineId || !componentId) return null;
+    const fleetPos = this.fleetRenderer?.getComponentWorldPosition(machineId, componentId);
+    if (fleetPos) return fleetPos;
     if (this.flightRenderer?.state?.id === machineId) {
       const pos = this.flightRenderer.getComponentWorldPosition(componentId);
       if (pos) return pos;
@@ -2440,6 +2595,28 @@ export class GameRuntime {
       if (pos) return pos;
     }
     return null;
+  }
+
+  #dragOonAudioOptions(event = false) {
+    const auth = this.localAuth;
+    return {
+      active: this.playing && !this.socket.inspectionFrozen && (event || this.input.enabled),
+      listener: this.localState?.position ?? auth?.position,
+      yaw: this.input.yaw,
+      now: this.socket.serverNow(),
+      room: this.latestSnapshot?.roomCode,
+      world: this.activeWorld,
+      razeFields: this.latestSnapshot?.dragOonRazeFields,
+      aboardId: auth?.operatingDragOonId ?? auth?.aboardDragOonId,
+      compact: Boolean(this.input.touchFocus),
+    };
+  }
+
+  #dragOonCastOrigin(id) {
+    const player = this.latestSnapshot?.players?.find(p => p.id === id);
+    if (!player?.aboardDragOonId || !Number.isInteger(player.dragOonStation)) return null;
+    const m = this.#siegeMachine(player.aboardDragOonId);
+    return m ? dragOonPassengerStationPose(m, player.dragOonStation, 'aperture') : null;
   }
 
   // where a Spellblade is drawn right now (me: my predicted body; others: their interpolated body)
@@ -2469,7 +2646,7 @@ export class GameRuntime {
   // a Spellblade speaks: mine from inside my own helm, others from where they stand, each with their own pitch.
   // Returns whether anything was said.
   // (ultimate: a line said of an ultimate he is using: only the first said in each activation is said at all)
-  #say(line, playerId, { chanceScale = 1, delay = 0, force = false, cry = false, earned = false, opening = false, part = null, ultimate = false, rand = null } = {}) {
+  #say(line, playerId, { chanceScale = 1, delay = 0, force = false, cry = false, earned = false, opening = false, part = null, ultimate = false, rand = null, disruptedSpeaker = null, highPriority = false } = {}) {
     if (!this.voice || !playerId) return false;
     // (his ultimate's one line for this activation, in turn: none other of it; that one, whatever its odds)
     if (ultimate) {
@@ -2477,28 +2654,34 @@ export class GameRuntime {
       if (verdict === 'no') return false;
       if (verdict === 'force') force = true;
     }
-    const said = this.#speak(line, playerId, { chanceScale, delay, force, cry, earned, opening, part, rand });
+    const said = this.#speak(line, playerId, { chanceScale, delay, force, cry, earned, opening, part, rand, disruptedSpeaker, highPriority });
     if (said && ultimate) this.ultimateLines.said(playerId);
     return said;
   }
 
-  #speak(line, playerId, { chanceScale, delay, force, cry, earned, opening, part, rand }) {
-    if (playerId === this.playerId) return this.voice.say(line, { speaker: playerId, source: this.#bodyPosition(playerId), gain: 0.8, chanceScale, delay, close: true, force, cry, earned, opening, part, rand });
-    const body = this.#bodyPosition(playerId);
-    const snapshotPlayer = this.latestSnapshot?.players.find((p) => p.id === playerId);
-    if (!body || (snapshotPlayer?.actorKind === 'dummy' && !this.socket.inspectionAvailable)) return false;
-    const isDeathCam = Boolean(this.deathCam && this.localAuth?.alive === false);
-    const listener = isDeathCam
-      ? { x: this.camera.position.x, z: this.camera.position.z }
-      : (this.localState?.position ?? this.localAuth?.position);
-    const listenerYaw = isDeathCam ? this.camera.rotation.y : this.input.yaw;
-    let hearing = hearingFor(line);
-    if (isDeathCam && this.deathCam?.killerId === playerId) {
-      hearing = { ...hearing, far: Math.max(hearing.far, 50), rolloff: 0.4 };
+  #speak(line, playerId, { chanceScale, delay, force, cry, earned, opening, part, rand, disruptedSpeaker, highPriority }) {
+    let said = false;
+    if (playerId === this.playerId) {
+      said = this.voice.say(line, { speaker: playerId, source: this.#bodyPosition(playerId), gain: 0.8, chanceScale, delay, close: true, force, cry, earned, opening, part, rand, disruptedSpeaker, highPriority });
+    } else {
+      const body = this.#bodyPosition(playerId);
+      const snapshotPlayer = this.latestSnapshot?.players.find((p) => p.id === playerId);
+      if (!body || (snapshotPlayer?.actorKind === 'dummy' && !this.socket.inspectionAvailable)) return false;
+      const isDeathCam = Boolean(this.deathCam && this.localAuth?.alive === false);
+      const listener = isDeathCam
+        ? { x: this.camera.position.x, z: this.camera.position.z }
+        : (this.localState?.position ?? this.localAuth?.position);
+      const listenerYaw = isDeathCam ? this.camera.rotation.y : this.input.yaw;
+      let hearing = hearingFor(line);
+      if (isDeathCam && this.deathCam?.killerId === playerId) {
+        hearing = { ...hearing, far: Math.max(hearing.far, 50), rolloff: 0.4 };
+      }
+      const place = voicePlacement(listener, listenerYaw, body, hearing);
+      if (!place) return false;
+      said = this.voice.say(line, { speaker: playerId, source: this.#bodyPosition(playerId), pan: place.pan, gain: place.gain * 0.9, reverb: place.reverb, rate: voiceRate(playerId), chanceScale, delay, force, cry, earned, opening, part, rand, disruptedSpeaker, highPriority });
     }
-    const place = voicePlacement(listener, listenerYaw, body, hearing);
-    if (!place) return false;
-    return this.voice.say(line, { speaker: playerId, source: this.#bodyPosition(playerId), pan: place.pan, gain: place.gain * 0.9, reverb: place.reverb, rate: voiceRate(playerId), chanceScale, delay, force, cry, earned, opening, part, rand });
+    if (said && line === 'constitution') this.moments?.constitutionSpoken?.(playerId);
+    return said;
   }
 
   // another knight's line follows him while he says it (a charge begun a dozen metres off arrives with him)
@@ -2694,7 +2877,10 @@ export class GameRuntime {
     }
     // the gale's jibe (only after a gust that really moved someone, likelier the harder it threw them), the thrown,
     // and anyone it rescued; and, a moment later, the foes it moved who are still about (voiceWatch.mjs)
-    this.#sayMoments(this.moments.galeCaught(event, this.#voiceWorld()), event.at);
+    const obj = this.latestSnapshot?.objective;
+    const objPoint = obj?.center ?? obj?.point ?? obj?.position;
+    const contestedZone = Boolean(event.contestedZone || (objPoint && event.origin && Math.hypot(event.origin.x - objPoint.x, (event.origin.z ?? 0) - (objPoint.z ?? 0)) <= (obj.radius ?? 6) + 4));
+    this.#sayMoments(this.moments.galeCaught({ ...event, contestedZone }, this.#voiceWorld()), event.at);
     this.watch.gale(event);
   }
 
@@ -2747,7 +2933,7 @@ export class GameRuntime {
   // it at once, as they show a press (the host's word follows)
   #resumeHeld(now) {
     const auth = this.localAuth;
-    if (!this.playing || this.socket.inspectionFrozen || !auth?.alive || auth.operatingBallistaId || auth.operatingRamId || now<(this.shockBacklashUntil??-Infinity)) return;
+    if (!this.playing || this.socket.inspectionFrozen || !auth?.alive || auth.operatingBallistaId || auth.operatingRamId || isDragOonCrew(auth) || now<(this.shockBacklashUntil??-Infinity)) return;
     const concurrent = combatActionPolicy(auth, now).concurrent;
     const wanted = heldActions({ attack: this.input.attackHeld, guard: this.input.guardHeld,
       attackPressedAt: this.pressedAt.attack, guardPressedAt: this.pressedAt.guard, concurrent });
@@ -3046,7 +3232,8 @@ export class GameRuntime {
       // he had charged a foe a moment ago; how he lies (the last seen of him, and where his killer stood); a threat
       // he was spelling, cut short
       charging: this.watch.charging(victimId, at),
-      pose: deathPose(players.find((p) => p.id === victimId), killerId ? this.#bodyPosition(killerId) : null, { source: event.source, world: this.activeWorld, at }),
+      pose: deathPose(victimPlayer, killerId ? this.#bodyPosition(killerId) : null, { source: event.source, world: this.activeWorld, at, whiteFlag: whiteFlagDefeat(victimPlayer, at) }),
+      whiteFlag: whiteFlagDefeat(victimPlayer, at),
       doomCut,
       // a shot from where the victor stood: at one sprinting past him; at one busy fighting someone else
       passing: Boolean(killerId) && PROJECTILES.includes(event.source) && this.watch.passing(victimId, this.#bodyPosition(killerId), at),
@@ -3066,7 +3253,7 @@ export class GameRuntime {
       let s = 0;
       return () => eventDeterministicRoll(event, 'death:' + (++s));
     })() : null;
-    const { fallen, victor, rescued } = this.moments.death(event, { ...this.#voiceWorld(), blow, practice: this.#inPractice(), planFailed: scene.planFailed, extra, rand: eventRng });
+    const { fallen, victor, rescued } = this.moments.death(event, { ...this.#voiceWorld(), world: this.activeWorld, blow, practice: this.#inPractice(), planFailed: scene.planFailed, extra, rand: eventRng });
     const wasMarked = this.teamVoiceEvents.consumeMarkedPayoff(victimId, at);
     const candidateFallen = wasMarked
       ? this.teamVoiceEvents.biasDefeatCandidates(fallen)
@@ -3112,18 +3299,19 @@ export class GameRuntime {
 
   // moments the watch has seen ([{ speaker, tags }]), raised as any other
   #sayWatched(list) {
-    for (const moment of list) this.#sayMoment(moment.speaker, moment.tags);
+    for (const moment of list) this.#sayMoment(moment.speaker, moment.tags, moment.options);
   }
 
   // a line said, written out at the foot of the view: another knight's with his name, my own without
   // (a line with a pause that carries the joke, a beat at a time as he gets to each: never a word before it is said)
-  #subtitle({ line, speaker, delay = 0, seconds = 2, part = null, beats = null }) {
+  #subtitle({ line, speaker, delay = 0, seconds = 2, part = null, beats = null, textOverride = null }) {
     if (!this.view.subtitles) return;
     const plan = captionPlan(line, { part, beats });
-    if (!plan) return;
+    const shown = textOverride ? { text: textOverride, after: 0, cues: [] } : plan;
+    if (!shown) return;
     const mine = speaker === this.playerId;
     const name = mine ? null : (this.latestSnapshot?.players.find((p) => p.id === speaker)?.name ?? 'A Spellblade');
-    this.hud.subtitle({ text: plan.text, name, delay: delay + plan.after, seconds: Math.max(0.5, seconds - plan.after), speaker, cues: plan.cues });
+    this.hud.subtitle({ text: shown.text, name, delay: delay + shown.after, seconds: Math.max(0.5, seconds - shown.after), speaker, cues: shown.cues });
   }
 
   // a Vortex's blade clipping the world as it comes round: the ring of what it clipped and sparks off it (lighter
@@ -3217,6 +3405,16 @@ export class GameRuntime {
       },
       practice: this.#inPractice() || Boolean(this.latestSnapshot?.tutorial),
       winStreak: (id) => getWinStreak(id),
+      speakingCheck: (id) => {
+        const entry = this.voice?.director?.speaking?.get?.(id);
+        const now = this.voice?.engine?.now ?? performance.now() / 1000;
+        return Boolean(entry && now < entry.until && VOICE_LINES[entry.line]?.kind === 'sentence' && (entry.priority ?? 2) <= 2);
+      },
+      isLaughing: (id) => {
+        const entry = this.voice?.director?.speaking?.get?.(id);
+        const now = this.voice?.engine?.now ?? performance.now() / 1000;
+        return isLaughingEntry(entry, now);
+      },
     };
   }
 
@@ -3277,6 +3475,14 @@ export class GameRuntime {
               this.scenes.tranquilizerStarted(say.speaker, volley.targetId, at);
             }
           }
+        }
+        if (say.opens === 'waitIStabbed') {
+          const foe = this.moments.duelFoe(say.speaker) ?? this.moments.lastTarget(say.speaker);
+          if (foe) this.scenes.waitStabbedStarted(say.speaker, foe, say.line, at, (said.delay ?? 0) + (said.seconds ?? 0));
+        }
+        if (say.opens === 'dieOverThere') {
+          const foe = this.moments.duelFoe(say.speaker) ?? this.moments.lastTarget(say.speaker);
+          if (foe) this.scenes.dieOverThereStarted(say.speaker, foe, at, (said.delay ?? 0) + (said.seconds ?? 0));
         }
         break;
       }
@@ -3368,6 +3574,7 @@ export class GameRuntime {
       }
       const tiers = event.preparedTiers ?? (me ? this.localAuth?.ultimateState?.preparedTiers : this.latestSnapshot?.players.find((p) => p.id === event.playerId)?.ultimateState?.preparedTiers) ?? {};
       const total = (tiers.fire ?? 0) + (tiers.frost ?? 0) + (tiers.gale ?? 0) + (tiers.lightning ?? 0);
+      if (Math.random() < 0.35 && this.#sayMoment(event.playerId, ['disasterInvocation'])) return;
       this.#sayMoment(event.playerId, [total > 0 ? 'allNaturalDisasterInfused' : 'allNaturalDisasterBase']);
       return;
     }
@@ -3507,8 +3714,12 @@ export class GameRuntime {
       // (the way the attacker's blade was going as it met: his aim and the cut, as the server swept it)
       const aim = event.playerId === me ? { yaw: this.input.yaw, pitch: this.input.pitch } : this.latestSnapshot?.players.find((p) => p.id === event.playerId);
       const travel = aim && Number.isFinite(aim.yaw) ? cutTravel(strike, aim.yaw, aim.pitch ?? 0) : null;
-      if (point) this.effects.hitBurst(point, blowDirection(victim, attacker), { strike, quality, travel, from: attacker, heavy: event.level === 'elevated' });
-      this.remotePlayers.flashHit(event.targetId);
+      this.remotePlayers.showRiposteBraceCue(event.targetId, event.at, () => {
+        const from = this.#bodyPosition(event.playerId);
+        const to = this.#bodyPosition(event.targetId);
+        if (point) this.effects.hitBurst(point, blowDirection(to, from), { strike, quality, travel, from, heavy: event.level === 'elevated' });
+        this.remotePlayers.flashHit(event.targetId);
+      });
     }
     // a Sundering blow: its weight made felt and seen (a deep whump under the hit, sparks driven down, the ground kicked up)
     if (event.level === 'elevated') {
@@ -3580,9 +3791,16 @@ export class GameRuntime {
       // (the blade met the guard where it met the body: the server's point; sparks scrape on along the cut's way)
       const aim = event.attackerId === me ? { yaw: this.input.yaw, pitch: this.input.pitch } : this.latestSnapshot?.players.find((p) => p.id === event.attackerId);
       const travel = aim && Number.isFinite(aim.yaw) && Number.isInteger(event.kind) ? cutTravel(event.kind, aim.yaw, aim.pitch ?? 0) : null;
-      this.effects.blockBurst(event.point ? point : { ...point, y: point.y + 0.15 }, blowDirection(defender, attacker), { heavy, parry, travel });
+      const show = () => {
+        const from = this.#bodyPosition(event.attackerId);
+        const to = this.#bodyPosition(event.defenderId);
+        this.effects.blockBurst(event.point ? point : { ...point, y: point.y + 0.15 }, blowDirection(to, from), { heavy, parry, travel });
+      };
+      if (parry && event.technique === 'rigid_riposte') this.remotePlayers.showRiposteBraceCue(event.defenderId, event.at, show);
+      else show();
     }
-    const recipe = parry ? parryRecipe() : heavy ? guardBreakRecipe() : blockRecipe();
+    const isRiposteParry = parry && (event.technique === 'rigid_riposte' || this.latestSnapshot?.players?.find((p) => p.id === event.defenderId)?.swordTechnique?.id === 'rigid_riposte');
+    const recipe = isRiposteParry ? rigidRiposteParryRecipe() : parry ? parryRecipe() : heavy ? guardBreakRecipe() : blockRecipe();
     const involved = event.attackerId === me || event.defenderId === me;
     if (!event.ram) this.#play(recipe, involved ? null : point, involved ? 1 : 0.8);
     // a Sundering blow lands on a guard as two: CLANG-CLANG, the weight of it under both
@@ -3608,8 +3826,9 @@ export class GameRuntime {
     const killer = this.latestSnapshot?.players.find((p) => p.id === event.killerId);
     const victim = this.latestSnapshot?.players.find((p) => p.id === event.victimId);
     if (event.victimId === this.playerId) this.#dying(event, killer);
+    const appearance=killFeedAppearance(event);
     if (event.killerId === this.playerId) {
-      this.hud.flashText('SLAIN  +1', 'kill');
+      this.hud.flashText('SLAIN  +1', 'kill tone-'+appearance.tone);
       this.hud.hit('kill');
       // the killing blow lands harder: a longer hit-stop, a toll in the courtyard, a shockwave at their feet
       this.weapon.hitstop(hitstopSeconds({ kill: true }), hitKick({ kill: true }));
@@ -3619,16 +3838,34 @@ export class GameRuntime {
     }
     const localTeam=this.latestSnapshot?.players.find(p=>p.id===this.playerId)?.team;
     const sameTeamAsViewer=Boolean(localTeam&&victim?.team&&localTeam===victim.team);
+    if (event.source === 'dragoon-rite-crew') {
+      this.riteCrewFeedWindows ??= new Map();
+      const at = Number.isFinite(event.at) ? event.at : this.socket.serverNow();
+      const bucketKey = victim?.team || 'rite';
+      let rGroup = this.riteCrewFeedWindows.get(bucketKey);
+      if (!rGroup || at - rGroup.lastAt > 0.25) {
+        rGroup = { firstAt: at, lastAt: at, names: [] };
+        this.riteCrewFeedWindows.set(bucketKey, rGroup);
+      }
+      const vName = victim?.name ?? 'someone';
+      if (!rGroup.names.includes(vName)) rGroup.names.push(vName);
+      rGroup.lastAt = at;
+      const collective = dragOonRiteCrewFeed(rGroup.names, event);
+      if (collective?.text) {
+        this.hud.addFeed(collective.text, 'ascension', `dragoon-rite:${bucketKey}:${rGroup.firstAt}`);
+      }
+      return;
+    }
     const copy=killFeedDeath({...event,sameTeamAsViewer},
       killer?.name??null,victim?.name??'someone',{
         mode:this.latestSnapshot?.mode,
       });
-    if(copy&&copy.streak!=='vortex'&&event.damageContributors?.length>=2){
+    if(copy&&copy.streak!=='vortex'&&allowsSharedHeroEpitaph(event)&&event.damageContributors?.length>=2){
       const participants=event.damageContributors.map(id=>
         this.latestSnapshot?.players.find(p=>p.id===id)?.name).filter(Boolean);
       const group=groupHeroFeed(victim?.name??'someone',participants,event);
       if(group?.text){
-        this.hud.addFeed(group.text,group.kind);
+        this.hud.addFeed(group.text,appearance.tone,null,appearance.infusions);
         return;
       }
     }
@@ -3644,13 +3881,21 @@ export class GameRuntime {
         this.graveFeedWindows.set(killer.id,group);
       }
       if(!group.victims.some(entry=>entry.id===event.victimId))
-        group.victims.push({id:event.victimId,name:victim?.name??'someone'});
+        group.victims.push({id:event.victimId,name:victim?.name??'someone',
+          infusions:appearance.infusions});
       group.lastAt=at;
       if(group.victims.length>=2){
         const names=group.victims.map(entry=>entry.name);
         const grave=groupCheatingFeed(killer.name,names,event) ??
           graveTimeFeed(names[0],names.slice(1));
-        if(grave)this.hud.addFeed(grave.text,grave.kind,`grave:${killer.id}:${group.firstAt}`);
+        if(grave){
+          // The grave entry represents several lethal attacks. Show the union
+          // of their actual Disaster infusions, not only the most recent kill.
+          const infusions=[...new Map(group.victims.flatMap(v=>v.infusions??[])
+            .map(x=>[x.tone,x])).values()];
+          this.hud.addFeed(grave.text,appearance.tone,
+            `grave:${killer.id}:${group.firstAt}`,infusions);
+        }
         return;
       }
     }
@@ -3667,16 +3912,16 @@ export class GameRuntime {
       streak.lastAt=at;
       const feed=streak.names.length===1?copy:
         vortexStreakFeed(killer.name,streak.names);
-      this.hud.addFeed(feed.text,feed.kind,`vortex:${killer.id}:${streak.startedAt}`);
+      this.hud.addFeed(feed.text,appearance.tone,`vortex:${killer.id}:${streak.startedAt}`);
     }else if(copy){
-      this.hud.addFeed(copy.text,copy.kind);
+      this.hud.addFeed(copy.text,appearance.tone,null,appearance.infusions);
     }
   }
 
   // I fell: the card says who and how close it was, and the view plays out the death (deathCam.mjs)
   #dying(event, killer) {
     const me = this.playerId;
-    const felledBy = killer && killer.id !== me ? killer : null;
+    const felledBy = event.source === 'dragoon-rite-crew' ? null : (killer && killer.id !== me ? killer : null);
     this.hud.setDeath(deathCardText({ killerName: felledBy?.name ?? null, source: event.source, killerHealth: felledBy?.health }));
     const body = this.localState?.position ?? this.localAuth?.position;
     if (!body) return;
@@ -3739,11 +3984,39 @@ export class GameRuntime {
 
   #mountedIntent(wanted){
     if(this.localAuth?.operatingFightFlightId){
-      const origin=this.siegeCamera?.position??this.camera.position,forward=aimVector(wanted.yaw,wanted.pitch);
-      const distance=reticleDistance(origin.toArray(),forward,{reach:this.#reach,groundAt:(x,z,y)=>surfaceHeightAt(x,z,y,this.activeWorld),bodies:this.remotePlayers.bodies()},{aimReach:200,bodyRadius:.45});
+      const groundAt=(x,z,y)=>surfaceHeightAt(x,z,y,this.activeWorld);
+      // Input is packaged before this frame's mounted camera render. A
+      // previous-frame eye briefly misses the center during hard reversals;
+      // converge from the CURRENT server-owned machine instead.
+      const previous=this.siegeCamera?.position??this.camera.position;
+      const machine=this.latestSnapshot?.fightFlight;
+      const origin=flightReticleOrigin(machine,previous,{
+        sight:this.siegeView==='sight',
+        thirdBlend:this.flightDashPresentation.thirdBlend??0,
+        ground:machine&&this.activeWorld?groundAt(machine.x,machine.z,machine.y):null,
+      });
+      const forward=aimVector(wanted.yaw,wanted.pitch);
+      const originVector=[origin.x,origin.y,origin.z];
+      const distance=reticleDistance(originVector,forward,{reach:this.#reach,groundAt,bodies:this.remotePlayers.bodies()},{aimReach:200,bodyRadius:.45});
       this.flightSiegeTarget={x:origin.x+forward[0]*distance,y:origin.y+forward[1]*distance,z:origin.z+forward[2]*distance};
       return {...wanted,siegeTarget:this.flightSiegeTarget,
         viewFov:this.camera.fov,viewAspect:this.camera.aspect,mounted:true};
+    }
+    if (this.localAuth?.operatingDragOonId) {
+      const origin = this.siegeCamera?.position ?? this.camera.position;
+      const forward = aimVector(wanted.yaw, wanted.pitch);
+      const originVector = [origin.x, origin.y, origin.z];
+      const groundAt = (x, z, y) => surfaceHeightAt(x, z, y, this.activeWorld);
+      const distance = Math.max(2.2, reticleDistance(originVector, forward, {
+        reach: this.#reach, groundAt, bodies: this.remotePlayers.bodies(),
+      }, { aimReach: 28, bodyRadius: 0.45 }));
+      const siegeTarget = {
+        x: origin.x + forward[0] * distance,
+        y: origin.y + forward[1] * distance,
+        z: origin.z + forward[2] * distance,
+      };
+      this.input.siegeTarget = siegeTarget;
+      return { ...wanted, siegeTarget, mounted: true };
     }
     const b=this.latestSnapshot?.bibyeBallista;
     if(this.localAuth?.operatingRamId)return {...wanted,mounted:true};
@@ -3831,7 +4104,7 @@ export class GameRuntime {
         const effectivePitch = this.input.pitch + rootPitch;
         const traverseLimited = Math.abs(deltaYaw) > FLIGHT_REPEATER.maxTraverse + 0.02;
         const elevationLimited = effectivePitch < FLIGHT_REPEATER.minPitch - 0.02 || effectivePitch > FLIGHT_REPEATER.maxPitch + 0.02 || (Boolean(m.terminalDive) && this.input.pitch > -0.15);
-        const limited = traverseLimited || elevationLimited;
+        const limited = traverseLimited || elevationLimited || Boolean(m.crossbowAimLimited);
         const limitReason = traverseLimited ? 'TRAVERSE LIMIT' : elevationLimited ? 'ELEVATION LIMIT' : 'AIM LIMITED';
         let trueAim = null;
         if (limited) {
@@ -3862,23 +4135,67 @@ export class GameRuntime {
     // other non-flight camera path; no stale visual or forced camera mode.
     this.flightDashPresentation.reset();
     const ram=Boolean(this.localAuth?.operatingRamId);
-    const b = ram?this.world?.soFistication?.presentationData??this.latestSnapshot?.soFistication:this.latestSnapshot?.bibyeBallista;
-    const mounted = this.localAuth?.alive && (this.localAuth?.operatingBallistaId||this.localAuth?.operatingRamId||this.localAuth?.operatingFightFlightId) && b && b.mode !== 'DESTROYED';
-    const optics=clearOptics(this.clearBlend??0,this.view.fov,Boolean(mounted&&!ram&&this.siegeView==='clear'&&this.input.enabled),dt);
+    const dragId=this.localAuth?.operatingDragOonId||this.localAuth?.aboardDragOonId||null;
+    const drag=Boolean(dragId);
+    let bRenderer = null;
+    let b = null;
+    if (drag) {
+      bRenderer = this.fleetRenderer?.getRenderer(dragId);
+      b = this.latestSnapshot?.machines?.find(m => m?.id === dragId) || this.latestSnapshot?.dragOon;
+    } else if (ram) {
+      bRenderer = this.fleetRenderer?.getRenderer(this.localAuth.operatingRamId) || this.world?.soFistication || this.ramRenderer;
+      b = bRenderer?.presentationData ?? this.#siegeMachine(this.localAuth.operatingRamId);
+    } else {
+      bRenderer = this.fleetRenderer?.getRenderer(this.localAuth?.operatingBallistaId) || this.world?.biByeLlista;
+      b = bRenderer?.presentationData ?? this.#siegeMachine(this.localAuth?.operatingBallistaId);
+    }
+    const mounted = this.localAuth?.alive && (this.localAuth?.operatingBallistaId||this.localAuth?.operatingRamId||this.localAuth?.operatingFightFlightId||drag) && b && b.mode !== 'DESTROYED';
+    const optics=clearOptics(this.clearBlend??0,this.view.fov,Boolean(mounted&&!ram&&!drag&&this.siegeView==='clear'&&this.input.enabled),dt);
     this.clearBlend=optics.blend;
-    this.input.aimGain=mounted&&!ram&&this.input.enabled?optics.gain:1;
+    this.input.aimGain=mounted&&!ram&&!drag&&this.input.enabled?optics.gain:1;
     if(optics.blend>0)this.#setFov(optics.fov);
-    if(!(mounted&&!ram&&this.siegeView==='clear'&&this.input.enabled))this.hud.setBiByeSight(null);
+    if(!(mounted&&!ram&&!drag&&this.siegeView==='clear'&&this.input.enabled))this.hud.setBiByeSight(null);
     if (!mounted && !this.siegeCamera) return;
     const target = this.camera.position.clone();
     const rotation = this.camera.quaternion.clone();
     let ramOrbit=null;
     if (mounted) {
-      const locator = ram?null:this.world?.biByeLlista?.getMountedCameraPosition(this.siegeView, target);
-      if(ram){
+      const locator = (ram||drag)?null:bRenderer?.getMountedCameraPosition?.(this.siegeView, target);
+      if (!drag) {
+        this.dragOonCamState = null;
+        this.dragOonCamDist = null;
+      }
+      if (drag) {
+        const isPax = Boolean(this.localAuth?.aboardDragOonId);
+        const role = isPax ? 'passenger' : 'operator';
+        const station = this.localAuth?.dragOonStation ?? 0;
+        const airborne = Boolean(!b.grounded || b.flightLikeHell?.active || b.rite?.active);
+        const sightPose = (this.siegeView === 'sight' || (!isPax && this.siegeView === 'cockpit'))
+          ? bRenderer?.getMountedCameraPose?.(this.siegeView, { role, station, airborne })
+          : null;
+        const paxPose = this.siegeView === 'third' && isPax
+          ? bRenderer?.getMountedCameraPose?.('third', { role: 'passenger', station, airborne })
+          : null;
+        this.dragOonCamState ??= { airBlend: airborne ? 1 : 0, riteBlend: b.rite?.active ? 1 : 0 };
+        const camRes = dragOonCameraTarget({
+          reach: this.#reach,
+          machine: b,
+          view: (isPax && this.siegeView === 'cockpit') ? 'third' : this.siegeView,
+          role,
+          sightPose,
+          paxPose,
+          yaw: this.input.yaw,
+          pitch: this.input.pitch,
+          previousDist: this.dragOonCamDist ?? null,
+          camState: this.dragOonCamState,
+          dt,
+        });
+        this.dragOonCamDist = camRes.view === 'third' && !isPax ? camRes.dist : null;
+        target.set(...camRes.position);
+      } else if (ram) {
         if(this.siegeView==='third'){const anchor=boxWorld(soFistFrame(b),[0,1.45,0]);ramOrbit=ramCameraOrbit(anchor,this.input.yaw,this.input.pitch);target.set(...clip(this.#reach,anchor,ramOrbit.position,.25));}
         else {
-          const sight = this.ramRenderer.authoredElevation ? ramSightPoint(b) : SO_FIST_STATION.sight;
+          const sight = bRenderer?.authoredElevation ? ramSightPoint(b) : SO_FIST_STATION.sight;
           target.set(...boxWorld(soFistFrame(b),sight));
         }
       }
@@ -3888,12 +4205,12 @@ export class GameRuntime {
         const back = sight ? 1.45 : 6.7;
         target.set(b.position.x + Math.sin(b.yaw) * back, b.position.y + (sight ? 2.18 : 3.8), b.position.z + Math.cos(b.yaw) * back);
       }
-      if(!ram&&this.siegeView==='clear'){
+      if(!ram&&!drag&&this.siegeView==='clear'){
         const anchor=boxWorld(biByeRootFrame({...b,...b.position}),[0,1.45,-1.88]);
         target.set(...clip(this.#reach,anchor,target.toArray(),.18));
       }
       const kind = b.mode === 'DEPLOYED' && b.weaponFocus === 'MAIN' ? 'siege' : 'conditioning';
-      if (this.siegeView === 'third'&&!ram) {
+      if (this.siegeView === 'third'&&!ram&&!drag) {
         const pivot=boxWorld(biByeRootFrame({...b,...b.position}),[0,3.8,0]);
         target.set(pivot[0]+Math.sin(this.input.yaw)*6.7,pivot[1],pivot[2]+Math.cos(this.input.yaw)*6.7);
         const anchor=boxWorld(biByeRootFrame({...b,...b.position}),[0,2.18,0]);
@@ -3901,7 +4218,7 @@ export class GameRuntime {
       }
       // The view responds to input immediately. The host points each real muzzle
       // at the reticle hit, accounting for the camera offset and joint limits.
-      const aim=ram?(ramOrbit??{yaw:this.input.yaw,pitch:this.input.pitch}):biByeConstrainAim({...b,...b.position},{yaw:this.input.yaw,pitch:this.input.pitch},kind==='conditioning');
+      const aim=drag?{yaw:this.input.yaw,pitch:this.input.pitch}:ram?(ramOrbit??{yaw:this.input.yaw,pitch:this.input.pitch}):biByeConstrainAim({...b,...b.position},{yaw:this.input.yaw,pitch:this.input.pitch},kind==='conditioning');
       rotation.setFromEuler(new THREE.Euler(aim.pitch,aim.yaw,0,'YXZ'));
 
     }
@@ -3914,7 +4231,10 @@ export class GameRuntime {
       this.ramCameraAnchor=null;this.siegeCamera.position.lerp(target, blend);
       // Clip the interpolated camera too: a safe destination alone does not
       // make the path between two safe views passable through scenery.
-      if(mounted&&this.clearBlend>0){
+      if (mounted && drag) {
+        const anchor = [b.x ?? b.position.x, (b.y ?? b.position.y) + 1.55, b.z ?? b.position.z];
+        this.siegeCamera.position.fromArray(clip(this.#reach, anchor, this.siegeCamera.position.toArray(), 0.24));
+      } else if(mounted&&this.clearBlend>0){
         const anchor=boxWorld(biByeRootFrame({...b,...b.position}),[0,1.45,-1.88]);
         this.siegeCamera.position.fromArray(clip(this.#reach,anchor,this.siegeCamera.position.toArray(),.18));
       }
@@ -4027,7 +4347,7 @@ export class GameRuntime {
     }
     // Keep drawing the exact same scene. A single authoritative step advances this clock once.
     if (this.socket.inspectionFrozen && nowMs <= this.lastFrameAt) {
-      this.siegeSound.stop();this.ramSound.stop();this.flightSound.stop();
+      this.siegeSound.stop();this.ramSound.stop();this.flightSound.stop();this.dragOonSound.stop();
       if(flyAim){this.input.yaw=flyAim.yaw;this.input.pitch=flyAim.pitch;this.input.aimGain=1;}
       this.#renderView();
       return;
@@ -4257,7 +4577,8 @@ export class GameRuntime {
       this.disasterReveal = this.inspectionFree ? null
         : stepDisasterReveal(this.disasterReveal, this.localAuth, serverNow, dt, this.chase);
       const cinematic = !this.inspectionFree &&
-        (disasterCameraWanted(this.localAuth, serverNow) || (this.disasterReveal?.remaining ?? 0) > 0);
+        (disasterCameraWanted(this.localAuth, serverNow) || (this.disasterReveal?.remaining ?? 0) > 0 ||
+          whirlCameraWanted(this.localAuth, serverNow));
       this.chase = stepChase(this.chase ?? 0,
         (this.onFootThirdPerson && !this.inspectionFree &&
           !this.localAuth.operatingBallistaId&&!this.localAuth.operatingRamId&&!this.localAuth.operatingFightFlightId) ||
@@ -4295,7 +4616,7 @@ export class GameRuntime {
       // (outside, my own body is drawn and the helm's arms are not; mounted on ballista, draw body at station and hide FP arms)
       const isOperatingFlight = Boolean(this.localAuth?.operatingFightFlightId);
       const isFpFlight = isOperatingFlight && this.siegeView === 'sight' && (this.flightDashPresentation.thirdBlend??0)<.05;
-      const mounted = Boolean((this.localAuth?.operatingBallistaId||this.localAuth?.operatingRamId||isOperatingFlight));
+      const mounted = Boolean((this.localAuth?.operatingBallistaId||this.localAuth?.operatingRamId||isOperatingFlight||this.localAuth?.operatingDragOonId||this.localAuth?.aboardDragOonId));
       if (mounted) outside = true;
       this.weapon.setFlightCockpit?.({ active: isFpFlight, concurrent: combatActionPolicy(this.localAuth, serverNow).concurrent });
       this.weapon.group.visible = !outside;
@@ -4311,9 +4632,10 @@ export class GameRuntime {
           // and Guard follow the actual slower authoritative fighting yaw.
           yaw: mounted || this.localAuth.blustered ? this.localAuth.yaw : this.input.yaw,
           pitch: mounted ? 0 : this.input.pitch,
-      }, serverNow, nowMs, dt, outside && (!mounted || isOperatingFlight || (this.siegeView === 'third' && this.siegeCamera?.position.distanceTo(this.camera.position) > 1.2)) || this.socket.inspectionAvailable&&(this.inspectionFree||this.inspectionSplit));
+      }, serverNow, nowMs, dt, outside && (!mounted || isOperatingFlight || Boolean(this.localAuth?.operatingDragOonId || this.localAuth?.aboardDragOonId) || (this.siegeView === 'third' && this.siegeCamera?.position.distanceTo(this.camera.position) > 1.2)) || this.socket.inspectionAvailable&&(this.inspectionFree||this.inspectionSplit));
       if (this.remotePlayers.self?.setCockpitHeadHidden) {
-        this.remotePlayers.self.setCockpitHeadHidden(isFpFlight);
+        const isFirstPersonDragOp = Boolean(this.localAuth?.operatingDragOonId && (this.siegeView === 'sight' || this.siegeView === 'cockpit'));
+        this.remotePlayers.self.setCockpitHeadHidden(isFpFlight || isFirstPersonDragOp);
       }
       this.flightRenderer?.setFirstPerson?.(isFpFlight);
       this.#setFov(this.view.fov + (view.fov - FP_MOTION.baseFov) * motion);
@@ -4328,11 +4650,30 @@ export class GameRuntime {
       this.#setFov(this.view.fov + (this.weapon.update(timeSec, dt).fov - FP_MOTION.baseFov) * this.view.cameraMotion);
     }
     this.remotePlayers.update(nowMs, dt);
+    this.valkyrieAuras.update(this.socket.serverNow(),this.latestSnapshot?.players,
+      id=>this.#bodyPosition(id),this.remotePlayers.self?.root?.visible?null:this.playerId);
     // my own Whirl's revolutions, heard as each begins (another knight's are RemotePlayers' onWhirlTurn)
     const ownTurn = whirlRevolution(this.localAuth?.swordTechnique, this.socket.serverNow());
-    if (ownTurn !== null && ownTurn !== this.ownWhirlTurn) this.#play(whirlTurnRecipe(Math.random, { turn: ownTurn }), null, 0.8);
+    if (ownTurn > 0 && ownTurn !== this.ownWhirlTurn) {
+      this.#play(whirlSpinRecipe(Math.random, { revolution: ownTurn, gale: this.localAuth?.spell === 'gale' }), null, 0.8);
+    }
     this.ownWhirlTurn = ownTurn;
     this.#showAfflictions(dt);
+    // The sword ribbon follows the blade. Keep Gale ascent as a separate effect.
+    const whirlPlayers = this.latestSnapshot?.players ?? [];
+    for (const p of whirlPlayers) {
+      if (p.swordTechnique?.id === 'whirl_wind' && p.swordTechnique.phase === 'active') {
+        const lift = p.swordTechnique.galeLift || (p.spell === 'gale' && p.grounded === false);
+        if (!lift) continue;
+        const at = this.#bodyPosition(p.id);
+        const key = `whirl:${p.id}`;
+        const last = this.lastWhirlVfxAt?.get(key) ?? 0;
+        if (timeSec - last >= 0.15) {
+          (this.lastWhirlVfxAt ??= new Map()).set(key, timeSec);
+          if (at) this.effects.whirlGaleLift(at, p.yaw ?? 0);
+        }
+      }
+    }
     this.world?.setObjectiveState?.(this.latestSnapshot?.objective ?? null, this.localAuth?.team ?? null, this.socket.serverNow());
     this.world?.setHighGroundsState?.(this.latestSnapshot?.highGrounds ?? null);
     this.world?.setTrialState?.(this.latestSnapshot, this.socket.serverNow());
@@ -4353,6 +4694,9 @@ export class GameRuntime {
       this.lastRamCharging = false;
     }
     this.flightSound.update(this.latestSnapshot?.fightFlight,{active:this.playing&&this.input.enabled&&!this.socket.inspectionFrozen,listener:this.localState?.position??this.localAuth?.position,yaw:this.input.yaw,now:this.socket.serverNow()});
+    const dragOons = (this.latestSnapshot?.machines ?? []).filter(m => m?.kind === 'dragoon');
+    if (!dragOons.length && this.latestSnapshot?.dragOon) dragOons.push(this.latestSnapshot.dragOon);
+    this.dragOonSound.update(dragOons, this.#dragOonAudioOptions());
     if(this.ramRoom!==this.latestSnapshot?.roomCode){this.ramRoom=this.latestSnapshot?.roomCode;this.ramMotion=new BiByeMotion();}
     this.ramMotion.push(this.latestSnapshot?.soFistication??null,[],this.latestSnapshot?.serverTime??this.socket.serverNow(),this.latestSnapshot?.soFistRevision??0);
     const ramView=this.ramMotion.sample(this.socket.serverNow(),this.socket.playingLocally,this.socket.inspectionFrozen,dt);this.ramRenderer.update(ramView.clock,ramView.ballista);
@@ -4364,6 +4708,17 @@ export class GameRuntime {
     // (the terminal dive's shaders, built once the machine is in: its first dive and impact must not stall the frame)
     if(this.flightRenderer.model&&!this.flightRenderer.terminalWarmed)this.flightRenderer.warmTerminal(this.renderer,this.camera);
     this.structuresRenderer?.update(this.latestSnapshot?.structures,this.socket.serverNow());
+    this.fleetRenderer?.update(this.socket.serverNow(), this.latestSnapshot, dt, {
+      primaryIds: [
+        this.latestSnapshot?.soFistication?.id,
+        this.latestSnapshot?.bibyeBallista?.id,
+        this.latestSnapshot?.fightFlight?.id,
+      ].filter(Boolean),
+      playingLocally: this.socket.playingLocally,
+      frozen: this.socket.inspectionFrozen,
+      localAim: localFlightAim,
+      cameraPosition: this.camera.position,
+    });
     this.world?.update?.(this.socket.serverNow(), this.camera, dt);
     // what the world's own works brought down or lifted this frame (Outerworks' palisade, its portcullis)
     for (const impact of this.world?.takeImpacts?.() ?? []) {
@@ -4499,17 +4854,188 @@ export class GameRuntime {
         }
       }
     }
+    if (this.fleetRenderer?.fleet) {
+      for (const [id, entry] of this.fleetRenderer.fleet) {
+        const machineState = this.latestSnapshot?.machines?.find((m) => m.id === id);
+        if (!machineState) continue;
+        const driver = machineState.operatorId
+          ? (machineState.operatorId === this.localAuth?.id ? this.remotePlayers.self : this.remotePlayers.rigs.get(machineState.operatorId))
+          : null;
+        if (entry.type !== 'dragoon' && (!machineState.operatorId || !driver?.root?.visible)) continue;
+        if (entry.type === 'ram') {
+          const ramPose = entry.renderer.presentationData;
+          if (ramPose) {
+            const at = soFistOperator(ramPose), frame = soFistFrame(ramPose);
+            driver.root.position.set(at.x, at.y, at.z);
+            driver.root.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(...frame.axes.map((a, i) => new THREE.Vector3(...a).multiplyScalar(i === 1 ? 1 : -1))));
+            driver.visualInstance?.animator?.applyRam(entry.renderer.getOperatorStation(ramPose.poseTime ?? this.socket.serverNow()));
+          }
+        } else if (entry.type === 'ballista') {
+          const mountedMachine = entry.renderer.presentationData;
+          if (mountedMachine) {
+            const pose = getBiByeOperatorTransform({ ...mountedMachine, ...mountedMachine.position });
+            driver.root.position.set(pose.position.x, pose.position.y, pose.position.z);
+            driver.root.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(...pose.axes.map((a) => new THREE.Vector3(...a))));
+            driver.visualInstance?.animator?.applyMounted(mountedMachine, mountedMachine.poseTime ?? this.socket.serverNow(), entry.renderer.getOperatorGrips());
+          }
+        } else if (entry.type === 'flight') {
+          if (entry.renderer.model && Number.isFinite(machineState.x) && Number.isFinite(machineState.y) && Number.isFinite(machineState.z)) {
+            driver.root.position.set(machineState.x, machineState.y, machineState.z);
+            driver.root.rotation.set(-(machineState.runPitch ?? 0), Number.isFinite(machineState.heading) ? machineState.heading : 0, 0, 'YXZ');
+            try {
+              const driverPlayer = machineState.operatorId === this.localAuth?.id ? this.localAuth : this.latestSnapshot?.players?.find((p) => p.id === machineState.operatorId);
+              const attacking = Boolean(driverPlayer?.attackActive || (machineState.operatorId === this.localAuth?.id && (this.input.attackHeld || this.weapon?.attackHeld)));
+              const combat = {
+                attackAge: driverPlayer?.attackActive && Number.isFinite(driverPlayer.attackStartedAt) ? this.socket.serverNow() - driverPlayer.attackStartedAt : null,
+                guarding: Boolean(driverPlayer?.guarding),
+                yawOffset: Number.isFinite(driverPlayer?.yaw) && Number.isFinite(machineState.heading) ? Math.atan2(Math.sin(driverPlayer.yaw - machineState.heading), Math.cos(driverPlayer.yaw - machineState.heading)) : 0,
+              };
+              driver.visualInstance?.animator?.applyFightFlight(entry.renderer.getOperatorGrips(), attacking || driverPlayer?.guarding, machineState, this.socket.serverNow(), dt, combat);
+            } catch (_e) {}
+          }
+        } else if (entry.type === 'dragoon') {
+          const seatOut = new THREE.Vector3();
+          const seatQuat = new THREE.Quaternion();
+          const apOut = new THREE.Vector3();
+          const chassisQuat = new THREE.Quaternion().setFromEuler(
+            new THREE.Euler(machineState.chassisPitch ?? 0, machineState.heading ?? 0, machineState.chassisRoll ?? 0, 'YXZ')
+          );
+          const settleY = machineState.campFire?.settled ? -0.195 : 0;
+          const placeSeatedRig = (rig, playerRecord, role, stationIndex) => {
+            if (!rig?.root?.visible || !playerRecord?.alive) {
+              if (role === 'passenger') entry.renderer.setPassengerCastBlend?.(stationIndex ?? 0, 0);
+              rig?.visualInstance?.animator?.dragOonPose?.release?.();
+              return;
+            }
+            const stIds = ['L1', 'R1', 'L2', 'R2'];
+            const stId = stIds[stationIndex ?? 0] ?? 'L1';
+            const seatNodeName = role === 'operator' ? 'seat_operator' : `seat_passenger_${stId}`;
+            const sealed = Boolean(machineState.campFire?.sealed);
+            const campFire = Boolean(machineState.campFire?.active);
+            const leaping = Boolean(machineState.leap?.phase === 'airborne' || machineState.leap?.phase === 'prep');
+            const riteActive = Boolean(machineState.rite?.active);
+            const braced = leaping || riteActive;
+            const shutterOpen = role === 'passenger'
+              && !sealed && !campFire && !riteActive
+              && (entry.renderer.isShutterOpen ? entry.renderer.isShutterOpen(stationIndex ?? 0) : true);
+            const casting = Boolean(shutterOpen && (playerRecord?.castEndsAt ?? 0) > this.socket.serverNow());
+
+            // Select exact Neon-verified seat-local root offset without duplicating offsets inside bone transforms
+            let seatOffset;
+            if (braced) {
+              seatOffset = DRAG_OON_VERIFIED_SEAT_OFFSETS.Bracing_FuelsTheLimit_And_RiteOfAscension;
+            } else if (role === 'operator') {
+              seatOffset = DRAG_OON_VERIFIED_SEAT_OFFSETS.Braced_Seated_Operator;
+            } else {
+              const base = DRAG_OON_VERIFIED_SEAT_OFFSETS.Outward_Seated_Passenger;
+              const castOff = DRAG_OON_VERIFIED_SEAT_OFFSETS.Passenger_Aperture_Spellcast;
+              const castW = rig.visualInstance?.animator?.dragOonPose?.castBlend ?? (casting ? 1 : 0);
+              seatOffset = [
+                base[0] + (castOff[0] - base[0]) * castW,
+                base[1] + (castOff[1] - base[1]) * castW,
+                base[2] + (castOff[2] - base[2]) * castW,
+              ];
+            }
+
+            const hasGlbTransform = Boolean(entry.renderer.getSeatWorldTransform?.(seatNodeName, seatOffset, seatOut, seatQuat));
+            if (hasGlbTransform) {
+              rig.root.position.copy(seatOut);
+              rig.root.quaternion.copy(seatQuat);
+            } else {
+              // Procedural fallback transform inheriting chassis pitch, roll, heading, and Camp Fire suspension
+              const localSeat = role === 'operator'
+                ? [0, 1.06 + settleY, -0.72]
+                : ([[ -0.96, 1.06, 0.25 ], [ 0.96, 1.06, 0.25 ], [ -0.96, 1.06, 1.65 ], [ 0.96, 1.06, 1.65 ]][stationIndex ?? 0] || [0, 1.06, 0.25]);
+              const yawRad = role === 'operator' ? 0 : ([75, -75, 115, -115][stationIndex ?? 0] * Math.PI) / 180;
+              // Rotate seatOffset from GLB seat local (+Z outward) by model.rotation.y=PI + yawRad into chassis local
+              const qSeatLocal = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI + yawRad);
+              const offVec = new THREE.Vector3(...seatOffset).applyQuaternion(qSeatLocal);
+              seatOut.set(localSeat[0], localSeat[1] + settleY, localSeat[2]).add(offVec).applyQuaternion(chassisQuat).add(entry.renderer.root.position);
+              const qFace = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yawRad);
+              rig.root.position.copy(seatOut);
+              rig.root.quaternion.copy(chassisQuat).multiply(qFace);
+            }
+
+            let apertureWorld = null;
+            if (role === 'passenger' && shutterOpen) {
+              const hasAp = Boolean(entry.renderer.getNodeWorldPosition?.(`fx_spellcast_${stId}`, apOut));
+              if (!hasAp) {
+                const stFallback = [[-2.08, 1.7, 0.2], [2.08, 1.7, 0.2], [-2.08, 1.7, 1.7], [2.08, 1.7, 1.7]][stationIndex ?? 0];
+                apOut.set(stFallback[0], stFallback[1] + settleY, stFallback[2]).applyQuaternion(chassisQuat).add(entry.renderer.root.position);
+              }
+              apertureWorld = apOut.clone();
+            }
+
+            rig.visualInstance?.animator?.dragOonPose?.apply?.({
+              role,
+              station: stationIndex ?? 0,
+              casting,
+              shutterOpen,
+              pitch: playerRecord?.pitch ?? 0,
+              sealed,
+              campFire,
+              leaping,
+              riteActive,
+              apertureWorld,
+            }, dt);
+            if (role === 'passenger') {
+              entry.renderer.setPassengerCastBlend?.(stationIndex ?? 0, rig.visualInstance?.animator?.dragOonPose?.castBlend ?? 0);
+            }
+          };
+
+          const opPlayer = machineState.operatorId === this.localAuth?.id
+            ? this.localAuth
+            : this.latestSnapshot?.players?.find(p => p.id === machineState.operatorId);
+          placeSeatedRig(driver, opPlayer, 'operator', 0);
+
+          for (let i = 0; i < (machineState.passengers?.length ?? 0); i++) {
+            const pid = machineState.passengers[i];
+            if (!pid) continue;
+            const paxRig = pid === this.localAuth?.id ? this.remotePlayers.self : this.remotePlayers.rigs.get(pid);
+            const paxPlayer = pid === this.localAuth?.id
+              ? this.localAuth
+              : this.latestSnapshot?.players?.find(p => p.id === pid);
+            placeSeatedRig(paxRig, paxPlayer, 'passenger', i);
+          }
+
+          // Smooth aisle walk along V4.2 entry_rear -> aisle_rear -> aisle_mid -> aisle_front -> seat_*
+          for (const tr of machineState.crewTransitions ?? []) {
+            const trRig = tr.playerId === this.localAuth?.id ? this.remotePlayers.self : this.remotePlayers.rigs.get(tr.playerId);
+            if (!trRig?.root?.visible) continue;
+            const total = Math.max(0.2, (tr.endsAt ?? 0) - (tr.startedAt ?? 0));
+            const rawFrac = Math.max(0, Math.min(1, (this.socket.serverNow() - (tr.startedAt ?? 0)) / total));
+            const frac = tr.kind === 'disembark' ? 1 - rawFrac : rawFrac;
+            const pEntry = entry.renderer.getNodeWorldPosition?.('entry_rear', new THREE.Vector3());
+            const pAisleR = entry.renderer.getNodeWorldPosition?.('aisle_rear', new THREE.Vector3());
+            const pAisleF = entry.renderer.getNodeWorldPosition?.('aisle_front', new THREE.Vector3());
+            if (pEntry && pAisleR && pAisleF) {
+              if (frac < 0.35) trRig.root.position.lerpVectors(pEntry, pAisleR, frac / 0.35);
+              else trRig.root.position.lerpVectors(pAisleR, pAisleF, (frac - 0.35) / 0.65);
+            } else {
+              const aisleZ = 3.85 - frac * 3.8;
+              const aisleY = frac < 0.25 ? 0.1 + frac * 2.32 : 0.68 + settleY;
+              trRig.root.position.set(0, aisleY, aisleZ).applyQuaternion(chassisQuat).add(entry.renderer.root.position);
+            }
+            const qWalkYaw = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), tr.kind === 'disembark' ? Math.PI : 0);
+            trRig.root.quaternion.copy(chassisQuat).multiply(qWalkYaw);
+            trRig.visualInstance?.animator?.dragOonPose?.apply?.({ transitionKind: tr.kind }, dt);
+          }
+        }
+      }
+    }
     this.#mountedView(dt);
     this.#followGusts();
     this.effects.update(dt);
+    this.dragOonEffects?.update(this.latestSnapshot, this.socket.serverNow(), dt, (machineId, nodeName) =>
+      this.fleetRenderer?.getRenderer(machineId)?.getNodeWorldPosition?.(nodeName) ?? null, this.activeWorld);
     const disasterCharge=this.localAuth?.ultimateState;
     const disasterNow=this.socket.serverNow();
     if(this.playing&&!this.inspectionFree&&this.localAuth?.alive&&this.activeWorld&&
       disasterTeleportAiming(disasterCharge)){
       const origin=this.localAuth.position,edge=this.latestSnapshot?.edgeOfVictory;
       const world=this.activeWorld;
-      const solids=edge?playerMovementWorld(world,{ballista:this.latestSnapshot?.bibyeBallista,
-        ram:this.latestSnapshot?.soFistication,flight:this.latestSnapshot?.fightFlight}).solids:world.solids;
+      const solids=edge?playerMovementWorld(world,{machines:this.latestSnapshot?.machines??[this.latestSnapshot?.bibyeBallista,
+        this.latestSnapshot?.soFistication,this.latestSnapshot?.fightFlight].filter(Boolean)}).solids:world.solids;
       const plan=planOneHitTeleport({origin,yaw:this.input.yaw,pitch:this.input.pitch,
         aerial:!this.localAuth.grounded&&disasterCharge.preparedTiers.gale===2,
         allowVertical:disasterCharge.preparedTiers.gale===2,
@@ -4531,7 +5057,21 @@ export class GameRuntime {
       if (this.localAuth.alive) this.#checkThreatenedCircleApproach(timeSec);
       this.#checkPendingCloseMultikill(this.socket.serverNow());
       const players = this.latestSnapshot.players.map((p) => (p.id === this.playerId && this.localState ? { ...p, crouched: Boolean(this.localState.crouched) } : p));
-      this.#sayWatched(this.watch.step(this.socket.serverNow(), players, { self: this.playerId, world: this.activeWorld, practice: this.#inPractice() }));
+      this.#sayWatched(this.watch.step(this.socket.serverNow(), players, {
+        self: this.playerId,
+        world: this.activeWorld,
+        practice: this.#inPractice(),
+        flightBurnZones: this.latestSnapshot.flightBurnZones ?? [],
+        oneHitFields: this.latestSnapshot.oneHitFields ?? [],
+        oneHitBurnZones: this.latestSnapshot.oneHitBurnZones ?? [],
+      }));
+      const flightCrit = this.latestSnapshot.fightFlight;
+      if (flightCrit?.operatorId && !flightCrit.grounded && flightCrit.health > 0 && flightCrit.health <= (flightCrit.maxHealth ?? 100) * 0.35) {
+        if (timeSec - (this.lastCriticalCrashAt ?? -Infinity) >= 15) {
+          this.lastCriticalCrashAt = timeSec;
+          this.#sayMoments(this.moments.criticalCrashApproach(flightCrit.operatorId), this.socket.serverNow());
+        }
+      }
       // the last seconds of a timed match (never the yard's, never sudden death)
       const match = this.latestSnapshot;
       if (match.roomState === 'PLAYING' && Number.isFinite(match.matchSeconds) && Number.isFinite(match.matchStartedAt) && !match.suddenDeath && !this.#inPractice()) {
@@ -4724,7 +5264,7 @@ export class GameRuntime {
     this.running = false;
     clearInterval(this.networkInputTimer);
     this.socket.setInputSampler?.(null);
-    this.siegeSound.dispose();this.ramSound.dispose();this.flightSound.dispose();this.ramRenderer.dispose();this.flightRenderer.dispose();
+    this.siegeSound.dispose();this.ramSound.dispose();this.flightSound.dispose();this.dragOonSound.dispose();this.ramRenderer.dispose();this.flightRenderer.dispose();this.valkyrieAuras.dispose();this.fleetRenderer?.dispose();this.dragOonEffects?.dispose();
     clearTimeout(this.appealCut);
     if (this.voice?.onSpoken === this.subtitleHook) this.voice.onSpoken = null;
     if (this.voice?.onCut === this.captionCut) this.voice.onCut = null;

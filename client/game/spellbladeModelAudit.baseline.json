@@ -1,0 +1,49 @@
+{
+  "tears": {
+    "Breastplate chest~head": {
+      "edges": 6,
+      "worstCm": 6.5
+    },
+    "Breastplate chest~neck": {
+      "edges": 11,
+      "worstCm": 7.5
+    },
+    "Breastplate pelvis~spine": {
+      "edges": 3,
+      "worstCm": 7.2
+    },
+    "Breastplate pelvis~thigh.L": {
+      "edges": 3042,
+      "worstCm": 25.6
+    },
+    "Breastplate pelvis~thigh.R": {
+      "edges": 2140,
+      "worstCm": 25.3
+    },
+    "Greave.L foot.L~shin.L": {
+      "edges": 588,
+      "worstCm": 20.3
+    },
+    "Greave.L pelvis~thigh.L": {
+      "edges": 3642,
+      "worstCm": 25.7
+    },
+    "Greave.L shin.L~thigh.L": {
+      "edges": 1802,
+      "worstCm": 28.9
+    },
+    "Greave.R foot.R~shin.R": {
+      "edges": 1202,
+      "worstCm": 12.4
+    },
+    "Greave.R pelvis~thigh.R": {
+      "edges": 2584,
+      "worstCm": 25.9
+    },
+    "Greave.R shin.R~thigh.R": {
+      "edges": 2615,
+      "worstCm": 19.5
+    }
+  },
+  "throughTotal": 0
+}

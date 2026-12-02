@@ -1,0 +1,479 @@
+{
+  "schema": "castleward.drag_oon.v4.2.spellblade_crew_poses",
+  "skeleton_compatibility": "spellblade-v26 / Codex in-game Spellblade (66 joints, root at boot soles Y=0.0, bind pelvis at Y=+1.0568 m)",
+  "roof_protrusion_root_cause_fix": {
+    "explanation": "seat_operator and seat_passenger_* sit at Y=+1.06 m (hip/pelvis height = +0.38 m above the Y=+0.68 m interior deck). Parenting a foot-rooted Spellblade (root Y=0, pelvis Y=+1.057 m) directly to seat_* without an offset places pelvis at Y=+2.117 m and helmet at Y=+3.05 m (protruding through the 2.99 m exterior roof).",
+    "required_local_root_offset_under_seat": [
+      0.0,
+      -1.0568,
+      0.0
+    ],
+    "resulting_pelvis_world_y": 1.06,
+    "resulting_helmet_crown_world_y": "2.11 - 2.16 m (22-27 cm below the 2.38 m interior ceiling and 83-88 cm below the 2.99 m exterior roof)",
+    "status_note": "Static pose reference data & root transforms for runtime rigging; full walk-to-sit skeletal blend animations remain to be authored in the character rig."
+  },
+  "stations": {
+    "seat_operator": {
+      "local_pos": [
+        0.0,
+        1.06,
+        0.72
+      ],
+      "yaw_deg": 0.0,
+      "sword_stow": [
+        0.66,
+        1.14,
+        0.78
+      ]
+    },
+    "seat_passenger_L1": {
+      "local_pos": [
+        0.96,
+        1.06,
+        -0.25
+      ],
+      "yaw_deg": 75.0,
+      "fx_spellcast": [
+        2.08,
+        1.7,
+        -0.2
+      ],
+      "sword_stow": [
+        1.3,
+        1.14,
+        -0.67
+      ]
+    },
+    "seat_passenger_R1": {
+      "local_pos": [
+        -0.96,
+        1.06,
+        -0.25
+      ],
+      "yaw_deg": -75.0,
+      "fx_spellcast": [
+        -2.08,
+        1.7,
+        -0.2
+      ],
+      "sword_stow": [
+        -1.3,
+        1.14,
+        -0.67
+      ]
+    },
+    "seat_passenger_L2": {
+      "local_pos": [
+        0.96,
+        1.06,
+        -1.65
+      ],
+      "yaw_deg": 115.0,
+      "fx_spellcast": [
+        2.08,
+        1.7,
+        -1.7
+      ],
+      "sword_stow": [
+        1.3,
+        1.14,
+        -2.07
+      ]
+    },
+    "seat_passenger_R2": {
+      "local_pos": [
+        -0.96,
+        1.06,
+        -1.65
+      ],
+      "yaw_deg": -115.0,
+      "fx_spellcast": [
+        -2.08,
+        1.7,
+        -1.7
+      ],
+      "sword_stow": [
+        -1.3,
+        1.14,
+        -2.07
+      ]
+    }
+  },
+  "poses_euler_xyz_deg": {
+    "Braced_Seated_Operator": {
+      "root_offset_from_seat": [
+        0.0,
+        -1.0568,
+        0.0
+      ],
+      "sword_state": "stowed_at_sword_stow_operator",
+      "crown_world_y_m": 2.13,
+      "bones": {
+        "spine": [
+          8.0,
+          0.0,
+          0.0
+        ],
+        "chest": [
+          6.0,
+          0.0,
+          0.0
+        ],
+        "neck": [
+          -6.0,
+          0.0,
+          0.0
+        ],
+        "upper_arm.L": [
+          42.0,
+          8.0,
+          12.0
+        ],
+        "forearm.L": [
+          -36.0,
+          0.0,
+          0.0
+        ],
+        "upper_arm.R": [
+          42.0,
+          -8.0,
+          -12.0
+        ],
+        "forearm.R": [
+          -36.0,
+          0.0,
+          0.0
+        ],
+        "thigh.L": [
+          -84.0,
+          6.0,
+          0.0
+        ],
+        "shin.L": [
+          86.0,
+          0.0,
+          0.0
+        ],
+        "thigh.R": [
+          -84.0,
+          -6.0,
+          0.0
+        ],
+        "shin.R": [
+          86.0,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "Outward_Seated_Passenger": {
+      "root_offset_from_seat": [
+        0.0,
+        -1.0568,
+        0.0
+      ],
+      "sword_state": "stowed_at_sword_stow_station",
+      "crown_world_y_m": 2.12,
+      "bones": {
+        "spine": [
+          10.0,
+          0.0,
+          0.0
+        ],
+        "chest": [
+          6.0,
+          0.0,
+          0.0
+        ],
+        "neck": [
+          -8.0,
+          0.0,
+          0.0
+        ],
+        "upper_arm.L": [
+          28.0,
+          10.0,
+          14.0
+        ],
+        "forearm.L": [
+          -48.0,
+          0.0,
+          0.0
+        ],
+        "upper_arm.R": [
+          28.0,
+          -10.0,
+          -14.0
+        ],
+        "forearm.R": [
+          -48.0,
+          0.0,
+          0.0
+        ],
+        "thigh.L": [
+          -86.0,
+          8.0,
+          0.0
+        ],
+        "shin.L": [
+          92.0,
+          0.0,
+          0.0
+        ],
+        "thigh.R": [
+          -86.0,
+          -8.0,
+          0.0
+        ],
+        "shin.R": [
+          92.0,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "Passenger_Aperture_Spellcast": {
+      "root_offset_from_seat": [
+        0.0,
+        -1.0568,
+        0.0
+      ],
+      "sword_state": "stowed_at_sword_stow_station",
+      "crown_world_y_m": 2.15,
+      "aperture_aim_limits_deg": {
+        "yaw": [
+          -28.0,
+          28.0
+        ],
+        "pitch": [
+          -25.0,
+          30.0
+        ]
+      },
+      "bones": {
+        "spine": [
+          14.0,
+          -8.0,
+          0.0
+        ],
+        "chest": [
+          8.0,
+          -10.0,
+          0.0
+        ],
+        "neck": [
+          -10.0,
+          12.0,
+          0.0
+        ],
+        "upper_arm.L": [
+          74.0,
+          6.0,
+          8.0
+        ],
+        "forearm.L": [
+          -12.0,
+          0.0,
+          0.0
+        ],
+        "hand.L": [
+          -15.0,
+          0.0,
+          0.0
+        ],
+        "upper_arm.R": [
+          22.0,
+          -14.0,
+          -18.0
+        ],
+        "forearm.R": [
+          -62.0,
+          0.0,
+          0.0
+        ],
+        "thigh.L": [
+          -86.0,
+          8.0,
+          0.0
+        ],
+        "shin.L": [
+          92.0,
+          0.0,
+          0.0
+        ],
+        "thigh.R": [
+          -86.0,
+          -8.0,
+          0.0
+        ],
+        "shin.R": [
+          92.0,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "Sword_Stowed_Seated": {
+      "root_offset_from_seat": [
+        0.0,
+        -1.0568,
+        0.0
+      ],
+      "sword_attachment": "Reparent sword visual from socket_sword to sword_stow_* (or hide weapon mesh) during seated occupancy.",
+      "bones": {
+        "upper_arm.R": [
+          18.0,
+          -24.0,
+          -20.0
+        ],
+        "forearm.R": [
+          -54.0,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "Boarding_Duck_And_Seat_Transition": {
+      "root_pos_on_aisle": "Follows entry_rear -> Rear_Boarding_Ramp -> aisle_rear (Y=0.68) -> aisle_mid -> aisle_front",
+      "crown_world_y_m": 2.12,
+      "bones": {
+        "pelvis": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "spine": [
+          26.0,
+          0.0,
+          0.0
+        ],
+        "chest": [
+          14.0,
+          0.0,
+          0.0
+        ],
+        "neck": [
+          -22.0,
+          0.0,
+          0.0
+        ],
+        "thigh.L": [
+          -32.0,
+          0.0,
+          0.0
+        ],
+        "shin.L": [
+          42.0,
+          0.0,
+          0.0
+        ],
+        "thigh.R": [
+          -32.0,
+          0.0,
+          0.0
+        ],
+        "shin.R": [
+          42.0,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "Emergency_Evacuation_Sprint": {
+      "root_path": "seat_* -> aisle_mid -> aisle_rear -> Rear_Boarding_Ramp -> exit_rear -> evac_rally_L/R",
+      "crown_world_y_m": 2.08,
+      "bones": {
+        "spine": [
+          30.0,
+          0.0,
+          0.0
+        ],
+        "chest": [
+          16.0,
+          0.0,
+          0.0
+        ],
+        "neck": [
+          -24.0,
+          0.0,
+          0.0
+        ],
+        "thigh.L": [
+          -40.0,
+          0.0,
+          0.0
+        ],
+        "shin.L": [
+          48.0,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "Bracing_FuelsTheLimit_And_RiteOfAscension": {
+      "root_offset_from_seat": [
+        0.0,
+        -1.0568,
+        0.0
+      ],
+      "crown_world_y_m": 1.98,
+      "bones": {
+        "spine": [
+          28.0,
+          0.0,
+          0.0
+        ],
+        "chest": [
+          18.0,
+          0.0,
+          0.0
+        ],
+        "neck": [
+          12.0,
+          0.0,
+          0.0
+        ],
+        "upper_arm.L": [
+          52.0,
+          22.0,
+          18.0
+        ],
+        "forearm.L": [
+          -78.0,
+          0.0,
+          0.0
+        ],
+        "upper_arm.R": [
+          52.0,
+          -22.0,
+          -18.0
+        ],
+        "forearm.R": [
+          -78.0,
+          0.0,
+          0.0
+        ],
+        "thigh.L": [
+          -90.0,
+          6.0,
+          0.0
+        ],
+        "shin.L": [
+          96.0,
+          0.0,
+          0.0
+        ],
+        "thigh.R": [
+          -90.0,
+          -6.0,
+          0.0
+        ],
+        "shin.R": [
+          96.0,
+          0.0,
+          0.0
+        ]
+      }
+    }
+  }
+}

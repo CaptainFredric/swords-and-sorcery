@@ -13,27 +13,32 @@ const CARRIAGE_WHEEL='<circle cx="12" cy="12" r="9" fill="none" stroke="#dfc89c"
 const RAM_GAUNTLET='<g stroke-linejoin="round" stroke-width="1"><path d="M6 15h13l2 7H4z" fill="#aa9064" stroke="currentColor"/><path d="M7 18h11M8 20h9" stroke="#4a4134" fill="none"/><path d="M5 7V4l2-1h2l1 1V3l2-1h2l1 2 1-1h2l1 2h2l1 2v6l-4 5H8l-4-5V9z" fill="#606d76" stroke="currentColor"/><path d="M6 5h3v6H6zM10 4h4v7h-4zM15 5h3v6h-3zM19 7h2v5h-2z" fill="#c5cbd0" stroke="#30393f"/><path d="M9 12h11l-3 4h-6z" fill="#929fa8" stroke="#30393f"/><path d="m4 9 3-1 6 4-2 4-4-1-3-3z" fill="#b5bfc5" stroke="#30393f"/><path d="m7 10 3 2" fill="none" stroke="#5c6870"/></g>';
 
 export const ICONS = Object.freeze({
-  // Affliction glyphs: distinct, hand-drawn 24-unit vectors; never emoji.
-  // Ice crystal with a trapped central knot: full immobilization.
-  afflictionFrozen: '<path d="m12 2 7 5 2 9-9 6-9-6 2-9zM12 2v20M5 7l14 9M19 7 5 16"/><path d="m10 10 4 0v5h-4z" fill="currentColor" stroke="none"/>',
-  // A dented helmet knocked off its vertical axis: lost balance.
-  afflictionStaggered: '<path d="M4 15c0-7 4-11 10-11 5 0 7 4 7 8l-4 2-2 6-8-1zM8 16l7 2M3 5l3 2m-4 3h3M20 3l-2 3"/>',
-  // Electrical charge suspended inside a closed loop; the discharge is deferred.
-  afflictionConduct: '<circle cx="12" cy="12" r="9"/><path d="m14 3-6 10h5l-3 8 7-11h-5z"/><circle cx="4" cy="4" r="1" fill="currentColor" stroke="none"/>',
-  // A view-axis arrow pushing through crosswind: lagging weapon facing.
-  afflictionBlustered: '<path d="M2 7h13c4 0 4-5 1-5-2 0-3 1-3 2M2 12h17c4 0 4 6 0 6-2 0-3-1-3-2M2 17h8c3 0 4 5 1 5"/><path d="m9 9 3 3-3 3"/>',
-  // Three diverging ground shocks, not a generic impact star.
-  afflictionShaken: '<path d="M2 18h5l3-4 3 5 3-7 3 4h3M3 8l5 3 4-8 4 6 5-2M7 21l3-3"/>',
-  // Thin, licking flame with three separate embers.
-  afflictionBurning: '<path d="M12 2c1 6-5 7-5 12a5 5 0 0 0 10 0c0-3-1-4-2-6 0 3-2 4-3 5 1-5-1-6 0-11z"/><path d="M4 5l-1-2M20 5l1-2M21 11l2-1"/>',
-  // Thawing snowflake; one lower arm dissolves into drops.
-  afflictionChilled: '<path d="M12 2v16M5 6l14 11M19 6 5 17M9 5l3 3 3-3M5 12l3-1 1 3M19 12l-3-1-1 3"/><circle cx="12" cy="22" r="1" fill="currentColor" stroke="none"/>',
-  // Boot held against a fractured ice shelf: sustained frost slow, not a freeze.
-  afflictionFrostbound: '<path d="M5 2v8M2 5h6M3 3l4 4M7 3 3 7M12 7v7l3 3h6v3H9l-3-4V9M13 14l4-3M3 22h18"/>',
-  // Jagged ground with a radiating field: hazardous ruptured terrain.
-  afflictionRupture: '<path d="M2 17l5-3 3 3 3-7 4 6 5-3M11 2l-1 8 3 3-3 9M4 7l2 3M19 5l-2 4M20 20l2 2"/>',
-  // Sunder-torn ground: a boot unable to run across a split flagstone.
-  afflictionTornGround: '<path d="M2 19l5-2 3 2 4-5 3 3 5-2M12 2l-1 8 2 4-3 8M4 5l5 3M16 5l4 3M3 12l2 3"/>' ,
+  // Afflictions: bold silhouettes and a restrained amount of internal detail.
+  // Read at 20px, not only when enlarged in Castle Chronicles.
+  // An intact greathelm beneath a hovering halo.
+  afflictionInDenial: '<ellipse cx="12" cy="4" rx="6" ry="2.1" fill="none" stroke-width="1.7"/><path d="M6 9 12 7l6 2v7l-3 5H9l-3-5z" fill="currentColor" fill-opacity=".22"/><path d="M7 12h10m-5 0v7M3 19l-1-4 2-3m17 7 1-4-2-3" fill="none"/>',
+  // A broken crown shedding its points and embers.
+  afflictionInDisgrace: '<path d="M3 7l5 4 4-7 4 7 5-4-3 10H6z" fill="currentColor" fill-opacity=".28"/><path d="m13 5-3 7 4 2-3 4M6 17h12M7 21l-1 1m6-1v2m5-2 1 1" fill="none"/><path d="m20 3 1 2 1-2M2 3l1 2 1-2" fill="currentColor" stroke="none"/>',
+  // A whole knight encased within a hard, angular ice crystal.
+  afflictionFrozen: '<path d="M12 1 21 6v12l-9 5-9-5V6z" fill="currentColor" fill-opacity=".18"/><path d="M12 1v4M3 6l4 3m14-3-4 3M3 18l4-3m14 3-4-3M12 19v4" fill="none"/><path d="M10 7h4v4h-4zm-2 6 4-2 4 2-1 3h-2v4h-2v-4H9z" fill="currentColor" stroke="none"/>',
+  // A knocked-over greathelm, with a pair of sharp impact stars.
+  afflictionStaggered: '<g transform="rotate(22 11 13)"><path d="M5 7 11 5l6 2v9l-3 5H8l-3-5z" fill="currentColor" fill-opacity=".2"/><path d="M6 10h10m-5 0v7" fill="none"/></g><path d="m20 1 1.1 3.1L24 5l-2.9 1L20 9l-1-3-3-1 3-1zM3 1l.7 2.3L6 4l-2.3.7L3 7l-.7-2.3L0 4l2.3-.7z" fill="currentColor" stroke="none"/>',
+  // A lightning bolt caught in a returning loop: the knight's own blow rebounds.
+  afflictionConduct: '<path d="M17.5 4.2a9 9 0 1 0 3.2 11.6M17.5 1v5h-5" fill="none" stroke-width="1.9"/><path d="m13 5-6 9h5l-2 6 8-11h-5l2-4z" fill="currentColor" stroke="none"/>',
+  // Preserve the recognizable crosswind silhouette; remove the competing arrow.
+  afflictionBlustered: '<path d="M2 7h13c4 0 4-5 1-5-2 0-3 1-3 2M2 12h17c4 0 4 6 0 6-2 0-3-1-3-2M2 17h8c3 0 4 5 1 5" fill="none" stroke-width="1.9"/>',
+  // A running leg interrupted by tremors, rather than another ground-crack icon.
+  afflictionShaken: '<path d="m13 2 5 2-3 7 4 4-2 4-6-6-4 5H3l6-8z" fill="currentColor" fill-opacity=".25"/><path d="m1 7 2-2 2 2 2-2m12 3 2-2 2 2M2 21l3-2 3 2 3-2 3 2 3-2 4 2" fill="none" stroke-width="1.5"/>',
+  // A solid flame silhouette with a smaller, open inner tongue.
+  afflictionBurning: '<path d="M13 1c1 6 6 7 7 13 1 5-3 9-8 9-6 0-9-4-8-9 .4-4 3-6 5-9-1 5 1 6 2 6 3-3 2-7 2-10zM12 13c-3 3-4 5-2 7 1 1 3 1 4 0 2-2 0-5-2-7z" fill="currentColor" fill-rule="evenodd" stroke="none"/>',
+  // Familiar snowflake, its lowest branches reduced to thawing drops.
+  afflictionChilled: '<path d="M12 2v15M3 7l18 10M21 7 3 17M9 3l3 3 3-3M3 11l4-2V5m14 6-4-2V5M4 13l3 2v4m13-6-3 2v4" fill="none" stroke-width="1.8"/><path d="M12 18c-1.7 2.3-2 3-1.1 4 1 1 2.9.5 2.9-1-.1-1-1.1-2.2-1.8-3z" fill="currentColor" stroke="none"/>',
+  // Armoured boot slowed by upward-growing ice, not fully encased.
+  afflictionFrostbound: '<path d="M7 2h7v9l6 3v4H7l-3-4V3z" fill="currentColor" fill-opacity=".23"/><path d="M6 7h8M7 18l-4 3-1-7 5 4 3-6 3 7 4-4 4 7H3" fill="currentColor" fill-opacity=".14" stroke-width="1.5"/>',
+  // A damaged shield at the heart of a pressure field: Guard and recovery.
+  afflictionRupture: '<ellipse cx="12" cy="18.5" rx="10" ry="3.5" stroke-dasharray="3 2" fill="none"/><path d="M12 2 20 5v6c0 5-4 7-8 10-4-3-8-5-8-10V5z" fill="currentColor" fill-opacity=".2"/><path d="m13 3-4 7 5 2-3 8" fill="none" stroke-width="2"/>',
+  // Two split flagstones with a chasm between them: no sprinting over fissures.
+  afflictionTornGround: '<path d="M2 7 10 4 8 11l3 3-3 7-6-4zM14 4l8 3v10l-9 4 3-8-4-3z" fill="currentColor" fill-opacity=".24"/><path d="m4 11 3 2m12-2-3 2M12 1v2m0 19v1" fill="none" stroke-width="1.5"/>',
   // Lightning in a narrow conducting wire; a broken zigzag, not a Fireball.
   line_of_conduct: '<path d="m4 4 6 3-3 4 9 4-4 5M3 12l4-1M16 15l5-2M11 2l-1 5" stroke-width="1.7" fill="none"/>',
   // One ordinary-sized sword spins down into fractured stone; orbiting stars
@@ -99,6 +104,17 @@ export const ICONS = Object.freeze({
   siegeWeapon: '<path d="M4 8h16l-4-4M20 16H4l4 4"/>',
   siegeView: '<path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   deploy: '<path d="M4 12h16M12 4v16M7 7l10 10M17 7l-10 10"/>',
+  // DRAG-OON machine-specific iconography
+  desolationSpray: '<path d="M3 9h5v6H3z" fill="currentColor" fill-opacity=".28"/><path d="M8 10h2v4H8zM10 11l10-5c1.5 2 2 5 2 6s-.5 4-2 6l-10-5z" fill="currentColor" fill-opacity=".22"/><path d="M10 11.5 21 7M10 12h12M10 12.5 21 17" stroke-width="1.5"/>',
+  fuelsTheLimit: '<path d="M5 12h14l-2 4H7z" fill="currentColor" fill-opacity=".25"/><path d="m12 3 5 5H7z" fill="currentColor" stroke="none"/><path d="M8 16l-2 5m6-5v6m4-6 2 5" stroke-width="1.7"/>',
+  steamTheTeam: '<circle cx="12" cy="12" r="3.2" fill="currentColor" fill-opacity=".3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4M5 5l3 3m8 8 3 3M19 5l-3 3m-8 8-3 3" stroke-width="1.6"/><circle cx="12" cy="12" r="8.5" stroke-dasharray="3 2" fill="none"/>',
+  burningBrotherhood: '<rect x="5" y="4" width="14" height="16" rx="2" fill="currentColor" fill-opacity=".2"/><circle cx="12" cy="8.5" r="2"/><circle cx="7.5" cy="12.5" r="1.5"/><circle cx="16.5" cy="12.5" r="1.5"/><circle cx="7.5" cy="17" r="1.5"/><circle cx="16.5" cy="17" r="1.5"/>',
+  allAbort: '<path d="m7 4 5 3 5-3 3 6-2 8-6 3-6-3-2-8z" fill="currentColor" fill-opacity=".2"/><path d="m12 7-2 5 4 2-2 5M3 5l3 2m15-2-3 2M3 19l3-2m15 2-3-2" stroke-width="1.6"/>',
+  razeThePasture: '<ellipse cx="12" cy="17.5" rx="9" ry="3.5" fill="currentColor" fill-opacity=".18"/><path d="M8 16c0-3 2.5-4.5 2-7.5 2 1.2 3 3 2.5 5 1.2-1 2-2.5 2-4.5 2.5 2 3.5 4.5 2.5 7" stroke-width="1.5"/><path d="M3 17.5a9 3.5 0 0 0 18 0" stroke-dasharray="3 2"/>',
+  flightLikeHell: '<path d="M5 6h14l-1.5 4h-11z" fill="currentColor" fill-opacity=".26"/><path d="M7 10 5 20m4-10-1 11m6-11 1 11m2-11 2 10" stroke-width="1.6"/><path d="M3 21h18" stroke-width="1.5"/>',
+  campFire: '<path d="M4 16V9l8-5 8 5v7z" fill="currentColor" fill-opacity=".24"/><path d="M6 16h12M9 12h6M7 20l1-2m4 2v-2m4 2-1-2m-8 2h10" stroke-width="1.5"/>',
+  brimmingWithPotential: '<path d="M5 17a7 7 0 1 1 14 0" fill="none" stroke-width="1.8"/><path d="M12 15l4.8-5.2" stroke-width="2"/><circle cx="12" cy="15.5" r="1.6" fill="currentColor" stroke="none"/><path d="M17 4l2 2m1 4h2M12 2v2" stroke-width="1.5"/>',
+  riteOfAscension: '<path d="M8 14 12 3l4 11z" fill="currentColor" fill-opacity=".3"/><path d="M6 14h12l-2 4H8zM9 18l-2 4m5-4v5m3-5 2 4" stroke-width="1.6"/><circle cx="12" cy="9" r="1.4" fill="currentColor" stroke="none"/>',
 });
 
 /** An icon as inline SVG markup (a missing name falls back to `fallback`). */

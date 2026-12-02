@@ -6,11 +6,13 @@ import {VALKYRIE_RUN,stepFlightPitchAttitude} from './fightFlightRun.mjs';
 import {flightSupportAt} from './flightSupport.mjs';
 import {segmentAabbHit,surfaceHeightAt} from '../src/collision.mjs';
 import {areAllies} from '../src/teams.mjs';
+import {valkyrieFlameAllied,valkyrieFlameContains} from './valkyrieFlames.mjs';
 import {beginSiegeWreck} from './siegeWreck.mjs';
 import {endSiegeSteel} from './siegeSteel.mjs';
 import {applyDamage,killPlayer} from './combat.mjs';
 import {blastBiByeLlista} from './biByeLlista.mjs';
 import {blastSoFistication} from './soFistication.mjs';
+import {blastFleet} from './fleetGeometry.mjs';
 import {structureWorld,damageStructureSolid} from './structures.mjs';
 export const TERMINAL=Object.freeze({holdSec:1,timeout:18,maxSpeed:31,
   gravity:18,burnPerSec:4,burnRampPerSec:1.7,chargeBurnPerSec:3.2,chargeBurnRamp:.65,
@@ -213,8 +215,15 @@ export function resolveTerminalFlight(room,m,now){
  const blastProfile=terminalBlastProfile(m);
  d.impactBlastProfile=blastProfile;
  const {radius,damage,fireRadius,fireDuration,fireTickDamage}=blastProfile;
+ // The halo and the damaging ground fire must share one authoritative
+ // expiration time. Detonations above the void have a blast but no ground
+ // burning zone, so they must not advertise a long-lived smoke/fire hazard.
+ const floor=surfaceHeightAt(point.x,point.z,point.y+1,room.world);
+ const hasGroundFire=floor!=null&&point.y-floor<=radius;
+ const groundBurnExpiresAt=hasGroundFire?now+fireDuration:null;
  room.events.push({type:'fightFlightTerminalExplosion',machineId:m.id,operatorId:d.operatorId,
-   point,radius,damage,condition:blastProfile.condition,fireDuration,fireRadius,reason,at:now});
+   point,radius,damage,condition:blastProfile.condition,fireDuration,fireRadius,
+   groundBurnExpiresAt,reason,at:now});
  const ascendedWith=[];
  for(const p of room.players.values()){
    if(!p.alive||p.id===d.operatorId||areAllies(room,d.operatorId,p.id))continue;
@@ -224,14 +233,20 @@ export function resolveTerminalFlight(room,m,now){
    const raw=terminalRadialDamage(damage,dist,radius);
    if(raw>0){
      applyDamage(room,d.operatorId,p.id,raw,'fight-flight-terminal',now,null,{ultimate:true});
-     if(!p.alive)ascendedWith.push(p.id);
+     if(!p.alive){
+       // An enemy defeated by the INITIAL explosion forfeits all remaining
+       // Prowess (ordinary deaths elsewhere retain their earned meter).
+       p.prowess=0;
+       ascendedWith.push(p.id);
+     }
    }
  }
  // Use established per-component blast allocations for both siege engines;
  // destructible masonry is damaged at its actual nearest exposed surface.
  const blast={point,radius,damage};
- if(room.biByeLlista)blastBiByeLlista(room,room.biByeLlista,blast,d.operatorId,'fight-flight-terminal',now,room.world?.solids??[]);
- if(room.soFistication)blastSoFistication(room,room.soFistication,blast,d.operatorId,'fight-flight-terminal',now);
+ blastFleet(room,blast,d.operatorId,'fight-flight-terminal',now,[d.machineId]);
+ if(room.biByeLlista&&!room.machines?.has(room.biByeLlista.id))blastBiByeLlista(room,room.biByeLlista,blast,d.operatorId,'fight-flight-terminal',now,room.world?.solids??[]);
+ if(room.soFistication&&!room.machines?.has(room.soFistication.id))blastSoFistication(room,room.soFistication,blast,d.operatorId,'fight-flight-terminal',now);
  const usedStructures=new Set();
  for(const solid of structureWorld(room.world,room.structures).solids??[]){
    const id=String(solid.structureId??solid.id??'');
@@ -267,13 +282,13 @@ export function resolveTerminalFlight(room,m,now){
  room.flightBurnZones??=[];
  // The explosion follows the actual 3D impact; its *ground* fire settles onto
  // supported terrain, rather than hovering at the chassis altitude after a wall hit.
- const floor=surfaceHeightAt(point.x,point.z,point.y+1,room.world);
  // A detonation over an abyss or far above any surface has no burning GROUND.
  // Never create a hovering damage zone at its airborne explosion coordinates.
- if(floor!=null&&point.y-floor<=radius){
+ if(hasGroundFire){
    const firePoint={x:point.x,y:floor,z:point.z};
-   room.flightBurnZones.push({id:m.id+'-burn',sourceId:d.operatorId,point:firePoint,radius:fireRadius,
-     tickDamage:fireTickDamage,startedAt:now,expiresAt:now+fireDuration,nextTickAt:now+TERMINAL.fireInterval});
+   room.flightBurnZones.push({id:m.id+'-burn',sourceId:d.operatorId,
+     team:room.players.get(d.operatorId)?.team??null,point:firePoint,radius:fireRadius,
+     tickDamage:fireTickDamage,startedAt:now,expiresAt:groundBurnExpiresAt,nextTickAt:now+TERMINAL.fireInterval});
  }
  return true;
 }
@@ -285,9 +300,9 @@ export function stepFlightBurnZones(room,now){
    const age=clamp((now-zone.startedAt)/lifetime,0,1);
    zone.nextTickAt=now+terminalFireInterval(age);
    for(const p of room.players.values()){
-     if(!p.alive||areAllies(room,zone.sourceId,p.id))continue;
+     if(!p.alive||valkyrieFlameAllied(room,zone,p)||
+        !valkyrieFlameContains(room,zone,p,now))continue;
      const distance=Math.hypot(p.position.x-zone.point.x,p.position.z-zone.point.z);
-     if(distance>zone.radius||Math.abs(p.position.y-zone.point.y)>1.5||occluded(room,zone.point,p))continue;
      const spatial=Math.max(0,1-distance/zone.radius);
      const temporal=Math.max(.35,1-.65*age);
      const amount=Math.max(1,Math.round((zone.tickDamage??TERMINAL.fireTickDamage)*spatial**.65*temporal));

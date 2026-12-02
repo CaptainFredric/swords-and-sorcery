@@ -109,6 +109,17 @@ export class MenuController {
     return chosen;
   }
 
+  /** Selected arena for Free-for-All ('castleward', 'ruined-keep', 'court-of-merit', 'blackbell-foundry'). */
+  ffaArena() {
+    return arenaForMode('FFA', this.storage?.getItem?.('ss-ffa-arena'));
+  }
+
+  chooseFfaArena(arena) {
+    const chosen = arenaForMode('FFA', arena);
+    this.storage?.setItem?.('ss-ffa-arena', chosen);
+    return chosen;
+  }
+
   /** Preferred side for Solo Breakthrough ('AUTO', 'ATTACKERS', 'DEFENDERS'). */
   soloTeam() {
     return this.breakthroughTeam();
@@ -118,9 +129,118 @@ export class MenuController {
     return this.chooseBreakthroughTeam(team);
   }
 
+  siegeFormat() {
+    const raw = this.storage?.getItem?.('ss-siege-format');
+    return raw === 'MATCH' ? 'MATCH' : 'ENDLESS';
+  }
+
+  chooseSiegeFormat(format) {
+    const chosen = format === 'MATCH' ? 'MATCH' : 'ENDLESS';
+    this.storage?.setItem?.('ss-siege-format', chosen);
+    return chosen;
+  }
+
+  siegeSize() {
+    const raw = Number(this.storage?.getItem?.('ss-siege-size'));
+    return (raw === 1 || raw === 2 || raw === 3) ? raw : 1;
+  }
+
+  chooseSiegeSize(size) {
+    const chosen = (Number(size) === 2 || Number(size) === 3) ? Number(size) : 1;
+    this.storage?.setItem?.('ss-siege-size', String(chosen));
+    return chosen;
+  }
+
+  siegeMachine() {
+    const raw = this.storage?.getItem?.('ss-siege-machine');
+    return ['random', 'so-fist-ication', 'bi-bye-llista', 'fight-and-flight'].includes(raw) ? raw : 'random';
+  }
+
+  chooseSiegeMachine(machine) {
+    const chosen = ['random', 'so-fist-ication', 'bi-bye-llista', 'fight-and-flight'].includes(machine) ? machine : 'random';
+    this.storage?.setItem?.('ss-siege-machine', chosen);
+    return chosen;
+  }
+
+  siegeRounds() {
+    const raw = Number(this.storage?.getItem?.('ss-siege-rounds'));
+    return (raw === 3 || raw === 5 || raw === 7) ? raw : 3;
+  }
+
+  chooseSiegeRounds(rounds) {
+    const chosen = (Number(rounds) === 5 || Number(rounds) === 7) ? Number(rounds) : 3;
+    this.storage?.setItem?.('ss-siege-rounds', String(chosen));
+    return chosen;
+  }
+
+  siegeEndlessRounds() {
+    const rawVal = this.storage?.getItem?.('ss-siege-endless-rounds');
+    if (rawVal === null || rawVal === undefined) return 25;
+    const raw = Number(rawVal);
+    return (raw === 10 || raw === 25 || raw === 50 || raw === 0) ? raw : 25;
+  }
+
+  chooseSiegeEndlessRounds(rounds) {
+    const val = Number(rounds);
+    const chosen = (val === 10 || val === 50 || val === 0) ? val : 25;
+    this.storage?.setItem?.('ss-siege-endless-rounds', String(chosen));
+    return chosen;
+  }
+
+  siegeClashStarts() {
+    const raw = this.storage?.getItem?.('ss-siege-clash');
+    return raw !== 'false';
+  }
+
+  chooseSiegeClashStarts(enabled) {
+    const chosen = Boolean(enabled);
+    this.storage?.setItem?.('ss-siege-clash', String(chosen));
+    return chosen;
+  }
+
+  siegeExperimentalDragOon() {
+    return this.storage?.getItem?.('ss-siege-exp-dragoon') === 'true';
+  }
+
+  chooseSiegeExperimentalDragOon(enabled) {
+    const chosen = Boolean(enabled);
+    this.storage?.setItem?.('ss-siege-exp-dragoon', String(chosen));
+    return chosen;
+  }
+
+  siegeBlades(rawName, options = null) {
+    const format = options?.format ?? this.siegeFormat();
+    const size = (options?.teamSize !== undefined ? Number(options.teamSize) : this.siegeSize());
+    const skill = options?.botSkill ?? this.breakthroughSkill();
+    const arena = options?.worldId ?? (this.breakthroughArena() === 'outerworks' || this.breakthroughArena() === 'blackbell-foundry' ? this.breakthroughArena() : 'high-grounds');
+    const teamPref = options?.team ?? this.breakthroughTeam();
+    const team = (teamPref === 'ATTACKERS' || teamPref === 'DEFENDERS') ? teamPref : null;
+    const machine = options?.machine ?? this.siegeMachine();
+    const matchRounds = options?.matchRounds ?? this.siegeRounds();
+    const endlessRoundCap = options?.endlessRoundCap ?? this.siegeEndlessRounds();
+    const clashStarts = options?.clashStarts ?? this.siegeClashStarts();
+    const experimentalDragOon = Boolean(options?.experimentalDragOon ?? this.siegeExperimentalDragOon());
+
+    return this.#withName(rawName, (name) => {
+      return this.socket.startSolo('SIEGE_BLADES', name, arena, skill, team, size, {
+        format,
+        teamSize: size,
+        botDifficulty: skill,
+        machineSelection: machine,
+        matchRounds,
+        endlessRoundCap,
+        clashStarts,
+        ...(experimentalDragOon ? { experimentalDragOon: true } : {}),
+      });
+    });
+  }
+
+  nameForMatch(rawName) {
+    return normalizeName(rawName)||this.savedName()||`Spellblade ${Math.floor(1000+Math.random()*9000)}`;
+  }
+
   #withName(rawName, action) {
-    const name = normalizeName(rawName);
-    if (!name) return { ok: false, error: 'Enter a Spellblade name.' };
+    const name = this.nameForMatch(rawName);
     this.storage?.setItem?.('ss-player-name', name);
     action(name);
     return { ok: true, name };
@@ -134,12 +254,17 @@ export class MenuController {
     return this.#withName(rawName, (name) => this.socket.seekDuel(name));
   }
 
+  seekSiege(rawName) {
+    return this.#withName(rawName, (name) => this.socket.seekSiege(name));
+  }
+
   createPublic(rawName, settings = {}) {
     return this.#withName(rawName, (name) => this.socket.createPublicRoom(name, settings));
   }
 
-  edgeOfVictory(rawName) {
-    return this.#withName(rawName,(name)=>this.socket.startSolo('EDGE_OF_VICTORY',name,'ruined-keep',this.botSkill()));
+  edgeOfVictory(rawName, botSkill = null) {
+    const skill = botSkill ? botSkillId(botSkill) : this.breakthroughSkill();
+    return this.#withName(rawName, (name) => this.socket.startSolo('EDGE_OF_VICTORY', name, 'ruined-keep', skill));
   }
 
   botDuel(rawName) {

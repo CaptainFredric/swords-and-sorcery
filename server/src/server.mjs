@@ -20,7 +20,7 @@ import { applyRoomCommand, serializeLobby, serializeSnapshot } from '../../share
 import { DEFAULT_SPELL, isSpell } from '../../shared/src/spells.mjs';
 import { stepBotControllers } from '../../shared/sim/BotController.mjs';
 import { spawnPracticeDummy, stepPracticeActors } from '../../shared/sim/practice.mjs';
-import { GAME_MODES, BREAKTHROUGH_ARENAS, HIGH_GROUNDS_ARENAS, arenaForMode } from '../../shared/src/modes.mjs';
+import { GAME_MODES, BREAKTHROUGH_ARENAS, HIGH_GROUNDS_ARENAS, arenaForMode, arenasForMode } from '../../shared/src/modes.mjs';
 import { DEFAULT_ULTIMATE, isUltimate } from '../../shared/src/ultimates.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -28,6 +28,29 @@ const ROOT = path.resolve(__dirname, '../..');
 const TICK_RATE = 30;
 // Unacknowledged snapshots in flight to one client may span at most this.
 export const SNAPSHOT_ACK_WINDOW_TICKS = Math.round(0.75 * TICK_RATE);
+// A missing/delayed ACK must not permanently starve a live match of snapshots.
+// Send just one fresh recovery probe per interval while the ACK window is full.
+export const SNAPSHOT_RECOVERY_PROBE_SEC = 2;
+/** ACK-window backpressure with bounded liveness probes. The window is
+ * measured to the tick about to be sent, not the last one sent: under load the
+ * scheduler catches up without publishing every tick, and measuring from the
+ * last send let one snapshot through past the window. Only normal
+ * window frames resume at 30Hz; a silent receiver gets at most one new
+ * snapshot every two seconds rather than starvation or an unbounded queue. */
+export function snapshotWindowAllows(session,roomCode,tick,timeSec,{
+  windowTicks=SNAPSHOT_ACK_WINDOW_TICKS,probeSec=SNAPSHOT_RECOVERY_PROBE_SEC,
+}={}){
+  const sent=session.snapshotSent,ack=session.snapshotAck;
+  if(!sent||!ack||sent.roomCode!==roomCode||ack.roomCode!==roomCode||
+    tick<sent.tick||tick-ack.tick<=windowTicks){
+    session.snapshotProbeAt=null;
+    return true;
+  }
+  session.snapshotProbeAt??=timeSec;
+  if(timeSec-session.snapshotProbeAt<probeSec)return false;
+  session.snapshotProbeAt=timeSec;
+  return true;
+}
 const SOLO_MODES = new Set([
   GAME_MODES.BOT_DUEL,
   GAME_MODES.PRACTICE,
@@ -36,6 +59,7 @@ const SOLO_MODES = new Set([
   GAME_MODES.RESTLESS_DAY,
   GAME_MODES.RENOWN_TRIALS,
   GAME_MODES.EDGE_OF_VICTORY,
+  GAME_MODES.SIEGE_BLADES,
 ]);
 const IS_DIRECT_EXECUTION = typeof process.argv[1] === 'string'
   && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
@@ -94,6 +118,8 @@ export function createGameServer({ port = Number(process.env.PORT || 3001), host
   assembleSoFistAsset('glb');
   const roomManager = new RoomManager();
   const matchmaker = new Matchmaker();
+  const siegeMatchmaker = new Matchmaker();
+  let nextSiegeArenaIndex = 0;
   const sessions = new Set();
   const sessionsById = new Map();
   const pendingRewards = new Map();
@@ -178,15 +204,12 @@ export function createGameServer({ port = Number(process.env.PORT || 3001), host
   // read. A client that acknowledges snapshots gets a new one only while the
   // unacknowledged ones span less than the window, so what it reads is recent.
   // A client that never acknowledges is never held back.
-  function snapshotWindowOpen(session, room, tick) {
-    const sent = session.snapshotSent;
-    const ack = session.snapshotAck;
-    if (!sent || !ack || sent.roomCode !== room.code || ack.roomCode !== room.code || tick < sent.tick) return true;
-    return sent.tick - ack.tick < SNAPSHOT_ACK_WINDOW_TICKS;
-  }
-
   function sendSnapshot(session, room, packet, tick) {
-    if (!snapshotWindowOpen(session, room, tick)) {
+    // The old ACK window had no liveness escape: once a client's last ACK
+    // stopped advancing, snapshots stopped forever. With no new snapshots
+    // there was nothing for the client to acknowledge and all other actors
+    // appeared frozen even though the local player could still predict motion.
+    if (!snapshotWindowAllows(session, room.code, tick, now())) {
       session.snapshotsHeld = (session.snapshotsHeld ?? 0) + 1;
       return false;
     }
@@ -222,6 +245,7 @@ export function createGameServer({ port = Number(process.env.PORT || 3001), host
   }
 
   function joinNew(session, room, name, team = null) {
+    cancelAllSeeking(session.id);
     const player = createNetworkPlayer(session, room, name, team);
     if (room.policy.teamMode) room.provisionModeActors(now());
     attachPlayer(session, room, player);
@@ -249,19 +273,34 @@ export function createGameServer({ port = Number(process.env.PORT || 3001), host
     attachPlayer(session, room, player);
   }
 
+  function seekingEntry(sessionId) {
+    const siegeEntry = siegeMatchmaker.entry(sessionId);
+    if (siegeEntry) return { queue: 'siege', queueInstance: siegeMatchmaker, entry: siegeEntry };
+    const duelEntry = matchmaker.entry(sessionId);
+    if (duelEntry) return { queue: 'duel', queueInstance: matchmaker, entry: duelEntry };
+    return null;
+  }
+
+  function cancelAllSeeking(sessionId) {
+    const a = matchmaker.cancel(sessionId);
+    const b = siegeMatchmaker.cancel(sessionId);
+    return a || b;
+  }
+
   function sendSeeking(session, time) {
-    const entry = matchmaker.entry(session.id);
+    const active = seekingEntry(session.id);
     send(session, {
       type: 'seeking',
-      active: Boolean(entry),
-      since: entry?.since ?? null,
-      others: Math.max(0, matchmaker.size - (entry ? 1 : 0)),
-      botOffer: Boolean(entry?.botOffered),
+      active: Boolean(active),
+      queue: active?.queue ?? null,
+      since: active?.entry?.since ?? null,
+      others: active ? Math.max(0, active.queueInstance.size - 1) : 0,
+      botOffer: Boolean(active?.entry?.botOffered),
       serverTime: time,
     });
   }
 
-  // pair seekers into fresh duel rooms; offer a bot to anyone who has waited long
+  // pair seekers into fresh duel or 1v1 Siege Blades rooms; offer a bot to anyone who has waited long
   function runMatchmaking(time) {
     for (const [a, b] of matchmaker.takePairs()) {
       const first = sessionsById.get(a.key);
@@ -278,13 +317,46 @@ export function createGameServer({ port = Number(process.env.PORT || 3001), host
       room.armAutoStart(time);
       broadcastLobby(room);
     }
+    const siegeArenas = arenasForMode(GAME_MODES.SIEGE_BLADES);
+    for (const [a, b] of siegeMatchmaker.takePairs()) {
+      const first = sessionsById.get(a.key);
+      const second = sessionsById.get(b.key);
+      if (!first || first.peer.closed) { if (second && !second.peer.closed) siegeMatchmaker.requeueFront(b); continue; }
+      if (!second || second.peer.closed) { siegeMatchmaker.requeueFront(a); continue; }
+      const worldId = siegeArenas[(nextSiegeArenaIndex++) % siegeArenas.length];
+      const room = roomManager.createCustomRoom({
+        isPrivate: true,
+        mode: GAME_MODES.SIEGE_BLADES,
+        worldId,
+        teamSize: 1,
+        botSkill: 'knight',
+        format: 'MATCH',
+        matchRounds: 3,
+      }, time);
+      for (const [session, entry, opponent] of [[first, a, b], [second, b, a]]) {
+        leaveRoom(session, time);
+        joinNew(session, room, entry.name);
+        send(session, { type: 'siegeFound', opponent: opponent.name, roomCode: room.code, worldId });
+        sendSeeking(session, time);
+      }
+      room.armAutoStart(time);
+      broadcastLobby(room);
+    }
     for (const entry of matchmaker.dueBotOffers(time)) {
+      const session = sessionsById.get(entry.key);
+      if (session) sendSeeking(session, time);
+    }
+    for (const entry of siegeMatchmaker.dueBotOffers(time)) {
       const session = sessionsById.get(entry.key);
       if (session) sendSeeking(session, time);
     }
     if (time - lastSeekBroadcastAt >= 2) {
       lastSeekBroadcastAt = time;
       for (const entry of matchmaker.queue) {
+        const session = sessionsById.get(entry.key);
+        if (session) sendSeeking(session, time);
+      }
+      for (const entry of siegeMatchmaker.queue) {
         const session = sessionsById.get(entry.key);
         if (session) sendSeeking(session, time);
       }
@@ -370,6 +442,7 @@ export function createGameServer({ port = Number(process.env.PORT || 3001), host
     if (message.type === 'seekDuel') {
       // wait in a practice yard while the server-wide queue finds a challenger
       const name = String(message.name || 'Spellblade').trim().slice(0, 18) || 'Spellblade';
+      siegeMatchmaker.cancel(session.id);
       const room = sessionRoom(session);
       if (!room || room.mode !== GAME_MODES.PRACTICE) {
         if (room) leaveRoom(session, time);
@@ -379,17 +452,69 @@ export function createGameServer({ port = Number(process.env.PORT || 3001), host
       sendSeeking(session, time);
       return;
     }
-    if (message.type === 'cancelSeek') {
+    if (message.type === 'seekSiege') {
+      // wait in a practice yard while the server-wide 1v1 Siege Blades queue pairs human operators
+      const name = String(message.name || 'Spellblade').trim().slice(0, 18) || 'Spellblade';
       matchmaker.cancel(session.id);
+      const room = sessionRoom(session);
+      if (!room || room.mode !== GAME_MODES.PRACTICE) {
+        if (room) leaveRoom(session, time);
+        enterPracticeYard(session, name, time);
+      }
+      siegeMatchmaker.enqueue(session.id, name, time);
+      sendSeeking(session, time);
+      return;
+    }
+    if (message.type === 'cancelSeek') {
+      cancelAllSeeking(session.id);
       sendSeeking(session, time);
       return;
     }
     if (message.type === 'seekBotDuel') {
-      // fight a bot while still in the queue
-      const entry = matchmaker.entry(session.id);
-      if (!entry) return;
+      // Accepting the bot alternative ends human matchmaking so an active bot match is never interrupted later.
+      const active = seekingEntry(session.id);
+      if (!active) return;
+      cancelAllSeeking(session.id);
       leaveRoom(session, time);
+      if (active.queue === 'siege') {
+        const arenas = arenasForMode(GAME_MODES.SIEGE_BLADES);
+        const worldId = arenas[(nextSiegeArenaIndex++) % arenas.length];
+        const room = roomManager.createSoloRoom(GAME_MODES.SIEGE_BLADES, time, worldId, {
+          format: 'MATCH',
+          matchRounds: 3,
+          teamSize: 1,
+          botDifficulty: 'knight',
+          machineSelection: 'random',
+        });
+        const player = createNetworkPlayer(session, room, active.entry.name);
+        room.provisionModeActors(time);
+        room.armAutoStart(time);
+        attachPlayer(session, room, player);
+        sendSeeking(session, time);
+        return;
+      }
       const room = roomManager.createSoloRoom(GAME_MODES.BOT_DUEL, time);
+      const player = createNetworkPlayer(session, room, active.entry.name);
+      room.provisionModeActors(time);
+      room.armAutoStart(time);
+      attachPlayer(session, room, player);
+      sendSeeking(session, time);
+      return;
+    }
+    if (message.type === 'seekBotSiege') {
+      const entry = siegeMatchmaker.entry(session.id);
+      if (!entry) return;
+      cancelAllSeeking(session.id);
+      leaveRoom(session, time);
+      const arenas = arenasForMode(GAME_MODES.SIEGE_BLADES);
+      const worldId = arenas[(nextSiegeArenaIndex++) % arenas.length];
+      const room = roomManager.createSoloRoom(GAME_MODES.SIEGE_BLADES, time, worldId, {
+        format: 'MATCH',
+        matchRounds: 3,
+        teamSize: 1,
+        botDifficulty: 'knight',
+        machineSelection: 'random',
+      });
       const player = createNetworkPlayer(session, room, entry.name);
       room.provisionModeActors(time);
       room.armAutoStart(time);
@@ -398,7 +523,7 @@ export function createGameServer({ port = Number(process.env.PORT || 3001), host
       return;
     }
     if (message.type === 'leaveRoom') {
-      matchmaker.cancel(session.id);
+      cancelAllSeeking(session.id);
       leaveRoom(session, time);
       send(session, { type: 'left' });
       return;
@@ -413,10 +538,12 @@ export function createGameServer({ port = Number(process.env.PORT || 3001), host
     }
     if ((message.type === 'createPublicRoom' || message.type === 'createRoom') && !session.roomCode) {
       try {
-        const settings = message.settings && typeof message.settings === 'object' && !Array.isArray(message.settings)
-          ? message.settings : {};
-        const room = roomManager.createCustomRoom({ ...settings, isPrivate: message.type === 'createRoom',
-          mode: message.mode ?? settings.mode ?? GAME_MODES.FFA }, time);
+        const rawSettings = message.settings && typeof message.settings === 'object' && !Array.isArray(message.settings)
+          ? { ...message.settings } : {};
+        const isPrivate = message.type === 'createRoom';
+        if (!isPrivate) delete rawSettings.experimentalDragOon;
+        const room = roomManager.createCustomRoom({ ...rawSettings, isPrivate,
+          mode: message.mode ?? rawSettings.mode ?? GAME_MODES.FFA }, time);
         joinNew(session, room, message.name,
           room.policy.teamMode&&['ATTACKERS','DEFENDERS'].includes(message.team)?message.team:null);
       } catch (error) { send(session, { type: 'error', message: error.message }); }
@@ -462,15 +589,20 @@ export function createGameServer({ port = Number(process.env.PORT || 3001), host
         return;
       }
       let teamSize = null;
-      if ((message.mode === GAME_MODES.BREAKTHROUGH || message.mode === GAME_MODES.HIGH_GROUNDS) && message.teamSize !== undefined) {
+      if ((message.mode === GAME_MODES.BREAKTHROUGH || message.mode === GAME_MODES.HIGH_GROUNDS || message.mode === GAME_MODES.SIEGE_BLADES) && message.teamSize !== undefined) {
         teamSize = Number(message.teamSize);
-        if (teamSize !== 2 && teamSize !== 3) {
-          send(session, { type: 'error', message: 'Invalid team size: must be 2 or 3' });
+        const allowedSizes = message.mode === GAME_MODES.SIEGE_BLADES ? [1, 2, 3] : [2, 3];
+        if (!allowedSizes.includes(teamSize)) {
+          send(session, { type: 'error', message: `Invalid team size: must be ${allowedSizes.join(', ')}` });
           return;
         }
       }
       const resolvedWorld = arenaForMode(message.mode, message.worldId);
-      const room = roomManager.createSoloRoom(message.mode, time, resolvedWorld, { teamSize });
+      const room = roomManager.createSoloRoom(message.mode, time, resolvedWorld, {
+        teamSize,
+        ...(message.customSettings && typeof message.customSettings === 'object' ? message.customSettings : {}),
+        siegeBladesSettings: message.customSettings,
+      });
 
       const player = createNetworkPlayer(session, room, message.name, message.team ?? null);
       // (how well the rival plays: the player's choice, the Knight's otherwise)
@@ -520,7 +652,7 @@ export function createGameServer({ port = Number(process.env.PORT || 3001), host
     peer.onClose = () => {
       sessions.delete(session);
       sessionsById.delete(session.id);
-      matchmaker.cancel(session.id);
+      cancelAllSeeking(session.id);
       const room = sessionRoom(session);
       if (room && session.playerId) {
         room.disconnectPlayer(session.playerId, now());
@@ -693,6 +825,7 @@ export function createGameServer({ port = Number(process.env.PORT || 3001), host
   return {
     roomManager,
     matchmaker,
+    siegeMatchmaker,
     now,
     tick(explicitTime) { tick(explicitTime); },
     start() {

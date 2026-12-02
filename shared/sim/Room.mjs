@@ -26,6 +26,8 @@ import { createObjectiveState } from './objectives.mjs';
 import { modeCall } from './modeRuntime.mjs';
 import { createHighGroundsState, availableHighGroundsSpawns, finishHighGroundsOnTime } from './highGroundsMode.mjs';
 import { createBiByeLlista, dismountBiByeLlista } from './biByeLlista.mjs';
+import { removeDragOonOccupant } from './dragOonCrew.mjs';
+import { getMachineKind } from './fleetGeometry.mjs';
 import { createEdgeOfVictoryState, edgeSpawnOrder, eliminateEdgePlayer, updateEdgeSurvivors } from './edgeOfVictory.mjs';
 
 const COUNTDOWN_SEC = 3;
@@ -120,18 +122,200 @@ function scoreFields() {
 }
 
 export class Room {
-  constructor(code, { isPrivate = true, mode = GAME_MODES.FFA, worldId = WORLD_IDS.SHATTERED_KEEP, teamSize = null } = {}) {
+  get soFistication() {
+    return this._legacySoFistication ?? [...this.machines.values()].find(m => getMachineKind(m) === 'ram') ?? null;
+  }
+  set soFistication(val) {
+    if (this._legacySoFistication && this.machines?.has(this._legacySoFistication.id)) {
+      this.machines.delete(this._legacySoFistication.id);
+    }
+    this._legacySoFistication = val;
+    if (val && this.machines) {
+      if (!val.id) val.id = `sofist-${this.code ?? 'room'}-${this.soFistRevision ?? 0}`;
+      this.machines.set(val.id, val);
+    }
+  }
+
+  get biByeLlista() {
+    return this._legacyBiByeLlista ?? [...this.machines.values()].find(m => getMachineKind(m) === 'ballista') ?? null;
+  }
+  set biByeLlista(val) {
+    if (this._legacyBiByeLlista && this.machines?.has(this._legacyBiByeLlista.id)) {
+      this.machines.delete(this._legacyBiByeLlista.id);
+    }
+    this._legacyBiByeLlista = val;
+    if (val && this.machines) {
+      if (!val.id) val.id = `bibye-${this.code ?? 'room'}-${this.biByeRevision ?? 0}`;
+      this.machines.set(val.id, val);
+    }
+  }
+
+  get fightFlight() {
+    return this._legacyFightFlight ?? [...this.machines.values()].find(m => getMachineKind(m) === 'flight') ?? null;
+  }
+  set fightFlight(val) {
+    if (this._legacyFightFlight && this.machines?.has(this._legacyFightFlight.id)) {
+      this.machines.delete(this._legacyFightFlight.id);
+    }
+    this._legacyFightFlight = val;
+    if (val && this.machines) {
+      if (!val.id) val.id = `fight-flight-${this.code ?? 'room'}-${this.fightFlightRevision ?? 0}`;
+      this.machines.set(val.id, val);
+    }
+  }
+
+  get dragOon() {
+    return this._legacyDragOon ?? [...this.machines.values()].find(m => getMachineKind(m) === 'dragoon') ?? null;
+  }
+  set dragOon(val) {
+    if (this._legacyDragOon && this.machines?.has(this._legacyDragOon.id)) {
+      this.machines.delete(this._legacyDragOon.id);
+    }
+    this._legacyDragOon = val;
+    if (val && this.machines) {
+      if (!val.id) val.id = `dragoon-${this.code ?? 'room'}-${this.dragOonRevision ?? 0}`;
+      this.machines.set(val.id, val);
+    }
+  }
+
+  addMachine(machine) {
+    if (!machine) return null;
+    const kind = getMachineKind(machine);
+    if (!machine.id) {
+      this.machineCounter = (this.machineCounter ?? 0) + 1;
+      machine.id = `${kind}-${this.code ?? 'room'}-${this.machineCounter}`;
+    }
+    this.machines.set(machine.id, machine);
+    if (kind === 'ram' && !this._legacySoFistication) {
+      this._legacySoFistication = machine;
+    } else if (kind === 'ballista' && !this._legacyBiByeLlista) {
+      this._legacyBiByeLlista = machine;
+    } else if (kind === 'flight' && !this._legacyFightFlight) {
+      this._legacyFightFlight = machine;
+    } else if (kind === 'dragoon' && !this._legacyDragOon) {
+      this._legacyDragOon = machine;
+    }
+    return machine;
+  }
+
+  removeMachine(id, nowSec = 0) {
+    const machine = this.machines.get(id);
+    if (!machine) return false;
+    if (machine.operatorId) {
+      const p = this.players.get(machine.operatorId);
+      if (p) this.dismountPlayerFromMachines(p, nowSec, false);
+    }
+    for (const pid of machine.passengers ?? []) {
+      const p = pid ? this.players.get(pid) : null;
+      if (p) this.dismountPlayerFromMachines(p, nowSec, false);
+    }
+    this.machines.delete(id);
+    if (this._legacySoFistication?.id === id) this._legacySoFistication = null;
+    if (this._legacyBiByeLlista?.id === id) this._legacyBiByeLlista = null;
+    if (this._legacyFightFlight?.id === id) this._legacyFightFlight = null;
+    if (this._legacyDragOon?.id === id) this._legacyDragOon = null;
+    return true;
+  }
+
+  getMachine(id) {
+    return this.machines.get(id) ?? null;
+  }
+
+  getMachines() {
+    return [...this.machines.values()];
+  }
+
+  getMachineForPlayer(playerId) {
+    for (const m of this.machines.values()) {
+      if (m.operatorId === playerId || m.passengers?.includes(playerId)) return m;
+    }
+    return null;
+  }
+
+  dismountPlayerFromMachines(player, nowSec = 0, isDisconnect = false) {
+    if (!player) return;
+    for (const m of this.machines.values()) {
+      const kind = getMachineKind(m);
+      if (m.operatorId === player.id || (kind === 'dragoon' && m.passengers?.includes(player.id))) {
+        if (kind === 'ram') {
+          dismountSoFistication(this, m, player, { force: true });
+        } else if (kind === 'ballista') {
+          dismountBiByeLlista(m, player, isDisconnect, this.world);
+        } else if (kind === 'flight') {
+          dismountFightFlight(this, m, player, { force: true, at: nowSec });
+        } else if (kind === 'dragoon') {
+          removeDragOonOccupant(this, m, player, { at: nowSec, reason: isDisconnect ? 'disconnect' : 'dismount' });
+        }
+      }
+    }
+    if (this._legacySoFistication?.operatorId === player.id) {
+      dismountSoFistication(this, this._legacySoFistication, player, { force: true });
+    }
+    if (this._legacyBiByeLlista?.operatorId === player.id) {
+      dismountBiByeLlista(this._legacyBiByeLlista, player, isDisconnect, this.world);
+    }
+    if (this._legacyFightFlight?.operatorId === player.id) {
+      dismountFightFlight(this, this._legacyFightFlight, player, { force: true, at: nowSec });
+    }
+    if (this._legacyDragOon && (this._legacyDragOon.operatorId === player.id || this._legacyDragOon.passengers?.includes(player.id))) {
+      removeDragOonOccupant(this, this._legacyDragOon, player, { at: nowSec, reason: isDisconnect ? 'disconnect' : 'dismount' });
+    }
+    player.operatingRamId = null;
+    player.operatingBallistaId = null;
+    player.operatingFightFlightId = null;
+    player.operatingDragOonId = null;
+    player.aboardDragOonId = null;
+    player.dragOonStation = null;
+    player.dragOonTransition = null;
+  }
+
+  resetFleet(nowSec = 0) {
+    this.roundGeneration = (this.roundGeneration ?? 0) + 1;
+    for (const p of this.players.values()) {
+      this.dismountPlayerFromMachines(p, nowSec, false);
+      if (p.baseMaxHealth && p.maxHealth !== p.baseMaxHealth) p.maxHealth = p.baseMaxHealth;
+      p.dragOonMaxHealthLoss = 0;
+      p.dragOonFrostInterference = null;
+    }
+    this.machines.clear();
+    this._legacySoFistication = null;
+    this._legacyBiByeLlista = null;
+    this._legacyFightFlight = null;
+    this._legacyDragOon = null;
+    this.projectiles.clear();
+    if (this.bibyeProjectiles) this.bibyeProjectiles.clear();
+    if (this.fightFlightProjectiles) this.fightFlightProjectiles.clear();
+    this.flightBurnZones = [];
+    this.dragOonFlames = [];
+    this.dragOonSteamRings = [];
+    this.dragOonRazeFields = [];
+    this.dragOonSuppressionZones = [];
+    this.oneHitWaves = [];
+    this.oneHitBurnZones = [];
+    this.oneHitFields = [];
+    this.lineConductWires = [];
+    this.ruptures = [];
+  }
+
+  constructor(code, { isPrivate = true, mode = GAME_MODES.FFA, worldId = WORLD_IDS.SHATTERED_KEEP, teamSize = null, ...settings } = {}) {
     this.code = code;
+    this.machines = new Map();
+    this.roundGeneration = 0;
+    this._legacySoFistication = null;
+    this._legacyBiByeLlista = null;
+    this._legacyFightFlight = null;
+    this._legacyDragOon = null;
     resetChallengeTracking(this);
     this.isPrivate = isPrivate;
     this.sharedPractice=false;
     this.sharedPracticeHostId=null;
     this.mode = mode;
     this.policy = { ...getModePolicy(mode) };
-    if (this.policy.teamMode && (teamSize === 2 || teamSize === 3) && !this.policy.fixedTeamSize) {
+    if (this.policy.teamMode && (teamSize === 1 || teamSize === 2 || teamSize === 3) && !this.policy.fixedTeamSize) {
       this.policy.teamSize = teamSize;
       this.policy.botCount = teamSize * 2 - 1;
     }
+    this.siegeBladesSettings = settings.siegeBladesSettings ?? (mode === GAME_MODES.SIEGE_BLADES ? settings : null);
     this.worldId = worldId;
     this.world = getWorld(worldId);
     this.structures = createStructureState(this.world);
@@ -141,6 +325,10 @@ export class Room {
     this.fightFlightRevision = 0;
     this.fightFlightProjectiles = new Map();
     this.flightBurnZones=[];
+    this.dragOonFlames = [];
+    this.dragOonSteamRings = [];
+    this.dragOonRazeFields = [];
+    this.dragOonSuppressionZones = [];
     if (this.world.ballistaEmplacement) {
       this.biByeLlista = createBiByeLlista(this.world.ballistaEmplacement);
       this.biByeRevision = 0;
@@ -246,7 +434,9 @@ export class Room {
       if (!['WAITING', 'COUNTDOWN'].includes(this.state)) return 'A battle in progress cannot accept new competitors.';
       return this.players.size < 4 ? null : 'Room is full.';
     }
-    if (![GAME_MODES.FFA, GAME_MODES.BREAKTHROUGH, GAME_MODES.HIGH_GROUNDS, GAME_MODES.RESTLESS_DAY].includes(this.mode)
+    // (a Renown trial is one Spellblade's run for account rewards: no one joins it to share or farm the reward)
+    if (this.mode === GAME_MODES.RENOWN_TRIALS) return 'Rampage to Renown is a solo trial: start your own from Modes of Mettle.';
+    if (![GAME_MODES.FFA, GAME_MODES.BREAKTHROUGH, GAME_MODES.HIGH_GROUNDS, GAME_MODES.RESTLESS_DAY, GAME_MODES.SIEGE_BLADES].includes(this.mode)
       && !(this.mode === GAME_MODES.PRACTICE && this.sharedPractice)) return 'This room is not joinable by invitation.';
     if (!['WAITING', 'COUNTDOWN', 'PLAYING'].includes(this.state)) return 'This match is no longer accepting players.';
     if (this.mode === GAME_MODES.PRACTICE && this.sharedPractice)
@@ -300,9 +490,8 @@ export class Room {
       ...scoreFields(),
       ...freshCombatState(spawn, nowSec),
     };
-    // Practice is a rehearsal: the HUD and server both start at a full
-    // personal Ultimate, independent of the Fight-and-Flight dash reserve.
-    if(this.mode===GAME_MODES.PRACTICE)player.prowess=PROWESS.full;
+    // Ordinary Practice tracks earned Prowess; the tutorial retains its authored meter.
+    if(this.mode===GAME_MODES.PRACTICE&&this.localTutorial)player.prowess=PROWESS.full;
     player.startingSpell = player.spell;
     player.technique=normalizeSwordTechnique(technique);
     player.startingTechnique=player.technique;
@@ -526,7 +715,7 @@ export class Room {
     if (this.state !== 'WAITING' || playerId !== this.hostId() || !this.players.get(playerId)?.connected) return 'Only the room host may change settings before the countdown.';
     const settings = roomSettings(this, patch);
     if (settings.error) return settings.error;
-    if (this.humanActorCount() > (['BREAKTHROUGH', 'HIGH_GROUNDS', 'RESTLESS_DAY'].includes(settings.mode) ? settings.teamSize * 2 : settings.mode === GAME_MODES.EDGE_OF_VICTORY ? 4 : 8)) return 'Too many Spellblades for that team size.';
+    if (this.humanActorCount() > (['BREAKTHROUGH', 'HIGH_GROUNDS', 'RESTLESS_DAY', 'SIEGE_BLADES'].includes(settings.mode) ? settings.teamSize * 2 : settings.mode === GAME_MODES.EDGE_OF_VICTORY ? 4 : 8)) return 'Too many Spellblades for that team size.';
     const world = getWorld(settings.worldId);
     const previousMode=this.mode;
     // Everything is validated before actors or geometry change.
@@ -536,6 +725,8 @@ export class Room {
       ...(settings.teamSize ? {teamSize:settings.teamSize,botCount:settings.teamSize*2-1} : {}) };
     this.scoreToWin = settings.scoreToWin;
     if (settings.botSkill) this.setBotSkill(settings.botSkill);
+    // (the mode's own rules, rebuilt from these when it initialises: Siege Blades' format, rounds and sides)
+    this.siegeBladesSettings = settings.siegeBladesSettings ?? null;
     this.worldId = settings.worldId; this.world = world;
     this.highGrounds = settings.mode === GAME_MODES.HIGH_GROUNDS ? createHighGroundsState(world) : null;
     this.edgeOfVictory = null;
@@ -546,6 +737,8 @@ export class Room {
     this.soFistication=null;this.soFistRevision++;
     this.fightFlight=null;this.fightFlightRevision++;this.fightFlightProjectiles=new Map();
     this.flightBurnZones=[];
+    this._legacyDragOon=null;this.dragOonRevision=(this.dragOonRevision??0)+1;
+    this.dragOonFlames=[];this.dragOonSteamRings=[];this.dragOonRazeFields=[];this.dragOonSuppressionZones=[];
     this.biByeLlista=world.ballistaEmplacement?createBiByeLlista(world.ballistaEmplacement):null;
     this.biByeRevision=(this.biByeRevision??0)+1;this.bibyeProjectiles=new Map();
     modeCall(this,'init');
@@ -745,6 +938,8 @@ export class Room {
           this.world = bastionBreachForObjective(this.objectiveState);
         this.biByeLlista = this.world.ballistaEmplacement ? createBiByeLlista(this.world.ballistaEmplacement) : null;
         this.fightFlight=null;this.fightFlightRevision++;this.fightFlightProjectiles=new Map();this.flightBurnZones=[];
+    this._legacyDragOon=null;this.dragOonRevision=(this.dragOonRevision??0)+1;
+    this.dragOonFlames=[];this.dragOonSteamRings=[];this.dragOonRazeFields=[];this.dragOonSuppressionZones=[];
         this.biByeRevision = (this.biByeRevision ?? 0) + 1;
         this.bibyeProjectiles = new Map();
       } catch { /* unknown world: keep the current one */ }
@@ -757,11 +952,7 @@ export class Room {
   removePlayer(id, nowSec) {
     const player = this.players.get(id);
     if (!player || player.actorKind !== 'human') return false;
-    if (this.biByeLlista && this.biByeLlista.operatorId === id) {
-      dismountBiByeLlista(this.biByeLlista, player, false, this.world);
-    }
-    if (this.soFistication?.operatorId === id) dismountSoFistication(this,this.soFistication,player,{force:true});
-    if (this.fightFlight?.operatorId === id) dismountFightFlight(this,this.fightFlight,player,{force:true,at:nowSec});
+    this.dismountPlayerFromMachines(player, nowSec, false);
     this.players.delete(id);
     if (this.mode === GAME_MODES.EDGE_OF_VICTORY) eliminateEdgePlayer(this, id, nowSec, 'forfeit');
     if (this.hostOwnerId === id) this.hostOwnerId = null;
@@ -782,11 +973,7 @@ export class Room {
     // A dropped connection must not leave a five-spin hold armed server-side.
     // The standard interruption cooldown still applies on reconnection.
     interruptSwordTechnique(player,nowSec);
-    if (this.biByeLlista && this.biByeLlista.operatorId === id) {
-      dismountBiByeLlista(this.biByeLlista, player, true, this.world);
-    }
-    if (this.soFistication?.operatorId === id) dismountSoFistication(this,this.soFistication,player,{force:true});
-    if (this.fightFlight?.operatorId === id) dismountFightFlight(this,this.fightFlight,player,{force:true,at:nowSec});
+    this.dismountPlayerFromMachines(player, nowSec, true);
     player.connected = false;
     if(this.sharedPractice&&this.sharedPracticeHostId===id)
       this.sharedPracticeHostId=[...this.players.values()].find(p=>p.id!==id&&p.actorKind==='human'&&p.connected)?.id??null;
@@ -845,10 +1032,7 @@ export class Room {
         && !player.connected
         && player.disconnectExpiresAt !== null
         && nowSec > player.disconnectExpiresAt) {
-        if (this.biByeLlista && this.biByeLlista.operatorId === id) {
-          dismountBiByeLlista(this.biByeLlista, player, false, this.world);
-        }
-        if (this.fightFlight?.operatorId === id) dismountFightFlight(this,this.fightFlight,player,{force:true,at:nowSec});
+        this.dismountPlayerFromMachines(player, nowSec, false);
         this.players.delete(id);
         if (this.mode === GAME_MODES.EDGE_OF_VICTORY) eliminateEdgePlayer(this, id, nowSec, 'disconnected');
         if (this.hostOwnerId === id) this.hostOwnerId = null;
@@ -1023,11 +1207,15 @@ export class Room {
         this.world = bastionBreachForObjective(this.objectiveState);
     }
     // Match reset restores canonical geometry before rebuilding authoritative defense state.
+    this.roundGeneration = (this.roundGeneration ?? 0) + 1;
+    this.machines.clear();
     const baseWorld = getWorld(this.worldId);
     this.structures = createStructureState(baseWorld, (this.structures?.revision ?? 0) + 1);
     this.soFistication = null;
     this.soFistRevision++;
     this.fightFlight=null;this.fightFlightRevision++;this.fightFlightProjectiles=new Map();this.flightBurnZones=[];
+    this._legacyDragOon=null;this.dragOonRevision=(this.dragOonRevision??0)+1;
+    this.dragOonFlames=[];this.dragOonSteamRings=[];this.dragOonRazeFields=[];this.dragOonSuppressionZones=[];
     if (this.policy.teamMode) {
       for (const emplacement of baseWorld.siegeEmplacements ?? []) {
         if (!this.objectiveState && this.mode !== GAME_MODES.RESTLESS_DAY) continue;
@@ -1064,12 +1252,11 @@ export class Room {
       player.killfeedConsecutiveDeaths=0;
       player.killfeedPelting=null;
       player.killfeedDamageContributors=[];
+      player.killfeedElementalSources=[];
       player.killfeedCircleChase=null;
       player.killfeedInsideCircles={};
-      // startMatch resets all actor combat state, including Prowess. Restore
-      // Practice's fully charged personal Ultimate BEFORE the first snapshot,
-      // not one server tick later, without charging bots or normal matches.
-      if(this.mode===GAME_MODES.PRACTICE && player.actorKind==='human')
+      // Only the authored tutorial begins with a prefilled Prowess meter.
+      if(this.mode===GAME_MODES.PRACTICE && this.localTutorial && player.actorKind==='human')
         player.prowess=PROWESS.full;
       i += 1;
     }

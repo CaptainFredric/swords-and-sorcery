@@ -8,7 +8,7 @@ import { keyLabel } from '../settings/settingsRegistry.mjs';
 //   (the seconds left); locked: interrupted a moment ago, or just ended (the seconds until it can be tried again).
 // While it runs: `left` (seconds), `charge` (the share of its stretch left), and for a Blazing Vortex its `emphasis`
 // ('balanced', 'blade' or 'fire': what the knight has steered it to, as the host has it) with a word for it (`word`).
-// practice: in the Practice Yard the key readies the ultimate itself, so the tile says READY whenever it would work.
+// Practice: readiness is independent of charge; show the measured percentage when usable.
 const EMPHASIS_WORDS = Object.freeze({ balanced: 'VORTEX', blade: 'BLADE', fire: 'FIRE' });
 
 export function ultimateView(local, serverNow, { practice = false } = {}) {
@@ -17,7 +17,7 @@ export function ultimateView(local, serverNow, { practice = false } = {}) {
   const state = local?.ultimateState;
   if (local?.alive && local.oneHitWaveId && !local.operatingFightFlightId && !local.operatingRamId &&
     !local.operatingBallistaId && !local.restlessCarrying)
-    return {state:'active',charge:1,label:'IN FLIGHT',word:'DETONATE',ultimate};
+    return {state:'active',charge:1,label:'PRESS AGAIN',word:'DETONATE',action:'detonate',ultimate};
   if(state?.id==='one_hit_of_wonders'&&state.phase==='startup'){
     if(Number.isFinite(state.teleportHoldAt))return {state:'bracing',charge:1,label:'TELEPORT',word:'RELEASE',ultimate};
     if(Number.isFinite(state.partialLightningHoldAt)&&!state.partialLightningReleased){
@@ -49,7 +49,8 @@ export function ultimateView(local, serverNow, { practice = false } = {}) {
   if (state?.phase === 'startup') return { state: 'bracing', charge: 1, label: state.id === 'chivalry' ? 'PREPARE' : ultimate.hop ? 'IGNITE' : 'BRACE', ultimate };
   const locked = Math.max(local?.ultimateLockedUntil ?? -Infinity, local?.recoverUntil ?? -Infinity) - serverNow;
   if (locked > 0.01) return { state: 'locked', charge, label: locked.toFixed(1), ultimate };
-  if (charge >= 1 || practice) return { state: 'ready', charge: 1, label: 'READY', ultimate };
+  if (practice) return { state: 'ready', charge, label: `${Math.floor(charge * 100)}%`, ultimate };
+  if (charge >= 1) return { state: 'ready', charge: 1, label: 'READY', ultimate };
   return { state: 'charging', charge, label: `${Math.floor(charge * 100)}%`, ultimate };
 }
 

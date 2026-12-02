@@ -23,7 +23,7 @@ test('Siege Armory has its own real tab and leaves the other three Armory tabs i
  assert.equal(v[0].skills[1].icon,undefined,'alternative frost Skill retains its presentation');
  assert.equal(v[0].skills[2].id,'lookAroundAndFindOut');
  assert.equal(v[0].skills[2].icon,'siegeSweep');
- assert.match(v[0].skills[2].line,/24s cooldown begins when the action resolves/);
+ assert.match(v[0].skills[2].line,/24s cooldown begins when the action finishes/);
  assert.deepEqual(siegeArmoryView({biBye:'lookAroundAndFindOut'})[0].skills.map(s=>s.equipped),[false,false,true]);
  assert.deepEqual(v[1].skills.map(s=>s.id),['beatToThePunch','longArmToTheJaw','hellpingHand']);
  assert.equal(v[1].skills[0].equipped,true);
@@ -35,7 +35,11 @@ test('HELLping Hand Armory selection has real copy, survives persistence and equ
  assert.equal(skill?.name,'HELLping Hand');
  assert.equal(skill?.equipped,true);
  assert.equal(typeof skill?.line,'string');
- assert.match(skill.line,/seize a nearby enemy/);
+ // (the Workshop's Skill inspection, c1e437de: a short line, and the full rules in its titled sections)
+ const copy=[skill.line,...(skill.sections??[]).map(section=>section.text)].join(' ');
+ assert.match(copy,/grab and crush them over 4 seconds/);
+ assert.match(copy,/pivot the carriage cleanly around the planted hand/);
+ assert.match(copy,/hand-assisted hop/);
  assert.equal(ram.skills.filter(item=>item.equipped).length,1);
  for(const machine of siegeArmoryView({}))
   for(const item of machine.skills) {

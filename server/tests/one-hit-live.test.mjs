@@ -119,13 +119,13 @@ test('Manual Practice tiers apply once when retention is unchecked and keep appl
   ticks(room,12.1,32);
   assert.equal(a.practiceOneHit.stages.gale,2,'infinite manual preset survives a real commit');
 });
-test('Human Practice resource stays fully charged in snapshots even after Ultimate commitment',()=>{
+test('Human Practice can use an Ultimate without falsely filling the earned Prowess meter',()=>{
   const {room,a}=battle('PRACTICE');
-  assert.equal(a.prowess,PROWESS.full,'new Practice actor starts full');
+  assert.equal(a.prowess,0,'new Practice actor starts empty');
   assert.equal(tryUltimate(room,'a',9),true);
   ticks(room,9,35);
-  assert.equal(a.prowess,PROWESS.full);
-  assert.equal(serializeSnapshot(room,11,'a').players.find(p=>p.id==='a').prowess,PROWESS.full);
+  assert.equal(a.prowess,0);
+  assert.equal(serializeSnapshot(room,11,'a').players.find(p=>p.id==='a').prowess,0);
 });
 test('Line of Conduct hits through actual shared spell casting and grants one stage per spell use',()=>{
   const {room,a,b}=battle();
@@ -187,7 +187,7 @@ test('aerial wall impact carries all four tiers, affects new exposed targets and
   assert.equal(sheltered.burn,null);
   assert.equal(sheltered.oneHitFrozenUntil,undefined);
   assert.equal(protectedKnight.burn,null);
-  assert.ok(serializeSnapshot(room,9.15).oneHitBurnZones.some(z=>z.radius===3.4&&z.bornAt<z.until));
+  assert.ok(serializeSnapshot(room,9.15).oneHitBurnZones.some(z=>z.radius===ONE_HIT_RULES.waveTerminalFireRadius&&z.bornAt<z.until));
   for(let i=6;i<170;i++)stepRoom(room,1/30,9+i/30,withWall); // (four elements: its burning ground lasts 5.2 s)
   assert.equal(sheltered.health,100);
   assert.equal(room.oneHitBurnZones.length,0);
@@ -204,8 +204,10 @@ test('aerial terrain contact and range expiry both resolve with one physical wav
   ];
   ticks(room,9,10);
   assert.deepEqual(room.events.filter(e=>e.type==='oneHitImpact').map(e=>e.impactId),['expiry','landing']);
-  assert.ok(Math.abs(room.oneHitBurnZones[0].position.y)<1e-8);
-  assert.equal(room.oneHitBurnZones.length,1,'the high expiry leaves no fire on the ground');
+  // (the high expiry's Full Fire burns briefly in the air, f78b83f1; only the landing leaves fire on the ground)
+  const ground=room.oneHitBurnZones.filter(z=>!z.air);
+  assert.ok(Math.abs(ground[0].position.y)<1e-8);
+  assert.equal(ground.length,1,'the high expiry leaves no fire on the ground');
 });
 
 test('an incoming aerial blade spends directional Guard only once and does not reapply terminal frost',()=>{

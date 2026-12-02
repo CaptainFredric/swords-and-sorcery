@@ -2,6 +2,10 @@ import { combatActionPolicy } from '../../shared/src/combatActionPolicy.mjs';
 import { spellFor } from '../../shared/src/spells.mjs';
 import { recastReady } from '../../shared/src/practiceRecast.mjs';
 
+export function isDragOonCrew(auth) {
+  return Boolean(auth?.operatingDragOonId || auth?.aboardDragOonId);
+}
+
 /**
  * Whether my own action can be shown at once (the server's word follows). practice: in the Practice Yard, where an
  * ability comes back after a short gate though its real cooldown still runs (practiceRecast.mjs); gate: my own
@@ -9,6 +13,7 @@ import { recastReady } from '../../shared/src/practiceRecast.mjs';
  */
 export function canPresentLocalAction(action, auth, localState, nowSec, { practice = false, gate = null, spell = auth?.spell } = {}) {
   if (!auth?.alive || !Number.isFinite(nowSec)) return false;
+  if ((action === 'attack' || action === 'guard') && isDragOonCrew(auth)) return false;
   if ((auth.staggerUntil ?? -Infinity) > nowSec) return false;
   // both hands are the Vortex's from its startup to the end of its recovery: nothing else is shown in them
   if (handsTaken(auth, nowSec)) return false;
@@ -60,7 +65,8 @@ export function localWeaponReleaseForEvent(event, localId, auth = null, nowSec =
 
 export function localWeaponReleaseForSnapshot(auth, nowSec) {
   if (!auth || !Number.isFinite(nowSec)) return null;
-  if (!auth.alive || (auth.staggerUntil ?? -Infinity) > nowSec || handsTaken(auth, nowSec)) return { attack: true, guard: true };
+  if (!auth.alive || (auth.staggerUntil ?? -Infinity) > nowSec || handsTaken(auth, nowSec)) return { attack: true, guard: true, cast: true };
+  if (isDragOonCrew(auth)) return { attack: true, guard: true };
   if ((auth.guardStamina ?? 0) <= 0 || (combatActionPolicy(auth, nowSec).concurrent && !auth.guarding)) return { attack: false, guard: true };
   return null;
 }

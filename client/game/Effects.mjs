@@ -257,6 +257,21 @@ export class Effects {
     this.scorchGeometry = new THREE.CircleGeometry(1, 24);
     this.shardGeometry = new THREE.BoxGeometry(0.04, 0.04, 0.2);
     this.moteGeometry = new THREE.BoxGeometry(0.03, 0.03, 0.03);
+    this.whirlGaleMaterial = new THREE.MeshBasicMaterial({
+      color: 0x91e86e,
+      transparent: true,
+      opacity: 0.65,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    this.whirlGaleLightMaterial = new THREE.MeshBasicMaterial({
+      color: 0xcfff87,
+      transparent: true,
+      opacity: 0.8,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
     this.flameGeometry = new THREE.OctahedronGeometry(0.1, 0);
     this.spellMaterials = new Map();
     this.elementalMistMaterials = new Map();
@@ -398,6 +413,7 @@ export class Effects {
     tick = null,
     own = false,
     ownGeometry = false,
+    essential = false, // Keep actual rupture seams ahead of throwaway dust at low mobile VFX budgets.
     // floorY: the ground under it; it comes to rest there (a skip, then still) instead of falling on through
     floorY = null,
   } = {}) {
@@ -422,10 +438,15 @@ export class Effects {
       tick,
       own,
       ownGeometry,
+      essential,
       floorY,
       baseScale: mesh.scale.clone(),
     });
-    while (this.transients.length > this.maxTransients) this.#removeTransient(this.transients.shift());
+    while(this.transients.length>this.maxTransients){
+      const disposable=this.transients.findIndex(t=>!t.essential);
+      if(disposable<0)break; // Never discard a live ground tear just to satisfy a dust-particle cap.
+      this.#removeTransient(this.transients.splice(disposable,1)[0]);
+    }
     return mesh;
   }
 
@@ -494,6 +515,31 @@ export class Effects {
 
   wallClang(point) {
     this.sparks(point, 0xffd48a, 14);
+  }
+
+  // Ordinary aircraft component hits are steel-grey contact dust, not
+  // the long orange wood splinters or orange spark filaments.
+  flightComponentHit(point) {
+    if(!point)return;
+    for(let i=0,n=this.#many(3);i<n;i++)
+      this.#dust(point,{size:.35+Math.random()*.3,rise:.18,life:.24,
+        color:i%2?0x666c70:0x464f53});
+  }
+
+  // A destroyed Flight component gives a modest pressure pop, not the
+  // orange, elongated sparks used by ordinary sword-on-metal contacts.
+  flightComponentBreak(point) {
+    if(!point)return;
+    for(let i=0,n=this.#many(6);i<n;i++){
+      const angle=i*Math.PI*2/Math.max(1,n);
+      this.#dust(point,{size:.55+Math.random()*.3,
+        rise:.45+Math.random()*.45,life:.28+Math.random()*.17,
+        color:i%2===0?0xd25029:0xa63d28,
+        velocity:new THREE.Vector3(Math.cos(angle)*1.15,.6,Math.sin(angle)*1.15)});
+    }
+    for(let i=0,n=this.#many(4);i<n;i++)
+      this.#dust(point,{size:.65+Math.random()*.3,rise:.9,life:.8,
+        color:i%2?0x55514d:0x383a3a});
   }
 
   // a puff of dust off the ground, drifting up and spreading as it thins
@@ -691,7 +737,7 @@ export class Effects {
       });
       let dustAt = 0, sparkAt = 0;
       this.#addTransient(split, {
-        life: activeSec + settleSec, own: true, ownGeometry: true,
+        life: activeSec + settleSec, own: true, ownGeometry: true, essential: true,
         tick: (age) => {
           const reached = Math.min(1, age / runSec);
           splitGeometry.setDrawRange(0, shown(age) * 6);
@@ -744,6 +790,46 @@ export class Effects {
     }
     if (feet) for (let i = 0, n = this.#many(4); i < n; i += 1) this.#dust({ x: feet.x, y: feet.y + 0.05, z: feet.z }, { size: 1.2, rise: 0.5, life: 0.55 });
     this.#flashLight(at, 0xff9a50, 2.6, 0.12, 4);
+  }
+
+  /** The upward Gale effect is separate from the sword's sampled Whirl ribbon. */
+  whirlGaleLift(point, yaw = 0) {
+    if (!point) return;
+    const center = { x: point.x, y: point.y + 0.95, z: point.z };
+    const greenCount = this.#many(10);
+    for (let i = 0; i < greenCount; i += 1) {
+      const angle = yaw + (i * Math.PI * 2) / greenCount + (Math.random() - 0.5) * 0.3;
+      const r = 0.5 + Math.random() * 0.6;
+      const isLight = i % 2 === 0;
+      const mat = isLight ? this.whirlGaleLightMaterial : this.whirlGaleMaterial;
+      // Rising wind streak
+      const streak = new THREE.Mesh(this.windStreakGeometry, mat);
+      streak.position.set(center.x + Math.cos(angle) * r, center.y - 0.4 + Math.random() * 0.3, center.z + Math.sin(angle) * r);
+      streak.rotation.set((Math.random() - 0.5) * 0.4, -angle + Math.PI / 2, (Math.random() - 0.5) * 0.4);
+      streak.scale.set(0.65 + Math.random() * 0.4, 0.65 + Math.random() * 0.4, 0.8 + Math.random() * 0.5);
+      this.#addTransient(streak, {
+        velocity: new THREE.Vector3(-Math.sin(angle) * 2.8, 3.2 + Math.random() * 2.4, Math.cos(angle) * 2.8),
+        life: 0.26 + Math.random() * 0.16,
+        shrink: true,
+        fade: true,
+        spin: new THREE.Vector3(0, 5, 0),
+      });
+    }
+    // Light green rising motes
+    for (let i = 0; i < this.#many(8); i += 1) {
+      const a = Math.random() * Math.PI * 2;
+      const r = 0.3 + Math.random() * 0.5;
+      const mote = new THREE.Mesh(this.moteGeometry, this.whirlGaleLightMaterial);
+      mote.position.set(center.x + Math.cos(a) * r, center.y - 0.2 + (Math.random() - 0.5) * 0.3, center.z + Math.sin(a) * r);
+      mote.scale.setScalar(1.6);
+      this.#addTransient(mote, {
+        velocity: new THREE.Vector3(-Math.sin(a) * 2.2, 4.0 + Math.random() * 2.8, Math.cos(a) * 2.2),
+        life: 0.3 + Math.random() * 0.2,
+        shrink: true,
+        fade: true,
+        gravity: -1.2,
+      });
+    }
   }
 
   /**

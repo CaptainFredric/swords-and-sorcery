@@ -29,14 +29,10 @@ function inspect(file, expected, sha, count) {
   assert.ok(json.skins?.length > 0 && json.meshes?.length > 0);
 }
 
-test('Argon 90/25 production models are the exact reviewed bytes and inventories', () => {
-  // (6a8c25ac / c5f663d1: Codex's 17 November handoff, candidate v1, reviewed in Castleward as a pair. Built from the
-  // PR #503 model (d0e390b7) in its editable Blender source: the same 66 joints, sockets and 90 clip names, with 17 clips
-  // re-authored (carry, Guard, the three cuts and their bridges) and the sword gauntlet, right elbow and breastplate
-  // reweighted; first person 41 joints, 25 clips, Arm.R as whole plates. Blender writes the clips in name order)
-  assert.equal(manifest.thirdPerson.sha256, '6a8c25ac75f044ddf7c6506508f304276f96914dba326ed5fdf6ff5b0bb4bdb8');
-  assert.equal(manifest.firstPerson.sha256, 'c5f663d1e24d9547f9fc80ad512a80e747b201af73693312100de3f027c3cb6a');
-  inspect('spellblade.glb', manifest.thirdPerson.clips, manifest.thirdPerson.sha256, 90);
+test('The Spellblade ships the reviewed model pair and exact inventories', () => {
+  assert.equal(manifest.thirdPerson.sha256, '98be28f2776a98a7d9eebdda782865fe164367fb64942bc67df6d9267b5e6785');
+  assert.equal(manifest.firstPerson.sha256, '19f161e8eb2b2388ef6c477f721f54fec2dd45b670d0880717d8141e15bd924f');
+  inspect('spellblade.glb', manifest.thirdPerson.clips, manifest.thirdPerson.sha256, 112);
   inspect('spellblade-fp.glb', manifest.firstPerson.clips, manifest.firstPerson.sha256, 25);
 });
 

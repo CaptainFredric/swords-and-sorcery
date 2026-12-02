@@ -15,6 +15,7 @@
 //   Blustered: the knight's fighting facing (sword, guard) turns only so fast; the look itself is never slowed.
 import { ONE_HIT_STATUS_SECONDS } from './oneHitInfusions.mjs';
 import { ONE_HIT_FIRST_INFUSION_DAMAGE } from './oneHitOfWondersRules.mjs';
+import { wakeContact } from './oneHitTrail.mjs';
 
 export const ONE_HIT_FIELD = Object.freeze({
   seconds: ONE_HIT_STATUS_SECONDS,   // a field of a blow with no infusions
@@ -25,6 +26,18 @@ export const ONE_HIT_FIELD = Object.freeze({
   frostLingerSec: 0.6,     // a chill picked up in the field lasts this long after the last contact
   conductStep: 0.15,       // a field passes on more Conduct only for this much deeper a contact than before
   shakenStep: 0.15,        // similarly, a newly entering knight gets only deeper Shaken, never infinite reapplications
+  airSeconds: 1.15,       // a midair termination loses pressure much faster than broken ground
+  airPerElementSec: 0.08, // still brief when fully infused: at most 1.55 seconds
+});
+
+// The charge is NOT a miniature committed Ultimate. A small, close-range
+// contact pays each hostile actor ONCE per preparation, even if Full Lightning
+// is held indefinitely. This preserves the tactical approach deterrent
+// without letting a player farm damage/Conduct by never releasing the attack.
+export const ONE_HIT_CHARGE_AURA = Object.freeze({
+  radius:1.5,bodyRadius:.35,vertical:1.6,
+  fireDamage:2,frostDepth:.16,frostSeconds:1.3,
+  galeSeverity:.38,conductPotential:4,
 });
 
 export const ONE_HIT_CONDUCT = Object.freeze({
@@ -51,8 +64,9 @@ export const ONE_HIT_STEEL = Object.freeze({
 export const ONE_HIT_REACH = Object.freeze({
   radius: 3.4, up: 2.6, down: 2.6,                       // the ordinary grounded blow
   fire: Object.freeze({ radius: 4.6, up: 3.5 }),         // with Fire
-  wave: 0.9, waveFire: 1.5,                              // how near the travelling wave's line a body's middle must be
-  terminal: 2.2, terminalFire: 3.0,                      // where the wave ends: its landing gust, or Fire's explosion
+  frontExtension: 0.32, // a broad, smoothly forward-expanded impact, not a cone that erases the sides/back
+  wave: 0.9, waveFire: 1.85,                              // how near the travelling wave's line a body's middle must be
+  terminal: 2.2, terminalFire: 4.0,                      // where the wave ends: its landing gust, or Fire's explosion
 });
 
 // Frost's first infusion is time: the decisive contact stays open this much longer for a knight it has not yet met.
@@ -72,9 +86,76 @@ export function fieldSeconds(tiers = {}, rules = ONE_HIT_FIELD) {
   return rules.seconds + rules.perElementSec * distinctElements(tiers);
 }
 
+/** Short, free-floating residual pressure, never as long as damaged ground. */
+export function airFieldSeconds(tiers = {}, rules = ONE_HIT_FIELD) {
+  return rules.airSeconds + rules.airPerElementSec * distinctElements(tiers);
+}
+
 /** The grounded blow's reach for these stages: { radius, up, down } about where it landed. */
 export function groundReach(tiers = {}, rules = ONE_HIT_REACH) {
   return (tiers.fire ?? 0) >= 1 ? { radius: rules.fire.radius, up: rules.fire.up, down: rules.down } : { radius: rules.radius, up: rules.up, down: rules.down };
+}
+
+/**
+ * The ground slam's continuous, forward-biased radial boundary. Retain the
+ * entire original circle; add up to 32% reach toward the Spellblade's REAL
+ * fighting facing at the moment the blade strikes the ground. Diagonal
+ * directions receive a smooth part of that extension; sideways and backward
+ * stay at base radius. The same pure rule drives impact damage, lingering
+ * Frost, Full Fire ground damage, status fields and visible ground marks.
+ *
+ * Yaw zero faces world -Z (Castleward's combat-facing convention).
+ * A missing yaw keeps legacy circular aerial-wave endpoints circular.
+ */
+export function groundFootprintRadius(radius,yaw,dx,dz,rules=ONE_HIT_REACH){
+  if(!Number.isFinite(yaw))return radius;
+  const distance=Math.hypot(dx,dz);
+  if(distance<1e-8)return radius*(1+rules.frontExtension);
+  const facing=(-Math.sin(yaw)*dx-Math.cos(yaw)*dz)/distance;
+  const forward=Math.max(0,facing);
+  return radius*(1+rules.frontExtension*forward*forward);
+}
+
+/** True when a target's feet fall inside this particular landed footprint. */
+export function groundFootprintContains(origin,point,radius,yaw,padding=0){
+  const dx=point.x-origin.x,dz=point.z-origin.z;
+  return Math.hypot(dx,dz)<=groundFootprintRadius(radius,yaw,dx,dz)+padding;
+}
+
+/** For drawing: warp a location in the original circular footprint to its
+ * actual outward-expanded position, keeping the center and winding fixed. */
+export function groundFootprintWarp(x,z,radius,yaw){
+  const rim=groundFootprintRadius(radius,yaw,x,z);
+  const scale=radius>0?rim/radius:1;
+  return {x:x*scale,z:z*scale};
+}
+
+/**
+ * 3D terminal blast, biased along the actual projectile direction (including
+ * upward/downward shots). This is the same soft 32% forward expansion as a
+ * grounded slam, except a flying burst has no privileged ground plane.
+ * A perpendicular or rearward target retains the old radius.
+ */
+export function directionalBlastRadius(radius,direction,dx,dy,dz,rules=ONE_HIT_REACH) {
+  if(!direction)return radius;
+  const distance=Math.hypot(dx,dy,dz);
+  const length=Math.hypot(direction.x??0,direction.y??0,direction.z??0);
+  if(distance<1e-8||length<1e-8)return radius;
+  const facing=((direction.x??0)*dx+(direction.y??0)*dy+(direction.z??0)*dz)/(distance*length);
+  return radius*(1+rules.frontExtension*Math.max(0,facing)**2);
+}
+
+/** Both kinds of terminal blast use their real 3D distance, not a flat
+ * circle projected onto the floor. A ground hit extends in its travel yaw;
+ * a free-air hit extends along the complete 3D travel vector. */
+export function terminalBlastRadius(radius,yaw,direction,air,dx,dy,dz){
+  return air
+    ?directionalBlastRadius(radius,direction,dx,dy,dz)
+    :groundFootprintRadius(radius,yaw,dx,dz);
+}
+export function terminalBlastContains(origin,point,radius,yaw,direction,air,padding=0){
+  const dx=point.x-origin.x,dy=point.y-origin.y,dz=point.z-origin.z;
+  return Math.hypot(dx,dy,dz)<=terminalBlastRadius(radius,yaw,direction,air,dx,dy,dz)+padding;
 }
 
 /** Fire + Gale: the share of the shove a knight struck `distance` from the heart of a blast of `radius` is given. */
@@ -88,8 +169,22 @@ const clamp01 = (value) => Math.max(0, Math.min(1, Number.isFinite(value) ? valu
 /** What is left of a field at `nowSec` (1 as it lands, 0 once it has run down). */
 export function fieldStrength(field, nowSec) {
   if (!field) return 0;
-  const life = (field.until ?? field.bornAt + ONE_HIT_FIELD.seconds) - field.bornAt;
-  return life > 0 ? clamp01(1 - (nowSec - field.bornAt) / life) : 0;
+  const until=field.until??field.bornAt+ONE_HIT_FIELD.seconds;
+  if(!(until>field.bornAt)||nowSec>=until)return 0;
+  // Full Steel stabilizes the entire RESIDUAL FIELD, rather than merely
+  // improving a Steel-only status. Fire, Frost, Gale, Lightning, Shaken and
+  // the Guard-stamina cost remain at their initial field strength until the
+  // unchanged, explicit expiration. Already-afflicted enemies keep their
+  // individual normal status timers; this does not freeze their clocks.
+  if(field.steelLocked||field.tiers?.steel===2)return 1;
+  // A moving Gale wave writes its trail progressively. It keeps its normal
+  // strength during flight; the entire path then dissipates toward its expiry.
+  if(field.trail){
+    const fadeFrom=field.activeAt??field.bornAt;
+    return nowSec<=fadeFrom?1:
+      clamp01(1-(nowSec-fadeFrom)/Math.max(.001,until-fadeFrom));
+  }
+  return clamp01(1-(nowSec-field.bornAt)/(until-field.bornAt));
 }
 
 /**
@@ -98,9 +193,14 @@ export function fieldStrength(field, nowSec) {
  */
 export function fieldContact(field, position, rules = ONE_HIT_FIELD) {
   if (!field || !position) return 0;
-  if (Math.abs(position.y - field.position.y) > rules.vertical) return 0;
-  const distance = Math.hypot(position.x - field.position.x, position.z - field.position.z);
-  return clamp01((field.radius + rules.bodyRadius - distance) / (2 * rules.bodyRadius));
+  if(field.trail)return wakeContact(field,position);
+  if(!field.air&&Math.abs(position.y - field.position.y)>rules.vertical)return 0;
+  const dx=position.x-field.position.x,dy=position.y-field.position.y,dz=position.z-field.position.z;
+  const distance=field.air?Math.hypot(dx,dy,dz):Math.hypot(dx,dz);
+  const rim=field.air
+    ?directionalBlastRadius(field.radius,field.direction,dx,dy,dz)
+    :groundFootprintRadius(field.radius,field.yaw,dx,dz);
+  return clamp01((rim + rules.bodyRadius - distance) / (2 * rules.bodyRadius));
 }
 
 /** Shaken's clock inside a field: it recovers at only (1 - strength) of its pace, so its start is carried forward. */
@@ -148,7 +248,7 @@ export function frostSlowScale(slow, nowSec) {
 /** Shocking Conduct's potential left at `nowSec`. */
 export function conductRemaining(status, nowSec, rules = ONE_HIT_CONDUCT) {
   if (!status) return 0;
-  return Math.max(0, status.initial * clamp01(1 - (nowSec - status.at) / rules.seconds));
+  return Math.max(0, status.initial * clamp01(1 - (nowSec - status.at) / (status.seconds??rules.seconds)));
 }
 
 /** A direct Lightning-infused hit: the whole potential, from now. */
@@ -185,6 +285,21 @@ export function fieldConduct(field, targetId, contact, nowSec, rules = ONE_HIT_F
 export function blusterSeverity(status, nowSec, rules = ONE_HIT_BLUSTER) {
   if (!status) return 0;
   return clamp01(status.severity ?? 1) * clamp01(1 - (nowSec - status.at) / rules.seconds);
+}
+
+/**
+ * Gale's lasting field offers Blustered continuously but with decaying
+ * strength. Contact depth matters; a grazing footfall gives less resistance
+ * than standing in the center. A directly inflicted, stronger Blustered
+ * effect is never weakened by a lesser aura, and leaving the aura allows
+ * the remaining effect to decay normally.
+ */
+export function galeFieldBluster(status,field,contact,nowSec){
+  if(!(field?.tiers?.gale>=1)||!(contact>0))return status??null;
+  const offer=fieldStrength(field,nowSec)*clamp01(contact);
+  const old=blusterSeverity(status,nowSec);
+  if(offer<=old+0.012)return status??null;
+  return {at:nowSec,severity:offer,sourceId:field.ownerId,fieldId:field.id};
 }
 
 /**

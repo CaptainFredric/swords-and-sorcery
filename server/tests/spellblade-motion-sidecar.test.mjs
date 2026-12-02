@@ -164,6 +164,41 @@ test('de8c8655 plays its own corrected first cut (not PR #457\'s), on the server
   assert.ok(heading(blade(pose(far))) > 30, 'and it is carried through to his left, not checked at the middle');
 });
 
+
+test('the corrected first cut uses the newer grounded legs and PR #457 sword contact and raised follow-through', () => {
+  // The knight as the client composes him (SpellbladeAssets: withMotionClips), which honours the manifest's
+  // motionOverrides: since the de8c8655 model (752247e9) it no longer lays the sidecar's Slash_1 over the model's
+  // own first cut (motionOverrides: []), so the cut shown is the model's. overlayMotion would measure a clip never drawn.
+  const latest = canonical();
+  const source = composeMotion(canonical(), new URL('spellblade-motion.glb', dir).pathname,
+    { overrides: manifest.thirdPerson.motionOverrides ?? ['Slash_1'] });
+  const modelPose = (model,t) => worldMatrices(model,localPose(model,[{clip:'Slash_1',time:t,weight:1}]));
+  const point = (model,t,bone,p=[0,0,0]) => apply(modelPose(model,t)[model.byName.get(bone)],p);
+  const tip = (model,t) => point(model,t,'hand.R',TIP);
+  const clip = STRIKE_CLIPS.Slash_1;
+  // The authored first cut travels from the knight's right to his left,
+  // contacts ahead of the hitbox and leaves the blade raised in recovery.
+  const starting=tip(source,0),hit=tip(source,clip.contact),end=tip(source,clip.far);
+  assert.ok(starting[0]>0.6,'starts on the right');
+  assert.ok(hit[0]<0.35 && hit[2]<-1.5,'physical blade crosses the enemy at the contact');
+  assert.ok(end[0]<-0.7,'follows through on the left');
+  // The feet belong exclusively to the canonical new model under production
+  // composition (the 89-clip gait). The sidecar file's Slash_1 has carried leg
+  // tracks since it was built (3b0b9241); composition never takes them, even
+  // where a manifest still lays the sidecar's Slash_1 over the model.
+  const overridden=composeMotion(canonical(),new URL('spellblade-motion.glb',dir).pathname,{overrides:['Slash_1']});
+  const feet=['thigh.L','shin.L','foot.L','thigh.R','shin.R','foot.R'];
+  for(const t of [0,clip.contact,clip.far])for(const bone of feet){
+    const a=point(overridden,t,bone),b=point(latest,t,bone);
+    assert.ok(Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2])<1e-9,`Slash_1 sidecar took over the new footwork: ${bone} at ${t}`);
+  }
+  // The new model itself retains its complete grounded pose and finished
+  // follow-through; measuring its actual contact prevents a blind override.
+  const newHit=tip(latest,clip.contact);
+  assert.ok(newHit[0]<0.35&&newHit[2]<-1.5,'new canonical cut also crosses forward');
+  assert.ok(tip(latest,clip.far)[0]<-1,'new grounded follow-through remains on left');
+});
+
 // --- the first-person sidecar (tools/assets/build-spellblade-fp-motion.mjs)
 const fpMeta = JSON.parse(readFileSync(new URL('spellblade-fp-motion.json', dir), 'utf8'));
 const fpCanonical = () => loadGlb(new URL('spellblade-fp.glb', dir).pathname);
