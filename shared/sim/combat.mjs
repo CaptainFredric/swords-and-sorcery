@@ -3101,8 +3101,10 @@ function oneHitWaveImpact(room,caster,wave,point,contact,nowSec,world,cause=null
     hitIds:wave.hitIds,distance:wave.distance};
   const struck=oneHitTerminalContact(room,caster,rec,nowSec,world);
   const lightningEligible=air&&(wave.tiers.gale??0)>=2&&(wave.tiers.lightning??0)>=1;
+  // (from the explosion's own origin: against a wall, the raw contact point
+  // lies on its face, and the bolt's sight lines would all start in stone)
   const lightningGroundPoint=lightningEligible
-    ?oneHitLightningGroundStrike(room,caster,wave,point,nowSec,world):null;
+    ?oneHitLightningGroundStrike(room,caster,wave,origin,nowSec,world):null;
   // A visual discharge still proceeds downward over bottomless space.
   // This endpoint is purely cosmetic, deliberately BELOW the play volume;
   // never emit a fictitious ground contact or apply damage at this point.

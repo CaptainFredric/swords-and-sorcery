@@ -31,7 +31,10 @@ export const SNAPSHOT_ACK_WINDOW_TICKS = Math.round(0.75 * TICK_RATE);
 // A missing/delayed ACK must not permanently starve a live match of snapshots.
 // Send just one fresh recovery probe per interval while the ACK window is full.
 export const SNAPSHOT_RECOVERY_PROBE_SEC = 2;
-/** ACK-window backpressure with bounded liveness probes. Only normal
+/** ACK-window backpressure with bounded liveness probes. The window is
+ * measured to the tick about to be sent, not the last one sent: under load the
+ * scheduler catches up without publishing every tick, and measuring from the
+ * last send let one snapshot through past the window. Only normal
  * window frames resume at 30Hz; a silent receiver gets at most one new
  * snapshot every two seconds rather than starvation or an unbounded queue. */
 export function snapshotWindowAllows(session,roomCode,tick,timeSec,{
@@ -39,7 +42,7 @@ export function snapshotWindowAllows(session,roomCode,tick,timeSec,{
 }={}){
   const sent=session.snapshotSent,ack=session.snapshotAck;
   if(!sent||!ack||sent.roomCode!==roomCode||ack.roomCode!==roomCode||
-    tick<sent.tick||sent.tick-ack.tick<windowTicks){
+    tick<sent.tick||tick-ack.tick<=windowTicks){
     session.snapshotProbeAt=null;
     return true;
   }
