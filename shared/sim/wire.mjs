@@ -40,7 +40,12 @@ import { readyPracticeUltimate, configurePracticeOneHit, configurePracticeDragOo
 // Spellblades and does with what they send. The same shapes either way, so the client cannot tell who is hosting
 // except by asking.
 
-import { tryCastSpell, castPreparedSpell, selectPreparedSpell, beginAttack, endAttack, pressButton, setGuard, tryCastOrGauntlet, tryDash, tryGauntletStrike, tryUltimate, releaseOneHitCharge, detonateOneHitWave, fireOneHitWave } from './combat.mjs';
+import { tryCastSpell, castPreparedSpell, selectPreparedSpell, beginAttack, endAttack, pressButton, setGuard, tryCastOrGauntlet, tryDash, tryGauntletStrike, tryUltimate, releaseOneHitCharge, detonateOneHitWave, fireOneHitWave, applyDamage, killPlayer } from './combat.mjs';
+// Medescision (experimental, Practice lab only)
+import { serializeMedescision, medescisionAction } from './medescision.mjs';
+import { medescisionCommand } from './medescisionLab.mjs';
+// what Medescision's riders cannot do from the seat or the cradle (their buttons are the machine's, or nothing)
+const MEDESCISION_RIDER_BLOCKED = new Set(['cast','castPreparedSpell','castPreparedSlot','castCurrentSpell','gauntlet','dash','ultimate','technique','oneHitRelease','oneHitFire','oneHitDetonate']);
 import { compensatedInputTime } from './history.mjs';
 import { configureUltimateKnight } from './UltimateKnight.mjs';
 import { mountBiByeLlista, dismountBiByeLlista, fireBiByeLlista, toggleBiByeDeploy, biByeTargetAim, BI_BYE_LLISTA_CONFIG } from './biByeLlista.mjs';
@@ -457,6 +462,11 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
       oneHitInfusions: { fire:0,frost:0,gale:0,lightning:0,steel:0, ...(p.oneHitInfusions ?? {}) },
       shaken: p.shaken ? { ...p.shaken } : null,
       electricalBacklash: p.electricalBacklash ? { ...p.electricalBacklash } : null,
+      // Medescision: who rides it, and Left Unspeared (a harpoon embedded, tethering them to it)
+      ...(p.operatingMedescisionId ? { operatingMedescisionId: p.operatingMedescisionId } : {}),
+      ...(p.medescisionPatientOf ? { medescisionPatientOf: p.medescisionPatientOf } : {}),
+      ...(p.leftUnspeared ? { leftUnspeared: { machineId: p.leftUnspeared.machineId, since: p.leftUnspeared.since, entrenched: Boolean(p.leftUnspeared.entrenched) } } : {}),
+      ...(p.medescisionInfusion ? { medescisionInfusion: true } : {}),
       blustered: p.blustered ? { ...p.blustered } : null,
       oneHitField: p.oneHitField ? { ...p.oneHitField } : null,
       practiceOneHit: p.id === recipientId || !recipientId ? (p.practiceOneHit ? { enabled: Boolean(p.practiceOneHit.enabled), stages: { ...p.practiceOneHit.stages } } : null) : null,
@@ -522,6 +532,7 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
     fightFlight: serializeFightFlight(room.fightFlight),
     dragOonRevision: room.dragOonRevision ?? 0,
     dragOon: serializeDragOon(room.dragOon, nowSec),
+    medescision: serializeMedescision(room, nowSec),
     dragOonFlames: (room.dragOonFlames ?? []).map(f => ({
       id: f.id, machineId: f.machineId,
       position: { x: Math.round(f.position.x * 100) / 100, y: Math.round(f.position.y * 100) / 100, z: Math.round(f.position.z * 100) / 100 },
@@ -578,6 +589,7 @@ export function applyRoomCommand(room, player, message, time) {
   // message cannot attack, move, or operate a machine before the clock ends.
   if (room.mode === GAME_MODES.SIEGE_BLADES && message.type === 'siegeBladesChoose')
     return modeCall(room, 'command', player, message, time) ?? {};
+  if ((player.operatingMedescisionId || player.medescisionPatientOf) && MEDESCISION_RIDER_BLOCKED.has(message.type)) return {};
   if (room.mode === GAME_MODES.SIEGE_BLADES &&
       (room.siegeBlades?.selectionEndsAt != null || room.siegeBlades?.roundResetCountdown != null)) return {};
   // Mounted input belongs to the siege session; personal combat resumes on exit.
@@ -674,6 +686,11 @@ export function applyRoomCommand(room, player, message, time) {
       return {};
     }
     case 'attack': {
+      if (player.operatingMedescisionId && room.medescision?.operatorId === player.id) {
+        if (message.down) medescisionAction(room, room.medescision, player, 'fire', time, { applyDamage, killPlayer });
+        return {};
+      }
+      if (player.medescisionPatientOf) return {};
       const opDrag = player.operatingDragOonId ? (room.machines?.get(player.operatingDragOonId) || room.dragOon) : null;
       if (opDrag && opDrag.operatorId === player.id) {
         triggerDesolationSpray(room, opDrag, player, Boolean(message.down), time);
@@ -708,6 +725,11 @@ export function applyRoomCommand(room, player, message, time) {
       return shuntSoFistication(room,b,time,dir)?{}:{rejected:'Shunt cooling down, low Drive Pressure, or drive disabled.'};
     }
     case 'guard': {
+      if (player.operatingMedescisionId && room.medescision?.operatorId === player.id) {
+        if (message.down) medescisionAction(room, room.medescision, player, 'release', time, { applyDamage, killPlayer });
+        return {};
+      }
+      if (player.medescisionPatientOf) return {};
       if(player.operatingFightFlightId&&room.fightFlight?.operatorId===player.id&&message.down&&!room.fightFlight.grounded&&!combatActionPolicy(player,time).concurrent)return {};
       const inputTime = compensatedInputTime(message.clientTime, time);
       pressButton(room, player.id, 'guard', message.down, inputTime);
@@ -845,6 +867,8 @@ export function applyRoomCommand(room, player, message, time) {
     }
     case 'highGroundsBuild':
       return requestHighGroundsMachine(room, player, message.machine, time);
+    case 'medescision':
+      return medescisionCommand(room, player, message, time, { applyDamage, killPlayer });
     case 'practiceSiege':
       if(room.sharedPractice&&room.sharedPracticeHostId!==player.id)return {rejected:'Only the Shared Practice host may manage siege machines.'};
       return practiceSiegeCommand(room,player,message.action,message.machine,time);

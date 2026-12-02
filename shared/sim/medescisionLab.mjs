@@ -1,0 +1,124 @@
+// The Medescision lab: Practice-only commands that build the experimental machine and its test scenarios. Nothing
+// here is reachable outside a Practice room, and the client only offers it behind the ?medescision flag.
+import { GAME_MODES } from '../src/modes.mjs';
+import { surfaceHeightAt, resolvePlayerWorld } from '../src/collision.mjs';
+import {
+  MEDESCISION, MEDESCISION_SKILLS, createMedescision, mountMedescision, dismountMedescision, medescisionAction,
+  spawnMedescisionTarget, medescisionPoint, releaseTether, severTether,
+} from './medescision.mjs';
+
+const LAB_ONLY = 'The Medescision lab runs only in the Practice Yard.';
+let labProjectiles = 0;
+
+/** { type:'medescision', action, ... } from a Practice player. deps: { applyDamage, killPlayer }. */
+export function medescisionCommand(room, player, message, nowSec, deps = {}) {
+  if (room.mode !== GAME_MODES.PRACTICE) return { rejected: LAB_ONLY };
+  if (room.sharedPractice && room.sharedPracticeHostId !== player.id && !['mount', 'dismount', 'fire', 'release', 'skill'].includes(message.action))
+    return { rejected: 'Only the Shared Practice host may set up the Medescision lab.' };
+  const m = room.medescision;
+  switch (message.action) {
+    case 'spawn': {
+      if (m?.operatorId) dismountMedescision(room, m, room.players.get(m.operatorId), nowSec);
+      const spot = clearSpot(room, player);
+      if (!spot) return { rejected: 'No clear ground ahead for Medescision. Face open ground and try again.' };
+      room.medescision = createMedescision({ ...spot, skill: m?.skillId ?? message.skill ?? 'dontTakeItOut' });
+      room.events.push({ type: 'medescision', kind: 'spawned', machineId: room.medescision.id, at: nowSec });
+      return {};
+    }
+    case 'despawn': {
+      if (!m) return {};
+      clearRiders(room, m, nowSec);
+      room.medescision = null;
+      return {};
+    }
+  }
+  if (!m) return { rejected: 'Build Medescision first.' };
+  switch (message.action) {
+    case 'mount': return mountMedescision(room, m, player, nowSec) ? {} : { rejected: 'Stand beside Medescision to mount it.' };
+    case 'dismount': return dismountMedescision(room, m, player, nowSec) ? {} : { rejected: 'You are not operating Medescision.' };
+    case 'fire': case 'release': case 'skill': case 'sever': {
+      const rejected = medescisionAction(room, m, player, message.action, nowSec, deps);
+      return rejected ? { rejected } : {};
+    }
+    case 'selectSkill': {
+      if (!MEDESCISION_SKILLS.includes(message.skill)) return { rejected: 'Unknown Medescision Skill.' };
+      if (m.spearer.active) m.spearer.active = false;
+      m.prepared = null;
+      m.skillId = message.skill;
+      return {};
+    }
+    case 'spawnTarget': {
+      const affiliation = message.affiliation === 'enemy' ? 'enemy' : 'ally';
+      const motion = ['still', 'walk', 'airborne'].includes(message.motion) ? message.motion : 'still';
+      spawnMedescisionTarget(room, m, { affiliation, motion, health: Number.isFinite(message.health) ? message.health : 45 }, nowSec);
+      return { lobby: true };
+    }
+    case 'clearTargets': {
+      if (m.harpoon.state === 'embedded') releaseTether(room, m, nowSec, 'lab');
+      for (const p of [...room.players.values()]) if (p.medescisionLab) {
+        if (m.patient?.id === p.id) { p.medescisionPatientOf = null; m.patient = null; }
+        room.players.delete(p.id);
+      }
+      return { lobby: true };
+    }
+    case 'autopilot': {
+      const clampUnit = (v) => Math.max(-1, Math.min(1, Number(v) || 0));
+      m.autopilot = { forward: clampUnit(message.forward), right: clampUnit(message.right), until: nowSec + Math.max(0, Math.min(10, Number(message.seconds) || 0)) };
+      return {};
+    }
+    case 'woundSelf': { if (player.alive) player.health = Math.min(player.health, 30); return {}; }
+    case 'resupply': { m.supply = MEDESCISION.supplyMax; m.charge = MEDESCISION.spearer.chargeMax; return {}; }
+    case 'volley': return labVolley(room, m, player, message, nowSec);
+    case 'sever': if (m.harpoon.state === 'embedded') severTether(room, m, nowSec, 'lab'); return {};
+    default: return { rejected: 'Unknown Medescision lab action.' };
+  }
+}
+
+// Somewhere ahead of the player, on level ground, where neither axle's footprint touches a solid (the well, a wall).
+function clearSpot(room, player) {
+  const yaw = player.yaw ?? 0, solids = room.world.solids ?? [];
+  for (const range of [6, 8, 10, 5, 12]) for (const turn of [0, 0.5, -0.5, 1, -1, Math.PI]) {
+    const a = yaw + turn, x = player.position.x - Math.sin(a) * range, z = player.position.z - Math.cos(a) * range;
+    const y = surfaceHeightAt(x, z, player.position.y + 2, room.world);
+    if (y === null || Math.abs(y - player.position.y) > 1) continue;
+    const clear = [MEDESCISION.axleOffset, -MEDESCISION.axleOffset].every((o) => {
+      const at = { x: x - Math.sin(yaw) * o, y: y + 0.2, z: z - Math.cos(yaw) * o }, r = resolvePlayerWorld(at, MEDESCISION.chassisRadius + 0.2, solids, 1.6);
+      return Math.hypot(r.x - at.x, r.z - at.z) < 1e-3 && surfaceHeightAt(at.x, at.z, y + 1, room.world) !== null;
+    });
+    if (clear) return { x, y, z, heading: yaw };
+  }
+  return null;
+}
+
+function clearRiders(room, m, nowSec) {
+  if (m.operatorId) dismountMedescision(room, m, room.players.get(m.operatorId), nowSec);
+  if (m.harpoon.state === 'embedded') releaseTether(room, m, nowSec, 'despawn');
+  if (m.patient) { const p = room.players.get(m.patient.id); if (p) p.medescisionPatientOf = null; m.patient = null; }
+}
+
+// Real spell projectiles (Fireballs) thrown at the carriage from ahead of it, `count` of them `spacing` s apart, to
+// test interception against a rapid stream. A heavy Bi-Bye-llista bolt is tested with the Practice Yard's own hostile
+// Bi-Bye-llista, which fires the real thing.
+function labVolley(room, m, player, message, nowSec) {
+  const count = Math.max(1, Math.min(12, Number(message.count) || 1));
+  const spacing = Math.max(0.05, Math.min(1, Number(message.spacing) || 0.2));
+  const from = medescisionPoint(m, [Number(message.side) || 0, 1.6, 16]);
+  const at = medescisionPoint(m, MEDESCISION.pivot);
+  const d = { x: at.x - from.x, y: at.y - from.y, z: at.z - from.z }, l = Math.hypot(d.x, d.y, d.z) || 1;
+  const speed = 24;
+  // (thrown by a lab enemy when there is one, so a Fireball that gets through is attributed to someone real)
+  const owner = [...room.players.values()].find(p => p.medescisionLab?.affiliation === 'enemy' && p.alive)?.id ?? 'medescision-lab';
+  room.medescisionVolley = [...(room.medescisionVolley ?? []), ...Array.from({ length: count }, (_, i) => ({ at: nowSec + i * spacing,
+    projectile: { ownerId: owner, spell: 'fireball', position: { ...from }, velocity: { x: d.x / l * speed, y: d.y / l * speed, z: d.z / l * speed } } }))];
+  return {};
+}
+/** Releases the lab's queued volley projectiles when their time comes (called from the room step). */
+export function stepMedescisionLab(room, nowSec) {
+  if (!room.medescisionVolley?.length) return;
+  const due = room.medescisionVolley.filter(v => v.at <= nowSec);
+  room.medescisionVolley = room.medescisionVolley.filter(v => v.at > nowSec);
+  for (const v of due) {
+    const id = `medescision-lab-${++labProjectiles}`;
+    room.projectiles.set(id, { id, ...v.projectile, position: { ...v.projectile.position }, bornAt: nowSec });
+  }
+}

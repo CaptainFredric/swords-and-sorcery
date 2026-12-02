@@ -80,6 +80,9 @@ import { stepHighGrounds, availableHighGroundsSpawns } from './highGroundsMode.m
 import { stepBiByeLlista, stepBiByeProjectiles, dismountBiByeLlista, damageBiByeLlista, blastBiByeLlista } from './biByeLlista.mjs';
 import { WORLD_IDS, getWorld } from '../worlds/registry.mjs';
 import { bastionBreachForObjective } from '../worlds/bastionBreach.mjs';
+// Medescision (experimental, Practice lab only): its riders and its step; it exists only while room.medescision is set
+import { holdMedescisionRider, stepMedescision } from './medescision.mjs';
+import { stepMedescisionLab } from './medescisionLab.mjs';
 
 const SWORD_ARC_COS = Math.cos((110 * Math.PI / 180) / 2);
 const RESPAWN_SEC = 3;
@@ -216,6 +219,10 @@ function resetAtSpawn(player, spawn, nowSec, room) {
   player.operatingDragOonId = null;
   player.aboardDragOonId = null;
   player.dragOonStation = null;
+  player.operatingMedescisionId = null;
+  player.medescisionPatientOf = null;
+  player.leftUnspeared = null;
+  player.medescisionInfusion = null;
   player.dragOonTransition = null;
   player.health = player.maxHealth;
   player.guardStamina = guardProfile(player.knightClass).capacity;
@@ -1615,8 +1622,10 @@ export function applyDamage(room, attackerId, victimId, amount, source, nowSec, 
   minDamage = null, skipSteel = false, ongoing = false, infusionCastKey = null,
   killVariant = null, guardWouldSave = false, infusionTiers = null,
   internalHazard = false, bypassImmunity = false,
+  // (Medescision's harpoon wounds the allies it rescues, deliberately; nothing else passes this)
+  allyHarm = false,
 } = {}) {
-  if (!internalHazard && attackerId && areAllies(room, attackerId, victimId)) return false;
+  if (!internalHazard && !allyHarm && attackerId && areAllies(room, attackerId, victimId)) return false;
   const victim = room.players.get(victimId);
   if (!victim || !victim.alive || (!bypassImmunity && victim.spawnProtectionUntil > nowSec)) return false;
   // Internal machine hazards must never award allied/self PvP kills to the pilot.
@@ -4114,6 +4123,8 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
       player.grounded=false;
     }
     const dashing = nowSec < (player.dashUntil ?? -Infinity);
+    // Medescision's operator is seated and its patient lies in the cradle: no foot movement for either
+    if (room.medescision && holdMedescisionRider(room, player, input, nowSec)) { recordTransform(player, nowSec); continue; }
     const opFlight = player.operatingFightFlightId ? (room.machines?.get(player.operatingFightFlightId) || room.fightFlight) : null;
     const aboardFlight = Boolean(opFlight && opFlight.operatorId === player.id);
     if (aboardFlight) {
@@ -4303,7 +4314,7 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
 
   stepRuptures(room, nowSec);
   // bodies do not share space: overlapping Spellblades are eased apart (never off a ledge or into a wall)
-  separatePlayers([...room.players.values()].filter((p) => !p.operatingBallistaId&&!p.operatingRamId&&!p.operatingFightFlightId&&!p.operatingDragOonId&&!p.aboardDragOonId), effectiveWorld);
+  separatePlayers([...room.players.values()].filter((p) => !p.operatingBallistaId&&!p.operatingRamId&&!p.operatingFightFlightId&&!p.operatingDragOonId&&!p.aboardDragOonId&&!p.operatingMedescisionId&&!p.medescisionPatientOf), effectiveWorld);
   const activeActorId = room.inspectionActorId ?? room.inspectionControlId ?? [...room.players.values()].find(p => p.actorKind === 'human')?.id ?? null;
   const isOthersFreeze = room.inspectionFreezeMode === 'others';
   const fleet = getFleetMachines(room);
@@ -4354,6 +4365,7 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
       }
     }
   }
+  if (room.medescision && !isOthersFreeze) { stepMedescisionLab(room, nowSec); stepMedescision(room, dt, nowSec, world, { applyDamage, killPlayer }); }
   // Run AFTER vehicle physics, BEFORE damage/projectiles/Steel. Removing a
   // machine beyond abyssY here avoids zombie Practice build/rebuild slots and
   // guarantees later systems never operate an out-of-world chassis.

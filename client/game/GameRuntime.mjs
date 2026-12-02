@@ -752,6 +752,10 @@ export class GameRuntime {
     this.resizeObserver?.observe(container);
     // local inspection only: /?debug exposes the runtime to the console
     if (new URLSearchParams(location.search).has('debug')) globalThis.__ssRuntime = this;
+    // Medescision, the experimental medical carriage: its lab loads only behind ?medescision (Practice only)
+    if (new URLSearchParams(location.search).has('medescision'))
+      import('./medescision/MedescisionLab.mjs').then(({ MedescisionLab }) => { this.medescisionLab = new MedescisionLab(this); })
+        .catch((error) => console.warn('Medescision lab unavailable', error));
     // Input delivery must not depend on Three.js completing a draw. A heavy
     // multiplayer scene may still accept keyboard/touch events and timers
     // while WebGL produces too few frames to drive the old send loop.
@@ -1594,7 +1598,7 @@ export class GameRuntime {
       this.input.yaw = auth.yaw;
       this.input.pitch = auth.pitch;
     } else {
-      if (auth.operatingBallistaId||auth.operatingRamId||auth.operatingFightFlightId||auth.operatingDragOonId||auth.aboardDragOonId) {
+      if (auth.operatingBallistaId||auth.operatingRamId||auth.operatingFightFlightId||auth.operatingDragOonId||auth.aboardDragOonId||auth.operatingMedescisionId||auth.medescisionPatientOf) {
         this.predictionHistory=[];
         this.predictionError = 0;
         this.localState.position = { ...auth.position };
@@ -5134,6 +5138,7 @@ export class GameRuntime {
     if (nowMs - this.lastPingAt > 2000) { this.lastPingAt = nowMs; this.socket.ping(); }
     this.#followSun(this.localState?.position ?? this.camera.position);
     if(flyAim){this.input.yaw=flyAim.yaw;this.input.pitch=flyAim.pitch;this.input.aimGain=1;this.input.mountedRam=false;}
+    this.medescisionLab?.frame();
     this.weapon.syncPalmLight();
     this.#renderView();
   }

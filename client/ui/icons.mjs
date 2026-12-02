@@ -16,6 +16,8 @@ export const ICONS = Object.freeze({
   // Afflictions: bold silhouettes and a restrained amount of internal detail.
   // Read at 20px, not only when enlarged in Castle Chronicles.
   // An intact greathelm beneath a hovering halo.
+  // a figure with a barbed harpoon head lodged in it, its line running off to the side
+  afflictionLeftUnspeared: '<circle cx="9" cy="4.5" r="2.2" fill="none" stroke-width="1.6"/><path d="M5.5 9.5h7v6l-1.5 6M7 15.5l-1 6" fill="none" stroke-width="1.6"/><path d="M9 12.5 16 12m0 0-2.2-2m2.2 2-2.2 2M16 12h6" fill="none" stroke-width="1.6"/>',
   afflictionInDenial: '<ellipse cx="12" cy="4" rx="6" ry="2.1" fill="none" stroke-width="1.7"/><path d="M6 9 12 7l6 2v7l-3 5H9l-3-5z" fill="currentColor" fill-opacity=".22"/><path d="M7 12h10m-5 0v7M3 19l-1-4 2-3m17 7 1-4-2-3" fill="none"/>',
   // A broken crown shedding its points and embers.
   afflictionInDisgrace: '<path d="M3 7l5 4 4-7 4 7 5-4-3 10H6z" fill="currentColor" fill-opacity=".28"/><path d="m13 5-3 7 4 2-3 4M6 17h12M7 21l-1 1m6-1v2m5-2 1 1" fill="none"/><path d="m20 3 1 2 1-2M2 3l1 2 1-2" fill="currentColor" stroke="none"/>',

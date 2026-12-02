@@ -1,0 +1,227 @@
+# Medescision (experimental)
+
+Medescision is a fast, lightly armoured medical carriage. Its one instrument is a harpoon on a winch. It spears a
+Spellblade, ally or enemy, hauls them in, and either lays them in its cradle for treatment or holds, drags, swings,
+slams and flings them. Its three Skills change how long the harpoon stays in (Don't Take It Out!), how often it
+fires (Spearer of Bad News) and what it carries (Infucision).
+
+This is a prototype. It runs only in the Practice Yard, only behind `?medescision`, and is not in matchmaking, the
+machine-selection flow, or any public build. Every number below is provisional.
+
+## Running it
+
+1. `npm start` (or a preview server), then open `/?debug&medescision`.
+2. Solo → Practice → Launch. The Medescision lab panel appears on the right.
+3. **Build Medescision** puts it on clear level ground ahead of you. Stand beside it and press **T** to mount or
+   leave (or use the panel).
+
+While operating:
+
+| Input | Does |
+| --- | --- |
+| W / S | Drive and reverse (brakes first when moving the other way) |
+| A / D | Steer (less lock at speed) |
+| Mouse | Aims the harpoon. The turntable follows the crosshair at a fixed slew rate, up to ±140° from the front |
+| Attack (press) | Fire the harpoon. With Spearer of Bad News active: thrust |
+| Attack (hold) | Reel in on an embedded harpoon. With Spearer active: keep thrusting |
+| Guard | Release the tether. With a patient in the cradle: fling them along the aim |
+| U | Use the selected Skill |
+
+Casting, gauntlet, Dash, ultimates, techniques and one-hit commands are ignored while seated or lying in the
+cradle. A patient has no controls; they are discharged when their session ends or flung by the operator.
+
+The lab panel also spawns targets (ally or enemy, standing, walking or airborne, at chosen health), clears them,
+fires test volleys (single Fireball, eight Fireballs, a hostile Bi-Bye-llista, a heavy SO-FIST load), severs the
+line, refills Supply and Charge, wounds you, and plays each of the model's authored clips one at a time.
+
+`node scripts/medescision-lab-capture.mjs http://localhost:PORT/?debug&medescision output/medescision-lab` drives
+the whole thing in headless Chrome and saves the frames listed under Evidence.
+
+## Architecture
+
+Everything is room state, stepped inside `stepRoom`, so the same code runs in the browser's Practice host and on the
+multiplayer server. The client sends intent and draws the snapshot.
+
+| File | Role |
+| --- | --- |
+| `shared/sim/medescision.mjs` | The machine: drive, aim, harpoon, tether, cradle, treatment, Skills, snapshot |
+| `shared/sim/medescisionLab.mjs` | Practice-only setup commands (`{type:'medescision', action}`) and test volleys |
+| `shared/sim/combat.mjs` | Riders are held in the player loop; the machine is stepped after DRAG-OON; `applyDamage` gains `allyHarm` |
+| `shared/sim/wire.mjs` | Attack and Guard route to fire and release for the operator; rider-blocked commands; snapshot fields |
+| `client/game/medescision/MedescisionRenderer.mjs` | Draws the GLB from the snapshot: wheels, steering, turntable, elevation, winch, prongs, tether, thrust streak, reservoir tint; clip player |
+| `client/game/medescision/MedescisionLab.mjs` | Lab panel, keys, chase and inspection cameras, rider placement, readout |
+| `client/ui/afflictionView.mjs` | The Left Unspeared affliction |
+| `server/tests/medescision.test.mjs` | Sim tests (see Tests) |
+
+Damage goes through `applyDamage` like every other source, so spawn protection, Guard, death and the killfeed all
+apply. Ally damage from the harpoon, drag and slam passes `allyHarm: true`; no other source does.
+
+### The harpoon state model
+
+One harpoon, one state, always in `m.harpoon.state`:
+
+```
+ready ──fire──▶ launched ──hits──▶ embedded ──release / admit / lost / entrench expiry──▶ retracting ──home──▶ reloading ──0.6 s──▶ ready
+                    │                  │
+                    └─out of range─▶ retracting
+                                       └──sever / rip-out / overload──▶ severed ──▶ reloading (4 s) ──▶ ready
+```
+
+- **launched**: a head in flight from the muzzle at 46 m/s plus the carriage's own velocity, dropping slightly.
+  It stops at the first Spellblade, machine or world solid on its path, out to 22 m.
+- **embedded**: attached to a player, a machine (by id) or a world point. `attach` says which. The tether is a rope,
+  not a rod: it only pulls. Excess length is taken up and split by inverse mass (Spellblade 1, carriage 5,
+  Fight-Flight 4, Bi-Bye-llista 9, SO-FIST 18, DRAG-OON 40, world ∞), and the separating speed along the line is
+  removed the same way, so a moving body keeps its sideways speed and swings. Holding Attack winds the line in.
+- **retracting / severed / reloading**: the head winds home, or is lost and the launcher reloads for longer.
+
+A speared Spellblade carries `leftUnspeared` (machine, since, entrenched) for as long as the harpoon is in them.
+The HUD shows it as the **Left Unspeared** affliction: "A harpoon remains embedded within you, tethering you to
+Medescision." It clears on release, sever, admission, death or respawn.
+
+### Recovery and treatment
+
+Wound in to the minimum length (2.2 m) within reach of the cradle, an ally is laid in it. Enemies are held at the
+front and never loaded (`loadEnemies: false`). A session restores 70 health over 7 s, paid from Supply (140, regains
+2/s). Any damage to the patient pauses it for 1 s. It ends when the session is done or the patient is full, and the
+patient is set down on the left 0.8 s later. Guard flings them instead, along the aim, at 15 m/s with lift.
+
+Admission draws harmful conditions out of the patient (Burn, Chill, conduction) into the reservoir, up to four.
+Sheathed in Steel is sampled, not taken: the patient keeps theirs.
+
+### Counterplay
+
+- Dashing away from a plain harpoon rips it out: 10 damage to the target, and the carriage loses its harpoon for 4 s.
+- Holding a heavy machine, or a hard slam, parts the line when tension stays over its strength for half a second.
+- The operator sits high and exposed at the back; the hull has 600 health (Bi-Bye-llista 650, SO-FIST 1400,
+  DRAG-OON 2200).
+- Spearer of Bad News slows the carriage to 60% and burns Charge; it cannot intercept what it cannot reach in time.
+
+## The Skills
+
+### Don't Take It Out!
+
+Only with the harpoon embedded. The prongs open (6 m more slack is paid out at once), so the target can no longer
+Dash it out. While it holds (up to 7 s):
+
+- a target dragged along the ground faster than 3 m/s takes about 9 damage per second, more at higher speed;
+- a target swung into a wall takes damage by its speed (6 m/s and over; 2.4 per m/s above that plus 6, capped at 40);
+- releasing an entrenched line lets the target go with a little more of the swing's speed.
+
+Anchored to a machine, it hauls on that machine by mass. Anchored to the world, the carriage swings about the point.
+Severing still works; that is the counterplay for the team, not the target.
+
+### Spearer of Bad News
+
+Only with the harpoon home. The launcher winds up and the carriage drops to 60% speed. It drains 4 Charge per
+second (Charge 100, regains 6/s outside the Skill) and ends at zero or when U is pressed again.
+
+- **Interception**: a projectile coming at the carriage within 10 m and 70° of the aim, that the harpoon can reach
+  before it arrives, is met by the harpoon and destroyed. Light projectiles cost 6 Charge and 0.16 s; heavy ones
+  (siege bolts and loads) 22 Charge and 0.45 s.
+- **Thrusts**: holding Attack stabs along the aim seven times a second, 4 damage each, 4.2 m reach. Aimed within 20°
+  of straight ahead, each thrust shoves the carriage on a little.
+
+Interceptions take priority over thrusts on one shared cycle clock, so defending costs offence.
+
+### Infucision
+
+Only with the harpoon home and 70 Supply. It prepares the next harpoon with one full treatment session and
+everything in the reservoir. The reservoirs glow with what it carries. When it strikes:
+
+1. External effects first: a carried Burn bursts on enemies within 2.5 m of the struck target (8 damage each).
+2. An enemy receives the harmful properties: the Burn, Chill or conduction drawn from patients earlier.
+3. An ally receives the session's treatment over 3 s, and any beneficial property (Steel).
+
+The payload is finite: each property is spent on delivery and never copied. A miss spends it too.
+
+## Provisional values and why
+
+| Value | Now | Reason |
+| --- | --- | --- |
+| Top speed | 10.5 m/s | Faster than a sprinting Spellblade (9.3) and every other machine; it has to reach the wounded first |
+| Hull | 600 | Lightest machine; it should die to focused attention |
+| Harpoon damage | 14 | A real cost for being speared, but not a weapon in its own right |
+| Range | 22 m | About a Fireball's useful range; far enough to recover someone out of a fight |
+| Session | 70 over 7 s | See the finding below about natural regeneration |
+| Supply | 140, +2/s | Two full sessions, then about a minute to refill one |
+| Rip-out | 10 damage | Escaping should be possible and cost something |
+| Entrench | 7 s | Long enough to drag someone across a yard, short enough to stop being the fight |
+| Spearer drain | 4/s + per interception | Eight Fireballs in a volley cost about half the bar |
+
+## Design findings
+
+- **Natural regeneration competes with treatment.** Health regains 10/s after 6 s without damage. A 70-point
+  session over 7 s is barely faster than walking away and waiting. Treatment is worth taking only mid-fight (when
+  regeneration is paused) or with the patient's conditions removed. Options: make treatment faster (70 over 3.5 s);
+  let a session also clear the regeneration delay; or have the cradle protect the patient from part of the incoming
+  damage. I have not changed it; this is a balance decision.
+- **Ally harm is open to abuse.** The harpoon, drag and slam hurt allies (`allyHarm`). A teammate can be dragged to
+  death. The killfeed lines below lean into this, but in real matches it may need a floor (no ally kill from drag) or
+  a Prowess penalty.
+- **Enemies are held at the front, not loaded.** Loading enemies into the cradle (to treat them? to hold them?) is
+  available as a flag but off; it has no clear purpose yet.
+- **The harpoon is fine as a world anchor.** In the Practice Yard it caught a market stall's awning and held. That
+  is correct, and it is a useful movement tool.
+
+## Remaining work
+
+- No multiplayer entry. It works on a server room (the sim is shared) but nothing creates one outside the lab.
+- No machine damage regions. The model's `dmg_*` locators exist; the hull takes no damage from anything yet.
+- No destruction. The model's destruction clips are untested against any state.
+- No sound. Launch, reel, prongs, thrust, intercept and treatment all need cues.
+- Remote players see riders through the DRAG-OON seated poses; the patient is laid back about the hips by the lab
+  only. A proper lying pose is needed.
+- The chassis collision is a 1.15 m circle; it misses the awning-height parts of the world.
+- Mobile controls are not mapped.
+
+## Killfeed lines (future, not live)
+
+The lines from the brief, kept as written. None is wired. Each wants a real trigger, not a random pick on any
+Medescision kill. "Perry" is the victim and "Rowan" the operator. The events listed now exist in the room's event
+stream, so the triggers can be written when the killfeed work happens.
+
+| Line | Possible trigger |
+| --- | --- |
+| Perry doesn't know about iatrogenics. | An ally killed by Medescision's own harpoon, drag or slam |
+| Perry has heeled. | Killed by drag damage while entrenched |
+| Perry healed incorrectly. | Died within a few seconds of being discharged |
+| Perry requested to dismiss treatment early. | Died after a session ended early (`treatmentEnded`, `early`) |
+| Rowan shot Perry...what happened to Perry? | Killed by the harpoon's strike |
+| You forgot to cure Perry, Rowan. | Died to a condition the cradle could have drawn out (Burn or Chill) after being a patient |
+| That was quite the fling, Perry. | Died after `patientFlung`, before landing safely |
+| Perry knew what he was getting into. | Died while lying in the cradle |
+| Would it kill you to let Perry win, Rowan!? | Killed while trying to Dash out of an entrenched harpoon |
+| Perry deserves it, he cut the line. | Died after `harpoonRippedOut` or `tetherSevered` on their line |
+| Don't worry Perry, you will receive a message shortly. | Killed by Spearer of Bad News |
+| Unleash, Perry! | Killed by a slam after release of an entrenched line |
+
+## Tests
+
+`server/tests/medescision.test.mjs` (11 tests):
+
+- the lab builds it only in Practice; it drives and steers; the operator is held in the seat;
+- an ally is speared (14 damage), wound in, laid in the cradle, given a 70-point session and set down;
+- an enemy is held at the front, never loaded, and released with their momentum;
+- a Dash rips out a plain harpoon but not an entrenched one;
+- Don't Take It Out! pays out slack, drags for damage and expires;
+- a world anchor pulls the carriage;
+- severing loses the harpoon for the longer reload;
+- Spearer of Bad News intercepts a volley until Charge runs out; thrusts damage and propel;
+- Infucision extracts a Burn, carries it, bursts first and is spent; an ally receives the session;
+- snapshot fields.
+
+## Evidence
+
+From `scripts/medescision-lab-capture.mjs` in the Practice Yard (headless Chrome, real game build):
+
+- operator chase view, aiming at a wounded ally;
+- the harpoon in flight and embedded, with its tether;
+- the patient in the cradle and the operator seated, from the side, front, rear and above, with a standing
+  Spellblade for scale, and from gameplay distance;
+- Don't Take It Out! dragging an enemy (foe 100 → 86, harpoon embedded and entrenched, carriage reversing);
+- Spearer of Bad News meeting an eight-Fireball volley (8 interceptions, Charge 100 → 41);
+- a prepared Infucision carrying the Burn drawn out of a patient;
+- two frames of each of the model's 17 authored clips.
+
+See [medescision-model-review.md](medescision-model-review.md) for the model and animation assessment.

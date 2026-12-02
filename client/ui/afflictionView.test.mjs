@@ -108,6 +108,6 @@ test('each Affliction has distinct, registered artwork shared with Castle Chroni
     assert.ok(iconSvg(e.icon).includes(ICONS[e.icon]));
     return ICONS[e.icon];
   });
-  assert.equal(glyphs.length,12);
+  assert.equal(glyphs.length,13); // (Left Unspeared, Medescision's, is the thirteenth)
   assert.equal(new Set(glyphs).size,glyphs.length);
 });

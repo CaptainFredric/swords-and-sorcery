@@ -972,6 +972,11 @@ export class RemotePlayers {
         },
       });
     }
+    // Medescision (experimental): its operator sits braced at the controls, its patient seated in the cradle (the lab
+    // lays the patient's rig back along it); the DRAG-OON crew's compiled seated poses, which are the Spellblade's own
+    if (pb.alive && (pb.operatingMedescisionId || pb.medescisionPatientOf))
+      Object.assign(plan, { clip: 'Idle', time: 0, layers: null, concurrent: null,
+        dragOonSeated: { role: pb.medescisionPatientOf ? 'passenger' : 'operator', station: 0, casting: false, previewOnly: true, pitch: pb.pitch ?? 0 } });
     if(pb.alive&&pb.operatingFightFlightId){
       if(!pb.attackActive&&!pb.guarding)Object.assign(plan,{flightMounted:true,clip:'Idle',layers:null,concurrent:null});
       else plan.flightMounted=true;

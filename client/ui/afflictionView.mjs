@@ -16,6 +16,11 @@ export const AFFLICTIONS = Object.freeze({
     name: 'In Denial', icon: 'afflictionInDenial', steady: true,
     description: 'Death is disputed. Within friendly Valkyrie flames, your HP cannot fall below 1.',
   }),
+  // Medescision (experimental): a harpoon left in, tethering them to it; follows the harpoon, not a timer
+  leftUnspeared: Object.freeze({
+    name: 'Left Unspeared', icon: 'afflictionLeftUnspeared', steady: true,
+    description: 'A harpoon remains embedded within you, tethering you to Medescision.',
+  }),
   frozen: Object.freeze({
     name: 'Frozen', icon: 'afflictionFrozen', steady: true,
     description: "You can't move or start new actions. Anything already in progress resumes when the ice breaks.",
@@ -73,6 +78,7 @@ export function afflictionView(player, nowSec) {
   const valkyrie = player.valkyrieFlames;
   if (nowSec < (valkyrie?.hostileUntil ?? -Infinity)) push(effects, 'inDisgrace', 1);
   if (nowSec < (valkyrie?.alliedUntil ?? -Infinity)) push(effects, 'inDenial', 1);
+  if (player.leftUnspeared) push(effects, 'leftUnspeared', 1);
   if ((player.oneHitFrozenUntil ?? -Infinity) > nowSec) push(effects, 'frozen', 1);
   if ((player.staggerUntil ?? -Infinity) > nowSec) push(effects, 'staggered', 1);
   const conduct = player.electricalBacklash;
