@@ -276,19 +276,21 @@ try{
  // (8 s in one run), the climb spent the whole flight charge (15 a second of 100), the machine fell, and the Dash
  // had nothing to start a run with.
  // The game drops held Rise while its client has not drawn for 280 ms (renderStallSafety.mjs), and the CI host
- // draws about once a second, so a held Space only ever hopped. For the climb the host draws an empty scene, which
- // software Chrome can keep up with; the key, the packets and the server's flight are all real. The guest, which
- // checks what it sees, draws normally throughout.
+ // draws about once a second, so a held Space only ever hopped. A host drawing that slowly also acknowledges
+ // snapshots late, the server holds its snapshots back, and a short run fell between two of them (run 7: the run
+ // happened, the machine landed at x 15.5, the host never saw it). So from the first climb until the ejected pilot
+ // lands, the host draws an empty scene, which software Chrome keeps up with. The keys, the packets and the
+ // server's flight are all real; the guest, which checks what it sees, draws normally throughout.
+ const hostScene=(visible)=>host.evaluate("(() => {const r=window.__ssRuntime;if(r?.scene)r.scene.visible="+visible+";})()");
+ await hostScene(false);
  // (Both climbs, this one and the one before ejection, go through hostClimb.)
  const hostClimb=async(reached,label,attempts)=>{
-  await host.evaluate("(() => {const r=window.__ssRuntime;if(r?.scene){window.__climbSceneWas=r.scene.visible;r.scene.visible=false;}})()");
   const climbFrom=await host.frames();
   await host.send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:' ',code:'Space',windowsVirtualKeyCode:32});
   try { return await waitFor(()=>host.evaluate(reached),label,attempts); }
   finally {
    await host.send('Input.dispatchKeyEvent',{type:'keyUp',key:' ',code:'Space',windowsVirtualKeyCode:32});
    const climbFrames=await host.frames(), climbAt=await machineHeight();
-   await host.evaluate("(() => {const r=window.__ssRuntime;if(r?.scene)r.scene.visible=window.__climbSceneWas??true;})()");
    console.log('[SHARED CLIMB]',label,JSON.stringify({framesDrawn:climbFrames.count-climbFrom.count,maxGapMs:climbFrames.maxGapMs,machine:climbAt}));
   }
  };
@@ -342,6 +344,7 @@ try{
   const hostGrounded=await host.evaluate("Boolean(window.__ssRuntime?.localState?.grounded)");
   return Boolean(hostGrounded&&p&&p.position?.y<.3&&p.operatingFightFlightId==null);
  },'ejected Spellblade physically lands in shared room',180);
+ await hostScene(true);
  await guest.screenshot('guest-flight-landing');
  const livePlayers=await host.evaluate("window.__ssRuntime?.latestSnapshot?.players?.filter(p=>p.actorKind==='human').map(p=>({id:p.id,position:p.position,operating:p.operatingFightFlightId,grounded:p.grounded}))");
  const machineAfterEject=await guest.evaluate("(() => {const m=window.__ssRuntime?.latestSnapshot?.fightFlight;return m?{id:m.id,operatorId:m.operatorId,shotSeq:m.shotSeq,ammo:m.ammo,ammoDebt:m.ammoDebt}:{id:null,operatorId:null,shotSeq:0,ammo:0,ammoDebt:0};})()");
@@ -372,6 +375,7 @@ try{
  console.error('[SHARED SERVER AT FAILURE]',JSON.stringify({serverHealth,hostSocket,guestSocket}));
  const guestDiag=await guest?.evaluate("(() => ({frames:window.__frameProbe?{count:window.__frameProbe.count,sinceLastMs:Math.round(performance.now()-window.__frameProbe.last)}:null,localAuth:window.__ssRuntime?.localAuth,fightFlight:window.__ssRuntime?.latestSnapshot?.fightFlight}))()").catch(()=>null);
  await writeFile(out+'/failure.json',JSON.stringify({stage,error:String(e),hostErrors:host?.errors,guestErrors:guest?.errors,hostWire:host?.wire.state,guestWire:guest?.wire.state,serverHealth,hostSocket,guestSocket,hostDiag,guestDiag},null,2));
+ if(host)await host.evaluate("(() => {const r=window.__ssRuntime;if(r?.scene)r.scene.visible=true;})()").catch(()=>{});
  if(host)await host.screenshot('failure').catch(()=>{});
  if(guest)await guest.screenshot('failure').catch(()=>{});
  throw e;
