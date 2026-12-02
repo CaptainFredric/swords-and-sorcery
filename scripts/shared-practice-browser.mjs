@@ -279,17 +279,20 @@ try{
  // draws about once a second, so a held Space only ever hopped. For the climb the host draws an empty scene, which
  // software Chrome can keep up with; the key, the packets and the server's flight are all real. The guest, which
  // checks what it sees, draws normally throughout.
- await host.evaluate("(() => {const r=window.__ssRuntime;if(r?.scene){window.__climbSceneWas=r.scene.visible;r.scene.visible=false;}})()");
- const climbFrom=await host.frames();
- await host.send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:' ',code:'Space',windowsVirtualKeyCode:32});
- try {
-  await waitFor(()=>host.evaluate("(() => {const m=window.__ssRuntime?.latestSnapshot?.fightFlight;return m?.y>7.5;})()"),'host climbs to 7.5 m',180);
- } finally {
-  await host.send('Input.dispatchKeyEvent',{type:'keyUp',key:' ',code:'Space',windowsVirtualKeyCode:32});
-  const climbFrames=await host.frames(), climbAt=await machineHeight();
-  await host.evaluate("(() => {const r=window.__ssRuntime;if(r?.scene)r.scene.visible=window.__climbSceneWas??true;})()");
-  console.log('[SHARED CLIMB]',JSON.stringify({framesDrawn:climbFrames.count-climbFrom.count,maxGapMs:climbFrames.maxGapMs,machine:climbAt}));
- }
+ // (Both climbs, this one and the one before ejection, go through hostClimb.)
+ const hostClimb=async(reached,label,attempts)=>{
+  await host.evaluate("(() => {const r=window.__ssRuntime;if(r?.scene){window.__climbSceneWas=r.scene.visible;r.scene.visible=false;}})()");
+  const climbFrom=await host.frames();
+  await host.send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:' ',code:'Space',windowsVirtualKeyCode:32});
+  try { return await waitFor(()=>host.evaluate(reached),label,attempts); }
+  finally {
+   await host.send('Input.dispatchKeyEvent',{type:'keyUp',key:' ',code:'Space',windowsVirtualKeyCode:32});
+   const climbFrames=await host.frames(), climbAt=await machineHeight();
+   await host.evaluate("(() => {const r=window.__ssRuntime;if(r?.scene)r.scene.visible=window.__climbSceneWas??true;})()");
+   console.log('[SHARED CLIMB]',label,JSON.stringify({framesDrawn:climbFrames.count-climbFrom.count,maxGapMs:climbFrames.maxGapMs,machine:climbAt}));
+  }
+ };
+ await hostClimb("(() => {const m=window.__ssRuntime?.latestSnapshot?.fightFlight;return m?.y>7.5;})()",'host climbs to 7.5 m',180);
  const rising=await waitFor(()=>guest.evaluate("(() => {const m=window.__ssRuntime?.latestSnapshot?.fightFlight;return m?.y>6&&m.rotorRPM>0&&m.flightCharge<100?{y:m.y,charge:m.flightCharge,rpm:m.rotorRPM}:null;})()"),
    'guest observes actual rotor-powered vertical flight',180);
  await host.evaluate("if(window.__ssRuntime?.input)window.__ssRuntime.input.pitch=0;");
@@ -297,7 +300,7 @@ try{
  // renderer draws about once a second, and a fall can be shorter than that.
  await guest.evaluate("(() => {const trace=window.__flightMotionTrace=[];let frames=0;function sample(){const s=window.__ssRuntime?.latestSnapshot,m=s?.fightFlight,p=s?.players?.find(p=>p.id==='"+hostRoom.id+"');if(m&&p&&trace.length<5000)trace.push({run:m.offensiveRun,pitch:m.runPitch,speed:Math.hypot(m.velocity?.x??0,m.velocity?.z??0),ejected:m.operatorId===null,grounded:p.grounded,y:p.position?.y,ammo:m.ammo,debt:m.ammoDebt,shotSeq:m.shotSeq});}function frame(){sample();if(++frames<850)requestAnimationFrame(frame);}requestAnimationFrame(frame);window.__ssRuntime?.socket?.on('snapshot',sample);})()");
  // The run, along the yard's long east-west ground (x -22 to 24, z -8 to 8) toward its farther end, held until the
- // host's own state shows it and 1.5 s more: about 2-2.5 s, some 20 m from a hover. Held until the slow guest saw
+ // host's own state shows it and 0.6 s more, some 10-12 m from a hover. Held until the slow guest saw
  // it (often 4 s or more), the level run carried 50 m or more, past the yard's edge, and a machine that falls past
  // the world's floor is lost to the abyss with its pilot.
  const machineAt=()=>host.evaluate("(() => {const m=window.__ssRuntime?.latestSnapshot?.fightFlight;return m?{x:+m.x.toFixed(1),y:+m.y.toFixed(1),z:+m.z.toFixed(1),run:m.offensiveRun,charge:Math.round(m.flightCharge)}:null;})()");
@@ -306,7 +309,9 @@ try{
  await host.key('E','rawKeyDown');
  try {
   await waitFor(()=>host.evaluate("Boolean(window.__ssRuntime?.latestSnapshot?.fightFlight?.offensiveRun)"),'host starts the offensive run',100);
-  await sleep(1500);
+  // (0.6 s: at 1.5 s CI released at x 23.5, half a metre inside the yard's east edge, and the climb and ejection
+  // that follow carried the pilot over it. The guest samples every snapshot, so a short run is still seen.)
+  await sleep(600);
  } finally { await host.key('E','keyUp'); }
  console.log('[SHARED RUN RELEASED AT]',JSON.stringify(await machineAt()));
  const run=await waitFor(()=>guest.evaluate("(() => {const trace=window.__flightMotionTrace??[];return trace.find(s=>s.run&&s.pitch>.08&&s.speed>4)??null;})()"),
@@ -318,14 +323,8 @@ try{
  // released, leaving nothing to eject from. Climb back first, judged by the
  // host's own authoritative state.
  stage = 'host Space climb before ejection';
- await host.send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:' ',code:'Space',windowsVirtualKeyCode:32});
- let ejectAltitude;
- try {
-  ejectAltitude=await waitFor(()=>host.evaluate("(() => {const m=window.__ssRuntime?.latestSnapshot?.fightFlight;return m?.mode==='AIRBORNE'&&m.y>7?{y:m.y,mode:m.mode}:null;})()"),
-    'host machine airborne before ejection',120);
- } finally {
-  await host.send('Input.dispatchKeyEvent',{type:'keyUp',key:' ',code:'Space',windowsVirtualKeyCode:32});
- }
+ const ejectAltitude=await hostClimb("(() => {const m=window.__ssRuntime?.latestSnapshot?.fightFlight;return m?.mode==='AIRBORNE'&&m.y>7?{y:m.y,mode:m.mode}:null;})()",
+   'host machine airborne before ejection',120);
  console.log('[SHARED EJECT ALTITUDE]',JSON.stringify(ejectAltitude));
  const beforeEject=await guest.evaluate("(() => {const m=window.__ssRuntime?.latestSnapshot?.fightFlight;return {ammo:m.ammo,debt:m.ammoDebt,id:m.lifecycleId};})()");
  stage = 'host T ejection dispatch';
