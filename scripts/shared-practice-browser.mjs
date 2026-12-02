@@ -340,10 +340,16 @@ try{
  console.log('[SHARED EJECT ALTITUDE]',JSON.stringify(ejectAltitude));
  const beforeEject=await guest.evaluate("(() => {const m=window.__ssRuntime?.latestSnapshot?.fightFlight;return {ammo:m.ammo,debt:m.ammoDebt,id:m.lifecycleId};})()");
  stage = 'host T ejection dispatch';
+ // The fall from 7 m lasts about 1.2 s. The guest draws about once a second, acknowledges snapshots late, and the
+ // server holds its snapshots back, so in run 9 no snapshot from the fall reached it. For the fall alone the guest
+ // draws an empty scene too; what is checked is the snapshots it receives, and it draws normally again for the
+ // landing screenshot.
+ const guestScene=(visible)=>guest.evaluate("(() => {const r=window.__ssRuntime;if(r?.scene)r.scene.visible="+visible+";})()");
+ await guestScene(false);
  console.log('[ACCEPTANCE KEY]', new Date().toISOString(), 'host T ejection');
  await host.tap('T');
  const ejected=await waitFor(()=>guest.evaluate("(() => {const s=window.__ssRuntime?.latestSnapshot,m=s?.fightFlight,p=s?.players?.find(p=>p.id==='"+hostRoom.id+"'),trace=window.__flightMotionTrace??[];const falling=trace.find(f=>f.ejected&&!f.grounded&&f.y>.2);return m?.operatorId===null&&p?.operatingFightFlightId==null&&falling?{y:falling.y,ammo:m.ammo,debt:m.ammoDebt,id:m.lifecycleId,shotSeq:m.shotSeq}:null;})()"),
-   'guest captures real airborne ejection before subsequent landing',140);
+   'guest captures real airborne ejection before subsequent landing',140).finally(()=>guestScene(true));
  assert.equal(ejected.id,beforeEject.id);
  assert.ok(ejected.ammo>=beforeEject.ammo&&ejected.ammo<=18,'passive 2/s replenishment is allowed, reset is not');
  assert.ok(ejected.debt<=beforeEject.debt,'ammo debt can only be repaid, not cleared by eject');
@@ -386,6 +392,7 @@ try{
  const guestDiag=await guest?.evaluate("(() => ({frames:window.__frameProbe?{count:window.__frameProbe.count,sinceLastMs:Math.round(performance.now()-window.__frameProbe.last)}:null,localAuth:window.__ssRuntime?.localAuth,fightFlight:window.__ssRuntime?.latestSnapshot?.fightFlight}))()").catch(()=>null);
  await writeFile(out+'/failure.json',JSON.stringify({stage,error:String(e),hostErrors:host?.errors,guestErrors:guest?.errors,hostWire:host?.wire.state,guestWire:guest?.wire.state,serverHealth,hostSocket,guestSocket,hostDiag,guestDiag},null,2));
  if(host)await host.evaluate("(() => {const r=window.__ssRuntime;if(r?.scene)r.scene.visible=true;})()").catch(()=>{});
+ if(guest)await guest.evaluate("(() => {const r=window.__ssRuntime;if(r?.scene)r.scene.visible=true;})()").catch(()=>{});
  if(host)await host.screenshot('failure').catch(()=>{});
  if(guest)await guest.screenshot('failure').catch(()=>{});
  throw e;
