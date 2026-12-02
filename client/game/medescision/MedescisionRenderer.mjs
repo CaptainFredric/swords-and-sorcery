@@ -7,7 +7,9 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { appUrl } from '../../appUrl.mjs';
 import { everywhere } from '../viewLayers.mjs';
 
-const MODEL = '/client/assets/props/medescision/medescision-v2-master.glb';
+// the room says which model it is (selectModel); each GLB has the same node and locator names
+const MODELS = { 'v2.1': '/client/assets/props/medescision/medescision-v2-master.glb', 'v2.2': '/client/assets/props/medescision/medescision-v2.2-master.glb' };
+const LODS = { 'v2.1': '/client/assets/props/medescision/medescision-v2-lod.glb', 'v2.2': '/client/assets/props/medescision/medescision-v2.2-lod.glb' };
 const ROPE = 0x3b2f22, ROPE_TAUT = 0x8a6b45;
 const PRONG_OPEN = [new THREE.Quaternion(), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -0.906)];
 const PAYLOAD_TINT = { burn: 0xff7a2a, chill: 0x7fd4ff, conduct: 0xd8e25a, steel: 0xd9dde4 };
@@ -28,10 +30,21 @@ export class MedescisionRenderer {
     this.streak = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.16, 1, 8, 1, true),
       new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
     this.streak.visible = false; this.group.add(this.streak);
-    new GLTFLoader().load(appUrl(MODEL), (gltf) => this.#adopt(gltf), undefined, (error) => console.warn('Medescision model failed to load', error));
+    this.#load('v2.1');
   }
 
+  #load(name, lod = false) {
+    const url = (lod ? LODS : MODELS)[name] ?? MODELS['v2.1'];
+    this.loading = `${name}${lod ? ':lod' : ''}`;
+    new GLTFLoader().load(appUrl(url), (gltf) => { if (this.loading === `${name}${lod ? ':lod' : ''}`) { this.#adopt(gltf); this.loaded = this.loading; } },
+      undefined, (error) => console.warn('Medescision model failed to load', error));
+  }
+  /** Shows the LOD of the room's model instead of its master (inspection only; the room's geometry is the same). */
+  useLod(on) { this.lod = Boolean(on); this.loaded = null; }
+
   #adopt(gltf) {
+    if (this.model) { this.stopClip(); this.holder.remove(this.model); if (this.flyer) this.group.remove(this.flyer); this.mixer?.stopAllAction(); }
+    this.nodes = {}; this.rest = new Map(); this.wreck = null; this.clipAction = null;
     const model = gltf.scene;
     model.rotation.y = Math.PI; // the model faces +z; the game's machines face −z at heading 0
     model.traverse((o) => { if (o.name) this.nodes[o.name] = o; if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
@@ -67,6 +80,22 @@ export class MedescisionRenderer {
     for (const [o, t] of this.rest) { o.position.copy(t.p); o.quaternion.copy(t.q); }
   }
 
+  /** A restrained mechanical cue from the authored clips, over the live drive: only the loading rails and the
+   *  restraint straps move, so aim, wheels and the muzzle stay the room's ('load' on admission, 'discharge'). */
+  cue(kind) {
+    if (!this.ready || this.clipAction) return false;
+    const name = kind === 'load' ? (this.clips.find((c) => c.name === 'Anim_Patient_Loading_Full_Sequence') ?? this.clips.find((c) => c.name === 'Anim_Bed_Open_Load_Close'))
+      : this.clips.find((c) => c.name === 'Anim_Bed_Open_Load_Close');
+    if (!name) return false;
+    const tracks = name.tracks.filter((tr) => /^(Loading_Rail_[LR]|Restraint_Strap_\w+)\./.test(tr.name));
+    if (!tracks.length) return false;
+    this.cueAction?.stop();
+    const clip = new THREE.AnimationClip(name.name + ':cue', name.duration, tracks);
+    this.cueAction = this.mixer.clipAction(clip); this.cueAction.setLoop(THREE.LoopOnce, 1); this.cueAction.clampWhenFinished = false;
+    this.cueAction.reset().play();
+    return true;
+  }
+
   /** A named locator's world position (seat_operator, seat_patient_cradle, fx_tether_origin, ...). */
   locator(name, out = new THREE.Vector3()) {
     const n = this.nodes[name];
@@ -74,6 +103,8 @@ export class MedescisionRenderer {
   }
 
   update(state, nowSec, dt) {
+    const want = `${state?.model ?? 'v2.1'}${this.lod ? ':lod' : ''}`;
+    if (state && want !== this.loaded && want !== this.loading) this.#load(state.model ?? 'v2.1', this.lod);
     if (!state || !this.ready) { this.group.visible = false; this.shown = null; return; }
     this.group.visible = true;
     // the room's pose, eased toward between snapshots
@@ -85,7 +116,18 @@ export class MedescisionRenderer {
     s.roll = easeAngle(s.roll, state.wheelRoll);
     this.holder.position.set(s.x, s.y, s.z);
     this.holder.rotation.y = s.heading;
+    // wrecked: the authored full destruction, once, held on its last frame (rebuilt: back to the live drive)
+    if (state.mode === 'DESTROYED' && !this.wreck) {
+      const clip = this.clips.find((c) => /Full_Destruction/.test(c.name));
+      if (clip) { this.stopClip(); this.wreck = this.mixer.clipAction(clip); this.wreck.setLoop(THREE.LoopOnce, 1); this.wreck.clampWhenFinished = true; this.wreck.reset().play(); this.clipAction = this.wreck; }
+    } else if (state.mode !== 'DESTROYED' && this.wreck) { this.wreck = null; this.stopClip(); }
+    // a hit on the hull: a short jolt about its long axis, over in a third of a second
+    if (state.hullHitAt != null && state.hullHitAt !== this.lastHullHit) { this.lastHullHit = state.hullHitAt; this.joltAt = nowSec; }
+    const jolt = this.joltAt != null ? Math.max(0, 1 - (nowSec - this.joltAt) / 0.32) : 0;
+    this.holder.rotation.z = Math.sin(jolt * 19) * 0.03 * jolt;
     if (this.clipAction) { this.mixer.update(dt); this.holder.updateMatrixWorld(true); this.#harpoonAndTether(state, nowSec); return; }
+    if (this.cueAction?.isRunning()) this.mixer.update(dt);
+    else if (this.cueAction) { this.cueAction.stop(); this.cueAction = null; for (const n of ['Loading_Rail_L', 'Loading_Rail_R', 'Restraint_Strap_Chest', 'Restraint_Strap_Waist', 'Restraint_Strap_Legs']) { const o = this.nodes[n], r0 = this.rest.get(o); if (o && r0) o.quaternion.copy(r0.q); } }
     const N = this.nodes, set = (name, fn) => { const n = N[name], r = n && this.rest.get(n); if (n && r) { n.position.copy(r.p); n.rotation.copy(r.r); fn(n); } };
     // wheels roll about their axles; the front knuckles steer (a right turn is −y in the model's frame)
     for (const w of ['Wheel_FL', 'Wheel_FR', 'Wheel_RL', 'Wheel_RR']) set(w, (n) => { n.rotation.x += s.roll; });

@@ -7,6 +7,7 @@
 // what the room says. Damage and death go through the deps the room passes in (applyDamage, killPlayer), so the
 // harpoon is subject to the same rules as every other source.
 import { surfaceHeightAt, resolvePlayerWorld, segmentAabbHit } from '../src/collision.mjs';
+import { orientedBoxHit } from '../src/orientedBox.mjs';
 import { strongerChill } from '../src/spells.mjs';
 import { callSteel } from '../src/steel.mjs';
 import { areAllies } from '../src/teams.mjs';
@@ -55,7 +56,55 @@ export const MEDESCISION = Object.freeze({
     thrustRate: 7, thrustRange: 4.2, thrustRadius: 0.8, thrustDamage: 4, forwardCone: 0.35, propel: 0.9 }),
   // Infucision: a prepared harpoon carries one session's treatment and what the cradle has drawn out of patients
   infucision: Object.freeze({ supplyCost: 70, deliverSec: 3, burstRadius: 2.5, burstDamage: 8, reservoirMax: 4 }),
+  // the patient's say: Jump leaves the cradle once laid in it (after patientExitSec), and a fresh Jump while an
+  // ally's harpoon is in you declines the rescue (entrenched or not). Either way, for protectSec allied harpoons
+  // pass through you and an ally's Medescision does you no harm, so the operator cannot simply spear you again.
+  patientExitSec: 0.4,
+  decline: Object.freeze({ protectSec: 3 }),
+  // the hull, for the lab: a hit on the carriage jolts it, pausing a treatment and stalling the winch; at nothing
+  // it is wrecked and throws both riders out. (Components, wreckage and final durability come later.)
+  hull: Object.freeze({ pauseSec: 1, stallSec: 0.6 }),
 });
+
+/** The carriage's geometry, per model, in its own frame (side to its right, up, forward), from the GLB's locators:
+ *  pivot = Harpoon_Elevation_Mount, muzzleReach = from there to fx_tether_origin, seat = seat_operator,
+ *  cradle = seat_patient_cradle, release = patient_release_left (the model's +x is the game's left). 'v2.1' is the
+ *  model the prototype was built on; 'v2.2' is Gemini's shorter candidate (lab only, selectModel). */
+export const MEDESCISION_MODELS = Object.freeze({
+  'v2.1': Object.freeze({ pivot: Object.freeze([0, 1.73, 1.66]), muzzleReach: 0.96, seat: Object.freeze([0, 1.5, -1.82]),
+    cradle: Object.freeze([0, 1.2, -0.06]), exit: Object.freeze([0, 0, -3.25]), release: Object.freeze([-1.75, 0, -0.06]),
+    wheelbase: 3.16, axleOffset: 1.2, axleCentre: 0, rearPitch: null,
+    hull: Object.freeze({ bodyLength: 5.2, bodyCentre: 0, front: 1.58, rear: -1.58, launcher: Object.freeze([0, 1.9, 1.9]) }) }),
+  'v2.2': Object.freeze({ pivot: Object.freeze([0, 1.49, 1.66]), muzzleReach: 0.66, seat: Object.freeze([0, 1.48, -1.56]),
+    cradle: Object.freeze([0, 1.2, 0.04]), exit: Object.freeze([0, 0, -2.88]), release: Object.freeze([-1.75, 0, 0.08]),
+    wheelbase: 2.94, axleOffset: 1.47, axleCentre: 0.05,
+    // the lowest the barbed head may point, by how far round it is turned (degrees, either side): measured in the
+    // game by ray-testing the GLB's launcher against its own wheels, rails and both riders (1-2° margin). Below
+    // these it would pass through the front wheels (75-115°) or the loading rails (130-140°).
+    // (the highest blocked pitch at each yaw, every 2°, plus 1-2°; the measuring script is in the design note)
+    rearPitch: Object.freeze([[74, -20], [78, -17], [84, -12], [96, -8], [104, -9], [110, -11], [116, -16], [120, -20],
+      [127, -19], [130, -15], [131.5, -6], [138, -4], [140, 1]]),
+    hull: Object.freeze({ bodyLength: 4.7, bodyCentre: 0.0, front: 1.52, rear: -1.42, launcher: Object.freeze([0, 1.6, 1.95]) }) }),
+});
+const geomOf = (m) => MEDESCISION_MODELS[m?.model] ?? MEDESCISION_MODELS['v2.1'];
+
+/** Rescue paces for the lab, chosen per carriage (selectPace). 'current' is the first comparison's values; the others
+ *  each change one thing, and 'field' combines them (scripts/medescision-rescue-compare.mjs compares them all).
+ *  allyReelSpeed: how fast the winch hauls an ally (null: reelSpeed); allySpared: the harpoon's wound cannot take an
+ *  ally below 1 HP (it still wounds them). */
+const PACE = { sessionHeal: 70, sessionSec: 7, liftsRegenDelay: false, allyReelSpeed: null, allySpared: false };
+export const MEDESCISION_PACES = Object.freeze({
+  current: Object.freeze({ ...PACE }),
+  // the same 70 in half the time, and a completed session lets natural regeneration start at once
+  brisk: Object.freeze({ ...PACE, sessionSec: 3.5, liftsRegenDelay: true }),
+  // an ally comes in at 14 m/s (a sprinting Spellblade makes 9.3): less time on the line under fire
+  haul: Object.freeze({ ...PACE, allyReelSpeed: 14 }),
+  // the harpoon wounds an ally but cannot finish them
+  spared: Object.freeze({ ...PACE, allySpared: true }),
+  swift: Object.freeze({ ...PACE, allyReelSpeed: 14, allySpared: true }),
+  field: Object.freeze({ ...PACE, sessionSec: 3.5, liftsRegenDelay: true, allyReelSpeed: 14, allySpared: true }),
+});
+const paceOf = (m) => MEDESCISION_PACES[m?.pace] ?? MEDESCISION_PACES.current;
 
 // --- small vector helpers (x right of the world, z toward the camera at heading 0) ---
 const forwardOf = (h) => ({ x: -Math.sin(h), z: -Math.cos(h) });
@@ -81,7 +130,7 @@ export function medescisionAimDir(m) {
 }
 /** The harpoon's muzzle: the turntable's pivot carried out along the aim. */
 export function medescisionMuzzle(m) {
-  return add3(medescisionPoint(m, MEDESCISION.pivot), scale3(medescisionAimDir(m), MEDESCISION.muzzleReach));
+  return add3(medescisionPoint(m, geomOf(m).pivot), scale3(medescisionAimDir(m), geomOf(m).muzzleReach));
 }
 
 export function createMedescision({ x = 0, y = 0, z = 0, heading = 0, skill = 'dontTakeItOut' } = {}) {
@@ -97,7 +146,8 @@ export function createMedescision({ x = 0, y = 0, z = 0, heading = 0, skill = 'd
     skillId: MEDESCISION_SKILLS.includes(skill) ? skill : 'dontTakeItOut',
     spearer: { active: false, nextCycleAt: 0, lastThrustAt: -Infinity, thrusts: 0, interceptions: 0, flash: null },
     prepared: null, reservoir: [],
-    wheelRoll: 0, events: 0,
+    // (the lab starts on 'swift': on 'current' a 35 HP ally under fire died on the line every time; see the design note)
+    model: 'v2.1', wheelRoll: 0, events: 0, pace: 'swift', winchStallUntil: 0, hullHitAt: null,
   };
 }
 function freshHarpoon() {
@@ -111,12 +161,19 @@ function freshHarpoon() {
 export function medescisionAllies(room, operatorId, targetId) {
   if (!operatorId || !targetId) return false;
   if (areAllies(room, operatorId, targetId)) return true;
-  return room.players.get(targetId)?.medescisionLab?.affiliation === 'ally';
+  const target = room.players.get(targetId);
+  // a lab target tagged ally, or a person who joined the operator's crew in the lab (Shared Practice has no teams)
+  if (target?.medescisionLab?.affiliation === 'ally') return true;
+  return Boolean(target?.medescisionCrew && room.players.get(operatorId)?.medescisionCrew);
+}
+/** An ally who has just declined this carriage's rescue (or left its cradle): its harpoon passes them by. */
+export function medescisionProtects(room, m, p, nowSec) {
+  return Boolean(p && nowSec < (p.medescisionDeclinedUntil ?? -Infinity) && medescisionAllies(room, m.operatorId, p.id));
 }
 export function mountMedescision(room, m, player, nowSec) {
   if (!player?.alive || m.operatorId || m.mode === 'DESTROYED') return false;
   if (player.medescisionPatientOf || player.operatingBallistaId || player.operatingRamId || player.operatingFightFlightId || player.operatingDragOonId || player.aboardDragOonId) return false;
-  const seat = medescisionPoint(m, MEDESCISION.seat);
+  const seat = medescisionPoint(m, geomOf(m).seat);
   if (Math.hypot(player.position.x - m.x, player.position.z - m.z) > MEDESCISION.mountReach) return false;
   m.operatorId = player.id; player.operatingMedescisionId = m.id;
   player.position = { x: seat.x, y: seat.y - MEDESCISION.pelvis, z: seat.z }; player.velocity = { x: 0, y: 0, z: 0 };
@@ -127,7 +184,7 @@ export function mountMedescision(room, m, player, nowSec) {
 export function dismountMedescision(room, m, player, nowSec) {
   if (!player || m.operatorId !== player.id) return false;
   m.operatorId = null; player.operatingMedescisionId = null;
-  const at = medescisionPoint(m, MEDESCISION.exit), y = surfaceHeightAt(at.x, at.z, m.y + 1, room.world) ?? m.y;
+  const at = medescisionPoint(m, geomOf(m).exit), y = surfaceHeightAt(at.x, at.z, m.y + 1, room.world) ?? m.y;
   player.position = { x: at.x, y, z: at.z }; player.velocity = { x: 0, y: 0, z: 0 };
   if (m.spearer.active) m.spearer.active = false;
   push(room, m, 'dismounted', nowSec, { playerId: player.id });
@@ -144,7 +201,7 @@ export function holdMedescisionRider(room, player, input, nowSec) {
       pitch: input?.pitch ?? player.pitch, fireHeld: Boolean(input?.attack) };
     // the lab's autopilot drives for a few seconds (scripted scenarios, hands-free inspection); aim stays the operator's
     if (m.autopilot && nowSec < m.autopilot.until) { m.controls.forward = m.autopilot.forward; m.controls.right = m.autopilot.right; }
-    const seat = medescisionPoint(m, MEDESCISION.seat);
+    const seat = medescisionPoint(m, geomOf(m).seat);
     player.position = { x: seat.x, y: seat.y - MEDESCISION.pelvis, z: seat.z };
     player.velocity = { ...m.velocity }; player.grounded = true;
     player.yaw = input?.yaw ?? player.yaw; player.pitch = input?.pitch ?? player.pitch;
@@ -154,14 +211,18 @@ export function holdMedescisionRider(room, player, input, nowSec) {
   if (player.medescisionPatientOf === m.id && m.patient?.id === player.id) {
     if (!player.alive) { endTreatment(room, m, nowSec, 'died'); return false; }
     // Jump asks to leave: before the session is over that is discharging oneself early
-    if (input?.jump && nowSec - m.patient.since > 0.4) { dischargePatient(room, m, nowSec, 'selfDismissed'); return false; }
+    if (input?.jump && nowSec - m.patient.since > MEDESCISION.patientExitSec) {
+      dischargePatient(room, m, nowSec, 'selfDismissed');
+      player.medescisionDeclinedUntil = nowSec + MEDESCISION.decline.protectSec;
+      return false;
+    }
     layPatient(m, player);
     return true;
   }
   return false;
 }
 function layPatient(m, player) {
-  const bed = medescisionPoint(m, MEDESCISION.cradle);
+  const bed = medescisionPoint(m, geomOf(m).cradle);
   player.position = { x: bed.x, y: bed.y - MEDESCISION.pelvis, z: bed.z };
   player.velocity = { ...m.velocity }; player.impulse = { x: 0, z: 0 }; player.grounded = true;
   player.yaw = m.heading; player.sprinting = false; player.sprintBlend = 0;
@@ -173,6 +234,7 @@ function layPatient(m, player) {
 export function stepMedescision(room, dt, nowSec, world = room.world, deps = {}) {
   const m = room.medescision;
   if (!m || m.mode === 'DESTROYED') return;
+  room.medescisionNow = nowSec;
   const operator = m.operatorId ? room.players.get(m.operatorId) : null;
   if (m.operatorId && !operator?.alive) { if (operator) operator.operatingMedescisionId = null; m.operatorId = null; }
   stepLabTargets(room, m, dt, nowSec);
@@ -197,7 +259,7 @@ function drive(room, m, operator, dt, world, nowSec) {
   // steering: the front knuckles turn at steerRate to an angle that narrows with speed, a bicycle on the wheelbase
   const limit = MEDESCISION.maxSteer * (1 - MEDESCISION.highSpeedSteer * Math.min(1, Math.abs(m.speed) / MEDESCISION.maxSpeed));
   m.steer += clamp(c.right * limit - m.steer, -MEDESCISION.steerRate * dt, MEDESCISION.steerRate * dt);
-  m.heading = wrap(m.heading - m.speed * Math.tan(m.steer) / MEDESCISION.wheelbase * dt);
+  m.heading = wrap(m.heading - m.speed * Math.tan(m.steer) / geomOf(m).wheelbase * dt);
   const f = forwardOf(m.heading);
   // what the tether imparted fades like a Spellblade's impulse
   const fade = Math.exp(-3 * dt);
@@ -208,7 +270,8 @@ function drive(room, m, operator, dt, world, nowSec) {
   // world contact: two circles over the axles, resolved against the world's solids
   const solids = world.solids ?? [];
   let pushed = 0;
-  for (const s of [MEDESCISION.axleOffset, -MEDESCISION.axleOffset]) {
+  const g = geomOf(m);
+  for (const s of [g.axleCentre + g.axleOffset, g.axleCentre - g.axleOffset]) {
     const at = { x: m.x + f.x * s, y: m.y + 0.2, z: m.z + f.z * s };
     const r = resolvePlayerWorld(at, MEDESCISION.chassisRadius, solids, 1.6);
     const dx = r.x - at.x, dz = r.z - at.z;
@@ -227,13 +290,24 @@ function drive(room, m, operator, dt, world, nowSec) {
   m.wheelRoll = (m.wheelRoll + m.speed * dt / 0.56) % (Math.PI * 2);
 }
 
+/** The lowest pitch the launcher may take at a yaw (radians), from the model's measured envelope. */
+export function medescisionPitchFloor(m, yaw) {
+  const table = geomOf(m).rearPitch, deg = Math.abs(yaw) * 180 / Math.PI;
+  if (!table || deg <= table[0][0]) return MEDESCISION.aimPitchMin;
+  let floor = table.at(-1)[1];
+  for (let i = 1; i < table.length; i++) if (deg <= table[i][0]) { const [a, pa] = table[i - 1], [b, pb] = table[i]; floor = pa + (pb - pa) * (deg - a) / (b - a); break; }
+  return Math.max(MEDESCISION.aimPitchMin, floor * Math.PI / 180);
+}
 function aimLauncher(m, operator, dt) {
   if (!operator) return;
   const wantYaw = clamp(wrap(m.controls.yaw - m.heading), -MEDESCISION.aimYawLimit, MEDESCISION.aimYawLimit);
-  const wantPitch = clamp(m.controls.pitch, MEDESCISION.aimPitchMin, MEDESCISION.aimPitchMax);
   const step = MEDESCISION.aimRate * dt;
   m.aim.yaw += clamp(wantYaw - m.aim.yaw, -step, step);
+  // the head lifts over the wheels and rails as it comes round (a smooth floor, not a stop)
+  const floor = Math.max(medescisionPitchFloor(m, m.aim.yaw), medescisionPitchFloor(m, wantYaw));
+  const wantPitch = clamp(m.controls.pitch, floor, MEDESCISION.aimPitchMax);
   m.aim.pitch += clamp(wantPitch - m.aim.pitch, -step, step);
+  if (m.aim.pitch < medescisionPitchFloor(m, m.aim.yaw)) m.aim.pitch = medescisionPitchFloor(m, m.aim.yaw);
 }
 
 // --- the harpoon ---------------------------------------------------------------------------------------------------
@@ -301,6 +375,7 @@ function harpoonHit(room, m, from, to, world) {
   const take = (t, hit) => { if (t >= 0 && t <= 1 && (!best || t < best.t)) best = { t, ...hit }; };
   for (const p of room.players.values()) {
     if (!p.alive || p.id === m.operatorId || p.id === m.patient?.id || p.medescisionPatientOf) continue;
+    if (medescisionProtects(room, m, p, room.medescisionNow ?? 0)) continue;
     // a capsule from the boots to the crown
     for (const yOff of [0.4, 0.9, 1.4]) {
       const c = { x: p.position.x, y: p.position.y + yOff, z: p.position.z };
@@ -350,11 +425,13 @@ function embed(room, m, hit, nowSec, deps) {
   if (hit.kind === 'player') {
     const p = room.players.get(hit.id);
     h.attach = { kind: 'player', id: p.id, offset: { x: 0, y: clamp(hit.point.y - p.position.y, 0.4, 1.5), z: 0 } };
-    p.leftUnspeared = { machineId: m.id, since: nowSec, entrenched: false, operatorId: m.operatorId };
     const ally = medescisionAllies(room, m.operatorId, p.id);
+    p.leftUnspeared = { machineId: m.id, since: nowSec, entrenched: false, operatorId: m.operatorId, ally };
+    h.jumpWas = Boolean(p.input?.jump); // (a Jump already held as it struck is not a decision)
     // the payload's outward effects resolve before the harpoon's own wound (an explosion goes off where it lands)
     if (h.payload) deliverPayload(room, m, p, ally, h.payload, nowSec, deps);
-    deps.applyDamage?.(room, m.operatorId, p.id, MEDESCISION.harpoonDamage, 'medescision-harpoon', nowSec, null, { allyHarm: true });
+    const wound = ally && paceOf(m).allySpared ? Math.min(MEDESCISION.harpoonDamage, Math.max(0, p.health - 1)) : MEDESCISION.harpoonDamage;
+    if (wound > 0) deps.applyDamage?.(room, m.operatorId, p.id, wound, 'medescision-harpoon', nowSec, null, { allyHarm: true });
     push(room, m, 'harpoonEmbedded', nowSec, { targetKind: 'player', targetId: p.id, ally, payload: Boolean(h.payload) });
     h.payload = null;
   } else if (hit.kind === 'machine') {
@@ -384,9 +461,20 @@ function stepTether(room, m, operator, dt, nowSec, world, deps) {
   const target = a.kind === 'player' ? room.players.get(a.id) : null;
   const machine = a.kind === 'machine' ? machineTargets(room).find(t => t.machine.id === a.id) : null;
   if ((a.kind === 'player' && !target?.alive) || (a.kind === 'machine' && !machine)) { releaseTether(room, m, nowSec, 'lost'); return; }
+  // an ally declines the rescue with a fresh Jump, entrenched or not; they keep the wound, not the line
+  if (target) {
+    const jump = Boolean(target.input?.jump), fresh = jump && !h.jumpWas;
+    h.jumpWas = jump;
+    if (fresh && medescisionAllies(room, m.operatorId, target.id)) {
+      target.medescisionDeclinedUntil = nowSec + MEDESCISION.decline.protectSec;
+      push(room, m, 'rescueDeclined', nowSec, { targetId: target.id, entrenched: h.entrenched });
+      releaseTether(room, m, nowSec, 'declined');
+      return;
+    }
+  }
   // a plain harpoon is ripped out by Dashing away from it; Don't Take It Out!'s prongs prevent that
   if (target && !h.entrenched && nowSec < (target.dashUntil ?? -Infinity)) {
-    const away = sub3(target.position, medescisionPoint(m, MEDESCISION.pivot));
+    const away = sub3(target.position, medescisionPoint(m, geomOf(m).pivot));
     if (dot3(away, target.velocity ?? { x: 0, y: 0, z: 0 }) > 0) {
       deps.applyDamage?.(room, null, target.id, MEDESCISION.ripOutDamage, 'medescision-ripout', nowSec, null, { internalHazard: true });
       push(room, m, 'harpoonRippedOut', nowSec, { targetId: target.id });
@@ -395,7 +483,8 @@ function stepTether(room, m, operator, dt, nowSec, world, deps) {
   }
   if (h.entrenched && nowSec - h.entrenchedAt > MEDESCISION.entrench.maxSec) { releaseTether(room, m, nowSec, 'entrenchExpired'); return; }
   // the winch: held fire hauls in
-  if (operator && m.controls.fireHeld) h.length = Math.max(MEDESCISION.minLength, h.length - MEDESCISION.reelSpeed * dt);
+  const reel = (target && paceOf(m).allyReelSpeed && medescisionAllies(room, m.operatorId, target.id)) ? paceOf(m).allyReelSpeed : MEDESCISION.reelSpeed;
+  if (operator && m.controls.fireHeld && nowSec >= m.winchStallUntil) h.length = Math.max(MEDESCISION.minLength, h.length - reel * dt);
   const origin = medescisionMuzzle(m), anchor = attachPoint(room, h);
   h.position = anchor;
   const span = sub3(anchor, origin), d = len3(span);
@@ -434,7 +523,7 @@ function stepTether(room, m, operator, dt, nowSec, world, deps) {
   if (target) entrenchedEffects(room, m, target, dt, nowSec, deps);
   // wound in: a patient for the cradle, or held up at the front
   if (target && h.length <= MEDESCISION.minLength + 0.05) {
-    const bed = medescisionPoint(m, MEDESCISION.cradle);
+    const bed = medescisionPoint(m, geomOf(m).cradle);
     const ally = medescisionAllies(room, m.operatorId, target.id);
     const near = Math.hypot(target.position.x - bed.x, target.position.z - bed.z) < MEDESCISION.loadRadius + MEDESCISION.minLength;
     if (!m.patient && near && (ally || MEDESCISION.loadEnemies)) admitPatient(room, m, target, nowSec);
@@ -530,27 +619,32 @@ function stepTreatment(room, m, dt, nowSec) {
   if (!p?.alive) { endTreatment(room, m, nowSec, 'died'); return; }
   layPatient(m, p);
   if (p.health < t.lastHealth - 1e-6) { t.pausedUntil = nowSec + MEDESCISION.interruptSec; push(room, m, 'treatmentInterrupted', nowSec, { patientId: p.id }); }
-  const done = t.healed >= MEDESCISION.sessionHeal - 1e-6 || p.health >= maxHp(p);
+  const pace = paceOf(m);
+  const done = t.healed >= pace.sessionHeal - 1e-6 || p.health >= maxHp(p);
   if (!done && nowSec >= t.pausedUntil && m.supply > 0) {
-    const rate = MEDESCISION.sessionHeal / MEDESCISION.sessionSec;
-    const amount = Math.min(rate * dt, MEDESCISION.sessionHeal - t.healed, maxHp(p) - p.health, m.supply / MEDESCISION.supplyPerHeal);
+    const rate = pace.sessionHeal / pace.sessionSec;
+    const amount = Math.min(rate * dt, pace.sessionHeal - t.healed, maxHp(p) - p.health, m.supply / MEDESCISION.supplyPerHeal);
     if (amount > 0) { p.health += amount; t.healed += amount; m.supply -= amount * MEDESCISION.supplyPerHeal; }
   }
   t.lastHealth = p.health;
-  if (done) { t.completedAt ??= nowSec; if (nowSec - t.completedAt >= MEDESCISION.dischargeSec) dischargePatient(room, m, nowSec, 'completed'); }
+  if (done) {
+    if (t.completedAt == null && pace.liftsRegenDelay) p.coreRegenPausedUntil = Math.min(p.coreRegenPausedUntil ?? nowSec, nowSec);
+    t.completedAt ??= nowSec;
+    if (nowSec - t.completedAt >= MEDESCISION.dischargeSec) dischargePatient(room, m, nowSec, 'completed');
+  }
 }
 function endTreatment(room, m, nowSec, reason) {
   const t = m.patient; if (!t) return;
   const p = room.players.get(t.id);
   if (p) p.medescisionPatientOf = null;
   m.patient = null;
-  push(room, m, 'treatmentEnded', nowSec, { patientId: t.id, reason, healed: Math.round(t.healed), early: reason !== 'completed' && t.healed < MEDESCISION.sessionHeal - 1e-6 });
+  push(room, m, 'treatmentEnded', nowSec, { patientId: t.id, reason, healed: Math.round(t.healed), early: reason !== 'completed' && t.healed < paceOf(m).sessionHeal - 1e-6 });
 }
 function dischargePatient(room, m, nowSec, reason) {
   const t = m.patient; if (!t) return;
   const p = room.players.get(t.id);
   if (p) {
-    const at = medescisionPoint(m, MEDESCISION.release);
+    const at = medescisionPoint(m, geomOf(m).release);
     p.position = { x: at.x, y: surfaceHeightAt(at.x, at.z, m.y + 1.5, room.world) ?? m.y, z: at.z };
     p.velocity = { x: m.velocity.x, y: 0, z: m.velocity.z };
   }
@@ -562,7 +656,7 @@ function flingPatient(room, m, nowSec) {
   const dir = medescisionAimDir(m), flat = Math.hypot(dir.x, dir.z) || 1;
   endTreatment(room, m, nowSec, 'flung');
   if (!p) return;
-  const at = medescisionPoint(m, [0, MEDESCISION.cradle[1] + 0.6, MEDESCISION.cradle[2]]);
+  const at = medescisionPoint(m, [0, geomOf(m).cradle[1] + 0.6, geomOf(m).cradle[2]]);
   p.position = { x: at.x, y: at.y, z: at.z }; p.grounded = false;
   p.impulse = { x: dir.x / flat * MEDESCISION.flingSpeed + m.velocity.x, z: dir.z / flat * MEDESCISION.flingSpeed + m.velocity.z };
   p.velocity = { x: p.impulse.x, y: MEDESCISION.flingLift + Math.max(0, dir.y) * MEDESCISION.flingSpeed * 0.5, z: p.impulse.z };
@@ -605,7 +699,7 @@ function useSkill(room, m, player, nowSec) {
     if (h.state !== 'ready') return 'Wind the harpoon home first.';
     if (m.supply < MEDESCISION.infucision.supplyCost) return 'Not enough Supply for a full session.';
     m.supply -= MEDESCISION.infucision.supplyCost;
-    m.prepared = { treatment: MEDESCISION.sessionHeal, properties: m.reservoir.splice(0) };
+    m.prepared = { treatment: paceOf(m).sessionHeal, properties: m.reservoir.splice(0) };
     push(room, m, 'infucisionPrepared', nowSec, { properties: m.prepared.properties.map(p => p.kind) });
     return null;
   }
@@ -642,7 +736,7 @@ function thrust(room, m, operator, nowSec, deps) {
   const from = medescisionMuzzle(m), dir = medescisionAimDir(m), to = add3(from, scale3(dir, S.thrustRange));
   const seg = sub3(to, from), segLen2 = dot3(seg, seg);
   for (const p of room.players.values()) {
-    if (!p.alive || p.id === m.operatorId || p.id === m.patient?.id) continue;
+    if (!p.alive || p.id === m.operatorId || p.id === m.patient?.id || medescisionProtects(room, m, p, nowSec)) continue;
     const c = { x: p.position.x, y: p.position.y + 0.9, z: p.position.z };
     const t = clamp(dot3(sub3(c, from), seg) / segLen2, 0, 1);
     if (len3(sub3(c, add3(from, scale3(seg, t)))) < S.thrustRadius + 0.3)
@@ -654,7 +748,7 @@ function thrust(room, m, operator, nowSec, deps) {
 }
 /** The soonest projectile coming at it inside the launcher's reach and cone that the harpoon can still meet in time. */
 export function incomingProjectile(room, m, nowSec) {
-  const S = MEDESCISION.spearer, origin = medescisionPoint(m, MEDESCISION.pivot), aim = medescisionAimDir(m);
+  const S = MEDESCISION.spearer, origin = medescisionPoint(m, geomOf(m).pivot), aim = medescisionAimDir(m);
   const flatAim = { x: aim.x, y: 0, z: aim.z }, fl = Math.hypot(flatAim.x, flatAim.z) || 1;
   let best = null;
   const consider = (map, p, heavy) => {
@@ -737,12 +831,74 @@ export function spawnMedescisionTarget(room, m, { affiliation = 'ally', motion =
 function stepLabTargets(room, m, dt, nowSec) {
   for (const p of room.players.values()) {
     const lab = p.medescisionLab;
-    if (!lab || !p.alive || p.medescisionPatientOf) continue;
+    if (!lab || !p.alive || p.medescisionPatientOf || lab.motion === 'manual') continue; // (manual: driven by input commands)
     if (lab.motion === 'walk' && !p.leftUnspeared?.entrenched) {
       lab.phase += dt * 0.55;
       p.input = { forward: 0.6, right: 0, yaw: lab.phase + Math.PI / 2, pitch: 0, jump: false, attack: false, guard: false };
     } else p.input = { forward: 0, right: 0, yaw: p.yaw ?? 0, pitch: 0, jump: false, attack: false, guard: false };
   }
+}
+
+// --- the hull (lab) ------------------------------------------------------------------------------------------------
+// Oriented boxes from the measured v2.1 GLB (model +z forward is the game's forward; its +x is the game's left):
+// the body under the cradle, four wheels and the launcher. The operator's station is left open on purpose: the
+// operator sits high and exposed, and a blade aimed at them should meet them, not their chair.
+const hullParts = (g) => [
+  ['body', [0, 0.85, g.hull.bodyCentre], [2.0, 0.8, g.hull.bodyLength]],
+  ['wheel', [1.08, 0.58, g.hull.front], [0.3, 1.16, 1.16]], ['wheel', [-1.08, 0.58, g.hull.front], [0.3, 1.16, 1.16]],
+  ['wheel', [1.0, 0.58, g.hull.rear], [0.3, 1.16, 1.16]], ['wheel', [-1.0, 0.58, g.hull.rear], [0.3, 1.16, 1.16]],
+  ['launcher', g.hull.launcher, [0.5, 0.5, 1.35 * (g === MEDESCISION_MODELS['v2.1'] ? 1 : 0.75)]],
+];
+/** Its hit volumes in the fleet's oriented-box form (shared/src/orientedBox.mjs), for blades, spells and blasts. */
+export function medescisionHitVolumes(m) {
+  if (!m || m.mode === 'DESTROYED' || !(m.health > 0)) return [];
+  const r = rightOf(m.heading), f = forwardOf(m.heading);
+  const axes = [[r.x, 0, r.z], [0, 1, 0], [f.x, 0, f.z]];
+  return hullParts(geomOf(m)).map(([part, at, size], i) => {
+    const c = medescisionPoint(m, at);
+    return { id: `medescision-${m.id}-${part}-${i}`, componentId: part, machineId: m.id, center: [c.x, c.y, c.z], axes, size,
+      material: part === 'launcher' ? 'metal' : 'timber', kind: 'siege-component' };
+  });
+}
+/** The first hull box a segment meets ({t, point, normal, componentId}), or null. */
+export function medescisionFirstHit(m, start, end, grow = 0) {
+  let first = null;
+  for (const v of medescisionHitVolumes(m)) {
+    const h = orientedBoxHit(start, end, v, grow);
+    if (h && (!first || h.t < first.t)) first = { ...h, componentId: v.componentId };
+  }
+  return first;
+}
+/** A hit on the carriage. Its crew and their allies cannot hurt it. Returns whether it took the hit. */
+export function damageMedescision(room, m, amount, attackerId, source, nowSec, { componentId = 'body', point = null } = {}) {
+  if (!m || m.mode === 'DESTROYED' || !(amount > 0)) return false;
+  if (attackerId && (attackerId === m.operatorId || attackerId === m.patient?.id || medescisionAllies(room, m.operatorId, attackerId))) return false;
+  const actual = Math.min(m.health, amount);
+  m.health -= actual; m.hullHitAt = nowSec;
+  // the jolt: a treatment pauses, the winch slips for a moment
+  if (m.patient) m.patient.pausedUntil = Math.max(m.patient.pausedUntil, nowSec + MEDESCISION.hull.pauseSec);
+  m.winchStallUntil = Math.max(m.winchStallUntil, nowSec + MEDESCISION.hull.stallSec);
+  push(room, m, 'hullHit', nowSec, { attackerId, source, componentId, damage: Math.round(actual), health: Math.round(m.health), point });
+  if (m.health <= 0) wreckMedescision(room, m, nowSec, attackerId);
+  return true;
+}
+function wreckMedescision(room, m, nowSec, attackerId) {
+  m.health = 0;
+  if (m.harpoon.state === 'embedded') severTether(room, m, nowSec, 'wrecked');
+  if (m.patient) {
+    const p = room.players.get(m.patient.id);
+    dischargePatient(room, m, nowSec, 'wrecked');
+    if (p) { p.impulse = { x: rightOf(m.heading).x * -4, z: rightOf(m.heading).z * -4 }; p.velocity = { ...p.velocity, y: 5 }; p.grounded = false; }
+  }
+  if (m.operatorId) dismountMedescision(room, m, room.players.get(m.operatorId), nowSec);
+  m.spearer.active = false; m.speed = 0; m.mode = 'DESTROYED'; m.destroyedAt = nowSec;
+  push(room, m, 'wrecked', nowSec, { attackerId });
+}
+/** A blast's share for the carriage: full at its centre, nothing at the blast's edge. */
+export function blastMedescision(room, m, { point, radius, damage }, attackerId, source, nowSec) {
+  const d = Math.hypot(m.x - point.x, m.y + 0.9 - point.y, m.z - point.z);
+  if (d > radius + 1.5) return false;
+  return damageMedescision(room, m, damage * Math.max(0, 1 - Math.max(0, d - 1.5) / (radius || 1)), attackerId, source, nowSec, { point });
 }
 
 // --- snapshot ------------------------------------------------------------------------------------------------------
@@ -763,7 +919,8 @@ export function serializeMedescision(room, nowSec) {
     harpoon: { state: h.state, position: p3(h.position), length: r2(h.length), entrenched: h.entrenched, prongs: h.prongs,
       tension: r2(h.tension ?? 0), attach: h.attach ? { kind: h.attach.kind, id: h.attach.id ?? null } : null,
       reloadIn: Math.max(0, r2(h.reloadUntil - nowSec)), payload: Boolean(h.payload) },
-    patient: m.patient ? { id: m.patient.id, healed: Math.round(m.patient.healed), session: MEDESCISION.sessionHeal,
+    model: m.model, pace: m.pace, winchStalled: nowSec < m.winchStallUntil, hullHitAt: m.hullHitAt != null && nowSec - m.hullHitAt < 0.4 ? r2(m.hullHitAt) : null,
+    patient: m.patient ? { id: m.patient.id, healed: Math.round(m.patient.healed), session: paceOf(m).sessionHeal,
       since: r2(m.patient.since), paused: nowSec < m.patient.pausedUntil } : null,
     spearer: { active: m.spearer.active, thrusts: m.spearer.thrusts, interceptions: m.spearer.interceptions,
       flash: m.spearer.flash && nowSec - m.spearer.flash.at < 0.25 ? { kind: m.spearer.flash.kind, point: p3(m.spearer.flash.point) } : null },

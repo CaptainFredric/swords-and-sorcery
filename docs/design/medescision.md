@@ -167,13 +167,110 @@ The payload is finite: each property is spent on delivery and never copied. A mi
 ## Remaining work
 
 - No multiplayer entry. It works on a server room (the sim is shared) but nothing creates one outside the lab.
-- No machine damage regions. The model's `dmg_*` locators exist; the hull takes no damage from anything yet.
-- No destruction. The model's destruction clips are untested against any state.
+- The hull is one pool (600) with a jolt and a wreck; no components, wreckage or repair in play yet.
+- It does not pitch or roll with the ground. It cannot climb Castleward's castle ramp (32°, 4 m): it stops at the foot
+  with its front wheels 0.88 m into the ramp. Firing over slopes cannot be judged until it can.
 - No sound. Launch, reel, prongs, thrust, intercept and treatment all need cues.
 - Remote players see riders through the DRAG-OON seated poses; the patient is laid back about the hips by the lab
   only. A proper lying pose is needed.
 - The chassis collision is a 1.15 m circle; it misses the awning-height parts of the world.
 - Mobile controls are not mapped.
+
+## Rescue pass (2 December)
+
+The question for this pass: would both players choose this rescue in a fight? Everything below is labelled by how it
+was found. **Scripted** means a script drove it; **two-client** means two real Chrome clients on a real server with
+real key and mouse input; nothing here is human play.
+
+### The patient's say
+
+- **Leaving the cradle.** Jump after 0.4 s in the cradle discharges the patient early (it was already in the sim).
+  Verified with real input: in the sim through the room's input command, and two-client with a real Space press
+  (guest left at 54 HP after 3.3 s; the operator saw "Perry left the cradle early").
+- **Declining the line.** New: an ally with an ally's harpoon in them declines the rescue with a fresh Jump, entrenched
+  or not. A Jump already held as the harpoon strikes does not count. They keep the wound; the line goes. Enemies
+  cannot do this; Dash still tears out a plain harpoon, and Don't Take It Out! still holds them.
+- **Protection.** For 3 s after declining or leaving the cradle, that carriage's harpoon passes through them and an
+  ally's Medescision does them no harm (no attachment, no thrusts, no drag). Two-client: a second harpoon fired at
+  once passed through.
+- **What each side sees.** One line of plain text over the crosshair, nothing else:
+  - speared by an ally: "An ally's harpoon is in you / Jump to cut the line";
+  - speared by an enemy: "Harpooned / Dash away to tear it out" (or "the prongs are set" when entrenched);
+  - in the cradle: "In the cradle · 17 / 70 / Jump to leave";
+  - after: "Line declined" or "Left the cradle";
+  - the operator, for a moment: "Perry cut the line", "Perry left the cradle early", "Hull hit · the winch slipped".
+- **The patient's view.** Lying in the cradle, the first-person camera was inside the patient's own helm. It now sits
+  just above and behind their head, turned with the mouse: they see the cradle, the operator and where they are going.
+
+### The hull
+
+The carriage's hull is in the fleet's own hit volumes, ray casts, blasts and damage dispatch (`fleetGeometry.mjs`), so
+blades, spells and blasts reach it through the existing paths, only while a lab carriage exists. Oriented boxes from
+the GLB: the body, four wheels and the launcher; the operator's station is left open, so a blade aimed at the operator
+meets the operator. Its crew and their allies cannot hurt it. A hit pauses a treatment for 1 s and stalls the winch
+for 0.6 s; at nothing it is wrecked (the authored full destruction plays and holds), the line parts and both riders are
+thrown out. Two-client: an enemy's real sword took 22 off the hull and the operator saw the alert. Hull 600 is unchanged.
+
+### Retreat, rescue or early exit (scripted)
+
+`node scripts/medescision-rescue-compare.mjs --pace <pace> --hp <hp> --model <model>`: a real Practice room in
+Castleward's long east-west lane, stepped by the room, every participant acting through input commands. Nothing is
+placed after the start and nothing aims for anyone. The ally is at 35 HP and has just broken off from an enemy 4 m
+away (natural regeneration has restarted). The enemy holds that ground: it chases anything within 9 m, swings in reach
+and throws a real Fireball every 3 s within 18 m. The carriage waits 22 m back down the lane. Natural regeneration and
+treatment are tracked separately.
+
+With the first comparison's values (`current`), at 35 HP:
+
+| Case | Survived | Back in the fight | Lowest | Regen | Treatment | Harpoon | Enemy |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Retreat on foot | yes | 20.8 s at 70 HP | 7 | 83 | 0 | 0 | 48 |
+| Rescue | **no**, 2.6 s | | 1 | 0 | 0 | 14 | 20 |
+| Early Jump exit | **no**, 2.6 s | | 1 | 0 | 0 | 14 | 20 |
+| Miss (0.16 rad wide) | **no**, 2.2 s | | 11 | 0 | 0 | 0 | 24 |
+| Bad approach (into the fight) | **no**, 2.1 s | | 11 | 0 | 0 | 0 | 24 |
+
+The enemy's first Fireball and its burn cost about 28. On foot the ally survives it at 7 HP. Speared, the harpoon's 14
+comes first and the ally is still on the line (8.5 m/s winch) when the Fireball lands: dead before the cradle, which
+would have drawn the burn out. With these values a 35 HP ally under fire should refuse the rescue every time.
+
+Each lab variant changes one thing (`MEDESCISION_PACES`, chosen in the lab panel or with `selectPace`):
+
+| Pace | Change | Rescue at 35 HP | Note |
+| --- | --- | --- | --- |
+| current | none | died at 2.6 s | |
+| brisk | 70 over 3.5 s; regeneration may start when it ends | died at 2.6 s | they never reach the cradle |
+| haul | allies wound in at 14 m/s | **12.1 s at 80 HP** | the cradle takes the burn out in time |
+| spared | the harpoon cannot finish an ally | died at 2.6 s | the burn does it instead |
+| **swift** | haul + spared | **12.1 s at 80 HP** | the lab default now |
+| field | swift + brisk | 8.6 s at 57 HP | faster back, less health |
+
+On swift at 35 HP: rescue 12.1 s back at 80 HP against retreat 20.8 s at 70 HP. Leaving the cradle after 2 s dies at
+4.8 s (out at about 20 HP into the next Fireball). A miss or a bad approach is still fatal. At 50 HP everything
+survives except the miss; on swift the early exit is back in 5.5 s at 12 HP, the bad approach in 12.9 s at 74 HP.
+V2.2 gives the same results as V2.1.
+
+What I changed, and why: the lab default is now **swift** (allies hauled at 14 m/s; the harpoon wounds but cannot
+finish an ally). It is the smallest change that makes the rescue a real choice: when it goes well it is clearly
+better than retreating; when the operator misses or drives into the fight, the patient dies. The wound stays (14).
+The spared rule removes the worst case, the medic's own harpoon as the killing blow, without making the line safe.
+Every other value is as it was. `current` is one click away.
+
+### V2.2 in the game
+
+See [medescision-model-review.md](medescision-model-review.md#v22-candidate-in-the-game). In short: the carriage's
+geometry is now per model (`MEDESCISION_MODELS`, `selectModel`); V2.2's locators were measured in the game and match
+Gemini's table; the visible tether origin is within 1 cm of the simulated one across the aim range; the rig contract
+holds; and a measured pitch floor keeps the head off the front wheels and loading rails as it comes round, without
+cutting the rear flank.
+
+### What still needs two people
+
+- Whether the prompts are noticed in a real fight, and whether Jump is the right key to decline (it is also a dodge).
+- Whether the operator can tell an ally's health before firing (the harpoon wounds; spared stops it killing).
+- Whether 3 s of protection is long enough to walk away, and short enough not to be abused.
+- How it feels to be carried: the patient's camera, the speed, being flung.
+- Whether enemies go for the hull, the operator or the patient, and whether the jolt reads.
 
 ## Killfeed lines (future, not live)
 
@@ -198,7 +295,7 @@ stream, so the triggers can be written when the killfeed work happens.
 
 ## Tests
 
-`server/tests/medescision.test.mjs` (11 tests):
+`server/tests/medescision.test.mjs` (17 tests):
 
 - the lab builds it only in Practice; it drives and steers; the operator is held in the seat;
 - an ally is speared (14 damage), wound in, laid in the cradle, given a 70-point session and set down;
@@ -209,7 +306,11 @@ stream, so the triggers can be written when the killfeed work happens.
 - severing loses the harpoon for the longer reload;
 - Spearer of Bad News intercepts a volley until Charge runs out; thrusts damage and propel;
 - Infucision extracts a Burn, carries it, bursts first and is spent; an ally receives the session;
-- snapshot fields.
+- snapshot fields;
+- Jump leaves the cradle only after 0.4 s, then the patient is protected from a second harpoon;
+- an ally declines with a fresh Jump, even entrenched, keeping the wound; protected from thrusts; an enemy cannot;
+- the hull: an enemy's real sword through the blade path, a spell's ray, the pause and winch stall, crew immunity, the wreck;
+- the brisk pace; the V2.2 geometry and its pitch floor.
 
 ## Evidence
 

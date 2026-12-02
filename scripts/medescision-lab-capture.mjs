@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// node scripts/medescision-lab-capture.mjs [url] [outdir]
+// node scripts/medescision-lab-capture.mjs [url] [outdir] [all|clips] [v2.1|v2.2]
 // Drives the Medescision lab (?debug&medescision) in headless Chrome inside the real Practice Yard and saves what it
 // sees: the carriage from around it with a patient in the cradle and its operator seated, a Spellblade beside it for
 // scale, the harpoon in flight and embedded, Don't Take It Out!'s drag, Spearer of Bad News meeting a volley,
@@ -12,6 +12,7 @@ import { join } from 'node:path';
 const url = process.argv[2] ?? 'http://localhost:3001/?debug&medescision';
 const out = process.argv[3] ?? 'output/medescision-lab';
 const only = process.argv[4] ?? 'all'; // 'clips' for the authored clips alone
+const model = process.argv[5] ?? 'v2.1'; // which of Gemini's models (selectModel)
 const chromeBin = process.env.CHROME_BIN ?? (process.platform === 'darwin' ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : 'google-chrome');
 mkdirSync(out, { recursive: true });
 const profile = join(tmpdir(), 'medescision-capture-' + process.pid), port = 9500 + (process.pid % 300);
@@ -29,7 +30,7 @@ const evaluate = async (expression) => {
 };
 
 // everything below runs in the page
-const scenario = `const ONLY = ${JSON.stringify(only)};` + String.raw`(async () => {
+const scenario = `const ONLY = ${JSON.stringify(only)}; const MODEL = ${JSON.stringify(model)};` + String.raw`(async () => {
 const W = (ms) => new Promise((r) => setTimeout(r, ms));
 await W(2500);
 document.querySelector('#solo-button')?.click(); await W(700);
@@ -47,7 +48,7 @@ const shoot = async (label, settle = 350) => { log('shot', label); hide(); await
 const aimAt = (p, pitch = -0.07) => { const s = room.medescision; rt.input.yaw = Math.atan2(-(p.position.x - s.x), -(p.position.z - s.z)); rt.input.pitch = pitch; };
 const labTargets = () => [...room.players.values()].filter((q) => q.medescisionLab);
 const place = () => { const m = room.medescision; m.x = 10; m.z = 2; m.heading = -Math.PI / 2; m.speed = 0; m.external = { x: 0, z: 0 }; };
-log('built'); lab.send('spawn'); await W(500); place();
+log('built'); lab.send('spawn'); await W(500); lab.send('selectModel', { model: MODEL }); for (let i = 0; i < 40 && lab.renderer.loaded !== MODEL; i++) await W(150); place();
 const me = room.players.get(rt.localAuth.id); me.position = { x: 10, y: 0, z: 4 }; await W(200);
 lab.send('mount'); await W(500);
 if (ONLY !== 'clips') {

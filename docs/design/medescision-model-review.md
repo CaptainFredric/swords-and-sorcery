@@ -124,3 +124,49 @@ The procedural/authored split I used, and recommend keeping:
 
 Frames from `scripts/medescision-lab-capture.mjs` (`output/medescision-lab/`, and `output/medescision-clips/` for the
 clips with a 34° lens). Output is not committed; run the script against a local server to regenerate it.
+
+## V2.2 candidate in the game
+
+What I checked: Gemini's `MEDESCISION_v2.2_Asset_Candidate.zip` (SHA-256 3f0ffbe0…). The master (c9443c92…) and
+LOD (2f01e33e…) match the hashes Gemini gave. I ran both in Castleward through the lab (Model: V2.2 candidate).
+Gemini has since produced V2.2b, a rear-clearance revision. It sits in the Gemini tab, and I have not downloaded or
+checked it.
+
+**Verdict.** V2.2 does what the brief asked of the extraction assembly. The launcher is smaller, lower and forward over
+the front axle. The barbed head and windlass are visible, one glowing conduit runs along the cradle rail to the
+breech, and it is 5.14 m long. It now reads as a rescue carriage with a harpoon at the front, and less as a car with a
+gun. At play distance the barrel still reads as a gun barrel, and the conduit does not read at 20 m. I would take it
+as the working model once its rear flank is settled (V2.2b, or the pitch floor below).
+
+| Check | Result |
+| --- | --- |
+| Locators (measured in the game) | Match Gemini's table: elevation pivot [0, 1.49, 1.66], tether origin [0, 1.48, 2.32], operator seat [0, 1.48, −1.56], cradle [0, 1.20, 0.04], release [±1.75, 0, 0.08], axles at +1.52 and −1.42 (wheelbase 2.94), operator exit −2.88 |
+| Visible vs simulated tether origin | Within 0.01 m across the aim range (V2.1: 0.06 m); the visible bore lies on the simulated aim |
+| Rig contract | Every V2.1 node name is present. The only additions are the two chassis mesh primitives. Master and LOD have identical nodes and clips (20), and no track targets a missing node. Both Spearer aliases exist beside the Spewer names, so nothing breaks |
+| Master vs LOD | Same rig and clips, same three materials. The LOD only saves 16% (20,448 to 17,064 triangles), so it is not yet a useful LOD |
+| Riders | Patient and operator fit (side, front, rear, above, play distance) |
+| Loading clip | `Anim_Patient_Loading_Full_Sequence`, 3.2 s. Now played as a cue on admission, rails and straps only (the suspension dip would move the launcher); `Anim_Bed_Open_Load_Close` plays the same way on discharge. While it plays the visible muzzle stays within 0.01 m of the simulated one |
+| Slopes | Not judged: the carriage does not pitch with the ground in the sim, and cannot climb Castleward's only drivable ramp |
+
+**Aim clearance.** Ray tests from the elevation pivot along the barrel and round its edge, out to the head's tip,
+against the GLB's own meshes and proxies for both riders, every 2° of yaw and pitch. On V2.2 the head:
+
+- clears everything ahead and broadside down to −20°;
+- meets the front wheels below −18° to −10° between 75° and 115°;
+- meets the loading rails below −16° to −4° between 128° and 138°;
+- needs about 0° at the 140° stop.
+
+It does not reach the patient above those pitches. Gemini proposed holding pitch at +12° or more beyond 110°, which
+would take most of the rear flank away. Instead the sim now has a measured smooth floor for V2.2 (`rearPitch`). The
+head lifts as it comes round rather than stopping. 9,809 poses at or above the floor were clear. V2.1 has no floor:
+its head only meets its own hull at −20°, at ±30° and ±140°.
+
+Not tested: open prongs on the launcher (the game opens them only on the flying head), the thrust extension, the open
+loading rail, and contacts within 0.5 m of the pivot (the breech sitting in its turntable).
+
+For V2.2b or the next pass:
+
+1. Clear the rear flank in geometry if it can be done without losing the bed. Otherwise the floor above stands.
+2. Make the conduit read at 20 m: thicker, or a brighter emissive band.
+3. A real LOD (around half the triangles).
+4. Keep the loading clip's rail and strap tracks separate from the suspension dip, so the game can play the loading without moving the launcher.

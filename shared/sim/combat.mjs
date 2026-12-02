@@ -1054,7 +1054,7 @@ function openStrike(room, player, strike, nowSec) {
 export const PILOT_GUARD = Object.freeze({ reach: 0.85, low: 0.45, high: 1.85, parts: Object.freeze(['braceL', 'braceR', 'main']) });
 
 function occupiedMachineId(player) {
-  return player?.operatingFightFlightId || player?.operatingBallistaId || player?.operatingRamId || player?.operatingDragOonId || player?.aboardDragOonId || null;
+  return player?.operatingFightFlightId || player?.operatingBallistaId || player?.operatingRamId || player?.operatingDragOonId || player?.aboardDragOonId || player?.operatingMedescisionId || player?.medescisionPatientOf || null;
 }
 
 function enclosedDragOon(room, player) {
@@ -1142,6 +1142,7 @@ function sweepStrike(room, player, nowSec, world) {
           || (met.solid.id?.startsWith('fight-flight-') ? room.fightFlight : null)
           || (met.solid.id?.startsWith('sofist-') ? room.soFistication : null)
           || (met.solid.id?.startsWith('dragoon-') ? room.dragOon : null)
+          || (met.solid.id?.startsWith('medescision-') ? room.medescision : null)
           || room.biByeLlista;
         if (targetMachine) {
           damageFleetMachine(room, targetMachine, damage, player.id, 'sword', nowSec, {

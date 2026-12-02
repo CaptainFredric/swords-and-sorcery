@@ -7,9 +7,13 @@ import { fightFlightHitVolumes, fightFlightFirstHit, damageFightFlight } from '.
 import { dragOonSolids, dragOonHitVolumes, dragOonFirstHit } from './dragOonGeometry.mjs';
 import { damageDragOon, blastDragOon } from './dragOon.mjs';
 import { areAllies } from '../src/teams.mjs';
+// Medescision (experimental, Practice lab): not one of the fleet, but blades, spells and blasts reach its hull
+// through the fleet's own hit volumes, ray casts, blasts and damage dispatch. Only while room.medescision exists.
+import { medescisionHitVolumes, medescisionFirstHit, damageMedescision, blastMedescision, medescisionAllies } from './medescision.mjs';
 
 export function getMachineKind(m) {
   if (!m) return null;
+  if (m.kind === 'medescision') return 'medescision';
   if (m.kind === 'dragoon' || m.class === 'drag-oon' || m.type === 'drag-oon' || m.fuel !== undefined) return 'dragoon';
   if (m.kind === 'flight' || m.class === 'fight-and-flight' || m.class === 'flight' || m.rotorHP !== undefined) return 'flight';
   if (m.kind === 'ballista' || m.class === 'bi-bye-llista' || m.class === 'ballista' || m.weaponFocus !== undefined) return 'ballista';
@@ -65,6 +69,7 @@ export function getMachineHitVolumes(m, nowSec = 0) {
   if (kind === 'ballista') return biByeHitVolumes(m, nowSec).map(v => ({ ...v, machineId: m.id }));
   if (kind === 'flight') return fightFlightHitVolumes(m).map(v => ({ ...v, machineId: m.id }));
   if (kind === 'dragoon') return dragOonHitVolumes(m).map(v => ({ ...v, machineId: m.id }));
+  if (kind === 'medescision') return medescisionHitVolumes(m);
   return [];
 }
 
@@ -77,6 +82,8 @@ export function getFleetHitVolumes(room, excludeMachineId = null, nowSec = 0) {
     if (m.id === excludeMachineId || m.health <= 0 || m.retired) continue;
     volumes.push(...getMachineHitVolumes(m, nowSec));
   }
+  const med = room?.medescision;
+  if (med && med.id !== excludeMachineId) volumes.push(...medescisionHitVolumes(med));
   return volumes;
 }
 
@@ -98,6 +105,7 @@ export function damageFleetMachine(room, m, amount, attackerId, source, nowSec, 
   if (kind === 'dragoon') {
     return damageDragOon(room, m, amount, attackerId, source, nowSec, opts);
   }
+  if (kind === 'medescision') return damageMedescision(room, m, amount, attackerId, source, nowSec, opts);
   return false;
 }
 
@@ -142,6 +150,13 @@ export function raycastFleet(room, from, to, options = {}) {
       };
     }
   }
+  const med = room?.medescision;
+  if (med && med.id !== excludeMachineId && med.mode !== 'DESTROYED' && med.health > 0
+      && !(attackerId && (med.operatorId === attackerId || medescisionAllies(room, med.operatorId, attackerId)))) {
+    const hit = medescisionFirstHit(med, a, b, radius);
+    if (hit && (!closest || hit.t < closest.t))
+      closest = { ...hit, targetMachine: med, kind: 'medescision', point: { x: hit.point[0], y: hit.point[1], z: hit.point[2] } };
+  }
   return closest;
 }
 
@@ -171,4 +186,6 @@ export function blastFleet(room, blast, attackerId, source, nowSec, excludeMachi
       }
     }
   }
+  const med = room?.medescision;
+  if (med && !excluded.includes(med.id) && med.mode !== 'DESTROYED') blastMedescision(room, med, blast, attackerId, source, nowSec);
 }

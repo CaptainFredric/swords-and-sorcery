@@ -237,3 +237,168 @@ test('the snapshot carries the machine, its harpoon and Left Unspeared', () => {
   assert.equal(snap.players.find(p => p.id === foe.id).leftUnspeared.machineId, m.id);
   assert.equal(snap.players.find(p => p.id === 'a').operatingMedescisionId, m.id);
 });
+
+// --- the patient's say, and the hull -------------------------------------------------------------------------------
+
+// A real input command, as a client sends it (wire.mjs 'input'), for a player or a lab target driven by hand.
+const send = (room, who, at, fields = {}) => applyRoomCommand(room, who, { type: 'input', seq: (who.lastInputSeq ?? 0) + 1, forward: 0, right: 0, yaw: who.yaw ?? 0, pitch: 0, jump: false, ...fields }, at);
+const step = (env, sec, each = () => {}) => {
+  const { room, a, clock, world } = env;
+  for (const end = clock.t + sec; clock.t < end - 1e-9; clock.t += 0.02) {
+    a.input = { forward: 0, right: 0, yaw: 0, pitch: -0.06, jump: false, attack: false, guard: false, ...(env.op ?? {}) };
+    each(clock.t);
+    stepRoom(room, 0.02, clock.t, world);
+  }
+};
+
+test('Jump leaves the cradle only after a moment in it, and for a while the carriage cannot take that patient back', () => {
+  const env = lab(); const { room, a, m, cmd } = env;
+  const ally = target(room, m, cmd, 'ally', { health: 40, motion: 'manual' });
+  ally.position = { x: m.x, y: 0, z: m.z - 10 };
+  press(room, a, 'attack', env.clock.t);
+  env.op = { attack: true };
+  step(env, 3, (t) => send(room, ally, t));
+  assert.equal(m.patient?.id, ally.id);
+  const since = m.patient.since;
+  env.op = {};
+  // a Jump in the first 0.4 s does not throw them out (a held Space as they land is not a decision)
+  step(env, 0.2, (t) => send(room, ally, t, { jump: t - since < MEDESCISION.patientExitSec - 0.05 }));
+  assert.equal(m.patient?.id, ally.id, 'still in the cradle inside the first moment');
+  step(env, 0.5, (t) => send(room, ally, t, { jump: true }));
+  assert.equal(m.patient, null, 'Jump after the first moment leaves the cradle');
+  assert.equal(ally.medescisionPatientOf, null);
+  const ended = room.events.filter(e => e.kind === 'treatmentEnded').at(-1);
+  assert.equal(ended.reason, 'selfDismissed'); assert.equal(ended.early, true);
+  // the operator fires straight back at them: the harpoon passes them by while they are protected
+  step(env, 1, (t) => send(room, ally, t));
+  const fired = env.clock.t;
+  m.aim.yaw = Math.atan2(-(ally.position.x - m.x), -(ally.position.z - m.z)) - m.heading;
+  press(room, a, 'attack', fired);
+  step(env, 0.5, (t) => send(room, ally, t));
+  assert.notEqual(m.harpoon.attach?.id, ally.id, 'no allied attachment while protected');
+  assert.ok(room.players.get(ally.id).medescisionDeclinedUntil > fired);
+});
+
+test('a speared ally can decline the rescue with a fresh Jump, even entrenched; the wound stays, the line goes', () => {
+  const env = lab(); const { room, a, m, cmd } = env;
+  const ally = target(room, m, cmd, 'ally', { health: 60, motion: 'manual' });
+  ally.position = { x: m.x, y: 0, z: m.z - 12 };
+  // Space already held as the harpoon strikes is not a decision
+  press(room, a, 'attack', env.clock.t);
+  step(env, 0.6, (t) => send(room, ally, t, { jump: true }));
+  assert.equal(m.harpoon.state, 'embedded', 'a Jump held through the strike does not decline');
+  assert.equal(ally.health, 60 - MEDESCISION.harpoonDamage);
+  assert.equal(ally.leftUnspeared?.ally, true, 'Left Unspeared knows it is an ally\'s line');
+  cmd('skill'); // Don't Take It Out!
+  assert.equal(m.harpoon.entrenched, true);
+  step(env, 0.1, (t) => send(room, ally, t));
+  step(env, 0.1, (t) => send(room, ally, t, { jump: true }));
+  assert.notEqual(m.harpoon.state, 'embedded', 'a fresh Jump declines, entrenched or not');
+  assert.equal(ally.leftUnspeared, null);
+  assert.equal(ally.health, 60 - MEDESCISION.harpoonDamage, 'declining keeps the wound and costs nothing more');
+  const declined = room.events.find(e => e.kind === 'rescueDeclined');
+  assert.ok(declined && declined.entrenched === true && declined.targetId === ally.id);
+  // Spearer of Bad News thrusts pass them by while they are protected
+  step(env, 1);
+  cmd('selectSkill', { skill: 'spearerOfBadNews' }); cmd('resupply');
+  ally.position = { x: m.x, y: 0, z: m.z - 3 };
+  m.aim.yaw = 0; m.aim.pitch = -0.1;
+  cmd('skill');
+  const before = ally.health;
+  env.op = { attack: true };
+  step(env, 0.5, (t) => send(room, ally, t));
+  assert.equal(ally.health, before, 'no allied harm while protected');
+});
+
+test('an enemy cannot decline: Jump does nothing to their harpoon; the established counterplay (Dash) still works', () => {
+  const env = lab(); const { room, a, m, cmd } = env;
+  const foe = target(room, m, cmd, 'enemy', { health: 100, motion: 'manual' });
+  foe.position = { x: m.x, y: 0, z: m.z - 12 };
+  press(room, a, 'attack', env.clock.t);
+  step(env, 0.6, (t) => send(room, foe, t));
+  assert.equal(m.harpoon.attach?.id, foe.id);
+  step(env, 0.1, (t) => send(room, foe, t, { jump: true }));
+  assert.equal(m.harpoon.attach?.id, foe.id, 'a foe\'s Jump does not let them off');
+  assert.equal(room.events.some(e => e.kind === 'rescueDeclined'), false);
+});
+
+test('the hull: an enemy blade or spell on the carriage pauses the treatment and slips the winch; its crew cannot hurt it; at nothing it throws both riders out', async () => {
+  const { damageFleetMachine, raycastFleet, getFleetHitVolumes } = await import('../../shared/sim/fleetGeometry.mjs');
+  const env = lab(); const { room, a, m, cmd } = env;
+  const ally = target(room, m, cmd, 'ally', { health: 30 });
+  const foe = target(room, m, cmd, 'enemy', { health: 100 });
+  foe.position = { x: m.x + 6, y: 0, z: m.z };
+  ally.position = { x: m.x, y: 0, z: m.z - 9 };
+  press(room, a, 'attack', env.clock.t);
+  env.op = { attack: true };
+  step(env, 3);
+  assert.equal(m.patient?.id, ally.id);
+  env.op = {};
+  // the fleet sees it: blades meet its body, a spell's ray finds it
+  const volumes = getFleetHitVolumes(room, null, env.clock.t).filter(v => v.machineId === m.id);
+  assert.ok(volumes.some(v => v.componentId === 'body') && volumes.every(v => v.axes && v.size), 'oriented boxes in the fleet');
+  const ray = raycastFleet(room, { x: m.x + 6, y: 0.9, z: m.z }, { x: m.x - 6, y: 0.9, z: m.z }, { attackerId: foe.id, nowSec: env.clock.t });
+  assert.equal(ray?.targetMachine, m, 'a spell from the side meets the hull');
+  assert.equal(raycastFleet(room, { x: m.x + 6, y: 0.9, z: m.z }, { x: m.x - 6, y: 0.9, z: m.z }, { attackerId: a.id, nowSec: env.clock.t }), null, 'not its own operator\'s');
+  // a real sword from the enemy, through the room's own blade path
+  foe.position = { x: m.x + 2.2, y: 0, z: m.z }; foe.yaw = Math.PI / 2; foe.pitch = -0.35;
+  const hullBefore = m.health;
+  let atHit = null, stalled = false;
+  applyRoomCommand(room, foe, { type: 'attack', down: true }, env.clock.t);
+  step(env, 1.4, (t) => {
+    foe.input = { forward: 0, right: 0, yaw: Math.PI / 2, pitch: -0.35, jump: false, attack: false, guard: false };
+    const hit = room.events.find(e => e.kind === 'hullHit' && e.source === 'sword');
+    if (hit && !atHit) { atHit = { t, healed: m.patient.healed }; stalled = serializeSnapshot(room, t).medescision.winchStalled; }
+    if (atHit && t - atHit.t < MEDESCISION.hull.pauseSec - 0.05) atHit.inside = m.patient.healed;
+  });
+  applyRoomCommand(room, foe, { type: 'attack', down: false }, env.clock.t);
+  assert.ok(atHit, 'the sword met the carriage: ' + JSON.stringify(room.events.filter(e => e.type === 'medescision').map(e => e.kind)));
+  assert.ok(m.health < hullBefore, 'the hull took it');
+  assert.ok(atHit.inside - atHit.healed < 0.5, 'a jolt pauses the treatment for its moment');
+  assert.ok(stalled, 'and slips the winch');
+  // its crew and allies cannot hurt it
+  assert.equal(damageFleetMachine(room, m, 50, a.id, 'sword', env.clock.t), false);
+  assert.equal(damageFleetMachine(room, m, 50, ally.id, 'sword', env.clock.t), false);
+  // wrecked: the harpoon is lost, the patient and operator are thrown out
+  assert.equal(damageFleetMachine(room, m, 5000, foe.id, 'fireball', env.clock.t), true);
+  assert.equal(m.mode, 'DESTROYED');
+  assert.equal(m.patient, null); assert.equal(ally.medescisionPatientOf, null);
+  assert.equal(m.operatorId, null); assert.equal(a.operatingMedescisionId, null);
+  assert.ok(room.events.some(e => e.kind === 'wrecked'));
+  assert.deepEqual(cmd('repair'), {});
+  assert.equal(m.health, m.maxHealth);
+});
+
+test('the brisk pace (lab variant): the same session in half the time, and natural regeneration may start when it ends', () => {
+  const env = lab(); const { room, a, m, cmd } = env;
+  assert.deepEqual(cmd('selectPace', { pace: 'brisk' }), {});
+  const ally = target(room, m, cmd, 'ally', { health: 25 });
+  ally.position = { x: m.x, y: 0, z: m.z - 9 };
+  press(room, a, 'attack', env.clock.t);
+  env.op = { attack: true };
+  step(env, 3);
+  assert.equal(m.patient?.id, ally.id);
+  env.op = {};
+  ally.coreRegenPausedUntil = env.clock.t + 6; // (as the harpoon's hit would leave it)
+  step(env, 3.7);
+  assert.ok(m.patient === null || m.patient.healed >= 69, 'a full session in about 3.5 s');
+  assert.ok(ally.coreRegenPausedUntil <= env.clock.t, 'the regeneration delay is lifted on completion');
+  assert.ok(cmd('selectPace', { pace: 'nonsense' }).rejected);
+});
+
+test('the V2.2 candidate: its own geometry, and the head lifts over its wheels and rails as it comes round', async () => {
+  const { MEDESCISION_MODELS, medescisionPitchFloor, medescisionMuzzle } = await import('../../shared/sim/medescision.mjs');
+  const env = lab(); const { m, cmd } = env;
+  const muzzle21 = medescisionMuzzle(m);
+  assert.deepEqual(cmd('selectModel', { model: 'v2.2' }), {});
+  assert.equal(m.model, 'v2.2');
+  assert.ok(medescisionMuzzle(m).y < muzzle21.y - 0.2, 'the V2.2 launcher sits lower');
+  assert.equal(medescisionPitchFloor(m, 0), MEDESCISION.aimPitchMin, 'full depression ahead');
+  assert.ok(medescisionPitchFloor(m, 100 * Math.PI / 180) > -0.2 && medescisionPitchFloor(m, 140 * Math.PI / 180) > 0, 'lifted over the wheels and at the rear');
+  assert.ok(medescisionPitchFloor(m, 130 * Math.PI / 180) < -0.2, 'but the rear flank still aims well below level');
+  env.op = { yaw: m.heading + 2.4, pitch: -0.35 };
+  step(env, 1.5);
+  assert.ok(m.aim.pitch >= medescisionPitchFloor(m, m.aim.yaw) - 1e-9, 'never below the floor');
+  assert.equal(MEDESCISION_MODELS['v2.1'].rearPitch, null);
+  assert.ok(cmd('selectModel', { model: 'v9' }).rejected);
+});

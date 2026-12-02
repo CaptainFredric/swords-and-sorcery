@@ -3,7 +3,7 @@
 import { GAME_MODES } from '../src/modes.mjs';
 import { surfaceHeightAt, resolvePlayerWorld } from '../src/collision.mjs';
 import {
-  MEDESCISION, MEDESCISION_SKILLS, createMedescision, mountMedescision, dismountMedescision, medescisionAction,
+  MEDESCISION, MEDESCISION_SKILLS, MEDESCISION_PACES, MEDESCISION_MODELS, createMedescision, mountMedescision, dismountMedescision, medescisionAction,
   spawnMedescisionTarget, medescisionPoint, releaseTether, severTether,
 } from './medescision.mjs';
 
@@ -13,7 +13,7 @@ let labProjectiles = 0;
 /** { type:'medescision', action, ... } from a Practice player. deps: { applyDamage, killPlayer }. */
 export function medescisionCommand(room, player, message, nowSec, deps = {}) {
   if (room.mode !== GAME_MODES.PRACTICE) return { rejected: LAB_ONLY };
-  if (room.sharedPractice && room.sharedPracticeHostId !== player.id && !['mount', 'dismount', 'fire', 'release', 'skill'].includes(message.action))
+  if (room.sharedPractice && room.sharedPracticeHostId !== player.id && !['mount', 'dismount', 'fire', 'release', 'skill', 'crew', 'woundSelf'].includes(message.action))
     return { rejected: 'Only the Shared Practice host may set up the Medescision lab.' };
   const m = room.medescision;
   switch (message.action) {
@@ -32,6 +32,8 @@ export function medescisionCommand(room, player, message, nowSec, deps = {}) {
       return {};
     }
   }
+  // joining the crew makes people allies of the operator for the lab (Shared Practice has no teams); anyone may
+  if (message.action === 'crew') { player.medescisionCrew = message.on !== false; return {}; }
   if (!m) return { rejected: 'Build Medescision first.' };
   switch (message.action) {
     case 'mount': return mountMedescision(room, m, player, nowSec) ? {} : { rejected: 'Stand beside Medescision to mount it.' };
@@ -49,7 +51,7 @@ export function medescisionCommand(room, player, message, nowSec, deps = {}) {
     }
     case 'spawnTarget': {
       const affiliation = message.affiliation === 'enemy' ? 'enemy' : 'ally';
-      const motion = ['still', 'walk', 'airborne'].includes(message.motion) ? message.motion : 'still';
+      const motion = ['still', 'walk', 'airborne', 'manual'].includes(message.motion) ? message.motion : 'still';
       spawnMedescisionTarget(room, m, { affiliation, motion, health: Number.isFinite(message.health) ? message.health : 45 }, nowSec);
       return { lobby: true };
     }
@@ -66,8 +68,24 @@ export function medescisionCommand(room, player, message, nowSec, deps = {}) {
       m.autopilot = { forward: clampUnit(message.forward), right: clampUnit(message.right), until: nowSec + Math.max(0, Math.min(10, Number(message.seconds) || 0)) };
       return {};
     }
-    case 'woundSelf': { if (player.alive) player.health = Math.min(player.health, 30); return {}; }
+    // (a wound like any other: natural regeneration waits its usual delay from now)
+    case 'woundSelf': { if (player.alive) { player.health = Math.min(player.health, Number.isFinite(message.health) ? Math.max(1, message.health) : 30); player.lastDamageAt = nowSec; } return {}; }
     case 'resupply': { m.supply = MEDESCISION.supplyMax; m.charge = MEDESCISION.spearer.chargeMax; return {}; }
+    case 'selectModel': {
+      // Gemini's candidates, with the geometry the room needs to match each (MEDESCISION_MODELS)
+      if (!MEDESCISION_MODELS[message.model]) return { rejected: 'Unknown Medescision model.' };
+      if (m.harpoon.state === 'embedded') releaseTether(room, m, nowSec, 'lab');
+      m.model = message.model; return {};
+    }
+    case 'selectPace': {
+      if (!MEDESCISION_PACES[message.pace]) return { rejected: 'Unknown treatment pace.' };
+      m.pace = message.pace; return {};
+    }
+    case 'repair': {
+      // a wrecked carriage is rebuilt where it lies, at full hull (the lab's reset; there is no repair in play yet)
+      m.health = m.maxHealth; m.mode = 'MOBILE'; m.destroyedAt = null; m.hullHitAt = null;
+      return {};
+    }
     case 'volley': return labVolley(room, m, player, message, nowSec);
     case 'sever': if (m.harpoon.state === 'embedded') severTether(room, m, nowSec, 'lab'); return {};
     default: return { rejected: 'Unknown Medescision lab action.' };

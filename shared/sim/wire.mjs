@@ -465,7 +465,9 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
       // Medescision: who rides it, and Left Unspeared (a harpoon embedded, tethering them to it)
       ...(p.operatingMedescisionId ? { operatingMedescisionId: p.operatingMedescisionId } : {}),
       ...(p.medescisionPatientOf ? { medescisionPatientOf: p.medescisionPatientOf } : {}),
-      ...(p.leftUnspeared ? { leftUnspeared: { machineId: p.leftUnspeared.machineId, since: p.leftUnspeared.since, entrenched: Boolean(p.leftUnspeared.entrenched) } } : {}),
+      ...(p.leftUnspeared ? { leftUnspeared: { machineId: p.leftUnspeared.machineId, since: p.leftUnspeared.since, entrenched: Boolean(p.leftUnspeared.entrenched), ally: Boolean(p.leftUnspeared.ally) } } : {}),
+      ...(nowSec < (p.medescisionDeclinedUntil ?? -Infinity) ? { medescisionDeclined: true } : {}),
+      ...(p.medescisionCrew ? { medescisionCrew: true } : {}),
       ...(p.medescisionInfusion ? { medescisionInfusion: true } : {}),
       blustered: p.blustered ? { ...p.blustered } : null,
       oneHitField: p.oneHitField ? { ...p.oneHitField } : null,
