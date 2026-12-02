@@ -48,6 +48,9 @@
 //   node scripts/transplant-spellblade-clips.mjs --face-plate [--apply]
 //     (the face remade after the concept's T visor: a dark backing, the brow's rim, cheek panels, chin bar and slot;
 //     what of the old face goes is in tools/blender/characters/spellblade/face/face.json)
+//   node scripts/transplant-spellblade-clips.mjs --gold-crest [--apply]
+//     (the crest one clean gold to the rim between straight cut edges, the brow's bronze "eyebrows" steel:
+//     tools/blender/characters/spellblade/helmet/crest.json)
 //   node scripts/transplant-spellblade-clips.mjs --close-sides [--apply]
 //     (the cuirass closed under each arm: a side plate where the breastplate and backplate never met)
 //   node scripts/transplant-spellblade-clips.mjs --close-loops Sprint [--apply]
@@ -1092,7 +1095,7 @@ function dropListedFaces(baseFile, file) {
 // geometry: no new draw.
 const FACE_PLATE = Object.freeze({
   lists: 'tools/blender/characters/spellblade/face/face.json', axisZ: -0.02, centre: Object.freeze([0, 1.62, -0.02]),
-  plate: Object.freeze([0.1397, 0.5742]), mid: Object.freeze([0.21, 0.3887]),
+  plate: Object.freeze([0.1397, 0.5742]), mid: Object.freeze([0.21, 0.3887]), underOut: 1.33,
   backing: Object.freeze({ radius: 0.125, step: 5, bands: Object.freeze([[95, [1.585, 1.62, 1.66, 1.71]], [62.5, [1.535, 1.56, 1.585]]]) }),
   rise: Object.freeze([Object.freeze([45, 60, 0.022]), Object.freeze([60, 66, 0.009])]),
   brow: Object.freeze({ top: 1.702, ref: Object.freeze([1.703, 1.708]), span: 60, step: 2.5, nasal: Object.freeze([-3, 13]), out: 0.0015,
@@ -1175,8 +1178,12 @@ function rebuildFacePlate(baseFile, spec = FACE_PLATE) {
     for (let j = 0; j < rows.length - 1; j += 1) for (let i = 0; i < C - 1; i += 1) { const a = first + j * C + i, b = a + 1, c = a + C, e = c + 1; dark.I.push(a, e, b, a, c, e); }
   }
   // (a quad of the dark wound to face down: the slit's ceiling, seen from below)
+  const under = new Set();
   const ceiling = (pts) => { const n = pts.map((p) => vertex(dark, p, [0, 0, 0], [0, 0])), down = cross(sub(pts[1], pts[0]), sub(pts[2], pts[0]))[1] < 0;
-    dark.I.push(...(down ? [n[0], n[1], n[2], n[0], n[2], n[3]] : [n[0], n[2], n[1], n[0], n[3], n[2]])); };
+    n.forEach((i) => under.add(i));
+    // (wound the other way from the one a downward normal implies: drawn so, the renderer took the ceiling's far side
+    // from below, flipped its normal up into the light and lit its near black a dull brown; turned, it stays dark)
+    dark.I.push(...(down ? [n[0], n[2], n[1], n[0], n[3], n[2]] : [n[0], n[1], n[2], n[0], n[2], n[3]])); };
   // 3. the brow's band and its underside
   const B = spec.brow, brow = tris(...B.near).filter((q) => q.reduce((s, i) => s + shell.P[i][2], 0) / 3 < 0);
   const columns = [];
@@ -1240,7 +1247,10 @@ function rebuildFacePlate(baseFile, spec = FACE_PLATE) {
   quad([[x, yb + ch, zf], [-x, yb + ch, zf], [-x, F.chinTop, zf], [x, F.chinTop, zf]], spec.plate);
   quad([[x, yb, zf + ch], [-x, yb, zf + ch], [-x, yb + ch, zf], [x, yb + ch, zf]], spec.mid);
   // 6. the dark turned in to the head, so it stays unlit
-  dark.N = dark.P.map((p) => unit(sub(spec.centre, p)));
+  // (but the slit's ceiling turned down and out, toward where it is seen from: turned in, the ceiling faced away from
+  // a camera below and in front, and at that grazing angle it mirrored the warm yard as a brown band under the brow)
+  dark.N = dark.P.map((p, i) => { if (!under.has(i)) return unit(sub(spec.centre, p));
+    const a = Math.atan2(p[0], -(p[2] - ZC)); return unit([Math.sin(a) * spec.underOut, -1, -Math.cos(a) * spec.underOut]); });
   // written back, each primitive's own accessor types kept
   let bin = Buffer.from(bin0.subarray(0, doc.buffers[0].byteLength));
   const append = (data, target) => { bin = Buffer.concat([bin, Buffer.alloc(align(bin.length) - bin.length)]);
@@ -1270,6 +1280,80 @@ function shadeSidesTop(baseFile, spec = SIDES_TOP) {
     const tri = [I[3 * f], I[3 * f + 1], I[3 * f + 2]];
     return tri.reduce((s, v) => s + P[v][1], 0) / 3 > spec.from && tri.every((v) => Math.abs(T[v][0] - spec.plate[0]) < 1e-6 && Math.abs(T[v][1] - spec.plate[1]) < 1e-6);
   });
+}
+// The crest, one clean gold. The helmet's bronze ran down the brow in a ragged foot (a gold spike, grey teeth beside it
+// and the face's mid-steel band across under it: a grey ridge below the crest) and out along the brow in two gold
+// "eyebrows", their lower edges sawtoothed by the triangles they were painted on (Armory, 2026-12-01). Painting the atlas
+// cannot straighten an edge that follows triangles, so the shell's front faces (`low` to `high`, in front of `front`) are
+// cut along the crest's own straight edges (x = +-`plane`, where it runs from 1.72 to 1.8 m); then what faces out inside
+// them is one flat gold down to the rim, and what falls outside of the listed bronze (crest.json, made on this model:
+// pieces of a cut face count as the face) is the dome's steel. The crest's flared top, above `high`, is as it was.
+const GOLD_CREST = Object.freeze({ list: 'tools/blender/characters/spellblade/helmet/crest.json', axisZ: -0.02 });
+function goldCrest(baseFile, spec = GOLD_CREST) {
+  const list = JSON.parse(readFileSync(resolve(spec.list), 'utf8')), bronze = new Set(list.bronze);
+  const base = glb(baseFile), doc = structuredClone(base.doc), bin0 = base.bin;
+  const SIZE = { 5121: 1, 5123: 2, 5125: 4, 5126: 4 }, COUNT = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
+  const read = (index) => { const a = doc.accessors[index], v = doc.bufferViews[a.bufferView], n = COUNT[a.type], size = SIZE[a.componentType];
+    const o = (v.byteOffset ?? 0) + (a.byteOffset ?? 0), stride = v.byteStride ?? n * size;
+    return Array.from({ length: a.count }, (_, i) => Array.from({ length: n }, (_, c) => { const at = o + i * stride + c * size;
+      return a.componentType === 5126 ? bin0.readFloatLE(at) : size === 4 ? bin0.readUInt32LE(at) : size === 2 ? bin0.readUInt16LE(at) : bin0.readUInt8(at); })); };
+  const mesh = doc.meshes.find((m) => m.name === list.mesh);
+  if (!mesh || mesh.primitives.length !== 1) throw Error('Expected one primitive on ' + list.mesh);
+  const prim = mesh.primitives[0], A = prim.attributes;
+  const P = read(A.POSITION), N = read(A.NORMAL), T = read(A.TEXCOORD_0), J = read(A.JOINTS_0), W = read(A.WEIGHTS_0), I = read(prim.indices).map((r) => r[0]);
+  if (I.length / 3 !== list.count) throw Error(`The ${list.mesh} is not the one ${spec.list} was listed on (${I.length / 3} faces, not ${list.count})`);
+  const weights = doc.accessors[A.WEIGHTS_0], joints = doc.accessors[A.JOINTS_0];
+  const unit = (v) => { const l = Math.hypot(...v) || 1; return v.map((x) => x / l); };
+  const centre = (f) => [0, 1, 2].map((c) => (P[I[3 * f]][c] + P[I[3 * f + 1]][c] + P[I[3 * f + 2]][c]) / 3);
+  const region = (f) => { const c = centre(f); return c[2] < list.front && c[1] > list.low && c[1] < list.high; };
+  const origin = Array.from({ length: I.length / 3 }, (_, f) => f);
+  let cuts = 0;
+  for (const sign of [1, -1]) {
+    const side = (i) => sign * P[i][0] - list.plane, cache = new Map();
+    const mid = (a, b) => { const [k0, k1] = a < b ? [a, b] : [b, a], key = k0 + '_' + k1;
+      if (!cache.has(key)) { const s0 = side(k0), s1 = side(k1), t = s0 / (s0 - s1), lerp = (u, v) => u.map((x, i) => x + (v[i] - x) * t), near = t < 0.5 ? k0 : k1;
+        P.push(lerp(P[k0], P[k1])); N.push(unit(lerp(N[k0], N[k1]))); T.push(lerp(T[k0], T[k1])); J.push([...J[near]]); W.push([...W[near]]);
+        cache.set(key, P.length - 1); }
+      return cache.get(key); };
+    const faces = I.length / 3;
+    for (let f = 0; f < faces; f += 1) {
+      if (!region(f)) continue;
+      const v = I.slice(3 * f, 3 * f + 3), s = v.map(side);
+      if (s.every((x) => x >= 0) || s.every((x) => x <= 0)) continue;
+      const k = [0, 1, 2].find((i) => (s[i] > 0) !== (s[(i + 1) % 3] > 0) && (s[i] > 0) !== (s[(i + 2) % 3] > 0));
+      const a = v[k], b = v[(k + 1) % 3], c = v[(k + 2) % 3], ab = mid(a, b), ac = mid(a, c);
+      I.splice(3 * f, 3, a, ab, ac); I.push(ab, b, c, ab, c, ac); origin.push(origin[f], origin[f]); cuts += 1;
+    }
+  }
+  // (faces out: their vertices' normals lean away from the head's axis, so the inside of the shell is left alone)
+  const outward = (f) => { const c = centre(f), n = [0, 1, 2].map((q) => N[I[3 * f]][q] + N[I[3 * f + 1]][q] + N[I[3 * f + 2]][q]);
+    return n[0] * c[0] + n[2] * (c[2] - spec.axisZ) > 0; };
+  // (and the crest's own walls, the steps along its edges that face across it, not away from the head)
+  const sideways = (f) => { const n = unit([0, 1, 2].map((q) => N[I[3 * f]][q] + N[I[3 * f + 1]][q] + N[I[3 * f + 2]][q])); return Math.abs(n[0]) > 0.7; };
+  const paint = new Map();
+  for (let f = 0; f < I.length / 3; f += 1) {
+    if (!region(f)) continue;
+    if (Math.abs(centre(f)[0]) < list.plane) { if (outward(f) || sideways(f)) paint.set(f, list.gold); }
+    else if (bronze.has(origin[f])) paint.set(f, list.steel);
+  }
+  for (const [f, texel] of paint) for (let k = 0; k < 3; k += 1) { const v = I[3 * f + k]; I[3 * f + k] = P.length; P.push(P[v]); N.push(N[v]); T.push([...texel]); J.push(J[v]); W.push(W[v]); }
+  let bin = Buffer.from(bin0.subarray(0, doc.buffers[0].byteLength));
+  const append = (data, target) => { bin = Buffer.concat([bin, Buffer.alloc(align(bin.length) - bin.length)]);
+    doc.bufferViews.push({ buffer: 0, byteOffset: bin.length, byteLength: data.length, target }); bin = Buffer.concat([bin, data]); return doc.bufferViews.length - 1; };
+  const put = (rows, Ctor, componentType, type, extra = {}) => { const arr = new Ctor(rows.flat());
+    return doc.accessors.push({ bufferView: append(Buffer.from(arr.buffer), extra.target ?? 34962), componentType, count: rows.length, type, ...extra.more }) - 1; };
+  const typed = { 5121: Uint8Array, 5123: Uint16Array, 5126: Float32Array };
+  const lo = [0, 1, 2].map((c) => Math.min(...P.map((q) => q[c]))), hi = [0, 1, 2].map((c) => Math.max(...P.map((q) => q[c])));
+  A.POSITION = put(P, Float32Array, 5126, 'VEC3', { more: { min: lo, max: hi } });
+  A.NORMAL = put(N, Float32Array, 5126, 'VEC3');
+  A.TEXCOORD_0 = put(T, Float32Array, 5126, 'VEC2');
+  A.JOINTS_0 = put(J, typed[joints.componentType], joints.componentType, 'VEC4');
+  A.WEIGHTS_0 = put(W, typed[weights.componentType], weights.componentType, 'VEC4', weights.componentType === 5126 ? {} : { more: { normalized: true } });
+  prim.indices = put(I.map((i) => [i]), P.length > 65535 ? Uint32Array : Uint16Array, P.length > 65535 ? 5125 : 5123, 'SCALAR', { target: 34963 });
+  const data = encode(doc, compact(doc, Buffer.concat([bin, Buffer.alloc(align(bin.length) - bin.length)])));
+  const gold = [...paint.values()].filter((t) => t === list.gold).length;
+  return { data, before: sha(base.raw), after: sha(data), bytes: data.length, clips: doc.animations.map((a) => a.name),
+    report: [{ mesh: list.mesh, trianglesBefore: list.count, trianglesAfter: I.length / 3, cut: cuts, gold, steel: paint.size - gold }] };
 }
 // Faces of a mesh's one primitive given one texel (`pick(face, faces, P, T, I)` true), each with its own three
 // vertices so the colour does not bleed into its neighbours. (`texel` may be a function of the face, for a texel each.)
@@ -2122,6 +2206,9 @@ if (arg('--seat-prop')) {
 } else if (process.argv.includes('--face-plate')) {
   key = 'thirdPerson'; file = 'spellblade.glb';
   result = rebuildFacePlate(join(dir, file));
+} else if (process.argv.includes('--gold-crest')) {
+  key = 'thirdPerson'; file = 'spellblade.glb';
+  result = goldCrest(join(dir, file));
 } else if (arg('--flat-faces')) {
   key = 'thirdPerson'; file = 'spellblade.glb';
   result = flatFaces(join(dir, file), arg('--flat-faces'));
