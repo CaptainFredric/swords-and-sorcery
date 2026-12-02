@@ -2151,6 +2151,8 @@ body.observing .herald-toast { left: 50cqw; max-width: calc(100cqw - 40px); }
    and inner scroll margin. Keep one reservation and reclaim the unused cloth. */
 #menu > .banner-panel {padding:0;}
 #menu > .banner-panel > .banner-scroll {flex:1 1 auto;min-height:0;margin-bottom:calc(var(--hem) + 8px);}
+/* the overflow pill stands 16-40px up, above the hem's notches; a short (24px) landscape hem would leave the list ending under it */
+#menu > .banner-panel.has-scroll-cue > .banner-scroll {margin-bottom:max(calc(var(--hem) + 8px), 41px);}
 #menu .command-pair .menu-command::before,#siege-blades-menu .siege-sub-command::before {display:none;}
 #siege-blades-menu .siege-sub-command {text-align:center;padding-inline:8px !important;min-width:0;}
 #siege-blades-menu .siege-sub-command span {white-space:normal;overflow-wrap:normal;text-wrap:balance;}

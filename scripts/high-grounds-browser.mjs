@@ -64,7 +64,7 @@ try{
   await until(()=>evalBrowser("document.querySelector('#loading-veil')?.classList.contains('done')"),'main menu');
   await evalBrowser("document.querySelector('#player-name').value='High Grounds Probe';document.querySelector('#breakthrough-button').click()");
   await until(()=>evalBrowser("!document.querySelector('#breakthrough-menu').classList.contains('hidden')"),'team battle menu');
-  await evalBrowser("document.querySelector('[data-arena=high-grounds]').click()");
+  await evalBrowser("document.querySelector('#breakthrough-arena [data-arena=high-grounds]').click()");
   assert.equal(await evalBrowser("document.querySelector('#breakthrough-scenario-subtitle').textContent"),'THE HIGH GROUNDS');
   await screenshot('01-map-choice');
   await evalBrowser("document.querySelector('#breakthrough-play-bots').click()");
