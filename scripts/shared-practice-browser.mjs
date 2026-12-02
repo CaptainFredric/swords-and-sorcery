@@ -54,6 +54,12 @@ async function connectBrowser(label){
  await b.send('Page.enable');await b.send('Runtime.enable');await b.send('Network.enable');
  if(process.env.CI)await b.send('Emulation.setDeviceMetricsOverride',
    {width:800,height:450,deviceScaleFactor:.5,mobile:false});
+ // CI renders in software, a low-end device: give the game its low render quality (a 1024 shadow map, fewer
+ // particles), as such a player would. At high quality the guest drew under one frame a second, acknowledged
+ // snapshots so late that the server held them back (its 0.75 s window), and saw the room in two-second jumps:
+ // the brief airborne moments this check watches for fell between them, at a different step each run.
+ if(process.env.CI)await b.send('Page.addScriptToEvaluateOnNewDocument',{source:
+   "try{if(!localStorage.getItem('ss-settings'))localStorage.setItem('ss-settings',JSON.stringify({version:1,values:{'display.quality':'low'}}));}catch(e){}"});
  await b.send('Page.navigate',{url:url+'/?debug'});
  await waitFor(()=>b.evaluate("document.querySelector('#loading-veil')?.classList.contains('done')"),'menu ready',160);
  // Input packets leave only from the game's render loop, so how often each
@@ -261,8 +267,9 @@ try{
  stage = 'host Space ascent dispatch';
  console.log('[ACCEPTANCE KEY]', new Date().toISOString(), 'host Space ascent');
  await host.send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:' ',code:'Space',windowsVirtualKeyCode:32});
- const rising=await waitFor(()=>guest.evaluate("(() => {const m=window.__ssRuntime?.latestSnapshot?.fightFlight;return m?.y>4.5&&m.rotorRPM>0&&m.flightCharge<100?{y:m.y,charge:m.flightCharge,rpm:m.rotorRPM}:null;})()"),
+ const rising=await waitFor(()=>guest.evaluate("(() => {const m=window.__ssRuntime?.latestSnapshot?.fightFlight;return m?.y>7.5&&m.rotorRPM>0&&m.flightCharge<100?{y:m.y,charge:m.flightCharge,rpm:m.rotorRPM}:null;})()"),
    'guest observes actual rotor-powered vertical flight',180);
+ // (climbed to 7.5 m, not 4.5: the dive that follows then lasts long enough for a slow observer to see it)
  await host.send('Input.dispatchKeyEvent',{type:'keyUp',key:' ',code:'Space',windowsVirtualKeyCode:32});
  await host.evaluate("if(window.__ssRuntime?.input)window.__ssRuntime.input.pitch=0;");
  // Sample on every handled snapshot as well as every drawn frame: a software
@@ -282,7 +289,7 @@ try{
  await host.send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:' ',code:'Space',windowsVirtualKeyCode:32});
  let ejectAltitude;
  try {
-  ejectAltitude=await waitFor(()=>host.evaluate("(() => {const m=window.__ssRuntime?.latestSnapshot?.fightFlight;return m?.mode==='AIRBORNE'&&m.y>4?{y:m.y,mode:m.mode}:null;})()"),
+  ejectAltitude=await waitFor(()=>host.evaluate("(() => {const m=window.__ssRuntime?.latestSnapshot?.fightFlight;return m?.mode==='AIRBORNE'&&m.y>7?{y:m.y,mode:m.mode}:null;})()"),
     'host machine airborne before ejection',120);
  } finally {
   await host.send('Input.dispatchKeyEvent',{type:'keyUp',key:' ',code:'Space',windowsVirtualKeyCode:32});
