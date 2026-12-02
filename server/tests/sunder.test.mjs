@@ -247,7 +247,7 @@ test('the ultimate is committed only after its brace: interrupted before it, the
   assert.equal(a.prowess, 0, 'spent at the commit');
 });
 
-test('prowess: earned by fighting, kept through a death, never for an ultimate\'s own damage, and none in the Practice Yard', () => {
+test('prowess: earned by fighting, kept through a death, never for an ultimate\'s own damage; the Practice Yard shows what is earned', () => {
   const { room, a, b } = duel();
   applyDamage(room, 'a', 'b', 20, 'sword', 10);
   assert.ok(Math.abs(a.prowess - 20 * PROWESS.dealt) < 1e-9, 'dealing');
@@ -268,9 +268,10 @@ test('prowess: earned by fighting, kept through a death, never for an ultimate\'
   a.prowess = 95;
   applyDamage(room, 'a', 'b', 50, 'sword', 14.5);
   assert.equal(a.prowess, PROWESS.full);
+  // the Practice Yard: its Ultimate is always ready, and the meter shows only what the trainee has really earned (PR #569)
   const practice = duel({ mode: 'PRACTICE' });
   applyDamage(practice.room, 'a', 'b', 30, 'sword', 10);
-  assert.equal(practice.a.prowess, PROWESS.full, 'Practice starts charged but earns no Prowess from damage');
+  assert.ok(Math.abs(practice.a.prowess - 30 * PROWESS.dealt) < 1e-9, 'Practice starts empty and earns real Prowess from damage');
 });
 
 test('Sundering, every strike is a slam into the ground, aimed level; an ordinary chop never ruptures it', () => {

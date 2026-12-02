@@ -619,7 +619,7 @@ test('mobile focus does not invoke native pointer lock or fullscreen and ignores
   assert.ok(resets > 0, 'backgrounding the page must clear touch input');
 });
 
-test('mounted X triggers exactly one Finger Flick and never ballista focus or piston fire',()=>{
+test('mounted X triggers Finger Flick on Ram, Bolt on Flight, Technique on foot, and Deploy/Retract on Ballista',()=>{
  const {input,down,up}=setup(),sent=[];
  input.socket.send=message=>sent.push(message);
  input.mountedRam=true;input.enabled=true;
@@ -627,9 +627,16 @@ test('mounted X triggers exactly one Finger Flick and never ballista focus or pi
  assert.deepEqual(sent,[{type:'ramFlick'}]);
  down('KeyX');up('KeyX');
  assert.deepEqual(sent,[{type:'ramFlick'},{type:'ramFlick'}],'each deliberate key press requests one flick; the server owns cooldown');
- input.mountedRam=false;input.mountedBallista=true;
+ input.mountedRam=false;input.mountedFlight=true;
  down('KeyX');up('KeyX');
- assert.deepEqual(sent.at(-1),{type:'bibyeWeaponFocus'},'ballista retains its own X action');
+ assert.deepEqual(sent.slice(-2),[{type:'fightFlightFire',down:true},{type:'fightFlightFire',down:false}],'flight retains held X repeater fire');
+ down('KeyB');up('KeyB');
+ assert.deepEqual(sent.at(-1),{type:'siegeSkill',yaw:input.yaw,pitch:input.pitch},'flight KeyB shortcut still activates Fire Away / mounted Skill');
+ input.mountedFlight=false;input.mountedBallista=true;
+ down('KeyX');up('KeyX');
+ assert.deepEqual(sent.at(-1),{type:'bibyeToggleDeploy'},'ballista KeyX cleanly routes to Deploy / Retract');
+ down('KeyB');up('KeyB');
+ assert.deepEqual(sent.at(-1),{type:'bibyeWeaponFocus'},'ballista KeyB cleanly routes to weapon focus');
  input.dispose();
 });
 
@@ -721,10 +728,11 @@ test('Flight repeater uses LMB (Mouse0) and RMB (Mouse2) attacks with sword',()=
 });
 test('Flight repeater does not fire while ordinary Spellblade is unmounted and disabled',()=>{
  const {input,calls,down,up}=setup();input.socket.send=m=>calls.push(m);
+ input.socket.technique=held=>calls.push({type:'technique',held});
  input.mountedFlight=false;down('KeyX');up('KeyX');
- assert.deepEqual(calls,[{type:'bibyeWeaponFocus'}]);
+ assert.deepEqual(calls,[{type:'technique',held:true},{type:'technique',held:false}],'on foot, X is the Sword Technique');
  input.mountedFlight=true;input.enabled=false;down('Mouse0');
- assert.equal(calls.length,1);
+ assert.equal(calls.length,2);
 });
 
 
@@ -834,6 +842,19 @@ test('custom E/C hydraulic action bindings remain mounted-only and cannot dismou
   up('KeyT');up('Space');input.mountedRam=false;input.dispose();
 });
 
+test('mounted Ram Space quick-tap sends ramShunt while Space+E/C lift does not',()=>{
+  const {input,down,up}=setup(),sent=[];
+  input.socket.send=m=>sent.push(m);
+  input.mountedRam=true;input.enabled=true;
+  down('Space');up('Space');
+  assert.deepEqual(sent,[{type:'ramShunt',direction:1}],'clean Space tap triggers forward Shunt');
+  down('Space');down('KeyE');up('KeyE');up('Space');
+  assert.equal(sent.length,1,'Space used as lift modifier with E never triggers accidental Shunt');
+  down('KeyS');down('KeyG');up('KeyG');up('KeyS');
+  assert.deepEqual(sent.at(-1),{type:'ramShunt',direction:-1},'holding reverse sends reverse Shunt');
+  input.dispose();
+});
+
 
 test('Full Gale plus Full Lightning can aim directly up/down; ordinary controls retain camera comfort limits',()=>{
   const {input}=setup();
@@ -863,14 +884,39 @@ test('Lightning release sends live pointer aim atomically, not an old movement-f
   assert.equal(packets[0].cancel,false);
 });
 
-test('mounted K invokes the separate innate bow sweep without invoking the V mark-target action',()=>{
- const {input,down,up}=setup();
- const sent=[];input.socket.send=message=>sent.push(message);
- input.socket.markTarget=()=>sent.push({type:'markTarget'});
- input.enabled=true;input.mountedBallista=true;
- assert.deepEqual(input.bindings.siegeSweep,['KeyK']);
- down('KeyK');up('KeyK');
+test('mounted E makes one Sharp Turn; U remains Skill; E keeps Dash and ram hydraulic pitch elsewhere',()=>{
+ const {input,down,up,calls}=setup(),sent=[];
+ input.socket.send=message=>sent.push(message);
+ input.socket.dash=()=>calls.push(['dash']);
+ input.enabled=true;
+ assert.deepEqual(input.bindings.siegeSweep,['KeyE']);
+ assert.deepEqual(input.bindings.siegeSkill,['KeyU']);
+ input.mountedBallista=true;
+ down('KeyE');up('KeyE');
+ assert.deepEqual(sent,[{type:'bibyeSharpTurn'}],'E triggers only the innate ballista turn');
+ down('KeyU');up('KeyU');
+ assert.deepEqual(sent[1],{type:'siegeSkill'},'U still triggers the equipped mounted Skill');
+ assert.equal(calls.some(c=>c[0]==='dash'),false);
+ input.mountedBallista=false;down('KeyE');up('KeyE');
+ assert.ok(calls.some(c=>c[0]==='dash'),'E remains an on-foot Dash');
+ const count=calls.length;input.mountedRam=true;
+ down('KeyE');
+ assert.equal(input.movement().ramPitchUp,true,'E remains the ram hydraulic pitch modifier');
+ up('KeyE');
+ assert.equal(calls.length,count,'ram pitch never spends Dash');
+ input.dispose();
+});
+
+test('rebound Sharp Turn and Dash resolve without colliding, on the right machine only',()=>{
+ const {input,down,up,calls}=setup(),sent=[];
+ input.socket.send=m=>sent.push(m);input.socket.dash=()=>calls.push(['dash']);
+ input.enabled=true;
+ input.configure({bindings:{...input.bindings,dash:['KeyP'],siegeSweep:['KeyK']}});
+ input.mountedBallista=true;down('KeyK');up('KeyK');
  assert.deepEqual(sent,[{type:'bibyeSharpTurn'}]);
- input.mountedBallista=false;down('KeyK');up('KeyK');
- assert.equal(sent.length,1,'the innate button has no unmounted effect');
+ input.mountedBallista=false;down('KeyP');up('KeyP');
+ assert.ok(calls.some(x=>x[0]==='dash'),'custom dash remains authoritative off the ballista');
+ down('KeyK');up('KeyK');
+ assert.equal(sent.length,1,'unmounted sweep is inert');
+ input.dispose();
 });

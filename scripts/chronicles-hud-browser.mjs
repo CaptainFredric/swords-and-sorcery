@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { createGameServer } from '../server/src/server.mjs';
+import { AFFLICTIONS } from '../client/ui/afflictionView.mjs';
 import { launchAcceptanceChrome } from './acceptance-chrome.mjs';
 import { CdpClient } from './browser-cdp.mjs';
 
@@ -63,7 +64,7 @@ async function run(name,width,height,touch,url){
       viewHeight:panel.clientHeight,scrollHeight:panel.scrollHeight,
       touchUI:document.body.classList.contains('touch-ui')};
   });
-  assert.equal(initial.count,10,'the complete canonical affliction registry');
+  assert.equal(initial.count,Object.keys(AFFLICTIONS).length,'the complete canonical affliction registry');
   assert.ok(initial.hasIcon&&initial.hasLabels,'SVG icons with accessible names');
   assert.equal(initial.selected,0);
   assert.ok(initial.detailHidden&&!initial.controlsOpen,'no initial wall of text');
@@ -79,7 +80,9 @@ async function run(name,width,height,touch,url){
   });
   assert.equal(selected.hidden,false);
   assert.equal(selected.title,'Shocking Conduct');
-  assert.ok(selected.description.includes('melee'));
+  // the detail shows the registry's own words (rewritten in plain language, b733db35)
+  const conduct=Object.values(AFFLICTIONS).find(a=>a.name==='Shocking Conduct');
+  assert.equal(selected.description,conduct.description);
   assert.equal(selected.pressed,'true');
   await shot(name+'-selected');
   const scroll=await inspect(()=>{
@@ -120,14 +123,20 @@ async function run(name,width,height,touch,url){
     const r=root.getBoundingClientRect();
     const result={x:b.x,y:b.y,right:b.right,bottom:b.bottom,width:b.width,
       height:b.height,center:(b.left+b.right)/2,rootCenter:(r.left+r.right)/2,
-      subtitleTop:c.top,subtitleBottom:c.bottom,rootBottom:r.bottom,
+      subtitleTop:c.top,subtitleBottom:c.bottom,subtitleLeft:c.left,rootLeft:r.left,rootBottom:r.bottom,
       transformed:getComputedStyle(flash).transform};
     root.remove();
     return result;
   });
   assert.ok(notice.width>30&&notice.width<390&&notice.height<90,'notice is compact');
-  assert.ok(Math.abs(notice.center-notice.rootCenter)<6,'notification stays horizontally centered');
-  assert.ok(notice.bottom<notice.subtitleTop-4,'notice sits just above, not over, wrapped dialogue');
+  if(touch){
+    // touch feedback sits in the thumb-side lower-left margin, off the sightline and the dialogue (c4084650)
+    assert.ok(notice.x-notice.rootLeft<=24,'touch notice hugs the left margin');
+    assert.ok(notice.right<notice.subtitleLeft-4||notice.bottom<notice.subtitleTop-4,'touch notice never covers the dialogue');
+  }else{
+    assert.ok(Math.abs(notice.center-notice.rootCenter)<6,'notification stays horizontally centered');
+    assert.ok(notice.bottom<notice.subtitleTop-4,'notice sits just above, not over, wrapped dialogue');
+  }
   assert.ok(notice.y>notice.rootBottom-height*.59,'notification is in the lower portion of the viewport');
   results.push({name,caption,initial,selected,scroll,notice});
   console.log('[CHRONICLES HUD PASS]',name,JSON.stringify({icons:initial.count,scroll,notice}));

@@ -2,6 +2,8 @@
 .machine-gauge {
   position: absolute; z-index: 12; left: 50%; bottom: var(--safe-b, 0px);
   transform: translateX(-50%); width: min(410px, calc(100% - 230px));
+  /* (HUD.mjs: narrowed to the lane the ability tiles leave, or raised above them) */
+  max-width: var(--gauge-lane, none); margin-bottom: var(--gauge-lift, 0px);
   pointer-events: none; color: #f5e8c5; font-family: 'Alegreya Sans', sans-serif;
   font-variant-numeric: tabular-nums;
 }
@@ -82,12 +84,150 @@
 .drive-housing-track { height: 9px; margin-top: 4px; border: 1px solid #64553c; background: #10110e; position: relative; overflow: hidden; }
 .drive-housing-track::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 23%, #18181490 23% 25%); }
 .drive-housing-fill { width: var(--drive-pressure, 0%); height: 100%; background: linear-gradient(#f4d58b, #a98037); transition: width .12s linear; }
+.drive-housing[data-kind="dragoon"] .drive-housing-fill { background: linear-gradient(#ffb057, #d6551f); }
+.drive-housing[data-kind="dragoon"].overheated { border-color: #ef633c; box-shadow: inset 0 1px #ffb499, 0 0 10px rgba(239, 99, 60, .45); }
+.drive-housing[data-kind="dragoon"].overheated .drive-housing-fill { background: linear-gradient(#ffe08a, #e2381c); }
+.health-block.max-hp-reduced .health-value { color: #ffd4a6; }
 .hud.ram-mounted .bottom-hud { position: absolute; inset: 16px auto auto 22px; width: 250px; display: block; }
 .hud.ram-mounted .bottom-hud .health-block { width: 100%; }
 .hud.ram-mounted .guard-block { display: block !important; position: static; margin-top: 7px; width: 100%; transform: none; opacity: 1 !important; }
 .hud.ram-mounted .guard-track { height: 4px; margin-top: 2px; }
 .hud.ram-mounted .guard-block span { display: none; }
 .hud.ram-mounted .abilities { display: none; }
+.hud.dragoon-mounted.dragoon-passenger .abilities { display: flex; }
+.hud.dragoon-mounted .machine-gauge { width: min(560px, calc(100% - 40px)); }
+.machine-gauge[data-kind="dragoon"] .machine-health-assembly,
+.machine-gauge[data-kind="dragoon"] .machine-pitch,
+.machine-gauge[data-kind="dragoon"] .machine-piston,
+.machine-gauge[data-kind="dragoon"] .machine-gauge-context { display: none !important; }
+.machine-gauge[data-kind="dragoon"] { width: auto; max-width: min(720px, 95vw); background: transparent; border: none; box-shadow: none; padding: 0; }
+.dragoon-deck {
+  display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 6px;
+  padding: 4px 6px; border: 1.5px solid #927543; outline: 1px solid #1e1810;
+  background: linear-gradient(180deg, rgba(46, 40, 31, .94), rgba(20, 21, 18, .96));
+  box-shadow: inset 0 1px #cfaa5a88, 0 3px 10px #000b; pointer-events: auto;
+}
+.dragoon-deck[hidden] { display: none !important; }
+.dragoon-deck[data-role="passenger"] .dragoon-deck-actions .dragoon-act:not(.is-rite):not(.is-pax) { display: none; }
+.dragoon-deck.is-heat-danger { border-color: #ef633c; box-shadow: inset 0 1px #ffab8c88, 0 0 12px rgba(239, 99, 60, .4); }
+.dragoon-deck.is-rite-eligible { border-color: #ffd36a; box-shadow: inset 0 1px #fff1b8, 0 0 14px rgba(255, 198, 72, .45); }
+.dragoon-crew-pod { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.dragoon-crew-grid {
+  display: grid; grid-template-columns: repeat(3, 16px); grid-template-rows: 15px 15px; gap: 1.5px; align-items: center; justify-items: center;
+}
+.dragoon-seat {
+  position: relative; width: 15px; height: 15px; border-radius: 50%; border: 1px solid #6b5b41;
+  background: rgba(16, 17, 15, .85); display: flex; align-items: center; justify-content: center; opacity: .42;
+}
+.dragoon-seat[data-seat="L1"] { grid-column: 1; grid-row: 1; }
+.dragoon-seat[data-seat="R1"] { grid-column: 3; grid-row: 1; }
+.dragoon-seat[data-seat="OP"] { grid-column: 2; grid-row: 1 / span 2; width: 18px; height: 18px; border-color: #a68649; }
+.dragoon-seat[data-seat="L2"] { grid-column: 1; grid-row: 2; }
+.dragoon-seat[data-seat="R2"] { grid-column: 3; grid-row: 2; }
+.dragoon-seat[data-occupied="true"] { opacity: 1; background: rgba(45, 42, 34, .95); border-color: #d0ad62; }
+.dragoon-seat[data-self="true"] { box-shadow: 0 0 5px #ffe39588; }
+.dragoon-seat i { width: 9px; height: 9px; display: flex; color: #efe4c8; }
+.dragoon-seat i svg { width: 100%; height: 100%; stroke: currentColor; fill: none; stroke-width: 1.9; }
+.dragoon-seat b { position: absolute; font: 900 6px/1 'Alegreya Sans', sans-serif; color: #a7997a; }
+.dragoon-seat[data-occupied="true"] b { display: none; }
+.dragoon-seat.is-heat-trauma { border-color: #ff6234; background: rgba(105, 28, 16, .9); }
+.dragoon-seat.is-chivalry .dragoon-inf-ring .ring-bg { stroke: #d7ab46; opacity: .7; }
+.dragoon-seat.is-committed { border-color: #ffd86f; box-shadow: 0 0 6px #ffb93c; }
+.dragoon-inf-ring { position: absolute; inset: -2px; width: calc(100% + 4px); height: calc(100% + 4px); pointer-events: none; transform: rotate(-90deg); }
+.dragoon-inf-ring circle { fill: none; stroke-width: 2; }
+.dragoon-inf-ring .ring-bg { stroke: transparent; }
+.dragoon-inf-ring .ring-arc { stroke: transparent; stroke-dasharray: 63; stroke-dashoffset: 63; }
+.dragoon-seat[data-element="fire"] i { color: #ff9c63; }
+.dragoon-seat[data-element="frost"] i { color: #9ce2ff; }
+.dragoon-seat[data-element="gale"] i { color: #a8f5be; }
+.dragoon-seat[data-element="lightning"] i { color: #ffe785; }
+.dragoon-seat[data-element="steel"] i { color: #cfdbe6; }
+.dragoon-inf-strip { display: flex; gap: 2px; min-height: 11px; }
+.dragoon-inf-pip {
+  position: relative; width: 11px; height: 11px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  border: 1px solid rgba(255,255,255,.35); background: rgba(18, 18, 16, .85);
+}
+.dragoon-inf-pip svg { width: 7px; height: 7px; stroke: currentColor; fill: none; stroke-width: 2; }
+.dragoon-inf-pip.tier-1 { border-style: dashed; }
+.dragoon-inf-pip.tier-2 { border-width: 1.5px; box-shadow: 0 0 4px currentColor; }
+.dragoon-inf-pip.el-fire { color: #ff8e4f; } .dragoon-inf-pip.el-frost { color: #8ad8ff; } .dragoon-inf-pip.el-gale { color: #9cf2b2; } .dragoon-inf-pip.el-lightning { color: #ffe370; } .dragoon-inf-pip.el-steel { color: #d5e0ea; }
+.dragoon-bars { display: grid; gap: 2px; min-width: 124px; }
+.dragoon-bar-head { display: flex; justify-content: space-between; font: 900 8px/1 'Alegreya Sans', sans-serif; letter-spacing: .06em; color: #e2cfa1; }
+.dragoon-track { position: relative; height: 6px; margin-top: 1px; background: #12110d; border: 1px solid #59472b; overflow: hidden; }
+.dragoon-fill.is-hull { height: 100%; background: linear-gradient(#f7db70, #b18423); transition: width .12s linear; }
+.dragoon-fill.is-fuel { height: 100%; background: linear-gradient(#94c8e6, #3d7aa3); transition: width .1s linear; }
+.dragoon-fuel-disabled {
+  position: absolute; top: 0; right: 0; bottom: 0;
+  background: repeating-linear-gradient(135deg, rgba(168, 72, 46, .55) 0 4px, rgba(44, 22, 18, .78) 4px 8px);
+  border-left: 1px solid #d46b48;
+}
+.dragoon-heat-overzone { position: absolute; top: 0; right: 0; bottom: 0; background: rgba(120, 32, 18, .35); border-left: 1px solid #b55436; }
+.dragoon-fill.is-heat { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, #e09a43, #e65922); transition: width .1s linear; }
+.dragoon-fill.is-heat-over { position: absolute; left: 64%; top: 0; bottom: 0; background: linear-gradient(90deg, #ff7a33, #ff2e18); box-shadow: 0 0 6px #ff3e1c; transition: width .1s linear; }
+.dragoon-heat-danger-tick { position: absolute; top: 0; bottom: 0; width: 2px; background: #ffd47a; opacity: .85; }
+.dragoon-deck-actions { display: flex; gap: 3px; align-items: center; }
+.dragoon-act {
+  position: relative; min-width: 30px; width: 30px; height: 31px; border: 1px solid #7f6841; background: rgba(20, 19, 15, .92);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; overflow: hidden;
+}
+.dragoon-act.is-skill { width: auto; min-width: 34px; padding-inline: 3px; }
+.dragoon-act::before {
+  content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 100%; background: rgba(255, 166, 48, .34);
+  transform-origin: bottom; transform: scaleY(var(--charge, 0)); pointer-events: none; z-index: 0;
+}
+.dragoon-act::after {
+  content: ''; position: absolute; inset: 0; background: rgba(8, 8, 8, .72); transform-origin: bottom;
+  transform: scaleY(var(--cd, 0)); pointer-events: none;
+}
+.dragoon-act em { width: 13px; height: 13px; display: flex; color: #e8d39f; z-index: 1; }
+.dragoon-act em svg { width: 100%; height: 100%; stroke: currentColor; fill: none; stroke-width: 1.8; }
+.dragoon-act b { position: absolute; top: 1px; left: 2px; font: 900 6px/1 'Alegreya Sans', sans-serif; color: #c7b488; z-index: 1; }
+.dragoon-act small { font: 800 6.5px/1 'Alegreya Sans', sans-serif; color: #dfd4b8; z-index: 1; letter-spacing: .02em; }
+.dragoon-act.is-active { border-color: #ffd368; box-shadow: inset 0 0 6px rgba(255, 194, 72, .45); }
+.dragoon-act.is-charging { border-color: #ffae42; box-shadow: 0 0 8px rgba(255, 150, 46, .55); }
+.dragoon-act.is-extinguished { border-color: #6b7d8c; background: rgba(24, 30, 36, .92); }
+.dragoon-act.is-rite.is-active { border-color: #ff9c42; box-shadow: 0 0 8px rgba(255, 132, 46, .65); }
+.dragoon-act.is-unready { opacity: .44; filter: saturate(.65); border-color: #554832; }
+.touch-ui .machine-gauge[data-kind="dragoon"] .machine-health-assembly,
+.machine-gauge[data-kind="dragoon"] .machine-pitch,
+.machine-gauge[data-kind="dragoon"] .machine-piston,
+.machine-gauge[data-kind="dragoon"] .machine-gauge-context { display: none !important; }
+.machine-gauge[data-kind="dragoon"] { width: auto; max-width: min(560px, 90vw); background: transparent; border: none; box-shadow: none; padding: 0; }
+.dragoon-deck { gap: 5px; padding: 3px 6px; }
+.dragoon-comp-strip { display: flex; align-items: center; gap: 6px; margin-top: 1px; font: 900 7px/1 'Alegreya Sans', sans-serif; letter-spacing: .04em; color: #c7b892; }
+.dg-comp-grp { display: inline-flex; align-items: center; gap: 2px; }
+.dg-comp-bar { width: 10px; height: 4px; border-radius: 1px; background: #8ac979; border: 1px solid #2b3524; }
+.dg-wheel-dots { display: inline-flex; gap: 1.5px; }
+.dg-comp-dot { width: 4px; height: 4px; border-radius: 1px; background: #8ac979; border: .5px solid #232a1f; }
+.dg-comp-bar.st-damaged, .dg-comp-dot.st-damaged { background: #e8b84f; border-color: #4f3d16; }
+.dg-comp-bar.st-critical, .dg-comp-dot.st-critical { background: #ef6d38; border-color: #541d0f; }
+.dg-comp-bar.st-destroyed, .dg-comp-dot.st-destroyed { background: #3b2622; border-color: #8f473c; opacity: .7; }
+/* Mobile reduced instrumentation: strictly 230-250px wide x 50-60px tall in bottom-center lane, no action dock */
+.touch-ui .hud.dragoon-mounted .abilities { display: none !important; }
+.touch-ui .dragoon-deck-actions { display: none !important; }
+.touch-ui .hud.dragoon-mounted .machine-gauge {
+  width: clamp(224px, 38cqw, 248px); max-width: calc(100% - 208px);
+  left: 50%; right: auto; transform: translateX(-50%); bottom: var(--safe-b, 0px);
+}
+.touch-ui .hud.dragoon-mounted .dragoon-deck {
+  grid-template-columns: auto 1fr; gap: 4px; padding: 3px 5px;
+}
+.touch-ui .hud.dragoon-mounted .dragoon-crew-pod { gap: 1px; }
+.touch-ui .hud.dragoon-mounted .dragoon-crew-grid {
+  grid-template-columns: repeat(3, 13px); grid-template-rows: 13px 13px; gap: 1px;
+}
+.touch-ui .hud.dragoon-mounted .dragoon-seat { width: 12px; height: 12px; }
+.touch-ui .hud.dragoon-mounted .dragoon-seat[data-seat="OP"] { width: 14px; height: 14px; }
+.touch-ui .hud.dragoon-mounted .dragoon-seat i { width: 7px; height: 7px; }
+.touch-ui .hud.dragoon-mounted .dragoon-inf-strip { gap: 1.5px; min-height: 9px; }
+.touch-ui .hud.dragoon-mounted .dragoon-inf-pip { width: 9px; height: 9px; }
+.touch-ui .hud.dragoon-mounted .dragoon-inf-pip svg { width: 6px; height: 6px; }
+.touch-ui .hud.dragoon-mounted .dragoon-bars { min-width: 0; gap: 1px; }
+.touch-ui .hud.dragoon-mounted .dragoon-bar-head { font-size: 7px; line-height: 1; }
+.touch-ui .hud.dragoon-mounted .dragoon-track { height: 4px; margin-top: 0; }
+.touch-ui .hud.dragoon-mounted .dragoon-comp-strip { gap: 4px; font-size: 6px; margin-top: 0; }
+.touch-ui .hud.dragoon-mounted .dg-comp-bar { width: 8px; height: 3.5px; }
+.touch-ui .hud.dragoon-mounted .dg-comp-dot { width: 3.5px; height: 3.5px; }
 .hud.ram-mounted .ballista-hud { display: none; }
 .hud.flight-mounted .flight-metric.hull { display: none; }
 @container app (max-width: 780px) {
@@ -179,3 +319,156 @@
  .touch-ui .uprooted-outriggers-indicator strong{font-size:9px;}
  .touch-ui .uprooted-outriggers-indicator span{font-size:8px;}
 }
+
+/* Fight-and-Flight: independent destructible Steel side cages, each formed
+   by three faceted plates. Hull remains centered, rotor is a small submeter.
+   The caption lane automatically follows the gauge's measured height. */
+.flight-brace-widget {display:none;position:relative;flex:0 0 65px;min-width:0;
+  padding:2px 3px 5px;box-sizing:border-box;text-align:center;
+  background:linear-gradient(145deg,#454f52,#20292c);
+  border:1px solid #8f9b9e;box-shadow:inset 0 1px #e0eceb65,0 2px 7px #0009;
+  --brace-steel:0;}
+.machine-gauge[data-kind="flight"] .flight-brace-widget {display:block;}
+.machine-gauge[data-kind="flight"] .machine-component {display:none;}
+
+/* Bi-Bye-llista's ten real weak points in a compact top-down machine schematic
+   right beside the chassis meter (~48% shorter vertically than stacked rows). */
+.bibye-parts {display:none;}
+.machine-gauge[data-kind="ballista"] .bibye-parts:not([hidden]) {
+  display:flex;align-items:center;justify-content:center;flex:0 0 68px;
+  margin-left:-1px;padding:2px 4px;background:linear-gradient(#2c2a21,#161815);
+  border:2px solid #8b7353;outline:1px solid #29231a;box-shadow:inset 0 1px #cfaa5a44,0 3px 9px #0008;
+  pointer-events:auto;
+}
+.bibye-schematic-svg {display:block;width:58px;height:36px;overflow:visible;}
+.bibye-schem-bow {fill:none;stroke:#9e885c;stroke-width:1.6;stroke-linecap:round;}
+.bibye-schem-hull {fill:#29251e;stroke:#7c6946;stroke-width:1.2;}
+.bibye-schem-rail {stroke:#b59b65;stroke-width:1.4;stroke-linecap:round;}
+.bibye-part rect {fill:#7dbcae;stroke:#bfe8dc;stroke-width:.9;transition:fill .15s,stroke .15s,opacity .15s,transform .22s ease;}
+.bibye-part-stab {transform-origin:var(--ax,17px) var(--ay,10px);transition:transform .24s ease;}
+.bibye-schematic[data-mode="MOBILE"] .bibye-part-stab[data-part-id$="_FL"],
+.bibye-schematic[data-mode="RETRACTING"] .bibye-part-stab[data-part-id$="_FL"] {transform:rotate(58deg);opacity:.62;}
+.bibye-schematic[data-mode="MOBILE"] .bibye-part-stab[data-part-id$="_FR"],
+.bibye-schematic[data-mode="RETRACTING"] .bibye-part-stab[data-part-id$="_FR"] {transform:rotate(-58deg);opacity:.62;}
+.bibye-schematic[data-mode="MOBILE"] .bibye-part-stab[data-part-id$="_RL"],
+.bibye-schematic[data-mode="RETRACTING"] .bibye-part-stab[data-part-id$="_RL"] {transform:rotate(-58deg);opacity:.62;}
+.bibye-schematic[data-mode="MOBILE"] .bibye-part-stab[data-part-id$="_RR"],
+.bibye-schematic[data-mode="RETRACTING"] .bibye-part-stab[data-part-id$="_RR"] {transform:rotate(58deg);opacity:.62;}
+.bibye-part[data-part-state="damaged"] rect {fill:#dfb45f;stroke:#f5d896;}
+.bibye-part[data-part-state="critical"] rect {fill:#e87b3c;stroke:#ffb478;}
+.bibye-part[data-part-state="destroyed"] rect {fill:#34221d;stroke:#8a4f43;stroke-dasharray:2 1.2;opacity:.7;}
+.bibye-part.part-hit rect {fill:#ffe4b0;stroke:#fff;filter:drop-shadow(0 0 3px #ff9a4a);}
+
+/* Compact lower-right desktop keycap/instrument cluster beside Skill + Sharp Turn */
+.ballista-desktop-instruments {
+  display:none;align-items:stretch;gap:5px;flex-wrap:wrap;justify-content:flex-end;
+  max-width:290px;pointer-events:none;
+}
+.ballista-mounted:not(.flight-mounted) .ballista-desktop-instruments:not([hidden]) {display:flex;}
+.touch-ui .ballista-desktop-instruments {display:none !important;}
+.bi-inst-chip {
+  position:relative;display:flex;align-items:center;gap:5px;overflow:hidden;
+  min-height:27px;padding:3px 7px;border:1px solid #585648;
+  background:rgba(21,22,18,.88);font-family:'Alegreya Sans',sans-serif;
+}
+.bi-inst-chip b {
+  display:grid;place-items:center;min-width:18px;padding:1px 4px;border:1px solid #8a734a;
+  background:#151611;color:#f1cf88;font-size:9px;font-weight:900;letter-spacing:.04em;
+}
+.bi-inst-chip span {color:#dfd7c6;font-size:9px;font-weight:800;letter-spacing:.07em;white-space:nowrap;}
+.bi-inst-chip i[data-bi-cd] {
+  position:absolute;inset:0;background:rgba(10,11,8,.55);pointer-events:none;
+  transform:translateY(calc((1 - var(--cd,0)) * 100%));
+}
+.bi-inst-chip.is-disabled {opacity:.5;}
+.bi-inst-chip[data-state="busy"] {border-color:#e8c579;box-shadow:0 0 8px #e8c57933;}
+@container app (max-width:540px) {
+  .machine-gauge[data-kind="ballista"] .bibye-parts:not([hidden]) {flex-basis:54px;padding:1px 3px;}
+  .bibye-schematic-svg {width:46px;height:28px;}
+}
+@media(prefers-reduced-motion:reduce){
+  .bibye-part rect,.bibye-part-stab {transition:none;}
+}
+
+.machine-gauge[data-kind="flight"] .machine-health-main {padding:4px 6px 5px;}
+.flight-brace-arch {width:100%;max-height:35px;display:block;overflow:visible;
+  filter:drop-shadow(0 0 calc(6px * var(--brace-steel)) #edf3e2);}
+.flight-brace-panel {fill:#737d81;stroke:#b9c5c7;stroke-width:1.3;stroke-linejoin:bevel;}
+.flight-brace-cap {fill:#a1aaad;}
+.flight-brace-ridge {fill:none;stroke:#e3e8e1;stroke-width:1.4;opacity:.9;}
+.flight-brace-reading {display:flex;flex-direction:column;gap:1px;
+  color:#dce5e5;font:800 8px/1 'Alegreya Sans',sans-serif;}
+.flight-brace-reading b {color:#f2f4e9;font-variant-numeric:tabular-nums;}
+.flight-brace-track {height:4px;background:#111718;border:1px solid #768084;margin-top:3px;overflow:hidden;}
+.flight-brace-track i {display:block;width:100%;height:100%;
+  background:linear-gradient(#dee6e5,#657981);transition:width .14s linear;}
+.flight-brace-widget[data-state="destroyed"] {opacity:.65;border-color:#715c56;background:#252728;}
+.flight-brace-widget[data-state="destroyed"] .flight-brace-panel {fill:#574945;stroke:#9e7161;}
+.flight-brace-widget[data-state="destroyed"] .flight-brace-ridge {stroke:#bd8070;}
+.flight-brace-widget[data-state="destroyed"] .flight-brace-track i {background:#ae6358;}
+.flight-brace-widget:not([data-state="destroyed"]) .flight-brace-panel {
+  stroke:color-mix(in srgb,#e7ede9 calc(var(--brace-steel) * 100%),#9aa9ae);}
+/* Rotor is a destructible metal assembly, NOT the thin cyan stamina meter.
+   A faceted, taller steel instrument remains legible beside the side braces. */
+.flight-rotor-mini {display:none;margin-top:5px;color:#d2d7d5;
+  font:900 8px/1 'Alegreya Sans',sans-serif;letter-spacing:.055em;}
+.machine-gauge[data-kind="flight"] .flight-rotor-mini {display:flex;align-items:center;gap:6px;}
+.flight-rotor-mini span {flex:none;white-space:nowrap;text-shadow:0 1px 1px #0b1011;}
+.flight-rotor-mini output {color:#edf0eb;font-variant-numeric:tabular-nums;}
+.flight-rotor-track {position:relative;flex:1;box-sizing:border-box;min-width:0;height:9px;
+  border:1px solid #929c9e;background:linear-gradient(180deg,#161c1e,#283135 45%,#14191b);
+  box-shadow:inset 0 1px 2px #030607,0 1px 0 #e2e8e453;overflow:hidden;}
+.flight-rotor-track::after {content:'';position:absolute;inset:0;pointer-events:none;
+  background:repeating-linear-gradient(105deg,transparent 0 12px,#10191b24 12px 14px);
+  box-shadow:inset 0 1px 0 #f7fcf263,inset 0 -1px 0 #101719b3;}
+.flight-rotor-track i {display:block;width:100%;height:100%;
+  background:linear-gradient(180deg,#edf1ea 0%,#abb5b6 24%,#6d7b81 49%,#c5cecb 70%,#657278 100%);
+  box-shadow:inset 0 1px #ffffffb0,inset 0 -1px #29383b;
+  transition:width .14s linear;}
+.machine-gauge[data-kind="flight"][data-component-state="destroyed"] .flight-rotor-track {
+  border-color:#775d57;box-shadow:inset 0 1px 2px #080909;}
+.machine-gauge[data-kind="flight"][data-component-state="destroyed"] .flight-rotor-track i {
+  background:linear-gradient(#9b7771,#514947);}
+@container app (max-width:780px) {
+  .machine-gauge[data-kind="flight"] .flight-brace-widget {flex-basis:49px;padding:1px 2px 3px;}
+  .flight-brace-arch {max-height:24px;}
+  .flight-brace-reading {font-size:7px;}
+  .flight-rotor-mini {font-size:7px;gap:3px;}
+  .flight-rotor-track {height:8px;}
+}
+@container app (max-width:540px) {
+  .machine-gauge[data-kind="flight"] .flight-brace-widget {flex-basis:40px;}
+  .flight-brace-arch {max-height:21px;}
+  .flight-brace-reading {font-size:6px;}
+  .flight-brace-track {height:3px;margin-top:1px;}
+  .flight-rotor-track {height:7px;}
+}
+@media(prefers-reduced-motion:reduce) {
+ .flight-brace-track i,.flight-rotor-track i {transition:none;}
+}
+
+/* Shift the complete three-part Flight instrument just clear of the
+   movable left stick and altitude rail; the measured caption lane follows. */
+.touch-ui .machine-gauge[data-kind="flight"] {
+  left:calc(50% + clamp(16px,2cqw,28px));
+}
+
+/* A phone on its side is wide but short: 390 px tall, the desktop-width gauge took a fifth of the height in the middle
+   of the view. Same instruments, same readings, drawn at the compact size the narrow layouts already use. */
+@media (max-height: 480px) {
+  .machine-gauge { width: min(300px, 40%); }
+  .machine-health-main { padding: 3px 6px 4px; }
+  .machine-health-head b { font-size: 8px; letter-spacing: .03em; }
+  .machine-health-head output { font-size: 9px; }
+  .machine-health-track { height: 8px; margin-top: 3px; }
+  .machine-component { flex-basis: 84px; padding: 3px 4px 4px; }
+  .machine-gauge[data-kind="flight"] .flight-brace-widget { flex-basis: 42px; padding: 1px 2px 3px; }
+  .flight-brace-arch { max-height: 20px; }
+  .flight-brace-reading { font-size: 6px; }
+  .flight-brace-track { height: 3px; margin-top: 1px; }
+  .flight-rotor-mini { font-size: 7px; gap: 3px; margin-top: 3px; }
+  .flight-rotor-track { height: 6px; }
+  .machine-gauge[data-kind="ballista"] .bibye-parts:not([hidden]) {flex-basis:50px;padding:1px 2px;}
+  .bibye-schematic-svg {width:42px;height:26px;}
+}
+.ballista-mounted:not(.flight-mounted) .abilities { align-items:flex-end; gap:7px; }

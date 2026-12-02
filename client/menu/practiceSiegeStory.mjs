@@ -1,17 +1,18 @@
 import { siegeArmoryView } from './siegeArmoryView.mjs';
 
-// Practice does not have its own competing version of the three machines'
-// stories. It borrows the authors' actual Armory lore and one-line subtitles.
+// Practice borrows the Armory's authored stories and one-line subtitles.
 const ids=Object.freeze({
  'bi-bye-llista':'biBye',
  'so-fist-ication':'soFist',
  'fight-and-flight':'fightFlight',
+ 'drag-oon':'dragOon',
 });
-const armory=Object.freeze(Object.fromEntries(siegeArmoryView().map(m=>[m.id,m])));
+const armory=Object.freeze(Object.fromEntries(siegeArmoryView(undefined,{experimental:true}).map(m=>[m.id,m])));
 const classification=Object.freeze({
  'bi-bye-llista':'TWIN-BOLT SIEGE ARTILLERY',
  'so-fist-ication':'MECHANICAL BATTERING RAM',
  'fight-and-flight':'AERIAL SIEGE APPARATUS',
+ 'drag-oon':'EXPERIMENTAL INCENDIARY PROTOTYPE',
 });
 
 export function practiceSiegeCopy(machine){

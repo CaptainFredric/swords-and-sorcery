@@ -2,12 +2,20 @@ import * as THREE from 'three';
 import {FlightRiderPose} from './FlightRiderPose.mjs';
 import {RamOperatorPose} from './RamOperatorPose.mjs';
 import { BiByeOperatorPose } from './BiByeOperatorPose.mjs';
+import { DragOonOccupantPose } from './DragOonOccupantPose.mjs';
 import { SpellbladeComposition } from './spellbladeComposition.mjs';
 import { BODY_GROUND_CLEARANCE, bodyGroundLift, bootSide, soleContactOffset } from './spellbladeContact.mjs';
 import { COPS, COP_SHARE, pauldronFollow } from './pauldronFollow.mjs';
 import { MountedSwordArm } from './mountedSwordArm.mjs';
 import { GESTURE_ARMS, PALM_REACH } from './spellbladeGestures.mjs';
 import { solveArm } from './swordArmIK.mjs';
+import { WRIST_RATE, WRIST_SHARE, WRIST_TWIST_ARMS, forearmRoll, spreadWristRoll, wristRoll } from './wristTwist.mjs';
+import { alignRiposteBraceBlade } from './riposteBracePresentation.mjs';
+
+// a Sword Technique's clips (third person); how long the pose it is entered from takes to die away (a Whirl's spin
+// carries the sword round at once, so it is let into it a little longer; scripts/sword-loop-audit.mjs emulates both)
+const TECHNIQUE_CLIP = /^Technique_/;
+const TECHNIQUE_ENTRY_SEC = 0.14, WHIRL_ENTRY_SEC = 0.2;
 import { SPELL_HAND } from './spellHand.mjs';
 import { SpellbladeClothRig } from './SpellbladeClothRig.mjs';
 import { ClothGridRig, hasClothGrids } from './ClothGridRig.mjs';
@@ -56,6 +64,37 @@ const _bq = new THREE.Quaternion();
 // a hammer fist on a casing: the wrist's first goal this far above the surface (metres; about how far the gauntlet
 // reaches below its wrist, aimed down and forward); the fist's own lowest plate then sets it exactly (#fistLowest)
 const STRIKE_HEEL = 0.185;
+// the sword arm's elbow (#tuckSwordElbow): the most it may point away from `pole` (root space: back, a little down and
+// out; the model faces -z), fading out as the wrist rises from fade[0] to fade[1] metres relative to the shoulder.
+// Only while a gait clip has the sword arm, coming in and going out with it over `ease` seconds. Every edge is a fade,
+// never a cut-off (a cut-off is a jump in a frame): the elbow's offset from the shoulder-wrist line over `offset`
+// metres, the draw-in as the elbow drops below the shoulder over `drop`, the roll's clamp let go as the elbow comes
+// round to point away from the pole over `release` radians (where its side would flip); and its turns changing no faster
+// than `rate` radians a second
+export const ELBOW_TUCK = Object.freeze({
+  pole: Object.freeze([0.2, -0.25, 0.95]), limit: (25 * Math.PI) / 180, fade: Object.freeze([-0.3, -0.1]), maxOut: 0.17,
+  ease: 0.15, rate: (240 * Math.PI) / 180, offset: Object.freeze([0.03, 0.06]), drop: Object.freeze([0.05, 0.12]), release: Object.freeze([(150 * Math.PI) / 180, Math.PI]),
+});
+const smooth01 = (x) => { const t = Math.max(0, Math.min(1, x)); return t * t * (3 - 2 * t); };
+// the magic hand through a cast's release (openCastPalm): its palm toward `palm` (root space: forward, a little out to
+// his left and up), its fingers as near `fingers` as that allows, weighted over the Cast clip's phase: in from
+// ramp[0] to ramp[1], held to ramp[2], out by ramp[3]; the weight changing no faster than `rate` a second.
+// (The turn is some 120 degrees off the clip's own hand: put on over 0.3 to 0.45 and off over 0.72 to 0.88, five
+// frames each way at a 0.3 s gather, the hand whipped round at 50 to 65 degrees a frame and stopped dead; 2026-11-30.
+// So it comes in over the gather's quiet end and goes out over the whole recovery. A spell with no gather starts the
+// clip at its release, already inside the hold: `rate` eases that in rather than snap it in a frame.)
+export const CAST_PALM = Object.freeze({ palm: Object.freeze([-0.2, 0.08, -1]), fingers: Object.freeze([0.1, 1, 0.1]), ramp: Object.freeze([0.1, 0.5, 0.7, 1]), rate: 8 });
+function castPhaseOf(plan, duration) {
+  const layer = plan?.layers?.sorcery ?? plan;
+  if (layer?.clip !== 'Cast') return NaN;
+  const t = Number(layer.time);
+  if (!Number.isFinite(t)) return NaN;
+  return layer.normalized ? t : duration > 0 ? t / duration : NaN;
+}
+const sub3 = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const norm3 = (a) => { const l = Math.hypot(...a) || 1; return a.map((x) => x / l); };
 
 function clampActionTime(action, time, loop) {
   const duration = Math.max(0.0001, action.getClip().duration || 0.0001);
@@ -64,8 +103,12 @@ function clampActionTime(action, time, loop) {
 }
 
 export class SpellbladeAnimator {
-  constructor(root, clips = [], onPose = null, { cloth = false } = {}) {
+  constructor(root, clips = [], onPose = null, { cloth = false, wristTwist = false, elbowTuck = false } = {}) {
     this.onPose = onPose;
+    this.elbowTuck = elbowTuck;
+    // (the tuck's hand-overs, #easeTuck: whether a gait has the sword arm, the turns held from the last change dying
+    // away (out) and the tuck coming in (into), and this frame's own)
+    this.tuck = { gait: false, out: 0, into: 0, step: 0, held: { draw: 0, roll: 0 }, fresh: { draw: 0, roll: 0 } };
     this.root = root;
     this.mixer = new THREE.AnimationMixer(root);
     // (a model with cloth grids gets cloth; one with the older two-bone chains, their springs)
@@ -90,6 +133,16 @@ export class SpellbladeAnimator {
       const plate = this.bones.get(`pauldron${side}`);
       const arm = this.bones.get(`upper_arm${side}`);
       if (plate && arm) this.pauldrons.push({ plate, arm, rest: plate.quaternion.clone() });
+    }
+    // the hands' roll carried partly by the forearms (wristTwist.mjs), each from its bind turn read as the model loads
+    this.wristTwist = [];
+    if (wristTwist) {
+      for (const { forearm, hand } of WRIST_TWIST_ARMS) {
+        const f = this.bones.get(forearm), h = this.bones.get(hand);
+        if (f && h && h.parent === f && h.position.lengthSq() > 1e-8) {
+          this.wristTwist.push({ forearm: f, hand: h, forearmRest: f.quaternion.toArray(), handRest: h.quaternion.toArray(), axis: h.position.clone().normalize().toArray(), lastRoll: null });
+        }
+      }
     }
     // and each joint's cop, half way with its limb (a model without them has none)
     for (const [cop, limb] of COPS) {
@@ -203,7 +256,7 @@ export class SpellbladeAnimator {
     const layer = this.character;
     const gestures = (layer?.gestures ?? []).filter((g) => g && g.weight > 1e-3);
     const turns = layer?.turns ?? [];
-    if (!turns.length && !gestures.length) return;
+    if (!turns.length && !gestures.length) return false;
     this.root.updateMatrixWorld(true);
     _rootInv.copy(this.root.matrixWorld).invert();
     this.root.getWorldQuaternion(_rootQuatInv).invert();
@@ -263,7 +316,9 @@ export class SpellbladeAnimator {
         }
       }
     }
-    this.#followPauldrons();
+    // (the pauldrons, cops and wrists follow once a frame, after everything that turns the arms: the caller's own
+    // #followPauldrons; the wrists' sharing is not one to run twice)
+    return true;
   }
 
   // the lowest point of a fist (root space y), from its gauntlet's own surface: the hand's and fingers' plates, and the
@@ -374,12 +429,238 @@ export class SpellbladeAnimator {
     }
   }
 
-  #followPauldrons() {
+  // arms: on foot, the sword arm's tuck and the cast's palm too (a machine's or a seat's pose has its own arms: the
+  // tuck moved DRAG-OON's seated sword hand 26 cm from the pose fitted to its hull)
+  #followPauldrons({ arms = false } = {}) {
+    if (arms && this.elbowTuck) {
+      // (the tuck and the palm read where the bones are now: without this, on a frame with no procedural or character
+      // work they read the last frame's finished pose, find the arm already tucked, and leave it, so the sword arm
+      // flickered in and out on alternate frames through every gait)
+      this.root.updateMatrixWorld(true);
+      _rootInv.copy(this.root.matrixWorld).invert();
+      this.root.getWorldQuaternion(_rootQuatInv).invert();
+    }
+    if (arms) {
+      this.tuckSwordElbow();
+      this.openCastPalm();
+    }
+    this.#spreadWristTwist();
     for (const { plate, arm, rest, share = pauldronFollow } of this.pauldrons) {
       // (they share a rest: how far the arm has turned from it)
       const turn = THREE.MathUtils.radToDeg(2 * Math.acos(Math.min(1, Math.abs(rest.dot(arm.quaternion)))));
-      plate.quaternion.copy(rest).slerp(arm.quaternion, share(turn));
+      if (plate.name === 'elbow.R' || plate.name === 'elbow.L') {
+        // Split relative forearm rotation into bend (swing) and axial roll (twist around local +Y).
+        // Share bend at COP_SHARE (50%) while keeping 100% of axial twist so the elbow cop never tears off sideways.
+        const rel = rest.clone().invert().multiply(arm.quaternion);
+        const twist = new THREE.Quaternion(0, rel.y, 0, rel.w);
+        if (twist.lengthSq() > 1e-8) twist.normalize(); else twist.identity();
+        const swing = rel.clone().multiply(twist.clone().invert());
+        const halfSwing = new THREE.Quaternion().slerp(swing, share(turn));
+        plate.quaternion.copy(rest).multiply(halfSwing).multiply(twist);
+      } else {
+        plate.quaternion.copy(rest).slerp(arm.quaternion, share(turn));
+      }
       plate.position.copy(arm.position);
+    }
+  }
+
+  // The sword arm's elbow kept from jutting out: in the gaits (Walk, Run, Sprint) the clips carry the sword low at the
+  // side with the elbow pointing straight out from the body, a wing beside the steady magic arm (playtest). The arm is
+  // turned about its own shoulder-to-wrist line until the elbow points no further than ELBOW_TUCK.limit from back and
+  // down, as it does at rest, and the hand turned back by as much: the wrist, the grip and the sword do not move at
+  // all, only the elbow. Only while a gait has the sword arm (this.tuck), and faded out as the hand rises toward the
+  // shoulder. Eased and limited in speed from frame to frame, so it runs once a frame (the last #followPauldrons).
+  tuckSwordElbow() {
+    if (!this.elbowTuck) return;
+    const { held, out, into, gait, step } = this.tuck;
+    const api = this.boneApi;
+    const along = () => norm3(sub3(api.position('hand.R'), api.position('upper_arm.R')));
+    const turn = (axis, angle) => {
+      if (Math.abs(angle) < 1e-5) return;
+      api.rotate('upper_arm.R', axis, angle);
+      api.rotate('hand.R', axis, -angle);
+    };
+    // what an earlier hand-over left (the turns on screen when the arm changed hands), dying away as it was: not solved
+    // again against an arm in the middle of a cut (where the clamps' corners kicked the swing)
+    const fade = smooth01(out);
+    if (fade > 0) {
+      turn([0, 0, 1], held.draw * fade);
+      if (Math.abs(held.roll) > 1e-5) turn(along(), held.roll * fade);
+    }
+    // and while a gait has the arm, the tuck itself, coming in. Its turns change no faster than ELBOW_TUCK.rate: the
+    // arm it is solved on can sweep through every fade's band in a frame (a guard let go drops the hand 19 cm a frame),
+    // and the gaits' own never need more
+    const share = gait ? smooth01(into) : 0;
+    const most = step > 0 ? ELBOW_TUCK.rate * step : Infinity;
+    const toward = (from, to) => from + Math.max(-most, Math.min(most, to - from));
+    const shown = this.tuck.fresh;
+    const draw = toward(shown.draw, this.#drawInSwordArm() * share);
+    turn([0, 0, 1], draw);
+    const roll = toward(shown.roll, this.#rollInSwordElbow() * share);
+    if (Math.abs(roll) > 1e-5) turn(along(), roll);
+    this.tuck.fresh = { draw, roll };
+  }
+
+  // the elbow's roll about the arm's line that the tuck wants (radians; not applied)
+  #rollInSwordElbow() {
+    const api = this.boneApi;
+    const S = api.position('upper_arm.R'), E = api.position('forearm.R'), W = api.position('hand.R');
+    const along = norm3(sub3(W, S));
+    const flat = (v) => { const d = dot3(v, along); return sub3(v, along.map((x) => x * d)); };
+    const off = flat(sub3(E, S));
+    const pole = flat(ELBOW_TUCK.pole);
+    if (Math.hypot(...pole) < 1e-4) return 0;
+    // (a nearly straight arm's elbow has no side to speak of: faded out, not cut off, as it straightens)
+    const [o0, o1] = ELBOW_TUCK.offset;
+    const w = this.#tuckWeight(W[1] - S[1]) * smooth01((Math.hypot(...off) - o0) / (o1 - o0));
+    if (w <= 0) return 0;
+    const a = norm3(off), p = norm3(pole);
+    const angle = Math.atan2(dot3(cross3(p, a), along), dot3(p, a));
+    const limit = ELBOW_TUCK.limit + (Math.PI - ELBOW_TUCK.limit) * (1 - w);
+    if (Math.abs(angle) <= limit) return 0;
+    // (let go as the elbow comes round to face away from the pole, where clamping to one side or the other would flip)
+    const [r0, r1] = ELBOW_TUCK.release;
+    const hold = 1 - smooth01((Math.abs(angle) - r0) / (r1 - r0));
+    return (Math.sign(angle) * limit - angle) * hold;
+  }
+
+  // the tuck's weight from the arm itself: less as the wrist rises toward the shoulder
+  #tuckWeight(rise) {
+    const [f0, f1] = ELBOW_TUCK.fade;
+    return smooth01((f1 - rise) / (f1 - f0));
+  }
+
+  // the tuck's hand-overs: whether a gait clip has the sword arm now; when that changes, the turns on screen are held
+  // and die away over ELBOW_TUCK.ease seconds while the new owner's (the tuck, or nothing) come in over the same
+  #easeTuck(gait, step) {
+    const tuck = this.tuck;
+    tuck.step = step;
+    if (step <= 0) {
+      // (a still pose: the tuck as it stands, at once)
+      Object.assign(tuck, { gait, into: gait ? 1 : 0, out: 0 });
+      return;
+    }
+    if (gait !== tuck.gait) {
+      // the arm changes hands: what is on screen now is held, and dies away from there
+      const fade = smooth01(tuck.out);
+      tuck.held = { draw: tuck.held.draw * fade + tuck.fresh.draw, roll: tuck.held.roll * fade + tuck.fresh.roll };
+      Object.assign(tuck, { gait, out: 1, into: 0, fresh: { draw: 0, roll: 0 } });
+    }
+    tuck.out = Math.max(0, tuck.out - step / ELBOW_TUCK.ease);
+    if (gait) tuck.into = Math.min(1, tuck.into + step / ELBOW_TUCK.ease);
+  }
+
+  // ...and the whole arm drawn in: the gaits carry the sword arm held out from the body, its elbow 25-30 cm out from the
+  // shoulder against the magic arm's 13-20. The upper arm is turned toward the body about the forward axis through the
+  // shoulder until the elbow is no more than ELBOW_TUCK.maxOut out, and the hand turned back by as much, so the sword
+  // keeps its angle and only comes in with the hand. Weighted as the tuck is, and faded in as the elbow drops below the
+  // shoulder (ELBOW_TUCK.drop: an elbow swung up level with it has no "out" to measure). The turn it wants (radians;
+  // not applied).
+  #drawInSwordArm() {
+    const api = this.boneApi;
+    const S = api.position('upper_arm.R'), E = api.position('forearm.R'), W = api.position('hand.R');
+    const dx = E[0] - S[0], dy = S[1] - E[1];
+    const [d0, d1] = ELBOW_TUCK.drop;
+    const w = this.#tuckWeight(W[1] - S[1]) * smooth01((dy - d0) / (d1 - d0));
+    if (w <= 0) return 0;
+    const r = Math.hypot(dx, dy), phi = Math.atan2(dx, dy);
+    const want = Math.asin(Math.min(1, ELBOW_TUCK.maxOut / r));
+    if (phi <= want) return 0;
+    return (want - phi) * w;
+  }
+
+  // The magic hand's cast: the clip turns the palm round to face out to his left as the spell leaves it (playtest:
+  // "turns to the left a bit too much"). Through the release it is turned instead to face forward, the way the spell
+  // goes, fingers up: an open palm put outward. Only the hand turns (the wrist stays where it is), its roll shared
+  // with the forearm here. Weighted in and out over CAST_PALM.ramp (the Cast clip's own
+  // 0..1 phase), so the gather and the recovery are the clip's.
+  //
+  // The palm put forward is near half a turn of roll from the bind (palm down, the wrist bent back): turned onto it,
+  // the hand's own roll passed 180 on the way in and out, where the wrist twist read it as the other way round and the
+  // forearm flipped half round in a frame (2026-11-29). So the arm's whole roll is carried on here from frame to frame
+  // and shared between the forearm and the hand as the wrist twist would share it (each then well inside a half turn,
+  // which the wrist twist finds already shared and leaves). The hand itself takes the shorter way onto the palm.
+  // (Split into a bend and a roll, each blended, it went the long way round both, some 240 degrees where 120 would do,
+  // and the bends' blend changed sides half way out, where the two were half a turn apart: 148 degrees in a frame;
+  // 2026-11-30.)
+  openCastPalm() {
+    const u = this.castPhase;
+    if (!this.elbowTuck) { this.castPalm = 0; this.castPalmRoll = this.castPalmTurn = null; return; }
+    const [a, b, c, d] = CAST_PALM.ramp;
+    const want = !Number.isFinite(u) || u <= a || u >= d ? 0 : u < b ? smooth01((u - a) / (b - a)) : u <= c ? 1 : smooth01((d - u) / (d - c));
+    // (no faster than `rate`: a still pose, stepped by nothing, takes the phase's weight as it is)
+    const was = this.castPalm ?? 0, most = this.frameStep > 0 ? CAST_PALM.rate * this.frameStep : Infinity;
+    const w = this.castPalm = was + Math.max(-most, Math.min(most, want - was));
+    if (w <= 1e-3) { this.castPalmRoll = this.castPalmTurn = null; return; }
+    const api = this.boneApi;
+    const fingers = api.direction('hand.L', [0, 1, 0]), palm = api.direction('hand.L', [0, 0, 1]);
+    const wantPalm = norm3(CAST_PALM.palm);
+    const up = CAST_PALM.fingers, along = dot3(up, wantPalm);
+    const wantFingers = norm3(sub3(up, wantPalm.map((x) => x * along)));
+    // the turn (root space) taking the hand's (fingers, palm) frame onto the wanted one
+    const from = new THREE.Matrix4().makeBasis(_v.fromArray(fingers), new THREE.Vector3().fromArray(palm), new THREE.Vector3().fromArray(cross3(fingers, palm)));
+    const to = new THREE.Matrix4().makeBasis(new THREE.Vector3().fromArray(wantFingers), new THREE.Vector3().fromArray(wantPalm), new THREE.Vector3().fromArray(cross3(wantFingers, wantPalm)));
+    const turn = new THREE.Quaternion().setFromRotationMatrix(to).multiply(new THREE.Quaternion().setFromRotationMatrix(from).invert());
+    // taken on from frame to frame the way it was first taken (the shorter way): as the clip's hand comes back round
+    // toward half a turn from the palm, the shorter way changes sides, and a blend part way along it flipped the hand
+    // (109 degrees in a frame on the way out, 2026-11-30)
+    if (this.castPalmTurn ? turn.dot(this.castPalmTurn) < 0 : turn.w < 0) turn.set(-turn.x, -turn.y, -turn.z, -turn.w);
+    this.castPalmTurn = turn.clone();
+    const length = Math.hypot(turn.x, turn.y, turn.z);
+    const angle = 2 * Math.acos(Math.max(-1, Math.min(1, turn.w))) * w;
+    if (length < 1e-9 || angle < 1e-4) return;
+    const about = [turn.x / length, turn.y / length, turn.z / length];
+    const hand = this.bone('hand.L');
+    const arm = this.wristTwist.find((entry) => entry.hand === hand);
+    if (!arm || !hand?.parent) {
+      // (no wrist twist to read it the wrong way round: the turn, `w` of the way)
+      api.rotate('hand.L', about, angle);
+      return;
+    }
+    // the hand `w` of the way along it (in the forearm's frame)
+    const P = hand.parent.getWorldQuaternion(new THREE.Quaternion()).premultiply(_rootQuatInv);
+    const local = (q) => P.clone().invert().multiply(q).multiply(P);
+    const partial = local(new THREE.Quaternion().setFromAxisAngle(_v.fromArray(about), angle)).multiply(hand.quaternion);
+    const goal = local(turn).multiply(hand.quaternion);
+    // the arm's whole roll about the forearm's line, from the clip's (the two joints' readings summed, as the wrist twist
+    // reads it) `w` of the way to the palm's, the difference carried on from the frame before so no reading's wrap at
+    // half a turn shows. (Not read off the hand part way: near a half turn's bend from its bind, as it passes on the
+    // way, the hand's roll is barely defined, and the forearm sharing it spun 55 degrees in a frame.)
+    const ax = new THREE.Vector3().fromArray(arm.axis).normalize();
+    const elbow = forearmRoll(arm.forearm.quaternion.toArray(), arm.forearmRest, arm.axis);
+    const clip = wristRoll(hand.quaternion.toArray(), arm.handRest, arm.axis);
+    let delta = wristRoll(goal.toArray(), arm.handRest, arm.axis) - clip;
+    delta -= 2 * Math.PI * Math.round(((Number.isFinite(this.castPalmRoll) ? delta - this.castPalmRoll : delta)) / (2 * Math.PI));
+    this.castPalmRoll = delta;
+    const whole = elbow + clip + delta * w;
+    // the forearm takes its share of it (as the wrist twist shares it), the hand turned back by as much; the wrist
+    // twist leaves this arm alone this frame
+    const share = whole * (1 - WRIST_SHARE) - elbow;
+    this.#touch(arm.forearm);
+    this.#touch(hand);
+    arm.forearm.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(ax, share));
+    hand.quaternion.copy(new THREE.Quaternion().setFromAxisAngle(ax, -share).multiply(partial));
+    arm.palmShared = true;
+    arm.forearm.updateMatrixWorld(true);
+  }
+
+  // (before the elbows' cops follow their forearms: they take the forearm's twist with it)
+  #spreadWristTwist() {
+    for (const arm of this.wristTwist) {
+      // (an arm the cast's palm has shared this frame, it leaves: kept, a share of none)
+      if (arm.palmShared) { arm.palmShared = false; arm.lastRoll = 0; continue; }
+      // (the turn taken the frame before, so a share at the edge of its half turn does not flicker between the two)
+      const spread = spreadWristRoll({ forearm: arm.forearm.quaternion.toArray(), hand: arm.hand.quaternion.toArray(), forearmRest: arm.forearmRest, handRest: arm.handRest, axis: arm.axis }, WRIST_SHARE, arm.lastRoll, WRIST_RATE * (this.frameStep || 1 / 60));
+      arm.lastRoll = spread.roll;
+      if (!spread.roll) continue;
+      // (touched, so the next frame starts from the clip's own sample: where a clip holds the forearm's key the mixer
+      // skips writing it, and the share then read its own last result and compounded, frame on frame, until the
+      // forearm carried the hand's whole roll, 100 degrees off the clip, and snapped back 71 in a frame when the key
+      // moved again, in the slams' recoveries; 2026-11-30)
+      this.#touch(arm.forearm);
+      this.#touch(arm.hand);
+      arm.forearm.quaternion.fromArray(spread.forearm);
+      arm.hand.quaternion.fromArray(spread.hand);
     }
   }
 
@@ -392,16 +673,30 @@ export class SpellbladeAnimator {
   }
 
   apply(plan, dt = 0) {
+    // (where a cast is in its clip, 0..1, for openCastPalm; NaN when there is none)
+    this.castPhase = castPhaseOf(plan, this.actions.get('Cast')?.getClip()?.duration);
     // (the character layer's changes first: it was applied last)
     this.#restoreCharacter();
     this.flightRider.restore();
     this.restoreRamArms();if(!plan?.ramMounted)this.siege.releaseStanding();
+    if (plan?.dragOonSeated) {
+      if (!this.dragOonPose?.active) this.reset();
+      this.dragOonPose ??= new DragOonOccupantPose(this.root, this.bones, this.siege);
+      this.dragOonPose.apply(plan.dragOonSeated, dt);
+      // Do NOT run ordinary idle/turn/crouch character overrides or free-hanging cloth inside
+      // DRAG-OON's tight 5.4-6.5 cm interior corridor; keep pauldrons tracked only.
+      this.#followPauldrons();
+      this.onPose?.(plan);
+      return true;
+    }
+    this.dragOonPose?.release?.();
     if(plan?.mounted){
       if(!this.siege.active)this.reset();
       this.siege.apply();this.onPose?.(plan);return true;
     }
     this.releaseMounted();
     const step = Number.isFinite(dt) ? Math.max(0, Math.min(0.1, dt)) : 0;
+    this.frameStep = step;
     if (plan?.layers) {
       this.#restoreTouched();
       if (!this.composing) {
@@ -432,7 +727,8 @@ export class SpellbladeAnimator {
       this.#applyProcedural(plan.motion);
       // (a machine's own pose applies it after its own, on the machine's path)
       if (!plan.ramMounted && !plan.flightMounted && !plan.mounted) this.#applyCharacter();
-      this.#followPauldrons();
+      this.#easeTuck(GAIT_CLIPS.has(layers.sword?.clip), step);
+      this.#followPauldrons({ arms: true });
       this.cloth?.apply(step);
       this.onPose?.(plan);
       return true;
@@ -442,7 +738,11 @@ export class SpellbladeAnimator {
       this.composition.release(['stagger', 'dead'].includes(plan?.state) || ['Stagger', 'Death'].includes(plan?.clip) ? 0.08 : 0.2);
       this.composing = false;
     }
-    // The mixer may skip an unchanged binding. Restore its underlying sample before blending the exit again.
+    // The mixer may skip an unchanged binding. Restore its underlying sample before blending the exit again. (The
+    // procedural layer's bones first: restored after, they put back last frame's corrected pose, which the blend-out
+    // then took for the clip's and corrected again, every frame; the arm drifted up to 167 degrees from the clip and
+    // snapped back as the blend ended, 2026-11-19.)
+    this.#restoreTouched();
     this.composition.restoreBase();
     const clip = this.actions.has(plan?.clip) ? plan.clip : plan?.fallback;
     if(plan?.requiredClip&&clip!==plan.clip){
@@ -460,7 +760,19 @@ export class SpellbladeAnimator {
       // (a plan may name its own hand-over: one strike's follow-through into the next one's raise)
       // (a plan's own hand-over applies from the clip it names, blendFrom; from anything else, the ordinary cross-fade)
       const own = Number.isFinite(plan.blend) && (!plan.blendFrom || plan.blendFrom === this.activeClip);
-      const duration = step > 0 && this.activeAction ? (own ? plan.blend : blendSeconds(this.activeClip, plan.clip)) : 0;
+      let duration = step > 0 && this.activeAction ? (own ? plan.blend : blendSeconds(this.activeClip, plan.clip)) : 0;
+      // A Sword Technique entered from anything else is inertialized, not cross-faded: the pose on screen is taken
+      // once, its difference from the technique's first frame is fixed bone by bone, and that difference dies away
+      // while the clip plays on as authored (spellbladeComposition's blend-out, as a moving knight's hand-over is).
+      // A cross-fade weighs the two poses afresh every frame; Candidate v3's Riposte Enter turns the forearm some 130
+      // degrees in 0.08 s, so out of a Guard just let go the two came to face opposite ways part way through and the
+      // blend flipped to the other side: the point jumped 1.5 to 2 m in a frame (2026-11-19).
+      if (duration > 0 && TECHNIQUE_CLIP.test(plan.clip) && !TECHNIQUE_CLIP.test(this.activeClip ?? '')) {
+        this.#restoreTouched();
+        // (a plan may say how long: a Riposte out of a Guard finishes its entry on the server's clock)
+        this.composition.release(Number.isFinite(plan.entrySec) ? plan.entrySec : Math.max(duration, /Whirl/.test(plan.clip) ? WHIRL_ENTRY_SEC : TECHNIQUE_ENTRY_SEC), { space: 'model' });
+        duration = 0;
+      }
       let startProgress = 0;
       if (duration > 0) {
         // every outgoing clip restarts its fade from the weight it has right now, so a switch in the middle of a
@@ -530,16 +842,24 @@ export class SpellbladeAnimator {
     this.mixer.update(0);
     this.composition.blendOut(step);
     this.#applyProcedural(plan.motion);
-    // (a machine's pose comes after this: its own apply* draws the character layer over it)
-    // (a machine's own pose applies it after its own, on the machine's path)
-      if (!plan.ramMounted && !plan.flightMounted && !plan.mounted) this.#applyCharacter();
-    this.#followPauldrons();
+    // A machine's own pose applies its character layer after mounting.
+    if (!plan.ramMounted && !plan.flightMounted && !plan.mounted) this.#applyCharacter();
+    if (plan.braceBlade) {
+      this.root.updateMatrixWorld(true);
+      _rootInv.copy(this.root.matrixWorld).invert();
+      this.root.getWorldQuaternion(_rootQuatInv).invert();
+      const entry = this.composition.out;
+      const settled = entry ? Math.min(1, entry.elapsed / entry.duration) : 1;
+      alignRiposteBraceBlade(this.boneApi, plan.braceBlade, settled);
+    }
+    this.#easeTuck(GAIT_CLIPS.has(plan.clip), step);
+    this.#followPauldrons({ arms: true });
     this.cloth?.apply(step);
     this.onPose?.(plan);
     return true;
   }
 
-  applyMounted(machine,now,grips){this.siege.apply(machine,now,grips);this.#applyCharacter({pinned:true,casing:grips?.casing??null});}
+  applyMounted(machine,now,grips){this.siege.apply(machine,now,grips);if(this.#applyCharacter({pinned:true,casing:grips?.casing??null}))this.#followPauldrons();}
   // combat: { attackAge, guarding, yawOffset } for the mounted sword arm (mountedSwordArm.mjs), which takes the sword
   // arm from the riding pose while a strike or the guard has it
   applyFightFlight(grips, priority = false, machine = null, now = 0, dt = 1/60, combat = null){
@@ -559,7 +879,7 @@ export class SpellbladeAnimator {
   }
   restoreRamArms(){for(const [b,t]of this.ramArms??[]){b.quaternion.copy(t.q);b.position.copy(t.p);}this.ramArms=null;}
   releaseRam(){this.restoreRamArms();this.siege.releaseStanding();}
-  releaseMounted(){this.flightRider?.restore?.();if(this.siege.release())this.reset();}
+  releaseMounted(){this.dragOonPose?.release?.();this.flightRider?.restore?.();if(this.siege.release())this.reset();}
 
   #clipOf(action) {
     for (const [name, candidate] of this.actions) if (candidate === action) return name;
@@ -572,6 +892,10 @@ export class SpellbladeAnimator {
 
   /** Fully reset all touched bones, compositional tracks, fading actions, and mixer channels to clean baseline. */
   reset() {
+    this.dragOonPose?.release?.();
+    for (const arm of this.wristTwist) arm.lastRoll = null;
+    this.castPalm = 0;
+    this.castPalmRoll = this.castPalmTurn = null;
     this.#restoreCharacter();
     this.#restoreTouched();
     if (this.composing) {
@@ -587,6 +911,7 @@ export class SpellbladeAnimator {
     this.activeClip = null;
     this.activeBlend = { elapsed: 0, duration: 0 };
     this.gaitPhase = 0;
+    this.tuck = { gait: false, out: 0, into: 0, step: 0, held: { draw: 0, roll: 0 }, fresh: { draw: 0, roll: 0 } };
     this.mixer.stopAllAction();
     this.composition.restoreBase();
     this.cloth?.reset?.();

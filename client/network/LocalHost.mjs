@@ -30,11 +30,11 @@ const INSPECTION_ACTIONS = new Set([
   'input','attack','guard','cast','castCurrentSpell','castPreparedSpell',
   'castPreparedSlot','selectPreparedSlot','selectPreparedSpell','gauntlet',
   'siegeSkill','ultimate','oneHitRelease','oneHitFire','oneHitDetonate','practiceOneHit','dash','practiceReadyUltimate','siegeOperate','bibyeOperate',
-  'bibyeToggleDeploy','bibyeWeaponFocus','bibyeFire','fightFlightFire','flightDash','flightUltimateHold','flightTerminalRitual'
+  'bibyeToggleDeploy','bibyeWeaponFocus','bibyeFire','fightFlightFire','flightDash','flightUltimateHold','flightTerminalRitual','ramFlick','ramShunt'
 ]);
 const INSPECTION_ADMIN_RESET = new Set(['practiceResetPlayer','practiceSpawnDummy','practiceSetDummyMode','practiceRemoveDummy']);
 
-const SOLO_MODES = new Set([GAME_MODES.BOT_DUEL, GAME_MODES.PRACTICE, GAME_MODES.BREAKTHROUGH, GAME_MODES.HIGH_GROUNDS, GAME_MODES.RESTLESS_DAY, GAME_MODES.RENOWN_TRIALS, GAME_MODES.EDGE_OF_VICTORY]);
+const SOLO_MODES = new Set([GAME_MODES.BOT_DUEL, GAME_MODES.PRACTICE, GAME_MODES.BREAKTHROUGH, GAME_MODES.HIGH_GROUNDS, GAME_MODES.RESTLESS_DAY, GAME_MODES.RENOWN_TRIALS, GAME_MODES.EDGE_OF_VICTORY, GAME_MODES.SIEGE_BLADES]);
 export const OFFLINE_MESSAGE = 'Multiplayer is offline right now. Practice and Bot Duel still work.';
 export const SOLO_PROFILE_KEY = 'ss-solo-profile-cache';
 
@@ -95,6 +95,12 @@ export class LocalHost {
     this.latestSnapshot = null;
     this.snapshotReceivedAt = 0;
     this.pingMs = 0;
+    // A thrown simulation tick used to vanish into the browser console while
+    // the player could still move through client-side prediction. Preserve
+    // the exact exception and surface one actionable warning per episode.
+    this.lastSimulationFault = null;
+    this.lastSimulationFaultReportedAt = -Infinity;
+    this.pingMs = 0;
     this.local = true;
     this.generation = 0;
     this.cloth = 'crimson';
@@ -149,7 +155,23 @@ export class LocalHost {
   }
 
   // --- a solo room: you, and the bots or dummies the mode brings ---
-  startSolo(mode, name, worldId, botSkill, tutorial = false, team = null, teamSize = null) {
+  startSolo(mode, name, worldId, botSkill, tutorial = false, team = null, teamSize = null, customSettings = null) {
+    if (typeof tutorial === 'string' && (tutorial === 'ATTACKERS' || tutorial === 'DEFENDERS')) {
+      customSettings = teamSize;
+      teamSize = team;
+      team = tutorial;
+      tutorial = false;
+    } else if (typeof tutorial === 'number') {
+      customSettings = team;
+      teamSize = tutorial;
+      team = null;
+      tutorial = false;
+    } else if (tutorial && typeof tutorial === 'object') {
+      customSettings = tutorial;
+      teamSize = customSettings.teamSize ?? null;
+      team = customSettings.team ?? null;
+      tutorial = false;
+    }
     if (!SOLO_MODES.has(mode)) {
       this.#deliver({ type: 'error', message: 'Unknown solo mode' });
       return;
@@ -157,7 +179,7 @@ export class LocalHost {
     this.#stop();
     const time = this.now();
     const resolvedWorld = tutorial ? 'greener-pastures' : arenaForMode(mode, worldId);
-    const room = this.rooms.createSoloRoom(mode, time, resolvedWorld, { teamSize });
+    const room = this.rooms.createSoloRoom(mode, time, resolvedWorld, { teamSize, ...customSettings, siegeBladesSettings: customSettings });
     room.localTutorial = tutorial;
     if (!this.profile && this.storage) {
       try {
@@ -358,16 +380,33 @@ export class LocalHost {
 
   /** One step of the match, as the server's tick does it for each room. */
   tick(explicitTime) {
-    if (this.inspectionFrozen) {
-      if (this.inspectionFramesPlaying && this.wallNow() + 1e-9 >= this.inspectionNextBeat) {
-        this.stepInspection();
-        // One visible frame per beat. Background stalls never create a catch-up burst.
-        const nextBeat = this.inspectionNextBeat + 0.2;
-        this.inspectionNextBeat = nextBeat > this.wallNow() ? nextBeat : this.wallNow() + 0.2;
+    try {
+      if (this.inspectionFrozen) {
+        if (this.inspectionFramesPlaying && this.wallNow() + 1e-9 >= this.inspectionNextBeat) {
+          this.stepInspection();
+          // One visible frame per beat. Background stalls never create a catch-up burst.
+          const nextBeat = this.inspectionNextBeat + 0.2;
+          this.inspectionNextBeat = nextBeat > this.wallNow() ? nextBeat : this.wallNow() + 0.2;
+        }
+        return;
       }
-      return;
+      this.#step(explicitTime);
+      this.lastSimulationFault = null;
+    } catch (error) {
+      const at = this.wallNow(),detail=error instanceof Error?error.message:String(error);
+      this.lastSimulationFault={at,detail,stack:error?.stack??null,
+        mode:this.room?.mode??null,roomCode:this.room?.code??null,
+        tick:this.room?.tickNumber??null};
+      // A single bad bot decision must not silently make the whole arena look
+      // paused. This fault is exposed in-place; further ticks may recover.
+      // Never flood the user/console thirty times a second on a persistent bug.
+      if(at-this.lastSimulationFaultReportedAt>=5){
+        this.lastSimulationFaultReportedAt=at;
+        console.error('[Castleward local simulation] Failed tick:',error);
+        this.#deliver({type:'error',
+          message:'Local simulation stopped updating. Check console for the error; please report it.'},true);
+      }
     }
-    this.#step(explicitTime);
   }
 
   #step(explicitTime) {
@@ -957,8 +996,10 @@ export class LocalHost {
   quickPlay() { this.#online(); }
   joinRoom() { this.#online(); }
   seekDuel() { this.#online(); }
+  seekSiege() { this.#online(); }
   cancelSeek() {}
   seekBotDuel() { this.#online(); }
+  seekBotSiege() { this.#online(); }
   listRooms() { this.#deliver({ type: 'roomList', rooms: [], serverTime: this.now() }); }
   createPublicRoom() { this.#online(); }
 }

@@ -196,8 +196,9 @@ export function movePlayer(previous, input, dt, nowSec, world) {
   }
 
   // the posture: down at once when asked (feet on the ground), up only when asked and there is room over the head
-  const wantsCrouch = Boolean(input.crouch);
-  if (wantsCrouch && !state.crouched && state.grounded) state.crouched = true;
+  const machinePinned = Boolean(previous.underMachinePin && nowSec <= previous.underMachinePin.until);
+  const wantsCrouch = Boolean(input.crouch) || machinePinned;
+  if (wantsCrouch && !state.crouched && (state.grounded || machinePinned)) state.crouched = true;
   else if (!wantsCrouch && state.crouched && roomToStand(state.position, MOVEMENT.playerRadius, world)) state.crouched = false;
   if (state.crouched) state.sprinting = false;
 
@@ -238,10 +239,16 @@ export function movePlayer(previous, input, dt, nowSec, world) {
     const fz = -cos;
     const rx = cos;
     const rz = -sin;
-    const speed = locomotionSpeed(state) * (state.crouched ? CROUCH.speed : 1);
+    const speed = locomotionSpeed(state) * (state.crouched ? CROUCH.speed : 1)
+      * (machinePinned ? (previous.underMachinePin.speedScale ?? 0.45) : 1);
+    const extrude = machinePinned && previous.underMachinePin?.escapeDir
+      ? previous.underMachinePin.extrudeSpeed ?? 2.4
+      : 0;
     // its own steps, and whatever shoved it on top
-    state.velocity.x = (fx * nf + rx * nr) * speed + state.impulse.x;
-    state.velocity.z = (fz * nf + rz * nr) * speed + state.impulse.z;
+    state.velocity.x = (fx * nf + rx * nr) * speed + state.impulse.x
+      + (extrude ? previous.underMachinePin.escapeDir.x * extrude : 0);
+    state.velocity.z = (fz * nf + rz * nr) * speed + state.impulse.z
+      + (extrude ? previous.underMachinePin.escapeDir.z * extrude : 0);
   }
   // the shove dies away: fast with feet on the ground, slowly in the air
   const fade = Math.exp(-dt * (state.grounded ? IMPULSE.groundDecay : IMPULSE.airDecay));

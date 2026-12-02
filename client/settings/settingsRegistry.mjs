@@ -238,6 +238,10 @@ registry
   .defineSetting({
     id: 'loadout.fightFlightSkill', section: 'loadout', label: 'Fight-and-Flight Skill', type: 'choice', default: SIEGE_LOADOUT_DEFAULT.fightFlight,
     options: siegeChoices('fightFlight')
+  })
+  .defineSetting({
+    id: 'loadout.dragOonSkill', section: 'loadout', label: 'Drag-oon Skill', type: 'choice', default: SIEGE_LOADOUT_DEFAULT.dragOon,
+    options: siegeChoices('dragOon')
   });
 
 registry
@@ -254,10 +258,11 @@ registry
   .defineAction({ id: 'dash', label: 'Dash', group: 'Abilities', keys: ['KeyE'] })
   .defineAction({ id: 'ultimate', label: 'Ultimate', group: 'Abilities', keys: ['KeyR'] })
   .defineAction({ id: 'interact', label: 'Operate / Interact', group: 'Combat', keys: ['KeyT'] })
-  .defineAction({ id: 'deploy', label: 'Deploy / Mobile Mode', group: 'Combat', keys: ['KeyB'] })
+  .defineAction({ id: 'deploy', label: 'Ballista: Deploy / Retract', group: 'Siege', keys: ['KeyX'] })
   .defineAction({ id: 'siegeSkill', label: 'Siege machine Skill', group: 'Siege', keys: ['KeyU'] })
-  .defineAction({ id: 'siegeSweep', label: 'Ballista: A Sharp Turn', group: 'Siege', keys: ['KeyK'] })
-  .defineAction({ id: 'siegeWeapon', label: 'On foot: Technique / Ram: Finger Flick / Ballista: weapon focus / Flight: Bolt', group: 'Siege', keys: ['KeyX'] })
+  .defineAction({ id: 'siegeSweep', label: 'Ballista: A Sharp Turn (mounted)', group: 'Siege', keys: ['KeyE'] })
+  .defineAction({ id: 'siegeWeapon', label: 'On foot: Technique / Ram: Finger Flick / Flight: Bolt', group: 'Siege', keys: ['KeyX'] })
+  .defineAction({ id: 'ballistaFocus', label: 'Ballista: upper / main focus (deployed)', group: 'Siege', keys: ['KeyB'] })
   .defineAction({ id: 'technique', label: 'Sword Technique (hold Whirl)', group: 'Abilities', keys: ['Mouse4'] })
   .defineAction({ id: 'siegeView', label: 'View: first/third person or siege optics', group: 'Interface', keys: ['KeyZ'] })
   // (the spell's key throws the fist while the spell cools; this throws it spell or no spell, for whoever wants it)
