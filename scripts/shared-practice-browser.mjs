@@ -271,25 +271,33 @@ try{
    'real host Prowess replicated independently of training readiness',100);
  stage = 'host Space ascent dispatch';
  console.log('[ACCEPTANCE KEY]', new Date().toISOString(), 'host Space ascent');
+ // Climb until the host's own state reads 7.5 m, then let go and hover. Held until the slow guest saw the height
+ // (8 s in one run), the climb spent the whole flight charge (15 a second of 100), the machine fell, and the Dash
+ // had nothing to start a run with.
  await host.send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:' ',code:'Space',windowsVirtualKeyCode:32});
- const rising=await waitFor(()=>guest.evaluate("(() => {const m=window.__ssRuntime?.latestSnapshot?.fightFlight;return m?.y>7.5&&m.rotorRPM>0&&m.flightCharge<100?{y:m.y,charge:m.flightCharge,rpm:m.rotorRPM}:null;})()"),
+ try {
+  await waitFor(()=>host.evaluate("(() => {const m=window.__ssRuntime?.latestSnapshot?.fightFlight;return m?.y>7.5;})()"),'host climbs to 7.5 m',180);
+ } finally {
+  await host.send('Input.dispatchKeyEvent',{type:'keyUp',key:' ',code:'Space',windowsVirtualKeyCode:32});
+ }
+ const rising=await waitFor(()=>guest.evaluate("(() => {const m=window.__ssRuntime?.latestSnapshot?.fightFlight;return m?.y>6&&m.rotorRPM>0&&m.flightCharge<100?{y:m.y,charge:m.flightCharge,rpm:m.rotorRPM}:null;})()"),
    'guest observes actual rotor-powered vertical flight',180);
- // (climbed to 7.5 m, not 4.5: the dive that follows then lasts long enough for a slow observer to see it)
- await host.send('Input.dispatchKeyEvent',{type:'keyUp',key:' ',code:'Space',windowsVirtualKeyCode:32});
  await host.evaluate("if(window.__ssRuntime?.input)window.__ssRuntime.input.pitch=0;");
  // Sample on every handled snapshot as well as every drawn frame: a software
  // renderer draws about once a second, and a fall can be shorter than that.
  await guest.evaluate("(() => {const trace=window.__flightMotionTrace=[];let frames=0;function sample(){const s=window.__ssRuntime?.latestSnapshot,m=s?.fightFlight,p=s?.players?.find(p=>p.id==='"+hostRoom.id+"');if(m&&p&&trace.length<5000)trace.push({run:m.offensiveRun,pitch:m.runPitch,speed:Math.hypot(m.velocity?.x??0,m.velocity?.z??0),ejected:m.operatorId===null,grounded:p.grounded,y:p.position?.y,ammo:m.ammo,debt:m.ammoDebt,shotSeq:m.shotSeq});}function frame(){sample();if(++frames<850)requestAnimationFrame(frame);}requestAnimationFrame(frame);window.__ssRuntime?.socket?.on('snapshot',sample);})()");
- // The run, toward the middle of the yard and for a fixed 3 s on the host's own clock. Held until the slow guest
- // saw it (often 4 s or more), the level run carried 50 m or more, past the yard's edge, and a machine that falls
- // past the world's floor is lost to the abyss with its pilot. Accelerating from a hover it covers about 28 m in
- // 3 s, inside the yard's 46 m east to west; and a run of over 2 s spans at least one of the server's 2 s probes,
- // so even a guest whose snapshots are being held back receives one from inside it.
- const machineAt=()=>host.evaluate("(() => {const m=window.__ssRuntime?.latestSnapshot?.fightFlight;return m?{x:+m.x.toFixed(1),y:+m.y.toFixed(1),z:+m.z.toFixed(1),run:m.offensiveRun}:null;})()");
- await host.evaluate("(() => {const r=window.__ssRuntime,m=r?.latestSnapshot?.fightFlight;if(m&&r.input)r.input.yaw=Math.atan2(m.x,m.z);})()");
+ // The run, along the yard's long east-west ground (x -22 to 24, z -8 to 8) toward its farther end, held until the
+ // host's own state shows it and 1.5 s more: about 2-2.5 s, some 20 m from a hover. Held until the slow guest saw
+ // it (often 4 s or more), the level run carried 50 m or more, past the yard's edge, and a machine that falls past
+ // the world's floor is lost to the abyss with its pilot.
+ const machineAt=()=>host.evaluate("(() => {const m=window.__ssRuntime?.latestSnapshot?.fightFlight;return m?{x:+m.x.toFixed(1),y:+m.y.toFixed(1),z:+m.z.toFixed(1),run:m.offensiveRun,charge:Math.round(m.flightCharge)}:null;})()");
+ await host.evaluate("(() => {const r=window.__ssRuntime,m=r?.latestSnapshot?.fightFlight;if(!m||!r.input)return;const tx=m.x<1?20:-18,tz=Math.max(-5,Math.min(5,m.z));r.input.yaw=Math.atan2(-(tx-m.x),-(tz-m.z));})()");
  console.log('[SHARED RUN FROM]',JSON.stringify(await machineAt()));
  await host.key('E','rawKeyDown');
- try { await sleep(3000); } finally { await host.key('E','keyUp'); }
+ try {
+  await waitFor(()=>host.evaluate("Boolean(window.__ssRuntime?.latestSnapshot?.fightFlight?.offensiveRun)"),'host starts the offensive run',100);
+  await sleep(1500);
+ } finally { await host.key('E','keyUp'); }
  console.log('[SHARED RUN RELEASED AT]',JSON.stringify(await machineAt()));
  const run=await waitFor(()=>guest.evaluate("(() => {const trace=window.__flightMotionTrace??[];return trace.find(s=>s.run&&s.pitch>.08&&s.speed>4)??null;})()"),
    'guest sees a moving Prowess-powered offensive flight run',140);
