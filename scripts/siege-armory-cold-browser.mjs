@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import {BI_BYE_LLISTA_CONFIG} from '../shared/sim/biByeLlista.mjs';
 import {SIEGE_SKILL_OPTIONS} from '../shared/src/siegeLoadout.mjs';
+import {siegeArmoryView} from '../client/menu/siegeArmoryView.mjs';
 import {spawn} from 'node:child_process';
 import {mkdtemp,mkdir,writeFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';import {join} from 'node:path';
@@ -63,11 +64,14 @@ try{
  // settings validation fallback made HELLping impossible to equip.
  const helBefore=await evaluate("(() => {const c=document.querySelector('[data-siege-skill=hellpingHand]');return {name:c?.querySelector('.spell-name')?.textContent,description:c?.querySelector('small')?.textContent,checked:c?.getAttribute('aria-checked')};})()");
  assert.equal(helBefore.name,'HELLping Hand');
- assert.ok(helBefore.description.includes('grab and crush over four seconds'));
- assert.ok(helBefore.description.includes('hand-assisted hop'));
+ // (the card shows the Armory's own summary of the Skill: checked against that copy, not a sentence pinned here)
+ const helSummary=siegeArmoryView({}).find(m=>m.id==='soFist').skills.find(s=>s.id==='hellpingHand').summary;
+ assert.equal(helBefore.description,helSummary,'the HELLping Hand card shows its Armory summary');
  assert.ok(!helBefore.description.includes('undefined'));
  await evaluate("document.querySelector('[data-siege-skill=hellpingHand]').click()");
  assert.equal(await evaluate("document.querySelector('[data-siege-skill=hellpingHand]').getAttribute('aria-checked')"),'true');
+ // (the workshop first loads the articulated v26 hand, its hint saying so, then demonstrates the Skill)
+ await until(()=>evaluate("/DEMONSTRATING HELLPING HAND/.test(document.querySelector('#siege-preview-hint').textContent)"),'HELLping Hand workshop demonstration',300);
  assert.match(await evaluate("document.querySelector('#siege-preview-hint').textContent"),/DEMONSTRATING HELLPING HAND · TAP AGAIN TO REPLAY/,
    'every siege Skill has a workshop demonstration since 60a9ece7');
  await evaluate("document.querySelector('[data-siege-tab=biBye]').click()");
@@ -76,7 +80,7 @@ try{
    'HELLping remains selected after a tab change, not just transiently highlighted');
  await screenshot('00-hellping-equipped');
  await evaluate("document.querySelector('[data-siege-tab=biBye]').click()");
- const biByeState=await evaluate("(() => ({title:document.querySelector('#siege-title').textContent,alternatives:[...document.querySelectorAll('#armory-siege [data-siege-machine=biBye]')].length}))()");
+ const biByeState=await evaluate("(() => ({title:document.querySelector('#siege-title').textContent,alternatives:[...document.querySelectorAll('#armory-siege [data-siege-skill][data-siege-machine=biBye]')].length}))()");
  assert.equal(biByeState.title,'BI-BYE-LLISTA');assert.equal(biByeState.alternatives,SIEGE_SKILL_OPTIONS.biBye.length,'every Bi-Bye skill in the loadout has a card');
  await screenshot('01-siege-armory');
  await evaluate("document.querySelector('[data-siege-skill=coldHowTouching]').click()");
