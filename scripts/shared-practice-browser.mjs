@@ -302,7 +302,7 @@ try{
  // renderer draws about once a second, and a fall can be shorter than that.
  await guest.evaluate("(() => {const trace=window.__flightMotionTrace=[];let frames=0;function sample(){const s=window.__ssRuntime?.latestSnapshot,m=s?.fightFlight,p=s?.players?.find(p=>p.id==='"+hostRoom.id+"');if(m&&p&&trace.length<5000)trace.push({run:m.offensiveRun,pitch:m.runPitch,speed:Math.hypot(m.velocity?.x??0,m.velocity?.z??0),ejected:m.operatorId===null,grounded:p.grounded,y:p.position?.y,ammo:m.ammo,debt:m.ammoDebt,shotSeq:m.shotSeq});}function frame(){sample();if(++frames<850)requestAnimationFrame(frame);}requestAnimationFrame(frame);window.__ssRuntime?.socket?.on('snapshot',sample);})()");
  // The run, along the yard's long east-west ground (x -22 to 24, z -8 to 8) toward its farther end, held until the
- // host's own state shows it and the guest has seen it (at most about 12 m or 2 s). Held until the slow guest saw
+ // host's own state shows it and the guest has seen it (at most 10 m or 1.5 s). Held until the slow guest saw
  // it (often 4 s or more), the level run carried 50 m or more, past the yard's edge, and a machine that falls past
  // the world's floor is lost to the abyss with its pilot.
  const machineAt=()=>host.evaluate("(() => {const m=window.__ssRuntime?.latestSnapshot?.fightFlight;return m?{x:+m.x.toFixed(1),y:+m.y.toFixed(1),z:+m.z.toFixed(1),run:m.offensiveRun,charge:Math.round(m.flightCharge)}:null;})()");
@@ -314,16 +314,20 @@ try{
  await host.key('E','rawKeyDown');
  try {
   await waitFor(()=>host.evaluate("Boolean(window.__ssRuntime?.latestSnapshot?.fightFlight?.offensiveRun)"),'host starts the offensive run',100);
-  // Held until the guest's own trace shows the run, or 12 m of travel, or 2 s, whichever is first. (A slow guest's check can take a second itself, so the caps leave room for one more.) A fixed 1.5 s
+  // Held until the guest's own trace shows the run, or 10 m of travel, or 1.5 s, whichever is first. A fixed 1.5 s
   // released at x 23.5 in CI, half a metre inside the yard's east edge, and the pilot was later carried over it;
   // a fixed 0.6 s ended before the slow guest received a snapshot from inside the run.
+  // The host's caps are checked every 50 ms on their own; the guest is asked alongside, never in the way (run 10:
+  // each guest check took a second, the caps were read too late, and the run left the yard at x 23.2).
   const from=await machineAt(), heldAt=Date.now();
-  for(;;){
-   if(await guest.evaluate(guestSawRun))break;
+  let guestSaw=false, holding=true;
+  const watchGuest=(async()=>{while(holding&&!guestSaw){guestSaw=Boolean(await guest.evaluate(guestSawRun).catch(()=>false));}})();
+  while(!guestSaw){
    const at=await machineAt();
-   if(!at||Math.hypot(at.x-from.x,at.z-from.z)>12||Date.now()-heldAt>2000)break;
-   await sleep(100);
+   if(!at||Math.hypot(at.x-from.x,at.z-from.z)>10||Date.now()-heldAt>1500)break;
+   await sleep(50);
   }
+  holding=false; void watchGuest;
  } finally { await host.key('E','keyUp'); }
  console.log('[SHARED RUN RELEASED AT]',JSON.stringify(await machineAt()),JSON.stringify(await guest.evaluate(guestRunSummary)));
  const run=await waitFor(()=>guest.evaluate(guestSawRun),
