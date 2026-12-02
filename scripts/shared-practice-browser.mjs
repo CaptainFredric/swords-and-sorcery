@@ -269,16 +269,26 @@ try{
  // Prowess is measured independently of unlimited training readiness.
  await waitFor(()=>guest.evaluate("Number.isFinite(window.__ssRuntime?.latestSnapshot?.players?.find(p=>p.id==='"+hostRoom.id+"')?.prowess)"),
    'real host Prowess replicated independently of training readiness',100);
+ const machineHeight=()=>host.evaluate("(() => {const m=window.__ssRuntime?.latestSnapshot?.fightFlight;return m?{y:+m.y.toFixed(2),charge:Math.round(m.flightCharge),rpm:Math.round(m.rotorRPM??0)}:null;})()");
  stage = 'host Space ascent dispatch';
  console.log('[ACCEPTANCE KEY]', new Date().toISOString(), 'host Space ascent');
  // Climb until the host's own state reads 7.5 m, then let go and hover. Held until the slow guest saw the height
  // (8 s in one run), the climb spent the whole flight charge (15 a second of 100), the machine fell, and the Dash
  // had nothing to start a run with.
+ // The game drops held Rise while its client has not drawn for 280 ms (renderStallSafety.mjs), and the CI host
+ // draws about once a second, so a held Space only ever hopped. For the climb the host draws an empty scene, which
+ // software Chrome can keep up with; the key, the packets and the server's flight are all real. The guest, which
+ // checks what it sees, draws normally throughout.
+ await host.evaluate("(() => {const r=window.__ssRuntime;if(r?.scene){window.__climbSceneWas=r.scene.visible;r.scene.visible=false;}})()");
+ const climbFrom=await host.frames();
  await host.send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:' ',code:'Space',windowsVirtualKeyCode:32});
  try {
   await waitFor(()=>host.evaluate("(() => {const m=window.__ssRuntime?.latestSnapshot?.fightFlight;return m?.y>7.5;})()"),'host climbs to 7.5 m',180);
  } finally {
   await host.send('Input.dispatchKeyEvent',{type:'keyUp',key:' ',code:'Space',windowsVirtualKeyCode:32});
+  const climbFrames=await host.frames(), climbAt=await machineHeight();
+  await host.evaluate("(() => {const r=window.__ssRuntime;if(r?.scene)r.scene.visible=window.__climbSceneWas??true;})()");
+  console.log('[SHARED CLIMB]',JSON.stringify({framesDrawn:climbFrames.count-climbFrom.count,maxGapMs:climbFrames.maxGapMs,machine:climbAt}));
  }
  const rising=await waitFor(()=>guest.evaluate("(() => {const m=window.__ssRuntime?.latestSnapshot?.fightFlight;return m?.y>6&&m.rotorRPM>0&&m.flightCharge<100?{y:m.y,charge:m.flightCharge,rpm:m.rotorRPM}:null;})()"),
    'guest observes actual rotor-powered vertical flight',180);
