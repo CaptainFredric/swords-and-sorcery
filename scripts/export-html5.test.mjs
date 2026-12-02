@@ -72,6 +72,10 @@ test('production export includes all local module, HTML and CSS dependencies', a
     assert(bundleContent.includes('LocalHost'), 'Simulation engine must be bundled into client/main.mjs');
     assert(paths.has('client/assets/characters/spellblade/spellblade.glb'));
     assert(paths.has('client/assets/voice/manifest.json'));
+    // the motion sidecars SpellbladeAssets fetches beside the GLB (left out from 11-11, the candidate's nested-path 404s)
+    for (const sidecar of ['spellblade-motion.json', 'spellblade-fp-motion.json'])
+      assert(paths.has(`client/assets/characters/spellblade/${sidecar}`), `Must contain the ${sidecar} sidecar`);
+    assert(!paths.has('client/assets/voice/death-1.json'), 'Per-line voice data stays out of the archive');
     assert(built.files < 950, `Expected fewer than 950 files in bundled export, got ${built.files}`);
     assert.equal(built.files, paths.size);
 

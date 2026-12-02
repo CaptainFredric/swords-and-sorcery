@@ -439,18 +439,21 @@ test('Valkyrie initial explosion wipes all Prowess only from enemies it actually
  }
  dead.health=25;dead.prowess=98;
  survivor.position.x=6;survivor.health=1000;survivor.maxHealth=1000;
- survivor.prowess=43;
+ survivor.prowess=100;
  s.m.x=0;s.m.y=0;s.m.z=0;s.m.grounded=true;s.m.terminalDive.impactAt=2.2;
  assert.equal(resolveTerminalFlight(s.room,s.m,2.2),true);
  assert.equal(dead.alive,false);
  assert.equal(dead.prowess,0,
    'a fatal initial explosion consumes the enemy Ultimate meter even though ordinary death preserves it');
  assert.equal(survivor.alive,true);
- assert.equal(survivor.prowess,43,
-   'surviving the impact alone does not trigger the later ground-flame drain');
- const after=survivor.health;
+ // (the initial blast itself now costs a survivor exactly the HP it took, c8ac82c6: never the whole meter)
+ const blast=1000-survivor.health;
+ assert.ok(blast>0&&blast<100);
+ assert.equal(survivor.prowess,100-blast,
+   'surviving the impact costs the HP it actually took, not the whole meter');
+ const left=survivor.prowess,after=survivor.health;
  stepFlightBurnZones(s.room,2.7);
  assert.ok(survivor.health<after);
- assert.equal(survivor.prowess,Math.max(0,43-(after-survivor.health)),
+ assert.equal(survivor.prowess,Math.max(0,left-(after-survivor.health)),
    'survivor loses exactly the later fire damage from Prowess');
 });

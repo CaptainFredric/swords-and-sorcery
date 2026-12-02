@@ -123,3 +123,14 @@ test('ACK backpressure cannot permanently starve a room; recovery probes are spa
  assert.equal(snapshotWindowAllows(s,'B',401,5.3),true,
    'old room ACKs cannot suppress a new room');
 });
+
+test('a tick skipped in catch-up never carries a snapshot past the window', () => {
+  // Under load the scheduler steps several ticks for one publish, so the next
+  // snapshot can be two ticks on from the last; the window is measured to it.
+  const s = { snapshotSent: { roomCode: 'A', tick: 90 + SNAPSHOT_ACK_WINDOW_TICKS - 1 },
+    snapshotAck: { roomCode: 'A', tick: 90 } };
+  assert.equal(snapshotWindowAllows(s, 'A', 90 + SNAPSHOT_ACK_WINDOW_TICKS + 1, 1), false,
+    'two ticks on from a send just inside the window is past it, so it is held');
+  assert.equal(snapshotWindowAllows(s, 'A', 90 + SNAPSHOT_ACK_WINDOW_TICKS, 1), true,
+    'the window\'s own last tick still goes');
+});

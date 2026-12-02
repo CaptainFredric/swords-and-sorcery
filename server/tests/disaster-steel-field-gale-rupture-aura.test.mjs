@@ -28,7 +28,7 @@ function setup(tiers={}){
 function tick(room,now,count=1){for(let i=0;i<count;i++)stepRoom(room,DT,now+i*DT,world);}
 function fired(room){return room.events.filter(e=>e.type==='oneHitImpact'&&e.impactId);}
 function rupture(room){return room.events.filter(e=>e.type==='rupture');}
-function terminal(room,{height=.65,steel=2}={}){
+function terminal({height=.65,steel=2}={}){
  const {room:r,caster}=setup({steel,gale:2});
  r.oneHitWaves=[{id:'gale-test-'+height,ownerId:caster.id,
    position:{x:0,y:height,z:0},direction:{x:0,y:0,z:-1},

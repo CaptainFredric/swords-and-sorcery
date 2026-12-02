@@ -233,6 +233,21 @@ export function soFistTerrainPose(b,world){
 export function soFistClear(b,world,extra=[],{operatorStation=false}={}){if((b.operatorId||operatorStation)&&!stationClear(b,world,extra))return false;const boxes=soFistVolumes(b);return !boxes.some(v=>[...(world.solids??[]),...extra].some(s=>machineryOverlap(v,s)));}
 // Spellblades are never carriage roadblocks. Normal foot collision and
 // wheel contact push them aside; world and other siege machines still block.
+// The one exception: pressing a knight aside must itself fit in the world.
+// When masonry leaves them no room, the carriage stops rather than squeezing
+// them through the wall (in open ground this never applies).
+function pinsPlayer(room,next,world,obstacles){
+ const nearby=[...room.players.values()].filter(p=>p.alive&&p.id!==next.operatorId&&p.operatingRamId!==next.id&&Math.hypot(p.position.x-next.x,p.position.z-next.z)<SO_FIST_SCALE*2);
+ if(!nearby.length)return false;
+ const machine=soFistSolids(next),solids=[...(world.solids??[]),...obstacles];
+ for(const p of nearby){
+  const pressed=resolvePlayerWorld(p.position,.45,machine,postureOf(p).height);
+  if(Math.hypot(pressed.x-p.position.x,pressed.z-p.position.z)<.001)continue;
+  const safe=resolvePlayerWorld(pressed,.45,solids,postureOf(p).height);
+  if(Math.hypot(safe.x-pressed.x,safe.z-pressed.z)>.0005)return true;
+ }
+ return false;
+}
 export function stepSoFistication(room,b,dt,now,world=room.world){
  if(!b||b.retired)return;if(b.health<=0){
    stepFinalJaw(room,b,now);
@@ -424,6 +439,14 @@ const p=room.players.get(b.operatorId);
    }
    const crashSpeed=travelSpeed;b.recoilVelocity=0;b.externalVelocity={x:0,z:0};b.impactSpinVel=0;b.shuntVelocity=0;b.shuntUntil=-Infinity;
    recordSiegeImpact(room,b,now,{speed:Math.max(Math.abs(crashSpeed),Math.hypot(extX,extZ)),normal:{x:Math.sin(b.heading)*Math.sign(crashSpeed||1),z:Math.cos(b.heading)*Math.sign(crashSpeed||1)},kind:'carriage-wall'});
+   b.speed=ramReboundSpeed(crashSpeed);break;
+  }
+  if(pinsPlayer(room,{...next,...pose},world,obstacles)){
+   // Preserve the impact on the swept contact surface, then brake. Low energy
+   // pressure reaches this path with no damage or armed wall consequence.
+   resolveSoFistContacts(room,{...b,...next,...pose},from,sub,now-dt+(i+1)*sub,now-dt,dt);
+   const crashSpeed=travelSpeed;b.recoilVelocity=0;
+   recordSiegeImpact(room,b,now,{speed:Math.abs(crashSpeed),normal:{x:Math.sin(b.heading)*Math.sign(crashSpeed),z:Math.cos(b.heading)*Math.sign(crashSpeed)},kind:'carriage-body'});
    b.speed=ramReboundSpeed(crashSpeed);break;
   }
   Object.assign(b,next,pose);

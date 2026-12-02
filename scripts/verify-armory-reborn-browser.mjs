@@ -40,13 +40,13 @@ let seq = 0;
 const pending = new Map();
 const exceptions = [];
 
-function send(method, params = {}) {
+function send(method, params = {}, timeoutMs = 15000) {
   const id = ++seq;
   const p = new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       pending.delete(id);
       reject(new Error(`${method} timed out`));
-    }, 15000);
+    }, timeoutMs);
     pending.set(id, {
       resolve: (v) => { clearTimeout(timer); resolve(v); },
       reject: (e) => { clearTimeout(timer); reject(e); },
@@ -63,6 +63,18 @@ async function evaluate(expression) {
     throw new Error(desc);
   }
   return r.result?.value;
+}
+
+// An authored machine GLB (SO-FIST-ICATION's is 7 MB) can take longer than one 15 s
+// CDP call in CI's software-rendered Chrome: start the load, then poll for it.
+async function whenMachineLoaded(id, ms = 90000) {
+  const flag = `__workshopLoaded_${id}`;
+  await evaluate(`window.${flag}=false;window.__ssMenu?.siegeWorkshop?.whenLoaded('${id}').then(()=>{window.${flag}=true;});true`);
+  const end = Date.now() + ms;
+  while (!(await evaluate(`window.${flag}===true`))) {
+    if (Date.now() > end) throw new Error(`${id} authored GLB did not load within ${ms / 1000} s`);
+    await sleep(250);
+  }
 }
 
 async function point(x, y, touch = false) {
@@ -105,7 +117,8 @@ async function dragPreview(name, touch = false) {
 }
 
 async function screenshot(filename) {
-  const r = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
+  // a frame full of projectiles can take a software-rendered Chrome well past 15 s to draw
+  const r = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false }, 60000);
   const filePath = join(OUT_DIR, filename);
   await writeFile(filePath, Buffer.from(r.data, 'base64'));
   console.log(`[VERIFY] Captured screenshot: ${filePath}`);
@@ -188,7 +201,7 @@ try {
 
   assert.match(kitState.heading, /THE SPELLBLADE'S KIT/);
   assert.equal(kitState.kitVisible, true);
-  assert.equal(kitState.technique, 'None equipped');
+  assert.equal(kitState.technique, 'Rigid Riposte', 'a fresh profile carries the default technique (loadout.technique, 49d0eb01)');
   assert.equal(kitState.inspectorClosed, true);
   console.log('[VERIFY] Default Kit State verified:', kitState);
 
@@ -381,7 +394,7 @@ try {
 
   // 1. Verify SO-FIST-ICATION authored GLB
   console.log('[VERIFY] Awaiting authored SO-FIST-ICATION GLB load...');
-  await evaluate("window.__ssMenu?.siegeWorkshop?.whenLoaded('soFist').then(() => true)");
+  await whenMachineLoaded('soFist');
   await sleep(300);
 
   const soFistStatus = await evaluate(`(() => {
@@ -397,9 +410,9 @@ try {
   // The first Skill is held until stopped. A second press genuinely replays it.
   await until(()=>evaluate('Boolean(window.__ssMenu.siegeWorkshop.knight)'), 'authentic training Spellblade');
   await evaluate('document.querySelector("[data-siege-skill=longArmToTheJaw]").click()');
-  await sleep(800);
+  // the performance clock runs on rendered frames, which CI's software Chrome draws slowly: wait for it, not a fixed 800 ms
   assert.equal(await evaluate('window.__ssMenu.siegeWorkshop.performance.skill'), 'longArmToTheJaw');
-  assert.ok(await evaluate('window.__ssMenu.siegeWorkshop.performance.time') > .6);
+  assert.ok(await until(()=>evaluate('window.__ssMenu.siegeWorkshop.performance.time > .6'), 'the held Skill plays past 0.6 s'));
   assert.ok(await evaluate(`(() => {
     const ws=window.__ssMenu.siegeWorkshop;
     return ws.previewAnimation?.layers?.has('01_Ram_Strike_Full_Cycle')
@@ -411,8 +424,7 @@ try {
   assert.equal(await evaluate('window.__ssMenu.siegeWorkshop.performance.active'),false);
   assert.equal(await evaluate('window.__ssMenu.siegeWorkshop.machinePivot.position.y'),0);
   await evaluate('document.querySelector("[data-siege-skill=beatToThePunch]").click()');
-  await sleep(1650);
-  assert.ok(await evaluate('window.__ssMenu.siegeWorkshop.machinePivot.position.z') < -1.3,
+  assert.ok(await until(()=>evaluate('window.__ssMenu.siegeWorkshop.machinePivot.position.z < -1.3'), 'Beat to the Punch reverses'),
     'Beat to the Punch visibly reverses out of the shed');
   // The Spellblade must share the inspection turntable with the ram.
   // Dragging can change the view, never the staged contact relationship.
@@ -468,7 +480,7 @@ try {
   // 2. Verify BI-BYE-LLISTA authored GLB
   console.log('[VERIFY] Selecting BI-BYE-LLISTA tab...');
   await evaluate("document.querySelector('[data-siege-tab=\\'biBye\\']').click()");
-  await evaluate("window.__ssMenu?.siegeWorkshop?.whenLoaded('biBye').then(() => true)");
+  await whenMachineLoaded('biBye');
   await sleep(300);
 
   const bibyeStatus = await evaluate(`(() => {
@@ -493,7 +505,8 @@ try {
   await evaluate('document.querySelector("[data-siege-skill=boltToTheOccasion]").click()');
   assert.deepEqual(await evaluate('window.__ssMenu.siegeWorkshop.performance.projectiles.map(p=>p.shot.kind)'),
     ['heavy','frost'], 'mobile Bolt II is demonstrated BEFORE the conditioning bolt');
-  await sleep(1450);
+  // the heavy bolt takes its muzzle origin when it fires, on a rendered frame: wait for that rather than 1450 ms
+  await until(()=>evaluate('Boolean(window.__ssMenu.siegeWorkshop.performance.projectiles[0]?.from)'), 'the heavy bolt fires');
   const forwardBolt=await evaluate(`(() => {
     const ws=window.__ssMenu.siegeWorkshop;
     const shot=ws.performance.projectiles[0];
@@ -517,7 +530,7 @@ try {
   // 3. Verify FIGHT-AND-FLIGHT authored GLB & all 9 lore paragraphs
   console.log('[VERIFY] Selecting FIGHT-AND-FLIGHT tab & expanding Story of Siege...');
   await evaluate("document.querySelector('[data-siege-tab=\\'fightFlight\\']').click()");
-  await evaluate("window.__ssMenu?.siegeWorkshop?.whenLoaded('fightFlight').then(() => true)");
+  await whenMachineLoaded('fightFlight');
   await sleep(300);
   await evaluate("document.querySelector('#siege-story-details').open = true");
   await sleep(300);
@@ -538,11 +551,13 @@ try {
   assert.match(flightStatus.model.childName, /Authored_fightFlight/);
   assert.ok(flightStatus.model.bounds.size.y > 0.5, 'fightFlight model has non-zero authored bounds');
   await evaluate('document.querySelector("[data-siege-skill=doNotStopMyAscension]").click()');
-  await sleep(1950);
-  assert.ok(await evaluate('window.__ssMenu.siegeWorkshop.machinePivot.position.y')>1,
+  assert.ok(await until(()=>evaluate('window.__ssMenu.siegeWorkshop.machinePivot.position.y>1'), 'the flight demonstration climbs'),
     'the flight demonstration really pitches and climbs');
   await screenshot('06a-flight-dash-loop.png');
-  await sleep(4550);
+  // the dive lands on rendered frames: wait for the crash (scorch up, all three down), not a fixed 4550 ms
+  await until(()=>evaluate(`(() => {const ws=window.__ssMenu.siegeWorkshop;
+    return (ws.performance.effects.find(e=>e.type==='valkyrie')?.scorch?.material.opacity??0)>.7
+      && ws.performance.actors.length===3 && ws.performance.actors.every(a=>a.root.rotation.z<-.9);})()`), 'the Valkyrie crash lands', 240);
   const crashed=await evaluate(`(() => {
     const ws=window.__ssMenu.siegeWorkshop;
     return {
@@ -567,8 +582,7 @@ try {
   await evaluate('document.querySelector("[data-siege-skill=fireAwayRightHere]").click()');
   assert.equal(await evaluate('window.__ssMenu.siegeWorkshop.performance.projectiles.length'),36);
   assert.equal(await evaluate('window.__ssMenu.siegeWorkshop.performance.actors.length'),3);
-  await sleep(2900);
-  assert.ok(await evaluate('window.__ssMenu.siegeWorkshop.performance.actors.some(a=>a.lastHp<100)'),
+  assert.ok(await until(()=>evaluate('window.__ssMenu.siegeWorkshop.performance.actors.some(a=>a.lastHp<100)'), 'repeater fire lands', 240),
     'three visible 100-HP training targets lose HP under sustained repeater fire');
   await screenshot('06c-flight-fire-away-hp.png');
   await evaluate('document.querySelector("#siege-preview-stop").click()');
@@ -688,11 +702,11 @@ try {
     deviceScaleFactor: 2,
     mobile: true,
   });
-  await sleep(750);
-  assert.equal(await evaluate(`(() => {
+  // the re-layout after the resize settles on rendered frames: a permanent overflow still fails after the wait
+  assert.equal(await until(()=>evaluate(`(() => {
     const r=document.querySelector('.inspector-inner').getBoundingClientRect();
     return r.right<=innerWidth+1 && r.left>=0;
-  })()`),true,'the whole inspector is inside the landscape viewport');
+  })()`), 'the landscape inspector settles'),true,'the whole inspector is inside the landscape viewport');
   await screenshot('10-landscape-mobile-inspector.png');
   await evaluate(`document.querySelector('[data-equipment-info="gale"]').click()`);
   await screenshot('10b-landscape-mobile-equipment-info.png');
