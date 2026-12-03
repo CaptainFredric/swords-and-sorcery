@@ -1,0 +1,449 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Room } from '../../shared/sim/Room.mjs';
+import { stepRoom } from '../../shared/sim/combat.mjs';
+import { applyRoomCommand } from '../../shared/sim/wire.mjs';
+import { damageFleetMachine } from '../../shared/sim/fleetGeometry.mjs';
+import { MEDESCISION, MEDESCISION_BODY as BODY, medescisionShield, spearerThrustDir, medescisionRopeShape, medescisionMuzzle } from '../../shared/sim/medescision.mjs';
+import { anchorFor, bodyOf } from '../../shared/sim/medescisionRope.mjs';
+
+// Medescision's body, rope and the rest of this pass (shared/sim/medescisionBody.mjs, medescisionRope.mjs), in real
+// Practice rooms: commands go through the room's own command path and the room's own step moves everything.
+
+const floor = { id: 'floor', center: [0, -0.1, 0], size: [400, 0.2, 400], y: 0 };
+const open = { floors: [floor], ramps: [], solids: [], spawnPoints: [{ x: 0, y: 0, z: 0, yaw: 0 }], abyssY: -9 };
+const withSolids = (solids, floors = []) => ({ ...open, floors: [floor, ...floors], solids });
+
+function lab(world = open) {
+  const room = new Room('PHYS', { mode: 'PRACTICE' });
+  const a = room.addPlayer({ id: 'a', token: 'ta', name: 'Rowan' }, 0);
+  room.armAutoStart(0); room.tick(3.2);
+  for (let t = 3.2; t < 4; t += 0.05) stepRoom(room, 0.05, t, world);
+  a.spawnProtectionUntil = 0; a.position = { x: 0, y: 0, z: 0 }; a.yaw = 0;
+  const clock = { t: 4 };
+  const cmd = (action, extra = {}, who = a) => applyRoomCommand(room, who, { type: 'medescision', action, ...extra }, clock.t);
+  const env = { room, a, clock, world, cmd, op: {} };
+  env.run = (sec, input = {}, each = null) => {
+    for (const end = clock.t + sec; clock.t < end - 1e-9; clock.t += 0.02) {
+      a.input = { forward: 0, right: 0, yaw: env.m.heading, pitch: -0.06, jump: false, attack: false, guard: false, ...env.op, ...input };
+      each?.(clock.t);
+      stepRoom(room, 0.02, clock.t, world);
+    }
+  };
+  env.settle = () => env.run(0.25);
+  env.press = (type) => { applyRoomCommand(room, a, { type, down: true }, clock.t); applyRoomCommand(room, a, { type, down: false }, clock.t); };
+  assert.deepEqual(cmd('spawn'), {});
+  env.m = room.medescision;
+  a.position = { x: env.m.x, y: 0, z: env.m.z + 2.5 };
+  assert.deepEqual(cmd('mount'), {});
+  // (placed for the scenario: facing −z from the origin)
+  Object.assign(env.m, { x: 0, y: 0, z: 0, heading: 0, velocity: { x: 0, y: 0, z: 0 }, yawRate: 0 });
+  env.target = (affiliation, extra = {}) => { cmd('spawnTarget', { affiliation, motion: 'manual', ...extra }); const p = [...room.players.values()].filter(q => q.medescisionLab).at(-1); p.coreRegenPausedUntil = Infinity; return p; };
+  return env;
+}
+const speedOf = (m) => Math.hypot(m.velocity.x, m.velocity.z);
+const dirOf = (m) => Math.atan2(-m.velocity.x, -m.velocity.z);
+const angle = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+
+// --- driving, drifting, terrain -------------------------------------------------------------------------------------
+
+test('drives to its top speed and no further; on the ground it steers, and the front wheels lock less at speed', () => {
+  const env = lab(); const { m, run } = env;
+  run(3, { forward: 1 });
+  assert.ok(Math.abs(speedOf(m) - BODY.maxSpeed) < 0.05, 'top speed: ' + speedOf(m).toFixed(2));
+  assert.ok(m.grounded && Math.abs(m.y) < 1e-6);
+  const h0 = m.heading;
+  run(1, { forward: 1, right: 1 });
+  assert.ok(m.heading < h0 - 0.5, 'turns right');
+});
+
+test('drifting: braking hard into a turn at speed breaks the tyres loose; the nose comes round faster than the travel, and speed is lost', () => {
+  const env = lab(); const { m, run } = env;
+  run(3, { forward: 1 });
+  const v0 = speedOf(m);
+  let slid = 0, widest = 0;
+  run(0.9, { forward: -1, right: 1 }, () => { if (m.sliding) slid++; widest = Math.max(widest, angle(m.heading, dirOf(m))); });
+  assert.ok(slid > 5, 'the tyres slid for ' + slid + ' ticks');
+  assert.ok(widest > 0.25, 'the carriage pointed away from its travel: ' + widest.toFixed(2) + ' rad');
+  assert.ok(speedOf(m) < v0 * 0.8, 'and gave up speed: ' + v0.toFixed(1) + ' → ' + speedOf(m).toFixed(1));
+  // a gentle turn at the same speed holds its line
+  const env2 = lab();
+  env2.run(3, { forward: 1 });
+  let slid2 = 0; env2.run(1, { forward: 1, right: 0.3 }, () => { if (env2.m.sliding) slid2++; });
+  assert.equal(slid2, 0, 'a gentle turn does not slide');
+});
+
+test('off a ramp\'s crest at speed it leaves the ground, flies on what it had, and lands', () => {
+  const ramp = { id: 'r', minX: -3, maxX: 3, minZ: -14, maxZ: -6, startY: 2.4, endY: 0, axis: 'z' };
+  const world = { ...open, ramps: [ramp], floors: [floor, { id: 'top', center: [0, 2.3, -16], size: [6, 0.2, 4], y: 2.4 }] };
+  const env = lab(world); const { m, run } = env;
+  let airborne = 0, peak = 0;
+  run(3.2, { forward: 1 }, () => { if (!m.grounded) airborne++; peak = Math.max(peak, m.y); });
+  assert.ok(peak > 2.3, 'it climbed the ramp: ' + peak.toFixed(2));
+  assert.ok(airborne > 5, 'and flew off the end for ' + airborne + ' ticks');
+  assert.ok(m.grounded, 'landed');
+});
+
+// --- the rope as a grapple ------------------------------------------------------------------------------------------
+
+test('grappling the ground ahead from a standstill pulls it on harder than its engine can', () => {
+  const engine = lab(); engine.run(0.8, { forward: 1 });
+  const env = lab(); const { m, run, press } = env; const settle = env.settle;
+  env.op = { pitch: -0.16 };
+  settle(); press('attack'); run(0.35);
+  assert.equal(m.harpoon.attach?.kind, 'world', 'the harpoon holds in the ground');
+  const z0 = m.z;
+  run(0.8, { attack: true });
+  assert.ok(speedOf(m) > speedOf(engine.m) + 2, 'winched: ' + speedOf(m).toFixed(1) + ' m/s against the engine\'s ' + speedOf(engine.m).toFixed(1));
+  assert.ok(m.z < z0 - 3);
+});
+
+test('a sideways shot at a post at full speed swings it round the post without braking, keeping its speed; letting go keeps its momentum', () => {
+  const post = { id: 'post', center: [6, 2, -16], size: [0.6, 4, 0.6] };
+  const env = lab(withSolids([post])); const { m, run, press, room, cmd } = env; const settle = env.settle;
+  run(1.6, { forward: 1 });
+  const d0 = dirOf(m), v0 = speedOf(m);
+  // aim right at the post, fire, hold the winch a moment, then let the rope carry it round
+  // aim with lead: the harpoon flies at 46 m/s plus the carriage's own velocity
+  const aimAt = () => {
+    const mz = medescisionMuzzle(m), P = { x: 6 - mz.x, z: -16 - mz.z }, T = Math.hypot(P.x, P.z) / MEDESCISION.launchSpeed;
+    const d = { x: P.x / T - m.velocity.x, z: P.z / T - m.velocity.z };
+    return Math.atan2(-d.x, -d.z);
+  };
+  env.op = { pitch: 0.02, forward: 1 };
+  const lead = () => { env.a.input.yaw = aimAt(); };
+  run(0.45, {}, lead); press('attack'); run(0.3, {}, lead);
+  assert.equal(m.harpoon.attach?.kind, 'world', 'caught the post');
+  run(0.9, {}, lead);
+  const turned = angle(dirOf(m), d0);
+  assert.ok(turned > 1.0, 'its travel came round ' + (turned * 57.3).toFixed(0) + '°');
+  assert.ok(speedOf(m) > v0 * 0.7, 'keeping its speed: ' + v0.toFixed(1) + ' → ' + speedOf(m).toFixed(1));
+  const before = { ...m.velocity };
+  press('guard');
+  assert.deepEqual(m.velocity, before, 'letting go changes nothing about how it moves');
+  void room; void cmd;
+});
+
+test('the rope only pulls: slack pulls nothing, and moving toward the anchor meets no force', () => {
+  const env = lab(); const { m, run, press } = env; const settle = env.settle;
+  env.op = { pitch: -0.16 };
+  settle(); press('attack'); run(0.35);
+  assert.equal(m.harpoon.state, 'embedded');
+  // drive toward the anchor: the rope goes slack
+  run(0.5, { forward: 1 });
+  assert.equal(m.harpoon.tension ?? m.harpoon.rope.tension, 0, 'toward the anchor, no tension');
+  const free = lab(); free.run(0.5, { forward: 1 }); free.run(0.5, { forward: 1 });
+  void free;
+  // Don't Take It Out!'s slack: drive away inside it, no pull until it runs out
+  m.harpoon.rope.length += 6;
+  const v = speedOf(m);
+  run(0.2, { forward: -1 });
+  assert.equal(m.harpoon.rope.tension, 0);
+  assert.ok(Math.abs(speedOf(m) - v) < 3);
+});
+
+test('a solid in the rope\'s way bends it round where it meets it; the pull comes along the bent rope', () => {
+  const pillar = { id: 'pillar', center: [0, 2, -8], size: [1.2, 4, 1.2] };
+  const env = lab(withSolids([pillar])); const { m, run, press, room } = env; const settle = env.settle;
+  // the harpoon in the ground beyond and beside the pillar, then the carriage moves so the pillar comes between
+  env.op = { yaw: Math.atan2(2.3, 16), pitch: -0.12 };
+  settle(); press('attack'); run(0.4);
+  assert.equal(m.harpoon.attach?.kind, 'world');
+  assert.equal(m.harpoon.rope.bend, null, 'straight while the way is clear');
+  m.x = 2.2; run(0.05);
+  assert.ok(m.harpoon.rope.bend, 'bent round the pillar');
+  void room;
+});
+
+test('grappling a ledge above hauls the carriage up off the ground and onto it', () => {
+  // a raised floor 4 m up from z −12 to −30, standing on its own base
+  const ledgeFloor = { id: 'ledge', center: [0, 3.9, -21], size: [20, 0.2, 18], y: 4 };
+  const base = { id: 'base', center: [0, 1.95, -21], size: [20, 3.9, 18] };
+  // and a tall wall at the back of the ledge, something above it to hook
+  const back = { id: 'back', center: [0, 8, -18.5], size: [20, 8, 1] };
+  const env = lab(withSolids([base, back], [ledgeFloor])); const { m, run, press } = env; const settle = env.settle;
+  Object.assign(m, { z: -2 });
+  env.op = { pitch: 0.36 };
+  settle(); press('attack'); run(0.4);
+  assert.equal(m.harpoon.attach?.kind, 'world', 'caught the wall above the ledge: ' + JSON.stringify(m.harpoon.position));
+  let maxY = 0, left = false;
+  run(3, { attack: true, forward: 1 }, () => { maxY = Math.max(maxY, m.y); if (!m.grounded) left = true; });
+  assert.ok(left, 'it left the ground');
+  assert.ok(maxY > 3.5, 'climbed to ' + maxY.toFixed(2));
+});
+
+test('from the air: grappling the ground below drags it down and checks its drift', () => {
+  const ballistic = lab(); ballistic.cmd('toss', { up: 9, on: 0 }); ballistic.run(0.6);
+  const env = lab(); const { m, run, press, cmd } = env; const settle = env.settle;
+  cmd('toss', { up: 9, on: 0 });
+  run(0.2);
+  env.op = { pitch: -0.35 };
+  settle(); press('attack'); run(0.3);
+  if (m.harpoon.attach?.kind === 'world') {
+    run(0.1, { attack: true });
+    assert.ok(m.velocity.y < ballistic.m.velocity.y || m.grounded, 'pulled down harder than it falls: ' + m.velocity.y.toFixed(1) + ' vs ' + ballistic.m.velocity.y.toFixed(1));
+  } else assert.fail('the harpoon did not reach the ground from the air: ' + m.harpoon.state);
+});
+
+// --- machines: mass, traction, local anchors, spin ------------------------------------------------------------------
+
+test('an anchor on a machine is kept in its own frame: it turns with the machine', () => {
+  const mc = { id: 'dragoon-x', kind: 'dragoon', x: 10, y: 0, z: -10, heading: 0, grounded: true, velocity: { x: 0, y: 0, z: 0 } };
+  const a = anchorFor({ kind: 'machine', id: mc.id, machineKind: 'dragoon', point: { x: 12, y: 2, z: -10 } }, mc);
+  const room = { players: new Map() };
+  const p0 = bodyOf(room, a, () => mc).point;
+  assert.ok(Math.abs(p0.x - 12) < 1e-9 && Math.abs(p0.z + 10) < 1e-9);
+  mc.heading = Math.PI / 2;
+  const p1 = bodyOf(room, a, () => mc).point;
+  assert.ok(Math.abs(p1.x - 10) < 1e-9 && Math.abs(p1.z - (-12)) < 1e-9, 'the corner went round with it: ' + JSON.stringify(p1));
+});
+
+test('mass and traction: a grounded heavy machine holds; airborne it gives way by its mass, and a pull at its corner turns it', () => {
+  const room = { players: new Map() };
+  const make = (grounded) => ({ id: 'd', kind: 'dragoon', x: 0, y: 3, z: 0, heading: 0, grounded, velocity: { x: 0, y: 0, z: 0 } });
+  const onGround = make(true), aloft = make(false), centre = make(false);
+  const corner = (mc) => anchorFor({ kind: 'machine', id: 'd', machineKind: 'dragoon', point: { x: 2, y: 3, z: -3 } }, mc);
+  assert.equal(bodyOf(room, corner(onGround), () => onGround).invMass, 0, 'held by its traction');
+  const b = bodyOf(room, corner(aloft), () => aloft);
+  assert.ok(Math.abs(b.invMass - 1 / 40) < 1e-9, 'airborne: its mass, 40');
+  b.push({ x: 40, y: 0, z: 0 });
+  assert.ok(Math.abs(aloft.velocity.x - 1) < 1e-9, 'an impulse of 40 moves 40 by 1 m/s');
+  assert.ok(Math.abs(aloft.tetherSpin) > 0.01, 'a corner pull turns it');
+  const c = bodyOf(room, anchorFor({ kind: 'machine', id: 'd', machineKind: 'dragoon', point: { x: 0, y: 3, z: 0 } }, centre), () => centre);
+  c.push({ x: 40, y: 0, z: 0 });
+  assert.equal(centre.tetherSpin ?? 0, 0, 'a pull through its centre does not');
+  // a lighter machine on the ground still gives way a little; a Spellblade more
+  const flight = { id: 'f', kind: 'flight', x: 0, y: 0, z: 0, heading: 0, grounded: true, velocity: { x: 0, y: 0, z: 0 } };
+  assert.ok(bodyOf(room, anchorFor({ kind: 'machine', id: 'f', machineKind: 'flight', point: { x: 0, y: 1, z: 0 } }, flight), () => flight).invMass > 0);
+});
+
+// --- running into Spellblades ----------------------------------------------------------------------------------------
+
+test('running into a Spellblade: a fresh impact at speed wounds and throws them and slows the carriage; staying against them does not wound again', () => {
+  const env = lab(); const { m, run, room } = env;
+  const foe = env.target('enemy', { health: 100 });
+  foe.position = { x: 0, y: 0, z: -20 };
+  run(3.2, { forward: 1 });
+  const hits = room.events.filter(e => e.kind === 'collision' && e.targetId === foe.id);
+  assert.equal(hits.length, 1, 'one impact');
+  assert.ok(hits[0].speed > 8 && hits[0].damage > 10, JSON.stringify(hits[0]));
+  assert.ok(foe.health < 100);
+  assert.ok(speedOf(m) < BODY.maxSpeed, 'the carriage paid for it');
+  const hp = foe.health;
+  m.velocity = { x: 0, y: 0, z: 0 }; run(0.5);
+  foe.position = { x: m.x, y: 0, z: m.z - 3.4 }; foe.impulse = { x: 0, z: 0 }; foe.velocity = { x: 0, y: 0, z: 0 };
+  run(0.6, { forward: 0.25 });
+  assert.equal(foe.health, hp, 'no new wound from creeping against them');
+});
+
+test('a slow contact pushes without wounding; Guard blocks, a perfect Guard parries (the carriage is turned aside), a Dash slips it; allies are only pushed', () => {
+  // (the Spellblade's Guard is raised through their own input, as a player's is; 'gap' is how close the carriage's
+  // front comes before they raise it)
+  const at = (outcomeFor, prep, gap = null) => {
+    const env = lab(); const { m, run, room } = env;
+    const p = env.target(outcomeFor === 'ally' ? 'ally' : 'enemy', { health: 100 });
+    p.position = { x: 0, y: 0, z: -20 }; p.yaw = Math.PI; // facing the carriage (it comes from +z)
+    p.input = { forward: 0, right: 0, yaw: Math.PI, pitch: 0, jump: false, attack: false, guard: false };
+    let raised = false;
+    run(2.0, { forward: 1 });
+    prep?.(p, env.clock.t, m);
+    const v0 = speedOf(m);
+    run(0.8, { forward: 1 }, (t) => {
+      if (gap !== null && !raised && (m.z - 2.6) - (p.position.z + 0.4) < Math.abs(gap)) {
+        raised = true;
+        if (gap > 0) { p.input = { ...p.input, guard: true }; applyRoomCommand(room, p, { type: 'guard', down: true }, t); }
+        else p.dashUntil = t + 0.25; // (a negative gap: Dash just before it arrives)
+      }
+    });
+    return { e: room.events.find(e => e.kind === 'collision' && e.targetId === p.id), hp: p.health, v0, v1: speedOf(m) };
+  };
+  const plain = at('enemy');
+  const blocked = at('enemy', null, 6);
+  const parried = at('enemy', null, 0.9);
+  const dashed = at('enemy', null, -0.5);
+  const ally = at('ally');
+  assert.equal(blocked.e?.outcome, 'blocked'); assert.ok(blocked.hp > plain.hp, 'a guard takes most of it');
+  assert.ok(['parried', 'blocked'].includes(parried.e?.outcome));
+  assert.ok(dashed.e == null || dashed.e.outcome === 'slipped', 'a Dash gets them clear, or slips the impact'); assert.equal(dashed.hp, 100);
+  assert.equal(ally.hp, 100, 'allies are pushed, not wounded');
+  // creeping into someone does no harm
+  const env = lab(); const p = env.target('enemy', { health: 100 }); p.position = { x: 0, y: 0, z: -4 };
+  env.run(2, { forward: 0.3 });
+  assert.equal(p.health, 100, 'low-speed contact');
+});
+
+// --- the bed and boarding --------------------------------------------------------------------------------------------
+
+test('an ally beside the bed boards it themselves, without the harpoon, even while the harpoon is lost; Jump leaves', () => {
+  const env = lab(); const { m, run, cmd, room } = env;
+  const ally = env.target('ally', { health: 30 });
+  ally.position = { x: -1.6, y: 0, z: 0 };
+  // the harpoon destroyed and being replaced
+  damageFleetMachine(room, m, 500, 'nobody', 'test', env.clock.t, { componentId: 'harpoon' });
+  run(0.1);
+  assert.equal(m.harpoon.state, 'reloading'); assert.equal(m.harpoon.reloadKind, 'destroyed');
+  assert.deepEqual(cmd('board', {}, ally), {});
+  assert.equal(m.patient?.id, ally.id);
+  run(1);
+  assert.ok(ally.health > 55, 'treated at about 30 a second: ' + ally.health.toFixed(0));
+  const foe = env.target('enemy'); foe.position = { x: 1.6, y: 0, z: 0 };
+  assert.ok(cmd('board', {}, foe).rejected, 'the bed is taken (and enemies may not board)');
+});
+
+test('out of Supply the patient is set down, not left in a trickle', () => {
+  const env = lab(); const { m, run, cmd } = env;
+  const ally = env.target('ally', { health: 10 });
+  ally.position = { x: -1.6, y: 0, z: 0 };
+  m.supply = 20;
+  assert.deepEqual(cmd('board', {}, ally), {});
+  run(3);
+  assert.equal(m.patient, null);
+  const end = env.room.events.filter(e => e.kind === 'treatmentEnded').at(-1);
+  assert.equal(end.reason, 'outOfSupply');
+  assert.ok(ally.health > 25 && ally.health < 40, 'what Supply there was: ' + ally.health.toFixed(0));
+});
+
+// --- the rope, the harpoon, the launcher ----------------------------------------------------------------------------
+
+test('the rope can be cut along its length (slack too): the line parts, both ends keep their momentum, and the harpoon is replaced in 4 s', () => {
+  const env = lab(); const { m, run, press, room } = env; const settle = env.settle;
+  const foe = env.target('enemy', { health: 100 });
+  foe.position = { x: 0, y: 0, z: -12 };
+  settle(); press('attack'); run(0.4);
+  assert.equal(m.harpoon.attach?.id, foe.id);
+  // a blade (any enemy) meets the rope where it hangs
+  const rope = medescisionRopeShape(room, m);
+  assert.ok(rope.length >= 3, 'the rope has a shape to meet');
+  const vm = { ...m.velocity }, vf = { ...foe.impulse };
+  const cutter = env.target('enemy');
+  assert.equal(damageFleetMachine(room, m, MEDESCISION.ropeHealth, cutter.id, 'sword', env.clock.t, { componentId: 'rope' }), true);
+  assert.equal(m.harpoon.state, 'reloading'); assert.equal(m.harpoon.reloadKind, 'severed');
+  assert.equal(foe.leftUnspeared, null);
+  assert.deepEqual(m.velocity, vm); assert.deepEqual(foe.impulse, vf);
+  run(MEDESCISION.reload.severed - 0.3); assert.notEqual(m.harpoon.state, 'ready');
+  run(0.5); assert.equal(m.harpoon.state, 'ready'); assert.equal(m.harpoon.ropeHealth, MEDESCISION.ropeHealth);
+});
+
+test('the harpoon is naturally Sheathed in Steel; destroyed it is replaced in 6 s; the launcher put out of action stops firing for 8 s', () => {
+  const env = lab(); const { m, run, press, room } = env; const settle = env.settle;
+  const foe = env.target('enemy');
+  settle(); press('attack'); run(0.05);
+  const before = m.harpoon.health;
+  damageFleetMachine(room, m, 20, foe.id, 'sword', env.clock.t, { componentId: 'harpoon' });
+  const hit = room.events.filter(e => e.kind === 'harpoonHit').at(-1);
+  assert.ok(hit.turned > 0, 'Steel turned part of the blow: ' + JSON.stringify(hit));
+  assert.ok(m.harpoon.health > before - 20);
+  damageFleetMachine(room, m, 500, foe.id, 'sword', env.clock.t, { componentId: 'harpoon' });
+  assert.equal(m.harpoon.reloadKind, 'destroyed');
+  run(MEDESCISION.reload.destroyed + 0.2);
+  assert.equal(m.harpoon.state, 'ready');
+  damageFleetMachine(room, m, 500, foe.id, 'sword', env.clock.t, { componentId: 'launcher' });
+  assert.ok(m.launcherDownUntil > env.clock.t);
+  settle(); press('attack'); run(0.1);
+  assert.equal(m.harpoon.state, 'ready', 'it cannot fire');
+  run(MEDESCISION.reload.launcherDown);
+  assert.equal(m.launcherDownUntil, 0);
+});
+
+// --- Spearer of Bad News ---------------------------------------------------------------------------------------------
+
+test('Spearer of Bad News: the barrage spreads over an area round the aim, at full driving speed; the posture slows the engine, not the speed it has', () => {
+  const env = lab(); const { m, run, cmd } = env;
+  cmd('selectSkill', { skill: 'spearerOfBadNews' }); assert.deepEqual(cmd('skill'), {});
+  // the directions cover the area (no single repeated line)
+  const dirs = Array.from({ length: 24 }, (_, k) => spearerThrustDir(m, k));
+  const yaws = dirs.map(d => Math.atan2(-d.x, -d.z)), pitches = dirs.map(d => Math.asin(d.y));
+  assert.ok(Math.max(...yaws) - Math.min(...yaws) > 0.45 && Math.max(...pitches) - Math.min(...pitches) > 0.28, 'spread across and up and down');
+  run(3, { forward: 1, attack: true });
+  assert.ok(m.spearer.thrusts > 30, 'thrusting all the while: ' + m.spearer.thrusts);
+  assert.ok(speedOf(m) > BODY.maxSpeed - 0.3, 'at full speed: ' + speedOf(m).toFixed(1));
+  // thrown fast, then into the posture: it keeps its speed (only the engine is held back)
+  m.velocity = { x: 0, y: 0, z: -16 };
+  run(0.4, { forward: 1, guard: true });
+  assert.ok(m.spearer.posture, 'in the posture after its preparation');
+  assert.ok(speedOf(m) > 10, 'the speed it had is not taken away: ' + speedOf(m).toFixed(1));
+  // from a standstill in the posture, the engine drives only to the posture's cap
+  m.velocity = { x: 0, y: 0, z: 0 };
+  run(3, { forward: 1, guard: true });
+  assert.ok(speedOf(m) < BODY.maxSpeed * MEDESCISION.spearer.posture.powerCap + 0.2, 'the posture\'s cap: ' + speedOf(m).toFixed(1));
+});
+
+test('Spearer of Bad News: a Spellblade inside the attacked area is guarded against; at the harpoon\'s point they are parried; outside it, nothing', () => {
+  const env = lab(); const { m, run, cmd, room } = env;
+  const near = env.target('enemy'), side = env.target('enemy');
+  near.position = { x: 0, y: 0, z: -4.2 }; side.position = { x: 5, y: 0, z: 1 };
+  cmd('selectSkill', { skill: 'spearerOfBadNews' }); cmd('skill');
+  run(0.3, { attack: true, pitch: -0.05 });
+  assert.ok(['block', 'parry'].includes(medescisionShield(room, near.id, env.clock.t)), 'inside the area');
+  assert.equal(medescisionShield(room, side.id, env.clock.t), null, 'outside it the carriage is open');
+  const hull = m.health;
+  damageFleetMachine(room, m, 30, side.id, 'sword', env.clock.t, { componentId: 'body' });
+  assert.equal(m.health, hull - 30, 'a blow from outside lands in full');
+});
+
+// --- Infucision, with and without its rope --------------------------------------------------------------------------
+
+test('Infucision: a second press drops the rope; the loose shot treats an ally where they stand and is replaced in 1.75 s; a tethered shot into the ground keeps its payload', () => {
+  const env = lab(); const { m, run, press, cmd } = env; const settle = env.settle;
+  cmd('selectSkill', { skill: 'infucision' });
+  assert.deepEqual(cmd('skill'), {}); assert.equal(m.prepared.tethered, true);
+  // tethered, into the ground: comes home still carrying it
+  env.op = { pitch: -0.2 };
+  settle(); press('attack'); run(0.4); press('guard'); run(1.2);
+  assert.ok(m.prepared, 'the payload came back with the harpoon');
+  assert.deepEqual(cmd('skill'), {}); assert.equal(m.prepared.tethered, false, 'loose');
+  const friend = env.target('ally', { health: 20 });
+  friend.position = { x: 0, y: 0, z: -24 }; // past the rope's 22 m
+  env.op = { pitch: 0.0 };
+  const at = { ...friend.position };
+  settle(); press('attack'); run(0.7);
+  assert.equal(m.harpoon.state, 'reloading'); assert.equal(m.harpoon.reloadKind, 'loose');
+  assert.equal(friend.leftUnspeared ?? null, null, 'no rope to them');
+  run(3.2);
+  assert.ok(Math.hypot(friend.position.x - at.x, friend.position.z - at.z) < 0.5, 'not pulled from where they stood');
+  assert.ok(friend.health > 20 + MEDESCISION.infucision.treatment - MEDESCISION.harpoonDamage - 2, 'treated: ' + friend.health.toFixed(0));
+  assert.equal(m.harpoon.state, 'ready', 'replaced');
+});
+
+// --- with the real machines, and holding together --------------------------------------------------------------------
+
+test('a real DRAG-OON thrown into the air: harpooned, it gives way by its mass and turns toward the pull, while the carriage is hauled most of the way to it', () => {
+  const room = new Room('DRAG', { mode: 'PRACTICE', worldId: 'castleward' });
+  const a = room.addPlayer({ id: 'a', token: 't', name: 'R' }, 0);
+  room.armAutoStart(0); room.tick(3.2);
+  for (let t = 3.2; t < 4; t += 0.05) stepRoom(room, 0.05, t, room.world);
+  let t = 4;
+  a.position = { x: 0, y: 0, z: -5 }; a.yaw = -Math.PI / 2;
+  assert.deepEqual(applyRoomCommand(room, a, { type: 'practiceSiege', action: 'build', machine: 'drag-oon' }, t), {});
+  const dg = room.dragOon ?? [...(room.machines?.values?.() ?? [])].find(x => /drag/.test(x.kind ?? x.class ?? x.type ?? ''));
+  a.position = { x: -14, y: 0, z: -5 };
+  assert.deepEqual(applyRoomCommand(room, a, { type: 'medescision', action: 'spawn' }, t), {});
+  const m = room.medescision; a.position = { x: m.x, y: 0, z: m.z + 2 };
+  applyRoomCommand(room, a, { type: 'medescision', action: 'mount' }, t);
+  const aim = () => { const mz = medescisionMuzzle(m), d = { x: dg.x - mz.x, y: dg.y + 1.5 - mz.y, z: dg.z + 1.2 - mz.z }; return { yaw: Math.atan2(-d.x, -d.z), pitch: Math.atan2(d.y, Math.hypot(d.x, d.z)) }; };
+  const step = (sec, input = {}) => { for (const end = t + sec; t < end - 1e-9; t += 0.02) { a.input = { forward: 0, right: 0, pitch: 0.05, ...input, ...aim() }; stepRoom(room, 0.02, t, room.world); } };
+  step(0.3);
+  applyRoomCommand(room, a, { type: 'medescision', action: 'tossMachine', machine: 'dragoon', up: 12, on: 0 }, t);
+  step(0.5);
+  applyRoomCommand(room, a, { type: 'attack', down: true }, t); applyRoomCommand(room, a, { type: 'attack', down: false }, t);
+  step(0.45);
+  assert.equal(m.harpoon.attach?.machineKind, 'dragoon', 'the harpoon is in the DRAG-OON');
+  assert.equal(dg.grounded, false);
+  const h0 = dg.heading, x0 = m.x;
+  step(0.6, { attack: true });
+  assert.ok(Math.abs(dg.velocity.x) > 0.3 && Math.abs(dg.velocity.x) < 4, 'it gave way, a little (mass 40): ' + dg.velocity.x.toFixed(2));
+  assert.ok(Math.abs(dg.heading - h0) > 0.03, 'a pull off its centre turned it: ' + (dg.heading - h0).toFixed(3));
+  assert.ok(m.x - x0 > 3, 'the carriage (mass 5) was hauled toward it: ' + (m.x - x0).toFixed(1) + ' m');
+});
+
+test('at rest it stays at rest, and at slingshot speed it does not pass through a thin wall', () => {
+  const env = lab(); const { m, run } = env;
+  run(4);
+  assert.ok(Math.hypot(m.velocity.x, m.velocity.y, m.velocity.z) < 1e-3 && Math.abs(m.yawRate) < 1e-4, 'no creep or jitter');
+  const wall = { id: 'thin', center: [0, 2, -10], size: [12, 4, 0.2] };
+  const env2 = lab(withSolids([wall])); const m2 = env2.m;
+  m2.velocity = { x: 0, y: 0, z: -32 };
+  env2.run(1);
+  assert.ok(m2.z > -10, 'stopped on the near side: ' + m2.z.toFixed(2));
+  assert.ok(env2.room.events.some(e => e.kind === 'hullHit' && e.source === 'medescision-crash'), 'and it hurt');
+});

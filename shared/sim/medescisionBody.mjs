@@ -1,0 +1,256 @@
+// Medescision's carriage as a body (experimental, Practice lab): a 3D velocity, a heading with its own yaw rate, four
+// tyres with a friction circle, gravity, terrain, walls, ceilings, and the Spellblades it runs into. Nothing here sets a
+// velocity to a wanted value: the engine, the brakes, the tyres, gravity, the rope and collisions each add to it, so a
+// drift, a slingshot round a post or a leap off a ramp come out of how they combine (see docs/design/medescision.md).
+//
+// Frame: x right of the world, z toward the camera at heading 0, forward (−sin h, −cos h), right (cos h, −sin h).
+import { surfaceHeightAt, resolvePlayerWorld, ceilingAbove } from '../src/collision.mjs';
+import { resolveSwordVsGuard } from '../src/combat.mjs';
+import { STAGGER } from '../src/stagger.mjs';
+
+// Every value is PROVISIONAL.
+export const BODY = Object.freeze({
+  gravity: 18, mass: 5, yawInertia: 16, // (mass units: a Spellblade is 1; inertia about the vertical, mass·m²)
+  maxSpeed: 10.5, reverseSpeed: 4, accel: 6.5, brake: 14, rolling: 1.2, // m/s, m/s² (rolling: coasting deceleration)
+  // the tyres: a friction circle. Below staticGrip (m/s²) they hold; past it they slide at kineticGrip and scrub speed
+  staticGrip: 15, kineticGrip: 9, scrub: 2.5, regrip: 0.75, // (regrip: a slide holds until demand drops to this share)
+  maxSteer: 0.6, steerRate: 2.4, highSpeedSteer: 0.45, yawFollow: 12, // (yawFollow: rad/s² the tyres turn the nose)
+  airDrag: 0.004, airYawDamp: 0.6,
+  stepUp: 0.5, stick: 0.18, wallRestitution: 0.1, chassisRadius: 1.15, height: 1.9,
+  // what hitting things costs the carriage (a fragile hull): walls and hard landings above these speeds
+  crashSpeed: 7, crashDamagePerMs: 9, landSpeed: 11, landDamagePerMs: 7,
+  maxSubstep: 0.3, // m: the most it moves in one sub-step (no tunnelling at slingshot speeds)
+  // running into Spellblades: what the impact must be, what it does, and what it costs the carriage
+  ram: Object.freeze({ minSpeed: 4, damagePerMs: 3.2, damageCap: 28, staggerSpeed: 7, staggerPerMs: 4.5,
+    restitution: 0.2, maxKick: 14, lift: 2.2, fresh: 2, guardPressurePerMs: 1 / 6 }),
+});
+
+const forwardOf = (h) => ({ x: -Math.sin(h), z: -Math.cos(h) });
+const rightOf = (h) => ({ x: Math.cos(h), z: -Math.sin(h) });
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+
+/** The carriage's velocity at a point on it (its linear velocity plus its yaw rate about its centre). */
+export function bodyPointVelocity(m, p) {
+  const rx = p.x - m.x, rz = p.z - m.z, w = m.yawRate ?? 0;
+  // ω about +y: v = ω × r = (ω·rz, 0, −ω·rx)
+  return { x: m.velocity.x + w * rz, y: m.velocity.y, z: m.velocity.z - w * rx };
+}
+/** An impulse J (mass·m/s) at point p on the carriage: linear and yaw. */
+export function bodyImpulse(m, J, p) {
+  m.velocity.x += J.x / BODY.mass; m.velocity.y += J.y / BODY.mass; m.velocity.z += J.z / BODY.mass;
+  if (p) { const rx = p.x - m.x, rz = p.z - m.z; m.yawRate = (m.yawRate ?? 0) + (rz * J.x - rx * J.z) / BODY.yawInertia; }
+}
+
+/**
+ * One room tick of the carriage. controls: { forward, right } from its operator (none: it coasts); powerCap scales
+ * the speed the engine will drive to (a posture can lower it; accumulated speed is kept); geom gives the axles.
+ * onSubstep(h) runs inside each sub-step after the carriage moves (the rope solves there). deps.damage(amount, why).
+ */
+export function stepBody(room, m, controls, dt, nowSec, world, geom, { powerCap = 1, onSubstep = null, damage = null } = {}) {
+  const speedNow = Math.hypot(m.velocity.x, m.velocity.y, m.velocity.z);
+  const n = clamp(Math.ceil(speedNow * dt / BODY.maxSubstep), 1, 10);
+  const h = dt / n;
+  for (let i = 0; i < n; i++) {
+    substep(room, m, controls, h, nowSec, world, geom, powerCap, damage);
+    onSubstep?.(h);
+  }
+  // what the renderer and the snapshot read
+  const f = forwardOf(m.heading);
+  m.speed = m.velocity.x * f.x + m.velocity.z * f.z;
+  m.wheelRoll = ((m.wheelRoll ?? 0) + (m.grounded ? m.speed : m.wheelSpin ?? 0) * dt / 0.56) % (Math.PI * 2);
+  if (m.grounded) m.wheelSpin = m.speed;
+  pose(m, world, geom, dt);
+}
+
+function substep(room, m, c, h, nowSec, world, geom, powerCap, damage) {
+  const v = m.velocity, f = forwardOf(m.heading), r = rightOf(m.heading);
+  const vLong = v.x * f.x + v.z * f.z, vLat = v.x * r.x + v.z * r.z;
+  const forward = clamp(c?.forward ?? 0, -1, 1), right = clamp(c?.right ?? 0, -1, 1);
+  // the front wheels turn toward the stick, less at speed
+  const lock = BODY.maxSteer * (1 - BODY.highSpeedSteer * Math.min(1, Math.abs(vLong) / BODY.maxSpeed));
+  m.steer = (m.steer ?? 0) + clamp(right * lock - (m.steer ?? 0), -BODY.steerRate * h, BODY.steerRate * h);
+  if (m.grounded) {
+    // the nose follows the steered wheels (a bicycle on the wheelbase); the tyres can only turn it so fast
+    const wantYaw = -vLong * Math.tan(m.steer) / geom.wheelbase;
+    m.yawRate += clamp(wantYaw - m.yawRate, -BODY.yawFollow * h, BODY.yawFollow * h);
+    // the engine and the brakes, along the wheels (the engine drives only up to its cap; it does not hold speed down)
+    const cap = BODY.maxSpeed * powerCap;
+    let aLong;
+    if (forward > 0 && vLong < -0.3) aLong = BODY.brake * forward;
+    else if (forward < 0 && vLong > 0.3) aLong = -BODY.brake * -forward;
+    else if (forward > 0) aLong = vLong < cap * forward ? Math.min(BODY.accel * forward, (cap * forward - vLong) / h) : -BODY.rolling * Math.sign(vLong) * 0.5;
+    else if (forward < 0) aLong = vLong > -BODY.reverseSpeed * -forward ? -Math.min(BODY.accel * -forward, (vLong + BODY.reverseSpeed * -forward) / h) : 0;
+    else aLong = -Math.sign(vLong) * Math.min(BODY.rolling, Math.abs(vLong) / h);
+    // the tyres: what it would take to stop sliding sideways this sub-step, against what they can give
+    const aLat = -vLat / h;
+    const demand = Math.hypot(aLong, aLat);
+    const sliding = m.sliding ? demand > BODY.staticGrip * BODY.regrip : demand > BODY.staticGrip;
+    m.sliding = sliding;
+    let latGive = aLat, longGive = aLong;
+    if (sliding) {
+      // sliding: the tyres give their kinetic share, braking and driving eat into the sideways grip, and they scrub
+      longGive = clamp(aLong, -BODY.kineticGrip, BODY.kineticGrip);
+      const room2 = Math.sqrt(Math.max(0, BODY.kineticGrip ** 2 - longGive ** 2));
+      latGive = clamp(aLat, -room2, room2);
+      const sp = Math.hypot(v.x, v.z);
+      if (sp > 0.1) { const s = Math.min(BODY.scrub * h, sp); v.x -= v.x / sp * s; v.z -= v.z / sp * s; }
+    }
+    v.x += (f.x * longGive + r.x * latGive) * h; v.z += (f.z * longGive + r.z * latGive) * h;
+    // the ground's slope: gravity along it (climbing slows, descending quickens)
+    const g = gradient(m.x, m.z, m.y, world);
+    v.x -= BODY.gravity * g.x * h; v.z -= BODY.gravity * g.z * h;
+  } else {
+    m.sliding = false;
+    m.yawRate *= Math.exp(-BODY.airYawDamp * h);
+  }
+  m.heading = wrap(m.heading + m.yawRate * h);
+  // gravity and air
+  v.y -= BODY.gravity * h;
+  const sp3 = Math.hypot(v.x, v.y, v.z);
+  if (sp3 > 0) { const k = Math.min(1, BODY.airDrag * sp3 * h); v.x -= v.x * k; v.y -= v.y * k; v.z -= v.z * k; }
+  const yBefore = m.y, wasGrounded = m.grounded;
+  m.x += v.x * h; m.y += v.y * h; m.z += v.z * h;
+  // walls: two circles over the axles, at wheel height and up
+  const solids = world.solids ?? [];
+  for (const s of [geom.axleCentre + geom.axleOffset, geom.axleCentre - geom.axleOffset]) {
+    const fw = forwardOf(m.heading);
+    const at = { x: m.x + fw.x * s, y: m.y + 0.3, z: m.z + fw.z * s };
+    const res = resolvePlayerWorld(at, BODY.chassisRadius, solids, BODY.height - 0.3);
+    const dx = res.x - at.x, dz = res.z - at.z, d = Math.hypot(dx, dz);
+    if (d > 1e-6) {
+      m.x += dx; m.z += dz;
+      const nx = dx / d, nz = dz / d, vn = v.x * nx + v.z * nz;
+      if (vn < 0) {
+        v.x -= (1 + BODY.wallRestitution) * vn * nx; v.z -= (1 + BODY.wallRestitution) * vn * nz;
+        // a glancing blow turns it a little: the wall pushes the end that met it
+        m.yawRate += ((at.z - m.z) * (-vn * nx) - (at.x - m.x) * (-vn * nz)) * BODY.mass / BODY.yawInertia * 0.15;
+        if (-vn > BODY.crashSpeed) damage?.(Math.round((-vn - BODY.crashSpeed) * BODY.crashDamagePerMs), 'crash');
+        if (-vn > 3) m.lastBump = { at: nowSec, speed: -vn };
+      }
+    }
+  }
+  // ceilings: a carriage thrown upward under an arch stops against it
+  if (v.y > 0) {
+    const top = ceilingAbove({ x: m.x, y: m.y, z: m.z }, 1.0, solids, yBefore + BODY.height, m.y + BODY.height);
+    if (top !== null && m.y + BODY.height > top) { m.y = top - BODY.height; v.y = 0; }
+  }
+  // the ground: floors and ramps (a solid's top is not ground in this world)
+  const ground = surfaceHeightAt(m.x, m.z, Math.max(m.y, yBefore) + BODY.stepUp, world);
+  if (ground !== null && m.y <= ground + 1e-4) {
+    if (!wasGrounded && v.y < -BODY.landSpeed) damage?.(Math.round((-v.y - BODY.landSpeed) * BODY.landDamagePerMs), 'landing');
+    // on the ground: follow it, and keep the climb it gave (so a ramp's crest throws the carriage off)
+    v.y = Math.max(0, (ground - yBefore) / h);
+    m.y = ground; m.grounded = true; m.airborneSince = null;
+  } else if (ground !== null && wasGrounded && v.y <= 0.5 && m.y - ground <= BODY.stick) {
+    // over a small dip or down a slope: the wheels stay on it
+    v.y = (ground - yBefore) / h; m.y = ground; m.grounded = true;
+  } else {
+    if (m.grounded) m.airborneSince = nowSec;
+    m.grounded = false;
+  }
+}
+
+// The ground's slope under the carriage (rise per metre along x and z), from the floors and ramps only.
+function gradient(x, z, y, world) {
+  const at = (dx, dz) => surfaceHeightAt(x + dx, z + dz, y + 0.4, world);
+  const e = 0.6, xa = at(e, 0), xb = at(-e, 0), za = at(0, e), zb = at(0, -e);
+  const gx = xa !== null && xb !== null ? (xa - xb) / (2 * e) : 0, gz = za !== null && zb !== null ? (za - zb) / (2 * e) : 0;
+  // (a step is not a slope: only gentle enough rises count)
+  return { x: Math.abs(gx) < 1.2 ? gx : 0, z: Math.abs(gz) < 1.2 ? gz : 0 };
+}
+
+// How it sits: pitch and roll from the ground under its wheels (visual and for the renderer); level in the air.
+function pose(m, world, geom, dt) {
+  let pitch = 0, roll = 0;
+  if (m.grounded) {
+    const f = forwardOf(m.heading), r = rightOf(m.heading), y0 = m.y + 0.5;
+    const h = (s, l) => surfaceHeightAt(m.x + f.x * s + r.x * l, m.z + f.z * s + r.z * l, y0, world) ?? m.y;
+    const front = (h(geom.axleCentre + geom.axleOffset, -0.9) + h(geom.axleCentre + geom.axleOffset, 0.9)) / 2;
+    const rear = (h(geom.axleCentre - geom.axleOffset, -0.9) + h(geom.axleCentre - geom.axleOffset, 0.9)) / 2;
+    const left = (h(geom.axleCentre + geom.axleOffset, -0.9) + h(geom.axleCentre - geom.axleOffset, -0.9)) / 2;
+    const rightH = (h(geom.axleCentre + geom.axleOffset, 0.9) + h(geom.axleCentre - geom.axleOffset, 0.9)) / 2;
+    pitch = Math.atan2(front - rear, 2 * geom.axleOffset);
+    roll = Math.atan2(left - rightH, 1.8);
+  }
+  const k = 1 - Math.exp(-dt * 10);
+  m.pitch = (m.pitch ?? 0) + (pitch - (m.pitch ?? 0)) * k;
+  m.roll = (m.roll ?? 0) + (roll - (m.roll ?? 0)) * k;
+}
+
+// --- running into Spellblades ----------------------------------------------------------------------------------------
+
+/** The carriage's footprint as an oriented rectangle (centre, half-length along f, half-width along r). */
+function footprint(m, geom) {
+  const f = forwardOf(m.heading), r = rightOf(m.heading);
+  const cx = m.x + f.x * geom.hull.bodyCentre, cz = m.z + f.z * geom.hull.bodyCentre;
+  return { cx, cz, f, r, hl: geom.hull.bodyLength / 2, hw: 1.15 };
+}
+
+/**
+ * Spellblades the carriage meets this tick. Contact pushes them aside (they are a fifth of its mass) and pushes back on
+ * it; damage and stagger come only from a fresh impact at real closing speed: entering contact, or meeting harder than
+ * last time. Guard, a perfect parry, a Dash and Steel answer it as they answer a blow. Allies are only pushed.
+ * deps: { applyDamage, staggerBy, breakGuard, allies(id) }
+ */
+export function bodyContacts(room, m, nowSec, geom, deps) {
+  const R = BODY.ram, fp = footprint(m, geom), seen = new Set();
+  m.contacts ??= {};
+  for (const p of room.players.values()) {
+    if (!p.alive || p.id === m.operatorId || p.id === m.patient?.id || p.medescisionPatientOf) continue;
+    // vertical overlap: the carriage stands 0..1.9 above its wheels; a Spellblade 0..1.8 above their boots
+    if (p.position.y > m.y + 1.6 || p.position.y + 1.8 < m.y + 0.2) continue;
+    const dx = p.position.x - fp.cx, dz = p.position.z - fp.cz;
+    const lf = dx * fp.f.x + dz * fp.f.z, lr = dx * fp.r.x + dz * fp.r.z, radius = 0.4;
+    const qf = clamp(lf, -fp.hl, fp.hl), qr = clamp(lr, -fp.hw, fp.hw);
+    let nx = dx - (fp.f.x * qf + fp.r.x * qr), nz = dz - (fp.f.z * qf + fp.r.z * qr), d = Math.hypot(nx, nz);
+    const inside = Math.abs(lf) < fp.hl && Math.abs(lr) < fp.hw;
+    if (!inside && d >= radius) continue;
+    if (inside) { // out through the nearer long side or end
+      const toSide = fp.hw - Math.abs(lr), toEnd = fp.hl - Math.abs(lf);
+      if (toSide < toEnd) { nx = fp.r.x * Math.sign(lr || 1); nz = fp.r.z * Math.sign(lr || 1); d = -toSide; }
+      else { nx = fp.f.x * Math.sign(lf || 1); nz = fp.f.z * Math.sign(lf || 1); d = -toEnd; }
+    } else { nx /= d; nz /= d; }
+    seen.add(p.id);
+    const depth = radius - d;
+    // push them out (they give way five times as much as it does)
+    p.position = { ...p.position, x: p.position.x + nx * depth * 5 / 6, z: p.position.z + nz * depth * 5 / 6 };
+    m.x -= nx * depth / 6; m.z -= nz * depth / 6;
+    // the closing speed at the point of contact: the carriage's point velocity against theirs, along the normal
+    const at = { x: p.position.x - nx * radius, z: p.position.z - nz * radius };
+    const vc = bodyPointVelocity(m, at), vp = { x: (p.velocity?.x ?? 0) + (p.impulse?.x ?? 0), z: (p.velocity?.z ?? 0) + (p.impulse?.z ?? 0) };
+    const closing = (vc.x - vp.x) * nx + (vc.z - vp.z) * nz;
+    const last = m.contacts[p.id];
+    m.contacts[p.id] = { at: nowSec, closing: Math.max(closing, last && nowSec - last.at < 0.2 ? last.closing : 0) };
+    if (closing <= 0) continue;
+    // momentum exchange: a Spellblade is 1, the carriage 5
+    const j = (1 + R.restitution) * closing / (1 + 1 / BODY.mass);
+    const fresh = (!last || nowSec - last.at > 0.2 || closing > last.closing + R.fresh) && closing >= R.minSpeed;
+    let kick = Math.min(R.maxKick, j), resist = j, amount = fresh ? Math.min(R.damageCap, Math.round((closing - R.minSpeed) * R.damagePerMs)) : 0;
+    let outcome = fresh ? 'hit' : 'push';
+    const ally = deps.allies?.(p.id);
+    if (ally) { amount = 0; outcome = 'push'; }
+    // a Dash slips it: no wound, half the shove (a Spellblade turns faster than a carriage can)
+    else if (fresh && nowSec < (p.dashUntil ?? -Infinity)) { amount = 0; kick *= 0.5; resist *= 0.5; outcome = 'slipped'; }
+    // a guard facing the impact takes it as a blow: a perfect guard parries (the carriage is turned aside)
+    else if (fresh && p.guarding) {
+      const yaw = p.yaw ?? 0, faceX = -Math.sin(yaw), faceZ = -Math.cos(yaw);
+      const facing = (-nx) * faceX + (-nz) * faceZ >= Math.cos((115 * Math.PI / 180) / 2);
+      if (facing) {
+        const g = resolveSwordVsGuard({ guarding: true, guardAgeMs: (nowSec - (p.guardStartedAt ?? -Infinity)) * 1000,
+          stamina: p.guardStamina ?? 100, pressure: closing * R.guardPressurePerMs });
+        if (g.kind === 'parry') { amount = 0; kick *= 0.3; resist *= 2.2; outcome = 'parried'; }
+        else if (g.kind === 'block') { amount = Math.round(amount * 0.25); kick *= 0.55; resist *= 1.3; outcome = 'blocked'; p.guardStamina = g.staminaAfter; }
+        else { amount = Math.round(amount * 0.6); outcome = 'guardBroken'; p.guardStamina = 0; deps.breakGuard?.(p, 1.0, nowSec); }
+      }
+    }
+    // the shove: they fly, it slows (along the normal)
+    p.impulse = { x: (p.impulse?.x ?? 0) + nx * kick, z: (p.impulse?.z ?? 0) + nz * kick };
+    if (fresh && outcome !== 'parried') { p.velocity = { ...(p.velocity ?? { x: 0, y: 0, z: 0 }), y: Math.max(p.velocity?.y ?? 0, R.lift * Math.min(1, closing / 10)) }; p.grounded = false; }
+    bodyImpulse(m, { x: -nx * resist, y: 0, z: -nz * resist }, at);
+    if (amount > 0) deps.applyDamage?.(room, m.operatorId, p.id, amount, 'medescision-collision', nowSec, null, {});
+    if (fresh && outcome === 'hit' && closing > R.staggerSpeed) deps.staggerBy?.(room, p, (closing - R.staggerSpeed) * R.staggerPerMs, nowSec, m.operatorId);
+    if (fresh && !ally) room.events?.push?.({ type: 'medescision', kind: 'collision', machineId: m.id, targetId: p.id, outcome, speed: Math.round(closing * 10) / 10, damage: amount, at: nowSec });
+  }
+  for (const id of Object.keys(m.contacts)) if (!seen.has(id) && nowSec - m.contacts[id].at > 0.2) delete m.contacts[id];
+}

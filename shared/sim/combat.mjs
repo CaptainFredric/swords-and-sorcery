@@ -81,7 +81,7 @@ import { stepBiByeLlista, stepBiByeProjectiles, dismountBiByeLlista, damageBiBye
 import { WORLD_IDS, getWorld } from '../worlds/registry.mjs';
 import { bastionBreachForObjective } from '../worlds/bastionBreach.mjs';
 // Medescision (experimental, Practice lab only): its riders and its step; it exists only while room.medescision is set
-import { holdMedescisionRider, stepMedescision } from './medescision.mjs';
+import { holdMedescisionRider, stepMedescision, medescisionShield } from './medescision.mjs';
 import { stepMedescisionLab } from './medescisionLab.mjs';
 
 const SWORD_ARC_COS = Math.cos((110 * Math.PI / 180) / 2);
@@ -1629,6 +1629,12 @@ export function applyDamage(room, attackerId, victimId, amount, source, nowSec, 
   if (!internalHazard && !allyHarm && attackerId && areAllies(room, attackerId, victimId)) return false;
   const victim = room.players.get(victimId);
   if (!victim || !victim.alive || (!bypassImmunity && victim.spawnProtectionUntil > nowSec)) return false;
+  // Medescision's operator, inside the area its Spearer of Bad News barrage is attacking: guarded there, parried at its point
+  if (victim.operatingMedescisionId && room.medescision && attackerId && !internalHazard) {
+    const shield = medescisionShield(room, attackerId, nowSec);
+    if (shield === 'parry') { const a = room.players.get(attackerId); if (a) { a.attackSweep = null; staggerBy(room, a, STAGGER.gain.parried, nowSec, victimId); } room.events.push({ type: 'medescision', kind: 'parried', machineId: room.medescision.id, attackerId, at: nowSec }); return false; }
+    if (shield === 'block') amount *= 0.3;
+  }
   // Internal machine hazards must never award allied/self PvP kills to the pilot.
   const creditAttackerId = internalHazard && attackerId && (attackerId === victimId || areAllies(room, attackerId, victimId))
     ? null
@@ -4366,7 +4372,7 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
       }
     }
   }
-  if (room.medescision && !isOthersFreeze) { stepMedescisionLab(room, nowSec); stepMedescision(room, dt, nowSec, world, { applyDamage, killPlayer }); }
+  if (room.medescision && !isOthersFreeze) { stepMedescisionLab(room, nowSec); stepMedescision(room, dt, nowSec, world, { applyDamage, killPlayer, staggerBy, breakGuard, damageFleetMachine, raycastFleet }); }
   // Run AFTER vehicle physics, BEFORE damage/projectiles/Steel. Removing a
   // machine beyond abyssY here avoids zombie Practice build/rebuild slots and
   // guarantees later systems never operate an out-of-world chassis.

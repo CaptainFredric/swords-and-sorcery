@@ -69,7 +69,7 @@ export function getMachineHitVolumes(m, nowSec = 0) {
   if (kind === 'ballista') return biByeHitVolumes(m, nowSec).map(v => ({ ...v, machineId: m.id }));
   if (kind === 'flight') return fightFlightHitVolumes(m).map(v => ({ ...v, machineId: m.id }));
   if (kind === 'dragoon') return dragOonHitVolumes(m).map(v => ({ ...v, machineId: m.id }));
-  if (kind === 'medescision') return medescisionHitVolumes(m);
+  if (kind === 'medescision') return medescisionHitVolumes(m, null);
   return [];
 }
 
@@ -83,7 +83,7 @@ export function getFleetHitVolumes(room, excludeMachineId = null, nowSec = 0) {
     volumes.push(...getMachineHitVolumes(m, nowSec));
   }
   const med = room?.medescision;
-  if (med && med.id !== excludeMachineId) volumes.push(...medescisionHitVolumes(med));
+  if (med && med.id !== excludeMachineId) volumes.push(...medescisionHitVolumes(med, room));
   return volumes;
 }
 
@@ -153,7 +153,7 @@ export function raycastFleet(room, from, to, options = {}) {
   const med = room?.medescision;
   if (med && med.id !== excludeMachineId && med.mode !== 'DESTROYED' && med.health > 0
       && !(attackerId && (med.operatorId === attackerId || medescisionAllies(room, med.operatorId, attackerId)))) {
-    const hit = medescisionFirstHit(med, a, b, radius);
+    const hit = medescisionFirstHit(med, a, b, radius, room);
     if (hit && (!closest || hit.t < closest.t))
       closest = { ...hit, targetMachine: med, kind: 'medescision', point: { x: hit.point[0], y: hit.point[1], z: hit.point[2] } };
   }

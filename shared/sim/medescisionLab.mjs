@@ -4,7 +4,7 @@ import { GAME_MODES } from '../src/modes.mjs';
 import { surfaceHeightAt, resolvePlayerWorld } from '../src/collision.mjs';
 import {
   MEDESCISION, MEDESCISION_SKILLS, MEDESCISION_PACES, MEDESCISION_MODELS, createMedescision, mountMedescision, dismountMedescision, medescisionAction,
-  spawnMedescisionTarget, medescisionPoint, releaseTether, severTether,
+  spawnMedescisionTarget, medescisionPoint, medescisionMuzzle, boardMedescision, releaseTether, severTether,
 } from './medescision.mjs';
 
 const LAB_ONLY = 'The Medescision lab runs only in the Practice Yard.';
@@ -13,7 +13,7 @@ let labProjectiles = 0;
 /** { type:'medescision', action, ... } from a Practice player. deps: { applyDamage, killPlayer }. */
 export function medescisionCommand(room, player, message, nowSec, deps = {}) {
   if (room.mode !== GAME_MODES.PRACTICE) return { rejected: LAB_ONLY };
-  if (room.sharedPractice && room.sharedPracticeHostId !== player.id && !['mount', 'dismount', 'fire', 'release', 'skill', 'crew', 'woundSelf'].includes(message.action))
+  if (room.sharedPractice && room.sharedPracticeHostId !== player.id && !['mount', 'dismount', 'fire', 'release', 'skill', 'crew', 'woundSelf', 'board'].includes(message.action))
     return { rejected: 'Only the Shared Practice host may set up the Medescision lab.' };
   const m = room.medescision;
   switch (message.action) {
@@ -37,6 +37,7 @@ export function medescisionCommand(room, player, message, nowSec, deps = {}) {
   if (!m) return { rejected: 'Build Medescision first.' };
   switch (message.action) {
     case 'mount': return mountMedescision(room, m, player, nowSec) ? {} : { rejected: 'Stand beside Medescision to mount it.' };
+    case 'board': { const why = boardMedescision(room, m, player, nowSec); return why ? { rejected: why } : {}; }
     case 'dismount': return dismountMedescision(room, m, player, nowSec) ? {} : { rejected: 'You are not operating Medescision.' };
     case 'fire': case 'release': case 'skill': case 'sever': {
       const rejected = medescisionAction(room, m, player, message.action, nowSec, deps);
@@ -81,9 +82,27 @@ export function medescisionCommand(room, player, message, nowSec, deps = {}) {
       if (!MEDESCISION_PACES[message.pace]) return { rejected: 'Unknown treatment pace.' };
       m.pace = message.pace; return {};
     }
+    case 'toss': {
+      // the carriage thrown up and on (to grapple from the air without first finding a ramp)
+      const up = Math.max(0, Math.min(14, Number.isFinite(message.up) ? message.up : 9)), on = Math.max(-12, Math.min(16, Number.isFinite(message.on) ? message.on : 6));
+      m.velocity = { x: m.velocity.x - Math.sin(m.heading) * on, y: up, z: m.velocity.z - Math.cos(m.heading) * on }; m.grounded = false;
+      return {};
+    }
+    case 'tossMachine': {
+      // a DRAG-OON or Fight-and-Flight in the yard thrown into the air: its own simulation flies it from there
+      const mc = message.machine === 'flight' ? room.fightFlight : room.dragOon ?? [...(room.machines?.values?.() ?? [])].find((x) => /drag/.test(x.kind ?? x.class ?? x.type ?? ''));
+      if (!mc) return { rejected: 'Build that machine first (Practice siege tools).' };
+      const h = mc.heading ?? 0;
+      const on = Number.isFinite(message.on) ? message.on : 7, up = Number.isFinite(message.up) ? message.up : 11;
+      mc.velocity = { x: -Math.sin(h) * on, y: up, z: -Math.cos(h) * on };
+      mc.grounded = false; mc.y += 0.2; if (mc.mode === 'GROUNDED') mc.mode = 'AIRBORNE';
+      return {};
+    }
     case 'repair': {
       // a wrecked carriage is rebuilt where it lies, at full hull (the lab's reset; there is no repair in play yet)
       m.health = m.maxHealth; m.mode = 'MOBILE'; m.destroyedAt = null; m.hullHitAt = null;
+      m.launcherHealth = MEDESCISION.launcherHealth; m.launcherDownUntil = 0;
+      Object.assign(m.harpoon, { ropeHealth: MEDESCISION.ropeHealth, health: MEDESCISION.harpoonHealth });
       return {};
     }
     case 'volley': return labVolley(room, m, player, message, nowSec);
@@ -121,7 +140,7 @@ function labVolley(room, m, player, message, nowSec) {
   const count = Math.max(1, Math.min(12, Number(message.count) || 1));
   const spacing = Math.max(0.05, Math.min(1, Number(message.spacing) || 0.2));
   const from = medescisionPoint(m, [Number(message.side) || 0, 1.6, 16]);
-  const at = medescisionPoint(m, MEDESCISION.pivot);
+  const at = medescisionMuzzle(m);
   const d = { x: at.x - from.x, y: at.y - from.y, z: at.z - from.z }, l = Math.hypot(d.x, d.y, d.z) || 1;
   const speed = 24;
   // (thrown by a lab enemy when there is one, so a Fireball that gets through is attributed to someone real)

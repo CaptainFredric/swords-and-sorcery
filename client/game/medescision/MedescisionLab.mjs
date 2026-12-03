@@ -7,8 +7,8 @@ import * as THREE from 'three';
 import { MedescisionRenderer } from './MedescisionRenderer.mjs';
 
 const PELVIS = 1.0568; // the Spellblade's bind pelvis height (its root is at the boots)
-const PACES = [['current', 'Current', 'First comparison: 70 over 7 s, winch 8.5 m/s, full wound'], ['swift', 'Swift', 'Allies hauled at 14 m/s; the harpoon cannot finish an ally'],
-  ['brisk', 'Brisk', '70 over 3.5 s; regeneration may start when it ends'], ['field', 'Field', 'Swift and Brisk together']];
+const PACES = [['bed', 'Bed 30/s', 'The bed heals 30 HP/s to full; allies hauled at 14 m/s; the harpoon cannot finish an ally'],
+  ['swift', 'Swift', '10 HP/s for 70; allies hauled at 14 m/s; cannot finish an ally'], ['current', 'First values', '10 HP/s for 70, winch 8.5 m/s, full wound']];
 const SKILLS = [['dontTakeItOut', "Don't Take It Out!"], ['spearerOfBadNews', 'Spearer of Bad News'], ['infucision', 'Infucision']];
 
 export class MedescisionLab {
@@ -39,8 +39,15 @@ export class MedescisionLab {
     if (event.target?.closest?.('input,textarea,select,[contenteditable]')) return;
     if (event.code === 'KeyT' && this.state && !event.repeat) {
       if (this.operating) { this.send('dismount'); event.stopPropagation(); return; }
+      if (this.patient) return; // (Jump leaves the bed)
       const me = this.me?.position, s = this.state;
-      if (me && Math.hypot(me.x - s.x, me.z - s.z) < 6) { this.send('mount'); event.stopPropagation(); }
+      if (!me) return;
+      // beside the bed with someone at the controls (or nobody near the seat): board it; otherwise take the seat
+      const bed = this.renderer.locator('seat_patient_cradle');
+      const nearBed = bed && Math.hypot(me.x - bed.x, me.z - bed.z) < 2.8;
+      if (nearBed && s.operatorId && s.operatorId !== this.me?.id) { this.send('board'); event.stopPropagation(); return; }
+      if (!s.operatorId && Math.hypot(me.x - s.x, me.z - s.z) < 6) { this.send('mount'); event.stopPropagation(); return; }
+      if (nearBed) { this.send('board'); event.stopPropagation(); }
     }
     if (event.code === 'KeyU' && this.operating && !event.repeat) { this.send('skill'); event.stopPropagation(); }
   }
@@ -69,11 +76,19 @@ export class MedescisionLab {
     let text = '';
     if (s?.patient && s.patient.id === me?.id) {
       const since = (this.rt.socket?.serverNow?.() ?? 0) - s.patient.since;
-      text = `In the cradle · ${s.patient.healed} / ${s.patient.session}${s.patient.paused ? ' · interrupted' : ''}` + (since > 0.4 ? '\nJump to leave' : '');
+      text = `In the bed · +${s.patient.healed}${s.patient.paused ? ' · interrupted' : ''}${s.patient.dry ? ' · out of Supply' : ''}` + (since > 0.4 ? '\nJump to leave' : '');
     } else if (left) {
       text = left.ally ? "An ally's harpoon is in you\nJump to cut the line" : left.entrenched ? 'Harpooned · the prongs are set' : 'Harpooned\nDash away to tear it out';
     } else if (snapMe?.medescisionDeclined) {
-      text = this.ownExit === 'selfDismissed' ? 'Left the cradle' : 'Line declined';
+      text = this.ownExit === 'selfDismissed' ? 'Left the bed' : 'Line declined';
+    } else if (s && this.operating) {
+      if (s.launcher.downFor) text = 'Launcher out of action';
+      else if (s.spearer.posture) text = 'Interception posture';
+      else if (s.spearer.preparing) text = 'Bracing…';
+      else if (s.prepared) text = s.prepared.tethered ? 'Infucision · with rope' : 'Infucision · loose';
+    } else if (s && !s.patient && me?.position && s.mode !== 'DESTROYED') {
+      const bed = this.renderer.locator('seat_patient_cradle');
+      if (bed && Math.hypot(me.position.x - bed.x, me.position.z - bed.z) < 2.8 && s.operatorId) text = 'T to board the bed';
     }
     // the operator's alerts, each for a moment
     this.alerts = this.alerts.filter((a) => now - a.at < 1800);
@@ -172,7 +187,10 @@ export class MedescisionLab {
     const btn = (label, fn, title = '') => { const b = document.createElement('button'); b.textContent = label; b.title = title; b.style.cssText = 'margin:2px;padding:3px 6px;font:11px system-ui;background:#3a2f22;color:#f3e6c8;border:1px solid #8a7048;border-radius:3px;cursor:pointer'; b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); b.blur(); fn(); }; return b; };
     const row = (title, ...buttons) => { const d = document.createElement('div'); d.style.margin = '5px 0'; const h = document.createElement('div'); h.textContent = title; h.style.cssText = 'color:#c9a86a;font-weight:600;letter-spacing:.06em;font-size:10px;text-transform:uppercase'; d.append(h, ...buttons); box.append(d); return d; };
     const head = document.createElement('div'); head.innerHTML = '<b style="letter-spacing:.08em">MEDESCISION LAB</b> <span style="opacity:.7">experimental · Practice only</span>'; box.append(head);
-    row('Machine', btn('Build here', () => this.send('spawn')), btn('Remove', () => this.send('despawn')), btn('Mount / leave (T)', () => this.send(this.operating ? 'dismount' : 'mount')), btn('Resupply', () => this.send('resupply')), btn('Wound me', () => this.send('woundSelf'), 'Drop to 30 HP, to be a patient'));
+    row('Machine', btn('Build here', () => this.send('spawn')), btn('Remove', () => this.send('despawn')), btn('Mount / leave (T)', () => this.send(this.operating ? 'dismount' : 'mount')), btn('Board the bed (T)', () => this.send('board')), btn('Resupply', () => this.send('resupply')), btn('Repair', () => this.send('repair')), btn('Wound me', () => this.send('woundSelf'), 'Drop to 30 HP, to be a patient'), btn('Toss it', () => this.send('toss', { up: 9, on: 6 }), 'Throw the carriage up and on, to grapple from the air'));
+    const siege = (machine) => (this.rt.socket?.active ?? this.rt.socket)?.send?.({ type: 'practiceSiege', action: 'build', machine });
+    row('Other machines', btn('Build DRAG-OON', () => siege('drag-oon')), btn('Build Fight-and-Flight', () => siege('fight-and-flight')),
+      btn('Toss DRAG-OON', () => this.send('tossMachine', { machine: 'dragoon', up: 12, on: 0 }), 'Into the air, to harpoon'), btn('Toss Fight-and-Flight', () => this.send('tossMachine', { machine: 'flight', up: 10, on: 0 })));
     row('Skill (U to use)', ...SKILLS.map(([id, name]) => btn(name, () => this.send('selectSkill', { skill: id }))));
     row('Model', btn('V2.1', () => this.send('selectModel', { model: 'v2.1' }), 'The model the prototype was built on'), btn('V2.2 candidate', () => this.send('selectModel', { model: 'v2.2' }), "Gemini's shorter candidate"),
       btn('Master', () => this.renderer.useLod(false)), btn('LOD', () => this.renderer.useLod(true)));
@@ -190,7 +208,7 @@ export class MedescisionLab {
     clipRow.append(this.clipSelect, btn('Play', () => this.renderer.playClip(this.clipSelect.value)), btn('Stop', () => this.renderer.stopClip()));
     this.out = document.createElement('pre'); this.out.style.cssText = 'margin:6px 0 0;white-space:pre-wrap;font:11px ui-monospace,monospace;color:#e9dcbc'; box.append(this.out);
     const help = document.createElement('div'); help.style.cssText = 'opacity:.7;margin-top:4px;font-size:11px';
-    help.textContent = 'Operating: WASD drive · mouse aims the harpoon · LMB fire / hold to wind in · RMB let go or fling the patient · U Skill · T leave. Speared by an ally: Jump cuts the line. In the cradle: Jump leaves it.';
+    help.textContent = 'Operating: WASD drive (S at speed brakes; braking into a turn slides) · mouse aims · LMB fire, hold to wind in (or thrust, with Spearer) · RMB let go or fling the patient (with Spearer: hold for the interception posture) · U Skill (with an Infucision prepared: rope on or off) · T leave. Beside the bed: T boards it. Speared by an ally: Jump cuts the line. In the bed: Jump leaves.';
     box.append(help);
     document.body.append(box);
     this.box = box;
@@ -205,11 +223,13 @@ export class MedescisionLab {
     const me = this.me, left = me?.leftUnspeared;
     this.out.textContent = [
       `hull ${s.health}/${s.maxHealth}${s.mode === 'DESTROYED' ? ' WRECKED' : ''}  speed ${s.speed.toFixed(1)} m/s  ${s.operatorId ? (this.operating ? 'you operate' : 'operated') : 'unmanned'}  pace ${s.pace}  model ${s.model}${this.renderer.lod ? ' (LOD)' : ''}`,
-      `harpoon ${h.state}${h.attach ? ' → ' + h.attach.kind : ''}${h.entrenched ? ' (entrenched)' : ''}  line ${h.length.toFixed(1)} m${h.reloadIn ? '  reload ' + h.reloadIn.toFixed(1) + ' s' : ''}`,
+      `${s.grounded ? 'on the ground' : 'AIRBORNE'}${s.sliding ? ' · SLIDING' : ''}  launcher ${s.launcher.health}/${s.launcher.max}${s.launcher.downFor ? ' OUT ' + s.launcher.downFor.toFixed(1) + ' s' : ''}`,
+      `harpoon ${h.state}${h.reloadKind ? ' (' + h.reloadKind + ')' : ''}${h.attach ? ' → ' + h.attach.kind : ''}${h.loose ? ' loose' : ''}${h.entrenched ? ' (entrenched)' : ''}  line ${h.length.toFixed(1)} m${h.bend ? ' bent' : ''}${h.stalled ? ' winch stalled' : ''}  tension ${Math.round(h.tension)}${h.reloadIn ? '  ready in ' + h.reloadIn.toFixed(1) + '/' + h.reloadTotal.toFixed(1) + ' s' : ''}`,
+      `rope ${h.ropeHealth}/${h.ropeMax}  harpoon ${h.health}/${h.healthMax} (Steel)`,
       `Supply ${s.supply}/${s.supplyMax}  Charge ${s.charge}/${s.chargeMax}`,
-      `Skill: ${skill}${s.spearer.active ? '  WOUND UP (' + s.spearer.interceptions + ' intercepted)' : ''}${s.prepared ? '  prepared: ' + (s.prepared.properties.join(', ') || 'treatment') : ''}`,
+      `Skill: ${skill}${s.spearer.active ? `  ON${s.spearer.firing ? ' · thrusting' : ''}${s.spearer.posture ? ' · POSTURE' : s.spearer.preparing ? ' · bracing' : ''} (${s.spearer.hits}/${s.spearer.thrusts} hit, ${s.spearer.interceptions} intercepted)` : ''}${s.prepared ? '  prepared: ' + (s.prepared.properties.join(', ') || 'treatment') + (s.prepared.tethered ? ' · with rope' : ' · LOOSE') + ' (U again to change)' : ''}`,
       `reservoir: ${s.reservoir.join(', ') || 'empty'}`,
-      s.patient ? `patient ${s.patient.id === me?.id ? '(you)' : s.patient.id}: ${s.patient.healed}/${s.patient.session} HP${s.patient.paused ? ' (interrupted)' : ''}` : 'cradle empty',
+      s.patient ? `patient ${s.patient.id === me?.id ? '(you)' : s.patient.id} (${s.patient.how}): +${s.patient.healed}${s.patient.session ? '/' + s.patient.session : ''} at ${s.patient.rate}/s${s.patient.paused ? ' (interrupted)' : ''}${s.patient.dry ? ' (out of Supply)' : ''}` : 'bed empty',
       left ? 'You are Left Unspeared' + (left.entrenched ? ' (entrenched)' : '') : '',
     ].filter(Boolean).join('\n');
   }

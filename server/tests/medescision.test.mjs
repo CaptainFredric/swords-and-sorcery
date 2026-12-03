@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Room } from '../../shared/sim/Room.mjs';
 import { stepRoom } from '../../shared/sim/combat.mjs';
 import { applyRoomCommand, serializeSnapshot } from '../../shared/sim/wire.mjs';
-import { MEDESCISION, medescisionPoint } from '../../shared/sim/medescision.mjs';
+import { MEDESCISION, MEDESCISION_MODELS, medescisionPoint } from '../../shared/sim/medescision.mjs';
 
 // Medescision, the experimental medical carriage (shared/sim/medescision.mjs), in a real Practice room: every
 // command goes through the room's own command path, and the room's own step moves it.
@@ -51,14 +51,14 @@ test('only Practice can build it, and its operator sits in the seat and drives i
   run(3, { forward: 1 });
   assert.ok(m.z < start.z - 15, 'drives forward (−z at heading 0)');
   assert.ok(m.speed <= MEDESCISION.maxSpeed + 1e-9 && m.speed > 9, 'up to its top speed: ' + m.speed.toFixed(2));
-  const seat = medescisionPoint(m, MEDESCISION.seat);
+  const seat = medescisionPoint(m, MEDESCISION_MODELS['v2.1'].seat);
   assert.ok(Math.hypot(a.position.x - seat.x, a.position.z - seat.z) < 0.6, 'the operator rides in the seat');
   const h0 = m.heading;
   run(1.5, { forward: 1, right: 1 });
   assert.ok(m.heading < h0 - 0.4, 'steering right turns it right');
 });
 
-test('the harpoon wounds the ally it spears, the winch hauls them in, and the cradle treats them to the end of a session', () => {
+test('the harpoon wounds the ally it spears, the winch hauls them in, and the bed treats them to full (30 HP/s)', () => {
   const { room, a, m, cmd, run } = lab();
   const ally = target(room, m, cmd, 'ally', { health: 40 });
   ally.position = { x: m.x, y: 0, z: m.z - 12 };
@@ -68,21 +68,20 @@ test('the harpoon wounds the ally it spears, the winch hauls them in, and the cr
   assert.equal(m.harpoon.attach.id, ally.id);
   assert.equal(ally.health, 40 - MEDESCISION.harpoonDamage, 'the harpoon injures the one it rescues');
   assert.ok(ally.leftUnspeared?.machineId === m.id, 'Left Unspeared while the harpoon is in');
-  run(3, { attack: true });
+  for (let i = 0; i < 40 && !m.patient; i++) run(0.1, { attack: true });
   assert.equal(m.patient?.id, ally.id, 'wound in and laid in the cradle');
   assert.equal(ally.leftUnspeared, null, 'the harpoon comes out as they are laid in');
   assert.equal(ally.medescisionPatientOf, m.id);
-  const bed = medescisionPoint(m, MEDESCISION.cradle);
+  const bed = medescisionPoint(m, MEDESCISION_MODELS['v2.1'].cradle);
   assert.ok(Math.hypot(ally.position.x - bed.x, ally.position.z - bed.z) < 0.2, 'lying in the cradle');
   const before = ally.health;
+  run(0.5);
+  assert.ok(Math.abs(ally.health - before - 15) < 2, 'about 30 HP a second: ' + before.toFixed(0) + ' → ' + ally.health.toFixed(0));
   run(3);
-  assert.ok(ally.health > before + 25, 'treatment restores health over time');
-  run(6);
-  assert.equal(m.patient, null, 'discharged at the end of the session');
+  assert.equal(m.patient, null, 'discharged once full');
   const ended = room.events.find(e => e.type === 'medescision' && e.kind === 'treatmentEnded');
   assert.equal(ended.reason, 'completed');
-  assert.equal(ended.healed, MEDESCISION.sessionHeal, 'one whole session');
-  assert.ok(Math.abs(ally.health - (40 - MEDESCISION.harpoonDamage + MEDESCISION.sessionHeal)) < 0.5, 'speared, then treated: ' + ally.health.toFixed(1));
+  assert.ok(Math.abs(ally.health - 100) < 0.5, 'treated to full: ' + ally.health.toFixed(1));
 });
 
 test('an enemy is hauled up to the front but not laid in the cradle; letting go leaves them their momentum', () => {
@@ -95,7 +94,7 @@ test('an enemy is hauled up to the front but not laid in the cradle; letting go 
   run(3, { attack: true });
   assert.equal(m.patient, null, 'enemies are not treated');
   assert.equal(m.harpoon.state, 'embedded');
-  assert.ok(m.harpoon.length <= MEDESCISION.minLength + 1e-6, 'held at the shortest line');
+  assert.ok(m.harpoon.rope.length <= MEDESCISION.minLength + 1e-6, 'held at the shortest line');
   run(1.2, { forward: 1 });
   press(room, a, 'guard', 6);
   assert.equal(foe.leftUnspeared, null);
@@ -112,7 +111,8 @@ test('a plain harpoon can be ripped out by Dashing away, at a cost; Don\'t Take 
   run(0.04);
   assert.equal(m.harpoon.state === 'embedded', false, 'ripped out');
   assert.equal(foe.health, hp - MEDESCISION.ripOutDamage);
-  run(MEDESCISION.severReloadSec + 0.2);
+  foe.position = { x: m.x + 30, y: 0, z: m.z }; // (out of the way of the next shot)
+  run(MEDESCISION.reload.severed + 0.2);
   const foe2 = target(room, m, cmd, 'enemy', { health: 100 });
   foe2.position = { x: m.x + 0.1, y: 0, z: m.z - 10 };
   press(room, a, 'attack', clock.t); run(0.5);
@@ -129,9 +129,9 @@ test('Don\'t Take It Out!: more line, a target dragged behind the moving carriag
   const foe = target(room, m, cmd, 'enemy', { health: 100 });
   foe.position = { x: m.x, y: 0, z: m.z - 8 };
   press(room, a, 'attack', 4); run(0.5);
-  const line = m.harpoon.length;
+  const line = m.harpoon.rope.length;
   cmd('skill');
-  assert.equal(m.harpoon.length, line + MEDESCISION.entrench.slack);
+  assert.equal(m.harpoon.rope.length, line + MEDESCISION.entrench.slack);
   const hp = foe.health;
   run(3.5, { forward: -1 }); // reversing hauls the target along the ground
   assert.ok(foe.health < hp, 'dragging hurts: ' + hp + ' → ' + foe.health);
@@ -159,24 +159,24 @@ test('a severed tether loses the harpoon: the launcher takes the longer reload',
   assert.equal(foe.leftUnspeared, null);
   run(0.1);
   assert.equal(m.harpoon.state, 'reloading');
-  run(MEDESCISION.severReloadSec - 0.5);
+  run(MEDESCISION.reload.severed - 0.5);
   assert.notEqual(m.harpoon.state, 'ready');
   run(0.8);
   assert.equal(m.harpoon.state, 'ready');
   void clock;
 });
 
-test('Spearer of Bad News: the wound-up harpoon meets incoming projectiles in its arc, paying Charge, until the Charge runs out', () => {
+test('Spearer of Bad News: in the interception posture (Guard held) the harpoon meets incoming projectiles, paying Charge, until the Charge runs out', () => {
   const { room, m, cmd, run } = lab();
   cmd('selectSkill', { skill: 'spearerOfBadNews' });
   assert.deepEqual(cmd('skill'), {});
   assert.ok(m.spearer.active);
   cmd('volley', { count: 6, spacing: 0.25 });
-  run(3);
+  run(3, { guard: true });
   assert.ok(m.spearer.interceptions >= 5, 'intercepted ' + m.spearer.interceptions);
   assert.ok(m.charge < MEDESCISION.spearer.chargeMax - 25, 'each one costs Charge: ' + m.charge.toFixed(1));
   m.charge = 3;
-  run(1);
+  run(1, { guard: true });
   assert.equal(m.spearer.active, false, 'it winds down when the Charge is spent');
 });
 
@@ -217,13 +217,13 @@ test('Infucision: what the cradle drew out of a patient rides the next harpoon; 
   const order = room.events.filter(e => e.type === 'medescision' && ['infucisionDelivered', 'harpoonEmbedded'].includes(e.kind)).map(e => e.kind);
   assert.deepEqual(order.slice(-2), ['infucisionDelivered', 'harpoonEmbedded'], 'the payload resolves where it lands, before the wound');
   press(room, a, 'guard', 10); run(1.5);
-  m.supply = MEDESCISION.supplyMax;
+  m.supply = MEDESCISION.bed.supplyMax;
   assert.deepEqual(cmd('skill'), {});
   const friend = target(room, m, cmd, 'ally', { health: 20 });
   friend.position = { x: m.x, y: 0, z: m.z - 9 };
   press(room, a, 'attack', 12); run(0.5);
   run(MEDESCISION.infucision.deliverSec + 0.2);
-  assert.ok(friend.health >= 20 - MEDESCISION.harpoonDamage + MEDESCISION.sessionHeal - 1, 'a whole session, at range: ' + friend.health.toFixed(1));
+  assert.ok(friend.health >= 20 - MEDESCISION.harpoonDamage + MEDESCISION.infucision.treatment - 1, 'a whole treatment, at range: ' + friend.health.toFixed(1));
 });
 
 test('the snapshot carries the machine, its harpoon and Left Unspeared', () => {
@@ -253,6 +253,7 @@ const step = (env, sec, each = () => {}) => {
 
 test('Jump leaves the cradle only after a moment in it, and for a while the carriage cannot take that patient back', () => {
   const env = lab(); const { room, a, m, cmd } = env;
+  cmd('selectPace', { pace: 'current' }); // (a slow bed, so the session is still running when they leave)
   const ally = target(room, m, cmd, 'ally', { health: 40, motion: 'manual' });
   ally.position = { x: m.x, y: 0, z: m.z - 10 };
   press(room, a, 'attack', env.clock.t);
