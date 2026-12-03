@@ -2,6 +2,8 @@
 // Uses visible Armory clicks and real keyboard/mouse gameplay, not fake damage.
 import assert from 'node:assert/strict';
 import {BI_BYE_LLISTA_CONFIG} from '../shared/sim/biByeLlista.mjs';
+import {SIEGE_SKILL_OPTIONS} from '../shared/src/siegeLoadout.mjs';
+import {siegeArmoryView} from '../client/menu/siegeArmoryView.mjs';
 import {spawn} from 'node:child_process';
 import {mkdtemp,mkdir,writeFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';import {join} from 'node:path';
@@ -62,20 +64,24 @@ try{
  // settings validation fallback made HELLping impossible to equip.
  const helBefore=await evaluate("(() => {const c=document.querySelector('[data-siege-skill=hellpingHand]');return {name:c?.querySelector('.spell-name')?.textContent,description:c?.querySelector('small')?.textContent,checked:c?.getAttribute('aria-checked')};})()");
  assert.equal(helBefore.name,'HELLping Hand');
- assert.ok(helBefore.description.includes('grab and crush over four seconds'));
- assert.ok(helBefore.description.includes('hand-assisted hop'));
+ // (the card shows the Armory's own summary of the Skill: checked against that copy, not a sentence pinned here)
+ const helSummary=siegeArmoryView({}).find(m=>m.id==='soFist').skills.find(s=>s.id==='hellpingHand').summary;
+ assert.equal(helBefore.description,helSummary,'the HELLping Hand card shows its Armory summary');
  assert.ok(!helBefore.description.includes('undefined'));
  await evaluate("document.querySelector('[data-siege-skill=hellpingHand]').click()");
  assert.equal(await evaluate("document.querySelector('[data-siege-skill=hellpingHand]').getAttribute('aria-checked')"),'true');
- assert.match(await evaluate("document.querySelector('#siege-preview-hint').textContent"),/WORKSHOP DEMONSTRATION NOT YET AVAILABLE/);
+ // (the workshop first loads the articulated v26 hand, its hint saying so, then demonstrates the Skill)
+ await until(()=>evaluate("/DEMONSTRATING HELLPING HAND/.test(document.querySelector('#siege-preview-hint').textContent)"),'HELLping Hand workshop demonstration',300);
+ assert.match(await evaluate("document.querySelector('#siege-preview-hint').textContent"),/DEMONSTRATING HELLPING HAND · TAP AGAIN TO REPLAY/,
+   'every siege Skill has a workshop demonstration since 60a9ece7');
  await evaluate("document.querySelector('[data-siege-tab=biBye]').click()");
  await evaluate("document.querySelector('[data-siege-tab=soFist]').click()");
  assert.equal(await evaluate("document.querySelector('[data-siege-skill=hellpingHand]').getAttribute('aria-checked')"),'true',
    'HELLping remains selected after a tab change, not just transiently highlighted');
  await screenshot('00-hellping-equipped');
  await evaluate("document.querySelector('[data-siege-tab=biBye]').click()");
- const biByeState=await evaluate("(() => ({title:document.querySelector('#siege-title').textContent,alternatives:[...document.querySelectorAll('#armory-siege [data-siege-machine=biBye]')].length}))()");
- assert.equal(biByeState.title,'BI-BYE-LLISTA');assert.equal(biByeState.alternatives,2);
+ const biByeState=await evaluate("(() => ({title:document.querySelector('#siege-title').textContent,alternatives:[...document.querySelectorAll('#armory-siege [data-siege-skill][data-siege-machine=biBye]')].length}))()");
+ assert.equal(biByeState.title,'BI-BYE-LLISTA');assert.equal(biByeState.alternatives,SIEGE_SKILL_OPTIONS.biBye.length,'every Bi-Bye skill in the loadout has a card');
  await screenshot('01-siege-armory');
  await evaluate("document.querySelector('[data-siege-skill=coldHowTouching]').click()");
  assert.equal(await evaluate("document.querySelector('[data-siege-skill=coldHowTouching]').getAttribute('aria-checked')"),'true');
@@ -109,7 +115,11 @@ try{
   controls:await evaluate("({enabled:window.__ssRuntime?.input?.enabled,locked:!!document.pointerLockElement,inspection:window.__ssRuntime?.inspectionFree})")}));
  await key('W','rawKeyDown');
  await sleep(550);
- const moved=await evaluate(state);
+ // (a throttled CI runner draws a frame or two a second, so the held key can take longer than that to reach the
+ // game: keep holding until the knight moves, up to 10 s; a fast machine is past this after the 550 ms as before)
+ const distance=s=>Math.hypot(start.me.position.x-s.me.position.x,start.me.position.z-s.me.position.z);
+ let moved=await evaluate(state);
+ for(let i=0;i<100&&distance(moved)<.08;i++){await sleep(100);moved=await evaluate(state);}
  console.log('[COLD MOVE CHECK]',JSON.stringify({before:start.me.position,after:moved.me.position,
   controls:await evaluate("({enabled:window.__ssRuntime?.input?.enabled,forward:window.__ssRuntime?.input?.movement?.().forward})")}));
  if(Math.hypot(start.me.position.x-moved.me.position.x,start.me.position.z-moved.me.position.z)<.08)
