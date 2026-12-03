@@ -56,6 +56,15 @@ export class MedescisionRenderer {
     this.infusion = [];
     model.traverse((o) => { if (o.isMesh && /Infusion/.test(o.material?.name ?? '')) { o.material = o.material.clone(); this.infusion.push(o.material); } });
     this.baseEmissive = this.infusion.map((m) => m.emissive?.clone());
+    // Game-light calibration, as every character and prop gets: the supplied atlas was painted for neutral light,
+    // and the game's warm sun (0.727, 0.671, 0.474) browned it; a third of it is marked metal, which with no
+    // environment map to reflect renders black. Divide the colour by the light and keep metalness low.
+    const calibrated = new Set();
+    model.traverse((o) => {
+      const m = o.isMesh && o.material;
+      if (!m || calibrated.has(m) || this.infusion.includes(m) || !m.isMeshStandardMaterial) return;
+      calibrated.add(m); m.color.setRGB(1 / 0.727, 1 / 0.671, 1 / 0.474); m.metalness = Math.min(m.metalness, 0.16);
+    });
     this.holder.add(model);
     this.model = model;
     // the flying harpoon: a copy of the one in the launcher, with its prongs
