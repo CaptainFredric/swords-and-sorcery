@@ -7,20 +7,25 @@
 // Anchors are kept in the target's own frame (a machine's heading turns its anchor with it), so a harpoon in the corner
 // of a turning machine stays in that corner. Every target gets its pull through one interface (bodyOf), so any number
 // of ropes can pull one machine: nothing here assumes only one.
-import { segmentAabbHit, surfaceHeightAt } from '../src/collision.mjs';
+import { segmentAabbHit, surfaceHeightAt, resolvePlayerWorld } from '../src/collision.mjs';
 import { BODY, bodyPointVelocity, bodyImpulse } from './medescisionBody.mjs';
 
 export const ROPE = Object.freeze({
   // masses (a Spellblade is 1) and how much a machine's traction adds to its resistance while it is on the ground
   masses: Object.freeze({ player: 1, flight: 4, ballista: 9, ram: 18, dragoon: 40 }),
-  groundTraction: Object.freeze({ player: 1.5, flight: 3, ballista: Infinity, ram: Infinity, dragoon: Infinity }),
+  // (a machine on the ground is held by its traction and dragged by a hard pull, below; a Spellblade gives way by 1.5)
+  groundTraction: Object.freeze({ player: 1.5, flight: Infinity, ballista: Infinity, ram: Infinity, dragoon: Infinity }),
   inertiaPerMass: Object.freeze({ flight: 1.2, ballista: 2, ram: 3, dragoon: 4 }), // m² (yaw inertia = mass × this)
+  // a machine on the ground, held by its traction, still creeps toward a hard pull: at tension ÷ (mass × this) m/s
+  // (Fight-and-Flight about 5.4 m/s under the winch's full pull, Bi-Bye 2.4, SO-FIST 1.2, DRAG-OON 0.55), where there
+  // is room for it: the lighter the machine, the more it is the one drawn in
+  groundDrag: 12, footprint: Object.freeze({ flight: 1.3, ballista: 1.4, ram: 2.0, dragoon: 2.3 }),
   baumgarte: 0.25, breakForce: 420, breakHoldSec: 0.12, // force: mass·m/s² (the carriage's weight is 90)
   winchForce: 260, // the most the winch pulls with while shortening (it stalls rather than tear the carriage apart)
   winchPower: 900, // and its power: the faster the carriage already closes along the rope, the less it can add (F = P / v)
   maxSpin: 1.6, spinDecay: 1.5, // rad/s: what a pull can set a machine turning at, and how fast that fades
   abrasion: 0.02, abradeOver: 60, // rope bent round an edge under more than abradeOver loses abrasion × tension HP/s
-  sagPoints: 4,
+  sagPoints: 4, maxBends: 4,
 });
 
 const sub3 = (a, b) => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
@@ -47,7 +52,7 @@ export function anchorFor(hit, machine) {
  * What an anchor is attached to, as a body the rope can pull: where the anchor is now, how fast it moves, how hard it
  * is to move (inverse mass, 0 for the world or a heavy machine held by its traction), and how to push it.
  */
-export function bodyOf(room, a, findMachine) {
+export function bodyOf(room, a, findMachine, world = room.world) {
   if (!a) return null;
   if (a.kind === 'world') return { point: a.point, velocity: () => ({ x: 0, y: 0, z: 0 }), invMass: 0, push() {} };
   if (a.kind === 'player') {
@@ -76,6 +81,23 @@ export function bodyOf(room, a, findMachine) {
   const point = fromLocal(mc, a.local);
   return {
     point, machine: mc, airborne, invMass, mass,
+    // held by its traction it does not give way like a free body; but a hard pull drags it a little toward the pull,
+    // without momentum (friction takes that), turning it by where it is pulled, and only into room it fits
+    drag: airborne || invMass > 0 ? null : (dir, tension, h) => {
+      const rate = tension / (mass * ROPE.groundDrag), dx = dir.x * rate * h, dz = dir.z * rate * h;
+      if (!(rate > 0)) return;
+      const to = { x: mc.x + dx, z: mc.z + dz };
+      const ground = surfaceHeightAt(to.x, to.z, (mc.y ?? 0) + 0.4, world);
+      if (ground === null || Math.abs(ground - (mc.y ?? 0)) > 0.3) return;
+      const foot = ROPE.footprint[kind] ?? 1.5, at = { x: to.x, y: (mc.y ?? 0) + 0.5, z: to.z };
+      const res = resolvePlayerWorld(at, foot, world?.solids ?? [], 1.5);
+      if (Math.hypot(res.x - at.x, res.z - at.z) > 1e-6) return;
+      mc.x = to.x; mc.z = to.z; mc.y = ground;
+      if (mc.position) mc.position = { x: mc.x, y: mc.y, z: mc.z };
+      const rx = point.x - mc.x, rz = point.z - mc.z;
+      mc.tetherSpin = clamp((mc.tetherSpin ?? 0) + (rz * dir.x - rx * dir.z) * tension / (inertia * ROPE.groundDrag) * h, -ROPE.maxSpin * 0.25, ROPE.maxSpin * 0.25);
+      mc.tetherDragged = (mc.tetherDragged ?? 0) + Math.hypot(dx, dz);
+    },
     velocity: () => mc.velocity ? { x: mc.velocity.x ?? 0, y: mc.velocity.y ?? 0, z: mc.velocity.z ?? 0 } : { x: 0, y: 0, z: 0 },
     // its yaw from where it is pulled (a corner turns it, the centre does not), bounded, kept on the machine for every
     // rope that pulls it to add to
@@ -101,9 +123,9 @@ export function spinMachines(machines, dt) {
   }
 }
 
-/** The rope's path: launcher → (a bend) → anchor, and its straight length along that path. */
+/** The rope's path: launcher → (its bends) → anchor, and its straight length along that path. */
 export function ropePath(origin, rope, anchorPoint) {
-  const pts = [origin, ...(rope.bend ? [rope.bend] : []), anchorPoint];
+  const pts = [origin, ...(rope.bends ?? []), anchorPoint];
   let length = 0;
   for (let i = 1; i < pts.length; i++) length += len3(sub3(pts[i], pts[i - 1]));
   return { pts, length };
@@ -136,26 +158,44 @@ function bendCandidates(solid, at) {
   out.push({ x: clamp(at.x, min[0], max[0]), y: max[1] + pad, z: clamp(at.z, min[2], max[2]) });
   return out;
 }
+// the shortest way round over one of the solid's edges that the run up to it can reach; one that also clears the run on
+// to the far end is preferred (otherwise the next pass bends that run round whatever is next)
 function bestBend(origin, anchorPoint, world, hit) {
   let best = null;
   for (const c of bendCandidates(hit.solid, hit.point)) {
-    if (obstruction(origin, c, world) || obstruction(c, anchorPoint, world)) continue;
-    const l = len3(sub3(c, origin)) + len3(sub3(anchorPoint, c));
+    if (obstruction(origin, c, world)) continue;
+    const l = len3(sub3(c, origin)) + len3(sub3(anchorPoint, c)) + (obstruction(c, anchorPoint, world) ? 1.5 : 0);
     if (!best || l < best.l) best = { c, l };
   }
   return best?.c ?? null;
 }
 
-/** Bends the rope round a solid in its way (over its nearest clear edge), or straightens it when the way is clear.
- *  Returns 'straight', 'bent', or 'snagged' when no single bend clears it. */
+/** Routes the rope round what is in its way: each blocked run gains a bend over the nearest clear edge, and a bend
+ *  whose neighbours can see each other again is let go (so it unwraps as it swings back). Up to ROPE.maxBends; past
+ *  that, or where no edge clears a run, it snags. Returns 'straight', 'bent' or 'snagged'. */
 export function routeRope(rope, origin, anchorPoint, world) {
-  const hit = obstruction(origin, anchorPoint, world);
-  if (!hit) { rope.bend = null; return 'straight'; }
-  if (rope.bend && !obstruction(origin, rope.bend, world) && !obstruction(rope.bend, anchorPoint, world)) return 'bent';
-  const bend = bestBend(origin, anchorPoint, world, hit);
-  if (!bend) return 'snagged';
-  rope.bend = bend;
-  return 'bent';
+  rope.bends ??= [];
+  const pts = () => [origin, ...rope.bends, anchorPoint];
+  // let go of bends it no longer needs
+  for (let changed = true; changed;) {
+    changed = false;
+    const p = pts();
+    for (let k = 1; k < p.length - 1; k++) if (!obstruction(p[k - 1], p[k + 1], world)) { rope.bends.splice(k - 1, 1); changed = true; break; }
+  }
+  // and bend round what blocks a run
+  for (let guard = 0; guard < ROPE.maxBends + 1; guard++) {
+    const p = pts();
+    let fixed = false;
+    for (let k = 0; k < p.length - 1; k++) {
+      const hit = obstruction(p[k], p[k + 1], world);
+      if (!hit) continue;
+      const bend = bestBend(p[k], p[k + 1], world, hit);
+      if (!bend || rope.bends.length >= ROPE.maxBends) return 'snagged';
+      rope.bends.splice(k, 0, bend); fixed = true; break;
+    }
+    if (!fixed) return rope.bends.length ? 'bent' : 'straight';
+  }
+  return 'snagged';
 }
 
 /**
@@ -186,6 +226,7 @@ export function solveRope(m, rope, origin, body, h, winch = 0) {
   }
   bodyImpulse(m, scale3(uA, lambda), origin);
   body.push(scale3(uB, lambda));
+  body.drag?.(uB, lambda / h, h);
   rope.tension = lambda / h;
   return { tension: rope.tension, parted: false };
 }

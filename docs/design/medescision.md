@@ -285,13 +285,15 @@ in the real Castleward world, or headless Chrome through the game's input); none
 | Carriage | 3D velocity and a yaw rate; engine, brakes, rolling; a tyre friction circle (15 m/s² holding, 9 sliding, with scrub); gravity along slopes; ramps that throw it; walls with restitution and crash damage; ceilings; hard landings; per-axle ground (it rides a ramp with one wheel on it); a 0.65 m step at most; sub-steps of at most 0.3 m (no tunnelling); past top speed, scrub that grows with the excess | `medescisionBody.mjs` |
 | Drifting | Not a mode: braking or driving hard while turning uses up the tyres' grip, they slide, the nose comes round faster than the travel, and speed is lost to scrub | body |
 | Running into Spellblades | By closing speed at the point of contact (the carriage's turn included). Only a fresh impact (entering contact, or meeting 2 m/s harder) wounds: 3.2 per m/s over 4, up to 28; stagger over 7 m/s. Momentum is exchanged by mass (5 to 1): they are thrown, it slows. Guard facing it is resolved by the sword-guard rules with the impact as pressure (perfect guard parries and turns the carriage aside; a block takes 75% off; a broken guard 40%); a Dash slips it; Steel applies through `applyDamage`; allies are only pushed | body |
-| Rope | Pulls only; slack pulls nothing. Taut, it takes up the separating speed of its ends split by inverse mass (traction counts for machines on the ground), with yaw on the carriage and a bounded turn on a machine from where it pulls. One bend round the nearest clear edge of a solid in its way; a second obstruction snags and parts it. Winch: up to 260 force and 900 power (the faster it is already closing, the less it adds). Parts past 420 force for 0.12 s. Bent under load it wears | `medescisionRope.mjs` |
+| Rope | Pulls only; slack pulls nothing. Taut, it takes up the separating speed of its ends split by inverse mass (traction counts for machines on the ground), with yaw on the carriage and a bounded turn on a machine from where it pulls. Wraps round up to four edges, each round the nearest clear edge of the solid in its way, and unwraps as the ends come back into line; a fifth obstruction, or one with no clear edge, snags and parts it. Winch: up to 260 force and 900 power (the faster it is already closing, the less it adds). Parts past 420 force for 0.12 s. Bent under load it wears | `medescisionRope.mjs` |
 | Anchors | Every plain shot holds in terrain, Spellblades and machines. A machine anchor is kept in the machine's own frame and turns with it. Every target is pulled through one interface, so several ropes can pull one machine | rope |
-| Masses | Spellblade 1, Fight-and-Flight 4, carriage 5, Bi-Bye-llista 9, SO-FIST 18, DRAG-OON 40, world fixed. On the ground SO-FIST, Bi-Bye and DRAG-OON are held by their traction; airborne they give way by mass | rope |
+| Masses | Spellblade 1, Fight-and-Flight 4, carriage 5, Bi-Bye-llista 9, SO-FIST 18, DRAG-OON 40, world fixed. On the ground every machine holds by its traction but is dragged a little toward the carriage, more the lighter it is (creep rate tension ÷ mass ÷ 12, stopped by anything solid in its way); airborne they give way by mass | rope |
 | Harpoon | Launcher pitch up to 72°. Retract 45 m/s. Winch: terrain 15, machines 12, allies 14 (the pace), enemies 8.5. Ready again 0.2 s after a grapple, 0.5 after a miss, 0.6 after a strike | `medescision.mjs` |
 | What can break | Rope 60 HP (no Steel), hittable along its hanging shape including slack: cut, it is replaced in 4 s. Harpoon 90 HP, naturally Sheathed in Steel: destroyed, 6 s. Launcher 160 HP: out of action 8 s (no firing or winding), back at half. Both ends keep their momentum when a rope parts | main |
 | Bed | 30 HP/s to full (the 'bed' pace, now the default), Supply 220 (+3/s), interrupted 0.5 s by a hit. Out of Supply the patient is set down after 1 s. Allies board it themselves from beside it (T), with or without a harpoon; Jump leaves. Infucision's healing (70 over 3 s) is separate | main |
-| Spearer of Bad News | Fire held: 12 thrusts a second spread over an area round the aim (an even, non-repeating pattern), each a real 4.5 m reach that meets the first thing on it, 2.5 damage, at full driving speed; thrusts straight ahead shove it on. Attackers inside the area are guarded against (30% of a blow gets through); at the harpoon's point they are parried. Guard held: after 0.25 s, the interception posture caps the engine at 60% (not the speed it has) and picks off incoming projectiles as before. A thrust that meets a projectile strikes it down. DRAG-OON's flames are not projectiles, so the barrage does nothing to them | main |
+| Spearer of Bad News | Fire held: 12 thrusts a second spread over an area round the aim (an even, non-repeating pattern), each a real 4.5 m reach that meets the first thing on it, 2.5 damage, at full driving speed; allies pass through it unharmed; thrusts straight ahead shove it on. Attackers inside the area are guarded against (30% of a blow gets through); at the harpoon's point they are parried. Guard held: after 0.25 s, the interception posture caps the engine at 60% (not the speed it has) and picks off incoming projectiles as before. A thrust that meets a projectile strikes it down. DRAG-OON's flames are not projectiles, so the barrage does nothing to them | main |
+| Aim and slope | The carriage pitches and rolls with the ground, and the launcher's yaw and pitch limits are in the carriage's tilted frame (as drawn). The turntable converts the operator's world aim into that frame | main |
+| Crosshair mark | While the harpoon is ready, a ring on the world shows where the shot will land, with its arc: the same flight the sim flies (launch speed plus the carriage's velocity, gravity, first contact). Green on terrain or a machine, amber on a Spellblade, grey when it would fall short | lab |
 | Infucision | U again chooses rope on or off. Loose: 55 m/s, 30 m, delivers and is replaced in 1.75 s. A tethered shot that meets terrain or a machine comes home still carrying its payload | main |
 
 ### Measured (scripted)
@@ -312,18 +314,24 @@ in the real Castleward world, or headless Chrome through the game's input); none
 | Spearer barrage on a SO-FIST hull from 7.5 m | about 15 DPS (1400 hull) |
 | Interception posture while thrown through the air | 6 of 6 Fireballs, carriage speed kept |
 | Loose Infucision at an ally 15 m away | treated where they stood, not pulled, harpoon replaced |
+| Grounded machines on the rope (8.5 m haul of the carriage) | DRAG-OON creeps 0.26 m toward it, SO-FIST 0.62 m; Fight-and-Flight 1.23 m on the ground, 3.04 m thrown up |
+| Crosshair mark against the real shot | predicted and actual landing points match (test); in game the ring is drawn at the predicted point |
+| Drawn carriage against the sim on the castle ramp | tether origin 0.06 m from the sim's muzzle, up the ramp and across it (the same as on the flat); drawn pitch and roll within 0.1° of the sim's 32° |
+| Spearer barrage on an ally inside its area | no damage (test) |
+| Rope round two pillars | wraps both, pulls along its first bend, unwraps once the ends are back in line (test) |
 | Rope cut, harpoon destroyed, launcher out | 4 s, 6 s and 8 s; boarding still works while the harpoon is replaced (tests) |
-| Tests | 40 Medescision tests (22 for this pass); full suite 3618 pass |
+| Tests | 45 Medescision tests (27 for this pass); full suite 3623 pass |
 
 ### Decisions and concerns
 
 - **Shots carry the carriage's speed.** A harpoon fired sideways at 10.5 m/s must be led (it inherits the carriage's
-  velocity). That is physically right and makes the slingshot a skill; it may want a lead mark on the crosshair.
-- **Ground traction makes heavy machines anchors.** On the ground SO-FIST, Bi-Bye and DRAG-OON do not move, so the
-  carriage hauls itself to them; only airborne machines are moved. Fight-and-Flight on the ground gives a little.
-- **Allied harm, for discussion.** Kept as designed: the harpoon wounds allies (it cannot finish them on the default
-  pace). Drag and slam under Don't Take It Out! can still kill an ally, and the Spearer barrage hurts allies inside its
-  area (outside a 3 s protection window). Collisions only push allies. These are the open griefing questions.
+  velocity). That is physically right and makes the slingshot a skill; the crosshair mark now shows where it will land.
+- **Heavy machines on the ground give a little.** The carriage still hauls itself to SO-FIST, Bi-Bye and DRAG-OON,
+  but each is dragged toward it as it comes: a few tens of centimetres for DRAG-OON, more for the lighter machines.
+  Enough to feel, not enough to tow a siege engine.
+- **Allied harm, for discussion.** The harpoon wounds allies (it cannot finish them on the default pace), and drag
+  and slam under Don't Take It Out! can still kill one. The Spearer barrage never hurts allies, and collisions only
+  push them. Those two harpoon cases are the open griefing questions.
 - **Critically wounded patients.** At very low health the harpoon leaves an ally on 1 HP and they are hauled in under
   fire; the 30 HP/s bed then recovers them quickly. Boarding without the harpoon avoids the wound altogether.
 - **Point-blank barrage.** 27.5 DPS at 1.5 m is close to a good swordsman; it falls off fast with range, and the
@@ -341,10 +349,8 @@ commands. Neither is built.
 
 ### Not done
 
-- No in-game slope-firing check beyond the castle ramp; the carriage pitches and rolls with the ground for drawing, and
-  its launcher's limits do not follow that pitch yet.
-- The rope bends round one edge only; it does not wrap round several.
-- Fight-and-Flight airborne interactions are covered by the same code path but were not separately checked in game.
+- Slope firing was checked on the castle ramp only.
+- The rope wraps round edges in the horizontal; it does not wrap over a wall top or under an overhang.
 - Multiple carriages: the architecture allows several ropes per machine; only one carriage exists in the lab.
 - Sound, mobile buttons, bot behaviour, final durability and balance.
 
@@ -371,7 +377,7 @@ stream, so the triggers can be written when the killfeed work happens.
 
 ## Tests
 
-`server/tests/medescision.test.mjs` (18 tests) and `server/tests/medescision-physics.test.mjs` (22 tests):
+`server/tests/medescision.test.mjs` (18 tests) and `server/tests/medescision-physics.test.mjs` (27 tests):
 
 - the lab builds it only in Practice; it drives and steers; the operator is held in the seat;
 - an ally is speared (14 damage), wound in, laid in the cradle, given a 70-point session and set down;

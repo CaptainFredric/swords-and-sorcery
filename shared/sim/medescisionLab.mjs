@@ -95,7 +95,7 @@ export function medescisionCommand(room, player, message, nowSec, deps = {}) {
       const h = mc.heading ?? 0;
       const on = Number.isFinite(message.on) ? message.on : 7, up = Number.isFinite(message.up) ? message.up : 11;
       mc.velocity = { x: -Math.sin(h) * on, y: up, z: -Math.cos(h) * on };
-      mc.grounded = false; mc.y += 0.2; if (mc.mode === 'GROUNDED') mc.mode = 'AIRBORNE';
+      mc.grounded = false; mc.y += message.machine === 'flight' ? 2 : 0.2; if (mc.mode === 'GROUNDED') mc.mode = 'AIRBORNE';
       return {};
     }
     case 'repair': {

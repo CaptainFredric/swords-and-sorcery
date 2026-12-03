@@ -140,7 +140,9 @@ export class MedescisionRenderer {
     for (const kn of ['Steer_Knuckle_FL', 'Steer_Knuckle_FR']) set(kn, (n) => { n.rotation.y -= s.steer; });
     // the launcher: turntable in yaw (positive is to its left), the elevation mount in pitch
     set('Harpoon_Turntable', (n) => { n.rotation.y += s.aimYaw; });
-    set('Harpoon_Elevation_Mount', (n) => { n.rotation.x -= s.aimPitch; });
+    // out of action, the launcher droops on its mount whatever the operator asks of it
+    const down = state.launcher?.downFor > 0;
+    set('Harpoon_Elevation_Mount', (n) => { n.rotation.x -= down ? -0.3 : s.aimPitch; });
     // Spearer of Bad News: the head darts out along the bore and back (the room decides when; this draws it)
     const flash = state.spearer?.flash;
     if (flash && flash.kind === 'thrust') this.thrustAt = nowSec;
@@ -149,7 +151,12 @@ export class MedescisionRenderer {
     const lost = state.harpoon.state === 'reloading' && ['severed', 'destroyed', 'loose'].includes(state.harpoon.reloadKind);
     const reachTip = flash?.point ? Math.max(0, Math.min(4.2, this.locator('fx_tether_origin', new THREE.Vector3()).distanceTo(new THREE.Vector3(flash.point.x, flash.point.y, flash.point.z)))) : 2.2;
     if (flash && flash.kind === 'thrust') this.thrustReach = reachTip;
-    set('Harpoon_Projectile', (n) => { n.position.z += Math.sin(thrust * Math.PI) * (this.thrustReach ?? 2.2); n.visible = !lost && (state.harpoon.state === 'ready' || state.harpoon.state === 'reloading' || state.spearer?.active); });
+    // a lost harpoon's replacement slides home along the bore as it is made ready (hidden for the first moment)
+    const progress = lost && state.harpoon.reloadTotal > 0 ? 1 - state.harpoon.reloadIn / state.harpoon.reloadTotal : 1;
+    set('Harpoon_Projectile', (n) => {
+      n.position.z += Math.sin(thrust * Math.PI) * (this.thrustReach ?? 2.2) - (1 - progress) * 0.9;
+      n.visible = (lost ? progress > 0.15 : true) && (state.harpoon.state === 'ready' || state.harpoon.state === 'reloading' || state.spearer?.active);
+    });
     // the winch drum turns with the line paid out or taken in
     const length = state.harpoon.length ?? 0;
     set('Winch_Drum', (n) => { this.drum = (this.drum ?? 0) + (length - this.lastLength) / 0.22; n.rotation.x += this.drum; });
@@ -181,7 +188,9 @@ export class MedescisionRenderer {
       if (pts) {
         pts[0] = muzzle.clone();
         const taut = (h.tension ?? 0) > 40;
-        this.ropeMat.color.setHex(taut ? ROPE_TAUT : ROPE);
+        // a rope near its end frays pale
+        const worn = h.ropeMax ? 1 - Math.max(0, Math.min(1, h.ropeHealth / h.ropeMax)) : 0;
+        this.ropeMat.color.setHex(taut ? ROPE_TAUT : ROPE).lerp(new THREE.Color(0xd9c9a8), Math.max(0, worn - 0.4) / 0.6);
         for (let i = 1; i < pts.length && i <= this.ropeSegs.length; i++) {
           const a = pts[i - 1], b = pts[i], seg = this.ropeSegs[i - 1], v = b.clone().sub(a), l = v.length();
           if (l < 1e-4) continue;

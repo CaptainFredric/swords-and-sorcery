@@ -5,6 +5,7 @@
 // RMB lets the tether go or flings the patient, U uses the selected Skill.
 import * as THREE from 'three';
 import { MedescisionRenderer } from './MedescisionRenderer.mjs';
+import { medescisionPredictShot } from '../../../shared/sim/medescision.mjs';
 
 const PELVIS = 1.0568; // the Spellblade's bind pelvis height (its root is at the boots)
 const PACES = [['bed', 'Bed 30/s', 'The bed heals 30 HP/s to full; allies hauled at 14 m/s; the harpoon cannot finish an ally'],
@@ -59,6 +60,7 @@ export class MedescisionLab {
     this.renderer.update(s, serverNow, dt);
     this.#riders(s);
     this.#camera(s);
+    this.#shotMark(s);
     this.#readout(s);
     this.#prompt(s);
   }
@@ -145,6 +147,35 @@ export class MedescisionLab {
     }
   }
 
+  // Where the harpoon would land if fired now (its own flight: the carriage's speed, the drop, its range): a ring on
+  // the spot and a faint arc to it. Pale green where it would hold in the ground or a wall, amber on a Spellblade,
+  // dim grey where it would fall short. Shown to the operator while the harpoon is ready.
+  #shotMark(s) {
+    if (!this.mark) {
+      const mat = (color, opacity) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthTest: false, depthWrite: false });
+      this.mark = new THREE.Group(); this.mark.renderOrder = 999;
+      this.markRing = new THREE.Mesh(new THREE.RingGeometry(0.16, 0.24, 28), mat(0xd8f5d0, 0.9));
+      this.markDot = new THREE.Mesh(new THREE.CircleGeometry(0.04, 12), mat(0xd8f5d0, 0.9));
+      for (const o of [this.markRing, this.markDot]) { o.renderOrder = 999; this.mark.add(o); }
+      this.markArc = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xd8f5d0, transparent: true, opacity: 0.22, depthTest: false }));
+      this.markArc.renderOrder = 998;
+      this.rt.scene.add(this.mark, this.markArc);
+    }
+    const show = Boolean(s && this.operating && s.harpoon.state === 'ready' && !s.spearer.active && !s.launcher.downFor && s.mode !== 'DESTROYED');
+    this.mark.visible = this.markArc.visible = show;
+    if (!show) return;
+    const players = (this.rt.latestSnapshot?.players ?? []).filter((p) => p.alive !== false);
+    const shot = medescisionPredictShot(s, this.rt.activeWorld, players, { skip: [this.me?.id, s.patient?.id].filter(Boolean) });
+    const color = shot.kind === 'player' ? 0xffc46b : shot.kind === 'world' ? 0xd8f5d0 : 0x8f8f8f;
+    for (const o of [this.markRing, this.markDot]) { o.material.color.setHex(color); o.material.opacity = shot.kind === 'none' ? 0.45 : 0.9; }
+    this.markArc.material.color.setHex(color);
+    const cam = this.rt.camera, at = new THREE.Vector3(shot.point.x, shot.point.y, shot.point.z);
+    this.mark.position.copy(at); this.mark.quaternion.copy(cam.quaternion);
+    this.mark.scale.setScalar(Math.max(0.6, cam.position.distanceTo(at) * 0.06));
+    this.markArc.geometry.setFromPoints(shot.path.map((p) => new THREE.Vector3(p.x, p.y, p.z)));
+    this.lastShot = shot;
+  }
+
   /** An inspection orbit about the carriage (angle from its front, in radians; distance; height), or null to stop. */
   inspect(view) { this.view = view ? { angle: 0, distance: 7, height: 2.2, ...view } : null; }
 
@@ -224,7 +255,7 @@ export class MedescisionLab {
     this.out.textContent = [
       `hull ${s.health}/${s.maxHealth}${s.mode === 'DESTROYED' ? ' WRECKED' : ''}  speed ${s.speed.toFixed(1)} m/s  ${s.operatorId ? (this.operating ? 'you operate' : 'operated') : 'unmanned'}  pace ${s.pace}  model ${s.model}${this.renderer.lod ? ' (LOD)' : ''}`,
       `${s.grounded ? 'on the ground' : 'AIRBORNE'}${s.sliding ? ' · SLIDING' : ''}  launcher ${s.launcher.health}/${s.launcher.max}${s.launcher.downFor ? ' OUT ' + s.launcher.downFor.toFixed(1) + ' s' : ''}`,
-      `harpoon ${h.state}${h.reloadKind ? ' (' + h.reloadKind + ')' : ''}${h.attach ? ' → ' + h.attach.kind : ''}${h.loose ? ' loose' : ''}${h.entrenched ? ' (entrenched)' : ''}  line ${h.length.toFixed(1)} m${h.bend ? ' bent' : ''}${h.stalled ? ' winch stalled' : ''}  tension ${Math.round(h.tension)}${h.reloadIn ? '  ready in ' + h.reloadIn.toFixed(1) + '/' + h.reloadTotal.toFixed(1) + ' s' : ''}`,
+      `harpoon ${h.state}${h.reloadKind ? ' (' + h.reloadKind + ')' : ''}${h.attach ? ' → ' + h.attach.kind : ''}${h.loose ? ' loose' : ''}${h.entrenched ? ' (entrenched)' : ''}  line ${h.length.toFixed(1)} m${h.bends ? ' bent ×' + h.bends : ''}${h.stalled ? ' winch stalled' : ''}  tension ${Math.round(h.tension)}${h.reloadIn ? '  ready in ' + h.reloadIn.toFixed(1) + '/' + h.reloadTotal.toFixed(1) + ' s' : ''}`,
       `rope ${h.ropeHealth}/${h.ropeMax}  harpoon ${h.health}/${h.healthMax} (Steel)`,
       `Supply ${s.supply}/${s.supplyMax}  Charge ${s.charge}/${s.chargeMax}`,
       `Skill: ${skill}${s.spearer.active ? `  ON${s.spearer.firing ? ' · thrusting' : ''}${s.spearer.posture ? ' · POSTURE' : s.spearer.preparing ? ' · bracing' : ''} (${s.spearer.hits}/${s.spearer.thrusts} hit, ${s.spearer.interceptions} intercepted)` : ''}${s.prepared ? '  prepared: ' + (s.prepared.properties.join(', ') || 'treatment') + (s.prepared.tethered ? ' · with rope' : ' · LOOSE') + ' (U again to change)' : ''}`,
@@ -234,5 +265,5 @@ export class MedescisionLab {
     ].filter(Boolean).join('\n');
   }
 
-  dispose() { window.removeEventListener('keydown', this.onKey, true); this.box?.remove(); this.hint?.remove(); this.renderer.dispose(); }
+  dispose() { window.removeEventListener('keydown', this.onKey, true); this.box?.remove(); this.hint?.remove(); if (this.mark) this.rt.scene.remove(this.mark, this.markArc); this.renderer.dispose(); }
 }

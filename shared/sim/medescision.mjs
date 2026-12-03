@@ -115,13 +115,34 @@ const maxHp = (p) => p.maxHealth ?? 100; // (server actors carry no maxHealth of
 
 /** A point on the carriage, from its frame (side to the right, up, forward) to the world. */
 export function medescisionPoint(m, [side, up, fwd]) {
-  const f = forwardOf(m.heading), r = rightOf(m.heading);
-  return { x: m.x + r.x * side + f.x * fwd, y: m.y + up, z: m.z + r.z * side + f.z * fwd };
+  const v = tiltToWorld(m, { x: side, y: up, z: -fwd });
+  return { x: m.x + v.x, y: m.y + v.y, z: m.z + v.z };
 }
-/** The direction the launcher points, in the world. */
+// The carriage's frame as it sits: its heading, then its pitch (nose up) and roll (left side up) from the ground under
+// its wheels, the same order the renderer turns the model in (Y, then X, then Z by −roll). Local axes: +x its right,
+// +y up, −z its forward.
+function tiltToWorld(m, v) {
+  const p = m.pitch ?? 0, r = -(m.roll ?? 0), h = m.heading;
+  // roll about local z, then pitch about local x, then heading about y
+  let x = v.x * Math.cos(r) - v.y * Math.sin(r), y = v.x * Math.sin(r) + v.y * Math.cos(r), z = v.z;
+  const y2 = y * Math.cos(p) - z * Math.sin(p), z2 = y * Math.sin(p) + z * Math.cos(p); y = y2; z = z2;
+  return { x: x * Math.cos(h) + z * Math.sin(h), y, z: -x * Math.sin(h) + z * Math.cos(h) };
+}
+function worldToTilt(m, v) {
+  const p = m.pitch ?? 0, r = -(m.roll ?? 0), h = m.heading;
+  let x = v.x * Math.cos(h) - v.z * Math.sin(h), z = v.x * Math.sin(h) + v.z * Math.cos(h), y = v.y;
+  const y2 = y * Math.cos(p) + z * Math.sin(p), z2 = -y * Math.sin(p) + z * Math.cos(p); y = y2; z = z2;
+  return { x: x * Math.cos(r) + y * Math.sin(r), y: -x * Math.sin(r) + y * Math.cos(r), z };
+}
+/** The direction the launcher points, in the world (turntable yaw and elevation in the carriage's tilted frame). */
 export function medescisionAimDir(m) {
-  const yaw = m.heading + m.aim.yaw, cp = Math.cos(m.aim.pitch);
-  return { x: -Math.sin(yaw) * cp, y: Math.sin(m.aim.pitch), z: -Math.cos(yaw) * cp };
+  const a = m.aim.yaw, e = m.aim.pitch;
+  return tiltToWorld(m, { x: -Math.sin(a) * Math.cos(e), y: Math.sin(e), z: -Math.cos(a) * Math.cos(e) });
+}
+/** The carriage's own axes in the world (right, up, forward), tilted as it sits. */
+export function medescisionAxes(m) {
+  const r = tiltToWorld(m, { x: 1, y: 0, z: 0 }), u = tiltToWorld(m, { x: 0, y: 1, z: 0 }), b = tiltToWorld(m, { x: 0, y: 0, z: -1 });
+  return { right: r, up: u, forward: b };
 }
 /** The harpoon's muzzle (and the rope's origin): the turntable's pivot carried out along the aim. */
 export function medescisionMuzzle(m) {
@@ -147,7 +168,7 @@ export function createMedescision({ x = 0, y = 0, z = 0, heading = 0, skill = 'd
 }
 function freshHarpoon(nowSec = 0, keep = null) {
   return { state: 'ready', position: null, velocity: null, launchedAt: null, attach: null,
-    rope: { length: 0, bend: null, tension: 0, stalled: false, minLength: MEDESCISION.minLength },
+    rope: { length: 0, bends: [], tension: 0, stalled: false, minLength: MEDESCISION.minLength },
     entrenched: false, entrenchedAt: null, tensionOverSince: null, reloadUntil: 0, reloadKind: null, reloadTotal: 0,
     payload: null, loose: false, prongs: 0, jumpWas: false,
     ropeHealth: keep?.ropeHealth ?? MEDESCISION.ropeHealth, health: keep?.health ?? MEDESCISION.harpoonHealth,
@@ -294,12 +315,17 @@ export function medescisionPitchFloor(m, yaw) {
 function aimLauncher(m, operator, dt) {
   if (!operator) return;
   const rate = MEDESCISION.aimRate * (m.launcherHealth < MEDESCISION.launcherHealth / 2 ? 0.6 : 1); // (a damaged turntable is stiff)
-  const wantYaw = clamp(wrap(m.controls.yaw - m.heading), -MEDESCISION.aimYawLimit, MEDESCISION.aimYawLimit);
+  // the operator's crosshair is a world direction; the turntable and elevation work in the carriage's tilted frame, so
+  // on a slope the launcher meets the crosshair (and its limits are its own, not the world's)
+  const cy = m.controls.yaw, cp = m.controls.pitch;
+  const local = worldToTilt(m, { x: -Math.sin(cy) * Math.cos(cp), y: Math.sin(cp), z: -Math.cos(cy) * Math.cos(cp) });
+  const localYaw = Math.atan2(-local.x, -local.z), localPitch = Math.asin(clamp(local.y, -1, 1));
+  const wantYaw = clamp(wrap(localYaw), -MEDESCISION.aimYawLimit, MEDESCISION.aimYawLimit);
   const step = rate * dt;
   m.aim.yaw += clamp(wantYaw - m.aim.yaw, -step, step);
   // the head lifts over the wheels and rails as it comes round (a smooth floor, not a stop)
   const floor = Math.max(medescisionPitchFloor(m, m.aim.yaw), medescisionPitchFloor(m, wantYaw));
-  const wantPitch = clamp(m.controls.pitch, floor, MEDESCISION.aimPitchMax);
+  const wantPitch = clamp(localPitch, floor, MEDESCISION.aimPitchMax);
   m.aim.pitch += clamp(wantPitch - m.aim.pitch, -step, step);
   if (m.aim.pitch < medescisionPitchFloor(m, m.aim.yaw)) m.aim.pitch = medescisionPitchFloor(m, m.aim.yaw);
 }
@@ -337,7 +363,7 @@ function launch(room, m, nowSec) {
   const loose = Boolean(m.prepared && m.prepared.tethered === false);
   h.state = 'launched'; h.launchedAt = nowSec; h.position = at; h.loose = loose;
   h.velocity = add3(scale3(dir, loose ? MEDESCISION.looseSpeed : MEDESCISION.launchSpeed), m.velocity);
-  h.attach = null; h.rope.length = 0; h.rope.bend = null; h.rope.tension = 0; h.entrenched = false; h.prongs = 0;
+  h.attach = null; h.rope.length = 0; h.rope.bends = []; h.rope.tension = 0; h.entrenched = false; h.prongs = 0;
   h.payload = m.prepared; m.prepared = null;
   push(room, m, 'harpoonLaunched', nowSec, { payload: Boolean(h.payload), loose });
   return true;
@@ -345,7 +371,7 @@ function launch(room, m, nowSec) {
 function startReload(h, kind, nowSec) {
   const sec = MEDESCISION.reload[kind] ?? MEDESCISION.reload.struck;
   h.state = 'reloading'; h.position = null; h.attach = null; h.entrenched = false; h.prongs = 0; h.loose = false;
-  h.rope.bend = null; h.rope.tension = 0;
+  h.rope.bends = []; h.rope.tension = 0;
   h.reloadKind = kind; h.reloadTotal = sec; h.reloadUntil = Math.max(h.reloadUntil, nowSec + sec);
 }
 
@@ -413,6 +439,41 @@ function harpoonHit(room, m, from, to, world) {
   return best;
 }
 
+/**
+ * Where a shot fired now would land, flown by the harpoon's own rules (its launch speed, the carriage's velocity, its
+ * drop, its range, rope or none) against the world and the Spellblades given: for the operator's crosshair.
+ * Returns { point, kind: 'world' | 'player' | 'none' (out of range), id, path } (path: a few points of its arc).
+ */
+export function medescisionPredictShot(m, world, players = [], { skip = [] } = {}) {
+  const loose = Boolean(m.prepared && m.prepared.tethered === false);
+  const range = loose ? MEDESCISION.looseRange : MEDESCISION.range, dt = 1 / 60;
+  const start = medescisionMuzzle(m);
+  let p = start, v = add3(scale3(medescisionAimDir(m), loose ? MEDESCISION.looseSpeed : MEDESCISION.launchSpeed), m.velocity ?? { x: 0, y: 0, z: 0 });
+  const path = [start];
+  for (let i = 0; i < 120; i++) {
+    const to = add3(p, scale3(v, dt)), seg = sub3(to, p), segLen = len3(seg) || 1e-9;
+    v = { ...v, y: v.y - MEDESCISION.drop * dt };
+    let best = null;
+    const take = (t, hit) => { if (t >= 0 && t <= 1 && (!best || t < best.t)) best = { t, ...hit }; };
+    for (const q of players) {
+      if (!q?.position || q.alive === false || skip.includes(q.id)) continue;
+      for (const yOff of [0.4, 0.9, 1.4]) {
+        const c = { x: q.position.x, y: q.position.y + yOff, z: q.position.z };
+        const t = clamp(dot3(sub3(c, p), seg) / (segLen * segLen), 0, 1);
+        if (len3(sub3(c, add3(p, scale3(seg, t)))) < MEDESCISION.hitRadius + 0.35) { take(t, { kind: 'player', id: q.id }); break; }
+      }
+    }
+    for (const sol of world?.solids ?? []) { const r = segmentAabbHit([p.x, p.y, p.z], [to.x, to.y, to.z], sol); if (r) take(r.t, { kind: 'world' }); }
+    const ground = surfaceHeightAt(to.x, to.z, p.y + 0.5, world ?? {});
+    if (ground !== null && to.y <= ground) take(p.y - to.y > 1e-6 ? clamp((p.y - ground) / (p.y - to.y), 0, 1) : 1, { kind: 'world' });
+    if (best) { const at = add3(p, scale3(seg, best.t)); path.push(at); return { point: at, kind: best.kind, id: best.id ?? null, path, loose }; }
+    p = to;
+    if (i % 6 === 5) path.push(p);
+    if (len3(sub3(p, start)) > range) return { point: p, kind: 'none', id: null, path, loose };
+  }
+  return { point: p, kind: 'none', id: null, path, loose };
+}
+
 /** The other machines the harpoon can hit, with their mass class. */
 export function machineTargets(room) {
   const out = [], seen = new Set();
@@ -461,7 +522,7 @@ function strike(room, m, hit, nowSec, deps) {
   }
   h.state = 'embedded';
   const origin = medescisionMuzzle(m), body = bodyOf(room, h.attach, (id) => machineTargets(room).find(t => t.machine.id === id)?.machine);
-  h.rope.bend = null;
+  h.rope.bends = [];
   h.rope.length = Math.max(MEDESCISION.minLength, ropePath(origin, h.rope, body?.point ?? h.position).length + 0.05);
 }
 
@@ -473,10 +534,10 @@ function holdHarpoon(room, m, operator, dt, nowSec, world, deps) {
   if (!body) { releaseTether(room, m, nowSec, 'lost'); return; }
   h.position = body.point;
   const target = body.player ?? null;
-  // the rope round what is in its way: one bend; a second snags and parts it
+  // the rope round what is in its way: bends over the edges it meets; one it cannot clear snags and parts it
   const route = routeRope(h.rope, medescisionMuzzle(m), body.point, world);
   if (route === 'snagged') { severTether(room, m, nowSec, 'snagged'); return; }
-  if (h.rope.bend && h.rope.tension > ROPE.abradeOver) {
+  if (h.rope.bends.length && h.rope.tension > ROPE.abradeOver) {
     damageRope(room, m, h.rope.tension * ROPE.abrasion * dt, null, nowSec, 'abrasion');
     if (h.state !== 'embedded') return;
   }
@@ -557,7 +618,7 @@ export function releaseTether(room, m, nowSec, reason) {
   }
   clearUnspeared(room, h);
   push(room, m, 'tetherReleased', nowSec, { reason, targetId: h.attach?.id ?? null, entrenched: h.entrenched });
-  h.state = 'retracting'; h.attach = null; h.entrenched = false; h.prongs = 0; h.rope.bend = null; h.rope.tension = 0;
+  h.state = 'retracting'; h.attach = null; h.entrenched = false; h.prongs = 0; h.rope.bends = []; h.rope.tension = 0;
 }
 /** The rope parts (cut, torn, overloaded, snagged): the harpoon is lost with it; both ends keep their momentum. */
 export function severTether(room, m, nowSec, reason) {
@@ -583,7 +644,7 @@ function admitPatient(room, m, target, nowSec, how) {
   const h = m.harpoon;
   if (h.state === 'embedded' && h.attach?.kind === 'player' && h.attach.id === target.id) {
     clearUnspeared(room, h);
-    h.state = 'retracting'; h.attach = null; h.entrenched = false; h.prongs = 0; h.rope.bend = null;
+    h.state = 'retracting'; h.attach = null; h.entrenched = false; h.prongs = 0; h.rope.bends = [];
   }
   m.patient = { id: target.id, since: nowSec, healed: 0, pausedUntil: -Infinity, lastHealth: target.health, dryAt: null, how,
     extracted: extractConditions(m, target, nowSec) };
@@ -737,7 +798,8 @@ function thrust(room, m, nowSec, deps) {
   for (const s of room.world?.solids ?? []) { const r = segmentAabbHit([from.x, from.y, from.z], [far.x, far.y, far.z], s); if (r) reach = Math.min(reach, r.t * T.reach); }
   // the first Spellblade on it
   for (const p of room.players.values()) {
-    if (!p.alive || p.id === m.operatorId || p.id === m.patient?.id || medescisionProtects(room, m, p, nowSec)) continue;
+    // (the barrage never hurts allies: it passes them as if they were not there)
+    if (!p.alive || p.id === m.operatorId || p.id === m.patient?.id || medescisionAllies(room, m.operatorId, p.id)) continue;
     // (the body as a column of points from the shins to the crown, so the thrust must meet the body's width)
     for (const yOff of [0.3, 0.6, 0.9, 1.2, 1.5]) {
       const c = { x: p.position.x, y: p.position.y + yOff, z: p.position.z };
@@ -750,7 +812,7 @@ function thrust(room, m, nowSec, deps) {
   if (machineHit && (!met || machineHit.t * reach < met.t)) met = { t: machineHit.t * reach, kind: 'machine', hit: machineHit };
   const tipAt = met ? met.t : reach, tip = add3(from, scale3(dir, tipAt));
   sp.thrusts += 1; sp.tip = tip; sp.flash = { kind: 'thrust', at: nowSec, point: tip };
-  if (met?.kind === 'player') { sp.hits += 1; deps.applyDamage?.(room, m.operatorId, met.id, T.damage, 'medescision-thrust', nowSec, null, { allyHarm: true }); }
+  if (met?.kind === 'player') { sp.hits += 1; deps.applyDamage?.(room, m.operatorId, met.id, T.damage, 'medescision-thrust', nowSec, null, {}); }
   if (met?.kind === 'machine') { sp.hits += 1; deps.damageFleetMachine?.(room, met.hit.targetMachine, T.damage, m.operatorId, 'medescision-thrust', nowSec, { componentId: met.hit.componentId, point: met.hit.point }); }
   // a projectile that meets the thrust is struck down (not hunted: that is the posture)
   const p = incidentalProjectile(room, m, from, tip, T.incidental);
@@ -902,8 +964,8 @@ export function medescisionRopeShape(room, m) {
 /** Its hit volumes in the fleet's oriented-box form (shared/src/orientedBox.mjs), for blades, spells and blasts. */
 export function medescisionHitVolumes(m, room = null) {
   if (!m || m.mode === 'DESTROYED' || !(m.health > 0)) return [];
-  const r = rightOf(m.heading), f = forwardOf(m.heading);
-  const axes = [[r.x, 0, r.z], [0, 1, 0], [f.x, 0, f.z]];
+  const ax = medescisionAxes(m);
+  const axes = [[ax.right.x, ax.right.y, ax.right.z], [ax.up.x, ax.up.y, ax.up.z], [ax.forward.x, ax.forward.y, ax.forward.z]];
   const out = hullParts(geomOf(m)).map(([part, at, size], i) => {
     const c = medescisionPoint(m, at);
     return { id: `medescision-${m.id}-${part}-${i}`, componentId: part, machineId: m.id, center: [c.x, c.y, c.z], axes, size,
@@ -1037,7 +1099,7 @@ export function serializeMedescision(room, nowSec) {
     skillId: m.skillId, prepared: m.prepared ? { properties: m.prepared.properties.map(p => p.kind), tethered: m.prepared.tethered !== false } : null,
     reservoir: m.reservoir.map(p => p.kind),
     harpoon: { state: h.state, position: p3(h.position), length: r2(h.rope.length), entrenched: h.entrenched, prongs: h.prongs,
-      tension: r2(h.rope.tension ?? 0), stalled: Boolean(h.rope.stalled), bend: p3(h.rope.bend), loose: h.loose,
+      tension: r2(h.rope.tension ?? 0), stalled: Boolean(h.rope.stalled), bends: h.rope.bends.length, loose: h.loose,
       attach: h.attach ? { kind: h.attach.kind, id: h.attach.id ?? null } : null,
       reloadIn: Math.max(0, r2(h.reloadUntil - nowSec)), reloadTotal: r2(h.reloadTotal), reloadKind: h.state === 'reloading' ? h.reloadKind : null,
       payload: Boolean(h.payload), ropeHealth: Math.round(h.ropeHealth), ropeMax: MEDESCISION.ropeHealth,

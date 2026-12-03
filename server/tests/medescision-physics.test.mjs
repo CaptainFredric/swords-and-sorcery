@@ -149,9 +149,11 @@ test('a solid in the rope\'s way bends it round where it meets it; the pull come
   env.op = { yaw: Math.atan2(2.3, 16), pitch: -0.12 };
   settle(); press('attack'); run(0.4);
   assert.equal(m.harpoon.attach?.kind, 'world');
-  assert.equal(m.harpoon.rope.bend, null, 'straight while the way is clear');
+  assert.equal(m.harpoon.rope.bends.length, 0, 'straight while the way is clear');
   m.x = 2.2; run(0.05);
-  assert.ok(m.harpoon.rope.bend, 'bent round the pillar');
+  assert.equal(m.harpoon.rope.bends.length, 1, 'bent round the pillar');
+  m.x = 0; run(0.05);
+  assert.equal(m.harpoon.rope.bends.length, 0, 'and straight again when it swings back');
   void room;
 });
 
@@ -212,9 +214,13 @@ test('mass and traction: a grounded heavy machine holds; airborne it gives way b
   const c = bodyOf(room, anchorFor({ kind: 'machine', id: 'd', machineKind: 'dragoon', point: { x: 0, y: 3, z: 0 } }, centre), () => centre);
   c.push({ x: 40, y: 0, z: 0 });
   assert.equal(centre.tetherSpin ?? 0, 0, 'a pull through its centre does not');
-  // a lighter machine on the ground still gives way a little; a Spellblade more
-  const flight = { id: 'f', kind: 'flight', x: 0, y: 0, z: 0, heading: 0, grounded: true, velocity: { x: 0, y: 0, z: 0 } };
-  assert.ok(bodyOf(room, anchorFor({ kind: 'machine', id: 'f', machineKind: 'flight', point: { x: 0, y: 1, z: 0 } }, flight), () => flight).invMass > 0);
+  // on the ground a hard pull drags a machine toward it, the lighter the further (an open world, so there is room)
+  const world = { floors: [{ center: [0, -0.1, 0], size: [100, 0.2, 100], y: 0 }], ramps: [], solids: [] };
+  const dragged = (kind) => { const mc = { id: kind, kind, x: 0, y: 0, z: 0, heading: 0, grounded: true, velocity: { x: 0, y: 0, z: 0 } };
+    const b = bodyOf(room, anchorFor({ kind: 'machine', id: kind, machineKind: kind, point: { x: 0, y: 1, z: 0 } }, mc), () => mc, world);
+    for (let i = 0; i < 50; i++) b.drag({ x: -1, y: 0, z: 0 }, 260, 0.02); return -mc.x; };
+  const light = dragged('flight'), heavy = dragged('dragoon');
+  assert.ok(light > heavy * 5 && heavy > 0.2, 'Fight-and-Flight ' + light.toFixed(2) + ' m against DRAG-OON ' + heavy.toFixed(2) + ' m in a second of full pull');
 });
 
 // --- running into Spellblades ----------------------------------------------------------------------------------------
@@ -446,4 +452,99 @@ test('at rest it stays at rest, and at slingshot speed it does not pass through 
   env2.run(1);
   assert.ok(m2.z > -10, 'stopped on the near side: ' + m2.z.toFixed(2));
   assert.ok(env2.room.events.some(e => e.kind === 'hullHit' && e.source === 'medescision-crash'), 'and it hurt');
+});
+
+test('on a slope the room\'s frame is the drawn one: points and the launcher tilt as the renderer tilts the model (Y, X, Z by −roll), and the launcher meets the crosshair', async () => {
+  const THREE = await import('three');
+  const { medescisionPoint, medescisionAimDir } = await import('../../shared/sim/medescision.mjs');
+  const m = { x: 3, y: 1, z: -2, heading: 0.7, pitch: 0.3, roll: -0.15, aim: { yaw: 0.4, pitch: 0.2 } };
+  const holder = new THREE.Object3D(); holder.position.set(m.x, m.y, m.z); holder.rotation.order = 'YXZ';
+  holder.rotation.set(m.pitch, m.heading, -m.roll); holder.updateMatrixWorld(true);
+  for (const [side, up, fwd] of [[0, 1.73, 1.66], [1.2, 0.5, -2], [-0.9, 2, 0.3]]) {
+    const drawn = new THREE.Vector3(side, up, -fwd).applyMatrix4(holder.matrixWorld), room = medescisionPoint(m, [side, up, fwd]);
+    assert.ok(drawn.distanceTo(new THREE.Vector3(room.x, room.y, room.z)) < 1e-9, 'the same point: ' + JSON.stringify(room));
+  }
+  // the launcher in the tilted frame: turntable yaw (left +) then elevation, as the model nests them
+  const turn = new THREE.Object3D(); turn.rotation.y = m.aim.yaw; holder.add(turn);
+  const elev = new THREE.Object3D(); elev.rotation.x = m.aim.pitch; turn.add(elev); holder.updateMatrixWorld(true);
+  const bore = new THREE.Vector3(0, 0, -1).transformDirection(elev.matrixWorld), d = medescisionAimDir(m);
+  assert.ok(bore.distanceTo(new THREE.Vector3(d.x, d.y, d.z)) < 1e-9, 'the same bore');
+  // and a carriage on a slope turns its launcher to where its operator looks
+  const env = lab(); const c = env.m;
+  c.pitch = 0.35; c.roll = 0.1; // (as if on a ramp; held there for the check)
+  const look = { yaw: c.heading + 0.5, pitch: 0.1 };
+  env.run(1, { ...look }, () => { c.pitch = 0.35; c.roll = 0.1; });
+  const aimed = medescisionAimDir(c), want = { x: -Math.sin(look.yaw) * Math.cos(look.pitch), y: Math.sin(look.pitch), z: -Math.cos(look.yaw) * Math.cos(look.pitch) };
+  assert.ok(Math.hypot(aimed.x - want.x, aimed.y - want.y, aimed.z - want.z) < 0.02, 'on the slope it points where the crosshair is');
+});
+
+test('a heavy machine on the ground is mostly an anchor, but a hard pull drags it a little toward Medescision while Medescision is hauled to it', () => {
+  const room = new Room('DRAGG', { mode: 'PRACTICE', worldId: 'castleward' });
+  const a = room.addPlayer({ id: 'a', token: 't', name: 'R' }, 0);
+  room.armAutoStart(0); room.tick(3.2);
+  for (let t = 3.2; t < 4; t += 0.05) stepRoom(room, 0.05, t, room.world);
+  let t = 4;
+  a.position = { x: 0, y: 0, z: -5 }; a.yaw = -Math.PI / 2;
+  assert.deepEqual(applyRoomCommand(room, a, { type: 'practiceSiege', action: 'build', machine: 'drag-oon' }, t), {});
+  const dg = room.dragOon ?? [...(room.machines?.values?.() ?? [])].find(x => /drag/.test(x.kind ?? x.class ?? x.type ?? ''));
+  a.position = { x: -14, y: 0, z: -5 };
+  applyRoomCommand(room, a, { type: 'medescision', action: 'spawn' }, t);
+  const m = room.medescision; a.position = { x: m.x, y: 0, z: m.z + 2 };
+  applyRoomCommand(room, a, { type: 'medescision', action: 'mount' }, t);
+  const aim = () => { const mz = medescisionMuzzle(m), d = { x: dg.x - mz.x, y: dg.y + 1.4 - mz.y, z: dg.z - mz.z }; return { yaw: Math.atan2(-d.x, -d.z), pitch: Math.atan2(d.y, Math.hypot(d.x, d.z)) }; };
+  const step = (sec, input = {}) => { for (const end = t + sec; t < end - 1e-9; t += 0.02) { a.input = { forward: 0, right: 0, ...input, ...aim() }; stepRoom(room, 0.02, t, room.world); } };
+  step(0.5);
+  applyRoomCommand(room, a, { type: 'attack', down: true }, t); applyRoomCommand(room, a, { type: 'attack', down: false }, t);
+  step(0.5);
+  assert.equal(m.harpoon.attach?.machineKind, 'dragoon');
+  assert.equal(dg.grounded, true);
+  const d0 = { x: dg.x, z: dg.z }, c0 = m.x;
+  step(1.2, { attack: true, forward: -1 }); // winding in, and backing away as well: a hard pull
+  const moved = Math.hypot(dg.x - d0.x, dg.z - d0.z);
+  assert.ok(moved > 0.05 && moved < 1.5, 'the DRAG-OON crept toward the pull: ' + moved.toFixed(2) + ' m');
+  assert.ok(dg.x < d0.x, 'toward the carriage (west)');
+  assert.ok(Math.abs(m.x - c0) > moved * 2 || m.harpoon.rope.tension > 100, 'while the carriage did most of the moving, or the pull held it');
+});
+
+test('Spearer of Bad News never hurts allies: the barrage passes through them', () => {
+  const env = lab(); const { m, run, cmd } = env;
+  const friend = env.target('ally', { health: 60 });
+  friend.position = { x: 0, y: 0, z: -4.5 };
+  cmd('selectSkill', { skill: 'spearerOfBadNews' }); cmd('skill');
+  run(1.5, { attack: true, pitch: -0.1 });
+  assert.ok(m.spearer.thrusts > 10);
+  assert.equal(friend.health, 60);
+});
+
+test('the crosshair\'s prediction is where the harpoon lands: same flight, carriage speed and drop included', async () => {
+  const { medescisionPredictShot } = await import('../../shared/sim/medescision.mjs');
+  const post = { id: 'post', center: [6, 2, -16], size: [0.6, 4, 0.6] };
+  const env = lab(withSolids([post])); const { m, run, press } = env;
+  run(1.2, { forward: 1, yaw: 0.0, pitch: 0.02 });
+  run(0.3, { forward: 1, yaw: -0.45, pitch: 0.02 });
+  const guess = medescisionPredictShot(m, env.world, []);
+  press('attack');
+  for (let i = 0; i < 40 && m.harpoon.state === 'launched'; i++) run(0.02, { forward: 1, yaw: -0.45, pitch: 0.02 });
+  if (guess.kind === 'none') assert.notEqual(m.harpoon.state, 'embedded', 'predicted a miss, and it missed');
+  else {
+    assert.equal(m.harpoon.state, 'embedded');
+    const p = m.harpoon.position;
+    assert.ok(Math.hypot(p.x - guess.point.x, p.y - guess.point.y, p.z - guess.point.z) < 0.6, 'landed where it was shown: ' + JSON.stringify(guess.point) + ' vs ' + JSON.stringify(p));
+  }
+});
+
+test('the rope wraps round more than one obstacle, pulls along its first bend, and unwraps as it comes back', async () => {
+  const { routeRope, solveRope } = await import('../../shared/sim/medescisionRope.mjs');
+  const world = { solids: [{ id: 'p1', center: [0, 2, -5], size: [1, 4, 1] }, { id: 'p2', center: [0, 2, -10], size: [1, 4, 1] }] };
+  const rope = { bends: [], length: 10, minLength: 2.2 };
+  const origin = { x: 0.3, y: 1.7, z: 0 }, anchor = { x: -0.3, y: 1.7, z: -15 };
+  assert.equal(routeRope(rope, origin, anchor, world), 'bent');
+  assert.equal(rope.bends.length, 2, 'round both pillars');
+  // the carriage is pulled toward its first bend, not straight at the anchor through the pillars
+  const m = { x: 0.3, y: 0, z: 1.66, heading: 0, yawRate: 0, velocity: { x: 0, y: 0, z: 0 } };
+  solveRope(m, rope, origin, { point: anchor, velocity: () => ({ x: 0, y: 0, z: 0 }), invMass: 0, push() {} }, 0.02, 0);
+  const pull = Math.atan2(m.velocity.x, -m.velocity.z), toBend = Math.atan2(rope.bends[0].x - origin.x, -(rope.bends[0].z - origin.z));
+  assert.ok(Math.abs(pull - toBend) < 0.05, 'pulled toward the first bend');
+  assert.equal(routeRope(rope, { x: 4, y: 1.7, z: 0 }, anchor, world), 'straight', 'clear of both, it unwraps');
+  assert.equal(rope.bends.length, 0);
 });
