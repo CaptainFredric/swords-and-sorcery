@@ -390,3 +390,52 @@ test('DRAG-OON Rite, All Abort!, and Overpressure killfeed copy distinguishes cr
   'The heat of the moment got the better of Perry.'
  );
 });
+
+test('direct DRAG-OON crush keeps its common literal cause and victim-specific callback slots',()=>{
+ for(const source of ['dragoon-landing-crush','dragoon-undercarriage-crush']){
+   const lines=new Set();
+   let literal=0,ordinaryCallbacks=0,recentCallbacks=0;
+   for(let i=0;i<512;i++){
+     const event=death(source,null,i/30);
+     const render=(facts={},options={})=>killFeedDeath({...event,...facts},'Rowan','Kit',options).text;
+     const ordinary=render(),recent=render({},{recentCircle:true});
+     lines.add(ordinary);
+     if(ordinary==='Rowan crushed Kit beneath DRAG-OON')literal++;
+     if(ordinary==="Why didn't you move, Kit!?")ordinaryCallbacks++;
+     if(recent==="Why didn't you move, Kit!?")recentCallbacks++;
+     if(ordinary!==recent)assert.equal(recent,"Why didn't you move, Kit!?");
+     assert.doesNotMatch(ordinary,/skull/);
+   }
+   assert.deepEqual(lines,new Set(['Rowan crushed Kit beneath DRAG-OON','Kit had more pressing matters to deal with.',
+     'Kit is grounded for life!','Kit will not sleep on it. It will sleep on Kit.',"Why didn't you move, Kit!?"]));
+   assert.ok(literal>256 && recentCallbacks>ordinaryCallbacks*2);
+ }
+});
+
+test('skull exaggeration requires proven overkill and physical contact, circle and convergence take priority',()=>{
+ const collect=(source,facts)=>Array.from({length:512},(_,i)=>
+   killFeedDeath({...death(source,null,i/30),...facts},'Rowan','Kit').text);
+ const skull='Kit stopped fighting just because his skull was destroyed.';
+ assert.ok(collect('dragoon-landing-crush',{extremeOverkill:true}).includes(skull));
+ for(const source of ['dragoon-landing-slam','dragoon-flight-like-hell','bibye-siege','fireball','burn']){
+   for(const line of collect(source,{extremeOverkill:true}))assert.doesNotMatch(line,/skull|grounded for life|pressing matters|sleep on|didn't you move/);
+ }
+ assert.deepEqual(new Set(collect('dragoon-landing-crush',{extremeOverkill:true,abandonedCaptureCircle:true})),
+   new Set(["Kit doesn't know how to stand in a circle"]));
+ assert.deepEqual(new Set(collect('dragoon-landing-crush',{abandonedCaptureCircle:true,elementalCauses:['fire','gale']})),
+   new Set(['Kit died from natural causes.']));
+});
+
+test('DRAG-OON fire uses machine-specific cone, field and sustained damage sources',()=>{
+ const sources=['dragoon-flight-like-hell','dragoon-raze','dragoon-raze-dot','dragoon-camp-fire',
+   'dragoon-radiant-heat','dragoon-flame-dot','dragoon-steel-sweep','dragoon-landing-slam','fireball','burn'];
+ for(const source of sources){
+   const lines=Array.from({length:256},(_,i)=>killFeedDeath(death(source,null,i/30),'Rowan','Kit').text);
+   assert.equal(lines.includes('Kit is checking under the grill.'),source==='dragoon-flight-like-hell');
+   assert.equal(lines.includes('Drag-ang cookout! Main course: Kit'),['dragoon-raze','dragoon-raze-dot','dragoon-camp-fire'].includes(source));
+   for(const line of ['Simmer down, Kit.','Kit experienced burnout.']){
+     assert.equal(lines.includes(line),['dragoon-raze-dot','dragoon-camp-fire','dragoon-radiant-heat','dragoon-flame-dot'].includes(source));
+   }
+   if(source==='dragoon-flight-like-hell')assert.ok(lines.filter(line=>line.includes('beneath')).length>128);
+ }
+});

@@ -26,3 +26,28 @@ Unlike SO-FIST-ICATION's HELLping Hand, the grappling mechanism could emphasize 
 No dimensions, chassis silhouette beyond wheels, detailed grappling mechanism, hook range, damage numbers, healing rate, fuel or other resource economy, passenger capacity, targeting rules, consent/escape rules, cooldowns, elemental interactions, named Skills, or terminal ability have been established. In particular, allied versus hostile targeting, friendly damage treatment, and who is eligible to receive recovery remain open. Future design should examine the tactical and mechanical relationships before settling these details.
 
 Do not implement, add to the Armory or matchmaking, commission assets, or change an existing machine on the basis of this note alone. Revisit when the creator is ready to develop the concept further.
+
+## 5. Aden’s future killfeed copy (concept only, non-runtime)
+
+These suggested triggers are questions for a future implementation. The first three lines depend on particularly specific evidence.
+
+| Authored line | Suggested future trigger |
+| --- | --- |
+| Perry doesn't know about iatrogenics. | The medical intervention itself causes the death. |
+| Perry requested to dismiss treatment early. | Perry actually leaves treatment before it finishes. |
+| Perry deserves it, he cut the line. | Perry visibly skips a treatment queue or severs a treatment tether. |
+| Perry has heeled. | The hook visibly brings Perry to heel. |
+| Perry healed incorrectly. | A failed healing interaction directly causes the defeat. |
+| Rowan shot Perry...what happened to Perry? | Rowan's shot hooks Perry and removes him from view. |
+| You forgot to cure Perry, Rowan. | Rowan takes responsibility for treatment and misses a real opportunity to cure Perry. |
+| That was quite the fling, Perry. | A hook release visibly flings Perry. |
+| Perry knew what he was getting into. | Perry knowingly opts into a hazardous intervention. |
+| Would it kill you to let Perry win, Rowan!? | Rowan repeatedly defeats Perry with the machine. |
+| Don't worry, Perry, you will receive a message shortly. | A visible queued treatment response arrives too late. |
+| Unleash, Perry! | Perry visibly breaks free of the tether. |
+
+**Scene-only teacher’s-pet dialogue, excluded from production copy**
+
+- “Perry should've chosen a better healing machine.”
+- “Perry didn't know much better.”
+- “Perry won't be doing THAT again!!”
