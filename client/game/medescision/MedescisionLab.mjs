@@ -154,10 +154,15 @@ export class MedescisionLab {
     if (!this.mark) {
       const mat = (color, opacity) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthTest: false, depthWrite: false });
       this.mark = new THREE.Group(); this.mark.renderOrder = 999;
-      this.markRing = new THREE.Mesh(new THREE.RingGeometry(0.16, 0.24, 28), mat(0xd8f5d0, 0.9));
-      this.markDot = new THREE.Mesh(new THREE.CircleGeometry(0.04, 12), mat(0xd8f5d0, 0.9));
-      for (const o of [this.markRing, this.markDot]) { o.renderOrder = 999; this.mark.add(o); }
-      this.markArc = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xd8f5d0, transparent: true, opacity: 0.22, depthTest: false }));
+      // A dark rim under the coloured ring keeps it legible on pale stone and on sky alike.
+      this.markRim = new THREE.Mesh(new THREE.RingGeometry(0.15, 0.31, 32), mat(0x0d120c, 0.7));
+      this.markRing = new THREE.Mesh(new THREE.RingGeometry(0.19, 0.27, 32), mat(0x86ff70, 0.95));
+      this.markDot = new THREE.Mesh(new THREE.CircleGeometry(0.05, 12), mat(0x86ff70, 0.95));
+      this.markRim.renderOrder = 998;
+      for (const o of [this.markRing, this.markDot]) o.renderOrder = 999;
+      this.mark.add(this.markRim, this.markRing, this.markDot);
+      // The flight as a dotted trail: fixed-size points read at any distance where a 1 px line does not.
+      this.markArc = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ color: 0x86ff70, size: 4, sizeAttenuation: false, transparent: true, opacity: 0.6, depthTest: false, depthWrite: false }));
       this.markArc.renderOrder = 998;
       this.rt.scene.add(this.mark, this.markArc);
     }
@@ -166,13 +171,18 @@ export class MedescisionLab {
     if (!show) return;
     const players = (this.rt.latestSnapshot?.players ?? []).filter((p) => p.alive !== false);
     const shot = medescisionPredictShot(s, this.rt.activeWorld, players, { skip: [this.me?.id, s.patient?.id].filter(Boolean) });
-    const color = shot.kind === 'player' ? 0xffc46b : shot.kind === 'world' ? 0xd8f5d0 : 0x8f8f8f;
-    for (const o of [this.markRing, this.markDot]) { o.material.color.setHex(color); o.material.opacity = shot.kind === 'none' ? 0.45 : 0.9; }
+    const color = shot.kind === 'player' ? 0xffaa2b : shot.kind === 'world' ? 0x86ff70 : 0x9a9a9a;
+    for (const o of [this.markRing, this.markDot]) { o.material.color.setHex(color); o.material.opacity = shot.kind === 'none' ? 0.5 : 0.95; }
     this.markArc.material.color.setHex(color);
     const cam = this.rt.camera, at = new THREE.Vector3(shot.point.x, shot.point.y, shot.point.z);
     this.mark.position.copy(at); this.mark.quaternion.copy(cam.quaternion);
-    this.mark.scale.setScalar(Math.max(0.6, cam.position.distanceTo(at) * 0.06));
-    this.markArc.geometry.setFromPoints(shot.path.map((p) => new THREE.Vector3(p.x, p.y, p.z)));
+    this.mark.scale.setScalar(Math.max(0.7, cam.position.distanceTo(at) * 0.075));
+    const dots = [];
+    for (let i = 1; i < shot.path.length; i++) {
+      const a = shot.path[i - 1], b = shot.path[i], n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) / 0.8));
+      for (let k = 0; k < n; k++) dots.push(new THREE.Vector3(a.x + (b.x - a.x) * k / n, a.y + (b.y - a.y) * k / n, a.z + (b.z - a.z) * k / n));
+    }
+    this.markArc.geometry.setFromPoints(dots.slice(2));
     this.lastShot = shot;
   }
 
