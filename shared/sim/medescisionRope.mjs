@@ -17,6 +17,7 @@ export const ROPE = Object.freeze({
   inertiaPerMass: Object.freeze({ flight: 1.2, ballista: 2, ram: 3, dragoon: 4 }), // m² (yaw inertia = mass × this)
   baumgarte: 0.25, breakForce: 420, breakHoldSec: 0.12, // force: mass·m/s² (the carriage's weight is 90)
   winchForce: 260, // the most the winch pulls with while shortening (it stalls rather than tear the carriage apart)
+  winchPower: 900, // and its power: the faster the carriage already closes along the rope, the less it can add (F = P / v)
   maxSpin: 1.6, spinDecay: 1.5, // rad/s: what a pull can set a machine turning at, and how fast that fades
   abrasion: 0.02, abradeOver: 60, // rope bent round an edge under more than abradeOver loses abrasion × tension HP/s
   sagPoints: 4,
@@ -179,7 +180,8 @@ export function solveRope(m, rope, origin, body, h, winch = 0) {
   // the winch's share of the pull is limited; the rest is the rope holding its length
   if (winch > 0) {
     const holding = Math.max(0, separating + ROPE.baumgarte * Math.max(0, excess - winch * h) / h) / (invA + invB);
-    const limit = holding + ROPE.winchForce * h;
+    const closing = Math.max(1, dot3(vA, uA) + dot3(vB, uB) * 0);
+    const limit = holding + Math.min(ROPE.winchForce, ROPE.winchPower / closing) * h;
     if (lambda > limit) { lambda = limit; rope.length = Math.min(span, rope.length + winch * h); rope.stalled = true; } else rope.stalled = false;
   }
   bodyImpulse(m, scale3(uA, lambda), origin);

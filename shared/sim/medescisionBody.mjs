@@ -15,8 +15,9 @@ export const BODY = Object.freeze({
   // the tyres: a friction circle. Below staticGrip (m/s²) they hold; past it they slide at kineticGrip and scrub speed
   staticGrip: 15, kineticGrip: 9, scrub: 2.5, regrip: 0.75, // (regrip: a slide holds until demand drops to this share)
   maxSteer: 0.6, steerRate: 2.4, highSpeedSteer: 0.45, yawFollow: 12, // (yawFollow: rad/s² the tyres turn the nose)
-  airDrag: 0.004, airYawDamp: 0.6,
-  stepUp: 0.5, stick: 0.18, wallRestitution: 0.1, chassisRadius: 1.15, height: 1.9,
+  airDrag: 0.004, airYawDamp: 0.6, overspeedScrub: 0.08, // (m/s² per (m/s over top speed)²)
+  // (stepUp: added to the ground lookup's own 0.65 m step: none, so a wheel climbs no more than a stride does)
+  stepUp: 0, stick: 0.18, maxClimb: 0.75, wallRestitution: 0.1, chassisRadius: 1.15, height: 1.9, clearance: 0.45,
   // what hitting things costs the carriage (a fragile hull): walls and hard landings above these speeds
   crashSpeed: 7, crashDamagePerMs: 9, landSpeed: 11, landDamagePerMs: 7,
   maxSubstep: 0.3, // m: the most it moves in one sub-step (no tunnelling at slingshot speeds)
@@ -82,6 +83,9 @@ function substep(room, m, c, h, nowSec, world, geom, powerCap, damage) {
     else if (forward > 0) aLong = vLong < cap * forward ? Math.min(BODY.accel * forward, (cap * forward - vLong) / h) : -BODY.rolling * Math.sign(vLong) * 0.5;
     else if (forward < 0) aLong = vLong > -BODY.reverseSpeed * -forward ? -Math.min(BODY.accel * -forward, (vLong + BODY.reverseSpeed * -forward) / h) : 0;
     else aLong = -Math.sign(vLong) * Math.min(BODY.rolling, Math.abs(vLong) / h);
+    // past its top speed (a slingshot, a dive) the wheels and hubs scrub harder the faster it goes: kept a moment, then lost
+    const over = Math.abs(vLong) - BODY.maxSpeed;
+    if (over > 0) aLong -= Math.sign(vLong) * Math.min(BODY.overspeedScrub * over * over, over / h);
     // the tyres: what it would take to stop sliding sideways this sub-step, against what they can give
     const aLat = -vLat / h;
     const demand = Math.hypot(aLong, aLat);
@@ -111,12 +115,19 @@ function substep(room, m, c, h, nowSec, world, geom, powerCap, damage) {
   if (sp3 > 0) { const k = Math.min(1, BODY.airDrag * sp3 * h); v.x -= v.x * k; v.y -= v.y * k; v.z -= v.z * k; }
   const yBefore = m.y, wasGrounded = m.grounded;
   m.x += v.x * h; m.y += v.y * h; m.z += v.z * h;
-  // walls: two circles over the axles, at wheel height and up
+  // the ground under each axle (a wheel on a ramp rides it while the other is still on the flat)
+  const fw0 = forwardOf(m.heading), axles = [geom.axleCentre + geom.axleOffset, geom.axleCentre - geom.axleOffset];
+  // (each axle looks for its ground from where that wheel last was: on a steep ramp the front wheel is well above
+  // the carriage's mean height, and looking from the mean it would miss the ramp under it)
+  const reachOf = (i) => Math.max(m.y, yBefore, m.axleGround?.[i] ?? -Infinity) + BODY.stepUp;
+  const under = axles.map((s, i) => surfaceHeightAt(m.x + fw0.x * s, m.z + fw0.z * s, reachOf(i), world));
+  // walls: two circles over the axles, from each wheel's own ground up
   const solids = world.solids ?? [];
-  for (const s of [geom.axleCentre + geom.axleOffset, geom.axleCentre - geom.axleOffset]) {
-    const fw = forwardOf(m.heading);
-    const at = { x: m.x + fw.x * s, y: m.y + 0.3, z: m.z + fw.z * s };
-    const res = resolvePlayerWorld(at, BODY.chassisRadius, solids, BODY.height - 0.3);
+  for (let i = 0; i < 2; i++) {
+    const s = axles[i], fw = forwardOf(m.heading);
+    // (from the chassis' underside up: 0.45 m above the ground under that axle, as the GLB's chassis sits)
+    const at = { x: m.x + fw.x * s, y: Math.max(m.y, under[i] ?? m.y) + BODY.clearance, z: m.z + fw.z * s };
+    const res = resolvePlayerWorld(at, BODY.chassisRadius, solids, BODY.height - BODY.clearance);
     const dx = res.x - at.x, dz = res.z - at.z, d = Math.hypot(dx, dz);
     if (d > 1e-6) {
       m.x += dx; m.z += dz;
@@ -135,15 +146,21 @@ function substep(room, m, c, h, nowSec, world, geom, powerCap, damage) {
     const top = ceilingAbove({ x: m.x, y: m.y, z: m.z }, 1.0, solids, yBefore + BODY.height, m.y + BODY.height);
     if (top !== null && m.y + BODY.height > top) { m.y = top - BODY.height; v.y = 0; }
   }
-  // the ground: floors and ramps (a solid's top is not ground in this world)
-  const ground = surfaceHeightAt(m.x, m.z, Math.max(m.y, yBefore) + BODY.stepUp, world);
+  // the ground: floors and ramps (a solid's top is not ground in this world), as the wheels meet it: the mean of what
+  // is under its two axles (one, if the other is over nothing)
+  const fwG = forwardOf(m.heading);
+  const each = axles.map((s, i) => surfaceHeightAt(m.x + fwG.x * s, m.z + fwG.z * s, reachOf(i), world));
+  const gs = each.filter((g) => g !== null);
+  const ground = gs.length ? gs.reduce((a, b) => a + b, 0) / gs.length : null;
+  m.axleGround = each.map((g, i) => g ?? m.axleGround?.[i] ?? m.y);
   if (ground !== null && m.y <= ground + 1e-4) {
     if (!wasGrounded && v.y < -BODY.landSpeed) damage?.(Math.round((-v.y - BODY.landSpeed) * BODY.landDamagePerMs), 'landing');
-    // on the ground: follow it, and keep the climb it gave (so a ramp's crest throws the carriage off)
-    v.y = Math.max(0, (ground - yBefore) / h);
+    // on the ground: follow it, and keep the climb a slope gave (so a ramp's crest throws the carriage off); a step
+    // lifts it without launching it (the climb is no steeper than a slope it could drive up at this speed)
+    v.y = clamp((ground - yBefore) / h, 0, Math.hypot(v.x, v.z) * BODY.maxClimb + 0.3);
     m.y = ground; m.grounded = true; m.airborneSince = null;
-  } else if (ground !== null && wasGrounded && v.y <= 0.5 && m.y - ground <= BODY.stick) {
-    // over a small dip or down a slope: the wheels stay on it
+  } else if (ground !== null && wasGrounded && v.y <= 0.05 && m.y - ground <= BODY.stick) {
+    // over a small dip or down a slope: the wheels stay on it (not when something is lifting it: a rope, a crest)
     v.y = (ground - yBefore) / h; m.y = ground; m.grounded = true;
   } else {
     if (m.grounded) m.airborneSince = nowSec;
@@ -155,9 +172,12 @@ function substep(room, m, c, h, nowSec, world, geom, powerCap, damage) {
 function gradient(x, z, y, world) {
   const at = (dx, dz) => surfaceHeightAt(x + dx, z + dz, y + 0.4, world);
   const e = 0.6, xa = at(e, 0), xb = at(-e, 0), za = at(0, e), zb = at(0, -e);
-  const gx = xa !== null && xb !== null ? (xa - xb) / (2 * e) : 0, gz = za !== null && zb !== null ? (za - zb) / (2 * e) : 0;
+  let gx = xa !== null && xb !== null ? (xa - xb) / (2 * e) : 0, gz = za !== null && zb !== null ? (za - zb) / (2 * e) : 0;
   // (a step is not a slope: only gentle enough rises count)
-  return { x: Math.abs(gx) < 1.2 ? gx : 0, z: Math.abs(gz) < 1.2 ? gz : 0 };
+  if (Math.abs(gx) >= 1.2) gx = 0; if (Math.abs(gz) >= 1.2) gz = 0;
+  // the share of gravity along the slope is the sine of its angle, not its rise per metre
+  const g = Math.hypot(gx, gz), share = g > 0 ? Math.sin(Math.atan(g)) / g : 0;
+  return { x: gx * share, z: gz * share };
 }
 
 // How it sits: pitch and roll from the ground under its wheels (visual and for the renderer); level in the air.

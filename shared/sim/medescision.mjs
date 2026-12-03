@@ -48,7 +48,7 @@ export const MEDESCISION = Object.freeze({
   // Spearer of Bad News: a barrage spread over an area round the aim at full driving speed; a prepared interception
   // posture (Guard held) that slows the engine (not what speed it already has) and picks projectiles off
   spearer: Object.freeze({ chargeMax: 100, chargeRegen: 6, drain: 4, minCharge: 10,
-    thrust: Object.freeze({ rate: 12, reach: 4.5, radius: 0.18, damage: 3, yawSpread: 0.32, pitchSpread: 0.2,
+    thrust: Object.freeze({ rate: 12, reach: 4.5, radius: 0.1, body: 0.32, damage: 2.5, yawSpread: 0.32, pitchSpread: 0.2,
       propel: 0.45, forwardCone: 0.35, propelOver: 2, incidental: 0.35, incidentalCost: 4 }),
     guard: Object.freeze({ pad: 1.0, blockShare: 0.3, parryRadius: 1.0 }),
     posture: Object.freeze({ prepSec: 0.25, powerCap: 0.6, range: 10, cone: 1.2, harpoonSpeed: 60,
@@ -738,10 +738,11 @@ function thrust(room, m, nowSec, deps) {
   // the first Spellblade on it
   for (const p of room.players.values()) {
     if (!p.alive || p.id === m.operatorId || p.id === m.patient?.id || medescisionProtects(room, m, p, nowSec)) continue;
-    for (const yOff of [0.4, 0.9, 1.4]) {
+    // (the body as a column of points from the shins to the crown, so the thrust must meet the body's width)
+    for (const yOff of [0.3, 0.6, 0.9, 1.2, 1.5]) {
       const c = { x: p.position.x, y: p.position.y + yOff, z: p.position.z };
       const t = clamp(dot3(sub3(c, from), dir), 0, reach), q = add3(from, scale3(dir, t));
-      if (len3(sub3(c, q)) < T.radius + 0.35 && (!met || t < met.t)) { met = { t, kind: 'player', id: p.id }; break; }
+      if (len3(sub3(c, q)) < T.radius + T.body && (!met || t < met.t)) { met = { t, kind: 'player', id: p.id }; break; }
     }
   }
   // a machine on it (its own hit volumes, through the fleet's dispatch)
