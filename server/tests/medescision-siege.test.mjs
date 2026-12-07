@@ -1,0 +1,160 @@
+// Medescision as a prototype machine in a real match: chosen in Siege Blades behind the same gate as DRAG-OON (bots
+// and private rooms), spawned and seated, stepped beside the fleet, eliminating its operator when wrecked, cleared at
+// the round's reset; several at once; and the Operate key and the Skill key routed to the right carriage.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Room } from '../../shared/sim/Room.mjs';
+import { GAME_MODES } from '../../shared/src/modes.mjs';
+import { TEAMS } from '../../shared/src/teams.mjs';
+import { stepRoom } from '../../shared/sim/combat.mjs';
+import { serializeSnapshot, applyRoomCommand } from '../../shared/sim/wire.mjs';
+import { createSiegeBladesState, beginSiegeBladesSelection, selectSiegeBladesMachine, provisionSiegeBladesFleet, stepSiegeBlades } from '../../shared/sim/siegeBladesMode.mjs';
+import { MEDESCISION_ID, createMedescision, mountMedescision, damageMedescision, medescisionsOf, medescisionMuzzle } from '../../shared/sim/medescision.mjs';
+import { createSoFistication } from '../../shared/sim/soFistication.mjs';
+
+const flat = () => ({ id: 'flat-test', abyssY: -12, solids: [], floors: [{ center: [0, 0, 0], size: [240, 1, 240], y: 0 }],
+  spawnPoints: [{ x: -18, y: 0, z: 0, yaw: -Math.PI / 2, team: TEAMS.ATTACKERS }, { x: 18, y: 0, z: 0, yaw: Math.PI / 2, team: TEAMS.DEFENDERS }] });
+function room(mode = GAME_MODES.SIEGE_BLADES, opts = {}) {
+  const r = new Room('med-siege', { mode, worldId: 'high-grounds', isPrivate: true, ...opts });
+  r.world = flat(); r.state = 'PLAYING';
+  return r;
+}
+function human(r, id, team, at = { x: 0, z: 0 }) {
+  const p = r.addPlayer({ id, token: 't-' + id, name: id, team, spell: 'fireball' }, 1);
+  p.position = { x: at.x, y: 0, z: at.z }; p.spawnProtectionUntil = -Infinity; p.team = team;
+  return p;
+}
+function run(r, seconds, t, input = null) {
+  const dt = 1 / 60;
+  for (let i = 0; i < Math.round(seconds / dt); i++) { t += dt; if (input) input(t); stepRoom(r, dt, t, r.world); stepSiegeBlades(r, dt, t); }
+  return t;
+}
+function siegeWith(choices) {
+  const r = room();
+  r.siegeBlades = createSiegeBladesState(r, { experimentalDragOon: true, teamSize: 1 });
+  const players = choices.map(([id, team]) => human(r, id, team));
+  beginSiegeBladesSelection(r, 1);
+  choices.forEach(([, , machine], i) => assert.equal(selectSiegeBladesMachine(r, players[i], machine, 1.5), true, `${machine} selectable`));
+  provisionSiegeBladesFleet(r, 7.1);
+  r.siegeBlades.selectionEndsAt = null; r.siegeBlades.roundStartedAt = 7.1; // (as stepSiegeBlades does when it provisions)
+  return { r, players };
+}
+
+test('Siege Blades: Medescision is chosen behind the prototype gate, spawned, seated and drawn; a public room refuses it', () => {
+  const pub = room(GAME_MODES.SIEGE_BLADES, { isPrivate: false });
+  pub.siegeBlades = createSiegeBladesState(pub, { experimentalDragOon: true });
+  const a = human(pub, 'a', TEAMS.ATTACKERS);
+  beginSiegeBladesSelection(pub, 1);
+  assert.equal(selectSiegeBladesMachine(pub, a, MEDESCISION_ID, 1.5), false, 'a public room has no prototype machines');
+
+  const { r, players: [medic, foe] } = siegeWith([['medic', TEAMS.ATTACKERS, MEDESCISION_ID], ['foe', TEAMS.DEFENDERS, 'so-fist-ication']]);
+  const m = r.medescisions.get(medic.operatingMedescisionId);
+  assert.ok(m, 'a carriage of its own, in the match map');
+  assert.equal(m.operatorId, medic.id); assert.equal(m.team, TEAMS.ATTACKERS); assert.equal(m.model, 'v2.2');
+  assert.equal(r.getMachineForPlayer(medic.id), m, 'it counts as its operator\'s machine');
+  assert.equal(r.machines.has(m.id), false, 'kept out of the fleet loops');
+  assert.ok(foe.operatingRamId, 'the other side has its SO-FIST');
+  const snap = serializeSnapshot(r, 7.2, medic.id);
+  assert.equal(snap.medescisions.length, 1); assert.equal(snap.medescisions[0].id, m.id); assert.equal(snap.medescisions[0].team, TEAMS.ATTACKERS);
+  assert.equal(snap.medescision, null, 'the lab field stays empty in a match');
+});
+
+test('Siege Blades: a bot never takes Medescision (it has no driver yet)', () => {
+  const r = room();
+  r.siegeBlades = createSiegeBladesState(r, { experimentalDragOon: true, teamSize: 1 });
+  const bot = r.addServerActor({ id: 'bot', name: 'Bot', actorKind: 'bot', team: TEAMS.DEFENDERS, spell: 'fireball' }, 1);
+  beginSiegeBladesSelection(r, 1);
+  bot.preferredSiegeMachine = MEDESCISION_ID;
+  provisionSiegeBladesFleet(r, 7.1);
+  assert.equal(r.medescisions.size, 0);
+  assert.ok(r.getMachineForPlayer(bot.id), 'it got a canonical machine instead');
+});
+
+test('Siege Blades: wrecking the carriage eliminates its operator; the next round clears it and its riders', () => {
+  const { r, players: [medic] } = siegeWith([['medic', TEAMS.ATTACKERS, MEDESCISION_ID], ['foe', TEAMS.DEFENDERS, 'bi-bye-llista']]);
+  const m = r.getMachineForPlayer(medic.id);
+  let t = run(r, 0.5, 8);
+  assert.equal(r.siegeBlades.eliminated.has(medic.id), false);
+  damageMedescision(r, m, 5000, 'foe', 'test', t);
+  assert.equal(m.mode, 'DESTROYED');
+  t = run(r, 0.1, t);
+  assert.equal(r.siegeBlades.eliminated.get(medic.id)?.reason, 'machine_destroyed');
+  r.resetFleet(t);
+  assert.equal(r.medescisions.size, 0);
+  assert.equal(medic.operatingMedescisionId, null);
+});
+
+test('Siege Blades: two carriages at once each keep their own state; one harpoons the other\'s hull and hauls on it', () => {
+  const { r, players: [a, b] } = siegeWith([['a', TEAMS.ATTACKERS, MEDESCISION_ID], ['b', TEAMS.DEFENDERS, MEDESCISION_ID]]);
+  assert.equal(r.medescisions.size, 2);
+  const ma = r.getMachineForPlayer(a.id), mb = r.getMachineForPlayer(b.id);
+  assert.notEqual(ma, mb);
+  // put them 12 m apart, B broadside to A's front, and aim A at B's hull
+  Object.assign(ma, { x: 0, z: 0, heading: 0 }); Object.assign(mb, { x: 0, z: -12, heading: Math.PI / 2 });
+  const aimAt = () => { const mz = medescisionMuzzle(ma); a.input = { forward: 0, right: 0, yaw: Math.atan2(-(mb.x - mz.x), -(mb.z - mz.z)), pitch: Math.atan2(mb.y + 0.9 - mz.y, Math.hypot(mb.x - mz.x, mb.z - mz.z)), attack: false, guard: false }; };
+  let t = run(r, 0.8, 8, aimAt);
+  applyRoomCommand(r, a, { type: 'attack', down: true }, t);
+  t = run(r, 0.8, t, aimAt);
+  assert.equal(ma.harpoon.state, 'embedded', `A's harpoon held (${ma.harpoon.state})`);
+  assert.deepEqual([ma.harpoon.attach.kind, ma.harpoon.attach.id, ma.harpoon.attach.machineKind], ['machine', mb.id, 'medescision']);
+  assert.equal(mb.harpoon.state, 'ready', 'B\'s own harpoon untouched');
+  // winding in on it: the line shortens (B, a 5-mass body on the ground, creeps; A is hauled to it)
+  const before = ma.harpoon.rope.length;
+  t = run(r, 0.6, t, () => { aimAt(); a.input.attack = true; });
+  assert.ok(ma.harpoon.rope.length < before - 1, `wound in (${before.toFixed(1)} → ${ma.harpoon.rope.length.toFixed(1)} m)`);
+});
+
+test('the Skill key and the Operate key reach the right carriage; a match seat cannot be left, a Practice one can', () => {
+  const { r, players: [medic] } = siegeWith([['medic', TEAMS.ATTACKERS, MEDESCISION_ID], ['foe', TEAMS.DEFENDERS, 'so-fist-ication']]);
+  const m = r.getMachineForPlayer(medic.id);
+  m.skillId = 'spearerOfBadNews';
+  const res = applyRoomCommand(r, medic, { type: 'siegeSkill' }, 8);
+  assert.equal(m.spearer.active, true, `U starts Spearer of Bad News (${JSON.stringify(res)})`);
+  applyRoomCommand(r, medic, { type: 'siegeOperate' }, 8.1);
+  assert.equal(medic.operatingMedescisionId, m.id, 'in a match the seat is the machine');
+
+  const p = room(GAME_MODES.PRACTICE);
+  const op = human(p, 'op', null), friend = human(p, 'friend', null, { x: 3, z: 0 });
+  const lab = createMedescision({ x: 0, z: 0, heading: 0 });
+  p.medescision = lab;
+  op.position = { x: 0, y: 0, z: 0 };
+  assert.equal(mountMedescision(p, lab, op, 1), true);
+  op.medescisionCrew = friend.medescisionCrew = true;
+  friend.health = 40;
+  friend.position = { x: lab.x + 1.4, y: 0, z: lab.z }; // beside the cradle
+  applyRoomCommand(p, friend, { type: 'siegeOperate' }, 2);
+  assert.equal(lab.patient?.id, friend.id, 'T beside the bed boards it');
+  applyRoomCommand(p, op, { type: 'siegeOperate' }, 2.1);
+  assert.equal(op.operatingMedescisionId, null, 'in Practice T leaves the seat');
+});
+
+test('Practice: the machine list builds Medescision and seats its builder', () => {
+  const p = room(GAME_MODES.PRACTICE);
+  const me = human(p, 'me', null);
+  me.yaw = 0;
+  const res = applyRoomCommand(p, me, { type: 'practiceSiege', action: 'build', machine: 'medescision' }, 1);
+  assert.ok(!res?.rejected, res?.rejected);
+  assert.ok(p.medescision);
+  assert.equal(me.operatingMedescisionId, p.medescision.id);
+  assert.equal(medescisionsOf(p).length, 1);
+  applyRoomCommand(p, me, { type: 'practiceSiege', action: 'dismantle', machine: 'medescision' }, 2);
+  assert.equal(p.medescision, null);
+});
+
+test('a carriage harpoon meets a seated machine operator\'s machine, never plucks them out of it', () => {
+  const p = room(GAME_MODES.PRACTICE);
+  const op = human(p, 'op', null), driver = human(p, 'driver', null, { x: 0, z: -12 });
+  const lab = createMedescision({ x: 0, z: 0, heading: 0 }); p.medescision = lab;
+  assert.equal(mountMedescision(p, lab, op, 1), true);
+  const ram = createSoFistication({ id: 'ram-1', x: 0, y: 0, z: -12, heading: Math.PI / 2 });
+  p.addMachine(ram); ram.operatorId = driver.id; driver.operatingRamId = ram.id;
+  const aim = () => { const mz = medescisionMuzzle(lab); op.input = { forward: 0, right: 0, yaw: Math.atan2(-(ram.x - mz.x), -(ram.z - mz.z)), pitch: -0.02, attack: false, guard: false }; };
+  let t = 1;
+  const dt = 1 / 60;
+  for (let i = 0; i < 50; i++) { t += dt; aim(); stepRoom(p, dt, t, p.world); }
+  applyRoomCommand(p, op, { type: 'attack', down: true }, t);
+  for (let i = 0; i < 60; i++) { t += dt; aim(); stepRoom(p, dt, t, p.world); }
+  assert.equal(driver.leftUnspeared ?? null, null, 'the driver is not speared');
+  assert.equal(driver.operatingRamId, ram.id, 'still at the controls');
+  if (lab.harpoon.attach) assert.equal(lab.harpoon.attach.kind, 'machine');
+});

@@ -42,7 +42,7 @@ import { readyPracticeUltimate, configurePracticeOneHit, configurePracticeDragOo
 
 import { tryCastSpell, castPreparedSpell, selectPreparedSpell, beginAttack, endAttack, pressButton, setGuard, tryCastOrGauntlet, tryDash, tryGauntletStrike, tryUltimate, releaseOneHitCharge, detonateOneHitWave, fireOneHitWave, applyDamage, killPlayer } from './combat.mjs';
 // Medescision (experimental, Practice lab only)
-import { serializeMedescision, medescisionAction } from './medescision.mjs';
+import { serializeMedescision, serializeMedescisions, medescisionAction, medescisionById, medescisionOperate, hasMedescision } from './medescision.mjs';
 import { medescisionCommand } from './medescisionLab.mjs';
 // what Medescision's riders cannot do from the seat or the cradle (their buttons are the machine's, or nothing)
 const MEDESCISION_RIDER_BLOCKED = new Set(['cast','castPreparedSpell','castPreparedSlot','castCurrentSpell','gauntlet','dash','ultimate','technique','oneHitRelease','oneHitFire','oneHitDetonate']);
@@ -535,6 +535,7 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
     dragOonRevision: room.dragOonRevision ?? 0,
     dragOon: serializeDragOon(room.dragOon, nowSec),
     medescision: serializeMedescision(room, nowSec),
+    medescisions: serializeMedescisions(room, nowSec),
     dragOonFlames: (room.dragOonFlames ?? []).map(f => ({
       id: f.id, machineId: f.machineId,
       position: { x: Math.round(f.position.x * 100) / 100, y: Math.round(f.position.y * 100) / 100, z: Math.round(f.position.z * 100) / 100 },
@@ -688,8 +689,9 @@ export function applyRoomCommand(room, player, message, time) {
       return {};
     }
     case 'attack': {
-      if (player.operatingMedescisionId && room.medescision?.operatorId === player.id) {
-        if (message.down) medescisionAction(room, room.medescision, player, 'fire', time, { applyDamage, killPlayer });
+      const carriage = player.operatingMedescisionId ? medescisionById(room, player.operatingMedescisionId) : null;
+      if (carriage?.operatorId === player.id) {
+        if (message.down) medescisionAction(room, carriage, player, 'fire', time, { applyDamage, killPlayer });
         return {};
       }
       if (player.medescisionPatientOf) return {};
@@ -727,8 +729,9 @@ export function applyRoomCommand(room, player, message, time) {
       return shuntSoFistication(room,b,time,dir)?{}:{rejected:'Shunt cooling down, low Drive Pressure, or drive disabled.'};
     }
     case 'guard': {
-      if (player.operatingMedescisionId && room.medescision?.operatorId === player.id) {
-        if (message.down) medescisionAction(room, room.medescision, player, 'release', time, { applyDamage, killPlayer });
+      const carriage = player.operatingMedescisionId ? medescisionById(room, player.operatingMedescisionId) : null;
+      if (carriage?.operatorId === player.id) {
+        if (message.down) medescisionAction(room, carriage, player, 'release', time, { applyDamage, killPlayer });
         return {};
       }
       if (player.medescisionPatientOf) return {};
@@ -952,6 +955,13 @@ export function applyRoomCommand(room, player, message, time) {
       return res?.rejected ? { rejected: res.rejected } : {};
     }
     case 'siegeSkill': {
+      // Medescision: U uses its Skill (with an Infucision prepared, it turns the rope on or off)
+      const carriage = player.operatingMedescisionId ? medescisionById(room, player.operatingMedescisionId) : null;
+      if (carriage?.operatorId === player.id) {
+        if (message.down === false) return {};
+        const reason = medescisionAction(room, carriage, player, 'skill', time, { applyDamage, killPlayer });
+        return reason ? { rejected: reason } : {};
+      }
       const d = player.operatingDragOonId ? (room.machines?.get(player.operatingDragOonId) || room.dragOon) : room.dragOon;
       if (player.operatingDragOonId && d?.operatorId === player.id) {
         const reason = requestDragOonSkill(room, d, player, message, time);
@@ -1002,6 +1012,11 @@ export function applyRoomCommand(room, player, message, time) {
       return reason?{rejected:reason}:{};
     }
     case 'siegeOperate': {
+      // Medescision (experimental) first: leave its seat (Practice), board its bed, or take its empty seat (Practice)
+      if (hasMedescision(room) && !(room.mode === GAME_MODES.PRACTICE && player.practiceUiFocus && player.operatingMedescisionId)) {
+        const handled = medescisionOperate(room, player, time, { practice: room.mode === GAME_MODES.PRACTICE });
+        if (handled) return handled;
+      }
       // Practice UI focus protects an EXISTING rider from an accidental
       // dismount as a drawer or Pause menu opens. It must not silently
       // suppress a legitimate boarding request by an unmounted player:

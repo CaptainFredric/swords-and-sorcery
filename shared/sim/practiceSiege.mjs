@@ -1,3 +1,5 @@
+import { medescisionCommand } from './medescisionLab.mjs';
+import { mountMedescision } from './medescision.mjs';
 import {practiceFightFlight} from './practiceFightFlight.mjs';
 import {fightFlightSolids} from './fightFlight.mjs';
 import {fightFlightHitVolumes} from './fightFlightComponents.mjs';
@@ -221,6 +223,13 @@ export const practiceBiByeCommand=(room,player,action,now)=>practiceSiegeCommand
 export function practiceSiegeCommand(room,player,action,machine,now){
  if(machine==='fight-and-flight')return practiceFightFlight(room,player,action,now);
  if(machine===DRAG_OON_ID)return practiceDragOon(room,player,action,now);
+ // Medescision (experimental): the lab's own build, offered from the Practice machine list like DRAG-OON
+ if(machine==='medescision'){
+  if(!['build','rebuild','dismantle'].includes(action))return {rejected:'Unknown siege action or machine.'};
+  const res=medescisionCommand(room,player,{action:action==='dismantle'?'despawn':'spawn'},now);
+  if(!res?.rejected&&action!=='dismantle'&&room.medescision){const m=room.medescision;player.position={x:m.x,y:m.y,z:m.z};mountMedescision(room,m,player,now);}
+  return res;
+ }
  if(!['build','rebuild','dismantle'].includes(action)||!['bi-bye-llista','so-fist-ication'].includes(machine))return {rejected:'Unknown siege action or machine.'};
  const ram=machine==='so-fist-ication',field=ram?'soFistication':'biByeLlista',revision=ram?'soFistRevision':'biByeRevision';
  if(room?.mode!=='PRACTICE'||room.state!=='PLAYING'||!player?.alive||player.actorKind!=='human'||room.players.get(player.id)!==player)return {rejected:'Siege tools are available to living players in Practice.'};

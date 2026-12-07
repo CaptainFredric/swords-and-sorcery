@@ -12,14 +12,14 @@ import { BODY, bodyPointVelocity, bodyImpulse } from './medescisionBody.mjs';
 
 export const ROPE = Object.freeze({
   // masses (a Spellblade is 1) and how much a machine's traction adds to its resistance while it is on the ground
-  masses: Object.freeze({ player: 1, flight: 4, ballista: 9, ram: 18, dragoon: 40 }),
+  masses: Object.freeze({ player: 1, flight: 4, medescision: 5, ballista: 9, ram: 18, dragoon: 40 }),
   // (a machine on the ground is held by its traction and dragged by a hard pull, below; a Spellblade gives way by 1.5)
-  groundTraction: Object.freeze({ player: 1.5, flight: Infinity, ballista: Infinity, ram: Infinity, dragoon: Infinity }),
-  inertiaPerMass: Object.freeze({ flight: 1.2, ballista: 2, ram: 3, dragoon: 4 }), // m² (yaw inertia = mass × this)
+  groundTraction: Object.freeze({ player: 1.5, flight: Infinity, medescision: Infinity, ballista: Infinity, ram: Infinity, dragoon: Infinity }),
+  inertiaPerMass: Object.freeze({ flight: 1.2, medescision: 3.2, ballista: 2, ram: 3, dragoon: 4 }), // m² (yaw inertia = mass × this)
   // a machine on the ground, held by its traction, still creeps toward a hard pull: at tension ÷ (mass × this) m/s
   // (Fight-and-Flight about 5.4 m/s under the winch's full pull, Bi-Bye 2.4, SO-FIST 1.2, DRAG-OON 0.55), where there
   // is room for it: the lighter the machine, the more it is the one drawn in
-  groundDrag: 12, footprint: Object.freeze({ flight: 1.3, ballista: 1.4, ram: 2.0, dragoon: 2.3 }),
+  groundDrag: 12, footprint: Object.freeze({ flight: 1.3, medescision: 1.15, ballista: 1.4, ram: 2.0, dragoon: 2.3 }),
   baumgarte: 0.25, breakForce: 420, breakHoldSec: 0.12, // force: mass·m/s² (the carriage's weight is 90)
   winchForce: 260, // the most the winch pulls with while shortening (it stalls rather than tear the carriage apart)
   winchPower: 900, // and its power: the faster the carriage already closes along the rope, the less it can add (F = P / v)

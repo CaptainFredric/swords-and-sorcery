@@ -9,7 +9,7 @@ import { damageDragOon, blastDragOon } from './dragOon.mjs';
 import { areAllies } from '../src/teams.mjs';
 // Medescision (experimental, Practice lab): not one of the fleet, but blades, spells and blasts reach its hull
 // through the fleet's own hit volumes, ray casts, blasts and damage dispatch. Only while room.medescision exists.
-import { medescisionHitVolumes, medescisionFirstHit, damageMedescision, blastMedescision, medescisionAllies } from './medescision.mjs';
+import { medescisionHitVolumes, medescisionFirstHit, damageMedescision, blastMedescision, medescisionAllies, medescisionsOf } from './medescision.mjs';
 
 export function getMachineKind(m) {
   if (!m) return null;
@@ -82,8 +82,7 @@ export function getFleetHitVolumes(room, excludeMachineId = null, nowSec = 0) {
     if (m.id === excludeMachineId || m.health <= 0 || m.retired) continue;
     volumes.push(...getMachineHitVolumes(m, nowSec));
   }
-  const med = room?.medescision;
-  if (med && med.id !== excludeMachineId) volumes.push(...medescisionHitVolumes(med, room));
+  for (const med of medescisionsOf(room)) if (med.id !== excludeMachineId) volumes.push(...medescisionHitVolumes(med, room));
   return volumes;
 }
 
@@ -150,9 +149,9 @@ export function raycastFleet(room, from, to, options = {}) {
       };
     }
   }
-  const med = room?.medescision;
-  if (med && med.id !== excludeMachineId && med.mode !== 'DESTROYED' && med.health > 0
-      && !(attackerId && (med.operatorId === attackerId || medescisionAllies(room, med.operatorId, attackerId)))) {
+  for (const med of medescisionsOf(room)) {
+    if (med.id === excludeMachineId || med.mode === 'DESTROYED' || med.health <= 0
+        || (attackerId && (med.operatorId === attackerId || medescisionAllies(room, med.operatorId, attackerId)))) continue;
     const hit = medescisionFirstHit(med, a, b, radius, room);
     if (hit && (!closest || hit.t < closest.t))
       closest = { ...hit, targetMachine: med, kind: 'medescision', point: { x: hit.point[0], y: hit.point[1], z: hit.point[2] } };
@@ -186,6 +185,6 @@ export function blastFleet(room, blast, attackerId, source, nowSec, excludeMachi
       }
     }
   }
-  const med = room?.medescision;
-  if (med && !excluded.includes(med.id) && med.mode !== 'DESTROYED') blastMedescision(room, med, blast, attackerId, source, nowSec);
+  for (const med of medescisionsOf(room))
+    if (!excluded.includes(med.id) && med.mode !== 'DESTROYED') blastMedescision(room, med, blast, attackerId, source, nowSec);
 }

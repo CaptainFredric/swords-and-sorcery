@@ -149,9 +149,66 @@ export function medescisionMuzzle(m) {
   return add3(medescisionPoint(m, geomOf(m).pivot), scale3(medescisionAimDir(m), geomOf(m).muzzleReach));
 }
 
-export function createMedescision({ x = 0, y = 0, z = 0, heading = 0, skill = 'dontTakeItOut' } = {}, nowSec = 0) {
+/** Every Medescision in a room: the Practice lab's own (room.medescision) and a match's (room.medescisions, by id). */
+export function medescisionsOf(room) {
+  const list = room?.medescisions?.size ? [...room.medescisions.values()] : [];
+  if (room?.medescision && !list.includes(room.medescision)) list.unshift(room.medescision);
+  return list;
+}
+export const hasMedescision = (room) => Boolean(room?.medescision || room?.medescisions?.size);
+export function medescisionById(room, id) {
+  if (!id || !room) return null;
+  if (room.medescision?.id === id) return room.medescision;
+  return room.medescisions?.get(id) ?? null;
+}
+/** Takes a carriage out of a room cleanly: its line let go (no one left Unspeared), its patient set down, its operator off. */
+export function retireMedescision(room, m, nowSec) {
+  if (!m) return;
+  if (['launched', 'embedded', 'retracting'].includes(m.harpoon.state)) releaseTether(room, m, nowSec, 'retired');
+  if (m.patient) { const p = room.players.get(m.patient.id); if (p) { p.medescisionPatientOf = null; p.medescisionDeclinedUntil = null; } m.patient = null; }
+  if (m.operatorId) { const p = room.players.get(m.operatorId); if (p) p.operatingMedescisionId = null; m.operatorId = null; }
+  for (const p of room.players.values()) if (p.leftUnspeared?.machineId === m.id) p.leftUnspeared = null;
+}
+/**
+ * The Operate key (T) beside a carriage: its operator leaves it (Practice only; in a match the seat is the machine);
+ * an ally beside the bed boards it; anyone beside an empty seat takes it (Practice only). Null when no carriage is
+ * involved, so the key goes on to the other machines.
+ */
+export function medescisionOperate(room, player, nowSec, { practice = false } = {}) {
+  if (!player?.alive) return null;
+  if (player.operatingMedescisionId) {
+    const m = medescisionById(room, player.operatingMedescisionId);
+    if (!m || !practice) return {};
+    return dismountMedescision(room, m, player, nowSec) ? {} : { rejected: 'You cannot leave Medescision now.' };
+  }
+  if (player.medescisionPatientOf) return {};
+  let best = null, bestD = Infinity;
+  for (const m of medescisionsOf(room)) {
+    if (m.mode === 'DESTROYED') continue;
+    const d = Math.hypot(player.position.x - m.x, player.position.z - m.z);
+    if (d < bestD) { best = m; bestD = d; }
+  }
+  if (!best || bestD > MEDESCISION.mountReach + 1) return null;
+  const bed = medescisionPoint(best, geomOf(best).cradle);
+  const nearBed = Math.hypot(player.position.x - bed.x, player.position.z - bed.z) <= MEDESCISION.boardReach;
+  if (nearBed && best.operatorId && !best.patient) { const why = boardMedescision(room, best, player, nowSec); return why ? { rejected: why } : {}; }
+  if (practice && !best.operatorId) return mountMedescision(room, best, player, nowSec) ? {} : { rejected: 'Stand beside Medescision to mount it.' };
+  return null;
+}
+
+/** A player leaves whatever Medescision they are on (seat or bed), as when a round resets or they disconnect. */
+export function leaveMedescisions(room, player, nowSec) {
+  if (!player) return;
+  for (const m of medescisionsOf(room)) {
+    if (m.operatorId === player.id) dismountMedescision(room, m, player, nowSec);
+    if (m.patient?.id === player.id) dischargePatient(room, m, nowSec, 'left');
+  }
+  player.operatingMedescisionId = null; player.medescisionPatientOf = null;
+}
+
+export function createMedescision({ id = 'medescision-practice', team = null, x = 0, y = 0, z = 0, heading = 0, skill = 'dontTakeItOut', model = 'v2.1' } = {}, nowSec = 0) {
   return {
-    id: 'medescision-practice', type: MEDESCISION_ID, kind: 'medescision',
+    id, team, type: MEDESCISION_ID, kind: 'medescision',
     x, y, z, heading, yawRate: 0, speed: 0, steer: 0, velocity: { x: 0, y: 0, z: 0 }, grounded: true, sliding: false, pitch: 0, roll: 0,
     health: MEDESCISION.maxHealth, maxHealth: MEDESCISION.maxHealth, mode: 'MOBILE',
     launcherHealth: MEDESCISION.launcherHealth, launcherDownUntil: 0,
@@ -163,7 +220,7 @@ export function createMedescision({ x = 0, y = 0, z = 0, heading = 0, skill = 'd
     skillId: MEDESCISION_SKILLS.includes(skill) ? skill : 'dontTakeItOut',
     spearer: { active: false, nextThrustAt: 0, nextCycleAt: 0, thrusts: 0, hits: 0, interceptions: 0, flash: null, guardSince: null, tip: null, seq: 0 },
     prepared: null, reservoir: [], contacts: {},
-    model: 'v2.1', wheelRoll: 0, events: 0, pace: 'bed', winchStallUntil: 0, hullHitAt: null,
+    model: MEDESCISION_MODELS[model] ? model : 'v2.1', wheelRoll: 0, events: 0, pace: 'bed', winchStallUntil: 0, hullHitAt: null,
   };
 }
 function freshHarpoon(nowSec = 0, keep = null) {
@@ -223,8 +280,9 @@ export function boardMedescision(room, m, player, nowSec) {
 
 /** Called from the room's per-player step. True when the player is seated on it or lying in it (no foot movement). */
 export function holdMedescisionRider(room, player, input, nowSec) {
-  const m = room.medescision;
-  if (!m || !player) return false;
+  if (!player || !(player.operatingMedescisionId || player.medescisionPatientOf)) return false;
+  const m = medescisionById(room, player.operatingMedescisionId ?? player.medescisionPatientOf);
+  if (!m) { player.operatingMedescisionId = null; player.medescisionPatientOf = null; return false; }
   if (player.operatingMedescisionId === m.id && m.operatorId === player.id) {
     if (!player.alive) { m.operatorId = null; player.operatingMedescisionId = null; return false; }
     m.controls = { forward: input?.forward ?? 0, right: input?.right ?? 0, yaw: input?.yaw ?? player.yaw,
@@ -265,12 +323,14 @@ function layPatient(m, player) {
 
 /** One room tick, after the players have moved. deps: { applyDamage, killPlayer, staggerBy, breakGuard, damageFleetMachine }. */
 export function stepMedescision(room, dt, nowSec, world = room.world, deps = {}) {
-  const m = room.medescision;
-  if (!m || m.mode === 'DESTROYED') return;
   room.medescisionNow = nowSec; room.medescisionDeps = deps;
+  if (room.medescision) stepLabTargets(room, room.medescision, dt, nowSec);
+  for (const m of medescisionsOf(room)) if (m.mode !== 'DESTROYED') stepOneMedescision(room, m, dt, nowSec, world, deps);
+  stepInfusions(room, dt, nowSec);
+}
+function stepOneMedescision(room, m, dt, nowSec, world, deps) {
   const operator = m.operatorId ? room.players.get(m.operatorId) : null;
   if (m.operatorId && !operator?.alive) { if (operator) operator.operatingMedescisionId = null; m.operatorId = null; }
-  stepLabTargets(room, m, dt, nowSec);
   if (m.launcherDownUntil && nowSec >= m.launcherDownUntil) { m.launcherDownUntil = 0; m.launcherHealth = Math.round(MEDESCISION.launcherHealth / 2); push(room, m, 'launcherRestored', nowSec, {}); }
   const g = geomOf(m), h = m.harpoon, sp = m.spearer;
   // the interception posture: Guard held with Spearer of Bad News on, after a short preparation
@@ -299,7 +359,6 @@ export function stepMedescision(room, dt, nowSec, world = room.world, deps = {})
   stepSpearer(room, m, operator, dt, nowSec, deps);
   stepHarpoon(room, m, operator, dt, nowSec, world, deps);
   stepTreatment(room, m, dt, nowSec);
-  stepInfusions(room, dt, nowSec);
   m.supply = Math.min(MEDESCISION.bed.supplyMax, m.supply + MEDESCISION.bed.supplyRegen * dt);
   if (!sp.active) m.charge = Math.min(MEDESCISION.spearer.chargeMax, m.charge + MEDESCISION.spearer.chargeRegen * dt);
 }
@@ -416,6 +475,8 @@ function harpoonHit(room, m, from, to, world) {
   const take = (t, hit) => { if (t >= 0 && t <= 1 && (!best || t < best.t)) best = { t, ...hit }; };
   for (const p of room.players.values()) {
     if (!p.alive || p.id === m.operatorId || p.id === m.patient?.id || p.medescisionPatientOf) continue;
+    // seated in a machine (or on another carriage): the harpoon meets the machine, never plucks its crew out
+    if (p.operatingRamId || p.operatingBallistaId || p.operatingFightFlightId || p.operatingDragOonId || p.aboardDragOonId || p.operatingMedescisionId) continue;
     if (medescisionProtects(room, m, p, room.medescisionNow ?? 0)) continue;
     for (const yOff of [0.4, 0.9, 1.4]) {
       const c = { x: p.position.x, y: p.position.y + yOff, z: p.position.z };
@@ -423,7 +484,7 @@ function harpoonHit(room, m, from, to, world) {
       if (len3(sub3(c, q)) < MEDESCISION.hitRadius + 0.35) { take(t, { kind: 'player', id: p.id, point: q, base: p.position }); break; }
     }
   }
-  for (const target of machineTargets(room)) for (const s of target.solids) {
+  for (const target of machineTargets(room, m)) for (const s of target.solids) {
     const r = segmentAabbHit([from.x, from.y, from.z], [to.x, to.y, to.z], s);
     if (r) take(r.t, { kind: 'machine', id: target.machine.id, machineKind: target.kind, point: { x: r.point[0], y: r.point[1], z: r.point[2] } });
   }
@@ -475,7 +536,7 @@ export function medescisionPredictShot(m, world, players = [], { skip = [] } = {
 }
 
 /** The other machines the harpoon can hit, with their mass class. */
-export function machineTargets(room) {
+export function machineTargets(room, self = null) {
   const out = [], seen = new Set();
   const add = (machine, kind, solids) => { if (machine && !seen.has(machine.id) && machine.mode !== 'DESTROYED') { seen.add(machine.id); out.push({ machine, kind, solids }); } };
   const classify = (mc) => {
@@ -491,6 +552,8 @@ export function machineTargets(room) {
     const c = classify(mc);
     if (c) add(mc, c[0], c[1] ?? []);
   }
+  // other carriages: their hull (not their rope or harpoon), pulled as a 5-mass body
+  for (const o of medescisionsOf(room)) if (o !== self && o.health > 0) add(o, 'medescision', medescisionHitVolumes(o, null).filter((v) => v.componentId !== 'harpoon'));
   return out;
 }
 
@@ -858,8 +921,8 @@ export function incomingProjectile(room, m, nowSec) {
  * it is attacking) or null. Used for hits on the carriage and on its operator. The area is the aim's cone out to the
  * thrusts' reach, while the barrage is running.
  */
-export function medescisionShield(room, attackerId, nowSec) {
-  const m = room?.medescision, sp = m?.spearer, S = MEDESCISION.spearer;
+export function medescisionShield(room, attackerId, nowSec, m = room?.medescision) {
+  const sp = m?.spearer, S = MEDESCISION.spearer;
   if (!m || !sp?.active || !m.controls?.fireHeld || !attackerId) return null;
   const a = room.players.get(attackerId);
   if (!a?.alive) return null;
@@ -1006,7 +1069,7 @@ export function damageMedescision(room, m, amount, attackerId, source, nowSec, {
   if (!m || m.mode === 'DESTROYED' || !(amount > 0)) return false;
   if (attackerId && (attackerId === m.operatorId || attackerId === m.patient?.id || medescisionAllies(room, m.operatorId, attackerId))) return false;
   if (!crash && attackerId) {
-    const shield = medescisionShield(room, attackerId, nowSec);
+    const shield = medescisionShield(room, attackerId, nowSec, m);
     if (shield === 'parry') { parried(room, m, attackerId, nowSec); return false; }
     if (shield === 'block') amount *= MEDESCISION.spearer.guard.blockShare;
   }
@@ -1085,12 +1148,11 @@ export function blastMedescision(room, m, { point, radius, damage }, attackerId,
 
 const r2 = (v) => Math.round(v * 100) / 100;
 const p3 = (v) => (v ? { x: r2(v.x), y: r2(v.y), z: r2(v.z) } : null);
-export function serializeMedescision(room, nowSec) {
-  const m = room?.medescision;
+export function serializeMedescision(room, nowSec, m = room?.medescision) {
   if (!m) return null;
   const h = m.harpoon, sp = m.spearer;
   return {
-    id: m.id, type: m.type, x: r2(m.x), y: r2(m.y), z: r2(m.z), heading: r2(m.heading), speed: r2(m.speed), steer: r2(m.steer),
+    id: m.id, type: m.type, team: m.team ?? null, x: r2(m.x), y: r2(m.y), z: r2(m.z), heading: r2(m.heading), speed: r2(m.speed), steer: r2(m.steer),
     velocity: p3(m.velocity), grounded: m.grounded, sliding: Boolean(m.sliding), pitch: r2(m.pitch ?? 0), roll: r2(m.roll ?? 0),
     wheelRoll: r2(m.wheelRoll), health: Math.round(m.health), maxHealth: m.maxHealth, mode: m.mode,
     launcher: { health: Math.round(m.launcherHealth), max: MEDESCISION.launcherHealth, downFor: m.launcherDownUntil ? r2(Math.max(0, m.launcherDownUntil - nowSec)) : 0 },
@@ -1112,6 +1174,11 @@ export function serializeMedescision(room, nowSec) {
       thrusts: sp.thrusts, hits: sp.hits, interceptions: sp.interceptions, seq: sp.seq,
       flash: sp.flash && nowSec - sp.flash.at < 0.25 ? { kind: sp.flash.kind, point: p3(sp.flash.point) } : null },
   };
+}
+
+/** A match's carriages, for the snapshot (the lab's own goes out as `medescision`). */
+export function serializeMedescisions(room, nowSec) {
+  return room?.medescisions?.size ? [...room.medescisions.values()].map((m) => serializeMedescision(room, nowSec, m)) : [];
 }
 
 function push(room, m, kind, at, fields) {

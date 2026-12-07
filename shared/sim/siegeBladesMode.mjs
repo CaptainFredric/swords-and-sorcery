@@ -19,6 +19,7 @@ import { surfaceHeightAt, segmentAabbHit } from '../src/collision.mjs';
 import { GAME_MODES } from '../src/modes.mjs';
 import { DRAG_OON_ID, DRAG_OON_TUNING } from '../src/dragOonConfig.mjs';
 import { createDragOon } from './dragOon.mjs';
+import { MEDESCISION_ID, createMedescision, mountMedescision } from './medescision.mjs';
 import { triggerDesolationSpray, requestFiresTheLimit, requestSteamTheTeam } from './dragOonAbilities.mjs';
 import { requestDragOonSkill } from './dragOonSkills.mjs';
 import { normalizeSiegeLoadout, selectedSiegeSkill } from '../src/siegeLoadout.mjs';
@@ -177,7 +178,8 @@ export const SIEGE_SELECTION_SECONDS = 6;
 export const SIEGE_RESELECTION_SECONDS = 5;
 export const siegeSelectionSeconds = (roundNumber) => (roundNumber > 1 ? SIEGE_RESELECTION_SECONDS : SIEGE_SELECTION_SECONDS);
 const VALID_MACHINE_CLASSES = new Set(Object.values(SIEGE_MACHINE_CLASSES));
-const validSiegeClassForState = (state, machine) => VALID_MACHINE_CLASSES.has(machine) || (Boolean(state?.experimentalDragOon) && machine === DRAG_OON_ID);
+// the prototype gate (bots and private rooms) opens both experimental machines: DRAG-OON and Medescision
+const validSiegeClassForState = (state, machine) => VALID_MACHINE_CLASSES.has(machine) || (Boolean(state?.experimentalDragOon) && (machine === DRAG_OON_ID || machine === MEDESCISION_ID));
 
 /** Server-owned selection phase before EVERY round, including the first. */
 export function beginSiegeBladesSelection(room, nowSec) {
@@ -331,7 +333,7 @@ export function provisionSiegeBladesFleet(room, nowSec) {
       'ballista': SIEGE_MACHINE_CLASSES.BALLISTA,
       'fight-and-flight': SIEGE_MACHINE_CLASSES.FLIGHT,
       'flight': SIEGE_MACHINE_CLASSES.FLIGHT,
-      ...(state.experimentalDragOon ? { 'drag-oon': DRAG_OON_ID, 'dragoon': DRAG_OON_ID } : {}),
+      ...(state.experimentalDragOon ? { 'drag-oon': DRAG_OON_ID, 'dragoon': DRAG_OON_ID, 'medescision': MEDESCISION_ID } : {}),
     };
     const choice = state.selectionChoices?.get(player.id);
     const pref = player.preferredSiegeMachine;
@@ -344,12 +346,14 @@ export function provisionSiegeBladesFleet(room, nowSec) {
     // Bots without a forced preference rotate their machinery across rounds,
     // rather than always picking the same class from one spawn index.
     if (!chosenClass) chosenClass = machineTypes[(spawnIndex + state.roundNumber - 1) % machineTypes.length];
+    // Medescision has no bot driver yet: a bot never takes one
+    if (chosenClass === MEDESCISION_ID && player.actorKind !== 'human') chosenClass = machineTypes[(spawnIndex + state.roundNumber - 1) % machineTypes.length];
 
     // Bots select real Armory skills. A Sharp Turn remains an innate ballista
     // attack, independent of the selected Skill.
     const skillSlot = chosenClass === SIEGE_MACHINE_CLASSES.BALLISTA ? 'biBye'
       : chosenClass === SIEGE_MACHINE_CLASSES.RAM ? 'soFist'
-      : chosenClass === DRAG_OON_ID ? 'dragOon' : 'fightFlight';
+      : chosenClass === DRAG_OON_ID ? 'dragOon' : chosenClass === MEDESCISION_ID ? 'medescision' : 'fightFlight';
     if (player.actorKind === 'bot') {
       const botSkill = chosenClass === SIEGE_MACHINE_CLASSES.BALLISTA
         ? (state.botDifficulty === 'champion' ? 'lookAroundAndFindOut' : 'boltToTheOccasion')
@@ -364,6 +368,18 @@ export function provisionSiegeBladesFleet(room, nowSec) {
     const machineId = `sb-${player.id}-r${state.roundNumber}`;
     let machine = null;
 
+    if (chosenClass === MEDESCISION_ID && state.experimentalDragOon && player.actorKind === 'human') {
+      const carriage = createMedescision({ id: `medescision-${machineId}`, team, x: spawnPoint.x, y: spawnPoint.y, z: spawnPoint.z,
+        heading: spawnPoint.yaw, skill: selectedSiegeSkill(player, 'medescision'), model: 'v2.2' }, nowSec);
+      room.medescisions.set(carriage.id, carriage);
+      player.alive = true; player.health = 100; player.stamina = 100;
+      player.position = { x: spawnPoint.x, y: spawnPoint.y, z: spawnPoint.z };
+      mountMedescision(room, carriage, player, nowSec);
+      player.yaw = spawnPoint.yaw; player.pitch = 0;
+      player.spawnProtectionUntil = nowSec + (triggerClash ? 1.0 : 2.5);
+      state.spawnAssignments.set(player.id, { machineId: carriage.id, machineType: chosenClass, spawnPoint });
+      continue;
+    }
     if (chosenClass === DRAG_OON_ID && state.experimentalDragOon) {
       machine = createDragOon({
         id: machineId,
