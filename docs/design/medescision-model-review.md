@@ -186,3 +186,25 @@ For V2.2b or the next pass:
 2. Make the conduit read at 20 m: thicker, or a brighter emissive band.
 3. A real LOD (around half the triangles).
 4. Keep the loading clip's rail and strap tracks separate from the suspension dip, so the game can play the loading without moving the launcher.
+
+## V3 (Gemini, December 2026): reviewed 2026-12-08, lab only
+
+Package `MEDESCISION_v3_Package.zip` (SHA-256 566483df…c981, matches Gemini's table). Master 11,384 tris, LOD 6,608,
+68 nodes, 18 clips (the stray `Spewer` clips are gone). Manifest and Gemini's four-view render are in
+`docs/design/medescision-v3/`. Installed as `client/assets/props/medescision/medescision-v3-{master,lod}.glb`, model id
+`'v3'`, selectable in the lab (Model: V3 candidate). V2.2 stays the model in Siege and for Dr. Mal Practice.
+
+| Check | Result |
+| --- | --- |
+| Locators | seat, cradle, pivot, muzzle, cable origin, release, entry/exit identical to V2.2 (within 1 cm), so V3 uses V2.2's table |
+| Length | 5.11 m supplied (V2.2: 5.14 m). The runtime 0.85 shortening applies once, as to V2.2: not shortened twice |
+| Operator and cradle | seat cushion 1.22 m, cradle top 1.26 m, rails 1.36 m: the seat is level with the bed, never above it (kept as designed) |
+| Seat back | built as an open cage, so the runtime cage cut-out is skipped for V3 |
+| Muzzle and tether | `fx_harpoon_muzzle` 0.72 m ahead / 0.11 m above the pivot, `fx_tether_origin` 0.66 m ahead / 0.01 m below, as V2.2. The sim launches and tethers from the cable origin, and the renderer draws thrusts from it: they agree |
+| Launcher scale | the launcher used to sit under the length-shortened chassis and was sheared as it turned (shorter broadside than ahead); the sim split the difference (muzzle reach ×0.925). Now the turntable is moved back but never scaled, and the sim uses the true muzzle reach: drawn and simulated launcher agree at every yaw (all models) |
+| Spearer excursion | the drawn head darted out at most 4.2 m; the sim's thrust reaches 6 m. The drawn excursion now follows the room's thrust to its full reach |
+| **Launcher clearance** | **fails.** The ballista's limbs reach 0.9 m either side of the bore (V2.2's launcher: 0.17 m), at 1.57–1.66 m. Turned past ~84°, the rear limb lies along the cradle at the patient's helmet height. Tested two ways: triangle tests of the launcher against the carriage and rider volumes (`blocked` from 84° to 140° at every pitch; V2.2 clear to 130°), and in the game with a patient aboard at 90°: the limb passes through the patient's head (`medescision-v3/v3-broadside-limb-through-patient.jpg`) |
+
+V3 replaces V2.2 only after a V3.1 that keeps the limbs clear of a lying Spellblade at every yaw: limbs whose tips sit
+at least 1.95 m up when turned over the cradle, a span of no more than ±0.55 m, or limbs that fold back while the bore
+is turned past 70°. Its pitch floor table is V2.2's until re-measured.

@@ -36,16 +36,17 @@ test('the Armory: a prototype loadout with its three Skills, the equipped one ma
   for (const ability of entry.attacks) assert.notEqual(iconSvg(ability.icon), iconSvg('nothing-such'), `${ability.id} has an icon`);
 });
 
-test('the copy names what a player sees and feels: no tuning percentages, and it admits what is not built', () => {
+test('the copy says how it works: no tuning percentages, no superseded mechanics, and the mechanics it names are the sim\'s', () => {
   const entry = medescisionArmoryEntry({});
   const text = JSON.stringify(entry);
   assert.doesNotMatch(text, /\d+\s*%/, 'tuning stays internal');
-  assert.match(entry.controls.touch, /HARPOON: Fire, hold to wind in/);
-  assert.match(entry.facts, /bots never drive it/);
-  // the mechanics it names are the ones the sim has
-  assert.match(entry.skills.find((s) => s.id === 'spearerOfBadNews').line, /Hold Guard/);
-  assert.match(entry.skills.find((s) => s.id === 'infucision').line, /rope on or off/);
-  assert.match(entry.skills.find((s) => s.id === 'dontTakeItOut').line, /can no longer Dash/);
+  assert.match(entry.controls.touch, /HARPOON: Fire, hold to reel in/);
+  assert.doesNotMatch(entry.facts, /bots never/i, 'bots do drive it (Siege bots, Dr. Mal Practice)');
+  assert.doesNotMatch(text, /reservoir|sits high/i, 'the cradle no longer stores conditions for Infucision; the operator does not sit high');
+  const skill = (id) => entry.skills.find((s) => s.id === id);
+  assert.match(skill('spearerOfBadNews').line, /hold Guard for the interception stance/);
+  assert.match(skill('infucision').sections.map((s) => s.text).join(' '), /press Guard to choose/);
+  assert.match(skill('dontTakeItOut').sections[0].text, /cannot be ripped out with a Dash/);
 });
 
 test('Practice tells its story', () => {

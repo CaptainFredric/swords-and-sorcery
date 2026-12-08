@@ -6,11 +6,11 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { appUrl } from '../../appUrl.mjs';
 import { everywhere } from '../viewLayers.mjs';
-import { MEDESCISION_LENGTH_SCALE } from '../../../shared/sim/medescision.mjs';
+import { MEDESCISION, MEDESCISION_LENGTH_SCALE } from '../../../shared/sim/medescision.mjs';
 
 // the room says which model it is (selectModel); each GLB has the same node and locator names
-const MODELS = { 'v2.1': '/client/assets/props/medescision/medescision-v2-master.glb', 'v2.2': '/client/assets/props/medescision/medescision-v2.2-master.glb' };
-const LODS = { 'v2.1': '/client/assets/props/medescision/medescision-v2-lod.glb', 'v2.2': '/client/assets/props/medescision/medescision-v2.2-lod.glb' };
+const MODELS = { 'v2.1': '/client/assets/props/medescision/medescision-v2-master.glb', 'v2.2': '/client/assets/props/medescision/medescision-v2.2-master.glb', 'v3': '/client/assets/props/medescision/medescision-v3-master.glb' };
+const LODS = { 'v2.1': '/client/assets/props/medescision/medescision-v2-lod.glb', 'v2.2': '/client/assets/props/medescision/medescision-v2.2-lod.glb', 'v3': '/client/assets/props/medescision/medescision-v3-lod.glb' };
 const ROPE = 0x3b2f22, ROPE_TAUT = 0x8a6b45;
 const PRONG_OPEN = [new THREE.Quaternion(), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -0.906)];
 const PAYLOAD_TINT = { fire: 0xff7a2a, frost: 0x7fd4ff, gale: 0xbfffe0, steel: 0xd9dde4, spark: 0xd8e25a };
@@ -45,13 +45,20 @@ export class MedescisionRenderer {
   /** Shows the LOD of the room's model instead of its master (inspection only; the room's geometry is the same). */
   useLod(on) { this.lod = Boolean(on); this.loaded = null; }
 
-  // Shorter than supplied (MEDESCISION_LENGTH_SCALE, which the room's geometry is built to): everything under the root
-  // is scaled along its length but the wheels and steering, which are only moved in, so the wheels stay round
+  // Shorter than supplied (MEDESCISION_LENGTH_SCALE, which the room's geometry is built to): the body's parts are scaled
+  // along its length; the wheels and steering are only moved in, so the wheels stay round; and the launcher's turntable
+  // is only moved back with them, never scaled: it turns, and a turning part under a length-wise scale is sheared (its
+  // bore and V3's limbs would shrink by how far round it is turned). So the launcher is its true size at every yaw, as
+  // the room's muzzle reach is. (The chassis group itself stays unscaled: its clips bob and roll it.)
   #shorten(model, L = MEDESCISION_LENGTH_SCALE) {
     const root = model.getObjectByName('MEDESCISION_Root') ?? model.children[0];
     if (!root || L === 1) return;
     for (const child of root.children) {
       if (/Wheels_And_Steering/.test(child.name)) { for (const w of child.children) w.position.z *= L; continue; }
+      if (/Chassis_Suspension_Body/.test(child.name)) {
+        for (const part of child.children) { part.position.z *= L; if (!/Harpoon_Turntable/.test(part.name)) part.scale.z *= L; }
+        continue;
+      }
       child.position.z *= L; child.scale.z *= L;
     }
   }
@@ -78,7 +85,7 @@ export class MedescisionRenderer {
       if (!m || calibrated.has(m) || this.infusion.includes(m) || !m.isMeshStandardMaterial) return;
       calibrated.add(m); m.color.setRGB(1 / 0.727, 1 / 0.671, 1 / 0.474); m.metalness = Math.min(m.metalness, 0.16);
     });
-    this.#cageSeatBack();
+    if (!this.loading?.startsWith('v3')) this.#cageSeatBack(); // (V3 is built with its own open cage back)
     this.holder.add(model);
     this.model = model;
     // the flying harpoon: a copy of the one in the launcher, with its prongs
@@ -215,13 +222,14 @@ export class MedescisionRenderer {
     // out of action, the launcher droops on its mount whatever the operator asks of it
     const down = state.launcher?.downFor > 0;
     set('Harpoon_Elevation_Mount', (n) => { n.rotation.x -= down ? -0.3 : s.aimPitch; });
-    // Spearer of Bad News: the head darts out along the bore and back (the room decides when; this draws it)
+    // Spearer of Bad News: the head darts out along the bore and back, as far as the room's thrust went (up to its full
+    // reach, where the sim's thrust starts: the cable origin, fx_tether_origin, as medescisionMuzzle)
     const flash = state.spearer?.flash;
     if (flash && flash.kind === 'thrust') this.thrustAt = nowSec;
     const thrust = this.thrustAt != null ? Math.max(0, 1 - (nowSec - this.thrustAt) / 0.12) : 0;
     // (the head shows in the launcher when it is home; while a lost one is replaced the launcher is empty)
     const lost = state.harpoon.state === 'reloading' && ['severed', 'destroyed', 'loose'].includes(state.harpoon.reloadKind);
-    const reachTip = flash?.point ? Math.max(0, Math.min(4.2, this.locator('fx_tether_origin', new THREE.Vector3()).distanceTo(new THREE.Vector3(flash.point.x, flash.point.y, flash.point.z)))) : 2.2;
+    const reachTip = flash?.point ? Math.max(0, Math.min(MEDESCISION.spearer.thrust.reach, this.locator('fx_tether_origin', new THREE.Vector3()).distanceTo(new THREE.Vector3(flash.point.x, flash.point.y, flash.point.z)))) : 2.2;
     if (flash && flash.kind === 'thrust') this.thrustReach = reachTip;
     // a lost harpoon's replacement slides home along the bore as it is made ready (hidden for the first moment)
     const progress = lost && state.harpoon.reloadTotal > 0 ? 1 - state.harpoon.reloadIn / state.harpoon.reloadTotal : 1;

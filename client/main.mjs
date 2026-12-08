@@ -2891,6 +2891,17 @@ function renderSiegeDetailBody(container, item) {
 }
 
 let siegeSkillDetailId = null;
+
+/** Infucision's infusion choices: shown only inside its information panel. */
+function medescisionInfusionPickerHtml() {
+  const inf = medescisionInfusionView(settings.get('loadout.medescisionInfusions'));
+  return `<section class="medescision-infusions" aria-label="Infucision infusions">
+    <h5>${escapeHtml(inf.heading)}</h5><p>${escapeHtml(inf.note)}</p>
+    <div class="medescision-infusion-grid">${inf.options.map((o) => `<button type="button" class="medescision-infusion${o.order ? ' chosen' : ''}" data-medescision-infusion="${o.id}" aria-label="${escapeHtml(o.name)}${o.order ? `, loads ${o.order}` : ''}" aria-pressed="${Boolean(o.order)}" ${o.full ? 'aria-disabled="true"' : ''}>
+      <span class="infusion-name">${escapeHtml(o.name)}</span>${o.order ? `<b aria-label="loads ${o.order}">${o.order}</b>` : ''}
+      <small><em>Enemy</em> ${escapeHtml(o.enemy)}</small><small><em>Ally</em> ${escapeHtml(o.ally)}</small><small class="infusion-stack"><em>Stacked</em> ${escapeHtml(o.stack)}</small></button>`).join('')}</div>
+  </section>`;
+}
 let siegeSkillDetailReturnFocus = null;
 let siegeAbilityDetailId = null;
 let siegeAbilityDetailReturnFocus = null;
@@ -2969,6 +2980,7 @@ function setSiegeSkillDetail(skillId, machineId = armoryLocation.siegeMachine) {
     statusEl.classList.toggle('available', !skill.equipped);
   }
   renderSiegeDetailBody($('#siege-skill-detail-desc'), skill);
+  if (machineId === 'medescision' && skill.id === 'infucision') $('#siege-skill-detail-desc').insertAdjacentHTML('beforeend', medescisionInfusionPickerHtml());
   const equipBtn = $('#siege-skill-detail-equip');
   if (equipBtn) {
     equipBtn.hidden = Boolean(skill.equipped);
@@ -3002,7 +3014,7 @@ function updateSiegeWorkshopStageUI(status) {
       statusBox.hidden = false;
       if (statusText) {
         statusText.textContent = status.id === 'medescision'
-          ? (status.firstFrameReady ? 'Experimental prototype · V2.2 model (a V3 remodel is planned)'
+          ? (status.firstFrameReady ? 'Experimental prototype · V2.2 model (V3 is under review in the lab)'
             : status.loadState === 'error' ? 'The Medescision model failed to load' : 'Loading Medescision 3D model…')
           : status.firstFrameReady
           ? 'Experimental prototype · V4.2 production 3D model'
@@ -3105,15 +3117,6 @@ function renderSiegeWorkshop(machineId = 'soFist') {
           <button type="button" class="equipment-info" data-siege-skill-info="${skill.id}" data-siege-machine="${m.id}" aria-label="Details: ${escapeHtml(skill.name)}" title="Full mechanics & controls">i</button>
         </div>`).join('')}
       </div>
-      ${m.id === 'medescision' && m.skills.some((skill) => skill.id === 'infucision' && skill.equipped) ? (() => {
-        const inf = medescisionInfusionView(settings.get('loadout.medescisionInfusions'));
-        return `<section class="medescision-infusions" aria-label="Infucision infusions">
-          <h4>${inf.heading}</h4><p>${escapeHtml(inf.note)}</p>
-          <div class="medescision-infusion-grid">${inf.options.map((o) => `<button type="button" class="medescision-infusion${o.order ? ' chosen' : ''}" data-medescision-infusion="${o.id}" aria-pressed="${Boolean(o.order)}" ${o.full ? 'aria-disabled="true"' : ''}>
-            <span class="infusion-name">${escapeHtml(o.name)}</span>${o.order ? `<b>${o.order}</b>` : ''}
-            <small><em>Enemy</em> ${escapeHtml(o.enemy)}</small><small><em>Ally</em> ${escapeHtml(o.ally)}</small></button>`).join('')}</div>
-        </section>`;
-      })() : ''}
     </article>
   `;
   if (siegeSkillDetailId) setSiegeSkillDetail(siegeSkillDetailId, m.id);
@@ -3289,18 +3292,22 @@ $('#siege-ability-detail-demo')?.addEventListener('click', (event) => {
   updateSiegePreviewUI(started ? skill : null, started ? null : skill);
 });
 
+$('#siege-skill-detail-desc')?.addEventListener('click', (event) => {
+  const infusion = event.target.closest('[data-medescision-infusion]');
+  if (!infusion) return;
+  const id = infusion.dataset.medescisionInfusion;
+  settings.set('loadout.medescisionInfusions', toggleMedescisionInfusion(settings.get('loadout.medescisionInfusions'), id));
+  // the panel stays open; the settings change re-renders it in place, so hand focus back to the same choice
+  if (siegeSkillDetailId) setSiegeSkillDetail(siegeSkillDetailId, armoryLocation.siegeMachine);
+  $(`#siege-skill-detail-desc [data-medescision-infusion="${id}"]`)?.focus({ preventScroll: true });
+});
+
 $('#armory-siege-machines').addEventListener('click', (event) => {
   const infoBtn = event.target.closest('[data-siege-skill-info]');
   if (infoBtn) {
     siegeSkillDetailReturnFocus = infoBtn.dataset.siegeSkillInfo;
     setSiegeSkillDetail(infoBtn.dataset.siegeSkillInfo, infoBtn.dataset.siegeMachine);
     $('#siege-skill-detail-back')?.focus({ preventScroll: true });
-    return;
-  }
-  const infusion = event.target.closest('[data-medescision-infusion]');
-  if (infusion) {
-    settings.set('loadout.medescisionInfusions', toggleMedescisionInfusion(settings.get('loadout.medescisionInfusions'), infusion.dataset.medescisionInfusion));
-    renderSiegeWorkshop(armoryLocation.siegeMachine);
     return;
   }
   const button = event.target.closest('[data-siege-skill]');

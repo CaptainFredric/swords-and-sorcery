@@ -114,7 +114,7 @@ test('SiegeMachinePicker, Workshop, Practice, Private rules, and fleetRenderKind
   assert.equal(leap.name, "FUEL'S THE LIMIT");
   assert.equal(
     leap.summary,
-    'Ignite fuel beneath your hull to propel yourself through the air and crash down upon foes.',
+    'Ignite fuel under the hull to leap, then crash down on enemies.',
   );
   assert.equal(dragEntry.skills.find((s) => s.id === 'flightLikeHell')?.equipped, true);
   assert.equal(dragEntry.skills.length, 3, 'DRAG-OON Armory loadout offers 3 Siege Skills');

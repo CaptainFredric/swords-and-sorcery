@@ -2210,7 +2210,7 @@ body.observing .herald-toast { left: 50cqw; max-width: calc(100cqw - 40px); }
 
 /* Infucision's infusions (Medescision prototype): pick up to three; the number is the loading order */
 #armory-siege .medescision-infusions { margin-top:10px; padding-top:8px; border-top:1px solid rgba(201,156,82,.28); display:grid; gap:6px; }
-#armory-siege .medescision-infusions h4 { margin:0; font:800 11px/1 var(--font-script); letter-spacing:.12em; color:#f2cf83; }
+#armory-siege .medescision-infusions h5 { margin:0; font:800 11px/1 var(--font-script); letter-spacing:.12em; color:#f2cf83; }
 #armory-siege .medescision-infusions p { margin:0; font-size:12px; line-height:1.3; color:rgba(236,224,200,.82); }
 #armory-siege .medescision-infusion-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:5px; }
 #armory-siege .medescision-infusion { position:relative; display:grid; gap:3px; padding:6px 9px; text-align:left; border:1px solid rgba(201,156,82,.32); border-radius:3px; background:rgba(30,23,18,.72); color:#ece0c8; cursor:pointer; }

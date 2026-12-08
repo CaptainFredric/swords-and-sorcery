@@ -1,7 +1,8 @@
 // Infucision's infusions: what a loaded harpoon does to the Spellblade it strikes. Chosen in the Armory (up to three,
 // in order); in a match each press of Skill loads the next of them into the breech, up to three loads, one every few
 // seconds, each for a little Supply. Every load rides together and resolves on the one strike: enemies take the harm,
-// allies the help. A load of an element already aboard makes that element last longer, never hit harder.
+// allies the help. A further load of an element already aboard extends it (Gale: a harder shove, another Tailwind);
+// MEDESCISION_INFUSION_TEXT.stack says what, element by element.
 //
 // Each effect is the game's own: a Fireball's burn, a Frostfire's chill, a shove, Sheathe in Steel, Shocking Conduct.
 import { spellFor, burnFrom, chillFrom, strongerChill } from '../src/spells.mjs';
@@ -27,13 +28,18 @@ export const INFUSION = Object.freeze({
   galeLift: 3,             // (Gale on an ally: Tailwind, shared/src/tailwind.mjs)
 });
 
-/** What each element does, said plainly (the Armory's words). */
+/** What each element does (the Armory's infusion panel). `stack`: what a further load of the same element adds. */
 export const MEDESCISION_INFUSION_TEXT = Object.freeze({
-  fire: { enemy: 'Bursts where it strikes and sets them burning.', ally: 'Clears a Chill; the healing lands twice as fast.' },
-  frost: { enemy: 'Chills them: slowed, thawing as it wears off.', ally: 'Puts out a Burn.' },
-  gale: { enemy: 'Shoves them away from the carriage.', ally: 'Tailwind: their next jump or dash carries further, and they fall slowly after it.' },
-  steel: { enemy: 'Strips their Sheathe in Steel.', ally: 'Refreshes their Steel; without it, grants Steel that is already wearing off.' },
-  spark: { enemy: 'Shocking Conduct: their next sword blow is stopped and the charge shocks them instead.', ally: 'Jolt: their spells and Dash are ready again.' },
+  fire: { enemy: 'Explodes on impact, damaging enemies nearby, and inflicts Burn.', ally: 'Removes Chill and doubles the treatment rate.',
+    stack: 'A longer Burn. No added effect on allies.' },
+  frost: { enemy: 'Inflicts Chill.', ally: 'Extinguishes Burn.',
+    stack: 'A longer Chill. No added effect on allies.' },
+  gale: { enemy: 'Knocks them away from Medescision.', ally: 'Grants Tailwind: their next jump or Dash carries further, and they fall slowly until they land.',
+    stack: 'A harder knockback, or one more boosted jump or Dash for an ally.' },
+  steel: { enemy: 'Removes Sheathed in Steel.', ally: 'Refreshes their Steel. Without Steel, grants Steel that is already decaying.',
+    stack: 'Refreshed Steel stays fully hardened longer; granted Steel decays more slowly. No added effect on enemies.' },
+  spark: { enemy: 'Inflicts Shocking Conduct.', ally: 'Grants Jolt: spell and Dash cooldowns are refreshed.',
+    stack: 'A longer Shocking Conduct. No added effect on allies.' },
 });
 
 /** The ids, valid and in order, without repeats, at most three (the Armory's default when none). */

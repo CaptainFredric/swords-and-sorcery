@@ -158,7 +158,7 @@ And it is nigh-unreachable.`,
    }
   ],
   controls:{
-   desktop:'[W/A/S/D] Pitch & yaw · [Space] Rise · [Shift / C] Descend · [Left Click / X] Repeater · [E] Rotor Dash · [Q / G] Guard (landed) · [U / B] Skill · [R] Ultimate · [T] Eject',
+   desktop:'[W/A/S/D] Pitch & yaw · [Space] Rise · [Shift / C] Descend · [Left Click / X] Repeater · [Right Click] Sword · [E] Rotor Dash · [Q / G] Guard (landed) · [U / B] Skill · [F] Ultimate · [Hold E + F] Valkyrie Dive · [T] Eject',
    touch:'Left Stick: Steer · RISE / DESCEND: Altitude · FIRE: Repeater · DASH: Rotor Strike · SKILL: Skill · LEAVE: Eject'
   }
  }
@@ -170,8 +170,8 @@ const DRAG_OON_MACHINE = Object.freeze({
   icon: 'desolationSpray',
   experimental: true,
   subtitle: 'LEFT THE STOVE ON, ON PURPOSE.',
-  overview: 'Heavy eight-wheeled armored fortress with twin four-nozzle flame cannons and four shielded crew casting stations.',
-  preview: 'Heavy eight-wheeled armored fortress with twin four-nozzle flame cannons and four shielded crew casting stations.',
+  overview: 'A heavy, eight-wheeled armored fortress with two flame cannons and four sheltered casting stations for allied crew.',
+  preview: 'A heavy, eight-wheeled armored fortress with two flame cannons and four sheltered casting stations for allied crew.',
   line: `A Spellblade tends to get tired of seeing leftovers remain after a hearty battle. He has fought so hard to ensure otherwise, and yet his foes remain standing there! Like they own the place.
 
 It certainly doesn't help getting killed before you get there.
@@ -225,7 +225,7 @@ There won't be any leftovers.`,
       id: 'desolationSpray',
       name: 'DESOLATION SPRAY',
       icon: 'desolationSpray',
-      summary: 'Spew continuous flame across twin four-nozzle cannons.',
+      summary: 'Hold Attack to spray continuous flame from both cannons.',
       facts: '4 nozzles · ~11.5 fuel/s · crew elemental infusions',
       line: 'Hold Attack to spew wide sustained flames from twin low-mounted articulated cannons. Seated casters infuse the stream with longer reach, chilled drag, lingering gale plumes, rapid lightning ignition, or molten steel.',
     },
@@ -233,7 +233,7 @@ There won't be any leftovers.`,
       id: 'firesTheLimit',
       name: "FUEL'S THE LIMIT",
       icon: 'fuelsTheLimit',
-      summary: 'Ignite fuel beneath your hull to propel yourself through the air and crash down upon foes.',
+      summary: 'Ignite fuel under the hull to leap, then crash down on enemies.',
       facts: '12–35 fuel (hold 0–1.2s) · 12s cooldown · velocity crush + shockwave',
       line: 'Hold Jump to charge underside ignition (or tap for a quick hop), blast enemies underneath without harming hull or crew, and crash down with impact-speed crushing force.',
     },
@@ -241,7 +241,7 @@ There won't be any leftovers.`,
       id: 'campFire',
       name: 'CAMP FIRE',
       icon: 'campFire',
-      summary: 'Toggle fortified ground seal with perimeter hearth flames and shielded aperture hatches.',
+      summary: 'Settle the hull and seal its hatches, with flames burning around it.',
       facts: 'Innate grounded fortify · ~4 fuel/s · 20 DPS perimeter · uninterrupted Steel repair',
       line: 'Lower suspension to seal hatches against enemy boarding and external casts while scorching the surrounding hull perimeter. Active Steel wards keep their repair pool if uninterrupted; if extinguished or fuel runs empty, hatches remain sealed without flame burn or passive regen until reopened.',
     },
@@ -249,7 +249,7 @@ There won't be any leftovers.`,
       id: 'steamTheTeam',
       name: 'STEAM THE TEAM',
       icon: 'steamTheTeam',
-      summary: 'Vent superheated steam around your hull to blast foes and douse flames.',
+      summary: 'Vent a ring of steam that blasts enemies back and puts out fires.',
       facts: '12.5 m ring · 25s cooldown · heat-scaled blast + douse',
       line: 'Release pressurized steam in an expanding 360° ring whose knockback and damage rise with furnace heat while cooling the boiler and snuffing exposed fires.',
     },
@@ -257,7 +257,7 @@ There won't be any leftovers.`,
       id: 'burningBrotherhood',
       name: 'BURNING BROTHERHOOD',
       icon: 'burningBrotherhood',
-      summary: 'Seat allied Spellblades at casting apertures to infuse your fire and steam.',
+      summary: 'Allies seated at the casting stations add their elements to your fire and steam.',
       facts: '4 aperture stations · rear bay entry · live elemental buffs',
       line: 'Up to four allies can board unoccupied stations via the rear bay to cast safely from enclosed ports while infusing every attack.',
     },
@@ -265,7 +265,7 @@ There won't be any leftovers.`,
       id: 'allAbort',
       name: 'ALL ABORT!',
       icon: 'allAbort',
-      summary: 'Critical furnace rupture detonates outward and violently ejects surviving crew.',
+      summary: 'When the hull is destroyed, the furnace bursts and throws the surviving crew clear.',
       facts: 'Heat & fuel scaled blast · evacuate before core collapse',
       line: 'When hull integrity reaches zero, internal pressure ruptures outward and blasts surviving crew clear of the wreck. Evacuate early to avoid internal burn trauma.',
     },
@@ -273,7 +273,7 @@ There won't be any leftovers.`,
       id: 'sheathedInSteel',
       name: 'SHEATHED IN STEEL',
       icon: 'shield',
-      summary: 'Heavy enclosed plating dampens direct blows and sheds lingering burns.',
+      summary: 'Heavy plating softens direct hits and is unharmed by lingering burns.',
       facts: 'Enclosed fortress · DoT hull immunity · allied steel wards',
       line: 'Riveted furnace steel shrugs off lingering flames while hardening the cabin against siege strikes. Allied Sheathe in Steel wards reinforce the frame further.',
     },
@@ -293,8 +293,8 @@ const MEDESCISION_MACHINE = Object.freeze({
   icon: 'medHarpoon',
   experimental: true,
   subtitle: 'THIS MAY STING.',
-  overview: 'A light, quick rescue carriage: a harpoon on a winch at the front, a cradle for one wounded ally in the middle, and the operator high at the back.',
-  preview: 'A light, quick rescue carriage: a harpoon on a winch at the front, a cradle for one wounded ally in the middle, and the operator high at the back.',
+  overview: 'A fast, lightly armored medical carriage with a retractable harpoon. Retrieve and treat wounded allies, drag enemies across the battlefield, and grapple onto terrain and other siege machines.',
+  preview: 'A fast, lightly armored medical carriage with a retractable harpoon. Retrieve and treat wounded allies, drag enemies across the battlefield, and grapple onto terrain and other siege machines.',
   line: `Castleward's field surgeons had one complaint about the battlefield: the patients would not come to them.
 
 They tried asking nicely. They tried waving. One of them tried a white flag with a red cross on it, and the other side found it very easy to aim at.
@@ -304,59 +304,51 @@ So they built a carriage. A bed in the middle, a seat at the back, and at the fr
 The harpoon fetches the wounded. It is very good at it. It is just as good at fetching people who were not wounded yet, and the surgeons agree that this keeps the work steady.
 
 Consent forms are being drafted.`,
-  facts: '600 hull · 22 m harpoon · cradle for one · bots never drive it yet',
+  facts: '600 hull · 22 m harpoon · cradle for one',
   attacks: [
     {
       id: 'harpoon',
       name: 'HARPOON',
       icon: 'medHarpoon',
-      summary: 'Spear a Spellblade, a machine or a wall, and keep hold of it on a rope.',
-      facts: '22 m reach · holds in what it meets first · Guard lets go',
-      line: 'Press Attack to fire where the ring on the ground shows. The head holds in whatever it meets first: a Spellblade, a machine or terrain. The rope only pulls. Slack pulls nothing, and whatever is on the end can still swing. Press Guard to let go.',
-    },
-    {
-      id: 'windIn',
-      name: 'WIND IN',
-      icon: 'medWinch',
-      summary: 'Hold Attack to reel in an ally, haul on an enemy, or pull yourself to a wall or a machine.',
-      facts: 'The lighter end moves · strained too long, the rope parts',
-      line: 'Hold Attack on an embedded harpoon to wind the rope in. What moves depends on weight. A Spellblade comes to you. A heavy machine barely creeps, so you are dragged to it instead. Terrain never moves, so you go to it. Hold a strain for too long and the rope parts.',
+      summary: 'Fire a harpoon that holds fast in Spellblades, siege machines and terrain. Hold Attack to reel it in.',
+      facts: '22 m reach · Guard lets go',
+      line: 'Press Attack to fire where the ring on the ground shows. The harpoon holds in the first thing it meets: a Spellblade, a siege machine or terrain. Hold Attack to reel in. The rope only pulls, so whatever is on the end can still swing on it. Of the two ends, the lighter one is pulled more strongly toward the other: a Spellblade comes to you, a heavy machine barely moves and drags you to it instead, and terrain never moves at all. Held under strain for too long, the rope snaps. Press Guard to let go.',
     },
     {
       id: 'cradle',
       name: 'THE CRADLE',
       icon: 'medCradle',
-      summary: 'Lay a wounded ally in the bed and patch them up on the move.',
-      facts: 'Heals from Supply · draws out Burn, Chill and conduction · Jump to leave',
-      line: 'Wind an ally all the way in and they are laid in the cradle. An ally standing beside the carriage can climb in themselves with Interact (T). The bed heals them steadily from Supply and draws harmful conditions out into the reservoirs, where Infucision can use them later. A hit on the carriage pauses treatment for a moment. The patient leaves with Jump, or is set down when they are whole.',
+      summary: 'Treat one allied Spellblade while you drive.',
+      facts: 'Heals from Supply · removes Burn, Chill and Shocking Conduct',
+      line: 'Reel an ally all the way in and they are laid in the cradle; an ally beside the carriage can also climb in with Interact (T). The cradle restores their health from Supply and removes harmful conditions. Damage to the carriage or to the patient briefly interrupts treatment. The patient is set down once fully healed.',
     },
     {
       id: 'discharge',
       name: 'DISCHARGE',
       icon: 'medFling',
-      summary: 'With an ally in the cradle, press Guard to launch them where you are aiming.',
-      facts: 'Along your aim, with some lift',
-      line: 'Guard flings the patient out of the cradle along your aim. It is the quickest way to put someone back in the fight, or somewhere else.',
+      summary: 'Launch your patient from the cradle in the direction you are aiming.',
+      facts: 'Guard with a patient aboard · Jump to leave',
+      line: 'With a patient in the cradle, press Guard to launch them along your aim, with some lift. Patients can also leave by themselves with Jump.',
     },
     {
       id: 'leftUnspeared',
       name: 'LEFT UNSPEARED',
       icon: 'afflictionLeftUnspeared',
-      summary: 'Whoever is on the end of your rope knows it, and has a way off.',
-      facts: 'Dash tears it out · Jump declines a rescue · anyone can cut the rope',
-      line: 'An enemy can Dash away to tear a plain harpoon out. It hurts them a little, and you are without a harpoon for a few seconds. An ally can Jump to decline the rescue. Anyone can cut the rope, break the harpoon or wreck the launcher, and the operator sits high and exposed at the back.',
+      summary: 'A harpoon is embedded in you. Dash away to rip it out, or cut its rope.',
+      facts: 'Dash rips out an ordinary harpoon · Jump declines a rescue',
+      line: 'An enemy hit by an ordinary harpoon can Dash away to rip it out. It costs them a little health and leaves the operator without a harpoon for a few seconds. An entrenched harpoon (Don\u2019t Take It Out!) cannot be ripped out this way. Enemies can also cut the rope, break the harpoon or disable the launcher. An ally can decline a rescue by jumping, even while the harpoon is entrenched.',
     },
   ],
   controls: {
-    desktop: '[W/A/S/D] Drive & steer · [Mouse] Aim · [Left Click / F] Harpoon (hold: Wind In) · [Right Click / G] Let go / Discharge · [Space] Handbrake (hold into a turn to drift) · [U] Skill · [T] Leave the seat (Practice) · Allies: [T] Climb into the cradle · [Space] Leave it',
-    touch: 'Left Stick: Drive · Drag: Aim · HARPOON: Fire, hold to wind in · LET GO: Release, or throw the patient · BRAKE: Handbrake, drift · SKILL: Skill · LEAVE: Dismount (Practice)',
+    desktop: '[W/A/S/D] Drive & steer · [Mouse] Aim · [Left Click / F] Harpoon (hold to reel in) · [Right Click / G] Let go / Discharge · [Space] Handbrake (hold into a turn to drift) · [U] Skill · [T] Leave the seat (Practice) · Allies: [T] Climb into the cradle · [Space] Leave it',
+    touch: 'Left Stick: Drive · Drag: Aim · HARPOON: Fire, hold to reel in · LET GO: Let go, or launch the patient · BRAKE: Handbrake, drift · SKILL: Skill · LEAVE: Dismount (Practice)',
   },
 });
 
 const EXPLANATIONS={
- dontTakeItOut:'Only while the harpoon is embedded. The prongs open and pay out extra rope, and the target can no longer Dash the harpoon out. For a few seconds, dragging them along the ground hurts, and faster hurts more; swinging them into a wall hurts by how hard they hit. Let go and they keep some of the swing. Set in a machine, you haul on it by weight; set in a wall, the carriage swings around the point. Their allies can still cut the rope.',
- spearerOfBadNews:'Only with the harpoon home. Press Skill to start; it burns Charge and ends when Charge runs out or you press Skill again. Hold Attack and the harpoon thrusts again and again over the area around your aim, each thrust meeting the first thing in its way; allies pass through it untouched, and thrusting straight ahead shoves the carriage on. Hold Guard and the launcher settles into a posture that slows the carriage and spears incoming projectiles out of the air.',
- infucision:'Choose up to three infusions below. Each press of Skill loads the next one into the harpoon (one every 6 s, 25 Supply each, up to three aboard), and the reservoirs glow with what it carries. They all go off on the next Spellblade it strikes: enemies take the harm, allies the help and a full treatment. A shot that hits a wall, the ground or a machine, or misses, comes home still loaded. With a loaded harpoon at home, Release chooses rope on or off.',
+ dontTakeItOut:'Open the embedded harpoon\u2019s prongs and pay out extra rope. Drag enemies along the ground, swing them into obstacles, or swing the carriage around heavier objects and terrain.',
+ spearerOfBadNews:'Thrust the harpoon rapidly across the area in front of you, or brace to strike down approaching projectiles. Hold Attack for the barrage; hold Guard for the interception stance.',
+ infucision:'Load the harpoon with up to three elemental infusions. They are delivered together when it strikes a Spellblade: treatment and help for allies, harm for enemies.',
  razeThePasture:'Hold Skill to flood fuel into an expanding ground ring, then release to ignite after a brief delay. Tight releases burn for over 14 seconds; wide holds deliver heavy initial blast damage for a shorter burn.',
  flightLikeHell:'Engage while airborne to tilt both twin cannons downward into momentum-assisted thrust, pausing and re-igniting midair until landing. Inflicts reversible max health loss, suppresses overlapping enemy hazards, and climbs under held Jump with Full Gale. With Full Gale active and an opted-in crew carrying full Spells & Chivalry, ignite Rite of Ascension to unite the prowess of your crew to ascend upon an inferno, guide DRAG-OON toward its final destination, and unleash a catastrophic explosion.',
  campFire:'Settle the chassis and seal every hatch to block enemy boarding, shield active Steel ward repairs from attack erosion, and light hull-conforming perimeter flames until exited or extinguished.',
@@ -369,26 +361,26 @@ const EXPLANATIONS={
  hellpingHand:'Unfold your armored fist into an articulated hand for grabbing foes, carrying allies, braced aiming, or hand-assisted hops.',
  fireAwayRightHere:'Spin the rotor up and fire bolts at up to 7/s, spending 1.5 flight charge per bolt instead of magazine ammo. Release Fire to hover cleanly without hover drain (climbing still uses charge). Ends when charge runs out, the rotor slows, or the rotor is destroyed—emptying the normal magazine—with its 24s cooldown starting on activation.',
  narrowToOne:'Scan with Skill to mark the exposed foe nearest your aim, then fire a bolt to lock onto that target while looking elsewhere. The repeating crossbow tracks within ±50° horizontal traverse and ±65° vertical pitch and pauses if cover or facing Guards block a shot. Land and press Skill to pick another target. The 24-second cooldown begins when the lock ends.',
- doNotStopMyAscension:'Until you fire a repeating crossbow bolt, every rotor Dash uses flight charge at the Rise rate instead of spending personal Prowess (24s cooldown starts on activation). While active—with an intact rotor, positive flight charge, and full Spells & Chivalry—hold Dash + Ultimate for 1 second to commit the once-per-machine Valkyrie Dive.'
+ doNotStopMyAscension:'Until you fire a repeating crossbow bolt, every rotor Dash uses flight charge at the Rise rate instead of spending personal Prowess (24s cooldown starts on activation). While active—with an intact rotor, positive flight charge, and full Spells & Chivalry—hold Dash + Ultimate (E + F) for 1 second to commit the once-per-machine Valkyrie Dive.'
 };
 const SKILL_SECTIONS={
  dontTakeItOut:[
-  {title:'Set the Prongs',text:'Only while the harpoon is in something. The prongs open, extra rope pays out, and a plain Dash no longer tears it free.'},
-  {title:'Drag, Swing, Slam',text:'For a few seconds, a target dragged along the ground is hurt, more the faster they go, and one swung into a wall is hurt by how hard they hit. Let go and they keep some of the swing.'},
-  {title:'Machines and Walls',text:'Set in a machine, you haul on it by weight: the lighter it is, the more it comes. Set in a wall or the floor, the carriage swings around the point.'},
-  {title:'The Way Out',text:'The target cannot escape it alone. Their team can cut the rope, break the harpoon or wreck the launcher.'}
+  {title:'Prongs Out',text:'Only while the harpoon is embedded. Its prongs open and extra rope pays out. An entrenched harpoon cannot be ripped out with a Dash, and it lets go on its own after several seconds.'},
+  {title:'Drag and Slam',text:'An enemy dragged along the ground takes damage, more the faster they go. One swung into a wall or obstacle takes damage by how hard they hit it. Let go and they keep some of the swing.'},
+  {title:'Machines and Terrain',text:'In a siege machine, you pull on it by weight: the lighter the machine, the more it comes to you. In terrain, the carriage swings around the point.'},
+  {title:'Counterplay',text:'Enemies can still cut the rope, break the harpoon or disable the launcher.'}
  ],
  spearerOfBadNews:[
-  {title:'Barrage (hold Attack)',text:'The harpoon thrusts again and again over the area around your aim, each thrust meeting the first thing in its way. Allies pass through untouched. Thrusts straight ahead shove the carriage on. Swords swung at you from inside the barrage are mostly turned aside, and parried at its point.'},
-  {title:'Interception (hold Guard)',text:'After a moment the launcher settles into a defensive posture, slows the carriage, and spears projectiles out of the air before they reach you. Heavy siege shots cost more Charge than spells.'},
-  {title:'Charge',text:'Press Skill with the harpoon home to start. Charge drains steadily while it lasts and refills when it ends. It stops when Charge runs out or you press Skill again. DRAG-OON’s flames are not projectiles: the barrage cannot stop them.'}
+  {title:'Barrage (hold Attack)',text:'The harpoon thrusts continuously, spread across the area around your aim. Each thrust stops at the first thing it meets, damaging enemies and siege machines. Allied Spellblades are never harmed. Projectiles that meet a thrust are struck down. While the barrage runs, enemy attacks on the carriage from inside its area deal much less damage, and a blade that meets the harpoon\u2019s point is parried. Thrusting straight ahead also pushes the carriage forward.'},
+  {title:'Interception Stance (hold Guard)',text:'After a brief moment to brace, the launcher strikes down projectiles approaching from the front before they reach the carriage. The engine runs at reduced power while braced. Each interception costs Charge, heavy siege shots far more than spells, and a heavy shot takes the launcher longer to recover from. DRAG-OON\u2019s flames are not projectiles and cannot be intercepted.'},
+  {title:'Charge',text:'Press Skill with the harpoon at home to begin; it needs a little Charge to start. Charge drains steadily while Spearer of Bad News is active, and refills only when it is not. It ends when Charge runs out, when you press Skill again, or if the harpoon is lost.'}
  ],
  infucision:[
-  {title:'Load the Shot',text:'Press Skill to load the next infusion of your three, in order. Another can follow every 6 s, for 25 Supply each, up to three on the harpoon. The reservoirs glow with what it carries.'},
-  {title:'Fire, Frost, Gale, Steel, Spark',text:'Fire bursts and burns an enemy; on an ally it clears a Chill and the healing lands twice as fast. Frost chills an enemy; it puts out an ally’s Burn. Gale shoves an enemy away; it gives an ally a Tailwind: their next jump or dash carries further, then a slow fall. Steel strips an enemy’s Steel; it refreshes an ally’s, or grants Steel already wearing off. Spark leaves an enemy Shocking Conduct; it Jolts an ally, readying their spells and Dash.'},
-  {title:'Stacking',text:'All the loads go off together. The same element twice lasts longer, never hits harder.'},
-  {title:'Kept Until It Lands',text:'Only a Spellblade spends it. A shot into a wall, the ground or a machine, or a miss, comes home still loaded. Losing the harpoon or its rope loses the load.'},
-  {title:'Rope On or Off',text:'With a loaded harpoon at home, press Release to choose. On the rope it behaves as a normal harpoon; loose, it flies faster and further, and a new one is ready soon after.'}
+  {title:'Loading',text:'Choose up to three infusions below; the numbers are the order they load in. Each press of Skill loads the next one into the harpoon, up to three at a time. Each load costs 25 Supply, and the next can be loaded 6 seconds later. You cannot load while the harpoon is out, and loads already on a returning harpoon count toward the three.'},
+  {title:'Delivery',text:'Every load is delivered together on the next Spellblade the harpoon strikes. An ally receives a treatment (70 health over a few seconds) plus each infusion\u2019s help; an enemy receives each infusion\u2019s harm.'},
+  {title:'Kept Until Delivered',text:'A shot that hits terrain or a siege machine, or misses, brings its loads home. They are lost only if the rope is cut or the harpoon is destroyed.'},
+  {title:'Stacking',text:'Loading the same element more than once strengthens it as listed under each infusion. Different elements simply all apply.'},
+  {title:'With or Without the Rope',text:'With a loaded harpoon at home, press Guard to choose. With the rope, the shot behaves as a normal harpoon. Without it, the shot flies faster and further, treats an ally where they stand instead of reeling them in, and a new harpoon is ready shortly after.'}
  ],
  razeThePasture:[
   {title:'Fuel Ring & Ignition Tradeoff',text:'Hold Skill to flood an expanding zone ahead of the cannon mount; release to trigger delayed ignition. Narrow rings sustain flames past 14 seconds, whereas broad rings detonate immediately for heavier blast damage and shorter burn time.'},
@@ -426,13 +418,13 @@ const SKILL_SECTIONS={
  ],
  doNotStopMyAscension:[
   {title:'Charge-Fueled Rotor Dashes',text:'Until you fire a repeating crossbow bolt, every rotor Dash consumes flight charge at the Rise rate instead of spending personal Prowess (24s cooldown begins on activation).'},
-  {title:'Valkyrie Dive',text:'While active—with an intact rotor, positive flight charge, and full Spells & Chivalry Ultimate readiness—hold Dash + Ultimate for 1 second to commit a devastating once-per-machine Valkyrie Dive.'}
+  {title:'Valkyrie Dive',text:'While active—with an intact rotor, positive flight charge, and full Spells & Chivalry Ultimate readiness—hold Dash + Ultimate (E + F) for 1 second to commit the once-per-machine Valkyrie Dive.'}
  ]
 };
 const SKILL_SUMMARIES={
- dontTakeItOut:'Set the prongs in whatever you have speared, then drag it, swing it and slam it into walls.',
- spearerOfBadNews:'Turn the harpoon into a rapid barrage. Hold Attack to stab what is in front of you; hold Guard to strike down what is flying at you.',
- infucision:'Load the harpoon with up to three infusions of your choosing. Enemies take the harm, allies the help and a treatment; it waits until it strikes a Spellblade.',
+ dontTakeItOut:'Open the embedded harpoon\u2019s prongs. Drag enemies, swing them into obstacles, or swing around terrain.',
+ spearerOfBadNews:'Rapidly thrust across an area, or brace to strike down approaching projectiles.',
+ infucision:'Load the harpoon with up to three elemental infusions: help for allies, harm for enemies.',
  longArmToTheJaw:'Launch your fist at distant foes and retrieve it. Deliver one last aimed punch upon destruction.',
  hellpingHand:'Unfold your fist to crush foes, carry allies or vault by pushing off the ground.',
  beatToThePunch:'Overload your engine to charge backwards and punch approaching foes automatically. Damage or instability may trigger the punch prematurely.',
@@ -442,10 +434,10 @@ const SKILL_SUMMARIES={
  fireAwayRightHere:'Rain bolts using flight charge instead of ammunition. Cease fire to conserve power while hovering.',
  narrowToOne:'Scan and hard-lock a visible target so the repeating crossbow tracks them while you look elsewhere.',
  doNotStopMyAscension:'Fuel rotor Dashes with flight charge until you fire. With Spells & Chivalry, commit to a Valkyrie Dive.',
- razeThePasture:'Hold to soak an expanding target area with fuel, trading burn duration against initial ignition blast.',
- flightLikeHell:'Tilt cannons downward in midair to hover-scorch foes with reversible max health loss and stifle enemy fields.',
- campFire:'Seal hatches and settle in place with hull-perimeter hearth flames, blocking boarding and protecting active Steel repair reserves.',
- brimmingWithPotential:'Run the furnace into redline overpressure for amplified flame and steam output at heavy thermal risk.',
+ razeThePasture:'Hold to soak a growing area in fuel, then release to ignite it. Small rings burn longer; wide rings hit harder at first.',
+ flightLikeHell:'In the air, turn both cannons downward to hover and scorch everything below.',
+ campFire:'Seal the hatches and settle in place, ringed by flames. Blocks boarding and protects Steel repairs.',
+ brimmingWithPotential:'Push the furnace into overpressure for stronger flame and steam, at the risk of burning your crew.',
 };
 function formatSkills(machineId, selected) {
   return SIEGE_SKILL_OPTIONS[machineId].map(id => ({
@@ -482,9 +474,9 @@ export function medescisionInfusionView(chosen){
  const list=normalizeMedescisionInfusions(chosen);
  return {
   heading:'INFUSIONS',
-  note:`Choose up to ${INFUSION.maxLoads}. Each press of Skill loads the next, in this order: one every ${INFUSION.cooldownSec} s, ${INFUSION.supplyCost} Supply each, up to ${INFUSION.maxLoads} on the harpoon. They all go off on the next Spellblade it strikes; a shot that hits anything else comes home still loaded. The same element twice lasts longer, not harder.`,
+  note:`Choose up to ${INFUSION.maxLoads}. Numbers show the loading order. Changes apply from the next load.`,
   options:MEDESCISION_INFUSION_IDS.map(id=>({id,name:MEDESCISION_INFUSION_NAMES[id],order:list.indexOf(id)+1||null,
-   enemy:MEDESCISION_INFUSION_TEXT[id].enemy,ally:MEDESCISION_INFUSION_TEXT[id].ally,full:list.length>=INFUSION.maxLoads&&!list.includes(id)})),
+   enemy:MEDESCISION_INFUSION_TEXT[id].enemy,ally:MEDESCISION_INFUSION_TEXT[id].ally,stack:MEDESCISION_INFUSION_TEXT[id].stack,full:list.length>=INFUSION.maxLoads&&!list.includes(id)})),
  };
 }
 /** The choice after a chip is pressed: off if it was on; otherwise on at the end, if there is room. */

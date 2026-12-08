@@ -27,6 +27,9 @@ const RELEASE = {
   technique: (input) => input.technique(false,'binding'),
 };
 const HELD = new Set(['forward', 'back', 'left', 'right', 'jump', 'sprint']);
+/** Fight-and-Flight's Ultimate on the keyboard: Attack's keyboard keys (F by default; never a mouse button). */
+export const flightUltimateKeys = (bindings) => (bindings?.attack ?? []).filter((code) => !/^Mouse/.test(code));
+const flightUltimateKey = (bindings, code) => flightUltimateKeys(bindings).includes(code);
 const MOVE_ACTIONS = new Set(['forward', 'back', 'left', 'right']);
 const GATED_ACTIONS = new Set([...MOVE_ACTIONS, 'sprint', 'attack', 'guard', 'jump', 'crouch', 'spell', 'dash', 'gauntlet', 'ultimate', 'technique']);
 // the menus handle these themselves (they work outside the arena too)
@@ -113,8 +116,10 @@ export class InputController {
         this.setAttack(false, 'mouse');
       }
       this._mountedFlight = next;
-      // (Q is Guard on the flier: a held Q must not outlive the seat it meant Guard in)
+      // (Q is Guard on the flier: a held Q must not outlive the seat it meant Guard in; likewise F, Ultimate there and
+      // Attack elsewhere: a sword swing held on F as the seat is taken is let go, not carried into the saddle)
       if (this.guardSources?.has('desktop')) this.setGuard(this.held('guard'), 'desktop');
+      if (this.attackSources?.has('desktop')) this.setAttack(this.held('attack'), 'desktop');
     }
   }
 
@@ -142,6 +147,9 @@ export class InputController {
     if(this.mountedFlight&&this.bindings.ballistaFocus?.includes(code))return 'siegeSkill';
     // - Q: Guard on Fight-and-Flight (the spell's key has nothing to throw from the saddle).
     if(this.mountedFlight&&this.bindings.spell?.includes(code))return 'guard';
+    // - F: Ultimate on Fight-and-Flight (Attack's keyboard key; the saddle's sword stays on the right mouse button and
+    //   the repeater on the left), so the Valkyrie Dive is held as E + F. R still works there too.
+    if(this.mountedFlight&&flightUltimateKey(this.bindings,code))return 'ultimate';
     if((!this.mountedBallista)&&this.bindings.siegeWeapon?.includes(code))return 'siegeWeapon';
     if(this.bindings.dash?.includes(code))return 'dash';
     return this.actionOf.get(code);
@@ -150,8 +158,10 @@ export class InputController {
   /** Whether any key bound to an action is held. */
   held(action) {
     const flightQ = this.mountedFlight ? (this.bindings.spell ?? []) : [];
-    const codes = action === 'guard' ? [...(this.bindings.guard ?? []), ...flightQ] : this.bindings[action] ?? [];
-    for (const code of codes) if (this.keys.has(code) && !(action === 'spell' && flightQ.includes(code))) return true;
+    const flightF = this.mountedFlight ? flightUltimateKeys(this.bindings) : [];
+    const codes = action === 'guard' ? [...(this.bindings.guard ?? []), ...flightQ]
+      : action === 'ultimate' ? [...(this.bindings.ultimate ?? []), ...flightF] : this.bindings[action] ?? [];
+    for (const code of codes) if (this.keys.has(code) && !(action === 'spell' && flightQ.includes(code)) && !(action === 'attack' && flightF.includes(code))) return true;
     return false;
   }
 

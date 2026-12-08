@@ -50,7 +50,7 @@ import { MOVEMENT, createMovementState, launchBody, movePlayer, resolveSprint, s
 import { separateLocal } from '../../shared/src/separation.mjs';
 import { shouldPredictSeparation, separationTickKey } from './separationCadence.mjs';
 import { segmentAabbHit, surfaceHeightAt } from '../../shared/src/collision.mjs';
-import { InputController } from './InputController.mjs';
+import { InputController, flightUltimateKeys } from './InputController.mjs';
 import { siegeSteelRepairPoint } from './siegeSteelRepairPoint.mjs';
 import {killFeedDeath,dragOonRiteCrewFeed,terminalAscensionFeed,vortexStreakFeed,graveTimeFeed,groupCheatingFeed,groupHeroFeed,allowsSharedHeroEpitaph} from './killFeedText.mjs';
 import {killFeedAppearance} from './killFeedColor.mjs';
@@ -1907,7 +1907,7 @@ export class GameRuntime {
       if(event.type==='fightFlightDismounted'&&!event.forced&&this.latestSnapshot?.fightFlight?.id===event.machineId
         &&!this.latestSnapshot.fightFlight.grounded){this.flightRenderer.noteEjection(event.at);}
       if(event.type==='fightFlightTerminalPrep'&&event.operatorId===this.playerId){
-        if(event.action==='started')this.hud.flashText('HOLD DASH + ULTIMATE · VALKYRIE','',1100);
+        if(event.action==='started')this.hud.flashText(this.touch?'HOLD DASH + ULTIMATE · VALKYRIE':`HOLD ${(this.input.bindings?.dash?.[0]??'KeyE').replace(/^Key/,'')} + ${(flightUltimateKeys(this.input.bindings)[0]??'KeyF').replace(/^Key/,'')} · VALKYRIE`,'',1100);
         else if(event.action==='cancelled')this.hud.flashText('VALKYRIE DIVE CANCELLED','',700);
       }
       if(event.type==='fightFlightTerminalCommitted'){

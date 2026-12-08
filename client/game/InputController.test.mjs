@@ -726,6 +726,29 @@ test('Flight repeater uses LMB (Mouse0) and RMB (Mouse2) attacks with sword',()=
   up('Mouse2');
   assert.deepEqual(calls,[{type:'attack',down:true},{type:'attack',down:false}]);
 });
+test('on Fight-and-Flight F is the Ultimate (E + F holds the Valkyrie Dive): no sword, no repeater; on foot F is Attack again',()=>{
+  const {input,calls,down,up}=setup();
+  input.socket.send=m=>calls.push(m);
+  input.socket.attack=held=>calls.push({type:'attack',down:held});
+  input.mountedFlight=true;
+  down('KeyE');down('KeyF');
+  assert.deepEqual(calls,[{type:'flightDash',down:true},{type:'flightUltimateHold',down:true}],'E then F: Dash and Ultimate held together');
+  assert.equal(calls.some(c=>c.type==='attack'||c.type==='fightFlightFire'),false,'F neither swings the sword nor fires the repeater');
+  up('KeyF');up('KeyE');
+  assert.ok(calls.some(c=>c.type==='flightUltimateHold'&&c.down===false));
+  assert.equal(input.held('attack'),false);
+  // R still holds it there too
+  calls.length=0;down('KeyR');up('KeyR');
+  assert.deepEqual(calls.filter(c=>c.type==='flightUltimateHold').map(c=>c.down),[true,false]);
+  // off the flier F is Attack again, and the seat taken mid-swing lets the swing go
+  input.mountedFlight=false;calls.length=0;
+  down('KeyF');
+  assert.deepEqual(calls,[{type:'attack',down:true}]);
+  input.mountedFlight=true;
+  assert.deepEqual(calls,[{type:'attack',down:true},{type:'attack',down:false}],'a held F does not carry a sword swing into the saddle');
+  up('KeyF');
+  assert.equal(calls.filter(c=>c.type==='attack').length,2);
+});
 test('Flight repeater does not fire while ordinary Spellblade is unmounted and disabled',()=>{
  const {input,calls,down,up}=setup();input.socket.send=m=>calls.push(m);
  input.socket.technique=held=>calls.push({type:'technique',held});

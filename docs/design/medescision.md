@@ -88,14 +88,15 @@ front and never loaded (`loadEnemies: false`). A session restores 70 health over
 2/s). Any damage to the patient pauses it for 1 s. It ends when the session is done or the patient is full, and the
 patient is set down on the left 0.8 s later. Guard flings them instead, along the aim, at 15 m/s with lift.
 
-Admission draws harmful conditions out of the patient (Burn, Chill, conduction) into the reservoir, up to four.
-Sheathed in Steel is sampled, not taken: the patient keeps theirs.
+Admission removes harmful conditions from the patient (Burn, Chill, Shocking Conduct). They are not stored: since the
+December infusions pass Infucision's loads come from the Armory, not from patients.
 
 ### Counterplay
 
 - Dashing away from a plain harpoon rips it out: 10 damage to the target, and the carriage loses its harpoon for 4 s.
 - Holding a heavy machine, or a hard slam, parts the line when tension stays over its strength for half a second.
-- The operator sits high and exposed at the back; the hull has 600 health (Bi-Bye-llista 650, SO-FIST 1400,
+- The operator sits exposed at the back, the seat level with the cradle and never above it (deliberate: the one saving
+  lives is not placed above the patient, and the launcher can turn back over both); the hull has 600 health (Bi-Bye-llista 650, SO-FIST 1400,
   DRAG-OON 2200).
 - Spearer of Bad News slows the carriage to 60% and burns Charge; it cannot intercept what it cannot reach in time.
 
@@ -128,14 +129,22 @@ Interceptions take priority over thrusts on one shared cycle clock, so defending
 
 ### Infucision
 
-Only with the harpoon home and 70 Supply. It prepares the next harpoon with one full treatment session and
-everything in the reservoir. The reservoirs glow with what it carries. When it strikes:
+Up to three infusions are chosen in the Armory (Infucision's information panel), in loading order. Each press of
+Skill loads the next into the harpoon: 25 Supply, 6 s to the next, three at most aboard, counting loads still riding a
+harpoon on its way home (so no Supply is spent on a load the return would drop). Not while the harpoon is out or
+embedded. Every load is delivered together on the next Spellblade struck; a shot into terrain or a machine, or a miss,
+brings them home; a cut rope or destroyed harpoon loses them. Release (Guard) with a loaded harpoon at home toggles the
+rope: off, the shot flies faster and further (55 m/s, 30 m), treats an ally where they stand, and is replaced in 1.75 s.
 
-1. External effects first: a carried Burn bursts on enemies within 2.5 m of the struck target (8 damage each).
-2. An enemy receives the harmful properties: the Burn, Chill or conduction drawn from patients earlier.
-3. An ally receives the session's treatment over 3 s, and any beneficial property (Steel).
+| Element | Enemy | Ally | A further load of it |
+|---|---|---|---|
+| Fire | burst (8 within 3 m) + Fireball Burn | removes Chill; treatment in 1.5 s, not 3 | longer Burn; nothing more on allies |
+| Frost | Frostfire Chill | puts out Burn | longer Chill; nothing more on allies |
+| Gale | shoved away from the carriage (8 m/s + lift) | Tailwind: next jump ×1.2 or Dash ×1.5, then a slow fall to the ground | +50% shove; one more Tailwind use |
+| Steel | strips Sheathed in Steel | refreshes Steel; without it, Steel granted already decaying (10 s) | refreshed: full 5 s longer; granted: decays over 10 s more; nothing more on enemies |
+| Spark | Shocking Conduct (4 s) | Jolt: spell and Dash cooldowns ready (kept for now, user 12-08) | longer Conduct; nothing more on allies |
 
-The payload is finite: each property is spent on delivery and never copied. A miss spends it too.
+Every ally struck also receives the treatment (70 health over 3 s).
 
 ## Provisional values and why
 
@@ -296,7 +305,7 @@ in the real Castleward world, or headless Chrome through the game's input); none
 | Spearer of Bad News | Fire held: 12 thrusts a second spread evenly over a cone round the aim (±26° across, ±16° up and down; a non-repeating pattern, so it stabs all over the area, never one spot), each a real 6 m reach that meets the first thing on it, 2.5 damage, at full driving speed; allies pass through it unharmed; thrusts straight ahead shove it on. Charge drains 6/s while on (about 16 s from full). Attackers inside the area are guarded against (30% of a blow gets through); at the harpoon's point they are parried. Guard held: after 0.25 s, the interception posture caps the engine at 60% (not the speed it has) and picks off incoming projectiles as before. A thrust that meets a projectile strikes it down. DRAG-OON's flames are not projectiles, so the barrage does nothing to them. Every thrust has its own shik; hits knock, interceptions clang | main |
 | Aim and slope | The carriage pitches and rolls with the ground, and the launcher's yaw and pitch limits are in the carriage's tilted frame (as drawn). The turntable converts the operator's world aim into that frame | main |
 | Crosshair mark | While the harpoon is ready, a dark-rimmed ring on the world shows where the shot will land, with a dotted trail of its flight: the same flight the sim flies (launch speed plus the carriage's velocity, gravity, first contact). Green on terrain or a machine, amber on a Spellblade, grey when it would fall short | lab |
-| Infucision | Up to three infusions chosen in the Armory (Fire, Frost, Gale, Steel, Spark), in order. Each press of U loads the next: one every 6 s, 25 Supply each, up to 3 aboard. All go off on the next Spellblade struck; a shot into terrain, a machine, or a miss comes home still loaded (a cut rope or a broken harpoon loses it). The same element twice lasts longer, never harder. Release, with a loaded harpoon home, chooses rope on or off. Loose: 55 m/s, 30 m, delivers and is replaced in 1.75 s. The cradle still takes conditions off patients but no longer loads them | main |
+| Infucision | Up to three infusions chosen in the Armory (Fire, Frost, Gale, Steel, Spark), in order. Each press of U loads the next: one every 6 s, 25 Supply each, up to 3 aboard. All go off on the next Spellblade struck; a shot into terrain, a machine, or a miss comes home still loaded (a cut rope or a broken harpoon loses it). A further load of an element already aboard extends it (a longer Burn, Chill or Conduct; Gale shoves harder or adds a Tailwind use; Steel refreshes longer or decays slower). Loads on a returning harpoon count toward the three. The choices live in Infucision's information panel only. Release, with a loaded harpoon home, chooses rope on or off. Loose: 55 m/s, 30 m, delivers and is replaced in 1.75 s. The cradle still takes conditions off patients but no longer loads them | main |
 | Infusions | Enemy: Fire bursts (8 in 3 m) and burns (a Fireball's burn); Frost chills (a Frostfire's); Gale shoves them away from the carriage; Steel strips their Steel; Spark leaves Shocking Conduct (their next sword blow is stopped and shocks them). Ally: the treatment (70 over 3 s) and Fire: clears a Chill, the treatment over 1.5 s; Frost: puts out a Burn; Gale: Tailwind, the next jump (×1.2 speed) or dash (×1.5) carries further, then a slow fall until they land; Steel: refreshed if they have it, otherwise granted already wearing off over Steel's whole length (10 s); Spark: Jolt, spells and Dash ready again (provisional: the user is still deciding Spark's ally effect) | `medescisionInfusions.mjs`, `tailwind.mjs` |
 
 ### Measured (scripted)
@@ -447,7 +456,8 @@ prototype, not in public matchmaking.
 
 The Armory's text for the three Skills and five built-in abilities is in `client/menu/siegeArmoryView.mjs`
 (`MEDESCISION_MACHINE`, and the `dontTakeItOut` / `spearerOfBadNews` / `infucision` entries). It names what a player
-sees and feels, with no tuning percentages, and says plainly that touch controls are not built and bots never drive it.
+sees and feels, with no tuning percentages. Short lines on the cards; the detail behind the information buttons;
+the infusion choices only inside Infucision's information panel.
 
 ### Done in the December pass
 

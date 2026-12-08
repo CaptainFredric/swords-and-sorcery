@@ -83,7 +83,7 @@ export const MEDESCISION_LENGTH_SCALE = 0.85;
 const shorten = (g, L = MEDESCISION_LENGTH_SCALE) => {
   const z3 = (v) => Object.freeze([v[0], v[1], v[2] * L]);
   return Object.freeze({ ...g, pivot: z3(g.pivot), seat: z3(g.seat), cradle: z3(g.cradle), exit: z3(g.exit), release: z3(g.release),
-    wheelbase: g.wheelbase * L, axleOffset: g.axleOffset * L, axleCentre: g.axleCentre * L, muzzleReach: g.muzzleReach * (1 + L) / 2,
+    wheelbase: g.wheelbase * L, axleOffset: g.axleOffset * L, axleCentre: g.axleCentre * L, muzzleReach: g.muzzleReach, // (the launcher is drawn at its true size: it is not shortened)
     hull: Object.freeze({ bodyLength: g.hull.bodyLength * L, bodyCentre: g.hull.bodyCentre * L, front: g.hull.front * L, rear: g.hull.rear * L, launcher: z3(g.hull.launcher) }) });
 };
 const SUPPLIED_MODELS = Object.freeze({
@@ -97,6 +97,16 @@ const SUPPLIED_MODELS = Object.freeze({
     // the lowest the barbed head may point, by how far round it is turned (degrees, either side): measured in the
     // game by ray-testing the GLB's launcher against its own wheels, rails and both riders (the highest blocked pitch
     // at each yaw, every 2°, plus 1-2°). Below these it would pass through the front wheels or the loading rails.
+    rearPitch: Object.freeze([[74, -20], [78, -17], [84, -12], [96, -8], [104, -9], [110, -11], [116, -16], [120, -20],
+      [127, -19], [130, -15], [131.5, -6], [138, -4], [140, 1]]),
+    hull: Object.freeze({ bodyLength: 4.7, bodyCentre: 0.0, front: 1.52, rear: -1.42, launcher: Object.freeze([0, 1.6, 1.95]) }) }),
+  // 'v3': Gemini's remodel (December 2026), on V2.2's rig: the same locators (seat, cradle, pivot, muzzle and cable
+  // origin, release) to the centimetre, so the same table; the same supplied length (5.11 m), so the same runtime
+  // shortening, once. LAB ONLY until validated: its ballista limbs reach 0.9 m either side of the bore, and turned
+  // past ~84° they pass over the cradle (docs/design/medescision-model-review.md).
+  'v3': Object.freeze({ pivot: Object.freeze([0, 1.49, 1.66]), muzzleReach: 0.66, seat: Object.freeze([0, 1.48, -1.56]),
+    cradle: Object.freeze([0, 1.2, 0.04]), exit: Object.freeze([0, 0, -2.88]), release: Object.freeze([-1.75, 0, 0.08]),
+    wheelbase: 2.94, axleOffset: 1.47, axleCentre: 0.05,
     rearPitch: Object.freeze([[74, -20], [78, -17], [84, -12], [96, -8], [104, -9], [110, -11], [116, -16], [120, -20],
       [127, -19], [130, -15], [131.5, -6], [138, -4], [140, 1]]),
     hull: Object.freeze({ bodyLength: 4.7, bodyCentre: 0.0, front: 1.52, rear: -1.42, launcher: Object.freeze([0, 1.6, 1.95]) }) }),
@@ -848,7 +858,9 @@ function useSkill(room, m, player, nowSec) {
     // back), up to three, one every few seconds; all of them ride the next strike
     const I = MEDESCISION.infucision, loads = m.prepared?.loads ?? [];
     if (h.state === 'launched' || h.state === 'embedded') return 'Wind the harpoon home first.';
-    if (loads.length >= I.maxLoads) return 'The harpoon is fully loaded.';
+    // a harpoon winding home still carries its own loads: they count, so no Supply goes on a load the merge would drop
+    const aboard = loads.length + (h.state === 'retracting' ? (h.payload?.loads?.length ?? 0) : 0);
+    if (aboard >= I.maxLoads) return 'The harpoon is fully loaded.';
     if (nowSec < m.infusionReadyAt) return 'The next infusion is still drawing.';
     if (m.supply < I.supplyCost) return 'Not enough Supply.';
     // (the operator's own Armory choice, as it is now; a bot or a lab carriage keeps the carriage's)
@@ -1049,7 +1061,8 @@ function stepLabTargets(room, m, dt, nowSec) {
 // --- what can be hit: the hull, the launcher, the rope and the harpoon ----------------------------------------------
 // Oriented boxes from the measured GLB: the body under the bed, four wheels and the launcher; the rope along its hanging
 // shape (slack included) and the harpoon's head while it is out. The operator's station is left open on purpose: the
-// operator sits high and exposed, and a blade aimed at them should meet them, not their chair.
+// operator sits exposed (level with the cradle, never above it), and a blade aimed at them should meet them, not
+// their chair.
 const hullParts = (g) => [
   ['body', [0, 0.85, g.hull.bodyCentre], [2.0, 0.8, g.hull.bodyLength]],
   ['wheel', [1.08, 0.58, g.hull.front], [0.3, 1.16, 1.16]], ['wheel', [-1.08, 0.58, g.hull.front], [0.3, 1.16, 1.16]],

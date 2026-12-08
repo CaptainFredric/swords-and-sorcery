@@ -191,6 +191,24 @@ test('Spearer of Bad News: held fire thrusts, wounding what is in reach, and a t
   assert.ok(m.speed > 0.5, 'shoved forward: ' + m.speed.toFixed(2));
 });
 
+test('Infucision: a harpoon winding home still carries its loads; they count toward three, so no Supply goes on a load that would be dropped', () => {
+  const { room, a, m, cmd, run, clock } = lab();
+  cmd('selectSkill', { skill: 'infucision' });
+  m.infusions = ['fire', 'frost', 'gale'];
+  const I = MEDESCISION.infucision;
+  for (let i = 0; i < 3; i++) { m.infusionReadyAt = 0; m.supply = MEDESCISION.bed.supplyMax; assert.deepEqual(cmd('skill'), {}); }
+  // a miss: the harpoon flies its range and winds home with all three aboard
+  m.aim.pitch = 0.6; press(room, a, 'attack', clock.t);
+  for (let i = 0; i < 200 && m.harpoon.state !== 'retracting'; i++) run(0.02);
+  assert.equal(m.harpoon.state, 'retracting');
+  m.infusionReadyAt = 0; const supply = m.supply;
+  assert.match(cmd('skill').rejected ?? '', /fully loaded/, 'three on the way home: nothing more to load');
+  assert.equal(m.supply, supply, 'no Supply spent');
+  for (let i = 0; i < 200 && m.harpoon.state === 'retracting'; i++) run(0.02);
+  assert.deepEqual(m.prepared?.loads, ['fire', 'frost', 'gale'], 'home with all three');
+  void I;
+});
+
 test('Infucision: each press loads the next infusion chosen in the Armory, one every few seconds, for Supply, up to three; they all ride the next strike', () => {
   const { room, a, m, cmd, run, clock } = lab();
   cmd('selectSkill', { skill: 'infucision' });
