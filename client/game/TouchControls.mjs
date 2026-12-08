@@ -18,7 +18,8 @@ import { siegeSkillControlLabel } from '../ui/siegeSkillView.mjs';
 import { SIEGE_SKILLS } from '../../shared/sim/siegeSkills.mjs';
 import { biByeModeButton, biByeSkillIcon, biByeCombatView, biByeSweepCooldownView } from '../ui/biByeControlView.mjs';
 import { practiceOverride } from '../../shared/src/practiceRecast.mjs';
-import { loadTouchLayout, applyLayoutItem, clearLayoutItem, mountedTouchLayout, layoutForMode, clearTouchButtonOverlap } from './touchLayout.mjs';
+import { loadTouchLayout, applyLayoutItem, clearLayoutItem, mountedTouchLayout, layoutForMode, clearTouchButtonOverlap, medescisionTouchLayout } from './touchLayout.mjs';
+import { SIEGE_SKILL_NAMES as MEDESCISION_SKILL_NAMES } from '../../shared/src/siegeLoadout.mjs';
 import { dragOonTouchControlsView } from '../ui/dragOonHudView.mjs';
 import { touchMotionIndicator, TOUCH_MOTION_LABELS } from './touchMotionIndicator.mjs';
 import { VALKYRIE_RITUAL_POINTS,VALKYRIE_RITUAL_PATH,
@@ -88,6 +89,8 @@ const ROLE_CONTROL_VISIBILITY = {
   ballista: new Set(['attack', 'guard', 'jump', 'crouch', 'sprint', 'dash', 'ultimate', 'siegeSkill', 'siegeSweep', 'interact', 'siegeView']),
   ram: new Set(['attack', 'guard', 'jump', 'crouch', 'sprint', 'dash', 'ultimate', 'ramFlick', 'siegeSkill', 'interact', 'siegeView']),
   flight: new Set(['attack', 'guard', 'jump', 'crouch', 'sprint', 'dash', 'ultimate', 'siegeSkill', 'siegeWeapon', 'interact', 'siegeView']),
+  // Medescision: the harpoon, letting go, the Skill, and (Practice) leaving the seat
+  medescision: new Set(['attack', 'guard', 'siegeSkill', 'interact']),
 };
 
 const svg = (icon) => iconSvg(icon);
@@ -340,8 +343,9 @@ export class TouchControls {
   applyLayout(layouts = this.layouts) {
     this.layouts = layouts;
     const mode = this.previewMode ?? (this.dragMounted ? 'dragOon' : this.flightMounted ? 'flight' : this.ramMounted ? 'ram':
-      this.ballistaMounted ? 'ballista' : 'onFoot');
-    const layout = layoutForMode(layouts,mode)??(this.mounted?
+      this.ballistaMounted ? 'ballista' : this.medMounted ? 'medescision' : 'onFoot');
+    const layout = mode === 'medescision' ? medescisionTouchLayout(layouts.onFoot, layouts.handedness)
+      : layoutForMode(layouts,mode)??(this.mounted?
       mountedTouchLayout(layouts.onFoot,layouts.handedness):layouts.onFoot);
     // The motion well is a child of the stick: edited, moved, or mirrored
     // joystick placements carry the feedback with them automatically.
@@ -802,6 +806,8 @@ export class TouchControls {
         Math.hypot((db.x??0)-local.position.x,(db.z??0)-local.position.z)<=5.2);
       const ram=Boolean(local.alive&&local.operatingRamId),flight=Boolean(local.alive&&local.operatingFightFlightId),
         ballista=Boolean(local.alive&&local.operatingBallistaId),
+        med=Boolean(local.alive&&local.operatingMedescisionId),
+        ms=med?[snapshot?.medescision,...(snapshot?.medescisions??[])].find(c=>c?.id===local.operatingMedescisionId)??null:null,
         fb=snapshot?.fightFlight,rb=snapshot?.soFistication,station=rb?soFistOperator(rb):null;
       // The same world-space boarding envelope drives the touch affordance
       // AND authoritative mounting. High Grounds has elevated decks sharing
@@ -813,14 +819,14 @@ export class TouchControls {
       const nearRam=Boolean(local.alive&&rb&&rb.health>0&&!rb.retired&&
         !rb.operatorId&&(!rb.team||rb.team===local.team)&&
         ramMountReach(local,rb,soFistEntry(rb),station));
-      const mounted = Boolean(local.alive && (local.operatingBallistaId||local.operatingRamId||local.operatingFightFlightId||drag));
-      const layoutChanged=this.mounted!==mounted||this.flightMounted!==flight||
+      const mounted = Boolean(local.alive && (local.operatingBallistaId||local.operatingRamId||local.operatingFightFlightId||drag||med));
+      const layoutChanged=this.mounted!==mounted||this.flightMounted!==flight||this.medMounted!==med||
         this.ramMounted!==ram||this.ballistaMounted!==ballista||this.dragMounted!==drag||
         this.dragOpMounted!==dragOp||this.dragPaxMounted!==dragPax;
-      if((this.ramMounted!==undefined&&this.ramMounted!==ram)||this.flightMounted!==flight||
+      if((this.ramMounted!==undefined&&this.ramMounted!==ram)||this.flightMounted!==flight||(this.medMounted!==undefined&&this.medMounted!==med)||
         this.dragMounted!==drag||(drag&&this.dragOpMounted!==dragOp))this.reset();
       if(!local.alive && (this.valkyrieTouchLatched.size > 0 || this.held.size > 0)) this.reset();
-      this.ramMounted=ram;this.ballistaMounted=ballista;
+      this.ramMounted=ram;this.ballistaMounted=ballista;this.medMounted=med;
       this.flightMounted=flight;this.dragMounted=drag;this.dragOpMounted=dragOp;this.dragPaxMounted=dragPax;this.mounted=mounted;
       const reverseAvailable=Boolean(ram&&rb?.reverseChargeAvailable);
       if(this.ramReverseAvailable!==reverseAvailable){
@@ -842,6 +848,7 @@ export class TouchControls {
         this.buttons.ramFlick.setAttribute('aria-label','Finger Flick · one targeted strike · shares piston recovery');
       }
       this.layer.classList.toggle('touch-ballista',ballista);
+      this.layer.classList.toggle('touch-medescision',med);
       this.layer.classList.toggle('touch-flight',flight);
       this.layer.classList.toggle('touch-dragoon',drag);
       this.layer.classList.toggle('touch-dragoon-operator',dragOp);
@@ -867,7 +874,9 @@ export class TouchControls {
         this.#syncDragOonTouch(local, db, serverNow, practice, setMountedRecovery);
       } else {
         this.#clearDragOonState();
-        this.#applyRoleVisibility(flight ? 'flight' : ram ? 'ram' : ballista ? 'ballista' : 'onFoot');
+        this.#applyRoleVisibility(flight ? 'flight' : ram ? 'ram' : ballista ? 'ballista' : med ? 'medescision' : 'onFoot');
+        // (a match's seat is the machine: only Practice lets its operator step down)
+        if (med && this.buttons.interact) this.buttons.interact.hidden = snapshot?.mode !== 'PRACTICE';
         this.stickBase.hidden = false;
         this.dragPaxSpellEligible = false;
         if(ballista&&bl){
@@ -895,6 +904,13 @@ export class TouchControls {
           setMountedRecovery(this.buttons.dash,Math.max(0,(rb.shuntReadyAt??0)-serverNow),5.5);
           setMountedRecovery(this.buttons.siegeSkill,Math.max(0,(rb.skill?.readyAt??0)-serverNow),
             Math.max(1,SIEGE_SKILLS[rb.skill?.id]?.cooldown??24));
+        }else if(med&&ms){
+          // the harpoon's reload (and a launcher put out of action) shade HARPOON like any recovering weapon
+          const h=ms.harpoon??{};
+          const down=ms.launcher?.downFor??0;
+          setMountedRecovery(this.buttons.attack,down||(h.state==='reloading'?(h.reloadIn??0):0),down?8:Math.max(.2,h.reloadTotal??1));
+          setMountedRecovery(this.buttons.siegeSkill,0,1);
+          setMountedRecovery(this.buttons.guard,0,1);
         }else if(flight&&fb){
           // Fire Away / Narrow / Ascension use the same recovering ink as
           // spells, not a separate READY panel. Active Skills have no shade.
@@ -912,7 +928,7 @@ export class TouchControls {
           flightSkillId==='doNotStopMyAscension'?'Do Not Stop My Ascension!':"Fire Away? I'm Right Here.";
         const flightSkillShort=flightSkillId==='narrowToOne'?'NARROW':
           flightSkillId==='doNotStopMyAscension'?'ASCEND':'FIRE AWAY';
-        for(const [action,name] of [['attack',mounted&&!flight?(ram?'ram':combat.primary.icon):'attack'],['dash',flight?'flightDash':'dash'],['crouch',ram?'lower':'crouch'],['guard','guard'],['jump','jump'],['siegeSkill',flight?flightSkillIcon:ram?(rb?.skill?.id==='longArmToTheJaw'?'longArmToTheJaw':rb?.skill?.id==='hellpingHand'?'hellpingHand':'beatToThePunch'):biByeSkillIcon(bl,serverNow)],['siegeBoth','boltBoth'],['siegeSweep','siegeSweep'],['deploy',ballista?modeButton.icon:'deploy'],['siegeWeapon',flight?'repeater':'siegeWeapon'],['interact',mounted?'eject':'interact']]){
+        for(const [action,name] of [['attack',med?(ms?.harpoon?.state==='embedded'?'medWinch':ms?.spearer?.active?'spearerOfBadNews':'medHarpoon'):mounted&&!flight?(ram?'ram':combat.primary.icon):'attack'],['dash',flight?'flightDash':'dash'],['crouch',ram?'lower':'crouch'],['guard',med?'medFling':'guard'],['jump','jump'],['siegeSkill',med?(ms?.skillId??'dontTakeItOut'):flight?flightSkillIcon:ram?(rb?.skill?.id==='longArmToTheJaw'?'longArmToTheJaw':rb?.skill?.id==='hellpingHand'?'hellpingHand':'beatToThePunch'):biByeSkillIcon(bl,serverNow)],['siegeBoth','boltBoth'],['siegeSweep','siegeSweep'],['deploy',ballista?modeButton.icon:'deploy'],['siegeWeapon',flight?'repeater':'siegeWeapon'],['interact',mounted?'eject':'interact']]){
           const button=this.buttons[action];if(button&&button.dataset.icon!==name){
             button.querySelector('svg').innerHTML=ICONS[name];button.dataset.icon=name;
           }
@@ -1010,6 +1026,17 @@ export class TouchControls {
               uBtn.setAttribute('aria-label', `Committing Valkyrie Dive: ${remaining}s remaining`);
             }
           }
+        } else if (med) {
+          // Medescision: what each button does now, in the HUD's words
+          const h=ms?.harpoon??{}, spearer=Boolean(ms?.spearer?.active);
+          const fire=spearer?'BARRAGE':h.state==='embedded'?'WIND IN':'HARPOON';
+          const letGo=spearer?'INTERCEPT':h.state==='embedded'?'LET GO':ms?.patient?'THROW':'LET GO';
+          const set=(button,text,label)=>{const span=button?.querySelector('span');if(span&&span.textContent!==text)span.textContent=text;button?.setAttribute('aria-label',label);};
+          set(this.buttons.attack,fire,spearer?'Hold for the Spearer barrage':h.state==='embedded'?'Hold to wind in':'Fire the harpoon · hold to wind in');
+          set(this.buttons.guard,letGo,spearer?'Hold for the interception posture':ms?.patient&&h.state!=='embedded'?'Throw the patient out along the aim':'Let go of the harpoon');
+          set(this.buttons.siegeSkill,'SKILL',MEDESCISION_SKILL_NAMES[ms?.skillId]??'Skill');
+          set(this.buttons.interact,'LEAVE','Leave the carriage');
+          this.#clearDragOonFlightStates();
         } else if (ram) {
           const atkLabel = this.buttons.attack?.querySelector('span');
           if(atkLabel)atkLabel.textContent='PISTON';
@@ -1177,6 +1204,7 @@ export class TouchControls {
     this.#clearDragOonFlightStates();
     this.ramMounted = false;
     this.ballistaMounted = false;
+    this.medMounted = false;
     this.flightMounted = false;
     this.dragMounted = false;
     this.dragOpMounted = false;

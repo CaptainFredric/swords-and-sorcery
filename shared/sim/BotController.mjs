@@ -1065,7 +1065,7 @@ export function stepBotControllers(
     // Machine AI owns mounted pilots and their ordinary foot navigation
     // back to an intact, unoccupied machine. Regular foot combat resumes
     // when their assigned machine is destroyed or unavailable.
-    if ((actor.operatingBallistaId || actor.operatingRamId || actor.operatingFightFlightId) ||
+    if ((actor.operatingBallistaId || actor.operatingRamId || actor.operatingFightFlightId || actor.operatingMedescisionId) ||
         (actor.practiceSiegeOperator && actor.siegeAi?.phase === 'remount') ||
         actor.practiceSiegeOperator?.machine === 'valkyrie') continue;
     const skill = botSkill(actor);

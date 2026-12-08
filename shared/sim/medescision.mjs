@@ -8,7 +8,7 @@
 // draws what the room says. The carriage is a body (medescisionBody.mjs) and the harpoon's line a rope
 // (medescisionRope.mjs); damage and death go through the deps the room passes in, so its sources obey the same rules
 // as every other.
-import { surfaceHeightAt, segmentAabbHit } from '../src/collision.mjs';
+import { surfaceHeightAt, segmentAabbHit, resolvePlayerWorld } from '../src/collision.mjs';
 import { orientedBoxHit } from '../src/orientedBox.mjs';
 import { strongerChill } from '../src/spells.mjs';
 import { callSteel, steelMitigate, steelTakes } from '../src/steel.mjs';
@@ -285,8 +285,12 @@ export function holdMedescisionRider(room, player, input, nowSec) {
   if (!m) { player.operatingMedescisionId = null; player.medescisionPatientOf = null; return false; }
   if (player.operatingMedescisionId === m.id && m.operatorId === player.id) {
     if (!player.alive) { m.operatorId = null; player.operatingMedescisionId = null; return false; }
-    m.controls = { forward: input?.forward ?? 0, right: input?.right ?? 0, yaw: input?.yaw ?? player.yaw,
-      pitch: input?.pitch ?? player.pitch, fireHeld: Boolean(input?.attack), guardHeld: Boolean(input?.guard) };
+    // the launcher points at what is under the crosshair (siegeTarget, from the client's camera ray), so the harpoon
+    // goes where the player is looking rather than parallel to it from a metre and a half away; without one (bots,
+    // or a target too close to the launcher to steer by) it follows the look itself
+    const aimed = input?.siegeTarget ? medescisionAimAt(m, input.siegeTarget) : null;
+    m.controls = { forward: input?.forward ?? 0, right: input?.right ?? 0, yaw: aimed?.yaw ?? input?.yaw ?? player.yaw,
+      pitch: aimed?.pitch ?? input?.pitch ?? player.pitch, fireHeld: Boolean(input?.attack), guardHeld: Boolean(input?.guard) };
     // the lab's autopilot drives for a few seconds (scripted scenarios, hands-free inspection); aim stays the operator's
     if (m.autopilot && nowSec < m.autopilot.until) { m.controls.forward = m.autopilot.forward; m.controls.right = m.autopilot.right; }
     seatOperator(m, player);
@@ -306,6 +310,14 @@ export function holdMedescisionRider(room, player, input, nowSec) {
     return true;
   }
   return false;
+}
+/** The launcher's yaw and pitch (world) to put the harpoon on a point: from its pivot, allowing for the head's drop
+ *  over the flight. Null when the point is too close to the launcher to steer by (it would swing wildly). */
+export function medescisionAimAt(m, point) {
+  const o = medescisionPoint(m, geomOf(m).pivot), dx = point.x - o.x, dz = point.z - o.z, d = Math.hypot(dx, dz);
+  if (!(d > 3)) return null;
+  const t = d / MEDESCISION.launchSpeed, drop = 0.5 * MEDESCISION.drop * t * t;
+  return { yaw: Math.atan2(-dx, -dz), pitch: Math.atan2(point.y - o.y + drop, d) };
 }
 function seatOperator(m, player) {
   const seat = medescisionPoint(m, geomOf(m).seat);
@@ -987,8 +999,7 @@ function stepInfusions(room, dt, nowSec) {
 export function spawnMedescisionTarget(room, m, { affiliation = 'ally', motion = 'still', health = 45, at = null } = {}, nowSec = 0) {
   const n = (room.medescisionTargetSerial = (room.medescisionTargetSerial ?? 0) + 1);
   const actor = room.addServerActor({ id: `medescision-target-${room.code}-${n}`, name: affiliation === 'ally' ? 'Wounded Ally' : 'Enemy Spellblade', actorKind: 'dummy' }, nowSec);
-  const f = forwardOf(m.heading), r = rightOf(m.heading);
-  const spot = at ?? { x: m.x + f.x * 12 + r.x * (n % 3 - 1) * 4, z: m.z + f.z * 12 + r.z * (n % 3 - 1) * 4 };
+  const spot = at ?? labTargetSpot(room, m, n);
   actor.position = { x: spot.x, y: surfaceHeightAt(spot.x, spot.z, m.y + 3, room.world) ?? m.y, z: spot.z };
   actor.velocity = { x: 0, y: motion === 'airborne' ? 11 : 0, z: 0 }; actor.grounded = motion !== 'airborne';
   actor.health = Math.min(maxHp(actor), health);
@@ -997,6 +1008,23 @@ export function spawnMedescisionTarget(room, m, { affiliation = 'ally', motion =
   actor.medescisionLab = { affiliation, motion, centre: { ...spot }, phase: 0 };
   push(room, m, 'labTarget', nowSec, { targetId: actor.id, affiliation, motion });
   return actor;
+}
+// Where a lab target goes when no exact spot is given: about 12 m ahead (the first of three to the left, centre, right),
+// but only on open, level ground the harpoon can see from the launcher: not behind the market stall, not in the
+// gatehouse masonry (a target there fell out of the world). Tries nearer and wider spots before giving up on looking.
+function labTargetSpot(room, m, n) {
+  const f = forwardOf(m.heading), r = rightOf(m.heading), muzzle = medescisionMuzzle(m), solids = room.world?.solids ?? [];
+  const preferred = (n % 3) - 1;
+  for (const ahead of [12, 10, 14, 8, 16]) for (const side of [preferred * 4, preferred * 2, 0, -preferred * 4, 6, -6]) {
+    const x = m.x + f.x * ahead + r.x * side, z = m.z + f.z * ahead + r.z * side;
+    const y = surfaceHeightAt(x, z, m.y + 3, room.world);
+    if (y === null || Math.abs(y - m.y) > 1.2) continue;
+    const res = resolvePlayerWorld({ x, y: y + 0.1, z }, 0.7, solids, 1.8);
+    if (Math.hypot(res.x - x, res.z - z) > 1e-3) continue;
+    if (solids.some((s) => segmentAabbHit([muzzle.x, muzzle.y, muzzle.z], [x, y + 1, z], s))) continue;
+    return { x, z };
+  }
+  return { x: m.x + f.x * 12 + r.x * preferred * 4, z: m.z + f.z * 12 + r.z * preferred * 4 };
 }
 function stepLabTargets(room, m, dt, nowSec) {
   for (const p of room.players.values()) {

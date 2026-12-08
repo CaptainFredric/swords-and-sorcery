@@ -82,7 +82,8 @@ test('the challenge card names the duel, the melee and the arena', async () => {
   assert.deepEqual(duel, { kicker: 'THE TRIAL AWAITS', you: 'Aldric', foe: 'VS. YOUR RIVAL', copy: 'Castleward · first to 10' });
   const melee = challengeCopy({ mode: 'FFA', localId: 'me', players: [{ id: 'me', name: 'A' }, { id: 'b', name: 'B' }, { id: 'c', name: 'C' }] });
   assert.equal(melee.kicker, 'THE MELEE BEGINS');
-  assert.equal(melee.foe, '2 RIVALS');
+  assert.equal(melee.foe, 'VS. EVERYONE');
+  assert.equal(melee.foeName, '(B & C)');
   assert.equal(countdownSeconds(12.2, 10), 3);
   assert.equal(countdownSeconds(10.01, 10.5), 1);
   assert.equal(countdownSeconds(undefined, 1), null);

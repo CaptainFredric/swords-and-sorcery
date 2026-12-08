@@ -348,7 +348,7 @@ Consent forms are being drafted.`,
   ],
   controls: {
     desktop: '[W/A/S/D] Drive & steer · [Mouse] Aim · [Left Click / F] Harpoon (hold: Wind In) · [Right Click / G] Let go / Discharge · [U] Skill · [T] Leave the seat (Practice) · Allies: [T] Climb into the cradle · [Space] Leave it',
-    touch: 'Not built yet. Medescision is keyboard and mouse only for now.',
+    touch: 'Left Stick: Drive · Drag: Aim · HARPOON: Fire, hold to wind in · LET GO: Release, or throw the patient · SKILL: Skill · LEAVE: Dismount (Practice)',
   },
 });
 

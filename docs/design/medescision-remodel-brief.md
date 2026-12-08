@@ -11,6 +11,7 @@ Attached screenshots (in the real game, Castleward, game lighting):
 4. `4-v2.2-launcher-and-bed.jpg`
 5. `5-v2.2-above.jpg`
 6. `6-play-distance-v2.1.jpg`: how big it is in play (V2.1; V2.2 reads the same)
+7. `7-v2.2-driving-view.jpg`: what the player sees while driving; the plank seat back blocks the middle of the screen
 
 ## What Medescision is
 
@@ -90,7 +91,10 @@ match the world's low-poly style. No fine rails or wires that alias at a distanc
 
 **The operator station.**
 
-- A raised driver's bench with a short back and a footboard, not a tall plank.
+- A raised driver's bench with a footboard and an **open cage back**: a few iron or wooden bars in a frame, gaps wide
+  enough to see through. No solid plank back. The game's camera sits behind and above the seat (screenshot 7): today
+  the seat back is a big wooden block in the middle of the player's screen and hides the operator. From that camera
+  the player must see their knight's back through the bars, and the launcher beyond.
 - Replace the steering wheel with a tiller or two steering levers. Keep the node names; change only the shape.
 - Hide or restyle the engine and flywheels as a wound-spring drive housing under the bed, keeping their node names.
 - No exhaust.

@@ -19,7 +19,8 @@ import { surfaceHeightAt, segmentAabbHit } from '../src/collision.mjs';
 import { GAME_MODES } from '../src/modes.mjs';
 import { DRAG_OON_ID, DRAG_OON_TUNING } from '../src/dragOonConfig.mjs';
 import { createDragOon } from './dragOon.mjs';
-import { MEDESCISION_ID, createMedescision, mountMedescision } from './medescision.mjs';
+import { MEDESCISION_ID, createMedescision, mountMedescision, machineTargets } from './medescision.mjs';
+import { pilotMedescision } from './medescisionPilot.mjs';
 import { triggerDesolationSpray, requestFiresTheLimit, requestSteamTheTeam } from './dragOonAbilities.mjs';
 import { requestDragOonSkill } from './dragOonSkills.mjs';
 import { normalizeSiegeLoadout, selectedSiegeSkill } from '../src/siegeLoadout.mjs';
@@ -314,6 +315,8 @@ export function provisionSiegeBladesFleet(room, nowSec) {
     SIEGE_MACHINE_CLASSES.RAM,
     SIEGE_MACHINE_CLASSES.BALLISTA,
     SIEGE_MACHINE_CLASSES.FLIGHT,
+    // with the prototypes on (bots and private rooms), bots take a Medescision in their turn as well
+    ...(state.experimentalDragOon ? [MEDESCISION_ID] : []),
   ];
 
   for (const player of room.players.values()) {
@@ -346,8 +349,6 @@ export function provisionSiegeBladesFleet(room, nowSec) {
     // Bots without a forced preference rotate their machinery across rounds,
     // rather than always picking the same class from one spawn index.
     if (!chosenClass) chosenClass = machineTypes[(spawnIndex + state.roundNumber - 1) % machineTypes.length];
-    // Medescision has no bot driver yet: a bot never takes one
-    if (chosenClass === MEDESCISION_ID && player.actorKind !== 'human') chosenClass = machineTypes[(spawnIndex + state.roundNumber - 1) % machineTypes.length];
 
     // Bots select real Armory skills. A Sharp Turn remains an innate ballista
     // attack, independent of the selected Skill.
@@ -361,6 +362,8 @@ export function provisionSiegeBladesFleet(room, nowSec) {
         ? (state.botDifficulty === 'champion' ? 'longArmToTheJaw' : 'beatToThePunch')
         : chosenClass === DRAG_OON_ID
         ? (state.botDifficulty === 'champion' ? 'brimmingWithPotential' : 'razeThePasture')
+        // (machine against machine, the barrage is the carriage's weapon: the harpoon closes, the Spearer works)
+        : chosenClass === MEDESCISION_ID ? 'spearerOfBadNews'
         : (state.botDifficulty === 'champion' ? 'narrowToOne' : 'fireAwayRightHere');
       player.siegeLoadout = normalizeSiegeLoadout({ ...player.siegeLoadout, [skillSlot]: botSkill });
     }
@@ -368,7 +371,7 @@ export function provisionSiegeBladesFleet(room, nowSec) {
     const machineId = `sb-${player.id}-r${state.roundNumber}`;
     let machine = null;
 
-    if (chosenClass === MEDESCISION_ID && state.experimentalDragOon && player.actorKind === 'human') {
+    if (chosenClass === MEDESCISION_ID && state.experimentalDragOon) {
       const carriage = createMedescision({ id: `medescision-${machineId}`, team, x: spawnPoint.x, y: spawnPoint.y, z: spawnPoint.z,
         heading: spawnPoint.yaw, skill: selectedSiegeSkill(player, 'medescision'), model: 'v2.2' }, nowSec);
       room.medescisions.set(carriage.id, carriage);
@@ -662,6 +665,14 @@ function stepSiegeBladesBots(room, nowSec) {
       target = chooseBotTarget(room, bot, m, kind, enemies, ai, state);
     }
 
+    if (kind === 'medescision') {
+      // the shared pilot (medescisionPilot.mjs): enemies on foot, enemy machines, and allies on foot to rescue
+      const foes = enemies.filter(p => !room.getMachineForPlayer(p.id));
+      const allies = [...room.players.values()].filter(p => p.alive && p.id !== bot.id && areAllies(room, bot.id, p.id) && !room.getMachineForPlayer(p.id));
+      const foeMachines = machineTargets(room, m).filter(t => t.machine.operatorId && enemies.some(e => e.id === t.machine.operatorId));
+      pilotMedescision(room, bot, m, nowSec, { tuning, foes, allies, foeMachines });
+      continue;
+    }
     if (bot.spell === 'steel') {
       considerOperatorSteel(room, bot, m, kind, target, nowSec);
     }

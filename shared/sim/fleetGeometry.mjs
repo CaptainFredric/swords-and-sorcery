@@ -56,6 +56,11 @@ export function getFleetSolids(room, excludeMachineId = null) {
       solids.push(...dragOonSolids(m));
     }
   }
+  // the carriages too: a machine driving into a Medescision stops against its hull, as it would against another machine
+  for (const m of medescisionsOf(room)) {
+    if (m.id === excludeMachineId || m.mode === 'DESTROYED' || !(m.health > 0)) continue;
+    for (const v of medescisionHitVolumes(m, null)) solids.push({ ...v, kind: 'siege-chassis' });
+  }
   return solids;
 }
 

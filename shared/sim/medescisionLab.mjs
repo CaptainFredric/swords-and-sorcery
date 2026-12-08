@@ -113,20 +113,23 @@ export function medescisionCommand(room, player, message, nowSec, deps = {}) {
 }
 
 // Somewhere ahead of the player, on level ground, where neither axle's footprint touches a solid (the well, a wall).
-function clearSpot(room, player) {
+// ranges: how far ahead to try; face: a point the carriage should face (else the player's heading).
+export function medescisionClearSpot(room, player, { ranges = [6, 8, 10, 5, 12], face = null } = {}) {
   const yaw = player.yaw ?? 0, solids = room.world.solids ?? [];
-  for (const range of [6, 8, 10, 5, 12]) for (const turn of [0, 0.5, -0.5, 1, -1, Math.PI]) {
+  for (const range of ranges) for (const turn of [0, 0.5, -0.5, 1, -1, Math.PI]) {
     const a = yaw + turn, x = player.position.x - Math.sin(a) * range, z = player.position.z - Math.cos(a) * range;
+    const heading = face ? Math.atan2(-(face.x - x), -(face.z - z)) : yaw;
     const y = surfaceHeightAt(x, z, player.position.y + 2, room.world);
     if (y === null || Math.abs(y - player.position.y) > 1) continue;
     const clear = [MEDESCISION.axleOffset, -MEDESCISION.axleOffset].every((o) => {
-      const at = { x: x - Math.sin(yaw) * o, y: y + 0.2, z: z - Math.cos(yaw) * o }, r = resolvePlayerWorld(at, MEDESCISION.chassisRadius + 0.2, solids, 1.6);
+      const at = { x: x - Math.sin(heading) * o, y: y + 0.2, z: z - Math.cos(heading) * o }, r = resolvePlayerWorld(at, MEDESCISION.chassisRadius + 0.2, solids, 1.6);
       return Math.hypot(r.x - at.x, r.z - at.z) < 1e-3 && surfaceHeightAt(at.x, at.z, y + 1, room.world) !== null;
     });
-    if (clear) return { x, y, z, heading: yaw };
+    if (clear) return { x, y, z, heading };
   }
   return null;
 }
+const clearSpot = (room, player) => medescisionClearSpot(room, player);
 
 function clearRiders(room, m, nowSec) {
   if (m.operatorId) dismountMedescision(room, m, room.players.get(m.operatorId), nowSec);

@@ -16,10 +16,12 @@ export const ROPE = Object.freeze({
   // (a machine on the ground is held by its traction and dragged by a hard pull, below; a Spellblade gives way by 1.5)
   groundTraction: Object.freeze({ player: 1.5, flight: Infinity, medescision: Infinity, ballista: Infinity, ram: Infinity, dragoon: Infinity }),
   inertiaPerMass: Object.freeze({ flight: 1.2, medescision: 3.2, ballista: 2, ram: 3, dragoon: 4 }), // m² (yaw inertia = mass × this)
-  // a machine on the ground, held by its traction, still creeps toward a hard pull: at tension ÷ (mass × this) m/s
-  // (Fight-and-Flight about 5.4 m/s under the winch's full pull, Bi-Bye 2.4, SO-FIST 1.2, DRAG-OON 0.55), where there
-  // is room for it: the lighter the machine, the more it is the one drawn in
-  groundDrag: 12, footprint: Object.freeze({ flight: 1.3, medescision: 1.15, ballista: 1.4, ram: 2.0, dragoon: 2.3 }),
+  // a machine on the ground grips it: it holds against a pull up to mass × groundGrip (Fight-and-Flight 60, Bi-Bye 135,
+  // SO-FIST 270, DRAG-OON 600: the winch's 260 cannot shift a SO-FIST at all), and past that creeps toward the pull at
+  // (pull − grip) ÷ (mass × groundDrag) m/s, where there is room for it. The pull it feels is the rope's tension
+  // smoothed over groundLoadSec, so the jolt of a rope snapping taut is a jolt, not a haul: a carriage driving away
+  // shifts a SO-FIST a hand's width, a Fight-and-Flight comes to it
+  groundGrip: 15, groundLoadSec: 0.4, groundDrag: 12, footprint: Object.freeze({ flight: 1.3, medescision: 1.15, ballista: 1.4, ram: 2.0, dragoon: 2.3 }),
   baumgarte: 0.25, breakForce: 420, breakHoldSec: 0.12, // force: mass·m/s² (the carriage's weight is 90)
   winchForce: 260, // the most the winch pulls with while shortening (it stalls rather than tear the carriage apart)
   winchPower: 900, // and its power: the faster the carriage already closes along the rope, the less it can add (F = P / v)
@@ -84,7 +86,9 @@ export function bodyOf(room, a, findMachine, world = room.world) {
     // held by its traction it does not give way like a free body; but a hard pull drags it a little toward the pull,
     // without momentum (friction takes that), turning it by where it is pulled, and only into room it fits
     drag: airborne || invMass > 0 ? null : (dir, tension, h) => {
-      const rate = tension / (mass * ROPE.groundDrag), dx = dir.x * rate * h, dz = dir.z * rate * h;
+      mc.tetherLoad = (mc.tetherLoad ?? 0) + (tension - (mc.tetherLoad ?? 0)) * (1 - Math.exp(-h / ROPE.groundLoadSec));
+      const over = mc.tetherLoad - mass * ROPE.groundGrip;
+      const rate = over / (mass * ROPE.groundDrag), dx = dir.x * rate * h, dz = dir.z * rate * h;
       if (!(rate > 0)) return;
       const to = { x: mc.x + dx, z: mc.z + dz };
       const ground = surfaceHeightAt(to.x, to.z, (mc.y ?? 0) + 0.4, world);
@@ -95,7 +99,7 @@ export function bodyOf(room, a, findMachine, world = room.world) {
       mc.x = to.x; mc.z = to.z; mc.y = ground;
       if (mc.position) mc.position = { x: mc.x, y: mc.y, z: mc.z };
       const rx = point.x - mc.x, rz = point.z - mc.z;
-      mc.tetherSpin = clamp((mc.tetherSpin ?? 0) + (rz * dir.x - rx * dir.z) * tension / (inertia * ROPE.groundDrag) * h, -ROPE.maxSpin * 0.25, ROPE.maxSpin * 0.25);
+      mc.tetherSpin = clamp((mc.tetherSpin ?? 0) + (rz * dir.x - rx * dir.z) * over / (inertia * ROPE.groundDrag) * h, -ROPE.maxSpin * 0.25, ROPE.maxSpin * 0.25);
       mc.tetherDragged = (mc.tetherDragged ?? 0) + Math.hypot(dx, dz);
     },
     velocity: () => mc.velocity ? { x: mc.velocity.x ?? 0, y: mc.velocity.y ?? 0, z: mc.velocity.z ?? 0 } : { x: 0, y: 0, z: 0 },
@@ -114,6 +118,8 @@ export function bodyOf(room, a, findMachine, world = room.world) {
 /** Turns machines by what ropes set spinning, fading it (called once a tick for every machine a rope reached). */
 export function spinMachines(machines, dt) {
   for (const mc of machines) {
+    // (the load a grounded machine feels fades once the rope goes slack)
+    if (mc?.tetherLoad) { mc.tetherLoad *= Math.exp(-dt / ROPE.groundLoadSec); if (mc.tetherLoad < 1) mc.tetherLoad = 0; }
     if (!mc?.tetherSpin) continue;
     if (mc.heading !== undefined) mc.heading += mc.tetherSpin * dt;
     else if (mc.yaw !== undefined) mc.yaw += mc.tetherSpin * dt;

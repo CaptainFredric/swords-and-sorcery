@@ -40,7 +40,7 @@ test('the copy names what a player sees and feels: no tuning percentages, and it
   const entry = medescisionArmoryEntry({});
   const text = JSON.stringify(entry);
   assert.doesNotMatch(text, /\d+\s*%/, 'tuning stays internal');
-  assert.match(entry.controls.touch, /Not built yet/);
+  assert.match(entry.controls.touch, /HARPOON: Fire, hold to wind in/);
   assert.match(entry.facts, /bots never drive it/);
   // the mechanics it names are the ones the sim has
   assert.match(entry.skills.find((s) => s.id === 'spearerOfBadNews').line, /Hold Guard/);

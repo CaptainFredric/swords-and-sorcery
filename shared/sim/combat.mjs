@@ -81,7 +81,7 @@ import { stepBiByeLlista, stepBiByeProjectiles, dismountBiByeLlista, damageBiBye
 import { WORLD_IDS, getWorld } from '../worlds/registry.mjs';
 import { bastionBreachForObjective } from '../worlds/bastionBreach.mjs';
 // Medescision (experimental, Practice lab only): its riders and its step; it exists only while room.medescision is set
-import { holdMedescisionRider, stepMedescision, medescisionShield, medescisionById, hasMedescision } from './medescision.mjs';
+import { holdMedescisionRider, stepMedescision, medescisionShield, medescisionById, hasMedescision, damageMedescision } from './medescision.mjs';
 import { stepMedescisionLab } from './medescisionLab.mjs';
 
 const SWORD_ARC_COS = Math.cos((110 * Math.PI / 180) / 2);
@@ -1635,6 +1635,12 @@ export function applyDamage(room, attackerId, victimId, amount, source, nowSec, 
     const shield = medescisionShield(room, attackerId, nowSec, victimCarriage);
     if (shield === 'parry') { const a = room.players.get(attackerId); if (a) { a.attackSweep = null; staggerBy(room, a, STAGGER.gain.parried, nowSec, victimId); } room.events.push({ type: 'medescision', kind: 'parried', machineId: victimCarriage.id, attackerId, at: nowSec }); return false; }
     if (shield === 'block') amount *= 0.3;
+    // a machine's blow (a SO-FIST's fist, a bolt, a repeater) that reaches the operator meets the carriage's frame
+    // round the seat first: the hull takes most of it, the knight the jolt. (Blades and spells still reach them.)
+    if (amount > 0 && room.getMachineForPlayer?.(attackerId)) {
+      damageMedescision(room, victimCarriage, amount * 0.85, attackerId, source, nowSec, { componentId: 'body' });
+      amount *= 0.15; rawDamage *= 0.15;
+    }
   }
   // Internal machine hazards must never award allied/self PvP kills to the pilot.
   const creditAttackerId = internalHazard && attackerId && (attackerId === victimId || areAllies(room, attackerId, victimId))

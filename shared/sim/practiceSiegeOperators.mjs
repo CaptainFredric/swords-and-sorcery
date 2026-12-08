@@ -19,6 +19,7 @@ import {wayToward} from './botNav.mjs';
 import {beginAttack,endAttack,tryCastSpell} from './combat.mjs';
 import {machineSteelParts} from './siegeSteel.mjs';
 import {SIEGE_LOADOUT_DEFAULT,SIEGE_SKILL_OPTIONS,normalizeSiegeLoadout} from '../src/siegeLoadout.mjs';
+import {MAL_PRACTICE,spawnMalPractice,removeMalPractice,stepMalPractice} from './practiceMedescisionOperator.mjs';
 
 export const SIEGE_OPERATORS=Object.freeze({
   'bi-bye-llista':Object.freeze({name:'Ballistefan',field:'biByeLlista'}),
@@ -32,7 +33,10 @@ export const SIEGE_DIFFICULTIES=Object.freeze({
   formidable:Object.freeze({reaction:.10,lead:1,preferred:21,skill:'spellblade',error:0}),
 });
 // A Sharp Turn belongs to every ballista, independent of equipped Skills.
-const SLOT=Object.freeze({'bi-bye-llista':'biBye','so-fist-ication':'soFist','fight-and-flight':'fightFlight','valkyrie':'fightFlight'});
+const SLOT=Object.freeze({'bi-bye-llista':'biBye','so-fist-ication':'soFist','fight-and-flight':'fightFlight','valkyrie':'fightFlight','medescision':'medescision'});
+// Medescision (experimental) is piloted by Dr. Mal Practice on a carriage of his own (practiceMedescisionOperator.mjs):
+// not a room field like the others, so it is kept out of SIEGE_OPERATORS and handled first in each entry point.
+export const PRACTICE_MAL={machine:MAL_PRACTICE.machine,name:MAL_PRACTICE.name};
 const isFlight=machine=>SLOT[machine]==='fightFlight';
 export const PRACTICE_SIEGE_SKILL_CHOICES=Object.freeze(Object.fromEntries(
   Object.entries(SLOT).map(([machine,slot])=>[machine,Object.freeze([
@@ -177,6 +181,7 @@ export function spawnPracticeSiegeOperator(room,requester,machine,difficulty='sk
   if(room?.mode!=='PRACTICE'||room.state!=='PLAYING'||!requester?.alive||
     requester.actorKind!=='human'||room.players.get(requester.id)!==requester)
     return {rejected:'Only a living Practice player can summon hostile operators.'};
+  if(machine===MAL_PRACTICE.machine&&tuning&&equipped)return spawnMalPractice(room,requester,{difficulty,tuning,skill:equipped,now});
   if(!def||!tuning)return {rejected:'Choose a siege opponent and difficulty.'};
   if(machine==='valkyrie'&&room.localTutorial)return {rejected:'The Valkyrie drill is available in the Practice Yard.'};
   if(!equipped)return {rejected:'Choose a valid Skill for the selected siege machine.'};
@@ -252,6 +257,7 @@ export function removePracticeSiegeOperator(room,requester,machine='all',now=0){
     (machine==='all'||p.practiceSiegeOperator.machine===machine));
   if(!bots.length)return {rejected:'No matching hostile siege operator exists.'};
   for(const actor of bots){
+    if(actor.practiceSiegeOperator.machine===MAL_PRACTICE.machine){removeMalPractice(room,actor,now);continue;}
     const def=SIEGE_OPERATORS[actor.practiceSiegeOperator.machine],current=room[def.field];
     const dedicated=actor.practiceSiegeOperator.machine==='valkyrie';
     const m=dedicated&&current?.id!==actor.practiceSiegeOperator.machineId?null:current;
@@ -683,6 +689,7 @@ export function stepPracticeSiegeOperators(room,now,world=room.world){
     if(!a.practiceSiegeOperator||room.inspectionFrozenActors?.has(a.id))continue;
     const {machine,difficulty}=a.practiceSiegeOperator,def=SIEGE_OPERATORS[machine];
     if(machine==='valkyrie'){if(!room.localTutorial)stepCrashmond(room,a,now);continue;}
+    if(machine===MAL_PRACTICE.machine){stepMalPractice(room,a,SIEGE_DIFFICULTIES[difficulty]??SIEGE_DIFFICULTIES.skilled,now);continue;}
     if(!a.alive)continue;
     const m=room[def.field],ai=a.siegeAi;
     if(!ai)continue;

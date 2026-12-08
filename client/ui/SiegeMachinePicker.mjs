@@ -29,7 +29,7 @@ export const SIEGE_MACHINE_PORTRAITS = Object.freeze({
   'so-fist-ication':'/client/assets/props/siege-portraits/so-fist-ication.svg',
   'bi-bye-llista':'/client/assets/props/siege-portraits/bi-bye-llista.svg',
   'fight-and-flight':'/client/assets/props/siege-portraits/fight-and-flight.svg',
-  'drag-oon':'/client/assets/props/siege-portraits/so-fist-ication.svg',
+  'drag-oon':'/client/assets/props/siege-portraits/drag-oon.svg',
   'medescision':'/client/assets/props/siege-portraits/medescision.svg',
 });
 let portraitsPreloaded=false;
@@ -66,7 +66,7 @@ export function siegePickerMarkup({experimentalDragOon=false}={}){
         </div>
         <div class="sb-draft-clock" role="timer" aria-label="Deploying in"><b data-sb-draft-seconds>6</b><small>DEPLOY</small></div>
       </header>
-      <div class="sb-draft-choices" role="radiogroup" aria-label="Siege machine">${cards.map((machine,index)=>`<button type="button" class="sb-draft-card" role="radio" data-siege-pick="${machine.id}" aria-checked="false" tabindex="${index===0?0:-1}">
+      <div class="sb-draft-choices" role="radiogroup" aria-label="Siege machine" data-count="${cards.length}">${cards.map((machine,index)=>`<button type="button" class="sb-draft-card" role="radio" data-siege-pick="${machine.id}" aria-checked="false" tabindex="${index===0?0:-1}">
         <span class="sb-draft-art"><img src="${appUrl(SIEGE_MACHINE_PORTRAITS[machine.id])}" alt="${machine.name}, ${machine.role.toLowerCase()}" decoding="async" draggable="false"></span>
         <span class="sb-draft-text">
           <strong>${machine.name}</strong>

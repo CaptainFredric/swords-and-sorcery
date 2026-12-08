@@ -4023,6 +4023,16 @@ export class GameRuntime {
       this.input.siegeTarget = siegeTarget;
       return { ...wanted, siegeTarget, mounted: true };
     }
+    if (this.localAuth?.operatingMedescisionId) {
+      // Medescision's chase camera sits behind and above the carriage and looks past the launcher: what is under the
+      // crosshair is found along the camera's own ray, and the server points the launcher at it (medescisionAimAt)
+      const origin = this.camera.position, dir = this.camera.getWorldDirection(new THREE.Vector3());
+      const forward = [dir.x, dir.y, dir.z], groundAt = (x, z, y) => surfaceHeightAt(x, z, y, this.activeWorld);
+      const distance = reticleDistance([origin.x, origin.y, origin.z], forward, { reach: this.#reach, groundAt, bodies: this.remotePlayers.bodies() }, { aimReach: 34, bodyRadius: 0.45 });
+      const siegeTarget = { x: origin.x + forward[0] * distance, y: origin.y + forward[1] * distance, z: origin.z + forward[2] * distance };
+      this.input.siegeTarget = siegeTarget;
+      return { ...wanted, siegeTarget, mounted: true };
+    }
     const b=this.latestSnapshot?.bibyeBallista;
     if(this.localAuth?.operatingRamId)return {...wanted,mounted:true};
     if(!this.localAuth?.operatingBallistaId||!b||b.mode==='DESTROYED'){

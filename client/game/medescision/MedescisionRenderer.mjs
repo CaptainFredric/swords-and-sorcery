@@ -65,6 +65,7 @@ export class MedescisionRenderer {
       if (!m || calibrated.has(m) || this.infusion.includes(m) || !m.isMeshStandardMaterial) return;
       calibrated.add(m); m.color.setRGB(1 / 0.727, 1 / 0.671, 1 / 0.474); m.metalness = Math.min(m.metalness, 0.16);
     });
+    this.#cageSeatBack();
     this.holder.add(model);
     this.model = model;
     // the flying harpoon: a copy of the one in the launcher, with its prongs
@@ -75,6 +76,43 @@ export class MedescisionRenderer {
     this.mixer = new THREE.AnimationMixer(model);
     this.clips = gltf.animations;
     this.ready = true;
+  }
+
+  // The operator's seat back was a solid plank board, and from the chase camera it filled the middle of the screen
+  // and hid the operator. Until the V3 model (an open cage back, in the remodel brief), its board is cut out of the
+  // seat at load and replaced with an iron cage: a frame and a few bars, gaps wide enough to see the knight through.
+  // (Seat-local frame: +z forward, so the back is the vertical slab at z < −0.3 rising from the cushion.)
+  #cageSeatBack() {
+    const seat = this.nodes.Operator_Seat;
+    if (!seat?.isMesh || seat.userData.caged) return;
+    const g = seat.geometry.index ? seat.geometry.toNonIndexed() : seat.geometry.clone();
+    const pos = g.attributes.position, keep = [];
+    for (let t = 0; t < pos.count; t += 3) {
+      let back = true, top = -Infinity;
+      for (let k = 0; k < 3; k++) { if (pos.getZ(t + k) > -0.3) back = false; top = Math.max(top, pos.getY(t + k)); }
+      if (!(back && top > 0.55)) keep.push(t);
+    }
+    if (keep.length === pos.count / 3) return; // (not the board this was written for: leave the model alone)
+    const out = new THREE.BufferGeometry();
+    for (const [name, attr] of Object.entries(g.attributes)) {
+      const n = attr.itemSize, src = attr.array, dst = new src.constructor(keep.length * 3 * n);
+      keep.forEach((t, i) => dst.set(src.subarray(t * n, (t + 3) * n), i * 3 * n));
+      out.setAttribute(name, new THREE.BufferAttribute(dst, n, attr.normalized));
+    }
+    out.computeBoundingBox(); out.computeBoundingSphere();
+    seat.geometry = out;
+    // dark iron, calibrated for the game's warm light like the atlas (neutral under it, not brown)
+    const iron = new THREE.MeshStandardMaterial({ roughness: 0.55, metalness: 0.15 });
+    iron.color.setRGB(0.17 / 0.727, 0.165 / 0.671, 0.15 / 0.474);
+    const cage = new THREE.Group(); cage.name = 'Operator_Seat_Cage';
+    const bar = (w, h, d, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), iron); m.position.set(x, y, z); m.castShadow = true; cage.add(m); };
+    const z = -0.44, y0 = 0.42, y1 = 1.14, mid = (y0 + y1) / 2, hgt = y1 - y0;
+    bar(0.05, hgt, 0.05, -0.44, mid, z); bar(0.05, hgt, 0.05, 0.44, mid, z);       // the posts
+    bar(0.93, 0.05, 0.05, 0, y1, z); bar(0.93, 0.04, 0.04, 0, y0 + 0.06, z);        // top rail and bottom rail
+    for (const x of [-0.15, 0.15]) bar(0.026, hgt - 0.08, 0.026, x, mid, z);        // two bars: wide gaps between
+    bar(0.89, 0.03, 0.03, 0, mid + 0.12, z);                                         // and one cross-bar for the shoulders
+    seat.add(cage);
+    seat.userData.caged = true;
   }
 
   get clipNames() { return (this.clips ?? []).map((c) => c.name); }

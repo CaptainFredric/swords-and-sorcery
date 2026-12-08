@@ -59,15 +59,27 @@ test('Siege Blades: Medescision is chosen behind the prototype gate, spawned, se
   assert.equal(snap.medescision, null, 'the lab field stays empty in a match');
 });
 
-test('Siege Blades: a bot never takes Medescision (it has no driver yet)', () => {
+test('Siege Blades: a bot takes a Medescision with the prototypes on, and drives it: harpoons the enemy machine, closes on it along the rope and works its flank with the Spearer', () => {
   const r = room();
-  r.siegeBlades = createSiegeBladesState(r, { experimentalDragOon: true, teamSize: 1 });
+  r.siegeBlades = createSiegeBladesState(r, { experimentalDragOon: true, teamSize: 1, botDifficulty: 'knight' });
+  const foe = human(r, 'foe', TEAMS.ATTACKERS);
   const bot = r.addServerActor({ id: 'bot', name: 'Bot', actorKind: 'bot', team: TEAMS.DEFENDERS, spell: 'fireball' }, 1);
   beginSiegeBladesSelection(r, 1);
+  assert.equal(selectSiegeBladesMachine(r, foe, 'so-fist-ication', 1.5), true);
   bot.preferredSiegeMachine = MEDESCISION_ID;
   provisionSiegeBladesFleet(r, 7.1);
-  assert.equal(r.medescisions.size, 0);
-  assert.ok(r.getMachineForPlayer(bot.id), 'it got a canonical machine instead');
+  r.siegeBlades.selectionEndsAt = null; r.siegeBlades.roundStartedAt = 7.1;
+  const m = [...r.medescisions.values()][0];
+  assert.ok(m && m.operatorId === bot.id, 'the bot is seated on a carriage');
+  assert.equal(m.skillId, 'spearerOfBadNews');
+  const so = r.getMachineForPlayer(foe.id), hull0 = so.health;
+  const seen = new Set();
+  let t = 7.2;
+  t = run(r, 14, t, () => { foe.input = { forward: 0, right: 0, yaw: foe.yaw ?? 0, pitch: 0 }; for (const e of r.events) if (e.type === 'medescision') seen.add(e.kind); r.events.length = 0; });
+  assert.ok(seen.has('harpoonEmbedded'), 'it harpooned something: ' + [...seen]);
+  assert.ok(seen.has('spearerStarted'), 'and set the Spearer going: ' + [...seen]);
+  assert.ok(so.health < hull0, 'the SO-FIST took barrage damage: ' + so.health.toFixed(0) + ' of ' + hull0);
+  assert.ok(m.y > -1, 'and stayed on the field');
 });
 
 test('Siege Blades: wrecking the carriage eliminates its operator; the next round clears it and its riders', () => {
@@ -177,4 +189,100 @@ test('wound in on a machine, the carriage stops against its hull instead of pass
   for (let i = 0; i < 300; i++) { t += dt; aim(true); stepRoom(p, dt, t, p.world); closest = Math.min(closest, Math.hypot(lab.x - ram.x, lab.z - ram.z)); }
   assert.ok(Math.hypot(lab.x - ram.x, lab.z - ram.z) < 5, 'it was hauled all the way');
   assert.ok(closest > 3.1, `it stopped at the hull (closest ${closest.toFixed(2)} m between centres)`);
+});
+
+test('Practice: Dr. Mal Practice summons on a carriage of his own, harpoons the player, and leaves cleanly', async () => {
+  const { stepPracticeActors } = await import('../../shared/sim/practice.mjs');
+  const r = new Room('MALP', { mode: GAME_MODES.PRACTICE, worldId: 'castleward' });
+  const a = r.addPlayer({ id: 'a', token: 't', name: 'Human' }, 0);
+  r.armAutoStart(0); r.tick(3.2);
+  for (let t = 3.2; t < 4; t += 0.05) stepRoom(r, 0.05, t, r.world);
+  let t = 4;
+  assert.deepEqual(applyRoomCommand(r, a, { type: 'practiceSiegeOpponent', action: 'spawn', machine: MEDESCISION_ID, difficulty: 'skilled', skill: 'auto' }, t), {});
+  const mal = [...r.players.values()].find(p => p.practiceSiegeOperator?.machine === MEDESCISION_ID);
+  assert.equal(mal?.name, 'Dr. Mal Practice');
+  const m = [...r.medescisions.values()][0];
+  assert.equal(m.operatorId, mal.id); assert.equal(m.model, 'v2.2'); assert.equal(r.medescision ?? null, null, 'the player\'s own lab carriage is untouched');
+  assert.ok(applyRoomCommand(r, a, { type: 'practiceSiegeOpponent', action: 'spawn', machine: MEDESCISION_ID, difficulty: 'skilled' }, t).rejected, 'one at a time');
+  const struck = [];
+  for (let i = 0; i < 480; i++) {
+    t += 0.025; a.input = { forward: 0, right: 0, yaw: 0, pitch: 0 };
+    stepPracticeActors(r, t, r.world); stepRoom(r, 0.025, t, r.world);
+    for (const e of r.events.splice(0)) if (e.type === 'medescision' && e.kind === 'harpoonEmbedded') struck.push(e.targetId);
+  }
+  assert.ok(struck.includes(a.id), 'he harpooned the player: ' + struck);
+  assert.ok(m.y > -1 && m.mode !== 'DESTROYED', 'and kept his carriage on the field');
+  assert.deepEqual(applyRoomCommand(r, a, { type: 'practiceSiegeOpponent', action: 'reset', machine: MEDESCISION_ID, difficulty: 'learner', skill: 'infucision' }, t), {});
+  const again = [...r.medescisions.values()];
+  assert.equal(again.length, 1); assert.equal(again[0].skillId, 'infucision');
+  assert.deepEqual(applyRoomCommand(r, a, { type: 'practiceSiegeOpponent', action: 'remove', machine: MEDESCISION_ID }, t), {});
+  assert.equal(r.medescisions.size, 0);
+  assert.ok(![...r.players.values()].some(p => p.practiceSiegeOperator), 'gone');
+});
+
+test('the harpoon goes where the crosshair is: a siegeTarget from the camera ray turns the launcher onto it from its pivot, drop allowed for', async () => {
+  const { medescisionPredictShot } = await import('../../shared/sim/medescision.mjs');
+  const r = room(GAME_MODES.PRACTICE);
+  const op = human(r, 'op', null);
+  const m = createMedescision({ x: 0, z: 0, heading: 0, model: 'v2.2' }); r.medescision = m; mountMedescision(r, m, op, 1);
+  for (const goal of [{ x: 7, y: 0, z: -15 }, { x: -9, y: 0, z: -19 }, { x: 0, y: 0, z: -8 }]) {
+    // (the camera's own look is elsewhere: the target is what decides)
+    run(r, 1.2, 1, () => { op.input = { forward: 0, right: 0, yaw: 0.3, pitch: 0.2, siegeTarget: goal }; });
+    const shot = medescisionPredictShot(m, r.world, []);
+    assert.ok(Math.hypot(shot.point.x - goal.x, shot.point.z - goal.z) < 0.6, `lands on ${JSON.stringify(goal)}: ${shot.point.x.toFixed(2)}, ${shot.point.z.toFixed(2)}`);
+  }
+});
+
+test('a machine\'s blow that reaches the seated operator meets the carriage frame: the hull takes most of it, the knight the jolt; a blade still reaches them', async () => {
+  const { applyDamage } = await import('../../shared/sim/combat.mjs');
+  const { r, players: [op, foe] } = siegeWith([['op', TEAMS.ATTACKERS, MEDESCISION_ID], ['foe', TEAMS.DEFENDERS, 'so-fist-ication']]);
+  const m = [...r.medescisions.values()][0];
+  op.spawnProtectionUntil = -Infinity;
+  const hull0 = m.health;
+  applyDamage(r, foe.id, op.id, 90, 'so-fist-piston', 20);
+  assert.ok(op.health > 80, 'the knight took the jolt: ' + op.health.toFixed(1));
+  assert.ok(hull0 - m.health > 60, 'the hull took the blow: ' + (hull0 - m.health).toFixed(1));
+  // on foot, the same enemy's blade is not stopped by the frame
+  r.dismountPlayerFromMachines?.(foe, 20, false);
+  const before = op.health;
+  applyDamage(r, foe.id, op.id, 20, 'sword', 20.1);
+  assert.ok(before - op.health > 15, 'a blade reaches them: ' + (before - op.health).toFixed(1));
+});
+
+test('a SO-FIST driven into a parked carriage stops against its hull instead of passing into it', async () => {
+  const { createSoFistication: makeRam, soFistEntry, mountSoFistication, stepSoFistication } = await import('../../shared/sim/soFistication.mjs');
+  const { soFistSolids, machineryOverlap } = await import('../../shared/sim/soFistGeometry.mjs');
+  const { medescisionHitVolumes } = await import('../../shared/sim/medescision.mjs');
+  const r = room(GAME_MODES.PRACTICE);
+  const op = r.addPlayer({ id: 'driver', token: 'd', name: 'driver' }, 0);
+  const so = r.soFistication = makeRam({ x: 0, y: 0, z: 0, heading: 0 });
+  op.position = soFistEntry(so, r.world); op.spawnProtectionUntil = 0;
+  assert.equal(mountSoFistication(r, so, op, 0), true);
+  const m = createMedescision({ id: 'parked', x: 0, z: -14, heading: Math.PI / 2, model: 'v2.2' }); r.medescisions.set(m.id, m);
+  let into = 0, t = 0;
+  for (let i = 0; i < 240; i++) {
+    t += 1 / 30; op.input = { forward: 1, right: 0, sprint: false };
+    stepSoFistication(r, so, 1 / 30, t, r.world);
+    if (soFistSolids(so).some(a => medescisionHitVolumes(m).some(b => machineryOverlap(a, b)))) into++;
+  }
+  assert.ok(so.z < -6, 'it drove up to the carriage: ' + so.z.toFixed(1));
+  assert.equal(into, 0, 'and never into it');
+});
+
+test("the lab's target buttons put targets on open ground the launcher can see: not behind a wall", () => {
+  const wall = { id: 'stall', center: [0, 1.5, -8], size: [5, 3, 1] };
+  const r = room(GAME_MODES.PRACTICE); r.world = { ...r.world, solids: [wall] };
+  const op = human(r, 'op', null);
+  const m = createMedescision({ x: 0, z: 0, heading: 0, model: 'v2.2' }); r.medescision = m; mountMedescision(r, m, op, 1);
+  for (let i = 0; i < 3; i++) {
+    const res = applyRoomCommand(r, op, { type: 'medescision', action: 'spawnTarget', affiliation: 'ally' }, 2);
+    assert.ok(!res.rejected, JSON.stringify(res));
+  }
+  const muzzle = medescisionMuzzle(m);
+  for (const p of [...r.players.values()].filter(p => p.medescisionLab)) {
+    const d = { x: p.position.x - muzzle.x, z: p.position.z - muzzle.z };
+    // (the wall spans x −2.5..2.5 at z −7.5..−8.5: the straight line to the target must pass beside it)
+    const t = (-8 - muzzle.z) / d.z, xAt = muzzle.x + d.x * t;
+    assert.ok(t > 1 || t < 0 || Math.abs(xAt) > 2.5, `${p.id} at ${p.position.x.toFixed(1)}, ${p.position.z.toFixed(1)} is in sight`);
+  }
 });

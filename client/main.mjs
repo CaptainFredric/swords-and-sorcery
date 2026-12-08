@@ -583,6 +583,12 @@ const challengeSquires = document.createElement('small');
 challengeSquires.id = 'challenge-squires';
 challengeSquires.hidden = true;
 $('#challenge-you').replaceChildren(challengeName, challengeSquires);
+// the foe is a title (VS. MACHINE, VS. HONOUR); the real players behind it, if any, small underneath
+const challengeFoeTitle = document.createElement('span');
+const challengeRivals = document.createElement('small');
+challengeRivals.id = 'challenge-rivals';
+challengeRivals.hidden = true;
+$('#challenge-foe').replaceChildren(challengeFoeTitle, challengeRivals);
 const arenaGate = $('#arena-gate');
 let countdownTimer = null;
 let lastCountdownValue = null;
@@ -597,7 +603,9 @@ function showChallenge(message) {
   challengeName.textContent = copy.you;
   challengeSquires.textContent = copy.squires ?? '';
   challengeSquires.hidden = !copy.squires;
-  $('#challenge-foe').textContent = copy.foe;
+  challengeFoeTitle.textContent = copy.foe;
+  challengeRivals.textContent = copy.foeName ?? '';
+  challengeRivals.hidden = !copy.foeName;
   $('#challenge-copy').textContent = copy.copy;
   challengeCard.classList.remove('hidden');
   // a worthy challenger: the drum, the low choir and the horn (the menu music gives way to it)
@@ -3624,7 +3632,7 @@ function practiceOneHitCommand(command){
   socket.practiceOneHit(command);
 }
 const HOSTILE_SKILL_SLOTS=Object.freeze({
-  'bi-bye-llista':'biBye','so-fist-ication':'soFist','fight-and-flight':'fightFlight','valkyrie':'fightFlight',
+  'bi-bye-llista':'biBye','so-fist-ication':'soFist','fight-and-flight':'fightFlight','valkyrie':'fightFlight','medescision':'medescision',
 });
 function updateHostileSkillChoices(machine,active=null){
   const select=$('#practice-hostile-skill'),slot=HOSTILE_SKILL_SLOTS[machine];

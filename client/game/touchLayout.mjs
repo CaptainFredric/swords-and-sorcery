@@ -228,6 +228,22 @@ export function mountedTouchLayout(onFoot,handedness='right',machine='generic'){
   return layout;
 }
 
+// Medescision (experimental): the mounted scheme of the SO-FIST and the Bi-Bye-llista, its buttons down at the right.
+// HARPOON (hold: wind in) in the corner, LET GO beside it, SKILL above, LEAVE (Practice) in the top lane. Not an
+// editable page while the machine is a prototype: the on-foot page's own custom placements of these actions win.
+const MEDESCISION_ACTIONS=Object.freeze({
+  attack:{right:14,bottom:18,size:82},
+  guard:{right:106,bottom:22,size:64},
+  siegeSkill:{right:24,bottom:112,size:60},
+  interact:{right:60,top:6,size:40},
+});
+export function medescisionTouchLayout(onFoot,handedness='right'){
+  const layout=clonePlacements(onFoot);
+  const defaults=handedness==='left'?mirrorLayoutHorizontal(MEDESCISION_ACTIONS):MEDESCISION_ACTIONS;
+  for(const [action,placement] of Object.entries(defaults))layout[action]={...placement,custom:true};
+  return layout;
+}
+
 // Separate editable pages for stationary artillery and the mobile ram. Old
 // shared on-foot layouts are preserved when migrating an existing player.
 export const DEFAULT_BALLISTA_LAYOUT=Object.freeze(mountedTouchLayout(DEFAULT_ON_FOOT_LAYOUT,'right','biBye'));

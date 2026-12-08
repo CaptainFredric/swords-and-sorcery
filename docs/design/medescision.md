@@ -289,7 +289,7 @@ in the real Castleward world, or headless Chrome through the game's input); none
 | Running into Spellblades | By closing speed at the point of contact (the carriage's turn included). Only a fresh impact (entering contact, or meeting 2 m/s harder) wounds: 3.2 per m/s over 4, up to 28; stagger over 7 m/s. Momentum is exchanged by mass (5 to 1): they are thrown, it slows. Guard facing it is resolved by the sword-guard rules with the impact as pressure (perfect guard parries and turns the carriage aside; a block takes 75% off; a broken guard 40%); a Dash slips it; Steel applies through `applyDamage`; allies are only pushed | body |
 | Rope | Pulls only; slack pulls nothing. Taut, it takes up the separating speed of its ends split by inverse mass (traction counts for machines on the ground), with yaw on the carriage and a bounded turn on a machine from where it pulls. Wraps round up to four edges, each round the nearest clear edge of the solid in its way, and unwraps as the ends come back into line; a fifth obstruction, or one with no clear edge, snags and parts it. Winch: up to 260 force and 900 power (the faster it is already closing, the less it adds). Parts past 420 force for 0.12 s. Bent under load it wears | `medescisionRope.mjs` |
 | Anchors | Every plain shot holds in terrain, Spellblades and machines. A machine anchor is kept in the machine's own frame and turns with it. Every target is pulled through one interface, so several ropes can pull one machine | rope |
-| Masses | Spellblade 1, Fight-and-Flight 4, carriage 5, Bi-Bye-llista 9, SO-FIST 18, DRAG-OON 40, world fixed. On the ground every machine holds by its traction but is dragged a little toward the carriage, more the lighter it is (creep rate tension ÷ mass ÷ 12, stopped by anything solid in its way); airborne they give way by mass | rope |
+| Masses | Spellblade 1, Fight-and-Flight 4, carriage 5, Bi-Bye-llista 9, SO-FIST 18, DRAG-OON 40, world fixed. On the ground every machine grips: it holds against a pull up to mass × 15 (Fight-and-Flight 60, Bi-Bye 135, SO-FIST 270, DRAG-OON 600), felt as the rope's tension smoothed over 0.4 s so a rope snapping taut is only a jolt. Past its grip it creeps toward the carriage at (pull − grip) ÷ mass ÷ 12, stopped by anything solid. The winch pulls 260, so it brings a Fight-and-Flight in, edges a Bi-Bye-llista along, and cannot shift a SO-FIST or DRAG-OON on its wheels at all: against those the carriage is the one hauled. Airborne they give way by mass | rope |
 | Harpoon | Launcher pitch up to 72°. Retract 45 m/s. Winch: terrain 15, machines 12, allies 14 (the pace), enemies 8.5. Ready again 0.2 s after a grapple, 0.5 after a miss, 0.6 after a strike | `medescision.mjs` |
 | What can break | Rope 60 HP (no Steel), hittable along its hanging shape including slack: cut, it is replaced in 4 s. Harpoon 90 HP, naturally Sheathed in Steel: destroyed, 6 s. Launcher 160 HP: out of action 8 s (no firing or winding), back at half. Both ends keep their momentum when a rope parts | main |
 | Bed | 30 HP/s to full (the 'bed' pace, now the default), Supply 220 (+3/s), interrupted 0.5 s by a hit. Out of Supply the patient is set down after 1 s. Allies board it themselves from beside it (T), with or without a harpoon; Jump leaves. Infucision's healing (70 over 3 s) is separate | main |
@@ -316,7 +316,7 @@ in the real Castleward world, or headless Chrome through the game's input); none
 | Spearer barrage on a SO-FIST hull from 7.5 m | about 15 DPS (1400 hull) |
 | Interception posture while thrown through the air | 6 of 6 Fireballs, carriage speed kept |
 | Loose Infucision at an ally 15 m away | treated where they stood, not pulled, harpoon replaced |
-| Grounded machines on the rope (8.5 m haul of the carriage) | DRAG-OON creeps 0.26 m toward it, SO-FIST 0.62 m; Fight-and-Flight 1.23 m on the ground, 3.04 m thrown up |
+| Grounded machines on the rope (a second of the winch's full pull) | Fight-and-Flight 2.3 m, Bi-Bye-llista 0.44 m, SO-FIST and DRAG-OON 0 m. Winding in and reversing away from a SO-FIST for 4 s: SO-FIST 0 m (was 0.9 m), the carriage hauled 8–9 m |
 | Crosshair mark against the real shot | predicted and actual landing points match (test); in game the ring is drawn at the predicted point |
 | Drawn carriage against the sim on the castle ramp | tether origin 0.06 m from the sim's muzzle, up the ramp and across it (the same as on the flat); drawn pitch and roll within 0.1° of the sim's 32° |
 | Spearer barrage on an ally inside its area | no damage (test) |
@@ -448,16 +448,38 @@ The Armory's text for the three Skills and five built-in abilities is in `client
 (`MEDESCISION_MACHINE`, and the `dontTakeItOut` / `spearerOfBadNews` / `infucision` entries). It names what a player
 sees and feels, with no tuning percentages, and says plainly that touch controls are not built and bots never drive it.
 
+### Done in the December pass
+
+- **Pilot** (`shared/sim/medescisionPilot.mjs`): one driver for every server actor on a carriage, through the
+  operator's own controls and commands. It rescues wounded allies on foot (Infucision from far off), harpoons enemy
+  machines and winds in (against anything heavy the carriage is the one hauled), lets go close and works the flank with
+  Spearer of Bad News, and keeps a harpoon's range from an enemy on foot, firing when the predicted flight meets them,
+  then Don't Take It Out! and a drag. It aims from the launcher's pivot with lead and drop, steers round solids and
+  away from drops (corner rays, a detour heading, committed manoeuvres, a shuffle when boxed in), and uses the bots'
+  navigation when the straight line is walled off.
+- **Dr. Mal Practice**: Practice's hostile Medescision operator (Hostile Siege Operators menu), on a carriage of his
+  own in `room.medescisions`, so the player's lab carriage is untouched. Learner, Skilled and Formidable change only
+  how he decides.
+- **Siege Blades bots** take a carriage in their rotation when the prototypes are on, with Spearer of Bad News.
+- **Weight**: a grounded machine grips (mass × 15) against a smoothed pull; the winch cannot shift a SO-FIST or a
+  DRAG-OON on its wheels.
+- **Crosshair**: the client sends what is under the crosshair (`siegeTarget`, the camera's own ray) and the server
+  points the launcher at it from the pivot, drop allowed for (`medescisionAimAt`). The landing mark sits on the
+  crosshair.
+- **Touch**: a mounted scheme like the SO-FIST's and the Bi-Bye-llista's, down at the right: HARPOON (hold: wind in),
+  LET GO (or THROW the patient), SKILL, and LEAVE in Practice. The readout plate moves above them on touch screens.
+- **Seat**: the plank seat back is cut out at load and replaced with an iron cage, so the chase camera sees the knight
+  (until the V3 model's own cage back).
+- **Operator exposure**: a machine's blow that reaches the seated operator is taken mostly by the hull (85%); blades
+  and spells still reach them.
+- **Fleet machines** stop against the carriage's hull (`getFleetSolids` includes carriages).
+- **Lab target buttons** pick open, level ground the launcher can see.
+
 ### Still not done
 
-- Touch controls (the buttons listed under Controls above) and a bot driver.
-- A portrait from the workshop's studio backdrop: the picker card uses a crop of an in-game capture.
 - The V3 remodel (`medescision-remodel-brief.md`).
-- Machines driving into the carriage: a fleet machine's own movement does not yet treat the carriage as an obstacle
-  (the carriage now stops against machines; the reverse is still open).
-- The lab's target buttons place targets 12 m ahead and up to 4 m aside without looking: from the Practice Yard's
-  build spot the side spots land behind the market stall or in the gatehouse (the harpoon sets in the stall; a target in
-  the masonry falls out of the world). `spawnTarget` now takes an exact `at: {x, z}`; the buttons should pick clear ground.
+- Touch on a real phone: the scheme is built and tested in the browser only.
+- The pilot has no answer to being harpooned itself and no use of Steel.
 - `scripts/medescision-gameplay-footage.mjs` records the footage (a Siege Blades match against a bot, then a Practice
   rescue) in headless Chrome with real key input; the aim is set toward the target, since headless Chrome has no
   pointer lock.

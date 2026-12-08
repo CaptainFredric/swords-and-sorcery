@@ -214,13 +214,21 @@ test('mass and traction: a grounded heavy machine holds; airborne it gives way b
   const c = bodyOf(room, anchorFor({ kind: 'machine', id: 'd', machineKind: 'dragoon', point: { x: 0, y: 3, z: 0 } }, centre), () => centre);
   c.push({ x: 40, y: 0, z: 0 });
   assert.equal(centre.tetherSpin ?? 0, 0, 'a pull through its centre does not');
-  // on the ground a hard pull drags a machine toward it, the lighter the further (an open world, so there is room)
+  // on the ground a machine grips: past mass × groundGrip a pull drags it, the lighter the further; within its grip it
+  // holds (an open world, so there is room)
   const world = { floors: [{ center: [0, -0.1, 0], size: [100, 0.2, 100], y: 0 }], ramps: [], solids: [] };
   const dragged = (kind) => { const mc = { id: kind, kind, x: 0, y: 0, z: 0, heading: 0, grounded: true, velocity: { x: 0, y: 0, z: 0 } };
     const b = bodyOf(room, anchorFor({ kind: 'machine', id: kind, machineKind: kind, point: { x: 0, y: 1, z: 0 } }, mc), () => mc, world);
     for (let i = 0; i < 50; i++) b.drag({ x: -1, y: 0, z: 0 }, 260, 0.02); return -mc.x; };
-  const light = dragged('flight'), heavy = dragged('dragoon');
-  assert.ok(light > heavy * 5 && heavy > 0.2, 'Fight-and-Flight ' + light.toFixed(2) + ' m against DRAG-OON ' + heavy.toFixed(2) + ' m in a second of full pull');
+  const light = dragged('flight'), mid = dragged('ballista'), ram = dragged('ram'), heavy = dragged('dragoon');
+  assert.ok(light > 1.5 && mid > 0.2 && light > mid * 3, 'Fight-and-Flight ' + light.toFixed(2) + ' m, Bi-Bye ' + mid.toFixed(2) + ' m in a second of the winch\'s full pull');
+  assert.ok(Math.abs(ram) < 1e-9, 'the winch cannot shift a SO-FIST on its wheels');
+  assert.ok(Math.abs(heavy) < 1e-9, 'nor a DRAG-OON');
+  // and a jolt (a rope snapping taut) is felt smoothed: one tick of a huge tension does not haul a SO-FIST
+  const so = { id: 'ram', kind: 'ram', x: 0, y: 0, z: 0, heading: 0, grounded: true, velocity: { x: 0, y: 0, z: 0 } };
+  const sb = bodyOf(room, anchorFor({ kind: 'machine', id: 'ram', machineKind: 'ram', point: { x: 0, y: 1, z: 0 } }, so), () => so, world);
+  sb.drag({ x: -1, y: 0, z: 0 }, 1400, 0.02);
+  assert.ok(Math.abs(so.x) < 1e-9, 'a jolt of 1400 is a jolt');
 });
 
 // --- running into Spellblades ----------------------------------------------------------------------------------------
@@ -478,7 +486,7 @@ test('on a slope the room\'s frame is the drawn one: points and the launcher til
   assert.ok(Math.hypot(aimed.x - want.x, aimed.y - want.y, aimed.z - want.z) < 0.02, 'on the slope it points where the crosshair is');
 });
 
-test('a heavy machine on the ground is mostly an anchor, but a hard pull drags it a little toward Medescision while Medescision is hauled to it', () => {
+test('a heavy machine on its wheels is an anchor: winding in and backing away together cannot shift a DRAG-OON, and the carriage is the one hauled', () => {
   const room = new Room('DRAGG', { mode: 'PRACTICE', worldId: 'castleward' });
   const a = room.addPlayer({ id: 'a', token: 't', name: 'R' }, 0);
   room.armAutoStart(0); room.tick(3.2);
@@ -501,9 +509,8 @@ test('a heavy machine on the ground is mostly an anchor, but a hard pull drags i
   const d0 = { x: dg.x, z: dg.z }, c0 = m.x;
   step(1.2, { attack: true, forward: -1 }); // winding in, and backing away as well: a hard pull
   const moved = Math.hypot(dg.x - d0.x, dg.z - d0.z);
-  assert.ok(moved > 0.05 && moved < 1.5, 'the DRAG-OON crept toward the pull: ' + moved.toFixed(2) + ' m');
-  assert.ok(dg.x < d0.x, 'toward the carriage (west)');
-  assert.ok(Math.abs(m.x - c0) > moved * 2 || m.harpoon.rope.tension > 100, 'while the carriage did most of the moving, or the pull held it');
+  assert.ok(moved < 0.02, 'the DRAG-OON held: ' + moved.toFixed(2) + ' m');
+  assert.ok(Math.abs(m.x - c0) > 0.3 || m.harpoon.rope.tension > 100, 'the carriage moved, or the pull held it');
 });
 
 test('Spearer of Bad News never hurts allies: the barrage passes through them', () => {
