@@ -407,7 +407,7 @@ test('the V2.2 candidate: its own geometry, and the head lifts over its wheels a
 test('V2.1: driving and aiming are independent: the launcher holds a world bearing while the carriage turns under it', () => {
   const env = lab(); const { m } = env;
   const bearing = m.heading + 0.9; // off to the left, held still while the carriage drives and steers
-  env.op = { yaw: bearing, pitch: 0.1, forward: 1, right: 0.8 };
+  env.op = { yaw: bearing, pitch: 0.1, forward: 1, right: 0.45 }; // (a gentle turn: the carriage swings round fast now)
   step(env, 1);
   const samples = [];
   step(env, 2, () => { if (Math.abs(Math.atan2(Math.sin(bearing - m.heading), Math.cos(bearing - m.heading))) < MEDESCISION.aimYawLimit - 0.1) samples.push(Math.atan2(Math.sin(m.heading + m.aim.yaw - bearing), Math.cos(m.heading + m.aim.yaw - bearing))); });

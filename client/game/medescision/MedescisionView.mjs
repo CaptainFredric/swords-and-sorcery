@@ -36,7 +36,7 @@ export class MedescisionView {
 
   /** Each frame, just before the view is drawn. */
   frame() {
-    const now = performance.now(), dt = Math.min(0.1, (now - this.lastAt) / 1000); this.lastAt = now;
+    const now = performance.now(), dt = Math.min(0.1, (now - this.lastAt) / 1000); this.lastAt = now; this.camDt = dt;
     const states = this.states, serverNow = this.rt.socket?.serverNow?.() ?? now / 1000;
     const seen = new Set();
     for (const s of states) {
@@ -110,10 +110,17 @@ export class MedescisionView {
     if (!this.operating) return;
     // the operator: behind and above the carriage, along where the harpoon is being aimed
     const cam = this.rt.camera, yaw = this.rt.input?.yaw ?? s.heading, pitch = this.rt.input?.pitch ?? 0;
-    const pivot = r.locator('Harpoon_Turntable') ?? new THREE.Vector3(s.x, s.y + 1.7, s.z);
+    // (on the drawn, smoothed carriage, never the raw snapshot: the two disagreeing is a judder at speed)
+    const at = r.shown ?? s;
+    const pivot = r.locator('Harpoon_Turntable') ?? new THREE.Vector3(at.x, at.y + 1.7, at.z);
     const dir = new THREE.Vector3(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
-    cam.position.set(s.x, s.y + 1.6, s.z).addScaledVector(new THREE.Vector3(dir.x, 0, dir.z).normalize(), -7.5).add(new THREE.Vector3(0, 3.1, 0));
-    this.#clearBoom(new THREE.Vector3(s.x, s.y + 2.2, s.z), cam.position);
+    // (the camera's height rides a softened carriage height: kerbs and ruts move the carriage, not the whole view)
+    this.camY = this.camY == null || Math.abs(this.camY - at.y) > 3 ? at.y : this.camY + (at.y - this.camY) * Math.min(1, (this.camDt ?? 0.016) * 8);
+    // speed pulls the camera back: most of all flying on the hook (a fast haul or a slingshot), a little at a flat-out
+    // drive; it opens out briskly and settles back slowly once the carriage has come down off that speed
+    const pull = medescisionCameraPull(s, this.pull ?? 0, this.camDt ?? 0.016); this.pull = pull;
+    cam.position.set(at.x, this.camY + 1.6, at.z).addScaledVector(new THREE.Vector3(dir.x, 0, dir.z).normalize(), -(7.5 + 4 * pull)).add(new THREE.Vector3(0, 3.1 + 1.1 * pull, 0));
+    this.#clearBoom(new THREE.Vector3(at.x, at.y + 2.2, at.z), cam.position);
     cam.lookAt(pivot.clone().addScaledVector(dir, 14)); cam.updateMatrixWorld(true);
   }
 
@@ -266,4 +273,15 @@ export class MedescisionView {
     this.hint?.remove(); this.plate?.remove();
     if (this.mark) this.rt.scene.remove(this.mark, this.markArc);
   }
+}
+
+/** How far speed has pulled the chase camera back (0 at rest, 1 flying flat out on the hook), eased from the last. */
+export function medescisionCameraPull(state, last = 0, dt = 0.016) {
+  const v = state?.velocity ?? { x: 0, y: 0, z: 0 }, speed = Math.hypot(v.x, v.y, v.z);
+  const hooked = state?.harpoon?.state === 'embedded';
+  const ramp = (a, b) => Math.max(0, Math.min(1, (speed - a) / (b - a)));
+  // (a winch haul runs at 12-15 m/s: it should feel like flight, so the hook's ramp starts low)
+  const want = hooked ? ramp(6, 15) : ramp(12.5, 20) * 0.45;
+  const smooth = want * want * (3 - 2 * want);
+  return last + (smooth - last) * Math.min(1, dt * (smooth > last ? 3.2 : 0.7));
 }

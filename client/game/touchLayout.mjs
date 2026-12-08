@@ -235,6 +235,8 @@ const MEDESCISION_ACTIONS=Object.freeze({
   attack:{right:14,bottom:18,size:82},
   guard:{right:106,bottom:22,size:64},
   siegeSkill:{right:24,bottom:112,size:60},
+  // the handbrake: small, above Let Go, under the thumb that steers the aim
+  jump:{right:112,bottom:104,size:50},
   interact:{right:60,top:6,size:40},
 });
 export function medescisionTouchLayout(onFoot,handedness='right'){

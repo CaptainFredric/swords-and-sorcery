@@ -920,3 +920,19 @@ test('rebound Sharp Turn and Dash resolve without colliding, on the right machin
  assert.equal(sent.length,1,'unmounted sweep is inert');
  input.dispose();
 });
+
+test('Q is Guard on Fight-and-Flight and casts nothing; off the flier it is the spell again', () => {
+  const { input, calls, down, up } = setup();
+  input.enabled = true; input.mountedFlight = true;
+  down('KeyQ');
+  assert.deepEqual(calls.filter(c => c[0] === 'guard'), [['guard', true]]);
+  up('KeyQ');
+  assert.deepEqual(calls.filter(c => c[0] === 'guard'), [['guard', true], ['guard', false]]);
+  assert.equal(calls.some(c => /cast/i.test(c[0])), false, 'no spell from the saddle');
+  down('KeyQ'); input.mountedFlight = false;
+  assert.deepEqual(calls.filter(c => c[0] === 'guard').at(-1), ['guard', false], 'leaving the flier lets go of a held Q-guard');
+  up('KeyQ'); calls.length = 0;
+  down('KeyQ'); up('KeyQ');
+  assert.equal(calls.some(c => c[0] === 'guard'), false);
+  assert.equal(calls.some(c => /cast/i.test(c[0])), true);
+});

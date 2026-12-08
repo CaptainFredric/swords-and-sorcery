@@ -157,7 +157,7 @@ And it is nigh-unreachable.`,
    }
   ],
   controls:{
-   desktop:'[W/A/S/D] Pitch & yaw · [Space] Rise · [Shift / C] Descend · [Left Click / X] Repeater · [E] Rotor Dash · [U / B] Skill · [R] Ultimate · [T] Eject',
+   desktop:'[W/A/S/D] Pitch & yaw · [Space] Rise · [Shift / C] Descend · [Left Click / X] Repeater · [E] Rotor Dash · [Q / G] Guard (landed) · [U / B] Skill · [R] Ultimate · [T] Eject',
    touch:'Left Stick: Steer · RISE / DESCEND: Altitude · FIRE: Repeater · DASH: Rotor Strike · SKILL: Skill · LEAVE: Eject'
   }
  }
@@ -347,8 +347,8 @@ Consent forms are being drafted.`,
     },
   ],
   controls: {
-    desktop: '[W/A/S/D] Drive & steer · [Mouse] Aim · [Left Click / F] Harpoon (hold: Wind In) · [Right Click / G] Let go / Discharge · [U] Skill · [T] Leave the seat (Practice) · Allies: [T] Climb into the cradle · [Space] Leave it',
-    touch: 'Left Stick: Drive · Drag: Aim · HARPOON: Fire, hold to wind in · LET GO: Release, or throw the patient · SKILL: Skill · LEAVE: Dismount (Practice)',
+    desktop: '[W/A/S/D] Drive & steer · [Mouse] Aim · [Left Click / F] Harpoon (hold: Wind In) · [Right Click / G] Let go / Discharge · [Space] Handbrake (hold into a turn to drift) · [U] Skill · [T] Leave the seat (Practice) · Allies: [T] Climb into the cradle · [Space] Leave it',
+    touch: 'Left Stick: Drive · Drag: Aim · HARPOON: Fire, hold to wind in · LET GO: Release, or throw the patient · BRAKE: Handbrake, drift · SKILL: Skill · LEAVE: Dismount (Practice)',
   },
 });
 

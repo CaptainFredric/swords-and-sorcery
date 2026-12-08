@@ -4,7 +4,7 @@ import { Room } from '../../shared/sim/Room.mjs';
 import { stepRoom } from '../../shared/sim/combat.mjs';
 import { applyRoomCommand } from '../../shared/sim/wire.mjs';
 import { damageFleetMachine } from '../../shared/sim/fleetGeometry.mjs';
-import { MEDESCISION, MEDESCISION_BODY as BODY, medescisionShield, spearerThrustDir, medescisionRopeShape, medescisionMuzzle } from '../../shared/sim/medescision.mjs';
+import { MEDESCISION, MEDESCISION_BODY as BODY, medescisionShield, spearerThrustDir, medescisionRopeShape, medescisionMuzzle, medescisionAimAt } from '../../shared/sim/medescision.mjs';
 import { anchorFor, bodyOf } from '../../shared/sim/medescisionRope.mjs';
 
 // Medescision's body, rope and the rest of this pass (shared/sim/medescisionBody.mjs, medescisionRope.mjs), in real
@@ -99,14 +99,15 @@ test('grappling the ground ahead from a standstill pulls it on harder than its e
 });
 
 test('a sideways shot at a post at full speed swings it round the post without braking, keeping its speed; letting go keeps its momentum', () => {
-  const post = { id: 'post', center: [6, 2, -16], size: [0.6, 4, 0.6] };
+  // (further down the road than a slower carriage's post: at 14 m/s it covers more ground getting up to speed)
+  const PZ = -22, post = { id: 'post', center: [6, 2, PZ], size: [0.6, 4, 0.6] };
   const env = lab(withSolids([post])); const { m, run, press, room, cmd } = env; const settle = env.settle;
   run(1.6, { forward: 1 });
   const d0 = dirOf(m), v0 = speedOf(m);
   // aim right at the post, fire, hold the winch a moment, then let the rope carry it round
   // aim with lead: the harpoon flies at 46 m/s plus the carriage's own velocity
   const aimAt = () => {
-    const mz = medescisionMuzzle(m), P = { x: 6 - mz.x, z: -16 - mz.z }, T = Math.hypot(P.x, P.z) / MEDESCISION.launchSpeed;
+    const mz = medescisionMuzzle(m), P = { x: 6 - mz.x, z: PZ - mz.z }, T = Math.hypot(P.x, P.z) / MEDESCISION.launchSpeed;
     const d = { x: P.x / T - m.velocity.x, z: P.z / T - m.velocity.z };
     return Math.atan2(-d.x, -d.z);
   };
@@ -256,7 +257,7 @@ test('a slow contact pushes without wounding; Guard blocks, a perfect Guard parr
   const at = (outcomeFor, prep, gap = null) => {
     const env = lab(); const { m, run, room } = env;
     const p = env.target(outcomeFor === 'ally' ? 'ally' : 'enemy', { health: 100 });
-    p.position = { x: 0, y: 0, z: -20 }; p.yaw = Math.PI; // facing the carriage (it comes from +z)
+    p.position = { x: 0, y: 0, z: -30 }; p.yaw = Math.PI; // facing the carriage (it comes from +z)
     p.input = { forward: 0, right: 0, yaw: Math.PI, pitch: 0, jump: false, attack: false, guard: false };
     let raised = false;
     run(2.0, { forward: 1 });
@@ -450,7 +451,7 @@ test('a real DRAG-OON thrown into the air: harpooned, it gives way by its mass a
   assert.ok(m.x - x0 > 3, 'the carriage (mass 5) was hauled toward it: ' + (m.x - x0).toFixed(1) + ' m');
 });
 
-test('at rest it stays at rest, and at slingshot speed it does not pass through a thin wall', () => {
+test('at rest it stays at rest, and at slingshot speed it does not pass through a thin wall (and, while it is test-driven, the wall costs it nothing)', () => {
   const env = lab(); const { m, run } = env;
   run(4);
   assert.ok(Math.hypot(m.velocity.x, m.velocity.y, m.velocity.z) < 1e-3 && Math.abs(m.yawRate) < 1e-4, 'no creep or jitter');
@@ -459,7 +460,8 @@ test('at rest it stays at rest, and at slingshot speed it does not pass through 
   m2.velocity = { x: 0, y: 0, z: -32 };
   env2.run(1);
   assert.ok(m2.z > -10, 'stopped on the near side: ' + m2.z.toFixed(2));
-  assert.ok(env2.room.events.some(e => e.kind === 'hullHit' && e.source === 'medescision-crash'), 'and it hurt');
+  assert.ok(!env2.room.events.some(e => e.kind === 'hullHit'), 'no crash damage (MEDESCISION.impactDamage is off)');
+  assert.equal(m2.health, m2.maxHealth);
 });
 
 test('on a slope the room\'s frame is the drawn one: points and the launcher tilt as the renderer tilts the model (Y, X, Z by −roll), and the launcher meets the crosshair', async () => {
@@ -525,7 +527,8 @@ test('Spearer of Bad News never hurts allies: the barrage passes through them', 
 
 test('the crosshair\'s prediction is where the harpoon lands: same flight, carriage speed and drop included', async () => {
   const { medescisionPredictShot } = await import('../../shared/sim/medescision.mjs');
-  const post = { id: 'post', center: [6, 2, -16], size: [0.6, 4, 0.6] };
+  // (further down the road than a slower carriage's post: at 14 m/s it covers more ground getting up to speed)
+  const PZ = -22, post = { id: 'post', center: [6, 2, PZ], size: [0.6, 4, 0.6] };
   const env = lab(withSolids([post])); const { m, run, press } = env;
   run(1.2, { forward: 1, yaw: 0.0, pitch: 0.02 });
   run(0.3, { forward: 1, yaw: -0.45, pitch: 0.02 });
@@ -554,4 +557,54 @@ test('the rope wraps round more than one obstacle, pulls along its first bend, a
   assert.ok(Math.abs(pull - toBend) < 0.05, 'pulled toward the first bend');
   assert.equal(routeRope(rope, { x: 4, y: 1.7, z: 0 }, anchor, world), 'straight', 'clear of both, it unwraps');
   assert.equal(rope.bends.length, 0);
+});
+
+test('it can drift: full lock at top speed holds; a tap of the handbrake (Jump) breaks the tail loose, throttle carries it through at speed, and straightening finds grip again', () => {
+  const slipOf = (m) => { const s = Math.hypot(m.velocity.x, m.velocity.z), f = { x: -Math.sin(m.heading), z: -Math.cos(m.heading) };
+    return s < 1 ? 0 : Math.acos(Math.max(-1, Math.min(1, (m.velocity.x * f.x + m.velocity.z * f.z) / s))) * 57.3; };
+  { // plain cornering: grip
+    const env = lab(); const { m, run } = env; run(3, { forward: 1 });
+    assert.ok(Math.abs(speedOf(m) - BODY.maxSpeed) < 0.1, 'at top speed: ' + speedOf(m).toFixed(1) + ' (outruns an 11 m/s sprint)');
+    let slid = false; run(1.2, { forward: 1, right: 1 }, () => { slid ||= m.sliding; });
+    assert.equal(slid, false, 'full lock at top speed is a hard corner, not a spin');
+  }
+  { // the handbrake: a tap into the turn, then half lock and throttle
+    const env = lab(); const { m, run } = env; run(3, { forward: 1 });
+    run(0.35, { forward: 1, right: 1, jump: true });
+    assert.ok(m.handbrake && m.sliding, 'the locked wheels let go');
+    let peak = 0, minSpeed = Infinity; run(1.0, { forward: 1, right: 0.5 }, () => { peak = Math.max(peak, slipOf(m)); minSpeed = Math.min(minSpeed, speedOf(m)); });
+    assert.ok(peak > 12, 'a drift angle: ' + peak.toFixed(0) + '°');
+    assert.ok(minSpeed > 11, 'carried at speed: ' + minSpeed.toFixed(1));
+    assert.ok(speedOf(m) <= BODY.maxSpeed + 0.2, 'never past its top speed sideways: ' + speedOf(m).toFixed(1));
+    run(2.2, { forward: 1, right: 0 });
+    assert.equal(m.sliding, false, 'straightened, it grips again'); assert.ok(slipOf(m) < 3);
+  }
+  { // at a crawl the handbrake is only a brake
+    const env = lab(); const { m, run } = env; run(0.1, { forward: 1 });
+    run(0.4, { forward: 0, right: 1, jump: true });
+    assert.equal(m.sliding, false);
+  }
+});
+
+test('parkour: hooked onto a terrace, winding in against the wall under it, the rope heaves the carriage up and over; a castle-wall height it cannot climb', () => {
+  const tryLedge = (H) => {
+    const deck = { id: 'deck', center: [0, H - 0.1, -52], size: [20, 0.2, 80], y: H };
+    const block = { id: 'block', center: [0, (H - 0.65) / 2, -52], size: [20, H - 0.65, 80] };
+    const env = lab(withSolids([block], [deck])); const { m, run, room } = env;
+    const aim = medescisionAimAt(m, { x: 0, y: H - 0.3, z: -13 });
+    env.op = { yaw: aim.yaw, pitch: aim.pitch };
+    run(0.2); applyRoomCommand(room, env.a, { type: 'attack', down: true }, env.clock.t);
+    run(0.4, { attack: true });
+    assert.equal(m.harpoon.attach?.kind, 'world', 'hooked the terrace');
+    run(3.5, { attack: true, forward: 1 });
+    return { m, vaulted: room.events.some(e => e.kind === 'vaulted') };
+  };
+  for (const H of [1.5, 3]) {
+    const { m, vaulted } = tryLedge(H);
+    assert.ok(vaulted && m.grounded && Math.abs(m.y - H) < 0.05 && m.z < -12.5, `up and over a ${H} m terrace: y ${m.y.toFixed(2)}, z ${m.z.toFixed(1)}`);
+    assert.equal(m.health, m.maxHealth, 'and the landing cost it nothing');
+    assert.notEqual(m.harpoon.state, 'embedded', 'on top, the line let go (it would drag it back off the lip)');
+  }
+  const { m, vaulted } = tryLedge(5);
+  assert.equal(vaulted, false); assert.ok(m.y < 1.5, 'a 5 m wall is a wall');
 });

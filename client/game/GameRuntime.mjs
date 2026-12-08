@@ -33,6 +33,7 @@ import {clearOptics,sightPlanePoint,sightLimits,sightWeaponRay,sightScreenPoint}
 import { biByeViewAction } from '../worlds/biByePresentation.mjs';
 import { biByeConstrainAim, biByeRootFrame } from '../../shared/sim/biByeComponents.mjs';
 import { BiByeSound } from './sound/BiByeSound.mjs';
+import { MedescisionSound } from './sound/MedescisionSound.mjs';
 import { getBiByeOperatorTransform } from '../../shared/sim/biByeLlista.mjs';
 import { combatActionPolicy, combatBlocksSprint } from '../../shared/src/combatActionPolicy.mjs';
 import { heldActions } from '../../shared/src/heldActions.mjs';
@@ -209,7 +210,7 @@ export class GameRuntime {
       listener:()=>this.localState?.position??this.localAuth?.position??null,
       playerPosition:id=>this.#bodyPosition(id),
     });
-    this.siegeSound = new BiByeSound(sound);this.ramSound=new SoFistSound(sound);this.flightSound=new FlightSound(sound);this.dragOonSound=new DragOonSound(sound);
+    this.siegeSound = new BiByeSound(sound);this.ramSound=new SoFistSound(sound);this.flightSound=new FlightSound(sound);this.dragOonSound=new DragOonSound(sound);this.medescisionSound=new MedescisionSound(sound);
     this.flightDashPresentation=new FlightDashPresentation();
     this.voice = voice;
     // the score (for its stingers: my Spells & Chivalry taken up)
@@ -1429,7 +1430,7 @@ export class GameRuntime {
     // its full-screen preview and modal suppression over the next menu.
     if(wasPlaying&&!this.playing&&this.touchLayoutEditor?.active)
       this.touchLayoutEditor.close({resumeArena:false});
-    if (!this.playing) {this.localGale=null;this.localGaleWind=null;this.chase=0;this.chaseOut=0;this.chaseAim=null;this.#applyWeaponRelease({ attack: true, guard: true });this.siegeSound.stop();this.ramSound.stop();this.flightSound.stop();this.dragOonSound.stop();this.flightDashPresentation.reset();}
+    if (!this.playing) {this.localGale=null;this.localGaleWind=null;this.chase=0;this.chaseOut=0;this.chaseAim=null;this.#applyWeaponRelease({ attack: true, guard: true });this.siegeSound.stop();this.ramSound.stop();this.flightSound.stop();this.dragOonSound.stop();this.medescisionSound.stop();this.flightDashPresentation.reset();}
     if (!this.playing && !preservePointerLock) this.input.releaseFocus();
     this.syncInspection();
   }
@@ -1717,7 +1718,7 @@ export class GameRuntime {
         });
       }
       if(event.type?.startsWith('bibye')&&event.ballistaId&&event.ballistaId!==this.latestSnapshot?.bibyeBallista?.id)continue;
-      this.siegeSound.event(event,this.latestSnapshot?.bibyeBallista,this.socket.serverNow());this.ramSound.event(event,this.latestSnapshot?.soFistication,this.socket.serverNow());this.flightSound.event(event,this.latestSnapshot?.fightFlight,this.socket.serverNow());
+      this.siegeSound.event(event,this.latestSnapshot?.bibyeBallista,this.socket.serverNow());this.ramSound.event(event,this.latestSnapshot?.soFistication,this.socket.serverNow());this.flightSound.event(event,this.latestSnapshot?.fightFlight,this.socket.serverNow());this.medescisionSound.event(event,this.#medescisionStates(),this.socket.serverNow());
       if(event.type?.startsWith('dragOon')){
         const dState = this.#siegeMachine(event.machineId);
         const componentPoint = !event.point && event.componentId && event.componentId !== 'hull'
@@ -2602,6 +2603,7 @@ export class GameRuntime {
     return null;
   }
 
+  #medescisionStates() { const s = this.latestSnapshot; return [s?.medescision, ...(s?.medescisions ?? [])].filter(Boolean); }
   #dragOonAudioOptions(event = false) {
     const auth = this.localAuth;
     return {
@@ -4362,7 +4364,7 @@ export class GameRuntime {
     }
     // Keep drawing the exact same scene. A single authoritative step advances this clock once.
     if (this.socket.inspectionFrozen && nowMs <= this.lastFrameAt) {
-      this.siegeSound.stop();this.ramSound.stop();this.flightSound.stop();this.dragOonSound.stop();
+      this.siegeSound.stop();this.ramSound.stop();this.flightSound.stop();this.dragOonSound.stop();this.medescisionSound.stop();
       if(flyAim){this.input.yaw=flyAim.yaw;this.input.pitch=flyAim.pitch;this.input.aimGain=1;}
       this.#renderView();
       return;
@@ -4709,6 +4711,7 @@ export class GameRuntime {
       this.lastRamCharging = false;
     }
     this.flightSound.update(this.latestSnapshot?.fightFlight,{active:this.playing&&this.input.enabled&&!this.socket.inspectionFrozen,listener:this.localState?.position??this.localAuth?.position,yaw:this.input.yaw,now:this.socket.serverNow()});
+    this.medescisionSound.update(this.#medescisionStates(),{mine:this.localAuth?.operatingMedescisionId??this.localAuth?.medescisionPatientOf??null,active:this.playing&&this.input.enabled&&!this.socket.inspectionFrozen,listener:this.localState?.position??this.localAuth?.position,yaw:this.input.yaw,now:this.socket.serverNow()});
     const dragOons = (this.latestSnapshot?.machines ?? []).filter(m => m?.kind === 'dragoon');
     if (!dragOons.length && this.latestSnapshot?.dragOon) dragOons.push(this.latestSnapshot.dragOon);
     this.dragOonSound.update(dragOons, this.#dragOonAudioOptions());
@@ -5285,7 +5288,7 @@ export class GameRuntime {
     this.running = false;
     clearInterval(this.networkInputTimer);
     this.socket.setInputSampler?.(null);
-    this.siegeSound.dispose();this.ramSound.dispose();this.flightSound.dispose();this.dragOonSound.dispose();this.ramRenderer.dispose();this.flightRenderer.dispose();this.valkyrieAuras.dispose();this.fleetRenderer?.dispose();this.dragOonEffects?.dispose();
+    this.siegeSound.dispose();this.ramSound.dispose();this.flightSound.dispose();this.dragOonSound.dispose();this.medescisionSound.dispose();this.ramRenderer.dispose();this.flightRenderer.dispose();this.valkyrieAuras.dispose();this.fleetRenderer?.dispose();this.dragOonEffects?.dispose();
     clearTimeout(this.appealCut);
     if (this.voice?.onSpoken === this.subtitleHook) this.voice.onSpoken = null;
     if (this.voice?.onCut === this.captionCut) this.voice.onCut = null;

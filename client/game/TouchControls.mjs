@@ -90,7 +90,7 @@ const ROLE_CONTROL_VISIBILITY = {
   ram: new Set(['attack', 'guard', 'jump', 'crouch', 'sprint', 'dash', 'ultimate', 'ramFlick', 'siegeSkill', 'interact', 'siegeView']),
   flight: new Set(['attack', 'guard', 'jump', 'crouch', 'sprint', 'dash', 'ultimate', 'siegeSkill', 'siegeWeapon', 'interact', 'siegeView']),
   // Medescision: the harpoon, letting go, the Skill, and (Practice) leaving the seat
-  medescision: new Set(['attack', 'guard', 'siegeSkill', 'interact']),
+  medescision: new Set(['attack', 'guard', 'jump', 'siegeSkill', 'interact']),
 };
 
 const svg = (icon) => iconSvg(icon);
@@ -941,10 +941,10 @@ export class TouchControls {
         const liftDown=ram&&[...this.ramTiltGestures.values()].some(g=>g.lift&&g.action==='crouch');
         const grd=this.buttons.guard?.querySelector('span');if(grd&&grd.textContent!=='GUARD')grd.textContent='GUARD';
         if(!mounted){this.buttons.guard?.setAttribute('aria-label','Guard');this.buttons.guard?.setAttribute('aria-disabled','false');}
-        this.buttons.jump.querySelector('span').textContent=ram?(liftUp?'LIFT UP':'RAISE'):'JUMP';
+        this.buttons.jump.querySelector('span').textContent=ram?(liftUp?'LIFT UP':'RAISE'):med?'BRAKE':'JUMP';
         this.buttons.crouch.querySelector('span').textContent=ram?(liftDown?'LIFT DOWN':'LOWER'):'CROUCH';
         this.buttons.jump.setAttribute('aria-label',liftUp?'Raising entire hydraulic assembly':
-          ram?'Hold to tilt front upward; swipe upward while held to lift upper assembly':'Jump');
+          ram?'Hold to tilt front upward; swipe upward while held to lift upper assembly':med?'Handbrake: hold into a turn to drift':'Jump');
         this.buttons.crouch.setAttribute('aria-label',liftDown?'Lowering entire hydraulic assembly':
           ram?'Hold to tilt front downward; swipe downward while held to lower upper assembly':'Crouch');
         this.buttons.sprint.querySelector('span').textContent=ram?'CHARGE':'SPRINT';

@@ -11,10 +11,20 @@ import { STAGGER } from '../src/stagger.mjs';
 // Every value is PROVISIONAL.
 export const BODY = Object.freeze({
   gravity: 18, mass: 5, yawInertia: 16, // (mass units: a Spellblade is 1; inertia about the vertical, mass·m²)
-  maxSpeed: 10.5, reverseSpeed: 4, accel: 6.5, brake: 14, rolling: 1.2, // m/s, m/s² (rolling: coasting deceleration)
+  // (a sprinting Spellblade makes 11 m/s: the carriage outruns one, and gets there in under two seconds)
+  maxSpeed: 14, reverseSpeed: 5.5, accel: 10, brake: 16, rolling: 1.2, // m/s, m/s² (rolling: coasting deceleration)
   // the tyres: a friction circle. Below staticGrip (m/s²) they hold; past it they slide at kineticGrip and scrub speed
-  staticGrip: 15, kineticGrip: 9, scrub: 2.5, regrip: 0.75, // (regrip: a slide holds until demand drops to this share)
-  maxSteer: 0.6, steerRate: 2.4, highSpeedSteer: 0.45, yawFollow: 12, // (yawFollow: rad/s² the tyres turn the nose)
+  staticGrip: 15, kineticGrip: 9, scrub: 1.4, regrip: 0.75, // (regrip: a slide holds until demand drops to this share)
+  slideThrottle: 0.35, // (how much of a sliding tyre's sideways grip full throttle claims for driving)
+  // (the most mobile of the machines: a tight lock, quick hands, and a nose the tyres swing round smartly, though never
+  // as fast as a Spellblade turns on foot)
+  maxSteer: 0.72, steerRate: 4.5, highSpeedSteer: 0.72, yawFollow: 16, // (yawFollow: rad/s² the tyres turn the nose)
+  // in the air the stick still turns it a little (lining up a landing off a ledge or a ramp), up to airYawMax rad/s
+  airSteer: 2.2, airYawMax: 1.6,
+  // the handbrake (Jump, held): the wheels lock, the tyres let go well below their usual grip and drag the carriage
+  // down, and the tail comes round faster than the path; let go and the tyres find their grip again. Nothing scripted:
+  // a drift is the friction circle doing what it does with less grip and more yaw
+  handbrake: Object.freeze({ grip: 4, kineticGrip: 6, drag: 3, yawBoost: 1.4 }),
   airDrag: 0.004, airYawDamp: 0.6, overspeedScrub: 0.08, // (m/s² per (m/s over top speed)²)
   // (stepUp: added to the ground lookup's own 0.65 m step: none, so a wheel climbs no more than a stride does)
   stepUp: 0, stick: 0.18, maxClimb: 0.75, wallRestitution: 0.1, chassisRadius: 1.15, height: 1.9, clearance: 0.45,
@@ -73,32 +83,44 @@ function substep(room, m, c, h, nowSec, world, geom, powerCap, damage, obstacles
   // the front wheels turn toward the stick, less at speed
   const lock = BODY.maxSteer * (1 - BODY.highSpeedSteer * Math.min(1, Math.abs(vLong) / BODY.maxSpeed));
   m.steer = (m.steer ?? 0) + clamp(right * lock - (m.steer ?? 0), -BODY.steerRate * h, BODY.steerRate * h);
+  const hb = Boolean(c?.brake) && m.grounded && Math.abs(vLong) > 1.5, HB = BODY.handbrake;
+  m.handbrake = hb;
   if (m.grounded) {
     // the nose follows the steered wheels (a bicycle on the wheelbase); the tyres can only turn it so fast
-    const wantYaw = -vLong * Math.tan(m.steer) / geom.wheelbase;
+    const wantYaw = -vLong * Math.tan(m.steer) / geom.wheelbase * (hb ? HB.yawBoost : 1);
     m.yawRate += clamp(wantYaw - m.yawRate, -BODY.yawFollow * h, BODY.yawFollow * h);
     // the engine and the brakes, along the wheels (the engine drives only up to its cap; it does not hold speed down)
     const cap = BODY.maxSpeed * powerCap;
     let aLong;
     if (forward > 0 && vLong < -0.3) aLong = BODY.brake * forward;
     else if (forward < 0 && vLong > 0.3) aLong = -BODY.brake * -forward;
-    else if (forward > 0) aLong = vLong < cap * forward ? Math.min(BODY.accel * forward, (cap * forward - vLong) / h) : -BODY.rolling * Math.sign(vLong) * 0.5;
+    // (the engine drives toward its cap on the carriage's whole speed, not its forward share: sliding sideways at top
+    // speed with the nose half round, the throttle has nothing to add)
+    else if (forward > 0) { const along = Math.max(vLong, Math.hypot(vLong, vLat)); aLong = along < cap * forward ? Math.min(BODY.accel * forward, (cap * forward - along) / h) : -BODY.rolling * Math.sign(vLong) * 0.5; }
     else if (forward < 0) aLong = vLong > -BODY.reverseSpeed * -forward ? -Math.min(BODY.accel * -forward, (vLong + BODY.reverseSpeed * -forward) / h) : 0;
     else aLong = -Math.sign(vLong) * Math.min(BODY.rolling, Math.abs(vLong) / h);
+    // (locked wheels drive nothing: the engine's share is halved and the locked tyres drag)
+    if (hb) aLong = Math.min(aLong * 0.5, aLong) - Math.sign(vLong) * Math.min(HB.drag, Math.abs(vLong) / h);
     // past its top speed (a slingshot, a dive) the wheels and hubs scrub harder the faster it goes: kept a moment, then lost
     const over = Math.abs(vLong) - BODY.maxSpeed;
     if (over > 0) aLong -= Math.sign(vLong) * Math.min(BODY.overspeedScrub * over * over, over / h);
     // the tyres: what it would take to stop sliding sideways this sub-step, against what they can give
     const aLat = -vLat / h;
     const demand = Math.hypot(aLong, aLat);
-    const sliding = m.sliding ? demand > BODY.staticGrip * BODY.regrip : demand > BODY.staticGrip;
+    const grip = hb ? HB.grip : BODY.staticGrip, kinetic = hb ? HB.kineticGrip : BODY.kineticGrip;
+    const sliding = m.sliding ? demand > grip * BODY.regrip : demand > grip;
     m.sliding = sliding;
     let latGive = aLat, longGive = aLong;
     if (sliding) {
       // sliding: the tyres give their kinetic share, braking and driving eat into the sideways grip, and they scrub
-      longGive = clamp(aLong, -BODY.kineticGrip, BODY.kineticGrip);
-      const room2 = Math.sqrt(Math.max(0, BODY.kineticGrip ** 2 - longGive ** 2));
-      latGive = clamp(aLat, -room2, room2);
+      // (sideways first: a sliding tyre spends its grip on the slide before it drives, so full throttle cannot hold a
+      // slide forever, nor push the carriage past its top speed along a nose that points elsewhere)
+      // (though never all of it: the throttle claims a share, more the harder it is pressed, so a driver can power
+      // through a drift and a rope can slingshot the carriage round a post without the tyres scrubbing it to a stop)
+      const latShare = 0.85 - BODY.slideThrottle * Math.max(0, forward);
+      latGive = clamp(aLat, -kinetic * latShare, kinetic * latShare);
+      const room2 = Math.sqrt(Math.max(0, kinetic ** 2 - latGive ** 2));
+      longGive = clamp(aLong, -room2, room2);
       const sp = Math.hypot(v.x, v.z);
       if (sp > 0.1) { const s = Math.min(BODY.scrub * h, sp); v.x -= v.x / sp * s; v.z -= v.z / sp * s; }
     }
@@ -109,6 +131,7 @@ function substep(room, m, c, h, nowSec, world, geom, powerCap, damage, obstacles
   } else {
     m.sliding = false;
     m.yawRate *= Math.exp(-BODY.airYawDamp * h);
+    if (right) m.yawRate = clamp(m.yawRate - right * BODY.airSteer * h, -BODY.airYawMax, BODY.airYawMax);
   }
   m.heading = wrap(m.heading + m.yawRate * h);
   // gravity and air
@@ -134,6 +157,8 @@ function substep(room, m, c, h, nowSec, world, geom, powerCap, damage, obstacles
     if (d > 1e-6) {
       m.x += dx; m.z += dz;
       const nx = dx / d, nz = dz / d, vn = v.x * nx + v.z * nz;
+      // (where it last met a wall, and which way the wall faces: the rope's ledge vault reads it)
+      m.wallContact = { at: nowSec, nx, nz };
       if (vn < 0) {
         v.x -= (1 + BODY.wallRestitution) * vn * nx; v.z -= (1 + BODY.wallRestitution) * vn * nz;
         // a glancing blow turns it a little: the wall pushes the end that met it

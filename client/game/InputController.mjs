@@ -113,6 +113,8 @@ export class InputController {
         this.setAttack(false, 'mouse');
       }
       this._mountedFlight = next;
+      // (Q is Guard on the flier: a held Q must not outlive the seat it meant Guard in)
+      if (this.guardSources?.has('desktop')) this.setGuard(this.held('guard'), 'desktop');
     }
   }
 
@@ -138,6 +140,8 @@ export class InputController {
     if(this.mountedBallista&&this.bindings.deploy?.includes(code))return 'deploy';
     if(this.mountedBallista&&this.bindings.ballistaFocus?.includes(code))return 'ballistaFocus';
     if(this.mountedFlight&&this.bindings.ballistaFocus?.includes(code))return 'siegeSkill';
+    // - Q: Guard on Fight-and-Flight (the spell's key has nothing to throw from the saddle).
+    if(this.mountedFlight&&this.bindings.spell?.includes(code))return 'guard';
     if((!this.mountedBallista)&&this.bindings.siegeWeapon?.includes(code))return 'siegeWeapon';
     if(this.bindings.dash?.includes(code))return 'dash';
     return this.actionOf.get(code);
@@ -145,7 +149,9 @@ export class InputController {
 
   /** Whether any key bound to an action is held. */
   held(action) {
-    for (const code of this.bindings[action] ?? []) if (this.keys.has(code)) return true;
+    const flightQ = this.mountedFlight ? (this.bindings.spell ?? []) : [];
+    const codes = action === 'guard' ? [...(this.bindings.guard ?? []), ...flightQ] : this.bindings[action] ?? [];
+    for (const code of codes) if (this.keys.has(code) && !(action === 'spell' && flightQ.includes(code))) return true;
     return false;
   }
 

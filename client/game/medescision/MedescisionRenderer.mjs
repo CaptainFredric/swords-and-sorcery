@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { appUrl } from '../../appUrl.mjs';
 import { everywhere } from '../viewLayers.mjs';
+import { MEDESCISION_LENGTH_SCALE } from '../../../shared/sim/medescision.mjs';
 
 // the room says which model it is (selectModel); each GLB has the same node and locator names
 const MODELS = { 'v2.1': '/client/assets/props/medescision/medescision-v2-master.glb', 'v2.2': '/client/assets/props/medescision/medescision-v2.2-master.glb' };
@@ -44,6 +45,17 @@ export class MedescisionRenderer {
   /** Shows the LOD of the room's model instead of its master (inspection only; the room's geometry is the same). */
   useLod(on) { this.lod = Boolean(on); this.loaded = null; }
 
+  // Shorter than supplied (MEDESCISION_LENGTH_SCALE, which the room's geometry is built to): everything under the root
+  // is scaled along its length but the wheels and steering, which are only moved in, so the wheels stay round
+  #shorten(model, L = MEDESCISION_LENGTH_SCALE) {
+    const root = model.getObjectByName('MEDESCISION_Root') ?? model.children[0];
+    if (!root || L === 1) return;
+    for (const child of root.children) {
+      if (/Wheels_And_Steering/.test(child.name)) { for (const w of child.children) w.position.z *= L; continue; }
+      child.position.z *= L; child.scale.z *= L;
+    }
+  }
+
   #adopt(gltf) {
     if (this.model) { this.stopClip(); this.holder.remove(this.model); if (this.flyer) this.group.remove(this.flyer); this.mixer?.stopAllAction(); }
     this.cueAction?.stop(); this.cueAction = null; // (a cue in progress belongs to the old model's mixer)
@@ -51,6 +63,7 @@ export class MedescisionRenderer {
     const model = gltf.scene;
     model.rotation.y = Math.PI; // the model faces +z; the game's machines face −z at heading 0
     model.traverse((o) => { if (o.name) this.nodes[o.name] = o; if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    this.#shorten(model);
     for (const o of Object.values(this.nodes)) this.rest.set(o, { p: o.position.clone(), q: o.quaternion.clone(), r: o.rotation.clone() });
     // its infusion reservoirs get their own material, to tint by what a prepared harpoon carries
     this.infusion = [];
@@ -157,11 +170,23 @@ export class MedescisionRenderer {
     if (state && want !== this.loaded && want !== this.loading) this.#load(state.model ?? 'v2.1', this.lod);
     if (!state || !this.ready) { this.group.visible = false; this.shown = null; return; }
     this.group.visible = true;
-    // the room's pose, eased toward between snapshots
-    const k = this.shown ? 1 - Math.exp(-dt * 18) : 1;
-    const s = (this.shown ??= { x: state.x, y: state.y, z: state.z, heading: state.heading, aimYaw: state.aim.yaw, aimPitch: state.aim.pitch, roll: state.wheelRoll, steer: state.steer });
+    // the room's pose between snapshots: carried on by the carriage's own velocity and yaw rate (snapshots come at
+    // 30 Hz; easing toward each one in turn stepped the carriage, and the camera with it, at speed), then drawn gently
+    // onto where the latest snapshot says it is, run forward by the time since it arrived
+    const clock = performance.now() / 1000;
+    if (state !== this.lastState) { this.lastState = state; this.stateAt = clock; }
+    const age = Math.min(0.12, clock - (this.stateAt ?? clock));
+    const v = state.velocity ?? { x: 0, y: 0, z: 0 }, w = state.yawRate ?? 0;
+    const goal = { x: state.x + v.x * age, y: state.y + (state.grounded ? 0 : v.y * age), z: state.z + v.z * age, heading: state.heading + w * age };
+    const fresh = !this.shown;
+    const s = (this.shown ??= { x: goal.x, y: goal.y, z: goal.z, heading: goal.heading, aimYaw: state.aim.yaw, aimPitch: state.aim.pitch, roll: state.wheelRoll, steer: state.steer });
+    if (!fresh) { s.x += v.x * dt; s.z += v.z * dt; s.heading += w * dt; }
+    // (a teleport, a respawn or a rebuild: no gliding across the map)
+    if (Math.hypot(goal.x - s.x, goal.z - s.z) > 4) { s.x = goal.x; s.y = goal.y; s.z = goal.z; s.heading = goal.heading; }
+    const k = fresh ? 1 : 1 - Math.exp(-dt * 18), kPos = fresh ? 1 : 1 - Math.exp(-dt * 10);
     const ease = (a, b) => a + (b - a) * k, easeAngle = (a, b) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
-    s.x = ease(s.x, state.x); s.y = ease(s.y, state.y); s.z = ease(s.z, state.z); s.heading = easeAngle(s.heading, state.heading);
+    s.x += (goal.x - s.x) * kPos; s.y += (goal.y - s.y) * kPos; s.z += (goal.z - s.z) * kPos;
+    s.heading += Math.atan2(Math.sin(goal.heading - s.heading), Math.cos(goal.heading - s.heading)) * kPos;
     s.aimYaw = easeAngle(s.aimYaw, state.aim.yaw); s.aimPitch = ease(s.aimPitch, state.aim.pitch); s.steer = ease(s.steer, state.steer);
     s.roll = easeAngle(s.roll, state.wheelRoll);
     this.holder.position.set(s.x, s.y, s.z);

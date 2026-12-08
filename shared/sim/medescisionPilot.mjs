@@ -33,15 +33,40 @@ const clearLine = (world, a, b) => !(world?.solids ?? []).some((s) => segmentAab
  *  either corner, and ground all the way (no drop of more than a metre: the yard's edges and the abyss). */
 function roomAhead(room, m, sign) {
   const y = (m.y ?? 0) + 1, f = { x: -Math.sin(m.heading) * sign, z: -Math.cos(m.heading) * sign }, r = { x: Math.cos(m.heading), z: -Math.sin(m.heading) };
+  // (it looks further the faster it goes: at full pace a carriage covers its look-ahead in a third of a second)
+  const look = Math.max(P.lookAhead, Math.abs(m.speed ?? 0) * 0.6);
   for (const side of [0, 1.15, -1.15]) {
     const at = { x: m.x + r.x * side, y, z: m.z + r.z * side };
-    if (!clearLine(room.world, at, { x: at.x + f.x * P.lookAhead, y, z: at.z + f.z * P.lookAhead })) return false;
-    for (const k of side ? [1] : [0.5, 1]) {
-      const g = surfaceHeightAt(at.x + f.x * (P.lookAhead + 1) * k, at.z + f.z * (P.lookAhead + 1) * k, y + 1, room.world);
+    if (!clearLine(room.world, at, { x: at.x + f.x * look, y, z: at.z + f.z * look })) return false;
+    for (const k of side ? [1] : [0.35, 0.7, 1]) {
+      const g = surfaceHeightAt(at.x + f.x * (look + 1) * k, at.z + f.z * (look + 1) * k, y + 1, room.world);
       if (g === null || g < (m.y ?? 0) - 1) return false;
     }
   }
   return true;
+}
+/** The brink: where the carriage will be over the next three quarters of a second (along how it is actually moving and
+ *  turning, not where its nose points), and whether there is ground there. Over an edge, it brakes and straightens; the
+ *  drop is a decision for a player, never a pilot's accident. */
+function guardBrink(room, m, input) {
+  const v = m.velocity ?? { x: 0, z: 0 }, speed = Math.hypot(v.x, v.z);
+  if (speed < 1 || !m.grounded) return;
+  const w = m.yawRate ?? 0, y = m.y ?? 0, r = { x: Math.cos(m.heading), z: -Math.sin(m.heading) };
+  // (from its leading end, not its middle: the front wheels go over an edge first)
+  const lead = 2.1 / speed;
+  for (const t of [0, 0.2, 0.4, 0.6, 0.8]) {
+    // the arc it is on: its velocity turned by its yaw rate over the time
+    const a = -w * t * 0.5, c = Math.cos(a), sn = Math.sin(a);
+    const dx = (v.x * c - v.z * sn) * (t + lead), dz = (v.x * sn + v.z * c) * (t + lead);
+    for (const side of [0, 1.1, -1.1]) {
+      const g = surfaceHeightAt(m.x + dx + r.x * side, m.z + dz + r.z * side, y + 1, room.world);
+      if (g === null || g < y - 1.2) {
+        const forwardMoving = (v.x * -Math.sin(m.heading) + v.z * -Math.cos(m.heading)) > 0;
+        input.forward = forwardMoving ? -1 : 1; input.right = 0; input.jump = false;
+        return;
+      }
+    }
+  }
 }
 /** Is a heading open for a run from here: nothing solid along it from its middle or either corner, ground under it. */
 function openHeading(room, m, heading, reach) {
@@ -151,7 +176,11 @@ export function pilotMedescision(room, bot, m, now, { tuning = { reaction: 0.2, 
     else if (wounded) { ai.plan = 'rescue'; ai.targetId = wounded.id; }
     else if (nearestMachine && (!nearestFoe || flat(here, nearestMachine.machine) < flat(here, nearestFoe.position) + 6)) { ai.plan = 'machine'; ai.targetId = nearestMachine.machine.id; }
     else if (nearestFoe) { ai.plan = 'harass'; ai.targetId = nearestFoe.id; }
-    else { ai.plan = 'idle'; ai.targetId = null; }
+    else {
+      // no one on its own level: find the way back to whoever there is (up a ramp, down off a rampart), holding fire
+      const anyone = foes.filter((p) => p?.alive && !p.medescisionPatientOf).sort((a, b) => flat(here, a.position) - flat(here, b.position))[0];
+      ai.plan = anyone ? 'seek' : 'idle'; ai.targetId = anyone?.id ?? null;
+    }
   }
   const person = room.players.get(ai.targetId);
   const machine = ai.plan === 'machine' || ai.plan === 'carry' ? foeMachines.find((t) => t.machine.id === ai.targetId)?.machine ?? null : null;
@@ -186,7 +215,7 @@ export function pilotMedescision(room, bot, m, now, { tuning = { reaction: 0.2, 
     } else if (held > 0.25) act('release'); // the world, or a friend's machine: not what it was for
     if (target) { const aim = aimFor(m, target.position, target.velocity, ai, tuning, target.lift); input.yaw = aim.yaw; input.pitch = aim.pitch; }
     if (!input.forward && target && ai.plan !== 'rescue') Object.assign(input, steer(room, m, target.position, ai, { ideal: P.keepRange, now }));
-    bot.input = input; bot.yaw = input.yaw; bot.pitch = input.pitch;
+    guardBrink(room, m, input); bot.input = input; bot.yaw = input.yaw; bot.pitch = input.pitch;
     return;
   }
   ai.attachId = null;
@@ -206,7 +235,7 @@ export function pilotMedescision(room, bot, m, now, { tuning = { reaction: 0.2, 
       input.yaw = aim.yaw; input.pitch = aim.pitch;
       if (incomingProjectile(room, m, now) && close > 3) input.guard = true; else input.attack = true;
       Object.assign(input, steer(room, m, t.position, ai, { ideal: 3.5, deadZone: 1, now }));
-      bot.input = input; bot.yaw = input.yaw; bot.pitch = input.pitch;
+      guardBrink(room, m, input); bot.input = input; bot.yaw = input.yaw; bot.pitch = input.pitch;
       return;
     }
   }
@@ -216,12 +245,12 @@ export function pilotMedescision(room, bot, m, now, { tuning = { reaction: 0.2, 
     const ideal = ai.plan === 'rescue' ? P.rescueRange : ai.plan === 'carry' ? MEDESCISION.range : ai.plan === 'machine' ? 15 : P.keepRange;
     // the world's own way round (the bots' navigation) when the straight line to them is walled off
     ai.strafeDirection = ai.side;
-    const way = flat(here, target.position) > ideal + 2 ? wayToward(room.world, { position: here }, { position: target.position }, ai, now) : null;
+    const way = ai.plan === 'seek' || flat(here, target.position) > ideal + 2 ? wayToward(room.world, { position: here }, { position: target.position }, ai, now) : null;
     Object.assign(input, way ? steer(room, m, way, ai, { ideal: 0, deadZone: 0.5, now }) : steer(room, m, target.position, ai, { ideal, now }));
   }
 
   // --- aim and fire ----------------------------------------------------------------------------------------------------
-  if (target && ai.plan !== 'carry') {
+  if (target && ai.plan !== 'carry' && ai.plan !== 'seek') {
     const aim = aimFor(m, target.position, target.velocity, ai, tuning, target.lift);
     input.yaw = aim.yaw; input.pitch = aim.pitch;
     // Infucision: a wounded ally far off gets treatment carried on the harpoon
@@ -241,5 +270,5 @@ export function pilotMedescision(room, bot, m, now, { tuning = { reaction: 0.2, 
       if (hits) act('fire');
     }
   }
-  bot.input = input; bot.yaw = input.yaw; bot.pitch = input.pitch;
+  guardBrink(room, m, input); bot.input = input; bot.yaw = input.yaw; bot.pitch = input.pitch;
 }
