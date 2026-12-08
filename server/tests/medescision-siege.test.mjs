@@ -158,3 +158,23 @@ test('a carriage harpoon meets a seated machine operator\'s machine, never pluck
   assert.equal(driver.operatingRamId, ram.id, 'still at the controls');
   if (lab.harpoon.attach) assert.equal(lab.harpoon.attach.kind, 'machine');
 });
+
+test('wound in on a machine, the carriage stops against its hull instead of passing into it', () => {
+  // (before its wall pass met machines, five seconds of winding in left the carriage 1.8 m from a broadside ram's
+  // centre, inside it; now it stops nose to flank, about 3.5 m, and stays there)
+  const p = room(GAME_MODES.PRACTICE);
+  const op = human(p, 'op', null);
+  const lab = createMedescision({ x: 0, z: 0, heading: 0 }); p.medescision = lab;
+  assert.equal(mountMedescision(p, lab, op, 1), true);
+  const ram = createSoFistication({ id: 'ram-1', x: 0, y: 0, z: -13, heading: Math.PI / 2 }); p.addMachine(ram);
+  const aim = (attack) => { const mz = medescisionMuzzle(lab); op.input = { forward: 0, right: 0, yaw: Math.atan2(-(ram.x - mz.x), -(ram.z - mz.z)), pitch: -0.02, attack, guard: false }; };
+  let t = 1; const dt = 1 / 60;
+  for (let i = 0; i < 50; i++) { t += dt; aim(false); stepRoom(p, dt, t, p.world); }
+  applyRoomCommand(p, op, { type: 'attack', down: true }, t);
+  for (let i = 0; i < 40; i++) { t += dt; aim(false); stepRoom(p, dt, t, p.world); }
+  assert.equal(lab.harpoon.state, 'embedded', `the harpoon held the ram (${lab.harpoon.state})`);
+  let closest = Infinity;
+  for (let i = 0; i < 300; i++) { t += dt; aim(true); stepRoom(p, dt, t, p.world); closest = Math.min(closest, Math.hypot(lab.x - ram.x, lab.z - ram.z)); }
+  assert.ok(Math.hypot(lab.x - ram.x, lab.z - ram.z) < 5, 'it was hauled all the way');
+  assert.ok(closest > 3.1, `it stopped at the hull (closest ${closest.toFixed(2)} m between centres)`);
+});

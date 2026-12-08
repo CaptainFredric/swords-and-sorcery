@@ -116,6 +116,14 @@ export const ICONS = Object.freeze({
   flightLikeHell: '<path d="M5 6h14l-1.5 4h-11z" fill="currentColor" fill-opacity=".26"/><path d="M7 10 5 20m4-10-1 11m6-11 1 11m2-11 2 10" stroke-width="1.6"/><path d="M3 21h18" stroke-width="1.5"/>',
   campFire: '<path d="M4 16V9l8-5 8 5v7z" fill="currentColor" fill-opacity=".24"/><path d="M6 16h12M9 12h6M7 20l1-2m4 2v-2m4 2-1-2m-8 2h10" stroke-width="1.5"/>',
   brimmingWithPotential: '<path d="M5 17a7 7 0 1 1 14 0" fill="none" stroke-width="1.8"/><path d="M12 15l4.8-5.2" stroke-width="2"/><circle cx="12" cy="15.5" r="1.6" fill="currentColor" stroke="none"/><path d="M17 4l2 2m1 4h2M12 2v2" stroke-width="1.5"/>',
+  // Medescision (experimental) iconography: the harpoon, its rope, the cradle and the three Skills
+  medHarpoon: '<path d="M3 20 15 8" stroke-width="1.8"/><path d="m15 8 1-5 5-1-1 5z" fill="currentColor" fill-opacity=".35"/><path d="m14 6-3 1m6 3-1 3" stroke-width="1.5"/><path d="M3 20c-1 1 1 2 2 1" fill="none"/>',
+  medWinch: '<circle cx="7" cy="14" r="4.5" fill="currentColor" fill-opacity=".22"/><circle cx="7" cy="14" r="1.4" fill="currentColor" stroke="none"/><path d="M11.5 12.5 21 6m0 0-3 .3M21 6l-.8 2.9" stroke-width="1.6"/><path d="M3.5 11c1-1 2.5-1.6 3.5-1.6" fill="none"/>',
+  medCradle: '<path d="M3 14h18l-2 4H5z" fill="currentColor" fill-opacity=".22"/><path d="M5 18l-1 3m16-3 1 3M3 14V11m18 3v-3" stroke-width="1.5"/><path d="M12 4v7M8.5 7.5h7" stroke-width="2.2"/>',
+  medFling: '<path d="M3 18h9l-1.5 3h-6z" fill="currentColor" fill-opacity=".22"/><path d="M8 17C9 10 14 6 21 5" fill="none" stroke-dasharray="2.5 2"/><circle cx="19" cy="6" r="2" fill="currentColor" fill-opacity=".35"/>',
+  dontTakeItOut: '<path d="M12 2v9" stroke-width="1.8"/><path d="m12 11-5 6m5-6 5 6m-5-6v10" stroke-width="1.7"/><path d="m7 17-1 3m11-3 1 3" stroke-width="1.4"/><circle cx="12" cy="11" r="1.6" fill="currentColor" stroke="none"/>',
+  spearerOfBadNews: '<path d="M3 12h6" stroke-width="2"/><path d="M9 12 21 12M9 11.5 20 6M9 12.5 20 18M9 11.8 21 8.8M9 12.2 21 15.2" stroke-width="1.2"/><path d="M3 9.5v5" stroke-width="1.6"/>',
+  infucision: '<path d="M3 21 13 11" stroke-width="1.8"/><path d="m13 11 2-6 6-2-2 6z" fill="currentColor" fill-opacity=".3"/><path d="M7 8c0-2 2-4 2-4s2 2 2 4a2 2 0 0 1-4 0z" fill="currentColor" fill-opacity=".45"/>',
   riteOfAscension: '<path d="M8 14 12 3l4 11z" fill="currentColor" fill-opacity=".3"/><path d="M6 14h12l-2 4H8zM9 18l-2 4m5-4v5m3-5 2 4" stroke-width="1.6"/><circle cx="12" cy="9" r="1.4" fill="currentColor" stroke="none"/>',
 });
 

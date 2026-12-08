@@ -17,7 +17,10 @@ const MACHINE_ASSETS = Object.freeze({
   biBye: '/client/assets/props/bibye-ballista/bi-bye-llista-v4.3.glb',
   fightFlight: '/client/assets/props/fight-and-flight/fight-and-flight-v30-sim19p5-dash.glb',
   dragOon: DRAG_OON_ASSETS.master,
+  // the second prototype: the V2.2 carriage the game draws (MedescisionRenderer), until the V3 remodel lands
+  medescision: '/client/assets/props/medescision/medescision-v2.2-master.glb',
 });
+const WORKSHOP_MACHINES = Object.freeze(Object.keys(MACHINE_ASSETS));
 
 // Match gameplay's native transforms. The two metre-based GLBs use unit scale.
 // This is the original, SHA-verified Argon donor, reassembled before static
@@ -46,14 +49,15 @@ function graftWorkshopArgonHand(base,donor){
  return handClips;
 }
 
-const AUTHORED_SCALE = { soFist: SO_FIST_SCALE, biBye: 1, fightFlight: 1, dragOon: 1 };
-const REST_YAW = { soFist: Math.PI - .28, biBye: Math.PI - .32, fightFlight: Math.PI - .35, dragOon: Math.PI - .34 };
+const AUTHORED_SCALE = { soFist: SO_FIST_SCALE, biBye: 1, fightFlight: 1, dragOon: 1, medescision: 1 };
+const REST_YAW = { soFist: Math.PI - .28, biBye: Math.PI - .32, fightFlight: Math.PI - .35, dragOon: Math.PI - .34, medescision: Math.PI - .34 };
 const IDLE_CLIP = { biBye: '01_BiBye_LoadedIdle', fightFlight: 'Posture_01_Grounded_Idle' };
 const BOUNDS_CLIPS = {
   soFist: ['01_Ram_Strike_Full_Cycle'],
   biBye: ['05_BiBye_Stabilizer_Deploy', '02_BiBye_TwoStage_Fire'],
   fightFlight: ['Rotor_Spin_Cycle_1Rev'],
   dragOon: ['Val_05_Flight_Like_Hell_Airborne', 'Comp_Steam_Vents_Radial_Discharge'],
+  medescision: [],
 };
 
 function motionBounds(model, clips, names) {
@@ -511,7 +515,7 @@ export class SiegeWorkshopScene {
   }
 
   selectMachine(id) {
-    if (!['soFist', 'biBye', 'fightFlight', 'dragOon'].includes(id)) return;
+    if (!WORKSHOP_MACHINES.includes(id)) return;
     if (id === 'dragOon') this.#ensureDragOonPrototype();
     const cached = this.cache.get(id);
     const alreadyReady = cached?.userData?.isAuthored && cached.userData.machineId === id;
@@ -678,6 +682,16 @@ export class SiegeWorkshopScene {
             }
           });
 
+          if (id === 'medescision') {
+            // the same calibration the game gives it (MedescisionRenderer): its atlas was painted for neutral light,
+            // and a third of it is marked metal, which renders black without much to reflect
+            const calibrated = new Set();
+            model.traverse((o) => {
+              const m = o.isMesh && o.material;
+              if (!m || calibrated.has(m) || /Infusion/.test(m.name ?? '') || !m.isMeshStandardMaterial) return;
+              calibrated.add(m); m.color.setRGB(1 / 0.727, 1 / 0.671, 1 / 0.474); m.metalness = Math.min(m.metalness, 0.16);
+            });
+          }
           model.scale.setScalar(AUTHORED_SCALE[id]);
           const resting = new THREE.Box3().setFromObject(model);
           model.position.y -= resting.min.y;
@@ -692,7 +706,7 @@ export class SiegeWorkshopScene {
           const center = box.getCenter(new THREE.Vector3());
           model.userData = {
             isAuthored: true, machineId: id, argonHand: id==='soFist'&&Boolean(this.argonHandInstalled),
-            experimentalPrototype: id === 'dragOon',
+            experimentalPrototype: id === 'dragOon' || id === 'medescision',
             restingBounds: restingPoseBox, motionBounds: box,
             bounds: { size: { x: size.x, y: size.y, z: size.z }, center: center.toArray() },
           };
@@ -735,7 +749,7 @@ export class SiegeWorkshopScene {
   }
 
   retryLoad(id = this.activeMachineId) {
-    if (!['soFist', 'biBye', 'fightFlight', 'dragOon'].includes(id)) return Promise.resolve(null);
+    if (!WORKSHOP_MACHINES.includes(id)) return Promise.resolve(null);
     if (this.inFlight.has(id)) return this.inFlight.get(id);
     this.cache.delete(id);
     this.firstFrameRendered.delete(id);

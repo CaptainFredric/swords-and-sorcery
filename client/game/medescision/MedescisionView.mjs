@@ -1,0 +1,267 @@
+// Medescision in play (experimental): draws every carriage the room sends (the Practice lab's own, `medescision`, and
+// a match's, `medescisions`), seats each one's operator and lays its patient in the cradle, gives the local operator a
+// chase camera, the harpoon's landing mark and a small readout, and puts one line of plain text over the crosshair for
+// whoever is involved: the speared, the patient, the operator, or an ally beside a bed. Loaded on demand the first
+// time a snapshot carries a carriage. The lab (?medescision) adds its panel on top of this.
+import * as THREE from 'three';
+import { MedescisionRenderer } from './MedescisionRenderer.mjs';
+import { medescisionPredictShot } from '../../../shared/sim/medescision.mjs';
+import { segmentAabbHit } from '../../../shared/src/collision.mjs';
+
+const PELVIS = 1.0568; // the Spellblade's bind pelvis height (its root is at the boots)
+export const MEDESCISION_SKILL_NAMES = { dontTakeItOut: "Don't Take It Out!", spearerOfBadNews: 'Spearer of Bad News', infucision: 'Infucision' };
+
+export class MedescisionView {
+  constructor(runtime) {
+    this.rt = runtime;
+    this.renderers = new Map(); // by carriage id
+    this.lastAt = performance.now();
+    this.alerts = [];
+    try { runtime.socket?.on?.('events', (batch) => this.#events(batch?.events ?? [])); } catch {}
+  }
+
+  get me() { return this.rt.localAuth; }
+  get snapshot() { return this.rt.latestSnapshot; }
+  /** Every carriage in the latest snapshot, the lab's first. */
+  get states() { const s = this.snapshot; return [s?.medescision, ...(s?.medescisions ?? [])].filter(Boolean); }
+  get labState() { return this.snapshot?.medescision ?? null; }
+  /** The carriage the local player operates, or lies in. */
+  get mine() { const id = this.me?.operatingMedescisionId ?? this.me?.medescisionPatientOf; return id ? this.states.find((s) => s.id === id) ?? null : null; }
+  get operating() { const s = this.mine; return Boolean(s && this.me?.operatingMedescisionId === s.id && s.operatorId === this.me.id); }
+  get patient() { return Boolean(this.me?.medescisionPatientOf); }
+  rendererFor(id) { return id ? this.renderers.get(id) ?? null : null; }
+
+  /** An inspection orbit about the lab's carriage (angle from its front, in radians; distance; height), or null. */
+  inspect(view) { this.view = view ? { angle: 0, distance: 7, height: 2.2, ...view } : null; }
+
+  /** Each frame, just before the view is drawn. */
+  frame() {
+    const now = performance.now(), dt = Math.min(0.1, (now - this.lastAt) / 1000); this.lastAt = now;
+    const states = this.states, serverNow = this.rt.socket?.serverNow?.() ?? now / 1000;
+    const seen = new Set();
+    for (const s of states) {
+      seen.add(s.id);
+      let r = this.renderers.get(s.id);
+      if (!r) { r = new MedescisionRenderer(this.rt.scene, s.model); this.renderers.set(s.id, r); }
+      r.update(s, serverNow, dt);
+      this.#riders(s, r);
+    }
+    for (const [id, r] of this.renderers) if (!seen.has(id)) { r.dispose(); this.renderers.delete(id); }
+    this.#selfView();
+    this.#camera();
+    this.#shotMark(this.operating ? this.mine : null);
+    this.#hud();
+    this.#prompt();
+  }
+
+  // --- riders ------------------------------------------------------------------------------------------------------
+  #rig(id) {
+    const rp = this.rt.remotePlayers;
+    return id === this.me?.id ? rp?.self : rp?.rigs?.get(id);
+  }
+  // the first-person arms and sword are not drawn while seated or lying in it; the body is
+  #selfView() {
+    const self = this.rt.remotePlayers?.self?.root;
+    const seated = this.operating || this.patient;
+    if (this.rt.weapon?.group) { if (seated) { this.rt.weapon.group.visible = false; this.hidWeapon = true; } else if (this.hidWeapon) { this.rt.weapon.group.visible = true; this.hidWeapon = false; } }
+    if (self) { if (seated) { if (!self.visible) { self.visible = true; this.showedSelf = true; } } else if (this.showedSelf) { this.showedSelf = false; } }
+  }
+  #riders(s, r) {
+    if (!r.ready) return;
+    const yaw = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), r.holder.rotation.y);
+    if (s.operatorId) {
+      const rig = this.#rig(s.operatorId)?.root, seat = r.locator('seat_operator');
+      if (rig && seat) { rig.position.set(seat.x, seat.y - PELVIS, seat.z); rig.quaternion.copy(yaw); }
+    }
+    if (s.patient) {
+      const rig = this.#rig(s.patient.id)?.root, bed = r.locator('seat_patient_cradle');
+      if (rig && bed) {
+        // seated, then laid back along the cradle about the hips: head toward the operator, feet toward the harpoon
+        const q = yaw.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 1.1));
+        const hips = new THREE.Vector3(0, PELVIS, 0).applyQuaternion(q);
+        rig.position.set(bed.x - hips.x, bed.y - hips.y + 0.12, bed.z - hips.z);
+        rig.quaternion.copy(q);
+      }
+    }
+  }
+
+  // --- camera ------------------------------------------------------------------------------------------------------
+  #camera() {
+    const lab = this.labState, labR = this.rendererFor(lab?.id);
+    if (lab && this.view && labR?.ready) {
+      const cam = this.rt.camera, a = labR.holder.rotation.y + this.view.angle;
+      cam.position.set(lab.x - Math.sin(a) * this.view.distance, lab.y + this.view.height, lab.z - Math.cos(a) * this.view.distance);
+      cam.lookAt(new THREE.Vector3(lab.x, lab.y + (this.view.look ?? 1.2), lab.z)); cam.updateMatrixWorld(true);
+      return;
+    }
+    const s = this.mine, r = this.rendererFor(s?.id);
+    if (!s || !r?.ready) return;
+    // the patient: from just above and behind their own head in the cradle, turned with the mouse
+    if (this.patient && s.patient?.id === this.me?.id) {
+      const bed = r.locator('seat_patient_cradle');
+      if (!bed) return;
+      const cam = this.rt.camera, yaw = this.rt.input?.yaw ?? s.heading, pitch = Math.max(-0.5, Math.min(0.6, this.rt.input?.pitch ?? 0));
+      const look = new THREE.Vector3(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
+      cam.position.set(bed.x, bed.y + 1.55, bed.z).addScaledVector(new THREE.Vector3(look.x, 0, look.z).normalize(), -2.6);
+      this.#clearBoom(new THREE.Vector3(bed.x, bed.y + 1.2, bed.z), cam.position);
+      cam.lookAt(new THREE.Vector3(bed.x, bed.y + 0.9, bed.z).addScaledVector(look, 8)); cam.updateMatrixWorld(true);
+      return;
+    }
+    if (!this.operating) return;
+    // the operator: behind and above the carriage, along where the harpoon is being aimed
+    const cam = this.rt.camera, yaw = this.rt.input?.yaw ?? s.heading, pitch = this.rt.input?.pitch ?? 0;
+    const pivot = r.locator('Harpoon_Turntable') ?? new THREE.Vector3(s.x, s.y + 1.7, s.z);
+    const dir = new THREE.Vector3(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
+    cam.position.set(s.x, s.y + 1.6, s.z).addScaledVector(new THREE.Vector3(dir.x, 0, dir.z).normalize(), -7.5).add(new THREE.Vector3(0, 3.1, 0));
+    this.#clearBoom(new THREE.Vector3(s.x, s.y + 2.2, s.z), cam.position);
+    cam.lookAt(pivot.clone().addScaledVector(dir, 14)); cam.updateMatrixWorld(true);
+  }
+
+  // A wall between the carriage and the camera: bring the camera in to this side of it (as any chase camera must),
+  // eased back out over a few frames so it does not snap when the wall is passed.
+  #clearBoom(from, to) {
+    const solids = this.rt.activeWorld?.solids ?? [];
+    const a = [from.x, from.y, from.z], b = [to.x, to.y, to.z];
+    let t = 1;
+    for (const box of solids) { const hit = segmentAabbHit(a, b, box); if (hit && hit.t < t) t = hit.t; }
+    const length = from.distanceTo(to), want = t < 1 ? Math.max(0.15, (t * length - 0.35) / length) : 1;
+    this.boom = want < (this.boom ?? 1) ? want : Math.min(want, (this.boom ?? 1) + 0.04);
+    if (this.boom < 1) to.lerpVectors(from, to, this.boom);
+  }
+
+  // --- the harpoon's landing mark ----------------------------------------------------------------------------------
+  // Where the harpoon would land if fired now (its own flight: the carriage's speed, the drop, its range): a ring on
+  // the spot and a dotted trail to it. Green where it would hold in the ground or a wall, amber on a Spellblade, grey
+  // where it would fall short. Shown to the operator while the harpoon is ready.
+  #shotMark(s) {
+    if (!this.mark) {
+      const mat = (color, opacity) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthTest: false, depthWrite: false });
+      this.mark = new THREE.Group(); this.mark.renderOrder = 999;
+      // a dark rim under the coloured ring keeps it legible on pale stone and on sky alike
+      this.markRim = new THREE.Mesh(new THREE.RingGeometry(0.15, 0.31, 32), mat(0x0d120c, 0.7));
+      this.markRing = new THREE.Mesh(new THREE.RingGeometry(0.19, 0.27, 32), mat(0x86ff70, 0.95));
+      this.markDot = new THREE.Mesh(new THREE.CircleGeometry(0.05, 12), mat(0x86ff70, 0.95));
+      this.markRim.renderOrder = 998;
+      for (const o of [this.markRing, this.markDot]) o.renderOrder = 999;
+      this.mark.add(this.markRim, this.markRing, this.markDot);
+      // the flight as a dotted trail: fixed-size points read at any distance where a 1 px line does not
+      this.markArc = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ color: 0x86ff70, size: 4, sizeAttenuation: false, transparent: true, opacity: 0.6, depthTest: false, depthWrite: false }));
+      this.markArc.renderOrder = 998;
+      this.rt.scene.add(this.mark, this.markArc);
+    }
+    const show = Boolean(s && s.harpoon.state === 'ready' && !s.spearer.active && !s.launcher.downFor && s.mode !== 'DESTROYED');
+    this.mark.visible = this.markArc.visible = show;
+    if (!show) return;
+    const players = (this.snapshot?.players ?? []).filter((p) => p.alive !== false);
+    const shot = medescisionPredictShot(s, this.rt.activeWorld, players, { skip: [this.me?.id, s.patient?.id].filter(Boolean) });
+    const color = shot.kind === 'player' ? 0xffaa2b : shot.kind === 'world' ? 0x86ff70 : 0x9a9a9a;
+    for (const o of [this.markRing, this.markDot]) { o.material.color.setHex(color); o.material.opacity = shot.kind === 'none' ? 0.5 : 0.95; }
+    this.markArc.material.color.setHex(color);
+    const cam = this.rt.camera, at = new THREE.Vector3(shot.point.x, shot.point.y, shot.point.z);
+    this.mark.position.copy(at); this.mark.quaternion.copy(cam.quaternion);
+    this.mark.scale.setScalar(Math.max(0.7, cam.position.distanceTo(at) * 0.075));
+    const dots = [];
+    for (let i = 1; i < shot.path.length; i++) {
+      const a = shot.path[i - 1], b = shot.path[i], n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) / 0.8));
+      for (let k = 0; k < n; k++) dots.push(new THREE.Vector3(a.x + (b.x - a.x) * k / n, a.y + (b.y - a.y) * k / n, a.z + (b.z - a.z) * k / n));
+    }
+    this.markArc.geometry.setFromPoints(dots.slice(2));
+    this.lastShot = shot;
+  }
+
+  // --- the operator's readout --------------------------------------------------------------------------------------
+  // A small plate at the bottom right, where the on-foot ability tray sits (the HUD hides that tray in a machine), in
+  // the game's own words: the harpoon, the bed, Supply and Charge, and the equipped Skill on U. The hull and the
+  // launcher are on the HUD's shared machine gauge, as every machine's are. Shown only while operating.
+  #hud() {
+    const s = this.operating ? this.mine : null;
+    if (!this.plate) {
+      this.plate = document.createElement('div'); this.plate.id = 'medescision-hud';
+      // (above the subtitle lane: at the gauge's height a voice line ran underneath it)
+      this.plate.style.cssText = 'position:fixed;right:18px;bottom:150px;z-index:9997;pointer-events:none;display:none;'
+        + 'min-width:300px;max-width:min(420px,46vw);padding:7px 12px;background:rgba(14,12,10,.72);border:1px solid rgba(201,168,106,.55);border-radius:4px;'
+        + 'font:600 12px/1.45 system-ui,sans-serif;color:#efe3c6;letter-spacing:.02em;text-shadow:0 1px 2px #000';
+      document.body.append(this.plate);
+    }
+    if (!s) { if (this.plate.style.display !== 'none') this.plate.style.display = 'none'; return; }
+    const h = s.harpoon;
+    const harpoon = s.launcher.downFor ? `Launcher out · ${s.launcher.downFor.toFixed(1)} s`
+      : h.state === 'ready' ? 'Harpoon ready'
+      : h.state === 'reloading' ? `${h.reloadKind === 'severed' ? 'Rope cut' : h.reloadKind === 'destroyed' ? 'Harpoon destroyed' : 'Reloading'} · ${h.reloadIn.toFixed(1)} s`
+      : h.state === 'embedded' ? (h.attach?.kind === 'player' ? 'Holding a Spellblade' : h.attach?.kind === 'machine' ? 'Holding a machine' : 'Anchored') + (h.entrenched ? ' · entrenched' : '')
+      : h.state === 'launched' ? 'Harpoon out' : 'Winding home';
+    const bed = s.patient ? `Bed · +${s.patient.healed}${s.patient.dry ? ' · out of Supply' : ''}` : 'Bed empty';
+    const skill = MEDESCISION_SKILL_NAMES[s.skillId] ?? s.skillId;
+    const skillState = s.spearer.active ? ' · on' : s.prepared ? (s.prepared.tethered ? ' · ready, with rope' : ' · ready, loose') : '';
+    const bar = (v, max) => `<span style="display:inline-block;width:46px;height:5px;margin:0 6px 1px 4px;background:#2b241a;vertical-align:middle"><span style="display:block;height:100%;width:${Math.round(100 * Math.max(0, Math.min(1, v / max)))}%;background:#c9a86a"></span></span>`;
+    const html = `<div style="display:flex;justify-content:space-between;gap:14px;white-space:nowrap"><span style="color:#c9a86a;letter-spacing:.12em">MEDESCISION</span><span>${bed}</span></div>`
+      + `<div style="display:flex;justify-content:space-between;gap:14px;white-space:nowrap"><span>${harpoon}</span></div>`
+      + `<div style="display:flex;justify-content:space-between;gap:10px;white-space:nowrap;opacity:.92"><span>Supply${bar(s.supply, s.supplyMax)}Charge${bar(s.charge, s.chargeMax)}</span><span><b style="color:#c9a86a">U</b> ${skill}${skillState}</span></div>`;
+    if (this.plateHtml !== html) { this.plate.innerHTML = html; this.plateHtml = html; }
+    if (this.plate.style.display !== 'block') this.plate.style.display = 'block';
+  }
+
+  // --- one line over the crosshair ---------------------------------------------------------------------------------
+  #prompt() {
+    if (!this.hint) {
+      this.hint = document.createElement('div'); this.hint.id = 'medescision-hint';
+      this.hint.style.cssText = 'position:fixed;left:50%;top:58%;transform:translateX(-50%);z-index:9998;pointer-events:none;font:600 15px/1.3 system-ui,sans-serif;color:#f6ecd2;text-shadow:0 1px 3px #000,0 0 8px #000;text-align:center;white-space:pre';
+      document.body.append(this.hint);
+    }
+    const me = this.me, now = performance.now(), s = this.mine;
+    const snapMe = this.snapshot?.players?.find((p) => p.id === me?.id);
+    const left = snapMe?.leftUnspeared ?? me?.leftUnspeared;
+    let text = '';
+    if (s?.patient && s.patient.id === me?.id) {
+      const since = (this.rt.socket?.serverNow?.() ?? 0) - s.patient.since;
+      text = `In the bed · +${s.patient.healed}${s.patient.paused ? ' · interrupted' : ''}${s.patient.dry ? ' · out of Supply' : ''}` + (since > 0.4 ? '\nJump to leave' : '');
+    } else if (left) {
+      text = left.ally ? "An ally's harpoon is in you\nJump to cut the line" : left.entrenched ? 'Harpooned · the prongs are set' : 'Harpooned\nDash away to tear it out';
+    } else if (snapMe?.medescisionDeclined) {
+      text = this.ownExit === 'selfDismissed' ? 'Left the bed' : 'Line declined';
+    } else if (s && this.operating) {
+      if (s.launcher.downFor) text = 'Launcher out of action';
+      else if (s.spearer.posture) text = 'Interception posture';
+      else if (s.spearer.preparing) text = 'Bracing…';
+    } else if (me?.position && !s) {
+      // beside a bed with someone at the controls
+      for (const c of this.states) {
+        if (c.patient || !c.operatorId || c.mode === 'DESTROYED') continue;
+        const bed = this.rendererFor(c.id)?.locator('seat_patient_cradle');
+        if (bed && Math.hypot(me.position.x - bed.x, me.position.z - bed.z) < 2.8) { text = 'T to board the bed'; break; }
+      }
+    }
+    this.alerts = this.alerts.filter((a) => now - a.at < 1800);
+    if (!text && this.alerts.length) text = this.alerts.at(-1).text;
+    if (this.hint.textContent !== text) this.hint.textContent = text;
+  }
+
+  #events(events) {
+    const me = this.me?.id;
+    for (const e of events) {
+      if (e.type !== 'medescision') continue;
+      const s = this.states.find((c) => c.id === e.machineId);
+      const mine = Boolean(s?.operatorId && s.operatorId === me);
+      const name = (id) => this.snapshot?.players?.find((p) => p.id === id)?.name ?? 'The patient';
+      const say = (text) => this.alerts.push({ text, at: performance.now() });
+      if (e.kind === 'rescueDeclined' && mine) say(`${name(e.targetId)} cut the line`);
+      if (e.kind === 'treatmentEnded') globalThis.__medescisionLastEnd = e.reason;
+      if (e.kind === 'treatmentEnded' && e.patientId === me) this.ownExit = e.reason;
+      if (e.kind === 'rescueDeclined' && e.targetId === me) this.ownExit = 'declined';
+      if (e.kind === 'treatmentEnded' && mine && e.reason === 'selfDismissed') say(`${name(e.patientId)} left the cradle early`);
+      if (e.kind === 'hullHit' && (mine || s?.patient?.id === me)) say('Hull hit · the winch slipped');
+      if (e.kind === 'wrecked' && (mine || s?.patient?.id === me)) say('Medescision is wrecked');
+      // the cradle's rails and straps: closing on a patient, opening to let one go
+      const r = this.rendererFor(e.machineId);
+      if (e.kind === 'patientAdmitted') r?.cue('load');
+      if (e.kind === 'treatmentEnded' && e.reason !== 'died') r?.cue('discharge');
+    }
+  }
+
+  dispose() {
+    for (const r of this.renderers.values()) r.dispose();
+    this.renderers.clear();
+    this.hint?.remove(); this.plate?.remove();
+    if (this.mark) this.rt.scene.remove(this.mark, this.markArc);
+  }
+}

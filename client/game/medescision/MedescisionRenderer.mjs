@@ -15,7 +15,7 @@ const PRONG_OPEN = [new THREE.Quaternion(), new THREE.Quaternion().setFromAxisAn
 const PAYLOAD_TINT = { burn: 0xff7a2a, chill: 0x7fd4ff, conduct: 0xd8e25a, steel: 0xd9dde4 };
 
 export class MedescisionRenderer {
-  constructor(scene) {
+  constructor(scene, model = 'v2.1') {
     this.scene = scene;
     this.group = everywhere(new THREE.Group());
     this.group.name = 'MedescisionLab';
@@ -32,7 +32,7 @@ export class MedescisionRenderer {
     this.streak = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.16, 1, 8, 1, true),
       new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
     this.streak.visible = false; this.group.add(this.streak);
-    this.#load('v2.1');
+    this.#load(MODELS[model] ? model : 'v2.1');
   }
 
   #load(name, lod = false) {

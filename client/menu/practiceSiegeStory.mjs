@@ -6,6 +6,7 @@ const ids=Object.freeze({
  'so-fist-ication':'soFist',
  'fight-and-flight':'fightFlight',
  'drag-oon':'dragOon',
+ 'medescision':'medescision',
 });
 const armory=Object.freeze(Object.fromEntries(siegeArmoryView(undefined,{experimental:true}).map(m=>[m.id,m])));
 const classification=Object.freeze({
@@ -13,6 +14,7 @@ const classification=Object.freeze({
  'so-fist-ication':'MECHANICAL BATTERING RAM',
  'fight-and-flight':'AERIAL SIEGE APPARATUS',
  'drag-oon':'EXPERIMENTAL INCENDIARY PROTOTYPE',
+ 'medescision':'EXPERIMENTAL RESCUE PROTOTYPE',
 });
 
 export function practiceSiegeCopy(machine){

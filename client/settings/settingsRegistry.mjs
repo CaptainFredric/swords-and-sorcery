@@ -242,6 +242,10 @@ registry
   .defineSetting({
     id: 'loadout.dragOonSkill', section: 'loadout', label: 'Drag-oon Skill', type: 'choice', default: SIEGE_LOADOUT_DEFAULT.dragOon,
     options: siegeChoices('dragOon')
+  })
+  .defineSetting({
+    id: 'loadout.medescisionSkill', section: 'loadout', label: 'Medescision Skill', type: 'choice', default: SIEGE_LOADOUT_DEFAULT.medescision,
+    options: siegeChoices('medescision')
   });
 
 registry

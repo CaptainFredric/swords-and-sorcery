@@ -1,4 +1,4 @@
-import {SIEGE_SKILL_NAMES,SIEGE_SKILL_OPTIONS,normalizeSiegeLoadout} from '../../shared/src/siegeLoadout.mjs';
+import {SIEGE_LOADOUT_DEFAULT,SIEGE_SKILL_NAMES,SIEGE_SKILL_OPTIONS,normalizeSiegeLoadout} from '../../shared/src/siegeLoadout.mjs';
 
 // Static 2D heraldic marks: presentation only, never a 3D model or asset fetch.
 const MACHINES=Object.freeze([
@@ -283,7 +283,79 @@ There won't be any leftovers.`,
   },
 });
 
+// Medescision: the second prototype, behind the same gate as DRAG-OON (bots and private rooms, Practice). Its numbers
+// are provisional; the copy names what a player sees and feels, not the tuning.
+const MEDESCISION_MACHINE = Object.freeze({
+  id: 'medescision',
+  name: 'MEDESCISION',
+  mark: 'CROSS',
+  icon: 'medHarpoon',
+  experimental: true,
+  subtitle: 'THIS MAY STING.',
+  overview: 'A light, quick rescue carriage: a harpoon on a winch at the front, a cradle for one wounded ally in the middle, and the operator high at the back.',
+  preview: 'A light, quick rescue carriage: a harpoon on a winch at the front, a cradle for one wounded ally in the middle, and the operator high at the back.',
+  line: `Castleward's field surgeons had one complaint about the battlefield: the patients would not come to them.
+
+They tried asking nicely. They tried waving. One of them tried a white flag with a red cross on it, and the other side found it very easy to aim at.
+
+So they built a carriage. A bed in the middle, a seat at the back, and at the front, a harpoon.
+
+The harpoon fetches the wounded. It is very good at it. It is just as good at fetching people who were not wounded yet, and the surgeons agree that this keeps the work steady.
+
+Consent forms are being drafted.`,
+  facts: '600 hull · 22 m harpoon · cradle for one · bots never drive it yet',
+  attacks: [
+    {
+      id: 'harpoon',
+      name: 'HARPOON',
+      icon: 'medHarpoon',
+      summary: 'Spear a Spellblade, a machine or a wall, and keep hold of it on a rope.',
+      facts: '22 m reach · holds in what it meets first · Guard lets go',
+      line: 'Press Attack to fire where the ring on the ground shows. The head holds in whatever it meets first: a Spellblade, a machine or terrain. The rope only pulls. Slack pulls nothing, and whatever is on the end can still swing. Press Guard to let go.',
+    },
+    {
+      id: 'windIn',
+      name: 'WIND IN',
+      icon: 'medWinch',
+      summary: 'Hold Attack to reel in an ally, haul on an enemy, or pull yourself to a wall or a machine.',
+      facts: 'The lighter end moves · strained too long, the rope parts',
+      line: 'Hold Attack on an embedded harpoon to wind the rope in. What moves depends on weight. A Spellblade comes to you. A heavy machine barely creeps, so you are dragged to it instead. Terrain never moves, so you go to it. Hold a strain for too long and the rope parts.',
+    },
+    {
+      id: 'cradle',
+      name: 'THE CRADLE',
+      icon: 'medCradle',
+      summary: 'Lay a wounded ally in the bed and patch them up on the move.',
+      facts: 'Heals from Supply · draws out Burn, Chill and conduction · Jump to leave',
+      line: 'Wind an ally all the way in and they are laid in the cradle. An ally standing beside the carriage can climb in themselves with Interact (T). The bed heals them steadily from Supply and draws harmful conditions out into the reservoirs, where Infucision can use them later. A hit on the carriage pauses treatment for a moment. The patient leaves with Jump, or is set down when they are whole.',
+    },
+    {
+      id: 'discharge',
+      name: 'DISCHARGE',
+      icon: 'medFling',
+      summary: 'With an ally in the cradle, press Guard to launch them where you are aiming.',
+      facts: 'Along your aim, with some lift',
+      line: 'Guard flings the patient out of the cradle along your aim. It is the quickest way to put someone back in the fight, or somewhere else.',
+    },
+    {
+      id: 'leftUnspeared',
+      name: 'LEFT UNSPEARED',
+      icon: 'afflictionLeftUnspeared',
+      summary: 'Whoever is on the end of your rope knows it, and has a way off.',
+      facts: 'Dash tears it out · Jump declines a rescue · anyone can cut the rope',
+      line: 'An enemy can Dash away to tear a plain harpoon out. It hurts them a little, and you are without a harpoon for a few seconds. An ally can Jump to decline the rescue. Anyone can cut the rope, break the harpoon or wreck the launcher, and the operator sits high and exposed at the back.',
+    },
+  ],
+  controls: {
+    desktop: '[W/A/S/D] Drive & steer · [Mouse] Aim · [Left Click / F] Harpoon (hold: Wind In) · [Right Click / G] Let go / Discharge · [U] Skill · [T] Leave the seat (Practice) · Allies: [T] Climb into the cradle · [Space] Leave it',
+    touch: 'Not built yet. Medescision is keyboard and mouse only for now.',
+  },
+});
+
 const EXPLANATIONS={
+ dontTakeItOut:'Only while the harpoon is embedded. The prongs open and pay out extra rope, and the target can no longer Dash the harpoon out. For a few seconds, dragging them along the ground hurts, and faster hurts more; swinging them into a wall hurts by how hard they hit. Let go and they keep some of the swing. Set in a machine, you haul on it by weight; set in a wall, the carriage swings around the point. Their allies can still cut the rope.',
+ spearerOfBadNews:'Only with the harpoon home. Press Skill to start; it burns Charge and ends when Charge runs out or you press Skill again. Hold Attack and the harpoon thrusts again and again over the area around your aim, each thrust meeting the first thing in its way; allies pass through it untouched, and thrusting straight ahead shoves the carriage on. Hold Guard and the launcher settles into a posture that slows the carriage and spears incoming projectiles out of the air.',
+ infucision:'Only with the harpoon home and enough Supply. Press Skill to load the next shot with a full treatment and everything in the reservoirs, which glow with what they carry. Press Skill again to choose rope on or off. On an ally, it heals them over a few seconds and passes on any Steel. On an enemy, it delivers the Burn, Chill or conduction your patients left behind, and a carried Burn bursts on enemies close by. Each property is spent once delivered. A miss spends it too.',
  razeThePasture:'Hold Skill to flood fuel into an expanding ground ring, then release to ignite after a brief delay. Tight releases burn for over 14 seconds; wide holds deliver heavy initial blast damage for a shorter burn.',
  flightLikeHell:'Engage while airborne to tilt both twin cannons downward into momentum-assisted thrust, pausing and re-igniting midair until landing. Inflicts reversible max health loss, suppresses overlapping enemy hazards, and climbs under held Jump with Full Gale. With Full Gale active and an opted-in crew carrying full Spells & Chivalry, ignite Rite of Ascension to unite the prowess of your crew to ascend upon an inferno, guide DRAG-OON toward its final destination, and unleash a catastrophic explosion.',
  campFire:'Settle the chassis and seal every hatch to block enemy boarding, shield active Steel ward repairs from attack erosion, and light hull-conforming perimeter flames until exited or extinguished.',
@@ -299,6 +371,23 @@ const EXPLANATIONS={
  doNotStopMyAscension:'Until you fire a repeating crossbow bolt, every rotor Dash uses flight charge at the Rise rate instead of spending personal Prowess (24s cooldown starts on activation). While active—with an intact rotor, positive flight charge, and full Spells & Chivalry—hold Dash + Ultimate for 1 second to commit the once-per-machine Valkyrie Dive.'
 };
 const SKILL_SECTIONS={
+ dontTakeItOut:[
+  {title:'Set the Prongs',text:'Only while the harpoon is in something. The prongs open, extra rope pays out, and a plain Dash no longer tears it free.'},
+  {title:'Drag, Swing, Slam',text:'For a few seconds, a target dragged along the ground is hurt, more the faster they go, and one swung into a wall is hurt by how hard they hit. Let go and they keep some of the swing.'},
+  {title:'Machines and Walls',text:'Set in a machine, you haul on it by weight: the lighter it is, the more it comes. Set in a wall or the floor, the carriage swings around the point.'},
+  {title:'The Way Out',text:'The target cannot escape it alone. Their team can cut the rope, break the harpoon or wreck the launcher.'}
+ ],
+ spearerOfBadNews:[
+  {title:'Barrage (hold Attack)',text:'The harpoon thrusts again and again over the area around your aim, each thrust meeting the first thing in its way. Allies pass through untouched. Thrusts straight ahead shove the carriage on. Swords swung at you from inside the barrage are mostly turned aside, and parried at its point.'},
+  {title:'Interception (hold Guard)',text:'After a moment the launcher settles into a defensive posture, slows the carriage, and spears projectiles out of the air before they reach you. Heavy siege shots cost more Charge than spells.'},
+  {title:'Charge',text:'Press Skill with the harpoon home to start. Charge drains while it lasts and refills when it ends. It stops when Charge runs out or you press Skill again. DRAG-OON’s flames are not projectiles: the barrage cannot stop them.'}
+ ],
+ infucision:[
+  {title:'Load the Shot',text:'With the harpoon home and enough Supply, press Skill. The next harpoon carries a full treatment and whatever the cradle drew out of your patients. The reservoirs glow with what it carries.'},
+  {title:'Rope On or Off',text:'Press Skill again to choose. On the rope, it behaves as a normal harpoon. Loose, it flies faster and further, and a new one is ready soon after.'},
+  {title:'Ally or Enemy',text:'An ally is healed where they stand over a few seconds and receives any Steel. An enemy receives the Burn, Chill or conduction your patients left behind, and a carried Burn bursts on enemies nearby.'},
+  {title:'Spent Once',text:'Each property is delivered once and never copied. A miss spends it too.'}
+ ],
  razeThePasture:[
   {title:'Fuel Ring & Ignition Tradeoff',text:'Hold Skill to flood an expanding zone ahead of the cannon mount; release to trigger delayed ignition. Narrow rings sustain flames past 14 seconds, whereas broad rings detonate immediately for heavier blast damage and shorter burn time.'},
  ],
@@ -339,6 +428,9 @@ const SKILL_SECTIONS={
  ]
 };
 const SKILL_SUMMARIES={
+ dontTakeItOut:'Set the prongs in whatever you have speared, then drag it, swing it and slam it into walls.',
+ spearerOfBadNews:'Turn the harpoon into a rapid barrage. Hold Attack to stab what is in front of you; hold Guard to strike down what is flying at you.',
+ infucision:'Load the next harpoon with a full treatment and whatever the cradle drew out. Allies are healed where they stand; enemies get the Burn.',
  longArmToTheJaw:'Launch your fist at distant foes and retrieve it. Deliver one last aimed punch upon destruction.',
  hellpingHand:'Unfold your fist to crush foes, carry allies or vault by pushing off the ground.',
  beatToThePunch:'Overload your engine to charge backwards and punch approaching foes automatically. Damage or instability may trigger the punch prematurely.',
@@ -359,16 +451,23 @@ function formatSkills(machineId, selected) {
     ...(SKILL_SECTIONS[id] ? { sections: SKILL_SECTIONS[id] } : {}),
     ...(id === 'boltToTheOccasion' ? { icon: 'boltToTheOccasion' } : id === 'lookAroundAndFindOut' ? { icon: 'siegeSweep' } : {}),
     ...(machineId === 'fightFlight' ? { icon: id === 'fireAwayRightHere' ? 'fireAway' : id } : {}),
-    ...(machineId === 'dragOon' ? { icon: id } : {}),
-    equipped: selected[machineId] === id,
+    ...(machineId === 'dragOon' || machineId === 'medescision' ? { icon: id } : {}),
+    equipped: (selected[machineId] ?? SIEGE_LOADOUT_DEFAULT[machineId]) === id,
   }));
 }
 export function dragOonArmoryEntry(choice) {
   const selected = normalizeSiegeLoadout(choice);
   return { ...DRAG_OON_MACHINE, skills: formatSkills('dragOon', selected) };
 }
+export function medescisionArmoryEntry(choice) {
+  const selected = normalizeSiegeLoadout(choice);
+  return { ...MEDESCISION_MACHINE, skills: formatSkills('medescision', selected) };
+}
+// The prototype machines, in the order the Armory's prototype button walks them.
+export const EXPERIMENTAL_SIEGE_MACHINES = Object.freeze(['dragOon', 'medescision']);
+export const isExperimentalSiegeMachine = (id) => EXPERIMENTAL_SIEGE_MACHINES.includes(id);
 export function siegeArmoryView(choice, { experimental = false } = {}) {
   const selected = normalizeSiegeLoadout(choice);
   const base = MACHINES.map(machine => ({ ...machine, skills: formatSkills(machine.id, selected) }));
-  return experimental ? [...base, dragOonArmoryEntry(selected)] : base;
+  return experimental ? [...base, dragOonArmoryEntry(selected), medescisionArmoryEntry(selected)] : base;
 }

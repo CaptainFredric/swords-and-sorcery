@@ -53,7 +53,8 @@ export function medescisionCommand(room, player, message, nowSec, deps = {}) {
     case 'spawnTarget': {
       const affiliation = message.affiliation === 'enemy' ? 'enemy' : 'ally';
       const motion = ['still', 'walk', 'airborne', 'manual'].includes(message.motion) ? message.motion : 'still';
-      spawnMedescisionTarget(room, m, { affiliation, motion, health: Number.isFinite(message.health) ? message.health : 45 }, nowSec);
+      const at = Number.isFinite(message.at?.x) && Number.isFinite(message.at?.z) ? { x: message.at.x, z: message.at.z } : null;
+      spawnMedescisionTarget(room, m, { affiliation, motion, health: Number.isFinite(message.health) ? message.health : 45, at }, nowSec);
       return { lobby: true };
     }
     case 'clearTargets': {

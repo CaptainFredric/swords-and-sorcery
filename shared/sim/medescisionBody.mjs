@@ -48,12 +48,14 @@ export function bodyImpulse(m, J, p) {
  * the speed the engine will drive to (a posture can lower it; accumulated speed is kept); geom gives the axles.
  * onSubstep(h) runs inside each sub-step after the carriage moves (the rope solves there). deps.damage(amount, why).
  */
-export function stepBody(room, m, controls, dt, nowSec, world, geom, { powerCap = 1, onSubstep = null, damage = null } = {}) {
+// obstacles: other machines' solids (oriented boxes, as the world's), met as walls are: a carriage wound in on a machine
+// stops against its hull rather than passing into it
+export function stepBody(room, m, controls, dt, nowSec, world, geom, { powerCap = 1, onSubstep = null, damage = null, obstacles = null } = {}) {
   const speedNow = Math.hypot(m.velocity.x, m.velocity.y, m.velocity.z);
   const n = clamp(Math.ceil(speedNow * dt / BODY.maxSubstep), 1, 10);
   const h = dt / n;
   for (let i = 0; i < n; i++) {
-    substep(room, m, controls, h, nowSec, world, geom, powerCap, damage);
+    substep(room, m, controls, h, nowSec, world, geom, powerCap, damage, obstacles);
     onSubstep?.(h);
   }
   // what the renderer and the snapshot read
@@ -64,7 +66,7 @@ export function stepBody(room, m, controls, dt, nowSec, world, geom, { powerCap 
   pose(m, world, geom, dt);
 }
 
-function substep(room, m, c, h, nowSec, world, geom, powerCap, damage) {
+function substep(room, m, c, h, nowSec, world, geom, powerCap, damage, obstacles = null) {
   const v = m.velocity, f = forwardOf(m.heading), r = rightOf(m.heading);
   const vLong = v.x * f.x + v.z * f.z, vLat = v.x * r.x + v.z * r.z;
   const forward = clamp(c?.forward ?? 0, -1, 1), right = clamp(c?.right ?? 0, -1, 1);
@@ -122,7 +124,7 @@ function substep(room, m, c, h, nowSec, world, geom, powerCap, damage) {
   const reachOf = (i) => Math.max(m.y, yBefore, m.axleGround?.[i] ?? -Infinity) + BODY.stepUp;
   const under = axles.map((s, i) => surfaceHeightAt(m.x + fw0.x * s, m.z + fw0.z * s, reachOf(i), world));
   // walls: two circles over the axles, from each wheel's own ground up
-  const solids = world.solids ?? [];
+  const solids = obstacles?.length ? [...(world.solids ?? []), ...obstacles] : (world.solids ?? []);
   for (let i = 0; i < 2; i++) {
     const s = axles[i], fw = forwardOf(m.heading);
     // (from the chassis' underside up: 0.45 m above the ground under that axle, as the GLB's chassis sits)

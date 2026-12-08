@@ -619,7 +619,7 @@ export class HUD {
     }
     const siege = dragOonHudView(local,snapshot,serverNow,this.ballistaControls)??fightFlightHudView(local,snapshot,serverNow,this.ballistaControls)??soFistHudView(local,snapshot,serverNow,this.ballistaControls)??biByeHudView(local, snapshot, serverNow, this.ballistaControls);
     const inDragOon=Boolean(local?.alive&&(local.operatingDragOonId||local.aboardDragOonId));
-    this.root.classList.toggle('ballista-mounted', Boolean(local?.alive && (local.operatingBallistaId||local.operatingRamId||local.operatingFightFlightId||inDragOon)));
+    this.root.classList.toggle('ballista-mounted', Boolean(local?.alive && (local.operatingBallistaId||local.operatingRamId||local.operatingFightFlightId||inDragOon||local.operatingMedescisionId)));
     this.root.classList.toggle('flight-mounted', Boolean(local?.alive && local.operatingFightFlightId));
     this.root.classList.toggle('dragoon-mounted', inDragOon);
     this.root.classList.toggle('dragoon-passenger', Boolean(local?.alive && local.aboardDragOonId));

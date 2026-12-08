@@ -348,7 +348,9 @@ function stepOneMedescision(room, m, dt, nowSec, world, deps) {
     const winch = operator && m.controls.fireHeld && nowSec >= m.winchStallUntil && !m.launcherDownUntil ? winchSpeed(room, m, h.attach) : 0;
     solveRope(m, h.rope, medescisionMuzzle(m), body, step, winch);
   };
-  stepBody(room, m, operator ? m.controls : null, dt, nowSec, world, g, { powerCap, onSubstep,
+  // the machines close enough to meet this step: their hulls are walls to it (other carriages' too)
+  const obstacles = machineTargets(room, m).filter(({ machine: o }) => Math.hypot((o.x ?? o.position?.x ?? 0) - m.x, (o.z ?? o.position?.z ?? 0) - m.z) < 16).flatMap((t) => t.solids);
+  stepBody(room, m, operator ? m.controls : null, dt, nowSec, world, g, { powerCap, onSubstep, obstacles,
     damage: (amount, why) => damageMedescision(room, m, amount, null, 'medescision-' + why, nowSec, { componentId: 'body', crash: true }) });
   if (m.mode === 'DESTROYED') return;
   if (pulled) spinMachines([pulled], dt);

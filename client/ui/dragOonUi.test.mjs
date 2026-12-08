@@ -102,12 +102,12 @@ test('SiegeMachinePicker, Workshop, Practice, Private rules, and fleetRenderKind
   assert.match(siegePickerStatus(null), /1–3/);
 
   // Experimental mode surfaces DRAG-OON in picker, workshop view, Practice copy, Private preview, and renderer routing
-  assert.equal(siegePickerCards({ experimentalDragOon: true }).length, 4);
-  assert.match(siegePickerStatus(null, { experimentalDragOon: true }), /1–4/);
+  assert.equal(siegePickerCards({ experimentalDragOon: true }).length, 5, 'both prototypes: DRAG-OON and Medescision');
+  assert.match(siegePickerStatus(null, { experimentalDragOon: true }), /1–5/);
   assert.match(siegePickerMarkup({ experimentalDragOon: true }), /DRAG-OON \[EXP\]/);
 
   const expView = siegeArmoryView({ dragOon: 'flightLikeHell' }, { experimental: true });
-  assert.equal(expView.length, 4);
+  assert.equal(expView.length, 5);
   const dragEntry = expView.find((m) => m.id === 'dragOon');
   assert.ok(dragEntry?.experimental);
   const leap = dragEntry.attacks.find((a) => a.id === 'firesTheLimit');
@@ -138,7 +138,7 @@ test('SiegeMachinePicker, Workshop, Practice, Private rules, and fleetRenderKind
   });
   assert.equal(priv.ok, true);
   assert.equal(priv.settings.siegeBladesSettings.experimentalDragOon, true);
-  assert.match(priv.summary, /DRAG-OON EXP/);
+  assert.match(priv.summary, /PROTOTYPES/);
 
   // Rite of Ascension HUD states & armory copy
   const riteDrag = {

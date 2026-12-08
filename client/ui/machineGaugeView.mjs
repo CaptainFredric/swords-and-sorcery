@@ -11,9 +11,15 @@ const fraction = (health, maxHealth) => maxHealth > 0 ? Math.max(0, Math.min(100
 export function machineGaugeView(local, snapshot, now = 0, options = {}) {
   if (!local?.alive || !snapshot) return null;
   let machine, kind, title;
-  const opId = local.operatingRamId || local.operatingBallistaId || local.operatingFightFlightId || local.operatingDragOonId || local.aboardDragOonId;
+  const opId = local.operatingRamId || local.operatingBallistaId || local.operatingFightFlightId || local.operatingDragOonId || local.aboardDragOonId || local.operatingMedescisionId;
   if (!opId) return null;
-  if (Array.isArray(snapshot.machines)) {
+  // Medescision (the prototype) is not in the fleet: a match's carriages come in medescisions, Practice's in medescision
+  if (local.operatingMedescisionId) {
+    machine = (snapshot.medescisions ?? []).find((m) => m?.id === opId) ?? (snapshot.medescision?.id === opId ? snapshot.medescision : null);
+    if (!machine) return null;
+    kind = 'medescision'; title = 'MEDESCISION';
+  }
+  if (!machine && Array.isArray(snapshot.machines)) {
     machine = snapshot.machines.find(m => m && m.id === opId);
     if (machine) {
       if (machine.kind === 'dragoon' || machine.class === 'drag-oon' || local.operatingDragOonId === machine.id || local.aboardDragOonId === machine.id) {
@@ -115,6 +121,19 @@ export function machineGaugeView(local, snapshot, now = 0, options = {}) {
     };
     view.braces={left:brace('braceLHP','braceL','LEFT BRACE'),
       right:brace('braceRHP','braceR','RIGHT BRACE')};
+  } else if (kind === 'medescision') {
+    // the launcher is the part that can be put out of action; the rest of the plate is MedescisionView's own
+    const launcher = machine.launcher;
+    if (launcher && positive(launcher.max)) {
+      const hp = amount(launcher.health);
+      view.component = { label: 'LAUNCHER', health: hp, maxHealth: launcher.max, percent: fraction(hp, launcher.max),
+        state: hp <= 0 || launcher.downFor > 0 ? 'destroyed' : 'attached' };
+      if (launcher.downFor > 0) view.context = 'LAUNCHER OUT OF ACTION';
+    }
+    const h = machine.harpoon?.state;
+    view.piston = h === 'ready' ? 'HARPOON · READY' : h === 'launched' ? 'HARPOON · IN FLIGHT'
+      : h === 'embedded' ? (machine.harpoon.entrenched ? 'HARPOON · PRONGS SET' : 'HARPOON · HOLDING')
+      : h === 'severed' ? 'HARPOON · LINE CUT' : 'HARPOON · RELOADING';
   } else if (kind === 'dragoon') {
     const fuelMax = positive(machine.fuelMax) ? machine.fuelMax : 100;
     const effectiveCap = positive(machine.effectiveFuelMax) ? machine.effectiveFuelMax : fuelMax;

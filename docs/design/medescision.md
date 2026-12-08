@@ -5,8 +5,10 @@ Spellblade, ally or enemy, hauls them in, and either lays them in its cradle for
 slams and flings them. Its three Skills change how long the harpoon stays in (Don't Take It Out!), how often it
 fires (Spearer of Bad News) and what it carries (Infucision).
 
-This is a prototype. It runs only in the Practice Yard, only behind `?medescision`, and is not in matchmaking, the
-machine-selection flow, or any public build. Every number below is provisional.
+This is a prototype, exposed in the game the way DRAG-OON is: behind the prototype toggle (bots and private rooms
+only) in Siege Blades' machine picker, in the Armory's prototype loadouts, and in the Practice Yard's machine list. It
+is not in public matchmaking. The lab panel described below still loads only behind `?medescision`. Every number
+below is provisional. See [In the game](#in-the-game-7-december).
 
 ## Running it
 
@@ -408,3 +410,55 @@ From `scripts/medescision-lab-capture.mjs` in the Practice Yard (headless Chrome
 - two frames of each of the model's 17 authored clips.
 
 See [medescision-model-review.md](medescision-model-review.md) for the model and animation assessment.
+
+## In the game (7 December)
+
+Medescision is now a prototype machine like DRAG-OON: the user asked for it to be selectable in the game as a
+prototype, not in public matchmaking.
+
+### Where it appears
+
+| Place | How |
+| --- | --- |
+| Siege Blades | With the prototype toggle on (solo against bots, or a private room: "EXPERIMENTAL MACHINES: DRAG-OON, MEDESCISION"), the machine picker offers a fifth card, MEDESCISION [EXP] (key 5). A public room refuses it on the server |
+| Armory | Siege Workshop → the prototype button walks DRAG-OON → MEDESCISION → back. Its own loadout: the three Skills (`loadout.medescisionSkill`, sent with the other siege selections), the carriage's built-in abilities, controls and story. The workshop stage shows the V2.2 model, game-light calibrated |
+| Practice | MACHINE: MEDESCISION [EXPERIMENTAL] in the Practice machine list. Build seats you; Dismantle removes it |
+
+### How it plays in a match
+
+- **One carriage per operator.** A match's carriages live in `room.medescisions` (by id), apart from the fleet
+  (`room.machines`) and the Practice one (`room.medescision`). They are stepped, hit, snapshotted (`medescisions`) and
+  drawn (`MedescisionView`, one renderer each) beside the fleet.
+- **The seat is the machine.** In Siege Blades the operator cannot leave the seat (T does nothing); wrecking the
+  carriage eliminates them; the round's reset clears every carriage and its riders.
+- **Bots never take it.** It has no bot driver. A bot whose choice lands on it falls back to the rotation.
+- **Against machines.** In Siege Blades everyone is in a machine, so the cradle rarely has a patient. There the
+  carriage fights with the harpoon (grapples, hauls), Don't Take It Out!'s drag and swing, and the Spearer barrage.
+  It hauls lighter machines toward it and is hauled to heavier ones; its body now stops against their hulls (it used
+  to pass into them when wound in).
+- **Its weak point is the operator.** The operator sits high and exposed, and a SO-FIST's piston reaches enemy
+  operators as it does any enemy in its sweep: in the footage run, one punch took the operator from 100 to 10 while
+  the hull was untouched. That is the design as written; whether a siege operator should be shielded is open.
+- **HUD.** The shared machine gauge shows MEDESCISION's hull and its LAUNCHER part; the on-foot ability tray is hidden
+  as in any machine; a small plate at the bottom right shows the harpoon, the bed, Supply, Charge and the Skill on U.
+
+### Player-facing copy
+
+The Armory's text for the three Skills and five built-in abilities is in `client/menu/siegeArmoryView.mjs`
+(`MEDESCISION_MACHINE`, and the `dontTakeItOut` / `spearerOfBadNews` / `infucision` entries). It names what a player
+sees and feels, with no tuning percentages, and says plainly that touch controls are not built and bots never drive it.
+
+### Still not done
+
+- Touch controls (the buttons listed under Controls above) and a bot driver.
+- A portrait from the workshop's studio backdrop: the picker card uses a crop of an in-game capture.
+- The V3 remodel (`medescision-remodel-brief.md`).
+- Machines driving into the carriage: a fleet machine's own movement does not yet treat the carriage as an obstacle
+  (the carriage now stops against machines; the reverse is still open).
+- The lab's target buttons place targets 12 m ahead and up to 4 m aside without looking: from the Practice Yard's
+  build spot the side spots land behind the market stall or in the gatehouse (the harpoon sets in the stall; a target in
+  the masonry falls out of the world). `spawnTarget` now takes an exact `at: {x, z}`; the buttons should pick clear ground.
+- `scripts/medescision-gameplay-footage.mjs` records the footage (a Siege Blades match against a bot, then a Practice
+  rescue) in headless Chrome with real key input; the aim is set toward the target, since headless Chrome has no
+  pointer lock.
+

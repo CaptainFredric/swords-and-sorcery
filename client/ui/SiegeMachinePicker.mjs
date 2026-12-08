@@ -14,6 +14,12 @@ export const DRAG_OON_EXPERIMENTAL_CARD = Object.freeze({
   role:'Prototype Furnace',
   description:'Spew wide flame, launch skyward, vent steam, and channel allied apertures.',
 });
+export const MEDESCISION_EXPERIMENTAL_CARD = Object.freeze({
+  id:'medescision',
+  name:'MEDESCISION [EXP]',
+  role:'Rescue Carriage',
+  description:'Harpoon allies into the cradle, and enemies into the wall.',
+});
 
 // Actual game/model captures, cropped to small raster portraits and packaged
 // as standalone SVG image containers. No WebGL context or GLB fetch is needed
@@ -24,6 +30,7 @@ export const SIEGE_MACHINE_PORTRAITS = Object.freeze({
   'bi-bye-llista':'/client/assets/props/siege-portraits/bi-bye-llista.svg',
   'fight-and-flight':'/client/assets/props/siege-portraits/fight-and-flight.svg',
   'drag-oon':'/client/assets/props/siege-portraits/so-fist-ication.svg',
+  'medescision':'/client/assets/props/siege-portraits/medescision.svg',
 });
 let portraitsPreloaded=false;
 export function preloadSiegePortraits(){
@@ -37,12 +44,12 @@ export function siegePickerSeconds(selectionEndsAt,serverNow){
   return Number.isFinite(selectionEndsAt) ? Math.max(0,Math.ceil(selectionEndsAt-serverNow)) : 0;
 }
 export function siegePickerCards({experimentalDragOon=false}={}){
-  return experimentalDragOon?[...SIEGE_MACHINE_CARDS,DRAG_OON_EXPERIMENTAL_CARD]:SIEGE_MACHINE_CARDS;
+  return experimentalDragOon?[...SIEGE_MACHINE_CARDS,DRAG_OON_EXPERIMENTAL_CARD,MEDESCISION_EXPERIMENTAL_CARD]:SIEGE_MACHINE_CARDS;
 }
 export function siegePickerStatus(choice,{experimentalDragOon=false}={}){
   const cards=siegePickerCards({experimentalDragOon});
   const machine=cards.find(c=>c.id===choice);
-  const range=experimentalDragOon?'1–4':'1–3';
+  const range=`1–${cards.length}`;
   return machine
     ?`Selected: ${machine.name} · Press ${range} or click/tap to change before deployment`
     :`Choose your contraption · Press ${range} or click/tap (auto-assigned if unpicked)`;

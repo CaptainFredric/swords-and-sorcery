@@ -34,7 +34,7 @@ await W(2500);
 document.querySelector('#solo-button')?.click(); await W(700);
 document.querySelector('#practice-mode')?.click(); await W(500);
 document.querySelector('#solo-launch')?.click();
-for (let i = 0; i < 80 && !window.__medescisionLab?.renderer?.ready; i++) await W(250);
+for (let i = 0; i < 80 && !window.__medescisionLab; i++) await W(250); // (its renderers come with a carriage, from MedescisionView)
 await W(2500);
 const rt = window.__ssRuntime, lab = window.__medescisionLab, room = rt.socket.active.room;
 const shots = [], facts = {};

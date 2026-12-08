@@ -752,7 +752,8 @@ export class GameRuntime {
     this.resizeObserver?.observe(container);
     // local inspection only: /?debug exposes the runtime to the console
     if (new URLSearchParams(location.search).has('debug')) globalThis.__ssRuntime = this;
-    // Medescision, the experimental medical carriage: its lab loads only behind ?medescision (Practice only)
+    // Medescision, the experimental medical carriage: drawn by MedescisionView, loaded the first time a snapshot carries
+    // one (a match's, or Practice's); its lab panel loads only behind ?medescision (Practice only)
     if (new URLSearchParams(location.search).has('medescision'))
       import('./medescision/MedescisionLab.mjs').then(({ MedescisionLab }) => { this.medescisionLab = new MedescisionLab(this); })
         .catch((error) => console.warn('Medescision lab unavailable', error));
@@ -5138,7 +5139,12 @@ export class GameRuntime {
     if (nowMs - this.lastPingAt > 2000) { this.lastPingAt = nowMs; this.socket.ping(); }
     this.#followSun(this.localState?.position ?? this.camera.position);
     if(flyAim){this.input.yaw=flyAim.yaw;this.input.pitch=flyAim.pitch;this.input.aimGain=1;this.input.mountedRam=false;}
-    this.medescisionLab?.frame();
+    if (!this.medescisionView && !this.medescisionViewLoading && (this.latestSnapshot?.medescisions?.length || this.latestSnapshot?.medescision)) {
+      this.medescisionViewLoading = true;
+      import('./medescision/MedescisionView.mjs').then(({ MedescisionView }) => { this.medescisionView ??= new MedescisionView(this); })
+        .catch((error) => { this.medescisionViewLoading = false; console.warn('Medescision view unavailable', error); });
+    }
+    (this.medescisionLab ?? this.medescisionView)?.frame();
     this.weapon.syncPalmLight();
     this.#renderView();
   }
@@ -5293,6 +5299,8 @@ export class GameRuntime {
     this.disasterSound?.dispose();
     this.remotePlayers.dispose();
     this.bladeHeatmapDebug?.dispose();
+    // (Medescision's plate and prompt are DOM of their own: they must not outlive the match)
+    this.medescisionLab?.dispose(); this.medescisionView?.dispose(); this.medescisionView = null;
     this.weapon.dispose();
     this.renderer.dispose();
     // (its drawing context let go now, not whenever the browser gets round to it: the next match makes its own)
