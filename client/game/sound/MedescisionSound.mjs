@@ -77,6 +77,35 @@ export function medescisionWindSamples(rate = 22050, seconds = 3, rand = Math.ra
   return out;
 }
 
+/** Infucision prepared: the chamber filling under pressure (1.6 s, played once). The liquid's note climbs as the
+ *  chamber fills, the way a bottle's does, with bubbles chirping up through it and the pump straining beneath; steam
+ *  hiss builds with the pressure; it ends in a valve's short pssht and the seal's click. */
+export function medescisionInfusionSamples(rate = 22050, rand = Math.random) {
+  const fill = 1.2, total = 1.6, n = Math.floor(rate * total), out = new Float32Array(n);
+  // a resonator whose centre moves sample by sample (a two-pole bandpass)
+  const res = () => { let y1 = 0, y2 = 0; return (x, f, q) => { const w = 2 * Math.PI * f / rate, r = Math.exp(-w / (2 * q)); const y = (1 - r) * x + 2 * r * Math.cos(w) * y1 - r * r * y2; y2 = y1; y1 = y; return y; }; };
+  const pour = res(), pour2 = res();
+  const bubbles = []; for (let at = 0.04; at < fill; at += 0.022 + rand() * 0.03) bubbles.push({ at, f: 0, amp: 0.25 + rand() * 0.35 });
+  let hp = 0, prev = 0, phase = 0;
+  for (let i = 0; i < n; i++) {
+    const t = i / rate, k = Math.min(1, t / fill), w = rand() * 2 - 1;
+    const filling = t < fill ? Math.min(1, t / 0.06) : Math.max(0, 1 - (t - fill) / 0.08);
+    const note = 320 + 880 * k ** 1.3; // the liquid's note: up as the chamber fills
+    const swell = 0.55 + 0.9 * k; // the pressure building (and the resonator's own fall in level as it climbs, made up)
+    let s = filling * swell * (pour(w, note, 9) * 1.1 * (note / 320) ** 0.5 + pour2(w, note * 2.02, 14) * 0.35);
+    for (const b of bubbles) { const d = t - b.at; if (d >= 0 && d < 0.05) { const bf = note * (0.9 + b.amp * 0.6) * (1 + d * 6); s += filling * b.amp * Math.sin(2 * Math.PI * bf * d) * Math.exp(-d * 90) * 0.5; } }
+    phase += 2 * Math.PI * (85 + 95 * k) / rate; s += filling * 0.07 * Math.sin(phase) * (0.6 + 0.4 * Math.sin(2 * Math.PI * 11 * t));
+    hp = 0.92 * (hp + w - prev); prev = w; // steam: high-passed noise
+    const steam = t < fill ? 0.025 + 0.11 * k ** 2 * (0.85 + 0.15 * Math.sin(2 * Math.PI * 23 * t)) : 0;
+    const valve = t >= fill ? 0.75 * Math.exp(-(t - fill) * 12) : 0;
+    s += hp * (steam + valve);
+    const c = t - (fill + 0.03); if (c >= 0) s += 0.3 * Math.exp(-c * 70) * (Math.sin(2 * Math.PI * 1850 * c) + 0.5 * Math.sin(2 * Math.PI * 2930 * c)); // the seal clicks
+    const edge = Math.min(1, (n - 1 - i) / (rate * 0.04));
+    out[i] = Math.max(-1, Math.min(1, s * edge * 0.55));
+  }
+  return out;
+}
+
 /** How loud and fast the rush of air plays at this speed (realistic: it builds with the speed itself, not with the hook
  *  catching; the hook is simply what takes it fastest). */
 export function medescisionWindLevel(speed) {
@@ -104,6 +133,7 @@ export function medescisionEventSound(event) {
     case 'patientAdmitted': return 'cradle';
     case 'patientFlung': return 'fling';
     case 'hullHit': case 'launcherHit': return 'hull';
+    case 'infucisionPrepared': return 'infuse';
     default: return null;
   }
 }
@@ -161,7 +191,15 @@ export class MedescisionSound {
     this.seen.add(key); if (this.seen.size > 160) this.seen.delete(this.seen.values().next().value);
     const s = (states ?? []).find((c) => c.id === event.machineId);
     const at = event.point ?? (['hok', 'stickGround', 'stickWall', 'stickMachine', 'set', 'slack', 'ripped', 'slam'].includes(kind) ? s?.harpoon?.position : null) ?? (s ? { x: s.x, y: s.y, z: s.z } : null);
+    if (kind === 'infuse') { this.infuse(s ? { x: s.x, y: s.y, z: s.z } : at); return; }
     this.play(kind, at, kind === 'stickGround' || kind === 'slam' ? 1 : 0.9);
+  }
+  /** Infucision prepared at a carriage: the chamber filling (a one-shot buffer). */
+  infuse(at, gain = 0.9) {
+    if (!this.active || !this.engine?.running || !at) return;
+    if (!this.buffers.has('infuse')) this.buffers.set('infuse', this.engine.buffer(medescisionInfusionSamples(), 22050));
+    const place = this.#place(at);
+    this.engine.playBuffer(this.buffers.get('infuse'), { bus: 'sfx', pan: place.pan, gain: place.gain * gain, loop: false });
   }
   stop() { for (const h of this.loops.values()) h.stop(0.06); this.loops.clear(); }
   dispose() { this.stop(); this.seen.clear(); this.buffers.clear(); this.last.clear(); }

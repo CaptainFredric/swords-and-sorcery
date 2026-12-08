@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MedescisionSound, medescisionEventSound, medescisionRecipe } from './MedescisionSound.mjs';
+import { MedescisionSound, medescisionEventSound, medescisionRecipe, medescisionInfusionSamples } from './MedescisionSound.mjs';
 
 const ev = (kind, extra = {}) => ({ type: 'medescision', kind, machineId: 'm1', at: 5, ...extra });
 
@@ -70,4 +70,17 @@ test('the chase camera pulls back flying fast on the hook, a little flat out on 
   assert.ok(back > 0.4, 'a second after slowing it is still easing in (' + back.toFixed(2) + ')');
   for (let i = 0; i < 360; i++) back = medescisionCameraPull(road(6), back, 1 / 60);
   assert.ok(back < 0.05);
+});
+
+test('Infucision prepared: the chamber fills, its note climbing and its pressure building, then the valve vents', () => {
+  assert.equal(medescisionEventSound(ev('infucisionPrepared')), 'infuse');
+  let seed = 7; const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const s = medescisionInfusionSamples(22050, rand), rms = (a, b) => Math.sqrt(s.slice(a * 22050, b * 22050).reduce((t, v) => t + v * v, 0) / ((b - a) * 22050));
+  assert.ok(Math.max(...s.map(Math.abs)) < 0.95, 'headroom');
+  assert.ok(rms(0.9, 1.2) > rms(0.05, 0.35) * 1.3, 'the pressure builds through the fill');
+  assert.ok(rms(1.2, 1.35) > 0.05 && rms(1.5, 1.59) < 0.03, 'the valve vents, then quiet');
+  // the liquid's note climbs: early the fill sits low (~350 Hz), late it sits high (~1 kHz)
+  const power = (a, f) => { let re = 0, im = 0; for (let i = 0; i < 2048; i++) { const v = s[a * 22050 + i], w = 2 * Math.PI * f * i / 22050; re += v * Math.cos(w); im += v * Math.sin(w); } return re * re + im * im; };
+  assert.ok(power(0.1, 350) > power(0.1, 1000), 'starts low');
+  assert.ok(power(1.0, 1000) > power(1.0, 350), 'ends high');
 });
