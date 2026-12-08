@@ -360,7 +360,7 @@ test('an enemy cannot decline: Jump does nothing to their harpoon; the establish
   assert.equal(room.events.some(e => e.kind === 'rescueDeclined'), false);
 });
 
-test('the hull: an enemy blade or spell on the carriage pauses the treatment and slips the winch; its crew cannot hurt it; at nothing it throws both riders out', async () => {
+test('the hull: an enemy blade or spell on the carriage only damages it (no pause, no winch slip); its crew cannot hurt it; at nothing it throws both riders out', async () => {
   const { damageFleetMachine, raycastFleet, getFleetHitVolumes } = await import('../../shared/sim/fleetGeometry.mjs');
   const env = lab(); const { room, a, m, cmd } = env;
   const ally = target(room, m, cmd, 'ally', { health: 30 });
@@ -381,19 +381,19 @@ test('the hull: an enemy blade or spell on the carriage pauses the treatment and
   // a real sword from the enemy, through the room's own blade path
   foe.position = { x: m.x + 2.2, y: 0, z: m.z }; foe.yaw = Math.PI / 2; foe.pitch = -0.35;
   const hullBefore = m.health;
-  let atHit = null, stalled = false;
+  let atHit = null;
   applyRoomCommand(room, foe, { type: 'attack', down: true }, env.clock.t);
   step(env, 1.4, (t) => {
     foe.input = { forward: 0, right: 0, yaw: Math.PI / 2, pitch: -0.35, jump: false, attack: false, guard: false };
     const hit = room.events.find(e => e.kind === 'hullHit' && e.source === 'sword');
-    if (hit && !atHit) { atHit = { t, healed: m.patient.healed }; stalled = serializeSnapshot(room, t).medescision.winchStalled; }
-    if (atHit && t - atHit.t < MEDESCISION.hull.pauseSec - 0.05) atHit.inside = m.patient.healed;
+    if (hit && !atHit) atHit = { t, healed: m.patient.healed };
+    if (atHit && t - atHit.t < 0.45) atHit.inside = m.patient.healed;
   });
   applyRoomCommand(room, foe, { type: 'attack', down: false }, env.clock.t);
   assert.ok(atHit, 'the sword met the carriage: ' + JSON.stringify(room.events.filter(e => e.type === 'medescision').map(e => e.kind)));
   assert.ok(m.health < hullBefore, 'the hull took it');
-  assert.ok(atHit.inside - atHit.healed < 0.5, 'a jolt pauses the treatment for its moment');
-  assert.ok(stalled, 'and slips the winch');
+  assert.ok(atHit.inside - atHit.healed > 0.5, 'the treatment carries on through a hit on the hull');
+  assert.equal(serializeSnapshot(room, env.clock.t).medescision.winchStalled, undefined, 'and the winch never slips');
   // its crew and allies cannot hurt it
   assert.equal(damageFleetMachine(room, m, 50, a.id, 'sword', env.clock.t), false);
   assert.equal(damageFleetMachine(room, m, 50, ally.id, 'sword', env.clock.t), false);

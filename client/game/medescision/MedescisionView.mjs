@@ -259,7 +259,6 @@ export class MedescisionView {
       if (e.kind === 'treatmentEnded' && e.patientId === me) this.ownExit = e.reason;
       if (e.kind === 'rescueDeclined' && e.targetId === me) this.ownExit = 'declined';
       if (e.kind === 'treatmentEnded' && mine && e.reason === 'selfDismissed') say(`${name(e.patientId)} left the cradle early`);
-      if (e.kind === 'hullHit' && (mine || s?.patient?.id === me)) say('Hull hit · the winch slipped');
       if (e.kind === 'wrecked' && (mine || s?.patient?.id === me)) say('Medescision is wrecked');
       // the cradle's rails and straps: closing on a patient, opening to let one go
       const r = this.rendererFor(e.machineId);

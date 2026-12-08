@@ -178,7 +178,7 @@ Every ally struck also receives the treatment (70 health over 3 s).
 ## Remaining work
 
 - No multiplayer entry. It works on a server room (the sim is shared) but nothing creates one outside the lab.
-- The hull is one pool (600) with a jolt and a wreck; no components, wreckage or repair in play yet.
+- The hull is one pool (600) with a wreck; no components, wreckage or repair in play yet.
 - It does not pitch or roll with the ground. It cannot climb Castleward's castle ramp (32°, 4 m): it stops at the foot
   with its front wheels 0.88 m into the ramp. Firing over slopes cannot be judged until it can.
 - No sound. Launch, reel, prongs, thrust, intercept and treatment all need cues.
@@ -209,7 +209,7 @@ real key and mouse input; nothing here is human play.
   - speared by an enemy: "Harpooned / Dash away to tear it out" (or "the prongs are set" when entrenched);
   - in the cradle: "In the cradle · 17 / 70 / Jump to leave";
   - after: "Line declined" or "Left the cradle";
-  - the operator, for a moment: "Perry cut the line", "Perry left the cradle early", "Hull hit · the winch slipped".
+  - the operator, for a moment: "Perry cut the line", "Perry left the cradle early".
 - **The patient's view.** Lying in the cradle, the first-person camera was inside the patient's own helm. It now sits
   just above and behind their head, turned with the mouse: they see the cradle, the operator and where they are going.
 
@@ -218,9 +218,9 @@ real key and mouse input; nothing here is human play.
 The carriage's hull is in the fleet's own hit volumes, ray casts, blasts and damage dispatch (`fleetGeometry.mjs`), so
 blades, spells and blasts reach it through the existing paths, only while a lab carriage exists. Oriented boxes from
 the GLB: the body, four wheels and the launcher; the operator's station is left open, so a blade aimed at the operator
-meets the operator. Its crew and their allies cannot hurt it. A hit pauses a treatment for 1 s and stalls the winch
-for 0.6 s; at nothing it is wrecked (the authored full destruction plays and holds), the line parts and both riders are
-thrown out. Two-client: an enemy's real sword took 22 off the hull and the operator saw the alert. Hull 600 is unchanged.
+meets the operator. Its crew and their allies cannot hurt it. A hit only does damage (the old jolt, which paused a
+treatment and stalled the winch, was removed 2026-12-08 at the user's request); at nothing it is wrecked (the authored full destruction plays and holds), the line parts and both riders are
+thrown out. Two-client: an enemy's real sword took 22 off the hull. Hull 600 is unchanged.
 
 ### Retreat, rescue or early exit (scripted)
 
@@ -281,7 +281,7 @@ cutting the rear flank.
 - Whether the operator can tell an ally's health before firing (the harpoon wounds; spared stops it killing).
 - Whether 3 s of protection is long enough to walk away, and short enough not to be abused.
 - How it feels to be carried: the patient's camera, the speed, being flung.
-- Whether enemies go for the hull, the operator or the patient, and whether the jolt reads.
+- Whether enemies go for the hull, the operator or the patient.
 
 ## Body and rope pass (2 December, later)
 
@@ -403,7 +403,7 @@ stream, so the triggers can be written when the killfeed work happens.
 - snapshot fields;
 - Jump leaves the cradle only after 0.4 s, then the patient is protected from a second harpoon;
 - an ally declines with a fresh Jump, even entrenched, keeping the wound; protected from thrusts; an enemy cannot;
-- the hull: an enemy's real sword through the blade path, a spell's ray, the pause and winch stall, crew immunity, the wreck;
+- the hull: an enemy's real sword through the blade path, a spell's ray, no pause or winch stall, crew immunity, the wreck;
 - the brisk pace; the V2.2 geometry and its pitch floor.
 
 ## Evidence

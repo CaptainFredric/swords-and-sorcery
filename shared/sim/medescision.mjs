@@ -64,7 +64,6 @@ export const MEDESCISION = Object.freeze({
   infucision: INFUSION,
   patientExitSec: 0.4,
   decline: Object.freeze({ protectSec: 3 }),
-  hull: Object.freeze({ pauseSec: 0.5, stallSec: 0.6 }),
 });
 
 /** The carriage's geometry, per model, in its own frame (side to its right, up, forward), from the GLB's locators:
@@ -249,7 +248,7 @@ export function createMedescision({ id = 'medescision-practice', team = null, x 
     spearer: { active: false, nextThrustAt: 0, nextCycleAt: 0, thrusts: 0, hits: 0, interceptions: 0, flash: null, guardSince: null, tip: null, seq: 0 },
     prepared: null, reservoir: [], contacts: {},
     infusions: normalizeInfusions(infusions), nextInfusion: 0, infusionReadyAt: 0,
-    model: MEDESCISION_MODELS[model] ? model : 'v2.1', wheelRoll: 0, events: 0, pace: 'bed', winchStallUntil: 0, hullHitAt: null,
+    model: MEDESCISION_MODELS[model] ? model : 'v2.1', wheelRoll: 0, events: 0, pace: 'bed', hullHitAt: null,
   };
 }
 function freshHarpoon(nowSec = 0, keep = null) {
@@ -386,7 +385,7 @@ function stepOneMedescision(room, m, dt, nowSec, world, deps) {
     const body = bodyOf(room, h.attach, findMachine);
     if (!body) return;
     pulled = body.machine ?? pulled;
-    const winch = operator && m.controls.fireHeld && nowSec >= m.winchStallUntil && !m.launcherDownUntil ? winchSpeed(room, m, h.attach) : 0;
+    const winch = operator && m.controls.fireHeld && !m.launcherDownUntil ? winchSpeed(room, m, h.attach) : 0;
     solveRope(m, h.rope, medescisionMuzzle(m), body, step, winch);
   };
   // the machines close enough to meet this step: their hulls are walls to it (other carriages' too)
@@ -1141,9 +1140,6 @@ export function damageMedescision(room, m, amount, attackerId, source, nowSec, {
   }
   const actual = Math.min(m.health, amount);
   m.health -= actual; m.hullHitAt = nowSec;
-  // the jolt: a treatment pauses, the winch slips for a moment
-  if (m.patient) m.patient.pausedUntil = Math.max(m.patient.pausedUntil, nowSec + MEDESCISION.hull.pauseSec);
-  m.winchStallUntil = Math.max(m.winchStallUntil, nowSec + MEDESCISION.hull.stallSec);
   push(room, m, 'hullHit', nowSec, { attackerId, source, componentId, damage: Math.round(actual), health: Math.round(m.health), point });
   if (m.health <= 0) wreckMedescision(room, m, nowSec, attackerId);
   return true;
@@ -1220,7 +1216,7 @@ export function serializeMedescision(room, nowSec, m = room?.medescision) {
       payload: Boolean(h.payload), ropeHealth: Math.round(h.ropeHealth), ropeMax: MEDESCISION.ropeHealth,
       health: Math.round(h.health), healthMax: MEDESCISION.harpoonHealth,
       rope: medescisionRopeShape(room, m)?.map(p3) ?? null },
-    model: m.model, pace: m.pace, winchStalled: nowSec < m.winchStallUntil, hullHitAt: m.hullHitAt != null && nowSec - m.hullHitAt < 0.4 ? r2(m.hullHitAt) : null,
+    model: m.model, pace: m.pace, hullHitAt: m.hullHitAt != null && nowSec - m.hullHitAt < 0.4 ? r2(m.hullHitAt) : null,
     patient: m.patient ? { id: m.patient.id, healed: Math.round(m.patient.healed), session: paceOf(m).sessionCap ?? null,
       rate: paceOf(m).bedRate, since: r2(m.patient.since), paused: nowSec < m.patient.pausedUntil, dry: m.patient.dryAt != null, how: m.patient.how } : null,
     spearer: { active: sp.active, firing: Boolean(sp.active && m.controls.fireHeld), posture: Boolean(sp.posture), preparing: Boolean(sp.guardSince != null && !sp.posture),
