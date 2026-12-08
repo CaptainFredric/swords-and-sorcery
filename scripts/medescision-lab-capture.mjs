@@ -80,7 +80,7 @@ for (const [name, view] of [['04-side-patient-and-operator', { angle: Math.PI / 
 lab.inspect(null);
 log("2. Don't Take It Out!");
 // 2. Don't Take It Out!: discharge the patient, spear an enemy, entrench, reverse away dragging them
-room.medescision.patient.pausedUntil = 0; me.input = null;
+if (room.medescision.patient) room.medescision.patient.pausedUntil = 0; me.input = null;
 rt.socket.active.send({ type: 'guard', down: true }); rt.socket.active.send({ type: 'guard', down: false }); await W(1500);
 lab.send('clearTargets'); await W(300);
 lab.send('spawnTarget', { affiliation: 'enemy', health: 100 }); await W(300);

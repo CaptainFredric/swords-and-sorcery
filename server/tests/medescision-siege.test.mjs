@@ -9,7 +9,7 @@ import { TEAMS } from '../../shared/src/teams.mjs';
 import { stepRoom } from '../../shared/sim/combat.mjs';
 import { serializeSnapshot, applyRoomCommand } from '../../shared/sim/wire.mjs';
 import { createSiegeBladesState, beginSiegeBladesSelection, selectSiegeBladesMachine, provisionSiegeBladesFleet, stepSiegeBlades } from '../../shared/sim/siegeBladesMode.mjs';
-import { MEDESCISION_ID, createMedescision, mountMedescision, damageMedescision, medescisionsOf, medescisionMuzzle } from '../../shared/sim/medescision.mjs';
+import { MEDESCISION_ID, MEDESCISION_DEFAULT_MODEL, createMedescision, mountMedescision, damageMedescision, medescisionsOf, medescisionMuzzle } from '../../shared/sim/medescision.mjs';
 import { createSoFistication } from '../../shared/sim/soFistication.mjs';
 
 const flat = () => ({ id: 'flat-test', abyssY: -12, solids: [], floors: [{ center: [0, 0, 0], size: [240, 1, 240], y: 0 }],
@@ -50,7 +50,7 @@ test('Siege Blades: Medescision is chosen behind the prototype gate, spawned, se
   const { r, players: [medic, foe] } = siegeWith([['medic', TEAMS.ATTACKERS, MEDESCISION_ID], ['foe', TEAMS.DEFENDERS, 'so-fist-ication']]);
   const m = r.medescisions.get(medic.operatingMedescisionId);
   assert.ok(m, 'a carriage of its own, in the match map');
-  assert.equal(m.operatorId, medic.id); assert.equal(m.team, TEAMS.ATTACKERS); assert.equal(m.model, 'v2.2');
+  assert.equal(m.operatorId, medic.id); assert.equal(m.team, TEAMS.ATTACKERS); assert.equal(m.model, MEDESCISION_DEFAULT_MODEL);
   assert.equal(r.getMachineForPlayer(medic.id), m, 'it counts as its operator\'s machine');
   assert.equal(r.machines.has(m.id), false, 'kept out of the fleet loops');
   assert.ok(foe.operatingRamId, 'the other side has its SO-FIST');
@@ -202,7 +202,7 @@ test('Practice: Dr. Mal Practice summons on a carriage of his own, harpoons the 
   const mal = [...r.players.values()].find(p => p.practiceSiegeOperator?.machine === MEDESCISION_ID);
   assert.equal(mal?.name, 'Dr. Mal Practice');
   const m = [...r.medescisions.values()][0];
-  assert.equal(m.operatorId, mal.id); assert.equal(m.model, 'v2.2'); assert.equal(r.medescision ?? null, null, 'the player\'s own lab carriage is untouched');
+  assert.equal(m.operatorId, mal.id); assert.equal(m.model, MEDESCISION_DEFAULT_MODEL); assert.equal(r.medescision ?? null, null, 'the player\'s own lab carriage is untouched');
   assert.ok(applyRoomCommand(r, a, { type: 'practiceSiegeOpponent', action: 'spawn', machine: MEDESCISION_ID, difficulty: 'skilled' }, t).rejected, 'one at a time');
   const struck = [];
   for (let i = 0; i < 480; i++) {

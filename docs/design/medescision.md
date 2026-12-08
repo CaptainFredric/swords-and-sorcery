@@ -496,3 +496,59 @@ the infusion choices only inside Infucision's information panel.
   rescue) in headless Chrome with real key input; the aim is set toward the target, since headless Chrome has no
   pointer lock.
 
+
+## Pilot pass (8 December)
+
+The pilot (`medescisionPilot.mjs`, Dr. Mal Practice and every Medescision bot) was rewritten to fight with the whole
+carriage through the player's own inputs. It gets no extra speed, damage, aim or knowledge. What it does:
+
+- **Leads**: it aims at where the target will be when the harpoon arrives (three passes of time of flight, the
+  carriage's own velocity counted, since the harpoon inherits it), and checks the shot against a ghost of them at that
+  point. A sharp pilot holds fire while they Dash.
+- **Drives**: it uses the handbrake to come round, rams when closing fast on a foe who is not facing it with a guard up
+  (and not when they are), and escapes along a heading it commits to.
+- **Uses the rope on the world**: it vaults onto ledges 0.7–3.2 m up where its target is (hooking the lip, winding in
+  against the face, letting the sim's vault heave it over, giving up after 3 s and marking that anchor bad), and hauls
+  itself on when slow and far.
+- **Drops on purpose**: it goes down off a platform only onto ground its target is standing on, never into the abyss,
+  and never after a target who is falling.
+- **Handles the edge**: it predicts its arc 0.8 s ahead. Near an edge it turns away if a hard turn either way keeps it
+  on the ground, stops winding, and brakes and lets go of the rope only when it can't turn away. With a side already
+  hanging over, it steers that side back on (unless a rope to the ground is already hauling it there).
+- **Holds a hooked Spellblade**: with Don't Take It Out!, it entrenches at once, drives off to drag them, angled so
+  the swing carries them toward a wall or a drop. It lets go when they are flung toward one, before the prongs give,
+  or when the rope is worn. It winds in only while they trail behind a fast carriage on a long rope, never to its own
+  seat. With a plain harpoon it lets go when they Dash, and reels a Spearer target into the barrage's reach.
+- **Spearer of Bad News**: it uses the barrage within reach, and the interception stance when a projectile is coming
+  and nobody is close.
+- **Difficulty is judgment**: Learner, Skilled and Formidable keep their reaction, lead and aim error, and add a
+  `craft` level that gates the decisions (vaults, hauls, chosen drops, Dash reading, wall and drop swings).
+
+### Measured (scripted, no human play)
+
+`scripts/medescision-pilot-trial.mjs` runs whole matches on the real arenas against an ordinary Spellblade bot
+(BotController, spellblade skill) or a scripted runner who flees and Dashes at a flying harpoon. Formidable, 75 s,
+6–16 matches a setup:
+
+| Setup | Old pilot | New pilot |
+| --- | --- | --- |
+| Castleward, runner (Don't Take It Out!) | 51 dpm, no handbrake, no vaults | 104–116 dpm, handbrake ~5 s a match, drags and slams |
+| High Grounds, runner (Don't Take It Out!) | 79 dpm | 159–184 dpm |
+| Castleward, Spellblade bot (Don't Take It Out!) | operator down at 10.5 s | 11.6 s (16 matches) |
+| High Grounds, Spellblade bot (Don't Take It Out!) | 25.8 s | 15.8 s (16 matches; 6–75 s) |
+| Castleward / High Grounds, Spellblade bot (Spearer) | n/a | 50–55 s / 74–75 s |
+| Falls off High Grounds | the old pilot needed `guardBrink` to avoid them | 0 in the last 48 matches |
+
+Two falls found on the way and fixed: winding a hooked runner along a cliff (the brakes alone were no match for the
+rope), and a carriage parked with a side over the edge, tugged off by its own haul rope.
+
+Learner skips the rope work and the handbrake (no world shots, 0 s handbrake); Skilled sits between them.
+
+**Finding, not fixed (Skill scope):** against the strongest Spellblade bot, Don't Take It Out! has no answer up
+close. A hooked Spellblade walks up the slack rope to the seat, and their Fireball, burn and sword reach the operator
+whatever the carriage does. Backing away (5.5 m/s) is slower than their sprint (11 m/s). Running flat out so the rope
+comes taut behind made no measurable difference over 16 matches. Spearer of Bad News keeps them off and survives 4–6
+times as long.
+
+Tests: `server/tests/medescision-pilot.test.mjs` (vault onto 1.5 and 2.5 m terraces, a drop onto ground and none
+into the abyss, whole matches on High Grounds and Castleward with no falls).

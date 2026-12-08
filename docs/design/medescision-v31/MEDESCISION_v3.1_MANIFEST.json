@@ -1,0 +1,350 @@
+{
+  "asset_name": "Medescision",
+  "version": "3.1.0",
+  "baseline_v3_sha256": "33cff07d6b9386f14615f8dbd22e8f09b608201be04a0162e2c2b043ce7838e0",
+  "coordinate_system": "+Z forward, +X left, +Y up, meters",
+  "wheel_outer_radii_m": {
+    "Wheel_FL": 0.546,
+    "Wheel_FR": 0.546,
+    "Wheel_RL": 0.626,
+    "Wheel_RR": 0.626
+  },
+  "axles_z_m": {
+    "front": 1.52,
+    "rear": -1.42,
+    "wheelbase": 2.94
+  },
+  "master": {
+    "filename": "medescision-v3.1-master.glb",
+    "file_size_bytes": 767324,
+    "sha256": "887fa350224525526a77ef46eb1b7c4b150c076a75122ba55c692608d732737e",
+    "triangles": 11444,
+    "nodes": 68,
+    "clips": 18,
+    "overall_W_H_L_m": [
+      2.4498,
+      2.211,
+      5.1145
+    ]
+  },
+  "lod": {
+    "filename": "medescision-v3.1-lod.glb",
+    "file_size_bytes": 505376,
+    "sha256": "6f265ccd3f30bfb2b02801a3a602cce8462796f549fdfd9d3c12914d702907ce",
+    "triangles": 6668,
+    "nodes": 68,
+    "clips": 18,
+    "overall_W_H_L_m": [
+      2.4498,
+      2.211,
+      5.1145
+    ]
+  },
+  "patient_capsule_clearance_audit": {
+    "capsule_segment_a": [
+      0.0,
+      1.4,
+      -0.85
+    ],
+    "capsule_segment_b": [
+      0.0,
+      1.4,
+      0.89
+    ],
+    "capsule_radius_m": 0.3,
+    "yaw_range_deg": [
+      -140,
+      140
+    ],
+    "pitch_range_deg": [
+      -20,
+      72
+    ],
+    "master_result": {
+      "tested_yaw_pitch_poses": 1368,
+      "capsule_intrusions": 0,
+      "min_capsule_clearance_m": 0.0136,
+      "worst_case": {
+        "yaw_deg": -140,
+        "pitch_deg": -20,
+        "node": "Harpoon_Launcher_Housing",
+        "clearance_m": 0.0136,
+        "vertex_world_xyz": [
+          -0.0691,
+          1.5477,
+          1.1578
+        ]
+      },
+      "wheel_outer_radii_m": {
+        "Wheel_FL": 0.546,
+        "Wheel_FR": 0.546,
+        "Wheel_RL": 0.626,
+        "Wheel_RR": 0.626
+      }
+    },
+    "lod_result": {
+      "tested_yaw_pitch_poses": 1368,
+      "capsule_intrusions": 0,
+      "min_capsule_clearance_m": 0.0182,
+      "worst_case": {
+        "yaw_deg": -140,
+        "pitch_deg": -20,
+        "node": "Harpoon_Launcher_Housing",
+        "clearance_m": 0.0182,
+        "vertex_world_xyz": [
+          -0.0991,
+          1.5407,
+          1.1577
+        ]
+      },
+      "wheel_outer_radii_m": {
+        "Wheel_FL": 0.546,
+        "Wheel_FR": 0.546,
+        "Wheel_RL": 0.626,
+        "Wheel_RR": 0.626
+      }
+    }
+  },
+  "locators_world_m": {
+    "Steer_Knuckle_FL": [
+      0.92,
+      0.54,
+      1.52
+    ],
+    "Steer_Knuckle_FR": [
+      -0.92,
+      0.54,
+      1.52
+    ],
+    "Wheel_RL": [
+      1.0,
+      0.62,
+      -1.42
+    ],
+    "Wheel_RR": [
+      -1.0,
+      0.62,
+      -1.42
+    ],
+    "fx_engine_exhaust_L": [
+      0.36,
+      0.56,
+      -0.58
+    ],
+    "fx_engine_exhaust_R": [
+      -0.36,
+      0.56,
+      -0.58
+    ],
+    "fx_tether_harpoon_anchor": [
+      0.0,
+      1.6,
+      1.48
+    ],
+    "fx_infucision_tip": [
+      0.0,
+      1.6,
+      2.88
+    ],
+    "fx_harpoon_muzzle": [
+      0.0,
+      1.6,
+      2.38
+    ],
+    "fx_harpoon_rest_pos": [
+      0.0,
+      1.6,
+      2.0
+    ],
+    "fx_tether_origin": [
+      0.0,
+      1.48,
+      2.32
+    ],
+    "fx_infucision_breech": [
+      0.0,
+      1.71,
+      1.62
+    ],
+    "Winch_Drum": [
+      0.0,
+      1.43,
+      1.8
+    ],
+    "Harpoon_Elevation_Mount": [
+      0.0,
+      1.49,
+      1.66
+    ],
+    "Harpoon_Turntable": [
+      0.0,
+      1.12,
+      1.66
+    ],
+    "seat_patient_cradle": [
+      0.0,
+      1.2,
+      0.04
+    ],
+    "fx_medical_treatment": [
+      0.0,
+      1.47,
+      -0.02
+    ],
+    "seat_operator": [
+      0.0,
+      1.48,
+      -1.56
+    ],
+    "fp_camera": [
+      0.0,
+      2.48,
+      -1.48
+    ],
+    "cam_third_person": [
+      0.0,
+      3.3,
+      -4.45
+    ],
+    "dmg_harpoon_turret": [
+      0.0,
+      1.49,
+      1.66
+    ],
+    "dmg_winch_bay": [
+      0.0,
+      1.43,
+      1.8
+    ],
+    "dmg_engine_underbody": [
+      0.0,
+      0.64,
+      -0.04
+    ],
+    "dmg_reservoirs_L": [
+      0.66,
+      1.44,
+      -1.12
+    ],
+    "dmg_reservoirs_R": [
+      -0.66,
+      1.44,
+      -1.12
+    ],
+    "dmg_operator_station": [
+      0.0,
+      1.68,
+      -1.56
+    ],
+    "entry_operator_rear": [
+      0.0,
+      0.0,
+      -2.68
+    ],
+    "exit_operator_rear": [
+      0.0,
+      0.0,
+      -2.88
+    ],
+    "patient_load_left": [
+      1.55,
+      0.0,
+      0.08
+    ],
+    "patient_release_left": [
+      1.75,
+      0.0,
+      0.08
+    ]
+  },
+  "clip_names": [
+    "Val_01_Stationary_Rest",
+    "Val_02_Drive_And_Engine_Roll",
+    "Val_03_Front_Steering_Sweep",
+    "Val_04_Harpoon_Turntable_Yaw",
+    "Val_05_Harpoon_Elevation_Pitch",
+    "Val_06_Harpoon_Launch_Prongs_Retract",
+    "Val_07_SpearerOfBadNews_RapidThrust",
+    "Val_08_Patient_Loading_And_Restraints",
+    "Val_09_Aim_Pose_Diagonal_Up",
+    "Val_10_Aim_Pose_Broadside_Down",
+    "Anim_SpearerOfBadNews_TapIntercept",
+    "Anim_SpearerOfBadNews_HoldBarrage_Loop",
+    "Anim_Grapple_Fire_Reel",
+    "Anim_Bed_Open_Load_Close",
+    "Anim_Infusion_Pulse_And_Treat",
+    "Anim_Harpoon_Destruction_Rupture",
+    "Anim_Medescision_Full_Destruction",
+    "Anim_Patient_Loading_Full_Sequence"
+  ],
+  "node_names": [
+    "MEDESCISION_Root",
+    "Wheel_FL",
+    "Wheel_FR",
+    "Steer_Knuckle_FL",
+    "Steer_Knuckle_FR",
+    "Wheel_RL",
+    "Wheel_RR",
+    "Wheels_And_Steering_Group",
+    "Chassis_Suspension_Body",
+    "Chassis_Main",
+    "Engine_Flywheel_L",
+    "Engine_Flywheel_R",
+    "fx_engine_exhaust_L",
+    "fx_engine_exhaust_R",
+    "Engine_Assembly",
+    "Harpoon_Prong_01",
+    "Harpoon_Prong_Hinge_01",
+    "Harpoon_Prong_02",
+    "Harpoon_Prong_Hinge_02",
+    "Harpoon_Prong_03",
+    "Harpoon_Prong_Hinge_03",
+    "Harpoon_Prong_04",
+    "Harpoon_Prong_Hinge_04",
+    "fx_tether_harpoon_anchor",
+    "fx_infucision_tip",
+    "Harpoon_Projectile",
+    "fx_harpoon_muzzle",
+    "fx_harpoon_rest_pos",
+    "fx_tether_origin",
+    "fx_infucision_breech",
+    "Winch_Drum",
+    "Harpoon_Launcher_Housing",
+    "Harpoon_Elevation_Mount",
+    "Harpoon_Turntable",
+    "Winch_System_Group",
+    "Loading_Rail_L",
+    "Loading_Rail_R",
+    "Restraint_Strap_Chest",
+    "Restraint_Strap_Waist",
+    "Restraint_Strap_Legs",
+    "seat_patient_cradle",
+    "fx_medical_treatment",
+    "Patient_Cradle",
+    "Operator_Seat",
+    "Operator_Steering_Wheel",
+    "Operator_Steering_Column",
+    "Operator_Winch_Crank",
+    "Operator_Infusion_Lever",
+    "seat_operator",
+    "fp_camera",
+    "cam_third_person",
+    "Operator_Station_Group",
+    "Medical_Reservoir_L1",
+    "Medical_Reservoir_L2",
+    "Medical_Reservoir_R1",
+    "Medical_Reservoir_R2",
+    "Medical_Reservoirs_Group",
+    "dmg_harpoon_turret",
+    "dmg_winch_bay",
+    "dmg_engine_underbody",
+    "dmg_reservoirs_L",
+    "dmg_reservoirs_R",
+    "dmg_operator_station",
+    "Damage_Regions_Group",
+    "entry_operator_rear",
+    "exit_operator_rear",
+    "patient_load_left",
+    "patient_release_left"
+  ]
+}

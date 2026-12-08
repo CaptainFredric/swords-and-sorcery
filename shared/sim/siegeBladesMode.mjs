@@ -373,7 +373,7 @@ export function provisionSiegeBladesFleet(room, nowSec) {
 
     if (chosenClass === MEDESCISION_ID && state.experimentalDragOon) {
       const carriage = createMedescision({ id: `medescision-${machineId}`, team, x: spawnPoint.x, y: spawnPoint.y, z: spawnPoint.z,
-        heading: spawnPoint.yaw, skill: selectedSiegeSkill(player, 'medescision'), model: 'v2.2' }, nowSec);
+        heading: spawnPoint.yaw, skill: selectedSiegeSkill(player, 'medescision') }, nowSec);
       room.medescisions.set(carriage.id, carriage);
       player.alive = true; player.health = 100; player.stamina = 100;
       player.position = { x: spawnPoint.x, y: spawnPoint.y, z: spawnPoint.z };

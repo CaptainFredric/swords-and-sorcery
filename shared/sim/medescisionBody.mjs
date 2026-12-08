@@ -19,6 +19,7 @@ export const BODY = Object.freeze({
   // (the most mobile of the machines: a tight lock, quick hands, and a nose the tyres swing round smartly, though never
   // as fast as a Spellblade turns on foot)
   maxSteer: 0.72, steerRate: 4.5, highSpeedSteer: 0.72, yawFollow: 16, // (yawFollow: rad/s² the tyres turn the nose)
+  steerWheelbase: 3.16 * 0.85, // (V2.1's, shortened: the wheelbase the steering was tuned and approved on, for every model)
   // in the air the stick still turns it a little (lining up a landing off a ledge or a ramp), up to airYawMax rad/s
   airSteer: 2.2, airYawMax: 1.6,
   // the handbrake (Jump, held): the wheels lock, the tyres let go well below their usual grip and drag the carriage
@@ -86,8 +87,10 @@ function substep(room, m, c, h, nowSec, world, geom, powerCap, damage, obstacles
   const hb = Boolean(c?.brake) && m.grounded && Math.abs(vLong) > 1.5, HB = BODY.handbrake;
   m.handbrake = hb;
   if (m.grounded) {
-    // the nose follows the steered wheels (a bicycle on the wheelbase); the tyres can only turn it so fast
-    const wantYaw = -vLong * Math.tan(m.steer) / geom.wheelbase * (hb ? HB.yawBoost : 1);
+    // the nose follows the steered wheels (a bicycle on the wheelbase); the tyres can only turn it so fast. (On the
+    // wheelbase its handling was tuned on, whatever model it is drawn as: V2.2's and V3.1's shorter one would turn the
+    // same lock tighter, past what the tyres hold at speed)
+    const wantYaw = -vLong * Math.tan(m.steer) / BODY.steerWheelbase * (hb ? HB.yawBoost : 1);
     m.yawRate += clamp(wantYaw - m.yawRate, -BODY.yawFollow * h, BODY.yawFollow * h);
     // the engine and the brakes, along the wheels (the engine drives only up to its cap; it does not hold speed down)
     const cap = BODY.maxSpeed * powerCap;

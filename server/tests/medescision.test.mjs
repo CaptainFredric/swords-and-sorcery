@@ -187,7 +187,7 @@ test('Spearer of Bad News: held fire thrusts, wounding what is in reach, and a t
   cmd('selectSkill', { skill: 'spearerOfBadNews' }); cmd('skill');
   run(1, { attack: true });
   assert.ok(m.spearer.thrusts >= 5);
-  assert.ok(foe.health < 100 - 15, 'repeated thrusts: ' + foe.health);
+  assert.ok(foe.health < 100 - 12, 'repeated thrusts (1.5–3.5 each, by where on the stroke: measured in the physics tests): ' + foe.health);
   assert.ok(m.speed > 0.5, 'shoved forward: ' + m.speed.toFixed(2));
 });
 
@@ -363,6 +363,7 @@ test('an enemy cannot decline: Jump does nothing to their harpoon; the establish
 test('the hull: an enemy blade or spell on the carriage only damages it (no pause, no winch slip); its crew cannot hurt it; at nothing it throws both riders out', async () => {
   const { damageFleetMachine, raycastFleet, getFleetHitVolumes } = await import('../../shared/sim/fleetGeometry.mjs');
   const env = lab(); const { room, a, m, cmd } = env;
+  cmd('selectPace', { pace: 'current' }); // (the slow bed: the patient is still being treated when the sword lands)
   const ally = target(room, m, cmd, 'ally', { health: 30 });
   const foe = target(room, m, cmd, 'enemy', { health: 100 });
   foe.position = { x: m.x + 6, y: 0, z: m.z };
@@ -392,7 +393,7 @@ test('the hull: an enemy blade or spell on the carriage only damages it (no paus
   applyRoomCommand(room, foe, { type: 'attack', down: false }, env.clock.t);
   assert.ok(atHit, 'the sword met the carriage: ' + JSON.stringify(room.events.filter(e => e.type === 'medescision').map(e => e.kind)));
   assert.ok(m.health < hullBefore, 'the hull took it');
-  assert.ok(atHit.inside - atHit.healed > 0.5, 'the treatment carries on through a hit on the hull');
+  assert.ok(atHit.inside - atHit.healed > 0.5, 'the treatment carries on through a hit on the hull: ' + JSON.stringify({ atHit, patientHits: room.events.filter(e => e.type === 'damage' && e.victimId === ally.id).map(e => e.source + ':' + e.amount), p: m.patient }));
   assert.equal(serializeSnapshot(room, env.clock.t).medescision.winchStalled, undefined, 'and the winch never slips');
   // its crew and allies cannot hurt it
   assert.equal(damageFleetMachine(room, m, 50, a.id, 'sword', env.clock.t), false);
@@ -427,6 +428,7 @@ test('the brisk pace (lab variant): the same session in half the time, and natur
 test('the V2.2 candidate: its own geometry, and the head lifts over its wheels and rails as it comes round', async () => {
   const { MEDESCISION_MODELS, medescisionPitchFloor, medescisionMuzzle } = await import('../../shared/sim/medescision.mjs');
   const env = lab(); const { m, cmd } = env;
+  assert.deepEqual(cmd('selectModel', { model: 'v2.1' }), {});
   const muzzle21 = medescisionMuzzle(m);
   assert.deepEqual(cmd('selectModel', { model: 'v2.2' }), {});
   assert.equal(m.model, 'v2.2');

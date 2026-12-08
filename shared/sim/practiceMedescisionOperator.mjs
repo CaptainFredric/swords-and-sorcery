@@ -18,7 +18,7 @@ export function spawnMalPractice(room, requester, { difficulty, tuning, skill, n
   if (!spot) return { rejected: 'No clear, level ground for the carriage nearby. Face open ground and try again.' };
   room.medescisions ??= new Map();
   room.malPracticeRevision = (room.malPracticeRevision ?? 0) + 1;
-  const m = createMedescision({ id: actorId(room) + '-' + room.malPracticeRevision, team: null, ...spot, skill: chosen, model: 'v2.2' }, now);
+  const m = createMedescision({ id: actorId(room) + '-' + room.malPracticeRevision, team: null, ...spot, skill: chosen }, now);
   const actor = room.addServerActor({ id: actorId(room), name: MAL_PRACTICE.name, actorKind: 'bot',
     spell: difficulty === 'learner' ? 'fireball' : 'steel', ultimate: 'sunder' }, now);
   actor.botSkill = tuning.skill; actor.botProfile = 'melee';

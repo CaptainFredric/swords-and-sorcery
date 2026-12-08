@@ -21,7 +21,8 @@ export function medescisionCommand(room, player, message, nowSec, deps = {}) {
       if (m?.operatorId) dismountMedescision(room, m, room.players.get(m.operatorId), nowSec);
       const spot = clearSpot(room, player);
       if (!spot) return { rejected: 'No clear ground ahead for Medescision. Face open ground and try again.' };
-      room.medescision = createMedescision({ ...spot, skill: m?.skillId ?? message.skill ?? 'dontTakeItOut' });
+      // (a respawn keeps the model the lab had picked)
+      room.medescision = createMedescision({ ...spot, skill: m?.skillId ?? message.skill ?? 'dontTakeItOut', ...(m?.model ? { model: m.model } : {}) });
       room.events.push({ type: 'medescision', kind: 'spawned', machineId: room.medescision.id, at: nowSec });
       return {};
     }

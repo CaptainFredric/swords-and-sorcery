@@ -208,3 +208,28 @@ Package `MEDESCISION_v3_Package.zip` (SHA-256 566483df…c981, matches Gemini's 
 V3 replaces V2.2 only after a V3.1 that keeps the limbs clear of a lying Spellblade at every yaw: limbs whose tips sit
 at least 1.95 m up when turned over the cradle, a span of no more than ±0.55 m, or limbs that fold back while the bore
 is turned past 70°. Its pitch floor table is V2.2's until re-measured.
+
+## V3.1 (Gemini, December 2026): reviewed 2026-12-08, now the default
+
+Package master 11,444 tris (767 KB, SHA-256 887fa350…737e), LOD 6,668 (505 KB, 6f265ccd…07ce), 68 nodes, the same 18
+clips as V3. Manifest and Gemini's renders are in `docs/design/medescision-v31/`. Installed as
+`client/assets/props/medescision/medescision-v3.1-{master,lod}.glb`, model id `'v3.1'`.
+
+| Check | Result |
+| --- | --- |
+| Locators | identical to V2.2 and V3 (seat, cradle, pivot, muzzle, cable origin, exit, release), so the same table (`V3_RIG`) |
+| Limbs | pulled in to ±0.48 m (V3: ±0.9 m) |
+| Clearance at its own length | Gemini's audit: 1,368 yaw/pitch poses, a patient capsule, no intrusion, closest 1.4 cm. Ours (the launcher swept against the carriage and both riders every 10°): only the loading rail at 140° and −20°, a pitch the floor table already forbids there |
+| Clearance as drawn in the game | the knight in the cradle is drawn full length while the carriage is shortened (×0.85) and the turntable moved back 25 cm, so every model's launcher comes a few centimetres into a lying patient at some poses. Inside the allowed aim (the pitch floor), the deepest is: **V2.2 5.5 cm** (housing, ahead, raised 30°); **V3.1 6.4 cm** (winch drum, turned 140°, raised 30°), 4.2 cm or less elsewhere; **V3 23 cm**. V3.1 is on a par with the model it replaces |
+| In the lab | loads, draws its own cage back, plays its clips; capture `v31-in-game-side.jpg` |
+
+So V3.1 is the model a carriage is built as (`MEDESCISION_DEFAULT_MODEL`: Siege, Dr. Mal Practice and a Practice
+spawn). V2.1, V2.2 and V3 stay selectable in the lab. Going back is that one constant.
+
+The few centimetres every model shares are the runtime shortening's, not V3.1's: fixing them means drawing the patient
+shortened with the bed, or the cradle a few centimetres lower, and that is a decision for later.
+
+Switching exposed one handling difference: V2.2's and V3.1's shorter wheelbase (2.50 m against V2.1's 2.69 m) turned
+the same lock tighter, so full lock at top speed slid into a spin where V2.1 held (Siege's V2.2 carriage had done this
+all along). The steering now works on the wheelbase it was tuned and approved on (`BODY.steerWheelbase`), for every
+model.

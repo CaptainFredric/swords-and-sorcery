@@ -9,8 +9,8 @@ import { everywhere } from '../viewLayers.mjs';
 import { MEDESCISION, MEDESCISION_LENGTH_SCALE } from '../../../shared/sim/medescision.mjs';
 
 // the room says which model it is (selectModel); each GLB has the same node and locator names
-const MODELS = { 'v2.1': '/client/assets/props/medescision/medescision-v2-master.glb', 'v2.2': '/client/assets/props/medescision/medescision-v2.2-master.glb', 'v3': '/client/assets/props/medescision/medescision-v3-master.glb' };
-const LODS = { 'v2.1': '/client/assets/props/medescision/medescision-v2-lod.glb', 'v2.2': '/client/assets/props/medescision/medescision-v2.2-lod.glb', 'v3': '/client/assets/props/medescision/medescision-v3-lod.glb' };
+const MODELS = { 'v2.1': '/client/assets/props/medescision/medescision-v2-master.glb', 'v2.2': '/client/assets/props/medescision/medescision-v2.2-master.glb', 'v3': '/client/assets/props/medescision/medescision-v3-master.glb', 'v3.1': '/client/assets/props/medescision/medescision-v3.1-master.glb' };
+const LODS = { 'v2.1': '/client/assets/props/medescision/medescision-v2-lod.glb', 'v2.2': '/client/assets/props/medescision/medescision-v2.2-lod.glb', 'v3': '/client/assets/props/medescision/medescision-v3-lod.glb', 'v3.1': '/client/assets/props/medescision/medescision-v3.1-lod.glb' };
 const ROPE = 0x3b2f22, ROPE_TAUT = 0x8a6b45;
 const PRONG_OPEN = [new THREE.Quaternion(), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -0.906)];
 const PAYLOAD_TINT = { fire: 0xff7a2a, frost: 0x7fd4ff, gale: 0xbfffe0, steel: 0xd9dde4, spark: 0xd8e25a };
@@ -85,7 +85,7 @@ export class MedescisionRenderer {
       if (!m || calibrated.has(m) || this.infusion.includes(m) || !m.isMeshStandardMaterial) return;
       calibrated.add(m); m.color.setRGB(1 / 0.727, 1 / 0.671, 1 / 0.474); m.metalness = Math.min(m.metalness, 0.16);
     });
-    if (!this.loading?.startsWith('v3')) this.#cageSeatBack(); // (V3 is built with its own open cage back)
+    if (!this.loading?.startsWith('v3')) this.#cageSeatBack(); // (V3 and V3.1 are built with their own open cage back)
     this.holder.add(model);
     this.model = model;
     // the flying harpoon: a copy of the one in the launcher, with its prongs

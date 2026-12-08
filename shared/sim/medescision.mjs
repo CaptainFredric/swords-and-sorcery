@@ -89,6 +89,13 @@ const shorten = (g, L = MEDESCISION_LENGTH_SCALE) => {
     wheelbase: g.wheelbase * L, axleOffset: g.axleOffset * L, axleCentre: g.axleCentre * L, muzzleReach: g.muzzleReach, // (the launcher is drawn at its true size: it is not shortened)
     hull: Object.freeze({ bodyLength: g.hull.bodyLength * L, bodyCentre: g.hull.bodyCentre * L, front: g.hull.front * L, rear: g.hull.rear * L, launcher: z3(g.hull.launcher) }) });
 };
+// (V3's and V3.1's rig: V2.2's to the centimetre, so V2.2's table)
+const V3_RIG = Object.freeze({ pivot: Object.freeze([0, 1.49, 1.66]), muzzleReach: 0.66, seat: Object.freeze([0, 1.48, -1.56]),
+    cradle: Object.freeze([0, 1.2, 0.04]), exit: Object.freeze([0, 0, -2.88]), release: Object.freeze([-1.75, 0, 0.08]),
+    wheelbase: 2.94, axleOffset: 1.47, axleCentre: 0.05,
+    rearPitch: Object.freeze([[74, -20], [78, -17], [84, -12], [96, -8], [104, -9], [110, -11], [116, -16], [120, -20],
+      [127, -19], [130, -15], [131.5, -6], [138, -4], [140, 1]]),
+    hull: Object.freeze({ bodyLength: 4.7, bodyCentre: 0.0, front: 1.52, rear: -1.42, launcher: Object.freeze([0, 1.6, 1.95]) }) });
 const SUPPLIED_MODELS = Object.freeze({
   'v2.1': Object.freeze({ pivot: Object.freeze([0, 1.73, 1.66]), muzzleReach: 0.96, seat: Object.freeze([0, 1.5, -1.82]),
     cradle: Object.freeze([0, 1.2, -0.06]), exit: Object.freeze([0, 0, -3.25]), release: Object.freeze([-1.75, 0, -0.06]),
@@ -107,13 +114,15 @@ const SUPPLIED_MODELS = Object.freeze({
   // origin, release) to the centimetre, so the same table; the same supplied length (5.11 m), so the same runtime
   // shortening, once. LAB ONLY until validated: its ballista limbs reach 0.9 m either side of the bore, and turned
   // past ~84° they pass over the cradle (docs/design/medescision-model-review.md).
-  'v3': Object.freeze({ pivot: Object.freeze([0, 1.49, 1.66]), muzzleReach: 0.66, seat: Object.freeze([0, 1.48, -1.56]),
-    cradle: Object.freeze([0, 1.2, 0.04]), exit: Object.freeze([0, 0, -2.88]), release: Object.freeze([-1.75, 0, 0.08]),
-    wheelbase: 2.94, axleOffset: 1.47, axleCentre: 0.05,
-    rearPitch: Object.freeze([[74, -20], [78, -17], [84, -12], [96, -8], [104, -9], [110, -11], [116, -16], [120, -20],
-      [127, -19], [130, -15], [131.5, -6], [138, -4], [140, 1]]),
-    hull: Object.freeze({ bodyLength: 4.7, bodyCentre: 0.0, front: 1.52, rear: -1.42, launcher: Object.freeze([0, 1.6, 1.95]) }) }),
+  'v3': V3_RIG,
+  // 'v3.1': Gemini's fix for that (December 2026): limbs pulled in to ±0.48 m, the same rig and locators again. In its own
+  // length its audit and ours find nothing in the patient; shortened in the game, the cradle comes a few centimetres
+  // nearer the launcher, as it does for V2.2 (docs/design/medescision-model-review.md). LAB ONLY until approved.
+  'v3.1': V3_RIG,
 });
+// The model a carriage is built as unless the lab picks another (Siege, Dr. Mal Practice, a Practice spawn): V3.1 since
+// its clearance review (December 2026). V2.2, V2.1 and V3 stay selectable in the lab; going back is this one line.
+export const MEDESCISION_DEFAULT_MODEL = 'v3.1';
 export const MEDESCISION_MODELS = Object.freeze(Object.fromEntries(Object.entries(SUPPLIED_MODELS).map(([k, g]) => [k, shorten(g)])));
 const geomOf = (m) => MEDESCISION_MODELS[m?.model] ?? MEDESCISION_MODELS['v2.1'];
 
@@ -237,7 +246,7 @@ export function leaveMedescisions(room, player, nowSec) {
   player.operatingMedescisionId = null; player.medescisionPatientOf = null;
 }
 
-export function createMedescision({ id = 'medescision-practice', team = null, x = 0, y = 0, z = 0, heading = 0, skill = 'dontTakeItOut', model = 'v2.1', infusions = null } = {}, nowSec = 0) {
+export function createMedescision({ id = 'medescision-practice', team = null, x = 0, y = 0, z = 0, heading = 0, skill = 'dontTakeItOut', model = MEDESCISION_DEFAULT_MODEL, infusions = null } = {}, nowSec = 0) {
   return {
     id, team, type: MEDESCISION_ID, kind: 'medescision',
     x, y, z, heading, yawRate: 0, speed: 0, steer: 0, velocity: { x: 0, y: 0, z: 0 }, grounded: true, sliding: false, pitch: 0, roll: 0,
