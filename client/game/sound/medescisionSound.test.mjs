@@ -101,21 +101,40 @@ test('every carriage event that has a sound has a real recipe of its own', () =>
   assert.notEqual(a, b, 'no two shiks alike');
 });
 
-test('Spearer of Bad News: a shik for every thrust made, a knock when one lands; an infusion goes in with its valve and each element\'s voice', () => {
+test('Spearer of Bad News: a shik for every thrust the room made, with a layer for what each met (air, a Spellblade, Steel, metal, stone, wood, earth); an infusion goes in with its valve and each element\'s voice', () => {
   const engine = fakeEngine(), snd = new MedescisionSound(engine);
   const opts = { active: true, listener: { x: 0, y: 0, z: 2 }, yaw: 0, now: 5 };
-  const at = (seq, hits, on = null) => ({ id: 'm1', x: 0, y: 0, z: 0, speed: 0, grounded: true, velocity: { x: 0, y: 0, z: 0 }, mode: 'ACTIVE', harpoon: { state: 'ready', length: 0 },
-    spearer: { active: true, seq, hits, flash: on ? { kind: 'thrust', point: { x: 0, y: 1, z: -5 }, on } : null } });
-  snd.update([at(10, 0)], opts);
-  snd.update([at(12, 0)], opts);
-  assert.deepEqual(engine.played, ['shik', 'shik']);
-  snd.update([at(13, 1, 'player')], opts);
-  assert.deepEqual(engine.played.slice(2), ['shik', 'thrustHit']);
-  snd.update([at(14, 2, 'machine')], opts);
-  assert.equal(engine.played.at(-1), 'thrustIron');
-  snd.update([at(40, 2)], opts);
-  assert.equal(engine.played.filter(k => k === 'shik').length, 4 + 3, 'a late frame plays at most three');
+  // the room keeps the last six strokes with what each met; seq is the next stroke's number
+  const strokes = [];
+  const at = (seq) => ({ id: 'm1', x: 0, y: 0, z: 0, speed: 0, grounded: true, velocity: { x: 0, y: 0, z: 0 }, mode: 'ACTIVE', harpoon: { state: 'ready', length: 0 },
+    spearer: { active: true, seq, recent: strokes.slice(-6) } });
+  let seq = 10;
+  const stroke = (surface) => strokes.push({ seq: seq++, surface, point: { x: 0, y: 1, z: -4 } });
+  snd.update([at(seq)], opts);
+  stroke('air'); stroke('air');
+  snd.update([at(seq)], opts);
+  assert.deepEqual(engine.played, ['shik', 'shik'], 'empty air: the stroke alone');
+  const heard = (surface) => { engine.played.length = 0; stroke(surface); snd.update([at(seq)], opts); return engine.played.slice(); };
+  assert.deepEqual(heard('body'), ['shik', 'thrustBody']);
+  assert.deepEqual(heard('steel'), ['shik', 'thrustSteel']);
+  assert.deepEqual(heard('metal'), ['shik', 'thrustMetal']);
+  assert.deepEqual(heard('stone'), ['shik', 'thrustStone']);
+  assert.deepEqual(heard('wood'), ['shik', 'thrustWood']);
+  assert.deepEqual(heard('earth'), ['shik', 'thrustEarth']);
+  assert.deepEqual(heard('intercept'), ['shik'], 'a projectile struck down: its own event clangs');
+  // a late frame plays at most three strokes
   engine.played.length = 0;
-  snd.event(ev('infucisionDelivered', { loads: ['fire', 'spark', 'fire'], point: { x: 0, y: 1, z: -9 } }), [at(40, 2)], 5);
+  for (let i = 0; i < 6; i++) stroke('air');
+  snd.update([at(seq)], opts);
+  assert.equal(engine.played.filter(k => k === 'shik').length, 3, 'a late frame plays at most three');
+  // no two impacts alike, and each short enough to stay apart at twelve a second
+  for (const k of ['thrustBody', 'thrustSteel', 'thrustMetal', 'thrustStone', 'thrustWood', 'thrustEarth']) {
+    const a = JSON.stringify(medescisionRecipe(k, () => 0).layers), b = JSON.stringify(medescisionRecipe(k, () => 0.99).layers);
+    assert.notEqual(a, b, k + ' varies');
+    const len = Math.max(...medescisionRecipe(k).layers.map(l => (l.at ?? 0) + (l.attack ?? 0) + (l.decay ?? Math.max(...l.partials.map(q => q.decay)))));
+    assert.ok(len < 1 / 12 + 0.05, k + ' is short: ' + len.toFixed(3));
+  }
+  engine.played.length = 0;
+  snd.event(ev('infucisionDelivered', { loads: ['fire', 'spark', 'fire'], point: { x: 0, y: 1, z: -9 } }), [at(seq)], 5);
   assert.deepEqual(engine.played, ['injectBase', 'injectFire', 'injectSpark']);
 });

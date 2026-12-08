@@ -11,7 +11,7 @@
 import { surfaceHeightAt, segmentAabbHit, resolvePlayerWorld } from '../src/collision.mjs';
 import { orientedBoxHit } from '../src/orientedBox.mjs';
 import { strongerChill } from '../src/spells.mjs';
-import { callSteel, steelMitigate, steelTakes } from '../src/steel.mjs';
+import { callSteel, steelMitigate, steelStrength, steelTakes } from '../src/steel.mjs';
 import { STAGGER } from '../src/stagger.mjs';
 import { areAllies } from '../src/teams.mjs';
 import { getBiByeSolids } from './biByeLlista.mjs';
@@ -55,7 +55,11 @@ export const MEDESCISION = Object.freeze({
   // Spearer of Bad News: a barrage spread over an area round the aim at full driving speed; a prepared interception
   // posture (Guard held) that slows the engine (not what speed it already has) and picks projectiles off
   spearer: Object.freeze({ chargeMax: 100, chargeRegen: 6, drain: 6, minCharge: 10,
-    thrust: Object.freeze({ rate: 12, reach: 6, radius: 0.1, body: 0.32, damage: 2.5, yawSpread: 0.45, pitchSpread: 0.28,
+    // a thrust's damage follows where along its stroke it lands: weak at point-blank (the head has barely left the
+    // housing), full from about halfway, a little less at full stretch (the drive spent). Measured through the room:
+    // the spread already thins the hits with distance, so the strong part of the stroke sits where hits are fewest.
+    thrust: Object.freeze({ rate: 12, reach: 6, radius: 0.1, body: 0.32, yawSpread: 0.45, pitchSpread: 0.28,
+      damage: Object.freeze({ min: 1.5, max: 3.5, from: 0.5, full: 2.8, hold: 4.8, tip: 3.0 }),
       propel: 0.45, forwardCone: 0.35, propelOver: 2, incidental: 0.35, incidentalCost: 4 }),
     guard: Object.freeze({ pad: 1.0, blockShare: 0.3, parryRadius: 1.0 }),
     posture: Object.freeze({ prepSec: 0.25, powerCap: 0.6, range: 10, cone: 1.2, harpoonSpeed: 60,
@@ -910,34 +914,73 @@ export function spearerThrustDir(m, seq) {
   const yaw = m.heading + m.aim.yaw + (u * 2 - 1) * T.yawSpread, pitch = m.aim.pitch + (v * 2 - 1) * T.pitchSpread;
   return { x: -Math.sin(yaw) * Math.cos(pitch), y: Math.sin(pitch), z: -Math.cos(yaw) * Math.cos(pitch) };
 }
+/** What a thrust that meets something this far along its stroke (m from the muzzle) does, before any Steel. */
+export function spearerThrustDamage(at) {
+  const D = MEDESCISION.spearer.thrust.damage, reach = MEDESCISION.spearer.thrust.reach;
+  const ease = (k) => { const c = clamp(k, 0, 1); return c * c * (3 - 2 * c); };
+  if (at <= D.hold) return D.min + (D.max - D.min) * ease((at - D.from) / (D.full - D.from));
+  return D.max + (D.tip - D.max) * ease((at - D.hold) / (reach - D.hold));
+}
+// what a solid sounds like when a harpoon head meets it (the world's own material names, grouped)
+const SURFACE = { stone: 'stone', limestone: 'stone', plaster: 'stone', arcane: 'stone', timber: 'wood', iron: 'metal', steel: 'metal', brass: 'metal', metal: 'metal' };
+const surfaceOf = (material) => SURFACE[material] ?? 'earth';
+const MACHINE_SURFACE = { dragoon: 'metal', ram: 'metal', flight: 'wood', ballista: 'wood', medescision: 'wood' };
 function thrust(room, m, nowSec, deps) {
   const T = MEDESCISION.spearer.thrust, sp = m.spearer;
   const from = medescisionMuzzle(m), dir = spearerThrustDir(m, sp.seq++);
-  let reach = T.reach, met = null;
-  // the world stops it
+  let reach = T.reach, met = null, wall = null;
+  // the world stops it: each thrust is its own line, so cover shields what is behind it from the thrusts it meets
+  // and from none of the others
   const far = add3(from, scale3(dir, reach));
-  for (const s of room.world?.solids ?? []) { const r = segmentAabbHit([from.x, from.y, from.z], [far.x, far.y, far.z], s); if (r) reach = Math.min(reach, r.t * T.reach); }
-  // the first Spellblade on it
+  for (const s of room.world?.solids ?? []) { const r = segmentAabbHit([from.x, from.y, from.z], [far.x, far.y, far.z], s); if (r && r.t * T.reach < reach) { reach = r.t * T.reach; wall = s; } }
+  // and the ground (floors and ramps are not solids): a thrust angled down stops where it meets it
+  if (dir.y < -0.02) {
+    const step = 0.2;
+    for (let d = step, prevY = from.y; d <= reach + 1e-9; d += step) {
+      const q = add3(from, scale3(dir, d)), g = surfaceHeightAt(q.x, q.z, prevY, room.world ?? {});
+      if (g !== null && q.y < g && g <= prevY + 0.05) {
+        const t = d - step + step * clamp((prevY - g) / Math.max(1e-6, prevY - q.y), 0, 1);
+        if (t < reach) { reach = t; wall = (room.world?.floors ?? []).find((f) => Math.abs(f.y - g) < 0.01 && Math.abs(q.x - f.center[0]) <= f.size[0] / 2 && Math.abs(q.z - f.center[2]) <= f.size[2] / 2) ?? { material: 'earth' }; }
+        break;
+      }
+      prevY = q.y;
+    }
+  }
+  // the first Spellblade on it: where the line enters their body (a column from the shins to the crown), which must be
+  // short of what stopped it
+  const r = T.radius + T.body;
   for (const p of room.players.values()) {
     // (the barrage never hurts allies: it passes them as if they were not there)
     if (!p.alive || p.id === m.operatorId || p.id === m.patient?.id || medescisionAllies(room, m.operatorId, p.id)) continue;
-    // (the body as a column of points from the shins to the crown, so the thrust must meet the body's width)
+    let enter = null;
     for (const yOff of [0.3, 0.6, 0.9, 1.2, 1.5]) {
       const c = { x: p.position.x, y: p.position.y + yOff, z: p.position.z };
-      const t = clamp(dot3(sub3(c, from), dir), 0, reach), q = add3(from, scale3(dir, t));
-      if (len3(sub3(c, q)) < T.radius + T.body && (!met || t < met.t)) { met = { t, kind: 'player', id: p.id }; break; }
+      const along = dot3(sub3(c, from), dir), perp = len3(sub3(c, add3(from, scale3(dir, along))));
+      if (perp >= r || along < -r) continue;
+      const e = Math.max(0, along - Math.sqrt(r * r - perp * perp));
+      if (e <= reach && (enter == null || e < enter)) enter = e;
     }
+    if (enter != null && (!met || enter < met.t)) met = { t: enter, kind: 'player', id: p.id };
   }
   // a machine on it (its own hit volumes, through the fleet's dispatch)
   const machineHit = deps.raycastFleet?.(room, from, add3(from, scale3(dir, reach)), { attackerId: m.operatorId, excludeMachineId: m.id, nowSec, radius: T.radius });
   if (machineHit && (!met || machineHit.t * reach < met.t)) met = { t: machineHit.t * reach, kind: 'machine', hit: machineHit };
   const tipAt = met ? met.t : reach, tip = add3(from, scale3(dir, tipAt));
-  sp.thrusts += 1; sp.tip = tip; sp.flash = { kind: 'thrust', at: nowSec, point: tip, on: met?.kind ?? null };
-  if (met?.kind === 'player') { sp.hits += 1; deps.applyDamage?.(room, m.operatorId, met.id, T.damage, 'medescision-thrust', nowSec, null, {}); }
-  if (met?.kind === 'machine') { sp.hits += 1; deps.damageFleetMachine?.(room, met.hit.targetMachine, T.damage, m.operatorId, 'medescision-thrust', nowSec, { componentId: met.hit.componentId, point: met.hit.point }); }
+  // what it met, for the eye and the ear: air, a Spellblade (bare or Sheathed in Steel), a machine or the world
+  let on = null, surface = 'air';
+  if (met?.kind === 'player') { on = 'player'; surface = steelStrength(room.players.get(met.id)?.steel, nowSec) > 0.05 ? 'steel' : 'body'; }
+  else if (met?.kind === 'machine') { on = 'machine'; surface = met.hit.material ? surfaceOf(met.hit.material) : MACHINE_SURFACE[met.hit.kind] ?? 'metal'; }
+  else if (wall) { on = 'world'; surface = surfaceOf(wall.material); }
+  sp.thrusts += 1; sp.tip = tip; sp.flash = { kind: 'thrust', at: nowSec, point: tip, on: on === 'world' ? null : on };
+  const amount = spearerThrustDamage(tipAt);
+  if (met?.kind === 'player') { sp.hits += 1; deps.applyDamage?.(room, m.operatorId, met.id, amount, 'medescision-thrust', nowSec, null, {}); }
+  if (met?.kind === 'machine') { sp.hits += 1; deps.damageFleetMachine?.(room, met.hit.targetMachine, amount, m.operatorId, 'medescision-thrust', nowSec, { componentId: met.hit.componentId, point: met.hit.point }); }
   // a projectile that meets the thrust is struck down (not hunted: that is the posture)
   const p = incidentalProjectile(room, m, from, tip, T.incidental);
-  if (p && m.charge >= T.incidentalCost) { m.charge -= T.incidentalCost; p.map.delete(p.id); sp.interceptions += 1; push(room, m, 'intercepted', nowSec, { projectileId: p.id, heavy: p.heavy, point: p.point, prepared: false }); }
+  if (p && m.charge >= T.incidentalCost) { m.charge -= T.incidentalCost; p.map.delete(p.id); sp.interceptions += 1; surface = 'intercept'; push(room, m, 'intercepted', nowSec, { projectileId: p.id, heavy: p.heavy, point: p.point, prepared: false }); }
+  // the last few strokes, each with what it met, so every observer hears each one (the snapshot carries them)
+  (sp.recent ??= []).push({ seq: sp.seq - 1, surface, point: tip, amount: met ? Math.round(amount * 10) / 10 : 0 });
+  if (sp.recent.length > 6) sp.recent.shift();
   // straight ahead, the force of it shoves the carriage on (up to a little past its top speed)
   if (Math.abs(m.aim.yaw) < T.forwardCone && m.grounded && m.speed < MEDESCISION.maxSpeed + T.propelOver) bodyImpulse(m, scale3({ x: dir.x, y: 0, z: dir.z }, T.propel * BODY.mass), null);
 }
@@ -1221,6 +1264,7 @@ export function serializeMedescision(room, nowSec, m = room?.medescision) {
       rate: paceOf(m).bedRate, since: r2(m.patient.since), paused: nowSec < m.patient.pausedUntil, dry: m.patient.dryAt != null, how: m.patient.how } : null,
     spearer: { active: sp.active, firing: Boolean(sp.active && m.controls.fireHeld), posture: Boolean(sp.posture), preparing: Boolean(sp.guardSince != null && !sp.posture),
       thrusts: sp.thrusts, hits: sp.hits, interceptions: sp.interceptions, seq: sp.seq,
+      recent: (sp.recent ?? []).map((t) => ({ seq: t.seq, surface: t.surface, point: p3(t.point) })),
       flash: sp.flash && nowSec - sp.flash.at < 0.25 ? { kind: sp.flash.kind, point: p3(sp.flash.point), on: sp.flash.on ?? null } : null },
   };
 }

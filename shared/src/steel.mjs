@@ -36,7 +36,8 @@ export const STEEL_DAMAGE_RANGES = Object.freeze({
   'ram-charge': Object.freeze({ min: 25, max: 65 }),                      // 25 - 65
   coreflagration: Object.freeze({ min: 13, max: 20 }),                    // 13 - 20
   line_of_conduct: Object.freeze({ min: 12, max: 20 }),                   // 12 - 20
-  ember: Object.freeze({ min: 2, max: 4 }),                               // 2 - 4
+  ember: Object.freeze({ min: 2, max: 4 }),
+  'medescision-thrust': Object.freeze({ min: 1.5, max: 3.5 }),               // 1.5 - 3.5 per thrust (Spearer of Bad News)                               // 2 - 4
   vortexFire: Object.freeze({ min: 4, max: 7 }),                          // 4 - 7
   vortexBlaze: Object.freeze({ min: 9, max: 15 }),                        // 9 - 15
   'dragoon-flame': Object.freeze({ min: 2, max: 8 }),                     // continuous spray tick

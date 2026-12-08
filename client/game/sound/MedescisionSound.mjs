@@ -47,10 +47,20 @@ export function medescisionRecipe(kind, rand = Math.random) {
     // Spearer of Bad News, one thrust: the iron head drawn fast past the housing's lip (a bright shik), a click of the
     // drive, and the faint zing of the shaft; each a little different (it is twelve a second)
     shik: (() => { const v = 0.85 + rand() * 0.3; return [noise(5200 * v, 0.032, 0.3, 0, 'bandpass', 2.4), noise(2900 * v, 0.05, 0.14, 0.008, 'bandpass', 1.6), tone('triangle', 2500 * v, 3300 * v, 0.03, 0.05, 0.004), thud(170 * v, 0.035, 0.12)]; })(),
-    // a thrust meets a Spellblade: a short knock into plate and the body behind it
-    thrustHit: [tone('sine', 300, 200, 0.045, 0.34), noise(1100, 0.03, 0.3, 0, 'bandpass', 2), thud(110, 0.07, 0.3, 0.004)],
-    // a thrust meets a machine: iron on iron, short
-    thrustIron: [noise(2600, 0.03, 0.26), thud(160, 0.06, 0.3), ring(rand, 520, { decay: 0.18, gain: 0.07, partials: 3 })],
+    // what each thrust meets, one short layer over its shik (twelve a second: each well under 0.1 s, each a little
+    // different, so a run of them reads as jabbing rather than one note repeated)
+    // a Spellblade: a short knock into plate and the body behind it
+    thrustBody: (() => { const v = 0.9 + rand() * 0.2; return [tone('sine', 300 * v, 200 * v, 0.045, 0.34), noise(1100 * v, 0.03, 0.3, 0, 'bandpass', 2), thud(110 * v, 0.07, 0.3, 0.004)]; })(),
+    // a Spellblade Sheathed in Steel: the point skates off hardened plate (a bright, glancing ring, little body)
+    thrustSteel: (() => { const v = 0.92 + rand() * 0.16; return [noise(5600 * v, 0.02, 0.3, 0, 'highpass'), ring(rand, 1480 * v, { decay: 0.1, gain: 0.08, partials: 3 }), tone('triangle', 2200 * v, 1500 * v, 0.04, 0.07, 0.003)]; })(),
+    // metal (a machine's iron, an iron post, a steel grille): iron on iron, short
+    thrustMetal: (() => { const v = 0.9 + rand() * 0.2; return [noise(2600 * v, 0.03, 0.26), thud(160 * v, 0.06, 0.3), ring(rand, 520 * v, { decay: 0.1, gain: 0.07, partials: 3 })]; })(),
+    // stone: a hard chip, a dry click and a pinch of grit
+    thrustStone: (() => { const v = 0.88 + rand() * 0.24; return [noise(3400 * v, 0.018, 0.34, 0, 'bandpass', 1.8), tone('square', 1700 * v, 900 * v, 0.012, 0.06), thud(210 * v, 0.03, 0.2), ...grit(2, 0.018, 0.05, 0.01)]; })(),
+    // wood: the point bites into timber (a hollow tok with a little splinter)
+    thrustWood: (() => { const v = 0.88 + rand() * 0.24; return [tone('sine', 620 * v, 420 * v, 0.035, 0.26), noise(900 * v, 0.04, 0.26, 0, 'bandpass', 3), noise(3800 * v, 0.012, 0.1, 0.008, 'highpass')]; })(),
+    // the ground: a dull stab into earth
+    thrustEarth: (() => { const v = 0.85 + rand() * 0.3; return [noise(380 * v, 0.06, 0.3, 0, 'lowpass'), thud(90 * v, 0.06, 0.26)]; })(),
     // a projectile struck out of the air: a clang and a scatter of sparks (a siege bolt: lower, heavier)
     intercept: [noise(4200, 0.03, 0.4, 0, 'highpass'), ring(rand, 880, { decay: 0.35, gain: 0.14, partials: 4 }), thud(190, 0.08, 0.3), ...grit(3, 0.02, 0.08, 0.02)],
     interceptHeavy: [noise(2400, 0.05, 0.5), ring(rand, 330, { decay: 0.6, gain: 0.18, partials: 4 }), thud(95, 0.2, 0.6), ...grit(4, 0.025, 0.1, 0.03)],
@@ -141,6 +151,12 @@ export function medescisionWindLevel(speed) {
   return { gain: 0.5 * k ** 1.6, rate: 0.75 + Math.min(0.7, speed / 34) };
 }
 
+/** The layer a Spearer thrust plays for what it met (its shik always plays): null for empty air, and for a
+ *  projectile struck down (the interception's own clang is its event). */
+export function spearerImpactSound(surface) {
+  return { body: 'thrustBody', steel: 'thrustSteel', metal: 'thrustMetal', stone: 'thrustStone', wood: 'thrustWood', earth: 'thrustEarth' }[surface] ?? null;
+}
+
 /** What a carriage event sounds like (null: nothing). */
 export function medescisionEventSound(event) {
   if (event?.type !== 'medescision') return null;
@@ -216,9 +232,15 @@ export class MedescisionSound {
         if (prev?.state === 'reloading' && h.state === 'ready') this.play('catch', at, 0.8);
         // Spearer of Bad News: one shik for every thrust made since the last look (at most a few: a late frame does
         // not bunch a burst), and what each one met
-        const sp = s.spearer, made = prev?.seq != null && sp?.seq != null ? Math.min(3, sp.seq - prev.seq) : 0;
-        for (let i = 0; i < made; i++) this.play('shik', at, i ? 0.55 : 0.7);
-        if (prev?.hits != null && sp?.hits > prev.hits) this.play(sp.flash?.on === 'machine' ? 'thrustIron' : 'thrustHit', sp.flash?.point ?? at, 0.8);
+        // (each stroke the room made since the last look, with what it met: at most three, so a late frame does not
+        // bunch a burst into one loud moment)
+        const sp = s.spearer;
+        const fresh = prev?.seq != null ? (sp?.recent ?? []).filter((t) => t.seq >= prev.seq).slice(-3) : [];
+        fresh.forEach((t, i) => {
+          this.play('shik', at, i ? 0.5 : 0.62);
+          const layer = spearerImpactSound(t.surface);
+          if (layer) this.play(layer, t.point ?? at, i ? 0.55 : 0.68);
+        });
       }
       this.last.set(s.id, { state: s.harpoon?.state, length: s.harpoon?.length, seq: s.spearer?.seq, hits: s.spearer?.hits });
     }
