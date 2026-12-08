@@ -84,3 +84,38 @@ test('Infucision prepared: the chamber fills, its note climbing and its pressure
   assert.ok(power(0.1, 350) > power(0.1, 1000), 'starts low');
   assert.ok(power(1.0, 1000) > power(1.0, 350), 'ends high');
 });
+
+test('every carriage event that has a sound has a real recipe of its own', () => {
+  const kinds = ['harpoonLaunched', 'harpoonEmbedded', 'entrenched', 'vaulted', 'tetherReleased', 'harpoonMissed', 'tetherSevered', 'harpoonRippedOut',
+    'slam', 'patientAdmitted', 'patientFlung', 'hullHit', 'launcherHit', 'intercepted', 'parried', 'spearerStarted', 'spearerEnded', 'infucisionTether',
+    'harpoonDestroyed', 'launcherDown', 'launcherRestored'];
+  for (const kind of kinds) {
+    const sound = medescisionEventSound(ev(kind));
+    assert.ok(sound, kind);
+    assert.equal(medescisionRecipe(sound).tag, sound);
+    assert.ok(medescisionRecipe(sound).layers.length > 0, sound);
+  }
+  assert.equal(medescisionEventSound(ev('intercepted', { heavy: true })), 'interceptHeavy');
+  for (const k of ['Base', 'Fire', 'Frost', 'Gale', 'Steel', 'Spark']) assert.ok(medescisionRecipe('inject' + k).layers.length > 0, k);
+  const a = medescisionRecipe('shik', () => 0).layers[0].freq, b = medescisionRecipe('shik', () => 0.99).layers[0].freq;
+  assert.notEqual(a, b, 'no two shiks alike');
+});
+
+test('Spearer of Bad News: a shik for every thrust made, a knock when one lands; an infusion goes in with its valve and each element\'s voice', () => {
+  const engine = fakeEngine(), snd = new MedescisionSound(engine);
+  const opts = { active: true, listener: { x: 0, y: 0, z: 2 }, yaw: 0, now: 5 };
+  const at = (seq, hits, on = null) => ({ id: 'm1', x: 0, y: 0, z: 0, speed: 0, grounded: true, velocity: { x: 0, y: 0, z: 0 }, mode: 'ACTIVE', harpoon: { state: 'ready', length: 0 },
+    spearer: { active: true, seq, hits, flash: on ? { kind: 'thrust', point: { x: 0, y: 1, z: -5 }, on } : null } });
+  snd.update([at(10, 0)], opts);
+  snd.update([at(12, 0)], opts);
+  assert.deepEqual(engine.played, ['shik', 'shik']);
+  snd.update([at(13, 1, 'player')], opts);
+  assert.deepEqual(engine.played.slice(2), ['shik', 'thrustHit']);
+  snd.update([at(14, 2, 'machine')], opts);
+  assert.equal(engine.played.at(-1), 'thrustIron');
+  snd.update([at(40, 2)], opts);
+  assert.equal(engine.played.filter(k => k === 'shik').length, 4 + 3, 'a late frame plays at most three');
+  engine.played.length = 0;
+  snd.event(ev('infucisionDelivered', { loads: ['fire', 'spark', 'fire'], point: { x: 0, y: 1, z: -9 } }), [at(40, 2)], 5);
+  assert.deepEqual(engine.played, ['injectBase', 'injectFire', 'injectSpark']);
+});

@@ -10,6 +10,14 @@ export const SIEGE_SKILL_OPTIONS=Object.freeze({
  dragOon:Object.freeze(['razeThePasture','flightLikeHell','brimmingWithPotential']),
  medescision:Object.freeze(['dontTakeItOut','spearerOfBadNews','infucision'])
 });
+// Infucision's infusions, chosen in the Armory (up to three, in the order they load)
+export const MEDESCISION_INFUSION_IDS=Object.freeze(['fire','frost','gale','steel','spark']);
+export const MEDESCISION_INFUSION_DEFAULT=Object.freeze(['fire','frost','gale']);
+export function normalizeMedescisionInfusions(list){
+ const out=[];
+ for(const id of Array.isArray(list)?list:[])if(MEDESCISION_INFUSION_IDS.includes(id)&&!out.includes(id))out.push(id);
+ return out.length?out.slice(0,3):[...MEDESCISION_INFUSION_DEFAULT];
+}
 export const SIEGE_SKILL_NAMES=Object.freeze({
  boltToTheOccasion:'Bolt to the Occasion',
  coldHowTouching:'Cold, How Touching',
@@ -38,7 +46,12 @@ export function normalizeSiegeLoadout(input){
  if(input&&Object.prototype.hasOwnProperty.call(input,'medescision')){
    canonical.medescision=SIEGE_SKILL_OPTIONS.medescision.includes(input.medescision)?input.medescision:SIEGE_LOADOUT_DEFAULT.medescision;
  }
+ if(input&&Object.prototype.hasOwnProperty.call(input,'medescisionInfusions'))
+   canonical.medescisionInfusions=normalizeMedescisionInfusions(input.medescisionInfusions);
  return canonical;
+}
+export function selectedMedescisionInfusions(actor){
+ return normalizeMedescisionInfusions(actor?.siegeLoadout?.medescisionInfusions);
 }
 export function selectedSiegeSkill(actor,machine){
  const raw=actor?.siegeLoadout?.[machine];

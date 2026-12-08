@@ -398,7 +398,7 @@ test('Spearer of Bad News: a Spellblade inside the attacked area is guarded agai
 
 // --- Infucision, with and without its rope --------------------------------------------------------------------------
 
-test('Infucision: a second press drops the rope; the loose shot treats an ally where they stand and is replaced in 1.75 s; a tethered shot into the ground keeps its payload', () => {
+test('Infucision: Release with a loaded harpoon at home drops the rope; the loose shot treats an ally where they stand and is replaced in 1.75 s; a tethered shot into the ground keeps its payload', () => {
   const env = lab(); const { m, run, press, cmd } = env; const settle = env.settle;
   cmd('selectSkill', { skill: 'infucision' });
   assert.deepEqual(cmd('skill'), {}); assert.equal(m.prepared.tethered, true);
@@ -406,7 +406,8 @@ test('Infucision: a second press drops the rope; the loose shot treats an ally w
   env.op = { pitch: -0.2 };
   settle(); press('attack'); run(0.4); press('guard'); run(1.2);
   assert.ok(m.prepared, 'the payload came back with the harpoon');
-  assert.deepEqual(cmd('skill'), {}); assert.equal(m.prepared.tethered, false, 'loose');
+  press('guard'); assert.equal(m.prepared.tethered, false, 'loose');
+  assert.deepEqual(m.prepared.properties ?? m.prepared.loads, ['fire'], 'still the one load');
   const friend = env.target('ally', { health: 20 });
   friend.position = { x: 0, y: 0, z: -24 }; // past the rope's 22 m
   env.op = { pitch: 0.0 };

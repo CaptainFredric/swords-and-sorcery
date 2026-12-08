@@ -201,7 +201,8 @@ export class MedescisionView {
       : h.state === 'launched' ? 'Harpoon out' : 'Winding home';
     const bed = s.patient ? `Bed · +${s.patient.healed}${s.patient.dry ? ' · out of Supply' : ''}` : 'Bed empty';
     const skill = MEDESCISION_SKILL_NAMES[s.skillId] ?? s.skillId;
-    const skillState = s.spearer.active ? ' · on' : s.prepared ? (s.prepared.tethered ? ' · ready, with rope' : ' · ready, loose') : '';
+    const loads = s.prepared?.properties?.length ? ' ' + s.prepared.properties.map((k) => k[0].toUpperCase() + k.slice(1)).join(' + ') : '';
+    const skillState = s.spearer.active ? ' · on' : s.prepared ? (s.prepared.tethered ? ` ·${loads}, with rope` : ` ·${loads}, loose`) : '';
     const bar = (v, max) => `<span style="display:inline-block;width:46px;height:5px;margin:0 6px 1px 4px;background:#2b241a;vertical-align:middle"><span style="display:block;height:100%;width:${Math.round(100 * Math.max(0, Math.min(1, v / max)))}%;background:#c9a86a"></span></span>`;
     const html = `<div style="display:flex;justify-content:space-between;gap:14px;white-space:nowrap"><span style="color:#c9a86a;letter-spacing:.12em">MEDESCISION</span><span>${bed}</span></div>`
       + `<div style="display:flex;justify-content:space-between;gap:14px;white-space:nowrap"><span>${harpoon}</span></div>`

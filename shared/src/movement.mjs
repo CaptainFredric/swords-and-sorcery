@@ -1,6 +1,7 @@
 import { ceilingAbove, resolvePlayerWorld, surfaceHeightAt, segmentAabbHit } from './collision.mjs';
 import { CROUCH, postureOf, roomToStand } from './body.mjs';
 import { edgeLimitPoint } from './edgeBoundary.mjs';
+import { tailwindStep } from './tailwind.mjs';
 
 export const MOVEMENT = Object.freeze({
   runSpeed: 7.5,
@@ -203,6 +204,12 @@ export function movePlayer(previous, input, dt, nowSec, world) {
   if (state.crouched) state.sprinting = false;
 
   const inDash = nowSec < state.dashUntil;
+  // Tailwind (a Gale infusion from an ally's carriage): the next jump or dash carries further, then a slow fall
+  const tw = previous.tailwind ? tailwindStep(previous.tailwind, {
+    jumpPressed: Boolean(input.jump) && !state.jumpHeld && state.grounded && !state.crouched,
+    inDash, dashUntil: state.dashUntil, grounded: state.grounded, falling: (state.velocity.y ?? 0) <= 0,
+  }, nowSec) : null;
+  if (previous.tailwind) state.tailwind = tw.tailwind;
   // Rigid Riposte is a committed 5.7 m thrust, not an ordinary Dash. Integrate
   // its exact time-window displacement through the SAME horizontal collision
   // substeps, ramps, ground and Edge boundary that resolve all player movement.
@@ -220,7 +227,7 @@ export function movePlayer(previous, input, dt, nowSec, world) {
     state.velocity.z = -Math.cos(yaw) * speed + state.impulse.z;
     state.sprintBlend = 0;
   } else if (inDash) {
-    const dashSpeed = MOVEMENT.dashDistance / MOVEMENT.dashDuration;
+    const dashSpeed = MOVEMENT.dashDistance / MOVEMENT.dashDuration * (tw?.dash ?? 1);
     state.velocity.x = state.dashDir.x * dashSpeed;
     state.velocity.z = state.dashDir.z * dashSpeed;
   } else {
@@ -260,7 +267,7 @@ export function movePlayer(previous, input, dt, nowSec, world) {
   state.jumpHeld = Boolean(input.jump);
   // (crouched, there is no jump: the knight stands first)
   if (jumpPressed && state.grounded && !state.crouched) {
-    state.velocity.y = MOVEMENT.jumpImpulse;
+    state.velocity.y = MOVEMENT.jumpImpulse * (tw?.jump ?? 1);
     state.grounded = false;
   }
   if (!state.grounded) {
@@ -268,6 +275,11 @@ export function movePlayer(previous, input, dt, nowSec, world) {
     const whirl = state.whirl ?? null;
     state.velocity.y -= MOVEMENT.gravity * (whirl && state.velocity.y <= 0 ? whirl.fallGravity : 1) * dt;
     if (whirl) state.velocity.y = Math.max(state.velocity.y, -whirl.maxFall);
+    // (a Tailwind's fall: gentle, and no faster than its own limit; the gravity already taken is given partly back)
+    else if (tw?.fall && state.velocity.y <= 0) {
+      state.velocity.y += MOVEMENT.gravity * (1 - tw.fall.gravity) * dt;
+      state.velocity.y = Math.max(state.velocity.y, -tw.fall.maxFall);
+    }
   }
 
   const beforeY = state.position.y;

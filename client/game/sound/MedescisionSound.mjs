@@ -44,6 +44,34 @@ export function medescisionRecipe(kind, rand = Math.random) {
     cradle: [thud(120, 0.2, 0.45), noise(2200, 0.03, 0.2, 0.06, 'highpass'), thud(220, 0.06, 0.2, 0.06)],
     // thrown out of it
     fling: [noise(700, 0.18, 0.3, 0, 'bandpass', 0.9), thud(140, 0.12, 0.35)],
+    // Spearer of Bad News, one thrust: the iron head drawn fast past the housing's lip (a bright shik), a click of the
+    // drive, and the faint zing of the shaft; each a little different (it is twelve a second)
+    shik: (() => { const v = 0.85 + rand() * 0.3; return [noise(5200 * v, 0.032, 0.3, 0, 'bandpass', 2.4), noise(2900 * v, 0.05, 0.14, 0.008, 'bandpass', 1.6), tone('triangle', 2500 * v, 3300 * v, 0.03, 0.05, 0.004), thud(170 * v, 0.035, 0.12)]; })(),
+    // a thrust meets a Spellblade: a short knock into plate and the body behind it
+    thrustHit: [tone('sine', 300, 200, 0.045, 0.34), noise(1100, 0.03, 0.3, 0, 'bandpass', 2), thud(110, 0.07, 0.3, 0.004)],
+    // a thrust meets a machine: iron on iron, short
+    thrustIron: [noise(2600, 0.03, 0.26), thud(160, 0.06, 0.3), ring(rand, 520, { decay: 0.18, gain: 0.07, partials: 3 })],
+    // a projectile struck out of the air: a clang and a scatter of sparks (a siege bolt: lower, heavier)
+    intercept: [noise(4200, 0.03, 0.4, 0, 'highpass'), ring(rand, 880, { decay: 0.35, gain: 0.14, partials: 4 }), thud(190, 0.08, 0.3), ...grit(3, 0.02, 0.08, 0.02)],
+    interceptHeavy: [noise(2400, 0.05, 0.5), ring(rand, 330, { decay: 0.6, gain: 0.18, partials: 4 }), thud(95, 0.2, 0.6), ...grit(4, 0.025, 0.1, 0.03)],
+    // a sword turned aside at the harpoon's point
+    parry: [noise(3800, 0.025, 0.42, 0, 'highpass'), ring(rand, 1250, { decay: 0.4, gain: 0.13, partials: 4 }), thud(240, 0.05, 0.2)],
+    // the launcher winds up for the barrage: a quickening ratchet and a spring drawn tight
+    spearerOn: [...Array.from({ length: 6 }, (_, i) => noise(2000 + i * 180, 0.02, 0.16, i * (0.06 - i * 0.006), 'bandpass', 3)), tone('triangle', 160, 420, 0.3, 0.1, 0.02), thud(130, 0.08, 0.25, 0.26)],
+    // and lets down: the spring easing and the drive's clunk
+    spearerOff: [tone('triangle', 380, 140, 0.24, 0.08), noise(900, 0.12, 0.14, 0, 'bandpass', 1.2), thud(110, 0.12, 0.35, 0.16)],
+    // the rope latched on or off a loaded harpoon
+    latch: [noise(2800, 0.018, 0.22, 0, 'highpass'), thud(220, 0.04, 0.18), noise(1600, 0.02, 0.12, 0.05, 'bandpass', 2)],
+    // the infusion goes in: the head's valve opens into them (a pressured pssht and a liquid bloop)
+    injectBase: [noise(5200, 0.22, 0.26, 0, 'highpass'), tone('sine', 520, 980, 0.09, 0.18, 0.01), thud(140, 0.06, 0.2)],
+    injectFire: [thud(80, 0.3, 0.55), noise(320, 0.35, 0.45, 0, 'lowpass'), noise(1400, 0.12, 0.2, 0.02)],
+    injectFrost: [...grit(5, 0.03, 0.09, 0.02), ring(rand, 1700, { decay: 0.3, gain: 0.05, partials: 3 }), noise(6000, 0.2, 0.12, 0, 'highpass')],
+    injectGale: [noise(700, 0.45, 0.32, 0, 'bandpass', 0.8), noise(1600, 0.3, 0.12, 0.05, 'bandpass', 1)],
+    injectSteel: [ring(rand, 520, { decay: 0.7, gain: 0.16, partials: 5 }), noise(3000, 0.03, 0.2, 0, 'highpass')],
+    injectSpark: [tone('square', 1900, 380, 0.09, 0.12), noise(6500, 0.06, 0.3, 0, 'highpass'), tone('square', 2400, 600, 0.06, 0.08, 0.07), noise(5800, 0.05, 0.2, 0.07, 'highpass')],
+    // the harpoon itself broken, or the launcher knocked out of action (a heavy clank and a hiss of the works)
+    harpoonBroken: [noise(1800, 0.06, 0.4), ring(rand, 300, { decay: 0.4, gain: 0.12, partials: 4 }), ...grit(4, 0.03, 0.1, 0.02)],
+    launcherDown: [thud(90, 0.3, 0.7), ring(rand, 210, { decay: 0.5, gain: 0.12, partials: 4 }), noise(4200, 0.6, 0.16, 0.08, 'highpass')],
     // the hull or the launcher struck
     hull: [noise(410, 0.16, 0.42), thud(115, 0.23, 0.55), { ...ring(rand, 185, { decay: 0.24, gain: 0.06, partials: 3 }), at: 0.015 }],
   };
@@ -134,6 +162,15 @@ export function medescisionEventSound(event) {
     case 'patientFlung': return 'fling';
     case 'hullHit': case 'launcherHit': return 'hull';
     case 'infucisionPrepared': return 'infuse';
+    case 'infucisionDelivered': return 'inject';
+    case 'infucisionTether': return 'latch';
+    case 'intercepted': return event.heavy ? 'interceptHeavy' : 'intercept';
+    case 'parried': return 'parry';
+    case 'spearerStarted': return 'spearerOn';
+    case 'spearerEnded': return 'spearerOff';
+    case 'harpoonDestroyed': return 'harpoonBroken';
+    case 'launcherDown': return 'launcherDown';
+    case 'launcherRestored': return 'catch';
     default: return null;
   }
 }
@@ -177,8 +214,13 @@ export class MedescisionSound {
         this.#loop(s.id + ':winch', 'ratchet', live && (hauling || h.state === 'retracting'), at, 0.2, h.state === 'retracting' ? 1.25 : 1);
         // the next harpoon seats
         if (prev?.state === 'reloading' && h.state === 'ready') this.play('catch', at, 0.8);
+        // Spearer of Bad News: one shik for every thrust made since the last look (at most a few: a late frame does
+        // not bunch a burst), and what each one met
+        const sp = s.spearer, made = prev?.seq != null && sp?.seq != null ? Math.min(3, sp.seq - prev.seq) : 0;
+        for (let i = 0; i < made; i++) this.play('shik', at, i ? 0.55 : 0.7);
+        if (prev?.hits != null && sp?.hits > prev.hits) this.play(sp.flash?.on === 'machine' ? 'thrustIron' : 'thrustHit', sp.flash?.point ?? at, 0.8);
       }
-      this.last.set(s.id, { state: s.harpoon?.state, length: s.harpoon?.length });
+      this.last.set(s.id, { state: s.harpoon?.state, length: s.harpoon?.length, seq: s.spearer?.seq, hits: s.spearer?.hits });
     }
     for (const key of [...this.loops.keys()]) if (!near.has(key.split(':')[0])) { this.loops.get(key)?.stop(0.08); this.loops.delete(key); }
     for (const id of [...this.last.keys()]) if (!(states ?? []).some((s) => s.id === id)) this.last.delete(id);
@@ -190,8 +232,15 @@ export class MedescisionSound {
     if (this.seen.has(key)) return;
     this.seen.add(key); if (this.seen.size > 160) this.seen.delete(this.seen.values().next().value);
     const s = (states ?? []).find((c) => c.id === event.machineId);
-    const at = event.point ?? (['hok', 'stickGround', 'stickWall', 'stickMachine', 'set', 'slack', 'ripped', 'slam'].includes(kind) ? s?.harpoon?.position : null) ?? (s ? { x: s.x, y: s.y, z: s.z } : null);
+    const at = event.point ?? (['hok', 'stickGround', 'stickWall', 'stickMachine', 'set', 'slack', 'ripped', 'slam', 'harpoonBroken'].includes(kind) ? s?.harpoon?.position : null) ?? (s ? { x: s.x, y: s.y, z: s.z } : null);
     if (kind === 'infuse') { this.infuse(s ? { x: s.x, y: s.y, z: s.z } : at); return; }
+    if (kind === 'inject') {
+      // where it went in: the harpoon's head; the valve, then each element's own voice
+      const where = event.point ?? s?.harpoon?.position ?? at;
+      this.play('injectBase', where, 0.9);
+      for (const k of new Set(event.loads ?? [])) { const layer = 'inject' + k[0].toUpperCase() + k.slice(1); if (medescisionRecipe(layer).tag === layer) this.play(layer, where, 0.8); }
+      return;
+    }
     this.play(kind, at, kind === 'stickGround' || kind === 'slam' ? 1 : 0.9);
   }
   /** Infucision prepared at a carriage: the chamber filling (a one-shot buffer). */

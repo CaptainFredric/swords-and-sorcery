@@ -42,7 +42,7 @@ import { arenaGateCopy, challengeCopy, countdownSeconds, romanCount } from './me
 import { lobbyView, roomRows } from './menu/lobbyView.mjs';
 import { ARMORY_SUMMARIES, armoryView, preparedArmoryView, SWORD_TECHNIQUES } from './menu/armoryView.mjs';
 import {iconSvg} from './ui/icons.mjs';
-import {siegeArmoryView,isExperimentalSiegeMachine,EXPERIMENTAL_SIEGE_MACHINES} from './menu/siegeArmoryView.mjs';
+import {siegeArmoryView,isExperimentalSiegeMachine,EXPERIMENTAL_SIEGE_MACHINES,medescisionInfusionView,toggleMedescisionInfusion} from './menu/siegeArmoryView.mjs';
 import {practiceSiegeCopy,practiceSiegeParagraphs} from './menu/practiceSiegeStory.mjs';
 import { createArmorySelection } from './menu/armorySelection.mjs';
 import { loadArmoryCues, playArmorySound } from './menu/armorySound.mjs';
@@ -2310,7 +2310,7 @@ function applySettings() {
   screenTurn?.configure(turnOptions(settings));
   renderSoundToggles();
 }
-const siegeSelections=()=>({biBye:settings.get('loadout.bibyeSkill'),soFist:settings.get('loadout.soFistSkill'),fightFlight:settings.get('loadout.fightFlightSkill'),dragOon:settings.get('loadout.dragOonSkill'),medescision:settings.get('loadout.medescisionSkill')});
+const siegeSelections=()=>({biBye:settings.get('loadout.bibyeSkill'),soFist:settings.get('loadout.soFistSkill'),fightFlight:settings.get('loadout.fightFlightSkill'),dragOon:settings.get('loadout.dragOonSkill'),medescision:settings.get('loadout.medescisionSkill'),medescisionInfusions:settings.get('loadout.medescisionInfusions')});
 const transmitLoadout=()=>socket.loadout(settings.get('loadout.spell'),settings.get('loadout.ultimate'),
   settings.get('loadout.preparedSpells'),siegeSelections(),settings.get('loadout.technique'));
 // Seed the solo host from the same validated settings the Armory displays, including after reload.
@@ -2350,7 +2350,7 @@ settings.onChange((change) => {
     transmitLoadout();
     renderArmory();
   }
-  if (change.id === 'loadout.bibyeSkill' || change.id === 'loadout.soFistSkill' || change.id === 'loadout.fightFlightSkill' || change.id === 'loadout.dragOonSkill' || change.id === 'loadout.medescisionSkill') { transmitLoadout(); renderArmory(); }
+  if (change.id === 'loadout.bibyeSkill' || change.id === 'loadout.soFistSkill' || change.id === 'loadout.fightFlightSkill' || change.id === 'loadout.dragOonSkill' || change.id === 'loadout.medescisionSkill' || change.id === 'loadout.medescisionInfusions') { transmitLoadout(); renderArmory(); }
   if (change.id === 'audio.soundtrack') {
     syncSoundscape();
   }
@@ -3105,6 +3105,15 @@ function renderSiegeWorkshop(machineId = 'soFist') {
           <button type="button" class="equipment-info" data-siege-skill-info="${skill.id}" data-siege-machine="${m.id}" aria-label="Details: ${escapeHtml(skill.name)}" title="Full mechanics & controls">i</button>
         </div>`).join('')}
       </div>
+      ${m.id === 'medescision' && m.skills.some((skill) => skill.id === 'infucision' && skill.equipped) ? (() => {
+        const inf = medescisionInfusionView(settings.get('loadout.medescisionInfusions'));
+        return `<section class="medescision-infusions" aria-label="Infucision infusions">
+          <h4>${inf.heading}</h4><p>${escapeHtml(inf.note)}</p>
+          <div class="medescision-infusion-grid">${inf.options.map((o) => `<button type="button" class="medescision-infusion${o.order ? ' chosen' : ''}" data-medescision-infusion="${o.id}" aria-pressed="${Boolean(o.order)}" ${o.full ? 'aria-disabled="true"' : ''}>
+            <span class="infusion-name">${escapeHtml(o.name)}</span>${o.order ? `<b>${o.order}</b>` : ''}
+            <small><em>Enemy</em> ${escapeHtml(o.enemy)}</small><small><em>Ally</em> ${escapeHtml(o.ally)}</small></button>`).join('')}</div>
+        </section>`;
+      })() : ''}
     </article>
   `;
   if (siegeSkillDetailId) setSiegeSkillDetail(siegeSkillDetailId, m.id);
@@ -3286,6 +3295,12 @@ $('#armory-siege-machines').addEventListener('click', (event) => {
     siegeSkillDetailReturnFocus = infoBtn.dataset.siegeSkillInfo;
     setSiegeSkillDetail(infoBtn.dataset.siegeSkillInfo, infoBtn.dataset.siegeMachine);
     $('#siege-skill-detail-back')?.focus({ preventScroll: true });
+    return;
+  }
+  const infusion = event.target.closest('[data-medescision-infusion]');
+  if (infusion) {
+    settings.set('loadout.medescisionInfusions', toggleMedescisionInfusion(settings.get('loadout.medescisionInfusions'), infusion.dataset.medescisionInfusion));
+    renderSiegeWorkshop(armoryLocation.siegeMachine);
     return;
   }
   const button = event.target.closest('[data-siege-skill]');

@@ -1,6 +1,6 @@
 import { isSpell } from '../../shared/src/spells.mjs';
 import { normalizePreparedSpells, DEFAULT_PREPARED_SPELLS } from '../../shared/src/preparedSpells.mjs';
-import { SIEGE_LOADOUT_DEFAULT, SIEGE_SKILL_OPTIONS, SIEGE_SKILL_NAMES } from '../../shared/src/siegeLoadout.mjs';
+import { SIEGE_LOADOUT_DEFAULT, SIEGE_SKILL_OPTIONS, SIEGE_SKILL_NAMES, MEDESCISION_INFUSION_DEFAULT, normalizeMedescisionInfusions } from '../../shared/src/siegeLoadout.mjs';
 const siegeChoices=machine=>SIEGE_SKILL_OPTIONS[machine].map(value=>({value,label:SIEGE_SKILL_NAMES[value]}));
 // Everything a player can set, declared in one place. The Settings screen, saving, loading and validation all follow
 // from these declarations, so a new feature only has to declare what it needs:
@@ -246,6 +246,11 @@ registry
   .defineSetting({
     id: 'loadout.medescisionSkill', section: 'loadout', label: 'Medescision Skill', type: 'choice', default: SIEGE_LOADOUT_DEFAULT.medescision,
     options: siegeChoices('medescision')
+  })
+  .defineSetting({
+    // Infucision's infusions, in the order each press of Skill loads them
+    id: 'loadout.medescisionInfusions', section: 'loadout', label: 'Infucision infusions', type: 'array', default: [...MEDESCISION_INFUSION_DEFAULT],
+    validate: (ids) => normalizeMedescisionInfusions(ids),
   });
 
 registry

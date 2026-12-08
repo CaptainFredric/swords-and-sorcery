@@ -1642,6 +1642,9 @@ export class GameRuntime {
         }
       }
       this.localState.dashReadyAt = auth.dashReadyAt;
+      // Tailwind (a carriage's Gale): the host's word, except a boost I have already begun that it has not yet heard of
+      const tw = auth.tailwind ?? null, mineTw = this.localState.tailwind;
+      this.localState.tailwind = tw && mineTw?.at === tw.at && mineTw.active && !tw.active && (mineTw.uses ?? 0) < (tw.uses ?? 0) ? mineTw : tw;
       // (a ram I foresaw has stopped my dash already, whatever the host's word on it says before it has heard)
       const dashUntil = auth.dashUntil ?? this.localState.dashUntil;
       const rammedAt = this.localRam?.at;

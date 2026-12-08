@@ -19,6 +19,7 @@ import { soFistSolids } from './soFistGeometry.mjs';
 import { fightFlightSolids } from './fightFlight.mjs';
 import { dragOonSolids } from './dragOonGeometry.mjs';
 import { BODY, stepBody, bodyContacts, bodyImpulse } from './medescisionBody.mjs';
+import { INFUSION, deliverInfusions, normalizeInfusions } from './medescisionInfusions.mjs';
 import { ROPE, anchorFor, bodyOf, routeRope, solveRope, ropeShape, ropePath, spinMachines } from './medescisionRope.mjs';
 
 export const MEDESCISION_ID = 'medescision';
@@ -53,14 +54,14 @@ export const MEDESCISION = Object.freeze({
   entrench: Object.freeze({ slack: 6, maxSec: 7, dragDps: 9, dragSpeed: 3, slamSpeed: 6, slamDamagePerMs: 2.4, slamCap: 40 }),
   // Spearer of Bad News: a barrage spread over an area round the aim at full driving speed; a prepared interception
   // posture (Guard held) that slows the engine (not what speed it already has) and picks projectiles off
-  spearer: Object.freeze({ chargeMax: 100, chargeRegen: 6, drain: 4, minCharge: 10,
-    thrust: Object.freeze({ rate: 12, reach: 4.5, radius: 0.1, body: 0.32, damage: 2.5, yawSpread: 0.32, pitchSpread: 0.2,
+  spearer: Object.freeze({ chargeMax: 100, chargeRegen: 6, drain: 6, minCharge: 10,
+    thrust: Object.freeze({ rate: 12, reach: 6, radius: 0.1, body: 0.32, damage: 2.5, yawSpread: 0.45, pitchSpread: 0.28,
       propel: 0.45, forwardCone: 0.35, propelOver: 2, incidental: 0.35, incidentalCost: 4 }),
     guard: Object.freeze({ pad: 1.0, blockShare: 0.3, parryRadius: 1.0 }),
     posture: Object.freeze({ prepSec: 0.25, powerCap: 0.6, range: 10, cone: 1.2, harpoonSpeed: 60,
       light: Object.freeze({ cost: 6, cycle: 0.16 }), heavy: Object.freeze({ cost: 22, cycle: 0.45 }) }) }),
-  // Infucision: a prepared harpoon carries a treatment of its own and what the bed drew out of patients
-  infucision: Object.freeze({ supplyCost: 70, treatment: 70, deliverSec: 3, burstRadius: 2.5, burstDamage: 8, reservoirMax: 4 }),
+  // Infucision: the harpoon loaded with infusions chosen in the Armory (medescisionInfusions.mjs)
+  infucision: INFUSION,
   patientExitSec: 0.4,
   decline: Object.freeze({ protectSec: 3 }),
   hull: Object.freeze({ pauseSec: 0.5, stallSec: 0.6 }),
@@ -223,7 +224,7 @@ export function leaveMedescisions(room, player, nowSec) {
   player.operatingMedescisionId = null; player.medescisionPatientOf = null;
 }
 
-export function createMedescision({ id = 'medescision-practice', team = null, x = 0, y = 0, z = 0, heading = 0, skill = 'dontTakeItOut', model = 'v2.1' } = {}, nowSec = 0) {
+export function createMedescision({ id = 'medescision-practice', team = null, x = 0, y = 0, z = 0, heading = 0, skill = 'dontTakeItOut', model = 'v2.1', infusions = null } = {}, nowSec = 0) {
   return {
     id, team, type: MEDESCISION_ID, kind: 'medescision',
     x, y, z, heading, yawRate: 0, speed: 0, steer: 0, velocity: { x: 0, y: 0, z: 0 }, grounded: true, sliding: false, pitch: 0, roll: 0,
@@ -237,6 +238,7 @@ export function createMedescision({ id = 'medescision-practice', team = null, x 
     skillId: MEDESCISION_SKILLS.includes(skill) ? skill : 'dontTakeItOut',
     spearer: { active: false, nextThrustAt: 0, nextCycleAt: 0, thrusts: 0, hits: 0, interceptions: 0, flash: null, guardSince: null, tip: null, seq: 0 },
     prepared: null, reservoir: [], contacts: {},
+    infusions: normalizeInfusions(infusions), nextInfusion: 0, infusionReadyAt: 0,
     model: MEDESCISION_MODELS[model] ? model : 'v2.1', wheelRoll: 0, events: 0, pace: 'bed', winchStallUntil: 0, hullHitAt: null,
   };
 }
@@ -442,6 +444,8 @@ export function medescisionAction(room, m, player, action, nowSec, deps = {}) {
     if (m.spearer.active) return null; // (Guard held is the interception posture: stepSpearer)
     if (h.state === 'embedded') { releaseTether(room, m, nowSec, 'released'); return null; }
     if (m.patient) { flingPatient(room, m, nowSec); return null; }
+    // a loaded harpoon at home: whether its rope goes with it
+    if (m.prepared && h.state !== 'launched') { m.prepared.tethered = !m.prepared.tethered; push(room, m, 'infucisionTether', nowSec, { tethered: m.prepared.tethered }); return null; }
     return 'Nothing to release.';
   }
   if (action === 'skill') return useSkill(room, m, player, nowSec);
@@ -498,7 +502,12 @@ function stepHarpoon(room, m, operator, dt, nowSec, world, deps) {
   if (h.state === 'embedded') holdHarpoon(room, m, operator, dt, nowSec, world, deps);
 }
 // a prepared Infucision that only met terrain or a machine comes home still carrying its payload
-function restorePayload(m, h) { if (h.payload && !m.prepared) m.prepared = h.payload; h.payload = null; }
+function restorePayload(m, h) {
+  if (h.payload) m.prepared = m.prepared
+    ? { ...h.payload, loads: [...(h.payload.loads ?? []), ...(m.prepared.loads ?? [])].slice(0, MEDESCISION.infucision.maxLoads), tethered: m.prepared.tethered }
+    : h.payload;
+  h.payload = null;
+}
 
 /** The first thing the harpoon's head meets between two points: a Spellblade, a machine, or the world. */
 function harpoonHit(room, m, from, to, world) {
@@ -804,7 +813,7 @@ function flingPatient(room, m, nowSec) {
   push(room, m, 'patientFlung', nowSec, { patientId: p.id });
 }
 
-// What the bed draws out of a patient: harmful conditions (kept in the reservoir, for Infucision); Sheathed in Steel
+// What the bed draws out of a patient: harmful conditions (taken off them); Sheathed in Steel
 // is beneficial, so it is sampled, not taken.
 function extractConditions(m, p, nowSec) {
   const out = [];
@@ -812,7 +821,6 @@ function extractConditions(m, p, nowSec) {
   if (p.chill && nowSec < (p.chill.until ?? -Infinity)) { out.push({ kind: 'chill', polarity: 'harmful', slow: p.chill.slow, sec: p.chill.until - nowSec, from: p.id }); p.chill = null; }
   if (p.electricalBacklash) { out.push({ kind: 'conduct', polarity: 'harmful', state: { ...p.electricalBacklash }, from: p.id }); p.electricalBacklash = null; }
   if (p.steel && nowSec < (p.steel.fullUntil ?? -Infinity)) out.push({ kind: 'steel', polarity: 'beneficial', from: p.id });
-  for (const e of out) if (m.reservoir.length < MEDESCISION.infucision.reservoirMax) m.reservoir.push(e);
   return out;
 }
 
@@ -836,13 +844,19 @@ function useSkill(room, m, player, nowSec) {
     return null;
   }
   if (m.skillId === 'infucision') {
-    // a second press, with one prepared, chooses whether its rope goes with it
-    if (m.prepared) { m.prepared.tethered = !m.prepared.tethered; push(room, m, 'infucisionTether', nowSec, { tethered: m.prepared.tethered }); return null; }
-    if (h.state !== 'ready') return 'Wind the harpoon home first.';
-    if (m.supply < MEDESCISION.infucision.supplyCost) return 'Not enough Supply.';
-    m.supply -= MEDESCISION.infucision.supplyCost;
-    m.prepared = { treatment: MEDESCISION.infucision.treatment, properties: m.reservoir.splice(0), tethered: true };
-    push(room, m, 'infucisionPrepared', nowSec, { properties: m.prepared.properties.map(p => p.kind) });
+    // each press loads the next infusion of the Armory's choice into the breech (the harpoon at home or on its way
+    // back), up to three, one every few seconds; all of them ride the next strike
+    const I = MEDESCISION.infucision, loads = m.prepared?.loads ?? [];
+    if (h.state === 'launched' || h.state === 'embedded') return 'Wind the harpoon home first.';
+    if (loads.length >= I.maxLoads) return 'The harpoon is fully loaded.';
+    if (nowSec < m.infusionReadyAt) return 'The next infusion is still drawing.';
+    if (m.supply < I.supplyCost) return 'Not enough Supply.';
+    // (the operator's own Armory choice, as it is now; a bot or a lab carriage keeps the carriage's)
+    if (player?.siegeLoadout?.medescisionInfusions) m.infusions = normalizeInfusions(player.siegeLoadout.medescisionInfusions);
+    const list = m.infusions?.length ? m.infusions : normalizeInfusions(null), kind = list[m.nextInfusion % list.length];
+    m.supply -= I.supplyCost; m.nextInfusion += 1; m.infusionReadyAt = nowSec + I.cooldownSec;
+    m.prepared = { treatment: I.treatment, loads: [...loads, kind], tethered: m.prepared?.tethered ?? true };
+    push(room, m, 'infucisionPrepared', nowSec, { infusion: kind, loads: [...m.prepared.loads] });
     return null;
   }
   return 'Choose a Skill.';
@@ -907,7 +921,7 @@ function thrust(room, m, nowSec, deps) {
   const machineHit = deps.raycastFleet?.(room, from, add3(from, scale3(dir, reach)), { attackerId: m.operatorId, excludeMachineId: m.id, nowSec, radius: T.radius });
   if (machineHit && (!met || machineHit.t * reach < met.t)) met = { t: machineHit.t * reach, kind: 'machine', hit: machineHit };
   const tipAt = met ? met.t : reach, tip = add3(from, scale3(dir, tipAt));
-  sp.thrusts += 1; sp.tip = tip; sp.flash = { kind: 'thrust', at: nowSec, point: tip };
+  sp.thrusts += 1; sp.tip = tip; sp.flash = { kind: 'thrust', at: nowSec, point: tip, on: met?.kind ?? null };
   if (met?.kind === 'player') { sp.hits += 1; deps.applyDamage?.(room, m.operatorId, met.id, T.damage, 'medescision-thrust', nowSec, null, {}); }
   if (met?.kind === 'machine') { sp.hits += 1; deps.damageFleetMachine?.(room, met.hit.targetMachine, T.damage, m.operatorId, 'medescision-thrust', nowSec, { componentId: met.hit.componentId, point: met.hit.point }); }
   // a projectile that meets the thrust is struck down (not hunted: that is the posture)
@@ -970,36 +984,12 @@ export function medescisionShield(room, attackerId, nowSec, m = room?.medescisio
   return 'block';
 }
 
-// Infucision: the outward effects first (a burst where the harpoon lands, for a burn it carries), then what it
-// administers to the one it struck: allies the treatment and the beneficial properties, enemies the harmful ones.
-// A property is spent by delivery; nothing is duplicated.
+// Infucision delivered: every load on the harpoon at once (medescisionInfusions.mjs).
 function deliverPayload(room, m, target, ally, payload, nowSec, deps) {
-  const I = MEDESCISION.infucision;
-  const delivered = [];
-  if (!ally) {
-    for (const prop of payload.properties.filter(p => p.polarity === 'harmful' && p.external)) {
-      for (const other of room.players.values()) {
-        if (!other.alive || other.id === m.operatorId || medescisionAllies(room, m.operatorId, other.id)) continue;
-        if (len3(sub3(other.position, target.position)) <= I.burstRadius)
-          deps.applyDamage?.(room, m.operatorId, other.id, I.burstDamage, 'medescision-infucision', nowSec, null, {});
-      }
-      delivered.push(prop.kind + ':burst');
-    }
-    for (const prop of payload.properties.filter(p => p.polarity === 'harmful')) {
-      if (prop.kind === 'burn') target.burn = { attackerId: m.operatorId, perLick: prop.perLick, licksLeft: prop.licks, interval: prop.interval, nextAt: nowSec + prop.interval, until: nowSec + prop.interval * prop.licks };
-      if (prop.kind === 'chill') target.chill = strongerChill(target.chill, { slow: prop.slow, startedAt: nowSec, until: nowSec + prop.sec }, nowSec);
-      if (prop.kind === 'conduct') target.electricalBacklash = { ...prop.state };
-      delivered.push(prop.kind);
-    }
-  } else {
-    target.medescisionInfusion = { healLeft: payload.treatment, rate: payload.treatment / I.deliverSec, operatorId: m.operatorId, machineId: m.id };
-    for (const prop of payload.properties.filter(p => p.polarity === 'beneficial')) {
-      if (prop.kind === 'steel') target.steel = callSteel(nowSec);
-      delivered.push(prop.kind);
-    }
-    delivered.push('treatment');
-  }
-  push(room, m, 'infucisionDelivered', nowSec, { targetId: target.id, ally, delivered, tethered: payload.tethered !== false });
+  const enemiesNear = (point, radius) => [...room.players.values()].filter(o => o.alive && o.id !== m.operatorId
+    && !medescisionAllies(room, m.operatorId, o.id) && len3(sub3(o.position, point)) <= radius);
+  const delivered = deliverInfusions(room, m, target, ally, payload, nowSec, { applyDamage: deps.applyDamage, enemiesNear });
+  push(room, m, 'infucisionDelivered', nowSec, { targetId: target.id, ally, delivered, loads: [...(payload.loads ?? [])], tethered: payload.tethered !== false });
 }
 function stepInfusions(room, dt, nowSec) {
   for (const p of room.players.values()) {
@@ -1207,7 +1197,8 @@ export function serializeMedescision(room, nowSec, m = room?.medescision) {
     launcher: { health: Math.round(m.launcherHealth), max: MEDESCISION.launcherHealth, downFor: m.launcherDownUntil ? r2(Math.max(0, m.launcherDownUntil - nowSec)) : 0 },
     operatorId: m.operatorId, aim: { yaw: r2(m.aim.yaw), pitch: r2(m.aim.pitch) },
     supply: Math.round(m.supply), supplyMax: MEDESCISION.bed.supplyMax, charge: Math.round(m.charge), chargeMax: MEDESCISION.spearer.chargeMax,
-    skillId: m.skillId, prepared: m.prepared ? { properties: m.prepared.properties.map(p => p.kind), tethered: m.prepared.tethered !== false } : null,
+    skillId: m.skillId, prepared: m.prepared ? { properties: [...(m.prepared.loads ?? [])], tethered: m.prepared.tethered !== false } : null,
+    infusions: [...(m.infusions ?? [])], nextInfusion: m.infusions?.length ? m.infusions[m.nextInfusion % m.infusions.length] : null, infusionIn: r2(Math.max(0, m.infusionReadyAt - nowSec)),
     reservoir: m.reservoir.map(p => p.kind),
     harpoon: { state: h.state, position: p3(h.position), length: r2(h.rope.length), entrenched: h.entrenched, prongs: h.prongs,
       tension: r2(h.rope.tension ?? 0), stalled: Boolean(h.rope.stalled), bends: h.rope.bends.length, loose: h.loose,
@@ -1221,7 +1212,7 @@ export function serializeMedescision(room, nowSec, m = room?.medescision) {
       rate: paceOf(m).bedRate, since: r2(m.patient.since), paused: nowSec < m.patient.pausedUntil, dry: m.patient.dryAt != null, how: m.patient.how } : null,
     spearer: { active: sp.active, firing: Boolean(sp.active && m.controls.fireHeld), posture: Boolean(sp.posture), preparing: Boolean(sp.guardSince != null && !sp.posture),
       thrusts: sp.thrusts, hits: sp.hits, interceptions: sp.interceptions, seq: sp.seq,
-      flash: sp.flash && nowSec - sp.flash.at < 0.25 ? { kind: sp.flash.kind, point: p3(sp.flash.point) } : null },
+      flash: sp.flash && nowSec - sp.flash.at < 0.25 ? { kind: sp.flash.kind, point: p3(sp.flash.point), on: sp.flash.on ?? null } : null },
   };
 }
 

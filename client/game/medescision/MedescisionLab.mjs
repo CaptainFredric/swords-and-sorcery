@@ -70,7 +70,7 @@ export class MedescisionLab {
     clipRow.append(this.clipSelect, btn('Play', () => this.renderer.playClip(this.clipSelect.value)), btn('Stop', () => this.renderer.stopClip()));
     this.out = document.createElement('pre'); this.out.style.cssText = 'margin:6px 0 0;white-space:pre-wrap;font:11px ui-monospace,monospace;color:#e9dcbc'; box.append(this.out);
     const help = document.createElement('div'); help.style.cssText = 'opacity:.7;margin-top:4px;font-size:11px';
-    help.textContent = 'Operating: WASD drive (S at speed brakes; braking into a turn slides) · mouse aims · LMB fire, hold to wind in (or thrust, with Spearer) · RMB let go or fling the patient (with Spearer: hold for the interception posture) · U Skill (with an Infucision prepared: rope on or off) · T leave. Beside the bed: T boards it. Speared by an ally: Jump cuts the line. In the bed: Jump leaves.';
+    help.textContent = 'Operating: WASD drive (S at speed brakes; braking into a turn slides) · mouse aims · LMB fire, hold to wind in (or thrust, with Spearer) · RMB let go or fling the patient (with Spearer: hold for the interception posture; with an Infucision loaded at home: rope on or off) · U Skill (Infucision: load the next infusion) · T leave. Beside the bed: T boards it. Speared by an ally: Jump cuts the line. In the bed: Jump leaves.';
     box.append(help);
     document.body.append(box);
     this.box = box;
@@ -89,8 +89,7 @@ export class MedescisionLab {
       `harpoon ${h.state}${h.reloadKind ? ' (' + h.reloadKind + ')' : ''}${h.attach ? ' → ' + h.attach.kind : ''}${h.loose ? ' loose' : ''}${h.entrenched ? ' (entrenched)' : ''}  line ${h.length.toFixed(1)} m${h.bends ? ' bent ×' + h.bends : ''}${h.stalled ? ' winch stalled' : ''}  tension ${Math.round(h.tension)}${h.reloadIn ? '  ready in ' + h.reloadIn.toFixed(1) + '/' + h.reloadTotal.toFixed(1) + ' s' : ''}`,
       `rope ${h.ropeHealth}/${h.ropeMax}  harpoon ${h.health}/${h.healthMax} (Steel)`,
       `Supply ${s.supply}/${s.supplyMax}  Charge ${s.charge}/${s.chargeMax}`,
-      `Skill: ${skill}${s.spearer.active ? `  ON${s.spearer.firing ? ' · thrusting' : ''}${s.spearer.posture ? ' · POSTURE' : s.spearer.preparing ? ' · bracing' : ''} (${s.spearer.hits}/${s.spearer.thrusts} hit, ${s.spearer.interceptions} intercepted)` : ''}${s.prepared ? '  prepared: ' + (s.prepared.properties.join(', ') || 'treatment') + (s.prepared.tethered ? ' · with rope' : ' · LOOSE') + ' (U again to change)' : ''}`,
-      `reservoir: ${s.reservoir.join(', ') || 'empty'}`,
+      `Skill: ${skill}${s.spearer.active ? `  ON${s.spearer.firing ? ' · thrusting' : ''}${s.spearer.posture ? ' · POSTURE' : s.spearer.preparing ? ' · bracing' : ''} (${s.spearer.hits}/${s.spearer.thrusts} hit, ${s.spearer.interceptions} intercepted)` : ''}${s.prepared ? '  loaded: ' + (s.prepared.properties.join(', ') || 'treatment') + (s.prepared.tethered ? ' · with rope' : ' · LOOSE') + ' (RMB to change)' : ''}${s.skillId === 'infucision' ? '  next: ' + (s.nextInfusion ?? '-') + (s.infusionIn > 0 ? ' in ' + s.infusionIn.toFixed(1) + ' s' : '') : ''}`,
       s.patient ? `patient ${s.patient.id === me?.id ? '(you)' : s.patient.id} (${s.patient.how}): +${s.patient.healed}${s.patient.session ? '/' + s.patient.session : ''} at ${s.patient.rate}/s${s.patient.paused ? ' (interrupted)' : ''}${s.patient.dry ? ' (out of Supply)' : ''}` : 'bed empty',
       left ? 'You are Left Unspeared' + (left.entrenched ? ' (entrenched)' : '') : '',
     ].filter(Boolean).join('\n');

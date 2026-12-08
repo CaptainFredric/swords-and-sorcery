@@ -1,4 +1,5 @@
-import {SIEGE_LOADOUT_DEFAULT,SIEGE_SKILL_NAMES,SIEGE_SKILL_OPTIONS,normalizeSiegeLoadout} from '../../shared/src/siegeLoadout.mjs';
+import {SIEGE_LOADOUT_DEFAULT,SIEGE_SKILL_NAMES,SIEGE_SKILL_OPTIONS,normalizeSiegeLoadout,MEDESCISION_INFUSION_IDS,normalizeMedescisionInfusions} from '../../shared/src/siegeLoadout.mjs';
+import {MEDESCISION_INFUSION_NAMES,MEDESCISION_INFUSION_TEXT,INFUSION} from '../../shared/sim/medescisionInfusions.mjs';
 
 // Static 2D heraldic marks: presentation only, never a 3D model or asset fetch.
 const MACHINES=Object.freeze([
@@ -355,7 +356,7 @@ Consent forms are being drafted.`,
 const EXPLANATIONS={
  dontTakeItOut:'Only while the harpoon is embedded. The prongs open and pay out extra rope, and the target can no longer Dash the harpoon out. For a few seconds, dragging them along the ground hurts, and faster hurts more; swinging them into a wall hurts by how hard they hit. Let go and they keep some of the swing. Set in a machine, you haul on it by weight; set in a wall, the carriage swings around the point. Their allies can still cut the rope.',
  spearerOfBadNews:'Only with the harpoon home. Press Skill to start; it burns Charge and ends when Charge runs out or you press Skill again. Hold Attack and the harpoon thrusts again and again over the area around your aim, each thrust meeting the first thing in its way; allies pass through it untouched, and thrusting straight ahead shoves the carriage on. Hold Guard and the launcher settles into a posture that slows the carriage and spears incoming projectiles out of the air.',
- infucision:'Only with the harpoon home and enough Supply. Press Skill to load the next shot with a full treatment and everything in the reservoirs, which glow with what they carry. Press Skill again to choose rope on or off. On an ally, it heals them over a few seconds and passes on any Steel. On an enemy, it delivers the Burn, Chill or conduction your patients left behind, and a carried Burn bursts on enemies close by. Each property is spent once delivered. A miss spends it too.',
+ infucision:'Choose up to three infusions below. Each press of Skill loads the next one into the harpoon (one every 6 s, 25 Supply each, up to three aboard), and the reservoirs glow with what it carries. They all go off on the next Spellblade it strikes: enemies take the harm, allies the help and a full treatment. A shot that hits a wall, the ground or a machine, or misses, comes home still loaded. With a loaded harpoon at home, Release chooses rope on or off.',
  razeThePasture:'Hold Skill to flood fuel into an expanding ground ring, then release to ignite after a brief delay. Tight releases burn for over 14 seconds; wide holds deliver heavy initial blast damage for a shorter burn.',
  flightLikeHell:'Engage while airborne to tilt both twin cannons downward into momentum-assisted thrust, pausing and re-igniting midair until landing. Inflicts reversible max health loss, suppresses overlapping enemy hazards, and climbs under held Jump with Full Gale. With Full Gale active and an opted-in crew carrying full Spells & Chivalry, ignite Rite of Ascension to unite the prowess of your crew to ascend upon an inferno, guide DRAG-OON toward its final destination, and unleash a catastrophic explosion.',
  campFire:'Settle the chassis and seal every hatch to block enemy boarding, shield active Steel ward repairs from attack erosion, and light hull-conforming perimeter flames until exited or extinguished.',
@@ -380,13 +381,14 @@ const SKILL_SECTIONS={
  spearerOfBadNews:[
   {title:'Barrage (hold Attack)',text:'The harpoon thrusts again and again over the area around your aim, each thrust meeting the first thing in its way. Allies pass through untouched. Thrusts straight ahead shove the carriage on. Swords swung at you from inside the barrage are mostly turned aside, and parried at its point.'},
   {title:'Interception (hold Guard)',text:'After a moment the launcher settles into a defensive posture, slows the carriage, and spears projectiles out of the air before they reach you. Heavy siege shots cost more Charge than spells.'},
-  {title:'Charge',text:'Press Skill with the harpoon home to start. Charge drains while it lasts and refills when it ends. It stops when Charge runs out or you press Skill again. DRAG-OON’s flames are not projectiles: the barrage cannot stop them.'}
+  {title:'Charge',text:'Press Skill with the harpoon home to start. Charge drains steadily while it lasts and refills when it ends. It stops when Charge runs out or you press Skill again. DRAG-OON’s flames are not projectiles: the barrage cannot stop them.'}
  ],
  infucision:[
-  {title:'Load the Shot',text:'With the harpoon home and enough Supply, press Skill. The next harpoon carries a full treatment and whatever the cradle drew out of your patients. The reservoirs glow with what it carries.'},
-  {title:'Rope On or Off',text:'Press Skill again to choose. On the rope, it behaves as a normal harpoon. Loose, it flies faster and further, and a new one is ready soon after.'},
-  {title:'Ally or Enemy',text:'An ally is healed where they stand over a few seconds and receives any Steel. An enemy receives the Burn, Chill or conduction your patients left behind, and a carried Burn bursts on enemies nearby.'},
-  {title:'Spent Once',text:'Each property is delivered once and never copied. A miss spends it too.'}
+  {title:'Load the Shot',text:'Press Skill to load the next infusion of your three, in order. Another can follow every 6 s, for 25 Supply each, up to three on the harpoon. The reservoirs glow with what it carries.'},
+  {title:'Fire, Frost, Gale, Steel, Spark',text:'Fire bursts and burns an enemy; on an ally it clears a Chill and the healing lands twice as fast. Frost chills an enemy; it puts out an ally’s Burn. Gale shoves an enemy away; it gives an ally a Tailwind: their next jump or dash carries further, then a slow fall. Steel strips an enemy’s Steel; it refreshes an ally’s, or grants Steel already wearing off. Spark leaves an enemy Shocking Conduct; it Jolts an ally, readying their spells and Dash.'},
+  {title:'Stacking',text:'All the loads go off together. The same element twice lasts longer, never hits harder.'},
+  {title:'Kept Until It Lands',text:'Only a Spellblade spends it. A shot into a wall, the ground or a machine, or a miss, comes home still loaded. Losing the harpoon or its rope loses the load.'},
+  {title:'Rope On or Off',text:'With a loaded harpoon at home, press Release to choose. On the rope it behaves as a normal harpoon; loose, it flies faster and further, and a new one is ready soon after.'}
  ],
  razeThePasture:[
   {title:'Fuel Ring & Ignition Tradeoff',text:'Hold Skill to flood an expanding zone ahead of the cannon mount; release to trigger delayed ignition. Narrow rings sustain flames past 14 seconds, whereas broad rings detonate immediately for heavier blast damage and shorter burn time.'},
@@ -430,7 +432,7 @@ const SKILL_SECTIONS={
 const SKILL_SUMMARIES={
  dontTakeItOut:'Set the prongs in whatever you have speared, then drag it, swing it and slam it into walls.',
  spearerOfBadNews:'Turn the harpoon into a rapid barrage. Hold Attack to stab what is in front of you; hold Guard to strike down what is flying at you.',
- infucision:'Load the next harpoon with a full treatment and whatever the cradle drew out. Allies are healed where they stand; enemies get the Burn.',
+ infucision:'Load the harpoon with up to three infusions of your choosing. Enemies take the harm, allies the help and a treatment; it waits until it strikes a Spellblade.',
  longArmToTheJaw:'Launch your fist at distant foes and retrieve it. Deliver one last aimed punch upon destruction.',
  hellpingHand:'Unfold your fist to crush foes, carry allies or vault by pushing off the ground.',
  beatToThePunch:'Overload your engine to charge backwards and punch approaching foes automatically. Damage or instability may trigger the punch prematurely.',
@@ -470,4 +472,24 @@ export function siegeArmoryView(choice, { experimental = false } = {}) {
   const selected = normalizeSiegeLoadout(choice);
   const base = MACHINES.map(machine => ({ ...machine, skills: formatSkills(machine.id, selected) }));
   return experimental ? [...base, dragOonArmoryEntry(selected), medescisionArmoryEntry(selected)] : base;
+}
+
+/**
+ * Infucision's infusions as the Armory shows them: all five, the chosen ones numbered in the order each press of
+ * Skill loads them (up to three), with what each does to an enemy and to an ally.
+ */
+export function medescisionInfusionView(chosen){
+ const list=normalizeMedescisionInfusions(chosen);
+ return {
+  heading:'INFUSIONS',
+  note:`Choose up to ${INFUSION.maxLoads}. Each press of Skill loads the next, in this order: one every ${INFUSION.cooldownSec} s, ${INFUSION.supplyCost} Supply each, up to ${INFUSION.maxLoads} on the harpoon. They all go off on the next Spellblade it strikes; a shot that hits anything else comes home still loaded. The same element twice lasts longer, not harder.`,
+  options:MEDESCISION_INFUSION_IDS.map(id=>({id,name:MEDESCISION_INFUSION_NAMES[id],order:list.indexOf(id)+1||null,
+   enemy:MEDESCISION_INFUSION_TEXT[id].enemy,ally:MEDESCISION_INFUSION_TEXT[id].ally,full:list.length>=INFUSION.maxLoads&&!list.includes(id)})),
+ };
+}
+/** The choice after a chip is pressed: off if it was on; otherwise on at the end, if there is room. */
+export function toggleMedescisionInfusion(chosen,id){
+ const list=normalizeMedescisionInfusions(chosen);
+ if(list.includes(id))return list.length>1?list.filter(x=>x!==id):list;
+ return list.length<INFUSION.maxLoads?[...list,id]:list;
 }

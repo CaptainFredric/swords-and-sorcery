@@ -73,7 +73,8 @@ export const STEEL = Object.freeze({
 export function steelStrength(steel, nowSec) {
   if (!steel || !Number.isFinite(steel.fullUntil)) return 0;
   if (nowSec <= steel.fullUntil) return 1;
-  return Math.max(0, 1 - (nowSec - steel.fullUntil) / STEEL.fadeSec);
+  // (Steel granted already wearing off, by a carriage's infusion, wears off over its own length)
+  return Math.max(0, 1 - (nowSec - steel.fullUntil) / (steel.fadeSec ?? STEEL.fadeSec));
 }
 
 /**

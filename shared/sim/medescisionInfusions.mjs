@@ -1,0 +1,108 @@
+// Infucision's infusions: what a loaded harpoon does to the Spellblade it strikes. Chosen in the Armory (up to three,
+// in order); in a match each press of Skill loads the next of them into the breech, up to three loads, one every few
+// seconds, each for a little Supply. Every load rides together and resolves on the one strike: enemies take the harm,
+// allies the help. A load of an element already aboard makes that element last longer, never hit harder.
+//
+// Each effect is the game's own: a Fireball's burn, a Frostfire's chill, a shove, Sheathe in Steel, Shocking Conduct.
+import { spellFor, burnFrom, chillFrom, strongerChill } from '../src/spells.mjs';
+import { STEEL, callSteel, steelStrength } from '../src/steel.mjs';
+import { directConduct, mergeConduct, ONE_HIT_CONDUCT } from '../src/oneHitStatus.mjs';
+import { shoveBody } from '../src/movement.mjs';
+import { grantTailwind } from '../src/tailwind.mjs';
+import { MEDESCISION_INFUSION_IDS, normalizeMedescisionInfusions } from '../src/siegeLoadout.mjs';
+
+export { MEDESCISION_INFUSION_IDS };
+export const MEDESCISION_INFUSION_NAMES = Object.freeze({ fire: 'Fire', frost: 'Frost', gale: 'Gale', steel: 'Steel', spark: 'Spark' });
+
+export const INFUSION = Object.freeze({
+  maxLoads: 3,          // loads one harpoon carries
+  cooldownSec: 6,       // from one load to the next
+  supplyCost: 25,       // each load (Supply is the bed's tank too)
+  treatment: 70,        // the healing an ally receives, once per harpoon however many loads
+  deliverSec: 3,        // over this long
+  fireDeliverSec: 1.5,  // with Fire aboard: the healing lands faster
+  burstRadius: 3,       // Fire on an enemy: the harpoon's head bursts
+  burstDamage: 8,
+  galeShove: 8,         // Gale on an enemy: shoved away from the carriage (m/s), more for each further load
+  galeLift: 3,             // (Gale on an ally: Tailwind, shared/src/tailwind.mjs)
+});
+
+/** What each element does, said plainly (the Armory's words). */
+export const MEDESCISION_INFUSION_TEXT = Object.freeze({
+  fire: { enemy: 'Bursts where it strikes and sets them burning.', ally: 'Clears a Chill; the healing lands twice as fast.' },
+  frost: { enemy: 'Chills them: slowed, thawing as it wears off.', ally: 'Puts out a Burn.' },
+  gale: { enemy: 'Shoves them away from the carriage.', ally: 'Tailwind: their next jump or dash carries further, and they fall slowly after it.' },
+  steel: { enemy: 'Strips their Sheathe in Steel.', ally: 'Refreshes their Steel; without it, grants Steel that is already wearing off.' },
+  spark: { enemy: 'Shocking Conduct: their next sword blow is stopped and the charge shocks them instead.', ally: 'Jolt: their spells and Dash are ready again.' },
+});
+
+/** The ids, valid and in order, without repeats, at most three (the Armory's default when none). */
+export const normalizeInfusions = normalizeMedescisionInfusions;
+
+const counts = (loads) => loads.reduce((c, k) => ((c[k] = (c[k] ?? 0) + 1), c), {});
+
+/**
+ * The strike: `target` met by a loaded harpoon. `ally`: whether they are on the operator's side. Returns what was
+ * delivered (for the event). deps: { applyDamage, enemiesNear(point, radius) }.
+ */
+export function deliverInfusions(room, m, target, ally, payload, nowSec, deps = {}) {
+  const n = counts(payload.loads ?? []), delivered = [];
+  if (!ally) {
+    if (n.fire) {
+      for (const other of deps.enemiesNear?.(target.position, INFUSION.burstRadius) ?? [target])
+        deps.applyDamage?.(room, m.operatorId, other.id, INFUSION.burstDamage, 'medescision-infucision', nowSec, null, {});
+      const burn = burnFrom(spellFor('fireball'), 1, m.operatorId, nowSec);
+      if (burn) { burn.licksLeft *= n.fire; burn.until = nowSec + burn.interval * burn.licksLeft; target.burn = burn; }
+      delivered.push('fire');
+    }
+    if (n.frost) {
+      const chill = chillFrom(spellFor('frostfire'), 1, nowSec);
+      if (chill) { chill.until = nowSec + (chill.until - nowSec) * n.frost; target.chill = strongerChill(target.chill, chill, nowSec); }
+      delivered.push('frost');
+    }
+    if (n.gale) {
+      const dx = target.position.x - m.x, dz = target.position.z - m.z, d = Math.hypot(dx, dz) || 1;
+      const push = INFUSION.galeShove * (1 + 0.5 * (n.gale - 1));
+      shoveBody(target, { x: dx / d * push, y: INFUSION.galeLift, z: dz / d * push });
+      target.lastKnockbackAt = nowSec; target.lastKnockbackBy = m.operatorId; target.lastKnockbackSource = 'medescision-gale';
+      delivered.push('gale');
+    }
+    if (n.steel) { if (target.steel) target.steel = null; delivered.push('steel'); }
+    if (n.spark) {
+      const offered = { ...directConduct(m.operatorId, nowSec), seconds: ONE_HIT_CONDUCT.seconds * n.spark };
+      const merged = mergeConduct(target.electricalBacklash, offered, nowSec);
+      if (merged !== target.electricalBacklash) {
+        target.electricalBacklash = merged;
+        room.events?.push({ type: 'oneHitConduct', playerId: target.id, sourceId: m.operatorId, initial: Math.round(merged.initial * 10) / 10, at: nowSec });
+      }
+      delivered.push('spark');
+    }
+    return delivered;
+  }
+  // an ally: the treatment, then each element's help
+  const sec = n.fire ? INFUSION.fireDeliverSec : INFUSION.deliverSec;
+  target.medescisionInfusion = { healLeft: payload.treatment ?? INFUSION.treatment, rate: (payload.treatment ?? INFUSION.treatment) / sec, operatorId: m.operatorId, machineId: m.id };
+  delivered.push('treatment');
+  if (n.fire) { target.chill = null; delivered.push('fire'); }
+  if (n.frost) { target.burn = null; delivered.push('frost'); }
+  if (n.gale) { target.tailwind = grantTailwind(nowSec, n.gale); delivered.push('gale'); }
+  if (n.steel) {
+    if (steelStrength(target.steel, nowSec) > 0) {
+      // refreshed: hardened afresh (a further load holds it hardened longer)
+      const fresh = callSteel(nowSec);
+      target.steel = { ...fresh, fullUntil: fresh.fullUntil + STEEL.fullSec * (n.steel - 1) };
+    } else {
+      // granted: the same length of armour, but already wearing off, as Steel is once it has been struck
+      target.steel = { calledAt: nowSec, fullUntil: nowSec, struck: true, fadeSec: (STEEL.fullSec + STEEL.fadeSec) * n.steel };
+    }
+    delivered.push('steel');
+  }
+  if (n.spark) {
+    target.spellReadyById ??= {};
+    for (const id of Object.keys(target.spellReadyById)) target.spellReadyById[id] = Math.min(target.spellReadyById[id], nowSec);
+    if (Number.isFinite(target.spellReadyAt)) target.spellReadyAt = Math.min(target.spellReadyAt, nowSec);
+    if (Number.isFinite(target.dashReadyAt)) target.dashReadyAt = Math.min(target.dashReadyAt, nowSec);
+    delivered.push('spark');
+  }
+  return delivered;
+}

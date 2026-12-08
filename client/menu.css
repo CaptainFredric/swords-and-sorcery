@@ -2207,3 +2207,16 @@ body.observing .herald-toast { left: 50cqw; max-width: calc(100cqw - 40px); }
 }
 #siege-blades-menu .siege-hub-inner .banner-topbar {justify-content:flex-start;}
 #menu #player-name::placeholder {font-size:.9em;}
+
+/* Infucision's infusions (Medescision prototype): pick up to three; the number is the loading order */
+#armory-siege .medescision-infusions { margin-top:10px; padding-top:8px; border-top:1px solid rgba(201,156,82,.28); display:grid; gap:6px; }
+#armory-siege .medescision-infusions h4 { margin:0; font:800 11px/1 var(--font-script); letter-spacing:.12em; color:#f2cf83; }
+#armory-siege .medescision-infusions p { margin:0; font-size:12px; line-height:1.3; color:rgba(236,224,200,.82); }
+#armory-siege .medescision-infusion-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:5px; }
+#armory-siege .medescision-infusion { position:relative; display:grid; gap:3px; padding:6px 9px; text-align:left; border:1px solid rgba(201,156,82,.32); border-radius:3px; background:rgba(30,23,18,.72); color:#ece0c8; cursor:pointer; }
+#armory-siege .medescision-infusion.chosen { border-color:#ecc97f; background:rgba(66,48,26,.86); box-shadow:inset 0 0 0 1px rgba(236,201,127,.35); }
+#armory-siege .medescision-infusion[aria-disabled="true"] { opacity:.5; }
+#armory-siege .medescision-infusion .infusion-name { font-size:14px; letter-spacing:.03em; padding-right:22px; }
+#armory-siege .medescision-infusion b { position:absolute; top:5px; right:7px; width:18px; height:18px; display:grid; place-items:center; border-radius:50%; background:#ecc97f; color:#2a1d10; font:800 11px/1 var(--font-script); }
+#armory-siege .medescision-infusion small { font-size:11.5px; line-height:1.25; white-space:normal; }
+#armory-siege .medescision-infusion small em { font-style:normal; font-weight:800; color:#f2cf83; margin-right:3px; }

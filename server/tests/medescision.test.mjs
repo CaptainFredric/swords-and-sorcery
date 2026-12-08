@@ -191,7 +191,49 @@ test('Spearer of Bad News: held fire thrusts, wounding what is in reach, and a t
   assert.ok(m.speed > 0.5, 'shoved forward: ' + m.speed.toFixed(2));
 });
 
-test('Infucision: what the cradle drew out of a patient rides the next harpoon; a foe gets the burn (and its burst first), an ally the treatment', () => {
+test('Infucision: each press loads the next infusion chosen in the Armory, one every few seconds, for Supply, up to three; they all ride the next strike', () => {
+  const { room, a, m, cmd, run, clock } = lab();
+  cmd('selectSkill', { skill: 'infucision' });
+  m.infusions = ['fire', 'frost'];
+  const I = MEDESCISION.infucision, supply = m.supply;
+  assert.deepEqual(cmd('skill'), {});
+  assert.deepEqual(m.prepared.loads, ['fire']);
+  assert.match(cmd('skill').rejected ?? '', /still drawing/, 'one every few seconds');
+  run(I.cooldownSec + 0.05);
+  assert.deepEqual(cmd('skill'), {});
+  assert.deepEqual(m.prepared.loads, ['fire', 'frost'], 'the next in the Armory order');
+  run(I.cooldownSec + 0.05);
+  assert.deepEqual(cmd('skill'), {});
+  assert.deepEqual(m.prepared.loads, ['fire', 'frost', 'fire'], 'round again');
+  run(I.cooldownSec + 0.05);
+  assert.match(cmd('skill').rejected ?? '', /fully loaded/);
+  { const before = m.supply; m.prepared.loads.pop(); m.nextInfusion -= 1; m.infusionReadyAt = 0; cmd('skill'); assert.equal(before - m.supply, I.supplyCost, 'Supply for each load'); }
+  // the strike: the burst first, then the harm (two Fires: the burn lasts twice as long, no harder)
+  const foe = target(room, m, cmd, 'enemy', { health: 100 });
+  const bystander = target(room, m, cmd, 'enemy', { health: 100 });
+  foe.position = { x: m.x, y: 0, z: m.z - 10 }; bystander.position = { x: m.x + 1.5, y: 0, z: m.z - 10.5 };
+  press(room, a, 'attack', clock.t); run(0.5);
+  assert.equal(m.harpoon.attach?.id, foe.id);
+  assert.ok(foe.burn?.licksLeft >= 2 * 4, 'a burn, twice as long: ' + foe.burn?.licksLeft);
+  assert.ok(foe.chill && foe.chill.until > clock.t, 'chilled');
+  assert.equal(bystander.health, 100 - I.burstDamage, 'the burst caught the one beside them');
+  const order = room.events.filter(e => e.type === 'medescision' && ['infucisionDelivered', 'harpoonEmbedded'].includes(e.kind)).map(e => e.kind);
+  assert.deepEqual(order.slice(-2), ['infucisionDelivered', 'harpoonEmbedded'], 'the payload resolves where it lands, before the wound');
+  assert.equal(m.prepared, null, 'spent on the strike');
+  // an ally: the treatment, and with Fire aboard it lands faster
+  press(room, a, 'guard', clock.t); run(1.5);
+  m.supply = MEDESCISION.bed.supplyMax; m.infusionReadyAt = 0; m.nextInfusion = 0;
+  assert.deepEqual(cmd('skill'), {});
+  const friend = target(room, m, cmd, 'ally', { health: 20 });
+  friend.position = { x: m.x, y: 0, z: m.z - 9 };
+  friend.chill = { slow: 0.4, startedAt: clock.t, until: clock.t + 9 };
+  press(room, a, 'attack', clock.t); run(0.5);
+  assert.equal(friend.chill, null, 'Fire clears a Chill');
+  run(I.fireDeliverSec + 0.2);
+  assert.ok(friend.health >= 20 - MEDESCISION.harpoonDamage + I.treatment - 1, 'a whole treatment, at range, in ' + I.fireDeliverSec + ' s: ' + friend.health.toFixed(1));
+});
+
+test('the cradle still takes a Burn out of its patient, but it no longer rides the harpoon', () => {
   const { room, a, m, cmd, run } = lab();
   cmd('selectSkill', { skill: 'infucision' });
   const burnt = target(room, m, cmd, 'ally', { health: 40 });
@@ -200,30 +242,7 @@ test('Infucision: what the cradle drew out of a patient rides the next harpoon; 
   press(room, a, 'attack', 4); run(0.4); run(2, { attack: true });
   assert.equal(m.patient?.id, burnt.id);
   assert.equal(burnt.burn, null, 'treatment takes the burn out');
-  assert.deepEqual(m.reservoir.map(p => p.kind), ['burn']);
-  press(room, a, 'guard', 7); // fling the patient out to make room
-  run(1.5);
-  burnt.position = { x: m.x + 40, y: 0, z: m.z }; // (out of the line of the next shot)
-  assert.deepEqual(cmd('skill'), {});
-  assert.deepEqual(m.prepared.properties.map(p => p.kind), ['burn']);
-  assert.equal(m.reservoir.length, 0, 'spent from the reservoir, not copied');
-  const foe = target(room, m, cmd, 'enemy', { health: 100 });
-  const bystander = target(room, m, cmd, 'enemy', { health: 100 });
-  foe.position = { x: m.x, y: 0, z: m.z - 10 }; bystander.position = { x: m.x + 1.5, y: 0, z: m.z - 10.5 };
-  press(room, a, 'attack', 9); run(0.5);
-  assert.equal(m.harpoon.attach?.id, foe.id);
-  assert.ok(foe.burn?.licksLeft === 5, 'the foe carries the burn now');
-  assert.equal(bystander.health, 100 - MEDESCISION.infucision.burstDamage, 'the burst caught the one beside them');
-  const order = room.events.filter(e => e.type === 'medescision' && ['infucisionDelivered', 'harpoonEmbedded'].includes(e.kind)).map(e => e.kind);
-  assert.deepEqual(order.slice(-2), ['infucisionDelivered', 'harpoonEmbedded'], 'the payload resolves where it lands, before the wound');
-  press(room, a, 'guard', 10); run(1.5);
-  m.supply = MEDESCISION.bed.supplyMax;
-  assert.deepEqual(cmd('skill'), {});
-  const friend = target(room, m, cmd, 'ally', { health: 20 });
-  friend.position = { x: m.x, y: 0, z: m.z - 9 };
-  press(room, a, 'attack', 12); run(0.5);
-  run(MEDESCISION.infucision.deliverSec + 0.2);
-  assert.ok(friend.health >= 20 - MEDESCISION.harpoonDamage + MEDESCISION.infucision.treatment - 1, 'a whole treatment, at range: ' + friend.health.toFixed(1));
+  assert.equal(m.prepared, null);
 });
 
 test('the snapshot carries the machine, its harpoon and Left Unspeared', () => {

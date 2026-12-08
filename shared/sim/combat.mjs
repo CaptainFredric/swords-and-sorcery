@@ -247,6 +247,7 @@ function resetAtSpawn(player, spawn, nowSec, room) {
   player.crouched = false;
   player.burn = null;
   player.chill = null;
+  player.tailwind = null;
   player.steel = null;
   player.dashRam = null;
   interruptSwordTechnique(player,nowSec);
@@ -4186,6 +4187,7 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
         player.dashDir = moved.dashDir;
         player.sprintBlend = moved.sprintBlend;
         player.impulse = moved.impulse;
+        if (moved.tailwind !== undefined) player.tailwind = moved.tailwind;
         player.crouched = moved.crouched;
         player.yaw = input.yaw ?? player.yaw;
         player.pitch = input.pitch ?? player.pitch;
@@ -4237,6 +4239,7 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
       player.dashDir = moved.dashDir;
       player.sprintBlend = moved.sprintBlend;
       player.impulse = moved.impulse;
+      if (moved.tailwind !== undefined) player.tailwind = moved.tailwind;
       player.crouched = moved.crouched;
       // (Blustered: the fighting facing turns only so fast toward the look; the look and the legs are not slowed)
       player.yaw = player.blustered ? blusteredFacing(player.yaw, input.yaw, player.blustered, dt, nowSec) : input.yaw ?? player.yaw;

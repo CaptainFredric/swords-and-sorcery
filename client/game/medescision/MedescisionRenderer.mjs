@@ -13,7 +13,7 @@ const MODELS = { 'v2.1': '/client/assets/props/medescision/medescision-v2-master
 const LODS = { 'v2.1': '/client/assets/props/medescision/medescision-v2-lod.glb', 'v2.2': '/client/assets/props/medescision/medescision-v2.2-lod.glb' };
 const ROPE = 0x3b2f22, ROPE_TAUT = 0x8a6b45;
 const PRONG_OPEN = [new THREE.Quaternion(), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -0.906)];
-const PAYLOAD_TINT = { burn: 0xff7a2a, chill: 0x7fd4ff, conduct: 0xd8e25a, steel: 0xd9dde4 };
+const PAYLOAD_TINT = { fire: 0xff7a2a, frost: 0x7fd4ff, gale: 0xbfffe0, steel: 0xd9dde4, spark: 0xd8e25a };
 
 export class MedescisionRenderer {
   constructor(scene, model = 'v2.1') {
@@ -237,8 +237,9 @@ export class MedescisionRenderer {
     if (state.spearer?.active) set('Harpoon_Launcher_Housing', (n) => { n.position.x += Math.sin(nowSec * 90) * (state.spearer.posture ? 0.014 : state.spearer.preparing ? 0.01 : 0.006); });
     // a prepared Infucision tints the reservoirs by what it carries (its base medical green otherwise)
     const kinds = state.prepared?.properties ?? [];
-    const tint = state.prepared ? (PAYLOAD_TINT[kinds[0]] ?? 0x5dffa0) : null;
-    this.infusion.forEach((mat, i) => { if (!mat.emissive) return; if (tint) { mat.emissive.setHex(tint); mat.emissiveIntensity = 1.2 + Math.sin(nowSec * 6) * 0.3; } else if (this.baseEmissive[i]) mat.emissive.copy(this.baseEmissive[i]); });
+    // (several loads: the reservoirs share them out, each glowing with one; more loads, a brighter pulse)
+    const tintFor = (i) => state.prepared ? (PAYLOAD_TINT[kinds[i % Math.max(1, kinds.length)]] ?? 0x5dffa0) : null;
+    this.infusion.forEach((mat, i) => { if (!mat.emissive) return; const tint = tintFor(i); if (tint) { mat.emissive.setHex(tint); mat.emissiveIntensity = 1 + 0.25 * kinds.length + Math.sin(nowSec * 6) * 0.3; } else if (this.baseEmissive[i]) mat.emissive.copy(this.baseEmissive[i]); });
     this.holder.updateMatrixWorld(true);
     this.#harpoonAndTether(state, nowSec, thrust, flash);
   }
