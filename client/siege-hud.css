@@ -50,7 +50,7 @@
   border-bottom: 1px solid #927543; padding: 2px 5px;
   font-size: 9px; font-weight: 900; letter-spacing: .07em;
 }
-.machine-gauge[data-kind="ram"] .machine-piston { display: block; }
+.machine-gauge[data-kind="ram"] .machine-piston, .machine-gauge[data-kind="medescision"] .machine-piston { display: block; }
 .machine-gauge[data-component="none"] .machine-component { display: none; }
 .machine-gauge[data-component-state="detached"] .machine-component { transform: translateX(60px) rotate(-7deg); opacity: 0; }
 .machine-gauge[data-component-state="destroyed"] .machine-component { transform: translate(28px, 58px) rotate(28deg); opacity: 0; }
@@ -66,6 +66,9 @@
 /* The piston status already occupies the upper-right corner. The dynamic
    context label gets its own lane above, rather than covering PISTON READY. */
 .machine-gauge[data-kind="ram"] .machine-gauge-context {bottom:calc(100% + 22px);}
+/* Medescision: the harpoon in the corner, the bed on the left of the same lane (not stacked over the aim) */
+.machine-gauge[data-kind="medescision"] .machine-gauge-context {right:auto;left:0;bottom:calc(100% + 3px);
+  color:#e6efe0;background:rgba(24,25,19,.68);border-bottom:1px solid #6f9a86;padding:2px 5px;font-size:9px;font-weight:900;letter-spacing:.07em;}
 .machine-pitch { display: none; position: absolute; bottom: calc(100% + 3px); left: 0; align-items: center; gap: 7px; color: #e8d3a0; font-size: 10px; font-weight: 900; }
 .machine-gauge[data-kind="ram"] .machine-pitch { display: flex; }
 .machine-pitch-line { width: 38px; height: 13px; border-bottom: 1px solid #9d8a67; position: relative; }
@@ -475,3 +478,29 @@
   .bibye-schematic-svg {width:42px;height:26px;}
 }
 .ballista-mounted:not(.flight-mounted) .abilities { align-items:flex-end; gap:7px; }
+
+/* Medescision's reserves, under its hull as the flier's rotor is: Supply (the bed's tank and Infucision's) and Charge
+   (Spearer of Bad News). Two short instruments side by side, so the plate stays the height of the others. */
+.machine-reserves {display:none;margin-top:5px;gap:9px;
+  font:900 8px/1 'Alegreya Sans',sans-serif;letter-spacing:.055em;}
+.machine-gauge[data-kind="medescision"] .machine-reserves {display:flex;}
+.machine-reserve {flex:1 1 0;min-width:0;display:flex;align-items:center;gap:5px;color:#d9d6c6;}
+.machine-reserve > span {flex:none;white-space:nowrap;text-shadow:0 1px 1px #0b1011;}
+.machine-reserve output {color:#f1ecdd;font-variant-numeric:tabular-nums;}
+.machine-reserve-track {position:relative;flex:1;min-width:0;height:7px;box-sizing:border-box;overflow:hidden;
+  border:1px solid #5c4825;background:#14120c;box-shadow:inset 0 1px 2px #030607;}
+.machine-reserve-track::after {content:'';position:absolute;inset:0;pointer-events:none;
+  background:repeating-linear-gradient(90deg,transparent 0 23%,#18181490 23% 25%);}
+.machine-reserve-track i {display:block;height:100%;width:100%;transition:width .14s linear;}
+.machine-reserve[data-name="supply"] .machine-reserve-track i {background:linear-gradient(#bff3e4,#53b39c 55%,#2c7465);box-shadow:inset 0 1px #ffffff8a;}
+.machine-reserve[data-name="charge"] .machine-reserve-track i {background:linear-gradient(#f4d58b,#c9963a 55%,#8a6420);box-shadow:inset 0 1px #fff3a7a8;}
+.machine-gauge[data-kind="medescision"] .machine-health-main { border-color: #7f8f6e; }
+/* a Skill tile's state runs the tile's width on one line (it sat in the icon's 26 px column: PALM OPEN, HOOK FIRST
+   wrapped); a long name (the Medescision's) runs full width under a one-row icon */
+.siege-skill-ability strong { grid-column:1/-1; white-space:nowrap; }
+.siege-skill-ability.wide-name .ability-icon { grid-row:1/2; }
+.siege-skill-ability.wide-name em { grid-column:1/-1; letter-spacing:.02em; }
+/* a Skill tile that is waiting on something (its state says what): dimmed, but still legible */
+.siege-skill-ability.blocked .ability-icon { color:#8d826b; }
+.siege-skill-ability.blocked strong { color:#b9a57a; }
+

@@ -52,7 +52,6 @@ export class MedescisionView {
     this.#selfView();
     this.#camera();
     this.#shotMark(this.operating ? this.mine : null);
-    this.#hud();
     this.#prompt();
   }
 
@@ -206,40 +205,8 @@ export class MedescisionView {
     this.lastShot = shot;
   }
 
-  // --- the operator's readout --------------------------------------------------------------------------------------
-  // A small plate at the bottom right, where the on-foot ability tray sits (the HUD hides that tray in a machine), in
-  // the game's own words: the harpoon, the bed, Supply and Charge, and the equipped Skill on U. The hull and the
-  // launcher are on the HUD's shared machine gauge, as every machine's are. Shown only while operating.
-  #hud() {
-    const s = this.operating ? this.mine : null;
-    if (!this.plate) {
-      this.plate = document.createElement('div'); this.plate.id = 'medescision-hud';
-      // (above the subtitle lane: at the gauge's height a voice line ran underneath it)
-      // (on a touch screen it sits above the HARPOON / SKILL buttons, smaller; on a narrow one its lines wrap)
-      const touch = globalThis.matchMedia?.('(pointer: coarse)')?.matches;
-      this.plate.style.cssText = `position:fixed;right:${touch ? 12 : 18}px;bottom:${touch ? 190 : 150}px;z-index:9997;pointer-events:none;display:none;`
-        + `min-width:min(300px,44vw);max-width:min(${touch ? 300 : 420}px,46vw);padding:7px 12px;background:rgba(14,12,10,.72);border:1px solid rgba(201,168,106,.55);border-radius:4px;`
-        + `font:600 ${touch ? 11 : 12}px/1.45 system-ui,sans-serif;color:#efe3c6;letter-spacing:.02em;text-shadow:0 1px 2px #000`;
-      document.body.append(this.plate);
-    }
-    if (!s) { if (this.plate.style.display !== 'none') this.plate.style.display = 'none'; return; }
-    const h = s.harpoon;
-    const harpoon = s.launcher.downFor ? `Launcher out · ${s.launcher.downFor.toFixed(1)} s`
-      : h.state === 'ready' ? 'Harpoon ready'
-      : h.state === 'reloading' ? `${h.reloadKind === 'severed' ? 'Rope cut' : h.reloadKind === 'destroyed' ? 'Harpoon destroyed' : 'Reloading'} · ${h.reloadIn.toFixed(1)} s`
-      : h.state === 'embedded' ? (h.attach?.kind === 'player' ? 'Holding a Spellblade' : h.attach?.kind === 'machine' ? 'Holding a machine' : 'Anchored') + (h.entrenched ? ' · entrenched' : '')
-      : h.state === 'launched' ? 'Harpoon out' : 'Winding home';
-    const bed = s.patient ? `Bed · +${s.patient.healed}${s.patient.dry ? ' · out of Supply' : ''}` : 'Bed empty';
-    const skill = MEDESCISION_SKILL_NAMES[s.skillId] ?? s.skillId;
-    const loads = s.prepared?.properties?.length ? ' ' + s.prepared.properties.map((k) => k[0].toUpperCase() + k.slice(1)).join(' + ') : '';
-    const skillState = s.spearer.active ? ' · on' : s.prepared ? (s.prepared.tethered ? ` ·${loads}, with rope` : ` ·${loads}, loose`) : '';
-    const bar = (v, max) => `<span style="display:inline-block;width:46px;height:5px;margin:0 6px 1px 4px;background:#2b241a;vertical-align:middle"><span style="display:block;height:100%;width:${Math.round(100 * Math.max(0, Math.min(1, v / max)))}%;background:#c9a86a"></span></span>`;
-    const html = `<div style="display:flex;justify-content:space-between;gap:14px;white-space:nowrap"><span style="color:#c9a86a;letter-spacing:.12em">MEDESCISION</span><span>${bed}</span></div>`
-      + `<div style="display:flex;justify-content:space-between;gap:14px;white-space:nowrap"><span>${harpoon}</span></div>`
-      + `<div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 10px;white-space:nowrap;opacity:.92"><span>Supply${bar(s.supply, s.supplyMax)}Charge${bar(s.charge, s.chargeMax)}</span><span><b style="color:#c9a86a">U</b> ${skill}${skillState}</span></div>`;
-    if (this.plateHtml !== html) { this.plate.innerHTML = html; this.plateHtml = html; }
-    if (this.plate.style.display !== 'block') this.plate.style.display = 'block';
-  }
+  // (the operator's readout is the HUD's, as every machine's is: the shared gauge carries the hull, the launcher, the
+  // harpoon, the bed, Supply and Charge, and the Skill is the standard U tile: machineGaugeView, mountedSiegeSkillTile)
 
   // --- one line over the crosshair ---------------------------------------------------------------------------------
   #prompt() {
@@ -300,7 +267,7 @@ export class MedescisionView {
   dispose() {
     for (const r of this.renderers.values()) r.dispose();
     this.renderers.clear();
-    this.hint?.remove(); this.plate?.remove();
+    this.hint?.remove();
     if (this.mark) this.rt.scene.remove(this.mark, this.markArc);
   }
 }

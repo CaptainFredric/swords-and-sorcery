@@ -50,7 +50,7 @@ export function machineGaugeView(local, snapshot, now = 0, options = {}) {
   const view = {
     id: machine.id, kind, title,
     health, maxHealth, percent: fraction(health, maxHealth),
-    component: null, pressure: null, pitch: null, piston: '', context: '', braces: null,
+    component: null, pressure: null, pitch: null, piston: '', context: '', braces: null, reserves: null,
   };
   if (kind === 'ram') {
     const pressure = amount(machine.pressure);
@@ -122,18 +122,23 @@ export function machineGaugeView(local, snapshot, now = 0, options = {}) {
     view.braces={left:brace('braceLHP','braceL','LEFT BRACE'),
       right:brace('braceRHP','braceR','RIGHT BRACE')};
   } else if (kind === 'medescision') {
-    // the launcher is the part that can be put out of action; the rest of the plate is MedescisionView's own
+    // the launcher is the part that can be put out of action; the harpoon's state rides the corner, as SO-FIST's
+    // piston does; the bed is the context line; Supply (the bed and Infucision) and Charge (Spearer of Bad News) sit
+    // under the hull, as the flier's rotor does
     const launcher = machine.launcher;
     if (launcher && positive(launcher.max)) {
       const hp = amount(launcher.health);
       view.component = { label: 'LAUNCHER', health: hp, maxHealth: launcher.max, percent: fraction(hp, launcher.max),
         state: hp <= 0 || launcher.downFor > 0 ? 'destroyed' : 'attached' };
-      if (launcher.downFor > 0) view.context = 'LAUNCHER OUT OF ACTION';
     }
-    const h = machine.harpoon?.state;
-    view.piston = h === 'ready' ? 'HARPOON · READY' : h === 'launched' ? 'HARPOON · IN FLIGHT'
-      : h === 'embedded' ? (machine.harpoon.entrenched ? 'HARPOON · PRONGS SET' : 'HARPOON · HOLDING')
-      : h === 'severed' ? 'HARPOON · LINE CUT' : 'HARPOON · RELOADING';
+    view.piston = medescisionHarpoonLabel(machine);
+    const p = machine.patient;
+    view.context = launcher?.downFor > 0 ? `LAUNCHER OUT · ${launcher.downFor.toFixed(1)}s`
+      : !p ? 'BED EMPTY' : p.dry ? 'BED · OUT OF SUPPLY' : p.paused ? `BED · +${Math.round(amount(p.healed))} · INTERRUPTED`
+      : `BED · +${Math.round(amount(p.healed))}`;
+    const meter = (label, value, max) => ({ label, value: amount(value), max, percent: fraction(amount(value), max) });
+    view.reserves = [meter('SUPPLY', machine.supply, positive(machine.supplyMax) ? machine.supplyMax : 220),
+      meter('CHARGE', machine.charge, positive(machine.chargeMax) ? machine.chargeMax : 100)];
   } else if (kind === 'dragoon') {
     const fuelMax = positive(machine.fuelMax) ? machine.fuelMax : 100;
     const effectiveCap = positive(machine.effectiveFuelMax) ? machine.effectiveFuelMax : fuelMax;
@@ -157,6 +162,22 @@ export function machineGaugeView(local, snapshot, now = 0, options = {}) {
     view.deck = dragOonDeckView(local, snapshot, now, options);
   }
   return view;
+}
+
+// The harpoon, in the corner label's words (snapshot `harpoon`): what it is doing, and how long a reload has left.
+export function medescisionHarpoonLabel(machine) {
+  const h = machine?.harpoon ?? {};
+  if (machine?.spearer?.active) return 'SPEARER · ' + (machine.spearer.firing ? 'THRUSTING' : 'BRACED');
+  const left = (t) => (Number.isFinite(t) && t > 0 ? ' · ' + t.toFixed(1) + 's' : '');
+  switch (h.state) {
+    case 'ready': return 'HARPOON · READY';
+    case 'launched': return 'HARPOON · IN FLIGHT';
+    case 'embedded': return h.entrenched ? 'HARPOON · PRONGS SET'
+      : h.attach?.kind === 'player' ? 'HARPOON · HOLDING A KNIGHT' : h.attach?.kind === 'machine' ? 'HARPOON · HOLDING A MACHINE' : 'HARPOON · ANCHORED';
+    case 'retracting': return 'HARPOON · WINDING HOME';
+    case 'reloading': return (h.reloadKind === 'severed' ? 'ROPE CUT' : h.reloadKind === 'destroyed' ? 'HARPOON LOST' : 'RELOADING') + left(h.reloadIn);
+    default: return 'HARPOON';
+  }
 }
 
 export function machineGaugeNumber(value) {

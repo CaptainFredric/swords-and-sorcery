@@ -1,6 +1,7 @@
 import {siegeSkillControlLabel} from './siegeSkillView.mjs';
 import {biByeSkillIcon} from './biByeControlView.mjs';
 import {SIEGE_SKILLS} from '../../shared/sim/siegeSkills.mjs';
+import {INFUSION} from '../../shared/sim/medescisionInfusions.mjs';
 
 const RAM=Object.freeze({
   hellpingHand:['hellpingHand','HELLPING HAND'],
@@ -26,8 +27,48 @@ const DRAG_OON=Object.freeze({
 
 // Desktop's normal cooldown-tile contract, shared by every mounted machine.
 // All displayed timing and phase comes from the authoritative snapshot.
+// (the tile's name, full width under the icon; Spearer of Bad News is SPEARER there, in full on its hint)
+const MEDESCISION_TILE=Object.freeze({
+  dontTakeItOut:"DON'T TAKE IT OUT!",
+  spearerOfBadNews:'SPEARER',
+  infucision:'INFUCISION',
+});
+const MEDESCISION_FULL=Object.freeze({dontTakeItOut:"Don't Take It Out!",spearerOfBadNews:'Spearer of Bad News',infucision:'Infucision'});
+
+// The Medescision's Skills have no cooldown of their own (but an infusion's draw): each is ready, or waits on the
+// harpoon or a resource. `blocked`: not usable now, for a reason the state names.
+export function medescisionSkillTile(machine){
+  if(!machine||machine.mode==='DESTROYED'||!(machine.health>0))return null;
+  const id=machine.skillId in MEDESCISION_TILE?machine.skillId:'dontTakeItOut';
+  const h=machine.harpoon??{},home=h.state==='ready';
+  let state='READY',active=false,remaining=0,total=1;
+  if(id==='dontTakeItOut'){
+    if(h.state==='embedded'&&h.entrenched){state='PRONGS SET';active=true;}
+    else if(h.state!=='embedded')state='HOOK FIRST';
+  }else if(id==='spearerOfBadNews'){
+    if(machine.spearer?.active){state='ACTIVE';active=true;}
+    else if(!home)state='WIND HOME';
+    else if((machine.charge??0)<10)state='NO CHARGE';
+  }else{
+    const loaded=machine.prepared?.properties?.length??0;
+    remaining=Math.max(0,machine.infusionIn??0);total=INFUSION.cooldownSec;
+    if(remaining>0)state='COOLDOWN';
+    else if(loaded>=INFUSION.maxLoads)state='LOADED 3/3';
+    else if(h.state==='launched'||h.state==='embedded')state='WIND HOME';
+    else if((machine.supply??0)<INFUSION.supplyCost)state='NO SUPPLY';
+    else if(loaded)state=`LOADED ${loaded}/3`;
+  }
+  const blocked=!active&&remaining<=0&&state!=='READY'&&!state.startsWith('LOADED ')||state==='LOADED 3/3';
+  return {kind:'medescision',name:MEDESCISION_TILE[id],icon:id,remaining,total,active,state,blocked,
+    hint:MEDESCISION_FULL[id]+' · '+state.toLowerCase()};
+}
+
 export function mountedSiegeSkillTile(local,snapshot,now){
   if(!local?.alive)return null;
+  if(local.operatingMedescisionId){
+    const id=local.operatingMedescisionId;
+    return medescisionSkillTile((snapshot?.medescisions??[]).find(m=>m?.id===id)??(snapshot?.medescision?.id===id?snapshot.medescision:null));
+  }
   const kind=local.operatingRamId?'ram':local.operatingBallistaId?'ballista':
     local.operatingFightFlightId?'flight':local.operatingDragOonId?'dragoon':null;
   if(!kind)return null;

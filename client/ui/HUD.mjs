@@ -467,6 +467,9 @@ export class HUD {
         '<div class="machine-health-main"><div class="machine-health-head"><b data-machine-name></b><output data-machine-hp></output></div>'+
         '<div class="machine-health-track"><div class="machine-health-fill" data-machine-fill></div></div>'+
         '<div class="flight-rotor-mini"><span>ROTOR <output data-flight-rotor-hp>100/100</output></span><div class="flight-rotor-track"><i data-flight-rotor-fill></i></div></div>'+
+        '<div class="machine-reserves" data-machine-reserves>'+
+          [0,1].map(i=>'<div class="machine-reserve" data-reserve="'+i+'"><span><b data-reserve-name></b> <output data-reserve-value></output></span><div class="machine-reserve-track"><i data-reserve-fill></i></div></div>').join('')+
+        '</div>'+
         '</div>'+
         bibyeSchematic+
         flightBrace('right','R')+
@@ -699,6 +702,17 @@ export class HUD {
           el.querySelector('[data-flight-rotor-fill]').style.width=rotor.percent.toFixed(2)+'%';
         }
       }
+      if (gauge.reserves) {
+        gauge.reserves.forEach((meter, i) => {
+          const row = el.querySelector('[data-reserve="' + i + '"]');
+          if (!row) return;
+          row.dataset.name = meter.label.toLowerCase();
+          row.querySelector('[data-reserve-name]').textContent = meter.label;
+          row.querySelector('[data-reserve-value]').textContent = machineGaugeNumber(meter.value) + '/' + machineGaugeNumber(meter.max);
+          row.querySelector('[data-reserve-fill]').style.width = meter.percent.toFixed(2) + '%';
+          row.setAttribute('aria-label', meter.label + ' ' + machineGaugeNumber(meter.value) + ' of ' + machineGaugeNumber(meter.max));
+        });
+      }
       if (gauge.kind === 'ram') {
         const pitch = Math.round(gauge.pitch);
         el.querySelector('[data-ram-pitch]').textContent = (pitch > 0 ? '+' : '') + pitch + '°';
@@ -736,6 +750,8 @@ export class HUD {
       tile.querySelector('b').textContent=bound?bound.replace(/^Key/,'').replace(/^Digit/,''):'U';
       this.#ability(tile,mountedSkill.active?0:mountedSkill.remaining,mountedSkill.total);
       tile.classList.toggle('active',mountedSkill.active);
+      tile.classList.toggle('blocked',Boolean(mountedSkill.blocked));
+      tile.classList.toggle('wide-name',mountedSkill.kind==='medescision');
       tile.querySelector('strong').textContent=mountedSkill.state==='COOLDOWN'
         ?mountedSkill.remaining.toFixed(1)+'s':mountedSkill.state;
       tile.title=mountedSkill.hint;

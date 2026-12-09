@@ -55,3 +55,34 @@ test('Practice tells its story', () => {
   assert.equal(copy.classification, 'EXPERIMENTAL RESCUE PROTOTYPE');
   assert.match(copy.line, /harpoon/);
 });
+
+test('mounted: the shared gauge carries the harpoon, the bed, Supply and Charge; the Skill is a standard tile', async () => {
+  const { machineGaugeView, medescisionHarpoonLabel } = await import('./machineGaugeView.mjs');
+  const { mountedSiegeSkillTile } = await import('./mountedSiegeSkillTile.mjs');
+  const carriage = (over = {}) => ({ id: 'mc1', health: 600, maxHealth: 600, mode: 'MOBILE', supply: 180, supplyMax: 220, charge: 40, chargeMax: 100,
+    launcher: { health: 160, max: 160, downFor: 0 }, harpoon: { state: 'ready', reloadIn: 0 }, spearer: { active: false },
+    skillId: 'dontTakeItOut', prepared: null, infusionIn: 0, patient: null, ...over });
+  const local = { alive: true, operatingMedescisionId: 'mc1' };
+  const gauge = machineGaugeView(local, { medescisions: [carriage({ patient: { healed: 15.4, dry: false, paused: false } })] });
+  assert.equal(gauge.kind, 'medescision');
+  assert.equal(gauge.piston, 'HARPOON · READY');
+  assert.equal(gauge.context, 'BED · +15');
+  assert.deepEqual(gauge.reserves.map((r) => [r.label, r.value, r.max, Math.round(r.percent)]), [['SUPPLY', 180, 220, 82], ['CHARGE', 40, 100, 40]]);
+  assert.equal(machineGaugeView(local, { medescision: carriage() }).context, 'BED EMPTY');
+  assert.equal(machineGaugeView(local, { medescision: carriage({ launcher: { health: 0, max: 160, downFor: 3.24 } }) }).context, 'LAUNCHER OUT · 3.2s');
+  // every harpoon state reads as itself (winding home is not a reload)
+  assert.equal(medescisionHarpoonLabel({ harpoon: { state: 'retracting' } }), 'HARPOON · WINDING HOME');
+  assert.equal(medescisionHarpoonLabel({ harpoon: { state: 'reloading', reloadKind: 'severed', reloadIn: 2.04 } }), 'ROPE CUT · 2.0s');
+  assert.equal(medescisionHarpoonLabel({ harpoon: { state: 'embedded', entrenched: true } }), 'HARPOON · PRONGS SET');
+  // the Skill tile: ready, waiting on the harpoon, active; Infucision's draw is a cooldown
+  const tile = (over) => mountedSiegeSkillTile(local, { medescision: carriage(over) }, 0);
+  assert.deepEqual([tile({}).state, tile({}).blocked], ['HOOK FIRST', true]);
+  assert.deepEqual([tile({ harpoon: { state: 'embedded' } }).state, tile({ harpoon: { state: 'embedded' } }).blocked], ['READY', false]);
+  assert.equal(tile({ harpoon: { state: 'embedded', entrenched: true } }).active, true);
+  assert.equal(tile({ skillId: 'spearerOfBadNews', charge: 5 }).state, 'NO CHARGE');
+  assert.equal(tile({ skillId: 'spearerOfBadNews', spearer: { active: true } }).state, 'ACTIVE');
+  const drawing = tile({ skillId: 'infucision', infusionIn: 4, prepared: { properties: ['fire'] } });
+  assert.deepEqual([drawing.state, drawing.remaining, drawing.total, drawing.icon], ['COOLDOWN', 4, 6, 'infucision']);
+  assert.equal(tile({ skillId: 'spearerOfBadNews' }).name, 'SPEARER');
+  assert.equal(tile({ skillId: 'infucision', prepared: { properties: ['fire', 'frost'] } }).state, 'LOADED 2/3');
+});
