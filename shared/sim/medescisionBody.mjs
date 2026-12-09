@@ -13,8 +13,10 @@ export const BODY = Object.freeze({
   gravity: 18, mass: 5, yawInertia: 16, // (mass units: a Spellblade is 1; inertia about the vertical, mass·m²)
   // (a sprinting Spellblade makes 11 m/s: the carriage outruns one, and gets there in under two seconds)
   maxSpeed: 14, reverseSpeed: 5.5, accel: 10, brake: 16, rolling: 1.2, // m/s, m/s² (rolling: coasting deceleration)
-  // the tyres: a friction circle. Below staticGrip (m/s²) they hold; past it they slide at kineticGrip and scrub speed
-  staticGrip: 15, kineticGrip: 9, scrub: 1.4, regrip: 0.75, // (regrip: a slide holds until demand drops to this share)
+  // the tyres: a friction circle. Below staticGrip (m/s²) they hold; past it they slide at kineticGrip and scrub speed.
+  // They bite hard (the user's call, December 2026: it should carve a corner and take hold of the ground, and slide when
+  // the handbrake asks it to, not at every turn of the wheel)
+  staticGrip: 22, kineticGrip: 14, scrub: 1.4, regrip: 0.75, // (regrip: a slide holds until demand drops to this share)
   slideThrottle: 0.35, // (how much of a sliding tyre's sideways grip full throttle claims for driving)
   // (the most mobile of the machines: a tight lock, quick hands, and a nose the tyres swing round smartly, though never
   // as fast as a Spellblade turns on foot)
@@ -32,9 +34,13 @@ export const BODY = Object.freeze({
   // what hitting things costs the carriage (a fragile hull): walls and hard landings above these speeds
   crashSpeed: 7, crashDamagePerMs: 9, landSpeed: 11, landDamagePerMs: 7,
   maxSubstep: 0.3, // m: the most it moves in one sub-step (no tunnelling at slingshot speeds)
-  // running into Spellblades: what the impact must be, what it does, and what it costs the carriage
-  ram: Object.freeze({ minSpeed: 4, damagePerMs: 3.2, damageCap: 28, staggerSpeed: 7, staggerPerMs: 4.5,
-    restitution: 0.2, maxKick: 14, lift: 2.2, fresh: 2, guardPressurePerMs: 1 / 6 }),
+  // running into Spellblades: what the impact must be, what it does, and what it costs the carriage. The shove is the
+  // momentum exchange itself (a Spellblade is a fifth of its mass, so it leaves at about the closing speed); the front
+  // of the carriage takes them off their feet by as much again as it is going faster (lift per m/s of closing speed),
+  // so a faster hit carries them further through the air, where nothing slows them as their feet would. Balance goes
+  // by the closing speed too: a square hit at full speed on a steady knight breaks it (STAGGER's meter fills)
+  ram: Object.freeze({ minSpeed: 4, damagePerMs: 3.2, damageCap: 28, staggerPerMs: 11,
+    restitution: 0.2, liftPerMs: 0.5, maxLift: 7, fresh: 2, guardPressurePerMs: 1 / 6 }),
 });
 
 const forwardOf = (h) => ({ x: -Math.sin(h), z: -Math.cos(h) });
@@ -276,7 +282,7 @@ export function bodyContacts(room, m, nowSec, geom, deps) {
     // momentum exchange: a Spellblade is 1, the carriage 5
     const j = (1 + R.restitution) * closing / (1 + 1 / BODY.mass);
     const fresh = (!last || nowSec - last.at > 0.2 || closing > last.closing + R.fresh) && closing >= R.minSpeed;
-    let kick = Math.min(R.maxKick, j), resist = j, amount = fresh ? Math.min(R.damageCap, Math.round((closing - R.minSpeed) * R.damagePerMs)) : 0;
+    let kick = j, resist = j, amount = fresh ? Math.min(R.damageCap, Math.round((closing - R.minSpeed) * R.damagePerMs)) : 0;
     let outcome = fresh ? 'hit' : 'push';
     const ally = deps.allies?.(p.id);
     if (ally) { amount = 0; outcome = 'push'; }
@@ -294,13 +300,19 @@ export function bodyContacts(room, m, nowSec, geom, deps) {
         else { amount = Math.round(amount * 0.6); outcome = 'guardBroken'; p.guardStamina = 0; deps.breakGuard?.(p, 1.0, nowSec); }
       }
     }
-    // the shove: they fly, it slows (along the normal)
-    p.impulse = { x: (p.impulse?.x ?? 0) + nx * kick, z: (p.impulse?.z ?? 0) + nz * kick };
-    if (fresh && outcome !== 'parried') { p.velocity = { ...(p.velocity ?? { x: 0, y: 0, z: 0 }), y: Math.max(p.velocity?.y ?? 0, R.lift * Math.min(1, closing / 10)) }; p.grounded = false; }
+    // the shove: they fly, it slows (along the normal). A fresh hit lifts them off their feet by how fast it was (a
+    // guard braced into it, or a Dash slipping it, lifts them less: the kick is already smaller)
+    const lift = fresh && !ally && outcome !== 'parried' ? Math.min(R.maxLift, R.liftPerMs * closing * Math.min(1, kick / Math.max(1e-6, j))) : 0;
+    const push = { x: nx * kick, y: lift > (p.velocity?.y ?? 0) ? lift - Math.max(0, p.velocity?.y ?? 0) : 0, z: nz * kick };
     bodyImpulse(m, { x: -nx * resist, y: 0, z: -nz * resist }, at);
-    if (amount > 0) deps.applyDamage?.(room, m.operatorId, p.id, amount, 'medescision-collision', nowSec, null, {});
-    if (fresh && outcome === 'hit' && closing > R.staggerSpeed) deps.staggerBy?.(room, p, (closing - R.staggerSpeed) * R.staggerPerMs, nowSec, m.operatorId);
-    if (fresh && !ally) room.events?.push?.({ type: 'medescision', kind: 'collision', machineId: m.id, targetId: p.id, outcome, speed: Math.round(closing * 10) / 10, damage: amount, at: nowSec });
+    // (a wound carries the shove with it, so the one struck feels it in their own steps at once; a shove alone is
+    // applied here, and said in the event for them)
+    if (amount > 0) deps.applyDamage?.(room, m.operatorId, p.id, amount, 'medescision-collision', nowSec, push, {});
+    else { p.impulse = { x: (p.impulse?.x ?? 0) + push.x, z: (p.impulse?.z ?? 0) + push.z }; if (push.y > 0) { p.velocity = { ...(p.velocity ?? { x: 0, y: 0, z: 0 }), y: (p.velocity?.y ?? 0) + push.y }; p.grounded = false; } }
+    const broke = fresh && outcome === 'hit' && closing > R.minSpeed ? Boolean(deps.staggerBy?.(room, p, (closing - R.minSpeed) * R.staggerPerMs, nowSec, m.operatorId)) : false;
+    if (fresh && !ally) room.events?.push?.({ type: 'medescision', kind: 'collision', machineId: m.id, targetId: p.id, outcome, speed: Math.round(closing * 10) / 10, damage: amount,
+      push: { x: Math.round(push.x * 100) / 100, y: Math.round(push.y * 100) / 100, z: Math.round(push.z * 100) / 100 }, broke,
+      point: { x: Math.round(at.x * 100) / 100, y: Math.round((p.position.y + 1) * 100) / 100, z: Math.round(at.z * 100) / 100 }, direction: { x: Math.round(nx * 1000) / 1000, z: Math.round(nz * 1000) / 1000 }, at: nowSec });
   }
   for (const id of Object.keys(m.contacts)) if (!seen.has(id) && nowSec - m.contacts[id].at > 0.2) delete m.contacts[id];
 }

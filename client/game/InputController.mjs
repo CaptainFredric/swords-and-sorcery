@@ -12,7 +12,7 @@ const PRESS = {
   gauntlet: (input) => input.gauntlet(),
   interact: (input) => input.interact(),
   deploy: (input) => input.deploy(),
-  siegeSkill: (input) => input.siegeSkill(),
+  siegeSkill: (input) => input.skillKeyDown('key'),
   siegeSweep: (input) => input.siegeSweep(),
   siegeWeapon: (input) => input.siegeWeapon(),
   ballistaFocus: (input) => input.siegeWeapon(),
@@ -22,11 +22,13 @@ const PRESS = {
 const RELEASE = {
   attack: (input) => input.setAttack(false),
   guard: (input) => input.setGuard(false),
-  siegeSkill: (input) => input.siegeSkillRelease?.(),
+  siegeSkill: (input) => input.skillKeyUp(),
   scoreboard: (input) => { input.scoreboardHeld = false; },
   technique: (input) => input.technique(false,'binding'),
 };
 const HELD = new Set(['forward', 'back', 'left', 'right', 'jump', 'sprint']);
+// how long DRAG-OON's Skill key is held, unswapped, before its held Skill starts (a swap inside it uses nothing)
+export const SKILL_HOLD_MS = 250;
 /** Fight-and-Flight's Ultimate on the keyboard: Attack's keyboard keys (F by default; never a mouse button). */
 export const flightUltimateKeys = (bindings) => (bindings?.attack ?? []).filter((code) => !/^Mouse/.test(code));
 const flightUltimateKey = (bindings, code) => flightUltimateKeys(bindings).includes(code);
@@ -66,6 +68,9 @@ export class InputController {
     this.pointerLocked = false;
     this.mouseLookBlocked = false;
     this.mountedBallista = false;
+    this.mountedMedescision = false;
+    this.skillHold = null; // the Skill key held: { swapped, sent, timer } (a tap uses the Skill; left/right swap it)
+    this.skillSwapKeys = new Set(); // the left/right keys that swapped a Skill: they steer nothing until let go
     this._mountedFlight = false;
     this.flightFireSources = new Set();
     this.flightDashSources = new Set();
@@ -174,6 +179,7 @@ export class InputController {
       else this.socket?.send?.({ type: 'dragOonLeap', down: true });
       return;
     }
+    if ((action === 'left' || action === 'right') && this.skillHold && this.swapSkill(action === 'left' ? -1 : 1)) { this.skillSwapKeys.add(code); return; }
     if (HELD.has(action)) return;
     if(this.mountedFlight&&action==='interact'){this.flightEject(true);return;}
     if(this.mountedFlight&&action==='siegeWeapon'){this.flightFire(true,'key');return;}
@@ -344,6 +350,7 @@ export class InputController {
 
     this.#listen(document, 'keyup', (event) => {
       this.blockedKeys.delete(event.code);
+      this.skillSwapKeys.delete(event.code);
       if (this.preparedConsumedKeys.delete(event.code)) { event.preventDefault(); return; }
       if (!this.keys.delete(event.code)) return;
       this.#release(event.code);
@@ -550,6 +557,9 @@ export class InputController {
     this.guardSources.clear();
     if(this.techniqueSources.size){this.techniqueSources.clear();this.socket?.technique?.(false);}
     this.preparedConsumedKeys.clear();
+    // (a Skill key held as focus goes is let go unused: a tap is a deliberate release)
+    if (this.skillHold) this.skillKeyUp(true);
+    this.skillSwapKeys.clear();
     if (this.allowAction) {
       for (const code of this.keys) if (GATED_ACTIONS.has(this.actionOf.get(code))) this.blockedKeys.add(code);
     } else this.blockedKeys.clear();
@@ -714,6 +724,36 @@ export class InputController {
     if(!this.enabled||!this.mountedBallista||this.allowAction?.('attack')===false)return;
     this.socket?.send?.({type:'bibyeSharpTurn'});
   }
+  /** Seated at any siege machine's controls (its Skill key is the machine's). */
+  get siegeSeated() { return Boolean(this.mountedBallista || this.mountedRam || this.mountedFlight || this.mountedDragOon || this.mountedMedescision); }
+  // The Skill key (or button): a tap uses the machine's Skill; held, left or right steps to its next Skill instead
+  // (and nothing is used). An instant Skill goes on the release; DRAG-OON's are held, so theirs starts after a short
+  // hold with no swap (or on a quick release, as a tap).
+  skillKeyDown() {
+    if (!this.enabled) return;
+    if (!this.siegeSeated) { this.siegeSkill(); return; }
+    if (this.skillHold?.timer) this.clearTimer(this.skillHold.timer);
+    const hold = { swapped: false, sent: false, timer: null };
+    if (this.mountedDragOon) hold.timer = this.setTimer(() => { hold.timer = null; if (this.skillHold === hold && !hold.swapped) { hold.sent = true; this.siegeSkill(); } }, SKILL_HOLD_MS);
+    this.skillHold = hold;
+  }
+  skillKeyUp(cancelled = false) {
+    const hold = this.skillHold; this.skillHold = null;
+    if (!hold) { this.siegeSkillRelease(); return; }
+    if (hold.timer) this.clearTimer(hold.timer);
+    if (hold.swapped || cancelled) { if (hold.sent) this.siegeSkillRelease(); return; }
+    if (!hold.sent) this.siegeSkill();
+    if (this.mountedDragOon && !hold.sent) this.setTimer(() => this.siegeSkillRelease(), 90);
+    else if (hold.sent) this.siegeSkillRelease();
+  }
+  /** Step the operated machine's Skill (−1 previous, +1 next). False when not at a machine's controls. */
+  swapSkill(dir) {
+    if (!this.enabled || !this.siegeSeated) return false;
+    if (this.skillHold) this.skillHold.swapped = true;
+    this.socket?.send?.({ type: 'siegeSkillSwap', dir: dir < 0 ? -1 : 1 });
+    this.onAction?.('siegeSkillSwap', dir < 0 ? -1 : 1);
+    return true;
+  }
   siegeSkill() {
     if(this.enabled&&this.allowAction?.('siegeSkill')!==false)
       this.socket?.send?.({type:'siegeSkill',
@@ -787,7 +827,7 @@ export class InputController {
     if (!moveAllowed) {
       for (const code of this.keys) if (MOVE_ACTIONS.has(this.actionOf.get(code))) this.blockedKeys.add(code);
     }
-    const moving = action => (this.bindings[action] ?? []).some(code => this.keys.has(code) && !this.blockedKeys.has(code));
+    const moving = action => (this.bindings[action] ?? []).some(code => this.keys.has(code) && !this.blockedKeys.has(code) && !this.skillSwapKeys.has(code));
     // E/C tilt the front; hold Space with E/C to lift the upper saddle.
     // Mounted Space is NOT a jump; it is only the hydraulic modifier.
     // Right mouse remains free for Finger Flick and never consumes Guard.

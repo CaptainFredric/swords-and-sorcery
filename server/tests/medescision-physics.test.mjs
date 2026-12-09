@@ -57,15 +57,21 @@ test('drives to its top speed and no further; on the ground it steers, and the f
   assert.ok(m.heading < h0 - 0.5, 'turns right');
 });
 
-test('drifting: braking hard into a turn at speed breaks the tyres loose; the nose comes round faster than the travel, and speed is lost', () => {
+test('drifting: the handbrake into a turn at speed breaks the tyres loose; the nose comes round faster than the travel, and speed is lost', () => {
   const env = lab(); const { m, run } = env;
   run(3, { forward: 1 });
   const v0 = speedOf(m);
   let slid = 0, widest = 0;
-  run(0.9, { forward: -1, right: 1 }, () => { if (m.sliding) slid++; widest = Math.max(widest, angle(m.heading, dirOf(m))); });
+  run(0.9, { forward: 1, right: 1, jump: true }, () => { if (m.sliding) slid++; widest = Math.max(widest, angle(m.heading, dirOf(m))); });
   assert.ok(slid > 5, 'the tyres slid for ' + slid + ' ticks');
   assert.ok(widest > 0.25, 'the carriage pointed away from its travel: ' + widest.toFixed(2) + ' rad');
-  assert.ok(speedOf(m) < v0 * 0.8, 'and gave up speed: ' + v0.toFixed(1) + ' → ' + speedOf(m).toFixed(1));
+  assert.ok(speedOf(m) < v0 * 0.92, 'and gave up speed: ' + v0.toFixed(1) + ' → ' + speedOf(m).toFixed(1));
+  // without the handbrake the tyres bite: braking into the same turn, it carves round on its tyres, well inside what
+  // the drift pointed away from its travel (the user's call: it grips the ground, and slides when asked to)
+  const env3 = lab(); env3.run(3, { forward: 1 });
+  // (while it is still going forward: braked to a stop, the brake becomes reverse)
+  let carved = 0; env3.run(0.9, { forward: -1, right: 1 }, () => { if (env3.m.speed > 3) carved = Math.max(carved, angle(env3.m.heading, dirOf(env3.m))); });
+  assert.ok(carved < widest * 0.6, 'braked, not handbraked: ' + carved.toFixed(2) + ' rad off its travel, against ' + widest.toFixed(2));
   // a gentle turn at the same speed holds its line
   const env2 = lab();
   env2.run(3, { forward: 1 });
@@ -140,7 +146,8 @@ test('the rope only pulls: slack pulls nothing, and moving toward the anchor mee
   const v = speedOf(m);
   run(0.2, { forward: -1 });
   assert.equal(m.harpoon.rope.tension, 0);
-  assert.ok(Math.abs(speedOf(m) - v) < 3);
+  // (no more than the brakes take off in that time: the rope adds nothing)
+  assert.ok(Math.abs(speedOf(m) - v) <= BODY.brake * 0.2 + 0.1, 'speed ' + v.toFixed(2) + ' → ' + speedOf(m).toFixed(2));
 });
 
 test('a solid in the rope\'s way bends it round where it meets it; the pull comes along the bent rope', () => {

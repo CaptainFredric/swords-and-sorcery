@@ -959,3 +959,42 @@ test('Q is Guard on Fight-and-Flight and casts nothing; off the flier it is the 
   assert.equal(calls.some(c => c[0] === 'guard'), false);
   assert.equal(calls.some(c => /cast/i.test(c[0])), true);
 });
+
+test('seated, a tap of Skill uses it on the release; held, left or right swaps it instead and steers nothing', () => {
+  const { input, down, up } = setup();
+  const sent = []; input.socket.send = (m) => sent.push(m);
+  input.mountedMedescision = true;
+  down('KeyU'); assert.deepEqual(sent, [], 'nothing on the press: it might become a swap');
+  up('KeyU'); assert.deepEqual(sent.map((m) => m.type), ['siegeSkill'], 'a tap uses the Skill');
+  sent.length = 0;
+  down('KeyU'); down('ArrowRight');
+  assert.deepEqual(sent, [{ type: 'siegeSkillSwap', dir: 1 }]);
+  assert.equal(input.movement().right, 0, 'the arrow swapped; it does not steer');
+  down('KeyA'); assert.deepEqual(sent.at(-1), { type: 'siegeSkillSwap', dir: -1 }, 'A (left) swaps back');
+  up('KeyU'); assert.equal(sent.filter((m) => m.type === 'siegeSkill').length, 0, 'a swap uses nothing');
+  assert.equal(input.movement().right, 0, 'still held, the swap key steers nothing until let go');
+  up('ArrowRight'); up('KeyA'); down('ArrowRight');
+  assert.equal(input.movement().right, 1, 'pressed afresh, it steers');
+});
+
+test('DRAG-OON\'s held Skill starts after a short unswapped hold; a quick tap starts and lets go', () => {
+  const { input, down, up, reveal } = setup();
+  const sent = []; input.socket.send = (m) => sent.push(m);
+  input.mountedDragOon = true;
+  down('KeyU'); assert.deepEqual(sent, []);
+  reveal(); assert.deepEqual(sent, [{ type: 'siegeSkill', down: true }], 'held: it starts');
+  up('KeyU'); assert.deepEqual(sent.at(-1), { type: 'siegeSkill', down: false });
+  sent.length = 0;
+  down('KeyU'); down('ArrowLeft'); reveal();
+  assert.deepEqual(sent, [{ type: 'siegeSkillSwap', dir: -1 }], 'swapped inside the hold: nothing starts');
+  up('KeyU'); assert.deepEqual(sent, [{ type: 'siegeSkillSwap', dir: -1 }]);
+});
+
+test('on foot the Skill key is unchanged, and left and right never swap anything', () => {
+  const { input, down, up } = setup();
+  const sent = []; input.socket.send = (m) => sent.push(m);
+  down('KeyU'); assert.deepEqual(sent.map((m) => m.type), ['siegeSkill']);
+  down('ArrowRight'); up('KeyU');
+  assert.ok(!sent.some((m) => m.type === 'siegeSkillSwap'));
+  assert.equal(input.movement().right, 1);
+});

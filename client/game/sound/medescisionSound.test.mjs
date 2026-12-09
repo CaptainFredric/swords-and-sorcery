@@ -34,7 +34,7 @@ test('events play once at the carriage; the winch ratchets while hauling, the ty
   snd.update([base], opts);
   snd.event(ev('harpoonEmbedded', { targetKind: 'world', surface: 'ground' }), [base], 5);
   snd.event(ev('harpoonEmbedded', { targetKind: 'world', surface: 'ground' }), [base], 5);
-  assert.deepEqual(engine.played, ['stickGround'], 'once');
+  assert.deepEqual(engine.played, ['stickGround', 'whip'], 'once (and ten metres of rope snapping taut behind it)');
   snd.update([{ ...base, harpoon: { ...base.harpoon, length: 9.6 } }], opts);
   assert.ok(snd.loops.has('m1:winch'), 'hauling: the ratchet');
   snd.update([{ ...base, sliding: true, velocity: { x: 6, y: 0, z: -8 }, harpoon: { ...base.harpoon, length: 9.6 } }], opts);
@@ -137,4 +137,55 @@ test('Spearer of Bad News: a shik for every thrust the room made, with a layer f
   engine.played.length = 0;
   snd.event(ev('infucisionDelivered', { loads: ['fire', 'spark', 'fire'], point: { x: 0, y: 1, z: -9 } }), [at(seq)], 5);
   assert.deepEqual(engine.played, ['injectBase', 'injectFire', 'injectSpark']);
+});
+
+test('the drift: the tyres sound as hard as the carriage slides sideways, swelling and fading with it rather than starting and stopping', async () => {
+  const { medescisionSkidLevel, medescisionSkidSamples } = await import('./MedescisionSound.mjs');
+  assert.equal(medescisionSkidLevel(0.8), 0, 'rolling straight: nothing');
+  assert.ok(medescisionSkidLevel(4) > 0 && medescisionSkidLevel(4) < medescisionSkidLevel(8));
+  const engine = fakeEngine(), snd = new MedescisionSound(engine);
+  const at = (vx, now) => ({ id: 'm1', x: 0, y: 0, z: 0, heading: 0, speed: 8, grounded: true, velocity: { x: vx, y: 0, z: -8 }, mode: 'ACTIVE', harpoon: { state: 'ready' } });
+  const opts = (now) => ({ active: true, listener: { x: 0, y: 0, z: 2 }, yaw: 0, now });
+  let t = 0; for (let i = 0; i < 30; i++) snd.update([at(7, t += 1 / 60)], opts(t));
+  const loop = snd.loops.get('m1:skid'), loud = loop.o.gain;
+  assert.ok(loud > 0.2, 'a hard slide: ' + loud.toFixed(2));
+  snd.update([at(0, t += 1 / 60)], opts(t));
+  assert.equal(snd.loops.get('m1:skid'), loop, 'the slide ending eases the same loop down (no restart)');
+  assert.ok(loop.o.gain < loud && loop.o.gain > 0.1, 'fading, not cut');
+  for (let i = 0; i < 90; i++) snd.update([at(0, t += 1 / 60)], opts(t));
+  assert.ok(!snd.loops.has('m1:skid'), 'and gone once it has faded');
+  // the sample itself: low (most of its energy under a kilohertz: a scrape, not sandpaper) and seamless at the join
+  let seed = 3; const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const x = medescisionSkidSamples(22050, 2, rand);
+  let diff = 0, sum = 0; for (let i = 1; i < x.length; i++) { diff += (x[i] - x[i - 1]) ** 2; sum += x[i] ** 2; }
+  assert.ok(diff / sum < 0.15, 'mostly low frequencies (' + (diff / sum).toFixed(3) + ')');
+  const rms = Math.sqrt(sum / x.length);
+  assert.ok(Math.abs(x[0] - x.at(-1)) < rms * 1.5, 'no step at the loop point');
+});
+
+test('the harpoon fired is a cannon\'s boom; its rope runs out behind it, louder and higher the further it goes, and runs home', () => {
+  const low = (k) => Math.min(...medescisionRecipe(k).layers.filter(l => l.type === 'tone').map(l => l.freq));
+  assert.ok(low('twip') < 80 && low('twipLoaded') <= low('twip'), 'a deep boom under the launch');
+  const engine = fakeEngine(), snd = new MedescisionSound(engine);
+  const flying = (len) => ({ id: 'm1', x: 0, y: 0, z: 0, heading: 0, speed: 0, grounded: true, velocity: { x: 0, y: 0, z: 0 }, mode: 'ACTIVE', harpoon: { state: 'launched', length: len, position: { x: 0, y: 1, z: -len } } });
+  const opts = { active: true, listener: { x: 0, y: 0, z: 2 }, yaw: 0, now: 1 };
+  snd.update([flying(3)], opts);
+  const zip = snd.loops.get('m1:zip'), near = { ...zip.o };
+  snd.update([flying(18)], opts);
+  assert.ok(zip.o.gain > near.gain && zip.o.rate > near.rate, 'further out: louder and higher');
+  snd.update([{ ...flying(10), harpoon: { state: 'retracting', length: 10, position: { x: 0, y: 1, z: -10 } } }], opts);
+  assert.ok(snd.loops.has('m1:zip'), 'reeling home');
+  snd.update([{ ...flying(0), harpoon: { state: 'embedded', length: 10 } }], opts);
+  assert.ok(!snd.loops.has('m1:zip'), 'held: the rope is still');
+});
+
+test('a ram is heard by how hard it was; a shove is not', () => {
+  assert.equal(medescisionEventSound(ev('collision', { outcome: 'hit', speed: 12 })), 'ramHit');
+  assert.equal(medescisionEventSound(ev('collision', { outcome: 'push', speed: 2 })), null);
+  const engine = fakeEngine(), gains = []; engine.play = (r, o) => { gains.push(o.gain); };
+  const snd = new MedescisionSound(engine), c = { id: 'm1', x: 0, y: 0, z: 0, mode: 'ACTIVE', harpoon: { state: 'ready' } };
+  snd.update([c], { active: true, listener: { x: 0, y: 0, z: 1 }, yaw: 0, now: 5 });
+  snd.event(ev('collision', { outcome: 'hit', speed: 5, targetId: 'a', point: { x: 0, y: 1, z: -2 } }), [c], 5);
+  snd.event(ev('collision', { outcome: 'hit', speed: 14, targetId: 'b', point: { x: 0, y: 1, z: -2 } }), [c], 5);
+  assert.ok(gains[1] > gains[0] * 1.5);
 });

@@ -690,6 +690,8 @@ function ensureRuntime() {
     if (new URLSearchParams(location.search).has('debug')) globalThis.__ssRuntime = runtime;
     runtime.configure({ view: viewOptions(settings), input: inputOptions(settings) });
     runtime.getTutorialSession = () => tutorialSession;
+    // a Skill swapped from a machine's seat is the loadout's choice from then on (the Armory shows it, the next match has it)
+    runtime.onSiegeSkillChosen = ({ slot, skill }) => keepSiegeSkill(slot, skill);
     if (tutorialSession) {
       runtime.input.allowAction = (action, notify = true) => {
         if (tutorialSession?.director.state === 'running' && runtime?.weapon) {
@@ -2310,6 +2312,11 @@ function applySettings() {
   screenTurn?.configure(turnOptions(settings));
   renderSoundToggles();
 }
+// a Skill chosen outside the Armory (the round's machine picker, or swapped from the seat) is the loadout's choice
+const SIEGE_SKILL_SETTING = Object.freeze({ biBye: 'loadout.bibyeSkill', soFist: 'loadout.soFistSkill', fightFlight: 'loadout.fightFlightSkill', dragOon: 'loadout.dragOonSkill', medescision: 'loadout.medescisionSkill' });
+function keepSiegeSkill(slot, skill) { const key = SIEGE_SKILL_SETTING[slot]; if (key && settings.get(key) !== skill) settings.set(key, skill); }
+hud.siegeSkillSelections = () => siegeSelections();
+hud.onSiegeSkillPicked = (slot, skill) => keepSiegeSkill(slot, skill);
 const siegeSelections=()=>({biBye:settings.get('loadout.bibyeSkill'),soFist:settings.get('loadout.soFistSkill'),fightFlight:settings.get('loadout.fightFlightSkill'),dragOon:settings.get('loadout.dragOonSkill'),medescision:settings.get('loadout.medescisionSkill'),medescisionInfusions:settings.get('loadout.medescisionInfusions')});
 const transmitLoadout=()=>socket.loadout(settings.get('loadout.spell'),settings.get('loadout.ultimate'),
   settings.get('loadout.preparedSpells'),siegeSelections(),settings.get('loadout.technique'));

@@ -36,8 +36,9 @@ export const MEDESCISION = Object.freeze({
   vault: Object.freeze({ maxRise: 3.4, reach: 4, clear: 1.3, over: 6, cooldown: 0.8 }),
   maxHealth: 600, mountReach: 6, boardReach: 2.8, pelvis: 1.0568, mass: BODY.mass,
   maxSpeed: BODY.maxSpeed, axleOffset: 1.2, chassisRadius: BODY.chassisRadius,
-  // the launcher: ±140° of turntable, and up to 72° so it can grapple well above itself
-  aimYawLimit: 2.45, aimPitchMin: -0.35, aimPitchMax: 1.25, aimRate: 5.5,
+  // the launcher: ±140° of turntable, and up to 72° so it can grapple well above itself; it turns quickly enough to sit
+  // on the crosshair (a quarter turn in about a tenth of a second)
+  aimYawLimit: 2.45, aimPitchMin: -0.35, aimPitchMax: 1.25, aimRate: 15,
   // the harpoon: its flight, with and without its rope, and the winch's pull by what it holds
   range: 22, looseRange: 30, launchSpeed: 46, looseSpeed: 55, retractSpeed: 45, drop: 4, hitRadius: 0.5, minLength: 2.2,
   harpoonDamage: 14,
@@ -60,6 +61,10 @@ export const MEDESCISION = Object.freeze({
     // the spread already thins the hits with distance, so the strong part of the stroke sits where hits are fewest.
     thrust: Object.freeze({ rate: 12, reach: 6, radius: 0.1, body: 0.32, yawSpread: 0.45, pitchSpread: 0.28,
       damage: Object.freeze({ min: 1.5, max: 3.5, from: 0.5, full: 2.8, hold: 4.8, tip: 3.0 }),
+      // each thrust that lands drives them back along it (m/s, at a full-damage thrust: a barrage holds them off
+      // without pinning them) and shakes their balance (STAGGER: a few seconds of it unbroken breaks it); hardened
+      // plate turns some of both
+      shove: 0.5, stagger: 3, steelTurns: 0.5,
       propel: 0.45, forwardCone: 0.35, propelOver: 2, incidental: 0.35, incidentalCost: 4 }),
     guard: Object.freeze({ pad: 1.0, blockShare: 0.3, parryRadius: 1.0 }),
     posture: Object.freeze({ prepSec: 0.25, powerCap: 0.6, range: 10, cone: 1.2, harpoonSpeed: 60,
@@ -353,12 +358,23 @@ export function holdMedescisionRider(room, player, input, nowSec) {
   return false;
 }
 /** The launcher's yaw and pitch (world) to put the harpoon on a point: from its pivot, allowing for the head's drop
- *  over the flight. Null when the point is too close to the launcher to steer by (it would swing wildly). */
+ *  over the flight and for the carriage's own motion, which the harpoon carries with it (fired broadside at full
+ *  speed it would otherwise land metres behind the crosshair). Null when the point is too close to the launcher to
+ *  steer by (it would swing wildly). */
 export function medescisionAimAt(m, point) {
-  const o = medescisionPoint(m, geomOf(m).pivot), dx = point.x - o.x, dz = point.z - o.z, d = Math.hypot(dx, dz);
+  const o = medescisionPoint(m, geomOf(m).pivot), d = Math.hypot(point.x - o.x, point.z - o.z);
   if (!(d > 3)) return null;
-  const t = d / MEDESCISION.launchSpeed, drop = 0.5 * MEDESCISION.drop * t * t;
-  return { yaw: Math.atan2(-dx, -dz), pitch: Math.atan2(point.y - o.y + drop, d) };
+  const loose = Boolean(m.prepared && m.prepared.tethered === false);
+  const s = loose ? MEDESCISION.looseSpeed : MEDESCISION.launchSpeed, g = MEDESCISION.drop, v = m.velocity ?? { x: 0, y: 0, z: 0 };
+  const reach = geomOf(m).muzzleReach;
+  // the launch direction whose flight, plus what the carriage lends it, passes through the point: a few rounds of
+  // "how long it flies, so where it must be aimed, so how long it flies"
+  let t = Math.max(0, Math.hypot(point.x - o.x, point.y - o.y, point.z - o.z) - reach) / s, need = null;
+  for (let i = 0; i < 5; i++) {
+    need = { x: point.x - o.x - v.x * t, y: point.y - o.y - v.y * t + 0.5 * g * t * t, z: point.z - o.z - v.z * t };
+    t = Math.max(0, len3(need) - reach) / s;
+  }
+  return { yaw: Math.atan2(-need.x, -need.z), pitch: Math.atan2(need.y, Math.hypot(need.x, need.z)) };
 }
 function seatOperator(m, player) {
   const seat = medescisionPoint(m, geomOf(m).seat);
@@ -982,7 +998,13 @@ function thrust(room, m, nowSec, deps) {
   else if (wall) { on = 'world'; surface = surfaceOf(wall.material); }
   sp.thrusts += 1; sp.tip = tip; sp.flash = { kind: 'thrust', at: nowSec, point: tip, on: on === 'world' ? null : on };
   const amount = spearerThrustDamage(tipAt);
-  if (met?.kind === 'player') { sp.hits += 1; deps.applyDamage?.(room, m.operatorId, met.id, amount, 'medescision-thrust', nowSec, null, {}); }
+  if (met?.kind === 'player') {
+    sp.hits += 1;
+    const victim = room.players.get(met.id), k = (amount / T.damage.max) * (surface === 'steel' ? T.steelTurns : 1);
+    const flat = Math.hypot(dir.x, dir.z) || 1, shove = { x: dir.x / flat * T.shove * k, y: 0, z: dir.z / flat * T.shove * k };
+    deps.applyDamage?.(room, m.operatorId, met.id, amount, 'medescision-thrust', nowSec, shove, {});
+    if (victim?.alive) deps.staggerBy?.(room, victim, T.stagger * k, nowSec, m.operatorId);
+  }
   if (met?.kind === 'machine') { sp.hits += 1; deps.damageFleetMachine?.(room, met.hit.targetMachine, amount, m.operatorId, 'medescision-thrust', nowSec, { componentId: met.hit.componentId, point: met.hit.point }); }
   // a projectile that meets the thrust is struck down (not hunted: that is the posture)
   const p = incidentalProjectile(room, m, from, tip, T.incidental);
@@ -1304,7 +1326,9 @@ function vaultLedge(room, m, nowSec, world) {
   if (d > V.reach + 2.5 || d < 1e-3 || (c.nx * dx + c.nz * dz) / d > -0.5) return; // the wall stands between it and the hook
   // the top of what the hook is in, just beyond the face
   const lip = surfaceHeightAt(h.position.x - c.nx * 0.8, h.position.z - c.nz * 0.8, h.position.y + 0.8, world);
-  const rise = (lip ?? -Infinity) - m.y;
+  // (measured from the ground under it: a carriage the winch has lifted up the face is still at the foot of the wall)
+  const base = m.grounded ? m.y : Math.min(m.y, surfaceHeightAt(m.x, m.z, m.y + 0.1, world) ?? m.y);
+  const rise = (lip ?? -Infinity) - base;
   if (!(rise > 0.5 && rise <= V.maxRise)) return;
   m.velocity.y = Math.sqrt(2 * BODY.gravity * (rise + V.clear));
   m.velocity.x = 0; m.velocity.z = 0;

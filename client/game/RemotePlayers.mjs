@@ -496,7 +496,8 @@ export class RemotePlayers {
     const victim = players.find((p) => p.id === targetId)?.position ?? shell.root.position;
     const source = players.find((p) => p.id === event[spec.from])?.position ?? null;
     const push = source ? { x: victim.x - source.x, z: victim.z - source.z } : null;
-    const strength = event.type === 'damage' ? Math.min(1.2, 0.6 + (event.amount ?? 0) / 60) : 1;
+    // (a Spearer thrust is light but it is driven: each one jolts the body plainly)
+    const strength = event.type === 'damage' ? (event.source === 'medescision-thrust' ? 0.9 : Math.min(1.2, 0.6 + (event.amount ?? 0) / 60)) : 1;
     const d = shell.root.userData;
     d.reactions = [...pruneReactions(d.reactions, event.at), { kind: spec.kind, at: event.at, push, strength }];
     // the killing blow's push carries into the fall

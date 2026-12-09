@@ -1,3 +1,4 @@
+import { SIEGE_SKILL_NAMES } from '../../shared/src/siegeLoadout.mjs';
 import { galeProfile, galeModeId, sustainGaleRecoil } from '../../shared/src/galeModes.mjs';
 import { flyStep, inspectionSpawn, inspectionViews, levelCamera, focusOnSubject, createBookmark } from './inspectionCamera.mjs';
 import { InspectionCameraTools } from './InspectionCameraTools.mjs';
@@ -1523,6 +1524,7 @@ export class GameRuntime {
       ? (snapshot.machines?.find(m => m?.id === (this.localAuth.operatingDragOonId || this.localAuth.aboardDragOonId)) || snapshot.dragOon)
       : null;
     this.input.mountedDragOon=Boolean(auth?.alive&&auth.operatingDragOonId);
+    this.input.mountedMedescision=Boolean(auth?.alive&&auth.operatingMedescisionId);
     this.input.aboardDragOon=Boolean(auth?.alive&&auth.aboardDragOonId);
     this.input.dragOonRiteActive=Boolean(dragState?.rite?.active);
     this.input.dragOonRiteEligible=Boolean(dragState?.riteStatus?.eligible);
@@ -1721,6 +1723,12 @@ export class GameRuntime {
         });
       }
       if(event.type?.startsWith('bibye')&&event.ballistaId&&event.ballistaId!==this.latestSnapshot?.bibyeBallista?.id)continue;
+      this.#medescisionFeel(event);
+      // a siege machine's Skill swapped from the seat: said plainly, and kept as the loadout's choice
+      if (event.type === 'siegeSkillChosen' && event.playerId === this.playerId) {
+        this.hud.flashText(`SKILL · ${(SIEGE_SKILL_NAMES[event.skill] ?? event.skill).toUpperCase()}`, '', 900);
+        this.onSiegeSkillChosen?.(event);
+      }
       this.siegeSound.event(event,this.latestSnapshot?.bibyeBallista,this.socket.serverNow());this.ramSound.event(event,this.latestSnapshot?.soFistication,this.socket.serverNow());this.flightSound.event(event,this.latestSnapshot?.fightFlight,this.socket.serverNow());this.medescisionSound.event(event,this.#medescisionStates(),this.socket.serverNow());
       if(event.type?.startsWith('dragOon')){
         const dState = this.#siegeMachine(event.machineId);
@@ -3825,6 +3833,37 @@ export class GameRuntime {
   }
 
   // direction a blow drove me, in view space (+x right, +z backward); straight back if the source is unknown
+  // Medescision's blows, felt: each Spearer thrust that lands kicks up a few sparks off the one it met (and nudges
+  // their view, and the operator's a hair); a ram throws dust from under them and a burst at the impact, jolts the
+  // operator's view by how hard it was, and knocks the one struck through their own (the server's shove carried in
+  // their own steps at once)
+  #medescisionFeel(event) {
+    const me = this.playerId;
+    if (event.type === 'damage' && event.source === 'medescision-thrust' && event.amount > 0) {
+      const body = event.victimId === me ? null : this.#bodyPosition(event.victimId);
+      if (body) this.effects.sparks({ x: body.x, y: body.y + 1.1 + Math.random() * 0.4, z: body.z }, 0xffd2a0, 3);
+      if (event.victimId === me) this.cameraKick = Math.max(this.cameraKick, 0.03 + event.amount * 0.006);
+      if (event.attackerId === me) (this.medescisionLab?.view ?? this.medescisionView)?.jolt(0.01);
+      return;
+    }
+    if (event.type !== 'medescision' || event.kind !== 'collision' || !event.point || event.outcome === 'push') return;
+    const k = Math.max(0, Math.min(1, ((event.speed ?? 0) - 4) / 10)), dir = event.direction ?? { x: 0, z: 1 };
+    const body = event.targetId === me ? null : this.#bodyPosition(event.targetId);
+    const ground = body && this.activeWorld ? surfaceHeightAt(body.x, body.z, body.y + 0.3, this.activeWorld) : null;
+    const feet = body && ground !== null && Math.abs(body.y - ground) < 0.3 ? { x: body.x, y: ground, z: body.z } : null;
+    if (body) {
+      this.effects.steelRam(event.point, dir, { strength: 0.6 + k, feet });
+      if (event.damage > 0) this.effects.hitBurst(event.point, dir, { heavy: k > 0.45, quality: 0.6 + 0.4 * k });
+    }
+    if (event.machineId && event.machineId === this.localAuth?.operatingMedescisionId) (this.medescisionLab?.view ?? this.medescisionView)?.jolt(0.04 + 0.12 * k);
+    if (event.targetId === me) {
+      // (a wound brought its shove in its damage event; a shove alone is said here)
+      if (!(event.damage > 0) && event.push && this.localState) shoveBody(this.localState, event.push);
+      this.cameraKick = Math.max(this.cameraKick, 0.08 + 0.16 * k);
+      if (!(event.damage > 0)) this.weapon.damage(localPushDirection(dir, this.input.yaw), 12 + 20 * k);
+    }
+  }
+
   #pushTowardMe(sourceId) {
     const me = this.localState?.position ?? this.localAuth?.position;
     const source = this.latestSnapshot?.players.find((p) => p.id === sourceId)?.position;

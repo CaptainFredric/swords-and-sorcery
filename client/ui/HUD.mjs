@@ -347,7 +347,8 @@ export class HUD {
     this.statusStack = document.createElement('div');
     this.statusStack.className = 'hud-status-stack';
     this.statusStack.append(this.matchInfo, this.duelScore, this.breakthroughHud, this.siegeBladesHud, this.preparedPanel);
-    this.siegeMachinePicker = new SiegeMachinePicker(this.root, machine => this.onSiegeMachineChosen?.(machine));
+    this.siegeMachinePicker = new SiegeMachinePicker(this.root, machine => this.onSiegeMachineChosen?.(machine), {
+      selections: () => this.siegeSkillSelections?.() ?? {}, onSkill: (slot, skill) => this.onSiegeSkillPicked?.(slot, skill) });
     this.ballistaPanel = document.createElement('div');
     this.ballistaPanel.className = 'ballista-hud';
     this.ballistaPanel.hidden = true;

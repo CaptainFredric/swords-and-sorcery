@@ -121,7 +121,24 @@ export class MedescisionView {
     const pull = medescisionCameraPull(s, this.pull ?? 0, this.camDt ?? 0.016); this.pull = pull;
     cam.position.set(at.x, this.camY + 1.6, at.z).addScaledVector(new THREE.Vector3(dir.x, 0, dir.z).normalize(), -(7.5 + 4 * pull)).add(new THREE.Vector3(0, 3.1 + 1.1 * pull, 0));
     this.#clearBoom(new THREE.Vector3(at.x, at.y + 2.2, at.z), cam.position);
-    cam.lookAt(pivot.clone().addScaledVector(dir, 14)); cam.updateMatrixWorld(true);
+    cam.lookAt(pivot.clone().addScaledVector(dir, 14));
+    this.#shake(cam);
+    cam.updateMatrixWorld(true);
+  }
+
+  /** A blow felt through the carriage (a ram, a thrust landing): the view rocks about its own axis and bumps, then
+   *  settles. Rolled, not turned, so the crosshair stays on what it was on. */
+  jolt(amount) {
+    const now = performance.now() / 1000, left = this.#joltAt(now);
+    this.joltAmp = Math.min(0.3, Math.max(left, amount)); this.joltStart = now; this.joltSide = Math.random() < 0.5 ? -1 : 1;
+  }
+  #joltAt(now) { return this.joltAmp ? this.joltAmp * Math.exp(-(now - this.joltStart) * 7) : 0; }
+  #shake(cam) {
+    const now = performance.now() / 1000, amp = this.#joltAt(now);
+    if (amp < 0.002) { this.joltAmp = 0; return; }
+    const t = now - this.joltStart;
+    cam.rotateZ(this.joltSide * amp * 0.35 * Math.sin(t * 38));
+    cam.position.y += amp * 0.5 * Math.abs(Math.sin(t * 31));
   }
 
   // A wall between the carriage and the camera: bring the camera in to this side of it (as any chase camera must),

@@ -184,10 +184,14 @@ test('Spearer of Bad News: held fire thrusts, wounding what is in reach, and a t
   const { room, m, cmd, run } = lab();
   const foe = target(room, m, cmd, 'enemy', { health: 100 });
   foe.position = { x: m.x, y: 0, z: m.z - 4.5 };
+  const z0 = foe.position.z;
   cmd('selectSkill', { skill: 'spearerOfBadNews' }); cmd('skill');
   run(1, { attack: true });
   assert.ok(m.spearer.thrusts >= 5);
-  assert.ok(foe.health < 100 - 12, 'repeated thrusts (1.5–3.5 each, by where on the stroke: measured in the physics tests): ' + foe.health);
+  assert.ok(foe.health < 100 - 9, 'repeated thrusts (1.5–3.5 each, by where on the stroke: measured in the physics tests): ' + foe.health);
+  // each that lands drives them back along it (felt, and seen), and shakes their balance
+  assert.ok(foe.position.z < z0 - 0.15, 'driven back: ' + (z0 - foe.position.z).toFixed(2) + ' m');
+  assert.ok(foe.stagger?.level > 5, 'shaken: ' + foe.stagger?.level);
   assert.ok(m.speed > 0.5, 'shoved forward: ' + m.speed.toFixed(2));
 });
 

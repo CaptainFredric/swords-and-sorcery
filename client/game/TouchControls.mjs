@@ -16,6 +16,8 @@ import { ICONS, iconSvg } from '../ui/icons.mjs';
 import { ultimateView } from '../ui/ultimateView.mjs';
 import { siegeSkillControlLabel } from '../ui/siegeSkillView.mjs';
 import { SIEGE_SKILLS } from '../../shared/sim/siegeSkills.mjs';
+// how far a thumb travels sideways across the Skill button to swap the machine's Skill (px)
+const SKILL_SWIPE_PX = 34;
 import { biByeModeButton, biByeSkillIcon, biByeCombatView, biByeSweepCooldownView } from '../ui/biByeControlView.mjs';
 import { practiceOverride } from '../../shared/src/practiceRecast.mjs';
 import { loadTouchLayout, applyLayoutItem, clearLayoutItem, mountedTouchLayout, layoutForMode, clearTouchButtonOverlap, medescisionTouchLayout } from './touchLayout.mjs';
@@ -1788,6 +1790,10 @@ export class TouchControls {
 
   #move = (event) => {
     if(this.#ritualMove(event))return;
+    if (this.skillSwipe?.id === event.pointerId && !this.skillSwipe.swapped) {
+      const point = gamePoint(event, this.layer), dx = point.x - this.skillSwipe.x, dy = point.y - this.skillSwipe.y;
+      if (Math.abs(dx) >= SKILL_SWIPE_PX && Math.abs(dx) > Math.abs(dy) * 1.3 && this.input.swapSkill?.(dx < 0 ? -1 : 1)) this.skillSwipe.swapped = true;
+    }
     if (this.flightRailPointer === event.pointerId) { this.#moveFlightRail(event); return; }
     if (event.pointerType === 'mouse' && !this.held.has(event.pointerId)) return;
     if(this.viewGesture?.id===event.pointerId){
@@ -2135,7 +2141,12 @@ export class TouchControls {
     }
     if (action === 'deploy' && element?.getAttribute('aria-disabled') !== 'true') this.input.deploy?.();
     if (action === 'siegeWeapon') {if(this.input.mountedFlight)this.input.flightFire(true,`touch:${event.pointerId}`);else this.input.siegeWeapon?.();}
-    if (action === 'siegeSkill') this.input.siegeSkill?.();
+    if (action === 'siegeSkill') {
+      // a tap uses the Skill; a swipe left or right across the button steps to the machine's previous or next Skill
+      const point = gamePoint(event, this.layer);
+      this.skillSwipe = { id: event.pointerId, x: point.x, y: point.y, swapped: false };
+      if (this.input.skillKeyDown) this.input.skillKeyDown('touch'); else this.input.siegeSkill?.();
+    }
     if (action === 'siegeSweep') this.input.siegeSweep?.();
     if (action === 'siegeBoth') {
       // Ordinary UPPER coupled fire and Skill-primed BOTH are different server
@@ -2168,7 +2179,11 @@ export class TouchControls {
       this.flightLowerHeld = this.flightLowerSources.size > 0;
     }
     if (action === 'siegeWeapon' && this.input.mountedFlight) this.input.flightFire(false, `touch:${pointerId}`);
-    if (action === 'siegeSkill' && (this.input.mountedDragOon || this.dragMounted)) this.input.siegeSkillRelease?.();
+    if (action === 'siegeSkill') {
+      if (this.skillSwipe?.id === pointerId) this.skillSwipe = null;
+      if (this.input.skillKeyUp) this.input.skillKeyUp(cancelled);
+      else if (this.input.mountedDragOon || this.dragMounted) this.input.siegeSkillRelease?.();
+    }
     if (action === 'dash' && (this.input.mountedFlight || this.flightMounted)) this.input.flightDash(false, `touch:${pointerId}`);
     if (action === 'ultimate') {
       if (this.input.mountedDragOon || this.input.aboardDragOon || this.dragMounted) return;

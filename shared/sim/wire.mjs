@@ -1,3 +1,4 @@
+import { swapSiegeSkill } from './siegeSkillSwap.mjs';
 import { GALE_MODES } from '../src/galeModes.mjs';
 import {valkyrieFlameAllied,valkyrieFlameContains} from './valkyrieFlames.mjs';
 
@@ -873,6 +874,11 @@ export function applyRoomCommand(room, player, message, time) {
     }
     case 'highGroundsBuild':
       return requestHighGroundsMachine(room, player, message.machine, time);
+    case 'siegeSkillSwap': {
+      // (hold Skill and step left or right in a machine's seat; a swipe on the phone's Skill button)
+      const result = swapSiegeSkill(room, player, { dir: message.dir === -1 ? -1 : 1, skill: typeof message.skill === 'string' ? message.skill : null }, time);
+      return result.rejected ? { rejected: result.rejected } : {};
+    }
     case 'medescision':
       return medescisionCommand(room, player, message, time, { applyDamage, killPlayer });
     case 'practiceSiege':
