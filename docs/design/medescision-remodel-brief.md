@@ -112,7 +112,7 @@ The game drives the model by node names and locators, and its sim has V2.2's mea
    | Elevation pivot (`Harpoon_Elevation_Mount`) | [0, 1.49, 1.66] |
    | `fx_tether_origin` | [0, 1.48, 2.32] |
    | `fx_harpoon_muzzle` | 0.11 m up, 0.72 m forward of the pivot |
-   | `seat_operator` | [0, 1.48, −1.56] |
+   | `seat_operator` | [0, 1.48, −1.56] (superseded 2026-12-09: the chair goes below the cradle; see `medescision-v32-brief.md`) |
    | `seat_patient_cradle` | [0, 1.20, 0.04] |
    | `patient_release_left` | 1.75 m to the model's left (+x), z 0.08 |
    | `exit_operator_rear` | z −2.88 |

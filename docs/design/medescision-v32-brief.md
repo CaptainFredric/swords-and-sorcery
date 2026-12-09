@@ -5,20 +5,31 @@ leaves the rest alone.
 
 ## 1. The operator's chair goes below the patient's cradle
 
-This is the change. In V3.1 the operator sits **above** the patient: `seat_operator` is at y 1.48 and
-`seat_patient_cradle` at y 1.20, so the chair is 28 cm higher than the bed. The V3 brief told you to keep that locator
-where it was, so this is not your mistake. The rule from now on: **the operator's chair is never higher than the
-patient's cradle.** The patient is the reason the machine exists, and the driver sits low behind them.
+This is the change. In V3.1 the operator sits **above** the patient. Measured on the V3.1 master (straight down
+through the surfaces, not bounding boxes): the chair stands on the rear deck lid (y 1.23) and its cushion top is at
+**y 1.42**; the cradle's mattress top is at **y 1.14** along most of its length. So the cushion is 28 cm higher than the
+bed. The V3 brief told you to keep `seat_operator` where it was, so this is not your mistake. The rule from now on:
+**the operator's chair is never higher than the patient's cradle.** The patient is the reason the machine exists, and
+the driver sits low behind them.
 
-- Lower the chair so that the top of its cushion is **below the top of the cradle's mattress**, by at least 5 cm.
-- Move `seat_operator` down with the chair, to about **y 1.05** (at least 0.15 below `seat_patient_cradle`). Keep z
+Until V3.2 arrives the game fakes it: it cuts the deck lid open round the chair into a well down to the chassis floor
+(y 0.91) and stands the whole station 0.38 m lower, so the cushion is at 1.04 and `seat_operator` at 1.10. Build that
+properly:
+
+- Lower the chair so that the top of its cushion is **at most y 1.04**, 10 cm below the mattress top.
+- Move `seat_operator` down with the chair, to about **y 1.10** (it sits 6 cm above the cushion, at the hip). Keep z
   −1.56 and x 0. If the chair has to move in z to fit, say so and give the new value.
+- Build the well the chair stands in as real geometry: an opening in the rear deck, walled down to a floor, instead
+  of a chair standing on the lid. The seated knight's boots reach about 0.42 m below `seat_operator`, so the floor
+  ahead of the chair should be at about y 0.68 or lower, or the footwell open underneath.
 - Give the driver somewhere to put their legs: a footwell or footboard ahead of the chair, between it and the cradle's
   head end (about z −1.35 to −0.95). The rear axle stays clear underneath it.
 - Move the operator controls down with the chair, so the hands still reach them.
 - Lower `fp_camera` by the same amount as the seat (V3.1: [0, 2.48, −1.48]). Leave `cam_third_person` where it is.
 - No tall chair back. As in V3, the game's camera sits behind and above the chair, so a high back covers the middle of
-  the screen. A low backrest or an open frame is fine.
+  the screen. A low backrest or an open frame is fine. Keep the backrest's inner face about 0.3 m behind
+  `seat_operator` (V3.1: 0.29 to 0.34 m): the knight's cape is folded down his back and up the inside of the backrest
+  there, reaching about 0.5 m above the cushion, so a backrest lower than that will show the top of the fold.
 - From the lowered seat, the driver's eye (about 0.8 m above `seat_operator`) should still see over the patient and the
   launcher.
 
@@ -41,5 +52,6 @@ patient's cradle.** The patient is the reason the machine exists, and the driver
 - The `.blend`.
 - The manifest in V3.1's format, with the new `seat_operator` and `fp_camera` values and the clearance audit.
 - Two side renders in neutral light, V3.1 and V3.2 at the same scale, with a horizontal line through the cradle's
-  mattress top so the chair's height against it is plain. Also one rear three-quarter render.
+  mattress top (y 1.14) so the chair's height against it is plain. Report the cushion top and mattress top as measured
+  surfaces, not bounding-box edges. Also one rear three-quarter render.
 - A short list of anything you could not do, and why.

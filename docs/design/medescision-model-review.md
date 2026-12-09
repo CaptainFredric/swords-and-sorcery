@@ -198,7 +198,7 @@ Package `MEDESCISION_v3_Package.zip` (SHA-256 566483df…c981, matches Gemini's 
 | --- | --- |
 | Locators | seat, cradle, pivot, muzzle, cable origin, release, entry/exit identical to V2.2 (within 1 cm), so V3 uses V2.2's table |
 | Length | 5.11 m supplied (V2.2: 5.14 m). The runtime 0.85 shortening applies once, as to V2.2: not shortened twice |
-| Operator and cradle | seat cushion 1.22 m, cradle top 1.26 m, rails 1.36 m: the seat is level with the bed, never above it (kept as designed) |
+| Operator and cradle | ~~seat cushion 1.22 m, cradle top 1.26 m, rails 1.36 m: the seat is level with the bed, never above it (kept as designed)~~ **Wrong** (corrected 2026-12-09): 1.22 and 1.26 were bounding-box edges, the chair's foot and the cradle's headrest bump. Measured as surfaces, the cushion is at 1.42 and the mattress at 1.14: the chair was 28 cm above the bed. See "Seat height" below |
 | Seat back | built as an open cage, so the runtime cage cut-out is skipped for V3 |
 | Muzzle and tether | `fx_harpoon_muzzle` 0.72 m ahead / 0.11 m above the pivot, `fx_tether_origin` 0.66 m ahead / 0.01 m below, as V2.2. The sim launches and tethers from the cable origin, and the renderer draws thrusts from it: they agree |
 | Launcher scale | the launcher used to sit under the length-shortened chassis and was sheared as it turned (shorter broadside than ahead); the sim split the difference (muzzle reach ×0.925). Now the turntable is moved back but never scaled, and the sim uses the true muzzle reach: drawn and simulated launcher agree at every yaw (all models) |
@@ -233,3 +233,37 @@ Switching exposed one handling difference: V2.2's and V3.1's shorter wheelbase (
 the same lock tighter, so full lock at top speed slid into a spin where V2.1 held (Siege's V2.2 carriage had done this
 all along). The steering now works on the wheelbase it was tuned and approved on (`BODY.steerWheelbase`), for every
 model.
+
+## Seat height (2026-12-09): the operator's chair was above the cradle
+
+The ruling is that the operator's chair is never higher than the patient's cradle. V3 and V3.1 broke it and the V3
+review above said they did not: it read bounding boxes (the chair mesh's lowest point, 1.22; the cradle's highest,
+1.26) as the cushion and the mattress. Measured by casting straight down through the V3.1 master at the
+`seat_operator` and `seat_patient_cradle` positions: the chair stands on the rear deck lid (y 1.23, a 2 cm lid over
+the hollow chassis, floor 0.91) with its cushion at **1.42**; the mattress is at **1.14** along almost all its length
+(1.26 only at the headrest bump, 1.01 at the foot). Gemini kept `seat_operator` at 1.48 because our V3 brief told it
+to keep the locators.
+
+Until V3.2 (`medescision-v32-brief.md`) builds it low, the game fixes it at load for V3 and V3.1
+(`MedescisionRenderer #sinkOperatorStation`):
+
+- the deck lid's four triangles round the chair are cut out and replaced by a frame round a well, walled with the
+  deck's own planks down to the chassis floor;
+- the chair, wheel, crank, lever, `seat_operator`, `fp_camera` and `dmg_operator_station` go down
+  `MEDESCISION_STATION_DROP` (0.38 m), the chair's foot set into the floor: cushion **1.04**, 10 cm under the mattress;
+- the room's seat goes down the same (`V3_RIG.seat` 1.10), so the sim and the drawing agree;
+- `server/tests/medescision-seat-height.test.mjs` casts down through the GLBs and fails if the cushion (after the
+  drop) is not at least 8 cm under the mattress, or the rig's seat not 5 cm under its cradle, for V3, V3.1 and
+  whichever is the default.
+
+Found on the way, both shown up by the lower chair:
+
+- your own body on the Medescision was released from its seated pose and rebuilt every frame (`RemotePlayers` let go
+  of mounted poses for every machine but this one), so it never settled and its cape was reset to hang straight down
+  each frame;
+- the seated operator's cape, left hanging from his shoulders, went straight down through the seat and out under the
+  carriage. On an open seat it is now laid down his back to the seat and up the inside of the chair back
+  (`foldClothOnSeat`), and the tabard in front rests on the seat instead of the ground.
+
+V2.2 (lab only) has the same fault, less of it: cushion 1.32 against a mattress at 1.14 to 1.24. It is left as built.
+

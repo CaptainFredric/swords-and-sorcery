@@ -94,8 +94,13 @@ const shorten = (g, L = MEDESCISION_LENGTH_SCALE) => {
     wheelbase: g.wheelbase * L, axleOffset: g.axleOffset * L, axleCentre: g.axleCentre * L, muzzleReach: g.muzzleReach, // (the launcher is drawn at its true size: it is not shortened)
     hull: Object.freeze({ bodyLength: g.hull.bodyLength * L, bodyCentre: g.hull.bodyCentre * L, front: g.hull.front * L, rear: g.hull.rear * L, launcher: z3(g.hull.launcher) }) });
 };
-// (V3's and V3.1's rig: V2.2's to the centimetre, so V2.2's table)
-const V3_RIG = Object.freeze({ pivot: Object.freeze([0, 1.49, 1.66]), muzzleReach: 0.66, seat: Object.freeze([0, 1.48, -1.56]),
+// How far V3's and V3.1's operator station is sunk into its deck (MedescisionRenderer #sinkOperatorStation): built with
+// the chair standing on the rear deck, its cushion (1.42) 28 cm above the patient's mattress (1.14); the operator's
+// chair is never higher than the patient's cradle (the user's ruling), so it stands in a well in the chassis, its
+// cushion 10 cm under the mattress (server/tests/medescision-seat-height.test.mjs measures it on the GLB).
+export const MEDESCISION_STATION_DROP = 0.38;
+// (V3's and V3.1's rig: V2.2's to the centimetre, so V2.2's table, but for the seat, sunk with the station: 1.48 as built)
+const V3_RIG = Object.freeze({ pivot: Object.freeze([0, 1.49, 1.66]), muzzleReach: 0.66, seat: Object.freeze([0, 1.48 - MEDESCISION_STATION_DROP, -1.56]),
     cradle: Object.freeze([0, 1.2, 0.04]), exit: Object.freeze([0, 0, -2.88]), release: Object.freeze([-1.75, 0, 0.08]),
     wheelbase: 2.94, axleOffset: 1.47, axleCentre: 0.05,
     rearPitch: Object.freeze([[74, -20], [78, -17], [84, -12], [96, -8], [104, -9], [110, -11], [116, -16], [120, -20],
@@ -425,7 +430,7 @@ function stepOneMedescision(room, m, dt, nowSec, world, deps) {
   if (operator) vaultLedge(room, m, nowSec, world);
   if (pulled) spinMachines([pulled], dt);
   if (m.y < (world.abyssY ?? -50)) { wreckMedescision(room, m, nowSec, null, 'fell'); return; }
-  bodyContacts(room, m, nowSec, g, { applyDamage: deps.applyDamage, staggerBy: deps.staggerBy, breakGuard: deps.breakGuard,
+  bodyContacts(room, m, nowSec, g, { applyDamage: deps.applyDamage, staggerBy: deps.staggerBy, breakGuard: deps.breakGuard, interrupt: deps.interruptHitActions,
     allies: (id) => medescisionAllies(room, m.operatorId, id) });
   aimLauncher(m, operator, dt);
   stepSpearer(room, m, operator, dt, nowSec, deps);
@@ -1134,8 +1139,8 @@ function stepLabTargets(room, m, dt, nowSec) {
 // --- what can be hit: the hull, the launcher, the rope and the harpoon ----------------------------------------------
 // Oriented boxes from the measured GLB: the body under the bed, four wheels and the launcher; the rope along its hanging
 // shape (slack included) and the harpoon's head while it is out. The operator's station is left open on purpose: the
-// operator sits exposed (level with the cradle, never above it), and a blade aimed at them should meet them, not
-// their chair.
+// operator sits exposed (head and shoulders above a well, the chair below the cradle, never above it), and a blade
+// aimed at them should meet them, not their chair.
 const hullParts = (g) => [
   ['body', [0, 0.85, g.hull.bodyCentre], [2.0, 0.8, g.hull.bodyLength]],
   ['wheel', [1.08, 0.58, g.hull.front], [0.3, 1.16, 1.16]], ['wheel', [-1.08, 0.58, g.hull.front], [0.3, 1.16, 1.16]],

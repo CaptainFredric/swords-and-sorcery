@@ -36,11 +36,12 @@ export const BODY = Object.freeze({
   maxSubstep: 0.3, // m: the most it moves in one sub-step (no tunnelling at slingshot speeds)
   // running into Spellblades: what the impact must be, what it does, and what it costs the carriage. The shove is the
   // momentum exchange itself (a Spellblade is a fifth of its mass, so it leaves at about the closing speed); the front
-  // of the carriage takes them off their feet by as much again as it is going faster (lift per m/s of closing speed),
-  // so a faster hit carries them further through the air, where nothing slows them as their feet would. Balance goes
-  // by the closing speed too: a square hit at full speed on a steady knight breaks it (STAGGER's meter fills)
-  ram: Object.freeze({ minSpeed: 4, damagePerMs: 3.2, damageCap: 28, staggerPerMs: 11,
-    restitution: 0.2, liftPerMs: 0.5, maxLift: 7, fresh: 2, guardPressurePerMs: 1 / 6 }),
+  // of the carriage lifts them a little as it is going faster (lift per m/s of closing speed, a hop at most), so a
+  // faster hit carries them further. A ram that lands (unguarded, or through a broken guard) interrupts them, as the
+  // other machines' wheels do: what they were doing stops and they reel a moment. It does not knock them down (the
+  // user's call): balance is shaken by the closing speed, but no single ram breaks it (60 of STAGGER's 100 at most)
+  ram: Object.freeze({ minSpeed: 4, damagePerMs: 3.2, damageCap: 28, staggerPerMs: 6, staggerCap: 60,
+    restitution: 0.2, liftPerMs: 0.5, maxLift: 4, fresh: 2, guardPressurePerMs: 1 / 6 }),
 });
 
 const forwardOf = (h) => ({ x: -Math.sin(h), z: -Math.cos(h) });
@@ -309,9 +310,11 @@ export function bodyContacts(room, m, nowSec, geom, deps) {
     // applied here, and said in the event for them)
     if (amount > 0) deps.applyDamage?.(room, m.operatorId, p.id, amount, 'medescision-collision', nowSec, push, {});
     else { p.impulse = { x: (p.impulse?.x ?? 0) + push.x, z: (p.impulse?.z ?? 0) + push.z }; if (push.y > 0) { p.velocity = { ...(p.velocity ?? { x: 0, y: 0, z: 0 }), y: (p.velocity?.y ?? 0) + push.y }; p.grounded = false; } }
-    const broke = fresh && outcome === 'hit' && closing > R.minSpeed ? Boolean(deps.staggerBy?.(room, p, (closing - R.minSpeed) * R.staggerPerMs, nowSec, m.operatorId)) : false;
+    const landed = fresh && (outcome === 'hit' || outcome === 'guardBroken');
+    const broke = fresh && outcome === 'hit' && closing > R.minSpeed ? Boolean(deps.staggerBy?.(room, p, Math.min(R.staggerCap, (closing - R.minSpeed) * R.staggerPerMs), nowSec, m.operatorId)) : false;
+    if (landed && p.alive !== false) deps.interrupt?.(room, p, m.operatorId, nowSec, 'medescision-collision');
     if (fresh && !ally) room.events?.push?.({ type: 'medescision', kind: 'collision', machineId: m.id, targetId: p.id, outcome, speed: Math.round(closing * 10) / 10, damage: amount,
-      push: { x: Math.round(push.x * 100) / 100, y: Math.round(push.y * 100) / 100, z: Math.round(push.z * 100) / 100 }, broke,
+      push: { x: Math.round(push.x * 100) / 100, y: Math.round(push.y * 100) / 100, z: Math.round(push.z * 100) / 100 }, broke, interrupted: landed,
       point: { x: Math.round(at.x * 100) / 100, y: Math.round((p.position.y + 1) * 100) / 100, z: Math.round(at.z * 100) / 100 }, direction: { x: Math.round(nx * 1000) / 1000, z: Math.round(nz * 1000) / 1000 }, at: nowSec });
   }
   for (const id of Object.keys(m.contacts)) if (!seen.has(id) && nowSec - m.contacts[id].at > 0.2) delete m.contacts[id];

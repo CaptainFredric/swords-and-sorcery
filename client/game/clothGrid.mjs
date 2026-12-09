@@ -302,7 +302,7 @@ function solveLinks(grid) {
 // its outer columns (beside each node and between them), so a leg can neither slip between two nodes nor pass through
 // the cloth's sides. Each is tested on the cloth's inner face (its thickness nearer his body than the nodes, which run
 // through its middle: the cape's lining hangs that much inside its banner)
-function collide(grid, colliders, ground, outward, targets) {
+function collide(grid, colliders, ground, outward, targets, walls = []) {
   const span = grid.spec.span ?? 0;
   const inward = outward ? outward.map((x) => -x * (grid.spec.thickness ?? 0)) : [0, 0, 0];
   const push = (point, nodes) => {
@@ -322,6 +322,10 @@ function collide(grid, colliders, ground, outward, targets) {
       const i = index(grid, c, r);
       push([...grid.x[i]], [i]);
       if (grid.x[i][1] < ground) touch(grid, i, [0, ground - grid.x[i][1], 0]);
+      for (const wall of walls) {
+        const into = dot(sub(grid.x[i], wall.point), wall.normal);
+        if (into < 0) touch(grid, i, wall.normal.map((x) => -x * into));
+      }
       // down the column (from where it hangs, the free node takes the whole push)
       const j = index(grid, c, r - 1);
       const nodes = r - 1 > 0 ? [i, j] : [i, i];
@@ -365,7 +369,8 @@ function keepSide(grid, target, frame) {
 /**
  * One frame. frame: {
  *   targets[column][row] (the drape on the body this frame, world), colliders: [{ a, b, radius }] (world),
- *   ground (world y), wind? [x, y, z] (m/s of air moving past),
+ *   ground (world y), walls? [{ point, normal }] (world planes the cloth stays on the normal's side of: a chair's
+ *     back), wind? [x, y, z] (m/s of air moving past),
  *   body? { position, quaternion [x, y, z, w] } (the body's own place and turn this frame, world: the cloth is carried
  *     with its motion by all but the spec's inertia share),
  *   outward? (unit, world: the way from his body to the cloth), up? (unit, world: his up)
@@ -442,7 +447,7 @@ export function stepClothGrid(grid, dt, frame) {
     const drapeNow = frame.targets.map((column, c) => column.map((_, r) => target(c, r)));
     for (let n = 0; n < ITERATIONS; n += 1) {
       solveLinks(grid);
-      collide(grid, colliders, frame.ground ?? -Infinity, frame.outward ?? null, drapeNow);
+      collide(grid, colliders, frame.ground ?? -Infinity, frame.outward ?? null, drapeNow, frame.walls ?? []);
       keepSide(grid, target, frame);
     }
   }
@@ -452,6 +457,39 @@ export function stepClothGrid(grid, dt, frame) {
   grid.colliders = (frame.colliders ?? []).map((capsule) => ({ a: [...capsule.a], b: [...capsule.b], radius: capsule.radius }));
   if (grid.x.some((p) => !p.every(Number.isFinite))) resetClothGrid(grid, frame.targets, frame.body);
   return grid;
+}
+
+/**
+ * A cloth hanging behind someone seated in a chair, laid as it would lie there instead of hanging through the seat:
+ * from where it hangs, down his back to the seat (seat.y, plus clearance), back to the chair's back (seat.back: a
+ * plane { point, normal }, normal facing him; margin in front of it), then up the inside of the chair back with what
+ * is left. Each column keeps its length along the cloth (a segment turning a corner is shorter end to end). targets[column][row] (world, as stepClothGrid's) → the same shape.
+ */
+export function foldClothOnSeat(targets, seat, { clearance = 0.03, margin = 0.04 } = {}) {
+  const n = seat.back?.normal ?? [0, 0, 0];
+  const floor = seat.y + clearance;
+  const gap = (p) => (seat.back ? dot(sub(p, seat.back.point), n) - margin : 0);
+  return targets.map((column) => {
+    const first = [...column[0]];
+    const out = [first];
+    let p = [...first];
+    let rising = false; // (once it turns up the chair back, it stays going up)
+    for (let r = 1; r < column.length; r += 1) {
+      let left = len(sub(column[r], column[r - 1]));
+      if (!rising) {
+        const down = Math.max(0, Math.min(left, p[1] - floor));
+        p[1] -= down;
+        left -= down;
+        const back = Math.max(0, Math.min(left, gap(p)));
+        for (let k = 0; k < 3; k += 1) p[k] -= n[k] * back;
+        left -= back;
+        rising = left > 0;
+      }
+      p[1] += left;
+      out.push([...p]);
+    }
+    return out;
+  });
 }
 
 /** The node at a column and row (world). */

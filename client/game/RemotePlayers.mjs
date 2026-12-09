@@ -695,7 +695,7 @@ export class RemotePlayers {
     const shell = this.self;
     // First person hides the body immediately after dismount. Restore its rig
     // and sword now rather than retaining the seated pose until it is drawn again.
-    if (!player.alive || (!player.operatingBallistaId && !player.operatingFightFlightId && !player.operatingDragOonId && !player.aboardDragOonId)) {
+    if (!player.alive || (!player.operatingBallistaId && !player.operatingFightFlightId && !player.operatingDragOonId && !player.aboardDragOonId && !player.operatingMedescisionId && !player.medescisionPatientOf)) {
       shell.visualInstance?.animator?.releaseMounted();
       shell.root.rotation.set(0,at?.yaw??player.yaw??0,0);
     }
@@ -977,7 +977,7 @@ export class RemotePlayers {
     // lays the patient's rig back along it); the DRAG-OON crew's compiled seated poses, which are the Spellblade's own
     if (pb.alive && (pb.operatingMedescisionId || pb.medescisionPatientOf))
       Object.assign(plan, { clip: 'Idle', time: 0, layers: null, concurrent: null,
-        dragOonSeated: { role: pb.medescisionPatientOf ? 'passenger' : 'operator', station: 0, casting: false, previewOnly: true, pitch: pb.pitch ?? 0 } });
+        dragOonSeated: { role: pb.medescisionPatientOf ? 'passenger' : 'operator', station: 0, casting: false, previewOnly: true, pitch: pb.pitch ?? 0, openSeat: !pb.medescisionPatientOf } });
     if(pb.alive&&pb.operatingFightFlightId){
       if(!pb.attackActive&&!pb.guarding)Object.assign(plan,{flightMounted:true,clip:'Idle',layers:null,concurrent:null});
       else plan.flightMounted=true;

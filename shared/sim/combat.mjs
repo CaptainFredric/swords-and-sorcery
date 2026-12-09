@@ -4382,7 +4382,7 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
       }
     }
   }
-  if (hasMedescision(room) && !isOthersFreeze) { if (room.medescision) stepMedescisionLab(room, nowSec); stepMedescision(room, dt, nowSec, world, { applyDamage, killPlayer, staggerBy, breakGuard, damageFleetMachine, raycastFleet }); }
+  if (hasMedescision(room) && !isOthersFreeze) { if (room.medescision) stepMedescisionLab(room, nowSec); stepMedescision(room, dt, nowSec, world, { applyDamage, killPlayer, staggerBy, breakGuard, interruptHitActions, damageFleetMachine, raycastFleet }); }
   // Run AFTER vehicle physics, BEFORE damage/projectiles/Steel. Removing a
   // machine beyond abyssY here avoids zombie Practice build/rebuild slots and
   // guarantees later systems never operate an out-of-world chassis.

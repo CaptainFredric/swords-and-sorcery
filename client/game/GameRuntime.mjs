@@ -4675,7 +4675,9 @@ export class GameRuntime {
       // (outside, my own body is drawn and the helm's arms are not; mounted on ballista, draw body at station and hide FP arms)
       const isOperatingFlight = Boolean(this.localAuth?.operatingFightFlightId);
       const isFpFlight = isOperatingFlight && this.siegeView === 'sight' && (this.flightDashPresentation.thirdBlend??0)<.05;
-      const mounted = Boolean((this.localAuth?.operatingBallistaId||this.localAuth?.operatingRamId||isOperatingFlight||this.localAuth?.operatingDragOonId||this.localAuth?.aboardDragOonId));
+      // (Medescision's seat and bed: the body is drawn there, seated or laid back, never standing in the chair)
+      const onMedescision = Boolean(this.localAuth?.operatingMedescisionId || this.localAuth?.medescisionPatientOf);
+      const mounted = Boolean((this.localAuth?.operatingBallistaId||this.localAuth?.operatingRamId||isOperatingFlight||this.localAuth?.operatingDragOonId||this.localAuth?.aboardDragOonId||onMedescision));
       if (mounted) outside = true;
       this.weapon.setFlightCockpit?.({ active: isFpFlight, concurrent: combatActionPolicy(this.localAuth, serverNow).concurrent });
       this.weapon.group.visible = !outside;
@@ -4691,7 +4693,7 @@ export class GameRuntime {
           // and Guard follow the actual slower authoritative fighting yaw.
           yaw: mounted || this.localAuth.blustered ? this.localAuth.yaw : this.input.yaw,
           pitch: mounted ? 0 : this.input.pitch,
-      }, serverNow, nowMs, dt, outside && (!mounted || isOperatingFlight || Boolean(this.localAuth?.operatingDragOonId || this.localAuth?.aboardDragOonId) || (this.siegeView === 'third' && this.siegeCamera?.position.distanceTo(this.camera.position) > 1.2)) || this.socket.inspectionAvailable&&(this.inspectionFree||this.inspectionSplit));
+      }, serverNow, nowMs, dt, outside && (!mounted || isOperatingFlight || onMedescision || Boolean(this.localAuth?.operatingDragOonId || this.localAuth?.aboardDragOonId) || (this.siegeView === 'third' && this.siegeCamera?.position.distanceTo(this.camera.position) > 1.2)) || this.socket.inspectionAvailable&&(this.inspectionFree||this.inspectionSplit));
       if (this.remotePlayers.self?.setCockpitHeadHidden) {
         const isFirstPersonDragOp = Boolean(this.localAuth?.operatingDragOonId && (this.siegeView === 'sight' || this.siegeView === 'cockpit'));
         this.remotePlayers.self.setCockpitHeadHidden(isFpFlight || isFirstPersonDragOp);

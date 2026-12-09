@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Room } from '../../shared/sim/Room.mjs';
-import { stepRoom } from '../../shared/sim/combat.mjs';
+import { stepRoom, beginAttack } from '../../shared/sim/combat.mjs';
 import { applyRoomCommand } from '../../shared/sim/wire.mjs';
 import { damageFleetMachine } from '../../shared/sim/fleetGeometry.mjs';
 import { MEDESCISION, MEDESCISION_BODY as BODY, medescisionShield, spearerThrustDir, medescisionRopeShape, medescisionMuzzle, medescisionAimAt } from '../../shared/sim/medescision.mjs';
@@ -256,6 +256,35 @@ test('running into a Spellblade: a fresh impact at speed wounds and throws them 
   foe.position = { x: m.x, y: 0, z: m.z - 3.4 }; foe.impulse = { x: 0, z: 0 }; foe.velocity = { x: 0, y: 0, z: 0 };
   run(0.6, { forward: 0.25 });
   assert.equal(foe.health, hp, 'no new wound from creeping against them');
+});
+
+test('a ram interrupts: a knight mid-swing has it stopped and reels a moment, thrown further the faster it was; it never knocks them down', () => {
+  const thrown = [];
+  for (const speed of [6, 14]) {
+    const env = lab(); const { m, room } = env;
+    const foe = env.target('enemy', { health: 100 });
+    foe.position = { x: 0, y: 0, z: -6 }; foe.yaw = Math.PI;
+    Object.assign(m, { velocity: { x: 0, y: 0, z: -speed } });
+    let hit = null, swinging = false, after = null, broke = false, peak = 0;
+    // (each step: what the last step did, then the knight keeps swinging until struck)
+    env.run(2.5, { forward: speed / 14 }, (t) => {
+      for (const e of room.events.splice(0)) {
+        if (e.kind === 'collision' && e.targetId === foe.id && !hit) { hit = e; after = { held: foe.attackHeld, active: foe.attackActive, reel: foe.staggerUntil - t }; }
+        if (e.type === 'staggerBreak' && e.playerId === foe.id) broke = true;
+      }
+      if (!hit && !foe.attackActive && !foe.attackHeld) beginAttack(room, foe.id, t);
+      if (!hit) swinging = Boolean(foe.attackActive || foe.attackHeld);
+      peak = Math.max(peak, foe.position.y);
+    });
+    assert.ok(hit && swinging, `${speed} m/s: it struck a swinging knight`);
+    assert.equal(hit.interrupted, true);
+    assert.ok(!after.held && !after.active, `${speed} m/s: the swing is stopped`);
+    assert.ok(after.reel > 0.1 && after.reel < 0.5, `${speed} m/s: a moment's reel, not a knockdown (${after.reel.toFixed(2)} s)`);
+    assert.equal(broke, false, `${speed} m/s: no single ram breaks their balance`);
+    assert.ok(peak < 0.6, `${speed} m/s: a hop at most (${peak.toFixed(2)} m)`);
+    thrown.push(Math.hypot(foe.position.x, foe.position.z + 6));
+  }
+  assert.ok(thrown[1] > thrown[0] * 1.6, `faster is further: ${thrown.map(d => d.toFixed(1)).join(' m, ')} m`);
 });
 
 test('a slow contact pushes without wounding; Guard blocks, a perfect Guard parries (the carriage is turned aside), a Dash slips it; allies are only pushed', () => {

@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { appUrl } from '../../appUrl.mjs';
 import { everywhere } from '../viewLayers.mjs';
-import { MEDESCISION, MEDESCISION_LENGTH_SCALE } from '../../../shared/sim/medescision.mjs';
+import { MEDESCISION, MEDESCISION_LENGTH_SCALE, MEDESCISION_STATION_DROP } from '../../../shared/sim/medescision.mjs';
 
 // the room says which model it is (selectModel); each GLB has the same node and locator names
 const MODELS = { 'v2.1': '/client/assets/props/medescision/medescision-v2-master.glb', 'v2.2': '/client/assets/props/medescision/medescision-v2.2-master.glb', 'v3': '/client/assets/props/medescision/medescision-v3-master.glb', 'v3.1': '/client/assets/props/medescision/medescision-v3.1-master.glb' };
@@ -71,6 +71,7 @@ export class MedescisionRenderer {
     model.rotation.y = Math.PI; // the model faces +z; the game's machines face −z at heading 0
     model.traverse((o) => { if (o.name) this.nodes[o.name] = o; if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     this.#shorten(model);
+    if (this.loading?.startsWith('v3')) this.#sinkOperatorStation(model); // (before the rest pose is taken)
     for (const o of Object.values(this.nodes)) this.rest.set(o, { p: o.position.clone(), q: o.quaternion.clone(), r: o.rotation.clone() });
     // its infusion reservoirs get their own material, to tint by what a prepared harpoon carries
     this.infusion = [];
@@ -133,6 +134,70 @@ export class MedescisionRenderer {
     bar(0.89, 0.03, 0.03, 0, mid + 0.12, z);                                         // and one cross-bar for the shoulders
     seat.add(cage);
     seat.userData.caged = true;
+  }
+
+  // The operator's chair is never higher than the patient's cradle (the user's ruling). V3 and V3.1 were built with it
+  // higher: the chair stands on the rear deck, a 2 cm lid at y 1.23 over the hollow chassis, so its cushion (y 1.42) is
+  // 28 cm above the mattress (1.14). Until a model is built with it low (docs/design/medescision-v32-brief.md), the lid
+  // is cut open round the chair into a well down to the chassis floor (y 0.91), walled with the deck's own planks, and
+  // the whole station (chair, wheel, crank, lever, seat and camera locators) stands MEDESCISION_STATION_DROP lower, the
+  // chair's foot set into the floor: the cushion at 1.04, 10 cm under the mattress. The room's seat goes down by the same
+  // (V3_RIG). (The seated knight's boots, 0.42 m under his hips, go down into the floor with it, under his knees.)
+  // (Model space, before the length-wise shortening: +z forward, +x the model's left.)
+  #sinkOperatorStation(model) {
+    const drop = MEDESCISION_STATION_DROP, hole = { x: 0.5, back: -2.03, front: -1.12 }, top = 1.23, floor = 0.91;
+    let mesh = null; // (the chassis' body-atlas part: a node of several materials loads as a group of meshes)
+    model.traverse((o) => { if (!mesh && o.isMesh && /Body_Atlas/.test(o.material?.name ?? '') && (o.name === 'Chassis_Main' || o.parent?.name === 'Chassis_Main')) mesh = o; });
+    if (!mesh || mesh.userData.sunk) return;
+    const g = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
+    const pos = g.attributes.position, uv = g.attributes.uv, keep = [], lid = [];
+    const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3();
+    for (let t = 0; t < pos.count; t += 3) {
+      a.fromBufferAttribute(pos, t); b.fromBufferAttribute(pos, t + 1); c.fromBufferAttribute(pos, t + 2);
+      const area = n.crossVectors(b.clone().sub(a), c.clone().sub(a)).length() / 2, y = (a.y + b.y + c.y) / 3;
+      // the lid: its two big flat faces (each 1.5 m by 1.1 m, two triangles), nothing else that size at that height
+      if (area > 0.5 && Math.abs(n.normalize().y) > 0.99 && y > 1.195 && y < 1.24) lid.push(t); else keep.push(t);
+    }
+    // (not the deck this was measured on: leave the model alone rather than cut the wrong thing)
+    if (lid.length !== 4) { console.warn('Medescision: rear deck not as measured; the operator station is left as built'); return; }
+    // the deck's planks, as its top face maps them (an affine map from x, z to the atlas), for the new faces
+    const t0 = lid.find((t) => pos.getY(t) > 1.22);
+    const P = [0, 1, 2].map((k) => [pos.getX(t0 + k), pos.getZ(t0 + k)]), U = [0, 1, 2].map((k) => [uv.getX(t0 + k), uv.getY(t0 + k)]);
+    const det = (P[1][0] - P[0][0]) * (P[2][1] - P[0][1]) - (P[2][0] - P[0][0]) * (P[1][1] - P[0][1]);
+    const plank = (x, z) => { const s = ((x - P[0][0]) * (P[2][1] - P[0][1]) - (P[2][0] - P[0][0]) * (z - P[0][1])) / det, r = ((P[1][0] - P[0][0]) * (z - P[0][1]) - (x - P[0][0]) * (P[1][1] - P[0][1])) / det;
+      return [U[0][0] + s * (U[1][0] - U[0][0]) + r * (U[2][0] - U[0][0]), U[0][1] + s * (U[1][1] - U[0][1]) + r * (U[2][1] - U[0][1])]; };
+    const ox = Math.max(...P.map((p) => Math.abs(p[0]))), zs = P.map((p) => p[1]), oBack = Math.min(...zs), oFront = Math.max(...zs);
+    const add = []; // [x, y, z, nx, ny, nz, u, v] per vertex, three per triangle, wound to face their normal
+    const quad = (q, normal, uvOf) => {
+      for (const tri of [[q[0], q[1], q[2]], [q[0], q[2], q[3]]]) {
+        const [p, q1, q2] = tri.map((v) => new THREE.Vector3(...v)), facing = new THREE.Vector3().crossVectors(q1.clone().sub(p), q2.clone().sub(p)).dot(new THREE.Vector3(...normal)) > 0;
+        for (const v of facing ? tri : [tri[0], tri[2], tri[1]]) add.push([...v, ...normal, ...uvOf(v)]);
+      }
+    };
+    const onDeck = (v) => plank(v[0], v[2]), unfolded = (v) => plank(v[0], v[2] + (top - v[1])); // walls: the planks carried down
+    // the lid that is left: a frame round the well (left, right, behind and in front of it)
+    quad([[hole.x, top, oBack], [ox, top, oBack], [ox, top, oFront], [hole.x, top, oFront]], [0, 1, 0], onDeck);
+    quad([[-ox, top, oBack], [-hole.x, top, oBack], [-hole.x, top, oFront], [-ox, top, oFront]], [0, 1, 0], onDeck);
+    quad([[-hole.x, top, oBack], [hole.x, top, oBack], [hole.x, top, hole.back], [-hole.x, top, hole.back]], [0, 1, 0], onDeck);
+    quad([[-hole.x, top, hole.front], [hole.x, top, hole.front], [hole.x, top, oFront], [-hole.x, top, oFront]], [0, 1, 0], onDeck);
+    // the well's four walls, from the lid down to the chassis floor, facing in
+    quad([[hole.x, top, hole.back], [hole.x, top, hole.front], [hole.x, floor, hole.front], [hole.x, floor, hole.back]], [-1, 0, 0], unfolded);
+    quad([[-hole.x, top, hole.back], [-hole.x, top, hole.front], [-hole.x, floor, hole.front], [-hole.x, floor, hole.back]], [1, 0, 0], unfolded);
+    quad([[-hole.x, top, hole.back], [hole.x, top, hole.back], [hole.x, floor, hole.back], [-hole.x, floor, hole.back]], [0, 0, 1], unfolded);
+    quad([[-hole.x, top, hole.front], [hole.x, top, hole.front], [hole.x, floor, hole.front], [-hole.x, floor, hole.front]], [0, 0, -1], unfolded);
+    const out = new THREE.BufferGeometry(), count = keep.length * 3 + add.length;
+    for (const [name, attr] of Object.entries(g.attributes)) {
+      const k = attr.itemSize, src = attr.array, dst = new Float32Array(count * k);
+      keep.forEach((t, i) => dst.set(src.subarray(t * k, (t + 3) * k), i * 3 * k));
+      const from = { position: 0, normal: 3, uv: 6 }[name];
+      add.forEach((v, i) => { if (from == null) return; dst.set(v.slice(from, from + k), (keep.length * 3 + i) * k); });
+      out.setAttribute(name, new THREE.BufferAttribute(dst, k, attr.normalized));
+    }
+    out.computeBoundingBox(); out.computeBoundingSphere();
+    mesh.geometry = out; mesh.userData.sunk = true;
+    // the station stands on the well's floor (its clips only turn the wheel, crank and lever: none moves a part)
+    for (const name of ['Operator_Seat', 'Operator_Steering_Column', 'Operator_Winch_Crank', 'Operator_Infusion_Lever', 'seat_operator', 'fp_camera', 'dmg_operator_station'])
+      if (this.nodes[name]) this.nodes[name].position.y -= drop;
   }
 
   get clipNames() { return (this.clips ?? []).map((c) => c.name); }

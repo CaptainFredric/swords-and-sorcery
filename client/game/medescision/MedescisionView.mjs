@@ -9,6 +9,8 @@ import { medescisionPredictShot } from '../../../shared/sim/medescision.mjs';
 import { segmentAabbHit } from '../../../shared/src/collision.mjs';
 
 const PELVIS = 1.0568; // the Spellblade's bind pelvis height (its root is at the boots)
+const CHAIR_BACK = 0.26; // the operator's chair back, in front of its slats (0.29 to 0.34 m) behind the seat locator
+const _seatForward = new THREE.Vector3(), _seatBack = new THREE.Vector3(), _seatTurn = new THREE.Quaternion();
 export const MEDESCISION_SKILL_NAMES = { dontTakeItOut: "Don't Take It Out!", spearerOfBadNews: 'Spearer of Bad News', infucision: 'Infucision' };
 
 export class MedescisionView {
@@ -70,8 +72,19 @@ export class MedescisionView {
     if (!r.ready) return;
     const yaw = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), r.holder.rotation.y);
     if (s.operatorId) {
-      const rig = this.#rig(s.operatorId)?.root, seat = r.locator('seat_operator');
-      if (rig && seat) { rig.position.set(seat.x, seat.y - PELVIS, seat.z); rig.quaternion.copy(yaw); }
+      const shell = this.#rig(s.operatorId), rig = shell?.root, seat = r.locator('seat_operator');
+      if (rig && seat) {
+        rig.position.set(seat.x, seat.y - PELVIS, seat.z); rig.quaternion.copy(yaw);
+        // his cape and tabard rest on the chair, folded between his back and the chair's (sunk in its well, the ground
+        // is far below: they would hang out under the carriage, or over its tailboard); read only while he is seated
+        // there (SpellbladeAnimator, an open seat). The chair's back stands 0.29 to 0.34 m behind the seat locator.
+        const animator = shell.visualInstance?.animator;
+        if (animator) {
+          const forward = _seatForward.set(0, 0, 1).applyQuaternion(r.model.getWorldQuaternion(_seatTurn)).setY(0).normalize();
+          const back = _seatBack.copy(seat).addScaledVector(forward, -CHAIR_BACK);
+          animator.seatRest = { y: seat.y - 0.06, back: { point: back.toArray(), normal: forward.toArray() } };
+        }
+      }
     }
     if (s.patient) {
       const rig = this.#rig(s.patient.id)?.root, bed = r.locator('seat_patient_cradle');
