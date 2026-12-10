@@ -252,51 +252,63 @@ export class MedescisionRenderer {
       const closed = new THREE.Matrix4().compose(r0.p, r0.q, strap.scale);
       const toStrap = new THREE.Matrix4().multiplyMatrices(strap.parent.matrixWorld, closed).invert();
       const pos = built.attributes.position, box = new THREE.Box3().setFromBufferAttribute(pos);
-      // the strap as columns (its vertices' x, to the centimetre): each column's underside is its lowest vertex above
-      // the rails (the strap's feet, the lowest 15 cm, stay where they are fixed)
-      const FEET = box.min.y + 0.15, col = (x) => Math.round(x * 100), columns = new Map();
-      for (let i = 0; i < pos.count; i++) {
-        const y = pos.getY(i); if (y < FEET) continue;
-        const k = col(pos.getX(i)); columns.set(k, Math.min(columns.get(k) ?? Infinity, y));
-      }
-      const local = points.map((p) => new THREE.Vector3().fromArray(p).applyMatrix4(toStrap)).filter((v) => v.x > box.min.x - 0.08 && v.x < box.max.x + 0.08);
-      const half = (box.max.z - box.min.z) / 2 + 0.03, mid = (box.max.z + box.min.z) / 2, keys = [...columns.keys()].sort((a, b) => a - b);
-      // how far each column must rise for its underside to clear him by 4 cm: what lies between two columns is under
-      // the flat span between them, so counts for both (columns are up to 14 cm apart: a knee fitted between them)
-      const liftAt = (dz) => {
-        const top = new Map(keys.map((k) => [k, -Infinity])), lift = new Map();
-        for (const v of local) {
-          if (Math.abs(v.z - mid - dz) >= half) continue;
-          const x = v.x * 100; let i = keys.findIndex((k) => k > x);
-          if (i < 0) i = keys.length;
-          for (const k of [keys[i - 1], keys[i]]) if (k !== undefined) top.set(k, Math.max(top.get(k), v.y));
+      // along the strap in 1 cm bins: the band's underside in each (the lowest of its faces there, sampled over its
+      // triangles: the low-poly band runs one face 19 cm across from a leg's top, so its vertices alone do not say), and
+      // his top under it. Its legs (faces down to its feet, the lowest 15 cm, fixed on the rails) stretch up to it.
+      const FEET = box.min.y + 0.15, BIN = 0.01, bins = Math.ceil((box.max.x - box.min.x) / BIN) + 1;
+      const bin = (x) => Math.max(0, Math.min(bins - 1, Math.round((x - box.min.x) / BIN)));
+      const index = built.index, corners = index ? index.count : pos.count, corner = (k) => (index ? index.getX(k) : k);
+      const underside = (y) => {
+        const under = new Float32Array(bins).fill(Infinity);
+        for (let t = 0; t + 2 < corners; t += 3) {
+          const a = corner(t), b = corner(t + 1), c = corner(t + 2), n = 8;
+          if (Math.min(pos.getY(a), pos.getY(b), pos.getY(c)) < FEET) continue; // (a leg: it stretches up to the band)
+          for (let u = 0; u <= n; u++) for (let v = 0; v <= n - u; v++) {
+            const w = n - u - v, py = (y(a) * w + y(b) * u + y(c) * v) / n;
+            const k = bin((pos.getX(a) * w + pos.getX(b) * u + pos.getX(c) * v) / n); under[k] = Math.min(under[k], py);
+          }
         }
-        for (const [k, under] of columns) lift.set(k, Math.max(0, top.get(k) + 0.04 - under));
-        // as one smooth rise over him (every column at least what it needs; its neighbours within 25 cm eased up with
-        // it), so the band and its buckles stay together and it arches over him rather than stepping
-        const smooth = new Map();
-        for (const k of columns.keys()) {
-          let most = 0;
-          for (const [c, need] of lift) { const d = Math.abs(k - c) / 25; if (d < 1) most = Math.max(most, need * 0.5 * (1 + Math.cos(Math.PI * d))); }
-          smooth.set(k, most);
-        }
-        return smooth;
+        return under;
+      };
+      const half = (box.max.z - box.min.z) / 2 + 0.03, mid = (box.max.z + box.min.z) / 2, v = new THREE.Vector3(), local = [];
+      for (const p of points) { v.fromArray(p).applyMatrix4(toStrap); if (v.x > box.min.x - 0.05 && v.x < box.max.x + 0.05 && Math.abs(v.z - mid) < half + 0.13 && v.y > FEET) local.push(v.clone()); }
+      const topAt = (dz) => {
+        const top = new Float32Array(bins).fill(-Infinity);
+        for (const v of local) if (Math.abs(v.z - mid - dz) < half) { const k = bin(v.x); for (const kk of [k - 1, k, k + 1]) if (kk >= 0 && kk < bins) top[kk] = Math.max(top[kk], v.y); }
+        return top;
+      };
+      // what each bin needs to rise for the underside to clear him by 4 cm, eased out 45 cm either side as one round
+      // arch (narrower, the band's faces, up to 19 cm between vertices, fell short between them, and pass after pass
+      // drew it up into a spike over his knees)
+      const CLEAR = 0.04, SPREAD = Math.round(0.45 / BIN);
+      const need = (top, under) => Array.from(top, (t, k) => (Number.isFinite(t) && Number.isFinite(under[k]) ? Math.max(0, t + CLEAR - under[k]) : 0));
+      const arch = (needs) => {
+        const lift = new Float32Array(bins);
+        needs.forEach((n, c) => { if (n <= 0) return; for (let k = Math.max(0, c - SPREAD); k < Math.min(bins, c + SPREAD); k++) lift[k] = Math.max(lift[k], n * 0.5 * (1 + Math.cos(Math.PI * (k - c) / SPREAD))); });
+        return lift;
       };
       // slid along the bed (up to 12 cm) to where he is lowest under it, off his chin and pauldrons
+      const built0 = underside((i) => pos.getY(i));
       let best = null;
       for (let dz = -0.12; dz <= 0.1201; dz += 0.03) {
-        const lift = liftAt(dz), cost = Math.max(0, ...lift.values()) + Math.abs(dz) * 0.2;
-        if (!best || cost < best.cost) best = { dz, lift, cost };
+        const top = topAt(dz), cost = Math.max(0, ...need(top, built0)) + Math.abs(dz) * 0.2;
+        if (!best || cost < best.cost) best = { dz, top, cost };
       }
       strap.position.add(new THREE.Vector3(0, 0, best.dz).applyQuaternion(r0.q));
-      strap.userData.fit = { dz: best.dz, lift: Math.max(0, ...best.lift.values()), lifts: [...best.lift].sort((a, b) => a[0] - b[0]) }; // (for the lab and audits)
+      // raised until it clears him: each pass lifts by what the last left short (the faces between vertices bend with
+      // them, so one pass can fall a little short), until nowhere is short by a millimetre
+      const lift = new Float32Array(bins), lifted = (i) => pos.getY(i) + (pos.getY(i) >= FEET ? lift[bin(pos.getX(i))] : 0);
+      let short = 0;
+      for (let pass = 0; pass < 6; pass++) {
+        const needs = need(best.top, pass ? underside(lifted) : built0);
+        short = Math.max(0, ...needs); if (short < 0.001) break;
+        arch(needs).forEach((l, k) => { lift[k] += l; });
+      }
+      strap.userData.fit = { dz: best.dz, lift: Math.max(0, ...lift), short }; // (for the lab and audits)
       const geometry = built.clone(), out = geometry.attributes.position;
       // (and narrowed to a strap's width, 8 cm: built 17 cm wide for a flat arch, a band that has to climb half a
       // metre beside him reads as a board standing up from the rail)
-      for (let i = 0; i < out.count; i++) {
-        if (out.getY(i) >= FEET) out.setY(i, out.getY(i) + (best.lift.get(col(out.getX(i))) ?? 0));
-        out.setZ(i, mid + (out.getZ(i) - mid) * 0.48);
-      }
+      for (let i = 0; i < out.count; i++) { out.setY(i, lifted(i)); out.setZ(i, mid + (out.getZ(i) - mid) * 0.48); }
       out.needsUpdate = true; geometry.computeVertexNormals(); geometry.computeBoundingBox(); geometry.computeBoundingSphere();
       if (strap.geometry !== built) strap.geometry.dispose();
       strap.geometry = geometry;

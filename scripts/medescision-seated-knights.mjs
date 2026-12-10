@@ -66,17 +66,16 @@ return 'ok';
 })()`;
 
 const dump = String.raw`(async () => {
-const THREE = await import('three');
+const THREE = await import('three'), { knightSurface } = await import('/client/game/medescision/MedescisionView.mjs');
 const rt = window.__ssRuntime, r = window.__medescisionLab.renderer;
 r.model.updateMatrixWorld(true); const inv = new THREE.Matrix4().copy(r.model.matrixWorld).invert();
 const self = rt.remotePlayers.self.root; let pat; rt.scene.traverse((o) => { if (/^RemoteSpellblade-/.test(o.name) && o !== self) pat = o; });
-const grab = (root) => { const cells = new Set(), parts = {}, v = new THREE.Vector3(); root.updateMatrixWorld(true);
-  root.traverse((mm) => { if (!mm.isSkinnedMesh || /PalmRune/.test(mm.name)) return; for (let p = mm; p; p = p.parent) if (!p.visible) return;
-    const pos = mm.geometry.attributes.position, mn = [9, 9, 9], mx = [-9, -9, -9];
-    for (let i = 0; i < pos.count; i++) { mm.getVertexPosition(i, v); v.applyMatrix4(mm.matrixWorld).applyMatrix4(inv); const a = v.toArray();
-      for (let k = 0; k < 3; k++) { mn[k] = Math.min(mn[k], a[k]); mx[k] = Math.max(mx[k], a[k]); }
-      cells.add(Math.round(a[0] * 50) + ',' + Math.round(a[1] * 50) + ',' + Math.round(a[2] * 50) + ',' + mm.name); }
-    parts[mm.name] = [mn.map((x) => +x.toFixed(3)), mx.map((x) => +x.toFixed(3))]; });
+const grab = (root) => { const cells = new Set(), parts = {};
+  // (the game's own sampler: drawn triangles only, faces filled in, so what is measured is what is drawn)
+  knightSurface(root, { spacing: 0.02, inverse: inv, each: (v, mm) => {
+    const a = v.toArray(), r = parts[mm.name] ??= [[9, 9, 9], [-9, -9, -9]];
+    for (let k = 0; k < 3; k++) { r[0][k] = Math.min(r[0][k], +a[k].toFixed(3)); r[1][k] = Math.max(r[1][k], +a[k].toFixed(3)); }
+    cells.add(Math.round(a[0] * 50) + ',' + Math.round(a[1] * 50) + ',' + Math.round(a[2] * 50) + ',' + mm.name); } });
   return { points: [...cells].map((c) => { const [x, y, z, part] = c.split(','); return [+x / 50, +y / 50, +z / 50, part]; }), parts }; };
 const op = grab(self), pt = grab(pat);
 // the carriage parts the game changes at runtime (the straps laid over the patient), as triangles in model space

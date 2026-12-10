@@ -282,9 +282,9 @@ from the running game by `scripts/medescision-seated-knights.mjs` (headless; it 
 | --- | --- |
 | Seat | cushion **1.03**, mattress **1.14**: the chair 11 cm under the bed (`medescision-seat-height.test.mjs`) |
 | Launcher against its carriage | clear at every aim |
-| Launcher against the patient | past 130° of traverse, unless raised (first clear pitch 132° −2°, 136° 8°, 140° 10°): `rearPitch` |
+| Launcher against the patient | past 128° of traverse, unless raised (first clear pitch 130° −6°, 132° −2°, 136° 8°, 140° 10°): `rearPitch` |
 | Operator | hands on the crank and lever; no other contact (the chair, the reservoirs and the well clear) |
-| Patient | no contact with the carriage; the straps clear him by 4 cm save a few sub-1.5 cm points at the knees |
+| Patient | no contact with the carriage; the straps clear him by 3.6 cm (knees) to 4.8 cm (chest), measured exactly in the page |
 
 What it took in the game, beyond the model:
 
@@ -292,10 +292,11 @@ What it took in the game, beyond the model:
   through the straps. He now has his own pose (`DragOonOccupantPose` `Lying_Restrained_Patient`): back raised like a
   hospital bed, knees drawn up (thighs 45° up, shins 60° down, toes up; lying straight he is 1.9 m on a 1.54 m mattress,
   his helmet in the bulkhead and his boots off the foot), hands resting on his thighs by IK, hips 8 cm toward the foot.
-- **The straps close over him.** Built as flat 0.4 m arches, they are fitted to his surface a second after he is
-  strapped in (and again at three): slid up to 12 cm along the bed, then raised in one smooth arch to clear him by 4 cm,
-  feet on the rails, and narrowed to a strap's 8 cm (17 cm bands climbing half a metre read as boards). Put back as
-  built when he leaves.
+- **The straps close over him.** Built as flat 0.4 m arches, they are fitted to his surface two seconds after he is
+  strapped in: slid up to 12 cm along the bed, then raised in one round arch (45 cm easing) until the band's real
+  underside (sampled over its faces, which span up to 19 cm between vertices) clears him by 4 cm, its legs stretching
+  up from the rails; narrowed to a strap's 8 cm (17 cm bands climbing half a metre read as boards). Put back as built
+  when he leaves. Measuring only vertex columns had left the leg strap 0.7 mm off his knee.
 - **His cape lies under him.** Riders the view seats are now placed before they are posed (`RemotePlayers`
   `seatInMachine`), so his cloth is settled where he is drawn; before, it settled on an upright knight and was turned
   with him, straight down through the bed.
@@ -305,8 +306,9 @@ What it took in the game, beyond the model:
   path came down to the terrace's height, in the air short of the face, so the ledge vault never found the lip. It now
   bites where the path first comes over the terrace.
 
-Left as they are: the Spellblade's scabbard reaches into the bed under a lying patient and under the operator's seat
-(inside the carriage, not seen; Codex's model). The audit does not apply V3.1's runtime sink, so its V3.1 operator
-figures mean nothing.
+There is no scabbard through the bed or the seat well: the Spellblade's breastplate carries 253 vertices no triangle
+uses, 0.8 m under his hips, and sampling every vertex read them as one. Knights are now sampled from what their
+triangles draw (\`MedescisionView knightSurface\`, shared by the strap fit and \`medescision-seated-knights.mjs\`). The
+audit does not apply V3.1's runtime sink, so its V3.1 operator figures mean nothing.
 
 Captures: `docs/design/medescision-v32/v32-in-game-bed-{above,side}.jpg`.

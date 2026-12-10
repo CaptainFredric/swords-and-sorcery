@@ -117,28 +117,18 @@ export class MedescisionView {
           animator.seatRest = { y: bed.y - 0.06 + 0.02, back: { point: head.toArray(), normal: along.toArray() } };
           animator.seatHands = null;
         }
-        // the straps close over him: once he is in it (a second, and again at three, as he has settled), the cradle's
-        // straps are laid over his body as it lies there (MedescisionRenderer fitStraps), and put back when he leaves
+        // the straps close over him: once he has settled in it (two seconds), the cradle's straps are laid over his body
+        // as it lies there (MedescisionRenderer fitStraps; once, about a tenth of a second's work), put back when he leaves
         const key = `${s.patient.id}:${r.loaded}`;
         if (r.fittedFor !== key) { r.fittedFor = key; r.fitSince = performance.now(); r.fits = 0; }
-        const aboard = performance.now() - r.fitSince;
-        if ((r.fits === 0 && aboard > 1000) || (r.fits === 1 && aboard > 3000)) { rig.updateMatrixWorld(true); r.fitStraps(this.#surface(rig)); r.fits += 1; }
+        if (r.fits === 0 && performance.now() - r.fitSince > 2000) { rig.updateMatrixWorld(true); r.fitStraps(this.#surface(rig)); r.fits = 1; }
       }
     }
   }
 
-  // a knight's surface as it is drawn (world points from his skinned meshes, every third vertex)
-  #surface(root) {
-    const points = [], v = new THREE.Vector3();
-    root.updateMatrixWorld(true);
-    root.traverse((m) => {
-      if (!m.isSkinnedMesh || /PalmRune/.test(m.name)) return;
-      for (let p = m; p; p = p.parent) if (!p.visible) return;
-      const pos = m.geometry.attributes.position;
-      for (let i = 0; i < pos.count; i += 1) { m.getVertexPosition(i, v); v.applyMatrix4(m.matrixWorld); points.push(v.toArray()); }
-    });
-    return points;
-  }
+  // a knight's surface as it is drawn (knightSurface)
+  // (6 cm apart within a face is enough here: a flat face is highest at a corner, and every corner is taken)
+  #surface(root) { return knightSurface(root, { spacing: 0.06 }); }
 
   // a point on a carriage part (world), from its own mesh's extent: 'front', the middle of its forward face (the
   // chair's cushion edge); 'grip', near the top of a handle, where a hand closes on it. (Cached per part.)
@@ -342,3 +332,34 @@ export function medescisionCameraPull(state, last = 0, dt = 0.016) {
   const smooth = want * want * (3 - 2 * want);
   return last + (smooth - last) * Math.min(1, dt * (smooth > last ? 3.2 : 0.7));
 }
+
+/** A knight's surface as it is drawn: world points over every triangle of his skinned meshes (its corners, and its face
+ *  filled in at `spacing` where it is larger), the palm rune and hidden parts aside. Only what triangles draw: the
+ *  Spellblade's breastplate carries 253 vertices no triangle uses, 0.8 m under his hips, which read as a scabbard
+ *  through the bed and the seat well when every vertex was taken. `inverse` puts the points in another frame. */
+export function knightSurface(root, { spacing = 0.03, inverse = null, each = null } = {}) {
+  const points = [], a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), p = new THREE.Vector3();
+  root.updateMatrixWorld(true);
+  root.traverse((m) => {
+    if (!m.isSkinnedMesh || /PalmRune/.test(m.name)) return;
+    for (let q = m; q; q = q.parent) if (!q.visible) return;
+    const g = m.geometry, count = g.index ? g.index.count : g.attributes.position.count, at = (k) => (g.index ? g.index.getX(k) : k);
+    const emit = (v) => { if (each) each(v, m); else points.push(v.toArray()); };
+    // (each drawn corner once, skinned once; then the inside of any face wider than the spacing)
+    const placed = new Map(), world = (i, out) => {
+      let w = placed.get(i);
+      if (!w) { m.getVertexPosition(i, out); out.applyMatrix4(m.matrixWorld); if (inverse) out.applyMatrix4(inverse); w = out.toArray(); placed.set(i, w); emit(out); }
+      return out.fromArray(w);
+    };
+    for (let t = 0; t + 2 < count; t += 3) {
+      world(at(t), a); world(at(t + 1), b); world(at(t + 2), c);
+      const n = Math.ceil(Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a)) / spacing);
+      if (n > 1) for (let i = 0; i <= n; i++) for (let j = 0; j <= n - i; j++) {
+        if ((i === 0 && j === 0) || i === n || j === n) continue;
+        emit(p.copy(a).multiplyScalar((n - i - j) / n).addScaledVector(b, i / n).addScaledVector(c, j / n));
+      }
+    }
+  });
+  return points;
+}
+

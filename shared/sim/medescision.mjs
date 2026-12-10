@@ -139,8 +139,9 @@ const SUPPLIED_MODELS = Object.freeze({
     wheelbase: 2.5, axleOffset: 1.25, axleCentre: 0.04,
     // (scripts/audit-medescision-model.mjs against both knights as the game seats them, the patient lying with his
     // knees drawn up: the launcher clears its own carriage at every aim; turned past 130°, its housing and head meet
-    // his knees unless raised: measured first clear pitch 132° -2, 134° 0, 136° 8, 138° 8, 140° 10, plus a degree)
-    rearPitch: Object.freeze([[130, -20], [132, -1], [134, 1], [136, 9], [138, 9], [140, 11]]),
+    // his knees unless raised: measured first clear pitch 130° -6, 132° -2, 134° 0, 136° 8, 138° 8, 140° 10, plus a
+    // degree)
+    rearPitch: Object.freeze([[128, -20], [130, -5], [132, -1], [134, 1], [136, 9], [138, 9], [140, 11]]),
     hull: Object.freeze({ bodyLength: 4.0, bodyCentre: 0.0, front: 1.29, rear: -1.21, launcher: Object.freeze([0, 1.65, 1.75]) }) }),
 });
 // The model a carriage is built as unless the lab picks another (Siege, Dr. Mal Practice, a Practice spawn): V3.2 since
