@@ -594,6 +594,12 @@ export function applyRoomCommand(room, player, message, time) {
   // message cannot attack, move, or operate a machine before the clock ends.
   if (room.mode === GAME_MODES.SIEGE_BLADES && message.type === 'siegeBladesChoose')
     return modeCall(room, 'command', player, message, time) ?? {};
+  // (the operator's Dash is the carriage's Leap: a hop, or a fling along a hooked rope)
+  if (player.operatingMedescisionId && message.type === 'dash') {
+    const carriage = medescisionById(room, player.operatingMedescisionId);
+    const why = carriage ? medescisionAction(room, carriage, player, 'leap', time) : 'No carriage.';
+    return why ? { rejected: why } : {};
+  }
   if ((player.operatingMedescisionId || player.medescisionPatientOf) && MEDESCISION_RIDER_BLOCKED.has(message.type)) return {};
   if (room.mode === GAME_MODES.SIEGE_BLADES &&
       (room.siegeBlades?.selectionEndsAt != null || room.siegeBlades?.roundResetCountdown != null)) return {};

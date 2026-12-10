@@ -47,6 +47,13 @@ export function medescisionRecipe(kind, rand = Math.random) {
     ripped: [noise(600, 0.15, 0.32, 0, 'bandpass', 1.2), thud(120, 0.1, 0.3)],
     // the ledge vault: the rope heaves, the winch bites, the carriage leaves the ground
     heave: [noise(500, 0.2, 0.3, 0, 'bandpass', 2.2), tone('triangle', 180, 260, 0.16, 0.22), thud(90, 0.18, 0.45), noise(2400, 0.03, 0.16, 0.04, 'highpass')],
+    // Leap: the leaf springs let go under the carriage (a deep chunk, the spring's short rising twang, a creak of the
+    // frame)
+    leap: [thud(82, 0.22, 0.85), tone('triangle', 150, 250, 0.14, 0.22, 0.01), noise(620, 0.12, 0.3, 0, 'lowpass'), noise(2300, 0.03, 0.14, 0.03, 'bandpass', 2.5)],
+    // the fling: the winch snaps the line in hard (a burst of ratchet), the rope cracks taut, the latch lets it go
+    flingOff: [...grit(4, 0.018, 0.12), noise(3200, 0.03, 0.42, 0.07, 'highpass'), tone('triangle', 900, 260, 0.1, 0.16, 0.07), thud(120, 0.1, 0.4, 0.07), noise(900, 0.09, 0.22, 0.1, 'bandpass', 1.5)],
+    // down again: the wheels and the springs taking the carriage's weight (event gain: how hard)
+    land: [thud(64, 0.3, 0.9), thud(130, 0.08, 0.35), noise(360, 0.2, 0.45, 0, 'lowpass'), { ...ring(rand, 210, { decay: 0.18, gain: 0.05, partials: 3 }), at: 0.01 }, ...grit(2, 0.03, 0.06, 0.02)],
     // the launcher's catch as the next harpoon seats
     catch: [noise(2150, 0.04, 0.28), thud(180, 0.11, 0.32), ring(rand, 420, { decay: 0.23, gain: 0.06, partials: 3 })],
     // a body thrown into a wall at the end of the rope
@@ -216,7 +223,8 @@ export function medescisionEventSound(event) {
       return event.surface === 'ground' ? 'stickGround' : event.surface === 'wall' ? 'stickWall' : 'stickGround';
     case 'entrenched': return 'set';
     case 'vaulted': return 'heave';
-    case 'tetherReleased': return 'letGo';
+    case 'tetherReleased': return event.reason === 'flung' ? null : 'letGo'; // (the fling's own sound lets it go)
+    case 'leapt': return event.how === 'fling' ? 'flingOff' : 'leap';
     case 'harpoonMissed': return 'slack';
     case 'tetherSevered': return 'snap';
     case 'harpoonRippedOut': return 'ripped';
@@ -289,6 +297,9 @@ export class MedescisionSound {
         this.#loop(s.id + ':winch', 'ratchet', live && hauling, at, 0.2, 1);
         // the next harpoon seats
         if (prev?.state === 'reloading' && h.state === 'ready') this.play('catch', at, 0.8);
+        // down again after a real flight (a leap, a ramp, a vault, a fling): heard by how fast it came down
+        if (live && prev && prev.grounded === false && s.grounded && (options.now ?? 0) - (prev.airSince ?? options.now ?? 0) > 0.25)
+          this.play('land', at, 0.35 + 0.65 * Math.max(0, Math.min(1, (-(prev.vy ?? 0) - 2) / 10)));
         // Spearer of Bad News: one shik for every thrust made since the last look (at most a few: a late frame does
         // not bunch a burst), and what each one met
         // (each stroke the room made since the last look, with what it met: at most three, so a late frame does not
@@ -301,7 +312,8 @@ export class MedescisionSound {
           if (layer) this.play(layer, t.point ?? at, i ? 0.55 : 0.68);
         });
       }
-      this.last.set(s.id, { state: s.harpoon?.state, length: s.harpoon?.length, seq: s.spearer?.seq, hits: s.spearer?.hits, skid: this.skid.get(s.id) ?? 0, now: options.now });
+      this.last.set(s.id, { state: s.harpoon?.state, length: s.harpoon?.length, seq: s.spearer?.seq, hits: s.spearer?.hits, skid: this.skid.get(s.id) ?? 0, now: options.now,
+        grounded: s.grounded !== false, vy: s.velocity?.y ?? 0, airSince: s.grounded === false ? (prev?.grounded === false ? prev.airSince : options.now) : null });
     }
     for (const key of [...this.loops.keys()]) if (!near.has(key.split(':')[0])) { this.loops.get(key)?.stop(0.08); this.loops.delete(key); }
     for (const id of [...this.last.keys()]) if (!(states ?? []).some((s) => s.id === id)) this.last.delete(id);

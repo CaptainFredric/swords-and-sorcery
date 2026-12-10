@@ -189,3 +189,22 @@ test('a ram is heard by how hard it was; a shove is not', () => {
   snd.event(ev('collision', { outcome: 'hit', speed: 14, targetId: 'b', point: { x: 0, y: 1, z: -2 } }), [c], 5);
   assert.ok(gains[1] > gains[0] * 1.5);
 });
+
+test('Leap: the springs as it hops, the winch snapping in as it flings (no second let-go), and a landing heard by how hard it came down', () => {
+  assert.equal(medescisionEventSound(ev('leapt', { how: 'hop' })), 'leap');
+  assert.equal(medescisionEventSound(ev('leapt', { how: 'fling' })), 'flingOff');
+  assert.equal(medescisionEventSound(ev('tetherReleased', { reason: 'flung' })), null);
+  for (const k of ['leap', 'flingOff', 'land']) assert.equal(medescisionRecipe(k).tag, k);
+  const landGain = (vy, air) => {
+    const engine = fakeEngine(), got = []; engine.play = (r, o) => got.push([r.tag, o.gain]);
+    const snd = new MedescisionSound(engine), c = { id: 'm1', x: 0, y: 0, z: 0, mode: 'ACTIVE', speed: 0, harpoon: { state: 'ready' } };
+    const o = (now) => ({ active: true, listener: { x: 0, y: 0, z: 1 }, yaw: 0, now });
+    snd.update([{ ...c, grounded: true, velocity: { x: 0, y: 0, z: 0 } }], o(5));
+    snd.update([{ ...c, grounded: false, velocity: { x: 0, y: 3, z: 0 } }], o(5.02));
+    snd.update([{ ...c, grounded: false, velocity: { x: 0, y: vy, z: 0 } }], o(5 + air));
+    snd.update([{ ...c, grounded: true, velocity: { x: 0, y: 0, z: 0 } }], o(5.02 + air));
+    return got.find(([t]) => t === 'land')?.[1] ?? 0;
+  };
+  assert.equal(landGain(-2, 0.1), 0, 'a bump is not a landing');
+  assert.ok(landGain(-12, 1.2) > landGain(-5, 0.7) * 1.4, 'a long fall lands harder than a hop');
+});

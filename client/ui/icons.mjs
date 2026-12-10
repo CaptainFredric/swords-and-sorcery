@@ -120,6 +120,8 @@ export const ICONS = Object.freeze({
   medHarpoon: '<path d="M3 20 15 8" stroke-width="1.8"/><path d="m15 8 1-5 5-1-1 5z" fill="currentColor" fill-opacity=".35"/><path d="m14 6-3 1m6 3-1 3" stroke-width="1.5"/><path d="M3 20c-1 1 1 2 2 1" fill="none"/>',
   medWinch: '<circle cx="7" cy="14" r="4.5" fill="currentColor" fill-opacity=".22"/><circle cx="7" cy="14" r="1.4" fill="currentColor" stroke="none"/><path d="M11.5 12.5 21 6m0 0-3 .3M21 6l-.8 2.9" stroke-width="1.6"/><path d="M3.5 11c1-1 2.5-1.6 3.5-1.6" fill="none"/>',
   medCradle: '<path d="M3 14h18l-2 4H5z" fill="currentColor" fill-opacity=".22"/><path d="M5 18l-1 3m16-3 1 3M3 14V11m18 3v-3" stroke-width="1.5"/><path d="M12 4v7M8.5 7.5h7" stroke-width="2.2"/>',
+  // Leap: the carriage on its springs, an arc up and over
+  medLeap: '<path d="M3 19h9l-1 2.5H4z" fill="currentColor" fill-opacity=".24"/><path d="M5 19v-2.5l1.5-1 1.5 1-1.5 1 1.5 1" fill="none" stroke-width="1.3"/><path d="M9 15C11 7 16 4 21 6" fill="none" stroke-width="1.8"/><path d="m21 6-3.2-1.2M21 6l-2 2.6" stroke-width="1.6"/>',
   medFling: '<path d="M3 18h9l-1.5 3h-6z" fill="currentColor" fill-opacity=".22"/><path d="M8 17C9 10 14 6 21 5" fill="none" stroke-dasharray="2.5 2"/><circle cx="19" cy="6" r="2" fill="currentColor" fill-opacity=".35"/>',
   dontTakeItOut: '<path d="M12 2v9" stroke-width="1.8"/><path d="m12 11-5 6m5-6 5 6m-5-6v10" stroke-width="1.7"/><path d="m7 17-1 3m11-3 1 3" stroke-width="1.4"/><circle cx="12" cy="11" r="1.6" fill="currentColor" stroke="none"/>',
   spearerOfBadNews: '<path d="M3 12h6" stroke-width="2"/><path d="M9 12 21 12M9 11.5 20 6M9 12.5 20 18M9 11.8 21 8.8M9 12.2 21 15.2" stroke-width="1.2"/><path d="M3 9.5v5" stroke-width="1.6"/>',

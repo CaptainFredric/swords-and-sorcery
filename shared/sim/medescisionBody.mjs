@@ -22,8 +22,11 @@ export const BODY = Object.freeze({
   // as fast as a Spellblade turns on foot)
   maxSteer: 0.72, steerRate: 4.5, highSpeedSteer: 0.72, yawFollow: 16, // (yawFollow: rad/s² the tyres turn the nose)
   steerWheelbase: 3.16 * 0.85, // (V2.1's, shortened: the wheelbase the steering was tuned and approved on, for every model)
-  // in the air the stick still turns it a little (lining up a landing off a ledge or a ramp), up to airYawMax rad/s
-  airSteer: 2.2, airYawMax: 1.6,
+  // in the air the stick still steers it (lining up a landing off a ledge, a ramp, a leap): the nose turns up to
+  // airYawMax rad/s, and while the stick asks, the path bends after the nose by up to airGrip m/s² (enough to keep up
+  // with it at top speed: no speed is gained by it, and it lands straight enough to keep its speed). Forward reaches a little further (airReach m/s², never
+  // past its top speed), back holds it short
+  airSteer: 4, airYawMax: 1.1, airGrip: 16, airReach: 2.5, airYawSettle: 4, // (airYawSettle: how fast the nose stops once the stick lets go)
   // the handbrake (Jump, held): the wheels lock, the tyres let go well below their usual grip and drag the carriage
   // down, and the tail comes round faster than the path; let go and the tyres find their grip again. Nothing scripted:
   // a drift is the friction circle doing what it does with less grip and more yaw
@@ -140,8 +143,17 @@ function substep(room, m, c, h, nowSec, world, geom, powerCap, damage, obstacles
     v.x -= BODY.gravity * g.x * h; v.z -= BODY.gravity * g.z * h;
   } else {
     m.sliding = false;
-    m.yawRate *= Math.exp(-BODY.airYawDamp * h);
+    m.yawRate *= Math.exp(-(right ? BODY.airYawDamp : BODY.airYawSettle) * h);
     if (right) m.yawRate = clamp(m.yawRate - right * BODY.airSteer * h, -BODY.airYawMax, BODY.airYawMax);
+    // (the path after the nose, while the stick asks: turned, not sped up)
+    const sp = Math.hypot(v.x, v.z);
+    if ((right || forward) && sp > 1) {
+      const give = clamp(-vLat / h, -BODY.airGrip, BODY.airGrip);
+      v.x += r.x * give * h; v.z += r.z * give * h;
+      const k = sp / Math.hypot(v.x, v.z); v.x *= k; v.z *= k;
+    }
+    if (forward > 0 && vLong < BODY.maxSpeed) { const a = Math.min(BODY.airReach * forward, (BODY.maxSpeed - vLong) / h); v.x += f.x * a * h; v.z += f.z * a * h; }
+    else if (forward < 0 && vLong > 0) { const a = Math.min(BODY.airReach * -forward, vLong / h); v.x -= f.x * a * h; v.z -= f.z * a * h; }
   }
   m.heading = wrap(m.heading + m.yawRate * h);
   // gravity and air
@@ -194,7 +206,10 @@ function substep(room, m, c, h, nowSec, world, geom, powerCap, damage, obstacles
     if (!wasGrounded && v.y < -BODY.landSpeed) damage?.(Math.round((-v.y - BODY.landSpeed) * BODY.landDamagePerMs), 'landing');
     // on the ground: follow it, and keep the climb a slope gave (so a ramp's crest throws the carriage off); a step
     // lifts it without launching it (the climb is no steeper than a slope it could drive up at this speed)
-    v.y = clamp((ground - yBefore) / h, 0, Math.hypot(v.x, v.z) * BODY.maxClimb + 0.3);
+    // (a rise steeper than that over this sub-step's run is a step's edge, not a slope: it lifts it and no more; it
+    // had been throwing it off the top of a ledge's lip at up to 10 m/s)
+    const climb = (ground - yBefore) / h, slope = Math.hypot(v.x, v.z) * BODY.maxClimb + 0.3;
+    v.y = climb > slope ? clamp(v.y, 0, slope) : clamp(climb, 0, slope);
     m.y = ground; m.grounded = true; m.airborneSince = null;
   } else if (ground !== null && wasGrounded && v.y <= 0.05 && m.y - ground <= BODY.stick) {
     // over a small dip or down a slope: the wheels stay on it (not when something is lifting it: a rope, a crest)

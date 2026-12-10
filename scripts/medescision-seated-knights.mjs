@@ -6,6 +6,7 @@
 //                  scripts/audit-medescision-model.mjs --knights)
 //   parts.json     each knight part's extent there (what reaches where)
 //   *.jpg          the carriage from round it, close, with both aboard
+//   --leap         also leap-*.jpg: a real hop and a real fling (Dash), from the side, frame by frame
 // Start the server first (npm start, or the preview on 3031).
 import { spawn } from 'node:child_process';
 import { writeFileSync, mkdirSync, rmSync } from 'node:fs';
@@ -103,6 +104,18 @@ try {
   // (--probe <file>: an expression evaluated in the page once both are seated, printed; for diagnosis)
   const probe = process.argv.indexOf('--probe');
   if (probe > 0) { const { readFileSync } = await import('node:fs'); console.log(JSON.stringify(await evaluate(readFileSync(process.argv[probe + 1], 'utf8')), null, 1)); }
+  // (--leap: frames of a real Leap from the side, a hop and then a fling off the ground ahead: leap-*.jpg)
+  if (process.argv.includes('--leap')) {
+    const shoot = async (name) => { const shot = await send('Page.captureScreenshot', { format: 'jpeg', quality: 85 }); writeFileSync(join(out, name + '.jpg'), Buffer.from(shot.result.data, 'base64')); };
+    await evaluate(`(async () => { window.__medescisionLab.inspect({ angle: -Math.PI / 2, distance: 9, height: 1.6, look: 1.2 }); await new Promise((r) => setTimeout(r, 900)); return 1; })()`);
+    await shoot('leap-0-rest');
+    await evaluate(`(window.__ssRuntime.socket.dash({ x: 0, z: -1 }), 1)`);
+    for (const ms of [150, 180, 220]) { await sleep(ms); await shoot('leap-hop-' + ms); }
+    await sleep(2200);
+    await evaluate(`(async () => { const rt = window.__ssRuntime; rt.input.pitch = -0.25; await new Promise((r) => setTimeout(r, 300)); rt.socket.send({ type: 'attack', down: true }); await new Promise((r) => setTimeout(r, 60)); rt.socket.send({ type: 'attack', down: false }); await new Promise((r) => setTimeout(r, 300)); rt.socket.dash({ x: 0, z: -1 }); return 1; })()`);
+    for (const ms of [100, 150, 200]) { await sleep(ms); await shoot('leap-fling-' + ms); }
+    await sleep(2500);
+  }
   const data = JSON.parse(await evaluate(dump));
   writeFileSync(join(out, 'knights.json'), JSON.stringify({ operator: data.operator, patient: data.patient, runtimeParts: data.runtimeParts }));
   writeFileSync(join(out, 'parts.json'), JSON.stringify(data.parts, null, 1));

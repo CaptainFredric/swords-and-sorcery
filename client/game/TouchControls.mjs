@@ -91,8 +91,8 @@ const ROLE_CONTROL_VISIBILITY = {
   ballista: new Set(['attack', 'guard', 'jump', 'crouch', 'sprint', 'dash', 'ultimate', 'siegeSkill', 'siegeSweep', 'interact', 'siegeView']),
   ram: new Set(['attack', 'guard', 'jump', 'crouch', 'sprint', 'dash', 'ultimate', 'ramFlick', 'siegeSkill', 'interact', 'siegeView']),
   flight: new Set(['attack', 'guard', 'jump', 'crouch', 'sprint', 'dash', 'ultimate', 'siegeSkill', 'siegeWeapon', 'interact', 'siegeView']),
-  // Medescision: the harpoon, letting go, the Skill, and (Practice) leaving the seat
-  medescision: new Set(['attack', 'guard', 'jump', 'siegeSkill', 'interact']),
+  // Medescision: the harpoon, letting go, the Leap, the Skill, and (Practice) leaving the seat
+  medescision: new Set(['attack', 'guard', 'jump', 'dash', 'siegeSkill', 'interact']),
 };
 
 const svg = (icon) => iconSvg(icon);
@@ -913,6 +913,7 @@ export class TouchControls {
           setMountedRecovery(this.buttons.attack,down||(h.state==='reloading'?(h.reloadIn??0):0),down?8:Math.max(.2,h.reloadTotal??1));
           setMountedRecovery(this.buttons.siegeSkill,0,1);
           setMountedRecovery(this.buttons.guard,0,1);
+          setMountedRecovery(this.buttons.dash,ms.leapIn??0,Math.max(.5,ms.leapTotal??1.8));
         }else if(flight&&fb){
           // Fire Away / Narrow / Ascension use the same recovering ink as
           // spells, not a separate READY panel. Active Skills have no shade.
@@ -930,7 +931,7 @@ export class TouchControls {
           flightSkillId==='doNotStopMyAscension'?'Do Not Stop My Ascension!':"Fire Away? I'm Right Here.";
         const flightSkillShort=flightSkillId==='narrowToOne'?'NARROW':
           flightSkillId==='doNotStopMyAscension'?'ASCEND':'FIRE AWAY';
-        for(const [action,name] of [['attack',med?(ms?.harpoon?.state==='embedded'?'medWinch':ms?.spearer?.active?'spearerOfBadNews':'medHarpoon'):mounted&&!flight?(ram?'ram':combat.primary.icon):'attack'],['dash',flight?'flightDash':'dash'],['crouch',ram?'lower':'crouch'],['guard',med?'medFling':'guard'],['jump','jump'],['siegeSkill',med?(ms?.skillId??'dontTakeItOut'):flight?flightSkillIcon:ram?(rb?.skill?.id==='longArmToTheJaw'?'longArmToTheJaw':rb?.skill?.id==='hellpingHand'?'hellpingHand':'beatToThePunch'):biByeSkillIcon(bl,serverNow)],['siegeBoth','boltBoth'],['siegeSweep','siegeSweep'],['deploy',ballista?modeButton.icon:'deploy'],['siegeWeapon',flight?'repeater':'siegeWeapon'],['interact',mounted?'eject':'interact']]){
+        for(const [action,name] of [['attack',med?(ms?.harpoon?.state==='embedded'?'medWinch':ms?.spearer?.active?'spearerOfBadNews':'medHarpoon'):mounted&&!flight?(ram?'ram':combat.primary.icon):'attack'],['dash',flight?'flightDash':med?'medLeap':'dash'],['crouch',ram?'lower':'crouch'],['guard',med?'medFling':'guard'],['jump','jump'],['siegeSkill',med?(ms?.skillId??'dontTakeItOut'):flight?flightSkillIcon:ram?(rb?.skill?.id==='longArmToTheJaw'?'longArmToTheJaw':rb?.skill?.id==='hellpingHand'?'hellpingHand':'beatToThePunch'):biByeSkillIcon(bl,serverNow)],['siegeBoth','boltBoth'],['siegeSweep','siegeSweep'],['deploy',ballista?modeButton.icon:'deploy'],['siegeWeapon',flight?'repeater':'siegeWeapon'],['interact',mounted?'eject':'interact']]){
           const button=this.buttons[action];if(button&&button.dataset.icon!==name){
             button.querySelector('svg').innerHTML=ICONS[name];button.dataset.icon=name;
           }
@@ -1036,6 +1037,8 @@ export class TouchControls {
           const set=(button,text,label)=>{const span=button?.querySelector('span');if(span&&span.textContent!==text)span.textContent=text;button?.setAttribute('aria-label',label);};
           set(this.buttons.attack,fire,spearer?'Hold for the Spearer barrage':h.state==='embedded'?'Hold to wind in':'Fire the harpoon · hold to wind in');
           set(this.buttons.guard,letGo,spearer?'Hold for the interception posture':ms?.patient&&h.state!=='embedded'?'Throw the patient out along the aim':'Let go of the harpoon');
+          const flingable=h.state==='embedded'&&h.attach&&h.attach.kind!=='player';
+          set(this.buttons.dash,flingable?'FLING':'LEAP',flingable?'Fling the carriage along the rope':'Leap: hop the carriage');
           set(this.buttons.siegeSkill,'SKILL',MEDESCISION_SKILL_NAMES[ms?.skillId]??'Skill');
           set(this.buttons.interact,'LEAVE','Leave the carriage');
           this.#clearDragOonFlightStates();

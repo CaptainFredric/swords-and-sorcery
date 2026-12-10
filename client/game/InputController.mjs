@@ -699,6 +699,8 @@ export class InputController {
     // not a personal instant Dash.
     if(this.mountedRam)return;
     if (!this.enabled || this.allowAction?.('dash') === false) return;
+    // On Medescision, Dash is the carriage's Leap (the host's to resolve): no personal dash is foreseen
+    if(this.mountedMedescision){this.socket.dash({ x: 0, z: -1 });return;}
     const dir = this.dashDirection();
     this.socket.dash(dir);
     this.onDashLocal(dir);

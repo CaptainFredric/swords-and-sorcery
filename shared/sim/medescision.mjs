@@ -33,7 +33,14 @@ export const MEDESCISION = Object.freeze({
   impactDamage: false,
   // the ledge vault: hooked onto a ledge, winding in, pinned against the wall under it, the rope heaves the carriage up
   // and over the lip (no higher than maxRise above its wheels: it climbs a terrace, not a castle wall)
-  vault: Object.freeze({ maxRise: 3.4, reach: 4, clear: 1.3, over: 6, cooldown: 0.8 }),
+  // Driven at the wall with the hook in its lip, it heaves before it meets the face (lookSec ahead, from runUp m/s)
+  // and what it had going is kept over the top (keep of it, never less than `over`)
+  vault: Object.freeze({ maxRise: 3.4, reach: 4, clear: 1.3, over: 6, cooldown: 0.8, lookSec: 0.6, runUp: 4, keep: 0.85 }),
+  // Leap (Dash, while operating): on its wheels, a sprung hop (a little short of a Spellblade's jump: 6.5 m/s up is
+  // 1.2 m), from the ground or just off an edge (coyoteSec); hooked onto the world or a machine, the fling: the winch
+  // snaps in hard and lets go, throwing the carriage along the rope (fling m/s, plus flingLift up), its speed kept to
+  // maxSpeed along the ground (its lift is its own). One spring for both: cooldown
+  leap: Object.freeze({ hop: 6.5, coyoteSec: 0.2, fling: 10, flingLift: 4.5, maxSpeed: 22, cooldown: 1.8 }),
   maxHealth: 600, mountReach: 6, boardReach: 2.8, pelvis: 1.0568, mass: BODY.mass,
   maxSpeed: BODY.maxSpeed, axleOffset: 1.2, chassisRadius: BODY.chassisRadius,
   // the launcher: ±140° of turntable, and up to 72° so it can grapple well above itself; it turns quickly enough to sit
@@ -488,7 +495,7 @@ function winchSpeed(room, m, a) {
 
 // --- the harpoon ---------------------------------------------------------------------------------------------------
 
-/** Operator commands: fire (LMB), release (RMB), skill, sever (lab). Returns a rejection string or null. */
+/** Operator commands: fire (LMB), release (RMB), skill, leap (Dash), sever (lab). Returns a rejection string or null. */
 export function medescisionAction(room, m, player, action, nowSec, deps = {}) {
   if (!player || m.operatorId !== player.id) return 'Operate Medescision first.';
   const h = m.harpoon;
@@ -507,8 +514,36 @@ export function medescisionAction(room, m, player, action, nowSec, deps = {}) {
     return 'Nothing to release.';
   }
   if (action === 'skill') return useSkill(room, m, player, nowSec);
+  if (action === 'leap') return leap(room, m, nowSec);
   if (action === 'sever') { if (h.state === 'embedded') { severTether(room, m, nowSec, 'lab'); return null; } return 'No tether to sever.'; }
   return 'Unknown Medescision action.';
+}
+
+// Leap: a hop on its springs, or, hooked onto something that holds, a fling along the rope (MEDESCISION.leap)
+function leap(room, m, nowSec) {
+  const L = MEDESCISION.leap, h = m.harpoon, v = m.velocity;
+  if (m.mode === 'DESTROYED') return 'The carriage is wrecked.';
+  if (nowSec < (m.leapReadyAt ?? -Infinity)) return 'The springs are still resetting.';
+  if (h.state === 'embedded' && h.attach && h.attach.kind !== 'player' && h.position) {
+    // along the rope as it leaves the launcher (round its first bend, if it has one)
+    const o = medescisionMuzzle(m), d = sub3(h.rope.bends?.[0] ?? h.position, o), l = len3(d);
+    if (l > 1) {
+      const u = scale3(d, 1 / l);
+      v.x += u.x * L.fling; v.z += u.z * L.fling;
+      v.y = Math.max(0, v.y) + Math.max(0, u.y) * L.fling + L.flingLift;
+      const sp = Math.hypot(v.x, v.z); if (sp > L.maxSpeed) { v.x *= L.maxSpeed / sp; v.z *= L.maxSpeed / sp; }
+      m.grounded = false; m.airborneSince = nowSec; m.leapReadyAt = nowSec + L.cooldown; m.vault = null;
+      releaseTether(room, m, nowSec, 'flung');
+      push(room, m, 'leapt', nowSec, { how: 'fling' });
+      return null;
+    }
+  }
+  const footed = m.grounded || (m.airborneSince != null && nowSec - m.airborneSince < L.coyoteSec && v.y < 1);
+  if (!footed) return 'Leap from the ground, or fling from a hooked rope.';
+  v.y = Math.max(0, v.y) + L.hop;
+  m.grounded = false; m.airborneSince = nowSec - L.coyoteSec; m.leapReadyAt = nowSec + L.cooldown;
+  push(room, m, 'leapt', nowSec, { how: 'hop' });
+  return null;
 }
 
 function launch(room, m, nowSec) {
@@ -1304,7 +1339,7 @@ export function serializeMedescision(room, nowSec, m = room?.medescision) {
   const h = m.harpoon, sp = m.spearer;
   return {
     id: m.id, type: m.type, team: m.team ?? null, x: r2(m.x), y: r2(m.y), z: r2(m.z), heading: r2(m.heading), yawRate: r2(m.yawRate ?? 0), speed: r2(m.speed), steer: r2(m.steer),
-    velocity: p3(m.velocity), grounded: m.grounded, sliding: Boolean(m.sliding), handbrake: Boolean(m.handbrake), pitch: r2(m.pitch ?? 0), roll: r2(m.roll ?? 0),
+    velocity: p3(m.velocity), grounded: m.grounded, sliding: Boolean(m.sliding), handbrake: Boolean(m.handbrake), leapIn: r2(Math.max(0, (m.leapReadyAt ?? 0) - nowSec)), leapTotal: MEDESCISION.leap.cooldown, pitch: r2(m.pitch ?? 0), roll: r2(m.roll ?? 0),
     wheelRoll: r2(m.wheelRoll), health: Math.round(m.health), maxHealth: m.maxHealth, mode: m.mode,
     launcher: { health: Math.round(m.launcherHealth), max: MEDESCISION.launcherHealth, downFor: m.launcherDownUntil ? r2(Math.max(0, m.launcherDownUntil - nowSec)) : 0 },
     operatorId: m.operatorId, aim: { yaw: r2(m.aim.yaw), pitch: r2(m.aim.pitch) },
@@ -1333,7 +1368,8 @@ const slackFor = (m, h) => { const need = len3(sub3(h.position, medescisionMuzzl
 // Hooked onto a ledge and hauling, with the wall under it in the way: a heave up and over the lip. Nothing else about
 // the carriage changes: it flies the arc its new velocity gives it, lands as it lands, and the rope keeps winding.
 function vaultLedge(room, m, nowSec, world) {
-  const h = m.harpoon, c = m.wallContact, V = MEDESCISION.vault;
+  const h = m.harpoon, V = MEDESCISION.vault;
+  let c = m.wallContact;
   // a vault under way: the rope keeps it moving over the lip until it is down (the wall face stops it while it is
   // still below the top; once it clears, it carries on over)
   if (m.vault) {
@@ -1344,13 +1380,19 @@ function vaultLedge(room, m, nowSec, world) {
       // (the rope pays out as it heaves: wound to its shortest it would hold the carriage under the lip)
       slackFor(m, h);
       // (only once it is up level with the top: below it the face is in the way, and pushing into it does nothing)
-      const along = -(m.velocity.x * m.vault.nx + m.velocity.z * m.vault.nz);
-      if (m.y > m.vault.lip - 0.3 && along < V.over) { m.velocity.x -= m.vault.nx * (V.over - along); m.velocity.z -= m.vault.nz * (V.over - along); }
+      // (and over it as fast as it came at the face, if it came at it running)
+      const along = -(m.velocity.x * m.vault.nx + m.velocity.z * m.vault.nz), over = Math.max(V.over, m.vault.carry ?? 0);
+      if (m.y > m.vault.lip - 0.3 && along < over) { m.velocity.x -= m.vault.nx * (over - along); m.velocity.z -= m.vault.nz * (over - along); }
       return;
     }
   }
   if (h.state !== 'embedded' || h.attach?.kind !== 'world' || !h.position || !m.controls?.fireHeld) return;
-  if (!c || nowSec - c.at > 0.15 || nowSec < (m.vaultUntil ?? 0)) return;
+  if (nowSec < (m.vaultUntil ?? 0)) return;
+  // against the face already, or driven at it: the face it will meet within lookSec (and how soon)
+  let face = c && nowSec - c.at <= 0.15 ? c : null, ahead = 0;
+  if (!face && Math.hypot(m.velocity.x, m.velocity.z) > V.runUp) { face = faceAhead(m, world, V.lookSec); ahead = face?.t ?? 0; }
+  if (!face) return;
+  c = face;
   const dx = h.position.x - m.x, dz = h.position.z - m.z, d = Math.hypot(dx, dz);
   if (d > V.reach + 2.5 || d < 1e-3 || (c.nx * dx + c.nz * dz) / d > -0.5) return; // the wall stands between it and the hook
   // the top of what the hook is in, just beyond the face
@@ -1359,11 +1401,31 @@ function vaultLedge(room, m, nowSec, world) {
   const base = m.grounded ? m.y : Math.min(m.y, surfaceHeightAt(m.x, m.z, m.y + 0.1, world) ?? m.y);
   const rise = (lip ?? -Infinity) - base;
   if (!(rise > 0.5 && rise <= V.maxRise)) return;
-  m.velocity.y = Math.sqrt(2 * BODY.gravity * (rise + V.clear));
-  m.velocity.x = 0; m.velocity.z = 0;
-  m.grounded = false; m.vaultUntil = nowSec + V.cooldown; m.vault = { at: nowSec, nx: c.nx, nz: c.nz, lip };
+  const vy = Math.sqrt(2 * BODY.gravity * (rise + V.clear));
+  // running at it: the heave starts as late as lets it rise clear of the face's top (its chassis 0.45 m over its
+  // wheels, the face's top 0.65 under the lip) by the time it gets there, so it goes up the face, not into it
+  if (ahead) { const need = Math.max(0, rise - 1.1), tUp = need > 0 ? (vy - Math.sqrt(Math.max(0, vy * vy - 2 * BODY.gravity * need))) / BODY.gravity : 0; if (ahead > tUp + 0.08) return; }
+  const into = -(m.velocity.x * c.nx + m.velocity.z * c.nz);
+  m.velocity.y = vy;
+  // (pinned against the face, it goes straight up; running at it, the run carries on up and over)
+  if (!ahead) { m.velocity.x = 0; m.velocity.z = 0; }
+  m.grounded = false; m.vaultUntil = nowSec + V.cooldown; m.vault = { at: nowSec, nx: c.nx, nz: c.nz, lip, carry: Math.max(0, into) * V.keep };
   slackFor(m, h);
-  push(room, m, 'vaulted', nowSec, { rise: r2(rise) });
+  push(room, m, 'vaulted', nowSec, { rise: r2(rise), running: Boolean(ahead) });
+}
+
+// The wall it will meet driving on as it goes, within `look` seconds: its outward normal and how soon (null: none)
+function faceAhead(m, world, look) {
+  const g = geomOf(m), f = { x: -Math.sin(m.heading), z: -Math.cos(m.heading) }, solids = world.solids ?? [];
+  for (let t = 0.05; t <= look + 1e-9; t += 0.05) {
+    for (const s of [g.axleCentre + g.axleOffset, g.axleCentre - g.axleOffset]) {
+      const at = { x: m.x + m.velocity.x * t + f.x * s, y: m.y + BODY.clearance, z: m.z + m.velocity.z * t + f.z * s };
+      const res = resolvePlayerWorld(at, BODY.chassisRadius, solids, BODY.height - BODY.clearance);
+      const dx = res.x - at.x, dz = res.z - at.z, d = Math.hypot(dx, dz);
+      if (d > 1e-6) return { nx: dx / d, nz: dz / d, t };
+    }
+  }
+  return null;
 }
 
 /** A match's carriages, for the snapshot (the lab's own goes out as `medescision`). */

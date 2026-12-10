@@ -70,7 +70,7 @@ export class MedescisionLab {
     clipRow.append(this.clipSelect, btn('Play', () => this.renderer.playClip(this.clipSelect.value)), btn('Stop', () => this.renderer.stopClip()));
     this.out = document.createElement('pre'); this.out.style.cssText = 'margin:6px 0 0;white-space:pre-wrap;font:11px ui-monospace,monospace;color:#e9dcbc'; box.append(this.out);
     const help = document.createElement('div'); help.style.cssText = 'opacity:.7;margin-top:4px;font-size:11px';
-    help.textContent = 'Operating: WASD drive (S at speed brakes; braking into a turn slides) · mouse aims · LMB fire, hold to wind in (or thrust, with Spearer) · RMB let go or fling the patient (with Spearer: hold for the interception posture; with an Infucision loaded at home: rope on or off) · U Skill (Infucision: load the next infusion) · T leave. Beside the bed: T boards it. Speared by an ally: Jump cuts the line. In the bed: Jump leaves.';
+    help.textContent = 'Operating: WASD drive (S at speed brakes; braking into a turn slides; in the air A/D steer it) · E Leap (a hop; hooked onto the world or a machine, a fling along the rope) · mouse aims · LMB fire, hold to wind in (or thrust, with Spearer) · RMB let go or fling the patient (with Spearer: hold for the interception posture; with an Infucision loaded at home: rope on or off) · U Skill (Infucision: load the next infusion) · T leave. Beside the bed: T boards it. Speared by an ally: Jump cuts the line. In the bed: Jump leaves.';
     box.append(help);
     document.body.append(box);
     this.box = box;

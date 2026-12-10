@@ -22,7 +22,9 @@ While operating:
 | Input | Does |
 | --- | --- |
 | W / S | Drive and reverse (brakes first when moving the other way) |
-| A / D | Steer (less lock at speed) |
+| A / D | Steer (less lock at speed). In the air they still steer: the nose turns and the path bends after it, about as tightly as it turns on the ground at speed, so it lands pointing where it is going |
+| Jump (hold) | Handbrake |
+| Dash (E) | Leap: a hop on its springs (6.5 m/s up, about 1.2 m; a Spellblade's jump is 1.44 m), from the ground or just off an edge. Hooked onto the world or a machine, a fling instead: the winch snaps in and lets go, throwing the carriage 10 m/s along the rope plus 4.5 m/s up (its speed along the ground kept to 22 m/s). One spring for both: 1.8 s |
 | Mouse | Aims the harpoon. The turntable follows the crosshair at a fixed slew rate, up to ±140° from the front |
 | Attack (press) | Fire the harpoon. With Spearer of Bad News active: thrust |
 | Attack (hold) | Reel in on an embedded harpoon. With Spearer active: keep thrusting |
@@ -317,6 +319,10 @@ in the real Castleward world, or headless Chrome through the game's input); none
 | Climb a ledge 4 m up by grappling the wall above it | leaves the ground and gets onto it (test) |
 | Castle ramp (32°, 4 m) | climbed under power into the bailey from a standstill 3.5 m back; by grapple too |
 | Grapple the ground from the air | pulled down harder than it falls (test) |
+| Steering in the air (2026-12-09) | off a 2.4 m ramp at 14 m/s with full lock: path turned 36°, lands 1° off its nose at 14 m/s. Before: the nose turned 73° and the path 0°, so it landed sideways and scrubbed to 11.7 m/s (test) |
+| Running vault (2026-12-09) | driven at 1.5, 2.5 and 3.2 m terraces at 14 m/s with the hook in the lip: up and over without slowing, on top at 14 m/s. Before: it hit the face (0 m/s), climbed, and left the top at 6 m/s about 2 s after firing (test) |
+| A step at speed (2026-12-09) | onto a 1.2 m ledge at 14 m/s it lifts onto it. Before: the step's edge threw it 10 m/s upward, to 4.25 m (test) |
+| Leap | hop: 1.1 m, 0.72 s in the air at any speed; onto a 1.5 m ledge at full speed. Fling off an 8 m tower hooked at full speed: up to 3 m high, 20–24 m on at about 20 m/s. Fling off a ground hook ahead: a 17 m surge along the ground (tests and probe) |
 | A real DRAG-OON thrown up and harpooned | gives way by its mass (about 1.6 m/s), turns toward the pull (0.25 rad); the carriage is hauled 9 m to it |
 | Eight chained ground grapples on the flat | top speed 12.7 m/s (engine 10.5). Before the winch's power limit and the overspeed scrub: 26 m/s |
 | Drift | braking into a turn at speed: sliding, 18-25° between heading and travel, speed lost |

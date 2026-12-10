@@ -706,3 +706,76 @@ test('Spearer of Bad News: each thrust is its own line: cover shields what is be
   const ground = barrage(lab(), { foes: [{ x: 30, z: 0 }], aimAt: { x: medescisionMuzzle(lab().m).x, y: 0, z: medescisionMuzzle(lab().m).z - 2.5 } });
   assert.ok(ground.surfaces.earth > ground.surfaces.air, 'into the ground: ' + JSON.stringify(ground.surfaces));
 });
+
+// --- parkour: steering in the air, the Leap (hop and fling), vaults on the run, steps ------------------------------
+
+test('in the air the stick steers the path, not just the nose: off a ramp at full speed with full lock it lands pointing where it is going, at speed', () => {
+  const ramp = { id: 'r', minX: -3, maxX: 3, minZ: -34, maxZ: -26, startY: 2.4, endY: 0, axis: 'z' };
+  const fly = (right) => {
+    const env = lab({ ...open, ramps: [ramp] }); const { m, run } = env;
+    let launch = null, land = null;
+    run(5, { forward: 1 }, () => {
+      env.op = { right: launch && !land ? right : 0 };
+      if (!m.grounded && !launch && m.y > 0.5) launch = { d: dirOf(m) };
+      if (launch && !land && m.grounded) land = { turned: angle(dirOf(m), launch.d), slip: angle(m.heading, dirOf(m)), v: speedOf(m) };
+    });
+    return land;
+  };
+  const straight = fly(0), turned = fly(1);
+  assert.ok(straight.turned < 0.02);
+  assert.ok(turned.turned > 0.5, 'the path came round ' + (turned.turned * 57.3).toFixed(0) + '° in the air');
+  assert.ok(turned.slip < 0.1, 'and it lands pointing along it: ' + (turned.slip * 57.3).toFixed(0) + '° off');
+  assert.ok(turned.v > 13, 'keeping its speed: ' + turned.v.toFixed(1));
+});
+
+test('Leap (Dash): a hop a little short of a Spellblade\'s jump, on a spring that resets; onto a 1.5 m ledge at speed, and a step is climbed, not launched off', () => {
+  const env = lab(); const { m, run, room } = env;
+  const leap = () => applyRoomCommand(room, env.a, { type: 'dash', direction: { x: 0, z: -1 } }, env.clock.t);
+  let peak = 0;
+  assert.deepEqual(leap(), {});
+  assert.ok(leap().rejected, 'the springs reset before the next');
+  run(1, {}, () => { peak = Math.max(peak, m.y); });
+  assert.ok(peak > 1 && peak < 1.3, 'about 1.2 m: ' + peak.toFixed(2));
+  assert.ok(room.events.some(e => e.kind === 'leapt' && e.how === 'hop'));
+  const H = 1.5, deck = { id: 'deck', center: [0, H - 0.1, -70], size: [20, 0.2, 80], y: H }, block = { id: 'block', center: [0, (H - 0.65) / 2, -70], size: [20, H - 0.65, 80] };
+  const e2 = lab(withSolids([block], [deck])); let leapt = false, top = 0;
+  e2.run(4, { forward: 1 }, () => { if (!leapt && e2.m.z < -24.5) { applyRoomCommand(e2.room, e2.a, { type: 'dash' }, e2.clock.t); leapt = true; } if (e2.m.z < -31) top = Math.max(top, e2.m.y); });
+  assert.ok(e2.m.grounded && Math.abs(e2.m.y - H) < 0.02 && speedOf(e2.m) > 13, 'up on it at speed: y ' + e2.m.y.toFixed(2));
+  assert.ok(top < H + 0.5, 'and not thrown off its lip: highest ' + top.toFixed(2));
+});
+
+test('a vault on the run: driven at a terrace with the hook in its lip, it heaves before the face and goes over at the speed it came', () => {
+  for (const H of [1.5, 3.2]) {
+    const deck = { id: 'deck', center: [0, H - 0.1, -70], size: [20, 0.2, 80], y: H }, block = { id: 'block', center: [0, (H - 0.65) / 2, -70], size: [20, H - 0.65, 80] };
+    const env = lab(withSolids([block], [deck])); const { m, run, room } = env;
+    let fired = false, slowest = 99;
+    run(5, { forward: 1 }, () => {
+      const aim = medescisionAimAt(m, { x: 0, y: H - 0.3, z: -30.5 });
+      env.op = { yaw: aim?.yaw ?? m.heading, pitch: aim?.pitch ?? 0, attack: fired };
+      if (!fired && m.z < -14) { env.press('attack'); fired = true; }
+      if (fired && m.z > -31) slowest = Math.min(slowest, speedOf(m));
+    });
+    assert.ok(room.events.some(e => e.kind === 'vaulted' && e.running), 'a running vault');
+    assert.ok(m.grounded && Math.abs(m.y - H) < 0.05 && speedOf(m) > 12, `over the ${H} m terrace at speed: y ${m.y.toFixed(2)}, ${speedOf(m).toFixed(1)} m/s`);
+    assert.ok(slowest > 12, 'never stopped at the face: slowest ' + slowest.toFixed(1));
+  }
+});
+
+test('the fling: hooked high, Leap throws the carriage along the rope and up, lets the line go, and it flies on what it was given', () => {
+  const tower = { id: 'tower', center: [6, 4, -40], size: [1.2, 8, 1.2] };
+  const env = lab(withSolids([tower])); const { m, run, room } = env;
+  run(1.6, { forward: 1 });
+  let phase = 'aim', peak = 0;
+  run(3, { forward: 1 }, () => {
+    const aim = medescisionAimAt(m, { x: 6, y: 7.6, z: -40 });
+    env.op = { yaw: aim?.yaw ?? m.heading, pitch: aim?.pitch ?? 0, attack: phase === 'wind' };
+    if (phase === 'aim' && m.z < -22) { env.press('attack'); phase = 'flying'; }
+    else if (phase === 'flying' && m.harpoon.state === 'embedded') phase = 'wind';
+    else if (phase === 'wind') { assert.deepEqual(applyRoomCommand(room, env.a, { type: 'dash' }, env.clock.t), {}); phase = 'free'; }
+    if (phase === 'free') peak = Math.max(peak, m.y);
+  });
+  assert.equal(phase, 'free');
+  assert.ok(room.events.some(e => e.kind === 'leapt' && e.how === 'fling') && room.events.some(e => e.kind === 'tetherReleased' && e.reason === 'flung'));
+  assert.ok(peak > 1.5, 'thrown up: ' + peak.toFixed(2));
+  assert.notEqual(m.harpoon.state, 'embedded');
+});

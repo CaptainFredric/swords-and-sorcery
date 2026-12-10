@@ -264,7 +264,7 @@ registry
   .defineAction({ id: 'attack', label: 'Sword combo (hold) (Fight-and-Flight: its key is Ultimate)', group: 'Combat', keys: ['Mouse0', 'KeyF'] })
   .defineAction({ id: 'guard', label: 'Guard (hold)', group: 'Combat', keys: ['Mouse2', 'KeyG'] })
   .defineAction({ id: 'spell', label: 'Cast spell (Fight-and-Flight: Guard)', group: 'Abilities', keys: ['KeyQ'] })
-  .defineAction({ id: 'dash', label: 'Dash', group: 'Abilities', keys: ['KeyE'] })
+  .defineAction({ id: 'dash', label: 'Dash (Medescision: Leap)', group: 'Abilities', keys: ['KeyE'] })
   .defineAction({ id: 'ultimate', label: 'Ultimate', group: 'Abilities', keys: ['KeyR'] })
   .defineAction({ id: 'interact', label: 'Operate / Interact', group: 'Combat', keys: ['KeyT'] })
   .defineAction({ id: 'deploy', label: 'Ballista: Deploy / Retract', group: 'Siege', keys: ['KeyX'] })
