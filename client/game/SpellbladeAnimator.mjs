@@ -682,7 +682,8 @@ export class SpellbladeAnimator {
     if (plan?.dragOonSeated) {
       if (!this.dragOonPose?.active) this.reset();
       this.dragOonPose ??= new DragOonOccupantPose(this.root, this.bones, this.siege);
-      this.dragOonPose.apply(plan.dragOonSeated, dt);
+      // (an open seat may give his hands its controls to hold: seatHands, world points, set by the machine's view)
+      this.dragOonPose.apply(plan.dragOonSeated.openSeat && this.seatHands ? { ...plan.dragOonSeated, hands: this.seatHands } : plan.dragOonSeated, dt);
       // Do NOT run ordinary idle/turn/crouch character overrides or free-hanging cloth inside
       // DRAG-OON's tight 5.4-6.5 cm interior corridor; keep pauldrons tracked only.
       this.#followPauldrons();

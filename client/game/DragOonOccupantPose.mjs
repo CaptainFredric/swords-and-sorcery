@@ -13,6 +13,8 @@ const _eTmp = new THREE.Euler(0, 0, 0, 'XYZ');
 const _vA = new THREE.Vector3();
 const _vB = new THREE.Vector3();
 const _vC = new THREE.Vector3();
+const _vGrip = new THREE.Vector3();
+const _down = new THREE.Vector3(0, -1, 0);
 const _openPalm = spellHandTurns({ palm: 0.9, spread: 0.7 });
 const _fistGrip = spellHandTurns({ fist: 1 });
 
@@ -33,6 +35,7 @@ function poseEulerToBoneDeltaQuat(boneName, degTuple) {
 /**
  * Resolve & compile V4.2 JSON pose tables into bone-name -> delta Quaternion maps.
  */
+const COMPILED_DRAG_OON_POSES_EXTRA = {};
 export const COMPILED_DRAG_OON_POSES = Object.freeze(
   Object.fromEntries(
     Object.entries(DRAG_OON_POSES_EULER_DEG).map(([poseName, bones]) => [
@@ -46,12 +49,35 @@ export const COMPILED_DRAG_OON_POSES = Object.freeze(
   )
 );
 
+// Medescision's patient, strapped down in its cradle like a hospital bed with its back raised: MedescisionView lays him
+// back PATIENT_RECLINE about the hips, and his hips flex by what is left of a right angle, so his thighs would lie
+// along the mattress; his knees are drawn up (thighs 45 deg up, shins 60 deg down, heels on the mattress), since a
+// 1.9 m knight lying straight is longer than the 1.54 m mattress (head into the bulkhead, boots off its foot and in
+// the harpoon's traverse). (The Spellblade's shin bind already bends the knee 19 deg: SHIN is what is asked of it.) Chin a little down toward his feet. His hands rest on his thighs (reached there after the pose:
+// apply), inside the straps' span: at his sides they lay out over its rails.
+// (He wore the DRAG-OON passenger's seat, tipped back: knees and head half a metre up, through the straps.)
+export const PATIENT_RECLINE = 1.1;
+const HIP_FLEX = 90 - PATIENT_RECLINE / DEG, THIGH = 43, SHIN = 86, FOOT = -35;
+const LYING_PATIENT = Object.freeze({
+  neck: Object.freeze([10.0, 0.0, 0.0]),
+  'thigh.L': Object.freeze([-HIP_FLEX - THIGH, 2.0, 0.0]),
+  'shin.L': Object.freeze([SHIN, 0.0, 0.0]),
+  'thigh.R': Object.freeze([-HIP_FLEX - THIGH, -2.0, 0.0]),
+  'shin.R': Object.freeze([SHIN, 0.0, 0.0]),
+  'foot.L': Object.freeze([FOOT, 0.0, 0.0]),
+  'foot.R': Object.freeze([FOOT, 0.0, 0.0]),
+  tabard_front_01: Object.freeze([-HIP_FLEX, 0.0, 0.0]),
+  'tabard.L.1': Object.freeze([-HIP_FLEX, 0.0, 0.0]),
+  'tabard.R.1': Object.freeze([-HIP_FLEX, 0.0, 0.0]),
+});
+COMPILED_DRAG_OON_POSES_EXTRA.Lying_Restrained_Patient = Object.freeze(Object.fromEntries(Object.entries(LYING_PATIENT).map(([b, t]) => [clean(b), poseEulerToBoneDeltaQuat(b, t)])));
+
 /**
  * Apply a compiled V4.2 DRAG-OON pose idempotently relative to the skeleton's bind `rest` transforms.
  * Never alters `pelvis.position` so the canonical [0, -1.0568, 0] root offset under `seat_*` is never duplicated.
  */
 export function applyDragOonCompiledPose(bones, restMap, poseName, weight = 1) {
-  const table = COMPILED_DRAG_OON_POSES[poseName];
+  const table = COMPILED_DRAG_OON_POSES[poseName] ?? COMPILED_DRAG_OON_POSES_EXTRA[poseName];
   if (!table) return false;
   const w = clamp(weight, 0, 1);
   for (const [cleanName, deltaQ] of Object.entries(table)) {
@@ -128,6 +154,8 @@ export class DragOonOccupantPose {
 
     if (braced) {
       applyDragOonCompiledPose(this.bones, this.rest, 'Bracing_FuelsTheLimit_And_RiteOfAscension', 1);
+    } else if (isPax && ctx.lying) {
+      applyDragOonCompiledPose(this.bones, this.rest, 'Lying_Restrained_Patient', 1);
     } else if (isPax) {
       applyDragOonCompiledPose(this.bones, this.rest, 'Outward_Seated_Passenger', 1);
       applyDragOonCompiledPose(this.bones, this.rest, 'Sword_Stowed_Seated', 1);
@@ -160,14 +188,44 @@ export class DragOonOccupantPose {
 
     this.root.updateWorldMatrix(true, true);
     if (!braced && shutterOpen && this.castBlend > 0.02 && ctx.apertureWorld) {
-      this.#reachLeftArm(ctx.apertureWorld, this.castBlend);
+      this.#reachArm('L', ctx.apertureWorld, this.castBlend);
+    }
+    // lying strapped down (Medescision's patient): each hand rests on the top of its thigh, a third of the way to the
+    // knee, the elbow bent down toward the mattress (bent out, it lay at the rails, in the straps' legs)
+    if (!braced && isPax && ctx.lying) {
+      const hips = {}, knees = {};
+      for (const side of ['L', 'R']) {
+        const thigh = this.bone(`thigh.${side}`), shin = this.bone(`shin.${side}`);
+        if (thigh && shin) { hips[side] = thigh.getWorldPosition(new THREE.Vector3()); knees[side] = shin.getWorldPosition(new THREE.Vector3()); }
+      }
+      if (hips.L && hips.R) for (const side of ['L', 'R']) {
+        const shoulder = this.bone(`upper_arm.${side}`); if (!shoulder) continue;
+        const along = knees[side].clone().sub(hips[side]).normalize();
+        const front = new THREE.Vector3(0, 1, 0).addScaledVector(along, -along.y).normalize(); // (he lies on his back: his front is up, square to his thigh)
+        const palm = hips[side].clone().lerp(knees[side], 0.33).addScaledVector(front, 0.13);
+        const wrist = palm.addScaledVector(palm.clone().sub(shoulder.getWorldPosition(new THREE.Vector3())).normalize(), -0.08);
+        const pole = front.clone().negate();
+        this.#reachArm(side, wrist, 1, 1, pole);
+      }
+    }
+    // a machine's own controls to hold (Medescision's crank and lever: { left, right }, world points): each hand is
+    // carried onto its grip, the elbow bending down and out of the way as it was posed
+    if (!braced && ctx.hands) {
+      for (const [side, key] of [['L', 'left'], ['R', 'right']]) {
+        const shoulder = this.bone(`upper_arm.${side}`);
+        if (!ctx.hands[key] || !shoulder) continue;
+        // (the wrist stops a hand's breadth short of the grip, so the fist closes on it rather than through it)
+        const grip = _vGrip.fromArray(ctx.hands[key]), from = shoulder.getWorldPosition(_vA);
+        // (elbows bent down, not out: beside his shoulders stand the carriage's reservoirs)
+        this.#reachArm(side, grip.addScaledVector(grip.clone().sub(from).normalize(), -0.08), 1, 1, _down);
+      }
     }
   }
 
-  #reachLeftArm(targetWorld, weight) {
-    const a = this.bone('upper_arm.L');
-    const b = this.bone('forearm.L');
-    const c = this.bone('hand.L');
+  #reachArm(side, targetWorld, weight, most = 0.85, poleWorld = null) {
+    const a = this.bone(`upper_arm.${side}`);
+    const b = this.bone(`forearm.${side}`);
+    const c = this.bone(`hand.${side}`);
     if (!a || !b || !c || !a.parent || !b.parent || !c.parent) return;
 
     const start = a.getWorldPosition(_vA);
@@ -175,14 +233,14 @@ export class DragOonOccupantPose {
     const wrist = c.getWorldPosition(_vC);
     const l1 = start.distanceTo(elbow);
     const l2 = elbow.distanceTo(wrist);
-    const goal = wrist.clone().lerp(targetWorld, clamp(weight, 0, 0.85));
+    const goal = wrist.clone().lerp(targetWorld, clamp(weight, 0, most));
     const delta = goal.clone().sub(start);
     if (delta.lengthSq() < 1e-6) return;
     const axis = delta.clone().normalize();
     const dist = Math.max(0.05, Math.min(delta.length(), l1 + l2 - 0.01));
     const along = (l1 * l1 - l2 * l2 + dist * dist) / (2 * dist);
     const height = Math.sqrt(Math.max(0, l1 * l1 - along * along));
-    const pole = elbow.clone().sub(start);
+    const pole = poleWorld ? poleWorld.clone() : elbow.clone().sub(start);
     pole.addScaledVector(axis, -pole.dot(axis));
     if (pole.lengthSq() > 1e-6) pole.normalize();
     else pole.set(0, -1, 0);

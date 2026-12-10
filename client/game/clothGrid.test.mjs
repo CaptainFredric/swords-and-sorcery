@@ -225,18 +225,25 @@ test('seated, the cloth rests on the seat and folds in front of the chair back, 
   }
 });
 
-test('a cape behind someone seated is laid down his back, along the seat to the chair back and up it', () => {
+test('a cape behind someone seated is laid down his back and forward under him, every segment its own length', () => {
   const seat = { y: 1.0, back: { point: [0, 0, 0.4], normal: [0, 0, -1] } };
   const folded = foldClothOnSeat(drape(), seat);
   const original = drape();
   folded.forEach((column, c) => {
     for (let r = 1; r < column.length; r += 1) {
-      // (a segment turning a corner is shorter end to end; none is stretched)
-      assert.ok(dist(column[r], column[r - 1]) <= dist(original[c][r], original[c][r - 1]) + 1e-9, 'a segment was stretched');
+      // (the bones it is written to are rigid: a shorter segment would let one overshoot, through the chair back)
+      assert.ok(Math.abs(dist(column[r], column[r - 1]) - dist(original[c][r], original[c][r - 1])) < 1e-6, `segment ${r} is ${dist(column[r], column[r - 1]).toFixed(3)} long`);
       assert.ok(column[r][1] >= seat.y + 0.03 - 1e-9, `row ${r} went through the seat`);
-      assert.ok(column[r][2] <= 0.4 - 0.04 + 1e-9, `row ${r} went through the chair back`);
+      assert.ok(column[r][2] <= column[r - 1][2] + 1e-9, `row ${r} went back toward the chair`);
     }
   });
-  // (1.64 down to 1.03 is 0.61 of its 1.12: the rest goes 0.12 back to the chair, then 0.39 up it)
-  assert.ok(Math.abs(folded[1][4][1] - (1.03 + 0.39)) < 1e-6 && Math.abs(folded[1][4][2] - 0.36) < 1e-6, `hem at ${folded[1][4]}`);
+  // (1.64 down: rows at 1.36 and 1.08; the third is 0.28 from (1.08) with 0.05 left to drop: on the seat, 0.2755 forward)
+  assert.ok(Math.abs(folded[1][3][1] - 1.03) < 1e-6 && Math.abs(folded[1][3][2] - (0.24 - Math.sqrt(0.28 ** 2 - 0.05 ** 2))) < 1e-6, `row 3 at ${folded[1][3]}`);
+});
+
+test('past the seat\'s front edge, what is left hangs down between his legs', () => {
+  const seat = { y: 1.0, back: { point: [0, 0, 0.4], normal: [0, 0, -1] }, edge: [0, 1.0, 0.0] };
+  const folded = foldClothOnSeat(drape(), seat);
+  for (const column of folded) for (const p of column) assert.ok(p[2] >= -1e-9, `a node went past the seat's edge: ${p}`);
+  assert.ok(folded[1][4][1] < 1.03 - 1e-6, `the hem should hang below the seat past its edge, at ${folded[1][4]}`);
 });

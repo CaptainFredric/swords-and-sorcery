@@ -5,12 +5,14 @@
 // time a snapshot carries a carriage. The lab (?medescision) adds its panel on top of this.
 import * as THREE from 'three';
 import { MedescisionRenderer } from './MedescisionRenderer.mjs';
+import { PATIENT_RECLINE } from '../DragOonOccupantPose.mjs';
 import { medescisionPredictShot } from '../../../shared/sim/medescision.mjs';
 import { segmentAabbHit } from '../../../shared/src/collision.mjs';
 
 const PELVIS = 1.0568; // the Spellblade's bind pelvis height (its root is at the boots)
 const CHAIR_BACK = 0.26; // the operator's chair back, in front of its slats (0.29 to 0.34 m) behind the seat locator
-const _seatForward = new THREE.Vector3(), _seatBack = new THREE.Vector3(), _seatTurn = new THREE.Quaternion();
+const _seatForward = new THREE.Vector3(), _seatBack = new THREE.Vector3(), _seatTurn = new THREE.Quaternion(), _seatEdge = new THREE.Vector3();
+const _grip = new THREE.Vector3(), _gripBox = new THREE.Box3();
 export const MEDESCISION_SKILL_NAMES = { dontTakeItOut: "Don't Take It Out!", spearerOfBadNews: 'Spearer of Bad News', infucision: 'Infucision' };
 
 export class MedescisionView {
@@ -74,27 +76,85 @@ export class MedescisionView {
       const shell = this.#rig(s.operatorId), rig = shell?.root, seat = r.locator('seat_operator');
       if (rig && seat) {
         rig.position.set(seat.x, seat.y - PELVIS, seat.z); rig.quaternion.copy(yaw);
-        // his cape and tabard rest on the chair, folded between his back and the chair's (sunk in its well, the ground
-        // is far below: they would hang out under the carriage, or over its tailboard); read only while he is seated
-        // there (SpellbladeAnimator, an open seat). The chair's back stands 0.29 to 0.34 m behind the seat locator.
+        rig.userData.seatedAt = { machineId: s.id, position: rig.position.toArray(), quaternion: rig.quaternion.toArray() }; // (RemotePlayers seatInMachine)
+        // his cape rests on the chair, sat on: down his back to the cushion, forward under him and down past its front
+        // edge between his legs (in its well, the ground is far below: it would hang out under the carriage, or over
+        // its tailboard); read only while he is seated there (SpellbladeAnimator, an open seat). The chair's back
+        // stands 0.29 to 0.34 m behind the seat locator; the cushion's front edge is the seat's own front.
         const animator = shell.visualInstance?.animator;
         if (animator) {
           const forward = _seatForward.set(0, 0, 1).applyQuaternion(r.model.getWorldQuaternion(_seatTurn)).setY(0).normalize();
           const back = _seatBack.copy(seat).addScaledVector(forward, -CHAIR_BACK);
-          animator.seatRest = { y: seat.y - 0.06, back: { point: back.toArray(), normal: forward.toArray() } };
+          const edge = this.#partPoint(r.nodes.Operator_Seat, 'front', _seatEdge) ?? _seatEdge.copy(seat).addScaledVector(forward, 0.25);
+          animator.seatRest = { y: seat.y - 0.06, back: { point: back.toArray(), normal: forward.toArray() }, edge: edge.toArray() };
+          // and his hands on the carriage's own controls (the pose is DRAG-OON's, its hands where that cabin's are):
+          // the left on the winch crank, the right on the infusion lever, each near the top of its handle
+          const left = this.#partPoint(r.nodes.Operator_Winch_Crank, 'grip', new THREE.Vector3());
+          const right = this.#partPoint(r.nodes.Operator_Infusion_Lever, 'grip', new THREE.Vector3());
+          animator.seatHands = left && right ? { left: left.toArray(), right: right.toArray() } : null;
         }
       }
     }
+    if (!s.patient && r.fittedFor) { r.fitStraps(null); r.fittedFor = null; r.fits = 0; }
     if (s.patient) {
       const rig = this.#rig(s.patient.id)?.root, bed = r.locator('seat_patient_cradle');
       if (rig && bed) {
-        // seated, then laid back along the cradle about the hips: head toward the operator, feet toward the harpoon
-        const q = yaw.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 1.1));
+        // lying in it (DragOonOccupantPose's lying patient), laid back along the cradle about the hips: head toward
+        // the operator, feet toward the harpoon
+        const q = yaw.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), PATIENT_RECLINE));
         const hips = new THREE.Vector3(0, PELVIS, 0).applyQuaternion(q);
-        rig.position.set(bed.x - hips.x, bed.y - hips.y + 0.12, bed.z - hips.z);
+        // (his hips 8 cm toward the foot of the bed from its locator: his head then clears the bulkhead at its head)
+        const along = _seatForward.set(0, 0, 1).applyQuaternion(r.model.getWorldQuaternion(_seatTurn)).setY(0).normalize();
+        rig.position.set(bed.x - hips.x, bed.y - hips.y + 0.12, bed.z - hips.z).addScaledVector(along, 0.08);
         rig.quaternion.copy(q);
+        rig.userData.seatedAt = { machineId: s.id, position: rig.position.toArray(), quaternion: rig.quaternion.toArray() };
+        // he lies on his cape: from his shoulders down onto the mattress (6 cm under the cradle's locator) and along
+        // it under his back toward his feet (a seat whose 'back' is the bed's head end, facing along the bed). Left to
+        // hang, it hung straight down through the bed; left to settle on the mattress, it slid off its head end.
+        const animator = this.#rig(s.patient.id)?.visualInstance?.animator;
+        if (animator) {
+          const head = _seatBack.copy(bed).addScaledVector(along, -0.75);
+          animator.seatRest = { y: bed.y - 0.06 + 0.02, back: { point: head.toArray(), normal: along.toArray() } };
+          animator.seatHands = null;
+        }
+        // the straps close over him: once he is in it (a second, and again at three, as he has settled), the cradle's
+        // straps are laid over his body as it lies there (MedescisionRenderer fitStraps), and put back when he leaves
+        const key = `${s.patient.id}:${r.loaded}`;
+        if (r.fittedFor !== key) { r.fittedFor = key; r.fitSince = performance.now(); r.fits = 0; }
+        const aboard = performance.now() - r.fitSince;
+        if ((r.fits === 0 && aboard > 1000) || (r.fits === 1 && aboard > 3000)) { rig.updateMatrixWorld(true); r.fitStraps(this.#surface(rig)); r.fits += 1; }
       }
     }
+  }
+
+  // a knight's surface as it is drawn (world points from his skinned meshes, every third vertex)
+  #surface(root) {
+    const points = [], v = new THREE.Vector3();
+    root.updateMatrixWorld(true);
+    root.traverse((m) => {
+      if (!m.isSkinnedMesh || /PalmRune/.test(m.name)) return;
+      for (let p = m; p; p = p.parent) if (!p.visible) return;
+      const pos = m.geometry.attributes.position;
+      for (let i = 0; i < pos.count; i += 1) { m.getVertexPosition(i, v); v.applyMatrix4(m.matrixWorld); points.push(v.toArray()); }
+    });
+    return points;
+  }
+
+  // a point on a carriage part (world), from its own mesh's extent: 'front', the middle of its forward face (the
+  // chair's cushion edge); 'grip', near the top of a handle, where a hand closes on it. (Cached per part.)
+  #partPoint(part, kind, out) {
+    if (!part) return null;
+    let box = part.userData.extent;
+    if (!box) {
+      box = new THREE.Box3(); part.updateWorldMatrix(true, false);
+      const inv = new THREE.Matrix4().copy(part.matrixWorld).invert();
+      part.traverse((o) => { if (o.isMesh) { o.geometry.computeBoundingBox(); box.union(_gripBox.copy(o.geometry.boundingBox).applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld))); } });
+      part.userData.extent = box;
+    }
+    if (box.isEmpty()) return null;
+    const c = box.getCenter(_grip);
+    if (kind === 'front') out.set(c.x, box.max.y, box.max.z); else out.set(c.x, box.max.y - 0.06, c.z);
+    return part.localToWorld(out);
   }
 
   // --- camera ------------------------------------------------------------------------------------------------------

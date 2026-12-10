@@ -460,33 +460,45 @@ export function stepClothGrid(grid, dt, frame) {
 }
 
 /**
- * A cloth hanging behind someone seated in a chair, laid as it would lie there instead of hanging through the seat:
- * from where it hangs, down his back to the seat (seat.y, plus clearance), back to the chair's back (seat.back: a
- * plane { point, normal }, normal facing him; margin in front of it), then up the inside of the chair back with what
- * is left. Each column keeps its length along the cloth (a segment turning a corner is shorter end to end). targets[column][row] (world, as stepClothGrid's) → the same shape.
+ * A cloth hanging behind someone seated, laid as it lies when he sits on it instead of hanging through the seat: from
+ * where it hangs, down his back to the seat (seat.y, plus clearance), then forward under him along the seat (seat.back:
+ * the chair back's plane { point, normal }, normal facing him and the way he sits), and past the seat's front edge if
+ * one is given (seat.edge, a point on it) down again between his legs. Each segment keeps its length end to end: the
+ * skinned cloth's bones are rigid, and a node placed by length along the path, where the path turns a corner, would let
+ * the bone into it overshoot by what the corner cut off (through the chair back, as it did). So each node is the first
+ * point along the path its segment's length from the last. targets[column][row] (world, as stepClothGrid's) → the same.
  */
-export function foldClothOnSeat(targets, seat, { clearance = 0.03, margin = 0.04 } = {}) {
+export function foldClothOnSeat(targets, seat, { clearance = 0.03 } = {}) {
   const n = seat.back?.normal ?? [0, 0, 0];
   const floor = seat.y + clearance;
-  const gap = (p) => (seat.back ? dot(sub(p, seat.back.point), n) - margin : 0);
+  const reach = (p) => (seat.edge ? dot(sub(seat.edge, p), n) : Infinity); // how far forward the seat goes from p
   return targets.map((column) => {
-    const first = [...column[0]];
-    const out = [first];
-    let p = [...first];
-    let rising = false; // (once it turns up the chair back, it stays going up)
-    for (let r = 1; r < column.length; r += 1) {
-      let left = len(sub(column[r], column[r - 1]));
-      if (!rising) {
-        const down = Math.max(0, Math.min(left, p[1] - floor));
-        p[1] -= down;
-        left -= down;
-        const back = Math.max(0, Math.min(left, gap(p)));
-        for (let k = 0; k < 3; k += 1) p[k] -= n[k] * back;
-        left -= back;
-        rising = left > 0;
+    const start = [...column[0]];
+    // the path: down to the seat, forward along it to its edge, then down again (piecewise straight, by arc length)
+    const legs = [];
+    const drop = Math.max(0, start[1] - floor);
+    legs.push({ from: start, dir: [0, -1, 0], length: drop });
+    const corner = [start[0], start[1] - drop, start[2]];
+    const along = Math.max(0, reach(corner));
+    legs.push({ from: corner, dir: [...n], length: along });
+    legs.push({ from: [corner[0] + n[0] * (Number.isFinite(along) ? along : 0), corner[1], corner[2] + n[2] * (Number.isFinite(along) ? along : 0)], dir: [0, -1, 0], length: Infinity });
+    const at = (s) => {
+      for (const leg of legs) {
+        if (s <= leg.length) return [leg.from[0] + leg.dir[0] * s, leg.from[1] + leg.dir[1] * s, leg.from[2] + leg.dir[2] * s];
+        s -= leg.length;
       }
-      p[1] += left;
-      out.push([...p]);
+      return null;
+    };
+    const out = [start];
+    let s = 0;
+    for (let r = 1; r < column.length; r += 1) {
+      const length = len(sub(column[r], column[r - 1])), from = out[r - 1];
+      // (distance from the last node only grows along this path: march, then halve the step onto the length)
+      let lo = s, hi = s + length;
+      while (len(sub(at(hi), from)) < length) { lo = hi; hi += length; }
+      for (let k = 0; k < 40; k += 1) { const mid = (lo + hi) / 2; if (len(sub(at(mid), from)) < length) lo = mid; else hi = mid; }
+      s = hi;
+      out.push(at(s));
     }
     return out;
   });

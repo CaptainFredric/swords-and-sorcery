@@ -371,6 +371,17 @@ function createRemoteShell(index, player, pendingCast, nowMs) {
   return shell;
 }
 
+// A rider a machine's view seats itself (Medescision's operator in his chair, its patient laid back in the cradle:
+// MedescisionView #riders, rig.userData.seatedAt): placed there before he is posed, so what is simulated on him (his
+// cape) is simulated where he is drawn. (The view runs after this; without it the cape was settled on an upright knight
+// at his server position, then turned with him as the view laid him back: straight down through the bed.)
+function seatInMachine(shell, player) {
+  const seated = shell.root.userData.seatedAt;
+  if (!seated || !(player?.operatingMedescisionId || player?.medescisionPatientOf) || seated.machineId !== (player.operatingMedescisionId ?? player.medescisionPatientOf)) return;
+  shell.root.position.fromArray(seated.position);
+  shell.root.quaternion.fromArray(seated.quaternion);
+}
+
 export class RemotePlayers {
   constructor(scene, localId, { now = () => performance.now() } = {}) {
     this.now = now;
@@ -670,6 +681,7 @@ export class RemotePlayers {
       shell.root.userData.yaw = shell.root.rotation.y;
       shell.root.userData.pitch = (pa.pitch ?? 0) + ((pb.pitch ?? 0) - (pa.pitch ?? 0)) * t;
       shell.root.userData.crouched = Boolean(pb.crouched);
+      seatInMachine(shell, pb);
 
       const d = shell.root.userData;
       const ready = d.riposteBraceCues?.filter(cue => cue.at <= renderTime) ?? [];
@@ -717,6 +729,7 @@ export class RemotePlayers {
     shell.root.userData.yaw = at.yaw ?? 0;
     shell.root.userData.pitch = at.pitch ?? 0;
     shell.root.userData.crouched = false;
+    seatInMachine(shell, player);
     this.#pose(null, shell, { ...player, position: at.position, velocity: at.velocity ?? player.velocity, yaw: at.yaw ?? player.yaw }, serverNow, nowMs, dt);
     shell.root.visible = true;
   }
@@ -977,7 +990,7 @@ export class RemotePlayers {
     // lays the patient's rig back along it); the DRAG-OON crew's compiled seated poses, which are the Spellblade's own
     if (pb.alive && (pb.operatingMedescisionId || pb.medescisionPatientOf))
       Object.assign(plan, { clip: 'Idle', time: 0, layers: null, concurrent: null,
-        dragOonSeated: { role: pb.medescisionPatientOf ? 'passenger' : 'operator', station: 0, casting: false, previewOnly: true, pitch: pb.pitch ?? 0, openSeat: !pb.medescisionPatientOf } });
+        dragOonSeated: { role: pb.medescisionPatientOf ? 'passenger' : 'operator', station: 0, casting: false, previewOnly: true, pitch: pb.pitch ?? 0, openSeat: true, lying: Boolean(pb.medescisionPatientOf) } });
     if(pb.alive&&pb.operatingFightFlightId){
       if(!pb.attackActive&&!pb.guarding)Object.assign(plan,{flightMounted:true,clip:'Idle',layers:null,concurrent:null});
       else plan.flightMounted=true;

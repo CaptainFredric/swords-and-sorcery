@@ -2,12 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
-import { MEDESCISION_MODELS, MEDESCISION_DEFAULT_MODEL, MEDESCISION_STATION_DROP } from '../../shared/sim/medescision.mjs';
+import { MEDESCISION_MODELS, MEDESCISION_DEFAULT_MODEL } from '../../shared/sim/medescision.mjs';
 
 // The user's ruling: the operator's chair is never higher than the patient's cradle. Measured on the model itself, not
 // on its locators (V3 and V3.1 kept V2.2's seat locator while their chair rose 13 cm under it, and it went unseen):
 // straight down through the GLB at the seat, the chair's cushion as the game draws it (sunk by the station drop,
-// MedescisionRenderer #sinkOperatorStation) must be below the cradle's mattress straight down at the bed.
+// MedescisionRenderer #sinkOperatorStation, V3 and V3.1 only) must be below the cradle's mattress straight down at the bed.
 
 function surfaces(file) {
   const buf = fs.readFileSync(file), len = buf.readUInt32LE(12), g = JSON.parse(buf.subarray(20, 20 + len).toString()), bin = 20 + len + 8;
@@ -30,15 +30,18 @@ function surfaces(file) {
   return { node, topOf };
 }
 
-for (const model of ['v3', 'v3.1']) {
+const CHECKED = ['v3', 'v3.1', 'v3.2'];
+for (const model of CHECKED) {
   test(`${model}: the operator's chair, as drawn, is below the patient's mattress, and the room's seat below its cradle`, () => {
     const { node, topOf } = surfaces(`client/assets/props/medescision/medescision-${model}-master.glb`);
     const seat = node('seat_operator'), bed = node('seat_patient_cradle');
-    const cushion = topOf('Operator_Seat', seat.x, seat.z) - MEDESCISION_STATION_DROP, mattress = topOf('Patient_Cradle', bed.x, bed.z);
-    assert.ok(cushion < mattress - 0.08, `cushion ${cushion.toFixed(2)} m against the mattress ${mattress.toFixed(2)} m`);
     const rig = MEDESCISION_MODELS[model];
+    const cushion = topOf('Operator_Seat', seat.x, seat.z) - rig.stationDrop, mattress = topOf('Patient_Cradle', bed.x, bed.z);
+    assert.ok(cushion < mattress - 0.08, `cushion ${cushion.toFixed(2)} m against the mattress ${mattress.toFixed(2)} m`);
+    // and the room seats the operator where the model's own locator is, sunk as the model is
+    assert.ok(Math.abs(rig.seat[1] - (seat.y - rig.stationDrop)) < 0.01, `the room's seat ${rig.seat[1]} against the locator ${seat.y.toFixed(2)}`);
     assert.ok(rig.seat[1] < rig.cradle[1] - 0.05, `the room's seat ${rig.seat[1]} against its cradle ${rig.cradle[1]}`);
   });
 }
 
-test('the default model is one of those checked', () => assert.ok(['v3', 'v3.1'].includes(MEDESCISION_DEFAULT_MODEL)));
+test('the default model is one of those checked', () => assert.ok(CHECKED.includes(MEDESCISION_DEFAULT_MODEL)));

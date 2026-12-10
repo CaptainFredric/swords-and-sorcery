@@ -209,7 +209,7 @@ V3 replaces V2.2 only after a V3.1 that keeps the limbs clear of a lying Spellbl
 at least 1.95 m up when turned over the cradle, a span of no more than ±0.55 m, or limbs that fold back while the bore
 is turned past 70°. Its pitch floor table is V2.2's until re-measured.
 
-## V3.1 (Gemini, December 2026): reviewed 2026-12-08, now the default
+## V3.1 (Gemini, December 2026): reviewed 2026-12-08, the default until V3.2
 
 Package master 11,444 tris (767 KB, SHA-256 887fa350…737e), LOD 6,668 (505 KB, 6f265ccd…07ce), 68 nodes, the same 18
 clips as V3. Manifest and Gemini's renders are in `docs/design/medescision-v31/`. Installed as
@@ -267,3 +267,46 @@ Found on the way, both shown up by the lower chair:
 
 V2.2 (lab only) has the same fault, less of it: cushion 1.32 against a mattress at 1.14 to 1.24. It is left as built.
 
+
+## V3.2 (Gemini, December 2026): reviewed 2026-12-09, now the default
+
+Built at game length (no runtime shortening, no station sink: `lengthScale` 1, `stationDrop` 0), the operator's chair
+in a walled well below the bed (`medescision-v32-brief.md`). Master 777 KB (SHA-256 23fa230b…), LOD 515 KB (aee47c9b…).
+Manifest and Gemini's renders are in `docs/design/medescision-v32/`. Model id `'v3.2'`, its own rig table.
+
+Measured ourselves, not taken from the manifest: `scripts/audit-medescision-model.mjs` casts down through the GLB and
+sweeps the launcher (every 2° of yaw and pitch) against the carriage and both knights as the game seats them, read
+from the running game by `scripts/medescision-seated-knights.mjs` (headless; it also writes eleven close views).
+
+| Check | Result |
+| --- | --- |
+| Seat | cushion **1.03**, mattress **1.14**: the chair 11 cm under the bed (`medescision-seat-height.test.mjs`) |
+| Launcher against its carriage | clear at every aim |
+| Launcher against the patient | past 130° of traverse, unless raised (first clear pitch 132° −2°, 136° 8°, 140° 10°): `rearPitch` |
+| Operator | hands on the crank and lever; no other contact (the chair, the reservoirs and the well clear) |
+| Patient | no contact with the carriage; the straps clear him by 4 cm save a few sub-1.5 cm points at the knees |
+
+What it took in the game, beyond the model:
+
+- **The patient lies.** He wore DRAG-OON's seated passenger pose tipped back 1.1 rad, knees and head half a metre up,
+  through the straps. He now has his own pose (`DragOonOccupantPose` `Lying_Restrained_Patient`): back raised like a
+  hospital bed, knees drawn up (thighs 45° up, shins 60° down, toes up; lying straight he is 1.9 m on a 1.54 m mattress,
+  his helmet in the bulkhead and his boots off the foot), hands resting on his thighs by IK, hips 8 cm toward the foot.
+- **The straps close over him.** Built as flat 0.4 m arches, they are fitted to his surface a second after he is
+  strapped in (and again at three): slid up to 12 cm along the bed, then raised in one smooth arch to clear him by 4 cm,
+  feet on the rails, and narrowed to a strap's 8 cm (17 cm bands climbing half a metre read as boards). Put back as
+  built when he leaves.
+- **His cape lies under him.** Riders the view seats are now placed before they are posed (`RemotePlayers`
+  `seatInMachine`), so his cloth is settled where he is drawn; before, it settled on an upright knight and was turned
+  with him, straight down through the bed.
+- **The operator's cape** folds down his back and forward along the seat at exact segment lengths, to the seat's front
+  edge (`foldClothOnSeat`), not through the chair back; his hands hold the crank and lever, elbows bent down.
+- **A harpoon bug** shown up by V3.2's taller launcher: a shot that crossed a ledge's edge within one step bit where its
+  path came down to the terrace's height, in the air short of the face, so the ledge vault never found the lip. It now
+  bites where the path first comes over the terrace.
+
+Left as they are: the Spellblade's scabbard reaches into the bed under a lying patient and under the operator's seat
+(inside the carriage, not seen; Codex's model). The audit does not apply V3.1's runtime sink, so its V3.1 operator
+figures mean nothing.
+
+Captures: `docs/design/medescision-v32/v32-in-game-bed-{above,side}.jpg`.

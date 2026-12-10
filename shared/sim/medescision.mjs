@@ -88,9 +88,10 @@ export const MEDESCISION = Object.freeze({
 // December 2026): every length-wise measure below is the GLB's, scaled here; the renderer shortens the model to match
 // (MedescisionRenderer: the body along its length, the wheels moved in, never squashed)
 export const MEDESCISION_LENGTH_SCALE = 0.85;
-const shorten = (g, L = MEDESCISION_LENGTH_SCALE) => {
+// (a model supplied at the length the game plays it, as V3.2 is, carries lengthScale 1 and is used as built)
+const shorten = (g, L = g.lengthScale ?? MEDESCISION_LENGTH_SCALE) => {
   const z3 = (v) => Object.freeze([v[0], v[1], v[2] * L]);
-  return Object.freeze({ ...g, pivot: z3(g.pivot), seat: z3(g.seat), cradle: z3(g.cradle), exit: z3(g.exit), release: z3(g.release),
+  return Object.freeze({ ...g, lengthScale: L, stationDrop: g.stationDrop ?? 0, pivot: z3(g.pivot), seat: z3(g.seat), cradle: z3(g.cradle), exit: z3(g.exit), release: z3(g.release),
     wheelbase: g.wheelbase * L, axleOffset: g.axleOffset * L, axleCentre: g.axleCentre * L, muzzleReach: g.muzzleReach, // (the launcher is drawn at its true size: it is not shortened)
     hull: Object.freeze({ bodyLength: g.hull.bodyLength * L, bodyCentre: g.hull.bodyCentre * L, front: g.hull.front * L, rear: g.hull.rear * L, launcher: z3(g.hull.launcher) }) });
 };
@@ -100,7 +101,7 @@ const shorten = (g, L = MEDESCISION_LENGTH_SCALE) => {
 // cushion 10 cm under the mattress (server/tests/medescision-seat-height.test.mjs measures it on the GLB).
 export const MEDESCISION_STATION_DROP = 0.38;
 // (V3's and V3.1's rig: V2.2's to the centimetre, so V2.2's table, but for the seat, sunk with the station: 1.48 as built)
-const V3_RIG = Object.freeze({ pivot: Object.freeze([0, 1.49, 1.66]), muzzleReach: 0.66, seat: Object.freeze([0, 1.48 - MEDESCISION_STATION_DROP, -1.56]),
+const V3_RIG = Object.freeze({ stationDrop: MEDESCISION_STATION_DROP, pivot: Object.freeze([0, 1.49, 1.66]), muzzleReach: 0.66, seat: Object.freeze([0, 1.48 - MEDESCISION_STATION_DROP, -1.56]),
     cradle: Object.freeze([0, 1.2, 0.04]), exit: Object.freeze([0, 0, -2.88]), release: Object.freeze([-1.75, 0, 0.08]),
     wheelbase: 2.94, axleOffset: 1.47, axleCentre: 0.05,
     rearPitch: Object.freeze([[74, -20], [78, -17], [84, -12], [96, -8], [104, -9], [110, -11], [116, -16], [120, -20],
@@ -129,10 +130,23 @@ const SUPPLIED_MODELS = Object.freeze({
   // length its audit and ours find nothing in the patient; shortened in the game, the cradle comes a few centimetres
   // nearer the launcher, as it does for V2.2 (docs/design/medescision-model-review.md). LAB ONLY until approved.
   'v3.1': V3_RIG,
+  // 'v3.2': Gemini's rebuild to docs/design/medescision-v32-brief.md (December 2026), supplied at the length the game
+  // plays it (4.35 m of carriage, the launcher its true size), so neither shortened nor sunk: its chair stands in a
+  // walled well, the cushion 11 cm under the mattress (measured straight down: 1.03 against 1.14). Every locator below
+  // is the GLB's (scripts/audit-medescision-model.mjs prints them).
+  'v3.2': Object.freeze({ lengthScale: 1, pivot: Object.freeze([0, 1.54, 1.5]), muzzleReach: 0.66, seat: Object.freeze([0, 1.1, -1.38]),
+    cradle: Object.freeze([0, 1.2, 0.03]), exit: Object.freeze([0, 0, -2.45]), release: Object.freeze([-1.75, 0, 0.07]),
+    wheelbase: 2.5, axleOffset: 1.25, axleCentre: 0.04,
+    // (scripts/audit-medescision-model.mjs against both knights as the game seats them, the patient lying with his
+    // knees drawn up: the launcher clears its own carriage at every aim; turned past 130°, its housing and head meet
+    // his knees unless raised: measured first clear pitch 132° -2, 134° 0, 136° 8, 138° 8, 140° 10, plus a degree)
+    rearPitch: Object.freeze([[130, -20], [132, -1], [134, 1], [136, 9], [138, 9], [140, 11]]),
+    hull: Object.freeze({ bodyLength: 4.0, bodyCentre: 0.0, front: 1.29, rear: -1.21, launcher: Object.freeze([0, 1.65, 1.75]) }) }),
 });
-// The model a carriage is built as unless the lab picks another (Siege, Dr. Mal Practice, a Practice spawn): V3.1 since
-// its clearance review (December 2026). V2.2, V2.1 and V3 stay selectable in the lab; going back is this one line.
-export const MEDESCISION_DEFAULT_MODEL = 'v3.1';
+// The model a carriage is built as unless the lab picks another (Siege, Dr. Mal Practice, a Practice spawn): V3.2 since
+// its clearance review (9 December 2026: both knights audited as seated, scripts/audit-medescision-model.mjs). V3.1,
+// V3, V2.2 and V2.1 stay selectable in the lab; going back is this one line.
+export const MEDESCISION_DEFAULT_MODEL = 'v3.2';
 export const MEDESCISION_MODELS = Object.freeze(Object.fromEntries(Object.entries(SUPPLIED_MODELS).map(([k, g]) => [k, shorten(g)])));
 const geomOf = (m) => MEDESCISION_MODELS[m?.model] ?? MEDESCISION_MODELS['v2.1'];
 
@@ -579,8 +593,17 @@ function harpoonHit(room, m, from, to, world) {
   }
   const ground = surfaceHeightAt(to.x, to.z, from.y + 0.5, world);
   if (ground !== null && to.y <= ground) {
-    const t = from.y - to.y > 1e-6 ? clamp((from.y - ground) / (from.y - to.y), 0, 1) : 1;
-    take(t, { kind: 'world', surface: 'ground', point: { ...add3(from, scale3(seg, t)), y: ground } });
+    let t = from.y - to.y > 1e-6 ? clamp((from.y - ground) / (from.y - to.y), 0, 1) : 1;
+    // (the ground under the end of the step need not reach back to where the path comes down to its height: a step
+    // that crosses a ledge's edge comes down to the terrace's height in the air in front of it, and the hook bit
+    // there, short of the face, so a vault never found the lip. It meets the terrace where the path first comes over it.)
+    const over = (u) => (surfaceHeightAt(from.x + seg.x * u, from.z + seg.z * u, ground + 0.01, world) ?? -Infinity) >= ground - 0.01;
+    if (!over(t)) {
+      let lo = t, hi = 1;
+      for (let i = 0; i < 14; i++) { const mid = (lo + hi) / 2; if (over(mid)) hi = mid; else lo = mid; }
+      t = hi;
+      take(t, { kind: 'world', surface: 'wall', point: add3(from, scale3(seg, t)) });
+    } else take(t, { kind: 'world', surface: 'ground', point: { ...add3(from, scale3(seg, t)), y: ground } });
   }
   return best;
 }

@@ -6,11 +6,11 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { appUrl } from '../../appUrl.mjs';
 import { everywhere } from '../viewLayers.mjs';
-import { MEDESCISION, MEDESCISION_LENGTH_SCALE, MEDESCISION_STATION_DROP } from '../../../shared/sim/medescision.mjs';
+import { MEDESCISION, MEDESCISION_MODELS } from '../../../shared/sim/medescision.mjs';
 
 // the room says which model it is (selectModel); each GLB has the same node and locator names
-const MODELS = { 'v2.1': '/client/assets/props/medescision/medescision-v2-master.glb', 'v2.2': '/client/assets/props/medescision/medescision-v2.2-master.glb', 'v3': '/client/assets/props/medescision/medescision-v3-master.glb', 'v3.1': '/client/assets/props/medescision/medescision-v3.1-master.glb' };
-const LODS = { 'v2.1': '/client/assets/props/medescision/medescision-v2-lod.glb', 'v2.2': '/client/assets/props/medescision/medescision-v2.2-lod.glb', 'v3': '/client/assets/props/medescision/medescision-v3-lod.glb', 'v3.1': '/client/assets/props/medescision/medescision-v3.1-lod.glb' };
+const MODELS = { 'v2.1': '/client/assets/props/medescision/medescision-v2-master.glb', 'v2.2': '/client/assets/props/medescision/medescision-v2.2-master.glb', 'v3': '/client/assets/props/medescision/medescision-v3-master.glb', 'v3.1': '/client/assets/props/medescision/medescision-v3.1-master.glb', 'v3.2': '/client/assets/props/medescision/medescision-v3.2-master.glb' };
+const LODS = { 'v2.1': '/client/assets/props/medescision/medescision-v2-lod.glb', 'v2.2': '/client/assets/props/medescision/medescision-v2.2-lod.glb', 'v3': '/client/assets/props/medescision/medescision-v3-lod.glb', 'v3.1': '/client/assets/props/medescision/medescision-v3.1-lod.glb', 'v3.2': '/client/assets/props/medescision/medescision-v3.2-lod.glb' };
 const ROPE = 0x3b2f22, ROPE_TAUT = 0x8a6b45;
 const PRONG_OPEN = [new THREE.Quaternion(), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -0.906)];
 const PAYLOAD_TINT = { fire: 0xff7a2a, frost: 0x7fd4ff, gale: 0xbfffe0, steel: 0xd9dde4, spark: 0xd8e25a };
@@ -45,12 +45,12 @@ export class MedescisionRenderer {
   /** Shows the LOD of the room's model instead of its master (inspection only; the room's geometry is the same). */
   useLod(on) { this.lod = Boolean(on); this.loaded = null; }
 
-  // Shorter than supplied (MEDESCISION_LENGTH_SCALE, which the room's geometry is built to): the body's parts are scaled
+  // Shorter than supplied (the rig's lengthScale, MEDESCISION_LENGTH_SCALE unless the model is built at game length): the body's parts are scaled
   // along its length; the wheels and steering are only moved in, so the wheels stay round; and the launcher's turntable
   // is only moved back with them, never scaled: it turns, and a turning part under a length-wise scale is sheared (its
   // bore and V3's limbs would shrink by how far round it is turned). So the launcher is its true size at every yaw, as
   // the room's muzzle reach is. (The chassis group itself stays unscaled: its clips bob and roll it.)
-  #shorten(model, L = MEDESCISION_LENGTH_SCALE) {
+  #shorten(model, L) {
     const root = model.getObjectByName('MEDESCISION_Root') ?? model.children[0];
     if (!root || L === 1) return;
     for (const child of root.children) {
@@ -70,8 +70,9 @@ export class MedescisionRenderer {
     const model = gltf.scene;
     model.rotation.y = Math.PI; // the model faces +z; the game's machines face −z at heading 0
     model.traverse((o) => { if (o.name) this.nodes[o.name] = o; if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-    this.#shorten(model);
-    if (this.loading?.startsWith('v3')) this.#sinkOperatorStation(model); // (before the rest pose is taken)
+    const rig = MEDESCISION_MODELS[this.loading?.split(':')[0]] ?? MEDESCISION_MODELS['v2.1'];
+    this.#shorten(model, rig.lengthScale);
+    if (rig.stationDrop > 0) this.#sinkOperatorStation(model, rig.stationDrop); // (before the rest pose is taken)
     for (const o of Object.values(this.nodes)) this.rest.set(o, { p: o.position.clone(), q: o.quaternion.clone(), r: o.rotation.clone() });
     // its infusion reservoirs get their own material, to tint by what a prepared harpoon carries
     this.infusion = [];
@@ -86,7 +87,7 @@ export class MedescisionRenderer {
       if (!m || calibrated.has(m) || this.infusion.includes(m) || !m.isMeshStandardMaterial) return;
       calibrated.add(m); m.color.setRGB(1 / 0.727, 1 / 0.671, 1 / 0.474); m.metalness = Math.min(m.metalness, 0.16);
     });
-    if (!this.loading?.startsWith('v3')) this.#cageSeatBack(); // (V3 and V3.1 are built with their own open cage back)
+    if (!this.loading?.startsWith('v3')) this.#cageSeatBack(); // (V3 and after are built with their own open cage back)
     this.holder.add(model);
     this.model = model;
     // the flying harpoon: a copy of the one in the launcher, with its prongs
@@ -140,12 +141,12 @@ export class MedescisionRenderer {
   // higher: the chair stands on the rear deck, a 2 cm lid at y 1.23 over the hollow chassis, so its cushion (y 1.42) is
   // 28 cm above the mattress (1.14). Until a model is built with it low (docs/design/medescision-v32-brief.md), the lid
   // is cut open round the chair into a well down to the chassis floor (y 0.91), walled with the deck's own planks, and
-  // the whole station (chair, wheel, crank, lever, seat and camera locators) stands MEDESCISION_STATION_DROP lower, the
+  // the whole station (chair, wheel, crank, lever, seat and camera locators) stands the rig's stationDrop lower, the
   // chair's foot set into the floor: the cushion at 1.04, 10 cm under the mattress. The room's seat goes down by the same
   // (V3_RIG). (The seated knight's boots, 0.42 m under his hips, go down into the floor with it, under his knees.)
   // (Model space, before the length-wise shortening: +z forward, +x the model's left.)
-  #sinkOperatorStation(model) {
-    const drop = MEDESCISION_STATION_DROP, hole = { x: 0.5, back: -2.03, front: -1.12 }, top = 1.23, floor = 0.91;
+  #sinkOperatorStation(model, drop) {
+    const hole = { x: 0.5, back: -2.03, front: -1.12 }, top = 1.23, floor = 0.91;
     let mesh = null; // (the chassis' body-atlas part: a node of several materials loads as a group of meshes)
     model.traverse((o) => { if (!mesh && o.isMesh && /Body_Atlas/.test(o.material?.name ?? '') && (o.name === 'Chassis_Main' || o.parent?.name === 'Chassis_Main')) mesh = o; });
     if (!mesh || mesh.userData.sunk) return;
@@ -213,6 +214,7 @@ export class MedescisionRenderer {
     if (!this.clipAction) return;
     this.clipAction.stop(); this.mixer.stopAllAction(); this.clipAction = null;
     for (const [o, t] of this.rest) { o.position.copy(t.p); o.quaternion.copy(t.q); }
+    this.fittedFor = null; // (the straps are laid over a patient again: MedescisionView)
   }
 
   /** A restrained mechanical cue from the authored clips, over the live drive: only the loading rails and the
@@ -229,6 +231,76 @@ export class MedescisionRenderer {
     this.cueAction = this.mixer.clipAction(clip); this.cueAction.setLoop(THREE.LoopOnce, 1); this.cueAction.clampWhenFinished = false;
     this.cueAction.reset().play();
     return true;
+  }
+
+  /** Lays the closed restraint straps over the patient who lies in the cradle (points: his surface, world): each strap's
+   *  arch is built for a body lying flat (0.4 m high), and a Spellblade lies back with his head and knees raised,
+   *  and he lies on a raised back with his arms at his sides, up to 0.55 m above the mattress, so closed it would pass
+   *  through him. Each strap slides along the bed (up to 12 cm) to where he is lowest under it, then rises over him in
+   *  one smooth arch, each column's underside clearing him by 4 cm, its feet staying on the rails; fitStraps(null)
+   *  puts them back as built. */
+  fitStraps(points) {
+    for (const name of ['Restraint_Strap_Chest', 'Restraint_Strap_Waist', 'Restraint_Strap_Legs']) {
+      const strap = this.nodes[name], r0 = strap && this.rest.get(strap);
+      if (!strap?.isMesh || !r0) continue;
+      strap.userData.builtGeometry ??= strap.geometry;
+      const built = strap.userData.builtGeometry;
+      strap.position.copy(r0.p);
+      if (!points) { if (strap.geometry !== built) { strap.geometry.dispose(); strap.geometry = built; } continue; }
+      // in the strap's own frame as it rests closed (its rest pose, whatever the cue is doing)
+      strap.parent.updateWorldMatrix(true, false); // (where the carriage is now, as he was just placed in it)
+      const closed = new THREE.Matrix4().compose(r0.p, r0.q, strap.scale);
+      const toStrap = new THREE.Matrix4().multiplyMatrices(strap.parent.matrixWorld, closed).invert();
+      const pos = built.attributes.position, box = new THREE.Box3().setFromBufferAttribute(pos);
+      // the strap as columns (its vertices' x, to the centimetre): each column's underside is its lowest vertex above
+      // the rails (the strap's feet, the lowest 15 cm, stay where they are fixed)
+      const FEET = box.min.y + 0.15, col = (x) => Math.round(x * 100), columns = new Map();
+      for (let i = 0; i < pos.count; i++) {
+        const y = pos.getY(i); if (y < FEET) continue;
+        const k = col(pos.getX(i)); columns.set(k, Math.min(columns.get(k) ?? Infinity, y));
+      }
+      const local = points.map((p) => new THREE.Vector3().fromArray(p).applyMatrix4(toStrap)).filter((v) => v.x > box.min.x - 0.08 && v.x < box.max.x + 0.08);
+      const half = (box.max.z - box.min.z) / 2 + 0.03, mid = (box.max.z + box.min.z) / 2, keys = [...columns.keys()].sort((a, b) => a - b);
+      // how far each column must rise for its underside to clear him by 4 cm: what lies between two columns is under
+      // the flat span between them, so counts for both (columns are up to 14 cm apart: a knee fitted between them)
+      const liftAt = (dz) => {
+        const top = new Map(keys.map((k) => [k, -Infinity])), lift = new Map();
+        for (const v of local) {
+          if (Math.abs(v.z - mid - dz) >= half) continue;
+          const x = v.x * 100; let i = keys.findIndex((k) => k > x);
+          if (i < 0) i = keys.length;
+          for (const k of [keys[i - 1], keys[i]]) if (k !== undefined) top.set(k, Math.max(top.get(k), v.y));
+        }
+        for (const [k, under] of columns) lift.set(k, Math.max(0, top.get(k) + 0.04 - under));
+        // as one smooth rise over him (every column at least what it needs; its neighbours within 25 cm eased up with
+        // it), so the band and its buckles stay together and it arches over him rather than stepping
+        const smooth = new Map();
+        for (const k of columns.keys()) {
+          let most = 0;
+          for (const [c, need] of lift) { const d = Math.abs(k - c) / 25; if (d < 1) most = Math.max(most, need * 0.5 * (1 + Math.cos(Math.PI * d))); }
+          smooth.set(k, most);
+        }
+        return smooth;
+      };
+      // slid along the bed (up to 12 cm) to where he is lowest under it, off his chin and pauldrons
+      let best = null;
+      for (let dz = -0.12; dz <= 0.1201; dz += 0.03) {
+        const lift = liftAt(dz), cost = Math.max(0, ...lift.values()) + Math.abs(dz) * 0.2;
+        if (!best || cost < best.cost) best = { dz, lift, cost };
+      }
+      strap.position.add(new THREE.Vector3(0, 0, best.dz).applyQuaternion(r0.q));
+      strap.userData.fit = { dz: best.dz, lift: Math.max(0, ...best.lift.values()), lifts: [...best.lift].sort((a, b) => a[0] - b[0]) }; // (for the lab and audits)
+      const geometry = built.clone(), out = geometry.attributes.position;
+      // (and narrowed to a strap's width, 8 cm: built 17 cm wide for a flat arch, a band that has to climb half a
+      // metre beside him reads as a board standing up from the rail)
+      for (let i = 0; i < out.count; i++) {
+        if (out.getY(i) >= FEET) out.setY(i, out.getY(i) + (best.lift.get(col(out.getX(i))) ?? 0));
+        out.setZ(i, mid + (out.getZ(i) - mid) * 0.48);
+      }
+      out.needsUpdate = true; geometry.computeVertexNormals(); geometry.computeBoundingBox(); geometry.computeBoundingSphere();
+      if (strap.geometry !== built) strap.geometry.dispose();
+      strap.geometry = geometry;
+    }
   }
 
   /** A named locator's world position (seat_operator, seat_patient_cradle, fx_tether_origin, ...). */
