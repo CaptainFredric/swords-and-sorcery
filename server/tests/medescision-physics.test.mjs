@@ -62,7 +62,7 @@ test('drifting: the handbrake into a turn at speed breaks the tyres loose; the n
   run(3, { forward: 1 });
   const v0 = speedOf(m);
   let slid = 0, widest = 0;
-  run(0.9, { forward: 1, right: 1, jump: true }, () => { if (m.sliding) slid++; widest = Math.max(widest, angle(m.heading, dirOf(m))); });
+  run(0.9, { forward: 1, right: 1, sprint: true }, () => { if (m.sliding) slid++; widest = Math.max(widest, angle(m.heading, dirOf(m))); });
   assert.ok(slid > 5, 'the tyres slid for ' + slid + ' ticks');
   assert.ok(widest > 0.25, 'the carriage pointed away from its travel: ' + widest.toFixed(2) + ' rad');
   assert.ok(speedOf(m) < v0 * 0.92, 'and gave up speed: ' + v0.toFixed(1) + ' → ' + speedOf(m).toFixed(1));
@@ -501,12 +501,16 @@ test('at rest it stays at rest, and at slingshot speed it does not pass through 
   assert.equal(m2.health, m2.maxHealth);
 });
 
-test('on a slope the room\'s frame is the drawn one: points and the launcher tilt as the renderer tilts the model (Y, X, Z by −roll), and the launcher meets the crosshair', async () => {
+test('on a slope the room\'s frame is the drawn one: points and the launcher tilt as the renderer tilts the model (Y, X, Z by −roll, about its centre of gravity), and the launcher meets the crosshair', async () => {
   const THREE = await import('three');
   const { medescisionPoint, medescisionAimDir } = await import('../../shared/sim/medescision.mjs');
   const m = { x: 3, y: 1, z: -2, heading: 0.7, pitch: 0.3, roll: -0.15, aim: { yaw: 0.4, pitch: 0.2 } };
-  const holder = new THREE.Object3D(); holder.position.set(m.x, m.y, m.z); holder.rotation.order = 'YXZ';
-  holder.rotation.set(m.pitch, m.heading, -m.roll); holder.updateMatrixWorld(true);
+  // (turned about its centre of gravity, b over its wheels, as the renderer places it)
+  const { BODY } = await import('../../shared/sim/medescisionBody.mjs'); const B = BODY.tumble.b;
+  const holder = new THREE.Object3D(); holder.rotation.order = 'YXZ';
+  holder.rotation.set(m.pitch, m.heading, -m.roll); holder.updateMatrix();
+  const cg = new THREE.Vector3(0, B, 0).applyQuaternion(holder.quaternion);
+  holder.position.set(m.x - cg.x, m.y + B - cg.y, m.z - cg.z); holder.updateMatrixWorld(true);
   for (const [side, up, fwd] of [[0, 1.73, 1.66], [1.2, 0.5, -2], [-0.9, 2, 0.3]]) {
     const drawn = new THREE.Vector3(side, up, -fwd).applyMatrix4(holder.matrixWorld), room = medescisionPoint(m, [side, up, fwd]);
     assert.ok(drawn.distanceTo(new THREE.Vector3(room.x, room.y, room.z)) < 1e-9, 'the same point: ' + JSON.stringify(room));
@@ -596,7 +600,7 @@ test('the rope wraps round more than one obstacle, pulls along its first bend, a
   assert.equal(rope.bends.length, 0);
 });
 
-test('it can drift: full lock at top speed holds; a tap of the handbrake (Jump) breaks the tail loose, throttle carries it through at speed, and straightening finds grip again', () => {
+test('it can drift: full lock at top speed holds; a tap of the handbrake (Sprint) breaks the tail loose, throttle carries it through at speed, and straightening finds grip again', () => {
   const slipOf = (m) => { const s = Math.hypot(m.velocity.x, m.velocity.z), f = { x: -Math.sin(m.heading), z: -Math.cos(m.heading) };
     return s < 1 ? 0 : Math.acos(Math.max(-1, Math.min(1, (m.velocity.x * f.x + m.velocity.z * f.z) / s))) * 57.3; };
   { // plain cornering: grip
@@ -607,7 +611,7 @@ test('it can drift: full lock at top speed holds; a tap of the handbrake (Jump) 
   }
   { // the handbrake: a tap into the turn, then half lock and throttle
     const env = lab(); const { m, run } = env; run(3, { forward: 1 });
-    run(0.35, { forward: 1, right: 1, jump: true });
+    run(0.35, { forward: 1, right: 1, sprint: true });
     assert.ok(m.handbrake && m.sliding, 'the locked wheels let go');
     let peak = 0, minSpeed = Infinity; run(1.0, { forward: 1, right: 0.5 }, () => { peak = Math.max(peak, slipOf(m)); minSpeed = Math.min(minSpeed, speedOf(m)); });
     assert.ok(peak > 12, 'a drift angle: ' + peak.toFixed(0) + '°');
@@ -618,7 +622,7 @@ test('it can drift: full lock at top speed holds; a tap of the handbrake (Jump) 
   }
   { // at a crawl the handbrake is only a brake
     const env = lab(); const { m, run } = env; run(0.1, { forward: 1 });
-    run(0.4, { forward: 0, right: 1, jump: true });
+    run(0.4, { forward: 0, right: 1, sprint: true });
     assert.equal(m.sliding, false);
   }
 });
@@ -778,4 +782,75 @@ test('the fling: hooked high, Leap throws the carriage along the rope and up, le
   assert.ok(room.events.some(e => e.kind === 'leapt' && e.how === 'fling') && room.events.some(e => e.kind === 'tetherReleased' && e.reason === 'flung'));
   assert.ok(peak > 1.5, 'thrown up: ' + peak.toFixed(2));
   assert.notEqual(m.harpoon.state, 'embedded');
+});
+
+// --- tumbling --------------------------------------------------------------------------------------------------------
+
+const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const kicker = { id: 'k', minX: -3, maxX: 3, minZ: -34, maxZ: -26, startY: 2.4, endY: 0, axis: 'z' };
+
+test('in the air the handbrake and the stick flip it: Leap (Jump) at a kicker\'s lip, Shift and S, a whole back flip onto its wheels; hands off it lands square', () => {
+  const flip = (stick, axis) => {
+    const env = lab({ ...open, ramps: [kicker] }); const { m, run } = env;
+    let leapt = false, spun = 0, last = 0, peak = 0;
+    run(5, { forward: 1 }, () => {
+      const turned = Math.abs(spun);
+      if (!leapt && m.z < -33.6) leapt = true;
+      // (Jump pressed at the lip; the handbrake pressed once up, and let go most of the way round)
+      env.op = !leapt ? {} : { jump: m.y < 2.6, forward: m.grounded ? 0 : 0, ...(stick && !m.grounded && m.y > 2.6 && turned < 5.4 ? { sprint: true, ...stick } : {}) };
+      const now = axis === 'roll' ? m.roll : m.pitch;
+      spun += wrapA(now - last); last = now; peak = Math.max(peak, Math.abs(axis === 'roll' ? m.roll : m.pitch));
+    });
+    return { spun, m };
+  };
+  const back = flip({ forward: -1 }, 'pitch');
+  assert.ok(Math.abs(back.spun) > 6, 'a whole turn: ' + (back.spun * 57.3).toFixed(0) + '°');
+  assert.ok(back.m.grounded && !back.m.overturned && Math.abs(wrapA(back.m.pitch)) < 0.1 && Math.abs(wrapA(back.m.roll)) < 0.1, 'on its wheels');
+  const roll = flip({ right: 1 }, 'roll');
+  assert.ok(Math.abs(roll.spun) > 6 && !roll.m.overturned && Math.abs(wrapA(roll.m.roll)) < 0.1, 'a barrel roll onto its wheels: ' + (roll.spun * 57.3).toFixed(0) + '°');
+  const still = flip(null, 'pitch');
+  assert.ok(Math.abs(still.spun) < 0.3 && !still.m.overturned, 'hands off, no flip');
+});
+
+test('a handbrake held from the ground, drifting off an edge, flips nothing; pressed afresh in the air it does', () => {
+  const run = (fresh) => {
+    const env = lab({ ...open, ramps: [kicker] }); const { m } = env; let maxRoll = 0;
+    env.run(4.5, { forward: 1 }, () => {
+      env.op = m.z < -30 ? { right: 1, sprint: fresh ? !m.grounded && m.z < -34.5 : true } : {};
+      maxRoll = Math.max(maxRoll, Math.abs(m.roll));
+    });
+    return maxRoll;
+  };
+  assert.ok(run(false) < 0.5, 'held from the ground: ' + (run(false) * 57.3).toFixed(0) + '°');
+  assert.ok(run(true) > 1.5, 'pressed in the air: it rolls');
+});
+
+test('over on its roof it cannot drive; Jump (the Leap) heaves it back onto its wheels, and left alone it rights itself', () => {
+  const env = lab(); const { m, run } = env;
+  m.roll = Math.PI; run(1);
+  assert.ok(m.overturned, 'overturned');
+  const x0 = m.x, z0 = m.z; run(0.6, { forward: 1 });
+  assert.ok(Math.hypot(m.x - x0, m.z - z0) < 0.2, 'the wheels drive nothing');
+  run(0.1, { jump: true }); run(1.5);
+  assert.ok(!m.overturned && Math.abs(wrapA(m.roll)) < 0.05 && m.grounded, 'righted: roll ' + (m.roll * 57.3).toFixed(1));
+  assert.ok(env.room.events.some((e) => e.kind === 'leapt' && e.how === 'right'));
+  const e2 = lab(); e2.m.roll = Math.PI / 2; e2.run(5.5);
+  assert.ok(!e2.m.overturned && Math.abs(wrapA(e2.m.roll)) < 0.05, 'on its side, it rights itself in a few seconds');
+});
+
+test('crashes knock it about: slammed sideways into a wall at full speed it rolls over; slower it rocks and settles; nose-first and in a hard turn it stays on its wheels', () => {
+  const wall = { id: 'w', center: [0, 2, -32], size: [60, 4, 2] };
+  const slam = (speed, heading) => {
+    const env = lab(withSolids([wall])); const { m } = env; let maxRoll = 0, maxPitch = 0;
+    Object.assign(m, { heading, z: heading ? -29 : -27, velocity: { x: 0, y: 0, z: -speed } });
+    env.run(4, {}, () => { maxRoll = Math.max(maxRoll, Math.abs(m.roll)); maxPitch = Math.max(maxPitch, Math.abs(m.pitch)); });
+    return { maxRoll, maxPitch, m };
+  };
+  const hard = slam(14, Math.PI / 2), soft = slam(10, Math.PI / 2), nose = slam(14, 0);
+  assert.ok(hard.maxRoll > Math.PI / 2, 'over it goes, past its side: ' + (hard.maxRoll * 57.3).toFixed(0) + '°');
+  assert.ok(soft.maxRoll > 0.15 && soft.maxRoll < 0.6 && Math.abs(wrapA(soft.m.roll)) < 0.05, 'rocked ' + (soft.maxRoll * 57.3).toFixed(0) + '° and settled');
+  assert.ok(nose.maxPitch < 0.2 && !nose.m.overturned, 'nose-first it dips and stays');
+  const turn = lab(); turn.run(2, { forward: 1 }); let lean = 0;
+  turn.run(3, { forward: 1, right: 1 }, () => { lean = Math.max(lean, Math.abs(turn.m.roll)); });
+  assert.ok(lean > 0.01 && lean < 0.1, 'a hard turn leans it out, a little: ' + (lean * 57.3).toFixed(1) + '°');
 });

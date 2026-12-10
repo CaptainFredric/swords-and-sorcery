@@ -746,7 +746,9 @@ export class HUD {
         tile.querySelector('.ability-icon').innerHTML=iconSvg(glyph);
       }
       tile.querySelector('em').textContent=mountedSkill.name;
-      const bound=this.ballistaControls?.bindings?.siegeSkill?.[0];
+      // (Medescision's Skill is on its Dash key, E, as well: that is the one shown)
+      const binds=this.ballistaControls?.bindings;
+      const bound=mountedSkill.kind==='medescision'?(binds?.dash?.[0]??'KeyE'):binds?.siegeSkill?.[0];
       tile.querySelector('b').textContent=bound?bound.replace(/^Key/,'').replace(/^Digit/,''):'U';
       this.#ability(tile,mountedSkill.active?0:mountedSkill.remaining,mountedSkill.total);
       tile.classList.toggle('active',mountedSkill.active);

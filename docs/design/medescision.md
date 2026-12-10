@@ -23,13 +23,13 @@ While operating:
 | --- | --- |
 | W / S | Drive and reverse (brakes first when moving the other way) |
 | A / D | Steer (less lock at speed). In the air they still steer: the nose turns and the path bends after it, about as tightly as it turns on the ground at speed, so it lands pointing where it is going |
-| Jump (hold) | Handbrake |
-| Dash (E) | Leap: a hop on its springs (6.5 m/s up, about 1.2 m; a Spellblade's jump is 1.44 m), from the ground or just off an edge. Hooked onto the world or a machine, a fling instead: the winch snaps in and lets go, throwing the carriage 10 m/s along the rope plus 4.5 m/s up (its speed along the ground kept to 22 m/s). One spring for both: 1.8 s |
+| Sprint (Shift, hold) | Handbrake. In the air, held with the stick: W/S flip it (front flip, back flip), A/D roll it; let go and an axis near level levels itself for the landing |
+| Jump (Space) | Leap: a hop on its springs (6.5 m/s up, about 1.2 m; a Spellblade's jump is 1.44 m), from the ground or just off an edge (a ramp's lip included). Hooked onto the world or a machine, a fling instead: the winch snaps in and lets go, throwing the carriage 10 m/s along the rope plus 4.5 m/s up (its speed along the ground kept to 22 m/s); the rope pulls at the launcher, high on it, so a fling sends it off turning. Over on its side or roof: heaves it back onto its wheels (and it rights itself after 3 s if left). One spring for all: 1.8 s |
 | Mouse | Aims the harpoon. The turntable follows the crosshair at a fixed slew rate, up to ±140° from the front |
 | Attack (press) | Fire the harpoon. With Spearer of Bad News active: thrust |
 | Attack (hold) | Reel in on an embedded harpoon. With Spearer active: keep thrusting |
 | Guard | Release the tether. With a patient in the cradle: fling them along the aim |
-| U | Use the selected Skill |
+| E (or U) | Use the selected Skill: a press uses it; held a moment (0.3 s), left or right swaps it instead |
 
 Casting, gauntlet, Dash, ultimates, techniques and one-hit commands are ignored while seated or lying in the
 cradle. A patient has no controls; they are discharged when their session ends or flung by the operator.
@@ -322,6 +322,7 @@ in the real Castleward world, or headless Chrome through the game's input); none
 | Steering in the air (2026-12-09) | off a 2.4 m ramp at 14 m/s with full lock: path turned 36°, lands 1° off its nose at 14 m/s. Before: the nose turned 73° and the path 0°, so it landed sideways and scrubbed to 11.7 m/s (test) |
 | Running vault (2026-12-09) | driven at 1.5, 2.5 and 3.2 m terraces at 14 m/s with the hook in the lip: up and over without slowing, on top at 14 m/s. Before: it hit the face (0 m/s), climbed, and left the top at 6 m/s about 2 s after firing (test) |
 | A step at speed (2026-12-09) | onto a 1.2 m ledge at 14 m/s it lifts onto it. Before: the step's edge threw it 10 m/s upward, to 4.25 m (test) |
+| Tumbling | It sits on its tyres' feet and hull corners round a centre of gravity 0.95 m up, with soft roll springs (short travel) and stiff pitch springs. Full lock at 14 m/s leans it about 2°; cornering grip alone cannot roll it on the flat. A sideways slam into a wall at 12 m/s rocks it to 33°; at 14 m/s it rolls right over. A kicker hands off: lands square. Kicker + Leap at the lip with the handbrake and the stick: a full front flip, back flip or barrel roll, landing on its wheels; without the Leap, about half a turn (onto its roof). Over: Leap rights it in about 0.5 s; left, it rights itself after 3 s (probes) |
 | Leap | hop: 1.1 m, 0.72 s in the air at any speed; onto a 1.5 m ledge at full speed. Fling off an 8 m tower hooked at full speed: up to 3 m high, 20–24 m on at about 20 m/s. Fling off a ground hook ahead: a 17 m surge along the ground (tests and probe) |
 | A real DRAG-OON thrown up and harpooned | gives way by its mass (about 1.6 m/s), turns toward the pull (0.25 rad); the carriage is hauled 9 m to it |
 | Eight chained ground grapples on the flat | top speed 12.7 m/s (engine 10.5). Before the winch's power limit and the overspeed scrub: 26 m/s |

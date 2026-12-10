@@ -963,11 +963,15 @@ test('Q is Guard on Fight-and-Flight and casts nothing; off the flier it is the 
 test('seated, a tap of Skill uses it on the release; held, left or right swaps it instead and steers nothing', () => {
   const { input, down, up } = setup();
   const sent = []; input.socket.send = (m) => sent.push(m);
-  input.mountedMedescision = true;
+  input.mountedMedescision = true; let now = 1000; input.clock = () => now;
   down('KeyU'); assert.deepEqual(sent, [], 'nothing on the press: it might become a swap');
   up('KeyU'); assert.deepEqual(sent.map((m) => m.type), ['siegeSkill'], 'a tap uses the Skill');
   sent.length = 0;
-  down('KeyU'); down('ArrowRight');
+  // (a quick press while steering is a use: A/D tapped inside it steer, and swap nothing)
+  down('KeyU'); now += 120; down('KeyD'); assert.equal(input.movement().right, 1, 'D steers'); up('KeyU'); up('KeyD');
+  assert.deepEqual(sent.map((m) => m.type), ['siegeSkill'], 'and the Skill is used');
+  sent.length = 0;
+  down('KeyU'); now += 350; down('ArrowRight');
   assert.deepEqual(sent, [{ type: 'siegeSkillSwap', dir: 1 }]);
   assert.equal(input.movement().right, 0, 'the arrow swapped; it does not steer');
   down('KeyA'); assert.deepEqual(sent.at(-1), { type: 'siegeSkillSwap', dir: -1 }, 'A (left) swaps back');
@@ -997,4 +1001,15 @@ test('on foot the Skill key is unchanged, and left and right never swap anything
   down('ArrowRight'); up('KeyU');
   assert.ok(!sent.some((m) => m.type === 'siegeSkillSwap'));
   assert.equal(input.movement().right, 1);
+});
+
+test('on Medescision, E is the Skill (U too): a tap uses it, no Dash is sent; off it, E is Dash again', () => {
+  const { input, down, up, calls } = setup();
+  const sent = []; input.socket.send = (m) => sent.push(m); input.socket.dash = () => calls.push(['dash']); input.enabled = true;
+  input.mountedMedescision = true;
+  down('KeyE'); up('KeyE');
+  assert.deepEqual(sent.map((m) => m.type), ['siegeSkill']);
+  assert.equal(calls.some((c) => c[0] === 'dash'), false);
+  input.mountedMedescision = false; down('KeyE'); up('KeyE');
+  assert.ok(calls.some((c) => c[0] === 'dash'));
 });

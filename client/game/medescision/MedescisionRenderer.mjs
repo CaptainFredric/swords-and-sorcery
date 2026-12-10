@@ -7,6 +7,9 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { appUrl } from '../../appUrl.mjs';
 import { everywhere } from '../viewLayers.mjs';
 import { MEDESCISION, MEDESCISION_MODELS } from '../../../shared/sim/medescision.mjs';
+import { BODY } from '../../../shared/sim/medescisionBody.mjs';
+
+const CG_HEIGHT = BODY.tumble.b;
 
 // the room says which model it is (selectModel); each GLB has the same node and locator names
 const MODELS = { 'v2.1': '/client/assets/props/medescision/medescision-v2-master.glb', 'v2.2': '/client/assets/props/medescision/medescision-v2.2-master.glb', 'v3': '/client/assets/props/medescision/medescision-v3-master.glb', 'v3.1': '/client/assets/props/medescision/medescision-v3.1-master.glb', 'v3.2': '/client/assets/props/medescision/medescision-v3.2-master.glb' };
@@ -16,6 +19,7 @@ const PRONG_OPEN = [new THREE.Quaternion(), new THREE.Quaternion().setFromAxisAn
 const PAYLOAD_TINT = { fire: 0xff7a2a, frost: 0x7fd4ff, gale: 0xbfffe0, steel: 0xd9dde4, spark: 0xd8e25a };
 
 export class MedescisionRenderer {
+  #cgOffset = new THREE.Vector3();
   constructor(scene, model = 'v2.1') {
     this.scene = scene;
     this.group = everywhere(new THREE.Group());
@@ -347,7 +351,10 @@ export class MedescisionRenderer {
     s.roll = easeAngle(s.roll, state.wheelRoll);
     this.holder.position.set(s.x, s.y, s.z);
     // its heading, then how it sits on the ground under its wheels (nose up is +x here; left side up is −z)
-    s.pitch = ease(s.pitch ?? 0, state.pitch ?? 0); s.tilt = ease(s.tilt ?? 0, state.roll ?? 0);
+    // (wrap-aware, and run forward by its spin: it can go all the way over)
+    s.pitch = easeAngle(s.pitch ?? 0, (state.pitch ?? 0) + (state.pitchRate ?? 0) * age);
+    s.tilt = easeAngle(s.tilt ?? 0, (state.roll ?? 0) + (state.rollRate ?? 0) * age);
+    s.lift = ease(s.lift ?? 0, state.lift ?? 0);
     this.holder.rotation.order = 'YXZ';
     this.holder.rotation.y = s.heading; this.holder.rotation.x = s.pitch;
     // wrecked: the authored full destruction, once, held on its last frame (rebuilt: back to the live drive)
@@ -359,6 +366,11 @@ export class MedescisionRenderer {
     if (state.hullHitAt != null && state.hullHitAt !== this.lastHullHit) { this.lastHullHit = state.hullHitAt; this.joltAt = nowSec; }
     const jolt = this.joltAt != null ? Math.max(0, 1 - (nowSec - this.joltAt) / 0.32) : 0;
     this.holder.rotation.z = -s.tilt + Math.sin(jolt * 19) * 0.03 * jolt;
+    // turned about its centre of gravity (CG_HEIGHT over its wheels, `lift` higher tipped onto a corner or a side), as
+    // the host turns its seats, launcher and rope (medescisionPoint)
+    this.holder.updateMatrix();
+    const cg = this.#cgOffset.set(0, CG_HEIGHT, 0).applyQuaternion(this.holder.quaternion);
+    this.holder.position.set(s.x - cg.x, s.y + CG_HEIGHT + s.lift - cg.y, s.z - cg.z);
     if (this.clipAction) { this.mixer.update(dt); this.holder.updateMatrixWorld(true); this.#harpoonAndTether(state, nowSec); return; }
     if (this.cueAction?.isRunning()) this.mixer.update(dt);
     else if (this.cueAction) { this.cueAction.stop(); this.cueAction = null; for (const n of ['Loading_Rail_L', 'Loading_Rail_R', 'Restraint_Strap_Chest', 'Restraint_Strap_Waist', 'Restraint_Strap_Legs']) { const o = this.nodes[n], r0 = this.rest.get(o); if (o && r0) o.quaternion.copy(r0.q); } }

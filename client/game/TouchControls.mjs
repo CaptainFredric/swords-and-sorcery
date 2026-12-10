@@ -91,8 +91,8 @@ const ROLE_CONTROL_VISIBILITY = {
   ballista: new Set(['attack', 'guard', 'jump', 'crouch', 'sprint', 'dash', 'ultimate', 'siegeSkill', 'siegeSweep', 'interact', 'siegeView']),
   ram: new Set(['attack', 'guard', 'jump', 'crouch', 'sprint', 'dash', 'ultimate', 'ramFlick', 'siegeSkill', 'interact', 'siegeView']),
   flight: new Set(['attack', 'guard', 'jump', 'crouch', 'sprint', 'dash', 'ultimate', 'siegeSkill', 'siegeWeapon', 'interact', 'siegeView']),
-  // Medescision: the harpoon, letting go, the Leap, the Skill, and (Practice) leaving the seat
-  medescision: new Set(['attack', 'guard', 'jump', 'dash', 'siegeSkill', 'interact']),
+  // Medescision: the harpoon, letting go, the Leap (Jump), the handbrake (Sprint), the Skill, and (Practice) leaving the seat
+  medescision: new Set(['attack', 'guard', 'jump', 'sprint', 'siegeSkill', 'interact']),
 };
 
 const svg = (icon) => iconSvg(icon);
@@ -612,7 +612,7 @@ export class TouchControls {
       ramLower: Boolean(this.ramMounted && lower),
       ramPitchUp: Boolean(this.ramMounted && pitchUp),
       ramPitchDown: Boolean(this.ramMounted && pitchDown),
-      sprint: this.flightMounted || this.dragMounted ? false : this.ramMounted
+      sprint: this.flightMounted || this.dragMounted ? false : this.ramMounted || this.medMounted
         ? Boolean(this.chargeHeld || (moveAllowed && this.stickState.sprint))
         : Boolean(moveAllowed && (this.stickState.sprint || this.#gateHeld('sprint', this.sprintLatched && moving, 'touch-latch', false))),
       crouch: this.inspectionFlight ? Boolean(this.flightCrouchHeld) :
@@ -913,7 +913,7 @@ export class TouchControls {
           setMountedRecovery(this.buttons.attack,down||(h.state==='reloading'?(h.reloadIn??0):0),down?8:Math.max(.2,h.reloadTotal??1));
           setMountedRecovery(this.buttons.siegeSkill,0,1);
           setMountedRecovery(this.buttons.guard,0,1);
-          setMountedRecovery(this.buttons.dash,ms.leapIn??0,Math.max(.5,ms.leapTotal??1.8));
+          setMountedRecovery(this.buttons.jump,ms.leapIn??0,Math.max(.5,ms.leapTotal??1.8));
         }else if(flight&&fb){
           // Fire Away / Narrow / Ascension use the same recovering ink as
           // spells, not a separate READY panel. Active Skills have no shade.
@@ -931,7 +931,7 @@ export class TouchControls {
           flightSkillId==='doNotStopMyAscension'?'Do Not Stop My Ascension!':"Fire Away? I'm Right Here.";
         const flightSkillShort=flightSkillId==='narrowToOne'?'NARROW':
           flightSkillId==='doNotStopMyAscension'?'ASCEND':'FIRE AWAY';
-        for(const [action,name] of [['attack',med?(ms?.harpoon?.state==='embedded'?'medWinch':ms?.spearer?.active?'spearerOfBadNews':'medHarpoon'):mounted&&!flight?(ram?'ram':combat.primary.icon):'attack'],['dash',flight?'flightDash':med?'medLeap':'dash'],['crouch',ram?'lower':'crouch'],['guard',med?'medFling':'guard'],['jump','jump'],['siegeSkill',med?(ms?.skillId??'dontTakeItOut'):flight?flightSkillIcon:ram?(rb?.skill?.id==='longArmToTheJaw'?'longArmToTheJaw':rb?.skill?.id==='hellpingHand'?'hellpingHand':'beatToThePunch'):biByeSkillIcon(bl,serverNow)],['siegeBoth','boltBoth'],['siegeSweep','siegeSweep'],['deploy',ballista?modeButton.icon:'deploy'],['siegeWeapon',flight?'repeater':'siegeWeapon'],['interact',mounted?'eject':'interact']]){
+        for(const [action,name] of [['attack',med?(ms?.harpoon?.state==='embedded'?'medWinch':ms?.spearer?.active?'spearerOfBadNews':'medHarpoon'):mounted&&!flight?(ram?'ram':combat.primary.icon):'attack'],['dash',flight?'flightDash':'dash'],['crouch',ram?'lower':'crouch'],['guard',med?'medFling':'guard'],['jump',med?'medLeap':'jump'],['siegeSkill',med?(ms?.skillId??'dontTakeItOut'):flight?flightSkillIcon:ram?(rb?.skill?.id==='longArmToTheJaw'?'longArmToTheJaw':rb?.skill?.id==='hellpingHand'?'hellpingHand':'beatToThePunch'):biByeSkillIcon(bl,serverNow)],['siegeBoth','boltBoth'],['siegeSweep','siegeSweep'],['deploy',ballista?modeButton.icon:'deploy'],['siegeWeapon',flight?'repeater':'siegeWeapon'],['interact',mounted?'eject':'interact']]){
           const button=this.buttons[action];if(button&&button.dataset.icon!==name){
             button.querySelector('svg').innerHTML=ICONS[name];button.dataset.icon=name;
           }
@@ -944,10 +944,10 @@ export class TouchControls {
         const liftDown=ram&&[...this.ramTiltGestures.values()].some(g=>g.lift&&g.action==='crouch');
         const grd=this.buttons.guard?.querySelector('span');if(grd&&grd.textContent!=='GUARD')grd.textContent='GUARD';
         if(!mounted){this.buttons.guard?.setAttribute('aria-label','Guard');this.buttons.guard?.setAttribute('aria-disabled','false');}
-        this.buttons.jump.querySelector('span').textContent=ram?(liftUp?'LIFT UP':'RAISE'):med?'BRAKE':'JUMP';
+        if(!med)this.buttons.jump.querySelector('span').textContent=ram?(liftUp?'LIFT UP':'RAISE'):'JUMP'; // (Medescision's: LEAP / FLING / RIGHT IT, below)
         this.buttons.crouch.querySelector('span').textContent=ram?(liftDown?'LIFT DOWN':'LOWER'):'CROUCH';
         this.buttons.jump.setAttribute('aria-label',liftUp?'Raising entire hydraulic assembly':
-          ram?'Hold to tilt front upward; swipe upward while held to lift upper assembly':med?'Handbrake: hold into a turn to drift':'Jump');
+          ram?'Hold to tilt front upward; swipe upward while held to lift upper assembly':med?'Leap':'Jump');
         this.buttons.crouch.setAttribute('aria-label',liftDown?'Lowering entire hydraulic assembly':
           ram?'Hold to tilt front downward; swipe downward while held to lower upper assembly':'Crouch');
         this.buttons.sprint.querySelector('span').textContent=ram?'CHARGE':'SPRINT';
@@ -1038,7 +1038,8 @@ export class TouchControls {
           set(this.buttons.attack,fire,spearer?'Hold for the Spearer barrage':h.state==='embedded'?'Hold to wind in':'Fire the harpoon · hold to wind in');
           set(this.buttons.guard,letGo,spearer?'Hold for the interception posture':ms?.patient&&h.state!=='embedded'?'Throw the patient out along the aim':'Let go of the harpoon');
           const flingable=h.state==='embedded'&&h.attach&&h.attach.kind!=='player';
-          set(this.buttons.dash,flingable?'FLING':'LEAP',flingable?'Fling the carriage along the rope':'Leap: hop the carriage');
+          set(this.buttons.jump,ms?.overturned?'RIGHT IT':flingable?'FLING':'LEAP',ms?.overturned?'Heave the carriage back onto its wheels':flingable?'Fling the carriage along the rope':'Leap: hop the carriage');
+          set(this.buttons.sprint,'BRAKE','Handbrake (hold): lock the wheels and slide');
           set(this.buttons.siegeSkill,'SKILL',MEDESCISION_SKILL_NAMES[ms?.skillId]??'Skill');
           set(this.buttons.interact,'LEAVE','Leave the carriage');
           this.#clearDragOonFlightStates();
@@ -2125,7 +2126,8 @@ export class TouchControls {
         this.jumpUntil = performance.now() + JUMP_LATCH_MS;
       }
     }
-    if (action === 'sprint'&&this.ramMounted){this.chargeHeld=true;return;}
+    // (the ram's charge and Medescision's handbrake are held, not latched)
+    if (action === 'sprint'&&(this.ramMounted||this.medMounted)){this.chargeHeld=true;return;}
     if (action === 'sprint') {
       this.sprintLatched = !this.sprintLatched;
       if (!this.sprintLatched) this.#gateHeld('sprint', false, 'touch-latch');

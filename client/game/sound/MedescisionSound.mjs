@@ -224,7 +224,7 @@ export function medescisionEventSound(event) {
     case 'entrenched': return 'set';
     case 'vaulted': return 'heave';
     case 'tetherReleased': return event.reason === 'flung' ? null : 'letGo'; // (the fling's own sound lets it go)
-    case 'leapt': return event.how === 'fling' ? 'flingOff' : 'leap';
+    case 'leapt': return event.how === 'fling' ? 'flingOff' : event.how === 'right' ? 'land' : 'leap';
     case 'harpoonMissed': return 'slack';
     case 'tetherSevered': return 'snap';
     case 'harpoonRippedOut': return 'ripped';

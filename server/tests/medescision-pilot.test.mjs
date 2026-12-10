@@ -54,11 +54,13 @@ test('it drops off a platform onto ground its foe stands on, and never off one i
     floors.push(abyss ? { id: 'far', center: [0, -0.1, -60], size: [30, 0.2, 20], y: 0 } : { id: 'below', center: [0, -0.1, -40], size: [60, 0.2, 50], y: 0 });
     const world = { floors, ramps: [], solids: [{ id: 'base', center: [0, (rise - 0.2) / 2, 0], size: [30, rise - 0.2, 30], material: 'stone' }], spawnPoints: [{ x: 0, y: rise, z: 0, yaw: 0 }], abyssY: -20 };
     const s = scene(world, { x: 0, y: rise, z: 5 }, abyss ? { x: 2, y: 0, z: -58 } : { x: 2, y: 0, z: -30 });
-    let fell = false;
-    s.run(14, () => (fell = s.m.mode === 'DESTROYED' || s.m.y < -5));
+    let fell = false, closest = Infinity;
+    // (how close it came on the ground below: once its harpoon is set in them it drives off to drag them, and this foe
+    // is pinned in place, so where it ends up at the rope's length is chance)
+    s.run(14, () => { if (Math.abs(s.m.y) < 0.3) closest = Math.min(closest, Math.hypot(s.m.x - 2, s.m.z + 30)); return (fell = s.m.mode === 'DESTROYED' || s.m.y < -5); });
     assert.equal(fell, false, abyss ? 'held back from the abyss' : 'landed, not lost');
     if (abyss) assert.ok(s.m.y > rise - 0.3, 'still on its platform');
-    else assert.ok(Math.abs(s.m.y) < 0.3 && Math.hypot(s.m.x - 2, s.m.z + 30) < 16, `went down to them: y ${s.m.y.toFixed(2)}, ${Math.hypot(s.m.x - 2, s.m.z + 30).toFixed(1)} m off`);
+    else assert.ok(Math.abs(s.m.y) < 0.3 && closest < 16, `went down to them: y ${s.m.y.toFixed(2)}, came within ${closest.toFixed(1)} m`);
   }
 });
 

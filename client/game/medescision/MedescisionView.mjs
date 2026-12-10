@@ -277,7 +277,8 @@ export class MedescisionView {
     } else if (snapMe?.medescisionDeclined) {
       text = this.ownExit === 'selfDismissed' ? 'Left the bed' : 'Line declined';
     } else if (s && this.operating) {
-      if (s.launcher.downFor) text = 'Launcher out of action';
+      if (s.overturned) text = 'Overturned\nJump to right it';
+      else if (s.launcher.downFor) text = 'Launcher out of action';
       else if (s.spearer.posture) text = 'Interception posture';
       else if (s.spearer.preparing) text = 'Bracing…';
     } else if (me?.position && !s) {

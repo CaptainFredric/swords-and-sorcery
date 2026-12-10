@@ -24,9 +24,9 @@ export const BODY = Object.freeze({
   steerWheelbase: 3.16 * 0.85, // (V2.1's, shortened: the wheelbase the steering was tuned and approved on, for every model)
   // in the air the stick still steers it (lining up a landing off a ledge, a ramp, a leap): the nose turns up to
   // airYawMax rad/s, and while the stick asks, the path bends after the nose by up to airGrip m/s² (enough to keep up
-  // with it at top speed: no speed is gained by it, and it lands straight enough to keep its speed). Forward reaches a little further (airReach m/s², never
-  // past its top speed), back holds it short
-  airSteer: 4, airYawMax: 1.1, airGrip: 16, airReach: 2.5, airYawSettle: 4, // (airYawSettle: how fast the nose stops once the stick lets go)
+  // with it at top speed: no speed is gained by it, and it lands straight enough to keep its speed). (Forward and back
+  // in the air, with the handbrake held, flip it: BODY.tumble)
+  airSteer: 4, airYawMax: 1.1, airGrip: 16, airYawSettle: 4, // (airYawSettle: how fast the nose stops once the stick lets go)
   // the handbrake (Jump, held): the wheels lock, the tyres let go well below their usual grip and drag the carriage
   // down, and the tail comes round faster than the path; let go and the tyres find their grip again. Nothing scripted:
   // a drift is the friction circle doing what it does with less grip and more yaw
@@ -43,6 +43,19 @@ export const BODY = Object.freeze({
   // faster hit carries them further. A ram that lands (unguarded, or through a broken guard) interrupts them, as the
   // other machines' wheels do: what they were doing stops and they reel a moment. It does not knock them down (the
   // user's call): balance is shaken by the closing speed, but no single ram breaks it (60 of STAGGER's 100 at most)
+  // How it sits and tumbles. Its centre of gravity stands b over its tyres' feet (track and wheelBase out from it); its
+  // hull is a box round it (half-width a, half-length c, its floor hullUp over the tyres' feet, its frame top over the
+  // centre): it rests on whatever of those is down (its wheels, a side, its roof, an end) and goes over a corner only when something carries it past (a hard turn's lean with a bump, a ramp's edge,
+  // the rope in the air, a fling, the stick in the air). On its wheels its springs lean it out of a turn and dip the
+  // nose under braking. In the air it keeps the spin it had; it levels itself gently near level (it lands on its wheels
+  // unless asked not to), and with the handbrake pressed in the air the stick flips it (forward/back) or rolls it
+  // (left/right).
+  // Over on its side or roof it scrapes to a stop; Leap heaves it back onto its wheels, and it rights itself after
+  // autoRightSec if left there.
+  tumble: Object.freeze({ a: 1.0, b: 0.95, c: 2.0, track: 0.9, wheelBase: 1.3, hullUp: 0.45, top: 0.95, wheelsRoll: 0.3, wheelsPitch: 0.35,
+    suspK: 90, suspC: 4, suspBand: 0.06, pitchK: 160, pitchC: 24, pitchBand: 0.22, rollCentre: 0.35, leanRoll: 0.005, leanPitch: 0.004, leanMax: 0.055,
+    groundDamp: 0.4, airDamp: 0.25, level: 25, levelDamp: 10, levelWithin: 0.9,
+    flipAccel: 12, flipMax: 6.5, ropeShare: 0.6, flingShare: 0.5, wallHitUp: 0.3, wallTrip: 1, slap: 0.25, slapDrop: 0.08, scrape: 9, settle: 0.8, settleSec: 0.4, autoRightSec: 3, rightUp: 6.5, rightK: 130, rightC: 23 }),
   ram: Object.freeze({ minSpeed: 4, damagePerMs: 3.2, damageCap: 28, staggerPerMs: 6, staggerCap: 60,
     restitution: 0.2, liftPerMs: 0.5, maxLift: 4, fresh: 2, guardPressurePerMs: 1 / 6 }),
 });
@@ -62,6 +75,63 @@ export function bodyPointVelocity(m, p) {
 export function bodyImpulse(m, J, p) {
   m.velocity.x += J.x / BODY.mass; m.velocity.y += J.y / BODY.mass; m.velocity.z += J.z / BODY.mass;
   if (p) { const rx = p.x - m.x, rz = p.z - m.z; m.yawRate = (m.yawRate ?? 0) + (rz * J.x - rx * J.z) / BODY.yawInertia; }
+  // in the air, a pull off its centre (the launcher stands well above it) tips and rolls it too. On its wheels the
+  // ground takes that
+  if (p && p.y != null && !m.grounded) spinFrom(m, J, p, BODY.tumble.ropeShare);
+}
+/** The tip and roll an impulse J (mass·m/s) at world point p gives it: the torque about its centre of gravity along
+ *  its own right (pitch, nose up +) and forward (roll, left side up +) axes, `share` of it (its yaw is the caller's). */
+export function spinFrom(m, J, p, share = 1) {
+  const cg = centreOf(m), r = { x: p.x - cg.x, y: p.y - cg.y, z: p.z - cg.z };
+  const tq = { x: r.y * J.z - r.z * J.y, y: r.z * J.x - r.x * J.z, z: r.x * J.y - r.y * J.x };
+  const ax = bodyAxes(m);
+  m.pitchRate = (m.pitchRate ?? 0) + share * (tq.x * ax.right.x + tq.y * ax.right.y + tq.z * ax.right.z) / (BODY.mass * pitchGyration());
+  // (roll, left side up, turns it about its forward axis)
+  m.rollRate = (m.rollRate ?? 0) + share * (tq.x * ax.forward.x + tq.y * ax.forward.y + tq.z * ax.forward.z) / (BODY.mass * rollGyration());
+}
+
+// --- how it sits: the box round its centre of gravity ----------------------------------------------------------------
+const rollGyration = () => { const T = BODY.tumble; return (T.a * T.a + T.b * T.b) * 4 / 3; };
+const pitchGyration = () => { const T = BODY.tumble; return (T.c * T.c + T.b * T.b) * 4 / 3; };
+// what can touch the ground, from its centre of gravity (side, up, forward): the four tyres' feet, the hull's lower
+// corners (above the tyres' feet by its clearance) and its upper corners (the frame over the cradle)
+const CONTACTS = (() => {
+  const T = BODY.tumble, pts = [];
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    pts.push([sx * T.track, -T.b, sz * T.wheelBase]);
+    pts.push([sx * T.a, -T.b + T.hullUp, sz * T.c]);
+    pts.push([sx * T.a, T.top, sz * T.c]);
+  }
+  return pts;
+})();
+/** How high its centre of gravity stands over the ground under it, tilted so (pitch nose-up, roll left-side-up, from
+ *  the ground's own slope): whichever of its tyres or hull corners is lowest is on the ground. b on its wheels. */
+export function standHeight(pitch, roll) {
+  const cp = Math.cos(pitch), sp = Math.sin(pitch), cr = Math.cos(-roll), sr = Math.sin(-roll);
+  let deep = 0;
+  for (const [x, y, z] of CONTACTS) {
+    // roll about its long axis, then pitch about its side axis (local −z forward: forward f is z = −f)
+    const y1 = x * sr + y * cr, y2 = y1 * cp - (-z) * sp;
+    if (-y2 > deep) deep = -y2;
+  }
+  return deep;
+}
+/** Its centre of gravity in the world (it stands b over m.y upright; `lift` more when tipped onto a corner or a face). */
+export function centreOf(m) { return { x: m.x, y: m.y + BODY.tumble.b + (m.lift ?? 0), z: m.z }; }
+/** Its own right, up and forward axes in the world (heading, then pitch nose-up, then roll left-side-up). */
+export function bodyAxes(m) {
+  const p = m.pitch ?? 0, r = -(m.roll ?? 0), h = m.heading;
+  const turn = (v) => {
+    let x = v.x * Math.cos(r) - v.y * Math.sin(r), y = v.x * Math.sin(r) + v.y * Math.cos(r), z = v.z;
+    const y2 = y * Math.cos(p) - z * Math.sin(p), z2 = y * Math.sin(p) + z * Math.cos(p);
+    return { x: x * Math.cos(h) + z2 * Math.sin(h), y: y2, z: -x * Math.sin(h) + z2 * Math.cos(h) };
+  };
+  return { right: turn({ x: 1, y: 0, z: 0 }), up: turn({ x: 0, y: 1, z: 0 }), forward: turn({ x: 0, y: 0, z: -1 }) };
+}
+/** On its wheels (near enough upright against the ground under it to drive and steer). */
+export function onWheels(m) {
+  const T = BODY.tumble;
+  return Math.abs(wrap((m.roll ?? 0) - (m.groundRoll ?? 0))) < T.wheelsRoll && Math.abs(wrap((m.pitch ?? 0) - (m.groundPitch ?? 0))) < T.wheelsPitch;
 }
 
 /**
@@ -75,16 +145,17 @@ export function stepBody(room, m, controls, dt, nowSec, world, geom, { powerCap 
   const speedNow = Math.hypot(m.velocity.x, m.velocity.y, m.velocity.z);
   const n = clamp(Math.ceil(speedNow * dt / BODY.maxSubstep), 1, 10);
   const h = dt / n;
+  groundTilt(m, world, geom, dt);
   for (let i = 0; i < n; i++) {
     substep(room, m, controls, h, nowSec, world, geom, powerCap, damage, obstacles);
     onSubstep?.(h);
   }
+  settle(m, controls, dt, nowSec);
   // what the renderer and the snapshot read
   const f = forwardOf(m.heading);
   m.speed = m.velocity.x * f.x + m.velocity.z * f.z;
   m.wheelRoll = ((m.wheelRoll ?? 0) + (m.grounded ? m.speed : m.wheelSpin ?? 0) * dt / 0.56) % (Math.PI * 2);
   if (m.grounded) m.wheelSpin = m.speed;
-  pose(m, world, geom, dt);
 }
 
 function substep(room, m, c, h, nowSec, world, geom, powerCap, damage, obstacles = null) {
@@ -94,9 +165,17 @@ function substep(room, m, c, h, nowSec, world, geom, powerCap, damage, obstacles
   // the front wheels turn toward the stick, less at speed
   const lock = BODY.maxSteer * (1 - BODY.highSpeedSteer * Math.min(1, Math.abs(vLong) / BODY.maxSpeed));
   m.steer = (m.steer ?? 0) + clamp(right * lock - (m.steer ?? 0), -BODY.steerRate * h, BODY.steerRate * h);
-  const hb = Boolean(c?.brake) && m.grounded && Math.abs(vLong) > 1.5, HB = BODY.handbrake;
+  const wheels = m.grounded && onWheels(m);
+  const hb = Boolean(c?.brake) && wheels && Math.abs(vLong) > 1.5, HB = BODY.handbrake;
   m.handbrake = hb;
-  if (m.grounded) {
+  let latAccel = 0, longAccel = 0; // (what the tyres did this sub-step: they lean the body)
+  if (m.grounded && !wheels) {
+    // over (on a side, its roof, an end): the body scrapes along the ground, the engine and the wheels do nothing
+    m.sliding = true;
+    const sp = Math.hypot(v.x, v.z);
+    if (sp > 0) { const k = Math.min(sp, BODY.tumble.scrape * h) / sp; v.x -= v.x * k; v.z -= v.z * k; }
+    m.yawRate *= Math.exp(-4 * h);
+  } else if (m.grounded) {
     // the nose follows the steered wheels (a bicycle on the wheelbase); the tyres can only turn it so fast. (On the
     // wheelbase its handling was tuned on, whatever model it is drawn as: V2.2's and V3.1's shorter one would turn the
     // same lock tighter, past what the tyres hold at speed)
@@ -138,23 +217,24 @@ function substep(room, m, c, h, nowSec, world, geom, powerCap, damage, obstacles
       if (sp > 0.1) { const s = Math.min(BODY.scrub * h, sp); v.x -= v.x / sp * s; v.z -= v.z / sp * s; }
     }
     v.x += (f.x * longGive + r.x * latGive) * h; v.z += (f.z * longGive + r.z * latGive) * h;
+    latAccel = latGive; longAccel = longGive;
     // the ground's slope: gravity along it (climbing slows, descending quickens)
     const g = gradient(m.x, m.z, m.y, world);
     v.x -= BODY.gravity * g.x * h; v.z -= BODY.gravity * g.z * h;
   } else {
     m.sliding = false;
     m.yawRate *= Math.exp(-(right ? BODY.airYawDamp : BODY.airYawSettle) * h);
-    if (right) m.yawRate = clamp(m.yawRate - right * BODY.airSteer * h, -BODY.airYawMax, BODY.airYawMax);
+    // (with the handbrake held, the stick flips and rolls it instead: tumble())
+    if (right && !c?.brake) m.yawRate = clamp(m.yawRate - right * BODY.airSteer * h, -BODY.airYawMax, BODY.airYawMax);
     // (the path after the nose, while the stick asks: turned, not sped up)
     const sp = Math.hypot(v.x, v.z);
-    if ((right || forward) && sp > 1) {
+    if (right && !c?.brake && sp > 1) {
       const give = clamp(-vLat / h, -BODY.airGrip, BODY.airGrip);
       v.x += r.x * give * h; v.z += r.z * give * h;
       const k = sp / Math.hypot(v.x, v.z); v.x *= k; v.z *= k;
     }
-    if (forward > 0 && vLong < BODY.maxSpeed) { const a = Math.min(BODY.airReach * forward, (BODY.maxSpeed - vLong) / h); v.x += f.x * a * h; v.z += f.z * a * h; }
-    else if (forward < 0 && vLong > 0) { const a = Math.min(BODY.airReach * -forward, vLong / h); v.x -= f.x * a * h; v.z -= f.z * a * h; }
   }
+  tumble(m, c, h, latAccel, longAccel);
   m.heading = wrap(m.heading + m.yawRate * h);
   // gravity and air
   v.y -= BODY.gravity * h;
@@ -185,6 +265,10 @@ function substep(room, m, c, h, nowSec, world, geom, powerCap, damage, obstacles
         v.x -= (1 + BODY.wallRestitution) * vn * nx; v.z -= (1 + BODY.wallRestitution) * vn * nz;
         // a glancing blow turns it a little: the wall pushes the end that met it
         m.yawRate += ((at.z - m.z) * (-vn * nx) - (at.x - m.x) * (-vn * nz)) * BODY.mass / BODY.yawInertia * 0.15;
+        // and trips it: the wall stops its hull low down, under its centre of gravity, while the rest carries on. A
+        // hard slide sideways into a wall rolls it over; nose-first, the nose dips and it settles back
+        const low = { x: at.x - nx * BODY.chassisRadius, y: Math.max(m.y, under[i] ?? m.y) + BODY.tumble.wallHitUp, z: at.z - nz * BODY.chassisRadius };
+        spinFrom(m, { x: -(1 + BODY.wallRestitution) * vn * nx * BODY.mass, y: 0, z: -(1 + BODY.wallRestitution) * vn * nz * BODY.mass }, low, BODY.tumble.wallTrip);
         if (-vn > BODY.crashSpeed) damage?.(Math.round((-vn - BODY.crashSpeed) * BODY.crashDamagePerMs), 'crash');
         if (-vn > 3) m.lastBump = { at: nowSec, speed: -vn };
       }
@@ -202,18 +286,30 @@ function substep(room, m, c, h, nowSec, world, geom, powerCap, damage, obstacles
   const gs = each.filter((g) => g !== null);
   const ground = gs.length ? gs.reduce((a, b) => a + b, 0) / gs.length : null;
   m.axleGround = each.map((g, i) => g ?? m.axleGround?.[i] ?? m.y);
-  if (ground !== null && m.y <= ground + 1e-4) {
+  // (tipped, its lowest corner is what meets the ground: its centre stands standHeight over it, `lift` more than upright)
+  const stand = standHeight(wrap((m.pitch ?? 0) - (m.groundPitch ?? 0)), wrap((m.roll ?? 0) - (m.groundRoll ?? 0))) - BODY.tumble.b;
+  // (on the ground, a body rolling back down off a corner settles with it: its lowest point stays on the ground)
+  const low = wasGrounded ? m.y + Math.min(0, (m.lift ?? 0) - stand) : m.y + (m.lift ?? 0) - stand;
+  if (ground !== null && low <= ground + 1e-4 && !wasGrounded && v.y > 0) {
+    // rising and turning (heaved off its roof, a hop with a roll in it): a corner swung down onto the ground lifts it
+    // there, and it stays in the air
+    m.lift = (m.lift ?? 0) + ground - low;
+  } else if (ground !== null && low <= ground + 1e-4) {
+    m.lift = stand;
     if (!wasGrounded && v.y < -BODY.landSpeed) damage?.(Math.round((-v.y - BODY.landSpeed) * BODY.landDamagePerMs), 'landing');
     // on the ground: follow it, and keep the climb a slope gave (so a ramp's crest throws the carriage off); a step
     // lifts it without launching it (the climb is no steeper than a slope it could drive up at this speed)
     // (a rise steeper than that over this sub-step's run is a step's edge, not a slope: it lifts it and no more; it
     // had been throwing it off the top of a ledge's lip at up to 10 m/s)
-    const climb = (ground - yBefore) / h, slope = Math.hypot(v.x, v.z) * BODY.maxClimb + 0.3;
+    // (coming down from the air: measured at its lowest point, as it was before this sub-step. Its wheels' line can
+    // be under the ground already when it lands tipped, and measured there a landing read as a step and threw it
+    // back up at 6 m/s)
+    const climb = wasGrounded ? (ground - yBefore) / h : v.y + (ground - low) / h, slope = Math.hypot(v.x, v.z) * BODY.maxClimb + 0.3;
     v.y = climb > slope ? clamp(v.y, 0, slope) : clamp(climb, 0, slope);
     m.y = ground; m.grounded = true; m.airborneSince = null;
   } else if (ground !== null && wasGrounded && v.y <= 0.05 && m.y - ground <= BODY.stick) {
     // over a small dip or down a slope: the wheels stay on it (not when something is lifting it: a rope, a crest)
-    v.y = (ground - yBefore) / h; m.y = ground; m.grounded = true;
+    v.y = (ground - yBefore) / h; m.y = ground; m.grounded = true; m.lift = stand;
   } else {
     if (m.grounded) m.airborneSince = nowSec;
     m.grounded = false;
@@ -232,22 +328,107 @@ function gradient(x, z, y, world) {
   return { x: gx * share, z: gz * share };
 }
 
-// How it sits: pitch and roll from the ground under its wheels (visual and for the renderer); level in the air.
-function pose(m, world, geom, dt) {
+// The ground under its wheels: its slope as pitch and roll (and how fast that changes as it drives over it), for the
+// body to sit against. In the air: level.
+function groundTilt(m, world, geom, dt) {
+  // (in the air it relaxes to level: what it will land on is not known until it does, and sampled across a ledge's
+  // edge, the floor below and the deck ahead read as a slope that is not there)
   let pitch = 0, roll = 0;
   if (m.grounded) {
     const f = forwardOf(m.heading), r = rightOf(m.heading), y0 = m.y + 0.5;
-    const h = (s, l) => surfaceHeightAt(m.x + f.x * s + r.x * l, m.z + f.z * s + r.z * l, y0, world) ?? m.y;
-    const front = (h(geom.axleCentre + geom.axleOffset, -0.9) + h(geom.axleCentre + geom.axleOffset, 0.9)) / 2;
-    const rear = (h(geom.axleCentre - geom.axleOffset, -0.9) + h(geom.axleCentre - geom.axleOffset, 0.9)) / 2;
-    const left = (h(geom.axleCentre + geom.axleOffset, -0.9) + h(geom.axleCentre - geom.axleOffset, -0.9)) / 2;
-    const rightH = (h(geom.axleCentre + geom.axleOffset, 0.9) + h(geom.axleCentre - geom.axleOffset, 0.9)) / 2;
-    pitch = Math.atan2(front - rear, 2 * geom.axleOffset);
-    roll = Math.atan2(left - rightH, 1.8);
+    const at = (s, l) => surfaceHeightAt(m.x + f.x * s + r.x * l, m.z + f.z * s + r.z * l, y0, world) ?? m.y;
+    const fs = geom.axleCentre + geom.axleOffset, rs = geom.axleCentre - geom.axleOffset;
+    const fl = at(fs, -0.9), fr = at(fs, 0.9), rl = at(rs, -0.9), rr = at(rs, 0.9);
+    pitch = Math.atan2((fl + fr) / 2 - (rl + rr) / 2, 2 * geom.axleOffset);
+    roll = Math.atan2((fl + rl) / 2 - (fr + rr) / 2, 1.8);
   }
-  const k = 1 - Math.exp(-dt * 10);
-  m.pitch = (m.pitch ?? 0) + (pitch - (m.pitch ?? 0)) * k;
-  m.roll = (m.roll ?? 0) + (roll - (m.roll ?? 0)) * k;
+  const k = 1 - Math.exp(-dt * 12), gp = (m.groundPitch ?? 0) + (pitch - (m.groundPitch ?? 0)) * k, gr = (m.groundRoll ?? 0) + (roll - (m.groundRoll ?? 0)) * k;
+  m.groundPitchRate = m.grounded ? (gp - (m.groundPitch ?? 0)) / Math.max(1e-6, dt) : 0;
+  m.groundRollRate = m.grounded ? (gr - (m.groundRoll ?? 0)) / Math.max(1e-6, dt) : 0;
+  m.groundPitch = gp; m.groundRoll = gr;
+}
+
+// One sub-step of its pitch and roll (BODY.tumble). On the ground the box rests on its lowest face: gravity rolls it
+// toward the nearest face down (down a slope of standHeight), past a corner onto the next; on its wheels its springs
+// hold it near the lean the tyres ask for. In the air it keeps its spin.
+function tumble(m, c, h, latAccel, longAccel) {
+  const T = BODY.tumble, g = BODY.gravity;
+  m.pitch ??= 0; m.roll ??= 0; m.pitchRate ??= 0; m.rollRate ??= 0;
+  const brake = Boolean(c?.brake), fwd = clamp(c?.forward ?? 0, -1, 1), side = clamp(c?.right ?? 0, -1, 1);
+  let aP = 0, aR = 0;
+  if (m.grounded) {
+    m.flipReady = false;
+    if (m.righting != null && onWheels(m)) m.righting = null;
+    // against the ground under it: its angles and spin relative to the slope
+    const rp = wrap(m.pitch - (m.groundPitch ?? 0)), rr = wrap(m.roll - (m.groundRoll ?? 0));
+    let wp = m.pitchRate - (m.groundPitchRate ?? 0), wr = m.rollRate - (m.groundRollRate ?? 0);
+    const e = 1e-3, dP = (standHeight(rp + e, rr) - standHeight(rp - e, rr)) / (2 * e), dR = (standHeight(rp, rr + e) - standHeight(rp, rr - e)) / (2 * e);
+    // coming down flat onto a face (its wheels, a side, its roof: the bottom of a dip in its stand height), the slap
+    // takes most of its spin: it lands on its wheels and stays there, rather than rolling on over onto its roof
+    // (only from a real fall onto it, its centre come down slapDrop or more: rocking on its springs is not a slap)
+    const H = standHeight(rp, rr), fell = (m.swingHi ?? Infinity) - H > T.slapDrop;
+    const crossR = (m.slapR ?? 0) < 0 && dR * wr > 0, crossP = (m.slapP ?? 0) < 0 && dP * wp > 0;
+    if (crossR && fell) { m.rollRate -= wr * (1 - T.slap); wr *= T.slap; }
+    if (crossP && fell) { m.pitchRate -= wp * (1 - T.slap); wp *= T.slap; }
+    m.swingHi = crossR || crossP ? H : Math.max(m.swingHi ?? H, H);
+    m.slapR = dR * wr; m.slapP = dP * wp;
+    aP = -g * dP / pitchGyration() - T.groundDamp * wp;
+    aR = -g * dR / rollGyration() - T.groundDamp * wr;
+    // the tyres' pull leans it (out of a turn; nose down braking, up accelerating), about its roll centre (rollCentre
+    // over the ground: on the flat, all the grip its tyres have cannot roll it; a slope, a kerb of a wall or a bad
+    // landing can)
+    aR += -latAccel * (T.b - T.rollCentre) / rollGyration();
+    // its springs, while all four wheels are down (within their travel): they hold it at the lean the tyres ask for.
+    // Past that a side's wheels are off the ground and only its weight, over the wheels still down, brings it back
+    // (roll: soft, within a short travel, so a hard enough knock tips it. Pitch: stiff and damped over a long travel,
+    // so it rides a ramp's foot and crest and dips under braking, but never wheelies or goes over on its nose on
+    // the ground: flips are what it does in the air)
+    const upright = Math.abs(rr) < T.wheelsRoll;
+    if (Math.abs(rr) < T.suspBand && Math.abs(rp) < T.pitchBand) {
+      const leanR = clamp(-latAccel * T.leanRoll, -T.leanMax, T.leanMax);
+      aR += T.suspK * (leanR - rr) - T.suspC * wr;
+    }
+    if (upright && Math.abs(rp) < T.pitchBand) {
+      const leanP = clamp(longAccel * T.leanPitch, -T.leanMax, T.leanMax);
+      aP += T.pitchK * (leanP - rp) - T.pitchC * wp;
+    }
+  } else {
+    m.slapR = 0; m.slapP = 0; m.swingHi = Infinity; // (a landing slaps)
+    aP = -T.airDamp * m.pitchRate; aR = -T.airDamp * m.rollRate;
+    if (m.righting != null) {
+      // heaved back onto its wheels: it turns to level on the way up and down (its own springs and the operator's
+      // weight; not the stick)
+      aP = -T.rightK * wrap(m.pitch) - T.rightC * m.pitchRate; aR = -T.rightK * wrap(m.roll) - T.rightC * m.rollRate;
+    } else {
+      // the handbrake held in the air: forward tips the nose down, back up; left and right roll it. An axis not being
+      // flipped levels itself when near level (wheels down for the landing)
+      // (pressed in the air: a handbrake held from the ground, drifting off an edge, flips nothing until pressed again)
+      if (!brake) m.flipReady = true;
+      const flipP = m.flipReady && brake && fwd, flipR = m.flipReady && brake && side;
+      if (flipP) { if (Math.abs(m.pitchRate) < T.flipMax || Math.sign(m.pitchRate) !== -Math.sign(fwd)) aP += -fwd * T.flipAccel; }
+      else if (Math.abs(wrap(m.pitch)) < T.levelWithin) aP += -T.level * wrap(m.pitch) - T.levelDamp * m.pitchRate;
+      if (flipR) { if (Math.abs(m.rollRate) < T.flipMax || Math.sign(m.rollRate) !== Math.sign(side)) aR += side * T.flipAccel; }
+      else if (Math.abs(wrap(m.roll)) < T.levelWithin) aR += -T.level * wrap(m.roll) - T.levelDamp * m.rollRate;
+    }
+  }
+  m.pitchRate += aP * h; m.rollRate += aR * h;
+  m.pitch = wrap(m.pitch + m.pitchRate * h); m.roll = wrap(m.roll + m.rollRate * h);
+}
+
+// After a tick: settled over (not on its wheels, barely moving) it is overturned; left there it rights itself.
+function settle(m, controls, dt, nowSec) {
+  const T = BODY.tumble;
+  const still = Math.abs(m.pitchRate ?? 0) + Math.abs(m.rollRate ?? 0) < T.settle;
+  if (m.grounded && !onWheels(m) && still) m.overSince ??= nowSec; else if (onWheels(m) || !m.grounded) m.overSince = null;
+  m.overturned = m.overSince != null && nowSec - m.overSince >= T.settleSec;
+  if (m.overturned && nowSec - m.overSince >= T.autoRightSec) rightCarriage(m, nowSec);
+}
+/** Heaves it back onto its wheels: a hop, turning as it rises so it comes down on them. */
+export function rightCarriage(m, nowSec) {
+  const T = BODY.tumble, air = 2 * T.rightUp / BODY.gravity; // (its time in the air)
+  m.velocity.y = Math.max(m.velocity.y, T.rightUp);
+  m.pitchRate = -wrap(m.pitch) / air; m.rollRate = -wrap(m.roll) / air;
+  m.grounded = false; m.airborneSince = nowSec; m.overSince = null; m.overturned = false; m.righting = nowSec;
 }
 
 // --- running into Spellblades ----------------------------------------------------------------------------------------

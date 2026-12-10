@@ -18,7 +18,7 @@ import { getBiByeSolids } from './biByeLlista.mjs';
 import { soFistSolids } from './soFistGeometry.mjs';
 import { fightFlightSolids } from './fightFlight.mjs';
 import { dragOonSolids } from './dragOonGeometry.mjs';
-import { BODY, stepBody, bodyContacts, bodyImpulse } from './medescisionBody.mjs';
+import { BODY, stepBody, bodyContacts, bodyImpulse, onWheels, rightCarriage, spinFrom } from './medescisionBody.mjs';
 import { INFUSION, deliverInfusions, normalizeInfusions } from './medescisionInfusions.mjs';
 import { ROPE, anchorFor, bodyOf, routeRope, solveRope, ropeShape, ropePath, spinMachines } from './medescisionRope.mjs';
 
@@ -187,8 +187,10 @@ const maxHp = (p) => p.maxHealth ?? 100; // (server actors carry no maxHealth of
 
 /** A point on the carriage, from its frame (side to the right, up, forward) to the world. */
 export function medescisionPoint(m, [side, up, fwd]) {
-  const v = tiltToWorld(m, { x: side, y: up, z: -fwd });
-  return { x: m.x + v.x, y: m.y + v.y, z: m.z + v.z };
+  // (turned about its centre of gravity, which stands b over its wheels, and `lift` higher when it is tipped onto a
+  // corner or lies on a side: upright, the same as turning it about its wheels' footprint)
+  const B = BODY.tumble.b, v = tiltToWorld(m, { x: side, y: up - B, z: -fwd });
+  return { x: m.x + v.x, y: m.y + B + (m.lift ?? 0) + v.y, z: m.z + v.z };
 }
 // The carriage's frame as it sits: its heading, then its pitch (nose up) and roll (left side up) from the ground under
 // its wheels, the same order the renderer turns the model in (Y, then X, then Z by −roll). Local axes: +x its right,
@@ -363,9 +365,13 @@ export function holdMedescisionRider(room, player, input, nowSec) {
     // or a target too close to the launcher to steer by) it follows the look itself
     const aimed = input?.siegeTarget ? medescisionAimAt(m, input.siegeTarget) : null;
     m.controls = { forward: input?.forward ?? 0, right: input?.right ?? 0, yaw: aimed?.yaw ?? input?.yaw ?? player.yaw,
-      pitch: aimed?.pitch ?? input?.pitch ?? player.pitch, fireHeld: Boolean(input?.attack), guardHeld: Boolean(input?.guard), brake: Boolean(input?.jump) };
+      pitch: aimed?.pitch ?? input?.pitch ?? player.pitch, fireHeld: Boolean(input?.attack), guardHeld: Boolean(input?.guard), brake: Boolean(input?.sprint) };
     // the lab's autopilot drives for a few seconds (scripted scenarios, hands-free inspection); aim stays the operator's
     if (m.autopilot && nowSec < m.autopilot.until) { m.controls.forward = m.autopilot.forward; m.controls.right = m.autopilot.right; }
+    // Jump is the Leap (a hop, a fling on a hooked rope, or righting it when it is over), on the press
+    const jump = Boolean(input?.jump);
+    if (jump && !m.leapHeld && !(m.autopilot && nowSec < m.autopilot.until)) leap(room, m, nowSec);
+    m.leapHeld = jump;
     seatOperator(m, player);
     player.yaw = input?.yaw ?? player.yaw; player.pitch = input?.pitch ?? player.pitch;
     player.sprinting = false; player.sprintBlend = 0; player.crouched = false;
@@ -528,17 +534,26 @@ function leap(room, m, nowSec) {
     // along the rope as it leaves the launcher (round its first bend, if it has one)
     const o = medescisionMuzzle(m), d = sub3(h.rope.bends?.[0] ?? h.position, o), l = len3(d);
     if (l > 1) {
-      const u = scale3(d, 1 / l);
+      const u = scale3(d, 1 / l), was = { ...v };
       v.x += u.x * L.fling; v.z += u.z * L.fling;
       v.y = Math.max(0, v.y) + Math.max(0, u.y) * L.fling + L.flingLift;
       const sp = Math.hypot(v.x, v.z); if (sp > L.maxSpeed) { v.x *= L.maxSpeed / sp; v.z *= L.maxSpeed / sp; }
       m.grounded = false; m.airborneSince = nowSec; m.leapReadyAt = nowSec + L.cooldown; m.vault = null;
+      // (the rope pulls at the launcher, high on it: a fling sends it off turning, nose-down along it, rolling across it)
+      spinFrom(m, scale3(sub3(v, was), BODY.mass), o, BODY.tumble.flingShare);
       releaseTether(room, m, nowSec, 'flung');
       push(room, m, 'leapt', nowSec, { how: 'fling' });
       return null;
     }
   }
-  const footed = m.grounded || (m.airborneSince != null && nowSec - m.airborneSince < L.coyoteSec && v.y < 1);
+  // over, or tipping on its edge: the Leap heaves it back onto its wheels
+  if (m.grounded && !onWheels(m)) {
+    rightCarriage(m, nowSec); m.leapReadyAt = nowSec + L.cooldown;
+    push(room, m, 'leapt', nowSec, { how: 'right' });
+    return null;
+  }
+  // (just off the ground counts: a Leap pressed at a ramp's lip, as it leaves it climbing, takes it higher off the top)
+  const footed = m.grounded || (!m.vault && m.airborneSince != null && nowSec - m.airborneSince < L.coyoteSec);
   if (!footed) return 'Leap from the ground, or fling from a hooked rope.';
   v.y = Math.max(0, v.y) + L.hop;
   m.grounded = false; m.airborneSince = nowSec - L.coyoteSec; m.leapReadyAt = nowSec + L.cooldown;
@@ -1339,7 +1354,7 @@ export function serializeMedescision(room, nowSec, m = room?.medescision) {
   const h = m.harpoon, sp = m.spearer;
   return {
     id: m.id, type: m.type, team: m.team ?? null, x: r2(m.x), y: r2(m.y), z: r2(m.z), heading: r2(m.heading), yawRate: r2(m.yawRate ?? 0), speed: r2(m.speed), steer: r2(m.steer),
-    velocity: p3(m.velocity), grounded: m.grounded, sliding: Boolean(m.sliding), handbrake: Boolean(m.handbrake), leapIn: r2(Math.max(0, (m.leapReadyAt ?? 0) - nowSec)), leapTotal: MEDESCISION.leap.cooldown, pitch: r2(m.pitch ?? 0), roll: r2(m.roll ?? 0),
+    velocity: p3(m.velocity), grounded: m.grounded, sliding: Boolean(m.sliding), handbrake: Boolean(m.handbrake), leapIn: r2(Math.max(0, (m.leapReadyAt ?? 0) - nowSec)), leapTotal: MEDESCISION.leap.cooldown, pitch: r2(m.pitch ?? 0), roll: r2(m.roll ?? 0), lift: r2(m.lift ?? 0), overturned: Boolean(m.overturned), pitchRate: r2(m.pitchRate ?? 0), rollRate: r2(m.rollRate ?? 0),
     wheelRoll: r2(m.wheelRoll), health: Math.round(m.health), maxHealth: m.maxHealth, mode: m.mode,
     launcher: { health: Math.round(m.launcherHealth), max: MEDESCISION.launcherHealth, downFor: m.launcherDownUntil ? r2(Math.max(0, m.launcherDownUntil - nowSec)) : 0 },
     operatorId: m.operatorId, aim: { yaw: r2(m.aim.yaw), pitch: r2(m.aim.pitch) },

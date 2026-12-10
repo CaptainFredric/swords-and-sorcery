@@ -29,6 +29,9 @@ const RELEASE = {
 const HELD = new Set(['forward', 'back', 'left', 'right', 'jump', 'sprint']);
 // how long DRAG-OON's Skill key is held, unswapped, before its held Skill starts (a swap inside it uses nothing)
 export const SKILL_HOLD_MS = 250;
+// a Skill key must be held this long before left or right swaps the Skill (a driver's A/D taps while pressing it are
+// steering: a quick press always uses the Skill). DRAG-OON's held Skill keeps its own window (SKILL_HOLD_MS)
+export const SKILL_SWAP_AFTER_MS = 300;
 /** Fight-and-Flight's Ultimate on the keyboard: Attack's keyboard keys (F by default; never a mouse button). */
 export const flightUltimateKeys = (bindings) => (bindings?.attack ?? []).filter((code) => !/^Mouse/.test(code));
 const flightUltimateKey = (bindings, code) => flightUltimateKeys(bindings).includes(code);
@@ -69,6 +72,7 @@ export class InputController {
     this.mouseLookBlocked = false;
     this.mountedBallista = false;
     this.mountedMedescision = false;
+    this.clock = () => performance.now(); // (ms; a test may set its own)
     this.skillHold = null; // the Skill key held: { swapped, sent, timer } (a tap uses the Skill; left/right swap it)
     this.skillSwapKeys = new Set(); // the left/right keys that swapped a Skill: they steer nothing until let go
     this._mountedFlight = false;
@@ -143,7 +147,7 @@ export class InputController {
 
   #actionFor(code) {
     // Context-sensitive shared defaults:
-    // - E: Sharp Turn when mounted on ballista; otherwise Dash / ram hydraulic pitch.
+    // - E: Sharp Turn when mounted on ballista; Skill on Medescision; otherwise Dash / ram hydraulic pitch.
     // - X: Deploy/Retract when mounted on ballista; otherwise Technique / Flick / Flight Bolt.
     // - B: Upper/main focus on ballista; accessible Skill shortcut on Fight-and-Flight.
     if(this.mountedBallista&&this.bindings.siegeSweep?.includes(code))return 'siegeSweep';
@@ -156,6 +160,8 @@ export class InputController {
     //   the repeater on the left), so the Valkyrie Dive is held as E + F. R still works there too.
     if(this.mountedFlight&&flightUltimateKey(this.bindings,code))return 'ultimate';
     if((!this.mountedBallista)&&this.bindings.siegeWeapon?.includes(code))return 'siegeWeapon';
+    // - E: the Skill on Medescision (its Leap is Jump; U still works)
+    if(this.mountedMedescision&&this.bindings.dash?.includes(code))return 'siegeSkill';
     if(this.bindings.dash?.includes(code))return 'dash';
     return this.actionOf.get(code);
   }
@@ -179,7 +185,7 @@ export class InputController {
       else this.socket?.send?.({ type: 'dragOonLeap', down: true });
       return;
     }
-    if ((action === 'left' || action === 'right') && this.skillHold && this.swapSkill(action === 'left' ? -1 : 1)) { this.skillSwapKeys.add(code); return; }
+    if ((action === 'left' || action === 'right') && this.skillHold && (this.mountedDragOon || this.clock() - this.skillHold.at >= SKILL_SWAP_AFTER_MS) && this.swapSkill(action === 'left' ? -1 : 1)) { this.skillSwapKeys.add(code); return; }
     if (HELD.has(action)) return;
     if(this.mountedFlight&&action==='interact'){this.flightEject(true);return;}
     if(this.mountedFlight&&action==='siegeWeapon'){this.flightFire(true,'key');return;}
@@ -699,8 +705,7 @@ export class InputController {
     // not a personal instant Dash.
     if(this.mountedRam)return;
     if (!this.enabled || this.allowAction?.('dash') === false) return;
-    // On Medescision, Dash is the carriage's Leap (the host's to resolve): no personal dash is foreseen
-    if(this.mountedMedescision){this.socket.dash({ x: 0, z: -1 });return;}
+    if(this.mountedMedescision)return; // (its Dash key is its Skill)
     const dir = this.dashDirection();
     this.socket.dash(dir);
     this.onDashLocal(dir);
@@ -735,7 +740,7 @@ export class InputController {
     if (!this.enabled) return;
     if (!this.siegeSeated) { this.siegeSkill(); return; }
     if (this.skillHold?.timer) this.clearTimer(this.skillHold.timer);
-    const hold = { swapped: false, sent: false, timer: null };
+    const hold = { swapped: false, sent: false, timer: null, at: this.clock() };
     if (this.mountedDragOon) hold.timer = this.setTimer(() => { hold.timer = null; if (this.skillHold === hold && !hold.swapped) { hold.sent = true; this.siegeSkill(); } }, SKILL_HOLD_MS);
     this.skillHold = hold;
   }

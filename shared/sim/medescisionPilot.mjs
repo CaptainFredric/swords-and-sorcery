@@ -1,5 +1,5 @@
 // Medescision's pilot: a server actor driving a carriage through the operator's own controls (the same input a player
-// sends: forward, right, yaw, pitch, attack, guard, jump for the handbrake) and the operator's own commands (fire,
+// sends: forward, right, yaw, pitch, attack, guard, sprint for the handbrake) and the operator's own commands (fire,
 // release, skill). No damage, cooldown, range, reload or movement of its own: what it does better or worse is decide.
 // Used by Practice's hostile operator (Dr. Mal Practice) and by Siege Blades bots that take a carriage.
 //
@@ -119,7 +119,7 @@ function guardBrink(room, m, input, ai = null, act = null) {
     if (m.harpoon?.state === 'embedded' && m.harpoon.attach?.kind === 'world') return;
     const f = { x: -Math.sin(m.heading), z: -Math.cos(m.heading) }, y = (m.y ?? 0) + 1;
     const on = (k) => { const g = surfaceHeightAt(m.x + f.x * k, m.z + f.z * k, y, room.world); return g !== null && g >= floor; };
-    input.forward = on(3.2) ? 0.6 : on(-3.2) ? -0.6 : 0; input.right = -hang; input.jump = false;
+    input.forward = on(3.2) ? 0.6 : on(-3.2) ? -0.6 : 0; input.right = -hang; input.sprint = false;
     if (ai) ai.drifting = false;
     return;
   }
@@ -129,7 +129,7 @@ function guardBrink(room, m, input, ai = null, act = null) {
   const wound = m.harpoon?.state === 'embedded';
   if (wound) input.attack = false;
   if (ai) ai.drifting = false;
-  input.jump = false;
+  input.sprint = false;
   // a way round it: the wheels hard over, one way or the other (the yaw the tyres would give at this speed)
   const lock = BODY.maxSteer * (1 - BODY.highSpeedSteer * Math.min(1, Math.abs(vLong) / BODY.maxSpeed));
   const turn = Math.abs(vLong) * Math.tan(lock) / BODY.steerWheelbase;
@@ -200,7 +200,7 @@ function settledOn(m, aim) {
 const launcherReaches = (m, worldYaw) => Math.abs(wrap(worldYaw - m.heading)) < MEDESCISION.aimYawLimit - 0.05;
 
 /** Steering toward (or round) a point at a distance, never asking the carriage to drive through a solid. Returns
- *  { forward, right, jump } (jump: the handbrake, for a turn too sharp to take on the wheels at speed). */
+ *  { forward, right, sprint } (sprint: the handbrake, for a turn too sharp to take on the wheels at speed). */
 function steer(room, m, goal, ai, { ideal = P.keepRange, deadZone = 2.5, now, craft = 1, circle = true, direct = false }) {
   const at = { x: m.x, y: m.y ?? 0, z: m.z }, d = flat(at, goal);
   let want = bearing(at, goal);
@@ -213,18 +213,18 @@ function steer(room, m, goal, ai, { ideal = P.keepRange, deadZone = 2.5, now, cr
   if (forward < 0) err = wrap(err + Math.PI);
   const speed = Math.abs(m.speed ?? 0);
   // the handbrake: a sharp turn at speed is taken by letting the tail come round, held until the nose is nearly on
-  let jump = false;
+  let sprint = false;
   if (forward > 0 && craft >= 0.5) {
     if (ai.drifting && (Math.abs(err) < P.driftOut || speed < 3)) ai.drifting = false;
     else if (!ai.drifting && Math.abs(err) > P.driftAngle && speed > P.driftSpeed && m.grounded) { ai.drifting = true; ai.driftSide = Math.sign(err) || 1; }
-    if (ai.drifting) { jump = true; return { forward: 0.6, right: -ai.driftSide, jump }; }
+    if (ai.drifting) { sprint = true; return { forward: 0.6, right: -ai.driftSide, sprint }; }
   } else ai.drifting = false;
   if (forward > 0 && Math.abs(err) > 1.5) forward = 0.45;
   let right = clamp(-err * 1.3, -1, 1); // (positive steer turns the heading the negative way)
   // a manoeuvre, once begun, is carried through: a carriage needs a second to gather way, and changing its mind every
   // tick leaves it rocking on the spot. (A shuffle in a tight spot runs its time unless it nears a drop.)
   const mv = ai.manoeuvre;
-  if (mv && now < mv.until && (mv.shuffle ? !edgeBehind(room, m, Math.sign(mv.forward)) : roomAhead(room, m, Math.sign(mv.forward), ai))) return { forward: mv.forward, right: mv.right, jump: false };
+  if (mv && now < mv.until && (mv.shuffle ? !edgeBehind(room, m, Math.sign(mv.forward)) : roomAhead(room, m, Math.sign(mv.forward), ai))) return { forward: mv.forward, right: mv.right, sprint: false };
   ai.manoeuvre = null;
   const begin = (f, r, sec = 1.4, shuffle = false) => { ai.manoeuvre = { forward: f, right: r, until: now + sec, shuffle }; forward = f; right = r; };
   // boxed in both ways (a gateway, a corner): shuffle round, forward on one lock and back on the other, which turns it
@@ -246,7 +246,7 @@ function steer(room, m, goal, ai, { ideal = P.keepRange, deadZone = 2.5, now, cr
     if (Math.abs(forward) > 0.3 && flat(ai.lastPos, at) < 0.6) { ai.side = -ai.side; shuffle(); }
     ai.lastPos = { x: at.x, z: at.z }; ai.lastSampleAt = now;
   }
-  return { forward, right, jump };
+  return { forward, right, sprint };
 }
 
 // --- the rope as a way about ------------------------------------------------------------------------------------------
@@ -328,7 +328,8 @@ export function pilotMedescision(room, bot, m, now, { tuning = { reaction: 0.2, 
     .sort((a, b) => flat(here, a.machine) - flat(here, b.machine))[0] ?? null;
   const input = { forward: 0, right: 0, yaw: bot.input?.yaw ?? m.heading, pitch: bot.input?.pitch ?? 0, attack: false, guard: false,
     jump: false, crouch: false, sprint: false };
-  const finish = () => { guardBrink(room, m, input, ai, act); bot.input = input; bot.yaw = input.yaw; bot.pitch = input.pitch; };
+  // (over on its side or roof, it heaves itself back onto its wheels: Jump is the Leap, which rights it)
+  const finish = () => { guardBrink(room, m, input, ai, act); if (m.overturned) input.jump = true; if (!m.grounded) input.sprint = false; bot.input = input; bot.yaw = input.yaw; bot.pitch = input.pitch; };
   const velOf = (p) => ({ x: (p.velocity?.x ?? 0) + (p.impulse?.x ?? 0), z: (p.velocity?.z ?? 0) + (p.impulse?.z ?? 0) });
 
   // --- decide (at the pilot's reaction) -----------------------------------------------------------------------------
@@ -456,7 +457,7 @@ export function pilotMedescision(room, bot, m, now, { tuning = { reaction: 0.2, 
     if (behind || m.contacts?.[foeOnFoot.id]) { ai.mode = 'turn'; ai.modeUntil = now + 1.2; ai.side = -ai.side; }
     else {
       Object.assign(input, steer(room, m, goal, ai, { ideal: 0, deadZone: 0.3, now, craft, circle: false, direct: true }));
-      input.jump = false; ai.drifting = false;
+      input.sprint = false; ai.drifting = false;
     }
   } else if (ai.mode === 'escape') {
     // committed for its moment: full throttle the open way (forward if it can, turning onto the way out; straight back

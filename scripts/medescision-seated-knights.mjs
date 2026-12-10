@@ -7,6 +7,8 @@
 //   parts.json     each knight part's extent there (what reaches where)
 //   *.jpg          the carriage from round it, close, with both aboard
 //   --leap         also leap-*.jpg: a real hop and a real fling (Dash), from the side, frame by frame
+//   --tumble       also tumble-*.jpg: a Leap (Space) with the handbrake and D pressed in the air (a roll), it lying
+//                  overturned, then Space righting it, from behind and to the side, frame by frame
 // Start the server first (npm start, or the preview on 3031).
 import { spawn } from 'node:child_process';
 import { writeFileSync, mkdirSync, rmSync } from 'node:fs';
@@ -115,6 +117,27 @@ try {
     await evaluate(`(async () => { const rt = window.__ssRuntime; rt.input.pitch = -0.25; await new Promise((r) => setTimeout(r, 300)); rt.socket.send({ type: 'attack', down: true }); await new Promise((r) => setTimeout(r, 60)); rt.socket.send({ type: 'attack', down: false }); await new Promise((r) => setTimeout(r, 300)); rt.socket.dash({ x: 0, z: -1 }); return 1; })()`);
     for (const ms of [100, 150, 200]) { await sleep(ms); await shoot('leap-fling-' + ms); }
     await sleep(2500);
+  }
+  // (--tumble: real keys through the game's own input: Space Leaps, Shift and D pressed in the air roll it)
+  if (process.argv.includes('--tumble')) {
+    const shoot = async (name) => { const shot = await send('Page.captureScreenshot', { format: 'jpeg', quality: 85 }); writeFileSync(join(out, name + '.jpg'), Buffer.from(shot.result.data, 'base64')); };
+    const key = (code, down) => evaluate(`(window.__ssRuntime.input.enabled = true, document.dispatchEvent(new KeyboardEvent('${down ? 'keydown' : 'keyup'}', { code: '${code}', key: '${code}', bubbles: true })), 1)`);
+    const state = () => evaluate(`(() => { const s = window.__medescisionLab?.state; return s ? JSON.stringify({ y: +s.y.toFixed(2), pitch: +(s.pitch * 57.3).toFixed(0), roll: +(s.roll * 57.3).toFixed(0), over: s.overturned, grounded: s.grounded }) : 'no state'; })()`);
+    await evaluate(`(async () => { window.__medescisionLab.inspect({ angle: Math.PI * 0.75, distance: 10, height: 2.4, look: 1.0 }); await new Promise((r) => setTimeout(r, 900)); return 1; })()`);
+    await shoot('tumble-0-rest');
+    await key('Space', true); await sleep(90); await key('Space', false);
+    await key('ShiftLeft', true); await key('KeyD', true);
+    for (const ms of [160, 160, 160]) { await sleep(ms); await shoot('tumble-roll-' + Date.now() % 100000); console.log('  roll:', await state()); }
+    await key('KeyD', false); await key('ShiftLeft', false);
+    await sleep(1600); await shoot('tumble-over'); console.log('  over:', await state());
+    for (const [name, angle] of [['tumble-over-close-side', Math.PI / 2], ['tumble-over-close-end', Math.PI]]) {
+      await evaluate(`(async () => { window.__medescisionLab.inspect({ angle: ${angle}, distance: 5.5, height: 0.9, look: 0.6 }); await new Promise((r) => setTimeout(r, 700)); return 1; })()`);
+      await shoot(name);
+    }
+    await evaluate(`(async () => { window.__medescisionLab.inspect({ angle: Math.PI * 0.75, distance: 10, height: 2.4, look: 1.0 }); await new Promise((r) => setTimeout(r, 300)); return 1; })()`);
+    await key('Space', true); await sleep(90); await key('Space', false);
+    for (const ms of [140, 160]) { await sleep(ms); await shoot('tumble-right-' + Date.now() % 100000); console.log('  righting:', await state()); }
+    await sleep(1500); await shoot('tumble-righted'); console.log('  righted:', await state());
   }
   const data = JSON.parse(await evaluate(dump));
   writeFileSync(join(out, 'knights.json'), JSON.stringify({ operator: data.operator, patient: data.patient, runtimeParts: data.runtimeParts }));

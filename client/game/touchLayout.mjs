@@ -229,16 +229,16 @@ export function mountedTouchLayout(onFoot,handedness='right',machine='generic'){
 }
 
 // Medescision (experimental): the mounted scheme of the SO-FIST and the Bi-Bye-llista, its buttons down at the right.
-// HARPOON (hold: wind in) in the corner, LET GO beside it, LEAP beyond that, SKILL above, LEAVE (Practice) in the top lane. Not an
+// HARPOON (hold: wind in) in the corner, LET GO beside it, LEAP beyond that, BRAKE and SKILL above, LEAVE (Practice) in the top lane. Not an
 // editable page while the machine is a prototype: the on-foot page's own custom placements of these actions win.
 const MEDESCISION_ACTIONS=Object.freeze({
   attack:{right:14,bottom:18,size:82},
   guard:{right:106,bottom:22,size:64},
   siegeSkill:{right:24,bottom:112,size:60},
-  // the handbrake: small, above Let Go, under the thumb that steers the aim
-  jump:{right:112,bottom:104,size:50},
-  // Leap (Dash): the hop, or the fling on a hooked rope, beside Let Go
-  dash:{right:178,bottom:26,size:56},
+  // Leap (Jump): the hop, the fling on a hooked rope, or righting it when it is over; beside Let Go
+  jump:{right:178,bottom:26,size:60},
+  // the handbrake (Sprint): small, above Let Go, under the thumb that steers the aim
+  sprint:{right:112,bottom:104,size:50},
   interact:{right:60,top:6,size:40},
 });
 export function medescisionTouchLayout(onFoot,handedness='right'){
