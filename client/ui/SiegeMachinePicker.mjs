@@ -22,18 +22,13 @@ export const SIEGE_MACHINE_CARDS = Object.freeze([
   Object.freeze({id:'so-fist-ication',name:'SO-FIST-ICATION',role:'Armored Ram',description:'Charge, crush and send enemies reeling.'}),
   Object.freeze({id:'bi-bye-llista',name:'BI-BYE-LLISTA',role:'Twin-Bolt Ballista',description:'Deploy twin launchers and dominate from afar.'}),
   Object.freeze({id:'fight-and-flight',name:'FIGHT-AND-FLIGHT',role:'Flying Repeater',description:'Take to the skies. Rain bolts or strike with your rotors.'}),
+  Object.freeze({id:'medescision',name:'MEDESCISION',role:'Rescue Carriage',description:'Harpoon allies into the cradle, and enemies into the wall.'}),
 ]);
 export const DRAG_OON_EXPERIMENTAL_CARD = Object.freeze({
   id:'drag-oon',
   name:'DRAG-OON [EXP]',
   role:'Prototype Furnace',
   description:'Spew wide flame, launch skyward, vent steam, and channel allied apertures.',
-});
-export const MEDESCISION_EXPERIMENTAL_CARD = Object.freeze({
-  id:'medescision',
-  name:'MEDESCISION [EXP]',
-  role:'Rescue Carriage',
-  description:'Harpoon allies into the cradle, and enemies into the wall.',
 });
 
 // Actual game/model captures, cropped to small raster portraits and packaged
@@ -59,7 +54,7 @@ export function siegePickerSeconds(selectionEndsAt,serverNow){
   return Number.isFinite(selectionEndsAt) ? Math.max(0,Math.ceil(selectionEndsAt-serverNow)) : 0;
 }
 export function siegePickerCards({experimentalDragOon=false}={}){
-  return experimentalDragOon?[...SIEGE_MACHINE_CARDS,DRAG_OON_EXPERIMENTAL_CARD,MEDESCISION_EXPERIMENTAL_CARD]:SIEGE_MACHINE_CARDS;
+  return experimentalDragOon?[...SIEGE_MACHINE_CARDS,DRAG_OON_EXPERIMENTAL_CARD]:SIEGE_MACHINE_CARDS;
 }
 export function siegePickerStatus(choice,{experimentalDragOon=false}={}){
   const cards=siegePickerCards({experimentalDragOon});

@@ -34,7 +34,7 @@ export const SIEGE_DIFFICULTIES=Object.freeze({
 });
 // A Sharp Turn belongs to every ballista, independent of equipped Skills.
 const SLOT=Object.freeze({'bi-bye-llista':'biBye','so-fist-ication':'soFist','fight-and-flight':'fightFlight','valkyrie':'fightFlight','medescision':'medescision'});
-// Medescision (experimental) is piloted by Dr. Mal Practice on a carriage of his own (practiceMedescisionOperator.mjs):
+// Medescision is piloted by Dr. Mal Practice on a carriage of his own (practiceMedescisionOperator.mjs):
 // not a room field like the others, so it is kept out of SIEGE_OPERATORS and handled first in each entry point.
 export const PRACTICE_MAL={machine:MAL_PRACTICE.machine,name:MAL_PRACTICE.name};
 const isFlight=machine=>SLOT[machine]==='fightFlight';

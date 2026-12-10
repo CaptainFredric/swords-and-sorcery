@@ -284,17 +284,16 @@ There won't be any leftovers.`,
   },
 });
 
-// Medescision: the second prototype, behind the same gate as DRAG-OON (bots and private rooms, Practice). Its numbers
-// are provisional; the copy names what a player sees and feels, not the tuning.
+// Medescision: the fourth regular machine (it began as the second prototype, beside DRAG-OON). The copy names what a
+// player sees and feels, not the tuning.
 const MEDESCISION_MACHINE = Object.freeze({
   id: 'medescision',
   name: 'MEDESCISION',
   mark: 'CROSS',
   icon: 'medHarpoon',
-  experimental: true,
   subtitle: 'THIS MAY STING.',
   overview: 'A fast, lightly armored medical carriage with a retractable harpoon. Retrieve and treat wounded allies, drag enemies across the battlefield, and grapple onto terrain and other siege machines.',
-  preview: 'A fast, lightly armored medical carriage with a retractable harpoon. Retrieve and treat wounded allies, drag enemies across the battlefield, and grapple onto terrain and other siege machines.',
+  preview: 'A fast, lightly armored medical carriage with a harpoon on a winch. It fetches the wounded, and anyone else in reach.',
   line: `Castleward's field surgeons had one complaint about the battlefield: the patients would not come to them.
 
 They tried asking nicely. They tried waving. One of them tried a white flag with a red cross on it, and the other side found it very easy to aim at.
@@ -331,6 +330,14 @@ Consent forms are being drafted.`,
       line: 'With a patient in the cradle, press Guard to launch them along your aim, with some lift. Patients can also leave by themselves with Jump.',
     },
     {
+      id: 'leap',
+      name: 'LEAP',
+      icon: 'medLeap',
+      summary: 'Spring the carriage off the ground, or fling it along a taut rope.',
+      facts: 'Jump · Handbrake in the air flips it · rights it when overturned',
+      line: 'Press Jump to hop on the springs. Hooked onto something that holds, the Leap flings the carriage along the rope instead, and spins it as it goes. Hold the Handbrake in the air to tuck it into a flip; let go to level out before landing. A carriage that lands on its side or roof can Leap to right itself, and rights itself after a few seconds if left alone.',
+    },
+    {
       id: 'leftUnspeared',
       name: 'LEFT UNSPEARED',
       icon: 'afflictionLeftUnspeared',
@@ -340,8 +347,8 @@ Consent forms are being drafted.`,
     },
   ],
   controls: {
-    desktop: '[W/A/S/D] Drive & steer · [Mouse] Aim · [Left Click / F] Harpoon (hold to reel in) · [Right Click / G] Let go / Discharge · [Space] Handbrake (hold into a turn to drift) · [U] Skill · [T] Leave the seat (Practice) · Allies: [T] Climb into the cradle · [Space] Leave it',
-    touch: 'Left Stick: Drive · Drag: Aim · HARPOON: Fire, hold to reel in · LET GO: Let go, or launch the patient · BRAKE: Handbrake, drift · SKILL: Skill · LEAVE: Dismount (Practice)',
+    desktop: '[W/A/S/D] Drive & steer · [Mouse] Aim · [Left Click / F] Harpoon (hold to reel in) · [Right Click / G] Let go / Discharge · [Space] Leap (rights it when overturned) · [Hold Shift] Handbrake (drift; in the air, flip) · [E] Skill · [T] Leave the seat (Practice) · Allies: [T] Climb into the cradle · [Space] Leave it',
+    touch: 'Left Stick: Drive · Drag: Aim · HARPOON: Fire, hold to reel in · LET GO: Let go, or launch the patient · LEAP: Leap, or right it · Hold BRAKE: Handbrake, drift, flip · SKILL: Skill · LEAVE: Dismount (Practice)',
   },
 });
 
@@ -457,13 +464,13 @@ export function medescisionArmoryEntry(choice) {
   const selected = normalizeSiegeLoadout(choice);
   return { ...MEDESCISION_MACHINE, skills: formatSkills('medescision', selected) };
 }
-// The prototype machines, in the order the Armory's prototype button walks them.
-export const EXPERIMENTAL_SIEGE_MACHINES = Object.freeze(['dragOon', 'medescision']);
+// The prototype machines, in the order the Armory's prototype button walks them (Medescision graduated, 10 December).
+export const EXPERIMENTAL_SIEGE_MACHINES = Object.freeze(['dragOon']);
 export const isExperimentalSiegeMachine = (id) => EXPERIMENTAL_SIEGE_MACHINES.includes(id);
 export function siegeArmoryView(choice, { experimental = false } = {}) {
   const selected = normalizeSiegeLoadout(choice);
-  const base = MACHINES.map(machine => ({ ...machine, skills: formatSkills(machine.id, selected) }));
-  return experimental ? [...base, dragOonArmoryEntry(selected), medescisionArmoryEntry(selected)] : base;
+  const base = [...MACHINES.map(machine => ({ ...machine, skills: formatSkills(machine.id, selected) })), medescisionArmoryEntry(selected)];
+  return experimental ? [...base, dragOonArmoryEntry(selected)] : base;
 }
 
 /**

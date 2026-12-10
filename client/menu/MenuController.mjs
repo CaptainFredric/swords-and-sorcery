@@ -153,11 +153,11 @@ export class MenuController {
 
   siegeMachine() {
     const raw = this.storage?.getItem?.('ss-siege-machine');
-    return ['random', 'so-fist-ication', 'bi-bye-llista', 'fight-and-flight'].includes(raw) ? raw : 'random';
+    return ['random', 'so-fist-ication', 'bi-bye-llista', 'fight-and-flight', 'medescision'].includes(raw) ? raw : 'random';
   }
 
   chooseSiegeMachine(machine) {
-    const chosen = ['random', 'so-fist-ication', 'bi-bye-llista', 'fight-and-flight'].includes(machine) ? machine : 'random';
+    const chosen = ['random', 'so-fist-ication', 'bi-bye-llista', 'fight-and-flight', 'medescision'].includes(machine) ? machine : 'random';
     this.storage?.setItem?.('ss-siege-machine', chosen);
     return chosen;
   }

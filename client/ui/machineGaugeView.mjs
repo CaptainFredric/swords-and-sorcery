@@ -13,7 +13,7 @@ export function machineGaugeView(local, snapshot, now = 0, options = {}) {
   let machine, kind, title;
   const opId = local.operatingRamId || local.operatingBallistaId || local.operatingFightFlightId || local.operatingDragOonId || local.aboardDragOonId || local.operatingMedescisionId;
   if (!opId) return null;
-  // Medescision (the prototype) is not in the fleet: a match's carriages come in medescisions, Practice's in medescision
+  // Medescision is not in the fleet: a match's carriages come in medescisions, Practice's in medescision
   if (local.operatingMedescisionId) {
     machine = (snapshot.medescisions ?? []).find((m) => m?.id === opId) ?? (snapshot.medescision?.id === opId ? snapshot.medescision : null);
     if (!machine) return null;

@@ -14,7 +14,7 @@ const classification=Object.freeze({
  'so-fist-ication':'MECHANICAL BATTERING RAM',
  'fight-and-flight':'AERIAL SIEGE APPARATUS',
  'drag-oon':'EXPERIMENTAL INCENDIARY PROTOTYPE',
- 'medescision':'EXPERIMENTAL RESCUE PROTOTYPE',
+ 'medescision':'FIELD RESCUE CARRIAGE',
 });
 
 export function practiceSiegeCopy(machine){

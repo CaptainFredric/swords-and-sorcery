@@ -40,12 +40,13 @@ function siegeWith(choices) {
   return { r, players };
 }
 
-test('Siege Blades: Medescision is chosen behind the prototype gate, spawned, seated and drawn; a public room refuses it', () => {
+test('Siege Blades: Medescision is a regular machine: chosen in any room, spawned, seated and drawn', () => {
   const pub = room(GAME_MODES.SIEGE_BLADES, { isPrivate: false });
   pub.siegeBlades = createSiegeBladesState(pub, { experimentalDragOon: true });
   const a = human(pub, 'a', TEAMS.ATTACKERS);
   beginSiegeBladesSelection(pub, 1);
-  assert.equal(selectSiegeBladesMachine(pub, a, MEDESCISION_ID, 1.5), false, 'a public room has no prototype machines');
+  assert.equal(selectSiegeBladesMachine(pub, a, MEDESCISION_ID, 1.5), true, 'a public room offers it');
+  assert.equal(selectSiegeBladesMachine(pub, a, 'drag-oon', 1.6), false, 'but no prototype machines');
 
   const { r, players: [medic, foe] } = siegeWith([['medic', TEAMS.ATTACKERS, MEDESCISION_ID], ['foe', TEAMS.DEFENDERS, 'so-fist-ication']]);
   const m = r.medescisions.get(medic.operatingMedescisionId);

@@ -1,4 +1,4 @@
-// Draws the experimental Medescision from the room's snapshot: Gemini's v2 model (client/assets/props/medescision),
+// Draws Medescision from the room's snapshot: Gemini's v2 model (client/assets/props/medescision),
 // its wheels, steering, turntable, elevation, winch and prongs driven by the room's state, the harpoon in flight and
 // its tether drawn between the muzzle and where it is, and the Spearer of Bad News' thrusts. Its authored clips can
 // be played one at a time for inspection (playClip); while one plays, the procedural drive is held off.

@@ -1,4 +1,4 @@
-// Medescision in play (experimental): draws every carriage the room sends (the Practice lab's own, `medescision`, and
+// Medescision in play: draws every carriage the room sends (the Practice lab's own, `medescision`, and
 // a match's, `medescisions`), seats each one's operator and lays its patient in the cradle, gives the local operator a
 // chase camera, the harpoon's landing mark and a small readout, and puts one line of plain text over the crosshair for
 // whoever is involved: the speared, the patient, the operator, or an ally beside a bed. Loaded on demand the first

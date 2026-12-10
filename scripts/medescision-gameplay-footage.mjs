@@ -86,7 +86,7 @@ try {
   await sleep(900);
   const card = await evaluate(`(() => { const r = document.querySelector('[data-siege-pick="medescision"]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
   await click(card.x, card.y);
-  say('Picked MEDESCISION [EXP] in the machine picker');
+  say('Picked MEDESCISION in the machine picker');
   await waitFor(`Boolean(window.__ssRuntime?.localAuth?.operatingMedescisionId && window.__ssRuntime.medescisionView)`, 30000, 'Medescision in the match');
   await sleep(1200);
   await evaluate(engage); await evaluate(AIM);
@@ -136,7 +136,7 @@ try {
   await sleep(2500);
   // the lab's panel is a developer tool: keep it out of the footage
   await evaluate(`(() => { const b = window.__medescisionLab?.box; if (b) b.style.display = 'none'; return true; })()`);
-  recording = true; say('Practice Yard · MACHINE: MEDESCISION [EXPERIMENTAL] · Build');
+  recording = true; say('Practice Yard · MACHINE: MEDESCISION · Build');
   // Build places the carriage ahead of the player, facing where they look: look down the longest clear run of open
   // ground first (from the spawn the yard's gatehouse is 15 m off, and every beat would end against it)
   await evaluate(engage);

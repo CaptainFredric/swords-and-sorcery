@@ -22,6 +22,7 @@ import { biByeModeButton, biByeSkillIcon, biByeCombatView, biByeSweepCooldownVie
 import { practiceOverride } from '../../shared/src/practiceRecast.mjs';
 import { loadTouchLayout, applyLayoutItem, clearLayoutItem, mountedTouchLayout, layoutForMode, clearTouchButtonOverlap, medescisionTouchLayout } from './touchLayout.mjs';
 import { SIEGE_SKILL_NAMES as MEDESCISION_SKILL_NAMES } from '../../shared/src/siegeLoadout.mjs';
+import { medescisionFireControl, medescisionReleaseControl, medescisionLeapControl } from '../ui/medescisionControlTiles.mjs';
 import { dragOonTouchControlsView } from '../ui/dragOonHudView.mjs';
 import { touchMotionIndicator, TOUCH_MOTION_LABELS } from './touchMotionIndicator.mjs';
 import { VALKYRIE_RITUAL_POINTS,VALKYRIE_RITUAL_PATH,
@@ -931,7 +932,9 @@ export class TouchControls {
           flightSkillId==='doNotStopMyAscension'?'Do Not Stop My Ascension!':"Fire Away? I'm Right Here.";
         const flightSkillShort=flightSkillId==='narrowToOne'?'NARROW':
           flightSkillId==='doNotStopMyAscension'?'ASCEND':'FIRE AWAY';
-        for(const [action,name] of [['attack',med?(ms?.harpoon?.state==='embedded'?'medWinch':ms?.spearer?.active?'spearerOfBadNews':'medHarpoon'):mounted&&!flight?(ram?'ram':combat.primary.icon):'attack'],['dash',flight?'flightDash':'dash'],['crouch',ram?'lower':'crouch'],['guard',med?'medFling':'guard'],['jump',med?'medLeap':'jump'],['siegeSkill',med?(ms?.skillId??'dontTakeItOut'):flight?flightSkillIcon:ram?(rb?.skill?.id==='longArmToTheJaw'?'longArmToTheJaw':rb?.skill?.id==='hellpingHand'?'hellpingHand':'beatToThePunch'):biByeSkillIcon(bl,serverNow)],['siegeBoth','boltBoth'],['siegeSweep','siegeSweep'],['deploy',ballista?modeButton.icon:'deploy'],['siegeWeapon',flight?'repeater':'siegeWeapon'],['interact',mounted?'eject':'interact']]){
+        // (Medescision's: the same view as the desktop tiles, so both name and draw each button alike)
+        const medFire=med?medescisionFireControl(ms):null,medRelease=med?medescisionReleaseControl(ms):null,medLeap=med?medescisionLeapControl(ms):null;
+        for(const [action,name] of [['attack',med?medFire.icon:mounted&&!flight?(ram?'ram':combat.primary.icon):'attack'],['dash',flight?'flightDash':'dash'],['crouch',ram?'lower':'crouch'],['guard',med?medRelease.icon:'guard'],['jump',med?medLeap.icon:'jump'],['sprint',med?'medBrake':'sprint'],['siegeSkill',med?(ms?.skillId??'dontTakeItOut'):flight?flightSkillIcon:ram?(rb?.skill?.id==='longArmToTheJaw'?'longArmToTheJaw':rb?.skill?.id==='hellpingHand'?'hellpingHand':'beatToThePunch'):biByeSkillIcon(bl,serverNow)],['siegeBoth','boltBoth'],['siegeSweep','siegeSweep'],['deploy',ballista?modeButton.icon:'deploy'],['siegeWeapon',flight?'repeater':'siegeWeapon'],['interact',mounted?'eject':'interact']]){
           const button=this.buttons[action];if(button&&button.dataset.icon!==name){
             button.querySelector('svg').innerHTML=ICONS[name];button.dataset.icon=name;
           }
@@ -1030,15 +1033,12 @@ export class TouchControls {
             }
           }
         } else if (med) {
-          // Medescision: what each button does now, in the HUD's words
-          const h=ms?.harpoon??{}, spearer=Boolean(ms?.spearer?.active);
-          const fire=spearer?'BARRAGE':h.state==='embedded'?'WIND IN':'HARPOON';
-          const letGo=spearer?'INTERCEPT':h.state==='embedded'?'LET GO':ms?.patient?'THROW':'LET GO';
+          // Medescision: what each button does now, in the desktop tiles' words (medescisionControlTiles.mjs)
           const set=(button,text,label)=>{const span=button?.querySelector('span');if(span&&span.textContent!==text)span.textContent=text;button?.setAttribute('aria-label',label);};
-          set(this.buttons.attack,fire,spearer?'Hold for the Spearer barrage':h.state==='embedded'?'Hold to wind in':'Fire the harpoon · hold to wind in');
-          set(this.buttons.guard,letGo,spearer?'Hold for the interception posture':ms?.patient&&h.state!=='embedded'?'Throw the patient out along the aim':'Let go of the harpoon');
-          const flingable=h.state==='embedded'&&h.attach&&h.attach.kind!=='player';
-          set(this.buttons.jump,ms?.overturned?'RIGHT IT':flingable?'FLING':'LEAP',ms?.overturned?'Heave the carriage back onto its wheels':flingable?'Fling the carriage along the rope':'Leap: hop the carriage');
+          const fire=medescisionFireControl(ms),release=medescisionReleaseControl(ms),leap=medescisionLeapControl(ms);
+          set(this.buttons.attack,fire.name,fire.hint);
+          set(this.buttons.guard,release.name,release.hint);
+          set(this.buttons.jump,leap.name,leap.hint);
           set(this.buttons.sprint,'BRAKE','Handbrake (hold): lock the wheels and slide');
           set(this.buttons.siegeSkill,'SKILL',MEDESCISION_SKILL_NAMES[ms?.skillId]??'Skill');
           set(this.buttons.interact,'LEAVE','Leave the carriage');

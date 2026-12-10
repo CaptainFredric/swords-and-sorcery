@@ -1364,6 +1364,7 @@ export function serializeMedescision(room, nowSec, m = room?.medescision) {
     reservoir: m.reservoir.map(p => p.kind),
     harpoon: { state: h.state, position: p3(h.position), length: r2(h.rope.length), entrenched: h.entrenched, prongs: h.prongs,
       tension: r2(h.rope.tension ?? 0), stalled: Boolean(h.rope.stalled), bends: h.rope.bends.length, loose: h.loose,
+      winding: h.state === 'embedded' && Boolean(m.controls.fireHeld),
       attach: h.attach ? { kind: h.attach.kind, id: h.attach.id ?? null } : null,
       reloadIn: Math.max(0, r2(h.reloadUntil - nowSec)), reloadTotal: r2(h.reloadTotal), reloadKind: h.state === 'reloading' ? h.reloadKind : null,
       payload: Boolean(h.payload), ropeHealth: Math.round(h.ropeHealth), ropeMax: MEDESCISION.ropeHealth,

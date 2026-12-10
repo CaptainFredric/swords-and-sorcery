@@ -124,11 +124,12 @@ test('Match format plays exactly five rounds even after one team has an early ma
       'winning three straight rounds never skips configured fourth and fifth');
     if(i<4){
       resetSiegeBladesRound(room,now+2);
-      assert.equal(room.getMachines().length,0,'between rounds the machines are unprovisioned');
+      // (Medescisions, in the bots' rotation, are kept apart from the fleet: room.medescisions)
+      assert.equal(room.getMachines().length+room.medescisions.size,0,'between rounds the machines are unprovisioned');
       // (a later round's draft is shorter: each player's last machine is already chosen)
       assert.equal(room.siegeBlades.selectionEndsAt,now+2+SIEGE_RESELECTION_SECONDS);
       stepSiegeBlades(room,1/30,now+2+SIEGE_RESELECTION_SECONDS+.05);
-      assert.equal(room.getMachines().length,2);
+      assert.equal(room.getMachines().length+room.medescisions.size,2);
       now+=2+SIEGE_RESELECTION_SECONDS+.05;
     }
   }

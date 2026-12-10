@@ -228,7 +228,7 @@ export function mountedTouchLayout(onFoot,handedness='right',machine='generic'){
   return layout;
 }
 
-// Medescision (experimental): the mounted scheme of the SO-FIST and the Bi-Bye-llista, its buttons down at the right.
+// Medescision: the mounted scheme of the SO-FIST and the Bi-Bye-llista, its buttons down at the right.
 // HARPOON (hold: wind in) in the corner, LET GO beside it, LEAP beyond that, BRAKE and SKILL above, LEAVE (Practice) in the top lane. Not an
 // editable page while the machine is a prototype: the on-foot page's own custom placements of these actions win.
 const MEDESCISION_ACTIONS=Object.freeze({

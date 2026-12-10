@@ -1079,6 +1079,21 @@ body.inspection-ui-gameplay .inspection-restore-pill { display:block !important;
   .sb-draft-note { margin-top:4px; font-size:10px; }
 }
 
+/* Four machines (the regular draft): one row of four wherever the screen is wide or short; on a narrow, tall screen,
+   two over two. */
+.sb-draft-content:has(.sb-draft-choices[data-count="4"]) { width:min(1100px,calc(100% - 32px)); }
+.sb-draft-choices[data-count="4"] { grid-template-columns:repeat(4,minmax(0,1fr)); gap:clamp(6px,1.3vw,16px); }
+.sb-draft-choices[data-count="4"] .sb-draft-card strong { font-size:clamp(14px,2.6vh,21px); }
+@media (max-height:460px) {
+  .sb-draft-content:has(.sb-draft-choices[data-count="4"]) { width:calc(100% - 16px); }
+  .sb-draft-choices[data-count="4"] .sb-draft-art { aspect-ratio:1.6; max-height:30vh; }
+  .sb-draft-choices[data-count="4"] .sb-draft-card small { font-size:10px; line-height:1.2; }
+}
+@media (max-width:760px) and (min-height:461px) {
+  .sb-draft-choices[data-count="4"] { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .sb-draft-choices[data-count="4"] .sb-draft-art { aspect-ratio:2.1; }
+}
+
 /* Five machines (the prototypes on): one row of five wherever the screen is wide or short (a phone held sideways
    included), so no row is left half empty; on a narrow, tall screen, three over two on a six-column grid, each row
    filling the panel's width (the wider pair cropped wider, so both rows stand the same height). */

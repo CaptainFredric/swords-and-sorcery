@@ -7,7 +7,7 @@ import { fightFlightHitVolumes, fightFlightFirstHit, damageFightFlight } from '.
 import { dragOonSolids, dragOonHitVolumes, dragOonFirstHit } from './dragOonGeometry.mjs';
 import { damageDragOon, blastDragOon } from './dragOon.mjs';
 import { areAllies } from '../src/teams.mjs';
-// Medescision (experimental, Practice lab): not one of the fleet, but blades, spells and blasts reach its hull
+// Medescision: not one of the fleet, but blades, spells and blasts reach its hull
 // through the fleet's own hit volumes, ray casts, blasts and damage dispatch. Only while room.medescision exists.
 import { medescisionHitVolumes, medescisionFirstHit, damageMedescision, blastMedescision, medescisionAllies, medescisionsOf } from './medescision.mjs';
 

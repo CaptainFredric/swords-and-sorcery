@@ -5,6 +5,7 @@ import {restlessDayHudView} from './restlessDayHudView.mjs';
 import {soFistHudView} from './soFistHudView.mjs';
 import {dragOonHudView} from './dragOonHudView.mjs';
 import {mountedSiegeSkillTile} from './mountedSiegeSkillTile.mjs';
+import {medescisionControlTiles} from './medescisionControlTiles.mjs';
 import {hellpingContextPrompt} from './hellpingContextPrompt.mjs';
 import {biByeSweepCooldownView} from './biByeControlView.mjs';
 import {BI_BYE_COMPONENTS} from '../../shared/sim/biByeComponents.mjs';
@@ -223,6 +224,16 @@ export class HUD {
     this.flightSkillTile.className='ability siege-skill-ability ready';
     this.flightSkillTile.hidden=true;
     this.flightSkillTile.innerHTML='<span class="ability-icon"></span><b>U</b><em>FIRE AWAY</em><strong>READY</strong>';
+    // Medescision's harpoon, let go and Leap, on the same tiles, before its Skill (desktop; touch has its buttons)
+    this.medescisionTiles=['fire','release','leap'].map((slot)=>{
+      const tile=document.createElement('div');
+      tile.className='ability siege-skill-ability med-control-ability ready';
+      tile.dataset.medControl=slot;
+      tile.hidden=true;
+      tile.innerHTML='<span class="ability-icon"></span><b></b><em></em><strong></strong>';
+      this.spell.parentElement?.append(tile);
+      return tile;
+    });
     this.spell.parentElement?.append(this.flightSkillTile);
     this.ballistaSweepTile=document.createElement('div');
     this.ballistaSweepTile.className='ability siege-skill-ability siege-sweep-ability ready';
@@ -736,6 +747,23 @@ export class HUD {
       }
     }
     const isFlight = Boolean(siege?.isFlight);
+    const medMine=local?.alive&&local.operatingMedescisionId&&!this.ballistaControls?.touch
+      ?(snapshot?.medescisions?.find((m)=>m.id===local.operatingMedescisionId)
+        ??(snapshot?.medescision?.id===local.operatingMedescisionId?snapshot.medescision:null)):null;
+    const medTiles=medescisionControlTiles(medMine,this.ballistaControls?.bindings);
+    this.medescisionTiles.forEach((tile,i)=>{
+      const view=medTiles?.[i];
+      tile.hidden=!view;
+      if(!view)return;
+      if(tile.dataset.icon!==view.icon){tile.dataset.icon=view.icon;tile.querySelector('.ability-icon').innerHTML=iconSvg(view.icon);}
+      tile.querySelector('b').textContent=view.key;
+      tile.querySelector('em').textContent=view.name;
+      this.#ability(tile,view.remaining,view.total);
+      tile.querySelector('strong').textContent=view.state;
+      tile.classList.toggle('active',view.active);
+      tile.classList.toggle('blocked',view.blocked);
+      tile.title=view.hint;
+    });
     const mountedSkill=mountedSiegeSkillTile(local,snapshot,serverNow);
     this.flightSkillTile.hidden=!mountedSkill || gauge?.kind === 'dragoon';
     if(mountedSkill){

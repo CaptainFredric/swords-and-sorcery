@@ -9,22 +9,23 @@ import { SIEGE_SKILL_OPTIONS, normalizeSiegeLoadout } from '../../shared/src/sie
 import { MEDESCISION_ID } from '../../shared/sim/medescision.mjs';
 import { iconSvg } from './icons.mjs';
 
-test('the picker offers Medescision only with the prototypes on, under the id the server accepts', () => {
-  assert.equal(siegePickerCards().some((c) => c.id === MEDESCISION_ID), false);
+test('the picker offers Medescision as its fourth regular card, under the id the server accepts', () => {
+  assert.deepEqual(siegePickerCards().map((c) => c.id).at(-1), MEDESCISION_ID);
   const cards = siegePickerCards({ experimentalDragOon: true });
-  assert.deepEqual(cards.slice(-2).map((c) => c.id), ['drag-oon', MEDESCISION_ID]);
-  assert.match(siegePickerMarkup({ experimentalDragOon: true }), /MEDESCISION \[EXP\]/);
-  assert.match(siegePickerStatus(MEDESCISION_ID, { experimentalDragOon: true }), /Selected: MEDESCISION/);
+  assert.deepEqual(cards.slice(-2).map((c) => c.id), [MEDESCISION_ID, 'drag-oon']);
+  assert.match(siegePickerMarkup(), /MEDESCISION</);
+  assert.doesNotMatch(siegePickerMarkup(), /MEDESCISION \[EXP\]/);
+  assert.match(siegePickerStatus(MEDESCISION_ID), /Selected: MEDESCISION/);
   assert.ok(SIEGE_MACHINE_PORTRAITS[MEDESCISION_ID].endsWith('/medescision.svg'), 'a portrait of its own');
 });
 
-test('the Armory: a prototype loadout with its three Skills, the equipped one marked, default when unset', () => {
-  assert.equal(siegeArmoryView().some((m) => m.id === 'medescision'), false);
-  assert.deepEqual(EXPERIMENTAL_SIEGE_MACHINES, ['dragOon', 'medescision']);
-  assert.equal(isExperimentalSiegeMachine('medescision'), true);
+test('the Armory: a regular loadout with its three Skills, the equipped one marked, default when unset', () => {
+  assert.ok(siegeArmoryView().some((m) => m.id === 'medescision'));
+  assert.deepEqual(EXPERIMENTAL_SIEGE_MACHINES, ['dragOon']);
+  assert.equal(isExperimentalSiegeMachine('medescision'), false);
   assert.equal(isExperimentalSiegeMachine('soFist'), false);
-  const entry = siegeArmoryView({ medescision: 'infucision' }, { experimental: true }).find((m) => m.id === 'medescision');
-  assert.ok(entry?.experimental);
+  const entry = siegeArmoryView({ medescision: 'infucision' }).find((m) => m.id === 'medescision');
+  assert.ok(entry && !entry.experimental);
   assert.deepEqual(entry.skills.map((s) => s.id), SIEGE_SKILL_OPTIONS.medescision);
   assert.deepEqual(entry.skills.filter((s) => s.equipped).map((s) => s.id), ['infucision']);
   assert.deepEqual(medescisionArmoryEntry({}).skills.filter((s) => s.equipped).map((s) => s.id), ['dontTakeItOut'], 'unset shows the default the server uses');
@@ -52,7 +53,7 @@ test('the copy says how it works: no tuning percentages, no superseded mechanics
 test('Practice tells its story', () => {
   const copy = practiceSiegeCopy('medescision');
   assert.equal(copy?.name, 'MEDESCISION');
-  assert.equal(copy.classification, 'EXPERIMENTAL RESCUE PROTOTYPE');
+  assert.equal(copy.classification, 'FIELD RESCUE CARRIAGE');
   assert.match(copy.line, /harpoon/);
 });
 
@@ -85,4 +86,31 @@ test('mounted: the shared gauge carries the harpoon, the bed, Supply and Charge;
   assert.deepEqual([drawing.state, drawing.remaining, drawing.total, drawing.icon], ['COOLDOWN', 4, 6, 'infucision']);
   assert.equal(tile({ skillId: 'spearerOfBadNews' }).name, 'SPEARER');
   assert.equal(tile({ skillId: 'infucision', prepared: { properties: ['fire', 'frost'] } }).state, 'LOADED 2/3');
+});
+
+test('the desktop control tiles: harpoon, let go and Leap follow the carriage, with the bound keys', async () => {
+  const { medescisionControlTiles } = await import('./medescisionControlTiles.mjs');
+  const base = { health: 600, mode: 'DRIVE', harpoon: { state: 'ready' }, spearer: {}, launcher: { downFor: 0 }, grounded: true, leapIn: 0, leapTotal: 1.8 };
+  const binds = { attack: ['Mouse0', 'KeyF'], guard: ['Mouse2', 'KeyG'], jump: ['Space'] };
+  const names = (m) => medescisionControlTiles(m, binds).map((t) => `${t.key} ${t.name} ${t.state}`);
+  assert.deepEqual(names(base), ['LMB HARPOON READY', 'RMB LET GO —', 'SPACE LEAP READY']);
+  assert.equal(medescisionControlTiles(base, binds)[1].blocked, true, 'nothing to let go of');
+  // hooked onto terrain and winding: WIND IN lit, LET GO ready, the Leap a fling
+  const hooked = { ...base, harpoon: { state: 'embedded', winding: true, attach: { kind: 'terrain' } } };
+  assert.deepEqual(names(hooked), ['LMB WIND IN WINDING', 'RMB LET GO READY', 'SPACE FLING READY']);
+  assert.equal(medescisionControlTiles(hooked, binds)[0].active, true);
+  assert.equal(names({ ...hooked, harpoon: { ...hooked.harpoon, winding: false } })[0], 'LMB WIND IN HOLD');
+  // a patient aboard: Guard discharges them; reloading shows the harpoon's own time
+  const nursing = { ...base, patient: { id: 'p' }, harpoon: { state: 'reloading', reloadIn: 1.2, reloadTotal: 2 } };
+  assert.deepEqual(names(nursing).slice(0, 2), ['LMB HARPOON 1.2s', 'RMB DISCHARGE READY']);
+  assert.equal(medescisionControlTiles(nursing, binds)[0].remaining, 1.2);
+  // overturned: the Leap rights it; in the air (no rope), the Leap waits
+  assert.equal(names({ ...base, overturned: true })[2], 'SPACE RIGHT IT READY');
+  assert.equal(names({ ...base, grounded: false })[2], 'SPACE LEAP AIRBORNE');
+  // Spearer of Bad News: the barrage and the posture
+  const spear = { ...base, charge: 50, spearer: { active: true, firing: true, posture: false, preparing: true } };
+  assert.deepEqual(names(spear).slice(0, 2), ['LMB BARRAGE THRUSTING', 'RMB INTERCEPT BRACING']);
+  // rebinding shows through; a wreck shows nothing
+  assert.equal(medescisionControlTiles(base, { ...binds, jump: ['KeyV'] })[2].key, 'V');
+  assert.equal(medescisionControlTiles({ ...base, mode: 'DESTROYED' }, binds), null);
 });

@@ -179,8 +179,8 @@ export const SIEGE_SELECTION_SECONDS = 6;
 export const SIEGE_RESELECTION_SECONDS = 5;
 export const siegeSelectionSeconds = (roundNumber) => (roundNumber > 1 ? SIEGE_RESELECTION_SECONDS : SIEGE_SELECTION_SECONDS);
 const VALID_MACHINE_CLASSES = new Set(Object.values(SIEGE_MACHINE_CLASSES));
-// the prototype gate (bots and private rooms) opens both experimental machines: DRAG-OON and Medescision
-const validSiegeClassForState = (state, machine) => VALID_MACHINE_CLASSES.has(machine) || (Boolean(state?.experimentalDragOon) && (machine === DRAG_OON_ID || machine === MEDESCISION_ID));
+// Medescision is a regular machine; the prototype gate (bots and private rooms) opens DRAG-OON
+const validSiegeClassForState = (state, machine) => VALID_MACHINE_CLASSES.has(machine) || machine === MEDESCISION_ID || (Boolean(state?.experimentalDragOon) && machine === DRAG_OON_ID);
 
 /** Server-owned selection phase before EVERY round, including the first. */
 export function beginSiegeBladesSelection(room, nowSec) {
@@ -315,8 +315,7 @@ export function provisionSiegeBladesFleet(room, nowSec) {
     SIEGE_MACHINE_CLASSES.RAM,
     SIEGE_MACHINE_CLASSES.BALLISTA,
     SIEGE_MACHINE_CLASSES.FLIGHT,
-    // with the prototypes on (bots and private rooms), bots take a Medescision in their turn as well
-    ...(state.experimentalDragOon ? [MEDESCISION_ID] : []),
+    MEDESCISION_ID,
   ];
 
   for (const player of room.players.values()) {
@@ -336,7 +335,8 @@ export function provisionSiegeBladesFleet(room, nowSec) {
       'ballista': SIEGE_MACHINE_CLASSES.BALLISTA,
       'fight-and-flight': SIEGE_MACHINE_CLASSES.FLIGHT,
       'flight': SIEGE_MACHINE_CLASSES.FLIGHT,
-      ...(state.experimentalDragOon ? { 'drag-oon': DRAG_OON_ID, 'dragoon': DRAG_OON_ID, 'medescision': MEDESCISION_ID } : {}),
+      'medescision': MEDESCISION_ID,
+      ...(state.experimentalDragOon ? { 'drag-oon': DRAG_OON_ID, 'dragoon': DRAG_OON_ID } : {}),
     };
     const choice = state.selectionChoices?.get(player.id);
     const pref = player.preferredSiegeMachine;
@@ -371,7 +371,7 @@ export function provisionSiegeBladesFleet(room, nowSec) {
     const machineId = `sb-${player.id}-r${state.roundNumber}`;
     let machine = null;
 
-    if (chosenClass === MEDESCISION_ID && state.experimentalDragOon) {
+    if (chosenClass === MEDESCISION_ID) {
       const carriage = createMedescision({ id: `medescision-${machineId}`, team, x: spawnPoint.x, y: spawnPoint.y, z: spawnPoint.z,
         heading: spawnPoint.yaw, skill: selectedSiegeSkill(player, 'medescision') }, nowSec);
       room.medescisions.set(carriage.id, carriage);

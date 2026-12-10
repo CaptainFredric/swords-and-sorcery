@@ -96,13 +96,14 @@ test('machineGaugeView and mountedSiegeSkillTile report DRAG-OON furnace heat, f
 });
 
 test('SiegeMachinePicker, Workshop, Practice, Private rules, and fleetRenderKind keep DRAG-OON experimental-gated', () => {
-  // Canonical defaults remain strictly 3 machines
-  assert.equal(siegePickerCards().length, 3);
-  assert.equal(siegeArmoryView().length, 3);
-  assert.match(siegePickerStatus(null), /1–3/);
+  // The regular draft: four machines (Medescision graduated on 10 December), DRAG-OON not among them
+  assert.equal(siegePickerCards().length, 4);
+  assert.equal(siegeArmoryView().length, 4);
+  assert.match(siegePickerStatus(null), /1–4/);
+  assert.equal(siegePickerCards().some((c) => c.id === 'drag-oon'), false);
 
   // Experimental mode surfaces DRAG-OON in picker, workshop view, Practice copy, Private preview, and renderer routing
-  assert.equal(siegePickerCards({ experimentalDragOon: true }).length, 5, 'both prototypes: DRAG-OON and Medescision');
+  assert.equal(siegePickerCards({ experimentalDragOon: true }).length, 5, 'the four, and DRAG-OON');
   assert.match(siegePickerStatus(null, { experimentalDragOon: true }), /1–5/);
   assert.match(siegePickerMarkup({ experimentalDragOon: true }), /DRAG-OON \[EXP\]/);
 

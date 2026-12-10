@@ -17,8 +17,8 @@ const MACHINE_ASSETS = Object.freeze({
   biBye: '/client/assets/props/bibye-ballista/bi-bye-llista-v4.3.glb',
   fightFlight: '/client/assets/props/fight-and-flight/fight-and-flight-v30-sim19p5-dash.glb',
   dragOon: DRAG_OON_ASSETS.master,
-  // the second prototype: the V2.2 carriage the game draws (MedescisionRenderer), until the V3 remodel lands
-  medescision: '/client/assets/props/medescision/medescision-v2.2-master.glb',
+  // the carriage the game draws (MedescisionRenderer's default, MEDESCISION_DEFAULT_MODEL)
+  medescision: '/client/assets/props/medescision/medescision-v3.2-master.glb',
 });
 const WORKSHOP_MACHINES = Object.freeze(Object.keys(MACHINE_ASSETS));
 
@@ -706,7 +706,7 @@ export class SiegeWorkshopScene {
           const center = box.getCenter(new THREE.Vector3());
           model.userData = {
             isAuthored: true, machineId: id, argonHand: id==='soFist'&&Boolean(this.argonHandInstalled),
-            experimentalPrototype: id === 'dragOon' || id === 'medescision',
+            experimentalPrototype: id === 'dragOon',
             restingBounds: restingPoseBox, motionBounds: box,
             bounds: { size: { x: size.x, y: size.y, z: size.z }, center: center.toArray() },
           };

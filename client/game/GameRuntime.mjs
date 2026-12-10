@@ -754,7 +754,7 @@ export class GameRuntime {
     this.resizeObserver?.observe(container);
     // local inspection only: /?debug exposes the runtime to the console
     if (new URLSearchParams(location.search).has('debug')) globalThis.__ssRuntime = this;
-    // Medescision, the experimental medical carriage: drawn by MedescisionView, loaded the first time a snapshot carries
+    // Medescision, the medical carriage: drawn by MedescisionView, loaded the first time a snapshot carries
     // one (a match's, or Practice's); its lab panel loads only behind ?medescision (Practice only)
     if (new URLSearchParams(location.search).has('medescision'))
       import('./medescision/MedescisionLab.mjs').then(({ MedescisionLab }) => { this.medescisionLab = new MedescisionLab(this); })

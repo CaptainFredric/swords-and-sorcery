@@ -986,7 +986,7 @@ export class RemotePlayers {
         },
       });
     }
-    // Medescision (experimental): its operator sits braced at the controls, its patient seated in the cradle (the lab
+    // Medescision: its operator sits braced at the controls, its patient seated in the cradle (the lab
     // lays the patient's rig back along it); the DRAG-OON crew's compiled seated poses, which are the Spellblade's own
     if (pb.alive && (pb.operatingMedescisionId || pb.medescisionPatientOf))
       Object.assign(plan, { clip: 'Idle', time: 0, layers: null, concurrent: null,

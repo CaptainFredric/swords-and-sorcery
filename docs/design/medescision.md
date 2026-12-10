@@ -1,14 +1,14 @@
-# Medescision (experimental)
+# Medescision
 
 Medescision is a fast, lightly armoured medical carriage. Its one instrument is a harpoon on a winch. It spears a
 Spellblade, ally or enemy, hauls them in, and either lays them in its cradle for treatment or holds, drags, swings,
 slams and flings them. Its three Skills change how long the harpoon stays in (Don't Take It Out!), how often it
 fires (Spearer of Bad News) and what it carries (Infucision).
 
-This is a prototype, exposed in the game the way DRAG-OON is: behind the prototype toggle (bots and private rooms
-only) in Siege Blades' machine picker, in the Armory's prototype loadouts, and in the Practice Yard's machine list. It
-is not in public matchmaking. The lab panel described below still loads only behind `?medescision`. Every number
-below is provisional. See [In the game](#in-the-game-7-december).
+It began as a prototype beside DRAG-OON and became the fourth regular Siege Blades machine on 10 December: in every
+room's machine draft (public included), its own Armory tab, the Practice machine list, and the bots' rotation. See
+[A regular machine](#a-regular-machine-10-december). The lab panel described below still loads only behind
+`?medescision`. Its numbers are tuned, not final.
 
 ## Running it
 
@@ -458,7 +458,8 @@ prototype, not in public matchmaking.
   operators as it does any enemy in its sweep: in the footage run, one punch took the operator from 100 to 10 while
   the hull was untouched. That is the design as written; whether a siege operator should be shielded is open.
 - **HUD.** The shared machine gauge shows MEDESCISION's hull and its LAUNCHER part; the on-foot ability tray is hidden
-  as in any machine; a small plate at the bottom right shows the harpoon, the bed, Supply, Charge and the Skill on U.
+  as in any machine; a small plate at the bottom right shows the harpoon, the bed, Supply, Charge and the Skill (now
+  on E, with LMB, RMB and Space tiles beside it: see [A regular machine](#a-regular-machine-10-december)).
 
 ### Player-facing copy
 
@@ -559,3 +560,34 @@ times as long.
 
 Tests: `server/tests/medescision-pilot.test.mjs` (vault onto 1.5 and 2.5 m terraces, a drop onto ground and none
 into the abyss, whole matches on High Grounds and Castleward with no falls).
+
+## A regular machine (10 December)
+
+The user asked for it to go into the game as it stands. DRAG-OON stays the only prototype.
+
+| Place | Now |
+| --- | --- |
+| Siege Blades | The draft's fourth card, MEDESCISION (key 4), in every room. With the prototype toggle on, DRAG-OON is the fifth. The server accepts it anywhere (`validSiegeClassForState`), and bots take it in their rotation of four |
+| Armory | Its own Workshop tab in place of the old "DRAG-OON · FUTURE CONCEPT" placeholder; the prototype button walks DRAG-OON only. The stage shows V3.2, the model the game draws. The Skills heading names the real key (E here, U for the others). A LEAP row joined the built-in abilities, and the controls copy names Shift, Space and E |
+| Practice | MEDESCISION (no tag) in the machine list and the hostile list (Dr. Mal Practice); its classification is FIELD RESCUE CARRIAGE |
+| Private rooms | The toggle reads EXPERIMENTAL MACHINE: DRAG-OON |
+
+The draft picker lays four cards in one row, or two over two on a narrow, tall screen.
+
+### The control tiles
+
+On desktop, three tiles stand before the Skill tile, in key order, each with its bound key and an icon that follows
+what the button does now (`client/ui/medescisionControlTiles.mjs`, read from the carriage's snapshot):
+
+| Tile | States |
+| --- | --- |
+| LMB | HARPOON (READY, IN FLIGHT, reload seconds, launcher down) · WIND IN (HOLD, WINDING, STALLED) · BARRAGE with Spearer of Bad News |
+| RMB | LET GO (— when there is nothing to let go of) · DISCHARGE with a patient aboard · TETHER (ROPE ON/OFF) with a loaded Infucision harpoon · INTERCEPT with Spearer |
+| SPACE | LEAP (READY, seconds, AIRBORNE) · FLING when hooked onto something that holds · RIGHT IT when overturned |
+
+The snapshot's harpoon carries `winding` so WIND IN lights only while Attack is held. Touch keeps its own buttons (no
+new ones: the screen has enough) but takes the same words and icons from the same view: LET GO gained its own glyph
+(a parted rope), BRAKE a locked wheel, and THROW became DISCHARGE to match the Armory.
+
+Tests: `client/ui/medescisionUi.test.mjs` (the tiles, the picker card, the Armory entry), `server/tests/medescision-siege.test.mjs`
+(a public room accepts it, not DRAG-OON).

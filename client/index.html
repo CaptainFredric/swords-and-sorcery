@@ -300,9 +300,7 @@
           <button type="button" class="siege-tab selected" data-siege-tab="soFist" aria-pressed="true">SO-FIST-ICATION</button>
           <button type="button" class="siege-tab" data-siege-tab="biBye" aria-pressed="false">BI-BYE-LLISTA</button>
           <button type="button" class="siege-tab" data-siege-tab="fightFlight" aria-pressed="false">FIGHT-AND-FLIGHT</button>
-          <div class="siege-tab-future" id="siege-future-drag-oon" aria-label="Drag-oon, future concept, not playable">
-            <span>DRAG-OON</span><small>FUTURE CONCEPT</small>
-          </div>
+          <button type="button" class="siege-tab" data-siege-tab="medescision" aria-pressed="false">MEDESCISION</button>
         </nav>
 
         <div class="armory-preview" data-armory-preview="siege" aria-label="Siege machine model preview">
@@ -327,7 +325,7 @@
           </header>
           <div class="siege-inspector-scroll armory-scroll" tabindex="0">
             <section class="siege-section" id="siege-skills-section">
-              <h4 class="armory-slot">SIEGE SKILLS · U</h4>
+              <h4 class="armory-slot" id="siege-skills-heading">SIEGE SKILLS · U</h4>
               <div id="armory-siege-machines" class="siege-armory-machines" aria-label="Siege equipment"></div>
               <section id="siege-skill-detail-card" class="siege-skill-detail-card" hidden>
                 <button type="button" id="siege-skill-detail-back" class="back-button">← ALL SIEGE SKILLS</button>
@@ -877,7 +875,7 @@
           <label data-private-clash hidden>CLASH STARTS<select name="clashStarts" class="game-input"><option value="on" selected>ENABLED (12% IN 1V1)</option><option value="off">DISABLED</option></select></label>
           <label data-private-team hidden>YOUR SIDE<select name="team" class="game-input"><option value="AUTO" selected>AUTO</option><option value="ATTACKERS">ATTACKERS</option><option value="DEFENDERS">DEFENDERS</option></select></label>
           <label data-private-bot hidden>BOT DIFFICULTY<select name="botSkill" class="game-input"><option value="squire">SQUIRE</option><option value="knight" selected>KNIGHT</option><option value="champion">CHAMPION</option><option value="spellblade">THE SPELLBLADE</option></select></label>
-          <label data-private-exp-dragoon hidden class="private-exp-toggle"><input name="experimentalDragOon" type="checkbox" /> EXPERIMENTAL MACHINES: DRAG-OON, MEDESCISION (BOTS &amp; PRIVATE ONLY)</label>
+          <label data-private-exp-dragoon hidden class="private-exp-toggle"><input name="experimentalDragOon" type="checkbox" /> EXPERIMENTAL MACHINE: DRAG-OON (BOTS &amp; PRIVATE ONLY)</label>
         </form>
         <p class="panel-copy private-rule-foot">You can still invite friends by code. Team matches fill unused places with bots.</p>
         <button id="private-create-right" class="mode-choice primary-command" type="button"><span>CREATE ROOM</span></button>
@@ -1162,7 +1160,7 @@
 
           <details class="practice-siege" id="practice-siege-machinations">
             <summary>SIEGE MACHINATIONS</summary>
-            <label class="siege-machine-choice" for="practice-siege-type">MACHINE <select id="practice-siege-type"><option value="bi-bye-llista">BI-BYE-LLISTA</option><option value="so-fist-ication">SO-FIST-ICATION</option><option value="fight-and-flight">FIGHT-AND-FLIGHT</option><option value="drag-oon">DRAG-OON [EXPERIMENTAL]</option><option value="medescision">MEDESCISION [EXPERIMENTAL]</option></select></label>
+            <label class="siege-machine-choice" for="practice-siege-type">MACHINE <select id="practice-siege-type"><option value="bi-bye-llista">BI-BYE-LLISTA</option><option value="so-fist-ication">SO-FIST-ICATION</option><option value="fight-and-flight">FIGHT-AND-FLIGHT</option><option value="medescision">MEDESCISION</option><option value="drag-oon">DRAG-OON [EXPERIMENTAL]</option></select></label>
             <article class="practice-siege-machine">
               <header class="practice-siege-identity">
                 <h4 data-siege-title>BI-BYE-LLISTA</h4>
@@ -1238,7 +1236,7 @@
                 <option value="so-fist-ication">SIR UPPERCUFF · SO-FIST-ICATION</option>
                 <option value="fight-and-flight">MR. DONTE SHOOT · FIGHT-AND-FLIGHT</option>
                 <option value="valkyrie">CRASHMOND BURN · FLIGHT TO THE VALKYRIE</option>
-                <option value="medescision">DR. MAL PRACTICE · MEDESCISION [EXPERIMENTAL]</option>
+                <option value="medescision">DR. MAL PRACTICE · MEDESCISION</option>
               </select>
             </label>
             <label class="siege-machine-choice">DIFFICULTY

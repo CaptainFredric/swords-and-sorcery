@@ -60,7 +60,7 @@ import { MenuPresentation, PRESENTATION } from './menu/menuPresentation.mjs';
 import { HeraldPanel } from './ui/HeraldPanel.mjs';
 import { SCREEN_IDS, ScreenRouter } from './ui/ScreenRouter.mjs';
 import { isTouchPrimary } from './game/touchControlsModel.mjs';
-import { registry } from './settings/settingsRegistry.mjs';
+import { registry, keyLabel } from './settings/settingsRegistry.mjs';
 import { SettingsStore } from './settings/SettingsStore.mjs';
 import { CreditsPanel } from './ui/CreditsPanel.mjs';
 import { SettingsPanel } from './settings/SettingsPanel.mjs';
@@ -1500,7 +1500,7 @@ function renderSiegeHub() {
     expBtn.classList.toggle('mine', expDrag);
     expBtn.setAttribute('aria-pressed', String(expDrag));
     expBtn.setAttribute('aria-checked', String(expDrag));
-    expBtn.textContent = expDrag ? 'PROTOTYPES ON: DRAG-OON, MEDESCISION (BOTS / PRIVATE)' : 'PROTOTYPES (BOTS / PRIVATE)';
+    expBtn.textContent = expDrag ? 'PROTOTYPE ON: DRAG-OON (BOTS / PRIVATE)' : 'PROTOTYPES (BOTS / PRIVATE)';
   }
   markChips($('#siege-hub-rival'), 'data-skill', (c) => c.dataset.skill === skill);
   const noteEl = $('#siege-hub-rival-note');
@@ -2823,6 +2823,8 @@ function closeInspector() {
   if (backBtn && armoryLocation.region === 'kit') backBtn.textContent = '← MAIN MENU';
 }
 
+// the workshop plays a demonstration of the first three machines' Skills; the prototypes and Medescision have none yet
+const siegeHasWorkshopDemo = (machineId) => !isExperimentalSiegeMachine(machineId) && machineId !== 'medescision';
 function updateSiegePreviewUI(skillId, unavailableSkill=null) {
   const button=$('#siege-preview-stop');
   const hint=$('#siege-preview-hint');
@@ -2847,6 +2849,8 @@ function updateSiegePreviewUI(skillId, unavailableSkill=null) {
     };
     if (isExperimentalSiegeMachine(armoryLocation.siegeMachine)) {
       hint.textContent = 'EXPERIMENTAL PROTOTYPE · SELECT A SKILL TO EQUIP FOR BOTS / PRIVATE PLAY & PRACTICE.';
+    } else if (!siegeHasWorkshopDemo(armoryLocation.siegeMachine)) {
+      hint.textContent = 'SELECT A SKILL TO EQUIP IT.';
     } else {
       hint.textContent=skillId ? `DEMONSTRATING ${names[skillId]??'SKILL'} · TAP AGAIN TO REPLAY`
         :'SELECT A SKILL TO WATCH ITS WORKSHOP DEMONSTRATION.';
@@ -2996,7 +3000,7 @@ function setSiegeSkillDetail(skillId, machineId = armoryLocation.siegeMachine) {
   }
   const demoBtn = $('#siege-skill-detail-demo');
   if (demoBtn) {
-    demoBtn.hidden = isExperimentalSiegeMachine(machineId);
+    demoBtn.hidden = !siegeHasWorkshopDemo(machineId);
     demoBtn.dataset.siegeMachine = machineId;
     demoBtn.dataset.siegeSkill = skill.id;
   }
@@ -3018,11 +3022,11 @@ function updateSiegeWorkshopStageUI(status) {
     stage.classList.remove('is-static-preview');
     stage.classList.add('is-experimental-prototype');
     if (statusBox) {
-      statusBox.hidden = false;
+      // (a regular machine: the note goes once its model stands; DRAG-OON keeps its prototype label)
+      statusBox.hidden = status.id === 'medescision' && status.firstFrameReady;
       if (statusText) {
         statusText.textContent = status.id === 'medescision'
-          ? (status.firstFrameReady ? 'Experimental prototype · V2.2 model (V3 is under review in the lab)'
-            : status.loadState === 'error' ? 'The Medescision model failed to load' : 'Loading Medescision 3D model…')
+          ? (status.loadState === 'error' ? 'The Medescision model failed to load' : 'Loading Medescision 3D model…')
           : status.firstFrameReady
           ? 'Experimental prototype · V4.2 production 3D model'
           : (status.loadState === 'error' ? 'Experimental fallback geometry · V4.2 model failed to load' : 'Loading V4.2 DRAG-OON 3D model…');
@@ -3075,8 +3079,7 @@ function renderSiegeWorkshop(machineId = 'soFist') {
     // one button walks the prototypes in turn, then back to the canonical machines
     const viewingExp = isExperimentalSiegeMachine(machineId);
     expBtn.setAttribute('aria-pressed', String(viewingExp));
-    expBtn.textContent = machineId === 'dragOon' ? 'MEDESCISION PROTOTYPE LOADOUT →'
-      : viewingExp ? '← RETURN TO CANONICAL MACHINES' : 'DRAG-OON PROTOTYPE LOADOUT →';
+    expBtn.textContent = viewingExp ? '← RETURN TO CANONICAL MACHINES' : 'DRAG-OON PROTOTYPE LOADOUT →';
   }
   const badgeEl = $('#siege-badge');
   if (badgeEl) badgeEl.textContent = isExperimentalSiegeMachine(machineId) ? 'EXPERIMENTAL PROTOTYPE' : 'SIEGE MACHINE';
@@ -3094,6 +3097,10 @@ function renderSiegeWorkshop(machineId = 'soFist') {
   const m = machines.find((item) => item.id === machineId) || machines[0];
 
   $('#siege-title').textContent = m.name;
+  // (Medescision's Skill is on the Dash key, E by default; the other machines' on Siege Skill, U)
+  const skillKey = keyLabel(settings.allBindings()?.[machineId === 'medescision' ? 'dash' : 'siegeSkill']?.[0] ?? (machineId === 'medescision' ? 'KeyE' : 'KeyU'));
+  const skillsHeading = $('#siege-skills-heading');
+  if (skillsHeading) skillsHeading.textContent = `SIEGE SKILLS · ${skillKey}`;
   $('#siege-subtitle').textContent = m.subtitle;
   $('#siege-overview-text').textContent = m.overview || m.preview;
   $('#siege-facts-pill').textContent = m.facts;
@@ -3329,7 +3336,7 @@ $('#armory-siege-machines').addEventListener('click', (event) => {
     settings.set(setting, button.dataset.siegeSkill);
     renderSiegeWorkshop(armoryLocation.siegeMachine);
     motion();
-    const prototype=isExperimentalSiegeMachine(button.dataset.siegeMachine);
+    const prototype=!siegeHasWorkshopDemo(button.dataset.siegeMachine);
     const started=!prototype&&menuScene?.siegeWorkshop?.playPreview(button.dataset.siegeSkill)===true;
     updateSiegePreviewUI(started?button.dataset.siegeSkill:null,
       started?null:(prototype?null:button.dataset.siegeSkill));
@@ -3346,7 +3353,7 @@ $('#siege-skill-detail-back')?.addEventListener('click', () => {
 $('#siege-skill-detail-demo')?.addEventListener('click', (event) => {
   const btn = event.currentTarget;
   const skillId = btn.dataset.siegeSkill;
-  if (!skillId || isExperimentalSiegeMachine(armoryLocation.siegeMachine)) return;
+  if (!skillId || !siegeHasWorkshopDemo(armoryLocation.siegeMachine)) return;
   const started = menuScene?.siegeWorkshop?.playPreview(skillId) === true;
   updateSiegePreviewUI(started ? skillId : null, started ? null : skillId);
 });
