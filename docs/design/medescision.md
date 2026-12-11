@@ -10,6 +10,78 @@ room's machine draft (public included), its own Armory tab, the Practice machine
 [A regular machine](#a-regular-machine-10-december). The lab panel described below still loads only behind
 `?medescision`. Its numbers are tuned, not final.
 
+## Current specification (11 December)
+
+This is the authoritative table: every figure is read from `shared/sim/medescision.mjs`, `medescisionBody.mjs` and
+`medescisionInfusions.mjs` as of main after 3cb38018. **Running it** and its controls table below are also current.
+The rest of the document is the development record, oldest first: where its figures differ from these, these are
+right. Values are tuned, not final.
+
+### The carriage
+
+| | Now |
+| --- | --- |
+| Top speed | 14 m/s (reverse 5.5) |
+| Hull | 600 (launcher 160, rope 60, harpoon 90) |
+| Walls and hard landings | cost the hull nothing for now (`impactDamage: false`: it is being test-driven, the user's call) |
+| Model | V3.2 (`MEDESCISION_DEFAULT_MODEL`), supplied at game length, 4.35 m: `lengthScale` 1, so the old V2.x 15% shortening is not applied. The operator's chair sits in a well about 11 cm below the patient's mattress, never above it |
+| Leap | hop 6.5 m/s up (about 1.2 m); fling along a hooked rope 10 m/s plus 4.5 up; one spring, 1.8 s. In the air, Handbrake held (pressed in the air) with W/S flips it, with A/D rolls it; released, it levels. Overturned, Leap rights it; left alone it rights itself after 3 s |
+
+### The harpoon
+
+| | Now |
+| --- | --- |
+| Damage | 14; against an ally it cannot finish them (it stops at 1 health) |
+| Range | 22 m on the rope (46 m/s), 30 m without it (55 m/s, Infucision's ropeless shot) |
+| Winch | 15 m/s onto terrain, 12 onto a machine, 8.5 hauling an enemy, 14 hauling an ally |
+| Rip-out | an enemy Dashes it out of a plain harpoon: 10 damage to them, the carriage's harpoon gone for 4 s |
+| Don't Take It Out! | prongs out, 6 m more rope, holds up to 7 s; drag 9 damage/s over 3 m/s; slam over 6 m/s, 2.4 per m/s above that plus 6, capped at 40 |
+
+### The cradle
+
+| | Now |
+| --- | --- |
+| Patients | one |
+| Treatment | 30 health a second, no session cap, until full (then set down 0.6 s later) or Supply runs dry (set down after 1 s) |
+| Supply | 220, regains 3/s; 1 Supply per health healed |
+| Interruption | only damage to the patient pauses it, for 0.5 s. Damage to the carriage does not |
+| Admission | removes Burn, Chill and Shocking Conduct |
+| Declined rescue | an ally who jumps off the harpoon is protected from it for 3 s |
+| Discharge | Guard with a patient aboard: launched along the aim at 15 m/s with 6 up |
+
+### Spearer of Bad News
+
+| | Now |
+| --- | --- |
+| Start | with the harpoon home and at least 10 Charge; ends at no Charge, on Skill again, or if the harpoon is lost |
+| Charge | 100; drains 6/s while active; regains 6/s only while inactive |
+| Barrage (hold Attack) | 12 thrusts a second, 6 m reach, spread round the aim (±0.45 rad across, ±0.28 up and down) at full driving speed. Each stops at the first thing it meets |
+| Thrust damage | by where along the stroke it lands: 1.5 at the muzzle, rising to 3.5 from 0.5 m to 2.8 m, held to 4.8 m, easing to 3.0 at full stretch (`spearerThrustDamage`). The spread thins hits with distance, so the strong part sits where hits are fewest |
+| During the barrage | a projectile a thrust meets is struck down for 4 Charge; enemy attacks on the carriage from inside its area deal 30%; a blade meeting the point (within 1 m) is parried; thrusts each shove their target and shake their balance |
+| Interception stance (hold Guard) | 0.25 s to brace; engine at 60%; projectiles from the front within 10 m struck down: light 6 Charge and 0.16 s, heavy 22 Charge and 0.45 s. DRAG-OON's flames are not projectiles |
+
+### Infucision
+
+| | Now |
+| --- | --- |
+| Loading | one infusion per press of Skill, in the order chosen in the Armory; up to three aboard; 25 Supply each, 6 s between loads; not while the harpoon is out |
+| Delivery | every load together, on the next Spellblade struck; a miss or a hit on terrain or a machine brings them home |
+| Ally treatment | 70 health over 3 s, or 1.5 s with Fire aboard (separate from the cradle's) |
+
+### Keys and HUD
+
+E (or U) Skill, Space Leap, Shift (hold) handbrake, LMB/F harpoon (hold to wind in), RMB/G let go or discharge.
+Desktop shows LMB, RMB and SPACE tiles before the E Skill tile, each following what the button does now
+(`client/ui/medescisionControlTiles.mjs`); touch has its own buttons with the same words and icons.
+
+### Open issues
+
+- Mobile has not been tried on a real phone since it became a regular machine.
+- The Workshop has no demonstrations of its Skills (choosing one equips it; no demo button).
+- Close range with Don't Take It Out!: a strong Spellblade walks up the slack rope to the seat and reaches the operator
+  (see the Pilot pass). Spearer of Bad News holds them off; the bots use it.
+- Walls and landings are free (`impactDamage: false`) until the test-driving call is reversed.
+
 ## Running it
 
 1. `npm start` (or a preview server), then open `/?debug&medescision`.
@@ -85,6 +157,8 @@ Medescision." It clears on release, sever, admission, death or respawn.
 
 ### Recovery and treatment
 
+> **Record (the first prototype, November).** Superseded where it differs from [Current specification](#current-specification-11-december).
+
 Wound in to the minimum length (2.2 m) within reach of the cradle, an ally is laid in it. Enemies are held at the
 front and never loaded (`loadEnemies: false`). A session restores 70 health over 7 s, paid from Supply (140, regains
 2/s). Any damage to the patient pauses it for 1 s. It ends when the session is done or the patient is full, and the
@@ -104,6 +178,8 @@ December infusions pass Infucision's loads come from the Armory, not from patien
 
 ## The Skills
 
+> **Record (the first prototype, November).** Superseded where it differs from [Current specification](#current-specification-11-december).
+
 ### Don't Take It Out!
 
 Only with the harpoon embedded. The prongs open (6 m more slack is paid out at once), so the target can no longer
@@ -119,7 +195,7 @@ Severing still works; that is the counterplay for the team, not the target.
 ### Spearer of Bad News
 
 Only with the harpoon home. The launcher winds up and the carriage drops to 60% speed. It drains 4 Charge per
-second (Charge 100, regains 6/s outside the Skill) and ends at zero or when U is pressed again.
+second (Charge 100, regains 6/s outside the Skill) and ends at zero or when Skill (then U, now E) is pressed again.
 
 - **Interception**: a projectile coming at the carriage within 10 m and 70° of the aim, that the harpoon can reach
   before it arrives, is met by the harpoon and destroyed. Light projectiles cost 6 Charge and 0.16 s; heavy ones
@@ -148,7 +224,9 @@ rope: off, the shot flies faster and further (55 m/s, 30 m), treats an ally wher
 
 Every ally struck also receives the treatment (70 health over 3 s).
 
-## Provisional values and why
+## Original values and why (November prototype)
+
+> **Record (the first prototype, November).** Superseded where it differs from [Current specification](#current-specification-11-december).
 
 | Value | Now | Reason |
 | --- | --- | --- |
@@ -162,7 +240,9 @@ Every ally struck also receives the treatment (70 health over 3 s).
 | Entrench | 7 s | Long enough to drag someone across a yard, short enough to stop being the fight |
 | Spearer drain | 4/s + per interception | Eight Fireballs in a volley cost about half the bar |
 
-## Design findings
+## Design findings (November prototype)
+
+> **Record.** The treatment finding was answered: the bed now heals 30/s with no cap. The ally-harm finding, in part: the harpoon's strike cannot finish an ally.
 
 - **Natural regeneration competes with treatment.** Health regains 10/s after 6 s without damage. A 70-point
   session over 7 s is barely faster than walking away and waiting. Treatment is worth taking only mid-fight (when
@@ -177,7 +257,9 @@ Every ally struck also receives the treatment (70 health over 3 s).
 - **The harpoon is fine as a world anchor.** In the Practice Yard it caught a market stall's awning and held. That
   is correct, and it is a useful movement tool.
 
-## Remaining work
+## Remaining work (November prototype)
+
+> **Record.** Most of this list is done (multiplayer, pitch and roll, sound, the lying pose, mobile). What is still open is under [Open issues](#open-issues).
 
 - No multiplayer entry. It works on a server room (the sim is shared) but nothing creates one outside the lab.
 - The hull is one pool (600) with a wreck; no components, wreckage or repair in play yet.

@@ -1,4 +1,4 @@
-// The Medescision lab: Practice-only commands that build the experimental machine and its test scenarios. Nothing
+// The Medescision lab: Practice-only commands that build the machine and its test scenarios. Nothing
 // here is reachable outside a Practice room, and the client only offers it behind the ?medescision flag.
 import { GAME_MODES } from '../src/modes.mjs';
 import { surfaceHeightAt, resolvePlayerWorld } from '../src/collision.mjs';

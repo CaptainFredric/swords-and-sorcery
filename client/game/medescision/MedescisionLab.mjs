@@ -1,4 +1,4 @@
-// The Medescision lab (?medescision, Practice only): the panel that builds the experimental machine and its test
+// The Medescision lab (?medescision, Practice only): the panel that builds the machine and its test
 // scenarios through the room's own 'medescision' command, and a readout of what the room says it is doing. Drawing,
 // riders, cameras, the landing mark and prompts are MedescisionView's (it draws every carriage, in the lab or a match);
 // the lab adds an inspection orbit and the panel on top. Keys are the game's own: T (Operate) mounts, leaves or boards,
@@ -53,7 +53,7 @@ export class MedescisionLab {
     const siege = (machine) => (this.rt.socket?.active ?? this.rt.socket)?.send?.({ type: 'practiceSiege', action: 'build', machine });
     row('Other machines', btn('Build DRAG-OON', () => siege('drag-oon')), btn('Build Fight-and-Flight', () => siege('fight-and-flight')),
       btn('Toss DRAG-OON', () => this.send('tossMachine', { machine: 'dragoon', up: 12, on: 0 }), 'Into the air, to harpoon'), btn('Toss Fight-and-Flight', () => this.send('tossMachine', { machine: 'flight', up: 10, on: 0 })));
-    row('Skill (U to use)', ...SKILLS.map(([id, name]) => btn(name, () => this.send('selectSkill', { skill: id }))));
+    row('Skill (E, or U, to use)', ...SKILLS.map(([id, name]) => btn(name, () => this.send('selectSkill', { skill: id }))));
     row('Model', btn('V2.1', () => this.send('selectModel', { model: 'v2.1' }), 'The model the prototype was built on'), btn('V2.2', () => this.send('selectModel', { model: 'v2.2' }), "Gemini's shorter model (the default until V3.1)"), btn('V3 candidate', () => this.send('selectModel', { model: 'v3' }), "Gemini's V3 remodel (lab only until validated)"), btn('V3.1', () => this.send('selectModel', { model: 'v3.1' }), "Gemini's V3.1: V3 with the limbs pulled in clear of the patient (its chair sunk at load; the default until V3.2)"), btn('V3.2', () => this.send('selectModel', { model: 'v3.2' }), "Gemini's V3.2: built at game length, the chair in a well below the bed (the default)"),
       btn('Master', () => this.renderer.useLod(false)), btn('LOD', () => this.renderer.useLod(true)));
     row('Rescue pace (lab variant)', ...PACES.map(([id, name, title]) => btn(name, () => this.send('selectPace', { pace: id }), title)));

@@ -45,7 +45,12 @@ test('the copy says how it works: no tuning percentages, no superseded mechanics
   assert.doesNotMatch(entry.facts, /bots never/i, 'bots do drive it (Siege bots, Dr. Mal Practice)');
   assert.doesNotMatch(text, /reservoir|sits high/i, 'the cradle no longer stores conditions for Infucision; the operator does not sit high');
   const skill = (id) => entry.skills.find((s) => s.id === id);
-  assert.match(skill('spearerOfBadNews').line, /hold Guard for the interception stance/);
+  assert.match(skill('spearerOfBadNews').line, /Hold Attack to thrust[\s\S]*Hold Guard to brace in an interception stance/);
+  const cradle = entry.attacks.find((a) => a.id === 'cradle');
+  assert.match(cradle.line, /damage to the carriage does not/, 'hull hits stopped interrupting treatment (2762cfd2)');
+  assert.match(cradle.facts, /30 health a second/);
+  assert.match(skill('infucision').sections[0].text, /Each press of Skill loads the next infusion/);
+  assert.match(entry.attacks.find((a) => a.id === 'leap').line, /forward or back flips it[\s\S]*left or right rolls it/);
   assert.match(skill('infucision').sections.map((s) => s.text).join(' '), /press Guard to choose/);
   assert.match(skill('dontTakeItOut').sections[0].text, /cannot be ripped out with a Dash/);
 });

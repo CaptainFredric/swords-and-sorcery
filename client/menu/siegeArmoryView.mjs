@@ -318,8 +318,8 @@ Consent forms are being drafted.`,
       name: 'THE CRADLE',
       icon: 'medCradle',
       summary: 'Treat one allied Spellblade while you drive.',
-      facts: 'Heals from Supply · removes Burn, Chill and Shocking Conduct',
-      line: 'Reel an ally all the way in and they are laid in the cradle; an ally beside the carriage can also climb in with Interact (T). The cradle restores their health from Supply and removes harmful conditions. Damage to the carriage or to the patient briefly interrupts treatment. The patient is set down once fully healed.',
+      facts: '30 health a second · Supply-powered · removes Burn, Chill and Shocking Conduct',
+      line: 'Reel an ally all the way in and they are laid in the cradle; an ally beside the carriage can also climb in with Interact (T). The cradle restores 30 health a second from Supply and removes harmful conditions. Damage to the patient briefly interrupts treatment; damage to the carriage does not. The patient is set down once fully healed, or when Supply runs dry.',
     },
     {
       id: 'discharge',
@@ -334,8 +334,8 @@ Consent forms are being drafted.`,
       name: 'LEAP',
       icon: 'medLeap',
       summary: 'Spring the carriage off the ground, or fling it along a taut rope.',
-      facts: 'Jump · Handbrake in the air flips it · rights it when overturned',
-      line: 'Press Jump to hop on the springs. Hooked onto something that holds, the Leap flings the carriage along the rope instead, and spins it as it goes. Hold the Handbrake in the air to tuck it into a flip; let go to level out before landing. A carriage that lands on its side or roof can Leap to right itself, and rights itself after a few seconds if left alone.',
+      facts: 'Jump · Handbrake + direction in the air: flips and rolls · rights it when overturned',
+      line: 'Press Jump to hop on the springs. Hooked onto something that holds, the Leap flings the carriage along the rope instead, and spins it as it goes. In the air, press and hold the Handbrake and steer: forward or back flips it end over end, left or right rolls it onto its side and over. Release the Handbrake and it levels out. A carriage that lands on its side or roof can Leap to right itself, and rights itself after a few seconds if left alone.',
     },
     {
       id: 'leftUnspeared',
@@ -354,7 +354,7 @@ Consent forms are being drafted.`,
 
 const EXPLANATIONS={
  dontTakeItOut:'Open the embedded harpoon\u2019s prongs and pay out extra rope. Drag enemies along the ground, swing them into obstacles, or swing the carriage around heavier objects and terrain.',
- spearerOfBadNews:'Thrust the harpoon rapidly across the area in front of you, or brace to strike down approaching projectiles. Hold Attack for the barrage; hold Guard for the interception stance.',
+ spearerOfBadNews:'Hold Attack to thrust repeatedly across the area in front of you. Hold Guard to brace in an interception stance against incoming projectiles.',
  infucision:'Load the harpoon with up to three elemental infusions. They are delivered together when it strikes a Spellblade: treatment and help for allies, harm for enemies.',
  razeThePasture:'Hold Skill to flood fuel into an expanding ground ring, then release to ignite after a brief delay. Tight releases burn for over 14 seconds; wide holds deliver heavy initial blast damage for a shorter burn.',
  flightLikeHell:'Engage while airborne to tilt both twin cannons downward into momentum-assisted thrust, pausing and re-igniting midair until landing. Inflicts reversible max health loss, suppresses overlapping enemy hazards, and climbs under held Jump with Full Gale. With Full Gale active and an opted-in crew carrying full Spells & Chivalry, ignite Rite of Ascension to unite the prowess of your crew to ascend upon an inferno, guide DRAG-OON toward its final destination, and unleash a catastrophic explosion.',
@@ -378,13 +378,13 @@ const SKILL_SECTIONS={
   {title:'Counterplay',text:'Enemies can still cut the rope, break the harpoon or disable the launcher.'}
  ],
  spearerOfBadNews:[
-  {title:'Barrage (hold Attack)',text:'The harpoon thrusts continuously, spread across the area around your aim. Each thrust stops at the first thing it meets, damaging enemies and siege machines. Allied Spellblades are never harmed. Projectiles that meet a thrust are struck down. While the barrage runs, enemy attacks on the carriage from inside its area deal much less damage, and a blade that meets the harpoon\u2019s point is parried. Thrusting straight ahead also pushes the carriage forward.'},
+  {title:'Barrage (hold Attack)',text:'The harpoon thrusts continuously, spread across the area around your aim. Each thrust stops at the first thing it meets, damaging enemies and siege machines. A thrust lands weakest right at the muzzle and hardest from about halfway along its stroke, easing slightly at full stretch. Allied Spellblades are never harmed. Projectiles that meet a thrust are struck down, at 4 Charge each. While the barrage runs, enemy attacks on the carriage from inside its area deal much less damage, and a blade that meets the harpoon\u2019s point is parried. Thrusting straight ahead also pushes the carriage forward.'},
   {title:'Interception Stance (hold Guard)',text:'After a brief moment to brace, the launcher strikes down projectiles approaching from the front before they reach the carriage. The engine runs at reduced power while braced. Each interception costs Charge, heavy siege shots far more than spells, and a heavy shot takes the launcher longer to recover from. DRAG-OON\u2019s flames are not projectiles and cannot be intercepted.'},
   {title:'Charge',text:'Press Skill with the harpoon at home to begin; it needs a little Charge to start. Charge drains steadily while Spearer of Bad News is active, and refills only when it is not. It ends when Charge runs out, when you press Skill again, or if the harpoon is lost.'}
  ],
  infucision:[
-  {title:'Loading',text:'Choose up to three infusions below; the numbers are the order they load in. Each press of Skill loads the next one into the harpoon, up to three at a time. Each load costs 25 Supply, and the next can be loaded 6 seconds later. You cannot load while the harpoon is out, and loads already on a returning harpoon count toward the three.'},
-  {title:'Delivery',text:'Every load is delivered together on the next Spellblade the harpoon strikes. An ally receives a treatment (70 health over a few seconds) plus each infusion\u2019s help; an enemy receives each infusion\u2019s harm.'},
+  {title:'Loading',text:'Choose up to three infusions below; the numbers are the order they load in. Each press of Skill loads the next infusion in your selected order. You can carry up to three at once. Each load costs 25 Supply, with 6 seconds between loads. You cannot load while the harpoon is out, and loads already on a returning harpoon count toward the three.'},
+  {title:'Delivery',text:'Every load is delivered together on the next Spellblade the harpoon strikes. An ally receives a treatment of 70 health over 3 seconds (1.5 seconds with Fire aboard) plus each infusion\u2019s help, separate from the cradle\u2019s own; an enemy receives each infusion\u2019s harm.'},
   {title:'Kept Until Delivered',text:'A shot that hits terrain or a siege machine, or misses, brings its loads home. They are lost only if the rope is cut or the harpoon is destroyed.'},
   {title:'Stacking',text:'Loading the same element more than once strengthens it as listed under each infusion. Different elements simply all apply.'},
   {title:'With or Without the Rope',text:'With a loaded harpoon at home, press Guard to choose. With the rope, the shot behaves as a normal harpoon. Without it, the shot flies faster and further, treats an ally where they stand instead of reeling them in, and a new harpoon is ready shortly after.'}
@@ -430,7 +430,7 @@ const SKILL_SECTIONS={
 };
 const SKILL_SUMMARIES={
  dontTakeItOut:'Open the embedded harpoon\u2019s prongs. Drag enemies, swing them into obstacles, or swing around terrain.',
- spearerOfBadNews:'Rapidly thrust across an area, or brace to strike down approaching projectiles.',
+ spearerOfBadNews:'Hold Attack to thrust across an area. Hold Guard to brace against incoming projectiles.',
  infucision:'Load the harpoon with up to three elemental infusions: help for allies, harm for enemies.',
  longArmToTheJaw:'Launch your fist at distant foes and retrieve it. Deliver one last aimed punch upon destruction.',
  hellpingHand:'Unfold your fist to crush foes, carry allies or vault by pushing off the ground.',

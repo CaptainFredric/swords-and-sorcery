@@ -1,4 +1,4 @@
-// Medescision's rope (experimental, Practice lab): what the harpoon is fixed to, the rope between it and the launcher,
+// Medescision's rope: what the harpoon is fixed to, the rope between it and the launcher,
 // and the one constraint that joins them. The rope only pulls. Slack pulls nothing. Taut, it takes up the separating
 // speed of its two ends, split by how hard each is to move (mass, and traction for a machine on the ground), with a
 // yaw on each from where it pulls. A solid in the way bends it round the point it meets (one bend; a second snags it).

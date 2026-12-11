@@ -1,8 +1,9 @@
-// MEDESCISION — experimental. A fast, fragile medical carriage whose one instrument, a harpoon on a winch, grapples the
+// MEDESCISION — the fourth Siege Blades machine (a prototype until 10 December). A fast, fragile medical carriage whose one instrument, a harpoon on a winch, grapples the
 // ground, walls and machines to throw the carriage about, spears Spellblades to haul them in, lays allies in its bed for
 // treatment, and drags, swings and flings what it holds. Its Skills change how the harpoon holds (Don't Take It Out!),
-// how it strikes (Spearer of Bad News) and what it carries (Infucision). Practice only, behind the lab
-// (docs/design/medescision.md).
+// how it strikes (Spearer of Bad News) and what it carries (Infucision). A match's carriages live in room.medescisions;
+// the Practice lab (?medescision) builds its own in room.medescision (docs/design/medescision.md, "Current
+// specification").
 //
 // Everything here is authoritative room state: the client sends intent (drive, aim, fire, release, Skill, board) and
 // draws what the room says. The carriage is a body (medescisionBody.mjs) and the harpoon's line a rope

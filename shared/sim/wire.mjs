@@ -42,7 +42,7 @@ import { readyPracticeUltimate, configurePracticeOneHit, configurePracticeDragOo
 // except by asking.
 
 import { tryCastSpell, castPreparedSpell, selectPreparedSpell, beginAttack, endAttack, pressButton, setGuard, tryCastOrGauntlet, tryDash, tryGauntletStrike, tryUltimate, releaseOneHitCharge, detonateOneHitWave, fireOneHitWave, applyDamage, killPlayer } from './combat.mjs';
-// Medescision (experimental, Practice lab only)
+// Medescision (the Practice lab carriage, medescision; a match keeps its own in medescisions)
 import { serializeMedescision, serializeMedescisions, medescisionAction, medescisionById, medescisionOperate, hasMedescision } from './medescision.mjs';
 import { medescisionCommand } from './medescisionLab.mjs';
 // what Medescision's riders cannot do from the seat or the cradle (their buttons are the machine's, or nothing)
@@ -1025,7 +1025,7 @@ export function applyRoomCommand(room, player, message, time) {
       return reason?{rejected:reason}:{};
     }
     case 'siegeOperate': {
-      // Medescision (experimental) first: leave its seat (Practice), board its bed, or take its empty seat (Practice)
+      // Medescision first: leave its seat (Practice), board its bed, or take its empty seat (Practice)
       if (hasMedescision(room) && !(room.mode === GAME_MODES.PRACTICE && player.practiceUiFocus && player.operatingMedescisionId)) {
         const handled = medescisionOperate(room, player, time, { practice: room.mode === GAME_MODES.PRACTICE });
         if (handled) return handled;

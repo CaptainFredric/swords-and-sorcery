@@ -1,4 +1,4 @@
-// Medescision's carriage as a body (experimental, Practice lab): a 3D velocity, a heading with its own yaw rate, four
+// Medescision's carriage as a body: a 3D velocity, a heading with its own yaw rate, four
 // tyres with a friction circle, gravity, terrain, walls, ceilings, and the Spellblades it runs into. Nothing here sets a
 // velocity to a wanted value: the engine, the brakes, the tyres, gravity, the rope and collisions each add to it, so a
 // drift, a slingshot round a post or a leap off a ramp come out of how they combine (see docs/design/medescision.md).
@@ -8,7 +8,7 @@ import { surfaceHeightAt, resolvePlayerWorld, ceilingAbove } from '../src/collis
 import { resolveSwordVsGuard } from '../src/combat.mjs';
 import { STAGGER } from '../src/stagger.mjs';
 
-// Every value is PROVISIONAL.
+// Tuned values, not final: the current ones are tabled in docs/design/medescision.md ("Current specification").
 export const BODY = Object.freeze({
   gravity: 18, mass: 5, yawInertia: 16, // (mass units: a Spellblade is 1; inertia about the vertical, mass·m²)
   // (a sprinting Spellblade makes 11 m/s: the carriage outruns one, and gets there in under two seconds)
