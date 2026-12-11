@@ -641,7 +641,8 @@ function harpoonHit(room, m, from, to, world) {
   for (const s of world.solids ?? []) {
     const r = segmentAabbHit([from.x, from.y, from.z], [to.x, to.y, to.z], s);
     // (surface: the top of a block is ground underfoot, its side a wall; it decides only how the bite sounds)
-    if (r) take(r.t, { kind: 'world', surface: (r.normal?.[1] ?? 0) > 0.6 ? 'ground' : 'wall', point: { x: r.point[0], y: r.point[1], z: r.point[2] } });
+    // (material: what it is made of, grouped as a thrust hears it: stone, wood, metal or earth)
+    if (r) take(r.t, { kind: 'world', surface: (r.normal?.[1] ?? 0) > 0.6 ? 'ground' : 'wall', material: surfaceOf(s.material), point: { x: r.point[0], y: r.point[1], z: r.point[2] } });
   }
   const ground = surfaceHeightAt(to.x, to.z, from.y + 0.5, world);
   if (ground !== null && to.y <= ground) {
@@ -737,10 +738,10 @@ function strike(room, m, hit, nowSec, deps) {
     h.jumpWas = Boolean(p.input?.jump); // (a Jump already held as it struck is not a decision)
     h.returnKind = 'struck';
   } else {
-    if (h.loose) { push(room, m, 'harpoonEmbedded', nowSec, { targetKind: hit.kind, surface: hit.surface ?? null, point: hit.point, loose: true }); restorePayload(m, h); startReload(h, 'loose', nowSec); return; }
+    if (h.loose) { push(room, m, 'harpoonEmbedded', nowSec, { targetKind: hit.kind, surface: hit.surface ?? null, material: hit.material ?? (hit.kind === 'world' ? 'earth' : null), point: hit.point, loose: true }); restorePayload(m, h); startReload(h, 'loose', nowSec); return; }
     const machine = hit.kind === 'machine' ? machineTargets(room).find(t => t.machine.id === hit.id)?.machine : null;
     h.attach = anchorFor(hit, machine);
-    push(room, m, 'harpoonEmbedded', nowSec, { targetKind: hit.kind, targetId: hit.id ?? null, machineKind: hit.machineKind ?? null, surface: hit.surface ?? null, point: hit.point });
+    push(room, m, 'harpoonEmbedded', nowSec, { targetKind: hit.kind, targetId: hit.id ?? null, machineKind: hit.machineKind ?? null, surface: hit.surface ?? null, material: hit.material ?? (hit.kind === 'world' ? 'earth' : null), point: hit.point });
     h.returnKind = 'grappled';
   }
   h.state = 'embedded';
@@ -1355,7 +1356,7 @@ export function serializeMedescision(room, nowSec, m = room?.medescision) {
   const h = m.harpoon, sp = m.spearer;
   return {
     id: m.id, type: m.type, team: m.team ?? null, x: r2(m.x), y: r2(m.y), z: r2(m.z), heading: r2(m.heading), yawRate: r2(m.yawRate ?? 0), speed: r2(m.speed), steer: r2(m.steer),
-    velocity: p3(m.velocity), grounded: m.grounded, sliding: Boolean(m.sliding), handbrake: Boolean(m.handbrake), leapIn: r2(Math.max(0, (m.leapReadyAt ?? 0) - nowSec)), leapTotal: MEDESCISION.leap.cooldown, pitch: r2(m.pitch ?? 0), roll: r2(m.roll ?? 0), lift: r2(m.lift ?? 0), overturned: Boolean(m.overturned), pitchRate: r2(m.pitchRate ?? 0), rollRate: r2(m.rollRate ?? 0),
+    velocity: p3(m.velocity), grounded: m.grounded, sliding: Boolean(m.sliding), handbrake: Boolean(m.handbrake), leapIn: r2(Math.max(0, (m.leapReadyAt ?? 0) - nowSec)), leapTotal: MEDESCISION.leap.cooldown, pitch: r2(m.pitch ?? 0), roll: r2(m.roll ?? 0), lift: r2(m.lift ?? 0), groundPitch: r2(m.groundPitch ?? 0), groundRoll: r2(m.groundRoll ?? 0), overturned: Boolean(m.overturned), pitchRate: r2(m.pitchRate ?? 0), rollRate: r2(m.rollRate ?? 0),
     wheelRoll: r2(m.wheelRoll), health: Math.round(m.health), maxHealth: m.maxHealth, mode: m.mode,
     launcher: { health: Math.round(m.launcherHealth), max: MEDESCISION.launcherHealth, downFor: m.launcherDownUntil ? r2(Math.max(0, m.launcherDownUntil - nowSec)) : 0 },
     operatorId: m.operatorId, aim: { yaw: r2(m.aim.yaw), pitch: r2(m.aim.pitch) },

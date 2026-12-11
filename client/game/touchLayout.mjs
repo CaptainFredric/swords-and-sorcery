@@ -235,8 +235,9 @@ const MEDESCISION_ACTIONS=Object.freeze({
   attack:{right:14,bottom:18,size:82},
   guard:{right:106,bottom:22,size:64},
   siegeSkill:{right:24,bottom:112,size:60},
-  // Leap (Jump): the hop, the fling on a hooked rope, or righting it when it is over; beside Let Go
-  jump:{right:178,bottom:26,size:60},
+  // Leap (Jump): the hop, the fling on a hooked rope, or righting it when it is over; above Let Go, beside the brake
+  // (at the bottom beside Let Go it sat on the machine gauge's corner)
+  jump:{right:170,bottom:96,size:56},
   // the handbrake (Sprint): small, above Let Go, under the thumb that steers the aim
   sprint:{right:112,bottom:104,size:50},
   interact:{right:60,top:6,size:40},

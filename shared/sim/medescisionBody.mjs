@@ -47,13 +47,15 @@ export const BODY = Object.freeze({
   // hull is a box round it (half-width a, half-length c, its floor hullUp over the tyres' feet, its frame top over the
   // centre): it rests on whatever of those is down (its wheels, a side, its roof, an end) and goes over a corner only when something carries it past (a hard turn's lean with a bump, a ramp's edge,
   // the rope in the air, a fling, the stick in the air). On its wheels its springs lean it out of a turn and dip the
-  // nose under braking. In the air it keeps the spin it had; it levels itself gently near level (it lands on its wheels
+  // nose under braking (11 December: about 3° steady in a full-lock turn at speed, 4° as it turns in, 3.4° of dive and
+  // of squat; half that before, too little to see from the seat. The springs' band holds that lean with room to spare
+  // and still lets a 14 m/s side slam roll it). In the air it keeps the spin it had; it levels itself gently near level (it lands on its wheels
   // unless asked not to), and with the handbrake pressed in the air the stick flips it (forward/back) or rolls it
   // (left/right).
   // Over on its side or roof it scrapes to a stop; Leap heaves it back onto its wheels, and it rights itself after
   // autoRightSec if left there.
   tumble: Object.freeze({ a: 1.0, b: 0.95, c: 2.0, track: 0.9, wheelBase: 1.3, hullUp: 0.45, top: 0.95, wheelsRoll: 0.3, wheelsPitch: 0.35,
-    suspK: 90, suspC: 4, suspBand: 0.06, pitchK: 160, pitchC: 24, pitchBand: 0.22, rollCentre: 0.35, leanRoll: 0.005, leanPitch: 0.004, leanMax: 0.055,
+    suspK: 90, suspC: 5, suspBand: 0.09, pitchK: 160, pitchC: 24, pitchBand: 0.22, rollCentre: 0.35, leanRoll: 0.01, leanPitch: 0.008, leanMax: 0.08,
     groundDamp: 0.4, airDamp: 0.25, level: 25, levelDamp: 10, levelWithin: 0.9,
     flipAccel: 12, flipMax: 6.5, ropeShare: 0.6, flingShare: 0.5, wallHitUp: 0.3, wallTrip: 1, slap: 0.25, slapDrop: 0.08, scrape: 9, settle: 0.8, settleSec: 0.4, autoRightSec: 3, rightUp: 6.5, rightK: 130, rightC: 23 }),
   ram: Object.freeze({ minSpeed: 4, damagePerMs: 3.2, damageCap: 28, staggerPerMs: 6, staggerCap: 60,

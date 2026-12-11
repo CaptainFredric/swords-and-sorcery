@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MedescisionSound, medescisionEventSound, medescisionRecipe, medescisionInfusionSamples } from './MedescisionSound.mjs';
+import { MedescisionSound, medescisionEventSound, medescisionRecipe, medescisionInfusionSamples, medescisionRollSamples, medescisionWinchSamples, medescisionTreatSamples, medescisionBrakeSamples, medescisionStrainSamples } from './MedescisionSound.mjs';
 
 const ev = (kind, extra = {}) => ({ type: 'medescision', kind, machineId: 'm1', at: 5, ...extra });
 
@@ -88,11 +88,12 @@ test('Infucision prepared: the chamber fills, its note climbing and its pressure
 test('every carriage event that has a sound has a real recipe of its own', () => {
   const kinds = ['harpoonLaunched', 'harpoonEmbedded', 'entrenched', 'vaulted', 'tetherReleased', 'harpoonMissed', 'tetherSevered', 'harpoonRippedOut',
     'slam', 'patientAdmitted', 'patientFlung', 'hullHit', 'launcherHit', 'intercepted', 'parried', 'spearerStarted', 'spearerEnded', 'infucisionTether',
-    'harpoonDestroyed', 'launcherDown', 'launcherRestored'];
+    'harpoonDestroyed', 'launcherDown', 'launcherRestored', 'treatmentInterrupted', 'ropeHit', 'harpoonHit'];
   for (const kind of kinds) {
     const sound = medescisionEventSound(ev(kind));
     assert.ok(sound, kind);
     assert.equal(medescisionRecipe(sound).tag, sound);
+    assert.ok(medescisionRecipe(sound).known, sound + ' is its own recipe, not the fallback');
     assert.ok(medescisionRecipe(sound).layers.length > 0, sound);
   }
   assert.equal(medescisionEventSound(ev('intercepted', { heavy: true })), 'interceptHeavy');
@@ -207,4 +208,60 @@ test('Leap: the springs as it hops, the winch snapping in as it flings (no secon
   };
   assert.equal(landGain(-2, 0.1), 0, 'a bump is not a landing');
   assert.ok(landGain(-12, 1.2) > landGain(-5, 0.7) * 1.4, 'a long fall lands harder than a hop');
+});
+
+test('11 December: a bite sounds like what it bit; righting, discharge, a dry pump and the launcher restored each have their own sound', () => {
+  const bite = (material, surface = 'wall') => medescisionEventSound(ev('harpoonEmbedded', { targetKind: 'world', surface, material }));
+  assert.equal(bite('wood'), 'stickWood');
+  assert.equal(bite('stone'), 'stickWall');
+  assert.equal(bite('stone', 'ground'), 'stickStone');
+  assert.equal(bite('metal'), 'stickMachine');
+  assert.equal(bite('earth', 'ground'), 'stickGround');
+  assert.equal(medescisionEventSound(ev('leapt', { how: 'right' })), 'right', 'righting is not an ordinary landing');
+  assert.equal(medescisionEventSound(ev('treatmentEnded', { reason: 'completed' })), 'discharge');
+  assert.equal(medescisionEventSound(ev('treatmentEnded', { reason: 'outOfSupply' })), 'dry');
+  assert.equal(medescisionEventSound(ev('treatmentEnded', { reason: 'selfDismissed' })), 'unbuckle');
+  assert.equal(medescisionEventSound(ev('treatmentEnded', { reason: 'flung' })), null, 'the fling is its own sound');
+  assert.equal(medescisionEventSound(ev('treatmentEnded', { reason: 'wrecked' })), null);
+  assert.equal(medescisionEventSound(ev('launcherRestored')), 'restored');
+  for (const k of ['right', 'discharge', 'dry', 'unbuckle', 'restored', 'stickWood', 'stickStone', 'creak', 'braceOn', 'braceOff', 'loadFire', 'loadFrost', 'loadGale', 'loadSteel', 'loadSpark'])
+    assert.ok(medescisionRecipe(k).known, k);
+});
+
+test('its own loops: seamless, bounded and not silent; the wheels knock once a turn, the winch clicks fourteen a second, the pump strokes', () => {
+  let seed = 7; const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (const [name, gen] of [['roll', medescisionRollSamples], ['winch', medescisionWinchSamples], ['treat', medescisionTreatSamples], ['brake', medescisionBrakeSamples], ['strain', medescisionStrainSamples]]) {
+    const x = gen(22050, undefined, rand);
+    let peak = 0, sum = 0; for (const v of x) { peak = Math.max(peak, Math.abs(v)); sum += v * v; }
+    const rms = Math.sqrt(sum / x.length);
+    assert.ok(peak <= 1 && rms > 0.01, name + ' rms ' + rms.toFixed(3));
+    // (the join: the last sample runs into the first without a step bigger than the loop's own sample-to-sample motion)
+    let step = 0; for (let i = 1; i < x.length; i++) step = Math.max(step, Math.abs(x[i] - x[i - 1]));
+    assert.ok(Math.abs(x[0] - x[x.length - 1]) <= step + 1e-6, name + ' joins');
+  }
+  // the winch's pawl: energy in 2.4–3 kHz comes in fourteen bursts a second
+  const w = medescisionWinchSamples(22050, 1, rand), env = [];
+  for (let b = 0; b < 100; b++) { let e = 0; for (let i = b * 220; i < b * 220 + 220; i++) e += w[i] * w[i]; env.push(e); }
+  const mean = env.reduce((a, b) => a + b) / env.length; let peaks = 0;
+  for (let i = 1; i < env.length - 1; i++) if (env[i] > mean * 1.5 && env[i] >= env[i - 1] && env[i] > env[i + 1]) peaks++;
+  assert.ok(peaks >= 10 && peaks <= 18, 'pawl clicks ' + peaks);
+});
+
+test('the loops follow the carriage: the treatment pump runs while a patient is treated, the brake on hard deceleration, the strain under load; all stop when it is wrecked, gone or the sound is off', () => {
+  const engine = fakeEngine(), snd = new MedescisionSound(engine);
+  const opts = (now) => ({ active: true, listener: { x: 0, y: 0, z: 2 }, yaw: 0, now });
+  const car = (o = {}) => ({ id: 'm1', x: 0, y: 0, z: 0, speed: 12, grounded: true, velocity: { x: 0, y: 0, z: -12 }, mode: 'ACTIVE', heading: 0,
+    harpoon: { state: 'embedded', length: 10, tension: 300, position: { x: 0, y: 0, z: -10 } }, patient: { id: 'p', paused: false, dry: false }, ...o });
+  snd.update([car()], opts(5));
+  snd.update([car({ speed: 11.7 })], opts(5 + 1 / 60)); // (18 m/s²: reversing against its run)
+  snd.update([car({ speed: 11.4 })], opts(5 + 2 / 60));
+  const keys = () => [...snd.loops.keys()].map((k) => k.split(':')[1]).sort();
+  assert.ok(keys().includes('treat') && keys().includes('strain') && keys().includes('brake') && keys().includes('roll'), keys().join());
+  const handles = [...snd.loops.values()];
+  snd.update([car({ mode: 'DESTROYED', speed: 0 })], opts(5 + 3 / 60));
+  assert.deepEqual(keys(), [], 'wrecked: every loop let go');
+  snd.update([car()], opts(6)); assert.ok(keys().length > 0);
+  snd.update([], opts(6.1)); assert.deepEqual(keys(), [], 'gone from the snapshot');
+  snd.update([car()], opts(7)); snd.update([car()], { ...opts(7.1), active: false }); assert.deepEqual(keys(), [], 'the match over or the sound off');
+  assert.ok(handles.every((h) => h.stopped));
 });

@@ -23,6 +23,12 @@ import { practiceOverride } from '../../shared/src/practiceRecast.mjs';
 import { loadTouchLayout, applyLayoutItem, clearLayoutItem, mountedTouchLayout, layoutForMode, clearTouchButtonOverlap, medescisionTouchLayout } from './touchLayout.mjs';
 import { SIEGE_SKILL_NAMES as MEDESCISION_SKILL_NAMES } from '../../shared/src/siegeLoadout.mjs';
 import { medescisionFireControl, medescisionReleaseControl, medescisionLeapControl } from '../ui/medescisionControlTiles.mjs';
+import { medescisionSkillTile } from '../ui/mountedSiegeSkillTile.mjs';
+// (the Skill button's word when it is ready: what pressing it does)
+const MEDESCISION_TOUCH_SKILL = Object.freeze({ dontTakeItOut: 'PRONGS', spearerOfBadNews: 'SPEARER', infucision: 'INFUSE' });
+// (and what it waits on, in a word that fits the button: the desktop tile's words, shortened)
+const MEDESCISION_TOUCH_STATE = Object.freeze({ 'HOOK FIRST': 'NO HOOK', 'PRONGS SET': 'SET', 'WIND HOME': 'NOT HOME', 'NO CHARGE': 'NO CHARGE',
+  'NO SUPPLY': 'NO SUPPLY', 'LOADED 3/3': 'FULL', COOLDOWN: 'INFUSE', ACTIVE: 'ACTIVE' });
 import { dragOonTouchControlsView } from '../ui/dragOonHudView.mjs';
 import { touchMotionIndicator, TOUCH_MOTION_LABELS } from './touchMotionIndicator.mjs';
 import { VALKYRIE_RITUAL_POINTS,VALKYRIE_RITUAL_PATH,
@@ -613,7 +619,8 @@ export class TouchControls {
       ramLower: Boolean(this.ramMounted && lower),
       ramPitchUp: Boolean(this.ramMounted && pitchUp),
       ramPitchDown: Boolean(this.ramMounted && pitchDown),
-      sprint: this.flightMounted || this.dragMounted ? false : this.ramMounted || this.medMounted
+      // (Medescision's handbrake is its BRAKE button alone: the stick pushed to its edge is full speed)
+      sprint: this.flightMounted || this.dragMounted ? false : this.medMounted ? Boolean(this.chargeHeld) : this.ramMounted
         ? Boolean(this.chargeHeld || (moveAllowed && this.stickState.sprint))
         : Boolean(moveAllowed && (this.stickState.sprint || this.#gateHeld('sprint', this.sprintLatched && moving, 'touch-latch', false))),
       crouch: this.inspectionFlight ? Boolean(this.flightCrouchHeld) :
@@ -1036,11 +1043,23 @@ export class TouchControls {
           // Medescision: what each button does now, in the desktop tiles' words (medescisionControlTiles.mjs)
           const set=(button,text,label)=>{const span=button?.querySelector('span');if(span&&span.textContent!==text)span.textContent=text;button?.setAttribute('aria-label',label);};
           const fire=medescisionFireControl(ms),release=medescisionReleaseControl(ms),leap=medescisionLeapControl(ms);
+          const skill=medescisionSkillTile(ms);
+          // (the Skill's label: what it does now when ready, else what it waits on; its full name on the aria label)
+          const skillLabel=!skill?'SKILL':skill.state==='READY'?MEDESCISION_TOUCH_SKILL[ms?.skillId]??'SKILL':MEDESCISION_TOUCH_STATE[skill.state]??skill.state.replace('LOADED ','');
           set(this.buttons.attack,fire.name,fire.hint);
           set(this.buttons.guard,release.name,release.hint);
           set(this.buttons.jump,leap.name,leap.hint);
           set(this.buttons.sprint,'BRAKE','Handbrake (hold): lock the wheels and slide');
-          set(this.buttons.siegeSkill,'SKILL',MEDESCISION_SKILL_NAMES[ms?.skillId]??'Skill');
+          set(this.buttons.siegeSkill,skillLabel,skill?.hint??MEDESCISION_SKILL_NAMES[ms?.skillId]??'Skill');
+          // its cooldowns (the harpoon's reload, the Leap, an infusion's draw) fill as the desktop tiles' do; a button
+          // that cannot act now is dimmed, one in use is lit
+          for(const [button,view] of [[this.buttons.attack,fire],[this.buttons.guard,release],[this.buttons.jump,leap],[this.buttons.siegeSkill,skill]]){
+            if(!button)continue;
+            setMountedRecovery(button,view?.remaining??0,view?.total??1);
+            button.classList.toggle('med-blocked',Boolean(view?.blocked)&&!((view?.remaining??0)>0));
+            button.classList.toggle('med-active',Boolean(view?.active));
+          }
+          this.buttons.sprint?.classList.toggle('med-active',Boolean(ms?.handbrake));
           set(this.buttons.interact,'LEAVE','Leave the carriage');
           this.#clearDragOonFlightStates();
         } else if (ram) {
@@ -1065,7 +1084,7 @@ export class TouchControls {
           const status=this.buttons.dash.querySelector('.touch-status');if(status)status.textContent='';
         }
 
-        if(this.buttons.siegeSkill){
+        if(this.buttons.siegeSkill&&!med){
           const button=this.buttons.siegeSkill,machine=flight?fb:ram?rb:bl,skill=machine?.skill,remaining=Math.max(0,(skill?.readyAt??0)-serverNow);
           const label=flight?(skill?.phase==='active'?(flightSkillId==='narrowToOne'?(skill.trackingState==='noClearShot'?'NO SHOT':skill.trackingState==='sightLost'?'SIGHT LOST':skill.trackingState==='locked'?'LOCKED':skill.trackingState==='preview'?'MARKED':'ACQUIRE'):
             flightSkillId==='doNotStopMyAscension'?'CHARGE':'FIRE AWAY'):
@@ -1114,12 +1133,13 @@ export class TouchControls {
 
         if (mounted) {
           if (this.buttons.interact) {
-            this.buttons.interact.hidden = false;
+            // (a match's Medescision seat is the machine: only Practice lets its operator step down)
+            this.buttons.interact.hidden = med && snapshot?.mode !== 'PRACTICE';
             delete this.buttons.interact.dataset.mountTarget;
             const label = this.buttons.interact.querySelector('span');
             const text = flight ? 'EJECT' : 'LEAVE';
             if (label && label.textContent !== text) label.textContent = text;
-            this.buttons.interact.setAttribute('aria-label',flight?'Tap to eject into clear space; hold to brake before ejecting':ram?'Leave ram':'Dismount ballista');
+            this.buttons.interact.setAttribute('aria-label',flight?'Tap to eject into clear space; hold to brake before ejecting':ram?'Leave ram':med?'Leave the carriage':'Dismount ballista');
             this.buttons.interact.classList.toggle('terminal-locked', Boolean(fb?.terminalDive));
           }
           if (this.buttons.deploy) {
@@ -2335,9 +2355,9 @@ export class TouchControls {
     const vector = stickVector(delta.x, delta.y, {radius:Math.max(40,radius),
       deadZone:this.mounted?.06:TOUCH.deadZone,sprintActive:this.stickSprintRequested,
       reverseSprint:Boolean(this.ramMounted&&this.ramReverseAvailable)});
-    this.stickSprintRequested = !this.flightMounted && vector.sprint;
+    this.stickSprintRequested = !this.flightMounted && !this.medMounted && vector.sprint;
     // No yellow slider; the existing label reflects server-owned charge.
-    this.motionGuide.classList.toggle('approaching', !this.flightMounted && vector.magnitude >= .78 && (vector.forward >= .55 ||
+    this.motionGuide.classList.toggle('approaching', !this.flightMounted && !this.medMounted && vector.magnitude >= .78 && (vector.forward >= .55 ||
       (this.ramMounted&&this.ramReverseAvailable&&vector.forward<=-.55)));
     this.#gateHeld('move', true, 'touch-stick', false);
     const sprint = this.#gateHeld('sprint', this.stickSprintRequested, 'touch-stick');

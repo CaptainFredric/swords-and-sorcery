@@ -693,7 +693,10 @@ export class GameRuntime {
     // the meter full: a restrained note, once
     this.input.onPreparedSelector = (view) => this.hud.setPreparedSelector?.(view);
     this.hud.onUltimateReady = () => this.#play(ultimateReadyRecipe(), null, 0.9);
-    this.hud.onSiegeMachineChosen = machine => this.socket.send({ type: 'siegeBladesChoose', machine });
+    // (on a touch device the tap on a machine's card also enters the arena: its on-screen controls are there the moment
+    // the machine is boarded, not behind a second tap on CLICK TO ENTER THE ARENA. A mouse keeps its own click, which
+    // asks for pointer lock)
+    this.hud.onSiegeMachineChosen = machine => { this.socket.send({ type: 'siegeBladesChoose', machine }); if (this.touch) this.input.requestPointerLock(); };
     this.input.onDashLocal = (dir) => {
       if (this.trialControlsLocked) return;
       if ((this.localAuth?.operatingBallistaId||this.localAuth?.operatingRamId||this.localAuth?.operatingFightFlightId)) return;
@@ -1472,6 +1475,9 @@ export class GameRuntime {
       this.weapon.setGuard(false);
       this.weapon.cancelCast();
     }
+    // (the choice made, by a tap or by the clock: on a touch device the arena is entered again at once, so the machine's
+    // on-screen controls are there as it is boarded. A mouse needs its own click for pointer lock)
+    if (!picking && this.siegeSelectionOpen && this.touch && snapshot.roomState === 'PLAYING') this.input.requestPointerLock();
     this.siegeSelectionOpen = picking;
     this.latestSnapshot = snapshot;
     this.world?.setRestlessDayState?.(snapshot.modeState,snapshot);

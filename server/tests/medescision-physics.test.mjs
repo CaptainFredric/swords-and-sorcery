@@ -854,3 +854,23 @@ test('crashes knock it about: slammed sideways into a wall at full speed it roll
   turn.run(3, { forward: 1, right: 1 }, () => { lean = Math.max(lean, Math.abs(turn.m.roll)); });
   assert.ok(lean > 0.01 && lean < 0.1, 'a hard turn leans it out, a little: ' + (lean * 57.3).toFixed(1) + '°');
 });
+
+test('it moves on its springs where it can be seen (11 December): a hard turn leans it out by a few degrees, braking dips its nose, accelerating squats it, and each settles back level', () => {
+  const deg = (r) => r * 180 / Math.PI;
+  // a full-lock turn at full speed: 3–6° as it turns in, held near 3°, out of the turn (rolled toward the outside)
+  const turn = lab(); turn.run(3, { forward: 1 }); let most = 0, held = 0, n = 0;
+  turn.run(2.5, { forward: 1, right: 1 }, (t) => { most = Math.max(most, Math.abs(turn.m.roll)); if (t > turn.clock.t - 1) { held += Math.abs(turn.m.roll); n++; } });
+  assert.ok(deg(most) > 3 && deg(most) < 6, 'turning in: ' + deg(most).toFixed(1) + '°');
+  assert.ok(deg(held / n) > 2 && deg(held / n) < 4.5, 'held through the turn: ' + deg(held / n).toFixed(1) + '°');
+  // and after it, level again within half a second
+  turn.run(0.6, { forward: 1 }); assert.ok(Math.abs(deg(turn.m.roll)) < 0.6, 'level after: ' + deg(turn.m.roll).toFixed(2) + '°');
+  // braking from full speed (reverse against its run): the nose dips 2–5°
+  const brake = lab(); brake.run(3, { forward: 1 }); let dive = 0;
+  brake.run(1.2, { forward: -1 }, () => { dive = Math.min(dive, brake.m.pitch); });
+  assert.ok(deg(dive) < -2 && deg(dive) > -5, 'nose down braking: ' + deg(dive).toFixed(1) + '°');
+  // pulling away from a stand: the nose rises 2–5°, and it never leaves its front wheels
+  const go = lab(); let squat = 0, wheelsDown = true;
+  go.run(1.5, { forward: 1 }, () => { squat = Math.max(squat, go.m.pitch); wheelsDown &&= go.m.grounded; });
+  assert.ok(deg(squat) > 2 && deg(squat) < 5, 'nose up accelerating: ' + deg(squat).toFixed(1) + '°');
+  assert.ok(wheelsDown, 'no wheelie');
+});

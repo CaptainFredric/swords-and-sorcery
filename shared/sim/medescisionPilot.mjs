@@ -504,6 +504,10 @@ export function pilotMedescision(room, bot, m, now, { tuning = { reaction: 0.2, 
     input.yaw = aim.yaw; input.pitch = aim.pitch;
     // Infucision: a wounded ally far off gets treatment carried on the harpoon
     if (m.skillId === 'infucision' && ai.plan === 'rescue' && !m.prepared && h.state === 'ready' && aim.d > 9 && m.supply >= MEDESCISION.infucision.supplyCost) act('skill');
+    // and a foe on foot at range takes one infusion's harm with the barb, while the cradle keeps Supply enough for a
+    // full treatment (one load a shot: a full reservoir held for a rescue is not spent on a skirmish)
+    if (m.skillId === 'infucision' && ai.plan === 'harass' && person && !m.prepared && h.state === 'ready' && aim.d > 9
+      && m.supply >= MEDESCISION.infucision.supplyCost + 100) act('skill');
     if (ready && settledOn(m, aim) && aim.d < MEDESCISION.range - 1.5) {
       let hits = false;
       if (person && !machine) {

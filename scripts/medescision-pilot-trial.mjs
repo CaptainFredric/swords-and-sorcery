@@ -54,7 +54,7 @@ export function trial({ world = 'castleward', difficulty = 'formidable', opponen
   if (!mountMedescision(room, m, mal, 0)) return { error: 'no seat' };
   const tuning = SIEGE_DIFFICULTIES[difficulty];
   const out = { shots: 0, shotsOn: { player: 0, world: 0, machine: 0, miss: 0 }, vaults: 0, rams: 0, ramDamage: 0, slams: 0, releases: {},
-    handbrakeSec: 0, withinSix: 0, malDamage: {}, oppDamage: 0, oppDeaths: 0, malDeaths: 0, fell: false, entrenched: 0, spearerSec: 0, postureSec: 0, heldSec: 0 };
+    handbrakeSec: 0, withinSix: 0, malDamage: {}, oppDamage: 0, oppDeaths: 0, malDeaths: 0, fell: false, entrenched: 0, infusionsLoaded: 0, infusionsDelivered: 0, spearerSec: 0, postureSec: 0, heldSec: 0 };
   const runState = {};
   let t = 0, lastOppDeaths = 0;
   while (t < seconds && room.state === 'PLAYING') {
@@ -80,6 +80,8 @@ export function trial({ world = 'castleward', difficulty = 'formidable', opponen
       if (e.kind === 'collision' && e.targetId === 'opp' && e.damage > 0) { out.rams += 1; out.ramDamage += e.damage; }
       if (e.kind === 'slam') out.slams += 1;
       if (e.kind === 'entrenched') out.entrenched += 1;
+      if (e.kind === 'infucisionPrepared') out.infusionsLoaded += 1;
+      if (e.kind === 'infucisionDelivered') out.infusionsDelivered += 1;
       if (e.kind === 'tetherReleased') out.releases[e.reason] = (out.releases[e.reason] ?? 0) + 1;
       if (e.kind === 'wrecked' || e.kind === 'destroyed') out.fell = out.fell || e.how === 'fell' || e.reason === 'fell';
     }

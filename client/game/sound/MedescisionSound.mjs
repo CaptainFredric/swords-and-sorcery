@@ -2,8 +2,10 @@
 // heavy bolt thud of it biting into the ground, lighter into a wall, an iron clank on a machine), the rope (let go,
 // snapped, ripped out), the winch's ratchet while it hauls, the launcher's catch as it reloads, and the carriage itself
 // (its wheels on the road, and its tyres skidding when it slides). Synthesised, as the other machines' are.
+// (11 December: its own wheels and winch, no longer Bi-Bye-llista's; its frame creaking under strain; brakes; the
+// cradle's buckles, pump and send-off bell; a wood, stone, metal and earth bite for the harpoon; the prongs opening;
+// righting on its springs; the rope groaning under load)
 import { ring, spatialize } from './soundRecipes.mjs';
-import { biByeLoopSamples } from './BiByeSound.mjs';
 
 const noise = (freq, decay, gain, at = 0, filter = 'bandpass', q = 0.7) => ({ type: 'noise', filter, freq, q, attack: 0.002, decay, gain, at });
 const tone = (wave, freq, slideTo, decay, gain, at = 0, attack = 0.001) => ({ type: 'tone', wave, freq, slideTo, attack, decay, gain, at });
@@ -31,12 +33,19 @@ export function medescisionRecipe(kind, rand = Math.random) {
     hok: [tone('sine', 330, 190, 0.075, 0.55), noise(850, 0.045, 0.4, 0, 'bandpass', 2.5), thud(105, 0.16, 0.5, 0.005), { ...ring(rand, 640, { decay: 0.12, gain: 0.04, partials: 2 }), at: 0.01 }],
     // into the ground: a heavy bolt thud, the earth giving, a crack, grit settling
     stickGround: [thud(70, 0.34, 0.95), thud(140, 0.09, 0.4), noise(420, 0.22, 0.5, 0, 'lowpass'), noise(1800, 0.05, 0.2), ...grit(3, 0.035, 0.06, 0.03)],
+    // into timber: a hollow thock, the grain splitting round the head
+    stickWood: [tone('sine', 240, 150, 0.12, 0.7), noise(700, 0.09, 0.45, 0, 'bandpass', 2.6), noise(3600, 0.05, 0.16, 0.012, 'highpass'),
+      ...Array.from({ length: 4 }, (_, i) => noise(2200 + i * 450, 0.014, 0.1 - i * 0.015, 0.02 + i * 0.019, 'bandpass', 4))],
+    // into stone: a hard crack, chips skittering, the iron head ringing
+    stickStone: [thud(120, 0.16, 0.6), noise(3000, 0.03, 0.5, 0, 'highpass'), { ...ring(rand, 260, { decay: 0.28, gain: 0.08, partials: 3 }), at: 0.004 }, ...grit(4, 0.028, 0.09, 0.02)],
     // into masonry or timber: lighter and harder, with a little ring of the iron head
     stickWall: [thud(95, 0.22, 0.75), noise(1300, 0.07, 0.42), { ...ring(rand, 230, { decay: 0.2, gain: 0.06, partials: 3 }), at: 0.005 }, ...grit(2, 0.03, 0.05, 0.02)],
     // into a machine: iron on iron
     stickMachine: [noise(2400, 0.05, 0.35), thud(150, 0.12, 0.5), ring(rand, 410, { decay: 0.5, gain: 0.14, partials: 4 })],
-    // the barbs set (entrenched): a short wrench and a click
-    set: [noise(700, 0.08, 0.2, 0, 'bandpass', 3), noise(2600, 0.02, 0.18, 0.05, 'highpass')],
+    // Don't Take It Out!: the four prongs spring open inside (four quick iron clicks), the head wrenches round and the
+    // rope pays out a turn with a groan of the drum
+    set: [...Array.from({ length: 4 }, (_, i) => noise(2900 + i * 260, 0.016, 0.26, i * 0.026, 'bandpass', 3.5)),
+      { ...ring(rand, 720, { decay: 0.14, gain: 0.05, partials: 3 }), at: 0.09 }, noise(420, 0.22, 0.26, 0.08, 'bandpass', 3), tone('triangle', 95, 70, 0.26, 0.16, 0.1)],
     // let go: the latch clicks and the slack rope slaps
     letGo: [noise(2600, 0.02, 0.2, 0, 'highpass'), noise(900, 0.09, 0.24, 0.015, 'bandpass', 1.5), thud(200, 0.05, 0.18, 0.015)],
     // out of rope: the line goes slack in the air
@@ -53,15 +62,48 @@ export function medescisionRecipe(kind, rand = Math.random) {
     // the fling: the winch snaps the line in hard (a burst of ratchet), the rope cracks taut, the latch lets it go
     flingOff: [...grit(4, 0.018, 0.12), noise(3200, 0.03, 0.42, 0.07, 'highpass'), tone('triangle', 900, 260, 0.1, 0.16, 0.07), thud(120, 0.1, 0.4, 0.07), noise(900, 0.09, 0.22, 0.1, 'bandpass', 1.5)],
     // down again: the wheels and the springs taking the carriage's weight (event gain: how hard)
-    land: [thud(64, 0.3, 0.9), thud(130, 0.08, 0.35), noise(360, 0.2, 0.45, 0, 'lowpass'), { ...ring(rand, 210, { decay: 0.18, gain: 0.05, partials: 3 }), at: 0.01 }, ...grit(2, 0.03, 0.06, 0.02)],
+    land: [thud(64, 0.3, 0.9), thud(130, 0.08, 0.35), noise(360, 0.2, 0.45, 0, 'lowpass'), { ...ring(rand, 210, { decay: 0.18, gain: 0.05, partials: 3 }), at: 0.01 },
+      ...grit(2, 0.03, 0.06, 0.02), tone('triangle', 150, 104, 0.28, 0.12, 0.03), noise(460, 0.16, 0.12, 0.12, 'bandpass', 5)],
+    // righted (Leap from on its side or roof): the ratchet heaving, quickening, the frame groaning up, the springs
+    // twanging as it comes over, and its wheels down with a bounce
+    right: [...Array.from({ length: 7 }, (_, i) => noise(2300 + i * 90, 0.018, 0.2, 0.25 * (1 - (1 - i / 7) ** 1.6), 'bandpass', 3)),
+      noise(330, 0.34, 0.3, 0.04, 'bandpass', 4), tone('triangle', 120, 260, 0.2, 0.16, 0.2), thud(68, 0.3, 0.85, 0.42), noise(380, 0.18, 0.4, 0.42, 'lowpass'),
+      tone('triangle', 160, 108, 0.3, 0.12, 0.45)],
+    // the frame complaining under strain (a bump, a hard turn, a jolt): a timber groan with an iron rattle in it
+    creak: (() => { const v = 0.8 + rand() * 0.4; return [noise(310 * v, 0.22, 0.2, 0, 'bandpass', 6), noise(520 * v, 0.14, 0.12, 0.05, 'bandpass', 7),
+      ...Array.from({ length: 3 }, (_, i) => noise(1500 + rand() * 900, 0.012, 0.07, 0.04 + i * 0.045 + rand() * 0.02, 'bandpass', 5))]; })(),
     // the launcher's catch as the next harpoon seats
     catch: [noise(2150, 0.04, 0.28), thud(180, 0.11, 0.32), ring(rand, 420, { decay: 0.23, gain: 0.06, partials: 3 })],
     // a body thrown into a wall at the end of the rope
     slam: [thud(62, 0.4, 0.85), noise(380, 0.3, 0.45, 0, 'lowpass'), noise(1500, 0.08, 0.3)],
-    // into the cradle
-    cradle: [thud(120, 0.2, 0.45), noise(2200, 0.03, 0.2, 0.06, 'highpass'), thud(220, 0.06, 0.2, 0.06)],
-    // thrown out of it
-    fling: [noise(700, 0.18, 0.3, 0, 'bandpass', 0.9), thud(140, 0.12, 0.35)],
+    // into the cradle: the body down on the mattress, then the three restraints buckled over them, chest, waist and
+    // legs, and drawn tight
+    cradle: [thud(120, 0.2, 0.45), noise(500, 0.14, 0.2, 0, 'lowpass'),
+      ...[0.16, 0.27, 0.38].flatMap((t, i) => [noise(2600 - i * 150, 0.018, 0.22, t, 'bandpass', 3), thud(240 - i * 20, 0.04, 0.14, t + 0.006)]),
+      noise(1400, 0.1, 0.1, 0.42, 'bandpass', 4)],
+    // let out of it (they left, or asked to): the buckles thrown open
+    unbuckle: [...[0, 0.07, 0.13].map((t, i) => noise(2400 + i * 160, 0.02, 0.2, t, 'bandpass', 3)), noise(700, 0.12, 0.14, 0.15, 'bandpass', 1.5)],
+    // treatment done: the buckles thrown open, the cradle's hinge tipping them out, and a small bell (the session is
+    // over; Dr. Mal Practice will see you never)
+    discharge: [...[0, 0.06, 0.12].map((t, i) => noise(2400 + i * 160, 0.02, 0.2, t, 'bandpass', 3)), noise(420, 0.2, 0.16, 0.1, 'bandpass', 5),
+      thud(130, 0.12, 0.28, 0.3), { ...ring(rand, 1568, { decay: 0.9, gain: 0.07, partials: 3 }), at: 0.02 }],
+    // Supply run dry mid-treatment: the pump coughs and winds down, its pressure hissing away
+    dry: [...[0, 0.16, 0.37].map((t, i) => noise(260, 0.09, 0.32 - i * 0.07, t, 'lowpass')), tone('sawtooth', 120, 46, 0.55, 0.07, 0.05), noise(4200, 0.5, 0.07, 0.1, 'highpass')],
+    // treatment interrupted by a blow to the patient: the pump stutters
+    hiccup: [noise(280, 0.06, 0.2, 0, 'lowpass'), noise(1900, 0.02, 0.08, 0.03, 'bandpass', 3)],
+    // Discharge: the cradle's spring throws them out (the buckles snapping open, the arm's deep thunk, the spring's
+    // twang, the air)
+    fling: [...[0, 0.035, 0.07].map((t, i) => noise(2600 + i * 200, 0.016, 0.22, t, 'bandpass', 3)), thud(78, 0.24, 0.8, 0.09), tone('triangle', 110, 230, 0.2, 0.2, 0.1),
+      sweep(600, 1900, 0.32, 0.22, 0.1, 0.9), noise(900, 0.12, 0.2, 0.1, 'bandpass', 1.2)],
+    // the launcher back in action: the works wound back up (a ratchet), the bolt racked, the catch
+    restored: [...Array.from({ length: 5 }, (_, i) => noise(2200 + i * 120, 0.018, 0.16, i * 0.05, 'bandpass', 3)), thud(160, 0.1, 0.36, 0.3), noise(2600, 0.03, 0.24, 0.32, 'highpass'),
+      { ...ring(rand, 420, { decay: 0.25, gain: 0.07, partials: 3 }), at: 0.32 }],
+    // a blade cuts at the rope (it thrums and frays) and at the harpoon's iron
+    ropeHit: [tone('triangle', 190, 150, 0.2, 0.18), noise(1300, 0.06, 0.24, 0, 'bandpass', 2), noise(3400, 0.04, 0.12, 0.01, 'highpass')],
+    harpoonHit: [noise(3000, 0.03, 0.3, 0, 'highpass'), ring(rand, 560, { decay: 0.28, gain: 0.1, partials: 4 }), thud(200, 0.05, 0.2)],
+    // Spearer of Bad News braced (Guard held): the housing locks forward, the spring set
+    braceOn: [noise(1800, 0.03, 0.22, 0, 'bandpass', 3), thud(150, 0.08, 0.3, 0.01), tone('triangle', 260, 380, 0.12, 0.07, 0.03)],
+    braceOff: [tone('triangle', 340, 200, 0.12, 0.06), noise(1500, 0.03, 0.14, 0.05, 'bandpass', 3)],
     // Spearer of Bad News, one thrust: the iron head drawn fast past the housing's lip (a bright shik), a click of the
     // drive, and the faint zing of the shaft; each a little different (it is twelve a second)
     shik: (() => { const v = 0.85 + rand() * 0.3; return [noise(5200 * v, 0.032, 0.3, 0, 'bandpass', 2.4), noise(2900 * v, 0.05, 0.14, 0.008, 'bandpass', 1.6), tone('triangle', 2500 * v, 3300 * v, 0.03, 0.05, 0.004), thud(170 * v, 0.035, 0.12)]; })(),
@@ -90,6 +132,12 @@ export function medescisionRecipe(kind, rand = Math.random) {
     spearerOff: [tone('triangle', 380, 140, 0.24, 0.08), noise(900, 0.12, 0.14, 0, 'bandpass', 1.2), thud(110, 0.12, 0.35, 0.16)],
     // the rope latched on or off a loaded harpoon
     latch: [noise(2800, 0.018, 0.22, 0, 'highpass'), thud(220, 0.04, 0.18), noise(1600, 0.02, 0.12, 0.05, 'bandpass', 2)],
+    // an infusion loaded into the reservoir: each element's own signature after the chamber fills
+    loadFire: [noise(500, 0.3, 0.22, 0, 'lowpass'), thud(90, 0.2, 0.25, 0.02)],
+    loadFrost: [ring(rand, 2100, { decay: 0.4, gain: 0.04, partials: 3 }), ...grit(3, 0.04, 0.05, 0.02)],
+    loadGale: [sweep(500, 1400, 0.4, 0.16, 0, 0.8)],
+    loadSteel: [ring(rand, 640, { decay: 0.5, gain: 0.09, partials: 5 })],
+    loadSpark: [noise(6000, 0.04, 0.16, 0, 'highpass'), tone('square', 2100, 900, 0.05, 0.05, 0.03)],
     // the infusion goes in: the head's valve opens into them (a pressured pssht and a liquid bloop)
     injectBase: [noise(5200, 0.22, 0.26, 0, 'highpass'), tone('sine', 520, 980, 0.09, 0.18, 0.01), thud(140, 0.06, 0.2)],
     injectFire: [thud(80, 0.3, 0.55), noise(320, 0.35, 0.45, 0, 'lowpass'), noise(1400, 0.12, 0.2, 0.02)],
@@ -103,7 +151,7 @@ export function medescisionRecipe(kind, rand = Math.random) {
     // the hull or the launcher struck
     hull: [noise(410, 0.16, 0.42), thud(115, 0.23, 0.55), { ...ring(rand, 185, { decay: 0.24, gain: 0.06, partials: 3 }), at: 0.015 }],
   };
-  return { tag: kind, layers: recipes[kind] ?? recipes.hull, reverb: ['stickGround', 'slam', 'twip', 'twipLoaded', 'ramHit'].includes(kind) ? 0.26 : 0.14 };
+  return { tag: kind, known: kind in recipes, layers: recipes[kind] ?? recipes.hull, reverb: ['stickGround', 'stickStone', 'slam', 'twip', 'twipLoaded', 'ramHit', 'fling', 'right'].includes(kind) ? 0.26 : 0.14 };
 }
 
 // A loop that joins itself without a seam: generated a little long, its tail crossfaded into its head (no dip at the
@@ -133,6 +181,93 @@ export function medescisionSkidSamples(rate = 22050, seconds = 2, rand = Math.ra
     const grain = body(w, 520 + rand() * 60, 2.2) * crunch;
     return lo2 * 2.4 + grain * 0.5;
   }).map((v) => Math.max(-1, Math.min(1, v * 0.9)));
+}
+
+/** Its wheels on the road (at about 5 m/s; played faster with speed): iron tyres on packed earth, a low rumble with
+ *  gravel crunching under them, each wheel's tyre joint knocking once a turn (four wheels, never quite together), and
+ *  the timber frame rattling loose on its pins; two seconds, seamless. */
+export function medescisionRollSamples(rate = 22050, seconds = 2, rand = Math.random) {
+  const n = Math.floor(rate * seconds), fade = Math.floor(rate * 0.25);
+  const knock = resonator(rate), rattle = resonator(rate), crunch = resonator(rate);
+  // (four tyre joints: a turn is about 0.78 s at this speed, each wheel a little out of step with the others)
+  const joints = [0, 0.21, 0.43, 0.6].map((p, i) => ({ period: 0.78 * (1 + (i - 1.5) * 0.012), phase: p }));
+  let lo = 0, lo2 = 0, hit = 0, clack = 0, grain = 0;
+  return seamless(n, fade, (i) => {
+    const t = i / rate, w = rand() * 2 - 1;
+    lo = 0.97 * lo + 0.03 * w; lo2 = 0.9 * lo2 + 0.1 * lo;
+    for (const j of joints) { const k = ((t + j.phase) % j.period) * rate; if (k < 1) hit = 0.7 + rand() * 0.3; }
+    hit *= 0.994;
+    if (rand() < 7 / rate) clack = 0.5 + rand() * 0.5; clack *= 0.985;
+    if (rand() < 40 / rate) grain = 0.3 + rand() * 0.7; grain *= 0.97;
+    const v = lo2 * 7 + knock(w, 95, 3) * hit * 3 + rattle(w, 760 + rand() * 80, 9) * clack * 1.6 + crunch(w, 2400, 2) * grain * 0.5;
+    return Math.max(-1, Math.min(1, v * 0.8));
+  });
+}
+
+/** The winch hauling under load: the pawl clicking over the drum's teeth (fourteen a second at full haul), the drum
+ *  groaning, the rope creaking as it winds on; one second, seamless (played faster as it hauls faster). */
+export function medescisionWinchSamples(rate = 22050, seconds = 1, rand = Math.random) {
+  const n = Math.floor(rate * seconds), fade = Math.floor(rate * 0.1), teeth = 14;
+  const pawl = resonator(rate), pawl2 = resonator(rate), creak = resonator(rate);
+  let click = 0, slip = 0;
+  return seamless(n, fade, (i) => {
+    const t = i / rate, w = rand() * 2 - 1;
+    if (Math.floor(t * teeth) !== Math.floor((t - 1 / rate) * teeth)) click = 0.8 + rand() * 0.2;
+    click *= 0.986;
+    if (rand() < 60 / rate) slip = 0.4 + rand() * 0.6; slip *= 0.99; // (the rope's stick-slip as it bites the drum)
+    const groan = Math.sin(2 * Math.PI * 62 * t) * (0.6 + 0.4 * Math.sin(2 * Math.PI * 3 * t)) * 0.18;
+    const v = pawl(w, 2700, 7) * click * 2.4 + pawl2(w, 1150, 5) * click * 1.2 + creak(w, 420, 8) * slip * 1.4 + groan;
+    return Math.max(-1, Math.min(1, v * 0.8));
+  });
+}
+
+/** The cradle's treatment machinery running: a pump's piston (four strokes in 2.5 s: a push of pressure, the valve's
+ *  click), the infusion bubbling through its lines, and the clockwork under it ticking; seamless. */
+export function medescisionTreatSamples(rate = 22050, seconds = 2.5, rand = Math.random) {
+  const n = Math.floor(rate * seconds), fade = Math.floor(rate * 0.2), stroke = seconds / 4;
+  const body = resonator(rate), valve = resonator(rate), bub = resonator(rate);
+  let tick = 0, bubble = 0, bf = 600;
+  return seamless(n, fade, (i) => {
+    const t = i / rate, w = rand() * 2 - 1, ph = (t % stroke) / stroke;
+    const push = ph < 0.45 ? Math.sin(Math.PI * ph / 0.45) : 0; // (the piston's pressure stroke)
+    const click = ph >= 0.45 && ph < 0.45 + 0.012 ? 1 : 0;
+    if (Math.floor(t * 8) !== Math.floor((t - 1 / rate) * 8)) tick = 0.5;
+    tick *= 0.97;
+    if (rand() < 9 / rate) { bubble = 0.4 + rand() * 0.6; bf = 450 + rand() * 500; }
+    bubble *= 0.9985; bf *= 1.00004;
+    const v = body(w, 180, 2) * push * 1.4 + valve(w, 2100, 6) * (click + tick * 0.4) * 2 + bub(w, bf, 14) * bubble * 0.9;
+    return Math.max(-1, Math.min(1, v * 0.75));
+  });
+}
+
+/** The brake: oak blocks pressed onto iron tyres (a juddering squeal, stick and slip, over a grinding scrape); one
+ *  second, seamless. */
+export function medescisionBrakeSamples(rate = 22050, seconds = 1, rand = Math.random) {
+  const n = Math.floor(rate * seconds), fade = Math.floor(rate * 0.12);
+  const sq = resonator(rate), sq2 = resonator(rate), scrape = resonator(rate);
+  let next = 0, pulse = 0;
+  return seamless(n, fade, (i) => {
+    const w = rand() * 2 - 1;
+    if (i >= next) { pulse = 1; next = i + Math.floor(rate / (85 + rand() * 25)); } // (stick-slip: about 90 a second)
+    pulse *= 0.93;
+    const v = sq(pulse * 2 + w * 0.15, 1320, 22) * 1.3 + sq2(pulse * 2 + w * 0.15, 1980, 26) * 0.6 + scrape(w, 640, 1.2) * 0.9;
+    return Math.max(-1, Math.min(1, v * 0.7));
+  });
+}
+
+/** The rope under load (hooked to something that pulls back, or to the ground under the carriage's weight): a hemp
+ *  groan, creaking in fits as it stretches; two seconds, seamless. */
+export function medescisionStrainSamples(rate = 22050, seconds = 2, rand = Math.random) {
+  const n = Math.floor(rate * seconds), fade = Math.floor(rate * 0.2);
+  const g = resonator(rate), g2 = resonator(rate);
+  let fit = 0;
+  return seamless(n, fade, (i) => {
+    const t = i / rate, w = rand() * 2 - 1;
+    if (rand() < 3 / rate) fit = 0.6 + rand() * 0.4; fit = fit * 0.9997;
+    const stick = (Math.sin(2 * Math.PI * (38 + 6 * Math.sin(2 * Math.PI * 0.7 * t)) * t) > 0.6 ? 1 : 0.2) * fit;
+    const v = g(w * stick + w * 0.05, 360 + 40 * Math.sin(2 * Math.PI * 0.5 * t), 10) * 1.6 + g2(w * stick, 880, 12) * 0.6;
+    return Math.max(-1, Math.min(1, v * 0.8));
+  });
 }
 
 /** The harpoon's rope running out: the drum spinning (a fast flutter, too fast to hear as beats), the line singing
@@ -219,12 +354,15 @@ export function medescisionEventSound(event) {
     case 'harpoonEmbedded':
       if (event.targetKind === 'player') return 'hok';
       if (event.targetKind === 'machine') return 'stickMachine';
-      // the ground under it (the point near the floor) or a wall
-      return event.surface === 'ground' ? 'stickGround' : event.surface === 'wall' ? 'stickWall' : 'stickGround';
+      // what it bit into: timber, stone, iron; earth (the ground, or a bank of it)
+      if (event.material === 'wood') return 'stickWood';
+      if (event.material === 'stone') return event.surface === 'ground' ? 'stickStone' : 'stickWall';
+      if (event.material === 'metal') return 'stickMachine';
+      return event.surface === 'wall' && !event.material ? 'stickWall' : 'stickGround';
     case 'entrenched': return 'set';
     case 'vaulted': return 'heave';
     case 'tetherReleased': return event.reason === 'flung' ? null : 'letGo'; // (the fling's own sound lets it go)
-    case 'leapt': return event.how === 'fling' ? 'flingOff' : event.how === 'right' ? 'land' : 'leap';
+    case 'leapt': return event.how === 'fling' ? 'flingOff' : event.how === 'right' ? 'right' : 'leap';
     case 'harpoonMissed': return 'slack';
     case 'tetherSevered': return 'snap';
     case 'harpoonRippedOut': return 'ripped';
@@ -232,6 +370,11 @@ export function medescisionEventSound(event) {
     case 'collision': return event.outcome === 'push' ? null : 'ramHit';
     case 'patientAdmitted': return 'cradle';
     case 'patientFlung': return 'fling';
+    // let out: treated, run dry, or by their own wish (flung has its own sound; wrecked and died are heard otherwise)
+    case 'treatmentEnded': return event.reason === 'completed' ? 'discharge' : event.reason === 'outOfSupply' ? 'dry' : event.reason === 'left' || event.reason === 'selfDismissed' ? 'unbuckle' : null;
+    case 'treatmentInterrupted': return 'hiccup';
+    case 'ropeHit': return 'ropeHit';
+    case 'harpoonHit': return 'harpoonHit';
     case 'hullHit': case 'launcherHit': return 'hull';
     case 'infucisionPrepared': return 'infuse';
     case 'infucisionDelivered': return 'inject';
@@ -242,13 +385,17 @@ export function medescisionEventSound(event) {
     case 'spearerEnded': return 'spearerOff';
     case 'harpoonDestroyed': return 'harpoonBroken';
     case 'launcherDown': return 'launcherDown';
-    case 'launcherRestored': return 'catch';
+    case 'launcherRestored': return 'restored';
     default: return null;
   }
 }
 
+// each loop's buffer, generated once on first use
+const LOOPS = { roll: () => medescisionRollSamples(), winch: () => medescisionWinchSamples(), skid: () => medescisionSkidSamples(), wind: () => medescisionWindSamples(),
+  zip: () => medescisionZipSamples(), treat: () => medescisionTreatSamples(), brake: () => medescisionBrakeSamples(), strain: () => medescisionStrainSamples() };
+
 export class MedescisionSound {
-  constructor(engine) { this.engine = engine; this.loops = new Map(); this.seen = new Set(); this.buffers = new Map(); this.last = new Map(); this.skid = new Map(); this.active = false; }
+  constructor(engine) { this.engine = engine; this.loops = new Map(); this.seen = new Set(); this.buffers = new Map(); this.last = new Map(); this.skid = new Map(); this.brake = new Map(); this.active = false; }
   #place(p) { return spatialize(this.options?.listener, this.options?.yaw ?? 0, p); }
   play(kind, at, gain = 1) {
     if (!this.active || !this.engine?.running || !at) return;
@@ -260,7 +407,7 @@ export class MedescisionSound {
     if (!wanted || !at) { live?.stop(0.08); this.loops.delete(key); return; }
     const place = this.#place(at), options = { bus: 'sfx', pan: place.pan, gain: place.gain * gain, rate, loop: true, attack: 0.05 };
     if (live) { live.place({ gain: options.gain, pan: options.pan, rate }); return; }
-    if (!this.buffers.has(kind)) this.buffers.set(kind, this.engine.buffer(kind === 'skid' ? medescisionSkidSamples() : kind === 'wind' ? medescisionWindSamples() : kind === 'zip' ? medescisionZipSamples() : biByeLoopSamples(kind), 22050));
+    if (!this.buffers.has(kind)) this.buffers.set(kind, this.engine.buffer(LOOPS[kind](), 22050));
     const handle = this.engine.playBuffer(this.buffers.get(kind), options);
     if (handle) this.loops.set(key, handle);
   }
@@ -273,10 +420,12 @@ export class MedescisionSound {
     for (const s of states ?? []) {
       const at = { x: s.x, y: s.y, z: s.z }, d = options.listener ? Math.hypot(s.x - options.listener.x, s.z - options.listener.z) : 0;
       const prev = this.last.get(s.id);
+      let creakAt = prev?.creakAt ?? null;
       if (d < 40) {
         near.add(s.id);
         const live = s.mode !== 'DESTROYED', speed = Math.abs(s.speed ?? 0), h = s.harpoon ?? {};
-        this.#loop(s.id + ':roll', 'roll', live && speed > 0.4 && s.grounded, at, 0.26, Math.max(0.5, speed / 4));
+        // (its wheels: on its wheels and rolling; louder and quicker with speed, not pitched up into a whine)
+        this.#loop(s.id + ':roll', 'roll', live && speed > 0.4 && s.grounded && !s.overturned, at, 0.14 + 0.16 * Math.min(1, speed / 10), 0.6 + Math.min(1, speed / 14) * 0.9);
         // the tyres: as loud as the carriage is sliding sideways, eased in briskly and out slowly, so a drift swells and
         // fades (the sideways part of its velocity: right is (cos h, −sin h))
         const v = s.velocity ?? { x: 0, z: 0 }, hh = s.heading ?? 0, slip = Math.abs(v.x * Math.cos(hh) - v.z * Math.sin(hh));
@@ -292,9 +441,27 @@ export class MedescisionSound {
         // the air rushing past (heard from one's own carriage: from the outside a passing carriage is its wheels)
         const sp3 = Math.hypot(s.velocity?.x ?? 0, s.velocity?.y ?? 0, s.velocity?.z ?? 0), wind = medescisionWindLevel(sp3);
         this.#loop(s.id + ':wind', 'wind', live && s.id === options.mine && wind.gain > 0.005, at, wind.gain, wind.rate);
-        // the winch: hauling in (the rope shortening while embedded) or reeling a spent harpoon home
+        // the winch: hauling in (the rope shortening while embedded), quicker as it hauls faster, heavier under load
         const hauling = h.state === 'embedded' && prev?.length != null && h.length < prev.length - 0.01;
-        this.#loop(s.id + ':winch', 'ratchet', live && hauling, at, 0.2, 1);
+        const haul = hauling ? (prev.length - h.length) / step : 0, load = Math.max(0, Math.min(1, ((h.tension ?? 0) - 40) / 300));
+        this.#loop(s.id + ':winch', 'winch', live && hauling, at, 0.16 + 0.14 * load, 0.6 + Math.min(0.8, haul / 15));
+        // the rope under load, hauling or not (Don't Take It Out! held against a Spellblade pulling away)
+        this.#loop(s.id + ':strain', 'strain', live && h.state === 'embedded' && load > 0.05, h.position ?? at, 0.08 + 0.24 * load, 0.9 + 0.25 * load);
+        // the brake: hard deceleration on the ground (reversing against its run, or the handbrake), eased
+        const was2 = this.brake.get(s.id) ?? 0, decel = prev?.speed != null ? (prev.speed - speed) / step : 0;
+        const wantBrake = live && s.grounded && speed > 2 ? Math.max(Math.max(0, Math.min(1, (decel - 4) / 10)), s.handbrake ? 0.5 : 0) : 0;
+        const brake = was2 + (wantBrake - was2) * (1 - Math.exp(-step * (wantBrake > was2 ? 14 : 5)));
+        this.brake.set(s.id, brake);
+        this.#loop(s.id + ':brake', 'brake', live && brake > 0.04 && speed > 1, at, 0.22 * brake, 0.85 + 0.2 * Math.min(1, speed / 14));
+        // the cradle's machinery, while it is treating someone (quiet while a blow has interrupted it)
+        const treating = live && s.patient && !s.patient.dry;
+        this.#loop(s.id + ':treat', 'treat', treating, at, s.patient?.paused ? 0.05 : 0.14, s.patient?.paused ? 0.8 : 1);
+        // the frame complaining: a jolt in its pitch or roll on the ground, now and then (never a run of them)
+        const jolt = Math.max(Math.abs((s.pitchRate ?? 0) - (prev?.pitchRate ?? 0)), Math.abs((s.rollRate ?? 0) - (prev?.rollRate ?? 0)));
+        if (live && s.grounded && jolt > 0.35 && (options.now ?? 0) - (prev?.creakAt ?? -Infinity) > 0.45) { this.play('creak', at, Math.min(1, 0.3 + jolt * 0.5)); creakAt = options.now; }
+        // Spearer of Bad News braced and let down
+        if (prev && !prev.posture && s.spearer?.posture) this.play('braceOn', at, 0.8);
+        if (prev?.posture && s.spearer && !s.spearer.posture) this.play('braceOff', at, 0.7);
         // the next harpoon seats
         if (prev?.state === 'reloading' && h.state === 'ready') this.play('catch', at, 0.8);
         // down again after a real flight (a leap, a ramp, a vault, a fling): heard by how fast it came down
@@ -313,10 +480,11 @@ export class MedescisionSound {
         });
       }
       this.last.set(s.id, { state: s.harpoon?.state, length: s.harpoon?.length, seq: s.spearer?.seq, hits: s.spearer?.hits, skid: this.skid.get(s.id) ?? 0, now: options.now,
+        speed: Math.abs(s.speed ?? 0), pitchRate: s.pitchRate ?? 0, rollRate: s.rollRate ?? 0, posture: Boolean(s.spearer?.posture), creakAt,
         grounded: s.grounded !== false, vy: s.velocity?.y ?? 0, airSince: s.grounded === false ? (prev?.grounded === false ? prev.airSince : options.now) : null });
     }
     for (const key of [...this.loops.keys()]) if (!near.has(key.split(':')[0])) { this.loops.get(key)?.stop(0.08); this.loops.delete(key); }
-    for (const id of [...this.last.keys()]) if (!(states ?? []).some((s) => s.id === id)) this.last.delete(id);
+    for (const id of [...this.last.keys()]) if (!(states ?? []).some((s) => s.id === id)) { this.last.delete(id); this.skid.delete(id); this.brake.delete(id); }
   }
   event(event, states, now) {
     const kind = medescisionEventSound(event);
@@ -326,12 +494,18 @@ export class MedescisionSound {
     this.seen.add(key); if (this.seen.size > 160) this.seen.delete(this.seen.values().next().value);
     const s = (states ?? []).find((c) => c.id === event.machineId);
     const at = event.point ?? (['hok', 'stickGround', 'stickWall', 'stickMachine', 'set', 'slack', 'ripped', 'slam', 'harpoonBroken'].includes(kind) ? s?.harpoon?.position : null) ?? (s ? { x: s.x, y: s.y, z: s.z } : null);
-    if (kind === 'infuse') { this.infuse(s ? { x: s.x, y: s.y, z: s.z } : at); return; }
+    if (kind === 'infuse') {
+      // the chamber filling, then the element's own signature as it settles in
+      const where = s ? { x: s.x, y: s.y, z: s.z } : at; this.infuse(where);
+      const layer = event.infusion ? 'load' + event.infusion[0].toUpperCase() + event.infusion.slice(1) : null;
+      if (layer && medescisionRecipe(layer).known) this.play(layer, where, 0.7);
+      return;
+    }
     if (kind === 'inject') {
       // where it went in: the harpoon's head; the valve, then each element's own voice
       const where = event.point ?? s?.harpoon?.position ?? at;
       this.play('injectBase', where, 0.9);
-      for (const k of new Set(event.loads ?? [])) { const layer = 'inject' + k[0].toUpperCase() + k.slice(1); if (medescisionRecipe(layer).tag === layer) this.play(layer, where, 0.8); }
+      for (const k of new Set(event.loads ?? [])) { const layer = 'inject' + k[0].toUpperCase() + k.slice(1); if (medescisionRecipe(layer).known) this.play(layer, where, 0.8); }
       return;
     }
     if (kind === 'ramHit') { this.play(kind, event.point ?? at, 0.45 + 0.6 * Math.max(0, Math.min(1, ((event.speed ?? 0) - 4) / 10))); return; }
@@ -350,5 +524,5 @@ export class MedescisionSound {
     this.engine.playBuffer(this.buffers.get('infuse'), { bus: 'sfx', pan: place.pan, gain: place.gain * gain, loop: false });
   }
   stop() { for (const h of this.loops.values()) h.stop(0.06); this.loops.clear(); }
-  dispose() { this.stop(); this.seen.clear(); this.buffers.clear(); this.last.clear(); this.skid.clear(); }
+  dispose() { this.stop(); this.seen.clear(); this.buffers.clear(); this.last.clear(); this.skid.clear(); this.brake.clear(); }
 }

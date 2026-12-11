@@ -9,6 +9,8 @@
 //   --leap         also leap-*.jpg: a real hop and a real fling (Dash), from the side, frame by frame
 //   --tumble       also tumble-*.jpg: a Leap (Space) with the handbrake and D pressed in the air (a roll), it lying
 //                  overturned, then Space righting it, from behind and to the side, frame by frame
+//   --tilt         also tilt-*.jpg: the drawn carriage held at a set pitch and roll (a hard lean, nose down, nose up, on
+//                  its side, on its roof), close, from the side and the end: the riders go with it, seated as they are
 // Start the server first (npm start, or the preview on 3031).
 import { spawn } from 'node:child_process';
 import { writeFileSync, mkdirSync, rmSync } from 'node:fs';
@@ -138,6 +140,22 @@ try {
     await key('Space', true); await sleep(90); await key('Space', false);
     for (const ms of [140, 160]) { await sleep(ms); await shoot('tumble-right-' + Date.now() % 100000); console.log('  righting:', await state()); }
     await sleep(1500); await shoot('tumble-righted'); console.log('  righted:', await state());
+  }
+  // (--tilt: the renderer's own update, handed the carriage's state with its pitch and roll replaced; the riders are
+  // seated by the view in the frame that update leaves, as in play)
+  if (process.argv.includes('--tilt')) {
+    const shoot = async (name) => { const shot = await send('Page.captureScreenshot', { format: 'jpeg', quality: 88 }); writeFileSync(join(out, name + '.jpg'), Buffer.from(shot.result.data, 'base64')); };
+    await evaluate(`(() => { const rt = window.__ssRuntime, view = rt.medescisionLab?.view ?? rt.medescisionView, r = [...view.renderers.values()][0];
+      window.__tilt = { pitch: 0, roll: 0 }; const orig = r.update.bind(r);
+      r.update = (state, ...rest) => orig({ ...state, pitch: window.__tilt.pitch, roll: window.__tilt.roll, pitchRate: 0, rollRate: 0 }, ...rest); return 1; })()`);
+    for (const [name, pitch, roll] of [['lean-right', 0, 0.12], ['nose-down', -0.1, 0], ['nose-up', 0.25, 0], ['on-side', 0, Math.PI / 2], ['on-roof', 0, Math.PI]]) {
+      await evaluate(`(window.__tilt = { pitch: ${pitch}, roll: ${roll} }, 1)`);
+      for (const [view, angle] of [['side', Math.PI / 2], ['end', Math.PI], ['quarter', Math.PI * 0.75]]) {
+        await evaluate(`(async () => { window.__medescisionLab.inspect({ angle: ${angle}, distance: 6.5, height: 1.4, look: 1.0 }); await new Promise((r) => setTimeout(r, 700)); return 1; })()`);
+        await shoot('tilt-' + name + '-' + view);
+      }
+    }
+    await evaluate(`(window.__tilt = { pitch: 0, roll: 0 }, 1)`);
   }
   const data = JSON.parse(await evaluate(dump));
   writeFileSync(join(out, 'knights.json'), JSON.stringify({ operator: data.operator, patient: data.patient, runtimeParts: data.runtimeParts }));

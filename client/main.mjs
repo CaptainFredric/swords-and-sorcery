@@ -2824,7 +2824,7 @@ function closeInspector() {
 }
 
 // the workshop plays a demonstration of the first three machines' Skills; the prototypes and Medescision have none yet
-const siegeHasWorkshopDemo = (machineId) => !isExperimentalSiegeMachine(machineId) && machineId !== 'medescision';
+const siegeHasWorkshopDemo = (machineId) => !isExperimentalSiegeMachine(machineId);
 function updateSiegePreviewUI(skillId, unavailableSkill=null) {
   const button=$('#siege-preview-stop');
   const hint=$('#siege-preview-hint');
@@ -2846,6 +2846,9 @@ function updateSiegePreviewUI(skillId, unavailableSkill=null) {
       fireAwayRightHere:"FIRE AWAY? I'M RIGHT HERE",
       narrowToOne:'NARROW TO ONE',
       doNotStopMyAscension:'DO NOT STOP MY ASCENSION',
+      dontTakeItOut:"DON'T TAKE IT OUT!",
+      spearerOfBadNews:'SPEARER OF BAD NEWS',
+      infucision:'INFUCISION',
     };
     if (isExperimentalSiegeMachine(armoryLocation.siegeMachine)) {
       hint.textContent = 'EXPERIMENTAL PROTOTYPE · SELECT A SKILL TO EQUIP FOR BOTS / PRIVATE PLAY & PRACTICE.';

@@ -26,6 +26,8 @@ right. Values are tuned, not final.
 | Walls and hard landings | cost the hull nothing for now (`impactDamage: false`: it is being test-driven, the user's call) |
 | Model | V3.2 (`MEDESCISION_DEFAULT_MODEL`), supplied at game length, 4.35 m: `lengthScale` 1, so the old V2.x 15% shortening is not applied. The operator's chair sits in a well about 11 cm below the patient's mattress, never above it |
 | Leap | hop 6.5 m/s up (about 1.2 m); fling along a hooked rope 10 m/s plus 4.5 up; one spring, 1.8 s. In the air, Handbrake held (pressed in the air) with W/S flips it, with A/D rolls it; released, it levels. Overturned, Leap rights it; left alone it rights itself after 3 s |
+| On its springs | a full-lock turn at full speed leans it about 4° as it turns in and holds near 3°; braking dips the nose about 3.4°, pulling away lifts it as much (`BODY.tumble` leanRoll 0.01, leanPitch 0.008, leanMax 0.08, spring band 0.09, roll damping 5: twice the lean it had, which was too little to see). A 14 m/s side slam into a wall still rolls it over, 10 m/s rocks it. Tests: `medescision-physics` "moves on its springs" |
+| Drawn | the riders sit in the carriage's whole frame (pitch and roll, not only its heading): the operator leans and tips with his chair, the patient with the cradle, upside down when it is (`MedescisionView` #riders). Each wheel is carried on its spring to the ground under it (up to 16 cm down, 10 up), so a lean no longer lifts the high side's wheels into the air; a landing squats the body on them. The engine's flywheels turn with the drive, the operator's wheel with the steering. Capture: `scripts/medescision-seated-knights.mjs v3.2 <dir> --tilt` |
 
 ### The harpoon
 
@@ -72,14 +74,53 @@ right. Values are tuned, not final.
 
 E (or U) Skill, Space Leap, Shift (hold) handbrake, LMB/F harpoon (hold to wind in), RMB/G let go or discharge.
 Desktop shows LMB, RMB and SPACE tiles before the E Skill tile, each following what the button does now
-(`client/ui/medescisionControlTiles.mjs`); touch has its own buttons with the same words and icons.
+(`client/ui/medescisionControlTiles.mjs`); touch has its own buttons with the same words and icons. On a phone: HARPOON, LET GO,
+LEAP, BRAKE (held: the handbrake; the stick pushed to its edge is full speed, not a slide) and the Skill, whose word is
+what it does now or what it waits on (PRONGS, SPEARER, INFUSE; NO HOOK, NOT HOME, NO CHARGE, NO SUPPLY, 2/3, FULL).
+Cooldowns fill the buttons, unusable ones are dimmed, the one in use is lit. LEAVE only in Practice. Tapping the
+machine's card (or the pick closing) enters the arena on touch, so the buttons are there as it is boarded.
+
+### Sounds
+
+Its own, synthesised through the SoundEngine (`client/game/sound/MedescisionSound.mjs`; an offline audition of every one
+in order: `__ssSoundDemo.render('medescision')` with `?debug`):
+
+- driving: iron tyres on packed earth (a turn's knock from each wheel's tyre joint, gravel, the frame rattling),
+  louder and quicker with speed; the brake (oak blocks squealing on iron) on hard deceleration or the handbrake;
+  the tyres skidding as it slides; the frame creaking at a jolt; landings with a leaf spring's twang; righting (the
+  ratchet heaving, the frame groaning over, the springs, its wheels down)
+- the harpoon: the shot; a run of rope snapping taut; the bite by what it met (a Spellblade; timber, stone, earth,
+  iron); the winch hauling (the pawl over the drum, faster as it hauls, heavier under load); the rope groaning under
+  load; let go, slack, snapped, ripped out, the harpoon broken, the launcher down and restored, the catch as the next
+  seats
+- Don't Take It Out!: the four prongs springing open, the head wrenched round, the drum paying out
+- Spearer of Bad News: wind-up and let-down; every stroke a short shik with a layer for what it met, at most three a
+  frame, so a barrage is a run of jabs rather than a wall; interceptions light and heavy; a parry; bracing and its
+  release
+- Infucision: the chamber filling under pressure, then each element's signature; the delivery with the valve and
+  each element's voice
+- the cradle: the patient laid in and three buckles drawn tight; the pump while it treats (quiet while a blow
+  interrupts it, with a stutter); treatment done (buckles, hinge, a small bell); Supply run dry (the pump coughing to a
+  stop); let out at their wish; Discharge (the arm's spring)
+
+### Counterplay at the seat
+
+A hooked Spellblade can walk in along the rope: it holds them no further than its length, never nearer, and Don't
+Take It Out! pays out 6 m more. The rope is not a surface (nothing stands on it). This is the rope behaving as a rope,
+and it is the counterplay intended for a carriage that hooks a fighter at close range: the operator is not shielded,
+and their answers are to let go and drive (14 m/s against a sprint's 11), Spearer of Bad News, or Discharge. Severing
+remains the team's answer to the hook.
 
 ### Open issues
 
-- Mobile has not been tried on a real phone since it became a regular machine.
-- The Workshop has no demonstrations of its Skills (choosing one equips it; no demo button).
-- Close range with Don't Take It Out!: a strong Spellblade walks up the slack rope to the seat and reaches the operator
-  (see the Pilot pass). Spearer of Bad News holds them off; the bots use it.
+- Mobile has been checked in emulation (740×360, 640×360, left- and right-handed: nothing overlaps the stick or the
+  gauge), not yet on a real phone.
+- Workshop demonstrations (11 December) play the model's own clips: the shot and prongs, then the reel
+  (Don't Take It Out!); two interceptions, the barrage, one more (Spearer); three loads, then the loaded shot
+  (Infucision). There is no knight on the end of the harpoon in them.
+- Close range with Don't Take It Out!: see Counterplay at the seat. The strongest bot still reaches the operator in
+  most short matches; Spearer of Bad News holds them off. The bots now load Infucision against foes at range too (one
+  load a shot, keeping 100 Supply for the cradle).
 - Walls and landings are free (`impactDamage: false`) until the test-driving call is reversed.
 
 ## Running it

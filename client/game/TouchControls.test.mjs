@@ -2318,3 +2318,33 @@ test('Mounting & leaving DRAG-OON across all roles cleanly restores Dash, Sprint
   assert.equal(controls.layouts.onFoot?.dash?.x, 0.14);
   controls.dispose();
 });
+
+test('Medescision on touch: its Skill names what it waits on (never another machine\'s PRIME II), LEAVE only in Practice, and full stick is full speed while the BRAKE button alone holds the handbrake', () => {
+  const p = { alive: true, spell: 'fireball', position: { x: 0, y: 0, z: 0 }, operatingMedescisionId: 'med1' };
+  const { input, controls, send } = setup(p);
+  input.touch = controls;
+  const med = { id: 'med1', x: 0, y: 0, z: 0, health: 600, maxHealth: 600, mode: 'MOBILE', skillId: 'dontTakeItOut', grounded: true, handbrake: false,
+    harpoon: { state: 'ready' }, spearer: {}, supply: 220, charge: 100, leapIn: 0, leapTotal: 1.8 };
+  controls.update(p, 10, { snapshot: { mode: 'SIEGE_BLADES', medescisions: [med] } });
+  const label = (action) => controls.buttons[action].querySelector('span').textContent;
+  assert.equal(label('siegeSkill'), 'NO HOOK', 'Don\'t Take It Out! waits on a hook');
+  assert.ok(controls.buttons.siegeSkill.classList.contains('med-blocked'), 'and looks it');
+  assert.equal(label('attack'), 'HARPOON');
+  assert.equal(label('sprint'), 'BRAKE');
+  assert.equal(controls.buttons.interact.hidden, true, 'a match\'s seat is the machine');
+  controls.update(p, 10, { snapshot: { mode: 'SIEGE_BLADES', medescisions: [{ ...med, harpoon: { state: 'embedded', winding: false } }] } });
+  assert.equal(label('siegeSkill'), 'PRONGS', 'hooked: ready to open its prongs');
+  controls.update(p, 10, { snapshot: { mode: 'PRACTICE', medescisions: [med] } });
+  assert.equal(controls.buttons.interact.hidden, false, 'Practice lets the operator step down');
+  // the stick pushed to its edge drives; it does not pull the handbrake
+  const stick = { target: controls.layer };
+  send('pointerdown', 100, 400, stick);
+  send('pointermove', 100, 330, stick);
+  assert.equal(input.movement().forward, 1);
+  assert.equal(input.movement().sprint, false, 'full forward is full speed');
+  send('pointerup', 100, 330, stick);
+  send('pointerdown', 600, 300, { action: 'sprint', pointerId: 4 });
+  assert.equal(input.movement().sprint, true, 'BRAKE held: the handbrake');
+  send('pointerup', 600, 300, { action: 'sprint', pointerId: 4 });
+  assert.equal(input.movement().sprint, false);
+});

@@ -18,6 +18,8 @@ const ROPE = 0x3b2f22, ROPE_TAUT = 0x8a6b45;
 const PRONG_OPEN = [new THREE.Quaternion(), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -0.906)];
 const PAYLOAD_TINT = { fire: 0xff7a2a, frost: 0x7fd4ff, gale: 0xbfffe0, steel: 0xd9dde4, spark: 0xd8e25a };
 
+const _helm = new THREE.Quaternion(), HELM_AXIS = new THREE.Vector3(0, 0.173, 0.985).normalize();
+const _ground = new THREE.Vector3(), _groundAt = new THREE.Vector3(), _groundTurn = new THREE.Euler(), _foot = new THREE.Vector3();
 export class MedescisionRenderer {
   #cgOffset = new THREE.Vector3();
   constructor(scene, model = 'v2.1') {
@@ -99,6 +101,15 @@ export class MedescisionRenderer {
     this.flyer = head.clone(true); this.flyer.visible = false; this.group.add(this.flyer);
     // its prongs open the way the authored launch clip opens them: each prong turns −0.906 rad about its own x
     this.flyerProngs = []; this.flyer.traverse((o) => { if (/^Harpoon_Prong_\d+$/.test(o.name)) this.flyerProngs.push([o, o.quaternion.clone()]); });
+    // each wheel's foot (its centre straight down to the model's ground, in its parent's frame), and the part that
+    // carries it on its spring: the knuckle at the front (it steers it), the wheel itself at the back
+    this.wheelFeet = [['Steer_Knuckle_FL', 'Wheel_FL'], ['Steer_Knuckle_FR', 'Wheel_FR'], ['Wheel_RL', null], ['Wheel_RR', null]].map(([carrier, wheel]) => {
+      const c = this.nodes[carrier], w = wheel ? this.nodes[wheel] : null;
+      if (!c?.parent) return null;
+      const centre = c.position.clone(); if (w) centre.add(w.position);
+      return { carrier: c, foot: new THREE.Vector3(centre.x, 0, centre.z), travel: 0 };
+    }).filter(Boolean);
+    this.squat = { x: 0, v: 0 }; this.fallSpeed = 0; this.flywheel = 0;
     this.mixer = new THREE.AnimationMixer(model);
     this.clips = gltf.animations;
     this.ready = true;
@@ -319,6 +330,37 @@ export class MedescisionRenderer {
     }
   }
 
+  // Suspension, as drawn. The room tilts the whole carriage about its centre of gravity and stands it on its lowest
+  // contact; on the flat that left the high side's wheels in the air and the low side's sunk into the ground as it
+  // leaned. Here each wheel is carried on its spring to the ground under it (the plane of the ground the room says it
+  // stands on: its slope under the carriage), within its travel; in the air they hang a little; over on a side or its
+  // roof, they rest. A landing squats the body onto them, as fast as it came down, and it rides back up on its springs.
+  #suspension(state, s, dt) {
+    const feet = this.wheelFeet; if (!feet?.length) return;
+    const body = this.nodes.Chassis_Suspension_Body, bodyRest = body && this.rest.get(body);
+    // the landing: a damped spring (k 240, c 20: settles in about a quarter of a second), kicked by the fall speed
+    if (!state.grounded) this.fallSpeed = Math.max(0, -(state.velocity?.y ?? 0));
+    else if (this.wasAirborne && this.fallSpeed > 2) this.squat.v += Math.min(1.8, this.fallSpeed * 0.16);
+    this.wasAirborne = !state.grounded;
+    const q = this.squat; q.v += (-240 * q.x - 20 * q.v) * dt; q.x = Math.max(-0.04, Math.min(0.14, q.x + q.v * dt));
+    if (body && bodyRest) body.position.y = bodyRest.p.y - q.x;
+    const settled = state.grounded && !state.overturned;
+    if (settled) {
+      _ground.set(0, 1, 0).applyEuler(_groundTurn.set(state.groundPitch ?? 0, s.heading, -(state.groundRoll ?? 0), 'YXZ'));
+      _groundAt.set(s.x, s.y, s.z);
+    }
+    const k = 1 - Math.exp(-dt * 30);
+    for (const w of feet) {
+      // (positive: the foot stands that far over the ground; the spring drops the wheel to it, or takes it up off it)
+      let want = 0.06; // in the air: hanging on its springs
+      if (settled) { w.carrier.parent.localToWorld(_foot.copy(w.foot)); want = Math.max(-0.1, Math.min(0.16, _foot.sub(_groundAt).dot(_ground))); }
+      else if (state.grounded) want = 0;
+      w.travel += (want - w.travel) * k;
+      // (the wheels hang from their own group, not the body: the body's squat leaves them where they are)
+      w.carrier.position.y -= w.travel;
+    }
+  }
+
   /** A named locator's world position (seat_operator, seat_patient_cradle, fx_tether_origin, ...). */
   locator(name, out = new THREE.Vector3()) {
     const n = this.nodes[name];
@@ -378,6 +420,13 @@ export class MedescisionRenderer {
     // wheels roll about their axles; the front knuckles steer (a right turn is −y in the model's frame)
     for (const w of ['Wheel_FL', 'Wheel_FR', 'Wheel_RL', 'Wheel_RR']) set(w, (n) => { n.rotation.x += s.roll; });
     for (const kn of ['Steer_Knuckle_FL', 'Steer_Knuckle_FR']) set(kn, (n) => { n.rotation.y -= s.steer; });
+    // its springs: every wheel reaches for the ground under it, the body settles onto them on landing
+    this.#suspension(state, s, dt);
+    // the engine's flywheels turn with the drive (idling over when it stands); the operator's wheel turns with the
+    // front wheels (a right turn is clockwise as he sees it: about the column, +z in its own frame)
+    this.flywheel = (this.flywheel + dt * (3 + Math.abs(state.speed ?? 0) * 1.6)) % (Math.PI * 2);
+    for (const fw of ['Engine_Flywheel_L', 'Engine_Flywheel_R']) set(fw, (n) => { n.rotation.x += this.flywheel; });
+    set('Operator_Steering_Wheel', (n) => { n.quaternion.multiply(_helm.setFromAxisAngle(HELM_AXIS, s.steer * 2.4)); });
     // the launcher: turntable in yaw (positive is to its left), the elevation mount in pitch
     set('Harpoon_Turntable', (n) => { n.rotation.y += s.aimYaw; });
     // out of action, the launcher droops on its mount whatever the operator asks of it
