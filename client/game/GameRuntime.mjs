@@ -735,6 +735,7 @@ export class GameRuntime {
     this.localState = null;
     this.localAuth = null;
     this.latestSnapshot = null;
+    this.circleAsides = [];
     this.sequence = 0;
     this.lastInputSentAt = 0;
     this.lastFrameAt = this.presentationNow();
@@ -1456,6 +1457,9 @@ export class GameRuntime {
     this.activeWorld = structureWorld(this.activeWorld, snapshot.structures);
     this.activeWorld = withRestlessLadders(this.activeWorld, snapshot.modeState);
     if (snapshot.matchStartedAt !== this.latestSnapshot?.matchStartedAt) this.localGate = null;
+    const prior=this.latestSnapshot;
+    if (!prior || ['roomCode','worldId','mode','matchStartedAt','roomState'].some(key=>prior[key]!==snapshot[key]) ||
+        prior.siegeBlades?.roundNumber!==snapshot.siegeBlades?.roundNumber) this.circleAsides.length=0;
     const previousSiege = this.latestSnapshot?.bibyeBallista;
     if (previousSiege && previousSiege.id !== snapshot.bibyeBallista?.id) {
       this.siegeCamera = null;
@@ -2517,6 +2521,7 @@ export class GameRuntime {
         }
       }
       if (event.type === 'matchStarted') {
+        this.circleAsides.length=0;
         this.vortexFeedStreaks?.clear();
         this.moments.reset();
         if (this.latestSnapshot?.mode === 'BREAKTHROUGH') {
@@ -3914,6 +3919,8 @@ export class GameRuntime {
     const copy=killFeedDeath({...event,sameTeamAsViewer},
       killer?.name??null,victim?.name??'someone',{
         mode:this.latestSnapshot?.mode,
+        recentCircle:this.circleAsides.some(({victimId,at})=>victimId===event.victimId &&
+          event.at>at && event.at-at<=45),
       });
     if(copy&&copy.streak!=='vortex'&&allowsSharedHeroEpitaph(event)&&event.damageContributors?.length>=2){
       const participants=event.damageContributors.map(id=>
@@ -3970,6 +3977,10 @@ export class GameRuntime {
       this.hud.addFeed(feed.text,appearance.tone,`vortex:${killer.id}:${streak.startedAt}`);
     }else if(copy){
       this.hud.addFeed(copy.text,appearance.tone,null,appearance.infusions);
+      if(copy.circleAside && event.victimId && Number.isFinite(event.at)){
+        this.circleAsides.push({victimId:event.victimId,at:event.at});
+        if(this.circleAsides.length>32)this.circleAsides.shift();
+      }
     }
   }
 

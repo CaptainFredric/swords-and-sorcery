@@ -129,3 +129,10 @@ test('DRAG-OON Rite uses gold ascension tone and Overheat/All Abort use fire ton
   assert.equal(killFeedTone({source:'brimming-internal-heat',killerId:null,victimId:'p1'}),'fire');
   assert.equal(killFeedTone({source:'dragoon-all-abort-crew',killerId:null,victimId:'p1'}),'fire');
 });
+
+test('DRAG-OON authored asides inherit the finishing source tone',()=>{
+ for(const source of ['dragoon-landing-crush','dragoon-undercarriage-crush'])
+   assert.equal(killFeedAppearance(lethal(source)).tone,'siege');
+ for(const source of ['dragoon-raze','dragoon-raze-dot','dragoon-camp-fire','dragoon-flight-like-hell','dragoon-flame-dot','dragoon-radiant-heat'])
+   assert.equal(killFeedAppearance(lethal(source)).tone,'fire');
+});
