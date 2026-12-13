@@ -16,7 +16,7 @@ export const NUMBERS = Object.freeze({
   // a burn's next tick joins the last if it comes within this
   joinSec: 0.7,
   // the distance inside which numbers stop growing
-  nearest: 3.4,
+  nearest: 2.6,
 });
 
 /** The size a number is drawn at, as a share of its natural size: full from `nearest` outward, less when closer. */

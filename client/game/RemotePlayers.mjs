@@ -1,5 +1,5 @@
 import { whirlRevolution } from './techniqueMotion.mjs';
-import { hitstopSeconds, hitstopShownAt } from './hitFeel.mjs';
+import { flinchScale, hitstopSeconds, hitstopShownAt, reboundStop } from './hitFeel.mjs';
 import { advanceRemotePlaybackClock, appendRemoteSample, remoteSamplePair } from './remoteSnapshots.mjs';
 import { chivalryTellState, chivalryVisorAccent } from './chivalryPresentation.mjs';
 import { createChivalryLink } from './chivalryLink.mjs';
@@ -75,8 +75,9 @@ function heldBladeYaw(shell) {
 // how long an opponent may stay hidden while its production model loads before the fallback stands in
 const FALLBACK_GRACE_MS = 4000;
 // a struck body glows hot for a moment: a warm tint over its own shading (its own materials; never a white
-// silhouette that erases the knight), strongest at the blow and gone in a tenth of a second
-const HIT_GLOW = Object.freeze({ color: new THREE.Color(0xffc98f), peak: 0.42, seconds: 0.1 });
+// silhouette that erases the knight: on today's darker plate 0.42 did exactly that), strongest at the blow and gone
+// in a tenth of a second
+const HIT_GLOW = Object.freeze({ color: new THREE.Color(0xffc98f), peak: 0.05, seconds: 0.1 });
 
 function setHitGlow(shell, amount) {
   if (shell.visualKind !== 'glb' || !shell.visual) return;
@@ -484,13 +485,24 @@ export class RemotePlayers {
     // with that blade's travel
     if (event?.type === 'swordHit') {
       const d = this.rigs.get(event.targetId)?.root.userData;
-      // (and two knights crashing together throws the body harder)
-      const crash = 1 + 0.35 * Math.max(0, Math.min(1, Number(event.impact) || 0));
+      // (a clean cut throws him harder than a scrape, and two knights crashing together harder again)
+      const crash = flinchScale(event.quality ?? 1) * (1 + 0.35 * Math.max(0, Math.min(1, Number(event.impact) || 0)));
       if (d) d.reactions = d.reactions.map((reaction) => (reaction.kind === 'hit' && reaction.at === event.at ? { ...reaction, strike: event.kind ?? event.strikeIndex, strength: (reaction.strength ?? 1) * crash } : reaction));
       // the attacker's body holds the blow an instant, as his own arms do (hitFeel hitstopShownAt)
       const a = this.rigs.get(event.playerId)?.root.userData;
       if (a) a.hitstop = { at: event.at, hold: hitstopSeconds({ strike: event.kind ?? event.strikeIndex ?? 0, quality: event.quality ?? 1 }) };
       return;
+    }
+    // a sword caught on a guard: the one who swung it is stopped by it too (a Vortex's blade is not, nor one empowered)
+    if (event?.type === 'block' && Number.isInteger(event.strikeIndex) && !event.vortex && !event.sunder && Number.isFinite(event.at)) {
+      const a = this.rigs.get(event.attackerId)?.root.userData;
+      const on = (snapshot?.players ?? []).find((p) => p.id === event.defenderId)?.position;
+      const from = this.rigs.get(event.attackerId)?.root.position;
+      if (a) {
+        a.hitstop = reboundStop(event.at, { strike: event.kind ?? event.strikeIndex });
+        a.reactions = [...pruneReactions(a.reactions, event.at), { kind: 'rebound', at: event.at, strike: event.kind ?? event.strikeIndex,
+          push: on && from ? { x: from.x - on.x, z: from.z - on.z } : null, strength: 1 }];
+      }
     }
     if(event?.type==='damage'&&event.source==='bibye-conditioning')return;
     if(event?.type==='bibyeFrostContact'){
@@ -776,8 +788,8 @@ export class RemotePlayers {
     return {
       dead: !pb.alive || state === 'dead',
       // (a blow landing on him: the flinch has the whole body)
-      struck: Boolean(d.reactions?.some((r) => r.kind !== 'land' && serverNow - r.at >= 0 && serverNow - r.at < 0.4)),
-      underAttack: Boolean(d.reactions?.some((r) => r.kind !== 'land' && serverNow - r.at >= 0 && serverNow - r.at < 0.65)),
+      struck: Boolean(d.reactions?.some((r) => !['land', 'rebound'].includes(r.kind) && serverNow - r.at >= 0 && serverNow - r.at < 0.4)),
+      underAttack: Boolean(d.reactions?.some((r) => !['land', 'rebound'].includes(r.kind) && serverNow - r.at >= 0 && serverNow - r.at < 0.65)),
       meleeStruck: serverNow - (d.lastMeleeHitAt ?? -Infinity) < 0.6,
       staggered: state === 'stagger' || Boolean(recovering),
       attacking: state === 'attack' || Boolean(pb.attackActive),
@@ -956,6 +968,8 @@ export class RemotePlayers {
       crouch: crouch.flex,
       // the gauntlet's jab, if one is under way, and the crouch's lean
       extra: state === 'dead' || state === 'restless-sleep' || pb.restlessCarrying || recovering ? [] : [...crouch.turns, ...guardTurns(plan.concurrent?.attack ? 0 : d.guardAmount), ...jabTurns(serverNow - (d.jabAt ?? -Infinity)),
+        // a cut on the move brought round by the shoulders, the head kept on its man
+        ...(plan.cutTurn ? [{ bone: 'spine', axis: [0, 1, 0], angle: plan.cutTurn }, { bone: 'head', axis: [0, 1, 0], angle: -plan.cutTurn * 0.8 }] : []),
         // and the head looks where the knight aims
         ...(state === 'stagger' ? [] : lookTurns(shell.root.userData.pitch)),
         // the spell hand opens to throw, closes to run, dash or bring the sword down with both hands

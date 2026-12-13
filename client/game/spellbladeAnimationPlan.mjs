@@ -5,7 +5,7 @@ import { ULTIMATES } from '../../shared/src/ultimates.mjs';
 import { disasterHolding, disasterWindupSec } from './oneHitCamera.mjs';
 import { ONE_HIT_AERIAL_DURATION } from '../../shared/src/oneHitInfusions.mjs';
 import { ONE_HIT_RULES } from '../../shared/src/oneHitOfWondersRules.mjs';
-import { chainPresentation } from './swordChainPresentation.mjs';
+import { chainPresentation, movingCutTurn } from './swordChainPresentation.mjs';
 import { RIPOSTE_BRACE_SEC, RIPOSTE_RECENT_GUARD_SEC, riposteBraceBlade } from './riposteBracePresentation.mjs';
 
 const SLASH_DURATIONS = Object.freeze([0.72, 0.72, 0.64]);
@@ -456,7 +456,7 @@ export function resolveSpellbladeAnimationPlan({ state, player = {}, serverNow =
     const moving = locomotionState(player);
     if (moving === 'idle') return attack;
     const locomotion = resolveSpellbladeAnimationPlan({ state: moving, player, serverNow, localTime });
-    return { ...locomotion, layers: { locomotion, posture: attack, sword: attack, sorcery: attack }, moving: true };
+    return { ...locomotion, layers: { locomotion, posture: attack, sword: attack, sorcery: attack }, moving: true, cutTurn: movingCutTurn(player, serverNow) };
   }
 
   // a Blazing Vortex: the sword held out level in both hands, where the forehand's blade crosses the aim (the whole

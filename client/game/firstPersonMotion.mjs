@@ -182,12 +182,13 @@ export class FirstPersonMotion {
     this.camera.roll.impulse((Math.random() - 0.5) * 0.5 * k);
   }
 
-  /** My swing met someone's guard: deflected back off the metal surface. */
-  rebound() {
+  /** My swing met someone's guard: jarred back off it, the way the cut came (the forehand to the right, the backhand left, the chop up). */
+  rebound(strike = 0) {
+    const way = strike === 1 ? -1 : strike >= 2 ? 0 : 1;
     this.impact.z.impulse(1.4);
-    this.impact.x.impulse(0.8);
-    this.impact.rz.impulse(2.2);
-    this.impact.rx.impulse(1.8);
+    this.impact.x.impulse(0.8 * way);
+    this.impact.rz.impulse(2.2 * way);
+    this.impact.rx.impulse(strike >= 2 ? 2.8 : 1.8);
   }
 
   /** A spell leaves the palm: the arms push out after it and the view nods with the throw. */

@@ -170,7 +170,7 @@ function sample(layers, owners = null, inertia = null) {
     local = local.map((v, i) => ({ ...v, r: model.parent[i] < 0 ? here[i] : qMul(qInv(here[model.parent[i]]), here[i]), t: v.t.map((x, c) => x + inertia.offsets[i].t[c] * k) }));
   }
   const w = worldMatrices(model, local);
-  return { tip: apply(w[HAND], TIP), hand: apply(w[HAND], [0, 0, 0]), feet: FEET.map((f) => apply(w[f], [0, 0, 0])) };
+  return { tip: apply(w[HAND], TIP), hand: apply(w[HAND], [0, 0, 0]), spine: apply(w[model.byName.get('spine')], [0, 0, 0]), feet: FEET.map((f) => apply(w[f], [0, 0, 0])) };
 }
 
 // the fastest the authored clip itself moves the tip around `time` (m per frame)
@@ -222,6 +222,11 @@ export function run(name, { seconds, script, defender = false }) {
     const plan = resolveSpellbladeAnimationPlan({ state, player: snap, serverNow: now, localTime: now });
     const shown = animator.apply(plan, DT);
     const pose = sample(shown.layers, shown.owners, shown.inertia);
+    // (a cut on the move: the shoulders' extra turn about the spine, as RemotePlayers lays it over the pose)
+    if (plan.cutTurn) {
+      const k = Math.cos(plan.cutTurn), j = Math.sin(plan.cutTurn), [sx, , sz] = pose.spine;
+      for (const key of ['tip', 'hand']) { const [x, y, z] = pose[key]; pose[key] = [sx + (x - sx) * k + (z - sz) * j, y, sz - (x - sx) * j + (z - sz) * k]; }
+    }
     // the feet in the world: the knight's place and facing, his pose's feet in it (yaw about +y; forward is -z)
     const c = Math.cos(a.yaw), sn = Math.sin(a.yaw);
     const feet = pose.feet.map((f) => [a.position.x + f[0] * c + f[2] * sn, a.position.y + f[1], a.position.z - f[0] * sn + f[2] * c]);

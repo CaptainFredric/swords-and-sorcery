@@ -200,3 +200,12 @@ test('a knight looks where it aims: the head (and a little of the neck) take the
   close(lookTurns(3).find((t) => t.bone === 'head').angle, LOOK_POSE.limit);
   close(lookTurns(-3).find((t) => t.bone === 'neck').angle, -LOOK_POSE.limit / 2);
 });
+
+test('a blow caught on a guard turns its swordsman back the way his blade came', () => {
+  const turn = (strike) => reactionPose([{ kind: 'rebound', at: 0, strike, push: { x: 0, z: 1 } }], 0.07).rotations
+    .filter((r) => r.bone === 'chest' && r.axis[1] === 1).reduce((sum, r) => sum + r.angle, 0);
+  assert.ok(turn(0) < -0.1, 'the forehand came from his right: back to the right');
+  assert.ok(turn(1) > 0.1, 'the backhand from his left: back to the left');
+  const chop = reactionPose([{ kind: 'rebound', at: 0, strike: 2, push: { x: 0, z: 1 } }], 0.07).rotations;
+  assert.ok(chop.some((r) => r.bone === 'upper_arm.R' && r.angle > 0.1), 'the chop is thrown up');
+});

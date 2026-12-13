@@ -2322,7 +2322,7 @@ export class GameRuntime {
         // stationary hand Guard over the authored spinning animation.
         if (event.defenderId === me && !event.vortexBlade) this.weapon.block(false);
         // (a Vortex's blade is not thrown back by a guard: it is already coming round again)
-        if (event.attackerId === me && !event.vortex) this.weapon.rebound();
+        if (event.attackerId === me && !event.vortex) this.weapon.rebound(event.kind ?? event.strikeIndex ?? 0);
       }
       if (event.type === 'guardBreak') {
         if (event.defenderId === me) {
