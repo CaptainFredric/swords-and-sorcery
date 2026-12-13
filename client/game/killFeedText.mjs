@@ -1,12 +1,13 @@
 // Castleward's kill feed describes the actual finishing blow. All source and
 // special-context tags come from the authoritative simulation, never a client
 // guess about which machine happened to be in view when the knight fell.
-const pick=(lines,event)=>{
+const roll=(event,slots)=>{
   const id=`${event.source}:${event.killContext??''}:${event.killerId??''}:${event.victimId??''}:${Math.round((event.at??0)*30)}`;
   let hash=2166136261;
   for(let i=0;i<id.length;i++)hash=Math.imul(hash^id.charCodeAt(i),16777619);
-  return lines[(hash>>>0)%lines.length];
+  return (hash>>>0)%slots;
 };
+const pick=(lines,event)=>lines[roll(event,lines.length)];
 const text=(words,event,kind)=>({text:pick(words,event),kind});
 const apostrophe=name=>/s$/i.test(name)?name+"'":name+"'s";
 const isVortex=source=>['vortex','ember','vortexFire','vortexBlaze'].includes(source);
@@ -25,7 +26,7 @@ function elementalConvergenceCount(event){
 }
 
  /** Pure, deterministic single-death copy and existing HUD color family. */
-export function killFeedDeath(event,killerName=null,victimName='someone',{mode=null}={}){
+export function killFeedDeath(event,killerName=null,victimName='someone',{mode=null,recentCircle=false}={}){
  const source=event?.source??'';
  const k=killerName,v=victimName||'someone';
  if(source==='fight-flight-terminal')return null; // one later Ascension summary, even on self-death
@@ -111,8 +112,10 @@ export function killFeedDeath(event,killerName=null,victimName='someone',{mode=n
    exceptional.push(`${v} wants your team to lose`);
  // This joke is supported by the server's actual objective-chase evidence.
  if(event.abandonedCaptureCircle)
-   return {text:`${v} doesn't know how to stand in a circle`,kind:'sword'};
- const standout=exceptional.length?pick([...exceptional,null,null],event):null;
+   return {text:`${v} doesn't know how to stand in a circle`,kind:'sword',circleAside:true};
+ const directCrush=source==='dragoon-landing-crush'||source==='dragoon-undercarriage-crush';
+ const standout=exceptional.length&&(!directCrush||roll(event,17)<4)
+   ?pick([...exceptional,null,null],event):null;
  if(standout)return {text:standout,kind:'sword'};
  // These are deliberately rare: otherwise the chronicler's self-awareness and
  // personal insults would drown out the mechanics of each weapon.
@@ -268,13 +271,35 @@ export function killFeedDeath(event,killerName=null,victimName='someone',{mode=n
    `${v} became ashes beneath ${apostrophe(k)} ascension.`,
  ],event,'fire');
  if(source==='dragoon-all-abort')return {text:`${v} stood too close when ${apostrophe(k)} furnace ruptured`,kind:'fire'};
- if(source==='dragoon-flight-like-hell')return {text:`${v} stood directly beneath ${apostrophe(k)} inferno`,kind:'fire'};
+ if(source==='dragoon-flight-like-hell'){
+   if(roll(event,8)===0)return {text:`${v} is checking under the grill.`,kind:'fire'};
+   return {text:`${v} stood directly beneath ${apostrophe(k)} inferno`,kind:'fire'};
+ }
  if(source==='dragoon-steam'||source==='dragoon-steam-fire-dot')return {text:`${k} steamed ${v} clear off the field`,kind:'steel'};
  if(source==='dragoon-leap-slam'||source==='dragoon-leap-ignition')return {text:`${k} dropped DRAG-OON squarely onto ${v}`,kind:'fire'};
  if(source==='dragoon-landing-slam')return {text:`${k} felled ${v} with DRAG-OON landing shockwave`,kind:'siege'};
- if(source==='dragoon-landing-crush'||source==='dragoon-undercarriage-crush')return {text:`${k} crushed ${v} beneath DRAG-OON`,kind:'siege'};
- if(source==='dragoon-raze'||source==='dragoon-raze-dot')return {text:`${v} lingered in ${apostrophe(k)} burning pasture`,kind:'fire'};
- if(source==='dragoon-camp-fire')return {text:`${v} drew too close to ${apostrophe(k)} campfire`,kind:'fire'};
+ if(directCrush){
+   const slot=roll(event,32);
+   let line=`${k} crushed ${v} beneath DRAG-OON`;
+   if(slot<4)line=`${v} had more pressing matters to deal with.`;
+   else if(slot===4)line=`${v} is grounded for life!`;
+   else if(slot===5)line=`${v} will not sleep on it. It will sleep on ${v}.`;
+   else if(slot===6||(recentCircle&&slot>=8&&slot<16))line=`Why didn't you move, ${v}!?`;
+   else if(slot===7&&event.extremeOverkill)line=`${v} stopped fighting just because his skull was destroyed.`;
+   return {text:line,kind:'siege'};
+ }
+ if(['dragoon-raze','dragoon-raze-dot','dragoon-camp-fire','dragoon-flame-dot','dragoon-radiant-heat'].includes(source)){
+   const slot=roll(event,16);
+   const pasture=source==='dragoon-raze'||source==='dragoon-raze-dot';
+   const camp=source==='dragoon-camp-fire';
+   if((pasture||camp)&&slot<3)return {text:`Drag-ang cookout! Main course: ${v}`,kind:'fire'};
+   if(source!=='dragoon-raze'){
+     if(slot===3)return {text:`Simmer down, ${v}.`,kind:'fire'};
+     if(slot===4)return {text:`${v} experienced burnout.`,kind:'fire'};
+   }
+   if(pasture)return {text:`${v} lingered in ${apostrophe(k)} burning pasture`,kind:'fire'};
+   if(camp)return {text:`${v} drew too close to ${apostrophe(k)} campfire`,kind:'fire'};
+ }
  if(source==='dragoon-desolation-spray'||source==='dragoon-flame'||source==='dragoon-flame-dot'||source==='dragoon-radiant-heat'||source==='dragoon-steel-sweep'){
    return {text:`${k} scorched ${v} with Desolation Spray`,kind:source==='dragoon-steel-sweep'?'steel':'fire'};
  }
