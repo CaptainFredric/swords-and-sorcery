@@ -20,8 +20,9 @@
     "fileBase": "spellblade/tutorial.exemplary-1",
     "chapter": "spellblade",
     "segment": "greener-introduction",
-    "presentation": "blocking",
-    "optionalBranch": null
+    "presentation": "flowing",
+    "optionalBranch": null,
+    "rehearsalSec": 4
   },
   {
     "key": "tutorial.you-did",
@@ -32,8 +33,9 @@
     "fileBase": "narrator/tutorial.you-did-1",
     "chapter": "spellblade",
     "segment": "greener-introduction",
-    "presentation": "blocking",
-    "optionalBranch": null
+    "presentation": "flowing",
+    "optionalBranch": null,
+    "rehearsalSec": 1.5
   },
   {
     "key": "tutorial.greener-pastures",
@@ -44,8 +46,9 @@
     "fileBase": "narrator/tutorial.greener-pastures-1",
     "chapter": "spellblade",
     "segment": "greener-introduction",
-    "presentation": "blocking",
-    "optionalBranch": null
+    "presentation": "flowing",
+    "optionalBranch": null,
+    "rehearsalSec": 3.67
   },
   {
     "key": "tutorial.much-to-do",
@@ -56,8 +59,9 @@
     "fileBase": "spellblade/tutorial.much-to-do-1",
     "chapter": "spellblade",
     "segment": "greener-introduction",
-    "presentation": "blocking",
-    "optionalBranch": null
+    "presentation": "flowing",
+    "optionalBranch": null,
+    "rehearsalSec": 2
   },
   {
     "key": "tutorial.need-look-around",
@@ -68,8 +72,9 @@
     "fileBase": "narrator/tutorial.need-look-around-1",
     "chapter": "spellblade",
     "segment": "greener-introduction",
-    "presentation": "blocking",
-    "optionalBranch": null
+    "presentation": "flowing",
+    "optionalBranch": null,
+    "rehearsalSec": 1.67
   },
   {
     "key": "tutorial.nothing-of-value",
@@ -80,8 +85,9 @@
     "fileBase": "spellblade/tutorial.nothing-of-value-1",
     "chapter": "spellblade",
     "segment": "greener-introduction",
-    "presentation": "blocking",
-    "optionalBranch": null
+    "presentation": "flowing",
+    "optionalBranch": null,
+    "rehearsalSec": 2.33
   },
   {
     "key": "tutorial.truly-look-around",
@@ -92,8 +98,9 @@
     "fileBase": "narrator/tutorial.truly-look-around-1",
     "chapter": "spellblade",
     "segment": "greener-introduction",
-    "presentation": "blocking",
-    "optionalBranch": null
+    "presentation": "flowing",
+    "optionalBranch": null,
+    "rehearsalSec": 1.5
   },
   {
     "key": "tutorial.look-ah",
@@ -104,8 +111,9 @@
     "fileBase": "spellblade/tutorial.look-ah-1",
     "chapter": "spellblade",
     "segment": "meaningful-look",
-    "presentation": "blocking",
-    "optionalBranch": null
+    "presentation": "flowing",
+    "optionalBranch": null,
+    "rehearsalSec": 1.5
   },
   {
     "key": "tutorial.still-nothing",
@@ -116,8 +124,9 @@
     "fileBase": "spellblade/tutorial.still-nothing-1",
     "chapter": "spellblade",
     "segment": "meaningful-look",
-    "presentation": "blocking",
-    "optionalBranch": null
+    "presentation": "flowing",
+    "optionalBranch": null,
+    "rehearsalSec": 1.5
   },
   {
     "key": "tutorial.another-like-you",
@@ -128,8 +137,9 @@
     "fileBase": "narrator/tutorial.another-like-you-1",
     "chapter": "spellblade",
     "segment": "meaningful-look",
-    "presentation": "blocking",
-    "optionalBranch": null
+    "presentation": "flowing",
+    "optionalBranch": null,
+    "rehearsalSec": 2.67
   },
   {
     "key": "tutorial.introduce-yourself",
@@ -140,8 +150,9 @@
     "fileBase": "narrator/tutorial.introduce-yourself-1",
     "chapter": "approach",
     "segment": "approach",
-    "presentation": "blocking",
-    "optionalBranch": null
+    "presentation": "reactive",
+    "optionalBranch": null,
+    "rehearsalSec": 3
   },
   {
     "key": "tutorial.he-may-introduce",
@@ -152,8 +163,9 @@
     "fileBase": "spellblade/tutorial.he-may-introduce-1",
     "chapter": "approach",
     "segment": "approach",
-    "presentation": "blocking",
-    "optionalBranch": null
+    "presentation": "reactive",
+    "optionalBranch": null,
+    "rehearsalSec": 4.67
   },
   {
     "key": "tutorial.also-walk",
@@ -164,8 +176,9 @@
     "fileBase": "narrator/tutorial.also-walk-1",
     "chapter": "approach",
     "segment": "approach",
-    "presentation": "blocking",
-    "optionalBranch": null
+    "presentation": "reactive",
+    "optionalBranch": null,
+    "rehearsalSec": 1.5
   },
   {
     "key": "tutorial.quite-a-distance",
@@ -176,8 +189,9 @@
     "fileBase": "spellblade/tutorial.quite-a-distance-1",
     "chapter": "approach",
     "segment": "approach",
-    "presentation": "blocking",
-    "optionalBranch": null
+    "presentation": "reactive",
+    "optionalBranch": null,
+    "rehearsalSec": 4.67
   },
   {
     "key": "tutorial.run-faster",
@@ -188,8 +202,9 @@
     "fileBase": "narrator/tutorial.run-faster-1",
     "chapter": "approach",
     "segment": "approach",
-    "presentation": "blocking",
-    "optionalBranch": null
+    "presentation": "reactive",
+    "optionalBranch": null,
+    "rehearsalSec": 1.5
   },
   {
     "key": "tutorial.reminding-me",
@@ -200,8 +215,9 @@
     "fileBase": "spellblade/tutorial.reminding-me-1",
     "chapter": "approach",
     "segment": "approach",
-    "presentation": "blocking",
-    "optionalBranch": null
+    "presentation": "reactive",
+    "optionalBranch": null,
+    "rehearsalSec": 2
   },
   {
     "key": "tutorial.think-more",
@@ -212,8 +228,9 @@
     "fileBase": "narrator/tutorial.think-more-1",
     "chapter": "approach",
     "segment": "approach",
-    "presentation": "blocking",
-    "optionalBranch": null
+    "presentation": "reactive",
+    "optionalBranch": null,
+    "rehearsalSec": 2.67
   },
   {
     "key": "tutorial.what-is-below",
