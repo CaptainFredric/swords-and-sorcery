@@ -1470,17 +1470,21 @@
           <h2 id="credits-title">CREDITS</h2>
           <button type="button" class="settings-done" data-credits-done>DONE</button>
         </header>
-        <div class="settings-body credits-body" data-credits-body>
+        <div class="credits-tabs" role="tablist" aria-label="Credits sections">
+          <button type="button" role="tab" id="credits-tab-voice" data-credits-view="voice" aria-controls="credits-page" aria-selected="true">Credits &amp; Voices</button>
+          <button type="button" role="tab" id="credits-tab-book" data-credits-view="book" aria-controls="credits-page" aria-selected="false" tabindex="-1">The Book of the Dead</button>
+        </div>
+        <div class="settings-body credits-body" data-credits-body id="credits-page" role="tabpanel" aria-labelledby="credits-tab-voice">
           <div data-credits-attribution></div>
-          <section class="credits-support" aria-labelledby="credits-support-title">
+          <section class="credits-support" data-credits-support aria-labelledby="credits-support-title">
             <h3 id="credits-support-title">SUPPORT THE CREATOR</h3>
             <p>Buy the Spellblade a drink. He has more to say.</p>
             <a href="https://buymeacoffee.com/captainarm1" target="_blank" rel="noopener noreferrer" aria-label="Support Swords and Sorcery on Buy Me a Coffee, opens in a new tab">Buy Me a Coffee <span aria-hidden="true">↗</span></a>
             <small>Optional support. The game stays free.</small>
           </section>
           <div class="credits-search" role="search" aria-label="Spellblade voice archive">
-            <label for="voice-archive-search">VOICE ARCHIVE</label>
-            <label class="credits-sort" for="voice-archive-sort">Sort
+            <label for="voice-archive-search" data-credits-search-label>VOICE ARCHIVE</label>
+            <label class="credits-sort" for="voice-archive-sort" data-credits-sort-label>Sort
               <select id="voice-archive-sort" data-credits-sort aria-label="Sort the voice archive" title="Added dates track when recordings first joined the archive">
                 <option value="sections">By section</option>
                 <option value="newest">Newest added</option>

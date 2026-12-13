@@ -1,0 +1,104 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { ASIDES, ASIDES_MOST, CONDITIONS, LINES_BY_ID } from './killFeedLines.mjs';
+import { allowsSharedHeroEpitaph, killFeedChoice, killFeedDeath } from './killFeedText.mjs';
+import { feedDigests } from './killFeedScenarios.mjs';
+
+const death = (source, facts = {}) => ({ type: 'death', source, killerId: 'A', victimId: 'B', ...facts });
+const med = (...facts) => ({ medescision: { operatorId: 'O', facts } });
+/** The ids said over many moments of the same death, with how often. */
+const sample = (event, context = {}, { killer = 'Aden', victim = 'Perry', n = 4000 } = {}) => {
+  const counts = {};
+  for (let i = 0; i < n; i++) { const id = killFeedChoice({ ...event, at: i / 30 }, killer, victim, { operator: 'Rowan', ...context })?.id ?? null; counts[id] = (counts[id] ?? 0) + 1; }
+  return (id) => (counts[id] ?? 0) / n;
+};
+const near = (got, want, what) => assert.ok(Math.abs(got - want) < 0.03, `${what}: ${got.toFixed(3)}, wanted about ${want.toFixed(3)}`);
+
+test('declared as data, the feed says exactly what it said before: every cause, context, circumstance, mode and name tried', () => {
+  // killFeedBaseline.json was written by the code as it stood before the declarations (c5ed909d). A deliberate change
+  // to an existing line or its odds changes a digest here: regenerate that source's entry, and say so in the commit.
+  const before = JSON.parse(readFileSync(new URL('./killFeedBaseline.json', import.meta.url)));
+  assert.deepEqual(feedDigests(killFeedDeath, { asides: false }), before);
+});
+
+test('the new lines leave the old ones’ precedence alone', () => {
+  for (let i = 0; i < 300; i++) {
+    const at = i / 30;
+    assert.equal(killFeedDeath({ ...death('dragoon-landing-crush', { abandonedCaptureCircle: true, extremeOverkill: true }), at }, 'Rowan', 'Perry').text, 'Perry doesn\'t know how to stand in a circle');
+    assert.equal(killFeedDeath({ ...death('sword', { elementalCauses: ['fire', 'gale'], sameKillerDeaths: 9, ...med('uncured') }), at }, 'Aden', 'Perry', { operator: 'Rowan' }).text, 'Perry died from natural causes.');
+    assert.equal(killFeedDeath({ ...death('sword', { killContext: 'chivalry', sameKillerDeaths: 9 }), at }, 'Rowan', 'Perry').text, 'Rowan mastered Perry');
+  }
+});
+
+test('each Medescision line needs its own proven circumstance, says the right names, and is not the only thing said', () => {
+  const cases = [
+    ['med.iatrogenics', 'medescision-drag', 'harmed', 'Perry doesn\'t know about iatrogenics.'],
+    ['med.heeled', 'medescision-slam', 'heeled', 'Perry has heeled.'],
+    ['med.incorrectly', 'sword', 'botched', 'Perry healed incorrectly.'],
+    ['med.dismissed', 'fireball', 'dismissed', 'Perry requested to dismiss treatment early.'],
+    ['med.uncured', 'sword', 'uncured', 'You forgot to cure Perry, Rowan.'],
+    ['med.fling', 'abyss', 'flung', 'That was quite the fling, Perry.'],
+    ['med.boarded', 'sword', 'boarded', 'Perry knew what he was getting into.'],
+    ['med.cutLine', 'medescision-ripout', 'cutLine', 'Perry deserves it, he cut the line.'],
+    ['med.shot', 'abyss', 'shotIndirect', 'Rowan shot Perry...what happened to Perry?'],
+  ];
+  for (const [id, source, fact, words] of cases) {
+    const odds = ASIDES.find((aside) => aside.id === id).odds;
+    near(sample(death(source, med(fact)))(`${id}.line`), odds, id);
+    assert.equal(sample(death(source))(`${id}.line`), 0, `${id} without its circumstance`);
+    let said = null;
+    for (let i = 0; !said && i < 500; i++) { const c = killFeedChoice({ ...death(source, med(fact)), at: i / 30 }, 'Aden', 'Perry', { operator: 'Rowan' }); if (c.id === `${id}.line`) said = c.text; }
+    assert.equal(said, words);
+  }
+  // somebody must be named to be addressed, and a fall with nobody to credit still knows how it came about
+  assert.equal(sample(death('sword', med('uncured')), { operator: null })('med.uncured.line'), 0);
+  near(sample({ ...death('abyss', med('flung')), killerId: null }, {}, { killer: null })('med.fling.line'), 0.5, 'uncredited fling');
+});
+
+test('a Medescision death is not swallowed by the overkill and losing-streak jokes, and several asides still leave room', () => {
+  near(sample(death('medescision-slam', { extremeOverkill: true, sameKillerDeaths: 4, ...med('heeled') }))('med.heeled.line'), 0.35, 'heeled beside overkill');
+  const crowded = sample(death('abyss', med('heeled', 'flung', 'cutLine', 'shotIndirect', 'boarded', 'botched')));
+  const asides = ASIDES.reduce((sum, aside) => sum + crowded(`${aside.id}.line`), 0);
+  near(asides, ASIDES_MOST, 'asides together');
+  // whoever has their own line is not then folded into "didn't allow Perry to be a hero"
+  assert.equal(allowsSharedHeroEpitaph(death('sword')), true);
+  for (let i = 0; i < 60; i++) {
+    const choice = killFeedChoice({ ...death('sword', med('uncured')), at: i / 30 }, 'Aden', 'Perry', { operator: 'Rowan' });
+    assert.equal(Boolean(choice.aside), choice.id === 'med.uncured.line');
+  }
+  assert.match(readFileSync(new URL('./GameRuntime.mjs', import.meta.url), 'utf8'), /copy&&!copy\.aside&&copy\.streak!=='vortex'&&allowsSharedHeroEpitaph/);
+});
+
+test('rare lines stay rare, and an ordinary death has none of them', () => {
+  for (const source of ['sword', 'fireball', 'so-fist', 'abyss']) {
+    const said = sample(death(source));
+    for (const aside of ASIDES) assert.equal(said(LINES_BY_ID.get(aside.lines[0].id ?? aside.lines[0].ref).line.id), 0, `${aside.id} on ${source}`);
+  }
+  near(sample(death('sword', { sameKillerDeaths: 5 }))('remarkable.letWin.line'), 1 / 6, 'letting Perry win');
+  assert.equal(sample(death('sword', { sameKillerDeaths: 4 }))('remarkable.letWin.line'), 0);
+  near(sample(death('medescision-thrust'))('med.message.line'), 0.12, 'the message');
+  assert.equal(CONDITIONS.fifth.test({ sameKillerDeaths: 4 }), false);
+});
+
+test('a crush under DRAG-OON keeps its plain line commonest, and its callback for one who lately left a circle', () => {
+  for (const source of ['dragoon-landing-crush', 'dragoon-undercarriage-crush']) {
+    const said = sample(death(source)), after = sample(death(source), { recentCircle: true });
+    assert.ok(said('dragoon.crushed.line') > 0.7);
+    for (const id of ['pressing', 'grounded', 'sleep', 'move']) assert.ok(said(`dragoon.${id}.line`) > 0, id);
+    assert.ok(after('dragoon.move.line') > said('dragoon.move.line') * 3);
+    assert.equal(said('remarkable.skull.line'), 0, 'no skull without the overkill to show for it');
+    near(sample(death(source, { extremeOverkill: true }))('remarkable.skull.line'), 1 / 16, 'the skull');
+  }
+  // overwhelming physical weight only
+  for (const source of ['fireball', 'bibye-siege', 'dragoon-landing-slam', 'burn', 'sword']) assert.equal(sample(death(source, { extremeOverkill: true }))('remarkable.skull.line'), 0, source);
+});
+
+test('DRAG-OON’s fires each have their own lines', () => {
+  for (const source of ['dragoon-flight-like-hell', 'dragoon-raze', 'dragoon-raze-dot', 'dragoon-camp-fire', 'dragoon-radiant-heat', 'dragoon-flame-dot', 'fireball', 'burn']) {
+    const said = sample(death(source));
+    assert.equal(said('dragoon.grill.line') > 0, source === 'dragoon-flight-like-hell', source);
+    assert.equal(said('dragoon.cookout.line') > 0, ['dragoon-raze', 'dragoon-raze-dot', 'dragoon-camp-fire'].includes(source), source);
+    assert.equal(said('dragoon.simmer.line') > 0, ['dragoon-raze-dot', 'dragoon-camp-fire', 'dragoon-radiant-heat', 'dragoon-flame-dot'].includes(source), source);
+  }
+});

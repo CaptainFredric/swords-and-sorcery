@@ -13,6 +13,10 @@ import { deathMoment, galeTauntScale, isMinorLethal, isOverkill } from './voiceR
 import { VOICE_LINE_LIST, linesFor } from './voiceLines.mjs';
 
 export const MOMENTS = Object.freeze({
+  // let go of by Medescision at this speed (m/s) or more: unleashed, not set down
+  unleashSpeed: 9,
+  // rapid kills, then a lull: this long since the last of them, and since any blow or swing; waited for no longer than this
+  killLull: Object.freeze({ afterSec: 1.8, quietSec: 1.2, patienceSec: 7 }),
   // a knight near their end: this little health left, or reeling (staggered)
   nearDemise: 30,
   // the threat to a knight: whoever last hurt them, this recently (s)
@@ -112,6 +116,13 @@ const FIGHTING = Object.freeze(['FIGHTS_BACK', 'SORCERY', 'MELEE']);
 const wild = (source) => source !== 'burn' && source !== 'abyss';
 
 const sundering = (knight, at) => knight?.ultimateState?.phase === 'active' && at < (knight.ultimateState.until ?? -Infinity);
+
+/** Whether the fighting has stopped after his rapid kills ({ at, busyAt }): 'wait', 'say', or 'drop' (it never did). */
+export function lullAfterKills({ at, busyAt = -Infinity }, now) {
+  const L = MOMENTS.killLull;
+  if (now - at > L.patienceSec) return 'drop';
+  return now - at >= L.afterSec && now - busyAt >= L.quietSec ? 'say' : 'wait';
+}
 
 export class VoiceMoments {
   constructor({ rand = Math.random } = {}) {
@@ -712,6 +723,13 @@ export class VoiceMoments {
 
   whirlStarted(playerId) {
     return [this.#lines(playerId, ['whirlActivated'])];
+  }
+
+  /** Medescision's operator lets somebody go: only a Perry, only on purpose, and only at speed (m/s). No other name is
+   *  ever put in the line's mouth. */
+  unleashed(operatorId, name, speed) {
+    if (!operatorId || !/\bperry\b/i.test(name ?? '') || !(speed >= MOMENTS.unleashSpeed)) return [];
+    return [this.#lines(operatorId, ['perryUnleashed'])];
   }
 
   dieOverThereSetup(speakerId) {

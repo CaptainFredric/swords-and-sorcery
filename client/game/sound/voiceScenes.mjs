@@ -32,6 +32,10 @@
 //   a moment; if that same guard is broken while it stands, "That did not stop you!" has been earned. The guard let
 //   down, the threat gone or fallen, or the moment passed: the claim is forgotten, nothing more said.
 //
+//   My sainthood. Once a match for each such foe, facing another knight whose banner flies the herald of St. Perry the
+//   Plain (never one he flies himself, never a teammate's): he objects. If he then parries that same knight's blade
+//   while the objection stands, "Prepare for the Perry!" has been earned. No parry, no Perry.
+//
 //   Three strikes. Rarely, at his first sword blow on a foe in a fresh encounter (both whole), he declares that three
 //   strikes will make them flee. Then each blow of his sword that lands on that same foe, and leaves them standing,
 //   counts: one when the declaration has been said, the next when the count before it has been said ("One! And
@@ -76,6 +80,7 @@ const LINES = Object.freeze({
   heavy: lineFor('sunderHeavy'),
   spellblade: lineFor('chivalryShown'),
   guard: lineFor('guardClaim'),
+  sainthood: lineFor('sainthoodClaimed'),
   strikes: lineFor('strikeCount'),
   comeback: lineFor('comebackRun'),
   // (the comeback's payoff is an old line of his, said here as earned: it keeps its own moments too)
@@ -146,6 +151,13 @@ export const SCENES = Object.freeze({
     gone: 6,               // the threat this far off: gone
     payoffAfter: 0.25,     // a beat after the break, before "That did not stop you!"
   }),
+  sainthood: Object.freeze({
+    emblem: 'st_perry_the_plain',
+    near: 10,              // the herald this near, and no nearer than it takes to read it...
+    facing: 0.8,           // ...and before him (the cosine of how far off his gaze it is)
+    standsSec: 20,         // the objection stands this long for a parry to answer it
+    payoffAfter: 0.05,     // on the parry itself
+  }),
   threeStrikes: Object.freeze({
     staleSec: 6,           // no counted blow for this long: the confrontation is over
     gone: 10,              // the foe this far off: gone
@@ -184,6 +196,8 @@ export class VoiceScenes {
     this.tranquilizers = new Map(); // speaker -> { targetId, until }: "Which one of these arrows..." setup
     this.shameScenes = new Map();  // speaker -> { foe, stage, at, expiryAt }: "Have you no shame!?" scene
     this.waitStabbed = new Map();  // speaker -> { targetId, line, at, until, readyAt }: "Wait a minute. Ha! I stabbed you!" scene
+    this.sainthoods = new Map(); // speaker -> { foe, from, until }: the herald objected to, a parry of its bearer awaited
+    this.saintsSeen = new Set(); // `speaker>foe` already weighed this match
     this.dieOverThere = new Map(); // speaker -> { targetId, at, until }: "Would you like to die over there..." scene
   }
 
@@ -206,6 +220,8 @@ export class VoiceScenes {
     this.shameScenes.clear();
     this.waitStabbed.clear();
     this.dieOverThere.clear();
+    this.sainthoods.clear();
+    this.saintsSeen.clear();
   }
 
   // ------------------------------------------------------------------------------------------------ the shame dialogue
@@ -349,6 +365,35 @@ export class VoiceScenes {
       const away = foe?.position && me.position ? Math.hypot(foe.position.x - me.position.x, foe.position.z - me.position.z) : 0;
       if (now > claim.until || !foe || foe.alive === false || away > rule.gone || (claim.releasedAt !== null && now - claim.releasedAt > rule.graceSec)) this.guards.delete(speaker);
     }
+  }
+
+  // the herald of St. Perry the Plain on somebody else: weighed once for each such foe, when his mouth is free
+  #saints(now, knights) {
+    const rule = SCENES.sainthood, wearers = knights.filter((k) => k?.emblem === rule.emblem && k.alive !== false && k.position);
+    for (const me of wearers.length ? knights : []) {
+      if (!me?.position || me.alive === false || me.emblem === rule.emblem || this.sainthoods.has(me.id)) continue;
+      const foe = wearers.find((k) => {
+        if (k.id === me.id || (me.team && me.team === k.team) || this.saintsSeen.has(`${me.id}>${k.id}`)) return false;
+        const dx = k.position.x - me.position.x, dz = k.position.z - me.position.z, d = Math.hypot(dx, dz);
+        return d <= rule.near && (-Math.sin(me.yaw ?? 0) * dx - Math.cos(me.yaw ?? 0) * dz) >= rule.facing * d;
+      });
+      if (!foe || !this.free(me.id)) continue;
+      this.saintsSeen.add(`${me.id}>${foe.id}`);
+      const said = this.say(LINES.sainthood, me.id, { part: 0 });
+      if (said) this.sainthoods.set(me.id, { foe: foe.id, from: now + (said.delay ?? 0) + (said.seconds ?? 0), until: now + rule.standsSec });
+    }
+    for (const [speaker, scene] of [...this.sainthoods]) {
+      const alive = (id) => knights.some((k) => k?.id === id && k.alive !== false);
+      if (now > scene.until || !alive(speaker) || !alive(scene.foe)) this.sainthoods.delete(speaker);
+    }
+  }
+
+  /** A blade was parried (a `parry`): the Perry, if it was the herald's bearer and he has finished objecting. */
+  parried(event) {
+    const scene = this.sainthoods.get(event.defenderId);
+    if (!scene || scene.foe !== event.attackerId || event.at < scene.from || event.at > scene.until) return;
+    this.sainthoods.delete(event.defenderId);
+    this.say(LINES.sainthood, event.defenderId, { part: 1, earned: true, delay: SCENES.sainthood.payoffAfter });
   }
 
   // a foe close by and swinging at him (or Sundering), as he raises his guard
@@ -568,6 +613,7 @@ export class VoiceScenes {
     this.#duels(now, knights);
     this.#tricks(now, knights);
     this.#guards(now, knights);
+    this.#saints(now, knights);
     this.#counts(now, knights);
     this.#comebacks(now, knights);
     this.#shame(now, knights, positionOf);

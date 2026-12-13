@@ -53,7 +53,7 @@ import { shouldPredictSeparation, separationTickKey } from './separationCadence.
 import { segmentAabbHit, surfaceHeightAt } from '../../shared/src/collision.mjs';
 import { InputController, flightUltimateKeys } from './InputController.mjs';
 import { siegeSteelRepairPoint } from './siegeSteelRepairPoint.mjs';
-import {killFeedDeath,dragOonRiteCrewFeed,terminalAscensionFeed,vortexStreakFeed,graveTimeFeed,groupCheatingFeed,groupHeroFeed,allowsSharedHeroEpitaph} from './killFeedText.mjs';
+import {killFeedChoice,dragOonRiteCrewFeed,terminalAscensionFeed,vortexStreakFeed,graveTimeFeed,groupCheatingFeed,groupHeroFeed,allowsSharedHeroEpitaph} from './killFeedText.mjs';
 import {killFeedAppearance} from './killFeedColor.mjs';
 import { sendMovementInput } from './movementInput.mjs';
 import { recordPredictedPose, predictedPoseAt } from './predictedPoseHistory.mjs';
@@ -99,7 +99,7 @@ import { STEEL_RIPPLE } from './steelSheen.mjs';
 import { chillScale, spellFor } from '../../shared/src/spells.mjs';
 import { UltimateLines, VOICE_LINES, cryMoment, gauntletMoment, hearingFor, isLaughingEntry, voicePlacement, voiceRate } from './sound/voiceRules.mjs';
 import { lightningArrivalGag, whiteFlagDefeat } from './spellbladeAnimationPlan.mjs';
-import { MOMENTS, PROJECTILES, VoiceMoments, deathPose } from './sound/voiceMoments.mjs';
+import { MOMENTS, PROJECTILES, VoiceMoments, deathPose, lullAfterKills } from './sound/voiceMoments.mjs';
 import { VoiceScenes, eventDeterministicRoll } from './sound/voiceScenes.mjs';
 import { VoiceWatch } from './sound/voiceWatch.mjs';
 import { VOICE_TAGS, linesFor, voiceLine } from './sound/voiceLines.mjs';
@@ -1734,6 +1734,12 @@ export class GameRuntime {
       }
       if(event.type?.startsWith('bibye')&&event.ballistaId&&event.ballistaId!==this.latestSnapshot?.bibyeBallista?.id)continue;
       this.#medescisionFeel(event);
+      // somebody let go of on purpose, or thrown out of the cradle (voiceMoments unleashed: only a Perry is named)
+      if(event.type==='medescision'&&(event.kind==='patientFlung'||(event.kind==='tetherReleased'&&event.reason==='released'))){
+        const at=this.#medescisionStates().find(m=>m.id===event.machineId);
+        const who=this.latestSnapshot?.players.find(p=>p.id===(event.patientId??event.targetId));
+        if(who)this.#sayMoments(this.moments.unleashed(at?.operatorId,who.name,event.speed??0),event.at);
+      }
       // a siege machine's Skill swapped from the seat: said plainly, and kept as the loadout's choice
       if (event.type === 'siegeSkillChosen' && event.playerId === this.playerId) {
         this.hud.flashText(`SKILL · ${(SIEGE_SKILL_NAMES[event.skill] ?? event.skill).toUpperCase()}`, '', 900);
@@ -2103,6 +2109,7 @@ export class GameRuntime {
         }
         (this.healthAfterBlow ??= new Map()).set(event.victimId, event.health);
         this.scenes.damage(event);
+        if(this.pendingCloseMultikill&&!event.ongoing&&[event.attackerId,event.victimId].includes(this.pendingCloseMultikill.killerId))this.pendingCloseMultikill.busyAt=event.at;
         this.watch.damage(event);
         if (!event.ongoing) this.#sayMoments(this.moments.damage(event, this.#voiceWorld()), event.at);
         else this.#sayMoments(this.moments.fireHazardDamage(event), event.at);
@@ -2312,6 +2319,7 @@ export class GameRuntime {
       if (event.type === 'parry' || event.type === 'block' || event.type === 'guardBreak') this.#guardContact(event);
       // a guard just claimed to stop the threat, broken: the claim disproved (voiceScenes.mjs)
       if (event.type === 'guardBreak') this.scenes.guardBroken(event);
+      if (event.type === 'parry') this.scenes.parried(event);
       if (event.type === 'parry') {
         if (event.defenderId === me) { this.weapon.parry(); this.hud.flashText('PARRY', 'parry'); }
         if (event.attackerId === me && !(event.suppressParryReel ?? combatActionPolicy(this.localAuth, event.at ?? this.socket.serverNow()).suppressParryReel)) {
@@ -2524,6 +2532,7 @@ export class GameRuntime {
       }
       if (event.type === 'matchStarted') {
         this.vortexFeedStreaks?.clear();
+        this.circleAsides?.clear();
         this.moments.reset();
         if (this.latestSnapshot?.mode === 'BREAKTHROUGH') {
           const myTeam = this.localAuth?.team ?? this.latestSnapshot?.players?.find((p) => p.id === me)?.team;
@@ -2787,14 +2796,14 @@ export class GameRuntime {
 
   #checkPendingCloseMultikill(nowSec) {
     if (!this.pendingCloseMultikill) return;
-    const { killerId, readyAt } = this.pendingCloseMultikill;
-    if (nowSec >= readyAt) {
-      this.pendingCloseMultikill = null;
-      const killer = (this.latestSnapshot?.players ?? []).find((p) => p.id === killerId);
-      if (killer && killer.alive !== false) {
-        this.#sayMoment(killerId, ['quickCloseMultikill']);
-      }
-    }
+    const { killerId } = this.pendingCloseMultikill;
+    const killer = (this.latestSnapshot?.players ?? []).find((p) => p.id === killerId);
+    // resuming what he was doing needs the fighting to have stopped: no blow given or taken, nor a swing under way
+    if (killer?.attackActive) this.pendingCloseMultikill.busyAt = nowSec;
+    const next = lullAfterKills(this.pendingCloseMultikill, nowSec);
+    if (next === 'wait') return;
+    this.pendingCloseMultikill = null;
+    if (next === 'say' && killer && killer.alive !== false) this.#sayMoment(killerId, ['quickCloseMultikill']);
   }
 
   // the living knight nearest `id`, within `reach` metres (their id), or null
@@ -3234,8 +3243,8 @@ export class GameRuntime {
       if (recent.length >= 2) {
         quickMultikill = true;
         if (recent.filter(k => k.close).length >= 2) {
-          // Allow an appropriate short lull (1.8s) so the line feels like resuming interrupted business
-          this.pendingCloseMultikill = { killerId, at, readyAt: at + 1.8 };
+          // (said once the fighting has really stopped, so it sounds like resuming interrupted business: lullAfterKills)
+          this.pendingCloseMultikill = { killerId, at };
         }
       }
     }
@@ -3959,11 +3968,17 @@ export class GameRuntime {
       }
       return;
     }
-    const copy=killFeedDeath({...event,sameTeamAsViewer},
+    // who was lately said not to know how to stand in a circle (crushed soon after, they are asked why they didn't move)
+    this.circleAsides??=new Map();
+    const circleAt=this.circleAsides.get(event.victimId);
+    const copy=killFeedChoice({...event,sameTeamAsViewer},
       killer?.name??null,victim?.name??'someone',{
         mode:this.latestSnapshot?.mode,
+        operator:this.latestSnapshot?.players.find(p=>p.id===event.medescision?.operatorId)?.name??null,
+        recentCircle:event.at>circleAt&&event.at-circleAt<=45,
       });
-    if(copy&&copy.streak!=='vortex'&&allowsSharedHeroEpitaph(event)&&event.damageContributors?.length>=2){
+    if(copy?.id==='circle.line'&&Number.isFinite(event.at))this.circleAsides.set(event.victimId,event.at);
+    if(copy&&!copy.aside&&copy.streak!=='vortex'&&allowsSharedHeroEpitaph(event)&&event.damageContributors?.length>=2){
       const participants=event.damageContributors.map(id=>
         this.latestSnapshot?.players.find(p=>p.id===id)?.name).filter(Boolean);
       const group=groupHeroFeed(victim?.name??'someone',participants,event);

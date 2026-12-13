@@ -22,6 +22,7 @@ import { dragOonSolids } from './dragOonGeometry.mjs';
 import { flushQueuedSiegeLoadout, selectedMedescisionInfusions, selectedSiegeSkill } from '../src/siegeLoadout.mjs';
 import { BODY, stepBody, bodyContacts, bodyImpulse, onWheels, rightCarriage, spinFrom } from './medescisionBody.mjs';
 import { INFUSION, deliverInfusions, normalizeInfusions } from './medescisionInfusions.mjs';
+import { noteFlung, noteHarpooned, noteLetGo, noteTreatmentOver, stepTrails } from './medescisionDeath.mjs';
 import { ROPE, anchorFor, bodyOf, routeRope, solveRope, ropeShape, ropePath, spinMachines } from './medescisionRope.mjs';
 
 export const MEDESCISION_ID = 'medescision';
@@ -439,6 +440,7 @@ export function stepMedescision(room, dt, nowSec, world = room.world, deps = {})
   if (room.medescision) stepLabTargets(room, room.medescision, dt, nowSec);
   for (const m of medescisionsOf(room)) if (m.mode !== 'DESTROYED') stepOneMedescision(room, m, dt, nowSec, world, deps);
   stepInfusions(room, dt, nowSec);
+  stepTrails(room, nowSec);
 }
 function stepOneMedescision(room, m, dt, nowSec, world, deps) {
   const operator = m.operatorId ? room.players.get(m.operatorId) : null;
@@ -735,6 +737,7 @@ function strike(room, m, hit, nowSec, deps) {
   if (hit.kind === 'player') {
     const p = room.players.get(hit.id);
     const ally = medescisionAllies(room, m.operatorId, p.id);
+    noteHarpooned(p, m, nowSec, { ally, fire: Boolean(h.payload?.loads?.includes('fire')) });
     // the payload's outward effects resolve before the harpoon's own wound (an explosion goes off where it lands)
     if (h.payload) deliverPayload(room, m, p, ally, h.payload, nowSec, deps);
     const wound = ally && paceOf(m).allySpared ? Math.min(MEDESCISION.harpoonDamage, Math.max(0, p.health - 1)) : MEDESCISION.harpoonDamage;
@@ -841,6 +844,13 @@ function clearUnspeared(room, h) {
   const p = room.players.get(h.attach.id);
   if (p) { p.leftUnspeared = null; p.medescisionDrag = 0; }
 }
+// The one on the line is let go, whoever's doing it was: how fast they were going (m/s; null when nobody was on it)
+function letGo(room, m, nowSec, reason, byId = null) {
+  const h = m.harpoon, p = h.attach?.kind === 'player' ? room.players.get(h.attach.id) : null;
+  if (!p?.alive) return null;
+  const own = reason === 'declined' || reason === 'rippedOut' || byId === p.id;
+  return Math.round(noteLetGo(p, m, nowSec, { ally: medescisionAllies(room, m.operatorId, p.id), own, declined: reason === 'declined' }) * 10) / 10;
+}
 /** Let go: both ends keep their momentum (an entrenched swing lets a Spellblade go with a little more); it winds home. */
 export function releaseTether(room, m, nowSec, reason) {
   const h = m.harpoon;
@@ -849,14 +859,16 @@ export function releaseTether(room, m, nowSec, reason) {
     const p = room.players.get(h.attach.id);
     if (p) p.impulse = { x: (p.impulse?.x ?? 0) * MEDESCISION.releaseKick, z: (p.impulse?.z ?? 0) * MEDESCISION.releaseKick };
   }
+  const speed = letGo(room, m, nowSec, reason);
   clearUnspeared(room, h);
-  push(room, m, 'tetherReleased', nowSec, { reason, targetId: h.attach?.id ?? null, entrenched: h.entrenched });
+  push(room, m, 'tetherReleased', nowSec, { reason, targetId: h.attach?.id ?? null, entrenched: h.entrenched, ...(speed == null ? {} : { speed }) });
   h.state = 'retracting'; h.attach = null; h.entrenched = false; h.prongs = 0; h.rope.bends = []; h.rope.tension = 0;
 }
 /** The rope parts (cut, torn, overloaded, snagged): the harpoon is lost with it; both ends keep their momentum. */
-export function severTether(room, m, nowSec, reason) {
+export function severTether(room, m, nowSec, reason, byId = null) {
   const h = m.harpoon;
   if (h.state !== 'embedded') return;
+  letGo(room, m, nowSec, reason, byId);
   clearUnspeared(room, h);
   push(room, m, 'tetherSevered', nowSec, { reason, targetId: h.attach?.id ?? null });
   h.payload = null; h.ropeHealth = 0;
@@ -864,7 +876,7 @@ export function severTether(room, m, nowSec, reason) {
 }
 function destroyHarpoon(room, m, nowSec, attackerId) {
   const h = m.harpoon;
-  if (h.state === 'embedded') clearUnspeared(room, h);
+  if (h.state === 'embedded') { letGo(room, m, nowSec, 'destroyed', attackerId); clearUnspeared(room, h); }
   push(room, m, 'harpoonDestroyed', nowSec, { attackerId, state: h.state });
   h.payload = null; h.health = 0;
   startReload(h, 'destroyed', nowSec);
@@ -892,7 +904,7 @@ function stepTreatment(room, m, dt, nowSec) {
   if (!p?.alive) { endTreatment(room, m, nowSec, 'died'); return; }
   layPatient(m, p);
   const pace = paceOf(m), B = MEDESCISION.bed;
-  if (p.health < t.lastHealth - 1e-6) { t.pausedUntil = nowSec + B.interruptSec; push(room, m, 'treatmentInterrupted', nowSec, { patientId: p.id }); }
+  if (p.health < t.lastHealth - 1e-6) { t.pausedUntil = nowSec + B.interruptSec; t.interruptions = (t.interruptions ?? 0) + 1; push(room, m, 'treatmentInterrupted', nowSec, { patientId: p.id }); }
   const cap = pace.sessionCap ?? Infinity;
   const done = t.healed >= cap - 1e-6 || p.health >= maxHp(p) - 1e-6;
   if (!done && nowSec >= t.pausedUntil && m.supply > 0) {
@@ -926,6 +938,7 @@ function dischargePatient(room, m, nowSec, reason) {
     p.position = { x: at.x, y: surfaceHeightAt(at.x, at.z, m.y + 1.5, room.world) ?? m.y, z: at.z };
     p.velocity = { x: m.velocity.x, y: 0, z: m.velocity.z };
   }
+  if (p?.alive) noteTreatmentOver(p, m, nowSec, { reason, how: t.how });
   endTreatment(room, m, nowSec, reason);
 }
 function flingPatient(room, m, nowSec) {
@@ -938,7 +951,8 @@ function flingPatient(room, m, nowSec) {
   p.position = { x: at.x, y: at.y, z: at.z }; p.grounded = false;
   p.impulse = { x: dir.x / flat * MEDESCISION.flingSpeed + m.velocity.x, z: dir.z / flat * MEDESCISION.flingSpeed + m.velocity.z };
   p.velocity = { x: p.impulse.x, y: MEDESCISION.flingLift + Math.max(0, dir.y) * MEDESCISION.flingSpeed * 0.5 + Math.max(0, m.velocity.y), z: p.impulse.z };
-  push(room, m, 'patientFlung', nowSec, { patientId: p.id });
+  noteFlung(p, m, nowSec, t.how);
+  push(room, m, 'patientFlung', nowSec, { patientId: p.id, speed: Math.round(Math.hypot(p.velocity.x, p.velocity.y, p.velocity.z) * 10) / 10 });
 }
 
 // What the bed draws out of a patient: harmful conditions (taken off them); Sheathed in Steel
@@ -1314,7 +1328,7 @@ function damageRope(room, m, amount, attackerId, nowSec, source) {
   h.ropeHealth = Math.max(0, h.ropeHealth - amount);
   push(room, m, 'ropeHit', nowSec, { attackerId, source, damage: Math.round(amount * 10) / 10, health: Math.round(h.ropeHealth) });
   if (h.ropeHealth <= 0) {
-    if (h.state === 'embedded') severTether(room, m, nowSec, 'cut');
+    if (h.state === 'embedded') severTether(room, m, nowSec, 'cut', attackerId);
     else { push(room, m, 'tetherSevered', nowSec, { reason: 'cut' }); h.payload = null; startReload(h, 'severed', nowSec); }
   }
   return true;

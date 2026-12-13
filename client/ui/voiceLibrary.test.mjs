@@ -147,8 +147,8 @@ test('unrecorded placeholders are omitted when building sections for the Credits
   const all = librarySections(isRecorded, { includeUnrecorded: true });
   const credits = librarySections(isRecorded, { includeUnrecorded: false });
   assert.equal(all.flatMap((s) => s.entries).length, VOICE_LIBRARY.length);
-  assert.equal(credits.flatMap((s) => s.entries).length, VOICE_LIBRARY.length - 3);
-  const unrecordedIds = ['dash', 'fistEffort', 'neverReach'];
+  assert.equal(credits.flatMap((s) => s.entries).length, VOICE_LIBRARY.length - 5);
+  const unrecordedIds = ['dash', 'fistEffort', 'neverReach', 'sainthood', 'unleashPerry'];
   for (const id of unrecordedIds) {
     assert.ok(all.some((s) => s.entries.some((e) => e.line === id)), `${id} is kept in full library`);
     assert.ok(!credits.some((s) => s.entries.some((e) => e.line === id)), `${id} is omitted from credits`);

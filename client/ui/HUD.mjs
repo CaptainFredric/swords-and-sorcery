@@ -25,7 +25,7 @@ import { oneHitSteelFloorActive } from '../../shared/src/oneHitInfusions.mjs';
 import { biByeHudView, biByeDesktopInstruments } from './biByeHudView.mjs';
 import { AfflictionPanel } from './AfflictionPanel.mjs';
 import { SiegeMachinePicker } from './SiegeMachinePicker.mjs';
-import {killFeedColoredWords,KILLFEED_TONES} from '../game/killFeedColor.mjs';
+import {killFeedSpans} from '../game/killFeedColor.mjs';
 
 const HIT_MARKERS = Object.freeze({
   hit: { priority: 1, milliseconds: 160 },
@@ -1530,33 +1530,19 @@ export class HUD {
       this.feed.prepend(line);
     }
     line.className=`feed-line ${kind} tone-${kind}`;
-    const colored=killFeedColoredWords(text,infusions);
+    const spans=killFeedSpans(text,infusions);
     // Clearing textContent also clears old colored spans on a keyed update.
     // No labels or new prose are added: the original text is unchanged.
-    line.textContent=colored.length?'':text;
-    for(const part of colored){
+    line.textContent=spans.length?'':text;
+    const node=({text:words,className,background,letters})=>{
       const span=document.createElement('span');
-      const valid=part.tones.filter(tone=>Object.hasOwn(KILLFEED_TONES,tone));
-      if(Array.isArray(part.letters)&&part.letters.length){
-        span.className='feed-word';
-        for(const ch of part.letters){
-          const letterSpan=document.createElement('span');
-          const lt=ch.tones?.[0];
-          letterSpan.className=lt&&Object.hasOwn(KILLFEED_TONES,lt)?`feed-word tone-${lt}`:'feed-word';
-          letterSpan.textContent=ch.text;
-          span.appendChild(letterSpan);
-        }
-      }else{
-        if(valid.length===1)span.className=`feed-word tone-${valid[0]}`;
-        else if(valid.length>1){
-          span.className='feed-word feed-gradient';
-          // Colors come strictly from KILLFEED_TONES, never server/user HTML.
-          span.style.backgroundImage=`linear-gradient(90deg, ${valid.map(tone=>KILLFEED_TONES[tone]).join(', ')})`;
-        }else span.className='feed-word';
-        span.textContent=part.text;
-      }
-      line.appendChild(span);
-    }
+      span.className=className;
+      if(background)span.style.backgroundImage=background;
+      if(letters)for(const letter of letters)span.appendChild(node(letter));
+      else span.textContent=words;
+      return span;
+    };
+    for(const part of spans)line.appendChild(node(part));
     line.classList.remove('fade');
     if(line.feedFadeTimer!=null)clearTimeout(line.feedFadeTimer);
     if(line.feedRemoveTimer!=null)clearTimeout(line.feedRemoveTimer);

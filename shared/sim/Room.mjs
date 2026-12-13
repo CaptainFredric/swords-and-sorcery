@@ -1258,6 +1258,7 @@ export class Room {
       player.killfeedPreviousKiller=null;
       player.killfeedConsecutiveDeaths=0;
       player.killfeedPelting=null;
+      player.medescisionTrail=null;
       player.killfeedDamageContributors=[];
       player.killfeedElementalSources=[];
       player.killfeedCircleChase=null;

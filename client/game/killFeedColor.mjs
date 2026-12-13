@@ -55,6 +55,11 @@ export const KILLFEED_SOURCE_TONES=Object.freeze({
   'bibye-blade-sweep':'siege',
   'so-fist':'siege','so-fist-flick':'siege',
   'hellping-crush':'siege','knock-on-steel':'siege',
+  // Medescision: the harpoon, its rope and the carriage are metal; only Infucision's burst is Fire (its Burn is 'burn')
+  'medescision-harpoon':'siege','medescision-thrust':'siege','medescision-drag':'siege',
+  'medescision-slam':'siege','medescision-collision':'siege','medescision-ripout':'siege',
+  'medescision-infucision':'fire',
+  'bibye-sweep':'siege','wall-impact':'sword',
   rupture:'steel',
   vortex:'gale',ember:'fire',vortexFire:'fire',vortexBlaze:'fire',
   'one_hit_of_wonders':'sword','one_hit_ground_fire':'fire',
@@ -76,6 +81,7 @@ export function killFeedTone(event){
  if(source==='fight-flight-terminal'||source==='dragoon-rite-crew'||source==='dragoon-rite-of-ascension'||source==='dragoon-rite-exhaust'||event?.ascension===true)return 'ascension';
  if(source==='dragoon-all-abort-crew'||source==='dragoon-abort'||source==='brimming-internal-heat'||source==='dragoon-overheat')return 'fire';
  if(source==='abyss')return 'abyss'; // attributed and uncredited falls alike
+ if(source.startsWith('medescision-')&&hasOwn(KILLFEED_SOURCE_TONES,source))return KILLFEED_SOURCE_TONES[source]; // (torn out, a harpoon has no killer)
  if(!event?.killerId||event.killerId===event.victimId)return 'self';
  if(source==='one_hit_of_wonders'){
    const context=event?.killContext;
@@ -165,5 +171,23 @@ export function killFeedColoredWords(text,infusions=[]){
       if(letterTones.length)entry.letters=letterTones;
     }
     return entry;
+  });
+}
+
+/**
+ * A feed line as the pieces it is painted in: [{ text, className, background? , letters? }], or [] when it is one
+ * colour throughout (its own tone-* class). The HUD builds nodes from these and the Book of the Dead markup, so a
+ * line has the same colours in both. Colours come strictly from KILLFEED_TONES.
+ */
+export function killFeedSpans(text,infusions=[]){
+  const toneClass=tones=>tones.length===1?`feed-word tone-${tones[0]}`:'feed-word';
+  const known=tones=>(tones??[]).filter(tone=>hasOwn(KILLFEED_TONES,tone));
+  return killFeedColoredWords(text,infusions).map(part=>{
+    const tones=known(part.tones);
+    if(part.letters?.length)return {text:part.text,className:'feed-word',
+      letters:part.letters.map(ch=>({text:ch.text,className:toneClass(known(ch.tones).slice(0,1))}))};
+    return tones.length>1?{text:part.text,className:'feed-word feed-gradient',
+      background:`linear-gradient(90deg, ${tones.map(tone=>KILLFEED_TONES[tone]).join(', ')})`}
+      :{text:part.text,className:toneClass(tones)};
   });
 }

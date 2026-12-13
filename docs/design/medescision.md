@@ -497,26 +497,41 @@ commands. Neither is built.
 - Multiple carriages: the architecture allows several ropes per machine; only one carriage exists in the lab.
 - Sound, mobile buttons, bot behaviour, final durability and balance.
 
-## Killfeed lines (future, not live)
+## Kill feed lines (live since 13 December)
 
-The lines from the brief, kept as written. None is wired. Each wants a real trigger, not a random pick on any
-Medescision kill. "Perry" is the victim and "Rowan" the operator. The events listed now exist in the room's event
-stream, so the triggers can be written when the killfeed work happens.
+"Perry" is the fallen and "Rowan" the operator. The simulation keeps a short trail of what the carriage did to each
+knight (`shared/sim/medescisionDeath.mjs`), and a death carries only what that trail proves
+(`death.medescision = { operatorId, facts }`). The feed's lines wait on those facts
+(`client/game/killFeedLines.mjs`, the `med_*` conditions). Nothing about damage, movement or rescue was changed for
+them. The trail expires within seconds and never outlives the life it belongs to.
 
-| Line | Possible trigger |
-| --- | --- |
-| Perry doesn't know about iatrogenics. | An ally killed by Medescision's own harpoon, drag or slam |
-| Perry has heeled. | Killed by drag damage while entrenched |
-| Perry healed incorrectly. | Died within a few seconds of being discharged |
-| Perry requested to dismiss treatment early. | Died after a session ended early (`treatmentEnded`, `early`) |
-| Rowan shot Perry...what happened to Perry? | Killed by the harpoon's strike |
-| You forgot to cure Perry, Rowan. | Died to a condition the cradle could have drawn out (Burn or Chill) after being a patient |
-| That was quite the fling, Perry. | Died after `patientFlung`, before landing safely |
-| Perry knew what he was getting into. | Died while lying in the cradle |
-| Would it kill you to let Perry win, Rowan!? | Killed while trying to Dash out of an entrenched harpoon |
-| Perry deserves it, he cut the line. | Died after `harpoonRippedOut` or `tetherSevered` on their line |
-| Don't worry Perry, you will receive a message shortly. | Killed by Spearer of Bad News |
-| Unleash, Perry! | Killed by a slam after release of an entrenched line |
+| Line | Fact | Said when |
+| --- | --- | --- |
+| Perry doesn't know about iatrogenics. | `harmed` | His own team's carriage killed him: its harpoon, drag or slam |
+| Perry has heeled. | `heeled` | Killed by the drag, a slam, the carriage or the abyss with the harpoon still in him |
+| Perry healed incorrectly. | `botched` | Killed in the cradle after an interruption, or within 7 s of Supply running out or the carriage being wrecked |
+| Perry requested to dismiss treatment early. | `dismissed` | Left the cradle (or declined the harpoon) at half health or less, and died within 7 s |
+| You forgot to cure Perry, Rowan. | `uncured` | An enemy killed him in the cradle or on the rope while Rowan was operating |
+| That was quite the fling, Perry. | `flung` | Thrown by Discharge, or let go of at 7.5 m/s or more, and never landed |
+| Perry knew what he was getting into. | `boarded` | Climbed in himself, and died in the cradle or as the carriage was wrecked |
+| Perry deserves it, he cut the line. | `cutLine` | Tore the harpoon out, declined it or cut the rope himself, and that killed him. Never when someone else cut it |
+| Rowan shot Perry...what happened to Perry? | `shotIndirect` | An enemy killed within 5 s of the shot by the fall or by the Burn the harpoon carried, not by its wound |
+| Don't worry Perry, you will receive a message shortly. | none | Now and then, killed by Spearer of Bad News |
+| Would it kill you to let Perry win, Rowan!? | none | Not Medescision's alone: five falls in a row to the same knight, whatever did it |
+
+"Unleash, Perry!" is a spoken line instead (`unleashPerry`): the operator says it on deliberately letting go of, or
+throwing, a knight actually named Perry at speed. No other name is ever spliced in. It needs a recording.
+
+Attribution changed in one case. An **enemy** who falls into the abyss on the line, or within 5 s of being let go at
+speed, is now the operator's kill, as any other shove into the abyss is. It used to count as nobody's. An ally's fall
+is still nobody's.
+
+### What cannot happen yet
+
+- A thrown or released knight takes no damage from hitting a wall or the ground, so "quite the fling" is only about
+  the abyss (or being caught by the carriage on the way). Landing damage would be a balance change.
+- An ally keeps at least 1 HP through the harpoon's own wound at the live treatment pace, so "iatrogenics" comes from
+  the drag and slam of Don't Take It Out!, not from the shot.
 
 ## Tests
 
