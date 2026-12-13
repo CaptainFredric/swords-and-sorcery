@@ -1,6 +1,7 @@
 // What the Armory shows: the Spellblade's kit, slot by slot. The spell cards come from the shared spell table, so a
 // spell added there appears here with its own words. Pure, so the wording can be tested.
 
+import { SWORD_TECHNIQUE_CONTRACTS } from '../../shared/src/swordTechniqueContracts.mjs';
 import { GAME } from '../../shared/src/combat.mjs';
 import { SPELLS } from '../../shared/src/spells.mjs';
 import { STEEL } from '../../shared/src/steel.mjs';
@@ -28,8 +29,11 @@ export const SWORD_TECHNIQUES = Object.freeze([
     name: 'Whirl Like the Wind',
     mark: '↻',
     icon: 'vortex',
-    line: 'A full 360° mobile sword sweep. Can be sustained by expending Prowess energy; synergizes with Gale Garner.',
-    facts: () => '16 clean / 13 glancing per contact · 0.6s/revolution · 25 Prowess per extra spin · 10s cooldown',
+    line: 'A full 360° spin with the sword out, cutting knights and siege machines alike. Hold to keep spinning while you have Prowess. Blows that meet the blade are guarded.',
+    facts: () => {
+      const { damage, revolutionSeconds, extraRevolutionCost, cooldown } = SWORD_TECHNIQUE_CONTRACTS.whirl_wind;
+      return `${damage.clean} clean / ${damage.grazing} grazing each turn · ${revolutionSeconds}s a turn · ${extraRevolutionCost} Prowess for each extra turn · ${cooldown}s cooldown`;
+    },
     lore: 'More sword, less stopping to discuss it.',
     status: 'AVAILABLE',
     disabled: false,
@@ -107,7 +111,7 @@ const ULTIMATE_WORDS = Object.freeze({
 // Quick equipment summaries are deliberately separate from the complete rules.
 export const ARMORY_SUMMARIES = Object.freeze({
   rigid_riposte:'Thrust through an incoming attack; parry on the way in.',
-  whirl_wind:'Sweep all around you. Spend Prowess to keep spinning.',
+  whirl_wind:'Cut all around you. The blade guards as it turns. Hold to spend Prowess.',
   fireball:'Hurl an explosive fireball that leaves foes burning.',
   coreflagration:'Throw a fiery core that bursts twice. Parry it aside.',
   frostfire:'Fire a cold bolt that slows foes until they thaw.',

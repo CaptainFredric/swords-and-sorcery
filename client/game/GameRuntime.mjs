@@ -2306,6 +2306,7 @@ export class GameRuntime {
       }
       if (event.type === 'swordHit') this.#swordHit(event);
       if (event.type === 'swordTechniqueHit') this.#techniqueHit(event);
+      if (event.type === 'swordTechniqueWorld' && event.id === 'whirl_wind') this.#whirlWorld(event);
       if (event.type === 'parry' || event.type === 'block' || event.type === 'guardBreak') this.#guardContact(event);
       // a guard just claimed to stop the threat, broken: the claim disproved (voiceScenes.mjs)
       if (event.type === 'guardBreak') this.scenes.guardBroken(event);
@@ -2320,7 +2321,8 @@ export class GameRuntime {
         if (event.attackerId === me) this.hud.hit('block');
         // Vortex's moving blade is the defense. Do not pose a phantom
         // stationary hand Guard over the authored spinning animation.
-        if (event.defenderId === me && !event.vortexBlade) this.weapon.block(false);
+        if (event.defenderId === me && event.whirlBlade) this.weapon.whirlBlade?.flare();
+        else if (event.defenderId === me && !event.vortexBlade) this.weapon.block(false);
         // (a Vortex's blade is not thrown back by a guard: it is already coming round again)
         if (event.attackerId === me && !event.vortex) this.weapon.rebound(event.kind ?? event.strikeIndex ?? 0);
       }
@@ -3799,6 +3801,19 @@ export class GameRuntime {
     }
   }
 
+  // a Whirl's blade going through something: a machine cut (sparks, a ring of plate and a light catch in the arms), or
+  // a wall it only rings off. Nothing is stopped, so nothing of a stopped swing is played.
+  #whirlWorld(event) {
+    if (!event.point) return;
+    const mine = event.playerId === this.playerId;
+    const surface = strikeSurface(event.material);
+    if (surface === 'wood') this.effects.splinters(event.point, event.machine ? 9 : 5);
+    else if (surface === 'stone') this.effects.sparks(event.point, event.machine ? 0xffd48a : 0xe9dcc0, event.machine ? 14 : 6);
+    const recipe = surface === 'wood' ? woodThunkRecipe() : surface === 'soft' ? softStrikeRecipe() : wallClangRecipe();
+    this.#play(recipe, mine ? null : event.point, (event.machine ? 0.75 : 0.4) * (mine ? 1 : 0.7));
+    if (mine && event.machine) { this.hud.hit('hit'); this.cameraKick = Math.max(this.cameraKick, 0.05); }
+  }
+
   // a blow meeting a guard: sparks where the blades met and the ring of steel (or the crunch of it breaking)
   #guardContact(event) {
     const me = this.playerId;
@@ -3813,7 +3828,8 @@ export class GameRuntime {
         variant: this.localAuth?.attackVariant ?? 0, outcome: event.type === 'guardBreak' ? 'guardBreak' : event.type, heat: event.heat, at: performance.now() });
     }
     // (a guard a ram broke caves in within the ram's own sound and sparks: #steelRam)
-    if (point && event.defenderId !== me && !event.ram) {
+    // (my own Whirl is seen from behind, so what its blade turns aside is seen too)
+    if (point && (event.defenderId !== me || event.whirlBlade) && !event.ram) {
       // (the blade met the guard where it met the body: the server's point; sparks scrape on along the cut's way)
       const aim = event.attackerId === me ? { yaw: this.input.yaw, pitch: this.input.pitch } : this.latestSnapshot?.players.find((p) => p.id === event.attackerId);
       const travel = aim && Number.isFinite(aim.yaw) && Number.isInteger(event.kind) ? cutTravel(event.kind, aim.yaw, aim.pitch ?? 0) : null;

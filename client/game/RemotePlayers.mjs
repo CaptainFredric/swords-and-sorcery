@@ -509,6 +509,8 @@ export class RemotePlayers {
       if(event.outcome==='guardBreak')return; // The ordinary guardBreak event owns this reaction.
       event={...event,type:event.outcome==='hit'?'damage':event.outcome,victimId:event.defenderId,amount:event.damage};
     }
+    // a blow turned aside by a Whirl's blade: the blade shows it, and the knight spins on (no braced guard over the spin)
+    if (event?.type === 'block' && event.whirlBlade) { this.#shellOf(event.defenderId)?.whirlBlade?.flare(); return; }
     const spec = REACTION_EVENTS[event?.type];
     if (!spec || !Number.isFinite(event.at)) return;
     if (event.type === 'damage' && (event.source === 'abyss' || !(event.amount > 0))) return;

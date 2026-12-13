@@ -6,10 +6,12 @@
 // drive, a lean) was taken out on 2026-11-19: it doubled beats v3 authors and moved the planted feet 6.5 to 8.8 cm.
 //
 // Rigid Riposte (shared/src/swordTechniqueContracts.mjs): a 0.22 s brace that intercepts, then a committed 5.7 m lunge
-// over the next 0.26 s, then recovery. Whirl Like the Wind: a revolution every 0.6 s, eased out on release.
+// over the next 0.26 s, then recovery. Whirl Like the Wind: a revolution at the contract's pace, eased out on release.
 //
 // First person: the arms' offsets (metres and radians, as FirstPersonMotion's), the view's lean (radians) and a field of
 // view kick (degrees). The first-person Riposte's arms are fpTechniques.mjs.
+
+import { SWORD_TECHNIQUE_CONTRACTS } from '../../shared/src/swordTechniqueContracts.mjs';
 
 const clamp01 = (t) => Math.max(0, Math.min(1, Number.isFinite(t) ? t : 0));
 const smooth = (t) => { const s = clamp01(t); return s * s * (3 - 2 * s); };
@@ -48,7 +50,7 @@ export function riposteView(age) {
 }
 
 export const WHIRL_MOTION = Object.freeze({
-  revolution: 0.6,
+  revolution: SWORD_TECHNIQUE_CONTRACTS.whirl_wind.revolutionSeconds,
   lean: 0.16,         // radians into the turn at full spin
   lag: 0.22,          // how far the chest leads the sword round
   build: 0.35,        // seconds to full lean from the first instant
