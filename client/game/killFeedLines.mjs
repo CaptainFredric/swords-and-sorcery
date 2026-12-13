@@ -4,6 +4,7 @@
 // TO ADD A LINE to a cause that already has some, add ['itsId', '{k} did something to {v}'] to that rule. That is all.
 //   {k} the killer, {v} the fallen, {o} Medescision's operator; {k's}, {v's}, {o's}: theirs.
 //   Collective lines: {and} 'Perry, Basil, and Bram'; {list} 'Perry, Basil, Bram'; {first} and {rest} of them.
+//   { often: 3, oftenWhen: 'noRespawn' } three times as likely when that holds, and as likely as any other otherwise.
 //   { if: 'steeled' } only when that condition holds (CONDITIONS, below); { often: 3 } three times as likely.
 //   '@sword.slew' says a line declared elsewhere: it keeps one id, and the book shows it once, with every cause.
 // TO ADD A CAUSE, add a rule. They are tried in order and the first that matches and has something to say is used.
@@ -31,9 +32,7 @@ export const CONDITIONS = Object.freeze({
   steeled: { test: (e) => Boolean(e.steeled), says: 'They were Sheathed in Steel at the time.', facts: { steeled: true } },
   pelted: { test: (e) => Boolean(e.pelted), says: 'At least three bolts of one volley struck them.', facts: { pelted: true } },
   notASquire: { test: (e, c) => !/^squire\b/i.test(c.victim), says: 'Never said of an actual Squire.' },
-  trials: { test: (e, c) => c.mode === 'RENOWN_TRIALS', says: 'Only in Renown Trials.', mode: 'RENOWN_TRIALS' },
-  edge: { test: (e, c) => c.mode === 'EDGE_OF_VICTORY', says: 'Only in Edge of Victory, where nobody respawns.', mode: 'EDGE_OF_VICTORY' },
-  otherModes: { test: (e, c) => !['RENOWN_TRIALS', 'EDGE_OF_VICTORY'].includes(c.mode), says: 'Not in Renown Trials or Edge of Victory.' },
+  noRespawn: { test: (e, c) => c.mode === 'EDGE_OF_VICTORY', says: 'Only in Edge of Victory, where nobody respawns.', mode: 'EDGE_OF_VICTORY' },
   circleLately: { test: (e, c) => Boolean(c.recentCircle), says: 'More likely shortly after the feed said they could not stand in a circle.' },
   // Medescision: proven by the simulation (shared/sim/medescisionDeath.mjs) and sent with the death
   ...Object.fromEntries(Object.entries({
@@ -188,9 +187,9 @@ export const RULES = Object.freeze([
     ['squire', '{v} is actually a squire in disguise', { if: 'notASquire' }],
     ['wondering', '{v} is wondering why this message is being shown'],
     ['news', '{v} has just received news that {k} has bested him.'],
-    ['remembered', '{v} confused being bad with being remembered', { if: 'trials' }],
-    ['bouncing', '{v} will NOT be bouncing back', { if: 'edge' }],
-    ['personally', '{v} will take this personally', { if: 'otherModes' }],
+    ['remembered', '{v} confused being bad with being remembered'],
+    ['bouncing', '{v} will NOT be bouncing back', { if: 'noRespawn' }],
+    ['personally', '{v} will take this personally', { often: 3, oftenWhen: 'noRespawn' }],
   ]),
 
   // --- what did it
@@ -236,10 +235,9 @@ export const RULES = Object.freeze([
   rule('lightning', { sources: ['line_of_conduct'], kind: 'fire', shelf: 'elements/lightning', when: 'Killed by Line of Conduct.' }, [
     ['conducted', '{k} conducted {v} out of the battle'], ['stunned', '{v} was stunned'], ['fork', '{v} had a fork stuck in the wrong place'], ['shocking', '{v} displayed shocking conduct'],
     ['insulate', '{v} believed their armor would insulate them', { if: 'steeled' }], ['enough', '{v} couldn\'t get enough of {k\'s} power']]),
-  rule('sword.trials', { sources: ['sword'], mode: ['RENOWN_TRIALS'], shelf: 'sword/blade', when: 'Killed by the sword in Renown Trials.' }, ['@sword.slew', ['renowned', '{k} ren-OWNED {v}'], '@sword.bowed']),
   rule('sword', { sources: ['sword'], shelf: 'sword/blade', when: 'Killed by the sword: an ordinary cut, or a sword technique.' }, [
-    ['slew', '{k} slew {v}'], ['bowed', '{v} bowed down out of sudden respect for {k}'], ['misremembered', '{v} misremembered how sharp {k\'s} blades were'],
-    ['weapon', '{v} was defeated by {k\'s} not-so-secret weapon'], ['arms', '{k} caused {v} to lay down arms']]),
+    ['slew', '{k} slew {v}', { often: 2 }], ['bowed', '{v} bowed down out of sudden respect for {k}', { often: 2 }], ['misremembered', '{v} misremembered how sharp {k\'s} blades were', { often: 2 }],
+    ['weapon', '{v} was defeated by {k\'s} not-so-secret weapon', { often: 2 }], ['arms', '{k} caused {v} to lay down arms', { often: 2 }], ['renowned', '{k} ren-OWNED {v}']]),
 
   // --- Medescision's ordinary blows: lines already in the feed, chosen by what actually struck
   rule('med.harpoon', { sources: ['medescision-harpoon'], kind: 'siege', shelf: 'siege/medescision', when: 'Killed by Medescision’s harpoon.' }, ['@sword.slew', '@bibye.bolt.through']),

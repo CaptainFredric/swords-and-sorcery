@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {killFeedDeath,dragOonRiteCrewFeed,terminalAscensionFeed,vortexStreakFeed,graveTimeFeed,groupCheatingFeed,groupHeroFeed,allowsSharedHeroEpitaph} from './killFeedText.mjs';
+import {killFeedDeath,feedsDeaths,dragOonRiteCrewFeed,terminalAscensionFeed,vortexStreakFeed,graveTimeFeed,groupCheatingFeed,groupHeroFeed,allowsSharedHeroEpitaph} from './killFeedText.mjs';
 
 const death=(source,killContext=null,at=12.25)=>({
  type:'death',source,killerId:'A',victimId:'B',at,...(killContext?{killContext}:{})
@@ -73,9 +73,14 @@ test('Sunder Rupture, Vortex and Renown Trial finishers have meaningful contexts
  assert.ok(/blazing balls from the blade battered|hotter than/.test(projectile.text));
  assert.equal(vortexStreakFeed('Aden',['Enemy','Rival','Enemy']).text,
   'Aden is hotter than Enemy, Rival');
- const renown=Array.from({length:70},(_,i)=>killFeedDeath(
-   death('sword',null,i/30),'Aden','Enemy',{mode:'RENOWN_TRIALS'}).text);
- assert.ok(renown.some(s=>s.includes('ren-OWNED')));
+ // ren-OWNED is for every mode with a feed, and Renown Trials has none
+ for(const mode of [null,'DUEL','BREAKTHROUGH','EDGE_OF_VICTORY']){
+   const said=Array.from({length:300},(_,i)=>killFeedDeath(
+     death('sword',null,i/30),'Aden','Enemy',{mode}).text);
+   assert.ok(said.some(s=>s==='Aden ren-OWNED Enemy'),String(mode));
+ }
+ assert.equal(feedsDeaths('RENOWN_TRIALS'),false);
+ for(const mode of [undefined,null,'PRACTICE','DUEL','BOT_DUEL','FFA','EDGE_OF_VICTORY','SIEGE_BLADES'])assert.equal(feedsDeaths(mode),true);
 });
 test('Valkyrie suicide appears only in its separate single or group Ascension feed',()=>{
  const d=death('fight-flight-terminal');d.killerId=null;d.victimId='A';
@@ -166,7 +171,13 @@ test('rare personal remarks appear without flooding the combat-specific variatio
  const noRespawn=new Set(Array.from({length:3000},(_,i)=>killFeedDeath(
    death('sword',null,i/30),'Rowan','Perry',{mode:'EDGE_OF_VICTORY'}).text));
  assert.ok(noRespawn.has('Perry will NOT be bouncing back'));
- assert.ok(!noRespawn.has('Perry will take this personally'));
+ assert.ok(!sword.has('Perry will NOT be bouncing back'),'only where nobody respawns');
+ for(const said of [sword,noRespawn])assert.ok(said.has('Perry confused being bad with being remembered'));
+ // taken personally anywhere, and all the more where there is no coming back
+ const personally=mode=>Array.from({length:20000},(_,i)=>killFeedDeath(
+   death('sword',null,i/30),'Rowan','Perry',{mode}).text).filter(t=>t==='Perry will take this personally').length;
+ assert.ok(personally('FFA')>0);
+ assert.ok(personally('EDGE_OF_VICTORY')>1.8*personally('FFA'));
 });
 test('shared grave only contains real named companions and preserves original wording',()=>{
  assert.equal(graveTimeFeed('Perry',[]),null);

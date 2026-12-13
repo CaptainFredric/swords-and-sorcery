@@ -18,6 +18,7 @@ const near = (got, want, what) => assert.ok(Math.abs(got - want) < 0.03, `${what
 test('declared as data, the feed says exactly what it said before: every cause, context, circumstance, mode and name tried', () => {
   // killFeedBaseline.json was written by the code as it stood before the declarations (c5ed909d). A deliberate change
   // to an existing line or its odds changes a digest here: regenerate that source's entry, and say so in the commit.
+  // ('sword' regenerated 2026-12-13: the remarks and ren-OWNED freed from their modes)
   const before = JSON.parse(readFileSync(new URL('./killFeedBaseline.json', import.meta.url)));
   assert.deepEqual(feedDigests(killFeedDeath, { asides: false }), before);
 });
@@ -73,6 +74,14 @@ test('a Medescision death is not swallowed by the overkill and losing-streak jok
     assert.equal(Boolean(choice.aside), choice.id === 'med.uncured.line');
   }
   assert.match(readFileSync(new URL('./GameRuntime.mjs', import.meta.url), 'utf8'), /copy&&!copy\.aside&&copy\.streak!=='vortex'&&allowsSharedHeroEpitaph/);
+});
+
+test('a Renown Trial prints no deaths, and still tells me of my own kill and my own fall', () => {
+  const runtime = readFileSync(new URL('./GameRuntime.mjs', import.meta.url), 'utf8');
+  const death = runtime.slice(runtime.indexOf('  #deathEvent(event) {'), runtime.indexOf('  #dying(event, killer) {'));
+  const stop = death.indexOf('if (!feedsDeaths(this.latestSnapshot?.mode)) return;');
+  assert.ok(stop > death.indexOf("flashText('SLAIN  +1'") && stop > death.indexOf('this.#dying(event, killer)') && death.indexOf("flashText('SLAIN  +1'") > 0);
+  assert.ok(stop < death.indexOf('addFeed('));
 });
 
 test('rare lines stay rare, and an ordinary death has none of them', () => {
