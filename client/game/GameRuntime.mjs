@@ -218,7 +218,7 @@ export class GameRuntime {
     this.music = music;
     this.heat = new CombatHeat();
     // the player's view settings (see configure)
-    this.view = { fov: FP_MOTION.baseFov, pixelRatioCap: 1.6, cameraMotion: 1, damageNumbers: true, damageFlash: true, subtitles: true };
+    this.view = { fov: FP_MOTION.baseFov, pixelRatioCap: 1.6, cameraMotion: 1, damageNumbers: true, damageNumberScale: 1, damageFlash: true, subtitles: true };
     // every line said is written out, if the player wants it (a grunt has no words to write)
     this.subtitleHook = (said) => this.#subtitle(said);
     if (this.voice) this.voice.onSpoken = this.subtitleHook;
@@ -365,6 +365,7 @@ export class GameRuntime {
       this.#sayWatched(this.watch.begin({ playerId: me, strikeIndex: strike, at: this.socket.serverNow() }, knights));
     };
     this.effects = new Effects(this.scene, this.camera);
+    this.effects.setDamageNumberScale(this.view.damageNumberScale ?? 1);
     this.oneHitEffects = new OneHitLiveEffects(this.scene,this.remotePlayers,this.weapon);
     this.oneHitEffects.elements.viewer = this.camera.position;
     this.onPointer = () => {};
@@ -1380,6 +1381,7 @@ export class GameRuntime {
         this.#resize();
       }
       this.effects?.setDensity(this.view.particles ?? 1);
+      this.effects?.setDamageNumberScale?.(this.view.damageNumberScale ?? 1);
       this.oneHitEffects?.setDensity(Math.min(this.view.particles??1,this.touch ? .65 : 1));
       this.dragOonEffects?.setDensity(Math.min(this.view.particles??1,this.touch ? .65 : 1));
       this.disasterSound?.setDensity(Math.min(this.view.particles??1,this.touch ? .65 : 1));
@@ -3865,8 +3867,36 @@ export class GameRuntime {
     const me = this.playerId;
     if (event.type === 'damage' && event.source === 'medescision-thrust' && event.amount > 0) {
       const body = event.victimId === me ? null : this.#bodyPosition(event.victimId);
-      if (body) this.effects.sparks({ x: body.x, y: body.y + 1.1 + Math.random() * 0.4, z: body.z }, 0xffd2a0, 3);
+      if (body) {
+        const attacker = this.#bodyPosition(event.attackerId);
+        const dir = attacker ? { x: body.x - attacker.x, y: 0, z: body.z - attacker.z } : null;
+        const victimPlayer = this.latestSnapshot?.players?.find((p) => p.id === event.victimId);
+        const hitAt = {
+          x: body.x + (Math.random() - 0.5) * 0.28,
+          y: body.y + 1.05 + Math.random() * 0.3,
+          z: body.z + (Math.random() - 0.5) * 0.28,
+        };
+        this.effects.spearerHit(hitAt, dir, { machine: false, steel: Boolean(victimPlayer?.steel) });
+        this.remotePlayers?.flashHit?.(event.victimId);
+      }
       if (event.victimId === me) this.cameraKick = Math.max(this.cameraKick, 0.03 + event.amount * 0.006);
+      if (event.attackerId === me) (this.medescisionLab?.view ?? this.medescisionView)?.jolt(0.01);
+      return;
+    }
+    const isSpearerMachineHit = event.source === 'medescision-thrust' && (
+      ['bibyeDamaged', 'soFistDamaged', 'fightFlightComponentHit', 'dragOonDamaged'].includes(event.type)
+      || (event.type === 'medescision' && (event.kind === 'hullHit' || event.kind === 'launcherHit'))
+    );
+    if (isSpearerMachineHit) {
+      const targetMachine = event.type === 'medescision'
+        ? this.#medescisionStates().find((c) => c?.id === event.machineId)
+        : this.#siegeMachine(event.machineId ?? event.ballistaId);
+      const hitAt = event.point ?? (targetMachine ? { x: targetMachine.x, y: (targetMachine.y ?? 0) + 1.1, z: targetMachine.z } : null);
+      if (hitAt) {
+        const attacker = this.#bodyPosition(event.attackerId);
+        const dir = attacker ? { x: hitAt.x - attacker.x, y: (hitAt.y ?? 0) - ((attacker.y ?? 0) + 1.2), z: hitAt.z - attacker.z } : null;
+        this.effects.spearerHit(hitAt, dir, { machine: true, steel: event.type === 'dragOonDamaged' || event.componentId === 'harpoon' });
+      }
       if (event.attackerId === me) (this.medescisionLab?.view ?? this.medescisionView)?.jolt(0.01);
       return;
     }

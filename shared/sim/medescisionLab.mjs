@@ -1,6 +1,7 @@
 // The Medescision lab: Practice-only commands that build the machine and its test scenarios. Nothing
 // here is reachable outside a Practice room, and the client only offers it behind the ?medescision flag.
 import { GAME_MODES } from '../src/modes.mjs';
+import { normalizeSiegeLoadout, selectedMedescisionInfusions, selectedSiegeSkill } from '../src/siegeLoadout.mjs';
 import { surfaceHeightAt, resolvePlayerWorld } from '../src/collision.mjs';
 import {
   MEDESCISION, MEDESCISION_SKILLS, MEDESCISION_PACES, MEDESCISION_MODELS, createMedescision, mountMedescision, dismountMedescision, medescisionAction,
@@ -21,8 +22,10 @@ export function medescisionCommand(room, player, message, nowSec, deps = {}) {
       if (m?.operatorId) dismountMedescision(room, m, room.players.get(m.operatorId), nowSec);
       const spot = clearSpot(room, player);
       if (!spot) return { rejected: 'No clear ground ahead for Medescision. Face open ground and try again.' };
-      // (a respawn keeps the model the lab had picked)
-      room.medescision = createMedescision({ ...spot, skill: m?.skillId ?? message.skill ?? 'dontTakeItOut', ...(m?.model ? { model: m.model } : {}) });
+      // (keep the selected model on rebuild while carrying the player's equipped Skill and infusions)
+      const skill = message.skill ?? selectedSiegeSkill(player, 'medescision');
+      const infusions = message.infusions ?? selectedMedescisionInfusions(player);
+      room.medescision = createMedescision({ ...spot, skill, infusions, ...(m?.model ? { model: m.model } : {}) }, nowSec);
       room.events.push({ type: 'medescision', kind: 'spawned', machineId: room.medescision.id, at: nowSec });
       return {};
     }
@@ -49,6 +52,9 @@ export function medescisionCommand(room, player, message, nowSec, deps = {}) {
       if (m.spearer.active) m.spearer.active = false;
       m.prepared = null;
       m.skillId = message.skill;
+      player.siegeLoadout = normalizeSiegeLoadout({ ...player.siegeLoadout, medescision: message.skill });
+      if (player.queuedSiegeLoadout) player.queuedSiegeLoadout = { ...player.queuedSiegeLoadout, medescision: message.skill };
+      room.events?.push?.({ type: 'siegeSkillChosen', playerId: player.id, machineId: m.id, slot: 'medescision', skill: message.skill, at: nowSec });
       return {};
     }
     case 'spawnTarget': {

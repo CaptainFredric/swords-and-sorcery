@@ -19,6 +19,7 @@ import { getBiByeSolids } from './biByeLlista.mjs';
 import { soFistSolids } from './soFistGeometry.mjs';
 import { fightFlightSolids } from './fightFlight.mjs';
 import { dragOonSolids } from './dragOonGeometry.mjs';
+import { flushQueuedSiegeLoadout, selectedMedescisionInfusions, selectedSiegeSkill } from '../src/siegeLoadout.mjs';
 import { BODY, stepBody, bodyContacts, bodyImpulse, onWheels, rightCarriage, spinFrom } from './medescisionBody.mjs';
 import { INFUSION, deliverInfusions, normalizeInfusions } from './medescisionInfusions.mjs';
 import { ROPE, anchorFor, bodyOf, routeRope, solveRope, ropeShape, ropePath, spinMachines } from './medescisionRope.mjs';
@@ -328,6 +329,14 @@ export function mountMedescision(room, m, player, nowSec) {
   if (player.medescisionPatientOf || player.operatingBallistaId || player.operatingRamId || player.operatingFightFlightId || player.operatingDragOonId || player.aboardDragOonId) return false;
   const seat = medescisionPoint(m, geomOf(m).seat);
   if (Math.hypot(player.position.x - m.x, player.position.z - m.z) > MEDESCISION.mountReach) return false;
+  flushQueuedSiegeLoadout(player);
+  if (Object.hasOwn(player.siegeLoadout ?? {}, 'medescision') && !m.spearer?.active && !(m.harpoon?.state === 'embedded' && m.harpoon?.entrenched)) {
+    m.skillId = selectedSiegeSkill(player, 'medescision');
+  }
+  if (Object.hasOwn(player.siegeLoadout ?? {}, 'medescisionInfusions') && !m.prepared) {
+    m.infusions = selectedMedescisionInfusions(player);
+    m.nextInfusion = 0;
+  }
   m.operatorId = player.id; player.operatingMedescisionId = m.id;
   player.position = { x: seat.x, y: seat.y - MEDESCISION.pelvis, z: seat.z }; player.velocity = { x: 0, y: 0, z: 0 };
   m.controls = { forward: 0, right: 0, yaw: m.heading + m.aim.yaw, pitch: m.aim.pitch, fireHeld: false, guardHeld: false };

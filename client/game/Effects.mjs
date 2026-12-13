@@ -16,6 +16,7 @@ import { chillPresentation, elementalProfile, gatherEnvelope } from './elemental
 import { LIGHT_POOL_SIZE, LightPool } from './lightPool.mjs';
 
 const MAX_TRANSIENTS = 260;
+const DAMAGE_NUMBER_BASE_SCALE = 1.22;
 
 // how each spell looks: fire is orange and throws embers; frost is ice-blue and throws shards
 const SPELL_LOOKS = Object.freeze({
@@ -283,6 +284,7 @@ export class Effects {
       return light;
     });
     this.afflictionCarry = new Map();
+    this.damageNumberScale = 1;
     this.setDensity(1);
 
   }
@@ -1431,6 +1433,60 @@ export class Effects {
     this.steelGlint(at, { x: -side.x, z: -side.z }, { strength, ring: false, scale: 0.3 });
   }
 
+  /** Scale floating damage numbers around the boosted default size (user setting). */
+  setDamageNumberScale(scale = 1) {
+    const n = Number(scale);
+    this.damageNumberScale = Number.isFinite(n) ? Math.max(0.5, Math.min(2.5, n)) : 1;
+  }
+
+  /** Subtle directional puncture glint + fine sparks for Spearer of Bad News thrusts. */
+  spearerHit(point, dir = null, { machine = false, steel = false } = {}) {
+    if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y) || !Number.isFinite(point.z)) return;
+    const at = new THREE.Vector3(point.x, point.y, point.z);
+    const forward = new THREE.Vector3(dir?.x ?? 0, dir?.y ?? 0, dir?.z ?? 0);
+    if (forward.lengthSq() < 1e-6) forward.set(0, 0, -1);
+    forward.normalize();
+
+    const flashColor = steel || machine ? 0xd9ebff : 0xffe4b3;
+    const sparkColors = steel || machine ? [0xdcecff, 0xffe4ad] : [0xffe7bd, 0xffb76b];
+
+    const flash = new THREE.Mesh(this.flashGeometry, this.#basicMaterial(flashColor));
+    flash.position.copy(at);
+    flash.scale.setScalar(machine ? 1.15 : 0.95);
+    this.#addTransient(flash, { life: 0.085, expand: 3.4, shrink: true, spin: new THREE.Vector3(4, 6, 3) });
+
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: flashColor,
+      transparent: true,
+      opacity: machine ? 0.56 : 0.48,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const ring = new THREE.Mesh(this.impactRingGeometry, ringMat);
+    ring.position.copy(at);
+    ring.lookAt(this.camera.getWorldPosition(new THREE.Vector3()));
+    ring.scale.setScalar(machine ? 0.34 : 0.25);
+    this.#addTransient(ring, { life: 0.13, expand: 3.8, fade: true });
+    ringMat.dispose();
+
+    const count = machine ? 5 : 4;
+    for (let i = 0, n = this.#many(count); i < n; i += 1) {
+      const spark = new THREE.Mesh(this.sparkGeometry, this.#basicMaterial(sparkColors[i % sparkColors.length]));
+      spark.position.copy(at);
+      spark.scale.setScalar(machine ? 0.95 : 0.8);
+      const velocity = forward.clone().multiplyScalar(-(1.4 + Math.random() * 1.8))
+        .add(new THREE.Vector3((Math.random() - 0.5) * 3.2, 0.35 + Math.random() * 1.9, (Math.random() - 0.5) * 3.2));
+      spark.lookAt(at.clone().add(velocity));
+      this.#addTransient(spark, {
+        velocity,
+        life: 0.12 + Math.random() * 0.09,
+        shrink: true,
+        gravity: 6.5,
+        drag: 2.2,
+      });
+    }
+  }
+
   // a flat ring of light expanding from a point (at the feet unless upright)
   #groundRing(at, color, scale = 1, upright = false) {
     const ring = new THREE.Mesh(this.impactRingGeometry, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false }));
@@ -1459,7 +1515,8 @@ export class Effects {
       last.transient.life = Math.max(last.transient.life, NUMBERS.life * 0.8);
       return;
     }
-    const size = numberScale(this.camera.getWorldPosition(new THREE.Vector3()).distanceTo(point));
+    const size = numberScale(this.camera.getWorldPosition(new THREE.Vector3()).distanceTo(point))
+      * DAMAGE_NUMBER_BASE_SCALE * (this.damageNumberScale ?? 1);
     for (const [i, number] of standing.entries()) {
       if (i < placed.drop) number.transient.life = Math.min(number.transient.life, 0.05);
       else {
@@ -1483,17 +1540,17 @@ export class Effects {
     this.numberTextures ??= new Map();
     if (this.numberTextures.has(key)) return this.numberTextures.get(key);
     const canvas = document.createElement('canvas');
-    canvas.width = 128;
-    canvas.height = 64;
+    canvas.width = 160;
+    canvas.height = 80;
     const g = canvas.getContext('2d');
-    g.font = `${heavy ? 52 : 44}px "IM Fell English SC", Georgia, serif`;
+    g.font = `${heavy ? 62 : 52}px "IM Fell English SC", Georgia, serif`;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.lineWidth = 7;
+    g.lineWidth = 8;
     g.strokeStyle = 'rgba(40, 14, 8, 0.9)';
-    g.strokeText(String(value), 64, 34);
+    g.strokeText(String(value), 80, 42);
     g.fillStyle = heavy ? '#ffe39a' : '#f6e2b4';
-    g.fillText(String(value), 64, 34);
+    g.fillText(String(value), 80, 42);
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
     this.numberTextures.set(key, texture);

@@ -33,7 +33,7 @@ import { requestDragOonSkill, requestDragOonCampFire } from './dragOonSkills.mjs
 import { requestDragOonBoard, requestDragOonDisembark } from './dragOonCrew.mjs';
 import { setDragOonRiteCommit, activateDragOonRite, detonateDragOonRite } from './dragOonRite.mjs';
 import { triggerAllAbortDestruction } from './dragOon.mjs';
-import { practiceBiByeCommand,practiceSiegeCommand } from './practiceSiege.mjs';
+import { practiceBiByeCommand,practiceSelectSiegeSkill,practiceSiegeCommand } from './practiceSiege.mjs';
 import { requestHighGroundsMachine } from './highGroundsFoundry.mjs';
 import { spawnPracticeSiegeOperator, removePracticeSiegeOperator, resetPracticeSiegeOperator } from './practiceSiegeOperators.mjs';
 import { readyPracticeUltimate, configurePracticeOneHit, configurePracticeDragOon, removePracticeDummy, resetPracticePlayer, setPracticeDummyMode, spawnPracticeDummy } from './practice.mjs';
@@ -890,6 +890,9 @@ export function applyRoomCommand(room, player, message, time) {
     case 'practiceSiege':
       if(room.sharedPractice&&room.sharedPracticeHostId!==player.id)return {rejected:'Only the Shared Practice host may manage siege machines.'};
       return practiceSiegeCommand(room,player,message.action,message.machine,time);
+    case 'practiceSelectSiegeSkill':
+      if(room.sharedPractice&&room.sharedPracticeHostId!==player.id)return {rejected:'Only the Shared Practice host may configure siege Skills.'};
+      return practiceSelectSiegeSkill(room,player,message,time);
     case 'practiceDragOon':
       if(room.sharedPractice&&room.sharedPracticeHostId!==player.id)return {rejected:'Only the Shared Practice host may configure DRAG-OON.'};
       return configurePracticeDragOon(room,player,message,time);

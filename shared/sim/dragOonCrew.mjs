@@ -5,6 +5,7 @@ import { isSpell } from '../src/spells.mjs';
 import { areAllies } from '../src/teams.mjs';
 import { segmentAabbHit } from '../src/collision.mjs';
 import { DRAG_OON_ELEMENTS, DRAG_OON_GEOMETRY, DRAG_OON_TUNING } from '../src/dragOonConfig.mjs';
+import { flushQueuedSiegeLoadout, selectedSiegeSkill } from '../src/siegeLoadout.mjs';
 import { launchBody } from '../src/movement.mjs';
 import { cancelAttack, releaseButtons } from './combat.mjs';
 import {
@@ -167,6 +168,10 @@ export function assignDragOonCrewInstant(room, m, player, { role = 'operator', s
   cancelCrewTransitionsForPlayer(m, player);
   if (role === 'operator') {
     if (m.operatorId && m.operatorId !== player.id) return false;
+    flushQueuedSiegeLoadout(player);
+    if (Object.hasOwn(player.siegeLoadout ?? {}, 'dragOon') && !m.raze?.phase && !m.flightLikeHell?.active && !m.campFire?.active && !m.brimming?.active && (!m.skill?.phase || m.skill.phase === 'idle')) {
+      m.skill = { ...(m.skill ?? { phase: 'idle', readyAt: 0 }), id: selectedSiegeSkill(player, 'dragOon') };
+    }
     m.operatorId = player.id;
     player.operatingDragOonId = m.id;
     player.aboardDragOonId = null;

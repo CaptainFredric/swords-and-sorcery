@@ -1026,3 +1026,17 @@ test('one Skill button works in every siege seat: the middle mouse button, besid
     assert.equal(sent.some((m) => !['siegeSkill'].includes(m.type)), false, `${seat}: and it does nothing else`);
   }
 });
+
+test('explicit ArrowLeft / ArrowRight swaps mounted Skill immediately without waiting for steering delay', () => {
+  const { input, down, up } = setup();
+  const sent = []; input.socket.send = (m) => sent.push(m);
+  input.mountedMedescision = true;
+  let now = 1000; input.clock = () => now;
+  down('KeyE');
+  now += 40;
+  down('ArrowRight');
+  assert.deepEqual(sent, [{ type: 'siegeSkillSwap', dir: 1 }]);
+  assert.equal(input.movement().right, 0);
+  up('ArrowRight'); up('KeyE');
+  assert.equal(sent.filter((m) => m.type === 'siegeSkill').length, 0);
+});

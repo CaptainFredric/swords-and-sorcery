@@ -53,6 +53,26 @@ export function normalizeSiegeLoadout(input){
 export function selectedMedescisionInfusions(actor){
  return normalizeMedescisionInfusions(actor?.siegeLoadout?.medescisionInfusions);
 }
+export const SIEGE_SLOT_BY_MACHINE=Object.freeze({
+ 'bi-bye-llista':'biBye',
+ 'so-fist-ication':'soFist',
+ 'fight-and-flight':'fightFlight',
+ valkyrie:'fightFlight',
+ medescision:'medescision',
+ 'drag-oon':'dragOon',
+});
+export function isOperatingSiegeMachine(actor){
+ return Boolean(actor&&(actor.operatingBallistaId||actor.operatingRamId||actor.operatingFightFlightId||actor.operatingDragOonId||actor.operatingMedescisionId));
+}
+export function flushQueuedSiegeLoadout(actor){
+ if(!actor?.queuedSiegeLoadout)return;
+ actor.siegeLoadout=normalizeSiegeLoadout(actor.queuedSiegeLoadout);
+ actor.queuedSiegeLoadout=null;
+}
+export function canonicalSiegeSkillId(slot,skillId){
+ if(slot==='fightFlight'&&skillId==='fireAwayImRightHere')return 'fireAwayRightHere';
+ return skillId;
+}
 export function selectedSiegeSkill(actor,machine){
  const raw=actor?.siegeLoadout?.[machine];
  return SIEGE_SKILL_OPTIONS[machine]?.includes(raw)?raw:SIEGE_LOADOUT_DEFAULT[machine];

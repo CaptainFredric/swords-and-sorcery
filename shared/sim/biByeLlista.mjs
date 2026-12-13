@@ -3,7 +3,7 @@ import { getFleetMachines, getFleetSolids, blastFleet, getMachineKind, damageFle
 import { dragOonFirstHit } from './dragOonGeometry.mjs';
 import {ballistaMountReach} from '../src/siegeMountReach.mjs';
 import { edgeMachineProgressAllowed } from '../src/edgeBoundary.mjs';
-import {selectedSiegeSkill} from '../src/siegeLoadout.mjs';
+import {flushQueuedSiegeLoadout,selectedSiegeSkill} from '../src/siegeLoadout.mjs';
 import {biByeSweepActive,requestBiByeSweepStop,finishBiByeSweep,stepBiByeSweep} from './biByeSweep.mjs';
 import {endSiegeSkill} from './siegeSkills.mjs';
 import {earliestFrostProximity} from './biByeProximity.mjs';
@@ -328,9 +328,7 @@ export function mountBiByeLlista(ballista, player, nowSec = 0) {
   // must not offer an impossible boarding interaction.
   if (!ballistaMountReach(player, ballista)) return false;
 
-  if(player.queuedSiegeLoadout){
-    player.siegeLoadout={...player.queuedSiegeLoadout};player.queuedSiegeLoadout=null;
-  }
+  flushQueuedSiegeLoadout(player);
   // Only technique selection changes. In particular never recreate skill,
   // readyAt, loading state, committed bolt, or the chassis.
   if(ballista.skill?.phase==='idle'&&!ballista.sweep)ballista.skill.id=selectedSiegeSkill(player,'biBye');

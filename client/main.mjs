@@ -1,6 +1,6 @@
 import { stableLobbyMarkup, lobbyControls, arenaOptions, syncRuleForm, ruleFormSettings } from './menu/lobbyControls.mjs';
 import { ONE_HIT_PRESETS } from '../shared/src/oneHitInfusions.mjs';
-import {SIEGE_SKILL_OPTIONS,SIEGE_SKILL_NAMES} from '../shared/src/siegeLoadout.mjs';
+import {SIEGE_SKILL_OPTIONS,SIEGE_SKILL_NAMES,SIEGE_SLOT_BY_MACHINE,canonicalSiegeSkillId} from '../shared/src/siegeLoadout.mjs';
 import {privateRoomPreview,PRIVATE_MODE_DEFAULTS,privateMode} from './menu/privateRoomRules.mjs';
 import {normalizeRoomFilter,applyDraftToRuleForm} from './menu/roomDraft.mjs';
 import { createRepeatActivation } from './menu/repeatActivation.mjs';
@@ -1315,6 +1315,19 @@ $('#private-button').addEventListener('click', () => {
 // The reference uses exactly the same names, artwork and descriptions as
 // the live HUD. Ten compact buttons share one detail area instead of ten
 // permanently expanded paragraphs. Selection never steals keyboard focus.
+function updateChroniclesHoverName(name = null) {
+  const readout = $('#chronicles-affliction-hover');
+  if (!readout) return;
+  if (name) {
+    readout.textContent = name.toUpperCase();
+    readout.classList.add('is-active');
+    return;
+  }
+  const activeId = $('#chronicles-affliction-detail')?.dataset?.affliction;
+  const activeName = activeId ? AFFLICTIONS[activeId]?.name : null;
+  readout.textContent = activeName ? activeName.toUpperCase() : 'HOVER TO NAME · CLICK TO READ';
+  readout.classList.toggle('is-active', Boolean(activeName));
+}
 function selectChroniclesAffliction(id) {
   const list = $('#chronicles-affliction-list');
   const detail = $('#chronicles-affliction-detail');
@@ -1330,19 +1343,28 @@ function selectChroniclesAffliction(id) {
   if (!active) {
     detail.hidden = true;
     delete detail.dataset.affliction;
+    updateChroniclesHoverName();
     return;
   }
   detail.dataset.affliction = active;
+  const head = document.createElement('div');
+  head.className = 'chronicles-detail-head';
+  const badge = document.createElement('span');
+  badge.className = 'chronicles-detail-sigil';
+  badge.dataset.effect = active;
+  badge.innerHTML = iconSvg(effect.icon);
   const title = document.createElement('h4');
   title.textContent = effect.name;
+  head.append(badge, title);
   const description = document.createElement('p');
   description.textContent = effect.description;
   const behavior = document.createElement('small');
   behavior.textContent = effect.steady
     ? 'HOLDS UNTIL THE EFFECT ENDS'
     : 'GRADUALLY WEAKENS';
-  detail.append(title, description, behavior);
+  detail.append(head, description, behavior);
   detail.hidden = false;
+  updateChroniclesHoverName();
 }
 
 function renderChroniclesAfflictions() {
@@ -1357,6 +1379,7 @@ function renderChroniclesAfflictions() {
     button.className = 'chronicles-affliction-icon';
     button.dataset.affliction = id;
     button.dataset.effect = id; // same palette discriminator as the live affliction HUD
+    button.dataset.name = effect.name;
     button.title = effect.name;
     button.setAttribute('aria-label', effect.name);
     button.setAttribute('aria-controls', 'chronicles-affliction-detail');
@@ -1364,12 +1387,24 @@ function renderChroniclesAfflictions() {
     button.innerHTML = iconSvg(effect.icon);
     list.append(button);
   }
+  updateChroniclesHoverName();
 }
-$('#chronicles-affliction-list')?.addEventListener('click', event => {
+const chroniclesList = $('#chronicles-affliction-list');
+chroniclesList?.addEventListener('click', event => {
   const button = event.target.closest('button[data-affliction]');
   if (button && event.currentTarget.contains(button))
     selectChroniclesAffliction(button.dataset.affliction);
 });
+chroniclesList?.addEventListener('pointerover', event => {
+  const button = event.target.closest('button[data-affliction]');
+  if (button && event.currentTarget.contains(button)) updateChroniclesHoverName(button.dataset.name);
+});
+chroniclesList?.addEventListener('pointerleave', () => updateChroniclesHoverName());
+chroniclesList?.addEventListener('focusin', event => {
+  const button = event.target.closest('button[data-affliction]');
+  if (button && event.currentTarget.contains(button)) updateChroniclesHoverName(button.dataset.name);
+});
+chroniclesList?.addEventListener('focusout', () => updateChroniclesHoverName());
 $('#how-button').addEventListener('click', () => {
   renderChroniclesAfflictions();
   $('#chronicles-controls')?.removeAttribute('open');
@@ -3748,6 +3783,63 @@ function updateHostileSkillChoices(machine,active=null){
   select.disabled=machine==='valkyrie';
   select.dataset.machine=machine;
 }
+const PRACTICE_SKILL_ICON=Object.freeze({
+  boltToTheOccasion:'boltToTheOccasion',
+  coldHowTouching:'coldHowTouching',
+  lookAroundAndFindOut:'lookAroundAndFindOut',
+  beatToThePunch:'beatToThePunch',
+  longArmToTheJaw:'longArmToTheJaw',
+  hellpingHand:'hellpingHand',
+  fireAwayRightHere:'fireAway',
+  narrowToOne:'narrowToOne',
+  doNotStopMyAscension:'doNotStopMyAscension',
+  dontTakeItOut:'dontTakeItOut',
+  spearerOfBadNews:'spearerOfBadNews',
+  infucision:'infucision',
+  razeThePasture:'razeThePasture',
+  flightLikeHell:'flightLikeHell',
+  brimmingWithPotential:'brimmingWithPotential',
+});
+function syncPracticeSiegeSkillChooser(machineType){
+  const list=$('#practice-siege-skill-choices');
+  const note=$('#practice-siege-skill-note');
+  if(!list)return;
+  const slot=SIEGE_SLOT_BY_MACHINE[machineType];
+  const options=slot?SIEGE_SKILL_OPTIONS[slot]??[]:[];
+  const live=machineType==='medescision'?latestSnapshot?.medescision:
+    machineType==='drag-oon'?(latestSnapshot?.dragOon&&!latestSnapshot.dragOon.retired?latestSnapshot.dragOon:null):
+    machineType==='fight-and-flight'?latestSnapshot?.fightFlight:
+    machineType==='so-fist-ication'?latestSnapshot?.soFistication:
+    latestSnapshot?.bibyeBallista;
+  const liveRaw=live&&!live.retired&&live.mode!=='DESTROYED'
+    ?(machineType==='medescision'?live.skillId:live.skill?.id):null;
+  const active=canonicalSiegeSkillId(slot,liveRaw??siegeSelections()[slot]??options[0]);
+  const armoryEntry=siegeArmoryView(siegeSelections(),{experimental:true}).find(m=>m.id===slot);
+  if(list.dataset.machine!==machineType){
+    list.dataset.machine=machineType;
+    list.replaceChildren(...options.map(id=>{
+      const skillMeta=armoryEntry?.skills?.find(s=>s.id===id);
+      const btn=document.createElement('button');
+      btn.type='button';
+      btn.className='practice-skill-choice';
+      btn.setAttribute('role','radio');
+      btn.dataset.practiceSkill=id;
+      btn.title=skillMeta?.summary??SIEGE_SKILL_NAMES[id]??id;
+      btn.innerHTML=`<span class="practice-skill-icon">${iconSvg(PRACTICE_SKILL_ICON[id]??skillMeta?.icon??'siegeSkill')}</span><span class="practice-skill-name"></span>`;
+      btn.querySelector('.practice-skill-name').textContent=SIEGE_SKILL_NAMES[id]??id;
+      return btn;
+    }));
+  }
+  for(const btn of list.querySelectorAll('[data-practice-skill]')){
+    const chosen=btn.dataset.practiceSkill===active;
+    btn.classList.toggle('chosen',chosen);
+    btn.setAttribute('aria-checked',String(chosen));
+  }
+  if(note){
+    const chosenMeta=armoryEntry?.skills?.find(s=>s.id===active);
+    note.textContent=chosenMeta?.summary??SIEGE_SKILL_NAMES[active]??'';
+  }
+}
 const pendingDragOonControls=new Map();
 function markPendingDragOon(key,val){pendingDragOonControls.set(key,{val:String(val),until:performance.now()+3500});}
 function syncPracticeDragOonPanel(drag){
@@ -3780,11 +3872,12 @@ function syncPracticeDragOonPanel(drag){
     const status=$('#practice-dragoon-status');
     if(status){
       const tiers=Object.entries(liveDrag.infusions?.tiers??{}).filter(([,t])=>t>0).map(([k,t])=>`${k.toUpperCase()} ${t===2?'II':'I'}`);
-      status.textContent=`HULL ${Math.ceil(liveDrag.health)}/${liveDrag.maxHealth} · FUEL ${Math.round(liveDrag.fuel??0)}/${Math.round(liveDrag.effectiveFuelMax??100)} · HEAT ${Math.round(liveDrag.heat??0)} · SKILL ${(SIEGE_SKILL_NAMES[liveDrag.skill?.id]??liveDrag.skill?.id??'NONE').toUpperCase()}${tiers.length?' · '+tiers.join(' + '):''}`;
+      status.textContent=`HULL ${Math.ceil(liveDrag.health)}/${liveDrag.maxHealth} · FUEL ${Math.round(liveDrag.fuel??0)}/${Math.round(liveDrag.effectiveFuelMax??100)} · HEAT ${Math.round(liveDrag.heat??0)} · ${(SIEGE_SKILL_NAMES[liveDrag.skill?.id]??liveDrag.skill?.id??'NONE').toUpperCase()}${tiers.length?' · '+tiers.join(' + '):''}`;
     }
   }else{
+    applySelect('#practice-dragoon-skill',siegeSelections().dragOon);
     const status=$('#practice-dragoon-status');
-    if(status)status.textContent='Build DRAG-OON above to test fuel, heat, overheat penalties, infusions, and skills.';
+    if(status)status.textContent='Build DRAG-OON above to test fuel, heat, overheat penalties, infusions, and scenarios.';
   }
 }
 function updateInspectionControls() {
@@ -3817,6 +3910,7 @@ function updateInspectionControls() {
   const liveDrag=latestSnapshot?.dragOon&&!latestSnapshot.dragOon.retired?latestSnapshot.dragOon:null;
   const machine=Boolean(medescision?latestSnapshot?.medescision:dragOon?liveDrag:flight?latestSnapshot?.fightFlight:ram?latestSnapshot?.soFistication:latestSnapshot?.bibyeBallista);
   syncPracticeDragOonPanel(liveDrag);
+  syncPracticeSiegeSkillChooser(machineType);
   const name=practiceSiegeCopy(machineType)?.name??'BI-BYE-LLISTA';
   renderPracticeSiegeStory(machineType);
   for(const action of ['build','rebuild','dismantle'])$('#practice-'+action+'-bibye').textContent=preparingSiege&&action!=='dismantle'?'PREPARING CARRIAGE…':action.toUpperCase()+(action==='build'?' A ':' ')+name;
@@ -3910,6 +4004,7 @@ function updateInspectionControls() {
   // Restore per-operator state *after* the generic Practice button policy.
   const occupied=machineChoice==='bi-bye-llista'?Boolean(latestSnapshot?.bibyeBallista):
     machineChoice==='so-fist-ication'?Boolean(latestSnapshot?.soFistication):
+    machineChoice==='medescision'?Boolean(latestSnapshot?.medescision):
     Boolean(latestSnapshot?.fightFlight);
   const frozen=socket.inspectionFrozen&&!socket.inspectionAvailable;
   $('#practice-hostile-spawn').disabled=Boolean(hostile||occupied||frozen);
@@ -3987,6 +4082,16 @@ for(const action of ['spawn','reset','remove'])$('#practice-hostile-'+action)?.a
   const skill=$('#practice-hostile-skill')?.value??'auto';
   socket.send({type:'practiceSiegeOpponent',action,machine,difficulty,skill});
 });
+$('#practice-siege-skill-choices')?.addEventListener('click',event=>{
+  const btn=event.target.closest?.('[data-practice-skill]');
+  if(!btn||latestSnapshot?.mode!=='PRACTICE')return;
+  const machine=$('#practice-siege-type')?.value,slot=SIEGE_SLOT_BY_MACHINE[machine],skill=btn.dataset.practiceSkill;
+  if(!slot||!skill)return;
+  keepSiegeSkill(slot,skill);
+  if(machine==='drag-oon')markPendingDragOon('#practice-dragoon-skill',skill);
+  socket.send({type:'practiceSelectSiegeSkill',machine,skill});
+  syncPracticeSiegeSkillChooser(machine);
+});
 for(const action of ['build','rebuild','dismantle'])$('#practice-'+action+'-bibye').addEventListener('click',async()=>{
   if(preparingSiege)return;const machine=$('#practice-siege-type').value,room=latestSnapshot?.roomCode;
   if((machine==='so-fist-ication'||machine==='fight-and-flight'||machine==='drag-oon')&&action!=='dismantle'){
@@ -4020,6 +4125,7 @@ practiceDragOonPanel?.addEventListener('change',event=>{
   const el=event.target;
   if(el?.id==='practice-dragoon-skill'){
     markPendingDragOon('#practice-dragoon-skill',el.value);
+    keepSiegeSkill('dragOon',el.value);
     socket.send({type:'practiceDragOon',action:'setSkill',skill:el.value});
   }else if(el?.id==='practice-dragoon-cap'){
     markPendingDragOon('#practice-dragoon-cap',el.value);

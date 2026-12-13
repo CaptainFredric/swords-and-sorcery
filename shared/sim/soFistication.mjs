@@ -26,7 +26,7 @@ import {fightFlightSolids} from './fightFlight.mjs';
 import {SO_FIST_SCALE,SO_FIST_FIT,SO_FIST_STATION,SO_FIST_WHEELS,soFistTurnRate,soFistFrame,soFistPose,soFistVolumes,soFistStriker,soFistSolids,machineryOverlap} from './soFistGeometry.mjs';
 import {SO_FIST_LIFT,soFistAllowedPitch} from './soFistElevation.mjs';
 import {requestLongArmToJaw,stepDetachedRamFist} from './soFistDetachedFist.mjs';
-import {selectedSiegeSkill} from '../src/siegeLoadout.mjs';
+import {flushQueuedSiegeLoadout,selectedSiegeSkill} from '../src/siegeLoadout.mjs';
 import {beginFlick,canFlick,stepFlick,FLICK} from './soFistFlick.mjs';
 import {queueFinalJaw,stepFinalJaw} from './soFistFinalJaw.mjs';
 import {stepSiegeWheelContacts} from './siegeWheelContacts.mjs';
@@ -131,8 +131,9 @@ export function mountSoFistication(room,b,p,now=0){
  // must not stop a knight standing beside the machine from mounting.
  if(!ramMountReach(p,b,entry,seat)||
     !stationClear(b,room.world,obstacles))return false;
+ flushQueuedSiegeLoadout(p);
  b.skill??=createSiegeSkill('beatToThePunch');
- b.skill.id=selectedSiegeSkill(p,'soFist');
+ if((!b.skill.phase||b.skill.phase==='idle')&&!b.hellping)b.skill.id=selectedSiegeSkill(p,'soFist');
  if(b.hellping?.phase==='release')b.hellping=null;
  b.operatorId=p.id;p.operatingRamId=b.id;p.position=seat;p.velocity={x:0,y:0,z:0};p.impulse={x:0,z:0};p.guarding=false;p.guardHeld=false;p.attackHeld=false;p.input={forward:0,right:0,yaw:b.heading,pitch:0,jump:false,sprint:false};return true;
 }

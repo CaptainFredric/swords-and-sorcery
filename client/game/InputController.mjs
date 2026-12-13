@@ -185,7 +185,7 @@ export class InputController {
       else this.socket?.send?.({ type: 'dragOonLeap', down: true });
       return;
     }
-    if ((action === 'left' || action === 'right') && this.skillHold && (this.mountedDragOon || this.clock() - this.skillHold.at >= SKILL_SWAP_AFTER_MS) && this.swapSkill(action === 'left' ? -1 : 1)) { this.skillSwapKeys.add(code); return; }
+    if ((action === 'left' || action === 'right') && this.skillHold && (code === 'ArrowLeft' || code === 'ArrowRight' || this.mountedDragOon || this.clock() - this.skillHold.at >= SKILL_SWAP_AFTER_MS) && this.swapSkill(action === 'left' ? -1 : 1)) { this.skillSwapKeys.add(code); return; }
     if (HELD.has(action)) return;
     if(this.mountedFlight&&action==='interact'){this.flightEject(true);return;}
     if(this.mountedFlight&&action==='siegeWeapon'){this.flightFire(true,'key');return;}

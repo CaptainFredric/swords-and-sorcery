@@ -231,3 +231,14 @@ test('ballista Deploy X shares KeyX contextually with siegeWeapon without breaki
  assert.deepEqual(store.keysFor('deploy'),[]);
  assert.deepEqual(store.keysFor('siegeWeapon'),[]);
 });
+
+test('damage number size scales smoothly and clamps between smaller and much larger display settings', () => {
+  const store = new SettingsStore({ registry, storage: memoryStorage() });
+  assert.equal(store.get('display.damageNumberSize'), 100);
+  assert.equal(viewOptions(store).damageNumberScale, 1);
+  store.set('display.damageNumberSize', 75);
+  assert.equal(viewOptions(store).damageNumberScale, 0.75);
+  store.set('display.damageNumberSize', 260);
+  assert.equal(store.get('display.damageNumberSize'), 200);
+  assert.equal(viewOptions(store).damageNumberScale, 2);
+});
