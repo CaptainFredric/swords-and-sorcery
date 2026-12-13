@@ -39,6 +39,7 @@ test('each Medescision line needs its own proven circumstance, says the right na
     ['med.dismissed', 'fireball', 'dismissed', 'Perry requested to dismiss treatment early.'],
     ['med.uncured', 'sword', 'uncured', 'You forgot to cure Perry, Rowan.'],
     ['med.fling', 'abyss', 'flung', 'That was quite the fling, Perry.'],
+    ['med.unleash', 'abyss', 'flung', 'Unleash, Perry!'],
     ['med.boarded', 'sword', 'boarded', 'Perry knew what he was getting into.'],
     ['med.cutLine', 'medescision-ripout', 'cutLine', 'Perry deserves it, he cut the line.'],
     ['med.shot', 'abyss', 'shotIndirect', 'Rowan shot Perry...what happened to Perry?'],
@@ -53,7 +54,11 @@ test('each Medescision line needs its own proven circumstance, says the right na
   }
   // somebody must be named to be addressed, and a fall with nobody to credit still knows how it came about
   assert.equal(sample(death('sword', med('uncured')), { operator: null })('med.uncured.line'), 0);
-  near(sample({ ...death('abyss', med('flung')), killerId: null }, {}, { killer: null })('med.fling.line'), 0.5, 'uncredited fling');
+  near(sample({ ...death('abyss', med('flung')), killerId: null }, {}, { killer: null })('med.fling.line'), 0.25, 'uncredited fling');
+  // Perry is only ever the example: whoever it was is named
+  let unleashed = null;
+  for (let i = 0; !unleashed && i < 500; i++) { const c = killFeedChoice({ ...death('abyss', med('flung')), at: i / 30 }, 'Aden', 'Basil', { operator: 'Aden' }); if (c.id === 'med.unleash.line') unleashed = c.text; }
+  assert.equal(unleashed, 'Unleash, Basil!');
 });
 
 test('a Medescision death is not swallowed by the overkill and losing-streak jokes, and several asides still leave room', () => {

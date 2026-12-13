@@ -499,7 +499,7 @@ commands. Neither is built.
 
 ## Kill feed lines (live since 13 December)
 
-"Perry" is the fallen and "Rowan" the operator. The simulation keeps a short trail of what the carriage did to each
+"Perry" and "Rowan" are placeholders: the game puts in the real names of the fallen and the operator. The simulation keeps a short trail of what the carriage did to each
 knight (`shared/sim/medescisionDeath.mjs`), and a death carries only what that trail proves
 (`death.medescision = { operatorId, facts }`). The feed's lines wait on those facts
 (`client/game/killFeedLines.mjs`, the `med_*` conditions). Nothing about damage, movement or rescue was changed for
@@ -512,6 +512,7 @@ them. The trail expires within seconds and never outlives the life it belongs to
 | Perry healed incorrectly. | `botched` | Killed in the cradle after an interruption, or within 7 s of Supply running out or the carriage being wrecked |
 | Perry requested to dismiss treatment early. | `dismissed` | Left the cradle (or declined the harpoon) at half health or less, and died within 7 s |
 | You forgot to cure Perry, Rowan. | `uncured` | An enemy killed him in the cradle or on the rope while Rowan was operating |
+| Unleash, Perry! | `flung` | The same deaths as the fling, below |
 | That was quite the fling, Perry. | `flung` | Thrown by Discharge, or let go of at 7.5 m/s or more, and never landed |
 | Perry knew what he was getting into. | `boarded` | Climbed in himself, and died in the cradle or as the carriage was wrecked |
 | Perry deserves it, he cut the line. | `cutLine` | Tore the harpoon out, declined it or cut the rope himself, and that killed him. Never when someone else cut it |
@@ -519,8 +520,8 @@ them. The trail expires within seconds and never outlives the life it belongs to
 | Don't worry Perry, you will receive a message shortly. | none | Now and then, killed by Spearer of Bad News |
 | Would it kill you to let Perry win, Rowan!? | none | Not Medescision's alone: five falls in a row to the same knight, whatever did it |
 
-"Unleash, Perry!" is a spoken line instead (`unleashPerry`): the operator says it on deliberately letting go of, or
-throwing, a knight actually named Perry at speed. No other name is ever spliced in. It needs a recording.
+The operator also says "Unleash!" (`unleash`) on deliberately letting go of, or throwing, anybody at speed. It names
+nobody, because a recording cannot. It needs a recording.
 
 Attribution changed in one case. An **enemy** who falls into the abyss on the line, or within 5 s of being let go at
 speed, is now the operator's kill, as any other shove into the abyss is. It used to count as nobody's. An ally's fall

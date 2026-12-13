@@ -1734,11 +1734,11 @@ export class GameRuntime {
       }
       if(event.type?.startsWith('bibye')&&event.ballistaId&&event.ballistaId!==this.latestSnapshot?.bibyeBallista?.id)continue;
       this.#medescisionFeel(event);
-      // somebody let go of on purpose, or thrown out of the cradle (voiceMoments unleashed: only a Perry is named)
+      // somebody let go of on purpose, or thrown out of the cradle (voiceMoments unleashed)
       if(event.type==='medescision'&&(event.kind==='patientFlung'||(event.kind==='tetherReleased'&&event.reason==='released'))){
         const at=this.#medescisionStates().find(m=>m.id===event.machineId);
-        const who=this.latestSnapshot?.players.find(p=>p.id===(event.patientId??event.targetId));
-        if(who)this.#sayMoments(this.moments.unleashed(at?.operatorId,who.name,event.speed??0),event.at);
+        const who=event.patientId??event.targetId;
+        if(this.latestSnapshot?.players.some(p=>p.id===who))this.#sayMoments(this.moments.unleashed(at?.operatorId,event.speed??0),event.at);
       }
       // a siege machine's Skill swapped from the seat: said plainly, and kept as the loadout's choice
       if (event.type === 'siegeSkillChosen' && event.playerId === this.playerId) {

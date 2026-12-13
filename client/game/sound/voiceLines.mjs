@@ -238,7 +238,7 @@ export const VOICE_TAGS = Object.freeze({
   threatenedCircleApproach: { rank: 24, delay: 0.3, about: 'running alongside a teammate toward an enemy-contested point' },
   quickCloseMultikill: { rank: 83, delay: 0.1, about: 'after rapid close-range kills, during a short lull' },
   sainthoodClaimed: { rank: 30, about: 'facing another knight who flies the herald of St. Perry the Plain (the rest of it said on parrying that same knight)' },
-  perryUnleashed: { rank: 31, delay: 0.1, about: 'deliberately letting go of, or throwing, somebody named Perry from Medescision at speed' },
+  knightUnleashed: { rank: 31, delay: 0.1, about: 'deliberately letting go of, or throwing, another knight from Medescision at speed' },
   withdrawingUnderPressure: { rank: 14, delay: 0.2, about: 'withdrawing under attack while denying retreat' },
   shameOpening: { rank: 29, delay: 0.3, opens: 'shame', about: 'first knight opens a rare shame dialogue scene in a fresh encounter' },
   shameAnswer: { rank: 35, delay: 0.2, about: 'second knight answers the shame inquiry' },
@@ -2219,12 +2219,13 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
     credits: { title: 'My Sainthood', description: 'When another knight arrives flying the herald of St. Perry the Plain and, if their blade is then parried, as it is.', note: 'The saint in question is undisclosed.' },
   },
   {
-    id: 'unleashPerry',
-    text: 'Unleash, Perry!',
-    trigger: 'perryUnleashed',
-    priority: 'normal', rarity: 0.7, cooldown: 45,
+    // (the kill feed's "Unleash, {v}!" names whoever it was; a recording cannot, so spoken it names nobody)
+    id: 'unleash',
+    text: 'Unleash!',
+    trigger: 'knightUnleashed',
+    priority: 'normal', rarity: 0.35, cooldown: 90,
     section: 'Battle & Abilities',
-    credits: { title: 'Unleash, Perry', description: 'When Medescision lets go of a knight named Perry at speed.', note: 'Only for a Perry.' },
+    credits: { title: 'Unleash', description: 'When letting go of, or throwing, another knight from Medescision at speed.', note: 'No names are given.' },
   },
   {
     id: 'theOnlyRetreat',

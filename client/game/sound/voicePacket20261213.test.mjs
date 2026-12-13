@@ -5,16 +5,16 @@ import { voiceLine } from './voiceLines.mjs';
 import { VoiceMoments, lullAfterKills } from './voiceMoments.mjs';
 import { SCENES, VoiceScenes } from './voiceScenes.mjs';
 
-// The lines of 13 December: St. Perry's sainthood, and "Unleash, Perry!"; and the lull "Now, where was I?" waits for.
+// The lines of 13 December: St. Perry's sainthood, and "Unleash!"; and the lull "Now, where was I?" waits for.
 
 const manifest = JSON.parse(readFileSync(new URL('../../assets/voice/manifest.json', import.meta.url), 'utf8'));
 const runtime = readFileSync(new URL('../GameRuntime.mjs', import.meta.url), 'utf8');
 
 test('both are declared in the creator’s own words, and honestly unrecorded (so silent) until he records them', () => {
-  assert.equal(voiceLine('unleashPerry').text, 'Unleash, Perry!');
+  assert.equal(voiceLine('unleash').text, 'Unleash!');
   assert.deepEqual(voiceLine('sainthood').parts, ["NO! HOW DID YOU GET THAT! I musn't allow you to revoke my sainthood!", 'Prepare for the Perry!']);
   assert.equal(voiceLine('sainthood').parts.join(' '), voiceLine('sainthood').text);
-  for (const id of ['unleashPerry', 'sainthood']) if (!manifest.lines[id]) assert.ok(!voiceLine(id).coming, id + ' needs only a recording');
+  for (const id of ['unleash', 'sainthood']) if (!manifest.lines[id]) assert.ok(!voiceLine(id).coming, id + ' needs only a recording');
 });
 
 const rig = (allow = () => true) => {
@@ -54,14 +54,12 @@ test('no objection to a teammate, a herald behind him, far off, or fallen; and n
   assert.match(runtime, /event\.type === 'parry'\) this\.scenes\.parried\(event\)/);
 });
 
-test('“Unleash, Perry!” is for a Perry, let go of at speed, and never anybody else', () => {
+test('“Unleash!” is for anybody let go of at speed, and names nobody', () => {
   const moments = new VoiceMoments({ rand: () => 0 });
-  const lines = (name, speed) => moments.unleashed('op', name, speed).flat().map((say) => `${say.speaker}:${say.line}`);
-  assert.deepEqual(lines('Perry', 14), ['op:unleashPerry']);
-  assert.deepEqual(lines('Sir Perry', 14), ['op:unleashPerry']);
-  assert.deepEqual(lines('Basil', 14), []);
-  assert.deepEqual(lines('Perrywinkle', 14), []);
-  assert.deepEqual(lines('Perry', 3), [], 'set down, not unleashed');
+  const lines = (op, speed) => moments.unleashed(op, speed).flat().map((say) => `${say.speaker}:${say.line}`);
+  assert.deepEqual(lines('op', 14), ['op:unleash']);
+  assert.deepEqual(lines('op', 3), [], 'set down, not unleashed');
+  assert.deepEqual(lines(null, 14), [], 'nobody at the controls');
 });
 
 test('“Now, where was I?” waits until the fighting has stopped, and is dropped if it never does', () => {

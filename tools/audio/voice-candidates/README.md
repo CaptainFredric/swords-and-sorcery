@@ -12,9 +12,10 @@ the Credits) until recorded. Nothing has been synthesized or borrowed for them.
      herald of St. Perry the Plain. Outrage first, then the dignity he is defending.
   2. “Prepare for the Perry!” Said on really parrying that same knight. “Perry” for “Parry”, played completely straight.
   `npm run voice -- Sainthood.mp3 PrepareForThePerry.mp3 --line sainthood`
-- **Unleash, Perry** (`unleashPerry`, any number of takes)
-  - “Unleash, Perry!” Said by Medescision's operator on letting go of a knight named Perry at speed. A command, as if to a hound.
-  `npm run voice -- UnleashPerry.mp3 --line unleashPerry`
+- **Unleash** (`unleash`, any number of takes)
+  - “Unleash!” Said by Medescision's operator on letting go of anybody at speed. A command, as if to a hound. No name:
+    the kill feed's “Unleash, {victim}!” has that.
+  `npm run voice -- Unleash.mp3 --line unleash`
 
 Also declared earlier and still unrecorded: `dash` (a quick breath), `fistEffort` (“HYA!”), `neverReach` (“If you keep
 practicing… you will still never reach me.”).

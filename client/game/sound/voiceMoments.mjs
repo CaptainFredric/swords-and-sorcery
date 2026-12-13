@@ -725,11 +725,10 @@ export class VoiceMoments {
     return [this.#lines(playerId, ['whirlActivated'])];
   }
 
-  /** Medescision's operator lets somebody go: only a Perry, only on purpose, and only at speed (m/s). No other name is
-   *  ever put in the line's mouth. */
-  unleashed(operatorId, name, speed) {
-    if (!operatorId || !/\bperry\b/i.test(name ?? '') || !(speed >= MOMENTS.unleashSpeed)) return [];
-    return [this.#lines(operatorId, ['perryUnleashed'])];
+  /** Medescision's operator lets somebody go, whoever they are: only on purpose, and only at speed (m/s). */
+  unleashed(operatorId, speed) {
+    if (!operatorId || !(speed >= MOMENTS.unleashSpeed)) return [];
+    return [this.#lines(operatorId, ['knightUnleashed'])];
   }
 
   dieOverThereSetup(speakerId) {
