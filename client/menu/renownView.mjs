@@ -1,4 +1,5 @@
 import { CLOTH, clothChoice } from '../../shared/src/cosmetics.mjs';
+import { soloResultText } from '../progression/soloRecord.mjs';
 import { DEFAULT_EMBLEM, EMBLEMS, canonicalEmblemId, emblemChoice } from '../../shared/src/heraldry.mjs';
 
 /** The heraldry chooser: what the previewed emblem is, whether it is earned and carried, and what its button does. */
@@ -35,8 +36,20 @@ export function renownView(profile, preview, online) {
     label: equipped ? 'EQUIPPED' : owned ? 'EQUIP STANDARD' : `UNLOCK · ${item.price} RENOWN`,
     disabled: !online || !profile || equipped || (!owned && remaining > 0) };
 }
-export function rewardText(profile, snapshot, local) {
-  if (local) return 'Solo training complete. Renown is earned in server hosted matches.';
+/** What you did in a match against bots that keeps no record. */
+function soloDeeds(me) {
+  if (!me) return '';
+  const parts = [[me.kills, 'foe felled', 'foes felled'], [me.parries, 'parry', 'parries']]
+    .filter(([n]) => n > 0).map(([n, one, many]) => `${n} ${n === 1 ? one : many}`);
+  if (me.deaths === 0 && parts.length) parts.push('never felled yourself');
+  return parts.length ? `${parts.join(' · ')}.` : 'A quiet day in the field.';
+}
+export function rewardText(profile, snapshot, local, playerId = null) {
+  // (a match in this browser is remembered for what was done in it; Renown is the server's to pay, and it was not there)
+  if (local) {
+    if (snapshot?.roomState !== 'FINISHED') return '';
+    return soloResultText(snapshot.soloResult) || soloDeeds(snapshot.players?.find((p) => p.id === playerId));
+  }
   const reward = profile?.lastReward;
   if (!reward || !snapshot?.rewardMatchId || reward.matchId !== snapshot.rewardMatchId) return 'Confirming your match reward…';
   if (reward.amount > 0) {

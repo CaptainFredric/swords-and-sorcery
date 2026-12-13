@@ -26,11 +26,12 @@ function groupRows(items, render) {
 }
 
 export class SettingsPanel {
-  constructor({ root, store, registry, device = () => 'desktop', onClose = () => {}, onOpenTouchEditor = () => {} }) {
+  constructor({ root, store, registry, device = () => 'desktop', onOpen = () => {}, onClose = () => {}, onOpenTouchEditor = () => {} }) {
     this.root = root;
     this.store = store;
     this.registry = registry;
     this.device = device;
+    this.onOpen = onOpen;
     this.onClose = onClose;
     this.onOpenTouchEditor = onOpenTouchEditor;
     this.section = null;
@@ -64,6 +65,7 @@ export class SettingsPanel {
   open(section = this.section) {
     if (!this.isOpen) this.opener = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
     this.root.classList.remove('hidden');
+    this.onOpen();
     this.show(section);
     this.root.querySelector('[data-settings-done]')?.focus({ preventScroll: true });
   }

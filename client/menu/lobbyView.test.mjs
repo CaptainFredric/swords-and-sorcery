@@ -88,3 +88,16 @@ test('open rooms read as where they are, how full, and what is happening', async
     ['The Shattered Keep', '5/8', 'FIGHTING · 3:12 LEFT'],
   ]);
 });
+
+test('a match against bots in this browser names the fight, and offers no room to share', () => {
+  const players = [{ id: 'me', name: 'Ada', actorKind: 'human', connected: true }, { id: 'b', name: 'Rival Knight', actorKind: 'bot', connected: true, team: 'DEFENDERS' }];
+  const duel = lobbyView({ mode: 'BOT_DUEL', roomState: 'COUNTDOWN', worldId: 'castleward', botSkill: 'spellblade', players }, { localId: 'me', solo: true });
+  assert.equal(duel.title, 'YOU AGAINST THE SPELLBLADE');
+  for (const mode of ['BREAKTHROUGH', 'HIGH_GROUNDS', 'SIEGE_BLADES', 'EDGE_OF_VICTORY']) {
+    const view = lobbyView({ mode, roomState: 'WAITING', worldId: 'castleward', players }, { localId: 'me', solo: true });
+    assert.equal(view.title, 'YOU AND THE BOTS');
+    assert.equal(view.action.visible, false, mode);
+    assert.doesNotMatch(`${view.footer} ${view.players.map((p) => p.status).join(' ')}`, /code|invite|friends|OPEN SEAT|joining/i, mode);
+  }
+  assert.equal(lobbyView({ mode: 'BREAKTHROUGH', roomState: 'WAITING', worldId: 'castleward', players }, { localId: 'me' }).title, null);
+});

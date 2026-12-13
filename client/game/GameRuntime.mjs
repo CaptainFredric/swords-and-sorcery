@@ -368,6 +368,7 @@ export class GameRuntime {
     this.oneHitEffects = new OneHitLiveEffects(this.scene,this.remotePlayers,this.weapon);
     this.oneHitEffects.elements.viewer = this.camera.position;
     this.onPointer = () => {};
+    this.onLayoutEditing = () => {};
     this.input = new InputController(this.renderer.domElement, socket);
     this.input.onInputsReleased = () => {
       if (!this.localAuth) return;
@@ -1402,6 +1403,7 @@ export class GameRuntime {
     if (this.touch) return;
     this.touch = new TouchControls(this.hud.root, this.input);
     this.touchLayoutEditor = new TouchLayoutEditor(this.touch);
+    this.touchLayoutEditor.onActive = (active) => this.onLayoutEditing(active);
     this.hud.setPreparedInputMode('touch');
     this.touch.setScale(this.touchScale);
     this.touch.setGauntletButton(this.touchGauntlet);
@@ -4411,14 +4413,15 @@ export class GameRuntime {
       };
     }
     // Keep drawing the exact same scene. A single authoritative step advances this clock once.
-    if (this.socket.inspectionFrozen && nowMs <= this.lastFrameAt) {
+    const stopped = this.socket.inspectionFrozen || this.socket.soloPaused;
+    if (stopped && nowMs <= this.lastFrameAt) {
       this.siegeSound.stop();this.ramSound.stop();this.flightSound.stop();this.dragOonSound.stop();this.medescisionSound.stop();
       if(flyAim){this.input.yaw=flyAim.yaw;this.input.pitch=flyAim.pitch;this.input.aimGain=1;}
       this.#renderView();
       return;
     }
     const elapsed = (nowMs - this.lastFrameAt) / 1000;
-    const dt = this.socket.inspectionFrozen ? Math.max(0, elapsed) : Math.min(0.05, Math.max(0.001, elapsed));
+    const dt = stopped ? Math.max(0, elapsed) : Math.min(0.05, Math.max(0.001, elapsed));
     this.lastFrameAt = nowMs;
     this.fps += ((1 / dt) - this.fps) * 0.05;
     const timeSec = nowMs / 1000;

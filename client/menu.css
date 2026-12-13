@@ -2220,3 +2220,8 @@ body.observing .herald-toast { left: 50cqw; max-width: calc(100cqw - 40px); }
 #armory-siege .medescision-infusion b { position:absolute; top:5px; right:7px; width:18px; height:18px; display:grid; place-items:center; border-radius:50%; background:#ecc97f; color:#2a1d10; font:800 11px/1 var(--font-script); }
 #armory-siege .medescision-infusion small { font-size:11.5px; line-height:1.25; white-space:normal; }
 #armory-siege .medescision-infusion small em { font-style:normal; font-weight:800; color:#f2cf83; margin-right:3px; }
+
+/* (the next rival, chosen where the last duel ended) */
+.end-rival { justify-content: center; margin: 0 0 12px; }
+.end-rival > span { min-width: 0; margin-right: 4px; }
+.end-actions:has(#end-setup:not(.hidden)) { grid-template-columns: 1fr 1fr; }

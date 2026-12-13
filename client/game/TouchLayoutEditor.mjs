@@ -132,6 +132,7 @@ export class TouchLayoutEditor {
     this.opacitySlider.value=String(Math.round(this.layouts.opacity*100));
     if(this.opacityOutput)this.opacityOutput.textContent=this.opacitySlider.value+'%';
     this.active = true;
+    this.onActive?.(true);
     document.body.classList.add('touch-layout-editor-open');
     this.mode = mode ?? (this.touchControls.dragMounted ? 'dragOon':
       this.touchControls.flightMounted ? 'flight':
@@ -162,6 +163,7 @@ export class TouchLayoutEditor {
   close({resumeArena=this.resumeArenaAfterClose}={}) {
     if(!this.active)return;
     this.active = false;
+    this.onActive?.(false);
     this.resumeArenaAfterClose=false;
     document.body.classList.remove('touch-layout-editor-open');
     this.selectedAction = null;

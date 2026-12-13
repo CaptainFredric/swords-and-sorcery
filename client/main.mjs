@@ -34,6 +34,7 @@ import { fightPieceFor, PIECES } from './game/sound/music/score.mjs';
 import { VoiceBank } from './game/sound/VoiceBank.mjs';
 import { linesFor } from './game/sound/voiceLines.mjs';
 import { recordMatchResult } from './game/sound/matchStreak.mjs';
+import { rivalRecordText } from './progression/soloRecord.mjs';
 import { captionPlan } from './ui/voiceLibrary.mjs';
 import { MenuCaption } from './menu/menuCaption.mjs';
 import { gateRecipe, uiClankRecipe, warDrumRecipe } from './game/sound/atmosphereRecipes.mjs';
@@ -722,6 +723,7 @@ function ensureRuntime() {
     if (touchUi) { runtime.enableTouch(); tutorialTouchControls(); }
     runtime.onPause = () => openPause();
     runtime.onPracticeTools = () => togglePracticeDrawer();
+    runtime.onLayoutEditing = () => syncSoloPause();
     runtime.onPointer = (locked) => {
       const mode = latestLobby?.mode ?? latestSnapshot?.mode;
       if (mode === 'BOT_DUEL') socket.arenaReady(locked);
@@ -757,7 +759,12 @@ let myVotes = {};
 function renderLobby() {
   const message = latestLobby;
   if (!message) return;
-  const view = lobbyView(message, { localId: socket.playerId, serverNow: socket.serverNow(), myVotes });
+  const view = lobbyView(message, { localId: socket.playerId, serverNow: socket.serverNow(), myVotes, solo: socket.playingLocally });
+  // (a match in this browser has no room: no code to read out, and nobody to send it to)
+  $('#lobby-room-title').classList.toggle('hidden', Boolean(view.title));
+  $('#lobby-solo-title').classList.toggle('hidden', !view.title);
+  $('#lobby-solo-title').textContent = view.title ?? '';
+  $('#lobby-eyebrow').textContent = view.title ? 'SOLO' : 'LOBBY';
   lobbyCode.textContent = message.roomCode ?? '----';
   lobbyWorld.textContent = view.world;
   lobbyMode.textContent = view.mode;
@@ -1030,8 +1037,28 @@ function soundTheEnd(snapshot) {
   }
 }
 
+// A match against bots ends with the next one a click away: the same again, a different rival, or back to where it was
+// set up (the arena, the side, the orders).
+const SOLO_SETUP = Object.freeze({
+  BOT_DUEL: ['CHANGE ARENA', () => openSoloPurpose('duel')],
+  SIEGE_BLADES: ['CHANGE ORDERS', () => openSiegeBladesMenu()],
+  BREAKTHROUGH: ['CHANGE ORDERS', () => openMettleMenu()],
+  HIGH_GROUNDS: ['CHANGE ORDERS', () => openMettleMenu()],
+  RESTLESS_DAY: ['CHANGE ORDERS', () => openMettleMenu()],
+  EDGE_OF_VICTORY: ['CHANGE ORDERS', () => openMettleMenu()],
+  RENOWN_TRIALS: ['CHANGE ORDERS', () => openMettleMenu()],
+});
+function showSoloEnd(snapshot) {
+  const setup = socket.playingLocally ? SOLO_SETUP[snapshot.mode] : null;
+  $('#end-setup').classList.toggle('hidden', !setup);
+  if (setup) $('#end-setup').textContent = setup[0];
+  $('#end-rival').classList.toggle('hidden', !(socket.playingLocally && snapshot.mode === 'BOT_DUEL'));
+  showSoloRival();
+}
+
 function updateEnd(snapshot) {
   soundTheEnd(snapshot);
+  showSoloEnd(snapshot);
   if (snapshot.mode === 'RENOWN_TRIALS') {
     const trial = snapshot.renownTrial;
     const finished = trial?.termination === 'completed';
@@ -1116,7 +1143,7 @@ function updateEnd(snapshot) {
   rematchButton.classList.toggle('hidden', alone);
   if (snapshot.mode === 'BOT_DUEL') {
     rematchButton.textContent = 'FIGHT AGAIN';
-    rematchCopy.textContent = 'Start another bot duel.';
+    rematchCopy.textContent = socket.playingLocally ? 'Same arena. Choose a rival, or keep the one you have.' : 'Start another bot duel.';
   } else if (duel) {
     rematchButton.textContent = 'REMATCH';
     rematchCopy.textContent = alone
@@ -1242,9 +1269,10 @@ function openSiegeBladesMenu() {
 $('#siege-blades-button')?.addEventListener('click', () => openSiegeBladesMenu());
 $('#mettle-to-siege')?.addEventListener('click', () => openSiegeBladesMenu());
 $('#siege-back')?.addEventListener('click', () => route(SCREEN_IDS.MAIN_MENU));
-$('#breakthrough-button')?.addEventListener('click', () => {
+function openMettleMenu() {
   mettleActivation.reset(); showMenuError(''); showBreakthroughArena(); breakthroughMenu.dataset.panel='list'; route(SCREEN_IDS.BREAKTHROUGH_MENU);
-});
+}
+$('#breakthrough-button')?.addEventListener('click', () => openMettleMenu());
 $('#breakthrough-back')?.addEventListener('click', () => route(SCREEN_IDS.MAIN_MENU));
 $('#quick-play').addEventListener('click', () => openRooms('ALL', { returnTo: SCREEN_IDS.MAIN_MENU }));
 $('#rooms-back').addEventListener('click', () => route(roomsReturnScreen ?? SCREEN_IDS.MAIN_MENU));
@@ -1414,19 +1442,21 @@ const RIVAL_NOTES = Object.freeze({
 });
 function showSoloRival() {
   const chosen = menuController.botSkill();
-  for (const chip of soloRival.querySelectorAll('[data-skill]')) {
+  for (const chip of document.querySelectorAll('#solo-rival [data-skill], #end-rival [data-skill]')) {
     const on = chip.dataset.skill === chosen;
     chip.classList.toggle('mine', on);
     chip.setAttribute('aria-checked', String(on));
   }
-  $('#solo-rival-note').textContent = RIVAL_NOTES[chosen] ?? '';
+  const record = rivalRecordText(socket.soloRecord, chosen);
+  $('#solo-rival-note').textContent = [RIVAL_NOTES[chosen], record].filter(Boolean).join(' ');
 }
-soloRival.addEventListener('click', (event) => {
+for (const row of [soloRival, $('#end-rival')]) row.addEventListener('click', (event) => {
   const chip = event.target.closest?.('[data-skill]');
   if (!chip) return;
   menuController.chooseBotSkill(chip.dataset.skill);
   showSoloRival();
 });
+socket.on('soloRecord', () => showSoloRival());
 showSoloRival();
 
 // --- Breakthrough & Siege setup controls -----------------------------------------------------------------------
@@ -2219,11 +2249,27 @@ function togglePracticeDrawer() {
   }
 }
 
+// A match against bots, in this browser alone, really stops while the arena menu is open: its clock, its blows and
+// bolts, its cooldowns and its sounds. A room on the server never does (GameLink.canPause). The sound comes back while
+// the Settings are open over the menu, so a volume can be set by ear.
+function syncSoloPause() {
+  const wanted = (paused || Boolean(runtime?.touchLayoutEditor?.active)) && latestSnapshot?.roomState === 'PLAYING';
+  socket.setSoloPaused(wanted);
+  const stopped = socket.soloPaused;
+  sound.hold(stopped && !settingsPanel.isOpen);
+  $('#pause-heading').textContent = stopped ? 'PAUSED' : 'ARENA MENU';
+  $('#pause-copy').textContent = stopped ? 'The match waits for you.'
+    : 'The match continues while this menu is open.';
+}
+// (put away behind another tab or window, a match against bots waits for you)
+document.addEventListener('visibilitychange', () => { if (document.hidden && socket.canPause) openPause(); });
+
 function openPause(section = 'main') {
   if(runtime?.touchLayoutEditor?.active)return; // editing is a modal control state
   if (latestSnapshot?.roomState !== 'PLAYING' || paused) return;
   if (practiceDrawerOpen) closePracticeDrawer({ resumeArena: false });
   paused = true;
+  syncSoloPause();
   practiceDirect = false;
   protectPracticeMount(true);
   runtime?.releasePointer();
@@ -2245,6 +2291,7 @@ function openPause(section = 'main') {
 }
 function closePause({ resumeArena = true } = {}) {
   paused = false;
+  syncSoloPause();
   protectPracticeMount(false);
   practiceDirect = false;
   pauseSection = 'main';
@@ -2327,6 +2374,8 @@ const settingsPanel = new SettingsPanel({
   store: settings,
   registry,
   device: () => (touchUi ? 'touch' : 'desktop'),
+  onOpen: () => syncSoloPause(),
+  onClose: () => syncSoloPause(),
   onOpenTouchEditor: () => {
     // Settings sometimes opens FROM the Arena Menu. Clear its actual pause
     // state, not just the visible sheet, before previewing real controls.
@@ -3626,6 +3675,10 @@ rematchButton.addEventListener('click', () => {
   rematchCopy.textContent = 'Rematch vote cast. Waiting for the others…';
 });
 $('#leave').addEventListener('click', () => returnToMenu());
+$('#end-setup').addEventListener('click', () => {
+  const setup = SOLO_SETUP[latestSnapshot?.mode];
+  returnToMenu({ then: setup?.[1] ?? null });
+});
 
 let preparingSiege=false;
 // Rebuild only when MACHINE changes, never on every 30Hz room snapshot.
