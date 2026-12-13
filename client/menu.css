@@ -407,6 +407,9 @@ html[data-turn] .turn-only { display: block !important; }
 .setting-group { margin: 16px 0 4px; color: var(--heraldry-brass-light); font: 800 10px/1 var(--font-script); letter-spacing: .22em; text-transform: uppercase; }
 .setting-note, .setting-empty { margin: 4px 0 8px; color: rgba(234, 220, 182, .6); font: 500 12px/1.4 var(--font-script); }
 .setting-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 14px; min-height: 48px; padding: 7px 0; border-bottom: 1px solid rgba(201, 156, 82, .12); }
+/* (a choice of many: its name and note in full, and the choices on a line of their own beneath) */
+.setting-wide { grid-template-columns: 1fr; gap: 8px; padding: 10px 0; }
+.setting-wide .setting-choices { justify-content: flex-start; }
 .setting-text b { display: block; font: 600 15px/1.2 var(--font-script); color: #f1e4c2; }
 .setting-text small { display: block; margin-top: 2px; color: rgba(234, 220, 182, .58); font: 500 11.5px/1.35 var(--font-script); }
 .setting-control { display: flex; align-items: center; gap: 10px; }

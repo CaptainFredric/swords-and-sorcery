@@ -133,7 +133,9 @@ test('MenuController manages Siege Blades options and dispatches startSolo', () 
 
   const mc = new MenuController(mockSocket, mockStorage);
 
-  // Format defaults to ENDLESS for casual / play with bots
+  // Format defaults to a MATCH of three, as seeking a siege online and raising a room do; a choice is kept
+  assert.equal(mc.siegeFormat(), 'MATCH');
+  mc.chooseSiegeFormat('ENDLESS');
   assert.equal(mc.siegeFormat(), 'ENDLESS');
   mc.chooseSiegeFormat('MATCH');
   assert.equal(mc.siegeFormat(), 'MATCH');

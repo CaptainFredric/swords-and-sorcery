@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MENU_SHOTS, easeShot, lerpShot, menuShotFor, shotSettled, menuMoveSeconds, menuTransition, fitMenuSubject } from './menuShots.mjs';
+import { MENU_SHOTS, standIn, easeShot, lerpShot, menuShotFor, shotSettled, menuMoveSeconds, menuTransition, fitMenuSubject } from './menuShots.mjs';
 import { MOMENTS, MOMENT_EVERY, REACTIONS, idleMoment, idlePose, reactionMoment } from './menuIdle.mjs';
 
 const STAGE = { x: -1.0, z: 5.5 };
@@ -131,4 +131,22 @@ test('measured viewports fit bounds without changing subject scale', () => {
   assert.deepEqual(narrow.target, wide.target);
   assert.equal(narrow.fov, wide.fov);
   assert.ok(distance(narrow) > distance(wide));
+});
+
+test('with two banners up he stands in the gap between them, whole, the camera stepping back if it must', () => {
+  const at = [STAGE.x, 1.2, STAGE.z], aspect = 16 / 9;
+  const across = (shot) => {
+    const look = [shot.target[0] - shot.camera[0], shot.target[2] - shot.camera[2]];
+    const to = [at[0] - shot.camera[0], at[2] - shot.camera[2]];
+    const angle = Math.atan2(look[0] * to[1] - look[1] * to[0], look[0] * to[0] + look[1] * to[1]);
+    return 0.5 + Math.tan(angle) / (2 * Math.tan((shot.fov * Math.PI) / 360) * aspect);
+  };
+  for (const name of ['solo', 'breakthrough', 'private', 'lobby']) {
+    const shot = MENU_SHOTS[name], far = (s) => Math.hypot(s.camera[0] - at[0], s.camera[2] - at[2]);
+    const wide = standIn(shot, at, { share: 0.5, room: 0.6, aspect });
+    assert.ok(Math.abs(across(wide) - 0.5) < 1e-6, name);
+    const narrow = standIn(shot, at, { share: 0.55, room: 0.12, aspect });
+    assert.ok(Math.abs(across(narrow) - 0.55) < 1e-6, name);
+    assert.ok(far(narrow) >= far(wide) - 1e-9 && far(narrow) <= far(shot) * 1.8 + 1e-9, name);
+  }
 });

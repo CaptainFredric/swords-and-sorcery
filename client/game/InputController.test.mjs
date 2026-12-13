@@ -913,7 +913,7 @@ test('mounted E makes one Sharp Turn; U remains Skill; E keeps Dash and ram hydr
  input.socket.dash=()=>calls.push(['dash']);
  input.enabled=true;
  assert.deepEqual(input.bindings.siegeSweep,['KeyE']);
- assert.deepEqual(input.bindings.siegeSkill,['KeyU']);
+ assert.deepEqual(input.bindings.siegeSkill,['KeyU','Mouse1']);
  input.mountedBallista=true;
  down('KeyE');up('KeyE');
  assert.deepEqual(sent,[{type:'bibyeSharpTurn'}],'E triggers only the innate ballista turn');
@@ -1012,4 +1012,17 @@ test('on Medescision, E is the Skill (U too): a tap uses it, no Dash is sent; of
   assert.equal(calls.some((c) => c[0] === 'dash'), false);
   input.mountedMedescision = false; down('KeyE'); up('KeyE');
   assert.ok(calls.some((c) => c[0] === 'dash'));
+});
+
+test('one Skill button works in every siege seat: the middle mouse button, beside each machine\'s own keys', () => {
+  for (const seat of ['mountedBallista', 'mountedRam', 'mountedFlight', 'mountedMedescision']) {
+    const { input } = setup();
+    const sent = [];
+    input.socket.send = (message) => sent.push(message);
+    input.enabled = true;
+    input[seat] = true;
+    for (const press of [() => { input.handleMouseButtonDown('Mouse1'); input.handleMouseButtonUp('Mouse1'); }]) press();
+    assert.equal(sent.filter((m) => m.type === 'siegeSkill').length >= 1, true, seat);
+    assert.equal(sent.some((m) => !['siegeSkill'].includes(m.type)), false, `${seat}: and it does nothing else`);
+  }
 });

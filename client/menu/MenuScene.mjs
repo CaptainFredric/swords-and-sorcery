@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { createSpellbladeRig } from '../game/SpellbladeFallback.mjs';
 import { createSpellbladeAsset, reportSpellbladeAssetStatus } from '../game/SpellbladeAssets.mjs';
 import { CASTLEWARD_LIGHTING, CastlewardRenderer } from '../worlds/CastlewardRenderer.mjs';
-import { MENU_SHOTS, aimAt, easeShot, lerpShot, menuShotFor, shotSettled, menuTransition, fitMenuSubject } from './menuShots.mjs';
+import { MENU_SHOTS, aimAt, standIn, easeShot, lerpShot, menuShotFor, shotSettled, menuTransition, fitMenuSubject } from './menuShots.mjs';
 import { FIGHT_SHOT, mixClear } from './tour/tourCamera.mjs';
 import { REACTIONS, idleMoment, idlePose, reactionMoment, armoryIdleMoment } from './menuIdle.mjs';
 import { TourDirector } from './tour/TourDirector.mjs';
@@ -546,6 +546,11 @@ export class MenuScene {
       // with the banner drawn aside, the same shot turned to give him the middle of the stage (he is at his place: the
       // round is not running on this quality, or for anyone who asked for less motion)
       if (this.framing > 0) view = lerpShot(view, aimAt(view, this.#stagePoint(), { share: OBSERVE_SHARE, aspect: this.camera.aspect }), this.framing);
+      if (this.stageRoom) this.stagedIn = this.stageRoom;
+      this.staged = Math.max(0, Math.min(1, (this.staged ?? 0) + (this.stageRoom ? dt : -dt) / (this.#reducedMotion() ? 0.01 : 0.9)));
+      if (this.staged > 0 && this.stagedIn && !this.previewFrame) {
+        view = lerpShot(view, standIn(view, this.#standingAt(), { ...this.stagedIn, aspect: this.camera.aspect }), easeShot(this.staged));
+      }
       const previewView = this.#previewCamera(view, dt);
       this.#placeCamera(previewView, this.previewFrame ? (shake ?? [0, 0, 0]) : drift);
     }
@@ -618,6 +623,12 @@ export class MenuScene {
   }
 
   // where he stands at his place, chest high, in the world
+  /** Where he really stands: beside a battle's orders he waits a step off his mark. */
+  #standingAt() {
+    const at = this.characterRoot?.getWorldPosition?.(this.standing ??= new THREE.Vector3());
+    return at ? [at.x, at.y + 1.2, at.z] : this.#stagePoint();
+  }
+
   #stagePoint() {
     return [STAGE.x, 1.2, STAGE.z];
   }
@@ -638,6 +649,14 @@ export class MenuScene {
    * (a change of mind halfway is no jolt); immediate for anyone asking for less motion, and when leaving the front door.
    * Nothing of the round itself is touched: no restart, no pause, nothing moved.
    */
+  /**
+   * Where across the screen he may stand: `share` of the way over, with `room` of its width clear about him (the gap
+   * between two banners). null: the shot's own place for him. Turned to, never cut to.
+   */
+  setStageRoom(gap) {
+    this.stageRoom = gap && gap.room > 0.04 ? { share: gap.share, room: gap.room } : null;
+  }
+
   setPresentation(observing, { immediate = false } = {}) {
     const to = observing ? 1 : 0;
     this.caption.element?.classList.toggle('observing', Boolean(observing));

@@ -166,7 +166,7 @@ registry
       { value: 'hall', label: 'Castleward Hall' },
     ],
     default: 'adaptive',
-    hint: 'Choose a soundtrack theme or let the music adapt dynamically',
+    hint: 'Adaptive follows the fight; the others keep to one theme',
   });
 
 registry
@@ -268,7 +268,7 @@ registry
   .defineAction({ id: 'ultimate', label: 'Ultimate', group: 'Abilities', keys: ['KeyR'] })
   .defineAction({ id: 'interact', label: 'Operate / Interact', group: 'Combat', keys: ['KeyT'] })
   .defineAction({ id: 'deploy', label: 'Ballista: Deploy / Retract', group: 'Siege', keys: ['KeyX'] })
-  .defineAction({ id: 'siegeSkill', label: 'Siege machine Skill', group: 'Siege', keys: ['KeyU'] })
+  .defineAction({ id: 'siegeSkill', label: 'Siege machine Skill (every machine)', group: 'Siege', keys: ['KeyU', 'Mouse1'] })
   .defineAction({ id: 'siegeSweep', label: 'Ballista: A Sharp Turn (mounted)', group: 'Siege', keys: ['KeyE'] })
   .defineAction({ id: 'siegeWeapon', label: 'On foot: Technique / Ram: Finger Flick / Flight: Bolt', group: 'Siege', keys: ['KeyX'] })
   .defineAction({ id: 'ballistaFocus', label: 'Ballista: upper / main focus (deployed)', group: 'Siege', keys: ['KeyB'] })

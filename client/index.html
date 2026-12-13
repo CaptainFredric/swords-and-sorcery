@@ -551,7 +551,7 @@
         <figure class="siege-panoramic-art">
           <img src="client/assets/props/siege-portraits/siege-blades-panoramic.webp" alt="SO-FIST-ICATION, Fight-and-Flight and Bi-Bye-llista in battle on Castleward High Grounds" width="960" height="360" decoding="async" />
         </figure>
-        <p class="scenario-subtitle" id="siege-orders-summary">1V1 · THE HIGH GROUNDS · ENDLESS (25) · CLASH ON · KNIGHT</p>
+        <p class="scenario-subtitle" id="siege-orders-summary">1V1 · THE HIGH GROUNDS · MATCH (3 ROUNDS) · KNIGHT</p>
         <p class="error-copy" data-menu-error aria-live="polite"></p>
         <button id="siege-seek" class="mode-choice primary-command" type="button">
           <span>SEEK A SIEGE</span><small id="siege-seek-copy">Online · 1v1 · 3 rounds · Rotating battlefield</small>
@@ -608,7 +608,7 @@
               <button type="button" class="vote-chip" role="radio" data-siege-rounds="7">7 ROUNDS</button>
             </div>
             <div id="siege-hub-endless-rounds" class="vote-row solo-arena" role="radiogroup" aria-label="Siege Endless Cap">
-              <span>EXHIBITION CAP</span>
+              <span>ROUNDS AT MOST</span>
               <button type="button" class="vote-chip" role="radio" data-endless-rounds="10">10 ROUNDS</button>
               <button type="button" class="vote-chip mine" role="radio" data-endless-rounds="25">25 ROUNDS</button>
               <button type="button" class="vote-chip" role="radio" data-endless-rounds="50">50 ROUNDS</button>
@@ -624,16 +624,16 @@
           </div>
         </div>
         <div id="siege-hub-exp-dragoon-wrap" class="vote-row solo-arena">
-          <span>EXPERIMENTAL PROTOTYPE</span>
-          <button type="button" class="vote-chip" id="siege-hub-exp-dragoon" role="switch" aria-checked="false">PROTOTYPES (BOTS / PRIVATE)</button>
+          <span>PROTOTYPE MACHINE</span>
+          <button type="button" class="vote-chip" id="siege-hub-exp-dragoon" role="switch" aria-checked="false">ALLOW DRAG-OON</button>
         </div>
         <div id="siege-hub-clash-wrap" class="vote-row solo-arena" role="radiogroup" aria-label="Siege Clash Starts">
           <span>CLASH STARTS</span>
-          <button type="button" class="vote-chip mine" role="radio" data-clash="on">ENABLED <small>(12% 1V1)</small></button>
-          <button type="button" class="vote-chip" role="radio" data-clash="off">DISABLED</button>
+          <button type="button" class="vote-chip mine" role="radio" data-clash="on">NOW AND THEN</button>
+          <button type="button" class="vote-chip" role="radio" data-clash="off">NEVER</button>
         </div>
         <p class="panel-copy mettle-rival-note" id="siege-hub-rival-note" aria-live="polite"></p>
-        <p class="panel-copy mettle-order-note">Battle orders apply to bot battles and carry into Open &amp; Private Siege creation (Clash Starts applies to 1v1 Endless; open rooms follow their host).</p>
+        <p class="panel-copy mettle-order-note">Your orders also fill in any siege room you raise.</p>
       </div></div>
     </section>
 
@@ -731,7 +731,7 @@
         </div>
 
         <div id="siege-endless-rounds" class="vote-row solo-arena" role="radiogroup" aria-label="Endless Rounds" hidden>
-          <span>EXHIBITION CAP</span>
+          <span>ROUNDS AT MOST</span>
           <button type="button" class="vote-chip" role="radio" data-endless-rounds="10">10 ROUNDS</button>
           <button type="button" class="vote-chip mine" role="radio" data-endless-rounds="25">25 ROUNDS</button>
           <button type="button" class="vote-chip" role="radio" data-endless-rounds="50">50 ROUNDS</button>
@@ -740,8 +740,8 @@
 
         <div id="siege-clash-wrap" class="vote-row solo-arena" role="radiogroup" aria-label="Clash Starts" hidden>
           <span>CLASH STARTS</span>
-          <button type="button" class="vote-chip mine" role="radio" data-clash="on">ENABLED <small>(12% IN 1V1)</small></button>
-          <button type="button" class="vote-chip" role="radio" data-clash="off">DISABLED</button>
+          <button type="button" class="vote-chip mine" role="radio" data-clash="on">NOW AND THEN</button>
+          <button type="button" class="vote-chip" role="radio" data-clash="off">NEVER</button>
         </div>
 
 
@@ -812,7 +812,7 @@
           <label data-siege-field="format" hidden>FORMAT<select name="format" class="game-input"><option value="MATCH" selected>MATCH</option><option value="ENDLESS">ENDLESS EXHIBITION</option></select></label>
           <label data-siege-field="rounds" hidden>ROUNDS<select name="matchRounds" class="game-input"><option value="3" selected>3 ROUNDS</option><option value="5">5 ROUNDS</option><option value="7">7 ROUNDS</option></select></label>
           <label data-siege-field="cap" hidden>ROUND CAP<select name="endlessRoundCap" class="game-input"><option value="10">10 ROUNDS</option><option value="25" selected>25 ROUNDS</option><option value="50">50 ROUNDS</option><option value="0">NO CAP</option></select></label>
-          <label data-siege-field="clash" hidden>CLASH STARTS<select name="clashStarts" class="game-input"><option value="on" selected>ENABLED (12% IN 1V1)</option><option value="off">DISABLED</option></select></label>
+          <label data-siege-field="clash" hidden>CLASH STARTS<select name="clashStarts" class="game-input"><option value="on" selected>NOW AND THEN</option><option value="off">NEVER</option></select></label>
           <label data-bot-field hidden>BOT DIFFICULTY<select name="botSkill" class="game-input"><option value="squire">SQUIRE</option><option value="knight" selected>KNIGHT</option><option value="champion">CHAMPION</option><option value="spellblade">SPELLBLADE</option></select></label>
           <button type="submit" class="join-button">RAISE PUBLIC ROOM</button>
           <button type="button" id="room-create-cancel" class="back-button">CANCEL</button>
@@ -872,7 +872,7 @@
           <label data-private-format hidden>FORMAT<select name="format" class="game-input"><option value="MATCH" selected>MATCH</option><option value="ENDLESS">ENDLESS EXHIBITION</option></select></label>
           <label data-private-rounds hidden>ROUNDS<select name="matchRounds" class="game-input"><option value="3" selected>3 ROUNDS</option><option value="5">5 ROUNDS</option><option value="7">7 ROUNDS</option></select></label>
           <label data-private-cap hidden>ROUND CAP<select name="endlessRoundCap" class="game-input"><option value="10">10 ROUNDS</option><option value="25" selected>25 ROUNDS</option><option value="50">50 ROUNDS</option><option value="0">NO CAP</option></select></label>
-          <label data-private-clash hidden>CLASH STARTS<select name="clashStarts" class="game-input"><option value="on" selected>ENABLED (12% IN 1V1)</option><option value="off">DISABLED</option></select></label>
+          <label data-private-clash hidden>CLASH STARTS<select name="clashStarts" class="game-input"><option value="on" selected>NOW AND THEN</option><option value="off">NEVER</option></select></label>
           <label data-private-team hidden>YOUR SIDE<select name="team" class="game-input"><option value="AUTO" selected>AUTO</option><option value="ATTACKERS">ATTACKERS</option><option value="DEFENDERS">DEFENDERS</option></select></label>
           <label data-private-bot hidden>BOT DIFFICULTY<select name="botSkill" class="game-input"><option value="squire">SQUIRE</option><option value="knight" selected>KNIGHT</option><option value="champion">CHAMPION</option><option value="spellblade">THE SPELLBLADE</option></select></label>
           <label data-private-exp-dragoon hidden class="private-exp-toggle"><input name="experimentalDragOon" type="checkbox" /> EXPERIMENTAL MACHINE: DRAG-OON (BOTS &amp; PRIVATE ONLY)</label>

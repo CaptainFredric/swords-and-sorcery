@@ -524,6 +524,7 @@ function route(screenId) {
   syncSoundscape();
   syncIdentityBars({ collapseIfValid: true });
   requestAnimationFrame(updateMenuScrollCue);
+  requestAnimationFrame(stageBetweenBanners);
   // in the Armory he holds the chosen spell up in his palm (and its cards' sounds are made ready for the first press)
   menuScene?.showSpell(screenId === SCREEN_IDS.ARMORY ? settings.get('loadout.spell') : null);
   if (screenId === SCREEN_IDS.ARMORY) loadArmoryCues(sound);
@@ -1436,7 +1437,7 @@ showRenownArena();
 const soloRival = $('#solo-rival');
 const RIVAL_NOTES = Object.freeze({
   squire: 'Slow to react, and makes mistakes.',
-  knight: 'A steady rival.',
+  knight: 'Keeps his distance, waits for an opening, and punishes a wild swing.',
   champion: 'Times its guard, punishes openings, leads its spells.',
   spellblade: 'The Spellblade as he fights at his best. No extra health, no cheating.',
 });
@@ -1494,6 +1495,16 @@ function markChips(container, attr, predicate) {
     chip.setAttribute('aria-checked', String(on));
   }
 }
+// with two banners up he stands between them, not behind one
+function stageBetweenBanners() {
+  const screen = [...document.querySelectorAll('.side-screen')].find((el) => el.offsetWidth > 0);
+  const banners = screen ? [...screen.querySelectorAll('.banner-panel')].filter((el) => el.offsetWidth > 0)
+    .map((el) => el.getBoundingClientRect()).sort((a, b) => a.left - b.left) : [];
+  const width = innerWidth || 1;
+  const gap = banners.length === 2 ? { share: (banners[0].right + banners[1].left) / 2 / width, room: (banners[1].left - banners[0].right) / width } : null;
+  menuScene?.setStageRoom?.(gap);
+}
+addEventListener('resize', () => stageBetweenBanners());
 function renderSiegeHub() {
   if (!siegeBladesMenu) return;
   const size = menuController.siegeSize();
@@ -1530,16 +1541,17 @@ function renderSiegeHub() {
     expBtn.classList.toggle('mine', expDrag);
     expBtn.setAttribute('aria-pressed', String(expDrag));
     expBtn.setAttribute('aria-checked', String(expDrag));
-    expBtn.textContent = expDrag ? 'PROTOTYPE ON: DRAG-OON (BOTS / PRIVATE)' : 'PROTOTYPES (BOTS / PRIVATE)';
+    expBtn.textContent = expDrag ? 'DRAG-OON ALLOWED' : 'ALLOW DRAG-OON';
   }
   markChips($('#siege-hub-rival'), 'data-skill', (c) => c.dataset.skill === skill);
   const noteEl = $('#siege-hub-rival-note');
-  if (noteEl) noteEl.textContent = RIVAL_NOTES[skill] ?? '';
+  if (noteEl) noteEl.textContent = [RIVAL_NOTES[skill],
+    clashEl && !clashEl.hidden && clash ? 'A clash start sets both machines down face to face.' : ''].filter(Boolean).join(' ');
   const summaryEl = $('#siege-orders-summary');
   if (summaryEl) {
     const arenaName = arena === 'outerworks' ? 'THE OUTERWORKS' : arena === 'blackbell-foundry' ? 'BLACKBELL FOUNDRY' : 'THE HIGH GROUNDS';
-    const formatText = format === 'MATCH' ? `MATCH (${rounds} ROUNDS)` : (endlessCap ? `ENDLESS (${endlessCap} CAP)` : 'ENDLESS (NO CAP)');
-    const clashText = format === 'ENDLESS' && size === 1 ? ` · ${clash ? 'CLASH ON' : 'CLASH OFF'}` : '';
+    const formatText = format === 'MATCH' ? `MATCH (${rounds} ROUNDS)` : (endlessCap ? `ENDLESS (UP TO ${endlessCap} ROUNDS)` : 'ENDLESS');
+    const clashText = format === 'ENDLESS' && size === 1 ? ` · ${clash ? 'SOME CLASH STARTS' : 'NO CLASH STARTS'}` : '';
     const expText = expDrag ? ' · PROTOTYPES' : '';
     const skillText = skill === 'spellblade' ? 'THE SPELLBLADE' : skill.toUpperCase();
     summaryEl.textContent = `${size}V${size} · ${arenaName} · ${formatText}${clashText}${expText} · ${skillText}`;

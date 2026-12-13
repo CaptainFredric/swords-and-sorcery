@@ -20,7 +20,7 @@ import { SIEGE_SKILLS } from '../../shared/sim/siegeSkills.mjs';
 const SKILL_SWIPE_PX = 34;
 import { biByeModeButton, biByeSkillIcon, biByeCombatView, biByeSweepCooldownView } from '../ui/biByeControlView.mjs';
 import { practiceOverride } from '../../shared/src/practiceRecast.mjs';
-import { loadTouchLayout, applyLayoutItem, clearLayoutItem, mountedTouchLayout, layoutForMode, clearTouchButtonOverlap, medescisionTouchLayout } from './touchLayout.mjs';
+import { loadTouchLayout, applyLayoutItem, clearLayoutItem, mountedTouchLayout, layoutForMode, clearTouchButtonOverlap } from './touchLayout.mjs';
 import { SIEGE_SKILL_NAMES as MEDESCISION_SKILL_NAMES } from '../../shared/src/siegeLoadout.mjs';
 import { medescisionFireControl, medescisionReleaseControl, medescisionLeapControl } from '../ui/medescisionControlTiles.mjs';
 import { medescisionSkillTile } from '../ui/mountedSiegeSkillTile.mjs';
@@ -353,8 +353,7 @@ export class TouchControls {
     this.layouts = layouts;
     const mode = this.previewMode ?? (this.dragMounted ? 'dragOon' : this.flightMounted ? 'flight' : this.ramMounted ? 'ram':
       this.ballistaMounted ? 'ballista' : this.medMounted ? 'medescision' : 'onFoot');
-    const layout = mode === 'medescision' ? medescisionTouchLayout(layouts.onFoot, layouts.handedness)
-      : layoutForMode(layouts,mode)??(this.mounted?
+    const layout = layoutForMode(layouts,mode)??(this.mounted?
       mountedTouchLayout(layouts.onFoot,layouts.handedness):layouts.onFoot);
     // The motion well is a child of the stick: edited, moved, or mirrored
     // joystick placements carry the feedback with them automatically.
@@ -467,9 +466,11 @@ export class TouchControls {
   previewEditMode(mode) {
     this.previewMode = mode;
     const activeMode=mode??(this.dragMounted?'dragOon':this.flightMounted?'flight':this.ramMounted?'ram':
-      this.ballistaMounted?'ballista':'onFoot');
+      this.ballistaMounted?'ballista':this.medMounted?'medescision':'onFoot');
+    const medescision=activeMode==='medescision';
     const dragOon=activeMode==='dragOon',flight=activeMode==='flight',ram=activeMode==='ram',
-      ballista=activeMode==='ballista',mounted=flight||ram||ballista||dragOon;
+      ballista=activeMode==='ballista',mounted=flight||ram||ballista||dragOon||medescision;
+    this.layer.classList.toggle('touch-medescision',medescision);
     this.layer.classList.toggle('touch-dragoon',dragOon);
     this.layer.classList.toggle('touch-dragoon-operator',dragOon);
     this.layer.classList.toggle('touch-dragoon-passenger',false);
@@ -484,6 +485,7 @@ export class TouchControls {
       const visible=dragOon?['attack','guard','jump','crouch','siegeSkill','ultimate','spell','interact','siegeView','pause','scores','practiceTools']:
         flight?['attack','guard','dash','jump','ultimate','siegeSkill','siegeWeapon','spell','interact','siegeView','pause','scores','practiceTools']:
         ram?['attack','ramFlick','dash','jump','crouch','siegeSkill','spell','interact','siegeView','pause','scores','practiceTools']:
+        medescision?['attack','guard','jump','sprint','siegeSkill','interact','pause','scores','practiceTools']:
         ballista?['attack','siegeSkill','siegeSweep','siegeWeapon','siegeBoth','deploy','spell','interact','siegeView','pause','scores','practiceTools']:
         ['attack','guard','dash','jump','spell','ultimate','technique','crouch','gauntlet','interact','siegeView','pause','scores','practiceTools'];
       for(const [action,button]of Object.entries(this.buttons))
@@ -498,8 +500,19 @@ export class TouchControls {
           }
         }
       }
-      this.layer.classList.toggle('mounted-steel-available',mounted);
+      this.layer.classList.toggle('mounted-steel-available',mounted&&!medescision);
+      // (its buttons by the names they have in the seat; the other pages', by theirs again)
+      const seat={attack:'HARPOON',guard:'LET GO',jump:'LEAP',sprint:'BRAKE',siegeSkill:'SKILL'};
+      for(const action of Object.keys(seat)){
+        const span=this.buttons[action]?.querySelector?.('span');
+        if(!span)continue;
+        this.previewNames??={};
+        if(medescision){this.previewNames[action]??=span.textContent;span.textContent=seat[action];}
+        else if(this.previewNames[action]!=null){span.textContent=this.previewNames[action];delete this.previewNames[action];}
+      }
     } else {
+      for(const [action,name]of Object.entries(this.previewNames??{})){const span=this.buttons[action]?.querySelector?.('span');if(span)span.textContent=name;}
+      this.previewNames={};
       this.#applyRoleVisibility(activeMode);
     }
     this.valkyrieStencil.hidden=activeMode!=='flight';

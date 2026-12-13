@@ -131,7 +131,8 @@ export class MenuController {
 
   siegeFormat() {
     const raw = this.storage?.getItem?.('ss-siege-format');
-    return raw === 'MATCH' ? 'MATCH' : 'ENDLESS';
+    // (a match of three rounds unless endless is chosen: what Seek a Siege and a raised room start from too)
+    return raw === 'ENDLESS' ? 'ENDLESS' : 'MATCH';
   }
 
   chooseSiegeFormat(format) {

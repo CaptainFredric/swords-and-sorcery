@@ -1,3 +1,4 @@
+import { NUMBERS, numberScale, placeNumber } from './damageNumbers.mjs';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { appUrl } from '../appUrl.mjs';
@@ -1442,15 +1443,38 @@ export class Effects {
   }
 
   /** A damage number that pops and rises off the body. */
-  damageNumber(point, amount, { heavy = false } = {}) {
-    const value = Math.round(amount);
-    if (!(value > 0)) return;
+  damageNumber(point, amount, { heavy = false, foe = null, ongoing = false } = {}) {
+    const blow = Math.round(amount);
+    if (!(blow > 0)) return;
+    const now = performance.now() / 1000;
+    const column = this.numberColumns ??= new Map();
+    const standing = (column.get(foe) ?? []).filter((n) => n.transient.life > 0);
+    const placed = placeNumber(standing, { value: blow, at: now, ongoing });
+    const value = placed.value;
+    if (placed.join) {
+      const last = standing.at(-1);
+      last.value = value;
+      last.at = now;
+      last.transient.mesh.material.map = this.#numberTexture(value, heavy);
+      last.transient.life = Math.max(last.transient.life, NUMBERS.life * 0.8);
+      return;
+    }
+    const size = numberScale(this.camera.getWorldPosition(new THREE.Vector3()).distanceTo(point));
+    for (const [i, number] of standing.entries()) {
+      if (i < placed.drop) number.transient.life = Math.min(number.transient.life, 0.05);
+      else {
+        number.transient.mesh.position.y += NUMBERS.step * size;
+        number.transient.life = Math.min(number.transient.life, NUMBERS.hurried);
+      }
+    }
     const material = new THREE.SpriteMaterial({ map: this.#numberTexture(value, heavy), transparent: true, depthTest: false, depthWrite: false });
     const sprite = new THREE.Sprite(material);
-    sprite.position.set(point.x + (Math.random() - 0.5) * 0.3, point.y + 0.35, point.z + (Math.random() - 0.5) * 0.3);
-    sprite.scale.set(heavy ? 0.86 : 0.66, heavy ? 0.43 : 0.33, 1);
+    sprite.position.set(point.x, point.y + 0.35 * size, point.z);
+    sprite.scale.set((heavy ? 0.86 : 0.66) * size, (heavy ? 0.43 : 0.33) * size, 1);
     sprite.renderOrder = 10;
-    this.#addTransient(sprite, { velocity: new THREE.Vector3(0, 0.9, 0), life: 0.75, drag: 1.2, fade: true, expand: 0.25 });
+    this.#addTransient(sprite, { velocity: new THREE.Vector3(0, 0.9 * size, 0), life: NUMBERS.life, drag: 1.2, fade: true, expand: 0.25 });
+    const transient = this.transients.at(-1);
+    if (foe != null && transient?.mesh === sprite) column.set(foe, [...standing.slice(placed.drop), { transient, value, at: now, ongoing }]);
     material.dispose();
   }
 

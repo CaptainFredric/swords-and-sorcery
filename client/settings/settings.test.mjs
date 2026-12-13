@@ -206,7 +206,7 @@ test('mounted ballista Sharp Turn E shares Dash E contextually, including after 
  const store=new SettingsStore({registry,storage:memoryStorage()});
  assert.deepEqual(store.keysFor('dash'),['KeyE']);
  assert.deepEqual(store.keysFor('siegeSweep'),['KeyE']);
- assert.deepEqual(store.keysFor('siegeSkill'),['KeyU']);
+ assert.deepEqual(store.keysFor('siegeSkill'),['KeyU','Mouse1']);
  assert.equal(store.bind('siegeSweep',0,'KeyE'),null);
  assert.deepEqual(store.keysFor('dash'),['KeyE'],'customizing Sharp Turn does not unbind on-foot Dash');
  assert.equal(store.bind('dash',0,'KeyE'),null);

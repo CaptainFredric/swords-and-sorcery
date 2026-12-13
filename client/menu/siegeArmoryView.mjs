@@ -46,7 +46,7 @@ The first shot lowers the target's defense.`,
    }
   ],
   controls:{
-   desktop:'[W/A/S/D] Steer carriage · [X] Deploy / Pack outriggers · [Left Click / F] Fire Bolt I or coupled Main volley · [E] A Sharp Turn · [B] Upper / Main focus · [Right Click] Primed Bolt II · [U] Skill · [Z] Sights · [T] Dismount',
+   desktop:'[W/A/S/D] Steer carriage · [X] Deploy / Pack outriggers · [Left Click / F] Fire Bolt I or coupled Main volley · [E] A Sharp Turn · [B] Upper / Main focus · [Right Click] Primed Bolt II · [U / Middle Click] Skill · [Z] Sights · [T] Dismount',
    touch:'Left Stick: Drive carriage · DEPLOY: Anchor/Pack · FIRE I / HEAVY: Shoot · SWEEP: A Sharp Turn · FOCUS: Upper/Main · SKILL: Skill · VIEW: Sights · LEAVE: Dismount'
   }
  },
@@ -84,9 +84,9 @@ Will not leave a scratch.`,
     facts:'7.4 m/s added burst · 0.40s · 18 Pressure · 5.5s cooldown',
     sections:[
      {title:'Pressure Burst',text:'Adds a 7.4 m/s burst lasting 0.40s onto your existing movement for 18 Drive Pressure (5.5s cooldown). Burst strength scales down with wheel or Drive damage (down to 50% when heavily damaged), helps overcome uphill stalls where slope traversal remains permitted, and empowers Reciprocating Piston impacts.'},
-     {title:'Direction & Controls',text:'Tap Space quickly or press Guard (G / Right Click) to Shunt forward; hold Reverse (S) to Shunt backward. On touch controls, tap SHUNT while holding the Left Stick forward or back.'}
+     {title:'Direction & Controls',text:'Tap Space quickly or press Guard (G) to Shunt forward; hold Reverse (S) to Shunt backward. On touch controls, tap SHUNT while holding the Left Stick forward or back.'}
     ],
-    line:'Spends 18 Drive Pressure to add a 7.4 m/s burst lasting 0.40s onto your existing movement (5.5s cooldown). Scaled by wheel and Drive condition (down to 50% when heavily damaged), Shunt helps overcome uphill stalls where traversal remains physically permitted and boosts Piston impact. Quick-tap Space, press G / Right Click, or tap SHUNT on mobile; hold Reverse to Shunt backward.'
+    line:'Spends 18 Drive Pressure to add a 7.4 m/s burst lasting 0.40s onto your existing movement (5.5s cooldown). Scaled by wheel and Drive condition (down to 50% when heavily damaged), Shunt helps overcome uphill stalls where traversal remains physically permitted and boosts Piston impact. Quick-tap Space, press G, or tap SHUNT on mobile; hold Reverse to Shunt backward.'
    },
    {
     id:'carriageElevation',
@@ -106,7 +106,7 @@ Will not leave a scratch.`,
    }
   ],
   controls:{
-   desktop:'[W/A/S/D] Steer · [Shift+W] Charge · [Tap Space / G / Right Click] Shunt (+ S reverse) · [Left Click / F] Piston · [X] Finger Flick · [E/C] Pitch ([Space+E/C] Lift) · [U] Skill · [T] Dismount',
+   desktop:'[W/A/S/D] Steer · [Shift+W] Charge · [Tap Space / G] Shunt (+ S reverse) · [Left Click / F] Piston · [X / Right Click] Finger Flick · [E/C] Pitch ([Space+E/C] Lift) · [U / Middle Click] Skill · [T] Dismount',
    touch:'Left Stick: Drive · ATTACK: Piston · FLICK: Finger Flick · SHUNT: Pressure Burst · ELEVATE: Pitch/Lift · SKILL: Skill · LEAVE: Dismount'
   }
  },
@@ -158,7 +158,7 @@ And it is nigh-unreachable.`,
    }
   ],
   controls:{
-   desktop:'[W/A/S/D] Pitch & yaw · [Space] Rise · [Shift / C] Descend · [Left Click / X] Repeater · [Right Click] Sword · [E] Rotor Dash · [Q / G] Guard (landed) · [U / B] Skill · [F] Ultimate · [Hold E + F] Valkyrie Dive · [T] Eject',
+   desktop:'[W/A/S/D] Pitch & yaw · [Space] Rise · [Shift / C] Descend · [Left Click / X] Repeater · [Right Click] Sword · [E] Rotor Dash · [Q / G] Guard (landed) · [U / B / Middle Click] Skill · [F] Ultimate · [Hold E + F] Valkyrie Dive · [T] Eject',
    touch:'Left Stick: Steer · RISE / DESCEND: Altitude · FIRE: Repeater · DASH: Rotor Strike · SKILL: Skill · LEAVE: Eject'
   }
  }
@@ -279,7 +279,7 @@ There won't be any leftovers.`,
     },
   ],
   controls: {
-    desktop: '[W/A/S/D] Pivot & Drive · [Left Click / Hold F] Desolation Spray · [Hold Space] Fuel’s the Limit · [Right Click / G] Steam the Team · [C / Ctrl] Camp Fire · [U] Skill · [R] Rite of Ascension · [Z] Camera · [T] Board / Evacuate · [Q] Passenger Cast',
+    desktop: '[W/A/S/D] Pivot & Drive · [Left Click / Hold F] Desolation Spray · [Hold Space] Fuel’s the Limit · [Right Click / G] Steam the Team · [C / Ctrl] Camp Fire · [U / Middle Click] Skill · [R] Rite of Ascension · [Z] Camera · [T] Board / Evacuate · [Q] Passenger Cast',
     touch: 'Left Stick: Pivot & Drive · SPRAY: Desolation Spray · LEAP: Hold Fuel’s the Limit · STEAM: Steam the Team · CAMP: Camp Fire · SKILL: Skill · ULT: Rite · MOUNT / LEAVE: Board or Evacuate · CAST (Pax): Aperture Spell',
   },
 });
@@ -347,7 +347,7 @@ Consent forms are being drafted.`,
     },
   ],
   controls: {
-    desktop: '[W/A/S/D] Drive & steer · [Mouse] Aim · [Left Click / F] Harpoon (hold to reel in) · [Right Click / G] Let go / Discharge · [Space] Leap (rights it when overturned) · [Hold Shift] Handbrake (drift; in the air, flip) · [E] Skill · [T] Leave the seat (Practice) · Allies: [T] Climb into the cradle · [Space] Leave it',
+    desktop: '[W/A/S/D] Drive & steer · [Mouse] Aim · [Left Click / F] Harpoon (hold to reel in) · [Right Click / G] Let go / Discharge · [Space] Leap (rights it when overturned) · [Hold Shift] Handbrake (drift; in the air, flip) · [E / U / Middle Click] Skill · [T] Leave the seat (Practice) · Allies: [T] Climb into the cradle · [Space] Leave it',
     touch: 'Left Stick: Drive · Drag: Aim · HARPOON: Fire, hold to reel in · LET GO: Let go, or launch the patient · LEAP: Leap, or right it · Hold BRAKE: Handbrake, drift, flip · SKILL: Skill · LEAVE: Dismount (Practice)',
   },
 });
