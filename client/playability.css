@@ -385,6 +385,13 @@
   .hud.ballista-mounted #subtitle {font-size:13px;line-height:1.2;}
 }
 /* the front door's: what he says out on his round, under the fight (right of the banner, where it is framed) */
+/* On a phone the seat's own labels stand above its gauge (Medescision's bed and harpoon, the ram's pitch) and the
+ * buttons come in close on the right: the caption clears the one and keeps to the width the other leaves. */
+.touch-ui .hud.ballista-mounted:is(.ram-mounted, .medescision-mounted) #subtitle {
+  bottom: calc(var(--safe-b, 0px) + var(--siege-gauge-height, 54px) + 30px); max-width: min(370px, 42cqw);
+}
+/* (the hint to take the mouse again stays above what is being said) */
+body:has(#subtitle.show) .pointer-hint { top: 56%; }
 .subtitle.menu-caption { left: 68%; bottom: 9%; z-index: 3; }
 .touch-ui .subtitle.menu-caption { left: 70%; bottom: calc(var(--safe-b, 0px) + 12px); }
 /* the defeat screen's: what he says of the lost match, in the medallion's place at the head of the card (the medallion

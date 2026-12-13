@@ -637,6 +637,7 @@ export class HUD {
     this.root.classList.toggle('ballista-mounted', Boolean(local?.alive && (local.operatingBallistaId||local.operatingRamId||local.operatingFightFlightId||inDragOon||local.operatingMedescisionId)));
     this.root.classList.toggle('flight-mounted', Boolean(local?.alive && local.operatingFightFlightId));
     this.root.classList.toggle('dragoon-mounted', inDragOon);
+    this.root.classList.toggle('medescision-mounted', Boolean(local?.alive && local.operatingMedescisionId));
     this.root.classList.toggle('dragoon-passenger', Boolean(local?.alive && local.aboardDragOonId));
     const gauge = machineGaugeView(local, snapshot, serverNow, this.ballistaControls);
     this.root.classList.toggle('ram-mounted', gauge?.kind === 'ram' || gauge?.kind === 'dragoon');
