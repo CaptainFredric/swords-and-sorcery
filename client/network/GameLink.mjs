@@ -228,6 +228,15 @@ export class GameLink {
   setInspectionActor(id) { return this.inspectionAvailable && this.local.setInspectionActor(id); }
   releaseInspectionInput() { return this.inspectionAvailable && this.local.releaseInspectionInput(); }
 
+  /** A match against bots in this browser can be stopped; a room on the server is never anyone's to stop. */
+  get canPause() { return this.playingLocally && this.local.pausable; }
+  get soloPaused() { return this.playingLocally && !this.local.inspectionEnabled && this.local.inspectionFrozen; }
+  setSoloPaused(paused) {
+    if (paused ? !this.canPause : !this.soloPaused) return false;
+    return this.local.setPaused(paused);
+  }
+  get soloRecord() { return this.local.soloRecord; }
+
   get inspectionAvailable() { return this.playingLocally && this.local.inspectionEnabled; }
   get inspectionFrozen() { return this.inspectionAvailable && this.local.inspectionFrozen; }
   setInspectionFrozen(frozen) { return this.inspectionAvailable && this.local.setInspectionFrozen(frozen); }

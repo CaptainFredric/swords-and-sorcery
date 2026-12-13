@@ -1,3 +1,4 @@
+import { hitstopShownAt, reboundStop } from './hitFeel.mjs';
 import { guardedSwordPose } from './chivalryMotion.mjs';
 import { guardedBracePose, guardedComboPose, guardedRecoveryPose } from './fpGuardedSlash.mjs';
 import { createChivalryLink } from './chivalryLink.mjs';
@@ -706,10 +707,12 @@ export class WeaponView {
     this.motion.guardBreak(push);
   }
 
-  // my swing was caught on someone's guard
-  rebound() {
+  // my swing was caught on someone's guard: the blade stops there, is thrown back the way it came and comes through
+  // again for the next cut (hitFeel.mjs reboundStop: the arms only; the chain's own timing is the server's)
+  rebound(strike = 0) {
     this.recoilUntil = this.now() + 0.22;
-    this.motion.rebound();
+    this.caught = reboundStop(this.now(), { strike });
+    this.motion.rebound(strike);
   }
 
   // push: from the attacker toward me in view space (+x right, +z backward)
@@ -1235,11 +1238,13 @@ export class WeaponView {
         this.comboBroken = false;
       }
       const source = this.comboSource;
-      this.comboLast = { since: timeSec - startedAt, at: timeSec, variant: source.variant };
+      // (a cut caught on a guard is shown where it was thrown back to: if the chain ends there, home from there)
+      const shownAt = this.caught && this.caught.at >= startedAt && !source.slam ? Math.max(startedAt, hitstopShownAt(timeSec, this.caught)) : timeSec;
+      this.comboLast = { since: shownAt - startedAt, at: timeSec, variant: source.variant };
       // (in the cockpit, over the time its carriage takes to give way, so the two hand over as one movement)
       const fadeFor = source.raisedGrip ? RAISED_GRIP_HANDOFF : this.flightCockpit ? COCKPIT_REST_EASE : 0.1;
       const weight = source.fadeIn ? ease(Math.min(1, Math.max(0, timeSec - startedAt) / fadeFor)) : 1;
-      return this.#comboShow(source.pose(timeSec), timeSec, weight);
+      return this.#comboShow(source.pose(shownAt), timeSec, weight);
     }
     if (!this.comboSource) return null;
     if (state !== 'idle' || this.comboLetGo) {

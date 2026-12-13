@@ -6,6 +6,8 @@ import { VORTEX_BLADES } from './vortexBlade.mjs';
 
 const MAX_SAMPLES = 54;
 const DEFAULT_FADE_SEC = 0.34;
+const FLARE_SEC = 0.22;
+const FLARE_COLOR = new THREE.Color(0xfff0c8);
 const TIP_COLOR = new THREE.Color(0xf2ffff);
 const BASE_COLOR = new THREE.Color(0x52e0c8);
 const WAKE_COLOR = new THREE.Color(0x16686e);
@@ -105,6 +107,8 @@ export function createWhirlBlade(
 
   let lastTime = null;
   let wasActive = false;
+  // a blow turned aside by the blade: the whole ribbon lights, and dies back
+  let lit = 0;
 
   const sampleBladeEndPoints = (outBase, outTip) => {
     if (!socket || !parent) return false;
@@ -126,6 +130,7 @@ export function createWhirlBlade(
     samples.length = 0;
     wasActive = false;
     lastTime = null;
+    lit = 0;
     geometry.setDrawRange(0, 0);
     mesh.visible = false;
   };
@@ -135,6 +140,8 @@ export function createWhirlBlade(
       ? Math.max(0.001, Math.min(0.08, dt))
       : (lastTime != null ? Math.max(0.001, Math.min(0.08, timeSec - lastTime)) : 1 / 60);
     lastTime = timeSec;
+    lit = Math.max(0, lit - stepDt / FLARE_SEC);
+    material.opacity = 0.86 + 0.14 * lit;
 
     if (interrupted && samples.length > 0) {
       // Rapidly dissolve interrupted trail cleanly without ghost ribbons hanging mid-air
@@ -209,13 +216,13 @@ export function createWhirlBlade(
       colors[ci] = tmpColor.r;
       colors[ci + 1] = tmpColor.g;
       colors[ci + 2] = tmpColor.b;
-      colors[ci + 3] = tailTaper * 0.52;
+      colors[ci + 3] = tailTaper * (0.52 + 0.4 * lit);
 
-      tmpColor.copy(TIP_COLOR).lerp(BASE_COLOR, (1 - life) * 0.55);
+      tmpColor.copy(TIP_COLOR).lerp(BASE_COLOR, (1 - life) * 0.55 * (1 - lit)).lerp(FLARE_COLOR, lit * 0.8);
       colors[ci + 4] = tmpColor.r;
       colors[ci + 5] = tmpColor.g;
       colors[ci + 6] = tmpColor.b;
-      colors[ci + 7] = tailTaper;
+      colors[ci + 7] = tailTaper + (1 - tailTaper) * 0.7 * lit;
     }
 
     posAttr.needsUpdate = true;
@@ -232,6 +239,7 @@ export function createWhirlBlade(
   return {
     mesh,
     set,
+    flare() { lit = 1; },
     reset,
     dispose,
     get segmentCount() {

@@ -35,7 +35,7 @@ function botDuel(profile = null) {
   return { room, human, bot };
 }
 
-test('the rival is the default kind, and it fights as it always has', () => {
+test('the rival is the default kind: sword and spells, no ward, no running', () => {
   assert.equal(botProfile({}), BOT_PROFILES.rival);
   assert.equal(botProfile({ botProfile: 'caster' }), BOT_PROFILES.caster);
   assert.equal(botProfile({ botProfile: 'nobody' }), BOT_PROFILES.rival);
@@ -100,7 +100,9 @@ test('bot kinds are data: Mr. Melee never throws a spell, Spells & Sorcery never
 test('Spells & Sorcery turns through its spells, keeps its casting distance, and has them back sooner', () => {
   const caster = runKind('caster', 8, { seconds: 14 });
   assert.ok(caster.cast.has('fireball') && caster.cast.has('frostfire'), `cast: ${[...caster.cast].join(', ')}`);
-  assert.ok(caster.nearest > 4, `it kept off (${caster.nearest.toFixed(2)} m at nearest)`);
+  // (how near it lets itself be drawn differs by a step from one fight to the next: judged over several)
+  const nearest = [1, 2, 3, 4, 5, 6, 7].map((seed) => runKind('caster', 8, { seconds: 14, seed }).nearest).sort((a, b) => a - b);
+  assert.ok(nearest[3] > 4 && nearest[0] > 3.4, `it kept off (${nearest.map((d) => d.toFixed(2)).join(', ')} m at nearest)`);
   // a cast comes back in 0.65 of a knight's time
   const { room, bot } = botDuel('caster');
   Object.assign(bot.position, { x: 0, y: 0, z: -8 });

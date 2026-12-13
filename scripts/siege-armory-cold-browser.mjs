@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import {BI_BYE_LLISTA_CONFIG} from '../shared/sim/biByeLlista.mjs';
 import {SIEGE_SKILL_OPTIONS} from '../shared/src/siegeLoadout.mjs';
-import {siegeArmoryView} from '../client/menu/siegeArmoryView.mjs';
+import {siegeArmoryView,isExperimentalSiegeMachine} from '../client/menu/siegeArmoryView.mjs';
 import {spawn} from 'node:child_process';
 import {mkdtemp,mkdir,writeFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';import {join} from 'node:path';
@@ -59,7 +59,9 @@ try{
  await evaluate("document.querySelector('#armory-siege-tab').click()");
  const before=await evaluate("(() => ({selected:document.querySelector('#armory-siege-tab').getAttribute('aria-pressed'),section:!document.querySelector('#armory-siege').classList.contains('hidden'),names:[...document.querySelectorAll('#armory-siege .siege-machine-nav button')].map(e=>e.textContent)}))()");
  assert.equal(before.selected,'true');assert.equal(before.section,true);
- assert.deepEqual(before.names,['SO-FIST-ICATION','BI-BYE-LLISTA','FIGHT-AND-FLIGHT']);
+ // (every regular machine the Armory describes has a tab, and no prototype does; Medescision joined in 3cb38018)
+ const regularMachines=siegeArmoryView({}).filter(m=>!isExperimentalSiegeMachine(m.id)).map(m=>m.name);
+ assert.deepEqual([...before.names].sort(),regularMachines.sort(),'the siege tabs are the regular machines');
  // Real browser click regression: the former undefined text and silent
  // settings validation fallback made HELLping impossible to equip.
  const helBefore=await evaluate("(() => {const c=document.querySelector('[data-siege-skill=hellpingHand]');return {name:c?.querySelector('.spell-name')?.textContent,description:c?.querySelector('small')?.textContent,checked:c?.getAttribute('aria-checked')};})()");

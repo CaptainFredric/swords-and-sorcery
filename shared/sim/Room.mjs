@@ -28,6 +28,7 @@ import { createHighGroundsState, availableHighGroundsSpawns, finishHighGroundsOn
 import { createBiByeLlista, dismountBiByeLlista } from './biByeLlista.mjs';
 import { removeDragOonOccupant } from './dragOonCrew.mjs';
 import { getMachineKind } from './fleetGeometry.mjs';
+import { retireMedescision, leaveMedescisions } from './medescision.mjs';
 import { createEdgeOfVictoryState, edgeSpawnOrder, eliminateEdgePlayer, updateEdgeSurvivors } from './edgeOfVictory.mjs';
 
 const COUNTDOWN_SEC = 3;
@@ -218,7 +219,7 @@ export class Room {
   }
 
   getMachine(id) {
-    return this.machines.get(id) ?? null;
+    return this.machines.get(id) ?? this.medescisions?.get(id) ?? null;
   }
 
   getMachines() {
@@ -229,6 +230,8 @@ export class Room {
     for (const m of this.machines.values()) {
       if (m.operatorId === playerId || m.passengers?.includes(playerId)) return m;
     }
+    // a match's Medescision (experimental) counts as its operator's machine; the Practice lab's does not
+    for (const m of this.medescisions?.values() ?? []) if (m.operatorId === playerId) return m;
     return null;
   }
 
@@ -260,6 +263,7 @@ export class Room {
     if (this._legacyDragOon && (this._legacyDragOon.operatorId === player.id || this._legacyDragOon.passengers?.includes(player.id))) {
       removeDragOonOccupant(this, this._legacyDragOon, player, { at: nowSec, reason: isDisconnect ? 'disconnect' : 'dismount' });
     }
+    if (player.operatingMedescisionId || player.medescisionPatientOf) leaveMedescisions(this, player, nowSec);
     player.operatingRamId = null;
     player.operatingBallistaId = null;
     player.operatingFightFlightId = null;
@@ -278,6 +282,8 @@ export class Room {
       p.dragOonFrostInterference = null;
     }
     this.machines.clear();
+    for (const m of this.medescisions?.values() ?? []) retireMedescision(this, m, nowSec);
+    this.medescisions?.clear();
     this._legacySoFistication = null;
     this._legacyBiByeLlista = null;
     this._legacyFightFlight = null;
@@ -300,6 +306,7 @@ export class Room {
   constructor(code, { isPrivate = true, mode = GAME_MODES.FFA, worldId = WORLD_IDS.SHATTERED_KEEP, teamSize = null, ...settings } = {}) {
     this.code = code;
     this.machines = new Map();
+    this.medescisions = new Map(); // a match's Medescisions (experimental), by id; the Practice lab keeps its own
     this.roundGeneration = 0;
     this._legacySoFistication = null;
     this._legacyBiByeLlista = null;

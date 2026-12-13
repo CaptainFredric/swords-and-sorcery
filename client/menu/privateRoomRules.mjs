@@ -37,7 +37,7 @@ export function privateRoomPreview(mode,form={}){
    ['ATTACKERS','DEFENDERS'].includes(form.team)?form.team:null;
  const siegeClashSuffix=(chosen==='SIEGE_BLADES'&&settings.teamSize===1&&settings.siegeBladesSettings?.format==='ENDLESS'&&typeof settings.siegeBladesSettings?.clashStarts==='boolean')
    ?(settings.siegeBladesSettings.clashStarts?' · CLASH ON':' · CLASH OFF'):'';
- const siegeExpSuffix=(chosen==='SIEGE_BLADES'&&settings.siegeBladesSettings?.experimentalDragOon)?' · DRAG-OON EXP':'';
+ const siegeExpSuffix=(chosen==='SIEGE_BLADES'&&settings.siegeBladesSettings?.experimentalDragOon)?' · PROTOTYPES':'';
  const summary=chosen==='EDGE_OF_VICTORY' ? 'EDGE OF VICTORY · FOUR KNIGHTS · LAST STANDING'
     : chosen==='FFA'
    ?`FREE-FOR-ALL · FIRST TO ${settings.scoreToWin} · ${minutes} MIN`

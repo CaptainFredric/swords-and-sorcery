@@ -1,5 +1,6 @@
 // What the lobby banner shows for a room: the state line, who is in it, the Ready button, the invite or bot-duel
 // action and host-selected rules. Pure (lobby message in, view data out) so every rule can be tested.
+import { rivalTitle } from '../progression/soloRecord.mjs';
 
 export const WORLD_NAMES = Object.freeze({
   castleward: 'Castleward',
@@ -72,29 +73,36 @@ export function lobbyStateText(message, serverNow = 0) {
   return 'WAITING FOR EVERYONE TO BE READY';
 }
 
-function playerStatus(message, player) {
+/** Who stands where a room's code would be, in a match with no room to speak of. */
+function soloTitle(message) {
+  if (message.mode === 'BOT_DUEL') return `YOU AGAINST ${rivalTitle(message.botSkill).toUpperCase()}`;
+  return 'YOU AND THE BOTS';
+}
+
+function playerStatus(message, player, solo = false) {
   if (['BREAKTHROUGH', 'HIGH_GROUNDS', 'RESTLESS_DAY', 'SIEGE_BLADES'].includes(message.mode)) {
     // High Grounds and Siege Blades use Azure vs Crimson
     const side = (message.mode === 'HIGH_GROUNDS' || message.mode === 'SIEGE_BLADES')
       ? player.team === 'DEFENDERS' ? 'CRIMSON' : 'AZURE'
       : player.team === 'DEFENDERS' ? 'DEFENDERS' : 'ATTACKERS';
-    if (player.actorKind === 'bot') return `${side} · BOT · OPEN SEAT`;
+    if (player.actorKind === 'bot') return solo ? `${side} · BOT` : `${side} · BOT · OPEN SEAT`;
     if (!player.connected) return `${side} · RECONNECTING`;
     return player.lobbyReady ? `${side} · READY` : side;
   }
   if (player.actorKind === 'bot') return 'BOT';
   if (player.actorKind === 'dummy') return 'TRAINING DUMMY';
   if (!player.connected) return 'RECONNECTING';
-  if (message.mode === 'BOT_DUEL') return player.arenaReady ? 'READY' : 'FOCUS ARENA';
+  if (message.mode === 'BOT_DUEL') return player.arenaReady ? 'READY' : '';
   if (message.mode === 'FFA' || message.mode === 'EDGE_OF_VICTORY') return player.lobbyReady ? 'READY' : 'NOT READY';
   return 'IN THE ROOM';
 }
 
 /**
  * @param {object} message   a lobby (or snapshot) message
- * @param {{localId?:string, serverNow?:number, myVotes?:object}} context
+ * @param {{localId?:string, serverNow?:number, myVotes?:object, solo?:boolean}} context (solo: played in this browser,
+ *   against bots alone: there is no room to name, share or wait in)
  */
-export function lobbyView(message, { localId = null, serverNow = 0, myVotes = {} } = {}) {
+export function lobbyView(message, { localId = null, serverNow = 0, myVotes = {}, solo = false } = {}) {
   const ffa = message.mode === 'FFA';
   const edge = message.mode === 'EDGE_OF_VICTORY';
   const botDuel = message.mode === 'BOT_DUEL';
@@ -105,7 +113,7 @@ export function lobbyView(message, { localId = null, serverNow = 0, myVotes = {}
     name: player.name,
     ...(breakthrough ? { team: player.team ?? null } : {}),
     rune: player.actorKind === 'bot' || player.actorKind === 'dummy' ? '◇' : '◆',
-    status: playerStatus(message, player),
+    status: playerStatus(message, player, solo),
     ready: Boolean(player.lobbyReady || (botDuel && player.arenaReady) || (breakthrough && player.actorKind === 'bot')),
     you: player.id === localId,
   }));
@@ -120,7 +128,7 @@ export function lobbyView(message, { localId = null, serverNow = 0, myVotes = {}
   };
 
   let action = { visible: false, label: '', primary: false, disabled: false };
-  if ((ffa || edge || breakthrough) && message.isPrivate !== false) action = { visible: true, label: 'COPY INVITE LINK', primary: false, disabled: false };
+  if ((ffa || edge || breakthrough) && message.isPrivate !== false && !solo) action = { visible: true, label: 'COPY INVITE LINK', primary: false, disabled: false };
   if (botDuel) {
     const counting = message.roomState === 'COUNTDOWN';
     action = { visible: true, label: counting ? 'ARENA FOCUSED' : 'START BOT DUEL', primary: true, disabled: counting };
@@ -141,10 +149,10 @@ export function lobbyView(message, { localId = null, serverNow = 0, myVotes = {}
     footer = message.mode === 'RESTLESS_DAY'
       ? `Your side: ${mySide}. Five attackers carry ladders to destroy the Renowner before sunset; defenders protect it until sundown.`
       : message.mode === 'HIGH_GROUNDS'
-      ? `Your side: ${mySide}. Both sides capture territory; open seats can be filled by joining Spellblades.`
+      ? `Your side: ${mySide}. Both sides capture territory${solo ? '.' : '; open seats can be filled by joining Spellblades.'}`
       : message.mode === 'SIEGE_BLADES'
       ? `Your side: ${mySide}. Machine combat in SO-FIST-ICATION, Bi-Bye-llista, and Fight-and-Flight.`
-      : `Your side: ${mySide}. Empty ${message.teamSize ?? 3}v${message.teamSize ?? 3} slots are filled by bots; friends joining by code replace bots.`;
+      : `Your side: ${mySide}. ${solo ? 'Bots fill every other place.' : `Empty ${message.teamSize ?? 3}v${message.teamSize ?? 3} slots are filled by bots; friends joining by code replace bots.`}`;
   }
   if (message.mode === 'DUEL') footer = 'A matchmade duel. First to five.';
 
@@ -157,6 +165,7 @@ export function lobbyView(message, { localId = null, serverNow = 0, myVotes = {}
     action,
     votes: [],
     footer,
+    title: solo ? soloTitle(message) : null,
   };
 }
 

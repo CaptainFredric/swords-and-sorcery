@@ -5,6 +5,7 @@ import {restlessDayHudView} from './restlessDayHudView.mjs';
 import {soFistHudView} from './soFistHudView.mjs';
 import {dragOonHudView} from './dragOonHudView.mjs';
 import {mountedSiegeSkillTile} from './mountedSiegeSkillTile.mjs';
+import {medescisionControlTiles} from './medescisionControlTiles.mjs';
 import {hellpingContextPrompt} from './hellpingContextPrompt.mjs';
 import {biByeSweepCooldownView} from './biByeControlView.mjs';
 import {BI_BYE_COMPONENTS} from '../../shared/sim/biByeComponents.mjs';
@@ -223,6 +224,16 @@ export class HUD {
     this.flightSkillTile.className='ability siege-skill-ability ready';
     this.flightSkillTile.hidden=true;
     this.flightSkillTile.innerHTML='<span class="ability-icon"></span><b>U</b><em>FIRE AWAY</em><strong>READY</strong>';
+    // Medescision's harpoon, let go and Leap, on the same tiles, before its Skill (desktop; touch has its buttons)
+    this.medescisionTiles=['fire','release','leap'].map((slot)=>{
+      const tile=document.createElement('div');
+      tile.className='ability siege-skill-ability med-control-ability ready';
+      tile.dataset.medControl=slot;
+      tile.hidden=true;
+      tile.innerHTML='<span class="ability-icon"></span><b></b><em></em><strong></strong>';
+      this.spell.parentElement?.append(tile);
+      return tile;
+    });
     this.spell.parentElement?.append(this.flightSkillTile);
     this.ballistaSweepTile=document.createElement('div');
     this.ballistaSweepTile.className='ability siege-skill-ability siege-sweep-ability ready';
@@ -347,7 +358,8 @@ export class HUD {
     this.statusStack = document.createElement('div');
     this.statusStack.className = 'hud-status-stack';
     this.statusStack.append(this.matchInfo, this.duelScore, this.breakthroughHud, this.siegeBladesHud, this.preparedPanel);
-    this.siegeMachinePicker = new SiegeMachinePicker(this.root, machine => this.onSiegeMachineChosen?.(machine));
+    this.siegeMachinePicker = new SiegeMachinePicker(this.root, machine => this.onSiegeMachineChosen?.(machine), {
+      selections: () => this.siegeSkillSelections?.() ?? {}, onSkill: (slot, skill) => this.onSiegeSkillPicked?.(slot, skill) });
     this.ballistaPanel = document.createElement('div');
     this.ballistaPanel.className = 'ballista-hud';
     this.ballistaPanel.hidden = true;
@@ -466,6 +478,9 @@ export class HUD {
         '<div class="machine-health-main"><div class="machine-health-head"><b data-machine-name></b><output data-machine-hp></output></div>'+
         '<div class="machine-health-track"><div class="machine-health-fill" data-machine-fill></div></div>'+
         '<div class="flight-rotor-mini"><span>ROTOR <output data-flight-rotor-hp>100/100</output></span><div class="flight-rotor-track"><i data-flight-rotor-fill></i></div></div>'+
+        '<div class="machine-reserves" data-machine-reserves>'+
+          [0,1].map(i=>'<div class="machine-reserve" data-reserve="'+i+'"><span><b data-reserve-name></b> <output data-reserve-value></output></span><div class="machine-reserve-track"><i data-reserve-fill></i></div></div>').join('')+
+        '</div>'+
         '</div>'+
         bibyeSchematic+
         flightBrace('right','R')+
@@ -619,9 +634,10 @@ export class HUD {
     }
     const siege = dragOonHudView(local,snapshot,serverNow,this.ballistaControls)??fightFlightHudView(local,snapshot,serverNow,this.ballistaControls)??soFistHudView(local,snapshot,serverNow,this.ballistaControls)??biByeHudView(local, snapshot, serverNow, this.ballistaControls);
     const inDragOon=Boolean(local?.alive&&(local.operatingDragOonId||local.aboardDragOonId));
-    this.root.classList.toggle('ballista-mounted', Boolean(local?.alive && (local.operatingBallistaId||local.operatingRamId||local.operatingFightFlightId||inDragOon)));
+    this.root.classList.toggle('ballista-mounted', Boolean(local?.alive && (local.operatingBallistaId||local.operatingRamId||local.operatingFightFlightId||inDragOon||local.operatingMedescisionId)));
     this.root.classList.toggle('flight-mounted', Boolean(local?.alive && local.operatingFightFlightId));
     this.root.classList.toggle('dragoon-mounted', inDragOon);
+    this.root.classList.toggle('medescision-mounted', Boolean(local?.alive && local.operatingMedescisionId));
     this.root.classList.toggle('dragoon-passenger', Boolean(local?.alive && local.aboardDragOonId));
     const gauge = machineGaugeView(local, snapshot, serverNow, this.ballistaControls);
     this.root.classList.toggle('ram-mounted', gauge?.kind === 'ram' || gauge?.kind === 'dragoon');
@@ -698,6 +714,17 @@ export class HUD {
           el.querySelector('[data-flight-rotor-fill]').style.width=rotor.percent.toFixed(2)+'%';
         }
       }
+      if (gauge.reserves) {
+        gauge.reserves.forEach((meter, i) => {
+          const row = el.querySelector('[data-reserve="' + i + '"]');
+          if (!row) return;
+          row.dataset.name = meter.label.toLowerCase();
+          row.querySelector('[data-reserve-name]').textContent = meter.label;
+          row.querySelector('[data-reserve-value]').textContent = machineGaugeNumber(meter.value) + '/' + machineGaugeNumber(meter.max);
+          row.querySelector('[data-reserve-fill]').style.width = meter.percent.toFixed(2) + '%';
+          row.setAttribute('aria-label', meter.label + ' ' + machineGaugeNumber(meter.value) + ' of ' + machineGaugeNumber(meter.max));
+        });
+      }
       if (gauge.kind === 'ram') {
         const pitch = Math.round(gauge.pitch);
         el.querySelector('[data-ram-pitch]').textContent = (pitch > 0 ? '+' : '') + pitch + '°';
@@ -721,6 +748,23 @@ export class HUD {
       }
     }
     const isFlight = Boolean(siege?.isFlight);
+    const medMine=local?.alive&&local.operatingMedescisionId&&!this.ballistaControls?.touch
+      ?(snapshot?.medescisions?.find((m)=>m.id===local.operatingMedescisionId)
+        ??(snapshot?.medescision?.id===local.operatingMedescisionId?snapshot.medescision:null)):null;
+    const medTiles=medescisionControlTiles(medMine,this.ballistaControls?.bindings);
+    this.medescisionTiles.forEach((tile,i)=>{
+      const view=medTiles?.[i];
+      tile.hidden=!view;
+      if(!view)return;
+      if(tile.dataset.icon!==view.icon){tile.dataset.icon=view.icon;tile.querySelector('.ability-icon').innerHTML=iconSvg(view.icon);}
+      tile.querySelector('b').textContent=view.key;
+      tile.querySelector('em').textContent=view.name;
+      this.#ability(tile,view.remaining,view.total);
+      tile.querySelector('strong').textContent=view.state;
+      tile.classList.toggle('active',view.active);
+      tile.classList.toggle('blocked',view.blocked);
+      tile.title=view.hint;
+    });
     const mountedSkill=mountedSiegeSkillTile(local,snapshot,serverNow);
     this.flightSkillTile.hidden=!mountedSkill || gauge?.kind === 'dragoon';
     if(mountedSkill){
@@ -731,10 +775,14 @@ export class HUD {
         tile.querySelector('.ability-icon').innerHTML=iconSvg(glyph);
       }
       tile.querySelector('em').textContent=mountedSkill.name;
-      const bound=this.ballistaControls?.bindings?.siegeSkill?.[0];
+      // (Medescision's Skill is on its Dash key, E, as well: that is the one shown)
+      const binds=this.ballistaControls?.bindings;
+      const bound=mountedSkill.kind==='medescision'?(binds?.dash?.[0]??'KeyE'):binds?.siegeSkill?.[0];
       tile.querySelector('b').textContent=bound?bound.replace(/^Key/,'').replace(/^Digit/,''):'U';
       this.#ability(tile,mountedSkill.active?0:mountedSkill.remaining,mountedSkill.total);
       tile.classList.toggle('active',mountedSkill.active);
+      tile.classList.toggle('blocked',Boolean(mountedSkill.blocked));
+      tile.classList.toggle('wide-name',mountedSkill.kind==='medescision');
       tile.querySelector('strong').textContent=mountedSkill.state==='COOLDOWN'
         ?mountedSkill.remaining.toFixed(1)+'s':mountedSkill.state;
       tile.title=mountedSkill.hint;

@@ -952,6 +952,14 @@ body.touch-layout-editor-open #practice-overlay {
 
 /* DRAG-OON explicit role-aware visibility & state feedback: override generic .touch-mounted reset cleanly. */
 .touch-mounted.touch-dragoon.touch-dragoon-operator :is(.touch-attack,.touch-guard,.touch-jump,.touch-crouch,.touch-siegeSkill):not([hidden]) { display:grid; }
+/* Medescision: its six (Harpoon, Let Go, Leap, Brake, the Skill, and Leave in Practice) are all live while mounted;
+   the generic mounted rule above hides Guard, Jump and Sprint for the other machines */
+.touch-mounted.touch-medescision :is(.touch-guard,.touch-jump,.touch-sprint):not([hidden]) { display:grid; }
+/* (its handbrake is a button, not the stick's sprint channel: full forward on the stick is full speed, not a slide) */
+.touch-controls.touch-mounted.touch-medescision:not(.inspection-flight) .touch-sprint:not([hidden]) { display:grid !important; }
+/* (not usable now, for a reason its label names: dimmed, still pressable; in use: lit) */
+.touch-medescision .touch-btn.med-blocked .touch-face { opacity:.5; }
+.touch-medescision .touch-btn.med-active { border-color:#e6c46a; box-shadow:0 0 14px rgba(230,196,106,.55), inset 0 1px rgba(255,255,255,.08); }
 .touch-mounted.touch-dragoon.touch-dragoon-operator .touch-ultimate:not([hidden]) { display:grid; }
 .touch-mounted.touch-dragoon.touch-dragoon-passenger :is(.touch-spell,.touch-ultimate,.touch-interact,.touch-siegeView):not([hidden]) { display:grid; }
 .touch-mounted.touch-dragoon.touch-dragoon-passenger :is(.touch-stick,.touch-motion-guide,.touch-attack,.touch-guard,.touch-jump,.touch-crouch,.touch-siegeSkill) { display:none !important; }

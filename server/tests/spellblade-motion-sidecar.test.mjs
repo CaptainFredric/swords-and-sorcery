@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { loadGlb, localPose, overlayMotion, composeMotion, worldMatrices, apply } from '../../scripts/lib/glbPose.mjs';
 import { skinnedHeights, skinnedMeshes, swordPoint } from '../../scripts/lib/glbSkin.mjs';
-import { SWORD_TECHNIQUE_CONTRACTS } from '../../shared/src/swordTechniqueContracts.mjs';
+import { SWORD_TECHNIQUE_CONTRACTS, WHIRL_CLIP_SECONDS } from '../../shared/src/swordTechniqueContracts.mjs';
 import { riposteBraceClipTime, swordTechniqueAnimationPlan } from '../../client/game/spellbladeAnimationPlan.mjs';
 import { STRIKE_CLIPS } from '../../client/game/swordChainPresentation.mjs';
 
@@ -65,8 +65,9 @@ test('every clip the technique animation plan asks for is in the sidecar, as lon
   near('Technique_RigidRiposte_Interception', riposte.braceUntil);
   near('Technique_RigidRiposte_Thrust', riposte.activeUntil - riposte.activeFrom);
   near('Technique_RigidRiposte_Recovery', riposte.recovery);
-  near('Technique_Whirl_Revolution', whirl.revolutionSeconds);
-  near('Technique_Whirl_GaleLift', whirl.revolutionSeconds);
+  // (a revolution is played through in the game's time, from its own: spellbladeAnimationPlan.mjs)
+  near('Technique_Whirl_Revolution', WHIRL_CLIP_SECONDS);
+  near('Technique_Whirl_GaleLift', WHIRL_CLIP_SECONDS);
   near('Technique_Whirl_Exit', whirl.recovery);
 });
 
@@ -78,15 +79,16 @@ test('the blade the server sweeps is the blade the clips draw (but for the lift 
   // samples are his, unlifted: that lift is the whole of the difference
   const off = (p, q, lift) => Math.hypot(p[0] - q.x, p[1] - lift - q.y, p[2] - q.z);
   const whirl = SWORD_TECHNIQUE_CONTRACTS.whirl_wind;
+  const pace = WHIRL_CLIP_SECONDS / whirl.revolutionSeconds;
   for (const s of whirl.track) {
-    const d = drawn('Technique_Whirl_Revolution', Math.min(s.time, whirl.revolutionSeconds));
+    const d = drawn('Technique_Whirl_Revolution', Math.min(s.time * pace, WHIRL_CLIP_SECONDS));
     assert.ok(off(d.tip, s.tip, meta.pelvisLiftM.whirl) < 0.03 && off(d.base, s.base, meta.pelvisLiftM.whirl) < 0.04, `Whirl at ${s.time}`);
   }
   // and that revolution is what the plan plays from the first instant, at the server's phase (not a wind-up first)
-  for (const age of [0, 0.05, 0.19, 0.21, 0.59]) {
+  for (const age of [0, 0.05, 0.19, 0.21, 0.44]) {
     const plan = swordTechniqueAnimationPlan({ id: 'whirl_wind', startedAt: 0, revolutions: 1 }, age, false, true);
     assert.equal(plan.clip, 'Technique_Whirl_Revolution');
-    assert.ok(Math.abs(plan.time - age) < 1e-9);
+    assert.ok(Math.abs(plan.time - age * pace) < 1e-9);
   }
   // a Riposte, as the animation plan plays it: the brace (the Enter and Interception clips at the server's pace), the
   // thrust and the way home. The fast first 0.07 s, as the sword comes up at some 25 m/s, is held less tightly.

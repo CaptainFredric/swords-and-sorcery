@@ -4,7 +4,7 @@ import {siegeArmoryView} from './siegeArmoryView.mjs';
 
 test('Each machine has compact preview and expandable Story of Siege without cutting the authored full Flight description',()=>{
  const machines=siegeArmoryView();
- assert.equal(machines.length,3);
+ assert.equal(machines.length,4);
  for(const machine of machines) {
    assert.ok(machine.preview.length>25);
    assert.ok(machine.preview.length<150);

@@ -228,18 +228,41 @@ export function mountedTouchLayout(onFoot,handedness='right',machine='generic'){
   return layout;
 }
 
+// Medescision: the mounted scheme of the SO-FIST and the Bi-Bye-llista, its buttons down at the right.
+// HARPOON (hold: wind in) in the corner, LET GO beside it, LEAP beyond that, BRAKE and SKILL above, LEAVE (Practice) in the top lane. Its
+// page starts from the player's own on-foot stick and handedness, then keeps its own edits.
+const MEDESCISION_ACTIONS=Object.freeze({
+  attack:{right:14,bottom:18,size:82},
+  guard:{right:106,bottom:22,size:64},
+  siegeSkill:{right:24,bottom:112,size:60},
+  // Leap (Jump): the hop, the fling on a hooked rope, or righting it when it is over; above Let Go, beside the brake
+  // (at the bottom beside Let Go it sat on the machine gauge's corner)
+  jump:{right:170,bottom:96,size:56},
+  // the handbrake (Sprint): small, above Let Go, under the thumb that steers the aim
+  sprint:{right:112,bottom:104,size:50},
+  interact:{right:60,top:6,size:40},
+});
+export function medescisionTouchLayout(onFoot,handedness='right'){
+  const layout=clonePlacements(onFoot);
+  const defaults=handedness==='left'?mirrorLayoutHorizontal(MEDESCISION_ACTIONS):MEDESCISION_ACTIONS;
+  for(const [action,placement] of Object.entries(defaults))layout[action]={...placement,custom:true};
+  return layout;
+}
+
 // Separate editable pages for stationary artillery and the mobile ram. Old
 // shared on-foot layouts are preserved when migrating an existing player.
 export const DEFAULT_BALLISTA_LAYOUT=Object.freeze(mountedTouchLayout(DEFAULT_ON_FOOT_LAYOUT,'right','biBye'));
 export const DEFAULT_RAM_LAYOUT=Object.freeze(mountedTouchLayout(DEFAULT_ON_FOOT_LAYOUT));
+export const DEFAULT_MEDESCISION_LAYOUT=Object.freeze(medescisionTouchLayout(DEFAULT_ON_FOOT_LAYOUT));
 export const TOUCH_LAYOUT_PAGES=Object.freeze([
  {id:'onFoot',label:'SPELLBLADE'}, {id:'flight',label:'FLIGHT'},
  {id:'ballista',label:'BALLISTA'}, {id:'ram',label:'RAM'},
- {id:'dragOon',label:'DRAG-OON'},
+ {id:'medescision',label:'MEDESCISION'}, {id:'dragOon',label:'DRAG-OON'},
 ]);
 export const layoutForMode=(layouts,mode)=>
  mode==='flight'?layouts.flight:mode==='ballista'?layouts.ballista:
- mode==='ram'?layouts.ram:mode==='dragOon'?layouts.dragOon:layouts.onFoot;
+ mode==='ram'?layouts.ram:mode==='dragOon'?layouts.dragOon:
+ mode==='medescision'?layouts.medescision:layouts.onFoot;
 
 export function clampPlacement(item, viewport = { width: 800, height: 450 }) {
   const clamped = { ...item, custom: true };
@@ -282,10 +305,11 @@ export function clampPlacement(item, viewport = { width: 800, height: 450 }) {
 // V2 stores only user-authored DIFFERENCES. Current presets, not the
 // browser's old full-layout snapshot, remain the source of truth.
 export const TOUCH_LAYOUT_SCHEMA_VERSION=2;
-const PAGES=['onFoot','flight','ballista','ram','dragOon'];
-const defaultsForPage=mode=>mode==='flight'?DEFAULT_FLIGHT_LAYOUT:
+const PAGES=['onFoot','flight','ballista','ram','medescision','dragOon'];
+export const defaultsForPage=mode=>mode==='flight'?DEFAULT_FLIGHT_LAYOUT:
   mode==='ballista'?DEFAULT_BALLISTA_LAYOUT:
   mode==='ram'?DEFAULT_RAM_LAYOUT:
+  mode==='medescision'?DEFAULT_MEDESCISION_LAYOUT:
   mode==='dragOon'?DEFAULT_DRAG_OON_LAYOUT:DEFAULT_ON_FOOT_LAYOUT;
 const safeSide=side=>side==='left'?'left':'right';
 const baseForPage=(mode,side='right')=>clonePlacements(
@@ -318,6 +342,15 @@ function mergePlacement(base,patch){
   if(has(patch,'bottom'))delete next.top;
   if(patch&&Object.keys(patch).length)next.custom=true;
   return next;
+}
+// A save from before Medescision had a page of its own: it goes on from the on-foot page, as the machine was played.
+function firstMedescisionPage(layouts){
+  const side=safeSide(layouts.handedness);
+  layouts.presets.medescision=side;
+  const page=baseForPage('medescision',side);
+  for(const action of ['stick','pause','scores','practiceTools'])
+    if(layouts.onFoot?.[action])page[action]={...layouts.onFoot[action]};
+  return {...layouts,medescision:page};
 }
 function hydratePage(mode,side,overrides={}){
   const base=baseForPage(mode,side),page=clonePlacements(base);
@@ -402,6 +435,7 @@ function migrateLegacyLayout(parsed){
       const onFoot=legacyPage('onFoot',originalOnFoot,legacySide('onFoot',originalOnFoot));
       saved=mountedTouchLayout(onFoot,parsed.handedness,mode==='ballista'?'biBye':'generic');
     }
+    if(mode==='medescision'&&!saved)continue;
     if(mode==='dragOon'&&!saved){
       const side=safeSide(parsed.handedness);
       presets.dragOon=side;
@@ -411,7 +445,7 @@ function migrateLegacyLayout(parsed){
     presets[mode]=legacySide(mode,saved);
     result[mode]=legacyPage(mode,saved,presets[mode]);
   }
-  return result;
+  return result.medescision?result:firstMedescisionPage(result);
 }
 // Browsers embedded in third-party frames may reject localStorage. Preserve
 // edits in this tab and report durable-save failure rather than silently
@@ -444,10 +478,11 @@ export function loadTouchLayout(storage=undefined){
     if(!parsed||typeof parsed!=='object')return defaultLayouts();
     if(parsed.schemaVersion===TOUCH_LAYOUT_SCHEMA_VERSION){
       const presets=Object.fromEntries(PAGES.map(mode=>[mode,safeSide(parsed.presets?.[mode])]));
-      return {...Object.fromEntries(PAGES.map(mode=>[
+      const layouts={...Object.fromEntries(PAGES.map(mode=>[
         mode,hydratePage(mode,presets[mode],parsed.overrides?.[mode])])),
         presets,opacity:Number.isFinite(parsed.opacity)?parsed.opacity:DEFAULT_OPACITY,
         handedness:safeSide(parsed.handedness)};
+      return parsed.overrides?.medescision?layouts:firstMedescisionPage(layouts);
     }
     return migrateLegacyLayout(parsed);
   }catch{return defaultLayouts();}

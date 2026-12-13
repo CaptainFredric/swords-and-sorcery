@@ -67,7 +67,7 @@ import { postureOf } from '../src/body.mjs';
 import { resolvePlayerWorld, segmentAabbHit, surfaceHeightAt } from '../src/collision.mjs';
 import { BLADE, aimFrame, aimQuality, bladeDirection, bladeTouches, evaluateBladeHeatmap, offAimDegrees, sweepBlade } from '../src/blade.mjs';
 import { stepLiveSwordTechnique, interruptSwordTechnique } from './swordTechniqueLive.mjs';
-import { techniqueInterception } from './swordTechnique.mjs';
+import { techniqueInterception, whirlWards } from './swordTechnique.mjs';
 import { SWORD_TECHNIQUE_CONTRACTS, galeWhirlLiftSpeed } from '../src/swordTechniqueContracts.mjs';
 import { MOVEMENT, SPRINT, launchBody, movePlayer, resolveSprint, shoveBody, tryStartDash } from '../src/movement.mjs';
 import { separatePlayers } from '../src/separation.mjs';
@@ -80,6 +80,9 @@ import { stepHighGrounds, availableHighGroundsSpawns } from './highGroundsMode.m
 import { stepBiByeLlista, stepBiByeProjectiles, dismountBiByeLlista, damageBiByeLlista, blastBiByeLlista } from './biByeLlista.mjs';
 import { WORLD_IDS, getWorld } from '../worlds/registry.mjs';
 import { bastionBreachForObjective } from '../worlds/bastionBreach.mjs';
+// Medescision (experimental, Practice lab only): its riders and its step; it exists only while room.medescision is set
+import { holdMedescisionRider, stepMedescision, medescisionShield, medescisionById, hasMedescision, damageMedescision } from './medescision.mjs';
+import { stepMedescisionLab } from './medescisionLab.mjs';
 
 const SWORD_ARC_COS = Math.cos((110 * Math.PI / 180) / 2);
 const RESPAWN_SEC = 3;
@@ -103,6 +106,17 @@ function normalize3(v) {
   return { x: v.x / m, y: v.y / m, z: v.z / m };
 }
 
+// the machine a blade has met a part of
+function bladedMachine(room, solid) {
+  const id = String(solid.id ?? '');
+  return (solid.machineId ? room.machines?.get(solid.machineId) : null)
+    || (id.startsWith('fight-flight-') ? room.fightFlight : null)
+    || (id.startsWith('sofist-') ? room.soFistication : null)
+    || (id.startsWith('dragoon-') ? room.dragOon : null)
+    || (id.startsWith('medescision-') ? medescisionById(room, solid.machineId) ?? room.medescision : null)
+    || room.biByeLlista;
+}
+
 // A technique contact enters the same guard, parry, Stagger, Steel, death and
 // Prowess systems as a normal sword. The originating technique cannot earn
 // its own next revolutions; legitimate victim and parry rewards remain intact.
@@ -111,26 +125,10 @@ function resolveTechniqueContact(room,attacker,action,contact,nowSec){
     const solid=contact.kind==='solid'?contact.solid:null;
     const damage=action.contract.damage.clean;
     if(solid){
-      const targetMachine = (solid.machineId ? room.machines?.get(solid.machineId) : null)
-        || (String(solid.id??'').startsWith('fight-flight-') ? room.fightFlight : null)
-        || (String(solid.id??'').startsWith('sofist-') ? room.soFistication : null)
-        || (String(solid.id??'').startsWith('bibye-') ? room.biByeLlista : null);
-      if(solid.componentId && targetMachine){
-        const kind = targetMachine.class ?? targetMachine.kind;
-        if (kind === 'fight-and-flight' || kind === 'flight') {
-          damageFightFlight(room, targetMachine, damage, attacker.id, 'sword', nowSec, {
-            componentId: solid.componentId, point: contact.point, material: solid.material,
-          });
-        } else if (kind === 'so-fist-ication' || kind === 'ram') {
-          damageSoFistication(room, targetMachine, damage, attacker.id, 'sword', nowSec, {
-            componentId: solid.componentId, point: contact.point, material: solid.material,
-          });
-        } else {
-          damageBiByeLlista(room, targetMachine, damage, attacker.id, 'sword', nowSec, {
-            componentId: solid.componentId, point: contact.point, material: solid.material,
-          });
-        }
-      }
+      const targetMachine=solid.componentId?bladedMachine(room,solid):null;
+      if(targetMachine)damageFleetMachine(room,targetMachine,damage,attacker.id,'sword',nowSec,{
+        componentId:solid.componentId,point:contact.point,material:solid.material,
+      });
       if(String(solid.id??'').startsWith('siege-ladder-'))
         damageRestlessLadder(room,solid.id.split('-').slice(2,4).join('-'),
           damage,attacker.id,nowSec);
@@ -138,7 +136,8 @@ function resolveTechniqueContact(room,attacker,action,contact,nowSec){
         {point:contact.point});
     }
     room.events.push({type:'swordTechniqueWorld',playerId:attacker.id,
-      id:action.id,kind:contact.kind,point:contact.point??null,at:nowSec});
+      id:action.id,kind:contact.kind,point:contact.point??null,
+      material:solid?.material??null,machine:Boolean(solid?.componentId),at:nowSec});
     return;
   }
   const defender=room.players.get(contact.id);
@@ -147,10 +146,12 @@ function resolveTechniqueContact(room,attacker,action,contact,nowSec){
   const contract=action.contract;
   const automatic=chivalryParries(defender,nowSec,{
     x:attacker.position.x-defender.position.x,z:attacker.position.z-defender.position.z});
-  if(automatic||(defender.guarding&&isInGuardCone(defender,attacker,nowSec))){
+  // (two Whirls, or a Whirl met by a Riposte: the defender's own turning blade may be in the way)
+  const warded=whirlWards(defender,attacker.position,nowSec);
+  if(automatic||warded||(defender.guarding&&isInGuardCone(defender,attacker,nowSec))){
     const guardResult=resolveSwordVsGuard({
-      guarding:true,guardAgeMs:automatic?0:(nowSec-defender.guardStartedAt)*1000,
-      stamina:defender.guardStamina,profile:guardProfile(defender.knightClass),pressure:1,
+      guarding:true,guardAgeMs:automatic?0:warded?Infinity:(nowSec-defender.guardStartedAt)*1000,
+      stamina:defender.guardStamina,profile:guardProfile(defender.knightClass),pressure:contract.weight??1,
     });
     defender.guardStamina=guardResult.staminaAfter;
     defender.lastGuardDrainAt=nowSec;
@@ -168,12 +169,12 @@ function resolveTechniqueContact(room,attacker,action,contact,nowSec){
       breakGuard(defender,GAME.guardBreakStaggerMs/1000,nowSec);
       // Technique guard breaks do not generate attacker Prowess.
       room.events.push({type:'guardBreak',attackerId:attacker.id,
-        defenderId:defender.id,technique:contract.id,point:contact.point,at:nowSec});
+        defenderId:defender.id,technique:contract.id,...(warded?{whirlBlade:true}:{}),point:contact.point,at:nowSec});
       staggerBy(room,defender,STAGGER.gain.guardBreak,nowSec,attacker.id);
     }else{
       room.events.push({type:'block',attackerId:attacker.id,
-        defenderId:defender.id,technique:contract.id,point:contact.point,at:nowSec});
-      staggerBy(room,defender,STAGGER.gain.sword*STAGGER.gain.blocked,nowSec,attacker.id);
+        defenderId:defender.id,technique:contract.id,...(warded?{whirlBlade:true}:{}),point:contact.point,at:nowSec});
+      staggerBy(room,defender,STAGGER.gain.sword*(contract.weight??1)*STAGGER.gain.blocked,nowSec,attacker.id);
     }
     return;
   }
@@ -187,7 +188,7 @@ function resolveTechniqueContact(room,attacker,action,contact,nowSec){
       nowSec >= (defender.oneHitFrozenUntil??-Infinity) && isInGuardCone(defender,attacker,nowSec),
     contactFacts:challengeContact(attacker,nowSec,{technique:contract.id}),
   })){
-    staggerBy(room,defender,STAGGER.gain.sword*(clean?1:.75),nowSec,attacker.id);
+    staggerBy(room,defender,STAGGER.gain.sword*(contract.weight??1)*(clean?1:.75),nowSec,attacker.id);
     room.events.push({type:'swordTechniqueHit',playerId:attacker.id,
       targetId:defender.id,id:contract.id,clean,damage,point:contact.point,at:nowSec});
   }
@@ -216,6 +217,10 @@ function resetAtSpawn(player, spawn, nowSec, room) {
   player.operatingDragOonId = null;
   player.aboardDragOonId = null;
   player.dragOonStation = null;
+  player.operatingMedescisionId = null;
+  player.medescisionPatientOf = null;
+  player.leftUnspeared = null;
+  player.medescisionInfusion = null;
   player.dragOonTransition = null;
   player.health = player.maxHealth;
   player.guardStamina = guardProfile(player.knightClass).capacity;
@@ -240,6 +245,7 @@ function resetAtSpawn(player, spawn, nowSec, room) {
   player.crouched = false;
   player.burn = null;
   player.chill = null;
+  player.tailwind = null;
   player.steel = null;
   player.dashRam = null;
   interruptSwordTechnique(player,nowSec);
@@ -782,7 +788,8 @@ function landGauntlet(room, player, nowSec, world) {
   }
   if (!target) return miss(blow.targetId ? 'reach' : 'air');
   if (target.spawnProtectionUntil > nowSec) return miss('protected');
-  if (target.guarding && isInGuardCone(target, player, at)) {
+  const warded = whirlWards(target, player.position, at);
+  if (warded || target.guarding && isInGuardCone(target, player, at)) {
     guardChallengeContact(room, target, player, nowSec);
     // a guard facing it pays a little; one spent by it is lowered, never broken (no stagger)
     target.guardStamina = Math.max(0, target.guardStamina - GAUNTLET.guardCost);
@@ -853,7 +860,7 @@ function landRam(room, player, target, met, nowSec, world) {
   const wayZ = dash.z * 0.6 + met.normal.z * 0.4;
   const length = Math.hypot(wayX, wayZ) || 1;
   const way = { x: wayX / length, z: wayZ / length };
-  const guarded = Boolean(target.guarding) && isInGuardCone(target, player, nowSec);
+  const guarded = Boolean(target.guarding) && isInGuardCone(target, player, nowSec) || whirlWards(target, player.position, nowSec);
   const effect = ramEffect(strength, { guarded });
   const plate = steelStrength(target.steel, nowSec);
   const armour = guarded ? { amount: 0, strength: plate } : steelBlunt(target.steel, effect.damage, nowSec);
@@ -1047,7 +1054,7 @@ function openStrike(room, player, strike, nowSec) {
 export const PILOT_GUARD = Object.freeze({ reach: 0.85, low: 0.45, high: 1.85, parts: Object.freeze(['braceL', 'braceR', 'main']) });
 
 function occupiedMachineId(player) {
-  return player?.operatingFightFlightId || player?.operatingBallistaId || player?.operatingRamId || player?.operatingDragOonId || player?.aboardDragOonId || null;
+  return player?.operatingFightFlightId || player?.operatingBallistaId || player?.operatingRamId || player?.operatingDragOonId || player?.aboardDragOonId || player?.operatingMedescisionId || player?.medescisionPatientOf || null;
 }
 
 function enclosedDragOon(room, player) {
@@ -1131,11 +1138,7 @@ function sweepStrike(room, player, nowSec, world) {
       if (met.solid.componentId) {
         const quality = aimQuality(Math.acos(Math.max(-1,Math.min(1,met.direction.x*frame.forward.x+met.direction.y*frame.forward.y+met.direction.z*frame.forward.z))) * 180/Math.PI);
         const damage=swordDamage({quality,level:live.ruptures?DAMAGE_LEVELS.elevated:DAMAGE_LEVELS.normal});
-        const targetMachine = (met.solid.machineId ? room.machines?.get(met.solid.machineId) : null)
-          || (met.solid.id?.startsWith('fight-flight-') ? room.fightFlight : null)
-          || (met.solid.id?.startsWith('sofist-') ? room.soFistication : null)
-          || (met.solid.id?.startsWith('dragoon-') ? room.dragOon : null)
-          || room.biByeLlista;
+        const targetMachine = bladedMachine(room, met.solid);
         if (targetMachine) {
           damageFleetMachine(room, targetMachine, damage, player.id, 'sword', nowSec, {
             componentId: met.solid.componentId, point: met.point, material: met.solid.material,
@@ -1227,7 +1230,8 @@ function landStrike(room, attacker, strikeIndex, target, atSec, nowSec, met = nu
   const targetTransform = transformFor(target, atSec);
   const { view, eye, frame: viewFrame } = bladeOrigin(attackerTransform);
   // An actual sword-vs-sword collision can be a Rigid interception or the
-  // moving guard of Whirl. It is NEVER a full-sphere or frontal immunity.
+  // moving guard of Whirl, whose blade also guards the stretch of its turn it
+  // is in (whirlWards). It is NEVER a full-sphere or frontal immunity.
   if(target.swordTechnique && met?.direction){
     const dir=met.direction;
     const incoming={base:{
@@ -1240,7 +1244,8 @@ function landStrike(room, attacker, strikeIndex, target, atSec, nowSec, met = nu
       eye:{x:targetTransform.position.x,y:targetTransform.position.y+1.55,
         z:targetTransform.position.z},
     };
-    const contact=techniqueInterception(target.swordTechnique,incoming,defensivePose,room.world,atSec);
+    const contact=techniqueInterception(target.swordTechnique,incoming,defensivePose,room.world,atSec)
+      ??(whirlWards(target,attackerTransform.position,atSec,defensivePose)?met.point:null);
     if(contact){
       const technique=target.swordTechnique;
       // A Sunder slam can be guarded by this real blade, not parried.
@@ -1275,10 +1280,10 @@ function landStrike(room, attacker, strikeIndex, target, atSec, nowSec, met = nu
            !attacker.attackChivalry&&!sundering(attacker,nowSec))
           gainProwess(room,attacker,PROWESS.guardBreak);
         room.events.push({type:'guardBreak',attackerId:attacker.id,
-          defenderId:target.id,technique:technique.id,point:contact,at:nowSec});
+          defenderId:target.id,technique:technique.id,...(parryEligible?{}:{whirlBlade:true}),point:contact,at:nowSec});
       }else{
         room.events.push({type:'block',attackerId:attacker.id,
-          defenderId:target.id,technique:technique.id,point:contact,at:nowSec});
+          defenderId:target.id,technique:technique.id,kind,strikeIndex,...(parryEligible?{}:{whirlBlade:true}),point:contact,at:nowSec});
       }
       return 'block';
     }
@@ -1615,10 +1620,25 @@ export function applyDamage(room, attackerId, victimId, amount, source, nowSec, 
   minDamage = null, skipSteel = false, ongoing = false, infusionCastKey = null,
   killVariant = null, guardWouldSave = false, infusionTiers = null,
   internalHazard = false, bypassImmunity = false,
+  // (Medescision's harpoon wounds the allies it rescues, deliberately; nothing else passes this)
+  allyHarm = false,
 } = {}) {
-  if (!internalHazard && attackerId && areAllies(room, attackerId, victimId)) return false;
+  if (!internalHazard && !allyHarm && attackerId && areAllies(room, attackerId, victimId)) return false;
   const victim = room.players.get(victimId);
   if (!victim || !victim.alive || (!bypassImmunity && victim.spawnProtectionUntil > nowSec)) return false;
+  // Medescision's operator, inside the area its Spearer of Bad News barrage is attacking: guarded there, parried at its point
+  const victimCarriage = victim.operatingMedescisionId && attackerId && !internalHazard ? medescisionById(room, victim.operatingMedescisionId) : null;
+  if (victimCarriage) {
+    const shield = medescisionShield(room, attackerId, nowSec, victimCarriage);
+    if (shield === 'parry') { const a = room.players.get(attackerId); if (a) { a.attackSweep = null; staggerBy(room, a, STAGGER.gain.parried, nowSec, victimId); } room.events.push({ type: 'medescision', kind: 'parried', machineId: victimCarriage.id, attackerId, at: nowSec }); return false; }
+    if (shield === 'block') amount *= 0.3;
+    // a machine's blow (a SO-FIST's fist, a bolt, a repeater) that reaches the operator meets the carriage's frame
+    // round the seat first: the hull takes most of it, the knight the jolt. (Blades and spells still reach them.)
+    if (amount > 0 && room.getMachineForPlayer?.(attackerId)) {
+      damageMedescision(room, victimCarriage, amount * 0.85, attackerId, source, nowSec, { componentId: 'body' });
+      amount *= 0.15; rawDamage *= 0.15;
+    }
+  }
   // Internal machine hazards must never award allied/self PvP kills to the pilot.
   const creditAttackerId = internalHazard && attackerId && (attackerId === victimId || areAllies(room, attackerId, victimId))
     ? null
@@ -3717,7 +3737,8 @@ function landVortex(room, attacker, target, met, nowSec) {
   const vortex = ULTIMATES.vortex;
   const contact = vortex.contact;
   const point = met.point;
-  const bladeGuard=vortexBladeGuards(target,attacker,nowSec);
+  const warded=whirlWards(target,attacker.position,nowSec);
+  const bladeGuard=warded||vortexBladeGuards(target,attacker,nowSec);
   if ((target.guarding && isInGuardCone(target, attacker, nowSec)) || bladeGuard) {
     guardChallengeContact(room, target, attacker, nowSec);
     const result = resolveSwordVsGuard({
@@ -3727,10 +3748,10 @@ function landVortex(room, attacker, target, met, nowSec) {
     target.lastGuardDrainAt = nowSec;
     if (result.kind === 'guardBreak') {
       breakGuard(target, GAME.guardBreakStaggerMs / 1000, nowSec);
-      room.events.push({ type: 'guardBreak', attackerId: attacker.id, defenderId: target.id, impact: 0, impacts: 1, vortex: true, ...(bladeGuard?{vortexBlade:true}:{}), point, at: nowSec });
+      room.events.push({ type: 'guardBreak', attackerId: attacker.id, defenderId: target.id, impact: 0, impacts: 1, vortex: true, ...(warded?{whirlBlade:true}:bladeGuard?{vortexBlade:true}:{}), point, at: nowSec });
       staggerBy(room, target, STAGGER.gain.guardBreak, nowSec, attacker.id);
     } else {
-      room.events.push({ type: 'block', attackerId: attacker.id, defenderId: target.id, quality: 1, impact: 0, impacts: 1, vortex: true, ...(bladeGuard?{vortexBlade:true}:{}), point, at: nowSec });
+      room.events.push({ type: 'block', attackerId: attacker.id, defenderId: target.id, quality: 1, impact: 0, impacts: 1, vortex: true, ...(warded?{whirlBlade:true}:bladeGuard?{vortexBlade:true}:{}), point, at: nowSec });
       staggerBy(room, target, contact.stagger * STAGGER.gain.blocked, nowSec, attacker.id);
     }
     return;
@@ -4114,6 +4135,8 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
       player.grounded=false;
     }
     const dashing = nowSec < (player.dashUntil ?? -Infinity);
+    // Medescision's operator is seated and its patient lies in the cradle: no foot movement for either
+    if ((player.operatingMedescisionId || player.medescisionPatientOf) && holdMedescisionRider(room, player, input, nowSec)) { recordTransform(player, nowSec); continue; }
     const opFlight = player.operatingFightFlightId ? (room.machines?.get(player.operatingFightFlightId) || room.fightFlight) : null;
     const aboardFlight = Boolean(opFlight && opFlight.operatorId === player.id);
     if (aboardFlight) {
@@ -4161,6 +4184,7 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
         player.dashDir = moved.dashDir;
         player.sprintBlend = moved.sprintBlend;
         player.impulse = moved.impulse;
+        if (moved.tailwind !== undefined) player.tailwind = moved.tailwind;
         player.crouched = moved.crouched;
         player.yaw = input.yaw ?? player.yaw;
         player.pitch = input.pitch ?? player.pitch;
@@ -4212,6 +4236,7 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
       player.dashDir = moved.dashDir;
       player.sprintBlend = moved.sprintBlend;
       player.impulse = moved.impulse;
+      if (moved.tailwind !== undefined) player.tailwind = moved.tailwind;
       player.crouched = moved.crouched;
       // (Blustered: the fighting facing turns only so fast toward the look; the look and the legs are not slowed)
       player.yaw = player.blustered ? blusteredFacing(player.yaw, input.yaw, player.blustered, dt, nowSec) : input.yaw ?? player.yaw;
@@ -4303,7 +4328,7 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
 
   stepRuptures(room, nowSec);
   // bodies do not share space: overlapping Spellblades are eased apart (never off a ledge or into a wall)
-  separatePlayers([...room.players.values()].filter((p) => !p.operatingBallistaId&&!p.operatingRamId&&!p.operatingFightFlightId&&!p.operatingDragOonId&&!p.aboardDragOonId), effectiveWorld);
+  separatePlayers([...room.players.values()].filter((p) => !p.operatingBallistaId&&!p.operatingRamId&&!p.operatingFightFlightId&&!p.operatingDragOonId&&!p.aboardDragOonId&&!p.operatingMedescisionId&&!p.medescisionPatientOf), effectiveWorld);
   const activeActorId = room.inspectionActorId ?? room.inspectionControlId ?? [...room.players.values()].find(p => p.actorKind === 'human')?.id ?? null;
   const isOthersFreeze = room.inspectionFreezeMode === 'others';
   const fleet = getFleetMachines(room);
@@ -4354,6 +4379,7 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
       }
     }
   }
+  if (hasMedescision(room) && !isOthersFreeze) { if (room.medescision) stepMedescisionLab(room, nowSec); stepMedescision(room, dt, nowSec, world, { applyDamage, killPlayer, staggerBy, breakGuard, interruptHitActions, damageFleetMachine, raycastFleet }); }
   // Run AFTER vehicle physics, BEFORE damage/projectiles/Steel. Removing a
   // machine beyond abyssY here avoids zombie Practice build/rebuild slots and
   // guarantees later systems never operate an out-of-world chassis.

@@ -1,3 +1,4 @@
+import { SWORD_TECHNIQUE_CONTRACTS, WHIRL_CLIP_SECONDS } from '../../shared/src/swordTechniqueContracts.mjs';
 import { castClipPhase, concurrentPresentation } from './spellbladePose.mjs';
 import { MOVEMENT, SPRINT } from '../../shared/src/movement.mjs';
 import { GAME, MELEE_CONTACT, SWORD_CHAIN, SWORD_STRIKE_TIMES } from '../../shared/src/combat.mjs';
@@ -5,7 +6,7 @@ import { ULTIMATES } from '../../shared/src/ultimates.mjs';
 import { disasterHolding, disasterWindupSec } from './oneHitCamera.mjs';
 import { ONE_HIT_AERIAL_DURATION } from '../../shared/src/oneHitInfusions.mjs';
 import { ONE_HIT_RULES } from '../../shared/src/oneHitOfWondersRules.mjs';
-import { chainPresentation } from './swordChainPresentation.mjs';
+import { chainPresentation, movingCutTurn } from './swordChainPresentation.mjs';
 import { RIPOSTE_BRACE_SEC, RIPOSTE_RECENT_GUARD_SEC, riposteBraceBlade } from './riposteBracePresentation.mjs';
 
 const SLASH_DURATIONS = Object.freeze([0.72, 0.72, 0.64]);
@@ -326,7 +327,7 @@ function disasterPlan(player, serverNow) {
 }
 
 // Animation clips share the action's authoritative clock. Enter is blended
-// into the EXISTING 0.22 s Rigid interception and first 0.6 s Whirl, never
+// into the EXISTING 0.22 s Rigid interception and the first turn of a Whirl, never
 // inserted as extra startup. The supplied GLBs must be shipped separately.
 const RIPOSTE_ENTER_CLIP_SEC=.1, RIPOSTE_GUARD_REJOIN_SEC=.133;
 // Where the authored brace (Enter, then Interception: seconds through the two) is, each moment of the server's
@@ -397,8 +398,10 @@ export function swordTechniqueAnimationPlan(action, serverNow, firstPerson=false
     // revolution is what is played, at the server's phase, and the knight is eased into it from wherever the
     // sword was. (The authored Enter clip winds up for 0.20 s and ends where a revolution begins: played first, it
     // put the blade a third of a turn behind the one that cuts, then threw it there in a frame.)
+    // (the revolution is authored at its own length and played through in the game's: one turn of the clip to one of
+    // the blade that cuts)
     return clip(action.galeLift?'Technique_Whirl_GaleLift':'Technique_Whirl_Revolution',
-      age,{loop:true});
+      age*WHIRL_CLIP_SECONDS/SWORD_TECHNIQUE_CONTRACTS.whirl_wind.revolutionSeconds,{loop:true});
   }
   return null;
 }
@@ -456,7 +459,7 @@ export function resolveSpellbladeAnimationPlan({ state, player = {}, serverNow =
     const moving = locomotionState(player);
     if (moving === 'idle') return attack;
     const locomotion = resolveSpellbladeAnimationPlan({ state: moving, player, serverNow, localTime });
-    return { ...locomotion, layers: { locomotion, posture: attack, sword: attack, sorcery: attack }, moving: true };
+    return { ...locomotion, layers: { locomotion, posture: attack, sword: attack, sorcery: attack }, moving: true, cutTurn: movingCutTurn(player, serverNow) };
   }
 
   // a Blazing Vortex: the sword held out level in both hands, where the forehand's blade crosses the aim (the whole

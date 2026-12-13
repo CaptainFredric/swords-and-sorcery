@@ -1,6 +1,6 @@
 import { isSpell } from '../../shared/src/spells.mjs';
 import { normalizePreparedSpells, DEFAULT_PREPARED_SPELLS } from '../../shared/src/preparedSpells.mjs';
-import { SIEGE_LOADOUT_DEFAULT, SIEGE_SKILL_OPTIONS, SIEGE_SKILL_NAMES } from '../../shared/src/siegeLoadout.mjs';
+import { SIEGE_LOADOUT_DEFAULT, SIEGE_SKILL_OPTIONS, SIEGE_SKILL_NAMES, MEDESCISION_INFUSION_DEFAULT, normalizeMedescisionInfusions } from '../../shared/src/siegeLoadout.mjs';
 const siegeChoices=machine=>SIEGE_SKILL_OPTIONS[machine].map(value=>({value,label:SIEGE_SKILL_NAMES[value]}));
 // Everything a player can set, declared in one place. The Settings screen, saving, loading and validation all follow
 // from these declarations, so a new feature only has to declare what it needs:
@@ -166,7 +166,7 @@ registry
       { value: 'hall', label: 'Castleward Hall' },
     ],
     default: 'adaptive',
-    hint: 'Choose a soundtrack theme or let the music adapt dynamically',
+    hint: 'Adaptive follows the fight; the others keep to one theme',
   });
 
 registry
@@ -242,6 +242,15 @@ registry
   .defineSetting({
     id: 'loadout.dragOonSkill', section: 'loadout', label: 'Drag-oon Skill', type: 'choice', default: SIEGE_LOADOUT_DEFAULT.dragOon,
     options: siegeChoices('dragOon')
+  })
+  .defineSetting({
+    id: 'loadout.medescisionSkill', section: 'loadout', label: 'Medescision Skill', type: 'choice', default: SIEGE_LOADOUT_DEFAULT.medescision,
+    options: siegeChoices('medescision')
+  })
+  .defineSetting({
+    // Infucision's infusions, in the order each press of Skill loads them
+    id: 'loadout.medescisionInfusions', section: 'loadout', label: 'Infucision infusions', type: 'array', default: [...MEDESCISION_INFUSION_DEFAULT],
+    validate: (ids) => normalizeMedescisionInfusions(ids),
   });
 
 registry
@@ -249,17 +258,17 @@ registry
   .defineAction({ id: 'back', label: 'Move back', group: 'Movement', keys: ['KeyS', 'ArrowDown'] })
   .defineAction({ id: 'left', label: 'Move left', group: 'Movement', keys: ['KeyA', 'ArrowLeft'] })
   .defineAction({ id: 'right', label: 'Move right', group: 'Movement', keys: ['KeyD', 'ArrowRight'] })
-  .defineAction({ id: 'jump', label: 'Jump', group: 'Movement', keys: ['Space'] })
-  .defineAction({ id: 'sprint', label: 'Sprint (hold)', group: 'Movement', keys: ['ShiftLeft', 'ShiftRight'] })
+  .defineAction({ id: 'jump', label: 'Jump (Medescision: Leap)', group: 'Movement', keys: ['Space'] })
+  .defineAction({ id: 'sprint', label: 'Sprint (hold; Medescision: Handbrake)', group: 'Movement', keys: ['ShiftLeft', 'ShiftRight'] })
   .defineAction({ id: 'crouch', label: 'Crouch (hold)', group: 'Movement', keys: ['KeyC'] })
-  .defineAction({ id: 'attack', label: 'Sword combo (hold)', group: 'Combat', keys: ['Mouse0', 'KeyF'] })
+  .defineAction({ id: 'attack', label: 'Sword combo (hold) (Fight-and-Flight: its key is Ultimate)', group: 'Combat', keys: ['Mouse0', 'KeyF'] })
   .defineAction({ id: 'guard', label: 'Guard (hold)', group: 'Combat', keys: ['Mouse2', 'KeyG'] })
-  .defineAction({ id: 'spell', label: 'Cast spell', group: 'Abilities', keys: ['KeyQ'] })
-  .defineAction({ id: 'dash', label: 'Dash', group: 'Abilities', keys: ['KeyE'] })
+  .defineAction({ id: 'spell', label: 'Cast spell (Fight-and-Flight: Guard)', group: 'Abilities', keys: ['KeyQ'] })
+  .defineAction({ id: 'dash', label: 'Dash (Medescision: Skill)', group: 'Abilities', keys: ['KeyE'] })
   .defineAction({ id: 'ultimate', label: 'Ultimate', group: 'Abilities', keys: ['KeyR'] })
   .defineAction({ id: 'interact', label: 'Operate / Interact', group: 'Combat', keys: ['KeyT'] })
   .defineAction({ id: 'deploy', label: 'Ballista: Deploy / Retract', group: 'Siege', keys: ['KeyX'] })
-  .defineAction({ id: 'siegeSkill', label: 'Siege machine Skill', group: 'Siege', keys: ['KeyU'] })
+  .defineAction({ id: 'siegeSkill', label: 'Siege machine Skill (every machine)', group: 'Siege', keys: ['KeyU', 'Mouse1'] })
   .defineAction({ id: 'siegeSweep', label: 'Ballista: A Sharp Turn (mounted)', group: 'Siege', keys: ['KeyE'] })
   .defineAction({ id: 'siegeWeapon', label: 'On foot: Technique / Ram: Finger Flick / Flight: Bolt', group: 'Siege', keys: ['KeyX'] })
   .defineAction({ id: 'ballistaFocus', label: 'Ballista: upper / main focus (deployed)', group: 'Siege', keys: ['KeyB'] })

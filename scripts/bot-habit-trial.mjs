@@ -1,0 +1,66 @@
+#!/usr/bin/env node
+// Each Spellblade bot tier (botSkill.mjs) against one human-style habit at a time:
+//  parry:  guards each blow just before it lands (the bot's own visible strike timing, 0.1 s ahead), then strikes back
+//  whiff:  steps back out of reach the moment a swing begins, steps in and strikes as it ends
+//  kite:   keeps 9-13 m away, Fireball whenever ready, backs off when the bot comes closer
+//  plain:  walks in, holds attack in reach, guards a swing it sees (0.25 s late), Fireball from 6-15 m when ready
+// Usage: node scripts/bot-habit-trial.mjs kite|parry|whiff|plain  (5 matches x 120 s per tier, Castleward; the first
+// match's damage and distances are printed). Pure simulation; the habit player stands in for a person.
+import { RoomManager } from '../shared/sim/RoomManager.mjs';
+import { stepBotControllers, nextContactAt } from '../shared/sim/BotController.mjs';
+import { stepRoom } from '../shared/sim/combat.mjs';
+import { applyRoomCommand } from '../shared/sim/wire.mjs';
+const which = process.argv[2] ?? 'kite';
+function lcg(seed) { let s = seed >>> 0; return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; }
+function fight(skill, seed, seconds = 120, world = 'castleward') {
+  const random = lcg(seed), manager = new RoomManager({ random });
+  const room = manager.createSoloRoom('BOT_DUEL', 0, world);
+  const me = room.addPlayer({ id: 'me', token: 't', name: 'Human' }, 0);
+  me.spell = me.startingSpell = 'fireball'; me.ultimate = me.startingUltimate = 'sunder';
+  const bot = room.addServerActor({ id: 'bot', name: skill, actorKind: 'bot', spell: 'fireball', ultimate: 'sunder' }, 0);
+  bot.botSkill = skill;
+  room.startMatch(0); room.peace = null;
+  let t = 0, a = false, g = false, s = { }; const st = {};
+  const dt = 1 / 30, set = (attack, guard) => {
+    if (attack !== a) { applyRoomCommand(room, me, { type: 'attack', down: attack }, t); a = attack; }
+    if (guard !== g) { applyRoomCommand(room, me, { type: 'guard', down: guard }, t); g = guard; } };
+  while (t < seconds && room.state === 'PLAYING') {
+    t += dt;
+    if (me.alive && bot.alive) {
+      const dx = bot.position.x - me.position.x, dz = bot.position.z - me.position.z, d = Math.hypot(dx, dz), yaw = Math.atan2(-dx, -dz);
+      let forward = d > 2.1 ? 1 : 0, attack = false, guard = false, sprint = false;
+      if (which === 'parry') {
+        const c = bot.attackActive ? nextContactAt(bot, t) : null;
+        if (c !== null && c - t < 0.1 && d < 3.4) { guard = true; s.until = t + 0.25; }
+        else if (t < (s.until ?? 0)) guard = true;
+        else attack = d < 2.6 && (bot.reelingUntil > t || !bot.attackActive);
+      } else if (which === 'whiff') {
+        if (bot.attackActive && d < 3.6) { forward = -1; s.back = true; }
+        else if (s.back) { s.back = false; s.strikeUntil = t + 0.9; }
+        if (t < (s.strikeUntil ?? 0)) { forward = 1; attack = d < 2.8; }
+      } else if (which === 'plain') {
+        if (bot.attackActive && d < 3.2) s.saw ??= t; else s.saw = null;
+        guard = s.saw != null && t - s.saw > 0.25 && !me.attackActive; attack = !guard && d < 2.6; sprint = d > 8;
+        if (d > 6 && d < 15 && t >= (me.spellReadyAt ?? 0)) applyRoomCommand(room, me, { type: 'castCurrentSpell', direction: { x: dx / d, y: 0.02, z: dz / d } }, t);
+      } else if (which === 'kite') {
+        forward = d < 9 ? -1 : d > 13 ? 1 : 0; sprint = d < 7;
+        if (t >= (me.spellReadyAt ?? 0) && d < 20) applyRoomCommand(room, me, { type: 'castCurrentSpell', direction: { x: dx / d, y: 0.02, z: dz / d } }, t);
+        if (bot.attackActive && d < 3.2) guard = true;
+      }
+      set(attack, guard);
+      me.input = { forward, right: which === 'kite' ? (Math.sin(t * 0.7) > 0 ? 0.6 : -0.6) : 0, yaw, pitch: 0, jump: false, attack, guard, sprint };
+      me.yaw = yaw;
+    } else { set(false, false); me.input = { forward: 0, right: 0, yaw: me.yaw, pitch: 0 }; }
+    stepBotControllers(room, t, room.world, { random });
+    stepRoom(room, dt, t, room.world);
+    for (const e of room.events.splice(0)) { if (e.type === 'damage') { const k = (e.attackerId === 'bot' ? 'botHits:' : e.attackerId === 'me' ? 'myHits:' : 'other:') + e.source; st[k] = (st[k] ?? 0) + Math.round(e.amount); } if (e.type === 'spellCast' || e.type === 'cast') { const k = 'cast:' + e.casterId; st[k] = (st[k] ?? 0) + 1; } }
+    if (me.alive && bot.alive) { st.n = (st.n ?? 0) + 1; st.dsum = (st.dsum ?? 0) + Math.hypot(bot.position.x - me.position.x, bot.position.z - me.position.z); st.sprint = (st.sprint ?? 0) + (bot.input?.sprint ? 1 : 0); st.melee = (st.melee ?? 0) + (Math.hypot(bot.position.x - me.position.x, bot.position.z - me.position.z) < 3 ? 1 : 0); st.myStam = (st.myStam ?? 0) + (me.stamina ?? 0); }
+  }
+  st.avgD = +(st.dsum / st.n).toFixed(1); st.sprintShare = +(st.sprint / st.n).toFixed(2); st.meleeShare = +(st.melee / st.n).toFixed(2); st.myStam = Math.round(st.myStam / st.n); delete st.dsum; delete st.sprint; delete st.melee; delete st.n; if (seed === 900) console.log(skill, JSON.stringify(st));
+  return { bot: bot.kills ?? 0, me: me.kills ?? 0, parries: me.parries ?? 0 };
+}
+for (const skill of ['squire', 'knight', 'champion', 'spellblade']) {
+  let b = 0, p = 0, pr = 0;
+  for (let i = 0; i < 5; i++) { const r = fight(skill, 900 + i * 41); b += r.bot; p += r.me; pr += r.parries; }
+  console.log(which.padEnd(6), skill.padEnd(11), 'bot', b, '- human', p, `(${Math.round(100 * b / Math.max(1, b + p))}% to the bot)`, which === 'parry' ? 'parries ' + pr : '');
+}

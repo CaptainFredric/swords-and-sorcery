@@ -1,3 +1,4 @@
+import { SIEGE_SKILL_NAMES } from '../../shared/src/siegeLoadout.mjs';
 import { galeProfile, galeModeId, sustainGaleRecoil } from '../../shared/src/galeModes.mjs';
 import { flyStep, inspectionSpawn, inspectionViews, levelCamera, focusOnSubject, createBookmark } from './inspectionCamera.mjs';
 import { InspectionCameraTools } from './InspectionCameraTools.mjs';
@@ -33,6 +34,7 @@ import {clearOptics,sightPlanePoint,sightLimits,sightWeaponRay,sightScreenPoint}
 import { biByeViewAction } from '../worlds/biByePresentation.mjs';
 import { biByeConstrainAim, biByeRootFrame } from '../../shared/sim/biByeComponents.mjs';
 import { BiByeSound } from './sound/BiByeSound.mjs';
+import { MedescisionSound } from './sound/MedescisionSound.mjs';
 import { getBiByeOperatorTransform } from '../../shared/sim/biByeLlista.mjs';
 import { combatActionPolicy, combatBlocksSprint } from '../../shared/src/combatActionPolicy.mjs';
 import { heldActions } from '../../shared/src/heldActions.mjs';
@@ -49,7 +51,7 @@ import { MOVEMENT, createMovementState, launchBody, movePlayer, resolveSprint, s
 import { separateLocal } from '../../shared/src/separation.mjs';
 import { shouldPredictSeparation, separationTickKey } from './separationCadence.mjs';
 import { segmentAabbHit, surfaceHeightAt } from '../../shared/src/collision.mjs';
-import { InputController } from './InputController.mjs';
+import { InputController, flightUltimateKeys } from './InputController.mjs';
 import { siegeSteelRepairPoint } from './siegeSteelRepairPoint.mjs';
 import {killFeedDeath,dragOonRiteCrewFeed,terminalAscensionFeed,vortexStreakFeed,graveTimeFeed,groupCheatingFeed,groupHeroFeed,allowsSharedHeroEpitaph} from './killFeedText.mjs';
 import {killFeedAppearance} from './killFeedColor.mjs';
@@ -209,7 +211,7 @@ export class GameRuntime {
       listener:()=>this.localState?.position??this.localAuth?.position??null,
       playerPosition:id=>this.#bodyPosition(id),
     });
-    this.siegeSound = new BiByeSound(sound);this.ramSound=new SoFistSound(sound);this.flightSound=new FlightSound(sound);this.dragOonSound=new DragOonSound(sound);
+    this.siegeSound = new BiByeSound(sound);this.ramSound=new SoFistSound(sound);this.flightSound=new FlightSound(sound);this.dragOonSound=new DragOonSound(sound);this.medescisionSound=new MedescisionSound(sound);
     this.flightDashPresentation=new FlightDashPresentation();
     this.voice = voice;
     // the score (for its stingers: my Spells & Chivalry taken up)
@@ -366,6 +368,7 @@ export class GameRuntime {
     this.oneHitEffects = new OneHitLiveEffects(this.scene,this.remotePlayers,this.weapon);
     this.oneHitEffects.elements.viewer = this.camera.position;
     this.onPointer = () => {};
+    this.onLayoutEditing = () => {};
     this.input = new InputController(this.renderer.domElement, socket);
     this.input.onInputsReleased = () => {
       if (!this.localAuth) return;
@@ -691,7 +694,10 @@ export class GameRuntime {
     // the meter full: a restrained note, once
     this.input.onPreparedSelector = (view) => this.hud.setPreparedSelector?.(view);
     this.hud.onUltimateReady = () => this.#play(ultimateReadyRecipe(), null, 0.9);
-    this.hud.onSiegeMachineChosen = machine => this.socket.send({ type: 'siegeBladesChoose', machine });
+    // (on a touch device the tap on a machine's card also enters the arena: its on-screen controls are there the moment
+    // the machine is boarded, not behind a second tap on CLICK TO ENTER THE ARENA. A mouse keeps its own click, which
+    // asks for pointer lock)
+    this.hud.onSiegeMachineChosen = machine => { this.socket.send({ type: 'siegeBladesChoose', machine }); if (this.touch) this.input.requestPointerLock(); };
     this.input.onDashLocal = (dir) => {
       if (this.trialControlsLocked) return;
       if ((this.localAuth?.operatingBallistaId||this.localAuth?.operatingRamId||this.localAuth?.operatingFightFlightId)) return;
@@ -752,6 +758,11 @@ export class GameRuntime {
     this.resizeObserver?.observe(container);
     // local inspection only: /?debug exposes the runtime to the console
     if (new URLSearchParams(location.search).has('debug')) globalThis.__ssRuntime = this;
+    // Medescision, the medical carriage: drawn by MedescisionView, loaded the first time a snapshot carries
+    // one (a match's, or Practice's); its lab panel loads only behind ?medescision (Practice only)
+    if (new URLSearchParams(location.search).has('medescision'))
+      import('./medescision/MedescisionLab.mjs').then(({ MedescisionLab }) => { this.medescisionLab = new MedescisionLab(this); })
+        .catch((error) => console.warn('Medescision lab unavailable', error));
     // Input delivery must not depend on Three.js completing a draw. A heavy
     // multiplayer scene may still accept keyboard/touch events and timers
     // while WebGL produces too few frames to drive the old send loop.
@@ -1392,6 +1403,7 @@ export class GameRuntime {
     if (this.touch) return;
     this.touch = new TouchControls(this.hud.root, this.input);
     this.touchLayoutEditor = new TouchLayoutEditor(this.touch);
+    this.touchLayoutEditor.onActive = (active) => this.onLayoutEditing(active);
     this.hud.setPreparedInputMode('touch');
     this.touch.setScale(this.touchScale);
     this.touch.setGauntletButton(this.touchGauntlet);
@@ -1424,7 +1436,7 @@ export class GameRuntime {
     // its full-screen preview and modal suppression over the next menu.
     if(wasPlaying&&!this.playing&&this.touchLayoutEditor?.active)
       this.touchLayoutEditor.close({resumeArena:false});
-    if (!this.playing) {this.localGale=null;this.localGaleWind=null;this.chase=0;this.chaseOut=0;this.chaseAim=null;this.#applyWeaponRelease({ attack: true, guard: true });this.siegeSound.stop();this.ramSound.stop();this.flightSound.stop();this.dragOonSound.stop();this.flightDashPresentation.reset();}
+    if (!this.playing) {this.localGale=null;this.localGaleWind=null;this.chase=0;this.chaseOut=0;this.chaseAim=null;this.#applyWeaponRelease({ attack: true, guard: true });this.siegeSound.stop();this.ramSound.stop();this.flightSound.stop();this.dragOonSound.stop();this.medescisionSound.stop();this.flightDashPresentation.reset();}
     if (!this.playing && !preservePointerLock) this.input.releaseFocus();
     this.syncInspection();
   }
@@ -1465,6 +1477,9 @@ export class GameRuntime {
       this.weapon.setGuard(false);
       this.weapon.cancelCast();
     }
+    // (the choice made, by a tap or by the clock: on a touch device the arena is entered again at once, so the machine's
+    // on-screen controls are there as it is boarded. A mouse needs its own click for pointer lock)
+    if (!picking && this.siegeSelectionOpen && this.touch && snapshot.roomState === 'PLAYING') this.input.requestPointerLock();
     this.siegeSelectionOpen = picking;
     this.latestSnapshot = snapshot;
     this.world?.setRestlessDayState?.(snapshot.modeState,snapshot);
@@ -1517,6 +1532,7 @@ export class GameRuntime {
       ? (snapshot.machines?.find(m => m?.id === (this.localAuth.operatingDragOonId || this.localAuth.aboardDragOonId)) || snapshot.dragOon)
       : null;
     this.input.mountedDragOon=Boolean(auth?.alive&&auth.operatingDragOonId);
+    this.input.mountedMedescision=Boolean(auth?.alive&&auth.operatingMedescisionId);
     this.input.aboardDragOon=Boolean(auth?.alive&&auth.aboardDragOonId);
     this.input.dragOonRiteActive=Boolean(dragState?.rite?.active);
     this.input.dragOonRiteEligible=Boolean(dragState?.riteStatus?.eligible);
@@ -1594,7 +1610,7 @@ export class GameRuntime {
       this.input.yaw = auth.yaw;
       this.input.pitch = auth.pitch;
     } else {
-      if (auth.operatingBallistaId||auth.operatingRamId||auth.operatingFightFlightId||auth.operatingDragOonId||auth.aboardDragOonId) {
+      if (auth.operatingBallistaId||auth.operatingRamId||auth.operatingFightFlightId||auth.operatingDragOonId||auth.aboardDragOonId||auth.operatingMedescisionId||auth.medescisionPatientOf) {
         this.predictionHistory=[];
         this.predictionError = 0;
         this.localState.position = { ...auth.position };
@@ -1636,6 +1652,9 @@ export class GameRuntime {
         }
       }
       this.localState.dashReadyAt = auth.dashReadyAt;
+      // Tailwind (a carriage's Gale): the host's word, except a boost I have already begun that it has not yet heard of
+      const tw = auth.tailwind ?? null, mineTw = this.localState.tailwind;
+      this.localState.tailwind = tw && mineTw?.at === tw.at && mineTw.active && !tw.active && (mineTw.uses ?? 0) < (tw.uses ?? 0) ? mineTw : tw;
       // (a ram I foresaw has stopped my dash already, whatever the host's word on it says before it has heard)
       const dashUntil = auth.dashUntil ?? this.localState.dashUntil;
       const rammedAt = this.localRam?.at;
@@ -1712,7 +1731,13 @@ export class GameRuntime {
         });
       }
       if(event.type?.startsWith('bibye')&&event.ballistaId&&event.ballistaId!==this.latestSnapshot?.bibyeBallista?.id)continue;
-      this.siegeSound.event(event,this.latestSnapshot?.bibyeBallista,this.socket.serverNow());this.ramSound.event(event,this.latestSnapshot?.soFistication,this.socket.serverNow());this.flightSound.event(event,this.latestSnapshot?.fightFlight,this.socket.serverNow());
+      this.#medescisionFeel(event);
+      // a siege machine's Skill swapped from the seat: said plainly, and kept as the loadout's choice
+      if (event.type === 'siegeSkillChosen' && event.playerId === this.playerId) {
+        this.hud.flashText(`SKILL · ${(SIEGE_SKILL_NAMES[event.skill] ?? event.skill).toUpperCase()}`, '', 900);
+        this.onSiegeSkillChosen?.(event);
+      }
+      this.siegeSound.event(event,this.latestSnapshot?.bibyeBallista,this.socket.serverNow());this.ramSound.event(event,this.latestSnapshot?.soFistication,this.socket.serverNow());this.flightSound.event(event,this.latestSnapshot?.fightFlight,this.socket.serverNow());this.medescisionSound.event(event,this.#medescisionStates(),this.socket.serverNow());
       if(event.type?.startsWith('dragOon')){
         const dState = this.#siegeMachine(event.machineId);
         const componentPoint = !event.point && event.componentId && event.componentId !== 'hull'
@@ -1898,7 +1923,7 @@ export class GameRuntime {
       if(event.type==='fightFlightDismounted'&&!event.forced&&this.latestSnapshot?.fightFlight?.id===event.machineId
         &&!this.latestSnapshot.fightFlight.grounded){this.flightRenderer.noteEjection(event.at);}
       if(event.type==='fightFlightTerminalPrep'&&event.operatorId===this.playerId){
-        if(event.action==='started')this.hud.flashText('HOLD DASH + ULTIMATE · VALKYRIE','',1100);
+        if(event.action==='started')this.hud.flashText(this.touch?'HOLD DASH + ULTIMATE · VALKYRIE':`HOLD ${(this.input.bindings?.dash?.[0]??'KeyE').replace(/^Key/,'')} + ${(flightUltimateKeys(this.input.bindings)[0]??'KeyF').replace(/^Key/,'')} · VALKYRIE`,'',1100);
         else if(event.action==='cancelled')this.hud.flashText('VALKYRIE DIVE CANCELLED','',700);
       }
       if(event.type==='fightFlightTerminalCommitted'){
@@ -2281,6 +2306,7 @@ export class GameRuntime {
       }
       if (event.type === 'swordHit') this.#swordHit(event);
       if (event.type === 'swordTechniqueHit') this.#techniqueHit(event);
+      if (event.type === 'swordTechniqueWorld' && event.id === 'whirl_wind') this.#whirlWorld(event);
       if (event.type === 'parry' || event.type === 'block' || event.type === 'guardBreak') this.#guardContact(event);
       // a guard just claimed to stop the threat, broken: the claim disproved (voiceScenes.mjs)
       if (event.type === 'guardBreak') this.scenes.guardBroken(event);
@@ -2295,9 +2321,10 @@ export class GameRuntime {
         if (event.attackerId === me) this.hud.hit('block');
         // Vortex's moving blade is the defense. Do not pose a phantom
         // stationary hand Guard over the authored spinning animation.
-        if (event.defenderId === me && !event.vortexBlade) this.weapon.block(false);
+        if (event.defenderId === me && event.whirlBlade) this.weapon.whirlBlade?.flare();
+        else if (event.defenderId === me && !event.vortexBlade) this.weapon.block(false);
         // (a Vortex's blade is not thrown back by a guard: it is already coming round again)
-        if (event.attackerId === me && !event.vortex) this.weapon.rebound();
+        if (event.attackerId === me && !event.vortex) this.weapon.rebound(event.kind ?? event.strikeIndex ?? 0);
       }
       if (event.type === 'guardBreak') {
         if (event.defenderId === me) {
@@ -2349,7 +2376,7 @@ export class GameRuntime {
           if (event.amount > 0 && event.victimId !== me && this.view.damageNumbers) {
             const showNumber = () => {
               const victim = this.#bodyPosition(event.victimId);
-              if (victim) this.effects.damageNumber({ x: victim.x, y: victim.y + 1.85, z: victim.z }, event.amount, { heavy: event.amount >= 40 });
+              if (victim) this.effects.damageNumber({ x: victim.x, y: victim.y + 1.85, z: victim.z }, event.amount, { heavy: event.amount >= 40, foe: event.victimId, ongoing: event.source === 'burn' || Boolean(event.ongoing) });
             };
             if (event.source === 'sword') this.remotePlayers.showRiposteBraceCue(event.victimId, event.at, showNumber);
             else showNumber();
@@ -2597,6 +2624,7 @@ export class GameRuntime {
     return null;
   }
 
+  #medescisionStates() { const s = this.latestSnapshot; return [s?.medescision, ...(s?.medescisions ?? [])].filter(Boolean); }
   #dragOonAudioOptions(event = false) {
     const auth = this.localAuth;
     return {
@@ -3773,6 +3801,19 @@ export class GameRuntime {
     }
   }
 
+  // a Whirl's blade going through something: a machine cut (sparks, a ring of plate and a light catch in the arms), or
+  // a wall it only rings off. Nothing is stopped, so nothing of a stopped swing is played.
+  #whirlWorld(event) {
+    if (!event.point) return;
+    const mine = event.playerId === this.playerId;
+    const surface = strikeSurface(event.material);
+    if (surface === 'wood') this.effects.splinters(event.point, event.machine ? 9 : 5);
+    else if (surface === 'stone') this.effects.sparks(event.point, event.machine ? 0xffd48a : 0xe9dcc0, event.machine ? 14 : 6);
+    const recipe = surface === 'wood' ? woodThunkRecipe() : surface === 'soft' ? softStrikeRecipe() : wallClangRecipe();
+    this.#play(recipe, mine ? null : event.point, (event.machine ? 0.75 : 0.4) * (mine ? 1 : 0.7));
+    if (mine && event.machine) { this.hud.hit('hit'); this.cameraKick = Math.max(this.cameraKick, 0.05); }
+  }
+
   // a blow meeting a guard: sparks where the blades met and the ring of steel (or the crunch of it breaking)
   #guardContact(event) {
     const me = this.playerId;
@@ -3787,7 +3828,8 @@ export class GameRuntime {
         variant: this.localAuth?.attackVariant ?? 0, outcome: event.type === 'guardBreak' ? 'guardBreak' : event.type, heat: event.heat, at: performance.now() });
     }
     // (a guard a ram broke caves in within the ram's own sound and sparks: #steelRam)
-    if (point && event.defenderId !== me && !event.ram) {
+    // (my own Whirl is seen from behind, so what its blade turns aside is seen too)
+    if (point && (event.defenderId !== me || event.whirlBlade) && !event.ram) {
       // (the blade met the guard where it met the body: the server's point; sparks scrape on along the cut's way)
       const aim = event.attackerId === me ? { yaw: this.input.yaw, pitch: this.input.pitch } : this.latestSnapshot?.players.find((p) => p.id === event.attackerId);
       const travel = aim && Number.isFinite(aim.yaw) && Number.isInteger(event.kind) ? cutTravel(event.kind, aim.yaw, aim.pitch ?? 0) : null;
@@ -3815,6 +3857,37 @@ export class GameRuntime {
   }
 
   // direction a blow drove me, in view space (+x right, +z backward); straight back if the source is unknown
+  // Medescision's blows, felt: each Spearer thrust that lands kicks up a few sparks off the one it met (and nudges
+  // their view, and the operator's a hair); a ram throws dust from under them and a burst at the impact, jolts the
+  // operator's view by how hard it was, and knocks the one struck through their own (the server's shove carried in
+  // their own steps at once)
+  #medescisionFeel(event) {
+    const me = this.playerId;
+    if (event.type === 'damage' && event.source === 'medescision-thrust' && event.amount > 0) {
+      const body = event.victimId === me ? null : this.#bodyPosition(event.victimId);
+      if (body) this.effects.sparks({ x: body.x, y: body.y + 1.1 + Math.random() * 0.4, z: body.z }, 0xffd2a0, 3);
+      if (event.victimId === me) this.cameraKick = Math.max(this.cameraKick, 0.03 + event.amount * 0.006);
+      if (event.attackerId === me) (this.medescisionLab?.view ?? this.medescisionView)?.jolt(0.01);
+      return;
+    }
+    if (event.type !== 'medescision' || event.kind !== 'collision' || !event.point || event.outcome === 'push') return;
+    const k = Math.max(0, Math.min(1, ((event.speed ?? 0) - 4) / 10)), dir = event.direction ?? { x: 0, z: 1 };
+    const body = event.targetId === me ? null : this.#bodyPosition(event.targetId);
+    const ground = body && this.activeWorld ? surfaceHeightAt(body.x, body.z, body.y + 0.3, this.activeWorld) : null;
+    const feet = body && ground !== null && Math.abs(body.y - ground) < 0.3 ? { x: body.x, y: ground, z: body.z } : null;
+    if (body) {
+      this.effects.steelRam(event.point, dir, { strength: 0.6 + k, feet });
+      if (event.damage > 0) this.effects.hitBurst(event.point, dir, { heavy: k > 0.45, quality: 0.6 + 0.4 * k });
+    }
+    if (event.machineId && event.machineId === this.localAuth?.operatingMedescisionId) (this.medescisionLab?.view ?? this.medescisionView)?.jolt(0.04 + 0.12 * k);
+    if (event.targetId === me) {
+      // (a wound brought its shove in its damage event; a shove alone is said here)
+      if (!(event.damage > 0) && event.push && this.localState) shoveBody(this.localState, event.push);
+      this.cameraKick = Math.max(this.cameraKick, 0.08 + 0.16 * k);
+      if (!(event.damage > 0)) this.weapon.damage(localPushDirection(dir, this.input.yaw), 12 + 20 * k);
+    }
+  }
+
   #pushTowardMe(sourceId) {
     const me = this.localState?.position ?? this.localAuth?.position;
     const source = this.latestSnapshot?.players.find((p) => p.id === sourceId)?.position;
@@ -4015,6 +4088,16 @@ export class GameRuntime {
         y: origin.y + forward[1] * distance,
         z: origin.z + forward[2] * distance,
       };
+      this.input.siegeTarget = siegeTarget;
+      return { ...wanted, siegeTarget, mounted: true };
+    }
+    if (this.localAuth?.operatingMedescisionId) {
+      // Medescision's chase camera sits behind and above the carriage and looks past the launcher: what is under the
+      // crosshair is found along the camera's own ray, and the server points the launcher at it (medescisionAimAt)
+      const origin = this.camera.position, dir = this.camera.getWorldDirection(new THREE.Vector3());
+      const forward = [dir.x, dir.y, dir.z], groundAt = (x, z, y) => surfaceHeightAt(x, z, y, this.activeWorld);
+      const distance = reticleDistance([origin.x, origin.y, origin.z], forward, { reach: this.#reach, groundAt, bodies: this.remotePlayers.bodies() }, { aimReach: 34, bodyRadius: 0.45 });
+      const siegeTarget = { x: origin.x + forward[0] * distance, y: origin.y + forward[1] * distance, z: origin.z + forward[2] * distance };
       this.input.siegeTarget = siegeTarget;
       return { ...wanted, siegeTarget, mounted: true };
     }
@@ -4346,14 +4429,15 @@ export class GameRuntime {
       };
     }
     // Keep drawing the exact same scene. A single authoritative step advances this clock once.
-    if (this.socket.inspectionFrozen && nowMs <= this.lastFrameAt) {
-      this.siegeSound.stop();this.ramSound.stop();this.flightSound.stop();this.dragOonSound.stop();
+    const stopped = this.socket.inspectionFrozen || this.socket.soloPaused;
+    if (stopped && nowMs <= this.lastFrameAt) {
+      this.siegeSound.stop();this.ramSound.stop();this.flightSound.stop();this.dragOonSound.stop();this.medescisionSound.stop();
       if(flyAim){this.input.yaw=flyAim.yaw;this.input.pitch=flyAim.pitch;this.input.aimGain=1;}
       this.#renderView();
       return;
     }
     const elapsed = (nowMs - this.lastFrameAt) / 1000;
-    const dt = this.socket.inspectionFrozen ? Math.max(0, elapsed) : Math.min(0.05, Math.max(0.001, elapsed));
+    const dt = stopped ? Math.max(0, elapsed) : Math.min(0.05, Math.max(0.001, elapsed));
     this.lastFrameAt = nowMs;
     this.fps += ((1 / dt) - this.fps) * 0.05;
     const timeSec = nowMs / 1000;
@@ -4616,7 +4700,9 @@ export class GameRuntime {
       // (outside, my own body is drawn and the helm's arms are not; mounted on ballista, draw body at station and hide FP arms)
       const isOperatingFlight = Boolean(this.localAuth?.operatingFightFlightId);
       const isFpFlight = isOperatingFlight && this.siegeView === 'sight' && (this.flightDashPresentation.thirdBlend??0)<.05;
-      const mounted = Boolean((this.localAuth?.operatingBallistaId||this.localAuth?.operatingRamId||isOperatingFlight||this.localAuth?.operatingDragOonId||this.localAuth?.aboardDragOonId));
+      // (Medescision's seat and bed: the body is drawn there, seated or laid back, never standing in the chair)
+      const onMedescision = Boolean(this.localAuth?.operatingMedescisionId || this.localAuth?.medescisionPatientOf);
+      const mounted = Boolean((this.localAuth?.operatingBallistaId||this.localAuth?.operatingRamId||isOperatingFlight||this.localAuth?.operatingDragOonId||this.localAuth?.aboardDragOonId||onMedescision));
       if (mounted) outside = true;
       this.weapon.setFlightCockpit?.({ active: isFpFlight, concurrent: combatActionPolicy(this.localAuth, serverNow).concurrent });
       this.weapon.group.visible = !outside;
@@ -4632,7 +4718,7 @@ export class GameRuntime {
           // and Guard follow the actual slower authoritative fighting yaw.
           yaw: mounted || this.localAuth.blustered ? this.localAuth.yaw : this.input.yaw,
           pitch: mounted ? 0 : this.input.pitch,
-      }, serverNow, nowMs, dt, outside && (!mounted || isOperatingFlight || Boolean(this.localAuth?.operatingDragOonId || this.localAuth?.aboardDragOonId) || (this.siegeView === 'third' && this.siegeCamera?.position.distanceTo(this.camera.position) > 1.2)) || this.socket.inspectionAvailable&&(this.inspectionFree||this.inspectionSplit));
+      }, serverNow, nowMs, dt, outside && (!mounted || isOperatingFlight || onMedescision || Boolean(this.localAuth?.operatingDragOonId || this.localAuth?.aboardDragOonId) || (this.siegeView === 'third' && this.siegeCamera?.position.distanceTo(this.camera.position) > 1.2)) || this.socket.inspectionAvailable&&(this.inspectionFree||this.inspectionSplit));
       if (this.remotePlayers.self?.setCockpitHeadHidden) {
         const isFirstPersonDragOp = Boolean(this.localAuth?.operatingDragOonId && (this.siegeView === 'sight' || this.siegeView === 'cockpit'));
         this.remotePlayers.self.setCockpitHeadHidden(isFpFlight || isFirstPersonDragOp);
@@ -4694,6 +4780,7 @@ export class GameRuntime {
       this.lastRamCharging = false;
     }
     this.flightSound.update(this.latestSnapshot?.fightFlight,{active:this.playing&&this.input.enabled&&!this.socket.inspectionFrozen,listener:this.localState?.position??this.localAuth?.position,yaw:this.input.yaw,now:this.socket.serverNow()});
+    this.medescisionSound.update(this.#medescisionStates(),{mine:this.localAuth?.operatingMedescisionId??this.localAuth?.medescisionPatientOf??null,active:this.playing&&this.input.enabled&&!this.socket.inspectionFrozen,listener:this.localState?.position??this.localAuth?.position,yaw:this.input.yaw,now:this.socket.serverNow()});
     const dragOons = (this.latestSnapshot?.machines ?? []).filter(m => m?.kind === 'dragoon');
     if (!dragOons.length && this.latestSnapshot?.dragOon) dragOons.push(this.latestSnapshot.dragOon);
     this.dragOonSound.update(dragOons, this.#dragOonAudioOptions());
@@ -5134,6 +5221,12 @@ export class GameRuntime {
     if (nowMs - this.lastPingAt > 2000) { this.lastPingAt = nowMs; this.socket.ping(); }
     this.#followSun(this.localState?.position ?? this.camera.position);
     if(flyAim){this.input.yaw=flyAim.yaw;this.input.pitch=flyAim.pitch;this.input.aimGain=1;this.input.mountedRam=false;}
+    if (!this.medescisionView && !this.medescisionViewLoading && (this.latestSnapshot?.medescisions?.length || this.latestSnapshot?.medescision)) {
+      this.medescisionViewLoading = true;
+      import('./medescision/MedescisionView.mjs').then(({ MedescisionView }) => { this.medescisionView ??= new MedescisionView(this); })
+        .catch((error) => { this.medescisionViewLoading = false; console.warn('Medescision view unavailable', error); });
+    }
+    (this.medescisionLab ?? this.medescisionView)?.frame();
     this.weapon.syncPalmLight();
     this.#renderView();
   }
@@ -5264,7 +5357,7 @@ export class GameRuntime {
     this.running = false;
     clearInterval(this.networkInputTimer);
     this.socket.setInputSampler?.(null);
-    this.siegeSound.dispose();this.ramSound.dispose();this.flightSound.dispose();this.dragOonSound.dispose();this.ramRenderer.dispose();this.flightRenderer.dispose();this.valkyrieAuras.dispose();this.fleetRenderer?.dispose();this.dragOonEffects?.dispose();
+    this.siegeSound.dispose();this.ramSound.dispose();this.flightSound.dispose();this.dragOonSound.dispose();this.medescisionSound.dispose();this.ramRenderer.dispose();this.flightRenderer.dispose();this.valkyrieAuras.dispose();this.fleetRenderer?.dispose();this.dragOonEffects?.dispose();
     clearTimeout(this.appealCut);
     if (this.voice?.onSpoken === this.subtitleHook) this.voice.onSpoken = null;
     if (this.voice?.onCut === this.captionCut) this.voice.onCut = null;
@@ -5288,6 +5381,8 @@ export class GameRuntime {
     this.disasterSound?.dispose();
     this.remotePlayers.dispose();
     this.bladeHeatmapDebug?.dispose();
+    // (Medescision's plate and prompt are DOM of their own: they must not outlive the match)
+    this.medescisionLab?.dispose(); this.medescisionView?.dispose(); this.medescisionView = null;
     this.weapon.dispose();
     this.renderer.dispose();
     // (its drawing context let go now, not whenever the browser gets round to it: the next match makes its own)

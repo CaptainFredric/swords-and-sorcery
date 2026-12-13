@@ -16,9 +16,19 @@ import { ICONS, iconSvg } from '../ui/icons.mjs';
 import { ultimateView } from '../ui/ultimateView.mjs';
 import { siegeSkillControlLabel } from '../ui/siegeSkillView.mjs';
 import { SIEGE_SKILLS } from '../../shared/sim/siegeSkills.mjs';
+// how far a thumb travels sideways across the Skill button to swap the machine's Skill (px)
+const SKILL_SWIPE_PX = 34;
 import { biByeModeButton, biByeSkillIcon, biByeCombatView, biByeSweepCooldownView } from '../ui/biByeControlView.mjs';
 import { practiceOverride } from '../../shared/src/practiceRecast.mjs';
 import { loadTouchLayout, applyLayoutItem, clearLayoutItem, mountedTouchLayout, layoutForMode, clearTouchButtonOverlap } from './touchLayout.mjs';
+import { SIEGE_SKILL_NAMES as MEDESCISION_SKILL_NAMES } from '../../shared/src/siegeLoadout.mjs';
+import { medescisionFireControl, medescisionReleaseControl, medescisionLeapControl } from '../ui/medescisionControlTiles.mjs';
+import { medescisionSkillTile } from '../ui/mountedSiegeSkillTile.mjs';
+// (the Skill button's word when it is ready: what pressing it does)
+const MEDESCISION_TOUCH_SKILL = Object.freeze({ dontTakeItOut: 'PRONGS', spearerOfBadNews: 'SPEARER', infucision: 'INFUSE' });
+// (and what it waits on, in a word that fits the button: the desktop tile's words, shortened)
+const MEDESCISION_TOUCH_STATE = Object.freeze({ 'HOOK FIRST': 'NO HOOK', 'PRONGS SET': 'SET', 'WIND HOME': 'NOT HOME', 'NO CHARGE': 'NO CHARGE',
+  'NO SUPPLY': 'NO SUPPLY', 'LOADED 3/3': 'FULL', COOLDOWN: 'INFUSE', ACTIVE: 'ACTIVE' });
 import { dragOonTouchControlsView } from '../ui/dragOonHudView.mjs';
 import { touchMotionIndicator, TOUCH_MOTION_LABELS } from './touchMotionIndicator.mjs';
 import { VALKYRIE_RITUAL_POINTS,VALKYRIE_RITUAL_PATH,
@@ -88,6 +98,8 @@ const ROLE_CONTROL_VISIBILITY = {
   ballista: new Set(['attack', 'guard', 'jump', 'crouch', 'sprint', 'dash', 'ultimate', 'siegeSkill', 'siegeSweep', 'interact', 'siegeView']),
   ram: new Set(['attack', 'guard', 'jump', 'crouch', 'sprint', 'dash', 'ultimate', 'ramFlick', 'siegeSkill', 'interact', 'siegeView']),
   flight: new Set(['attack', 'guard', 'jump', 'crouch', 'sprint', 'dash', 'ultimate', 'siegeSkill', 'siegeWeapon', 'interact', 'siegeView']),
+  // Medescision: the harpoon, letting go, the Leap (Jump), the handbrake (Sprint), the Skill, and (Practice) leaving the seat
+  medescision: new Set(['attack', 'guard', 'jump', 'sprint', 'siegeSkill', 'interact']),
 };
 
 const svg = (icon) => iconSvg(icon);
@@ -340,7 +352,7 @@ export class TouchControls {
   applyLayout(layouts = this.layouts) {
     this.layouts = layouts;
     const mode = this.previewMode ?? (this.dragMounted ? 'dragOon' : this.flightMounted ? 'flight' : this.ramMounted ? 'ram':
-      this.ballistaMounted ? 'ballista' : 'onFoot');
+      this.ballistaMounted ? 'ballista' : this.medMounted ? 'medescision' : 'onFoot');
     const layout = layoutForMode(layouts,mode)??(this.mounted?
       mountedTouchLayout(layouts.onFoot,layouts.handedness):layouts.onFoot);
     // The motion well is a child of the stick: edited, moved, or mirrored
@@ -454,9 +466,11 @@ export class TouchControls {
   previewEditMode(mode) {
     this.previewMode = mode;
     const activeMode=mode??(this.dragMounted?'dragOon':this.flightMounted?'flight':this.ramMounted?'ram':
-      this.ballistaMounted?'ballista':'onFoot');
+      this.ballistaMounted?'ballista':this.medMounted?'medescision':'onFoot');
+    const medescision=activeMode==='medescision';
     const dragOon=activeMode==='dragOon',flight=activeMode==='flight',ram=activeMode==='ram',
-      ballista=activeMode==='ballista',mounted=flight||ram||ballista||dragOon;
+      ballista=activeMode==='ballista',mounted=flight||ram||ballista||dragOon||medescision;
+    this.layer.classList.toggle('touch-medescision',medescision);
     this.layer.classList.toggle('touch-dragoon',dragOon);
     this.layer.classList.toggle('touch-dragoon-operator',dragOon);
     this.layer.classList.toggle('touch-dragoon-passenger',false);
@@ -471,6 +485,7 @@ export class TouchControls {
       const visible=dragOon?['attack','guard','jump','crouch','siegeSkill','ultimate','spell','interact','siegeView','pause','scores','practiceTools']:
         flight?['attack','guard','dash','jump','ultimate','siegeSkill','siegeWeapon','spell','interact','siegeView','pause','scores','practiceTools']:
         ram?['attack','ramFlick','dash','jump','crouch','siegeSkill','spell','interact','siegeView','pause','scores','practiceTools']:
+        medescision?['attack','guard','jump','sprint','siegeSkill','interact','pause','scores','practiceTools']:
         ballista?['attack','siegeSkill','siegeSweep','siegeWeapon','siegeBoth','deploy','spell','interact','siegeView','pause','scores','practiceTools']:
         ['attack','guard','dash','jump','spell','ultimate','technique','crouch','gauntlet','interact','siegeView','pause','scores','practiceTools'];
       for(const [action,button]of Object.entries(this.buttons))
@@ -485,8 +500,19 @@ export class TouchControls {
           }
         }
       }
-      this.layer.classList.toggle('mounted-steel-available',mounted);
+      this.layer.classList.toggle('mounted-steel-available',mounted&&!medescision);
+      // (its buttons by the names they have in the seat; the other pages', by theirs again)
+      const seat={attack:'HARPOON',guard:'LET GO',jump:'LEAP',sprint:'BRAKE',siegeSkill:'SKILL'};
+      for(const action of Object.keys(seat)){
+        const span=this.buttons[action]?.querySelector?.('span');
+        if(!span)continue;
+        this.previewNames??={};
+        if(medescision){this.previewNames[action]??=span.textContent;span.textContent=seat[action];}
+        else if(this.previewNames[action]!=null){span.textContent=this.previewNames[action];delete this.previewNames[action];}
+      }
     } else {
+      for(const [action,name]of Object.entries(this.previewNames??{})){const span=this.buttons[action]?.querySelector?.('span');if(span)span.textContent=name;}
+      this.previewNames={};
       this.#applyRoleVisibility(activeMode);
     }
     this.valkyrieStencil.hidden=activeMode!=='flight';
@@ -606,7 +632,8 @@ export class TouchControls {
       ramLower: Boolean(this.ramMounted && lower),
       ramPitchUp: Boolean(this.ramMounted && pitchUp),
       ramPitchDown: Boolean(this.ramMounted && pitchDown),
-      sprint: this.flightMounted || this.dragMounted ? false : this.ramMounted
+      // (Medescision's handbrake is its BRAKE button alone: the stick pushed to its edge is full speed)
+      sprint: this.flightMounted || this.dragMounted ? false : this.medMounted ? Boolean(this.chargeHeld) : this.ramMounted
         ? Boolean(this.chargeHeld || (moveAllowed && this.stickState.sprint))
         : Boolean(moveAllowed && (this.stickState.sprint || this.#gateHeld('sprint', this.sprintLatched && moving, 'touch-latch', false))),
       crouch: this.inspectionFlight ? Boolean(this.flightCrouchHeld) :
@@ -802,6 +829,8 @@ export class TouchControls {
         Math.hypot((db.x??0)-local.position.x,(db.z??0)-local.position.z)<=5.2);
       const ram=Boolean(local.alive&&local.operatingRamId),flight=Boolean(local.alive&&local.operatingFightFlightId),
         ballista=Boolean(local.alive&&local.operatingBallistaId),
+        med=Boolean(local.alive&&local.operatingMedescisionId),
+        ms=med?[snapshot?.medescision,...(snapshot?.medescisions??[])].find(c=>c?.id===local.operatingMedescisionId)??null:null,
         fb=snapshot?.fightFlight,rb=snapshot?.soFistication,station=rb?soFistOperator(rb):null;
       // The same world-space boarding envelope drives the touch affordance
       // AND authoritative mounting. High Grounds has elevated decks sharing
@@ -813,14 +842,14 @@ export class TouchControls {
       const nearRam=Boolean(local.alive&&rb&&rb.health>0&&!rb.retired&&
         !rb.operatorId&&(!rb.team||rb.team===local.team)&&
         ramMountReach(local,rb,soFistEntry(rb),station));
-      const mounted = Boolean(local.alive && (local.operatingBallistaId||local.operatingRamId||local.operatingFightFlightId||drag));
-      const layoutChanged=this.mounted!==mounted||this.flightMounted!==flight||
+      const mounted = Boolean(local.alive && (local.operatingBallistaId||local.operatingRamId||local.operatingFightFlightId||drag||med));
+      const layoutChanged=this.mounted!==mounted||this.flightMounted!==flight||this.medMounted!==med||
         this.ramMounted!==ram||this.ballistaMounted!==ballista||this.dragMounted!==drag||
         this.dragOpMounted!==dragOp||this.dragPaxMounted!==dragPax;
-      if((this.ramMounted!==undefined&&this.ramMounted!==ram)||this.flightMounted!==flight||
+      if((this.ramMounted!==undefined&&this.ramMounted!==ram)||this.flightMounted!==flight||(this.medMounted!==undefined&&this.medMounted!==med)||
         this.dragMounted!==drag||(drag&&this.dragOpMounted!==dragOp))this.reset();
       if(!local.alive && (this.valkyrieTouchLatched.size > 0 || this.held.size > 0)) this.reset();
-      this.ramMounted=ram;this.ballistaMounted=ballista;
+      this.ramMounted=ram;this.ballistaMounted=ballista;this.medMounted=med;
       this.flightMounted=flight;this.dragMounted=drag;this.dragOpMounted=dragOp;this.dragPaxMounted=dragPax;this.mounted=mounted;
       const reverseAvailable=Boolean(ram&&rb?.reverseChargeAvailable);
       if(this.ramReverseAvailable!==reverseAvailable){
@@ -842,6 +871,7 @@ export class TouchControls {
         this.buttons.ramFlick.setAttribute('aria-label','Finger Flick · one targeted strike · shares piston recovery');
       }
       this.layer.classList.toggle('touch-ballista',ballista);
+      this.layer.classList.toggle('touch-medescision',med);
       this.layer.classList.toggle('touch-flight',flight);
       this.layer.classList.toggle('touch-dragoon',drag);
       this.layer.classList.toggle('touch-dragoon-operator',dragOp);
@@ -867,7 +897,9 @@ export class TouchControls {
         this.#syncDragOonTouch(local, db, serverNow, practice, setMountedRecovery);
       } else {
         this.#clearDragOonState();
-        this.#applyRoleVisibility(flight ? 'flight' : ram ? 'ram' : ballista ? 'ballista' : 'onFoot');
+        this.#applyRoleVisibility(flight ? 'flight' : ram ? 'ram' : ballista ? 'ballista' : med ? 'medescision' : 'onFoot');
+        // (a match's seat is the machine: only Practice lets its operator step down)
+        if (med && this.buttons.interact) this.buttons.interact.hidden = snapshot?.mode !== 'PRACTICE';
         this.stickBase.hidden = false;
         this.dragPaxSpellEligible = false;
         if(ballista&&bl){
@@ -895,6 +927,14 @@ export class TouchControls {
           setMountedRecovery(this.buttons.dash,Math.max(0,(rb.shuntReadyAt??0)-serverNow),5.5);
           setMountedRecovery(this.buttons.siegeSkill,Math.max(0,(rb.skill?.readyAt??0)-serverNow),
             Math.max(1,SIEGE_SKILLS[rb.skill?.id]?.cooldown??24));
+        }else if(med&&ms){
+          // the harpoon's reload (and a launcher put out of action) shade HARPOON like any recovering weapon
+          const h=ms.harpoon??{};
+          const down=ms.launcher?.downFor??0;
+          setMountedRecovery(this.buttons.attack,down||(h.state==='reloading'?(h.reloadIn??0):0),down?8:Math.max(.2,h.reloadTotal??1));
+          setMountedRecovery(this.buttons.siegeSkill,0,1);
+          setMountedRecovery(this.buttons.guard,0,1);
+          setMountedRecovery(this.buttons.jump,ms.leapIn??0,Math.max(.5,ms.leapTotal??1.8));
         }else if(flight&&fb){
           // Fire Away / Narrow / Ascension use the same recovering ink as
           // spells, not a separate READY panel. Active Skills have no shade.
@@ -912,7 +952,9 @@ export class TouchControls {
           flightSkillId==='doNotStopMyAscension'?'Do Not Stop My Ascension!':"Fire Away? I'm Right Here.";
         const flightSkillShort=flightSkillId==='narrowToOne'?'NARROW':
           flightSkillId==='doNotStopMyAscension'?'ASCEND':'FIRE AWAY';
-        for(const [action,name] of [['attack',mounted&&!flight?(ram?'ram':combat.primary.icon):'attack'],['dash',flight?'flightDash':'dash'],['crouch',ram?'lower':'crouch'],['guard','guard'],['jump','jump'],['siegeSkill',flight?flightSkillIcon:ram?(rb?.skill?.id==='longArmToTheJaw'?'longArmToTheJaw':rb?.skill?.id==='hellpingHand'?'hellpingHand':'beatToThePunch'):biByeSkillIcon(bl,serverNow)],['siegeBoth','boltBoth'],['siegeSweep','siegeSweep'],['deploy',ballista?modeButton.icon:'deploy'],['siegeWeapon',flight?'repeater':'siegeWeapon'],['interact',mounted?'eject':'interact']]){
+        // (Medescision's: the same view as the desktop tiles, so both name and draw each button alike)
+        const medFire=med?medescisionFireControl(ms):null,medRelease=med?medescisionReleaseControl(ms):null,medLeap=med?medescisionLeapControl(ms):null;
+        for(const [action,name] of [['attack',med?medFire.icon:mounted&&!flight?(ram?'ram':combat.primary.icon):'attack'],['dash',flight?'flightDash':'dash'],['crouch',ram?'lower':'crouch'],['guard',med?medRelease.icon:'guard'],['jump',med?medLeap.icon:'jump'],['sprint',med?'medBrake':'sprint'],['siegeSkill',med?(ms?.skillId??'dontTakeItOut'):flight?flightSkillIcon:ram?(rb?.skill?.id==='longArmToTheJaw'?'longArmToTheJaw':rb?.skill?.id==='hellpingHand'?'hellpingHand':'beatToThePunch'):biByeSkillIcon(bl,serverNow)],['siegeBoth','boltBoth'],['siegeSweep','siegeSweep'],['deploy',ballista?modeButton.icon:'deploy'],['siegeWeapon',flight?'repeater':'siegeWeapon'],['interact',mounted?'eject':'interact']]){
           const button=this.buttons[action];if(button&&button.dataset.icon!==name){
             button.querySelector('svg').innerHTML=ICONS[name];button.dataset.icon=name;
           }
@@ -925,10 +967,10 @@ export class TouchControls {
         const liftDown=ram&&[...this.ramTiltGestures.values()].some(g=>g.lift&&g.action==='crouch');
         const grd=this.buttons.guard?.querySelector('span');if(grd&&grd.textContent!=='GUARD')grd.textContent='GUARD';
         if(!mounted){this.buttons.guard?.setAttribute('aria-label','Guard');this.buttons.guard?.setAttribute('aria-disabled','false');}
-        this.buttons.jump.querySelector('span').textContent=ram?(liftUp?'LIFT UP':'RAISE'):'JUMP';
+        if(!med)this.buttons.jump.querySelector('span').textContent=ram?(liftUp?'LIFT UP':'RAISE'):'JUMP'; // (Medescision's: LEAP / FLING / RIGHT IT, below)
         this.buttons.crouch.querySelector('span').textContent=ram?(liftDown?'LIFT DOWN':'LOWER'):'CROUCH';
         this.buttons.jump.setAttribute('aria-label',liftUp?'Raising entire hydraulic assembly':
-          ram?'Hold to tilt front upward; swipe upward while held to lift upper assembly':'Jump');
+          ram?'Hold to tilt front upward; swipe upward while held to lift upper assembly':med?'Leap':'Jump');
         this.buttons.crouch.setAttribute('aria-label',liftDown?'Lowering entire hydraulic assembly':
           ram?'Hold to tilt front downward; swipe downward while held to lower upper assembly':'Crouch');
         this.buttons.sprint.querySelector('span').textContent=ram?'CHARGE':'SPRINT';
@@ -1010,6 +1052,29 @@ export class TouchControls {
               uBtn.setAttribute('aria-label', `Committing Valkyrie Dive: ${remaining}s remaining`);
             }
           }
+        } else if (med) {
+          // Medescision: what each button does now, in the desktop tiles' words (medescisionControlTiles.mjs)
+          const set=(button,text,label)=>{const span=button?.querySelector('span');if(span&&span.textContent!==text)span.textContent=text;button?.setAttribute('aria-label',label);};
+          const fire=medescisionFireControl(ms),release=medescisionReleaseControl(ms),leap=medescisionLeapControl(ms);
+          const skill=medescisionSkillTile(ms);
+          // (the Skill's label: what it does now when ready, else what it waits on; its full name on the aria label)
+          const skillLabel=!skill?'SKILL':skill.state==='READY'?MEDESCISION_TOUCH_SKILL[ms?.skillId]??'SKILL':MEDESCISION_TOUCH_STATE[skill.state]??skill.state.replace('LOADED ','');
+          set(this.buttons.attack,fire.name,fire.hint);
+          set(this.buttons.guard,release.name,release.hint);
+          set(this.buttons.jump,leap.name,leap.hint);
+          set(this.buttons.sprint,'BRAKE','Handbrake (hold): lock the wheels and slide');
+          set(this.buttons.siegeSkill,skillLabel,skill?.hint??MEDESCISION_SKILL_NAMES[ms?.skillId]??'Skill');
+          // its cooldowns (the harpoon's reload, the Leap, an infusion's draw) fill as the desktop tiles' do; a button
+          // that cannot act now is dimmed, one in use is lit
+          for(const [button,view] of [[this.buttons.attack,fire],[this.buttons.guard,release],[this.buttons.jump,leap],[this.buttons.siegeSkill,skill]]){
+            if(!button)continue;
+            setMountedRecovery(button,view?.remaining??0,view?.total??1);
+            button.classList.toggle('med-blocked',Boolean(view?.blocked)&&!((view?.remaining??0)>0));
+            button.classList.toggle('med-active',Boolean(view?.active));
+          }
+          this.buttons.sprint?.classList.toggle('med-active',Boolean(ms?.handbrake));
+          set(this.buttons.interact,'LEAVE','Leave the carriage');
+          this.#clearDragOonFlightStates();
         } else if (ram) {
           const atkLabel = this.buttons.attack?.querySelector('span');
           if(atkLabel)atkLabel.textContent='PISTON';
@@ -1032,7 +1097,7 @@ export class TouchControls {
           const status=this.buttons.dash.querySelector('.touch-status');if(status)status.textContent='';
         }
 
-        if(this.buttons.siegeSkill){
+        if(this.buttons.siegeSkill&&!med){
           const button=this.buttons.siegeSkill,machine=flight?fb:ram?rb:bl,skill=machine?.skill,remaining=Math.max(0,(skill?.readyAt??0)-serverNow);
           const label=flight?(skill?.phase==='active'?(flightSkillId==='narrowToOne'?(skill.trackingState==='noClearShot'?'NO SHOT':skill.trackingState==='sightLost'?'SIGHT LOST':skill.trackingState==='locked'?'LOCKED':skill.trackingState==='preview'?'MARKED':'ACQUIRE'):
             flightSkillId==='doNotStopMyAscension'?'CHARGE':'FIRE AWAY'):
@@ -1081,12 +1146,13 @@ export class TouchControls {
 
         if (mounted) {
           if (this.buttons.interact) {
-            this.buttons.interact.hidden = false;
+            // (a match's Medescision seat is the machine: only Practice lets its operator step down)
+            this.buttons.interact.hidden = med && snapshot?.mode !== 'PRACTICE';
             delete this.buttons.interact.dataset.mountTarget;
             const label = this.buttons.interact.querySelector('span');
             const text = flight ? 'EJECT' : 'LEAVE';
             if (label && label.textContent !== text) label.textContent = text;
-            this.buttons.interact.setAttribute('aria-label',flight?'Tap to eject into clear space; hold to brake before ejecting':ram?'Leave ram':'Dismount ballista');
+            this.buttons.interact.setAttribute('aria-label',flight?'Tap to eject into clear space; hold to brake before ejecting':ram?'Leave ram':med?'Leave the carriage':'Dismount ballista');
             this.buttons.interact.classList.toggle('terminal-locked', Boolean(fb?.terminalDive));
           }
           if (this.buttons.deploy) {
@@ -1177,6 +1243,7 @@ export class TouchControls {
     this.#clearDragOonFlightStates();
     this.ramMounted = false;
     this.ballistaMounted = false;
+    this.medMounted = false;
     this.flightMounted = false;
     this.dragMounted = false;
     this.dragOpMounted = false;
@@ -1760,6 +1827,10 @@ export class TouchControls {
 
   #move = (event) => {
     if(this.#ritualMove(event))return;
+    if (this.skillSwipe?.id === event.pointerId && !this.skillSwipe.swapped) {
+      const point = gamePoint(event, this.layer), dx = point.x - this.skillSwipe.x, dy = point.y - this.skillSwipe.y;
+      if (Math.abs(dx) >= SKILL_SWIPE_PX && Math.abs(dx) > Math.abs(dy) * 1.3 && this.input.swapSkill?.(dx < 0 ? -1 : 1)) this.skillSwipe.swapped = true;
+    }
     if (this.flightRailPointer === event.pointerId) { this.#moveFlightRail(event); return; }
     if (event.pointerType === 'mouse' && !this.held.has(event.pointerId)) return;
     if(this.viewGesture?.id===event.pointerId){
@@ -2088,7 +2159,8 @@ export class TouchControls {
         this.jumpUntil = performance.now() + JUMP_LATCH_MS;
       }
     }
-    if (action === 'sprint'&&this.ramMounted){this.chargeHeld=true;return;}
+    // (the ram's charge and Medescision's handbrake are held, not latched)
+    if (action === 'sprint'&&(this.ramMounted||this.medMounted)){this.chargeHeld=true;return;}
     if (action === 'sprint') {
       this.sprintLatched = !this.sprintLatched;
       if (!this.sprintLatched) this.#gateHeld('sprint', false, 'touch-latch');
@@ -2107,7 +2179,12 @@ export class TouchControls {
     }
     if (action === 'deploy' && element?.getAttribute('aria-disabled') !== 'true') this.input.deploy?.();
     if (action === 'siegeWeapon') {if(this.input.mountedFlight)this.input.flightFire(true,`touch:${event.pointerId}`);else this.input.siegeWeapon?.();}
-    if (action === 'siegeSkill') this.input.siegeSkill?.();
+    if (action === 'siegeSkill') {
+      // a tap uses the Skill; a swipe left or right across the button steps to the machine's previous or next Skill
+      const point = gamePoint(event, this.layer);
+      this.skillSwipe = { id: event.pointerId, x: point.x, y: point.y, swapped: false };
+      if (this.input.skillKeyDown) this.input.skillKeyDown('touch'); else this.input.siegeSkill?.();
+    }
     if (action === 'siegeSweep') this.input.siegeSweep?.();
     if (action === 'siegeBoth') {
       // Ordinary UPPER coupled fire and Skill-primed BOTH are different server
@@ -2140,7 +2217,11 @@ export class TouchControls {
       this.flightLowerHeld = this.flightLowerSources.size > 0;
     }
     if (action === 'siegeWeapon' && this.input.mountedFlight) this.input.flightFire(false, `touch:${pointerId}`);
-    if (action === 'siegeSkill' && (this.input.mountedDragOon || this.dragMounted)) this.input.siegeSkillRelease?.();
+    if (action === 'siegeSkill') {
+      if (this.skillSwipe?.id === pointerId) this.skillSwipe = null;
+      if (this.input.skillKeyUp) this.input.skillKeyUp(cancelled);
+      else if (this.input.mountedDragOon || this.dragMounted) this.input.siegeSkillRelease?.();
+    }
     if (action === 'dash' && (this.input.mountedFlight || this.flightMounted)) this.input.flightDash(false, `touch:${pointerId}`);
     if (action === 'ultimate') {
       if (this.input.mountedDragOon || this.input.aboardDragOon || this.dragMounted) return;
@@ -2287,9 +2368,9 @@ export class TouchControls {
     const vector = stickVector(delta.x, delta.y, {radius:Math.max(40,radius),
       deadZone:this.mounted?.06:TOUCH.deadZone,sprintActive:this.stickSprintRequested,
       reverseSprint:Boolean(this.ramMounted&&this.ramReverseAvailable)});
-    this.stickSprintRequested = !this.flightMounted && vector.sprint;
+    this.stickSprintRequested = !this.flightMounted && !this.medMounted && vector.sprint;
     // No yellow slider; the existing label reflects server-owned charge.
-    this.motionGuide.classList.toggle('approaching', !this.flightMounted && vector.magnitude >= .78 && (vector.forward >= .55 ||
+    this.motionGuide.classList.toggle('approaching', !this.flightMounted && !this.medMounted && vector.magnitude >= .78 && (vector.forward >= .55 ||
       (this.ramMounted&&this.ramReverseAvailable&&vector.forward<=-.55)));
     this.#gateHeld('move', true, 'touch-stick', false);
     const sprint = this.#gateHeld('sprint', this.stickSprintRequested, 'touch-stick');

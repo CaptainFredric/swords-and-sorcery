@@ -20,7 +20,7 @@
 //
 // Nothing here changes when a blow lands: only which frame of the authored cut is shown at that moment.
 
-import { MELEE_CONTACT, SWORD_CHAIN, SWORD_CHAINS, SWORD_STRIKE_TIMES } from '../../shared/src/combat.mjs';
+import { MELEE_CONTACT, SWORD_CHAIN, SWORD_CHAINS, SWORD_STRIKE_TIMES, strikeKind } from '../../shared/src/combat.mjs';
 
 /** The chain's whole cycle: the third contact and the restart after it (2.08 s). */
 export const CHAIN_CYCLE = SWORD_STRIKE_TIMES[SWORD_STRIKE_TIMES.length - 1] + SWORD_CHAIN.restart;
@@ -211,4 +211,22 @@ export function chainPresentation(player, serverNow) {
   // slot, then handed back to the stance (the Idle the knight stands in next, cross-faded over RECOVERY_SEC)
   if (!lastSlot && elapsed >= SWORD_CHAIN.starts[slot + 1]) return { clip: 'Idle', idle: true, time: 0, slot, blend: RECOVERY_SEC, recovering: true };
   return { clip: clips[slot], slot, time: strikeClipTime(clips[slot], slot, elapsed, { followed: false }), recovering: true };
+}
+
+// On the move only the body above the hips swings (the legs keep their gait), so a cut loses what the strike's own hips
+// put into it and the sword came round late: 16 degrees behind the blade that hits on the forehand, 9 on the backhand
+// (scripts/spellblade-chain-sync-audit.mjs, 'running chain'). The shoulders make it up through the cut, and only then.
+const MOVING_CUT_TURN = Object.freeze([0.27, -0.18, 0]);
+/** The shoulders' extra turn (radians about the vertical, + to his left) through a cut made on the move. */
+export function movingCutTurn(player, now) {
+  const since = now - player?.attackStartedAt;
+  if (!player?.attackActive || player.attackSlam || player.attackChivalry || !Number.isFinite(since) || since < 0) return 0;
+  let turn = 0;
+  for (let strike = 0; strike < SWORD_STRIKE_TIMES.length; strike += 1) {
+    const dt = since - SWORD_STRIKE_TIMES[strike];
+    if (dt < -0.22 || dt > 0.3) continue;
+    const t = dt < 0 ? 1 + dt / 0.22 : 1 - dt / 0.3;
+    turn += (MOVING_CUT_TURN[strikeKind(player.attackVariant ?? 0, strike)] ?? 0) * t * t * (3 - 2 * t);
+  }
+  return turn;
 }

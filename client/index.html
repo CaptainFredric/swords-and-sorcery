@@ -300,9 +300,7 @@
           <button type="button" class="siege-tab selected" data-siege-tab="soFist" aria-pressed="true">SO-FIST-ICATION</button>
           <button type="button" class="siege-tab" data-siege-tab="biBye" aria-pressed="false">BI-BYE-LLISTA</button>
           <button type="button" class="siege-tab" data-siege-tab="fightFlight" aria-pressed="false">FIGHT-AND-FLIGHT</button>
-          <div class="siege-tab-future" id="siege-future-drag-oon" aria-label="Drag-oon, future concept, not playable">
-            <span>DRAG-OON</span><small>FUTURE CONCEPT</small>
-          </div>
+          <button type="button" class="siege-tab" data-siege-tab="medescision" aria-pressed="false">MEDESCISION</button>
         </nav>
 
         <div class="armory-preview" data-armory-preview="siege" aria-label="Siege machine model preview">
@@ -327,7 +325,7 @@
           </header>
           <div class="siege-inspector-scroll armory-scroll" tabindex="0">
             <section class="siege-section" id="siege-skills-section">
-              <h4 class="armory-slot">SIEGE SKILLS · U</h4>
+              <h4 class="armory-slot" id="siege-skills-heading">SIEGE SKILLS · U</h4>
               <div id="armory-siege-machines" class="siege-armory-machines" aria-label="Siege equipment"></div>
               <section id="siege-skill-detail-card" class="siege-skill-detail-card" hidden>
                 <button type="button" id="siege-skill-detail-back" class="back-button">← ALL SIEGE SKILLS</button>
@@ -553,7 +551,7 @@
         <figure class="siege-panoramic-art">
           <img src="client/assets/props/siege-portraits/siege-blades-panoramic.webp" alt="SO-FIST-ICATION, Fight-and-Flight and Bi-Bye-llista in battle on Castleward High Grounds" width="960" height="360" decoding="async" />
         </figure>
-        <p class="scenario-subtitle" id="siege-orders-summary">1V1 · THE HIGH GROUNDS · ENDLESS (25) · CLASH ON · KNIGHT</p>
+        <p class="scenario-subtitle" id="siege-orders-summary">1V1 · THE HIGH GROUNDS · MATCH (3 ROUNDS) · KNIGHT</p>
         <p class="error-copy" data-menu-error aria-live="polite"></p>
         <button id="siege-seek" class="mode-choice primary-command" type="button">
           <span>SEEK A SIEGE</span><small id="siege-seek-copy">Online · 1v1 · 3 rounds · Rotating battlefield</small>
@@ -610,7 +608,7 @@
               <button type="button" class="vote-chip" role="radio" data-siege-rounds="7">7 ROUNDS</button>
             </div>
             <div id="siege-hub-endless-rounds" class="vote-row solo-arena" role="radiogroup" aria-label="Siege Endless Cap">
-              <span>EXHIBITION CAP</span>
+              <span>ROUNDS AT MOST</span>
               <button type="button" class="vote-chip" role="radio" data-endless-rounds="10">10 ROUNDS</button>
               <button type="button" class="vote-chip mine" role="radio" data-endless-rounds="25">25 ROUNDS</button>
               <button type="button" class="vote-chip" role="radio" data-endless-rounds="50">50 ROUNDS</button>
@@ -626,16 +624,16 @@
           </div>
         </div>
         <div id="siege-hub-exp-dragoon-wrap" class="vote-row solo-arena">
-          <span>EXPERIMENTAL PROTOTYPE</span>
-          <button type="button" class="vote-chip" id="siege-hub-exp-dragoon" role="switch" aria-checked="false">DRAG-OON (BOTS / PRIVATE)</button>
+          <span>PROTOTYPE MACHINE</span>
+          <button type="button" class="vote-chip" id="siege-hub-exp-dragoon" role="switch" aria-checked="false">ALLOW DRAG-OON</button>
         </div>
         <div id="siege-hub-clash-wrap" class="vote-row solo-arena" role="radiogroup" aria-label="Siege Clash Starts">
           <span>CLASH STARTS</span>
-          <button type="button" class="vote-chip mine" role="radio" data-clash="on">ENABLED <small>(12% 1V1)</small></button>
-          <button type="button" class="vote-chip" role="radio" data-clash="off">DISABLED</button>
+          <button type="button" class="vote-chip mine" role="radio" data-clash="on">NOW AND THEN</button>
+          <button type="button" class="vote-chip" role="radio" data-clash="off">NEVER</button>
         </div>
         <p class="panel-copy mettle-rival-note" id="siege-hub-rival-note" aria-live="polite"></p>
-        <p class="panel-copy mettle-order-note">Battle orders apply to bot battles and carry into Open &amp; Private Siege creation (Clash Starts applies to 1v1 Endless; open rooms follow their host).</p>
+        <p class="panel-copy mettle-order-note">Your orders also fill in any siege room you raise.</p>
       </div></div>
     </section>
 
@@ -733,7 +731,7 @@
         </div>
 
         <div id="siege-endless-rounds" class="vote-row solo-arena" role="radiogroup" aria-label="Endless Rounds" hidden>
-          <span>EXHIBITION CAP</span>
+          <span>ROUNDS AT MOST</span>
           <button type="button" class="vote-chip" role="radio" data-endless-rounds="10">10 ROUNDS</button>
           <button type="button" class="vote-chip mine" role="radio" data-endless-rounds="25">25 ROUNDS</button>
           <button type="button" class="vote-chip" role="radio" data-endless-rounds="50">50 ROUNDS</button>
@@ -742,8 +740,8 @@
 
         <div id="siege-clash-wrap" class="vote-row solo-arena" role="radiogroup" aria-label="Clash Starts" hidden>
           <span>CLASH STARTS</span>
-          <button type="button" class="vote-chip mine" role="radio" data-clash="on">ENABLED <small>(12% IN 1V1)</small></button>
-          <button type="button" class="vote-chip" role="radio" data-clash="off">DISABLED</button>
+          <button type="button" class="vote-chip mine" role="radio" data-clash="on">NOW AND THEN</button>
+          <button type="button" class="vote-chip" role="radio" data-clash="off">NEVER</button>
         </div>
 
 
@@ -814,7 +812,7 @@
           <label data-siege-field="format" hidden>FORMAT<select name="format" class="game-input"><option value="MATCH" selected>MATCH</option><option value="ENDLESS">ENDLESS EXHIBITION</option></select></label>
           <label data-siege-field="rounds" hidden>ROUNDS<select name="matchRounds" class="game-input"><option value="3" selected>3 ROUNDS</option><option value="5">5 ROUNDS</option><option value="7">7 ROUNDS</option></select></label>
           <label data-siege-field="cap" hidden>ROUND CAP<select name="endlessRoundCap" class="game-input"><option value="10">10 ROUNDS</option><option value="25" selected>25 ROUNDS</option><option value="50">50 ROUNDS</option><option value="0">NO CAP</option></select></label>
-          <label data-siege-field="clash" hidden>CLASH STARTS<select name="clashStarts" class="game-input"><option value="on" selected>ENABLED (12% IN 1V1)</option><option value="off">DISABLED</option></select></label>
+          <label data-siege-field="clash" hidden>CLASH STARTS<select name="clashStarts" class="game-input"><option value="on" selected>NOW AND THEN</option><option value="off">NEVER</option></select></label>
           <label data-bot-field hidden>BOT DIFFICULTY<select name="botSkill" class="game-input"><option value="squire">SQUIRE</option><option value="knight" selected>KNIGHT</option><option value="champion">CHAMPION</option><option value="spellblade">SPELLBLADE</option></select></label>
           <button type="submit" class="join-button">RAISE PUBLIC ROOM</button>
           <button type="button" id="room-create-cancel" class="back-button">CANCEL</button>
@@ -874,10 +872,10 @@
           <label data-private-format hidden>FORMAT<select name="format" class="game-input"><option value="MATCH" selected>MATCH</option><option value="ENDLESS">ENDLESS EXHIBITION</option></select></label>
           <label data-private-rounds hidden>ROUNDS<select name="matchRounds" class="game-input"><option value="3" selected>3 ROUNDS</option><option value="5">5 ROUNDS</option><option value="7">7 ROUNDS</option></select></label>
           <label data-private-cap hidden>ROUND CAP<select name="endlessRoundCap" class="game-input"><option value="10">10 ROUNDS</option><option value="25" selected>25 ROUNDS</option><option value="50">50 ROUNDS</option><option value="0">NO CAP</option></select></label>
-          <label data-private-clash hidden>CLASH STARTS<select name="clashStarts" class="game-input"><option value="on" selected>ENABLED (12% IN 1V1)</option><option value="off">DISABLED</option></select></label>
+          <label data-private-clash hidden>CLASH STARTS<select name="clashStarts" class="game-input"><option value="on" selected>NOW AND THEN</option><option value="off">NEVER</option></select></label>
           <label data-private-team hidden>YOUR SIDE<select name="team" class="game-input"><option value="AUTO" selected>AUTO</option><option value="ATTACKERS">ATTACKERS</option><option value="DEFENDERS">DEFENDERS</option></select></label>
           <label data-private-bot hidden>BOT DIFFICULTY<select name="botSkill" class="game-input"><option value="squire">SQUIRE</option><option value="knight" selected>KNIGHT</option><option value="champion">CHAMPION</option><option value="spellblade">THE SPELLBLADE</option></select></label>
-          <label data-private-exp-dragoon hidden class="private-exp-toggle"><input name="experimentalDragOon" type="checkbox" /> EXPERIMENTAL DRAG-OON (BOTS &amp; PRIVATE ONLY)</label>
+          <label data-private-exp-dragoon hidden class="private-exp-toggle"><input name="experimentalDragOon" type="checkbox" /> EXPERIMENTAL MACHINE: DRAG-OON (BOTS &amp; PRIVATE ONLY)</label>
         </form>
         <p class="panel-copy private-rule-foot">You can still invite friends by code. Team matches fill unused places with bots.</p>
         <button id="private-create-right" class="mode-choice primary-command" type="button"><span>CREATE ROOM</span></button>
@@ -936,8 +934,9 @@
     <section id="lobby" class="lobby-screen hidden">
       <div class="lobby-content banner-panel"><div class="banner-scroll">
         <div class="lobby-banner"><span id="lobby-world">CASTLEWARD</span><small id="lobby-mode">FREE-FOR-ALL</small></div>
-        <p class="eyebrow">LOBBY</p>
-        <h2>ROOM <button id="copy-code" class="code-button"><span id="lobby-code">----</span></button></h2>
+        <p class="eyebrow" id="lobby-eyebrow">LOBBY</p>
+        <h2 id="lobby-solo-title" class="hidden"></h2>
+        <h2 id="lobby-room-title">ROOM <button id="copy-code" class="code-button"><span id="lobby-code">----</span></button></h2>
         <div id="lobby-state" class="lobby-state">WAITING FOR ANOTHER PLAYER</div>
         <div id="lobby-players" class="player-list"></div>
         <div id="lobby-votes" class="lobby-votes"></div>
@@ -981,8 +980,8 @@
     <section id="pause-menu" class="pause-menu hidden" role="dialog" aria-label="Arena menu">
       <div class="pause-card">
         <div id="pause-main-section" class="pause-section">
-          <h2>ARENA MENU</h2>
-          <p>The match continues while this menu is open.</p>
+          <h2 id="pause-heading">ARENA MENU</h2>
+          <p id="pause-copy">The match continues while this menu is open.</p>
           <button id="resume-game" class="wide-button primary-command">RESUME</button>
           <button id="pause-practice" class="wide-button" type="button" hidden>PRACTICE TOOLS</button>
           <button id="pause-leave" class="wide-button">RETURN TO MENU</button>
@@ -1162,7 +1161,7 @@
 
           <details class="practice-siege" id="practice-siege-machinations">
             <summary>SIEGE MACHINATIONS</summary>
-            <label class="siege-machine-choice" for="practice-siege-type">MACHINE <select id="practice-siege-type"><option value="bi-bye-llista">BI-BYE-LLISTA</option><option value="so-fist-ication">SO-FIST-ICATION</option><option value="fight-and-flight">FIGHT-AND-FLIGHT</option><option value="drag-oon">DRAG-OON [EXPERIMENTAL]</option></select></label>
+            <label class="siege-machine-choice" for="practice-siege-type">MACHINE <select id="practice-siege-type"><option value="bi-bye-llista">BI-BYE-LLISTA</option><option value="so-fist-ication">SO-FIST-ICATION</option><option value="fight-and-flight">FIGHT-AND-FLIGHT</option><option value="medescision">MEDESCISION</option><option value="drag-oon">DRAG-OON [EXPERIMENTAL]</option></select></label>
             <article class="practice-siege-machine">
               <header class="practice-siege-identity">
                 <h4 data-siege-title>BI-BYE-LLISTA</h4>
@@ -1238,6 +1237,7 @@
                 <option value="so-fist-ication">SIR UPPERCUFF · SO-FIST-ICATION</option>
                 <option value="fight-and-flight">MR. DONTE SHOOT · FIGHT-AND-FLIGHT</option>
                 <option value="valkyrie">CRASHMOND BURN · FLIGHT TO THE VALKYRIE</option>
+                <option value="medescision">DR. MAL PRACTICE · MEDESCISION</option>
               </select>
             </label>
             <label class="siege-machine-choice">DIFFICULTY
@@ -1307,7 +1307,7 @@
           <button data-tutorial-begin type="button">BEGIN TUTORIAL</button>
           <button data-tutorial-onboarding-skip type="button">SKIP TUTORIAL</button>
         </div>
-        <small>Skip to the menu and enter multiplayer immediately. Tutorial is always available from Solo.</small>
+        <small>Skip straight to the menu. The tutorial is always there, under PRACTICE &amp; TUTORIAL.</small>
       </div>
     </section>
 
@@ -1339,7 +1339,7 @@
             <button data-tutorial-practice type="button" hidden>CONTINUE IN PRACTICE</button>
             <button data-tutorial-restart type="button">RESTART TUTORIAL</button>
             <button data-tutorial-skip type="button">SKIP TUTORIAL</button>
-            <button data-tutorial-leave type="button">RETURN TO SOLO</button>
+            <button data-tutorial-leave type="button">LEAVE TUTORIAL</button>
           </div>
         </details>
       </div>
@@ -1360,9 +1360,17 @@
       <p id="renown-reward" role="status"></p>
       <p id="challenges-reward" hidden role="status" aria-live="polite"></p>
       <div id="final-scoreboard" class="final-scoreboard"></div>
+      <div id="end-rival" class="vote-row end-rival hidden" role="radiogroup" aria-label="Rival for the next duel">
+        <span>NEXT RIVAL</span>
+        <button type="button" class="vote-chip" role="radio" data-skill="squire">SQUIRE</button>
+        <button type="button" class="vote-chip" role="radio" data-skill="knight">KNIGHT</button>
+        <button type="button" class="vote-chip" role="radio" data-skill="champion">CHAMPION</button>
+        <button type="button" class="vote-chip" role="radio" data-skill="spellblade">THE SPELLBLADE</button>
+      </div>
       <div class="end-actions">
         <button id="seek-another" class="wide-button primary-command hidden">SEEK ANOTHER</button>
         <button id="rematch" class="wide-button primary-command">PLAY AGAIN</button>
+        <button id="end-setup" class="wide-button hidden">CHANGE ARENA</button>
         <button id="end-armory" class="wide-button">VISIT ARMORY</button>
         <button id="leave" class="wide-button">RETURN TO MENU</button>
       </div>

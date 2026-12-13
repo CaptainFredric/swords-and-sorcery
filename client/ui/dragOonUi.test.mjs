@@ -96,25 +96,26 @@ test('machineGaugeView and mountedSiegeSkillTile report DRAG-OON furnace heat, f
 });
 
 test('SiegeMachinePicker, Workshop, Practice, Private rules, and fleetRenderKind keep DRAG-OON experimental-gated', () => {
-  // Canonical defaults remain strictly 3 machines
-  assert.equal(siegePickerCards().length, 3);
-  assert.equal(siegeArmoryView().length, 3);
-  assert.match(siegePickerStatus(null), /1–3/);
+  // The regular draft: four machines (Medescision graduated on 10 December), DRAG-OON not among them
+  assert.equal(siegePickerCards().length, 4);
+  assert.equal(siegeArmoryView().length, 4);
+  assert.match(siegePickerStatus(null), /1–4/);
+  assert.equal(siegePickerCards().some((c) => c.id === 'drag-oon'), false);
 
   // Experimental mode surfaces DRAG-OON in picker, workshop view, Practice copy, Private preview, and renderer routing
-  assert.equal(siegePickerCards({ experimentalDragOon: true }).length, 4);
-  assert.match(siegePickerStatus(null, { experimentalDragOon: true }), /1–4/);
+  assert.equal(siegePickerCards({ experimentalDragOon: true }).length, 5, 'the four, and DRAG-OON');
+  assert.match(siegePickerStatus(null, { experimentalDragOon: true }), /1–5/);
   assert.match(siegePickerMarkup({ experimentalDragOon: true }), /DRAG-OON \[EXP\]/);
 
   const expView = siegeArmoryView({ dragOon: 'flightLikeHell' }, { experimental: true });
-  assert.equal(expView.length, 4);
+  assert.equal(expView.length, 5);
   const dragEntry = expView.find((m) => m.id === 'dragOon');
   assert.ok(dragEntry?.experimental);
   const leap = dragEntry.attacks.find((a) => a.id === 'firesTheLimit');
   assert.equal(leap.name, "FUEL'S THE LIMIT");
   assert.equal(
     leap.summary,
-    'Ignite fuel beneath your hull to propel yourself through the air and crash down upon foes.',
+    'Ignite fuel under the hull to leap, then crash down on enemies.',
   );
   assert.equal(dragEntry.skills.find((s) => s.id === 'flightLikeHell')?.equipped, true);
   assert.equal(dragEntry.skills.length, 3, 'DRAG-OON Armory loadout offers 3 Siege Skills');
@@ -138,7 +139,7 @@ test('SiegeMachinePicker, Workshop, Practice, Private rules, and fleetRenderKind
   });
   assert.equal(priv.ok, true);
   assert.equal(priv.settings.siegeBladesSettings.experimentalDragOon, true);
-  assert.match(priv.summary, /DRAG-OON EXP/);
+  assert.match(priv.summary, /PROTOTYPES/);
 
   // Rite of Ascension HUD states & armory copy
   const riteDrag = {

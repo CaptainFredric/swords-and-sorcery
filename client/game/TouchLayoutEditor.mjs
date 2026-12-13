@@ -3,9 +3,7 @@
 // resize buttons, choose Left/Right-handed presets, adjust opacity, and persist custom layouts.
 
 import {
-  DEFAULT_ON_FOOT_LAYOUT,
-  DEFAULT_FLIGHT_LAYOUT,
-  DEFAULT_BALLISTA_LAYOUT,DEFAULT_RAM_LAYOUT,DEFAULT_DRAG_OON_LAYOUT,TOUCH_LAYOUT_PAGES,layoutForMode,
+  defaultsForPage,TOUCH_LAYOUT_PAGES,layoutForMode,
   mirrorLayoutHorizontal,
   clampPlacement,
   loadTouchLayout,
@@ -132,6 +130,7 @@ export class TouchLayoutEditor {
     this.opacitySlider.value=String(Math.round(this.layouts.opacity*100));
     if(this.opacityOutput)this.opacityOutput.textContent=this.opacitySlider.value+'%';
     this.active = true;
+    this.onActive?.(true);
     document.body.classList.add('touch-layout-editor-open');
     this.mode = mode ?? (this.touchControls.dragMounted ? 'dragOon':
       this.touchControls.flightMounted ? 'flight':
@@ -162,6 +161,7 @@ export class TouchLayoutEditor {
   close({resumeArena=this.resumeArenaAfterClose}={}) {
     if(!this.active)return;
     this.active = false;
+    this.onActive?.(false);
     this.resumeArenaAfterClose=false;
     document.body.classList.remove('touch-layout-editor-open');
     this.selectedAction = null;
@@ -201,11 +201,9 @@ export class TouchLayoutEditor {
   }
 
   resetCurrentMode() {
-    const defaults={onFoot:DEFAULT_ON_FOOT_LAYOUT,flight:DEFAULT_FLIGHT_LAYOUT,
-      ballista:DEFAULT_BALLISTA_LAYOUT,ram:DEFAULT_RAM_LAYOUT,dragOon:DEFAULT_DRAG_OON_LAYOUT};
     this.layouts.presets??={};
     this.layouts.presets[this.mode]='right';
-    this.layouts[this.mode]=structuredClone(defaults[this.mode]);
+    this.layouts[this.mode]=structuredClone(defaultsForPage(this.mode));
     this.setMode(this.mode);
     this.#persistLayout();
   }
@@ -214,10 +212,8 @@ export class TouchLayoutEditor {
     this.layouts.handedness=handedness;
     this.layouts.presets??={};
     this.layouts.presets[this.mode]=handedness;
-    const defaults={onFoot:DEFAULT_ON_FOOT_LAYOUT,flight:DEFAULT_FLIGHT_LAYOUT,
-      ballista:DEFAULT_BALLISTA_LAYOUT,ram:DEFAULT_RAM_LAYOUT,dragOon:DEFAULT_DRAG_OON_LAYOUT};
-    const chosen=handedness==='left'?mirrorLayoutHorizontal(defaults[this.mode]):
-      structuredClone(defaults[this.mode]);
+    const chosen=handedness==='left'?mirrorLayoutHorizontal(defaultsForPage(this.mode)):
+      structuredClone(defaultsForPage(this.mode));
     this.layouts[this.mode]=chosen; // do not destroy edits on other pages
     this.setMode(this.mode);
     this.#persistLayout();
