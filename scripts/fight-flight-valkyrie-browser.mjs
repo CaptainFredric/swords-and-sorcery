@@ -87,6 +87,8 @@ try{
   pending.delete(m.id);if(m.error)fn.reject(Error(m.error.message));else fn.resolve(m.result);
  };
  await send('Page.enable');await send('Runtime.enable');
+ // CI draws in software: the same page and the same pointer coordinates, a third of the pixels each way.
+ if(process.env.CI)await send('Emulation.setDeviceMetricsOverride',{width:1280,height:800,deviceScaleFactor:.35,mobile:false});
  await send('Page.navigate',{url:base+'/?debug'});
  await until(()=>evaluate("document.querySelector('#loading-veil')?.classList.contains('done')"),'fully loaded menu');
  await evaluate("document.querySelector('#player-name').value='Flight browser probe';document.querySelector('#solo-button').click()");

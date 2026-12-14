@@ -88,6 +88,8 @@ try{
   pending.delete(m.id);if(m.error)fn.reject(Error(m.error.message));else fn.resolve(m.result);
  };
  await send('Page.enable');await send('Runtime.enable');
+ // CI draws in software: the same page and the same pointer coordinates, a third of the pixels each way.
+ if(process.env.CI)await send('Emulation.setDeviceMetricsOverride',{width:1280,height:800,deviceScaleFactor:.35,mobile:false});
  if(process.env.FAF_CPU_THROTTLE)await send('Emulation.setCPUThrottlingRate',{rate:Number(process.env.FAF_CPU_THROTTLE)});
  await send('Page.navigate',{url:base+'/?debug'});
  await until(()=>evaluate("document.querySelector('#loading-veil')?.classList.contains('done')"),'fully loaded menu');
@@ -188,7 +190,8 @@ try{
  // the pitched rider never appeared. Observe the actual frame FIRST; keep
  // the same visibility-and-angle assertion, then capture the screenshot.
  await until(()=>evaluate("Boolean(window.__ssRuntime?.latestSnapshot?.fightFlight?.terminalDive)"),'real one-second Valkyrie commitment',160);
- const pitchEvidence=await until(()=>evaluate("(() => {const trace=window.__terminalPitchTrace??[],m=window.__ssRuntime?.latestSnapshot?.fightFlight,found=trace.find(s=>s.visible&&s.pitch>.3&&Math.abs(s.rider+s.pitch)<.12);return found?{observed:true,...found}:m?.terminalDive?.resolved?{observed:false,resolved:true}:null;})()"),'rendered Spellblade pitch during physical terminal dive',150);
+ // (a slow runner may draw a single frame of the dive, early in it: from .2 on, an untilted rider still fails the .12)
+ const pitchEvidence=await until(()=>evaluate("(() => {const trace=window.__terminalPitchTrace??[],m=window.__ssRuntime?.latestSnapshot?.fightFlight,found=trace.find(s=>s.visible&&s.pitch>.2&&Math.abs(s.rider+s.pitch)<.12);return found?{observed:true,...found}:m?.terminalDive?.resolved?{observed:false,resolved:true}:null;})()"),'rendered Spellblade pitch during physical terminal dive',150);
  assert.equal(pitchEvidence.observed,true,'a real visible rider frame must match chassis pitch, not merely the server state');
  await screenshot('04-terminal-sequence');
  const committed=await evaluate(flightState);

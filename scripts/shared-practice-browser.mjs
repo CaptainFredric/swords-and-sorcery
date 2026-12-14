@@ -253,7 +253,17 @@ try{
  await waitFor(()=>guest.evaluate("(() => {const r=window.__ssRuntime,p=r?.latestSnapshot?.players?.find(p=>p.id==='"+hostRoom.id+"');return Boolean(p&&(p.attackActive||p.attackCommitted>0));})()"),'guest sees genuine mounted sword state',110);
  await host.send('Input.dispatchMouseEvent',{type:'mouseReleased',x:640,y:420,button:'right',clickCount:1});
  assert.equal(await guest.evaluate("window.__ssRuntime?.latestSnapshot?.fightFlight?.shotSeq"),beforeSwordShot,'mounted RMB sword must not fire repeating crossbow');
- await waitFor(()=>guest.evaluate("Boolean((window.__flightSwordTrace??[]).some(s=>s.attack&&/^Slash_[123]$/.test(s.clip??'')))"),
+ // A swing can begin and end between two frames of a software-rendered guest: swing again until it has drawn one.
+ let swings=0;
+ await waitFor(async()=>{
+  if(await guest.evaluate("Boolean((window.__flightSwordTrace??[]).some(s=>s.attack&&/^Slash_[123]$/.test(s.clip??'')))"))return true;
+  if(++swings%4===0){
+   await host.send('Input.dispatchMouseEvent',{type:'mousePressed',x:640,y:420,button:'right',clickCount:1});
+   await sleep(80);
+   await host.send('Input.dispatchMouseEvent',{type:'mouseReleased',x:640,y:420,button:'right',clickCount:1});
+  }
+  return false;
+ },
    'real remote Spellblade sword animation agrees with attack state',110);
  // Prowess is measured independently of unlimited training readiness.
  await waitFor(()=>guest.evaluate("Number.isFinite(window.__ssRuntime?.latestSnapshot?.players?.find(p=>p.id==='"+hostRoom.id+"')?.prowess)"),
@@ -343,5 +353,7 @@ try{
  for(const b of browsers){b.ws?.close();b.child.kill('SIGTERM');}
  if(spawnedServer)spawnedServer.kill('SIGTERM');
  await sleep(1100);
+ // (a Chrome that ignored the request would keep this process, and the whole check, waiting after it had passed)
+ for(const b of browsers)if(b.child.exitCode===null&&!b.child.signalCode)b.child.kill('SIGKILL');
  for(const b of browsers)await rm(b.profile,{recursive:true,force:true}).catch(()=>{});
 }
