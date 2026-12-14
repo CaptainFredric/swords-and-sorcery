@@ -99,7 +99,7 @@ import { STEEL_RIPPLE } from './steelSheen.mjs';
 import { chillScale, spellFor } from '../../shared/src/spells.mjs';
 import { UltimateLines, VOICE_LINES, cryMoment, gauntletMoment, hearingFor, isLaughingEntry, voicePlacement, voiceRate } from './sound/voiceRules.mjs';
 import { lightningArrivalGag, whiteFlagDefeat } from './spellbladeAnimationPlan.mjs';
-import { MOMENTS, PROJECTILES, VoiceMoments, deathPose, lullAfterKills } from './sound/voiceMoments.mjs';
+import { MOMENTS, PROJECTILES, VoiceMoments, deathPose, lullAfterKills, mayVoice } from './sound/voiceMoments.mjs';
 import { VoiceScenes, eventDeterministicRoll } from './sound/voiceScenes.mjs';
 import { VoiceWatch } from './sound/voiceWatch.mjs';
 import { ENCOUNTERS, GROUNDED_FEED, VoiceEncounters } from './sound/voiceEncounters.mjs';
@@ -2868,8 +2868,8 @@ export class GameRuntime {
       said = this.voice.say(line, { speaker: playerId, source: this.#bodyPosition(playerId), gain: 0.8, chanceScale, delay, close: true, force, cry, earned, opening, part, rand, disruptedSpeaker, highPriority });
     } else {
       const body = this.#bodyPosition(playerId);
-      const snapshotPlayer = this.latestSnapshot?.players.find((p) => p.id === playerId);
-      if (!body || (snapshotPlayer?.actorKind === 'dummy' && !this.socket.inspectionAvailable)) return false;
+      // (the yard's dummies are Spellblades too, and speak as one: mayVoice)
+      if (!body || !mayVoice(this.latestSnapshot?.players.find((p) => p.id === playerId), line)) return false;
       const isDeathCam = Boolean(this.deathCam && this.localAuth?.alive === false);
       const listener = isDeathCam
         ? { x: this.camera.position.x, z: this.camera.position.z }
@@ -3265,7 +3265,7 @@ export class GameRuntime {
     let paired = false;
     if (standing && this.voice) {
       // (the pair only when the one rammed can say it with him: a knight who speaks, his mouth free)
-      const both = target?.actorKind !== 'dummy' && !this.voice.director?.saying?.(event.targetId, this.voice.engine.now);
+      const both = Boolean(target) && !this.voice.director?.saying?.(event.targetId, this.voice.engine.now);
       for (const say of this.moments.lines(event.playerId, ['steelRamHit'])) {
         if (say.line === 'steelOof' && !both) continue;
         if (!this.#say(say.line, say.speaker, say)) continue;
