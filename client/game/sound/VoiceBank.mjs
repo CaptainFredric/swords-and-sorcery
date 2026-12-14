@@ -10,6 +10,26 @@ import { appUrl } from '../../appUrl.mjs';
 const BASE = '/client/assets/voice/';
 // in the Credits, the breath between the parts of a line said in parts
 const PREVIEW_PART_GAP = 0.22;
+// a part said round and round: how long it goes on after whoever keeps it up last did (it can never be left running: a
+// match over, a page in the background), and how it is cut to go round: where it is first heard, and its ends eased
+export const LOOP = Object.freeze({ leaseSec: 2, heard: 0.01, leadSec: 0.012, easeSec: 0.006 });
+
+/**
+ * One turn of a recording that goes round every `seconds`: from just before it is first heard (a decoder may put a
+ * little silence in front of it), with its two ends eased so they meet without a click. { channels, sampleRate }.
+ */
+export function loopTurn(channels, sampleRate, seconds) {
+  let first = channels[0].length;
+  for (const data of channels) { const i = data.findIndex((v) => Math.abs(v) > LOOP.heard); if (i >= 0) first = Math.min(first, i); }
+  const from = first < channels[0].length ? Math.max(0, first - Math.round(LOOP.leadSec * sampleRate)) : 0;
+  const length = Math.round(seconds * sampleRate), ease = Math.round(LOOP.easeSec * sampleRate);
+  return channels.map((data) => {
+    const turn = new Float32Array(length);
+    turn.set(data.subarray(from, from + length));
+    for (let i = 0; i < ease; i += 1) { turn[i] *= i / ease; turn[length - 1 - i] *= i / ease; }
+    return turn;
+  });
+}
 
 export class VoiceBank {
   constructor(engine, { base = BASE, director = new VoiceDirector(), timbre = OTHER_KNIGHTS } = {}) {
@@ -21,6 +41,8 @@ export class VoiceBank {
     this.takes = new Map();
     // where each take's beats fall (a line subtitled a beat at a time: seconds into the take), alongside its takes
     this.takeBeats = new Map();
+    // the parts that go round, cut to (one turn each, made as first wanted)
+    this.turns = new Map();
     this.lastTake = new Map();
     // what each knight is saying now (the handle to stop it, if a line that matters more cuts it)
     this.playing = new Map();
@@ -96,16 +118,19 @@ export class VoiceBank {
     const parts = VOICE_LINES[line]?.parts ?? 0;
     if (parts && !takes[part ?? 0]) return false;
     const index = parts ? part ?? 0 : this.#nextTake(`line:${line}`, takes.length);
-    const take = takes[index];
+    // (a part that goes round: one turn of it, played until it is no longer kept up (sustain) or is cut)
+    const turnSec = VOICE_LINES[line]?.loops?.[index] ?? null;
+    const take = turnSec ? this.#turn(line, index, turnSec) : takes[index];
     if (!force && !cry && !earned && !opening && VOICE_LINES[line]?.kind === 'sentence') chanceScale *= this.audibleHistory.scale(line,speaker,this.engine.now,source);
-    const verdict = this.director.consider(line, speaker, this.engine.now, { chanceScale, force, cry, earned, opening, chorus, source, duration: delay + take.duration / Math.max(0.5, rate), rand, disruptedSpeaker, partIndex: index, highPriority });
+    const verdict = this.director.consider(line, speaker, this.engine.now, { chanceScale, force, cry, earned, opening, chorus, source, duration: delay + (turnSec ? LOOP.leaseSec : take.duration / Math.max(0.5, rate)), rand, disruptedSpeaker, partIndex: index, highPriority });
     if (!verdict) return false;
     this.lastTake.set(`line:${line}`, index);
     // a line that matters more cuts the one it overrides (a short fade, not a click)
     for (const cut of verdict.stop) {
       const handle = this.playing.get(cut);
       const cutLine = handle?.line;
-      const wasSentence = Boolean(cutLine && (VOICE_LINES[cutLine]?.kind === 'sentence' || VOICE_LINES[cutLine]?.subtitle));
+      // (the next part of his own line following on is no interruption)
+      const wasSentence = !(earned && cut === speaker && cutLine === line) && Boolean(cutLine && (VOICE_LINES[cutLine]?.kind === 'sentence' || VOICE_LINES[cutLine]?.subtitle));
       this.audibleHistory.cancel(handle?.audibleEntry,this.engine.now);
       handle?.stop?.(0.1);
       this.playing.delete(cut);
@@ -121,6 +146,7 @@ export class VoiceBank {
     const handle = this.engine.playBuffer(take, {
       bus: 'voice', pan: close ? 0 : pan, gain: gain * rule.gain * gainScale, rate: played, delay, offset,
       ...(offset > 0 ? { attack: 0.015 } : {}),
+      ...(turnSec ? { loop: true } : {}),
       reverb: close ? VOICE_HEARING.own : reverb,
       // (another knight: through his own helm, a little rougher than mine)
       ...(close || !this.timbre ? {} : { shape: (ctx) => this.timbre.build(ctx, speaker) }),
@@ -131,19 +157,54 @@ export class VoiceBank {
       handle.ruleGain = rule.gain * gainScale;
       handle.close = close;
       handle.endsAt = this.engine.now + delay + playDuration / Math.max(0.5, played);
+      if (turnSec) {
+        handle.round = true;
+        handle.loudness = Math.min(1, gain / 0.8);
+        handle.endsAt = this.engine.now + delay + LOOP.leaseSec;
+        handle.keep?.(LOOP.leaseSec);
+      }
       this.playing.set(speaker, handle);
       if (rule.kind === 'sentence' && !this.engine.muted && (this.engine.levels?.master ?? 1) > 0 && (this.engine.levels?.voice ?? 1) > 0) handle.audibleEntry = this.audibleHistory.note(line,speaker,this.engine.now+delay,source);
     }
     const seconds = playDuration / Math.max(0.5, played);
     // a spoken line: the music and the wind give way under it (a grunt does not need them to)
-    if (rule.kind === 'sentence') this.engine.duck?.(seconds, { amount: Math.min(1, gain / 0.8), delay });
+    if (rule.kind === 'sentence') this.engine.duck?.(turnSec ? LOOP.leaseSec : seconds, { amount: Math.min(1, gain / 0.8), delay });
     // (a line subtitled a beat at a time: where each beat falls, as it is played)
     const beats = verdict.screamOnly ? null : (takeBeats?.map((at) => at / Math.max(0.5, played)) ?? null);
     const textOverride = verdict.screamOnly ? 'HAAAAGH!' : null;
     this.onSpoken?.({ line, speaker, delay, seconds, close, ...(parts ? { part: index } : {}), ...(beats ? { beats } : {}), ...(textOverride ? { textOverride } : {}) });
     // (how long it runs, for whoever times something on its end: the next part, an answer; and where its beats fall,
     // for a subtitle of its own: the menu's)
-    return { seconds, delay, ...(parts ? { part: index } : {}), ...(beats ? { beats } : {}), ...(verdict.screamOnly ? { screamOnly: true } : {}) };
+    return { seconds, delay, ...(turnSec ? { loop: true } : {}), ...(parts ? { part: index } : {}), ...(beats ? { beats } : {}), ...(verdict.screamOnly ? { screamOnly: true } : {}) };
+  }
+
+  /**
+   * Keep up a part that goes round, for a little longer: asked every frame, by whatever it is said about. False once he
+   * is no longer saying it (cut off by a line that matters more, or never begun).
+   */
+  sustain(speaker, line) {
+    const handle = this.playing.get(speaker), now = this.engine.now;
+    if (!handle?.round || handle.line !== line || now > handle.endsAt) return false;
+    const until = now + LOOP.leaseSec;
+    if (!this.director.sustain(speaker, line, now, until)) return false;
+    // (told again a few times a second: a game that stutters does not break him off)
+    if (handle.endsAt - now > LOOP.leaseSec * 0.85) return true;
+    handle.endsAt = until;
+    handle.keep?.(LOOP.leaseSec);
+    this.engine.duck?.(LOOP.leaseSec, { amount: handle.loudness });
+    this.onSustained?.({ line, speaker, seconds: LOOP.leaseSec });
+    return true;
+  }
+
+  // one turn of a part that goes round, as a buffer of its own
+  #turn(line, index, seconds) {
+    const key = `${line}:${index}`, take = this.takes.get(line)[index];
+    if (!take.getChannelData || !this.engine.buffer) return take;
+    if (!this.turns.has(key)) {
+      const channels = Array.from({ length: take.numberOfChannels }, (_, i) => take.getChannelData(i));
+      this.turns.set(key, this.engine.buffer(loopTurn(channels, take.sampleRate, seconds), take.sampleRate));
+    }
+    return this.turns.get(key);
   }
 
   /** How long one recording of a line in parts runs (seconds), or null while it is not loaded. */

@@ -3,9 +3,9 @@
 // boast not yet tested, a burial spot offered. Each is remembered with who said it, to whom and when, and forgotten the
 // moment it stops being true, so a line that follows another follows it for a reason.
 //
-//   Did you get it? Medescision's operator keeps Spearer of Bad News on one foe. Very rarely he asks whether they got
-//   it; if the thrusting goes on, he goes on asking, at his own pace and never faster for another thrust. It stops as
-//   the thrusting does (the button, the Charge, the seat, the foe slipping out of it, or the Spearer turned to
+//   Did you get it? Medescision's operator keeps Spearer of Bad News on one foe. He asks whether they got it, and goes
+//   straight on asking, round and round without a pause, at his own pace and never faster for another thrust. It stops
+//   as the thrusting does (the button, the Charge, the seat, the foe slipping out of it, or the Spearer turned to
 //   catching bolts). If that very foe dies of it while he is still on the subject, "It was too much for him." has been
 //   earned: no roll, and at the end of the question he is in the middle of.
 //
@@ -26,10 +26,9 @@ const lineFor = (tag) => VOICE_LINE_LIST.find((line) => !line.coming && line.tri
 export const ENCOUNTERS = Object.freeze({
   news: Object.freeze({
     line: lineFor('newsInquiry'), payoff: lineFor('newsTooMuch'),
-    settled: 4,            // thrusts landed on the same foe before he may wonder
+    settled: 6,            // hits landed on the same foe without a break (a second of it) before he wonders
     gapSec: 1.1,           // no thrust landing on them for this long: they are out of it
-    repeats: 2,            // he goes round with the question at most this often
-    breathSec: 0.35,       // between one asking and the next
+    followSec: 0.6,        // from the first asking to the round of them: in time with it, no breath between
     overwhelming: 12,      // without the question: this many thrusts landed in one barrage, and dead of it
     remembersSec: 1.6,     // said and only just over, a death still answers it
   }),
@@ -113,10 +112,11 @@ export function conclusionOf(snapshot, now) {
 export class VoiceEncounters {
   /**
    * say(line, speaker, options): the voice's; raise(speaker, tags, options): a moment, as any other (true if anything was
-   * said); cut(speaker): he breaks off; speaking(speaker): the line he is saying, or null.
+   * said); cut(speaker): he breaks off; sustain(speaker, line): he goes on with a line that goes round (false if he no longer is); speaking(speaker): the line he is saying, or null.
    */
-  constructor({ say = () => false, raise = () => false, cut = () => {}, speaking = () => null } = {}) {
+  constructor({ say = () => false, raise = () => false, cut = () => {}, sustain = () => false, speaking = () => null } = {}) {
     this.say = say;
+    this.sustain = sustain;
     this.raise = raise;
     this.cut = cut;
     this.speaking = speaking;
@@ -125,7 +125,8 @@ export class VoiceEncounters {
 
   /** A new match: nothing carries over. */
   reset() {
-    this.barrages = new Map();   // operator -> { foe, hits, lastAt, weighed, asking: null | { until, marks, rounds }, answer }
+    for (const [operator, barrage] of this.barrages ?? []) this.#hush(operator, barrage);
+    this.barrages = new Map();   // operator -> { foe, hits, lastAt, asking: null | { from, until, round: null | { from, seconds, beats }, over }, answer }
     this.lines = new Map();      // machine -> { operator, foe, from, gap, heldFrom, path, last, said, groaned }
     this.approaches = new Map(); // knight -> { machine, since, at }: going at a machine
     this.challenges = new Map(); // knight -> { machine, operator, until, backSince, withdrawn }
@@ -163,17 +164,16 @@ export class VoiceEncounters {
     if (barrage?.answer) return;
     if (!barrage || (barrage.foe !== victimId && !barrage.asking) || at - barrage.lastAt > rule.gapSec) {
       if (barrage?.asking) this.#hush(attackerId, barrage);
-      this.barrages.set(attackerId, barrage = { foe: victimId, hits: 0, lastAt: at, weighed: false, asking: null, answer: null });
+      this.barrages.set(attackerId, barrage = { foe: victimId, hits: 0, lastAt: at, asking: null, answer: null });
     }
     // (two in the way of it: the one he is asking keeps his attention)
     if (barrage.foe !== victimId) return;
     barrage.hits += 1;
     barrage.lastAt = at;
-    if (barrage.weighed || barrage.hits < rule.settled || !(event.health > 0)) return;
-    barrage.weighed = true;
-    // (one roll a barrage, at the line's own odds)
-    const said = this.say(rule.line, attackerId, { part: 0 });
-    if (said) barrage.asking = { until: at + (said.delay ?? 0) + said.seconds, marks: [], rounds: 0 };
+    if (barrage.asking || barrage.hits < rule.settled || !(event.health > 0)) return;
+    // (once a barrage, at the line's own odds and cooldown; not his turn to speak yet, he asks at a later hit)
+    const said = this.say(rule.line, attackerId, { part: 0, opening: true });
+    if (said) barrage.asking = { from: at + (said.delay ?? 0), until: at + (said.delay ?? 0) + said.seconds, round: null, over: false };
   }
 
   // he breaks off where he is: nobody is listening any more
@@ -194,7 +194,8 @@ export class VoiceEncounters {
     const rule = ENCOUNTERS.news;
     for (const [operator, barrage] of [...this.barrages]) {
       if (barrage.answer) {
-        if (now < barrage.answer.at) continue;
+        // (until then he is still asking)
+        if (now < barrage.answer.at) { this.sustain(operator, rule.line); continue; }
         this.barrages.delete(operator);
         if (byId.get(operator)?.alive === false) continue;
         if (this.speaking(operator) === rule.line) this.cut(operator);
@@ -205,15 +206,17 @@ export class VoiceEncounters {
       const thrusting = Boolean(carriage?.spearer?.firing);
       if (!thrusting || byId.get(operator)?.alive === false || now - barrage.lastAt > rule.gapSec) { this.barrageOver(operator); continue; }
       const asking = barrage.asking;
-      if (!asking || now < asking.until + rule.breathSec) continue;
-      // still at it, and still no answer: he asks again (and again)
-      if (asking.rounds >= rule.repeats) continue;
+      if (!asking || asking.over || now < asking.from + rule.followSec) continue;
+      // still at it, and still no answer: he asks again, and again, for as long as it lasts
+      if (asking.round) {
+        // (somebody or something cut him off: he has lost his thread, for this barrage)
+        if (!this.sustain(operator, rule.line)) { asking.over = true; asking.until = now; asking.round = null; }
+        continue;
+      }
       const said = this.say(rule.line, operator, { part: 1, earned: true });
-      if (!said) { asking.rounds = rule.repeats; continue; }
-      asking.rounds += 1;
-      const from = now + (said.delay ?? 0);
-      asking.until = from + said.seconds;
-      asking.marks = (said.beats ?? []).map((beat) => from + beat);
+      if (!said) { asking.over = true; continue; }
+      asking.round = { from: now + (said.delay ?? 0), seconds: said.seconds, beats: said.beats ?? [0] };
+      asking.until = Infinity;
     }
   }
 
@@ -408,7 +411,10 @@ export class VoiceEncounters {
     if (barrage?.foe === victimId && source === 'medescision-thrust') {
       const asked = barrage.asking;
       if (asked && at <= asked.until + ENCOUNTERS.news.remembersSec) {
-        const mark = asked.marks.find((each) => each >= at + 0.05) ?? (at < asked.until ? asked.until : at + 0.3);
+        // (between one question and the next, wherever in the round he is)
+        const { round } = asked, into = round ? (((at + 0.05 - round.from) % round.seconds) + round.seconds) % round.seconds : 0;
+        const mark = round ? at + 0.05 + (round.beats.find((beat) => beat >= into) ?? round.beats[0] + round.seconds) - into
+          : at < asked.until ? asked.until : at + 0.3;
         barrage.answer = { at: Math.min(mark, at + 1.2) };
         out.victor = true;
       } else {

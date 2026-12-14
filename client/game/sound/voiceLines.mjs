@@ -32,6 +32,8 @@
 //     // parts: ['Wait, wait!!...', '...I TRICKED you!'] (a line said in parts, each when the game says so: its
 //     // recordings are its parts in order, one take each, cut from one master with windows: see RECORDING.md);
 //     // reply: true (an ordinary remark fit to be said back at a foe who has just spoken: the final duel's answer);
+//     // (a part may be { words, beats, loop }: loop, the seconds it goes round in without a pause, while it is kept up:
+//     // VoiceBank.sustain)
 //     // cumulative: true (a line in parts subtitled as far as it has got, the Sunder sentence's way: otherwise each part
 //     // is subtitled on its own);
 //     // beats: [{ words: 'The Abyss calls me...' }, { at: 2.9, words: 'hello?' }] (a line with a pause that carries the
@@ -2806,17 +2808,18 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'didYouGetIt',
     text: 'Did you get it? Did you get it? Did you get it? Did you get it? Did you get it? Did you get it? Did you get it? Did you get it? Did you get it?',
-    // (asked once as the barrage settles on somebody, then over and over while it goes on: voiceEncounters.mjs)
+    // (asked once as the barrage settles on somebody, then round and round without a pause while it goes on:
+    // voiceEncounters.mjs. loop: a ninth asking would begin this long after the first)
     parts: [
       'Did you get it?',
-      { words: 'Did you get it? Did you get it? Did you get it? Did you get it? Did you get it? Did you get it? Did you get it? Did you get it?', beats: [{ words: 'Did you get it?' }, { at: 0.86, words: 'Did you get it?' }, { at: 1.38, words: 'Did you get it?' }, { at: 1.90, words: 'Did you get it?' }, { at: 2.44, words: 'Did you get it?' }, { at: 2.96, words: 'Did you get it?' }, { at: 3.48, words: 'Did you get it?' }, { at: 4.02, words: 'Did you get it?' }] },
+      { words: 'Did you get it? Did you get it? Did you get it? Did you get it? Did you get it? Did you get it? Did you get it? Did you get it?', beats: [{ words: 'Did you get it?' }, { at: 0.86, words: 'Did you get it?' }, { at: 1.38, words: 'Did you get it?' }, { at: 1.90, words: 'Did you get it?' }, { at: 2.44, words: 'Did you get it?' }, { at: 2.96, words: 'Did you get it?' }, { at: 3.48, words: 'Did you get it?' }, { at: 4.02, words: 'Did you get it?' }], loop: 4.2 },
     ],
     trigger: 'newsInquiry',
-    priority: 'normal', rarity: 0.12, cooldown: 240,
+    priority: 'normal', rarity: 1, cooldown: 30,
     section: 'Battle & Abilities',
     credits: {
       title: 'Did You Get It?',
-      description: 'Very rarely during a sustained barrage of Spearer of Bad News against an opponent.',
+      description: 'During a sustained barrage of Spearer of Bad News against an opponent.',
       note: 'The recipient has yet to acknowledge receipt of the news.',
     },
     voice: { drive: 2.0, rmsDb: -16.5 }, file: ['didyougetitx1.mp3', 'DidYouGetItx8.mp3'],
@@ -3373,6 +3376,7 @@ export function validateVoiceLines({ declarations = VOICE_LINE_DECLARATIONS, man
     if (line.parts !== undefined && (!Array.isArray(line.parts) || line.parts.length < 2 || !line.parts.every((part) => wordsOf(part)))) {
       errors.push(`${at} parts must be the words of each part, two or more`);
     }
+    if (Array.isArray(line.parts) && line.parts.some((part) => part?.loop !== undefined && !(part.loop > 0))) errors.push(`${at} a part's loop is the seconds it goes round in`);
     if (line.cumulative !== undefined && !line.parts) errors.push(`${at} cumulative is for a line said in parts`);
     if (line.beats !== undefined && line.parts) errors.push(`${at} a line in parts gives each part its own beats`);
     const beatLists = [line.beats, ...(Array.isArray(line.parts) ? line.parts.map((part) => part?.beats) : [])].filter((beats) => beats !== undefined);

@@ -401,6 +401,13 @@ export class SoundEngine {
         if (Number.isFinite(level)) amp.gain.setTargetAtTime(Math.max(0, level), Math.max(now, start), 0.06);
         if (Number.isFinite(side) && panner) panner.pan.setTargetAtTime(Math.max(-1, Math.min(1, side)), Math.max(now, start), 0.06);
       },
+      /** A loop only: it ends by itself this many seconds from now, unless told again (nothing left to stop it plays on). */
+      keep: (seconds) => {
+        if (stopped || !loop) return;
+        const until = Math.max(ctx.currentTime, start) + seconds;
+        try { source.stop(until); } catch { return; }
+        source.onended = () => this.#release([source, out, panner, amp, ...(shaped?.nodes ?? [])], until);
+      },
       stop: (fade = 0.08) => {
         if (stopped) return;
         stopped = true;

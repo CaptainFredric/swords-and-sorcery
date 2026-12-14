@@ -54,6 +54,7 @@ export const VOICE_LINES = Object.freeze(Object.fromEntries(VOICE_LINE_LIST.filt
     ...(line.perLife ? { perLife: line.perLife } : {}),
     ...(priority === STATE ? { interrupts: true } : {}),
     ...(line.parts ? { parts: line.parts.length } : {}),
+    ...(line.parts?.some((part) => part?.loop) ? { loops: Object.freeze(line.parts.map((part) => part?.loop ?? null)) } : {}),
     ...(line.lecture ? { lecture: true } : {}),
   })];
 })));
@@ -577,6 +578,16 @@ export class VoiceDirector {
     if (speaker === null) this.thisLife.clear();
     for (const key of [...this.thisLife.keys()]) if (key.startsWith(`${speaker}:`)) this.thisLife.delete(key);
     this.cancelSuppression(speaker);
+  }
+
+  /** `speaker` is still saying `line` (a part that goes round and round), until `until`: false if he no longer is. */
+  sustain(speaker, line, now, until) {
+    if (this.protectedSpeakers.has(speaker) || this.saying(speaker, now) !== line) return false;
+    const own = this.speaking.get(speaker);
+    own.until = Math.max(own.until, until);
+    this.lastSpoke.set(speaker, now);
+    this.lastSentence.set(speaker, now);
+    return true;
   }
 
   /** The line `speaker` is saying at `now` (its id), or null. */

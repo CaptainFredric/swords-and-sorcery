@@ -1628,7 +1628,7 @@ function guardChallengeContact(room, defender, attacker, nowSec) {
 
 export function applyDamage(room, attackerId, victimId, amount, source, nowSec, knockback = null, {
   steel = 0, turned = 0, clean = false, level = DAMAGE_LEVELS.normal, ultimate = false, rawDamage = amount, contactFacts = null,
-  minDamage = null, skipSteel = false, ongoing = false, infusionCastKey = null,
+  minDamage = null, skipSteel = false, ongoing = false, guarded = false, infusionCastKey = null,
   killVariant = null, guardWouldSave = false, infusionTiers = null,
   internalHazard = false, bypassImmunity = false,
   // (Medescision's harpoon wounds the allies it rescues, deliberately; nothing else passes this)
@@ -1764,6 +1764,7 @@ export function applyDamage(room, attackerId, victimId, amount, source, nowSec, 
   const event = { type: 'damage', attackerId: creditAttackerId, victimId, source, amount: finalAmount, health: victim.health, push: knockback ?? null, at: nowSec };
   if (inDenial) event.inDenial = true;
   if (ongoing) event.ongoing = true;
+  if (guarded) event.guarded = true; // (what a Guard let through)
   if (internalHazard) event.internalHazard = true;
   if (finalSteel > 0.005) {
     if (source !== 'burn') event.steel = finalSteel;
@@ -4448,7 +4449,7 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
       }
     }
   }
-  if (hasMedescision(room) && !isOthersFreeze) { if (room.medescision) stepMedescisionLab(room, nowSec); stepMedescision(room, dt, nowSec, world, { applyDamage, killPlayer, staggerBy, breakGuard, interruptHitActions, damageFleetMachine, raycastFleet }); }
+  if (hasMedescision(room) && !isOthersFreeze) { if (room.medescision) stepMedescisionLab(room, nowSec); stepMedescision(room, dt, nowSec, world, { applyDamage, killPlayer, staggerBy, breakGuard, interruptHitActions, damageFleetMachine, raycastFleet, isInGuardCone }); }
   // Run AFTER vehicle physics, BEFORE damage/projectiles/Steel. Removing a
   // machine beyond abyssY here avoids zombie Practice build/rebuild slots and
   // guarantees later systems never operate an out-of-world chassis.

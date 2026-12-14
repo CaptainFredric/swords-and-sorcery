@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { VOICE_LINE_LIST, beatsOf, linesFor, validateVoiceLines, voiceLine } from './voiceLines.mjs';
 import { VOICE_LINES, VoiceDirector } from './voiceRules.mjs';
 import { VoiceMoments } from './voiceMoments.mjs';
-import { VoiceBank } from './VoiceBank.mjs';
+import { LOOP, VoiceBank, loopTurn } from './VoiceBank.mjs';
 import { ENCOUNTERS, GROUNDED_FEED, VoiceEncounters, conclusionOf } from './voiceEncounters.mjs';
 import { LECTURE, VoiceLecture, lectureRoll } from './voiceLecture.mjs';
 import { killFeedChoice } from '../killFeedText.mjs';
@@ -18,7 +18,8 @@ const PACKET = {
   spinningScissors: ['Occasionally when initiating Cutting Corners against nearby opponents.', 'The dangers of running with scissors have been thoroughly documented. Spinning with them remains under investigation.', 1],
   dontBeSquare: ['Occasionally when catching an opponent in the revolutions of Cutting Corners.', 'He has taken considerable measures to ensure that there are no corners.', 1],
   addressEveryone: ['When initiating Cutting Corners in the presence of several nearby opponents.', 'Everyone within striking distance is cordially addressed.', 1],
-  didYouGetIt: ['Very rarely during a sustained barrage of Spearer of Bad News against an opponent.', 'The recipient has yet to acknowledge receipt of the news.', 2],
+  // (no longer 'very rarely': the creator wants it whenever a foe is kept at the point, 14 December)
+  didYouGetIt: ['During a sustained barrage of Spearer of Bad News against an opponent.', 'The recipient has yet to acknowledge receipt of the news.', 2],
   tooMuchForHim: ['When an opponent receiving the sustained Spearer of Bad News inquiry succumbs to the barrage.', 'The news was evidently more difficult to bear than anticipated.', 2],
   makeYouHeel: ['When harpooning an enemy and subsequently hauling him toward Medescision.', 'The patient has received a different kind of instruction.', 1],
   notOffHook: ['When an enemy remains tethered to Medescision and is subsequently dragged, swung or pulled out of position.', 'Getting off the hook requires considerably more than an apology.', 1],
@@ -75,17 +76,18 @@ test('every phrase of the lecture has its own caption, at its own time', () => {
 const stage = () => {
   const log = [];
   let speaking = null;
-  const world = { odds: true, now: 0 };
+  const world = { odds: true, now: 0, cutOff: false, sustained: 0 };
   const encounters = new VoiceEncounters({
     say: (line, speaker, options) => {
       if (!world.odds && !options.earned) return false;
       speaking = line;
       log.push({ line, speaker, ...options, at: world.now });
       const long = line === 'didYouGetIt' && options.part === 1;
-      return { delay: options.delay ?? 0, seconds: long ? 4.4 : 0.8, ...(long ? { beats: [0, 0.55, 1.07, 1.59, 2.13, 2.65, 3.17, 3.71] } : {}) };
+      return { delay: options.delay ?? 0, seconds: long ? 4.2 : 0.8, ...(long ? { beats: [0, 0.55, 1.07, 1.59, 2.13, 2.65, 3.17, 3.71] } : {}) };
     },
     raise: (speaker, tags, options) => { log.push({ raised: tags, speaker, ...options }); return false; },
     cut: (speaker) => { log.push({ cut: speaker, at: world.now }); speaking = null; },
+    sustain: (speaker, line) => { if (world.cutOff || speaking !== line) return false; world.sustained = world.now; return true; },
     speaking: () => speaking,
   });
   return { log, world, encounters };
@@ -103,14 +105,27 @@ function barrage({ encounters, world }, from, to, snapshot = field()) {
   }
 }
 
-test('did you get it: asked once the barrage has settled on somebody, then on and on, never again for another thrust', () => {
+test('did you get it: asked once the barrage has settled on somebody, then round and round without a pause for as long as it lasts', () => {
   const s = stage();
-  barrage(s, 10, 25);
+  barrage(s, 10, 40);
   const asked = s.log.filter((entry) => entry.line === 'didYouGetIt');
-  assert.deepEqual(asked.map((entry) => entry.part), [0, 1, 1], 'once, then the long asking, as often as it may and no oftener');
-  assert.ok(asked[0].at >= 10.45, 'not on the first thrust');
-  assert.ok(!asked[0].earned && asked[1].earned, 'one roll, at the line\'s own odds');
-  assert.ok(asked[2].at - asked[1].at > 4.4, 'each at its own pace');
+  assert.deepEqual(asked.map((entry) => entry.part), [0, 1], 'once, then the one round of them, never begun again');
+  assert.ok(asked[0].at >= 10.8 && asked[0].at < 11.2, `a second of it on the same foe (${asked[0].at})`);
+  assert.ok(asked[0].opening && asked[1].earned);
+  assert.ok(asked[1].at - asked[0].at < 0.65, 'straight on, in time');
+  assert.ok(s.world.sustained > 39.9 && !s.log.some((entry) => entry.cut), 'and kept up to the end');
+});
+
+test('cut off by something that matters more, he has lost his thread for that barrage', () => {
+  const s = stage();
+  barrage(s, 10, 14);
+  s.world.cutOff = true; barrage(s, 14, 15); s.world.cutOff = false;
+  barrage(s, 15, 20);
+  assert.equal(s.log.filter((entry) => entry.line === 'didYouGetIt').length, 2);
+  // (and one whose mouth was busy at first asks at a later hit)
+  const late = stage();
+  late.world.odds = false; barrage(late, 10, 13); late.world.odds = true; barrage(late, 13, 15);
+  assert.deepEqual(late.log.filter((entry) => entry.line === 'didYouGetIt').map((entry) => entry.part), [0, 1]);
 });
 
 test('it stops as the thrusting does, whatever stopped it', () => {
@@ -158,6 +173,85 @@ test('not for a foe who dies of something else, or of a barrage he was never ask
   const fall = s.encounters.death({ victimId: 'foe', killerId: 'doc', source: 'medescision-thrust', at: 13 });
   assert.equal(fall.victor, false);
   assert.deepEqual(fall.kill, ['spearerKill'], 'a rare remark of its own at most');
+});
+
+test('wherever in the round that foe dies, the answer falls between two questions and the asking is cut', () => {
+  for (const at of [13, 16.4, 21.05, 27.77]) {
+    const s = stage();
+    barrage(s, 10, at);
+    const from = s.log.find((entry) => entry.part === 1).at;
+    s.encounters.death({ victimId: 'foe', killerId: 'doc', source: 'medescision-thrust', at });
+    for (let t = at; t < at + 1.5; t += 1 / 60) { s.world.now = t; s.encounters.step(t, field()); }
+    const payoff = s.log.find((entry) => entry.line === 'tooMuchForHim');
+    assert.ok(payoff && payoff.at - at < 0.75, `${at}: at once`);
+    assert.ok(payoff.at - s.world.sustained < 0.05, 'asking right up to it');
+    const into = (payoff.at - from) % 4.2;
+    assert.ok([0, 0.55, 1.07, 1.59, 2.13, 2.65, 3.17, 3.71, 4.2].some((mark) => Math.abs(into - mark) < 0.03), `${at}: between two questions (${into})`);
+    assert.ok(s.log.some((entry) => entry.cut === 'doc'));
+  }
+});
+
+// the recorded round of them, as a decoder gives it (PCM16 mono or stereo)
+function recording(name) {
+  const bytes = readFileSync(new URL(`../../assets/voice/${name}.wav`, import.meta.url));
+  let at = 12, format = null, data = null;
+  while (at + 8 <= bytes.length) {
+    const id = bytes.toString('latin1', at, at + 4), size = bytes.readUInt32LE(at + 4);
+    if (id === 'fmt ') format = { count: bytes.readUInt16LE(at + 10), rate: bytes.readUInt32LE(at + 12) };
+    if (id === 'data') data = bytes.subarray(at + 8, at + 8 + size);
+    at += 8 + size + (size % 2);
+  }
+  const length = data.length / 2 / format.count;
+  return { rate: format.rate, channels: Array.from({ length: format.count }, (_, c) => Float32Array.from({ length }, (__, i) => data.readInt16LE((i * format.count + c) * 2) / 32768)) };
+}
+// the longest quiet stretch in a run of samples (seconds)
+function longestQuiet(data, rate, level = 0.03) {
+  const block = Math.round(rate * 0.005); let run = 0, most = 0;
+  for (let i = 0; i + block <= data.length; i += block) {
+    let sum = 0; for (let k = i; k < i + block; k += 1) sum += data[k] ** 2;
+    run = Math.sqrt(sum / block) < level ? run + 1 : 0; most = Math.max(most, run);
+  }
+  return most * 0.005;
+}
+
+test('the round of them meets its own beginning with no more of a gap than between any two, whatever silence the decoder put in front', () => {
+  const { channels, rate } = recording('did-you-get-it-2'), seconds = VOICE_LINES.didYouGetIt.loops[1];
+  for (const silence of [0, 0.048, 0.1]) {
+    const decoded = channels.map((data) => { const out = new Float32Array(data.length + Math.round(silence * rate)); out.set(data, Math.round(silence * rate)); return out; });
+    const [turn] = loopTurn(decoded, rate, seconds);
+    assert.equal(turn.length, Math.round(seconds * rate));
+    const twice = new Float32Array(turn.length * 2); twice.set(turn); twice.set(turn, turn.length);
+    const within = longestQuiet(turn.subarray(Math.round(0.1 * rate), Math.round(4 * rate)), rate), seam = longestQuiet(twice.subarray(Math.round(4 * rate), Math.round(4.5 * rate)), rate);
+    assert.ok(seam > 0.03 && seam <= within + 0.02, `the seam ${seam}s, between questions up to ${within}s`);
+    assert.ok(Math.abs(turn.at(-1)) < 1e-6 && Math.abs(turn[0]) < 1e-6, 'and no click');
+  }
+});
+
+test('kept up, it plays on as one sound; left alone, it ends by itself; cut, it is over', () => {
+  const played = [], engine = { running: true, now: 100, onReady: () => {}, duck: () => {}, playBuffer: (buffer, options) => {
+    const handle = { buffer, options, kept: [], stop: () => { handle.stopped = true; }, keep: (seconds) => handle.kept.push(engine.now + seconds) };
+    played.push(handle); return handle;
+  } };
+  const bank = new VoiceBank(engine, { director: new VoiceDirector({ rand: () => 0 }), timbre: null });
+  const cuts = []; bank.onCut = (speaker, info) => cuts.push(info);
+  bank.takes.set('didYouGetIt', [{ duration: 0.78 }, { duration: 4.4 }]);
+  bank.takeBeats.set('didYouGetIt', [null, [0, 0.55]]);
+  assert.ok(bank.say('didYouGetIt', { speaker: 'doc', part: 0, opening: true }));
+  assert.equal(bank.sustain('doc', 'didYouGetIt'), false, 'the single asking does not go round');
+  engine.now += 0.6;
+  assert.ok(bank.say('didYouGetIt', { speaker: 'doc', part: 1, earned: true })?.loop);
+  assert.equal(played[1].options.loop, true);
+  assert.equal(cuts.at(-1).wasSentence, false, 'following on from himself is no interruption');
+  for (let i = 0; i < 60 * 30; i += 1) { engine.now += 1 / 60; assert.equal(bank.sustain('doc', 'didYouGetIt'), true); }
+  assert.equal(played.length, 2, 'one sound throughout');
+  assert.ok(played[1].kept.at(-1) > engine.now && played[1].kept.at(-1) <= engine.now + LOOP.leaseSec);
+  assert.equal(bank.director.saying('doc', engine.now), 'didYouGetIt');
+  bank.cut('doc', 0.09, { done: true });
+  assert.ok(played[1].stopped); assert.equal(bank.sustain('doc', 'didYouGetIt'), false);
+  // a page put away mid-round: nobody keeps it up, and the sound was already told when to end
+  bank.say('didYouGetIt', { speaker: 'doc', part: 1, earned: true });
+  engine.now += LOOP.leaseSec + 0.1;
+  assert.equal(bank.director.saying('doc', engine.now), null); assert.equal(bank.sustain('doc', 'didYouGetIt'), false);
 });
 
 // ---------------------------------------------------------------------------------------------------------- the harpoon

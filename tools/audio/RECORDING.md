@@ -105,7 +105,8 @@ game with `?debug` and run `__ssRuntime.lecture.begin(playerId, 0)`.
 `client/game/sound/voiceEncounters.mjs` remembers what has passed between one knight and another, or a machine (a harpoon
 and how far it has dragged him, a machine called out, an Ultimate and what it did, a boast, a burial plot), and raises the
 tag for the line that answers it. Spearer's question is kept there too: asked once the barrage has settled on somebody,
-stopped when the barrage stops, and answered by "It was too much for him" only if that same foe dies of it.
+then round and round without a pause (its second part declares `loop`, the seconds one turn takes: `VoiceBank.sustain`
+keeps it up every frame, and it ends by itself soon after nobody does), stopped when the barrage stops, and answered by "It was too much for him" only if that same foe dies of it.
 
 ### Moments
 

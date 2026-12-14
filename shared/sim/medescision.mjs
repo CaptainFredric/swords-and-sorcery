@@ -13,6 +13,7 @@ import { surfaceHeightAt, segmentAabbHit, resolvePlayerWorld } from '../src/coll
 import { orientedBoxHit } from '../src/orientedBox.mjs';
 import { strongerChill } from '../src/spells.mjs';
 import { callSteel, permanentSteel, steelMitigate, steelStrength, steelTakes } from '../src/steel.mjs';
+import { GAME } from '../src/combat.mjs';
 import { STAGGER } from '../src/stagger.mjs';
 import { areAllies } from '../src/teams.mjs';
 import { getBiByeSolids } from './biByeLlista.mjs';
@@ -84,12 +85,15 @@ export const MEDESCISION = Object.freeze({
     // A machine is struck by each thrust that meets it (strike), and at least as often as a Spellblade while any of it is
     // in the area.
     thrust: Object.freeze({ rate: 12, reach: 6, radius: 0.1, body: 0.32, yawSpread: 0.45, pitchSpread: 0.28, hitsPerSec: 6,
-      damage: Object.freeze({ min: 1.5, max: 2, from: 0.5, full: 2.8, hold: 4.8, tip: 1.5 }),
+      damage: Object.freeze({ min: 3, max: 4, from: 0.5, full: 2.8, hold: 4.8, tip: 3 }),
       strike: Object.freeze({ min: 1.5, max: 3.5, from: 0.5, full: 2.8, hold: 4.8, tip: 3.0 }),
       // each hit drives them back from the launcher (m/s, at full damage: a barrage holds them off without pinning them)
       // and shakes their balance (STAGGER: a few seconds of it unbroken breaks it); hardened plate turns some of both, and
       // lets through steelLets of the wound
       shove: 0.4, stagger: 2.2, steelTurns: 0.5, steelLets: 0.5,
+      // a Spellblade's Guard facing the launcher turns most of each hit (what it lets through of the wound, the shove and
+      // the shaking), for guardStamina of it a hit: a full Guard holds for half of a full Charge, then breaks
+      guarded: Object.freeze({ lets: 0.15, shove: 0.5, stagger: 0.25, stamina: 2 }),
       propel: 0, forwardCone: 0.35, propelOver: 0, incidental: 0.35, incidentalCost: 4 }),
     guard: Object.freeze({ pad: 1.0, blockShare: 0.3, parryRadius: 1.0 }),
     posture: Object.freeze({ prepSec: 0.25, powerCap: 0.6, range: 10, cone: 1.2, harpoonSpeed: 60,
@@ -1379,12 +1383,26 @@ function thrust(room, m, nowSec, deps) {
       if (!p.alive || p.id === m.operatorId || p.id === m.patient?.id || medescisionAllies(room, m.operatorId, p.id)) continue;
       const at = spearerAreaReach(m, p.position, clear);
       if (at == null) continue;
-      const hurt = spearerThrustDamage(at), steel = steelStrength(p.steel, nowSec) > 0.05, k = hurt / T.damage.max * (steel ? T.steelTurns : 1);
+      const whole = spearerThrustDamage(at), steel = steelStrength(p.steel, nowSec) > 0.05, k = whole / T.damage.max * (steel ? T.steelTurns : 1);
+      const guarded = Boolean(p.guarding && p.guardStamina > 0 && deps.isInGuardCone?.(p, { position: from }, nowSec));
+      const hurt = whole * (guarded ? T.guarded.lets : 1), push = T.shove * k * (guarded ? T.guarded.shove : 1);
       const ax = p.position.x - from.x, az = p.position.z - from.z, flat = Math.hypot(ax, az) || 1;
-      deps.applyDamage?.(room, m.operatorId, p.id, hurt, 'medescision-thrust', nowSec, { x: ax / flat * T.shove * k, y: 0, z: az / flat * T.shove * k }, { minDamage: hurt * T.steelLets });
-      if (p.alive) deps.staggerBy?.(room, p, T.stagger * k, nowSec, m.operatorId);
+      deps.applyDamage?.(room, m.operatorId, p.id, hurt, 'medescision-thrust', nowSec, { x: ax / flat * push, y: 0, z: az / flat * push }, { minDamage: hurt * T.steelLets, guarded });
+      if (p.alive) deps.staggerBy?.(room, p, T.stagger * k * (guarded ? T.guarded.stagger : 1), nowSec, m.operatorId);
+      if (guarded && p.alive) {
+        const sliver = p.guardStamina < T.guarded.stamina;
+        p.guardStamina = Math.max(0, p.guardStamina - T.guarded.stamina); p.lastGuardDrainAt = nowSec;
+        // (one raised again with next to nothing left only gives way: a barrage never breaks the same Guard over and over)
+        if (sliver) p.guarding = false;
+        else if (p.guardStamina <= 0) {
+          deps.breakGuard?.(p, GAME.guardBreakStaggerMs / 1000, nowSec);
+          room.events.push({ type: 'guardBreak', attackerId: m.operatorId, defenderId: p.id, source: 'medescision-thrust', at: nowSec });
+        }
+      }
       struck += 1; amount = Math.max(amount, hurt);
-      if (on !== 'player') {
+      // (on a Guard it is the blade they hear, as on Steel)
+      if (guarded) { surface = 'steel'; steelHit = Math.max(steelHit, 0.8); }
+      else if (on !== 'player') {
         if (steel) { surface = 'steel'; steelHit = Math.max(steelHit, steelStrength(p.steel, nowSec)); }
         else if (surface !== 'steel') surface = 'body';
       } // (heard as a hit, wherever this thrust itself was drawn)

@@ -1445,6 +1445,17 @@ export class HUD {
     this.subtitleCues = [];
   }
 
+  /** `speaker` is still saying it (a line that goes round and round): his caption stays, if it is the one up. */
+  subtitleHold(speaker, seconds) {
+    const line = this.subtitleLine;
+    if (!line || this.subtitleSpeaker !== speaker || this.speechShown || !line.classList.contains('show')) return;
+    clearTimeout(this.subtitleHide);
+    this.subtitleHide = setTimeout(() => {
+      line.classList.remove('show');
+      this.#syncMachineCaptionClearance();
+    }, seconds * 1000);
+  }
+
   /**
    * `speaker` stopped speaking before their line was done (felled, or cut off by something else they say): their
    * caption fades as it always does, now, and one still waiting to be shown never is. Anyone else's stays.

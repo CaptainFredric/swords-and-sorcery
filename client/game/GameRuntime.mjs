@@ -225,6 +225,9 @@ export class GameRuntime {
     // every line said is written out, if the player wants it (a grunt has no words to write)
     this.subtitleHook = (said) => { this.#heard(said); this.#subtitle(said); };
     if (this.voice) this.voice.onSpoken = this.subtitleHook;
+    // (and one that goes round and round keeps its caption for as long as it does)
+    this.captionHold = ({ speaker, seconds }) => this.hud.subtitleHold?.(speaker, seconds);
+    if (this.voice) this.voice.onSustained = this.captionHold;
     // and a line cut off (by a line that matters more, or a fall) takes its caption with it
     this.speechInterrupted = new Map();
     this.pendingSentenceComplaints = new Map();
@@ -323,6 +326,7 @@ export class GameRuntime {
       say: (line, speaker, options) => this.#say(line, speaker, options),
       raise: (speaker, tags, options) => this.#sayMoment(speaker, tags, options),
       cut: (speaker) => this.voice?.cut?.(speaker, 0.09, { done: true }),
+      sustain: (speaker, line) => Boolean(this.voice?.sustain?.(speaker, line)),
       speaking: (speaker) => this.voice?.director?.saying?.(speaker, this.voice.engine.now) ?? null,
     });
     // and the one speech that nothing but its speaker's defeat interrupts (voiceLecture.mjs)
@@ -4069,10 +4073,14 @@ export class GameRuntime {
           y: body.y + 1.05 + Math.random() * 0.3,
           z: body.z + (Math.random() - 0.5) * 0.28,
         };
-        this.effects.spearerHit(hitAt, dir, { machine: false, steel: Boolean(victimPlayer?.steel) });
+        this.effects.spearerHit(hitAt, dir, { machine: false, steel: Boolean(victimPlayer?.steel) || Boolean(event.guarded) });
         this.remotePlayers?.flashHit?.(event.victimId);
       }
-      if (event.victimId === me) this.cameraKick = Math.max(this.cameraKick, 0.03 + event.amount * 0.006);
+      if (event.victimId === me) {
+        this.cameraKick = Math.max(this.cameraKick, 0.03 + event.amount * 0.006);
+        // (turned on my Guard: the blade takes it, now and then rather than six times a second)
+        if (event.guarded && event.at - (this.spearerGuardedAt ?? -Infinity) > 0.3) { this.spearerGuardedAt = event.at; this.weapon.block(false); }
+      }
       if (event.attackerId === me) (this.medescisionLab?.view ?? this.medescisionView)?.jolt(0.01);
       return;
     }
@@ -5684,6 +5692,7 @@ export class GameRuntime {
     this.lecture.reset();
     if (this.voice?.onSpoken === this.subtitleHook) this.voice.onSpoken = null;
     if (this.voice?.onCut === this.captionCut) this.voice.onCut = null;
+    if (this.voice?.onSustained === this.captionHold) this.voice.onSustained = null;
     for (const off of this.unsubscribe) off();
     window.removeEventListener('resize', this.#resize);
     this.resizeObserver?.disconnect();
