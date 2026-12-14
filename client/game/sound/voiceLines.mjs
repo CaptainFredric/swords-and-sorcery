@@ -269,7 +269,7 @@ export const VOICE_TAGS = Object.freeze({
   waitIStabbedSetup: { rank: 27, delay: 0.15, opens: 'waitIStabbed', about: 'feigned pause in sword combat before a strike' },
   fightFlightTerminalCommitted: { rank: 35, delay: 0.2, about: 'committed Flight to the Valkyrie while retaining steering' },
   criticalCrashApproach: { rank: 30, delay: 0.2, about: 'critically damaged Fight-and-Flight apparatus approaching crash' },
-  whirlActivated: { rank: 25, delay: 0.05, about: 'initial activation of Whirl Like a Wind' },
+  whirlActivated: { rank: 25, delay: 0.05, about: 'initial activation of Cutting Corners' },
   notDeadYetAssault: { rank: 28, delay: 0.15, about: 'persistent or futile assault while staggered, frozen, In Denial, or nearly beaten' },
   dieOverThereSetup: { rank: 28, delay: 0.2, opens: 'dieOverThere', about: 'inquiry of where a pursued or displaced foe would prefer to die' },
   targetFrozen: { rank: 25, delay: 0.2, about: 'successfully applying Full Flash Freeze immobilization to an opponent' },

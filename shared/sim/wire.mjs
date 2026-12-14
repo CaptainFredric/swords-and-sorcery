@@ -498,6 +498,8 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
       spawnProtectionUntil: p.spawnProtectionUntil,
       respawnAt: p.respawnAt,
       ...(!p.alive && p.defeatedBy ? { defeatedBy: p.defeatedBy } : {}),
+      // (down with no return due: the fall is timed from itself, having no respawn to count back from)
+      ...(!p.alive && !Number.isFinite(p.respawnAt) && Number.isFinite(p.deathAt) ? { deathAt: p.deathAt } : {}),
       lastInputSeq: p.lastInputSeq,
       operatingBallistaId: p.operatingBallistaId ?? null,
       operatingRamId: p.operatingRamId ?? null,

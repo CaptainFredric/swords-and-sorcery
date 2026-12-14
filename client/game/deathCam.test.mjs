@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEATH_CAM, deathCamera, deathCardText, killerCamPolicy, lookAt } from './deathCam.mjs';
+import { ALLY_CAM, DEATH_CAM, allyCamera, allyToWatch, blendViews, deathCamera, deathCardText, glimpseOver, killerCamPolicy, lookAt } from './deathCam.mjs';
 import { GAME_MODES } from '../../shared/src/modes.mjs';
 import { segmentAabbHit } from '../../shared/src/collision.mjs';
 
@@ -78,4 +78,43 @@ test('the death card: who, how, and how close it was', () => {
   assert.deepEqual(deathCardText({ killerName: null, source: 'abyss' }), { name: 'THE ABYSS', how: 'The fall', left: '' });
   assert.deepEqual(deathCardText({ killerName: null, source: 'dragoon-rite-crew' }), { name: 'ASCENDED', how: 'Rite of Ascension', left: '' });
   assert.deepEqual(deathCardText({ killerName: null, source: 'brimming-internal-heat' }), { name: 'OVERPRESSURE', how: 'Brimming internal heat', left: '' });
+});
+
+test('out of a Siege Blades round: a glimpse of the killer, then a teammate still standing, never an enemy', () => {
+  const policy = killerCamPolicy(GAME_MODES.SIEGE_BLADES);
+  assert.equal(policy.look, 'glimpse');
+  assert.equal(policy.then, 'ally');
+  assert.ok(glimpseOver(policy) > lifted && glimpseOver(policy) < lifted + 1);
+  const at = { x: 0, y: 0, z: 0 };
+  const me = { id: 'me', team: 'ATTACKERS', alive: false, position: at };
+  const players = [me, { id: 'foe', team: 'DEFENDERS', alive: true, position: at },
+    { id: 'a', team: 'ATTACKERS', alive: true, position: at }, { id: 'b', team: 'ATTACKERS', alive: true, position: at }];
+  assert.equal(allyToWatch(players, me).id, 'a');
+  assert.equal(allyToWatch(players, me, 'b').id, 'b', 'stays with the one being watched');
+  players[3].alive = false;
+  assert.equal(allyToWatch(players, me, 'b').id, 'a', 'and moves on when he falls');
+  players[2].alive = false;
+  assert.equal(allyToWatch(players, me, 'a'), null);
+});
+
+test('the view over a teammate looks at him from behind my own aim, above his ground and clear of walls', () => {
+  for (const pitch of [-1.5, 0, 1.5]) for (const yaw of [0, 2]) {
+    const view = allyCamera([3, 1, -4], { yaw, pitch, mounted: true });
+    assert.ok(view.position[1] > 1, 'never under the ground he stands on');
+    const want = lookAt(view.position, [3, 1 + ALLY_CAM.chest, -4]);
+    assert.ok(Math.abs(Math.sin(view.yaw - want.yaw)) < 1e-6 && Math.abs(view.pitch - want.pitch) < 1e-6, 'he is in the middle of it');
+  }
+  const open = allyCamera([0, 0, 0], { mounted: true });
+  const walled = allyCamera([0, 0, 0], { mounted: true, reach: () => 0.4 });
+  assert.ok(walled.position[2] < open.position[2] * 0.5);
+  // turning from one view to the next: from exactly the first to exactly the second, the short way round
+  const from = { position: [0, 2, 0], yaw: 3, pitch: 0, roll: 0.2 };
+  const to = { position: [4, 2, 0], yaw: -3, pitch: -0.4, roll: 0 };
+  assert.deepEqual(blendViews(from, to, 0).position, from.position);
+  assert.deepEqual(blendViews(from, to, 1).position, to.position);
+  assert.ok(blendViews(from, to, 0.5).yaw > 3, 'the short way');
+});
+
+test('losing the machine is its own card, not a fall', () => {
+  assert.deepEqual(deathCardText({ source: 'siege-machine-lost' }), { name: 'MACHINE DESTROYED', how: '', left: '' });
 });

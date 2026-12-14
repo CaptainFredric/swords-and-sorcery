@@ -116,6 +116,7 @@ test('the longsword is the weapon and both Sword Techniques are equippable', () 
   assert.match(riposte.line, /forward sword thrust/i);
 
   const whirl = view.techniques.find((t) => t.id === 'whirl_wind');
+  assert.equal(whirl.name, 'Cutting Corners');
   assert.equal(whirl.disabled, false);
   assert.equal(whirl.status, 'AVAILABLE');
   assert.equal(whirl.equipped, false);
