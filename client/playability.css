@@ -361,7 +361,7 @@
 .subtitle b { margin-right: 8px; color: #e6c47c; font: 800 11px/1 var(--font-script, system-ui, sans-serif); letter-spacing: .16em; text-transform: uppercase; }
 .subtitle.mine span { color: #fff3d6; }
 .touch-ui .subtitle {
-  bottom: calc(var(--safe-b, 0px) + 16px); max-width: min(420px, 44cqw); padding: 2px 7px 3px; font-size: 13px; line-height: 1.22;
+  bottom: calc(var(--safe-b, 0px) + 16px + var(--caption-rise, 0px)); max-width: min(420px, 44cqw); padding: 2px 7px 3px; font-size: 13px; line-height: 1.22;
   background: rgba(12, 10, 8, .36); text-shadow: 0 1px 3px rgba(0, 0, 0, .95), 0 0 6px rgba(0, 0, 0, .55);
 }
 /* Ram has two raised instrument badges: context and PISTON READY. */
@@ -378,17 +378,18 @@
   /* Mounted captions should sit immediately above the machine's ACTUAL
      health gauge, not 44px higher on the ram. A 7px breathing gap leaves
      the plate visible without letting dialogue cover its numbers. */
-  bottom:calc(var(--safe-b, 0px) + var(--siege-gauge-height, 54px) + 7px);
-  max-width:min(500px,66cqw);
+  bottom:calc(var(--safe-b, 0px) + var(--siege-gauge-height, 54px) + 7px + var(--caption-rise, 0px));
 }
+/* In the room the controls leave between them, on foot and in every seat (ui/phoneLanes.mjs measures it) */
+.touch-ui .hud #subtitle { left: var(--caption-center, 50%); width: max-content; max-width: var(--caption-width, 44cqw); }
 @container app (max-height: 420px) {
   .hud.ballista-mounted #subtitle {font-size:13px;line-height:1.2;}
 }
 /* the front door's: what he says out on his round, under the fight (right of the banner, where it is framed) */
-/* On a phone the seat's own labels stand above its gauge (Medescision's bed and harpoon, the ram's pitch) and the
- * buttons come in close on the right: the caption clears the one and keeps to the width the other leaves. */
+/* On a phone the seat's own labels stand above its gauge (Medescision's bed and harpoon, the ram's pitch): the caption
+ * clears them. */
 .touch-ui .hud.ballista-mounted:is(.ram-mounted, .medescision-mounted) #subtitle {
-  bottom: calc(var(--safe-b, 0px) + var(--siege-gauge-height, 54px) + 30px); max-width: min(370px, 42cqw);
+  bottom: calc(var(--safe-b, 0px) + var(--siege-gauge-height, 54px) + 30px + var(--caption-rise, 0px));
 }
 /* (the hint to take the mouse again stays above what is being said) */
 body:has(#subtitle.show) .pointer-hint { top: 56%; }

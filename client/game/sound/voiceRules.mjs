@@ -54,6 +54,7 @@ export const VOICE_LINES = Object.freeze(Object.fromEntries(VOICE_LINE_LIST.filt
     ...(line.perLife ? { perLife: line.perLife } : {}),
     ...(priority === STATE ? { interrupts: true } : {}),
     ...(line.parts ? { parts: line.parts.length } : {}),
+    ...(line.lecture ? { lecture: true } : {}),
   })];
 })));
 
@@ -367,7 +368,22 @@ export class VoiceDirector {
     this.stats = new Map();
     this.choruses = new Map();
     this.suppressions = []; // [{ x, z, radius: 18, until, killerId }]
+    // knights giving a speech nothing may interrupt (voiceLecture.mjs): speaker -> its line
+    this.protectedSpeakers = new Map();
   }
+
+  /**
+   * `speaker` is giving `line`, a speech nothing may interrupt: until release() he says nothing else, whatever its
+   * rank, and nobody else's line cuts it, silences it or waits for it. Returns how long (seconds from `now`) the word
+   * already in his mouth has left.
+   */
+  protect(speaker, line, now = 0) {
+    const own = this.speaking.get(speaker);
+    this.protectedSpeakers.set(speaker, line);
+    return own ? Math.max(0, own.until - now) : 0;
+  }
+
+  release(speaker) { this.protectedSpeakers.delete(speaker); }
 
   setFrequentException(line) {
     this.frequentException = line;
@@ -390,6 +406,7 @@ export class VoiceDirector {
     this.stats.clear();
     this.choruses.clear();
     this.suppressions = [];
+    this.protectedSpeakers.clear();
   }
 
   beginChorus(id, speakers, now) {
@@ -409,6 +426,8 @@ export class VoiceDirector {
    * presentation only: nothing in the game waits on a line, and nothing here waits on anything.
    */
   consider(line, speaker, now, { chanceScale = 1, duration = MOUTH_BUSY_SEC, force = false, cry = false, earned = false, opening = false, chorus = null, source = null, rand = null, disruptedSpeaker = null, partIndex = null, highPriority = false } = {}) {
+    // (a knight in the middle of his lecture has nothing else to say, and the lecture is never said as a line)
+    if (this.protectedSpeakers.has(speaker) || VOICE_LINES[line]?.lecture) return null;
     this.suppressions = this.suppressions.filter((s) => now < s.until);
     if (line !== 'notRightNow' && source) {
       const sx = source.x ?? 0, sz = source.z ?? 0;
@@ -562,6 +581,7 @@ export class VoiceDirector {
 
   /** The line `speaker` is saying at `now` (its id), or null. */
   saying(speaker, now) {
+    if (this.protectedSpeakers.has(speaker)) return this.protectedSpeakers.get(speaker);
     const own = this.speaking.get(speaker);
     return own && now < own.until ? own.line : null;
   }

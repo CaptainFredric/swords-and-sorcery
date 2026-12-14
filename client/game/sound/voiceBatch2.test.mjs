@@ -358,7 +358,7 @@ test('10. some sort of error: the defeat screen\'s, never an ordinary fall; neve
   for (const text of raisers) assert.doesNotMatch(text, /['`]matchLost['`]/);
   // A scripted Renowner execution uses its own stage and must not summon
   // ordinary defeat-screen banter. All OTHER lost matches keep this line.
-  assert.match(main, /if \(won \|\| snapshot\.mode === 'RENOWN_TRIALS'\) return;\n\s+for \(const say of linesFor\(socket\.playerId, \['matchLost'\]\)\) \{\n\s+const said = voice\.say\(/);
+  assert.match(main, /if \(won \|\| snapshot\.mode === 'RENOWN_TRIALS'\) return;[\s\S]{0,260}for \(const say of linesFor\(socket\.playerId, \['matchLost'\](?:, \{ facts: promised \})?\)\) \{\n\s+const said = voice\.say\(/);
   assert.match(main, /if \(snapshot\.mode === 'RENOWN_TRIALS' && !won\) return;/);
   // (written out on the defeat screen itself, beat by beat: the arena's HUD, with its subtitle, is put away with the match)
   assert.match(main, /const endCaption = new MenuCaption\(endScreen, \{ place: 'end-caption' \}\);/);

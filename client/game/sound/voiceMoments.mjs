@@ -380,6 +380,14 @@ export class VoiceMoments {
       // (a nap: his return to come (never the fall that ends the match), and never the yard)
       nap: Boolean(extra.nap) && !practice && !event.decisive && Number.isFinite(event.respawnAt) && event.respawnAt > at,
     });
+    // (what had passed between them before it: voiceEncounters.mjs)
+    for (const tag of extra.fallenTags ?? []) fall.fallen[tag] = 1;
+    if (fall.victor) for (const tag of extra.killTags ?? []) fall.victor[tag] = 1;
+    fall.facts.push(...(extra.fallenFacts ?? []));
+    if (fall.fallen.napFall) {
+      // (words cut short only wait if there is a return to finish them on)
+      Object.assign(fall.fallen, { returnToCome: 1 }, extra.lectureCut ? { lectureInterrupted: 1 } : extra.victimWasSpeaking ? { speechInterrupted: 1 } : null);
+    }
     // (the squire's answer is forced: a line, never a grunt, and nobody talks over it)
     const fallen = this.#lines(victimId, fall.fallen, { facts: fall.facts, force: answer, rand });
     const victor = !answer && fall.victor ? this.#lines(killerId, fall.victor, { facts: fall.victorFacts, rand }) : [];
@@ -585,6 +593,9 @@ export class VoiceMoments {
     return Boolean(threat) && at - threat.at <= MOMENTS.threatSec;
   }
 
+  /** Whoever last hurt `id` (underPressure says whether that still counts). */
+  threatTo(id) { return this.threats.get(id)?.by ?? null; }
+
   /** The squire's question was asked: the next fall near `position` (within the window) answers it. */
   squireAsked(speaker, at, position = null) {
     this.squire = { speaker, until: at + MOMENTS.squire.windowSec, position: position ? { x: position.x, z: position.z } : null };
@@ -721,8 +732,9 @@ export class VoiceMoments {
     return [this.#lines(operatorId, ['criticalCrashApproach'])];
   }
 
-  whirlStarted(playerId) {
-    return [this.#lines(playerId, ['whirlActivated'])];
+  /** Cutting Corners begun; about: who is there for it ('whirlNear', 'whirlCrowd': voiceEncounters.mjs). */
+  whirlStarted(playerId, about = []) {
+    return [this.#lines(playerId, { ...Object.fromEntries(about.map((tag) => [tag, 1])), ...(about.length ? { grandCommit: 0.5 } : {}), whirlActivated: 1 })];
   }
 
   /** Medescision's operator lets somebody go, whoever they are: only on purpose, and only at speed (m/s). */

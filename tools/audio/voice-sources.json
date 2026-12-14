@@ -17,6 +17,9 @@
   "addToMyTally": [
     "ItTookAWhileButIKnew_1.mp3"
   ],
+  "addressEveryone": [
+    "address-everyone-1.mp3"
+  ],
   "allNaturalDisasterBaseShelter": [
     "all-natural-disaster-base-shelter-1.mp3"
   ],
@@ -44,6 +47,18 @@
   ],
   "armorHoldingBack": [
     "armor-holding-back-1.mp3"
+  ],
+  "attackEffortBark": [
+    "attack-effort-bark-1.mp3"
+  ],
+  "attackEffortGrunt": [
+    "attack-effort-grunt-1.mp3"
+  ],
+  "attackEffortHa": [
+    "attack-effort-ha-1.mp3"
+  ],
+  "attackEffortHuff": [
+    "attack-effort-huff-1.mp3"
   ],
   "badDay": [
     "bad-day-1.mp3"
@@ -75,6 +90,9 @@
   "briefNap": [
     "brief-nap-1.mp3",
     "brief-nap-2.mp3"
+  ],
+  "buriedHere": [
+    "buried-here-1.mp3"
   ],
   "cannonFodder": [
     "cannon-fodder-1.mp3"
@@ -152,6 +170,10 @@
   "deservedAnyway": [
     "deserved-anyway-1.mp3"
   ],
+  "didYouGetIt": [
+    "did-you-get-it-1.mp3",
+    "did-you-get-it-2.mp3"
+  ],
   "dieOverThereOrHere": [
     "WouldYouLikeToDieOverThereOverHere.splice.hereitis!.mp3:0.00-2.80",
     "WouldYouLikeToDieOverThereOverHere.splice.hereitis!.mp3:2.80-4.15"
@@ -165,6 +187,9 @@
   "doNotStandInThat": [
     "DoNotStandInThat.mp3"
   ],
+  "dontBeSquare": [
+    "dont-be-square-1.mp3"
+  ],
   "dontTouchBlades": [
     "dont-touch-blades-1.mp3"
   ],
@@ -173,6 +198,9 @@
   ],
   "downUpSideways": [
     "down-up-sideways-1.mp3"
+  ],
+  "drawnOutEffort": [
+    "drawn-out-effort-1.mp3"
   ],
   "effort": [
     "effort-1.mp3"
@@ -238,6 +266,9 @@
   ],
   "gleanHope": [
     "glean-hope-1.mp3"
+  ],
+  "gloriousResults": [
+    "glorious-results-1.mp3"
   ],
   "gloryWitnessV1": [
     "glory-witness-v1-1.mp3"
@@ -384,8 +415,17 @@
   "machineLoanV2": [
     "machine-loan-v2-1.mp3"
   ],
+  "magicAtHome": [
+    "magic-at-home-1.mp3"
+  ],
   "magicDefeat": [
     "recording-2-master.wav:5.15-7.25"
+  ],
+  "makeYouHeel": [
+    "make-you-heel-1.mp3"
+  ],
+  "manOverMachine": [
+    "man-over-machine-1.mp3"
   ],
   "markMyTerritory": [
     "IMarkMyTerritory.mp3"
@@ -432,6 +472,9 @@
   "notFall": [
     "not-fall-1.mp3"
   ],
+  "notOffHook": [
+    "not-off-hook-1.mp3"
+  ],
   "notOnMe": [
     "not-on-me-1.mp3"
   ],
@@ -462,6 +505,9 @@
   "outOfTime": [
     "out-of-time-1.mp3"
   ],
+  "painfulAssessment": [
+    "painful-assessment-1.mp3"
+  ],
   "poorTaste": [
     "poor-taste-1.mp3"
   ],
@@ -489,6 +535,9 @@
   "rebuttal": [
     "rebuttal-1.mp3"
   ],
+  "reconsidering": [
+    "reconsidering-1.mp3"
+  ],
   "regenTrick": [
     "WaitRegenTrick.mp3:0.25-1.85",
     "WaitRegenTrick.mp3:2.60-6.95"
@@ -504,6 +553,9 @@
   ],
   "renownDisowned": [
     "renown-disowned-1.mp3"
+  ],
+  "renownedHumility": [
+    "renowned-humility-1.mp3"
   ],
   "retreatObservation": [
     "retreat-observation-1.mp3"
@@ -551,6 +603,9 @@
     "recording-2-master.wav:0.38-1.93",
     "recording-2-master.wav:3.15-4.71"
   ],
+  "speakShortly": [
+    "speak-shortly-1.mp3"
+  ],
   "spellBlade": [
     "spell-blade-1.mp3"
   ],
@@ -562,6 +617,9 @@
   ],
   "spellTurnV2": [
     "spell-turn-v2-1.mp3"
+  ],
+  "spinningScissors": [
+    "spinning-scissors-1.mp3"
   ],
   "squireSetup": [
     "squire-setup-1.mp3"
@@ -641,6 +699,9 @@
   "swordTraining": [
     "sword-training-1.mp3"
   ],
+  "takingToGrave": [
+    "taking-to-grave-1.mp3"
+  ],
   "thankYou": [
     "thank-you-1.mp3"
   ],
@@ -691,6 +752,10 @@
   "toldToWait": [
     "told-to-wait-1.mp3"
   ],
+  "tooMuchForHim": [
+    "too-much-for-him-1.mp3",
+    "too-much-for-him-2.mp3"
+  ],
   "tranquilizerArrow": [
     "tranquilizer-arrow-1.mp3"
   ],
@@ -700,11 +765,24 @@
   "trapdoor": [
     "trapdoor-1.mp3"
   ],
+  "trySurviving": [
+    "try-surviving-1.mp3",
+    "try-surviving-2.mp3"
+  ],
+  "ultimatelyNaught": [
+    "ultimately-naught-1.mp3"
+  ],
   "undeadRecreation": [
     "undead-recreation-1.mp3"
   ],
   "underworld": [
     "underworld-1.mp3"
+  ],
+  "unlikeOthers": [
+    "unlike-others-1.mp3",
+    "unlike-others-2.mp3",
+    "unlike-others-3.mp3",
+    "unlike-others-4.mp3"
   ],
   "victory": [
     "recording-2-master.wav:8.15-10.72"
@@ -744,7 +822,13 @@
   "wrongRest": [
     "wrong-rest-1.mp3"
   ],
+  "youGetTheRest": [
+    "you-get-the-rest-1.mp3"
+  ],
   "youMayNoLonger": [
     "you-may-no-longer-1.mp3"
+  ],
+  "youreGrounded": [
+    "youre-grounded-1.mp3"
   ]
 }

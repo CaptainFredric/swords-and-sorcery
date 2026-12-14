@@ -12,6 +12,7 @@ import {ascensionValkyrieReady} from '../../shared/src/flightTerminalPolicy.mjs'
 import { spellFor } from '../../shared/src/spells.mjs';
 import { isDeliberateTap, lookDelta, stickVector, touchLayerPoint, TOUCH } from './touchControlsModel.mjs';
 import { screenTurn } from '../ui/screenTurn.mjs';
+import { layPhoneLanes } from '../ui/phoneLanes.mjs';
 import { ICONS, iconSvg } from '../ui/icons.mjs';
 import { ultimateView } from '../ui/ultimateView.mjs';
 import { siegeSkillControlLabel } from '../ui/siegeSkillView.mjs';
@@ -194,6 +195,8 @@ export class TouchControls {
           <div class="touch-face">${svg(icon)}<span>${label}</span>${action === 'siegeWeapon' ? '<b class="touch-bolt-ammo" aria-hidden="true"></b>' : ''}${action === 'dash' ? '<small class="touch-status"></small>' : ''}${(cooldown||['attack','guard','jump','crouch','ramFlick','siegeSkill','siegeSweep','interact','ultimate'].includes(action)) ? '<i class="touch-cooldown"></i><b class="touch-timer"></b>' : ''}</div>
         </div>`).join('')}`;
     root.append(this.layer);
+    // (what the screen's own notches and corners leave: measured, never seen)
+    this.safeArea=document.createElement('div');this.safeArea.className='touch-safe-area';this.layer.append(this.safeArea);
     // Ammo badge lives inside the Bolt face (including custom layouts).
     // A read-only, full-layer ink overlay connects the ACTUAL four Flight
     // buttons. It never becomes a fifth movable control or intercepts taps.
@@ -425,38 +428,24 @@ export class TouchControls {
       steel.style.translate=`${Math.round(shift.dx)}px ${Math.round(shift.dy)}px`;
   }
 
-  // Saved VIEW/LEAVE buttons may be lower than their current presets.
-  // Keep the killfeed BELOW their real interactive rectangles even after a
-  // player customizes or mirrors the layout; objective placement is separate.
-  #syncMobileFeedLane() {
-    const doc = globalThis.document;
-    const feed=doc?.querySelector?.('#kill-feed');
-    const hudEl = doc?.querySelector?.('#hud');
-    if(!this.active||this.previewMode)return;
-    const width=this.layer.clientWidth;
-    const ballista=this.layer.classList.contains('touch-ballista');
-    let top=ballista?52:(width<=540?142:width<=700?68:72);
-    let topLeftRight = 0;
-    for (const [action, btn] of Object.entries(this.buttons)) {
-      if (!btn || btn.hidden || globalThis.getComputedStyle?.(btn)?.display === 'none') continue;
-      const bTop = btn.offsetTop;
-      const bLeft = btn.offsetLeft;
-      const bW = btn.offsetWidth;
-      const bH = btn.offsetHeight;
-      if (action !== 'practiceTools' && Number.isFinite(bTop) && Number.isFinite(bLeft) && Number.isFinite(bW) && bTop < 64 && bLeft < 180) {
-        topLeftRight = Math.max(topLeftRight, bLeft + bW);
-      }
-      if (feed?.style?.setProperty && ['siegeView', 'interact', 'deploy', 'siegeWeapon'].includes(action) &&
-          Number.isFinite(bTop) && Number.isFinite(bH) &&
-          bTop < top + Math.min(100, this.layer.clientHeight * .26)) {
-        top = Math.max(top, bTop + bH + 8);
-      }
+  // The killfeed and a Spellblade's captions are read in whatever room the controls, the seat's instruments and the
+  // objective leave, wherever a player has put his buttons (ui/phoneLanes.mjs finds it). A few times a second is plenty.
+  #syncPhoneLanes() {
+    const hudEl=globalThis.document?.querySelector?.('#hud');
+    if(!hudEl?.style?.setProperty||!this.active||this.previewMode)return;
+    const now=globalThis.performance?.now?.()??0,seat=this.layer.className;
+    if(now<(this.lanesNextAt??0)&&seat===this.lanesSeat)return;
+    this.lanesNextAt=now+220;this.lanesSeat=seat;
+    let topLeftRight=0;
+    const shown=Object.entries(this.buttons).filter(([,btn])=>btn&&!btn.hidden&&globalThis.getComputedStyle?.(btn)?.display!=='none');
+    for(const [action,btn] of shown){
+      if(action!=='practiceTools'&&Number.isFinite(btn.offsetTop)&&Number.isFinite(btn.offsetLeft)&&Number.isFinite(btn.offsetWidth)&&
+         btn.offsetTop<64&&btn.offsetLeft<180)topLeftRight=Math.max(topLeftRight,btn.offsetLeft+btn.offsetWidth);
     }
-    if (feed?.style?.setProperty) feed.style.setProperty('--mobile-feed-top', Math.ceil(top) + 'px');
-    if (hudEl?.style?.setProperty) {
-      const clearance = Math.max(104, topLeftRight > 0 ? Math.ceil(topLeftRight + 10) : 104);
-      hudEl.style.setProperty('--touch-health-left', clearance + 'px');
-    }
+    hudEl.style.setProperty('--touch-health-left',Math.max(104,topLeftRight>0?Math.ceil(topLeftRight+10):104)+'px');
+    if(!hudEl.ownerDocument||!this.safeArea?.getBoundingClientRect)return;
+    this.lanes=layPhoneLanes({hud:hudEl,inset:this.safeArea,last:this.lanes??null,
+      controls:[...shown.map(([,btn])=>btn),this.stickBase,this.flightRail]});
   }
 
   setCustomOpacity(opacity) {
@@ -1201,7 +1190,7 @@ export class TouchControls {
     }
     this.#clearMountedSteelSkillOverlap();
     this.#clearMountViewOverlap();
-    this.#syncMobileFeedLane();
+    this.#syncPhoneLanes();
   }
 
   // Protect saved layouts too; use unrotated CSS coordinates on phones

@@ -40,6 +40,9 @@ const SEARCH = {
 
 const escape = (text) => String(text).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
+// a recording at least this long has a stop button while it plays
+const LONG_PREVIEW_SEC = 8;
+
 export class CreditsPanel {
   constructor({ root, voice = null }) {
     this.root = root;
@@ -151,6 +154,7 @@ export class CreditsPanel {
 
   close() {
     if (!this.isOpen) return;
+    this.#reciteOver();
     this.voice?.stopPreview?.();
     this.root.classList.add('hidden');
     const opener = this.opener;
@@ -161,6 +165,7 @@ export class CreditsPanel {
   /** The other tab, as it was left: its search, and what stood unfolded. */
   show(view) {
     if (view === this.view || !SEARCH[view]) return;
+    this.#reciteOver();
     this.voice?.stopPreview?.();
     this.queries[this.view] = this.query;
     this.view = view;
@@ -337,12 +342,32 @@ export class CreditsPanel {
     if (this.count) this.count.textContent = terms.length ? `${found} of ${totalLines} lines` : '';
   }
 
+  // a long line done, stopped, or another begun: its button offers to play it again
+  #reciteOver() {
+    const { button, label, glyph, timer } = this.reciting ?? {};
+    this.reciting = null;
+    clearTimeout(timer);
+    if (!button) return;
+    button.classList.remove('playing');
+    button.innerHTML = glyph;
+    button.setAttribute('aria-label', label);
+  }
+
   // (the voice may still be loading the first time: it is asked again a moment later)
   #play(button, line, take, tries = 0) {
     if (!this.isOpen || !button.isConnected) return;
+    // (pressed again: a short line is heard once more, a long one is stopped)
+    const stopping = this.reciting?.button === button;
+    this.#reciteOver();
+    if (stopping) { this.voice?.stopPreview?.(); return; }
     if (this.voice?.preview?.(line, take)) {
       button.classList.add('playing');
-      setTimeout(() => button.classList.remove('playing'), 400);
+      const seconds = this.voice.previewSeconds?.(line, take) ?? 0;
+      if (seconds < LONG_PREVIEW_SEC) { setTimeout(() => button.classList.remove('playing'), 400); return; }
+      const label = button.getAttribute('aria-label'), glyph = button.innerHTML;
+      button.innerHTML = '&#9632;';
+      button.setAttribute('aria-label', label.replace(/^Play/, 'Stop'));
+      this.reciting = { button, label, glyph, timer: setTimeout(() => this.#reciteOver(), seconds * 1000) };
       return;
     }
     if (tries < 6) setTimeout(() => this.#play(button, line, take, tries + 1), 250);
