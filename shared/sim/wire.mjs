@@ -33,7 +33,7 @@ import { requestDragOonSkill, requestDragOonCampFire } from './dragOonSkills.mjs
 import { requestDragOonBoard, requestDragOonDisembark } from './dragOonCrew.mjs';
 import { setDragOonRiteCommit, activateDragOonRite, detonateDragOonRite } from './dragOonRite.mjs';
 import { triggerAllAbortDestruction } from './dragOon.mjs';
-import { practiceBiByeCommand,practiceSiegeCommand } from './practiceSiege.mjs';
+import { practiceBiByeCommand,practiceSelectSiegeSkill,practiceSiegeCommand } from './practiceSiege.mjs';
 import { requestHighGroundsMachine } from './highGroundsFoundry.mjs';
 import { spawnPracticeSiegeOperator, removePracticeSiegeOperator, resetPracticeSiegeOperator } from './practiceSiegeOperators.mjs';
 import { readyPracticeUltimate, configurePracticeOneHit, configurePracticeDragOon, removePracticeDummy, resetPracticePlayer, setPracticeDummyMode, spawnPracticeDummy } from './practice.mjs';
@@ -43,7 +43,7 @@ import { readyPracticeUltimate, configurePracticeOneHit, configurePracticeDragOo
 
 import { tryCastSpell, castPreparedSpell, selectPreparedSpell, beginAttack, endAttack, pressButton, setGuard, tryCastOrGauntlet, tryDash, tryGauntletStrike, tryUltimate, releaseOneHitCharge, detonateOneHitWave, fireOneHitWave, applyDamage, killPlayer } from './combat.mjs';
 // Medescision (the Practice lab carriage, medescision; a match keeps its own in medescisions)
-import { serializeMedescision, serializeMedescisions, medescisionAction, medescisionById, medescisionOperate, hasMedescision } from './medescision.mjs';
+import { serializeMedescision, serializeMedescisions, medescisionAction, medescisionById, medescisionOperate, hasMedescision, mountMedescision, medescisionsOf } from './medescision.mjs';
 import { medescisionCommand } from './medescisionLab.mjs';
 // what Medescision's riders cannot do from the seat or the cradle (their buttons are the machine's, or nothing)
 const MEDESCISION_RIDER_BLOCKED = new Set(['cast','castPreparedSpell','castPreparedSlot','castCurrentSpell','gauntlet','dash','ultimate','technique','oneHitRelease','oneHitFire','oneHitDetonate']);
@@ -498,6 +498,8 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
       spawnProtectionUntil: p.spawnProtectionUntil,
       respawnAt: p.respawnAt,
       ...(!p.alive && p.defeatedBy ? { defeatedBy: p.defeatedBy } : {}),
+      // (down with no return due: the fall is timed from itself, having no respawn to count back from)
+      ...(!p.alive && !Number.isFinite(p.respawnAt) && Number.isFinite(p.deathAt) ? { deathAt: p.deathAt } : {}),
       lastInputSeq: p.lastInputSeq,
       operatingBallistaId: p.operatingBallistaId ?? null,
       operatingRamId: p.operatingRamId ?? null,
@@ -890,6 +892,9 @@ export function applyRoomCommand(room, player, message, time) {
     case 'practiceSiege':
       if(room.sharedPractice&&room.sharedPracticeHostId!==player.id)return {rejected:'Only the Shared Practice host may manage siege machines.'};
       return practiceSiegeCommand(room,player,message.action,message.machine,time);
+    case 'practiceSelectSiegeSkill':
+      if(room.sharedPractice&&room.sharedPracticeHostId!==player.id)return {rejected:'Only the Shared Practice host may configure siege Skills.'};
+      return practiceSelectSiegeSkill(room,player,message,time);
     case 'practiceDragOon':
       if(room.sharedPractice&&room.sharedPracticeHostId!==player.id)return {rejected:'Only the Shared Practice host may configure DRAG-OON.'};
       return configurePracticeDragOon(room,player,message,time);
@@ -971,8 +976,9 @@ export function applyRoomCommand(room, player, message, time) {
       // Medescision: U uses its Skill (with an Infucision prepared, it turns the rope on or off)
       const carriage = player.operatingMedescisionId ? medescisionById(room, player.operatingMedescisionId) : null;
       if (carriage?.operatorId === player.id) {
-        if (message.down === false) return {};
-        const reason = medescisionAction(room, carriage, player, 'skill', time, { applyDamage, killPlayer });
+        // (down or let go: only Spearer of Bad News tells a hold from a tap; a message with neither is a whole press)
+        const press = message.down === false ? (message.cancelled ? 'skillCancel' : 'skillUp') : message.down === true ? 'skillDown' : 'skill';
+        const reason = medescisionAction(room, carriage, player, press, time, { applyDamage, killPlayer });
         return reason ? { rejected: reason } : {};
       }
       const d = player.operatingDragOonId ? (room.machines?.get(player.operatingDragOonId) || room.dragOon) : room.dragOon;
@@ -1025,10 +1031,13 @@ export function applyRoomCommand(room, player, message, time) {
       return reason?{rejected:reason}:{};
     }
     case 'siegeOperate': {
-      // Medescision first: leave its seat (Practice), board its bed, or take its empty seat (Practice)
+      // Medescision first: leave its seat, board its bed, or take an unoccupied compatible seat
       if (hasMedescision(room) && !(room.mode === GAME_MODES.PRACTICE && player.practiceUiFocus && player.operatingMedescisionId)) {
         const handled = medescisionOperate(room, player, time, { practice: room.mode === GAME_MODES.PRACTICE });
-        if (handled) return handled;
+        if (handled) {
+          player.practiceUiFocus = false;
+          return handled;
+        }
       }
       // Practice UI focus protects an EXISTING rider from an accidental
       // dismount as a drawer or Pause menu opens. It must not silently
@@ -1076,6 +1085,10 @@ export function applyRoomCommand(room, player, message, time) {
           });
           if(res.rejected)return {rejected:res.rejected};
           boarded=true;
+        }else if(message.machine==='medescision'){
+          const target=medescisionsOf(room).filter(m=>m.mode!=='DESTROYED'&&!m.operatorId&&(!m.team||!player.team||m.team===player.team))
+            .sort((a,b)=>Math.hypot(player.position.x-a.x,player.position.z-a.z)-Math.hypot(player.position.x-b.x,player.position.z-b.z))[0];
+          boarded=Boolean(target&&mountMedescision(room,target,player,time));
         }else return {rejected:'Unknown siege machine.'};
         if(!boarded)return {rejected:'The selected siege machine cannot be boarded from here.'};
         player.practiceUiFocus=false;

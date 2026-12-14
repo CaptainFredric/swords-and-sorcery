@@ -57,8 +57,8 @@ const IDLE_CLIP = { biBye: '01_BiBye_LoadedIdle', fightFlight: 'Posture_01_Groun
 // clips, in order:
 //   Don't Take It Out!: the harpoon fired, its four prongs springing open in what it struck and back, then the winch
 //     reeling it in hard (the drum and the crank turning)
-//   Spearer of Bad News: two single interceptions (a tap of Guard), then the held barrage, the launcher thrusting a dozen
-//     times a second, and a last interception
+//   Spearer of Bad News: two interceptions (Skill tapped), then the barrage (Skill held), the launcher thrusting a
+//     dozen times a second, and back to intercepting
 //   Infucision: three infusions loaded in turn (the lever, each pulse through the reservoirs), then the loaded harpoon
 //     fired to deliver them
 export const MEDESCISION_DEMO_SECONDS = Object.freeze({ dontTakeItOut: 5.2, spearerOfBadNews: 4.8, infucision: 7.6 });

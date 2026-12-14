@@ -82,6 +82,7 @@ import { WORLD_IDS, getWorld } from '../worlds/registry.mjs';
 import { bastionBreachForObjective } from '../worlds/bastionBreach.mjs';
 // Medescision (experimental, Practice lab only): its riders and its step; it exists only while room.medescision is set
 import { holdMedescisionRider, stepMedescision, medescisionShield, medescisionById, hasMedescision, damageMedescision } from './medescision.mjs';
+import { medescisionCredit, medescisionDeathFacts } from './medescisionDeath.mjs';
 import { stepMedescisionLab } from './medescisionLab.mjs';
 
 const SWORD_ARC_COS = Math.cos((110 * Math.PI / 180) / 2);
@@ -262,6 +263,7 @@ function resetAtSpawn(player, spawn, nowSec, room) {
   player.oneHitField = null;
   player.oneHitFrozenUntil = -Infinity;
   player.damageTakenThisLife = 0;
+  player.medescisionTrail=null; // (nor what Medescision did to the last one)
   player.killfeedPelting=null; // a repeater barrage cannot persist across lives
   player.killfeedDamageContributors=[];
   player.killfeedElementalSources=[];
@@ -270,6 +272,7 @@ function resetAtSpawn(player, spawn, nowSec, room) {
   player.spawnProtectionUntil = nowSec + SPAWN_PROTECTION_SEC;
   player.alive = true;
   player.respawnAt = 0;
+  player.deathAt = undefined;
   player.defeatedBy = null;
   player.lastDamageAt = -Infinity;
   player.coreRegenPausedUntil = -Infinity;
@@ -1590,7 +1593,7 @@ function challengeContact(player, nowSec, extra = {}) {
 
 const KILLFEED_DAMAGE_ELEMENT = Object.freeze({
   fireball: 'fire', burn: 'fire', coreflagration: 'fire',
-  'fight-flight-burning-ground': 'fire', ember: 'fire', vortexFire: 'fire', vortexBlaze: 'fire',
+  'fight-flight-burning-ground': 'fire', 'medescision-infucision': 'fire', ember: 'fire', vortexFire: 'fire', vortexBlaze: 'fire',
   one_hit_ground_fire: 'fire', one_hit_air_fire: 'fire', one_hit_charge_fire: 'fire',
   frostfire: 'frost', 'bibye-conditioning': 'frost', 'bibye-shockwave': 'frost',
   gale: 'gale', vortex: 'gale', one_hit_vortex: 'gale',
@@ -1655,12 +1658,12 @@ export function applyDamage(room, attackerId, victimId, amount, source, nowSec, 
   // Apply centralized Steel mitigation if victim is Sheathed in Steel and not already mitigated
   if (!skipSteel && !bypassImmunity && !steel && victim.steel && finalAmount > 0) {
     const mit = steelMitigate(victim.steel, finalAmount, source, nowSec, minDamage);
+    if (mit.strength > 0.005) finalSteel = Math.max(finalSteel, mit.strength);
     if (mit.turned > 0) {
       if (source !== 'burn' && source !== 'rupture') {
         victim.steel = steelTakes(victim.steel, nowSec);
       }
       finalAmount = mit.amount;
-      finalSteel = mit.strength;
       finalTurned = mit.turned;
     }
   }
@@ -1776,10 +1779,31 @@ export function applyDamage(room, attackerId, victimId, amount, source, nowSec, 
   return true;
 }
 
+/** Whatever a knight was doing stops as he goes down (his alive already false): blade, guard, spell and ultimate. */
+export function ceaseActions(room, victim, nowSec) {
+  victim.guarding = false;
+  victim.steel = null;
+  stopSustainedGale(room,victim,nowSec);
+  victim.gust = null;
+  victim.pendingSpell = null;
+  victim.castEndsAt = 0;
+  victim.gauntlet = null;
+  victim.guardHeld = false;
+  releaseButtons(victim);
+  victim.dashUntil = Math.min(victim.dashUntil ?? nowSec, nowSec);
+  victim.dashRam = null;
+  victim.chivalryProjectileReadyAt = 0;
+  stopSwordChain(victim, {}, room, nowSec);
+  // an ultimate still bracing is interrupted (its charge kept); one active is over
+  stepUltimate(room, victim, nowSec);
+}
+
 export function killPlayer(room, victimId, attackerId, source, nowSec, killVariant = null, killFacts = {}) {
   const victim = room.players.get(victimId);
   if (!victim || !victim.alive) return false;
   let credited = attackerId;
+  // a fall off Medescision's line (or out of its swing) is its operator's, as any other shove into the abyss is
+  if (!credited && source === 'abyss') credited = medescisionCredit(room, victim, nowSec);
   if (!credited && victim.lastAttackerId && nowSec - victim.lastKnockbackAt <= ABYSS_ATTRIBUTION_SEC) credited = victim.lastAttackerId;
   // (for the voice: whether their plate was still hardened as the blow that felled them landed)
   const steeled = steelStrength(victim.steel, nowSec) > 0.005;
@@ -1804,6 +1828,8 @@ export function killPlayer(room, victimId, attackerId, source, nowSec, killVaria
        'coreflagration','line_of_conduct'].includes(source)&&
        combatActionPolicy(killer,nowSec).concurrent?'chivalry':null)||
     (source==='sword'&&killer&&sundering(killer,nowSec)?'sunder':null);
+  const medescision = medescisionDeathFacts(room, victim, credited, source, nowSec);
+  victim.medescisionTrail = null;
   recordChallengeFact(room, { type: 'death', victimId, killerId: credited, source, at: nowSec,
     displacementSource: victim.lastKnockbackSource ?? null, displacementBy: victim.lastKnockbackBy ?? null,
     displacementAt: victim.lastKnockbackAt });
@@ -1814,26 +1840,13 @@ export function killPlayer(room, victimId, attackerId, source, nowSec, killVaria
     victim.ultimateInterruptionSource = 'death';
   }
   victim.alive = false;
+  victim.deathAt = nowSec;
   interruptSwordTechnique(victim,nowSec);
   victim.health = 0;
   if (victim.operatingBallistaId || victim.operatingFightFlightId || victim.operatingRamId || victim.operatingDragOonId || victim.aboardDragOonId) {
     room.dismountPlayerFromMachines?.(victim, nowSec, false);
   }
-  victim.guarding = false;
-  victim.steel = null;
-  stopSustainedGale(room,victim,nowSec);
-  victim.gust = null;
-  victim.pendingSpell = null;
-  victim.castEndsAt = 0;
-  victim.gauntlet = null;
-  victim.guardHeld = false;
-  releaseButtons(victim);
-  victim.dashUntil = Math.min(victim.dashUntil ?? nowSec, nowSec);
-  victim.dashRam = null;
-  victim.chivalryProjectileReadyAt = 0;
-  stopSwordChain(victim, {}, room, nowSec);
-  // an ultimate still bracing is interrupted (its charge kept); one active is over
-  stepUltimate(room, victim, nowSec);
+  ceaseActions(room, victim, nowSec);
   // A Renown Trial has one life and finite wave enemies. Dead rivals cannot
   // respawn to make a cleared wave impossible; the player ends the run instead.
   victim.respawnAt = room.mode === GAME_MODES.RENOWN_TRIALS
@@ -1891,6 +1904,8 @@ export function killPlayer(room, victimId, attackerId, source, nowSec, killVaria
     ...(killFacts.excessDamage>=GAME.maxHealth?{extremeOverkill:true}:{}),
     ...(killFacts.guardWouldSave?{guardWouldSave:true}:{}),
     ...(killFacts.pelted?{pelted:true}:{}),
+    ...(source==='sword'&&room.players.get(credited)?.swordTechnique?.cuts?.get(victimId)>=2?{whirled:true}:{}),
+    ...(medescision?{medescision}:{}),
     ...(victim.killfeedCircleChase&&nowSec-victim.killfeedCircleChase.at<=6&&
       victim.killfeedCircleChase.key===((room.mode==='HIGH_GROUNDS')
         ?victim.killfeedCircleChase.key:`${room.mode}:${room.objectiveState?.objectives?.[room.objectiveState?.index]?.id??''}`)

@@ -146,6 +146,8 @@ export function raycastFleet(room, from, to, options = {}) {
     if (hit && (!closest || hit.t < closest.t)) {
       closest = {
         ...hit,
+        componentId: hit.componentId ?? hit.box?.componentId ?? 'hull',
+        material: hit.material ?? hit.box?.material ?? null,
         targetMachine: m,
         kind,
         point: Array.isArray(hit.point)
@@ -158,8 +160,16 @@ export function raycastFleet(room, from, to, options = {}) {
     if (med.id === excludeMachineId || med.mode === 'DESTROYED' || med.health <= 0
         || (attackerId && (med.operatorId === attackerId || medescisionAllies(room, med.operatorId, attackerId)))) continue;
     const hit = medescisionFirstHit(med, a, b, radius, room);
-    if (hit && (!closest || hit.t < closest.t))
-      closest = { ...hit, targetMachine: med, kind: 'medescision', point: { x: hit.point[0], y: hit.point[1], z: hit.point[2] } };
+    if (hit && (!closest || hit.t < closest.t)) {
+      closest = {
+        ...hit,
+        componentId: hit.componentId ?? hit.box?.componentId ?? 'body',
+        material: hit.material ?? hit.box?.material ?? null,
+        targetMachine: med,
+        kind: 'medescision',
+        point: { x: hit.point[0], y: hit.point[1], z: hit.point[2] },
+      };
+    }
   }
   return closest;
 }

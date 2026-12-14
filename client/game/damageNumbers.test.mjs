@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { NUMBERS, numberScale, placeNumber } from './damageNumbers.mjs';
+import { NUMBERS, damageNumberPalette, numberScale, placeNumber } from './damageNumbers.mjs';
 
 test('a flurry leaves two numbers standing over a foe, the newest at the foot', () => {
   let standing = [];
@@ -27,4 +27,20 @@ test('numbers stop growing at close quarters', () => {
   // apparent size (size over distance) is the same at 2 m as where they stop growing
   assert.ok(Math.abs(numberScale(2) / 2 - numberScale(NUMBERS.nearest) / NUMBERS.nearest) < 1e-9);
   assert.equal(numberScale(0), 0.3);
+});
+
+test('Sheathed in Steel damage number palette shifts cleanly from warm cream-gold to metallic silver-gray', () => {
+  const rgb = (s) => s.match(/\d+/g).slice(0, 3).map(Number);
+  const warm = damageNumberPalette(0, false);
+  const half = damageNumberPalette(0.5, false);
+  const full = damageNumberPalette(1, false);
+  const [wr, wg, wb] = rgb(warm.bottom);
+  const [hr, hg, hb] = rgb(half.bottom);
+  const [fr, fg, fb] = rgb(full.bottom);
+  // Warm yellow has higher red than blue; full silver-steel shifts cool (higher blue >= red)
+  assert.ok(wr > wb, 'unarmored damage number stays warm gold/cream');
+  assert.ok(fb >= fr, 'full Steel damage number becomes cool silver-steel gray');
+  // 50% Steel sits strictly between 0% and 100% per channel
+  assert.ok(hr < wr && hr > fr && hb > wb && hb < fb, 'dwindling Steel interpolates along the gradient');
+  assert.notEqual(warm.stroke, full.stroke, 'outline deepens from warm iron-brown to dark steel');
 });

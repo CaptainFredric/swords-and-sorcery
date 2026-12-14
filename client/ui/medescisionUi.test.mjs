@@ -45,7 +45,7 @@ test('the copy says how it works: no tuning percentages, no superseded mechanics
   assert.doesNotMatch(entry.facts, /bots never/i, 'bots do drive it (Siege bots, Dr. Mal Practice)');
   assert.doesNotMatch(text, /reservoir|sits high/i, 'the cradle no longer stores conditions for Infucision; the operator does not sit high');
   const skill = (id) => entry.skills.find((s) => s.id === id);
-  assert.match(skill('spearerOfBadNews').line, /Hold Attack to thrust[\s\S]*Hold Guard to brace in an interception stance/);
+  assert.match(skill('spearerOfBadNews').line, /Tap Skill to intercept[\s\S]*Hold it to thrust/);
   const cradle = entry.attacks.find((a) => a.id === 'cradle');
   assert.match(cradle.line, /damage to the carriage does not/, 'hull hits stopped interrupting treatment (2762cfd2)');
   assert.match(cradle.facts, /30 health a second/);
@@ -86,11 +86,20 @@ test('mounted: the shared gauge carries the harpoon, the bed, Supply and Charge;
   assert.deepEqual([tile({ harpoon: { state: 'embedded' } }).state, tile({ harpoon: { state: 'embedded' } }).blocked], ['READY', false]);
   assert.equal(tile({ harpoon: { state: 'embedded', entrenched: true } }).active, true);
   assert.equal(tile({ skillId: 'spearerOfBadNews', charge: 5 }).state, 'NO CHARGE');
-  assert.equal(tile({ skillId: 'spearerOfBadNews', spearer: { active: true } }).state, 'ACTIVE');
+  assert.equal(tile({ skillId: 'spearerOfBadNews', spearer: { active: true } }).state, 'INTERCEPTING');
+  assert.equal(tile({ skillId: 'spearerOfBadNews', spearer: { active: true, preparing: true } }).state, 'PREPARING');
+  assert.equal(tile({ skillId: 'spearerOfBadNews', spearer: { active: true, firing: true } }).state, 'THRUSTING');
+  assert.equal(tile({ harpoon: { state: 'embedded', entrenched: true, entrenchLeft: 4.2 } }).state, 'HELD 4.2s');
+  const recovering = tile({ harpoon: { state: 'embedded', entrenchIn: 9 } });
+  assert.deepEqual([recovering.state, recovering.remaining, recovering.total], ['COOLDOWN', 9, 15]);
   const drawing = tile({ skillId: 'infucision', infusionIn: 4, prepared: { properties: ['fire'] } });
   assert.deepEqual([drawing.state, drawing.remaining, drawing.total, drawing.icon], ['COOLDOWN', 4, 6, 'infucision']);
   assert.equal(tile({ skillId: 'spearerOfBadNews' }).name, 'SPEARER');
-  assert.equal(tile({ skillId: 'infucision', prepared: { properties: ['fire', 'frost'] } }).state, 'LOADED 2/3');
+  const next = { skillId: 'infucision', prepared: { properties: ['fire', 'frost', 'fire'] }, nextInfusion: 'frost', nextInfusionCost: 50 };
+  assert.deepEqual([tile(next).state, tile(next).blocked], ['NEXT FROST', false]);
+  assert.match(tile(next).hint, /next: frost, 50 Supply · loaded: fire ×2 · frost/);
+  assert.equal(tile({ ...next, supply: 40 }).state, 'NO SUPPLY');
+  assert.equal(medescisionHarpoonLabel(carriage(next)), 'LOADED · FIRE ×2 · FROST');
 });
 
 test('the desktop control tiles: harpoon, let go and Leap follow the carriage, with the bound keys', async () => {
@@ -105,6 +114,8 @@ test('the desktop control tiles: harpoon, let go and Leap follow the carriage, w
   assert.deepEqual(names(hooked), ['LMB WIND IN WINDING', 'RMB LET GO READY', 'SPACE FLING READY']);
   assert.equal(medescisionControlTiles(hooked, binds)[0].active, true);
   assert.equal(names({ ...hooked, harpoon: { ...hooked.harpoon, winding: false } })[0], 'LMB WIND IN HOLD');
+  // hooked into a Spellblade: it winds them in by itself
+  assert.equal(names({ ...base, harpoon: { state: 'embedded', winding: true, retrieving: true, attach: { kind: 'player' } } })[0], 'LMB WIND IN AUTOMATIC');
   // a patient aboard: Guard discharges them; reloading shows the harpoon's own time
   const nursing = { ...base, patient: { id: 'p' }, harpoon: { state: 'reloading', reloadIn: 1.2, reloadTotal: 2 } };
   assert.deepEqual(names(nursing).slice(0, 2), ['LMB HARPOON 1.2s', 'RMB DISCHARGE READY']);
@@ -114,7 +125,7 @@ test('the desktop control tiles: harpoon, let go and Leap follow the carriage, w
   assert.equal(names({ ...base, grounded: false })[2], 'SPACE LEAP AIRBORNE');
   // Spearer of Bad News: the barrage and the posture
   const spear = { ...base, charge: 50, spearer: { active: true, firing: true, posture: false, preparing: true } };
-  assert.deepEqual(names(spear).slice(0, 2), ['LMB BARRAGE THRUSTING', 'RMB INTERCEPT BRACING']);
+  assert.deepEqual(names(spear).slice(0, 2), ['LMB BARRAGE THRUSTING', 'RMB LET GO —']);
   // rebinding shows through; a wreck shows nothing
   assert.equal(medescisionControlTiles(base, { ...binds, jump: ['KeyV'] })[2].key, 'V');
   assert.equal(medescisionControlTiles({ ...base, mode: 'DESTROYED' }, binds), null);

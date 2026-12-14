@@ -351,6 +351,7 @@ export function damageDragOon(room, m, amount, attackerId, source, now, {
     amount: old - target.health,
     health: target.health,
     maxHealth: target.maxHealth ?? m.maxHealth,
+    steel: Math.max(innateStrength, ward.strength ?? 0),
     point,
     attackerId,
     source,

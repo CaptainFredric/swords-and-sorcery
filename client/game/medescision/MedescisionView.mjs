@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { MedescisionRenderer } from './MedescisionRenderer.mjs';
 import { PATIENT_RECLINE } from '../DragOonOccupantPose.mjs';
-import { medescisionPredictShot } from '../../../shared/sim/medescision.mjs';
+import { MEDESCISION, medescisionPredictShot } from '../../../shared/sim/medescision.mjs';
 import { segmentAabbHit } from '../../../shared/src/collision.mjs';
 
 const PELVIS = 1.0568; // the Spellblade's bind pelvis height (its root is at the boots)
@@ -67,12 +67,23 @@ export class MedescisionView {
     const rp = this.rt.remotePlayers;
     return id === this.me?.id ? rp?.self : rp?.rigs?.get(id);
   }
-  // the first-person arms and sword are not drawn while seated or lying in it; the body is
+  // the first-person arms and sword are not drawn while seated or lying in it; the body is drawn in 3P and tucked
+  // away cleanly when the operator switches into Gunner View so the helmet never clips the forward lens
   #selfView() {
     const self = this.rt.remotePlayers?.self?.root;
     const seated = this.operating || this.patient;
+    const gunner = Boolean(this.operating && (this.sightBlend ?? 0) > 0.55);
     if (this.rt.weapon?.group) { if (seated) { this.rt.weapon.group.visible = false; this.hidWeapon = true; } else if (this.hidWeapon) { this.rt.weapon.group.visible = true; this.hidWeapon = false; } }
-    if (self) { if (seated) { if (!self.visible) { self.visible = true; this.showedSelf = true; } } else if (this.showedSelf) { this.showedSelf = false; } }
+    if (self) {
+      if (gunner) {
+        if (self.visible) { self.visible = false; this.hidSelfForGunner = true; }
+      } else if (seated) {
+        if (!self.visible || this.hidSelfForGunner) { self.visible = true; this.showedSelf = true; this.hidSelfForGunner = false; }
+      } else {
+        if (this.hidSelfForGunner) { self.visible = true; this.hidSelfForGunner = false; }
+        if (this.showedSelf) { this.showedSelf = false; }
+      }
+    }
   }
   #riders(s, r) {
     if (!r.ready) return;
@@ -182,22 +193,42 @@ export class MedescisionView {
       cam.lookAt(new THREE.Vector3(bed.x, bed.y + 0.9, bed.z).addScaledVector(look, 8)); cam.updateMatrixWorld(true);
       return;
     }
-    if (!this.operating) return;
-    // the operator: behind and above the carriage, along where the harpoon is being aimed
+    if (!this.operating) { this.sightBlend = 0; return; }
+    // the operator: third-person chase behind and above the carriage, OR Gunner View perched centered over the
+    // forward harpoon turret (like DRAG-OON gunner sight) so the launcher & muzzle frame the bottom edge clearly
+    const dt = this.camDt ?? 0.016;
     const cam = this.rt.camera, yaw = this.rt.input?.yaw ?? s.heading, pitch = this.rt.input?.pitch ?? 0;
-    // (on the drawn, smoothed carriage, never the raw snapshot: the two disagreeing is a judder at speed)
     const at = r.shown ?? s;
-    const pivot = r.locator('Harpoon_Turntable') ?? new THREE.Vector3(at.x, at.y + 1.7, at.z);
+    const pivot = r.locator('Harpoon_Turntable') ?? new THREE.Vector3(at.x, at.y + 1.54, at.z);
     const dir = new THREE.Vector3(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
-    // (the camera's height rides a softened carriage height: kerbs and ruts move the carriage, not the whole view)
-    this.camY = this.camY == null || Math.abs(this.camY - at.y) > 3 ? at.y : this.camY + (at.y - this.camY) * Math.min(1, (this.camDt ?? 0.016) * 8);
-    // speed pulls the camera back: most of all flying on the hook (a fast haul or a slingshot), a little at a flat-out
-    // drive; it opens out briskly and settles back slowly once the carriage has come down off that speed
-    const pull = medescisionCameraPull(s, this.pull ?? 0, this.camDt ?? 0.016); this.pull = pull;
-    cam.position.set(at.x, this.camY + 1.6, at.z).addScaledVector(new THREE.Vector3(dir.x, 0, dir.z).normalize(), -(7.5 + 4 * pull)).add(new THREE.Vector3(0, 3.1 + 1.1 * pull, 0));
-    this.#clearBoom(new THREE.Vector3(at.x, at.y + 2.2, at.z), cam.position);
-    cam.lookAt(pivot.clone().addScaledVector(dir, 14));
-    this.#shake(cam);
+    const flat = new THREE.Vector3(dir.x, 0, dir.z);
+    if (flat.lengthSq() > 1e-6) flat.normalize(); else flat.set(-Math.sin(s.heading), 0, -Math.cos(s.heading));
+    this.camY = this.camY == null || Math.abs(this.camY - at.y) > 3 ? at.y : this.camY + (at.y - this.camY) * Math.min(1, dt * 8);
+    const pull = medescisionCameraPull(s, this.pull ?? 0, dt); this.pull = pull;
+
+    const wantSight = this.rt.siegeView === 'sight' ? 1 : 0;
+    this.sightBlend = this.sightBlend == null ? wantSight : this.sightBlend + (wantSight - this.sightBlend) * Math.min(1, dt * 14);
+    const b = this.sightBlend;
+
+    const thirdPos = new THREE.Vector3(at.x, this.camY + 1.6, at.z)
+      .addScaledVector(flat, -(7.5 + 4 * pull))
+      .add(new THREE.Vector3(0, 3.1 + 1.1 * pull, 0));
+    this.#clearBoom(new THREE.Vector3(at.x, at.y + 2.2, at.z), thirdPos);
+    const thirdLook = pivot.clone().addScaledVector(dir, 14);
+
+    if (b > 0.005) {
+      const hullCore = new THREE.Vector3(at.x, at.y + 1.45, at.z);
+      const up = new THREE.Vector3(0, 1, 0).applyQuaternion(r.holder.getWorldQuaternion(_body));
+      const gunPos = pivot.clone().addScaledVector(up, 1.02).addScaledVector(flat, 0.20);
+      this.#clearBoom(hullCore, gunPos);
+      const gunLook = gunPos.clone().addScaledVector(dir, 16);
+      cam.position.lerpVectors(thirdPos, gunPos, b);
+      cam.lookAt(thirdLook.lerp(gunLook, b));
+    } else {
+      cam.position.copy(thirdPos);
+      cam.lookAt(thirdLook);
+    }
+    this.#shake(cam, 1 - 0.35 * b);
     cam.updateMatrixWorld(true);
   }
 
@@ -208,9 +239,9 @@ export class MedescisionView {
     this.joltAmp = Math.min(0.3, Math.max(left, amount)); this.joltStart = now; this.joltSide = Math.random() < 0.5 ? -1 : 1;
   }
   #joltAt(now) { return this.joltAmp ? this.joltAmp * Math.exp(-(now - this.joltStart) * 7) : 0; }
-  #shake(cam) {
-    const now = performance.now() / 1000, amp = this.#joltAt(now);
-    if (amp < 0.002) { this.joltAmp = 0; return; }
+  #shake(cam, scale = 1) {
+    const now = performance.now() / 1000, amp = this.#joltAt(now) * scale;
+    if (amp < 0.002) { if (scale >= 1) this.joltAmp = 0; return; }
     const t = now - this.joltStart;
     cam.rotateZ(this.joltSide * amp * 0.35 * Math.sin(t * 38));
     cam.position.y += amp * 0.5 * Math.abs(Math.sin(t * 31));
@@ -292,14 +323,22 @@ export class MedescisionView {
     } else if (s && this.operating) {
       if (s.overturned) text = 'Overturned\nJump to right it';
       else if (s.launcher.downFor) text = 'Launcher out of action';
-      else if (s.spearer.posture) text = 'Interception posture';
-      else if (s.spearer.preparing) text = 'Bracing…';
+      else if (s.spearer.starved) text = 'Not enough Charge to stop that shot';
     } else if (me?.position && !s) {
-      // beside a bed with someone at the controls
+      // beside a bed with someone at the controls, or beside an unoccupied carriage
       for (const c of this.states) {
         if (c.patient || !c.operatorId || c.mode === 'DESTROYED') continue;
+        const allied = Boolean((c.team && me.team && c.team === me.team) || (!c.team && !me.team));
+        if (!allied) continue;
         const bed = this.rendererFor(c.id)?.locator('seat_patient_cradle');
-        if (bed && Math.hypot(me.position.x - bed.x, me.position.z - bed.z) < 2.8) { text = 'T to board the bed'; break; }
+        if (bed && Math.hypot(me.position.x - bed.x, me.position.z - bed.z) < MEDESCISION.boardReach) { text = 'T to board the bed'; break; }
+      }
+      if (!text) {
+        for (const c of this.states) {
+          if (c.operatorId || c.mode === 'DESTROYED' || !(c.health > 0)) continue;
+          if (c.team && me.team && c.team !== me.team) continue;
+          if (Math.hypot(me.position.x - c.x, me.position.z - c.z) <= MEDESCISION.mountReach) { text = 'T to mount Medescision'; break; }
+        }
       }
     }
     this.alerts = this.alerts.filter((a) => now - a.at < 1800);
@@ -321,8 +360,9 @@ export class MedescisionView {
       if (e.kind === 'rescueDeclined' && e.targetId === me) this.ownExit = 'declined';
       if (e.kind === 'treatmentEnded' && mine && e.reason === 'selfDismissed') say(`${name(e.patientId)} left the cradle early`);
       if (e.kind === 'wrecked' && (mine || s?.patient?.id === me)) say('Medescision is wrecked');
-      // the cradle's rails and straps: closing on a patient, opening to let one go
+      // the cradle's rails and straps: closing on a patient, opening to let one go; impacts flash the struck spot
       const r = this.rendererFor(e.machineId);
+      if (['hullHit', 'launcherHit', 'harpoonHit'].includes(e.kind)) r?.hit?.(e);
       if (e.kind === 'patientAdmitted') r?.cue('load');
       if (e.kind === 'treatmentEnded' && e.reason !== 'died') r?.cue('discharge');
     }

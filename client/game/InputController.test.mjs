@@ -1026,3 +1026,34 @@ test('one Skill button works in every siege seat: the middle mouse button, besid
     assert.equal(sent.some((m) => !['siegeSkill'].includes(m.type)), false, `${seat}: and it does nothing else`);
   }
 });
+
+test('explicit ArrowLeft / ArrowRight swaps mounted Skill immediately without waiting for steering delay', () => {
+  const { input, down, up } = setup();
+  const sent = []; input.socket.send = (m) => sent.push(m);
+  input.mountedMedescision = true;
+  let now = 1000; input.clock = () => now;
+  down('KeyE');
+  now += 40;
+  down('ArrowRight');
+  assert.deepEqual(sent, [{ type: 'siegeSkillSwap', dir: 1 }]);
+  assert.equal(input.movement().right, 0);
+  up('ArrowRight'); up('KeyE');
+  assert.equal(sent.filter((m) => m.type === 'siegeSkill').length, 0);
+});
+
+test('Spearer of Bad News answers the button itself: pressed and let go are both sent at once, steering is never taken, and an arrow swaps only at the start of the press', () => {
+  const { input, down, up } = setup();
+  const sent = []; input.socket.send = (m) => sent.push(m);
+  input.mountedMedescision = true; input.medescisionSkill = 'spearerOfBadNews'; let now = 1000; input.clock = () => now;
+  down('KeyE'); assert.deepEqual(sent, [{ type: 'siegeSkill', down: true }], 'on the press');
+  now += 900; down('KeyD'); assert.equal(input.movement().right, 1, 'thrusting, D steers'); up('KeyD');
+  down('ArrowLeft'); assert.equal(input.movement().right, -1, 'and so does the arrow'); up('ArrowLeft');
+  assert.equal(input.swapSkill(1), false, 'nor does a finger sliding on the button swap it');
+  up('KeyE'); assert.deepEqual(sent, [{ type: 'siegeSkill', down: true }, { type: 'siegeSkill', down: false }]);
+  sent.length = 0;
+  down('KeyE'); now += 60; down('ArrowRight'); up('ArrowRight'); up('KeyE');
+  assert.deepEqual(sent, [{ type: 'siegeSkill', down: true }, { type: 'siegeSkillSwap', dir: 1 }, { type: 'siegeSkill', down: false, cancelled: true }]);
+  sent.length = 0; input.medescisionSpearerOut = true;
+  down('KeyE'); now += 60; down('ArrowRight');
+  assert.ok(!sent.some((m) => m.type === 'siegeSkillSwap'), 'already out: nothing swaps');
+});

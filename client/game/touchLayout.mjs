@@ -91,7 +91,7 @@ export const DEFAULT_FLIGHT_LAYOUT = Object.freeze({
   guard:{right:122,bottom:12,size:58},
   attack:{right:14,bottom:10,size:62,width:96,height:62},
   // Bolt now fills its former position PLUS the old Jump column. Directly
-  // above Bolt is Jump, allowing one finger to slide upward into a Hop.
+  // above Bolt is Jump, a short reach for the thumb. (Sliding from Bolt onto it does not hop.)
   siegeWeapon:{right:14,bottom:80,size:62,width:122,height:62},
   jump:{right:14,bottom:146,size:62},
   // Dash takes Fire Away's old left-hand position.

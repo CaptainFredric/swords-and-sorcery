@@ -53,7 +53,7 @@ import { shouldPredictSeparation, separationTickKey } from './separationCadence.
 import { segmentAabbHit, surfaceHeightAt } from '../../shared/src/collision.mjs';
 import { InputController, flightUltimateKeys } from './InputController.mjs';
 import { siegeSteelRepairPoint } from './siegeSteelRepairPoint.mjs';
-import {killFeedDeath,dragOonRiteCrewFeed,terminalAscensionFeed,vortexStreakFeed,graveTimeFeed,groupCheatingFeed,groupHeroFeed,allowsSharedHeroEpitaph} from './killFeedText.mjs';
+import {killFeedChoice,feedsDeaths,dragOonRiteCrewFeed,terminalAscensionFeed,vortexStreakFeed,graveTimeFeed,groupCheatingFeed,groupHeroFeed,campfireFeed,allowsSharedHeroEpitaph} from './killFeedText.mjs';
 import {killFeedAppearance} from './killFeedColor.mjs';
 import { sendMovementInput } from './movementInput.mjs';
 import { recordPredictedPose, predictedPoseAt } from './predictedPoseHistory.mjs';
@@ -99,7 +99,7 @@ import { STEEL_RIPPLE } from './steelSheen.mjs';
 import { chillScale, spellFor } from '../../shared/src/spells.mjs';
 import { UltimateLines, VOICE_LINES, cryMoment, gauntletMoment, hearingFor, isLaughingEntry, voicePlacement, voiceRate } from './sound/voiceRules.mjs';
 import { lightningArrivalGag, whiteFlagDefeat } from './spellbladeAnimationPlan.mjs';
-import { MOMENTS, PROJECTILES, VoiceMoments, deathPose } from './sound/voiceMoments.mjs';
+import { MOMENTS, PROJECTILES, VoiceMoments, deathPose, lullAfterKills } from './sound/voiceMoments.mjs';
 import { VoiceScenes, eventDeterministicRoll } from './sound/voiceScenes.mjs';
 import { VoiceWatch } from './sound/voiceWatch.mjs';
 import { VOICE_TAGS, linesFor, voiceLine } from './sound/voiceLines.mjs';
@@ -109,7 +109,7 @@ import { FOOTSTEPS, footfallsCrossed, footstepPlacement, footstepRecipe, surface
 import { getWinStreak } from './sound/matchStreak.mjs';
 import { CombatHeat, matchClosing, nearestFoe } from './sound/combatHeat.mjs';
 import { FP_MOTION } from './firstPersonMotion.mjs';
-import { DEATH_CAM, deathCamera, deathCardText, killerCamPolicy, clip } from './deathCam.mjs';
+import { ALLY_CAM, allyCamera, allyToWatch, blendViews, deathCamera, deathCardText, glimpseOver, killerCamPolicy, clip } from './deathCam.mjs';
 import { createWorldRenderer, rendererKeyForWorld } from '../worlds/WorldRendererFactory.mjs';
 import { CastlewardRenderer } from '../worlds/CastlewardRenderer.mjs';
 import { ShatteredKeepRenderer } from '../worlds/ShatteredKeepRenderer.mjs';
@@ -218,7 +218,7 @@ export class GameRuntime {
     this.music = music;
     this.heat = new CombatHeat();
     // the player's view settings (see configure)
-    this.view = { fov: FP_MOTION.baseFov, pixelRatioCap: 1.6, cameraMotion: 1, damageNumbers: true, damageFlash: true, subtitles: true };
+    this.view = { fov: FP_MOTION.baseFov, pixelRatioCap: 1.6, cameraMotion: 1, damageNumbers: true, damageNumberScale: 1, damageFlash: true, subtitles: true };
     // every line said is written out, if the player wants it (a grunt has no words to write)
     this.subtitleHook = (said) => this.#subtitle(said);
     if (this.voice) this.voice.onSpoken = this.subtitleHook;
@@ -365,6 +365,7 @@ export class GameRuntime {
       this.#sayWatched(this.watch.begin({ playerId: me, strikeIndex: strike, at: this.socket.serverNow() }, knights));
     };
     this.effects = new Effects(this.scene, this.camera);
+    this.effects.setDamageNumberScale(this.view.damageNumberScale ?? 1);
     this.oneHitEffects = new OneHitLiveEffects(this.scene,this.remotePlayers,this.weapon);
     this.oneHitEffects.elements.viewer = this.camera.position;
     this.onPointer = () => {};
@@ -543,12 +544,19 @@ export class GameRuntime {
       // Z and the existing upper-right touch VIEW control also work on foot.
       // Never commandeer machine optics or inspection's free camera.
       if(action==='siegeView'&&pressed&&this.localAuth?.alive&&!this.inspectionFree&&
-        !this.localAuth.operatingBallistaId&&!this.localAuth.operatingRamId&&!this.localAuth.operatingFightFlightId&&!this.localAuth.operatingDragOonId&&!this.localAuth.aboardDragOonId){
+        !this.localAuth.operatingBallistaId&&!this.localAuth.operatingRamId&&!this.localAuth.operatingFightFlightId&&!this.localAuth.operatingDragOonId&&!this.localAuth.aboardDragOonId&&!this.localAuth.operatingMedescisionId){
         this.onFootThirdPerson=!this.onFootThirdPerson;
         this.hud.flashText(this.onFootThirdPerson?'THIRD PERSON':'FIRST PERSON','',650);
         return;
       }
-      if (['siegeView','siegeZoom'].includes(action) && pressed && this.localAuth?.alive && (this.localAuth?.operatingBallistaId||this.localAuth?.operatingRamId||this.localAuth?.operatingFightFlightId||this.localAuth?.operatingDragOonId||this.localAuth?.aboardDragOonId)) {
+      if (['siegeView','siegeZoom'].includes(action) && pressed && this.localAuth?.alive && (this.localAuth?.operatingBallistaId||this.localAuth?.operatingRamId||this.localAuth?.operatingFightFlightId||this.localAuth?.operatingDragOonId||this.localAuth?.aboardDragOonId||this.localAuth?.operatingMedescisionId)) {
+        if (this.localAuth?.operatingMedescisionId) {
+          if (action === 'siegeView') {
+            this.siegeView = this.siegeView === 'sight' ? 'third' : 'sight';
+            this.hud.flashText?.(this.siegeView === 'sight' ? 'GUNNER VIEW' : 'THIRD PERSON', '', 650);
+          }
+          return;
+        }
         if (this.localAuth?.operatingDragOonId) {
           if (action === 'siegeView') {
             this.siegeView = this.siegeView === 'third' ? 'sight'
@@ -1380,6 +1388,7 @@ export class GameRuntime {
         this.#resize();
       }
       this.effects?.setDensity(this.view.particles ?? 1);
+      this.effects?.setDamageNumberScale?.(this.view.damageNumberScale ?? 1);
       this.oneHitEffects?.setDensity(Math.min(this.view.particles??1,this.touch ? .65 : 1));
       this.dragOonEffects?.setDensity(Math.min(this.view.particles??1,this.touch ? .65 : 1));
       this.disasterSound?.setDensity(Math.min(this.view.particles??1,this.touch ? .65 : 1));
@@ -1494,7 +1503,7 @@ export class GameRuntime {
     this.remotePlayers.pushSnapshot(snapshot, this.presentationNow());
     this.effects.syncProjectiles(snapshot.projectiles ?? []);
     const auth = snapshot.players.find((p) => p.id === this.playerId);
-    const wasMounted = Boolean(this.localAuth?.operatingBallistaId||this.localAuth?.operatingRamId||this.localAuth?.operatingFightFlightId||this.localAuth?.operatingDragOonId||this.localAuth?.aboardDragOonId);
+    const wasMounted = Boolean(this.localAuth?.operatingBallistaId||this.localAuth?.operatingRamId||this.localAuth?.operatingFightFlightId||this.localAuth?.operatingDragOonId||this.localAuth?.aboardDragOonId||this.localAuth?.operatingMedescisionId);
     const previousFlightId=this.localAuth?.operatingFightFlightId??null;
     const currentFlightId=auth?.alive?auth.operatingFightFlightId??null:null;
     if(previousFlightId!==currentFlightId){
@@ -1533,6 +1542,9 @@ export class GameRuntime {
       : null;
     this.input.mountedDragOon=Boolean(auth?.alive&&auth.operatingDragOonId);
     this.input.mountedMedescision=Boolean(auth?.alive&&auth.operatingMedescisionId);
+    const carriage=this.input.mountedMedescision?this.#medescisionStates().find((c)=>c?.id===auth.operatingMedescisionId):null;
+    this.input.medescisionSkill=carriage?.skillId??null;
+    if(!this.input.skillHold)this.input.medescisionSpearerOut=Boolean(carriage?.spearer?.active);
     this.input.aboardDragOon=Boolean(auth?.alive&&auth.aboardDragOonId);
     this.input.dragOonRiteActive=Boolean(dragState?.rite?.active);
     this.input.dragOonRiteEligible=Boolean(dragState?.riteStatus?.eligible);
@@ -1581,7 +1593,18 @@ export class GameRuntime {
       if (Number.isFinite(yaw)) this.input.yaw = yaw;
       if (Number.isFinite(pitch)) this.input.pitch = pitch;
     }
-    if (wasMounted && (!auth?.alive || !auth?.operatingBallistaId && !auth?.operatingRamId && !auth?.operatingFightFlightId && !auth?.operatingDragOonId && !auth?.aboardDragOonId)) {
+    if (auth?.operatingMedescisionId && !wasMounted) {
+      this.siegeView = 'third';
+      this.siegeCamera = { position: this.camera.position.clone(), quaternion: this.camera.quaternion.clone() };
+      this.input.releaseInputs();
+      this.weapon.setAttack(false);
+      this.weapon.setGuard(false);
+      const med = [snapshot.medescision, ...(snapshot.medescisions ?? [])].find((m) => m?.id === auth.operatingMedescisionId);
+      const heading = med?.heading;
+      this.input.yaw = Number.isFinite(heading) ? heading : (Number.isFinite(auth.yaw) ? auth.yaw : (Number.isFinite(this.input.yaw) ? this.input.yaw : 0));
+      this.input.pitch = 0;
+    }
+    if (wasMounted && (!auth?.alive || !auth?.operatingBallistaId && !auth?.operatingRamId && !auth?.operatingFightFlightId && !auth?.operatingDragOonId && !auth?.aboardDragOonId && !auth?.operatingMedescisionId)) {
       this.flightDashPresentation.reset();
       this.siegeView='third';this.siegeReturnView=undefined;
       this.input.releaseInputs();
@@ -1732,6 +1755,12 @@ export class GameRuntime {
       }
       if(event.type?.startsWith('bibye')&&event.ballistaId&&event.ballistaId!==this.latestSnapshot?.bibyeBallista?.id)continue;
       this.#medescisionFeel(event);
+      // somebody let go of on purpose, or thrown out of the cradle (voiceMoments unleashed)
+      if(event.type==='medescision'&&(event.kind==='patientFlung'||(event.kind==='tetherReleased'&&event.reason==='released'))){
+        const at=this.#medescisionStates().find(m=>m.id===event.machineId);
+        const who=event.patientId??event.targetId;
+        if(this.latestSnapshot?.players.some(p=>p.id===who))this.#sayMoments(this.moments.unleashed(at?.operatorId,event.speed??0),event.at);
+      }
       // a siege machine's Skill swapped from the seat: said plainly, and kept as the loadout's choice
       if (event.type === 'siegeSkillChosen' && event.playerId === this.playerId) {
         this.hud.flashText(`SKILL · ${(SIEGE_SKILL_NAMES[event.skill] ?? event.skill).toUpperCase()}`, '', 900);
@@ -2101,6 +2130,7 @@ export class GameRuntime {
         }
         (this.healthAfterBlow ??= new Map()).set(event.victimId, event.health);
         this.scenes.damage(event);
+        if(this.pendingCloseMultikill&&!event.ongoing&&[event.attackerId,event.victimId].includes(this.pendingCloseMultikill.killerId))this.pendingCloseMultikill.busyAt=event.at;
         this.watch.damage(event);
         if (!event.ongoing) this.#sayMoments(this.moments.damage(event, this.#voiceWorld()), event.at);
         else this.#sayMoments(this.moments.fireHazardDamage(event), event.at);
@@ -2310,6 +2340,7 @@ export class GameRuntime {
       if (event.type === 'parry' || event.type === 'block' || event.type === 'guardBreak') this.#guardContact(event);
       // a guard just claimed to stop the threat, broken: the claim disproved (voiceScenes.mjs)
       if (event.type === 'guardBreak') this.scenes.guardBroken(event);
+      if (event.type === 'parry') this.scenes.parried(event);
       if (event.type === 'parry') {
         if (event.defenderId === me) { this.weapon.parry(); this.hud.flashText('PARRY', 'parry'); }
         if (event.attackerId === me && !(event.suppressParryReel ?? combatActionPolicy(this.localAuth, event.at ?? this.socket.serverNow()).suppressParryReel)) {
@@ -2376,7 +2407,7 @@ export class GameRuntime {
           if (event.amount > 0 && event.victimId !== me && this.view.damageNumbers) {
             const showNumber = () => {
               const victim = this.#bodyPosition(event.victimId);
-              if (victim) this.effects.damageNumber({ x: victim.x, y: victim.y + 1.85, z: victim.z }, event.amount, { heavy: event.amount >= 40, foe: event.victimId, ongoing: event.source === 'burn' || Boolean(event.ongoing) });
+              if (victim) this.effects.damageNumber({ x: victim.x, y: victim.y + 1.85, z: victim.z }, event.amount, { heavy: event.amount >= 40, foe: event.victimId, ongoing: event.source === 'burn' || Boolean(event.ongoing), steel: event.steel ?? 0 });
             };
             if (event.source === 'sword') this.remotePlayers.showRiposteBraceCue(event.victimId, event.at, showNumber);
             else showNumber();
@@ -2403,6 +2434,43 @@ export class GameRuntime {
           this.hud.hurt?.({ amount: event.amount, side: -push.x });
         }
       }
+      // Siege machine and structure damage numbers (including Steel gray/silver gradient when armor reduced the blow).
+      if (event.attackerId === me && this.view.damageNumbers) {
+        const machineDamaged =
+          event.type === 'bibyeDamaged' ? { id: event.ballistaId, amount: event.amount, point: event.point, comp: event.componentId, steel: event.steel ?? 0 }
+          : event.type === 'soFistDamaged' ? { id: event.machineId, amount: event.amount, point: event.point, comp: event.componentId, steel: event.steel ?? (event.componentId === 'Fist' ? 1 : 0) }
+          : event.type === 'fightFlightComponentHit' ? { id: event.machineId, amount: event.damage, point: event.point, comp: event.component, steel: event.steel ?? 0 }
+          : event.type === 'dragOonDamaged' ? { id: event.machineId, amount: event.amount, point: event.point, comp: event.componentId, steel: event.steel ?? 1 }
+          : (event.type === 'medescision' && ['hullHit', 'launcherHit', 'ropeHit', 'harpoonHit'].includes(event.kind))
+            ? { id: event.machineId, amount: event.damage, point: event.point, comp: event.componentId ?? event.kind, steel: event.steel ?? (event.kind === 'harpoonHit' ? 1 : 0), isMed: true }
+          : null;
+        if (machineDamaged && machineDamaged.amount > 0) {
+          const target = machineDamaged.isMed
+            ? this.#medescisionStates().find((c) => c?.id === machineDamaged.id)
+            : this.#siegeMachine(machineDamaged.id);
+          const compPos = machineDamaged.point ?? (machineDamaged.comp ? this.#siegeComponentPosition(machineDamaged.id, machineDamaged.comp) : null);
+          const pos = compPos ?? (target ? { x: target.x, y: (target.y ?? 0) + 1.4, z: target.z } : null);
+          if (pos) {
+            const ongoing = typeof event.source === 'string' && (event.source.includes('dot') || event.source.includes('flame') || event.source === 'dragoon-camp-fire' || event.source === 'dragoon-radiant-heat');
+            this.effects.damageNumber({ x: pos.x, y: (pos.y ?? 0) + 0.38, z: pos.z }, machineDamaged.amount, {
+              heavy: machineDamaged.amount >= 40,
+              foe: `machine:${machineDamaged.id}`,
+              ongoing,
+              steel: machineDamaged.steel,
+            });
+          }
+        } else if (event.type === 'structureDamaged' && event.amount > 0) {
+          const pos = event.point ?? this.world?.getStructureCenter?.(event.structureId) ?? null;
+          if (pos) {
+            this.effects.damageNumber({ x: pos.x, y: (pos.y ?? 0) + 0.45, z: pos.z }, event.amount, {
+              heavy: event.amount >= 40,
+              foe: `struct:${event.structureId}`,
+              ongoing: event.source === 'burn',
+              steel: 0,
+            });
+          }
+        }
+      }
       if(event.type==='flightTerminalAscended'){
         const everyone=this.latestSnapshot?.players??[];
         const operator=everyone.find(p=>p.id===event.operatorId);
@@ -2410,6 +2478,10 @@ export class GameRuntime {
           everyone.find(p=>p.id===id)?.name??'someone');
         const feed=terminalAscensionFeed(operator?.name??'The pilot',names);
         this.hud.addFeed(feed.text,'ascension');
+      }
+      // (put out of the round by the loss of my machine: no death of mine was told, but I am down all the same)
+      if (event.type === 'siegeBladesElimination' && event.playerId === me && event.reason === 'machine_destroyed') {
+        this.#dying({ ...event, source: 'siege-machine-lost' }, null);
       }
       if (event.type === 'death') {
         this.flightVoState?.delete(event.victimId);
@@ -2522,6 +2594,11 @@ export class GameRuntime {
       }
       if (event.type === 'matchStarted') {
         this.vortexFeedStreaks?.clear();
+        this.circleAsides?.clear();
+        this.campfireFeeds?.clear();
+        this.doorAsides?.clear();
+        this.killRuns?.clear();
+        this.rememberedKnight=null;
         this.moments.reset();
         if (this.latestSnapshot?.mode === 'BREAKTHROUGH') {
           const myTeam = this.localAuth?.team ?? this.latestSnapshot?.players?.find((p) => p.id === me)?.team;
@@ -2785,14 +2862,14 @@ export class GameRuntime {
 
   #checkPendingCloseMultikill(nowSec) {
     if (!this.pendingCloseMultikill) return;
-    const { killerId, readyAt } = this.pendingCloseMultikill;
-    if (nowSec >= readyAt) {
-      this.pendingCloseMultikill = null;
-      const killer = (this.latestSnapshot?.players ?? []).find((p) => p.id === killerId);
-      if (killer && killer.alive !== false) {
-        this.#sayMoment(killerId, ['quickCloseMultikill']);
-      }
-    }
+    const { killerId } = this.pendingCloseMultikill;
+    const killer = (this.latestSnapshot?.players ?? []).find((p) => p.id === killerId);
+    // resuming what he was doing needs the fighting to have stopped: no blow given or taken, nor a swing under way
+    if (killer?.attackActive) this.pendingCloseMultikill.busyAt = nowSec;
+    const next = lullAfterKills(this.pendingCloseMultikill, nowSec);
+    if (next === 'wait') return;
+    this.pendingCloseMultikill = null;
+    if (next === 'say' && killer && killer.alive !== false) this.#sayMoment(killerId, ['quickCloseMultikill']);
   }
 
   // the living knight nearest `id`, within `reach` metres (their id), or null
@@ -3232,8 +3309,8 @@ export class GameRuntime {
       if (recent.length >= 2) {
         quickMultikill = true;
         if (recent.filter(k => k.close).length >= 2) {
-          // Allow an appropriate short lull (1.8s) so the line feels like resuming interrupted business
-          this.pendingCloseMultikill = { killerId, at, readyAt: at + 1.8 };
+          // (said once the fighting has really stopped, so it sounds like resuming interrupted business: lullAfterKills)
+          this.pendingCloseMultikill = { killerId, at };
         }
       }
     }
@@ -3317,7 +3394,7 @@ export class GameRuntime {
   #appeal(event) {
     const length = this.voice?.takes?.get('notFall')?.[0]?.duration;
     const respawnIn = (event.respawnAt ?? event.at) - this.socket.serverNow();
-    if (!length || !(respawnIn > 1)) return;
+    if (!length || !(respawnIn > 1) || !Number.isFinite(respawnIn)) return; // (no return due: nothing to cut it short)
     const delay = Math.max(APPEAL.leadSec, respawnIn - (length - APPEAL.interruptBeforeEnd));
     for (const say of linesFor(this.playerId, ['appeal'])) {
       const said = this.#say(say.line, say.speaker, { ...say, delay });
@@ -3865,9 +3942,59 @@ export class GameRuntime {
     const me = this.playerId;
     if (event.type === 'damage' && event.source === 'medescision-thrust' && event.amount > 0) {
       const body = event.victimId === me ? null : this.#bodyPosition(event.victimId);
-      if (body) this.effects.sparks({ x: body.x, y: body.y + 1.1 + Math.random() * 0.4, z: body.z }, 0xffd2a0, 3);
+      if (body) {
+        const attacker = this.#bodyPosition(event.attackerId);
+        const dir = attacker ? { x: body.x - attacker.x, y: 0, z: body.z - attacker.z } : null;
+        const victimPlayer = this.latestSnapshot?.players?.find((p) => p.id === event.victimId);
+        const hitAt = {
+          x: body.x + (Math.random() - 0.5) * 0.28,
+          y: body.y + 1.05 + Math.random() * 0.3,
+          z: body.z + (Math.random() - 0.5) * 0.28,
+        };
+        this.effects.spearerHit(hitAt, dir, { machine: false, steel: Boolean(victimPlayer?.steel) });
+        this.remotePlayers?.flashHit?.(event.victimId);
+      }
       if (event.victimId === me) this.cameraKick = Math.max(this.cameraKick, 0.03 + event.amount * 0.006);
       if (event.attackerId === me) (this.medescisionLab?.view ?? this.medescisionView)?.jolt(0.01);
+      return;
+    }
+    const isSpearerMachineHit = event.source === 'medescision-thrust' && (
+      ['bibyeDamaged', 'soFistDamaged', 'fightFlightComponentHit', 'dragOonDamaged'].includes(event.type)
+      || (event.type === 'medescision' && (event.kind === 'hullHit' || event.kind === 'launcherHit'))
+    );
+    if (isSpearerMachineHit) {
+      const targetMachine = event.type === 'medescision'
+        ? this.#medescisionStates().find((c) => c?.id === event.machineId)
+        : this.#siegeMachine(event.machineId ?? event.ballistaId);
+      const hitAt = event.point ?? (targetMachine ? { x: targetMachine.x, y: (targetMachine.y ?? 0) + 1.1, z: targetMachine.z } : null);
+      if (hitAt) {
+        const attacker = this.#bodyPosition(event.attackerId);
+        const dir = attacker ? { x: hitAt.x - attacker.x, y: (hitAt.y ?? 0) - ((attacker.y ?? 0) + 1.2), z: hitAt.z - attacker.z } : null;
+        this.effects.spearerHit(hitAt, dir, {
+          machine: true,
+          steel: event.type === 'dragOonDamaged' || event.componentId === 'harpoon' || (event.type === 'soFistDamaged' && event.componentId === 'Fist') || (event.steel ?? 0) > 0.05,
+        });
+      }
+      if (event.attackerId === me) (this.medescisionLab?.view ?? this.medescisionView)?.jolt(0.01);
+      return;
+    }
+    if (event.type === 'medescision' && ['hullHit', 'launcherHit', 'harpoonHit', 'ropeHit'].includes(event.kind)) {
+      const targetMachine = this.#medescisionStates().find((c) => c?.id === event.machineId);
+      const hitAt = event.point ?? (targetMachine ? { x: targetMachine.x, y: (targetMachine.y ?? 0) + 1.0, z: targetMachine.z } : null);
+      if (hitAt) {
+        if (event.kind === 'launcherHit' || event.kind === 'harpoonHit') {
+          this.effects.wallClang?.(hitAt);
+          this.effects.sparks?.(hitAt, event.kind === 'harpoonHit' ? 0x9ec5ff : 0xf8b267, 10);
+        } else if (event.kind === 'ropeHit') {
+          this.effects.sparks?.(hitAt, 0xd9c9a8, 6);
+        } else {
+          this.effects.splinters?.(hitAt);
+          this.effects.hitBurst?.(hitAt, null, { heavy: (event.damage ?? 0) >= 25, quality: 0.7 });
+        }
+      }
+      if (event.machineId === this.localAuth?.operatingMedescisionId && (event.damage ?? 0) > 0) {
+        (this.medescisionLab?.view ?? this.medescisionView)?.jolt(0.025 + Math.min(0.08, (event.damage ?? 0) * 0.002));
+      }
       return;
     }
     if (event.type !== 'medescision' || event.kind !== 'collision' || !event.point || event.outcome === 'push') return;
@@ -3909,6 +4036,14 @@ export class GameRuntime {
       const body = this.#bodyPosition(event.victimId);
       if (body && event.source !== 'abyss') this.effects.killBurst({ x: body.x, y: body.y + 1.1, z: body.z });
     }
+    // how many each knight has felled since their own last fall
+    this.killRuns??=new Map();
+    const victimRun=this.killRuns.get(event.victimId)??0;
+    this.killRuns.delete(event.victimId);
+    if(event.killerId&&event.killerId!==event.victimId)this.killRuns.set(event.killerId,(this.killRuns.get(event.killerId)??0)+1);
+    if (!feedsDeaths(this.latestSnapshot?.mode)) return;
+    // the one whose name will be remembered: the feed says so again at each fall (whatever it says of this one too)
+    if(this.rememberedKnight?.id===event.victimId)this.#remember(this.rememberedKnight);
     const localTeam=this.latestSnapshot?.players.find(p=>p.id===this.playerId)?.team;
     const sameTeamAsViewer=Boolean(localTeam&&victim?.team&&localTeam===victim.team);
     if (event.source === 'dragoon-rite-crew') {
@@ -3929,11 +4064,29 @@ export class GameRuntime {
       }
       return;
     }
-    const copy=killFeedDeath({...event,sameTeamAsViewer},
+    // who was lately said not to know how to stand in a circle (crushed soon after, they are asked why they didn't move)
+    this.circleAsides??=new Map();
+    const circleAt=this.circleAsides.get(event.victimId);
+    // and who was lately shown the door
+    this.doorAsides??=new Map();
+    const doorAt=this.doorAsides.get(event.victimId);
+    const copy=killFeedChoice({...event,sameTeamAsViewer},
       killer?.name??null,victim?.name??'someone',{
         mode:this.latestSnapshot?.mode,
+        operator:this.latestSnapshot?.players.find(p=>p.id===event.medescision?.operatorId)?.name??null,
+        recentCircle:event.at>circleAt&&event.at-circleAt<=45,
+        recentDoor:event.at>doorAt&&event.at-doorAt<=60,
+        victimRun,victimSpell:victim?.spell??null,
+        whiteFlag:Boolean(victim)&&whiteFlagDefeat(victim,event.at),
+        mayRemember:!this.rememberedKnight,
       });
-    if(copy&&copy.streak!=='vortex'&&allowsSharedHeroEpitaph(event)&&event.damageContributors?.length>=2){
+    if(copy?.id==='remarkable.remembered.line'){
+      this.#remember(this.rememberedKnight={id:event.victimId,text:copy.text,tone:appearance.tone,infusions:appearance.infusions});
+      return;
+    }
+    if(copy?.id==='fist.flick.door'&&Number.isFinite(event.at))this.doorAsides.set(event.victimId,event.at);
+    if(copy?.id==='circle.line'&&Number.isFinite(event.at))this.circleAsides.set(event.victimId,event.at);
+    if(copy&&!copy.aside&&copy.streak!=='vortex'&&allowsSharedHeroEpitaph(event)&&event.damageContributors?.length>=2){
       const participants=event.damageContributors.map(id=>
         this.latestSnapshot?.players.find(p=>p.id===id)?.name).filter(Boolean);
       const group=groupHeroFeed(victim?.name??'someone',participants,event);
@@ -3941,6 +4094,18 @@ export class GameRuntime {
         this.hud.addFeed(group.text,appearance.tone,null,appearance.infusions);
         return;
       }
+    }
+    // one campfire, one entry: each further guest within five seconds is added to it (before the shared grave, which
+    // would otherwise claim two burned by the same tick)
+    if(copy?.id==='dragoon.campfire.line'&&killer){
+      this.campfireFeeds??=new Map();
+      const at=Number.isFinite(event.at)?event.at:this.socket.serverNow(),name=victim?.name??'someone';
+      let fire=this.campfireFeeds.get(killer.id);
+      if(!fire||at-fire.lastAt>5)this.campfireFeeds.set(killer.id,fire={startedAt:at,names:[]});
+      fire.lastAt=at;
+      if(!fire.names.includes(name))fire.names.push(name);
+      this.hud.addFeed(campfireFeed(killer.name,fire.names,event)?.text??copy.text,appearance.tone,`campfire:${killer.id}:${fire.startedAt}`,appearance.infusions);
+      return;
     }
     // A shared grave is reserved for genuine near-simultaneous casualties
     // credited to one attacker, not two arbitrary deaths in the same match.
@@ -3991,11 +4156,17 @@ export class GameRuntime {
     }
   }
 
+  // "Your name will be remembered": one entry that outstays the others, and starts its time again at each fall
+  #remember({ id, text, tone, infusions }) {
+    this.hud.addFeed(text, tone, `remembered:${id}`, infusions, 15);
+  }
+
   // I fell: the card says who and how close it was, and the view plays out the death (deathCam.mjs)
   #dying(event, killer) {
     const me = this.playerId;
     const felledBy = event.source === 'dragoon-rite-crew' ? null : (killer && killer.id !== me ? killer : null);
     this.hud.setDeath(deathCardText({ killerName: felledBy?.name ?? null, source: event.source, killerHealth: felledBy?.health }));
+    this.hud.setWatching?.(null);
     const body = this.localState?.position ?? this.localAuth?.position;
     if (!body) return;
     const from = felledBy ? this.#bodyPosition(felledBy.id) : null;
@@ -4031,14 +4202,33 @@ export class GameRuntime {
     const policy = killerCamPolicy(this.latestSnapshot?.mode);
     const body = dying.killerId ? this.#bodyPosition(dying.killerId) : null;
     const killer = body ? [body.x, body.y, body.z] : null;
-    const glimpsed = DEATH_CAM.react * 0.5 + DEATH_CAM.fall + DEATH_CAM.hold + DEATH_CAM.lift + (policy.seconds ?? 0.8);
+    const glimpsed = glimpseOver(policy);
     if (policy.look === 'glimpse' && killer && !dying.seen && age >= glimpsed) dying.seen = killer;
-    const view = deathCamera(age, dying.death, killer, { policy, motion: this.view.cameraMotion, seen: dying.seen, reach: this.#reach });
+    let view = deathCamera(age, dying.death, killer, { policy, motion: this.view.cameraMotion, seen: dying.seen, reach: this.#reach });
+    if (policy.then === 'ally' && age >= glimpsed) view = this.#allyView(dying, view, timeSec);
     this.camera.position.set(...view.position);
     this.camera.rotation.order = 'YXZ';
     this.camera.rotation.set(view.pitch, view.yaw, view.roll);
     this.weapon.group.visible = view.arms > 0.02;
     this.weapon.group.position.y = -0.35 * (1 - view.arms);
+  }
+
+  // out for the round: from the place I fell to a teammate still fighting, and on to the next if he falls too
+  #allyView(dying, view, timeSec) {
+    const ally = allyToWatch(this.latestSnapshot?.players, this.localAuth, dying.allyId);
+    this.hud.setWatching?.(ally?.name);
+    if ((ally?.id ?? null) !== (dying.allyId ?? null)) {
+      dying.allyId = ally?.id ?? null;
+      dying.allyAt = timeSec;
+      dying.allyFrom = dying.lastView ?? view;
+    }
+    const body = ally && this.#bodyPosition(ally.id);
+    const mounted = Boolean(ally && (ally.operatingRamId || ally.operatingBallistaId || ally.operatingFightFlightId ||
+      ally.operatingDragOonId || ally.aboardDragOonId || ally.operatingMedescisionId));
+    const next = body ? allyCamera([body.x, body.y, body.z], { yaw: this.input.yaw, pitch: this.input.pitch, mounted, reach: this.#reach }) : view;
+    const shown = dying.allyFrom ? blendViews(dying.allyFrom, next, (timeSec - dying.allyAt) / ALLY_CAM.turn) : next;
+    dying.lastView = { position: [...shown.position], yaw: shown.yaw, pitch: shown.pitch, roll: shown.roll };
+    return { ...shown, arms: 0 };
   }
 
   // the view is in the helm (fallen, or between matches): no chase, and my own body is not drawn

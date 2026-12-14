@@ -10,6 +10,7 @@ import {
   requestBiByeSharpTurn, requestLookAroundAndFindOut, requestBiByeSweepStop,
 } from './biByeSweep.mjs';
 import { createFightFlight } from './fightFlight.mjs';
+import { flightCourse } from './flightPilot.mjs';
 import { requestFightFlightFire, flightMuzzle, flightRepeaterAim, FLIGHT_REPEATER } from './fightFlightWeapons.mjs';
 import { requestFightFlightSkill, endFightFlightSkill } from './fightFlightSkill.mjs';
 import { requestFlightDash } from './fightFlightRun.mjs';
@@ -24,7 +25,8 @@ import { pilotMedescision } from './medescisionPilot.mjs';
 import { triggerDesolationSpray, requestFiresTheLimit, requestSteamTheTeam } from './dragOonAbilities.mjs';
 import { requestDragOonSkill } from './dragOonSkills.mjs';
 import { normalizeSiegeLoadout, selectedSiegeSkill } from '../src/siegeLoadout.mjs';
-import { beginAttack, endAttack } from './combat.mjs';
+import { interruptSwordTechnique } from './swordTechniqueLive.mjs';
+import { beginAttack, endAttack, ceaseActions } from './combat.mjs';
 import { considerOperatorSteel } from './practiceSiegeOperators.mjs';
 
 export const SIEGE_BLADES_FORMATS = Object.freeze({
@@ -558,6 +560,11 @@ export function resetSiegeBladesRound(room, nowSec) {
   // Comprehensively reset every player's combat state, cooldowns, statuses, and pending abilities
   for (const player of room.players.values()) {
     player.alive = true;
+    player.respawnAt = 0;
+    player.deathAt = undefined;
+    player.deathFlight = null;
+    player.defeatedBy = null;
+    player.terminalRespawnDeferredFor = null;
     player.health = 100;
     player.guardStamina = 100;
     player.stamina = 100;
@@ -904,7 +911,9 @@ function stepDonte(room, a, m, target, ai, tuning, now, decide, state) {
   const targetM = room.getMachineForPlayer(target.id);
   const targetKind = targetM ? getMachineKind(targetM) : 'foot';
   const otNeeded = Boolean(state?.overtimeActive && dist(at, state.zone.center) > Math.max(3, state.zone.radius - 2));
-  const aimAnchor = otNeeded && dist(at, target.position) > state.zone.radius ? { position: state.zone.center, velocity: {} } : target;
+  // With the enemy outside the zone too, holding it wins the round.
+  const toZone = otNeeded && dist(target.position, state.zone.center) > state.zone.radius;
+  const aimAnchor = toZone ? { position: state.zone.center, velocity: {} } : target;
   const d = dist(at, target.position);
   const charge = m.flightCharge ?? 0, ammo = m.ammo ?? 0;
   const skilled = ai.difficulty !== 'learner', formidable = ai.difficulty === 'formidable';
@@ -913,26 +922,24 @@ function stepDonte(room, a, m, target, ai, tuning, now, decide, state) {
   // Target enemy Flight rotor overhead; hit ground hull otherwise
   const aimH = targetKind === 'flight' && (targetM?.rotorHP ?? 0) > 0 ? 2.05 : 1.05;
   const aim = aimInput(at, target, ai, tuning, FLIGHT_REPEATER.speed, aimH);
-  const steerHeading = otNeeded && dist(at, target.position) > state.zone.radius ? bearing(at, state.zone.center) : bearing(at, aim.point);
+  const steerHeading = toZone ? bearing(at, state.zone.center) : bearing(at, aim.point);
   const facing = Math.abs(difference(bearing(at, aim.point), m.heading ?? 0));
-
-  // Explicit flight charge & landing reserve budget (never hover straight to empty stall)
-  const escapeReserve = formidable ? 24 : skilled ? 28 : 18;
-  if (charge < escapeReserve || (ammo <= 1 && m.skill?.phase !== 'active' && charge < 48)) ai.regroupForCharge = true;
-  if (ai.regroupForCharge && charge >= (formidable ? 70 : 62)) ai.regroupForCharge = false;
-  const regroup = Boolean(ai.regroupForCharge);
 
   const attacking = Boolean(m.offensiveRun || m.flightDashHeld);
   const maxHover = state?.overtimeActive ? Math.max(1.2, (state.zone.altitudeLimit ?? 4.0) - 0.5) : 4.5;
-  const optimalAltitude = clamp(d * 0.22, 1.3, maxHover);
-  const desiredHeight = attacking ? target.position.y + 0.3 :
-    regroup ? target.position.y : target.position.y + optimalAltitude;
-  const climb = rotorIntact && !regroup && charge >= (skilled ? 34 : 22) &&
-    (m.grounded || m.y < desiredHeight - 0.85);
-  const descend = !m.grounded && (regroup || m.y > desiredHeight + 1.05 || charge < 20);
-  const retreat = d < (targetKind === 'ram' ? 8.2 : skilled ? 5.8 : 2.1) && !attacking;
-  const steer = otNeeded ? 1.0 : regroup ? (targetKind === 'ram' && d < 14 ? -0.85 : 0.25) : retreat ? -0.9 : d > (skilled ? 12 : 5) ? 1 : 0.28;
-  const strafe = !attacking && d < 26 ? (ai.side ?? 1) * (targetKind === 'ram' ? 0.72 : 0.48) : 0;
+  const { steer, strafe, climb, descend, regroup } = flightCourse(room, m, ai, {
+    deck: state?.spawnAssignments?.get(a.id)?.spawnPoint?.y ?? 0,
+    targetHeight: target.position.y, altitude: clamp(d * 0.22, 1.3, maxHover), attacking,
+    reserve: formidable ? 24 : skilled ? 28 : 18, enough: formidable ? 70 : 62, climbAt: skilled ? 34 : 22,
+    spent: ammo <= 1 && m.skill?.phase !== 'active', toward: otNeeded ? state.zone.center : null, decide,
+    drive: (landing) => {
+      const retreat = d < (targetKind === 'ram' ? 8.2 : skilled ? 5.8 : 2.1) && !attacking;
+      return {
+        steer: otNeeded ? 1.0 : landing ? (targetKind === 'ram' && d < 14 ? -0.85 : 0.25) : retreat ? -0.9 : d > (skilled ? 12 : 5) ? 1 : 0.28,
+        strafe: !attacking && d < 26 ? (ai.side ?? 1) * (targetKind === 'ram' ? 0.72 : 0.48) : 0,
+      };
+    },
+  });
   const impact = { x: aim.point.x, y: aim.point.y + aimH, z: aim.point.z };
   const solution = flightRepeaterAim(m, { siegeTarget: impact });
 
@@ -949,7 +956,9 @@ function stepDonte(room, a, m, target, ai, tuning, now, decide, state) {
     yaw: steerHeading,
     pitch: clamp(solution.pitch, -1.45, 1.45),
     siegeTarget: impact,
-    jump: climb,
+    // The Rise lever, not Jump: a Jump let go early is a Hop, and cuts the rotor.
+    jump: false,
+    flightRise: climb,
     crouch: descend,
     sprint: m.grounded && !rotorIntact && d > 5,
   };
@@ -1143,8 +1152,16 @@ export function stepSiegeBlades(room, dt, nowSec) {
     if (shouldEliminate) {
       state.eliminated.set(player.id, { at: nowSec, team: player.team, reason });
       room.dismountPlayerFromMachines(player, nowSec, false);
-      player.alive = false;
+      if (player.alive) {
+        // The machine is gone and he with it: down like any other fall, with no blow of his own to answer for.
+        player.alive = false;
+        player.deathAt = nowSec;
+        player.defeatedBy = null;
+        interruptSwordTechnique(player, nowSec);
+        ceaseActions(room, player, nowSec);
+      }
       player.health = 0;
+      player.respawnAt = Infinity; // out until resetSiegeBladesRound
 
       room.events?.push({
         type: 'siegeBladesElimination',

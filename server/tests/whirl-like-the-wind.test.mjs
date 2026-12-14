@@ -141,3 +141,15 @@ test('guard spent by the turning blade breaks, and ends the spin', () => {
   assert.ok(y.seen.some((e) => e.type === 'guardBreak' && e.defenderId === 'a' && e.whirlBlade));
   assert.equal(y.a.swordTechnique, null);
 });
+
+test('a death says whether more than one turn of the same Whirl caught them, for the feed\'s blender', () => {
+  for (const [health, turns] of [[1, false], [60, true]]) {
+    const y = match({ foe: { x: 0, y: 0, z: -1.7 } });
+    y.b.health = y.b.maxHealth = health;
+    y.command(y.a, { type: 'technique', down: true });
+    y.run(3, () => { if (y.b.alive) { y.a.position = { x: 0, y: 0, z: 0 }; y.b.position = { x: 0, y: 0, z: -1.7 }; y.b.impulse = { x: 0, z: 0 }; } });
+    const death = y.seen.find((e) => e.type === 'death' && e.victimId === 'b');
+    assert.ok(death, `${health} health: felled`);
+    assert.equal(Boolean(death.whirled), turns, `${health} health`);
+  }
+});

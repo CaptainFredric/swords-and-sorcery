@@ -190,6 +190,10 @@ registry
   })
   .defineSetting({ id: 'display.damageNumbers', section: 'display', label: 'Damage numbers', type: 'toggle', default: true })
   .defineSetting({
+    id: 'display.damageNumberSize', section: 'display', label: 'Damage number size', type: 'range', min: 70, max: 200, step: 5, unit: '%', default: 100,
+    hint: 'Shrink slightly or enlarge greatly (default is boosted)',
+  })
+  .defineSetting({
     id: 'display.orientation', section: 'display', group: 'Screen', label: 'Orientation', type: 'choice', default: 'auto', devices: 'touch',
     hint: 'Sideways is for apps that keep the screen upright',
     options: [{ value: 'auto', label: 'Follow the app' }, { value: 'sideways', label: 'Lie sideways' }],
@@ -224,7 +228,7 @@ registry
   })
   .defineSetting({
     id: 'loadout.technique', section: 'loadout', label: 'Sword Technique', type: 'choice', default: 'rigid_riposte',
-    options: [{value:'rigid_riposte',label:'Rigid Riposte'}, {value:'whirl_wind',label:'Whirl Like the Wind'}]
+    options: [{value:'rigid_riposte',label:'Rigid Riposte'}, {value:'whirl_wind',label:'Cutting Corners'}]
   })
   .defineSetting({
     id: 'loadout.bibyeSkill', section: 'loadout', label: 'Bi-Bye-llista Skill', type: 'choice', default: SIEGE_LOADOUT_DEFAULT.biBye,

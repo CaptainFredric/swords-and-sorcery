@@ -187,13 +187,13 @@ await W(300);
 await shoot('13-spearer-barrage-b');
 rt.input.setAttack(false, 'touch');
 facts.spearer = { thrusts: M().spearer.thrusts, hits: M().spearer.hits, foe: Math.round(stuck.health) };
-rt.input.setGuard(true, 'touch'); await W(450);
+await W(450);
 lab.send('volley', { count: 6, spacing: 0.15 });
 await W(500);
 await shoot('14-spearer-posture-intercepting');
 await W(900);
 facts.posture = { posture: M().spearer.posture, interceptions: M().spearer.interceptions };
-rt.input.setGuard(false, 'touch');
+ 
 lab.send('skill'); await W(300);
 
 log('10. a loose Infucision');

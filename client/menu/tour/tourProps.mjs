@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Cutting, cutMesh, readyToCut } from './armourCut.mjs';
-import { piecesFor } from './tourChunks.mjs';
+import { piecesFor, splitAt } from './tourChunks.mjs';
 import { PIECES, partPieces, pieceBody, stepPiece } from './rigidPieces.mjs';
 import { createWindConeMaterial, createWindRibbonMaterial, windConeGeometry, windRibbonGeometry } from '../../game/galeVolume.mjs';
 
@@ -282,6 +282,20 @@ export function shatterKnight(instance, debris, { manner = 'heap', way = null, r
   instance.root.visible = false;
 }
 
+// a mesh's corners as they stand right now, in world space (skinned or not), and its triangles as triples of them
+function standing(mesh) {
+  const { index, attributes: { position, uv, color } } = mesh.geometry;
+  mesh.updateMatrixWorld(true);
+  const world = new Float32Array(position.count * 3);
+  for (let i = 0; i < position.count; i += 1) {
+    if (mesh.isSkinnedMesh) mesh.getVertexPosition(i, _v); else _v.fromBufferAttribute(position, i);
+    _v.applyMatrix4(mesh.matrixWorld).toArray(world, i * 3);
+  }
+  const triangles = [], id = (n) => (index ? index.getX(n) : n);
+  for (let n = 0; n + 2 < (index?.count ?? position.count); n += 3) triangles.push([id(n), id(n + 1), id(n + 2)]);
+  return { world, uv, color, triangles };
+}
+
 /**
  * A sword cut in two where it stands: the part from the point back to `at` (a fraction of the blade from the grip) is
  * thrown off to tumble as debris; the hilt and the stub stay in the knight's hand (a new mesh riding the socket).
@@ -298,7 +312,7 @@ export function cutSword(instance, debris, { aim, at = 0.42, throwDirection = ne
   let reach = 0;
   const all = [];
   for (const mesh of swords) {
-    const baked = bakedTriangles(mesh);
+    const baked = standing(mesh);
     const corner = (id) => {
       const p = [baked.world[id * 3], baked.world[id * 3 + 1], baked.world[id * 3 + 2]];
       return {
@@ -309,7 +323,7 @@ export function cutSword(instance, debris, { aim, at = 0.42, throwDirection = ne
       };
     };
     for (const triangle of baked.triangles) {
-      const corners = triangle.ids.map(corner);
+      const corners = triangle.map(corner);
       for (const c of corners) reach = Math.max(reach, c.a);
       all.push({ mesh, corners });
     }

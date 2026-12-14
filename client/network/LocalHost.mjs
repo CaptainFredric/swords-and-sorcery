@@ -1,4 +1,4 @@
-import {normalizeSiegeLoadout} from '../../shared/src/siegeLoadout.mjs';
+import {isOperatingSiegeMachine,normalizeSiegeLoadout} from '../../shared/src/siegeLoadout.mjs';
 import {normalizeSwordTechnique} from '../../shared/src/swordTechniqueContracts.mjs';
 // The browser hosts Practice Yard and Bot Duel on the same simulation the server runs (shared/sim), a room with you,
 // its bots and its dummies. It speaks exactly like GameSocket (the same messages, the same methods), so the rest of
@@ -861,9 +861,10 @@ export class LocalHost {
     this.preparedSpells = normalizePreparedSpells(this.spell, preparedSpells);
     this.siegeLoadout=normalizeSiegeLoadout(siegeLoadout);
     const player = this.player;
-    if(player&&!player.operatingBallistaId&&!player.operatingRamId&&!player.operatingFightFlightId)
+    if(player&&!isOperatingSiegeMachine(player)){
       player.siegeLoadout={...this.siegeLoadout};
-    else if(player)player.queuedSiegeLoadout={...this.siegeLoadout};
+      player.queuedSiegeLoadout=null;
+    }else if(player)player.queuedSiegeLoadout={...this.siegeLoadout};
     if (!player) return;
     player.startingSpell = this.spell;
     player.startingTechnique = this.techniqueId;

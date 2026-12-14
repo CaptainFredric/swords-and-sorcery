@@ -10,10 +10,10 @@ room's machine draft (public included), its own Armory tab, the Practice machine
 [A regular machine](#a-regular-machine-10-december). The lab panel described below still loads only behind
 `?medescision`. Its numbers are tuned, not final.
 
-## Current specification (11 December)
+## Current specification (13 December)
 
 This is the authoritative table: every figure is read from `shared/sim/medescision.mjs`, `medescisionBody.mjs` and
-`medescisionInfusions.mjs` as of main after 3cb38018. **Running it** and its controls table below are also current.
+`medescisionInfusions.mjs` as of the Skills rework of 13 December. **Running it** and its controls table below are also current.
 The rest of the document is the development record, oldest first: where its figures differ from these, these are
 right. Values are tuned, not final.
 
@@ -37,7 +37,11 @@ right. Values are tuned, not final.
 | Range | 22 m on the rope (46 m/s), 30 m without it (55 m/s, Infucision's ropeless shot) |
 | Winch | 15 m/s onto terrain, 12 onto a machine, 8.5 hauling an enemy, 14 hauling an ally |
 | Rip-out | an enemy Dashes it out of a plain harpoon: 10 damage to them, the carriage's harpoon gone for 4 s |
-| Don't Take It Out! | prongs out, 6 m more rope, holds up to 7 s; drag 9 damage/s over 3 m/s; slam over 6 m/s, 2.4 per m/s above that plus 6, capped at 40 |
+| Retrieval | a plain harpoon in a Spellblade winds them in by itself, nothing held. An ally is laid in the cradle on arrival (set down if it is taken, or after 0.6 s if it cannot take them); an enemy is let go at the shortest rope (2.2 m). It lets go of anyone it has brought no nearer for 1.5 s, and if the operator leaves. Let Go works throughout |
+| By hand | on terrain and machines the winch runs only while Attack is held, as it always has |
+| Don't Take It Out! | on a Spellblade: retrieval stops, 6 m more rope, Attack winds by hand, the shortest rope lets nobody go, no Dash tears it out; let go after 7 s. Drag 9 damage/s over 3 m/s; slam over 6 m/s, 2.4 per m/s above that plus 6, capped at 40 |
+| On a machine or terrain | no load snaps the rope and no edge frays it (an enemy still can cut it), and the winch pulls 1.5 times as hard; no slack. A machine: 7 s, then an ordinary harpoon still hooked. Terrain: until let go |
+| Recovery | 15 s from when the prongs close, however they do; only the Skill waits, never the harpoon |
 
 ### The cradle
 
@@ -55,28 +59,33 @@ right. Values are tuned, not final.
 
 | | Now |
 | --- | --- |
-| Start | with the harpoon home and at least 10 Charge; ends at no Charge, on Skill again, or if the harpoon is lost |
-| Charge | 100; drains 6/s while active; regains 6/s only while inactive |
-| Barrage (hold Attack) | 12 thrusts a second, 6 m reach, spread round the aim (±0.45 rad across, ±0.28 up and down) at full driving speed. Each stops at the first thing it meets |
-| Thrust damage | by where along the stroke it lands: 1.5 at the muzzle, rising to 3.5 from 0.5 m to 2.8 m, held to 4.8 m, easing to 3.0 at full stretch (`spearerThrustDamage`). The spread thins hits with distance, so the strong part sits where hits are fewest |
-| During the barrage | a projectile a thrust meets is struck down for 4 Charge; enemy attacks on the carriage from inside its area deal 30%; a blade meeting the point (within 1 m) is parried; thrusts each shove their target and shake their balance |
-| Interception stance (hold Guard) | 0.25 s to brace; engine at 60%; projectiles from the front within 10 m struck down: light 6 Charge and 0.16 s, heavy 22 Charge and 0.45 s. DRAG-OON's flames are not projectiles |
+| The button | tap: out, intercepting. Hold 0.2 s: thrusting, for as long as it is held. Let go: intercepting again. Tap while out: put away. (The server times the press. Attack held thrusts too. On a phone the thumb holding Skill aims it by dragging) |
+| Start | with the harpoon home and at least 10 Charge; ends at no Charge, on a tap, or if the harpoon is lost |
+| Charge | 100; intercepting drains 1.5/s, thrusting 6/s; regains 6/s only while put away |
+| Area | everyone in the cone (0.45 rad either side, 0.28 up and down, 6 m reach) is struck 6 times a second, whether or not a thrust is drawn through them. Only solid cover they are wholly behind protects them; bodies do not (`spearerAreaReach`). Allies never |
+| Damage | a Spellblade: 1.5 a hit at the muzzle, 2 from 2.8 to 4.8 m, 1.5 at full reach (9 to 12 a second); Steel lets half through. A machine: 1.5 to 3.5 for each thrust that meets it (12 a second are drawn), at least 6 a second with any of it in the area (`spearerThrustDamage`) |
+| While thrusting | full driving power; a projectile a thrust meets is struck down for 4 Charge; enemy attacks on the carriage from inside its area deal 30%; a blade meeting the point (within 1 m) is parried; hits shove and shake balance |
+| While intercepting | 0.25 s to prepare; engine at 60%; projectiles from the front within 10 m struck down: light 6 Charge and 0.16 s, heavy 22 Charge and 0.45 s. DRAG-OON's flames are not projectiles |
 
 ### Infucision
 
 | | Now |
 | --- | --- |
-| Loading | one infusion per press of Skill, in the order chosen in the Armory; up to three aboard; 25 Supply each, 6 s between loads; not while the harpoon is out |
+| Loading | one infusion per press of Skill, in the order chosen in the Armory (any or all of the five); 6 s between loads; not while the harpoon is out. No set number aboard |
+| Supply | 25 a load; a load of an element already aboard 50, then 75, then 100. All five once: 125, or 53 net of what the tank regains over the 24 s they take |
+| Repeats | each further load of an element adds 0.7 of what the one before did (1, 1.7, 2.2, 2.5): Burn, Chill, Shocking Conduct and Steel last longer, Gale shoves harder. Tailwind: one more use each, three at most. Jolt does not stack |
+| Gale on the rope | an enemy is blown out on the line for 0.7 s, then wound in |
 | Delivery | every load together, on the next Spellblade struck; a miss or a hit on terrain or a machine brings them home |
 | Ally treatment | 70 health over 3 s, or 1.5 s with Fire aboard (separate from the cradle's) |
 
 ### Keys and HUD
 
-E (or U) Skill, Space Leap, Shift (hold) handbrake, LMB/F harpoon (hold to wind in), RMB/G let go or discharge.
+E (or U) Skill, Space Leap, Shift (hold) handbrake, LMB/F harpoon (hold to wind in on terrain, a machine or the prongs), RMB/G let go or discharge.
 Desktop shows LMB, RMB and SPACE tiles before the E Skill tile, each following what the button does now
 (`client/ui/medescisionControlTiles.mjs`); touch has its own buttons with the same words and icons. On a phone: HARPOON, LET GO,
 LEAP, BRAKE (held: the handbrake; the stick pushed to its edge is full speed, not a slide) and the Skill, whose word is
-what it does now or what it waits on (PRONGS, SPEARER, INFUSE; NO HOOK, NOT HOME, NO CHARGE, NO SUPPLY, 2/3, FULL).
+what it does now or what it waits on (PRONGS, SPEARER, DEFEND, THRUST, +FIRE for the next load; NO HOOK, NOT HOME,
+NO CHARGE, NO SUPPLY, or the seconds the prongs have left). The gauge's corner names what a harpoon is loaded with.
 Cooldowns fill the buttons, unusable ones are dimmed, the one in use is lit. LEAVE only in Practice. Tapping the
 machine's card (or the pick closing) enters the arena on touch, so the buttons are there as it is boarded.
 
@@ -198,7 +207,7 @@ Medescision." It clears on release, sever, admission, death or respawn.
 
 ### Recovery and treatment
 
-> **Record (the first prototype, November).** Superseded where it differs from [Current specification](#current-specification-11-december).
+> **Record (the first prototype, November).** Superseded where it differs from [Current specification](#current-specification-13-december).
 
 Wound in to the minimum length (2.2 m) within reach of the cradle, an ally is laid in it. Enemies are held at the
 front and never loaded (`loadEnemies: false`). A session restores 70 health over 7 s, paid from Supply (140, regains
@@ -219,7 +228,7 @@ December infusions pass Infucision's loads come from the Armory, not from patien
 
 ## The Skills
 
-> **Record (the first prototype, November).** Superseded where it differs from [Current specification](#current-specification-11-december).
+> **Record (the first prototype, November).** Superseded where it differs from [Current specification](#current-specification-13-december).
 
 ### Don't Take It Out!
 
@@ -267,7 +276,7 @@ Every ally struck also receives the treatment (70 health over 3 s).
 
 ## Original values and why (November prototype)
 
-> **Record (the first prototype, November).** Superseded where it differs from [Current specification](#current-specification-11-december).
+> **Record (the first prototype, November).** Superseded where it differs from [Current specification](#current-specification-13-december).
 
 | Value | Now | Reason |
 | --- | --- | --- |
@@ -497,26 +506,47 @@ commands. Neither is built.
 - Multiple carriages: the architecture allows several ropes per machine; only one carriage exists in the lab.
 - Sound, mobile buttons, bot behaviour, final durability and balance.
 
-## Killfeed lines (future, not live)
+## Kill feed lines (live since 13 December)
 
-The lines from the brief, kept as written. None is wired. Each wants a real trigger, not a random pick on any
-Medescision kill. "Perry" is the victim and "Rowan" the operator. The events listed now exist in the room's event
-stream, so the triggers can be written when the killfeed work happens.
+"Perry" and "Rowan" are placeholders: the game puts in the real names of the fallen and the operator. The simulation keeps a short trail of what the carriage did to each
+knight (`shared/sim/medescisionDeath.mjs`), and a death carries only what that trail proves
+(`death.medescision = { operatorId, facts }`). The feed's lines wait on those facts
+(`client/game/killFeedLines.mjs`, the `med_*` conditions). Nothing about damage, movement or rescue was changed for
+them. The trail expires within seconds and never outlives the life it belongs to.
 
-| Line | Possible trigger |
-| --- | --- |
-| Perry doesn't know about iatrogenics. | An ally killed by Medescision's own harpoon, drag or slam |
-| Perry has heeled. | Killed by drag damage while entrenched |
-| Perry healed incorrectly. | Died within a few seconds of being discharged |
-| Perry requested to dismiss treatment early. | Died after a session ended early (`treatmentEnded`, `early`) |
-| Rowan shot Perry...what happened to Perry? | Killed by the harpoon's strike |
-| You forgot to cure Perry, Rowan. | Died to a condition the cradle could have drawn out (Burn or Chill) after being a patient |
-| That was quite the fling, Perry. | Died after `patientFlung`, before landing safely |
-| Perry knew what he was getting into. | Died while lying in the cradle |
-| Would it kill you to let Perry win, Rowan!? | Killed while trying to Dash out of an entrenched harpoon |
-| Perry deserves it, he cut the line. | Died after `harpoonRippedOut` or `tetherSevered` on their line |
-| Don't worry Perry, you will receive a message shortly. | Killed by Spearer of Bad News |
-| Unleash, Perry! | Killed by a slam after release of an entrenched line |
+| Line | Fact | Said when |
+| --- | --- | --- |
+| Perry doesn't know about iatrogenics. | `harmed` | His own team's carriage killed him: its harpoon, drag or slam |
+| Perry has heeled. | `heeled` | Killed by the drag, a slam, the carriage or the abyss with the harpoon still in him |
+| Perry healed incorrectly. | `botched` | Killed in the cradle after an interruption, or within 7 s of Supply running out or the carriage being wrecked |
+| Perry requested to dismiss treatment early. | `dismissed` | Left the cradle (or declined the harpoon) at half health or less, and died within 7 s |
+| You forgot to cure Perry, Rowan. | `uncured` | An enemy killed him in the cradle or on the rope while Rowan was operating |
+| Unleash, Perry! | `flung` | The same deaths as the fling, below |
+| That was quite the fling, Perry. | `flung` | Thrown by Discharge, or let go of at 7.5 m/s or more, and never landed |
+| Perry knew what he was getting into. | `boarded` | Climbed in himself, and died in the cradle or as the carriage was wrecked |
+| Perry deserves it, he cut the line. | `cutLine` | Tore the harpoon out, declined it or cut the rope himself, and that killed him. Never when someone else cut it |
+| Rowan shot Perry...what happened to Perry? | `shotIndirect` | An enemy killed within 5 s of the shot by the fall or by the Burn the harpoon carried, not by its wound |
+| Don't worry Perry, you will receive a message shortly. | none | Now and then, killed by Spearer of Bad News |
+| I have bad news for you, Perry... | none | Now and then, killed by Spearer of Bad News |
+| Wait, Perry, why does the medical vehicle have a weapon? It shouldn't defend itself! | `struck` | Hit the carriage, and was killed by it within 10 s |
+| Perry got acupunctured without the recovery part. | none | An enemy killed by the harpoon |
+| Perry received Medicull treatment. | none | Now and then, killed by Medescision in any way |
+| Perry became a medicold case. | `frosted` | Killed by the operator within 5 s of a harpoon loaded with Frost |
+| Would it kill you to let Perry win, Rowan!? | none | Not Medescision's alone: five falls in a row to the same knight, whatever did it |
+
+The operator also says "Unleash!" (`unleash`) on deliberately letting go of, or throwing, anybody at speed. It names
+nobody, because a recording cannot. It needs a recording.
+
+Attribution changed in one case. An **enemy** who falls into the abyss on the line, or within 5 s of being let go at
+speed, is now the operator's kill, as any other shove into the abyss is. It used to count as nobody's. An ally's fall
+is still nobody's.
+
+### What cannot happen yet
+
+- A thrown or released knight takes no damage from hitting a wall or the ground, so "quite the fling" is only about
+  the abyss (or being caught by the carriage on the way). Landing damage would be a balance change.
+- An ally keeps at least 1 HP through the harpoon's own wound at the live treatment pace, so "iatrogenics" comes from
+  the drag and slam of Don't Take It Out!, not from the shot.
 
 ## Tests
 
@@ -704,8 +734,8 @@ what the button does now (`client/ui/medescisionControlTiles.mjs`, read from the
 
 | Tile | States |
 | --- | --- |
-| LMB | HARPOON (READY, IN FLIGHT, reload seconds, launcher down) · WIND IN (HOLD, WINDING, STALLED) · BARRAGE with Spearer of Bad News |
-| RMB | LET GO (— when there is nothing to let go of) · DISCHARGE with a patient aboard · TETHER (ROPE ON/OFF) with a loaded Infucision harpoon · INTERCEPT with Spearer |
+| LMB | HARPOON (READY, IN FLIGHT, reload seconds, launcher down) · WIND IN (HOLD, WINDING, STALLED) (AUTOMATIC with a Spellblade on the line) · BARRAGE with Spearer of Bad News out |
+| RMB | LET GO (— when there is nothing to let go of) · DISCHARGE with a patient aboard · TETHER (ROPE ON/OFF) with a loaded Infucision harpoon |
 | SPACE | LEAP (READY, seconds, AIRBORNE) · FLING when hooked onto something that holds · RIGHT IT when overturned |
 
 The snapshot's harpoon carries `winding` so WIND IN lights only while Attack is held. Touch keeps its own buttons (no
@@ -714,3 +744,27 @@ new ones: the screen has enough) but takes the same words and icons from the sam
 
 Tests: `client/ui/medescisionUi.test.mjs` (the tiles, the picker card, the Armory entry), `server/tests/medescision-siege.test.mjs`
 (a public room accepts it, not DRAG-OON).
+
+## The Skills rework (13 December)
+
+What changed is in the [current specification](#current-specification-13-december); this is why, and what was measured.
+
+- **The Skill button is the whole of Spearer.** Guard no longer braces; it lets go, discharges or chooses the rope, as it
+  does with the other Skills. Press and release are sent at once for this Skill only, and the server times them, so a
+  brief press that becomes a hold never puts it away first. Changing Skill still works by holding the button and
+  stepping, but only in the first 0.3 s of a press, only by arrow key or swipe (A and D go on steering), and never when
+  Spearer was already out.
+- **The area, not the stabs, does the damage** (the user's call). Damage a second used to fall from 18 at the muzzle to 3
+  at full reach, because the spread thinned the hits. It is now 9 to 12 everywhere in the cone.
+- **The prongs' expiry lets a Spellblade go** rather than returning to retrieval: seven seconds of being dragged and then
+  wound in anyway would be no escape at all. On a machine it returns to an ordinary harpoon, which the other side can
+  shake by load. Terrain cannot be wronged, so it has no limit.
+- **Infucision's limit is Supply**, shared with the cradle. A count would have refused the five-element harpoon.
+
+Comparison with the version before it (`scripts/medescision-pilot-trial.mjs`, formidable pilot, three arenas, five seeds
+each): damage a minute against a Spellblade bot 294 to 331 with Don't Take It Out!, 293 to 275 with Spearer, 310 to 336
+with Infucision; damage taken 241 to 193, 131 to 78, 153 to 151. Against one that runs: 132 to 140, 167 to 130, 197 to 191.
+Interception over a minute of steady fireballs, the operator bringing it back whenever it can: one every 2 s, 63% stopped
+(was 43%); one a second 47% (38%); two a second 28% (25%); four a second 19% (18%).
+
+Tests: `server/tests/medescision-skills.test.mjs`, and the area in `medescision-physics.test.mjs`.

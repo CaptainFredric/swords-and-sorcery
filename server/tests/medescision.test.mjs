@@ -84,21 +84,27 @@ test('the harpoon wounds the ally it spears, the winch hauls them in, and the be
   assert.ok(Math.abs(ally.health - 100) < 0.5, 'treated to full: ' + ally.health.toFixed(1));
 });
 
-test('an enemy is hauled up to the front but not laid in the cradle; letting go leaves them their momentum', () => {
-  const { room, a, m, cmd, run } = lab();
+test('an ordinary harpoon winds an enemy in by itself, and lets them go up close; let go sooner, they keep their momentum', () => {
+  const { room, a, m, cmd, run, clock } = lab();
   const foe = target(room, m, cmd, 'enemy', { health: 100 });
-  foe.position = { x: m.x, y: 0, z: m.z - 12 };
-  press(room, a, 'attack', 4);
+  foe.position = { x: m.x, y: 0, z: m.z - 14 };
+  press(room, a, 'attack', clock.t);
   run(0.6);
   assert.equal(m.harpoon.attach?.id, foe.id);
-  run(3, { attack: true });
-  assert.equal(m.patient, null, 'enemies are not treated');
-  assert.equal(m.harpoon.state, 'embedded');
-  assert.ok(m.harpoon.rope.length <= MEDESCISION.minLength + 1e-6, 'held at the shortest line');
-  run(1.2, { forward: 1 });
-  press(room, a, 'guard', 6);
+  const from = m.harpoon.rope.length;
+  run(0.4); // (nothing held)
+  assert.ok(m.harpoon.rope.length < from - 2, 'winding: ' + from.toFixed(1) + ' to ' + m.harpoon.rope.length.toFixed(1));
+  press(room, a, 'guard', clock.t);
   assert.equal(foe.leftUnspeared, null);
-  assert.ok(Math.hypot(foe.impulse.x, foe.impulse.z) > 1, 'released with the momentum the tether gave them');
+  assert.ok(Math.hypot(foe.impulse.x, foe.impulse.z) > 1, 'released with the momentum the rope gave them');
+  run(2);
+  foe.position = { x: m.x, y: 0, z: m.z - 12 }; foe.impulse = { x: 0, z: 0 };
+  press(room, a, 'attack', clock.t);
+  run(4);
+  assert.equal(m.patient, null, 'enemies are not treated');
+  assert.equal(foe.leftUnspeared, null, 'and not held at the bumper');
+  assert.equal(m.harpoon.state, 'ready', 'home again by itself');
+  assert.ok(room.events.some((e) => e.kind === 'tetherReleased' && e.reason === 'retrieved'));
 });
 
 test('a plain harpoon can be ripped out by Dashing away, at a cost; Don\'t Take It Out!\'s prongs hold', () => {
@@ -166,18 +172,19 @@ test('a severed tether loses the harpoon: the launcher takes the longer reload',
   void clock;
 });
 
-test('Spearer of Bad News: in the interception posture (Guard held) the harpoon meets incoming projectiles, paying Charge, until the Charge runs out', () => {
+test('Spearer of Bad News: tapped, the harpoon meets incoming projectiles, paying Charge, until the Charge runs out', () => {
   const { room, m, cmd, run } = lab();
   cmd('selectSkill', { skill: 'spearerOfBadNews' });
   assert.deepEqual(cmd('skill'), {});
   assert.ok(m.spearer.active);
   cmd('volley', { count: 6, spacing: 0.25 });
-  run(3, { guard: true });
+  run(3);
   assert.ok(m.spearer.interceptions >= 5, 'intercepted ' + m.spearer.interceptions);
   assert.ok(m.charge < MEDESCISION.spearer.chargeMax - 25, 'each one costs Charge: ' + m.charge.toFixed(1));
-  m.charge = 3;
-  run(1, { guard: true });
+  m.charge = 1;
+  run(1);
   assert.equal(m.spearer.active, false, 'it winds down when the Charge is spent');
+  void room;
 });
 
 test('Spearer of Bad News: held fire thrusts, wounding what is in reach, and a thrust straight ahead shoves the carriage on', () => {
@@ -195,25 +202,38 @@ test('Spearer of Bad News: held fire thrusts, wounding what is in reach, and a t
   assert.ok(m.speed > 0.5, 'shoved forward: ' + m.speed.toFixed(2));
 });
 
-test('Infucision: a harpoon winding home still carries its loads; they count toward three, so no Supply goes on a load that would be dropped', () => {
+test('Infucision: a harpoon winding home still carries its loads, and a load made meanwhile joins them, at their price', () => {
   const { room, a, m, cmd, run, clock } = lab();
   cmd('selectSkill', { skill: 'infucision' });
-  m.infusions = ['fire', 'frost', 'gale'];
+  m.infusions = ['fire', 'frost'];
   const I = MEDESCISION.infucision;
-  for (let i = 0; i < 3; i++) { m.infusionReadyAt = 0; m.supply = MEDESCISION.bed.supplyMax; assert.deepEqual(cmd('skill'), {}); }
-  // a miss: the harpoon flies its range and winds home with all three aboard
+  for (let i = 0; i < 2; i++) { m.infusionReadyAt = 0; assert.deepEqual(cmd('skill'), {}); }
+  // a miss: the harpoon flies its range and winds home with both aboard
   m.aim.pitch = 0.6; press(room, a, 'attack', clock.t);
   for (let i = 0; i < 200 && m.harpoon.state !== 'retracting'; i++) run(0.02);
   assert.equal(m.harpoon.state, 'retracting');
-  m.infusionReadyAt = 0; const supply = m.supply;
-  assert.match(cmd('skill').rejected ?? '', /fully loaded/, 'three on the way home: nothing more to load');
-  assert.equal(m.supply, supply, 'no Supply spent');
+  m.infusionReadyAt = 0; m.supply = 200;
+  assert.deepEqual(cmd('skill'), {});
+  assert.equal(m.supply, 200 - 2 * I.supplyCost, 'a second Fire, the first still on its way home: twice the Supply');
   for (let i = 0; i < 200 && m.harpoon.state === 'retracting'; i++) run(0.02);
-  assert.deepEqual(m.prepared?.loads, ['fire', 'frost', 'gale'], 'home with all three');
-  void I;
+  assert.deepEqual(m.prepared?.loads, ['fire', 'frost', 'fire'], 'home with all three');
 });
 
-test('Infucision: each press loads the next infusion chosen in the Armory, one every few seconds, for Supply, up to three; they all ride the next strike', () => {
+test('Infucision: all five ride one harpoon; repeats cost more each time, so Supply runs out rather than a count', () => {
+  const { m, cmd, run } = lab();
+  cmd('selectSkill', { skill: 'infucision' });
+  m.infusions = ['fire', 'frost', 'gale', 'steel', 'spark'];
+  const I = MEDESCISION.infucision, supply = m.supply;
+  for (let i = 0; i < 5; i++) { assert.deepEqual(cmd('skill'), {}); run(I.cooldownSec + 0.05); }
+  assert.deepEqual(m.prepared.loads, ['fire', 'frost', 'gale', 'steel', 'spark']);
+  assert.ok(supply - m.supply > 5 * I.supplyCost - 5 * I.cooldownSec * MEDESCISION.bed.supplyRegen - 1, 'five loads paid for');
+  // one element over and over: 25, 50, 75, 100 … outruns what the tank refills between loads
+  const b = lab(); b.cmd('selectSkill', { skill: 'infucision' }); b.m.infusions = ['spark'];
+  let n = 0; while (n < 20 && !b.cmd('skill').rejected) { n += 1; b.run(I.cooldownSec + 0.05); }
+  assert.ok(n >= 3 && n <= 4, 'loads of one element before the Supply is gone: ' + n);
+});
+
+test('Infucision: each press loads the next infusion chosen in the Armory, one every few seconds, for Supply; they all ride the next strike', () => {
   const { room, a, m, cmd, run, clock } = lab();
   cmd('selectSkill', { skill: 'infucision' });
   m.infusions = ['fire', 'frost'];
@@ -227,16 +247,14 @@ test('Infucision: each press loads the next infusion chosen in the Armory, one e
   run(I.cooldownSec + 0.05);
   assert.deepEqual(cmd('skill'), {});
   assert.deepEqual(m.prepared.loads, ['fire', 'frost', 'fire'], 'round again');
-  run(I.cooldownSec + 0.05);
-  assert.match(cmd('skill').rejected ?? '', /fully loaded/);
-  { const before = m.supply; m.prepared.loads.pop(); m.nextInfusion -= 1; m.infusionReadyAt = 0; cmd('skill'); assert.equal(before - m.supply, I.supplyCost, 'Supply for each load'); }
-  // the strike: the burst first, then the harm (two Fires: the burn lasts twice as long, no harder)
+  { const before = m.supply; m.prepared.loads.pop(); m.nextInfusion -= 1; m.infusionReadyAt = 0; cmd('skill'); assert.equal(before - m.supply, 2 * I.supplyCost, 'twice the Supply for a second Fire'); }
+  // the strike: the burst first, then the harm (two Fires: the burn lasts longer, no harder)
   const foe = target(room, m, cmd, 'enemy', { health: 100 });
   const bystander = target(room, m, cmd, 'enemy', { health: 100 });
   foe.position = { x: m.x, y: 0, z: m.z - 10 }; bystander.position = { x: m.x + 1.5, y: 0, z: m.z - 10.5 };
   press(room, a, 'attack', clock.t); run(0.5);
   assert.equal(m.harpoon.attach?.id, foe.id);
-  assert.ok(foe.burn?.licksLeft >= 2 * 4, 'a burn, twice as long: ' + foe.burn?.licksLeft);
+  assert.ok(foe.burn?.licksLeft >= 6, 'a longer burn: ' + foe.burn?.licksLeft);
   assert.ok(foe.chill && foe.chill.until > clock.t, 'chilled');
   assert.equal(bystander.health, 100 - I.burstDamage, 'the burst caught the one beside them');
   const order = room.events.filter(e => e.type === 'medescision' && ['infucisionDelivered', 'harpoonEmbedded'].includes(e.kind)).map(e => e.kind);
@@ -244,6 +262,7 @@ test('Infucision: each press loads the next infusion chosen in the Armory, one e
   assert.equal(m.prepared, null, 'spent on the strike');
   // an ally: the treatment, and with Fire aboard it lands faster
   press(room, a, 'guard', clock.t); run(1.5);
+  for (const p of [foe, bystander]) p.position = { x: m.x + 30, y: 0, z: m.z }; // (out of the way)
   m.supply = MEDESCISION.bed.supplyMax; m.infusionReadyAt = 0; m.nextInfusion = 0;
   assert.deepEqual(cmd('skill'), {});
   const friend = target(room, m, cmd, 'ally', { health: 20 });

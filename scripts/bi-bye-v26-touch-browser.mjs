@@ -61,7 +61,7 @@ const state="(() => {const r=window.__ssRuntime,s=r?.latestSnapshot,b=s?.bibyeBa
 const observe=()=>evaluate(state);
 let proof={};
 try{
- const target=await until(async()=>{const r=await fetch('http://127.0.0.1:'+port+'/json/list');return (await r.json()).find(x=>x.type==='page');},'Chrome debugger',150);
+ const target=await until(async()=>{const r=await fetch('http://127.0.0.1:'+port+'/json/list');return (await r.json()).find(x=>x.type==='page');},'Chrome debugger',600); // (60 s: a GitHub runner can take over 15 s to open Chrome)
  ws=new WebSocket(target.webSocketDebuggerUrl);
  await new Promise((resolve,reject)=>{ws.onopen=resolve;ws.onerror=reject;});
  ws.onmessage=e=>{const data=JSON.parse(String(e.data));

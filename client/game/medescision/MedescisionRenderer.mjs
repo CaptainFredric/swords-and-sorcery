@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { appUrl } from '../../appUrl.mjs';
 import { everywhere } from '../viewLayers.mjs';
+import { ramHitMaterial } from '../../worlds/ramHitFlash.mjs';
 import { MEDESCISION, MEDESCISION_MODELS } from '../../../shared/sim/medescision.mjs';
 import { BODY } from '../../../shared/sim/medescisionBody.mjs';
 
@@ -30,7 +31,7 @@ export class MedescisionRenderer {
     scene.add(this.group);
     this.holder = new THREE.Group(); // at the carriage's position and heading (the game frame)
     this.group.add(this.holder);
-    this.nodes = {}; this.rest = new Map(); this.ready = false; this.shown = null; this.lastLength = 0;
+    this.nodes = {}; this.rest = new Map(); this.hitMaterials = []; this.pendingHits = []; this.ready = false; this.shown = null; this.lastLength = 0;
     // the rope, drawn along the shape the room gives it (the same shape blades and spells meet), slack sagging;
     // thicker than a real cable, so the line between the carriage and what it holds reads at play distance
     this.ropeMat = new THREE.MeshStandardMaterial({ color: ROPE, roughness: 0.85 });
@@ -72,7 +73,7 @@ export class MedescisionRenderer {
   #adopt(gltf) {
     if (this.model) { this.stopClip(); this.holder.remove(this.model); if (this.flyer) this.group.remove(this.flyer); this.mixer?.stopAllAction(); }
     this.cueAction?.stop(); this.cueAction = null; // (a cue in progress belongs to the old model's mixer)
-    this.nodes = {}; this.rest = new Map(); this.wreck = null; this.clipAction = null;
+    this.nodes = {}; this.rest = new Map(); this.hitMaterials = []; this.pendingHits = []; this.wreck = null; this.clipAction = null;
     const model = gltf.scene;
     model.rotation.y = Math.PI; // the model faces +z; the game's machines face −z at heading 0
     model.traverse((o) => { if (o.name) this.nodes[o.name] = o; if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
@@ -84,21 +85,45 @@ export class MedescisionRenderer {
     this.infusion = [];
     model.traverse((o) => { if (o.isMesh && /Infusion/.test(o.material?.name ?? '')) { o.material = o.material.clone(); this.infusion.push(o.material); } });
     this.baseEmissive = this.infusion.map((m) => m.emissive?.clone());
-    // Game-light calibration, as every character and prop gets: the supplied atlas was painted for neutral light,
-    // and the game's warm sun (0.727, 0.671, 0.474) browned it; a third of it is marked metal, which with no
-    // environment map to reflect renders black. Divide the colour by the light and keep metalness low.
-    const calibrated = new Set();
-    model.traverse((o) => {
-      const m = o.isMesh && o.material;
-      if (!m || calibrated.has(m) || this.infusion.includes(m) || !m.isMeshStandardMaterial) return;
-      calibrated.add(m); m.color.setRGB(1 / 0.727, 1 / 0.671, 1 / 0.474); m.metalness = Math.min(m.metalness, 0.16);
-    });
+    // the flying harpoon: cloned before hit-flash instrumentation so its local surface flashes stay independent
+    const head = this.nodes.Harpoon_Projectile;
+    this.flyer = head.clone(true); this.flyer.visible = false; this.group.add(this.flyer);
+    // Game-light calibration & localized hit-flash shader: every struck panel, wheel, mount or harpoon flashes right
+    // where a blow lands while preserving Neon's material appearance.
+    const classifyHitPart = (obj, forceHarpoon = false) => {
+      if (forceHarpoon) return 'harpoon';
+      for (let q = obj; q && q !== model; q = q.parent) {
+        if (/^Harpoon_Projectile|^Harpoon_Prong/.test(q.name)) return 'harpoon';
+        if (/^Harpoon_(Turntable|Elevation_Mount|Launcher_Housing)|^Winch_Drum/.test(q.name)) return 'launcher';
+      }
+      return 'body';
+    };
+    const instrument = (root, forceHarpoon = false) => {
+      root.traverse((o) => {
+        if (!o.isMesh || !o.material) return;
+        const list = Array.isArray(o.material) ? o.material : [o.material];
+        const next = list.map((orig) => {
+          if (!orig || this.infusion.includes(orig) || !orig.isMeshStandardMaterial) return orig;
+          const m = orig.clone();
+          m.color.setRGB(1 / 0.727, 1 / 0.671, 1 / 0.474);
+          m.metalness = Math.min(m.metalness, 0.16);
+          const component = classifyHitPart(o, forceHarpoon);
+          const armored = component === 'harpoon';
+          const hit = ramHitMaterial(m, armored, { radius: armored ? 0.36 : 0.56, duration: 0.30 });
+          this.hitMaterials.push({
+            m, o, component, hit, hitTimes: [-Infinity, -Infinity],
+            color: m.color.clone(), emission: m.emissive.clone(), intensity: m.emissiveIntensity ?? 0,
+          });
+          return m;
+        });
+        o.material = Array.isArray(o.material) ? next : next[0];
+      });
+    };
+    instrument(model, false);
+    instrument(this.flyer, true);
     if (!this.loading?.startsWith('v3')) this.#cageSeatBack(); // (V3 and after are built with their own open cage back)
     this.holder.add(model);
     this.model = model;
-    // the flying harpoon: a copy of the one in the launcher, with its prongs
-    const head = this.nodes.Harpoon_Projectile;
-    this.flyer = head.clone(true); this.flyer.visible = false; this.group.add(this.flyer);
     // its prongs open the way the authored launch clip opens them: each prong turns −0.906 rad about its own x
     this.flyerProngs = []; this.flyer.traverse((o) => { if (/^Harpoon_Prong_\d+$/.test(o.name)) this.flyerProngs.push([o, o.quaternion.clone()]); });
     // each wheel's foot (its centre straight down to the model's ground, in its parent's frame), and the part that
@@ -361,6 +386,15 @@ export class MedescisionRenderer {
     }
   }
 
+  /** Records a server impact event so matching chassis, launcher, or harpoon meshes flash at the struck spot. */
+  hit(event) {
+    if (!event || event.type !== 'medescision') return;
+    if (!['hullHit', 'launcherHit', 'harpoonHit'].includes(event.kind)) return;
+    const at = Number.isFinite(event.at) ? event.at : (this.lastServerNow ?? 0);
+    this.pendingHits.push({ kind: event.kind, point: event.point ?? null, at });
+    if (this.pendingHits.length > 24) this.pendingHits.shift();
+  }
+
   /** A named locator's world position (seat_operator, seat_patient_cradle, fx_tether_origin, ...). */
   locator(name, out = new THREE.Vector3()) {
     const n = this.nodes[name];
@@ -458,8 +492,38 @@ export class MedescisionRenderer {
     // (several loads: the reservoirs share them out, each glowing with one; more loads, a brighter pulse)
     const tintFor = (i) => state.prepared ? (PAYLOAD_TINT[kinds[i % Math.max(1, kinds.length)]] ?? 0x5dffa0) : null;
     this.infusion.forEach((mat, i) => { if (!mat.emissive) return; const tint = tintFor(i); if (tint) { mat.emissive.setHex(tint); mat.emissiveIntensity = 1 + 0.25 * kinds.length + Math.sin(nowSec * 6) * 0.3; } else if (this.baseEmissive[i]) mat.emissive.copy(this.baseEmissive[i]); });
+    this.lastServerNow = nowSec;
     this.holder.updateMatrixWorld(true);
+    this.#updateHitFlash(state, nowSec);
     this.#harpoonAndTether(state, nowSec, thrust, flash);
+  }
+
+  #updateHitFlash(state, nowSec) {
+    if (!this.hitMaterials.length) return;
+    for (const ev of this.pendingHits) {
+      const targetComp = ev.kind === 'launcherHit' ? 'launcher' : ev.kind === 'harpoonHit' ? 'harpoon' : 'body';
+      const point = ev.point ? new THREE.Vector3(ev.point.x, ev.point.y, ev.point.z) : null;
+      for (const entry of this.hitMaterials) {
+        if (entry.component !== targetComp && !(ev.kind === 'hullHit' && entry.component === 'body')) continue;
+        const slot = entry.hitTimes[0] <= entry.hitTimes[1] ? 0 : 1;
+        entry.hitTimes[slot] = Math.min(ev.at, nowSec);
+        if (point) entry.hit.uRamHitFrom.value[slot].copy(entry.o.worldToLocal(point.clone()));
+        else entry.hit.uRamHitFrom.value[slot].set(0, 0, 0);
+      }
+    }
+    this.pendingHits.length = 0;
+    const joltPulse = this.joltAt != null ? Math.max(0, 1 - (nowSec - this.joltAt) / 0.22) : 0;
+    const wrecked = state.mode === 'DESTROYED';
+    for (const entry of this.hitMaterials) {
+      entry.hit.uRamHitAge.value = entry.hitTimes.map((t) => (nowSec - t >= 0 && nowSec - t < 0.30 ? nowSec - t : -1));
+      if (joltPulse > 0 && !wrecked && !entry.hit.uRamHitAge.value.some((a) => a >= 0)) {
+        entry.m.emissive.copy(entry.emission).lerp(new THREE.Color(0x9e4324), 0.38 * joltPulse);
+        entry.m.emissiveIntensity = entry.intensity + 0.35 * joltPulse;
+      } else {
+        entry.m.emissive.copy(entry.emission);
+        entry.m.emissiveIntensity = entry.intensity;
+      }
+    }
   }
 
   #harpoonAndTether(state, nowSec, thrust = 0, flash = null) {

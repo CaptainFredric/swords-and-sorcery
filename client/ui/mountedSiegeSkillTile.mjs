@@ -2,6 +2,9 @@ import {siegeSkillControlLabel} from './siegeSkillView.mjs';
 import {biByeSkillIcon} from './biByeControlView.mjs';
 import {SIEGE_SKILLS} from '../../shared/sim/siegeSkills.mjs';
 import {INFUSION} from '../../shared/sim/medescisionInfusions.mjs';
+import {MEDESCISION} from '../../shared/sim/medescision.mjs';
+
+const ENTRENCH_COOLDOWN=MEDESCISION.entrench.cooldownSec,SPEARER_MIN_CHARGE=MEDESCISION.spearer.minCharge;
 
 const RAM=Object.freeze({
   hellpingHand:['hellpingHand','HELLPING HAND'],
@@ -35,32 +38,49 @@ const MEDESCISION_TILE=Object.freeze({
 });
 const MEDESCISION_FULL=Object.freeze({dontTakeItOut:"Don't Take It Out!",spearerOfBadNews:'Spearer of Bad News',infucision:'Infucision'});
 
-// The Medescision's Skills have no cooldown of their own (but an infusion's draw): each is ready, or waits on the
-// harpoon or a resource. `blocked`: not usable now, for a reason the state names.
+const MEDESCISION_ELEMENT=Object.freeze({fire:'FIRE',frost:'FROST',gale:'GALE',steel:'STEEL',spark:'SPARK'});
+
+/** What a loaded harpoon carries, each element once, with how many: 'FIRE ×2 · FROST'. */
+export function medescisionLoads(machine){
+  const n=new Map();
+  for(const id of machine?.prepared?.properties??[])n.set(id,(n.get(id)??0)+1);
+  return [...n].map(([id,k])=>(MEDESCISION_ELEMENT[id]??id)+(k>1?' ×'+k:'')).join(' · ');
+}
+
+// Each of the Medescision's Skills is ready, recovering, under way, or waits on the harpoon or a resource.
+// `blocked`: not usable now, for a reason the state names. `hint`: the same, in a sentence (the tooltip, the aria label).
 export function medescisionSkillTile(machine){
   if(!machine||machine.mode==='DESTROYED'||!(machine.health>0))return null;
   const id=machine.skillId in MEDESCISION_TILE?machine.skillId:'dontTakeItOut';
   const h=machine.harpoon??{},home=h.state==='ready';
-  let state='READY',active=false,remaining=0,total=1;
+  let state='READY',active=false,blocked=false,remaining=0,total=1,hint='';
+  const wait=(s)=>{state=s;blocked=true;};
   if(id==='dontTakeItOut'){
-    if(h.state==='embedded'&&h.entrenched){state='PRONGS SET';active=true;}
-    else if(h.state!=='embedded')state='HOOK FIRST';
+    remaining=Math.max(0,h.entrenchIn??0);total=ENTRENCH_COOLDOWN;
+    if(h.state==='embedded'&&h.entrenched){active=true;remaining=0;
+      state=h.entrenchLeft==null?'PRONGS SET':'HELD '+h.entrenchLeft.toFixed(1)+'s';}
+    else if(remaining>0)state='COOLDOWN';
+    else if(h.state!=='embedded')wait('HOOK FIRST');
+    else hint='set the prongs';
   }else if(id==='spearerOfBadNews'){
-    if(machine.spearer?.active){state='ACTIVE';active=true;}
-    else if(!home)state='WIND HOME';
-    else if((machine.charge??0)<10)state='NO CHARGE';
+    const sp=machine.spearer??{};
+    if(sp.active){active=true;
+      state=sp.firing?'THRUSTING':sp.starved?'LOW CHARGE':sp.preparing?'PREPARING':'INTERCEPTING';
+      hint=sp.firing?'thrusting: let go to intercept':sp.starved?'not enough Charge to stop that shot':state.toLowerCase()+': hold to thrust, tap to put it away';}
+    else if(!home)wait('WIND HOME');
+    else if((machine.charge??0)<SPEARER_MIN_CHARGE)wait('NO CHARGE');
+    else hint='tap to intercept, hold to thrust';
   }else{
-    const loaded=machine.prepared?.properties?.length??0;
+    const next=MEDESCISION_ELEMENT[machine.nextInfusion]??'',cost=machine.nextInfusionCost??INFUSION.supplyCost,aboard=medescisionLoads(machine);
     remaining=Math.max(0,machine.infusionIn??0);total=INFUSION.cooldownSec;
     if(remaining>0)state='COOLDOWN';
-    else if(loaded>=INFUSION.maxLoads)state='LOADED 3/3';
-    else if(h.state==='launched'||h.state==='embedded')state='WIND HOME';
-    else if((machine.supply??0)<INFUSION.supplyCost)state='NO SUPPLY';
-    else if(loaded)state=`LOADED ${loaded}/3`;
+    else if(h.state==='launched'||h.state==='embedded')wait('WIND HOME');
+    else if((machine.supply??0)<cost)wait('NO SUPPLY');
+    else if(next)state='NEXT '+next;
+    hint=(next?'next: '+next.toLowerCase()+', '+cost+' Supply':state.toLowerCase())+(aboard?' · loaded: '+aboard.toLowerCase():'');
   }
-  const blocked=!active&&remaining<=0&&state!=='READY'&&!state.startsWith('LOADED ')||state==='LOADED 3/3';
   return {kind:'medescision',name:MEDESCISION_TILE[id],icon:id,remaining,total,active,state,blocked,
-    hint:MEDESCISION_FULL[id]+' · '+state.toLowerCase()};
+    hint:MEDESCISION_FULL[id]+' · '+(hint||state.toLowerCase())};
 }
 
 export function mountedSiegeSkillTile(local,snapshot,now){

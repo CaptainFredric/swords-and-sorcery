@@ -57,7 +57,7 @@ test('touch layout defaults: on-foot and flight layouts contain all required con
     DEFAULT_FLIGHT_LAYOUT.attack.bottom+DEFAULT_FLIGHT_LAYOUT.attack.height+4,
     'Bolt occupies the second row directly above Sword');
   assert.equal(DEFAULT_FLIGHT_LAYOUT.jump.right,DEFAULT_FLIGHT_LAYOUT.siegeWeapon.right,
-    'Jump is directly above Bolt, reachable by a single upward thumb swipe');
+    'Jump is directly above Bolt');
   assert.ok(DEFAULT_FLIGHT_LAYOUT.jump.bottom>=
     DEFAULT_FLIGHT_LAYOUT.siegeWeapon.bottom+DEFAULT_FLIGHT_LAYOUT.siegeWeapon.height+4);
   assert.equal(DEFAULT_FLIGHT_LAYOUT.dash.bottom,DEFAULT_FLIGHT_LAYOUT.jump.bottom);

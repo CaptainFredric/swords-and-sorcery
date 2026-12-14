@@ -1,5 +1,4 @@
 import { medescisionCommand } from './medescisionLab.mjs';
-import { mountMedescision } from './medescision.mjs';
 import {practiceFightFlight} from './practiceFightFlight.mjs';
 import {fightFlightSolids} from './fightFlight.mjs';
 import {fightFlightHitVolumes} from './fightFlightComponents.mjs';
@@ -9,7 +8,9 @@ import {createBiByeLlista,dismountBiByeLlista,getBiByeSolids} from './biByeLlist
 import {biByeTerrainContext,biByeTerrainPose,biByeTerrainClear,biByeDeploymentSupport} from './biByeTerrain.mjs';
 import {surfaceHeightAt,resolvePlayerWorld,segmentAabbHit} from '../src/collision.mjs';
 import {DRAG_OON_ID} from '../src/dragOonConfig.mjs';
-import {selectedSiegeSkill} from '../src/siegeLoadout.mjs';
+import {SIEGE_SKILL_OPTIONS,SIEGE_SLOT_BY_MACHINE,normalizeSiegeLoadout,selectedSiegeSkill} from '../src/siegeLoadout.mjs';
+import {applyMachineSkillId,siegeSkillBusyReason} from './siegeSkillSwap.mjs';
+import {createSiegeSkill} from './siegeSkills.mjs';
 import {createDragOon} from './dragOon.mjs';
 import {dragOonSolids,dragOonTerrainPose,dragOonClear,dragOonExit} from './dragOonGeometry.mjs';
 import {dragOonOccupantIds,removeDragOonOccupant} from './dragOonCrew.mjs';
@@ -223,12 +224,10 @@ export const practiceBiByeCommand=(room,player,action,now)=>practiceSiegeCommand
 export function practiceSiegeCommand(room,player,action,machine,now){
  if(machine==='fight-and-flight')return practiceFightFlight(room,player,action,now);
  if(machine===DRAG_OON_ID)return practiceDragOon(room,player,action,now);
- // Medescision (experimental): the lab's own build, offered from the Practice machine list like DRAG-OON
+ // Medescision: built nearby on clear ground like the other Practice siege machines (never auto-seated)
  if(machine==='medescision'){
   if(!['build','rebuild','dismantle'].includes(action))return {rejected:'Unknown siege action or machine.'};
-  const res=medescisionCommand(room,player,{action:action==='dismantle'?'despawn':'spawn'},now);
-  if(!res?.rejected&&action!=='dismantle'&&room.medescision){const m=room.medescision;player.position={x:m.x,y:m.y,z:m.z};mountMedescision(room,m,player,now);}
-  return res;
+  return medescisionCommand(room,player,{action:action==='dismantle'?'despawn':'spawn'},now);
  }
  if(!['build','rebuild','dismantle'].includes(action)||!['bi-bye-llista','so-fist-ication'].includes(machine))return {rejected:'Unknown siege action or machine.'};
  const ram=machine==='so-fist-ication',field=ram?'soFistication':'biByeLlista',revision=ram?'soFistRevision':'biByeRevision';
@@ -250,8 +249,33 @@ export function practiceSiegeCommand(room,player,action,machine,now){
   room[field]=null;room.events.push({type:ram?'soFistDismantled':'bibyeDismantled',machineId:old.id,...(!ram?{ballistaId:old.id}:{}),at:now});
  }else{
   const b=plan.b;Object.assign(b,{id:`${ram?'sofist':'bibye'}-${room.code}-${room[revision]}`,ownerId:player.id,builtAt:now,...(!ram?{smallBoltReadyAt:now}:{})});
+  b.skill=createSiegeSkill(selectedSiegeSkill(player,ram?'soFist':'biBye'));
   room[field]=b;room.bibyeProjectiles??=new Map();
   room.events.push({type:ram?'soFistConstructed':'bibyeConstructed',machineId:b.id,...(!ram?{ballistaId:b.id}:{}),rebuild:Boolean(old),point:{x:b.x,y:b.y,z:b.z},at:now});
  }
  return {};
+}
+
+export function practiceSelectSiegeSkill(room,player,message,nowSec=0){
+  if(room?.mode!=='PRACTICE'||room.state!=='PLAYING'||!player?.alive||player.actorKind!=='human'||room.players.get(player.id)!==player){
+    return {rejected:'Siege tools are available to living players in Practice.'};
+  }
+  const machine=String(message?.machine||'');
+  const slot=SIEGE_SLOT_BY_MACHINE[machine];
+  const skill=String(message?.skill||'');
+  if(!slot||!SIEGE_SKILL_OPTIONS[slot]?.includes(skill))return {rejected:'Unknown siege Skill.'};
+  const live=machine==='bi-bye-llista'?room.biByeLlista:
+    machine==='so-fist-ication'?room.soFistication:
+    machine==='fight-and-flight'?room.fightFlight:
+    machine==='medescision'?room.medescision:
+    machine===DRAG_OON_ID?room.dragOon:null;
+  if(live&&!live.retired&&live.mode!=='DESTROYED'){
+    const busyReason=siegeSkillBusyReason(slot,live);
+    if(busyReason)return {rejected:busyReason};
+    applyMachineSkillId(slot,live,skill);
+  }
+  player.siegeLoadout=normalizeSiegeLoadout({...player.siegeLoadout,[slot]:skill});
+  if(player.queuedSiegeLoadout)player.queuedSiegeLoadout={...player.queuedSiegeLoadout,[slot]:skill};
+  room.events?.push?.({type:'siegeSkillChosen',playerId:player.id,machineId:live?.id??null,slot,skill,at:nowSec});
+  return {};
 }

@@ -1348,7 +1348,7 @@ body.observing .herald-toast { left: 50cqw; max-width: calc(100cqw - 40px); }
 .banner-scroll::-webkit-scrollbar-thumb { background: #b18b51; }
 .menu-command small, .mode-choice small { color: #e6d7b2; font-size: 12px; line-height: 1.4; }
 .primary-command small { color: #3c2914; }
-.credits-shell { grid-template-rows: auto minmax(0, 1fr); }
+.credits-shell { grid-template-rows: auto auto minmax(0, 1fr); }
 .credits-body { min-height: 0; padding-top: 0; scroll-padding-top: 100px; }
 .credits-body .credits-card { margin-top: 18px; }
 .credits-search { position: sticky; top: 0; z-index: 1; flex-wrap: wrap; padding: 12px 0; background: #241e19; border-bottom: 1px solid #655038; }
@@ -1361,6 +1361,28 @@ body.observing .herald-toast { left: 50cqw; max-width: calc(100cqw - 40px); }
 .credits-search > small { order: 3; }
 .credits-search .game-input::placeholder { color: #b9ac91; }
 .credits-search small, .credits-line small { color: #c1b59b; }
+/* the Credits' two tabs, and the Book of the Dead (bookOfTheDead.mjs): each line painted as the kill feed paints it */
+.credits-tabs { display: flex; gap: 2px; padding: 0 18px; border-bottom: 1px solid #655038; }
+.credits-tabs button { flex: 1; min-height: 40px; padding: 8px 10px; border: 0; border-bottom: 2px solid transparent; background: none; color: #b9ac91; font: 600 14px/1.2 var(--font-script); letter-spacing: .04em; cursor: pointer; touch-action: manipulation; }
+.credits-tabs button:hover { color: #f1dfae; }
+.credits-tabs button[aria-selected="true"] { border-bottom-color: #c99c52; color: #f1dfae; }
+.credits-tabs button:focus-visible { outline: 2px solid #e7c47c; outline-offset: -3px; }
+.touch-ui .credits-tabs button { min-height: 44px; }
+.credits-support.hidden, .credits-sort.hidden { display: none; }
+.book-subtitle { margin: 0; color: #e7c47c; font: 400 16px/1.3 var(--font-inscription); letter-spacing: .03em; }
+.credits-section > summary > .book-icon { flex: none; align-self: center; width: 20px; height: 20px; margin-right: 2px; color: #c99c52; }
+.book-icon svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.book-machine { margin-left: 14px; }
+.book-machine:last-child { border-bottom: 0; }
+.book-group { margin: 12px 0 2px 14px; color: #c99c52; font: 700 12px/1.4 var(--font-script); letter-spacing: .08em; }
+.book-entry { padding: 8px 0 10px 14px; border-bottom: 1px solid rgba(201, 156, 82, .12); }
+.book-entry:last-child { border-bottom: 0; }
+/* (the feed's own line, at a reading size, on the dark ground it has in the game) */
+.book-line.feed-line { margin: 0 0 5px; padding: 6px 9px; background: rgba(15, 16, 13, .68); font: 700 14px/1.4 var(--font-script); text-align: left; overflow-wrap: anywhere; }
+.book-when, .book-asks, .book-also { margin: 0; color: #d5c7ab; font: 500 13px/1.45 var(--font-script); }
+.book-asks { color: #c1b59b; font-style: italic; }
+.book-also { margin-top: 3px; color: #b9ac91; font-size: 12px; }
+.book-also b { color: #c99c52; font-weight: 700; }
 .credits-support { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 14px; margin: 12px 0; padding: 10px 12px; border: 1px solid #655038; background: rgba(78, 28, 26, .18); }
 .credits-support h3 { grid-column: 1; margin: 0 0 4px; color: #e7c47c; font: 600 12px/1.3 var(--font-script); letter-spacing: .1em; }
 .credits-support p { grid-column: 1; margin: 0; color: #e6d7b2; font: 500 14px/1.4 var(--font-script); }
@@ -1993,26 +2015,180 @@ body.observing .herald-toast { left: 50cqw; max-width: calc(100cqw - 40px); }
   .armory-kit-stage { transition: none; }
 }
 
-/* Chronicles shows the exact combat glyphs, with their live status palette,
-   not a second set of dark decorative tile backgrounds. */
-#chronicles-affliction-list .chronicles-affliction-icon {
-  background:transparent;border:1px solid transparent;box-shadow:none;
-  color:#e7d599;min-height:42px;padding:6px;
+/* Chronicles: dark stylized forged buttons with slightly glossy colored engraved glyphs,
+   orderly grid alignment, instant hover naming, and click-to-inspect details. */
+#how-panel .chronicles-chapter-head {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap;
 }
-#chronicles-affliction-list .chronicles-affliction-icon svg {width:26px;height:26px;}
+#how-panel .chronicles-hover-name {
+  min-height: 14px; color: rgba(234, 220, 182, .62);
+  font: 700 9px/1.2 var(--font-script); letter-spacing: .12em;
+  transition: color .14s ease;
+}
+#how-panel .chronicles-hover-name.is-active {
+  color: #f6dc9b; text-shadow: 0 1px 4px rgba(0, 0, 0, .7);
+}
+#chronicles-affliction-list.chronicles-affliction-list {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(46px, 56px));
+  gap: 8px;
+  max-width: 100%;
+  padding: 6px 8px 10px 0;
+  overflow: visible;
+}
+#chronicles-affliction-list .chronicles-affliction-icon {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  min-height: 48px;
+  padding: 8px;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(196, 152, 82, .56);
+  border-radius: 5px;
+  color: #e7d599;
+  background:
+    radial-gradient(circle at 50% 40%, rgba(56, 63, 69, .94) 0%, rgba(30, 35, 39, .97) 58%, rgba(16, 19, 22, .99) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 246, 220, .24),
+    inset 0 -2px 0 rgba(0, 0, 0, .74),
+    inset 0 0 9px rgba(0, 0, 0, .62),
+    0 4px 10px rgba(0, 0, 0, .52);
+  cursor: pointer;
+  overflow: visible;
+  transition: transform .14s cubic-bezier(.2, .8, .2, 1), border-color .14s ease, box-shadow .14s ease, filter .14s ease;
+}
+#chronicles-affliction-list .chronicles-affliction-icon::after {
+  content: "";
+  position: absolute;
+  inset: 1px;
+  border-radius: 4px;
+  background:
+    linear-gradient(148deg, rgba(255, 255, 255, .17) 0%, rgba(255, 255, 255, .04) 44%, transparent 50%),
+    radial-gradient(circle at 50% 50%, transparent 56%, rgba(0, 0, 0, .34) 100%);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .42);
+  pointer-events: none;
+}
+#chronicles-affliction-list .chronicles-affliction-icon::before {
+  content: attr(data-name);
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 7px);
+  transform: translate(-50%, 3px);
+  padding: 4px 8px;
+  border: 1px solid rgba(226, 187, 114, .82);
+  border-radius: 3px;
+  background: linear-gradient(180deg, rgba(28, 25, 22, .98), rgba(15, 14, 13, .98));
+  box-shadow: 0 4px 12px rgba(0, 0, 0, .72);
+  color: #f6e7c1;
+  font: 700 10px/1.15 var(--font-script);
+  letter-spacing: .04em;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 8;
+  transition: opacity .12s ease, transform .12s ease;
+}
+#chronicles-affliction-list .chronicles-affliction-icon:is(:hover, :focus-visible)::before {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+#chronicles-affliction-list .chronicles-affliction-icon:first-child:is(:hover, :focus-visible)::before {
+  left: 0;
+  transform: translate(0, 0);
+}
+#chronicles-affliction-list .chronicles-affliction-icon svg {
+  position: relative;
+  z-index: 1;
+  width: 26px;
+  height: 26px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter:
+    drop-shadow(0 -1px 0 rgba(0, 0, 0, .88))
+    drop-shadow(0 1px 0 rgba(255, 244, 218, .22))
+    drop-shadow(0 0 6px color-mix(in srgb, currentColor 38%, transparent));
+  transition: transform .14s ease, filter .14s ease;
+}
 #chronicles-affliction-list .chronicles-affliction-icon[data-effect="frozen"],
 #chronicles-affliction-list .chronicles-affliction-icon[data-effect="chilled"],
-#chronicles-affliction-list .chronicles-affliction-icon[data-effect="frostbound"] {color:#b5e4f1;}
-#chronicles-affliction-list .chronicles-affliction-icon[data-effect="blustered"] {color:#c3dacc;}
+#chronicles-affliction-list .chronicles-affliction-icon[data-effect="frostbound"],
+.chronicles-detail-sigil[data-effect="frozen"],
+.chronicles-detail-sigil[data-effect="chilled"],
+.chronicles-detail-sigil[data-effect="frostbound"] { color: #b5e4f1; }
+#chronicles-affliction-list .chronicles-affliction-icon[data-effect="conduct"],
+.chronicles-detail-sigil[data-effect="conduct"] { color: #e7d599; }
+#chronicles-affliction-list .chronicles-affliction-icon[data-effect="blustered"],
+.chronicles-detail-sigil[data-effect="blustered"] { color: #c3dacc; }
 #chronicles-affliction-list .chronicles-affliction-icon[data-effect="shaken"],
-#chronicles-affliction-list .chronicles-affliction-icon[data-effect="rupture"] {color:#d9b99a;}
-#chronicles-affliction-list .chronicles-affliction-icon[data-effect="staggered"] {color:#e9afa1;}
-#chronicles-affliction-list .chronicles-affliction-icon[data-effect="inDenial"] { color: #f6ce79; }
-#chronicles-affliction-list .chronicles-affliction-icon[data-effect="inDisgrace"] { color: #f48b59; }
-#chronicles-affliction-list .chronicles-affliction-icon[data-effect="burning"] { color: #ffae72; }
-#chronicles-affliction-list .chronicles-affliction-icon[data-effect="tornGround"] { color: #c0b8a8; }
-#chronicles-affliction-list .chronicles-affliction-icon:is(.selected,:hover) {
-  background:rgba(201,156,82,.10);border-color:#ebc67d;
+#chronicles-affliction-list .chronicles-affliction-icon[data-effect="rupture"],
+.chronicles-detail-sigil[data-effect="shaken"],
+.chronicles-detail-sigil[data-effect="rupture"] { color: #d9b99a; }
+#chronicles-affliction-list .chronicles-affliction-icon[data-effect="staggered"],
+.chronicles-detail-sigil[data-effect="staggered"] { color: #e9afa1; }
+#chronicles-affliction-list .chronicles-affliction-icon[data-effect="inDenial"],
+.chronicles-detail-sigil[data-effect="inDenial"] { color: #f6ce79; }
+#chronicles-affliction-list .chronicles-affliction-icon[data-effect="inDisgrace"],
+.chronicles-detail-sigil[data-effect="inDisgrace"] { color: #f48b59; }
+#chronicles-affliction-list .chronicles-affliction-icon[data-effect="leftUnspeared"],
+.chronicles-detail-sigil[data-effect="leftUnspeared"] { color: #e88374; }
+#chronicles-affliction-list .chronicles-affliction-icon[data-effect="burning"],
+.chronicles-detail-sigil[data-effect="burning"] { color: #ffae72; }
+#chronicles-affliction-list .chronicles-affliction-icon[data-effect="tornGround"],
+.chronicles-detail-sigil[data-effect="tornGround"] { color: #c0b8a8; }
+
+#chronicles-affliction-list .chronicles-affliction-icon:hover {
+  transform: translateY(-1px);
+  border-color: #f0cf8b;
+  background:
+    radial-gradient(circle at 50% 38%, rgba(69, 76, 82, .96) 0%, rgba(36, 41, 45, .98) 58%, rgba(19, 22, 26, 1) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 250, 232, .32),
+    inset 0 -2px 0 rgba(0, 0, 0, .75),
+    0 6px 14px rgba(0, 0, 0, .62),
+    0 0 12px color-mix(in srgb, currentColor 24%, rgba(236, 201, 127, .24));
+}
+#chronicles-affliction-list .chronicles-affliction-icon:hover svg {
+  transform: scale(1.05);
+  filter:
+    drop-shadow(0 -1px 0 rgba(0, 0, 0, .9))
+    drop-shadow(0 1px 0 rgba(255, 250, 232, .3))
+    drop-shadow(0 0 8px color-mix(in srgb, currentColor 55%, transparent));
+}
+#chronicles-affliction-list .chronicles-affliction-icon:active { transform: scale(.97); }
+#chronicles-affliction-list .chronicles-affliction-icon.selected {
+  border-color: #ffe094;
+  background:
+    radial-gradient(circle at 50% 42%, color-mix(in srgb, currentColor 18%, #34393e) 0%, #20252a 60%, #121619 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 246, 220, .28),
+    inset 0 0 12px color-mix(in srgb, currentColor 24%, rgba(236, 201, 127, .26)),
+    0 0 14px rgba(236, 201, 127, .42);
+}
+.chronicles-detail-head {
+  display: flex; align-items: center; gap: 8px; margin: 0 0 5px;
+}
+.chronicles-detail-head h4 { margin: 0; }
+.chronicles-detail-sigil {
+  flex: none; width: 26px; height: 26px; display: grid; place-items: center;
+  border: 1px solid rgba(201, 156, 82, .45); border-radius: 4px;
+  background: linear-gradient(155deg, #2d3338, #14181b);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16), inset 0 -1px 0 rgba(0, 0, 0, .65);
+}
+.chronicles-detail-sigil svg {
+  width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
+  filter: drop-shadow(0 0 4px color-mix(in srgb, currentColor 35%, transparent));
+}
+@container app (max-width: 520px) {
+  #chronicles-affliction-list.chronicles-affliction-list {
+    grid-template-columns: repeat(5, minmax(40px, 50px));
+    gap: 6px;
+  }
+  #chronicles-affliction-list .chronicles-affliction-icon { min-height: 44px; padding: 6px; }
+  #chronicles-affliction-list .chronicles-affliction-icon svg { width: 23px; height: 23px; }
 }
 
 /* Compact selection rows and an explicit inspection view. Detailed stats never
@@ -2211,14 +2387,13 @@ body.observing .herald-toast { left: 50cqw; max-width: calc(100cqw - 40px); }
 #siege-blades-menu .siege-hub-inner .banner-topbar {justify-content:flex-start;}
 #menu #player-name::placeholder {font-size:.9em;}
 
-/* Infucision's infusions (Medescision prototype): pick up to three; the number is the loading order */
+/* Infucision's infusions (Medescision prototype): pick any of them; the number is the loading order */
 #armory-siege .medescision-infusions { margin-top:10px; padding-top:8px; border-top:1px solid rgba(201,156,82,.28); display:grid; gap:6px; }
 #armory-siege .medescision-infusions h5 { margin:0; font:800 11px/1 var(--font-script); letter-spacing:.12em; color:#f2cf83; }
 #armory-siege .medescision-infusions p { margin:0; font-size:12px; line-height:1.3; color:rgba(236,224,200,.82); }
 #armory-siege .medescision-infusion-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:5px; }
 #armory-siege .medescision-infusion { position:relative; display:grid; gap:3px; padding:6px 9px; text-align:left; border:1px solid rgba(201,156,82,.32); border-radius:3px; background:rgba(30,23,18,.72); color:#ece0c8; cursor:pointer; }
 #armory-siege .medescision-infusion.chosen { border-color:#ecc97f; background:rgba(66,48,26,.86); box-shadow:inset 0 0 0 1px rgba(236,201,127,.35); }
-#armory-siege .medescision-infusion[aria-disabled="true"] { opacity:.5; }
 #armory-siege .medescision-infusion .infusion-name { font-size:14px; letter-spacing:.03em; padding-right:22px; }
 #armory-siege .medescision-infusion b { position:absolute; top:5px; right:7px; width:18px; height:18px; display:grid; place-items:center; border-radius:50%; background:#ecc97f; color:#2a1d10; font:800 11px/1 var(--font-script); }
 #armory-siege .medescision-infusion small { font-size:11.5px; line-height:1.25; white-space:normal; }

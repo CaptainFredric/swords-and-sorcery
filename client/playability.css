@@ -594,4 +594,4 @@ body:has(#subtitle.show) .pointer-hint { top: 56%; }
 }
 
 /* Leave the actual Prowess number readable beside the Practice marker. */
-.ability.ultimate.practice-meter::before {content:"\\221E";left:6px;right:auto;bottom:4px;font-size:11px;letter-spacing:0;}
+.ability.ultimate.practice-meter::before {content:"\221E";left:6px;right:auto;bottom:4px;font-size:11px;letter-spacing:0;}

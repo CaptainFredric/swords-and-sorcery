@@ -422,3 +422,29 @@ test('Crashmond Burn rejects alternate skills and never replaces another pilotâ€
  assert.ok(command('spawn','valkyrie').rejected);
  assert.equal(room.fightFlight,first);
 });
+
+// Every arena with a drop in it, every difficulty: the pilot used to go down wherever its Charge ran low, and a Jump it
+// let go early is a Hop, which cuts the rotor.
+test('Mr. Donte Shoot lands on the decks to recharge, with his rotor running, in every Practice arena',()=>{
+ for(const arena of ['castleward','shattered-keep','high-grounds'])for(const difficulty of ['learner','skilled','formidable']){
+  const room=new RoomManager().createSoloRoom('PRACTICE',0,arena);room.state='PLAYING';
+  const player=room.addPlayer({id:'human',token:'human',name:'Player'},0);player.spawnProtectionUntil=0;
+  for(let i=1;i<=30;i++)stepRoom(room,1/30,i/30,room.world);
+  assert.deepEqual(applyRoomCommand(room,player,{type:'practiceSiegeOpponent',action:'spawn',machine:'fight-and-flight',difficulty},1),{});
+  const f=room.fightFlight,home={...player.position};
+  let lowest=Infinity,cut=0,landings=0,grounded=true;
+  for(let i=1;i<=45*30;i++){
+   const t=1+i/30;
+   // held alive, and walking about: this is about where the pilot flies, not who wins
+   player.alive=true;player.health=player.maxHealth??100;f.health=f.maxHealth;f.rotorHP=100;
+   player.input={...player.input,forward:Math.sin(t*.7),right:Math.cos(t*.45),yaw:t*.3};
+   if(player.position.y<home.y-4||Math.hypot(player.position.x-home.x,player.position.z-home.z)>14)player.position={...home};
+   stepPracticeActors(room,t,room.world,{random:()=>.5});stepRoom(room,1/30,t,room.world);room.events.length=0;
+   lowest=Math.min(lowest,f.y);if(!f.grounded&&f.rotorPowered===false)cut++;
+   if(f.grounded&&!grounded)landings++;grounded=f.grounded;
+  }
+  assert.ok(lowest>home.y-2,`${arena} ${difficulty}: stays at the decks (lowest ${lowest.toFixed(1)})`);
+  assert.equal(cut,0,`${arena} ${difficulty}: never cuts the rotor in the air`);
+  assert.ok(landings>=2,`${arena} ${difficulty}: lands to recharge and goes again (${landings})`);
+ }
+});

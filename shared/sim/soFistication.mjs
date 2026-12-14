@@ -26,7 +26,7 @@ import {fightFlightSolids} from './fightFlight.mjs';
 import {SO_FIST_SCALE,SO_FIST_FIT,SO_FIST_STATION,SO_FIST_WHEELS,soFistTurnRate,soFistFrame,soFistPose,soFistVolumes,soFistStriker,soFistSolids,machineryOverlap} from './soFistGeometry.mjs';
 import {SO_FIST_LIFT,soFistAllowedPitch} from './soFistElevation.mjs';
 import {requestLongArmToJaw,stepDetachedRamFist} from './soFistDetachedFist.mjs';
-import {selectedSiegeSkill} from '../src/siegeLoadout.mjs';
+import {flushQueuedSiegeLoadout,selectedSiegeSkill} from '../src/siegeLoadout.mjs';
 import {beginFlick,canFlick,stepFlick,FLICK} from './soFistFlick.mjs';
 import {queueFinalJaw,stepFinalJaw} from './soFistFinalJaw.mjs';
 import {stepSiegeWheelContacts} from './siegeWheelContacts.mjs';
@@ -131,8 +131,9 @@ export function mountSoFistication(room,b,p,now=0){
  // must not stop a knight standing beside the machine from mounting.
  if(!ramMountReach(p,b,entry,seat)||
     !stationClear(b,room.world,obstacles))return false;
+ flushQueuedSiegeLoadout(p);
  b.skill??=createSiegeSkill('beatToThePunch');
- b.skill.id=selectedSiegeSkill(p,'soFist');
+ if((!b.skill.phase||b.skill.phase==='idle')&&!b.hellping)b.skill.id=selectedSiegeSkill(p,'soFist');
  if(b.hellping?.phase==='release')b.hellping=null;
  b.operatorId=p.id;p.operatingRamId=b.id;p.position=seat;p.velocity={x:0,y:0,z:0};p.impulse={x:0,z:0};p.guarding=false;p.guardHeld=false;p.attackHeld=false;p.input={forward:0,right:0,yaw:b.heading,pitch:0,jump:false,sprint:false};return true;
 }
@@ -624,9 +625,10 @@ export function damageSoFistication(room,b,amount,attackerId,source,now,{compone
  // Existing piston armor is applied first. Only additional temporary Steel
  // mitigation spends the conditional restoration pool.
  const ward=mitigateSiegeSteel(room,b,amount,source,now,{componentId,point});
+ const steel=Math.max(componentId==='Fist'?1:0,ward.strength??0);
  amount=ward.amount;
  target.health=Math.max(0,target.health-amount);target.lastHitAt=now;
- room.events.push({type:'soFistDamaged',machineId:b.id,componentId,amount:old-target.health,health:target.health,maxHealth:target.maxHealth??b.maxHealth,point,pointLocal:point?boxLocal(soFistFrame(b),[point.x,point.y,point.z]):null,poseOffset:soFistPose(b,now).offset,attackerId,source,at:now});
+ room.events.push({type:'soFistDamaged',machineId:b.id,componentId,amount:old-target.health,health:target.health,maxHealth:target.maxHealth??b.maxHealth,point,pointLocal:point?boxLocal(soFistFrame(b),[point.x,point.y,point.z]):null,poseOffset:soFistPose(b,now).offset,steel,attackerId,source,at:now});
  if(componentId==='hull'&&b.skill?.phase==='primed'&&target.health>0){b.skill.chassisDamage+=(old-target.health);if(b.skill.chassisDamage>=SIEGE_SKILLS.beatToThePunch.chassisTrigger)triggerSoFistSkill(room,b,now,'chassis');}
  if(target.health===0&&['Fist','Drive','hull'].includes(componentId)&&b.hellping)
   releaseHellpingHand(room,b,now,{force:true});

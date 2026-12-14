@@ -25,7 +25,7 @@ import { oneHitSteelFloorActive } from '../../shared/src/oneHitInfusions.mjs';
 import { biByeHudView, biByeDesktopInstruments } from './biByeHudView.mjs';
 import { AfflictionPanel } from './AfflictionPanel.mjs';
 import { SiegeMachinePicker } from './SiegeMachinePicker.mjs';
-import {killFeedColoredWords,KILLFEED_TONES} from '../game/killFeedColor.mjs';
+import {killFeedSpans} from '../game/killFeedColor.mjs';
 
 const HIT_MARKERS = Object.freeze({
   hit: { priority: 1, milliseconds: 160 },
@@ -139,6 +139,13 @@ export function siegeBladesHudView(local, snapshot, serverNow) {
     zone: s.zone ?? null,
     clock,
   };
+}
+
+/** What the fallen are told in Siege Blades, where nobody returns before the round does. */
+export function siegeBladesOutText(snapshot, watching = null) {
+  const s = snapshot?.siegeBlades;
+  const last = s?.format === 'MATCH' && (s.roundNumber ?? 1) >= (s.matchRounds ?? 3);
+  return `${last ? 'OUT FOR THE FINAL ROUND' : 'OUT UNTIL NEXT ROUND'}${watching ? ` · WATCHING ${watching.toUpperCase()}` : ''}`;
 }
 
 export function matchInfoText(snapshot, serverNow) {
@@ -1012,7 +1019,8 @@ export class HUD {
     this.deathCard.classList.toggle('hidden', local.alive || trialJudgment);
     if (!local.alive) this.deathTimer.textContent = snapshot.mode === 'RENOWN_TRIALS'
       ? 'RUN ENDED' : snapshot?.mode === 'EDGE_OF_VICTORY'
-      ? 'ELIMINATED · WATCH THE FINAL KNIGHTS' : Math.max(0, local.respawnAt - serverNow).toFixed(1);
+      ? 'ELIMINATED · WATCH THE FINAL KNIGHTS' : snapshot?.mode === 'SIEGE_BLADES'
+      ? siegeBladesOutText(snapshot, this.watchingName) : Math.max(0, local.respawnAt - serverNow).toFixed(1);
   }
 
   setPreparedSelector(view) {
@@ -1518,7 +1526,7 @@ export class HUD {
     this.crosshair.classList.remove(...Object.keys(HIT_MARKERS));
   }
 
-  addFeed(text, kind = '', key = null, infusions = []) {
+  addFeed(text, kind = '', key = null, infusions = [], staySec = 3.4) {
     // Keyed updates let an ongoing Blazing Vortex add each new fallen name
     // to ONE living feed entry. Other deaths still receive independent lines.
     // Cause and elemental accents are authored as DOM text nodes, never HTML.
@@ -1530,39 +1538,27 @@ export class HUD {
       this.feed.prepend(line);
     }
     line.className=`feed-line ${kind} tone-${kind}`;
-    const colored=killFeedColoredWords(text,infusions);
+    const spans=killFeedSpans(text,infusions);
     // Clearing textContent also clears old colored spans on a keyed update.
     // No labels or new prose are added: the original text is unchanged.
-    line.textContent=colored.length?'':text;
-    for(const part of colored){
+    line.textContent=spans.length?'':text;
+    const node=({text:words,className,background,letters})=>{
       const span=document.createElement('span');
-      const valid=part.tones.filter(tone=>Object.hasOwn(KILLFEED_TONES,tone));
-      if(Array.isArray(part.letters)&&part.letters.length){
-        span.className='feed-word';
-        for(const ch of part.letters){
-          const letterSpan=document.createElement('span');
-          const lt=ch.tones?.[0];
-          letterSpan.className=lt&&Object.hasOwn(KILLFEED_TONES,lt)?`feed-word tone-${lt}`:'feed-word';
-          letterSpan.textContent=ch.text;
-          span.appendChild(letterSpan);
-        }
-      }else{
-        if(valid.length===1)span.className=`feed-word tone-${valid[0]}`;
-        else if(valid.length>1){
-          span.className='feed-word feed-gradient';
-          // Colors come strictly from KILLFEED_TONES, never server/user HTML.
-          span.style.backgroundImage=`linear-gradient(90deg, ${valid.map(tone=>KILLFEED_TONES[tone]).join(', ')})`;
-        }else span.className='feed-word';
-        span.textContent=part.text;
-      }
-      line.appendChild(span);
-    }
+      span.className=className;
+      if(background)span.style.backgroundImage=background;
+      if(letters)for(const letter of letters)span.appendChild(node(letter));
+      else span.textContent=words;
+      return span;
+    };
+    for(const part of spans)line.appendChild(node(part));
     line.classList.remove('fade');
     if(line.feedFadeTimer!=null)clearTimeout(line.feedFadeTimer);
     if(line.feedRemoveTimer!=null)clearTimeout(line.feedRemoveTimer);
-    while(this.feed.children.length>5)this.feed.lastElementChild?.remove();
-    line.feedFadeTimer=setTimeout(()=>line.classList.add('fade'),3400);
-    line.feedRemoveTimer=setTimeout(()=>line.remove(),4100);
+    // (full: the oldest goes, but not one meant to stay while there is another to lose)
+    line.feedStays=staySec>3.4;
+    while(this.feed.children.length>5)([...this.feed.children].reverse().find(node=>!node.feedStays)??this.feed.lastElementChild).remove();
+    line.feedFadeTimer=setTimeout(()=>line.classList.add('fade'),staySec*1000);
+    line.feedRemoveTimer=setTimeout(()=>line.remove(),staySec*1000+700);
     return line;
   }
 
@@ -1714,7 +1710,7 @@ export class HUD {
   /** Who felled me, how, and how close it was (deathCam.deathCardText). */
   setDeath({ name, how = '', left = '' } = {}) {
     const kicker = document.getElementById('death-kicker');
-    const soloBanner = name === 'ASCENDED' || name === 'ALL ABORT!' || name === 'OVERPRESSURE';
+    const soloBanner = name === 'ASCENDED' || name === 'ALL ABORT!' || name === 'OVERPRESSURE' || name === 'MACHINE DESTROYED';
     if (kicker) kicker.hidden = soloBanner;
     this.deathKiller.textContent = name || 'THE ABYSS';
     if (this.deathHow) this.deathHow.textContent = how;
@@ -1722,6 +1718,11 @@ export class HUD {
       this.deathLeft.textContent = left;
       this.deathLeft.hidden = !left;
     }
+  }
+
+  /** The teammate whose fight I am watching while I am out of the round (null: nobody). */
+  setWatching(name) {
+    this.watchingName = name || null;
   }
 
   updateObjectiveWaypoint(screenPos, local, snapshot) {

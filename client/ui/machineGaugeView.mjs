@@ -4,6 +4,7 @@ import { FIGHT_FLIGHT } from '../../shared/sim/fightFlight.mjs';
 import {BI_BYE_COMPONENTS} from '../../shared/sim/biByeComponents.mjs';
 import {steelStrength} from '../../shared/src/steel.mjs';
 import { dragOonDeckView } from './dragOonHudView.mjs';
+import { medescisionLoads } from './mountedSiegeSkillTile.mjs';
 const positive = value => Number.isFinite(value) && value > 0;
 const amount = (value, fallback = 0) => Number.isFinite(value) ? Math.max(0, value) : fallback;
 const fraction = (health, maxHealth) => maxHealth > 0 ? Math.max(0, Math.min(100, 100 * health / maxHealth)) : 0;
@@ -167,13 +168,13 @@ export function machineGaugeView(local, snapshot, now = 0, options = {}) {
 // The harpoon, in the corner label's words (snapshot `harpoon`): what it is doing, and how long a reload has left.
 export function medescisionHarpoonLabel(machine) {
   const h = machine?.harpoon ?? {};
-  if (machine?.spearer?.active) return 'SPEARER · ' + (machine.spearer.firing ? 'THRUSTING' : 'BRACED');
+  if (machine?.spearer?.active) return 'SPEARER · ' + (machine.spearer.firing ? 'THRUSTING' : machine.spearer.preparing ? 'PREPARING' : 'INTERCEPTING');
   const left = (t) => (Number.isFinite(t) && t > 0 ? ' · ' + t.toFixed(1) + 's' : '');
   switch (h.state) {
-    case 'ready': return 'HARPOON · READY';
+    case 'ready': { const loads = medescisionLoads(machine); return loads ? 'LOADED · ' + loads : 'HARPOON · READY'; }
     case 'launched': return 'HARPOON · IN FLIGHT';
-    case 'embedded': return h.entrenched ? 'HARPOON · PRONGS SET'
-      : h.attach?.kind === 'player' ? 'HARPOON · HOLDING A KNIGHT' : h.attach?.kind === 'machine' ? 'HARPOON · HOLDING A MACHINE' : 'HARPOON · ANCHORED';
+    case 'embedded': return h.entrenched ? 'HARPOON · PRONGS SET' + left(h.entrenchLeft)
+      : h.attach?.kind === 'player' ? 'HARPOON · WINDING THEM IN' : h.attach?.kind === 'machine' ? 'HARPOON · HOLDING A MACHINE' : 'HARPOON · ANCHORED';
     case 'retracting': return 'HARPOON · WINDING HOME';
     case 'reloading': return (h.reloadKind === 'severed' ? 'ROPE CUT' : h.reloadKind === 'destroyed' ? 'HARPOON LOST' : 'RELOADING') + left(h.reloadIn);
     default: return 'HARPOON';
