@@ -2538,6 +2538,9 @@ export class GameRuntime {
         this.vortexFeedStreaks?.clear();
         this.circleAsides?.clear();
         this.campfireFeeds?.clear();
+        this.doorAsides?.clear();
+        this.killRuns?.clear();
+        this.rememberedKnight=null;
         this.moments.reset();
         if (this.latestSnapshot?.mode === 'BREAKTHROUGH') {
           const myTeam = this.localAuth?.team ?? this.latestSnapshot?.players?.find((p) => p.id === me)?.team;
@@ -3953,7 +3956,14 @@ export class GameRuntime {
       const body = this.#bodyPosition(event.victimId);
       if (body && event.source !== 'abyss') this.effects.killBurst({ x: body.x, y: body.y + 1.1, z: body.z });
     }
+    // how many each knight has felled since their own last fall
+    this.killRuns??=new Map();
+    const victimRun=this.killRuns.get(event.victimId)??0;
+    this.killRuns.delete(event.victimId);
+    if(event.killerId&&event.killerId!==event.victimId)this.killRuns.set(event.killerId,(this.killRuns.get(event.killerId)??0)+1);
     if (!feedsDeaths(this.latestSnapshot?.mode)) return;
+    // the one whose name will be remembered: the feed says so again at each fall (whatever it says of this one too)
+    if(this.rememberedKnight?.id===event.victimId)this.#remember(this.rememberedKnight);
     const localTeam=this.latestSnapshot?.players.find(p=>p.id===this.playerId)?.team;
     const sameTeamAsViewer=Boolean(localTeam&&victim?.team&&localTeam===victim.team);
     if (event.source === 'dragoon-rite-crew') {
@@ -3977,12 +3987,24 @@ export class GameRuntime {
     // who was lately said not to know how to stand in a circle (crushed soon after, they are asked why they didn't move)
     this.circleAsides??=new Map();
     const circleAt=this.circleAsides.get(event.victimId);
+    // and who was lately shown the door
+    this.doorAsides??=new Map();
+    const doorAt=this.doorAsides.get(event.victimId);
     const copy=killFeedChoice({...event,sameTeamAsViewer},
       killer?.name??null,victim?.name??'someone',{
         mode:this.latestSnapshot?.mode,
         operator:this.latestSnapshot?.players.find(p=>p.id===event.medescision?.operatorId)?.name??null,
         recentCircle:event.at>circleAt&&event.at-circleAt<=45,
+        recentDoor:event.at>doorAt&&event.at-doorAt<=60,
+        victimRun,victimSpell:victim?.spell??null,
+        whiteFlag:Boolean(victim)&&whiteFlagDefeat(victim,event.at),
+        mayRemember:!this.rememberedKnight,
       });
+    if(copy?.id==='remarkable.remembered.line'){
+      this.#remember(this.rememberedKnight={id:event.victimId,text:copy.text,tone:appearance.tone,infusions:appearance.infusions});
+      return;
+    }
+    if(copy?.id==='fist.flick.door'&&Number.isFinite(event.at))this.doorAsides.set(event.victimId,event.at);
     if(copy?.id==='circle.line'&&Number.isFinite(event.at))this.circleAsides.set(event.victimId,event.at);
     if(copy&&!copy.aside&&copy.streak!=='vortex'&&allowsSharedHeroEpitaph(event)&&event.damageContributors?.length>=2){
       const participants=event.damageContributors.map(id=>
@@ -4052,6 +4074,11 @@ export class GameRuntime {
     }else if(copy){
       this.hud.addFeed(copy.text,appearance.tone,null,appearance.infusions);
     }
+  }
+
+  // "Your name will be remembered": one entry that outstays the others, and starts its time again at each fall
+  #remember({ id, text, tone, infusions }) {
+    this.hud.addFeed(text, tone, `remembered:${id}`, infusions, 15);
   }
 
   // I fell: the card says who and how close it was, and the view plays out the death (deathCam.mjs)

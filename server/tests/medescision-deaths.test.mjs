@@ -158,6 +158,24 @@ test('a Burn the harpoon carried, finishing them later, is what happened to them
   assert.equal(foe.medescisionTrail, null);
 });
 
+test('the carriage answering an enemy who had hit it, and a harpoon loaded with Frost, are both known; an idle enemy, or long after, is not', () => {
+  for (const [hit, wait, want] of [[true, 0, true], [false, 0, false], [true, TRAIL.struckSec + 1, false]]) {
+    const s = lab(), foe = s.person('enemy', 100);
+    if (hit) damageMedescision(s.room, s.m, 5, foe.id, 'sword', s.clock.t);
+    if (wait) s.run(wait);
+    foe.health = 1; foe.position = { x: s.m.x, y: 0, z: s.m.z - 12 };
+    s.press('attack'); s.run(0.6);
+    assert.equal(s.death().source, 'medescision-harpoon');
+    assert.equal(facts(s.death()).includes('struck'), want, `hit ${hit}, ${wait} s later`);
+    assert.equal(facts(s.death()).includes('frosted'), false);
+  }
+  const t = lab(), cold = t.person('enemy', 1);
+  t.m.prepared = { treatment: 30, loads: ['frost'], tethered: true };
+  t.press('attack'); t.run(0.6);
+  assert.equal(t.death().source, 'medescision-harpoon');
+  assert.deepEqual(facts(t.death()), ['frosted']);
+});
+
 test('an ordinary death near nothing of Medescision’s says nothing about it', () => {
   const s = lab(), foe = s.person('enemy', 100);
   applyDamage(s.room, 'a', foe.id, 500, 'fireball', s.clock.t);

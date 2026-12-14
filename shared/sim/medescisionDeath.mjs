@@ -10,6 +10,7 @@ export const TRAIL = Object.freeze({
   hurt: 0.5, // of full health: leaving treatment below this is leaving it badly hurt
   leftSec: 7, // after walking out on a treatment, or losing one, how long a death still follows from it
   shotSec: 5, // after the harpoon struck, how long what followed is still its doing
+  struckSec: 10, // after they hit the carriage, how long its answer is an answer
   cutSec: 4, // after cutting or tearing the rope themselves
 });
 
@@ -17,9 +18,13 @@ const trailOf = (p) => (p.medescisionTrail ??= {});
 const speedOf = (p) => Math.max(Math.hypot(p.impulse?.x ?? 0, p.impulse?.z ?? 0), p.grounded ? 0 : Math.hypot(p.velocity?.x ?? 0, p.velocity?.y ?? 0, p.velocity?.z ?? 0));
 const low = (p) => p.health <= (p.maxHealth ?? 100) * TRAIL.hurt;
 
-/** The harpoon went into them. `fire`: it carried Infucision's Fire. */
-export function noteHarpooned(p, m, nowSec, { ally, fire = false }) {
-  Object.assign(trailOf(p), { operatorId: m.operatorId, ally, shot: { at: nowSec, operatorId: m.operatorId, ally, fire }, cut: null });
+/** An enemy hurt the carriage. */
+export function noteStruck(p, m, nowSec) {
+  if (p && m.operatorId) trailOf(p).struck = { at: nowSec, operatorId: m.operatorId };
+}
+/** The harpoon went into them. `fire`, `frost`: it carried Infucision's Fire or Frost. */
+export function noteHarpooned(p, m, nowSec, { ally, fire = false, frost = false }) {
+  Object.assign(trailOf(p), { operatorId: m.operatorId, ally, shot: { at: nowSec, operatorId: m.operatorId, ally, fire, frost }, cut: null });
 }
 /** The line between them and the carriage is gone. `own`: they declined it, tore it out, or cut it themselves.
  *  Returns how fast they were going. */
@@ -71,7 +76,7 @@ export function medescisionDeathFacts(room, victim, killerId, source, nowSec) {
   const t = victim.medescisionTrail ?? {}, hooked = victim.leftUnspeared ?? null;
   const bed = carriageOf(room, victim.medescisionPatientOf), patient = bed?.patient?.id === victim.id ? bed.patient : null;
   if (!victim.medescisionTrail && !hooked && !patient) return null;
-  const operatorId = bed?.operatorId ?? hooked?.operatorId ?? t.operatorId ?? null;
+  const operatorId = bed?.operatorId ?? hooked?.operatorId ?? t.operatorId ?? t.struck?.operatorId ?? null;
   const ally = patient ? true : hooked ? Boolean(hooked.ally) : Boolean(t.ally);
   const machine = String(source).startsWith('medescision-'), fell = source === 'abyss', by = killerId && killerId !== victim.id ? killerId : null;
   const enemyKill = Boolean(by) && by !== operatorId && !machine;
@@ -86,6 +91,8 @@ export function medescisionDeathFacts(room, victim, killerId, source, nowSec) {
   if (patient?.how === 'boarded' || within(t.boarded, nowSec, TRAIL.leftSec)) facts.push('boarded');
   if (source === 'medescision-ripout' || (within(t.cut, nowSec, TRAIL.cutSec) && (machine || (fell && flight)))) facts.push('cutLine');
   if (within(t.shot, nowSec, TRAIL.shotSec) && !t.shot.ally && (!by || by === t.shot.operatorId) && (fell || (source === 'burn' && t.shot.fire))) facts.push('shotIndirect');
+  if (machine && by && by === t.struck?.operatorId && within(t.struck, nowSec, TRAIL.struckSec)) facts.push('struck');
+  if (by && within(t.shot, nowSec, TRAIL.shotSec) && !t.shot.ally && t.shot.frost && by === t.shot.operatorId) facts.push('frosted');
   return facts.length && operatorId && operatorId !== victim.id && room.players.has(operatorId) ? { operatorId, facts } : null;
 }
 const carriageOperated = (room, operatorId) => Boolean(operatorId && room.players.get(operatorId)?.operatingMedescisionId);

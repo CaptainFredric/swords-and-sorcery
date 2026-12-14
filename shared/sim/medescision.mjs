@@ -22,7 +22,7 @@ import { dragOonSolids } from './dragOonGeometry.mjs';
 import { flushQueuedSiegeLoadout, selectedMedescisionInfusions, selectedSiegeSkill } from '../src/siegeLoadout.mjs';
 import { BODY, stepBody, bodyContacts, bodyImpulse, onWheels, rightCarriage, spinFrom } from './medescisionBody.mjs';
 import { INFUSION, deliverInfusions, normalizeInfusions } from './medescisionInfusions.mjs';
-import { noteFlung, noteHarpooned, noteLetGo, noteTreatmentOver, stepTrails } from './medescisionDeath.mjs';
+import { noteFlung, noteHarpooned, noteLetGo, noteStruck, noteTreatmentOver, stepTrails } from './medescisionDeath.mjs';
 import { ROPE, anchorFor, bodyOf, routeRope, solveRope, ropeShape, ropePath, spinMachines } from './medescisionRope.mjs';
 
 export const MEDESCISION_ID = 'medescision';
@@ -737,7 +737,7 @@ function strike(room, m, hit, nowSec, deps) {
   if (hit.kind === 'player') {
     const p = room.players.get(hit.id);
     const ally = medescisionAllies(room, m.operatorId, p.id);
-    noteHarpooned(p, m, nowSec, { ally, fire: Boolean(h.payload?.loads?.includes('fire')) });
+    noteHarpooned(p, m, nowSec, { ally, fire: Boolean(h.payload?.loads?.includes('fire')), frost: Boolean(h.payload?.loads?.includes('frost')) });
     // the payload's outward effects resolve before the harpoon's own wound (an explosion goes off where it lands)
     if (h.payload) deliverPayload(room, m, p, ally, h.payload, nowSec, deps);
     const wound = ally && paceOf(m).allySpared ? Math.min(MEDESCISION.harpoonDamage, Math.max(0, p.health - 1)) : MEDESCISION.harpoonDamage;
@@ -1297,6 +1297,7 @@ export function medescisionFirstHit(m, start, end, grow = 0, room = null) {
 export function damageMedescision(room, m, amount, attackerId, source, nowSec, { componentId = 'body', point = null, crash = false } = {}) {
   if (!m || m.mode === 'DESTROYED' || !(amount > 0)) return false;
   if (attackerId && (attackerId === m.operatorId || attackerId === m.patient?.id || medescisionAllies(room, m.operatorId, attackerId))) return false;
+  if (!crash && attackerId) noteStruck(room.players.get(attackerId), m, nowSec);
   if (!crash && attackerId) {
     const shield = medescisionShield(room, attackerId, nowSec, m);
     if (shield === 'parry') { parried(room, m, attackerId, nowSec); return false; }

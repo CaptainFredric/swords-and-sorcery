@@ -518,6 +518,11 @@ them. The trail expires within seconds and never outlives the life it belongs to
 | Perry deserves it, he cut the line. | `cutLine` | Tore the harpoon out, declined it or cut the rope himself, and that killed him. Never when someone else cut it |
 | Rowan shot Perry...what happened to Perry? | `shotIndirect` | An enemy killed within 5 s of the shot by the fall or by the Burn the harpoon carried, not by its wound |
 | Don't worry Perry, you will receive a message shortly. | none | Now and then, killed by Spearer of Bad News |
+| I have bad news for you, Perry... | none | Now and then, killed by Spearer of Bad News |
+| Wait, Perry, why does the medical vehicle have a weapon? It shouldn't defend itself! | `struck` | Hit the carriage, and was killed by it within 10 s |
+| Perry got acupunctured without the recovery part. | none | An enemy killed by the harpoon |
+| Perry received Medicull treatment. | none | Now and then, killed by Medescision in any way |
+| Perry became a medicold case. | `frosted` | Killed by the operator within 5 s of a harpoon loaded with Frost |
 | Would it kill you to let Perry win, Rowan!? | none | Not Medescision's alone: five falls in a row to the same knight, whatever did it |
 
 The operator also says "Unleash!" (`unleash`) on deliberately letting go of, or throwing, anybody at speed. It names

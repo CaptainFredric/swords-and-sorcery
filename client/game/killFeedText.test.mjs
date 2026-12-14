@@ -17,7 +17,7 @@ test('Chivalry mastery uses actual finishing context instead of renaming every s
 test('machine ammunition, swords, gauntlets and physical rotor have distinct kill verbs',()=>{
  const cases={
   'fight-flight-repeater':['tranquilized','pin-cushioned','flak'],
-  'fight-flight-rotor':['rotor-blades','for a spin'],
+  'fight-flight-rotor':['rotor-blades','for a spin','classic blender'],
   'bibye-siege':['stuck around','bad name','got through','bolted away','ballista bolt'],
   'bibye-conditioning':['chilled out','calm down'],
   'so-fist':['handshake','broke','ahold','convinced'],
@@ -31,14 +31,14 @@ test('machine ammunition, swords, gauntlets and physical rotor have distinct kil
    for(let i=0;i<120;i++){
      const copy=killFeedDeath(death(source,null,i/30),'Aden','Enemy');
      assert.equal(copy.kind==='sword'||copy.kind==='frost',true);
-     assert.ok(copy.text.includes('Aden')&&copy.text.includes('Enemy'),source);
+     assert.ok((copy.text.includes('Aden')||copy.text.includes('blender'))&&copy.text.includes('Enemy'),source);
      assert.ok(verbs.some(verb=>copy.text.includes(verb)),source+': '+copy.text);
      seen.add(copy.text);
    }
    assert.ok(seen.size>=2,source+' has more than one actual variation');
  }
  const dash=killFeedDeath(death('fight-flight-rotor','rotorDash'),'Aden','Enemy');
- assert.ok(dash.text.includes('rotor-blades')||dash.text.includes('for a spin'));
+ assert.ok(dash.text.includes('rotor-blades')||dash.text.includes('for a spin')||dash.text.includes('classic blender'));
 });
 test('Finger Flick lines are reserved for real Flick finishers, never ordinary piston kills',()=>{
  const flick=new Set(Array.from({length:120},(_,i)=>
@@ -67,7 +67,7 @@ test('Sunder Rupture, Vortex and Renown Trial finishers have meaningful contexts
  assert.ok(/withstand|stand on|ruptured|staggering/.test(sunder.text));
  const vortex=killFeedDeath(death('vortexFire'),'Aden','Enemy');
  assert.equal(vortex.streak,'vortex');
- assert.ok(/hotter than|spun through|standing close/.test(vortex.text));
+ assert.ok(/hotter than|classic blender|spun through|standing close/.test(vortex.text));
  const projectile=killFeedDeath(death('vortexFire'),'Aden','Enemy');
  assert.equal(projectile.streak,'vortex');
  assert.ok(/blazing balls from the blade battered|hotter than/.test(projectile.text));

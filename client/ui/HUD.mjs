@@ -1526,7 +1526,7 @@ export class HUD {
     this.crosshair.classList.remove(...Object.keys(HIT_MARKERS));
   }
 
-  addFeed(text, kind = '', key = null, infusions = []) {
+  addFeed(text, kind = '', key = null, infusions = [], staySec = 3.4) {
     // Keyed updates let an ongoing Blazing Vortex add each new fallen name
     // to ONE living feed entry. Other deaths still receive independent lines.
     // Cause and elemental accents are authored as DOM text nodes, never HTML.
@@ -1554,9 +1554,11 @@ export class HUD {
     line.classList.remove('fade');
     if(line.feedFadeTimer!=null)clearTimeout(line.feedFadeTimer);
     if(line.feedRemoveTimer!=null)clearTimeout(line.feedRemoveTimer);
-    while(this.feed.children.length>5)this.feed.lastElementChild?.remove();
-    line.feedFadeTimer=setTimeout(()=>line.classList.add('fade'),3400);
-    line.feedRemoveTimer=setTimeout(()=>line.remove(),4100);
+    // (full: the oldest goes, but not one meant to stay while there is another to lose)
+    line.feedStays=staySec>3.4;
+    while(this.feed.children.length>5)([...this.feed.children].reverse().find(node=>!node.feedStays)??this.feed.lastElementChild).remove();
+    line.feedFadeTimer=setTimeout(()=>line.classList.add('fade'),staySec*1000);
+    line.feedRemoveTimer=setTimeout(()=>line.remove(),staySec*1000+700);
     return line;
   }
 

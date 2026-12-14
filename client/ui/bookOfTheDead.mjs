@@ -15,7 +15,7 @@ export const BOOK = Object.freeze({
 
 const OTHERS = ['Basil', 'Bram'];
 /** Who a sample of this line is about: Rowan kills, Perry falls (or Perry is the one they all gang up on). */
-const peopleOf = (owner) => ({ k: 'Rowan', v: 'Perry', o: 'Rowan', names: owner === COLLECTIVES.heroes ? ['Rowan', ...OTHERS] : ['Perry', ...OTHERS] });
+const peopleOf = (owner) => ({ k: 'Rowan', v: 'Perry', o: 'Rowan', n: 3, names: owner === COLLECTIVES.heroes ? ['Rowan', ...OTHERS] : ['Perry', ...OTHERS] });
 
 /** A sample death that earns the line: what the server would send for it. */
 export function sampleDeath(owner, line = null) {
@@ -27,6 +27,8 @@ export function sampleDeath(owner, line = null) {
     ...(owner.needs ? CONDITIONS[owner.needs].facts ?? {} : {}), ...(line?.if ? CONDITIONS[line.if].facts ?? {} : {}),
   };
 }
+/** What the client must have seen for a sample of it (killFeedChoice's context). */
+export const sampleContext = (owner) => (owner.needs ? CONDITIONS[owner.needs].context ?? {} : {});
 /** The mode a sample of the line belongs to, when it only appears in one. */
 export const sampleMode = (owner, line = null) => (line?.if ? CONDITIONS[line.if].mode : null) ?? owner.mode?.[0] ?? null;
 

@@ -55,12 +55,14 @@ function chooseAside(event, context) {
 /**
  * The line for one death, with where it came from: { id, text, kind, streak?, aside?, rule }, or null when something
  * else tells it. context: { mode, operator (the name of Medescision's operator, when one is involved), recentCircle
- * (this knight was lately said not to know how to stand in a circle), asides: false to leave those out }.
+ * (this knight was lately said not to know how to stand in a circle), recentDoor (or was shown the door), victimRun
+ * (how many they had felled since their own last fall), victimSpell, whiteFlag (their body will wave one), mayRemember
+ * (nobody has been remembered this match), asides: false to leave those out }.
  */
-export function killFeedChoice(event, killerName = null, victimName = 'someone', { mode = null, operator = null, recentCircle = false, asides = true } = {}) {
+export function killFeedChoice(event, killerName = null, victimName = 'someone', { mode = null, operator = null, asides = true, ...seen } = {}) {
   event = event ?? {};
   const k = killerName, v = victimName || 'someone';
-  const context = { mode, operator, recentCircle, victim: v, credited: Boolean(k) && event.killerId !== event.victimId };
+  const context = { ...seen, mode, operator, victim: v, credited: Boolean(k) && event.killerId !== event.victimId };
   for (const rule of RULES) {
     let chosen = null;
     if (rule.asides) {
@@ -73,7 +75,7 @@ export function killFeedChoice(event, killerName = null, victimName = 'someone',
     }
     if (!chosen) continue;
     return {
-      id: chosen.line.id, rule: chosen.rule.id, text: fillLine(chosen.line.text, { k, v, o: operator ?? '' }), kind: chosen.rule.kind,
+      id: chosen.line.id, rule: chosen.rule.id, text: fillLine(chosen.line.text, { k, v, o: operator ?? '', n: event.damageContributors?.length ?? 0 }), kind: chosen.rule.kind,
       ...(chosen.rule.streak ? { streak: chosen.rule.streak } : {}), ...(chosen.aside ? { aside: true } : {}),
     };
   }
