@@ -7,6 +7,7 @@ import { applyRoomCommand } from '../../shared/sim/wire.mjs';
 import { damageFleetMachine } from '../../shared/sim/fleetGeometry.mjs';
 import { MEDESCISION, MEDESCISION_BODY as BODY, medescisionShield, spearerThrustDir, medescisionRopeShape, medescisionMuzzle, medescisionAimAt } from '../../shared/sim/medescision.mjs';
 import { anchorFor, bodyOf } from '../../shared/sim/medescisionRope.mjs';
+import { bodyContacts } from '../../shared/sim/medescisionBody.mjs';
 
 // Medescision's body, rope and the rest of this pass (shared/sim/medescisionBody.mjs, medescisionRope.mjs), in real
 // Practice rooms: commands go through the room's own command path and the room's own step moves everything.
@@ -241,6 +242,66 @@ test('mass and traction: a grounded heavy machine holds; airborne it gives way b
 });
 
 // --- running into Spellblades ----------------------------------------------------------------------------------------
+
+// Isolate the contact contract from locomotion: the same body solver serves Practice and live carriages.
+function contactTrial({ vx = 0, vz = 0, yawRate = 0, px = 0, pz = -2.2, pvx = 0, pvz = 0, operatorId = null } = {}) {
+  const p = { id: 'target', alive: true, health: 100, position: { x: px, y: 0, z: pz },
+    velocity: { x: pvx, y: 0, z: pvz }, impulse: { x: 0, z: 0 }, grounded: true };
+  const m = { id: 'med', operatorId, x: 0, y: 0, z: 0, heading: 0, yawRate, grounded: true, velocity: { x: vx, y: 0, z: vz } };
+  const room = { players: new Map([[p.id, p]]), events: [] };
+  const geom = { hull: { bodyCentre: 0, bodyLength: 4 } };
+  const effects = { hits: 0, stagger: 0, interrupt: 0 };
+  bodyContacts(room, m, 1, geom, {
+    applyDamage: (_room, _by, _id, amount) => { p.health -= amount; effects.hits++; },
+    staggerBy: () => { effects.stagger++; }, interrupt: () => { effects.interrupt++; },
+  });
+  return { p, m, effects, events: room.events };
+}
+
+test('walking, sprinting or being pushed into a parked Medescision never deals ram damage or launches either body', () => {
+  for (const operatorId of [null, 'driver']) for (const pvz of [3, 7, 15]) {
+    const { p, m, effects, events } = contactTrial({ pvz, operatorId });
+    assert.equal(p.health, 100);
+    assert.deepEqual(effects, { hits: 0, stagger: 0, interrupt: 0 });
+    assert.deepEqual(p.impulse, { x: 0, z: 0 });
+    assert.equal(p.grounded, true);
+    assert.ok(p.position.z <= -2.399999);
+    assert.deepEqual(m.velocity, { x: 0, y: 0, z: 0 });
+    assert.equal(m.z, 0);
+    assert.equal(events.length, 0);
+  }
+});
+
+test('creeping, retreating and tangential Medescision contact cannot borrow the target speed to become a ram', () => {
+  const slow = contactTrial({ vz: -2, pvz: 9 });
+  assert.equal(slow.p.health, 100);
+  assert.equal(slow.effects.interrupt, 0);
+  assert.ok(Math.abs(slow.p.impulse.z) <= 2.000001);
+  assert.equal(slow.p.grounded, true);
+  const retreat = contactTrial({ vz: 2, pvz: 9 });
+  assert.equal(retreat.p.health, 100);
+  assert.deepEqual(retreat.p.impulse, { x: 0, z: 0 });
+  const side = contactTrial({ vz: -14, px: 1.3, pz: 0, pvx: -9 });
+  assert.equal(side.p.health, 100);
+  assert.deepEqual(side.p.impulse, { x: 0, z: 0 });
+  const edge = contactTrial({ px: 1.15, pz: 0, pvx: -9 });
+  assert.ok(Number.isFinite(edge.p.position.x) && edge.p.position.x >= 1.549999);
+});
+
+test('actual carriage impact scales with its approach speed, not the sprint of the person it meets', () => {
+  const slow = contactTrial({ vz: -6 });
+  const fast = contactTrial({ vz: -14 });
+  const headOn = contactTrial({ vz: -6, pvz: 9 });
+  const escaping = contactTrial({ vz: -6, pvz: -5 });
+  assert.ok(slow.p.health < 100 && fast.p.health < slow.p.health);
+  assert.equal(headOn.p.health, slow.p.health);
+  assert.equal(slow.events[0].speed, 6);
+  assert.equal(fast.events[0].speed, 14);
+  assert.equal(slow.effects.interrupt, 1);
+  assert.equal(escaping.p.health, 100);
+  assert.equal(escaping.effects.interrupt, 0);
+});
+
 
 test('running into a Spellblade: a fresh impact at speed wounds and throws them and slows the carriage; staying against them does not wound again', () => {
   const env = lab(); const { m, run, room } = env;
