@@ -278,7 +278,7 @@ test('Ballistefan triggers Sharp Turn / retract defense under close threat and D
   mf1.x = 0; mf1.z = -12; mf1.y = 2.0; mf1.grounded = false; mf1.flightCharge = 10; // low charge forces regroup landing
   mf2.x = 0; mf2.z = 0; mf2.y = 2.5; mf2.grounded = false; mf2.rotorHP = 90;
   for (let i = 1; i <= 20; i++) stepRoom(flRoom, 1 / 30, i / 30, flRoom.world);
-  assert.equal(fl1.input?.jump, false, 'Low-charge Donte must not keep climbing instead of conserving/landing');
+  assert.equal(Boolean(fl1.input?.jump || fl1.input?.flightRise), false, 'Low-charge Donte must not keep climbing instead of conserving/landing');
   assert.ok((fl1.input?.pitch ?? 0) > -0.6 && Number.isFinite(fl1.input?.pitch), 'Donte aims smoothly');
 });
 
