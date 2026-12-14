@@ -25,7 +25,8 @@ import { pilotMedescision } from './medescisionPilot.mjs';
 import { triggerDesolationSpray, requestFiresTheLimit, requestSteamTheTeam } from './dragOonAbilities.mjs';
 import { requestDragOonSkill } from './dragOonSkills.mjs';
 import { normalizeSiegeLoadout, selectedSiegeSkill } from '../src/siegeLoadout.mjs';
-import { beginAttack, endAttack } from './combat.mjs';
+import { interruptSwordTechnique } from './swordTechniqueLive.mjs';
+import { beginAttack, endAttack, ceaseActions } from './combat.mjs';
 import { considerOperatorSteel } from './practiceSiegeOperators.mjs';
 
 export const SIEGE_BLADES_FORMATS = Object.freeze({
@@ -559,6 +560,11 @@ export function resetSiegeBladesRound(room, nowSec) {
   // Comprehensively reset every player's combat state, cooldowns, statuses, and pending abilities
   for (const player of room.players.values()) {
     player.alive = true;
+    player.respawnAt = 0;
+    player.deathAt = undefined;
+    player.deathFlight = null;
+    player.defeatedBy = null;
+    player.terminalRespawnDeferredFor = null;
     player.health = 100;
     player.guardStamina = 100;
     player.stamina = 100;
@@ -1199,8 +1205,16 @@ export function stepSiegeBlades(room, dt, nowSec) {
     if (shouldEliminate) {
       state.eliminated.set(player.id, { at: nowSec, team: player.team, reason });
       room.dismountPlayerFromMachines(player, nowSec, false);
-      player.alive = false;
+      if (player.alive) {
+        // The machine is gone and he with it: down like any other fall, with no blow of his own to answer for.
+        player.alive = false;
+        player.deathAt = nowSec;
+        player.defeatedBy = null;
+        interruptSwordTechnique(player, nowSec);
+        ceaseActions(room, player, nowSec);
+      }
       player.health = 0;
+      player.respawnAt = Infinity; // out until resetSiegeBladesRound
 
       room.events?.push({
         type: 'siegeBladesElimination',

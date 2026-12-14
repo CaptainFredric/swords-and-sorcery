@@ -132,6 +132,11 @@ export function graveTimeFeed(victimName, companions = []) {
   if (!others.length) return null;
   return { text: fillLine(LINES_BY_ID.get('group.cheating.grave').line.text, { names: [victimName, ...others] }), kind: 'sword' };
 }
+/** Everybody one DRAG-OON operator's Camp Fire has lately burned, in one line. */
+export function campfireFeed(operatorName, victims = [], event = {}) {
+  const names = distinct(victims);
+  return names.length < COLLECTIVES.campfire.fewest ? null : collective(COLLECTIVES.campfire, { k: operatorName, names }, event);
+}
 export function vortexStreakFeed(killerName, victims = []) {
   return collective(COLLECTIVES.vortex, { k: killerName, names: [...new Set(victims)] });
 }

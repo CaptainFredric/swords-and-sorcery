@@ -141,6 +141,13 @@ export function siegeBladesHudView(local, snapshot, serverNow) {
   };
 }
 
+/** What the fallen are told in Siege Blades, where nobody returns before the round does. */
+export function siegeBladesOutText(snapshot, watching = null) {
+  const s = snapshot?.siegeBlades;
+  const last = s?.format === 'MATCH' && (s.roundNumber ?? 1) >= (s.matchRounds ?? 3);
+  return `${last ? 'OUT FOR THE FINAL ROUND' : 'OUT UNTIL NEXT ROUND'}${watching ? ` · WATCHING ${watching.toUpperCase()}` : ''}`;
+}
+
 export function matchInfoText(snapshot, serverNow) {
   if (snapshot?.tutorial) return 'GREENER PASTURES  ·  TUTORIAL';
   if (snapshot?.mode === 'PRACTICE') return 'PRACTICE YARD  ·  UNTIMED';
@@ -1012,7 +1019,8 @@ export class HUD {
     this.deathCard.classList.toggle('hidden', local.alive || trialJudgment);
     if (!local.alive) this.deathTimer.textContent = snapshot.mode === 'RENOWN_TRIALS'
       ? 'RUN ENDED' : snapshot?.mode === 'EDGE_OF_VICTORY'
-      ? 'ELIMINATED · WATCH THE FINAL KNIGHTS' : Math.max(0, local.respawnAt - serverNow).toFixed(1);
+      ? 'ELIMINATED · WATCH THE FINAL KNIGHTS' : snapshot?.mode === 'SIEGE_BLADES'
+      ? siegeBladesOutText(snapshot, this.watchingName) : Math.max(0, local.respawnAt - serverNow).toFixed(1);
   }
 
   setPreparedSelector(view) {
@@ -1700,7 +1708,7 @@ export class HUD {
   /** Who felled me, how, and how close it was (deathCam.deathCardText). */
   setDeath({ name, how = '', left = '' } = {}) {
     const kicker = document.getElementById('death-kicker');
-    const soloBanner = name === 'ASCENDED' || name === 'ALL ABORT!' || name === 'OVERPRESSURE';
+    const soloBanner = name === 'ASCENDED' || name === 'ALL ABORT!' || name === 'OVERPRESSURE' || name === 'MACHINE DESTROYED';
     if (kicker) kicker.hidden = soloBanner;
     this.deathKiller.textContent = name || 'THE ABYSS';
     if (this.deathHow) this.deathHow.textContent = how;
@@ -1708,6 +1716,11 @@ export class HUD {
       this.deathLeft.textContent = left;
       this.deathLeft.hidden = !left;
     }
+  }
+
+  /** The teammate whose fight I am watching while I am out of the round (null: nobody). */
+  setWatching(name) {
+    this.watchingName = name || null;
   }
 
   updateObjectiveWaypoint(screenPos, local, snapshot) {

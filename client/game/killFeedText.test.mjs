@@ -16,7 +16,7 @@ test('Chivalry mastery uses actual finishing context instead of renaming every s
 });
 test('machine ammunition, swords, gauntlets and physical rotor have distinct kill verbs',()=>{
  const cases={
-  'fight-flight-repeater':['tranquilized','pin-cushioned'],
+  'fight-flight-repeater':['tranquilized','pin-cushioned','flak'],
   'fight-flight-rotor':['rotor-blades','for a spin'],
   'bibye-siege':['stuck around','bad name','got through','bolted away','ballista bolt'],
   'bibye-conditioning':['chilled out','calm down'],
@@ -24,7 +24,7 @@ test('machine ammunition, swords, gauntlets and physical rotor have distinct kil
   'so-fist-flick':['showed','fainted','finger'],
   'knock-on-steel':['ran through','battering ram','battery'],
   'bibye-sharp-turn':['decoration','sharp turn','admired'],
-  'ram':['knocked down','misremembered','convinced'],
+  'ram':['knocked Enemy down','misremembered','convinced'],
  };
  for(const [source,verbs] of Object.entries(cases)){
    let seen=new Set();
@@ -178,6 +178,10 @@ test('rare personal remarks appear without flooding the combat-specific variatio
    death('sword',null,i/30),'Rowan','Perry',{mode}).text).filter(t=>t==='Perry will take this personally').length;
  assert.ok(personally('FFA')>0);
  assert.ok(personally('EDGE_OF_VICTORY')>1.8*personally('FFA'));
+ // Siege Blades: nobody is back before the next round, so it is true there too
+ const siege=new Set(Array.from({length:4000},(_,i)=>killFeedDeath(
+   death('sword',null,i/30),'Rowan','Perry',{mode:'SIEGE_BLADES'}).text));
+ assert.ok(siege.has('Perry will NOT be bouncing back'));
 });
 test('shared grave only contains real named companions and preserves original wording',()=>{
  assert.equal(graveTimeFeed('Perry',[]),null);
@@ -249,7 +253,7 @@ test('real multi-victim and multi-attacker events produce appropriate named grou
 
 test('Existing author-written phrases follow the actual lethal Disaster contact',()=>{
  const scenarios=[
-  ['disaster-ground-slam',['knocked down','lay down arms'],'sword'],
+  ['disaster-ground-slam',['knocked Perry down','lay down arms'],'sword'],
   ['disaster-windblade',['blew Perry away','became winded','blew that way out of proportion'],'gale'],
   ['disaster-terminal-fire',['roasted','burned'],'fire'],
  ];

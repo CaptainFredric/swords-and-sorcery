@@ -2250,7 +2250,7 @@ test('Mounting & leaving DRAG-OON across all roles cleanly restores Dash, Sprint
   assert.equal(controls.buttons.guard.querySelector('span').textContent, 'GUARD');
   assert.equal(controls.buttons.jump.querySelector('span').textContent, 'JUMP');
   assert.equal(controls.buttons.crouch.querySelector('span').textContent, 'CROUCH');
-  assert.equal(controls.buttons.technique.querySelector('span').textContent, 'WHIRL');
+  assert.equal(controls.buttons.technique.querySelector('span').textContent, 'CUT');
   assert.equal(controls.buttons.spell.dataset.spell, 'fireball');
 
   const preDash = calls.length;

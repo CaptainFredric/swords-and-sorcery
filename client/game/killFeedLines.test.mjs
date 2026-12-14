@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { ASIDES, ASIDES_MOST, CONDITIONS, LINES_BY_ID } from './killFeedLines.mjs';
-import { allowsSharedHeroEpitaph, killFeedChoice, killFeedDeath } from './killFeedText.mjs';
+import { allowsSharedHeroEpitaph, campfireFeed, killFeedChoice, killFeedDeath } from './killFeedText.mjs';
 import { feedDigests } from './killFeedScenarios.mjs';
 
 const death = (source, facts = {}) => ({ type: 'death', source, killerId: 'A', victimId: 'B', ...facts });
@@ -18,7 +18,9 @@ const near = (got, want, what) => assert.ok(Math.abs(got - want) < 0.03, `${what
 test('declared as data, the feed says exactly what it said before: every cause, context, circumstance, mode and name tried', () => {
   // killFeedBaseline.json was written by the code as it stood before the declarations (c5ed909d). A deliberate change
   // to an existing line or its odds changes a digest here: regenerate that source's entry, and say so in the commit.
-  // ('sword' regenerated 2026-12-13: the remarks and ren-OWNED freed from their modes)
+  // ('sword' regenerated 2026-12-13: the remarks and ren-OWNED freed from their modes;
+  // then ram, the repeater, both burning grounds, the Disaster's slam, Flight's collapse, and DRAG-OON's abort, pasture, campfire and
+  // radiant heat, for the author's new words)
   const before = JSON.parse(readFileSync(new URL('./killFeedBaseline.json', import.meta.url)));
   assert.deepEqual(feedDigests(killFeedDeath, { asides: false }), before);
 });
@@ -74,6 +76,19 @@ test('a Medescision death is not swallowed by the overkill and losing-streak jok
     assert.equal(Boolean(choice.aside), choice.id === 'med.uncured.line');
   }
   assert.match(readFileSync(new URL('./GameRuntime.mjs', import.meta.url), 'utf8'), /copy&&!copy\.aside&&copy\.streak!=='vortex'&&allowsSharedHeroEpitaph/);
+});
+
+test('the campfire, the pasture and the gas leak, in the author’s words', () => {
+  const said = (source, n = 900) => new Set(Array.from({ length: n }, (_, i) => killFeedDeath({ ...death(source), at: i / 30 }, 'Rowan', 'Perry', { asides: false }).text));
+  assert.deepEqual([...said('dragoon-camp-fire')], ['Perry wasn\'t invited to Rowan\'s campfire']);
+  assert.deepEqual([...said('dragoon-raze-dot')], ['The grass isn\'t greener here, it\'s roasted, Perry']);
+  assert.deepEqual([...said('dragoon-all-abort')].sort(), ['Perry caught Rowan\'s flak', 'Perry stopped to smell the gas leak', 'Rowan left the oven on...']);
+  assert.equal(campfireFeed('Rowan', ['Perry']), null);
+  assert.equal(campfireFeed('Rowan', ['Perry', 'Basil', 'Perry']).text, 'Perry and Basil weren\'t invited to Rowan\'s campfire');
+  assert.equal(campfireFeed('Rowan', ['Perry', 'Basil', 'Bram']).text, 'Perry, Basil, and Bram weren\'t invited to Rowan\'s campfire');
+  // two burned by one tick are campfire guests, not a shared grave
+  const runtime = readFileSync(new URL('./GameRuntime.mjs', import.meta.url), 'utf8');
+  assert.ok(runtime.indexOf('campfireFeed(killer.name') > 0 && runtime.indexOf('campfireFeed(killer.name') < runtime.indexOf('groupCheatingFeed(killer.name'));
 });
 
 test('a Renown Trial prints no deaths, and still tells me of my own kill and my own fall', () => {
