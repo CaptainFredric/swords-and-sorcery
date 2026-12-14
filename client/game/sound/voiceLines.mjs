@@ -237,6 +237,8 @@ export const VOICE_TAGS = Object.freeze({
   contestedZone: { rank: 25, delay: 0.2, about: 'advancing or clearing a contested capture zone' },
   threatenedCircleApproach: { rank: 24, delay: 0.3, about: 'running alongside a teammate toward an enemy-contested point' },
   quickCloseMultikill: { rank: 83, delay: 0.1, about: 'after rapid close-range kills, during a short lull' },
+  sainthoodClaimed: { rank: 30, about: 'facing another knight who flies the herald of St. Perry the Plain (the rest of it said on parrying that same knight)' },
+  knightUnleashed: { rank: 31, delay: 0.1, about: 'deliberately letting go of, or throwing, another knight from Medescision at speed' },
   withdrawingUnderPressure: { rank: 14, delay: 0.2, about: 'withdrawing under attack while denying retreat' },
   shameOpening: { rank: 29, delay: 0.3, opens: 'shame', about: 'first knight opens a rare shame dialogue scene in a fresh encounter' },
   shameAnswer: { rank: 35, delay: 0.2, about: 'second knight answers the shame inquiry' },
@@ -267,7 +269,7 @@ export const VOICE_TAGS = Object.freeze({
   waitIStabbedSetup: { rank: 27, delay: 0.15, opens: 'waitIStabbed', about: 'feigned pause in sword combat before a strike' },
   fightFlightTerminalCommitted: { rank: 35, delay: 0.2, about: 'committed Flight to the Valkyrie while retaining steering' },
   criticalCrashApproach: { rank: 30, delay: 0.2, about: 'critically damaged Fight-and-Flight apparatus approaching crash' },
-  whirlActivated: { rank: 25, delay: 0.05, about: 'initial activation of Whirl Like a Wind' },
+  whirlActivated: { rank: 25, delay: 0.05, about: 'initial activation of Cutting Corners' },
   notDeadYetAssault: { rank: 28, delay: 0.15, about: 'persistent or futile assault while staggered, frozen, In Denial, or nearly beaten' },
   dieOverThereSetup: { rank: 28, delay: 0.2, opens: 'dieOverThere', about: 'inquiry of where a pursued or displaced foe would prefer to die' },
   targetFrozen: { rank: 25, delay: 0.2, about: 'successfully applying Full Flash Freeze immobilization to an opponent' },
@@ -2204,6 +2206,26 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
     section: 'Kills & Triumphs',
     credits: { title: 'Where Was I?', description: 'After several rapid close-range kills.', note: 'He had been in the middle of something.' },
     file: 'NowWhere.mp3',
+  },
+  {
+    id: 'sainthood',
+    text: "NO! HOW DID YOU GET THAT! I musn't allow you to revoke my sainthood! Prepare for the Perry!",
+    // (the objection on seeing the herald on somebody else; "the Perry" only on a real parry of that same knight:
+    // voiceScenes.mjs. Two recordings, the two parts. "musn't" is the creator's spelling, as St. Perry says it)
+    parts: ["NO! HOW DID YOU GET THAT! I musn't allow you to revoke my sainthood!", 'Prepare for the Perry!'],
+    trigger: 'sainthoodClaimed',
+    priority: 'normal', rarity: 0.4, cooldown: 600,
+    section: 'Challenges & Pursuit',
+    credits: { title: 'My Sainthood', description: 'When another knight arrives flying the herald of St. Perry the Plain and, if their blade is then parried, as it is.', note: 'The saint in question is undisclosed.' },
+  },
+  {
+    // (the kill feed's "Unleash, {v}!" names whoever it was; a recording cannot, so spoken it names nobody)
+    id: 'unleash',
+    text: 'Unleash!',
+    trigger: 'knightUnleashed',
+    priority: 'normal', rarity: 0.35, cooldown: 90,
+    section: 'Battle & Abilities',
+    credits: { title: 'Unleash', description: 'When letting go of, or throwing, another knight from Medescision at speed.', note: 'No names are given.' },
   },
   {
     id: 'theOnlyRetreat',

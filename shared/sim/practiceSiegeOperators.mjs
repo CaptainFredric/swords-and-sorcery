@@ -12,6 +12,7 @@ import {requestFightFlightFire,flightMuzzle} from './fightFlightWeapons.mjs';
 import {flightRepeaterAim,FLIGHT_REPEATER} from '../src/flightRepeaterAim.mjs';
 import {requestFightFlightSkill,endFightFlightSkill} from './fightFlightSkill.mjs';
 import {requestFlightDash} from './fightFlightRun.mjs';
+import {flightCourse} from './flightPilot.mjs';
 import {setFlightUltimateHold,requestTerminalRitual} from './fightFlightTerminal.mjs';
 import {practiceHostileSiegePlacement} from './practiceSiege.mjs';
 import {segmentAabbHit,surfaceHeightAt} from '../src/collision.mjs';
@@ -19,6 +20,7 @@ import {wayToward} from './botNav.mjs';
 import {beginAttack,endAttack,tryCastSpell} from './combat.mjs';
 import {machineSteelParts} from './siegeSteel.mjs';
 import {SIEGE_LOADOUT_DEFAULT,SIEGE_SKILL_OPTIONS,normalizeSiegeLoadout} from '../src/siegeLoadout.mjs';
+import {MAL_PRACTICE,spawnMalPractice,removeMalPractice,stepMalPractice} from './practiceMedescisionOperator.mjs';
 
 export const SIEGE_OPERATORS=Object.freeze({
   'bi-bye-llista':Object.freeze({name:'Ballistefan',field:'biByeLlista'}),
@@ -32,7 +34,10 @@ export const SIEGE_DIFFICULTIES=Object.freeze({
   formidable:Object.freeze({reaction:.10,lead:1,preferred:21,skill:'spellblade',error:0}),
 });
 // A Sharp Turn belongs to every ballista, independent of equipped Skills.
-const SLOT=Object.freeze({'bi-bye-llista':'biBye','so-fist-ication':'soFist','fight-and-flight':'fightFlight','valkyrie':'fightFlight'});
+const SLOT=Object.freeze({'bi-bye-llista':'biBye','so-fist-ication':'soFist','fight-and-flight':'fightFlight','valkyrie':'fightFlight','medescision':'medescision'});
+// Medescision is piloted by Dr. Mal Practice on a carriage of his own (practiceMedescisionOperator.mjs):
+// not a room field like the others, so it is kept out of SIEGE_OPERATORS and handled first in each entry point.
+export const PRACTICE_MAL={machine:MAL_PRACTICE.machine,name:MAL_PRACTICE.name};
 const isFlight=machine=>SLOT[machine]==='fightFlight';
 export const PRACTICE_SIEGE_SKILL_CHOICES=Object.freeze(Object.fromEntries(
   Object.entries(SLOT).map(([machine,slot])=>[machine,Object.freeze([
@@ -177,6 +182,7 @@ export function spawnPracticeSiegeOperator(room,requester,machine,difficulty='sk
   if(room?.mode!=='PRACTICE'||room.state!=='PLAYING'||!requester?.alive||
     requester.actorKind!=='human'||room.players.get(requester.id)!==requester)
     return {rejected:'Only a living Practice player can summon hostile operators.'};
+  if(machine===MAL_PRACTICE.machine&&tuning&&equipped)return spawnMalPractice(room,requester,{difficulty,tuning,skill:equipped,now});
   if(!def||!tuning)return {rejected:'Choose a siege opponent and difficulty.'};
   if(machine==='valkyrie'&&room.localTutorial)return {rejected:'The Valkyrie drill is available in the Practice Yard.'};
   if(!equipped)return {rejected:'Choose a valid Skill for the selected siege machine.'};
@@ -252,6 +258,7 @@ export function removePracticeSiegeOperator(room,requester,machine='all',now=0){
     (machine==='all'||p.practiceSiegeOperator.machine===machine));
   if(!bots.length)return {rejected:'No matching hostile siege operator exists.'};
   for(const actor of bots){
+    if(actor.practiceSiegeOperator.machine===MAL_PRACTICE.machine){removeMalPractice(room,actor,now);continue;}
     const def=SIEGE_OPERATORS[actor.practiceSiegeOperator.machine],current=room[def.field];
     const dedicated=actor.practiceSiegeOperator.machine==='valkyrie';
     const m=dedicated&&current?.id!==actor.practiceSiegeOperator.machineId?null:current;
@@ -459,7 +466,7 @@ function crashmond(room,a,m,target,ai,now){
   // Climb before committing; close only until a workable dive geometry
   // exists. The normal rotor, charge, terrain and damage rules stay active.
   a.input={...a.input,yaw,pitch:0,forward:d>16?.85:d<8?-.7:0,right:0,
-    jump:m.grounded||height<5.5,flightRise:m.grounded||height<5.5,crouch:height>7.5,flightLower:height>7.5,sprint:false};
+    jump:false,flightRise:m.grounded||height<5.5,crouch:height>7.5,flightLower:height>7.5,sprint:false};
   if(!m.grounded&&height>=4.5&&height<9&&d>=6&&d<=18&&facing<.35&&
     m.flightCharge>10&&m.rotorHP>0&&m.skill?.phase==='active'){
     a.input.pitch=-clamp(Math.atan2(height+1.5,Math.max(1,d-2))+.12,.35,1.14);
@@ -513,18 +520,24 @@ function stepCrashmond(room,a,now){
   room.events.push({type:'practiceSiegeOpponentSpawned',playerId:a.id,machineId:next.id,
     machine:'valkyrie',difficulty:info.difficulty,skill:info.skill,name:a.name,at:now});
 }
-function donte(room,a,m,target,ai,tuning,now){
+// The flying runs every tick (a course held between decisions would carry it past the deck it means to land on);
+// aim, fire, Dash and Skills wait for the pilot's reaction (`decide`).
+function donte(room,a,m,target,ai,tuning,now,decide=true){
   const at={x:m.x,y:m.y,z:m.z},d=dist(at,target.position);
   const charge=m.flightCharge??0,ammo=m.ammo??0;
   const skilled=ai.difficulty!=='learner',formidable=ai.difficulty==='formidable';
   const rotorIntact=m.rotorHP>0;
   const aim=aimInput(at,target,ai,tuning,FLIGHT_REPEATER.speed);
   const heading=bearing(at,aim.point),facing=Math.abs(difference(heading,m.heading??0));
-  // Charge is fuel, not a timer to spend indiscriminately. When reserves fall,
-  // land and use the actual grounded recharge; do not hover forever on fumes.
-  if(skilled&&charge<27)ai.regroupForCharge=true;
-  if(ai.regroupForCharge&&charge>=(formidable?72:65))ai.regroupForCharge=false;
-  const regroup=Boolean(skilled&&ai.regroupForCharge);
+  const {steer,strafe,climb,descend,regroup}=flightCourse(room,m,ai,{
+    deck:ai.deck??=m.y,targetHeight:target.position.y,altitude:clamp(d*.24,1.3,4.5),
+    attacking:Boolean(m.offensiveRun||m.flightDashHeld),decide,
+    reserve:skilled?27:21,enough:formidable?72:skilled?65:45,climbAt:skilled?37:22,
+    drive:landing=>({
+      steer:landing?.2:d<(skilled?5.8:2.1)&&!(m.offensiveRun||m.flightDashHeld)?-.9:d>(skilled?11:5)?1:.25,
+      strafe:skilled&&!(m.offensiveRun||m.flightDashHeld)&&d<24?ai.side*.48:0})});
+  a.input={...a.input,forward:steer,right:strafe,jump:false,flightRise:climb,crouch:descend,sprint:false};
+  if(!decide)return;
   // Close to sword/rotor reach only for a committed offensive pass. Otherwise
   // keep the repeater clear of melee range, with lateral space to turn.
   const readyDash=skilled&&rotorIntact&&!m.grounded&&!m.offensiveRun&&
@@ -546,15 +559,6 @@ function donte(room,a,m,target,ai,tuning,now){
     ai.dashDownAt=null;
   }
   const attacking=Boolean(m.offensiveRun||m.flightDashHeld);
-  const optimalAltitude=clamp(d*.24,1.3,4.5);
-  const desiredHeight=attacking?target.position.y+.3:
-    regroup?target.position.y:target.position.y+optimalAltitude;
-  const climb=rotorIntact&&!regroup&&charge>=(skilled?37:22)&&
-    (m.grounded||m.y<desiredHeight-.9);
-  const descend=!m.grounded&&(regroup||m.y>desiredHeight+1.15||charge<20);
-  const retreat=d<(skilled?5.8:2.1)&&!attacking;
-  const steer=regroup?.2:retreat?-.9:d>(skilled?11:5)?1:.25;
-  const strafe=skilled&&!attacking&&d<24?ai.side*.48:0;
   const impact={x:aim.point.x,y:aim.point.y+1.05,z:aim.point.z};
   // Aim and collision share the ACTUAL crossbow muzzle and hinge limits.
   // A target outside its 50-degree traverse or 65-degree elevation is not
@@ -565,9 +569,7 @@ function donte(room,a,m,target,ai,tuning,now){
     (formidable?.32:skilled?.45:.7)&&!solution.limited;
   const visible=clear&&d<Math.min(FLIGHT_REPEATER.speed*FLIGHT_REPEATER.lifespan,43)&&
     facing<1.02;
-  a.input={...a.input,forward:steer,right:strafe,yaw:heading,
-    pitch:clamp(solution.pitch,-1.45,1.45),siegeTarget:impact,
-    jump:climb,crouch:descend,sprint:false};
+  a.input={...a.input,yaw:heading,pitch:clamp(solution.pitch,-1.45,1.45),siegeTarget:impact};
   // Use finite bursts, not a held 7Hz stream. Reserve the last rounds for a
   // genuine close-range shot. Reload/regen already happen on machine ticks.
   const shotSeq=m.shotSeq??0;
@@ -673,7 +675,7 @@ function tryHostileRemount(room,a,m,machine,ai,now,world){
  // Use the same ordinary foot-movement input as the player; never directly
  // assign the pilot's position to the machine's seat.
  a.input={...a.input,yaw,pitch:0,forward:distance>.75?1:0,right:0,
-   sprint:distance>5,jump:false,crouch:false,attack:false,guard:false};
+   sprint:distance>5,jump:false,crouch:false,flightRise:false,attack:false,guard:false};
  return true;
 }
 /** Call before stepRoom, for both LocalHost and network authority. */
@@ -683,6 +685,7 @@ export function stepPracticeSiegeOperators(room,now,world=room.world){
     if(!a.practiceSiegeOperator||room.inspectionFrozenActors?.has(a.id))continue;
     const {machine,difficulty}=a.practiceSiegeOperator,def=SIEGE_OPERATORS[machine];
     if(machine==='valkyrie'){if(!room.localTutorial)stepCrashmond(room,a,now);continue;}
+    if(machine===MAL_PRACTICE.machine){stepMalPractice(room,a,SIEGE_DIFFICULTIES[difficulty]??SIEGE_DIFFICULTIES.skilled,now);continue;}
     if(!a.alive)continue;
     const m=room[def.field],ai=a.siegeAi;
     if(!ai)continue;
@@ -720,12 +723,22 @@ export function stepPracticeSiegeOperators(room,now,world=room.world){
       considerOperatorSteel(room,a,m,def.field==='fightFlight'?'flight':
         def.field==='soFistication'?'ram':'bibye',target,now);
     if(!target){
-      a.input={...a.input,forward:0,right:0,jump:false,crouch:false,sprint:false,attack:false};
-      if(machine==='fight-and-flight')requestFightFlightFire(room,m,a,false,now);
+      a.input={...a.input,forward:0,right:0,jump:false,crouch:false,flightRise:false,sprint:false,attack:false};
+      if(machine==='fight-and-flight'){
+        requestFightFlightFire(room,m,a,false,now);
+        // nobody to fight: back to a deck and down onto it, not a hover that runs dry over a drop
+        const home=flightCourse(room,m,ai,{deck:ai.deck??=m.y,targetHeight:ai.deck,altitude:0,
+          reserve:101,enough:102,climbAt:101,drive:()=>({steer:0,strafe:0})});
+        ai.regroupForCharge=false;
+        Object.assign(a.input,{forward:home.steer,right:home.strafe,flightRise:home.climb,crouch:home.descend});
+      }
       continue;
     }
-    if(now+1e-8<ai.nextThinkAt)continue;
     const tuning=SIEGE_DIFFICULTIES[difficulty];
+    if(now+1e-8<ai.nextThinkAt){
+      if(machine==='fight-and-flight')donte(room,a,m,target,ai,tuning,now,false);
+      continue;
+    }
     ai.nextThinkAt=now+tuning.reaction;ai.decisions++;
     if(machine==='bi-bye-llista')ballistefan(room,a,m,target,ai,tuning,now);
     else if(machine==='so-fist-ication')uppercuff(room,a,m,target,ai,tuning,now);

@@ -3,6 +3,7 @@
 import { BLADE, aimFrame, occluded, segmentDistance, sweepBlade } from '../src/blade.mjs';
 import { MOVEMENT } from '../src/movement.mjs';
 import { recastReady, recordUse } from '../src/practiceRecast.mjs';
+import { whirlGoesOn } from '../src/swordTechniqueContracts.mjs';
 
 const MAX_SAMPLE_TRAVEL = .035;
 const difference = (a, b) => ({ x: a.x-b.x, y: a.y-b.y, z: a.z-b.z });
@@ -29,20 +30,25 @@ function bladeAt(track, time) {
   return {base:lerp(a.base,b.base,blend),tip:lerp(a.tip,b.tip,blend)};
 }
 
-function contactAt(blade, bodies, world) {
+// what of the world a blade met, as one thing: every part of a machine is that machine
+export const thingMet = solid => solid?.machineId ?? solid?.id ?? solid;
+
+function contactAt(blade, bodies, world, options = {}) {
   const delta=difference(blade.tip,blade.base), reach=length(delta);
   if(reach<1e-6)return null;
   const direction={x:delta.x/reach,y:delta.y/reach,z:delta.z/reach};
   return sweepBlade(blade.base,direction,direction,bodies,world.solids??[],{
     blade:{...BLADE,from:0,to:reach},
-    ground:world.floors,
+    ground:world.floors,...options,
   });
 }
 
 // Preserve intervening authored frames even when one 30 Hz server update crosses
 // 20 degrees of a Whirl. Four 120 Hz temporal substeps are 5 degrees apiece;
 // additional subdivisions cap blade tip travel at 0.035 m. Never sample by render FPS.
-export function sweepTechniqueTrack(track, from, to, transformAt, bodiesAt, world, hitIds) {
+// through: for a blade that nothing stops (a Whirl): whether it may meet a thing (thingMet) again yet, by when. What it
+// may not is passed by, though it still shelters a fighter behind it; the ground is not asked about at all.
+export function sweepTechniqueTrack(track, from, to, transformAt, bodiesAt, world, hitIds, through = null) {
   const cuts=[from,...track.map(frame=>frame.time).filter(time=>from<time&&time<to),to];
   const contacts=[];
   let before=placeBlade(bladeAt(track,from),transformAt(from));
@@ -57,7 +63,16 @@ export function sweepTechniqueTrack(track, from, to, transformAt, bodiesAt, worl
       const transform=transformAt(at);
       const blade=placeBlade(bladeAt(track,at),transform);
       if(occluded(transform.eye,blade.base,world.solids??[]))continue;
-      const met=contactAt(blade,bodiesAt(at).filter(body=>!hitIds.has(body.id)),world);
+      const bodies=bodiesAt(at).filter(body=>!hitIds.has(body.id));
+      if(through){
+        const met=contactAt(blade,bodies,world,{ground:null,spares:solid=>!through.ready(thingMet(solid),at)});
+        if(!met)continue;
+        contacts.push({...met,at});
+        if(met.kind==='body')hitIds.add(met.id);
+        else through.met(thingMet(met.solid),at);
+        continue;
+      }
+      const met=contactAt(blade,bodies,world);
       if(!met)continue;
       contacts.push({...met,at});
       if(met.kind!=='body')return contacts;
@@ -111,6 +126,33 @@ export function interruptSwordTechnique(player, nowSec, reason='interrupted') {
   return true;
 }
 
+/**
+ * Whether a Whirl's blade is where a physical blow comes from: the attacker's bearing is within the stretch of the turn
+ * the blade is in, or is about to come round to (contract.ward). Not a shield all round: two thirds of the circle is
+ * open at any instant, and which two thirds changes with the blade. from: where the blow comes from; pose: the spinner's
+ * { position, yaw } then. A spinner with no guard left, or staggered, wards nothing.
+ */
+export function whirlWards(player, from, atSec, pose = player) {
+  const action=player?.swordTechnique,ward=action?.contract?.ward;
+  if(!ward||!player.alive||action.phase==='recovery'||atSec<(player.staggerUntil??-Infinity)||!(player.guardStamina>0)||!from)return false;
+  const began=action.initialStartedAt??action.startedAt;
+  if(atSec<began-1e-6)return false;
+  const dx=from.x-pose.position.x,dz=from.z-pose.position.z,apart=Math.hypot(dx,dz);
+  if(apart<.15||apart>ward.reach||Math.abs((from.y??0)-(pose.position.y??0))>ward.vertical)return false;
+  const {track,revolutionSeconds:turn}=action.contract;
+  const bearing=at=>{
+    const {base,tip}=bladeAt(track,((at%turn)+turn)%turn);
+    return Math.atan2(base.x+tip.x,-(base.z+tip.z));
+  };
+  const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
+  const age=atSec-action.startedAt,blade=bearing(age);
+  const way=Math.sign(wrap(bearing(age+turn/36)-blade))||1;
+  const {right,forward}=aimFrame(pose.yaw);
+  const toward=Math.atan2(dx*right.x+dz*right.z,dx*forward.x+dz*forward.z);
+  const off=wrap(toward-blade)*way*180/Math.PI;
+  return off<=ward.ahead&&off>=-ward.behind;
+}
+
 // Incoming candidates must be already eligible physical sword or projectile
 // segments supplied by the host. An incoming swing's cone alone cannot parry.
 export function techniqueInterception(action, incoming, transform, world, nowSec) {
@@ -143,7 +185,7 @@ export function stepSwordTechnique(player, nowSec, { held, transformAt, bodiesAt
     interruptSwordTechnique(player,nowSec);
     return [];
   }
-  const {kind,track,activeFrom,activeUntil,recovery,maxRevolutions=1,extraRevolutionCost}=action.contract;
+  const {kind,track,activeFrom,activeUntil,recovery,extraRevolutionCost,cutsThrough}=action.contract;
   const contacts=[];
   while(action.phase!=='recovery'){
     const age=nowSec-action.startedAt;
@@ -160,16 +202,20 @@ export function stepSwordTechnique(player, nowSec, { held, transformAt, bodiesAt
       const met=sweepTechniqueTrack(track,action.sampledTo,until,
         t=>transformAt(t+startedAt),
         t=>bodiesAt(t+startedAt).filter(body=>!(t+startedAt-(lastHitAt.get(body.id)??-Infinity)<rearm)),
-        world,action.hitIds)
+        world,action.hitIds,cutsThrough?{
+          ready:(thing,t)=>!(t+startedAt-((action.metAt??=new Map()).get(thing)??-Infinity)<rearm),
+          met:(thing,t)=>action.metAt.set(thing,t+startedAt),
+        }:null)
         .map(contact=>({...contact,at:contact.at+startedAt}));
-      for(const contact of met)if(contact.kind==='body')lastHitAt.set(contact.id,contact.at);
+      const cuts=action.cuts??=new Map(); // (how many times this one use has caught each of them)
+      for(const contact of met)if(contact.kind==='body'){lastHitAt.set(contact.id,contact.at);cuts.set(contact.id,(cuts.get(contact.id)??0)+1);}
       contacts.push(...met);
       action.sampledTo=until;
     }
-    const stopped=contacts.at(-1)?.kind==='solid'||contacts.at(-1)?.kind==='ground';
+    const stopped=!cutsThrough&&(contacts.at(-1)?.kind==='solid'||contacts.at(-1)?.kind==='ground');
     if(!stopped&&age<activeUntil)return contacts;
-    if(!stopped&&kind==='whirl'&&held&&(endless||action.revolutions<maxRevolutions&&
-       extraRevolutionCost>0&&(player.prowess??0)>=extraRevolutionCost)){
+    if(!stopped&&kind==='whirl'&&held&&(endless||
+       whirlGoesOn(action.contract,player.prowess,action.revolutions))){
       if(!endless)player.prowess-=extraRevolutionCost;
       action.revolutions+=1;
       // Exactly once per victim per revolution, not once per entire five-spin skill.

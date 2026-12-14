@@ -92,7 +92,13 @@ test('both clients observe commit Guard and the complete Sprint sword spell Dash
     const snap = await client.next('snapshot', matching(k => k?.guarding && k.ultimateState?.phase === 'active'));
     assert.equal(snap.players.find(k => k.id === p.id).guarding, true);
   }
-  send(a.ws, { type: 'input', seq: 1, forward: 1, right: 0, sprint: true, yaw: p.yaw, guard: false });
+  // (sent on and on, as a client does: the server stops a knight whose inputs go quiet, and a busy host could miss the
+  // moment between the Guard's release and that)
+  let seq = 0;
+  const stride = () => send(a.ws, { type: 'input', seq: seq += 1, forward: 1, right: 0, sprint: true, yaw: p.yaw, guard: false });
+  stride();
+  const striding = setInterval(stride, 50);
+  t.after(() => clearInterval(striding));
   await a.next('snapshot', matching(k => k?.sprinting && k.guarding));
   send(a.ws, { type: 'attack', down: true });
   send(a.ws, { type: 'castPreparedSpell', spell: 'fireball', direction: {x:0,y:0,z:-1}, yaw: p.yaw, pitch: 0 });

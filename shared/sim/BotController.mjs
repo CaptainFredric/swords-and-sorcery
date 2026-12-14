@@ -2,6 +2,7 @@ import { edgeInside, edgeLimitPoint } from '../src/edgeBoundary.mjs';
 import { findSwordWorldHit, surfaceHeightAt } from '../src/collision.mjs';
 import { beginAttack, endAttack, setGuard, tryCastSpell, tryDash, tryUltimate } from './combat.mjs';
 import { SWORD_CHAIN, SWORD_STRIKE_TIMES } from '../src/combat.mjs';
+import { boutHold, boutOf, distanceIn, lesson, nextContactAt, observe, readOf, showsFight } from './botJudgment.mjs';
 import { PROWESS } from '../src/prowess.mjs';
 import { ultimateStartup, vortexing } from '../src/ultimates.mjs';
 import { spellFor } from '../src/spells.mjs';
@@ -28,7 +29,16 @@ const BACKSTEP_SPEED = 3.2;
 const PUNISH_RANGE = 2.6;
 // a parry: the guard raised this long before the blade it saw coming arrives (within the parry window either side of
 // it), and held this long
-const PARRY = Object.freeze({ lead: 0.1, hold: 0.32 });
+const PARRY = Object.freeze({ lead: 0.1, hold: 0.32, most: 0.8 });
+// between exchanges it steps off to about here, and circles; waiting a raised guard out, it stands at the blade's edge
+const BREATH_RANGE = Object.freeze([3.3, 4.2]);
+const SIEGE = Object.freeze({ range: [2.7, 3.2], maxSec: 1.5, breaking: 3 });
+// its guard stopped a blow: the answer comes within this long, or not at all
+const COUNTER_SEC = 0.4;
+// a foe opening ground from here on is run down, with this much stamina kept back
+const CHASE = Object.freeze({ from: 3.8, opening: 1.5, reserve: 35 });
+// how much further off than its ordinary reach a foe coming in may be when it begins the swing that meets them
+const MEET_RANGE = 3.6;
 // stepping out of a swing's reach: held until a moment after its blow would have landed
 const SPACE_AFTER_SEC = 0.15;
 // backing off to heal: until its health is back to this, or its foe is upon it, or this long has passed
@@ -179,11 +189,12 @@ function releaseExpiredActions(room, actor, ai, nowSec) {
 }
 
 function considerDefense(room, actor, target, distance, ai, nowSec, random, aggression, profile, skill) {
+  const read = readOf(ai, target.id);
   // a parry it decided on: its guard goes up just before the blade it saw coming arrives
   if (Number.isFinite(ai.parryAt)) {
     if (nowSec < ai.parryAt) return;
     ai.parryAt = null;
-    if (!actor.guarding && !actor.attackActive && setGuard(room, actor.id, true, nowSec)) ai.guardUntil = nowSec + PARRY.hold;
+    if (!actor.guarding && !swingCommitted(actor) && setGuard(room, actor.id, true, nowSec)) ai.guardUntil = nowSec + PARRY.hold;
     return;
   }
   if (nowSec < ai.nextDefensiveDecisionAt) return;
@@ -214,7 +225,9 @@ function considerDefense(room, actor, target, distance, ai, nowSec, random, aggr
   }
 
   // a spell coming at it: slipped aside
-  if (skill.dodge > 0 && dodgeSpell(room, actor, target, ai, nowSec, random, skill)) return;
+  // (having been hit from afar lately, it watches for the next one)
+  const dodge = Math.min(0.85, skill.dodge + lesson(read, 'shot', nowSec, skill, 2) * 0.5);
+  if (dodge > 0 && dodgeSpell(room, actor, target, ai, nowSec, random, { ...skill, dodge })) return;
 
   const threatened = distance <= DEFENSE_THREAT_RANGE && target.attackActive;
   if (!threatened || actor.guarding) return;
@@ -222,17 +235,24 @@ function considerDefense(room, actor, target, distance, ai, nowSec, random, aggr
   // its own swing under way: a knight who will not trade a blow it loses lets it go when the foe's lands first
   if (actor.attackActive || actor.attackHeld) {
     const mine = nextContactAt(actor, nowSec) ?? (actor.attackHeld ? nowSec + SWORD_STRIKE_TIMES[0] : null);
-    if (!skill.yields || contact === null || (mine !== null && mine <= contact) || opening(target, nowSec)) return;
+    if (contact === null || (mine !== null && mine <= contact) || opening(target, nowSec)) return;
+    // (decided once for each blow it sees coming; a foe who has been winning the trades makes it think better of them)
+    if (ai.yieldFor !== contact) {
+      ai.yieldFor = contact;
+      ai.yields = random() < Number(skill.yields) + lesson(read, 'traded', nowSec, skill, 2) * 0.6;
+    }
+    if (!ai.yields) return;
     endAttack(room, actor.id, nowSec);
     ai.attackReleaseAt = -Infinity;
-    if (actor.attackActive) return;
   }
 
   // (a guard about to break is no guard at all)
   const spent = (actor.guardStamina ?? 0) < skill.guardFloor;
   // a parry: timed to the strike it can see coming (when that swing began, and which strike of it is next)
-  if (!spent && contact !== null && skill.parry > 0 && random() < skill.parry && contact - PARRY.lead >= nowSec) {
-    ai.parryAt = contact - PARRY.lead;
+  // (the more of them it has taken lately, the better it knows when they land)
+  const parry = Math.min(PARRY.most, skill.parry + lesson(read, 'struck', nowSec, skill) * 0.3);
+  if (!spent && contact !== null && parry > 0 && random() < parry && contact - PARRY.lead >= nowSec) {
+    ai.parryAt = contact - PARRY.lead + (random() * 2 - 1) * (skill.timing ?? 0);
     return;
   }
   // out of the swing's reach instead, if it can get there before the blade does
@@ -242,21 +262,40 @@ function considerDefense(room, actor, target, distance, ai, nowSec, random, aggr
     return;
   }
   if (spent) return;
-  if (random() < Math.min(0.97, profile.guard * skill.guard) * aggression && setGuard(room, actor.id, true, nowSec)) {
+  const ready = Math.min(0.97, profile.guard * skill.guard + lesson(read, 'struck', nowSec, skill) * 0.35);
+  if (random() < ready * aggression && setGuard(room, actor.id, true, nowSec)) {
     ai.guardUntil = nowSec + 0.24 + random() * 0.28;
+    // (and held until the blow it went up for has come, by one who can tell)
+    if (contact !== null && random() < (skill.finish ?? 0)) ai.guardUntil = Math.max(ai.guardUntil, contact + 0.12);
   }
 }
 
-// when a foe's next blow will land (host seconds), as anyone can read it off their swing: its strike's swing has
-// visibly begun (the chain under way that long), so its contact is known; null if none is on its way (whether they
-// mean to swing again is theirs: never read)
-export function nextContactAt(foe, nowSec = Infinity) {
-  if (!foe.attackActive || !Number.isFinite(foe.attackStartedAt)) return null;
-  const strike = foe.attackNextStrike ?? 0;
-  if (strike >= SWORD_STRIKE_TIMES.length) return null;
-  if (nowSec < foe.attackStartedAt + SWORD_CHAIN.starts[strike]) return null;
-  return foe.attackStartedAt + SWORD_STRIKE_TIMES[strike];
+// a swing of its own still to land (one whose strikes have all landed is over in all but name)
+function swingCommitted(actor) {
+  return Boolean(actor.attackActive) && (actor.attackNextStrike ?? 0) < (actor.attackCommitted ?? 0);
 }
+
+// mid-chain, just before its next strike would begin: is there anything left in it? A foe gone out of reach, or behind
+// a guard that is not about to give, and one who judges it well lets the button go there
+function considerChain(room, actor, target, distance, ai, nowSec, random, skill) {
+  if (!actor.attackActive || !actor.attackHeld || !(skill.finish > 0)) return;
+  const next = SWORD_CHAIN.starts[actor.attackCommitted ?? 0];
+  if (!Number.isFinite(next)) return;
+  const begins = actor.attackStartedAt + next;
+  if (nowSec < begins - 0.12 || nowSec >= begins || ai.judgedChain === begins) return;
+  ai.judgedChain = begins;
+  if (random() >= skill.finish) return;
+  const read = readOf(ai, target.id);
+  const gone = distanceIn(actor, target, distance, SWORD_STRIKE_TIMES[0], skill.measure) > FOE_REACH + 0.2;
+  const walled = target.guarding && read.guardSeenAt !== null && nowSec - read.guardSeenAt > skill.reaction[0]
+    && read.stoppedRun < SIEGE.breaking && !opening(target, nowSec);
+  if (!gone && !walled) return;
+  endAttack(room, actor.id, nowSec);
+  ai.attackReleaseAt = -Infinity;
+  ai.breathUntil = nowSec + (gone ? 0 : 0.25 + (skill.breath?.[0] ?? 0));
+}
+
+export { nextContactAt };
 
 // a foe's spell in flight that will pass close by, soon: a dash aside, across its path (when the dash is ready)
 function dodgeSpell(room, actor, foe, ai, nowSec, random, skill) {
@@ -319,7 +358,15 @@ function dropBehind(actor, foe, world) {
 
 function chooseCombatIntent(room, actor, target, distance, ai, nowSec, random, aggression, profile, skill = botSkill(actor), peaceful = false, world = room.world) {
   // (a guard up for a blow that has been turned is let go at once to answer the opening it made: a parry followed up)
-  const followUp = actor.guarding && skill.punish > 0 && !peaceful && opening(target, nowSec) && distance <= PUNISH_RANGE;
+  const read = readOf(ai, target.id);
+  // (its guard has just stopped a blow: decided once for each, whether it answers)
+  const justStopped = nowSec - read.answeredAt < COUNTER_SEC;
+  if (justStopped && ai.counterFor !== read.answeredAt) {
+    ai.counterFor = read.answeredAt;
+    ai.counters = random() < (skill.counter ?? 0);
+  }
+  const countering = justStopped && ai.counters && !peaceful && distance <= PUNISH_RANGE && profile.sword;
+  const followUp = actor.guarding && !peaceful && ((skill.punish > 0 && opening(target, nowSec) && distance <= PUNISH_RANGE) || countering);
   if ((actor.guarding && !followUp) || actor.attackActive || actor.attackHeld || actor.pendingSpell) return;
   // going round something to reach its foe: nothing to throw at, nothing to dash at, until it is round
   if (ai.goingRound && !profile.flee) return;
@@ -357,8 +404,10 @@ function chooseCombatIntent(room, actor, target, distance, ai, nowSec, random, a
     if (callWard(room, actor, ai, profile, target, nowSec)) return;
   }
 
+  // one with no sword answers an opening with a spell, if it has one ready: that is what its guard was for
+  const castNow = !profile.sword && profile.spells && open && nowSec >= (actor.spellReadyAt ?? 0) && random() < Math.max(0.3, skill.punish ?? 0);
   // a kind that keeps its distance slips aside and away when a foe gets inside it
-  if (profile.keepRange && distance < profile.keepRange[0] - 1.5 && random() < profile.dash * aggression) {
+  if (!castNow && profile.keepRange && distance < profile.keepRange[0] - 1.5 && random() < profile.dash * aggression) {
     dashAside(room, actor, target, ai, nowSec);
     return;
   }
@@ -378,22 +427,43 @@ function chooseCombatIntent(room, actor, target, distance, ai, nowSec, random, a
   const projectile = profile.spells && ['fireball', 'frostfire'].includes(actor.spell);
   const answerGuard = skill.patience > 0 && target.guarding && !open && projectile && nowSec >= (actor.spellReadyAt ?? 0) && random() < skill.patience;
   // (a squire now and then swings from just out of reach)
-  const reach = (open && skill.punish > 0 ? PUNISH_RANGE : MELEE_RANGE) + (skill.mistakes > 0 && random() < skill.mistakes ? 0.7 : 0);
+  const reach = (open && skill.punish > 0 || countering ? PUNISH_RANGE : MELEE_RANGE) + (skill.mistakes > 0 && random() < skill.mistakes ? 0.7 : 0);
+  // where they will be when the blow would land: not begun at a foe already on their way out, begun in good time at
+  // one on their way in (having swung at nothing lately makes it judge the better)
+  const measure = Math.min(1, (skill.measure ?? 0) + lesson(read, 'whiffed', nowSec, skill, 2) * 0.4);
+  const then = distanceIn(actor, target, distance, SWORD_STRIKE_TIMES[0], measure);
+  const inReach = then <= FOE_REACH && (distance <= reach || (measure >= 0.5 && distance <= MEET_RANGE && then <= MELEE_RANGE * 0.9));
   // (and one who will not trade does not begin a swing into a blow already on its way that lands first)
   const incoming = skill.yields && distance <= FOE_REACH ? nextContactAt(target, nowSec) : null;
-  const losing = incoming !== null && incoming < nowSec + SWORD_STRIKE_TIMES[0] && !open;
-  if (!retreating && !answerGuard && !losing && profile.sword && distance <= reach) {
+  const wary = Number(skill.yields) + lesson(read, 'traded', nowSec, skill, 2);
+  const losing = incoming !== null && incoming < nowSec + SWORD_STRIKE_TIMES[0] && !open && (wary >= 1 || random() < wary);
+  const resting = nowSec < (ai.breathUntil ?? -Infinity) && !open && !countering;
+  const waiting = !open && !countering && waitsOut(target, ai, read, nowSec, random, skill);
+  if (!retreating && !answerGuard && !losing && !resting && !waiting && profile.sword && inReach) {
     if (beginAttack(room, actor.id, nowSec)) {
       // (held a whole chain, or as long as it likes before deciding again; a foe left open, pressed to the end)
       const [least, spread] = open ? [1.9, 0.3] : skill.chain;
       ai.attackReleaseAt = nowSec + least + random() * spread;
+      const fighting = showsFight(read, nowSec);
+      // how long an exchange it means this to be (one blow where a guard has just given it the moment, or at a guard
+      // it means to wear down; one, unhurried, at a foe who has not raised a hand), then a step off before the next
+      if (skill.bout && !reeling(target, nowSec)) {
+        const strikes = countering || target.guarding || (!fighting && random() < (skill.courtesy ?? 0)) ? 1 : open ? 3 : boutOf(skill, random);
+        ai.attackReleaseAt = Math.min(ai.attackReleaseAt, nowSec + boutHold(strikes));
+        const [rest, more] = skill.breath ?? [0, 0];
+        const held = fighting ? 0 : 1.3 * (skill.courtesy ?? 0);
+        ai.breathUntil = nowSec + boutHold(strikes) + rest + random() * more + held;
+      }
     }
     return;
   }
 
   // (a Gale, to a knight who knows its worth, is for a foe with a drop behind them; otherwise only now and then)
-  const galeWorth = actor.spell !== 'gale' || !(skill.edgeGale > 0) || dropBehind(actor, target, world) || random() >= skill.edgeGale;
-  if (!retreating && profile.spells && galeWorth && (answerGuard || random() < 0.42 * aggression)) {
+  // (one that turns through its spells judges the next in turn, never the one last in its hand)
+  const galeWorth = profile.spellCycle || actor.spell !== 'gale' || !(skill.edgeGale > 0) || dropBehind(actor, target, world) || random() >= skill.edgeGale;
+  // (a foe who has not raised a hand is not thrown at from across the yard by one with any courtesy)
+  const unfair = !showsFight(read, nowSec) && random() >= 1 - (skill.courtesy ?? 0) * 0.8;
+  if (!retreating && profile.spells && galeWorth && !unfair && (answerGuard || waiting || castNow || random() < 0.42 * aggression)) {
     // one that turns through its spells casts the next in turn that can reach (a Gale only from close by)
     const spell = profile.spellCycle ? nextCycledSpell(profile.spellCycle, ai.lastSpell, distance, (id) => castRange(spellFor(id))) : actor.spell;
     if (spell && distance <= castRange(spellFor(spell))) {
@@ -419,6 +489,21 @@ function chooseCombatIntent(room, actor, target, distance, ai, nowSec, random, a
     const direction = aimDirection(actor, target);
     tryDash(room, actor.id, { x: direction.x, z: direction.z }, nowSec);
   }
+}
+
+// a guard raised in front of it: decided once each time one goes up, whether it waits it out at the blade's edge (a
+// while), or goes at it; having had its blows stopped or turned lately makes it the likelier to wait
+function waitsOut(target, ai, read, nowSec, random, skill) {
+  if (!target.guarding || read.guardSeenAt === null || nowSec - read.guardSeenAt < skill.reaction[0]) return nowSec < (ai.siegeUntil ?? -Infinity) && target.guarding;
+  // (nearly through it: pressed home)
+  if (read.stoppedRun >= SIEGE.breaking) return false;
+  if (!read.guardPlan) {
+    const patient = (skill.siege ?? 0) + Math.max(lesson(read, 'stopped', nowSec, skill), lesson(read, 'turned', nowSec, skill, 2)) * 0.4;
+    read.guardPlan = random() < patient ? 'wait' : 'press';
+    if (read.guardPlan === 'wait') ai.siegeUntil = nowSec + SIEGE.maxSec * (0.6 + random() * 0.4);
+  }
+  if (read.guardPlan === 'wait' && nowSec >= ai.siegeUntil) read.guardPlan = 'press';
+  return read.guardPlan === 'wait';
 }
 
 // a better knight, low and with its foe well ahead, backs off to let its health come back (RETREAT); caught, it fights
@@ -672,7 +757,37 @@ function updateMovement(actor, target, distance, ai, aggression, world, nowSec, 
     right = 0;
     fleeing = true;
   }
+  const read = readOf(ai, target.id);
+  const swordplay = !way && !profile.flee && !profile.keepRange && !spacing && !fleeing;
+  if (swordplay && !opening(target, nowSec)) {
+    if (nowSec < (ai.breathUntil ?? -Infinity) && !actor.attackActive && distance < BREATH_RANGE[1] + 1) {
+      // between exchanges: off to a sword and a half, circling, its eyes on them
+      forward = distance < BREATH_RANGE[0] ? -0.75 : distance > BREATH_RANGE[1] ? 0.4 : 0;
+      right = (ai.strafeDirection || 1) * 0.55;
+    } else if (target.guarding && read.guardPlan === 'wait' && distance < SIEGE.range[1] + 1.5) {
+      // a guard waited out, at the blade's edge, going round it
+      forward = distance < SIEGE.range[0] ? -0.5 : distance > SIEGE.range[1] ? 0.5 : 0;
+      right = (ai.strafeDirection || 1) * 0.75;
+    } else if (distance > 3.6 && distance < 14) {
+      // coming in on a foe who throws: across their line as well as down it
+      const shy = Math.max(lesson(read, 'shot', nowSec, skill, 2), target.pendingSpell ? skill.measure ?? 0 : 0);
+      if (shy > 0) right = (ai.strafeDirection || 1) * Math.max(Math.abs(right), 0.35 + 0.5 * shy);
+    }
+  }
+  // a drop at its back and a foe in front: round, toward the open middle, and never a step back
+  if (!way && distance < 4.5 && mindsItsBack(actor, target, ai, world, nowSec, skill)) {
+    const middle = arenaMiddle(world);
+    const side = Math.cos(yaw) * (middle.x - actor.position.x) - Math.sin(yaw) * (middle.z - actor.position.z);
+    ai.strafeDirection = side >= 0 ? 1 : -1;
+    right = ai.strafeDirection;
+    forward = Math.max(0.15, forward);
+  }
   if ((actor.guarding || actor.attackActive) && !spacing) forward = Math.min(forward, 0.28);
+  // (a kind that keeps its distance uses the moment a foe reels to have it back: its guard down, and away)
+  if (profile.keepRange && !profile.flee && !actor.pendingSpell && reeling(target, nowSec) && distance < profile.keepRange[0]) {
+    if (actor.guarding && ai.guardUntil > nowSec + 0.02) ai.guardUntil = nowSec;
+    forward = -1;
+  }
   // spinning in a Vortex: straight at its foe, to keep them inside the blade, looking at them (its embers go there)
   const spinning = !way && !profile.flee && Boolean(vortexing(actor, nowSec));
   if (spinning) {
@@ -714,12 +829,22 @@ function updateMovement(actor, target, distance, ai, aggression, world, nowSec, 
   // close long gaps at a sprint, but keep enough stamina in reserve to block when the fight starts. Run down to that
   // reserve, it walks until it has its breath back: sprinting again the moment the bar edges over the reserve would
   // spend each tick of it and restart the wait before stamina returns, pinning the bot at the reserve
-  const reserve = skill.sprintReserve ?? BOT_SPRINT_STAMINA_RESERVE;
+  // (a foe who keeps opening ground is run down, unless they are turning on it or it is too badly hurt to want to)
+  const fleeingFoe = !profile.flee && !profile.keepRange && distance > CHASE.from && !target.attackActive
+    && distanceIn(actor, target, distance, 1) - distance > CHASE.opening && (actor.health ?? 100) > 30;
+  if (fleeingFoe && !(nowSec < (ai.chaseUntil ?? -Infinity)) && !(nowSec < (ai.chaseAgainAt ?? -Infinity))) {
+    ai.chaseAgainAt = nowSec + 0.8;
+    const want = (skill.chase ?? 0) + Math.max(lesson(read, 'whiffed', nowSec, skill), lesson(read, 'shot', nowSec, skill, 2)) * 0.4;
+    if (Math.abs(Math.sin(nowSec * 78.233 + actor.position.x * 12.9898) * 43758.5453) % 1 < want) ai.chaseUntil = nowSec + 1.1;
+  }
+  const chasing = fleeingFoe && nowSec < (ai.chaseUntil ?? -Infinity);
+  if (chasing) { forward = 1; right *= 0.5; }
+  const reserve = chasing ? Math.min(CHASE.reserve, skill.sprintReserve ?? CHASE.reserve) : skill.sprintReserve ?? BOT_SPRINT_STAMINA_RESERVE;
   const stamina = actor.guardStamina ?? 0;
   if (stamina <= reserve) ai.winded = true;
   else if (stamina >= reserve + BOT_SPRINT_RECOVERY) ai.winded = false;
   const sprint = forward > 0.4
-    && (distance > BOT_SPRINT_DISTANCE || fleeing)
+    && (distance > BOT_SPRINT_DISTANCE || fleeing || chasing)
     && stamina > reserve && !ai.winded
     && nowSec >= ai.escapeUntil
     && nowSec >= ai.avoidUntil;
@@ -745,6 +870,16 @@ function updateMovement(actor, target, distance, ai, aggression, world, nowSec, 
     pitch,
     ...held,
   };
+}
+
+// whether a blow from this foe would carry it over something, and it has noticed (looked for a few times a second)
+function mindsItsBack(actor, foe, ai, world, nowSec, skill) {
+  if (!(skill.footing > 0) || !Number.isFinite(world?.abyssY)) return false;
+  if (nowSec >= (ai.backLookAt ?? -Infinity)) {
+    ai.backLookAt = nowSec + 0.35 + (1 - skill.footing) * 0.9;
+    ai.dropAtBack = dropBehind(foe, actor, world);
+  }
+  return Boolean(ai.dropAtBack);
 }
 
 // a fall ahead of a body moving with this input: a stride or two that way, no ground (or ground far below) anywhere
@@ -1065,7 +1200,7 @@ export function stepBotControllers(
     // Machine AI owns mounted pilots and their ordinary foot navigation
     // back to an intact, unoccupied machine. Regular foot combat resumes
     // when their assigned machine is destroyed or unavailable.
-    if ((actor.operatingBallistaId || actor.operatingRamId || actor.operatingFightFlightId) ||
+    if ((actor.operatingBallistaId || actor.operatingRamId || actor.operatingFightFlightId || actor.operatingMedescisionId) ||
         (actor.practiceSiegeOperator && actor.siegeAi?.phase === 'remount') ||
         actor.practiceSiegeOperator?.machine === 'valkyrie') continue;
     const skill = botSkill(actor);
@@ -1220,6 +1355,7 @@ export function stepBotControllers(
     const pressed = profile.flee && distance < (profile.keepRange?.[0] ?? 0);
     const way = pressed ? null : wayToward(world, actor, target, ai, nowSec);
     ai.goingRound = Boolean(way);
+    observe(actor, target, distance, ai, nowSec);
     considerRetreat(actor, target, distance, ai, nowSec, skill);
     updateMovement(actor, target, distance, ai, aggressionScale, world, nowSec, profile, way, skill);
     if (teamGoal.holdRing && room.objectiveState) {
@@ -1235,11 +1371,13 @@ export function stepBotControllers(
         }
       }
     }
+    considerChain(room, actor, target, distance, ai, nowSec, random, skill);
     considerDefense(room, actor, target, distance, ai, nowSec, random, aggressionScale, profile, skill);
     aimGatheredProjectile(actor, target, skill);
 
     // an opening is answered at once by a knight who punishes it; otherwise it thinks at its own pace
-    const punishNow = skill.punish > 0 && profile.sword && distance <= PUNISH_RANGE && opening(target, nowSec) && !peaceful;
+    const punishNow = profile.sword && distance <= PUNISH_RANGE && !peaceful && ((skill.punish > 0 && opening(target, nowSec))
+      || (skill.counter > 0 && nowSec - readOf(ai, target.id).answeredAt < COUNTER_SEC && ai.counterFor !== readOf(ai, target.id).answeredAt));
     if (nowSec < ai.nextThinkAt && !punishNow) continue;
     ai.nextThinkAt = nowSec + (skill.think ?? THINK_INTERVAL_SEC);
     chooseCombatIntent(room, actor, target, distance, ai, nowSec, random, aggressionScale, profile, skill, peaceful, world);

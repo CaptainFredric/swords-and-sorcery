@@ -12,7 +12,7 @@ const PRESS = {
   gauntlet: (input) => input.gauntlet(),
   interact: (input) => input.interact(),
   deploy: (input) => input.deploy(),
-  siegeSkill: (input) => input.siegeSkill(),
+  siegeSkill: (input) => input.skillKeyDown('key'),
   siegeSweep: (input) => input.siegeSweep(),
   siegeWeapon: (input) => input.siegeWeapon(),
   ballistaFocus: (input) => input.siegeWeapon(),
@@ -22,11 +22,19 @@ const PRESS = {
 const RELEASE = {
   attack: (input) => input.setAttack(false),
   guard: (input) => input.setGuard(false),
-  siegeSkill: (input) => input.siegeSkillRelease?.(),
+  siegeSkill: (input) => input.skillKeyUp(),
   scoreboard: (input) => { input.scoreboardHeld = false; },
   technique: (input) => input.technique(false,'binding'),
 };
 const HELD = new Set(['forward', 'back', 'left', 'right', 'jump', 'sprint']);
+// how long DRAG-OON's Skill key is held, unswapped, before its held Skill starts (a swap inside it uses nothing)
+export const SKILL_HOLD_MS = 250;
+// a Skill key must be held this long before left or right swaps the Skill (a driver's A/D taps while pressing it are
+// steering: a quick press always uses the Skill). DRAG-OON's held Skill keeps its own window (SKILL_HOLD_MS)
+export const SKILL_SWAP_AFTER_MS = 300;
+/** Fight-and-Flight's Ultimate on the keyboard: Attack's keyboard keys (F by default; never a mouse button). */
+export const flightUltimateKeys = (bindings) => (bindings?.attack ?? []).filter((code) => !/^Mouse/.test(code));
+const flightUltimateKey = (bindings, code) => flightUltimateKeys(bindings).includes(code);
 const MOVE_ACTIONS = new Set(['forward', 'back', 'left', 'right']);
 const GATED_ACTIONS = new Set([...MOVE_ACTIONS, 'sprint', 'attack', 'guard', 'jump', 'crouch', 'spell', 'dash', 'gauntlet', 'ultimate', 'technique']);
 // the menus handle these themselves (they work outside the arena too)
@@ -63,6 +71,11 @@ export class InputController {
     this.pointerLocked = false;
     this.mouseLookBlocked = false;
     this.mountedBallista = false;
+    this.mountedMedescision = false;
+    this.medescisionSkill = null; this.medescisionSpearerOut = false; // (its Skill, and whether Spearer is out, as of the press)
+    this.clock = () => performance.now(); // (ms; a test may set its own)
+    this.skillHold = null; // the Skill key held: { swapped, sent, timer } (a tap uses the Skill; left/right swap it)
+    this.skillSwapKeys = new Set(); // the left/right keys that swapped a Skill: they steer nothing until let go
     this._mountedFlight = false;
     this.flightFireSources = new Set();
     this.flightDashSources = new Set();
@@ -113,6 +126,10 @@ export class InputController {
         this.setAttack(false, 'mouse');
       }
       this._mountedFlight = next;
+      // (Q is Guard on the flier: a held Q must not outlive the seat it meant Guard in; likewise F, Ultimate there and
+      // Attack elsewhere: a sword swing held on F as the seat is taken is let go, not carried into the saddle)
+      if (this.guardSources?.has('desktop')) this.setGuard(this.held('guard'), 'desktop');
+      if (this.attackSources?.has('desktop')) this.setAttack(this.held('attack'), 'desktop');
     }
   }
 
@@ -131,21 +148,32 @@ export class InputController {
 
   #actionFor(code) {
     // Context-sensitive shared defaults:
-    // - E: Sharp Turn when mounted on ballista; otherwise Dash / ram hydraulic pitch.
+    // - E: Sharp Turn when mounted on ballista; Skill on Medescision; otherwise Dash / ram hydraulic pitch.
     // - X: Deploy/Retract when mounted on ballista; otherwise Technique / Flick / Flight Bolt.
     // - B: Upper/main focus on ballista; accessible Skill shortcut on Fight-and-Flight.
     if(this.mountedBallista&&this.bindings.siegeSweep?.includes(code))return 'siegeSweep';
     if(this.mountedBallista&&this.bindings.deploy?.includes(code))return 'deploy';
     if(this.mountedBallista&&this.bindings.ballistaFocus?.includes(code))return 'ballistaFocus';
     if(this.mountedFlight&&this.bindings.ballistaFocus?.includes(code))return 'siegeSkill';
+    // - Q: Guard on Fight-and-Flight (the spell's key has nothing to throw from the saddle).
+    if(this.mountedFlight&&this.bindings.spell?.includes(code))return 'guard';
+    // - F: Ultimate on Fight-and-Flight (Attack's keyboard key; the saddle's sword stays on the right mouse button and
+    //   the repeater on the left), so the Valkyrie Dive is held as E + F. R still works there too.
+    if(this.mountedFlight&&flightUltimateKey(this.bindings,code))return 'ultimate';
     if((!this.mountedBallista)&&this.bindings.siegeWeapon?.includes(code))return 'siegeWeapon';
+    // - E: the Skill on Medescision (its Leap is Jump; U still works)
+    if(this.mountedMedescision&&this.bindings.dash?.includes(code))return 'siegeSkill';
     if(this.bindings.dash?.includes(code))return 'dash';
     return this.actionOf.get(code);
   }
 
   /** Whether any key bound to an action is held. */
   held(action) {
-    for (const code of this.bindings[action] ?? []) if (this.keys.has(code)) return true;
+    const flightQ = this.mountedFlight ? (this.bindings.spell ?? []) : [];
+    const flightF = this.mountedFlight ? flightUltimateKeys(this.bindings) : [];
+    const codes = action === 'guard' ? [...(this.bindings.guard ?? []), ...flightQ]
+      : action === 'ultimate' ? [...(this.bindings.ultimate ?? []), ...flightF] : this.bindings[action] ?? [];
+    for (const code of codes) if (this.keys.has(code) && !(action === 'spell' && flightQ.includes(code)) && !(action === 'attack' && flightF.includes(code))) return true;
     return false;
   }
 
@@ -158,6 +186,7 @@ export class InputController {
       else this.socket?.send?.({ type: 'dragOonLeap', down: true });
       return;
     }
+    if ((action === 'left' || action === 'right') && this.skillHold && (code === 'ArrowLeft' || code === 'ArrowRight' || (!this.skillHold.pressed && (this.mountedDragOon || this.clock() - this.skillHold.at >= SKILL_SWAP_AFTER_MS))) && this.swapSkill(action === 'left' ? -1 : 1)) { this.skillSwapKeys.add(code); return; }
     if (HELD.has(action)) return;
     if(this.mountedFlight&&action==='interact'){this.flightEject(true);return;}
     if(this.mountedFlight&&action==='siegeWeapon'){this.flightFire(true,'key');return;}
@@ -328,6 +357,7 @@ export class InputController {
 
     this.#listen(document, 'keyup', (event) => {
       this.blockedKeys.delete(event.code);
+      this.skillSwapKeys.delete(event.code);
       if (this.preparedConsumedKeys.delete(event.code)) { event.preventDefault(); return; }
       if (!this.keys.delete(event.code)) return;
       this.#release(event.code);
@@ -534,6 +564,9 @@ export class InputController {
     this.guardSources.clear();
     if(this.techniqueSources.size){this.techniqueSources.clear();this.socket?.technique?.(false);}
     this.preparedConsumedKeys.clear();
+    // (a Skill key held as focus goes is let go unused: a tap is a deliberate release)
+    if (this.skillHold) this.skillKeyUp(true);
+    this.skillSwapKeys.clear();
     if (this.allowAction) {
       for (const code of this.keys) if (GATED_ACTIONS.has(this.actionOf.get(code))) this.blockedKeys.add(code);
     } else this.blockedKeys.clear();
@@ -673,6 +706,7 @@ export class InputController {
     // not a personal instant Dash.
     if(this.mountedRam)return;
     if (!this.enabled || this.allowAction?.('dash') === false) return;
+    if(this.mountedMedescision)return; // (its Dash key is its Skill)
     const dir = this.dashDirection();
     this.socket.dash(dir);
     this.onDashLocal(dir);
@@ -698,6 +732,48 @@ export class InputController {
     if(!this.enabled||!this.mountedBallista||this.allowAction?.('attack')===false)return;
     this.socket?.send?.({type:'bibyeSharpTurn'});
   }
+  /** Seated at any siege machine's controls (its Skill key is the machine's). */
+  get siegeSeated() { return Boolean(this.mountedBallista || this.mountedRam || this.mountedFlight || this.mountedDragOon || this.mountedMedescision); }
+  // The Skill key (or button): a tap uses the machine's Skill; held, left or right steps to its next Skill instead
+  // (and nothing is used). An instant Skill goes on the release; DRAG-OON's are held, so theirs starts after a short
+  // hold with no swap (or on a quick release, as a tap).
+  skillKeyDown() {
+    if (!this.enabled) return;
+    if (!this.siegeSeated) { this.siegeSkill(); return; }
+    if (this.skillHold?.timer) this.clearTimer(this.skillHold.timer);
+    const hold = { swapped: false, sent: false, timer: null, at: this.clock() };
+    // (Spearer of Bad News answers the button itself, pressed and let go: the server tells a hold from a tap)
+    if (this.spearerSkill) { hold.pressed = this.#skillPress(true); this.skillHold = hold; return; }
+    if (this.mountedDragOon) hold.timer = this.setTimer(() => { hold.timer = null; if (this.skillHold === hold && !hold.swapped) { hold.sent = true; this.siegeSkill(); } }, SKILL_HOLD_MS);
+    this.skillHold = hold;
+  }
+  skillKeyUp(cancelled = false) {
+    const hold = this.skillHold; this.skillHold = null;
+    if (!hold) { this.siegeSkillRelease(); return; }
+    if (hold.timer) this.clearTimer(hold.timer);
+    if (hold.pressed) { this.#skillPress(false, cancelled || hold.swapped); return; }
+    if (hold.swapped || cancelled) { if (hold.sent) this.siegeSkillRelease(); return; }
+    if (!hold.sent) this.siegeSkill();
+    if (this.mountedDragOon && !hold.sent) this.setTimer(() => this.siegeSkillRelease(), 90);
+    else if (hold.sent) this.siegeSkillRelease();
+  }
+  /** Operating a Medescision that has Spearer of Bad News (GameRuntime says which Skill it has). */
+  get spearerSkill() { return Boolean(this.mountedMedescision && this.medescisionSkill === 'spearerOfBadNews'); }
+  #skillPress(down, cancelled = false) {
+    if (down && (!this.enabled || this.allowAction?.('siegeSkill') === false)) return false;
+    this.socket?.send?.({ type: 'siegeSkill', down, ...(cancelled ? { cancelled: true } : {}) });
+    return true;
+  }
+  /** Step the operated machine's Skill (−1 previous, +1 next). False when not at a machine's controls, or when the
+   *  Skill button is held to thrust (Spearer of Bad News: a swap is made at the start of the press, not during it). */
+  swapSkill(dir) {
+    if (!this.enabled || !this.siegeSeated) return false;
+    if (this.skillHold?.pressed && (this.medescisionSpearerOut || this.clock() - this.skillHold.at >= SKILL_SWAP_AFTER_MS)) return false;
+    if (this.skillHold) this.skillHold.swapped = true;
+    this.socket?.send?.({ type: 'siegeSkillSwap', dir: dir < 0 ? -1 : 1 });
+    this.onAction?.('siegeSkillSwap', dir < 0 ? -1 : 1);
+    return true;
+  }
   siegeSkill() {
     if(this.enabled&&this.allowAction?.('siegeSkill')!==false)
       this.socket?.send?.({type:'siegeSkill',
@@ -709,8 +785,8 @@ export class InputController {
       this.socket?.send?.({type:'siegeSkill',down:false});
   }
 
-  // One discrete mounted Hop packet. Touch Jump and Bolt-to-Jump swipe use
-  // the same authoritative command; neither starts the held Rise motor.
+  // One discrete mounted Hop packet. A quick tap of touch Jump sends
+  // it on release; it never starts the held Rise motor.
   flightHop(){
     if(this.enabled&&this.mountedFlight&&this.allowAction?.('jump')!==false)
       this.socket?.send?.({type:'flightHop'});
@@ -771,7 +847,7 @@ export class InputController {
     if (!moveAllowed) {
       for (const code of this.keys) if (MOVE_ACTIONS.has(this.actionOf.get(code))) this.blockedKeys.add(code);
     }
-    const moving = action => (this.bindings[action] ?? []).some(code => this.keys.has(code) && !this.blockedKeys.has(code));
+    const moving = action => (this.bindings[action] ?? []).some(code => this.keys.has(code) && !this.blockedKeys.has(code) && !this.skillSwapKeys.has(code));
     // E/C tilt the front; hold Space with E/C to lift the upper saddle.
     // Mounted Space is NOT a jump; it is only the hydraulic modifier.
     // Right mouse remains free for Finger Flick and never consumes Guard.

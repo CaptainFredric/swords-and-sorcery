@@ -4,6 +4,7 @@ import { edgeMachineProgressAllowed } from '../src/edgeBoundary.mjs';
 // Fight-and-Flight: server-authoritative Gate A locomotion. One actual machine per lifecycle.
 // Coordinates are in world metres, Y up; the rider's feet share the machine origin.
 // Flight charge (power supply) and spinning rotor energy remain separate.
+import {flushQueuedSiegeLoadout} from '../src/siegeLoadout.mjs';
 import {resolvePlayerWorld,segmentAabbHit} from '../src/collision.mjs';
 import {flightMountReach} from '../src/siegeMountReach.mjs';
 import {getBiByeSolids} from './biByeLlista.mjs';
@@ -115,6 +116,7 @@ export function mountFightFlight(room,m,player,now=0){
   if(fightFlightMountProblem(room,m,player,now))return false;
   // The exit corridor is evaluated on dismount, not before boarding.
   m.operatorId=player.id;if(!m.team&&player.team)m.team=player.team;
+  flushQueuedSiegeLoadout(player);
   // The Armory loadout belongs to the new pilot; physical cooldown remains.
   m.skill={...m.skill,id:equippedFightFlightSkill(player).id};
   m.jumpWasHeld=false;m.hopStartedAt=null;m.hopRequested=false;m.airHopRequested=false;

@@ -17,7 +17,7 @@ test('Siege Armory has its own real tab and leaves the other three Armory tabs i
  assert.match(html,/SIEGE IN PRODUCTION!/);
  assert.match(html,/fourth wall still stands/);
  const v=siegeArmoryView({biBye:'coldHowTouching'});
- assert.deepEqual(v.map(m=>m.name),['BI-BYE-LLISTA','SO-FIST-ICATION','FIGHT-AND-FLIGHT']);
+ assert.deepEqual(v.map(m=>m.name),['BI-BYE-LLISTA','SO-FIST-ICATION','FIGHT-AND-FLIGHT','MEDESCISION']);
  assert.deepEqual(v[0].skills.map(s=>s.equipped),[false,true,false]);
  assert.equal(v[0].skills[0].icon,'boltToTheOccasion');
  assert.equal(v[0].skills[1].icon,undefined,'alternative frost Skill retains its presentation');

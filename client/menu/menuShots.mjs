@@ -96,6 +96,23 @@ export function aimAt(shot, subject, { share = 0.5, aspect = 16 / 9 } = {}) {
   return { camera: [...shot.camera], target: [cx + turned[0], shot.target[1], cz + turned[1]], fov: shot.fov };
 }
 
+/**
+ * The shot with him standing in a gap: `share` of the way across and no wider than `room` of the screen's width (both
+ * banners up, he stands between them). Too narrow a gap and the camera steps back along its own line until he fits.
+ */
+const KNIGHT_WIDTH = 1.3; // metres, his sword at his side
+export function standIn(shot, subject, { share = 0.5, room = 1, aspect = 16 / 9 } = {}) {
+  const spread = 2 * Math.tan((shot.fov * Math.PI) / 360) * aspect;
+  const away = [shot.camera[0] - subject[0], shot.camera[2] - subject[2]];
+  const distance = Math.hypot(away[0], away[1]);
+  const wanted = Math.min(distance * 1.8, KNIGHT_WIDTH / (spread * room));
+  if (!(distance > 0) || wanted <= distance) return aimAt(shot, subject, { share, aspect });
+  const back = (wanted - distance) / distance;
+  const move = [away[0] * back, away[1] * back];
+  return aimAt({ ...shot, camera: [shot.camera[0] + move[0], shot.camera[1], shot.camera[2] + move[1]],
+    target: [shot.target[0] + move[0], shot.target[1], shot.target[2] + move[1]] }, subject, { share, aspect });
+}
+
 export function menuMoveSeconds(from, to) {
   return Math.hypot(...from.camera.map((v,i)=>v-to.camera[i])) > 4 ? 1.05 : .85;
 }

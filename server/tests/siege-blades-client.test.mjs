@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { siegeBladesHudView, matchInfoText } from '../../client/ui/HUD.mjs';
+import { siegeBladesHudView, siegeBladesOutText, matchInfoText } from '../../client/ui/HUD.mjs';
 import { SIEGE_MACHINE_CARDS, siegePickerSeconds, siegePickerMarkup } from '../../client/ui/SiegeMachinePicker.mjs';
 import { MenuController } from '../../client/menu/MenuController.mjs';
 import { privateRoomPreview, PRIVATE_MODE_DEFAULTS } from '../../client/menu/privateRoomRules.mjs';
@@ -133,7 +133,9 @@ test('MenuController manages Siege Blades options and dispatches startSolo', () 
 
   const mc = new MenuController(mockSocket, mockStorage);
 
-  // Format defaults to ENDLESS for casual / play with bots
+  // Format defaults to a MATCH of three, as seeking a siege online and raising a room do; a choice is kept
+  assert.equal(mc.siegeFormat(), 'MATCH');
+  mc.chooseSiegeFormat('ENDLESS');
   assert.equal(mc.siegeFormat(), 'ENDLESS');
   mc.chooseSiegeFormat('MATCH');
   assert.equal(mc.siegeFormat(), 'MATCH');
@@ -243,13 +245,13 @@ test('Launching Siege Blades through LocalHost preserves custom settings on Room
 });
 
 
-test('Machine draft has three distinct recognizable selectable portraits, descriptions and authoritative countdown', () => {
+test('Machine draft has four distinct recognizable selectable portraits, descriptions and authoritative countdown', () => {
   assert.deepEqual(SIEGE_MACHINE_CARDS.map(c=>c.id),[
-    'so-fist-ication','bi-bye-llista','fight-and-flight']);
+    'so-fist-ication','bi-bye-llista','fight-and-flight','medescision']);
   const html=siegePickerMarkup();
-  assert.equal((html.match(/data-siege-pick=/g)||[]).length,3);
-  assert.equal((html.match(/role="radio"/g)||[]).length,3,'a radio group of three');
-  assert.equal((html.match(/<img src=/g)||[]).length,3);
+  assert.equal((html.match(/data-siege-pick=/g)||[]).length,4);
+  assert.equal((html.match(/role="radio"/g)||[]).length,4,'a radio group of four');
+  assert.equal((html.match(/<img src=/g)||[]).length,4);
   assert.match(html,/data-sb-draft-seconds>6/);
   for(const machine of SIEGE_MACHINE_CARDS)assert.ok(html.includes('/siege-portraits/'+machine.id+'.svg'));
   for(const machine of SIEGE_MACHINE_CARDS){
@@ -274,4 +276,12 @@ test('Siege HUD announces a machine selection phase instead of promising another
   const view=siegeBladesHudView({id:'local',team:'ATTACKERS'},snapshot,12);
   assert.equal(view.selectionEndsAt,18);
   assert.equal(matchInfoText(snapshot,12),'CHOOSE YOUR SIEGE MACHINE · ROUND 4 · AZURE 2 · CRIMSON 1');
+});
+
+test('a knight out of the round is told so, and who he is watching, never a respawn countdown', () => {
+  const snapshot = (over) => ({ mode: 'SIEGE_BLADES', siegeBlades: { format: 'MATCH', roundNumber: 1, matchRounds: 3, ...over } });
+  assert.equal(siegeBladesOutText(snapshot()), 'OUT UNTIL NEXT ROUND');
+  assert.equal(siegeBladesOutText(snapshot(), 'Rowan'), 'OUT UNTIL NEXT ROUND · WATCHING ROWAN');
+  assert.equal(siegeBladesOutText(snapshot({ roundNumber: 3 }), 'Rowan'), 'OUT FOR THE FINAL ROUND · WATCHING ROWAN');
+  assert.equal(siegeBladesOutText(snapshot({ format: 'ENDLESS', roundNumber: 9 })), 'OUT UNTIL NEXT ROUND');
 });

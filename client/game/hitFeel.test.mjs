@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { blowDirection, hitKick, hitstopSeconds, impactPoint } from './hitFeel.mjs';
+import { blowDirection, flinchScale, hitKick, hitstopSeconds, impactPoint, REBOUND, reboundStop } from './hitFeel.mjs';
 import {
   blockRecipe, castRecipe, dashRecipe, guardBreakRecipe, killRecipe, parryRecipe, spatialize, swingRecipe, swordHitRecipe, unsheatheRecipe,
 } from './sound/soundRecipes.mjs';
@@ -145,4 +145,28 @@ test('the attacker body holds its landed blow an instant, then is back with the 
   // never ahead of the chain, and caught up long before the next strike's contact (0.7 s on)
   for (let t = 10; t < end; t += 0.01) assert.ok(hitstopShownAt(t, stop) <= t + 1e-9);
   assert.ok(end - 10 < 0.3);
+});
+
+test('a blade caught on a guard stops, goes back the way it came, then rejoins the chain before the next cut', () => {
+  for (const strike of [0, 1, 2]) {
+    const stop = reboundStop(10, { strike });
+    assert.equal(hitstopShownAt(10 + stop.hold * 0.5, stop), 10, 'held on the guard');
+    const back = hitstopShownAt(10 + stop.hold + REBOUND.give, stop);
+    assert.ok(Math.abs(back - (10 - REBOUND.back)) < 1e-9, 'thrown back along its own arc');
+    const end = stop.hold + REBOUND.give + REBOUND.catchUp;
+    assert.ok(end < 0.45, 'home with the chain well before the next contact, 0.7 s on');
+    let last = 10;
+    for (let t = 0; t <= end + 0.05; t += 1 / 240) {
+      const shown = hitstopShownAt(10 + t, stop);
+      assert.ok(shown <= 10 + t + 1e-9, 'never ahead of the chain');
+      assert.ok(Math.abs(shown - last) < 0.02, 'and never a jump');
+      last = shown;
+    }
+    assert.equal(hitstopShownAt(10 + end + 0.01, stop), 10 + end + 0.01);
+  }
+});
+
+test('a scrape throws a knight plainly less than a clean cut', () => {
+  assert.ok(flinchScale(0.1) < 0.6 && flinchScale(1) >= 1.15);
+  assert.ok(flinchScale(0.6) > 0.85 && flinchScale(0.6) < 1);
 });

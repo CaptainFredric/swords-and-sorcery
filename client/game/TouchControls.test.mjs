@@ -1707,6 +1707,18 @@ test('button relocation reprojects Dagaz and aborts stale incomplete traces safe
  e.controls.dispose();
 });
 
+test('Jump lights under the finger while the rune is visible, and goes out on lift or cancel',()=>{
+ const e=valkyrieFlightFixture(),[x,y]=e.controls.valkyrieGeometry.points[0];
+ const lit=()=>e.controls.buttons.jump.classList.contains('pressed');
+ for(const end of ['pointerup','pointercancel']){
+  e.send('pointerdown',x,y,{action:'jump',pointerId:611});
+  assert.equal(lit(),true,'the press shows on the button');
+  e.send(end,x,y,{target:e.controls.layer,pointerId:611});
+  assert.equal(lit(),false,end+' puts it out');
+ }
+ e.controls.dispose();
+});
+
 test('a brief actual Jump tap remains a Jump even while the eligible rune is visible',()=>{
  const e=valkyrieFlightFixture(),sent=[];
  e.input.socket.send=m=>sent.push(m);
@@ -2250,7 +2262,7 @@ test('Mounting & leaving DRAG-OON across all roles cleanly restores Dash, Sprint
   assert.equal(controls.buttons.guard.querySelector('span').textContent, 'GUARD');
   assert.equal(controls.buttons.jump.querySelector('span').textContent, 'JUMP');
   assert.equal(controls.buttons.crouch.querySelector('span').textContent, 'CROUCH');
-  assert.equal(controls.buttons.technique.querySelector('span').textContent, 'WHIRL');
+  assert.equal(controls.buttons.technique.querySelector('span').textContent, 'CUT');
   assert.equal(controls.buttons.spell.dataset.spell, 'fireball');
 
   const preDash = calls.length;
@@ -2317,4 +2329,43 @@ test('Mounting & leaving DRAG-OON across all roles cleanly restores Dash, Sprint
   // Verify Dash custom user layout rule wasn't erased across transitions
   assert.equal(controls.layouts.onFoot?.dash?.x, 0.14);
   controls.dispose();
+});
+
+test('Medescision on touch: Skill labels, LEAVE & VIEW in Siege Blades + Practice, MOUNT on foot, and full stick without handbrake', () => {
+  const p = { alive: true, spell: 'fireball', position: { x: 0, y: 0, z: 0 }, operatingMedescisionId: 'med1' };
+  const { input, controls, send } = setup(p);
+  input.touch = controls;
+  const med = { id: 'med1', x: 0, y: 0, z: 0, health: 600, maxHealth: 600, mode: 'MOBILE', skillId: 'dontTakeItOut', grounded: true, handbrake: false,
+    harpoon: { state: 'ready' }, spearer: {}, supply: 220, charge: 100, leapIn: 0, leapTotal: 1.8 };
+  controls.update(p, 10, { snapshot: { mode: 'SIEGE_BLADES', medescisions: [med] } });
+  const label = (action) => controls.buttons[action].querySelector('span').textContent;
+  assert.equal(label('siegeSkill'), 'NO HOOK', 'Don\'t Take It Out! waits on a hook');
+  assert.ok(controls.buttons.siegeSkill.classList.contains('med-blocked'), 'and looks it');
+  assert.equal(label('attack'), 'HARPOON');
+  assert.equal(label('sprint'), 'BRAKE');
+  assert.equal(controls.buttons.interact.hidden, false, 'Siege Blades allows dismounting Medescision');
+  assert.equal(controls.buttons.siegeView.hidden, false, 'Medescision exposes Gunner/3P VIEW toggle on touch');
+  controls.update(p, 10, { snapshot: { mode: 'SIEGE_BLADES', medescisions: [{ ...med, harpoon: { state: 'embedded', winding: false } }] } });
+  assert.equal(label('siegeSkill'), 'PRONGS', 'hooked: ready to open its prongs');
+  controls.update(p, 10, { snapshot: { mode: 'PRACTICE', medescisions: [med] } });
+  assert.equal(controls.buttons.interact.hidden, false, 'Practice lets the operator step down');
+  // Standing on foot beside an empty Medescision shows MOUNT targeting medescision
+  const onFoot = { alive: true, spell: 'fireball', position: { x: 0, y: 0, z: -2.5 } };
+  controls.update(onFoot, 10, { snapshot: { mode: 'PRACTICE', medescision: { ...med, operatorId: null } } });
+  assert.equal(controls.buttons.interact.hidden, false, 'on foot beside Medescision shows MOUNT');
+  assert.equal(label('interact'), 'MOUNT');
+  assert.equal(controls.buttons.interact.dataset.mountTarget, 'medescision');
+  // Switch back mounted to test stick + handbrake independence
+  controls.update(p, 10, { snapshot: { mode: 'PRACTICE', medescisions: [med] } });
+  // the stick pushed to its edge drives; it does not pull the handbrake
+  const stick = { target: controls.layer };
+  send('pointerdown', 100, 400, stick);
+  send('pointermove', 100, 330, stick);
+  assert.equal(input.movement().forward, 1);
+  assert.equal(input.movement().sprint, false, 'full forward is full speed');
+  send('pointerup', 100, 330, stick);
+  send('pointerdown', 600, 300, { action: 'sprint', pointerId: 4 });
+  assert.equal(input.movement().sprint, true, 'BRAKE held: the handbrake');
+  send('pointerup', 600, 300, { action: 'sprint', pointerId: 4 });
+  assert.equal(input.movement().sprint, false);
 });

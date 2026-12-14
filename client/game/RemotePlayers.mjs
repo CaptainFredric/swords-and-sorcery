@@ -1,5 +1,5 @@
 import { whirlRevolution } from './techniqueMotion.mjs';
-import { hitstopSeconds, hitstopShownAt } from './hitFeel.mjs';
+import { flinchScale, hitstopSeconds, hitstopShownAt, reboundStop } from './hitFeel.mjs';
 import { advanceRemotePlaybackClock, appendRemoteSample, remoteSamplePair } from './remoteSnapshots.mjs';
 import { chivalryTellState, chivalryVisorAccent } from './chivalryPresentation.mjs';
 import { createChivalryLink } from './chivalryLink.mjs';
@@ -75,8 +75,9 @@ function heldBladeYaw(shell) {
 // how long an opponent may stay hidden while its production model loads before the fallback stands in
 const FALLBACK_GRACE_MS = 4000;
 // a struck body glows hot for a moment: a warm tint over its own shading (its own materials; never a white
-// silhouette that erases the knight), strongest at the blow and gone in a tenth of a second
-const HIT_GLOW = Object.freeze({ color: new THREE.Color(0xffc98f), peak: 0.42, seconds: 0.1 });
+// silhouette that erases the knight: on today's darker plate 0.42 did exactly that), strongest at the blow and gone
+// in a tenth of a second
+const HIT_GLOW = Object.freeze({ color: new THREE.Color(0xffc98f), peak: 0.05, seconds: 0.1 });
 
 function setHitGlow(shell, amount) {
   if (shell.visualKind !== 'glb' || !shell.visual) return;
@@ -371,6 +372,17 @@ function createRemoteShell(index, player, pendingCast, nowMs) {
   return shell;
 }
 
+// A rider a machine's view seats itself (Medescision's operator in his chair, its patient laid back in the cradle:
+// MedescisionView #riders, rig.userData.seatedAt): placed there before he is posed, so what is simulated on him (his
+// cape) is simulated where he is drawn. (The view runs after this; without it the cape was settled on an upright knight
+// at his server position, then turned with him as the view laid him back: straight down through the bed.)
+function seatInMachine(shell, player) {
+  const seated = shell.root.userData.seatedAt;
+  if (!seated || !(player?.operatingMedescisionId || player?.medescisionPatientOf) || seated.machineId !== (player.operatingMedescisionId ?? player.medescisionPatientOf)) return;
+  shell.root.position.fromArray(seated.position);
+  shell.root.quaternion.fromArray(seated.quaternion);
+}
+
 export class RemotePlayers {
   constructor(scene, localId, { now = () => performance.now() } = {}) {
     this.now = now;
@@ -473,19 +485,32 @@ export class RemotePlayers {
     // with that blade's travel
     if (event?.type === 'swordHit') {
       const d = this.rigs.get(event.targetId)?.root.userData;
-      // (and two knights crashing together throws the body harder)
-      const crash = 1 + 0.35 * Math.max(0, Math.min(1, Number(event.impact) || 0));
+      // (a clean cut throws him harder than a scrape, and two knights crashing together harder again)
+      const crash = flinchScale(event.quality ?? 1) * (1 + 0.35 * Math.max(0, Math.min(1, Number(event.impact) || 0)));
       if (d) d.reactions = d.reactions.map((reaction) => (reaction.kind === 'hit' && reaction.at === event.at ? { ...reaction, strike: event.kind ?? event.strikeIndex, strength: (reaction.strength ?? 1) * crash } : reaction));
       // the attacker's body holds the blow an instant, as his own arms do (hitFeel hitstopShownAt)
       const a = this.rigs.get(event.playerId)?.root.userData;
       if (a) a.hitstop = { at: event.at, hold: hitstopSeconds({ strike: event.kind ?? event.strikeIndex ?? 0, quality: event.quality ?? 1 }) };
       return;
     }
+    // a sword caught on a guard: the one who swung it is stopped by it too (a Vortex's blade is not, nor one empowered)
+    if (event?.type === 'block' && Number.isInteger(event.strikeIndex) && !event.vortex && !event.sunder && Number.isFinite(event.at)) {
+      const a = this.rigs.get(event.attackerId)?.root.userData;
+      const on = (snapshot?.players ?? []).find((p) => p.id === event.defenderId)?.position;
+      const from = this.rigs.get(event.attackerId)?.root.position;
+      if (a) {
+        a.hitstop = reboundStop(event.at, { strike: event.kind ?? event.strikeIndex });
+        a.reactions = [...pruneReactions(a.reactions, event.at), { kind: 'rebound', at: event.at, strike: event.kind ?? event.strikeIndex,
+          push: on && from ? { x: from.x - on.x, z: from.z - on.z } : null, strength: 1 }];
+      }
+    }
     if(event?.type==='damage'&&event.source==='bibye-conditioning')return;
     if(event?.type==='bibyeFrostContact'){
       if(event.outcome==='guardBreak')return; // The ordinary guardBreak event owns this reaction.
       event={...event,type:event.outcome==='hit'?'damage':event.outcome,victimId:event.defenderId,amount:event.damage};
     }
+    // a blow turned aside by a Whirl's blade: the blade shows it, and the knight spins on (no braced guard over the spin)
+    if (event?.type === 'block' && event.whirlBlade) { this.#shellOf(event.defenderId)?.whirlBlade?.flare(); return; }
     const spec = REACTION_EVENTS[event?.type];
     if (!spec || !Number.isFinite(event.at)) return;
     if (event.type === 'damage' && (event.source === 'abyss' || !(event.amount > 0))) return;
@@ -496,7 +521,8 @@ export class RemotePlayers {
     const victim = players.find((p) => p.id === targetId)?.position ?? shell.root.position;
     const source = players.find((p) => p.id === event[spec.from])?.position ?? null;
     const push = source ? { x: victim.x - source.x, z: victim.z - source.z } : null;
-    const strength = event.type === 'damage' ? Math.min(1.2, 0.6 + (event.amount ?? 0) / 60) : 1;
+    // (a Spearer thrust is light but it is driven: each one jolts the body plainly)
+    const strength = event.type === 'damage' ? (event.source === 'medescision-thrust' ? 0.9 : Math.min(1.2, 0.6 + (event.amount ?? 0) / 60)) : 1;
     const d = shell.root.userData;
     d.reactions = [...pruneReactions(d.reactions, event.at), { kind: spec.kind, at: event.at, push, strength }];
     // the killing blow's push carries into the fall
@@ -669,6 +695,7 @@ export class RemotePlayers {
       shell.root.userData.yaw = shell.root.rotation.y;
       shell.root.userData.pitch = (pa.pitch ?? 0) + ((pb.pitch ?? 0) - (pa.pitch ?? 0)) * t;
       shell.root.userData.crouched = Boolean(pb.crouched);
+      seatInMachine(shell, pb);
 
       const d = shell.root.userData;
       const ready = d.riposteBraceCues?.filter(cue => cue.at <= renderTime) ?? [];
@@ -694,7 +721,7 @@ export class RemotePlayers {
     const shell = this.self;
     // First person hides the body immediately after dismount. Restore its rig
     // and sword now rather than retaining the seated pose until it is drawn again.
-    if (!player.alive || (!player.operatingBallistaId && !player.operatingFightFlightId && !player.operatingDragOonId && !player.aboardDragOonId)) {
+    if (!player.alive || (!player.operatingBallistaId && !player.operatingFightFlightId && !player.operatingDragOonId && !player.aboardDragOonId && !player.operatingMedescisionId && !player.medescisionPatientOf)) {
       shell.visualInstance?.animator?.releaseMounted();
       shell.root.rotation.set(0,at?.yaw??player.yaw??0,0);
     }
@@ -716,6 +743,7 @@ export class RemotePlayers {
     shell.root.userData.yaw = at.yaw ?? 0;
     shell.root.userData.pitch = at.pitch ?? 0;
     shell.root.userData.crouched = false;
+    seatInMachine(shell, player);
     this.#pose(null, shell, { ...player, position: at.position, velocity: at.velocity ?? player.velocity, yaw: at.yaw ?? player.yaw }, serverNow, nowMs, dt);
     shell.root.visible = true;
   }
@@ -762,8 +790,8 @@ export class RemotePlayers {
     return {
       dead: !pb.alive || state === 'dead',
       // (a blow landing on him: the flinch has the whole body)
-      struck: Boolean(d.reactions?.some((r) => r.kind !== 'land' && serverNow - r.at >= 0 && serverNow - r.at < 0.4)),
-      underAttack: Boolean(d.reactions?.some((r) => r.kind !== 'land' && serverNow - r.at >= 0 && serverNow - r.at < 0.65)),
+      struck: Boolean(d.reactions?.some((r) => !['land', 'rebound'].includes(r.kind) && serverNow - r.at >= 0 && serverNow - r.at < 0.4)),
+      underAttack: Boolean(d.reactions?.some((r) => !['land', 'rebound'].includes(r.kind) && serverNow - r.at >= 0 && serverNow - r.at < 0.65)),
       meleeStruck: serverNow - (d.lastMeleeHitAt ?? -Infinity) < 0.6,
       staggered: state === 'stagger' || Boolean(recovering),
       attacking: state === 'attack' || Boolean(pb.attackActive),
@@ -942,6 +970,8 @@ export class RemotePlayers {
       crouch: crouch.flex,
       // the gauntlet's jab, if one is under way, and the crouch's lean
       extra: state === 'dead' || state === 'restless-sleep' || pb.restlessCarrying || recovering ? [] : [...crouch.turns, ...guardTurns(plan.concurrent?.attack ? 0 : d.guardAmount), ...jabTurns(serverNow - (d.jabAt ?? -Infinity)),
+        // a cut on the move brought round by the shoulders, the head kept on its man
+        ...(plan.cutTurn ? [{ bone: 'spine', axis: [0, 1, 0], angle: plan.cutTurn }, { bone: 'head', axis: [0, 1, 0], angle: -plan.cutTurn * 0.8 }] : []),
         // and the head looks where the knight aims
         ...(state === 'stagger' ? [] : lookTurns(shell.root.userData.pitch)),
         // the spell hand opens to throw, closes to run, dash or bring the sword down with both hands
@@ -972,6 +1002,11 @@ export class RemotePlayers {
         },
       });
     }
+    // Medescision: its operator sits braced at the controls, its patient seated in the cradle (the lab
+    // lays the patient's rig back along it); the DRAG-OON crew's compiled seated poses, which are the Spellblade's own
+    if (pb.alive && (pb.operatingMedescisionId || pb.medescisionPatientOf))
+      Object.assign(plan, { clip: 'Idle', time: 0, layers: null, concurrent: null,
+        dragOonSeated: { role: pb.medescisionPatientOf ? 'passenger' : 'operator', station: 0, casting: false, previewOnly: true, pitch: pb.pitch ?? 0, openSeat: true, lying: Boolean(pb.medescisionPatientOf) } });
     if(pb.alive&&pb.operatingFightFlightId){
       if(!pb.attackActive&&!pb.guarding)Object.assign(plan,{flightMounted:true,clip:'Idle',layers:null,concurrent:null});
       else plan.flightMounted=true;

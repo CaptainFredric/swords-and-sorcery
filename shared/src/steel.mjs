@@ -36,7 +36,9 @@ export const STEEL_DAMAGE_RANGES = Object.freeze({
   'ram-charge': Object.freeze({ min: 25, max: 65 }),                      // 25 - 65
   coreflagration: Object.freeze({ min: 13, max: 20 }),                    // 13 - 20
   line_of_conduct: Object.freeze({ min: 12, max: 20 }),                   // 12 - 20
-  ember: Object.freeze({ min: 2, max: 4 }),                               // 2 - 4
+  ember: Object.freeze({ min: 2, max: 4 }),
+  'medescision-thrust': Object.freeze({ min: 1.5, max: 3.5 }),               // 1.5 - 3.5 a thrust on a machine; 1.5 - 2 each time the area strikes a knight (who passes its own minimum)
+  'medescision-harpoon': Object.freeze({ min: 9, max: 14 }),                 // 9 - 14 direct harpoon strike
   vortexFire: Object.freeze({ min: 4, max: 7 }),                          // 4 - 7
   vortexBlaze: Object.freeze({ min: 9, max: 15 }),                        // 9 - 15
   'dragoon-flame': Object.freeze({ min: 2, max: 8 }),                     // continuous spray tick
@@ -73,7 +75,8 @@ export const STEEL = Object.freeze({
 export function steelStrength(steel, nowSec) {
   if (!steel || !Number.isFinite(steel.fullUntil)) return 0;
   if (nowSec <= steel.fullUntil) return 1;
-  return Math.max(0, 1 - (nowSec - steel.fullUntil) / STEEL.fadeSec);
+  // (Steel granted already wearing off, by a carriage's infusion, wears off over its own length)
+  return Math.max(0, 1 - (nowSec - steel.fullUntil) / (steel.fadeSec ?? STEEL.fadeSec));
 }
 
 /**

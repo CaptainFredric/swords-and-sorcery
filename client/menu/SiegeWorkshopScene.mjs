@@ -17,7 +17,10 @@ const MACHINE_ASSETS = Object.freeze({
   biBye: '/client/assets/props/bibye-ballista/bi-bye-llista-v4.3.glb',
   fightFlight: '/client/assets/props/fight-and-flight/fight-and-flight-v30-sim19p5-dash.glb',
   dragOon: DRAG_OON_ASSETS.master,
+  // the carriage the game draws (MedescisionRenderer's default, MEDESCISION_DEFAULT_MODEL)
+  medescision: '/client/assets/props/medescision/medescision-v3.2-master.glb',
 });
+const WORKSHOP_MACHINES = Object.freeze(Object.keys(MACHINE_ASSETS));
 
 // Match gameplay's native transforms. The two metre-based GLBs use unit scale.
 // This is the original, SHA-verified Argon donor, reassembled before static
@@ -46,14 +49,38 @@ function graftWorkshopArgonHand(base,donor){
  return handClips;
 }
 
-const AUTHORED_SCALE = { soFist: SO_FIST_SCALE, biBye: 1, fightFlight: 1, dragOon: 1 };
-const REST_YAW = { soFist: Math.PI - .28, biBye: Math.PI - .32, fightFlight: Math.PI - .35, dragOon: Math.PI - .34 };
+const AUTHORED_SCALE = { soFist: SO_FIST_SCALE, biBye: 1, fightFlight: 1, dragOon: 1, medescision: 1 };
+const REST_YAW = { soFist: Math.PI - .28, biBye: Math.PI - .32, fightFlight: Math.PI - .35, dragOon: Math.PI - .34, medescision: Math.PI - .34 };
 const IDLE_CLIP = { biBye: '01_BiBye_LoadedIdle', fightFlight: 'Posture_01_Grounded_Idle' };
+
+// Medescision's Skills in the Workshop (the menu only: in play each is driven by the room's own state). Its authored
+// clips, in order:
+//   Don't Take It Out!: the harpoon fired, its four prongs springing open in what it struck and back, then the winch
+//     reeling it in hard (the drum and the crank turning)
+//   Spearer of Bad News: two interceptions (Skill tapped), then the barrage (Skill held), the launcher thrusting a
+//     dozen times a second, and back to intercepting
+//   Infucision: three infusions loaded in turn (the lever, each pulse through the reservoirs), then the loaded harpoon
+//     fired to deliver them
+export const MEDESCISION_DEMO_SECONDS = Object.freeze({ dontTakeItOut: 5.2, spearerOfBadNews: 4.8, infucision: 7.6 });
+export function medescisionDemoLayers(skill, time) {
+  if (skill === 'dontTakeItOut') return time < 2.2 ? [{ name: 'Val_06_Harpoon_Launch_Prongs_Retract', age: time }]
+    : [{ name: 'Anim_Grapple_Fire_Reel', age: time - 2.2 }];
+  if (skill === 'spearerOfBadNews') {
+    if (time < 0.5) return [{ name: 'Anim_SpearerOfBadNews_TapIntercept', age: time }];
+    if (time < 1.0) return [{ name: 'Anim_SpearerOfBadNews_TapIntercept', age: time - 0.5 }];
+    if (time < 4.2) return [{ name: 'Anim_SpearerOfBadNews_HoldBarrage_Loop', age: time - 1.0, loop: true }];
+    return [{ name: 'Anim_SpearerOfBadNews_TapIntercept', age: time - 4.2 }];
+  }
+  if (skill === 'infucision') return time < 5.0 ? [{ name: 'Anim_Infusion_Pulse_And_Treat', age: (time % 1.66) }]
+    : [{ name: 'Anim_Grapple_Fire_Reel', age: time - 5.0 }];
+  return [];
+}
 const BOUNDS_CLIPS = {
   soFist: ['01_Ram_Strike_Full_Cycle'],
   biBye: ['05_BiBye_Stabilizer_Deploy', '02_BiBye_TwoStage_Fire'],
   fightFlight: ['Rotor_Spin_Cycle_1Rev'],
   dragOon: ['Val_05_Flight_Like_Hell_Airborne', 'Comp_Steam_Vents_Radial_Discharge'],
+  medescision: [],
 };
 
 function motionBounds(model, clips, names) {
@@ -511,7 +538,7 @@ export class SiegeWorkshopScene {
   }
 
   selectMachine(id) {
-    if (!['soFist', 'biBye', 'fightFlight', 'dragOon'].includes(id)) return;
+    if (!WORKSHOP_MACHINES.includes(id)) return;
     if (id === 'dragOon') this.#ensureDragOonPrototype();
     const cached = this.cache.get(id);
     const alreadyReady = cached?.userData?.isAuthored && cached.userData.machineId === id;
@@ -678,6 +705,16 @@ export class SiegeWorkshopScene {
             }
           });
 
+          if (id === 'medescision') {
+            // the same calibration the game gives it (MedescisionRenderer): its atlas was painted for neutral light,
+            // and a third of it is marked metal, which renders black without much to reflect
+            const calibrated = new Set();
+            model.traverse((o) => {
+              const m = o.isMesh && o.material;
+              if (!m || calibrated.has(m) || /Infusion/.test(m.name ?? '') || !m.isMeshStandardMaterial) return;
+              calibrated.add(m); m.color.setRGB(1 / 0.727, 1 / 0.671, 1 / 0.474); m.metalness = Math.min(m.metalness, 0.16);
+            });
+          }
           model.scale.setScalar(AUTHORED_SCALE[id]);
           const resting = new THREE.Box3().setFromObject(model);
           model.position.y -= resting.min.y;
@@ -735,7 +772,7 @@ export class SiegeWorkshopScene {
   }
 
   retryLoad(id = this.activeMachineId) {
-    if (!['soFist', 'biBye', 'fightFlight', 'dragOon'].includes(id)) return Promise.resolve(null);
+    if (!WORKSHOP_MACHINES.includes(id)) return Promise.resolve(null);
     if (this.inFlight.has(id)) return this.inFlight.get(id);
     this.cache.delete(id);
     this.firstFrameRendered.delete(id);
@@ -815,8 +852,14 @@ export class SiegeWorkshopScene {
       return false;
     }
     this.stopPreview();
+    // (DRAG-OON's and Medescision's demonstrations: their own authored clips, played to a timeline below)
     if (this.activeMachineId === 'dragOon' && ['razeThePasture', 'flightLikeHell', 'campFire', 'brimmingWithPotential'].includes(skill)) {
-      this.dragOonPreview = { skill, time: 0, duration: skill === 'flightLikeHell' ? 5.5 : 4.5 };
+      this.clipPreview = { skill, time: 0, duration: skill === 'flightLikeHell' ? 5.5 : 4.5 };
+      this.onPreviewChange?.(skill);
+      return true;
+    }
+    if (this.activeMachineId === 'medescision' && MEDESCISION_DEMO_SECONDS[skill]) {
+      this.clipPreview = { skill, time: 0, duration: MEDESCISION_DEMO_SECONDS[skill] };
       this.onPreviewChange?.(skill);
       return true;
     }
@@ -827,7 +870,7 @@ export class SiegeWorkshopScene {
   }
 
   stopPreview() {
-    this.dragOonPreview = null;
+    this.clipPreview = null;
     this.performance?.stop();
     this.#restorePreviewAnimation();
     this.#restoreFist();
@@ -950,6 +993,8 @@ export class SiegeWorkshopScene {
         if(time>=1.9 && time<=4.65||time>=5.25 && time<=7.9)
           layers.push({name:'Crossbow_Fire_Loop',age:time<5?time-1.9:time-5.25,loop:true});
       }
+    } else if(id==='medescision') {
+      layers.push(...medescisionDemoLayers(skill,time));
     } else if(id==='dragOon') {
       if(skill==='flightLikeHell') {
         layers.push({name:'Val_05_Flight_Like_Hell_Airborne',age:time,loop:true});
@@ -1017,24 +1062,24 @@ export class SiegeWorkshopScene {
     }
     this.#restoreFist();
     const mixer=this.mixers.get(this.activeMachineId);
-    if(mixer&&!reducedMotion&&!this.performance.active&&!this.dragOonPreview)mixer.update(dt);
-    const wasActive=this.performance.active||Boolean(this.dragOonPreview);
+    if(mixer&&!reducedMotion&&!this.performance.active&&!this.clipPreview)mixer.update(dt);
+    const wasActive=this.performance.active||Boolean(this.clipPreview);
     const pose=this.performance.update(dt,reducedMotion);
-    if (this.dragOonPreview) {
-      if (!reducedMotion) this.dragOonPreview.time += dt;
-      if (this.dragOonPreview.time >= this.dragOonPreview.duration) {
-        this.dragOonPreview = null;
+    if (this.clipPreview) {
+      if (!reducedMotion) this.clipPreview.time += dt;
+      if (this.clipPreview.time >= this.clipPreview.duration) {
+        this.clipPreview = null;
         this.#restorePreviewAnimation();
         this.onPreviewChange?.(null);
       } else {
-        this.#samplePreviewAnimation(this.dragOonPreview.skill, this.dragOonPreview.time);
+        this.#samplePreviewAnimation(this.clipPreview.skill, this.clipPreview.time);
       }
     }
     if(pose)this.#samplePreviewAnimation(this.performance.skill,this.performance.time);
-    else if(this.previewAnimation && !this.dragOonPreview)this.#restorePreviewAnimation();
-    if(wasActive&&!this.performance.active&&!this.dragOonPreview)this.onPreviewChange?.(null);
-    const dragPoseY = this.dragOonPreview?.skill === 'flightLikeHell'
-      ? 2.2 * Math.sin(Math.min(1, this.dragOonPreview.time / this.dragOonPreview.duration) * Math.PI)
+    else if(this.previewAnimation && !this.clipPreview)this.#restorePreviewAnimation();
+    if(wasActive&&!this.performance.active&&!this.clipPreview)this.onPreviewChange?.(null);
+    const dragPoseY = this.clipPreview?.skill === 'flightLikeHell'
+      ? 2.2 * Math.sin(Math.min(1, this.clipPreview.time / this.clipPreview.duration) * Math.PI)
       : 0;
     const ready = this.isDisplayingAuthored(this.activeMachineId);
     this.machinePivot.visible = ready && !(this.performance.skill==='doNotStopMyAscension'&&this.performance.time>=6.6);

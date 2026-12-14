@@ -1,4 +1,6 @@
 // Practice-only construction and lifecycle; no rewards, no competitive spawn.
+import {selectedSiegeSkill} from '../src/siegeLoadout.mjs';
+import {applyMachineSkillId} from './siegeSkillSwap.mjs';
 import {createFightFlight,dismountFightFlight,fightFlightExit} from './fightFlight.mjs';
 import {resolvePlayerWorld,surfaceHeightAt} from '../src/collision.mjs';
 import {getBiByeSolids} from './biByeLlista.mjs';
@@ -55,7 +57,9 @@ export function practiceFightFlight(room,player,action,now){
     return {};
   }
   body.id='fight-flight-'+room.code+'-'+room.fightFlightRevision;body.lifecycleId=body.id;
-  body.team=player.team;body.ownerId=player.id;body.builtAt=now;room.fightFlight=body;
+  body.team=player.team;body.ownerId=player.id;body.builtAt=now;
+  applyMachineSkillId('fightFlight',body,selectedSiegeSkill(player,'fightFlight'));
+  room.fightFlight=body;
   room.events.push({type:'fightFlightConstructed',machineId:body.id,rebuild:Boolean(old),point:{x:body.x,y:body.y,z:body.z},at:now});
   return {};
 }

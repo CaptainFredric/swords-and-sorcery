@@ -17,7 +17,7 @@ import {
 } from '../../shared/sim/siegeBladesMode.mjs';
 import { serializeSnapshot, applyRoomCommand } from '../../shared/sim/wire.mjs';
 import { damageSoFistication } from '../../shared/sim/soFistication.mjs';
-import { stepRoom } from '../../shared/sim/combat.mjs';
+import { killPlayer, stepRoom } from '../../shared/sim/combat.mjs';
 import { damageBiByeLlista } from '../../shared/sim/biByeLlista.mjs';
 import { damageFightFlight } from '../../shared/sim/fightFlightComponents.mjs';
 
@@ -124,11 +124,12 @@ test('Match format plays exactly five rounds even after one team has an early ma
       'winning three straight rounds never skips configured fourth and fifth');
     if(i<4){
       resetSiegeBladesRound(room,now+2);
-      assert.equal(room.getMachines().length,0,'between rounds the machines are unprovisioned');
+      // (Medescisions, in the bots' rotation, are kept apart from the fleet: room.medescisions)
+      assert.equal(room.getMachines().length+room.medescisions.size,0,'between rounds the machines are unprovisioned');
       // (a later round's draft is shorter: each player's last machine is already chosen)
       assert.equal(room.siegeBlades.selectionEndsAt,now+2+SIEGE_RESELECTION_SECONDS);
       stepSiegeBlades(room,1/30,now+2+SIEGE_RESELECTION_SECONDS+.05);
-      assert.equal(room.getMachines().length,2);
+      assert.equal(room.getMachines().length+room.medescisions.size,2);
       now+=2+SIEGE_RESELECTION_SECONDS+.05;
     }
   }
@@ -455,4 +456,148 @@ test('Finger Flick and Long Arm hit enemy Fight-and-Flight stored in room.machin
   assert.ok(sawImpact, 'Finger Flick in room.machines impacts enemy Fight-and-Flight or its open pilot');
   assert.ok(pb.health < 100 || [fl.health, fl.rotorHP, fl.braceLHP, fl.braceRHP].some((hp, i) => hp < beforeHP[i]),
     'Finger Flick deals real damage to Fight-and-Flight fleet encounter');
+});
+
+// --- Out means out: team rounds carry on without the fallen, through the whole simulation step ---
+
+const DT = 1 / 30;
+const CREWS = [...Object.values(SIEGE_MACHINE_CLASSES), 'medescision'];
+
+/** A team round under way: `teamSize` a side, humans at the controls of `machine` and idle, a second in. */
+function teamRound({ teamSize = 2, machine = SIEGE_MACHINE_CLASSES.RAM, format = 'MATCH', matchRounds = 3, actorKind = 'human' } = {}) {
+  const room = new Room('sb-team-room', { mode: GAME_MODES.SIEGE_BLADES, worldId: 'high-grounds', teamSize });
+  room.state = 'PLAYING';
+  room.siegeBlades = createSiegeBladesState(room, { format, teamSize, matchRounds, clashStarts: false, botDifficulty: 'knight' });
+  const side = (team, mark) => Array.from({ length: teamSize }, (_, i) => {
+    const player = room.addPlayer({ id: `${mark}${i + 1}`, token: `${mark}${i + 1}`, name: `${mark}${i + 1}`, team }, 0);
+    player.actorKind = actorKind;
+    if (machine) player.preferredSiegeMachine = machine;
+    return player;
+  });
+  const azure = side(TEAMS.ATTACKERS, 'azure'), crimson = side(TEAMS.DEFENDERS, 'crimson');
+  provisionSiegeBladesFleet(room, 0);
+  const clock = { now: 0, events: [] };
+  const run = (seconds, each = null) => {
+    for (let i = Math.round(seconds / DT); i > 0; i--) {
+      clock.now += DT;
+      stepRoom(room, DT, clock.now);
+      clock.events.push(...room.events.splice(0));
+      each?.();
+    }
+  };
+  run(1);
+  clock.events.length = 0;
+  return { room, azure, crimson, clock, run };
+}
+const eventsFor = (clock, type, id) => clock.events.filter((e) => e.type === type && (e.playerId ?? e.victimId) === id);
+
+for (const machine of CREWS) {
+  test(`a fallen operator stays out of a team round: ${machine}`, () => {
+    const { room, azure: [fallen, mate], crimson, clock, run } = teamRound({ machine });
+    // (dead before the step begins: the round must still notice, whatever comes first inside it)
+    killPlayer(room, fallen.id, crimson[0].id, 'sword', clock.now);
+    run(6, () => assert.equal(fallen.alive, false, 'down, every step of the way'));
+    assert.equal(room.siegeBlades.eliminated.get(fallen.id)?.reason, 'operator_death');
+    assert.equal(eventsFor(clock, 'siegeBladesElimination', fallen.id).length, 1, 'told once');
+    assert.equal(eventsFor(clock, 'respawn', fallen.id).length, 0);
+    assert.equal(room.getMachineForPlayer(fallen.id), null);
+    // the round goes on without him
+    assert.equal(room.siegeBlades.roundWinner, null);
+    assert.equal(mate.alive, true);
+    assert.ok(room.getMachineForPlayer(mate.id));
+  });
+
+  test(`losing the machine puts its operator out of a team round: ${machine}`, () => {
+    const { room, azure: [fallen, mate], clock, run } = teamRound({ machine });
+    fallen.guarding = true;
+    room.getMachineForPlayer(fallen.id).health = 0;
+    run(6, () => assert.equal(fallen.alive, false, 'down, every step of the way'));
+    assert.equal(room.siegeBlades.eliminated.get(fallen.id)?.reason, 'machine_destroyed');
+    assert.equal(eventsFor(clock, 'siegeBladesElimination', fallen.id).length, 1, 'told once');
+    assert.equal(eventsFor(clock, 'respawn', fallen.id).length, 0);
+    assert.equal(fallen.guarding, false, 'whatever he was doing stopped as he went down');
+    assert.equal(room.siegeBlades.roundWinner, null);
+    assert.equal(mate.alive, true);
+  });
+}
+
+test('a knight felled in the middle of a step is not back on his feet before it ends', () => {
+  // the last player to be stepped, felled by a hit from an earlier one: 1v1, where it ends the round
+  const { room, azure: [killer], crimson: [fallen], clock, run } = teamRound({ teamSize: 1 });
+  // (asked of each player as his own turn in the step begins: the killer's comes first)
+  let struck = false;
+  room.inspectionFrozenActors = { has: (id) => {
+    if (!struck && id === killer.id) { struck = true; killPlayer(room, fallen.id, killer.id, 'sword', clock.now); }
+    return false;
+  } };
+  run(DT);
+  assert.ok(struck);
+  run(DT);
+  assert.equal(eventsFor(clock, 'respawn', fallen.id).length, 0);
+  assert.equal(room.siegeBlades.roundWinner, TEAMS.ATTACKERS);
+});
+
+for (const teamSize of [1, 2, 3]) {
+  test(`${teamSize}v${teamSize}: a round ends with the last of a side, and everyone returns for the next`, () => {
+    const { room, azure, crimson, clock, run } = teamRound({ teamSize });
+    // one of the winners is out too, where there is one to spare
+    if (teamSize > 1) killPlayer(room, azure[0].id, crimson[0].id, 'sword', clock.now);
+    crimson.forEach((foe, i) => {
+      assert.equal(room.siegeBlades.roundWinner, null, 'not before the last of them');
+      if (i % 2) killPlayer(room, foe.id, azure.at(-1).id, 'sword', clock.now);
+      else room.getMachineForPlayer(foe.id).health = 0;
+      run(1);
+    });
+    assert.equal(room.siegeBlades.roundWinner, TEAMS.ATTACKERS);
+    assert.deepEqual(room.siegeBlades.scores, { [TEAMS.ATTACKERS]: 1, [TEAMS.DEFENDERS]: 0 });
+
+    run(2 + SIEGE_RESELECTION_SECONDS + 1);
+    assert.equal(room.siegeBlades.roundNumber, 2);
+    assert.equal(room.siegeBlades.eliminated.size, 0);
+    for (const player of [...azure, ...crimson]) {
+      assert.equal(player.alive, true, player.id);
+      assert.equal(player.health, 100);
+      assert.ok(room.getMachineForPlayer(player.id), `${player.id} has a machine again`);
+      assert.equal(player.respawnAt, 0);
+    }
+    run(3);
+    assert.equal(room.siegeBlades.roundWinner, null, 'and the new round plays on');
+  });
+}
+
+test('bots leave the fallen alone in a team round, and nobody returns before the reset', () => {
+  const { room, azure, crimson, clock, run } = teamRound({ teamSize: 3, machine: null, format: 'ENDLESS', actorKind: 'bot' });
+  killPlayer(room, azure[0].id, crimson[0].id, 'sword', clock.now);
+  room.getMachineForPlayer(crimson[0].id).health = 0;
+  run(DT * 2);
+  const out = new Set([azure[0].id, crimson[0].id]);
+  const second = () => {
+    run(1, () => {
+      if (room.siegeBlades.roundNumber !== 1) return;
+      for (const id of room.siegeBlades.eliminated.keys()) assert.equal(room.players.get(id).alive, false, id);
+    });
+    if (room.siegeBlades.roundNumber === 1 && !room.siegeBlades.roundWinner)
+      for (const bot of room.players.values()) if (bot.alive) assert.ok(!out.has(bot.siegeAi?.targetId), `${bot.id} is after a fallen knight`);
+  };
+  // a minute of their own fight, however it goes (bots play by chance, and a close round can outlast its overtime)...
+  for (let i = 0; i < 60 && room.siegeBlades.roundNumber === 1; i++) second();
+  // ...then, if it is still going, the last of one side falls
+  if (room.siegeBlades.roundNumber === 1 && !room.siegeBlades.roundWinner)
+    for (const foe of crimson) if (foe.alive) killPlayer(room, foe.id, azure[1].id, 'sword', clock.now);
+  for (let i = 0; i < 5 && room.siegeBlades.roundNumber === 1; i++) second();
+  assert.equal(room.siegeBlades.roundNumber, 2);
+  assert.equal(clock.events.filter((e) => e.type === 'respawn').length, 0);
+  assert.ok([...room.players.values()].every((p) => p.alive));
+});
+
+test('the snapshot times a fallen knight from his fall, having no respawn to count back from', () => {
+  const { room, azure: [fallen, mate], clock, run } = teamRound();
+  const fellAt = clock.now;
+  killPlayer(room, fallen.id, null, 'abyss', fellAt);
+  run(2);
+  const sent = (id) => JSON.parse(JSON.stringify(serializeSnapshot(room, clock.now))).players.find((p) => p.id === id);
+  assert.equal(sent(fallen.id).alive, false);
+  assert.equal(sent(fallen.id).respawnAt, null);
+  assert.equal(sent(fallen.id).deathAt, fellAt);
+  assert.equal(sent(mate.id).deathAt, undefined);
 });

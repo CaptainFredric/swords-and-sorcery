@@ -113,8 +113,15 @@ async function play(name,{preset='simple',aerial=false,hold=false,lightning=fals
   const start=run.events.find(e=>e.type==='ultimateStart');
   assert.ok(start,name+' authoritative startup');
   if(!lightning){
-    assert.ok(Math.abs(start.commitAt-start.at-(preset==='partial'?.36:.92))<1e-6);
-    assert.ok(commit.at>=start.commitAt-1e-6);
+    if(preset==='partial'){
+      // Half Lightning can be held and aimed (up to 1.75 s), so its start only promises the latest moment. A tap still
+      // lands after the 0.36 s minimum, well before that.
+      assert.ok(commit.at>=start.at+.36-1e-6,name+' keeps its minimum startup');
+      assert.ok(commit.at<start.commitAt-.5,name+' a tap must not wait out the whole hold');
+    }else{
+      assert.ok(Math.abs(start.commitAt-start.at-.92)<1e-6);
+      assert.ok(commit.at>=start.commitAt-1e-6);
+    }
     if(hold)assert.ok(commit.at>=start.commitAt+.31,name+' hold survived default commit time');
   }
   if(interrupt)assert.ok(!run.events.some(e=>e.type==='oneHitCommitted'));

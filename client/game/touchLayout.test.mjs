@@ -57,7 +57,7 @@ test('touch layout defaults: on-foot and flight layouts contain all required con
     DEFAULT_FLIGHT_LAYOUT.attack.bottom+DEFAULT_FLIGHT_LAYOUT.attack.height+4,
     'Bolt occupies the second row directly above Sword');
   assert.equal(DEFAULT_FLIGHT_LAYOUT.jump.right,DEFAULT_FLIGHT_LAYOUT.siegeWeapon.right,
-    'Jump is directly above Bolt, reachable by a single upward thumb swipe');
+    'Jump is directly above Bolt');
   assert.ok(DEFAULT_FLIGHT_LAYOUT.jump.bottom>=
     DEFAULT_FLIGHT_LAYOUT.siegeWeapon.bottom+DEFAULT_FLIGHT_LAYOUT.siegeWeapon.height+4);
   assert.equal(DEFAULT_FLIGHT_LAYOUT.dash.bottom,DEFAULT_FLIGHT_LAYOUT.jump.bottom);
@@ -302,7 +302,7 @@ test('Bi-Bye View sits above Sweep without overlapping BOTH, and custom VIEW sta
 
 test('five distinct edit pages persist joystick radius and siege controls without editing one another',async()=>{
  const {DEFAULT_BALLISTA_LAYOUT,DEFAULT_RAM_LAYOUT,DEFAULT_DRAG_OON_LAYOUT,TOUCH_LAYOUT_PAGES,layoutForMode}=await import('./touchLayout.mjs');
- assert.deepEqual(TOUCH_LAYOUT_PAGES.map(page=>page.id),['onFoot','flight','ballista','ram','dragOon']);
+ assert.deepEqual(TOUCH_LAYOUT_PAGES.map(page=>page.id),['onFoot','flight','ballista','ram','medescision','dragOon']);
  const storage=memoryStorage(),layout=loadTouchLayout(storage);
  assert.deepEqual(layout.ballista,DEFAULT_BALLISTA_LAYOUT);
  assert.deepEqual(layout.ram,DEFAULT_RAM_LAYOUT);
@@ -686,4 +686,29 @@ test('DRAG-OON has a dedicated non-overlapping layout supporting left/right hand
  const reloaded=loadTouchLayout(storage);
  assert.equal(reloaded.presets.dragOon,'left');
  assert.equal(reloaded.dragOon.attack.left,DEFAULT_DRAG_OON_LAYOUT.attack.right);
+});
+
+test('Medescision has a page of its own: begun from the on-foot hand it was played with, then kept apart from it', async () => {
+ const {loadTouchLayout,saveTouchLayout,layoutForMode,DEFAULT_MEDESCISION_LAYOUT}=await import('./touchLayout.mjs');
+ const shelf=()=>{const held=new Map();return {getItem:k=>held.get(k)??null,setItem:(k,v)=>held.set(k,v)};};
+ const fresh=shelf();
+ assert.deepEqual(layoutForMode(loadTouchLayout(fresh),'medescision'),{...DEFAULT_MEDESCISION_LAYOUT});
+ // a save from before the page: left-handed, with the stick moved on foot
+ const old=shelf();
+ const layouts=loadTouchLayout(old);
+ layouts.handedness='left';layouts.presets.onFoot='left';
+ layouts.onFoot.stick={right:140,bottom:120,size:112,type:'stick',custom:true};
+ saveTouchLayout(layouts,old);
+ const raw=JSON.parse(old.getItem('ss-touch-layout'));
+ delete raw.overrides.medescision;delete raw.presets.medescision;
+ old.setItem('ss-touch-layout',JSON.stringify(raw));
+ const first=loadTouchLayout(old);
+ assert.equal(first.medescision.stick.right,140,'the stick where the player put it');
+ assert.equal(first.medescision.attack.left,DEFAULT_MEDESCISION_LAYOUT.attack.right,'and the buttons on their hand');
+ first.medescision.attack={...first.medescision.attack,left:60};
+ saveTouchLayout(first,old);
+ const again=loadTouchLayout(old);
+ assert.equal(again.medescision.attack.left,60);
+ assert.equal(again.medescision.stick.right,140);
+ assert.notEqual(again.onFoot.attack.left,60,'the on-foot page is untouched');
 });

@@ -1,4 +1,5 @@
 import { CREDITS, LIBRARY_GROUPS, VOICE_LIBRARY, librarySections, libraryStatus, statusLabel } from './voiceLibrary.mjs';
+import { BOOK, bookHtml } from './bookOfTheDead.mjs';
 import { entryMatches, highlight, searchShelves, searchTerms, sortArchiveEntries } from './creditsSearch.mjs';
 
 export function entryGroupKey(entry) {
@@ -28,7 +29,14 @@ export function groupShelfEntries(entries) {
 // The credits, and the Spellblade's voice library (voiceLibrary.mjs): who made him, then every line he has or will
 // have (each section folding away) and the sounds he makes in a fight, each with a button per take to hear it as the
 // game plays it (dry, as your own knight is heard). Search belongs to the archive below the creator attribution;
-// each section with a matching recording unfolds.
+// each section with a matching recording unfolds. A second tab holds the Book of the Dead (bookOfTheDead.mjs), the kill
+// feed's library, which shares the search box and the folding sections.
+
+// What the shared search box is for on each tab.
+const SEARCH = {
+  voice: { label: 'VOICE ARCHIVE', hint: 'Search dialogue, sections, or combat sounds', name: 'Search the voice archive', region: 'Spellblade voice archive' },
+  book: { label: 'KILL FEED', hint: 'Search words, spells, machines, or elements', name: 'Search the Book of the Dead', region: 'The Book of the Dead' },
+};
 
 const escape = (text) => String(text).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -43,6 +51,10 @@ export class CreditsPanel {
     this.unfolded = new Set();
     this.unfoldedVariations = new Set();
     this.query = '';
+    // which tab is open, and what was typed on the other
+    this.view = 'voice';
+    this.queries = { voice: '', book: '' };
+    this.tabs = [...root.querySelectorAll('[data-credits-view]')];
     this.search = root.querySelector('[data-credits-search]');
     this.count = root.querySelector('[data-credits-count]');
     this.sort = root.querySelector('[data-credits-sort]');
@@ -64,11 +76,21 @@ export class CreditsPanel {
       this.query = '';
       this.#render();
     });
+    for (const tab of this.tabs) {
+      tab.addEventListener('click', () => this.show(tab.dataset.creditsView));
+      tab.addEventListener('keydown', (event) => {
+        if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+        event.preventDefault();
+        const next = this.tabs[event.key === 'Home' ? 0 : event.key === 'End' ? this.tabs.length - 1 : (this.tabs.indexOf(tab) + (event.key === 'ArrowLeft' ? -1 : 1) + this.tabs.length) % this.tabs.length];
+        this.show(next.dataset.creditsView);
+        next.focus();
+      });
+    }
     root.addEventListener('keydown', (event) => {
       if (event.key !== 'Tab' || !this.isOpen) return;
       const folded = [...root.querySelectorAll('details:not([open])')];
       const controls = [...root.querySelectorAll('button:not(:disabled), input, select, summary, a[href]')].filter((el) =>
-        el.getClientRects().length && folded.every((detail) => !detail.contains(el) || detail.firstElementChild === el));
+        el.getClientRects().length && el.tabIndex >= 0 && folded.every((detail) => !detail.contains(el) || detail.firstElementChild === el));
       const next = event.shiftKey ? controls.at(-1) : controls[0];
       const edge = event.shiftKey ? controls[0] : controls.at(-1);
       if (next && (document.activeElement === edge || !root.contains(document.activeElement))) {
@@ -118,7 +140,8 @@ export class CreditsPanel {
     // (whatever opened it, the Settings' foot or the front door's: given the focus back when it closes)
     if (!this.isOpen) this.opener = typeof document !== 'undefined' && document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
     this.root.classList.remove('hidden');
-    this.#render();
+    if (this.view === 'voice') this.#render();
+    else this.show('voice');
     // the voice may still be loading the first time it is opened: drawn again once it knows what is recorded, and
     // again once every take can be played
     this.voice?.listed?.then(() => { if (this.isOpen) this.#render(); });
@@ -135,11 +158,55 @@ export class CreditsPanel {
     if (opener?.isConnected && opener.offsetParent !== null && !opener.closest('[inert]')) opener.focus({ preventScroll: true });
   }
 
+  /** The other tab, as it was left: its search, and what stood unfolded. */
+  show(view) {
+    if (view === this.view || !SEARCH[view]) return;
+    this.voice?.stopPreview?.();
+    this.queries[this.view] = this.query;
+    this.view = view;
+    this.query = this.queries[view];
+    if (this.search) this.search.value = this.query;
+    this.#render();
+    this.body.scrollTop = 0;
+  }
+
+  // what the two tabs share: which is open, and the search box's words
+  #frame() {
+    const inBook = this.view === 'book', hint = SEARCH[this.view], find = (what) => this.root.querySelector(`[data-credits-${what}]`);
+    for (const tab of this.tabs) {
+      const on = tab.dataset.creditsView === this.view;
+      tab.setAttribute('aria-selected', String(on));
+      tab.tabIndex = on ? 0 : -1;
+      if (on) this.body.setAttribute?.('aria-labelledby', tab.id);
+    }
+    for (const part of [find('support'), find('sort-label')]) part?.classList.toggle('hidden', inBook);
+    const label = find('search-label');
+    if (label) label.textContent = hint.label;
+    if (!this.search) return;
+    this.search.placeholder = hint.hint;
+    this.search.setAttribute('aria-label', hint.name);
+    this.search.parentElement?.setAttribute('aria-label', hint.region);
+  }
+
+  #renderBook() {
+    const terms = searchTerms(this.query), { html, found, total } = bookHtml(terms, this.unfolded);
+    this.attribution.innerHTML = `
+      <div class="credits-card book-card">
+        <h3 class="credits-title">${escape(BOOK.title)}</h3>
+        <p class="book-subtitle">${escape(BOOK.subtitle)}</p>
+        <p class="credits-note">${escape(BOOK.note)}</p>
+      </div>`;
+    this.library.innerHTML = html || `<p class="setting-empty credits-empty">No lines match \u201c${escape(this.query.trim())}\u201d.</p>`;
+    if (this.count) this.count.textContent = terms.length ? `${found} of ${total} lines` : `${total} lines`;
+  }
+
   #takes(line) {
     return this.voice?.takes?.get(line)?.length ?? 0;
   }
 
   #render() {
+    this.#frame();
+    if (this.view === 'book') { this.#renderBook(); return; }
     const terms = searchTerms(this.query);
     const mark = (text) => highlight(text, terms);
     const creditLines = CREDITS.lines;

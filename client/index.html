@@ -300,9 +300,7 @@
           <button type="button" class="siege-tab selected" data-siege-tab="soFist" aria-pressed="true">SO-FIST-ICATION</button>
           <button type="button" class="siege-tab" data-siege-tab="biBye" aria-pressed="false">BI-BYE-LLISTA</button>
           <button type="button" class="siege-tab" data-siege-tab="fightFlight" aria-pressed="false">FIGHT-AND-FLIGHT</button>
-          <div class="siege-tab-future" id="siege-future-drag-oon" aria-label="Drag-oon, future concept, not playable">
-            <span>DRAG-OON</span><small>FUTURE CONCEPT</small>
-          </div>
+          <button type="button" class="siege-tab" data-siege-tab="medescision" aria-pressed="false">MEDESCISION</button>
         </nav>
 
         <div class="armory-preview" data-armory-preview="siege" aria-label="Siege machine model preview">
@@ -327,7 +325,7 @@
           </header>
           <div class="siege-inspector-scroll armory-scroll" tabindex="0">
             <section class="siege-section" id="siege-skills-section">
-              <h4 class="armory-slot">SIEGE SKILLS · U</h4>
+              <h4 class="armory-slot" id="siege-skills-heading">SIEGE SKILLS · U</h4>
               <div id="armory-siege-machines" class="siege-armory-machines" aria-label="Siege equipment"></div>
               <section id="siege-skill-detail-card" class="siege-skill-detail-card" hidden>
                 <button type="button" id="siege-skill-detail-back" class="back-button">← ALL SIEGE SKILLS</button>
@@ -553,7 +551,7 @@
         <figure class="siege-panoramic-art">
           <img src="client/assets/props/siege-portraits/siege-blades-panoramic.webp" alt="SO-FIST-ICATION, Fight-and-Flight and Bi-Bye-llista in battle on Castleward High Grounds" width="960" height="360" decoding="async" />
         </figure>
-        <p class="scenario-subtitle" id="siege-orders-summary">1V1 · THE HIGH GROUNDS · ENDLESS (25) · CLASH ON · KNIGHT</p>
+        <p class="scenario-subtitle" id="siege-orders-summary">1V1 · THE HIGH GROUNDS · MATCH (3 ROUNDS) · KNIGHT</p>
         <p class="error-copy" data-menu-error aria-live="polite"></p>
         <button id="siege-seek" class="mode-choice primary-command" type="button">
           <span>SEEK A SIEGE</span><small id="siege-seek-copy">Online · 1v1 · 3 rounds · Rotating battlefield</small>
@@ -610,7 +608,7 @@
               <button type="button" class="vote-chip" role="radio" data-siege-rounds="7">7 ROUNDS</button>
             </div>
             <div id="siege-hub-endless-rounds" class="vote-row solo-arena" role="radiogroup" aria-label="Siege Endless Cap">
-              <span>EXHIBITION CAP</span>
+              <span>ROUNDS AT MOST</span>
               <button type="button" class="vote-chip" role="radio" data-endless-rounds="10">10 ROUNDS</button>
               <button type="button" class="vote-chip mine" role="radio" data-endless-rounds="25">25 ROUNDS</button>
               <button type="button" class="vote-chip" role="radio" data-endless-rounds="50">50 ROUNDS</button>
@@ -626,16 +624,16 @@
           </div>
         </div>
         <div id="siege-hub-exp-dragoon-wrap" class="vote-row solo-arena">
-          <span>EXPERIMENTAL PROTOTYPE</span>
-          <button type="button" class="vote-chip" id="siege-hub-exp-dragoon" role="switch" aria-checked="false">DRAG-OON (BOTS / PRIVATE)</button>
+          <span>PROTOTYPE MACHINE</span>
+          <button type="button" class="vote-chip" id="siege-hub-exp-dragoon" role="switch" aria-checked="false">ALLOW DRAG-OON</button>
         </div>
         <div id="siege-hub-clash-wrap" class="vote-row solo-arena" role="radiogroup" aria-label="Siege Clash Starts">
           <span>CLASH STARTS</span>
-          <button type="button" class="vote-chip mine" role="radio" data-clash="on">ENABLED <small>(12% 1V1)</small></button>
-          <button type="button" class="vote-chip" role="radio" data-clash="off">DISABLED</button>
+          <button type="button" class="vote-chip mine" role="radio" data-clash="on">NOW AND THEN</button>
+          <button type="button" class="vote-chip" role="radio" data-clash="off">NEVER</button>
         </div>
         <p class="panel-copy mettle-rival-note" id="siege-hub-rival-note" aria-live="polite"></p>
-        <p class="panel-copy mettle-order-note">Battle orders apply to bot battles and carry into Open &amp; Private Siege creation (Clash Starts applies to 1v1 Endless; open rooms follow their host).</p>
+        <p class="panel-copy mettle-order-note">Your orders also fill in any siege room you raise.</p>
       </div></div>
     </section>
 
@@ -733,7 +731,7 @@
         </div>
 
         <div id="siege-endless-rounds" class="vote-row solo-arena" role="radiogroup" aria-label="Endless Rounds" hidden>
-          <span>EXHIBITION CAP</span>
+          <span>ROUNDS AT MOST</span>
           <button type="button" class="vote-chip" role="radio" data-endless-rounds="10">10 ROUNDS</button>
           <button type="button" class="vote-chip mine" role="radio" data-endless-rounds="25">25 ROUNDS</button>
           <button type="button" class="vote-chip" role="radio" data-endless-rounds="50">50 ROUNDS</button>
@@ -742,8 +740,8 @@
 
         <div id="siege-clash-wrap" class="vote-row solo-arena" role="radiogroup" aria-label="Clash Starts" hidden>
           <span>CLASH STARTS</span>
-          <button type="button" class="vote-chip mine" role="radio" data-clash="on">ENABLED <small>(12% IN 1V1)</small></button>
-          <button type="button" class="vote-chip" role="radio" data-clash="off">DISABLED</button>
+          <button type="button" class="vote-chip mine" role="radio" data-clash="on">NOW AND THEN</button>
+          <button type="button" class="vote-chip" role="radio" data-clash="off">NEVER</button>
         </div>
 
 
@@ -814,7 +812,7 @@
           <label data-siege-field="format" hidden>FORMAT<select name="format" class="game-input"><option value="MATCH" selected>MATCH</option><option value="ENDLESS">ENDLESS EXHIBITION</option></select></label>
           <label data-siege-field="rounds" hidden>ROUNDS<select name="matchRounds" class="game-input"><option value="3" selected>3 ROUNDS</option><option value="5">5 ROUNDS</option><option value="7">7 ROUNDS</option></select></label>
           <label data-siege-field="cap" hidden>ROUND CAP<select name="endlessRoundCap" class="game-input"><option value="10">10 ROUNDS</option><option value="25" selected>25 ROUNDS</option><option value="50">50 ROUNDS</option><option value="0">NO CAP</option></select></label>
-          <label data-siege-field="clash" hidden>CLASH STARTS<select name="clashStarts" class="game-input"><option value="on" selected>ENABLED (12% IN 1V1)</option><option value="off">DISABLED</option></select></label>
+          <label data-siege-field="clash" hidden>CLASH STARTS<select name="clashStarts" class="game-input"><option value="on" selected>NOW AND THEN</option><option value="off">NEVER</option></select></label>
           <label data-bot-field hidden>BOT DIFFICULTY<select name="botSkill" class="game-input"><option value="squire">SQUIRE</option><option value="knight" selected>KNIGHT</option><option value="champion">CHAMPION</option><option value="spellblade">SPELLBLADE</option></select></label>
           <button type="submit" class="join-button">RAISE PUBLIC ROOM</button>
           <button type="button" id="room-create-cancel" class="back-button">CANCEL</button>
@@ -874,10 +872,10 @@
           <label data-private-format hidden>FORMAT<select name="format" class="game-input"><option value="MATCH" selected>MATCH</option><option value="ENDLESS">ENDLESS EXHIBITION</option></select></label>
           <label data-private-rounds hidden>ROUNDS<select name="matchRounds" class="game-input"><option value="3" selected>3 ROUNDS</option><option value="5">5 ROUNDS</option><option value="7">7 ROUNDS</option></select></label>
           <label data-private-cap hidden>ROUND CAP<select name="endlessRoundCap" class="game-input"><option value="10">10 ROUNDS</option><option value="25" selected>25 ROUNDS</option><option value="50">50 ROUNDS</option><option value="0">NO CAP</option></select></label>
-          <label data-private-clash hidden>CLASH STARTS<select name="clashStarts" class="game-input"><option value="on" selected>ENABLED (12% IN 1V1)</option><option value="off">DISABLED</option></select></label>
+          <label data-private-clash hidden>CLASH STARTS<select name="clashStarts" class="game-input"><option value="on" selected>NOW AND THEN</option><option value="off">NEVER</option></select></label>
           <label data-private-team hidden>YOUR SIDE<select name="team" class="game-input"><option value="AUTO" selected>AUTO</option><option value="ATTACKERS">ATTACKERS</option><option value="DEFENDERS">DEFENDERS</option></select></label>
           <label data-private-bot hidden>BOT DIFFICULTY<select name="botSkill" class="game-input"><option value="squire">SQUIRE</option><option value="knight" selected>KNIGHT</option><option value="champion">CHAMPION</option><option value="spellblade">THE SPELLBLADE</option></select></label>
-          <label data-private-exp-dragoon hidden class="private-exp-toggle"><input name="experimentalDragOon" type="checkbox" /> EXPERIMENTAL DRAG-OON (BOTS &amp; PRIVATE ONLY)</label>
+          <label data-private-exp-dragoon hidden class="private-exp-toggle"><input name="experimentalDragOon" type="checkbox" /> EXPERIMENTAL MACHINE: DRAG-OON (BOTS &amp; PRIVATE ONLY)</label>
         </form>
         <p class="panel-copy private-rule-foot">You can still invite friends by code. Team matches fill unused places with bots.</p>
         <button id="private-create-right" class="mode-choice primary-command" type="button"><span>CREATE ROOM</span></button>
@@ -891,8 +889,11 @@
         <h2>CASTLE CHRONICLES</h2>
         <div class="manual-scroll" tabindex="0" aria-label="Castle Chronicles field reference">
           <section class="chronicles-chapter" aria-labelledby="chronicles-afflictions-heading">
-            <h3 id="chronicles-afflictions-heading" class="controls-group">AFFLICTIONS</h3>
-            <p class="chronicles-brief">Select an icon to inspect its effect.</p>
+            <div class="chronicles-chapter-head">
+              <h3 id="chronicles-afflictions-heading" class="controls-group">AFFLICTIONS</h3>
+              <span id="chronicles-affliction-hover" class="chronicles-hover-name" aria-hidden="true">Hover for name · Click for details</span>
+            </div>
+            <p class="chronicles-brief">Hover an engraved sigil to see its name; click to read its effect.</p>
             <div id="chronicles-affliction-list" class="chronicles-affliction-list" role="group" aria-label="Affliction icons"></div>
             <article id="chronicles-affliction-detail" class="chronicles-affliction-detail" role="region" aria-live="polite" aria-label="Selected affliction" hidden></article>
           </section>
@@ -936,8 +937,9 @@
     <section id="lobby" class="lobby-screen hidden">
       <div class="lobby-content banner-panel"><div class="banner-scroll">
         <div class="lobby-banner"><span id="lobby-world">CASTLEWARD</span><small id="lobby-mode">FREE-FOR-ALL</small></div>
-        <p class="eyebrow">LOBBY</p>
-        <h2>ROOM <button id="copy-code" class="code-button"><span id="lobby-code">----</span></button></h2>
+        <p class="eyebrow" id="lobby-eyebrow">LOBBY</p>
+        <h2 id="lobby-solo-title" class="hidden"></h2>
+        <h2 id="lobby-room-title">ROOM <button id="copy-code" class="code-button"><span id="lobby-code">----</span></button></h2>
         <div id="lobby-state" class="lobby-state">WAITING FOR ANOTHER PLAYER</div>
         <div id="lobby-players" class="player-list"></div>
         <div id="lobby-votes" class="lobby-votes"></div>
@@ -981,8 +983,8 @@
     <section id="pause-menu" class="pause-menu hidden" role="dialog" aria-label="Arena menu">
       <div class="pause-card">
         <div id="pause-main-section" class="pause-section">
-          <h2>ARENA MENU</h2>
-          <p>The match continues while this menu is open.</p>
+          <h2 id="pause-heading">ARENA MENU</h2>
+          <p id="pause-copy">The match continues while this menu is open.</p>
           <button id="resume-game" class="wide-button primary-command">RESUME</button>
           <button id="pause-practice" class="wide-button" type="button" hidden>PRACTICE TOOLS</button>
           <button id="pause-leave" class="wide-button">RETURN TO MENU</button>
@@ -1078,23 +1080,32 @@
           <button id="practice-step" class="inspection-control hidden" disabled>STEP 1 TICK</button>
           <button id="practice-play-frames" class="inspection-control hidden" disabled>PLAY FRAMES</button>
           <small id="inspection-status" class="inspection-control hidden" role="status">Live · P freezes the scene</small>
-          <h3>SELF</h3>
-          <button id="practice-reset">RESET SELF</button>
+          <h3>SPELLBLADE</h3>
+          <button id="practice-reset" class="practice-span-full practice-primary-btn">RESET SELF</button>
           <details class="practice-siege" id="practice-reposition" hidden>
-            <summary>REPOSITION</summary>
-            <label for="practice-destination">Training area</label>
-            <select id="practice-destination"></select>
-            <button id="practice-move" type="button">MOVE TO AREA</button>
+            <summary>REPOSITION TO AREA</summary>
+            <div class="practice-subcard">
+              <label class="siege-machine-choice" for="practice-destination">TRAINING AREA
+                <select id="practice-destination"></select>
+              </label>
+              <button id="practice-move" class="practice-span-full" type="button">MOVE TO AREA</button>
+            </div>
           </details>
-          <h3>DUMMIES</h3>
-          <button id="practice-passive">PASSIVE DUMMY</button>
-          <button id="practice-guarding">GUARDING DUMMY</button>
-          <button id="practice-fight">FIGHTS BACK</button>
-          <button id="practice-sorcery" class="practice-opponent">SPELLS &amp; SORCERY</button>
-          <button id="practice-melee" class="practice-opponent">MR. MELEE</button>
-          <button id="practice-runner" class="practice-opponent">SIR RUNS-A-LOT</button>
-          <button id="practice-spellblade" class="practice-opponent">THE SPELLBLADE · MASTER</button>
-          <button id="practice-ultimate-knight" class="practice-opponent">THE ULTIMATE KNIGHT</button>
+          <h3>OPPONENTS &amp; DUMMIES</h3>
+          <div class="practice-dummy-drills">
+            <button id="practice-passive">PASSIVE DUMMY</button>
+            <button id="practice-guarding">GUARDING DUMMY</button>
+            <button id="practice-fight">FIGHTS BACK</button>
+            <button id="practice-sorcery" class="practice-opponent">SPELLS &amp; SORCERY</button>
+            <button id="practice-melee" class="practice-opponent">MR. MELEE</button>
+            <button id="practice-runner" class="practice-opponent">SIR RUNS-A-LOT</button>
+          </div>
+          <div class="practice-boss-drills">
+            <button id="practice-spellblade" class="practice-opponent practice-featured-btn">THE SPELLBLADE · MASTER</button>
+            <button id="practice-ultimate-knight" class="practice-opponent practice-featured-btn">THE ULTIMATE KNIGHT</button>
+            <button id="practice-st-perry" class="practice-opponent practice-featured-btn">ST. PERRY THE PRODIGIOUS</button>
+            <button id="practice-canonization" class="practice-opponent practice-featured-btn hidden">CANONIZATION</button>
+          </div>
           <details class="practice-siege" id="practice-ultimate-knight-config" hidden>
             <summary>⚙ ULTIMATE KNIGHT · DRILL SETTINGS <small>YOUR CHOICES ARE SAVED</small></summary>
             <div class="practice-knight-settings">
@@ -1129,9 +1140,7 @@
               <small>Infusions affect only All-Natural Disaster. This drill preserves your settings across games; attacks use real simulation.</small>
             </div>
           </details>
-          <button id="practice-st-perry" class="practice-opponent">ST. PERRY THE PRODIGIOUS</button>
-          <button id="practice-canonization" class="practice-opponent hidden">CANONIZATION</button>
-          <button id="practice-remove">REMOVE DUMMY</button>
+          <button id="practice-remove" class="practice-span-full practice-danger-btn">REMOVE DUMMY</button>
           <details class="practice-siege" id="practice-one-hit" hidden>
             <summary>ALL-NATURAL DISASTER · INFINITE TESTING</summary>
             <p>Practice only. Each element independently progresses from None to Partial to Full.</p>
@@ -1162,7 +1171,7 @@
 
           <details class="practice-siege" id="practice-siege-machinations">
             <summary>SIEGE MACHINATIONS</summary>
-            <label class="siege-machine-choice" for="practice-siege-type">MACHINE <select id="practice-siege-type"><option value="bi-bye-llista">BI-BYE-LLISTA</option><option value="so-fist-ication">SO-FIST-ICATION</option><option value="fight-and-flight">FIGHT-AND-FLIGHT</option><option value="drag-oon">DRAG-OON [EXPERIMENTAL]</option></select></label>
+            <label class="siege-machine-choice" for="practice-siege-type">MACHINE <select id="practice-siege-type"><option value="bi-bye-llista">BI-BYE-LLISTA</option><option value="so-fist-ication">SO-FIST-ICATION</option><option value="fight-and-flight">FIGHT-AND-FLIGHT</option><option value="medescision">MEDESCISION</option><option value="drag-oon">DRAG-OON [EXPERIMENTAL]</option></select></label>
             <article class="practice-siege-machine">
               <header class="practice-siege-identity">
                 <h4 data-siege-title>BI-BYE-LLISTA</h4>
@@ -1174,6 +1183,14 @@
                 <button type="button" id="practice-siege-more" class="practice-siege-more" aria-controls="practice-siege-story-copy" aria-expanded="false">SHOW MORE</button>
               </div>
               <p class="practice-siege-facts" data-siege-final></p>
+              <div class="practice-siege-skill-block" id="practice-siege-skill-block">
+                <div class="practice-siege-skill-head">
+                  <span class="practice-siege-skill-label">EQUIPPED SKILL</span>
+                  <small class="practice-siege-skill-persist">KEPT IN BATTLE</small>
+                </div>
+                <div class="practice-siege-skill-grid" id="practice-siege-skill-choices" role="radiogroup" aria-label="Equipped siege Skill"></div>
+                <p class="practice-siege-skill-note" id="practice-siege-skill-note"></p>
+              </div>
               <p id="practice-siege-status" role="status" hidden></p>
               <div class="practice-siege-actions">
                 <button id="practice-build-bibye">BUILD A BI-BYE-LLISTA</button>
@@ -1181,85 +1198,131 @@
                 <button id="practice-dismantle-bibye" hidden>DISMANTLE BI-BYE-LLISTA</button>
               </div>
               <div id="practice-dragoon-config" class="practice-dragoon-config" hidden>
-                <strong class="practice-dragoon-head">DRAG-OON PROTOTYPE CONTROLS</strong>
-                <div class="practice-dragoon-presets">
-                  <button type="button" data-dragoon-action="setFuel" data-dragoon-val="100">FUEL 100</button>
-                  <button type="button" data-dragoon-action="setFuel" data-dragoon-val="20">FUEL 20</button>
-                  <button type="button" data-dragoon-action="setFuel" data-dragoon-val="0">FUEL 0</button>
-                  <button type="button" data-dragoon-action="setHeat" data-dragoon-val="0">HEAT 0</button>
-                  <button type="button" data-dragoon-action="setHeat" data-dragoon-val="115">HEAT 115</button>
-                  <button type="button" data-dragoon-action="setHeat" data-dragoon-val="170">HEAT 170</button>
-                  <button type="button" data-dragoon-action="setOverheatPenalty" data-dragoon-val="0">PENALTY 0</button>
-                  <button type="button" data-dragoon-action="setOverheatPenalty" data-dragoon-val="35">PENALTY 35</button>
-                  <button type="button" data-dragoon-action="setOverheatPenalty" data-dragoon-val="60">PENALTY 60</button>
-                  <button type="button" data-dragoon-action="setHullHealth" data-dragoon-val="2200">HULL FULL</button>
-                  <button type="button" data-dragoon-action="setHullHealth" data-dragoon-val="400">HULL 400</button>
-                  <button type="button" data-dragoon-action="setHullHealth" data-dragoon-val="80">HULL CRIT</button>
+                <div class="practice-dragoon-headrow">
+                  <strong class="practice-dragoon-head">DRAG-OON SANDBOX</strong>
+                  <small class="practice-dragoon-badge">PRACTICE ONLY</small>
                 </div>
-                <label>SKILL <select id="practice-dragoon-skill">
+                <small id="practice-dragoon-status" role="status">Build DRAG-OON above to test vitals, infusions, and scenarios.</small>
+                <select id="practice-dragoon-skill" hidden aria-hidden="true">
                   <option value="razeThePasture">RAZE THE PASTURE</option>
                   <option value="flightLikeHell">FLIGHT LIKE HELL</option>
                   <option value="brimmingWithPotential">BRIMMING WITH POTENTIAL</option>
-                </select></label>
-                <label>PASSENGER CAP <select id="practice-dragoon-cap">
-                  <option value="1">1</option><option value="2">2</option><option value="3">3</option>
-                  <option value="4" selected>4 (V4.1 MAX)</option>
-                </select></label>
-                <div class="one-hit-practice-levels" id="practice-dragoon-infusions">
-                  <label>FIRE <select data-dragoon-infusion="fire"><option value="0">NONE</option><option value="1">PARTIAL</option><option value="2">FULL</option></select></label>
-                  <label>FROST <select data-dragoon-infusion="frost"><option value="0">NONE</option><option value="1">PARTIAL</option><option value="2">FULL</option></select></label>
-                  <label>GALE <select data-dragoon-infusion="gale"><option value="0">NONE</option><option value="1">PARTIAL</option><option value="2">FULL</option></select></label>
-                  <label>LIGHTNING <select data-dragoon-infusion="lightning"><option value="0">NONE</option><option value="1">PARTIAL</option><option value="2">FULL</option></select></label>
-                  <label>STEEL <select data-dragoon-infusion="steel"><option value="0">NONE</option><option value="1">PARTIAL</option><option value="2">FULL</option></select></label>
+                </select>
+                <div class="practice-dragoon-group">
+                  <span class="practice-dragoon-subhead">VITALS &amp; STANCE</span>
+                  <div class="practice-dragoon-row">
+                    <span>FUEL</span>
+                    <div class="practice-seg-group">
+                      <button type="button" data-dragoon-action="setFuel" data-dragoon-val="100">100</button>
+                      <button type="button" data-dragoon-action="setFuel" data-dragoon-val="20">20</button>
+                      <button type="button" data-dragoon-action="setFuel" data-dragoon-val="0">0</button>
+                    </div>
+                  </div>
+                  <div class="practice-dragoon-row">
+                    <span>HEAT</span>
+                    <div class="practice-seg-group">
+                      <button type="button" data-dragoon-action="setHeat" data-dragoon-val="0">0</button>
+                      <button type="button" data-dragoon-action="setHeat" data-dragoon-val="115">115</button>
+                      <button type="button" data-dragoon-action="setHeat" data-dragoon-val="170">170</button>
+                    </div>
+                  </div>
+                  <div class="practice-dragoon-row">
+                    <span>CAP PEN</span>
+                    <div class="practice-seg-group">
+                      <button type="button" data-dragoon-action="setOverheatPenalty" data-dragoon-val="0">0</button>
+                      <button type="button" data-dragoon-action="setOverheatPenalty" data-dragoon-val="35">35</button>
+                      <button type="button" data-dragoon-action="setOverheatPenalty" data-dragoon-val="60">60</button>
+                    </div>
+                  </div>
+                  <div class="practice-dragoon-row">
+                    <span>HULL</span>
+                    <div class="practice-seg-group">
+                      <button type="button" data-dragoon-action="setHullHealth" data-dragoon-val="2200">FULL</button>
+                      <button type="button" data-dragoon-action="setHullHealth" data-dragoon-val="400">400</button>
+                      <button type="button" data-dragoon-action="setHullHealth" data-dragoon-val="80">CRIT</button>
+                    </div>
+                  </div>
+                  <div class="practice-dragoon-row">
+                    <span>STANCE</span>
+                    <div class="practice-seg-group practice-seg-2">
+                      <button type="button" data-dragoon-action="setFlightStage" data-dragoon-stage="grounded">GROUNDED</button>
+                      <button type="button" data-dragoon-action="setFlightStage" data-dragoon-stage="airborne">AIRBORNE</button>
+                    </div>
+                  </div>
                 </div>
-                <div class="practice-dragoon-presets">
-                  <button type="button" data-dragoon-action="setFlightStage" data-dragoon-stage="airborne">AIRBORNE</button>
-                  <button type="button" data-dragoon-action="setFlightStage" data-dragoon-stage="grounded">GROUNDED</button>
-                  <button type="button" data-dragoon-action="spawnTestFire">TEST FIRE</button>
-                  <button type="button" data-dragoon-action="presetScenario" data-dragoon-preset="steelGaleWall">STEEL+GALE WALL</button>
-                  <button type="button" data-dragoon-action="presetScenario" data-dragoon-preset="campSteam">CAMP + STEAM</button>
-                  <button type="button" data-dragoon-action="presetScenario" data-dragoon-preset="brimmingVent">BRIMMING OVERPRESSURE</button>
-                  <button type="button" data-dragoon-action="stageRiteReady">STAGE RITE (PRACTICE)</button>
-                  <button type="button" data-dragoon-action="clearOverrides">CLEAR INF</button>
-                  <button type="button" data-dragoon-action="resetMachine">RESET</button>
-                  <button type="button" data-dragoon-action="triggerAbort">ALL ABORT!</button>
+                <div class="practice-dragoon-group">
+                  <div class="practice-dragoon-headrow">
+                    <span class="practice-dragoon-subhead">CREW &amp; INFUSIONS</span>
+                    <button type="button" class="practice-mini-clear" data-dragoon-action="clearOverrides">CLEAR INF</button>
+                  </div>
+                  <label class="practice-dragoon-cap-row">PASSENGER CAP
+                    <select id="practice-dragoon-cap">
+                      <option value="1">1</option><option value="2">2</option><option value="3">3</option>
+                      <option value="4" selected>4 (V4.1 MAX)</option>
+                    </select>
+                  </label>
+                  <div class="one-hit-practice-levels" id="practice-dragoon-infusions">
+                    <label>FIRE <select data-dragoon-infusion="fire"><option value="0">NONE</option><option value="1">PARTIAL</option><option value="2">FULL</option></select></label>
+                    <label>FROST <select data-dragoon-infusion="frost"><option value="0">NONE</option><option value="1">PARTIAL</option><option value="2">FULL</option></select></label>
+                    <label>GALE <select data-dragoon-infusion="gale"><option value="0">NONE</option><option value="1">PARTIAL</option><option value="2">FULL</option></select></label>
+                    <label>LIGHTNING <select data-dragoon-infusion="lightning"><option value="0">NONE</option><option value="1">PARTIAL</option><option value="2">FULL</option></select></label>
+                    <label>STEEL <select data-dragoon-infusion="steel"><option value="0">NONE</option><option value="1">PARTIAL</option><option value="2">FULL</option></select></label>
+                  </div>
                 </div>
-                <label class="practice-dragoon-debug-toggle"><input type="checkbox" id="practice-dragoon-hitboxes"> SHOW HIT VOLUMES (DEBUG)</label>
-                <small id="practice-dragoon-status" role="status">Experimental Practice tools affect Practice Yard only.</small>
+                <div class="practice-dragoon-group">
+                  <span class="practice-dragoon-subhead">SCENARIOS &amp; DEBUG</span>
+                  <div class="practice-dragoon-scenarios">
+                    <button type="button" data-dragoon-action="spawnTestFire">TEST FIRE</button>
+                    <button type="button" data-dragoon-action="presetScenario" data-dragoon-preset="steelGaleWall">STEEL+GALE WALL</button>
+                    <button type="button" data-dragoon-action="presetScenario" data-dragoon-preset="campSteam">CAMP + STEAM</button>
+                    <button type="button" data-dragoon-action="presetScenario" data-dragoon-preset="brimmingVent">OVERPRESSURE</button>
+                    <button type="button" data-dragoon-action="stageRiteReady">STAGE RITE</button>
+                    <button type="button" data-dragoon-action="resetMachine">RESET</button>
+                    <button type="button" class="practice-danger-btn practice-span-full" data-dragoon-action="triggerAbort">ALL ABORT!</button>
+                  </div>
+                  <label class="practice-dragoon-debug-toggle"><input type="checkbox" id="practice-dragoon-hitboxes"> SHOW HIT VOLUMES (DEBUG)</label>
+                </div>
               </div>
             </article>
           </details>
           <details class="practice-siege" id="practice-hostile-siege">
             <summary>HOSTILE SIEGE OPERATORS</summary>
-            <p>Challenge an actual Spellblade operating a siege machine. Each machine has only one operator and one physical instance.</p>
-            <label class="siege-machine-choice">OPPONENT
-              <select id="practice-hostile-machine" aria-label="Hostile siege opponent">
-                <option value="bi-bye-llista">BALLISTEFAN · BI-BYE-LLISTA</option>
-                <option value="so-fist-ication">SIR UPPERCUFF · SO-FIST-ICATION</option>
-                <option value="fight-and-flight">MR. DONTE SHOOT · FIGHT-AND-FLIGHT</option>
-                <option value="valkyrie">CRASHMOND BURN · FLIGHT TO THE VALKYRIE</option>
-              </select>
-            </label>
-            <label class="siege-machine-choice">DIFFICULTY
-              <select id="practice-hostile-difficulty" aria-label="Hostile siege difficulty">
-                <option value="learner">LEARNER</option>
-                <option value="skilled" selected>SKILLED</option>
-                <option value="formidable">FORMIDABLE</option>
-              </select>
-            </label>
-            <label class="siege-machine-choice">EQUIPPED SKILL
-              <select id="practice-hostile-skill" aria-label="Hostile siege operator skill">
-                <option value="auto">TACTICAL · AUTOMATIC</option>
-              </select>
-            </label>
-            <p id="practice-hostile-status" role="status" aria-live="polite">No hostile operator summoned.</p>
-            <button id="practice-hostile-spawn" type="button">SUMMON OPPONENT</button>
-            <button id="practice-hostile-reset" type="button">RESET OPPONENT</button>
-            <button id="practice-hostile-remove" type="button">REMOVE OPPONENT</button>
+            <div class="practice-subcard">
+              <p>Challenge an actual Spellblade operating a siege machine. Each machine has only one operator and one physical instance.</p>
+              <label class="siege-machine-choice">OPPONENT
+                <select id="practice-hostile-machine" aria-label="Hostile siege opponent">
+                  <option value="bi-bye-llista">BALLISTEFAN · BI-BYE-LLISTA</option>
+                  <option value="so-fist-ication">SIR UPPERCUFF · SO-FIST-ICATION</option>
+                  <option value="fight-and-flight">MR. DONTE SHOOT · FIGHT-AND-FLIGHT</option>
+                  <option value="valkyrie">CRASHMOND BURN · FLIGHT TO THE VALKYRIE</option>
+                  <option value="medescision">DR. MAL PRACTICE · MEDESCISION</option>
+                </select>
+              </label>
+              <label class="siege-machine-choice">DIFFICULTY
+                <select id="practice-hostile-difficulty" aria-label="Hostile siege difficulty">
+                  <option value="learner">LEARNER</option>
+                  <option value="skilled" selected>SKILLED</option>
+                  <option value="formidable">FORMIDABLE</option>
+                </select>
+              </label>
+              <label class="siege-machine-choice">EQUIPPED SKILL
+                <select id="practice-hostile-skill" aria-label="Hostile siege operator skill">
+                  <option value="auto">TACTICAL · AUTOMATIC</option>
+                </select>
+              </label>
+              <p id="practice-hostile-status" role="status" aria-live="polite">No hostile operator summoned.</p>
+              <div class="practice-hostile-actions">
+                <button id="practice-hostile-spawn" class="practice-span-full practice-primary-btn" type="button">SUMMON OPPONENT</button>
+                <button id="practice-hostile-reset" type="button">RESET</button>
+                <button id="practice-hostile-remove" class="practice-danger-btn" type="button">REMOVE</button>
+              </div>
+            </div>
           </details>
           <h3>SESSION</h3>
-          <button type="button" data-open-settings>SETTINGS</button>
-          <button id="practice-leave" class="practice-leave">LEAVE PRACTICE</button>
+          <div class="practice-session-row">
+            <button type="button" data-open-settings>SETTINGS</button>
+            <button id="practice-leave" class="practice-leave practice-danger-btn">LEAVE PRACTICE</button>
+          </div>
         </div>
       </aside>
       <!-- St. Perry dialogue card in Practice Yard -->
@@ -1307,7 +1370,7 @@
           <button data-tutorial-begin type="button">BEGIN TUTORIAL</button>
           <button data-tutorial-onboarding-skip type="button">SKIP TUTORIAL</button>
         </div>
-        <small>Skip to the menu and enter multiplayer immediately. Tutorial is always available from Solo.</small>
+        <small>Skip straight to the menu. The tutorial is always there, under PRACTICE &amp; TUTORIAL.</small>
       </div>
     </section>
 
@@ -1339,7 +1402,7 @@
             <button data-tutorial-practice type="button" hidden>CONTINUE IN PRACTICE</button>
             <button data-tutorial-restart type="button">RESTART TUTORIAL</button>
             <button data-tutorial-skip type="button">SKIP TUTORIAL</button>
-            <button data-tutorial-leave type="button">RETURN TO SOLO</button>
+            <button data-tutorial-leave type="button">LEAVE TUTORIAL</button>
           </div>
         </details>
       </div>
@@ -1360,9 +1423,17 @@
       <p id="renown-reward" role="status"></p>
       <p id="challenges-reward" hidden role="status" aria-live="polite"></p>
       <div id="final-scoreboard" class="final-scoreboard"></div>
+      <div id="end-rival" class="vote-row end-rival hidden" role="radiogroup" aria-label="Rival for the next duel">
+        <span>NEXT RIVAL</span>
+        <button type="button" class="vote-chip" role="radio" data-skill="squire">SQUIRE</button>
+        <button type="button" class="vote-chip" role="radio" data-skill="knight">KNIGHT</button>
+        <button type="button" class="vote-chip" role="radio" data-skill="champion">CHAMPION</button>
+        <button type="button" class="vote-chip" role="radio" data-skill="spellblade">THE SPELLBLADE</button>
+      </div>
       <div class="end-actions">
         <button id="seek-another" class="wide-button primary-command hidden">SEEK ANOTHER</button>
         <button id="rematch" class="wide-button primary-command">PLAY AGAIN</button>
+        <button id="end-setup" class="wide-button hidden">CHANGE ARENA</button>
         <button id="end-armory" class="wide-button">VISIT ARMORY</button>
         <button id="leave" class="wide-button">RETURN TO MENU</button>
       </div>
@@ -1399,17 +1470,21 @@
           <h2 id="credits-title">CREDITS</h2>
           <button type="button" class="settings-done" data-credits-done>DONE</button>
         </header>
-        <div class="settings-body credits-body" data-credits-body>
+        <div class="credits-tabs" role="tablist" aria-label="Credits sections">
+          <button type="button" role="tab" id="credits-tab-voice" data-credits-view="voice" aria-controls="credits-page" aria-selected="true">Credits &amp; Voices</button>
+          <button type="button" role="tab" id="credits-tab-book" data-credits-view="book" aria-controls="credits-page" aria-selected="false" tabindex="-1">The Book of the Dead</button>
+        </div>
+        <div class="settings-body credits-body" data-credits-body id="credits-page" role="tabpanel" aria-labelledby="credits-tab-voice">
           <div data-credits-attribution></div>
-          <section class="credits-support" aria-labelledby="credits-support-title">
+          <section class="credits-support" data-credits-support aria-labelledby="credits-support-title">
             <h3 id="credits-support-title">SUPPORT THE CREATOR</h3>
             <p>Buy the Spellblade a drink. He has more to say.</p>
             <a href="https://buymeacoffee.com/captainarm1" target="_blank" rel="noopener noreferrer" aria-label="Support Swords and Sorcery on Buy Me a Coffee, opens in a new tab">Buy Me a Coffee <span aria-hidden="true">↗</span></a>
             <small>Optional support. The game stays free.</small>
           </section>
           <div class="credits-search" role="search" aria-label="Spellblade voice archive">
-            <label for="voice-archive-search">VOICE ARCHIVE</label>
-            <label class="credits-sort" for="voice-archive-sort">Sort
+            <label for="voice-archive-search" data-credits-search-label>VOICE ARCHIVE</label>
+            <label class="credits-sort" for="voice-archive-sort" data-credits-sort-label>Sort
               <select id="voice-archive-sort" data-credits-sort aria-label="Sort the voice archive" title="Added dates track when recordings first joined the archive">
                 <option value="sections">By section</option>
                 <option value="newest">Newest added</option>

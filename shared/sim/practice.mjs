@@ -18,7 +18,7 @@ import { worldSpawnPoints } from './spawns.mjs';
 import { playerMovementWorld } from './playerMovementWorld.mjs';
 import { nearbyPracticeSpawn } from './nearbyPracticeSpawn.mjs';
 import { DRAG_OON_ELEMENTS, DRAG_OON_TUNING } from '../src/dragOonConfig.mjs';
-import { SIEGE_SKILL_OPTIONS } from '../src/siegeLoadout.mjs';
+import { SIEGE_SKILL_OPTIONS, normalizeSiegeLoadout } from '../src/siegeLoadout.mjs';
 import { isSpell } from '../src/spells.mjs';
 import { removeDragOonOccupant, assignDragOonCrewInstant, computeDragOonInfusions } from './dragOonCrew.mjs';
 import { setDragOonRiteCommit } from './dragOonRite.mjs';
@@ -280,6 +280,9 @@ export function configurePracticeDragOon(room, player, message, nowSec = 0) {
     m.flightLikeHell = null;
     if (m.campFire) m.campFire = null;
     if (m.brimming) m.brimming = null;
+    player.siegeLoadout = normalizeSiegeLoadout({ ...player.siegeLoadout, dragOon: id });
+    if (player.queuedSiegeLoadout) player.queuedSiegeLoadout = { ...player.queuedSiegeLoadout, dragOon: id };
+    room.events?.push?.({ type: 'siegeSkillChosen', playerId: player.id, machineId: m.id, slot: 'dragOon', skill: id, at: nowSec });
   } else if (action === 'setFlightStage') {
     if (message.stage === 'airborne') {
       const ground = surfaceHeightAt(m.x, m.z, m.y + 1, room.world) ?? m.y;

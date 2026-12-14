@@ -131,7 +131,8 @@ export class MenuController {
 
   siegeFormat() {
     const raw = this.storage?.getItem?.('ss-siege-format');
-    return raw === 'MATCH' ? 'MATCH' : 'ENDLESS';
+    // (a match of three rounds unless endless is chosen: what Seek a Siege and a raised room start from too)
+    return raw === 'ENDLESS' ? 'ENDLESS' : 'MATCH';
   }
 
   chooseSiegeFormat(format) {
@@ -153,11 +154,11 @@ export class MenuController {
 
   siegeMachine() {
     const raw = this.storage?.getItem?.('ss-siege-machine');
-    return ['random', 'so-fist-ication', 'bi-bye-llista', 'fight-and-flight'].includes(raw) ? raw : 'random';
+    return ['random', 'so-fist-ication', 'bi-bye-llista', 'fight-and-flight', 'medescision'].includes(raw) ? raw : 'random';
   }
 
   chooseSiegeMachine(machine) {
-    const chosen = ['random', 'so-fist-ication', 'bi-bye-llista', 'fight-and-flight'].includes(machine) ? machine : 'random';
+    const chosen = ['random', 'so-fist-ication', 'bi-bye-llista', 'fight-and-flight', 'medescision'].includes(machine) ? machine : 'random';
     this.storage?.setItem?.('ss-siege-machine', chosen);
     return chosen;
   }

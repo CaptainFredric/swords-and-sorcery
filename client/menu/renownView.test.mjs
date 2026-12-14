@@ -13,7 +13,11 @@ test('preview leaves ownership and equipped state alone; actions follow balance 
   assert.equal(renownView(profile, 'azure', false).disabled, true);
   assert.equal(renownView({ ...profile, owned: ['crimson', 'azure'] }, 'azure', true).action, 'equip');
   assert.equal(rewardText({ lastReward: { matchId: 'old', amount: 30 } }, { rewardMatchId: 'new' }, false), 'Confirming your match reward…');
-  assert.match(rewardText({}, {}, true), /Solo training/);
+  // (a match in the browser says what was done in it, and promises no Renown)
+  const solo = (me) => rewardText({}, { roomState: 'FINISHED', players: [{ id: 'me', kills: 0, deaths: 0, parries: 0, ...me }] }, true, 'me');
+  assert.equal(solo({ kills: 3, parries: 1 }), '3 foes felled · 1 parry · never felled yourself.');
+  assert.equal(solo({ deaths: 2 }), 'A quiet day in the field.');
+  assert.equal(rewardText({}, {}, true, 'me'), '');
 });
 
 test('dye isolates cloth, keeps shared armor untouched, and releases only its own materials', () => {

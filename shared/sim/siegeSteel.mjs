@@ -87,7 +87,7 @@ export function mitigateSiegeSteel(room, m, amount, source, now, {
   const ward = m?.siegeSteel;
   if (!ward || ward.state === 'expired' || !machineLive(m, ward.kind) ||
      steelStrength(ward.steel, now) <= .005)
-    return { amount: innateAmount, turned: 0 };
+    return { amount: innateAmount, turned: 0, strength: 0 };
   const shield = steelMitigate(ward.steel, amount, source, now, explicitMin);
   const actual = Math.min(innateAmount, shield.amount);
   const turned = Math.max(0, innateAmount - actual);
@@ -113,7 +113,7 @@ export function mitigateSiegeSteel(room, m, amount, source, now, {
       bonusSpent: spend, campProtected, point, at: now,
     });
   }
-  return { amount: actual, turned };
+  return { amount: actual, turned, strength: shield.strength ?? 0 };
 }
 export function endSiegeSteel(room, m, now, reason = 'destroyed') {
   const ward = m?.siegeSteel;
