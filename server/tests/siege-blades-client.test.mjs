@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { siegeBladesHudView, matchInfoText } from '../../client/ui/HUD.mjs';
+import { siegeBladesHudView, siegeBladesOutText, matchInfoText } from '../../client/ui/HUD.mjs';
 import { SIEGE_MACHINE_CARDS, siegePickerSeconds, siegePickerMarkup } from '../../client/ui/SiegeMachinePicker.mjs';
 import { MenuController } from '../../client/menu/MenuController.mjs';
 import { privateRoomPreview, PRIVATE_MODE_DEFAULTS } from '../../client/menu/privateRoomRules.mjs';
@@ -276,4 +276,12 @@ test('Siege HUD announces a machine selection phase instead of promising another
   const view=siegeBladesHudView({id:'local',team:'ATTACKERS'},snapshot,12);
   assert.equal(view.selectionEndsAt,18);
   assert.equal(matchInfoText(snapshot,12),'CHOOSE YOUR SIEGE MACHINE · ROUND 4 · AZURE 2 · CRIMSON 1');
+});
+
+test('a knight out of the round is told so, and who he is watching, never a respawn countdown', () => {
+  const snapshot = (over) => ({ mode: 'SIEGE_BLADES', siegeBlades: { format: 'MATCH', roundNumber: 1, matchRounds: 3, ...over } });
+  assert.equal(siegeBladesOutText(snapshot()), 'OUT UNTIL NEXT ROUND');
+  assert.equal(siegeBladesOutText(snapshot(), 'Rowan'), 'OUT UNTIL NEXT ROUND · WATCHING ROWAN');
+  assert.equal(siegeBladesOutText(snapshot({ roundNumber: 3 }), 'Rowan'), 'OUT FOR THE FINAL ROUND · WATCHING ROWAN');
+  assert.equal(siegeBladesOutText(snapshot({ format: 'ENDLESS', roundNumber: 9 })), 'OUT UNTIL NEXT ROUND');
 });

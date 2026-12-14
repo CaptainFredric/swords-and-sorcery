@@ -32,7 +32,7 @@ export const CONDITIONS = Object.freeze({
   steeled: { test: (e) => Boolean(e.steeled), says: 'They were Sheathed in Steel at the time.', facts: { steeled: true } },
   pelted: { test: (e) => Boolean(e.pelted), says: 'At least three bolts of one volley struck them.', facts: { pelted: true } },
   notASquire: { test: (e, c) => !/^squire\b/i.test(c.victim), says: 'Never said of an actual Squire.' },
-  noRespawn: { test: (e, c) => c.mode === 'EDGE_OF_VICTORY', says: 'Only in Edge of Victory, where nobody respawns.', mode: 'EDGE_OF_VICTORY' },
+  noRespawn: { test: (e, c) => ['EDGE_OF_VICTORY', 'SIEGE_BLADES'].includes(c.mode), says: 'Only in Edge of Victory, where nobody respawns, and Siege Blades, where nobody does until the next round.', mode: 'EDGE_OF_VICTORY' },
   circleLately: { test: (e, c) => Boolean(c.recentCircle), says: 'More likely shortly after the feed said they could not stand in a circle.' },
   // Medescision: proven by the simulation (shared/sim/medescisionDeath.mjs) and sent with the death
   ...Object.fromEntries(Object.entries({

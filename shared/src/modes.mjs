@@ -170,7 +170,8 @@ const POLICIES = Object.freeze({
     // 2-kill victories / full-match timeout must never end a multi-round set.
     scoreToWin: null,
     matchSeconds: 180,
-    respawnSec: 0,
+    // One life a round: the fallen stay down until resetSiegeBladesRound brings everyone back.
+    respawnSec: Infinity,
     autoStart: true,
     allowRematchVote: true,
     countdownSec: 3,
