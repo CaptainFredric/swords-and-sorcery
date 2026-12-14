@@ -161,9 +161,9 @@ try{
  // before attempting terminal Valkyrie. Other loadouts may never commit it.
  await tap('U');
  await until(()=>evaluate("(() => {const s=window.__ssRuntime?.latestSnapshot?.fightFlight?.skill;return s?.id==='doNotStopMyAscension'&&s.phase==='active';})()"),'authoritative Ascension Skill activation',70);
- // Practice's actual Ready Ultimate control supplies a legitimate full Chivalry meter.
- await evaluate("document.querySelector('#practice-ultimate')?.click()");
- await until(()=>evaluate("(() => {const p=window.__ssRuntime?.localAuth;return p?.ultimate==='chivalry'&&p?.prowess>=100;})()"),'ready unspent Chivalry in Practice',100);
+ // Practice shows the real Prowess meter and lets Chivalry be tried regardless of it.
+ await until(()=>evaluate("window.__ssRuntime?.localAuth?.ultimate==='chivalry'"),'Chivalry equipped in Practice',100);
+ const meterBefore=await evaluate("window.__ssRuntime.localAuth.prowess");
  await up('W');
  await up(' ');
  const beforeChord=await evaluate(flightState);
@@ -181,7 +181,7 @@ try{
  const prep=await evaluate("window.__terminalPrepTrace[0]");
  assert.equal(prep.skill,'doNotStopMyAscension');
  assert.equal(prep.spent,false,'preparation must not pre-consume final dive');
- assert.ok(prep.prowess>=100,'precommit meter must remain unspent');
+ assert.ok(prep.prowess>=meterBefore,'precommit meter must remain unspent');
  assert.ok(prep.remaining>0,'the full one-second preparation must be observed');
  // A blocking Chrome screenshot during the one-second terminal dive can
  // consume every render frame under software WebGL, falsely reporting that
@@ -193,7 +193,7 @@ try{
  await screenshot('04-terminal-sequence');
  const committed=await evaluate(flightState);
  assert.ok(committed.machine.terminalDiveSpent,'the machine spends one terminal opportunity');
- assert.ok(committed.player.prowess===0 || committed.player.prowess>=99,'terminal dive consumes meter; Practice mode restores personal Ultimate');
+ assert.equal(committed.player.prowess,0,'terminal dive consumes whatever the meter held');
  await screenshot('05-terminal-committed');
  await up('R');await up('E');
  await until(()=>evaluate("window.__ssRuntime?.latestSnapshot?.fightFlight?.mode==='DESTROYED'"),'physical terminal impact and resolution',220);

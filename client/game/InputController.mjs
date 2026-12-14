@@ -785,8 +785,8 @@ export class InputController {
       this.socket?.send?.({type:'siegeSkill',down:false});
   }
 
-  // One discrete mounted Hop packet. Touch Jump and Bolt-to-Jump swipe use
-  // the same authoritative command; neither starts the held Rise motor.
+  // One discrete mounted Hop packet. A quick tap of touch Jump sends
+  // it on release; it never starts the held Rise motor.
   flightHop(){
     if(this.enabled&&this.mountedFlight&&this.allowAction?.('jump')!==false)
       this.socket?.send?.({type:'flightHop'});

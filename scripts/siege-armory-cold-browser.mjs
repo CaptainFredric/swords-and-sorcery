@@ -1,6 +1,8 @@
 // Chrome/CDP acceptance on a real locally hosted HTML5 Castleward build.
 // Uses visible Armory clicks and real keyboard/mouse gameplay, not fake damage.
 import assert from 'node:assert/strict';
+import {SIEGE_SKILL_OPTIONS} from '../shared/src/siegeLoadout.mjs';
+import {siegeArmoryView} from '../client/menu/siegeArmoryView.mjs';
 import {BI_BYE_LLISTA_CONFIG} from '../shared/sim/biByeLlista.mjs';
 import {spawn} from 'node:child_process';
 import {mkdtemp,mkdir,writeFile,rm} from 'node:fs/promises';
@@ -57,25 +59,26 @@ try{
  await evaluate("document.querySelector('#armory-siege-tab').click()");
  const before=await evaluate("(() => ({selected:document.querySelector('#armory-siege-tab').getAttribute('aria-pressed'),section:!document.querySelector('#armory-siege').classList.contains('hidden'),names:[...document.querySelectorAll('#armory-siege .siege-machine-nav button')].map(e=>e.textContent)}))()");
  assert.equal(before.selected,'true');assert.equal(before.section,true);
- assert.deepEqual(before.names,['SO-FIST-ICATION','BI-BYE-LLISTA','FIGHT-AND-FLIGHT']);
+ assert.deepEqual(before.names,['SO-FIST-ICATION','BI-BYE-LLISTA','FIGHT-AND-FLIGHT','MEDESCISION']);
+ const hellpingSummary=siegeArmoryView({}).find(m=>m.id==='soFist').skills.find(s=>s.id==='hellpingHand').summary;
  // Real browser click regression: the former undefined text and silent
  // settings validation fallback made HELLping impossible to equip.
  const helBefore=await evaluate("(() => {const c=document.querySelector('[data-siege-skill=hellpingHand]');return {name:c?.querySelector('.spell-name')?.textContent,description:c?.querySelector('small')?.textContent,checked:c?.getAttribute('aria-checked')};})()");
  assert.equal(helBefore.name,'HELLping Hand');
- assert.ok(helBefore.description.includes('grab and crush over four seconds'));
- assert.ok(helBefore.description.includes('hand-assisted hop'));
+ assert.equal(helBefore.description,hellpingSummary);
  assert.ok(!helBefore.description.includes('undefined'));
  await evaluate("document.querySelector('[data-siege-skill=hellpingHand]').click()");
  assert.equal(await evaluate("document.querySelector('[data-siege-skill=hellpingHand]').getAttribute('aria-checked')"),'true');
- assert.match(await evaluate("document.querySelector('#siege-preview-hint').textContent"),/WORKSHOP DEMONSTRATION NOT YET AVAILABLE/);
+ // Equipping it starts its Workshop demonstration (once the Argon hand has loaded).
+ await until(()=>evaluate("/^DEMONSTRATING HELLPING HAND/.test(document.querySelector('#siege-preview-hint').textContent)"),'HELLping Hand demonstration',150);
  await evaluate("document.querySelector('[data-siege-tab=biBye]').click()");
  await evaluate("document.querySelector('[data-siege-tab=soFist]').click()");
  assert.equal(await evaluate("document.querySelector('[data-siege-skill=hellpingHand]').getAttribute('aria-checked')"),'true',
    'HELLping remains selected after a tab change, not just transiently highlighted');
  await screenshot('00-hellping-equipped');
  await evaluate("document.querySelector('[data-siege-tab=biBye]').click()");
- const biByeState=await evaluate("(() => ({title:document.querySelector('#siege-title').textContent,alternatives:[...document.querySelectorAll('#armory-siege [data-siege-machine=biBye]')].length}))()");
- assert.equal(biByeState.title,'BI-BYE-LLISTA');assert.equal(biByeState.alternatives,2);
+ const biByeState=await evaluate("(() => ({title:document.querySelector('#siege-title').textContent,alternatives:[...document.querySelectorAll('#armory-siege .spell-card[data-siege-machine=biBye][data-siege-skill]')].length}))()");
+ assert.equal(biByeState.title,'BI-BYE-LLISTA');assert.equal(biByeState.alternatives,SIEGE_SKILL_OPTIONS.biBye.length);
  await screenshot('01-siege-armory');
  await evaluate("document.querySelector('[data-siege-skill=coldHowTouching]').click()");
  assert.equal(await evaluate("document.querySelector('[data-siege-skill=coldHowTouching]').getAttribute('aria-checked')"),'true');

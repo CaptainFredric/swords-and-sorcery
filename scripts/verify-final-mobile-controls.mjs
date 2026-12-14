@@ -275,7 +275,7 @@ try {
 
   // 3. Jump immediately over Bolt, Dash left in Fire Away former position.
   assert.ok(Math.abs(layoutCheck.jump.right-layoutCheck.bolt.right)<35,
-    'Jump is vertically reachable from Bolt in a single upward swipe');
+    'Jump sits directly above Bolt');
   assert.ok(layoutCheck.jump.bottom<=layoutCheck.bolt.top+3,'Jump/Bolt do not overlap');
   assert.ok(layoutCheck.dash.left<layoutCheck.jump.left,'Dash is to the left of Jump');
   assert.ok(Math.abs(layoutCheck.dash.top-layoutCheck.jump.top)<12,'Dash/Jump share a row');
@@ -298,8 +298,8 @@ try {
   // Take screenshot of default layout
   await captureScreenshot('mobile-flight-default-layout.png');
 
-  // Physical swipe semantics: drag one captured firing pointer upward into
-  // Jump. The repeater remains held and a real server-side ground Hop occurs.
+  // A firing thumb that slides up over Jump keeps firing and never hops (272e6425: a drag must not cause a Hop).
+  // Jump is the other finger's: a quick tap on it, with Bolt still held, is a real server-side ground Hop.
   const startHopY=await evaluate('window.__ssRuntime.latestSnapshot.fightFlight.y');
   const swipeState=await evaluate(`(() => {
     const rt=window.__ssRuntime,bolt=document.querySelector('.touch-siegeWeapon'),
@@ -312,11 +312,25 @@ try {
     return {firing:rt.input.flightFireSources.size>0,
       jumpPressed:jump.classList.contains('pressed')};
   })()`);
-  assert.ok(swipeState.firing,'Bolt must remain held during the Jump slide');
-  assert.ok(swipeState.jumpPressed,'Jump must activate from one Bolt-held pointer');
+  assert.ok(swipeState.firing,'Bolt must remain held when its thumb slides over Jump');
+  assert.ok(!swipeState.jumpPressed,'a firing thumb sliding over Jump must not press it');
+  await sleep(700);
+  assert.ok(await evaluate(`window.__ssRuntime.latestSnapshot.fightFlight.y<${startHopY+.06}`),
+    'a firing thumb sliding over Jump must not hop the machine');
+  const tapped=await evaluate(`(() => {
+    const rt=window.__ssRuntime,jump=document.querySelector('.touch-jump'),jr=jump.getBoundingClientRect();
+    const at={bubbles:true,pointerId:92,pointerType:'touch',clientX:jr.left+jr.width/2,clientY:jr.top+jr.height/2};
+    jump.dispatchEvent(new PointerEvent('pointerdown',at));
+    const pressed=jump.classList.contains('pressed');
+    jump.dispatchEvent(new PointerEvent('pointerup',at));
+    return {pressed,released:!jump.classList.contains('pressed'),firing:rt.input.flightFireSources.size>0};
+  })()`);
+  assert.ok(tapped.pressed,'a second finger must press Jump while Bolt is held');
+  assert.ok(tapped.released,'lifting the finger must release Jump');
+  assert.ok(tapped.firing,'tapping Jump must not release Bolt');
   await until(()=>evaluate(`window.__ssRuntime.latestSnapshot.fightFlight.y>${startHopY+.12}`),
-    'real ground Hop produced by Bolt-to-Jump swipe',70,120);
-  await captureScreenshot('mobile-flight-bolt-swipe-hop.png');
+    'real ground Hop from a second finger on Jump while Bolt is held',70,120);
+  await captureScreenshot('mobile-flight-bolt-held-hop.png');
   await evaluate(`(() => {
     const bolt=document.querySelector('.touch-siegeWeapon'),jump=document.querySelector('.touch-jump'),
       jr=jump.getBoundingClientRect();
@@ -324,7 +338,7 @@ try {
       pointerType:'touch',clientX:jr.left+jr.width/2,clientY:jr.top+jr.height/2}));
   })()`);
   assert.equal(await evaluate('window.__ssRuntime.input.flightFireSources.size'),0,
-    'releasing the swiping thumb must finally release Bolt');
+    'releasing the firing thumb must finally release Bolt');
 
   // Test Valkyrie chord isolation
   // 1. Ultimate alone:
@@ -619,8 +633,8 @@ try {
       {bubbles:true,pointerId:272,pointerType:'touch',clientX:r.left+r.width/2,clientY:r.top+r.height/2}));
   })()`);
   await until(()=>evaluate("(() => {const s=window.__ssRuntime?.latestSnapshot?.fightFlight?.skill;return s?.id==='doNotStopMyAscension'&&s.phase==='active';})()"),'activated authoritative Ascension from mobile Skill',120,150);
-  await evaluate("document.querySelector('#practice-ultimate')?.click()");
-  await until(()=>evaluate("(() => {const p=window.__ssRuntime?.localAuth;return p?.ultimate==='chivalry'&&p.prowess>=100;})()"),'full unspent Chivalry ready on mobile',120,150);
+  // Practice shows the real Prowess meter and lets Chivalry be tried regardless of it.
+  await until(()=>evaluate("window.__ssRuntime?.localAuth?.ultimate==='chivalry'"),'Chivalry equipped on mobile',120,150);
   const beforeDive=await evaluate("(() => {const r=window.__ssRuntime,m=r.latestSnapshot.fightFlight;return {y:m.y,skill:m.skill.id,charge:m.flightCharge,rotor:m.rotorHP,spent:Boolean(m.terminalDiveSpent),prowess:r.localAuth.prowess};})()");
   assert.ok(beforeDive.y>2&&beforeDive.charge>0&&beforeDive.rotor>0);
 
@@ -754,7 +768,6 @@ try {
   const mobileValkyrie=await evaluate("({before:window.__mobileValkyrieTrace[0],trace:window.__mobileValkyrieTrace,errors:window.__mobileValkyrieErrors,final:{mode:window.__ssRuntime.latestSnapshot.fightFlight.mode,spent:window.__ssRuntime.latestSnapshot.fightFlight.terminalDiveSpent}})");
 
   assert.equal(beforeDive.spent,false,'precommit stencil cannot consume Chivalry');
-  assert.equal(beforeDive.prowess,100,'the authorized ritual begins with full Chivalry');
   assert.equal(mobileValkyrie.final.spent,true);
   assert.equal(mobileValkyrie.final.mode,'DESTROYED');
   assert.deepEqual(mobileValkyrie.errors,[],'no JS errors or WebGL context loss');

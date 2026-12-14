@@ -1649,7 +1649,7 @@ export class TouchControls {
     }
   }
   #clearValkyrieRitual() {
-    if(this.ritual?.startedOnJump)this.flightJumpDownAt=null;
+    if(this.ritual?.startedOnJump){this.flightJumpDownAt=null;this.buttons.jump?.classList.remove('pressed');}
     this.ritual=null;
     this.ritualVisual=null;
     if(this.ritualGlowTimer!==null){
@@ -1675,6 +1675,7 @@ export class TouchControls {
     this.ritual={...createValkyrieRitual(event.pointerId,performance.now(),
       this.valkyrieGeometry.points,this.valkyrieGeometry.reversePoints),
       startedOnJump:true,startPoint:point,startClientX:event.clientX,startClientY:event.clientY};
+    this.buttons.jump?.classList.add('pressed'); // (it is still Jump under the thumb: it lights like any press)
     this.#paintValkyrieRitual();
     return true;
   }
@@ -1745,6 +1746,7 @@ export class TouchControls {
     }
     // Show the partial or complete stroke briefly AFTER the thumb lifts.
     this.ritual=null;this.flightJumpDownAt=null;this.ritualVisual=g;
+    this.buttons.jump?.classList.remove('pressed');
     this.#paintValkyrieRitual();
     if(this.ritualGlowTimer!==null)clearTimeout(this.ritualGlowTimer);
     this.ritualGlowTimer=setTimeout(()=>{

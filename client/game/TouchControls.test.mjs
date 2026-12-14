@@ -1707,6 +1707,18 @@ test('button relocation reprojects Dagaz and aborts stale incomplete traces safe
  e.controls.dispose();
 });
 
+test('Jump lights under the finger while the rune is visible, and goes out on lift or cancel',()=>{
+ const e=valkyrieFlightFixture(),[x,y]=e.controls.valkyrieGeometry.points[0];
+ const lit=()=>e.controls.buttons.jump.classList.contains('pressed');
+ for(const end of ['pointerup','pointercancel']){
+  e.send('pointerdown',x,y,{action:'jump',pointerId:611});
+  assert.equal(lit(),true,'the press shows on the button');
+  e.send(end,x,y,{target:e.controls.layer,pointerId:611});
+  assert.equal(lit(),false,end+' puts it out');
+ }
+ e.controls.dispose();
+});
+
 test('a brief actual Jump tap remains a Jump even while the eligible rune is visible',()=>{
  const e=valkyrieFlightFixture(),sent=[];
  e.input.socket.send=m=>sent.push(m);

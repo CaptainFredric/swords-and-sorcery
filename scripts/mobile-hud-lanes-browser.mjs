@@ -57,7 +57,7 @@ async function measure(){
     "const b=s=>box(document.querySelector(s)),sh=document.querySelector('#game-shell').getBoundingClientRect();"+
     "return {w:sh.width,h:sh.height,objective:b('#breakthrough-hud'),feed:b('#kill-feed'),"+
     "leave:b('.touch-interact'),view:b('.touch-siegeView'),hp:b('.health-block'),"+
-    "drive:b('.drive-housing'),subtitle:b('#subtitle'),gauge:b('.machine-gauge'),flightHud:b('.flight-charge-rail'),"+
+    "drive:b('.drive-housing'),subtitle:b('#subtitle'),gauge:b('.machine-gauge'),pitch:b('.machine-pitch'),flightHud:b('.flight-charge-rail'),"+
     "flightStick:b('.touch-controls.touch-flight .touch-stick'),"+
     "flightLever:b('.touch-controls.touch-flight .touch-flight-rail'),"+
     "steel:b('.touch-spell'),prime:b('.touch-siegeSkill')};})()");
@@ -77,8 +77,11 @@ function verify(kind,x,screen){
   assert.ok(s.visible&&s.bottom<=x.h+3,screen+' '+kind+' subtitle visible');
   if(kind!=='foot'){
     assert.ok(g.visible&&g.bottom<=x.h+3,screen+' '+kind+' siege health visible');
-    assert.ok(s.bottom<=g.top-5&&s.bottom>=g.top-15,
-      screen+' '+kind+' subtitle just above siege health');
+    // The ram's pitch readout stands on its gauge: there the subtitle sits just above the readout.
+    const under=kind==='ram'?x.pitch:g;
+    assert.ok(under.visible&&under.height>0,screen+' '+kind+' subtitle neighbour measured');
+    assert.ok(s.bottom<=under.top-(kind==='ram'?2:5)&&s.bottom>=under.top-18,
+      screen+' '+kind+' subtitle just above siege health: '+s.bottom+' against '+under.top);
   }else assert.ok(s.bottom>x.h-55,screen+' on-foot subtitle remains low');
   if(kind==='flight'){
     const flight=x.flightHud;
