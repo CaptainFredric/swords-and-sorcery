@@ -26,7 +26,7 @@ export const SWORD_TECHNIQUES = Object.freeze([
   },
   {
     id: 'whirl_wind',
-    name: 'Whirl Like the Wind',
+    name: 'Cutting Corners',
     mark: '↻',
     icon: 'vortex',
     line: 'A full 360° spin with the sword out, cutting knights and siege machines alike. Hold to keep spinning while you have Prowess. Blows that meet the blade are guarded.',
