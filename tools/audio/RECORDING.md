@@ -92,6 +92,21 @@ through every cut and trim and writes where each beat falls in the finished take
 fails for a take that does not say. The Credits always show the whole line. Ordinary short lines are subtitled whole:
 beats are for a pause that is the point, never a word at a time.
 
+### A speech nothing interrupts
+
+A line declared `lecture: true` (`unlikeOthers`) is not the director's to begin, cut or rank:
+`client/game/sound/voiceLecture.mjs` plays its parts in order from start to end, and only its speaker's defeat (or the
+match's end) stops it. He says nothing else meanwhile, and the remarks he would have made are dropped, not saved up. Every
+part's `beats` are its captions. Whoever walks up hears it from wherever it has got to. To hear one at once, open the
+game with `?debug` and run `__ssRuntime.lecture.begin(playerId, 0)`.
+
+### Lines that answer something earlier
+
+`client/game/sound/voiceEncounters.mjs` remembers what has passed between one knight and another, or a machine (a harpoon
+and how far it has dragged him, a machine called out, an Ultimate and what it did, a boast, a burial plot), and raises the
+tag for the line that answers it. Spearer's question is kept there too: asked once the barrage has settled on somebody,
+stopped when the barrage stops, and answered by "It was too much for him" only if that same foe dies of it.
+
 ### Moments
 
 A line says which moments it belongs to (`trigger`); the game raises moments by their tags. When a moment carries

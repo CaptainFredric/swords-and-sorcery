@@ -438,6 +438,7 @@ test('the Credits play the four of them one after another, and stop when told', 
   assert.ok(h.parts().every((each, i, all) => !i || each.options.delay > all[i - 1].options.delay + all[i - 1].buffer.duration));
   h.bank.stopPreview();
   assert.ok(h.parts().every((each) => each.stopped !== null));
+  assert.ok(h.bank.previewSeconds('unlikeOthers') > 60, 'long enough for its button to offer to stop it');
 });
 
 test('the runtime feeds all of it, and the fall is what ends the lecture', () => {

@@ -223,6 +223,14 @@ export class VoiceBank {
     return Boolean(this.previewing);
   }
 
+  /** How long preview(line, take) plays for (seconds), its parts and the breaths between them together. */
+  previewSeconds(line, take = 0) {
+    const takes = this.takes.get(line);
+    if (!takes?.length) return 0;
+    if (VOICE_LINES[line]?.parts) return takes.reduce((sum, part) => sum + part.duration + PREVIEW_PART_GAP, -PREVIEW_PART_GAP);
+    return takes[Math.max(0, Math.min(takes.length - 1, take))].duration;
+  }
+
   /** What another knight is saying now, to move with him ({ line } or null): my own is never moved. */
   speakingLine(speaker) {
     const handle = this.playing.get(speaker);
