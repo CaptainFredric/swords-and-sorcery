@@ -24,6 +24,37 @@ export function numberScale(distance) {
   return Math.max(0.3, Math.min(1, (Number(distance) || 0) / NUMBERS.nearest));
 }
 
+const clamp01 = (n) => Math.max(0, Math.min(1, Number(n) || 0));
+const lerpChannel = (a, b, t) => Math.round(a + (b - a) * t);
+const mixRgb = (a, b, t) => `rgb(${lerpChannel(a[0], b[0], t)}, ${lerpChannel(a[1], b[1], t)}, ${lerpChannel(a[2], b[2], t)})`;
+
+/**
+ * Color palette for floating damage numbers.
+ * Normal blows render in Castleward warm cream-gold; Sheathed in Steel blows
+ * smoothly grade toward cool metallic silver-gray as armor strength rises (0..1).
+ */
+export function damageNumberPalette(steel = 0, heavy = false) {
+  const t = clamp01(steel);
+  const topWarm = heavy ? [255, 240, 194] : [252, 238, 200];
+  const botWarm = heavy ? [255, 227, 154] : [246, 226, 180];
+  const strokeWarm = [40, 14, 8];
+  const topSteel = [242, 247, 255];
+  const midSteel = [206, 218, 232];
+  const botSteel = [148, 165, 188];
+  const strokeSteel = [16, 24, 34];
+  const midWarm = [
+    Math.round((topWarm[0] + botWarm[0]) / 2),
+    Math.round((topWarm[1] + botWarm[1]) / 2),
+    Math.round((topWarm[2] + botWarm[2]) / 2),
+  ];
+  return {
+    top: mixRgb(topWarm, topSteel, t),
+    mid: mixRgb(midWarm, midSteel, t),
+    bottom: mixRgb(botWarm, botSteel, t),
+    stroke: `rgba(${lerpChannel(strokeWarm[0], strokeSteel[0], t)}, ${lerpChannel(strokeWarm[1], strokeSteel[1], t)}, ${lerpChannel(strokeWarm[2], strokeSteel[2], t)}, 0.93)`,
+  };
+}
+
 /**
  * A new blow against a foe whose column is `standing` (oldest first: [{ value, at, ongoing }]).
  * @returns {{join: boolean, value: number, lift: number, drop: number}} join: added to the newest rather than drawn

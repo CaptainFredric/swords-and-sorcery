@@ -5,6 +5,7 @@ import {orientedBoxHit} from '../src/orientedBox.mjs';
 import {biByeHitVolumes} from './biByeComponents.mjs';
 import {soFistVolumes} from './soFistGeometry.mjs';
 import {fightFlightHitVolumes} from './fightFlightComponents.mjs';
+import {medescisionsOf,medescisionHitVolumes,medescisionAllies} from './medescision.mjs';
 import {sampleTransform} from './history.mjs';
 import {areAllies} from '../src/teams.mjs';
 
@@ -68,7 +69,7 @@ export function earliestFrostProximity(room,projectile,before,after,world,now,fl
      p.spawnProtectionUntil>now)continue;
   // A mounted rider is protected by actual machine hit volumes; he is not a
   // second independent proximity target inside his own chassis.
-  if(p.operatingBallistaId||p.operatingRamId||p.operatingFightFlightId)continue;
+  if(p.operatingBallistaId||p.operatingRamId||p.operatingFightFlightId||p.operatingDragOonId||p.aboardDragOonId||p.operatingMedescisionId||p.medescisionPatientOf)continue;
   const past=sampleTransform(p,now-flightDt).position;
   const traveled=Math.hypot(p.position.x-past.x,p.position.y-past.y,p.position.z-past.z);
   const a=traveled<2?[past.x,past.y+.9,past.z]:[p.position.x,p.position.y+.9,p.position.z];
@@ -83,12 +84,14 @@ export function earliestFrostProximity(room,projectile,before,after,world,now,fl
  const machines=[
   {kind:'flight',m:room.fightFlight,volumes:fightFlightHitVolumes(room.fightFlight)},
   {kind:'ram',m:room.soFistication,volumes:soFistVolumes(room.soFistication,now)},
-  {kind:'machine',m:room.biByeLlista,volumes:room.biByeLlista?biByeHitVolumes(room.biByeLlista,now):[]}
+  {kind:'machine',m:room.biByeLlista,volumes:room.biByeLlista?biByeHitVolumes(room.biByeLlista,now):[]},
+  ...medescisionsOf(room).map(med=>({kind:'medescision',m:med,volumes:medescisionHitVolumes(med,room)})),
  ];
  for(const {kind,m,volumes} of machines){
   if(!m||m.retired||m.mode==='DESTROYED'||m.health<=0||m.id===projectile.ballistaId||
     !m.operatorId||m.operatorId===projectile.ownerId||
-    areAllies(room,projectile.ownerId,m.operatorId))continue;
+    areAllies(room,projectile.ownerId,m.operatorId)||
+    (kind==='medescision'&&medescisionAllies(room,m.operatorId,projectile.ownerId)))continue;
   for(const volume of volumes){
    const near=sweptNearBox(from,to,volume);
    if(!near)continue;

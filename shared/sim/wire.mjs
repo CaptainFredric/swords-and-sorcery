@@ -43,7 +43,7 @@ import { readyPracticeUltimate, configurePracticeOneHit, configurePracticeDragOo
 
 import { tryCastSpell, castPreparedSpell, selectPreparedSpell, beginAttack, endAttack, pressButton, setGuard, tryCastOrGauntlet, tryDash, tryGauntletStrike, tryUltimate, releaseOneHitCharge, detonateOneHitWave, fireOneHitWave, applyDamage, killPlayer } from './combat.mjs';
 // Medescision (the Practice lab carriage, medescision; a match keeps its own in medescisions)
-import { serializeMedescision, serializeMedescisions, medescisionAction, medescisionById, medescisionOperate, hasMedescision } from './medescision.mjs';
+import { serializeMedescision, serializeMedescisions, medescisionAction, medescisionById, medescisionOperate, hasMedescision, mountMedescision, medescisionsOf } from './medescision.mjs';
 import { medescisionCommand } from './medescisionLab.mjs';
 // what Medescision's riders cannot do from the seat or the cradle (their buttons are the machine's, or nothing)
 const MEDESCISION_RIDER_BLOCKED = new Set(['cast','castPreparedSpell','castPreparedSlot','castCurrentSpell','gauntlet','dash','ultimate','technique','oneHitRelease','oneHitFire','oneHitDetonate']);
@@ -1030,10 +1030,13 @@ export function applyRoomCommand(room, player, message, time) {
       return reason?{rejected:reason}:{};
     }
     case 'siegeOperate': {
-      // Medescision first: leave its seat (Practice), board its bed, or take its empty seat (Practice)
+      // Medescision first: leave its seat, board its bed, or take an unoccupied compatible seat
       if (hasMedescision(room) && !(room.mode === GAME_MODES.PRACTICE && player.practiceUiFocus && player.operatingMedescisionId)) {
         const handled = medescisionOperate(room, player, time, { practice: room.mode === GAME_MODES.PRACTICE });
-        if (handled) return handled;
+        if (handled) {
+          player.practiceUiFocus = false;
+          return handled;
+        }
       }
       // Practice UI focus protects an EXISTING rider from an accidental
       // dismount as a drawer or Pause menu opens. It must not silently
@@ -1081,6 +1084,10 @@ export function applyRoomCommand(room, player, message, time) {
           });
           if(res.rejected)return {rejected:res.rejected};
           boarded=true;
+        }else if(message.machine==='medescision'){
+          const target=medescisionsOf(room).filter(m=>m.mode!=='DESTROYED'&&!m.operatorId&&(!m.team||!player.team||m.team===player.team))
+            .sort((a,b)=>Math.hypot(player.position.x-a.x,player.position.z-a.z)-Math.hypot(player.position.x-b.x,player.position.z-b.z))[0];
+          boarded=Boolean(target&&mountMedescision(room,target,player,time));
         }else return {rejected:'Unknown siege machine.'};
         if(!boarded)return {rejected:'The selected siege machine cannot be boarded from here.'};
         player.practiceUiFocus=false;

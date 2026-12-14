@@ -1,4 +1,4 @@
-import { NUMBERS, numberScale, placeNumber } from './damageNumbers.mjs';
+import { NUMBERS, damageNumberPalette, numberScale, placeNumber } from './damageNumbers.mjs';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { appUrl } from '../appUrl.mjs';
@@ -1499,9 +1499,10 @@ export class Effects {
   }
 
   /** A damage number that pops and rises off the body. */
-  damageNumber(point, amount, { heavy = false, foe = null, ongoing = false } = {}) {
+  damageNumber(point, amount, { heavy = false, foe = null, ongoing = false, steel = 0 } = {}) {
     const blow = Math.round(amount);
     if (!(blow > 0)) return;
+    const steelBucket = Math.round(Math.max(0, Math.min(1, Number(steel) || 0)) * 20) / 20;
     const now = performance.now() / 1000;
     const column = this.numberColumns ??= new Map();
     const standing = (column.get(foe) ?? []).filter((n) => n.transient.life > 0);
@@ -1511,7 +1512,7 @@ export class Effects {
       const last = standing.at(-1);
       last.value = value;
       last.at = now;
-      last.transient.mesh.material.map = this.#numberTexture(value, heavy);
+      last.transient.mesh.material.map = this.#numberTexture(value, heavy, steelBucket);
       last.transient.life = Math.max(last.transient.life, NUMBERS.life * 0.8);
       return;
     }
@@ -1524,7 +1525,7 @@ export class Effects {
         number.transient.life = Math.min(number.transient.life, NUMBERS.hurried);
       }
     }
-    const material = new THREE.SpriteMaterial({ map: this.#numberTexture(value, heavy), transparent: true, depthTest: false, depthWrite: false });
+    const material = new THREE.SpriteMaterial({ map: this.#numberTexture(value, heavy, steelBucket), transparent: true, depthTest: false, depthWrite: false });
     const sprite = new THREE.Sprite(material);
     sprite.position.set(point.x, point.y + 0.35 * size, point.z);
     sprite.scale.set((heavy ? 0.86 : 0.66) * size, (heavy ? 0.43 : 0.33) * size, 1);
@@ -1535,21 +1536,26 @@ export class Effects {
     material.dispose();
   }
 
-  #numberTexture(value, heavy) {
-    const key = `${value}:${heavy}`;
+  #numberTexture(value, heavy, steel = 0) {
+    const key = `${value}:${heavy}:${steel}`;
     this.numberTextures ??= new Map();
     if (this.numberTextures.has(key)) return this.numberTextures.get(key);
     const canvas = document.createElement('canvas');
     canvas.width = 160;
     canvas.height = 80;
     const g = canvas.getContext('2d');
+    const palette = damageNumberPalette(steel, heavy);
     g.font = `${heavy ? 62 : 52}px "IM Fell English SC", Georgia, serif`;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.lineWidth = 8;
-    g.strokeStyle = 'rgba(40, 14, 8, 0.9)';
+    g.strokeStyle = palette.stroke;
     g.strokeText(String(value), 80, 42);
-    g.fillStyle = heavy ? '#ffe39a' : '#f6e2b4';
+    const grad = g.createLinearGradient(0, 18, 0, 64);
+    grad.addColorStop(0, palette.top);
+    grad.addColorStop(0.5, palette.mid);
+    grad.addColorStop(1, palette.bottom);
+    g.fillStyle = grad;
     g.fillText(String(value), 80, 42);
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;

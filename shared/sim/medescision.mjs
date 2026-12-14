@@ -247,29 +247,49 @@ export function retireMedescision(room, m, nowSec) {
   for (const p of room.players.values()) if (p.leftUnspeared?.machineId === m.id) p.leftUnspeared = null;
 }
 /**
- * The Operate key (T) beside a carriage: its operator leaves it (Practice only; in a match the seat is the machine);
- * an ally beside the bed boards it; anyone beside an empty seat takes it (Practice only). Null when no carriage is
- * involved, so the key goes on to the other machines.
+ * The Operate key (T) beside a carriage: its operator leaves it (both Practice and Siege & Blades),
+ * an ally beside the bed boards it, or anyone beside an empty allied/neutral seat mounts it.
+ * Null when no carriage is involved, so the key goes on to the other machines.
  */
 export function medescisionOperate(room, player, nowSec, { practice = false } = {}) {
   if (!player?.alive) return null;
   if (player.operatingMedescisionId) {
     const m = medescisionById(room, player.operatingMedescisionId);
-    if (!m || !practice) return {};
+    if (!m) return {};
     return dismountMedescision(room, m, player, nowSec) ? {} : { rejected: 'You cannot leave Medescision now.' };
   }
   if (player.medescisionPatientOf) return {};
-  let best = null, bestD = Infinity;
-  for (const m of medescisionsOf(room)) {
-    if (m.mode === 'DESTROYED') continue;
-    const d = Math.hypot(player.position.x - m.x, player.position.z - m.z);
-    if (d < bestD) { best = m; bestD = d; }
+  const list = medescisionsOf(room).filter((m) => m.mode !== 'DESTROYED');
+  // Board an occupied allied carriage's bed if standing right beside its cradle.
+  let bedCandidate = null, bedDist = Infinity;
+  for (const m of list) {
+    if (!m.operatorId || m.patient || !medescisionAllies(room, m.operatorId, player.id)) continue;
+    const bed = medescisionPoint(m, geomOf(m).cradle);
+    const d = Math.hypot(player.position.x - bed.x, player.position.z - bed.z);
+    if (d <= MEDESCISION.boardReach && d < bedDist) { bedCandidate = m; bedDist = d; }
   }
-  if (!best || bestD > MEDESCISION.mountReach + 1) return null;
-  const bed = medescisionPoint(best, geomOf(best).cradle);
-  const nearBed = Math.hypot(player.position.x - bed.x, player.position.z - bed.z) <= MEDESCISION.boardReach;
-  if (nearBed && best.operatorId && !best.patient) { const why = boardMedescision(room, best, player, nowSec); return why ? { rejected: why } : {}; }
-  if (practice && !best.operatorId) return mountMedescision(room, best, player, nowSec) ? {} : { rejected: 'Stand beside Medescision to mount it.' };
+  if (bedCandidate) {
+    const why = boardMedescision(room, bedCandidate, player, nowSec);
+    return why ? { rejected: why } : {};
+  }
+  // Mount the nearest unoccupied compatible carriage within reach (ignore enemy or already-piloted carriages).
+  let mountCandidate = null, mountDist = Infinity;
+  for (const m of list) {
+    if (m.operatorId) continue;
+    if (m.team && player.team && m.team !== player.team) continue;
+    const d = Math.hypot(player.position.x - m.x, player.position.z - m.z);
+    if (d <= MEDESCISION.mountReach && d < mountDist) { mountCandidate = m; mountDist = d; }
+  }
+  if (mountCandidate) {
+    return mountMedescision(room, mountCandidate, player, nowSec) ? {} : { rejected: 'Stand beside Medescision to mount it.' };
+  }
+  // Report a helpful rejection only if standing beside an empty enemy carriage with no other valid action nearby.
+  const nearby = list
+    .map((m) => ({ m, d: Math.hypot(player.position.x - m.x, player.position.z - m.z) }))
+    .filter(({ m, d }) => !m.operatorId && d <= MEDESCISION.mountReach + 1)
+    .sort((a, b) => a.d - b.d)[0];
+  if (nearby && nearby.m.team && player.team && nearby.m.team !== player.team) return null;
+  if (nearby) return mountMedescision(room, nearby.m, player, nowSec) ? {} : { rejected: 'Stand beside Medescision to mount it.' };
   return null;
 }
 
@@ -646,8 +666,16 @@ function harpoonHit(room, m, from, to, world) {
     }
   }
   for (const target of machineTargets(room, m)) for (const s of target.solids) {
-    const r = segmentAabbHit([from.x, from.y, from.z], [to.x, to.y, to.z], s);
-    if (r) take(r.t, { kind: 'machine', id: target.machine.id, machineKind: target.kind, point: { x: r.point[0], y: r.point[1], z: r.point[2] } });
+    const r = s.axes
+      ? orientedBoxHit([from.x, from.y, from.z], [to.x, to.y, to.z], s)
+      : segmentAabbHit([from.x, from.y, from.z], [to.x, to.y, to.z], s);
+    if (r) take(r.t, {
+      kind: 'machine',
+      id: target.machine.id,
+      machineKind: target.kind,
+      componentId: s.componentId ?? r.box?.componentId ?? 'hull',
+      point: { x: r.point[0], y: r.point[1], z: r.point[2] },
+    });
   }
   for (const s of world.solids ?? []) {
     const r = segmentAabbHit([from.x, from.y, from.z], [to.x, to.y, to.z], s);
@@ -750,8 +778,14 @@ function strike(room, m, hit, nowSec, deps) {
     h.jumpWas = Boolean(p.input?.jump); // (a Jump already held as it struck is not a decision)
     h.returnKind = 'struck';
   } else {
-    if (h.loose) { push(room, m, 'harpoonEmbedded', nowSec, { targetKind: hit.kind, surface: hit.surface ?? null, material: hit.material ?? (hit.kind === 'world' ? 'earth' : null), point: hit.point, loose: true }); restorePayload(m, h); startReload(h, 'loose', nowSec); return; }
     const machine = hit.kind === 'machine' ? machineTargets(room).find(t => t.machine.id === hit.id)?.machine : null;
+    if (machine) {
+      deps.damageFleetMachine?.(room, machine, MEDESCISION.harpoonDamage, m.operatorId, 'medescision-harpoon', nowSec, {
+        componentId: hit.componentId ?? 'hull',
+        point: hit.point,
+      });
+    }
+    if (h.loose) { push(room, m, 'harpoonEmbedded', nowSec, { targetKind: hit.kind, targetId: hit.id ?? null, machineKind: hit.machineKind ?? null, surface: hit.surface ?? null, material: hit.material ?? (hit.kind === 'world' ? 'earth' : null), point: hit.point, loose: true }); restorePayload(m, h); startReload(h, 'loose', nowSec); return; }
     h.attach = anchorFor(hit, machine);
     push(room, m, 'harpoonEmbedded', nowSec, { targetKind: hit.kind, targetId: hit.id ?? null, machineKind: hit.machineKind ?? null, surface: hit.surface ?? null, material: hit.material ?? (hit.kind === 'world' ? 'earth' : null), point: hit.point });
     h.returnKind = 'grappled';
@@ -1109,7 +1143,13 @@ function thrust(room, m, nowSec, deps) {
     deps.applyDamage?.(room, m.operatorId, met.id, amount, 'medescision-thrust', nowSec, shove, {});
     if (victim?.alive) deps.staggerBy?.(room, victim, T.stagger * k, nowSec, m.operatorId);
   }
-  if (met?.kind === 'machine') { sp.hits += 1; deps.damageFleetMachine?.(room, met.hit.targetMachine, amount, m.operatorId, 'medescision-thrust', nowSec, { componentId: met.hit.componentId, point: met.hit.point }); }
+  if (met?.kind === 'machine') {
+    sp.hits += 1;
+    deps.damageFleetMachine?.(room, met.hit.targetMachine, amount, m.operatorId, 'medescision-thrust', nowSec, {
+      componentId: met.hit.componentId ?? met.hit.box?.componentId ?? 'hull',
+      point: met.hit.point,
+    });
+  }
   // a projectile that meets the thrust is struck down (not hunted: that is the posture)
   const p = incidentalProjectile(room, m, from, tip, T.incidental);
   if (p && m.charge >= T.incidentalCost) { m.charge -= T.incidentalCost; p.map.delete(p.id); sp.interceptions += 1; surface = 'intercept'; push(room, m, 'intercepted', nowSec, { projectileId: p.id, heavy: p.heavy, point: p.point, prepared: false }); }
@@ -1303,8 +1343,8 @@ export function damageMedescision(room, m, amount, attackerId, source, nowSec, {
     if (shield === 'parry') { parried(room, m, attackerId, nowSec); return false; }
     if (shield === 'block') amount *= MEDESCISION.spearer.guard.blockShare;
   }
-  if (componentId === 'rope') return damageRope(room, m, amount, attackerId, nowSec, source);
-  if (componentId === 'harpoon') return damageHarpoon(room, m, amount, attackerId, source, nowSec);
+  if (componentId === 'rope') return damageRope(room, m, amount, attackerId, nowSec, source, point);
+  if (componentId === 'harpoon') return damageHarpoon(room, m, amount, attackerId, source, nowSec, point);
   if (componentId === 'launcher') {
     if (m.launcherDownUntil) return false;
     m.launcherHealth = Math.max(0, m.launcherHealth - amount); m.hullHitAt = nowSec;
@@ -1323,24 +1363,24 @@ export function damageMedescision(room, m, amount, attackerId, source, nowSec, {
   if (m.health <= 0) wreckMedescision(room, m, nowSec, attackerId);
   return true;
 }
-function damageRope(room, m, amount, attackerId, nowSec, source) {
+function damageRope(room, m, amount, attackerId, nowSec, source, point = null) {
   const h = m.harpoon;
   if (!['embedded', 'launched', 'retracting'].includes(h.state) || h.loose) return false;
   h.ropeHealth = Math.max(0, h.ropeHealth - amount);
-  push(room, m, 'ropeHit', nowSec, { attackerId, source, damage: Math.round(amount * 10) / 10, health: Math.round(h.ropeHealth) });
+  push(room, m, 'ropeHit', nowSec, { attackerId, source, damage: Math.round(amount * 10) / 10, health: Math.round(h.ropeHealth), point });
   if (h.ropeHealth <= 0) {
     if (h.state === 'embedded') severTether(room, m, nowSec, 'cut', attackerId);
     else { push(room, m, 'tetherSevered', nowSec, { reason: 'cut' }); h.payload = null; startReload(h, 'severed', nowSec); }
   }
   return true;
 }
-function damageHarpoon(room, m, amount, attackerId, source, nowSec) {
+function damageHarpoon(room, m, amount, attackerId, source, nowSec, point = null) {
   const h = m.harpoon;
   // the harpoon is naturally Sheathed in Steel (the instrument, not the carriage or its rope)
   const mit = steelMitigate(h.steel, amount, source, nowSec);
   if (mit.turned > 0) h.steel = steelTakes(h.steel, nowSec);
   h.health = Math.max(0, h.health - mit.amount);
-  push(room, m, 'harpoonHit', nowSec, { attackerId, source, damage: Math.round(mit.amount), turned: Math.round(mit.turned), health: Math.round(h.health) });
+  push(room, m, 'harpoonHit', nowSec, { attackerId, source, damage: Math.round(mit.amount), turned: Math.round(mit.turned), steel: mit.strength ?? 0, health: Math.round(h.health), point });
   if (h.health <= 0) destroyHarpoon(room, m, nowSec, attackerId);
   return true;
 }

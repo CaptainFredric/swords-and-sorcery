@@ -544,12 +544,19 @@ export class GameRuntime {
       // Z and the existing upper-right touch VIEW control also work on foot.
       // Never commandeer machine optics or inspection's free camera.
       if(action==='siegeView'&&pressed&&this.localAuth?.alive&&!this.inspectionFree&&
-        !this.localAuth.operatingBallistaId&&!this.localAuth.operatingRamId&&!this.localAuth.operatingFightFlightId&&!this.localAuth.operatingDragOonId&&!this.localAuth.aboardDragOonId){
+        !this.localAuth.operatingBallistaId&&!this.localAuth.operatingRamId&&!this.localAuth.operatingFightFlightId&&!this.localAuth.operatingDragOonId&&!this.localAuth.aboardDragOonId&&!this.localAuth.operatingMedescisionId){
         this.onFootThirdPerson=!this.onFootThirdPerson;
         this.hud.flashText(this.onFootThirdPerson?'THIRD PERSON':'FIRST PERSON','',650);
         return;
       }
-      if (['siegeView','siegeZoom'].includes(action) && pressed && this.localAuth?.alive && (this.localAuth?.operatingBallistaId||this.localAuth?.operatingRamId||this.localAuth?.operatingFightFlightId||this.localAuth?.operatingDragOonId||this.localAuth?.aboardDragOonId)) {
+      if (['siegeView','siegeZoom'].includes(action) && pressed && this.localAuth?.alive && (this.localAuth?.operatingBallistaId||this.localAuth?.operatingRamId||this.localAuth?.operatingFightFlightId||this.localAuth?.operatingDragOonId||this.localAuth?.aboardDragOonId||this.localAuth?.operatingMedescisionId)) {
+        if (this.localAuth?.operatingMedescisionId) {
+          if (action === 'siegeView') {
+            this.siegeView = this.siegeView === 'sight' ? 'third' : 'sight';
+            this.hud.flashText?.(this.siegeView === 'sight' ? 'GUNNER VIEW' : 'THIRD PERSON', '', 650);
+          }
+          return;
+        }
         if (this.localAuth?.operatingDragOonId) {
           if (action === 'siegeView') {
             this.siegeView = this.siegeView === 'third' ? 'sight'
@@ -1496,7 +1503,7 @@ export class GameRuntime {
     this.remotePlayers.pushSnapshot(snapshot, this.presentationNow());
     this.effects.syncProjectiles(snapshot.projectiles ?? []);
     const auth = snapshot.players.find((p) => p.id === this.playerId);
-    const wasMounted = Boolean(this.localAuth?.operatingBallistaId||this.localAuth?.operatingRamId||this.localAuth?.operatingFightFlightId||this.localAuth?.operatingDragOonId||this.localAuth?.aboardDragOonId);
+    const wasMounted = Boolean(this.localAuth?.operatingBallistaId||this.localAuth?.operatingRamId||this.localAuth?.operatingFightFlightId||this.localAuth?.operatingDragOonId||this.localAuth?.aboardDragOonId||this.localAuth?.operatingMedescisionId);
     const previousFlightId=this.localAuth?.operatingFightFlightId??null;
     const currentFlightId=auth?.alive?auth.operatingFightFlightId??null:null;
     if(previousFlightId!==currentFlightId){
@@ -1583,7 +1590,18 @@ export class GameRuntime {
       if (Number.isFinite(yaw)) this.input.yaw = yaw;
       if (Number.isFinite(pitch)) this.input.pitch = pitch;
     }
-    if (wasMounted && (!auth?.alive || !auth?.operatingBallistaId && !auth?.operatingRamId && !auth?.operatingFightFlightId && !auth?.operatingDragOonId && !auth?.aboardDragOonId)) {
+    if (auth?.operatingMedescisionId && !wasMounted) {
+      this.siegeView = 'third';
+      this.siegeCamera = { position: this.camera.position.clone(), quaternion: this.camera.quaternion.clone() };
+      this.input.releaseInputs();
+      this.weapon.setAttack(false);
+      this.weapon.setGuard(false);
+      const med = [snapshot.medescision, ...(snapshot.medescisions ?? [])].find((m) => m?.id === auth.operatingMedescisionId);
+      const heading = med?.heading;
+      this.input.yaw = Number.isFinite(heading) ? heading : (Number.isFinite(auth.yaw) ? auth.yaw : (Number.isFinite(this.input.yaw) ? this.input.yaw : 0));
+      this.input.pitch = 0;
+    }
+    if (wasMounted && (!auth?.alive || !auth?.operatingBallistaId && !auth?.operatingRamId && !auth?.operatingFightFlightId && !auth?.operatingDragOonId && !auth?.aboardDragOonId && !auth?.operatingMedescisionId)) {
       this.flightDashPresentation.reset();
       this.siegeView='third';this.siegeReturnView=undefined;
       this.input.releaseInputs();
@@ -2386,7 +2404,7 @@ export class GameRuntime {
           if (event.amount > 0 && event.victimId !== me && this.view.damageNumbers) {
             const showNumber = () => {
               const victim = this.#bodyPosition(event.victimId);
-              if (victim) this.effects.damageNumber({ x: victim.x, y: victim.y + 1.85, z: victim.z }, event.amount, { heavy: event.amount >= 40, foe: event.victimId, ongoing: event.source === 'burn' || Boolean(event.ongoing) });
+              if (victim) this.effects.damageNumber({ x: victim.x, y: victim.y + 1.85, z: victim.z }, event.amount, { heavy: event.amount >= 40, foe: event.victimId, ongoing: event.source === 'burn' || Boolean(event.ongoing), steel: event.steel ?? 0 });
             };
             if (event.source === 'sword') this.remotePlayers.showRiposteBraceCue(event.victimId, event.at, showNumber);
             else showNumber();
@@ -2411,6 +2429,43 @@ export class GameRuntime {
           // (the side it came from: the push runs away from whoever struck)
           const push = this.#pushTowardMe(event.attackerId);
           this.hud.hurt?.({ amount: event.amount, side: -push.x });
+        }
+      }
+      // Siege machine and structure damage numbers (including Steel gray/silver gradient when armor reduced the blow).
+      if (event.attackerId === me && this.view.damageNumbers) {
+        const machineDamaged =
+          event.type === 'bibyeDamaged' ? { id: event.ballistaId, amount: event.amount, point: event.point, comp: event.componentId, steel: event.steel ?? 0 }
+          : event.type === 'soFistDamaged' ? { id: event.machineId, amount: event.amount, point: event.point, comp: event.componentId, steel: event.steel ?? (event.componentId === 'Fist' ? 1 : 0) }
+          : event.type === 'fightFlightComponentHit' ? { id: event.machineId, amount: event.damage, point: event.point, comp: event.component, steel: event.steel ?? 0 }
+          : event.type === 'dragOonDamaged' ? { id: event.machineId, amount: event.amount, point: event.point, comp: event.componentId, steel: event.steel ?? 1 }
+          : (event.type === 'medescision' && ['hullHit', 'launcherHit', 'ropeHit', 'harpoonHit'].includes(event.kind))
+            ? { id: event.machineId, amount: event.damage, point: event.point, comp: event.componentId ?? event.kind, steel: event.steel ?? (event.kind === 'harpoonHit' ? 1 : 0), isMed: true }
+          : null;
+        if (machineDamaged && machineDamaged.amount > 0) {
+          const target = machineDamaged.isMed
+            ? this.#medescisionStates().find((c) => c?.id === machineDamaged.id)
+            : this.#siegeMachine(machineDamaged.id);
+          const compPos = machineDamaged.point ?? (machineDamaged.comp ? this.#siegeComponentPosition(machineDamaged.id, machineDamaged.comp) : null);
+          const pos = compPos ?? (target ? { x: target.x, y: (target.y ?? 0) + 1.4, z: target.z } : null);
+          if (pos) {
+            const ongoing = typeof event.source === 'string' && (event.source.includes('dot') || event.source.includes('flame') || event.source === 'dragoon-camp-fire' || event.source === 'dragoon-radiant-heat');
+            this.effects.damageNumber({ x: pos.x, y: (pos.y ?? 0) + 0.38, z: pos.z }, machineDamaged.amount, {
+              heavy: machineDamaged.amount >= 40,
+              foe: `machine:${machineDamaged.id}`,
+              ongoing,
+              steel: machineDamaged.steel,
+            });
+          }
+        } else if (event.type === 'structureDamaged' && event.amount > 0) {
+          const pos = event.point ?? this.world?.getStructureCenter?.(event.structureId) ?? null;
+          if (pos) {
+            this.effects.damageNumber({ x: pos.x, y: (pos.y ?? 0) + 0.45, z: pos.z }, event.amount, {
+              heavy: event.amount >= 40,
+              foe: `struct:${event.structureId}`,
+              ongoing: event.source === 'burn',
+              steel: 0,
+            });
+          }
         }
       }
       if(event.type==='flightTerminalAscended'){
@@ -3912,9 +3967,31 @@ export class GameRuntime {
       if (hitAt) {
         const attacker = this.#bodyPosition(event.attackerId);
         const dir = attacker ? { x: hitAt.x - attacker.x, y: (hitAt.y ?? 0) - ((attacker.y ?? 0) + 1.2), z: hitAt.z - attacker.z } : null;
-        this.effects.spearerHit(hitAt, dir, { machine: true, steel: event.type === 'dragOonDamaged' || event.componentId === 'harpoon' });
+        this.effects.spearerHit(hitAt, dir, {
+          machine: true,
+          steel: event.type === 'dragOonDamaged' || event.componentId === 'harpoon' || (event.type === 'soFistDamaged' && event.componentId === 'Fist') || (event.steel ?? 0) > 0.05,
+        });
       }
       if (event.attackerId === me) (this.medescisionLab?.view ?? this.medescisionView)?.jolt(0.01);
+      return;
+    }
+    if (event.type === 'medescision' && ['hullHit', 'launcherHit', 'harpoonHit', 'ropeHit'].includes(event.kind)) {
+      const targetMachine = this.#medescisionStates().find((c) => c?.id === event.machineId);
+      const hitAt = event.point ?? (targetMachine ? { x: targetMachine.x, y: (targetMachine.y ?? 0) + 1.0, z: targetMachine.z } : null);
+      if (hitAt) {
+        if (event.kind === 'launcherHit' || event.kind === 'harpoonHit') {
+          this.effects.wallClang?.(hitAt);
+          this.effects.sparks?.(hitAt, event.kind === 'harpoonHit' ? 0x9ec5ff : 0xf8b267, 10);
+        } else if (event.kind === 'ropeHit') {
+          this.effects.sparks?.(hitAt, 0xd9c9a8, 6);
+        } else {
+          this.effects.splinters?.(hitAt);
+          this.effects.hitBurst?.(hitAt, null, { heavy: (event.damage ?? 0) >= 25, quality: 0.7 });
+        }
+      }
+      if (event.machineId === this.localAuth?.operatingMedescisionId && (event.damage ?? 0) > 0) {
+        (this.medescisionLab?.view ?? this.medescisionView)?.jolt(0.025 + Math.min(0.08, (event.damage ?? 0) * 0.002));
+      }
       return;
     }
     if (event.type !== 'medescision' || event.kind !== 'collision' || !event.point || event.outcome === 'push') return;

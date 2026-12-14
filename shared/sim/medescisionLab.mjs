@@ -25,7 +25,7 @@ export function medescisionCommand(room, player, message, nowSec, deps = {}) {
       // (keep the selected model on rebuild while carrying the player's equipped Skill and infusions)
       const skill = message.skill ?? selectedSiegeSkill(player, 'medescision');
       const infusions = message.infusions ?? selectedMedescisionInfusions(player);
-      room.medescision = createMedescision({ ...spot, skill, infusions, ...(m?.model ? { model: m.model } : {}) }, nowSec);
+      room.medescision = createMedescision({ ...spot, team: player.team ?? null, skill, infusions, ...(m?.model ? { model: m.model } : {}) }, nowSec);
       room.events.push({ type: 'medescision', kind: 'spawned', machineId: room.medescision.id, at: nowSec });
       return {};
     }

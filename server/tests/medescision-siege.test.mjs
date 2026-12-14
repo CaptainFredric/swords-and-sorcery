@@ -117,14 +117,17 @@ test('Siege Blades: two carriages at once each keep their own state; one harpoon
   assert.ok(ma.harpoon.rope.length < before - 1, `wound in (${before.toFixed(1)} → ${ma.harpoon.rope.length.toFixed(1)} m)`);
 });
 
-test('the Skill key and the Operate key reach the right carriage; a match seat cannot be left, a Practice one can', () => {
+test('the Skill key and the Operate key reach the right carriage; both Siege Blades and Practice allow dismount & remount', () => {
   const { r, players: [medic] } = siegeWith([['medic', TEAMS.ATTACKERS, MEDESCISION_ID], ['foe', TEAMS.DEFENDERS, 'so-fist-ication']]);
   const m = r.getMachineForPlayer(medic.id);
   m.skillId = 'spearerOfBadNews';
   const res = applyRoomCommand(r, medic, { type: 'siegeSkill' }, 8);
   assert.equal(m.spearer.active, true, `U starts Spearer of Bad News (${JSON.stringify(res)})`);
   applyRoomCommand(r, medic, { type: 'siegeOperate' }, 8.1);
-  assert.equal(medic.operatingMedescisionId, m.id, 'in a match the seat is the machine');
+  assert.equal(medic.operatingMedescisionId, null, 'Siege Blades allows dismounting Medescision like the other machines');
+  assert.equal(m.operatorId, null);
+  applyRoomCommand(r, medic, { type: 'siegeOperate' }, 8.2);
+  assert.equal(medic.operatingMedescisionId, m.id, 'and standing beside an allied carriage remounts it');
 
   const p = room(GAME_MODES.PRACTICE);
   const op = human(p, 'op', null), friend = human(p, 'friend', null, { x: 3, z: 0 });
@@ -141,17 +144,29 @@ test('the Skill key and the Operate key reach the right carriage; a match seat c
   assert.equal(op.operatingMedescisionId, null, 'in Practice T leaves the seat');
 });
 
-test('Practice: the machine list builds Medescision and seats its builder', () => {
+test('Practice: the machine list builds Medescision nearby without auto-mounting, and Operate mounts it cleanly even near an enemy carriage', () => {
   const p = room(GAME_MODES.PRACTICE);
   const me = human(p, 'me', null);
   me.yaw = 0;
   const res = applyRoomCommand(p, me, { type: 'practiceSiege', action: 'build', machine: 'medescision' }, 1);
   assert.ok(!res?.rejected, res?.rejected);
   assert.ok(p.medescision);
-  assert.equal(me.operatingMedescisionId, p.medescision.id);
+  assert.equal(me.operatingMedescisionId ?? null, null, 'Practice build spawns Medescision nearby rather than auto-seating the player');
   assert.equal(medescisionsOf(p).length, 1);
+
+  // Even if an occupied enemy carriage is closer, Operate mounts our unoccupied Practice carriage within reach
+  const foeCarriage = createMedescision({ id: 'hostile-med', x: me.position.x + 1.5, z: me.position.z - 1.5 });
+  const foe = p.addServerActor({ id: 'mal', name: 'Dr. Mal', actorKind: 'bot' }, 1);
+  foe.position = { x: foeCarriage.x, y: 0, z: foeCarriage.z };
+  p.medescisions.set(foeCarriage.id, foeCarriage);
+  assert.equal(mountMedescision(p, foeCarriage, foe, 1), true);
+  me.position = { x: p.medescision.x, y: 0, z: p.medescision.z - 2 };
+  applyRoomCommand(p, me, { type: 'siegeOperate' }, 1.5);
+  assert.equal(me.operatingMedescisionId, p.medescision.id, 'Operate mounts the empty Practice Medescision');
+
   applyRoomCommand(p, me, { type: 'practiceSiege', action: 'dismantle', machine: 'medescision' }, 2);
   assert.equal(p.medescision, null);
+  assert.equal(me.operatingMedescisionId, null);
 });
 
 test('a carriage harpoon meets a seated machine operator\'s machine, never plucks them out of it', () => {
@@ -286,4 +301,77 @@ test("the lab's target buttons put targets on open ground the launcher can see: 
     const t = (-8 - muzzle.z) / d.z, xAt = muzzle.x + d.x * t;
     assert.ok(t > 1 || t < 0 || Math.abs(xAt) > 2.5, `${p.id} at ${p.position.x.toFixed(1)}, ${p.position.z.toFixed(1)} is in sight`);
   }
+});
+
+test('Medescision harpoon damages enemy siege machines, and Spearer of Bad News hits & flashes So-Fist-ication Fist', () => {
+  const { r, players: [medic, foe] } = siegeWith([['medic', TEAMS.ATTACKERS, MEDESCISION_ID], ['foe', TEAMS.DEFENDERS, 'so-fist-ication']]);
+  const m = r.getMachineForPlayer(medic.id);
+  const ram = r.getMachineForPlayer(foe.id);
+  Object.assign(m, { x: 0, y: 0, z: 0, heading: 0 });
+  Object.assign(ram, { x: 0, y: 0, z: -10, heading: Math.PI }); // facing Medescision so Fist sticks out toward z = -4.2
+  const aimRam = () => {
+    const mz = medescisionMuzzle(m);
+    medic.input = { forward: 0, right: 0, yaw: Math.atan2(-(ram.x - mz.x), -(ram.z - mz.z)), pitch: 0, attack: false, guard: false };
+  };
+  let t = run(r, 0.5, 8, aimRam);
+  const fist0 = ram.components.Fist.health;
+  const hull0 = ram.health;
+  applyRoomCommand(r, medic, { type: 'attack', down: true }, t);
+  t = run(r, 0.5, t, aimRam);
+  assert.ok(ram.components.Fist.health < fist0 || ram.health < hull0, 'harpoon impact deals damage to an opposing siege machine');
+
+  // Switch cleanly to Spearer of Bad News at close range facing the Fist
+  if (m.harpoon.state === 'embedded') {
+    applyRoomCommand(r, medic, { type: 'guard', down: true }, t);
+    t = run(r, 0.9, t, aimRam);
+  } else {
+    t = run(r, 1.5, t, aimRam);
+  }
+  Object.assign(m, { x: 0, z: -0.5, heading: 0 });
+  Object.assign(ram, { x: 0, z: -5.2, heading: Math.PI });
+  m.skillId = 'spearerOfBadNews';
+  m.harpoon.state = 'ready';
+  m.harpoon.reloadUntil = 0;
+  r.events.length = 0;
+  applyRoomCommand(r, medic, { type: 'siegeSkill' }, t);
+  assert.equal(m.spearer.active, true);
+  const fistBefore = ram.components.Fist.health;
+  t = run(r, 0.8, t, () => {
+    aimRam();
+    medic.input.attack = true;
+  });
+  assert.ok(ram.components.Fist.health < fistBefore, `Spearer damaged So-Fist-ication Fist (${fistBefore} -> ${ram.components.Fist.health})`);
+  const fistHit = r.events.find((e) => e.type === 'soFistDamaged' && e.componentId === 'Fist' && e.source === 'medescision-thrust');
+  assert.ok(fistHit, 'emits soFistDamaged targeting Fist');
+  assert.equal(fistHit.steel, 1, 'armored Fist carries Steel strength 1 for silver hit feedback');
+  assert.ok(fistHit.point, 'includes impact point for hit VFX');
+});
+
+test('Frost Ballista Bolt deals normal single-bolt damage to Medescision instead of double-hitting operator and carriage', async () => {
+  const { fireBiByeMobile, BI_BYE_LLISTA_CONFIG } = await import('../../shared/sim/biByeLlista.mjs');
+  const { r, players: [gunner, medic] } = siegeWith([
+    ['gunner', TEAMS.ATTACKERS, 'bi-bye-llista'],
+    ['medic', TEAMS.DEFENDERS, MEDESCISION_ID],
+  ]);
+  const bl = r.getMachineForPlayer(gunner.id);
+  const med = r.medescisions.get(medic.operatingMedescisionId);
+  assert.ok(bl && med);
+  bl.x = 0; bl.y = 0; bl.z = 0; bl.heading = 0; bl.baseYaw = 0; bl.yaw = 0; bl.pitch = -0.09; bl.upperYaw = 0; bl.upperPitch = -0.09; bl.mainYaw = 0; bl.mainPitch = -0.09; bl.terrainInitialized = false;
+  med.x = 0; med.y = 0; med.z = -12; med.heading = 0;
+  let t = run(r, 0.2, 7.5, () => {
+    gunner.input = { forward: 0, right: 0, yaw: 0, pitch: -0.09 };
+    medic.input = { forward: 0, right: 0, yaw: 0, pitch: 0 };
+  });
+  const med0 = med.health;
+  const op0 = medic.health;
+  assert.equal(fireBiByeMobile(r, bl, t), true);
+  t = run(r, 1.2, t, () => {
+    gunner.input = { forward: 0, right: 0, yaw: 0, pitch: -0.09 };
+    medic.input = { forward: 0, right: 0, yaw: 0, pitch: 0 };
+  });
+  const medLost = med0 - med.health;
+  const opLost = op0 - medic.health;
+  assert.ok(medLost > 0 && medLost <= BI_BYE_LLISTA_CONFIG.shotI.directDamage,
+    `Medescision hull took ${medLost} (must be <= directDamage ${BI_BYE_LLISTA_CONFIG.shotI.directDamage}, never double-dipped)`);
+  assert.equal(opLost, 0, 'operator inside carriage does not take duplicate Frost bolt damage');
 });

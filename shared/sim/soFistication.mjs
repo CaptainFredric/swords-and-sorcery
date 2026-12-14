@@ -625,9 +625,10 @@ export function damageSoFistication(room,b,amount,attackerId,source,now,{compone
  // Existing piston armor is applied first. Only additional temporary Steel
  // mitigation spends the conditional restoration pool.
  const ward=mitigateSiegeSteel(room,b,amount,source,now,{componentId,point});
+ const steel=Math.max(componentId==='Fist'?1:0,ward.strength??0);
  amount=ward.amount;
  target.health=Math.max(0,target.health-amount);target.lastHitAt=now;
- room.events.push({type:'soFistDamaged',machineId:b.id,componentId,amount:old-target.health,health:target.health,maxHealth:target.maxHealth??b.maxHealth,point,pointLocal:point?boxLocal(soFistFrame(b),[point.x,point.y,point.z]):null,poseOffset:soFistPose(b,now).offset,attackerId,source,at:now});
+ room.events.push({type:'soFistDamaged',machineId:b.id,componentId,amount:old-target.health,health:target.health,maxHealth:target.maxHealth??b.maxHealth,point,pointLocal:point?boxLocal(soFistFrame(b),[point.x,point.y,point.z]):null,poseOffset:soFistPose(b,now).offset,steel,attackerId,source,at:now});
  if(componentId==='hull'&&b.skill?.phase==='primed'&&target.health>0){b.skill.chassisDamage+=(old-target.health);if(b.skill.chassisDamage>=SIEGE_SKILLS.beatToThePunch.chassisTrigger)triggerSoFistSkill(room,b,now,'chassis');}
  if(target.health===0&&['Fist','Drive','hull'].includes(componentId)&&b.hellping)
   releaseHellpingHand(room,b,now,{force:true});

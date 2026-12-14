@@ -1658,12 +1658,12 @@ export function applyDamage(room, attackerId, victimId, amount, source, nowSec, 
   // Apply centralized Steel mitigation if victim is Sheathed in Steel and not already mitigated
   if (!skipSteel && !bypassImmunity && !steel && victim.steel && finalAmount > 0) {
     const mit = steelMitigate(victim.steel, finalAmount, source, nowSec, minDamage);
+    if (mit.strength > 0.005) finalSteel = Math.max(finalSteel, mit.strength);
     if (mit.turned > 0) {
       if (source !== 'burn' && source !== 'rupture') {
         victim.steel = steelTakes(victim.steel, nowSec);
       }
       finalAmount = mit.amount;
-      finalSteel = mit.strength;
       finalTurned = mit.turned;
     }
   }

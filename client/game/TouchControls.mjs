@@ -98,8 +98,8 @@ const ROLE_CONTROL_VISIBILITY = {
   ballista: new Set(['attack', 'guard', 'jump', 'crouch', 'sprint', 'dash', 'ultimate', 'siegeSkill', 'siegeSweep', 'interact', 'siegeView']),
   ram: new Set(['attack', 'guard', 'jump', 'crouch', 'sprint', 'dash', 'ultimate', 'ramFlick', 'siegeSkill', 'interact', 'siegeView']),
   flight: new Set(['attack', 'guard', 'jump', 'crouch', 'sprint', 'dash', 'ultimate', 'siegeSkill', 'siegeWeapon', 'interact', 'siegeView']),
-  // Medescision: the harpoon, letting go, the Leap (Jump), the handbrake (Sprint), the Skill, and (Practice) leaving the seat
-  medescision: new Set(['attack', 'guard', 'jump', 'sprint', 'siegeSkill', 'interact']),
+  // Medescision: the harpoon, letting go, the Leap (Jump), the handbrake (Sprint), the Skill, gunner View, and leaving the seat
+  medescision: new Set(['attack', 'guard', 'jump', 'sprint', 'siegeSkill', 'interact', 'siegeView']),
 };
 
 const svg = (icon) => iconSvg(icon);
@@ -485,7 +485,7 @@ export class TouchControls {
       const visible=dragOon?['attack','guard','jump','crouch','siegeSkill','ultimate','spell','interact','siegeView','pause','scores','practiceTools']:
         flight?['attack','guard','dash','jump','ultimate','siegeSkill','siegeWeapon','spell','interact','siegeView','pause','scores','practiceTools']:
         ram?['attack','ramFlick','dash','jump','crouch','siegeSkill','spell','interact','siegeView','pause','scores','practiceTools']:
-        medescision?['attack','guard','jump','sprint','siegeSkill','interact','pause','scores','practiceTools']:
+        medescision?['attack','guard','jump','sprint','siegeSkill','interact','siegeView','pause','scores','practiceTools']:
         ballista?['attack','siegeSkill','siegeSweep','siegeWeapon','siegeBoth','deploy','spell','interact','siegeView','pause','scores','practiceTools']:
         ['attack','guard','dash','jump','spell','ultimate','technique','crouch','gauntlet','interact','siegeView','pause','scores','practiceTools'];
       for(const [action,button]of Object.entries(this.buttons))
@@ -842,6 +842,17 @@ export class TouchControls {
       const nearRam=Boolean(local.alive&&rb&&rb.health>0&&!rb.retired&&
         !rb.operatorId&&(!rb.team||rb.team===local.team)&&
         ramMountReach(local,rb,soFistEntry(rb),station));
+      const meds=[snapshot?.medescision,...(snapshot?.medescisions??[])].filter(Boolean);
+      const nearMedSeat=Boolean(local.alive&&!med&&!local.medescisionPatientOf&&meds.some(m=>
+        m.mode!=='DESTROYED'&&(m.health??0)>0&&!m.operatorId&&(!m.team||!local.team||m.team===local.team)&&
+        Math.hypot((m.x??0)-local.position.x,(m.z??0)-local.position.z)<=6));
+      const nearMedBed=Boolean(!nearMedSeat&&local.alive&&!med&&!local.medescisionPatientOf&&meds.some(m=>{
+        if(m.mode==='DESTROYED'||!(m.health>0)||!m.operatorId||m.patient)return false;
+        const op=snapshot?.players?.find(p=>p.id===m.operatorId);
+        const allied=Boolean((m.team&&local.team&&m.team===local.team)||(op?.medescisionCrew&&local.medescisionCrew));
+        return allied&&Math.hypot((m.x??0)-local.position.x,(m.z??0)-local.position.z)<=4.5;
+      }));
+      const nearMed=nearMedSeat||nearMedBed;
       const mounted = Boolean(local.alive && (local.operatingBallistaId||local.operatingRamId||local.operatingFightFlightId||drag||med));
       const layoutChanged=this.mounted!==mounted||this.flightMounted!==flight||this.medMounted!==med||
         this.ramMounted!==ram||this.ballistaMounted!==ballista||this.dragMounted!==drag||
@@ -1125,12 +1136,12 @@ export class TouchControls {
         if (this.buttons.siegeView) {
           const onFoot=!mounted;
           this.buttons.siegeView.hidden=!local.alive;
-          this.buttons.siegeView.querySelector('span').textContent=onFoot||ram||flight?'VIEW':'VIEW ↑';
+          this.buttons.siegeView.querySelector('span').textContent=onFoot||ram||flight||med?'VIEW':'VIEW ↑';
           this.buttons.siegeView.classList.toggle('on',onFoot&&onFootThirdPerson);
           this.buttons.siegeView.setAttribute('aria-pressed',String(onFoot&&onFootThirdPerson));
           this.buttons.siegeView.setAttribute('aria-label',onFoot
             ? `Spellblade view: ${onFootThirdPerson?'third person':'first person'}. Tap to switch.`
-            : ram?'Change ram view':flight?'Change flying machine view'
+            : ram?'Change ram view':flight?'Change flying machine view':med?'Switch between third-person and gunner view'
             :'Tap to change ballista view. Swipe up to zoom ahead of the bow. Tap again to return.');
           if(!local.alive)this.viewGesture=null;
         }
@@ -1146,8 +1157,7 @@ export class TouchControls {
 
         if (mounted) {
           if (this.buttons.interact) {
-            // (a match's Medescision seat is the machine: only Practice lets its operator step down)
-            this.buttons.interact.hidden = med && snapshot?.mode !== 'PRACTICE';
+            this.buttons.interact.hidden = false;
             delete this.buttons.interact.dataset.mountTarget;
             const label = this.buttons.interact.querySelector('span');
             const text = flight ? 'EJECT' : 'LEAVE';
@@ -1163,15 +1173,17 @@ export class TouchControls {
             this.buttons.deploy.setAttribute('aria-label',modeButton.disabled?modeButton.label+' in progress':modeButton.label==='MOBILE'?'Pack into mobile configuration':'Deploy heavy siege mode');
             this.buttons.deploy.setAttribute('aria-disabled',modeButton.disabled?'true':'false');
           }
-        } else if (nearDragOon||nearFlight||nearRam||(near && bl?.mode !== 'DESTROYED')) {
+        } else if (nearDragOon||nearFlight||nearRam||nearMed||(near && bl?.mode !== 'DESTROYED')) {
           if (this.buttons.interact) {
             this.buttons.interact.hidden = false;
             const label = this.buttons.interact.querySelector('span');
-            if (label && label.textContent !== 'MOUNT') label.textContent = 'MOUNT';
+            const text = nearMedBed ? 'BOARD' : 'MOUNT';
+            if (label && label.textContent !== text) label.textContent = text;
             this.buttons.interact.dataset.mountTarget = nearDragOon ? 'drag-oon'
               : nearFlight ? 'fight-and-flight'
-              : nearRam ? 'so-fist-ication' : 'bi-bye-llista';
-            this.buttons.interact.setAttribute('aria-label',nearDragOon?'Board DRAG-OON':nearFlight?'Mount Fight-and-Flight':nearRam?'Operate ram':'Mount ballista');
+              : nearRam ? 'so-fist-ication'
+              : nearMed ? 'medescision' : 'bi-bye-llista';
+            this.buttons.interact.setAttribute('aria-label',nearDragOon?'Board DRAG-OON':nearFlight?'Mount Fight-and-Flight':nearRam?'Operate ram':nearMedBed?'Board Medescision bed':nearMed?'Mount Medescision':'Mount ballista');
           }
           if (this.buttons.deploy) this.buttons.deploy.hidden = true;
         } else {

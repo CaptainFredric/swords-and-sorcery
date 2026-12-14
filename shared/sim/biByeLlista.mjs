@@ -1,6 +1,7 @@
 import {siegeDisasterImpairment} from './oneHitMachineDisruption.mjs';
 import { getFleetMachines, getFleetSolids, blastFleet, getMachineKind, damageFleetMachine } from './fleetGeometry.mjs';
 import { dragOonFirstHit } from './dragOonGeometry.mjs';
+import { medescisionsOf, medescisionFirstHit, medescisionAllies } from './medescision.mjs';
 import {ballistaMountReach} from '../src/siegeMountReach.mjs';
 import { edgeMachineProgressAllowed } from '../src/edgeBoundary.mjs';
 import {flushQueuedSiegeLoadout,selectedSiegeSkill} from '../src/siegeLoadout.mjs';
@@ -493,7 +494,7 @@ export function damageBiByeLlista(room, ballista, amount, attackerId, source, no
   component.health -= dealt;
   component.lastHitAt = nowSec;
   room.events?.push({ type: 'bibyeDamaged', ballistaId: ballista.id, componentId, amount: dealt,
-    health: component.health, attackerId, source, material, point: point ?? {x:ballista.x,y:ballista.y+1,z:ballista.z}, at: nowSec });
+    health: component.health, steel: ward.strength ?? 0, attackerId, source, material, point: point ?? {x:ballista.x,y:ballista.y+1,z:ballista.z}, at: nowSec });
   if (componentId !== 'hull' && component.health === 0) {
     component.failedAt = nowSec;
     room.events?.push({type:'bibyeComponentFailed',ballistaId:ballista.id,componentId,point,at:nowSec});
@@ -951,6 +952,20 @@ export function stepBiByeProjectiles(room, dt, nowSec, world = room.world, { fil
         });
       }
     }
+    for (const med of medescisionsOf(room)) {
+      if (med.mode === 'DESTROYED' || med.health <= 0) continue;
+      if (projectile.ownerId && (med.operatorId === projectile.ownerId || medescisionAllies(room, med.operatorId, projectile.ownerId))) continue;
+      const hit = medescisionFirstHit(med, [before.x, before.y, before.z], [after.x, after.y, after.z], projectile.radius ?? 0, room);
+      if (hit) {
+        hits.push({
+          ...hit,
+          kind: 'medescision',
+          targetMachine: med,
+          box: hit.box,
+          point: Array.isArray(hit.point) ? { x: hit.point[0], y: hit.point[1], z: hit.point[2] } : hit.point,
+        });
+      }
+    }
 
     // 2. Ground terrain collision
     const ground = surfaceHeightAt(after.x, after.z, before.y, world);
@@ -972,6 +987,7 @@ export function stepBiByeProjectiles(room, dt, nowSec, world = room.world, { fil
     for (const player of room.players.values()) {
       if (!player.alive || player.id === projectile.ownerId) continue;
       if (areAllies(room, projectile.ownerId, player.id)) continue;
+      if (projectile.subKind === 'conditioning' && (player.operatingMedescisionId || player.medescisionPatientOf || player.operatingDragOonId || player.aboardDragOonId)) continue;
       if (projectile.piercedVictimIds?.includes(player.id)) continue;
 
       const rad = projectile.radius ?? 0;
@@ -1069,7 +1085,7 @@ export function stepBiByeProjectiles(room, dt, nowSec, world = room.world, { fil
 
       for (const hit of hits) {
         // Solid world obstacle or ground decisively stops the physical bolt
-        if (hit.kind === 'solid' || hit.kind === 'ground' || hit.kind === 'machine' || hit.kind === 'ram' || hit.kind === 'flight') {
+        if (hit.kind === 'solid' || hit.kind === 'ground' || hit.kind === 'machine' || hit.kind === 'ram' || hit.kind === 'flight' || hit.kind === 'medescision') {
           if(hit.kind==='solid')damageStructureSolid(room,hit.box,projectile.directDamage,projectile.ownerId,'bibye-siege',nowSec,{point:hit.point});
           if(hit.targetMachine){
             const tm=hit.targetMachine;
@@ -1262,7 +1278,7 @@ function detonateFrostBlast(room, projectile, point, nowSec, directVictimId = nu
     if (!victim.alive || victim.spawnProtectionUntil > nowSec) continue;
     // Proximity never makes the protected operator a second chassis target.
     if(projectile.proximityFrost&&
-      (victim.operatingBallistaId||victim.operatingRamId||victim.operatingFightFlightId))continue;
+      (victim.operatingBallistaId||victim.operatingRamId||victim.operatingFightFlightId||victim.operatingDragOonId||victim.aboardDragOonId||victim.operatingMedescisionId||victim.medescisionPatientOf))continue;
     if (victim.id === projectile.ownerId) continue;
     if (areAllies(room, projectile.ownerId, victim.id)) continue;
 
