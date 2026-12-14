@@ -228,7 +228,7 @@ registry
   })
   .defineSetting({
     id: 'loadout.technique', section: 'loadout', label: 'Sword Technique', type: 'choice', default: 'rigid_riposte',
-    options: [{value:'rigid_riposte',label:'Rigid Riposte'}, {value:'whirl_wind',label:'Whirl Like the Wind'}]
+    options: [{value:'rigid_riposte',label:'Rigid Riposte'}, {value:'whirl_wind',label:'Cutting Corners'}]
   })
   .defineSetting({
     id: 'loadout.bibyeSkill', section: 'loadout', label: 'Bi-Bye-llista Skill', type: 'choice', default: SIEGE_LOADOUT_DEFAULT.biBye,
