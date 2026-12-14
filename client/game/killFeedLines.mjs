@@ -3,6 +3,7 @@
 //
 // TO ADD A LINE to a cause that already has some, add ['itsId', '{k} did something to {v}'] to that rule. That is all.
 //   {k} the killer, {v} the fallen, {o} Medescision's operator; {k's}, {v's}, {o's}: theirs.
+//   {n} how many opponents had hurt them, in words.
 //   Collective lines: {and} 'Perry, Basil, and Bram'; {list} 'Perry, Basil, Bram'; {first} and {rest} of them.
 //   { often: 3, oftenWhen: 'noRespawn' } three times as likely when that holds, and as likely as any other otherwise.
 //   { if: 'steeled' } only when that condition holds (CONDITIONS, below); { often: 3 } three times as likely.
@@ -33,7 +34,15 @@ export const CONDITIONS = Object.freeze({
   pelted: { test: (e) => Boolean(e.pelted), says: 'At least three bolts of one volley struck them.', facts: { pelted: true } },
   notASquire: { test: (e, c) => !/^squire\b/i.test(c.victim), says: 'Never said of an actual Squire.' },
   noRespawn: { test: (e, c) => c.mode === 'EDGE_OF_VICTORY', says: 'Only in Edge of Victory, where nobody respawns.', mode: 'EDGE_OF_VICTORY' },
-  circleLately: { test: (e, c) => Boolean(c.recentCircle), says: 'More likely shortly after the feed said they could not stand in a circle.' },
+  circleLately: { test: (e, c) => Boolean(c.recentCircle), says: 'More likely shortly after the feed said they could not stand in a circle.', context: { recentCircle: true } },
+  // (what the client itself has seen of the match: context, from GameRuntime)
+  doorLately: { test: (e, c) => Boolean(c.recentDoor) && e.source !== 'so-fist-flick', says: 'Within a minute of the feed saying they were shown the door, and not by another flick.', context: { recentDoor: true } },
+  onARun: { test: (e, c) => c.victimRun >= 3, says: 'They had felled at least three knights since their own last fall.', context: { victimRun: 3 } },
+  fellowConductor: { test: (e, c) => c.victimSpell === 'line_of_conduct', says: 'The fallen carries Line of Conduct too.', context: { victimSpell: 'line_of_conduct' } },
+  flagged: { test: (e, c) => Boolean(c.whiteFlag), says: 'Their body is about to get up and wave a white flag.', context: { whiteFlag: true } },
+  nobodyRemembered: { test: (e, c) => Boolean(c.mayRemember), says: 'One knight a match. The line stays longer than the others, and comes back each time they fall.', context: { mayRemember: true } },
+  crowd: { test: (e) => e.damageContributors?.length >= 3, says: 'At least three opponents hurt them within six seconds.', facts: { damageContributors: ['a', 'b', 'c'] } },
+  notTheirPatient: { test: (e) => !e.medescision?.facts?.includes('harmed'), says: 'Never said of an ally.' },
   // Medescision: proven by the simulation (shared/sim/medescisionDeath.mjs) and sent with the death
   ...Object.fromEntries(Object.entries({
     harmed: 'Their own team’s carriage did it, by dragging them or swinging them into something.',
@@ -44,6 +53,8 @@ export const CONDITIONS = Object.freeze({
     flung: 'They died before landing.',
     boarded: 'They had climbed into the cradle themselves.',
     cutLine: 'They cut or tore the rope themselves, and it killed them within seconds.',
+    struck: 'They had hit the carriage within the last ten seconds.',
+    frosted: 'The harpoon was loaded with Frost, and struck within the last five seconds.',
     shotIndirect: 'Within five seconds of the shot. The harpoon’s own wound does not count.',
   }).map(([fact, says]) => [`med_${fact}`, { test: (e) => Boolean(e.medescision?.facts?.includes(fact)), says, facts: { medescision: { operatorId: 'o', facts: [fact] } } }])),
 });
@@ -55,7 +66,7 @@ export const SHELVES = Object.freeze([
   { id: 'disasters', title: 'All-Natural Disasters', icon: 'one_hit_of_wonders', groups: [['natural', 'Natural Causes'], ['disaster', 'All-Natural Disaster']] },
   { id: 'siege', title: 'Death by Siege Machinery', icon: 'siegeSkill', nested: true, groups: [['fist', 'SO-FIST-ICATION', 'ram'], ['bibye', 'BI-BYE-LLISTA', 'heavyBolt'], ['flight', 'FIGHT-AND-FLIGHT', 'flightDash'], ['medescision', 'MEDESCISION', 'medHarpoon'], ['dragoon', 'DRAG-OON', 'desolationSpray']] },
   { id: 'misadventure', title: 'Death by Misadventure', icon: 'lower', groups: [['abyss', 'The Abyss'], ['self', 'Entirely Their Own Doing']] },
-  { id: 'remarkable', title: 'Remarkable Circumstances', icon: 'afflictionInDisgrace', groups: [['overkill', 'Excessive Damage'], ['repeat', 'Repeated Defeats'], ['judgement', 'Poor Judgement'], ['group', 'Group Deaths']] },
+  { id: 'remarkable', title: 'Remarkable Circumstances', icon: 'afflictionInDisgrace', groups: [['overkill', 'Excessive Damage'], ['repeat', 'Repeated Defeats'], ['streak', 'Ended Streaks'], ['judgement', 'Poor Judgement'], ['group', 'Group Deaths']] },
 ].map((shelf) => Object.freeze({ ...shelf, groups: Object.freeze(shelf.groups.map(([id, title, icon = null]) => Object.freeze({ id, title, icon }))) })));
 
 const ELEMENTS = ['fire', 'frost', 'gale', 'lightning', 'steel'];
@@ -100,6 +111,16 @@ export const ASIDES = Object.freeze([
     [['line', '{o} shot {v}...what happened to {v}?']]),
   rule('med.message', { odds: 0.12, sources: ['medescision-thrust'], kind: 'siege', shelf: 'siege/medescision', when: 'Killed by Spearer of Bad News.', asks: 'One of the rarer ones.' },
     [['line', 'Don\'t worry {v}, you will receive a message shortly.']]),
+  rule('med.badNews', { odds: 0.3, sources: ['medescision-thrust'], kind: 'siege', shelf: 'siege/medescision', when: 'Killed by Spearer of Bad News.' },
+    [['line', 'I have bad news for you, {v}...']]),
+  rule('med.vehicle', { needs: 'med_struck', odds: 0.3, sources: ['medescision-harpoon', 'medescision-thrust', 'medescision-collision', 'medescision-slam', 'medescision-drag', 'medescision-infucision'], kind: 'siege', shelf: 'siege/medescision', when: 'Attacking Medescision, and being killed by it.' },
+    [['line', 'Wait, {v}, why does the medical vehicle have a weapon? It shouldn\'t defend itself!']]),
+  rule('med.acupuncture', { needs: 'notTheirPatient', odds: 0.3, sources: ['medescision-harpoon'], kind: 'siege', shelf: 'siege/medescision', when: 'Killed by Medescision’s harpoon.' },
+    [['line', '{v} got acupunctured without the recovery part.']]),
+  rule('med.medicull', { odds: 0.1, sources: ['medescision-harpoon', 'medescision-thrust', 'medescision-collision', 'medescision-slam', 'medescision-drag', 'medescision-infucision'], kind: 'siege', shelf: 'siege/medescision', when: 'Killed by Medescision, however it did it.' },
+    [['line', '{v} received Medicull treatment.']]),
+  rule('med.medicold', { needs: 'med_frosted', odds: 0.5, sources: ['medescision-harpoon', '*'], kind: 'siege', shelf: 'siege/medescision', when: 'Harpooned with Frost by Medescision, and finished by its operator.' },
+    [['line', '{v} became a medicold case.']]),
 
   // --- DRAG-OON (draft PR 593's lines, at that draft's odds)
   ...[
@@ -121,6 +142,20 @@ export const ASIDES = Object.freeze([
     [['line', '{v} stopped fighting just because his skull was destroyed.']]),
   rule('remarkable.letWin', { needs: 'fifth', odds: 1 / 6, sources: ['sword', '*'], shelf: 'remarkable/repeat', when: 'Losing to one knight again and again.' },
     [['line', 'Would it kill you to let {v} win, {k}!?']]),
+  rule('fist.otherDoor', { needs: 'doorLately', odds: 0.6, sources: ['so-fist', '*'], shelf: 'siege/fist', when: 'Killed again soon after the Finger Flick showed them the door.' },
+    [['line', '{v} was shown a different kind of door.']]),
+  rule('remarkable.crowd', { needs: 'crowd', odds: 0.35, sources: ['sword', '*'], shelf: 'remarkable/group', when: 'Outnumbered, and killed for it.', asks: 'It says how many there were.' },
+    [['line', 'Why didn\'t you defeat all {n} of those people, {v}!?']]),
+  rule('frost.cooledOff', { needs: 'onARun', odds: 0.5, sources: ['frostfire'], kind: 'frost', shelf: 'elements/frost', when: 'Frostfire ending a kill streak.' },
+    [['line', '{v} finally cooled off.']]),
+  rule('remarkable.goodGrief', { needs: 'onARun', odds: 0.3, sources: ['sword', '*'], shelf: 'remarkable/streak', when: 'Falling at the end of a kill streak.' },
+    [['line', 'Good grief, {v}, not bad.']]),
+  rule('lightning.conductor', { needs: 'fellowConductor', odds: 0.4, sources: ['line_of_conduct'], kind: 'fire', shelf: 'elements/lightning', when: 'Killed by Line of Conduct.' },
+    [['line', '{k} is the conductor now.']]),
+  rule('remarkable.look', { needs: 'flagged', odds: 0.35, sources: ['sword', '*'], shelf: 'remarkable/judgement', when: 'A defeat that does not stay lying down.' },
+    [['line', '{k} just wanted to see how {v} would look after dying. Kind of cool.']]),
+  rule('remarkable.remembered', { needs: 'nobodyRemembered', odds: 1 / 80, sources: ['sword', '*'], shelf: 'remarkable/repeat', when: 'Very rarely, any death at all.' },
+    [['line', 'Your name will be remembered, {v}.']]),
 ]);
 
 export const ASIDES_MOST = 0.75; // however many asides fit a death, the ordinary lines keep at least a quarter of it
@@ -196,8 +231,8 @@ export const RULES = Object.freeze([
   rule('flight.repeater', { sources: ['fight-flight-repeater'], shelf: 'siege/flight', when: 'Shot by Fight-and-Flight’s repeater.' }, [
     ['tranquilized', '{k} tranquilized {v} permanently'], ['pinCushioned', '{k} pin-cushioned {v}'], ['pelt', '{v} was pelted and is now a pelt', { if: 'pelted' }], '@dragoon.ruptured.flak']),
   rule('flight.rotorDash', { sources: ['fight-flight-rotor'], context: ['rotorDash'], shelf: 'siege/flight', when: 'Struck by Fight-and-Flight’s rotor as it dashes.' }, [
-    ['spin', '{k} took {v} out for a spin'], ['touched', '{v} touched {k\'s} rotor-blades']]),
-  rule('flight.rotor', { sources: ['fight-flight-rotor'], shelf: 'siege/flight', when: 'Struck by Fight-and-Flight’s rotor.' }, ['@flight.rotorDash.touched', '@flight.rotorDash.spin']),
+    ['spin', '{k} took {v} out for a spin'], ['touched', '{v} touched {k\'s} rotor-blades'], '@vortex.blade.blender']),
+  rule('flight.rotor', { sources: ['fight-flight-rotor'], shelf: 'siege/flight', when: 'Struck by Fight-and-Flight’s rotor.' }, ['@flight.rotorDash.touched', '@flight.rotorDash.spin', '@vortex.blade.blender']),
   // (the bolt gags are common; the musical allusion and the question are rare extras)
   rule('bibye.bolt', { sources: ['bibye-siege'], shelf: 'siege/bibye', when: 'Shot with one of Bi-Bye-llista’s bolts.' }, [
     ['stuck', '{v} stuck around for {k}', { often: 3 }], ['through', '{k} got through {v}', { often: 3 }], ['bolted', '{v} bolted away from {k}', { often: 3 }],
@@ -221,11 +256,11 @@ export const RULES = Object.freeze([
   rule('sunder', { test: (e) => e.source === 'rupture' || e.killContext === 'sunder', example: { source: 'rupture' }, shelf: 'sword/sunder', when: 'Killed by a Sundering blow, or the ground it tears open.' }, [
     ['withstand', '{v} couldn\'t withstand {k} anymore'], ['stand', '{k} left {v} nothing to stand on'], ['ruptured', '{k} totally ruptured {v}'], ['staggering', '{v} witnessed a staggering display from {k}']]),
   rule('vortex.blade', { sources: ['vortex'], kind: 'fire', streak: 'vortex', shelf: 'elements/vortex', when: 'Cut down by the turning blade of Blazing Vortex.' }, [
-    ['close', '{v} thought standing close to {k} was a good idea'], ['spun', '{k} spun through {v}'], ['hotter', '{k} is hotter than {v}']]),
+    ['close', '{v} thought standing close to {k} was a good idea'], ['spun', '{k} spun through {v}'], ['hotter', '{k} is hotter than {v}'], ['blender', '{v} fell for the classic blender']]),
   rule('vortex.fire', { sources: ['vortexFire', 'ember', 'vortexBlaze'], kind: 'fire', streak: 'vortex', shelf: 'elements/vortex', when: 'Killed by the fire thrown off Blazing Vortex.' }, [
     ['balls', '{k\'s} blazing balls from the blade battered {v}'], '@vortex.blade.hotter']),
   rule('fire', { sources: ['fireball'], kind: 'fire', shelf: 'elements/fire', when: 'Killed by a Fireball.' }, [['incinerated', '{k} incinerated {v}'], ['roasted', '{k} roasted {v}']]),
-  rule('burn', { sources: ['burn'], kind: 'fire', shelf: 'elements/fire', when: 'Finished by Burn.' }, [['down', '{k} burned {v} down']]),
+  rule('burn', { sources: ['burn'], kind: 'fire', shelf: 'elements/fire', when: 'Finished by Burn.' }, [['down', '{k} burned {v} down', { often: 2 }], ['stopped', '{v} stopped, dropped... and that\'s it.']]),
   rule('frost', { sources: ['frostfire'], kind: 'frost', shelf: 'elements/frost', when: 'Killed by Frostfire.' }, [['shattered', '{k} shattered {v}'], ['chilled', '{k} chilled out {v}']]),
   rule('gale', { sources: ['gale'], kind: 'gale', shelf: 'elements/gale', when: 'Killed by a Gale.' }, [
     ['away', '{k} blew {v} away'], ['winded', '{v} became winded after {k\'s} antics'], ['proportion', '{k} blew that way out of proportion']]),
@@ -237,7 +272,8 @@ export const RULES = Object.freeze([
     ['insulate', '{v} believed their armor would insulate them', { if: 'steeled' }], ['enough', '{v} couldn\'t get enough of {k\'s} power']]),
   rule('sword', { sources: ['sword'], shelf: 'sword/blade', when: 'Killed by the sword: an ordinary cut, or a sword technique.' }, [
     ['slew', '{k} slew {v}', { often: 2 }], ['bowed', '{v} bowed down out of sudden respect for {k}', { often: 2 }], ['misremembered', '{v} misremembered how sharp {k\'s} blades were', { often: 2 }],
-    ['weapon', '{v} was defeated by {k\'s} not-so-secret weapon', { often: 2 }], ['arms', '{k} caused {v} to lay down arms', { often: 2 }], ['renowned', '{k} ren-OWNED {v}']]),
+    ['weapon', '{v} was defeated by {k\'s} not-so-secret weapon', { often: 2 }], ['arms', '{k} caused {v} to lay down arms', { often: 2 }], ['renowned', '{k} ren-OWNED {v}'],
+    ['putDown', '{v} was put to the sword, then promptly put down.']]),
 
   // --- Medescision's ordinary blows: lines already in the feed, chosen by what actually struck
   rule('med.harpoon', { sources: ['medescision-harpoon'], kind: 'siege', shelf: 'siege/medescision', when: 'Killed by Medescision’s harpoon.' }, ['@sword.slew', '@bibye.bolt.through']),
@@ -290,8 +326,9 @@ export const resolveLine = (entry) => (entry.ref ? LINES_BY_ID.get(entry.ref)?.l
 // a name's own: Silas', Rowan's
 const own = (name) => (/s$/i.test(name) ? `${name}'` : `${name}'s`);
 const listed = (names) => (names.length <= 1 ? names[0] ?? '' : names.length === 2 ? `${names[0]} and ${names[1]}` : `${names.slice(0, -1).join(', ')}, and ${names.at(-1)}`);
+const NUMBERS = ['none', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
 /** A line's words with its names in. people: { k, v, o, names }. */
-export function fillLine(text, { k = '', v = '', o = '', names = [] } = {}) {
-  const people = { k, v, o, and: listed(names), list: names.join(', '), first: names[0] ?? '', rest: names.slice(1).join(', ') };
+export function fillLine(text, { k = '', v = '', o = '', n = 0, names = [] } = {}) {
+  const people = { k, v, o, n: NUMBERS[n] ?? String(n), and: listed(names), list: names.join(', '), first: names[0] ?? '', rest: names.slice(1).join(', ') };
   return text.replace(/\{(\w+)('s)?\}/g, (all, who, theirs) => (who in people ? (theirs ? own(people[who]) : people[who]) : all));
 }

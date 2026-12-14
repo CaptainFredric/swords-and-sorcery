@@ -20,7 +20,7 @@ test('declared as data, the feed says exactly what it said before: every cause, 
   // to an existing line or its odds changes a digest here: regenerate that source's entry, and say so in the commit.
   // ('sword' regenerated 2026-12-13: the remarks and ren-OWNED freed from their modes;
   // then ram, the repeater, both burning grounds, the Disaster's slam, Flight's collapse, and DRAG-OON's abort, pasture, campfire and
-  // radiant heat, for the author's new words)
+  // radiant heat, for the author's new words; then the sword, Burn, the rotor and the Vortex, for one more each)
   const before = JSON.parse(readFileSync(new URL('./killFeedBaseline.json', import.meta.url)));
   assert.deepEqual(feedDigests(killFeedDeath, { asides: false }), before);
 });
@@ -89,6 +89,41 @@ test('the campfire, the pasture and the gas leak, in the author’s words', () =
   // two burned by one tick are campfire guests, not a shared grave
   const runtime = readFileSync(new URL('./GameRuntime.mjs', import.meta.url), 'utf8');
   assert.ok(runtime.indexOf('campfireFeed(killer.name') > 0 && runtime.indexOf('campfireFeed(killer.name') < runtime.indexOf('groupCheatingFeed(killer.name'));
+});
+
+test('the fourteen of 13 December: each in the author’s words, and only when its circumstance is real', () => {
+  const trio = { damageContributors: ['A', 'C', 'D'] };
+  const cases = [
+    ['med.badNews', death('medescision-thrust'), {}, 'I have bad news for you, Perry...'],
+    ['med.vehicle', death('medescision-harpoon', med('struck')), {}, 'Wait, Perry, why does the medical vehicle have a weapon? It shouldn\'t defend itself!', death('medescision-harpoon')],
+    ['med.acupuncture', death('medescision-harpoon'), {}, 'Perry got acupunctured without the recovery part.', death('medescision-harpoon', med('harmed'))],
+    ['med.medicull', death('medescision-slam'), {}, 'Perry received Medicull treatment.', death('sword')],
+    ['med.medicold', death('medescision-harpoon', med('frosted')), {}, 'Perry became a medicold case.', death('medescision-harpoon')],
+    ['fist.otherDoor', death('sword'), { recentDoor: true }, 'Perry was shown a different kind of door.', death('so-fist-flick')],
+    ['remarkable.crowd', death('sword', trio), {}, 'Why didn\'t you defeat all three of those people, Perry!?', death('sword', { damageContributors: ['A', 'C'] })],
+    ['frost.cooledOff', death('frostfire'), { victimRun: 3 }, 'Perry finally cooled off.', death('fireball')],
+    ['remarkable.goodGrief', death('sword'), { victimRun: 5 }, 'Good grief, Perry, not bad.'],
+    ['lightning.conductor', death('line_of_conduct'), { victimSpell: 'line_of_conduct' }, 'Aden is the conductor now.', death('fireball')],
+    ['remarkable.look', death('sword'), { whiteFlag: true }, 'Aden just wanted to see how Perry would look after dying. Kind of cool.'],
+    ['remarkable.remembered', death('sword'), { mayRemember: true }, 'Your name will be remembered, Perry.'],
+  ];
+  for (const [id, event, context, words, without = null] of cases) {
+    let said = null;
+    for (let i = 0; !said && i < 4000; i++) { const c = killFeedChoice({ ...event, at: i / 30 }, 'Aden', 'Perry', { operator: 'Rowan', ...context }); if (c.id === `${id}.line`) said = c.text; }
+    assert.equal(said, words, id);
+    if (Object.keys(context).length) assert.equal(sample(event)(`${id}.line`), 0, `${id} without its circumstance`);
+    if (without) assert.equal(sample(without, context)(`${id}.line`), 0, `${id} for something else`);
+  }
+  assert.equal(sample(death('frostfire'), { victimRun: 2 })('frost.cooledOff.line'), 0, 'two is not a run');
+  const four = Array.from({ length: 200 }, (_, i) => killFeedChoice({ ...death('sword', { damageContributors: ['a', 'b', 'c', 'd'] }), at: i / 30 }, 'Aden', 'Perry').text);
+  assert.ok(four.includes('Why didn\'t you defeat all four of those people, Perry!?'));
+  // the ordinary ones
+  assert.ok(sample(death('burn'))('burn.stopped') > 0.2);
+  assert.ok(sample(death('vortex'))('vortex.blade.blender') > 0.1);
+  assert.ok(sample(death('fight-flight-rotor'))('vortex.blade.blender') > 0.1);
+  near(sample(death('sword'))('sword.putDown'), 1 / 12, 'put down');
+  // remembered about once in eighty falls, never a habit
+  assert.ok(sample(death('sword'), { mayRemember: true }, { n: 20000 })('remarkable.remembered.line') < 0.025);
 });
 
 test('a Renown Trial prints no deaths, and still tells me of my own kill and my own fall', () => {

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { BOOK, bookEntries, bookHtml, feedLineHtml, sampleDeath, sampleMode, searchBook } from './bookOfTheDead.mjs';
+import { BOOK, bookEntries, bookHtml, feedLineHtml, sampleContext, sampleDeath, sampleMode, searchBook } from './bookOfTheDead.mjs';
 import { searchTerms } from './creditsSearch.mjs';
 import { ICONS } from './icons.mjs';
 import { CreditsPanel } from './CreditsPanel.mjs';
@@ -37,7 +37,7 @@ test('every single-death line in the book is one the running feed says, in those
     const line = resolveLine(entry), death = sampleDeath(owner, line), mode = sampleMode(owner, entry) ?? sampleMode(owner, line);
     let said = null;
     for (let i = 0; i < 4000 && !said; i++) {
-      const choice = killFeedChoice({ ...death, at: i / 30 }, death.killerId ? 'Rowan' : null, 'Perry', { mode, operator: 'Rowan', recentCircle: owner.id === 'dragoon.moveAgain' });
+      const choice = killFeedChoice({ ...death, at: i / 30 }, death.killerId ? 'Rowan' : null, 'Perry', { mode, operator: 'Rowan', ...sampleContext(owner) });
       if (choice?.id === line.id && choice.rule === owner.id) said = choice.text;
     }
     assert.equal(said, bookEntries().find((e) => e.id === line.id).text, `${owner.id}: ${line.id}`);
