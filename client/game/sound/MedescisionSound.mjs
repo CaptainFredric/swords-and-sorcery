@@ -521,6 +521,9 @@ export class MedescisionSound {
     }
     if (kind === 'ramHit') { this.play(kind, event.point ?? at, 0.45 + 0.6 * Math.max(0, Math.min(1, ((event.speed ?? 0) - 4) / 10))); return; }
     this.play(kind, at, kind === 'stickGround' || kind === 'slam' ? 1 : 0.9);
+    if (event.kind === 'harpoonHit' && (event.steel ?? 0) > 0.05 && at) {
+      this.#playRecipe({ ...steelClangRecipe(Math.random, { strength: Math.min(1, event.steel), local: false }), tag: 'steelClang' }, at, 0.85);
+    }
     // a long run of rope snapping taut as the head bites: heard at the carriage, more the further it ran
     if (event.kind === 'harpoonEmbedded') {
       if ((event.steel ?? 0) > 0.05 && at) {

@@ -12,7 +12,7 @@
 import { surfaceHeightAt, segmentAabbHit, resolvePlayerWorld } from '../src/collision.mjs';
 import { orientedBoxHit } from '../src/orientedBox.mjs';
 import { strongerChill } from '../src/spells.mjs';
-import { callSteel, steelMitigate, steelStrength, steelTakes } from '../src/steel.mjs';
+import { callSteel, permanentSteel, steelMitigate, steelStrength, steelTakes } from '../src/steel.mjs';
 import { STAGGER } from '../src/stagger.mjs';
 import { areAllies } from '../src/teams.mjs';
 import { getBiByeSolids } from './biByeLlista.mjs';
@@ -357,7 +357,7 @@ function freshHarpoon(nowSec = 0, keep = null) {
     payload: null, loose: false, prongs: 0, jumpWas: false,
     winding: false, windAt: 0, nearest: Infinity, nearerAt: 0, arrivedAt: null,
     ropeHealth: keep?.ropeHealth ?? MEDESCISION.ropeHealth, health: keep?.health ?? MEDESCISION.harpoonHealth,
-    steel: keep?.steel ?? callSteel(nowSec) };
+    steel: keep?.steel?.permanent ? keep.steel : permanentSteel(nowSec) };
 }
 
 // --- who is on it, and who it is holding ---------------------------------------------------------------------------
@@ -375,6 +375,13 @@ export function medescisionAllies(room, operatorId, targetId) {
 export function medescisionProtects(room, m, p, nowSec) {
   return Boolean(p && nowSec < (p.medescisionDeclinedUntil ?? -Infinity) && medescisionAllies(room, m.operatorId, p.id));
 }
+function clearRiderCombatActions(player) {
+  player.swordTechnique = null;
+  player.attackActive = false; player.attackHeld = false; player.attackQueued = false; player.attackButton = false; player.attackSweep = null;
+  player.guarding = false; player.guardHeld = false; player.guardButton = false;
+  player.pendingSpell = null; player.castEndsAt = 0; player.gauntlet = null;
+}
+
 export function mountMedescision(room, m, player, nowSec) {
   if (!player?.alive || m.operatorId || m.mode === 'DESTROYED') return false;
   if (player.medescisionPatientOf || player.operatingBallistaId || player.operatingRamId || player.operatingFightFlightId || player.operatingDragOonId || player.aboardDragOonId) return false;
@@ -388,6 +395,7 @@ export function mountMedescision(room, m, player, nowSec) {
     m.infusions = selectedMedescisionInfusions(player);
     m.nextInfusion = 0;
   }
+  clearRiderCombatActions(player);
   m.operatorId = player.id; player.operatingMedescisionId = m.id;
   player.position = { x: seat.x, y: seat.y - MEDESCISION.pelvis, z: seat.z }; player.velocity = { x: 0, y: 0, z: 0 };
   m.controls = { forward: 0, right: 0, yaw: m.heading + m.aim.yaw, pitch: m.aim.pitch, fireHeld: false };
@@ -659,7 +667,7 @@ function stepHarpoon(room, m, operator, dt, nowSec, world, deps) {
   if (h.state === 'reloading' && nowSec >= h.reloadUntil) {
     // a lost rope or harpoon comes back whole with its replacement
     if (['severed', 'destroyed'].includes(h.reloadKind)) { h.ropeHealth = MEDESCISION.ropeHealth; }
-    if (h.reloadKind === 'destroyed' || h.reloadKind === 'loose') { h.health = MEDESCISION.harpoonHealth; h.steel = callSteel(nowSec); }
+    if (h.reloadKind === 'destroyed' || h.reloadKind === 'loose') { h.health = MEDESCISION.harpoonHealth; h.steel = permanentSteel(nowSec); }
     h.state = 'ready'; h.position = null; h.reloadKind = null;
   }
   if (h.state === 'launched') {
@@ -1050,6 +1058,7 @@ function admitPatient(room, m, target, nowSec, how) {
   }
   m.patient = { id: target.id, since: nowSec, healed: 0, pausedUntil: -Infinity, lastHealth: target.health, dryAt: null, how,
     extracted: extractConditions(m, target, nowSec) };
+  clearRiderCombatActions(target);
   target.medescisionPatientOf = m.id;
   layPatient(m, target);
   push(room, m, 'patientAdmitted', nowSec, { patientId: target.id, how, extracted: m.patient.extracted.map(e => e.kind) });

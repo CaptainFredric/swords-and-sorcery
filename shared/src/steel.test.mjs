@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { STEEL, callSteel, steelBlunt, steelExposure, steelQuality, steelStrength, steelTakes } from './steel.mjs';
+import { STEEL, callSteel, permanentSteel, steelBlunt, steelExposure, steelMitigate, steelQuality, steelStrength, steelTakes } from './steel.mjs';
 import { GAME } from './combat.mjs';
 import { SPELLS, blastDamage, burnFrom, chillFrom } from './spells.mjs';
 
@@ -72,4 +72,14 @@ test('full Steel leaves edge blast damage, suppresses a fresh burn and leaves on
   for (const spell of [SPELLS.fireball, SPELLS.frostfire]) {
     assert.equal(blastDamage(spell, steelExposure(callSteel(10), 0, 10).exposure), 0);
   }
+});
+
+test('permanentSteel stays full-strength indefinitely and survives JSON serialization', () => {
+  const perm = JSON.parse(JSON.stringify(permanentSteel(10)));
+  assert.equal(steelStrength(perm, 10), 1);
+  assert.equal(steelStrength(perm, 1000), 1);
+  const taken = steelTakes(perm, 500);
+  assert.equal(taken.permanent, true);
+  assert.equal(steelStrength(taken, 5000), 1);
+  assert.equal(steelMitigate(perm, 20, 'sword', 5000).amount, GAME.swordGlance);
 });

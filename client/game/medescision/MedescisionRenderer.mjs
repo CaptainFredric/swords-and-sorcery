@@ -109,7 +109,7 @@ export class MedescisionRenderer {
           m.metalness = Math.min(m.metalness, 0.16);
           const component = classifyHitPart(o, forceHarpoon);
           const armored = component === 'harpoon';
-          const hit = ramHitMaterial(m, armored, { radius: armored ? 0.36 : 0.56, duration: 0.30 });
+          const hit = ramHitMaterial(m, armored, { radius: armored ? 0.36 : 0.56, duration: 0.30, steelCoat: armored });
           this.hitMaterials.push({
             m, o, component, hit, hitTimes: [-Infinity, -Infinity],
             color: m.color.clone(), emission: m.emissive.clone(), intensity: m.emissiveIntensity ?? 0,

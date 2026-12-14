@@ -126,6 +126,7 @@ import {
   canPresentLocalAction,
   handsTaken,
   isDragOonCrew,
+  isNonFlightSiegeRider,
   localWeaponReleaseForEvent,
   localWeaponReleaseForSnapshot,
 } from './localActionPresentation.mjs';
@@ -582,7 +583,8 @@ export class GameRuntime {
     this.pressedAt = { attack: -Infinity, guard: -Infinity };
     this.input.onAttackLocal = (held) => {
       if (this.trialControlsLocked) { this.weapon.setAttack(false); return; }
-      if (this.localAuth?.operatingBallistaId || this.localAuth?.operatingRamId || isDragOonCrew(this.localAuth)) {
+      if (isNonFlightSiegeRider(this.localAuth)) {
+        if (!held) this.weapon.setAttack(false);
         return;
       }
       if (held) this.pressedAt.attack = this.socket.serverNow();
@@ -596,7 +598,11 @@ export class GameRuntime {
     };
     this.input.onGuardLocal = (held) => {
       if (this.trialControlsLocked) { this.weapon.setGuard(false); return; }
-      if (this.localAuth?.operatingBallistaId || this.localAuth?.operatingRamId || isDragOonCrew(this.localAuth) || (held && this.localAuth?.operatingFightFlightId && !this.latestSnapshot?.fightFlight?.grounded && !combatActionPolicy(this.localAuth, this.socket.serverNow()).concurrent)) return;
+      if (isNonFlightSiegeRider(this.localAuth)) {
+        if (!held) this.weapon.setGuard(false);
+        return;
+      }
+      if (held && this.localAuth?.operatingFightFlightId && !this.latestSnapshot?.fightFlight?.grounded && !combatActionPolicy(this.localAuth, this.socket.serverNow()).concurrent) return;
       if (held) this.pressedAt.guard = this.socket.serverNow();
       if (this.socket.inspectionFrozen) return;
       if (!held) {
@@ -608,9 +614,9 @@ export class GameRuntime {
     };
     // the palm starts gathering the moment the spell is called (the server's word follows and confirms it)
     this.input.onCastLocal = (metadata = {}) => {
-      if (this.trialControlsLocked) return;
+      if (this.trialControlsLocked || this.localAuth?.medescisionPatientOf) return;
       const intendedSpell = metadata.spell ?? this.localAuth?.spell;
-      const mounted = Boolean(this.localAuth?.operatingBallistaId||this.localAuth?.operatingRamId||this.localAuth?.operatingFightFlightId||this.localAuth?.operatingDragOonId);
+      const mounted = Boolean(this.localAuth?.operatingBallistaId||this.localAuth?.operatingRamId||this.localAuth?.operatingFightFlightId||this.localAuth?.operatingDragOonId||this.localAuth?.operatingMedescisionId);
       const paxDrag = this.localAuth?.aboardDragOonId ? (this.latestSnapshot?.machines?.find(m => m?.id === this.localAuth.aboardDragOonId) || this.latestSnapshot?.dragOon) : null;
       // Preserve mounted casting restrictions. Passengers in DRAG-OON cast freely unless hatches are sealed.
       if (mounted && intendedSpell!=='steel') return;
@@ -671,7 +677,7 @@ export class GameRuntime {
     // cannot (mid-swing, say), the quiet no
     this.input.onGauntletLocal = () => {
       if (this.trialControlsLocked) return;
-      if ((this.localAuth?.operatingBallistaId||this.localAuth?.operatingRamId||this.localAuth?.operatingFightFlightId)) return;
+      if (isNonFlightSiegeRider(this.localAuth) || this.localAuth?.operatingFightFlightId) return;
       if (this.socket.inspectionFrozen) return;
       const now = this.socket.serverNow();
       if (this.localAuth?.alive && !this.#tryLocalJab(now)) this.#play(deniedRecipe(), null, 0.5);
@@ -679,7 +685,7 @@ export class GameRuntime {
     // the ultimate's key: the host decides; with the meter short (or it already running), the quiet no
     this.input.onUltimateLocal = () => {
       if (this.trialControlsLocked) return;
-      if ((this.localAuth?.operatingBallistaId||this.localAuth?.operatingRamId||this.localAuth?.operatingFightFlightId)) return;
+      if (isNonFlightSiegeRider(this.localAuth) || this.localAuth?.operatingFightFlightId) return;
       if (this.socket.inspectionFrozen) return;
       const me = this.localAuth;
       // (in the Practice Yard the key readies it too: only one already under way, or its recovery, says no)
@@ -1503,7 +1509,7 @@ export class GameRuntime {
     this.remotePlayers.pushSnapshot(snapshot, this.presentationNow());
     this.effects.syncProjectiles(snapshot.projectiles ?? []);
     const auth = snapshot.players.find((p) => p.id === this.playerId);
-    const wasMounted = Boolean(this.localAuth?.operatingBallistaId||this.localAuth?.operatingRamId||this.localAuth?.operatingFightFlightId||this.localAuth?.operatingDragOonId||this.localAuth?.aboardDragOonId||this.localAuth?.operatingMedescisionId);
+    const wasMounted = Boolean(this.localAuth?.operatingBallistaId||this.localAuth?.operatingRamId||this.localAuth?.operatingFightFlightId||this.localAuth?.operatingDragOonId||this.localAuth?.aboardDragOonId||this.localAuth?.operatingMedescisionId||this.localAuth?.medescisionPatientOf);
     const previousFlightId=this.localAuth?.operatingFightFlightId??null;
     const currentFlightId=auth?.alive?auth.operatingFightFlightId??null:null;
     if(previousFlightId!==currentFlightId){
@@ -1594,18 +1600,18 @@ export class GameRuntime {
       if (Number.isFinite(yaw)) this.input.yaw = yaw;
       if (Number.isFinite(pitch)) this.input.pitch = pitch;
     }
-    if (auth?.operatingMedescisionId && !wasMounted) {
+    if ((auth?.operatingMedescisionId || auth?.medescisionPatientOf) && !wasMounted) {
       this.siegeView = 'third';
       this.siegeCamera = { position: this.camera.position.clone(), quaternion: this.camera.quaternion.clone() };
       this.input.releaseInputs();
       this.weapon.setAttack(false);
       this.weapon.setGuard(false);
-      const med = [snapshot.medescision, ...(snapshot.medescisions ?? [])].find((m) => m?.id === auth.operatingMedescisionId);
+      const med = [snapshot.medescision, ...(snapshot.medescisions ?? [])].find((m) => m?.id === (auth.operatingMedescisionId ?? auth.medescisionPatientOf));
       const heading = med?.heading;
       this.input.yaw = Number.isFinite(heading) ? heading : (Number.isFinite(auth.yaw) ? auth.yaw : (Number.isFinite(this.input.yaw) ? this.input.yaw : 0));
       this.input.pitch = 0;
     }
-    if (wasMounted && (!auth?.alive || !auth?.operatingBallistaId && !auth?.operatingRamId && !auth?.operatingFightFlightId && !auth?.operatingDragOonId && !auth?.aboardDragOonId && !auth?.operatingMedescisionId)) {
+    if (wasMounted && (!auth?.alive || !auth?.operatingBallistaId && !auth?.operatingRamId && !auth?.operatingFightFlightId && !auth?.operatingDragOonId && !auth?.aboardDragOonId && !auth?.operatingMedescisionId && !auth?.medescisionPatientOf)) {
       this.flightDashPresentation.reset();
       this.siegeView='third';this.siegeReturnView=undefined;
       this.input.releaseInputs();
@@ -1686,12 +1692,12 @@ export class GameRuntime {
     }
     this.#applyWeaponRelease(localWeaponReleaseForSnapshot(auth, this.socket.serverNow()));
     // Guard follows authority, including its single automatic raise and later interruptions.
-    const dragOonCrew = isDragOonCrew(auth);
-    const concurrent = !dragOonCrew && combatActionPolicy(auth, this.socket.serverNow()).concurrent && auth.alive;
+    const nonFlightRider = isNonFlightSiegeRider(auth);
+    const concurrent = !nonFlightRider && combatActionPolicy(auth, this.socket.serverNow()).concurrent && auth.alive;
     if (concurrent && (auth.staggerUntil ?? 0) <= this.socket.serverNow()) {
       this.weapon.setGuard(Boolean(auth.guarding) && auth.guardStamina > 0);
       if (this.input.attackHeld) this.weapon.setAttack(true);
-    } else if (this.wasConcurrent && !concurrent && !dragOonCrew) {
+    } else if (this.wasConcurrent && !concurrent && !nonFlightRider) {
       // the ultimate over, its automatic raise goes with it: my guard is whatever my own hand is doing
       this.weapon.setGuard(this.input.guardHeld && auth.alive && auth.guardStamina > 0);
     }
@@ -3042,7 +3048,7 @@ export class GameRuntime {
   // it at once, as they show a press (the host's word follows)
   #resumeHeld(now) {
     const auth = this.localAuth;
-    if (!this.playing || this.socket.inspectionFrozen || !auth?.alive || auth.operatingBallistaId || auth.operatingRamId || isDragOonCrew(auth) || now<(this.shockBacklashUntil??-Infinity)) return;
+    if (!this.playing || this.socket.inspectionFrozen || !auth?.alive || isNonFlightSiegeRider(auth) || now<(this.shockBacklashUntil??-Infinity)) return;
     const concurrent = combatActionPolicy(auth, now).concurrent;
     const wanted = heldActions({ attack: this.input.attackHeld, guard: this.input.guardHeld,
       attackPressedAt: this.pressedAt.attack, guardPressedAt: this.pressedAt.guard, concurrent });
@@ -3989,6 +3995,9 @@ export class GameRuntime {
         if (event.kind === 'launcherHit' || event.kind === 'harpoonHit') {
           this.effects.wallClang?.(hitAt);
           this.effects.sparks?.(hitAt, event.kind === 'harpoonHit' ? 0x9ec5ff : 0xf8b267, 10);
+          if (event.kind === 'harpoonHit' && (event.steel ?? 0) > 0.05) {
+            this.effects.steelGlint?.(hitAt, null, { strength: Math.min(1, event.steel) });
+          }
         } else if (event.kind === 'ropeHit') {
           this.effects.sparks?.(hitAt, 0xd9c9a8, 6);
         } else {

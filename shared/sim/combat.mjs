@@ -406,7 +406,7 @@ function holdFlashFrozen(player, dt, nowSec) {
 export function beginAttack(room, playerId, nowSec) {
   const player = room.players.get(playerId);
   if (room.state !== 'PLAYING' || !player || !player.alive || nowSec < player.staggerUntil || player.swordTechnique) return false;
-  if (player.operatingDragOonId || player.aboardDragOonId) return false;
+  if (player.operatingBallistaId || player.operatingRamId || player.operatingDragOonId || player.aboardDragOonId || player.operatingMedescisionId || player.medescisionPatientOf) return false;
   if (flashFrozen(player, nowSec)) return false;
   // a Vortex has both hands from the moment it is lit to the end of its recovery: a press then is nothing (and is
   // not kept: no swing comes of it later)
@@ -479,6 +479,7 @@ export function setGuard(room, playerId, guarding, nowSec, { auto = false } = {}
   if (!player || !player.alive) return false;
   player.guardHeld = Boolean(guarding);
   player.guardAuto = Boolean(guarding) && auto;
+  if (guarding && (player.operatingBallistaId || player.operatingRamId || player.operatingDragOonId || player.aboardDragOonId || player.operatingMedescisionId || player.medescisionPatientOf)) return false;
   if (guarding && room.state !== 'PLAYING') return false;
   if (guarding && flashFrozen(player, nowSec)) return false;
   if (guarding && (player.guardStamina <= 0 || nowSec < player.staggerUntil || nowSec < (player.guardBrokenUntil ?? -Infinity)
@@ -522,6 +523,7 @@ export function releaseButtons(player) {
 // tick back), as a held chain does; a guard comes back up as a held one, so it blocks and cannot Parry.
 function resumeHeldActions(room, player, nowSec, dt) {
   if (!player.attackButton && !player.guardButton) return;
+  if (player.operatingBallistaId || player.operatingRamId || player.operatingDragOonId || player.aboardDragOonId || player.operatingMedescisionId || player.medescisionPatientOf) return;
   if (nowSec < player.staggerUntil || player.pendingSpell || player.gauntlet) return;
   const concurrent = combatActionPolicy(player, nowSec).concurrent;
   const wanted = heldActions({ attack: player.attackButton, guard: player.guardButton,
@@ -1849,7 +1851,7 @@ export function killPlayer(room, victimId, attackerId, source, nowSec, killVaria
   victim.deathAt = nowSec;
   interruptSwordTechnique(victim,nowSec);
   victim.health = 0;
-  if (victim.operatingBallistaId || victim.operatingFightFlightId || victim.operatingRamId || victim.operatingDragOonId || victim.aboardDragOonId) {
+  if (victim.operatingBallistaId || victim.operatingFightFlightId || victim.operatingRamId || victim.operatingDragOonId || victim.aboardDragOonId || victim.operatingMedescisionId || victim.medescisionPatientOf) {
     room.dismountPlayerFromMachines?.(victim, nowSec, false);
   }
   ceaseActions(room, victim, nowSec);

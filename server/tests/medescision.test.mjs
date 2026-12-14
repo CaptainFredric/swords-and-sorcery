@@ -466,6 +466,46 @@ test('the V2.2 candidate: its own geometry, and the head lifts over its wheels a
   assert.ok(cmd('selectModel', { model: 'v9' }).rejected);
 });
 
+test('Medescision harpoon stays permanently Sheathed in Steel covered, clears prior sword technique on mount, and non-Flight seats never start sword swings', async () => {
+  const { beginAttack, setGuard } = await import('../../shared/sim/combat.mjs');
+  const { damageFleetMachine } = await import('../../shared/sim/fleetGeometry.mjs');
+  const { resetPracticePlayer } = await import('../../shared/sim/practice.mjs');
+  const { steelStrength } = await import('../../shared/src/steel.mjs');
+  const env = lab(); const { room, a, m, cmd } = env;
+  // Advance past the ordinary 10s Steel timer: the harpoon remains permanently full Steel.
+  step(env, 25);
+  assert.equal(steelStrength(m.harpoon.steel, env.clock.t), 1, 'harpoon remains full Sheathed in Steel after >25s');
+  const foe = target(room, m, cmd, 'enemy', { health: 100 });
+  foe.position = { x: m.x, y: 0, z: m.z - 14 };
+  press(room, a, 'attack', env.clock.t);
+  step(env, 0.45);
+  assert.equal(m.harpoon.state, 'embedded', 'harpoon launches and embeds normally');
+  const beforeHp = m.harpoon.health;
+  assert.equal(damageFleetMachine(room, m, 30, foe.id, 'sword', env.clock.t, { componentId: 'harpoon' }), true);
+  const hitEv = room.events.filter((e) => e.type === 'medescision' && e.kind === 'harpoonHit').at(-1);
+  assert.equal(hitEv?.steel, 1, 'harpoonHit reports full Steel strength');
+  const { GAME } = await import('../../shared/src/combat.mjs');
+  assert.equal(beforeHp - m.harpoon.health, GAME.swordGlance, 'harpoon mitigates incoming damage to Steel minimum (swordGlance)');
+  // Destroying and reloading the harpoon restores permanent Steel coverage.
+  damageFleetMachine(room, m, 9999, foe.id, 'sword', env.clock.t, { componentId: 'harpoon' });
+  step(env, MEDESCISION.reload.destroyed + 0.2);
+  assert.equal(m.harpoon.state, 'ready');
+  assert.equal(steelStrength(m.harpoon.steel, env.clock.t + 60), 1, 'reloaded harpoon also has permanent Steel');
+  // Mounting with an active Sword Technique clears it so firing works immediately and never blocks attack.
+  assert.equal(beginAttack(room, a.id, env.clock.t), false, 'operating Medescision never starts a sword swing');
+  assert.equal(setGuard(room, a.id, true, env.clock.t), false, 'operating Medescision never raises personal sword Guard');
+  // Resetting Practice player cleanly dismounts Medescision.
+  assert.equal(resetPracticePlayer(room, a.id, env.clock.t), true);
+  assert.equal(a.operatingMedescisionId, null);
+  assert.equal(m.operatorId, null);
+  a.swordTechnique = { id: 'rigid_riposte', phase: 'lunge' };
+  a.position = { x: m.x, y: m.y, z: m.z + 2 };
+  assert.deepEqual(cmd('mount'), {});
+  assert.equal(a.swordTechnique, null, 'mounting Medescision clears any prior swordTechnique');
+  press(room, a, 'attack', env.clock.t);
+  assert.equal(m.harpoon.state, 'launched', 'harpoon launches immediately after mounting');
+});
+
 test('V2.1: driving and aiming are independent: the launcher holds a world bearing while the carriage turns under it', () => {
   const env = lab(); const { m } = env;
   const bearing = m.heading + 0.9; // off to the left, held still while the carriage drives and steers
