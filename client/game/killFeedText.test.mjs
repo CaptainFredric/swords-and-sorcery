@@ -16,7 +16,7 @@ test('Chivalry mastery uses actual finishing context instead of renaming every s
 });
 test('machine ammunition, swords, gauntlets and physical rotor have distinct kill verbs',()=>{
  const cases={
-  'fight-flight-repeater':['tranquilized','pin-cushioned'],
+  'fight-flight-repeater':['tranquilized','pin-cushioned','flak'],
   'fight-flight-rotor':['rotor-blades','for a spin'],
   'bibye-siege':['stuck around','bad name','got through','bolted away','ballista bolt'],
   'bibye-conditioning':['chilled out','calm down'],
@@ -24,7 +24,7 @@ test('machine ammunition, swords, gauntlets and physical rotor have distinct kil
   'so-fist-flick':['showed','fainted','finger'],
   'knock-on-steel':['ran through','battering ram','battery'],
   'bibye-sharp-turn':['decoration','sharp turn','admired'],
-  'ram':['knocked down','misremembered','convinced'],
+  'ram':['knocked Enemy down','misremembered','convinced'],
  };
  for(const [source,verbs] of Object.entries(cases)){
    let seen=new Set();
@@ -249,7 +249,7 @@ test('real multi-victim and multi-attacker events produce appropriate named grou
 
 test('Existing author-written phrases follow the actual lethal Disaster contact',()=>{
  const scenarios=[
-  ['disaster-ground-slam',['knocked down','lay down arms'],'sword'],
+  ['disaster-ground-slam',['knocked Perry down','lay down arms'],'sword'],
   ['disaster-windblade',['blew Perry away','became winded','blew that way out of proportion'],'gale'],
   ['disaster-terminal-fire',['roasted','burned'],'fire'],
  ];
