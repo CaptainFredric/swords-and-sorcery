@@ -9,14 +9,14 @@ import {
 import {
   requestBiByeSharpTurn, requestLookAroundAndFindOut, requestBiByeSweepStop,
 } from './biByeSweep.mjs';
-import { createFightFlight, FIGHT_FLIGHT } from './fightFlight.mjs';
-import { flightSupportAt } from './flightSupport.mjs';
+import { createFightFlight } from './fightFlight.mjs';
+import { flightCourse } from './flightPilot.mjs';
 import { requestFightFlightFire, flightMuzzle, flightRepeaterAim, FLIGHT_REPEATER } from './fightFlightWeapons.mjs';
 import { requestFightFlightSkill, endFightFlightSkill } from './fightFlightSkill.mjs';
 import { requestFlightDash } from './fightFlightRun.mjs';
 import { setFlightUltimateHold } from './fightFlightTerminal.mjs';
 import { getFleetMachines, getMachineKind } from './fleetGeometry.mjs';
-import { surfaceHeightAt, segmentAabbHit, resolvePlayerWorld } from '../src/collision.mjs';
+import { surfaceHeightAt, segmentAabbHit } from '../src/collision.mjs';
 import { GAME_MODES } from '../src/modes.mjs';
 import { DRAG_OON_ID, DRAG_OON_TUNING } from '../src/dragOonConfig.mjs';
 import { createDragOon } from './dragOon.mjs';
@@ -906,82 +906,6 @@ function stepBallistefan(room, a, m, target, ai, tuning, now, decide, state) {
   }
 }
 
-// A deck this far under the spawn decks is beneath the fight (the High Grounds' root shelves are 9 m down).
-const LANDING_DROP = 3;
-// Height a flight bot keeps above the nearest deck until there is ground under it to land on.
-const DECK_CLEARANCE = 2.4;
-// Half-width of the air a turning rotor needs beside a wall.
-const ROTOR_ROOM = 1.9;
-
-/** True with ground to land on straight below. A seam with ground on both sides counts; a floor beneath the fight does not. */
-function groundBelow(room, x, z, y, home) {
-  const at = (dx, dz) => {
-    const ground = flightSupportAt(room.world, x + dx, z + dz, y + 0.35);
-    return ground != null && ground >= home - LANDING_DROP;
-  };
-  return at(0, 0) || (at(0.6, 0) && at(-0.6, 0)) || (at(0, 0.6) && at(0, -0.6));
-}
-
-const landingSpots = new WeakMap();
-
-/** Every clear place on a world's decks where a flying machine can stand, found once per world. */
-function landingSpotsOf(world) {
-  let spots = landingSpots.get(world);
-  if (spots) return spots;
-  spots = [];
-  for (const floor of world.floors ?? []) {
-    const halfX = Math.max(0, floor.size[0] / 2 - 2), halfZ = Math.max(0, floor.size[2] / 2 - 2);
-    const stepsX = Math.max(1, Math.round(halfX / 2.5)), stepsZ = Math.max(1, Math.round(halfZ / 2.5));
-    for (let i = 0; i <= stepsX; i++) for (let k = 0; k <= stepsZ; k++) {
-      const spot = {
-        x: floor.center[0] - halfX + 2 * halfX * i / stepsX,
-        y: floor.y,
-        z: floor.center[2] - halfZ + 2 * halfZ * k / stepsZ,
-      };
-      const ground = flightSupportAt(world, spot.x, spot.z, spot.y + 0.35);
-      const free = resolvePlayerWorld(spot, FIGHT_FLIGHT.radius, world.solids ?? [], FIGHT_FLIGHT.height);
-      if (ground != null && Math.abs(ground - spot.y) < 0.1 && dist(free, spot) < 0.05) spots.push(spot);
-    }
-  }
-  landingSpots.set(world, spots);
-  return spots;
-}
-
-/** The nearest place to land without climbing to a higher deck, clear of other machines. */
-function nearestLanding(room, m, home, toward = null) {
-  const others = getFleetMachines(room).filter(o => o !== m && !o.retired && o.mode !== 'DESTROYED');
-  let best = null, bestScore = Infinity;
-  for (const spot of landingSpotsOf(room.world)) {
-    if (spot.y < home - LANDING_DROP || spot.y > Math.max(m.y, home) + 0.5) continue;
-    let score = dist(m, spot) + (toward ? dist(spot, toward) : 0);
-    if (score >= bestScore) continue;
-    for (const other of others) score += Math.max(0, 7 - dist(other, spot)) * 4;
-    if (score < bestScore) { bestScore = score; best = spot; }
-  }
-  return best;
-}
-
-/** True if a machine can climb from y to top here: no deck overhead, and no scenery within its rotor's reach. */
-function clearToClimb(world, x, z, y, top) {
-  if ((world.floors ?? []).some(f => f.y > y + 0.1 && f.y <= top + 0.1 &&
-    Math.abs(x - f.center[0]) < f.size[0] / 2 + ROTOR_ROOM && Math.abs(z - f.center[2]) < f.size[2] / 2 + ROTOR_ROOM)) return false;
-  const body = { x, y, z };
-  const free = resolvePlayerWorld(body, ROTOR_ROOM, world.solids ?? [], Math.max(0, top - y) + FIGHT_FLIGHT.height);
-  return dist(free, body) < 0.05;
-}
-
-/** The nearest air a machine can climb through, or null where it already can (or nothing near will do). */
-function climbThrough(world, at, top) {
-  if (clearToClimb(world, at.x, at.z, at.y, top)) return null;
-  for (let reach = 2; reach <= 24; reach += 2) {
-    for (let turn = 0; turn < 8; turn++) {
-      const x = at.x + Math.cos(turn * Math.PI / 4) * reach, z = at.z + Math.sin(turn * Math.PI / 4) * reach;
-      if (clearToClimb(world, x, z, at.y, top)) return { x, z };
-    }
-  }
-  return null;
-}
-
 function stepDonte(room, a, m, target, ai, tuning, now, decide, state) {
   const at = { x: m.x, y: m.y, z: m.z };
   const targetM = room.getMachineForPlayer(target.id);
@@ -1001,66 +925,21 @@ function stepDonte(room, a, m, target, ai, tuning, now, decide, state) {
   const steerHeading = toZone ? bearing(at, state.zone.center) : bearing(at, aim.point);
   const facing = Math.abs(difference(bearing(at, aim.point), m.heading ?? 0));
 
-  // Explicit flight charge & landing reserve budget (never hover straight to empty stall)
-  // Over a drop the reserve also has to carry the machine back to a deck, and up to it.
-  const spawnDeck = state?.spawnAssignments?.get(a.id)?.spawnPoint?.y ?? 0;
-  // A machine that has come down on a lower floor stands on that floor until it can fly back up.
-  const beneath = m.y < spawnDeck - LANDING_DROP;
-  const home = m.grounded && beneath ? m.y : spawnDeck;
-  const overDrop = !m.grounded && !groundBelow(room, m.x, m.z, m.y, home);
-  const landing = overDrop ? nearestLanding(room, m, home, otNeeded ? state.zone.center : null) : null;
-  const safeHeight = landing ? landing.y + DECK_CLEARANCE : -Infinity;
-  const wayBack = landing
-    ? 18 + dist(at, landing) * 0.9 + Math.max(0, safeHeight - m.y) * 4 : 0;
-  const escapeReserve = Math.max(formidable ? 24 : skilled ? 28 : 18, Math.min(55, wayBack));
-  const enoughCharge = m.grounded && beneath ? 90 : formidable ? 70 : 62;
-  if (charge < escapeReserve || (m.grounded && beneath && charge < 60) || (ammo <= 1 && m.skill?.phase !== 'active' && charge < 48)) ai.regroupForCharge = true;
-  if (ai.regroupForCharge && charge >= enoughCharge) ai.regroupForCharge = false;
-  const regroup = Boolean(ai.regroupForCharge);
-
   const attacking = Boolean(m.offensiveRun || m.flightDashHeld);
   const maxHover = state?.overtimeActive ? Math.max(1.2, (state.zone.altitudeLimit ?? 4.0) - 0.5) : 4.5;
-  const optimalAltitude = clamp(d * 0.22, 1.3, maxHover);
-  // Fight from the decks: an enemy falling or standing beneath them is no reason to go down after it.
-  const targetHeight = Math.max(target.position.y, spawnDeck);
-  const desiredHeight = attacking ? targetHeight + 0.3 :
-    regroup ? targetHeight : targetHeight + optimalAltitude;
-  const sinking = rotorIntact && m.y < safeHeight - 0.5;
-  // Beneath the decks, find open air to climb through, and climb level with a deck before crossing to land on it.
-  const rising = rotorIntact && m.y < (landing?.y ?? spawnDeck) - 0.2 && (landing || beneath) && !(m.grounded && regroup);
-  if (!rising) ai.opening = null;
-  else if (decide || !ai.opening) ai.opening = climbThrough(room.world, at, landing?.y ?? spawnDeck);
-  const opening = ai.opening;
-  const climb = !(opening && m.grounded) && (sinking || (rotorIntact && !regroup && charge >= (skilled ? 34 : 22) &&
-    (m.grounded || m.y < desiredHeight - 0.85)));
-  const descend = !m.grounded && !sinking && (regroup || charge < 20
-    ? m.y > safeHeight + 0.5 : m.y > desiredHeight + 1.05);
-  const retreat = d < (targetKind === 'ram' ? 8.2 : skilled ? 5.8 : 2.1) && !attacking;
-  let steer = otNeeded ? 1.0 : regroup ? (targetKind === 'ram' && d < 14 ? -0.85 : 0.25) : retreat ? -0.9 : d > (skilled ? 12 : 5) ? 1 : 0.28;
-  let strafe = !attacking && d < 26 ? (ai.side ?? 1) * (targetKind === 'ram' ? 0.72 : 0.48) : 0;
-  // Same travel whatever the heading, so the pilot goes on facing the enemy.
-  const travel = (x, z) => {
-    const sin = Math.sin(m.heading), cos = Math.cos(m.heading);
-    const dx = x - m.x, dz = z - m.z, far = Math.hypot(dx, dz);
-    const pace = far > 0.3 ? Math.min(1, far / 3) / far : 0;
-    steer = (-sin * dx - cos * dz) * pace;
-    strafe = (cos * dx - sin * dz) * pace;
-  };
-  if (opening) {
-    travel(opening.x, opening.z);
-  } else if (rising) {
-    steer = 0; strafe = 0;
-  } else if (regroup && !attacking) {
-    // Regrouping means landing to recharge: fly back to a deck first, then stay on it while still facing the enemy.
-    const sin = Math.sin(m.heading), cos = Math.cos(m.heading);
-    const ahead = 2.4 / Math.max(0.01, Math.hypot(steer, strafe));
-    const lead = { x: m.x + (-sin * steer + cos * strafe) * ahead, z: m.z + (-cos * steer - sin * strafe) * ahead };
-    const deck = landing ?? (groundBelow(room, lead.x, lead.z, m.y, home) ? null : nearestLanding(room, m, home));
-    if (deck) {
-      travel(deck.x, deck.z);
-      if (decide && !landing) ai.side = -(ai.side ?? 1);
-    }
-  }
+  const { steer, strafe, climb, descend, regroup } = flightCourse(room, m, ai, {
+    deck: state?.spawnAssignments?.get(a.id)?.spawnPoint?.y ?? 0,
+    targetHeight: target.position.y, altitude: clamp(d * 0.22, 1.3, maxHover), attacking,
+    reserve: formidable ? 24 : skilled ? 28 : 18, enough: formidable ? 70 : 62, climbAt: skilled ? 34 : 22,
+    spent: ammo <= 1 && m.skill?.phase !== 'active', toward: otNeeded ? state.zone.center : null, decide,
+    drive: (landing) => {
+      const retreat = d < (targetKind === 'ram' ? 8.2 : skilled ? 5.8 : 2.1) && !attacking;
+      return {
+        steer: otNeeded ? 1.0 : landing ? (targetKind === 'ram' && d < 14 ? -0.85 : 0.25) : retreat ? -0.9 : d > (skilled ? 12 : 5) ? 1 : 0.28,
+        strafe: !attacking && d < 26 ? (ai.side ?? 1) * (targetKind === 'ram' ? 0.72 : 0.48) : 0,
+      };
+    },
+  });
   const impact = { x: aim.point.x, y: aim.point.y + aimH, z: aim.point.z };
   const solution = flightRepeaterAim(m, { siegeTarget: impact });
 
