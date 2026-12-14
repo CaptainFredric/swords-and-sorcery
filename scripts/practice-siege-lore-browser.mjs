@@ -56,7 +56,7 @@ async function screenshot(name){
 }
 const read="(() => {const root=document.querySelector('#practice-siege-machinations'),box=document.querySelector('#practice-siege-story-copy'),story=document.querySelector('#practice-siege-story'),actions=document.querySelector('.practice-siege-actions'),button=document.querySelector('#practice-siege-more'),title=document.querySelector('[data-siege-title]');const rect=e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,bottom:r.bottom}};return {mode:window.__ssRuntime?.latestSnapshot?.mode,selected:document.querySelector('#practice-siege-type').value,title:title.textContent,motto:document.querySelector('[data-siege-subtitle]').textContent,copy:box.textContent,paragraphs:box.querySelectorAll('p').length,expanded:story.classList.contains('expanded'),aria:button.getAttribute('aria-expanded'),button:button.textContent,mask:getComputedStyle(box).maskImage,scrollHeight:box.scrollHeight,clientHeight:box.clientHeight,root:rect(root),story:rect(story),actions:rect(actions),buttonRect:rect(button),actionCount:[...actions.querySelectorAll('button')].filter(x=>!x.hidden).length,viewport:{width:innerWidth,height:innerHeight}};})()";
 try{
- const target=await until(async()=>{const result=await fetch('http://127.0.0.1:9297/json/list');return (await result.json()).find(p=>p.type==='page');},'Chrome debugger',150);
+ const target=await until(async()=>{const result=await fetch('http://127.0.0.1:9297/json/list');return (await result.json()).find(p=>p.type==='page');},'Chrome debugger',430);
  ws=new WebSocket(target.webSocketDebuggerUrl);
  await new Promise((resolve,reject)=>{ws.onopen=resolve;ws.onerror=reject;});
  ws.onmessage=e=>{const msg=JSON.parse(String(e.data)),p=pending.get(msg.id);if(!p)return;pending.delete(msg.id);msg.error?p.reject(Error(msg.error.message)):p.resolve(msg.result);};
@@ -104,6 +104,7 @@ try{
  await until(()=>evaluate("!document.querySelector('#pause-menu')?.classList.contains('hidden')"),'Pause menu');
  await evaluate("document.querySelector('#pause-practice').click();document.querySelector('#practice-siege-machinations').open=true");
  await until(()=>evaluate("!document.querySelector('#pause-practice-section').classList.contains('hidden')"),'Practice toolbox in Pause');
+ await sleep(1000); // the panel ignores clicks for a moment after it opens, so the tap that opened it cannot press a button in it
  const cases=[
   ['bi-bye-llista','BI-BYE-LLISTA',"The first shot lowers the target's defense."],
   ['so-fist-ication','SO-FIST-ICATION','Will not leave a scratch.'],

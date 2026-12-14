@@ -36,7 +36,7 @@ const state=`(()=>{const r=window.__ssRuntime,s=r?.latestSnapshot,p=s?.players?.
   outcome:s?.finishReason,attackerSleeping:s?.players?.filter(p=>p.team==='ATTACKERS'&&p.restlessAsleep).length??0};
 })()`;
 try{
- const page=await until(async()=>{const r=await fetch('http://127.0.0.1:9266/json/list');return (await r.json()).find(p=>p.type==='page');},'Chrome CDP',180);
+ const page=await until(async()=>{const r=await fetch('http://127.0.0.1:9266/json/list');return (await r.json()).find(p=>p.type==='page');},'Chrome CDP',500);
  ws=new WebSocket(page.webSocketDebuggerUrl);
  await new Promise((yes,no)=>{ws.onopen=yes;ws.onerror=no;});
  ws.onmessage=e=>{const x=JSON.parse(String(e.data));

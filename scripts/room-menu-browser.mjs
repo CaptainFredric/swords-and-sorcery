@@ -62,7 +62,7 @@ try{
   codes.push(await createRealRoom('Open Siege',{mode:'BREAKTHROUGH',worldId:'outerworks',teamSize:2,botSkill:'champion',matchSeconds:420}));
   codes.push(await createRealRoom('Open Heights',{mode:'HIGH_GROUNDS',worldId:'high-grounds',teamSize:3,matchSeconds:720}));
   chrome=spawn(process.env.CHROME_BIN??'chromium',['--headless=new','--no-sandbox','--disable-dev-shm-usage','--enable-unsafe-swiftshader','--remote-allow-origins=*','--remote-debugging-port='+port,'--window-size=1450,900','--user-data-dir='+profile,'about:blank'],{stdio:'ignore'});
-  const page=await until(async()=>{const r=await fetch('http://127.0.0.1:'+port+'/json/list');return (await r.json()).find(x=>x.type==='page');},'Chrome DevTools endpoint',180);
+  const page=await until(async()=>{const r=await fetch('http://127.0.0.1:'+port+'/json/list');return (await r.json()).find(x=>x.type==='page');},'Chrome DevTools endpoint',430);
   cdp=new CdpClient(page.webSocketDebuggerUrl);
   await cdp.connect();await cdp.send('Page.enable');await cdp.send('Runtime.enable');
   await cdp.send('Page.navigate',{url:base+'/?debug'});

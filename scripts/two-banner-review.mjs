@@ -58,7 +58,7 @@ async function inspect(section,expected){
 }
 try{
   const page=await waitFor(async()=>{const res=await fetch('http://127.0.0.1:'+port+'/json/list');
-    return (await res.json()).find(p=>p.type==='page');},'Chrome debugging target',160);
+    return (await res.json()).find(p=>p.type==='page');},'Chrome debugging target',400);
   ws=new WebSocket(page.webSocketDebuggerUrl);
   await new Promise((resolve,reject)=>{ws.onopen=resolve;ws.onerror=reject;});
   ws.onmessage=event=>{const packet=JSON.parse(String(event.data));
