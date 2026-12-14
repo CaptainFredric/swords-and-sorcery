@@ -924,7 +924,7 @@ export class GameRuntime {
     this.cameraKick=0;this.wasConcurrent=false;this.lastInputAt=-Infinity;
     this.localRam=null;this.windOnMeUntil=null;this.braceAskedAt=null;
     this.localGale=null;this.localGaleWind=null;this.localGaleAt=null;
-    this.siegeView='third';this.siegeReturnView=undefined;this.clearBlend=0;this.input.aimGain=1;
+    this.siegeView='third';this.siegeReturnView=undefined;this.clearBlend=0;this.input.aimGain=1;this.input.tutorialActive=false;
     this.weapon.group.position.y=0;this.weapon.group.visible=true;
     this.#setFov(this.view.fov);
     // Same-clock frozen snapshots still need one pose refresh for the new viewpoint.
@@ -1542,6 +1542,7 @@ export class GameRuntime {
       : null;
     this.input.mountedDragOon=Boolean(auth?.alive&&auth.operatingDragOonId);
     this.input.mountedMedescision=Boolean(auth?.alive&&auth.operatingMedescisionId);
+    this.input.tutorialActive=Boolean(snapshot?.tutorial);
     const carriage=this.input.mountedMedescision?this.#medescisionStates().find((c)=>c?.id===auth.operatingMedescisionId):null;
     this.input.medescisionSkill=carriage?.skillId??null;
     if(!this.input.skillHold)this.input.medescisionSpearerOut=Boolean(carriage?.spearer?.active);

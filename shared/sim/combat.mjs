@@ -181,7 +181,7 @@ function resolveTechniqueContact(room,attacker,action,contact,nowSec){
     return;
   }
   const torso=defender.position.y+postureOf(defender).center;
-  const clean=Math.abs(contact.point.y-torso)<.53&&contact.along>=.85;
+  const clean=!contact.edge&&Math.abs(contact.point.y-torso)<.53&&contact.along>=.85;
   const damage=clean?contract.damage.clean:contract.damage.grazing;
   if(applyDamage(room,attacker.id,defender.id,damage,'sword',nowSec,null,{
     clean,ultimate:true,rawDamage:damage,

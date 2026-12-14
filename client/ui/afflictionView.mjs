@@ -10,11 +10,11 @@ const clamp = value => Math.max(0, Math.min(1, Number.isFinite(value) ? value : 
 export const AFFLICTIONS = Object.freeze({
   inDisgrace: Object.freeze({
     name: 'In Disgrace', icon: 'afflictionInDisgrace', steady: true,
-    description: 'Your glory goes up in flames. You burn, and every HP lost here costs equal Prowess instead of granting it.',
+    description: 'What glory you have attained shall go up in flames. For every wound you suffer within the flames, you lose Prowess rather than gain it.',
   }),
   inDenial: Object.freeze({
     name: 'In Denial', icon: 'afflictionInDenial', steady: true,
-    description: 'Death is disputed. Within friendly Valkyrie flames, your HP cannot fall below 1.',
+    description: 'You have been slain. This may be disputed for as long as you remain within the flames of one who has transcended the whims of war.',
   }),
   // Medescision: a harpoon left in, aggravated by heavy exertion and tighter rope tension
   leftUnspeared: Object.freeze({
@@ -23,43 +23,43 @@ export const AFFLICTIONS = Object.freeze({
   }),
   frozen: Object.freeze({
     name: 'Frozen', icon: 'afflictionFrozen', steady: true,
-    description: "You can't move or start new actions. Anything already in progress resumes when the ice breaks.",
+    description: 'You are held in place. What you had begun shall resume when the ice breaks, but until then, you can neither move nor begin another action.',
   }),
   staggered: Object.freeze({
     name: 'Staggered', icon: 'afflictionStaggered', steady: true,
-    description: "You've lost your balance. You can't attack, Guard, cast spells, or Dash until you recover.",
+    description: 'You have been thrown off balance. Until you regain your composure, you cannot attack, Guard, cast spells or Dash.',
   }),
   conduct: Object.freeze({
     name: 'Shocking Conduct', icon: 'afflictionConduct', steady: false,
-    description: 'Your next sword or gauntlet hit is cancelled, and the remaining charge shocks you instead. The charge fades over time.',
+    description: 'Your next sword or gauntlet strike shall be conducted against you instead. The charge dissipates with time.',
   }),
   blustered: Object.freeze({
     name: 'Blustered', icon: 'afflictionBlustered', steady: false,
-    description: 'You can look around freely, but your sword and Guard turn more slowly toward your aim. This wears off over time.',
+    description: 'You may look around freely, but your body turns more slowly to follow your gaze. This effect gradually wears off.',
   }),
   shaken: Object.freeze({
     name: 'Shaken', icon: 'afflictionShaken', steady: false,
-    description: "Sprinting is slowed. Standing in All-Natural Disaster's lingering field delays your recovery.",
+    description: 'Your footing has betrayed you. You cannot sprint at your usual pace, and lingering within the field of All-Natural Disaster prolongs your recovery.',
   }),
   burning: Object.freeze({
     name: 'Burning', icon: 'afflictionBurning', steady: true,
-    description: 'Fire deals repeated damage until the flames go out.',
+    description: 'You continue to suffer damage until the flames have had their fill.',
   }),
   chilled: Object.freeze({
     name: 'Chilled', icon: 'afflictionChilled', steady: false,
-    description: 'Your movement is slowed. Your normal speed returns as the chill wears off.',
+    description: 'The cold impedes your movement. Your usual swiftness returns as you thaw.',
   }),
   frostbound: Object.freeze({
     name: 'Frostbound', icon: 'afflictionFrostbound', steady: true,
-    description: "All-Natural Disaster's frost slows your movement. Standing in its frosted field can keep you slowed.",
+    description: 'The frost of All-Natural Disaster impedes your movement. So long as you linger upon its frozen ground, the cold may yet retain its hold on you.',
   }),
   tornGround: Object.freeze({
     name: 'Torn Ground', icon: 'afflictionTornGround', steady: true,
-    description: "You can't Sprint while standing on a Sunder fissure. Move off it to run again.",
+    description: 'The ground beneath you has been torn asunder. You cannot sprint until you find firmer footing.',
   }),
   rupture: Object.freeze({
     name: 'On Ruptured Ground', icon: 'afflictionRupture', steady: false,
-    description: 'You recover from Shaken more slowly here. Damage taken inside the field also drains Guard stamina.',
+    description: 'Every wound you suffer here also diminishes your Guard Stamina. The ruptured ground affords you little respite, delaying your recovery from Shaken.',
   }),
 });
 

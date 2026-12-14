@@ -21,7 +21,7 @@ export const SWORD_TECHNIQUE_CONTRACTS = Object.freeze({
   rigid_riposte: Object.freeze({
     id:'rigid_riposte',kind:'riposte',damage:{clean:24,grazing:20},cooldown:10,
     braceFrom:0,braceUntil:.22,activeFrom:.22,activeUntil:.48,recovery:.35,
-    lungeDistance:5.7,track:track(RIPOSTE_SAMPLES),
+    lungeDistance:5.7,bodyContactRadius:.18,interceptRadius:.16,track:track(RIPOSTE_SAMPLES),
   }),
   whirl_wind: Object.freeze({
     id:'whirl_wind',kind:'whirl',damage:{clean:18,grazing:14},cooldown:10,

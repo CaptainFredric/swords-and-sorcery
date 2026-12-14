@@ -524,7 +524,7 @@ export class InputController {
   }
 
   technique(down,source='touch'){
-    if(down&&(!this.enabled||this.mountedBallista||this.mountedRam||this.mountedFlight||
+    if(down&&(!this.enabled||this.tutorialActive||this.mountedBallista||this.mountedRam||this.mountedFlight||
       !this.gateHeldAction('technique',true,source)))return;
     const before=this.techniqueSources.size>0;
     if(down)this.techniqueSources.add(source);

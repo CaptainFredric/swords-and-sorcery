@@ -674,6 +674,7 @@ export class TouchControls {
     if (this.layer.classList.contains('touch-layout-editing')) return;
     if (this.inspectionFlight) return;
     if (!local) {
+      this.tutorialActive = false;
       this.#clearMountedRoles();
       return;
     }
@@ -707,8 +708,10 @@ export class TouchControls {
       || snapshot?.dragOon || snapshot?.machines?.find(m => m?.kind === 'dragoon' && m.health > 0 && !m.retired);
     const ram = Boolean(local.alive && local.operatingRamId);
     const flight = Boolean(local.alive && local.operatingFightFlightId);
+    const inTutorial = Boolean(snapshot?.tutorial);
+    this.tutorialActive = inTutorial;
     const mounted = Boolean(local.alive && (local.operatingBallistaId || local.operatingRamId || local.operatingFightFlightId || drag));
-    this.buttons.technique.hidden=mounted;
+    this.buttons.technique.hidden=mounted||inTutorial;
     const label=this.buttons.technique.querySelector('span');
     if(label)label.textContent=local.technique==='whirl_wind'?'CUT':'RIPOSTE';
     const machine = drag ? db : flight ? fb : ram ? rb : bl;
@@ -784,7 +787,7 @@ export class TouchControls {
     // the Practice Yard: the real cooldown shown, and a mark while the button works anyway
     this.buttons.spell?.classList.toggle('practice', practiceOverride(local, 'spell', serverNow, practice));
     this.buttons.dash?.classList.toggle('practice', practiceOverride(local, 'dash', serverNow, practice));
-    this.buttons.technique?.classList.toggle('practice', !local.swordTechnique&&practiceOverride(local,'technique',serverNow,practice));
+    this.buttons.technique?.classList.toggle('practice', !inTutorial&&!local.swordTechnique&&practiceOverride(local,'technique',serverNow,practice));
     for (const { element, timer, key, seconds } of this.cooldowns) {
       if (this.flightMounted && element === this.buttons.dash) {
         element.classList.remove('cooling');
@@ -1237,12 +1240,13 @@ export class TouchControls {
   #applyRoleVisibility(role) {
     const key = role === 'dragOon' ? 'dragOp' : role;
     const allowed = ROLE_CONTROL_VISIBILITY[key] ?? ROLE_CONTROL_VISIBILITY.onFoot;
+    const hideTutorialTechnique = Boolean(this.tutorialActive && !this.previewMode);
     for (const [action, btn] of Object.entries(this.buttons)) {
       if (!btn || PERSISTENT_TOUCH_ACTIONS.has(action)) continue;
       // Dynamic mount-conditional buttons keep existing per-frame logic in mounted branches;
       // when returning on foot, reconcile every base action deterministically.
       if (key !== 'onFoot' && ['spell', 'deploy', 'siegeBoth', 'siegeWeapon'].includes(action)) continue;
-      const shouldHide = !allowed.has(action);
+      const shouldHide = !allowed.has(action) || (hideTutorialTechnique && action === 'technique');
       if (btn.hidden !== shouldHide) btn.hidden = shouldHide;
     }
     if (this.stickBase) {
