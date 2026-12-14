@@ -282,6 +282,19 @@ test('Ballistefan triggers Sharp Turn / retract defense under close threat and D
   assert.ok((fl1.input?.pitch ?? 0) > -0.6 && Number.isFinite(fl1.input?.pitch), 'Donte aims smoothly');
 });
 
+// The same bots every run: their seeds, sides and spells come from Math.random.
+function withSeed(start, body) {
+  const random = Math.random;
+  let seed = start * 0x9e3779b9 >>> 0;
+  Math.random = () => {
+    seed = (seed + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(seed ^ seed >>> 15, seed | 1);
+    t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+  try { return body(); } finally { Math.random = random; }
+}
+
 // A flight bot and one enemy of the chosen class on the High Grounds, stepped through the real room.
 function flightOverChasm({ enemy = SIEGE_MACHINE_CLASSES.RAM, difficulty = 'knight' } = {}) {
   const room = new Room('sb-chasm', { mode: GAME_MODES.SIEGE_BLADES, worldId: 'high-grounds' });
@@ -307,7 +320,7 @@ function flightOverChasm({ enemy = SIEGE_MACHINE_CLASSES.RAM, difficulty = 'knig
   return { room, pilot, foe, flight, foeMachine, place, run };
 }
 
-test('Fight-and-Flight bot low on charge over the chasm flies back to a deck to recharge', () => {
+test('Fight-and-Flight bot low on charge over the chasm flies back to a deck to recharge', () => withSeed(1, () => {
   for (const difficulty of Object.keys(SIEGE_BOT_DIFFICULTIES)) {
     const { pilot, flight, foeMachine, place, run } = flightOverChasm({ difficulty });
     place(foeMachine, 0, 0, 30);
@@ -327,9 +340,9 @@ test('Fight-and-Flight bot low on charge over the chasm flies back to a deck to 
     assert.ok(landed, `${difficulty}: reaches ground to recharge`);
     assert.ok(recharged, `${difficulty}: recharges there for the next pass`);
   }
-});
+}));
 
-test('Fight-and-Flight bot does not follow an enemy falling into the chasm', () => {
+test('Fight-and-Flight bot does not follow an enemy falling into the chasm', () => withSeed(1, () => {
   const { flight, foeMachine, place, run } = flightOverChasm({ enemy: SIEGE_MACHINE_CLASSES.FLIGHT });
   place(flight, 22, 4, 40);
   flight.grounded = false; flight.mode = 'AIRBORNE'; flight.rotorPowered = true;
@@ -341,40 +354,28 @@ test('Fight-and-Flight bot does not follow an enemy falling into the chasm', () 
     lowest = Math.min(lowest, flight.y);
   });
   assert.ok(lowest > -1, `keeps its height while the enemy falls (lowest ${lowest.toFixed(1)})`);
-});
+}));
 
-test('A seeded 3v3 keeps Fight-and-Flight bots with a working rotor out of the chasm', () => {
-  const random = Math.random;
-  let seed = 2 * 0x9e3779b9 >>> 0;
-  Math.random = () => {
-    seed = (seed + 0x6d2b79f5) >>> 0;
-    let t = Math.imul(seed ^ seed >>> 15, seed | 1);
-    t ^= t + Math.imul(t ^ t >>> 7, t | 61);
-    return ((t ^ t >>> 14) >>> 0) / 4294967296;
-  };
-  try {
-    const room = new Room('sb-3v3-height', { mode: GAME_MODES.SIEGE_BLADES, worldId: 'high-grounds', teamSize: 3 });
-    room.state = 'PLAYING';
-    room.siegeBlades = createSiegeBladesState(room, { format: 'ENDLESS', teamSize: 3, clashStarts: false, botDifficulty: 'knight' });
-    for (let i = 0; i < 3; i++) {
-      for (const [side, team] of [['a', TEAMS.ATTACKERS], ['c', TEAMS.DEFENDERS]]) {
-        room.addPlayer({ id: side + i, token: side + i, team }, 0).actorKind = 'bot';
-      }
+test('A seeded 3v3 keeps Fight-and-Flight bots with a working rotor out of the chasm', () => withSeed(2, () => {
+  const room = new Room('sb-3v3-height', { mode: GAME_MODES.SIEGE_BLADES, worldId: 'high-grounds', teamSize: 3 });
+  room.state = 'PLAYING';
+  room.siegeBlades = createSiegeBladesState(room, { format: 'ENDLESS', teamSize: 3, clashStarts: false, botDifficulty: 'knight' });
+  for (let i = 0; i < 3; i++) {
+    for (const [side, team] of [['a', TEAMS.ATTACKERS], ['c', TEAMS.DEFENDERS]]) {
+      room.addPlayer({ id: side + i, token: side + i, team }, 0).actorKind = 'bot';
     }
-    provisionSiegeBladesFleet(room, 0);
-    let flown = 0, low = 0;
-    for (let tick = 1; tick <= 28 * 30; tick++) {
-      stepRoom(room, 1 / 30, tick / 30, room.world);
-      for (const player of room.players.values()) {
-        const m = player.operatingFightFlightId && room.machines.get(player.operatingFightFlightId);
-        if (!m || m.retired || m.mode === 'DESTROYED' || m.rotorHP <= 0) continue;
-        flown++;
-        if (m.y < -5) low++;
-      }
-    }
-    assert.ok(flown > 15 * 30, `flight bots fought for a while (${flown} ticks)`);
-    assert.ok(low / flown < 0.01, `${(100 * low / flown).toFixed(1)}% of flight time was below the decks`);
-  } finally {
-    Math.random = random;
   }
-});
+  provisionSiegeBladesFleet(room, 0);
+  let flown = 0, low = 0;
+  for (let tick = 1; tick <= 28 * 30; tick++) {
+    stepRoom(room, 1 / 30, tick / 30, room.world);
+    for (const player of room.players.values()) {
+      const m = player.operatingFightFlightId && room.machines.get(player.operatingFightFlightId);
+      if (!m || m.retired || m.mode === 'DESTROYED' || m.rotorHP <= 0) continue;
+      flown++;
+      if (m.y < -5) low++;
+    }
+  }
+  assert.ok(flown > 15 * 30, `flight bots fought for a while (${flown} ticks)`);
+  assert.ok(low / flown < 0.01, `${(100 * low / flown).toFixed(1)}% of flight time was below the decks`);
+}));
