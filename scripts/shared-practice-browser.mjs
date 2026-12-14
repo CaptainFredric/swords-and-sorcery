@@ -308,24 +308,28 @@ try{
  }
  await waitFor(()=>guest.evaluate("window.__ssRuntime?.latestSnapshot?.fightFlight?.offensiveRun===false"),
    'remote Dash release stops offensive run',100);
- // Holding Dash runs a diving attack. On a slow runner the guest takes
- // seconds to see the run, and the dive can reach the ground before Dash is
- // released, leaving nothing to eject from. Climb back first, judged by the
- // host's own authoritative state.
- stage = 'host Space climb before ejection';
- await host.send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:' ',code:'Space',windowsVirtualKeyCode:32});
- let ejectAltitude;
- try {
-  ejectAltitude=await waitFor(()=>host.evaluate("(() => {const m=window.__ssRuntime?.latestSnapshot?.fightFlight;return m?.mode==='AIRBORNE'&&m.y>4?{y:m.y,mode:m.mode}:null;})()"),
-    'host machine airborne before ejection',120);
- } finally {
-  await host.send('Input.dispatchKeyEvent',{type:'keyUp',key:' ',code:'Space',windowsVirtualKeyCode:32});
- }
- console.log('[SHARED EJECT ALTITUDE]',JSON.stringify(ejectAltitude));
  const beforeEject=await guest.evaluate("(() => {const m=window.__ssRuntime?.latestSnapshot?.fightFlight;return {ammo:m.ammo,debt:m.ammoDebt,id:m.lifecycleId};})()");
  // The fall lasts a second or two, which a software-rendered guest can spend between two snapshots. The room's own word
  // for the ejection always reaches it: keep that, with how high the guest last saw the machine.
  await guest.evaluate("(()=>{window.__ssRuntime.socket.on('events',e=>{const x=(e?.events??[]).find(x=>x.type==='fightFlightDismounted'&&x.playerId==='"+hostRoom.id+"'&&!x.forced);if(x)window.__flightEjection??={y:window.__ssRuntime.latestSnapshot?.fightFlight?.y};});})()");
+ // However long the guest took to see the run, the pilot needs height and charge to eject with. A climb costs 15 charge a
+ // second and the dash climbs too, so the machine may be empty by now: then it must stand and recharge (7 a second), as
+ // a held Space only hops it. Judged by the host's own authoritative state.
+ stage = 'host Space climb before ejection';
+ let ejectAltitude,climbing=false;
+ try {
+  ejectAltitude=await waitFor(async()=>{
+   const m=await host.evaluate("(() => {const m=window.__ssRuntime?.latestSnapshot?.fightFlight;return m?{y:m.y,mode:m.mode,charge:m.flightCharge}:null;})()");
+   if(!m)return null;
+   if(m.mode==='AIRBORNE'&&m.y>8&&m.charge>15)return m;
+   const climb=m.charge>(climbing?3:60);
+   if(climb!==climbing){climbing=climb;await space(climb?'rawKeyDown':'keyUp');}
+   return null;
+  },'host machine airborne before ejection',400);
+ } finally {
+  if(climbing)await space('keyUp');
+ }
+ console.log('[SHARED EJECT ALTITUDE]',JSON.stringify(ejectAltitude));
  stage = 'host T ejection dispatch';
  console.log('[ACCEPTANCE KEY]', new Date().toISOString(), 'host T ejection');
  await host.tap('T');
