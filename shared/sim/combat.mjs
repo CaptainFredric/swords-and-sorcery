@@ -1904,6 +1904,7 @@ export function killPlayer(room, victimId, attackerId, source, nowSec, killVaria
     ...(killFacts.excessDamage>=GAME.maxHealth?{extremeOverkill:true}:{}),
     ...(killFacts.guardWouldSave?{guardWouldSave:true}:{}),
     ...(killFacts.pelted?{pelted:true}:{}),
+    ...(source==='sword'&&room.players.get(credited)?.swordTechnique?.cuts?.get(victimId)>=2?{whirled:true}:{}),
     ...(medescision?{medescision}:{}),
     ...(victim.killfeedCircleChase&&nowSec-victim.killfeedCircleChase.at<=6&&
       victim.killfeedCircleChase.key===((room.mode==='HIGH_GROUNDS')

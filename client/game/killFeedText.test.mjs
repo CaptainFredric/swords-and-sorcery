@@ -20,7 +20,7 @@ test('machine ammunition, swords, gauntlets and physical rotor have distinct kil
   'fight-flight-rotor':['rotor-blades','for a spin','classic blender'],
   'bibye-siege':['stuck around','bad name','got through','bolted away','ballista bolt'],
   'bibye-conditioning':['chilled out','calm down'],
-  'so-fist':['handshake','broke','ahold','convinced'],
+  'so-fist':['handshake','broke','ahold','convinced','touched by'],
   'so-fist-flick':['showed','fainted','finger'],
   'knock-on-steel':['ran through','battering ram','battery'],
   'bibye-sharp-turn':['decoration','sharp turn','admired'],

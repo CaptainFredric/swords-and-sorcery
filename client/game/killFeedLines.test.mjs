@@ -20,7 +20,8 @@ test('declared as data, the feed says exactly what it said before: every cause, 
   // to an existing line or its odds changes a digest here: regenerate that source's entry, and say so in the commit.
   // ('sword' regenerated 2026-12-13: the remarks and ren-OWNED freed from their modes;
   // then ram, the repeater, both burning grounds, the Disaster's slam, Flight's collapse, and DRAG-OON's abort, pasture, campfire and
-  // radiant heat, for the author's new words; then the sword, Burn, the rotor and the Vortex, for one more each)
+  // radiant heat, for the author's new words; then the sword, Burn, the rotor and the Vortex, for one more each;
+  // then SO-FIST-ICATION's punch, for 'was touched by', and Frostfire on a burning knight, who cools off half the time)
   const before = JSON.parse(readFileSync(new URL('./killFeedBaseline.json', import.meta.url)));
   assert.deepEqual(feedDigests(killFeedDeath, { asides: false }), before);
 });
@@ -103,6 +104,7 @@ test('the fourteen of 13 December: each in the author’s words, and only when i
     ['remarkable.crowd', death('sword', trio), {}, 'Why didn\'t you defeat all three of those people, Perry!?', death('sword', { damageContributors: ['A', 'C'] })],
     ['frost.cooledOff', death('frostfire'), { victimRun: 3 }, 'Perry finally cooled off.', death('fireball')],
     ['remarkable.goodGrief', death('sword'), { victimRun: 5 }, 'Good grief, Perry, not bad.'],
+    ['remarkable.goodGrieve', death('sword'), { victimRun: 5 }, 'Good grieve, Perry.'],
     ['lightning.conductor', death('line_of_conduct'), { victimSpell: 'line_of_conduct' }, 'Aden is the conductor now.', death('fireball')],
     ['remarkable.look', death('sword'), { whiteFlag: true }, 'Aden just wanted to see how Perry would look after dying. Kind of cool.'],
     ['remarkable.remembered', death('sword'), { mayRemember: true }, 'Your name will be remembered, Perry.'],
@@ -122,6 +124,11 @@ test('the fourteen of 13 December: each in the author’s words, and only when i
   assert.ok(sample(death('vortex'))('vortex.blade.blender') > 0.1);
   assert.ok(sample(death('fight-flight-rotor'))('vortex.blade.blender') > 0.1);
   near(sample(death('sword'))('sword.putDown'), 1 / 12, 'put down');
+  assert.ok(sample(death('so-fist'))('fist.punch.touched') > 0.1);
+  near(sample(death('medescision-thrust'))('med.acupuncture.line'), 0.3 / Math.max(1, 0.82 / ASIDES_MOST), 'acupuncture, by the Spearer');
+  near(sample(death('sword', { whirled: true }))('vortex.blade.blender'), 0.4, 'the classic blender, in Cutting Corners');
+  assert.equal(sample(death('sword'))('vortex.blade.blender'), 0, 'not for one cut');
+  near(sample(death('frostfire', { elementalCauses: ['fire', 'frost'] }))('frost.cooledOff.line'), 0.5, 'a burning knight cools off');
   // remembered about once in eighty falls, never a habit
   assert.ok(sample(death('sword'), { mayRemember: true }, { n: 20000 })('remarkable.remembered.line') < 0.025);
 });

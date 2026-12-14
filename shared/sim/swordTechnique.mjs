@@ -207,7 +207,8 @@ export function stepSwordTechnique(player, nowSec, { held, transformAt, bodiesAt
           met:(thing,t)=>action.metAt.set(thing,t+startedAt),
         }:null)
         .map(contact=>({...contact,at:contact.at+startedAt}));
-      for(const contact of met)if(contact.kind==='body')lastHitAt.set(contact.id,contact.at);
+      const cuts=action.cuts??=new Map(); // (how many times this one use has caught each of them)
+      for(const contact of met)if(contact.kind==='body'){lastHitAt.set(contact.id,contact.at);cuts.set(contact.id,(cuts.get(contact.id)??0)+1);}
       contacts.push(...met);
       action.sampledTo=until;
     }
