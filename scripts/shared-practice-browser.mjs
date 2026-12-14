@@ -268,6 +268,10 @@ try{
  // Prowess is measured independently of unlimited training readiness.
  await waitFor(()=>guest.evaluate("Number.isFinite(window.__ssRuntime?.latestSnapshot?.players?.find(p=>p.id==='"+hostRoom.id+"')?.prowess)"),
    'real host Prowess replicated independently of training readiness',100);
+ // The game lets go of held movement while the picture stands still for more than .28 s (renderStallSafety, with its
+ // own test). A software-rendered runner is never quicker than that, and could neither climb nor hold a dash: from here
+ // the pilot is trusted through it.
+ await host.evaluate("window.__ssRuntime.renderStallMs=60000;true");
  stage = 'host Space ascent dispatch';
  console.log('[ACCEPTANCE KEY]', new Date().toISOString(), 'host Space ascent');
  await host.send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:' ',code:'Space',windowsVirtualKeyCode:32});
@@ -280,10 +284,22 @@ try{
  // Sample on every handled snapshot as well as every drawn frame: a software
  // renderer draws about once a second, and a fall can be shorter than that.
  await guest.evaluate("(() => {const trace=window.__flightMotionTrace=[];let frames=0;function sample(){const s=window.__ssRuntime?.latestSnapshot,m=s?.fightFlight,p=s?.players?.find(p=>p.id==='"+hostRoom.id+"');if(m&&p&&trace.length<5000)trace.push({run:m.offensiveRun,pitch:m.runPitch,speed:Math.hypot(m.velocity?.x??0,m.velocity?.z??0),ejected:m.operatorId===null,grounded:p.grounded,y:p.position?.y,ammo:m.ammo,debt:m.ammoDebt,shotSeq:m.shotSeq});}function frame(){sample();if(++frames<850)requestAnimationFrame(frame);}requestAnimationFrame(frame);window.__ssRuntime?.socket?.on('snapshot',sample);})()");
- await host.key('E','rawKeyDown');
- const run=await waitFor(()=>guest.evaluate("(() => {const trace=window.__flightMotionTrace??[];return trace.find(s=>s.run&&Math.abs(s.pitch)>.08&&s.speed>4)??null;})()"),
-   'guest sees a moving Prowess-powered offensive flight run',140);
- await host.key('E','keyUp');
+ // Climb well clear and dash at once, again if need be: at a frame a second the machine can settle to the ground
+ // between two commands, and a run can meet a wall before the guest has drawn it.
+ const space=(type)=>host.send('Input.dispatchKeyEvent',{type,key:' ',code:'Space',windowsVirtualKeyCode:32});
+ let run=null;
+ for(let attempt=1;!run;attempt++){
+  await space('rawKeyDown');
+  try{
+   await waitFor(()=>host.evaluate("window.__ssRuntime?.latestSnapshot?.fightFlight?.y>8"),'host machine high enough to dash, attempt '+attempt,150);
+   await host.key('E','rawKeyDown');
+  }finally{await space('keyUp');}
+  try{
+   run=await waitFor(()=>guest.evaluate("(() => {const trace=window.__flightMotionTrace??[];return trace.find(s=>s.run&&Math.abs(s.pitch)>.08&&s.speed>4)??null;})()"),
+    'guest sees a moving offensive flight run, attempt '+attempt,attempt<6?30:140);
+  }catch(error){if(attempt>=6)throw error;}
+  finally{await host.key('E','keyUp');}
+ }
  await waitFor(()=>guest.evaluate("window.__ssRuntime?.latestSnapshot?.fightFlight?.offensiveRun===false"),
    'remote Dash release stops offensive run',100);
  // Holding Dash runs a diving attack. On a slow runner the guest takes
@@ -301,10 +317,13 @@ try{
  }
  console.log('[SHARED EJECT ALTITUDE]',JSON.stringify(ejectAltitude));
  const beforeEject=await guest.evaluate("(() => {const m=window.__ssRuntime?.latestSnapshot?.fightFlight;return {ammo:m.ammo,debt:m.ammoDebt,id:m.lifecycleId};})()");
+ // The fall lasts a second or two, which a software-rendered guest can spend between two snapshots. The room's own word
+ // for the ejection always reaches it: keep that, with how high the guest last saw the machine.
+ await guest.evaluate("(()=>{window.__ssRuntime.socket.on('events',e=>{const x=(e?.events??[]).find(x=>x.type==='fightFlightDismounted'&&x.playerId==='"+hostRoom.id+"'&&!x.forced);if(x)window.__flightEjection??={y:window.__ssRuntime.latestSnapshot?.fightFlight?.y};});})()");
  stage = 'host T ejection dispatch';
  console.log('[ACCEPTANCE KEY]', new Date().toISOString(), 'host T ejection');
  await host.tap('T');
- const ejected=await waitFor(()=>guest.evaluate("(() => {const s=window.__ssRuntime?.latestSnapshot,m=s?.fightFlight,p=s?.players?.find(p=>p.id==='"+hostRoom.id+"'),trace=window.__flightMotionTrace??[];const falling=trace.find(f=>f.ejected&&!f.grounded&&f.y>.2);return m?.operatorId===null&&p?.operatingFightFlightId==null&&falling?{y:falling.y,ammo:m.ammo,debt:m.ammoDebt,id:m.lifecycleId,shotSeq:m.shotSeq}:null;})()"),
+ const ejected=await waitFor(()=>guest.evaluate("(() => {const s=window.__ssRuntime?.latestSnapshot,m=s?.fightFlight,p=s?.players?.find(p=>p.id==='"+hostRoom.id+"'),trace=window.__flightMotionTrace??[];const told=window.__flightEjection,falling=trace.find(f=>f.ejected&&!f.grounded&&f.y>.2)??(told?.y>2?told:null);return m?.operatorId===null&&p?.operatingFightFlightId==null&&falling?{y:falling.y,ammo:m.ammo,debt:m.ammoDebt,id:m.lifecycleId,shotSeq:m.shotSeq}:null;})()"),
    'guest captures real airborne ejection before subsequent landing',140);
  assert.equal(ejected.id,beforeEject.id);
  assert.ok(ejected.ammo>=beforeEject.ammo&&ejected.ammo<=18,'passive 2/s replenishment is allowed, reset is not');
