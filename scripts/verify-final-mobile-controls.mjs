@@ -191,7 +191,11 @@ try {
       return Math.hypot(p.x - m.x, p.z - m.z);
     })()`);
     return dist < 2.0;
-  }, 'Walking into mount range', 40, 200);
+  }, 'Walking into mount range', 300, 200);
+  // (the button is offered by the next drawn frame, which a software-rendered runner may take a second over)
+  await evaluate('window.__ssRuntime.input.movement = window.__ssRuntime._origMovement;true');
+  await until(() => evaluate("(() => {const b=window.__ssRuntime.touch.buttons.interact;return !b.hidden&&b.dataset.mountTarget==='fight-and-flight';})()"),
+    'Fight-and-Flight offered on the visible MOUNT button', 200, 100);
 
   // Press the real landscape MOUNT button. A direct rt.input.interact()
   // would bypass the touch label/selection/PointerEvent route reported broken.
@@ -209,8 +213,17 @@ try {
     button.dispatchEvent(new PointerEvent('pointerup',gesture));
   })()`);
 
-  await until(() => evaluate("Boolean(window.__ssRuntime?.localAuth?.operatingFightFlightId)"), 'Mounted on Fight-and-Flight', 40, 200);
-  await sleep(400);
+  await until(() => evaluate("Boolean(window.__ssRuntime?.localAuth?.operatingFightFlightId)"), 'Mounted on Fight-and-Flight', 200, 200);
+  // The layout is set by the frames after the mount: measure it once it is there and has stopped moving.
+  let placed = '';
+  await until(async () => {
+    const now = await evaluate(`new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(
+      window.__ssRuntime.touch.layer.classList.contains('touch-flight')?['attack','guard','jump','siegeWeapon','dash'].map(k=>{
+        const r=document.querySelector('.touch-'+k).getBoundingClientRect();return [r.left,r.top,r.width].map(Math.round);}).join(' '):''))))`);
+    const still = now && now === placed;
+    placed = now;
+    return still;
+  }, 'flight layout drawn and settled', 100, 200);
 
   // Hide debug/pointer overlays for clean screenshots
   await evaluate(`(() => {
@@ -340,6 +353,53 @@ try {
   assert.equal(await evaluate('window.__ssRuntime.input.flightFireSources.size'),0,
     'releasing the firing thumb must finally release Bolt');
 
+  // Actual touch rail input, not a synthetic property on InputController.
+  // From the ground, and before any Dash (which lifts the machine by itself), by more than a Hop's own .58 m.
+  await until(() => evaluate("window.__ssRuntime.latestSnapshot.fightFlight.mode === 'GROUNDED'"), 'the Hop has landed', 400, 100);
+  let lowestY = Infinity;
+  const riseSent = await evaluate(`(() => {
+    const rt = window.__ssRuntime;
+    const rail = document.querySelector('.touch-flight-rail');
+    const r = rail.getBoundingClientRect();
+    rail.dispatchEvent(new PointerEvent('pointerdown', {
+      bubbles:true, pointerId:81, pointerType:'touch', clientX:r.left+r.width/2, clientY:r.top+8,
+    }));
+    return rt.input.movement().flightRise === true && rt.input.movement().flightLower === false;
+  })()`);
+  assert.equal(riseSent,true,'Rail Rise must survive through InputController');
+  await until(async () => {
+    const y = await evaluate('window.__ssRuntime.latestSnapshot.fightFlight.y');
+    lowestY = Math.min(lowestY, y);
+    return y > lowestY + .7;
+  }, 'Real authoritative flight ascent', 400, 150);
+  await evaluate(`(() => {
+    const rail=document.querySelector('.touch-flight-rail'),r=rail.getBoundingClientRect();
+    rail.dispatchEvent(new PointerEvent('pointerup', {
+      bubbles:true,pointerId:81,pointerType:'touch',clientX:r.left+r.width/2,clientY:r.top+8,
+    }));
+  })()`);
+  assert.equal(await evaluate('window.__ssRuntime.input.movement().flightRise'),false,'releasing rail stops Rise');
+  await sleep(150);
+  const lowerSent = await evaluate(`(() => {
+    const rail=document.querySelector('.touch-flight-rail'),r=rail.getBoundingClientRect();
+    rail.dispatchEvent(new PointerEvent('pointerdown', {
+      bubbles:true,pointerId:82,pointerType:'touch',clientX:r.left+r.width/2,clientY:r.bottom-8,
+    }));
+    return window.__ssRuntime.input.movement().flightLower;
+  })()`);
+  assert.equal(lowerSent,true,'Rail Lower reaches movement packets');
+  await evaluate(`(() => {
+    const rail=document.querySelector('.touch-flight-rail'),r=rail.getBoundingClientRect();
+    rail.dispatchEvent(new PointerEvent('pointerup', {
+      bubbles:true,pointerId:82,pointerType:'touch',clientX:r.left+r.width/2,clientY:r.bottom-8,
+    }));
+  })()`);
+  assert.equal(await evaluate('window.__ssRuntime.input.movement().flightLower'),false);
+  await captureScreenshot('mobile-flight-actual-ascent.png');
+  // A Dash covers 17 m a second for as long as it is held, and the prep screenshot below can take seconds on a
+  // software-rendered runner: in a straight line the machine ends up over the void. So it turns all the while.
+  await evaluate('window.__circling=setInterval(()=>{window.__ssRuntime.input.yaw=performance.now()/400%(2*Math.PI);},40);true');
+
   // Test Valkyrie chord isolation
   // 1. Ultimate alone:
   await evaluate(`(() => {
@@ -383,43 +443,6 @@ try {
 
   console.log('[PASS] Dash and Ultimate are completely independent with no auto-synthesis!');
 
-  // Actual touch rail input, not a synthetic property on InputController.
-  const startY = await evaluate('window.__ssRuntime.latestSnapshot.fightFlight.y');
-  const riseSent = await evaluate(`(() => {
-    const rt = window.__ssRuntime;
-    const rail = document.querySelector('.touch-flight-rail');
-    const r = rail.getBoundingClientRect();
-    rail.dispatchEvent(new PointerEvent('pointerdown', {
-      bubbles:true, pointerId:81, pointerType:'touch', clientX:r.left+r.width/2, clientY:r.top+8,
-    }));
-    return rt.input.movement().flightRise === true && rt.input.movement().flightLower === false;
-  })()`);
-  assert.equal(riseSent,true,'Rail Rise must survive through InputController');
-  await until(() => evaluate(`window.__ssRuntime.latestSnapshot.fightFlight.y > ${startY + .15}`), 'Real authoritative flight ascent',40,150);
-  await evaluate(`(() => {
-    const rail=document.querySelector('.touch-flight-rail'),r=rail.getBoundingClientRect();
-    rail.dispatchEvent(new PointerEvent('pointerup', {
-      bubbles:true,pointerId:81,pointerType:'touch',clientX:r.left+r.width/2,clientY:r.top+8,
-    }));
-  })()`);
-  assert.equal(await evaluate('window.__ssRuntime.input.movement().flightRise'),false,'releasing rail stops Rise');
-  await sleep(150);
-  const lowerSent = await evaluate(`(() => {
-    const rail=document.querySelector('.touch-flight-rail'),r=rail.getBoundingClientRect();
-    rail.dispatchEvent(new PointerEvent('pointerdown', {
-      bubbles:true,pointerId:82,pointerType:'touch',clientX:r.left+r.width/2,clientY:r.bottom-8,
-    }));
-    return window.__ssRuntime.input.movement().flightLower;
-  })()`);
-  assert.equal(lowerSent,true,'Rail Lower reaches movement packets');
-  await evaluate(`(() => {
-    const rail=document.querySelector('.touch-flight-rail'),r=rail.getBoundingClientRect();
-    rail.dispatchEvent(new PointerEvent('pointerup', {
-      bubbles:true,pointerId:82,pointerType:'touch',clientX:r.left+r.width/2,clientY:r.bottom-8,
-    }));
-  })()`);
-  assert.equal(await evaluate('window.__ssRuntime.input.movement().flightLower'),false);
-  await captureScreenshot('mobile-flight-actual-ascent.png');
   // The authoritative server, not the browser, owns prowess and Ultimate state.
 
   // Press both Dash and Ultimate to begin Valkyrie Prep
@@ -444,6 +467,17 @@ try {
     // Rise/Lower were already released by their real pointer events.
   })()`);
   await sleep(200);
+
+  // Down at once: the flight charge lasts some ten seconds, and the menus and editors below take longer than that.
+  const lowerRail = type => evaluate(`(() => {
+    const rail=document.querySelector('.touch-flight-rail'),r=rail.getBoundingClientRect();
+    rail.dispatchEvent(new PointerEvent('${type}',{bubbles:true,pointerId:83,pointerType:'touch',
+      clientX:r.left+r.width/2,clientY:r.bottom-8}));
+  })()`);
+  await lowerRail('pointerdown');
+  await until(() => evaluate("window.__ssRuntime.latestSnapshot.fightFlight.mode === 'GROUNDED'"), 'landed on the Lower rail', 600, 100);
+  await lowerRail('pointerup');
+  await evaluate('clearInterval(window.__circling);true');
 
   // Pause must actually suppress Practice instead of stacking two menus.
   const pauseResult = await evaluate(`(() => {
@@ -613,6 +647,7 @@ try {
     requestAnimationFrame(sample);
   })()`);
 
+  await until(() => evaluate("window.__ssRuntime.latestSnapshot.fightFlight.flightCharge > 60"), 'recharged on the ground', 600, 100);
   // The rail's real Rise touch lifts us far enough to survive a one-second
   // held chord, even on the software-rendered GPU used in CI.
   await evaluate(`(() => {
