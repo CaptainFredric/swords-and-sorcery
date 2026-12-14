@@ -65,7 +65,7 @@ let cdp;
 const errors = [], resources = [], checks = {};
 try {
   let port;
-  await until(async () => { try { port = Number((await fs.readFile(path.join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]); return port > 0; } catch { return false; } }, 'Chrome launch');
+  await until(async () => { try { port = Number((await fs.readFile(path.join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]); return port > 0; } catch { return false; } }, 'Chrome launch', 60_000);
   const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
   cdp = new CdpClient(targets.find(target => target.type === 'page').webSocketDebuggerUrl);
   await cdp.connect();

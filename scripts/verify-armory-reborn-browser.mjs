@@ -144,7 +144,7 @@ try {
     const res = await fetch(`http://127.0.0.1:${CDP_PORT}/json/list`);
     const list = await res.json();
     return list.find((x) => x.type === 'page');
-  }, 'Chrome debugger target', 100);
+  }, 'Chrome debugger target', 400);
 
   ws = new WebSocket(target.webSocketDebuggerUrl);
   await new Promise((resolve, reject) => {
