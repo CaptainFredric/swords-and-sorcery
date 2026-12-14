@@ -3011,11 +3011,14 @@ export class GameRuntime {
     const mine = event.victimId === this.playerId;
     const body = this.#bodyPosition(event.victimId);
     const attacker = this.#bodyPosition(event.attackerId);
-    if (feel.full) {
-      clangs.set(event.victimId, now);
-      this.#play(steelClangRecipe(Math.random, { strength: feel.strength, local: mine }), mine ? null : body, mine ? 1 : 0.85);
-    } else {
-      this.#play(steelTickRecipe(Math.random, { strength: feel.strength }), mine ? null : body, mine ? 0.8 : 0.6);
+    const medHandlesTang = Boolean(this.medescisionSound?.active && (event.source === 'medescision-thrust' || event.source === 'medescision-harpoon'));
+    if (!medHandlesTang) {
+      if (feel.full) {
+        clangs.set(event.victimId, now);
+        this.#play(steelClangRecipe(Math.random, { strength: feel.strength, local: mine }), mine ? null : body, mine ? 1 : 0.85);
+      } else {
+        this.#play(steelTickRecipe(Math.random, { strength: feel.strength }), mine ? null : body, mine ? 0.8 : 0.6);
+      }
     }
     if (mine) {
       this.hud.steelStruck?.({ strength: feel.strength, turned: event.turned ?? 0, full: feel.full, health: event.health });

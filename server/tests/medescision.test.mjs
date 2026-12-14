@@ -187,7 +187,7 @@ test('Spearer of Bad News: tapped, the harpoon meets incoming projectiles, payin
   void room;
 });
 
-test('Spearer of Bad News: held fire thrusts, wounding what is in reach, and a thrust straight ahead shoves the carriage on', () => {
+test('Spearer of Bad News: held fire thrusts, wounding what is in reach, without propelling the carriage forward', () => {
   const { room, m, cmd, run } = lab();
   const foe = target(room, m, cmd, 'enemy', { health: 100 });
   foe.position = { x: m.x, y: 0, z: m.z - 4.5 };
@@ -199,7 +199,7 @@ test('Spearer of Bad News: held fire thrusts, wounding what is in reach, and a t
   // each that lands drives them back along it (felt, and seen), and shakes their balance
   assert.ok(foe.position.z < z0 - 0.15, 'driven back: ' + (z0 - foe.position.z).toFixed(2) + ' m');
   assert.ok(foe.stagger?.level > 5, 'shaken: ' + foe.stagger?.level);
-  assert.ok(m.speed > 0.5, 'shoved forward: ' + m.speed.toFixed(2));
+  assert.ok(Math.abs(m.speed) < 0.05, 'held thrusting does not propel the carriage forward: ' + m.speed.toFixed(2));
 });
 
 test('Infucision: a harpoon winding home still carries its loads, and a load made meanwhile joins them, at their price', () => {

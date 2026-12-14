@@ -64,7 +64,7 @@ import {operatedSiegeSteelMachine,beginSiegeSteel,stepSiegeSteel} from './siegeS
 import { galeBend, galeCarry, galeOnBody, galeRecoil, galeShove, galeWindOnBody } from '../src/gale.mjs';
 import { GAUNTLET, gauntletGeometry, gauntletTarget, withinGauntlet } from '../src/gauntlet.mjs';
 import { postureOf } from '../src/body.mjs';
-import { resolvePlayerWorld, segmentAabbHit, surfaceHeightAt } from '../src/collision.mjs';
+import { findSwordWorldHit, resolvePlayerWorld, segmentAabbHit, surfaceHeightAt } from '../src/collision.mjs';
 import { BLADE, aimFrame, aimQuality, bladeDirection, bladeTouches, evaluateBladeHeatmap, offAimDegrees, sweepBlade } from '../src/blade.mjs';
 import { stepLiveSwordTechnique, interruptSwordTechnique } from './swordTechniqueLive.mjs';
 import { techniqueInterception, whirlWards } from './swordTechnique.mjs';
@@ -129,6 +129,7 @@ function resolveTechniqueContact(room,attacker,action,contact,nowSec){
       const targetMachine=solid.componentId?bladedMachine(room,solid):null;
       if(targetMachine)damageFleetMachine(room,targetMachine,damage,attacker.id,'sword',nowSec,{
         componentId:solid.componentId,point:contact.point,material:solid.material,
+        ...(action.id==='whirl_wind'?{steelMinimum:action.contract.damage.grazing}:{}),
       });
       if(String(solid.id??'').startsWith('siege-ladder-'))
         damageRestlessLadder(room,solid.id.split('-').slice(2,4).join('-'),
@@ -184,6 +185,7 @@ function resolveTechniqueContact(room,attacker,action,contact,nowSec){
   const damage=clean?contract.damage.clean:contract.damage.grazing;
   if(applyDamage(room,attacker.id,defender.id,damage,'sword',nowSec,null,{
     clean,ultimate:true,rawDamage:damage,
+    ...(contract.id==='whirl_wind'?{minDamage:contract.damage.grazing}:{}),
     guardWouldSave: !defender.guarding && defender.guardStamina>0 &&
       nowSec >= (defender.guardBrokenUntil??-Infinity) && nowSec >= (defender.staggerUntil??-Infinity) &&
       nowSec >= (defender.oneHitFrozenUntil??-Infinity) && isInGuardCone(defender,attacker,nowSec),
@@ -3717,12 +3719,51 @@ function stepVortex(room, player, dt, nowSec, world) {
       landVortex(room, player, room.players.get(met.id), met, nowSec);
       a = met.direction;
     }
+    vortexFleet(room, player, state, hits, eye, b, vortex, world, nowSec);
     vortexWorld(room, player, state, eye, b, world, nowSec);
   }
   // Every completed revolution emits along the current authoritative aim.
   // A large simulation step may legitimately complete several revolutions.
   for (let revolution = 0; revolution < revolutions; revolution += 1) {
     throwVortexFire(room, player, tune.fire, nowSec);
+  }
+}
+
+function vortexFleet(room, player, state, hits, eye, direction, vortex, world, nowSec) {
+  const origins = [eye, { x: eye.x, y: player.position.y + 0.9, z: eye.z }];
+  let hit = null, hitOrigin = eye;
+  for (const orig of origins) {
+    const to = { x: orig.x + direction.x * BLADE.to, y: orig.y + direction.y * BLADE.to, z: orig.z + direction.z * BLADE.to };
+    const candidate = raycastFleet(room, orig, to, { attackerId: player.id, nowSec, radius: 0.2 });
+    if (candidate?.targetMachine && (!hit || candidate.t < hit.t)) {
+      hit = candidate;
+      hitOrigin = orig;
+    }
+  }
+  if (!hit?.targetMachine) return;
+  const along = hit.t * BLADE.to;
+  if (findSwordWorldHit([hitOrigin.x, hitOrigin.y, hitOrigin.z], [direction.x, direction.y, direction.z], along, world.solids ?? [])) return;
+  const key = `machine:${hit.targetMachine.id}`;
+  if (nowSec < (hits[key] ?? -Infinity) + vortex.contact.everySec - 1e-9) return;
+  hits[key] = nowSec;
+  const contact = vortex.contact;
+  const reach = along <= contact.inner ? 1 : 1 - (1 - contact.tip) * Math.min(1, (along - contact.inner) / Math.max(0.1, BLADE.to - contact.inner));
+  const raw = contact.damage * reach;
+  damageFleetMachine(room, hit.targetMachine, raw, player.id, 'vortex', nowSec, {
+    componentId: hit.componentId,
+    point: hit.point,
+  });
+  const rules = ULTIMATES.vortex.world;
+  const seen = (state.world ??= { touching: new Set(), lastAt: -Infinity, rang: new Map() });
+  const surfKey = hit.box?.id ?? key;
+  if (nowSec >= seen.lastAt + rules.everySec - 1e-9 && nowSec >= (seen.rang.get(surfKey) ?? -Infinity) + rules.sameSec - 1e-9) {
+    seen.lastAt = nowSec;
+    seen.rang.set(surfKey, nowSec);
+    room.events.push({
+      type: 'vortexWorldContact', playerId: player.id, point: hit.point,
+      normal: { x: -direction.x, y: 0, z: -direction.z },
+      surfaceId: surfKey, material: hit.material ?? 'metal', machine: true, at: nowSec,
+    });
   }
 }
 

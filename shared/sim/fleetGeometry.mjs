@@ -39,6 +39,31 @@ export function getFleetMachines(room) {
 }
 
 /**
+ * Returns all active machines in a room, including deployed fleet units and Medescisions.
+ */
+export function getAllSiegeMachines(room) {
+  const out = [];
+  const seen = new Set();
+  for (const m of [...getFleetMachines(room), ...medescisionsOf(room)]) {
+    if (!m || seen.has(m.id)) continue;
+    seen.add(m.id);
+    out.push(m);
+  }
+  return out;
+}
+
+export function machineIsAllyOf(room, attackerId, machine) {
+  if (!attackerId || !machine) return false;
+  if (machine.operatorId === attackerId) return true;
+  if (getMachineKind(machine) === 'medescision') {
+    return Boolean(machine.operatorId && medescisionAllies(room, machine.operatorId, attackerId));
+  }
+  if (machine.operatorId && areAllies(room, attackerId, machine.operatorId)) return true;
+  if (machine.team && room?.players?.get?.(attackerId)?.team === machine.team) return true;
+  return false;
+}
+
+/**
  * Returns bounding solids for all active machines, excluding a specified machine ID.
  */
 export function getFleetSolids(room, excludeMachineId = null) {

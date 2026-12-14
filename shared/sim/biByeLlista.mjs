@@ -79,12 +79,13 @@ export const BI_BYE_LLISTA_CONFIG = Object.freeze({
 
   mobility: Object.freeze({
     forwardSpeed: 3.2,            // m/s forward travel
-    reverseSpeed: 2.4,            // modest reverse agility buff
+    reverseSpeed: 4.2,            // crisp reverse getaway speed
+    reverseTurnScale: 1.5,        // tighter turning rate while reversing
     minTurningRadius: 3.8,        // tighter Ackermann turn; no stationary pivot
     wheelRadius: 0.550,           // 0.55m wheel radius
     trackWidth: 2.150,            // 2.15m lateral track width
     wheelbase: 2.915,             // 2.915m front-to-rear axle wheelbase
-    steerSpeed: 1.6,              // rad/s steering speed
+    steerSpeed: 2.6,              // rad/s responsive steering speed
     traverseMobileMax: Math.PI / 5, // +/- 36 deg horizontal traverse while mobile
     pitchMobileMin: -0.35,
     pitchMobileMax: 0.35,
@@ -175,6 +176,10 @@ export function createBiByeLlista(overrides = {}) {
     yaw: conf.baseYaw,              // Launcher aim yaw
     pitch: 0,                       // Launcher aim pitch
     speed: 0,
+    vy: 0,
+    vx: 0,
+    vz: 0,
+    grounded: true,
     steer: 0,
     externalVelocity:{x:0,z:0},impactReaction:null,
     operatorId: null,
@@ -428,7 +433,72 @@ export function getBiByeOperatorTransform(ballista) {
 function syncOperatorPosition(ballista, player) {
   const pose=getBiByeOperatorTransform(ballista);
   Object.assign(player.position,pose.position);
-  player.velocity={x:0,y:0,z:0};player.yaw=pose.yaw;player.pitch=0;
+  player.velocity={x:ballista.vx??0,y:ballista.vy??0,z:ballista.vz??0};
+  player.grounded=ballista.grounded!==false;
+  player.yaw=pose.yaw;player.pitch=0;
+}
+function biByeWallClear(candidate,ctx){
+  for(const solid of ctx.solids){
+    if(solid.terrainFloor)continue;
+    if(biByeHitVolumes(candidate).some(v=>{
+      if(v.componentId.startsWith('Wheel_'))return false;
+      const B=solid.axes??[[1,0,0],[0,1,0],[0,0,1]],delta=solid.center.map((n,i)=>n-v.center[i]);
+      const cross=(a,c)=>[a[1]*c[2]-a[2]*c[1],a[2]*c[0]-a[0]*c[2],a[0]*c[1]-a[1]*c[0]];
+      const dot=(a,c)=>a[0]*c[0]+a[1]*c[1]+a[2]*c[2];
+      for(const axis of [...v.axes,...B,...v.axes.flatMap(u=>B.map(w=>cross(u,w)))]){
+        if(dot(axis,axis)<1e-10)continue;
+        const rad=(box,axes)=>axes.reduce((n,ax,k)=>n+Math.abs(dot(ax,axis))*box.size[k]/2,0);
+        if(Math.abs(dot(delta,axis))>=rad(v,v.axes)+rad(solid,B)-.002)return false;
+      }
+      return true;
+    }))return false;
+  }
+  return true;
+}
+function biByeHasLowerGroundBelow(b,world){
+  const center=surfaceHeightAt(b.x,b.z,b.y+.7,world);
+  if(center!=null&&center<b.y-.14)return true;
+  const s=Math.sin(b.heading),c=Math.cos(b.heading);
+  for(const [lx,lz] of [[-1.08,-1.46],[1.08,-1.46],[-1.08,1.46],[1.08,1.46]]){
+    const wx=b.x+lx*c+lz*s,wz=b.z-lx*s+lz*c;
+    const h=surfaceHeightAt(wx,wz,b.y+.7,world);
+    if(h!=null&&h<b.y-.14)return true;
+  }
+  return false;
+}
+function biByeStepAirborne(room,ballista,dt,nowSec,world,others){
+  if(!(dt>0))return;
+  const G=18,n=Math.max(1,Math.ceil(Math.hypot(ballista.vx??0,ballista.vy??0,ballista.vz??0)*dt/.12)),sub=dt/n;
+  for(let i=0;i<n;i++){
+    const prevY=ballista.y,vy0=ballista.vy??0;
+    ballista.vy=vy0-G*sub;
+    const drag=Math.exp(-.08*sub);
+    ballista.vx=(ballista.vx??0)*drag;ballista.vz=(ballista.vz??0)*drag;
+    const candX=ballista.x+ballista.vx*sub,candZ=ballista.z+ballista.vz*sub,candY=prevY+vy0*sub-.5*G*sub*sub;
+    const ctx=biByeTerrainContext(world,{...ballista,y:Math.max(prevY,candY)},others);
+    if(biByeWallClear({...ballista,x:candX,y:Math.max(prevY,candY),chassisPitch:0,chassisRoll:0},ctx))ballista.x=candX;else ballista.vx=0;
+    if(biByeWallClear({...ballista,z:candZ,y:Math.max(prevY,candY),chassisPitch:0,chassisRoll:0},ctx))ballista.z=candZ;else ballista.vz=0;
+    ballista.y=candY;
+    ballista.chassisPitch=clamp(Math.atan2(ballista.vy,Math.max(3,Math.hypot(ballista.vx,ballista.vz)))*.4,-.32,.25);
+    ballista.chassisRoll=(ballista.chassisRoll??0)*Math.exp(-4*sub);
+    if(ballista.vy<=0){
+      const landCtx=biByeTerrainContext(world,{...ballista,y:Math.max(candY,prevY)},others);
+      const contact=biByeTerrainPose({...ballista,y:Math.max(candY,prevY),chassisPitch:0,chassisRoll:0},landCtx);
+      const launchY=ballista.airLaunchY??prevY;
+      if(contact&&candY<=contact.y+.04&&(contact.y<launchY-.12||ballista.vy<-2.5)){
+        Object.assign(ballista,{y:contact.y,chassisPitch:contact.chassisPitch,chassisRoll:contact.chassisRoll,wheelOffsets:contact.wheelOffsets,grounded:true,vy:0});
+        ballista.speed=clamp(ballista.vx*-Math.sin(ballista.heading)+ballista.vz*-Math.cos(ballista.heading),-BI_BYE_LLISTA_CONFIG.mobility.reverseSpeed,BI_BYE_LLISTA_CONFIG.mobility.forwardSpeed);
+        ballista.vx=0;ballista.vz=0;
+        return;
+      }
+      const centerFloor=surfaceHeightAt(ballista.x,ballista.z,Math.max(candY,prevY)+.7,world);
+      if(centerFloor!=null&&candY<=centerFloor+.02&&centerFloor<launchY-.22){
+        Object.assign(ballista,{y:centerFloor,chassisPitch:0,chassisRoll:0,wheelOffsets:[0,0,0,0,0,0],grounded:true,vy:0});
+        ballista.vx=0;ballista.vz=0;
+        return;
+      }
+    }
+  }
 }
 
 /**
@@ -483,13 +553,13 @@ export function biByeCanDamage(room, ballista, attackerId) {
   return !(team && attacker?.team === team);
 }
 
-export function damageBiByeLlista(room, ballista, amount, attackerId, source, nowSec, { componentId = 'hull', point = null, material = componentId.startsWith('Stabilizer') ? 'metal' : 'timber' } = {}) {
+export function damageBiByeLlista(room, ballista, amount, attackerId, source, nowSec, { componentId = 'hull', point = null, steelMinimum = null, material = componentId.startsWith('Stabilizer') ? 'metal' : 'timber' } = {}) {
   if (!biByeCanDamage(room, ballista, attackerId) || !Number.isFinite(amount) || !(amount > 0)) return false;
   const component = componentId === 'hull' ? ballista : ballista.components?.[componentId];
   if (!component || component.health <= 0) return false;
   // Apply machine-linked Steel only after contact eligibility; hull, wheels,
   // stabilizers and surviving assemblies all use this same damage entrypoint.
-  const ward=mitigateSiegeSteel(room,ballista,amount,source,nowSec,{componentId,point});
+  const ward=mitigateSiegeSteel(room,ballista,amount,source,nowSec,{componentId,explicitMin:steelMinimum,point});
   const dealt=Math.min(ward.amount,component.health);
   component.health -= dealt;
   component.lastHitAt = nowSec;
@@ -743,6 +813,16 @@ export function stepBiByeLlista(room, ballista, dt, nowSec, world = room.world) 
   if(ballista.sweep&&Math.hypot(ballista.externalVelocity?.x??0,ballista.externalVelocity?.z??0)>SIEGE_IMPACT.restSpeed)
     finishBiByeSweep(room,ballista,nowSec,'impact');
   // Handle operator controls & vehicle movement
+  if (ballista.grounded === false && ballista.mode === BI_BYE_MODES.MOBILE) {
+    const others = getFleetSolids(room, ballista.id);
+    biByeStepAirborne(room, ballista, dt, nowSec, world, others);
+    if (ballista.operatorId) {
+      const operator = room.players?.get(ballista.operatorId);
+      if (operator?.alive) syncOperatorPosition(ballista, operator);
+    }
+    stepBiByeWeapons(room, ballista, dt, nowSec, {shotI:spawnShotI,shotII:spawnShotII,coupledAim:biByeCoupledAim,targetAim:biByeTargetAim});
+    return;
+  }
   if (ballista.operatorId) {
     const operator = room.players?.get(ballista.operatorId);
     if (!operator || !operator.alive) {
@@ -792,7 +872,9 @@ export function stepBiByeLlista(room, ballista, dt, nowSec, world = room.world) 
         const ctx=biByeTerrainContext(world,ballista,others),old={...ballista};
         const slices=Math.max(1,Math.ceil(Math.abs(speed*dt)/.05));
         for(let i=0;i<slices&&Math.abs(speed)>1e-5;i++){
-          const distance=speed*dt/slices,heading=ballista.heading-distance/BI_BYE_LLISTA_CONFIG.mobility.minTurningRadius*ballista.steer;
+          const distance=speed*dt/slices;
+          const turnScale=distance<0?(BI_BYE_LLISTA_CONFIG.mobility.reverseTurnScale??1):1;
+          const heading=ballista.heading-(distance*turnScale)/BI_BYE_LLISTA_CONFIG.mobility.minTurningRadius*ballista.steer;
           let moved=false;
           for(const h of [heading,ballista.heading]){
             const candidate={...ballista,heading:h,x:ballista.x-Math.sin(h)*distance,z:ballista.z-Math.cos(h)*distance};
@@ -801,12 +883,24 @@ export function stepBiByeLlista(room, ballista, dt, nowSec, world = room.world) 
               ballista.edgeBlocked=true;
               continue;
             }
-            const contact=biByeTerrainPose(candidate,ctx);if(!contact)continue;
+            const contact=biByeTerrainPose(candidate,ctx);
+            if(!contact||contact.y<ballista.y-.14){
+              if((contact||biByeHasLowerGroundBelow(candidate,world))&&biByeTerrainClear({...candidate,y:ballista.y},ctx)){
+                Object.assign(ballista,{x:candidate.x,z:candidate.z,heading:candidate.heading});
+                ballista.grounded=false;ballista.airLaunchY=ballista.y;ballista.vy=0;
+                ballista.vx=-Math.sin(ballista.heading)*speed+(ballista.externalVelocity?.x??0);
+                ballista.vz=-Math.cos(ballista.heading)*speed+(ballista.externalVelocity?.z??0);
+                ballista.externalVelocity={x:0,z:0};
+                biByeStepAirborne(room,ballista,dt*(slices-i-1)/slices,nowSec,world,others);
+                moved=true;break;
+              }
+              continue;
+            }
             Object.assign(candidate,contact);
             if(Math.abs(candidate.y-ballista.y)>.14||!biByeTerrainClear(candidate,ctx))continue;
             Object.assign(ballista,{x:candidate.x,y:candidate.y,z:candidate.z,heading:candidate.heading,...contact});moved=true;break;
           }
-          if(!moved)break;
+          if(!moved||ballista.grounded===false)break;
         }
         ballista.speed=((ballista.x-old.x)*-Math.sin(ballista.heading)+(ballista.z-old.z)*-Math.cos(ballista.heading))/Math.max(dt,1e-6);
         if(Math.abs(ballista.speed-speed)<1e-5)ballista.speed=speed;
@@ -826,7 +920,7 @@ export function stepBiByeLlista(room, ballista, dt, nowSec, world = room.world) 
   // separate from the driver's requested speed: ordinary input cannot erase
   // the shove in the following tick. Unoccupied machines obey it as well.
   const impulse=ballista.externalVelocity??{x:0,z:0};
-  if(ballista.mode==='MOBILE'&&Math.hypot(impulse.x,impulse.z)>SIEGE_IMPACT.restSpeed){
+  if(ballista.grounded!==false&&ballista.mode==='MOBILE'&&Math.hypot(impulse.x,impulse.z)>SIEGE_IMPACT.restSpeed){
     // A knock-on impulse likewise clears bodies without turning them into
     // invisible walls in the ballista's obstacle solver.
     const others=getFleetSolids(room, ballista.id);
@@ -842,7 +936,16 @@ export function stepBiByeLlista(room, ballista, dt, nowSec, world = room.world) 
           break;
         }
       const pose=biByeTerrainPose(next,ctx);
-      if(!pose||Math.abs(pose.y-ballista.y)>.07)break;
+      if(!pose||pose.y<ballista.y-.07){
+        if((pose||biByeHasLowerGroundBelow(next,world))&&(!world?.edgeBoundary||edgeMachineProgressAllowed(getBiByeSolids(ballista),getBiByeSolids(next),world.edgeBoundary))&&biByeTerrainClear({...next,y:ballista.y},ctx)){
+          Object.assign(ballista,{x:next.x,z:next.z,grounded:false,airLaunchY:ballista.y,vy:0,vx:impulse.x,vz:impulse.z});
+          ballista.externalVelocity={x:0,z:0};
+          biByeStepAirborne(room,ballista,dt*(slices-i-1)/slices,nowSec,world,others);
+          break;
+        }
+        break;
+      }
+      if(pose.y-ballista.y>.07)break;
       const proposed={...next,...pose};
       let safe=biByeTerrainClear(proposed,ctx);
       // A piston contact can begin at the boundary of the ram's hit volumes.

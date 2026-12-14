@@ -1,5 +1,5 @@
 import {siegeDisasterImpairment} from './oneHitMachineDisruption.mjs';
-import { getFleetMachines, getFleetSolids, getFleetHitVolumes, getMachineHitVolumes, getMachineKind, damageFleetMachine } from './fleetGeometry.mjs';
+import { getFleetMachines, getAllSiegeMachines, machineIsAllyOf, getFleetSolids, getFleetHitVolumes, getMachineHitVolumes, getMachineKind, damageFleetMachine } from './fleetGeometry.mjs';
 import { dragOonHitVolumes } from './dragOonGeometry.mjs';
 import { edgeMachineProgressAllowed } from '../src/edgeBoundary.mjs';
 import {createSiegeSkill,primeSiegeSkill,endSiegeSkill,skillOperator,skillEvent,SIEGE_SKILLS,integratedRamHazard,sampleRamFailure} from './siegeSkills.mjs';
@@ -100,7 +100,7 @@ function stepRamElevation(room,b,dt,now,world){
   b.ramLiftBlockedAt=now;
  }
 }
-export function createSoFistication(overrides={}){return{id:'sofist-practice',type:'so-fist-ication',class:'so-fist-ication',kind:'ram',skill:createSiegeSkill('beatToThePunch'),skillStroke:null,impactReaction:null,x:0,y:0,z:0,heading:0,chassisPitch:0,chassisRoll:0,speed:0,recoilVelocity:0,externalVelocity:{x:0,z:0},impactSlipUntil:-Infinity,impactSpinVel:0,shuntUntil:-Infinity,shuntReadyAt:0,shuntVelocity:0,shuntDir:0,steer:0,pressure:100,charging:false,chargeDirection:0,chargeSpent:false,operatorId:null,health:1400,maxHealth:1400,mode:'MOBILE',strikeAt:null,strokeVictims:[],bodyEpisodes:{},recentVictims:{},wheelRolls:[0,0,0,0],wheelOffsets:[0,0,0,0],components:Object.fromEntries([...SO_FIST_WHEELS.map(w=>[w.id,{health:180,maxHealth:180}]),['Fist',{health:500,maxHealth:500}],['Drive',{health:250,maxHealth:250}]]),
+export function createSoFistication(overrides={}){return{id:'sofist-practice',type:'so-fist-ication',class:'so-fist-ication',kind:'ram',skill:createSiegeSkill('beatToThePunch'),skillStroke:null,impactReaction:null,x:0,y:0,z:0,vy:0,vx:0,vz:0,grounded:true,heading:0,chassisPitch:0,chassisRoll:0,speed:0,recoilVelocity:0,externalVelocity:{x:0,z:0},impactSlipUntil:-Infinity,impactSpinVel:0,shuntUntil:-Infinity,shuntReadyAt:0,shuntVelocity:0,shuntDir:0,steer:0,pressure:100,charging:false,chargeDirection:0,chargeSpent:false,operatorId:null,health:1400,maxHealth:1400,mode:'MOBILE',strikeAt:null,strokeVictims:[],bodyEpisodes:{},recentVictims:{},wheelRolls:[0,0,0,0],wheelOffsets:[0,0,0,0],components:Object.fromEntries([...SO_FIST_WHEELS.map(w=>[w.id,{health:180,maxHealth:180}]),['Fist',{health:500,maxHealth:500}],['Drive',{health:250,maxHealth:250}]]),
  ramLiftY:0,ramElevPitch:0,ramLiftBlockedAt:null,fistMounted:true,
   flickAt:null,flickLastAge:0,flickContactUsed:false,flickOwnerId:null,
  detachedFist:null,fistRecoveryUntil:0,hellping:null,
@@ -249,6 +249,54 @@ function pinsPlayer(room,next,world,obstacles){
  }
  return false;
 }
+function soFistHasUpwardObstruction(b,world){
+ const flat=soFistFrame({...b,chassisPitch:0,chassisRoll:0});
+ return SO_FIST_WHEELS.some(w=>{const p=boxWorld(flat,[w.pivot[0],0,w.pivot[2]]),h=surfaceHeightAt(p[0],p[2],b.y+.75,world);return h!=null&&h>b.y+.18;});
+}
+function soFistHasLowerGroundBelow(b,world){
+ const center=surfaceHeightAt(b.x,b.z,b.y+.75,world);
+ if(center!=null&&center<b.y-.18)return true;
+ const flat=soFistFrame({...b,chassisPitch:0,chassisRoll:0});
+ return SO_FIST_WHEELS.some(w=>{const p=boxWorld(flat,[w.pivot[0],0,w.pivot[2]]),h=surfaceHeightAt(p[0],p[2],b.y+.75,world);return h!=null&&h<b.y-.18;});
+}
+function stepSoFistAirborne(room,b,dt,now,world,obstacles){
+ if(!(dt>0))return;
+ const G=18,vx=b.vx??0,vz=b.vz??0;
+ const n=Math.max(1,Math.ceil(Math.hypot(vx,b.vy??0,vz)*dt/.12)),sub=dt/n;
+ for(let i=0;i<n;i++){
+  const prevY=b.y,vy0=b.vy??0;
+  b.vy=vy0-G*sub;
+  const drag=Math.exp(-.08*sub);
+  b.vx=(b.vx??0)*drag;b.vz=(b.vz??0)*drag;
+  const candX=b.x+b.vx*sub,candZ=b.z+b.vz*sub,candY=prevY+vy0*sub-.5*G*sub*sub;
+  if(soFistClear({...b,x:candX,y:Math.max(prevY,candY),chassisPitch:0,chassisRoll:0},world,obstacles)){b.x=candX;}else{b.vx=0;}
+  if(soFistClear({...b,z:candZ,y:Math.max(prevY,candY),chassisPitch:0,chassisRoll:0},world,obstacles)){b.z=candZ;}else{b.vz=0;}
+  b.y=candY;
+  b.chassisPitch=clamp(Math.atan2(b.vy,Math.max(3,Math.hypot(b.vx,b.vz)))*.45,-.35,.25);
+  b.chassisRoll=(b.chassisRoll??0)*Math.exp(-4*sub);
+  if(b.vy<=0){
+   const pose=soFistTerrainPose({...b,y:Math.max(candY,prevY)},world);
+   const airLaunchY=b.airLaunchY??prevY;
+   if(pose&&candY<=pose.y+.04&&(pose.y<airLaunchY-.15||b.vy<-2.5)){
+    const impact=Math.abs(b.vy);
+    Object.assign(b,pose,{grounded:true,vy:0});
+    b.speed=clamp(b.vx*-Math.sin(b.heading)+b.vz*-Math.cos(b.heading),-SO_FIST.peak,SO_FIST.peak);
+    b.vx=0;b.vz=0;
+    if(impact>3.5)recordSiegeImpact(room,b,now,{speed:impact,normal:{x:0,z:0},kind:'landing'});
+    return;
+   }
+   const floor=surfaceHeightAt(b.x,b.z,Math.max(candY,prevY)+.75,world);
+   if(floor!=null&&candY<=floor+.02&&floor<airLaunchY-.25){
+    const impact=Math.abs(b.vy);
+    Object.assign(b,{y:floor,chassisPitch:0,chassisRoll:0,wheelOffsets:[0,0,0,0],grounded:true,vy:0});
+    b.speed=clamp(b.vx*-Math.sin(b.heading)+b.vz*-Math.cos(b.heading),-SO_FIST.peak,SO_FIST.peak);
+    b.vx=0;b.vz=0;
+    if(impact>3.5)recordSiegeImpact(room,b,now,{speed:impact,normal:{x:0,z:0},kind:'landing'});
+    return;
+   }
+  }
+ }
+}
 export function stepSoFistication(room,b,dt,now,world=room.world){
  if(!b||b.retired)return;if(b.health<=0){
    stepFinalJaw(room,b,now);
@@ -352,15 +400,16 @@ const p=room.players.get(b.operatorId);
  const combinedSpeed=Math.hypot(Math.abs(travelSpeed)+Math.abs(extX),Math.abs(extZ));
  const steps=Math.max(1,Math.ceil(combinedSpeed*dt/.12)),sub=dt/steps;const wheelTravel=b.wheelRolls.slice();
  const obstacles=getFleetSolids(room,b.id);
- const curVolumes=soFistVolumes(b,now);
+ if(b.grounded===false){
+  b.charging=false;b.chargeDirection=0;b.steer=clamp(input.right??0,-1,1)*affliction.steering;
+  stepSoFistAirborne(room,b,dt,now,world,obstacles);
+ }else{
+  const curVolumes=soFistVolumes(b,now);
  const overlapOtherIds=new Set();
  const overlapOthers=[];
- for(const other of getFleetMachines(room)){
+ for(const other of getAllSiegeMachines(room)){
   if(!other||other.id===b.id||other.retired||other.health<=0||other.mode==='DESTROYED')continue;
-  const oVols=getMachineKind(other)==='ram'?soFistVolumes(other,now)
-    :getMachineKind(other)==='flight'?fightFlightHitVolumes(other)
-    :getMachineKind(other)==='dragoon'?dragOonHitVolumes(other)
-    :biByeHitVolumes(other,now);
+  const oVols=getMachineHitVolumes(other,now);
   if(curVolumes.some(v=>oVols.some(box=>machineryOverlap(v,box)))){
    overlapOtherIds.add(other.id);overlapOthers.push(other);
   }
@@ -381,6 +430,18 @@ const p=room.players.get(b.operatorId);
      b.edgeBlocked=true;b.charging=false;b.chargeDirection=0;break;
    }
    let blocked=!pose||Math.abs(pose.y-b.y)>.18||!soFistClear({...next,...pose},world,obstacles);
+   if((pose&&pose.y<b.y-.18)||(!pose&&soFistHasLowerGroundBelow(next,world))){
+    const withinEdge=!b.operatorId||!world?.edgeBoundary||edgeMachineProgressAllowed(soFistSolids(b),soFistSolids({...next,y:b.y,chassisPitch:0,chassisRoll:0}),world.edgeBoundary);
+    if(withinEdge&&!soFistHasUpwardObstruction(next,world)&&soFistClear({...next,y:b.y,chassisPitch:0,chassisRoll:0},world,obstacles)&&!pinsPlayer(room,{...next,y:b.y},world,obstacles)){
+     Object.assign(b,next);
+     b.grounded=false;b.airLaunchY=b.y;b.vy=0;
+     b.vx=-Math.sin(b.heading)*travelSpeed+extX;
+     b.vz=-Math.cos(b.heading)*travelSpeed+extZ;
+     b.charging=false;b.chargeDirection=0;
+     stepSoFistAirborne(room,b,(steps-i-1)*sub,now,world,obstacles);
+     break;
+    }
+   }
    if(blocked&&overlapOthers.length&&pose&&Math.abs(pose.y-b.y)<=.18){
     const awayFromAll=overlapOthers.every(other=>
      Math.hypot(next.x-other.x,next.z-other.z)>Math.hypot(b.x-other.x,b.z-other.z)+1e-6);
@@ -393,22 +454,20 @@ const p=room.players.get(b.operatorId);
    const impactMag=Math.max(Math.abs(travelSpeed),Math.hypot(extX,extZ));
    if(pose&&impactMag>3.8){
     b.lastChassisImpacts??={};
-    for(const other of getFleetMachines(room)){
-      if(other.id===b.id||other.retired||other.health<=0)continue;
+    for(const other of getAllSiegeMachines(room)){
+      if(other.id===b.id||other.retired||other.health<=0||other.mode==='DESTROYED')continue;
       if(now-(b.lastChassisImpacts[other.id]??-Infinity)<=.85)continue;
-      if(b.operatorId&&other.operatorId&&areAllies(room,b.operatorId,other.operatorId))continue;
+      if(machineIsAllyOf(room,b.operatorId,other))continue;
       const otherKind=getMachineKind(other);
-      const otherVols=otherKind==='ram'?soFistVolumes(other,now)
-        :otherKind==='flight'?[...fightFlightHitVolumes(other),...fightFlightSolids(other)]
-        :otherKind==='dragoon'?dragOonHitVolumes(other,now)
-        :biByeHitVolumes(other,now);
+      const otherVols=otherKind==='flight'?[...fightFlightHitVolumes(other),...fightFlightSolids(other)]
+        :getMachineHitVolumes(other,now);
       const collided=soFistVolumes({...next,...pose}).some(v=>
         otherVols.some(box=>machineryOverlap(v,box)));
       if(collided){
         const intensity=impactMag;
         const point={x:other.x,y:other.y+1,z:other.z};
         const damage=Math.min(65,Math.round(Math.max(0,intensity-3.6)*8));
-        const componentId=otherKind==='flight'?'main':'hull';
+        const componentId=otherKind==='flight'?'main':otherKind==='medescision'?'body':'hull';
         const damaged=damageFleetMachine(room,other,damage,b.operatorId,'ram-charge',now,{
           componentId,
           point,
@@ -418,7 +477,7 @@ const p=room.players.get(b.operatorId);
           const vx=(-Math.sin(b.heading)*travelSpeed)+extX,vz=(-Math.cos(b.heading)*travelSpeed)+extZ;
           const vLen=Math.hypot(vx,vz);
           const normal=vLen>.2?{x:vx/vLen,z:vz/vLen}:{x:-Math.sin(b.heading),z:-Math.cos(b.heading)};
-          applyMachineImpact(room,other,now,{normal,speed:intensity,point});
+          applyMachineImpact(room,other,now,{normal,speed:intensity*1.2,point});
           b.lastChassisImpacts[other.id]=now;
           b.lastChassisBallistaAt=now;
           room.events.push({type:'soFistChassisMachineImpact',machineId:b.id,targetId:other.id,point,damage,at:now});
@@ -457,10 +516,11 @@ const p=room.players.get(b.operatorId);
     soFistVolumes(b,contactAt),soFistVolumes(from,contactAt-sub));
   for(let w=0;w<4;w++){const a=boxWorld(soFistFrame(from),SO_FIST_WHEELS[w].pivot),c=boxWorld(soFistFrame(b),SO_FIST_WHEELS[w].pivot);wheelTravel[w]+=Math.hypot(c[0]-a[0],c[1]-a[1],c[2]-a[2])*Math.sign(travelSpeed)/SO_FIST_WHEELS[w].radius;}
  }
+ }
  // The open fist acts as a real leverage point when the operator aims.
  // Keep its horizontal anchor stationary while the heavy chassis pivots
  // behind it. Reject positions obstructed by architecture/other machines.
- if(bracedAim&&Math.abs(b.speed)<.2&&Math.abs(input.right??0)>.12){
+ if(b.grounded!==false&&bracedAim&&Math.abs(b.speed)<.2&&Math.abs(input.right??0)>.12){
   const planted=hellpingPalm(b);
   const candidate={...b,heading:b.heading+
     clamp(input.right,-1,1)*HELLPING.braceTurnRate*dt};
@@ -482,9 +542,9 @@ const p=room.players.get(b.operatorId);
  const stroke=soFistPose(b,now);
  if(stroke.active){
   const head=soFistStriker(b,now),old=soFistStriker(b,now-dt);
-  for(const other of getFleetMachines(room)){
-   if(other.id===b.id||other.retired||other.health<=0||(b.strokeMachines??[]).includes(other.id))continue;
-   if(b.strikeOperatorId&&other.operatorId&&areAllies(room,b.strikeOperatorId,other.operatorId))continue;
+  for(const other of getAllSiegeMachines(room)){
+   if(other.id===b.id||other.retired||other.health<=0||other.mode==='DESTROYED'||(b.strokeMachines??[]).includes(other.id))continue;
+   if(machineIsAllyOf(room,b.strikeOperatorId,other))continue;
    const otherVols=getMachineHitVolumes(other,now);
    let first=null;
    for(const box of otherVols){
@@ -497,7 +557,7 @@ const p=room.players.get(b.operatorId);
     const struck=damageFleetMachine(room,other,damage,b.strikeOperatorId,'so-fist',now,{componentId:first.box.componentId,point:hitPoint});
     if(struck){
       const direction={x:-Math.sin(b.heading),z:-Math.cos(b.heading)};
-      const strikeSpeed=Math.max(0,stroke.velocity)+Math.max(0,b.speed+(b.shuntVelocity??0))*.45;
+      const strikeSpeed=Math.max(armored?16.5:11.5,(Math.max(0,stroke.velocity)+Math.max(0,b.speed+(b.shuntVelocity??0))*.45)*1.35);
       applyMachineImpact(room,other,now,{normal:direction,speed:strikeSpeed,point:hitPoint});
       b.strokeMachines??=[];b.strokeMachines.push(other.id);
       recoilRamOnPistonHit(room,b,now,{speed:Math.max(0,stroke.velocity),normal:{x:-direction.x,z:-direction.z},kind:'piston-machine',point:hitPoint});
@@ -518,7 +578,7 @@ const p=room.players.get(b.operatorId);
  if(Math.hypot(b.externalVelocity.x,b.externalVelocity.z)<=SIEGE_IMPACT.restSpeed)b.externalVelocity={x:0,z:0};
  b.impactSpinVel=(b.impactSpinVel??0)*Math.exp(-6.5*dt);
  if(Math.abs(b.impactSpinVel)<.02)b.impactSpinVel=0;
- if(driver){b.operatorY=soFistOperator(b).y;driver.position=soFistOperator(b);driver.velocity={x:-Math.sin(b.heading)*travelSpeed+(b.externalVelocity?.x??0),y:0,z:-Math.cos(b.heading)*travelSpeed+(b.externalVelocity?.z??0)};driver.grounded=true;driver.yaw=input.yaw??b.heading;driver.pitch=input.pitch??0;driver.sprinting=false;driver.guardHeld=false;driver.guarding=false;}
+ if(driver){b.operatorY=soFistOperator(b).y;driver.position=soFistOperator(b);driver.velocity=b.grounded===false?{x:b.vx??0,y:b.vy??0,z:b.vz??0}:{x:-Math.sin(b.heading)*travelSpeed+(b.externalVelocity?.x??0),y:0,z:-Math.cos(b.heading)*travelSpeed+(b.externalVelocity?.z??0)};driver.grounded=b.grounded!==false;driver.yaw=input.yaw??b.heading;driver.pitch=input.pitch??0;driver.sprinting=false;driver.guardHeld=false;driver.guarding=false;}
  stepFlick(room,b,dt,now);
  if(b.hellping?.phase==='transport'||b.hellping?.phase==='grasp')stepHellpingHand(room,b,dt,now);
  if(b.strikeAt!=null&&now-b.strikeAt>=4)b.strikeAt=null;
@@ -609,7 +669,7 @@ function resolveSoFistContacts(room,b,previous,dt,now,tickStart,tickDt){
   }
  }
 }
-export function damageSoFistication(room,b,amount,attackerId,source,now,{componentId='hull',point=null}={}){
+export function damageSoFistication(room,b,amount,attackerId,source,now,{componentId='hull',point=null,steelMinimum=null}={}){
  if(!b||b.retired||b.health<=0||!Number.isFinite(amount)||!(amount>0))return false;
  if(componentId!=='hull'&&componentId!=='Piston'&&!b.components[componentId])return false;
  // The fist is not a hittable component of the carriage while in flight,
@@ -621,10 +681,10 @@ export function damageSoFistication(room,b,amount,attackerId,source,now,{compone
  if(room.mode!=='PRACTICE'&&(areAllies(room,b.operatorId,attackerId)||b.team&&room.players.get(attackerId)?.team===b.team))return false;
  const component=b.components[componentId],target=component??b;if(target.health<=0)return false;
  const old=target.health;
- if(componentId==='Fist'){const range=STEEL_DAMAGE_RANGES[source];amount=Math.min(amount,range?.min??Math.round(amount*GAME.swordGlance/GAME.swordDamage));}
+ if(componentId==='Fist'){const range=STEEL_DAMAGE_RANGES[source];const minFist=steelMinimum??range?.min??Math.round(amount*GAME.swordGlance/GAME.swordDamage);amount=Math.min(amount,minFist);}
  // Existing piston armor is applied first. Only additional temporary Steel
  // mitigation spends the conditional restoration pool.
- const ward=mitigateSiegeSteel(room,b,amount,source,now,{componentId,point});
+ const ward=mitigateSiegeSteel(room,b,amount,source,now,{componentId,explicitMin:steelMinimum,point});
  const steel=Math.max(componentId==='Fist'?1:0,ward.strength??0);
  amount=ward.amount;
  target.health=Math.max(0,target.health-amount);target.lastHitAt=now;

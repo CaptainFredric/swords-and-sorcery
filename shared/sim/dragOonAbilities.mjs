@@ -632,7 +632,9 @@ export function stepFiresTheLimit(room, m, dt, now, world = room.world) {
     if (canSlideZ) m.z = nextZ; else m.velocity.z = 0;
 
     const floor = surfaceHeightAt(m.x, m.z, Math.max(m.y, nextY) + 1.2, world);
-    if (floor != null && nextY <= floor + 0.02 && m.velocity.y <= 0 && (now - (leap.launchedAt ?? now) > 0.08)) {
+    const ledgeCleared = !leap.ledgeDrop
+      || (floor != null && (Boolean(dragOonTerrainPose({ ...m, y: floor }, world)) || (m.velocity.y < -1.8 && floor < (m.airLaunchY ?? Infinity) - 0.25)));
+    if (floor != null && ledgeCleared && nextY <= floor + 0.02 && m.velocity.y <= 0 && (now - (leap.launchedAt ?? now) > 0.08)) {
       const impactDownSpeed = Math.max(0, -(m.velocity.y ?? 0));
       m.y = floor;
       const pose = dragOonTerrainPose(m, world);
