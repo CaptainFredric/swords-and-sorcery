@@ -323,8 +323,7 @@ export class MedescisionView {
     } else if (s && this.operating) {
       if (s.overturned) text = 'Overturned\nJump to right it';
       else if (s.launcher.downFor) text = 'Launcher out of action';
-      else if (s.spearer.posture) text = 'Interception posture';
-      else if (s.spearer.preparing) text = 'Bracing…';
+      else if (s.spearer.starved) text = 'Not enough Charge to stop that shot';
     } else if (me?.position && !s) {
       // beside a bed with someone at the controls, or beside an unoccupied carriage
       for (const c of this.states) {

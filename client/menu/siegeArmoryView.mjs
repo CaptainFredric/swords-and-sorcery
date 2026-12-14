@@ -1,5 +1,5 @@
 import {SIEGE_LOADOUT_DEFAULT,SIEGE_SKILL_NAMES,SIEGE_SKILL_OPTIONS,normalizeSiegeLoadout,MEDESCISION_INFUSION_IDS,normalizeMedescisionInfusions} from '../../shared/src/siegeLoadout.mjs';
-import {MEDESCISION_INFUSION_NAMES,MEDESCISION_INFUSION_TEXT,INFUSION} from '../../shared/sim/medescisionInfusions.mjs';
+import {MEDESCISION_INFUSION_NAMES,MEDESCISION_INFUSION_TEXT} from '../../shared/sim/medescisionInfusions.mjs';
 
 // Static 2D heraldic marks: presentation only, never a 3D model or asset fetch.
 const MACHINES=Object.freeze([
@@ -347,15 +347,15 @@ Consent forms are being drafted.`,
     },
   ],
   controls: {
-    desktop: '[W/A/S/D] Drive & steer · [Mouse] Aim · [Left Click / F] Harpoon (hold to reel in) · [Right Click / G] Let go / Discharge · [Space] Leap (rights it when overturned) · [Hold Shift] Handbrake (drift; in the air, flip) · [E / U / Middle Click] Skill · [T] Leave the seat (Practice) · Allies: [T] Climb into the cradle · [Space] Leave it',
-    touch: 'Left Stick: Drive · Drag: Aim · HARPOON: Fire, hold to reel in · LET GO: Let go, or launch the patient · LEAP: Leap, or right it · Hold BRAKE: Handbrake, drift, flip · SKILL: Skill · LEAVE: Dismount (Practice)',
+    desktop: '[W/A/S/D] Drive & steer · [Mouse] Aim · [Left Click / F] Harpoon (hold to reel in on terrain and machines) · [Right Click / G] Let go / Discharge · [Space] Leap (rights it when overturned) · [Hold Shift] Handbrake (drift; in the air, flip) · [E / U / Middle Click] Skill (Spearer of Bad News: tap or hold) · [T] Leave the seat (Practice) · Allies: [T] Climb into the cradle · [Space] Leave it',
+    touch: 'Left Stick: Drive · Drag: Aim · HARPOON: Fire, hold to reel in on terrain and machines · LET GO: Let go, or launch the patient · LEAP: Leap, or right it · Hold BRAKE: Handbrake, drift, flip · SKILL: Skill (Spearer of Bad News: tap or hold) · LEAVE: Dismount (Practice)',
   },
 });
 
 const EXPLANATIONS={
- dontTakeItOut:'Open the embedded harpoon\u2019s prongs and pay out extra rope. Drag enemies along the ground, swing them into obstacles, or swing the carriage around heavier objects and terrain.',
- spearerOfBadNews:'Hold Attack to thrust repeatedly across the area in front of you. Hold Guard to brace in an interception stance against incoming projectiles.',
- infucision:'Load the harpoon with up to three elemental infusions. They are delivered together when it strikes a Spellblade: treatment and help for allies, harm for enemies.',
+ dontTakeItOut:'Open the embedded harpoon\u2019s prongs to keep hold of what it struck. Drag enemies along the ground and swing them into obstacles, or haul the carriage on terrain and machines with a rope that will not snap.',
+ spearerOfBadNews:'Tap Skill to intercept incoming projectiles. Hold it to thrust continuously at everyone in the area in front of you.',
+ infucision:'Load the harpoon with elemental infusions, as many as your Supply allows. They are delivered together when it strikes a Spellblade: treatment and help for allies, harm for enemies.',
  razeThePasture:'Hold Skill to flood fuel into an expanding ground ring, then release to ignite after a brief delay. Tight releases burn for over 14 seconds; wide holds deliver heavy initial blast damage for a shorter burn.',
  flightLikeHell:'Engage while airborne to tilt both twin cannons downward into momentum-assisted thrust, pausing and re-igniting midair until landing. Inflicts reversible max health loss, suppresses overlapping enemy hazards, and climbs under held Jump with Full Gale. With Full Gale active and an opted-in crew carrying full Spells & Chivalry, ignite Rite of Ascension to unite the prowess of your crew to ascend upon an inferno, guide DRAG-OON toward its final destination, and unleash a catastrophic explosion.',
  campFire:'Settle the chassis and seal every hatch to block enemy boarding, shield active Steel ward repairs from attack erosion, and light hull-conforming perimeter flames until exited or extinguished.',
@@ -372,21 +372,22 @@ const EXPLANATIONS={
 };
 const SKILL_SECTIONS={
  dontTakeItOut:[
-  {title:'Prongs Out',text:'Only while the harpoon is embedded. Its prongs open and extra rope pays out. An entrenched harpoon cannot be ripped out with a Dash, and it lets go on its own after several seconds.'},
+  {title:'Prongs Out',text:'Press Skill while the harpoon is embedded. An ordinary harpoon reels a Spellblade in by itself; with the prongs open it stops reeling, pays out extra rope and holds them for up to 7 seconds. Hold Attack to reel them in by hand. An entrenched harpoon cannot be ripped out with a Dash.'},
   {title:'Drag and Slam',text:'An enemy dragged along the ground takes damage, more the faster they go. One swung into a wall or obstacle takes damage by how hard they hit it. Let go and they keep some of the swing.'},
-  {title:'Machines and Terrain',text:'In a siege machine, you pull on it by weight: the lighter the machine, the more it comes to you. In terrain, the carriage swings around the point.'},
+  {title:'Machines and Terrain',text:'The rope cannot snap under load or fray on corners, and reeling in pulls half as hard again. In a siege machine the prongs last 7 seconds, then the harpoon holds on as an ordinary one. In terrain they last until you let go.'},
+  {title:'Recovery',text:'The Skill is ready again 15 seconds after the prongs close, however that happens. The harpoon itself can be fired as usual in the meantime.'},
   {title:'Counterplay',text:'Enemies can still cut the rope, break the harpoon or disable the launcher.'}
  ],
  spearerOfBadNews:[
-  {title:'Barrage (hold Attack)',text:'The harpoon thrusts continuously, spread across the area around your aim. Each thrust stops at the first thing it meets, damaging enemies and siege machines. A thrust lands weakest right at the muzzle and hardest from about halfway along its stroke, easing slightly at full stretch. Allied Spellblades are never harmed. Projectiles that meet a thrust are struck down, at 4 Charge each. While the barrage runs, enemy attacks on the carriage from inside its area deal much less damage, and a blade that meets the harpoon\u2019s point is parried. Thrusting straight ahead also pushes the carriage forward.'},
-  {title:'Interception Stance (hold Guard)',text:'After a brief moment to brace, the launcher strikes down projectiles approaching from the front before they reach the carriage. The engine runs at reduced power while braced. Each interception costs Charge, heavy siege shots far more than spells, and a heavy shot takes the launcher longer to recover from. DRAG-OON\u2019s flames are not projectiles and cannot be intercepted.'},
-  {title:'Charge',text:'Press Skill with the harpoon at home to begin; it needs a little Charge to start. Charge drains steadily while Spearer of Bad News is active, and refills only when it is not. It ends when Charge runs out, when you press Skill again, or if the harpoon is lost.'}
+  {title:'Barrage (hold Skill)',text:'The harpoon thrusts for as long as you hold Skill. Every enemy in the area around your aim is struck, whether or not a thrust is seen to go through them; only cover protects them. Damage is weakest right at the muzzle and highest from about halfway out, easing slightly at full reach. Let go to return to intercepting. Allied Spellblades are never harmed. Projectiles that meet a thrust are struck down, at 4 Charge each. While the barrage runs, enemy attacks on the carriage from inside its area deal much less damage, and a blade that meets the harpoon\u2019s point is parried. Thrusting straight ahead also pushes the carriage forward.'},
+  {title:'Interception (tap Skill)',text:'After a brief moment to prepare, the launcher strikes down projectiles approaching from the front before they reach the carriage. The engine runs at reduced power meanwhile. Tap again to put the Skill away. Each interception costs Charge, heavy siege shots far more than spells, and a heavy shot takes the launcher longer to recover from. DRAG-OON\u2019s flames are not projectiles and cannot be intercepted.'},
+  {title:'Charge',text:'The harpoon must be at home and there must be a little Charge to start. Charge drains slowly while intercepting, four times as fast while thrusting, and refills only when the Skill is put away. It ends when Charge runs out or if the harpoon is lost.'}
  ],
  infucision:[
-  {title:'Loading',text:'Choose up to three infusions below; the numbers are the order they load in. Each press of Skill loads the next infusion in your selected order. You can carry up to three at once. Each load costs 25 Supply, with 6 seconds between loads. You cannot load while the harpoon is out, and loads already on a returning harpoon count toward the three.'},
+  {title:'Loading',text:'Choose any of the five infusions below; the numbers are the order they load in. Each press of Skill loads the next infusion, with 6 seconds between loads. A load costs 25 Supply; a second load of an element already aboard costs 50, a third 75, and so on. The cradle draws on the same Supply. You cannot load while the harpoon is out.'},
   {title:'Delivery',text:'Every load is delivered together on the next Spellblade the harpoon strikes. An ally receives a treatment of 70 health over 3 seconds (1.5 seconds with Fire aboard) plus each infusion\u2019s help, separate from the cradle\u2019s own; an enemy receives each infusion\u2019s harm.'},
   {title:'Kept Until Delivered',text:'A shot that hits terrain or a siege machine, or misses, brings its loads home. They are lost only if the rope is cut or the harpoon is destroyed.'},
-  {title:'Stacking',text:'Loading the same element more than once strengthens it as listed under each infusion. Different elements simply all apply.'},
+  {title:'Stacking',text:'Loading the same element more than once strengthens it as listed under each infusion, by less each time. Different elements simply all apply.'},
   {title:'With or Without the Rope',text:'With a loaded harpoon at home, press Guard to choose. With the rope, the shot behaves as a normal harpoon. Without it, the shot flies faster and further, treats an ally where they stand instead of reeling them in, and a new harpoon is ready shortly after.'}
  ],
  razeThePasture:[
@@ -429,9 +430,9 @@ const SKILL_SECTIONS={
  ]
 };
 const SKILL_SUMMARIES={
- dontTakeItOut:'Open the embedded harpoon\u2019s prongs. Drag enemies, swing them into obstacles, or swing around terrain.',
- spearerOfBadNews:'Hold Attack to thrust across an area. Hold Guard to brace against incoming projectiles.',
- infucision:'Load the harpoon with up to three elemental infusions: help for allies, harm for enemies.',
+ dontTakeItOut:'Open the embedded harpoon\u2019s prongs to keep hold. Drag enemies, swing them into obstacles, or haul yourself on terrain.',
+ spearerOfBadNews:'Tap Skill to intercept incoming projectiles. Hold it to thrust at everyone in front of you.',
+ infucision:'Load the harpoon with any of five elemental infusions: help for allies, harm for enemies.',
  longArmToTheJaw:'Launch your fist at distant foes and retrieve it. Deliver one last aimed punch upon destruction.',
  hellpingHand:'Unfold your fist to crush foes, carry allies or vault by pushing off the ground.',
  beatToThePunch:'Overload your engine to charge backwards and punch approaching foes automatically. Damage or instability may trigger the punch prematurely.',
@@ -475,20 +476,20 @@ export function siegeArmoryView(choice, { experimental = false } = {}) {
 
 /**
  * Infucision's infusions as the Armory shows them: all five, the chosen ones numbered in the order each press of
- * Skill loads them (up to three), with what each does to an enemy and to an ally.
+ * Skill loads them, with what each does to an enemy and to an ally.
  */
 export function medescisionInfusionView(chosen){
  const list=normalizeMedescisionInfusions(chosen);
  return {
   heading:'INFUSIONS',
-  note:`Choose up to ${INFUSION.maxLoads}. Numbers show the loading order. Changes apply from the next load.`,
+  note:'Choose any or all. Numbers show the loading order. Changes apply from the next load.',
   options:MEDESCISION_INFUSION_IDS.map(id=>({id,name:MEDESCISION_INFUSION_NAMES[id],order:list.indexOf(id)+1||null,
-   enemy:MEDESCISION_INFUSION_TEXT[id].enemy,ally:MEDESCISION_INFUSION_TEXT[id].ally,stack:MEDESCISION_INFUSION_TEXT[id].stack,full:list.length>=INFUSION.maxLoads&&!list.includes(id)})),
+   enemy:MEDESCISION_INFUSION_TEXT[id].enemy,ally:MEDESCISION_INFUSION_TEXT[id].ally,stack:MEDESCISION_INFUSION_TEXT[id].stack})),
  };
 }
-/** The choice after a chip is pressed: off if it was on; otherwise on at the end, if there is room. */
+/** The choice after a chip is pressed: off if it was on; otherwise on at the end. */
 export function toggleMedescisionInfusion(chosen,id){
  const list=normalizeMedescisionInfusions(chosen);
  if(list.includes(id))return list.length>1?list.filter(x=>x!==id):list;
- return list.length<INFUSION.maxLoads?[...list,id]:list;
+ return [...list,id];
 }

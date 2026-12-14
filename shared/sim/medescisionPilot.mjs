@@ -1,5 +1,5 @@
 // Medescision's pilot: a server actor driving a carriage through the operator's own controls (the same input a player
-// sends: forward, right, yaw, pitch, attack, guard, sprint for the handbrake) and the operator's own commands (fire,
+// sends: forward, right, yaw, pitch, attack, sprint for the handbrake) and the operator's own commands (fire,
 // release, skill). No damage, cooldown, range, reload or movement of its own: what it does better or worse is decide.
 // Used by Practice's hostile operator (Dr. Mal Practice) and by Siege Blades bots that take a carriage.
 //
@@ -14,7 +14,7 @@
 //           up to speed; and a lower level is driven off onto, when there is ground under the drop (never an abyss)
 // The handbrake turns it where a turn is sharp and it is fast. How well it does each of these is its tuning's `craft`
 // (from its reaction when not given): a novice keeps to the basics, the best uses everything.
-import { MEDESCISION, MEDESCISION_MODELS, medescisionAction, medescisionPoint, medescisionPredictShot, medescisionMuzzle, incomingProjectile } from './medescision.mjs';
+import { MEDESCISION, MEDESCISION_MODELS, medescisionAction, medescisionPoint, medescisionPredictShot, medescisionMuzzle, incomingProjectile, nextInfusionOf } from './medescision.mjs';
 import { segmentAabbHit, surfaceHeightAt } from '../src/collision.mjs';
 import { BODY } from './medescisionBody.mjs';
 import { wayToward } from './botNav.mjs';
@@ -41,6 +41,13 @@ export const MEDESCISION_PILOT = Object.freeze({
   driftAngle: 1.15, driftSpeed: 6.5, driftOut: 0.4,
   // the rope to travel by: a ledge lip vaultRise above it, within grappleReach; a haul ahead when slow and far off
   grappleReach: 19, vaultRise: Object.freeze([0.7, 3.2]), haulOver: 15, haulBelowSpeed: 7,
+  // let go of a foe on an ordinary rope this near (it winds them all the way in: to a blade's reach of the operator),
+  // unless the carriage is bearing down on them faster than ramMin
+  dropFoe: 4.4,
+  // Spearer of Bad News put away after this long with nothing coming and no one near (it drains where it stands)
+  spearerIdle: 1.2,
+  // Supply kept back for the cradle when loading for a foe; and the most loads a rescue, or a shot at a foe, waits for
+  keepSupply: 100, loadsFor: Object.freeze({ rescue: 2, harass: 3 }),
   // a lower level is driven off onto when the foe is there and the ground under the drop is at most maxDrop down
   maxDrop: 8, climbable: 6,
 });
@@ -367,7 +374,7 @@ export function pilotMedescision(room, bot, m, now, { tuning = { reaction: 0.2, 
     const ally = p && allies.some((x) => x.id === p.id);
     const foeMachine = a?.kind === 'machine' && foeMachines.some((t) => t.machine.id === a.id);
     if (ally) {
-      input.attack = true; // wind them in: the cradle takes them
+      // (the harpoon winds them in by itself, and the cradle takes them)
       if (held > P.windSec) act('release');
       if (target) { const aim = aimFor(m, target.position, target.velocity, ai, tuning, target.lift); input.yaw = aim.yaw; input.pitch = aim.pitch; }
     } else if (p) {
@@ -376,6 +383,9 @@ export function pilotMedescision(room, bot, m, now, { tuning = { reaction: 0.2, 
       // a machine: the carriage closes on it along the rope, then lets go to fight at its flank
       const mc = foeMachines.find((t) => t.machine.id === a.id).machine;
       input.attack = true;
+      // (the prongs on a machine pull harder and cannot be shaken by the load: kept for one worth it, with no knight to
+      // hold instead)
+      if (m.skillId === 'dontTakeItOut' && !h.entrenched && craft >= 0.5 && held > 0.1 && !nearestFoe && now >= m.entrenchReadyAt && flat(here, mc) > P.closeOn + 3) act('skill');
       if (flat(here, mc) < P.closeOn || held > P.windSec) act('release');
       if (target) { const aim = aimFor(m, target.position, target.velocity, ai, tuning, target.lift); input.yaw = aim.yaw; input.pitch = aim.pitch; }
       if (target) Object.assign(input, steer(room, m, target.position, ai, { ideal: P.keepRange, now, craft }));
@@ -394,16 +404,17 @@ export function pilotMedescision(room, bot, m, now, { tuning = { reaction: 0.2, 
   ai.attachId = null; ai.hold = null;
   if (h.state !== 'launched') ai.grapple = h.state === 'retracting' || h.state === 'reloading' ? null : ai.grapple;
 
-  // --- Spearer of Bad News: the barrage on a foe at its stroke's best, the posture when shots come and no one is near -
+  // --- Spearer of Bad News: tapped out against a shot that is coming, held to thrust at whoever is near, put away when
+  // neither is so (its Charge comes back only then) -------------------------------------------------------------------
   const foeDist = nearestFoe ? flat(medescisionMuzzle(m), nearestFoe.position) : Infinity;
   const machineDist = nearestMachine ? flat(here, nearestMachine.machine) : Infinity;
   const close = Math.min(foeDist, machineDist);
   if (m.skillId === 'spearerOfBadNews') {
     const sp = m.spearer, threat = incomingProjectile(room, m, now);
-    const wantBarrage = close < P.spearerReach;
-    const wantPosture = craft >= 0.5 && threat && close > 6.5 && m.charge > 30;
-    if (!sp.active && h.state === 'ready' && now >= h.reloadUntil && (wantBarrage && m.charge > 20 || wantPosture)) act('skill');
-    else if (sp.active && ((close > P.spearerLeave && !threat) || m.charge < 10)) act('skill');
+    const wantBarrage = close < P.spearerReach, wantPosture = craft >= 0.5 && threat && m.charge > 30;
+    if (threat || close < P.spearerLeave) ai.spearerAt = now;
+    if (!sp.active && h.state === 'ready' && now >= h.reloadUntil && (wantBarrage && m.charge > 20 || wantPosture)) { act('skill'); ai.spearerAt = now; }
+    else if (sp.active && now - (ai.spearerAt ?? now) > P.spearerIdle) { act('skillUp'); act('skill'); }
     if (sp.active) {
       const t = machineDist <= foeDist && nearestMachine
         ? { position: { x: nearestMachine.machine.x, y: nearestMachine.machine.y ?? 0, z: nearestMachine.machine.z }, velocity: nearestMachine.machine.velocity, lift: 1.4 }
@@ -411,11 +422,13 @@ export function pilotMedescision(room, bot, m, now, { tuning = { reaction: 0.2, 
       if (t) {
         const aim = aimFor(m, t.position, t.velocity, ai, { ...tuning, lead: 0 }, t.lift);
         input.yaw = aim.yaw; input.pitch = aim.pitch;
-        // a shot coming and no one at the point: the posture; otherwise the barrage
-        if (threat && (close > 3 || craft < 0.5)) input.guard = true; else input.attack = close < P.spearerReach + 0.8;
+        // the Skill held with someone at the point (and no heavy or nearer business in the air); otherwise let go, which
+        // intercepts
+        const thrusting = close < P.spearerReach + 0.8 && !(threat && craft >= 0.5 && (threat.heavy || close > 3));
+        if (thrusting && sp.pressedAt == null) act('skillDown'); else if (!thrusting && sp.pressedAt != null && now - sp.pressedAt >= MEDESCISION.spearer.holdSec) act('skillUp');
         // (held where a thrust lands hardest; the barrage drives the carriage on, so it backs off to keep it there)
         Object.assign(input, steer(room, m, t.position, ai, { ideal: P.spearerIdeal, deadZone: 0.8, now, craft, circle: craft >= 0.75 }));
-      } else if (threat) input.guard = true;
+      } else if (sp.pressedAt != null) act('skillUp');
       finish();
       return;
     }
@@ -502,12 +515,14 @@ export function pilotMedescision(room, bot, m, now, { tuning = { reaction: 0.2, 
     if (ai.plan === 'seek') { finish(); return; }
     const aim = aimFor(m, target.position, target.velocity, ai, tuning, target.lift);
     input.yaw = aim.yaw; input.pitch = aim.pitch;
-    // Infucision: a wounded ally far off gets treatment carried on the harpoon
-    if (m.skillId === 'infucision' && ai.plan === 'rescue' && !m.prepared && h.state === 'ready' && aim.d > 9 && m.supply >= MEDESCISION.infucision.supplyCost) act('skill');
-    // and a foe on foot at range takes one infusion's harm with the barb, while the cradle keeps Supply enough for a
-    // full treatment (one load a shot: a full reservoir held for a rescue is not spent on a skirmish)
-    if (m.skillId === 'infucision' && ai.plan === 'harass' && person && !m.prepared && h.state === 'ready' && aim.d > 9
-      && m.supply >= MEDESCISION.infucision.supplyCost + 100) act('skill');
+    // Infucision: loaded while there is time for it, an element at a time, as long as each adds one not yet aboard. For a
+    // wounded ally far off, a load or two (sooner is better than more). For a foe at range, more, out of the Supply the
+    // cradle can spare: what a rescue will need is never spent on a skirmish
+    if (m.skillId === 'infucision' && h.state === 'ready' && aim.d > 9 && (ai.plan === 'rescue' || ai.plan === 'harass' && person)) {
+      const aboard = m.prepared?.loads ?? [], next = nextInfusionOf(m), rescue = ai.plan === 'rescue';
+      const most = craft < 0.5 ? 1 : P.loadsFor[rescue ? 'rescue' : 'harass'];
+      if (aboard.length < most && !aboard.includes(next.kind) && now >= m.infusionReadyAt && m.supply >= next.cost + (rescue ? 0 : P.keepSupply)) act('skill');
+    }
     if (ready && settledOn(m, aim) && aim.d < MEDESCISION.range - 1.5) {
       let hits = false;
       if (person && !machine) {
@@ -542,8 +557,11 @@ function travelOnRope(room, m, ai, input, now, { act, speed, target, held }) {
 function holdFoe(room, m, ai, p, input, now, { craft, act, held, tuning }) {
   const h = m.harpoon, E = MEDESCISION.entrench, here = { x: m.x, y: m.y ?? 0, z: m.z };
   const d = flat(here, p.position), speed = Math.hypot(m.velocity?.x ?? 0, m.velocity?.z ?? 0);
-  // Don't Take It Out!: the prongs at once (a plain harpoon comes out with a Dash, and the harpoon with it)
-  if (m.skillId === 'dontTakeItOut' && !h.entrenched && held > 0.08) act('skill');
+  // Don't Take It Out!: the prongs when there is something to be had from holding them: a life worth the Skill's
+  // recovery, rope enough to swing them on, and a hull to do it from (a novice sets them whenever it can). At once, or
+  // they are Dashed out; when it is recovering, the harpoon is an ordinary one
+  const worth = craft < 0.5 || (p.health > 18 && d > 3.5 && h.ropeHealth > MEDESCISION.ropeHealth * 0.3 && !m.patient);
+  if (m.skillId === 'dontTakeItOut' && !h.entrenched && held > 0.08 && now >= m.entrenchReadyAt && worth) act('skill');
   const pv = { x: (p.velocity?.x ?? 0) + (p.impulse?.x ?? 0), z: (p.velocity?.z ?? 0) + (p.impulse?.z ?? 0) }, pspeed = Math.hypot(pv.x, pv.z);
   const ropeWorn = h.ropeHealth < MEDESCISION.ropeHealth * 0.3;
   if (!ai.hold || now >= ai.hold.until) {
@@ -560,10 +578,11 @@ function holdFoe(room, m, ai, p, input, now, { craft, act, held, tuning }) {
     // a plain harpoon: they can Dash it out (and the harpoon is lost with it). Let go when they do; otherwise reel them
     // in to a ram, or into the barrage's reach
     if (now < (p.dashUntil ?? -Infinity) && craft >= 0.5) { act('release'); return; }
-    input.attack = true;
     if (m.skillId === 'spearerOfBadNews' && d < P.spearerReach - 0.6) { act('release'); return; }
     Object.assign(input, steer(room, m, p.position, ai, { ideal: 0, deadZone: 0.3, now, craft, circle: false, direct: true }));
-    if (d < 2.6 || held > P.windSec) act('release');
+    // (the rope brings them all the way: let go before a blade is at the seat, unless they are about to be run down)
+    const to = bearing(here, p.position), closing = (m.velocity?.x ?? 0) * fwd(to).x + (m.velocity?.z ?? 0) * fwd(to).z;
+    if (d < (craft >= 0.5 && closing < P.ramMin ? P.dropFoe : 2.6) || held > P.windSec) act('release');
     return;
   }
   // entrenched: they are held for the prongs' length. Drag them (it wounds them while they are dragged along the

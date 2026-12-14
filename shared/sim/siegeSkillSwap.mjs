@@ -1,11 +1,12 @@
 // Changing a siege machine's Skill from its seat (hold Skill and step left or right; on a phone, swipe the Skill
 // button). It is the same choice the Armory makes, made where it is needed: the operator's loadout takes the next of
 // that machine's three, and the machine they are operating takes it at once, unless a Skill is under way (primed,
-// active, releasing, or a Spearer barrage or a set harpoon on Medescision), when it is refused and nothing changes.
+// active, releasing, or a set harpoon on Medescision), when it is refused and nothing changes. Spearer of Bad News comes
+// out the moment its Skill is pressed, so a step made while that press is held puts it away first.
 // No cooldown is touched: a Skill recovering keeps recovering, whichever Skill is chosen.
 import { SIEGE_SKILL_OPTIONS, SIEGE_SKILL_NAMES, canonicalSiegeSkillId, normalizeSiegeLoadout, selectedSiegeSkill } from '../src/siegeLoadout.mjs';
 import { getFleetMachines } from './fleetGeometry.mjs';
-import { medescisionById } from './medescision.mjs';
+import { endSpearer, medescisionById } from './medescision.mjs';
 
 /** The loadout slot of the machine a player is operating, and the machine (null: none). */
 export function operatedSiegeSkillSlot(room, player) {
@@ -28,7 +29,7 @@ export function operatedSiegeSkillSlot(room, player) {
 export function siegeSkillBusyReason(slot, machine) {
   if (!machine) return null;
   if (slot === 'medescision') {
-    if (machine.spearer?.active) return 'Spearer of Bad News is under way.';
+    if (machine.spearer?.active && machine.spearer.pressedAt == null) return 'Spearer of Bad News is under way.';
     if (machine.harpoon?.entrenched) return 'Don\'t Take It Out! is holding.';
     return null;
   }
@@ -75,6 +76,7 @@ export function swapSiegeSkill(room, player, { dir = 1, skill = null } = {}, now
   player.siegeLoadout = normalizeSiegeLoadout({ ...player.siegeLoadout, [slot]: next });
   // (an Armory change waiting for the dismount would undo this one there)
   if (player.queuedSiegeLoadout) player.queuedSiegeLoadout = { ...player.queuedSiegeLoadout, [slot]: next };
+  if (slot === 'medescision') endSpearer(room, machine, 'changed', nowSec);
   applyMachineSkillId(slot, machine, next);
   room.events?.push?.({ type: 'siegeSkillChosen', playerId: player.id, machineId: machine.id, slot, skill: next, at: nowSec });
   return { skill: next, slot };

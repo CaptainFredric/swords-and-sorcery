@@ -976,8 +976,9 @@ export function applyRoomCommand(room, player, message, time) {
       // Medescision: U uses its Skill (with an Infucision prepared, it turns the rope on or off)
       const carriage = player.operatingMedescisionId ? medescisionById(room, player.operatingMedescisionId) : null;
       if (carriage?.operatorId === player.id) {
-        if (message.down === false) return {};
-        const reason = medescisionAction(room, carriage, player, 'skill', time, { applyDamage, killPlayer });
+        // (down or let go: only Spearer of Bad News tells a hold from a tap; a message with neither is a whole press)
+        const press = message.down === false ? (message.cancelled ? 'skillCancel' : 'skillUp') : message.down === true ? 'skillDown' : 'skill';
+        const reason = medescisionAction(room, carriage, player, press, time, { applyDamage, killPlayer });
         return reason ? { rejected: reason } : {};
       }
       const d = player.operatingDragOonId ? (room.machines?.get(player.operatingDragOonId) || room.dragOon) : room.dragOon;

@@ -5,7 +5,7 @@ import { normalizeSiegeLoadout, selectedMedescisionInfusions, selectedSiegeSkill
 import { surfaceHeightAt, resolvePlayerWorld } from '../src/collision.mjs';
 import {
   MEDESCISION, MEDESCISION_SKILLS, MEDESCISION_PACES, MEDESCISION_MODELS, createMedescision, mountMedescision, dismountMedescision, medescisionAction,
-  spawnMedescisionTarget, medescisionPoint, medescisionMuzzle, boardMedescision, releaseTether, severTether,
+  spawnMedescisionTarget, medescisionPoint, medescisionMuzzle, boardMedescision, releaseTether, severTether, endSpearer,
 } from './medescision.mjs';
 
 const LAB_ONLY = 'The Medescision lab runs only in the Practice Yard.';
@@ -14,7 +14,7 @@ let labProjectiles = 0;
 /** { type:'medescision', action, ... } from a Practice player. deps: { applyDamage, killPlayer }. */
 export function medescisionCommand(room, player, message, nowSec, deps = {}) {
   if (room.mode !== GAME_MODES.PRACTICE) return { rejected: LAB_ONLY };
-  if (room.sharedPractice && room.sharedPracticeHostId !== player.id && !['mount', 'dismount', 'fire', 'release', 'skill', 'crew', 'woundSelf', 'board'].includes(message.action))
+  if (room.sharedPractice && room.sharedPracticeHostId !== player.id && !['mount', 'dismount', 'fire', 'release', 'skill', 'skillDown', 'skillUp', 'crew', 'woundSelf', 'board'].includes(message.action))
     return { rejected: 'Only the Shared Practice host may set up the Medescision lab.' };
   const m = room.medescision;
   switch (message.action) {
@@ -43,13 +43,13 @@ export function medescisionCommand(room, player, message, nowSec, deps = {}) {
     case 'mount': return mountMedescision(room, m, player, nowSec) ? {} : { rejected: 'Stand beside Medescision to mount it.' };
     case 'board': { const why = boardMedescision(room, m, player, nowSec); return why ? { rejected: why } : {}; }
     case 'dismount': return dismountMedescision(room, m, player, nowSec) ? {} : { rejected: 'You are not operating Medescision.' };
-    case 'fire': case 'release': case 'skill': case 'sever': {
+    case 'fire': case 'release': case 'skill': case 'skillDown': case 'skillUp': case 'sever': {
       const rejected = medescisionAction(room, m, player, message.action, nowSec, deps);
       return rejected ? { rejected } : {};
     }
     case 'selectSkill': {
       if (!MEDESCISION_SKILLS.includes(message.skill)) return { rejected: 'Unknown Medescision Skill.' };
-      if (m.spearer.active) m.spearer.active = false;
+      endSpearer(room, m, 'changed', nowSec);
       m.prepared = null;
       m.skillId = message.skill;
       player.siegeLoadout = normalizeSiegeLoadout({ ...player.siegeLoadout, medescision: message.skill });
@@ -79,7 +79,7 @@ export function medescisionCommand(room, player, message, nowSec, deps = {}) {
     }
     // (a wound like any other: natural regeneration waits its usual delay from now)
     case 'woundSelf': { if (player.alive) { player.health = Math.min(player.health, Number.isFinite(message.health) ? Math.max(1, message.health) : 30); player.lastDamageAt = nowSec; } return {}; }
-    case 'resupply': { m.supply = MEDESCISION.supplyMax; m.charge = MEDESCISION.spearer.chargeMax; return {}; }
+    case 'resupply': { m.supply = MEDESCISION.bed.supplyMax; m.entrenchReadyAt = 0; m.charge = MEDESCISION.spearer.chargeMax; return {}; }
     case 'selectModel': {
       // Gemini's candidates, with the geometry the room needs to match each (MEDESCISION_MODELS)
       if (!MEDESCISION_MODELS[message.model]) return { rejected: 'Unknown Medescision model.' };

@@ -1,8 +1,8 @@
-// Infucision's infusions: what a loaded harpoon does to the Spellblade it strikes. Chosen in the Armory (up to three,
-// in order); in a match each press of Skill loads the next of them into the breech, up to three loads, one every few
-// seconds, each for a little Supply. Every load rides together and resolves on the one strike: enemies take the harm,
-// allies the help. A further load of an element already aboard extends it (Gale: a harder shove, another Tailwind);
-// MEDESCISION_INFUSION_TEXT.stack says what, element by element.
+// Infucision's infusions: what a loaded harpoon does to the Spellblade it strikes. Chosen in the Armory (any or all of
+// the five, in order); in a match each press of Skill loads the next of them into the breech, one every few seconds, for
+// Supply. Every load rides together and resolves on the one strike: enemies take the harm, allies the help. A further
+// load of an element already aboard costs more Supply than the last, and extends its effect by less (Gale: a harder
+// shove, another Tailwind); MEDESCISION_INFUSION_TEXT.stack says what, element by element.
 //
 // Each effect is the game's own: a Fireball's burn, a Frostfire's chill, a shove, Sheathe in Steel, Shocking Conduct.
 import { spellFor, burnFrom, chillFrom, strongerChill } from '../src/spells.mjs';
@@ -16,9 +16,10 @@ export { MEDESCISION_INFUSION_IDS };
 export const MEDESCISION_INFUSION_NAMES = Object.freeze({ fire: 'Fire', frost: 'Frost', gale: 'Gale', steel: 'Steel', spark: 'Spark' });
 
 export const INFUSION = Object.freeze({
-  maxLoads: 3,          // loads one harpoon carries
   cooldownSec: 6,       // from one load to the next
-  supplyCost: 25,       // each load (Supply is the bed's tank too)
+  supplyCost: 25,       // a load (Supply is the bed's tank too); one of an element already aboard, as much again for each
+  repeat: 0.7,          // what each further load of an element adds to its effect, against the one before it
+  tailwinds: 3,         // the most boosted jumps or Dashes one harpoon grants
   treatment: 70,        // the healing an ally receives, once per harpoon however many loads
   deliverSec: 3,        // over this long
   fireDeliverSec: 1.5,  // with Fire aboard: the healing lands faster
@@ -42,7 +43,11 @@ export const MEDESCISION_INFUSION_TEXT = Object.freeze({
     stack: 'A longer Shocking Conduct. No added effect on allies.' },
 });
 
-/** The ids, valid and in order, without repeats, at most three (the Armory's default when none). */
+/** Supply for a load of `kind` with these already aboard: there is no set number of loads, only what they cost. */
+export const infusionCost = (aboard, kind) => INFUSION.supplyCost * (1 + (aboard ?? []).filter((k) => k === kind).length);
+/** How many loads' worth n loads of one element come to: 1, 1.7, 2.2, 2.5 … (never more than 3⅓). */
+export const infusionWorth = (n) => (n > 0 ? (1 - INFUSION.repeat ** n) / (1 - INFUSION.repeat) : 0);
+/** The ids, valid and in order, without repeats (the Armory's default when none). */
 export const normalizeInfusions = normalizeMedescisionInfusions;
 
 const counts = (loads) => loads.reduce((c, k) => ((c[k] = (c[k] ?? 0) + 1), c), {});
@@ -58,24 +63,24 @@ export function deliverInfusions(room, m, target, ally, payload, nowSec, deps = 
       for (const other of deps.enemiesNear?.(target.position, INFUSION.burstRadius) ?? [target])
         deps.applyDamage?.(room, m.operatorId, other.id, INFUSION.burstDamage, 'medescision-infucision', nowSec, null, {});
       const burn = burnFrom(spellFor('fireball'), 1, m.operatorId, nowSec);
-      if (burn) { burn.licksLeft *= n.fire; burn.until = nowSec + burn.interval * burn.licksLeft; target.burn = burn; }
+      if (burn) { burn.licksLeft = Math.round(burn.licksLeft * infusionWorth(n.fire)); burn.until = nowSec + burn.interval * burn.licksLeft; target.burn = burn; }
       delivered.push('fire');
     }
     if (n.frost) {
       const chill = chillFrom(spellFor('frostfire'), 1, nowSec);
-      if (chill) { chill.until = nowSec + (chill.until - nowSec) * n.frost; target.chill = strongerChill(target.chill, chill, nowSec); }
+      if (chill) { chill.until = nowSec + (chill.until - nowSec) * infusionWorth(n.frost); target.chill = strongerChill(target.chill, chill, nowSec); }
       delivered.push('frost');
     }
     if (n.gale) {
       const dx = target.position.x - m.x, dz = target.position.z - m.z, d = Math.hypot(dx, dz) || 1;
-      const push = INFUSION.galeShove * (1 + 0.5 * (n.gale - 1));
+      const push = INFUSION.galeShove * (1 + 0.5 * (infusionWorth(n.gale) - 1));
       shoveBody(target, { x: dx / d * push, y: INFUSION.galeLift, z: dz / d * push });
       target.lastKnockbackAt = nowSec; target.lastKnockbackBy = m.operatorId; target.lastKnockbackSource = 'medescision-gale';
       delivered.push('gale');
     }
     if (n.steel) { if (target.steel) target.steel = null; delivered.push('steel'); }
     if (n.spark) {
-      const offered = { ...directConduct(m.operatorId, nowSec), seconds: ONE_HIT_CONDUCT.seconds * n.spark };
+      const offered = { ...directConduct(m.operatorId, nowSec), seconds: ONE_HIT_CONDUCT.seconds * infusionWorth(n.spark) };
       const merged = mergeConduct(target.electricalBacklash, offered, nowSec);
       if (merged !== target.electricalBacklash) {
         target.electricalBacklash = merged;
@@ -91,15 +96,15 @@ export function deliverInfusions(room, m, target, ally, payload, nowSec, deps = 
   delivered.push('treatment');
   if (n.fire) { target.chill = null; delivered.push('fire'); }
   if (n.frost) { target.burn = null; delivered.push('frost'); }
-  if (n.gale) { target.tailwind = grantTailwind(nowSec, n.gale); delivered.push('gale'); }
+  if (n.gale) { target.tailwind = grantTailwind(nowSec, Math.min(n.gale, INFUSION.tailwinds)); delivered.push('gale'); }
   if (n.steel) {
     if (steelStrength(target.steel, nowSec) > 0) {
       // refreshed: hardened afresh (a further load holds it hardened longer)
       const fresh = callSteel(nowSec);
-      target.steel = { ...fresh, fullUntil: fresh.fullUntil + STEEL.fullSec * (n.steel - 1) };
+      target.steel = { ...fresh, fullUntil: fresh.fullUntil + STEEL.fullSec * (infusionWorth(n.steel) - 1) };
     } else {
       // granted: the same length of armour, but already wearing off, as Steel is once it has been struck
-      target.steel = { calledAt: nowSec, fullUntil: nowSec, struck: true, fadeSec: (STEEL.fullSec + STEEL.fadeSec) * n.steel };
+      target.steel = { calledAt: nowSec, fullUntil: nowSec, struck: true, fadeSec: (STEEL.fullSec + STEEL.fadeSec) * infusionWorth(n.steel) };
     }
     delivered.push('steel');
   }

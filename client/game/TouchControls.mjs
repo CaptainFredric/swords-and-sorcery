@@ -27,8 +27,8 @@ import { medescisionSkillTile } from '../ui/mountedSiegeSkillTile.mjs';
 // (the Skill button's word when it is ready: what pressing it does)
 const MEDESCISION_TOUCH_SKILL = Object.freeze({ dontTakeItOut: 'PRONGS', spearerOfBadNews: 'SPEARER', infucision: 'INFUSE' });
 // (and what it waits on, in a word that fits the button: the desktop tile's words, shortened)
-const MEDESCISION_TOUCH_STATE = Object.freeze({ 'HOOK FIRST': 'NO HOOK', 'PRONGS SET': 'SET', 'WIND HOME': 'NOT HOME', 'NO CHARGE': 'NO CHARGE',
-  'NO SUPPLY': 'NO SUPPLY', 'LOADED 3/3': 'FULL', COOLDOWN: 'INFUSE', ACTIVE: 'ACTIVE' });
+const MEDESCISION_TOUCH_STATE = Object.freeze({ 'HOOK FIRST': 'NO HOOK', 'PRONGS SET': 'SET', INTERCEPTING: 'DEFEND', THRUSTING: 'THRUST', PREPARING: 'PREPARE', 'WIND HOME': 'NOT HOME', 'NO CHARGE': 'NO CHARGE',
+  'NO SUPPLY': 'NO SUPPLY' });
 import { dragOonTouchControlsView } from '../ui/dragOonHudView.mjs';
 import { touchMotionIndicator, TOUCH_MOTION_LABELS } from './touchMotionIndicator.mjs';
 import { VALKYRIE_RITUAL_POINTS,VALKYRIE_RITUAL_PATH,
@@ -1069,7 +1069,8 @@ export class TouchControls {
           const fire=medescisionFireControl(ms),release=medescisionReleaseControl(ms),leap=medescisionLeapControl(ms);
           const skill=medescisionSkillTile(ms);
           // (the Skill's label: what it does now when ready, else what it waits on; its full name on the aria label)
-          const skillLabel=!skill?'SKILL':skill.state==='READY'?MEDESCISION_TOUCH_SKILL[ms?.skillId]??'SKILL':MEDESCISION_TOUCH_STATE[skill.state]??skill.state.replace('LOADED ','');
+          const skillLabel=!skill?'SKILL':skill.state==='READY'?MEDESCISION_TOUCH_SKILL[ms?.skillId]??'SKILL':skill.state==='COOLDOWN'?MEDESCISION_TOUCH_SKILL[ms?.skillId]
+            :MEDESCISION_TOUCH_STATE[skill.state]??skill.state.replace('NEXT ','+').replace('HELD ','');
           set(this.buttons.attack,fire.name,fire.hint);
           set(this.buttons.guard,release.name,release.hint);
           set(this.buttons.jump,leap.name,leap.hint);

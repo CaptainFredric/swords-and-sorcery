@@ -1542,6 +1542,9 @@ export class GameRuntime {
       : null;
     this.input.mountedDragOon=Boolean(auth?.alive&&auth.operatingDragOonId);
     this.input.mountedMedescision=Boolean(auth?.alive&&auth.operatingMedescisionId);
+    const carriage=this.input.mountedMedescision?this.#medescisionStates().find((c)=>c?.id===auth.operatingMedescisionId):null;
+    this.input.medescisionSkill=carriage?.skillId??null;
+    if(!this.input.skillHold)this.input.medescisionSpearerOut=Boolean(carriage?.spearer?.active);
     this.input.aboardDragOon=Boolean(auth?.alive&&auth.aboardDragOonId);
     this.input.dragOonRiteActive=Boolean(dragState?.rite?.active);
     this.input.dragOonRiteEligible=Boolean(dragState?.riteStatus?.eligible);

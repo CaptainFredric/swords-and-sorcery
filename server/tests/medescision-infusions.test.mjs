@@ -11,8 +11,8 @@ const carriage = { id: 'm', operatorId: 'op', x: 0, z: 0 };
 const knight = (extra = {}) => ({ id: 'k', alive: true, position: { x: 0, y: 0, z: -8 }, velocity: { x: 0, y: 0, z: 0 }, health: 50, ...extra });
 const deliver = (target, ally, loads, now = 10, deps = {}) => deliverInfusions(room(), carriage, target, ally, { treatment: 70, loads, tethered: true }, now, deps);
 
-test('the Armory choice: valid, no repeats, at most three, in order; none chosen is the default', () => {
-  assert.deepEqual(normalizeInfusions(['spark', 'fire', 'spark', 'nope', 'gale', 'steel']), ['spark', 'fire', 'gale']);
+test('the Armory choice: valid, no repeats, in order; none chosen is the default', () => {
+  assert.deepEqual(normalizeInfusions(['spark', 'fire', 'spark', 'nope', 'gale', 'steel']), ['spark', 'fire', 'gale', 'steel']);
   assert.deepEqual(normalizeInfusions(null), ['fire', 'frost', 'gale']);
 });
 

@@ -32,6 +32,7 @@ export const CONDITIONS = Object.freeze({
   couldGuard: { test: (e) => Boolean(e.guardWouldSave), says: 'They faced the blow with enough Guard left to stop it.', facts: { guardWouldSave: true } },
   steeled: { test: (e) => Boolean(e.steeled), says: 'They were Sheathed in Steel at the time.', facts: { steeled: true } },
   pelted: { test: (e) => Boolean(e.pelted), says: 'At least three bolts of one volley struck them.', facts: { pelted: true } },
+  whirled: { test: (e) => Boolean(e.whirled), says: 'At least two turns of the same Cutting Corners caught them.', facts: { whirled: true } },
   notASquire: { test: (e, c) => !/^squire\b/i.test(c.victim), says: 'Never said of an actual Squire.' },
   noRespawn: { test: (e, c) => ['EDGE_OF_VICTORY', 'SIEGE_BLADES'].includes(c.mode), says: 'Only in Edge of Victory, where nobody respawns, and Siege Blades, where nobody does until the next round.', mode: 'EDGE_OF_VICTORY' },
   circleLately: { test: (e, c) => Boolean(c.recentCircle), says: 'More likely shortly after the feed said they could not stand in a circle.', context: { recentCircle: true } },
@@ -115,7 +116,7 @@ export const ASIDES = Object.freeze([
     [['line', 'I have bad news for you, {v}...']]),
   rule('med.vehicle', { needs: 'med_struck', odds: 0.3, sources: ['medescision-harpoon', 'medescision-thrust', 'medescision-collision', 'medescision-slam', 'medescision-drag', 'medescision-infucision'], kind: 'siege', shelf: 'siege/medescision', when: 'Attacking Medescision, and being killed by it.' },
     [['line', 'Wait, {v}, why does the medical vehicle have a weapon? It shouldn\'t defend itself!']]),
-  rule('med.acupuncture', { needs: 'notTheirPatient', odds: 0.3, sources: ['medescision-harpoon'], kind: 'siege', shelf: 'siege/medescision', when: 'Killed by Medescision’s harpoon.' },
+  rule('med.acupuncture', { needs: 'notTheirPatient', odds: 0.3, sources: ['medescision-harpoon', 'medescision-thrust'], kind: 'siege', shelf: 'siege/medescision', when: 'Killed by Medescision’s harpoon, thrown or thrust.' },
     [['line', '{v} got acupunctured without the recovery part.']]),
   rule('med.medicull', { odds: 0.1, sources: ['medescision-harpoon', 'medescision-thrust', 'medescision-collision', 'medescision-slam', 'medescision-drag', 'medescision-infucision'], kind: 'siege', shelf: 'siege/medescision', when: 'Killed by Medescision, however it did it.' },
     [['line', '{v} received Medicull treatment.']]),
@@ -150,6 +151,9 @@ export const ASIDES = Object.freeze([
     [['line', '{v} finally cooled off.']]),
   rule('remarkable.goodGrief', { needs: 'onARun', odds: 0.3, sources: ['sword', '*'], shelf: 'remarkable/streak', when: 'Falling at the end of a kill streak.' },
     [['line', 'Good grief, {v}, not bad.']]),
+  rule('remarkable.goodGrieve', { needs: 'onARun', odds: 0.3, sources: ['sword', '*'], shelf: 'remarkable/streak', when: 'Falling at the end of a kill streak.' },
+    [['line', 'Good grieve, {v}.']]),
+  rule('sword.blender', { needs: 'whirled', odds: 0.4, sources: ['sword'], shelf: 'sword/blade', when: 'Caught by one turn after another of Cutting Corners.' }, ['@vortex.blade.blender']),
   rule('lightning.conductor', { needs: 'fellowConductor', odds: 0.4, sources: ['line_of_conduct'], kind: 'fire', shelf: 'elements/lightning', when: 'Killed by Line of Conduct.' },
     [['line', '{k} is the conductor now.']]),
   rule('remarkable.look', { needs: 'flagged', odds: 0.35, sources: ['sword', '*'], shelf: 'remarkable/judgement', when: 'A defeat that does not stay lying down.' },
@@ -187,6 +191,7 @@ export const RULES = Object.freeze([
     [['line', '{v} died from ALL-natural causes.']]),
   rule('natural.some', { test: (e) => infusionCount(e) >= 2, example: { source: 'one_hit_of_wonders', infusionTiers: { fire: 1, frost: 1 } }, kind: 'mixed', shelf: 'disasters/natural', when: 'Killed by an All-Natural Disaster carrying two to four elements.', asks: 'Coloured by the elements it carried.' },
     [['line', '{v} died from all-natural causes.']]),
+  rule('frost.burning', { sources: ['frostfire'], test: (e) => convergence(e) === 2 && e.elementalCauses.includes('fire'), blanks: { after: 1 }, example: { source: 'frostfire', elementalCauses: ['fire', 'frost'] }, kind: 'frost', shelf: 'elements/frost', when: 'Set alight, then killed by Frostfire within three seconds.' }, ['@frost.cooledOff.line']),
   rule('natural.converged', { test: (e) => e.source !== 'abyss' && convergence(e) >= 2, example: { source: 'fireball', elementalCauses: ['fire', 'frost'] }, kind: 'mixed', shelf: 'disasters/natural', when: 'Hurt by two or more different elements in their last three seconds.', asks: 'Any combination. The colours are the elements that did it.' },
     [['line', '{v} died from natural causes.']]),
   rule('disaster.surprise', { sources: ['one_hit_of_wonders'], context: ['lightning-teleport-slam'], kind: 'fire', shelf: 'disasters/disaster', when: 'Killed by the ground slam of a Disaster that teleported in on Lightning.', asks: 'A fully Lightning-infused Disaster whose teleport succeeded.' },
@@ -243,7 +248,7 @@ export const RULES = Object.freeze([
   rule('fist.flick', { sources: ['so-fist-flick'], shelf: 'siege/fist', when: 'Killed by the Finger Flick.' }, [
     ['door', '{k} showed {v} the door'], ['fainted', '{v} fainted at {k\'s} accusation'], ['finger', '{k} gave {v} the finger']]),
   rule('fist.punch', { sources: ['so-fist'], shelf: 'siege/fist', when: 'Punched by SO-FIST-ICATION’s piston fist.' }, [
-    '@steel.convinced', ['offered', '{v} thought {k} was offering a handshake'], ['handshake', '{v} couldn\'t survive {k\'s} handshake'], ['jaw', '{k} broke {v\'s} jaw'], ['ahold', '{k} got ahold of {v}']]),
+    '@steel.convinced', ['offered', '{v} thought {k} was offering a handshake'], ['handshake', '{v} couldn\'t survive {k\'s} handshake'], ['jaw', '{k} broke {v\'s} jaw'], ['ahold', '{k} got ahold of {v}'], ['touched', '{v} was touched by {k}.']]),
   rule('fist.ram', { sources: ['knock-on-steel'], shelf: 'siege/fist', when: 'Run down by SO-FIST-ICATION’s charge.' }, [
     ['ranThrough', '{k} ran through {v}'], ['inTheWay', '{v} stood in the way of {k\'s} battering ram'], ['taught', '{k} taught {v} not to stand in the way of a battering ram'],
     ['battery', '{k} assaulted {v} and no longer has battery'], ['charged', '{k} was charged with assault and battery against {v}']]),

@@ -4,30 +4,31 @@ import { keyLabel } from '../settings/settingsRegistry.mjs';
 
 const firstKey = (bindings, action, fallback) => keyLabel(bindings?.[action]?.[0] ?? fallback);
 
-/** Attack: fire the harpoon, wind it in, or (Spearer of Bad News) the barrage. */
+/** Attack: fire the harpoon, wind in by hand, or (Spearer of Bad News out) thrust, as holding its Skill does. */
 export function medescisionFireControl(machine) {
   const h = machine?.harpoon ?? {}, sp = machine?.spearer ?? {}, down = machine?.launcher?.downFor ?? 0;
   if (down > 0) return { name: 'HARPOON', icon: 'medHarpoon', state: down.toFixed(1) + 's', remaining: down, total: 8, blocked: true,
     hint: 'The launcher is out of action' };
   if (sp.active) return { name: 'BARRAGE', icon: 'spearerOfBadNews', state: sp.firing ? 'THRUSTING' : 'HOLD', active: Boolean(sp.firing),
-    blocked: (machine.charge ?? 0) <= 0, hint: 'Hold for the Spearer barrage' };
+    blocked: (machine.charge ?? 0) <= 0, hint: 'Hold to thrust (or hold Skill)' };
+  // (an ordinary harpoon in a Spellblade winds them in by itself)
+  if (h.state === 'embedded' && h.retrieving) return { name: 'WIND IN', icon: 'medWinch', state: h.stalled ? 'STALLED' : 'AUTOMATIC',
+    active: Boolean(h.winding), hint: 'Winding them in by itself' };
   if (h.state === 'embedded') return { name: 'WIND IN', icon: 'medWinch', state: !h.winding ? 'HOLD' : h.stalled ? 'STALLED' : 'WINDING',
     active: Boolean(h.winding), hint: 'Hold to wind in' };
   if (h.state === 'launched') return { name: 'HARPOON', icon: 'medHarpoon', state: 'IN FLIGHT', active: true, hint: 'The harpoon is in flight' };
   if (h.state === 'retracting') return { name: 'HARPOON', icon: 'medHarpoon', state: 'WINDING', blocked: true, hint: 'The harpoon is coming home' };
   if (h.state === 'reloading' && (h.reloadIn ?? 0) > 0) return { name: 'HARPOON', icon: 'medHarpoon', state: h.reloadIn.toFixed(1) + 's',
     remaining: h.reloadIn, total: Math.max(0.2, h.reloadTotal ?? 1), hint: 'Reloading' };
-  return { name: 'HARPOON', icon: 'medHarpoon', state: 'READY', hint: 'Fire the harpoon · hold to wind in' };
+  return { name: 'HARPOON', icon: 'medHarpoon', state: 'READY', hint: 'Fire the harpoon' };
 }
 
-/** Guard: let go of the rope, discharge the patient, choose whether a loaded harpoon keeps its rope, or (Spearer) the posture. */
+/** Guard: let go of the rope, discharge the patient, or choose whether a loaded harpoon keeps its rope. */
 export function medescisionReleaseControl(machine) {
-  const h = machine?.harpoon ?? {}, sp = machine?.spearer ?? {};
-  if (sp.active) return { name: 'INTERCEPT', icon: 'guard', state: sp.posture ? 'BRACED' : sp.preparing ? 'BRACING' : 'HOLD',
-    active: Boolean(sp.posture || sp.preparing), hint: 'Hold for the interception posture' };
+  const h = machine?.harpoon ?? {};
   if (h.state === 'embedded') return { name: 'LET GO', icon: 'medLetGo', state: 'READY', hint: 'Let go of the harpoon' };
   if (machine?.patient) return { name: 'DISCHARGE', icon: 'medFling', state: 'READY', hint: 'Launch the patient out along the aim' };
-  if (machine?.prepared && h.state !== 'launched') return { name: 'TETHER', icon: 'medLetGo',
+  if (machine?.prepared && h.state !== 'launched' && !machine.spearer?.active) return { name: 'TETHER', icon: 'medLetGo',
     state: machine.prepared.tethered ? 'ROPE ON' : 'ROPE OFF', hint: 'Whether the loaded harpoon keeps its rope' };
   return { name: 'LET GO', icon: 'medLetGo', state: '—', blocked: true, hint: 'Nothing to let go of' };
 }

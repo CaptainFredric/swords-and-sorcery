@@ -49,7 +49,7 @@ test('an ally killed by their own rescue, still on the line', () => {
   const s = lab(), ally = s.person('ally', 60);
   s.hook(ally);
   s.cmd('skill', {}); s.m.harpoon.entrenched = true; s.m.harpoon.entrenchedAt = s.clock.t; ally.health = 3;
-  for (let i = 0; i < 100 && ally.alive; i++) s.run(0.05, { forward: -1, attack: true });
+  for (let i = 0; i < 100 && ally.alive; i++) s.run(0.05, { forward: -1 });
   assert.equal(ally.alive, false, 'dragged to death');
   assert.equal(s.death().source, 'medescision-drag');
   assert.equal(s.death().medescision.operatorId, 'a');

@@ -16,7 +16,7 @@ export const MEDESCISION_INFUSION_DEFAULT=Object.freeze(['fire','frost','gale'])
 export function normalizeMedescisionInfusions(list){
  const out=[];
  for(const id of Array.isArray(list)?list:[])if(MEDESCISION_INFUSION_IDS.includes(id)&&!out.includes(id))out.push(id);
- return out.length?out.slice(0,3):[...MEDESCISION_INFUSION_DEFAULT];
+ return out.length?out:[...MEDESCISION_INFUSION_DEFAULT];
 }
 export const SIEGE_SKILL_NAMES=Object.freeze({
  boltToTheOccasion:'Bolt to the Occasion',
