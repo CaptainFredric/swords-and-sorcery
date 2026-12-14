@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { callSteel } from '../../shared/src/steel.mjs';
 import { Room } from '../../shared/sim/Room.mjs';
 import { stepRoom, beginAttack } from '../../shared/sim/combat.mjs';
 import { applyRoomCommand } from '../../shared/sim/wire.mjs';
@@ -410,12 +411,12 @@ test('Spearer of Bad News: the barrage spreads over an area round the aim, at fu
   assert.ok(speedOf(m) > BODY.maxSpeed - 0.3, 'at full speed: ' + speedOf(m).toFixed(1));
   // thrown fast, then into the posture: it keeps its speed (only the engine is held back)
   m.velocity = { x: 0, y: 0, z: -16 };
-  run(0.4, { forward: 1, guard: true });
+  run(0.4, { forward: 1 });
   assert.ok(m.spearer.posture, 'in the posture after its preparation');
   assert.ok(speedOf(m) > 10, 'the speed it had is not taken away: ' + speedOf(m).toFixed(1));
   // from a standstill in the posture, the engine drives only to the posture's cap
   m.velocity = { x: 0, y: 0, z: 0 };
-  run(3, { forward: 1, guard: true });
+  run(3, { forward: 1 });
   assert.ok(speedOf(m) < BODY.maxSpeed * MEDESCISION.spearer.posture.powerCap + 0.2, 'the posture\'s cap: ' + speedOf(m).toFixed(1));
 });
 
@@ -652,13 +653,14 @@ test('parkour: hooked onto a terrace, winding in against the wall under it, the 
 
 // --- Spearer of Bad News: damage along the stroke, and cover thrust by thrust ---------------------------------------
 // (the carriage held where it is: the barrage's shove would close the distance being measured)
-function barrage(env, { foes, solids = [], sec = 3, aimAt }) {
+function barrage(env, { foes, solids = [], sec = 3, aimAt, steel = false }) {
   const { m, run, cmd, world } = env;
   const mz = medescisionMuzzle(m);
   // (laid out from the muzzle, which sits forward of the carriage's middle)
   world.solids.push(...solids.map((b) => ({ ...b, center: [b.center[0] + mz.x, b.center[1], b.center[2] + mz.z] })));
   const ps = foes.map((at) => { const p = env.target('enemy', { health: 100 }); p.maxHealth = p.health = 10000; p.place = { x: mz.x + at.x, y: at.y ?? 0, z: mz.z + at.z }; return p; });
   cmd('selectSkill', { skill: 'spearerOfBadNews' }); cmd('skill');
+  if (aimAt === 'ahead') aimAt = { x: mz.x, y: 1, z: mz.z - 4 };
   const goal = aimAt ?? { x: ps.reduce((s, p) => s + p.place.x, 0) / ps.length, y: ps.reduce((s, p) => s + p.place.y, 0) / ps.length + 1, z: ps.reduce((s, p) => s + p.place.z, 0) / ps.length };
   const surfaces = {}, taken = ps.map(() => []);
   let seen = m.spearer.seq;
@@ -666,52 +668,54 @@ function barrage(env, { foes, solids = [], sec = 3, aimAt }) {
     Object.assign(m, { x: 0, z: 0, heading: 0, velocity: { x: 0, y: 0, z: 0 }, yawRate: 0, speed: 0 }); m.charge = 100;
     for (const t of m.spearer.recent ?? []) if (t.seq >= seen) surfaces[t.surface] = (surfaces[t.surface] ?? 0) + 1;
     seen = m.spearer.seq;
+    if (steel) for (const p of ps) p.steel = callSteel(env.clock.t);
     ps.forEach((p, i) => { if (p.lastHealth != null && p.health < p.lastHealth - 1e-9) taken[i].push(p.lastHealth - p.health); p.lastHealth = p.health; p.position = { ...p.place }; p.velocity = { x: 0, y: 0, z: 0 }; });
   });
   return { taken, surfaces };
 }
 
-test('Spearer of Bad News: a thrust does 1.5–3.5 by where on its stroke it lands (light point-blank, full from mid-stroke, a little less at full stretch); Steel turns it toward 1.5', async () => {
+test('Spearer of Bad News: what a hit does depends on how far out they stand (light point-blank, full from halfway, a little less at full reach); Steel lets half through', async () => {
   const { spearerThrustDamage } = await import('../../shared/sim/medescision.mjs');
   const { steelMitigate, callSteel } = await import('../../shared/src/steel.mjs');
-  assert.equal(spearerThrustDamage(0.3), 1.5);
-  assert.ok(spearerThrustDamage(1.6) > 2 && spearerThrustDamage(1.6) < 3);
-  assert.equal(spearerThrustDamage(3.5), 3.5);
-  assert.ok(spearerThrustDamage(6) < 3.5 && spearerThrustDamage(6) >= 3);
-  for (let d = 0; d <= 6; d += 0.25) assert.ok(spearerThrustDamage(d) >= 1.5 && spearerThrustDamage(d) <= 3.5);
-  // Steel: through the shared mitigation, by the thrust's own range (no separate armour sum)
+  for (const [on, D] of [['player', MEDESCISION.spearer.thrust.damage], ['machine', MEDESCISION.spearer.thrust.strike]]) {
+    assert.equal(spearerThrustDamage(0.3, on), D.min);
+    assert.equal(spearerThrustDamage(3.5, on), D.max);
+    assert.equal(spearerThrustDamage(6, on), D.tip);
+    for (let d = 0; d <= 6; d += 0.25) assert.ok(spearerThrustDamage(d, on) >= D.min && spearerThrustDamage(d, on) <= D.max);
+  }
   assert.equal(steelMitigate(callSteel(0), 3.5, 'medescision-thrust', 0).amount, 1.5);
-  assert.equal(steelMitigate(callSteel(0), 1.5, 'medescision-thrust', 0).amount, 1.5);
-  // in the room: up close, light; further off, fewer land (the spread) but each lands harder
-  const near = barrage(lab(), { foes: [{ x: 0, z: -1 }] }).taken[0], far = barrage(lab(), { foes: [{ x: 0, z: -4 }] }).taken[0];
-  const mean = (a) => a.reduce((s, v) => s + v, 0) / a.length;
-  assert.ok(near.length > far.length * 2, near.length + ' vs ' + far.length);
-  assert.ok(mean(near) < 2 && mean(far) > 3.3, mean(near).toFixed(2) + ' vs ' + mean(far).toFixed(2));
+  const bare = barrage(lab(), { foes: [{ x: 0, z: -4 }] }).taken[0], steeled = barrage(lab(), { foes: [{ x: 0, z: -4 }], steel: true }).taken[0];
+  assert.ok(Math.abs(Math.min(...steeled) / bare[0] - 0.5) < 0.02, 'Steel: ' + Math.min(...steeled) + ' of ' + bare[0]);
 });
 
-test('Spearer of Bad News: each thrust is its own line: cover shields what is behind the thrusts it meets, and only those', () => {
+test('Spearer of Bad News strikes the whole area evenly: anyone in it, wherever the thrusts are drawn, at the same steady rate; nobody outside it', () => {
+  const T = MEDESCISION.spearer.thrust, at = (d, yaw) => ({ x: -Math.sin(yaw) * d, z: -Math.cos(yaw) * d });
+  const rate = (foe) => barrage(lab(), { foes: [foe], aimAt: 'ahead' }).taken[0].length / 3;
+  for (const d of [1, 2.5, 4, 5.5]) for (const yaw of [-T.yawSpread, -0.2, 0, 0.3, T.yawSpread])
+    assert.ok(Math.abs(rate(at(d, yaw)) - T.hitsPerSec) < 0.7, `${d} m, ${yaw}: ${rate(at(d, yaw))} a second`);
+  assert.equal(rate(at(4, 0.8)), 0, 'beside the area');
+  assert.equal(rate(at(7.2, 0)), 0, 'past its reach');
+});
+
+test('Spearer of Bad News: solid cover protects whoever is wholly behind it; another Spellblade does not', () => {
   const wall = (x, h, w, material = 'stone') => ({ id: 'cover-' + x + h, center: [x, h / 2, -2], size: [w, h, 0.3], material });
   const open = barrage(lab(withSolids([])), { foes: [{ x: 0, z: -3 }] });
   const full = barrage(lab(withSolids([])), { foes: [{ x: 0, z: -3 }], solids: [wall(0, 2.4, 4)] });
   const waist = barrage(lab(withSolids([])), { foes: [{ x: 0, z: -3 }], solids: [wall(0, 1.0, 4, 'timber')] });
   const n = (r, i = 0) => r.taken[i].length;
-  assert.ok(n(open) >= 8, 'open: ' + n(open));
+  assert.ok(n(open) >= 16, 'open: ' + n(open));
   assert.equal(n(full), 0, 'behind a full wall: nothing');
-  assert.ok(n(waist) > 0 && n(waist) < n(open), 'behind a waist-high wall: only the thrusts over it: ' + n(waist) + ' of ' + n(open));
-  assert.ok(full.surfaces.stone > 0 && waist.surfaces.wood > 0, 'and they are heard striking it: ' + JSON.stringify([full.surfaces, waist.surfaces]));
-  // two exposed, one of them behind a wall that covers only their half: the other is still in it
+  assert.ok(n(waist) > 0, 'behind a waist-high wall they are still met above it');
+  assert.ok(full.surfaces.stone > 0 && waist.surfaces.wood > 0, 'and the thrusts are heard striking it: ' + JSON.stringify([full.surfaces, waist.surfaces]));
   const half = barrage(lab(withSolids([])), { foes: [{ x: -0.9, z: -3 }, { x: 0.9, z: -3 }], solids: [{ id: 'cover-half', center: [-1.5, 1.1, -2], size: [2.6, 2.2, 0.3], material: 'stone' }] });
   assert.equal(n(half, 0), 0, 'the covered one');
-  assert.ok(n(half, 1) > 3, 'the exposed one: ' + n(half, 1));
-  // a Spellblade in front shields the one behind them
+  assert.ok(n(half, 1) > 8, 'the exposed one: ' + n(half, 1));
   const file = barrage(lab(), { foes: [{ x: 0, z: -2.5 }, { x: 0, z: -4 }] });
-  assert.ok(n(file, 0) > 5 && n(file, 1) < n(file, 0) / 3, 'one behind the other: ' + n(file, 0) + ', ' + n(file, 1));
+  assert.equal(n(file, 0), n(file, 1), 'one behind the other: both');
   // the ground stops a thrust angled into it
   const ground = barrage(lab(), { foes: [{ x: 30, z: 0 }], aimAt: { x: medescisionMuzzle(lab().m).x, y: 0, z: medescisionMuzzle(lab().m).z - 2.5 } });
   assert.ok(ground.surfaces.earth > ground.surfaces.air, 'into the ground: ' + JSON.stringify(ground.surfaces));
 });
-
-// --- parkour: steering in the air, the Leap (hop and fling), vaults on the run, steps ------------------------------
 
 test('in the air the stick steers the path, not just the nose: off a ramp at full speed with full lock it lands pointing where it is going, at speed', () => {
   const ramp = { id: 'r', minX: -3, maxX: 3, minZ: -34, maxZ: -26, startY: 2.4, endY: 0, axis: 'z' };

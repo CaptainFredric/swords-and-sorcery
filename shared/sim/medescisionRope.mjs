@@ -206,7 +206,7 @@ export function routeRope(rope, origin, anchorPoint, world) {
 
 /**
  * The rope's constraint for one sub-step between the carriage (at its launcher) and the anchor's body. rope.length is
- * its paid-out length; winch (m/s) shortens it, up to ROPE.winchForce. Returns { tension, parted } (tension: force).
+ * its paid-out length; winch (m/s) shortens it, up to ROPE.winchForce (times rope.haul). Returns { tension, parted } (tension: force).
  */
 export function solveRope(m, rope, origin, body, h, winch = 0) {
   const anchor = body.point;
@@ -227,7 +227,7 @@ export function solveRope(m, rope, origin, body, h, winch = 0) {
   if (winch > 0) {
     const holding = Math.max(0, separating + ROPE.baumgarte * Math.max(0, excess - winch * h) / h) / (invA + invB);
     const closing = Math.max(1, dot3(vA, uA) + dot3(vB, uB) * 0);
-    const limit = holding + Math.min(ROPE.winchForce, ROPE.winchPower / closing) * h;
+    const limit = holding + Math.min(ROPE.winchForce, ROPE.winchPower / closing) * (rope.haul ?? 1) * h;
     if (lambda > limit) { lambda = limit; rope.length = Math.min(span, rope.length + winch * h); rope.stalled = true; } else rope.stalled = false;
   }
   bodyImpulse(m, scale3(uA, lambda), origin);

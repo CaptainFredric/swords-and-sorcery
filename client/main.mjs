@@ -3007,7 +3007,7 @@ function medescisionInfusionPickerHtml() {
   const inf = medescisionInfusionView(settings.get('loadout.medescisionInfusions'));
   return `<section class="medescision-infusions" aria-label="Infucision infusions">
     <h5>${escapeHtml(inf.heading)}</h5><p>${escapeHtml(inf.note)}</p>
-    <div class="medescision-infusion-grid">${inf.options.map((o) => `<button type="button" class="medescision-infusion${o.order ? ' chosen' : ''}" data-medescision-infusion="${o.id}" aria-label="${escapeHtml(o.name)}${o.order ? `, loads ${o.order}` : ''}" aria-pressed="${Boolean(o.order)}" ${o.full ? 'aria-disabled="true"' : ''}>
+    <div class="medescision-infusion-grid">${inf.options.map((o) => `<button type="button" class="medescision-infusion${o.order ? ' chosen' : ''}" data-medescision-infusion="${o.id}" aria-label="${escapeHtml(o.name)}${o.order ? `, loads ${o.order}` : ''}" aria-pressed="${Boolean(o.order)}">
       <span class="infusion-name">${escapeHtml(o.name)}</span>${o.order ? `<b aria-label="loads ${o.order}">${o.order}</b>` : ''}
       <small><em>Enemy</em> ${escapeHtml(o.enemy)}</small><small><em>Ally</em> ${escapeHtml(o.ally)}</small><small class="infusion-stack"><em>Stacked</em> ${escapeHtml(o.stack)}</small></button>`).join('')}</div>
   </section>`;

@@ -21,7 +21,7 @@ import { fightFlightSolids } from './fightFlight.mjs';
 import { dragOonSolids } from './dragOonGeometry.mjs';
 import { flushQueuedSiegeLoadout, selectedMedescisionInfusions, selectedSiegeSkill } from '../src/siegeLoadout.mjs';
 import { BODY, stepBody, bodyContacts, bodyImpulse, onWheels, rightCarriage, spinFrom } from './medescisionBody.mjs';
-import { INFUSION, deliverInfusions, normalizeInfusions } from './medescisionInfusions.mjs';
+import { INFUSION, deliverInfusions, infusionCost, normalizeInfusions } from './medescisionInfusions.mjs';
 import { noteFlung, noteHarpooned, noteLetGo, noteStruck, noteTreatmentOver, stepTrails } from './medescisionDeath.mjs';
 import { ROPE, anchorFor, bodyOf, routeRope, solveRope, ropeShape, ropePath, spinMachines } from './medescisionRope.mjs';
 
@@ -58,23 +58,38 @@ export const MEDESCISION = Object.freeze({
   // what can be broken: the rope (no Steel), the harpoon (naturally Sheathed in Steel) and the launcher
   ropeHealth: 60, harpoonHealth: 90, launcherHealth: 160,
   loadRadius: 2.6, loadEnemies: false,
+  // the ordinary harpoon retrieves whoever it strikes: it winds them in by itself, sets an enemy down once they are as
+  // near as it brings them, and lays an ally in the cradle. It lets go of anyone it has brought no nearer for stallSec
+  // (caught on a wall, the rope round a corner, the launcher out of action), and of an ally the cradle has not taken
+  // within settleSec of arriving. A Gale strike carries an enemy out on the line for galeSec before it winds.
+  retrieve: Object.freeze({ stallSec: 1.5, settleSec: 0.6, galeSec: 0.7 }),
   // the bed: its own healing (Infucision's is separate, below); Supply pays for it
   bed: Object.freeze({ supplyMax: 220, supplyRegen: 3, supplyPerHeal: 1, interruptSec: 0.5, dischargeSec: 0.6, drySec: 1 }),
   flingSpeed: 15, flingLift: 6, releaseKick: 1.15, ripOutDamage: 10,
-  // Don't Take It Out!: prongs out, extra slack, drag and slam damage, a limit on how long it holds
-  entrench: Object.freeze({ slack: 6, maxSec: 7, dragDps: 9, dragSpeed: 3, slamSpeed: 6, slamDamagePerMs: 2.4, slamCap: 40 }),
-  // Spearer of Bad News: a barrage spread over an area round the aim at full driving speed; a prepared interception
-  // posture (Guard held) that slows the engine (not what speed it already has) and picks projectiles off
-  spearer: Object.freeze({ chargeMax: 100, chargeRegen: 6, drain: 6, minCharge: 10,
-    // a thrust's damage follows where along its stroke it lands: weak at point-blank (the head has barely left the
-    // housing), full from about halfway, a little less at full stretch (the drive spent). Measured through the room:
-    // the spread already thins the hits with distance, so the strong part of the stroke sits where hits are fewest.
-    thrust: Object.freeze({ rate: 12, reach: 6, radius: 0.1, body: 0.32, yawSpread: 0.45, pitchSpread: 0.28,
-      damage: Object.freeze({ min: 1.5, max: 3.5, from: 0.5, full: 2.8, hold: 4.8, tip: 3.0 }),
-      // each thrust that lands drives them back along it (m/s, at a full-damage thrust: a barrage holds them off
-      // without pinning them) and shakes their balance (STAGGER: a few seconds of it unbroken breaks it); hardened
-      // plate turns some of both
-      shove: 0.5, stagger: 3, steelTurns: 0.5,
+  // Don't Take It Out!: prongs out, and what it holds is held, not retrieved. A Spellblade: slack to be dragged and
+  // swung on, drag and slam damage, let go after maxSec. A machine: gripped for maxSec, then held as an ordinary
+  // harpoon holds it. Terrain: for as long as the operator likes. On a machine or terrain the grip takes any load and
+  // any edge, and the winch pulls `haul` times as hard. The Skill (never the ordinary harpoon) recovers for cooldownSec
+  // from the moment it ends, however it ends.
+  entrench: Object.freeze({ slack: 6, maxSec: 7, cooldownSec: 15, haul: 1.5, dragDps: 9, dragSpeed: 3, slamSpeed: 6, slamDamagePerMs: 2.4, slamCap: 40 }),
+  // Spearer of Bad News: out, the harpoon intercepts (posture: after prepSec; the engine is held back, not what speed it
+  // already has) until its Skill is held for holdSec, and then it thrusts, at full driving power, for as long as it is
+  // held. Charge: drains at standbyDrain intercepting and drain thrusting, on top of what each interception costs;
+  // regenerates only while it is put away.
+  spearer: Object.freeze({ chargeMax: 100, chargeRegen: 6, standbyDrain: 1.5, drain: 6, minCharge: 10, holdSec: 0.2,
+    // the thrusts are drawn one by one, spread over the area round the aim (yawSpread, pitchSpread, reach); what they do
+    // is the whole area's. Every enemy Spellblade in it, and not behind cover, is struck hitsPerSec times a second,
+    // whether or not a thrust is drawn through them, by how far along the stroke they stand: weak at point-blank (the
+    // head has barely left the housing), full from about halfway, a little less at full stretch (the drive spent).
+    // A machine is struck by each thrust that meets it (strike), and at least as often as a Spellblade while any of it is
+    // in the area.
+    thrust: Object.freeze({ rate: 12, reach: 6, radius: 0.1, body: 0.32, yawSpread: 0.45, pitchSpread: 0.28, hitsPerSec: 6,
+      damage: Object.freeze({ min: 1.5, max: 2, from: 0.5, full: 2.8, hold: 4.8, tip: 1.5 }),
+      strike: Object.freeze({ min: 1.5, max: 3.5, from: 0.5, full: 2.8, hold: 4.8, tip: 3.0 }),
+      // each hit drives them back from the launcher (m/s, at full damage: a barrage holds them off without pinning them)
+      // and shakes their balance (STAGGER: a few seconds of it unbroken breaks it); hardened plate turns some of both, and
+      // lets through steelLets of the wound
+      shove: 0.4, stagger: 2.2, steelTurns: 0.5, steelLets: 0.5,
       propel: 0.45, forwardCone: 0.35, propelOver: 2, incidental: 0.35, incidentalCost: 4 }),
     guard: Object.freeze({ pad: 1.0, blockShare: 0.3, parryRadius: 1.0 }),
     posture: Object.freeze({ prepSec: 0.25, powerCap: 0.6, range: 10, cone: 1.2, harpoonSpeed: 60,
@@ -309,14 +324,15 @@ export function createMedescision({ id = 'medescision-practice', team = null, x 
     x, y, z, heading, yawRate: 0, speed: 0, steer: 0, velocity: { x: 0, y: 0, z: 0 }, grounded: true, sliding: false, pitch: 0, roll: 0,
     health: MEDESCISION.maxHealth, maxHealth: MEDESCISION.maxHealth, mode: 'MOBILE',
     launcherHealth: MEDESCISION.launcherHealth, launcherDownUntil: 0,
-    operatorId: null, controls: { forward: 0, right: 0, yaw: heading, pitch: 0, fireHeld: false, guardHeld: false },
+    operatorId: null, controls: { forward: 0, right: 0, yaw: heading, pitch: 0, fireHeld: false },
     aim: { yaw: 0, pitch: 0.05 },
     supply: MEDESCISION.bed.supplyMax, charge: MEDESCISION.spearer.chargeMax,
     harpoon: freshHarpoon(nowSec),
     patient: null,
     skillId: MEDESCISION_SKILLS.includes(skill) ? skill : 'dontTakeItOut',
-    spearer: { active: false, nextThrustAt: 0, nextCycleAt: 0, thrusts: 0, hits: 0, interceptions: 0, flash: null, guardSince: null, tip: null, seq: 0 },
-    prepared: null, reservoir: [], contacts: {},
+    spearer: { active: false, nextThrustAt: 0, nextCycleAt: 0, thrusts: 0, hits: 0, interceptions: 0, flash: null, tip: null, seq: 0,
+      mode: 'intercept', modeSince: 0, posture: false, pressedAt: null, pressEnds: false, starved: false },
+    entrenchReadyAt: 0, prepared: null, reservoir: [], contacts: {},
     infusions: normalizeInfusions(infusions), nextInfusion: 0, infusionReadyAt: 0,
     model: MEDESCISION_MODELS[model] ? model : 'v2.1', wheelRoll: 0, events: 0, pace: 'bed', hullHitAt: null,
   };
@@ -326,6 +342,7 @@ function freshHarpoon(nowSec = 0, keep = null) {
     rope: { length: 0, bends: [], tension: 0, stalled: false, minLength: MEDESCISION.minLength },
     entrenched: false, entrenchedAt: null, tensionOverSince: null, reloadUntil: 0, reloadKind: null, reloadTotal: 0,
     payload: null, loose: false, prongs: 0, jumpWas: false,
+    winding: false, windAt: 0, nearest: Infinity, nearerAt: 0, arrivedAt: null,
     ropeHealth: keep?.ropeHealth ?? MEDESCISION.ropeHealth, health: keep?.health ?? MEDESCISION.harpoonHealth,
     steel: keep?.steel ?? callSteel(nowSec) };
 }
@@ -360,7 +377,7 @@ export function mountMedescision(room, m, player, nowSec) {
   }
   m.operatorId = player.id; player.operatingMedescisionId = m.id;
   player.position = { x: seat.x, y: seat.y - MEDESCISION.pelvis, z: seat.z }; player.velocity = { x: 0, y: 0, z: 0 };
-  m.controls = { forward: 0, right: 0, yaw: m.heading + m.aim.yaw, pitch: m.aim.pitch, fireHeld: false, guardHeld: false };
+  m.controls = { forward: 0, right: 0, yaw: m.heading + m.aim.yaw, pitch: m.aim.pitch, fireHeld: false };
   push(room, m, 'mounted', nowSec, { playerId: player.id });
   return true;
 }
@@ -369,7 +386,9 @@ export function dismountMedescision(room, m, player, nowSec) {
   m.operatorId = null; player.operatingMedescisionId = null;
   const at = medescisionPoint(m, geomOf(m).exit), y = surfaceHeightAt(at.x, at.z, m.y + 1, room.world) ?? m.y;
   player.position = { x: at.x, y, z: at.z }; player.velocity = { x: m.velocity.x, y: 0, z: m.velocity.z };
-  if (m.spearer.active) m.spearer.active = false;
+  endSpearer(room, m, 'operator', nowSec);
+  // (nobody to wind them in, or to let them go)
+  if (m.harpoon.state === 'embedded' && m.harpoon.attach?.kind === 'player') releaseTether(room, m, nowSec, 'operatorLeft');
   push(room, m, 'dismounted', nowSec, { playerId: player.id });
   return true;
 }
@@ -396,7 +415,7 @@ export function holdMedescisionRider(room, player, input, nowSec) {
     // or a target too close to the launcher to steer by) it follows the look itself
     const aimed = input?.siegeTarget ? medescisionAimAt(m, input.siegeTarget) : null;
     m.controls = { forward: input?.forward ?? 0, right: input?.right ?? 0, yaw: aimed?.yaw ?? input?.yaw ?? player.yaw,
-      pitch: aimed?.pitch ?? input?.pitch ?? player.pitch, fireHeld: Boolean(input?.attack), guardHeld: Boolean(input?.guard), brake: Boolean(input?.sprint) };
+      pitch: aimed?.pitch ?? input?.pitch ?? player.pitch, fireHeld: Boolean(input?.attack), brake: Boolean(input?.sprint) };
     // the lab's autopilot drives for a few seconds (scripted scenarios, hands-free inspection); aim stays the operator's
     if (m.autopilot && nowSec < m.autopilot.until) { m.controls.forward = m.autopilot.forward; m.controls.right = m.autopilot.right; }
     // Jump is the Leap (a hop, a fling on a hooked rope, or righting it when it is over), on the press
@@ -467,19 +486,24 @@ function stepOneMedescision(room, m, dt, nowSec, world, deps) {
   if (m.operatorId && !operator?.alive) { if (operator) operator.operatingMedescisionId = null; m.operatorId = null; }
   if (m.launcherDownUntil && nowSec >= m.launcherDownUntil) { m.launcherDownUntil = 0; m.launcherHealth = Math.round(MEDESCISION.launcherHealth / 2); push(room, m, 'launcherRestored', nowSec, {}); }
   const g = geomOf(m), h = m.harpoon, sp = m.spearer;
-  // the interception posture: Guard held with Spearer of Bad News on, after a short preparation
-  sp.guardSince = sp.active && operator && m.controls.guardHeld ? (sp.guardSince ?? nowSec) : null;
-  sp.posture = Boolean(sp.guardSince != null && nowSec - sp.guardSince >= MEDESCISION.spearer.posture.prepSec);
+  // Spearer of Bad News: thrusting while its Skill is held (or Attack, as any weapon), intercepting otherwise
+  if (sp.active) spearerMode(sp, operator && (m.controls.fireHeld || (sp.pressedAt != null && nowSec - sp.pressedAt >= MEDESCISION.spearer.holdSec - 1e-9)) ? 'thrust' : 'intercept', nowSec);
+  sp.posture = Boolean(sp.active && sp.mode === 'intercept' && nowSec - sp.modeSince >= MEDESCISION.spearer.posture.prepSec);
   const powerCap = sp.posture ? MEDESCISION.spearer.posture.powerCap : 1;
   // the rope pulls inside each of the carriage's sub-steps (so a fast swing stays round its anchor)
   const findMachine = (id) => machineTargets(room).find(t => t.machine.id === id)?.machine;
   let pulled = null;
+  const person = h.attach?.kind === 'player' && !h.entrenched;
+  h.winding = Boolean(h.state === 'embedded' && operator && !m.launcherDownUntil && (person ? nowSec >= h.windAt : m.controls.fireHeld));
+  h.rope.haul = h.entrenched && h.attach?.kind !== 'player' ? MEDESCISION.entrench.haul : 1;
   const onSubstep = (step) => {
     if (h.state !== 'embedded') return;
     const body = bodyOf(room, h.attach, findMachine);
     if (!body) return;
     pulled = body.machine ?? pulled;
-    const winch = operator && m.controls.fireHeld && !m.launcherDownUntil ? winchSpeed(room, m, h.attach) : 0;
+    const winch = h.winding ? winchSpeed(room, m, h.attach) : 0;
+    // (a Gale strike carries them: the line runs out with them, then holds)
+    if (person && nowSec < h.windAt) h.rope.length = Math.max(h.rope.length, Math.min(MEDESCISION.range, ropePath(medescisionMuzzle(m), h.rope, body.point).length + 0.05));
     solveRope(m, h.rope, medescisionMuzzle(m), body, step, winch);
   };
   // the machines close enough to meet this step: their hulls are walls to it (other carriages' too)
@@ -533,25 +557,28 @@ function winchSpeed(room, m, a) {
 
 // --- the harpoon ---------------------------------------------------------------------------------------------------
 
-/** Operator commands: fire (LMB), release (RMB), skill, leap (Dash), sever (lab). Returns a rejection string or null. */
+/** Operator commands: fire (LMB), release (RMB), skill (a whole press of it), skillDown / skillUp (its button held: only
+ *  Spearer of Bad News tells a hold from a tap), skillCancel (let go without meaning it), leap (Dash), sever (lab).
+ *  Returns a rejection string or null. */
 export function medescisionAction(room, m, player, action, nowSec, deps = {}) {
   if (!player || m.operatorId !== player.id) return 'Operate Medescision first.';
   const h = m.harpoon;
   if (action === 'fire') {
-    if (m.spearer.active) return null; // (the barrage runs while fire is held: stepSpearer)
+    if (m.spearer.active) return null; // (held, it thrusts: spearerMode)
     if (m.launcherDownUntil) return 'The launcher is out of action.';
     if (h.state === 'ready' && nowSec >= h.reloadUntil) return launch(room, m, nowSec) ? null : 'The harpoon is not ready.';
     return null; // embedded: holding fire winds in (read each tick from the held button)
   }
   if (action === 'release') {
-    if (m.spearer.active) return null; // (Guard held is the interception posture: stepSpearer)
     if (h.state === 'embedded') { releaseTether(room, m, nowSec, 'released'); return null; }
     if (m.patient) { flingPatient(room, m, nowSec); return null; }
     // a loaded harpoon at home: whether its rope goes with it
     if (m.prepared && h.state !== 'launched') { m.prepared.tethered = !m.prepared.tethered; push(room, m, 'infucisionTether', nowSec, { tethered: m.prepared.tethered }); return null; }
     return 'Nothing to release.';
   }
-  if (action === 'skill') return useSkill(room, m, player, nowSec);
+  if (action === 'skill') { const why = useSkill(room, m, player, nowSec); if (!why) releaseSkill(room, m, nowSec, false); return why; }
+  if (action === 'skillDown') return useSkill(room, m, player, nowSec);
+  if (action === 'skillUp' || action === 'skillCancel') { releaseSkill(room, m, nowSec, action === 'skillCancel'); return null; }
   if (action === 'leap') return leap(room, m, nowSec);
   if (action === 'sever') { if (h.state === 'embedded') { severTether(room, m, nowSec, 'lab'); return null; } return 'No tether to sever.'; }
   return 'Unknown Medescision action.';
@@ -605,6 +632,7 @@ function launch(room, m, nowSec) {
 }
 function startReload(h, kind, nowSec) {
   const sec = MEDESCISION.reload[kind] ?? MEDESCISION.reload.struck;
+  h.winding = false;
   h.state = 'reloading'; h.position = null; h.attach = null; h.entrenched = false; h.prongs = 0; h.loose = false;
   h.rope.bends = []; h.rope.tension = 0;
   h.reloadKind = kind; h.reloadTotal = sec; h.reloadUntil = Math.max(h.reloadUntil, nowSec + sec);
@@ -641,10 +669,11 @@ function stepHarpoon(room, m, operator, dt, nowSec, world, deps) {
   }
   if (h.state === 'embedded') holdHarpoon(room, m, operator, dt, nowSec, world, deps);
 }
+const ridesMachine = (p) => Boolean(p.operatingRamId || p.operatingBallistaId || p.operatingFightFlightId || p.operatingDragOonId || p.aboardDragOonId || p.operatingMedescisionId);
 // a prepared Infucision that only met terrain or a machine comes home still carrying its payload
 function restorePayload(m, h) {
   if (h.payload) m.prepared = m.prepared
-    ? { ...h.payload, loads: [...(h.payload.loads ?? []), ...(m.prepared.loads ?? [])].slice(0, MEDESCISION.infucision.maxLoads), tethered: m.prepared.tethered }
+    ? { ...h.payload, loads: [...(h.payload.loads ?? []), ...(m.prepared.loads ?? [])], tethered: m.prepared.tethered }
     : h.payload;
   h.payload = null;
 }
@@ -657,7 +686,7 @@ function harpoonHit(room, m, from, to, world) {
   for (const p of room.players.values()) {
     if (!p.alive || p.id === m.operatorId || p.id === m.patient?.id || p.medescisionPatientOf) continue;
     // seated in a machine (or on another carriage): the harpoon meets the machine, never plucks its crew out
-    if (p.operatingRamId || p.operatingBallistaId || p.operatingFightFlightId || p.operatingDragOonId || p.aboardDragOonId || p.operatingMedescisionId) continue;
+    if (ridesMachine(p)) continue;
     if (medescisionProtects(room, m, p, room.medescisionNow ?? 0)) continue;
     for (const yOff of [0.4, 0.9, 1.4]) {
       const c = { x: p.position.x, y: p.position.y + yOff, z: p.position.z };
@@ -767,6 +796,7 @@ function strike(room, m, hit, nowSec, deps) {
     const ally = medescisionAllies(room, m.operatorId, p.id);
     noteHarpooned(p, m, nowSec, { ally, fire: Boolean(h.payload?.loads?.includes('fire')), frost: Boolean(h.payload?.loads?.includes('frost')) });
     // the payload's outward effects resolve before the harpoon's own wound (an explosion goes off where it lands)
+    const blown = !ally && !h.loose && Boolean(h.payload?.loads?.includes('gale'));
     if (h.payload) deliverPayload(room, m, p, ally, h.payload, nowSec, deps);
     const wound = ally && paceOf(m).allySpared ? Math.min(MEDESCISION.harpoonDamage, Math.max(0, p.health - 1)) : MEDESCISION.harpoonDamage;
     if (wound > 0) deps.applyDamage?.(room, m.operatorId, p.id, wound, 'medescision-harpoon', nowSec, null, { allyHarm: true });
@@ -775,6 +805,8 @@ function strike(room, m, hit, nowSec, deps) {
     if (h.loose || !p.alive) { startReload(h, h.loose ? 'loose' : 'struck', nowSec); return; }
     h.attach = anchorFor(hit);
     p.leftUnspeared = { machineId: m.id, since: nowSec, entrenched: false, operatorId: m.operatorId, ally };
+    h.windAt = blown ? nowSec + MEDESCISION.retrieve.galeSec : nowSec;
+    h.nearest = Infinity; h.nearerAt = h.windAt; h.arrivedAt = null;
     h.jumpWas = Boolean(p.input?.jump); // (a Jump already held as it struck is not a decision)
     h.returnKind = 'struck';
   } else {
@@ -807,15 +839,19 @@ function holdHarpoon(room, m, operator, dt, nowSec, world, deps) {
   // the rope round what is in its way: bends over the edges it meets; one it cannot clear snags and parts it
   const route = routeRope(h.rope, medescisionMuzzle(m), body.point, world);
   if (route === 'snagged') { severTether(room, m, nowSec, 'snagged'); return; }
-  if (h.rope.bends.length && h.rope.tension > ROPE.abradeOver) {
+  // (Don't Take It Out! in terrain or a machine: no load and no edge parts the rope; an enemy still can)
+  const firm = h.entrenched && a.kind !== 'player';
+  if (!firm && h.rope.bends.length && h.rope.tension > ROPE.abradeOver) {
     damageRope(room, m, h.rope.tension * ROPE.abrasion * dt, null, nowSec, 'abrasion');
     if (h.state !== 'embedded') return;
   }
   // a load past the rope's strength parts it
-  if (h.rope.tension > ROPE.breakForce) {
+  if (!firm && h.rope.tension > ROPE.breakForce) {
     h.tensionOverSince ??= nowSec;
     if (nowSec - h.tensionOverSince > ROPE.breakHoldSec) { severTether(room, m, nowSec, 'overload'); return; }
   } else h.tensionOverSince = null;
+  // the prongs' time on anything that could pull away: a machine is then held as an ordinary harpoon holds it
+  if (h.entrenched && a.kind === 'machine' && nowSec - h.entrenchedAt > MEDESCISION.entrench.maxSec) endEntrench(room, m, nowSec, 'expired');
   if (!target) return;
   // an ally declines the rescue with a fresh Jump, entrenched or not; they keep the wound, not the line
   const jump = Boolean(target.input?.jump), fresh = jump && !h.jumpWas;
@@ -837,13 +873,26 @@ function holdHarpoon(room, m, operator, dt, nowSec, world, deps) {
   }
   if (h.entrenched && nowSec - h.entrenchedAt > MEDESCISION.entrench.maxSec) { releaseTether(room, m, nowSec, 'entrenchExpired'); return; }
   entrenchedEffects(room, m, target, dt, nowSec, deps);
-  // wound in: a patient for the bed (allies), or held up at the front
-  if (h.rope.length <= MEDESCISION.minLength + 0.05) {
+  // wound in: an ally is laid in the cradle; an enemy is let go there, unless the prongs hold them
+  const ally = medescisionAllies(room, m.operatorId, target.id), arrived = h.rope.length <= MEDESCISION.minLength + 0.05;
+  if (arrived) {
+    h.arrivedAt ??= nowSec;
     const bed = medescisionPoint(m, geomOf(m).cradle);
-    const ally = medescisionAllies(room, m.operatorId, target.id);
     const near = Math.hypot(target.position.x - bed.x, target.position.z - bed.z) < MEDESCISION.loadRadius + MEDESCISION.minLength;
-    if (!m.patient && near && (ally || MEDESCISION.loadEnemies)) admitPatient(room, m, target, nowSec, 'harpooned');
-  }
+    if (!m.patient && near && (ally || MEDESCISION.loadEnemies)) { admitPatient(room, m, target, nowSec, 'harpooned'); return; }
+  } else h.arrivedAt = null;
+  if (h.entrenched) return;
+  if (arrived && (!ally || m.patient || nowSec - h.arrivedAt > MEDESCISION.retrieve.settleSec)) { releaseTether(room, m, nowSec, !ally ? 'retrieved' : m.patient ? 'cradleTaken' : 'stalled'); return; }
+  // and nobody stays on a line that is bringing them no nearer
+  if (h.rope.length < h.nearest - 0.25) { h.nearest = h.rope.length; h.nearerAt = nowSec; }
+  if (!arrived && nowSec - Math.max(h.nearerAt, h.windAt) > MEDESCISION.retrieve.stallSec) releaseTether(room, m, nowSec, 'stalled');
+}
+// Don't Take It Out! is over, however it ended: the prongs fold, and the Skill begins to recover.
+function endEntrench(room, m, nowSec, reason) {
+  const h = m.harpoon;
+  if (!h.entrenched) return;
+  h.entrenched = false; h.prongs = 0; m.entrenchReadyAt = nowSec + MEDESCISION.entrench.cooldownSec;
+  push(room, m, 'entrenchEnded', nowSec, { reason, targetKind: h.attach?.kind ?? null, targetId: h.attach?.id ?? null });
 }
 
 // Don't Take It Out!: dragging along the ground hurts over time; a wall at speed hurts by the speed.
@@ -893,28 +942,28 @@ export function releaseTether(room, m, nowSec, reason) {
     const p = room.players.get(h.attach.id);
     if (p) p.impulse = { x: (p.impulse?.x ?? 0) * MEDESCISION.releaseKick, z: (p.impulse?.z ?? 0) * MEDESCISION.releaseKick };
   }
-  const speed = letGo(room, m, nowSec, reason);
-  clearUnspeared(room, h);
-  push(room, m, 'tetherReleased', nowSec, { reason, targetId: h.attach?.id ?? null, entrenched: h.entrenched, ...(speed == null ? {} : { speed }) });
-  h.state = 'retracting'; h.attach = null; h.entrenched = false; h.prongs = 0; h.rope.bends = []; h.rope.tension = 0;
+  const speed = letGo(room, m, nowSec, reason), entrenched = h.entrenched;
+  clearUnspeared(room, h); endEntrench(room, m, nowSec, reason);
+  push(room, m, 'tetherReleased', nowSec, { reason, targetId: h.attach?.id ?? null, entrenched, ...(speed == null ? {} : { speed }) });
+  h.state = 'retracting'; h.attach = null; h.winding = false; h.rope.bends = []; h.rope.tension = 0;
 }
 /** The rope parts (cut, torn, overloaded, snagged): the harpoon is lost with it; both ends keep their momentum. */
 export function severTether(room, m, nowSec, reason, byId = null) {
   const h = m.harpoon;
   if (h.state !== 'embedded') return;
   letGo(room, m, nowSec, reason, byId);
-  clearUnspeared(room, h);
+  clearUnspeared(room, h); endEntrench(room, m, nowSec, reason);
   push(room, m, 'tetherSevered', nowSec, { reason, targetId: h.attach?.id ?? null });
   h.payload = null; h.ropeHealth = 0;
   startReload(h, 'severed', nowSec);
 }
 function destroyHarpoon(room, m, nowSec, attackerId) {
   const h = m.harpoon;
-  if (h.state === 'embedded') { letGo(room, m, nowSec, 'destroyed', attackerId); clearUnspeared(room, h); }
+  if (h.state === 'embedded') { letGo(room, m, nowSec, 'destroyed', attackerId); clearUnspeared(room, h); endEntrench(room, m, nowSec, 'destroyed'); }
   push(room, m, 'harpoonDestroyed', nowSec, { attackerId, state: h.state });
   h.payload = null; h.health = 0;
   startReload(h, 'destroyed', nowSec);
-  if (m.spearer.active) { m.spearer.active = false; push(room, m, 'spearerEnded', nowSec, { reason: 'harpoonDestroyed' }); }
+  endSpearer(room, m, 'harpoonDestroyed', nowSec);
 }
 
 // --- the bed -------------------------------------------------------------------------------------------------------
@@ -922,8 +971,8 @@ function destroyHarpoon(room, m, nowSec, attackerId) {
 function admitPatient(room, m, target, nowSec, how) {
   const h = m.harpoon;
   if (h.state === 'embedded' && h.attach?.kind === 'player' && h.attach.id === target.id) {
-    clearUnspeared(room, h);
-    h.state = 'retracting'; h.attach = null; h.entrenched = false; h.prongs = 0; h.rope.bends = [];
+    clearUnspeared(room, h); endEntrench(room, m, nowSec, 'admitted');
+    h.state = 'retracting'; h.attach = null; h.winding = false; h.rope.bends = [];
   }
   m.patient = { id: target.id, since: nowSec, healed: 0, pausedUntil: -Infinity, lastHealth: target.health, dryAt: null, how,
     extracted: extractConditions(m, target, nowSec) };
@@ -1007,64 +1056,98 @@ function useSkill(room, m, player, nowSec) {
   if (m.skillId === 'dontTakeItOut') {
     if (h.state !== 'embedded') return 'Don\'t Take It Out! needs an embedded harpoon.';
     if (h.entrenched) return null;
-    h.entrenched = true; h.entrenchedAt = nowSec; h.prongs = 1; h.rope.length += MEDESCISION.entrench.slack;
+    if (nowSec < m.entrenchReadyAt) return `Don't Take It Out! is ready in ${Math.ceil(m.entrenchReadyAt - nowSec)} s.`;
+    h.entrenched = true; h.entrenchedAt = nowSec; h.prongs = 1;
+    // (slack for a Spellblade to be dragged and swung on; under a carriage hanging from a wall it would only be a fall)
+    if (h.attach?.kind === 'player') h.rope.length += MEDESCISION.entrench.slack;
     if (h.attach?.kind === 'player') { const p = room.players.get(h.attach.id); if (p?.leftUnspeared) p.leftUnspeared.entrenched = true; }
     push(room, m, 'entrenched', nowSec, { targetKind: h.attach?.kind, targetId: h.attach?.id ?? null });
     return null;
   }
   if (m.skillId === 'spearerOfBadNews') {
-    if (m.spearer.active) { m.spearer.active = false; m.spearer.guardSince = null; push(room, m, 'spearerEnded', nowSec, { reason: 'manual' }); return null; }
+    const sp = m.spearer;
+    // already out: whether this press puts it away (a tap) or thrusts (held) is known when it is let go, or is not
+    if (sp.active) { sp.pressedAt = nowSec; sp.pressEnds = true; return null; }
     if (h.state !== 'ready' || nowSec < h.reloadUntil) return 'Wind the harpoon home first.';
+    if (m.launcherDownUntil) return 'The launcher is out of action.';
     if (m.charge < MEDESCISION.spearer.minCharge) return 'Not enough Charge.';
-    m.spearer.active = true; m.spearer.nextThrustAt = nowSec; push(room, m, 'spearerStarted', nowSec, {});
+    sp.active = true; sp.mode = 'intercept'; sp.modeSince = nowSec; sp.nextThrustAt = nowSec; sp.starved = false;
+    sp.pressedAt = nowSec; sp.pressEnds = false;
+    push(room, m, 'spearerStarted', nowSec, {});
     return null;
   }
   if (m.skillId === 'infucision') {
     // each press loads the next infusion of the Armory's choice into the breech (the harpoon at home or on its way
-    // back), up to three, one every few seconds; all of them ride the next strike
-    const I = MEDESCISION.infucision, loads = m.prepared?.loads ?? [];
+    // back), one every few seconds; all of them ride the next strike. What limits it is Supply: an element already
+    // aboard costs as much again for each load of it there
+    const I = MEDESCISION.infucision;
     if (h.state === 'launched' || h.state === 'embedded') return 'Wind the harpoon home first.';
-    // a harpoon winding home still carries its own loads: they count, so no Supply goes on a load the merge would drop
-    const aboard = loads.length + (h.state === 'retracting' ? (h.payload?.loads?.length ?? 0) : 0);
-    if (aboard >= I.maxLoads) return 'The harpoon is fully loaded.';
     if (nowSec < m.infusionReadyAt) return 'The next infusion is still drawing.';
-    if (m.supply < I.supplyCost) return 'Not enough Supply.';
     // (the operator's own Armory choice, as it is now; a bot or a lab carriage keeps the carriage's)
     if (player?.siegeLoadout?.medescisionInfusions) m.infusions = normalizeInfusions(player.siegeLoadout.medescisionInfusions);
-    const list = m.infusions?.length ? m.infusions : normalizeInfusions(null), kind = list[m.nextInfusion % list.length];
-    m.supply -= I.supplyCost; m.nextInfusion += 1; m.infusionReadyAt = nowSec + I.cooldownSec;
-    m.prepared = { treatment: I.treatment, loads: [...loads, kind], tethered: m.prepared?.tethered ?? true };
-    push(room, m, 'infucisionPrepared', nowSec, { infusion: kind, loads: [...m.prepared.loads] });
+    const { kind, cost } = nextInfusionOf(m);
+    if (m.supply < cost) return 'Not enough Supply.';
+    m.supply -= cost; m.nextInfusion += 1; m.infusionReadyAt = nowSec + I.cooldownSec;
+    m.prepared = { treatment: I.treatment, loads: [...(m.prepared?.loads ?? []), kind], tethered: m.prepared?.tethered ?? true };
+    push(room, m, 'infucisionPrepared', nowSec, { infusion: kind, loads: [...m.prepared.loads], cost });
     return null;
   }
   return 'Choose a Skill.';
 }
 
-// Spearer of Bad News. Fire held: a barrage spread over an area round the aim (a low-discrepancy pattern, so it covers
-// the area evenly and moves with the aim), each thrust a real reach of harpoon that meets the first thing on it. The
-// area it is attacking is guarded; a blade that meets its point is parried. Guard held: the interception posture, which
-// picks off what is coming once prepared; one harpoon serves both, so a heavy bolt costs time a thrust would have had.
+/** The infusion the next press loads, and its Supply: a harpoon on its way home still carries its own loads. */
+export function nextInfusionOf(m) {
+  const list = m.infusions?.length ? m.infusions : normalizeInfusions(null), kind = list[m.nextInfusion % list.length];
+  const aboard = [...(m.prepared?.loads ?? []), ...(m.harpoon.state === 'retracting' ? m.harpoon.payload?.loads ?? [] : [])];
+  return { kind, cost: infusionCost(aboard, kind) };
+}
+
+// The Skill button let go. Held long enough, it was thrusting, and goes back to intercepting; let go at once, it was a
+// tap, which puts a harpoon that was already out away. (cancelled: the window lost it, or a finger slid off)
+function releaseSkill(room, m, nowSec, cancelled) {
+  const sp = m.spearer;
+  if (sp.pressedAt == null) return;
+  const tap = nowSec - sp.pressedAt < MEDESCISION.spearer.holdSec - 1e-9;
+  sp.pressedAt = null;
+  if (sp.active && sp.pressEnds && tap && !cancelled) endSpearer(room, m, 'manual', nowSec);
+}
+/** Spearer of Bad News put away, for whatever reason; the harpoon is an ordinary one again. */
+export function endSpearer(room, m, reason, nowSec) {
+  const sp = m.spearer;
+  if (!sp.active) return;
+  sp.active = false; sp.posture = false; sp.mode = 'intercept'; sp.pressedAt = null; sp.tip = null;
+  push(room, m, 'spearerEnded', nowSec, { reason });
+}
+function spearerMode(sp, mode, nowSec) {
+  if (sp.mode === mode) return;
+  // (one harpoon: a thrust waits out the interception it has just made)
+  sp.mode = mode; sp.modeSince = nowSec; sp.nextThrustAt = Math.max(nowSec, sp.nextCycleAt);
+}
+
+// Spearer of Bad News. Intercepting, once prepared, it picks off what is coming. Thrusting, a barrage spread over an area
+// round the aim (a low-discrepancy pattern, so it covers the area evenly and moves with the aim), which strikes everyone
+// in the area; the area is guarded, and a blade that meets its point is parried. One harpoon does both, so a heavy bolt
+// costs time a thrust would have had.
 function stepSpearer(room, m, operator, dt, nowSec, deps) {
   const S = MEDESCISION.spearer, sp = m.spearer, h = m.harpoon;
   if (!sp.active) { sp.tip = null; return; }
-  if (!operator || h.state !== 'ready') { sp.active = false; sp.guardSince = null; push(room, m, 'spearerEnded', nowSec, { reason: operator ? 'harpoon' : 'operator' }); return; }
-  m.charge -= S.drain * dt;
-  if (m.charge <= 0) { m.charge = 0; sp.active = false; sp.guardSince = null; push(room, m, 'spearerEnded', nowSec, { reason: 'charge' }); return; }
-  if (sp.posture && nowSec >= sp.nextCycleAt) {
-    const threat = incomingProjectile(room, m, nowSec);
-    if (threat) {
-      const cfg = threat.heavy ? S.posture.heavy : S.posture.light;
-      if (m.charge >= cfg.cost) {
-        m.charge -= cfg.cost; sp.nextCycleAt = nowSec + cfg.cycle; sp.nextThrustAt = Math.max(sp.nextThrustAt, sp.nextCycleAt);
-        sp.interceptions += 1; threat.map.delete(threat.id);
-        sp.flash = { kind: 'intercept', at: nowSec, point: threat.point };
-        push(room, m, 'intercepted', nowSec, { projectileId: threat.id, heavy: threat.heavy, point: threat.point, prepared: true });
-        return;
-      }
-    }
-  }
+  if (!operator || h.state !== 'ready') { endSpearer(room, m, operator ? 'harpoon' : 'operator', nowSec); return; }
+  m.charge -= (sp.mode === 'thrust' ? S.drain : S.standbyDrain) * dt;
+  if (m.charge <= 0) { m.charge = 0; endSpearer(room, m, 'charge', nowSec); return; }
   sp.tip = null;
-  if (!m.controls.fireHeld) return;
+  if (sp.mode === 'intercept') {
+    if (!sp.posture || nowSec < sp.nextCycleAt) return;
+    const threat = incomingProjectile(room, m, nowSec);
+    sp.starved = false;
+    if (!threat) return;
+    const cfg = threat.heavy ? S.posture.heavy : S.posture.light;
+    if (m.charge < cfg.cost) { sp.starved = true; return; }
+    m.charge -= cfg.cost; sp.nextCycleAt = nowSec + cfg.cycle;
+    sp.interceptions += 1; threat.map.delete(threat.id);
+    sp.flash = { kind: 'intercept', at: nowSec, point: threat.point };
+    push(room, m, 'intercepted', nowSec, { projectileId: threat.id, heavy: threat.heavy, point: threat.point, prepared: true });
+    return;
+  }
   while (nowSec >= sp.nextThrustAt) {
     sp.nextThrustAt = Math.max(sp.nextThrustAt + 1 / S.thrust.rate, nowSec - 0.2);
     thrust(room, m, nowSec, deps);
@@ -1072,31 +1155,55 @@ function stepSpearer(room, m, operator, dt, nowSec, deps) {
 }
 // A direction in the barrage's area for its seq-th thrust (the R2 sequence: even coverage, no repeats in step).
 export function spearerThrustDir(m, seq) {
-  const T = MEDESCISION.spearer.thrust;
   const u = (0.5 + seq * 0.7548776662) % 1, v = (0.5 + seq * 0.5698402910) % 1;
-  const yaw = m.heading + m.aim.yaw + (u * 2 - 1) * T.yawSpread, pitch = m.aim.pitch + (v * 2 - 1) * T.pitchSpread;
+  return spearerDirAt(m, u * 2 - 1, v * 2 - 1);
+}
+// a direction in that area, −1..1 across it and up it
+function spearerDirAt(m, across, up) {
+  const T = MEDESCISION.spearer.thrust;
+  const yaw = m.heading + m.aim.yaw + across * T.yawSpread, pitch = m.aim.pitch + up * T.pitchSpread;
   return { x: -Math.sin(yaw) * Math.cos(pitch), y: Math.sin(pitch), z: -Math.cos(yaw) * Math.cos(pitch) };
 }
-/** What a thrust that meets something this far along its stroke (m from the muzzle) does, before any Steel. */
-export function spearerThrustDamage(at) {
-  const D = MEDESCISION.spearer.thrust.damage, reach = MEDESCISION.spearer.thrust.reach;
+/** What the barrage does to something this far along its stroke (m from the muzzle), before any Steel: to a Spellblade
+ *  each time the area strikes them, or (on 'machine') to a machine, each thrust. */
+export function spearerThrustDamage(at, on = 'player') {
+  const T = MEDESCISION.spearer.thrust, D = on === 'machine' ? T.strike : T.damage;
   const ease = (k) => { const c = clamp(k, 0, 1); return c * c * (3 - 2 * c); };
   if (at <= D.hold) return D.min + (D.max - D.min) * ease((at - D.from) / (D.full - D.from));
-  return D.max + (D.tip - D.max) * ease((at - D.hold) / (reach - D.hold));
+  return D.max + (D.tip - D.max) * ease((at - D.hold) / (T.reach - D.hold));
+}
+/**
+ * How far along the barrage's stroke a Spellblade standing in its area is (m from the muzzle), or null outside it: the
+ * aim's spread out to the thrusts' reach, wide enough for a body to be caught by any part of it. `seen`(point): whether
+ * the launcher has a clear way there (cover shields whoever is wholly behind it).
+ */
+export function spearerAreaReach(m, position, seen = () => true) {
+  const T = MEDESCISION.spearer.thrust, r = T.radius + T.body, from = medescisionMuzzle(m);
+  const aimYaw = m.heading + m.aim.yaw;
+  let best = null;
+  for (const yOff of [0.3, 0.6, 0.9, 1.2, 1.5]) {
+    const c = { x: position.x, y: position.y + yOff, z: position.z }, rel = sub3(c, from), d = len3(rel), across = Math.hypot(rel.x, rel.z);
+    const at = Math.max(0, d - r);
+    if (at > T.reach || (best != null && at >= best)) continue;
+    if (d > r) {
+      const give = Math.asin(Math.min(1, r / d));
+      if (Math.abs(wrap(Math.atan2(-rel.x, -rel.z) - aimYaw)) > T.yawSpread + (across > r ? Math.asin(r / across) : Math.PI)) continue;
+      if (Math.abs(Math.atan2(rel.y, across) - m.aim.pitch) > T.pitchSpread + give) continue;
+    }
+    if (seen(c)) best = at;
+  }
+  return best;
 }
 // what a solid sounds like when a harpoon head meets it (the world's own material names, grouped)
 const SURFACE = { stone: 'stone', limestone: 'stone', plaster: 'stone', arcane: 'stone', timber: 'wood', iron: 'metal', steel: 'metal', brass: 'metal', metal: 'metal' };
 const surfaceOf = (material) => SURFACE[material] ?? 'earth';
 const MACHINE_SURFACE = { dragoon: 'metal', ram: 'metal', flight: 'wood', ballista: 'wood', medescision: 'wood' };
-function thrust(room, m, nowSec, deps) {
-  const T = MEDESCISION.spearer.thrust, sp = m.spearer;
-  const from = medescisionMuzzle(m), dir = spearerThrustDir(m, sp.seq++);
-  let reach = T.reach, met = null, wall = null;
-  // the world stops it: each thrust is its own line, so cover shields what is behind it from the thrusts it meets
-  // and from none of the others
-  const far = add3(from, scale3(dir, reach));
-  for (const s of room.world?.solids ?? []) { const r = segmentAabbHit([from.x, from.y, from.z], [far.x, far.y, far.z], s); if (r && r.t * T.reach < reach) { reach = r.t * T.reach; wall = s; } }
-  // and the ground (floors and ramps are not solids): a thrust angled down stops where it meets it
+// How far a line from the launcher goes before the world stops it: its solids, and the ground (floors and ramps are not
+// solids), and which of them it was.
+function stopBy(room, from, dir, most) {
+  let reach = most, wall = null;
+  const far = add3(from, scale3(dir, most));
+  for (const s of room.world?.solids ?? []) { const r = segmentAabbHit([from.x, from.y, from.z], [far.x, far.y, far.z], s); if (r && r.t * most < reach) { reach = r.t * most; wall = s; } }
   if (dir.y < -0.02) {
     const step = 0.2;
     for (let d = step, prevY = from.y; d <= reach + 1e-9; d += step) {
@@ -1109,6 +1216,15 @@ function thrust(room, m, nowSec, deps) {
       prevY = q.y;
     }
   }
+  return { reach, wall };
+}
+function thrust(room, m, nowSec, deps) {
+  const T = MEDESCISION.spearer.thrust, sp = m.spearer;
+  const from = medescisionMuzzle(m), dir = spearerThrustDir(m, sp.seq++);
+  // the world stops it: each thrust is its own line, so cover shields what is behind it from the thrusts it meets
+  // and from none of the others
+  let met = null;
+  const { reach, wall } = stopBy(room, from, dir, T.reach);
   // the first Spellblade on it: where the line enters their body (a column from the shins to the crown), which must be
   // short of what stopped it
   const r = T.radius + T.body;
@@ -1135,26 +1251,52 @@ function thrust(room, m, nowSec, deps) {
   else if (met?.kind === 'machine') { on = 'machine'; surface = met.hit.material ? surfaceOf(met.hit.material) : MACHINE_SURFACE[met.hit.kind] ?? 'metal'; }
   else if (wall) { on = 'world'; surface = surfaceOf(wall.material); }
   sp.thrusts += 1; sp.tip = tip; sp.flash = { kind: 'thrust', at: nowSec, point: tip, on: on === 'world' ? null : on };
-  const amount = spearerThrustDamage(tipAt);
-  if (met?.kind === 'player') {
-    sp.hits += 1;
-    const victim = room.players.get(met.id), k = (amount / T.damage.max) * (surface === 'steel' ? T.steelTurns : 1);
-    const flat = Math.hypot(dir.x, dir.z) || 1, shove = { x: dir.x / flat * T.shove * k, y: 0, z: dir.z / flat * T.shove * k };
-    deps.applyDamage?.(room, m.operatorId, met.id, amount, 'medescision-thrust', nowSec, shove, {});
-    if (victim?.alive) deps.staggerBy?.(room, victim, T.stagger * k, nowSec, m.operatorId);
-  }
-  if (met?.kind === 'machine') {
-    sp.hits += 1;
-    deps.damageFleetMachine?.(room, met.hit.targetMachine, amount, m.operatorId, 'medescision-thrust', nowSec, {
-      componentId: met.hit.componentId ?? met.hit.box?.componentId ?? 'hull',
-      point: met.hit.point,
-    });
+  // what it does is the area's: a machine this thrust met, and every so many thrusts every Spellblade (and any machine
+  // the thrusts are passing either side of) that is anywhere in it
+  let amount = 0;
+  const gore = (hit, at) => {
+    sp.hits += 1; amount = Math.max(amount, spearerThrustDamage(at, 'machine'));
+    deps.damageFleetMachine?.(room, hit.targetMachine, spearerThrustDamage(at, 'machine'), m.operatorId, 'medescision-thrust', nowSec, {
+      componentId: hit.componentId ?? hit.box?.componentId ?? 'hull', point: hit.point });
+    (sp.gored ??= {})[hit.targetMachine.id] = nowSec;
+  };
+  if (met?.kind === 'machine') gore(met.hit, met.t);
+  if (sp.thrusts % Math.round(T.rate / T.hitsPerSec) === 1) {
+    const ray = (dir) => deps.raycastFleet?.(room, from, add3(from, scale3(dir, T.reach)), { attackerId: m.operatorId, excludeMachineId: m.id, nowSec, radius: T.radius });
+    const clear = (c) => {
+      const rel = sub3(c, from), d = len3(rel) || 1e-6, way = scale3(rel, 1 / d);
+      if (d < 0.6) return true;
+      return stopBy(room, from, way, d - 0.3).wall == null
+        && !deps.raycastFleet?.(room, from, add3(from, scale3(way, d - 0.3)), { attackerId: m.operatorId, excludeMachineId: m.id, nowSec, radius: 0 });
+    };
+    let struck = 0;
+    for (const p of room.players.values()) {
+      // (the barrage never hurts allies: it passes them as if they were not there; a machine's hull covers its crew as any cover does)
+      if (!p.alive || p.id === m.operatorId || p.id === m.patient?.id || medescisionAllies(room, m.operatorId, p.id)) continue;
+      const at = spearerAreaReach(m, p.position, clear);
+      if (at == null) continue;
+      const hurt = spearerThrustDamage(at), steel = steelStrength(p.steel, nowSec) > 0.05, k = hurt / T.damage.max * (steel ? T.steelTurns : 1);
+      const ax = p.position.x - from.x, az = p.position.z - from.z, flat = Math.hypot(ax, az) || 1;
+      deps.applyDamage?.(room, m.operatorId, p.id, hurt, 'medescision-thrust', nowSec, { x: ax / flat * T.shove * k, y: 0, z: az / flat * T.shove * k }, { minDamage: hurt * T.steelLets });
+      if (p.alive) deps.staggerBy?.(room, p, T.stagger * k, nowSec, m.operatorId);
+      struck += 1; amount = Math.max(amount, hurt);
+      if (on !== 'player') surface = steel ? 'steel' : 'body'; // (heard as a hit, wherever this thrust itself was drawn)
+    }
+    if (struck) { sp.hits += struck; sp.flash.on = 'player'; }
+    // a machine no thrust has met since the last time round, though part of it stands in the area
+    for (const [u, v] of [[0, 0], [0.9, 0], [-0.9, 0], [0.5, -0.8], [-0.5, -0.8]]) {
+      const hit = ray(spearerDirAt(m, u, v));
+      if (!hit || nowSec - (sp.gored?.[hit.targetMachine.id] ?? -Infinity) < 1 / T.hitsPerSec - 1e-6) continue;
+      if (stopBy(room, from, spearerDirAt(m, u, v), hit.t * T.reach).wall) continue;
+      gore(hit, hit.t * T.reach);
+      if (!sp.flash.on) sp.flash.on = 'machine';
+    }
   }
   // a projectile that meets the thrust is struck down (not hunted: that is the posture)
   const p = incidentalProjectile(room, m, from, tip, T.incidental);
   if (p && m.charge >= T.incidentalCost) { m.charge -= T.incidentalCost; p.map.delete(p.id); sp.interceptions += 1; surface = 'intercept'; push(room, m, 'intercepted', nowSec, { projectileId: p.id, heavy: p.heavy, point: p.point, prepared: false }); }
   // the last few strokes, each with what it met, so every observer hears each one (the snapshot carries them)
-  (sp.recent ??= []).push({ seq: sp.seq - 1, surface, point: tip, amount: met ? Math.round(amount * 10) / 10 : 0 });
+  (sp.recent ??= []).push({ seq: sp.seq - 1, surface, point: tip, amount: Math.round(amount * 10) / 10 });
   if (sp.recent.length > 6) sp.recent.shift();
   // straight ahead, the force of it shoves the carriage on (up to a little past its top speed)
   if (Math.abs(m.aim.yaw) < T.forwardCone && m.grounded && m.speed < MEDESCISION.maxSpeed + T.propelOver) bodyImpulse(m, scale3({ x: dir.x, y: 0, z: dir.z }, T.propel * BODY.mass), null);
@@ -1199,7 +1341,7 @@ export function incomingProjectile(room, m, nowSec) {
  */
 export function medescisionShield(room, attackerId, nowSec, m = room?.medescision) {
   const sp = m?.spearer, S = MEDESCISION.spearer;
-  if (!m || !sp?.active || !m.controls?.fireHeld || !attackerId) return null;
+  if (!m || !sp?.active || sp.mode !== 'thrust' || !attackerId) return null;
   const a = room.players.get(attackerId);
   if (!a?.alive) return null;
   const from = medescisionMuzzle(m), aim = medescisionAimDir(m), c = { x: a.position.x, y: a.position.y + 1.1, z: a.position.z };
@@ -1352,7 +1494,7 @@ export function damageMedescision(room, m, amount, attackerId, source, nowSec, {
     if (m.launcherHealth <= 0) {
       // the launcher is put out of action: the harpoon cannot be fired or wound in until it is set right
       m.launcherDownUntil = nowSec + MEDESCISION.reload.launcherDown;
-      if (m.spearer.active) { m.spearer.active = false; push(room, m, 'spearerEnded', nowSec, { reason: 'launcher' }); }
+      endSpearer(room, m, 'launcher', nowSec);
       push(room, m, 'launcherDown', nowSec, { attackerId, until: m.launcherDownUntil });
     }
     return true;
@@ -1399,7 +1541,7 @@ function wreckMedescision(room, m, nowSec, attackerId, how = 'wrecked') {
     if (p) { p.impulse = { x: rightOf(m.heading).x * -4 + m.velocity.x, z: rightOf(m.heading).z * -4 + m.velocity.z }; p.velocity = { ...p.velocity, y: 5 }; p.grounded = false; }
   }
   if (m.operatorId) dismountMedescision(room, m, room.players.get(m.operatorId), nowSec);
-  m.spearer.active = false; m.velocity = { x: 0, y: 0, z: 0 }; m.yawRate = 0; m.mode = 'DESTROYED'; m.destroyedAt = nowSec;
+  endSpearer(room, m, 'wrecked', nowSec); m.velocity = { x: 0, y: 0, z: 0 }; m.yawRate = 0; m.mode = 'DESTROYED'; m.destroyedAt = nowSec;
   push(room, m, how, nowSec, { attackerId });
 }
 /** A blast's share for the carriage: full at its centre, nothing at the blast's edge (and for the rope near it). */
@@ -1426,11 +1568,14 @@ export function serializeMedescision(room, nowSec, m = room?.medescision) {
     operatorId: m.operatorId, aim: { yaw: r2(m.aim.yaw), pitch: r2(m.aim.pitch) },
     supply: Math.round(m.supply), supplyMax: MEDESCISION.bed.supplyMax, charge: Math.round(m.charge), chargeMax: MEDESCISION.spearer.chargeMax,
     skillId: m.skillId, prepared: m.prepared ? { properties: [...(m.prepared.loads ?? [])], tethered: m.prepared.tethered !== false } : null,
-    infusions: [...(m.infusions ?? [])], nextInfusion: m.infusions?.length ? m.infusions[m.nextInfusion % m.infusions.length] : null, infusionIn: r2(Math.max(0, m.infusionReadyAt - nowSec)),
+    infusions: [...(m.infusions ?? [])], nextInfusion: m.infusions?.length ? nextInfusionOf(m).kind : null, nextInfusionCost: nextInfusionOf(m).cost, infusionIn: r2(Math.max(0, m.infusionReadyAt - nowSec)),
     reservoir: m.reservoir.map(p => p.kind),
     harpoon: { state: h.state, position: p3(h.position), length: r2(h.rope.length), entrenched: h.entrenched, prongs: h.prongs,
+      // Don't Take It Out!: how long it has left (null: as long as they like), and how long until it can be used again
+      entrenchLeft: h.entrenched && h.attach?.kind !== 'world' ? r2(Math.max(0, MEDESCISION.entrench.maxSec - (nowSec - h.entrenchedAt))) : null,
+      entrenchIn: r2(Math.max(0, (m.entrenchReadyAt ?? 0) - nowSec)),
       tension: r2(h.rope.tension ?? 0), stalled: Boolean(h.rope.stalled), bends: h.rope.bends.length, loose: h.loose,
-      winding: h.state === 'embedded' && Boolean(m.controls.fireHeld),
+      winding: Boolean(h.winding), retrieving: Boolean(h.state === 'embedded' && h.attach?.kind === 'player' && !h.entrenched),
       attach: h.attach ? { kind: h.attach.kind, id: h.attach.id ?? null } : null,
       reloadIn: Math.max(0, r2(h.reloadUntil - nowSec)), reloadTotal: r2(h.reloadTotal), reloadKind: h.state === 'reloading' ? h.reloadKind : null,
       payload: Boolean(h.payload), ropeHealth: Math.round(h.ropeHealth), ropeMax: MEDESCISION.ropeHealth,
@@ -1439,7 +1584,7 @@ export function serializeMedescision(room, nowSec, m = room?.medescision) {
     model: m.model, pace: m.pace, hullHitAt: m.hullHitAt != null && nowSec - m.hullHitAt < 0.4 ? r2(m.hullHitAt) : null,
     patient: m.patient ? { id: m.patient.id, healed: Math.round(m.patient.healed), session: paceOf(m).sessionCap ?? null,
       rate: paceOf(m).bedRate, since: r2(m.patient.since), paused: nowSec < m.patient.pausedUntil, dry: m.patient.dryAt != null, how: m.patient.how } : null,
-    spearer: { active: sp.active, firing: Boolean(sp.active && m.controls.fireHeld), posture: Boolean(sp.posture), preparing: Boolean(sp.guardSince != null && !sp.posture),
+    spearer: { active: sp.active, firing: Boolean(sp.active && sp.mode === 'thrust'), posture: Boolean(sp.active && sp.posture), preparing: Boolean(sp.active && sp.mode === 'intercept' && !sp.posture), starved: Boolean(sp.active && sp.starved),
       thrusts: sp.thrusts, hits: sp.hits, interceptions: sp.interceptions, seq: sp.seq,
       recent: (sp.recent ?? []).map((t) => ({ seq: t.seq, surface: t.surface, point: p3(t.point) })),
       flash: sp.flash && nowSec - sp.flash.at < 0.25 ? { kind: sp.flash.kind, point: p3(sp.flash.point), on: sp.flash.on ?? null } : null },

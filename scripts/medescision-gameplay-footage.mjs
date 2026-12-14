@@ -114,12 +114,12 @@ try {
   await tap('KeyF'); await sleep(700); await hold('KeyF', 2000);
   say('G: let go (the harpoon winds home)');
   await tap('KeyG'); await waitFor(`(() => { const s = __ssRuntime.latestSnapshot, me = __ssRuntime.localAuth; return (s.medescisions ?? []).find((c) => c.operatorId === me.id)?.harpoon?.state === 'ready'; })()`, 5000, 'the harpoon home').catch(() => {});
-  say('U: Spearer of Bad News · hold F: barrage');
-  await tap('KeyU'); await sleep(400); await hold('KeyF', 3200);
-  say('Hold G: intercepting posture');
-  await hold('KeyG', 1600);
-  say('Spearer of Bad News · hold F: barrage');
-  await hold('KeyF', 2600);
+  say('Hold U: Spearer of Bad News, thrusting');
+  await hold('KeyU', 3200);
+  say('Let go of U: intercepting');
+  await sleep(1600);
+  say('Hold U: thrusting again');
+  await hold('KeyU', 2600);
   await sleep(800);
   recording = false;
   const siegeFacts = await evaluate(`(() => { const s = __ssRuntime.latestSnapshot, me = __ssRuntime.localAuth; const m = (s.medescisions ?? []).find((c) => c.operatorId === me.id); const foe = s.players.find((p) => p.team && p.team !== me.team); const fm = (s.machines ?? []).find((x) => x.operatorId === foe?.id); return { hull: m?.health, foeMachine: fm?.type ?? fm?.kind, foeHull: fm && [fm.health, fm.maxHealth], spearerHits: m?.spearer?.hits, harpoon: m?.harpoon?.state }; })()`);

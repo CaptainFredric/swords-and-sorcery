@@ -72,6 +72,7 @@ export class InputController {
     this.mouseLookBlocked = false;
     this.mountedBallista = false;
     this.mountedMedescision = false;
+    this.medescisionSkill = null; this.medescisionSpearerOut = false; // (its Skill, and whether Spearer is out, as of the press)
     this.clock = () => performance.now(); // (ms; a test may set its own)
     this.skillHold = null; // the Skill key held: { swapped, sent, timer } (a tap uses the Skill; left/right swap it)
     this.skillSwapKeys = new Set(); // the left/right keys that swapped a Skill: they steer nothing until let go
@@ -185,7 +186,7 @@ export class InputController {
       else this.socket?.send?.({ type: 'dragOonLeap', down: true });
       return;
     }
-    if ((action === 'left' || action === 'right') && this.skillHold && (code === 'ArrowLeft' || code === 'ArrowRight' || this.mountedDragOon || this.clock() - this.skillHold.at >= SKILL_SWAP_AFTER_MS) && this.swapSkill(action === 'left' ? -1 : 1)) { this.skillSwapKeys.add(code); return; }
+    if ((action === 'left' || action === 'right') && this.skillHold && (code === 'ArrowLeft' || code === 'ArrowRight' || (!this.skillHold.pressed && (this.mountedDragOon || this.clock() - this.skillHold.at >= SKILL_SWAP_AFTER_MS))) && this.swapSkill(action === 'left' ? -1 : 1)) { this.skillSwapKeys.add(code); return; }
     if (HELD.has(action)) return;
     if(this.mountedFlight&&action==='interact'){this.flightEject(true);return;}
     if(this.mountedFlight&&action==='siegeWeapon'){this.flightFire(true,'key');return;}
@@ -741,6 +742,8 @@ export class InputController {
     if (!this.siegeSeated) { this.siegeSkill(); return; }
     if (this.skillHold?.timer) this.clearTimer(this.skillHold.timer);
     const hold = { swapped: false, sent: false, timer: null, at: this.clock() };
+    // (Spearer of Bad News answers the button itself, pressed and let go: the server tells a hold from a tap)
+    if (this.spearerSkill) { hold.pressed = this.#skillPress(true); this.skillHold = hold; return; }
     if (this.mountedDragOon) hold.timer = this.setTimer(() => { hold.timer = null; if (this.skillHold === hold && !hold.swapped) { hold.sent = true; this.siegeSkill(); } }, SKILL_HOLD_MS);
     this.skillHold = hold;
   }
@@ -748,14 +751,24 @@ export class InputController {
     const hold = this.skillHold; this.skillHold = null;
     if (!hold) { this.siegeSkillRelease(); return; }
     if (hold.timer) this.clearTimer(hold.timer);
+    if (hold.pressed) { this.#skillPress(false, cancelled || hold.swapped); return; }
     if (hold.swapped || cancelled) { if (hold.sent) this.siegeSkillRelease(); return; }
     if (!hold.sent) this.siegeSkill();
     if (this.mountedDragOon && !hold.sent) this.setTimer(() => this.siegeSkillRelease(), 90);
     else if (hold.sent) this.siegeSkillRelease();
   }
-  /** Step the operated machine's Skill (−1 previous, +1 next). False when not at a machine's controls. */
+  /** Operating a Medescision that has Spearer of Bad News (GameRuntime says which Skill it has). */
+  get spearerSkill() { return Boolean(this.mountedMedescision && this.medescisionSkill === 'spearerOfBadNews'); }
+  #skillPress(down, cancelled = false) {
+    if (down && (!this.enabled || this.allowAction?.('siegeSkill') === false)) return false;
+    this.socket?.send?.({ type: 'siegeSkill', down, ...(cancelled ? { cancelled: true } : {}) });
+    return true;
+  }
+  /** Step the operated machine's Skill (−1 previous, +1 next). False when not at a machine's controls, or when the
+   *  Skill button is held to thrust (Spearer of Bad News: a swap is made at the start of the press, not during it). */
   swapSkill(dir) {
     if (!this.enabled || !this.siegeSeated) return false;
+    if (this.skillHold?.pressed && (this.medescisionSpearerOut || this.clock() - this.skillHold.at >= SKILL_SWAP_AFTER_MS)) return false;
     if (this.skillHold) this.skillHold.swapped = true;
     this.socket?.send?.({ type: 'siegeSkillSwap', dir: dir < 0 ? -1 : 1 });
     this.onAction?.('siegeSkillSwap', dir < 0 ? -1 : 1);

@@ -360,6 +360,7 @@ export function medescisionEventSound(event) {
       if (event.material === 'metal') return 'stickMachine';
       return event.surface === 'wall' && !event.material ? 'stickWall' : 'stickGround';
     case 'entrenched': return 'set';
+    case 'entrenchEnded': return event.reason === 'expired' && event.targetKind === 'machine' ? 'latch' : null; // (a machine stays held; otherwise the harpoon leaving is the sound)
     case 'vaulted': return 'heave';
     case 'tetherReleased': return event.reason === 'flung' ? null : 'letGo'; // (the fling's own sound lets it go)
     case 'leapt': return event.how === 'fling' ? 'flingOff' : event.how === 'right' ? 'right' : 'leap';
