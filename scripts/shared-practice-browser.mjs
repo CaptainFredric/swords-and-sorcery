@@ -148,6 +148,11 @@ try{
  await waitFor(async()=>(await host.frames()).count>=builtFrames.count+3,'host draws frames with the machine built',180);
  console.log('[SHARED FRAMES] host drawing',JSON.stringify({host:await host.frames(),guest:await guest.frames()}));
  await focusArena(host);
+ // Where the host is only the pilot (this walk, the flight) it runs its frames and sends its keys but draws nothing: the
+ // game lets go of held movement while the picture stands still for more than .28 s (renderStallSafety), and a
+ // software-rendered runner is never quicker than that.
+ const drawing=(b,on)=>b.evaluate("(()=>{const r=window.__ssRuntime.renderer;window.__drawFrame??=r.render;r.render="+(on?"window.__drawFrame":"()=>{}")+";})()");
+ await drawing(host,false);
  // Keep keyboard locomotion on the real client-to-server path, but limit the
  // approach to partial-stick speed. On software Chrome a full-speed input can
  // remain active on the server for seconds before the next browser frame.
@@ -186,7 +191,7 @@ try{
    runtime.socket.input({ ...runtime.input.movement(), forward: 0, right: 0, seq,
     clientTime: runtime.socket.serverNow() });
    return seq;
-  })()`), 'host reaches flight mount range and sends neutral input', 80);
+  })()`), 'host reaches flight mount range and sends neutral input', 300);
   console.log('[SHARED STOP COMMAND]',JSON.stringify({seq:stopSequence,wire:host.wire.state}));
   approached = await waitFor(() => host.evaluate(`(() => {
    const runtime = window.__ssRuntime;
@@ -203,6 +208,7 @@ try{
   await host.key('W', 'keyUp');
   await host.evaluate("window.__sharedApproach.restore(); delete window.__sharedApproach");
  }
+ await drawing(host,true);
  console.log('[SHARED HOST SETTLED]', JSON.stringify(approached));
  // Interact is a toggle. One real press, then wait for the server to confirm.
  stage = 'host T mount dispatch';
@@ -268,10 +274,7 @@ try{
  // Prowess is measured independently of unlimited training readiness.
  await waitFor(()=>guest.evaluate("Number.isFinite(window.__ssRuntime?.latestSnapshot?.players?.find(p=>p.id==='"+hostRoom.id+"')?.prowess)"),
    'real host Prowess replicated independently of training readiness',100);
- // The game lets go of held movement while the picture stands still for more than .28 s (renderStallSafety, with its
- // own test). A software-rendered runner is never quicker than that, and could neither climb nor hold a dash: from here
- // the pilot is trusted through it.
- await host.evaluate("window.__ssRuntime.renderStallMs=60000;true");
+ await drawing(host,false); // (the flight: until the ejected Spellblade has landed)
  stage = 'host Space ascent dispatch';
  console.log('[ACCEPTANCE KEY]', new Date().toISOString(), 'host Space ascent');
  await host.send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:' ',code:'Space',windowsVirtualKeyCode:32});
@@ -287,6 +290,9 @@ try{
  // Climb well clear and dash at once, again if need be: at a frame a second the machine can settle to the ground
  // between two commands, and a run can meet a wall before the guest has drawn it.
  const space=(type)=>host.send('Input.dispatchKeyEvent',{type,key:' ',code:'Space',windowsVirtualKeyCode:32});
+ // (turning all the while: a dash covers 17 m a second and the guest may need several to draw it, which in a straight
+ // line is out over the arena's edge)
+ await host.evaluate("window.__circling=setInterval(()=>{window.__ssRuntime.input.yaw=performance.now()/400%(2*Math.PI);},40);true");
  let run=null;
  for(let attempt=1;!run;attempt++){
   await space('rawKeyDown');
@@ -335,6 +341,8 @@ try{
   const hostGrounded=await host.evaluate("Boolean(window.__ssRuntime?.localState?.grounded)");
   return Boolean(hostGrounded&&p&&p.position?.y<.3&&p.operatingFightFlightId==null);
  },'ejected Spellblade physically lands in shared room',180);
+ await host.evaluate("clearInterval(window.__circling);true");
+ await drawing(host,true);
  await guest.screenshot('guest-flight-landing');
  const livePlayers=await host.evaluate("window.__ssRuntime?.latestSnapshot?.players?.filter(p=>p.actorKind==='human').map(p=>({id:p.id,position:p.position,operating:p.operatingFightFlightId,grounded:p.grounded}))");
  const machineAfterEject=await guest.evaluate("(() => {const m=window.__ssRuntime?.latestSnapshot?.fightFlight;return m?{id:m.id,operatorId:m.operatorId,shotSeq:m.shotSeq,ammo:m.ammo,ammoDebt:m.ammoDebt}:{id:null,operatorId:null,shotSeq:0,ammo:0,ammoDebt:0};})()");
@@ -374,5 +382,7 @@ try{
  await sleep(1100);
  // (a Chrome that ignored the request would keep this process, and the whole check, waiting after it had passed)
  for(const b of browsers)if(b.child.exitCode===null&&!b.child.signalCode)b.child.kill('SIGKILL');
+ // (nor may its helper processes, which keep its output open for a while after it)
+ for(const b of browsers){b.child.stdout.destroy();b.child.stderr.destroy();b.child.unref();}
  for(const b of browsers)await rm(b.profile,{recursive:true,force:true}).catch(()=>{});
 }

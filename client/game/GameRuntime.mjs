@@ -782,7 +782,7 @@ export class GameRuntime {
       const now=performance.now();
       const wanted=movementIntentDuringRenderStall({
         ...this.input.movement(),flight:Boolean(this.spellbladeFlight),
-      },now,this.lastFrameAt,this.renderStallMs); // (undefined: its own .28 s; a browser check on a slow runner sets it)
+      },now,this.lastFrameAt);
       sendMovementInput(this.socket,this.#mountedIntent(wanted),now,this);
     },50);
     requestAnimationFrame((t) => this.#frame(t));
