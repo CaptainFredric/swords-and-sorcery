@@ -20,8 +20,8 @@ const roll = (event, salt) => {
 };
 
 // a line said more often takes its turns in rounds, beside the others: a b c, a b c, then the rare ones
-function slots(rule, allowed) {
-  const lines = rule.lines.map((entry) => ({ entry, line: resolveLine(entry), often: entry.often ?? 1 })).filter(({ line }) => allowed(line));
+function slots(rule, allowed, holds) {
+  const lines = rule.lines.map((entry) => ({ entry, line: resolveLine(entry), often: !entry.oftenWhen || holds(entry.oftenWhen) ? entry.often ?? 1 : 1 })).filter(({ line }) => allowed(line));
   const most = Math.max(1, ...lines.map((l) => l.often));
   const out = [];
   for (let round = most - 1; round >= 0; round--) for (const l of lines) if (l.often > round) out.push(l.line);
@@ -67,7 +67,7 @@ export function killFeedChoice(event, killerName = null, victimName = 'someone',
       if (asides && rule.credited === context.credited) chosen = chooseAside(event, context);
     } else if (matches(rule, event, context)) {
       if (rule.silent) return null;
-      const lines = slots(rule, (line) => !line.if || CONDITIONS[line.if].test(event, context));
+      const lines = slots(rule, (line) => !line.if || CONDITIONS[line.if].test(event, context), (id) => CONDITIONS[id].test(event, context));
       const line = lines.length ? pick([...blank(rule.blanks?.before), ...lines, ...blank(rule.blanks?.after)], event) : null;
       if (line) chosen = { rule, line };
     }
@@ -79,6 +79,9 @@ export function killFeedChoice(event, killerName = null, victimName = 'someone',
   }
   return null;
 }
+
+/** Whether a mode has a kill feed at all. A Renown Trial is one knight against its rivals: there is nobody to tell. */
+export const feedsDeaths = (mode) => mode !== 'RENOWN_TRIALS';
 
 /** Pure, deterministic single-death copy and existing HUD color family: { text, kind, streak? } or null. */
 export function killFeedDeath(event, killerName, victimName, context) {
@@ -128,6 +131,11 @@ export function graveTimeFeed(victimName, companions = []) {
   const others = distinct(companions).filter((name) => name !== victimName);
   if (!others.length) return null;
   return { text: fillLine(LINES_BY_ID.get('group.cheating.grave').line.text, { names: [victimName, ...others] }), kind: 'sword' };
+}
+/** Everybody one DRAG-OON operator's Camp Fire has lately burned, in one line. */
+export function campfireFeed(operatorName, victims = [], event = {}) {
+  const names = distinct(victims);
+  return names.length < COLLECTIVES.campfire.fewest ? null : collective(COLLECTIVES.campfire, { k: operatorName, names }, event);
 }
 export function vortexStreakFeed(killerName, victims = []) {
   return collective(COLLECTIVES.vortex, { k: killerName, names: [...new Set(victims)] });

@@ -53,7 +53,7 @@ import { shouldPredictSeparation, separationTickKey } from './separationCadence.
 import { segmentAabbHit, surfaceHeightAt } from '../../shared/src/collision.mjs';
 import { InputController, flightUltimateKeys } from './InputController.mjs';
 import { siegeSteelRepairPoint } from './siegeSteelRepairPoint.mjs';
-import {killFeedChoice,dragOonRiteCrewFeed,terminalAscensionFeed,vortexStreakFeed,graveTimeFeed,groupCheatingFeed,groupHeroFeed,allowsSharedHeroEpitaph} from './killFeedText.mjs';
+import {killFeedChoice,feedsDeaths,dragOonRiteCrewFeed,terminalAscensionFeed,vortexStreakFeed,graveTimeFeed,groupCheatingFeed,groupHeroFeed,campfireFeed,allowsSharedHeroEpitaph} from './killFeedText.mjs';
 import {killFeedAppearance} from './killFeedColor.mjs';
 import { sendMovementInput } from './movementInput.mjs';
 import { recordPredictedPose, predictedPoseAt } from './predictedPoseHistory.mjs';
@@ -2537,6 +2537,7 @@ export class GameRuntime {
       if (event.type === 'matchStarted') {
         this.vortexFeedStreaks?.clear();
         this.circleAsides?.clear();
+        this.campfireFeeds?.clear();
         this.moments.reset();
         if (this.latestSnapshot?.mode === 'BREAKTHROUGH') {
           const myTeam = this.localAuth?.team ?? this.latestSnapshot?.players?.find((p) => p.id === me)?.team;
@@ -3952,6 +3953,7 @@ export class GameRuntime {
       const body = this.#bodyPosition(event.victimId);
       if (body && event.source !== 'abyss') this.effects.killBurst({ x: body.x, y: body.y + 1.1, z: body.z });
     }
+    if (!feedsDeaths(this.latestSnapshot?.mode)) return;
     const localTeam=this.latestSnapshot?.players.find(p=>p.id===this.playerId)?.team;
     const sameTeamAsViewer=Boolean(localTeam&&victim?.team&&localTeam===victim.team);
     if (event.source === 'dragoon-rite-crew') {
@@ -3990,6 +3992,18 @@ export class GameRuntime {
         this.hud.addFeed(group.text,appearance.tone,null,appearance.infusions);
         return;
       }
+    }
+    // one campfire, one entry: each further guest within five seconds is added to it (before the shared grave, which
+    // would otherwise claim two burned by the same tick)
+    if(copy?.id==='dragoon.campfire.line'&&killer){
+      this.campfireFeeds??=new Map();
+      const at=Number.isFinite(event.at)?event.at:this.socket.serverNow(),name=victim?.name??'someone';
+      let fire=this.campfireFeeds.get(killer.id);
+      if(!fire||at-fire.lastAt>5)this.campfireFeeds.set(killer.id,fire={startedAt:at,names:[]});
+      fire.lastAt=at;
+      if(!fire.names.includes(name))fire.names.push(name);
+      this.hud.addFeed(campfireFeed(killer.name,fire.names,event)?.text??copy.text,appearance.tone,`campfire:${killer.id}:${fire.startedAt}`,appearance.infusions);
+      return;
     }
     // A shared grave is reserved for genuine near-simultaneous casualties
     // credited to one attacker, not two arbitrary deaths in the same match.

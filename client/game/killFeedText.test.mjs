@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {killFeedDeath,dragOonRiteCrewFeed,terminalAscensionFeed,vortexStreakFeed,graveTimeFeed,groupCheatingFeed,groupHeroFeed,allowsSharedHeroEpitaph} from './killFeedText.mjs';
+import {killFeedDeath,feedsDeaths,dragOonRiteCrewFeed,terminalAscensionFeed,vortexStreakFeed,graveTimeFeed,groupCheatingFeed,groupHeroFeed,allowsSharedHeroEpitaph} from './killFeedText.mjs';
 
 const death=(source,killContext=null,at=12.25)=>({
  type:'death',source,killerId:'A',victimId:'B',at,...(killContext?{killContext}:{})
@@ -16,7 +16,7 @@ test('Chivalry mastery uses actual finishing context instead of renaming every s
 });
 test('machine ammunition, swords, gauntlets and physical rotor have distinct kill verbs',()=>{
  const cases={
-  'fight-flight-repeater':['tranquilized','pin-cushioned'],
+  'fight-flight-repeater':['tranquilized','pin-cushioned','flak'],
   'fight-flight-rotor':['rotor-blades','for a spin'],
   'bibye-siege':['stuck around','bad name','got through','bolted away','ballista bolt'],
   'bibye-conditioning':['chilled out','calm down'],
@@ -24,7 +24,7 @@ test('machine ammunition, swords, gauntlets and physical rotor have distinct kil
   'so-fist-flick':['showed','fainted','finger'],
   'knock-on-steel':['ran through','battering ram','battery'],
   'bibye-sharp-turn':['decoration','sharp turn','admired'],
-  'ram':['knocked down','misremembered','convinced'],
+  'ram':['knocked Enemy down','misremembered','convinced'],
  };
  for(const [source,verbs] of Object.entries(cases)){
    let seen=new Set();
@@ -73,9 +73,14 @@ test('Sunder Rupture, Vortex and Renown Trial finishers have meaningful contexts
  assert.ok(/blazing balls from the blade battered|hotter than/.test(projectile.text));
  assert.equal(vortexStreakFeed('Aden',['Enemy','Rival','Enemy']).text,
   'Aden is hotter than Enemy, Rival');
- const renown=Array.from({length:70},(_,i)=>killFeedDeath(
-   death('sword',null,i/30),'Aden','Enemy',{mode:'RENOWN_TRIALS'}).text);
- assert.ok(renown.some(s=>s.includes('ren-OWNED')));
+ // ren-OWNED is for every mode with a feed, and Renown Trials has none
+ for(const mode of [null,'DUEL','BREAKTHROUGH','EDGE_OF_VICTORY']){
+   const said=Array.from({length:300},(_,i)=>killFeedDeath(
+     death('sword',null,i/30),'Aden','Enemy',{mode}).text);
+   assert.ok(said.some(s=>s==='Aden ren-OWNED Enemy'),String(mode));
+ }
+ assert.equal(feedsDeaths('RENOWN_TRIALS'),false);
+ for(const mode of [undefined,null,'PRACTICE','DUEL','BOT_DUEL','FFA','EDGE_OF_VICTORY','SIEGE_BLADES'])assert.equal(feedsDeaths(mode),true);
 });
 test('Valkyrie suicide appears only in its separate single or group Ascension feed',()=>{
  const d=death('fight-flight-terminal');d.killerId=null;d.victimId='A';
@@ -166,12 +171,17 @@ test('rare personal remarks appear without flooding the combat-specific variatio
  const noRespawn=new Set(Array.from({length:3000},(_,i)=>killFeedDeath(
    death('sword',null,i/30),'Rowan','Perry',{mode:'EDGE_OF_VICTORY'}).text));
  assert.ok(noRespawn.has('Perry will NOT be bouncing back'));
- assert.ok(!noRespawn.has('Perry will take this personally'));
- // Siege Blades: nobody is back before the next round, so it is true there too; elsewhere it never is
+ assert.ok(!sword.has('Perry will NOT be bouncing back'),'only where nobody respawns');
+ for(const said of [sword,noRespawn])assert.ok(said.has('Perry confused being bad with being remembered'));
+ // taken personally anywhere, and all the more where there is no coming back
+ const personally=mode=>Array.from({length:20000},(_,i)=>killFeedDeath(
+   death('sword',null,i/30),'Rowan','Perry',{mode}).text).filter(t=>t==='Perry will take this personally').length;
+ assert.ok(personally('FFA')>0);
+ assert.ok(personally('EDGE_OF_VICTORY')>1.8*personally('FFA'));
+ // Siege Blades: nobody is back before the next round, so it is true there too
  const siege=new Set(Array.from({length:4000},(_,i)=>killFeedDeath(
    death('sword',null,i/30),'Rowan','Perry',{mode:'SIEGE_BLADES'}).text));
  assert.ok(siege.has('Perry will NOT be bouncing back'));
- assert.ok(!sword.has('Perry will NOT be bouncing back'));
 });
 test('shared grave only contains real named companions and preserves original wording',()=>{
  assert.equal(graveTimeFeed('Perry',[]),null);
@@ -243,7 +253,7 @@ test('real multi-victim and multi-attacker events produce appropriate named grou
 
 test('Existing author-written phrases follow the actual lethal Disaster contact',()=>{
  const scenarios=[
-  ['disaster-ground-slam',['knocked down','lay down arms'],'sword'],
+  ['disaster-ground-slam',['knocked Perry down','lay down arms'],'sword'],
   ['disaster-windblade',['blew Perry away','became winded','blew that way out of proportion'],'gale'],
   ['disaster-terminal-fire',['roasted','burned'],'fire'],
  ];
