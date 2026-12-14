@@ -37,7 +37,7 @@ try{
  const tab=await until(async()=>{
   const response=await fetch('http://127.0.0.1:'+port+'/json/list');
   return (await response.json()).find(t=>t.type==='page');
- },'Chrome CDP',170);
+ },'Chrome CDP',375);
  ws=new WebSocket(tab.webSocketDebuggerUrl);
  await new Promise((resolve,reject)=>{ws.onopen=resolve;ws.onerror=reject;});
  ws.onmessage=e=>{

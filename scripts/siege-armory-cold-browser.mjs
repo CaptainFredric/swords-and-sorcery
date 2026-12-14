@@ -44,7 +44,7 @@ async function key(letter,type){
 async function tap(letter){await key(letter,'rawKeyDown');await sleep(90);await key(letter,'keyUp');}
 const state="(() => {const r=window.__ssRuntime,s=r?.latestSnapshot;return {room:s?.roomCode,mode:s?.mode,ballista:s?.bibyeBallista?{id:s.bibyeBallista.id,operatorId:s.bibyeBallista.operatorId,skill:s.bibyeBallista.skill,smallBoltReadyAt:s.bibyeBallista.smallBoltReadyAt,mainBoltLoaded:s.bibyeBallista.mainBoltLoaded,interactRadius:s.bibyeBallista.interactRadius,position:{x:s.bibyeBallista.x,y:s.bibyeBallista.y,z:s.bibyeBallista.z}}:null,projectiles:s?.bibyeProjectiles?.map(p=>({id:p.id,subKind:p.subKind})),me:r?.localAuth?{id:r.localAuth.id,operating:r.localAuth.operatingBallistaId,position:r.localAuth.position}:null};})()";
 try{
- const target=await until(async()=>{const res=await fetch('http://127.0.0.1:'+port+'/json/list');return (await res.json()).find(x=>x.type==='page');},'Chrome debugger',170);
+ const target=await until(async()=>{const res=await fetch('http://127.0.0.1:'+port+'/json/list');return (await res.json()).find(x=>x.type==='page');},'Chrome debugger',600); // (60 s: a GitHub runner can take over 15 s to open Chrome)
  ws=new WebSocket(target.webSocketDebuggerUrl);
  await new Promise((resolve,reject)=>{ws.onopen=resolve;ws.onerror=reject;});
  ws.onmessage=e=>{const data=JSON.parse(String(e.data));
