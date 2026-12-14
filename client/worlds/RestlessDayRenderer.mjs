@@ -272,7 +272,7 @@ export class RestlessDayRenderer {
 
   #buildSolidsAndCurtains(batch) {
     for (const solid of RESTLESS_DAY_WORLD.solids) {
-      if (solid.id === 'renowner-body') continue;
+      if (solid.id === 'renowner-body' || solid.draw === false) continue;
       if (solid.id === 'outer-gate' || solid.id === 'inner-gate') {
         // Gates are destructible structures, keep as separate meshes
         const mat = this.materials[solid.material] ?? this.materials.timber;
