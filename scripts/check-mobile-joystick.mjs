@@ -17,8 +17,8 @@ let socket;
 let seq = 0;
 const pending = new Map();
 function wait(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
-async function until(fn, description) {
-  for (let n = 0; n < 100; n++) {
+async function until(fn, description, attempts = 100) {
+  for (let n = 0; n < attempts; n++) {
     try { const value = await fn(); if (value) return value; } catch { /* page still loading */ }
     await wait(150);
   }
@@ -48,7 +48,7 @@ try {
   const target = await until(async () => {
     const result = await fetch('http://127.0.0.1:' + port + '/json/list');
     return (await result.json()).find(tab => tab.type === 'page');
-  }, 'Chrome debugging page');
+  }, 'Chrome debugging page', 400);
   socket = new WebSocket(target.webSocketDebuggerUrl);
   await new Promise((resolve, reject) => {
     socket.onopen = resolve;

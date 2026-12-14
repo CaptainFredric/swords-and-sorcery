@@ -22,7 +22,7 @@ async function until(f,tag,count=90){
 async function send(method,params={}){
  const id=++seq;
  const promise=new Promise((resolve,reject)=>{
-  const timeout=setTimeout(()=>{pending.delete(id);reject(Error('CDP timeout: '+method));},90000);
+  const timeout=setTimeout(()=>{pending.delete(id);reject(Error('CDP timeout: '+method));},180000);
   pending.set(id,{resolve:v=>{clearTimeout(timeout);resolve(v);},reject:e=>{clearTimeout(timeout);reject(e);}});
  });
  ws.send(JSON.stringify({id,method,params}));return promise;
@@ -37,7 +37,7 @@ try{
  const tab=await until(async()=>{
   const response=await fetch('http://127.0.0.1:'+port+'/json/list');
   return (await response.json()).find(t=>t.type==='page');
- },'Chrome CDP',170);
+ },'Chrome CDP',375);
  ws=new WebSocket(tab.webSocketDebuggerUrl);
  await new Promise((resolve,reject)=>{ws.onopen=resolve;ws.onerror=reject;});
  ws.onmessage=e=>{
@@ -46,6 +46,8 @@ try{
   if(m.error)task.reject(Error(m.error.message));else task.resolve(m.result);
  };
  await send('Page.enable');await send('Runtime.enable');
+ // CI draws in software: the same page and the same pointer coordinates, a third of the pixels each way.
+ if(process.env.CI)await send('Emulation.setDeviceMetricsOverride',{width:1280,height:800,deviceScaleFactor:.35,mobile:false});
  await send('Page.navigate',{url:base+'/?debug'});
  await until(()=>evaluate("document.querySelector('#loading-veil')?.classList.contains('done')"),'Castleward menu',150);
  report=await evaluate(`(async()=>{

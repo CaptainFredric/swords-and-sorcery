@@ -232,7 +232,7 @@ try {
     if (!response.ok) return null;
     const list = await response.json();
     return list.find((entry) => entry.type === 'page' && entry.url.startsWith(publicUrl)) || null;
-  }, { timeoutMs: 15000, label: 'Chrome page target' });
+  }, { timeoutMs: 60000, label: 'Chrome page target' });
 
   cdp = new CdpClient(target.webSocketDebuggerUrl);
   await cdp.connect();
