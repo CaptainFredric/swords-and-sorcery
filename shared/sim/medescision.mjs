@@ -100,6 +100,19 @@ export const MEDESCISION = Object.freeze({
   decline: Object.freeze({ protectSec: 3 }),
 });
 
+/** Left Unspeared wound aggravation from voluntary physical exertion, scaled smoothly by rope tension. */
+export const LEFT_UNSPEARED_EXERTION = Object.freeze({
+  swing: Object.freeze({ slack: 1, taut: 2 }),
+  technique: Object.freeze({ slack: 2, taut: 4 }),
+  sprint: Object.freeze({ slack: 1, taut: 2 }),
+  tensionFull: 40,
+  tensionDecaySec: 0.2,
+});
+
+export function leftUnspearedTautness(tension = 0) {
+  return clamp((Number(tension) || 0) / LEFT_UNSPEARED_EXERTION.tensionFull, 0, 1);
+}
+
 /** The carriage's geometry, per model, in its own frame (side to its right, up, forward), from the GLB's locators:
  *  pivot = Harpoon_Elevation_Mount, muzzleReach = from there to fx_tether_origin, seat = seat_operator,
  *  cradle = seat_patient_cradle, release = patient_release_left (the model's +x is the game's left). 'v2.1' is the
@@ -259,7 +272,7 @@ export function retireMedescision(room, m, nowSec) {
   if (['launched', 'embedded', 'retracting'].includes(m.harpoon.state)) releaseTether(room, m, nowSec, 'retired');
   if (m.patient) { const p = room.players.get(m.patient.id); if (p) { p.medescisionPatientOf = null; p.medescisionDeclinedUntil = null; } m.patient = null; }
   if (m.operatorId) { const p = room.players.get(m.operatorId); if (p) p.operatingMedescisionId = null; m.operatorId = null; }
-  for (const p of room.players.values()) if (p.leftUnspeared?.machineId === m.id) p.leftUnspeared = null;
+  for (const p of room.players.values()) if (p.leftUnspeared?.machineId === m.id) { p.leftUnspeared = null; p.leftUnspearedSprint = 0; }
 }
 /**
  * The Operate key (T) beside a carriage: its operator leaves it (both Practice and Siege & Blades),
@@ -339,7 +352,7 @@ export function createMedescision({ id = 'medescision-practice', team = null, x 
 }
 function freshHarpoon(nowSec = 0, keep = null) {
   return { state: 'ready', position: null, velocity: null, launchedAt: null, attach: null,
-    rope: { length: 0, bends: [], tension: 0, stalled: false, minLength: MEDESCISION.minLength },
+    rope: { length: 0, bends: [], tension: 0, exertTension: 0, peakTension: 0, stalled: false, minLength: MEDESCISION.minLength },
     entrenched: false, entrenchedAt: null, tensionOverSince: null, reloadUntil: 0, reloadKind: null, reloadTotal: 0,
     payload: null, loose: false, prongs: 0, jumpWas: false,
     winding: false, windAt: 0, nearest: Infinity, nearerAt: 0, arrivedAt: null,
@@ -496,6 +509,7 @@ function stepOneMedescision(room, m, dt, nowSec, world, deps) {
   const person = h.attach?.kind === 'player' && !h.entrenched;
   h.winding = Boolean(h.state === 'embedded' && operator && !m.launcherDownUntil && (person ? nowSec >= h.windAt : m.controls.fireHeld));
   h.rope.haul = h.entrenched && h.attach?.kind !== 'player' ? MEDESCISION.entrench.haul : 1;
+  let tickPeakTension = 0;
   const onSubstep = (step) => {
     if (h.state !== 'embedded') return;
     const body = bodyOf(room, h.attach, findMachine);
@@ -504,12 +518,14 @@ function stepOneMedescision(room, m, dt, nowSec, world, deps) {
     const winch = h.winding ? winchSpeed(room, m, h.attach) : 0;
     // (a Gale strike carries them: the line runs out with them, then holds)
     if (person && nowSec < h.windAt) h.rope.length = Math.max(h.rope.length, Math.min(MEDESCISION.range, ropePath(medescisionMuzzle(m), h.rope, body.point).length + 0.05));
-    solveRope(m, h.rope, medescisionMuzzle(m), body, step, winch);
+    const res = solveRope(m, h.rope, medescisionMuzzle(m), body, step, winch);
+    if (res?.tension > tickPeakTension) tickPeakTension = res.tension;
   };
   // the machines close enough to meet this step: their hulls are walls to it (other carriages' too)
   const obstacles = machineTargets(room, m).filter(({ machine: o }) => Math.hypot((o.x ?? o.position?.x ?? 0) - m.x, (o.z ?? o.position?.z ?? 0) - m.z) < 16).flatMap((t) => t.solids);
   stepBody(room, m, operator ? m.controls : null, dt, nowSec, world, g, { powerCap, onSubstep, obstacles,
     damage: MEDESCISION.impactDamage ? (amount, why) => damageMedescision(room, m, amount, null, 'medescision-' + why, nowSec, { componentId: 'body', crash: true }) : null });
+  h.rope.peakTension = tickPeakTension;
   if (m.mode === 'DESTROYED') return;
   if (operator) vaultLedge(room, m, nowSec, world);
   if (pulled) spinMachines([pulled], dt);
@@ -625,7 +641,7 @@ function launch(room, m, nowSec) {
   const loose = Boolean(m.prepared && m.prepared.tethered === false);
   h.state = 'launched'; h.launchedAt = nowSec; h.position = at; h.loose = loose;
   h.velocity = add3(scale3(dir, loose ? MEDESCISION.looseSpeed : MEDESCISION.launchSpeed), m.velocity);
-  h.attach = null; h.rope.length = 0; h.rope.bends = []; h.rope.tension = 0; h.entrenched = false; h.prongs = 0;
+  h.attach = null; h.rope.length = 0; h.rope.bends = []; h.rope.tension = 0; h.rope.exertTension = 0; h.rope.peakTension = 0; h.entrenched = false; h.prongs = 0;
   h.payload = m.prepared; m.prepared = null;
   push(room, m, 'harpoonLaunched', nowSec, { payload: Boolean(h.payload), loose });
   return true;
@@ -634,7 +650,7 @@ function startReload(h, kind, nowSec) {
   const sec = MEDESCISION.reload[kind] ?? MEDESCISION.reload.struck;
   h.winding = false;
   h.state = 'reloading'; h.position = null; h.attach = null; h.entrenched = false; h.prongs = 0; h.loose = false;
-  h.rope.bends = []; h.rope.tension = 0;
+  h.rope.bends = []; h.rope.tension = 0; h.rope.exertTension = 0; h.rope.peakTension = 0;
   h.reloadKind = kind; h.reloadTotal = sec; h.reloadUntil = Math.max(h.reloadUntil, nowSec + sec);
 }
 
@@ -804,7 +820,8 @@ function strike(room, m, hit, nowSec, deps) {
     h.payload = null;
     if (h.loose || !p.alive) { startReload(h, h.loose ? 'loose' : 'struck', nowSec); return; }
     h.attach = anchorFor(hit);
-    p.leftUnspeared = { machineId: m.id, since: nowSec, entrenched: false, operatorId: m.operatorId, ally };
+    p.leftUnspearedSprint = 0;
+    p.leftUnspeared = { machineId: m.id, since: nowSec, entrenched: false, operatorId: m.operatorId, ally, tautness: 0 };
     h.windAt = blown ? nowSec + MEDESCISION.retrieve.galeSec : nowSec;
     h.nearest = Infinity; h.nearerAt = h.windAt; h.arrivedAt = null;
     h.jumpWas = Boolean(p.input?.jump); // (a Jump already held as it struck is not a decision)
@@ -836,6 +853,17 @@ function holdHarpoon(room, m, operator, dt, nowSec, world, deps) {
   if (!body) { releaseTether(room, m, nowSec, 'lost'); return; }
   h.position = body.point;
   const target = body.player ?? null;
+  if (target?.leftUnspeared && target.leftUnspeared.machineId === m.id) {
+    const rawTension = Math.max(h.rope.tension ?? 0, h.rope.peakTension ?? 0);
+    const prev = h.rope.exertTension ?? 0;
+    const next = rawTension >= prev
+      ? prev + (rawTension - prev) * Math.min(1, dt * 18)
+      : prev * Math.exp(-dt / LEFT_UNSPEARED_EXERTION.tensionDecaySec);
+    h.rope.exertTension = next < 0.25 && rawTension <= 0 ? 0 : next;
+    target.leftUnspeared.tautness = Math.round(leftUnspearedTautness(h.rope.exertTension) * 100) / 100;
+  } else {
+    h.rope.exertTension = 0;
+  }
   // the rope round what is in its way: bends over the edges it meets; one it cannot clear snags and parts it
   const route = routeRope(h.rope, medescisionMuzzle(m), body.point, world);
   if (route === 'snagged') { severTether(room, m, nowSec, 'snagged'); return; }
@@ -925,7 +953,51 @@ function slam(room, m, target, nowSec, deps, speed) {
 function clearUnspeared(room, h) {
   if (h.attach?.kind !== 'player') return;
   const p = room.players.get(h.attach.id);
-  if (p) { p.leftUnspeared = null; p.medescisionDrag = 0; }
+  if (p) { p.leftUnspeared = null; p.medescisionDrag = 0; p.leftUnspearedSprint = 0; }
+}
+
+/**
+ * Aggravate a Left Unspeared harpoon wound from voluntary exertion (swing, technique, or active sprinting).
+ * Damage scales smoothly with physical rope tautness; allies are capped at 1 HP so exertion never kills/griefs.
+ */
+export function applyLeftUnspearedExertion(room, player, kind, amountOrDt, nowSec, applyDamage) {
+  const hooked = player?.leftUnspeared;
+  if (!hooked || !player?.alive || player.medescisionPatientOf || !applyDamage) return false;
+  const carriage = medescisionById(room, hooked.machineId);
+  const embedded = carriage && carriage.mode !== 'DESTROYED' && carriage.harpoon?.state === 'embedded'
+    && carriage.harpoon.attach?.kind === 'player' && carriage.harpoon.attach.id === player.id;
+  if (!embedded) {
+    player.leftUnspeared = null;
+    player.leftUnspearedSprint = 0;
+    return false;
+  }
+  const tautness = clamp(hooked.tautness ?? leftUnspearedTautness(carriage.harpoon.rope?.exertTension ?? carriage.harpoon.rope?.tension ?? 0), 0, 1);
+  let rawDamage = 0;
+  if (kind === 'sprint') {
+    if (!player.sprinting) return false;
+    const rate = LEFT_UNSPEARED_EXERTION.sprint.slack
+      + (LEFT_UNSPEARED_EXERTION.sprint.taut - LEFT_UNSPEARED_EXERTION.sprint.slack) * tautness;
+    player.leftUnspearedSprint = (player.leftUnspearedSprint ?? 0) + rate * Math.max(0, amountOrDt);
+    if (player.leftUnspearedSprint < 1) return false;
+    const whole = Math.floor(player.leftUnspearedSprint);
+    player.leftUnspearedSprint -= whole;
+    rawDamage = whole;
+  } else if (kind === 'swing' || kind === 'technique') {
+    const spec = LEFT_UNSPEARED_EXERTION[kind];
+    rawDamage = spec.slack + (spec.taut - spec.slack) * tautness;
+  } else {
+    return false;
+  }
+  const ally = Boolean(hooked.ally);
+  const finalDamage = ally ? Math.min(rawDamage, Math.max(0, (player.health ?? 0) - 1)) : rawDamage;
+  if (!(finalDamage > 0)) return false;
+  const operatorId = carriage.operatorId ?? hooked.operatorId ?? null;
+  return applyDamage(room, operatorId, player.id, finalDamage, 'medescision-exertion', nowSec, null, {
+    allyHarm: ally,
+    internalHazard: ally,
+    skipSteel: true,
+    ongoing: kind === 'sprint',
+  });
 }
 // The one on the line is let go, whoever's doing it was: how fast they were going (m/s; null when nobody was on it)
 function letGo(room, m, nowSec, reason, byId = null) {

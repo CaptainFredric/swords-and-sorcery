@@ -81,7 +81,7 @@ import { stepBiByeLlista, stepBiByeProjectiles, dismountBiByeLlista, damageBiBye
 import { WORLD_IDS, getWorld } from '../worlds/registry.mjs';
 import { bastionBreachForObjective } from '../worlds/bastionBreach.mjs';
 // Medescision (experimental, Practice lab only): its riders and its step; it exists only while room.medescision is set
-import { holdMedescisionRider, stepMedescision, medescisionShield, medescisionById, hasMedescision, damageMedescision } from './medescision.mjs';
+import { holdMedescisionRider, stepMedescision, medescisionShield, medescisionById, hasMedescision, damageMedescision, applyLeftUnspearedExertion } from './medescision.mjs';
 import { medescisionCredit, medescisionDeathFacts } from './medescisionDeath.mjs';
 import { stepMedescisionLab } from './medescisionLab.mjs';
 
@@ -221,6 +221,7 @@ function resetAtSpawn(player, spawn, nowSec, room) {
   player.operatingMedescisionId = null;
   player.medescisionPatientOf = null;
   player.leftUnspeared = null;
+  player.leftUnspearedSprint = 0;
   player.medescisionInfusion = null;
   player.dragOonTransition = null;
   player.health = player.maxHealth;
@@ -1043,6 +1044,9 @@ function openStrike(room, player, strike, nowSec) {
   const castable = spell.kind !== 'ward' && !player.pendingSpell && spellReady(player, spell, nowSec, practising(room, player));
   recordChallengeFact(room, { type: 'swordSwing', playerId: player.id, chainId: player.attackChainId, strikeIndex: strike,
     spellReady: castable, spellNominal: castable ? nominalSpellDamage(spell) : 0, at: nowSec });
+  if (player.leftUnspeared && !player.swordTechnique) {
+    applyLeftUnspearedExertion(room, player, 'swing', 1, nowSec, applyDamage);
+  }
 }
 
 /**
@@ -4100,6 +4104,13 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
       player.guardStamina = Math.max(0, player.guardStamina - SPRINT.staminaPerSec * dt *
         shakenSprintFactor(player.shaken,nowSec));
       player.lastGuardDrainAt = nowSec;
+      if (player.leftUnspeared) {
+        applyLeftUnspearedExertion(room, player, 'sprint', dt, nowSec, applyDamage);
+      }
+    }
+    if (player.swordTechnique && !player.swordTechnique.exertionApplied) {
+      player.swordTechnique.exertionApplied = true;
+      if (player.leftUnspeared) applyLeftUnspearedExertion(room, player, 'technique', 1, nowSec, applyDamage);
     }
     // Resolve sprint before healing, using the simulation's true sprint state (not world velocity).
     const hasReducedMaxHp = (player.dragOonMaxHealthLoss ?? 0) > 0;

@@ -16,10 +16,10 @@ export const AFFLICTIONS = Object.freeze({
     name: 'In Denial', icon: 'afflictionInDenial', steady: true,
     description: 'Death is disputed. Within friendly Valkyrie flames, your HP cannot fall below 1.',
   }),
-  // Medescision: a harpoon left in, tethering them to it; follows the harpoon, not a timer
+  // Medescision: a harpoon left in, aggravated by heavy exertion and tighter rope tension
   leftUnspeared: Object.freeze({
     name: 'Left Unspeared', icon: 'afflictionLeftUnspeared', steady: true,
-    description: 'A harpoon remains embedded within you, tethering you to Medescision.',
+    description: 'A harpoon remains embedded within you. Strenuous movements aggravate the wound, particularly while the tether is taut.',
   }),
   frozen: Object.freeze({
     name: 'Frozen', icon: 'afflictionFrozen', steady: true,

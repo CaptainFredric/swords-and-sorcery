@@ -7,7 +7,7 @@ import { GAME_MODES } from '../src/modes.mjs';
 
 // Shared by authoritative rooms and the local offline host. No separate player
 // health, terrain, combat, or network model is introduced here.
-export function requestSwordTechnique(room, playerId, down, nowSec) {
+export function requestSwordTechnique(room, playerId, down, nowSec, options = {}) {
   const player=room.players.get(playerId);
   if(!player)return false;
   if(!down){player.swordTechniqueHeld=false;return true;}
@@ -26,6 +26,7 @@ export function requestSwordTechnique(room, playerId, down, nowSec) {
   player.sprintBlend=0;
   player.spawnProtectionUntil=Math.min(player.spawnProtectionUntil,nowSec);
   room.events.push({type:'swordTechniqueStarted',playerId,id:contract.id,at:nowSec});
+  options.onActivated?.(player, action);
   return true;
 }
 
