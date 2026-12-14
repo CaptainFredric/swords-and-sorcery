@@ -16,7 +16,7 @@ const flatWorld = {
   ramps: [],
 };
 
-function setup({ victimTeam = TEAMS.DEFENDERS, victimX = 0, victimZ = -10, victimHealth = 100 } = {}) {
+function setup({ victimTeam = TEAMS.DEFENDERS, victimX = 0, victimZ = -16, victimHealth = 100 } = {}) {
   const room = new Room('LU-TEST', { mode: GAME_MODES.PRACTICE, worldId: 'high-grounds', isPrivate: true });
   room.world = flatWorld;
   room.state = 'PLAYING';
@@ -50,22 +50,25 @@ function setup({ victimTeam = TEAMS.DEFENDERS, victimX = 0, victimZ = -10, victi
   run(0.12); // aim launcher onto -0.05 pitch
   applyRoomCommand(room, op, { type: 'attack', down: true }, t);
   applyRoomCommand(room, op, { type: 'attack', down: false }, t);
-  run(0.35);
+  run(0.5);
   assert.equal(m.harpoon.state, 'embedded', 'harpoon embedded in victim');
   assert.ok(victim.leftUnspeared, 'victim has Left Unspeared');
   return { room, op, victim, m, run, now: () => t };
 }
 
 test('Left Unspeared: standing still, walking, guarding, parrying, and spellcasting deal zero extra damage', () => {
-  const { room, victim, run, now } = setup();
+  const { room, op, victim, run, now } = setup({ victimZ: -18 });
   const hp0 = victim.health;
 
-  // Standing still
-  run(1.0, () => { victim.input = { forward: 0, right: 0, yaw: 0, pitch: 0 }; });
+  // Standing still during automatic retrieval
+  run(0.45, () => { victim.input = { forward: 0, right: 0, yaw: 0, pitch: 0 }; });
   assert.equal(victim.health, hp0, 'standing still deals no exertion damage');
 
+  // Open prongs (Don't Take It Out!) so line holds cleanly through walk/guard/cast checks without bumper collision
+  applyRoomCommand(room, op, { type: 'siegeSkill' }, now());
+
   // Walking (sprint false)
-  run(1.0, () => { victim.input = { forward: -1, right: 0, yaw: 0, pitch: 0, sprint: false }; });
+  run(0.8, () => { victim.input = { forward: -1, right: 0, yaw: 0, pitch: 0, sprint: false }; });
   assert.equal(victim.health, hp0, 'walking deals no exertion damage');
 
   // Guarding
@@ -82,9 +85,10 @@ test('Left Unspeared: standing still, walking, guarding, parrying, and spellcast
 });
 
 test('Left Unspeared: ordinary committed sword swings cost 1 when slack, 2 when taut, and uninterrupted only', () => {
-  const { room, op, victim, m, run, now } = setup();
-  // Walk slightly closer so rope stays completely slack
-  run(0.4, () => { victim.input = { forward: -1, right: 0, yaw: 0, pitch: 0 }; });
+  const { room, op, victim, m, run, now } = setup({ victimZ: -16 });
+  // Engaging Don't Take It Out! adds slack so idle line settles cleanly to completely slack (tautness = 0)
+  applyRoomCommand(room, op, { type: 'siegeSkill' }, now());
+  run(1.2, () => { victim.input = { forward: 0, right: 0, yaw: 0, pitch: 0 }; });
   assert.equal(victim.leftUnspeared.tautness, 0, 'slack rope has tautness 0');
 
   // Interrupted before swing opens: press while staggered -> no exertion damage
@@ -100,20 +104,16 @@ test('Left Unspeared: ordinary committed sword swings cost 1 when slack, 2 when 
   endAttack(room, victim.id, now() + 0.02);
   run(0.38, () => { victim.input = { forward: 0, right: 0, yaw: 0, pitch: 0 }; });
   assert.equal(hpSlack - victim.health, 1, 'slack committed swing deals 1 damage');
-  run(0.5);
+  run(0.4);
 
   // Pull victim against taut rope (stretch line cleanly)
   run(0.9, () => {
-    victim.input = { forward: 1, right: 0, yaw: 0, pitch: 0 };
-    op.input.attack = false;
-  });
-  run(0.3, () => {
     op.input = { forward: -1, right: 0, yaw: 0, pitch: -0.05, attack: false };
     victim.input = { forward: 1, right: 0, yaw: 0, pitch: 0 };
   });
   assert.ok((victim.leftUnspeared.tautness ?? 0) > 0.7, `rope is taut (${victim.leftUnspeared.tautness})`);
 
-  const hpTaut = victim.health;
+  const evIdx = room.events.length;
   const expected = 1 + victim.leftUnspeared.tautness;
   assert.equal(beginAttack(room, victim.id, now()), true);
   endAttack(room, victim.id, now() + 0.02);
@@ -121,7 +121,9 @@ test('Left Unspeared: ordinary committed sword swings cost 1 when slack, 2 when 
     op.input = { forward: -1, right: 0, yaw: 0, pitch: -0.05, attack: false };
     victim.input = { forward: 1, right: 0, yaw: 0, pitch: 0 };
   });
-  const dealt = hpTaut - victim.health;
+  const dealt = room.events.slice(evIdx)
+    .filter((e) => e.type === 'damage' && e.source === 'medescision-exertion')
+    .reduce((sum, e) => sum + e.amount, 0);
   assert.ok(dealt > 1.7 && dealt <= 2.01, `taut committed swing deals ~2 damage (got ${dealt}, expected ~${expected.toFixed(2)})`);
 
   // Verify release immediately clears Left Unspeared and stops further exertion damage
@@ -135,9 +137,9 @@ test('Left Unspeared: ordinary committed sword swings cost 1 when slack, 2 when 
 });
 
 test('Left Unspeared: Sword Technique charges 2 (slack) to 4 (taut) once per activation without double swing damage', () => {
-  const { room, op, victim, run, now } = setup();
-  // Ensure slack rope first
-  run(0.35, () => { victim.input = { forward: -1, right: 0, yaw: 0, pitch: 0 }; });
+  const { room, op, victim, run, now } = setup({ victimZ: -16 });
+  applyRoomCommand(room, op, { type: 'siegeSkill' }, now());
+  run(1.2, () => { victim.input = { forward: 0, right: 0, yaw: 0, pitch: 0 }; });
   assert.equal(victim.leftUnspeared.tautness, 0);
 
   room.events.length = 0;
@@ -167,47 +169,51 @@ test('Left Unspeared: Sword Technique charges 2 (slack) to 4 (taut) once per act
 });
 
 test('Left Unspeared: active sprinting drains 1 DPS slack and ~2 DPS taut without spam; zero when passive/no stamina', () => {
-  const { room, op, victim, m, run, now } = setup();
-  // Slack forward sprint inside generous slack (turn sideways slightly toward +X so yaw = -PI/2 sprints without hitting carriage or tightening line)
+  const { room, op, victim, m, run, now } = setup({ victimZ: -16 });
+  applyRoomCommand(room, op, { type: 'siegeSkill' }, now());
+  run(1.2, () => { victim.input = { forward: 0, right: 0, yaw: 0, pitch: 0 }; });
+  // Slack sideways sprint inside generous slack (from z=-16 sideways -PI/2 stays 16..19.5m away: < 22m rope, never touches carriage)
   room.events.length = 0;
   const hp0 = victim.health;
-  victim.position = { x: 0, y: 0, z: -8 };
-  m.harpoon.rope.length = 20;
-  run(2.1, () => {
+  m.harpoon.rope.length = 22;
+  run(1.5, () => {
     victim.input = { forward: 1, right: 0, yaw: -Math.PI / 2, pitch: 0, sprint: true };
   });
   const slackLoss = hp0 - victim.health;
   const pulses = room.events.filter((e) => e.type === 'damage' && e.source === 'medescision-exertion');
-  assert.ok(slackLoss >= 1 && slackLoss <= 3, `2s slack sprint deals ~2 damage (got ${slackLoss})`);
+  assert.ok(slackLoss >= 1 && slackLoss <= 2, `1.5s slack sprint deals ~1-2 damage (got ${slackLoss})`);
   assert.ok(pulses.every((e) => e.ongoing === true && e.amount >= 1), 'sprint exertion pulses are ongoing whole HP events (no micro-spam)');
 
-  // Holding sprint when out of stamina -> 0 additional sprint damage
+  // Holding sprint when out of stamina -> 0 additional sprint damage (stay inside generous slack, walking +Z back toward z=-16)
+  m.harpoon.rope.length = 28;
   victim.guardStamina = 0;
   victim.input = { forward: 0, right: 0, yaw: 0, pitch: 0 };
   run(0.1);
   const hpNoStam = victim.health;
-  run(1.2, () => {
+  run(1.0, () => {
     victim.guardStamina = 0;
-    victim.input = { forward: 1, right: 0, yaw: 0, pitch: 0, sprint: true };
+    victim.input = { forward: 1, right: 0, yaw: Math.PI / 2, pitch: 0, sprint: true };
   });
   assert.equal(victim.health, hpNoStam, 'holding sprint without stamina does not trigger sprint exertion damage');
 
   // Holding sprint standing still -> 0 additional sprint damage
   victim.guardStamina = 100;
-  run(1.0, () => {
+  run(0.8, () => {
     victim.input = { forward: 0, right: 0, yaw: 0, pitch: 0, sprint: true };
   });
   assert.equal(victim.health, hpNoStam, 'holding sprint while stationary does not trigger sprint exertion damage');
 
   // Re-engage taut rope while sprinting -> faster ~2 DPS
   m.harpoon.rope.length = Math.hypot(victim.position.x - m.x, victim.position.z - m.z) - 0.1;
-  const hpTautSprint = victim.health;
+  const evTaut = room.events.length;
   run(1.6, () => {
     const yawAway = Math.atan2(-(victim.position.x - m.x), -(victim.position.z - m.z));
     op.input = { forward: -1, right: 0, yaw: 0, pitch: -0.05, attack: false };
     victim.input = { forward: 1, right: 0, yaw: yawAway, pitch: 0, sprint: true };
   });
-  const tautLoss = hpTautSprint - victim.health;
+  const tautLoss = room.events.slice(evTaut)
+    .filter((e) => e.type === 'damage' && e.source === 'medescision-exertion')
+    .reduce((sum, e) => sum + e.amount, 0);
   assert.ok(tautLoss >= 2 && tautLoss <= 4, `taut sprinting escalates toward 2 DPS (got ${tautLoss})`);
   severTether(room, m, now(), 'cut');
   assert.equal(victim.leftUnspeared, null);
@@ -222,7 +228,7 @@ test('Left Unspeared: applies safely to allies (never kills below 1 HP), keeps D
   const ally = room.addPlayer({ id: 'ally', token: 't-al', name: 'Rowan', team: TEAMS.ATTACKERS, technique: 'whirl_wind' }, 1);
   ally.medescisionLab = { affiliation: 'ally' };
   op.spawnProtectionUntil = -Infinity; ally.spawnProtectionUntil = -Infinity;
-  op.position = { x: 0, y: 0, z: 0 }; ally.position = { x: 0, y: 0, z: -10 }; ally.health = 20;
+  op.position = { x: 0, y: 0, z: 0 }; ally.position = { x: 0, y: 0, z: -18 }; ally.health = 20;
   const m = room.medescision = createMedescision({ id: 'med-ally', team: TEAMS.ATTACKERS, x: 0, y: 0, z: 0, heading: 0 });
   mountMedescision(room, m, op, 0);
   let t = 4;
@@ -230,14 +236,15 @@ test('Left Unspeared: applies safely to allies (never kills below 1 HP), keeps D
   run(0.12);
   applyRoomCommand(room, op, { type: 'attack', down: true }, t);
   applyRoomCommand(room, op, { type: 'attack', down: false }, t);
-  run(0.35);
+  run(0.5);
   assert.equal(ally.leftUnspeared?.ally, true, 'ally tagged in Left Unspeared');
+  applyRoomCommand(room, op, { type: 'siegeSkill' }, t); // keep ally outside cradle while testing 1 HP floor
   ally.health = 2;
   applyRoomCommand(room, ally, { type: 'technique', down: true }, t);
   applyRoomCommand(room, ally, { type: 'technique', down: false }, t + 0.04);
   assert.equal(ally.health, 1, 'allied Left Unspeared exertion clamps cleanly at 1 HP');
   assert.equal(ally.alive, true, 'allies can never die from Left Unspeared exertion');
-  run(1.5);
+  run(1.2);
   assert.equal(beginAttack(room, ally.id, t), true);
   run(0.38);
   assert.equal(ally.health, 1, 'subsequent allied swings at 1 HP deal 0 and never kill');
