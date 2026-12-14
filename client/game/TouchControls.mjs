@@ -710,7 +710,7 @@ export class TouchControls {
     const mounted = Boolean(local.alive && (local.operatingBallistaId || local.operatingRamId || local.operatingFightFlightId || drag));
     this.buttons.technique.hidden=mounted;
     const label=this.buttons.technique.querySelector('span');
-    if(label)label.textContent=local.technique==='whirl_wind'?'WHIRL':'RIPOSTE';
+    if(label)label.textContent=local.technique==='whirl_wind'?'CUT':'RIPOSTE';
     const machine = drag ? db : flight ? fb : ram ? rb : bl;
     const machineAlive = Boolean(machine && (machine.health ?? 0) > 0 && machine.mode !== 'DESTROYED' && !machine.retired);
     const hasBaseSteel = local.spell === 'steel';
