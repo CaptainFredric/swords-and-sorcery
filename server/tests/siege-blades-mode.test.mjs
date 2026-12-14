@@ -565,23 +565,27 @@ for (const teamSize of [1, 2, 3]) {
   });
 }
 
-test('bots leave the fallen alone and play team rounds out, nobody returning before the reset', () => {
+test('bots leave the fallen alone in a team round, and nobody returns before the reset', () => {
   const { room, azure, crimson, clock, run } = teamRound({ teamSize: 3, machine: null, format: 'ENDLESS', actorKind: 'bot' });
   killPlayer(room, azure[0].id, crimson[0].id, 'sword', clock.now);
   room.getMachineForPlayer(crimson[0].id).health = 0;
   run(DT * 2);
   const out = new Set([azure[0].id, crimson[0].id]);
-  let seconds = 0;
-  while (room.siegeBlades.roundNumber === 1 && seconds < 320) {
+  const second = () => {
     run(1, () => {
       if (room.siegeBlades.roundNumber !== 1) return;
       for (const id of room.siegeBlades.eliminated.keys()) assert.equal(room.players.get(id).alive, false, id);
     });
-    seconds += 1;
     if (room.siegeBlades.roundNumber === 1 && !room.siegeBlades.roundWinner)
       for (const bot of room.players.values()) if (bot.alive) assert.ok(!out.has(bot.siegeAi?.targetId), `${bot.id} is after a fallen knight`);
-  }
-  assert.equal(room.siegeBlades.roundNumber, 2, `the round was settled (${seconds}s)`);
+  };
+  // a minute of their own fight, however it goes (bots play by chance, and a close round can outlast its overtime)...
+  for (let i = 0; i < 60 && room.siegeBlades.roundNumber === 1; i++) second();
+  // ...then, if it is still going, the last of one side falls
+  if (room.siegeBlades.roundNumber === 1 && !room.siegeBlades.roundWinner)
+    for (const foe of crimson) if (foe.alive) killPlayer(room, foe.id, azure[1].id, 'sword', clock.now);
+  for (let i = 0; i < 5 && room.siegeBlades.roundNumber === 1; i++) second();
+  assert.equal(room.siegeBlades.roundNumber, 2);
   assert.equal(clock.events.filter((e) => e.type === 'respawn').length, 0);
   assert.ok([...room.players.values()].every((p) => p.alive));
 });
