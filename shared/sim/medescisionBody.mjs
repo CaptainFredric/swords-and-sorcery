@@ -444,8 +444,8 @@ function footprint(m, geom) {
 
 /**
  * Spellblades the carriage meets this tick. Contact pushes them aside (they are a fifth of its mass) and pushes back on
- * it; damage and stagger come only from a fresh impact at real closing speed: entering contact, or meeting harder than
- * last time. Guard, a perfect parry, a Dash and Steel answer it as they answer a blow. Allies are only pushed.
+ * it; damage and stagger come only from a fresh carriage-driven impact: its velocity into the contact, capped by
+ * relative closing speed. Walking into a parked or retreating carriage is ordinary solid contact. Guard, a perfect parry, a Dash and Steel answer it as they answer a blow. Allies are only pushed.
  * deps: { applyDamage, staggerBy, breakGuard, allies(id) }
  */
 export function bodyContacts(room, m, nowSec, geom, deps) {
@@ -459,7 +459,7 @@ export function bodyContacts(room, m, nowSec, geom, deps) {
     const lf = dx * fp.f.x + dz * fp.f.z, lr = dx * fp.r.x + dz * fp.r.z, radius = 0.4;
     const qf = clamp(lf, -fp.hl, fp.hl), qr = clamp(lr, -fp.hw, fp.hw);
     let nx = dx - (fp.f.x * qf + fp.r.x * qr), nz = dz - (fp.f.z * qf + fp.r.z * qr), d = Math.hypot(nx, nz);
-    const inside = Math.abs(lf) < fp.hl && Math.abs(lr) < fp.hw;
+    const inside = Math.abs(lf) <= fp.hl && Math.abs(lr) <= fp.hw;
     if (!inside && d >= radius) continue;
     if (inside) { // out through the nearer long side or end
       const toSide = fp.hw - Math.abs(lr), toEnd = fp.hl - Math.abs(lf);
@@ -468,19 +468,25 @@ export function bodyContacts(room, m, nowSec, geom, deps) {
     } else { nx /= d; nz /= d; }
     seen.add(p.id);
     const depth = radius - d;
-    // push them out (they give way five times as much as it does)
-    p.position = { ...p.position, x: p.position.x + nx * depth * 5 / 6, z: p.position.z + nz * depth * 5 / 6 };
-    m.x -= nx * depth / 6; m.z -= nz * depth / 6;
-    // the closing speed at the point of contact: the carriage's point velocity against theirs, along the normal
-    const at = { x: p.position.x - nx * radius, z: p.position.z - nz * radius };
+    // Sample the actual hull surface before separating the bodies. A knight's own approach
+    // must not supply energy to the carriage's ram, including while sprinting into its side.
+    const at = { x: fp.cx + fp.f.x * qf + fp.r.x * qr, z: fp.cz + fp.f.z * qf + fp.r.z * qr };
+    if (inside) { at.x = p.position.x - nx * d; at.z = p.position.z - nz * d; }
     const vc = bodyPointVelocity(m, at), vp = { x: (p.velocity?.x ?? 0) + (p.impulse?.x ?? 0), z: (p.velocity?.z ?? 0) + (p.impulse?.z ?? 0) };
-    const closing = (vc.x - vp.x) * nx + (vc.z - vp.z) * nz;
+    const surfaceSpeed = vc.x * nx + vc.z * nz;
+    const relativeClosing = surfaceSpeed - (vp.x * nx + vp.z * nz);
+    const closing = Math.max(0, Math.min(surfaceSpeed, relativeClosing));
+    // A stationary, receding or tangential hull is a solid obstacle, not a spring:
+    // resolve penetration on the knight alone, without moving or accelerating the carriage.
+    const share = closing > 0 ? 5 / 6 : 1;
+    p.position = { ...p.position, x: p.position.x + nx * depth * share, z: p.position.z + nz * depth * share };
+    m.x -= nx * depth * (1 - share); m.z -= nz * depth * (1 - share);
     const last = m.contacts[p.id];
     m.contacts[p.id] = { at: nowSec, closing: Math.max(closing, last && nowSec - last.at < 0.2 ? last.closing : 0) };
     if (closing <= 0) continue;
     // momentum exchange: a Spellblade is 1, the carriage 5
     const j = (1 + R.restitution) * closing / (1 + 1 / BODY.mass);
-    const fresh = (!last || nowSec - last.at > 0.2 || closing > last.closing + R.fresh) && closing >= R.minSpeed;
+    const fresh = (!last || nowSec - last.at > 0.2 || closing > last.closing + R.fresh) && closing > R.minSpeed;
     let kick = j, resist = j, amount = fresh ? Math.min(R.damageCap, Math.round((closing - R.minSpeed) * R.damagePerMs)) : 0;
     let outcome = fresh ? 'hit' : 'push';
     const ally = deps.allies?.(p.id);

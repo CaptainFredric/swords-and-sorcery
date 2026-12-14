@@ -1,12 +1,12 @@
 // Medescision in play: draws every carriage the room sends (the Practice lab's own, `medescision`, and
 // a match's, `medescisions`), seats each one's operator and lays its patient in the cradle, gives the local operator a
 // chase camera, the harpoon's landing mark and a small readout, and puts one line of plain text over the crosshair for
-// whoever is involved: the speared, the patient, the operator, or an ally beside a bed. Loaded on demand the first
+// whoever is involved: the speared, the patient, or the operator. Loaded on demand the first
 // time a snapshot carries a carriage. The lab (?medescision) adds its panel on top of this.
 import * as THREE from 'three';
 import { MedescisionRenderer } from './MedescisionRenderer.mjs';
 import { PATIENT_RECLINE } from '../DragOonOccupantPose.mjs';
-import { MEDESCISION, medescisionPredictShot } from '../../../shared/sim/medescision.mjs';
+import { medescisionPredictShot } from '../../../shared/sim/medescision.mjs';
 import { segmentAabbHit } from '../../../shared/src/collision.mjs';
 
 const PELVIS = 1.0568; // the Spellblade's bind pelvis height (its root is at the boots)
@@ -324,22 +324,6 @@ export class MedescisionView {
       if (s.overturned) text = 'Overturned\nJump to right it';
       else if (s.launcher.downFor) text = 'Launcher out of action';
       else if (s.spearer.starved) text = 'Not enough Charge to stop that shot';
-    } else if (me?.position && !s) {
-      // beside a bed with someone at the controls, or beside an unoccupied carriage
-      for (const c of this.states) {
-        if (c.patient || !c.operatorId || c.mode === 'DESTROYED') continue;
-        const allied = Boolean((c.team && me.team && c.team === me.team) || (!c.team && !me.team));
-        if (!allied) continue;
-        const bed = this.rendererFor(c.id)?.locator('seat_patient_cradle');
-        if (bed && Math.hypot(me.position.x - bed.x, me.position.z - bed.z) < MEDESCISION.boardReach) { text = 'T to board the bed'; break; }
-      }
-      if (!text) {
-        for (const c of this.states) {
-          if (c.operatorId || c.mode === 'DESTROYED' || !(c.health > 0)) continue;
-          if (c.team && me.team && c.team !== me.team) continue;
-          if (Math.hypot(me.position.x - c.x, me.position.z - c.z) <= MEDESCISION.mountReach) { text = 'T to mount Medescision'; break; }
-        }
-      }
     }
     this.alerts = this.alerts.filter((a) => now - a.at < 1800);
     if (!text && this.alerts.length) text = this.alerts.at(-1).text;
