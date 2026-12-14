@@ -167,6 +167,11 @@ test('rare personal remarks appear without flooding the combat-specific variatio
    death('sword',null,i/30),'Rowan','Perry',{mode:'EDGE_OF_VICTORY'}).text));
  assert.ok(noRespawn.has('Perry will NOT be bouncing back'));
  assert.ok(!noRespawn.has('Perry will take this personally'));
+ // Siege Blades: nobody is back before the next round, so it is true there too; elsewhere it never is
+ const siege=new Set(Array.from({length:4000},(_,i)=>killFeedDeath(
+   death('sword',null,i/30),'Rowan','Perry',{mode:'SIEGE_BLADES'}).text));
+ assert.ok(siege.has('Perry will NOT be bouncing back'));
+ assert.ok(!sword.has('Perry will NOT be bouncing back'));
 });
 test('shared grave only contains real named companions and preserves original wording',()=>{
  assert.equal(graveTimeFeed('Perry',[]),null);

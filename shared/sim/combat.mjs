@@ -272,6 +272,7 @@ function resetAtSpawn(player, spawn, nowSec, room) {
   player.spawnProtectionUntil = nowSec + SPAWN_PROTECTION_SEC;
   player.alive = true;
   player.respawnAt = 0;
+  player.deathAt = undefined;
   player.defeatedBy = null;
   player.lastDamageAt = -Infinity;
   player.coreRegenPausedUntil = -Infinity;
@@ -1778,6 +1779,25 @@ export function applyDamage(room, attackerId, victimId, amount, source, nowSec, 
   return true;
 }
 
+/** Whatever a knight was doing stops as he goes down (his alive already false): blade, guard, spell and ultimate. */
+export function ceaseActions(room, victim, nowSec) {
+  victim.guarding = false;
+  victim.steel = null;
+  stopSustainedGale(room,victim,nowSec);
+  victim.gust = null;
+  victim.pendingSpell = null;
+  victim.castEndsAt = 0;
+  victim.gauntlet = null;
+  victim.guardHeld = false;
+  releaseButtons(victim);
+  victim.dashUntil = Math.min(victim.dashUntil ?? nowSec, nowSec);
+  victim.dashRam = null;
+  victim.chivalryProjectileReadyAt = 0;
+  stopSwordChain(victim, {}, room, nowSec);
+  // an ultimate still bracing is interrupted (its charge kept); one active is over
+  stepUltimate(room, victim, nowSec);
+}
+
 export function killPlayer(room, victimId, attackerId, source, nowSec, killVariant = null, killFacts = {}) {
   const victim = room.players.get(victimId);
   if (!victim || !victim.alive) return false;
@@ -1820,26 +1840,13 @@ export function killPlayer(room, victimId, attackerId, source, nowSec, killVaria
     victim.ultimateInterruptionSource = 'death';
   }
   victim.alive = false;
+  victim.deathAt = nowSec;
   interruptSwordTechnique(victim,nowSec);
   victim.health = 0;
   if (victim.operatingBallistaId || victim.operatingFightFlightId || victim.operatingRamId || victim.operatingDragOonId || victim.aboardDragOonId) {
     room.dismountPlayerFromMachines?.(victim, nowSec, false);
   }
-  victim.guarding = false;
-  victim.steel = null;
-  stopSustainedGale(room,victim,nowSec);
-  victim.gust = null;
-  victim.pendingSpell = null;
-  victim.castEndsAt = 0;
-  victim.gauntlet = null;
-  victim.guardHeld = false;
-  releaseButtons(victim);
-  victim.dashUntil = Math.min(victim.dashUntil ?? nowSec, nowSec);
-  victim.dashRam = null;
-  victim.chivalryProjectileReadyAt = 0;
-  stopSwordChain(victim, {}, room, nowSec);
-  // an ultimate still bracing is interrupted (its charge kept); one active is over
-  stepUltimate(room, victim, nowSec);
+  ceaseActions(room, victim, nowSec);
   // A Renown Trial has one life and finite wave enemies. Dead rivals cannot
   // respawn to make a cleared wave impossible; the player ends the run instead.
   victim.respawnAt = room.mode === GAME_MODES.RENOWN_TRIALS

@@ -109,7 +109,7 @@ import { FOOTSTEPS, footfallsCrossed, footstepPlacement, footstepRecipe, surface
 import { getWinStreak } from './sound/matchStreak.mjs';
 import { CombatHeat, matchClosing, nearestFoe } from './sound/combatHeat.mjs';
 import { FP_MOTION } from './firstPersonMotion.mjs';
-import { DEATH_CAM, deathCamera, deathCardText, killerCamPolicy, clip } from './deathCam.mjs';
+import { ALLY_CAM, allyCamera, allyToWatch, blendViews, deathCamera, deathCardText, glimpseOver, killerCamPolicy, clip } from './deathCam.mjs';
 import { createWorldRenderer, rendererKeyForWorld } from '../worlds/WorldRendererFactory.mjs';
 import { CastlewardRenderer } from '../worlds/CastlewardRenderer.mjs';
 import { ShatteredKeepRenderer } from '../worlds/ShatteredKeepRenderer.mjs';
@@ -2421,6 +2421,10 @@ export class GameRuntime {
         const feed=terminalAscensionFeed(operator?.name??'The pilot',names);
         this.hud.addFeed(feed.text,'ascension');
       }
+      // (put out of the round by the loss of my machine: no death of mine was told, but I am down all the same)
+      if (event.type === 'siegeBladesElimination' && event.playerId === me && event.reason === 'machine_destroyed') {
+        this.#dying({ ...event, source: 'siege-machine-lost' }, null);
+      }
       if (event.type === 'death') {
         this.flightVoState?.delete(event.victimId);
         this.pendingSentenceComplaints?.delete(event.victimId);
@@ -3328,7 +3332,7 @@ export class GameRuntime {
   #appeal(event) {
     const length = this.voice?.takes?.get('notFall')?.[0]?.duration;
     const respawnIn = (event.respawnAt ?? event.at) - this.socket.serverNow();
-    if (!length || !(respawnIn > 1)) return;
+    if (!length || !(respawnIn > 1) || !Number.isFinite(respawnIn)) return; // (no return due: nothing to cut it short)
     const delay = Math.max(APPEAL.leadSec, respawnIn - (length - APPEAL.interruptBeforeEnd));
     for (const say of linesFor(this.playerId, ['appeal'])) {
       const said = this.#say(say.line, say.speaker, { ...say, delay });
@@ -4041,6 +4045,7 @@ export class GameRuntime {
     const me = this.playerId;
     const felledBy = event.source === 'dragoon-rite-crew' ? null : (killer && killer.id !== me ? killer : null);
     this.hud.setDeath(deathCardText({ killerName: felledBy?.name ?? null, source: event.source, killerHealth: felledBy?.health }));
+    this.hud.setWatching?.(null);
     const body = this.localState?.position ?? this.localAuth?.position;
     if (!body) return;
     const from = felledBy ? this.#bodyPosition(felledBy.id) : null;
@@ -4076,14 +4081,33 @@ export class GameRuntime {
     const policy = killerCamPolicy(this.latestSnapshot?.mode);
     const body = dying.killerId ? this.#bodyPosition(dying.killerId) : null;
     const killer = body ? [body.x, body.y, body.z] : null;
-    const glimpsed = DEATH_CAM.react * 0.5 + DEATH_CAM.fall + DEATH_CAM.hold + DEATH_CAM.lift + (policy.seconds ?? 0.8);
+    const glimpsed = glimpseOver(policy);
     if (policy.look === 'glimpse' && killer && !dying.seen && age >= glimpsed) dying.seen = killer;
-    const view = deathCamera(age, dying.death, killer, { policy, motion: this.view.cameraMotion, seen: dying.seen, reach: this.#reach });
+    let view = deathCamera(age, dying.death, killer, { policy, motion: this.view.cameraMotion, seen: dying.seen, reach: this.#reach });
+    if (policy.then === 'ally' && age >= glimpsed) view = this.#allyView(dying, view, timeSec);
     this.camera.position.set(...view.position);
     this.camera.rotation.order = 'YXZ';
     this.camera.rotation.set(view.pitch, view.yaw, view.roll);
     this.weapon.group.visible = view.arms > 0.02;
     this.weapon.group.position.y = -0.35 * (1 - view.arms);
+  }
+
+  // out for the round: from the place I fell to a teammate still fighting, and on to the next if he falls too
+  #allyView(dying, view, timeSec) {
+    const ally = allyToWatch(this.latestSnapshot?.players, this.localAuth, dying.allyId);
+    this.hud.setWatching?.(ally?.name);
+    if ((ally?.id ?? null) !== (dying.allyId ?? null)) {
+      dying.allyId = ally?.id ?? null;
+      dying.allyAt = timeSec;
+      dying.allyFrom = dying.lastView ?? view;
+    }
+    const body = ally && this.#bodyPosition(ally.id);
+    const mounted = Boolean(ally && (ally.operatingRamId || ally.operatingBallistaId || ally.operatingFightFlightId ||
+      ally.operatingDragOonId || ally.aboardDragOonId || ally.operatingMedescisionId));
+    const next = body ? allyCamera([body.x, body.y, body.z], { yaw: this.input.yaw, pitch: this.input.pitch, mounted, reach: this.#reach }) : view;
+    const shown = dying.allyFrom ? blendViews(dying.allyFrom, next, (timeSec - dying.allyAt) / ALLY_CAM.turn) : next;
+    dying.lastView = { position: [...shown.position], yaw: shown.yaw, pitch: shown.pitch, roll: shown.roll };
+    return { ...shown, arms: 0 };
   }
 
   // the view is in the helm (fallen, or between matches): no chase, and my own body is not drawn

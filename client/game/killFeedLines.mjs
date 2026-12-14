@@ -32,7 +32,7 @@ export const CONDITIONS = Object.freeze({
   pelted: { test: (e) => Boolean(e.pelted), says: 'At least three bolts of one volley struck them.', facts: { pelted: true } },
   notASquire: { test: (e, c) => !/^squire\b/i.test(c.victim), says: 'Never said of an actual Squire.' },
   trials: { test: (e, c) => c.mode === 'RENOWN_TRIALS', says: 'Only in Renown Trials.', mode: 'RENOWN_TRIALS' },
-  edge: { test: (e, c) => c.mode === 'EDGE_OF_VICTORY', says: 'Only in Edge of Victory, where nobody respawns.', mode: 'EDGE_OF_VICTORY' },
+  noRespawn: { test: (e, c) => ['EDGE_OF_VICTORY', 'SIEGE_BLADES'].includes(c.mode), says: 'Only in Edge of Victory, where nobody respawns, and Siege Blades, where nobody does until the next round.', mode: 'EDGE_OF_VICTORY' },
   otherModes: { test: (e, c) => !['RENOWN_TRIALS', 'EDGE_OF_VICTORY'].includes(c.mode), says: 'Not in Renown Trials or Edge of Victory.' },
   circleLately: { test: (e, c) => Boolean(c.recentCircle), says: 'More likely shortly after the feed said they could not stand in a circle.' },
   // Medescision: proven by the simulation (shared/sim/medescisionDeath.mjs) and sent with the death
@@ -189,7 +189,7 @@ export const RULES = Object.freeze([
     ['wondering', '{v} is wondering why this message is being shown'],
     ['news', '{v} has just received news that {k} has bested him.'],
     ['remembered', '{v} confused being bad with being remembered', { if: 'trials' }],
-    ['bouncing', '{v} will NOT be bouncing back', { if: 'edge' }],
+    ['bouncing', '{v} will NOT be bouncing back', { if: 'noRespawn' }],
     ['personally', '{v} will take this personally', { if: 'otherModes' }],
   ]),
 
