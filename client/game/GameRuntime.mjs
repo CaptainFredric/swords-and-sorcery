@@ -102,6 +102,8 @@ import { lightningArrivalGag, whiteFlagDefeat } from './spellbladeAnimationPlan.
 import { MOMENTS, PROJECTILES, VoiceMoments, deathPose, lullAfterKills } from './sound/voiceMoments.mjs';
 import { VoiceScenes, eventDeterministicRoll } from './sound/voiceScenes.mjs';
 import { VoiceWatch } from './sound/voiceWatch.mjs';
+import { ENCOUNTERS, GROUNDED_FEED, VoiceEncounters } from './sound/voiceEncounters.mjs';
+import { VoiceLecture } from './sound/voiceLecture.mjs';
 import { VOICE_TAGS, linesFor, voiceLine } from './sound/voiceLines.mjs';
 import { TeamVoiceEvents } from './sound/teamVoiceEvents.mjs';
 import { captionPlan } from '../ui/voiceLibrary.mjs';
@@ -221,7 +223,7 @@ export class GameRuntime {
     // the player's view settings (see configure)
     this.view = { fov: FP_MOTION.baseFov, pixelRatioCap: 1.6, cameraMotion: 1, damageNumbers: true, damageNumberScale: 1, damageFlash: true, subtitles: true };
     // every line said is written out, if the player wants it (a grunt has no words to write)
-    this.subtitleHook = (said) => this.#subtitle(said);
+    this.subtitleHook = (said) => { this.#heard(said); this.#subtitle(said); };
     if (this.voice) this.voice.onSpoken = this.subtitleHook;
     // and a line cut off (by a line that matters more, or a fall) takes its caption with it
     this.speechInterrupted = new Map();
@@ -304,6 +306,7 @@ export class GameRuntime {
     this.remotePlayers.onVortexTurn = (id, rate) => this.#play(vortexWhooshRecipe(Math.random, { rate }), this.#bodyPosition(id), 0.6);
     this.remotePlayers.onWhirlTurn = (id, revolution) => {
       if (revolution === 0) return; // The technique-start event is the first turn's cue.
+      this.encounters?.whirlTurned(id, revolution);
       const gale = this.latestSnapshot?.players?.find(player => player.id === id)?.spell === 'gale';
       this.#play(whirlSpinRecipe(Math.random, { revolution, gale }), this.#bodyPosition(id), 0.65);
     };
@@ -314,6 +317,22 @@ export class GameRuntime {
     this.scenes = new VoiceScenes({
       say: (line, speaker, options) => this.#say(line, speaker, options),
       free: (speaker) => Boolean(this.voice?.director?.canBegin?.(speaker, this.voice.engine.now)),
+    });
+    // what has passed between one knight and another, or a machine, that a later line answers (voiceEncounters.mjs)
+    this.encounters = new VoiceEncounters({
+      say: (line, speaker, options) => this.#say(line, speaker, options),
+      raise: (speaker, tags, options) => this.#sayMoment(speaker, tags, options),
+      cut: (speaker) => this.voice?.cut?.(speaker, 0.09, { done: true }),
+      speaking: (speaker) => this.voice?.director?.saying?.(speaker, this.voice.engine.now) ?? null,
+    });
+    // and the one speech that nothing but its speaker's defeat interrupts (voiceLecture.mjs)
+    this.lecture = new VoiceLecture({
+      voice: this.voice,
+      place: (speaker) => this.#lecternPlace(speaker),
+      rate: (speaker) => (speaker === this.playerId ? 1 : voiceRate(speaker)),
+      caption: (said, speaker) => this.hud.speechCaption?.(said && this.view.subtitles
+        ? { text: said.text, speaker, name: speaker === this.playerId ? null : (this.latestSnapshot?.players.find((p) => p.id === speaker)?.name ?? 'A Spellblade') }
+        : null, speaker),
     });
     // and what he watches for over time: a charge, a chase, a lull, ground given and stood (voiceWatch.mjs)
     this.watch = new VoiceWatch();
@@ -629,6 +648,7 @@ export class GameRuntime {
         if (mounted || metadata.spellOnly || this.localAuth?.preparedSpellSelected || policy.concurrent || handsTaken(this.localAuth, now)) {
           this.hud.denied?.('spell');
           this.#play(deniedRecipe(), null, 0.6);
+          if (this.localAuth?.alive && !mounted) this.encounters.magicFailed(this.playerId, now);
           return;
         }
         // on its cooldown the spell's key throws the gauntlet, on command (the server's word follows whether it met
@@ -637,6 +657,7 @@ export class GameRuntime {
         if (this.localAuth?.alive && now < (this.localAuth.spellReadyAt ?? 0) && (practice || !this.#tryLocalJab(now))) {
           this.hud.denied?.('spell');
           this.#play(deniedRecipe(), null, 0.6);
+          if (this.localAuth?.alive && !mounted) this.encounters.magicFailed(this.playerId, now);
         }
         return;
       }
@@ -1451,6 +1472,8 @@ export class GameRuntime {
     // its full-screen preview and modal suppression over the next menu.
     if(wasPlaying&&!this.playing&&this.touchLayoutEditor?.active)
       this.touchLayoutEditor.close({resumeArena:false});
+    // (a match over, or left: the lecture with it)
+    if (!this.playing) this.lecture?.reset();
     if (!this.playing) {this.localGale=null;this.localGaleWind=null;this.chase=0;this.chaseOut=0;this.chaseAim=null;this.#applyWeaponRelease({ attack: true, guard: true });this.siegeSound.stop();this.ramSound.stop();this.flightSound.stop();this.dragOonSound.stop();this.medescisionSound.stop();this.flightDashPresentation.reset();}
     if (!this.playing && !preservePointerLock) this.input.releaseFocus();
     this.syncInspection();
@@ -1768,6 +1791,11 @@ export class GameRuntime {
         const who=event.patientId??event.targetId;
         if(this.latestSnapshot?.players.some(p=>p.id===who))this.#sayMoments(this.moments.unleashed(at?.operatorId,event.speed??0),event.at);
       }
+      if(event.type==='medescision')this.encounters.medescision(event,{
+        carriage:this.#medescisionStates().find(m=>m.id===event.machineId)??null,positionOf:id=>this.#bodyPosition(id)});
+      // a machine wrecked by the knight who had said what man has over it
+      const wrecked=['bibyeDestroyed','soFistDestroyed','fightFlightDestroyed','dragOonDestroyed'].includes(event.type)||(event.type==='medescision'&&event.kind==='wrecked');
+      if(wrecked)this.encounters.machineDestroyed(event.machineId??event.ballistaId,event.attackerId??event.killerId??null);
       // a siege machine's Skill swapped from the seat: said plainly, and kept as the loadout's choice
       if (event.type === 'siegeSkillChosen' && event.playerId === this.playerId) {
         this.hud.flashText(`SKILL · ${(SIEGE_SKILL_NAMES[event.skill] ?? event.skill).toUpperCase()}`, '', 900);
@@ -2137,6 +2165,8 @@ export class GameRuntime {
         }
         (this.healthAfterBlow ??= new Map()).set(event.victimId, event.health);
         this.scenes.damage(event);
+        this.encounters.damage(event);
+        this.lecture.struck(event, { practice: this.#inPractice() || Boolean(this.latestSnapshot?.tutorial), dummy: this.latestSnapshot?.players.find((p) => p.id === event.attackerId)?.actorKind === 'dummy' });
         if(this.pendingCloseMultikill&&!event.ongoing&&[event.attackerId,event.victimId].includes(this.pendingCloseMultikill.killerId))this.pendingCloseMultikill.busyAt=event.at;
         this.watch.damage(event);
         if (!event.ongoing) this.#sayMoments(this.moments.damage(event, this.#voiceWorld()), event.at);
@@ -2195,7 +2225,12 @@ export class GameRuntime {
       if (event.type === 'steelTurn' && event.turned >= 0.25) this.#sayMoment(event.playerId, ['steelTurn']);
 
       // Sunder All That Rusts: the brace (and the cry), the brace broken before it took hold, the ground split
-      if (event.type === 'ultimateStart') this.#ultimateStart(event);
+      if (event.type === 'ultimateStart') {
+        this.encounters.ultimateBegan(event.playerId, event.ultimate, event.at, { position: this.#bodyPosition(event.playerId), foes: this.#foesAbout(event.playerId).map((foe) => foe.position) });
+        this.#ultimateStart(event);
+      }
+      if (event.type === 'ultimateEnded') this.encounters.ultimateOver(event.playerId, event.at);
+      if (event.type === 'ultimateInterrupted') this.encounters.ultimateBroken(event.playerId);
       // ...and as it takes hold, the bell
       if (event.type === 'ultimateActive' && event.ultimate === 'vortex') {
         // the fire catches as the spin takes hold; and, now and then, what he has to say at that speed (once)
@@ -2227,7 +2262,10 @@ export class GameRuntime {
       // what a Vortex's blade clips of the world: it rings and sparks, and the spin goes on
       if (event.type === 'vortexWorldContact') this.#vortexWorld(event);
       // a Sundering blow has ended what a knight was doing
-      if (event.type === 'actionInterrupted') this.#cutShort(event);
+      if (event.type === 'actionInterrupted') {
+        this.#cutShort(event);
+        if (event.what?.includes('spell')) this.encounters.magicFailed(event.playerId, event.at, { broken: true });
+      }
       if (event.type === 'ultimateInterrupted') {
         this.#play(ultimateFizzleRecipe(), event.playerId === me ? null : this.#bodyPosition(event.playerId), 0.8);
         if (event.playerId === me) {
@@ -2329,6 +2367,7 @@ export class GameRuntime {
         const mine = event.playerId === me;
         if (event.id === 'rigid_riposte') {
           this.#play(riposteTwinkleRecipe(), mine ? null : at, mine ? 1 : 0.85);
+          if (this.#committedAt(event.playerId)) this.#sayMoment(event.playerId, ['grandCommit']);
           setTimeout(() => {
             if (this.playing) this.#play(riposteThrustRecipe(), mine ? null : this.#bodyPosition(event.playerId), mine ? 0.9 : 0.75);
           }, 220);
@@ -2338,10 +2377,13 @@ export class GameRuntime {
           const lift = Boolean(player?.swordTechnique?.galeLift || (gale && player?.grounded === false));
           this.#play(whirlSpinRecipe(Math.random, { revolution: 0, gale }), mine ? null : at, mine ? 1 : 0.85);
           if (at && lift) this.effects.whirlGaleLift(at, player?.yaw ?? 0);
-          this.#sayMoments(this.moments.whirlStarted(event.playerId), event.at);
+          const about = this.encounters.whirlBegan(event.playerId, this.#foesAbout(event.playerId).map((foe) => foe.distance));
+          this.#sayMoments(this.moments.whirlStarted(event.playerId, about), event.at);
         }
       }
       if (event.type === 'swordHit') this.#swordHit(event);
+      if (event.type === 'swordTechniqueEnded') this.encounters.whirlOver(event.playerId);
+      if (event.type === 'swordTechniqueHit' && event.id === 'whirl_wind') this.encounters.whirlCaught(event.playerId);
       if (event.type === 'swordTechniqueHit') this.#techniqueHit(event);
       if (event.type === 'swordTechniqueWorld' && event.id === 'whirl_wind') this.#whirlWorld(event);
       if (event.type === 'parry' || event.type === 'block' || event.type === 'guardBreak') this.#guardContact(event);
@@ -2490,6 +2532,7 @@ export class GameRuntime {
       if (event.type === 'siegeBladesElimination' && event.playerId === me && event.reason === 'machine_destroyed') {
         this.#dying({ ...event, source: 'siege-machine-lost' }, null);
       }
+      if (event.type === 'siegeBladesElimination') this.lecture.end(event.playerId);
       if (event.type === 'death') {
         this.flightVoState?.delete(event.victimId);
         this.pendingSentenceComplaints?.delete(event.victimId);
@@ -2507,8 +2550,10 @@ export class GameRuntime {
         const saying = this.voice?.director?.saying?.(event.victimId, this.voice.engine.now) ?? null;
         const outlasts = saying && voiceLine(saying)?.outlasts === event.source;
         if (!outlasts) this.voice?.cut?.(event.victimId, 0.12);
+        // (his lecture, which nothing else could stop, stops here, and is not taken up again)
+        const lectureCut = this.lecture.end(event.victimId);
         const important = outlasts || saying === 'spellDoom';
-        (this.deathVoiceFacts??=new Map()).set(event.victimId,{at:event.at,doomCut:saying==='spellDoom',handled:important,victimWasSpeaking:Boolean(saying)});
+        (this.deathVoiceFacts??=new Map()).set(event.victimId,{at:event.at,doomCut:saying==='spellDoom',handled:important,victimWasSpeaking:Boolean(saying),lectureCut});
         if (!event.voicePending || important) this.#deathVoice(event, { doomCut: saying === 'spellDoom' });
       }
       if (event.type === 'defeatVoice') this.#readyDefeatVoice(event);
@@ -2621,6 +2666,9 @@ export class GameRuntime {
         }
         this.scenes.reset();
         this.watch.reset();
+        this.encounters.reset();
+        this.lecture.reset();
+        this.groundedFeed = null;
         this.chivalrous.clear();
         this.chivalryEndedAt.clear();
         this.flightVoState?.clear();
@@ -2769,6 +2817,49 @@ export class GameRuntime {
     const said = this.#speak(line, playerId, { chanceScale, delay, force, cry, earned, opening, part, rand, disruptedSpeaker, highPriority });
     if (said && ultimate) this.ultimateLines.said(playerId);
     return said;
+  }
+
+  // something was said: what it was, by whom and to whom, for whatever later answers it
+  #heard({ line, speaker }) {
+    if (VOICE_LINES[line]?.kind !== 'sentence') return;
+    this.encounters?.spoken(line, speaker, this.socket.serverNow(), {
+      foe: this.moments?.lastTarget(speaker) ?? this.#foesAbout(speaker)[0]?.id ?? null, position: this.#bodyPosition(speaker),
+    });
+  }
+
+  // a knight's foes still standing (the yard's dummies among them), the nearest first: [{ id, position, distance }]
+  #foesAbout(id) {
+    const here = this.#bodyPosition(id), players = this.latestSnapshot?.players ?? [], team = players.find((p) => p.id === id)?.team ?? null;
+    if (!here) return [];
+    return players.filter((p) => p.id !== id && p.alive !== false && !(team && p.team === team)).map((p) => ({ id: p.id, position: this.#bodyPosition(p.id) ?? p.position }))
+      .filter((p) => p.position).map((p) => ({ ...p, distance: Math.hypot(p.position.x - here.x, p.position.z - here.z) })).sort((a, b) => a.distance - b.distance);
+  }
+
+  // whether what a knight is committing to is aimed at somebody within its reach, and not at the air
+  #committedAt(id, reachScale = 1) {
+    const here = this.#bodyPosition(id);
+    const yaw = id === this.playerId ? this.input.yaw : this.latestSnapshot?.players.find((p) => p.id === id)?.yaw ?? here?.yaw ?? 0;
+    const cone = Math.cos((ENCOUNTERS.commit.coneDeg * Math.PI) / 180);
+    return this.#foesAbout(id).some(({ position, distance }) => distance <= ENCOUNTERS.commit.near * reachScale
+      && (distance < 1 || ((position.x - here.x) * -Math.sin(yaw) + (position.z - here.z) * -Math.cos(yaw)) / distance >= cone));
+  }
+
+  // where the listener's ears are: my own knight's, or the view's once I am down
+  #listening() {
+    const deathCam = Boolean(this.deathCam && this.localAuth?.alive === false);
+    return {
+      at: deathCam ? { x: this.camera.position.x, z: this.camera.position.z } : (this.localState?.position ?? this.localAuth?.position),
+      yaw: deathCam ? this.camera.rotation.y : this.input.yaw,
+    };
+  }
+
+  // where a knight giving his lecture is heard from now (a gain of 0 beyond earshot: he goes on regardless)
+  #lecternPlace(speaker) {
+    if (speaker === this.playerId) return { pan: 0, gain: 0.8, close: true };
+    const body = this.#bodyPosition(speaker), ears = this.#listening();
+    if (!body || !ears.at) return null;
+    const place = voicePlacement(ears.at, ears.yaw, body, hearingFor(this.lecture.line));
+    return place ? { ...place, gain: place.gain * 0.9 } : { pan: 0, gain: 0 };
   }
 
   #speak(line, playerId, { chanceScale, delay, force, cry, earned, opening, part, rand, disruptedSpeaker, highPriority }) {
@@ -3296,9 +3387,11 @@ export class GameRuntime {
   #deathVoice(event, { doomCut = false } = {}) {
     const blow = this.killingBlow?.get(event.victimId) ?? null;
     this.killingBlow?.delete(event.victimId);
-    const victimWasSpeaking = Boolean(this.deathVoiceFacts?.get(event.victimId)?.victimWasSpeaking);
+    const { victimWasSpeaking = false, lectureCut = false } = this.deathVoiceFacts?.get(event.victimId) ?? {};
     // (his longer scenes first: a plan the fallen had announced, a verdict or a sentence the victor has words for)
     const scene = this.scenes.death(event);
+    // and what had passed between the two of them, or between the fallen and a machine
+    const between = this.encounters.death(event, { positionOf: (id) => this.#bodyPosition(id), knight: (id) => this.latestSnapshot?.players.find((p) => p.id === id) ?? null });
     // what was watched of it: the fallen had rushed the victor, led the match, fought them fairly, fell in Chivalry
     const { victimId, at } = event;
     if (this.pendingCloseMultikill?.killerId === victimId) this.pendingCloseMultikill = null;
@@ -3361,6 +3454,10 @@ export class GameRuntime {
       quickMultikill,
       quickCloseMultikill,
       victimWasSpeaking,
+      lectureCut,
+      fallenTags: between.fallen,
+      killTags: between.kill,
+      fallenFacts: between.facts,
     };
     this.chivalrous.delete(victimId);
     this.watch.death(victimId, at, this.#bodyPosition(victimId));
@@ -3368,16 +3465,24 @@ export class GameRuntime {
       let s = 0;
       return () => eventDeterministicRoll(event, 'death:' + (++s));
     })() : null;
-    const { fallen, victor, rescued } = this.moments.death(event, { ...this.#voiceWorld(), world: this.activeWorld, blow, practice: this.#inPractice(), planFailed: scene.planFailed, extra, rand: eventRng });
+    const { fallen, victor, rescued } = this.moments.death(event, { ...this.#voiceWorld(), world: this.activeWorld, blow, practice: this.#inPractice(), planFailed: scene.planFailed || lectureCut, extra, rand: eventRng });
     const wasMarked = this.teamVoiceEvents.consumeMarkedPayoff(victimId, at);
     const candidateFallen = wasMarked
       ? this.teamVoiceEvents.biasDefeatCandidates(fallen)
       : fallen;
-    const spoken = (this.voice?.varied?.(candidateFallen,id=>this.#bodyPosition(id))??candidateFallen).find((say) => this.#say(say.line, say.speaker, say));
-    const spoke = Boolean(spoken);
+    // (the feed has just put this fall down to a grounded perspective: whoever saw to it may pass sentence, and the
+    // fallen has nothing to add)
+    const grounded = this.groundedFeed?.victimId === victimId && this.groundedFeed.at === at ? this.groundedFeed.speaker : null;
+    this.groundedFeed = null;
+    const sentenced = Boolean(grounded) && this.#sayMoment(grounded, ['groundedPerspective']);
+    const spoken = sentenced ? null : (this.voice?.varied?.(candidateFallen,id=>this.#bodyPosition(id))??candidateFallen).find((say) => this.#say(say.line, say.speaker, say));
+    const spoke = sentenced || Boolean(spoken);
     // (a nap announced: "It was brief." waits for his return from this fall)
     if (spoken?.opens === 'nap') this.scenes.napTaken(victimId, at, event.respawnAt);
-    if (!spoke && !scene.victor) this.#sayMoments([victor], event.at);
+    if (!spoke && !scene.victor && !between.victor) this.#sayMoments([victor], event.at);
+    // (nobody's doing but their own: whoever was standing by may have something to say about the spot they chose)
+    const onlooker = !spoke && between.witness ? this.encounters.witness(victimId, players, (id) => this.#bodyPosition(id)) : null;
+    if (onlooker) this.#sayMoment(onlooker, ['mishapWitnessed']);
     this.#sayMoments(rescued, event.at);
 
     // team battle reactions: ally blunder
@@ -3575,6 +3680,8 @@ export class GameRuntime {
         // (three strikes declared: his sword's blows on that foe are counted from here)
         if (say.opens === 'threeStrikes') this.scenes.strikesDeclared(say.speaker, this.moments.duelFoe(say.speaker), at, (said.delay ?? 0) + (said.seconds ?? 0));
         // (the comeback declared: his next falls without a kill are corrected, and a kill is what he always knew)
+        // (a machine called out: that one, for a while)
+        if (say.opens === 'manOverMachine') this.encounters.challenged(say.speaker, at);
         if (say.opens === 'comeback') this.scenes.comebackBegan(say.speaker, at);
         if (say.opens === 'shame') {
           const foe = this.moments.duelFoe(say.speaker) ?? this.moments.lastTarget(say.speaker);
@@ -3690,7 +3797,8 @@ export class GameRuntime {
       const tiers = event.preparedTiers ?? (me ? this.localAuth?.ultimateState?.preparedTiers : this.latestSnapshot?.players.find((p) => p.id === event.playerId)?.ultimateState?.preparedTiers) ?? {};
       const total = (tiers.fire ?? 0) + (tiers.frost ?? 0) + (tiers.gale ?? 0) + (tiers.lightning ?? 0);
       if (Math.random() < 0.35 && this.#sayMoment(event.playerId, ['disasterInvocation'])) return;
-      this.#sayMoment(event.playerId, [total > 0 ? 'allNaturalDisasterInfused' : 'allNaturalDisasterBase']);
+      const named = this.#sayMoment(event.playerId, [total > 0 ? 'allNaturalDisasterInfused' : 'allNaturalDisasterBase']);
+      if (!named && this.#committedAt(event.playerId, 2.5)) this.#sayMoment(event.playerId, ['grandCommit']);
       return;
     }
     // (a fresh use: its one line, whichever of his ultimate's lines has the turn)
@@ -4166,6 +4274,14 @@ export class GameRuntime {
       this.hud.addFeed(feed.text,appearance.tone,`vortex:${killer.id}:${streak.startedAt}`);
     }else if(copy){
       this.hud.addFeed(copy.text,appearance.tone,null,appearance.infusions);
+      // the feed has actually said it: the one it credits may say so too; credited to nobody, only a knight who had been
+      // at them a moment before
+      if(GROUNDED_FEED.includes(copy.id)){
+        const credited=event.killerId&&event.killerId!==event.victimId?event.killerId:null;
+        const speaker=credited??(this.moments.underPressure(event.victimId,event.at)?this.moments.threatTo(event.victimId):null);
+        const standing=speaker&&this.latestSnapshot?.players.find(p=>p.id===speaker)?.alive!==false;
+        this.groundedFeed=standing?{victimId:event.victimId,at:event.at,speaker}:null;
+      }
     }
   }
 
@@ -4945,6 +5061,7 @@ export class GameRuntime {
     const ownTurn = whirlRevolution(this.localAuth?.swordTechnique, this.socket.serverNow());
     if (ownTurn > 0 && ownTurn !== this.ownWhirlTurn) {
       this.#play(whirlSpinRecipe(Math.random, { revolution: ownTurn, gale: this.localAuth?.spell === 'gale' }), null, 0.8);
+      this.encounters.whirlTurned(this.playerId, ownTurn);
     }
     this.ownWhirlTurn = ownTurn;
     this.#showAfflictions(dt);
@@ -5346,6 +5463,7 @@ export class GameRuntime {
       this.scenes.step(this.socket.serverNow(), this.latestSnapshot.players, (id) => this.#bodyPosition(id));
       if (this.localAuth.alive) this.#checkThreatenedCircleApproach(timeSec);
       this.#checkPendingCloseMultikill(this.socket.serverNow());
+      if (this.playing && !this.latestSnapshot.tutorial) this.encounters.step(this.socket.serverNow(), this.latestSnapshot, (id) => this.#bodyPosition(id));
       const players = this.latestSnapshot.players.map((p) => (p.id === this.playerId && this.localState ? { ...p, crouched: Boolean(this.localState.crouched) } : p));
       this.#sayWatched(this.watch.step(this.socket.serverNow(), players, {
         self: this.playerId,
@@ -5368,6 +5486,7 @@ export class GameRuntime {
         this.#sayWatched(this.watch.clock(match.matchStartedAt + match.matchSeconds - this.socket.serverNow(), match.players, { total: match.matchSeconds }));
       }
       this.#placeVoices();
+      this.lecture.step((id) => { const p = this.latestSnapshot.players.find((each) => each.id === id); return Boolean(p) && p.alive !== false; });
       this.#showCondition(this.socket.serverNow());
       this.hud.ballistaControls = { bindings: this.input.bindings, touch: Boolean(this.touch), view: this.siegeView };
       this.hud.update(this.localAuth, this.latestSnapshot, this.socket.serverNow());
@@ -5562,6 +5681,7 @@ export class GameRuntime {
     this.socket.setInputSampler?.(null);
     this.siegeSound.dispose();this.ramSound.dispose();this.flightSound.dispose();this.dragOonSound.dispose();this.medescisionSound.dispose();this.ramRenderer.dispose();this.flightRenderer.dispose();this.valkyrieAuras.dispose();this.fleetRenderer?.dispose();this.dragOonEffects?.dispose();
     clearTimeout(this.appealCut);
+    this.lecture.reset();
     if (this.voice?.onSpoken === this.subtitleHook) this.voice.onSpoken = null;
     if (this.voice?.onCut === this.captionCut) this.voice.onCut = null;
     for (const off of this.unsubscribe) off();

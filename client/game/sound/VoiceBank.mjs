@@ -146,6 +146,35 @@ export class VoiceBank {
     return { seconds, delay, ...(parts ? { part: index } : {}), ...(beats ? { beats } : {}), ...(verdict.screamOnly ? { screamOnly: true } : {}) };
   }
 
+  /** How long one recording of a line in parts runs (seconds), or null while it is not loaded. */
+  partSeconds(line, part) { return this.takes.get(line)?.[part]?.duration ?? null; }
+
+  /** `speaker` begins a speech nothing interrupts (VoiceDirector.protect); release() as it ends. */
+  protect(speaker, line) { return this.director.protect(speaker, line, this.engine.now); }
+
+  release(speaker) { this.director.release(speaker); }
+
+  /**
+   * One recording of such a speech, from `offset` seconds into it, placed where its speaker stands (a gain of 0 for one
+   * out of earshot, who may yet come into it). It is kept apart from what the knights are `playing`: nothing here cuts
+   * it, and whoever asked for it moves it and stops it. Returns its handle, or null when nothing can be played now.
+   */
+  recite(line, speaker, { part = 0, offset = 0, pan = 0, gain = 1, rate = 1, reverb = VOICE_HEARING.own, close = false } = {}) {
+    const take = this.takes.get(line)?.[part];
+    if (!take || !this.engine.running) return null;
+    const level = VOICE_LINES[line]?.gain ?? 1;
+    const handle = this.engine.playBuffer(take, {
+      bus: 'voice', pan: close ? 0 : pan, gain: Math.max(0, gain) * level, offset, rate,
+      ...(offset > 0 ? { attack: 0.06 } : {}),
+      reverb: close ? VOICE_HEARING.own : reverb,
+      ...(close || !this.timbre ? {} : { shape: (ctx) => this.timbre.build(ctx, speaker) }),
+    });
+    if (!handle) return null;
+    // (the music gives way a little, and only as far as he is heard)
+    this.engine.duck?.(Math.max(0, take.duration - offset), { amount: Math.min(0.6, gain * 0.75) });
+    return { ...handle, place: ({ pan: side, gain: loud }) => handle.place?.({ pan: side, gain: loud * level }) };
+  }
+
   resetAudibleHistory() { this.audibleHistory = new AudibleHistory(); }
 
   varied(candidates, sourceFor) {
@@ -207,11 +236,14 @@ export class VoiceBank {
     handle.place?.({ pan, gain: gain * (handle.ruleGain ?? 1) });
   }
 
-  /** Cut short whatever `speaker` is saying (a short fade): his case for not falling, as he rises again. */
-  cut(speaker, fade = 0.06) {
+  /**
+   * Cut short whatever `speaker` is saying (a short fade): his case for not falling, as he rises again. done: he broke
+   * off of his own accord, what he was talking about being over (nobody interrupted him: he has no complaint to make).
+   */
+  cut(speaker, fade = 0.06, { done = false } = {}) {
     const handle = this.playing.get(speaker);
     const cutLine = handle?.line;
-    const wasSentence = Boolean(cutLine && VOICE_LINES[cutLine]?.kind === 'sentence');
+    const wasSentence = !done && Boolean(cutLine && VOICE_LINES[cutLine]?.kind === 'sentence');
     this.audibleHistory.cancel(handle?.audibleEntry,this.engine.now);
     handle?.stop?.(fade);
     this.playing.delete(speaker);

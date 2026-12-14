@@ -1029,7 +1029,9 @@ function soundTheEnd(snapshot) {
   // is a knight (unless he just said so as he fell). A win is the stinger's (MIGHT MAKES... KNIGHT! is for force)
   // Do not speak an ordinary defeat quip over the Renowner's solemn verdict.
   if (won || snapshot.mode === 'RENOWN_TRIALS') return;
-  for (const say of linesFor(socket.playerId, ['matchLost'])) {
+  // (the results he had promised were somebody else's: there must be some sort of error)
+  const promised = runtime?.encounters?.glory?.has(socket.playerId) ? ['gloryAnnounced'] : [];
+  for (const say of linesFor(socket.playerId, ['matchLost'], { facts: promised })) {
     const said = voice.say(say.line, { speaker: say.speaker, gain: 0.85, delay: say.delay, chanceScale: say.chanceScale, close: true });
     if (!said) continue;
     const plan = captionPlan(say.line, { beats: said.beats });
