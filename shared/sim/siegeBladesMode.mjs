@@ -953,9 +953,9 @@ function stepDonte(room, a, m, target, ai, tuning, now, decide, state) {
 
   // Explicit flight charge & landing reserve budget (never hover straight to empty stall)
   // Over a drop the reserve also has to carry the machine back to a deck, and up to it.
-  // A machine already standing on a lower floor has that floor for its deck until it takes off.
+  // A machine that has come down on a lower floor has that floor for its deck until it takes off.
   const spawnDeck = state?.spawnAssignments?.get(a.id)?.spawnPoint?.y ?? 0;
-  const home = m.grounded ? Math.min(spawnDeck, m.y) : spawnDeck;
+  const home = m.grounded && m.y < spawnDeck - LANDING_DROP ? m.y : spawnDeck;
   const overDrop = !m.grounded && landingBelow(room, m.x, m.z, m.y, home) == null;
   const landing = overDrop ? nearestLanding(room, at, home, otNeeded ? state.zone.center : null) : null;
   const safeHeight = landing ? landing.y + DECK_CLEARANCE : -Infinity;
