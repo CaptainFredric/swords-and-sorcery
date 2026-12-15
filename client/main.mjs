@@ -1,4 +1,5 @@
 import { stableLobbyMarkup, lobbyControls, arenaOptions, syncRuleForm, ruleFormSettings } from './menu/lobbyControls.mjs';
+import { isQuietRefusal } from './ui/quietRefusals.mjs';
 import { ONE_HIT_PRESETS } from '../shared/src/oneHitInfusions.mjs';
 import {SIEGE_SKILL_OPTIONS,SIEGE_SKILL_NAMES,SIEGE_SLOT_BY_MACHINE,canonicalSiegeSkillId} from '../shared/src/siegeLoadout.mjs';
 import {privateRoomPreview,PRIVATE_MODE_DEFAULTS,privateMode} from './menu/privateRoomRules.mjs';
@@ -4616,6 +4617,8 @@ socket.on('error', (message) => {
   const errorText = message.message || 'Could not enter that match.';
   if (router.current === SCREEN_IDS.LOBBY && socket.roomCode) { $('#lobby-error').textContent=errorText; return; }
   if (!shouldRouteSocketError(socket.roomCode, latestSnapshot)) {
+    // (a refusal a tile or the gauge already shows is not shouted again: quietRefusals.mjs)
+    if (isQuietRefusal(errorText)) return;
     hud.flashText(errorText.toUpperCase(), 'danger');
     return;
   }

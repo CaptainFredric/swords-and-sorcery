@@ -318,12 +318,10 @@ export class MedescisionView {
       text = `In the bed · +${s.patient.healed}${s.patient.paused ? ' · interrupted' : ''}${s.patient.dry ? ' · out of Supply' : ''}` + (since > 0.4 ? '\nJump to leave' : '');
     } else if (left) {
       text = left.ally ? "An ally's harpoon is in you\nJump to cut the line" : left.entrenched ? 'Harpooned · the prongs are set' : 'Harpooned\nDash away to tear it out';
-    } else if (snapMe?.medescisionDeclined) {
-      text = this.ownExit === 'selfDismissed' ? 'Left the bed' : 'Line declined';
-    } else if (s && this.operating) {
-      if (s.overturned) text = 'Overturned\nJump to right it';
-      else if (s.launcher.downFor) text = 'Launcher out of action';
-      else if (s.spearer.starved) text = 'Not enough Charge to stop that shot';
+    } else if (s && this.operating && s.spearer.starved) {
+      // (only what nothing else shows: leaving the bed, declining a line, an overturned carriage, a downed launcher and
+      // a wreck are seen, or read off the Leap tile and the gauge, so they are not repeated over the crosshair)
+      text = 'Not enough Charge to stop that shot';
     }
     this.alerts = this.alerts.filter((a) => now - a.at < 1800);
     if (!text && this.alerts.length) text = this.alerts.at(-1).text;
@@ -340,10 +338,6 @@ export class MedescisionView {
       const say = (text) => this.alerts.push({ text, at: performance.now() });
       if (e.kind === 'rescueDeclined' && mine) say(`${name(e.targetId)} cut the line`);
       if (e.kind === 'treatmentEnded') globalThis.__medescisionLastEnd = e.reason;
-      if (e.kind === 'treatmentEnded' && e.patientId === me) this.ownExit = e.reason;
-      if (e.kind === 'rescueDeclined' && e.targetId === me) this.ownExit = 'declined';
-      if (e.kind === 'treatmentEnded' && mine && e.reason === 'selfDismissed') say(`${name(e.patientId)} left the cradle early`);
-      if (e.kind === 'wrecked' && (mine || s?.patient?.id === me)) say('Medescision is wrecked');
       // the cradle's rails and straps: closing on a patient, opening to let one go; impacts flash the struck spot
       const r = this.rendererFor(e.machineId);
       if (['hullHit', 'launcherHit', 'harpoonHit'].includes(e.kind)) r?.hit?.(e);
