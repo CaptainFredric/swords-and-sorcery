@@ -1,3 +1,4 @@
+import { ladderReach, restlessWallForPlacement, RESTLESS_DAY_RULES } from '../../shared/sim/restlessDayMode.mjs';
 import { galeSwipeMode } from '../../shared/src/galeModes.mjs';
 import {soFistOperator,soFistEntry} from '../../shared/sim/soFistication.mjs';
 import {flightMountReach,ramMountReach,ballistaMountReach} from '../../shared/src/siegeMountReach.mjs';
@@ -858,6 +859,15 @@ export class TouchControls {
       }));
       const nearMed=nearMedSeat||nearMedBed;
       const mounted = Boolean(local.alive && (local.operatingBallistaId||local.operatingRamId||local.operatingFightFlightId||drag||med));
+      const carryingLadder = Boolean(local.alive && !mounted && local.restlessCarrying);
+      const nearRestlessLadder = !mounted && !carryingLadder && local.alive && snapshot?.mode === 'RESTLESS_DAY' && local.team === 'ATTACKERS'
+        ? (snapshot.modeState?.ladders ?? [])
+            .filter(l => l && (l.state === 'available' || l.state === 'deployed'))
+            .map(l => ({ ladder: l, d: ladderReach(l, local) }))
+            .filter(x => x.d <= RESTLESS_DAY_RULES.interactRange)
+            .sort((a, b) => a.d - b.d)[0]?.ladder ?? null
+        : null;
+      this.layer.classList.toggle('restless-carrying', carryingLadder);
       const layoutChanged=this.mounted!==mounted||this.flightMounted!==flight||this.medMounted!==med||
         this.ramMounted!==ram||this.ballistaMounted!==ballista||this.dragMounted!==drag||
         this.dragOpMounted!==dragOp||this.dragPaxMounted!==dragPax;
@@ -1190,6 +1200,21 @@ export class TouchControls {
               : nearRam ? 'so-fist-ication'
               : nearMed ? 'medescision' : 'bi-bye-llista';
             this.buttons.interact.setAttribute('aria-label',nearDragOon?'Board DRAG-OON':nearFlight?'Mount Fight-and-Flight':nearRam?'Operate ram':nearMedBed?'Board Medescision bed':nearMed?'Mount Medescision':'Mount ballista');
+          }
+          if (this.buttons.deploy) this.buttons.deploy.hidden = true;
+        } else if (carryingLadder || nearRestlessLadder) {
+          if (this.buttons.interact) {
+            this.buttons.interact.hidden = false;
+            delete this.buttons.interact.dataset.mountTarget;
+            const label = this.buttons.interact.querySelector('span');
+            const phase = snapshot?.modeState?.phase ?? 0;
+            const canPlace = carryingLadder && local.position && (restlessWallForPlacement(local)?.index ?? 99) <= phase;
+            const text = carryingLadder ? (canPlace ? 'PLACE' : 'DROP')
+              : nearRestlessLadder.state === 'deployed' ? 'TAKE' : 'LADDER';
+            if (label && label.textContent !== text) label.textContent = text;
+            this.buttons.interact.setAttribute('aria-label', carryingLadder
+              ? (canPlace ? 'Place siege ladder against curtain wall' : 'Set down siege ladder')
+              : nearRestlessLadder.state === 'deployed' ? 'Retrieve siege ladder from curtain' : 'Pick up siege ladder');
           }
           if (this.buttons.deploy) this.buttons.deploy.hidden = true;
         } else {
