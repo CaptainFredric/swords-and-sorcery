@@ -503,9 +503,14 @@ export class CastlewardRenderer {
     if(this.biByeRoomCode!==snapshot?.roomCode){this.biByeRoomCode=snapshot?.roomCode;this.biByeMotion=new BiByeMotion();}
     if((snapshot?.bibyeRevision??0)<this.biByeMotion.revision)return;
     this.biByePresentationOptions = options;
-    this.biByeMotion.push(snapshot?.bibyeBallista ?? null, snapshot?.bibyeProjectiles ?? [], snapshot?.serverTime ?? serverNow,snapshot?.bibyeRevision??0);
+    const bId = snapshot?.bibyeBallista?.id;
+    const machineIds = new Set((snapshot?.machines ?? []).map((m) => m?.id).filter(Boolean));
+    const projectiles = bId
+      ? (snapshot?.bibyeProjectiles ?? []).filter((p) => !p.ballistaId || p.ballistaId === bId || !machineIds.has(p.ballistaId))
+      : (snapshot?.bibyeProjectiles ?? []);
+    this.biByeMotion.push(snapshot?.bibyeBallista ?? null, projectiles, snapshot?.serverTime ?? serverNow,snapshot?.bibyeRevision??0);
     this.biByeLlistaData = snapshot?.bibyeBallista ?? null;
-    this.biByeProjectilesData = snapshot?.bibyeProjectiles ?? [];
+    this.biByeProjectilesData = projectiles;
     this.biByeServerTime = serverNow;
   }
 

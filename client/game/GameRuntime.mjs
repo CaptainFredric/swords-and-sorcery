@@ -625,7 +625,8 @@ export class GameRuntime {
         if (!held) this.weapon.setGuard(false);
         return;
       }
-      if (held && this.localAuth?.operatingFightFlightId && !this.latestSnapshot?.fightFlight?.grounded && !combatActionPolicy(this.localAuth, this.socket.serverNow()).concurrent) return;
+      const activeFlight = this.#siegeMachine(this.localAuth?.operatingFightFlightId) ?? this.latestSnapshot?.fightFlight;
+      if (held && this.localAuth?.operatingFightFlightId && !activeFlight?.grounded && !combatActionPolicy(this.localAuth, this.socket.serverNow()).concurrent) return;
       if (held) this.pressedAt.guard = this.socket.serverNow();
       if (this.socket.inspectionFrozen) return;
       if (!held) {
@@ -1583,7 +1584,8 @@ export class GameRuntime {
     this.input.dragOonRiteActive=Boolean(dragState?.rite?.active);
     this.input.dragOonRiteEligible=Boolean(dragState?.riteStatus?.eligible);
     this.input.dragOonRiteCommitted=Boolean(dragState?.riteCommitments?.[auth?.id]);
-    this.input.ballistaSkillPhase=this.input.mountedBallista?(snapshot.bibyeBallista?.skill?.phase??'idle'):'idle';
+    const opBow = this.input.mountedBallista ? (this.#siegeMachine(auth?.operatingBallistaId) ?? snapshot.bibyeBallista) : null;
+    this.input.ballistaSkillPhase=this.input.mountedBallista?(opBow?.skill?.phase??'idle'):'idle';
     if((auth?.operatingDragOonId||auth?.aboardDragOonId)&&!wasMounted){
       // DRAG-OON defaults strictly to third-person perspective
       this.siegeView='third';
@@ -1598,7 +1600,7 @@ export class GameRuntime {
     if(auth?.operatingFightFlightId&&!wasMounted){
       this.siegeView='sight';this.siegeCamera={position:this.camera.position.clone(),quaternion:this.camera.quaternion.clone()};
       this.input.releaseInputs();this.weapon.setAttack(false);this.weapon.setGuard(false);
-      const heading=snapshot.fightFlight?.heading;
+      const heading=(this.#siegeMachine(auth.operatingFightFlightId) ?? snapshot.fightFlight)?.heading;
       this.input.yaw=Number.isFinite(heading)?heading:(Number.isFinite(auth.yaw)?auth.yaw:(Number.isFinite(this.input.yaw)?this.input.yaw:0));
       this.input.pitch=0;
       this.flightVoState?.delete(auth.id);
@@ -1606,7 +1608,7 @@ export class GameRuntime {
     }
     if(auth?.operatingRamId&&!wasMounted){
       this.siegeView='third';this.siegeCamera={position:this.camera.position.clone(),quaternion:this.camera.quaternion.clone()};this.input.releaseInputs();this.weapon.setAttack(false);this.weapon.setGuard(false);
-      const heading=snapshot.soFistication?.heading;
+      const heading=(this.#siegeMachine(auth.operatingRamId) ?? snapshot.soFistication)?.heading;
       this.input.yaw=Number.isFinite(heading)?heading:(Number.isFinite(auth.yaw)?auth.yaw:(Number.isFinite(this.input.yaw)?this.input.yaw:0));
       this.input.pitch=0;
     }
@@ -1616,16 +1618,22 @@ export class GameRuntime {
       this.input.releaseInputs();
       this.weapon.setAttack(false);
       this.weapon.setGuard(false);
-      const yaw = snapshot.bibyeBallista?.yaw;
-      const pitch = snapshot.bibyeBallista?.pitch;
+      const mountedBow = this.#siegeMachine(auth.operatingBallistaId) ?? snapshot.bibyeBallista;
+      const yaw = mountedBow?.yaw;
+      const pitch = mountedBow?.pitch;
       this.input.yaw = Number.isFinite(yaw) ? yaw : (Number.isFinite(auth.yaw) ? auth.yaw : (Number.isFinite(this.input.yaw) ? this.input.yaw : 0));
       this.input.pitch = Number.isFinite(pitch) ? pitch : 0;
     }
-    if (auth?.operatingBallistaId && wasMounted && previousSiege?.focusRevision !== snapshot.bibyeBallista?.focusRevision) {
-      const yaw = snapshot.bibyeBallista?.yaw;
-      const pitch = snapshot.bibyeBallista?.pitch;
-      if (Number.isFinite(yaw)) this.input.yaw = yaw;
-      if (Number.isFinite(pitch)) this.input.pitch = pitch;
+    if (auth?.operatingBallistaId && wasMounted) {
+      const mountedBow = this.#siegeMachine(auth.operatingBallistaId) ?? snapshot.bibyeBallista;
+      const prevBow = previousSiege?.id === mountedBow?.id ? previousSiege
+        : this.latestSnapshot?.machines?.find((m) => m?.id === auth.operatingBallistaId);
+      if (prevBow && prevBow.focusRevision !== mountedBow?.focusRevision) {
+        const yaw = mountedBow?.yaw;
+        const pitch = mountedBow?.pitch;
+        if (Number.isFinite(yaw)) this.input.yaw = yaw;
+        if (Number.isFinite(pitch)) this.input.pitch = pitch;
+      }
     }
     if ((auth?.operatingMedescisionId || auth?.medescisionPatientOf) && !wasMounted) {
       this.siegeView = 'third';
@@ -1787,7 +1795,6 @@ export class GameRuntime {
           startupSec:ULTIMATES.one_hit_of_wonders.startupSec,lead:.34,oneHit:true,
         });
       }
-      if(event.type?.startsWith('bibye')&&event.ballistaId&&event.ballistaId!==this.latestSnapshot?.bibyeBallista?.id)continue;
       this.#medescisionFeel(event);
       // somebody let go of on purpose, or thrown out of the cradle (voiceMoments unleashed)
       if(event.type==='medescision'&&(event.kind==='patientFlung'||(event.kind==='tetherReleased'&&event.reason==='released'))){
@@ -4389,7 +4396,7 @@ export class GameRuntime {
       // previous-frame eye briefly misses the center during hard reversals;
       // converge from the CURRENT server-owned machine instead.
       const previous=this.siegeCamera?.position??this.camera.position;
-      const machine=this.latestSnapshot?.fightFlight;
+      const machine=this.#siegeMachine(this.localAuth.operatingFightFlightId)??this.latestSnapshot?.fightFlight;
       const origin=flightReticleOrigin(machine,previous,{
         sight:this.siegeView==='sight',
         thirdBlend:this.flightDashPresentation.thirdBlend??0,
@@ -4428,7 +4435,7 @@ export class GameRuntime {
       this.input.siegeTarget = siegeTarget;
       return { ...wanted, siegeTarget, mounted: true };
     }
-    const b=this.latestSnapshot?.bibyeBallista;
+    const b=this.#siegeMachine(this.localAuth?.operatingBallistaId)??this.latestSnapshot?.bibyeBallista;
     if(this.localAuth?.operatingRamId)return {...wanted,mounted:true};
     if(!this.localAuth?.operatingBallistaId||!b||b.mode==='DESTROYED'){
       this.input.siegeTarget=null;
@@ -4451,9 +4458,12 @@ export class GameRuntime {
   }
 
   #mountedView(dt) {
-    if(!(this.localAuth?.alive&&this.localAuth?.operatingFightFlightId&&this.latestSnapshot?.fightFlight))this.flightSightNear(false);
-    if(this.localAuth?.alive&&this.localAuth?.operatingFightFlightId&&this.latestSnapshot?.fightFlight){
-      const m=this.latestSnapshot.fightFlight;
+    const opFlightId = this.localAuth?.alive ? this.localAuth?.operatingFightFlightId : null;
+    const activeFlight = opFlightId ? (this.#siegeMachine(opFlightId) ?? this.latestSnapshot?.fightFlight) : null;
+    const activeFlightRenderer = (opFlightId ? this.fleetRenderer?.getRenderer(opFlightId) : null) || this.flightRenderer;
+    if(!(this.localAuth?.alive&&opFlightId&&activeFlight))this.flightSightNear(false);
+    if(this.localAuth?.alive&&opFlightId&&activeFlight){
+      const m=activeFlight;
       this.flightCameraMotion ??= new FlightCameraMotion();
       const rawMotion=this.flightCameraMotion.update(dt,m,this.view.cameraMotion);
       const motionValues=[rawMotion?.offset?.x,rawMotion?.offset?.y,rawMotion?.offset?.z,
@@ -4476,7 +4486,7 @@ export class GameRuntime {
       // operator's camera must not follow its GLB visor node underground.
       const ground=this.activeWorld?surfaceHeightAt(m.x,m.z,m.y,this.activeWorld):null;
       const stable=stableFlightCockpitEye(m,
-        this.flightRenderer.getMountedCameraPosition('sight'),ground);
+        activeFlightRenderer.getMountedCameraPosition('sight'),ground);
       const eye=new THREE.Vector3(stable.x,stable.y,stable.z);
       const look=finiteFlightLook(this.input.yaw,this.input.pitch,m.heading);
       const anchor=new THREE.Vector3(m.x,m.y+1.5,m.z);
@@ -4700,7 +4710,7 @@ export class GameRuntime {
       // secondary render pass recovers. Do not touch authoritative movement
       // or remount/dismount state just to fix a rendering problem.
       this.flightCameraMotion?.reset();
-      const m=this.localAuth?.operatingFightFlightId?this.latestSnapshot?.fightFlight:null;
+      const m=this.localAuth?.operatingFightFlightId?(this.#siegeMachine(this.localAuth.operatingFightFlightId)??this.latestSnapshot?.fightFlight):null;
       if(m){
         const ground=this.activeWorld?surfaceHeightAt(m.x,m.z,m.y,this.activeWorld):null;
         const eye=stableFlightCockpitEye(m,null,ground);
@@ -5119,7 +5129,17 @@ export class GameRuntime {
     const localFlightAim = localIsFlightDriver ? { yaw: this.input.yaw, pitch: this.input.pitch, siegeTarget: this.flightSiegeTarget } : null;
     const flightState=this.latestSnapshot?.fightFlight;
     const flightOperator=flightState?.operatorId===this.localAuth?.id?this.localAuth:this.latestSnapshot?.players?.find(p=>p.id===flightState?.operatorId);
-    this.flightRenderer.update(this.socket.serverNow(),flightState??null,this.latestSnapshot?.fightFlightProjectiles??[],this.latestSnapshot?.serverTime??this.socket.serverNow(),this.latestSnapshot?.flightBurnZones??[],localFlightAim,flightOperator);
+    const flightIdSet = new Set((this.latestSnapshot?.machines ?? []).map((m) => m?.id).filter(Boolean));
+    const primaryFlightProjectiles = flightState?.id
+      ? (this.latestSnapshot?.fightFlightProjectiles ?? []).filter((p) => !p.machineId || p.machineId === flightState.id || !flightIdSet.has(p.machineId))
+      : (this.latestSnapshot?.fightFlightProjectiles ?? []);
+    const primaryFlightBurns = flightState?.id
+      ? (this.latestSnapshot?.flightBurnZones ?? []).filter((z) => {
+          const zMid = z.machineId ?? z.flightId ?? (typeof z.id === 'string' && z.id.endsWith('-burn') ? z.id.slice(0, -5) : null);
+          return !zMid || zMid === flightState.id || !flightIdSet.has(zMid);
+        })
+      : (this.latestSnapshot?.flightBurnZones ?? []);
+    this.flightRenderer.update(this.socket.serverNow(),flightState??null,primaryFlightProjectiles,this.latestSnapshot?.serverTime??this.socket.serverNow(),primaryFlightBurns,localFlightAim,flightOperator);
     // (the terminal dive's shaders, built once the machine is in: its first dive and impact must not stall the frame)
     if(this.flightRenderer.model&&!this.flightRenderer.terminalWarmed)this.flightRenderer.warmTerminal(this.renderer,this.camera);
     this.structuresRenderer?.update(this.latestSnapshot?.structures,this.socket.serverNow());

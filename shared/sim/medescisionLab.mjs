@@ -19,7 +19,7 @@ export function medescisionCommand(room, player, message, nowSec, deps = {}) {
   const m = room.medescision;
   switch (message.action) {
     case 'spawn': {
-      if (m?.operatorId) dismountMedescision(room, m, room.players.get(m.operatorId), nowSec);
+      if (m) clearRiders(room, m, nowSec);
       const spot = clearSpot(room, player);
       if (!spot) return { rejected: 'No clear ground ahead for Medescision. Face open ground and try again.' };
       // (keep the selected model on rebuild while carrying the player's equipped Skill and infusions)

@@ -593,9 +593,14 @@ export class OuterworksRenderer {
     }
     if ((snapshot?.bibyeRevision ?? 0) < this.biByeMotion.revision) return;
     this.biByePresentationOptions = options;
+    const bId = snapshot?.bibyeBallista?.id;
+    const machineIds = new Set((snapshot?.machines ?? []).map((m) => m?.id).filter(Boolean));
+    const projectiles = bId
+      ? (snapshot?.bibyeProjectiles ?? []).filter((p) => !p.ballistaId || p.ballistaId === bId || !machineIds.has(p.ballistaId))
+      : (snapshot?.bibyeProjectiles ?? []);
     this.biByeMotion.push(
       snapshot?.bibyeBallista ?? null,
-      snapshot?.bibyeProjectiles ?? [],
+      projectiles,
       snapshot?.serverTime ?? serverNow,
       snapshot?.bibyeRevision ?? 0
     );

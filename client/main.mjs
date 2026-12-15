@@ -3802,19 +3802,22 @@ const PRACTICE_SKILL_ICON=Object.freeze({
   flightLikeHell:'flightLikeHell',
   brimmingWithPotential:'brimmingWithPotential',
 });
+const isPlayerPracticeMachine = (m) =>
+  Boolean(m && !m.retired && m.mode !== 'DESTROYED' && (m.health ?? 0) > 0 && !m.hostilePractice && !String(m.id ?? '').startsWith('hostile-'));
+
 function syncPracticeSiegeSkillChooser(machineType){
   const list=$('#practice-siege-skill-choices');
   const note=$('#practice-siege-skill-note');
   if(!list)return;
   const slot=SIEGE_SLOT_BY_MACHINE[machineType];
   const options=slot?SIEGE_SKILL_OPTIONS[slot]??[]:[];
-  const live=machineType==='medescision'?latestSnapshot?.medescision:
-    machineType==='drag-oon'?(latestSnapshot?.dragOon&&!latestSnapshot.dragOon.retired?latestSnapshot.dragOon:null):
+  const raw=machineType==='medescision'?latestSnapshot?.medescision:
+    machineType==='drag-oon'?latestSnapshot?.dragOon:
     machineType==='fight-and-flight'?latestSnapshot?.fightFlight:
     machineType==='so-fist-ication'?latestSnapshot?.soFistication:
     latestSnapshot?.bibyeBallista;
-  const liveRaw=live&&!live.retired&&live.mode!=='DESTROYED'
-    ?(machineType==='medescision'?live.skillId:live.skill?.id):null;
+  const live=isPlayerPracticeMachine(raw)?raw:null;
+  const liveRaw=live?(machineType==='medescision'?live.skillId:live.skill?.id):null;
   const active=canonicalSiegeSkillId(slot,liveRaw??siegeSelections()[slot]??options[0]);
   const armoryEntry=siegeArmoryView(siegeSelections(),{experimental:true}).find(m=>m.id===slot);
   if(list.dataset.machine!==machineType){
@@ -3909,8 +3912,8 @@ function updateInspectionControls() {
   const flight=machineType==='fight-and-flight';
   const dragOon=machineType==='drag-oon';
   const medescision=machineType==='medescision';
-  const liveDrag=latestSnapshot?.dragOon&&!latestSnapshot.dragOon.retired?latestSnapshot.dragOon:null;
-  const machine=Boolean(medescision?latestSnapshot?.medescision:dragOon?liveDrag:flight?latestSnapshot?.fightFlight:ram?latestSnapshot?.soFistication:latestSnapshot?.bibyeBallista);
+  const liveDrag=isPlayerPracticeMachine(latestSnapshot?.dragOon)?latestSnapshot.dragOon:null;
+  const machine=isPlayerPracticeMachine(medescision?latestSnapshot?.medescision:dragOon?liveDrag:flight?latestSnapshot?.fightFlight:ram?latestSnapshot?.soFistication:latestSnapshot?.bibyeBallista);
   syncPracticeDragOonPanel(liveDrag);
   syncPracticeSiegeSkillChooser(machineType);
   const name=practiceSiegeCopy(machineType)?.name??'BI-BYE-LLISTA';
@@ -4004,15 +4007,10 @@ function updateInspectionControls() {
     }
   }
   // Restore per-operator state *after* the generic Practice button policy.
-  const occupied=machineChoice==='bi-bye-llista'?Boolean(latestSnapshot?.bibyeBallista):
-    machineChoice==='so-fist-ication'?Boolean(latestSnapshot?.soFistication):
-    machineChoice==='medescision'?Boolean(latestSnapshot?.medescision):
-    Boolean(latestSnapshot?.fightFlight);
   const frozen=socket.inspectionFrozen&&!socket.inspectionAvailable;
-  $('#practice-hostile-spawn').disabled=Boolean(hostile||occupied||frozen);
+  $('#practice-hostile-spawn').disabled=Boolean(hostile||frozen);
   $('#practice-hostile-reset').disabled=Boolean(!hostile||frozen);
   $('#practice-hostile-remove').disabled=Boolean(!hostile||frozen);
-  if(hostileStatus&&!hostile&&occupied)hostileStatus.textContent='Machine already present. Dismantle it before summoning.';
   if(shared&&latestSnapshot?.sharedPracticeHostId!==socket.playerId){
     const hostTools=['practice-passive','practice-guarding','practice-fight','practice-sorcery','practice-melee','practice-runner',
       'practice-spellblade','practice-ultimate-knight','practice-st-perry','practice-canonization','practice-remove',

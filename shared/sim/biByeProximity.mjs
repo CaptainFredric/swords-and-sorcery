@@ -2,7 +2,7 @@
 // consequences are resolved by the original projectile and blast simulation.
 import {segmentAabbHit} from '../src/collision.mjs';
 import {orientedBoxHit} from '../src/orientedBox.mjs';
-import {biByeHitVolumes} from './biByeComponents.mjs';
+import {getFleetMachines,getMachineHitVolumes,getMachineKind} from './fleetGeometry.mjs';
 import {soFistVolumes} from './soFistGeometry.mjs';
 import {fightFlightHitVolumes} from './fightFlightComponents.mjs';
 import {medescisionsOf,medescisionHitVolumes,medescisionAllies} from './medescision.mjs';
@@ -82,9 +82,11 @@ export function earliestFrostProximity(room,projectile,before,after,world,now,fl
     targetId:p.id,point:{x:impact[0],y:impact[1],z:impact[2]}});
  }
  const machines=[
-  {kind:'flight',m:room.fightFlight,volumes:fightFlightHitVolumes(room.fightFlight)},
-  {kind:'ram',m:room.soFistication,volumes:soFistVolumes(room.soFistication,now)},
-  {kind:'machine',m:room.biByeLlista,volumes:room.biByeLlista?biByeHitVolumes(room.biByeLlista,now):[]},
+  ...getFleetMachines(room).map(m=>{
+    const k=getMachineKind(m);
+    const kind=k==='ballista'?'machine':k;
+    return {kind,m,volumes:getMachineHitVolumes(m,now)};
+  }),
   ...medescisionsOf(room).map(med=>({kind:'medescision',m:med,volumes:medescisionHitVolumes(med,room)})),
  ];
  for(const {kind,m,volumes} of machines){

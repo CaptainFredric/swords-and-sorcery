@@ -687,9 +687,14 @@ export class TouchControls {
     if (!this.prepared.visible) this.#cancelPreparedTouch();
     this.layer.classList.toggle('chivalry-prepared', this.prepared.visible);
 
-    const bl = snapshot?.bibyeBallista;
-    const fb = snapshot?.fightFlight;
-    const rb = snapshot?.soFistication;
+    const snapMachine = (opId, legacy, predicate) => {
+      if (opId) return snapshot?.machines?.find(m => m?.id === opId) ?? legacy;
+      if (legacy && !legacy.operatorId && legacy.mode !== 'DESTROYED' && !legacy.retired) return legacy;
+      return snapshot?.machines?.find(m => m && predicate(m) && !m.operatorId && m.mode !== 'DESTROYED' && !m.retired) ?? legacy;
+    };
+    const bl = snapMachine(local.alive ? local.operatingBallistaId : null, snapshot?.bibyeBallista, m => m.kind === 'ballista' || m.weaponFocus !== undefined);
+    const fb = snapMachine(local.alive ? local.operatingFightFlightId : null, snapshot?.fightFlight, m => m.kind === 'flight' || m.rotorHP !== undefined);
+    const rb = snapMachine(local.alive ? local.operatingRamId : null, snapshot?.soFistication, m => m.kind === 'ram' || m.components?.Fist !== undefined);
     const dragOp = Boolean(local.alive && local.operatingDragOonId);
     const dragPax = Boolean(local.alive && !dragOp && local.aboardDragOonId);
     const drag = dragOp || dragPax;
@@ -808,7 +813,12 @@ export class TouchControls {
 
     // Ballista touch controls (Mount / Dismount / Deploy / Pack)
     if (this.buttons.interact || this.buttons.deploy) {
-      const bl = snapshot?.bibyeBallista;
+      const findMountedOrFree = (opId, legacy, predicate) => {
+        if (opId) return snapshot?.machines?.find(m => m?.id === opId) ?? legacy;
+        if (legacy && !legacy.operatorId && legacy.mode !== 'DESTROYED' && !legacy.retired) return legacy;
+        return snapshot?.machines?.find(m => m && predicate(m) && !m.operatorId && m.mode !== 'DESTROYED' && !m.retired) ?? legacy;
+      };
+      const bl = findMountedOrFree(local.alive ? local.operatingBallistaId : null, snapshot?.bibyeBallista, m => m.kind === 'ballista' || m.weaponFocus !== undefined);
       const bx = bl?.position?.x ?? bl?.x;
       const bz = bl?.position?.z ?? bl?.z;
       const dragOp=Boolean(local.alive&&local.operatingDragOonId),
@@ -823,7 +833,9 @@ export class TouchControls {
         ballista=Boolean(local.alive&&local.operatingBallistaId),
         med=Boolean(local.alive&&local.operatingMedescisionId),
         ms=med?[snapshot?.medescision,...(snapshot?.medescisions??[])].find(c=>c?.id===local.operatingMedescisionId)??null:null,
-        fb=snapshot?.fightFlight,rb=snapshot?.soFistication,station=rb?soFistOperator(rb):null;
+        fb=findMountedOrFree(flight?local.operatingFightFlightId:null,snapshot?.fightFlight,m=>m.kind==='flight'||m.rotorHP!==undefined),
+        rb=findMountedOrFree(ram?local.operatingRamId:null,snapshot?.soFistication,m=>m.kind==='ram'||m.components?.Fist!==undefined),
+        station=rb?soFistOperator(rb):null;
       // The same world-space boarding envelope drives the touch affordance
       // AND authoritative mounting. High Grounds has elevated decks sharing
       // X/Z: never invite a mount from a different floor, and never hide a
@@ -1483,7 +1495,8 @@ export class TouchControls {
     button.style.setProperty('--prowess', `${prowess.toFixed(1)}%`);
     button.style.setProperty('--prowess-fraction', (prowess / 100).toFixed(3));
     const inFlight = Boolean(local?.alive && (this.input?.mountedFlight || this.flightMounted));
-    const flightDashDraining = Boolean(inFlight && this.latestSnapshot?.fightFlight?.offensiveRun);
+    const activeFlight = inFlight ? (this.latestSnapshot?.machines?.find(m => m?.id === local.operatingFightFlightId) ?? this.latestSnapshot?.fightFlight) : null;
+    const flightDashDraining = Boolean(inFlight && activeFlight?.offensiveRun);
     button.classList.toggle('prowess-draining', flightDashDraining);
     if (practice && prowess >= 98 && (this.lastTouchProwess ?? 100) < 60) {
       button.classList.remove('practice-refill');

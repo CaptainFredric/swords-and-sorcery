@@ -4,7 +4,12 @@ import {keyLabel,registry} from '../settings/settingsRegistry.mjs';
 import {soFistTiming} from '../../shared/sim/soFistGeometry.mjs';
 import {soFistEntry} from '../../shared/sim/soFistication.mjs';
 export function soFistHudView(local,snapshot,now,{bindings=registry.defaultBindings(),touch=false}={}){
- const b=snapshot?.soFistication;if(!local?.alive||!b||b.retired||b.health<=0||local.operatingBallistaId||b.team&&local.team!==b.team)return null;
+ const b=local?.operatingRamId
+   ?(snapshot?.machines?.find(m=>m?.id===local.operatingRamId)??snapshot?.soFistication)
+   :(snapshot?.soFistication&&!snapshot.soFistication.operatorId&&snapshot.soFistication.mode!=='DESTROYED'&&!snapshot.soFistication.retired
+     ?snapshot.soFistication
+     :(snapshot?.machines?.find(m=>m&&(m.kind==='ram'||m.components?.Fist!==undefined)&&!m.operatorId&&m.mode!=='DESTROYED'&&!m.retired)??snapshot?.soFistication));
+ if(!local?.alive||!b||b.retired||b.health<=0||local.operatingBallistaId||b.team&&local.team!==b.team)return null;
  const key=action=>bindings[action]?.[0]?keyLabel(bindings[action][0]):'UNBOUND';
  if(b.hellping?.phase==='transport'&&b.hellping.targetId===local.id)
   return {title:'SO-FIST-ICATION · HELLPING HAND',status:'IN ALLIED COMPARTMENT · INTERACT TO EXIT',

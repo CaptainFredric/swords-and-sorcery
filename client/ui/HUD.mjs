@@ -615,7 +615,7 @@ export class HUD {
     this.spell.classList.toggle('preselect', prepared.phase === 'startup');
     // Flight to the Valkyrie uses the very same configurable E binding, not
     // the Spellblade's ground Dash cooldown. Give it a real visible tile.
-    const flightMachine=inFlight?snapshot?.fightFlight:null;
+    const flightMachine=inFlight?(snapshot?.machines?.find(m=>m?.id===local.operatingFightFlightId)??snapshot?.fightFlight):null;
     const dashFace=inFlight?'flightDash':'dash';
     if(this.dash.dataset.face!==dashFace){
       this.dash.dataset.face=dashFace;
@@ -809,7 +809,7 @@ export class HUD {
       this.siegeContextPrompt.querySelector('strong').textContent=prompt.label;
       this.siegeContextPrompt.querySelector('small').textContent=prompt.detail;
     }
-    const bow=local.alive&&local.operatingBallistaId?snapshot?.bibyeBallista:null;
+    const bow=local.alive&&local.operatingBallistaId?(snapshot?.machines?.find(m=>m?.id===local.operatingBallistaId)??snapshot?.bibyeBallista):null;
     this.ballistaSweepTile.hidden=!bow;
     if(bow){
       const sweep=biByeSweepCooldownView(bow,serverNow);

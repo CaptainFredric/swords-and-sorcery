@@ -1830,9 +1830,10 @@ export function killPlayer(room, victimId, attackerId, source, nowSec, killVaria
   victim.killfeedPreviousKiller=sameKiller?credited:null;
   // (who felled him, while he is down: a white-flag defeat turns to face them; presentation only)
   victim.defeatedBy = credited && credited !== victimId ? credited : null;
+  const killerFlight = killer?.operatingFightFlightId ? (room.machines?.get(killer.operatingFightFlightId) || room.fightFlight) : room.fightFlight;
   const special=killVariant||
-    (source==='fight-flight-rotor'&&room.fightFlight?.operatorId===credited&&
-     room.fightFlight?.offensiveRun?'rotorDash':null)||
+    (source==='fight-flight-rotor'&&killerFlight?.operatorId===credited&&
+     killerFlight?.offensiveRun?'rotorDash':null)||
     (killer&&['sword','ram','gauntlet','fireball','burn','frostfire','gale',
        'coreflagration','line_of_conduct'].includes(source)&&
        combatActionPolicy(killer,nowSec).concurrent?'chivalry':null)||
@@ -1860,7 +1861,7 @@ export function killPlayer(room, victimId, attackerId, source, nowSec, killVaria
   // respawn to make a cleared wave impossible; the player ends the run instead.
   victim.respawnAt = room.mode === GAME_MODES.RENOWN_TRIALS
     ? Infinity : nowSec + (room.policy?.respawnSec ?? RESPAWN_SEC);
-  const diver=room.fightFlight;
+  const diver=getFleetMachines(room).find(m=>m?.terminalDive&&!m.terminalDive.resolved&&m.terminalDive.operatorId===victim.id)||room.fightFlight;
   if(diver?.terminalDive&&!diver.terminalDive.resolved&&diver.terminalDive.operatorId===victim.id){
     victim.terminalRespawnDeferredFor=diver.id;
     // A finite failsafe protects reconnects and corrupted/unresolved dive state;
@@ -2900,7 +2901,7 @@ function oneHitTeleport(room,player,state,nowSec,world=room.world) {
   const origin={...player.position};
   const vertical=state.preparedTiers?.gale===2;
   const teleportWorld=room.edgeOfVictory
-    ?playerMovementWorld(world,{ballista:room.biByeLlista,ram:room.soFistication,flight:room.fightFlight})
+    ?playerMovementWorld(world,{machines:getFleetMachines(room)})
     :world;
   const plan=planOneHitTeleport({origin,yaw:player.input?.yaw??player.yaw,pitch:player.input?.pitch??player.pitch,
     aerial:!player.grounded&&vertical,allowVertical:vertical,

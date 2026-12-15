@@ -75,8 +75,8 @@ export class MachineFleetRenderer {
       if (type === 'dragoon') {
         entry.renderer.update(serverNow, machine, dt, { cameraPosition: options.cameraPosition });
       } else if (type === 'flight') {
-        const proj = (snapshot.fightFlightProjectiles || []).filter(p => p.flightId === machine.id || !p.flightId);
-        const burns = (snapshot.flightBurnZones || []).filter(b => b.flightId === machine.id || !b.flightId);
+        const proj = (snapshot.fightFlightProjectiles || []).filter(p => p.machineId === machine.id || p.flightId === machine.id);
+        const burns = (snapshot.flightBurnZones || []).filter(b => b.id?.startsWith?.(machine.id + '-') || b.machineId === machine.id || b.flightId === machine.id);
         entry.renderer.update(
           serverNow,
           machine,

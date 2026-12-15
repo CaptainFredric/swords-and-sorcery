@@ -6,7 +6,7 @@ const key=(bindings,action,fallback)=>[...new Set((bindings?.[action]??[])
 // The flier's Ultimate on the keyboard: Attack's keyboard key (F), as InputController maps it there; failing that, Ultimate's
 const flightUltKeys=(bindings)=>{const f=(bindings?.attack??[]).filter(code=>!/^Mouse/.test(code));return f.length?f:(bindings?.ultimate??[]);};
 export function fightFlightHudView(player,snapshot,now,{bindings={},touch=false,view='third'}={}){
-  const m=snapshot?.fightFlight;
+  const m=(player?.operatingFightFlightId?snapshot?.machines?.find(x=>x?.id===player.operatingFightFlightId):null)??snapshot?.fightFlight;
   if(!player?.alive||!m||player.operatingFightFlightId!==m.id)return null;
   const charge=Math.max(0,Math.min(m.maxFlightCharge??100,m.flightCharge??0));
   const rotor=Math.max(0,Math.min(100,m.rotorHP??0));
