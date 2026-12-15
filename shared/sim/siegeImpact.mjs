@@ -8,7 +8,11 @@ export const SIEGE_IMPACT=Object.freeze({
  pistonReboundMax:.78,ramReverseChargeAcceleration:6.25,
  ramPistonRecoilTransfer:.42,ramPistonRecoilMax:4.5,ramPistonRecoilBrake:4.2,
  mobileBallistaTransfer:.78,mobileBallistaMaxSpeed:13.5,
- ramTargetTransfer:1.02,ramTargetMaxRecoil:12.8,ramLateralMaxImpulse:12.5,ramLateralDrag:1.85,
+ // A ram struck by a ram: two machines of one weight. It takes about half the blow's speed along its wheels (an
+ // inelastic thud, not a bumper car's bounce), far less across them (the tyres scrub), stops hard over the next
+ // second and a half (ramStruckBrake, m/s each second, while ramStruckSec lasts) and is turned a little, not spun
+ ramTargetTransfer:.55,ramTargetMaxRecoil:6.5,ramLateralShare:.8,ramLateralMaxImpulse:6,ramLateralDrag:2.4,
+ ramStruckBrake:7.5,ramStruckSec:1.5,ramStruckMaxSpin:.7,
  flightTargetTransfer:.95,flightTargetMaxImpulse:14.0,flightLiftImpulse:5.5,flightImpactDriftSec:.38,
  dragoonTargetTransfer:.82,dragoonTargetMaxSpeed:10.5,
  medescisionTargetTransfer:1.05,medescisionMaxImpulse:13.5,medescisionLiftImpulse:2.2,
@@ -118,16 +122,17 @@ export function applyMachineImpact(room,target,now,{normal,speed,point=null}={})
    target.recoilVelocity=clamp((target.recoilVelocity??0)+recoil,
      -SIEGE_IMPACT.ramTargetMaxRecoil,SIEGE_IMPACT.ramTargetMaxRecoil);
    const latX=direction.x-alignment*forward.x,latZ=direction.z-alignment*forward.z;
-   const latMag=rawMag*0.86;
+   const latMag=rawMag*SIEGE_IMPACT.ramLateralShare;
    const oldExt=target.externalVelocity??{x:0,z:0};
    const nx=oldExt.x+latX*latMag,nz=oldExt.z+latZ*latMag;
    const nLen=Math.hypot(nx,nz);
    const scale=nLen>SIEGE_IMPACT.ramLateralMaxImpulse?SIEGE_IMPACT.ramLateralMaxImpulse/nLen:1;
    target.externalVelocity={x:nx*scale,z:nz*scale};
    target.impactSlipUntil=Math.max(target.impactSlipUntil??-Infinity,now+.28);
+   target.struckBrakeUntil=now+SIEGE_IMPACT.ramStruckSec;
    const yawCross=forward.x*direction.z-forward.z*direction.x;
    if(Math.abs(yawCross)>.15){
-     target.impactSpinVel=clamp((target.impactSpinVel??0)+yawCross*clamp(speed*.09,.35,1.15),-1.35,1.35);
+     target.impactSpinVel=clamp((target.impactSpinVel??0)+yawCross*clamp(speed*.05,.2,.6),-SIEGE_IMPACT.ramStruckMaxSpin,SIEGE_IMPACT.ramStruckMaxSpin);
    }
    recordSiegeImpact(room,target,now,{normal:direction,speed,kind:'ram-piston',point});
    return true;

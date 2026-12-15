@@ -16,12 +16,15 @@ import {GAME} from '../src/combat.mjs';
 import {combatActionPolicy} from '../src/combatActionPolicy.mjs';
 import {fightFlightSkillActive,endFightFlightSkill,FIRE_AWAY,NARROW_TO_ONE,ASCENSION} from './fightFlightSkill.mjs';
 import {updateNarrowTracking,narrowCommitLock} from './fightFlightTracking.mjs';
+import {practiceSiegeOpen,practiceSiegeUse,practiceSiegeRefills} from '../src/practiceRecast.mjs';
 
 import {FLIGHT_REPEATER,flightMuzzle,flightDirection,flightRepeaterAim} from '../src/flightRepeaterAim.mjs';
 export {FLIGHT_REPEATER,flightMuzzle,flightDirection,flightRepeaterAim} from '../src/flightRepeaterAim.mjs';
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
-export function advanceFlightAmmo(m,dt){
+export function advanceFlightAmmo(m,dt,now=null){
   if(!(dt>0)||!m||m.mode==='DESTROYED')return;
+  // (the Practice Yard: still firing on an empty magazine, it stays empty until he lets go: practiceRecast.mjs)
+  if(now!=null&&!practiceSiegeRefills(m,now))return;
   // Fire Away uses charge, never ammunition production; its loaded reserve stays untouched.
   if(m.skill?.phase==='active'&&m.skill.id===FIRE_AWAY.id)return;
   // Legacy/ordinary debt is repaid before producing fresh reserve.
@@ -67,13 +70,17 @@ function release(room,m,p,now){
     if((m.flightCharge??0)+1e-8<FIRE_AWAY.boltCharge){
       m.flightCharge=0;endFightFlightSkill(room,m,now,'exhausted');return false;
     }
-  }else if(m.ammo<1)return false;
+  }
+  // (empty: in the Practice Yard the bolter keeps going, a bolt each gate, the count staying at nothing)
+  const free=!fireAway&&m.ammo<1;
+  if(free&&!practiceSiegeOpen(room,m,p,'attack',now))return false;
   const solved=tracking?.aim??flightRepeaterAim(m,{...p.input,yaw:m.terminalDive?.heading??p.input?.yaw});
   const {yaw,pitch}=solved;
   m.crossbowAimLimited=Boolean(solved.limited);
   m.crossbowReachableAim=solved.reachableAimPoint??null;
   const origin=flightMuzzle(m,{yaw,pitch}),unit=flightDirection(m,{yaw,pitch});
   if(fireAway)m.flightCharge=Math.max(0,m.flightCharge-FIRE_AWAY.boltCharge);
+  else if(free)practiceSiegeUse(m,'attack',now);
   else m.ammo--;
   const period=1/FLIGHT_REPEATER.fireRate,lastDue=m.nextShotAt??now;
   m.nextShotAt=(now-lastDue>period?now:lastDue)+period;
@@ -109,7 +116,7 @@ export function requestFightFlightFire(room,m,p,down,now){
 }
 export function stepFightFlightWeapons(room,m,dt,now){
   if(!m||m.retired||m.mode==='DESTROYED')return;
-  advanceFlightAmmo(m,dt);
+  advanceFlightAmmo(m,dt,now);
   const p=room.players.get(m.operatorId);
   if(p&&m.firingOperatorId===p.id)release(room,m,p,now);
   else m.firingOperatorId=null;

@@ -26,6 +26,7 @@ import { biByeHudView, biByeDesktopInstruments } from './biByeHudView.mjs';
 import { AfflictionPanel } from './AfflictionPanel.mjs';
 import { SiegeMachinePicker } from './SiegeMachinePicker.mjs';
 import {killFeedSpans} from '../game/killFeedColor.mjs';
+import { siegePracticeMarks } from './siegePracticeMarks.mjs';
 
 const HIT_MARKERS = Object.freeze({
   hit: { priority: 1, milliseconds: 160 },
@@ -854,6 +855,15 @@ export class HUD {
       });
       setChip('view',inst.view.key,inst.view.label);
     }
+    // the Practice Yard: a machine's attack and Skill go on regardless; the brass ∞ says so (siegePracticeMarks.mjs)
+    const yard=siegePracticeMarks(local,snapshot,serverNow);
+    this.medescisionTiles[0]?.classList.toggle('practice',yard.attack);
+    this.flightSkillTile.classList.toggle('practice',yard.skill&&!this.flightSkillTile.hidden);
+    this.ballistaInstruments.querySelector('[data-bi-inst="primary"]')?.classList.toggle('siege-practice',yard.attack);
+    this.ballistaInstruments.querySelector('[data-bi-inst="secondary"]')?.classList.toggle('siege-practice',yard.skill);
+    this.flightChargeRail?.querySelector('.flight-desktop-ammo')?.classList.toggle('siege-practice',yard.attack&&isFlight);
+    this.root.querySelector('[data-dg-act="spray"]')?.classList.toggle('siege-practice',yard.attack);
+    this.root.querySelector('[data-dg-act="skill"]')?.classList.toggle('siege-practice',yard.skill);
     const rowWidthNow=this.abilityRow?.offsetWidth??0;
     if(rowWidthNow!==this.lastAbilityRowWidth){
       this.lastAbilityRowWidth=rowWidthNow;

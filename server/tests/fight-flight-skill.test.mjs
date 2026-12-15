@@ -8,7 +8,7 @@ import {requestFightFlightSkill,stepFightFlightSkill,fightFlightSkillActive,FIRE
 
 const DT=1/30;
 function setup(){
- const room=new RoomManager().createSoloRoom('PRACTICE',0,'castleward');
+ const room=new RoomManager().createSoloRoom('PRACTICE',0,'castleward');room.realSiegeLimits=true;
  room.state='PLAYING';room.world={floors:[{id:'floor',center:[0,-.1,0],size:[100,.2,100],y:0}],solids:[],ramps:[],spawnPoints:[{x:0,y:0,z:0,yaw:0}]};
  const p=room.addPlayer({id:'pilot',token:'pilot',name:'Pilot'},0);
  const m=createFightFlight({id:'flier-1'});room.fightFlight=m;room.fightFlightProjectiles=new Map();

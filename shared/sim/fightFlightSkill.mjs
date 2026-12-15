@@ -2,6 +2,7 @@
 // flight charge, ammunition and other shared resources belong to the machine.
 import {selectedSiegeSkill} from '../src/siegeLoadout.mjs';
 import {updateNarrowTracking} from './fightFlightTracking.mjs';
+import {siegeReady} from '../src/practiceRecast.mjs';
 export const FIRE_AWAY=Object.freeze({
   id:'fireAwayImRightHere',name:"Fire Away? I'm Right Here.",duration:null,cooldown:24,
   boltCharge:1.5,requiredRPM:450,rpmTolerance:.5,
@@ -39,7 +40,8 @@ export function requestFightFlightSkill(room,m,p,now,aim=null){
     }
     return chosen===FIRE_AWAY?'Fire Away is already active.':chosen.name+' is already active.';
   }
-  if(now+1e-8<(m.skill?.readyAt??0))return chosen===FIRE_AWAY?'Fire Away is recovering.':chosen.name+' is recovering.';
+  // (the Practice Yard lets it go again after a moment, its cooldown still running: practiceRecast.mjs)
+  if(!siegeReady(room,m,p,m.skill?.readyAt??0,now))return chosen===FIRE_AWAY?'Fire Away is recovering.':chosen.name+' is recovering.';
   if(chosen===FIRE_AWAY){
     if(m.rotorHP<=0)return 'Fire Away requires an intact rotor.';
     if(m.emergencyBrakeActive||m.terminalDive||m.rotorBrakeHeld)

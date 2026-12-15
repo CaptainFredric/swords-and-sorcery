@@ -15,7 +15,7 @@ const flat = () => ({ floors: [{ id: 'floor', center: [0, -0.1, 0], size: [200, 
 const E = MEDESCISION.entrench, S = MEDESCISION.spearer;
 
 function lab(skill, world = flat()) {
-  const room = new Room('MEDSKILL', { mode: 'PRACTICE' });
+  const room = new Room('MEDSKILL', { mode: 'PRACTICE' });room.realSiegeLimits=true;
   const a = room.addPlayer({ id: 'a', token: 'ta', name: 'Rowan' }, 0);
   room.armAutoStart(0); room.tick(3.2);
   for (let t = 3.2; t < 4; t += 0.05) stepRoom(room, 0.05, t, world);

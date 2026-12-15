@@ -91,3 +91,31 @@ test('charging ram impacts in room.machines produce genuine multi-meter world di
  const gFlight=measure((r,pa,pb)=>{const t=createFightFlight({id:'ff-g',x:0,y:0,z:0,heading:0});pb.position={x:t.x,y:t.y,z:t.z};mountFightFlight(r,t,pb,10);return t;});
  assert.ok(gFlight.dist>=3.5&&gFlight.peakY>gFlight.startY+.25,`grounded flight punt dist=${gFlight.dist.toFixed(2)}m peakY=${gFlight.peakY.toFixed(2)}m`);
 });
+
+test('a ram struck by a charging, punching ram is knocked back a few metres and stops: a thud, not a bumper car', async () => {
+ const {stepRoom}=await import('../../shared/sim/combat.mjs');
+ const {fireSoFistication,mountSoFistication,soFistEntry}=await import('../../shared/sim/soFistication.mjs');
+ const world={floors:[{y:0,center:[0,-.1,0],size:[200,.2,200]}],ramps:[],solids:[],spawnPoints:[{x:0,y:0,z:0},{x:0,y:0,z:10}],abyssY:-20};
+ const r=new Room('RAM-THUD',{mode:'SIEGE_BLADES'});
+ r.world=world;r.state='PLAYING';r.machines=new Map();
+ const pa=r.addPlayer({id:'a',token:'a',name:'A'},0),pb=r.addPlayer({id:'b',token:'b',name:'B'},1);
+ r.setReady('a',true,0);r.setReady('b',true,0);r.tick(3.1);
+ pa.spawnProtectionUntil=0;pb.spawnProtectionUntil=0;
+ const s=createSoFistication({id:'ram-a',x:0,y:0,z:-4.8,heading:Math.PI});
+ s.speed=11;s.charging=true;s.pressure=100;s.chargeDirection=1;
+ const t=createSoFistication({id:'ram-b',x:0,y:0,z:0,heading:0});
+ r.machines.set(s.id,s);r.machines.set(t.id,t);
+ pa.position=soFistEntry(s,world);mountSoFistication(r,s,pa,10);pa.input.forward=1;pa.input.sprint=true;
+ pb.position=soFistEntry(t,world);mountSoFistication(r,t,pb,10);
+ let peak=0,at3=null;
+ for(let i=1;i<=150;i++){
+  const now=10+i/30;
+  if(i===1)fireSoFistication(r,s,pa,now);
+  stepRoom(r,1/30,now,world);
+  peak=Math.max(peak,Math.abs(t.recoilVelocity??0)+Math.hypot(t.externalVelocity?.x??0,t.externalVelocity?.z??0));
+  if(i===90)at3={z:t.z};
+ }
+ assert.ok(t.z>1.5&&t.z<4.5,`knocked back ${t.z.toFixed(2)} m (a full-weight machine, not a toy)`);
+ assert.ok(peak<=SIEGE_IMPACT.ramTargetMaxRecoil+SIEGE_IMPACT.ramLateralMaxImpulse,`peak ${peak.toFixed(1)} m/s`);
+ assert.ok(Math.abs(t.z-at3.z)<.05,'and at rest within three seconds');
+});

@@ -576,7 +576,9 @@ const p=room.players.get(b.operatorId);
  if(budget){const def=world.structures?.find(v=>v.id===budget.id),head=soFistStriker(b,now);if(!def||!(world.solids??[]).some(v=>def.solidIds.includes(v.id)&&Math.hypot(...head.center.map((n,i)=>Math.max(0,Math.abs(n-v.center[i])-v.size[i]/2-head.size[i]/2)))<1))b.structureChargeBudget=null;}
  b.wheelRolls=wheelTravel;
  const recoil=b.recoilVelocity??0;
- b.recoilVelocity=Math.sign(recoil)*Math.max(0,Math.abs(recoil)-SIEGE_IMPACT.ramPistonRecoilBrake*dt);
+ // (struck by another ram a moment ago: braked hard, as a machine of its weight is; otherwise its own piston's kick)
+ const recoilBrake=now<(b.struckBrakeUntil??-Infinity)?SIEGE_IMPACT.ramStruckBrake:SIEGE_IMPACT.ramPistonRecoilBrake;
+ b.recoilVelocity=Math.sign(recoil)*Math.max(0,Math.abs(recoil)-recoilBrake*dt);
  const latFade=Math.exp(-SIEGE_IMPACT.ramLateralDrag*dt);
  b.externalVelocity={x:(b.externalVelocity?.x??0)*latFade,z:(b.externalVelocity?.z??0)*latFade};
  if(Math.hypot(b.externalVelocity.x,b.externalVelocity.z)<=SIEGE_IMPACT.restSpeed)b.externalVelocity={x:0,z:0};

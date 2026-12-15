@@ -75,6 +75,7 @@ for (const machine of ['so-fist-ication', 'bi-bye-llista', 'medescision']) {
   test(`Narrow to One keeps its lock and its shot on a Practice bot driving ${machine}`, () => {
     const world = { floors: [{ id: 'ground', center: [0, -0.1, 0], size: [160, 0.2, 160], y: 0 }], solids: [], ramps: [], spawnPoints: [{ x: 0, y: 0, z: 0, yaw: 0 }], abyssY: -10 };
     const room = new RoomManager().createSoloRoom('PRACTICE', 0, 'castleward'); room.world = structuredClone(world); room.state = 'PLAYING';
+    room.realSiegeLimits = true; // (the repeater's real magazine: the yard's endless bolts would end the lock early by downing the bot)
     const player = room.addPlayer({ id: 'human', token: 'human', name: 'Player', siegeLoadout: { fightFlight: 'narrowToOne' } }, 0);
     Object.assign(player, { position: { x: 0, y: 0, z: 0 }, yaw: 0, spawnProtectionUntil: 0 }); player.input.yaw = 0;
     assert.deepEqual(applyRoomCommand(room, player, { type: 'practiceSiegeOpponent', action: 'spawn', machine, difficulty: 'skilled' }, 2), {});

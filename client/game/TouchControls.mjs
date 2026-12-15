@@ -37,6 +37,7 @@ import { VALKYRIE_RITUAL_POINTS,VALKYRIE_RITUAL_PATH,
   buildValkyrieRitualGeometry,ritualStartNear,createValkyrieRitual,
   advanceValkyrieRitual,ritualDistanceFraction }
   from './terminalDiveGesture.mjs';
+import { siegePracticeMarks } from '../ui/siegePracticeMarks.mjs';
 
 // On-screen controls for phones and tablets. They drive the same InputController actions as the mouse and
 // keyboard, so the server, prediction and animation see no difference between the two.
@@ -785,6 +786,11 @@ export class TouchControls {
     this.buttons.spell?.classList.toggle('practice', practiceOverride(local, 'spell', serverNow, practice));
     this.buttons.dash?.classList.toggle('practice', practiceOverride(local, 'dash', serverNow, practice));
     this.buttons.technique?.classList.toggle('practice', !inTutorial&&!local.swordTechnique&&practiceOverride(local,'technique',serverNow,practice));
+    // and a machine's: its attack (the Flight's crossbow is its BOLT button) and its Skill go on regardless
+    const yard = siegePracticeMarks(local, snapshot, serverNow);
+    const yardFire = local?.operatingFightFlightId ? this.buttons.siegeWeapon : (local?.operatingRamId ? null : this.buttons.attack);
+    for (const button of [this.buttons.attack, this.buttons.siegeWeapon]) button?.classList.toggle('practice', button === yardFire && yard.attack);
+    this.buttons.siegeSkill?.classList.toggle('practice', yard.skill);
     for (const { element, timer, key, seconds } of this.cooldowns) {
       if (this.flightMounted && element === this.buttons.dash) {
         element.classList.remove('cooling');
@@ -935,9 +941,9 @@ export class TouchControls {
           const second=Math.max(bl.mainBoltLoaded===false?
             Math.max(0,(bl.reloadEndsAt??serverNow)-serverNow):0,
             bl.skill?.phase==='idle'?Math.max(0,(bl.skill.readyAt??serverNow)-serverNow):0);
-          setMountedRecovery(this.buttons.attack,first,BI_BYE_WEAPONS.upperRecock);
+          setMountedRecovery(this.buttons.attack,first,bl.upperRecockSec??BI_BYE_WEAPONS.upperRecock);
           setMountedRecovery(this.buttons.siegeSkill,second,
-            Math.max(BI_BYE_WEAPONS.heavyReload,bl.skill?.cooldownSec??0));
+            Math.max(bl.reloadSec??BI_BYE_WEAPONS.heavyReload,bl.skill?.cooldownSec??0));
           const sweep=biByeSweepCooldownView(bl,serverNow);
           setMountedRecovery(this.buttons.siegeSweep,sweep.remaining,sweep.total);
           this.buttons.siegeSweep?.setAttribute('aria-label',sweep.remaining>.01

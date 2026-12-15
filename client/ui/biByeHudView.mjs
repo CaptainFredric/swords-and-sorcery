@@ -30,7 +30,7 @@ export function biByeDesktopInstruments(b, now = 0, { bindings = registry.defaul
       key: 'LMB',
       label: combat.primary.label,
       remaining: b.sweep ? sweep.remaining : upperReady,
-      total: b.sweep ? sweep.total : BI_BYE_WEAPONS.upperRecock,
+      total: b.sweep ? sweep.total : (b.upperRecockSec ?? BI_BYE_WEAPONS.upperRecock),
       busy: Boolean(b.sweep),
     },
     secondary: {
@@ -39,7 +39,7 @@ export function biByeDesktopInstruments(b, now = 0, { bindings = registry.defaul
         ? (b.mainBoltLoaded !== false ? (sweep.remaining > .01 ? 'II LOCKED' : 'BOLT II') : 'RELOAD')
         : (b.mode === 'DEPLOYED' ? `${b.weaponFocus === 'MAIN' ? 'UPPER' : 'MAIN'} FOCUS` : 'BOLT II'),
       remaining: Math.max(reloadLeft, sweep.remaining),
-      total: reloadLeft > sweep.remaining ? BI_BYE_WEAPONS.heavyReload : sweep.total,
+      total: reloadLeft > sweep.remaining ? (b.reloadSec ?? BI_BYE_WEAPONS.heavyReload) : sweep.total,
       focusKey,
       focusAvailable: b.mode === 'DEPLOYED',
       focusTarget: b.weaponFocus === 'MAIN' ? 'UPPER' : 'MAIN',

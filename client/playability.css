@@ -350,6 +350,9 @@
    the key works anyway */
 .ability.practice::before { content: "\221E PRACTICE"; position: absolute; right: 6px; bottom: 4px; z-index: 2; padding: 1px 4px; font: 800 7px/1 system-ui, sans-serif; letter-spacing: .12em; color: #2a1c10; background: linear-gradient(180deg, #e7c47c, #b8893f); border-radius: 2px; pointer-events: none; }
 .ability.practice .ability-icon { opacity: 1; }
+/* and on a machine's chips and readouts, where it is the empty magazine or the dry tank that the key ignores */
+.siege-practice { position: relative; }
+.siege-practice::after { content: "\221E"; position: absolute; right: -4px; top: -6px; z-index: 2; padding: 1px 3px; font: 900 9px/1 system-ui, sans-serif; color: #2a1c10; background: linear-gradient(180deg, #e7c47c, #b8893f); border-radius: 2px; pointer-events: none; }
 
 /* what a Spellblade is saying, as he says it: at the foot of the view, above the bars, gone when he is done */
 .subtitle {

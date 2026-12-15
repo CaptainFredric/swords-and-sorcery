@@ -17,7 +17,7 @@ const open = { floors: [floor], ramps: [], solids: [], spawnPoints: [{ x: 0, y: 
 const withSolids = (solids, floors = []) => ({ ...open, floors: [floor, ...floors], solids });
 
 function lab(world = open) {
-  const room = new Room('PHYS', { mode: 'PRACTICE' });
+  const room = new Room('PHYS', { mode: 'PRACTICE' });room.realSiegeLimits=true;
   const a = room.addPlayer({ id: 'a', token: 'ta', name: 'Rowan' }, 0);
   room.armAutoStart(0); room.tick(3.2);
   for (let t = 3.2; t < 4; t += 0.05) stepRoom(room, 0.05, t, world);
@@ -522,7 +522,7 @@ test('Infucision: Release with a loaded harpoon at home drops the rope; the loos
 // --- with the real machines, and holding together --------------------------------------------------------------------
 
 test('a real DRAG-OON thrown into the air: harpooned, it gives way by its mass and turns toward the pull, while the carriage is hauled most of the way to it', () => {
-  const room = new Room('DRAG', { mode: 'PRACTICE', worldId: 'castleward' });
+  const room = new Room('DRAG', { mode: 'PRACTICE', worldId: 'castleward' });room.realSiegeLimits=true;
   const a = room.addPlayer({ id: 'a', token: 't', name: 'R' }, 0);
   room.armAutoStart(0); room.tick(3.2);
   for (let t = 3.2; t < 4; t += 0.05) stepRoom(room, 0.05, t, room.world);
@@ -592,7 +592,7 @@ test('on a slope the room\'s frame is the drawn one: points and the launcher til
 });
 
 test('a heavy machine on its wheels is an anchor: winding in and backing away together cannot shift a DRAG-OON, and the carriage is the one hauled', () => {
-  const room = new Room('DRAGG', { mode: 'PRACTICE', worldId: 'castleward' });
+  const room = new Room('DRAGG', { mode: 'PRACTICE', worldId: 'castleward' });room.realSiegeLimits=true;
   const a = room.addPlayer({ id: 'a', token: 't', name: 'R' }, 0);
   room.armAutoStart(0); room.tick(3.2);
   for (let t = 3.2; t < 4; t += 0.05) stepRoom(room, 0.05, t, room.world);
