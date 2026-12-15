@@ -228,6 +228,26 @@ test('contextual siege Skill turns with its own touch without duplicating the co
   controls.dispose();
 });
 
+test('a swipe across the siege Skill button steps the Skill in Practice only; in a match it only aims', () => {
+  for (const practice of [false, true]) {
+    const p={alive:true,spell:'fireball',operatingFightFlightId:'f'};
+    const {input,controls,send}=setup(p);
+    input.mountedFlight=true;
+    const packets=[];input.socket.send=message=>packets.push(message);
+    controls.update(p,10,{practice,snapshot:{fightFlight:{id:'f',health:250,rotorHP:100,grounded:true}}});
+    const finger={action:'siegeSkill',pointerId:73};
+    const yaw=input.yaw;
+    send('pointerdown',700,300,finger);
+    send('pointermove',620,302,{...finger,target:controls.layer});
+    send('pointerup',620,302,{...finger,target:controls.layer});
+    const swaps=packets.filter(message=>message.type==='siegeSkillSwap');
+    assert.deepEqual(swaps, practice?[{type:'siegeSkillSwap',dir:-1}]:[], practice?'Practice: the swipe steps to the previous Skill':'a match: no Skill changes');
+    assert.equal(packets.filter(message=>message.type==='siegeSkill').length,practice?0:1,practice?'a swap uses nothing':'the press still uses the Skill once');
+    if(!practice)assert.notEqual(input.yaw,yaw,'the drag aimed instead');
+    controls.dispose();
+  }
+});
+
 test('child capture transfer does not prematurely release any camera-draggable action', () => {
   for (const action of ['spell','jump','dash','technique']) {
     const {input,controls,send}=setup({alive:true,spell:'fireball'});

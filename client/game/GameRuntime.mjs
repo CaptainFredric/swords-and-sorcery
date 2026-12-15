@@ -1457,7 +1457,7 @@ export class GameRuntime {
     this.touch.setScale(this.touchScale);
     this.touch.setGauntletButton(this.touchGauntlet);
     this.input.touch = this.touch;
-    // (the emotes: a speech bubble at the top, shown with the touch controls)
+    // (the emotes: a small speech bubble under Pause, shown with the touch controls)
     this.emoteMenu = new EmoteMenu(this.touch.layer, (intent) => this.emote(intent));
     this.oneHitEffects?.setDensity(Math.min(this.view.particles??1,.65));
     this.dragOonEffects?.setDensity(Math.min(this.view.particles??1,.65));

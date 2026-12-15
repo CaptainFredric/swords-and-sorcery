@@ -1,5 +1,5 @@
-// The phone's emotes: a speech bubble at the top of the screen, clear of both thumbs. Tapped, the four emotes open
-// beneath it, big enough for a thumb; one tapped is said and the menu closes (as it does on a second tap of the
+// The phone's emotes: a small, quiet speech bubble in the left column under Pause (above Crouch, clear of the stick and
+// of the mode's banner). Tapped, the four emotes open beside it, toward the middle of the screen, big enough for a thumb; one tapped is said and the menu closes (as it does on a second tap of the
 // bubble, or left alone a few seconds). Keys 1-4 do the same on a desktop (settingsRegistry). It lives in the touch
 // controls' layer, so it shows exactly when they do; its touches are its own and never turn the view.
 import { EMOTES } from '../../shared/sim/emotes.mjs';
