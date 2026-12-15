@@ -2507,7 +2507,7 @@ export class GameRuntime {
           if (event.amount > 0 && event.victimId !== me && this.view.damageNumbers) {
             const showNumber = () => {
               const victim = this.#bodyPosition(event.victimId);
-              if (victim) this.effects.damageNumber({ x: victim.x, y: victim.y + 1.85, z: victim.z }, event.amount, { heavy: event.amount >= 40, foe: event.victimId, ongoing: event.source === 'burn' || Boolean(event.ongoing), steel: event.steel ?? 0 });
+              if (victim) this.effects.damageNumber({ x: victim.x, y: victim.y + 1.85, z: victim.z }, event.amount, { heavy: event.amount >= 40, foe: event.victimId, ongoing: event.source === 'burn' || Boolean(event.ongoing), steel: event.steel ?? 0, source: event.source ?? null });
             };
             if (event.source === 'sword') this.remotePlayers.showRiposteBraceCue(event.victimId, event.at, showNumber);
             else showNumber();
@@ -2557,6 +2557,8 @@ export class GameRuntime {
               foe: `machine:${machineDamaged.id}`,
               ongoing,
               steel: machineDamaged.steel,
+              // (what dealt it: the same source again soon after adds to its total, wherever on the machine it lands)
+              source: event.source ?? event.weapon ?? (event.type === 'medescision' ? `medescision:${event.kind}` : event.type),
             });
           }
         } else if (event.type === 'structureDamaged' && event.amount > 0) {
@@ -2567,6 +2569,7 @@ export class GameRuntime {
               foe: `struct:${event.structureId}`,
               ongoing: event.source === 'burn',
               steel: 0,
+              source: event.source ?? null,
             });
           }
         }
