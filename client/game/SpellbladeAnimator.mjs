@@ -11,6 +11,11 @@ import { GESTURE_ARMS, PALM_REACH } from './spellbladeGestures.mjs';
 import { solveArm } from './swordArmIK.mjs';
 import { WRIST_RATE, WRIST_SHARE, WRIST_TWIST_ARMS, forearmRoll, spreadWristRoll, wristRoll } from './wristTwist.mjs';
 import { alignRiposteBraceBlade } from './riposteBracePresentation.mjs';
+import { Inertializer } from './inertialize.mjs';
+
+const CLOTH_BONE_RE = /^(tabard|cloth|cape)/i;
+const SAME_CLIP_RESTART = /^(Stagger|Block_Impact)$/;
+const INERTIAL_POS_BONES = ['pelvis'];
 
 // a Sword Technique's clips (third person); how long the pose it is entered from takes to die away (a Whirl's spin
 // carries the sword round at once, so it is let into it a little longer; scripts/sword-loop-audit.mjs emulates both)
@@ -103,7 +108,7 @@ function clampActionTime(action, time, loop) {
 }
 
 export class SpellbladeAnimator {
-  constructor(root, clips = [], onPose = null, { cloth = false, wristTwist = false, elbowTuck = false } = {}) {
+  constructor(root, clips = [], onPose = null, { cloth = false, wristTwist = false, elbowTuck = false, inertialize = true, inertialMode = 'carry', inertialSameClip = true, inertialDismount = true } = {}) {
     this.onPose = onPose;
     this.elbowTuck = elbowTuck;
     // (the tuck's hand-overs, #easeTuck: whether a gait has the sword arm, the turns held from the last change dying
@@ -161,6 +166,18 @@ export class SpellbladeAnimator {
     this.chestRest = this.bone('chest') ? this.bone('chest').getWorldQuaternion(new THREE.Quaternion()).premultiply(root.getWorldQuaternion(new THREE.Quaternion()).invert()) : null;
     // bone transforms the procedural layer changed last frame (restored before the next pose)
     this.touched = new Map();
+    // Narrowed inertialization switches: main's cross-fades remain the default; inertialization bridges only
+    // hard-cut edge cases where main has no blend (same-clip hit restarts and leaving a machine back to on foot).
+    this.inertialEnabled = Boolean(inertialize);
+    this.inertialSwitches = { sameClip: Boolean(inertialSameClip), dismount: Boolean(inertialDismount) };
+    this.inertialSaved = new Map();
+    this.inertialPending = null;
+    this.mountedKind = null;
+    this.dismountPending = false;
+    this.lastActiveTime = 0;
+    const followerBones = new Set(['pauldronL', 'pauldronR', ...COPS.map(([cop]) => cop)]);
+    this.inertialBones = [...this.bones.values()].filter((b) => !CLOTH_BONE_RE.test(b.name) && !followerBones.has(b.name));
+    this.inertia = this.inertialEnabled && this.inertialBones.length > 0 ? new Inertializer(this.inertialBones.length, { mode: inertialMode }) : null;
     // Cache the rigid boots in their foot bones' space once. Contact checks then use cheap transforms,
     // retaining the real faceted sole instead of an ankle proxy or a box that exaggerates toe clearance.
     this.soles = new Map();
@@ -681,9 +698,12 @@ export class SpellbladeAnimator {
     this.restoreRamArms();if(!plan?.ramMounted)this.siege.releaseStanding();
     if (plan?.dragOonSeated) {
       if (!this.dragOonPose?.active) this.reset();
+      this.mountedKind = 'dragOon';
+      this.dismountPending = false;
       this.dragOonPose ??= new DragOonOccupantPose(this.root, this.bones, this.siege);
       // (an open seat may give his hands its controls to hold: seatHands, world points, set by the machine's view)
       this.dragOonPose.apply(plan.dragOonSeated.openSeat && this.seatHands ? { ...plan.dragOonSeated, hands: this.seatHands } : plan.dragOonSeated, dt);
+      this.#syncInertia(Number.isFinite(dt) ? Math.max(0, Math.min(0.1, dt)) : 0);
       // Do NOT run ordinary idle/turn/crouch character overrides or free-hanging cloth inside
       // DRAG-OON's tight 5.4-6.5 cm interior corridor; keep pauldrons tracked only.
       this.#followPauldrons();
@@ -696,13 +716,18 @@ export class SpellbladeAnimator {
     this.dragOonPose?.release?.();
     if(plan?.mounted){
       if(!this.siege.active)this.reset();
-      this.siege.apply();this.onPose?.(plan);return true;
+      this.mountedKind = 'ballista';
+      this.dismountPending = false;
+      this.siege.apply();
+      this.#syncInertia(Number.isFinite(dt) ? Math.max(0, Math.min(0.1, dt)) : 0);
+      this.onPose?.(plan);return true;
     }
     this.releaseMounted();
     const step = Number.isFinite(dt) ? Math.max(0, Math.min(0.1, dt)) : 0;
     this.frameStep = step;
     if (plan?.layers) {
       this.#restoreTouched();
+      this.#restoreInertial();
       if (!this.composing) {
         this.composition.begin();
         // Stop full-body bindings before applying their individually owned tracks.
@@ -728,6 +753,7 @@ export class SpellbladeAnimator {
       }
       this.activeClip = locomotion?.clip ?? this.activeClip;
       this.composition.apply(layers, step);
+      this.#syncInertia(step);
       this.#applyProcedural(plan.motion);
       // (a machine's own pose applies it after its own, on the machine's path)
       if (!plan.ramMounted && !plan.flightMounted && !plan.mounted) this.#applyCharacter();
@@ -760,7 +786,8 @@ export class SpellbladeAnimator {
     if (!action) return false;
     if (clip !== plan.clip) plan = { ...plan, clip, time:plan.fallbackTime??plan.time };
 
-    if (this.activeAction !== action) {
+    const switchingClip = this.activeAction !== action;
+    if (switchingClip) {
       // (a plan may name its own hand-over: one strike's follow-through into the next one's raise)
       // (a plan's own hand-over applies from the clip it names, blendFrom; from anything else, the ordinary cross-fade)
       const own = Number.isFinite(plan.blend) && (!plan.blendFrom || plan.blendFrom === this.activeClip);
@@ -775,7 +802,12 @@ export class SpellbladeAnimator {
         this.#restoreTouched();
         // (a plan may say how long: a Riposte out of a Guard finishes its entry on the server's clock)
         this.composition.release(Number.isFinite(plan.entrySec) ? plan.entrySec : Math.max(duration, /Whirl/.test(plan.clip) ? WHIRL_ENTRY_SEC : TECHNIQUE_ENTRY_SEC), { space: 'model' });
+        this.inertia?.clearOffsets();
+        this.inertialPending = null;
         duration = 0;
+      } else if (plan.clip === 'Death' || this.activeClip === 'Death') {
+        this.inertia?.reset();
+        this.inertialPending = null;
       }
       let startProgress = 0;
       if (duration > 0) {
@@ -842,9 +874,28 @@ export class SpellbladeAnimator {
       if (GAIT_CLIPS.has(entry.clip)) entry.action.time = gaitTime(this.gaitPhase, entry.action.getClip().duration);
     }
 
+    // (a) Same-clip restart of Stagger / Block_Impact (where main hard-cuts back to t=0)
+    if (this.inertia && this.inertialSwitches.sameClip && !switchingClip && !loop && step > 0 &&
+        SAME_CLIP_RESTART.test(plan.clip) && this.lastActiveTime - action.time > 0.05) {
+      this.inertialPending = { duration: 0.09 };
+    }
+    this.lastActiveTime = action.time;
+
+    // (c) Leaving a machine back to on foot (where main hard-cuts out of the seat/station)
+    if (this.dismountPending && !plan.ramMounted && !plan.flightMounted && !plan.mounted && !plan.dragOonSeated) {
+      this.dismountPending = false;
+      if (this.inertia && this.inertialSwitches.dismount && this.inertia.hasHistory() && plan.clip !== 'Death') {
+        this.inertialPending = { duration: 0.22 };
+      }
+    }
+    if (plan.flightMounted) this.mountedKind = 'flight';
+    else if (plan.ramMounted) this.mountedKind = 'ram';
+
     this.#restoreTouched();
+    this.#restoreInertial();
     this.mixer.update(0);
     this.composition.blendOut(step);
+    this.#inertialize(step);
     this.#applyProcedural(plan.motion);
     // A machine's own pose applies its character layer after mounting.
     if (!plan.ramMounted && !plan.flightMounted && !plan.mounted) this.#applyCharacter();
@@ -863,7 +914,7 @@ export class SpellbladeAnimator {
     return true;
   }
 
-  applyMounted(machine,now,grips){this.siege.apply(machine,now,grips);if(this.#applyCharacter({pinned:true,casing:grips?.casing??null}))this.#followPauldrons();}
+  applyMounted(machine,now,grips){this.mountedKind='ballista';this.dismountPending=false;this.siege.apply(machine,now,grips);this.#syncInertia(this.frameStep||1/60);if(this.#applyCharacter({pinned:true,casing:grips?.casing??null}))this.#followPauldrons();}
   // combat: { attackAge, guarding, yawOffset } for the mounted sword arm (mountedSwordArm.mjs), which takes the sword
   // arm from the riding pose while a strike or the guard has it
   applyFightFlight(grips, priority = false, machine = null, now = 0, dt = 1/60, combat = null){
@@ -873,17 +924,21 @@ export class SpellbladeAnimator {
     _rootInv.copy(this.root.matrixWorld).invert();
     this.root.getWorldQuaternion(_rootQuatInv).invert();
     this.mountedSword.apply(combat, now, dt);
+    this.mountedKind = 'flight';
+    this.dismountPending = false;
+    this.#syncInertia(Number.isFinite(dt) ? Math.max(0, Math.min(0.1, dt)) : 1 / 60);
     this.#applyCharacter({ pinned: true });
     this.#followPauldrons();
   }
   applyRam(station){
+    this.mountedKind='ram';this.dismountPending=false;
     this.ramArms=new Map([...this.bones.values()].map(b=>[b,{q:b.quaternion.clone(),p:b.position.clone()}]));
     this.ramPose??=new RamOperatorPose(this.root,this.bones,this.siege,this.soles);
-    this.ramPose.apply(station);this.#applyCharacter({pinned:true,casing:station?.casing??null});this.#followPauldrons();
+    this.ramPose.apply(station);this.#syncInertia(this.frameStep||1/60);this.#applyCharacter({pinned:true,casing:station?.casing??null});this.#followPauldrons();
   }
   restoreRamArms(){for(const [b,t]of this.ramArms??[]){b.quaternion.copy(t.q);b.position.copy(t.p);}this.ramArms=null;}
-  releaseRam(){this.restoreRamArms();this.siege.releaseStanding();}
-  releaseMounted(){this.dragOonPose?.release?.();this.flightRider?.restore?.();if(this.siege.release())this.reset();}
+  releaseRam(){this.restoreRamArms();this.siege.releaseStanding();if(this.mountedKind==='ram'){this.mountedKind=null;this.dismountPending=true;}}
+  releaseMounted(){const wasMounted=this.mountedKind!==null||Boolean(this.dragOonPose?.active)||Boolean(this.siege?.active);this.dragOonPose?.release?.();this.flightRider?.restore?.();if(this.siege.release())this.reset({keepInertiaHistory:true});if(wasMounted){this.mountedKind=null;this.dismountPending=true;}}
 
   #clipOf(action) {
     for (const [name, candidate] of this.actions) if (candidate === action) return name;
@@ -895,13 +950,17 @@ export class SpellbladeAnimator {
   }
 
   /** Fully reset all touched bones, compositional tracks, fading actions, and mixer channels to clean baseline. */
-  reset() {
+  reset({ keepInertiaHistory = false } = {}) {
     this.dragOonPose?.release?.();
     for (const arm of this.wristTwist) arm.lastRoll = null;
     this.castPalm = 0;
     this.castPalmRoll = this.castPalmTurn = null;
     this.#restoreCharacter();
     this.#restoreTouched();
+    this.#restoreInertial();
+    if (!keepInertiaHistory) this.inertia?.reset();
+    this.inertialPending = null;
+    this.lastActiveTime = 0;
     if (this.composing) {
       this.composition.release(0);
       this.composing = false;
@@ -927,6 +986,57 @@ export class SpellbladeAnimator {
       bone.position.copy(saved.p);
     }
     this.touched.clear();
+  }
+
+  #restoreInertial() {
+    for (const [bone, saved] of this.inertialSaved) {
+      bone.quaternion.copy(saved.q);
+      bone.position.copy(saved.p);
+    }
+    this.inertialSaved.clear();
+  }
+
+  #readInertialSource() {
+    const rot = this.inertialBones.map((b) => [b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w]);
+    const pos = new Map();
+    for (const name of INERTIAL_POS_BONES) {
+      const b = this.bone(name);
+      if (b) pos.set(name, [b.position.x, b.position.y, b.position.z]);
+    }
+    return { rot, pos };
+  }
+
+  #syncInertia(step) {
+    if (!this.inertia) return;
+    const { rot, pos } = this.#readInertialSource();
+    this.inertia.sync(rot, pos, step);
+  }
+
+  #inertialize(step) {
+    if (!this.inertia) return;
+    const { rot, pos } = this.#readInertialSource();
+    if (this.inertialPending) {
+      const opts = this.inertialPending;
+      this.inertialPending = null;
+      if (this.inertia.hasHistory()) this.inertia.transition(rot, pos, step, opts);
+    }
+    if (!this.inertia.isActive()) {
+      this.inertia.sync(rot, pos, step);
+      return;
+    }
+    // Save raw pre-inertial pose so #restoreInertial() restores it before the next mixer.update(0) (no held-bone pile-up).
+    for (const b of this.inertialBones) {
+      this.inertialSaved.set(b, { q: b.quaternion.clone(), p: b.position.clone() });
+    }
+    const { rot: outRot, pos: outPos } = this.inertia.apply(rot, pos, step);
+    for (let i = 0; i < this.inertialBones.length; i += 1) {
+      const q = outRot[i];
+      this.inertialBones[i].quaternion.set(q[0], q[1], q[2], q[3]);
+    }
+    for (const [name, p] of outPos) {
+      const b = this.bone(name);
+      if (b) b.position.set(p[0], p[1], p[2]);
+    }
   }
 
   // rotate a bone about an axis given in the character's root space, through the bone's own pivot
