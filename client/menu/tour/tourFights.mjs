@@ -15,6 +15,7 @@
 // `up` (0..1: how much the camera looks up) and the rival's `looking` (0..1: his eyes on the sky).
 
 import { reactionPose } from '../../game/spellbladeMotion.mjs';
+import { fireDanceTurns } from '../../game/spellbladeAnimationPlan.mjs';
 
 const clamp01 = (t) => Math.max(0, Math.min(1, t));
 const smooth = (t) => { const s = clamp01(t); return s * s * (3 - 2 * s); };
@@ -91,13 +92,8 @@ const FIREBALL = {
     ], t);
     // shoved back by the guard break, then blown back by the fireball; he burns where he falls
     const u = 1.9 + keyed([[2.38, 0], [2.8, 0.45], [3.6, 0.2], [4.2, 0.1], [4.5, 0.75], [5.4, 0.9], [6.4, 1.1]], t);
-    // flailing while he burns
-    const flail = t > 4.3 && t < 5.5 ? Math.sin(t * 17) * 0.5 : 0;
-    const rotations = flail ? [
-      { bone: 'upper_arm.L', axis: [0, 0, 1], angle: -0.9 + flail },
-      { bone: 'upper_arm.R', axis: [0, 0, 1], angle: 0.6 - flail },
-      { bone: 'head', axis: [0, 1, 0], angle: flail * 0.6 },
-    ] : [];
+    // flailing while he burns (the arena's fire death is this same flap: fireDanceTurns)
+    const rotations = t > 4.3 && t < 5.5 && Math.sin(t * 17) !== 0 ? fireDanceTurns(t) : [];
     return { u, v: 0, lift: 0, heading: Math.PI, ...clip, crouch: 0, rotations };
   },
   cues: [

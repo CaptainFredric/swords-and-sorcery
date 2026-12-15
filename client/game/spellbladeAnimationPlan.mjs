@@ -169,6 +169,23 @@ export const WHITE_FLAG = Object.freeze({
   // with a foe beside him: a swish, then a beat of en garde, over and over
   swishEvery: 2.2,
 });
+// Felled by fire: he does not fall. He burns on his feet, staggering again and again with his arms flapping and his
+// head shaking, until his return: the menu round's burning rival (client/menu/tour/tourFights.mjs FIREBALL), the
+// same stagger every restaggerSec and the same flap, for as long as he is down.
+export const FIRE_DANCE = Object.freeze({ restaggerSec: 0.6, flapFrom: 0.1, flapRate: 17, flap: 0.5 });
+/** The burning flap at `t` seconds (its own clock): the arms up and down out of phase, the head shaking. */
+export function fireDanceTurns(t) {
+  const flap = Math.sin(t * FIRE_DANCE.flapRate) * FIRE_DANCE.flap;
+  return [
+    { bone: 'upper_arm.L', axis: [0, 0, 1], angle: -0.9 + flap },
+    { bone: 'upper_arm.R', axis: [0, 0, 1], angle: 0.6 - flap },
+    { bone: 'head', axis: [0, 1, 0], angle: flap * 0.6 },
+  ];
+}
+function fireDancePlan(age) {
+  const t = Math.max(0, age);
+  return { ...fixed('Stagger', t % FIRE_DANCE.restaggerSec), fallback: 'Death', fallbackTime: t, fireDance: t >= FIRE_DANCE.flapFrom ? t : null };
+}
 let whiteFlagOverride = null;
 /** For previews and captures: 0 never, 1 always; null returns to WHITE_FLAG.chance. */
 export function setWhiteFlagDefeatChance(chance) {
@@ -502,6 +519,7 @@ export function resolveSpellbladeAnimationPlan({ state, player = {}, serverNow =
   if (state === 'dead') {
     // A staged corpse can remain indefinitely; its death clock must survive a missing respawn deadline.
     const deathAt = finite(player.deathAt, finite(player.respawnAt, serverNow + RESPAWN_SEC) - RESPAWN_SEC);
+    if (player.deathByFire && !player.restlessAsleep) return fireDancePlan(serverNow - deathAt);
     if (whiteFlagDefeat(player, deathAt)) return whiteFlagPlan(player, serverNow - deathAt);
     return fixed('Death', serverNow - deathAt);
   }
