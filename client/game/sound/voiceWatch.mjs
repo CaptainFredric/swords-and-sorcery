@@ -121,7 +121,9 @@ export function liveHazards(now, { flightBurnZones = [], oneHitFields = [], oneH
   return hazards;
 }
 
-const sameSide = (a, b) => Boolean(a && b && (a.id === b.id || (a.team && b.team && a.team === b.team)));
+// (one side: the same knight, a teammate, or Practice's Squire Lowe Lee and the humans there: practiceAlly.mjs)
+const sameSide = (a, b) => Boolean(a && b && (a.id === b.id || (a.team && b.team && a.team === b.team)
+  || (a.practiceAlly && b.actorKind === 'human') || (b.practiceAlly && a.actorKind === 'human')));
 
 // the arena's lowest ground (a floor, or a ramp's lower end): nothing under it can be landed on (null without one)
 const lowestCache = new WeakMap();
@@ -256,7 +258,7 @@ export class VoiceWatch {
       if (prowess >= PROWESS.full && state.prowess < PROWESS.full && now - state.hurtAt <= WATCH.ready.withinSec) out.push({ speaker: knight.id, tags: ['hurtToReady'] });
       if (state.prowess > 0 && prowess <= 0 && now - state.hurtAt <= 4.0) out.push({ speaker: knight.id, tags: ['prowessDepleted'] });
       state.prowess = prowess;
-      const foes = living.filter((other) => other.id !== knight.id);
+      const foes = living.filter((other) => other.id !== knight.id && !sameSide(other, knight));
       if (!foes.length) continue;
       const at = flat(knight.position);
       const nearest = foes.map((foe) => {
@@ -631,7 +633,7 @@ export class VoiceWatch {
     const yaw = attacker.yaw ?? 0;
     const facing = { x: -Math.sin(yaw), z: -Math.cos(yaw) };
     return knights.some((foe) => {
-      if (!foe?.position || foe.id === attackerId || foe.alive === false) return false;
+      if (!foe?.position || foe.id === attackerId || foe.alive === false || sameSide(foe, attacker)) return false;
       const to = { x: foe.position.x - attacker.position.x, z: foe.position.z - attacker.position.z };
       const distance = length(to);
       return distance <= 4.0 && (distance < 1e-6 || dot(to, facing) / distance >= Math.cos((45 * Math.PI) / 180));

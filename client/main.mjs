@@ -1,4 +1,5 @@
 import { stableLobbyMarkup, lobbyControls, arenaOptions, syncRuleForm, ruleFormSettings } from './menu/lobbyControls.mjs';
+import { isQuietRefusal } from './ui/quietRefusals.mjs';
 import { ONE_HIT_PRESETS } from '../shared/src/oneHitInfusions.mjs';
 import {SIEGE_SKILL_OPTIONS,SIEGE_SKILL_NAMES,SIEGE_SLOT_BY_MACHINE,canonicalSiegeSkillId} from '../shared/src/siegeLoadout.mjs';
 import {privateRoomPreview,PRIVATE_MODE_DEFAULTS,privateMode} from './menu/privateRoomRules.mjs';
@@ -4025,6 +4026,15 @@ function updateInspectionControls() {
       'practice-hostile-spawn','practice-hostile-reset','practice-hostile-remove'];
     for(const id of hostTools){const button=$('#'+id);if(button)button.disabled=true;}
   }
+  // the ally's buttons: only CALL until he is here; his behaviour shown pressed
+  {
+    const squire=latestSnapshot?.players?.find(p=>p.practiceAlly);
+    const host=!shared||latestSnapshot?.sharedPracticeHostId===socket.playerId;
+    $('#practice-ally-call').textContent=squire?'SQUIRE LOWE LEE · RECALL':'SQUIRE LOWE LEE · CALL';
+    $('#practice-ally-call').disabled=!host||frozen;
+    for(const id of ['follow','stay','wound','remove']){const b=$('#practice-ally-'+id);if(b)b.disabled=!squire||!host||frozen;}
+    for(const id of ['follow','stay']){const b=$('#practice-ally-'+id);b?.setAttribute('aria-pressed',String(squire?.practiceAlly?.behavior===id));b?.classList.toggle('practice-primary-btn',squire?.practiceAlly?.behavior===id);}
+  }
   // The generic Practice button policy above may re-enable buttons inside
   // expandable sections. Restore Shared Practice host authority LAST, for
   // both the selects and the preset buttons within Ultimate Knight drills.
@@ -4241,6 +4251,9 @@ knightConfigPanel?.addEventListener('click',event=>{
 $('#practice-st-perry')?.addEventListener('click', () => socket.practiceSpawnDummy('ST_PERRY'));
 $('#practice-canonization')?.addEventListener('click', () => socket.practiceSpawnDummy('CANONIZATION'));
 $('#practice-remove').addEventListener('click', () => socket.practiceRemoveDummy());
+// Squire Lowe Lee, Practice's ally (shared/sim/practiceAlly.mjs): beside the drill dummy, not instead of it
+for (const [id, action] of [['call', 'spawn'], ['follow', 'follow'], ['stay', 'stay'], ['wound', 'wound'], ['remove', 'remove']])
+  $('#practice-ally-' + id)?.addEventListener('click', () => socket.send({ type: 'practiceAlly', action }));
 // Practice Ultimate is always charged by authoritative room state.
 // No Ready Ultimate button or extra activation is needed.
 const practiceOneHit=$('#practice-one-hit');
@@ -4325,7 +4338,7 @@ function updateStPerryUI(snapshot) {
     practiceCanonizationBtn?.classList.add('hidden');
     return;
   }
-  const dummy = snapshot.players?.find((p) => p.actorKind === 'dummy');
+  const dummy = snapshot.players?.find((p) => p.actorKind === 'dummy' && !p.practiceAlly);
   const isPerry = dummy?.practiceMode === 'ST_PERRY';
   const isCanonized = dummy?.practiceMode === 'CANONIZATION';
   const perryData = dummy?.stPerry;
@@ -4616,6 +4629,8 @@ socket.on('error', (message) => {
   const errorText = message.message || 'Could not enter that match.';
   if (router.current === SCREEN_IDS.LOBBY && socket.roomCode) { $('#lobby-error').textContent=errorText; return; }
   if (!shouldRouteSocketError(socket.roomCode, latestSnapshot)) {
+    // (a refusal a tile or the gauge already shows is not shouted again: quietRefusals.mjs)
+    if (isQuietRefusal(errorText)) return;
     hud.flashText(errorText.toUpperCase(), 'danger');
     return;
   }

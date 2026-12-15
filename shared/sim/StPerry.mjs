@@ -558,7 +558,7 @@ export function unlockCanonization(room, actor, nowSec, playerId = null) {
 
 export function recordPerryParry(room, attacker, defender, nowSec) {
   if (room?.mode !== 'PRACTICE') return;
-  const dummy = [...(room.players?.values() ?? [])].find((p) => p.actorKind === 'dummy');
+  const dummy = [...(room.players?.values() ?? [])].find((p) => p.actorKind === 'dummy' && !p.practiceAlly);
   if (!dummy || !dummy.stPerry) return;
 
   // Case 1: St. Perry (defender) legitimately parried a human player's strike (attacker)
@@ -603,7 +603,7 @@ export function recordPerryParry(room, attacker, defender, nowSec) {
 
 export function recordPerryDamage(room, attackerId, victimId, source, nowSec, amount = 0, healthBefore = undefined) {
   if (room?.mode !== 'PRACTICE') return;
-  const dummy = [...(room.players?.values() ?? [])].find((p) => p.actorKind === 'dummy');
+  const dummy = [...(room.players?.values() ?? [])].find((p) => p.actorKind === 'dummy' && !p.practiceAlly);
   if (!dummy || !dummy.stPerry) return;
 
   if (victimId === dummy.id) {

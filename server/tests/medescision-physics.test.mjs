@@ -5,7 +5,7 @@ import { Room } from '../../shared/sim/Room.mjs';
 import { stepRoom, beginAttack, setGuard } from '../../shared/sim/combat.mjs';
 import { applyRoomCommand } from '../../shared/sim/wire.mjs';
 import { damageFleetMachine } from '../../shared/sim/fleetGeometry.mjs';
-import { MEDESCISION, MEDESCISION_BODY as BODY, medescisionShield, spearerThrustDir, medescisionRopeShape, medescisionMuzzle, medescisionAimAt } from '../../shared/sim/medescision.mjs';
+import { MEDESCISION, MEDESCISION_BODY as BODY, medescisionShield, spearerThrustDir, medescisionRopeShape, medescisionMuzzle, medescisionAimAt, medescisionPoint } from '../../shared/sim/medescision.mjs';
 import { anchorFor, bodyOf } from '../../shared/sim/medescisionRope.mjs';
 import { bodyContacts } from '../../shared/sim/medescisionBody.mjs';
 
@@ -689,7 +689,7 @@ test('it can drift: full lock at top speed holds; a tap of the handbrake (Sprint
   }
 });
 
-test('parkour: hooked onto a terrace, winding in against the wall under it, the rope heaves the carriage up and over; a castle-wall height it cannot climb', () => {
+test('parkour: hooked onto a terrace, winding in against the wall under it, the rope heaves the carriage up and over (4 m now within its heave); a castle-wall height it cannot climb', () => {
   const tryLedge = (H) => {
     const deck = { id: 'deck', center: [0, H - 0.1, -52], size: [20, 0.2, 80], y: H };
     const block = { id: 'block', center: [0, (H - 0.65) / 2, -52], size: [20, H - 0.65, 80] };
@@ -702,7 +702,7 @@ test('parkour: hooked onto a terrace, winding in against the wall under it, the 
     run(3.5, { attack: true, forward: 1 });
     return { m, vaulted: room.events.some(e => e.kind === 'vaulted') };
   };
-  for (const H of [1.5, 3]) {
+  for (const H of [1.5, 3, 4]) {
     const { m, vaulted } = tryLedge(H);
     assert.ok(vaulted && m.grounded && Math.abs(m.y - H) < 0.05 && m.z < -12.5, `up and over a ${H} m terrace: y ${m.y.toFixed(2)}, z ${m.z.toFixed(1)}`);
     assert.equal(m.health, m.maxHealth, 'and the landing cost it nothing');
@@ -710,6 +710,51 @@ test('parkour: hooked onto a terrace, winding in against the wall under it, the 
   }
   const { m, vaulted } = tryLedge(5);
   assert.equal(vaulted, false); assert.ok(m.y < 1.5, 'a 5 m wall is a wall');
+});
+
+// How deep the drawn hull (its corners and edges, tilted as it is) is inside any of the solids, at its worst.
+function hullInside(m, solids) {
+  let worst = 0;
+  for (const f of [-1.95, -1, 0, 1, 1.95]) for (const sd of [-0.95, 0, 0.95]) for (const u of [0.5, 1.0, 1.55]) {
+    const p = medescisionPoint(m, [sd, u, f]);
+    for (const b of solids) {
+      const d = Math.min(b.size[0] / 2 - Math.abs(p.x - b.center[0]), b.size[1] / 2 - Math.abs(p.y - b.center[1]), b.size[2] / 2 - Math.abs(p.z - b.center[2]));
+      if (d > worst) worst = d;
+    }
+  }
+  return worst;
+}
+const hookAndHaul = (world, hookAt, sec = 4) => {
+  const env = lab(world); const { m, run, room } = env;
+  const aim = medescisionAimAt(m, hookAt);
+  env.op = { yaw: aim.yaw, pitch: aim.pitch };
+  run(0.2); applyRoomCommand(room, env.a, { type: 'attack', down: true }, env.clock.t);
+  run(0.4, { attack: true });
+  assert.equal(m.harpoon.attach?.kind, 'world', 'hooked');
+  let inside = 0, tipped = 0;
+  run(sec, { attack: true, forward: 1 }, () => { inside = Math.max(inside, hullInside(m, world.solids)); tipped = Math.max(tipped, Math.abs(m.pitch ?? 0), Math.abs(m.roll ?? 0)); });
+  return { m, room, inside, tipped, vaults: room.events.filter(e => e.kind === 'vaulted') };
+};
+
+test('parkour: hooked over the top of a free-standing wall, the heave takes it over and down the far side, never through the stone', () => {
+  const wall = { id: 'wall', center: [0, 1.1, -13], size: [20, 2.2, 0.6] };
+  const { m, inside, tipped, vaults } = hookAndHaul(withSolids([wall]), { x: 0, y: 2.1, z: -13 });
+  assert.ok(vaults.length && vaults[0].over, 'heaved over it: ' + JSON.stringify(vaults));
+  assert.ok(m.z < -14.5 && m.grounded && Math.abs(m.y) < 0.05, `down on the far side: z ${m.z.toFixed(1)}, y ${m.y.toFixed(2)}`);
+  assert.ok(inside < 0.06, 'its hull stayed out of the wall: ' + inside.toFixed(2));
+  assert.ok(tipped < 1, 'and it came down on its wheels: ' + tipped.toFixed(2));
+});
+
+test('parkour: a wall-walk narrower than the carriage is no place to throw it: held at the face, not heaved into the stone behind', () => {
+  // a 3 m terrace only 2.5 m deep, a tall wall behind it
+  const H = 3, deck = { id: 'walk', center: [0, H - 0.1, -14.25], size: [20, 0.2, 2.5], y: H };
+  const block = { id: 'under', center: [0, (H - 0.65) / 2, -14.25], size: [20, H - 0.65, 2.5] };
+  const back = { id: 'curtain', center: [0, 4, -16], size: [20, 8, 1] };
+  const { m, inside, tipped, vaults } = hookAndHaul(withSolids([block, back], [deck]), { x: 0, y: H - 0.3, z: -13.3 });
+  assert.equal(vaults.length, 0, 'no heave');
+  assert.ok(m.y < 1, 'still at the foot of it: y ' + m.y.toFixed(2));
+  assert.ok(inside < 0.06, 'never pressed into the stone: ' + inside.toFixed(2));
+  assert.ok(tipped < 1, 'nor rolled over by the winch: ' + tipped.toFixed(2));
 });
 
 // --- Spearer of Bad News: damage along the stroke, and cover thrust by thrust ---------------------------------------
