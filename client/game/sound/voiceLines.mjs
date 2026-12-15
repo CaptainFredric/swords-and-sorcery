@@ -2815,7 +2815,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
       { words: 'Did you get it? Did you get it? Did you get it? Did you get it? Did you get it? Did you get it? Did you get it? Did you get it?', beats: [{ words: 'Did you get it?' }, { at: 0.86, words: 'Did you get it?' }, { at: 1.38, words: 'Did you get it?' }, { at: 1.90, words: 'Did you get it?' }, { at: 2.44, words: 'Did you get it?' }, { at: 2.96, words: 'Did you get it?' }, { at: 3.48, words: 'Did you get it?' }, { at: 4.02, words: 'Did you get it?' }], loop: 4.2 },
     ],
     trigger: 'newsInquiry',
-    priority: 'normal', rarity: 1, cooldown: 30,
+    priority: 'normal', rarity: 0.45, cooldown: 65,
     section: 'Battle & Abilities',
     credits: {
       title: 'Did You Get It?',

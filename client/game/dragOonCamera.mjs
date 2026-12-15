@@ -1,6 +1,6 @@
 // Camera solver for DRAG-OON across Elevated 3P default, Exterior Gunner ('sight'),
-// optional Interior Cockpit ('cockpit'), Passenger aperture/side 3P, smooth
-// grounded<->airborne transitions, and wall/roof occlusion clipping.
+// Passenger aperture/side 3P, smooth grounded<->airborne transitions,
+// and wall/roof occlusion clipping.
 import { clip } from './deathCam.mjs';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -47,8 +47,8 @@ export function dragOonCameraTarget({
   const bz = machine?.z ?? machine?.position?.z ?? 0;
   const hullCore = [bx, by + 1.55, bz];
 
-  // Exterior Gunner ('sight'), optional Interior Cockpit ('cockpit'), and Passenger aperture ('sight')
-  if ((view === 'sight' || view === 'cockpit') && sightPose?.position) {
+  // Exterior Gunner ('sight') and Passenger aperture ('sight')
+  if (view === 'sight' && sightPose?.position) {
     const desired = [sightPose.position.x, sightPose.position.y, sightPose.position.z];
     const safePos = reach ? clip(reach, hullCore, desired, 0.24) : desired;
     return { position: safePos, dist: 0, view };

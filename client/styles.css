@@ -535,6 +535,7 @@ body.took-steel::after{content:"";position:fixed;inset:0;z-index:50;pointer-even
    not the siege Skill. Its label and real cooldown remain visible on desktop. */
 .ballista-mounted:not(.flight-mounted) .abilities {display:flex;}
 .ballista-mounted:not(.flight-mounted) .abilities .ability:not(.siege-skill-ability) {display:none !important;}
+.medescision-mounted .abilities .ability.ultimate {display:flex !important;}
 .flight-mounted .bottom-hud { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 .flight-mounted .guard-block { display: block !important; opacity: 1 !important; position: static; transform: none; width: 250px; margin-top: 6px; }
 .guard-block.flight-persistent { opacity: 1 !important; display: block !important; }

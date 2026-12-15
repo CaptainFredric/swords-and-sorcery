@@ -589,6 +589,18 @@ export function resetSiegeBladesRound(room, nowSec) {
     player.ultimateLockedUntil = -Infinity;
     player.recoverUntil = -Infinity;
     player.dizzyUntil = -Infinity;
+    player.staggerUntil = -Infinity;
+    if (player.stagger) { player.stagger.value = 0; player.stagger.lastAt = -Infinity; }
+    player.guardBrokenUntil = -Infinity;
+    player.oneHitFrozenUntil = -Infinity;
+    player.leftUnspeared = null;
+    player.leftUnspearedSprint = 0;
+    player.medescisionDrag = 0;
+    player.medescisionDeclinedUntil = -Infinity;
+    player.medescisionPatientOf = null;
+    player.operatingMedescisionId = null;
+    player.restlessCarrying = null;
+    player.tornGround = null;
     player.gauntlet = null;
     player.operatingRamId = null;
     player.operatingBallistaId = null;

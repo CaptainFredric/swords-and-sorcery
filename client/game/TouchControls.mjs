@@ -99,8 +99,8 @@ const ROLE_CONTROL_VISIBILITY = {
   ballista: new Set(['attack', 'guard', 'jump', 'crouch', 'sprint', 'dash', 'ultimate', 'siegeSkill', 'siegeSweep', 'interact', 'siegeView']),
   ram: new Set(['attack', 'guard', 'jump', 'crouch', 'sprint', 'dash', 'ultimate', 'ramFlick', 'siegeSkill', 'interact', 'siegeView']),
   flight: new Set(['attack', 'guard', 'jump', 'crouch', 'sprint', 'dash', 'ultimate', 'siegeSkill', 'siegeWeapon', 'interact', 'siegeView']),
-  // Medescision: the harpoon, letting go, the Leap (Jump), the handbrake (Sprint), the Skill, gunner View, and leaving the seat
-  medescision: new Set(['attack', 'guard', 'jump', 'sprint', 'siegeSkill', 'interact', 'siegeView']),
+  // Medescision: the harpoon, letting go, the Leap (Jump), the handbrake (Sprint), the Skill, Prowess/Ultimate, gunner View, and leaving the seat
+  medescision: new Set(['attack', 'guard', 'jump', 'sprint', 'siegeSkill', 'ultimate', 'interact', 'siegeView']),
 };
 
 const svg = (icon) => iconSvg(icon);
@@ -535,7 +535,7 @@ export class TouchControls {
     if(active){this.ramMounted=false;this.layer.classList.remove('touch-mounted','touch-ram');this.#setMotionIndicator('idle');}
   }
 
-  reset() {
+  reset({ keepStick = false } = {}) {
     this.#clearValkyrieRitual();
     this.#setMotionIndicator('idle');
     this.input.onAimCancelled?.();
@@ -564,7 +564,7 @@ export class TouchControls {
       if (latched.ultimate) this.input.flightUltimate?.(false, 'touch');
     }
     this.valkyrieTouchLatched.clear();
-    this.#endStick();
+    if (!keepStick) this.#endStick();
     if (this.look) this.#gateHeld('look', false, `touch-look:${this.look.id}`, false);
     this.look = null;
     this.sprintLatched = false;this.chargeHeld=false;
@@ -862,10 +862,11 @@ export class TouchControls {
         this.ramMounted!==ram||this.ballistaMounted!==ballista||this.dragMounted!==drag||
         this.dragOpMounted!==dragOp||this.dragPaxMounted!==dragPax;
       if((this.ramMounted!==undefined&&this.ramMounted!==ram)||this.flightMounted!==flight||(this.medMounted!==undefined&&this.medMounted!==med)||
-        this.dragMounted!==drag||(drag&&this.dragOpMounted!==dragOp))this.reset();
+        this.dragMounted!==drag||(drag&&this.dragOpMounted!==dragOp))this.reset({keepStick:Boolean(mounted&&ram&&local.alive)});
       if(!local.alive && (this.valkyrieTouchLatched.size > 0 || this.held.size > 0)) this.reset();
       this.ramMounted=ram;this.ballistaMounted=ballista;this.medMounted=med;
       this.flightMounted=flight;this.dragMounted=drag;this.dragOpMounted=dragOp;this.dragPaxMounted=dragPax;this.mounted=mounted;
+      if(this.stick&&layoutChanged)this.#moveStick({clientX:this.stick.lastClientX??this.stick.clientX,clientY:this.stick.lastClientY??this.stick.clientY});
       const reverseAvailable=Boolean(ram&&rb?.reverseChargeAvailable);
       if(this.ramReverseAvailable!==reverseAvailable){
         this.ramReverseAvailable=reverseAvailable;
@@ -1269,7 +1270,7 @@ export class TouchControls {
     this.mounted = false;
     this.dragPaxSpellEligible = false;
     this.layer.classList.remove(
-      'touch-mounted', 'touch-ram', 'touch-ballista', 'touch-flight',
+      'touch-mounted', 'touch-ram', 'touch-ballista', 'touch-medescision', 'touch-flight',
       'touch-dragoon', 'touch-dragoon-operator', 'touch-dragoon-passenger',
       'airborne', 'mounted-steel-available',
     );

@@ -440,8 +440,6 @@ export class DragOonRenderer {
     let nodeName = 'cam_aim_external';
     if (role === 'passenger' && st) {
       nodeName = view === 'sight' ? `fx_spellcast_${st.id}` : st.cameraNode;
-    } else if (view === 'cockpit') {
-      nodeName = 'fp_camera';
     } else if (view === 'sight') {
       nodeName = 'cam_gunner_exterior';
     } else if (airborne) {
@@ -459,8 +457,6 @@ export class DragOonRenderer {
     // Fallback math aligned with Castleward frame
     const local = role === 'passenger' && st
       ? (view === 'sight' ? st.aperture : st.camera)
-      : view === 'cockpit'
-      ? DRAG_OON_GEOMETRY.cameras.fp
       : view === 'sight'
       ? DRAG_OON_GEOMETRY.cameras.gunnerExterior
       : airborne

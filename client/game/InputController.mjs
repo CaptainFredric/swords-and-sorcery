@@ -546,7 +546,7 @@ export class InputController {
     this.onGuardLocal(this.guardHeld);
   }
 
-  releaseInputs() {
+  releaseInputs({ preserveMovement = false } = {}) {
     if(this.ultimateGesture==='charge')this.socket.oneHitRelease?.({cancel:true});
     this.ultimateSources.clear();
     this.ultimateGesture=null;
@@ -567,10 +567,19 @@ export class InputController {
     // (a Skill key held as focus goes is let go unused: a tap is a deliberate release)
     if (this.skillHold) this.skillKeyUp(true);
     this.skillSwapKeys.clear();
-    if (this.allowAction) {
+    let preserveCodes = null;
+    if (preserveMovement) {
+      preserveCodes = new Set();
+      for (const code of this.keys) {
+        const act = this.actionOf.get(code);
+        if ((MOVE_ACTIONS.has(act) || act === 'sprint') && !this.blockedKeys.has(code)) {
+          preserveCodes.add(code);
+        }
+      }
+    } else if (this.allowAction) {
       for (const code of this.keys) if (GATED_ACTIONS.has(this.actionOf.get(code))) this.blockedKeys.add(code);
     } else this.blockedKeys.clear();
-    releaseHeldInputs(this);
+    releaseHeldInputs(this, { preserveCodes });
     this.blockedHolds.clear();
     this.onInputsReleased?.();
   }

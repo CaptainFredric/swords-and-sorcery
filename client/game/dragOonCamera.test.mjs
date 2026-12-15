@@ -36,7 +36,7 @@ test('dragOonCameraTarget widens during Flight Like Hell and high-speed Rite of 
   assert.ok(rCam.dist > fCam.dist + 1.5, 'fast Rite trajectory widens framing proportionally');
 });
 
-test('dragOonCameraTarget elevates grounded 3P view smoothly and clips Gunner/Cockpit against walls', () => {
+test('dragOonCameraTarget elevates grounded 3P view smoothly and clips Gunner against walls', () => {
   const grounded = { x: 0, y: 0, z: 0, grounded: true, velocity: { x: 0, y: 0, z: 0 } };
   const flying = { x: 0, y: 2, z: 0, grounded: false, flightLikeHell: { active: true }, velocity: { x: 0, y: 2, z: -2 } };
   const camState = {};
@@ -50,7 +50,7 @@ test('dragOonCameraTarget elevates grounded 3P view smoothly and clips Gunner/Co
   const a1 = dragOonCameraTarget({ reach: () => 1, machine: flying, view: 'third', yaw: 0, pitch: 0, camState, dt: 0.016 });
   assert.ok(a1.airBlend > 0.05 && a1.airBlend < 0.35, `expected smooth partial takeoff blend, got ${a1.airBlend}`);
 
-  // Wall occlusion clips both Exterior Gunner ('sight') and Interior Cockpit ('cockpit') safely inside clearance
+  // Wall occlusion clips Exterior Gunner ('sight') safely inside clearance
   const wallInFront = { center: [0, 2.0, -1.35], size: [4.0, 4.0, 0.3] };
   const reachWall = (from, to) => segmentAabbHit(from, to, wallInFront)?.t ?? 1;
   const gunnerOpen = dragOonCameraTarget({

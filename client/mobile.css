@@ -947,7 +947,7 @@ body.touch-layout-editor-open #practice-overlay {
 .touch-mounted.touch-dragoon.touch-dragoon-operator :is(.touch-attack,.touch-guard,.touch-jump,.touch-crouch,.touch-siegeSkill):not([hidden]) { display:grid; }
 /* Medescision: its six (Harpoon, Let Go, Leap, Brake, the Skill, and Leave in Practice) are all live while mounted;
    the generic mounted rule above hides Guard, Jump and Sprint for the other machines */
-.touch-mounted.touch-medescision :is(.touch-guard,.touch-jump,.touch-sprint):not([hidden]) { display:grid; }
+.touch-mounted.touch-medescision :is(.touch-guard,.touch-jump,.touch-sprint,.touch-ultimate):not([hidden]) { display:grid; }
 /* (its handbrake is a button, not the stick's sprint channel: full forward on the stick is full speed, not a slide) */
 .touch-controls.touch-mounted.touch-medescision:not(.inspection-flight) .touch-sprint:not([hidden]) { display:grid !important; }
 /* (not usable now, for a reason its label names: dimmed, still pressable; in use: lit) */

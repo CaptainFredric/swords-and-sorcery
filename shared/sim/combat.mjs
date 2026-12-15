@@ -10,7 +10,7 @@ import {withRestlessLadders,damageRestlessLadder,constrainRestlessCarry} from '.
 import { playerMovementWorld,detachedRamFistSolid } from './playerMovementWorld.mjs';
 import {lostSiegeMachines} from './siegeAbyss.mjs';
 import {stepFightFlightWeapons,stepFightFlightProjectiles} from './fightFlightWeapons.mjs';
-import {stepFightFlightSkill} from './fightFlightSkill.mjs';
+import {stepFightFlightSkill, endFightFlightSkill} from './fightFlightSkill.mjs';
 import {stepFlightRun} from './fightFlightRun.mjs';
 import {stepTerminalPreparation,advanceTerminalFlight,resolveTerminalFlight,stepFlightBurnZones,terminalFlightSteps} from './fightFlightTerminal.mjs';
 import {stepFightFlightRotor} from './fightFlightRotor.mjs';
@@ -1857,6 +1857,12 @@ export function killPlayer(room, victimId, attackerId, source, nowSec, killVaria
     room.dismountPlayerFromMachines?.(victim, nowSec, false);
   }
   ceaseActions(room, victim, nowSec);
+  for (const fm of getFleetMachines(room)) {
+    if (getMachineKind(fm) === 'flight' && fm.skill?.phase === 'active' && fm.skill.id === 'narrowToOne'
+        && fm.skill.targetId === victimId && (fm.skill.lockedOnce || (credited && credited === fm.operatorId))) {
+      endFightFlightSkill(room, fm, nowSec, 'targetDown');
+    }
+  }
   // A Renown Trial has one life and finite wave enemies. Dead rivals cannot
   // respawn to make a cleared wave impossible; the player ends the run instead.
   victim.respawnAt = room.mode === GAME_MODES.RENOWN_TRIALS

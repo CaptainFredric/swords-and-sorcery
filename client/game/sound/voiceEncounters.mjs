@@ -32,6 +32,7 @@ export const ENCOUNTERS = Object.freeze({
     followSec: 0.6,        // from the first asking to the round of them: in time with it, no breath between
     overwhelming: 12,      // without the question: this many thrusts landed in one barrage, and dead of it
     remembersSec: 1.6,     // said and only just over, a death still answers it
+    askAgainOnKill: 0.35,  // sometimes ask "Did you get it?" once more after defeating the foe
   }),
   harpoon: Object.freeze({
     hauled: 2.5,           // metres nearer the carriage than where it caught them
@@ -115,12 +116,13 @@ export class VoiceEncounters {
    * say(line, speaker, options): the voice's; raise(speaker, tags, options): a moment, as any other (true if anything was
    * said); cut(speaker): he breaks off; sustain(speaker, line): he goes on with a line that goes round (false if he no longer is); speaking(speaker): the line he is saying, or null.
    */
-  constructor({ say = () => false, raise = () => false, cut = () => {}, sustain = () => false, speaking = () => null } = {}) {
+  constructor({ say = () => false, raise = () => false, cut = () => {}, sustain = () => false, speaking = () => null, rand = Math.random } = {}) {
     this.say = say;
     this.sustain = sustain;
     this.raise = raise;
     this.cut = cut;
     this.speaking = speaking;
+    this.rand = rand;
     this.reset();
   }
 
@@ -197,10 +199,11 @@ export class VoiceEncounters {
       if (barrage.answer) {
         // (until then he is still asking)
         if (now < barrage.answer.at) { this.sustain(operator, rule.line); continue; }
+        const answer = barrage.answer;
         this.barrages.delete(operator);
         if (byId.get(operator)?.alive === false) continue;
         if (this.speaking(operator) === rule.line) this.cut(operator);
-        this.say(rule.payoff, operator, { earned: true, delay: 0.18 });
+        this.say(answer.line, operator, { ...(answer.part == null ? {} : { part: answer.part }), earned: true, delay: 0.18 });
         continue;
       }
       const carriage = carriages.find((m) => m?.operatorId === operator);
@@ -415,7 +418,12 @@ export class VoiceEncounters {
         const { round } = asked, into = round ? (((at + 0.05 - round.from) % round.seconds) + round.seconds) % round.seconds : 0;
         const mark = round ? at + 0.05 + (round.beats.find((beat) => beat >= into) ?? round.beats[0] + round.seconds) - into
           : at < asked.until ? asked.until : at + 0.3;
-        barrage.answer = { at: Math.min(mark, at + 1.2) };
+        const askAgain = this.rand() < ENCOUNTERS.news.askAgainOnKill;
+        barrage.answer = {
+          at: Math.min(mark, at + 1.2),
+          line: askAgain ? ENCOUNTERS.news.line : ENCOUNTERS.news.payoff,
+          part: askAgain ? 0 : null,
+        };
         out.victor = true;
       } else {
         if (barrage.hits >= ENCOUNTERS.news.overwhelming) out.kill.push('spearerKill');

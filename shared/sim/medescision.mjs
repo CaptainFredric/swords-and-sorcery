@@ -56,7 +56,7 @@ export const MEDESCISION = Object.freeze({
   winch: Object.freeze({ world: 15, machine: 12, enemy: 8.5 }), // m/s (an ally's: the pace; others: enemy)
   // after the harpoon is home: quick after a grapple, longer after a strike, longest after losing it
   reload: Object.freeze({ grappled: 0.2, missed: 0.5, struck: 0.6, severed: 4, destroyed: 6, loose: 1.75, launcherDown: 8 }),
-  // what can be broken: the rope (no Steel), the harpoon (naturally Sheathed in Steel) and the launcher
+  // what can be broken: the rope (no Steel), the harpoon and its launcher (naturally Sheathed in Steel)
   ropeHealth: 60, harpoonHealth: 90, launcherHealth: 160,
   loadRadius: 2.6, loadEnemies: false,
   // the ordinary harpoon retrieves whoever it strikes: it winds them in by itself, sets an enemy down once they are as
@@ -340,7 +340,7 @@ export function createMedescision({ id = 'medescision-practice', team = null, x 
     id, team, type: MEDESCISION_ID, kind: 'medescision',
     x, y, z, heading, yawRate: 0, speed: 0, steer: 0, velocity: { x: 0, y: 0, z: 0 }, grounded: true, sliding: false, pitch: 0, roll: 0,
     health: MEDESCISION.maxHealth, maxHealth: MEDESCISION.maxHealth, mode: 'MOBILE',
-    launcherHealth: MEDESCISION.launcherHealth, launcherDownUntil: 0,
+    launcherHealth: MEDESCISION.launcherHealth, launcherDownUntil: 0, launcherSteel: permanentSteel(nowSec),
     operatorId: null, controls: { forward: 0, right: 0, yaw: heading, pitch: 0, fireHeld: false },
     aim: { yaw: 0, pitch: 0.05 },
     supply: MEDESCISION.bed.supplyMax, charge: MEDESCISION.spearer.chargeMax,
@@ -509,7 +509,7 @@ export function stepMedescision(room, dt, nowSec, world = room.world, deps = {})
 function stepOneMedescision(room, m, dt, nowSec, world, deps) {
   const operator = m.operatorId ? room.players.get(m.operatorId) : null;
   if (m.operatorId && !operator?.alive) { if (operator) operator.operatingMedescisionId = null; m.operatorId = null; }
-  if (m.launcherDownUntil && nowSec >= m.launcherDownUntil) { m.launcherDownUntil = 0; m.launcherHealth = Math.round(MEDESCISION.launcherHealth / 2); push(room, m, 'launcherRestored', nowSec, {}); }
+  if (m.launcherDownUntil && nowSec >= m.launcherDownUntil) { m.launcherDownUntil = 0; m.launcherHealth = Math.round(MEDESCISION.launcherHealth / 2); m.launcherSteel = permanentSteel(nowSec); push(room, m, 'launcherRestored', nowSec, {}); }
   const g = geomOf(m), h = m.harpoon, sp = m.spearer;
   // Spearer of Bad News: thrusting while its Skill is held (or Attack, as any weapon), intercepting otherwise
   if (sp.active) spearerMode(sp, operator && (m.controls.fireHeld || (sp.pressedAt != null && nowSec - sp.pressedAt >= MEDESCISION.spearer.holdSec - 1e-9)) ? 'thrust' : 'intercept', nowSec);
@@ -842,7 +842,7 @@ function strike(room, m, hit, nowSec, deps) {
   } else {
     const machine = hit.kind === 'machine' ? machineTargets(room).find(t => t.machine.id === hit.id)?.machine : null;
     const steel = machine ? Math.round(machineSteelStrength(machine, hit.componentId, nowSec) * 100) / 100 : 0;
-    if (machine) {
+    if (machine && hit.machineKind !== 'medescision') {
       deps.damageFleetMachine?.(room, machine, MEDESCISION.harpoonDamage, m.operatorId, 'medescision-harpoon', nowSec, {
         componentId: hit.componentId ?? 'hull',
         point: hit.point,
@@ -867,6 +867,7 @@ function holdHarpoon(room, m, operator, dt, nowSec, world, deps) {
   if (!body) { releaseTether(room, m, nowSec, 'lost'); return; }
   h.position = body.point;
   const target = body.player ?? null;
+  if (target && ridesMachine(target)) { releaseTether(room, m, nowSec, 'mounted'); return; }
   if (target?.leftUnspeared && target.leftUnspeared.machineId === m.id) {
     const rawTension = Math.max(h.rope.tension ?? 0, h.rope.peakTension ?? 0);
     const prev = h.rope.exertTension ?? 0;
@@ -1310,8 +1311,10 @@ function machineSteelStrength(machine, componentId, nowSec) {
   let strength = 0;
   if (machine.kind === 'dragoon' || machine.class === 'drag-oon' || machine.type === 'drag-oon' || machine.fuel !== undefined) strength = 1;
   if ((componentId === 'Fist' && (machine.components?.Fist?.health ?? 0) > 0 && machine.fistMounted !== false)
-    || (componentId === 'harpoon' && machine.harpoon?.steel)) {
-    strength = Math.max(strength, componentId === 'harpoon' ? steelStrength(machine.harpoon.steel, nowSec) : 1);
+    || (componentId === 'harpoon' && machine.harpoon?.steel)
+    || (componentId === 'launcher' && (machine.launcherSteel || machine.kind === 'medescision'))) {
+    const compSteel = componentId === 'launcher' ? (machine.launcherSteel ?? permanentSteel(nowSec)) : machine.harpoon?.steel;
+    strength = Math.max(strength, componentId === 'Fist' ? 1 : steelStrength(compSteel, nowSec));
   }
   if (machine.componentSteel?.[componentId]) strength = Math.max(strength, steelStrength(machine.componentSteel[componentId], nowSec));
   if (machine.steel) strength = Math.max(strength, steelStrength(machine.steel, nowSec));
@@ -1612,8 +1615,12 @@ export function damageMedescision(room, m, amount, attackerId, source, nowSec, {
   if (componentId === 'harpoon') return damageHarpoon(room, m, amount, attackerId, source, nowSec, point);
   if (componentId === 'launcher') {
     if (m.launcherDownUntil) return false;
-    m.launcherHealth = Math.max(0, m.launcherHealth - amount); m.hullHitAt = nowSec;
-    push(room, m, 'launcherHit', nowSec, { attackerId, source, damage: Math.round(amount), health: Math.round(m.launcherHealth), point });
+    const launcherSteel = m.launcherSteel?.permanent ? m.launcherSteel : permanentSteel(nowSec);
+    const mit = steelMitigate(launcherSteel, amount, source, nowSec);
+    if (mit.turned > 0) m.launcherSteel = steelTakes(launcherSteel, nowSec);
+    const dealt = Math.max(0, mit.amount);
+    m.launcherHealth = Math.max(0, m.launcherHealth - dealt); m.hullHitAt = nowSec;
+    push(room, m, 'launcherHit', nowSec, { attackerId, source, componentId: 'launcher', damage: Math.round(dealt), turned: Math.round(mit.turned), steel: mit.strength ?? 0, health: Math.round(m.launcherHealth), point });
     if (m.launcherHealth <= 0) {
       // the launcher is put out of action: the harpoon cannot be fired or wound in until it is set right
       m.launcherDownUntil = nowSec + MEDESCISION.reload.launcherDown;

@@ -7,6 +7,7 @@ import {structureWorld} from './structures.mjs';
 import {sweptSegmentCylinderHit} from './biByeLlista.mjs';
 import {biByeFirstHit} from './biByeComponents.mjs';
 import {soFistFirstHit} from './soFistGeometry.mjs';
+import {raycastFleet} from './fleetGeometry.mjs';
 import {frostGuardFaces,frostParryContact} from './biByeFrostGuard.mjs';
 import {FLIGHT_REPEATER,flightMuzzle,flightDirection,flightRepeaterAim,flightTransform} from '../src/flightRepeaterAim.mjs';
 
@@ -29,23 +30,66 @@ const visor=m=>{const v=flightTransform(m,0,1.555,.215);
   return {x:m.x+v.x,y:m.y+v.y,z:m.z+v.z};};
 const obstacles=room=>(structureWorld(room.world,room.structures).solids??[])
   .filter(s=>!String(s.id??'').startsWith('fight-flight-'));
-const bodyPoints=(p,position=p.position)=>{
-  const h=postureOf(p).height,points=[];
-  // The swept body is a cylinder; small upper/lower and lateral openings
-  // matter. Start with the likely torso, then actual uncovered extremities.
-  for(const [height,sides] of [[.54,[0,-.31,.31]],[.97,[0,-.25,.25]],
-    [.23,[0,-.31,.31]],[.79,[0,-.39,.39]],[.38,[0,-.42,.42]],
-    [.9,[0,-.35,.35]],[.11,[0]]]){
-    for(const side of sides)points.push({x:position.x+side,y:position.y+h*height,z:position.z});
+const bodyPoints=(p,position=p.position,source=null)=>{
+  const h=postureOf(p).height,yaw=p.yaw??0;
+  const rX=Math.cos(yaw),rZ=-Math.sin(yaw);
+  const fX=-Math.sin(yaw),fZ=-Math.cos(yaw);
+  let sX=rX,sZ=rZ;
+  if(source){
+    const dx=position.x-source.x,dz=position.z-source.z,d=Math.hypot(dx,dz);
+    if(d>.05){sX=-dz/d;sZ=dx/d;}
   }
+  const points=[],seen=[];
+  const add=(hf,rx=0,rz=0)=>{
+    const pt={x:position.x+rx,y:position.y+h*hf,z:position.z+rz};
+    if(!seen.some(q=>Math.hypot(q.x-pt.x,q.y-pt.y,q.z-pt.z)<.08)){seen.push(pt);points.push(pt);}
+  };
+  const gaps=()=>{
+    // Above guard (head crown > 0.93h) and below guard (legs/shins < 0.40h).
+    add(.26);add(.15);add(.06);add(.34);
+    add(.25,sX*.26,sZ*.26);add(.25,-sX*.26,-sZ*.26);
+    add(.975);add(.99);add(.96,sX*.20,sZ*.20);add(.96,-sX*.20,-sZ*.20);
+    // Lateral guard-edge bypasses (outside ±0.43m guard width) and rear/off-guard flanks.
+    add(.56,rX*.47,rZ*.47);add(.56,-rX*.47,-rZ*.47);
+    add(.56,rX*.50,rZ*.50);add(.56,-rX*.50,-rZ*.50);
+    add(.78,rX*.47,rZ*.47);add(.78,-rX*.47,-rZ*.47);
+    add(.42,rX*.50,rZ*.50);add(.42,-rX*.50,-rZ*.50);
+    add(.58,-fX*.28,-fZ*.28);
+  };
+  const bodyAndPeeks=()=>{
+    add(.56);add(.76);
+    add(.56,sX*.32,sZ*.32);add(.56,-sX*.32,-sZ*.32);
+    add(.56,sX*.45,sZ*.45);add(.56,-sX*.45,-sZ*.45);
+    add(.78,sX*.32,sZ*.32);add(.78,-sX*.32,-sZ*.32);
+    add(.78,sX*.43,sZ*.43);add(.78,-sX*.43,-sZ*.43);
+    add(.34,sX*.34,sZ*.34);add(.34,-sX*.34,-sZ*.34);
+    add(.965,sX*.22,sZ*.22);add(.965,-sX*.22,-sZ*.22);
+    add(.12);
+  };
+  if(p.guarding){gaps();bodyAndPeeks();}
+  else{bodyAndPeeks();gaps();}
   return points;
 };
-function blocked(room,a,b,solids){
+function blocked(room,a,b,solids,m=null){
   const start=[a.x,a.y,a.z],end=[b.x,b.y,b.z];
   if(solids.some(s=>{const hit=segmentAabbHit(start,end,s);return hit&&hit.t<.995;}))return true;
-  // A siege operator is not targetable through the machine's actual metal.
-  if(room.biByeLlista&&biByeFirstHit(room.biByeLlista,start,end,0))return true;
-  if(room.soFistication&&soFistFirstHit(room.soFistication,start,end,0))return true;
+  if(m&&raycastFleet(room,start,end,{excludeMachineId:m.id})?.t<.995)return true;
+  if(!m){
+    // Fallback check when called without machine context.
+    if(room.biByeLlista&&biByeFirstHit(room.biByeLlista,start,end,0))return true;
+    if(room.soFistication&&soFistFirstHit(room.soFistication,start,end,0))return true;
+  }
+  const dist=Math.hypot(b.x-a.x,b.y-a.y,b.z-a.z);
+  if(dist>2.5&&room.world?.ramps?.length){
+    const steps=Math.min(6,Math.floor(dist/2.5));
+    for(let i=1;i<=steps;i++){
+      const t=i/(steps+1);
+      if(t>=.94)continue;
+      const p=rayPoint(a,b,t);
+      const g=surfaceHeightAt(p.x,p.z,p.y+2,room.world);
+      if(g!=null&&p.y<g-.05)return true;
+    }
+  }
   return false;
 }
 function aimFrame(operator,aim=null){
@@ -58,7 +102,12 @@ function aimFrame(operator,aim=null){
 export function narrowTargetVisible(room,m,target,solids=obstacles(room)){
   if(!targetOnline(target))return false;
   const start=visor(m);
-  return bodyPoints(target).some(point=>!blocked(room,start,point,solids));
+  const pts=bodyPoints(target,target.position,start);
+  if(pts.some(point=>!blocked(room,start,point,solids,m)))return true;
+  const h=postureOf(target).height;
+  const center={x:target.position.x,y:target.position.y+h*.56,z:target.position.z};
+  const muzzle=flightMuzzle(m,flightRepeaterAim(m,{siegeTarget:center}));
+  return bodyPoints(target,target.position,muzzle).some(point=>!blocked(room,muzzle,point,solids,m));
 }
 // Screen-space targeting only chooses candidates; camera aim never directly
 // steers a shot at an enemy. This uses the authenticated server-side player
@@ -144,19 +193,43 @@ export function narrowCommitLock(room,m,operator,now){
    machineId:m.id,operatorId:operator.id,targetId:skill.targetId,at:now});
  return true;
 }
-function predictedPosition(m,target){
-  const t=Math.hypot(target.position.x-m.x,target.position.y-m.y,target.position.z-m.z)/FLIGHT_REPEATER.speed;
-  const horizon=clamp(t,0,.9),v=target.velocity??{};
+function predictedPosition(m,target,room=null,solids=[]){
+  const v=target.velocity??{};
   // Lead a moving body without manufacturing movement faster than a normal
   // fighter can actually achieve. Bolts remain non-homing after release.
   const vx=clamp(Number.isFinite(v.x)?v.x:0,-12,12);
   const vy=clamp(Number.isFinite(v.y)?v.y:0,-10,10);
   const vz=clamp(Number.isFinite(v.z)?v.z:0,-12,12);
-  return {x:target.position.x+vx*horizon,y:target.position.y+vy*horizon,z:target.position.z+vz*horizon};
+  const pos=target.position;
+  let est={x:pos.x,y:pos.y,z:pos.z};
+  const muzzle=flightMuzzle(m);
+  for(let i=0;i<3;i++){
+    const horizon=clamp(Math.hypot(est.x-muzzle.x,est.y+1.0-muzzle.y,est.z-muzzle.z)/FLIGHT_REPEATER.speed,0,.9);
+    est={x:pos.x+vx*horizon,y:pos.y+vy*horizon,z:pos.z+vz*horizon};
+  }
+  // Never lead a target straight through a solid wall or underground.
+  if(solids.length&&(Math.abs(est.x-pos.x)+Math.abs(est.z-pos.z))>.05){
+    const from=[pos.x,pos.y+1.0,pos.z],to=[est.x,pos.y+1.0,est.z];
+    let minT=1;
+    for(const s of solids){
+      const hit=segmentAabbHit(from,to,s);
+      if(hit&&hit.t<minT)minT=hit.t;
+    }
+    if(minT<1){
+      const safeT=Math.max(0,minT-.15);
+      est.x=pos.x+(est.x-pos.x)*safeT;
+      est.z=pos.z+(est.z-pos.z)*safeT;
+    }
+  }
+  if(room?.world&&est.y<pos.y){
+    const floor=surfaceHeightAt(est.x,est.z,pos.y+1.0,room.world);
+    if(floor!=null&&est.y<floor)est.y=floor;
+  }
+  return est;
 }
-function exposedShot(room,m,operator,target,now,solids){
-  const at=predictedPosition(m,target),height=postureOf(target).height;
-  for(const point of bodyPoints(target,at)){
+function exposedShot(room,m,operator,target,now,solids,at=predictedPosition(m,target,room,solids)){
+  const height=postureOf(target).height;
+  for(const point of bodyPoints(target,at,visor(m))){
     const aim=flightRepeaterAim(m,{siegeTarget:point});
     if(aim.limited)continue;
     const origin=flightMuzzle(m,aim),unit=flightDirection(m,aim);
@@ -167,7 +240,7 @@ function exposedShot(room,m,operator,target,now,solids){
     const targetHit=sweptSegmentCylinderHit(origin,end,cylinder(target,at));
     if(!targetHit)continue;
     const impact=rayPoint(origin,end,targetHit.t);
-    if(blocked(room,origin,impact,solids))continue;
+    if(blocked(room,origin,impact,solids,m))continue;
     const floor=surfaceHeightAt(impact.x,impact.z,origin.y,room.world);
     if(floor!=null&&impact.y<floor+.07)continue;
     if([...room.players.values()].some(other=>other.alive&&other.id!==operator.id&&
@@ -203,11 +276,11 @@ export function updateNarrowTracking(room,m,operator,now,previewAim=null){
   // Once locked, actual crossbow traverse/elevation and physical visibility
   // control tracking. Before lock, the camera only nominates the preview.
   const visible=Boolean(target&&narrowTargetVisible(room,m,target,solids));
-  const predicted=target?predictedPosition(m,target):null;
+  const predicted=target?predictedPosition(m,target,room,solids):null;
   const distance=target?Math.hypot(target.position.x-m.x,target.position.y-m.y,target.position.z-m.z):Infinity;
   const inTraverse=Boolean(visible&&distance<=MAX_RANGE&&
-    bodyPoints(target,predicted).some(point=>!flightRepeaterAim(m,{siegeTarget:point}).limited));
-  const aim=inTraverse?exposedShot(room,m,operator,target,now,solids):null;
+    bodyPoints(target,predicted,visor(m)).some(point=>!flightRepeaterAim(m,{siegeTarget:point}).limited));
+  const aim=inTraverse?exposedShot(room,m,operator,target,now,solids,predicted):null;
   // Even if armour, cover or the joint stop prevents a *shot*, the real
   // articulated crossbow continues following the visible locked body.
   // The follow aim is presentation only: firing still requires `aim`.

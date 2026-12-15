@@ -33,7 +33,7 @@ import {stepSiegeWheelContacts} from './siegeWheelContacts.mjs';
 import {requestHellpingHand,stepHellpingHand,releaseHellpingHand,hellpingPalm,HELLPING} from './soFistHellpingHand.mjs';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export const SO_FIST=Object.freeze({speed:5.3,reverse:3.1,peak:12,pressure:100,hull:1400,fist:500,cycle:4,piston:SO_FIST_PISTON});
-export const SO_FIST_SHUNT=Object.freeze({duration:.40,cooldown:5.5,pressureCost:18,burstSpeed:7.4});
+export const SO_FIST_SHUNT=Object.freeze({duration:.48,cooldown:4.5,pressureCost:18,burstSpeed:10.5});
 const hasFist=b=>Boolean((b?.components?.Fist?.health??0)>0&&b.fistMounted!==false);
 export const soFistReverseChargeAvailable=b=>Boolean(b&&!b.retired&&b.health>0&&
   b.skill?.id==='beatToThePunch'&&b.skill.phase==='primed');
@@ -135,6 +135,8 @@ export function mountSoFistication(room,b,p,now=0){
  b.skill??=createSiegeSkill('beatToThePunch');
  if((!b.skill.phase||b.skill.phase==='idle')&&!b.hellping)b.skill.id=selectedSiegeSkill(p,'soFist');
  if(b.hellping?.phase==='release')b.hellping=null;
+ b.charging=false;b.chargeSpent=false;b.chargeDirection=0;
+ p.leftUnspeared=null;p.leftUnspearedSprint=0;
  b.operatorId=p.id;p.operatingRamId=b.id;p.position=seat;p.velocity={x:0,y:0,z:0};p.impulse={x:0,z:0};p.guarding=false;p.guardHeld=false;p.attackHeld=false;p.input={forward:0,right:0,yaw:b.heading,pitch:0,jump:false,sprint:false};return true;
 }
 export function dismountSoFistication(room,b,p,{administrative=false,exit=null,force=false,at=null}={}){
@@ -341,7 +343,7 @@ const p=room.players.get(b.operatorId);
  const driver=room.players.get(b.operatorId),input=driver&&(driver.staggerUntil??0)<=now?driver.input??{}:{};
  const failed=SO_FIST_WHEELS.filter(w=>b.components[w.id].health<=0),canDrive=failed.length<3&&!['L','R'].some(s=>failed.filter(w=>w.id.endsWith(s)).length>=2),driveScale=canDrive?(1-failed.length*.22)*(b.components.Drive.health<=0?.45:1):0;
  const reverseSkill=soFistReverseChargeAvailable(b)&&input.forward<-.25;
-  const chargeHeld=Boolean(driver&&input.sprint&&((input.forward??0)>=0||reverseSkill)&&driveScale>0&&
+  const chargeHeld=Boolean(driver&&input.sprint&&((input.forward??0)>=-.12||reverseSkill)&&driveScale>0&&
    (b.ramLiftY??0)<.15);
 
  if(!chargeHeld)b.chargeSpent=false;

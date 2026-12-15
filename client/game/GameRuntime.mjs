@@ -583,9 +583,8 @@ export class GameRuntime {
         }
         if (this.localAuth?.operatingDragOonId) {
           if (action === 'siegeView') {
-            this.siegeView = this.siegeView === 'third' ? 'sight'
-              : this.siegeView === 'sight' ? 'cockpit' : 'third';
-            const label = this.siegeView === 'sight' ? 'GUNNER VIEW' : this.siegeView === 'cockpit' ? 'COCKPIT VIEW' : 'THIRD PERSON';
+            this.siegeView = this.siegeView === 'third' ? 'sight' : 'third';
+            const label = this.siegeView === 'sight' ? 'GUNNER VIEW' : 'THIRD PERSON';
             this.hud.flashText?.(label, '', 650);
           }
           return;
@@ -1590,7 +1589,7 @@ export class GameRuntime {
       // DRAG-OON defaults strictly to third-person perspective
       this.siegeView='third';
       this.siegeCamera={position:this.camera.position.clone(),quaternion:this.camera.quaternion.clone()};
-      this.input.releaseInputs();this.weapon.setAttack(false);this.weapon.setGuard(false);
+      this.input.releaseInputs({ preserveMovement: true });this.weapon.setAttack(false);this.weapon.setGuard(false);
       const dm=snapshot.machines?.find(m=>m?.id===(auth.operatingDragOonId||auth.aboardDragOonId))||snapshot.dragOon;
       const heading=dm?.heading;
       const stOffset = auth.aboardDragOonId ? (([75, -75, 115, -115][auth.dragOonStation ?? 0] ?? 75) * Math.PI / 180) : 0;
@@ -1599,7 +1598,7 @@ export class GameRuntime {
     }
     if(auth?.operatingFightFlightId&&!wasMounted){
       this.siegeView='sight';this.siegeCamera={position:this.camera.position.clone(),quaternion:this.camera.quaternion.clone()};
-      this.input.releaseInputs();this.weapon.setAttack(false);this.weapon.setGuard(false);
+      this.input.releaseInputs({ preserveMovement: true });this.weapon.setAttack(false);this.weapon.setGuard(false);
       const heading=(this.#siegeMachine(auth.operatingFightFlightId) ?? snapshot.fightFlight)?.heading;
       this.input.yaw=Number.isFinite(heading)?heading:(Number.isFinite(auth.yaw)?auth.yaw:(Number.isFinite(this.input.yaw)?this.input.yaw:0));
       this.input.pitch=0;
@@ -1607,7 +1606,7 @@ export class GameRuntime {
       this.scenes?.tranquilizerReset?.(auth.id);
     }
     if(auth?.operatingRamId&&!wasMounted){
-      this.siegeView='third';this.siegeCamera={position:this.camera.position.clone(),quaternion:this.camera.quaternion.clone()};this.input.releaseInputs();this.weapon.setAttack(false);this.weapon.setGuard(false);
+      this.siegeView='third';this.siegeCamera={position:this.camera.position.clone(),quaternion:this.camera.quaternion.clone()};this.input.releaseInputs({ preserveMovement: true });this.weapon.setAttack(false);this.weapon.setGuard(false);
       const heading=(this.#siegeMachine(auth.operatingRamId) ?? snapshot.soFistication)?.heading;
       this.input.yaw=Number.isFinite(heading)?heading:(Number.isFinite(auth.yaw)?auth.yaw:(Number.isFinite(this.input.yaw)?this.input.yaw:0));
       this.input.pitch=0;
@@ -4590,7 +4589,7 @@ export class GameRuntime {
         const role = isPax ? 'passenger' : 'operator';
         const station = this.localAuth?.dragOonStation ?? 0;
         const airborne = Boolean(!b.grounded || b.flightLikeHell?.active || b.rite?.active);
-        const sightPose = (this.siegeView === 'sight' || (!isPax && this.siegeView === 'cockpit'))
+        const sightPose = this.siegeView === 'sight'
           ? bRenderer?.getMountedCameraPose?.(this.siegeView, { role, station, airborne })
           : null;
         const paxPose = this.siegeView === 'third' && isPax
@@ -4600,7 +4599,7 @@ export class GameRuntime {
         const camRes = dragOonCameraTarget({
           reach: this.#reach,
           machine: b,
-          view: (isPax && this.siegeView === 'cockpit') ? 'third' : this.siegeView,
+          view: this.siegeView === 'sight' ? 'sight' : 'third',
           role,
           sightPose,
           paxPose,
@@ -5057,7 +5056,7 @@ export class GameRuntime {
           pitch: mounted ? 0 : this.input.pitch,
       }, serverNow, nowMs, dt, outside && (!mounted || isOperatingFlight || onMedescision || Boolean(this.localAuth?.operatingDragOonId || this.localAuth?.aboardDragOonId) || (this.siegeView === 'third' && this.siegeCamera?.position.distanceTo(this.camera.position) > 1.2)) || this.socket.inspectionAvailable&&(this.inspectionFree||this.inspectionSplit));
       if (this.remotePlayers.self?.setCockpitHeadHidden) {
-        const isFirstPersonDragOp = Boolean(this.localAuth?.operatingDragOonId && (this.siegeView === 'sight' || this.siegeView === 'cockpit'));
+        const isFirstPersonDragOp = Boolean(this.localAuth?.operatingDragOonId && this.siegeView === 'sight');
         this.remotePlayers.self.setCockpitHeadHidden(isFpFlight || isFirstPersonDragOp);
       }
       this.flightRenderer?.setFirstPerson?.(isFpFlight);

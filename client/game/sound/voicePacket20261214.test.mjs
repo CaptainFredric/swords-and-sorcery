@@ -73,11 +73,12 @@ test('every phrase of the lecture has its own caption, at its own time', () => {
 
 // ------------------------------------------------------------------------------------------------------------ the news
 
-const stage = () => {
+const stage = ({ rand = () => 0.99 } = {}) => {
   const log = [];
   let speaking = null;
   const world = { odds: true, now: 0, cutOff: false, sustained: 0 };
   const encounters = new VoiceEncounters({
+    rand,
     say: (line, speaker, options) => {
       if (!world.odds && !options.earned) return false;
       speaking = line;
@@ -160,6 +161,17 @@ test('it was too much for him: earned by that foe dying of it, at the end of the
   assert.ok([0.55, 1.07, 1.59, 2.13, 2.65, 3.17, 3.71].some((mark) => Math.abs(into - mark) < 0.03), `between two questions (${into})`);
   assert.ok(payoff.at - 13 < 0.6, 'at once');
   assert.ok(!s.log.slice(s.log.indexOf(payoff) + 1).some((entry) => entry.line === 'didYouGetIt'), 'and the deceased is asked nothing more');
+
+  // Sometimes after defeating the enemy while asking, he asks "Did you get it?" once more cleanly (without looping).
+  const retry = stage({ rand: () => 0.1 });
+  barrage(retry, 10, 13);
+  const retryFall = retry.encounters.death({ victimId: 'foe', killerId: 'doc', source: 'medescision-thrust', at: 13 });
+  assert.equal(retryFall.victor, true);
+  for (let at = 13; at < 15.0; at += 1 / 60) { retry.world.now = at; retry.encounters.step(at, field()); }
+  const askEntries = retry.log.filter((entry) => entry.line === 'didYouGetIt');
+  assert.deepEqual(askEntries.map((e) => e.part), [0, 1, 0], 'asks once more (part 0 only) after kill');
+  assert.equal(retry.log.some((entry) => entry.line === 'tooMuchForHim'), false);
+  assert.ok(voiceLine('didYouGetIt').rarity < 0.6 && voiceLine('didYouGetIt').cooldown >= 60, 'lowered trigger rate and longer cooldown');
 });
 
 test('not for a foe who dies of something else, or of a barrage he was never asked about', () => {
