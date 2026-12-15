@@ -121,7 +121,7 @@ async function render(machine,phase='attached') {
 }
 try {
   const page=await until(async()=>{const r=await fetch('http://127.0.0.1:'+port+'/json/list');
-    return (await r.json()).find(p=>p.type==='page');},'Chrome debug target',170);
+    return (await r.json()).find(p=>p.type==='page');},'Chrome debug target',400);
   ws=new WebSocket(page.webSocketDebuggerUrl);
   await new Promise((resolve,reject)=>{ws.onopen=resolve;ws.onerror=reject;});
   ws.onmessage=e=>{const d=JSON.parse(String(e.data));

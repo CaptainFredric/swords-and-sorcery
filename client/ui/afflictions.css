@@ -196,3 +196,7 @@
     top:calc(var(--safe-t,0px) + 119px);
   }
 }
+
+/* The docket sits 49px lower than the sidecar was sized for. Lift the opened
+   explanation by that much, so it ends above the crosshair, not over it. */
+.touch-ui .affliction-detail { top:-49px; }

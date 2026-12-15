@@ -92,7 +92,7 @@ export const ASIDES = Object.freeze([
   // --- Medescision. Each belongs to a circumstance the simulation has proven
   rule('med.iatrogenics', { needs: 'med_harmed', odds: 0.45, sources: ['medescision-drag', 'medescision-slam', 'medescision-harpoon'], kind: 'siege', shelf: 'siege/medescision', when: 'Killed by the rescue itself.' },
     [['line', '{v} doesn\'t know about iatrogenics.']]),
-  rule('med.heeled', { needs: 'med_heeled', odds: 0.35, sources: ['medescision-drag', 'medescision-slam', 'medescision-collision', 'abyss'], kind: 'siege', shelf: 'siege/medescision', when: 'Dragged, hauled in or swung to their death on the end of the harpoon.' },
+  rule('med.heeled', { needs: 'med_heeled', odds: 0.35, sources: ['medescision-drag', 'medescision-slam', 'medescision-collision', 'medescision-exertion', 'abyss'], kind: 'siege', shelf: 'siege/medescision', when: 'Dragged, hauled in or swung to their death on the end of the harpoon.' },
     [['line', '{v} has heeled.']]),
   rule('med.incorrectly', { needs: 'med_botched', odds: 0.35, sources: ['sword', '*'], kind: 'siege', shelf: 'siege/medescision', when: 'Killed while a treatment was going wrong, or moments after it had.' },
     [['line', '{v} healed incorrectly.']]),
@@ -114,11 +114,11 @@ export const ASIDES = Object.freeze([
     [['line', 'Don\'t worry {v}, you will receive a message shortly.']]),
   rule('med.badNews', { odds: 0.3, sources: ['medescision-thrust'], kind: 'siege', shelf: 'siege/medescision', when: 'Killed by Spearer of Bad News.' },
     [['line', 'I have bad news for you, {v}...']]),
-  rule('med.vehicle', { needs: 'med_struck', odds: 0.3, sources: ['medescision-harpoon', 'medescision-thrust', 'medescision-collision', 'medescision-slam', 'medescision-drag', 'medescision-infucision'], kind: 'siege', shelf: 'siege/medescision', when: 'Attacking Medescision, and being killed by it.' },
+  rule('med.vehicle', { needs: 'med_struck', odds: 0.3, sources: ['medescision-harpoon', 'medescision-thrust', 'medescision-collision', 'medescision-slam', 'medescision-drag', 'medescision-infucision', 'medescision-exertion'], kind: 'siege', shelf: 'siege/medescision', when: 'Attacking Medescision, and being killed by it.' },
     [['line', 'Wait, {v}, why does the medical vehicle have a weapon? It shouldn\'t defend itself!']]),
-  rule('med.acupuncture', { needs: 'notTheirPatient', odds: 0.3, sources: ['medescision-harpoon', 'medescision-thrust'], kind: 'siege', shelf: 'siege/medescision', when: 'Killed by Medescision’s harpoon, thrown or thrust.' },
+  rule('med.acupuncture', { needs: 'notTheirPatient', odds: 0.3, sources: ['medescision-harpoon', 'medescision-thrust', 'medescision-exertion'], kind: 'siege', shelf: 'siege/medescision', when: 'Killed by Medescision’s harpoon, thrown or thrust.' },
     [['line', '{v} got acupunctured without the recovery part.']]),
-  rule('med.medicull', { odds: 0.1, sources: ['medescision-harpoon', 'medescision-thrust', 'medescision-collision', 'medescision-slam', 'medescision-drag', 'medescision-infucision'], kind: 'siege', shelf: 'siege/medescision', when: 'Killed by Medescision, however it did it.' },
+  rule('med.medicull', { odds: 0.1, sources: ['medescision-harpoon', 'medescision-thrust', 'medescision-collision', 'medescision-slam', 'medescision-drag', 'medescision-infucision', 'medescision-exertion'], kind: 'siege', shelf: 'siege/medescision', when: 'Killed by Medescision, however it did it.' },
     [['line', '{v} received Medicull treatment.']]),
   rule('med.medicold', { needs: 'med_frosted', odds: 0.5, sources: ['medescision-harpoon', '*'], kind: 'siege', shelf: 'siege/medescision', when: 'Harpooned with Frost by Medescision, and finished by its operator.' },
     [['line', '{v} became a medicold case.']]),
@@ -281,7 +281,7 @@ export const RULES = Object.freeze([
     ['putDown', '{v} was put to the sword, then promptly put down.']]),
 
   // --- Medescision's ordinary blows: lines already in the feed, chosen by what actually struck
-  rule('med.harpoon', { sources: ['medescision-harpoon'], kind: 'siege', shelf: 'siege/medescision', when: 'Killed by Medescision’s harpoon.' }, ['@sword.slew', '@bibye.bolt.through']),
+  rule('med.harpoon', { sources: ['medescision-harpoon', 'medescision-exertion'], kind: 'siege', shelf: 'siege/medescision', when: 'Killed by Medescision’s harpoon.' }, ['@sword.slew', '@bibye.bolt.through']),
   rule('med.thrust', { sources: ['medescision-thrust'], kind: 'siege', shelf: 'siege/medescision', when: 'Killed by Spearer of Bad News.' }, ['@flight.repeater.pinCushioned', '@sword.slew']),
   rule('med.impact', { sources: ['medescision-collision', 'medescision-slam'], kind: 'siege', shelf: 'siege/medescision', when: 'Run into by Medescision, or swung into something by it.' }, ['@steel.knocked', '@sword.slew']),
   rule('med.burst', { sources: ['medescision-infucision'], kind: 'fire', shelf: 'siege/medescision', when: 'Caught in the burst of a harpoon loaded with Fire.' }, ['@fire.roasted', '@burn.down']),

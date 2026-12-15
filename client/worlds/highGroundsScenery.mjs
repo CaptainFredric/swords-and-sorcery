@@ -94,8 +94,22 @@ export function buildHighGroundsSurroundings(group, world, materials) {
   // and camp decks, eliminating the empty cavities beneath the road slabs.
   const centers=[[-1,-100,45,33],[1,100,45,33],[0,0,28,24],
     [0,-52,24,22],[0,52,24,22],
-    [0,-71,16,30],[0,-41,15,32],[0,41,15,32],[0,71,16,30]];
+    [0,-71,16,30],[0,-41,15,32],[0,41,15,32],[0,71,16,30],
+    // Side gate approaches & side ascent ramp landings (eliminates floating Y=0 slabs)
+    [-26,-99,16,12],[26,-99,16,12],[-26,99,16,12],[26,99,16,12],
+    [-38,-101,19,18],[38,-101,19,18],[-38,101,19,18],[38,101,19,18],
+    [-14,-55.75,13,3.5],[14,56.5,13,5]];
   centers.forEach(([x,z,w,d],i)=>addCliffFooting(group,materials,x,z,w,d,-1.35,-90,i));
+  // Rock foundations supporting the lower root shelves & cross-bridges (Y=-9) and outer bridge piers
+  for (const [k,[x,z,w,d,top]] of [
+    [-16,-3,10,62,-9.45],[16,3,10,62,-9.45],
+    [0,-28,42,7,-9.45],[0,0,42,6,-9.45],[0,28,42,7,-9.45],
+    [-16,-41.5,10,12,-5.2],[16,41.5,10,12,-5.2],
+    [-14,-57,4.8,5.2,-11.2],[14,-57,4.8,5.2,-11.2],[-14,57,4.8,5.2,-11.2],[14,57,4.8,5.2,-11.2],
+    [-22.5,0,5.2,5.2,-9.2],[22.5,0,5.2,5.2,-9.2],
+  ].entries()) {
+    addCliffFooting(group,materials,x,z,w,d,top,-90,120+k);
+  }
   // Each Bloom's rock is cut where its crown ramp climbs through the deck (the stairwell in the world's floors), so
   // the ramp rises in an open cutting between two shoulders of rock and not through a cliff face.
   for(const [side,i] of [[-1,5],[1,6]]){
@@ -138,7 +152,7 @@ export function buildHighGroundsSurroundings(group, world, materials) {
   // the rest of each kingdom. They are beyond game bounds, not false floors.
   for(const side of [-1,1]) {
     const z=side*142;
-    addCliffFooting(group,materials,0,z,47,55,-2,-46,side+10);
+    addCliffFooting(group,materials,0,z,72,55,-2,-46,side+10);
     for(const dx of [-29,29]){
       scenicMesh(group,new THREE.CylinderGeometry(2.5,3.2,18,6),
         materials.cliff,[dx,4,z],'distant-approach-watchtower');
@@ -172,6 +186,7 @@ export function buildHighGroundsDetail(group, world, mats) {
     // silhouette and tie the playable entrance to the wider landscape.
     for(const x of [-32,32]){
       const zOuter=side*123;
+      addCliffFooting(group,mats,x,zOuter,8.5,8.5,-6.5,-90,140+(side>0?2:0)+(x>0?1:0));
       scenicMesh(group,new THREE.CylinderGeometry(2.8,3.4,12,6),
         mats.cliff,[x,-1,zOuter],'far-camp-watchbase');
       scenicMesh(group,new THREE.ConeGeometry(3.9,4.3,6),
@@ -187,10 +202,11 @@ export function buildHighGroundsDetail(group, world, mats) {
         scenicMesh(group,new THREE.CylinderGeometry(.16,.18,.42,6),mats.metalTrim,
           [x,13.37,z+side*3.62],'bridge-rail-brass-finial');
     for(const x of [-28,0,28]) {
-      beam('suspended-bridge-crossbrace',[x,10.3,z],[.22,.27,6.4],mats.underwood);
+      beam('suspended-bridge-crossbrace',[x,11.44,z],[.26,.28,6.4],mats.underwood);
     }
     // Heavy timber corbel trusses and diagonal braces supporting the high bridge deck above the piers:
-    for(const x of [-38,-14,14,38]){
+    const pierXs = z === 0 ? [-38, -22.5, 22.5, 38] : [-38, -14, 14, 38];
+    for(const x of pierXs){
       beam('bridge-corbel-truss',[x,11.2,z],[1.8,1.2,6.8],mats.timber);
       beam('bridge-brace-diagonal',[x,9.4,z],[1.2,2.4,5.4],mats.underwood);
     }

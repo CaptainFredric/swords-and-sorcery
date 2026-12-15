@@ -12,7 +12,7 @@ import { STAGGER } from '../src/stagger.mjs';
 export const BODY = Object.freeze({
   gravity: 18, mass: 5, yawInertia: 16, // (mass units: a Spellblade is 1; inertia about the vertical, mass·m²)
   // (a sprinting Spellblade makes 11 m/s: the carriage outruns one, and gets there in under two seconds)
-  maxSpeed: 14, reverseSpeed: 5.5, accel: 10, brake: 16, rolling: 1.2, // m/s, m/s² (rolling: coasting deceleration)
+  maxSpeed: 14, reverseSpeed: 9.5, accel: 10, reverseAccel: 22, brake: 22, rolling: 1.2, // m/s, m/s² (rolling: coasting deceleration)
   // the tyres: a friction circle. Below staticGrip (m/s²) they hold; past it they slide at kineticGrip and scrub speed.
   // They bite hard (the user's call, December 2026: it should carve a corner and take hold of the ground, and slide when
   // the handbrake asks it to, not at every turn of the wheel)
@@ -20,7 +20,7 @@ export const BODY = Object.freeze({
   slideThrottle: 0.35, // (how much of a sliding tyre's sideways grip full throttle claims for driving)
   // (the most mobile of the machines: a tight lock, quick hands, and a nose the tyres swing round smartly, though never
   // as fast as a Spellblade turns on foot)
-  maxSteer: 0.72, steerRate: 4.5, highSpeedSteer: 0.72, yawFollow: 16, // (yawFollow: rad/s² the tyres turn the nose)
+  maxSteer: 0.72, steerRate: 4.5, highSpeedSteer: 0.72, yawFollow: 16, reverseTurnScale: 1.55, // (yawFollow: rad/s² the tyres turn the nose)
   steerWheelbase: 3.16 * 0.85, // (V2.1's, shortened: the wheelbase the steering was tuned and approved on, for every model)
   // in the air the stick still steers it (lining up a landing off a ledge, a ramp, a leap): the nose turns up to
   // airYawMax rad/s, and while the stick asks, the path bends after the nose by up to airGrip m/s² (enough to keep up
@@ -181,7 +181,8 @@ function substep(room, m, c, h, nowSec, world, geom, powerCap, damage, obstacles
     // the nose follows the steered wheels (a bicycle on the wheelbase); the tyres can only turn it so fast. (On the
     // wheelbase its handling was tuned on, whatever model it is drawn as: V2.2's and V3.1's shorter one would turn the
     // same lock tighter, past what the tyres hold at speed)
-    const wantYaw = -vLong * Math.tan(m.steer) / BODY.steerWheelbase * (hb ? HB.yawBoost : 1);
+    const reverseTurn = vLong < -0.1 ? (BODY.reverseTurnScale ?? 1) : 1;
+    const wantYaw = -vLong * reverseTurn * Math.tan(m.steer) / BODY.steerWheelbase * (hb ? HB.yawBoost : 1);
     m.yawRate += clamp(wantYaw - m.yawRate, -BODY.yawFollow * h, BODY.yawFollow * h);
     // the engine and the brakes, along the wheels (the engine drives only up to its cap; it does not hold speed down)
     const cap = BODY.maxSpeed * powerCap;
@@ -191,7 +192,7 @@ function substep(room, m, c, h, nowSec, world, geom, powerCap, damage, obstacles
     // (the engine drives toward its cap on the carriage's whole speed, not its forward share: sliding sideways at top
     // speed with the nose half round, the throttle has nothing to add)
     else if (forward > 0) { const along = Math.max(vLong, Math.hypot(vLong, vLat)); aLong = along < cap * forward ? Math.min(BODY.accel * forward, (cap * forward - along) / h) : -BODY.rolling * Math.sign(vLong) * 0.5; }
-    else if (forward < 0) aLong = vLong > -BODY.reverseSpeed * -forward ? -Math.min(BODY.accel * -forward, (vLong + BODY.reverseSpeed * -forward) / h) : 0;
+    else if (forward < 0) aLong = vLong > -BODY.reverseSpeed * -forward ? -Math.min((BODY.reverseAccel ?? BODY.accel) * -forward, (vLong + BODY.reverseSpeed * -forward) / h) : 0;
     else aLong = -Math.sign(vLong) * Math.min(BODY.rolling, Math.abs(vLong) / h);
     // (locked wheels drive nothing: the engine's share is halved and the locked tyres drag)
     if (hb) aLong = Math.min(aLong * 0.5, aLong) - Math.sign(vLong) * Math.min(HB.drag, Math.abs(vLong) / h);
@@ -444,8 +445,8 @@ function footprint(m, geom) {
 
 /**
  * Spellblades the carriage meets this tick. Contact pushes them aside (they are a fifth of its mass) and pushes back on
- * it; damage and stagger come only from a fresh impact at real closing speed: entering contact, or meeting harder than
- * last time. Guard, a perfect parry, a Dash and Steel answer it as they answer a blow. Allies are only pushed.
+ * it; damage and stagger come only from a fresh carriage-driven impact: its velocity into the contact, capped by
+ * relative closing speed. Walking into a parked or retreating carriage is ordinary solid contact. Guard, a perfect parry, a Dash and Steel answer it as they answer a blow. Allies are only pushed.
  * deps: { applyDamage, staggerBy, breakGuard, allies(id) }
  */
 export function bodyContacts(room, m, nowSec, geom, deps) {
@@ -459,7 +460,7 @@ export function bodyContacts(room, m, nowSec, geom, deps) {
     const lf = dx * fp.f.x + dz * fp.f.z, lr = dx * fp.r.x + dz * fp.r.z, radius = 0.4;
     const qf = clamp(lf, -fp.hl, fp.hl), qr = clamp(lr, -fp.hw, fp.hw);
     let nx = dx - (fp.f.x * qf + fp.r.x * qr), nz = dz - (fp.f.z * qf + fp.r.z * qr), d = Math.hypot(nx, nz);
-    const inside = Math.abs(lf) < fp.hl && Math.abs(lr) < fp.hw;
+    const inside = Math.abs(lf) <= fp.hl && Math.abs(lr) <= fp.hw;
     if (!inside && d >= radius) continue;
     if (inside) { // out through the nearer long side or end
       const toSide = fp.hw - Math.abs(lr), toEnd = fp.hl - Math.abs(lf);
@@ -468,19 +469,25 @@ export function bodyContacts(room, m, nowSec, geom, deps) {
     } else { nx /= d; nz /= d; }
     seen.add(p.id);
     const depth = radius - d;
-    // push them out (they give way five times as much as it does)
-    p.position = { ...p.position, x: p.position.x + nx * depth * 5 / 6, z: p.position.z + nz * depth * 5 / 6 };
-    m.x -= nx * depth / 6; m.z -= nz * depth / 6;
-    // the closing speed at the point of contact: the carriage's point velocity against theirs, along the normal
-    const at = { x: p.position.x - nx * radius, z: p.position.z - nz * radius };
+    // Sample the actual hull surface before separating the bodies. A knight's own approach
+    // must not supply energy to the carriage's ram, including while sprinting into its side.
+    const at = { x: fp.cx + fp.f.x * qf + fp.r.x * qr, z: fp.cz + fp.f.z * qf + fp.r.z * qr };
+    if (inside) { at.x = p.position.x - nx * d; at.z = p.position.z - nz * d; }
     const vc = bodyPointVelocity(m, at), vp = { x: (p.velocity?.x ?? 0) + (p.impulse?.x ?? 0), z: (p.velocity?.z ?? 0) + (p.impulse?.z ?? 0) };
-    const closing = (vc.x - vp.x) * nx + (vc.z - vp.z) * nz;
+    const surfaceSpeed = vc.x * nx + vc.z * nz;
+    const relativeClosing = surfaceSpeed - (vp.x * nx + vp.z * nz);
+    const closing = Math.max(0, Math.min(surfaceSpeed, relativeClosing));
+    // A stationary, receding or tangential hull is a solid obstacle, not a spring:
+    // resolve penetration on the knight alone, without moving or accelerating the carriage.
+    const share = closing > 0 ? 5 / 6 : 1;
+    p.position = { ...p.position, x: p.position.x + nx * depth * share, z: p.position.z + nz * depth * share };
+    m.x -= nx * depth * (1 - share); m.z -= nz * depth * (1 - share);
     const last = m.contacts[p.id];
     m.contacts[p.id] = { at: nowSec, closing: Math.max(closing, last && nowSec - last.at < 0.2 ? last.closing : 0) };
     if (closing <= 0) continue;
     // momentum exchange: a Spellblade is 1, the carriage 5
     const j = (1 + R.restitution) * closing / (1 + 1 / BODY.mass);
-    const fresh = (!last || nowSec - last.at > 0.2 || closing > last.closing + R.fresh) && closing >= R.minSpeed;
+    const fresh = (!last || nowSec - last.at > 0.2 || closing > last.closing + R.fresh) && closing > R.minSpeed;
     let kick = j, resist = j, amount = fresh ? Math.min(R.damageCap, Math.round((closing - R.minSpeed) * R.damagePerMs)) : 0;
     let outcome = fresh ? 'hit' : 'push';
     const ally = deps.allies?.(p.id);

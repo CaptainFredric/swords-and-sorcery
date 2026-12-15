@@ -24,6 +24,7 @@ import { removeDragOonOccupant, assignDragOonCrewInstant, computeDragOonInfusion
 import { setDragOonRiteCommit } from './dragOonRite.mjs';
 import { clampDragOonFuel, effectiveFuelCapacity } from './dragOonThermal.mjs';
 import { triggerAllAbortDestruction } from './dragOon.mjs';
+import { leaveMedescisions } from './medescision.mjs';
 
 const PRACTICE_REJECTED = 'Available in Practice only.';
 
@@ -90,6 +91,8 @@ function resetActorAtSpawn(player, spawn, nowSec) {
   player.aboardDragOonId = null;
   player.dragOonStation = null;
   player.dragOonTransition = null;
+  player.operatingMedescisionId = null;
+  player.medescisionPatientOf = null;
   player.health = player.maxHealth;
   player.guardStamina = guardProfile(player.knightClass).capacity;
   player.guarding = false;
@@ -183,6 +186,7 @@ export function resetPracticePlayer(room, playerId, nowSec, destination = null) 
   if(player.operatingRamId&&room.soFistication)dismountSoFistication(room,room.soFistication,player,{force:true});
   if(player.operatingFightFlightId&&room.fightFlight)dismountFightFlight(room,room.fightFlight,player,{force:true,at:nowSec});
   if((player.operatingDragOonId||player.aboardDragOonId)&&room.dragOon)removeDragOonOccupant(room,room.dragOon,player,{at:nowSec,reason:'reset'});
+  if(player.operatingMedescisionId||player.medescisionPatientOf)leaveMedescisions(room,player,nowSec);
   if (room.stPerryState?.byPlayer && !room.stPerryState.unlocked) {
     const prog = room.stPerryState.byPlayer.get(playerId);
     if (prog && !prog.unlocked) {

@@ -1482,18 +1482,24 @@
             <a href="https://buymeacoffee.com/captainarm1" target="_blank" rel="noopener noreferrer" aria-label="Support Swords and Sorcery on Buy Me a Coffee, opens in a new tab">Buy Me a Coffee <span aria-hidden="true">↗</span></a>
             <small>Optional support. The game stays free.</small>
           </section>
-          <div class="credits-search" role="search" aria-label="Spellblade voice archive">
-            <label for="voice-archive-search" data-credits-search-label>VOICE ARCHIVE</label>
-            <label class="credits-sort" for="voice-archive-sort" data-credits-sort-label>Sort
-              <select id="voice-archive-sort" data-credits-sort aria-label="Sort the voice archive" title="Added dates track when recordings first joined the archive">
-                <option value="sections">By section</option>
-                <option value="newest">Newest added</option>
-                <option value="oldest">Oldest added</option>
-                <option value="title">Title A to Z</option>
-              </select>
-            </label>
-            <input id="voice-archive-search" type="search" class="game-input" data-credits-search placeholder="Search dialogue, sections, or combat sounds" aria-label="Search the voice archive" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" />
-            <small data-credits-count role="status" aria-live="polite"></small>
+          <!-- sort and search: the arrow folds them up out of the way, and brings them back -->
+          <div class="credits-drawer" data-credits-drawer>
+            <div class="credits-drawer-fold">
+              <div class="credits-search" id="credits-search-bar" data-credits-bar role="search" aria-label="Spellblade voice archive">
+                <label for="voice-archive-search" data-credits-search-label>VOICE ARCHIVE</label>
+                <label class="credits-sort" for="voice-archive-sort" data-credits-sort-label>Sort
+                  <select id="voice-archive-sort" data-credits-sort aria-label="Sort the voice archive" title="Added dates track when recordings first joined the archive">
+                    <option value="sections">By section</option>
+                    <option value="newest">Newest added</option>
+                    <option value="oldest">Oldest added</option>
+                    <option value="title">Title A to Z</option>
+                  </select>
+                </label>
+                <input id="voice-archive-search" type="search" class="game-input" data-credits-search placeholder="Search dialogue, sections, or combat sounds" aria-label="Search the voice archive" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" />
+                <small data-credits-count role="status" aria-live="polite"></small>
+              </div>
+            </div>
+            <button type="button" class="credits-fold" data-credits-fold aria-controls="credits-search-bar" aria-expanded="true" aria-label="Hide sort and search" title="Hide sort and search"><span data-credits-fold-query></span><i aria-hidden="true"></i></button>
           </div>
           <div data-credits-library></div>
         </div>

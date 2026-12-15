@@ -22,6 +22,7 @@
 import { GAME, SWORD_CHAIN } from '../../../shared/src/combat.mjs';
 import { PROWESS } from '../../../shared/src/prowess.mjs';
 import { surfaceHeightAt } from '../../../shared/src/collision.mjs';
+import { adversary } from './voiceMoments.mjs';
 
 export const WATCH = Object.freeze({
   // sprinting straight at a foe: closing this fast, from this far to this near, within this cone of where he runs
@@ -65,7 +66,7 @@ export const WATCH = Object.freeze({
   // fleeing and searching the ground: sprinting away from a foe this near (drawing away at least `away`), looking at
   // least this far down (radians), for this long; likelier this low (once a life)
   flee: Object.freeze({ near: 10, away: 3, pitch: -0.6, holdSec: 0.6, low: 35, lowScale: 1.5 }),
-  // a standoff: a foe (no training dummy) this far off, nearly straight ahead of him, not closing fast, and nothing
+  // a standoff: a foe (no dummy that only stands there) this far off, nearly straight ahead of him, not closing fast, and nothing
   // struck or swung by him or at him (nor a foe nearer than `near`) for this long (once a life)
   standoff: Object.freeze({ near: 6, far: 20, coneDeg: 35, calmSec: 5, closing: 3 }),
   // the clock: this many seconds of a timed match left (and more than `least`), him not its sole leader (once a match)
@@ -168,7 +169,7 @@ export class VoiceWatch {
       if (genuinelyFrozen && !state.frozenSaid) {
         state.frozenSaid = true;
         const freezer = living
-          .filter((other) => other.id !== knight.id && !sameSide(other, knight) && other.actorKind !== 'dummy' && other.position)
+          .filter((other) => other.id !== knight.id && !sameSide(other, knight) && adversary(other) && other.position)
           .sort((a, b) => Math.hypot(a.position.x - knight.position.x, a.position.z - knight.position.z) - Math.hypot(b.position.x - knight.position.x, b.position.z - knight.position.z))[0];
         if (freezer) out.push({ speaker: freezer.id, tags: ['targetFrozen'] });
       } else if (!genuinelyFrozen) {
@@ -284,7 +285,7 @@ export class VoiceWatch {
       const yaw = knight.yaw ?? 0;
       const ahead = dot({ x: -Math.sin(yaw), z: -Math.cos(yaw) }, nearest.toward) >= Math.cos((so.coneDeg * Math.PI) / 180);
       if (!state.standoffSaid && now - state.calmSince >= so.calmSec && nearest.distance >= so.near && nearest.distance <= so.far
-        && ahead && nearest.foe.actorKind !== 'dummy' && -away < so.closing) {
+        && ahead && adversary(nearest.foe) && -away < so.closing) {
         state.standoffSaid = true;
         out.push({ speaker: knight.id, tags: ['standoff'] });
       }
@@ -401,7 +402,7 @@ export class VoiceWatch {
     const byId = new Map(living.map((k) => [k.id, k]));
     const out = [];
     for (const ally of living) {
-      if (!ally.team || ally.actorKind === 'dummy') continue;
+      if (!ally.team) continue;
       const allyState = this.#knight(ally.id, now);
       if (now - (allyState.hazardWarnAt ?? -Infinity) < rule.cooldownSec) continue;
       const threatening = hazards.find((h) => {
@@ -413,7 +414,7 @@ export class VoiceWatch {
         return dist <= h.radius + rule.margin;
       });
       if (!threatening) continue;
-      const warner = living.find((k) => k.id !== ally.id && k.team === ally.team && k.actorKind !== 'dummy' && Math.hypot(k.position.x - ally.position.x, k.position.z - ally.position.z) <= rule.withinOwner);
+      const warner = living.find((k) => k.id !== ally.id && k.team === ally.team && Math.hypot(k.position.x - ally.position.x, k.position.z - ally.position.z) <= rule.withinOwner);
       if (!warner) continue;
       allyState.hazardWarnAt = now;
       out.push({ speaker: warner.id, tags: ['allyHazardApproach'] });

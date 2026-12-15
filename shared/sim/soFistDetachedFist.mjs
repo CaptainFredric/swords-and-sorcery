@@ -12,7 +12,7 @@ import {damageBiByeLlista} from './biByeLlista.mjs';
 import {biByeHitVolumes} from './biByeComponents.mjs';
 import {fightFlightFirstHit,damageFightFlight} from './fightFlightComponents.mjs';
 import {damageSoFistication} from './soFistication.mjs';
-import {getFleetMachines,getMachineKind} from './fleetGeometry.mjs';
+import {getFleetMachines,getAllSiegeMachines,getMachineHitVolumes,getMachineKind,damageFleetMachine,machineIsAllyOf} from './fleetGeometry.mjs';
 import {applyMachineImpact} from './siegeImpact.mjs';
 import {orientedBoxHit} from '../src/orientedBox.mjs';
 import {skillOperator} from './siegeSkills.mjs';
@@ -207,23 +207,17 @@ function projectileImpact(room,b,f,hit,now){
      z:f.velocity.z*(guarded?.26:.55)},8);
    interruptHitActions(room,hit.victim,f.ownerId,now,'long-arm-to-the-jaw');
   }
- }else if(hit.kind==='ballista'||hit.kind==='flight'||hit.kind==='ram'){
+ }else if(['ballista','flight','ram','dragoon','medescision'].includes(hit.kind)){
   const target=hit.target;
   if(!target)return;
   f.hitMachines??=[];
   if(f.hitMachines.includes(target.id))return;
   f.hitMachines.push(target.id);
-  const compId=hit.componentId??hit.box?.componentId??(hit.kind==='ballista'?'hull':hit.kind==='ram'?'hull':'main');
-  if(hit.kind==='ballista'){
-   damageBiByeLlista(room,target,damage,f.ownerId,'long-arm-to-the-jaw',now,{componentId:compId,point:at});
-  }else if(hit.kind==='ram'){
-   damageSoFistication(room,target,damage,f.ownerId,'long-arm-to-the-jaw',now,{componentId:compId,point:at});
-  }else{
-   damageFightFlight(room,target,damage,f.ownerId,'long-arm-to-the-jaw',now,{componentId:compId,point:at});
-  }
+  const compId=hit.componentId??hit.box?.componentId??(hit.kind==='flight'?'main':hit.kind==='medescision'?'body':'hull');
+  damageFleetMachine(room,target,damage,f.ownerId,'long-arm-to-the-jaw',now,{componentId:compId,point:at});
   const spd=Math.hypot(f.velocity.x,f.velocity.y,f.velocity.z);
   if(spd>1){
-   applyMachineImpact(room,target,now,{normal:{x:f.velocity.x/spd,z:f.velocity.z/spd},speed:Math.min(14,spd*.52),point:at});
+   applyMachineImpact(room,target,now,{normal:{x:f.velocity.x/spd,z:f.velocity.z/spd},speed:Math.min(16,spd*.6),point:at});
   }
  }else if(hit.kind==='wall'){
   const structure=structureForSolid(room.world,hit.solid);
@@ -307,23 +301,14 @@ export function stepDetachedRamFist(room,b,dt,now,world=room.world){
     f.state==='rolling'?null:hitGround(previous,next,world)];
   if(f.state==='flying'||f.state==='rolling'){
    hits.push(hitActors(room,b,previous,next));
-   for(const machine of getFleetMachines(room)){
+   for(const machine of getAllSiegeMachines(room)){
     if(!machine||machine.id===b.id||machine.health<=0||machine.retired||machine.mode==='DESTROYED')continue;
     if(f.hitMachines?.includes(machine.id))continue;
-    if(b.team&&machine.team===b.team)continue;
-    if(f.ownerId&&machine.operatorId&&areAllies(room,f.ownerId,machine.operatorId))continue;
+    if(room.mode!=='PRACTICE'&&f.ownerId&&machineIsAllyOf(room,f.ownerId,machine))continue;
     const mk=getMachineKind(machine);
-    if(mk==='ballista'){
-     for(const box of biByeHitVolumes(machine,at)){
-      const hit=orientedBoxHit(vec(previous),vec(next),box,RAM_FIST.radius);
-      if(hit)hits.push({...hit,kind:'ballista',target:machine});
-     }
-    }else if(mk==='flight'){
-     const hit=fightFlightFirstHit(machine,vec(previous),vec(next),RAM_FIST.radius);
-     if(hit)hits.push({...hit,kind:'flight',target:machine});
-    }else if(mk==='ram'){
-     const hit=soFistFirstHit(machine,vec(previous),vec(next),at,RAM_FIST.radius);
-     if(hit)hits.push({...hit,kind:'ram',target:machine});
+    for(const box of getMachineHitVolumes(machine,at)){
+     const hit=orientedBoxHit(vec(previous),vec(next),box,RAM_FIST.radius);
+     if(hit)hits.push({...hit,kind:mk,target:machine,box,componentId:box.componentId});
     }
    }
   }

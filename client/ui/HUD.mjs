@@ -1379,6 +1379,7 @@ export class HUD {
     this.subtitlePending = speaker;
     this.subtitleShow = setTimeout(() => {
       this.subtitlePending = null;
+      this.speechShown = null;
       this.subtitleSpeaker = speaker;
       line.replaceChildren();
       if (name) {
@@ -1403,10 +1404,56 @@ export class HUD {
     }, Math.max(0, delay) * 1000);
   }
 
+  /**
+   * The phrase a long speech has got to (voiceLecture.mjs), given every frame while it can be heard: { text, name,
+   * speaker }, or null for none. It only has the caption while nobody else needs it: another knight's words take it, and
+   * when they are done the speech is written again from wherever it has got to.
+   */
+  speechCaption(said, speaker = said?.speaker ?? null) {
+    const line = this.subtitleLine;
+    if (!line) return;
+    const shown = this.speechShown;
+    if (!said) {
+      if (shown && shown.speaker === speaker) {
+        this.speechShown = null;
+        this.subtitleSpeaker = null;
+        line.classList.remove('show');
+        this.#syncMachineCaptionClearance();
+      }
+      return;
+    }
+    if (shown ? shown.speaker === speaker && shown.text === said.text : line.classList.contains('show')) return;
+    this.speechShown = { speaker, text: said.text };
+    this.subtitleSpeaker = speaker;
+    line.replaceChildren();
+    if (said.name) {
+      const who = document.createElement('b');
+      who.textContent = said.name;
+      line.append(who);
+    }
+    const words = document.createElement('span');
+    words.textContent = said.text;
+    line.append(words);
+    line.classList.toggle('mine', !said.name);
+    line.classList.add('show');
+    this.#syncMachineCaptionClearance();
+  }
+
   // the beats of a line not yet reached: never shown once it is over or cut off
   #clearCues() {
     for (const cue of this.subtitleCues ?? []) clearTimeout(cue);
     this.subtitleCues = [];
+  }
+
+  /** `speaker` is still saying it (a line that goes round and round): his caption stays, if it is the one up. */
+  subtitleHold(speaker, seconds) {
+    const line = this.subtitleLine;
+    if (!line || this.subtitleSpeaker !== speaker || this.speechShown || !line.classList.contains('show')) return;
+    clearTimeout(this.subtitleHide);
+    this.subtitleHide = setTimeout(() => {
+      line.classList.remove('show');
+      this.#syncMachineCaptionClearance();
+    }, seconds * 1000);
   }
 
   /**

@@ -107,6 +107,7 @@ const SOLIDS = [
 
   // --- the Tribunal: its base (a step under its top, so no knight walks in under the dais), balustrades, jury boxes
   solid('tribunal-base', [-7.5, 7.5], [0, 0.15], [12, 17.5], { kind: 'dais-base', drawTo: TRIBUNAL_Y }),
+  solid('tribunal-base-core', [-7.05, 7.05], [0, 0.78], [12.45, 17.5], { kind: 'dais-base', draw: false }),
   solid('tribunal-base-west', [-7.5, -3.5], [0, TRIBUNAL_Y], [13.8, 17.5], { kind: 'dais-base' }),
   solid('tribunal-base-east', [3.5, 7.5], [0, TRIBUNAL_Y], [13.8, 17.5], { kind: 'dais-base' }),
   solid('tribunal-balustrade-left', [-7.5, -6.9], [TRIBUNAL_Y, TRIBUNAL_Y + 0.9], [14.0, 17.5], { kind: 'balustrade', material: 'brass' }),

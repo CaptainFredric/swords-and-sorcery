@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  isNonFlightSiegeRider,
   localWeaponReleaseForEvent,
   localWeaponReleaseForSnapshot,
   canPresentLocalAction,
@@ -133,4 +134,28 @@ test('in Spells & Chivalry a broken guard lets go of the guard only: the sword, 
   const me = 'me';
   const chivalrous = { alive: true, staggerUntil: 0, guardStamina: 0, ultimateState: { id: 'chivalry', phase: 'active', until: 19 } };
   assert.deepEqual(localWeaponReleaseForEvent({ type: 'guardBreak', attackerId: 'them', defenderId: me }, me, chivalrous, 12), { attack: false, guard: true });
+});
+
+test('all non-Flight siege seats suppress personal sword/guard/dash presentation while Fight-and-Flight still swings', () => {
+  const onFoot = { alive: true, guardStamina: 100, spell: 'fireball' };
+  const seats = [
+    { ...onFoot, operatingMedescisionId: 'med1' },
+    { ...onFoot, medescisionPatientOf: 'med1' },
+    { ...onFoot, operatingBallistaId: 'bibye1' },
+    { ...onFoot, operatingRamId: 'ram1' },
+    { ...onFoot, operatingDragOonId: 'drag1' },
+    { ...onFoot, aboardDragOonId: 'drag1' },
+  ];
+  for (const seat of seats) {
+    assert.equal(isNonFlightSiegeRider(seat), true);
+    assert.equal(canPresentLocalAction('attack', seat, { dashReadyAt: 0 }, 10), false);
+    assert.equal(canPresentLocalAction('guard', seat, { dashReadyAt: 0 }, 10), false);
+    assert.equal(canPresentLocalAction('dash', seat, { dashReadyAt: 0 }, 10), false);
+    assert.deepEqual(localWeaponReleaseForSnapshot(seat, 10), { attack: true, guard: true });
+  }
+  assert.equal(canPresentLocalAction('cast', { ...onFoot, medescisionPatientOf: 'med1' }, null, 10), false);
+  const flight = { ...onFoot, operatingFightFlightId: 'ff1' };
+  assert.equal(isNonFlightSiegeRider(flight), false);
+  assert.equal(canPresentLocalAction('attack', flight, null, 10), true);
+  assert.equal(canPresentLocalAction('guard', flight, null, 10), true);
 });

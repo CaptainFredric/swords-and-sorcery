@@ -2369,3 +2369,26 @@ test('Medescision on touch: Skill labels, LEAVE & VIEW in Siege Blades + Practic
   send('pointerup', 600, 300, { action: 'sprint', pointerId: 4 });
   assert.equal(input.movement().sprint, false);
 });
+
+test('tutorial hides the Sword Technique button, gates technique input, and restores both in Practice and matches', () => {
+  const { controls, input } = setup({ id: 'p1', alive: true, technique: 'rigid_riposte', spell: 'fireball' });
+  const local = { id: 'p1', alive: true, technique: 'rigid_riposte', spell: 'fireball', ultimate: 'chivalry', prowess: 0 };
+  controls.update(local, 10, { practice: false, snapshot: { tutorial: true, mode: 'PRACTICE' } });
+  assert.equal(controls.buttons.technique.hidden, true, 'technique button is hidden during tutorial');
+  assert.equal(controls.buttons.attack.hidden, false, 'unrelated on-foot buttons remain visible');
+
+  controls.update(local, 10.1, { practice: true, snapshot: { tutorial: false, mode: 'PRACTICE' } });
+  assert.equal(controls.buttons.technique.hidden, false, 'technique button restores outside tutorial');
+
+  const sent = [];
+  input.socket.technique = (held) => sent.push(held);
+  input.tutorialActive = true;
+  input.technique(true, 'KeyX');
+  input.technique(true, 'binding');
+  assert.deepEqual(sent, [], 'keybinds cannot activate Sword Technique during tutorial');
+
+  input.tutorialActive = false;
+  input.technique(true, 'KeyX');
+  assert.deepEqual(sent, [true], 'Sword Technique keybind activates normally outside tutorial');
+  input.technique(false, 'KeyX');
+});

@@ -5,7 +5,7 @@
 // (11 December: its own wheels and winch, no longer Bi-Bye-llista's; its frame creaking under strain; brakes; the
 // cradle's buckles, pump and send-off bell; a wood, stone, metal and earth bite for the harpoon; the prongs opening;
 // righting on its springs; the rope groaning under load)
-import { ring, spatialize } from './soundRecipes.mjs';
+import { ring, spatialize, steelClangRecipe } from './soundRecipes.mjs';
 
 const noise = (freq, decay, gain, at = 0, filter = 'bandpass', q = 0.7) => ({ type: 'noise', filter, freq, q, attack: 0.002, decay, gain, at });
 const tone = (wave, freq, slideTo, decay, gain, at = 0, attack = 0.001) => ({ type: 'tone', wave, freq, slideTo, attack, decay, gain, at });
@@ -403,6 +403,11 @@ export class MedescisionSound {
     const place = this.#place(at);
     this.engine.play(medescisionRecipe(kind), { bus: 'sfx', pan: place.pan, gain: place.gain * gain });
   }
+  #playRecipe(recipe, at, gain = 1) {
+    if (!this.active || !this.engine?.running || !at) return;
+    const place = this.#place(at);
+    this.engine.play(recipe, { bus: 'sfx', pan: place.pan, gain: place.gain * gain });
+  }
   #loop(key, kind, wanted, at, gain, rate = 1) {
     const live = this.loops.get(key);
     if (!wanted || !at) { live?.stop(0.08); this.loops.delete(key); return; }
@@ -476,6 +481,11 @@ export class MedescisionSound {
         const fresh = prev?.seq != null ? (sp?.recent ?? []).filter((t) => t.seq >= prev.seq).slice(-3) : [];
         fresh.forEach((t, i) => {
           this.play('shik', at, i ? 0.5 : 0.62);
+          if (t.surface === 'steel') {
+            // Sword-on-steel tang played on each rapid Spearer hit, dimmed so a burst of rapid strikes stays pleasant.
+            this.#playRecipe({ ...steelClangRecipe(Math.random, { strength: Math.min(1, t.steel ?? 0.9), local: false }), tag: 'thrustSteel' }, t.point ?? at, i ? 0.22 : 0.28);
+            return;
+          }
           const layer = spearerImpactSound(t.surface);
           if (layer) this.play(layer, t.point ?? at, i ? 0.55 : 0.68);
         });
@@ -511,10 +521,18 @@ export class MedescisionSound {
     }
     if (kind === 'ramHit') { this.play(kind, event.point ?? at, 0.45 + 0.6 * Math.max(0, Math.min(1, ((event.speed ?? 0) - 4) / 10))); return; }
     this.play(kind, at, kind === 'stickGround' || kind === 'slam' ? 1 : 0.9);
+    if (event.kind === 'harpoonHit' && (event.steel ?? 0) > 0.05 && at) {
+      this.#playRecipe({ ...steelClangRecipe(Math.random, { strength: Math.min(1, event.steel), local: false }), tag: 'steelClang' }, at, 0.85);
+    }
     // a long run of rope snapping taut as the head bites: heard at the carriage, more the further it ran
-    if (event.kind === 'harpoonEmbedded' && s) {
-      const run = s.harpoon?.length ?? (s.harpoon?.position ? Math.hypot(s.harpoon.position.x - s.x, s.harpoon.position.z - s.z) : 0);
-      if (run > 6) this.play('whip', { x: s.x, y: s.y, z: s.z }, 0.35 + 0.5 * Math.min(1, (run - 6) / 14));
+    if (event.kind === 'harpoonEmbedded') {
+      if ((event.steel ?? 0) > 0.05 && at) {
+        this.#playRecipe({ ...steelClangRecipe(Math.random, { strength: Math.min(1, event.steel), local: false }), tag: 'steelClang' }, at, 0.85);
+      }
+      if (s) {
+        const run = s.harpoon?.length ?? (s.harpoon?.position ? Math.hypot(s.harpoon.position.x - s.x, s.harpoon.position.z - s.z) : 0);
+        if (run > 6) this.play('whip', { x: s.x, y: s.y, z: s.z }, 0.35 + 0.5 * Math.min(1, (run - 6) / 14));
+      }
     }
   }
   /** Infucision prepared at a carriage: the chamber filling (a one-shot buffer). */

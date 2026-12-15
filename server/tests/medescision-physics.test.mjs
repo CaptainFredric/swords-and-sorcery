@@ -2,11 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { callSteel } from '../../shared/src/steel.mjs';
 import { Room } from '../../shared/sim/Room.mjs';
-import { stepRoom, beginAttack } from '../../shared/sim/combat.mjs';
+import { stepRoom, beginAttack, setGuard } from '../../shared/sim/combat.mjs';
 import { applyRoomCommand } from '../../shared/sim/wire.mjs';
 import { damageFleetMachine } from '../../shared/sim/fleetGeometry.mjs';
 import { MEDESCISION, MEDESCISION_BODY as BODY, medescisionShield, spearerThrustDir, medescisionRopeShape, medescisionMuzzle, medescisionAimAt } from '../../shared/sim/medescision.mjs';
 import { anchorFor, bodyOf } from '../../shared/sim/medescisionRope.mjs';
+import { bodyContacts } from '../../shared/sim/medescisionBody.mjs';
 
 // Medescision's body, rope and the rest of this pass (shared/sim/medescisionBody.mjs, medescisionRope.mjs), in real
 // Practice rooms: commands go through the room's own command path and the room's own step moves everything.
@@ -241,6 +242,66 @@ test('mass and traction: a grounded heavy machine holds; airborne it gives way b
 });
 
 // --- running into Spellblades ----------------------------------------------------------------------------------------
+
+// Isolate the contact contract from locomotion: the same body solver serves Practice and live carriages.
+function contactTrial({ vx = 0, vz = 0, yawRate = 0, px = 0, pz = -2.2, pvx = 0, pvz = 0, operatorId = null } = {}) {
+  const p = { id: 'target', alive: true, health: 100, position: { x: px, y: 0, z: pz },
+    velocity: { x: pvx, y: 0, z: pvz }, impulse: { x: 0, z: 0 }, grounded: true };
+  const m = { id: 'med', operatorId, x: 0, y: 0, z: 0, heading: 0, yawRate, grounded: true, velocity: { x: vx, y: 0, z: vz } };
+  const room = { players: new Map([[p.id, p]]), events: [] };
+  const geom = { hull: { bodyCentre: 0, bodyLength: 4 } };
+  const effects = { hits: 0, stagger: 0, interrupt: 0 };
+  bodyContacts(room, m, 1, geom, {
+    applyDamage: (_room, _by, _id, amount) => { p.health -= amount; effects.hits++; },
+    staggerBy: () => { effects.stagger++; }, interrupt: () => { effects.interrupt++; },
+  });
+  return { p, m, effects, events: room.events };
+}
+
+test('walking, sprinting or being pushed into a parked Medescision never deals ram damage or launches either body', () => {
+  for (const operatorId of [null, 'driver']) for (const pvz of [3, 7, 15]) {
+    const { p, m, effects, events } = contactTrial({ pvz, operatorId });
+    assert.equal(p.health, 100);
+    assert.deepEqual(effects, { hits: 0, stagger: 0, interrupt: 0 });
+    assert.deepEqual(p.impulse, { x: 0, z: 0 });
+    assert.equal(p.grounded, true);
+    assert.ok(p.position.z <= -2.399999);
+    assert.deepEqual(m.velocity, { x: 0, y: 0, z: 0 });
+    assert.equal(m.z, 0);
+    assert.equal(events.length, 0);
+  }
+});
+
+test('creeping, retreating and tangential Medescision contact cannot borrow the target speed to become a ram', () => {
+  const slow = contactTrial({ vz: -2, pvz: 9 });
+  assert.equal(slow.p.health, 100);
+  assert.equal(slow.effects.interrupt, 0);
+  assert.ok(Math.abs(slow.p.impulse.z) <= 2.000001);
+  assert.equal(slow.p.grounded, true);
+  const retreat = contactTrial({ vz: 2, pvz: 9 });
+  assert.equal(retreat.p.health, 100);
+  assert.deepEqual(retreat.p.impulse, { x: 0, z: 0 });
+  const side = contactTrial({ vz: -14, px: 1.3, pz: 0, pvx: -9 });
+  assert.equal(side.p.health, 100);
+  assert.deepEqual(side.p.impulse, { x: 0, z: 0 });
+  const edge = contactTrial({ px: 1.15, pz: 0, pvx: -9 });
+  assert.ok(Number.isFinite(edge.p.position.x) && edge.p.position.x >= 1.549999);
+});
+
+test('actual carriage impact scales with its approach speed, not the sprint of the person it meets', () => {
+  const slow = contactTrial({ vz: -6 });
+  const fast = contactTrial({ vz: -14 });
+  const headOn = contactTrial({ vz: -6, pvz: 9 });
+  const escaping = contactTrial({ vz: -6, pvz: -5 });
+  assert.ok(slow.p.health < 100 && fast.p.health < slow.p.health);
+  assert.equal(headOn.p.health, slow.p.health);
+  assert.equal(slow.events[0].speed, 6);
+  assert.equal(fast.events[0].speed, 14);
+  assert.equal(slow.effects.interrupt, 1);
+  assert.equal(escaping.p.health, 100);
+  assert.equal(escaping.effects.interrupt, 0);
+});
+
 
 test('running into a Spellblade: a fresh impact at speed wounds and throws them and slows the carriage; staying against them does not wound again', () => {
   const env = lab(); const { m, run, room } = env;
@@ -653,7 +714,7 @@ test('parkour: hooked onto a terrace, winding in against the wall under it, the 
 
 // --- Spearer of Bad News: damage along the stroke, and cover thrust by thrust ---------------------------------------
 // (the carriage held where it is: the barrage's shove would close the distance being measured)
-function barrage(env, { foes, solids = [], sec = 3, aimAt, steel = false }) {
+function barrage(env, { foes, solids = [], sec = 3, aimAt, steel = false, guard = null }) {
   const { m, run, cmd, world } = env;
   const mz = medescisionMuzzle(m);
   // (laid out from the muzzle, which sits forward of the carriage's middle)
@@ -668,7 +729,15 @@ function barrage(env, { foes, solids = [], sec = 3, aimAt, steel = false }) {
     Object.assign(m, { x: 0, z: 0, heading: 0, velocity: { x: 0, y: 0, z: 0 }, yawRate: 0, speed: 0 }); m.charge = 100;
     for (const t of m.spearer.recent ?? []) if (t.seq >= seen) surfaces[t.surface] = (surfaces[t.surface] ?? 0) + 1;
     seen = m.spearer.seq;
+    env.breaks = (env.breaks ?? 0) + env.room.events.filter((e) => e.type === 'guardBreak' && e.at > (env.breakAt ?? -1)).length;
+    env.breakAt = env.room.events.filter((e) => e.type === 'guardBreak').at(-1)?.at ?? env.breakAt;
     if (steel) for (const p of ps) p.steel = callSteel(env.clock.t);
+    // (a held Guard, pressed and turned as a player's is: through the target's own input)
+    if (guard) for (const p of ps) {
+      const yaw = guard === 'facing' ? Math.atan2(-(mz.x - p.place.x), -(mz.z - p.place.z)) : Math.atan2(mz.x - p.place.x, mz.z - p.place.z);
+      p.input = { ...p.input, forward: 0, right: 0, guard: true, yaw }; p.yaw = yaw;
+      if (!p.guarding) setGuard(env.room, p.id, true, env.clock.t);
+    }
     ps.forEach((p, i) => { if (p.lastHealth != null && p.health < p.lastHealth - 1e-9) taken[i].push(p.lastHealth - p.health); p.lastHealth = p.health; p.position = { ...p.place }; p.velocity = { x: 0, y: 0, z: 0 }; });
   });
   return { taken, surfaces };
@@ -686,6 +755,20 @@ test('Spearer of Bad News: what a hit does depends on how far out they stand (li
   assert.equal(steelMitigate(callSteel(0), 3.5, 'medescision-thrust', 0).amount, 1.5);
   const bare = barrage(lab(), { foes: [{ x: 0, z: -4 }] }).taken[0], steeled = barrage(lab(), { foes: [{ x: 0, z: -4 }], steel: true }).taken[0];
   assert.ok(Math.abs(Math.min(...steeled) / bare[0] - 0.5) < 0.02, 'Steel: ' + Math.min(...steeled) + ' of ' + bare[0]);
+});
+
+test('Spearer of Bad News against a Spellblade: 3 to 4 a hit; Guard facing it turns most of that for as long as it lasts, then breaks; a turned back is no Guard', () => {
+  const at = [{ x: 0, z: -4 }], sum = (hits) => hits.reduce((s, v) => s + v, 0);
+  for (const d of [0.6, 1.5, 3, 4.5, 5.9]) for (const hit of barrage(lab(), { foes: [{ x: 0, z: -d }] }).taken[0]) assert.ok(hit >= 3 - 1e-6 && hit <= 4 + 1e-6, `${d} m: ${hit}`);
+  const open = sum(barrage(lab(), { foes: at }).taken[0]), behind = sum(barrage(lab(), { foes: at, guard: 'away' }).taken[0]);
+  const env = lab(), guarded = barrage(env, { foes: at, guard: 'facing' });
+  assert.ok(sum(guarded.taken[0]) < open * 0.2 && sum(guarded.taken[0]) > 0, `guarded ${sum(guarded.taken[0])} of ${open}`);
+  assert.ok(guarded.surfaces.steel > 0, 'and it is heard on the blade');
+  assert.ok(Math.abs(behind - open) < 1e-6, 'from behind');
+  // (how long a full Guard holds, then: broken, they are struck in full until it is back)
+  const worn = lab(), hits = barrage(worn, { foes: at, guard: 'facing', sec: 12 }).taken[0], broke = hits.findIndex((hit) => hit > 2) / MEDESCISION.spearer.thrust.hitsPerSec;
+  assert.ok(broke > 6.5 && broke < 9.5, `held ${broke} s`);
+  assert.equal(worn.breaks, 1, 'and is not broken again each time a sliver of it returns');
 });
 
 test('Spearer of Bad News strikes the whole area evenly: anyone in it, wherever the thrusts are drawn, at the same steady rate; nobody outside it', () => {

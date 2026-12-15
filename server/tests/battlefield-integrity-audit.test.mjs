@@ -50,11 +50,48 @@ test('High Grounds architectural integrity: zero head-clips, zero crouch leaks, 
   assert.deepEqual(isolated, [], 'No isolated nav nodes');
 });
 
-test('Restless Day structural integrity: dais and rampart platform cavities sealed', () => {
+test('Restless Day structural integrity: dais, ramparts, boundaries, staging tents, and nav validation', () => {
   const w = getWorld('restless-day');
   assert.ok(w.solids.some(s => s.id === 'renowner-dais-core'), 'Renowner dais core solid exists');
   assert.ok(w.solids.some(s => s.id === 'outer-west-defender-footing'), 'Outer defender ramp footing exists');
   assert.ok(w.solids.some(s => s.id === 'inner-east-defender-footing'), 'Inner defender ramp footing exists');
+  assert.ok(w.solids.some(s => s.id === 'boundary-front'), 'Front staging boundary closes attacker camp void');
+  assert.ok(w.solids.some(s => s.id === 'staging-tent-west') && w.solids.some(s => s.id === 'staging-tent-east'), 'Staging tents have physical collision');
+});
+
+test('Map geometry & ramp clearance across High Grounds, Restless Day, Ruined Keep, and Court of Merit', async () => {
+  const { resolvePlayerWorld } = await import('../../shared/src/collision.mjs');
+  for (const id of ['high-grounds', 'restless-day', 'ruined-keep', 'court-of-merit']) {
+    const w = getWorld(id);
+    for (const r of w.ramps ?? []) {
+      const mx = (r.minX + r.maxX) / 2, mz = (r.minZ + r.maxZ) / 2;
+      for (let i = 1; i <= 9; i++) {
+        const t = i / 10;
+        const x = r.axis === 'x' ? r.minX + (r.maxX - r.minX) * t : mx;
+        const z = r.axis === 'z' ? r.minZ + (r.maxZ - r.minZ) * t : mz;
+        const y0 = r.startY + (r.endY - r.startY) * t;
+        const g = surfaceHeightAt(x, z, y0 + 0.1, w);
+        const placed = resolvePlayerWorld({ x, y: y0, z }, 0.45, w.solids ?? [], 1.8);
+        assert.ok(g !== null && Math.abs(g - y0) <= 0.15, `${id} ramp ${r.id} t=${t} ground ${g} matches ${y0}`);
+        assert.ok(Math.hypot(placed.x - x, placed.z - z) <= 0.01, `${id} ramp ${r.id} t=${t} unblocked`);
+      }
+    }
+    const g = navGraph(w);
+    const invalid = g.nodes.filter((n) => {
+      const ground = surfaceHeightAt(n.x, n.z, n.y + 0.1, w);
+      const placed = resolvePlayerWorld({ x: n.x, y: n.y, z: n.z }, 0.45, w.solids ?? [], 1.8);
+      return ground === null || Math.abs(ground - n.y) > 0.1 || Math.hypot(placed.x - n.x, placed.z - n.z) > 1e-3;
+    }).map((n) => n.id);
+    assert.deepEqual(invalid, [], `${id} has zero invalid nav nodes`);
+  }
+
+  const hg = getWorld('high-grounds');
+  for (const sId of ['root-approach-cheek-azure', 'root-approach-cheek-crimson']) {
+    const s = hg.solids.find(x => x.id === sId);
+    assert.ok(s && s.center[1] + s.size[1] / 2 < 0, `${sId} stays cleanly beneath Y=0 deck`);
+  }
+  assert.ok(hg.solids.some(s => s.id === 'bridge-pier-west-centre' && Math.abs(s.center[0]) >= 21), 'Center west pier seated clear of root shelf');
+  assert.ok(hg.solids.some(s => s.id === 'bridge-pier-east-centre' && Math.abs(s.center[0]) >= 21), 'Center east pier seated clear of root shelf');
 });
 
 test('Castleward and Ruined Keep navigation node heights match authoritative floor surfaces', () => {

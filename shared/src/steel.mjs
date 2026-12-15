@@ -37,7 +37,7 @@ export const STEEL_DAMAGE_RANGES = Object.freeze({
   coreflagration: Object.freeze({ min: 13, max: 20 }),                    // 13 - 20
   line_of_conduct: Object.freeze({ min: 12, max: 20 }),                   // 12 - 20
   ember: Object.freeze({ min: 2, max: 4 }),
-  'medescision-thrust': Object.freeze({ min: 1.5, max: 3.5 }),               // 1.5 - 3.5 a thrust on a machine; 1.5 - 2 each time the area strikes a knight (who passes its own minimum)
+  'medescision-thrust': Object.freeze({ min: 1.5, max: 4 }),                 // 1.5 - 3.5 a thrust on a machine; 3 - 4 each time the area strikes a knight (who passes its own minimum)
   'medescision-harpoon': Object.freeze({ min: 9, max: 14 }),                 // 9 - 14 direct harpoon strike
   vortexFire: Object.freeze({ min: 4, max: 7 }),                          // 4 - 7
   vortexBlaze: Object.freeze({ min: 9, max: 15 }),                        // 9 - 15
@@ -73,7 +73,9 @@ export const STEEL = Object.freeze({
 
 /** The armour's strength at `nowSec` (0..1): full until its hold ends, then wearing off evenly. */
 export function steelStrength(steel, nowSec) {
-  if (!steel || !Number.isFinite(steel.fullUntil)) return 0;
+  if (!steel) return 0;
+  if (steel.permanent) return 1;
+  if (!Number.isFinite(steel.fullUntil)) return 0;
   if (nowSec <= steel.fullUntil) return 1;
   // (Steel granted already wearing off, by a carriage's infusion, wears off over its own length)
   return Math.max(0, 1 - (nowSec - steel.fullUntil) / (steel.fadeSec ?? STEEL.fadeSec));
@@ -135,6 +137,7 @@ export function steelExposure(steel, exposure, nowSec) {
  */
 export function steelTakes(steel, nowSec) {
   if (!steel || steel.struck) return steel;
+  if (steel.permanent) return { ...steel, struck: true };
   const fullUntil = nowSec <= steel.fullUntil ? Math.max(steel.fullUntil, nowSec + STEEL.holdSec) : steel.fullUntil;
   return { ...steel, fullUntil, struck: true };
 }
@@ -142,4 +145,9 @@ export function steelTakes(steel, nowSec) {
 /** Freshly called: fully hardened from now. */
 export function callSteel(nowSec) {
   return { calledAt: nowSec, fullUntil: nowSec + STEEL.fullSec, struck: false };
+}
+
+/** Permanently Sheathed in Steel (e.g. Medescision's harpoon head). JSON-safe without Infinity. */
+export function permanentSteel(nowSec = 0) {
+  return { calledAt: nowSec, fullUntil: nowSec, struck: false, permanent: true };
 }

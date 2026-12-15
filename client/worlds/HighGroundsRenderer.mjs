@@ -145,14 +145,15 @@ export class HighGroundsRenderer {
     // Buildings at both foundries stay *off* the operators' machine pads.
     for (const foundry of HIGH_GROUNDS.siegeFoundries) {
       const tone = foundry.team === 'ATTACKERS' ? this.materials.azure : this.materials.crimson;
+      const archZ = foundry.z + (foundry.team === 'ATTACKERS' ? -3 : 3);
       mesh(this.group, new THREE.CylinderGeometry(1.6, 2, .32, 8),
         this.materials.brass, [foundry.x, .16, foundry.z]);
       for (const dx of [-1.4, 1.4]) {
         mesh(this.group, new THREE.BoxGeometry(.2, 3.2, .2),
-          this.materials.wood, [foundry.x + dx, 1.6, foundry.z - 3]);
+          this.materials.wood, [foundry.x + dx, 1.6, archZ]);
       }
       mesh(this.group, new THREE.BoxGeometry(3.3, .7, .4), tone,
-        [foundry.x, 3.1, foundry.z - 3]);
+        [foundry.x, 3.1, archZ]);
     }
   }
   // the armies' furnishings (shared with authority: what stands collides), in the environment kit

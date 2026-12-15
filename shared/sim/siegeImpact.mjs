@@ -7,10 +7,12 @@ export const SIEGE_IMPACT=Object.freeze({
  ramReboundFraction:.16,ramReboundMax:1.55,
  pistonReboundMax:.78,ramReverseChargeAcceleration:6.25,
  ramPistonRecoilTransfer:.42,ramPistonRecoilMax:4.5,ramPistonRecoilBrake:4.2,
- mobileBallistaTransfer:.72,mobileBallistaMaxSpeed:8.8,
- ramTargetTransfer:.74,ramTargetMaxRecoil:8.8,ramLateralMaxImpulse:9.2,ramLateralDrag:2.4,
- flightTargetTransfer:.78,flightTargetMaxImpulse:11.5,flightLiftImpulse:4.6,flightImpactDriftSec:.38,
- mobileDrag:2.5,restSpeed:.06,rockDuration:1.3,rockPitch:.14,rockRoll:.09,
+ mobileBallistaTransfer:.78,mobileBallistaMaxSpeed:13.5,
+ ramTargetTransfer:1.02,ramTargetMaxRecoil:12.8,ramLateralMaxImpulse:12.5,ramLateralDrag:1.85,
+ flightTargetTransfer:.95,flightTargetMaxImpulse:14.0,flightLiftImpulse:5.5,flightImpactDriftSec:.38,
+ dragoonTargetTransfer:.82,dragoonTargetMaxSpeed:10.5,
+ medescisionTargetTransfer:1.05,medescisionMaxImpulse:13.5,medescisionLiftImpulse:2.2,
+ mobileDrag:2.6,restSpeed:.06,rockDuration:1.3,rockPitch:.16,rockRoll:.11,
  uprootOutriggersSpeed:8,uprootRetractSeconds:.26,outriggerRecoverySec:2.2,
 });
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
@@ -143,6 +145,34 @@ export function applyMachineImpact(room,target,now,{normal,speed,point=null}={})
    };
    target.siegeImpactDriftUntil=Math.max(target.siegeImpactDriftUntil??-Infinity,now+SIEGE_IMPACT.flightImpactDriftSec);
    recordSiegeImpact(room,target,now,{normal:direction,speed,kind:'flight-piston',point});
+   return true;
+ }
+ if(target.kind==='dragoon'||target.class==='drag-oon'||target.fuel!==undefined){
+   const impulse=clamp(speed*SIEGE_IMPACT.dragoonTargetTransfer,0,SIEGE_IMPACT.dragoonTargetMaxSpeed);
+   const old=target.externalVelocity??{x:0,z:0};
+   const x=old.x+direction.x*impulse,z=old.z+direction.z*impulse;
+   const scale=Math.min(1,SIEGE_IMPACT.dragoonTargetMaxSpeed/Math.max(.001,Math.hypot(x,z)));
+   target.externalVelocity={x:x*scale,z:z*scale};
+   recordSiegeImpact(room,target,now,{normal:direction,speed,kind:'dragoon-piston',point});
+   return true;
+ }
+ if(target.kind==='medescision'||target.class==='medescision'){
+   const impulse=clamp(speed*SIEGE_IMPACT.medescisionTargetTransfer,0,SIEGE_IMPACT.medescisionMaxImpulse);
+   const lift=clamp(speed*0.16,0.7,SIEGE_IMPACT.medescisionLiftImpulse);
+   target.velocity??={x:0,y:0,z:0};
+   const vx=(target.velocity.x??0)+direction.x*impulse;
+   const vz=(target.velocity.z??0)+direction.z*impulse;
+   const horiz=Math.hypot(vx,vz);
+   const capScale=horiz>SIEGE_IMPACT.medescisionMaxImpulse?SIEGE_IMPACT.medescisionMaxImpulse/horiz:1;
+   target.velocity.x=vx*capScale;
+   target.velocity.z=vz*capScale;
+   target.velocity.y=Math.max(target.velocity.y??0,lift);
+   if(point&&target.x!=null&&target.z!=null){
+     const rx=point.x-target.x,rz=point.z-target.z;
+     target.yawRate=clamp((target.yawRate??0)+(rz*direction.x-rx*direction.z)*impulse*0.18,-2.8,2.8);
+   }
+   if(lift>0.8)target.grounded=false;
+   recordSiegeImpact(room,target,now,{normal:direction,speed,kind:'medescision-piston',point});
    return true;
  }
  return false;

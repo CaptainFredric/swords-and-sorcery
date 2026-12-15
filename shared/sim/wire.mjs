@@ -43,7 +43,7 @@ import { readyPracticeUltimate, configurePracticeOneHit, configurePracticeDragOo
 
 import { tryCastSpell, castPreparedSpell, selectPreparedSpell, beginAttack, endAttack, pressButton, setGuard, tryCastOrGauntlet, tryDash, tryGauntletStrike, tryUltimate, releaseOneHitCharge, detonateOneHitWave, fireOneHitWave, applyDamage, killPlayer } from './combat.mjs';
 // Medescision (the Practice lab carriage, medescision; a match keeps its own in medescisions)
-import { serializeMedescision, serializeMedescisions, medescisionAction, medescisionById, medescisionOperate, hasMedescision, mountMedescision, medescisionsOf } from './medescision.mjs';
+import { serializeMedescision, serializeMedescisions, medescisionAction, medescisionById, medescisionOperate, hasMedescision, mountMedescision, medescisionsOf, applyLeftUnspearedExertion } from './medescision.mjs';
 import { medescisionCommand } from './medescisionLab.mjs';
 // what Medescision's riders cannot do from the seat or the cradle (their buttons are the machine's, or nothing)
 const MEDESCISION_RIDER_BLOCKED = new Set(['cast','castPreparedSpell','castPreparedSlot','castCurrentSpell','gauntlet','dash','ultimate','technique','oneHitRelease','oneHitFire','oneHitDetonate']);
@@ -467,7 +467,7 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
       // Medescision: who rides it, and Left Unspeared (a harpoon embedded, tethering them to it)
       ...(p.operatingMedescisionId ? { operatingMedescisionId: p.operatingMedescisionId } : {}),
       ...(p.medescisionPatientOf ? { medescisionPatientOf: p.medescisionPatientOf } : {}),
-      ...(p.leftUnspeared ? { leftUnspeared: { machineId: p.leftUnspeared.machineId, since: p.leftUnspeared.since, entrenched: Boolean(p.leftUnspeared.entrenched), ally: Boolean(p.leftUnspeared.ally) } } : {}),
+      ...(p.leftUnspeared ? { leftUnspeared: { machineId: p.leftUnspeared.machineId, since: p.leftUnspeared.since, entrenched: Boolean(p.leftUnspeared.entrenched), ally: Boolean(p.leftUnspeared.ally), ...(p.leftUnspeared.tautness != null ? { tautness: p.leftUnspeared.tautness } : {}) } } : {}),
       ...(nowSec < (p.medescisionDeclinedUntil ?? -Infinity) ? { medescisionDeclined: true } : {}),
       ...(p.medescisionCrew ? { medescisionCrew: true } : {}),
       ...(p.medescisionInfusion ? { medescisionInfusion: true } : {}),
@@ -645,7 +645,12 @@ export function applyRoomCommand(room, player, message, time) {
       // Mounted controls retain their existing bindings. The release is always
       // accepted, even following an unexpected mount/connection transition.
       if(mounted&&message.down!==false)return {};
-      requestSwordTechnique(room,player.id,Boolean(message.down),time);
+      requestSwordTechnique(room,player.id,Boolean(message.down),time,{
+        onActivated:(p,action)=>{
+          action.exertionApplied=true;
+          applyLeftUnspearedExertion(room,p,'technique',1,time,applyDamage);
+        },
+      });
       return {};
     }
     case 'startMatch':

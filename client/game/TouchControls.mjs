@@ -12,6 +12,7 @@ import {ascensionValkyrieReady} from '../../shared/src/flightTerminalPolicy.mjs'
 import { spellFor } from '../../shared/src/spells.mjs';
 import { isDeliberateTap, lookDelta, stickVector, touchLayerPoint, TOUCH } from './touchControlsModel.mjs';
 import { screenTurn } from '../ui/screenTurn.mjs';
+import { layPhoneLanes } from '../ui/phoneLanes.mjs';
 import { ICONS, iconSvg } from '../ui/icons.mjs';
 import { ultimateView } from '../ui/ultimateView.mjs';
 import { siegeSkillControlLabel } from '../ui/siegeSkillView.mjs';
@@ -194,6 +195,8 @@ export class TouchControls {
           <div class="touch-face">${svg(icon)}<span>${label}</span>${action === 'siegeWeapon' ? '<b class="touch-bolt-ammo" aria-hidden="true"></b>' : ''}${action === 'dash' ? '<small class="touch-status"></small>' : ''}${(cooldown||['attack','guard','jump','crouch','ramFlick','siegeSkill','siegeSweep','interact','ultimate'].includes(action)) ? '<i class="touch-cooldown"></i><b class="touch-timer"></b>' : ''}</div>
         </div>`).join('')}`;
     root.append(this.layer);
+    // (what the screen's own notches and corners leave: measured, never seen)
+    this.safeArea=document.createElement('div');this.safeArea.className='touch-safe-area';this.layer.append(this.safeArea);
     // Ammo badge lives inside the Bolt face (including custom layouts).
     // A read-only, full-layer ink overlay connects the ACTUAL four Flight
     // buttons. It never becomes a fifth movable control or intercepts taps.
@@ -425,38 +428,24 @@ export class TouchControls {
       steel.style.translate=`${Math.round(shift.dx)}px ${Math.round(shift.dy)}px`;
   }
 
-  // Saved VIEW/LEAVE buttons may be lower than their current presets.
-  // Keep the killfeed BELOW their real interactive rectangles even after a
-  // player customizes or mirrors the layout; objective placement is separate.
-  #syncMobileFeedLane() {
-    const doc = globalThis.document;
-    const feed=doc?.querySelector?.('#kill-feed');
-    const hudEl = doc?.querySelector?.('#hud');
-    if(!this.active||this.previewMode)return;
-    const width=this.layer.clientWidth;
-    const ballista=this.layer.classList.contains('touch-ballista');
-    let top=ballista?52:(width<=540?142:width<=700?68:72);
-    let topLeftRight = 0;
-    for (const [action, btn] of Object.entries(this.buttons)) {
-      if (!btn || btn.hidden || globalThis.getComputedStyle?.(btn)?.display === 'none') continue;
-      const bTop = btn.offsetTop;
-      const bLeft = btn.offsetLeft;
-      const bW = btn.offsetWidth;
-      const bH = btn.offsetHeight;
-      if (action !== 'practiceTools' && Number.isFinite(bTop) && Number.isFinite(bLeft) && Number.isFinite(bW) && bTop < 64 && bLeft < 180) {
-        topLeftRight = Math.max(topLeftRight, bLeft + bW);
-      }
-      if (feed?.style?.setProperty && ['siegeView', 'interact', 'deploy', 'siegeWeapon'].includes(action) &&
-          Number.isFinite(bTop) && Number.isFinite(bH) &&
-          bTop < top + Math.min(100, this.layer.clientHeight * .26)) {
-        top = Math.max(top, bTop + bH + 8);
-      }
+  // The killfeed and a Spellblade's captions are read in whatever room the controls, the seat's instruments and the
+  // objective leave, wherever a player has put his buttons (ui/phoneLanes.mjs finds it). A few times a second is plenty.
+  #syncPhoneLanes() {
+    const hudEl=globalThis.document?.querySelector?.('#hud');
+    if(!hudEl?.style?.setProperty||!this.active||this.previewMode)return;
+    const now=globalThis.performance?.now?.()??0,seat=this.layer.className;
+    if(now<(this.lanesNextAt??0)&&seat===this.lanesSeat)return;
+    this.lanesNextAt=now+220;this.lanesSeat=seat;
+    let topLeftRight=0;
+    const shown=Object.entries(this.buttons).filter(([,btn])=>btn&&!btn.hidden&&globalThis.getComputedStyle?.(btn)?.display!=='none');
+    for(const [action,btn] of shown){
+      if(action!=='practiceTools'&&Number.isFinite(btn.offsetTop)&&Number.isFinite(btn.offsetLeft)&&Number.isFinite(btn.offsetWidth)&&
+         btn.offsetTop<64&&btn.offsetLeft<180)topLeftRight=Math.max(topLeftRight,btn.offsetLeft+btn.offsetWidth);
     }
-    if (feed?.style?.setProperty) feed.style.setProperty('--mobile-feed-top', Math.ceil(top) + 'px');
-    if (hudEl?.style?.setProperty) {
-      const clearance = Math.max(104, topLeftRight > 0 ? Math.ceil(topLeftRight + 10) : 104);
-      hudEl.style.setProperty('--touch-health-left', clearance + 'px');
-    }
+    hudEl.style.setProperty('--touch-health-left',Math.max(104,topLeftRight>0?Math.ceil(topLeftRight+10):104)+'px');
+    if(!hudEl.ownerDocument||!this.safeArea?.getBoundingClientRect)return;
+    this.lanes=layPhoneLanes({hud:hudEl,inset:this.safeArea,last:this.lanes??null,
+      controls:[...shown.map(([,btn])=>btn),this.stickBase,this.flightRail]});
   }
 
   setCustomOpacity(opacity) {
@@ -674,6 +663,7 @@ export class TouchControls {
     if (this.layer.classList.contains('touch-layout-editing')) return;
     if (this.inspectionFlight) return;
     if (!local) {
+      this.tutorialActive = false;
       this.#clearMountedRoles();
       return;
     }
@@ -707,8 +697,10 @@ export class TouchControls {
       || snapshot?.dragOon || snapshot?.machines?.find(m => m?.kind === 'dragoon' && m.health > 0 && !m.retired);
     const ram = Boolean(local.alive && local.operatingRamId);
     const flight = Boolean(local.alive && local.operatingFightFlightId);
+    const inTutorial = Boolean(snapshot?.tutorial);
+    this.tutorialActive = inTutorial;
     const mounted = Boolean(local.alive && (local.operatingBallistaId || local.operatingRamId || local.operatingFightFlightId || drag));
-    this.buttons.technique.hidden=mounted;
+    this.buttons.technique.hidden=mounted||inTutorial;
     const label=this.buttons.technique.querySelector('span');
     if(label)label.textContent=local.technique==='whirl_wind'?'CUT':'RIPOSTE';
     const machine = drag ? db : flight ? fb : ram ? rb : bl;
@@ -784,7 +776,7 @@ export class TouchControls {
     // the Practice Yard: the real cooldown shown, and a mark while the button works anyway
     this.buttons.spell?.classList.toggle('practice', practiceOverride(local, 'spell', serverNow, practice));
     this.buttons.dash?.classList.toggle('practice', practiceOverride(local, 'dash', serverNow, practice));
-    this.buttons.technique?.classList.toggle('practice', !local.swordTechnique&&practiceOverride(local,'technique',serverNow,practice));
+    this.buttons.technique?.classList.toggle('practice', !inTutorial&&!local.swordTechnique&&practiceOverride(local,'technique',serverNow,practice));
     for (const { element, timer, key, seconds } of this.cooldowns) {
       if (this.flightMounted && element === this.buttons.dash) {
         element.classList.remove('cooling');
@@ -1198,7 +1190,7 @@ export class TouchControls {
     }
     this.#clearMountedSteelSkillOverlap();
     this.#clearMountViewOverlap();
-    this.#syncMobileFeedLane();
+    this.#syncPhoneLanes();
   }
 
   // Protect saved layouts too; use unrotated CSS coordinates on phones
@@ -1237,12 +1229,13 @@ export class TouchControls {
   #applyRoleVisibility(role) {
     const key = role === 'dragOon' ? 'dragOp' : role;
     const allowed = ROLE_CONTROL_VISIBILITY[key] ?? ROLE_CONTROL_VISIBILITY.onFoot;
+    const hideTutorialTechnique = Boolean(this.tutorialActive && !this.previewMode);
     for (const [action, btn] of Object.entries(this.buttons)) {
       if (!btn || PERSISTENT_TOUCH_ACTIONS.has(action)) continue;
       // Dynamic mount-conditional buttons keep existing per-frame logic in mounted branches;
       // when returning on foot, reconcile every base action deterministically.
       if (key !== 'onFoot' && ['spell', 'deploy', 'siegeBoth', 'siegeWeapon'].includes(action)) continue;
-      const shouldHide = !allowed.has(action);
+      const shouldHide = !allowed.has(action) || (hideTutorialTechnique && action === 'technique');
       if (btn.hidden !== shouldHide) btn.hidden = shouldHide;
     }
     if (this.stickBase) {

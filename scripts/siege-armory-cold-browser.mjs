@@ -70,7 +70,7 @@ try{
  await evaluate("document.querySelector('[data-siege-skill=hellpingHand]').click()");
  assert.equal(await evaluate("document.querySelector('[data-siege-skill=hellpingHand]').getAttribute('aria-checked')"),'true');
  // Equipping it starts its Workshop demonstration (once the Argon hand has loaded).
- await until(()=>evaluate("/^DEMONSTRATING HELLPING HAND/.test(document.querySelector('#siege-preview-hint').textContent)"),'HELLping Hand demonstration',300);
+ await until(()=>evaluate("/^DEMONSTRATING HELLPING HAND/.test(document.querySelector('#siege-preview-hint').textContent)"),'HELLping Hand demonstration',150);
  await evaluate("document.querySelector('[data-siege-tab=biBye]').click()");
  await evaluate("document.querySelector('[data-siege-tab=soFist]').click()");
  assert.equal(await evaluate("document.querySelector('[data-siege-skill=hellpingHand]').getAttribute('aria-checked')"),'true',
@@ -111,15 +111,13 @@ try{
  console.log('[COLD MOVE START]',JSON.stringify({me:start.me,ballista:start.ballista,
   controls:await evaluate("({enabled:window.__ssRuntime?.input?.enabled,locked:!!document.pointerLockElement,inspection:window.__ssRuntime?.inspectionFree})")}));
  await key('W','rawKeyDown');
- await sleep(550);
- // (a throttled CI runner draws a frame or two a second, so the held key can take longer than that to reach the
- // game: keep holding until the knight moves, up to 10 s; a fast machine is past this after the 550 ms as before)
- const distance=s=>Math.hypot(start.me.position.x-s.me.position.x,start.me.position.z-s.me.position.z);
+ // (a runner may draw a frame a second: he is waited for, not timed. A key that does nothing still fails)
+ const strode=(now)=>Math.hypot(start.me.position.x-now.me.position.x,start.me.position.z-now.me.position.z)>=.08;
  let moved=await evaluate(state);
- for(let i=0;i<100&&distance(moved)<.08;i++){await sleep(100);moved=await evaluate(state);}
+ for(const deadline=Date.now()+20000;!strode(moved)&&Date.now()<deadline;moved=await evaluate(state))await sleep(150);
  console.log('[COLD MOVE CHECK]',JSON.stringify({before:start.me.position,after:moved.me.position,
   controls:await evaluate("({enabled:window.__ssRuntime?.input?.enabled,forward:window.__ssRuntime?.input?.movement?.().forward})")}));
- if(Math.hypot(start.me.position.x-moved.me.position.x,start.me.position.z-moved.me.position.z)<.08)
+ if(!strode(moved))
   throw Error('Real keyboard movement did not change player position; input focus or collision blocked');
  // mountBiByeLlista checks the ballista's own interactRadius, which
  // createBiByeLlista copies from the emplacement config. There is no top-level
