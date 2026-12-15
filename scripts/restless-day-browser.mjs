@@ -27,6 +27,12 @@ async function evaluate(expression){const r=await send('Runtime.evaluate',{expre
  return r.result?.value;}
 async function shot(file){const r=await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
  await writeFile(output+'/'+file+'.png',Buffer.from(r.data,'base64'));}
+// Staged climbs test the ladder, not a fight: defenders now come for a man on their wall (7a4fa01b), and on a slow
+// CI Chrome they arrive mid-climb and shove him off his line. Any defender bot near him goes back to its own spawn.
+const clearDefenders=`window.__restlessClear=()=>{const r=window.__ssRuntime,room=r.socket.local.room,me=room.players.get(r.playerId);
+ room.players.forEach((p)=>{if(p.actorKind!=='bot'||p.team===me.team||!p.alive)return;
+  if(Math.hypot(p.position.x-me.position.x,p.position.z-me.position.z)>14)return;
+  const s=room.initialSpawnFor(p,0,r.socket.serverNow());p.position={x:s.x,y:s.y,z:s.z};p.velocity={x:0,y:0,z:0};});};`;
 const state=`(()=>{const r=window.__ssRuntime,s=r?.latestSnapshot,p=s?.players?.find(a=>a.id===r.playerId);
  return {room:s?.roomState,mode:s?.mode,world:s?.worldId,renderer:r?.world?.constructor?.name,
   players:s?.players?.length,player:p?{position:p.position,team:p.team,alive:p.alive,carrying:p.restlessCarrying}:null,
@@ -80,7 +86,7 @@ try{
  await until(async()=>{const s=await evaluate(state);return s.ladders?.[0]?.state==='deployed'?s:null;},'outer ladder deployed');
  await shot('04-ladder-deployed');
  // Movement packets are genuine; this walks up the live 30Hz server ramp.
- await evaluate("(()=>{const r=window.__ssRuntime;r.input.keys.add('KeyW');r.input.yaw=Math.PI;window.__restlessDrive=setInterval(()=>r.socket.send({type:'input',forward:1,right:0,jump:false,sprint:false,yaw:Math.PI}),35);return true;})()");
+ await evaluate(clearDefenders+"(()=>{const r=window.__ssRuntime;r.input.keys.add('KeyW');r.input.yaw=Math.PI;window.__restlessDrive=setInterval(()=>{window.__restlessClear();r.socket.send({type:'input',forward:1,right:0,jump:false,sprint:false,yaw:Math.PI});},35);return true;})()");
  const climbed=await until(async()=>{const s=await evaluate(state);
   return s.player?.position.z>-23.8&&s.player?.position.y>5.45?s:null;
  },'player climbs outer incline and reaches walkable wall top',105);
@@ -103,8 +109,8 @@ try{
  await evaluate(`(()=>{const r=window.__ssRuntime,a=r.socket.local.room.players.get(r.playerId);
   a.position={x:-6,y:0,z:14};a.velocity={x:0,y:0,z:0};a.yaw=Math.PI;
   if(r.localState){r.localState.position={...a.position};r.localState.velocity={x:0,y:0,z:0};}
-  r.input.keys.add('KeyW');r.input.yaw=Math.PI;
-  window.__restlessDrive=setInterval(()=>r.socket.send({type:'input',forward:1,right:0,jump:false,sprint:false,yaw:Math.PI}),35);
+  r.input.keys.add('KeyW');r.input.yaw=Math.PI;window.__restlessClear();
+  window.__restlessDrive=setInterval(()=>{window.__restlessClear();r.socket.send({type:'input',forward:1,right:0,jump:false,sprint:false,yaw:Math.PI});},35);
   return true;})()`);
  const innerClimbed=await until(async()=>{const s=await evaluate(state);
   return s.player?.position.z>22.6&&s.player?.position.y>6.4?s:null;
