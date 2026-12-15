@@ -39,7 +39,7 @@ export const MEDESCISION = Object.freeze({
   // and over the lip (no higher than maxRise above its wheels: it climbs a terrace, not a castle wall)
   // Driven at the wall with the hook in its lip, it heaves before it meets the face (lookSec ahead, from runUp m/s)
   // and what it had going is kept over the top (keep of it, never less than `over`)
-  vault: Object.freeze({ maxRise: 3.4, reach: 4, clear: 1.3, over: 6, cooldown: 0.8, lookSec: 0.6, runUp: 4, keep: 0.85 }),
+  vault: Object.freeze({ maxRise: 4.4, reach: 4, clear: 1.3, over: 6, cooldown: 0.8, lookSec: 0.6, runUp: 4, keep: 0.85 }),
   // Leap (Dash, while operating): on its wheels, a sprung hop (a little short of a Spellblade's jump: 6.5 m/s up is
   // 1.2 m), from the ground or just off an edge (coyoteSec); hooked onto the world or a machine, the fling: the winch
   // snaps in hard and lets go, throwing the carriage along the rope (fling m/s, plus flingLift up), its speed kept to
@@ -1724,22 +1724,34 @@ export function serializeMedescision(room, nowSec, m = room?.medescision) {
 const slackFor = (m, h) => { const need = len3(sub3(h.position, medescisionMuzzle(m))) + 1.5; if (h.rope.length < need) h.rope.length = need; };
 // Hooked onto a ledge and hauling, with the wall under it in the way: a heave up and over the lip. Nothing else about
 // the carriage changes: it flies the arc its new velocity gives it, lands as it lands, and the rope keeps winding.
+// What it must clear is whatever stands between it and where it will land (the terrace's face, a parapet along its
+// lip, the top of a free-standing wall it is hooked over), and it heaves only if there is somewhere it fits beyond:
+// a carriage that cannot land up there (a wall-walk narrower than it is) is held at the face, not thrown into stone.
 function vaultLedge(room, m, nowSec, world) {
   const h = m.harpoon, V = MEDESCISION.vault;
   let c = m.wallContact;
   // a vault under way: the rope keeps it moving over the lip until it is down (the wall face stops it while it is
   // still below the top; once it clears, it carries on over)
   if (m.vault) {
-    // up and on top: the line lets go (the hook is behind it now, at the lip, and winding on would drag it back off)
-    if (m.grounded && m.y > m.vault.lip - 0.25) { m.vault = null; if (h.state === 'embedded') releaseTether(room, m, nowSec, 'vaulted'); }
+    // down on the far side, or up and on top: the line lets go (the hook is behind it now, at the lip, and winding on
+    // would drag it back off)
+    if (m.grounded && m.y > m.vault.land - 0.25 && nowSec > m.vault.at + 0.1) { m.vault = null; if (h.state === 'embedded') releaseTether(room, m, nowSec, 'vaulted'); }
     else if (nowSec > m.vault.at + 1.6) m.vault = null;
     else {
       // (the rope pays out as it heaves: wound to its shortest it would hold the carriage under the lip)
-      slackFor(m, h);
-      // (only once it is up level with the top: below it the face is in the way, and pushing into it does nothing)
-      // (and over it as fast as it came at the face, if it came at it running)
+      if (h.state === 'embedded') slackFor(m, h);
+      // (only once its underside is over what it must clear: below that the face is in the way, and pushing into it
+      // does nothing; and over it as fast as it came at the face, if it came at it running)
       const along = -(m.velocity.x * m.vault.nx + m.velocity.z * m.vault.nz), over = Math.max(V.over, m.vault.carry ?? 0);
-      if (m.y > m.vault.lip - 0.3 && along < over) { m.velocity.x -= m.vault.nx * (over - along); m.velocity.z -= m.vault.nz * (over - along); }
+      // (and never into stone it is scraping along: a heave the wall soaks up tick after tick would pile its sideways
+      // share into a slide along the wall)
+      const wc = m.wallContact, blocked = wc && nowSec - wc.at < 0.03 && -(wc.nx * m.vault.nx + wc.nz * m.vault.nz) < -0.3;
+      // over what it went for and up against some other face: this heave is done (it carries on driving into it, and
+      // a new one can start from here, at the face it is against now)
+      if (wc && nowSec - wc.at < 0.03 && wc.nx * m.vault.nx + wc.nz * m.vault.nz < 0.85 && m.y + BODY.tumble.hullUp > m.vault.clear) { m.vault = null; m.vaultUntil = nowSec; return; }
+      if (!blocked && m.y + BODY.tumble.hullUp > m.vault.clear - 0.05 && along < over) { m.velocity.x -= m.vault.nx * (over - along); m.velocity.z -= m.vault.nz * (over - along); }
+      const sp = Math.hypot(m.velocity.x, m.velocity.z), cap = Math.max(over, m.vault.speed ?? 0) + 1;
+      if (sp > cap) { m.velocity.x *= cap / sp; m.velocity.z *= cap / sp; }
       return;
     }
   }
@@ -1752,24 +1764,90 @@ function vaultLedge(room, m, nowSec, world) {
   c = face;
   const dx = h.position.x - m.x, dz = h.position.z - m.z, d = Math.hypot(dx, dz);
   if (d > V.reach + 2.5 || d < 1e-3 || (c.nx * dx + c.nz * dz) / d > -0.5) return; // the wall stands between it and the hook
-  // the top of what the hook is in, just beyond the face
-  const lip = surfaceHeightAt(h.position.x - c.nx * 0.8, h.position.z - c.nz * 0.8, h.position.y + 0.8, world);
   // (measured from the ground under it: a carriage the winch has lifted up the face is still at the foot of the wall)
   const base = m.grounded ? m.y : Math.min(m.y, surfaceHeightAt(m.x, m.z, m.y + 0.1, world) ?? m.y);
-  const rise = (lip ?? -Infinity) - base;
+  const way = overTheLip(m, h.position, { x: -c.nx, z: -c.nz }, base, world);
+  if (!way) return;
+  // (rise: how high its wheels must go, for the floor up there or for its underside to pass over the stone)
+  const rise = way.top - base;
   if (!(rise > 0.5 && rise <= V.maxRise)) return;
   const vy = Math.sqrt(2 * BODY.gravity * (rise + V.clear));
-  // running at it: the heave starts as late as lets it rise clear of the face's top (its chassis 0.45 m over its
-  // wheels, the face's top 0.65 under the lip) by the time it gets there, so it goes up the face, not into it
+  // running at it: the heave starts as late as lets it rise clear of the face's top by the time it gets there, so it
+  // goes up the face, not into it
   if (ahead) { const need = Math.max(0, rise - 1.1), tUp = need > 0 ? (vy - Math.sqrt(Math.max(0, vy * vy - 2 * BODY.gravity * need))) / BODY.gravity : 0; if (ahead > tUp + 0.08) return; }
-  const into = -(m.velocity.x * c.nx + m.velocity.z * c.nz);
+  const into = -(m.velocity.x * c.nx + m.velocity.z * c.nz), speed = ahead ? Math.hypot(m.velocity.x, m.velocity.z) : 0;
   m.velocity.y = vy;
   // (pinned against the face, it goes straight up; running at it, the run carries on up and over)
   if (!ahead) { m.velocity.x = 0; m.velocity.z = 0; }
-  m.grounded = false; m.vaultUntil = nowSec + V.cooldown; m.vault = { at: nowSec, nx: c.nx, nz: c.nz, lip, carry: Math.max(0, into) * V.keep };
+  // (squared to the face as it goes up: the stick can still turn it in the air, but the rope has it nose to the wall)
+  m.grounded = false; m.vaultUntil = nowSec + V.cooldown;
+  m.vault = { at: nowSec, nx: c.nx, nz: c.nz, lip: way.land, land: way.land, clear: way.clear, carry: Math.max(0, into) * V.keep, speed };
   slackFor(m, h);
-  push(room, m, 'vaulted', nowSec, { rise: r2(rise), running: Boolean(ahead) });
+  push(room, m, 'vaulted', nowSec, { rise: r2(rise), running: Boolean(ahead), over: way.over });
 }
+
+// What lies over the face the carriage is pinned against (or driven at), going in `dir` (the way into the face): the
+// height its wheels must reach (`top`), the height its underside must pass over (`clear`: the tallest stone on the
+// way, a parapet, the wall itself), where it lands (`land`: the floor it will come down on) and whether it goes over
+// a free-standing wall onto lower ground beyond (`over`). Null when there is nowhere beyond it fits within reach: a
+// carriage is 4 m long and 2 m wide, and a wall-walk narrower than that is not a place it can be thrown onto.
+function overTheLip(m, hook, dir, base, world) {
+  const V = MEDESCISION.vault, solids = world.solids ?? [], up = base + V.maxRise + 2;
+  const near = solids.filter((b) => Math.hypot(b.center[0] - hook.x, b.center[2] - hook.z) < 12 + Math.hypot(b.size[0], b.size[2]) / 2);
+  // the top of the stone at a point (the tallest solid whose footprint holds it and whose bottom is under `up`; stone
+  // with a carriage's headroom under it, an arch or a gatehouse's upper floor, is passed under, not over)
+  const stoneAt = (x, z) => {
+    const hits = [];
+    for (const b of near) {
+      const t = solidTop(b), bot = solidBottom(b); if (t <= base + 0.2 || bot > up) continue;
+      const r = resolvePlayerWorld({ x, y: bot + 1e-3, z }, 0.02, [b], t - bot - 2e-3);
+      if (Math.hypot(r.x - x, r.z - z) > 1e-6) hits.push([bot, t]);
+    }
+    let top = -Infinity, floor = null;
+    for (const [bot, t] of hits) {
+      if (bot > base + 1) {
+        // (what is under it: the floor, or the stone it is stacked on)
+        floor ??= surfaceHeightAt(x, z, bot, world) ?? base;
+        const under = hits.reduce((u, [, t2]) => (t2 <= bot + 0.05 ? Math.max(u, t2) : u), floor);
+        if (bot - under > BODY.height + 0.2) continue;
+      }
+      top = Math.max(top, t);
+    }
+    return top;
+  };
+  const side = { x: -dir.z, z: dir.x };
+  // from the face (just in front of the carriage's nose) on along `dir`: the stone and floors it passes over
+  const from = { x: m.x, z: m.z }, hookAlong = (hook.x - from.x) * dir.x + (hook.z - from.z) * dir.z;
+  let clear = -Infinity, face = null;
+  for (let s = 1.0; s <= V.reach + 6; s += 0.25) {
+    const x = from.x + dir.x * s, z = from.z + dir.z * s;
+    for (const l of [-0.95, 0, 0.95]) clear = Math.max(clear, stoneAt(x + side.x * l, z + side.z * l));
+    // (the hook must be in what it goes over or beyond it: a statue it grazes on its way round to a hook off to one
+    // side is not in the way of the hook, and heaving over it throws the carriage away from where it is hauled)
+    if (face === null && (clear > base + 0.5 || (surfaceHeightAt(x, z, base + V.maxRise + 2, world) ?? base) > base + 0.5)) { face = s; if (hookAlong < s - 0.4) return null; }
+    if (s < 2.2) continue; // (its own length: nothing lands nearer than its middle beyond the face)
+    // a landing: a floor here, past the stone it has cleared so far, with room for both axles
+    const g = surfaceHeightAt(x, z, Math.max(base, clear, hook.y) + 0.7, world);
+    if (g === null || g > up) continue;
+    if (g < base + 0.5 && !(clear > base + 0.5)) continue; // (the ground still short of the face, or a drop with nothing to go over: not a vault)
+    if (stoneAt(x, z) > g + 0.1) continue; // (on top of stone: solids are not ground)
+    const fits = [-1.3, 0, 1.3].every((a) => {
+      const px = x + dir.x * a, pz = z + dir.z * a, gy = surfaceHeightAt(px, pz, g + 0.7, world);
+      if (gy === null || Math.abs(gy - g) > 0.35) return false;
+      const r = resolvePlayerWorld({ x: px, y: g + BODY.clearance, z: pz }, BODY.chassisRadius * 0.92, solids, BODY.height - BODY.clearance);
+      return Math.hypot(r.x - px, r.z - pz) < 1e-3;
+    });
+    if (!fits) continue;
+    // (beyond the stone it must clear: never land it short of what it is going over)
+    // (and the hook caught at the top of it, or over it: a hook in the face well under the top hauls it into the face)
+    if (hook.y < Math.max(g, clear) - 1.2) return null;
+    const top = Math.max(g, clear - BODY.tumble.hullUp + 0.1);
+    return { top, clear: Number.isFinite(clear) ? clear : g, land: g, over: g < base + 0.5 };
+  }
+  return null;
+}
+const solidTop = (b) => (b.axes ? b.center[1] + Math.abs(b.axes.reduce((s, a, j) => s + Math.abs(a[1]) * b.size[j] / 2, 0)) : b.center[1] + b.size[1] / 2);
+const solidBottom = (b) => (b.axes ? b.center[1] - Math.abs(b.axes.reduce((s, a, j) => s + Math.abs(a[1]) * b.size[j] / 2, 0)) : b.center[1] - b.size[1] / 2);
 
 // The wall it will meet driving on as it goes, within `look` seconds: its outward normal and how soon (null: none)
 function faceAhead(m, world, look) {
