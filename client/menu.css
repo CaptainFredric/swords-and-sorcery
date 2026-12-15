@@ -1175,7 +1175,9 @@ html[data-turn] .turn-only { display: block !important; }
   text-shadow: 0 1px 3px rgba(0, 0, 0, .85), 0 0 14px rgba(0, 0, 0, .35); opacity: 0; pointer-events: none;
 }
 .yard-inscription span { color: var(--heraldry-brass-light); }
-.yard-inscription.show { animation: yard-inscription 2.6s ease both; }
+.yard-inscription small { display: block; margin-top: 7px; font: italic 500 13px/1.2 var(--font-script); letter-spacing: .04em; text-align: center; color: rgba(245, 232, 200, .8); }
+.yard-inscription small:empty { display: none; }
+.yard-inscription.show { animation: yard-inscription 4.2s ease both; }
 @keyframes yard-inscription { 0% { opacity: 0; transform: translate(-50%, -4px); } 18%, 72% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; transform: translate(-50%, 0); } }
 
 /* the scene's own controls, lower right: an iron plaque with a brass edge (not a command: the yard is not a match) */
@@ -1299,6 +1301,30 @@ body.observing .herald-toast { left: 50cqw; max-width: calc(100cqw - 40px); }
 .herald-changes li { display: grid; grid-template-columns: 74px 1fr; gap: 8px; font: 500 12.5px/1.4 var(--font-script); color: #2f2219; }
 .herald-changes time { color: #7a5a35; font-weight: 700; font-size: 11px; letter-spacing: .03em; padding-top: 1px; }
 .herald-note { margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(110, 82, 46, .3); font: italic 500 13px/1.45 var(--font-script); }
+/* the engineers' machines: a photograph of each (its own game model, cut out with a paper edge) pinned to a slip of
+   parchment, the slips turned a hair either way and the photograph on alternate sides */
+.herald-engineers h4 { margin: 12px 0 10px; padding-top: 10px; border-top: 1px solid rgba(110, 82, 46, .3); font: 400 12px/1 var(--font-inscription); letter-spacing: .24em; color: #6b4e2c; }
+.herald-engineers { display: grid; gap: 14px; }
+.herald-clipping {
+  --turn: -1.1deg; position: relative; display: flow-root; margin: 0 4px; padding: 10px 11px 11px;
+  background:
+    radial-gradient(ellipse at 70% 10%, rgba(255, 252, 238, .55), transparent 65%),
+    radial-gradient(ellipse at 10% 100%, rgba(150, 112, 60, .14), transparent 55%),
+    linear-gradient(176deg, #f3e9cb, #eadbb4);
+  color: #2f2219; transform: rotate(var(--turn));
+  box-shadow: 0 1px 0 rgba(255, 255, 255, .4) inset, 0 3px 7px rgba(60, 40, 20, .28), 0 0 0 1px rgba(120, 90, 50, .22);
+  clip-path: polygon(0 1.5%, 12% 0, 31% 1%, 52% 0, 74% 1.2%, 100% 0, 99.4% 34%, 100% 71%, 99.2% 100%, 63% 99%, 38% 100%, 15% 98.8%, 0 100%, .6% 58%);
+}
+.herald-clipping + .herald-clipping { --turn: .9deg; }
+.herald-photo { position: relative; float: left; width: 46%; margin: 0 10px 2px -2px; transform: rotate(-2.4deg); }
+.herald-clipping + .herald-clipping .herald-photo { float: right; margin: 0 -2px 2px 10px; transform: rotate(2deg); }
+.herald-photo img { display: block; width: 100%; height: auto; filter: sepia(.18) saturate(.92) contrast(1.04) drop-shadow(0 2px 2px rgba(50, 32, 16, .38)); user-select: none; }
+.herald-pin {
+  position: absolute; left: 50%; top: 4%; width: 9px; height: 9px; margin: -4px 0 0 -4px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 32%, #f4dc9a, #b98c3e 55%, #6f4f1f); box-shadow: 1px 2px 2px rgba(40, 25, 10, .45);
+}
+.herald-clipping h5 { margin: 0 0 4px; font: 400 14px/1.15 var(--font-inscription); letter-spacing: .06em; color: #6d2018; }
+.herald-clipping p { margin: 0; font: 500 13px/1.5 var(--font-script); color: #2f2219; }
 
 /* a narrow screen (the banner across most of it): the Herald from the banner's foot, the notice over the yard */
 @container app (max-width: 760px) {

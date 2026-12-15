@@ -4,6 +4,8 @@
 // encounters on the Spellblade's round are not named or described: finding them is the point.
 //
 //   latest: the notice at the head of the sheet ({ title, text: [paragraphs] })
+//   engineers: [{ title, image, alt, width, height, pin: [x%, y%] where the pin goes through it, text }]: the machines out of the workshops, each a photograph (a
+//     render of the machine's own game model, cut out: scripts/render-menu-cutouts.mjs) pinned to a slip of parchment
 //   changes: [{ date: 'YYYY-MM-DD', text }], newest first: the recent, verified changes
 //   note: an optional short word from the game's maker (only ever in their own words: absent until they write one)
 
@@ -16,6 +18,22 @@ export const HERALD_NOTICES = Object.freeze({
       'The Spellblade is ready. His understanding of honor remains flexible.',
     ]),
   }),
+  engineers: Object.freeze([
+    Object.freeze({
+      title: 'THE MEDESCISION',
+      image: '/client/assets/herald/medescision-cutout.webp',
+      alt: 'The Medescision: a green rescue carriage on wooden wheels, red crosses on its sides, a harpoon on its roof',
+      width: 576, height: 351, pin: [47, 34],
+      text: 'New from Castleward’s engineers: a rescue carriage. It harpoons fallen allies into its cradle and carries them clear. Enemies are harpooned too, into the nearest wall. Dr.\u00a0Mal\u00a0Practice attends every call.',
+    }),
+    Object.freeze({
+      title: 'THE DRAG-OON',
+      image: '/client/assets/herald/drag-oon-cutout.webp',
+      alt: 'The DRAG-OON: an armoured furnace on eight wheels, plated in dark iron and red, a dragon on its side',
+      width: 576, height: 330, pin: [42, 13],
+      text: 'Also new, and still a prototype: a furnace on wheels. It spews wide flame, launches itself skyward and vents steam. On trial in Practice and private rooms. The engineers recommend standing behind it.',
+    }),
+  ]),
   changes: Object.freeze([
     Object.freeze({ date: '2026-10-08', text: 'Added sixteen Spellblade lines, including two with replies across several encounters. Defeat dialogue now has subtitles.' }),
     Object.freeze({ date: '2026-10-07', text: 'Added two encounters to the Spellblade’s menu tour.' }),
