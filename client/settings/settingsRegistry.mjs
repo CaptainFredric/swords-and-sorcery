@@ -290,4 +290,6 @@ registry
   .defineAction({ id: emoteAction('boast'), label: 'Emote: Boast', group: 'Emotes', keys: [EMOTES[1].key] })
   .defineAction({ id: emoteAction('thanks'), label: 'Emote: Thanks', group: 'Emotes', keys: [EMOTES[2].key] })
   .defineAction({ id: emoteAction('laugh'), label: 'Emote: Laugh', group: 'Emotes', keys: [EMOTES[3].key] })
+  .defineAction({ id: emoteAction('pardon'), label: 'Emote: Pardon', group: 'Emotes', keys: [EMOTES[4].key] })
+  .defineAction({ id: emoteAction('rally'), label: 'Emote: Rally', group: 'Emotes', keys: [EMOTES[5].key] })
   .defineAction({ id: 'cycleSoundtrack', label: 'Cycle soundtrack', group: 'Interface', keys: [] });

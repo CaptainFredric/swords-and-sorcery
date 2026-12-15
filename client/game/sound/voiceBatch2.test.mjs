@@ -165,7 +165,8 @@ test('4-5. the Steel ram: "Excuse you." only on real contact; the paired Oof fro
   // one moment, one line: the rare pair first, the remark otherwise (the first said is the only one)
   assert.deepEqual(said(['steelRamHit']), ['steelOof', 'excuseYou']);
   assert.ok(!said(['steelCharge']).includes('excuseYou'), 'never as the dash begins');
-  assert.deepEqual(Object.keys(voiceLine('excuseYou').triggers), ['steelRamHit']);
+  // (and no other moment of the game's; the Pardon emote is his own choice)
+  assert.deepEqual(Object.keys(voiceLine('excuseYou').triggers).filter((tag) => !tag.startsWith('emote')), ['steelRamHit']);
   // the Oof: a sound, not a sentence: no subtitle
   assert.equal(voiceLine('steelOof').kind, 'exertion');
   assert.equal(subtitleFor('steelOof'), null);
