@@ -99,7 +99,8 @@ import { STEEL_RIPPLE } from './steelSheen.mjs';
 import { chillScale, spellFor } from '../../shared/src/spells.mjs';
 import { UltimateLines, VOICE_LINES, cryMoment, gauntletMoment, hearingFor, isLaughingEntry, voicePlacement, voiceRate } from './sound/voiceRules.mjs';
 import { lightningArrivalGag, whiteFlagDefeat } from './spellbladeAnimationPlan.mjs';
-import { MOMENTS, PROJECTILES, VoiceMoments, deathPose, lullAfterKills, mayVoice } from './sound/voiceMoments.mjs';
+import { MOMENTS, PROJECTILES, VoiceMoments, adversary, deathPose, lullAfterKills, mayVoice } from './sound/voiceMoments.mjs';
+import { EFFORT_STEP_TAGS, EFFORT_STRING, EffortString } from './sound/effortString.mjs';
 import { VoiceScenes, eventDeterministicRoll } from './sound/voiceScenes.mjs';
 import { VoiceWatch } from './sound/voiceWatch.mjs';
 import { ENCOUNTERS, GROUNDED_FEED, VoiceEncounters } from './sound/voiceEncounters.mjs';
@@ -340,6 +341,8 @@ export class GameRuntime {
     });
     // and what he watches for over time: a charge, a chase, a lull, ground given and stood (voiceWatch.mjs)
     this.watch = new VoiceWatch();
+    // the Attack Effort series traded between two knights, and a last stand's last effort (effortString.mjs)
+    this.efforts = new EffortString();
     // one line for each ultimate activation: its cry, or whatever else of it comes first (voiceRules.mjs)
     this.ultimateLines = new UltimateLines();
     // the knights in Spells & Chivalry now, and when each one's last ended (it ends the moment a knight falls)
@@ -377,7 +380,7 @@ export class GameRuntime {
       this.#play(swingRecipe(Math.random, { strike: heavy ? 2 : strikeKind(this.weapon.swordChain.chain?.variant ?? 0, strike) }), null, 0.85);
       // the heavy third strike gets his breath behind it; the lighter ones only now and then
       // (under the Sunder sentence, a word to a slam, the ordinary breath of a swing keeps quiet)
-      if (!this.scenes.sentenceRunning(this.playerId, this.socket.serverNow())) this.#sayMoment(this.playerId, [heavy ? 'heavySwing' : 'lightSwing']);
+      if (!this.scenes.sentenceRunning(this.playerId, this.socket.serverNow())) this.#swingEffort(this.playerId, heavy, this.socket.serverNow());
     };
     // my own strike committed, its swing beginning: the breath behind it leads the blade (a first swing after a while;
     // the heavy third swung at a foe it would fell)
@@ -2354,7 +2357,7 @@ export class GameRuntime {
       if (event.type === 'swordSwing' && event.playerId !== me) {
         const heavy = event.slam || event.strikeIndex >= 2;
         this.#play(swingRecipe(Math.random, { strike: heavy ? 2 : event.kind ?? event.strikeIndex }), this.#bodyPosition(event.playerId), 0.55);
-        if (!this.scenes.sentenceRunning(event.playerId, event.at)) this.#sayMoment(event.playerId, [heavy ? 'heavySwing' : 'lightSwing']);
+        if (!this.scenes.sentenceRunning(event.playerId, event.at)) this.#swingEffort(event.playerId, heavy, event.at);
       }
       this.#warm(event, me);
 
@@ -2676,6 +2679,7 @@ export class GameRuntime {
         }
         this.scenes.reset();
         this.watch.reset();
+        this.efforts.reset();
         this.encounters.reset();
         this.lecture.reset();
         this.groundedFeed = null;
@@ -3485,8 +3489,11 @@ export class GameRuntime {
     const grounded = this.groundedFeed?.victimId === victimId && this.groundedFeed.at === at ? this.groundedFeed.speaker : null;
     this.groundedFeed = null;
     const sentenced = Boolean(grounded) && this.#sayMoment(grounded, ['groundedPerspective']);
-    const spoken = sentenced ? null : (this.voice?.varied?.(candidateFallen,id=>this.#bodyPosition(id))??candidateFallen).find((say) => this.#say(say.line, say.speaker, say));
-    const spoke = sentenced || Boolean(spoken);
+    // (fallen on the heels of his last stand: his last effort is all he has to say)
+    const lastEffort = !sentenced && this.efforts.fellAfterStand(victimId, at) ? linesFor(victimId, ['lastEffortDeath'])[0] : null;
+    const strained = Boolean(lastEffort) && Boolean(this.#say(lastEffort.line, victimId, { ...lastEffort, force: true }));
+    const spoken = sentenced || strained ? null : (this.voice?.varied?.(candidateFallen,id=>this.#bodyPosition(id))??candidateFallen).find((say) => this.#say(say.line, say.speaker, say));
+    const spoke = sentenced || strained || Boolean(spoken);
     // (a nap announced: "It was brief." waits for his return from this fall)
     if (spoken?.opens === 'nap') this.scenes.napTaken(victimId, at, event.respawnAt);
     if (!spoke && !scene.victor && !between.victor) this.#sayMoments([victor], event.at);
@@ -3671,6 +3678,27 @@ export class GameRuntime {
 
   // a moment a knight is in, by its tags (voiceLines.mjs: the lines subscribe to the moments): of the lines that
   // belong to it, the first that is said is the only one
+  // a swing's breath: his last stand (a foe in reach, almost nothing left: the HIYAAAH); else the next effort of the
+  // string he and that foe are trading, whoever swung last (effortString.mjs); else a swing's ordinary breath
+  #swingEffort(id, heavy, at) {
+    if (!this.voice || !id) return;
+    const players = this.latestSnapshot?.players ?? [];
+    const foe = this.#foesAbout(id).find((f) => f.distance <= EFFORT_STRING.reach && adversary(players.find((p) => p.id === f.id)))?.id ?? null;
+    const health = id === this.playerId ? this.localAuth?.health : players.find((p) => p.id === id)?.health;
+    if (this.efforts.lastStand(health, foe)) {
+      const [say] = linesFor(id, ['lastStandSwing']);
+      if (say && this.#say(say.line, id, { ...say, force: true })) { this.efforts.stood(id, at); return; }
+    }
+    const step = this.efforts.next(id, foe, at);
+    if (step) {
+      const [say] = linesFor(id, [EFFORT_STEP_TAGS[step - 1]]);
+      if (say && this.#say(say.line, id, { ...say, force: true })) { this.efforts.said(id, foe, at, step); return; }
+      // (a string under way and this step not heard, his mouth still busy: no other effort out of its order)
+      if (step > 1) return;
+    }
+    this.#sayMoment(id, [heavy ? 'heavySwing' : 'lightSwing']);
+  }
+
   #sayMoment(speaker, tags, options) {
     if (!this.voice || !speaker) return false;
     return this.#sayMoments([this.moments.lines(speaker, tags, options)], this.socket.serverNow());
