@@ -1196,7 +1196,8 @@ export function stepBotControllers(
   const peaceful = peaceHolds(room, nowSec, { isPlayer: (actor) => Boolean(actor) && targetKinds.includes(actor.actorKind) });
 
   for (const actor of room.players.values()) {
-    if (!allowedKinds.has(actor.actorKind) || !actor.alive || room.inspectionFrozenActors?.has(actor.id)) continue;
+    // (Practice's Squire Lowe Lee is a dummy no controller plays: practiceAlly.mjs walks him)
+    if (!allowedKinds.has(actor.actorKind) || actor.practiceAlly || !actor.alive || room.inspectionFrozenActors?.has(actor.id)) continue;
     // Machine AI owns mounted pilots and their ordinary foot navigation
     // back to an intact, unoccupied machine. Regular foot combat resumes
     // when their assigned machine is destroyed or unavailable.

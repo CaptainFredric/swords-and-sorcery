@@ -41,6 +41,20 @@ export function areAllies(room, a, b) {
 }
 
 /**
+ * Practice's ally dummy (Squire Lowe Lee, shared/sim/practiceAlly.mjs) and the humans in his room. Not a team: he can
+ * still be hurt. Ally-only benefits (Medescision's treatment and infusions) ask this alongside areAllies.
+ */
+export function isPracticeAllyOf(room, a, b) {
+  const idA = typeof a === 'string' ? a : a?.id;
+  const idB = typeof b === 'string' ? b : b?.id;
+  if (!idA || !idB || idA === idB) return false;
+  const playerA = typeof a === 'string' ? room?.players?.get?.(a) : a;
+  const playerB = typeof b === 'string' ? room?.players?.get?.(b) : b;
+  if (!playerA || !playerB) return false;
+  return Boolean((playerB.practiceAlly && playerA.actorKind === 'human') || (playerA.practiceAlly && playerB.actorKind === 'human'));
+}
+
+/**
  * Resolves whether two combatants are hostile enemies.
  * An entity is never an enemy of itself.
  * Combatants on opposing teams, or players in unteamed/FFA modes, are enemies.

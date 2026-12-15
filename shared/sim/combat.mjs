@@ -4167,7 +4167,8 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
     const hasReducedMaxHp = (player.dragOonMaxHealthLoss ?? 0) > 0;
     const maxHp = hasReducedMaxHp ? Math.max(1, player.maxHealth ?? GAME.maxHealth) : GAME.maxHealth;
     if (hasReducedMaxHp && player.health > maxHp) player.health = maxHp;
-    if (!player.sprinting && nowSec - player.lastDamageAt >= HEALTH_REGEN_DELAY_SEC
+    // (Practice's Squire Lowe Lee holds his wounds, so a heal shows and stays: practiceAlly.mjs)
+    if (!player.sprinting && !player.practiceAlly && nowSec - player.lastDamageAt >= HEALTH_REGEN_DELAY_SEC
       && nowSec >= (player.coreRegenPausedUntil ?? -Infinity) && player.health < maxHp) {
       player.health = Math.min(maxHp, player.health + HEALTH_REGEN_PER_SEC * dt);
     }

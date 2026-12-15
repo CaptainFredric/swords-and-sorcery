@@ -25,6 +25,7 @@ import { setDragOonRiteCommit } from './dragOonRite.mjs';
 import { clampDragOonFuel, effectiveFuelCapacity } from './dragOonThermal.mjs';
 import { triggerAllAbortDestruction } from './dragOon.mjs';
 import { leaveMedescisions } from './medescision.mjs';
+import { stepPracticeAlly } from './practiceAlly.mjs';
 
 const PRACTICE_REJECTED = 'Available in Practice only.';
 
@@ -62,7 +63,8 @@ function isPractice(room) {
 }
 
 function findPracticeDummy(room) {
-  return [...room.players.values()].find((player) => player.actorKind === 'dummy') ?? null;
+  // (the drill dummy: Squire Lowe Lee is a dummy too, but stands beside it: practiceAlly.mjs)
+  return [...room.players.values()].find((player) => player.actorKind === 'dummy' && !player.practiceAlly) ?? null;
 }
 
 function neutralInput(player) {
@@ -591,6 +593,7 @@ export function stepPracticeActors(room, nowSec, world = room.world, { random = 
      !(room.inspectionEnabled&&(incoming.aiSuspended||incoming.id===room.inspectionControlId)))
     seekSpellbladeSiegeMachine(room,incoming,nowSec);
   stepPracticeSiegeOperators(room,nowSec,world);
+  stepPracticeAlly(room,nowSec,world);
   const dummy = findPracticeDummy(room);
   if (!dummy) return;
   if (room.inspectionEnabled && (dummy.aiSuspended || dummy.id === room.inspectionControlId)) {
