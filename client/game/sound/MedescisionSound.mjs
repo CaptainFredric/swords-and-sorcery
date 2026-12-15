@@ -377,7 +377,7 @@ export function medescisionEventSound(event) {
     case 'ropeHit': return 'ropeHit';
     case 'harpoonHit': return 'harpoonHit';
     case 'hullHit': case 'launcherHit': return 'hull';
-    case 'infucisionPrepared': return 'infuse';
+    case 'infucisionPrepared': case 'infucisionGained': return 'infuse';
     case 'infucisionDelivered': return 'inject';
     case 'infucisionTether': return 'latch';
     case 'intercepted': return event.heavy ? 'interceptHeavy' : 'intercept';

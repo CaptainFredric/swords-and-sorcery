@@ -11,7 +11,9 @@
 // as every other.
 import { surfaceHeightAt, segmentAabbHit, resolvePlayerWorld } from '../src/collision.mjs';
 import { orientedBoxHit } from '../src/orientedBox.mjs';
-import { strongerChill } from '../src/spells.mjs';
+import { strongerChill, spellFor, burnFrom } from '../src/spells.mjs';
+import { fieldContact } from '../src/oneHitStatus.mjs';
+import { galeWindAt } from '../src/gale.mjs';
 import { callSteel, permanentSteel, steelMitigate, steelStrength, steelTakes } from '../src/steel.mjs';
 import { GAME } from '../src/combat.mjs';
 import { STAGGER } from '../src/stagger.mjs';
@@ -22,7 +24,7 @@ import { fightFlightSolids } from './fightFlight.mjs';
 import { dragOonSolids } from './dragOonGeometry.mjs';
 import { flushQueuedSiegeLoadout, selectedMedescisionInfusions, selectedSiegeSkill } from '../src/siegeLoadout.mjs';
 import { BODY, stepBody, bodyContacts, bodyImpulse, onWheels, rightCarriage, spinFrom } from './medescisionBody.mjs';
-import { INFUSION, deliverInfusions, infusionCost, normalizeInfusions } from './medescisionInfusions.mjs';
+import { INFUSION, deliverInfusions, infusionCost, normalizeInfusions, burstOf, infusionWorth, SPELL_ELEMENT, FIELD_ELEMENT, elementsOn } from './medescisionInfusions.mjs';
 import { noteFlung, noteHarpooned, noteLetGo, noteStruck, noteTreatmentOver, stepTrails } from './medescisionDeath.mjs';
 import { ROPE, anchorFor, bodyOf, routeRope, solveRope, ropeShape, ropePath, spinMachines } from './medescisionRope.mjs';
 
@@ -654,7 +656,7 @@ function launch(room, m, nowSec) {
   h.state = 'launched'; h.launchedAt = nowSec; h.position = at; h.loose = loose;
   h.velocity = add3(scale3(dir, loose ? MEDESCISION.looseSpeed : MEDESCISION.launchSpeed), m.velocity);
   h.attach = null; h.rope.length = 0; h.rope.bends = []; h.rope.tension = 0; h.rope.exertTension = 0; h.rope.peakTension = 0; h.entrenched = false; h.prongs = 0;
-  h.payload = m.prepared; m.prepared = null;
+  h.payload = m.prepared; m.prepared = null; h.gained = [];
   push(room, m, 'harpoonLaunched', nowSec, { payload: Boolean(h.payload), loose });
   return true;
 }
@@ -677,6 +679,7 @@ function stepHarpoon(room, m, operator, dt, nowSec, world, deps) {
   if (h.state === 'launched') {
     const from = h.position, to = add3(from, scale3(h.velocity, dt));
     h.velocity.y -= MEDESCISION.drop * dt; // a heavy head drops a little
+    catchOnTheWay(room, m, from, to, nowSec);
     const hit = harpoonHit(room, m, from, to, world);
     if (hit) { strike(room, m, hit, nowSec, deps); return; }
     h.position = to;
@@ -848,6 +851,10 @@ function strike(room, m, hit, nowSec, deps) {
         point: hit.point,
       });
     }
+    // Fire aboard goes off on an enemy machine, or on the ground or a wall beside an enemy (the rest stays aboard)
+    if (h.payload?.loads?.includes('fire')) landedFire(room, m, hit, machine, nowSec, deps);
+    // and a hook driven into an element's ground or field takes it up
+    gainFromAreas(room, m, hit.point, nowSec, 'area');
     if (h.loose) { push(room, m, 'harpoonEmbedded', nowSec, { targetKind: hit.kind, targetId: hit.id ?? null, machineKind: hit.machineKind ?? null, surface: hit.surface ?? null, material: hit.material ?? (hit.kind === 'world' ? 'earth' : null), point: hit.point, loose: true, ...(steel > 0.05 ? { steel } : {}) }); restorePayload(m, h); startReload(h, 'loose', nowSec); return; }
     h.attach = anchorFor(hit, machine);
     push(room, m, 'harpoonEmbedded', nowSec, { targetKind: hit.kind, targetId: hit.id ?? null, machineKind: hit.machineKind ?? null, surface: hit.surface ?? null, material: hit.material ?? (hit.kind === 'world' ? 'earth' : null), point: hit.point, ...(steel > 0.05 ? { steel } : {}) });
@@ -919,6 +926,8 @@ function holdHarpoon(room, m, operator, dt, nowSec, world, deps) {
   // wound in: an ally is laid in the cradle; an enemy is let go there, unless the prongs hold them
   const ally = medescisionAllies(room, m.operatorId, target.id), arrived = h.rope.length <= MEDESCISION.minLength + 0.05;
   if (arrived) {
+    // (an enemy wound all the way in hands the hook whatever it is wearing: their Burn, Chill, Conduct, Steel, Tailwind)
+    if (h.arrivedAt == null && !ally) for (const kind of elementsOn(target, nowSec)) gainInfusion(room, m, kind, 'dragged', target.position, nowSec);
     h.arrivedAt ??= nowSec;
     const bed = medescisionPoint(m, geomOf(m).cradle);
     const near = Math.hypot(target.position.x - bed.x, target.position.z - bed.z) < MEDESCISION.loadRadius + MEDESCISION.minLength;
@@ -1481,10 +1490,99 @@ export function medescisionShield(room, attackerId, nowSec, m = room?.medescisio
   return 'block';
 }
 
+// --- Infucision: what the world gives the hook -----------------------------------------------------------------------
+// Four ways were proposed; three are kept, each something the operator does and sees: a spell caught on the harpoon's
+// head in flight, a hook driven into an element's ground (a Natural Disaster's fields and burning ground) or through a
+// gust as it blows, and an enemy wound all the way in while wearing an element. (Being struck by one is not: it is
+// nothing the operator did, it would reward the enemy for not casting at the carriage, and catching the spell instead
+// is the same fantasy done on purpose.) Each gives one load of its element, free, at most once a flight; the loads ride
+// with the rest, and stack with them as bought ones do (a gained Fire makes the next bought Fire dearer).
+function gainInfusion(room, m, kind, how, point, nowSec) {
+  if (m.skillId !== 'infucision' || !kind) return false;
+  const h = m.harpoon;
+  h.gained ??= [];
+  if (h.gained.includes(kind)) return false;
+  h.gained.push(kind);
+  // on its way (or held), it rides this harpoon; home, it waits in the breech for the next
+  const fresh = () => ({ treatment: INFUSION.treatment, loads: [], tethered: true });
+  if (['launched', 'embedded', 'retracting'].includes(h.state)) { h.payload ??= fresh(); h.payload.loads = [...(h.payload.loads ?? []), kind]; }
+  else { m.prepared ??= fresh(); m.prepared.loads = [...(m.prepared.loads ?? []), kind]; }
+  push(room, m, 'infucisionGained', nowSec, { infusion: kind, how, point: point ? { x: r2(point.x), y: r2(point.y), z: r2(point.z) } : null });
+  return true;
+}
+// In flight: a spell its head passes through is caught (and gone), and a gust, field or burning ground it flies through
+function catchOnTheWay(room, m, from, to, nowSec) {
+  if (m.skillId !== 'infucision') return;
+  const seg = sub3(to, from), l2 = dot3(seg, seg) || 1e-9;
+  for (const p of room.projectiles?.values?.() ?? []) {
+    const kind = SPELL_ELEMENT[p.spell];
+    if (!kind || !p.position || p.ownerId === m.operatorId) continue;
+    const t = clamp(dot3(sub3(p.position, from), seg) / l2, 0, 1);
+    if (len3(sub3(p.position, add3(from, scale3(seg, t)))) > INFUSION.catchRadius) continue;
+    if (m.harpoon.gained?.includes(kind)) continue;
+    room.projectiles.delete(p.id);
+    gainInfusion(room, m, kind, 'caught', p.position, nowSec);
+    push(room, m, 'spellCaught', nowSec, { projectileId: p.id, spell: p.spell, ownerId: p.ownerId ?? null });
+  }
+  gainFromAreas(room, m, to, nowSec, 'area');
+}
+function gainFromAreas(room, m, point, nowSec, how) {
+  if (m.skillId !== 'infucision' || !point) return;
+  for (const z of room.oneHitBurnZones ?? []) {
+    if (nowSec >= z.until || !z.position) continue;
+    if (Math.hypot(point.x - z.position.x, point.z - z.position.z) <= (z.radius ?? 0) && Math.abs(point.y - z.position.y) < 2.5) gainInfusion(room, m, 'fire', how, point, nowSec);
+  }
+  for (const f of room.oneHitFields ?? []) {
+    if (nowSec >= f.until) continue;
+    let touched = 0; try { touched = fieldContact(f, point); } catch { touched = 0; }
+    if (!(touched > 0)) continue;
+    for (const [tier, kind] of Object.entries(FIELD_ELEMENT)) if ((f.tiers?.[tier] ?? 0) >= 1) gainInfusion(room, m, kind, how, point, nowSec);
+  }
+  // a gust as it blows: its windbox, from the caster's hand along their aim
+  const gale = spellFor('gale');
+  for (const p of room.players.values()) {
+    const g = p.gust;
+    if (!g || nowSec > g.until || !p.position) continue;
+    const pitch = p.pitch ?? 0, dir = { x: -Math.sin(p.yaw ?? 0) * Math.cos(pitch), y: Math.sin(pitch), z: -Math.cos(p.yaw ?? 0) * Math.cos(pitch) };
+    const origin = { x: p.position.x + dir.x * 0.35, y: p.position.y + 1.55 + dir.y * 0.35, z: p.position.z + dir.z * 0.35 };
+    if (galeWindAt(gale, origin, dir, point) > 0.3) gainInfusion(room, m, 'gale', how, point, nowSec);
+  }
+}
+// Whose a machine is: a hostile practice machine, one of another team, one crewed by an enemy
+function machineIsEnemy(room, m, machine) {
+  if (!machine) return false;
+  if (machine.hostilePractice || String(machine.id ?? '').startsWith('hostile-')) return true;
+  const op = room.players.get(m.operatorId);
+  if (machine.team && (op?.team ?? m.team)) return machine.team !== (op?.team ?? m.team);
+  const crew = machine.operatorId ?? machine.pilotId ?? machine.driverId ?? null;
+  return Boolean(crew && crew !== m.operatorId && !medescisionAllies(room, m.operatorId, crew));
+}
+const enemiesNearOf = (room, m) => (point, radius) => [...room.players.values()].filter(o => o.alive && o.id !== m.operatorId
+  && !medescisionAllies(room, m.operatorId, o.id) && len3(sub3(o.position, point)) <= radius);
+// Fire aboard a harpoon that met no Spellblade: on an enemy machine, or landing within its burst of an enemy, it goes
+// off there (the bigger and harder for each load of it); spent, it leaves the other loads aboard
+function landedFire(room, m, hit, machine, nowSec, deps) {
+  const h = m.harpoon, n = h.payload.loads.filter((k) => k === 'fire').length, burst = burstOf(n);
+  const near = enemiesNearOf(room, m)(hit.point, burst.radius), onMachine = machineIsEnemy(room, m, machine);
+  if (!near.length && !onMachine) return false;
+  for (const o of near) {
+    deps.applyDamage?.(room, m.operatorId, o.id, burst.damage, 'medescision-infucision', nowSec, null, {});
+    // (caught close: it catches, a Fireball's Burn, as long as the loads make it)
+    if (o.alive && len3(sub3(o.position, hit.point)) <= burst.radius * 0.6) {
+      const burn = burnFrom(spellFor('fireball'), 1, m.operatorId, nowSec);
+      if (burn) { burn.licksLeft = Math.round(burn.licksLeft * infusionWorth(n)); burn.until = nowSec + burn.interval * burn.licksLeft; o.burn = burn; }
+    }
+  }
+  if (onMachine) deps.damageFleetMachine?.(room, machine, burst.damage, m.operatorId, 'medescision-infucision', nowSec, { componentId: hit.componentId ?? 'hull', point: hit.point });
+  h.payload.loads = h.payload.loads.filter((k) => k !== 'fire');
+  if (!h.payload.loads.length) h.payload = null;
+  push(room, m, 'infucisionBurst', nowSec, { point: { x: r2(hit.point.x), y: r2(hit.point.y), z: r2(hit.point.z) }, radius: r2(burst.radius), loads: n, on: onMachine ? 'machine' : 'ground', struck: near.map((o) => o.id) });
+  return true;
+}
+
 // Infucision delivered: every load on the harpoon at once (medescisionInfusions.mjs).
 function deliverPayload(room, m, target, ally, payload, nowSec, deps) {
-  const enemiesNear = (point, radius) => [...room.players.values()].filter(o => o.alive && o.id !== m.operatorId
-    && !medescisionAllies(room, m.operatorId, o.id) && len3(sub3(o.position, point)) <= radius);
+  const enemiesNear = enemiesNearOf(room, m);
   const delivered = deliverInfusions(room, m, target, ally, payload, nowSec, { applyDamage: deps.applyDamage, enemiesNear });
   push(room, m, 'infucisionDelivered', nowSec, { targetId: target.id, ally, delivered, loads: [...(payload.loads ?? [])], tethered: payload.tethered !== false });
 }

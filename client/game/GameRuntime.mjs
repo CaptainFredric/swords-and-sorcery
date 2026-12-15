@@ -201,6 +201,9 @@ function dataUrlToBytes(dataUrl) {
 // struck masonry flakes; struck metal only sparks
 const strikeMaterialIsMasonry = (material) => !['iron', 'brass', 'metal', 'steel', 'arcane'].includes(material);
 
+// the colour of each element's sparks, as the hook takes it up
+const INFUSION_SPARK = Object.freeze({ fire: 0xff8a3d, frost: 0x9fdcff, gale: 0xd8f2e4, steel: 0xd6dde6, spark: 0xb9a4ff });
+
 export class GameRuntime {
   constructor(container, socket, hud, { sound = null, voice = null, music = null } = {}) {
     this.container = container;
@@ -2451,6 +2454,16 @@ export class GameRuntime {
           : spell.id === 'coreflagration' ? 1.2
           : 1;
         if(recipe)this.#play(recipe, event.point, volume);
+      }
+      // Infucision's Fire going off where the harpoon met someone, the ground beside them, or an enemy machine; and an
+      // element taken up by the hook (a caught spell, a gust, a field, an enemy wound in)
+      if (event.type === 'medescision' && event.kind === 'infucisionBurst' && event.point) {
+        const ground = this.activeWorld ? surfaceHeightAt(event.point.x, event.point.z, event.point.y + 0.5, this.activeWorld) : null;
+        this.effects.impact(event.point, { spell: 'fireball', radius: event.radius ?? 3, ground });
+        this.#play(fireballImpactRecipe(), event.point, 0.8 + 0.15 * Math.min(3, event.loads ?? 1));
+      }
+      if (event.type === 'medescision' && event.kind === 'infucisionGained' && event.point) {
+        this.effects.sparks(event.point, INFUSION_SPARK[event.infusion] ?? 0xffbd6b, 14);
       }
       if (event.type === 'damage' && event.source === 'burn') this.#play(burnLickRecipe(), event.victimId === me ? null : this.#bodyPosition(event.victimId), 0.7);
       // the split ground catching a knight: a smaller ring of the same iron
