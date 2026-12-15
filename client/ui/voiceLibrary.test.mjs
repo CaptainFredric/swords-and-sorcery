@@ -3,12 +3,14 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { CREDITS, VOICE_LIBRARY, libraryInOrder, libraryStatus, statusLabel, subtitleFor } from './voiceLibrary.mjs';
 import { VOICE_LINES } from '../game/sound/voiceRules.mjs';
+import { recordedTakes } from '../game/sound/voiceLines.mjs';
 
 // The credits' voice library is drawn from the lines' own declarations (voiceLines.mjs), and what it says of each
 // line's recording comes from the takes that are really there: it cannot fall out of step with the game.
 
 const manifest = JSON.parse(readFileSync(new URL('../assets/voice/manifest.json', import.meta.url), 'utf8'));
-const recorded = new Set(Object.keys(manifest.lines ?? {}));
+// (with the lines cut from another's recording: recorded once it is)
+const recorded = new Set(recordedTakes(manifest.lines ?? {}).keys());
 const listed = new Map(VOICE_LIBRARY.map((entry) => [entry.line, entry]));
 
 test('every line the game can say, and every recording, has its place in the library', () => {

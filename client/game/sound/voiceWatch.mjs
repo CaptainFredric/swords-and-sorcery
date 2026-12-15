@@ -89,7 +89,37 @@ export const WATCH = Object.freeze({
   corpseExercise: Object.freeze({ windowSec: 4.0, repetitions: 3, reach: 2.5, bodyFreshSec: 12.0 }),
   // ally approaching a hostile persistent elemental field
   allyHazard: Object.freeze({ margin: 3.0, withinOwner: 18.0, cooldownSec: 16.0 }),
+  // a field he made, walked away from: he was near it (within its radius + near) while it was fresh (madeWithinSec of
+  // it first being seen), and is now beyond its radius + beyond, moving away from it at a walk or better
+  hazardLeft: Object.freeze({ near: 2.0, beyond: 3.0, speed: 1.5, madeWithinSec: 12.0 }),
+  // a field looked at for a while: outside it, within range, his facing within coneDeg of it, for watchSec running
+  hazardWatched: Object.freeze({ range: 25.0, coneDeg: 20.0, watchSec: 3.0 }),
 });
+
+/**
+ * The live area-denial fields of the arena now ([{ point, radius, ownerId, team }]): flight burn zones, and Natural
+ * Disaster's fields and burning ground, each as the snapshot gives them.
+ */
+export function liveHazards(now, { flightBurnZones = [], oneHitFields = [], oneHitBurnZones = [] } = {}) {
+  const hazards = [];
+  for (const z of flightBurnZones ?? []) {
+    const point = z?.point ?? z?.position;
+    const expiry = z?.expiresAt ?? z?.endsAt ?? Infinity;
+    if (!point || expiry <= now || (Number.isFinite(z?.startedAt) && now < z.startedAt)) continue;
+    hazards.push({ point, radius: z.radius ?? 4.5, ownerId: z.sourceId ?? z.ownerId ?? null, team: z.team ?? null });
+  }
+  for (const f of oneHitFields ?? []) {
+    const point = f?.position ?? f?.point;
+    if (!point || (f.until ?? Infinity) <= now) continue;
+    hazards.push({ point, radius: f.radius ?? 3.5, ownerId: f.ownerId ?? f.sourceId ?? null, team: f.team ?? null });
+  }
+  for (const b of oneHitBurnZones ?? []) {
+    const point = b?.position ?? b?.point;
+    if (!point || (b.until ?? Infinity) <= now) continue;
+    hazards.push({ point, radius: b.radius ?? 3.5, ownerId: b.ownerId ?? b.sourceId ?? null, team: b.team ?? null });
+  }
+  return hazards;
+}
 
 // (one side: the same knight, a teammate, or Practice's Squire Lowe Lee and the humans there: practiceAlly.mjs)
 const sameSide = (a, b) => Boolean(a && b && (a.id === b.id || (a.team && b.team && a.team === b.team)
@@ -127,6 +157,7 @@ export class VoiceWatch {
     this.dragged = new Set();     // knights a dragging match has been raised for, this match
     this.watchedDuels = new Set(); // knights two others' fight has been raised for, this match
     this.defeatedBodies = new Map(); // victimId -> { position: {x, z}, at, exercised: false }
+    this.hazardsSeen = new Map();  // a live field ('owner:x:z') -> { firstAt, near, leftSaid, watching: Map(id -> since), watchedSaid: Set }
   }
 
   #knight(id, now) {
@@ -154,7 +185,9 @@ export class VoiceWatch {
     const out = [];
     const living = knights.filter((k) => k && k.alive !== false && k.position);
     out.push(...this.#dismissals(now, knights, world));
-    out.push(...this.#allyHazards(now, living, { flightBurnZones, oneHitFields, oneHitBurnZones }));
+    const hazards = liveHazards(now, { flightBurnZones, oneHitFields, oneHitBurnZones });
+    out.push(...this.#allyHazards(now, living, hazards));
+    out.push(...this.#hazardsLeftAndWatched(now, living, hazards));
     if (!practice) out.push(...this.#othersDueling(now, living));
     const lowest = lowestGround(world);
     for (const knight of knights) {
@@ -381,24 +414,7 @@ export class VoiceWatch {
   }
 
   // an ally approaching a hostile live persistent hazard (never warn allies away from friendly Areas of Denial or friendly fields)
-  #allyHazards(now, living, { flightBurnZones = [], oneHitFields = [], oneHitBurnZones = [] } = {}) {
-    const hazards = [];
-    for (const z of flightBurnZones ?? []) {
-      const point = z?.point ?? z?.position;
-      const expiry = z?.expiresAt ?? z?.endsAt ?? Infinity;
-      if (!point || expiry <= now || (Number.isFinite(z?.startedAt) && now < z.startedAt)) continue;
-      hazards.push({ point, radius: z.radius ?? 4.5, ownerId: z.sourceId ?? z.ownerId ?? null, team: z.team ?? null });
-    }
-    for (const f of oneHitFields ?? []) {
-      const point = f?.position ?? f?.point;
-      if (!point || (f.until ?? Infinity) <= now) continue;
-      hazards.push({ point, radius: f.radius ?? 3.5, ownerId: f.ownerId ?? f.sourceId ?? null, team: f.team ?? null });
-    }
-    for (const b of oneHitBurnZones ?? []) {
-      const point = b?.position ?? b?.point;
-      if (!point || (b.until ?? Infinity) <= now) continue;
-      hazards.push({ point, radius: b.radius ?? 3.5, ownerId: b.ownerId ?? b.sourceId ?? null, team: b.team ?? null });
-    }
+  #allyHazards(now, living, hazards) {
     if (!hazards.length) return [];
     const rule = WATCH.allyHazard;
     const byId = new Map(living.map((k) => [k.id, k]));
@@ -421,6 +437,47 @@ export class VoiceWatch {
       allyState.hazardWarnAt = now;
       out.push({ speaker: warner.id, tags: ['allyHazardApproach'] });
     }
+    return out;
+  }
+
+  // a field he made a moment ago, walked away from (the maker: hazardLeftBehind); a field looked at for a while from
+  // outside it (whoever looks: hazardWatched). Once a field each.
+  #hazardsLeftAndWatched(now, living, hazards) {
+    const out = [];
+    const keys = new Set();
+    const left = WATCH.hazardLeft, watched = WATCH.hazardWatched, cone = Math.cos((watched.coneDeg * Math.PI) / 180);
+    for (const h of hazards) {
+      const key = `${h.ownerId ?? '-'}:${Math.round(h.point.x)}:${Math.round(h.point.z)}`;
+      keys.add(key);
+      if (!this.hazardsSeen.has(key)) this.hazardsSeen.set(key, { firstAt: now, near: false, leftSaid: false, watching: new Map(), watchedSaid: new Set() });
+      const seen = this.hazardsSeen.get(key);
+      const maker = h.ownerId ? living.find((k) => k.id === h.ownerId) : null;
+      if (maker && !seen.leftSaid && now - seen.firstAt <= left.madeWithinSec) {
+        const away = { x: maker.position.x - h.point.x, z: maker.position.z - h.point.z };
+        const distance = Math.hypot(away.x, away.z);
+        if (distance <= h.radius + left.near) seen.near = true;
+        const speed = distance > 1e-6 ? dot(maker.velocity ?? { x: 0, z: 0 }, away) / distance : 0;
+        if (seen.near && distance > h.radius + left.beyond && speed >= left.speed) {
+          seen.leftSaid = true;
+          out.push({ speaker: maker.id, tags: ['hazardLeftBehind'] });
+        }
+      }
+      for (const knight of living) {
+        if (seen.watchedSaid.has(knight.id)) continue;
+        const to = { x: h.point.x - knight.position.x, z: h.point.z - knight.position.z };
+        const distance = Math.hypot(to.x, to.z);
+        const yaw = knight.yaw ?? 0;
+        const looking = distance > h.radius + 0.5 && distance <= watched.range
+          && dot({ x: -Math.sin(yaw), z: -Math.cos(yaw) }, to) / distance >= cone;
+        if (!looking) { seen.watching.delete(knight.id); continue; }
+        if (!seen.watching.has(knight.id)) seen.watching.set(knight.id, now);
+        if (now - seen.watching.get(knight.id) >= watched.watchSec) {
+          seen.watchedSaid.add(knight.id);
+          out.push({ speaker: knight.id, tags: ['hazardWatched'] });
+        }
+      }
+    }
+    for (const key of this.hazardsSeen.keys()) if (!keys.has(key)) this.hazardsSeen.delete(key);
     return out;
   }
 
