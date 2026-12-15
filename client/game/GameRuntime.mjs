@@ -1747,9 +1747,27 @@ export class GameRuntime {
       if(event.type==='restlessSundown')this.hud.flashText('SUNDOWN · THE ATTACKERS SLEEP','gold',2500);
       if(event.type==='renownerDestroyed'){
         this.effects.wallClang?.({x:0,y:4,z:56});
+        this.#play(wallClangRecipe(Math.random),{x:0,y:4,z:56},1.0);
         this.hud.flashText('THE RIGHTFUL RENOWNER FALLS · SURRENDER','gold',2700);
       }
-      if(event.type==='restlessLadderPlaced')this.hud.flashText('SIEGE LADDER DEPLOYED','gold',800);
+      if(event.type==='restlessLadderPicked'&&event.playerId===this.playerId){
+        this.hud.flashText('SIEGE LADDER SHOULDERED · PLACE AT CURTAIN','gold',1000);
+      }
+      if(event.type==='restlessLadderPlaced'){
+        this.hud.flashText('SIEGE LADDER DEPLOYED','gold',800);
+        this.#play(wallClangRecipe(Math.random),this.#bodyPosition(this.playerId),0.55);
+      }
+      if(event.type==='restlessCurtainBreached'){
+        this.hud.flashText(event.wall==='outer'?'OUTER CURTAIN BREACHED':'INNER CURTAIN BREACHED · STORM THE COURT','gold',1600);
+      }
+      if(event.type==='renownerCoinImpact'&&event.point){
+        this.effects.wallClang?.(event.point);
+        this.#play(wallClangRecipe(Math.random),event.point,0.6);
+      }
+      if(event.type==='renownerSwordContact'){
+        const pos=this.#bodyPosition(event.targetId);
+        if(pos)this.#play(swordHitRecipe(Math.random,{level:1}),event.targetId===this.playerId?null:pos,0.85);
+      }
       this.oneHitEffects?.event(event,this.latestSnapshot);
       this.disasterSound?.onEvent(event,this.latestSnapshot);
       if(event.type==='edgeVoluntaryDismount'){
@@ -5159,17 +5177,15 @@ export class GameRuntime {
       if (impact.kind === 'collapse') this.effects.structureCollapse?.(impact);
       else if (impact.kind === 'sift') this.effects.sift?.(impact.from, impact.to);
     }
-    // A shared match clock, not client frame count, controls the entire sundown arc.
+    // A shared match clock, not client frame count, controls the sundown shadow arc.
+    // Sky, fog, sun color, and light intensity are blended smoothly by RestlessDayRenderer.
     if(this.latestSnapshot?.mode==='RESTLESS_DAY'){
       const deadline=this.latestSnapshot?.modeState?.deadline;
       const length=Math.max(1,this.latestSnapshot?.matchSeconds??780);
       if(Number.isFinite(deadline)){
         const daylight=Math.max(0,Math.min(1,(deadline-this.socket.serverNow())/length));
-        const elevation=.02+1.05*daylight;
-        this.sunOffset.set(-38*Math.cos(elevation),38*Math.sin(elevation),-14).setLength(40);
-        this.sun.intensity=.22+daylight*2;
-        this.hemi.intensity=.62+daylight*1.15;
-        this.scene.background?.setHex?.(daylight<.1?0x617286:daylight<.35?0xa9a9b3:0xb8d0df);
+        const elevation=0.14+0.92*daylight;
+        this.sunOffset.set(-55*Math.cos(elevation)-10*(1-daylight),70*Math.sin(elevation)+8,-25+10*(1-daylight)).setLength(48);
       }
     }
     const ramPose=this.world?.soFistication?.presentationData;

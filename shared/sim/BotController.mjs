@@ -1236,12 +1236,23 @@ export function stepBotControllers(
       if(actor.guarding)setGuard(room,actor.id,false,nowSec);
       const destination=modeCall(room,'botGoal',actor);
       if(destination){
+        if(!ai.carryProgressAt||nowSec-ai.carryProgressAt>=0.75){
+          if(ai.carryProgressPos&&Math.hypot(actor.position.x-ai.carryProgressPos.x,actor.position.z-ai.carryProgressPos.z)<0.35
+            &&Math.hypot(actor.position.x-destination.x,actor.position.z-destination.z)>1.2){
+            ai.avoidDirection=-(ai.avoidDirection||1);
+            ai.carrySteerUntil=nowSec+0.95;
+          }
+          ai.carryProgressAt=nowSec;
+          ai.carryProgressPos={x:actor.position.x,z:actor.position.z};
+        }
         const route=wayToward(world,actor,{position:destination},ai,nowSec);
         const aim=route??destination;
-        actor.input.yaw=yawToward(actor,{position:aim});
+        const clearing=(ai.carrySteerUntil??-Infinity)>nowSec;
+        actor.input.yaw=clearing?(destination.z>actor.position.z?Math.PI:0):yawToward(actor,{position:aim});
         actor.yaw=actor.input.yaw;
-        actor.input.forward=Math.hypot(actor.position.x-destination.x,actor.position.z-destination.z)>1?1:0;
-        actor.input.right=0;actor.input.jump=false;actor.input.sprint=false;
+        actor.input.forward=clearing?0.45:(Math.hypot(actor.position.x-destination.x,actor.position.z-destination.z)>1?1:0);
+        actor.input.right=clearing?(ai.avoidDirection||1)*0.85:0;
+        actor.input.jump=false;actor.input.sprint=false;
       }else{
         actor.input.forward=0;actor.input.right=0;actor.input.sprint=false;
       }
@@ -1283,21 +1294,38 @@ export function stepBotControllers(
     }
 
     if (!target) {
-      // The Restless Day monument is not a humanoid foe: attacking bots must
-      // actually swing at its shared structure collision, not idle beside it.
-      if(room.mode==='RESTLESS_DAY'&&actor.team===TEAMS.ATTACKERS&&
-        (room.restlessDay?.phase??0)>=2&&room.structures?.entities?.['rightful-renowner']?.health>0){
-        const monument={position:room.restlessDay.renowner.position};
-        const distance=distance2d(actor,monument);
-        if(distance<5.5){
+      // The Restless Day monument and gates are not humanoid foes: attacking
+      // bots must swing at their shared structure collisions instead of idling.
+      if(room.mode==='RESTLESS_DAY'&&actor.team===TEAMS.ATTACKERS){
+        const phase=room.restlessDay?.phase??0;
+        const gateId=phase===0?'outer-gate':'inner-gate';
+        const gateZ=phase===0?-24:22;
+        if(phase<2&&(room.structures?.entities?.[gateId]?.health??0)>0
+          &&Math.abs(actor.position.x)<=3.2&&Math.abs(actor.position.z-gateZ)<=3.8&&actor.position.y<2){
+          const gateTarget={position:{x:0,y:0,z:gateZ}};
+          const distance=Math.abs(actor.position.z-gateZ);
           ai.patrol=null;
-          actor.input.yaw=yawToward(actor,monument);actor.yaw=actor.input.yaw;
-          actor.input.forward=distance>3.65?1:0;actor.input.right=0;actor.input.sprint=false;
-          if(distance<4.7&&!actor.attackHeld&&nowSec>=(ai.nextThinkAt??0)&&beginAttack(room,actor.id,nowSec)){
+          actor.input.yaw=yawToward(actor,gateTarget);actor.yaw=actor.input.yaw;
+          actor.input.forward=distance>2.6?1:0;actor.input.right=0;actor.input.sprint=false;
+          if(distance<=3.6&&!actor.attackHeld&&nowSec>=(ai.nextThinkAt??0)&&beginAttack(room,actor.id,nowSec)){
             ai.attackReleaseAt=nowSec+1.95;
-            ai.nextThinkAt=nowSec+2.2;
+            ai.nextThinkAt=nowSec+2.1;
           }
           continue;
+        }
+        if(phase>=2&&room.structures?.entities?.['rightful-renowner']?.health>0){
+          const monument={position:room.restlessDay.renowner.position};
+          const distance=distance2d(actor,monument);
+          if(distance<5.5){
+            ai.patrol=null;
+            actor.input.yaw=yawToward(actor,monument);actor.yaw=actor.input.yaw;
+            actor.input.forward=distance>3.35?1:0;actor.input.right=0;actor.input.sprint=false;
+            if(distance<4.7&&!actor.attackHeld&&nowSec>=(ai.nextThinkAt??0)&&beginAttack(room,actor.id,nowSec)){
+              ai.attackReleaseAt=nowSec+1.95;
+              ai.nextThinkAt=nowSec+2.2;
+            }
+            continue;
+          }
         }
       }
       if (teamGoal.goalPos) {
@@ -1311,6 +1339,15 @@ export function stepBotControllers(
           : distance2d(actor, { position: teamGoal.goalPos });
         const closeEnough = teamGoal.holdRing ? dist <= 2.2 : dist <= 1.2;
         if (!closeEnough) {
+          if (!ai.goalProgressAt || nowSec - ai.goalProgressAt >= 0.9) {
+            if (ai.goalProgressPos && Math.hypot(actor.position.x - ai.goalProgressPos.x, actor.position.z - ai.goalProgressPos.z) < 0.35 && dist > 2.2) {
+              ai.avoidDirection = -(ai.avoidDirection || 1);
+              ai.goalSteerUntil = nowSec + 0.85;
+              ai.routeCheckAt = -Infinity;
+            }
+            ai.goalProgressAt = nowSec;
+            ai.goalProgressPos = { x: actor.position.x, z: actor.position.z };
+          }
           // Once at a deployed ladder, take its actual incline directly: planar
           // navigation otherwise treats the solid wall as a route to avoid.
           const ladder = room.mode==='RESTLESS_DAY'
@@ -1320,11 +1357,12 @@ export function stepBotControllers(
           const way = ladder&&actor.team===TEAMS.ATTACKERS&&actor.position.z<teamGoal.goalPos.z
             ?teamGoal.goalPos:wayToward(world, actor, { position: teamGoal.goalPos }, ai, nowSec);
           const aimAt = way ?? teamGoal.goalPos;
+          const steering = (ai.goalSteerUntil ?? -Infinity) > nowSec;
           actor.input.yaw = yawToward(actor, { position: aimAt });
           actor.yaw = actor.input.yaw;
-          actor.input.forward = 1;
-          actor.input.right = 0;
-          actor.input.sprint = (dist > BOT_SPRINT_DISTANCE && (actor.guardStamina ?? 100) > BOT_SPRINT_STAMINA_RESERVE) || (Boolean(room.overtime) && dist > 2.0);
+          actor.input.forward = steering ? 0.5 : 1;
+          actor.input.right = steering ? (ai.avoidDirection || 1) * 0.85 : 0;
+          actor.input.sprint = !steering && ((dist > BOT_SPRINT_DISTANCE && (actor.guardStamina ?? 100) > BOT_SPRINT_STAMINA_RESERVE) || (Boolean(room.overtime) && dist > 2.0));
         } else {
           actor.input.forward = 0;
           actor.input.right = 0;

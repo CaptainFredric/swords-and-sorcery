@@ -1,7 +1,7 @@
 import {FLIGHT_REPEATER} from '../../shared/src/flightRepeaterAim.mjs';
 import {highGroundsHudView} from './highGroundsHudView.mjs';
 import { renownTrialsView } from './renownTrialsView.mjs';
-import {restlessDayHudView} from './restlessDayHudView.mjs';
+import {restlessDayHudView, restlessContextPrompt} from './restlessDayHudView.mjs';
 import {soFistHudView} from './soFistHudView.mjs';
 import {dragOonHudView} from './dragOonHudView.mjs';
 import {mountedSiegeSkillTile} from './mountedSiegeSkillTile.mjs';
@@ -798,7 +798,7 @@ export class HUD {
     // The old 330px black instruction placard obscured the forward aim.
     this.ballistaPanel.hidden = !siege || Boolean(local.operatingBallistaId) ||
       Boolean(local.operatingRamId) || isFlight || gauge?.kind === 'ram' || gauge?.kind === 'dragoon';
-    const prompt=hellpingContextPrompt(local,snapshot,this.ballistaControls?.bindings,serverNow);
+    const prompt=hellpingContextPrompt(local,snapshot,this.ballistaControls?.bindings,serverNow)??restlessContextPrompt(local,snapshot,this.ballistaControls?.bindings);
     this.siegeContextPrompt.hidden=!prompt;
     this.siegeContextAction=prompt?.action??null;
     this.siegeContextPrompt.disabled=!prompt?.action;
@@ -926,7 +926,7 @@ export class HUD {
         this.duelScore.setAttribute('aria-label', `You ${duel.mine}, ${duel.rival} ${duel.theirs}`);
       }
     }
-    const btView = snapshot.mode==='RESTLESS_DAY'?restlessDayHudView(local,snapshot,serverNow):snapshot.mode==='HIGH_GROUNDS' ? highGroundsHudView(local,snapshot,serverNow) : breakthroughHudView(local, snapshot, serverNow);
+    const btView = snapshot.mode==='RESTLESS_DAY'?restlessDayHudView(local,snapshot,serverNow,this.ballistaControls?.bindings):snapshot.mode==='HIGH_GROUNDS' ? highGroundsHudView(local,snapshot,serverNow) : breakthroughHudView(local, snapshot, serverNow);
     const sbView = siegeBladesHudView(local, snapshot, serverNow);
     this.siegeBladesHud?.classList.toggle('hidden', !sbView.visible);
     if (sbView.visible) {
