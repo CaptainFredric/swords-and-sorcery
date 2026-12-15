@@ -19,7 +19,7 @@ import { postureOf } from '../src/body.mjs';
 import { sampleTransform } from './history.mjs';
 import { BI_BYE_TERRAIN, biByeTerrainContext, biByeTerrainPose, biByeTerrainClear, biByeDeploymentSupport } from './biByeTerrain.mjs';
 import { biByeWeaponState, requestBiByeIndependent, requestBiByeVolley, requestBiByeSweepDischarge, stepBiByeWeapons, cancelBiByeCoupling, interruptBiByeSupport } from './biByeWeapons.mjs';
-import { biByeCondition, createBiByeComponents, biByeDeployProgress, biByeAimPose, biByeFrames, biByeHitVolumes, biByeFirstHit, biByeBlastAllocations, biByeWheelTravel, biByeWheelSteering, biByeConstrainAim } from './biByeComponents.mjs';
+import { biByeCondition, createBiByeComponents, biByeDeployProgress, biByeAimPose, biByeFrames, biByeHitVolumes, biByeFirstHit, biByeBlastAllocations, biByeWheelTravel, biByeWheelSteering, biByeConstrainAim, BI_BYE_TURN } from './biByeComponents.mjs';
 import { boxWorld } from '../src/orientedBox.mjs';
 import {fightFlightFirstHit,damageFightFlight,fightFlightHitVolumes} from './fightFlightComponents.mjs';
 import { segmentAabbHit, surfaceHeightAt, resolvePlayerWorld } from '../src/collision.mjs';
@@ -81,7 +81,7 @@ export const BI_BYE_LLISTA_CONFIG = Object.freeze({
     forwardSpeed: 3.2,            // m/s forward travel
     reverseSpeed: 4.2,            // crisp reverse getaway speed
     reverseTurnScale: 1.5,        // tighter turning rate while reversing
-    minTurningRadius: 3.8,        // tighter Ackermann turn; no stationary pivot
+    minTurningRadius: BI_BYE_TURN.radius, // full-lock Ackermann turn (2.6 m); no stationary pivot
     wheelRadius: 0.550,           // 0.55m wheel radius
     trackWidth: 2.150,            // 2.15m lateral track width
     wheelbase: 2.915,             // 2.915m front-to-rear axle wheelbase
@@ -848,9 +848,13 @@ export function stepBiByeLlista(room, ballista, dt, nowSec, world = room.world) 
         // Full sideways joystick: assisted low-speed arc through the wheels.
         // Keep the established reverse direction if already reversing, and
         // invert wheel steering to turn toward the requested bearing.
+        // (the assisted turn runs on its own tighter circle: steer past full lock, by the ratio)
         const sidewaysTurn=Math.abs(forward)<.08&&Math.abs(steer)>.92;
-        const driveForward=sidewaysTurn?(ballista.speed<-.35?-.65:.65):forward;
-        const wheelSteer=sidewaysTurn?steer*Math.sign(driveForward):steer;
+        const crawl=BI_BYE_TURN.assistCrawl;
+        // (backing round crawls at the same pace as going forward round: reverse gear is quicker)
+        const backCrawl=crawl*BI_BYE_LLISTA_CONFIG.mobility.forwardSpeed/BI_BYE_LLISTA_CONFIG.mobility.reverseSpeed;
+        const driveForward=sidewaysTurn?(ballista.speed<-.35?-backCrawl:crawl):forward;
+        const wheelSteer=sidewaysTurn?steer*Math.sign(driveForward)*BI_BYE_TURN.radius/BI_BYE_TURN.assistRadius:steer;
 
         const driveScale=biByeCondition(ballista).driveScale;
         const affliction=siegeDisasterImpairment(ballista,nowSec);
@@ -873,7 +877,8 @@ export function stepBiByeLlista(room, ballista, dt, nowSec, world = room.world) 
         const slices=Math.max(1,Math.ceil(Math.abs(speed*dt)/.05));
         for(let i=0;i<slices&&Math.abs(speed)>1e-5;i++){
           const distance=speed*dt/slices;
-          const turnScale=distance<0?(BI_BYE_LLISTA_CONFIG.mobility.reverseTurnScale??1):1;
+          // (reverse turns tighter, though not the assisted turn: that already has its own circle)
+          const turnScale=distance<0&&!sidewaysTurn?(BI_BYE_LLISTA_CONFIG.mobility.reverseTurnScale??1):1;
           const heading=ballista.heading-(distance*turnScale)/BI_BYE_LLISTA_CONFIG.mobility.minTurningRadius*ballista.steer;
           let moved=false;
           for(const h of [heading,ballista.heading]){
@@ -903,7 +908,8 @@ export function stepBiByeLlista(room, ballista, dt, nowSec, world = room.world) 
           if(!moved||ballista.grounded===false)break;
         }
         ballista.speed=((ballista.x-old.x)*-Math.sin(ballista.heading)+(ballista.z-old.z)*-Math.cos(ballista.heading))/Math.max(dt,1e-6);
-        if(Math.abs(ballista.speed-speed)<1e-5)ballista.speed=speed;
+        // (unobstructed travel reports the commanded speed: the chord of a tight arc reads a hair short of it)
+        if(Math.abs(ballista.speed-speed)<1e-3*Math.max(1,Math.abs(speed)))ballista.speed=speed;
         if(Math.abs(ballista.speed)<1e-9)ballista.speed=0;
 
       } else {

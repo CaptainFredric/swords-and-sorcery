@@ -46,13 +46,21 @@ export function biByeAimPose(b,now=b.poseTime??0){
  const upper=localAim(traverse,b.upperYaw??b.yaw??heading,b.upperPitch??b.pitch??0);
  return {mainYaw:yaw,mainPitch:pitch,upperYaw:upper.yaw,upperPitch:upper.pitch};
 }
+// The carriage's turning circle: the radius full lock drives at, and the tighter one a full
+// sideways stick asks for (the assisted turn: a crawl with the rear wheels counter-steering hard).
+// December 2026: tightened from 3.8 m (and an assist on the same 3.8 m) so it comes round in about
+// half the time; its weight stays in what it costs to get going, not in the steering.
+export const BI_BYE_TURN=Object.freeze({radius:2.6,assistRadius:1.7,assistCrawl:.8});
+// (the wheels' reach from the turning centre's line, measured off the authored 22 and 12 degree
+// locks on the original 3.8 m circle: the angles follow the circle actually driven)
+const FRONT_ARM=Math.tan(22*DEG)*3.8,REAR_ARM=Math.tan(12*DEG)*3.8,MOST_LOCK=50*DEG;
 export function biByeWheelSteering(steer){
  if(Math.abs(steer)<.001)return [0,0,0,0,0,0];
- // The visible six-wheel steering and wheel travel must agree with the
- // tighter 3.8m server-side turn, not retain the previous 4.25m geometry.
- const radius=3.8/Math.abs(steer),side=Math.sign(steer);
- const angle=(deg,x)=>Math.atan(Math.tan(deg*DEG)*radius/(radius-side*x))*side;
- return [-angle(22,-1.075),-angle(22,1.075),0,0,angle(12,-1.075),angle(12,1.075)];
+ // The visible six-wheel steering and wheel travel agree with the server-side turn: a part-stick
+ // turn shows a part lock (each wheel on its own Ackermann line), a full one the whole lock.
+ const radius=BI_BYE_TURN.radius/Math.abs(steer),side=Math.sign(steer);
+ const angle=(arm,x)=>Math.min(MOST_LOCK,Math.atan(arm/Math.max(.3,radius-side*x)))*side;
+ return [-angle(FRONT_ARM,-1.075),-angle(FRONT_ARM,1.075),0,0,angle(REAR_ARM,-1.075),angle(REAR_ARM,1.075)];
 }
 // The same small, deterministic bends are used by hit geometry and presentation.
 export function biByeComponentPose(b,def,now=b.poseTime??0){
