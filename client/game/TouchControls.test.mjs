@@ -2392,3 +2392,59 @@ test('tutorial hides the Sword Technique button, gates technique input, and rest
   assert.deepEqual(sent, [true], 'Sword Technique keybind activates normally outside tutorial');
   input.technique(false, 'KeyX');
 });
+
+test('Restless Day mobile touch exposes interact for taking, placing, and retrieving siege ladders', () => {
+  const local = { id: 'att-1', team: 'ATTACKERS', alive: true, spell: 'fireball', position: { x: -10, y: 0, z: -68 }, restlessCarrying: null };
+  const { controls, input, send } = setup(local);
+  input.touch = controls;
+  const messages = [];
+  input.socket.send = (m) => messages.push(m);
+  const label = () => controls.buttons.interact.querySelector('span').textContent;
+
+  controls.update(local, 10, {
+    snapshot: {
+      mode: 'RESTLESS_DAY',
+      modeState: {
+        phase: 0,
+        ladders: [{ id: 'ladder-a', state: 'available', wall: null, position: { x: -10, y: 0, z: -68 } }],
+      },
+    },
+  });
+  assert.equal(controls.buttons.interact.hidden, false, 'LADDER button appears beside available ladder');
+  assert.equal(label(), 'LADDER');
+  assert.equal(controls.buttons.interact.dataset.mountTarget, undefined);
+  send('pointerdown', 600, 300, { action: 'interact', pointerId: 71 });
+  send('pointerup', 600, 300, { action: 'interact', pointerId: 71 });
+  assert.deepEqual(messages, [{ type: 'siegeOperate' }]);
+
+  const carryingAway = { ...local, position: { x: -8, y: 0, z: -50 }, restlessCarrying: 'ladder-a' };
+  controls.update(carryingAway, 11, {
+    snapshot: {
+      mode: 'RESTLESS_DAY',
+      modeState: { phase: 0, ladders: [{ id: 'ladder-a', state: 'carrying', wall: null, position: { x: -8, y: 1.4, z: -50 } }] },
+    },
+  });
+  assert.equal(controls.buttons.interact.hidden, false);
+  assert.equal(label(), 'DROP');
+  assert.ok(controls.layer.classList.contains('restless-carrying'));
+
+  const carryingAtWall = { ...local, position: { x: -6, y: 0, z: -31 }, restlessCarrying: 'ladder-a' };
+  controls.update(carryingAtWall, 12, {
+    snapshot: {
+      mode: 'RESTLESS_DAY',
+      modeState: { phase: 0, ladders: [{ id: 'ladder-a', state: 'carrying', wall: null, position: { x: -6, y: 1.4, z: -31 } }] },
+    },
+  });
+  assert.equal(label(), 'PLACE');
+
+  const atDeployedTop = { ...local, position: { x: -6, y: 6, z: -24 }, restlessCarrying: null };
+  controls.update(atDeployedTop, 13, {
+    snapshot: {
+      mode: 'RESTLESS_DAY',
+      modeState: { phase: 1, ladders: [{ id: 'ladder-a', state: 'deployed', wall: 0, position: { x: -6, y: 0, z: -31 } }] },
+    },
+  });
+  assert.equal(controls.buttons.interact.hidden, false);
+  assert.equal(label(), 'TAKE');
+  controls.dispose();
+});

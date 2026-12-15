@@ -654,7 +654,8 @@ html.turn-typing .rotate-prompt { display: none !important; }
 .touch-controls.touch-flight .touch-siegeSkill span { font-size:7px;letter-spacing:.03em; }
 .touch-controls.touch-flight .touch-interact { color:#e3b3a6; }
 .touch-controls.touch-flight .touch-guard.airborne-forbidden,
-.touch-controls.touch-flight .touch-dash:is(.flight-grounded,.flight-no-prowess,.flight-no-rotor) { opacity:.48; }
+.touch-controls.touch-flight .touch-dash:is(.flight-grounded,.flight-no-prowess,.flight-no-rotor),
+.touch-controls.restless-carrying :is(.touch-attack,.touch-guard,.touch-dash,.touch-jump,.touch-sprint,.touch-spell,.touch-ultimate,.touch-technique,.touch-gauntlet) { opacity:.42; }
 .touch-controls.touch-flight .touch-dash.flight-dash-active { border-color:#eae0af;box-shadow:0 0 9px #b9c9b970; }
 .touch-controls.touch-flight :is(.touch-ultimate,.touch-dash).valkyrie-prep { border-color:#f5a17a;box-shadow:0 0 10px #bf623666; }
 .touch-controls.touch-flight .touch-stick { opacity:1; border-color:#c6ae73aa; background:radial-gradient(circle,#26303555,#162126a8); }
