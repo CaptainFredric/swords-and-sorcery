@@ -201,6 +201,10 @@ export const VOICE_TAGS = Object.freeze({
   foeFlailing: { rank: 26, delay: 0.4, about: 'the same foe\'s sword missing him again and again in a real match, landing nothing' },
   possessedStretch: { rank: 31, delay: 0.4, about: 'struck while clearly losing, in a run of falls without a kill of his own (and no excuse made lately)' },
   // --- waiting on what they belong to
+  // the menu round's own moments (client/menu/tour/tourFights.mjs): one line each time, chosen by share (the cue's
+  // chance says whether he speaks at all), so the same fight does not always end in the same words
+  tourBested: { rank: 20, cry: true, about: 'the menu round: a rival bested in front of the banner (burned down by his Fireball, cut down at the end of the Whirlwind)' },
+  tourSurrender: { rank: 20, cry: true, about: 'the menu round: a rival waving a white flag at him' },
   slushEnd: { rank: 20, about: 'the menu round\'s Slush: the slush he made of a rival, scooped up and drunk (the take is the drinking)' },
   teamEngage: { rank: 25, delay: 0.2, about: 'a team engagement beginning' },
   teamAssistance: { rank: 25, future: true, delay: 0.2, about: 'calling for assistance or squire support' },
@@ -446,7 +450,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'hackSlash',
     text: 'You are the hack. I will be the slash.',
-    trigger: { cleanSwordKill: 1, counterHit: 0.6 },
+    trigger: { cleanSwordKill: 1, counterHit: 0.6, tourBested: 1 },
     priority: 'normal', rarity: 0.25, cooldown: 120, gain: 0.95,
     section: 'Kills & Triumphs',
     credits: { title: 'The Hack and the Slash', description: 'Occasionally, after a very clean sword kill or counter.', note: 'He has divided the responsibilities.' },
@@ -482,7 +486,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'workHard',
     text: "At least work hard if you can't be smart.",
-    trigger: 'kill', order: -1,
+    trigger: { kill: 1, tourBested: 1 }, order: -1,
     priority: 'normal', rarity: 0.08, cooldown: 210, gain: 0.95,
     section: 'Kills & Triumphs',
     credits: { title: 'Work Hard', description: 'Very rarely, over a fallen opponent.', note: 'He believes this is constructive.' },
@@ -491,7 +495,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'killTaunt',
     text: 'Good knight? That will not be you.',
-    trigger: 'kill',
+    trigger: { kill: 1, tourBested: 3 },
     priority: 'normal', rarity: 0.3, cooldown: 30, gain: 0.95,
     section: 'Kills & Triumphs',
     credits: { title: 'Good Knight', description: 'Now and then, over a fallen foe.', note: 'Sportsmanship, loosely interpreted.' },
@@ -621,7 +625,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'victory',
     text: 'MIGHT MAKES… KNIGHT!',
-    trigger: { sunderInvoked: 0.35, sunderKill: 1, catastrophicGuardBreak: 1, sunderStaggerBreak: 1, massiveSunder: 1 },
+    trigger: { sunderInvoked: 0.35, sunderKill: 1, catastrophicGuardBreak: 1, sunderStaggerBreak: 1, massiveSunder: 1, tourSurrender: 2 },
     priority: 'normal', rarity: 0.3, cooldown: 120,
     section: 'Kills & Triumphs',
     credits: { title: 'Might Makes Knight', description: 'Occasionally, after force has settled the argument. Now and then, as Sunder All That Rusts is invoked.', note: 'The argument is not examined further.' },
@@ -1304,10 +1308,10 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
     id: 'accreditedVictory',
     text: 'And thus, I am accredited with the victory. Thank you. You may go now.',
     beats: [{ words: 'And thus, I am accredited with the victory.' }, { at: 3.74, words: 'Thank you. You may go now.' }],
-    trigger: 'thirdPartyKill',
+    trigger: { thirdPartyKill: 1, tourSurrender: 1 },
     priority: 'normal', rarity: 0.35, cooldown: 300,
     section: 'Kills & Triumphs',
-    credits: { title: 'Accredited Victory', description: 'Rarely, after finishing off someone else’s opponent with a projectile.', note: 'The record reflects his contribution.' },
+    credits: { title: 'Accredited Victory', description: 'Rarely, after finishing off someone else’s opponent with a projectile, or when a rival on the menu round waves a white flag.', note: 'The record reflects his contribution.' },
     voice: { drive: 2.0, rmsDb: -17 }, file: 'AndThusKillSteal.mp3',
   },
   {
@@ -1877,7 +1881,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'funLifetime',
     text: 'You had enough fun for a lifetime.',
-    trigger: 'kill',
+    trigger: { kill: 1, tourBested: 1 },
     priority: 'normal', rarity: 0.04, cooldown: 200,
     section: 'Kills & Triumphs',
     credits: { title: 'Lifetime of Fun', description: 'Rarely after eliminating an active opponent.', note: 'Their recreational allowance has expired.' },
@@ -1961,7 +1965,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'choseNotSurvive',
     text: 'Aha, I see you chose not to survive that.',
-    trigger: 'kill',
+    trigger: { kill: 1, tourBested: 1 },
     priority: 'normal', rarity: 0.05, cooldown: 200,
     section: 'Kills & Triumphs',
     credits: { title: 'Chose Not to Survive', description: 'Rarely after felling an opponent who failed to defend themselves.', note: 'The tactical decision has been respected.' },
@@ -2187,7 +2191,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'enjoyRestV1',
     text: 'Aha! Enjoy your rest.',
-    trigger: ['kill', 'tranquilizerPayoff'],
+    trigger: { kill: 1, tranquilizerPayoff: 1, tourBested: 1 },
     family: 'enjoyRest',
     priority: 'normal', rarity: 0.04, cooldown: 240,
     section: 'Kills & Triumphs',
@@ -2197,7 +2201,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'enjoyRestV2',
     text: 'Ah, enjoy your rest.',
-    trigger: 'kill',
+    trigger: { kill: 1, tourBested: 1 },
     family: 'enjoyRest',
     priority: 'normal', rarity: 0.04, cooldown: 240,
     section: 'Kills & Triumphs',
@@ -2739,12 +2743,12 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'stopPretendingToWin',
     text: 'You may stop pretending to win now.',
-    trigger: { stopPretendingWin: 1, avengedLow: 0.65 },
+    trigger: { stopPretendingWin: 1, avengedLow: 0.65, tourSurrender: 1 },
     priority: 'normal', rarity: 0.2, cooldown: 180,
     section: 'Challenges & Pursuit',
     credits: {
       title: 'Stop Pretending to Win',
-      description: 'Turning the tide after a prolonged disadvantage or duel.',
+      description: 'Turning the tide after a prolonged disadvantage or duel, or when a rival on the menu round waves a white flag.',
       note: 'Illusion dispelled.',
     },
     voice: { drive: 1.9, rmsDb: -16.5 }, file: 'YouMayStopPretendingToWinNow.mp3',
