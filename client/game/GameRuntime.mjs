@@ -110,7 +110,7 @@ import { VoiceLecture } from './sound/voiceLecture.mjs';
 import { VOICE_TAGS, linesFor, voiceLine } from './sound/voiceLines.mjs';
 import { TeamVoiceEvents } from './sound/teamVoiceEvents.mjs';
 import { captionPlan } from '../ui/voiceLibrary.mjs';
-import { FOOTSTEPS, footfallsCrossed, footstepPlacement, footstepRecipe, surfaceAt, variantPicker } from './sound/footsteps.mjs';
+import { FOOTSTEPS, footfallsCrossed, footstepPlacement, footstepRecipe, inSiegeMachine, surfaceAt, variantPicker } from './sound/footsteps.mjs';
 import { getWinStreak } from './sound/matchStreak.mjs';
 import { CombatHeat, matchClosing, nearestFoe } from './sound/combatHeat.mjs';
 import { FP_MOTION } from './firstPersonMotion.mjs';
@@ -3047,6 +3047,8 @@ export class GameRuntime {
   // only near him (footsteps.mjs)
   #footstep(from, position, heavy = 0, gain = FOOTSTEPS.other) {
     if (!position) return;
+    // (in a machine my stride and landings are the machine's, not my boots': no step, no dust)
+    if (!from && inSiegeMachine(this.localAuth)) return;
     this.#groundFootfall(from, position, heavy);
     if (!this.sound) return;
     this.stepVariant ??= variantPicker();
