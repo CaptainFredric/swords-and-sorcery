@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { NUMBERS, damageNumberPalette, numberScale, placeNumber, popScale, tallies } from './damageNumbers.mjs';
+import { NUMBERS, damageNumberPalette, numberScale, placeNumber, popScale, shownValue, tallies, withCarry } from './damageNumbers.mjs';
 
 test('a flurry leaves two numbers standing over a foe, the newest at the foot', () => {
   let standing = [];
@@ -16,7 +16,7 @@ test('a flurry leaves two numbers standing over a foe, the newest at the foot', 
 
 test('the ticks of one burn add up in one number; a blow is never folded into them', () => {
   const burning = [{ value: 3, at: 1, ongoing: true, tally: true }];
-  assert.deepEqual(placeNumber(burning, { value: 2, at: 1.5, ongoing: true }), { join: true, value: 5, lift: 0, drop: 0, tally: true });
+  assert.deepEqual(placeNumber(burning, { value: 2, at: 1.5, ongoing: true }), { join: true, total: 5, value: 5, lift: 0, drop: 0, tally: true });
   assert.equal(placeNumber(burning, { value: 22, at: 1.5 }).join, false);
   assert.equal(placeNumber(burning, { value: 2, at: 3, ongoing: true }).join, false, 'a later burn starts its own');
 });
@@ -86,4 +86,45 @@ test('Sheathed in Steel damage number palette shifts cleanly from warm cream-gol
   // 50% Steel sits strictly between 0% and 100% per channel
   assert.ok(hr < wr && hr > fr && hb > wb && hb < fb, 'dwindling Steel interpolates along the gradient');
   assert.notEqual(warm.stroke, full.stroke, 'outline deepens from warm iron-brown to dark steel');
+});
+
+// Mirrors Effects.damageNumber's bookkeeping: what one foe's column ends up saying for a run of hits.
+function runTicks(hits) {
+  let standing = [], carry = null;
+  for (const hit of hits) {
+    const exact = withCarry(carry, hit);
+    if (carry && (exact !== hit.value || !(hit.at - carry.at <= NUMBERS.joinSec))) carry = null;
+    const placed = placeNumber(standing, { ...hit, value: exact });
+    if (placed.join) Object.assign(standing.at(-1), { value: placed.value, total: placed.total, at: hit.at });
+    else if (!(placed.value >= 1)) carry = placed.tally ? { total: exact, at: hit.at, ongoing: hit.ongoing, source: hit.source } : null;
+    else standing = [...standing.slice(placed.drop), { ...hit, value: placed.value, total: placed.total, tally: placed.tally }];
+  }
+  return standing;
+}
+
+test('a running total is the exact sum of what was dealt, rounded only where it is shown', () => {
+  // a held flame: 1.4 a tick. Rounding each tick first would read 10 after ten; 14 were dealt.
+  const flame = runTicks(Array.from({ length: 10 }, (_, i) => ({ value: 1.4, at: i * 0.1, ongoing: true, source: 'dragoon-flame' })));
+  assert.equal(flame.length, 1);
+  assert.equal(flame[0].value, 14);
+  // 1.6 a tick: rounding first would read 20 after ten; 16 were dealt
+  const hot = runTicks(Array.from({ length: 10 }, (_, i) => ({ value: 1.6, at: i * 0.1, ongoing: true, source: 'dragoon-flame' })));
+  assert.equal(hot[0].value, 16);
+  // whole ticks are exactly what they were
+  const burn = runTicks(Array.from({ length: 5 }, (_, i) => ({ value: 2, at: i * 0.5, ongoing: true, source: 'burn' })));
+  assert.equal(burn[0].value, 10);
+  assert.equal(shownValue(13.49), 13);
+  assert.equal(shownValue(13.5), 14);
+});
+
+test('ticks too small to show on their own are not lost: they add up until there is a point to show', () => {
+  // a guarded foe at the edge of a flame: 0.3 a tick
+  const ticks = Array.from({ length: 20 }, (_, i) => ({ value: 0.3, at: i * 0.1, ongoing: true, source: 'dragoon-flame' }));
+  const standing = runTicks(ticks);
+  assert.equal(standing.length, 1);
+  assert.equal(standing[0].value, 6, '20 x 0.3 = 6, all of it counted');
+  // a lone crumb, then nothing for longer than the window: it does not leak into a later, unrelated total
+  assert.equal(withCarry({ total: 0.4, at: 0, ongoing: true, source: 'burn' }, { value: 2, at: NUMBERS.joinSec + 0.1, ongoing: true, source: 'burn' }), 2);
+  // nor into another source's number
+  assert.equal(withCarry({ total: 0.4, at: 0, source: 'medescision-thrust' }, { value: 22, at: 0.1, source: 'sword' }), 22);
 });

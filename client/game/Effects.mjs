@@ -1,4 +1,4 @@
-import { NUMBERS, damageNumberPalette, numberScale, placeNumber, popScale } from './damageNumbers.mjs';
+import { NUMBERS, damageNumberPalette, numberScale, placeNumber, popScale, withCarry } from './damageNumbers.mjs';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { appUrl } from '../appUrl.mjs';
@@ -1508,24 +1508,39 @@ export class Effects {
    * dealt it), one total that climbs where it stands (damageNumbers.mjs placeNumber).
    */
   damageNumber(point, amount, { heavy = false, foe = null, ongoing = false, steel = 0, source = null } = {}) {
-    const blow = Math.round(amount);
-    if (!(blow > 0)) return;
+    // (the exact amount dealt: a total sums these and only what it says is rounded, so fractional ticks add up true)
+    const dealt = Number(amount);
+    if (!(dealt > 0)) return;
     const steelBucket = Math.round(Math.max(0, Math.min(1, Number(steel) || 0)) * 20) / 20;
     const now = performance.now() / 1000;
     const column = this.numberColumns ??= new Map();
+    const carries = this.numberCarries ??= new Map();
     const standing = (column.get(foe) ?? []).filter((n) => n.transient.life > 0);
-    const placed = placeNumber(standing, { value: blow, at: now, ongoing, source });
+    // (a tick too small to show yet, waiting for the next of its kind)
+    const carry = carries.get(foe);
+    const exact = withCarry(carry, { value: dealt, at: now, ongoing, source });
+    if (carry && (exact !== dealt || !(now - carry.at <= NUMBERS.joinSec))) carries.delete(foe);
+    const placed = placeNumber(standing, { value: exact, at: now, ongoing, source });
     const value = placed.value;
     if (placed.join) {
-      // (the total climbs where it stands: it stops rising, pops, and holds whole a while longer)
+      // (the total climbs where it stands: it stops rising, pops when what it says changes, and holds a while longer)
       const last = standing.at(-1);
+      const rose = value !== last.value;
+      last.total = placed.total;
       last.value = value;
       last.at = now;
-      last.poppedAt = now;
-      last.transient.mesh.material.map = this.#numberTexture(value, heavy || value >= 40, steelBucket);
+      if (rose) {
+        last.poppedAt = now;
+        last.transient.mesh.material.map = this.#numberTexture(value, heavy || value >= 40, steelBucket);
+      }
       last.transient.velocity.set(0, 0, 0);
       last.transient.life = Math.max(last.transient.life, NUMBERS.holdSec + NUMBERS.fadeSec);
       last.transient.maxLife = Math.max(last.transient.maxLife, last.transient.life);
+      return;
+    }
+    if (!(value >= 1)) {
+      // (under half a point: nothing to show yet, but kept for the next tick of the same source)
+      if (foe != null && placed.tally) carries.set(foe, { total: exact, at: now, ongoing, source });
       return;
     }
     const size = numberScale(this.camera.getWorldPosition(new THREE.Vector3()).distanceTo(point))
@@ -1543,7 +1558,7 @@ export class Effects {
     sprite.scale.set((heavy ? 0.86 : 0.66) * size, (heavy ? 0.43 : 0.33) * size, 1);
     sprite.renderOrder = 10;
     // (one that may become a total barely rises and holds whole until it fades; a blow pops and rises off the body)
-    const record = { value, at: now, ongoing, source, tally: placed.tally, poppedAt: -Infinity };
+    const record = { value, total: placed.total, at: now, ongoing, source, tally: placed.tally, poppedAt: -Infinity };
     this.#addTransient(sprite, placed.tally
       ? { velocity: new THREE.Vector3(0, 0.22 * size, 0), life: NUMBERS.holdSec + NUMBERS.fadeSec, drag: 4, fade: true, fadeTail: NUMBERS.fadeSec, scaleBy: () => popScale(performance.now() / 1000 - record.poppedAt) }
       : { velocity: new THREE.Vector3(0, 0.9 * size, 0), life: NUMBERS.life, drag: 1.2, fade: true, expand: 0.25 });
