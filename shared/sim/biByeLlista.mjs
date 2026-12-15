@@ -433,7 +433,11 @@ export function getBiByeOperatorTransform(ballista) {
 function syncOperatorPosition(ballista, player) {
   const pose=getBiByeOperatorTransform(ballista);
   Object.assign(player.position,pose.position);
-  player.velocity={x:ballista.vx??0,y:ballista.vy??0,z:ballista.vz??0};
+  // (on its wheels the carriage moves by speed along its heading, and vx/vz hold only what an airborne spell left:
+  // the operator moves with it, so anything leading a shot at them leads the carriage's real travel)
+  player.velocity=ballista.grounded===false?{x:ballista.vx??0,y:ballista.vy??0,z:ballista.vz??0}:
+    {x:-Math.sin(ballista.heading)*(ballista.speed??0)+(ballista.externalVelocity?.x??0),y:0,
+      z:-Math.cos(ballista.heading)*(ballista.speed??0)+(ballista.externalVelocity?.z??0)};
   player.grounded=ballista.grounded!==false;
   player.yaw=pose.yaw;player.pitch=0;
 }

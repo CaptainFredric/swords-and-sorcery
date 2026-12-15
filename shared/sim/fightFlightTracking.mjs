@@ -7,7 +7,7 @@ import {structureWorld} from './structures.mjs';
 import {sweptSegmentCylinderHit} from './biByeLlista.mjs';
 import {biByeFirstHit} from './biByeComponents.mjs';
 import {soFistFirstHit} from './soFistGeometry.mjs';
-import {raycastFleet} from './fleetGeometry.mjs';
+import {raycastFleet,getAllSiegeMachines,getMachineHitVolumes} from './fleetGeometry.mjs';
 import {frostGuardFaces,frostParryContact} from './biByeFrostGuard.mjs';
 import {FLIGHT_REPEATER,flightMuzzle,flightDirection,flightRepeaterAim,flightTransform} from '../src/flightRepeaterAim.mjs';
 
@@ -28,6 +28,20 @@ const cylinder=(p,at=p.position)=>({x:at.x,y:at.y-FLIGHT_REPEATER.radius,z:at.z,
   radius:.45+FLIGHT_REPEATER.radius,height:postureOf(p).height+2*FLIGHT_REPEATER.radius});
 const visor=m=>{const v=flightTransform(m,0,1.555,.215);
   return {x:m.x+v.x,y:m.y+v.y,z:m.z+v.z};};
+// Somebody seated in (or riding) a siege machine: the machine is part of the target, not cover from it. A sight
+// line or a bolt that reaches their own carriage reaches them (December 2026: against a rider, Narrow to One spent
+// most of its time with "no clear shot", its own quarry's timber in the way).
+export function narrowSeatOf(room,p){
+  if(!p?.id)return null;
+  return getAllSiegeMachines(room).find(x=>x&&!x.retired&&x.health>0&&x.mode!=='DESTROYED'&&
+    (x.operatorId===p.id||x.passengers?.includes?.(p.id)))??null;
+}
+// (where to put the bolts when the rider is tucked in: the machine's own volumes, nearest the rider first)
+function seatAimPoints(seat,p,now=0){
+  const at=p.position;
+  return getMachineHitVolumes(seat,now).map(v=>({x:v.center[0],y:v.center[1],z:v.center[2]}))
+    .sort((a,b)=>Math.hypot(a.x-at.x,a.y-at.y,a.z-at.z)-Math.hypot(b.x-at.x,b.y-at.y,b.z-at.z)).slice(0,8);
+}
 const obstacles=room=>(structureWorld(room.world,room.structures).solids??[])
   .filter(s=>!String(s.id??'').startsWith('fight-flight-'));
 const bodyPoints=(p,position=p.position,source=null)=>{
@@ -70,10 +84,14 @@ const bodyPoints=(p,position=p.position,source=null)=>{
   else{bodyAndPeeks();gaps();}
   return points;
 };
-function blocked(room,a,b,solids,m=null){
+function blocked(room,a,b,solids,m=null,seat=null){
   const start=[a.x,a.y,a.z],end=[b.x,b.y,b.z];
   if(solids.some(s=>{const hit=segmentAabbHit(start,end,s);return hit&&hit.t<.995;}))return true;
-  if(m&&raycastFleet(room,start,end,{excludeMachineId:m.id})?.t<.995)return true;
+  if(m){
+    // (the nearest machine on the line: the target's own seat is the target, anything else is in the way)
+    const hit=raycastFleet(room,start,end,{excludeMachineId:m.id});
+    if(hit?.t<.995&&!(seat&&hit.targetMachine?.id===seat.id))return true;
+  }
   if(!m){
     // Fallback check when called without machine context.
     if(room.biByeLlista&&biByeFirstHit(room.biByeLlista,start,end,0))return true;
@@ -101,13 +119,14 @@ function aimFrame(operator,aim=null){
 }
 export function narrowTargetVisible(room,m,target,solids=obstacles(room)){
   if(!targetOnline(target))return false;
-  const start=visor(m);
+  const start=visor(m),seat=narrowSeatOf(room,target);
   const pts=bodyPoints(target,target.position,start);
-  if(pts.some(point=>!blocked(room,start,point,solids,m)))return true;
+  if(pts.some(point=>!blocked(room,start,point,solids,m,seat)))return true;
+  if(seat&&seatAimPoints(seat,target).some(point=>!blocked(room,start,point,solids,m,seat)))return true;
   const h=postureOf(target).height;
   const center={x:target.position.x,y:target.position.y+h*.56,z:target.position.z};
   const muzzle=flightMuzzle(m,flightRepeaterAim(m,{siegeTarget:center}));
-  return bodyPoints(target,target.position,muzzle).some(point=>!blocked(room,muzzle,point,solids,m));
+  return bodyPoints(target,target.position,muzzle).some(point=>!blocked(room,muzzle,point,solids,m,seat));
 }
 // Screen-space targeting only chooses candidates; camera aim never directly
 // steers a shot at an enemy. This uses the authenticated server-side player
@@ -124,9 +143,11 @@ function angularScore(point,source,frame){
  return Math.hypot(Math.tan(yawError)/(vertical*frame.aspect),
    Math.tan(pitchError)/vertical);
 }
-function reticleDistance(source,frame,p){
+function reticleDistance(source,frame,p,seat=null){
  const h=postureOf(p).height;
- return Math.min(...[.27,.52,.75,.93].map(v=>
+ // (a rider is nominated by the reticle over their machine as much as over them)
+ const machine=seat?seatAimPoints(seat,p).map(point=>angularScore(point,source,frame)):[];
+ return Math.min(...machine,...[.27,.52,.75,.93].map(v=>
    angularScore({x:p.position.x,y:p.position.y+h*v,z:p.position.z},source,frame)));
 }
 function previewCandidates(room,m,operator,aim){
@@ -134,7 +155,7 @@ function previewCandidates(room,m,operator,aim){
  for(const p of room.players.values()){
   if(!targetOnline(p)||p.id===operator.id||
     areAllies(room,operator.id,p.id)||!p.position)continue;
-  const score=reticleDistance(source,frame,p);
+  const score=reticleDistance(source,frame,p,narrowSeatOf(room,p));
   // Avoid a 20-point masonry/guard raycast for every distant/off-reticle
   // player on every 30Hz multiplayer tick. Keep the old incumbent eligible
   // for hysteresis even while it has drifted outside the acquisition cone.
@@ -228,8 +249,9 @@ function predictedPosition(m,target,room=null,solids=[]){
   return est;
 }
 function exposedShot(room,m,operator,target,now,solids,at=predictedPosition(m,target,room,solids)){
-  const height=postureOf(target).height;
-  for(const point of bodyPoints(target,at,visor(m))){
+  const height=postureOf(target).height,seat=narrowSeatOf(room,target);
+  // (a clean line to the rider first; only then a line that meets their machine on the way)
+  for(const through of seat?[null,seat]:[null])for(const point of bodyPoints(target,at,visor(m))){
     const aim=flightRepeaterAim(m,{siegeTarget:point});
     if(aim.limited)continue;
     const origin=flightMuzzle(m,aim),unit=flightDirection(m,aim);
@@ -240,7 +262,7 @@ function exposedShot(room,m,operator,target,now,solids,at=predictedPosition(m,ta
     const targetHit=sweptSegmentCylinderHit(origin,end,cylinder(target,at));
     if(!targetHit)continue;
     const impact=rayPoint(origin,end,targetHit.t);
-    if(blocked(room,origin,impact,solids,m))continue;
+    if(blocked(room,origin,impact,solids,m,through))continue;
     const floor=surfaceHeightAt(impact.x,impact.z,origin.y,room.world);
     if(floor!=null&&impact.y<floor+.07)continue;
     if([...room.players.values()].some(other=>other.alive&&other.id!==operator.id&&
@@ -256,6 +278,27 @@ function exposedShot(room,m,operator,target,now,solids,at=predictedPosition(m,ta
       origin,end,now,FLIGHT_REPEATER.guardArc));
     if(guarded||parried)continue;
     return aim;
+  }
+  // tucked in out of sight: the bolts go into their machine, led as the rider is
+  if(seat){
+    const lead={x:at.x-target.position.x,y:at.y-target.position.y,z:at.z-target.position.z};
+    for(const part of seatAimPoints(seat,target,now)){
+      const point={x:part.x+lead.x,y:part.y+lead.y,z:part.z+lead.z};
+      const aim=flightRepeaterAim(m,{siegeTarget:point});
+      if(aim.limited)continue;
+      const origin=flightMuzzle(m,aim),unit=flightDirection(m,aim);
+      const projected=(point.x-origin.x)*unit.x+(point.y-origin.y)*unit.y+(point.z-origin.z)*unit.z;
+      if(projected<=0||projected>MAX_RANGE)continue;
+      const end={x:origin.x+unit.x*(projected+.6),y:origin.y+unit.y*(projected+.6),z:origin.z+unit.z*(projected+.6)};
+      const first=raycastFleet(room,[origin.x,origin.y,origin.z],[end.x,end.y,end.z],{excludeMachineId:m.id});
+      if(first?.targetMachine?.id!==seat.id)continue;
+      const impact=first.point;
+      if(blocked(room,origin,impact,solids,m,seat))continue;
+      if([...room.players.values()].some(other=>other.alive&&other.id!==operator.id&&
+        other.id!==target.id&&!areAllies(room,operator.id,other.id)&&
+        (sweptSegmentCylinderHit(origin,impact,cylinder(other))?.t??Infinity)<.995))continue;
+      return aim;
+    }
   }
   return null;
 }
