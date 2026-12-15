@@ -37,6 +37,7 @@ import { recordMatchResult } from './game/sound/matchStreak.mjs';
 import { rivalRecordText } from './progression/soloRecord.mjs';
 import { captionPlan } from './ui/voiceLibrary.mjs';
 import { MenuCaption } from './menu/menuCaption.mjs';
+import { menuLine } from './menu/menuLines.mjs';
 import { gateRecipe, uiClankRecipe, warDrumRecipe } from './game/sound/atmosphereRecipes.mjs';
 import { unsheatheRecipe } from './game/sound/soundRecipes.mjs';
 import { arenaGateCopy, challengeCopy, countdownSeconds, romanCount } from './menu/challengeCard.mjs';
@@ -47,7 +48,7 @@ import {siegeArmoryView,isExperimentalSiegeMachine,EXPERIMENTAL_SIEGE_MACHINES,m
 import {practiceSiegeCopy,practiceSiegeParagraphs} from './menu/practiceSiegeStory.mjs';
 import { createArmorySelection } from './menu/armorySelection.mjs';
 import { loadArmoryCues, playArmorySound } from './menu/armorySound.mjs';
-import { observeCommandArt } from './menu/commandArt.mjs';
+import { observeCommandArt, startPracticeRange } from './menu/commandArt.mjs';
 import { loadArmoryLocation, saveArmoryLocation } from './menu/armoryLocation.mjs';
 import { CLOTH } from '../shared/src/cosmetics.mjs';
 import { arenasForMode } from '../shared/src/modes.mjs';
@@ -97,6 +98,7 @@ const yardWatch = $('[data-yard-watch]');
 const yardObserve = $('[data-yard-observe]');
 const yardShow = $('[data-yard-show]');
 const yardInscription = $('[data-yard-inscription]');
+const yardLine = $('[data-yard-line]');
 const menuBanner = $('#menu .banner-panel');
 const heraldTab = $('#menu .herald-tab');
 const lessMotion = () => Boolean(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
@@ -129,6 +131,7 @@ function presentYard(state, previous, cause) {
   yardInscription.classList.remove('show');
   if (observing && nowSec() - inscribedAt > 60 && !lessMotion()) {
     inscribedAt = nowSec();
+    yardLine.textContent = menuLine('yard');
     void yardInscription.offsetWidth;
     yardInscription.classList.add('show');
   }
@@ -283,6 +286,7 @@ const armoryFeedback = createArmorySelection({
 // (a phone or tablet starts on its own defaults: Balanced quality)
 const settings = new SettingsStore({ registry, device: isTouchPrimary() ? 'touch' : 'desktop' });
 const setCommandArtQuality = observeCommandArt(menu, $('#menu-options'), settings.get('display.quality'));
+startPracticeRange($('#solo-button .practice-range'));
 sound.setLevels(soundLevels(settings));
 // a phone app that holds its screen upright: the game can lie sideways on it (Settings › Display › Screen)
 screenTurn?.configure(turnOptions(settings));
@@ -319,9 +323,12 @@ const loadingCopy = $('#loading-copy');
 let veilLifted = false;
 const tutorialProgress = new TutorialProgress();
 const tutorialOffer = $('#tutorial-onboarding');
+// (the veil's words: one from each of its pools, menuLines.mjs; not the same ones as last visit)
+loadingCopy.textContent = menuLine('forging');
+let raisingLine = null;
 const stopWatchingLoad = watchSpellbladeLoading((fraction) => {
   loadingFill.style.transform = `scaleX(${Math.max(0.04, fraction).toFixed(3)})`;
-  if (fraction >= 1) loadingCopy.textContent = 'Raising the banners…';
+  if (fraction >= 1) loadingCopy.textContent = raisingLine ??= menuLine('raising');
 });
 function liftVeil() {
   if (veilLifted) return;

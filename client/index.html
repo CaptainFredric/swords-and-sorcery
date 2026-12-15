@@ -98,7 +98,26 @@
           </span>
           <span>MODES OF METTLE</span><small>Fight alone or alongside fellow Spellblades</small>
         </button>
-        <button id="solo-button" class="menu-command"><span>PRACTICE &amp; TUTORIAL</span><small>Learn, train and experiment</small></button>
+        <button id="solo-button" class="menu-command practice-command">
+          <span class="command-art practice-range" aria-hidden="true">
+            <svg class="practice-target" viewBox="0 0 40 46">
+              <ellipse class="practice-ground" cx="20" cy="44.2" rx="15" ry="1.8"/>
+              <path class="practice-easel-back" d="M20 6 22.5 44.5"/>
+              <path class="practice-easel" d="M15 5 7 44.5M25 5l8 39.5M9.6 31.5h20.8"/>
+              <g class="practice-boss">
+                <circle cx="20" cy="17" r="13.2" fill="#c99b55"/>
+                <circle cx="20" cy="17" r="12.2" fill="none" stroke="#a87a3c" stroke-width=".7" stroke-dasharray="1.6 1.2"/>
+                <circle cx="20" cy="17" r="9.4" fill="#8a2922"/>
+                <circle cx="20" cy="17" r="6.3" fill="#eadcb6"/>
+                <circle cx="20" cy="17" r="3.1" fill="#b3352b"/>
+                <circle class="practice-scorch" cx="18.5" cy="15.5" r="6"/>
+              </g>
+              <path class="practice-ledge" d="M8.6 30.6h22.8"/>
+            </svg>
+            <i class="practice-shot"></i><i class="practice-burst"></i>
+          </span>
+          <span>PRACTICE &amp; TUTORIAL</span><small>Learn, train and experiment</small>
+        </button>
         <button id="quick-play" class="menu-command"><span>OPEN ROOMS</span><small>Find or host public battles</small></button>
         <button id="private-button" class="menu-command"><span>PRIVATE ROOMS</span><small>Create a room or join by code</small></button>
         <!-- the quieter doors -->
@@ -135,7 +154,7 @@
           <button type="button" id="show-menu" class="yard-button yard-show" data-yard-show><span>SHOW MENU</span></button>
         </div>
       </div>
-      <p class="yard-inscription" data-yard-inscription aria-hidden="true">CASTLEWARD <span>·</span> THE YARD</p>
+      <p class="yard-inscription" data-yard-inscription aria-hidden="true">CASTLEWARD <span>·</span> THE YARD<small data-yard-line></small></p>
     </section>
 
     <section id="armory-menu" class="armory-stage-screen hidden">

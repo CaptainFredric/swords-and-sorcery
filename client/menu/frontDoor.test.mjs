@@ -163,3 +163,23 @@ test('the menu tour restores pending rivals before combat approach so repeated c
   assert.match(director, /this\.#restoreRival\(rival, index\);/);
 });
 
+
+test('the Herald\'s engineers: each machine a photograph of its own model, pinned to a slip, in plain words', async () => {
+  const { existsSync } = await import('node:fs');
+  const { engineers } = HERALD_NOTICES;
+  assert.deepEqual(engineers.map((machine) => machine.title), ['THE MEDESCISION', 'THE DRAG-OON']);
+  for (const machine of engineers) {
+    assert.ok(existsSync(new URL(`../..${machine.image}`, import.meta.url)), machine.image);
+    assert.ok(machine.alt.length > 20 && machine.text.length < 260, machine.title);
+    assert.ok(machine.pin.every((at) => at >= 0 && at <= 100));
+  }
+  const markup = heraldMarkup();
+  assert.ok(markup.indexOf('herald-latest') < markup.indexOf('herald-engineers') && markup.indexOf('herald-engineers') < markup.indexOf('herald-changes'));
+  assert.equal((markup.match(/<article class="herald-clipping">/g) ?? []).length, 2);
+  assert.match(markup, /<img src="[^"]*\/client\/assets\/herald\/medescision-cutout\.webp" alt="The Medescision[^"]*" width="576" height="351" loading="lazy"/);
+  // drawn safely, and absent when there are none
+  const odd = heraldMarkup({ engineers: [{ title: '<i>', image: '/x.webp', alt: '"a"', width: 1, height: 1, pin: [1, 2], text: 'a & b' }] });
+  assert.match(odd, /<h5>&lt;i&gt;<\/h5><p>a &amp; b<\/p>/);
+  assert.match(odd, /alt="&quot;a&quot;"/);
+  assert.doesNotMatch(heraldMarkup({ changes: [] }), /herald-engineers/);
+});
