@@ -15,6 +15,7 @@ import {damageSoFistication} from './soFistication.mjs';
 import {fightFlightHitVolumes,damageFightFlight} from './fightFlightComponents.mjs';
 import {dragOonHitVolumes} from './dragOonGeometry.mjs';
 import {getFleetMachines,getMachineKind,damageFleetMachine} from './fleetGeometry.mjs';
+import {practiceSiege,siegeReady} from '../src/practiceRecast.mjs';
 
 export const BI_BYE_SWEEP=Object.freeze({
   single:1.65,opening:1.04,loop:1.20,settleClip:2.20,
@@ -145,9 +146,9 @@ function readyToStart(b){
 function start(room,b,p,now,kind){
  if(!skillOperator(room,b,p,now))return 'Operate the ballista to use its bow sweep.';
  if(!readyToStart(b))return 'Finish the current weapon mechanism or repair the supports.';
- if(kind==='single'&&!biByeHeavySweepReady(b,now))
+ if(kind==='single'&&!biByeHeavySweepReady(b,now)&&!practiceSiege(room,p))
   return 'A Sharp Turn and Bolt II share a four-second recovery.';
- if(kind==='skill'&&(b.skill?.id!=='lookAroundAndFindOut'||b.skill.phase!=='idle'||now+1e-8<b.skill.readyAt))
+ if(kind==='skill'&&(b.skill?.id!=='lookAroundAndFindOut'||b.skill.phase!=='idle'||!siegeReady(room,b,p,b.skill.readyAt,now)))
   return 'Look Around and Find Out is not ready.';
  if(!biByeSweepClearance(b,room.world))return 'The bow does not have physical clearance for a full turn.';
  b.trackingSince=null;b.pendingVolley=null;b.coupling='INDEPENDENT';b.couplingProgress=0;

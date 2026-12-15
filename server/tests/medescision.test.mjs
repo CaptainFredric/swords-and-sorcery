@@ -16,7 +16,7 @@ const openWorld = {
 const wallWorld = { ...openWorld, solids: [{ id: 'wall', center: [0, 2, -24], size: [30, 4, 1] }] };
 
 function lab(world = openWorld) {
-  const room = new Room('MEDLAB', { mode: 'PRACTICE' });
+  const room = new Room('MEDLAB', { mode: 'PRACTICE' });room.realSiegeLimits=true;
   const a = room.addPlayer({ id: 'a', token: 'ta', name: 'Rowan' }, 0);
   room.armAutoStart(0);
   room.tick(3.2);

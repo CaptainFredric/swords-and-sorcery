@@ -15,6 +15,7 @@ import { addDragOonHeat, addDragOonOverheatPenalty, dragOonCrewHeatDps, spendDra
 import { addSuppressionZone, createRazeField } from './dragOonFields.mjs';
 import { dragOonCannonRays, dragOonFootprintMetrics } from './dragOonGeometry.mjs';
 import { dragOonOccupantIds, cancelCrewTransitionsForPlayer } from './dragOonCrew.mjs';
+import { practiceSiege, siegeReady } from '../src/practiceRecast.mjs';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
@@ -212,9 +213,10 @@ export function requestDragOonCampFire(room, m, player, now = 0) {
     return null;
   }
   if (!m.grounded || m.leap?.phase === 'airborne') return 'Camp Fire requires solid ground.';
-  if (now + 1e-8 < (m.campFireReadyAt ?? 0)) return 'Camp Fire hatches are resetting.';
+  // (the Practice Yard: again after a moment, the reset still shown; and lit on an empty tank: practiceRecast.mjs)
+  if (!siegeReady(room, m, player, m.campFireReadyAt ?? 0, now)) return 'Camp Fire hatches are resetting.';
   const t = DRAG_OON_TUNING.campFire;
-  const canLightFlames = (m.fuel ?? 0) + 1e-8 >= t.minFuelToIgnite;
+  const canLightFlames = (m.fuel ?? 0) + 1e-8 >= t.minFuelToIgnite || practiceSiege(room, player);
   for (const tr of [...(m.crewTransitions ?? [])]) {
     if (tr.kind === 'board') {
       const actor = room.players?.get?.(tr.playerId);
@@ -285,9 +287,9 @@ export function requestDragOonSkill(room, m, player, message, now) {
       return null;
     }
     if (m.raze?.phase === 'holding' || m.raze?.phase === 'delay') return null;
-    if (now + 1e-8 < (m.skill?.readyAt ?? 0)) return 'Raze the Pasture is cooling down.';
     if (!m.grounded || m.flightLikeHell?.active) return 'Raze the Pasture requires grounded operation.';
-    if ((m.fuel ?? 0) < DRAG_OON_TUNING.raze.fuelBaseCost) return 'Insufficient fuel for Raze the Pasture.';
+    if ((m.fuel ?? 0) < DRAG_OON_TUNING.raze.fuelBaseCost && !practiceSiege(room, player)) return 'Insufficient fuel for Raze the Pasture.';
+    if (!siegeReady(room, m, player, m.skill?.readyAt ?? 0, now)) return 'Raze the Pasture is cooling down.';
     spendDragOonFuel(m, DRAG_OON_TUNING.raze.fuelBaseCost);
     m.sprayHeld = false;
     m.raze = {
@@ -324,8 +326,8 @@ export function requestDragOonSkill(room, m, player, message, now) {
     }
     if (m.grounded) return 'Flight Like Hell can only engage while airborne.';
     const resumingSession = Boolean(m.flightLikeHell?.sessionActive);
-    if (!resumingSession && now + 1e-8 < (m.skill?.readyAt ?? 0)) return 'Flight Like Hell is recovering.';
-    if ((m.fuel ?? 0) < 6) return 'Insufficient fuel for Flight Like Hell.';
+    if ((m.fuel ?? 0) < 6 && !practiceSiege(room, player)) return 'Insufficient fuel for Flight Like Hell.';
+    if (!resumingSession && !siegeReady(room, m, player, m.skill?.readyAt ?? 0, now)) return 'Flight Like Hell is recovering.';
     if ((m.components?.Cannons?.health ?? 1) <= 0) return 'Cannons must be functional for Flight Like Hell.';
 
     m.sprayHeld = false;
@@ -362,7 +364,7 @@ export function requestDragOonSkill(room, m, player, message, now) {
       room?.events?.push({ type: 'dragOonSkillEnded', machineId: m.id, skill: 'brimmingWithPotential', heat: m.heat, at: now });
       return null;
     }
-    if (now + 1e-8 < (m.skill?.readyAt ?? 0)) return 'Brimming with Potential is cooling down.';
+    if (!siegeReady(room, m, player, m.skill?.readyAt ?? 0, now)) return 'Brimming with Potential is cooling down.';
     m.brimming = {
       active: true,
       startedAt: now,

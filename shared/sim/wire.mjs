@@ -192,6 +192,9 @@ export function serializeBiByeLlista(m, nowSec = 0) {
     smallBoltReadyAt: m.smallBoltReadyAt,
     reloadStartedAt: Number.isFinite(m.reloadStartedAt) ? m.reloadStartedAt : null,
     reloadEndsAt: Number.isFinite(m.reloadEndsAt) ? m.reloadEndsAt : null,
+    // (how long its last recock and reload were: the yard's are short, and their shading matches: biByeCycle)
+    ...(Number.isFinite(m.upperRecockSec) ? { upperRecockSec: m.upperRecockSec } : {}),
+    ...(Number.isFinite(m.reloadSec) ? { reloadSec: m.reloadSec } : {}),
     destroyedAt: m.destroyedAt,
     siegeSteel: m.siegeSteel ? { ...m.siegeSteel, steel: { ...m.siegeSteel.steel } } : null,
     modeTransitionStartedAt: Number.isFinite(m.modeTransitionStartedAt) ? m.modeTransitionStartedAt : null,

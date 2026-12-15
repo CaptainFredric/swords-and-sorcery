@@ -34,8 +34,9 @@ export function clampDragOonFuel(m) {
 
 export function spendDragOonFuel(m, amount) {
   if (!m || !(amount > 0)) return true;
-  if ((m.fuel ?? 0) + 1e-8 < amount) return false;
-  m.fuel = Math.max(0, m.fuel - amount);
+  // (the Practice Yard: an empty tank still feeds the fire, and stays empty until he stops: practiceRecast.mjs)
+  if ((m.fuel ?? 0) + 1e-8 < amount && !m.practiceYard) return false;
+  m.fuel = Math.max(0, (m.fuel ?? 0) - amount);
   return true;
 }
 

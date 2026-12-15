@@ -10,7 +10,7 @@ import {siegeArmoryView} from '../../client/menu/siegeArmoryView.mjs';
 import {ICONS} from '../../client/ui/icons.mjs';
 
 function setup(equipped){
- const room=new RoomManager().createSoloRoom('PRACTICE',0,'castleward');
+ const room=new RoomManager().createSoloRoom('PRACTICE',0,'castleward');room.realSiegeLimits=true;
  room.state='PLAYING';
  room.world={floors:[{id:'floor',center:[0,-.1,0],size:[200,.2,200],y:0}],
    solids:[],ramps:[],spawnPoints:[{x:0,y:0,z:0,yaw:0}]};

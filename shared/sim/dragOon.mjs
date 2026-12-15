@@ -43,6 +43,7 @@ import {
 } from './dragOonAbilities.mjs';
 import { applyDragOonFrostInterference, createRazeField } from './dragOonFields.mjs';
 import { stepDragOonRite } from './dragOonRite.mjs';
+import { practiceSiege } from '../src/practiceRecast.mjs';
 import {
   stepDragOonSkills,
 } from './dragOonSkills.mjs';
@@ -138,6 +139,8 @@ export function stepDragOon(room, m, dt, now, world = room.world) {
     stepSiegeWreck(room, m, now);
     return;
   }
+  // (the Practice Yard, a knight at the controls: his fuel runs to nothing and his fire goes on: practiceRecast.mjs)
+  m.practiceYard = practiceSiege(room, room.players?.get?.(m.operatorId));
 
   m.poseTime = now;
   stepDragOonCrew(room, m, dt, now);

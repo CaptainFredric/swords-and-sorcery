@@ -12,6 +12,7 @@ import { applyDamage } from './combat.mjs';
 import { getFleetMachines, getMachineKind, damageFleetMachine } from './fleetGeometry.mjs';
 import { dragOonCannonRays, dragOonUndersideOrigin, dragOonTerrainPose, dragOonClear, dragOonFootprintMetrics } from './dragOonGeometry.mjs';
 import { addDragOonHeat, spendDragOonFuel, ventDragOonHeat } from './dragOonThermal.mjs';
+import { practiceSiege } from '../src/practiceRecast.mjs';
 import { addSuppressionZone, isPointSuppressedByDragOon } from './dragOonFields.mjs';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -34,7 +35,7 @@ export function triggerDesolationSpray(room, m, player, down, now) {
   if (want === Boolean(m.sprayHeld)) return true;
   m.sprayHeld = want;
   if (want) {
-    if ((m.fuel ?? 0) <= 0.1 || (m.components?.Cannons?.health ?? 1) <= 0) {
+    if (((m.fuel ?? 0) <= 0.1 && !practiceSiege(room, player)) || (m.components?.Cannons?.health ?? 1) <= 0) {
       m.sprayHeld = false;
       return false;
     }

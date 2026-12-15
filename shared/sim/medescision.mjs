@@ -28,6 +28,7 @@ import { INFUSION, deliverInfusions, infusionCost, normalizeInfusions, burstOf, 
 import { noteFlung, noteHarpooned, noteLetGo, noteStruck, noteTreatmentOver, stepTrails } from './medescisionDeath.mjs';
 import { ROPE, anchorFor, bodyOf, routeRope, solveRope, ropeShape, ropePath, spinMachines } from './medescisionRope.mjs';
 import { FLIGHT_TETHER, flightHopsFree, flightWinchSpeed, holdFlightTether } from './flightTether.mjs';
+import { PRACTICE_SIEGE, practiceSiege, practiceSiegeOpen, practiceSiegeUse, practiceSiegeRefills, siegeReady } from '../src/practiceRecast.mjs';
 
 export const MEDESCISION_ID = 'medescision';
 export const MEDESCISION_SKILLS = Object.freeze(['dontTakeItOut', 'spearerOfBadNews', 'infucision']);
@@ -553,7 +554,7 @@ function stepOneMedescision(room, m, dt, nowSec, world, deps) {
   stepSpearer(room, m, operator, dt, nowSec, deps);
   stepHarpoon(room, m, operator, dt, nowSec, world, deps);
   stepTreatment(room, m, dt, nowSec);
-  m.supply = Math.min(MEDESCISION.bed.supplyMax, m.supply + MEDESCISION.bed.supplyRegen * dt);
+  if (practiceSiegeRefills(m, nowSec)) m.supply = Math.min(MEDESCISION.bed.supplyMax, m.supply + MEDESCISION.bed.supplyRegen * dt);
   if (!sp.active) m.charge = Math.min(MEDESCISION.spearer.chargeMax, m.charge + MEDESCISION.spearer.chargeRegen * dt);
 }
 
@@ -671,11 +672,16 @@ function startReload(h, kind, nowSec) {
   h.winding = false;
   h.state = 'reloading'; h.position = null; h.attach = null; h.entrenched = false; h.prongs = 0; h.loose = false;
   h.rope.bends = []; h.rope.tension = 0; h.rope.exertTension = 0; h.rope.peakTension = 0;
-  h.reloadKind = kind; h.reloadTotal = sec; h.reloadUntil = Math.max(h.reloadUntil, nowSec + sec);
+  h.reloadKind = kind; h.reloadTotal = sec; h.reloadUntil = Math.max(h.reloadUntil, nowSec + sec); h.reloadStartedAt = nowSec;
 }
 
 function stepHarpoon(room, m, operator, dt, nowSec, world, deps) {
   const h = m.harpoon;
+  // (the Practice Yard: home again, the harpoon is ready to go after the yard's gate, not its full reload)
+  if (h.state === 'reloading' && practiceSiege(room, operator)) {
+    const yardReady = (h.reloadStartedAt ?? nowSec) + PRACTICE_SIEGE.gateSec;
+    if (h.reloadUntil > yardReady) { h.reloadUntil = yardReady; h.reloadTotal = PRACTICE_SIEGE.gateSec; }
+  }
   if (h.state === 'reloading' && nowSec >= h.reloadUntil) {
     // a lost rope or harpoon comes back whole with its replacement
     if (['severed', 'destroyed'].includes(h.reloadKind)) { h.ropeHealth = MEDESCISION.ropeHealth; }
@@ -1171,7 +1177,7 @@ function useSkill(room, m, player, nowSec) {
   if (m.skillId === 'dontTakeItOut') {
     if (h.state !== 'embedded') return 'Don\'t Take It Out! needs an embedded harpoon.';
     if (h.entrenched) return null;
-    if (nowSec < m.entrenchReadyAt) return `Don't Take It Out! is ready in ${Math.ceil(m.entrenchReadyAt - nowSec)} s.`;
+    if (!siegeReady(room, m, player, m.entrenchReadyAt, nowSec)) return `Don't Take It Out! is ready in ${Math.ceil(m.entrenchReadyAt - nowSec)} s.`;
     h.entrenched = true; h.entrenchedAt = nowSec; h.prongs = 1;
     // (slack for a Spellblade to be dragged and swung on; under a carriage hanging from a wall it would only be a fall)
     if (h.attach?.kind === 'player') h.rope.length += MEDESCISION.entrench.slack;
@@ -1185,7 +1191,7 @@ function useSkill(room, m, player, nowSec) {
     if (sp.active) { sp.pressedAt = nowSec; sp.pressEnds = true; return null; }
     if (h.state !== 'ready' || nowSec < h.reloadUntil) return 'Wind the harpoon home first.';
     if (m.launcherDownUntil) return 'The launcher is out of action.';
-    if (m.charge < MEDESCISION.spearer.minCharge) return 'Not enough Charge.';
+    if (m.charge < MEDESCISION.spearer.minCharge && !practiceSiegeOpen(room, m, player, 'skill', nowSec)) return 'Not enough Charge.';
     sp.active = true; sp.mode = 'intercept'; sp.modeSince = nowSec; sp.nextThrustAt = nowSec; sp.starved = false;
     sp.pressedAt = nowSec; sp.pressEnds = false;
     push(room, m, 'spearerStarted', nowSec, {});
@@ -1197,12 +1203,15 @@ function useSkill(room, m, player, nowSec) {
     // aboard costs as much again for each load of it there
     const I = MEDESCISION.infucision;
     if (h.state === 'launched' || h.state === 'embedded') return 'Wind the harpoon home first.';
-    if (nowSec < m.infusionReadyAt) return 'The next infusion is still drawing.';
+    if (!siegeReady(room, m, player, m.infusionReadyAt, nowSec)) return 'The next infusion is still drawing.';
     // (the operator's own Armory choice, as it is now; a bot or a lab carriage keeps the carriage's)
     if (player?.siegeLoadout?.medescisionInfusions) m.infusions = normalizeInfusions(player.siegeLoadout.medescisionInfusions);
     const { kind, cost } = nextInfusionOf(m);
-    if (m.supply < cost) return 'Not enough Supply.';
-    m.supply -= cost; m.nextInfusion += 1; m.infusionReadyAt = nowSec + I.cooldownSec;
+    // (the Practice Yard: short of Supply, it loads anyway and the Supply stays at nothing until he stops)
+    if (m.supply < cost && !practiceSiege(room, player)) return 'Not enough Supply.';
+    if (m.supply < cost) practiceSiegeUse(m, 'skill', nowSec);
+    m.supply = Math.max(0, m.supply - cost); m.nextInfusion += 1;
+    if (nowSec >= m.infusionReadyAt) m.infusionReadyAt = nowSec + I.cooldownSec;
     m.prepared = { treatment: I.treatment, loads: [...(m.prepared?.loads ?? []), kind], tethered: m.prepared?.tethered ?? true };
     push(room, m, 'infucisionPrepared', nowSec, { infusion: kind, loads: [...m.prepared.loads], cost });
     return null;
@@ -1247,8 +1256,10 @@ function stepSpearer(room, m, operator, dt, nowSec, deps) {
   const S = MEDESCISION.spearer, sp = m.spearer, h = m.harpoon;
   if (!sp.active) { sp.tip = null; return; }
   if (!operator || h.state !== 'ready') { endSpearer(room, m, operator ? 'harpoon' : 'operator', nowSec); return; }
+  // (the Practice Yard: out of Charge it keeps going, the Charge staying at nothing until it is put away)
+  const yard = practiceSiege(room, operator);
   m.charge -= (sp.mode === 'thrust' ? S.drain : S.standbyDrain) * dt;
-  if (m.charge <= 0) { m.charge = 0; endSpearer(room, m, 'charge', nowSec); return; }
+  if (m.charge <= 0) { m.charge = 0; if (yard) practiceSiegeUse(m, 'skill', nowSec); else { endSpearer(room, m, 'charge', nowSec); return; } }
   sp.tip = null;
   if (sp.mode === 'intercept') {
     if (!sp.posture || nowSec < sp.nextCycleAt) return;
@@ -1256,8 +1267,8 @@ function stepSpearer(room, m, operator, dt, nowSec, deps) {
     sp.starved = false;
     if (!threat) return;
     const cfg = threat.heavy ? S.posture.heavy : S.posture.light;
-    if (m.charge < cfg.cost) { sp.starved = true; return; }
-    m.charge -= cfg.cost; sp.nextCycleAt = nowSec + cfg.cycle;
+    if (m.charge < cfg.cost && !yard) { sp.starved = true; return; }
+    m.charge = Math.max(0, m.charge - cfg.cost); sp.nextCycleAt = nowSec + cfg.cycle;
     sp.interceptions += 1; threat.map.delete(threat.id);
     sp.flash = { kind: 'intercept', at: nowSec, point: threat.point };
     push(room, m, 'intercepted', nowSec, { projectileId: threat.id, heavy: threat.heavy, point: threat.point, prepared: true });

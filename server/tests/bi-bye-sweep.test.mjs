@@ -16,7 +16,7 @@ import {createFightFlight} from '../../shared/sim/fightFlight.mjs';
 
 const ground=()=>({floors:[{y:0,center:[0,-.1,0],size:[100,.2,100]}],solids:[],ramps:[],abyssY:-20});
 function setup(equipped='boltToTheOccasion'){
- const room=new Room('SWEEP',{mode:'PRACTICE'});room.world=ground();room.state='PLAYING';
+ const room=new Room('SWEEP',{mode:'PRACTICE'});room.realSiegeLimits=true;room.world=ground();room.state='PLAYING';
  const operator=room.addPlayer({id:'op',token:'o',name:'operator',siegeLoadout:{biBye:equipped}},0);
  operator.position={x:0,y:0,z:0};operator.spawnProtectionUntil=0;
  const b=room.biByeLlista=createBiByeLlista({x:0,y:0,z:0,baseYaw:0});
@@ -27,7 +27,7 @@ function step(s,from,to,dt=1/30){
 }
 const issue=(s,type,at=1)=>applyRoomCommand(s.room,s.operator,{type},at);
 test('real Interact boards an unoccupied ballista when no ram exists (undefined passenger is not a passenger)',()=>{
- const room=new Room('NO_RAM',{mode:'PRACTICE'});room.world=ground();room.state='PLAYING';
+ const room=new Room('NO_RAM',{mode:'PRACTICE'});room.realSiegeLimits=true;room.world=ground();room.state='PLAYING';
  const p=room.addPlayer({id:'boarding',token:'board',name:'Boarder',
    siegeLoadout:{biBye:'lookAroundAndFindOut'}},0);
  const ballista=room.biByeLlista=createBiByeLlista({x:0,y:0,z:0,baseYaw:0});
@@ -41,7 +41,7 @@ test('real Interact boards an unoccupied ballista when no ram exists (undefined 
  assert.equal(ballista.skill.id,'lookAroundAndFindOut','selected third Skill survives physical boarding');
 });
 test('real front boarding is possible without stepping inside authored bow solids',()=>{
- const room=new Room('FRONT',{mode:'PRACTICE'});room.world=ground();room.state='PLAYING';
+ const room=new Room('FRONT',{mode:'PRACTICE'});room.realSiegeLimits=true;room.world=ground();room.state='PLAYING';
  const p=room.addPlayer({id:'front',token:'front',name:'Front Pilot'},0);
  const b=room.biByeLlista=createBiByeLlista({x:0,y:0,z:-2,baseYaw:0,interactRadius:3.2});
  assert.equal(b.interactRadius,3.75,'older 3.2m world placement uses reachable radius');

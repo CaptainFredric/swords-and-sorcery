@@ -43,7 +43,7 @@ function fireBiByeLlista(room,b,t){return b.mode==='DEPLOYED'?fireBiByeFullVolle
 
 function makePracticeRoom() {
   const manager = new RoomManager();
-  const room = manager.createSoloRoom('PRACTICE', 0, 'castleward');
+  const room = manager.createSoloRoom('PRACTICE', 0, 'castleward');room.realSiegeLimits=true;
   // These combat fixtures explicitly construct the legacy emplacement.
   room.biByeLlista=createBiByeLlista();
   const human = room.addPlayer({ id: 'human-01', token: 'token-human', name: 'Spellblade' }, 0);
