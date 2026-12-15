@@ -4,6 +4,7 @@ import { advanceRemotePlaybackClock, appendRemoteSample, remoteSamplePair } from
 import { chivalryTellState, chivalryVisorAccent } from './chivalryPresentation.mjs';
 import { createChivalryLink } from './chivalryLink.mjs';
 import * as THREE from 'three';
+import { clothDetailFor } from './clothGrid.mjs';
 import { createSpellbladeAsset, reportSpellbladeAssetStatus } from './SpellbladeAssets.mjs';
 import { createSpellbladeRig } from './SpellbladeModel.mjs';
 import { resolveSpellbladeAnimationPlan } from './spellbladeAnimationPlan.mjs';
@@ -372,6 +373,16 @@ function createRemoteShell(index, player, pendingCast, nowMs) {
   return shell;
 }
 
+// his cloth stepped with less detail while he is far off as he looks (clothDetailFor: distance over magnification)
+function clothDetail(shell, view) {
+  const cloth = shell.visualInstance?.animator?.cloth;
+  if (!cloth?.setDetail) return;
+  const p = shell.root.position;
+  const distance = view?.from ? Math.hypot(p.x - view.from.x, p.y - view.from.y, p.z - view.from.z) : null;
+  shell.clothFar = clothDetailFor(distance, view?.zoom, shell.clothFar) === 'far';
+  cloth.setDetail(shell.clothFar ? 'far' : 'near');
+}
+
 // A rider a machine's view seats itself (Medescision's operator in his chair, its patient laid back in the cradle:
 // MedescisionView #riders, rig.userData.seatedAt): placed there before he is posed, so what is simulated on him (his
 // cape) is simulated where he is drawn. (The view runs after this; without it the cape was settled on an upright knight
@@ -673,7 +684,7 @@ export class RemotePlayers {
     return list;
   }
 
-  update(nowMs, dt = 0) {
+  update(nowMs, dt = 0, view = null) {
     const frameDt = dt > 0 ? dt : this.lastPlaybackFrameAt === null ? 0 : (nowMs - this.lastPlaybackFrameAt) / 1000;
     this.lastPlaybackFrameAt = nowMs;
     this.playbackClock = advanceRemotePlaybackClock(this.playbackClock, this.latestSnapshot?.serverTime, frameDt);
@@ -696,6 +707,7 @@ export class RemotePlayers {
       shell.root.userData.pitch = (pa.pitch ?? 0) + ((pb.pitch ?? 0) - (pa.pitch ?? 0)) * t;
       shell.root.userData.crouched = Boolean(pb.crouched);
       seatInMachine(shell, pb);
+      clothDetail(shell, view);
 
       const d = shell.root.userData;
       const ready = d.riposteBraceCues?.filter(cue => cue.at <= renderTime) ?? [];

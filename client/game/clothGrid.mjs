@@ -77,7 +77,23 @@ export const CLOTH_GRAVITY = Object.freeze([0, -9.81, 0]);
 const SUBSTEP = 1 / 120;
 const MAX_SUBSTEPS = 8;
 const ITERATIONS = 6;
+// a knight far off (a cape a few pixels tall): the same substeps, two thirds of the solving. Measured on a run that
+// turns, stops and dashes, its cloth tips keep within 6.5 cm of the full solve on average (a frame rate wobbling between
+// 55 and 66 fps moves them 8 cm) and it hangs within 2 cm of it. Fewer substeps sagged it 10 cm or more
+const FAR_ITERATIONS = 4;
 const TELEPORT_DISTANCE = 2;
+
+/**
+ * How much detail a knight's cloth gets from where it is seen: 'far' once he is past 26 m as he looks (distance over
+ * the view's magnification: at the usual field of view a cape there is some fifteen pixels tall), 'near' again inside
+ * 24 m (the gap keeps a knight at the edge from flipping every frame). No distance (a menu, the Armory): 'near'.
+ */
+export const CLOTH_DETAIL = Object.freeze({ farFrom: 26, nearWithin: 24 });
+export function clothDetailFor(distance, zoom = 1, wasFar = false) {
+  if (!Number.isFinite(distance)) return 'near';
+  const seen = distance / Math.max(1e-3, Number.isFinite(zoom) ? zoom : 1);
+  return seen > (wasFar ? CLOTH_DETAIL.nearWithin : CLOTH_DETAIL.farFrom) ? 'far' : 'near';
+}
 const MAX_SPEED = 25;
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -305,9 +321,13 @@ function solveLinks(grid) {
 function collide(grid, colliders, ground, outward, targets, walls = []) {
   const span = grid.spec.span ?? 0;
   const inward = outward ? outward.map((x) => -x * (grid.spec.thickness ?? 0)) : [0, 0, 0];
+  // (each limb's box, out by its radius: a point outside it is not in the limb, and needs no nearer look)
+  const boxes = colliders.map(({ a, b, radius }) => [0, 1, 2].map((k) => [Math.min(a[k], b[k]) - radius, Math.max(a[k], b[k]) + radius]));
   const push = (point, nodes) => {
     const face = point.map((x, k) => x + inward[k]);
-    for (const capsule of colliders) {
+    for (let m = 0; m < colliders.length; m += 1) {
+      const capsule = colliders[m], box = boxes[m];
+      if (face[0] < box[0][0] || face[0] > box[0][1] || face[1] < box[1][0] || face[1] > box[1][1] || face[2] < box[2][0] || face[2] > box[2][1]) continue;
       const out = pushOut(face, capsule, outward);
       if (!out) continue;
       for (const i of nodes) touch(grid, i, out);
@@ -373,7 +393,8 @@ function keepSide(grid, target, frame) {
  *     back), wind? [x, y, z] (m/s of air moving past),
  *   body? { position, quaternion [x, y, z, w] } (the body's own place and turn this frame, world: the cloth is carried
  *     with its motion by all but the spec's inertia share),
- *   outward? (unit, world: the way from his body to the cloth), up? (unit, world: his up)
+ *   outward? (unit, world: the way from his body to the cloth), up? (unit, world: his up),
+ *   coarse? (true: a knight far from the view, stepped with less detail)
  * }.
  */
 export function stepClothGrid(grid, dt, frame) {
@@ -385,6 +406,7 @@ export function stepClothGrid(grid, dt, frame) {
     return grid;
   }
   const steps = Math.min(MAX_SUBSTEPS, Math.max(1, Math.ceil(dt / SUBSTEP)));
+  const iterations = frame.coarse ? FAR_ITERATIONS : ITERATIONS;
   const h = dt / steps;
   const keep = Math.exp(-grid.spec.drag * h);
   const fromTargets = grid.targets;
@@ -445,7 +467,7 @@ export function stepClothGrid(grid, dt, frame) {
       grid.x[index(grid, c, 0)] = target(c, 0);
     }
     const drapeNow = frame.targets.map((column, c) => column.map((_, r) => target(c, r)));
-    for (let n = 0; n < ITERATIONS; n += 1) {
+    for (let n = 0; n < iterations; n += 1) {
       solveLinks(grid);
       collide(grid, colliders, frame.ground ?? -Infinity, frame.outward ?? null, drapeNow, frame.walls ?? []);
       keepSide(grid, target, frame);

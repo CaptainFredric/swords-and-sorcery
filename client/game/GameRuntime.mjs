@@ -5166,7 +5166,8 @@ export class GameRuntime {
       this.camera.rotation.z = 0;
       this.#setFov(this.view.fov + (this.weapon.update(timeSec, dt).fov - FP_MOTION.baseFov) * this.view.cameraMotion);
     }
-    this.remotePlayers.update(nowMs, dt);
+    // (from where they are seen, and how magnified: a knight far off as it looks has his cloth stepped with less detail)
+    this.remotePlayers.update(nowMs, dt, { from: this.camera.position, zoom: Math.tan(FP_MOTION.baseFov * Math.PI / 360) / Math.tan(this.camera.fov * Math.PI / 360) });
     this.valkyrieAuras.update(this.socket.serverNow(),this.latestSnapshot?.players,
       id=>this.#bodyPosition(id),this.remotePlayers.self?.root?.visible?null:this.playerId);
     // my own Whirl's revolutions, heard as each begins (another knight's are RemotePlayers' onWhirlTurn)

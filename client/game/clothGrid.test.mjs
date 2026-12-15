@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CLOTH_COLLIDERS, CLOTH_GRID_SPECS, TWIST_FULL, clothNode, clothSegmentTurn, createClothGrid, foldClothOnSeat, impulseClothGrid, loadedBoneName, stepClothGrid } from './clothGrid.mjs';
+import { CLOTH_COLLIDERS, CLOTH_DETAIL, CLOTH_GRID_SPECS, TWIST_FULL, clothDetailFor, clothNode, clothSegmentTurn, createClothGrid, foldClothOnSeat, impulseClothGrid, loadedBoneName, stepClothGrid } from './clothGrid.mjs';
 
 // a cape hanging from shoulders at the given point: three columns 0.12 m apart, four rows of 0.28 m, behind him (+z)
 function drape([x, y, z] = [0, 1.64, 0]) {
@@ -246,4 +246,31 @@ test('past the seat\'s front edge, what is left hangs down between his legs', ()
   const folded = foldClothOnSeat(drape(), seat);
   for (const column of folded) for (const p of column) assert.ok(p[2] >= -1e-9, `a node went past the seat's edge: ${p}`);
   assert.ok(folded[1][4][1] < 1.03 - 1e-6, `the hem should hang below the seat past its edge, at ${folded[1][4]}`);
+});
+
+test('a knight far off as he looks has his cloth in less detail; near again a little closer in (no flicker at the edge)', () => {
+  assert.equal(clothDetailFor(10), 'near');
+  assert.equal(clothDetailFor(CLOTH_DETAIL.farFrom + 1), 'far');
+  assert.equal(clothDetailFor(CLOTH_DETAIL.farFrom - 1, 1, true), 'far', 'between the two, he stays as he was');
+  assert.equal(clothDetailFor(CLOTH_DETAIL.farFrom - 1, 1, false), 'near');
+  assert.equal(clothDetailFor(CLOTH_DETAIL.nearWithin - 1, 1, true), 'near');
+  assert.equal(clothDetailFor(60, 4), 'near', 'magnified fourfold, 60 m looks like 15');
+  assert.equal(clothDetailFor(null), 'near', 'no view (a menu, the Armory): full detail');
+});
+
+test('in less detail, the cloth still hangs on its drape, trails a run, and keeps out of a body', () => {
+  const still = run(createClothGrid(cape, drape()), 3, () => ({ targets: drape(), colliders: [], ground: 0, coarse: true }));
+  for (let c = 0; c < 3; c += 1) for (let r = 0; r <= 4; r += 1) assert.ok(dist(clothNode(still, c, r), drape()[c][r]) < 0.03);
+  const at = (t) => [0, 1.64, -6 * t];
+  const fine = run(createClothGrid(cape, drape(at(0))), 2, (t) => ({ targets: drape(at(t)), colliders: [], ground: 0 }));
+  const coarse = run(createClothGrid(cape, drape(at(0))), 2, (t) => ({ targets: drape(at(t)), colliders: [], ground: 0, coarse: true }));
+  const trail = (g) => clothNode(g, 1, 4)[2] - clothNode(g, 1, 0)[2];
+  assert.ok(trail(coarse) > 0.34, `hem should trail behind, got ${trail(coarse).toFixed(3)}`);
+  assert.ok(Math.abs(trail(coarse) - trail(fine)) < 0.05, 'and by about as much as in full detail');
+  const thigh = { a: [-0.3, 0.7, 0.18], b: [0.3, 0.7, 0.18], radius: 0.13 };
+  const pushed = run(createClothGrid(cape, drape()), 1, () => ({ targets: drape(), colliders: [thigh], ground: 0, coarse: true }));
+  for (let c = 0; c < 3; c += 1) for (let r = 1; r <= 4; r += 1) {
+    const p = clothNode(pushed, c, r);
+    assert.ok(Math.hypot(p[1] - 0.7, p[2] - 0.18) >= 0.13 - 0.01, `node ${c},${r} inside the leg`);
+  }
 });
