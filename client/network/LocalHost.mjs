@@ -1025,6 +1025,7 @@ export class LocalHost {
   rematch() { this.#command({ type: 'rematch' }); }
   switchTeam(team = null) { this.#command({ type: 'switchTeam', team }); }
   markTarget(targetId = null) { this.#command({ type: 'markTarget', targetId }); }
+  emote(intent) { this.#command({ type: 'emote', intent }); }
   vote(key, value) { this.#command({ type: 'vote', key, value }); }
   ping() { this.#deliver({ type: 'pong', sentAt: performance.now(), serverTime: this.now() }); }
 

@@ -563,7 +563,10 @@ test('20. what was there stays as it was: short lines whole, the old scenes, Hea
   assert.equal(subtitleFor('threeStrikes', 2), 'Two! You will be through!');
   assert.equal(partText('threeStrikes', 0), 'Strikes I count Three! And you will be forced to Flee!');
   // Head On: the Steel charge's own line, as the dash begins, whether or not the ram lands
-  assert.deepEqual(voiceLine('headOn').triggers, { steelCharge: 5, charge: 1, engage: 0.5 });
+  // (and the Boast emote's: shared/sim/emotes.mjs, never raised by a match)
+  const { emoteBoast, ...headOnInMatch } = voiceLine('headOn').triggers;
+  assert.equal(emoteBoast, 1);
+  assert.deepEqual(headOnInMatch, { steelCharge: 5, charge: 1, engage: 0.5 });
   assert.equal(said(['steelCharge', 'dash'])[0], 'headOn');
   assert.ok(!VOICE_LINE_LIST.some((line) => line.id !== 'headOn' && line.triggers.steelCharge), 'nothing else claims the Steel charge');
   // the new lines of a fall are lines of state, like the others; the rest wait their turn

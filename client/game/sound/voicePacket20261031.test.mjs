@@ -305,7 +305,8 @@ test('Rare VO probability semantics: fight-and-flight lines bounded by state tra
 
   // Verify hover line
   const hoverLine = voiceLine('aboveYou');
-  assert.equal(hoverLine.trigger, 'flightHoverHigh');
+  // (its match trigger; the Boast emote draws on it too)
+  assert.deepEqual(hoverLine.trigger, { flightHoverHigh: 1, emoteBoast: 1 });
   assert.ok(hoverLine.rarity <= 0.08);
 
   // Verify rotor near line

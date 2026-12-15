@@ -1024,3 +1024,14 @@ body.touch-layout-editor-open #practice-overlay {
 
 /* The on-foot Mount control must remain on top of other touch surfaces. */
 .touch-controls:not(.touch-mounted) .touch-interact[data-mount-target] {z-index:5;}
+
+/* emotes: a speech bubble at the top of the screen, clear of both thumbs; its four choices open beneath it */
+.touch-emotes { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 46px); left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; z-index: 3; pointer-events: auto; }
+.touch-emote-bubble { width: calc(40px * var(--s)); height: calc(40px * var(--s)); border-radius: 50%; border: 1px solid rgba(232, 214, 170, .55); background: rgba(18, 14, 10, .55); color: #e8d6aa; display: grid; place-items: center; padding: 0; touch-action: manipulation; }
+.touch-emote-bubble svg { width: 58%; height: 58%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
+.touch-emotes.open .touch-emote-bubble { background: rgba(120, 32, 24, .8); }
+.touch-emote-choices { display: none; grid-template-columns: repeat(2, calc(124px * var(--s))); gap: 6px; }
+.touch-emotes.open .touch-emote-choices { display: grid; }
+.touch-emote-choices button { min-height: calc(44px * var(--s)); padding: 0 14px; border-radius: 6px; border: 1px solid rgba(232, 214, 170, .55); background: rgba(18, 14, 10, .78); color: #f2e6c8; font: 600 13px/1 Cinzel, Georgia, serif; letter-spacing: .08em; text-transform: uppercase; touch-action: manipulation; }
+.touch-emote-choices button:active { background: rgba(120, 32, 24, .9); }
+.touch-emotes.cooling .touch-emote-bubble { opacity: .4; }
