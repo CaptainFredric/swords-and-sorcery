@@ -219,6 +219,8 @@ export const VOICE_TAGS = Object.freeze({
   emoteBoast: { rank: 45, cry: true, about: 'an emote: a boast' },
   emoteThanks: { rank: 45, cry: true, about: 'an emote: thanks, after his fashion' },
   emoteLaugh: { rank: 45, cry: true, about: 'an emote: a laugh' },
+  emotePardon: { rank: 45, cry: true, about: 'an emote: pardon, after his fashion (after you; excuse you)' },
+  emoteRally: { rank: 45, cry: true, about: 'an emote: a rally, follow me' },
   slushEnd: { rank: 20, about: 'the menu round\'s Slush: the slush he made of a rival, scooped up and drunk (the take is the drinking)' },
   teamEngage: { rank: 25, delay: 0.2, about: 'a team engagement beginning' },
   teamAssistance: { rank: 25, future: true, delay: 0.2, about: 'calling for assistance or squire support' },
@@ -509,7 +511,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'killTaunt',
     text: 'Good knight? That will not be you.',
-    trigger: { kill: 1, tourBested: 3 },
+    trigger: { kill: 1, tourBested: 3, emoteChallenge: 1 },
     priority: 'normal', rarity: 0.3, cooldown: 30, gain: 0.95,
     section: 'Kills & Triumphs',
     credits: { title: 'Good Knight', description: 'Now and then, over a fallen foe.', note: 'Sportsmanship, loosely interpreted.' },
@@ -649,7 +651,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'laugh',
     text: 'aaaAAH, hahaHAH!',
-    trigger: { blowDealt: 1, blowTaken: 1, kill: 1, death: 1, dash: 1, launched: 1, hardLanding: 1, sprintUnderPressure: 1, spellCast: 1, ultimateActive: 1, emoteLaugh: 1 }, order: -5,
+    trigger: { blowDealt: 1, blowTaken: 1, kill: 1, death: 1, dash: 1, launched: 1, hardLanding: 1, sprintUnderPressure: 1, spellCast: 1, ultimateActive: 1, emoteLaugh: 3 }, order: -5,
     priority: 'low', rarity: 0.02, cooldown: [45, 75], gain: 0.95, perLife: 1,
     section: 'Remarks & Oddities',
     credits: { title: 'The Laugh', description: 'Very rarely, in the middle of almost anything sufficiently reckless.', note: 'This does not narrow it down.' },
@@ -708,7 +710,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'openUp',
     text: 'When will you open up? Hold still.',
-    trigger: 'deniedOpening',
+    trigger: { deniedOpening: 1, emoteChallenge: 1 },
     priority: 'normal', rarity: 0.12, cooldown: 240, perLife: 1,
     section: 'Challenges & Pursuit',
     credits: { title: 'Open Up', description: 'While attempting to hit an evasive opponent.', note: 'Cooperation would simplify matters.' },
@@ -783,7 +785,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'thePlan',
     text: 'If I charge in, defeat everyone, and ignore getting stabbed, I shall achieve victory.',
-    trigger: 'charge', order: 2,
+    trigger: { charge: 1, emoteRally: 1 }, order: 2,
     priority: 'normal', rarity: 0.09, cooldown: 180, perLife: 1,
     section: 'Battle & Abilities',
     credits: { title: 'The Plan', description: 'Rarely when charging aggressively into a fight.', note: 'Injury has been removed from the plan by omission.' },
@@ -820,7 +822,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'stopRunning',
     text: 'If you stop running, I will personally ensure this is over soon.',
-    trigger: 'pursuit',
+    trigger: { pursuit: 1, emoteChallenge: 1 },
     priority: 'normal', rarity: 0.25, cooldown: 120,
     section: 'Challenges & Pursuit',
     credits: { title: 'Stop Running', description: 'While pursuing a fleeing opponent.', note: 'Prompt service is available.' },
@@ -838,7 +840,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'masterCall',
     text: 'I am the master... of SWORDS & SORCERY!!!',
-    trigger: 'chivalryInvoked',
+    trigger: { chivalryInvoked: 1, emoteBoast: 1 },
     priority: 'high', rarity: 1, cooldown: 0,
     section: 'Battle & Abilities',
     credits: { title: 'Master of Swords & Sorcery', description: 'When activating Spells & Chivalry.', note: 'The demonstration is temporary.' },
@@ -896,7 +898,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'noSpare',
     text: 'I do not SPARE, I strike! Haha!',
-    trigger: 'killStreak3',
+    trigger: { killStreak3: 1, emoteLaugh: 1 },
     priority: 'normal', rarity: 0.5, cooldown: 120,
     section: 'Kills & Triumphs',
     credits: { title: 'I Do Not Spare', description: 'Occasionally on a three-kill streak.', note: 'Bowling is otherwise uninvolved.' },
@@ -978,7 +980,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'noSquire',
     text: 'I need no squire. For I... am a knight.',
-    trigger: 'lull', order: 1,
+    trigger: { lull: 1, emoteBoast: 1 }, order: 1,
     priority: 'normal', rarity: 0.15, cooldown: 600, perLife: 1,
     section: 'Remarks & Oddities',
     credits: { title: 'No Squire', description: 'Very rarely during a lull or self-important moment.', note: 'Knighthood has rendered assistance unnecessary.' },
@@ -1039,7 +1041,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
     text: 'Why do you think I am called the Spellblade?... Because I can spell ‘blade’!',
     beats: [{ words: 'Why do you think I am called the Spellblade?...' }, { at: 4.88, words: 'Because I can spell ‘blade’!' }],
     // (weighed once a Chivalry, once it has shown both halves: voiceScenes.mjs)
-    trigger: 'chivalryShown',
+    trigger: { chivalryShown: 1, emoteBoast: 1 },
     priority: 'normal', rarity: 0.25, cooldown: 300,
     section: 'Battle & Abilities',
     credits: { title: 'Spell Blade', description: 'Rarely during Spells & Chivalry, after both sword and sorcery have actually been used.', note: 'The etymology is self-certified.' },
@@ -1127,7 +1129,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
     id: 'braveFoolish',
     text: 'The difference between bravery or foolishness?... When I do it.',
     beats: [{ words: 'The difference between bravery or foolishness?...' }, { at: 4.31, words: 'When I do it.' }],
-    trigger: 'recklessSurvived',
+    trigger: { recklessSurvived: 1, emoteBoast: 1 },
     priority: 'normal', rarity: 0.2, cooldown: 300, perLife: 1,
     section: 'Remarks & Oddities',
     credits: { title: 'Bravery or Foolishness', description: 'Rarely after surviving a conspicuously reckless commitment.', note: 'The distinction has been made personally.' },
@@ -1323,7 +1325,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
     id: 'accreditedVictory',
     text: 'And thus, I am accredited with the victory. Thank you. You may go now.',
     beats: [{ words: 'And thus, I am accredited with the victory.' }, { at: 3.74, words: 'Thank you. You may go now.' }],
-    trigger: { thirdPartyKill: 1, tourSurrender: 1 },
+    trigger: { thirdPartyKill: 1, tourSurrender: 1, emoteThanks: 1 },
     priority: 'normal', rarity: 0.35, cooldown: 300,
     section: 'Kills & Triumphs',
     credits: { title: 'Accredited Victory', description: 'Rarely, after finishing off someone else’s opponent with a projectile, or when a rival on the menu round waves a white flag.', note: 'The record reflects his contribution.' },
@@ -1351,7 +1353,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'excuseYou',
     text: 'Excuse you.',
-    trigger: 'steelRamHit',
+    trigger: { steelRamHit: 1, emotePardon: 1 },
     priority: 'normal', rarity: 0.25, cooldown: 120,
     section: 'Battle & Abilities',
     credits: { title: 'Excuse You', description: 'Now and then, when his Steel Dash rams into someone.', note: 'Responsibility for the collision was assigned immediately.' },
@@ -1360,7 +1362,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'continueToPass',
     text: 'You may continue to pass.',
-    trigger: 'passingKill',
+    trigger: { passingKill: 1, emotePardon: 1 },
     priority: 'normal', rarity: 0.35, cooldown: 240,
     section: 'Kills & Triumphs',
     credits: { title: 'Continue to Pass', description: 'Rarely, after felling someone running past him with a projectile.', note: 'Permission arrived after enforcement.' },
@@ -1469,7 +1471,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'fightAsMe',
     text: 'We fight as ME!',
-    trigger: 'teamEngage',
+    trigger: { teamEngage: 1, emoteRally: 1 },
     priority: 'normal', rarity: 0.35, cooldown: 300,
     section: 'Team',
     credits: { title: 'We Fight as Me', description: 'Occasionally at the beginning of a team engagement.', note: 'Collective action has been centralized.' },
@@ -1487,7 +1489,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'bestStrategy',
     text: 'The best strategy is wherever I am at.',
-    trigger: 'teamEngage',
+    trigger: { teamEngage: 1, emoteRally: 1 },
     priority: 'normal', rarity: 0.3, cooldown: 300,
     section: 'Team',
     credits: { title: 'The Best Strategy', description: 'Occasionally at the outset of a team engagement.', note: 'Strategy is person-dependent.' },
@@ -1496,7 +1498,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'thatOneBegging',
     text: 'That one over there is begging for the sweet release of defeat! May no one else but I be allowed to bring it...',
-    trigger: 'markEnemy',
+    trigger: { markEnemy: 1, emoteRally: 1 },
     priority: 'high', rarity: 0.5, cooldown: 60,
     section: 'Team',
     credits: { title: 'Sweet Release', description: 'Upon marking an enemy combatant for the team.', note: 'A monopolistic approach to benevolence.' },
@@ -1505,7 +1507,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'lesserFoe',
     text: 'You defeated a lesser foe for me. It’s the least you could do.',
-    trigger: 'allySavedMe',
+    trigger: { allySavedMe: 1, emoteThanks: 1 },
     priority: 'normal', rarity: 0.3, cooldown: 120,
     section: 'Team',
     credits: { title: 'The Least You Could Do', description: 'When an ally saves the speaker by felling their threat.', note: 'Gratitude, strictly rationed.' },
@@ -1541,7 +1543,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'hearDefeat',
     text: 'I would like to hear what that one will say upon defeat. Beat the information out of him!',
-    trigger: 'markEnemy',
+    trigger: { markEnemy: 1, emoteRally: 1 },
     priority: 'high', rarity: 0.5, cooldown: 60,
     section: 'Team',
     credits: { title: 'Beat the Information Out', description: 'Upon marking an enemy champion.', note: 'Curiosity satisfied by martial means.' },
@@ -1745,8 +1747,8 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   },
   {
     id: 'deathSceneV1',
-    text: 'Your death remains to be seen. Then we shall start the scene.',
-    beats: [{ words: 'Your death remains to be seen.' }, { at: 2.3, words: 'Then we shall start the scene.' }],
+    text: 'Your death remains to be seen? Then we shall start the scene.',
+    beats: [{ words: 'Your death remains to be seen?' }, { at: 2.3, words: 'Then we shall start the scene.' }],
     trigger: { standoff: 1, emoteChallenge: 1 },
     priority: 'normal', rarity: 0.05, cooldown: 240,
     section: 'Challenges & Pursuit',
@@ -1765,7 +1767,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'swordTraining',
     text: 'Here, hit my sword. I want to train it.',
-    trigger: 'guardClaim',
+    trigger: { guardClaim: 1, emoteChallenge: 1 },
     priority: 'normal', rarity: 0.06, cooldown: 180,
     section: 'Battle & Abilities',
     credits: { title: 'Sword Training', description: 'Rarely when raising his guard near an aggressive enemy.', note: 'The weapon requires practical exercises.' },
@@ -1792,7 +1794,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'notRightNow',
     text: 'Not right now. Thank you.',
-    trigger: 'kill',
+    trigger: { kill: 1, emotePardon: 1 },
     boost: { victimSpoke: 5.0 },
     priority: 'high', rarity: 0.03, cooldown: 240,
     section: 'Kills & Triumphs',
@@ -2226,7 +2228,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'mySwordFeels',
     text: 'My sword feels pain. It wants to give it to you.',
-    trigger: 'closeSwordThreat',
+    trigger: { closeSwordThreat: 1, emoteChallenge: 1 },
     priority: 'normal', rarity: 0.15, cooldown: 180,
     section: 'Challenges & Pursuit',
     credits: { title: 'Pain to Spare', description: 'Rarely, facing a nearby foe with sword in hand before striking.', note: 'The sword has issued a request.' },
@@ -2320,7 +2322,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'iNeedAMoment',
     text: 'I need a moment.',
-    trigger: 'death',
+    trigger: { death: 1, emotePardon: 1 },
     priority: 'high', rarity: 0.08, cooldown: 180,
     section: 'Defeat & Death',
     credits: { title: 'I Need a Moment', description: 'Rarely, upon defeat, interrupting ordinary speech.', note: 'The request arrives slightly late.' },
@@ -2423,7 +2425,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'goodLuckForgettingMe',
     text: 'Ha ha! Good luck forgetting me!',
-    trigger: { death: 1, rivalFelled: 0.55, kill: 0.12 },
+    trigger: { death: 1, rivalFelled: 0.55, kill: 0.12, emoteLaugh: 1 },
     priority: 'normal', rarity: 0.12, cooldown: 240, perLife: 1,
     section: 'Remarks & Oddities',
     credits: { title: 'Unforgettable', description: 'Very rarely after an especially memorable encounter, even if he was the one who fell.', note: 'He has appointed himself the lasting impression.' },
@@ -2488,7 +2490,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'goodBurialSpot',
     text: 'Follow me. I know a good burial spot.',
-    trigger: { burialPursuit: 1, pursuit: 0.3 },
+    trigger: { burialPursuit: 1, pursuit: 0.3, emoteRally: 1 },
     priority: 'normal', rarity: 0.12, cooldown: 180,
     section: 'Challenges & Pursuit',
     credits: {
@@ -2965,7 +2967,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'renownedHumility',
     text: 'And yet another display of my renowned humility.',
-    trigger: { boastUpheld: 1, humbled: 0.8 },
+    trigger: { boastUpheld: 1, humbled: 0.8, emoteBoast: 1 },
     priority: 'normal', rarity: 0.35, cooldown: 300,
     section: 'Remarks & Oddities',
     credits: {
@@ -2991,7 +2993,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'speakShortly',
     text: 'I shall speak to you shortly.',
-    trigger: { lectureInterrupted: 5, speechInterrupted: 2, returnToCome: 0.3 },
+    trigger: { lectureInterrupted: 5, speechInterrupted: 2, returnToCome: 0.3, emotePardon: 1 },
     priority: 'high', rarity: 0.15, cooldown: 180,
     section: 'Defeat & Death',
     credits: {

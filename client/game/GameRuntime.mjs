@@ -3745,7 +3745,7 @@ export class GameRuntime {
     this.#sayMoment(id, [heavy ? 'heavySwing' : 'lightSwing']);
   }
 
-  /** Emote (shared/sim/emotes.mjs): asked of the host, a few seconds apart; the phone's speech bubble and keys 1-4. */
+  /** Emote (shared/sim/emotes.mjs): asked of the host, a few seconds apart; the phone's speech bubble and keys 1-6. */
   emote(intent) {
     if (!emoteOf(intent) || !this.playing || !this.localAuth?.alive) return false;
     // (the host's gap, kept here too, so a press too soon says so rather than nothing)

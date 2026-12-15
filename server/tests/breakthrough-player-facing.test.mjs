@@ -468,8 +468,8 @@ test('Team VO: ordinary ally death does not automatically qualify every condemna
 test('Team VO: markedTargetFelled produces boosted victim payoff bark even after snapshot marks clear', () => {
   // 1. killTaunt triggers strictly on kill, not markedTargetFelled
   const killTaunt = VOICE_LINE_DECLARATIONS.find((l) => l.id === 'killTaunt');
-  // (the menu round's tourBested draws on it too: never raised in a match)
-  const killTauntTags = Object.keys(typeof killTaunt.trigger === 'string' ? { [killTaunt.trigger]: 1 } : killTaunt.trigger).filter((tag) => tag !== 'tourBested');
+  // (the menu round's tourBested draws on it too: never raised in a match; nor is an emote, which is his own choice)
+  const killTauntTags = Object.keys(typeof killTaunt.trigger === 'string' ? { [killTaunt.trigger]: 1 } : killTaunt.trigger).filter((tag) => tag !== 'tourBested' && !tag.startsWith('emote'));
   assert.deepEqual(killTauntTags, ['kill'], 'killTaunt triggers strictly on kill, not markedTargetFelled');
   assert.equal(VOICE_TAGS.markedTargetFelled, undefined, 'markedTargetFelled tag is removed from VOICE_TAGS');
 
