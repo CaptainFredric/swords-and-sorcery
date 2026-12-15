@@ -1120,10 +1120,11 @@ export class RemotePlayers {
       const sorcery = Math.max(shell.visualInstance?.sorceryLevel?.() ?? 0, shell.root.userData.gestureGlow ?? 0);
       setGlbAccent(shell.visualInstance, accentIntensity, (protectedNow ? 1.6 : 0.6) + 1.8 * sorcery);
     }
-    if (pb.team && this.latestSnapshot?.players) {
+    // (Practice's Squire Lowe Lee carries an ally's plate though Practice has no teams)
+    if ((pb.team || pb.practiceAlly) && this.latestSnapshot?.players) {
       const local = this.latestSnapshot.players.find((p) => p.id === this.localId);
       const myTeam = local?.team ?? this.localTeam;
-      const isAlly = myTeam ? pb.team === myTeam : false;
+      const isAlly = Boolean(pb.practiceAlly) || (myTeam ? pb.team === myTeam : false);
       const isMarked = !isAlly && (this.latestSnapshot.marks ?? []).some((m) => m.kind === 'enemy' && m.targetId === pb.id && (!myTeam || m.team === myTeam));
       const hpBucket = Math.max(0, Math.min(10, Math.ceil((pb.health ?? 100) / 10)));
       const showHealth = isMarked || (hpBucket < 10);

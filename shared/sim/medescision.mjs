@@ -15,7 +15,7 @@ import { strongerChill } from '../src/spells.mjs';
 import { callSteel, permanentSteel, steelMitigate, steelStrength, steelTakes } from '../src/steel.mjs';
 import { GAME } from '../src/combat.mjs';
 import { STAGGER } from '../src/stagger.mjs';
-import { areAllies } from '../src/teams.mjs';
+import { areAllies, isPracticeAllyOf } from '../src/teams.mjs';
 import { getBiByeSolids } from './biByeLlista.mjs';
 import { soFistSolids } from './soFistGeometry.mjs';
 import { fightFlightSolids } from './fightFlight.mjs';
@@ -370,6 +370,8 @@ function freshHarpoon(nowSec = 0, keep = null) {
 export function medescisionAllies(room, operatorId, targetId) {
   if (!operatorId || !targetId) return false;
   if (areAllies(room, operatorId, targetId)) return true;
+  // Practice's Squire Lowe Lee, to the humans there (Dr. Mal Practice treats nobody's squire)
+  if (isPracticeAllyOf(room, operatorId, targetId)) return true;
   const target = room.players.get(targetId);
   // a lab target tagged ally, or a person who joined the operator's crew in the lab (Shared Practice has no teams)
   if (target?.medescisionLab?.affiliation === 'ally') return true;
