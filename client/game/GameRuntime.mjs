@@ -2600,11 +2600,14 @@ export class GameRuntime {
         // short, and has the last word of its own
         const saying = this.voice?.director?.saying?.(event.victimId, this.voice.engine.now) ?? null;
         const outlasts = saying && voiceLine(saying)?.outlasts === event.source;
-        if (!outlasts) this.voice?.cut?.(event.victimId, 0.12);
+        // (fallen in the middle of his last stand's HIYAAAH, or just after it: it turns into his last effort, from
+        // wherever it had got to, rather than stopping)
+        const strained = !outlasts && this.efforts.fellAfterStand(event.victimId, Number.isFinite(event.at) ? event.at : this.socket.serverNow()) && Boolean(this.voice?.strain?.(event.victimId));
+        if (!outlasts && !strained) this.voice?.cut?.(event.victimId, 0.12);
         // (his lecture, which nothing else could stop, stops here, and is not taken up again)
         const lectureCut = this.lecture.end(event.victimId);
-        const important = outlasts || saying === 'spellDoom';
-        (this.deathVoiceFacts??=new Map()).set(event.victimId,{at:event.at,doomCut:saying==='spellDoom',handled:important,victimWasSpeaking:Boolean(saying),lectureCut});
+        const important = outlasts || saying === 'spellDoom' || strained;
+        (this.deathVoiceFacts??=new Map()).set(event.victimId,{at:event.at,doomCut:saying==='spellDoom',handled:important,victimWasSpeaking:Boolean(saying),lectureCut,strained});
         if (!event.voicePending || important) this.#deathVoice(event, { doomCut: saying === 'spellDoom' });
       }
       if (event.type === 'defeatVoice') this.#readyDefeatVoice(event);
@@ -3440,7 +3443,8 @@ export class GameRuntime {
   #deathVoice(event, { doomCut = false } = {}) {
     const blow = this.killingBlow?.get(event.victimId) ?? null;
     this.killingBlow?.delete(event.victimId);
-    const { victimWasSpeaking = false, lectureCut = false } = this.deathVoiceFacts?.get(event.victimId) ?? {};
+    const { victimWasSpeaking = false, lectureCut = false, strained: turned = false, at: factsAt } = this.deathVoiceFacts?.get(event.victimId) ?? {};
+    const strained = turned && factsAt === event.at;
     // (his longer scenes first: a plan the fallen had announced, a verdict or a sentence the victor has words for)
     const scene = this.scenes.death(event);
     // and what had passed between the two of them, or between the fallen and a machine
@@ -3528,9 +3532,7 @@ export class GameRuntime {
     const grounded = this.groundedFeed?.victimId === victimId && this.groundedFeed.at === at ? this.groundedFeed.speaker : null;
     this.groundedFeed = null;
     const sentenced = Boolean(grounded) && this.#sayMoment(grounded, ['groundedPerspective']);
-    // (fallen on the heels of his last stand: his last effort is all he has to say)
-    const lastEffort = !sentenced && this.efforts.fellAfterStand(victimId, at) ? linesFor(victimId, ['lastEffortDeath'])[0] : null;
-    const strained = Boolean(lastEffort) && Boolean(this.#say(lastEffort.line, victimId, { ...lastEffort, force: true }));
+    // (his last stand turned into his last effort as he fell: that is all he has to say)
     const spoken = sentenced || strained ? null : (this.voice?.varied?.(candidateFallen,id=>this.#bodyPosition(id))??candidateFallen).find((say) => this.#say(say.line, say.speaker, say));
     const spoke = sentenced || strained || Boolean(spoken);
     // (a nap announced: "It was brief." waits for his return from this fall)
@@ -3731,7 +3733,9 @@ export class GameRuntime {
     const step = this.efforts.next(id, foe, at);
     if (step) {
       const [say] = linesFor(id, [EFFORT_STEP_TAGS[step - 1]]);
-      if (say && this.#say(say.line, id, { ...say, force: true })) { this.efforts.said(id, foe, at, step); return; }
+      // (the fifth: the head of the drawn-out effort, the strain before the breath goes)
+      const span = step === EFFORT_STRING.steps ? [0, EFFORT_STRING.headSec] : null;
+      if (say && this.#say(say.line, id, { ...say, force: true, ...(span ? { span } : {}) })) { this.efforts.said(id, foe, at, step); return; }
       // (a string under way and this step not heard, his mouth still busy: no other effort out of its order)
       if (step > 1) return;
     }
