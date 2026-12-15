@@ -2691,7 +2691,8 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'crashSiteLookNice',
     text: 'Where would a crash site look nice?',
-    trigger: { fightFlightTerminalCommitted: 1, lightningSlamArrival: 0.22, criticalCrashApproach: 0.15 },
+    // (on Flight to the Valkyrie it shares the moment with Try Surviving This: tried first, about half the time)
+    trigger: { fightFlightTerminalCommitted: 0.7, lightningSlamArrival: 0.22, criticalCrashApproach: 0.15 },
     priority: 'normal', rarity: 0.7, cooldown: 180,
     section: 'Battle & Abilities',
     credits: {
@@ -2938,7 +2939,9 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'trySurviving',
     text: 'Hahahahaha! Try surviving this!',
-    trigger: 'grandCommit',
+    // (and often as he commits to Flight to the Valkyrie, which he will not survive either: the other half of that
+    // moment, after Where Would a Crash Site Look Nice)
+    trigger: { grandCommit: 1, fightFlightTerminalCommitted: 7 },
     priority: 'normal', rarity: 0.14, cooldown: 150,
     section: 'Challenges & Pursuit',
     credits: {

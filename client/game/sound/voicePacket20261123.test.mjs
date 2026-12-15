@@ -313,6 +313,19 @@ test('crashSiteLookNice: primary trigger fightFlightTerminalCommitted with ~70% 
   assert.ok(line.triggers.lightningSlamArrival > 0);
 });
 
+test('committing to Flight to the Valkyrie, he says Crash Site or Try Surviving This about half the time each', () => {
+  let seed = 7;
+  const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const tally = { crashSiteLookNice: 0, trySurviving: 0, none: 0 };
+  const N = 20000;
+  for (let i = 0; i < N; i += 1) {
+    const said = linesFor('p', ['fightFlightTerminalCommitted']).find((say) => rand() < VOICE_LINES[say.line].chance * say.chanceScale);
+    tally[said?.line ?? 'none'] += 1;
+  }
+  for (const line of ['crashSiteLookNice', 'trySurviving']) assert.ok(Math.abs(tally[line] / N - 0.5) < 0.05, `${line} ${tally[line] / N}`);
+  assert.ok(tally.none / N < 0.03, 'and almost never nothing');
+});
+
 // ------------------------------------------------------------------------------------------------
 // 9. Fire Reaction Throttling and Interruption
 // ------------------------------------------------------------------------------------------------
