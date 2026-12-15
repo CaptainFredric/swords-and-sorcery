@@ -655,6 +655,8 @@ export class TouchControls {
   }
 
   update(local, serverNow, { practice = false, snapshot = null, onFootThirdPerson = false } = {}) {
+    // (Practice: a swipe across the siege Skill button steps through the machine's Skills; anywhere else it only aims)
+    this.practice = Boolean(practice);
     this.deadNavigationEnabled=Boolean(local&&!local.alive);
     this.layer.classList.toggle('dead-navigation',this.deadNavigationEnabled);
     this.layer.classList.toggle('active',this.active||this.deadNavigationEnabled);
@@ -1874,7 +1876,7 @@ export class TouchControls {
 
   #move = (event) => {
     if(this.#ritualMove(event))return;
-    if (this.skillSwipe?.id === event.pointerId && !this.skillSwipe.swapped) {
+    if (this.practice && this.skillSwipe?.id === event.pointerId && !this.skillSwipe.swapped) {
       const point = gamePoint(event, this.layer), dx = point.x - this.skillSwipe.x, dy = point.y - this.skillSwipe.y;
       if (Math.abs(dx) >= SKILL_SWIPE_PX && Math.abs(dx) > Math.abs(dy) * 1.3 && this.input.swapSkill?.(dx < 0 ? -1 : 1)) this.skillSwipe.swapped = true;
     }
@@ -2227,7 +2229,8 @@ export class TouchControls {
     if (action === 'deploy' && element?.getAttribute('aria-disabled') !== 'true') this.input.deploy?.();
     if (action === 'siegeWeapon') {if(this.input.mountedFlight)this.input.flightFire(true,`touch:${event.pointerId}`);else this.input.siegeWeapon?.();}
     if (action === 'siegeSkill') {
-      // a tap uses the Skill; a swipe left or right across the button steps to the machine's previous or next Skill
+      // a tap uses the Skill; in Practice, a swipe left or right across the button steps to the machine's previous or
+      // next Skill (in a match the Skill is chosen in the Armory: a drag across the button only aims, as Guard does)
       const point = gamePoint(event, this.layer);
       this.skillSwipe = { id: event.pointerId, x: point.x, y: point.y, swapped: false };
       if (this.input.skillKeyDown) this.input.skillKeyDown('touch'); else this.input.siegeSkill?.();

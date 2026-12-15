@@ -1,5 +1,5 @@
-// Changing a siege machine's Skill from its seat (hold Skill and step left or right; on a phone, swipe the Skill
-// button). It is the same choice the Armory makes, made where it is needed: the operator's loadout takes the next of
+// Changing a siege machine's Skill from its seat (hold Skill and step left or right; on a phone, in Practice,
+// swipe the Skill button). It is the same choice the Armory makes, made where it is needed: the operator's loadout takes the next of
 // that machine's three, and the machine they are operating takes it at once, unless a Skill is under way (primed,
 // active, releasing, or a set harpoon on Medescision), when it is refused and nothing changes. Spearer of Bad News comes
 // out the moment its Skill is pressed, so a step made while that press is held puts it away first.
