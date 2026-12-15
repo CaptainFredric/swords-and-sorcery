@@ -277,6 +277,10 @@ function substep(room, m, c, h, nowSec, world, geom, powerCap, damage, obstacles
       }
     }
   }
+  // the hull as it is drawn: tilted, a 4 m box whose corners stand out past the two circles (and swing further out as it
+  // pitches and rolls). Its corners are kept out of stone, as the circles keep its middle out: pushed back the shortest
+  // way out, along the ground, and its speed into the stone taken away (no bounce: it scrapes)
+  hullOutOfStone(m, solids, nowSec);
   // ceilings: a carriage thrown upward under an arch stops against it
   if (v.y > 0) {
     const top = ceilingAbove({ x: m.x, y: m.y, z: m.z }, 1.0, solids, yBefore + BODY.height, m.y + BODY.height);
@@ -316,6 +320,61 @@ function substep(room, m, c, h, nowSec, world, geom, powerCap, damage, obstacles
   } else {
     if (m.grounded) m.airborneSince = nowSec;
     m.grounded = false;
+  }
+}
+
+// The drawn hull's corners and edges (its frame: side, up over its wheels, forward), sampled against the stone near it.
+const HULL_POINTS = (() => {
+  const T = BODY.tumble, pts = [];
+  for (const f of [-T.c * 0.97, -T.c / 2, 0, T.c / 2, T.c * 0.97]) for (const sd of [-T.a * 0.95, 0, T.a * 0.95]) for (const u of [T.hullUp + 0.05, 1.0, T.b + T.top * 0.6]) {
+    if (sd === 0 && f !== -T.c * 0.97 && f !== T.c * 0.97 && u === 1.0) continue; // (the middle of the hull is the circles')
+    pts.push([sd, u, f]);
+  }
+  return pts;
+})();
+function stopLeanInto(m, hit) {
+  const [sd, u, f] = hit.at, B = BODY.tumble.b, dt = 0.02;
+  const at = (pitch, roll) => { const ax = bodyAxes({ ...m, pitch, roll }); return { x: ax.right.x * sd + ax.up.x * (u - B) + ax.forward.x * f, z: ax.right.z * sd + ax.up.z * (u - B) + ax.forward.z * f }; };
+  const p0 = at(m.pitch ?? 0, m.roll ?? 0);
+  const into = (q) => (q.x - p0.x) * hit.nx + (q.z - p0.z) * hit.nz < -1e-5;
+  if (m.pitchRate && into(at((m.pitch ?? 0) + m.pitchRate * dt, m.roll ?? 0))) m.pitchRate = 0;
+  if (m.rollRate && into(at(m.pitch ?? 0, (m.roll ?? 0) + m.rollRate * dt))) m.rollRate = 0;
+}
+const topOf = (b) => b.center[1] + (b.axes ? b.axes.reduce((s, a, j) => s + Math.abs(a[1]) * b.size[j] / 2, 0) : b.size[1] / 2);
+function hullOutOfStone(m, solids, nowSec) {
+  if (!solids.length) return;
+  const reach = BODY.tumble.c + 1.5;
+  const near = solids.filter((b) => {
+    const r = Math.hypot(b.size[0], b.size[2]) / 2 + reach;
+    return Math.abs(b.center[0] - m.x) < r && Math.abs(b.center[2] - m.z) < r;
+  });
+  if (!near.length) return;
+  const ax = bodyAxes(m), c = centreOf(m), B = BODY.tumble.b, v = m.velocity;
+  for (let pass = 0; pass < 3; pass++) {
+    let best = null, lift = 0;
+    for (const [sd, u, f] of HULL_POINTS) {
+      const p = { x: c.x + ax.right.x * sd + ax.up.x * (u - B) + ax.forward.x * f, y: c.y + ax.right.y * sd + ax.up.y * (u - B) + ax.forward.y * f, z: c.z + ax.right.z * sd + ax.up.z * (u - B) + ax.forward.z * f };
+      for (const b of near) {
+        const r = resolvePlayerWorld({ x: p.x, y: p.y - 0.02, z: p.z }, 0.03, [b], 0.04);
+        const dx = r.x - p.x, dz = r.z - p.z, d = Math.hypot(dx, dz);
+        if (d < 1e-4) continue;
+        // (heaving upward, an edge just caught under the lip rides up over it: the hull scrapes onto the top, it is
+        // not thrown back off the face it has nearly cleared)
+        const under = topOf(b) - p.y;
+        if (v.y > 0.5 && under < 0.45) { lift = Math.max(lift, under + 0.02); continue; }
+        if (!best || d > best.d) best = { d, nx: dx / d, nz: dz / d, at: [sd, u, f] };
+      }
+    }
+    if (lift) { m.y += lift; c.y += lift; }
+    if (!best) { if (lift) continue; return; }
+    m.x += best.nx * best.d; m.z += best.nz * best.d;
+    // (and the stone stops it leaning further into it: a carriage hauled or tipped against a wall rests on it, rather
+    // than being shoved off sideways as it goes on over onto its roof)
+    stopLeanInto(m, best);
+    const vn = v.x * best.nx + v.z * best.nz;
+    if (vn < 0) { v.x -= vn * best.nx; v.z -= vn * best.nz; }
+    m.wallContact = { at: nowSec, nx: best.nx, nz: best.nz };
+    c.x = m.x; c.z = m.z;
   }
 }
 
