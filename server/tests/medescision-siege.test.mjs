@@ -222,7 +222,9 @@ test('Practice: Dr. Mal Practice summons on a carriage of his own, harpoons the 
   assert.ok(applyRoomCommand(r, a, { type: 'practiceSiegeOpponent', action: 'spawn', machine: MEDESCISION_ID, difficulty: 'skilled' }, t).rejected, 'one at a time');
   const struck = [];
   for (let i = 0; i < 480; i++) {
-    t += 0.025; a.input = { forward: 0, right: 0, yaw: 0, pitch: 0 };
+    // (the human stands still to be harpooned, and is kept standing: a skilled Dr. Mal on the quicker-turning carriage
+    // of December 2026 can finish a target that never moves well inside these twelve seconds)
+    t += 0.025; a.input = { forward: 0, right: 0, yaw: 0, pitch: 0 }; a.health = Math.max(a.health, 100);
     stepPracticeActors(r, t, r.world); stepRoom(r, 0.025, t, r.world);
     for (const e of r.events.splice(0)) if (e.type === 'medescision' && e.kind === 'harpoonEmbedded') struck.push(e.targetId);
   }

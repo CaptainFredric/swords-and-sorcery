@@ -23,7 +23,7 @@ import {ramMountReach} from '../src/siegeMountReach.mjs';
 import {biByeHitVolumes} from './biByeComponents.mjs';
 import {fightFlightHitVolumes,damageFightFlight} from './fightFlightComponents.mjs';
 import {fightFlightSolids} from './fightFlight.mjs';
-import {SO_FIST_SCALE,SO_FIST_FIT,SO_FIST_STATION,SO_FIST_WHEELS,soFistTurnRate,soFistFrame,soFistPose,soFistVolumes,soFistStriker,soFistSolids,machineryOverlap} from './soFistGeometry.mjs';
+import {SO_FIST_SCALE,SO_FIST_FIT,SO_FIST_STATION,SO_FIST_WHEELS,SO_FIST_TURN,soFistTurnRadius,soFistTurnRate,soFistFrame,soFistPose,soFistVolumes,soFistStriker,soFistSolids,machineryOverlap} from './soFistGeometry.mjs';
 import {SO_FIST_LIFT,soFistAllowedPitch} from './soFistElevation.mjs';
 import {requestLongArmToJaw,stepDetachedRamFist} from './soFistDetachedFist.mjs';
 import {flushQueuedSiegeLoadout,selectedSiegeSkill} from '../src/siegeLoadout.mjs';
@@ -364,7 +364,9 @@ const p=room.players.get(b.operatorId);
    Math.abs(input.forward??0)<.15&&Math.abs(b.speed)<.5&&driveScale>0);
  const sidewaysTurn=Boolean(driver&&!bracedAim&&!b.charging&&Math.abs(input.forward??0)<.08&&
    Math.abs(input.right??0)>.92);
- const driveForward=bracedAim?0:sidewaysTurn?(b.speed<-.45?-.72:.72):(input.forward??0);
+ // (the assisted turn crawls, quick to pull off, on its own tighter circle: SO_FIST_TURN)
+ const assistCrawl=SO_FIST_TURN.assistCrawl;
+ const driveForward=bracedAim?0:sidewaysTurn?(b.speed<-.45?-assistCrawl*SO_FIST.speed/SO_FIST.reverse:assistCrawl):(input.forward??0);
  const modeMobility=room.mode==='SIEGE_BLADES'?1.18:1;
  const cruiseSpeed=SO_FIST.speed*modeMobility;
  const shunting=now<(b.shuntUntil??-Infinity);
@@ -386,12 +388,12 @@ const p=room.players.get(b.operatorId);
  const steepCoast=(Math.abs(driveForward)<.05||steepStall===0)&&!b.charging&&!shunting&&Math.abs(b.chassisPitch)>.16;
  const target=(steepCoast?-Math.sin(b.chassisPitch)*2.8:rawTarget)*slippage;
  const reversing=!steepCoast&&target*b.speed<0;
- const accel=(b.charging?(reverseSkill?SIEGE_IMPACT.ramReverseChargeAcceleration:4):steepCoast?2.2:(reversing||Math.abs(target)<Math.abs(b.speed)?5.8:3.8)*modeMobility)*slippage;
+ const accel=(b.charging?(reverseSkill?SIEGE_IMPACT.ramReverseChargeAcceleration:4):steepCoast?2.2:sidewaysTurn?SO_FIST_TURN.assistAccel:(reversing||Math.abs(target)<Math.abs(b.speed)?5.8:3.8)*modeMobility)*slippage;
  b.speed+=clamp(target-b.speed,-accel*dt,accel*dt);
  if(Math.abs(b.speed)<.001)b.speed=0;
   // Actual momentum sign, not the newly requested direction during braking.
   b.chargeDirection=b.charging&&Math.abs(b.speed)>.15?Math.sign(b.speed):0;
- b.steer=clamp(input.right??0,-1,1)*(sidewaysTurn?Math.sign(driveForward):1)*
+ b.steer=clamp(input.right??0,-1,1)*(sidewaysTurn?Math.sign(driveForward)*soFistTurnRadius()/SO_FIST_TURN.assistRadius:1)*
    affliction.steering*(1-.86*clamp((Math.abs(b.speed)-cruiseSpeed)/(SO_FIST.peak-cruiseSpeed),0,1));
  // Drive, Shunt surge, longitudinal recoil, and lateral broadside skid move through terrain clearance.
  const extVel=b.externalVelocity??{x:0,z:0};

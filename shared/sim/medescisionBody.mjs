@@ -20,7 +20,14 @@ export const BODY = Object.freeze({
   slideThrottle: 0.35, // (how much of a sliding tyre's sideways grip full throttle claims for driving)
   // (the most mobile of the machines: a tight lock, quick hands, and a nose the tyres swing round smartly, though never
   // as fast as a Spellblade turns on foot)
-  maxSteer: 0.72, steerRate: 4.5, highSpeedSteer: 0.72, yawFollow: 16, reverseTurnScale: 1.55, // (yawFollow: rad/s² the tyres turn the nose)
+  // (December 2026, the user's call: it turned too slowly. Quicker hands (steerRate, was 4.5), a nose that follows the
+  // wheels sooner (yawFollow, was 16), a little more lock (0.72) and less taken off it at speed (highSpeedSteer 0.72):
+  // still inside what the tyres hold at top speed, so a full-lock corner carves rather than slides)
+  maxSteer: 0.8, steerRate: 9, highSpeedSteer: 0.74, yawFollow: 16, reverseTurnScale: 1.55, // (yawFollow: rad/s² the tyres turn the nose)
+  // a full sideways stick with no throttle: the assisted turn. It crawls (forward, or back if already backing) at
+  // assistCrawl m/s on a hard assistLock, so holding a side brings the nose round instead of doing nothing; like the
+  // other machines it never pivots in place
+  assistCrawl: 3.4, assistLock: 0.95,
   steerWheelbase: 3.16 * 0.85, // (V2.1's, shortened: the wheelbase the steering was tuned and approved on, for every model)
   // in the air the stick still steers it (lining up a landing off a ledge, a ramp, a leap): the nose turns up to
   // airYawMax rad/s, and while the stick asks, the path bends after the nose by up to airGrip m/s² (enough to keep up
@@ -164,10 +171,14 @@ function substep(room, m, c, h, nowSec, world, geom, powerCap, damage, obstacles
   const v = m.velocity, f = forwardOf(m.heading), r = rightOf(m.heading);
   const vLong = v.x * f.x + v.z * f.z, vLat = v.x * r.x + v.z * r.z;
   const forward = clamp(c?.forward ?? 0, -1, 1), right = clamp(c?.right ?? 0, -1, 1);
-  // the front wheels turn toward the stick, less at speed
-  const lock = BODY.maxSteer * (1 - BODY.highSpeedSteer * Math.min(1, Math.abs(vLong) / BODY.maxSpeed));
-  m.steer = (m.steer ?? 0) + clamp(right * lock - (m.steer ?? 0), -BODY.steerRate * h, BODY.steerRate * h);
   const wheels = m.grounded && onWheels(m);
+  // the assisted turn (BODY.assistCrawl): no throttle, a full sideways stick, on its wheels, handbrake off
+  // (from near a standstill: rolling faster, a sideways stick with no throttle steers the coast, as it always did)
+  const assist = wheels && !c?.brake && Math.abs(forward) < 0.08 && Math.abs(right) > 0.92 && Math.abs(vLong) < BODY.assistCrawl + 0.6;
+  const assistDir = assist ? (vLong < -0.5 ? -1 : 1) : 0;
+  // the front wheels turn toward the stick, less at speed (backing round, the other way: right still turns it right)
+  const lock = assist ? BODY.assistLock * assistDir : BODY.maxSteer * (1 - BODY.highSpeedSteer * Math.min(1, Math.abs(vLong) / BODY.maxSpeed));
+  m.steer = (m.steer ?? 0) + clamp(right * lock - (m.steer ?? 0), -BODY.steerRate * h, BODY.steerRate * h);
   const hb = Boolean(c?.brake) && wheels && Math.abs(vLong) > 1.5, HB = BODY.handbrake;
   m.handbrake = hb;
   let latAccel = 0, longAccel = 0; // (what the tyres did this sub-step: they lean the body)
@@ -181,13 +192,14 @@ function substep(room, m, c, h, nowSec, world, geom, powerCap, damage, obstacles
     // the nose follows the steered wheels (a bicycle on the wheelbase); the tyres can only turn it so fast. (On the
     // wheelbase its handling was tuned on, whatever model it is drawn as: V2.2's and V3.1's shorter one would turn the
     // same lock tighter, past what the tyres hold at speed)
-    const reverseTurn = vLong < -0.1 ? (BODY.reverseTurnScale ?? 1) : 1;
+    const reverseTurn = vLong < -0.1 && !assist ? (BODY.reverseTurnScale ?? 1) : 1;
     const wantYaw = -vLong * reverseTurn * Math.tan(m.steer) / BODY.steerWheelbase * (hb ? HB.yawBoost : 1);
     m.yawRate += clamp(wantYaw - m.yawRate, -BODY.yawFollow * h, BODY.yawFollow * h);
     // the engine and the brakes, along the wheels (the engine drives only up to its cap; it does not hold speed down)
     const cap = BODY.maxSpeed * powerCap;
     let aLong;
-    if (forward > 0 && vLong < -0.3) aLong = BODY.brake * forward;
+    if (assist) aLong = clamp((BODY.assistCrawl * assistDir - vLong) / h, -BODY.brake, BODY.accel);
+    else if (forward > 0 && vLong < -0.3) aLong = BODY.brake * forward;
     else if (forward < 0 && vLong > 0.3) aLong = -BODY.brake * -forward;
     // (the engine drives toward its cap on the carriage's whole speed, not its forward share: sliding sideways at top
     // speed with the nose half round, the throttle has nothing to add)
