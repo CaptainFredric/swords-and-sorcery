@@ -18,6 +18,9 @@ const _xAxis = new THREE.Vector3(1, 0, 0);
 // tipped further than this (its up more than ~45° from the sky), the cape is left to hang: the seat's rest is a level
 // floor and an upright back, which a carriage on its side no longer has
 const CAPE_REST_MIN_UP = 0.7;
+// what the hook took up, and how, for its operator: 'Fire caught', 'Gale taken from the gust'
+const INFUSION_WORD = { fire: 'Fire', frost: 'Frost', gale: 'Gale', steel: 'Steel', spark: 'Spark' };
+const GAINED_HOW = { caught: 'caught on the hook', area: 'taken up by the hook', dragged: 'taken from them' };
 export const MEDESCISION_SKILL_NAMES = { dontTakeItOut: "Don't Take It Out!", spearerOfBadNews: 'Spearer of Bad News', infucision: 'Infucision' };
 
 export class MedescisionView {
@@ -337,6 +340,7 @@ export class MedescisionView {
       const name = (id) => this.snapshot?.players?.find((p) => p.id === id)?.name ?? 'The patient';
       const say = (text) => this.alerts.push({ text, at: performance.now() });
       if (e.kind === 'rescueDeclined' && mine) say(`${name(e.targetId)} cut the line`);
+      if (e.kind === 'infucisionGained' && mine) say(`${INFUSION_WORD[e.infusion] ?? 'An element'} ${GAINED_HOW[e.how] ?? 'taken aboard'}`);
       if (e.kind === 'treatmentEnded') globalThis.__medescisionLastEnd = e.reason;
       // the cradle's rails and straps: closing on a patient, opening to let one go; impacts flash the struck spot
       const r = this.rendererFor(e.machineId);
