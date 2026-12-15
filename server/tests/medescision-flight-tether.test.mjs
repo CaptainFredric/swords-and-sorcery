@@ -134,6 +134,12 @@ test('the pilot is told: HARPOONED, and the way out on their own keys', () => {
   assert.match(fightFlightHudView(s.b, snapshot, s.t + 0.25, {}).warning ?? '', /HARPOONED/);
   snapshot.machines[0].harpooned = { ...s.ff.harpooned, entrenched: true };
   assert.equal(fightFlightHudView(s.b, snapshot, s.t, {}).warning, 'HARPOONED · PRONGS SET · CANNOT TEAR FREE YET');
+  // slack or landed, the harpoon is still in, and the pilot is still told
+  snapshot.machines[0].harpooned = { ...s.ff.harpooned, strain: 0 };
+  assert.match(fightFlightHudView(s.b, snapshot, s.t, {}).warning, /HOP FREE/);
+  snapshot.machines[0].grounded = true;
+  assert.equal(fightFlightHudView(s.b, snapshot, s.t, {}).warning, 'HARPOONED · TAKE OFF, THEN HOP FREE');
+  snapshot.machines[0].grounded = false;
   snapshot.machines[0].harpooned = null;
   assert.doesNotMatch(fightFlightHudView(s.b, snapshot, s.t, {}).title, /HARPOONED/);
 });

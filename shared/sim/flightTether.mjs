@@ -30,6 +30,12 @@ export function flightTetherStrain(m, now, slack = 0) {
   return clamp01(t.strain ?? 0);
 }
 
+/** Whether a Medescision's harpoon is in this flyer at all, taut or slack, aloft or landed (for the pilot's HUD). */
+export function flightHooked(m, now, slack = 0) {
+  const t = m?.harpooned;
+  return Boolean(t && now < (t.until ?? -Infinity) + slack);
+}
+
 /** Renews the tether's hold on a flyer from the rope's tension this tick (the harpoon side calls this every tick). */
 export function holdFlightTether(m, { machineId, tension, entrenched = false }, dt, now) {
   const pull = clamp01((tension ?? 0) / FLIGHT_TETHER.fullTension);
