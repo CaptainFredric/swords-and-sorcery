@@ -58,7 +58,7 @@ test('what is wrong with a declaration is said plainly', () => {
 
 test('every moment a line waits for is one the game raises (or is marked as still to come)', () => {
   // the modules that raise moments: a tag nobody raises would leave its lines silent for ever
-  const sources = ['./voiceMoments.mjs', './voiceRules.mjs', './voiceScenes.mjs', './voiceWatch.mjs', './voiceEncounters.mjs', './voiceLecture.mjs', './teamVoiceEvents.mjs', './effortString.mjs', '../GameRuntime.mjs', '../../main.mjs', '../../menu/tour/tourFights.mjs']
+  const sources = ['./voiceMoments.mjs', './voiceRules.mjs', './voiceScenes.mjs', './voiceWatch.mjs', './voiceEncounters.mjs', './voiceLecture.mjs', './teamVoiceEvents.mjs', './effortString.mjs', '../GameRuntime.mjs', '../../main.mjs', '../../menu/tour/tourFights.mjs', '../../../shared/sim/emotes.mjs']
     .map((path) => readFileSync(new URL(path, import.meta.url), 'utf8')).join('\n');
   for (const [tag, about] of Object.entries(VOICE_TAGS)) {
     assert.ok(about.about, `${tag}: says what it is`);
@@ -144,7 +144,8 @@ test('the rarer grunts, the likelier charge, the battle\'s opening line, and the
   assert.equal(voiceLine('chargeDefeat').rarity, 0.14);
   assert.equal(voiceLine('chargeDefeat').cooldown, 120);
   // May the Best Man Win: one of the lines for any battle beginning
-  assert.deepEqual(Object.keys(voiceLine('bestManWin').triggers), ['battleBegins']);
+  // (and an emote's challenge: never raised by the match itself)
+  assert.deepEqual(Object.keys(voiceLine('bestManWin').triggers).filter((tag) => !/^emote/.test(tag)), ['battleBegins']);
   const runtime = readFileSync(new URL('../GameRuntime.mjs', import.meta.url), 'utf8');
   assert.match(runtime, /!this\.#inPractice\(\) && knights\.length >= 2\) for \(const knight of knights\) this\.#sayMoment\(knight\.id, \['battleBegins', crowded && 'crowdedBattleBegins'\]\)/);
   // the lines that must carry weight go further down, their formants following part of the way, with more chest

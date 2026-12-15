@@ -1,4 +1,5 @@
 import { isSpell } from '../../shared/src/spells.mjs';
+import { EMOTES, emoteAction } from '../../shared/sim/emotes.mjs';
 import { normalizePreparedSpells, DEFAULT_PREPARED_SPELLS } from '../../shared/src/preparedSpells.mjs';
 import { SIEGE_LOADOUT_DEFAULT, SIEGE_SKILL_OPTIONS, SIEGE_SKILL_NAMES, MEDESCISION_INFUSION_DEFAULT, normalizeMedescisionInfusions } from '../../shared/src/siegeLoadout.mjs';
 const siegeChoices=machine=>SIEGE_SKILL_OPTIONS[machine].map(value=>({value,label:SIEGE_SKILL_NAMES[value]}));
@@ -284,4 +285,9 @@ registry
   .defineAction({ id: 'scoreboard', label: 'Scoreboard (hold)', group: 'Interface', keys: ['Tab'] })
   .defineAction({ id: 'toggleSound', label: 'Sound on / off', group: 'Interface', keys: ['KeyM'] })
   .defineAction({ id: 'toggleMusic', label: 'Music on / off', group: 'Interface', keys: ['KeyN'] })
+  // (emotes: a line of his said on purpose; on a phone, the speech bubble at the top of the screen)
+  .defineAction({ id: emoteAction('challenge'), label: 'Emote: Challenge', group: 'Emotes', keys: [EMOTES[0].key] })
+  .defineAction({ id: emoteAction('boast'), label: 'Emote: Boast', group: 'Emotes', keys: [EMOTES[1].key] })
+  .defineAction({ id: emoteAction('thanks'), label: 'Emote: Thanks', group: 'Emotes', keys: [EMOTES[2].key] })
+  .defineAction({ id: emoteAction('laugh'), label: 'Emote: Laugh', group: 'Emotes', keys: [EMOTES[3].key] })
   .defineAction({ id: 'cycleSoundtrack', label: 'Cycle soundtrack', group: 'Interface', keys: [] });

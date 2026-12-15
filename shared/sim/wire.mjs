@@ -867,6 +867,7 @@ export function applyRoomCommand(room, player, message, time) {
     case 'rematch': room.requestRematch(player.id, time); return {};
     case 'switchTeam': return { lobby: room.switchTeam(player.id, message.team ?? null, time) };
     case 'markTarget': room.markTarget(player.id, { targetId: message.targetId ?? null }, time); return {};
+    case 'emote': room.emote(player.id, message.intent, time); return {};
     case 'practiceUiFocus': {
       // Explicit Practice-only interface state. It prevents a coincident
       // pointer/key release from administering a dismount; it does not freeze

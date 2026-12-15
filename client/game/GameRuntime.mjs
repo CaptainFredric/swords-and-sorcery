@@ -103,6 +103,8 @@ import { MOMENTS, PROJECTILES, VoiceMoments, adversary, deathPose, lullAfterKill
 import { EFFORT_STEP_TAGS, EFFORT_STRING, EffortString } from './sound/effortString.mjs';
 import { VoiceScenes, eventDeterministicRoll } from './sound/voiceScenes.mjs';
 import { VoiceWatch } from './sound/voiceWatch.mjs';
+import { EMOTE_RULE, emoteOf, emoteOfAction } from '../../shared/sim/emotes.mjs';
+import { EmoteMenu } from '../ui/emoteMenu.mjs';
 import { ENCOUNTERS, GROUNDED_FEED, VoiceEncounters } from './sound/voiceEncounters.mjs';
 import { VoiceLecture } from './sound/voiceLecture.mjs';
 import { VOICE_TAGS, linesFor, voiceLine } from './sound/voiceLines.mjs';
@@ -569,6 +571,7 @@ export class GameRuntime {
     this.onFootThirdPerson = false;
     this.input.onAction = (action, pressed) => {
       if(action==='inspectEffects'&&pressed){this.hud.cycleAfflictionDetails();return;}
+      if(emoteOfAction(action)){if(pressed)this.emote(emoteOfAction(action).id);return;}
       if(action==='pause'&&pressed){this.onPause?.();return;}
       if(action==='practiceTools'&&pressed){this.onPracticeTools?.();return;}
       // Z and the existing upper-right touch VIEW control also work on foot.
@@ -1454,6 +1457,8 @@ export class GameRuntime {
     this.touch.setScale(this.touchScale);
     this.touch.setGauntletButton(this.touchGauntlet);
     this.input.touch = this.touch;
+    // (the emotes: a speech bubble at the top, shown with the touch controls)
+    this.emoteMenu = new EmoteMenu(this.touch.layer, (intent) => this.emote(intent));
     this.oneHitEffects?.setDensity(Math.min(this.view.particles??1,.65));
     this.dragOonEffects?.setDensity(Math.min(this.view.particles??1,.65));
     this.disasterSound?.setDensity(Math.min(this.view.particles??1,.65));
@@ -2375,6 +2380,8 @@ export class GameRuntime {
       }
 
       // my own swings whoosh from the local swing (no network delay); others' from the server's strike
+      // an emote: the line its moment gives, the same on every client (the event's roll), said whatever else is going on
+      if (event.type === 'emote') this.#emoted(event);
       if (event.type === 'swordSwing' && event.playerId !== me) {
         const heavy = event.slam || event.strikeIndex >= 2;
         this.#play(swingRecipe(Math.random, { strike: heavy ? 2 : event.kind ?? event.strikeIndex }), this.#bodyPosition(event.playerId), 0.55);
@@ -3729,6 +3736,27 @@ export class GameRuntime {
       if (step > 1) return;
     }
     this.#sayMoment(id, [heavy ? 'heavySwing' : 'lightSwing']);
+  }
+
+  /** Emote (shared/sim/emotes.mjs): asked of the host, a few seconds apart; the phone's speech bubble and keys 1-4. */
+  emote(intent) {
+    if (!emoteOf(intent) || !this.playing || !this.localAuth?.alive) return false;
+    // (the host's gap, kept here too, so a press too soon says so rather than nothing)
+    const now = performance.now() / 1000;
+    if (now < (this.emoteReadyAt ?? 0)) { this.hud.flashText?.('…', '', 450); return false; }
+    this.emoteReadyAt = now + EMOTE_RULE.gapSec;
+    this.emoteMenu?.cooling(EMOTE_RULE.gapSec);
+    this.socket.emote?.(intent);
+    return true;
+  }
+
+  #emoted(event) {
+    const emote = emoteOf(event.intent);
+    if (!emote || !event.playerId) return;
+    const [say] = linesFor(event.playerId, [emote.tag], { rand: () => eventDeterministicRoll({ victimId: event.playerId, at: event.at }, `emote:${emote.id}`) });
+    const said = say ? this.#say(say.line, event.playerId, { force: true, highPriority: true }) : false;
+    // (mine, unheard: sound off, or not yet begun: at least I know it went)
+    if (!said && event.playerId === this.playerId) this.hud.flashText?.(emote.label.toUpperCase(), '', 700);
   }
 
   #sayMoment(speaker, tags, options) {

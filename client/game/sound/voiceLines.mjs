@@ -217,6 +217,11 @@ export const VOICE_TAGS = Object.freeze({
   lastEffortDeath: { rank: 40, about: 'felled within a few seconds of his last stand' },
   hazardLeftBehind: { rank: 24, delay: 0.3, about: 'walking away from a live area-denial field he made a moment ago' },
   hazardWatched: { rank: 23, delay: 0.2, about: 'looking at a live area-denial field nearby for a while, standing outside it' },
+  // emotes (shared/sim/emotes.mjs): said on purpose, one line by share, always (the runtime forces it)
+  emoteChallenge: { rank: 45, cry: true, about: 'an emote: a challenge thrown at whoever is about' },
+  emoteBoast: { rank: 45, cry: true, about: 'an emote: a boast' },
+  emoteThanks: { rank: 45, cry: true, about: 'an emote: thanks, after his fashion' },
+  emoteLaugh: { rank: 45, cry: true, about: 'an emote: a laugh' },
   slushEnd: { rank: 20, about: 'the menu round\'s Slush: the slush he made of a rival, scooped up and drunk (the take is the drinking)' },
   teamEngage: { rank: 25, delay: 0.2, about: 'a team engagement beginning' },
   teamAssistance: { rank: 25, future: true, delay: 0.2, about: 'calling for assistance or squire support' },
@@ -590,7 +595,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'steelPolished',
     text: 'I had it polished.',
-    trigger: 'steelCalled',
+    trigger: { steelCalled: 1, emoteBoast: 1 },
     priority: 'normal', rarity: 0.18, cooldown: 90, gain: 0.95,
     section: 'Battle & Abilities',
     credits: { title: 'Polished', description: 'Occasionally, when Sheathe in Steel activates.', note: 'He is omitting several details.' },
@@ -647,7 +652,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'laugh',
     text: 'aaaAAH, hahaHAH!',
-    trigger: ['blowDealt', 'blowTaken', 'kill', 'death', 'dash', 'launched', 'hardLanding', 'sprintUnderPressure', 'spellCast', 'ultimateActive'], order: -5,
+    trigger: { blowDealt: 1, blowTaken: 1, kill: 1, death: 1, dash: 1, launched: 1, hardLanding: 1, sprintUnderPressure: 1, spellCast: 1, ultimateActive: 1, emoteLaugh: 1 }, order: -5,
     priority: 'low', rarity: 0.02, cooldown: [45, 75], gain: 0.95, perLife: 1,
     section: 'Remarks & Oddities',
     credits: { title: 'The Laugh', description: 'Very rarely, in the middle of almost anything sufficiently reckless.', note: 'This does not narrow it down.' },
@@ -666,7 +671,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'thankYou',
     text: 'Thank. You.',
-    trigger: 'sunderSentenceKill',
+    trigger: { sunderSentenceKill: 1, emoteThanks: 2 },
     priority: 'high', rarity: 1, cooldown: 0,
     section: 'Kills & Triumphs',
     credits: { title: 'Thank You', description: 'When an opponent dies near the end of that question.', note: 'They left.' },
@@ -798,7 +803,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'bestManWin',
     text: 'May the best man here win. There. You may lose now.',
-    trigger: 'battleBegins',
+    trigger: { battleBegins: 1, emoteChallenge: 1 },
     priority: 'normal', rarity: 0.35, cooldown: 120,
     section: 'Challenges & Pursuit',
     credits: { title: 'May the Best Man Win', description: 'Occasionally at the beginning of a duel or direct contest.', note: 'The result has been certified in advance.' },
@@ -808,7 +813,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
     id: 'headOn',
     text: 'I confront my foes head on!',
     // most of all as he rams in Steel (the sentence demonstrated); now and then charging, or the first blow of a fight
-    trigger: { steelCharge: 5, charge: 1, engage: 0.5 },
+    trigger: { steelCharge: 5, charge: 1, engage: 0.5, emoteBoast: 1 },
     priority: 'normal', rarity: 0.1, cooldown: 120,
     section: 'Challenges & Pursuit',
     credits: { title: 'Head On', description: 'When charging straight at an opponent, most of all dashing at one in Steel.', note: 'Other orientations have been rejected.' },
@@ -845,7 +850,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'constitution',
     text: 'I have plenty of constitution left.',
-    trigger: { steelSave: 1, survivedLow: 0.4 },
+    trigger: { steelSave: 1, survivedLow: 0.4, emoteBoast: 1 },
     priority: 'normal', rarity: 0.25, cooldown: 300, perLife: 1,
     section: 'Battle & Abilities',
     credits: { title: 'Constitution', description: 'Rarely after surviving while badly hurt, particularly after an appropriate Steel save.', note: 'His reserves have been self-assessed.' },
@@ -873,7 +878,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'believeMagic',
     text: 'Unless it helps me, I do not believe in magic.',
-    trigger: 'magicHelped',
+    trigger: { magicHelped: 1, emoteBoast: 1 },
     priority: 'normal', rarity: 0.05, cooldown: 300,
     section: 'Battle & Abilities',
     credits: { title: 'Belief in Magic', description: 'Rarely when magic has just benefited him.', note: 'His standard of evidence remains flexible.' },
@@ -1300,7 +1305,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'theoreticalVictory',
     text: 'I could theoretically defeat each and every single one of you in this room, without receiving any damage whatsoever.',
-    trigger: 'crowdedBattleBegins',
+    trigger: { crowdedBattleBegins: 1, emoteBoast: 0.5 },
     priority: 'normal', rarity: 0.15, cooldown: 600,
     section: 'Challenges & Pursuit',
     credits: { title: 'Theoretical Victory', description: 'Very rarely as a crowded match begins.', note: 'The proof remains theoretical.' },
@@ -1547,7 +1552,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'couldveDoneThat',
     text: 'I could’ve done that, but I allowed you to claim generosity yourself.',
-    trigger: 'allySavedMe',
+    trigger: { allySavedMe: 1, emoteThanks: 1 },
     priority: 'normal', rarity: 0.3, cooldown: 120,
     section: 'Team',
     credits: { title: 'Claim Generosity', description: 'When an ally claims the finishing blow on a foe threatening the speaker.', note: 'Generosity claimed by omission.' },
@@ -1556,7 +1561,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'whatNotToDo',
     text: 'Thank you... for showing us what not to do...',
-    trigger: 'allyBlunder',
+    trigger: { allyBlunder: 1, emoteThanks: 1 },
     priority: 'normal', rarity: 0.35, cooldown: 120,
     section: 'Team',
     credits: { title: 'What Not to Do', description: 'Observing a teammate blunder or humiliating fall.', note: 'Instructive until the very end.' },
@@ -1744,7 +1749,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
     id: 'deathSceneV1',
     text: 'Your death remains to be seen. Then we shall start the scene.',
     beats: [{ words: 'Your death remains to be seen.' }, { at: 2.3, words: 'Then we shall start the scene.' }],
-    trigger: 'standoff',
+    trigger: { standoff: 1, emoteChallenge: 1 },
     priority: 'normal', rarity: 0.05, cooldown: 240,
     section: 'Challenges & Pursuit',
     credits: { title: 'The Scene', description: 'Rarely during a standoff with a living opponent.', note: 'He has appointed himself director of the engagement.' },
@@ -1902,7 +1907,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'aboveYou',
     text: 'Feast your eyes on someone who has always been above you.',
-    trigger: 'flightHoverHigh',
+    trigger: { flightHoverHigh: 1, emoteBoast: 1 },
     priority: 'normal', rarity: 0.08, cooldown: 200,
     section: 'Challenges & Pursuit',
     credits: { title: 'Always Above You', description: 'Rarely while hovering high above an opponent during powered flight.', note: 'Spatial hierarchy confirms moral superiority.' },
@@ -1948,7 +1953,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'badDay',
     text: 'I see you’re going to have a bad day.',
-    trigger: 'engage',
+    trigger: { engage: 1, emoteChallenge: 1 },
     priority: 'normal', rarity: 0.06, cooldown: 180,
     section: 'Challenges & Pursuit',
     credits: { title: 'A Bad Day', description: 'Rarely when engaging an opponent.', note: 'The forecast has been delivered early.' },
@@ -1986,7 +1991,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'bizarreAppearance',
     text: 'You are going to look bizarre after this.',
-    trigger: 'engage',
+    trigger: { engage: 1, emoteChallenge: 1 },
     priority: 'normal', rarity: 0.08, cooldown: 180,
     section: 'Challenges & Pursuit',
     credits: { title: 'Bizarre Appearance', description: 'Rarely when striking an opponent with heavy attacks.', note: 'Cosmetic restructuring is anticipated.' },
@@ -2092,7 +2097,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
     id: 'deathSceneV2',
     text: 'Your death remains to be seen? Then it is now time for the scene.',
     beats: [{ words: 'Your death remains to be seen?' }, { at: 2.2, words: 'Then it is now time for the scene.' }],
-    trigger: 'standoff',
+    trigger: { standoff: 1, emoteChallenge: 1 },
     priority: 'normal', rarity: 0.05, cooldown: 240,
     section: 'Challenges & Pursuit',
     credits: { title: 'The Scene', description: 'Rarely during a standoff with a living opponent.', note: 'He has appointed himself director of the engagement.' },
@@ -2511,7 +2516,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'hitYouOverThere',
     text: "I would like to hit you, but you're over there!",
-    trigger: { displacedBeyondReach: 1, galeInfusedDisasterRange: 1, standoff: 0.35 },
+    trigger: { displacedBeyondReach: 1, galeInfusedDisasterRange: 1, standoff: 0.35, emoteChallenge: 1 },
     boost: { selfDisplaced: 4.5 },
     priority: 'normal', rarity: 0.15, cooldown: 150,
     section: 'Battle & Abilities',
