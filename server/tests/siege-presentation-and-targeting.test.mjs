@@ -121,31 +121,32 @@ test('1c. FlightSound targetLock models a crossbow bolt draw & ratchet wind-up',
   assert.ok(ratchets.length >= 3, 'multiple sequential wind-up ratchet clicks');
 });
 
-test('2 & 8. Harpooning a Medescision does not damage Medescision HP; launcher is permanently Sheathed in Steel', () => {
+test('2 & 8. Grappling a Medescision damages the target machine without damaging the grappling operator/carriage, and launcher is Steel', () => {
   const room = makeRoom();
   const a = addFighter(room, 'a', TEAMS.ATTACKERS);
   const b = addFighter(room, 'b', TEAMS.DEFENDERS);
 
   const medA = createMedescision({ id: 'med-a', team: TEAMS.ATTACKERS, x: 0, y: 0, z: 0, heading: 0 }, 0);
-  const medB = createMedescision({ id: 'med-b', team: TEAMS.DEFENDERS, x: 0, y: 0, z: -10, heading: 0 }, 0);
+  const medB = createMedescision({ id: 'med-b', team: TEAMS.DEFENDERS, x: 0, y: 0, z: -8, heading: 0 }, 0);
   room.medescisions = new Map([[medA.id, medA], [medB.id, medB]]);
   a.position = { x: 0, y: 0, z: 0 };
-  b.position = { x: 0, y: 0, z: -10 };
+  b.position = { x: 0, y: 0, z: -8 };
   assert.equal(mountMedescision(room, medA, a, 1), true);
   assert.equal(mountMedescision(room, medB, b, 1), true);
 
-  // Fire medA harpoon straight into medB hull (aim slightly downward at z=-10 center)
+  // Fire medA harpoon into medB and reel straight in until the two carriages collide hard
   a.input = { yaw: 0, pitch: -0.04, forward: 0, right: 0 };
   stepRoom(room, 1 / 60, 1.05, room.world);
   applyRoomCommand(room, a, { type: 'attack', down: true }, 1.1);
-  applyRoomCommand(room, a, { type: 'attack', down: false }, 1.15);
-  for (let i = 1; i <= 30; i++) {
-    a.input = { yaw: 0, pitch: -0.04, forward: 0, right: 0 };
-    stepRoom(room, 1 / 60, 1.15 + i / 60, room.world);
+  for (let i = 1; i <= 90; i++) {
+    a.input = { yaw: 0, pitch: -0.04, forward: 1, right: 0 };
+    stepRoom(room, 1 / 60, 1.1 + i / 60, room.world);
   }
   const embedEv = room.events.find((e) => e.type === 'medescision' && e.kind === 'harpoonEmbedded' && e.targetKind === 'machine');
   assert.ok(embedEv, 'harpoon embeds cleanly in enemy Medescision');
-  assert.equal(medB.health, medB.maxHealth, 'harpooning Medescision never damages Medescision HP');
+  assert.ok(medB.health < medB.maxHealth, 'harpooning another siege machine still damages the target machine');
+  assert.equal(a.health, 100, 'grappling and reeling into a Medescision never damages the grappling Spellblade');
+  assert.equal(medA.health, medA.maxHealth, 'grappling a Medescision never damages the grappling Medescision HP');
 
   // Launcher permanent Sheathed in Steel
   assert.equal(steelStrength(medB.launcherSteel, 40), 1, 'launcher stays permanently full Steel after >25s');

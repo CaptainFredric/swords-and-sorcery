@@ -842,7 +842,7 @@ function strike(room, m, hit, nowSec, deps) {
   } else {
     const machine = hit.kind === 'machine' ? machineTargets(room).find(t => t.machine.id === hit.id)?.machine : null;
     const steel = machine ? Math.round(machineSteelStrength(machine, hit.componentId, nowSec) * 100) / 100 : 0;
-    if (machine && hit.machineKind !== 'medescision') {
+    if (machine) {
       deps.damageFleetMachine?.(room, machine, MEDESCISION.harpoonDamage, m.operatorId, 'medescision-harpoon', nowSec, {
         componentId: hit.componentId ?? 'hull',
         point: hit.point,

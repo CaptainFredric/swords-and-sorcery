@@ -453,7 +453,9 @@ export function bodyContacts(room, m, nowSec, geom, deps) {
   const R = BODY.ram, fp = footprint(m, geom), seen = new Set();
   m.contacts ??= {};
   for (const p of room.players.values()) {
-    if (!p.alive || p.id === m.operatorId || p.id === m.patient?.id || p.medescisionPatientOf) continue;
+    if (!p.alive || p.id === m.operatorId || p.id === m.patient?.id || p.medescisionPatientOf
+      || p.operatingMedescisionId || p.operatingRamId || p.operatingBallistaId
+      || p.operatingFightFlightId || p.operatingDragOonId || p.aboardDragOonId) continue;
     // vertical overlap: the carriage stands 0..1.9 above its wheels; a Spellblade 0..1.8 above their boots
     if (p.position.y > m.y + 1.6 || p.position.y + 1.8 < m.y + 0.2) continue;
     const dx = p.position.x - fp.cx, dz = p.position.z - fp.cz;
