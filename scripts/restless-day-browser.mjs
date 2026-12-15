@@ -48,7 +48,10 @@ try{
  ws.onmessage=e=>{const x=JSON.parse(String(e.data));
  if(x.method==='Runtime.exceptionThrown')errors.push(x.params?.exceptionDetails?.exception?.description??x.params?.exceptionDetails?.text);
  const p=pending.get(x.id);if(!p)return;pending.delete(x.id);if(x.error)p.reject(Error(x.error.message));else p.resolve(x.result);};
- await send('Runtime.enable');await send('Page.enable');await send('Page.navigate',{url:base+'/?debug'});
+ await send('Runtime.enable');await send('Page.enable');
+ // (RESTLESS_CPU_THROTTLE=10: a CI-slow Chrome on a fast machine, to reproduce its timing locally)
+ const throttle=Number(process.env.RESTLESS_CPU_THROTTLE??0);if(throttle>1)await send('Emulation.setCPUThrottlingRate',{rate:throttle});
+ await send('Page.navigate',{url:base+'/?debug'});
  await until(()=>evaluate("document.querySelector('#loading-veil')?.classList.contains('done')"),'main menu');
  await evaluate("document.querySelector('#player-name').value='Restless Browser Test';document.querySelector('#breakthrough-button').click()");
  await until(()=>evaluate("!document.querySelector('#breakthrough-menu').classList.contains('hidden')"),'Modes of Mettle menu');
@@ -65,11 +68,17 @@ try{
  assert.equal(entered.ballista,true);
  assert.equal(entered.ram,true,'native SO-FIST-ICATION did not spawn at the emplacement');
  await shot('02-5v5-real-map');
- const sampleA=await evaluate("(()=>{const r=window.__ssRuntime;return [...r.socket.local.room.players.values()].filter(p=>p.actorKind==='bot').map(p=>({id:p.id,z:p.position.z}));})()");
- await sleep(1750);
- const sampleB=await evaluate("(()=>{const r=window.__ssRuntime;return [...r.socket.local.room.players.values()].filter(p=>p.actorKind==='bot').map(p=>({id:p.id,z:p.position.z}));})()");
- const moved=sampleB.filter(p=>Math.abs(p.z-sampleA.find(a=>a.id===p.id)?.z)>.25);
- assert.ok(moved.length>=1,'at least one live bot should be moving');
+ // Bots move in game time, so sample over game time: 1.75 s of the room's own ticks (the local host steps 1/30 s a
+ // tick, however slowly a throttled CI Chrome runs them), with a generous wall-clock ceiling in case the room stops.
+ // Bots frozen in place still fail: the ticks pass and nobody has moved.
+ const botSample="(()=>{const room=window.__ssRuntime.socket.local.room;return {tick:room.tickNumber,"+
+  "bots:[...room.players.values()].filter(p=>p.actorKind==='bot'&&p.alive).map(p=>({id:p.id,x:p.position.x,z:p.position.z}))};})()";
+ const sampleA=await evaluate(botSample);
+ const ticks=Math.round(1.75*30);
+ const sampleB=await until(async()=>{const b=await evaluate(botSample);return b.tick-sampleA.tick>=ticks?b:null;},
+  `room advancing ${ticks} ticks (1.75 s of game time)`,500);
+ const moved=sampleB.bots.filter(p=>{const a=sampleA.bots.find(q=>q.id===p.id);return a&&Math.hypot(p.x-a.x,p.z-a.z)>.25;});
+ assert.ok(moved.length>=1,`at least one live bot should be moving (none of ${sampleB.bots.length} moved over ${sampleB.tick-sampleA.tick} ticks)`);
  // Stage the local knight beside its real initial ladder. Only positioning is
  // assisted; pickup and placement go through the actual Interact input path.
  await evaluate(`(()=>{
