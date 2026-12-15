@@ -6,6 +6,7 @@ import { AudibleHistory } from './audibleHistory.mjs';
 import { VOICE_HEARING, VOICE_LINES, VoiceDirector } from './voiceRules.mjs';
 import { OTHER_KNIGHTS } from './voiceTimbre.mjs';
 import { recordedTakes } from './voiceLines.mjs';
+import { LAST_EFFORT, alignPhase, bestEntry, strainCourse, voiceTrack } from './voiceSplice.mjs';
 import { appUrl } from '../../appUrl.mjs';
 
 const BASE = '/client/assets/voice/';
@@ -29,43 +30,6 @@ export function loopTurn(channels, sampleRate, seconds) {
     turn.set(data.subarray(from, from + length));
     for (let i = 0; i < ease; i += 1) { turn[i] *= i / ease; turn[length - 1 - i] *= i / ease; }
     return turn;
-  });
-}
-
-// a crossfade where two spans of a borrowed take meet, and the ease at each end of the whole (seconds)
-export const BORROW = Object.freeze({ joinSec: 0.03, easeInSec: 0.004, easeOutSec: 0.07 });
-
-/**
- * A line cut from another's recording (its declared `borrows`: spans of that take, in order), as channels: the spans
- * joined with an equal-power crossfade, the start eased in and the end eased out (so a span cut mid-breath ends as a
- * breath, not a click). { channels, sampleRate } in, Float32Array channels out.
- */
-export function borrowedTake(channels, sampleRate, spans, rule = BORROW) {
-  const join = Math.round(rule.joinSec * sampleRate);
-  const pieces = spans.map(([from, to]) => {
-    const a = Math.max(0, Math.round(from * sampleRate)), b = Math.min(channels[0].length, Math.round(to * sampleRate));
-    return channels.map((data) => data.slice(a, Math.max(a, b)));
-  });
-  const length = pieces.reduce((sum, piece, i) => sum + piece[0].length - (i ? Math.min(join, piece[0].length, pieces[i - 1][0].length) : 0), 0);
-  return channels.map((_, c) => {
-    const out = new Float32Array(Math.max(1, length));
-    let at = 0;
-    pieces.forEach((piece, i) => {
-      const data = piece[c];
-      const overlap = i ? Math.min(join, data.length, pieces[i - 1][c].length) : 0;
-      at -= overlap;
-      for (let k = 0; k < data.length; k += 1) {
-        if (k < overlap) {
-          const t = (k + 0.5) / overlap;
-          out[at + k] = out[at + k] * Math.cos(t * Math.PI / 2) + data[k] * Math.sin(t * Math.PI / 2);
-        } else out[at + k] = data[k];
-      }
-      at += data.length;
-    });
-    const easeIn = Math.min(out.length, Math.round(rule.easeInSec * sampleRate)), easeOut = Math.min(out.length, Math.round(rule.easeOutSec * sampleRate));
-    for (let k = 0; k < easeIn; k += 1) out[k] *= k / easeIn;
-    for (let k = 0; k < easeOut; k += 1) out[out.length - 1 - k] *= k / easeOut;
-    return out;
   });
 }
 
@@ -126,19 +90,17 @@ export class VoiceBank {
         this.takeBeats.get(name).push(Array.isArray(take.beats) ? take.beats : null);
       }
     }
-    this.#borrow();
+    // (the takes a last stand may turn between, read now rather than at the fall)
+    for (const line of [LAST_EFFORT.from, LAST_EFFORT.into]) for (const take of this.takes.get(line) ?? []) this.#track(take);
     this.resolveReady();
   }
 
-  // the lines cut from another's recording: cut once its take is in (its first take, the spans declared)
-  #borrow() {
-    for (const [name, rule] of Object.entries(VOICE_LINES)) {
-      const take = rule.borrows ? this.takes.get(rule.borrows.line)?.[0] : null;
-      if (!take?.getChannelData || !this.engine.buffer) continue;
-      const channels = Array.from({ length: take.numberOfChannels }, (_, i) => take.getChannelData(i));
-      this.takes.set(name, [this.engine.buffer(borrowedTake(channels, take.sampleRate, rule.borrows.spans), take.sampleRate)]);
-      this.takeBeats.set(name, [null]);
-    }
+  // a take read for matching one moment of it to another's (voiceSplice.mjs), once
+  #track(take) {
+    if (!take?.getChannelData) return null;
+    this.tracks ??= new WeakMap();
+    if (!this.tracks.has(take)) this.tracks.set(take, voiceTrack(take.getChannelData(0), take.sampleRate));
+    return this.tracks.get(take);
   }
 
   async #decode(file) {
@@ -162,7 +124,7 @@ export class VoiceBank {
    * voiceRules.mjs: nothing is said by one out of earshot); rate is their pitch. close: it is my own knight, heard as
    * he is (dry, full level). Returns whether anything was said.
    */
-  say(line, { speaker = 'me', pan = 0, gain = 1, rate = 1, chanceScale = 1, delay = 0, close = false, reverb = VOICE_HEARING.reverb, force = false, cry = false, earned = false, opening = false, part = null, source = null, chorus = null, gainScale = 1, rand = null, disruptedSpeaker = null, highPriority = false } = {}) {
+  say(line, { speaker = 'me', pan = 0, gain = 1, rate = 1, chanceScale = 1, delay = 0, close = false, reverb = VOICE_HEARING.reverb, force = false, cry = false, earned = false, opening = false, part = null, source = null, chorus = null, gainScale = 1, rand = null, disruptedSpeaker = null, highPriority = false, span = null } = {}) {
     if (!this.has(line) || !this.engine.running || !(gain > 0)) return false;
     const takes = this.takes.get(line);
     // a line said in parts: its recordings are its parts, in order (the part asked for, the first if none is)
@@ -173,40 +135,42 @@ export class VoiceBank {
     const turnSec = VOICE_LINES[line]?.loops?.[index] ?? null;
     const take = turnSec ? this.#turn(line, index, turnSec) : takes[index];
     if (!force && !cry && !earned && !opening && VOICE_LINES[line]?.kind === 'sentence') chanceScale *= this.audibleHistory.scale(line,speaker,this.engine.now,source);
-    const verdict = this.director.consider(line, speaker, this.engine.now, { chanceScale, force, cry, earned, opening, chorus, source, duration: delay + (turnSec ? LOOP.leaseSec : take.duration / Math.max(0.5, rate)), rand, disruptedSpeaker, partIndex: index, highPriority });
+    // (span: a stretch of the take, not the whole of it: the head of the drawn-out effort)
+    const spanSec = span ? Math.max(0.05, Math.min(take.duration, span[1]) - span[0]) : null;
+    const verdict = this.director.consider(line, speaker, this.engine.now, { chanceScale, force, cry, earned, opening, chorus, source, duration: delay + (turnSec ? LOOP.leaseSec : (spanSec ?? take.duration) / Math.max(0.5, rate)), rand, disruptedSpeaker, partIndex: index, highPriority });
     if (!verdict) return false;
     this.lastTake.set(`line:${line}`, index);
     // a line that matters more cuts the one it overrides (a short fade, not a click)
-    for (const cut of verdict.stop) {
-      const handle = this.playing.get(cut);
-      const cutLine = handle?.line;
-      // (the next part of his own line following on is no interruption)
-      const wasSentence = !(earned && cut === speaker && cutLine === line) && Boolean(cutLine && (VOICE_LINES[cutLine]?.kind === 'sentence' || VOICE_LINES[cutLine]?.subtitle));
-      this.audibleHistory.cancel(handle?.audibleEntry,this.engine.now);
-      handle?.stop?.(0.1);
-      this.playing.delete(cut);
-      // (what they were saying is over: its caption goes too)
-      this.onCut?.(cut, { line: cutLine, wasSentence });
-    }
+    this.#cutFor(verdict, speaker, line, earned);
     const rule = VOICE_LINES[line];
     // (a hair of variety each time, no more: every word stays the word it was)
     const played = rate * (0.99 + Math.random() * 0.02);
     const takeBeats = this.takeBeats.get(line)?.[index] ?? null;
-    const offset = verdict.screamOnly ? (takeBeats?.[2] ?? 1.21) : 0;
-    const playDuration = Math.max(0.1, take.duration - offset);
-    const handle = this.engine.playBuffer(take, {
-      bus: 'voice', pan: close ? 0 : pan, gain: gain * rule.gain * gainScale, rate: played, delay, offset,
-      ...(offset > 0 ? { attack: 0.015 } : {}),
-      ...(turnSec ? { loop: true } : {}),
+    const offset = verdict.screamOnly ? (takeBeats?.[2] ?? 1.21) : span ? span[0] : 0;
+    const playDuration = spanSec ?? Math.max(0.1, take.duration - offset);
+    const mix = {
+      bus: 'voice', pan: close ? 0 : pan, gain: gain * rule.gain * gainScale,
       reverb: close ? VOICE_HEARING.own : reverb,
       // (another knight: through his own helm, a little rougher than mine)
       ...(close || !this.timbre ? {} : { shape: (ctx) => this.timbre.build(ctx, speaker) }),
+    };
+    const handle = this.engine.playBuffer(take, {
+      ...mix, rate: played, delay, offset,
+      ...(offset > 0 ? { attack: 0.015 } : {}),
+      ...(spanSec ? { duration: spanSec / played, release: LAST_EFFORT.endEaseSec } : {}),
+      ...(turnSec ? { loop: true } : {}),
     });
     if (handle) {
-      // (what it is and how loud it was made, to move it with him: place())
+      // (what it is and how loud it was made, to move it with him: place(); and where in which take it began, for a
+      // turn into another take from wherever it has got to: strain())
       handle.line = line;
       handle.ruleGain = rule.gain * gainScale;
       handle.close = close;
+      handle.take = take;
+      handle.mix = mix;
+      handle.rate = played;
+      handle.offset = offset;
+      handle.startsAt = this.engine.now + delay + 0.005;
       handle.endsAt = this.engine.now + delay + playDuration / Math.max(0.5, played);
       if (turnSec) {
         handle.round = true;
@@ -227,6 +191,80 @@ export class VoiceBank {
     // (how long it runs, for whoever times something on its end: the next part, an answer; and where its beats fall,
     // for a subtitle of its own: the menu's)
     return { seconds, delay, ...(turnSec ? { loop: true } : {}), ...(parts ? { part: index } : {}), ...(beats ? { beats } : {}), ...(verdict.screamOnly ? { screamOnly: true } : {}) };
+  }
+
+  // a line that matters more cuts the ones it overrides (a short fade, not a click), and their captions go with them
+  #cutFor(verdict, speaker, line, earned = false, { keep = null } = {}) {
+    for (const cut of verdict.stop) {
+      const handle = this.playing.get(cut);
+      const cutLine = handle?.line;
+      // (the next part of his own line following on is no interruption)
+      const wasSentence = !(earned && cut === speaker && cutLine === line) && Boolean(cutLine && (VOICE_LINES[cutLine]?.kind === 'sentence' || VOICE_LINES[cutLine]?.subtitle));
+      this.audibleHistory.cancel(handle?.audibleEntry,this.engine.now);
+      // (one turned into what follows it is crossfaded out by whoever turns it, not cut here)
+      if (handle !== keep) handle?.stop?.(0.1);
+      this.playing.delete(cut);
+      // (what they were saying is over: its caption goes too)
+      this.onCut?.(cut, { line: cutLine, wasSentence });
+    }
+  }
+
+  /**
+   * His last stand cut short: the HIYAAAH `speaker` is in the middle of (or has only just finished) goes on, from
+   * wherever it has got to, as the drawn-out effort, entered where that take best matches it (voiceSplice.mjs: pitch
+   * and loudness, then lined up to the period) and crossfaded into: the strain, then the breath running out. Nothing
+   * is said if he was saying anything else. Returns { seconds, enter } or null.
+   */
+  strain(speaker, rule = LAST_EFFORT) {
+    const was = this.playing.get(speaker);
+    const into = this.takes.get(rule.into)?.[0];
+    if (!was?.take || was.line !== rule.from || was.round || !into || !this.engine.running) return null;
+    const now = this.engine.now, at = now + rule.leadSec;
+    if (at > was.endsAt + rule.afterSec) return null;
+    const fromTrack = this.#track(was.take), intoTrack = this.#track(into);
+    if (!fromTrack || !intoTrack) return null;
+    // where the HIYAAAH will be when the turn begins (seconds into its take), and whether it is still sounding there
+    const position = was.offset + Math.max(0, at - was.startsAt) * was.rate;
+    const sounding = at < was.endsAt - rule.crossfadeSec;
+    const entry = bestEntry(fromTrack, sounding ? position : Infinity, intoTrack, rule);
+    let enter = entry.sec;
+    if (sounding && was.take.getChannelData && into.getChannelData && was.take.sampleRate === into.sampleRate) {
+      // (within a period of the voice there: in step with the wave being left, not against it)
+      const sr = into.sampleRate, hz = intoTrack.hz[Math.round((enter - intoTrack.windowSec / 2) / intoTrack.hopSec)] || 200;
+      const lag = alignPhase(was.take.getChannelData(0), Math.round(position * sr), into.getChannelData(0), Math.round(enter * sr), Math.round(rule.crossfadeSec * sr), Math.round(sr / hz));
+      enter = Math.max(0, enter + lag / sr);
+    }
+    const course = strainCourse(enter, rule);
+    const rate = was.rate;
+    const lengths = course.map(([a, b]) => (b - a) / rate);
+    const seconds = lengths.reduce((sum, length) => sum + length, 0) - rule.joinSec * (course.length - 1);
+    const verdict = this.director.consider(rule.into, speaker, now, { force: true, highPriority: true, duration: rule.leadSec + seconds });
+    if (!verdict) return null;
+    this.#cutFor(verdict, speaker, rule.into, false, { keep: was });
+    // the HIYAAAH fades as the effort comes up over it (or, ended, the effort comes up on its own)
+    if (sounding) was.stop?.(rule.crossfadeSec, at);
+    // (as loud as he was heard, at the effort's own level rather than the HIYAAAH's)
+    const relevel = (VOICE_LINES[rule.into]?.gain ?? 1) / Math.max(1e-6, VOICE_LINES[rule.from]?.gain ?? 1);
+    let start = at;
+    const pieces = course.map(([from], i) => {
+      const piece = this.engine.playBuffer(into, {
+        ...was.mix, gain: was.mix.gain * relevel, rate, at: start, offset: from,
+        attack: i ? rule.joinSec : sounding ? rule.crossfadeSec : rule.attackSec,
+        duration: lengths[i], release: i < course.length - 1 ? rule.joinSec : rule.endEaseSec,
+      });
+      start += lengths[i] - rule.joinSec;
+      return piece;
+    }).filter(Boolean);
+    if (!pieces.length) return null;
+    const handle = {
+      line: rule.into, close: was.close, ruleGain: (was.ruleGain ?? 1) * relevel,
+      take: into, startsAt: at, endsAt: at + seconds,
+      place: (where) => { for (const piece of pieces) piece.place?.(where); },
+      stop: (fade) => { for (const piece of pieces) piece.stop?.(fade); },
+    };
+    this.playing.set(speaker, handle);
+    this.onSpoken?.({ line: rule.into, speaker, delay: rule.leadSec, seconds, close: was.close });
+    return { seconds, enter, matched: entry.matched, sounding };
   }
 
   /**

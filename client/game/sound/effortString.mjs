@@ -3,8 +3,9 @@
 // two of them climb it together. Once begun, a string runs to its end while the blows keep coming; a lull ends it, and
 // that pair is quiet for a while after. Pure: the runtime asks, says the line, and tells it what was said.
 //
-// Its other half: a knight swinging at a foe at the end of his health (a last stand) gives the HIYAAAH, and falling
-// soon after it, the drawn-out effort's last (lastEffort: the strain, then the breath running out).
+// Its other half: a knight swinging at a foe at the end of his health (a last stand) gives the HIYAAAH, unchanged. If
+// he falls while it is still sounding, or just after, it turns there and then into the drawn-out effort (VoiceBank
+// strain, voiceSplice.mjs: the strain, then the breath running out); if he does not, that is all there is to it.
 
 export const EFFORT_STRING = Object.freeze({
   steps: 5,
@@ -13,10 +14,11 @@ export const EFFORT_STRING = Object.freeze({
   restSec: 8,          // after a string (run out or lapsed), that pair is quiet this long before another begins
   opensChance: 0.45,   // whether a fresh exchange begins a string at all (a failed roll waits restSec / 2)
   lastStandHealth: 25, // a knight this low swinging at a foe in reach: his last stand (the HIYAAAH)
-  lastStandSec: 6,     // falling within this of a last stand: his last effort
+  lastStandSec: 2.5,   // a fall this long after a last stand may still be its end (the sound itself decides: strain)
+  headSec: 1.08,       // the fifth effort: the drawn-out effort's head, its strain before the breath goes
 });
 
-/** The voice moment of each step of the string (voiceLines.mjs: one line each). */
+/** The voice moment of each step of the string (voiceLines.mjs: one line each; the fifth, the drawn-out effort's head). */
 export const EFFORT_STEP_TAGS = Object.freeze(['exchangeEffort1', 'exchangeEffort2', 'exchangeEffort3', 'exchangeEffort4', 'exchangeEffort5']);
 
 const pairKey = (a, b) => [a, b].sort().join('|');

@@ -408,10 +408,11 @@ export class SoundEngine {
         try { source.stop(until); } catch { return; }
         source.onended = () => this.#release([source, out, panner, amp, ...(shaped?.nodes ?? [])], until);
       },
-      stop: (fade = 0.08) => {
+      /** Fade it out over `fade` seconds, from now or from `when` (the audio clock: a crossfade set ahead). */
+      stop: (fade = 0.08, when = null) => {
         if (stopped) return;
         stopped = true;
-        const now = ctx.currentTime;
+        const now = Math.max(ctx.currentTime, Number.isFinite(when) ? when : 0);
         amp.gain.cancelScheduledValues(now);
         amp.gain.setValueAtTime(amp.gain.value, now);
         amp.gain.linearRampToValueAtTime(0.0001, now + fade);

@@ -41,8 +41,6 @@
 //     // edits are timed; the recording tool works out where that falls in the finished take. A part may have its own:
 //     // parts: [..., { words: 'Three!.. where's the flee?', beats: [...] }]);
 //     // outlasts: 'abyss' (begun as he falls: the fall's own death does not cut it short);
-    // borrows: { line: 'drawnOutEffort', spans: [[0, 1.08], [2.29, 2.8]] } (no recording of its own: cut from the first
-    // take of another line as it loads, its spans in that take's seconds joined in order: VoiceBank borrowedTake);
 //     // lecture: true (one long speech in parts, said through everything but his own defeat: voiceLecture.mjs)
 //   }
 //
@@ -214,7 +212,6 @@ export const VOICE_TAGS = Object.freeze({
   exchangeEffort4: { rank: 8, about: 'the next blow of that exchange: the fourth effort' },
   exchangeEffort5: { rank: 8, about: 'the next blow of that exchange: the fifth and last effort, the string done' },
   lastStandSwing: { rank: 9, about: 'swinging at a foe in reach with almost no health left: his last stand' },
-  lastEffortDeath: { rank: 40, about: 'felled within a few seconds of his last stand' },
   hazardLeftBehind: { rank: 24, delay: 0.3, about: 'walking away from a live area-denial field he made a moment ago' },
   hazardWatched: { rank: 23, delay: 0.2, about: 'looking at a live area-denial field nearby for a while, standing outside it' },
   // emotes (shared/sim/emotes.mjs): said on purpose, one line by share, always (the runtime forces it)
@@ -656,7 +653,8 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
     priority: 'low', rarity: 0.02, cooldown: [45, 75], gain: 0.95, perLife: 1,
     section: 'Remarks & Oddities',
     credits: { title: 'The Laugh', description: 'Very rarely, in the middle of almost anything sufficiently reckless.', note: 'This does not narrow it down.' },
-    voice: { drive: 2.2, rmsDb: -16 }, aliases: ['haha', 'chuckle'], reply: true,
+    // (its second take: a mouth click before the laugh, 0.214 s into the recording, cut with the dead air around it)
+    voice: { drive: 2.2, rmsDb: -16, edits: [{ cut: [0.18, 0.224], take: 2 }] }, aliases: ['haha', 'chuckle'], reply: true,
   },
   {
     id: 'sunderLeave',
@@ -3164,7 +3162,9 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
     id: 'drawnOutEffort', kind: 'exertion',
     text: '(a long, drawn-out effort, not entirely dignified)',
     gain: 0.8,
-    trigger: 'prolongedExertion',
+    // (and its head, the strain before the breath goes, is the fifth effort of a string traded with a foe:
+    // effortString.mjs; falling on the heels of a last stand, he goes into it from his HIYAAAH: VoiceBank.strain)
+    trigger: { prolongedExertion: 1, exchangeEffort5: 1 },
     priority: 'low', rarity: 0.25, cooldown: 120,
     section: 'Exertions',
     credits: {
@@ -3173,34 +3173,6 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
       note: 'The exertion appears to have outlasted the maneuver.',
     },
     voice: { drive: 2.0, rmsDb: -17 }, file: 'drawn-out-effort-05.mp3',
-  },
-  {
-    id: 'effortFive', kind: 'exertion',
-    text: '(a long, straining effort)',
-    gain: 0.8,
-    trigger: 'exchangeEffort5',
-    borrows: { line: 'drawnOutEffort', spans: [[0, 1.08]] },
-    priority: 'low', rarity: 1, cooldown: 0,
-    section: 'Exertions',
-    credits: {
-      title: 'Attack Effort V',
-      description: 'The fifth and last effort of a string traded with a foe: the first stretch of the drawn-out effort.',
-      note: 'The exchange has reached its considered conclusion.',
-    },
-  },
-  {
-    id: 'lastEffort', kind: 'exertion',
-    text: '(a long strain, and the breath running out)',
-    gain: 0.85,
-    trigger: 'lastEffortDeath',
-    borrows: { line: 'drawnOutEffort', spans: [[0, 1.08], [2.29, 2.8]] },
-    priority: 'high', rarity: 1, cooldown: 0,
-    section: 'Exertions',
-    credits: {
-      title: 'Last Effort',
-      description: 'Falling soon after a last-stand Hiyaaaah: the drawn-out effort, cut from its strain to the breath running out.',
-      note: 'He gave it everything. Everything was slightly short.',
-    },
   },
   {
     id: 'painfulAssessment', kind: 'exertion',
@@ -3298,14 +3270,9 @@ export function priorityRank(priority) {
   return PRIORITIES[priority] ?? PRIORITIES.normal;
 }
 
-/**
- * What is recorded, by line (how many takes), from the manifest's lines: a line cut from another's recording
- * (`borrows`) counts as recorded once that one is.
- */
-export function recordedTakes(lines = {}, list = VOICE_LINE_LIST) {
-  const recorded = new Map(Object.entries(lines).map(([name, takes]) => [name, takes.length]));
-  for (const line of list) if (line.borrows && recorded.has(line.borrows.line)) recorded.set(line.id, 1);
-  return recorded;
+/** What is recorded, by line (how many takes), from the manifest's lines. */
+export function recordedTakes(lines = {}) {
+  return new Map(Object.entries(lines).map(([name, takes]) => [name, takes.length]));
 }
 
 /** A line's files' name: lateLine -> late-line (late-line-1.m4a, ...). */
@@ -3451,12 +3418,6 @@ export function validateVoiceLines({ declarations = VOICE_LINE_DECLARATIONS, man
       warnings.push(`${at} marked coming, yet every moment it waits for is already raised`);
     }
     for (const fact of Object.keys(line.boost)) if (!VOICE_FACTS.includes(fact)) errors.push(`${at} unknown boost '${fact}' (see VOICE_FACTS)`);
-    if (line.borrows !== undefined) {
-      const source = declarations.find((other) => other.id === line.borrows?.line);
-      if (!source || source.borrows || source.parts) errors.push(`${at} borrows from a line with a recording of its own (one take, not in parts)`);
-      if (!(Array.isArray(line.borrows?.spans) && line.borrows.spans.length && line.borrows.spans.every(isSpan))) errors.push(`${at} borrows spans: [from, to] seconds, one or more`);
-      if (manifest?.lines?.[line.id]) errors.push(`${at} borrows its recording, and has one of its own too`);
-    }
     for (const problem of editProblems(line.voice.edits)) errors.push(`${at} ${problem}`);
     for (const name of [line.id, fileStem(line.id), ...(line.aliases ?? []), ...(Array.isArray(line.file) ? line.file : line.file ? [line.file] : [])]) {
       const key = String(name).toLowerCase();
