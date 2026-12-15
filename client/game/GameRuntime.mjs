@@ -2838,7 +2838,8 @@ export class GameRuntime {
     const present = new Set(snapshot.players.map((player) => player.id));
     for (const id of this.effects.chilledBodies.keys()) if (!present.has(id)) this.effects.afflict(id, null);
     for (const player of snapshot.players) {
-      const burning = player.alive !== false && (player.burningUntil ?? 0) > serverNow;
+      // (felled by fire, he burns on until his return: the flames go on with the dance)
+      const burning = player.alive !== false ? (player.burningUntil ?? 0) > serverNow : Boolean(player.deathByFire);
       const chill = player.alive !== false ? 1 - chillScale(player.chill, serverNow) : 0;
       if (player.id === this.playerId) {
         this.hud.setAfflictions({ burning, chill: chill / 0.55 });

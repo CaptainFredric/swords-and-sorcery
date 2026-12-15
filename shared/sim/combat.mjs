@@ -277,6 +277,7 @@ function resetAtSpawn(player, spawn, nowSec, room) {
   player.respawnAt = 0;
   player.deathAt = undefined;
   player.defeatedBy = null;
+  player.deathByFire = false;
   player.lastDamageAt = -Infinity;
   player.coreRegenPausedUntil = -Infinity;
   player.lastAttackerId = null;
@@ -1807,6 +1808,10 @@ export function ceaseActions(room, victim, nowSec) {
   stepUltimate(room, victim, nowSec);
 }
 
+// the killing blows that are fire: a Fireball and its burn, Coreflagration and embers, burning ground and fields, the
+// Fight-Flight's and the Drag-Oon's flames and heat (and nothing that only sounds like it: Frostfire is frost)
+export const FIRE_DEATH = /^(?!.*frost).*(fire|burn|blaze|ember|flagration|raze|heat|ignition)/i;
+
 export function killPlayer(room, victimId, attackerId, source, nowSec, killVariant = null, killFacts = {}) {
   const victim = room.players.get(victimId);
   if (!victim || !victim.alive) return false;
@@ -1830,6 +1835,8 @@ export function killPlayer(room, victimId, attackerId, source, nowSec, killVaria
   victim.killfeedPreviousKiller=sameKiller?credited:null;
   // (who felled him, while he is down: a white-flag defeat turns to face them; presentation only)
   victim.defeatedBy = credited && credited !== victimId ? credited : null;
+  // (felled by fire: he burns on his feet, flapping, until his return; presentation only)
+  victim.deathByFire = FIRE_DEATH.test(String(source ?? ''));
   const killerFlight = killer?.operatingFightFlightId ? (room.machines?.get(killer.operatingFightFlightId) || room.fightFlight) : room.fightFlight;
   const special=killVariant||
     (source==='fight-flight-rotor'&&killerFlight?.operatorId===credited&&
