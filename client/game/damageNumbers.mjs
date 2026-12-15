@@ -69,19 +69,39 @@ export function tallies({ value, ongoing = false }) {
   return Boolean(ongoing) || value <= NUMBERS.tallyAtMost;
 }
 
+/** What a number says for an exact amount dealt: the nearest whole point (ticks are rarely whole; the sum is kept exact). */
+export const shownValue = (total) => Math.round(Number(total) || 0);
+
 /**
- * A new hit on a foe whose column is `standing` (oldest first: [{ value, at, ongoing, source, tally }]).
- * @returns {{join: boolean, value: number, lift: number, drop: number, tally: boolean}} join: added to the newest
- *   rather than drawn apart; value: what the number now says; lift: how many are pushed up a step; drop: how many
- *   oldest go at once; tally: the number is (or may become) a running total, so it stays put rather than rising
+ * A new hit on a foe whose column is `standing` (oldest first: [{ value, total, at, ongoing, source, tally }]).
+ * `value` is the exact amount dealt, fractions and all: a total keeps the exact sum and only what it says is rounded,
+ * so ten ticks of 1.4 read 14, not ten ones.
+ * @returns {{join: boolean, total: number, value: number, lift: number, drop: number, tally: boolean}} join: added to
+ *   the newest rather than drawn apart; total: the exact sum the number stands for; value: what the number now says;
+ *   lift: how many are pushed up a step; drop: how many oldest go at once; tally: the number is (or may become) a
+ *   running total, so it stays put rather than rising
  */
 export function placeNumber(standing, { value, at, ongoing = false, source = null }) {
   const last = standing.at(-1);
   const recent = last && at - last.at <= NUMBERS.joinSec && last.tally;
   const sameSource = (ongoing && last?.ongoing) || (source != null && last?.source === source);
-  if (recent && sameSource && tallies({ value, ongoing })) return { join: true, value: last.value + value, lift: 0, drop: 0, tally: true };
+  if (recent && sameSource && tallies({ value, ongoing })) {
+    const total = (last.total ?? last.value) + value;
+    return { join: true, total, value: shownValue(total), lift: 0, drop: 0, tally: true };
+  }
   const drop = Math.max(0, standing.length - (NUMBERS.standing - 1));
-  return { join: false, value, lift: standing.length - drop, drop, tally: tallies({ value, ongoing }) };
+  return { join: false, total: value, value: shownValue(value), lift: standing.length - drop, drop, tally: tallies({ value, ongoing }) };
+}
+
+/**
+ * Hits too small to read on their own yet (a tick under half a point) are not lost: they wait, per foe, and are
+ * added to the next hit of the same source that comes within the join window. `carry` is what waits
+ * ({ total, at, ongoing, source } or null); returns the hit's amount with it folded in.
+ */
+export function withCarry(carry, { value, at, ongoing = false, source = null }) {
+  if (!carry || !(at - carry.at <= NUMBERS.joinSec)) return value;
+  const sameSource = (ongoing && carry.ongoing) || (source != null && carry.source === source);
+  return sameSource ? value + carry.total : value;
 }
 
 /** How much bigger a total is drawn `since` seconds after it last rose (its pop: up at once, eased back). */
