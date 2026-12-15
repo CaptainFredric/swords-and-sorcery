@@ -53,6 +53,15 @@ export class ClothGridRig {
     this.enabled = this.grids.length > 0;
     this.wind = [0, 0, 0];
     this.inertia = null;
+    this.coarse = false;
+  }
+
+  /**
+   * How far off the knight is from the view, as it looks ('far': a cape a few pixels tall, stepped with less detail;
+   * 'near', the default). RemotePlayers sets it each frame; a knight in the Armory or the hand is always near.
+   */
+  setDetail(detail) {
+    this.coarse = detail === 'far';
   }
 
   /**
@@ -130,7 +139,7 @@ export class ClothGridRig {
         grid.sim ??= createClothGrid(this.#spec(grid), drape.targets);
         resetClothGrid(grid.sim, foldClothOnSeat(drape.targets, seat), body);
       } else if (!grid.sim) { grid.sim = createClothGrid(this.#spec(grid), drape.targets); resetClothGrid(grid.sim, drape.targets, body); }
-      else if (dt > 0) stepClothGrid(grid.sim, dt, { targets: drape.targets, colliders: this.#colliders(grid), ground, walls, wind: this.wind, body, ...side });
+      else if (dt > 0) stepClothGrid(grid.sim, dt, { targets: drape.targets, colliders: this.#colliders(grid), ground, walls, wind: this.wind, body, ...side, coarse: this.coarse });
       else resetClothGrid(grid.sim, drape.targets, body);
       this.#write(grid, drape);
     }
