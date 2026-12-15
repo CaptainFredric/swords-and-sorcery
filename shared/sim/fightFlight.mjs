@@ -1,5 +1,6 @@
 import { getFleetMachines, getFleetSolids } from './fleetGeometry.mjs';
 import {siegeDisasterImpairment} from './oneHitMachineDisruption.mjs';
+import {FLIGHT_TETHER,flightTetherStrain} from './flightTether.mjs';
 import { edgeMachineProgressAllowed } from '../src/edgeBoundary.mjs';
 // Fight-and-Flight: server-authoritative Gate A locomotion. One actual machine per lifecycle.
 // Coordinates are in world metres, Y up; the rider's feet share the machine origin.
@@ -268,7 +269,7 @@ export function stepFightFlight(room,m,dt,now,world=room.world){
     if(cold)room.events?.push({type:'fightFlightAirHopSpinup',machineId:m.id,at:now});
     m.flightCharge=Math.max(0,m.flightCharge-FIGHT_FLIGHT.airHopCost);
     m.velocity.y=Math.max(m.velocity.y,FIGHT_FLIGHT.airHopVelocity);
-    m.airHopRemaining=FIGHT_FLIGHT.airHopHoldSec;
+    m.airHopRemaining=FIGHT_FLIGHT.airHopHoldSec;m.lastAirHopAt=now;
     m.neutralHoverAt=null;m.neutralHoverHeight=null;m.neutralHoverFromRise=false;
   }
   m.airHopRemaining=Math.max(0,(m.airHopRemaining??0)-dt);
@@ -393,11 +394,14 @@ export function stepFightFlight(room,m,dt,now,world=room.world){
   }
   m.rotorLiftAuthority=intact&&m.flightCharge>0?
     cap(m.rotorAngularVelocity/maxOmega,0,1)*cap(m.rotorEnergy/35,0,1)*(now<(m.rotorLiftSuppressedUntil??0)?.45:1):0;
+  // A Medescision's harpoon in it, the line taut: the rotor labours against the rope (flightTether.mjs)
+  const tether=flightTetherStrain(m,now);
+  m.rotorLiftAuthority*=1-FLIGHT_TETHER.liftLoss*tether;
   const forward=cap(finite(input.forward),-1,1),right=cap(finite(input.right),-1,1);
   const affliction=siegeDisasterImpairment(m,now);
   const speed=m.grounded?(input.sprint&&!m.crouched?FIGHT_FLIGHT.sprintSpeed:m.crouched?1.7:FIGHT_FLIGHT.groundSpeed):FIGHT_FLIGHT.airSpeed;
   const modeMobility=room.mode==='SIEGE_BLADES'?1.12:1;
-  const impairedSpeed=speed*affliction.speed*(m.crouched?1:modeMobility);
+  const impairedSpeed=speed*affliction.speed*(m.crouched?1:modeMobility)*(1-FLIGHT_TETHER.speedLoss*tether);
   const run=m.offensiveRun&&!m.grounded;
   const flightPitch=m.runFlightPitch??0;
   const runHorizontal=VALKYRIE_RUN.speed*Math.cos(flightPitch);
@@ -449,7 +453,7 @@ export function stepFightFlight(room,m,dt,now,world=room.world){
       const baseVelocity=m.verticalIntent==='RISE'?3.7:descend?-3.4:
         m.verticalIntent==='HOP'?Math.max(0,m.velocity.y):
         settled?-FIGHT_FLIGHT.neutralDescentSpeed:hoverVelocity;
-      const targetVelocity=baseVelocity+bobVelocity;
+      const targetVelocity=baseVelocity+bobVelocity-FLIGHT_TETHER.sink*tether;
       if(m.verticalIntent==='HOP'&&(m.airHopRemaining??0)>0){
         // An actual upward arc, not a sustained hover at the initial impulse.
         // Powered rotor lift catches the descent after the burst.
@@ -462,7 +466,7 @@ export function stepFightFlight(room,m,dt,now,world=room.world){
       // Every flight posture still pays its usual power cost. Fire Away's
       // separate recharge below offsets level hover only after firing stops.
       const climbing=m.verticalIntent==='RISE';
-      const cost=climbing?FIGHT_FLIGHT.climbCost:descend?2:FIGHT_FLIGHT.hoverCost;
+      const cost=(climbing?FIGHT_FLIGHT.climbCost:descend?2:FIGHT_FLIGHT.hoverCost)*(1+FLIGHT_TETHER.chargeCost*tether);
       m.flightCharge=cap(m.flightCharge-flightCostDt*cost,0,m.maxFlightCharge);
       if(descend&&m.velocity.y<-.3&&
           !fightFlightBarrageFiring(m,now))

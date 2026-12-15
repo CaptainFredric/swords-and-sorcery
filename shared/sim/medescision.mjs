@@ -27,6 +27,7 @@ import { BODY, stepBody, bodyContacts, bodyImpulse, onWheels, rightCarriage, spi
 import { INFUSION, deliverInfusions, infusionCost, normalizeInfusions, burstOf, infusionWorth, SPELL_ELEMENT, FIELD_ELEMENT, elementsOn } from './medescisionInfusions.mjs';
 import { noteFlung, noteHarpooned, noteLetGo, noteStruck, noteTreatmentOver, stepTrails } from './medescisionDeath.mjs';
 import { ROPE, anchorFor, bodyOf, routeRope, solveRope, ropeShape, ropePath, spinMachines } from './medescisionRope.mjs';
+import { FLIGHT_TETHER, flightHopsFree, flightWinchSpeed, holdFlightTether } from './flightTether.mjs';
 
 export const MEDESCISION_ID = 'medescision';
 export const MEDESCISION_SKILLS = Object.freeze(['dontTakeItOut', 'spearerOfBadNews', 'infucision']);
@@ -531,7 +532,7 @@ function stepOneMedescision(room, m, dt, nowSec, world, deps) {
     const body = bodyOf(room, h.attach, findMachine);
     if (!body) return;
     pulled = body.machine ?? pulled;
-    const winch = h.winding ? winchSpeed(room, m, h.attach) : 0;
+    const winch = h.winding ? winchSpeed(room, m, h.attach, body.machine) : 0;
     // (a Gale strike carries them: the line runs out with them, then holds)
     if (person && nowSec < h.windAt) h.rope.length = Math.max(h.rope.length, Math.min(MEDESCISION.range, ropePath(medescisionMuzzle(m), h.rope, body.point).length + 0.05));
     const res = solveRope(m, h.rope, medescisionMuzzle(m), body, step, winch);
@@ -581,9 +582,12 @@ function aimLauncher(m, operator, dt) {
   m.aim.pitch += clamp(wantPitch - m.aim.pitch, -step, step);
   if (m.aim.pitch < medescisionPitchFloor(m, m.aim.yaw)) m.aim.pitch = medescisionPitchFloor(m, m.aim.yaw);
 }
-function winchSpeed(room, m, a) {
+function winchSpeed(room, m, a, machine = null) {
   if (a.kind === 'world') return MEDESCISION.winch.world;
-  if (a.kind === 'machine') return MEDESCISION.winch.machine;
+  if (a.kind === 'machine') {
+    // (a flyer whose rotor turns fights the winch, harder while its pilot holds Rise against it)
+    return a.machineKind === 'flight' && machine ? flightWinchSpeed(machine, MEDESCISION.winch.machine) : MEDESCISION.winch.machine;
+  }
   return medescisionAllies(room, m.operatorId, a.id) ? (paceOf(m).allyReelSpeed ?? MEDESCISION.winch.enemy) : MEDESCISION.winch.enemy;
 }
 
@@ -904,6 +908,18 @@ function holdHarpoon(room, m, operator, dt, nowSec, world, deps) {
   } else h.tensionOverSince = null;
   // the prongs' time on anything that could pull away: a machine is then held as an ordinary harpoon holds it
   if (h.entrenched && a.kind === 'machine' && nowSec - h.entrenchedAt > MEDESCISION.entrench.maxSec) endEntrench(room, m, nowSec, 'expired');
+  // a Fight-and-Flight: its rotor labours against the line, and an Air Hop away from the carriage tears the plain
+  // harpoon out (flightTether.mjs)
+  if (a.kind === 'machine' && a.machineKind === 'flight' && body.machine) {
+    const mc = body.machine;
+    holdFlightTether(mc, { machineId: m.id, tension: Math.max(h.rope.tension ?? 0, h.rope.peakTension ?? 0), entrenched: h.entrenched }, dt, nowSec);
+    if (!h.entrenched && flightHopsFree(mc, medescisionMuzzle(m), nowSec)) {
+      deps.damageFleetMachine?.(room, mc, FLIGHT_TETHER.ripOutDamage, null, 'medescision-ripout', nowSec, { componentId: 'main', point: body.point });
+      mc.harpooned = null;
+      push(room, m, 'harpoonRippedOut', nowSec, { targetKind: 'machine', targetId: mc.id, machineKind: 'flight' });
+      severTether(room, m, nowSec, 'rippedOut'); return;
+    }
+  }
   if (!target) return;
   // an ally declines the rescue with a fresh Jump, entrenched or not; they keep the wound, not the line
   const jump = Boolean(target.input?.jump), fresh = jump && !h.jumpWas;
