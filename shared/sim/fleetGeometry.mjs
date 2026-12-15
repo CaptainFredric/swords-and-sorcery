@@ -84,7 +84,9 @@ export function getFleetSolids(room, excludeMachineId = null) {
   // the carriages too: a machine driving into a Medescision stops against its hull, as it would against another machine
   for (const m of medescisionsOf(room)) {
     if (m.id === excludeMachineId || m.mode === 'DESTROYED' || !(m.health > 0)) continue;
-    for (const v of medescisionHitVolumes(m, null)) solids.push({ ...v, kind: 'siege-chassis' });
+    // (its hull, not its harpoon: the head is a hit volume wherever it flies or bites, and a solid there wedged whatever
+    // it struck on its own hook, a Fight-and-Flight held at its height and slid sideways at a walking pace)
+    for (const v of medescisionHitVolumes(m, null)) if (v.componentId !== 'harpoon') solids.push({ ...v, kind: 'siege-chassis' });
   }
   return solids;
 }
