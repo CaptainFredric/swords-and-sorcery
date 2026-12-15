@@ -9,7 +9,7 @@
 // dashUntil, sprinting, pitch, actorKind, practiceMode, cloth, ultimateState). Times are the host's (event.at).
 
 import { surfaceHeightAt } from '../../../shared/src/collision.mjs';
-import { deathMoment, galeTauntScale, isMinorLethal, isOverkill } from './voiceRules.mjs';
+import { VOICE_LINES, deathMoment, galeTauntScale, isMinorLethal, isOverkill } from './voiceRules.mjs';
 import { VOICE_LINE_LIST, linesFor } from './voiceLines.mjs';
 
 export const MOMENTS = Object.freeze({
@@ -108,9 +108,18 @@ export function deathPose(victim, killer = null, { source = null, world = null, 
 
 const FIRE_HAZARD_SOURCES = new Set(['burn', 'one_hit_ground_fire', 'one_hit_air_fire', 'one_hit_charge_fire', 'fight-flight-burning-ground']);
 
-// the Practice Yard's opponents that fight (shared/sim/practice.mjs PRACTICE_DUMMY_MODES): not the ones that stand,
+// the Practice Yard's opponents that fight (shared/sim/practice.mjs PRACTICE_OPPONENTS): not the ones that stand,
 // guard or run
-const FIGHTING = Object.freeze(['FIGHTS_BACK', 'SORCERY', 'MELEE']);
+const FIGHTING = Object.freeze(['FIGHTS_BACK', 'SORCERY', 'MELEE', 'SPELLBLADE', 'ULTIMATE_KNIGHT']);
+
+/** Whether a knight is an adversary: anybody but a dummy that only stands there, guards or runs. */
+export const adversary = (knight) => knight?.actorKind !== 'dummy' || FIGHTING.includes(knight.practiceMode);
+
+/**
+ * Whether a knight may say a line of the Spellblade's: every knight, the yard's dummies too. St. Perry has a script of
+ * his own (shared/sim/StPerry.mjs): he only grunts as one.
+ */
+export const mayVoice = (knight, line) => !['ST_PERRY', 'CANONIZATION'].includes(knight?.practiceMode) || VOICE_LINES[line]?.kind !== 'sentence';
 
 // the wildcard is for discrete things: never a burn's licks, and a fall has lines of its own
 const wild = (source) => source !== 'burn' && source !== 'abyss';
@@ -178,15 +187,15 @@ export class VoiceMoments {
       this.denials.delete(`${attackerId}>${victimId}`);
       this.misses.delete(`${attackerId}>${victimId}`);
     }
-    // a fresh encounter: the first blow these two have traded this life, both still whole (a training dummy, who never
-    // speaks, is no challenger: nothing is declared to one)
+    // a fresh encounter: the first blow these two have traded this life, both still whole (a dummy that only
+    // stands there is no challenger: nothing is declared to one)
     let fresh = false;
     let engaged = false;
     if (other && wild(source)) {
       const pair = [attackerId, victimId].sort().join('|');
       engaged = !this.met.has(pair);
       fresh = engaged && event.health >= MOMENTS.worthy.health && (knight(attackerId)?.health ?? 0) >= MOMENTS.worthy.health
-        && knight(victimId)?.actorKind !== 'dummy';
+        && adversary(knight(victimId));
       this.met.add(pair);
       if (fresh) this.duelFoes.set(attackerId, victimId);
     }

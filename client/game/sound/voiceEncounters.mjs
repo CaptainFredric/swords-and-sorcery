@@ -20,6 +20,7 @@
 // what it is given (say, cut, left), so it is tested. Times are the host's, in seconds.
 
 import { VOICE_LINE_LIST } from './voiceLines.mjs';
+import { adversary } from './voiceMoments.mjs';
 
 const lineFor = (tag) => VOICE_LINE_LIST.find((line) => !line.coming && line.triggers[tag] > 0)?.id ?? null;
 
@@ -305,8 +306,7 @@ export class VoiceEncounters {
         }
         continue;
       }
-      const dummy = knight.actorKind === 'dummy';
-      if (dummy || !onFoot(knight) || speed < rule.closing || now - (this.weighedAt.get(knight.id) ?? -Infinity) < rule.rearmSec) { this.approaches.delete(knight.id); continue; }
+      if (!adversary(knight) || !onFoot(knight) || speed < rule.closing || now - (this.weighedAt.get(knight.id) ?? -Infinity) < rule.rearmSec) { this.approaches.delete(knight.id); continue; }
       const target = machines.filter((m) => {
         const operator = living.find((p) => p.id === m.operatorId);
         if (!operator || !enemies(knight, operator) || Math.abs(m.position.y - knight.position.y) > rule.level) return false;
@@ -458,7 +458,7 @@ export class VoiceEncounters {
     this.approaches.delete(victimId);
     for (const [machine, line] of [...this.lines]) if (line.foe === victimId) this.lines.delete(machine);
     // somebody near enough to have seen it, when it was nobody's doing but his own
-    out.witness = !killerId && source !== 'abyss' && knight(victimId)?.actorKind !== 'dummy' ? victimId : null;
+    out.witness = !killerId && source !== 'abyss' ? victimId : null;
     return out;
   }
 
@@ -466,7 +466,7 @@ export class VoiceEncounters {
   witness(victimId, players, positionOf) {
     const here = positionOf(victimId);
     if (!here) return null;
-    return players.filter((p) => p.id !== victimId && p.alive !== false && p.actorKind !== 'dummy' && positionOf(p.id))
+    return players.filter((p) => p.id !== victimId && p.alive !== false && positionOf(p.id))
       .map((p) => ({ id: p.id, d: flat(positionOf(p.id), here) })).filter((p) => p.d <= ENCOUNTERS.near).sort((a, b) => a.d - b.d)[0]?.id ?? null;
   }
 
