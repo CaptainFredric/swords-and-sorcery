@@ -41,6 +41,8 @@
 //     // edits are timed; the recording tool works out where that falls in the finished take. A part may have its own:
 //     // parts: [..., { words: 'Three!.. where's the flee?', beats: [...] }]);
 //     // outlasts: 'abyss' (begun as he falls: the fall's own death does not cut it short);
+    // borrows: { line: 'drawnOutEffort', spans: [[0, 1.08], [2.29, 2.8]] } (no recording of its own: cut from the first
+    // take of another line as it loads, its spans in that take's seconds joined in order: VoiceBank borrowedTake);
 //     // lecture: true (one long speech in parts, said through everything but his own defeat: voiceLecture.mjs)
 //   }
 //
@@ -201,6 +203,20 @@ export const VOICE_TAGS = Object.freeze({
   foeFlailing: { rank: 26, delay: 0.4, about: 'the same foe\'s sword missing him again and again in a real match, landing nothing' },
   possessedStretch: { rank: 31, delay: 0.4, about: 'struck while clearly losing, in a run of falls without a kill of his own (and no excuse made lately)' },
   // --- waiting on what they belong to
+  // the menu round's own moments (client/menu/tour/tourFights.mjs): one line each time, chosen by share (the cue's
+  // chance says whether he speaks at all), so the same fight does not always end in the same words
+  tourBested: { rank: 20, cry: true, about: 'the menu round: a rival bested in front of the banner (burned down by his Fireball, cut down at the end of the Whirlwind)' },
+  tourSurrender: { rank: 20, cry: true, about: 'the menu round: a rival waving a white flag at him' },
+  // the Attack Effort series (effortString.mjs): each blow traded between two knights says the next effort of one string
+  exchangeEffort1: { rank: 8, about: 'the first blow of an exchange with a foe in reach: the string of efforts begins' },
+  exchangeEffort2: { rank: 8, about: 'the next blow of that exchange, by either of them: the second effort' },
+  exchangeEffort3: { rank: 8, about: 'the next blow of that exchange: the third effort' },
+  exchangeEffort4: { rank: 8, about: 'the next blow of that exchange: the fourth effort' },
+  exchangeEffort5: { rank: 8, about: 'the next blow of that exchange: the fifth and last effort, the string done' },
+  lastStandSwing: { rank: 9, about: 'swinging at a foe in reach with almost no health left: his last stand' },
+  lastEffortDeath: { rank: 40, about: 'felled within a few seconds of his last stand' },
+  hazardLeftBehind: { rank: 24, delay: 0.3, about: 'walking away from a live area-denial field he made a moment ago' },
+  hazardWatched: { rank: 23, delay: 0.2, about: 'looking at a live area-denial field nearby for a while, standing outside it' },
   // emotes (shared/sim/emotes.mjs): said on purpose, one line by share, always (the runtime forces it)
   emoteChallenge: { rank: 45, cry: true, about: 'an emote: a challenge thrown at whoever is about' },
   emoteBoast: { rank: 45, cry: true, about: 'an emote: a boast' },
@@ -321,7 +337,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'effort', kind: 'exertion',
     text: '(HIYAAAAH!)',
-    trigger: { heavySwing: 1, lightSwing: 0.2 },
+    trigger: { heavySwing: 1, lightSwing: 0.2, lastStandSwing: 1 },
     priority: 'low', rarity: 0.22, cooldown: 5, gain: 0.75,
     section: 'Exertions',
     credits: { title: 'Hiyaaaah', description: 'Occasionally, behind a hard sword swing.', note: 'The sword did not swing itself.' },
@@ -451,7 +467,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'hackSlash',
     text: 'You are the hack. I will be the slash.',
-    trigger: { cleanSwordKill: 1, counterHit: 0.6 },
+    trigger: { cleanSwordKill: 1, counterHit: 0.6, tourBested: 1 },
     priority: 'normal', rarity: 0.25, cooldown: 120, gain: 0.95,
     section: 'Kills & Triumphs',
     credits: { title: 'The Hack and the Slash', description: 'Occasionally, after a very clean sword kill or counter.', note: 'He has divided the responsibilities.' },
@@ -487,7 +503,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'workHard',
     text: "At least work hard if you can't be smart.",
-    trigger: 'kill', order: -1,
+    trigger: { kill: 1, tourBested: 1 }, order: -1,
     priority: 'normal', rarity: 0.08, cooldown: 210, gain: 0.95,
     section: 'Kills & Triumphs',
     credits: { title: 'Work Hard', description: 'Very rarely, over a fallen opponent.', note: 'He believes this is constructive.' },
@@ -496,7 +512,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'killTaunt',
     text: 'Good knight? That will not be you.',
-    trigger: 'kill',
+    trigger: { kill: 1, tourBested: 3 },
     priority: 'normal', rarity: 0.3, cooldown: 30, gain: 0.95,
     section: 'Kills & Triumphs',
     credits: { title: 'Good Knight', description: 'Now and then, over a fallen foe.', note: 'Sportsmanship, loosely interpreted.' },
@@ -626,7 +642,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'victory',
     text: 'MIGHT MAKES… KNIGHT!',
-    trigger: { sunderInvoked: 0.35, sunderKill: 1, catastrophicGuardBreak: 1, sunderStaggerBreak: 1, massiveSunder: 1 },
+    trigger: { sunderInvoked: 0.35, sunderKill: 1, catastrophicGuardBreak: 1, sunderStaggerBreak: 1, massiveSunder: 1, tourSurrender: 2 },
     priority: 'normal', rarity: 0.3, cooldown: 120,
     section: 'Kills & Triumphs',
     credits: { title: 'Might Makes Knight', description: 'Occasionally, after force has settled the argument. Now and then, as Sunder All That Rusts is invoked.', note: 'The argument is not examined further.' },
@@ -1309,10 +1325,10 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
     id: 'accreditedVictory',
     text: 'And thus, I am accredited with the victory. Thank you. You may go now.',
     beats: [{ words: 'And thus, I am accredited with the victory.' }, { at: 3.74, words: 'Thank you. You may go now.' }],
-    trigger: 'thirdPartyKill',
+    trigger: { thirdPartyKill: 1, tourSurrender: 1 },
     priority: 'normal', rarity: 0.35, cooldown: 300,
     section: 'Kills & Triumphs',
-    credits: { title: 'Accredited Victory', description: 'Rarely, after finishing off someone else’s opponent with a projectile.', note: 'The record reflects his contribution.' },
+    credits: { title: 'Accredited Victory', description: 'Rarely, after finishing off someone else’s opponent with a projectile, or when a rival on the menu round waves a white flag.', note: 'The record reflects his contribution.' },
     voice: { drive: 2.0, rmsDb: -17 }, file: 'AndThusKillSteal.mp3',
   },
   {
@@ -1882,7 +1898,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'funLifetime',
     text: 'You had enough fun for a lifetime.',
-    trigger: 'kill',
+    trigger: { kill: 1, tourBested: 1 },
     priority: 'normal', rarity: 0.04, cooldown: 200,
     section: 'Kills & Triumphs',
     credits: { title: 'Lifetime of Fun', description: 'Rarely after eliminating an active opponent.', note: 'Their recreational allowance has expired.' },
@@ -1966,7 +1982,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'choseNotSurvive',
     text: 'Aha, I see you chose not to survive that.',
-    trigger: 'kill',
+    trigger: { kill: 1, tourBested: 1 },
     priority: 'normal', rarity: 0.05, cooldown: 200,
     section: 'Kills & Triumphs',
     credits: { title: 'Chose Not to Survive', description: 'Rarely after felling an opponent who failed to defend themselves.', note: 'The tactical decision has been respected.' },
@@ -2192,7 +2208,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'enjoyRestV1',
     text: 'Aha! Enjoy your rest.',
-    trigger: ['kill', 'tranquilizerPayoff'],
+    trigger: { kill: 1, tranquilizerPayoff: 1, tourBested: 1 },
     family: 'enjoyRest',
     priority: 'normal', rarity: 0.04, cooldown: 240,
     section: 'Kills & Triumphs',
@@ -2202,7 +2218,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'enjoyRestV2',
     text: 'Ah, enjoy your rest.',
-    trigger: 'kill',
+    trigger: { kill: 1, tourBested: 1 },
     family: 'enjoyRest',
     priority: 'normal', rarity: 0.04, cooldown: 240,
     section: 'Kills & Triumphs',
@@ -2461,7 +2477,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'doNotStandInThat',
     text: 'Do not stand in that.',
-    trigger: 'allyHazardApproach',
+    trigger: { allyHazardApproach: 1, hazardLeftBehind: 1.6, hazardWatched: 1.2 },
     priority: 'normal', rarity: 0.25, cooldown: 120,
     section: 'Team',
     credits: {
@@ -2580,7 +2596,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'stubbedToe', kind: 'exertion', subtitle: true,
     text: 'AHHAAAAAAAH!!',
-    trigger: 'stubToePain',
+    trigger: { stubToePain: 1, fireReaction: 0.6, death: 1.5 },
     boost: { minorUnhurt: 2.8 },
     priority: 'high', rarity: 0.08, cooldown: 150,
     section: 'Injury',
@@ -2744,12 +2760,12 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'stopPretendingToWin',
     text: 'You may stop pretending to win now.',
-    trigger: { stopPretendingWin: 1, avengedLow: 0.65 },
+    trigger: { stopPretendingWin: 1, avengedLow: 0.65, tourSurrender: 1 },
     priority: 'normal', rarity: 0.2, cooldown: 180,
     section: 'Challenges & Pursuit',
     credits: {
       title: 'Stop Pretending to Win',
-      description: 'Turning the tide after a prolonged disadvantage or duel.',
+      description: 'Turning the tide after a prolonged disadvantage or duel, or when a rival on the menu round waves a white flag.',
       note: 'Illusion dispelled.',
     },
     voice: { drive: 1.9, rmsDb: -16.5 }, file: 'YouMayStopPretendingToWinNow.mp3',
@@ -3092,7 +3108,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
     id: 'attackEffortHuff', kind: 'exertion',
     text: '(a short, low huff)',
     family: 'attackEffort', gain: 0.75,
-    trigger: { lightSwing: 0.35, gauntletThrow: 1 },
+    trigger: { lightSwing: 0.35, gauntletThrow: 1, exchangeEffort1: 1, hurt: 0.6, jump: 0.5 },
     priority: 'low', rarity: 0.16, cooldown: 6,
     section: 'Exertions',
     credits: {
@@ -3106,7 +3122,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
     id: 'attackEffortGrunt', kind: 'exertion',
     text: '(a clipped grunt, behind the blow)',
     family: 'attackEffort', gain: 0.75,
-    trigger: { heavySwing: 1 },
+    trigger: { heavySwing: 1, exchangeEffort2: 1, jump: 0.5 },
     priority: 'low', rarity: 0.16, cooldown: 6,
     section: 'Exertions',
     credits: {
@@ -3120,7 +3136,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
     id: 'attackEffortBark', kind: 'exertion',
     text: '(a sharp bark)',
     family: 'attackEffort', gain: 0.7,
-    trigger: { gauntletThrow: 1, lightSwing: 0.35 },
+    trigger: { gauntletThrow: 1, lightSwing: 0.35, exchangeEffort3: 1, jump: 0.5 },
     priority: 'low', rarity: 0.16, cooldown: 6,
     section: 'Exertions',
     credits: {
@@ -3134,7 +3150,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
     id: 'attackEffortHa', kind: 'exertion',
     text: '(a short, forceful "ha!")',
     family: 'attackEffort', gain: 0.7,
-    trigger: { heavySwing: 1, lightSwing: 0.35 },
+    trigger: { heavySwing: 1, lightSwing: 0.35, exchangeEffort4: 1, jump: 0.5 },
     priority: 'low', rarity: 0.16, cooldown: 6,
     section: 'Exertions',
     credits: {
@@ -3157,6 +3173,34 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
       note: 'The exertion appears to have outlasted the maneuver.',
     },
     voice: { drive: 2.0, rmsDb: -17 }, file: 'drawn-out-effort-05.mp3',
+  },
+  {
+    id: 'effortFive', kind: 'exertion',
+    text: '(a long, straining effort)',
+    gain: 0.8,
+    trigger: 'exchangeEffort5',
+    borrows: { line: 'drawnOutEffort', spans: [[0, 1.08]] },
+    priority: 'low', rarity: 1, cooldown: 0,
+    section: 'Exertions',
+    credits: {
+      title: 'Attack Effort V',
+      description: 'The fifth and last effort of a string traded with a foe: the first stretch of the drawn-out effort.',
+      note: 'The exchange has reached its considered conclusion.',
+    },
+  },
+  {
+    id: 'lastEffort', kind: 'exertion',
+    text: '(a long strain, and the breath running out)',
+    gain: 0.85,
+    trigger: 'lastEffortDeath',
+    borrows: { line: 'drawnOutEffort', spans: [[0, 1.08], [2.29, 2.8]] },
+    priority: 'high', rarity: 1, cooldown: 0,
+    section: 'Exertions',
+    credits: {
+      title: 'Last Effort',
+      description: 'Falling soon after a last-stand Hiyaaaah: the drawn-out effort, cut from its strain to the breath running out.',
+      note: 'He gave it everything. Everything was slightly short.',
+    },
   },
   {
     id: 'painfulAssessment', kind: 'exertion',
@@ -3252,6 +3296,16 @@ export const REPLY_LINES = Object.freeze(VOICE_LINE_LIST.filter((line) => line.r
 /** A line's rank as the director counts it (1 an exertion, 2 a situational line, 3 a line of state). */
 export function priorityRank(priority) {
   return PRIORITIES[priority] ?? PRIORITIES.normal;
+}
+
+/**
+ * What is recorded, by line (how many takes), from the manifest's lines: a line cut from another's recording
+ * (`borrows`) counts as recorded once that one is.
+ */
+export function recordedTakes(lines = {}, list = VOICE_LINE_LIST) {
+  const recorded = new Map(Object.entries(lines).map(([name, takes]) => [name, takes.length]));
+  for (const line of list) if (line.borrows && recorded.has(line.borrows.line)) recorded.set(line.id, 1);
+  return recorded;
 }
 
 /** A line's files' name: lateLine -> late-line (late-line-1.m4a, ...). */
@@ -3397,6 +3451,12 @@ export function validateVoiceLines({ declarations = VOICE_LINE_DECLARATIONS, man
       warnings.push(`${at} marked coming, yet every moment it waits for is already raised`);
     }
     for (const fact of Object.keys(line.boost)) if (!VOICE_FACTS.includes(fact)) errors.push(`${at} unknown boost '${fact}' (see VOICE_FACTS)`);
+    if (line.borrows !== undefined) {
+      const source = declarations.find((other) => other.id === line.borrows?.line);
+      if (!source || source.borrows || source.parts) errors.push(`${at} borrows from a line with a recording of its own (one take, not in parts)`);
+      if (!(Array.isArray(line.borrows?.spans) && line.borrows.spans.length && line.borrows.spans.every(isSpan))) errors.push(`${at} borrows spans: [from, to] seconds, one or more`);
+      if (manifest?.lines?.[line.id]) errors.push(`${at} borrows its recording, and has one of its own too`);
+    }
     for (const problem of editProblems(line.voice.edits)) errors.push(`${at} ${problem}`);
     for (const name of [line.id, fileStem(line.id), ...(line.aliases ?? []), ...(Array.isArray(line.file) ? line.file : line.file ? [line.file] : [])]) {
       const key = String(name).toLowerCase();

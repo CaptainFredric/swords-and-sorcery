@@ -56,6 +56,7 @@ export const VOICE_LINES = Object.freeze(Object.fromEntries(VOICE_LINE_LIST.filt
     ...(line.parts ? { parts: line.parts.length } : {}),
     ...(line.parts?.some((part) => part?.loop) ? { loops: Object.freeze(line.parts.map((part) => part?.loop ?? null)) } : {}),
     ...(line.lecture ? { lecture: true } : {}),
+    ...(line.borrows ? { borrows: line.borrows } : {}),
   })];
 })));
 

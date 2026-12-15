@@ -111,7 +111,7 @@ const FIREBALL = {
     { at: 3.86, type: 'cast', by: 'hero', spell: 'fireball', flight: 0.3 },
     { at: 4.16, type: 'impact', on: 'rival', spell: 'fireball' },
     { at: 4.2, type: 'burn', on: 'rival', seconds: 2.4 },
-    { at: 4.9, type: 'voice', line: 'killTaunt', chance: 0.5 },
+    { at: 4.9, type: 'voice', moment: 'tourBested', chance: 0.5 },
   ],
 };
 
@@ -208,7 +208,7 @@ export function makeWhirlwind({ turns = 4 } = {}) {
       { at: 2.9, type: 'hit', on: 'rival' },
       { at: 4.1, type: 'dizzy', by: 'hero', seconds: 1.9 },
       { at: 7.25, type: 'shatter', on: 'rival' },
-      { at: 7.9, type: 'voice', line: 'killTaunt', chance: 0.5 },
+      { at: 7.9, type: 'voice', moment: 'tourBested', chance: 0.5 },
     ],
   };
 }
@@ -308,7 +308,7 @@ export function makeWhiteFlag({ flee = [12.5, 1] } = {}) {
       { at: 3.5, type: 'swing', by: 'hero' },
       { at: 3.9, type: 'cut', on: 'rival' },
       { at: 5.25, type: 'flag', on: 'rival' },
-      { at: 8.6, type: 'voice', line: 'victory', chance: 0.6 },
+      { at: 8.6, type: 'voice', moment: 'tourSurrender', chance: 0.6 },
     ],
   };
 }

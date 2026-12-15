@@ -58,7 +58,7 @@ test('what is wrong with a declaration is said plainly', () => {
 
 test('every moment a line waits for is one the game raises (or is marked as still to come)', () => {
   // the modules that raise moments: a tag nobody raises would leave its lines silent for ever
-  const sources = ['./voiceMoments.mjs', './voiceRules.mjs', './voiceScenes.mjs', './voiceWatch.mjs', './voiceEncounters.mjs', './voiceLecture.mjs', './teamVoiceEvents.mjs', '../GameRuntime.mjs', '../../main.mjs', '../../menu/tour/tourFights.mjs', '../../../shared/sim/emotes.mjs']
+  const sources = ['./voiceMoments.mjs', './voiceRules.mjs', './voiceScenes.mjs', './voiceWatch.mjs', './voiceEncounters.mjs', './voiceLecture.mjs', './teamVoiceEvents.mjs', './effortString.mjs', '../GameRuntime.mjs', '../../main.mjs', '../../menu/tour/tourFights.mjs', '../../../shared/sim/emotes.mjs']
     .map((path) => readFileSync(new URL(path, import.meta.url), 'utf8')).join('\n');
   for (const [tag, about] of Object.entries(VOICE_TAGS)) {
     assert.ok(about.about, `${tag}: says what it is`);
@@ -89,7 +89,7 @@ test('the director\'s rules follow from the declarations: rank, rarity, cooldown
 
 test('a moment gives its lines in order: the most particular moment first, the wildcard and the grunt last', () => {
   const said = (tags, options) => linesFor('k', tags, options).map((say) => say.line);
-  assert.deepEqual(said({ death: 1, minorLethal: 1, magicDeath: 1 }), ['lateLine', 'magicDefeat', 'knightFallen', 'defeat', 'deceasedStatusV1', 'deceasedStatusV2', 'iNeedAMoment', 'goodLuckForgettingMe', 'takingToGrave', 'underworld', 'notTired', 'laugh', 'death']);
+  assert.deepEqual(said({ death: 1, minorLethal: 1, magicDeath: 1 }), ['lateLine', 'magicDefeat', 'knightFallen', 'defeat', 'deceasedStatusV1', 'deceasedStatusV2', 'iNeedAMoment', 'goodLuckForgettingMe', 'stubbedToe', 'takingToGrave', 'underworld', 'notTired', 'laugh', 'death']);
   assert.deepEqual(said(['kill', 'cleanSwordKill', 'subparKill']), ['hackSlash', 'subparStandard', 'killTaunt', 'notRightNow', 'funLifetime', 'choseNotSurvive', 'enjoyRestV1', 'goodLuckForgettingMe', 'youGetTheRest', 'workHard', 'laugh']);
   assert.deepEqual(said(['guardBreak']), ['lowerGuard', 'breakTaunt', 'offGuard']);
   assert.deepEqual(said(['dash']), ['dash', 'laugh']);

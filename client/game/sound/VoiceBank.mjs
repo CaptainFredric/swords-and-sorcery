@@ -5,6 +5,7 @@ import { AudibleHistory } from './audibleHistory.mjs';
 
 import { VOICE_HEARING, VOICE_LINES, VoiceDirector } from './voiceRules.mjs';
 import { OTHER_KNIGHTS } from './voiceTimbre.mjs';
+import { recordedTakes } from './voiceLines.mjs';
 import { appUrl } from '../../appUrl.mjs';
 
 const BASE = '/client/assets/voice/';
@@ -28,6 +29,43 @@ export function loopTurn(channels, sampleRate, seconds) {
     turn.set(data.subarray(from, from + length));
     for (let i = 0; i < ease; i += 1) { turn[i] *= i / ease; turn[length - 1 - i] *= i / ease; }
     return turn;
+  });
+}
+
+// a crossfade where two spans of a borrowed take meet, and the ease at each end of the whole (seconds)
+export const BORROW = Object.freeze({ joinSec: 0.03, easeInSec: 0.004, easeOutSec: 0.07 });
+
+/**
+ * A line cut from another's recording (its declared `borrows`: spans of that take, in order), as channels: the spans
+ * joined with an equal-power crossfade, the start eased in and the end eased out (so a span cut mid-breath ends as a
+ * breath, not a click). { channels, sampleRate } in, Float32Array channels out.
+ */
+export function borrowedTake(channels, sampleRate, spans, rule = BORROW) {
+  const join = Math.round(rule.joinSec * sampleRate);
+  const pieces = spans.map(([from, to]) => {
+    const a = Math.max(0, Math.round(from * sampleRate)), b = Math.min(channels[0].length, Math.round(to * sampleRate));
+    return channels.map((data) => data.slice(a, Math.max(a, b)));
+  });
+  const length = pieces.reduce((sum, piece, i) => sum + piece[0].length - (i ? Math.min(join, piece[0].length, pieces[i - 1][0].length) : 0), 0);
+  return channels.map((_, c) => {
+    const out = new Float32Array(Math.max(1, length));
+    let at = 0;
+    pieces.forEach((piece, i) => {
+      const data = piece[c];
+      const overlap = i ? Math.min(join, data.length, pieces[i - 1][c].length) : 0;
+      at -= overlap;
+      for (let k = 0; k < data.length; k += 1) {
+        if (k < overlap) {
+          const t = (k + 0.5) / overlap;
+          out[at + k] = out[at + k] * Math.cos(t * Math.PI / 2) + data[k] * Math.sin(t * Math.PI / 2);
+        } else out[at + k] = data[k];
+      }
+      at += data.length;
+    });
+    const easeIn = Math.min(out.length, Math.round(rule.easeInSec * sampleRate)), easeOut = Math.min(out.length, Math.round(rule.easeOutSec * sampleRate));
+    for (let k = 0; k < easeIn; k += 1) out[k] *= k / easeIn;
+    for (let k = 0; k < easeOut; k += 1) out[out.length - 1 - k] *= k / easeOut;
+    return out;
   });
 }
 
@@ -65,7 +103,8 @@ export class VoiceBank {
     try {
       if (typeof fetch === 'function') manifest = await (await fetch(appUrl(`${this.base}manifest.json`), { cache: 'no-cache' })).json();
     } catch { /* no voice recorded yet: the knight fights in silence */ }
-    this.recorded = new Map(Object.entries(manifest?.lines ?? {}).map(([name, takes]) => [name, takes.length]));
+    // (a line cut from another's recording is recorded once that one is)
+    this.recorded = recordedTakes(manifest?.lines ?? {});
     this.archiveAddedOn = new Map(Object.entries(manifest?.addedOn ?? {}));
     this.resolveListed();
     return manifest;
@@ -87,7 +126,19 @@ export class VoiceBank {
         this.takeBeats.get(name).push(Array.isArray(take.beats) ? take.beats : null);
       }
     }
+    this.#borrow();
     this.resolveReady();
+  }
+
+  // the lines cut from another's recording: cut once its take is in (its first take, the spans declared)
+  #borrow() {
+    for (const [name, rule] of Object.entries(VOICE_LINES)) {
+      const take = rule.borrows ? this.takes.get(rule.borrows.line)?.[0] : null;
+      if (!take?.getChannelData || !this.engine.buffer) continue;
+      const channels = Array.from({ length: take.numberOfChannels }, (_, i) => take.getChannelData(i));
+      this.takes.set(name, [this.engine.buffer(borrowedTake(channels, take.sampleRate, rule.borrows.spans), take.sampleRate)]);
+      this.takeBeats.set(name, [null]);
+    }
   }
 
   async #decode(file) {

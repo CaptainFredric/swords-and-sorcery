@@ -910,8 +910,9 @@ export class TourDirector {
         this.starsUntil = this.time + (cue.seconds ?? 1.8);
         break;
       case 'voice':
-        // a line, or a moment (its lines, the first said the only one: voiceLines.mjs); his lines are his, said only
-        // while the round is his
+        // a line, or a moment (its lines, the first said the only one; the round's own moments, tourBested and
+        // tourSurrender, give one line by share, so a fight does not always end in the same words: voiceLines.mjs);
+        // his lines are his, said only while the round is his
         if (this.voice && traveller.kind === HERO && Math.random() < cue.chance) {
           if (cue.moment) linesFor('tour-spellblade', [cue.moment]).some((say) => this.#say(say.line));
           else this.#say(cue.line);

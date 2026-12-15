@@ -36,6 +36,7 @@ import { triggerAllAbortDestruction } from './dragOon.mjs';
 import { practiceBiByeCommand,practiceSelectSiegeSkill,practiceSiegeCommand } from './practiceSiege.mjs';
 import { requestHighGroundsMachine } from './highGroundsFoundry.mjs';
 import { spawnPracticeSiegeOperator, removePracticeSiegeOperator, resetPracticeSiegeOperator } from './practiceSiegeOperators.mjs';
+import { spawnPracticeAlly, removePracticeAlly, configurePracticeAlly } from './practiceAlly.mjs';
 import { readyPracticeUltimate, configurePracticeOneHit, configurePracticeDragOon, removePracticeDummy, resetPracticePlayer, setPracticeDummyMode, spawnPracticeDummy } from './practice.mjs';
 // What a host (the game server, or the browser playing alone when the server cannot be reached) says to its
 // Spellblades and does with what they send. The same shapes either way, so the client cannot tell who is hosting
@@ -92,6 +93,7 @@ export function serializeLobby(room) {
       team: p.team ?? null,
       actorKind: p.actorKind,
       practiceMode: p.practiceMode ?? null,
+      practiceAlly: p.practiceAlly ? { behavior: p.practiceAlly.behavior } : null,
       practiceSiegeOperator: p.practiceSiegeOperator ? {...p.practiceSiegeOperator} : null,
       connected: p.connected,
       arenaReady: Boolean(p.arenaReady),
@@ -357,6 +359,7 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
       team: p.team ?? null,
       actorKind: p.actorKind,
       practiceMode: p.practiceMode ?? null,
+      practiceAlly: p.practiceAlly ? { behavior: p.practiceAlly.behavior } : null,
       practiceSiegeOperator: p.practiceSiegeOperator ? {...p.practiceSiegeOperator} : null,
       connected: p.connected,
       arenaReady: Boolean(p.arenaReady),
@@ -920,6 +923,15 @@ export function applyRoomCommand(room, player, message, time) {
       if (room.mode !== GAME_MODES.PRACTICE) return { rejected: PRACTICE_REJECTED };
       return spawnPracticeDummy(room, message.mode, time, player.id,
         room.inspectionEnabled ? message.inspectionReference : null) ? { lobby: true } : { rejected: PRACTICE_REJECTED };
+    case 'practiceAlly': {
+      // Squire Lowe Lee: call, send away, stay, follow, wound again (practiceAlly.mjs)
+      if(room.sharedPractice&&room.sharedPracticeHostId!==player.id)return {rejected:'Only the Shared Practice host may configure dummies.'};
+      if (room.mode !== GAME_MODES.PRACTICE) return { rejected: PRACTICE_REJECTED };
+      const action = String(message.action ?? '');
+      if (action === 'spawn') return spawnPracticeAlly(room, time, player.id) ? { lobby: true } : { rejected: PRACTICE_REJECTED };
+      if (action === 'remove') return removePracticeAlly(room, time) ? { lobby: true } : { rejected: PRACTICE_REJECTED };
+      return configurePracticeAlly(room, player.id, { action }, time) ? {} : { rejected: PRACTICE_REJECTED };
+    }
     case 'practiceRemoveDummy':
       if(room.sharedPractice&&room.sharedPracticeHostId!==player.id)return {rejected:'Only the Shared Practice host may remove dummies.'};
       return room.mode === GAME_MODES.PRACTICE && removePracticeDummy(room) ? { lobby: true } : { rejected: PRACTICE_REJECTED };
