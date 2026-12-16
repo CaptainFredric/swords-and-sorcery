@@ -21,14 +21,15 @@ export const MENU_SHOTS = Object.freeze({
   armoryCenter: shot([0.2, 1.45, 1.5], [-1.0, 0.95, 5.5], 38),
   // Breakthrough deployment banner: wider view framing the Spellblade angled toward battle plan
   breakthrough: shot([2.1, 1.4, -0.4], [0.1, 2.9, 13.0], 43),
-  // Connected Siege Workshop in the engineering courtyard
-  siege: shot([21, 3.0, -5.4], [14, 1.1, 0], 40),
+  // Connected Siege Workshop in the engineering courtyard (clear of tourney fence pillars)
+  siege: shot([20.2, 2.45, -2.1], [14, 1.0, 0], 45),
   // Heraldry Chamber framing the Spellblade and his back banner / cape
   heraldry: shot([0.65, 1.45, 1.6], [-0.62, 0.95, 5.5], 38),
 });
 
 const SCREEN_SHOTS = Object.freeze({
   MAIN_MENU: 'main',
+  SIEGE_BLADES_MENU: 'breakthrough',
   BREAKTHROUGH_MENU: 'breakthrough',
   SOLO_MENU: 'solo',
   ROOMS_MENU: 'lobby',
@@ -93,6 +94,23 @@ export function aimAt(shot, subject, { share = 0.5, aspect = 16 / 9 } = {}) {
   const s = Math.sin(turn);
   const turned = [look[0] * c - look[1] * s, look[0] * s + look[1] * c];
   return { camera: [...shot.camera], target: [cx + turned[0], shot.target[1], cz + turned[1]], fov: shot.fov };
+}
+
+/**
+ * The shot with him standing in a gap: `share` of the way across and no wider than `room` of the screen's width (both
+ * banners up, he stands between them). Too narrow a gap and the camera steps back along its own line until he fits.
+ */
+const KNIGHT_WIDTH = 1.3; // metres, his sword at his side
+export function standIn(shot, subject, { share = 0.5, room = 1, aspect = 16 / 9 } = {}) {
+  const spread = 2 * Math.tan((shot.fov * Math.PI) / 360) * aspect;
+  const away = [shot.camera[0] - subject[0], shot.camera[2] - subject[2]];
+  const distance = Math.hypot(away[0], away[1]);
+  const wanted = Math.min(distance * 1.8, KNIGHT_WIDTH / (spread * room));
+  if (!(distance > 0) || wanted <= distance) return aimAt(shot, subject, { share, aspect });
+  const back = (wanted - distance) / distance;
+  const move = [away[0] * back, away[1] * back];
+  return aimAt({ ...shot, camera: [shot.camera[0] + move[0], shot.camera[1], shot.camera[2] + move[1]],
+    target: [shot.target[0] + move[0], shot.target[1], shot.target[2] + move[1]] }, subject, { share, aspect });
 }
 
 export function menuMoveSeconds(from, to) {

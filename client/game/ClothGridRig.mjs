@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CLOTH_COLLIDERS, CLOTH_GRID_SPECS, clothSegmentTurn, createClothGrid, impulseClothGrid, loadedBoneName, resetClothGrid, stepClothGrid } from './clothGrid.mjs';
+import { CLOTH_COLLIDERS, CLOTH_GRID_SPECS, clothSegmentTurn, createClothGrid, foldClothOnSeat, impulseClothGrid, loadedBoneName, resetClothGrid, stepClothGrid } from './clothGrid.mjs';
 
 const _v = new THREE.Vector3();
 const _a = new THREE.Vector3();
@@ -52,6 +52,29 @@ export class ClothGridRig {
     }
     this.enabled = this.grids.length > 0;
     this.wind = [0, 0, 0];
+    this.inertia = null;
+    this.coarse = false;
+  }
+
+  /**
+   * How far off the knight is from the view, as it looks ('far': a cape a few pixels tall, stepped with less detail;
+   * 'near', the default). RemotePlayers sets it each frame; a knight in the Armory or the hand is always near.
+   */
+  setDetail(detail) {
+    this.coarse = detail === 'far';
+  }
+
+  /**
+   * How much of his own motion the cloth feels, overriding the specs' share ({ move?, turn? }, 0..1; null: the
+   * specs'). The Armory spins him on the spot to be looked at, and there the cape should swing out and trail the turn.
+   */
+  setInertia(inertia) {
+    this.inertia = inertia ? { ...inertia } : null;
+    for (const grid of this.grids) if (grid.sim) grid.sim.spec = this.#spec(grid);
+  }
+
+  #spec(grid) {
+    return this.inertia ? { ...grid.spec, inertia: { ...grid.spec.inertia, ...this.inertia } } : grid.spec;
   }
 
   // the cloth on its drape this frame: every cloth bone back on its bind turn, read off in the world
@@ -94,10 +117,13 @@ export class ClothGridRig {
   }
 
   // Call right after the mixer (and the procedural layer) has written this frame's pose.
-  apply(dt) {
+  // (seat: seated, { y, back? { point, normal } }: the cloth rests on the seat, not the ground under it, and stays in
+  // front of the seat's back, folded between him and it, not hanging out behind his chair)
+  apply(dt, { seat = null } = {}) {
     if (!this.enabled) return;
     this.root.updateWorldMatrix(true, false);
-    const ground = this.root.getWorldPosition(_v).y + 0.02;
+    const ground = Math.max(this.root.getWorldPosition(_v).y + 0.02, Number.isFinite(seat?.y) ? seat.y : -Infinity);
+    const walls = seat?.back ? [seat.back] : [];
     // where he is and which way he faces (the cloth is carried with all but its inertia share of that)
     const body = { position: _v.toArray(), quaternion: this.root.getWorldQuaternion(_world).toArray() };
     for (const grid of this.grids) {
@@ -106,8 +132,14 @@ export class ClothGridRig {
       // (its side of him turns with him; its height limit is the world's: leaning into a dash, the cape streams out
       // level behind him at most, not up over his head)
       const side = { outward: _a.copy(grid.outward).applyQuaternion(_anchorTurn).toArray(), up: [0, 1, 0] };
-      if (!grid.sim) { grid.sim = createClothGrid(grid.spec, drape.targets); resetClothGrid(grid.sim, drape.targets, body); }
-      else if (dt > 0) stepClothGrid(grid.sim, dt, { targets: drape.targets, colliders: this.#colliders(grid), ground, wind: this.wind, body, ...side });
+      // (seated against a chair back, the cloth behind him, the cape, is laid down his back and up the chair's, not
+      // simulated: in the gap between them it could only crumple out over the chair's sides)
+      const behind = seat?.back && side.outward[0] * seat.back.normal[0] + side.outward[1] * seat.back.normal[1] + side.outward[2] * seat.back.normal[2] < 0;
+      if (behind) {
+        grid.sim ??= createClothGrid(this.#spec(grid), drape.targets);
+        resetClothGrid(grid.sim, foldClothOnSeat(drape.targets, seat), body);
+      } else if (!grid.sim) { grid.sim = createClothGrid(this.#spec(grid), drape.targets); resetClothGrid(grid.sim, drape.targets, body); }
+      else if (dt > 0) stepClothGrid(grid.sim, dt, { targets: drape.targets, colliders: this.#colliders(grid), ground, walls, wind: this.wind, body, ...side, coarse: this.coarse });
       else resetClothGrid(grid.sim, drape.targets, body);
       this.#write(grid, drape);
     }

@@ -20,7 +20,7 @@ export function launchAcceptanceChrome(bin, profile, log, { width=1280, height=8
   console.log('[CHROME START]',JSON.stringify({bin,pid:child.pid,log,width,height}));
   async function target() {
     let last;
-    const deadline=Date.now()+30000;
+    const deadline=Date.now()+60000; // (a GitHub runner often needs 6-15 s for its first Chrome, now and then more)
     while(Date.now()<deadline && !spawnError && child.exitCode===null && !child.signalCode){
       try{
         const port=(await readFile(join(profile,'DevToolsActivePort'),'utf8')).split('\n')[0];

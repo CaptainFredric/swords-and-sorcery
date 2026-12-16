@@ -27,7 +27,46 @@ export const DEATH_CAM = Object.freeze({
  */
 export function killerCamPolicy(mode) {
   if ([GAME_MODES.DUEL, GAME_MODES.BOT_DUEL, GAME_MODES.PRACTICE, GAME_MODES.FFA].includes(mode)) return { look: 'follow' };
+  // out for the rest of the round, not for a few seconds: the glimpse, then a teammate still fighting
+  if (mode === GAME_MODES.SIEGE_BLADES) return { look: 'glimpse', seconds: 0.8, then: 'ally' };
   return { look: 'glimpse', seconds: 0.8 };
+}
+
+/** How long after the fall the glimpse of the killer is over. */
+export const glimpseOver = (policy) =>
+  DEATH_CAM.react * 0.5 + DEATH_CAM.fall + DEATH_CAM.hold + DEATH_CAM.lift + (policy?.seconds ?? 0.8);
+
+/** The teammate to watch once I am out: the one being watched while he stands, else the next who does (null: none). */
+export function allyToWatch(players, me, watchingId = null) {
+  if (!me?.team) return null;
+  const standing = (players ?? []).filter((p) => p.id !== me.id && p.team === me.team && p.alive !== false && p.position);
+  return standing.find((p) => p.id === watchingId) ?? standing[0] ?? null;
+}
+
+export const ALLY_CAM = Object.freeze({ chest: 1.5, machine: 9.5, foot: 4.5, up: 0.12, down: -1.1, turn: 0.7 });
+/**
+ * Over a teammate's shoulder, turned by my own look: `body` his feet ([x, y, z]), `mounted` whether he is at a machine.
+ * My look never takes the view under the ground he stands on, nor a wall between us.
+ */
+export function allyCamera(body, { yaw = 0, pitch = 0, mounted = false, reach = null } = {}) {
+  const c = ALLY_CAM;
+  const tip = Math.max(c.down, Math.min(c.up, pitch - 0.22));
+  const anchor = [body[0], body[1] + c.chest, body[2]];
+  const back = mounted ? c.machine : c.foot;
+  const want = [anchor[0] + Math.sin(yaw) * Math.cos(tip) * back, anchor[1] - Math.sin(tip) * back, anchor[2] + Math.cos(yaw) * Math.cos(tip) * back];
+  return { position: reach ? clip(reach, anchor, want, 0.3) : want, yaw, pitch: tip, roll: 0 };
+}
+
+/** One view turning into another (0: from, 1: to), the short way round. */
+export function blendViews(from, to, t) {
+  const s = smooth(t);
+  return {
+    ...to,
+    position: from.position.map((v, i) => lerp(v, to.position[i], s)),
+    yaw: lerpAngle(from.yaw, to.yaw, s),
+    pitch: lerp(from.pitch, to.pitch, s),
+    roll: lerp(from.roll ?? 0, to.roll ?? 0, s),
+  };
 }
 
 const clamp01 = (t) => Math.max(0, Math.min(1, t));
@@ -134,7 +173,7 @@ export function deathCamera(age, death, killer = null, { policy = { look: 'follo
   };
 }
 
-const HOW = Object.freeze({ sword: 'Sword', fireball: 'Fireball', burn: 'Fireball’s burn', frostfire: 'Frostfire', gale: 'Gale Garner', gauntlet: 'Gauntlet', rupture: 'Sunder All That Rusts', vortex: 'Blazing Vortex', ember: 'Blazing Vortex', vortexFire: 'Blazing Vortex', vortexBlaze: 'Blazing Vortex', abyss: 'The fall' });
+const HOW = Object.freeze({ sword: 'Sword', fireball: 'Fireball', burn: 'Fireball’s burn', frostfire: 'Frostfire', gale: 'Gale Garner', gauntlet: 'Gauntlet', rupture: 'Sunder All That Rusts', vortex: 'Blazing Vortex', ember: 'Blazing Vortex', vortexFire: 'Blazing Vortex', vortexBlaze: 'Blazing Vortex', 'fight-flight-terminal': 'Flight to the Valkyrie', 'fight-flight-burning-ground': 'Valkyrie flames', 'dragoon-rite-of-ascension': 'Rite of Ascension blast', 'dragoon-rite-crew': 'Rite of Ascension', 'dragoon-rite-exhaust': 'DRAG-OON inferno exhaust', 'dragoon-all-abort-crew': 'Machine destruction', 'dragoon-all-abort': 'All Abort! blast', 'dragoon-abort': 'All Abort! blast', 'brimming-internal-heat': 'Brimming internal heat', overheat: 'Furnace overpressure', destroy: 'Machine destruction', abyss: 'The fall' });
 
 /**
  * What the death card says: who (and how), and how close it was: SLAIN BY ASTRA, 3 HP REMAINING.
@@ -142,7 +181,14 @@ const HOW = Object.freeze({ sword: 'Sword', fireball: 'Fireball', burn: 'Firebal
  */
 export function deathCardText({ killerName = null, source = null, killerHealth = null } = {}) {
   const how = HOW[source] ?? (source ? source[0].toUpperCase() + source.slice(1) : '');
-  if (!killerName) return { name: source === 'abyss' ? 'THE ABYSS' : 'THE FALL', how: HOW.abyss, left: '' };
-  const left = Number.isFinite(killerHealth) && killerHealth > 0 ? `${Math.ceil(killerHealth)} HP REMAINING` : '';
+  if (!killerName) {
+    if (source === 'siege-machine-lost') return { name: 'MACHINE DESTROYED', how: '', left: '' };
+    if (source === 'dragoon-rite-of-ascension' || source === 'dragoon-rite-crew') return { name: 'ASCENDED', how: 'Rite of Ascension', left: '' };
+    if (source === 'brimming-internal-heat' || source === 'dragoon-overheat') return { name: 'OVERPRESSURE', how: how || 'Brimming internal heat', left: '' };
+    if (source === 'dragoon-all-abort-crew' || source === 'dragoon-abort' || source === 'overheat' || source === 'destroy') return { name: 'ALL ABORT!', how: how || 'Machine destruction', left: '' };
+    if (typeof source === 'string' && source.startsWith('dragoon')) return { name: 'DRAG-OON', how, left: '' };
+    return { name: source === 'abyss' ? 'THE ABYSS' : 'THE FALL', how: HOW.abyss, left: '' };
+  }
+  const left = source !== 'fight-flight-terminal' && Number.isFinite(killerHealth) && killerHealth > 0 ? `${Math.ceil(killerHealth)} HP REMAINING` : '';
   return { name: killerName, how, left };
 }

@@ -69,6 +69,12 @@ test('the seeking banner counts the wait, the other seekers and offers a bot onc
   assert.equal(seekView({ active: true, since: 0, others: 2, botOffer: true }, 31).detail, '2 others seeking');
   assert.equal(seekView({ active: true, since: 0, others: 1, botOffer: true }, 31).offerBot, true);
   assert.equal(seekView({ active: true, since: 0, others: 1, botOffer: true }, 31, 'BOT_DUEL').offerBot, false, 'not while already fighting the bot');
+  const siegeView = seekView({ active: true, queue: 'siege', since: 10, others: 1, botOffer: true }, 42);
+  assert.equal(siegeView.title, 'SEEKING A SIEGE OPPONENT · 0:32');
+  assert.match(siegeView.detail, /^1v1 · 3 rounds · Rotating battlefield · 1 other seeking$/);
+  assert.equal(siegeView.botLabel, 'BATTLE BOTS INSTEAD');
+  assert.equal(siegeView.botNote, 'Ends human matchmaking search');
+  assert.equal(seekView({ active: true, queue: 'siege', since: 0, others: 0, botOffer: true }, 31, 'SIEGE_BLADES').offerBot, false);
 });
 
 test('open rooms read as where they are, how full, and what is happening', async () => {
@@ -81,4 +87,17 @@ test('open rooms read as where they are, how full, and what is happening', async
     ['Castleward', '1/8', 'GATHERING'],
     ['The Shattered Keep', '5/8', 'FIGHTING · 3:12 LEFT'],
   ]);
+});
+
+test('a match against bots in this browser names the fight, and offers no room to share', () => {
+  const players = [{ id: 'me', name: 'Ada', actorKind: 'human', connected: true }, { id: 'b', name: 'Rival Knight', actorKind: 'bot', connected: true, team: 'DEFENDERS' }];
+  const duel = lobbyView({ mode: 'BOT_DUEL', roomState: 'COUNTDOWN', worldId: 'castleward', botSkill: 'spellblade', players }, { localId: 'me', solo: true });
+  assert.equal(duel.title, 'YOU AGAINST THE SPELLBLADE');
+  for (const mode of ['BREAKTHROUGH', 'HIGH_GROUNDS', 'SIEGE_BLADES', 'EDGE_OF_VICTORY']) {
+    const view = lobbyView({ mode, roomState: 'WAITING', worldId: 'castleward', players }, { localId: 'me', solo: true });
+    assert.equal(view.title, 'YOU AND THE BOTS');
+    assert.equal(view.action.visible, false, mode);
+    assert.doesNotMatch(`${view.footer} ${view.players.map((p) => p.status).join(' ')}`, /code|invite|friends|OPEN SEAT|joining/i, mode);
+  }
+  assert.equal(lobbyView({ mode: 'BREAKTHROUGH', roomState: 'WAITING', worldId: 'castleward', players }, { localId: 'me' }).title, null);
 });

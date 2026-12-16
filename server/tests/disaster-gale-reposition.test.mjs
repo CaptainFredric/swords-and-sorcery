@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Room} from '../../shared/sim/Room.mjs';
-import {tryUltimate,releaseOneHitCharge,stepRoom,applyDamage} from '../../shared/sim/combat.mjs';
+import {tryUltimate,releaseOneHitCharge,stepRoom,applyDamage,detonateOneHitWave} from '../../shared/sim/combat.mjs';
 import {applyRoomCommand,serializeSnapshot} from '../../shared/sim/wire.mjs';
 import {PROWESS} from '../../shared/src/prowess.mjs';
 import {ONE_HIT_RULES} from '../../shared/src/oneHitOfWondersRules.mjs';
@@ -53,32 +53,47 @@ test('Grounded Full Gale gets the slam AND one shared-registry travelling wave',
   assert.equal(terminal[0].radius,ONE_HIT_RULES.waveTerminalRadius);
   assert.equal(terminal[0].groundBlast,true);
 });
-test('a guarding defender stops and detonates Gale wave without duplicate HP or Guard loss',()=>{
-  const {room,a,b}=battle({gale:2});
-  b.position={x:10,y:0,z:0};
-  b.yaw=Math.PI/2;b.input.yaw=b.yaw;
-  b.guarding=true;b.guardStartedAt=0;b.guardStamina=100;
-  assert.equal(tryUltimate(room,'a',9),true);
-  run(room,9,10.8);
-  const explosion=impacts(room).find(e=>e.cause==='guard');
-  assert.ok(explosion,'the wave explodes on a defended sword contact');
-  assert.ok(explosion.point.x>7&&explosion.point.x<12,
-    'impact is near the guard, not the far 22m range limit');
-  assert.equal(damage(room,b.id).length,0,'guarded victim has no decisive HP hit');
-  assert.equal(b.guardStamina,60,'one guard contact costs exactly 40 stamina');
-  assert.equal(waves(room).length,1,'one wave launched');
-  assert.equal(room.events.filter(e=>e.type==='oneHitWaveResolved').length,1,
-    'guarded wave resolves once');
+test('Guard absorbs its own Gale contact but the wave passes on to the next Spellblade, without Steel',()=>{
+  // Full Steel changes fields and cooldowns, not whether a person can stand
+  // in front of this pressure wave to stop everybody behind them.
+  for(const steel of [0,2]){
+    const {room,a,b}=battle({gale:2,steel});
+    const behind=room.addServerActor({
+      id:'behind-'+steel,name:'Behind Guard',actorKind:'dummy',
+    },0);
+    b.position={x:10,y:0,z:0};
+    b.yaw=Math.PI/2;b.input.yaw=b.yaw;
+    b.guarding=true;b.guardStartedAt=0;b.guardStamina=100;
+    behind.position={x:15,y:0,z:0};
+    behind.spawnProtectionUntil=0;
+    assert.equal(tryUltimate(room,'a',9),true);
+    // (long enough for the wave to reach its range, as the other range tests here: it ends at about 10.87)
+    run(room,9,11.3);
+    const end=impacts(room);
+    assert.equal(end.length,1,'the wave still ends with a single terminal blast');
+    assert.equal(end[0].cause,'range','Guard never steals terminal detonation');
+    assert.ok(end[0].point.x>19,'the explosion is beyond both Spellblades');
+    assert.equal(damage(room,b.id).length,0,'raised Guard still protects HP');
+    assert.equal(b.guardStamina,60,'the defended contact still costs 40 Guard');
+    assert.equal(room.events.filter(e=>
+      e.type==='block'&&e.oneHit&&e.defenderId===b.id).length,1,
+      'a passing wave cannot farm extra blocks or drain');
+    assert.equal(damage(room,behind.id).length,1,
+      'an unguarded Spellblade behind Guard is still struck once');
+    assert.equal(waves(room).length,1);
+    assert.equal(room.events.filter(e=>e.type==='oneHitWaveResolved').length,1,
+      'one wave launch has exactly one terminal resolution');
+  }
 });
 
-test('Fire terminal wave explosion equals a plain grounded slam, smaller than a Fire slam',()=>{
+test('Fire terminal wave explosion widens beyond plain Gale while remaining smaller than a Fire slam',()=>{
   const {room,b}=battle({gale:2,fire:1});
   assert.equal(tryUltimate(room,'a',9),true);
   run(room,9,11.3);
   assert.equal(damage(room,b.id).length,1);
   const terminal=impacts(room);
   assert.equal(terminal.length,1);
-  assert.equal(terminal[0].radius,3.4);
+  assert.equal(terminal[0].radius,4.0);
   assert.equal(room.events.find(e=>e.type==='oneHitImpact'&&e.form==='ground').radius,4.6);
 });
 test('Full Gale plus Lightning teleports UP from the ground, then aims the wave independently',()=>{
@@ -200,4 +215,76 @@ test('Full Steel keeps the last HP after the airborne wave expires; future damag
   assert.equal(a.health,1);
   applyDamage(room,'b','a',10,'sword',12);
   assert.equal(a.alive,false,'a NEW blow outside the protected interval can kill');
+});
+
+test('real decisive Disaster deaths name the ground slam, passing Windblade, and terminal Fire blast',()=>{
+ const cases=[
+  {label:'ground impact',tiers:{gale:2},x:1.8,kind:'disaster-ground-slam'},
+  {label:'passing pressure blade',tiers:{gale:2},x:9,kind:'disaster-windblade'},
+  {label:'endpoint Fire explosion',tiers:{gale:2,fire:1},x:24,kind:'disaster-terminal-fire'},
+ ];
+ for(const scenario of cases){
+  const {room,b}=battle(scenario.tiers);
+  b.position={x:scenario.x,y:0,z:0};
+  b.health=1;
+  assert.equal(tryUltimate(room,'a',9),true,scenario.label);
+  run(room,9,11.5);
+  const deaths=room.events.filter(e=>e.type==='death'&&e.victimId===b.id);
+  assert.equal(deaths.length,1,scenario.label+' scores exactly one death');
+  assert.equal(deaths[0].source,'one_hit_of_wonders',scenario.label+' retains real damage source');
+  assert.equal(deaths[0].killContext,scenario.kind,
+    scenario.label+' was witnessed by server, not guessed from weapon equipped');
+ }
+});
+test('distinct Disaster finishing phases do not overwrite near-full or Lightning-teleport signatures',()=>{
+ const {room,a,b}=battle({gale:2,lightning:2,fire:2,frost:2,steel:2});
+ // (just beyond the charge halo's reach: its own small Fire contact is not a finishing phase)
+ b.position.x=1.9;
+ b.health=1;
+ // Unlike an ordinary ground cast, this held Lightning charge uses the
+ // final authoritative aim to choose the grounded teleport slam.
+ assert.equal(tryUltimate(room,'a',9,{held:true}),true);
+ run(room,9,9.55);
+ assert.equal(releaseOneHitCharge(room,'a',9.55,{yaw:-Math.PI/2,pitch:0}),true);
+ const deaths=room.events.filter(e=>e.type==='death'&&e.victimId===b.id);
+ // A teleport can land past a nearby victim; source identity must remain
+ // correct for whatever (if anything) the later wave actually hits.
+ for(const death of deaths)assert.ok([
+  'lightning-teleport-slam','nearly-full-disaster','disaster-ground-slam',
+  'disaster-windblade','disaster-terminal-fire'
+ ].includes(death.killContext));
+});
+
+
+test('manual Gale blast respects a facing Guard at its exact center, but a rear detonation can bypass it',()=>{
+ const detonation=(offset,guardYaw,alreadyTouched=false)=>{
+  const {room,a,b}=battle({gale:2});
+  b.position={x:10,y:2,z:0};b.velocity={x:0,y:0,z:0};b.history=[];
+  b.yaw=guardYaw;b.input.yaw=guardYaw;
+  b.guarding=true;b.guardHeld=true;b.guardStartedAt=8;b.guardStamina=100;
+  const wave={id:'directional-manual',ownerId:a.id,
+    position:{x:10+offset,y:3,z:0},direction:{x:1,y:0,z:0},
+    bornAt:9,distance:10+offset,tiers:{fire:0,frost:0,gale:2,lightning:0,steel:0},
+    hitIds:alreadyTouched?[b.id]:[],fromGround:false,launchYaw:-Math.PI/2};
+  room.oneHitWaves=[wave];
+  assert.equal(detonateOneHitWave(room,a.id,wave.id,9.2),true);
+  assert.equal(room.oneHitWaves.length,0);
+  return {b,hit:damage(room,b.id).length,blocks:room.events.filter(e=>
+    e.type==='block'&&e.oneHit&&e.defenderId===b.id).length,
+    impact:impacts(room)[0]};
+ };
+ const center=detonation(0,Math.PI/2);
+ assert.equal(center.hit,0,'a wave exploding at precisely zero horizontal separation is not free Guard bypass');
+ assert.equal(center.blocks,1);
+ assert.equal(center.b.guardStamina,60,'Guard pays its normal single 40-stamina contact');
+ assert.equal(center.impact.cause,'manual');
+ const rear=detonation(1.5,Math.PI/2);
+ assert.equal(rear.hit,1,'a real rear-angle blast defeats a front-facing Guard');
+ assert.equal(rear.blocks,0);
+ const front=detonation(-1.5,Math.PI/2);
+ assert.equal(front.hit,0,'an ordinary forward blast is still blockable');
+ assert.equal(front.blocks,1);
+ const shared=detonation(1.5,Math.PI/2,true);
+ assert.equal(shared.hit,0,'the same wave cannot strike its earlier defended target twice');
+ assert.equal(shared.blocks,0,'the prior contact cannot drain Guard again');
 });

@@ -2,7 +2,7 @@
 // are authoritative gameplay timing; visual channels never grant damage.
 import {biByeCondition} from './biByeComponents.mjs';
 import {authoredBiByeSweepVolumes} from './biByeSweepGeometry.mjs';
-import {skillOperator,endSiegeSkill,skillEvent,SIEGE_SKILLS} from './siegeSkills.mjs';
+import {skillOperator,endSiegeSkill,skillEvent,spendSiegeSkill,SIEGE_SKILLS} from './siegeSkills.mjs';
 import {orientedBoxHit,boxWorld} from '../src/orientedBox.mjs';
 import {surfaceHeightAt} from '../src/collision.mjs';
 import {postureOf} from '../src/body.mjs';
@@ -13,6 +13,9 @@ import {areAllies} from '../src/teams.mjs';
 import {soFistVolumes} from './soFistGeometry.mjs';
 import {damageSoFistication} from './soFistication.mjs';
 import {fightFlightHitVolumes,damageFightFlight} from './fightFlightComponents.mjs';
+import {dragOonHitVolumes} from './dragOonGeometry.mjs';
+import {getFleetMachines,getMachineKind,damageFleetMachine} from './fleetGeometry.mjs';
+import {practiceSiege,siegeReady} from '../src/practiceRecast.mjs';
 
 export const BI_BYE_SWEEP=Object.freeze({
   single:1.65,opening:1.04,loop:1.20,settleClip:2.20,
@@ -143,9 +146,9 @@ function readyToStart(b){
 function start(room,b,p,now,kind){
  if(!skillOperator(room,b,p,now))return 'Operate the ballista to use its bow sweep.';
  if(!readyToStart(b))return 'Finish the current weapon mechanism or repair the supports.';
- if(kind==='single'&&!biByeHeavySweepReady(b,now))
+ if(kind==='single'&&!biByeHeavySweepReady(b,now)&&!practiceSiege(room,p))
   return 'A Sharp Turn and Bolt II share a four-second recovery.';
- if(kind==='skill'&&(b.skill?.id!=='lookAroundAndFindOut'||b.skill.phase!=='idle'||now+1e-8<b.skill.readyAt))
+ if(kind==='skill'&&(b.skill?.id!=='lookAroundAndFindOut'||b.skill.phase!=='idle'||!siegeReady(room,b,p,b.skill.readyAt,now)))
   return 'Look Around and Find Out is not ready.';
  if(!biByeSweepClearance(b,room.world))return 'The bow does not have physical clearance for a full turn.';
  b.trackingSince=null;b.pendingVolley=null;b.coupling='INDEPENDENT';b.couplingProgress=0;
@@ -191,7 +194,7 @@ export function finishBiByeSweep(room,b,now,reason='finished'){
   // A spin may need longer than the clip's nominal .24s to settle.
   // The operator stands only after the actual physical action resolves.
   b.lastSweepEndAt=now;
-  b.skill.readyAt=Math.max(b.skill.readyAt??0,now+SIEGE_SKILLS.lookAroundAndFindOut.cooldown);
+  spendSiegeSkill(b.skill,now,SIEGE_SKILLS.lookAroundAndFindOut.cooldown);
   endSiegeSkill(b,now);
   if(room)skillEvent(room,b,now,'ended',{reason});
  }
@@ -222,25 +225,29 @@ function hitPlayer(room,b,s,player,point,normal,now,angle){
   revolution:s.revolution,sweepAngle:angle,at:now});
 }
 function hitMachines(room,b,s,oldBlades,newBlades,now,angle){
- for(const machine of [room.soFistication,room.fightFlight]){
-  if(!machine||machine.retired||machine.mode==='DESTROYED'||machine.health<=0||
+ for(const machine of getFleetMachines(room)){
+  if(!machine||machine.id===b.id||machine.retired||machine.mode==='DESTROYED'||machine.health<=0||
       machine.operatorId===s.ownerId||!biByeSweepAllowsContact(s.machines[machine.id],s.revolution,angle))continue;
   if(machine.team&&owner(room,b)?.team===machine.team&&room.mode!=='PRACTICE')continue;
-  const volumes=machine===room.soFistication?soFistVolumes(machine,now):fightFlightHitVolumes(machine);
+  const kind=getMachineKind(machine);
+  const volumes=kind==='ram'?soFistVolumes(machine,now)
+    :kind==='flight'?fightFlightHitVolumes(machine)
+    :kind==='dragoon'?dragOonHitVolumes(machine)
+    :null;
+  if(!volumes?.length)continue;
   const hit=contact(oldBlades,newBlades,volumes,.015);
   if(!hit)continue;
   s.machines[machine.id]={revolution:s.revolution,angle};
   const point={x:hit.point[0],y:hit.point[1],z:hit.point[2]};
-  const caused=machine===room.soFistication?
-   damageSoFistication(room,machine,BI_BYE_SWEEP.damage,s.ownerId,'bibye-sweep',now,{componentId:hit.target.componentId??'hull',point}):
-   damageFightFlight(room,machine,BI_BYE_SWEEP.damage,s.ownerId,'bibye-sweep',now,{componentId:hit.target.componentId??'main',point});
+  const caused=damageFleetMachine(room,machine,BI_BYE_SWEEP.damage,s.ownerId,'bibye-sweep',now,
+    {componentId:hit.target.componentId??(kind==='flight'?'main':'hull'),point});
   if(caused){
    const dx=machine.x-b.x,dz=machine.z-b.z,length=Math.hypot(dx,dz)||1;
-   if(machine===room.soFistication){
+   if(kind==='ram'){
     // Existing longitudinal recoil drive; no changes to the ram implementation.
     const projected=dx/length*(-Math.sin(machine.heading))+dz/length*(-Math.cos(machine.heading));
     machine.recoilVelocity=(machine.recoilVelocity??0)+projected*4;
-   }else if(machine.velocity){
+   }else if(kind==='flight'&&machine.velocity){
     machine.velocity.x+=dx/length*4;machine.velocity.z+=dz/length*4;
    }
    room.events?.push({type:'bibyeSweepMachineImpact',ballistaId:b.id,machineId:machine.id,componentId:hit.target.componentId,point,at:now});

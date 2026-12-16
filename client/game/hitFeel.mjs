@@ -63,10 +63,39 @@ export function hitstopShownAt(now, stop) {
   if (!stop || !Number.isFinite(stop.at) || !(stop.hold > 0)) return now;
   const e = now - stop.at;
   if (e <= 0) return now;
+  if (stop.rebound) return reboundShownAt(now, stop);
   if (e < stop.hold) return stop.at;
   const span = stop.hold + BODY_HITSTOP.catchUp;
   if (e < span) return stop.at + (e - stop.hold) * (span / BODY_HITSTOP.catchUp);
   return now;
+}
+
+/**
+ * A blow caught on a guard, on the attacker's body: the blade stops on the guard, is thrown back the way it came
+ * (`back` seconds of its own swing, over `give`), then comes through as he gathers the next cut, caught up well before
+ * that cut begins. Without it his sword sails on through the guard that stopped it. A heavier blow is caught longer.
+ */
+export const REBOUND = Object.freeze({ hold: 0.04, heavyHold: 0.06, give: 0.1, back: 0.07, catchUp: 0.26 });
+export function reboundStop(at, { strike = 0 } = {}) {
+  return { at, hold: strike >= 2 ? REBOUND.heavyHold : REBOUND.hold, rebound: true };
+}
+function reboundShownAt(now, stop) {
+  const e = now - stop.at - stop.hold;
+  if (e < 0) return stop.at;
+  if (e < REBOUND.give) {
+    const t = 1 - e / REBOUND.give;
+    return stop.at - REBOUND.back * (1 - t * t);
+  }
+  const t = (e - REBOUND.give) / REBOUND.catchUp;
+  if (t >= 1) return now;
+  const from = stop.at - REBOUND.back, to = stop.at + stop.hold + REBOUND.give + REBOUND.catchUp;
+  // (from rest, and into step with the chain: never past it)
+  return from + (to - from) * t * t * (3 - 2 * t) + REBOUND.catchUp * t * t * (t - 1);
+}
+
+/** How hard a sword blow throws the one it lands on, by how cleanly it caught them: a scrape turns a shoulder, a clean cut the body. */
+export function flinchScale(quality = 1) {
+  return 0.5 + 0.7 * clamp01(quality);
 }
 
 /** Whether a blow reads as glancing (a scrape across the armour rather than a clean cut): the low end of the range. */

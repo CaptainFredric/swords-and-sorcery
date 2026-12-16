@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {PRIVATE_MODES,PRIVATE_MODE_DEFAULTS,privateRoomPreview} from './privateRoomRules.mjs';
 
 test('Private creation defaults to Free-for-All and a six-minute first-to-ten room',()=>{
- assert.deepEqual(PRIVATE_MODES,['FFA','BREAKTHROUGH','HIGH_GROUNDS','RESTLESS_DAY','EDGE_OF_VICTORY']);
+ assert.deepEqual(PRIVATE_MODES,['FFA','BREAKTHROUGH','HIGH_GROUNDS','RESTLESS_DAY','EDGE_OF_VICTORY','SIEGE_BLADES']);
  const p=privateRoomPreview('FFA');
  assert.equal(p.ok,true);
  assert.deepEqual({mode:p.settings.mode,world:p.settings.worldId,score:p.settings.scoreToWin,
@@ -22,7 +22,24 @@ test('Mode changes use compatible arenas and team defaults',()=>{
   const r=privateRoomPreview('RESTLESS_DAY');
   assert.equal(r.ok,true);assert.equal(r.settings.worldId,'restless-day');
   assert.equal(r.settings.teamSize,5);assert.equal(r.settings.matchSeconds,780);
- for(const mode of PRIVATE_MODES)assert.equal(PRIVATE_MODE_DEFAULTS[mode].minutes>0,true);
+ for(const mode of PRIVATE_MODES)if(mode!=='SIEGE_BLADES')assert.equal(PRIVATE_MODE_DEFAULTS[mode].minutes>0,true);
+ assert.equal(PRIVATE_MODE_DEFAULTS.SIEGE_BLADES.minutes,undefined,'Siege Blades rooms choose rounds, not a match time');
+});
+test('A private Siege Blades room carries its format and rounds to the mode, not a match time',()=>{
+ const match=privateRoomPreview('SIEGE_BLADES',{teamSize:2,format:'MATCH',matchRounds:5,minutes:20});
+ assert.equal(match.ok,true);
+ assert.deepEqual({...match.settings.siegeBladesSettings},
+  {format:'MATCH',matchRounds:5,endlessRoundCap:25,clashStarts:null,teamSize:2,botDifficulty:'knight'});
+ assert.equal(match.summary,'SIEGE BLADES · 2V2 · 5 ROUNDS');
+ assert.equal(match.team,null,'sides are drawn by the mode');
+ const endless=privateRoomPreview('SIEGE_BLADES',{teamSize:1,format:'ENDLESS',endlessRoundCap:0});
+ assert.equal(endless.ok,true);assert.equal(endless.summary,'SIEGE BLADES · 1V1 · ENDLESS · NO CAP');
+ const endlessClashOff=privateRoomPreview('SIEGE_BLADES',{teamSize:1,format:'ENDLESS',endlessRoundCap:25,clashStarts:false});
+ assert.equal(endlessClashOff.ok,true);
+ assert.equal(endlessClashOff.settings.siegeBladesSettings.clashStarts,false);
+ assert.equal(endlessClashOff.summary,'SIEGE BLADES · 1V1 · ENDLESS · CAP 25 · CLASH OFF');
+ for(const bad of [{matchRounds:4},{format:'MARATHON'},{format:'ENDLESS',endlessRoundCap:99},{teamSize:4}])
+  assert.equal(privateRoomPreview('SIEGE_BLADES',bad).ok,false,JSON.stringify(bad));
 });
 test('Private host chooses real limits, world, skill and side rather than cosmetic-only controls',()=>{
  const f=privateRoomPreview('FFA',{worldId:'ruined-keep',scoreToWin:18,minutes:9});

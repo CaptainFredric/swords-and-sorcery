@@ -147,10 +147,12 @@ test('the declaration is rare, once a life, and opened only by the first blow of
   const tired = new VoiceMoments();
   const weak = tired.damage({ type: 'damage', attackerId: 'a', victimId: 'v', source: 'sword', amount: 26, health: 74, at: 1 }, { ...world, knight: (id) => (id === 'a' ? { alive: true, health: 30 } : table[id]) });
   assert.ok(!offered(weak).includes('finalDuel'));
-  // a training dummy never speaks: nothing is declared to one
+  // a dummy that only stands there is no challenger: nothing is declared to one. One that fights back is
   const yard = new VoiceMoments();
   const dummy = yard.damage({ type: 'damage', attackerId: 'a', victimId: 'v', source: 'sword', amount: 26, health: 74, at: 1 }, { ...world, knight: (id) => (id === 'v' ? { alive: true, health: 74, actorKind: 'dummy' } : table[id]) });
   assert.ok(!offered(dummy).includes('finalDuel'));
+  const sparring = new VoiceMoments().damage({ type: 'damage', attackerId: 'a', victimId: 'v', source: 'sword', amount: 26, health: 74, at: 1 }, { ...world, knight: (id) => (id === 'v' ? { alive: true, health: 74, actorKind: 'dummy', practiceMode: 'MELEE' } : table[id]) });
+  assert.ok(offered(sparring).includes('finalDuel'));
   // a burn's lick opens nothing; a new life is a new encounter
   const burnt = new VoiceMoments();
   assert.ok(!offered(burnt.damage({ type: 'damage', attackerId: 'a', victimId: 'v', source: 'burn', amount: 3, health: 97, at: 1 }, world)).includes('finalDuel'));

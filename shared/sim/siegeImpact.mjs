@@ -6,10 +6,18 @@ export const SIEGE_IMPACT=Object.freeze({
  minSoundSpeed:2.8,heavySpeed:10,
  ramReboundFraction:.16,ramReboundMax:1.55,
  pistonReboundMax:.78,ramReverseChargeAcceleration:6.25,
- ramPistonRecoilTransfer:.33,ramPistonRecoilMax:3.75,ramPistonRecoilBrake:4.9,
- mobileBallistaTransfer:.19,mobileBallistaMaxSpeed:3.4,
- mobileDrag:4.2,restSpeed:.06,rockDuration:1.15,rockPitch:.075,rockRoll:.042,
- uprootOutriggersSpeed:8,uprootRetractSeconds:.48,outriggerRecoverySec:2.2,
+ ramPistonRecoilTransfer:.42,ramPistonRecoilMax:4.5,ramPistonRecoilBrake:4.2,
+ mobileBallistaTransfer:.78,mobileBallistaMaxSpeed:13.5,
+ // A ram struck by a ram: two machines of one weight. It takes about half the blow's speed along its wheels (an
+ // inelastic thud, not a bumper car's bounce), far less across them (the tyres scrub), stops hard over the next
+ // second and a half (ramStruckBrake, m/s each second, while ramStruckSec lasts) and is turned a little, not spun
+ ramTargetTransfer:.55,ramTargetMaxRecoil:6.5,ramLateralShare:.8,ramLateralMaxImpulse:6,ramLateralDrag:2.4,
+ ramStruckBrake:7.5,ramStruckSec:1.5,ramStruckMaxSpin:.7,
+ flightTargetTransfer:.95,flightTargetMaxImpulse:14.0,flightLiftImpulse:5.5,flightImpactDriftSec:.38,
+ dragoonTargetTransfer:.82,dragoonTargetMaxSpeed:10.5,
+ medescisionTargetTransfer:1.05,medescisionMaxImpulse:13.5,medescisionLiftImpulse:2.2,
+ mobileDrag:2.6,restSpeed:.06,rockDuration:1.3,rockPitch:.16,rockRoll:.11,
+ uprootOutriggersSpeed:8,uprootRetractSeconds:.26,outriggerRecoverySec:2.2,
 });
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 export function recordSiegeImpact(room,machine,now,{speed=0,normal={x:0,z:0},kind='chassis',point=null}={}){
@@ -90,4 +98,87 @@ export function applyBallistaImpact(room,b,now,{normal,speed,point=null}){
   }
  }
  return true;
+}
+
+/** A heavy piston/charge collision must actually MOVE the struck machine.
+ * Translate through each machine's existing world/collision solver: never
+ * teleport it or temporarily exempt it from terrain and other chassis.
+ * Only one caller per genuine damaging impact applies the impulse.
+ */
+export function applyMachineImpact(room,target,now,{normal,speed,point=null}={}){
+ if(!target||target.retired||target.health<=0||target.mode==='DESTROYED')return false;
+ const length=Math.hypot(normal?.x??0,normal?.z??0);
+ if(length<.01||!(speed>0))return false;
+ const direction={x:normal.x/length,z:normal.z/length};
+ if(target.kind==='ballista'||target.class==='bi-bye-llista')
+   return applyBallistaImpact(room,target,now,{normal:direction,speed,point});
+ if(target.kind==='ram'||target.class==='so-fist-ication'){
+   // Heavy hits drive the target along BOTH its wheeled axis (rolling) and
+   // broadside skid (externalVelocity) so angled/side hits genuinely shove it.
+   const forward={x:-Math.sin(target.heading),z:-Math.cos(target.heading)};
+   const alignment=direction.x*forward.x+direction.z*forward.z;
+   const rawMag=clamp(speed*SIEGE_IMPACT.ramTargetTransfer,0,SIEGE_IMPACT.ramTargetMaxRecoil);
+   const recoil=rawMag*alignment;
+   target.recoilVelocity=clamp((target.recoilVelocity??0)+recoil,
+     -SIEGE_IMPACT.ramTargetMaxRecoil,SIEGE_IMPACT.ramTargetMaxRecoil);
+   const latX=direction.x-alignment*forward.x,latZ=direction.z-alignment*forward.z;
+   const latMag=rawMag*SIEGE_IMPACT.ramLateralShare;
+   const oldExt=target.externalVelocity??{x:0,z:0};
+   const nx=oldExt.x+latX*latMag,nz=oldExt.z+latZ*latMag;
+   const nLen=Math.hypot(nx,nz);
+   const scale=nLen>SIEGE_IMPACT.ramLateralMaxImpulse?SIEGE_IMPACT.ramLateralMaxImpulse/nLen:1;
+   target.externalVelocity={x:nx*scale,z:nz*scale};
+   target.impactSlipUntil=Math.max(target.impactSlipUntil??-Infinity,now+.28);
+   target.struckBrakeUntil=now+SIEGE_IMPACT.ramStruckSec;
+   const yawCross=forward.x*direction.z-forward.z*direction.x;
+   if(Math.abs(yawCross)>.15){
+     target.impactSpinVel=clamp((target.impactSpinVel??0)+yawCross*clamp(speed*.05,.2,.6),-SIEGE_IMPACT.ramStruckMaxSpin,SIEGE_IMPACT.ramStruckMaxSpin);
+   }
+   recordSiegeImpact(room,target,now,{normal:direction,speed,kind:'ram-piston',point});
+   return true;
+ }
+ if(target.kind==='flight'||target.class==='fight-and-flight'){
+   // Flight has full 3-D velocity; feed both horizontal punt and upward lift
+   // into its swept solver, plus brief aerodynamic drift recovery.
+   const impulse=clamp(speed*SIEGE_IMPACT.flightTargetTransfer,0,SIEGE_IMPACT.flightTargetMaxImpulse);
+   const old=target.externalSiegeImpulse??{x:0,z:0,y:0};
+   const lift=clamp(speed*0.36,1.8,SIEGE_IMPACT.flightLiftImpulse);
+   target.externalSiegeImpulse={
+     x:clamp(old.x+direction.x*impulse,-SIEGE_IMPACT.flightTargetMaxImpulse,SIEGE_IMPACT.flightTargetMaxImpulse),
+     z:clamp(old.z+direction.z*impulse,-SIEGE_IMPACT.flightTargetMaxImpulse,SIEGE_IMPACT.flightTargetMaxImpulse),
+     y:Math.max(old.y??0,lift),
+   };
+   target.siegeImpactDriftUntil=Math.max(target.siegeImpactDriftUntil??-Infinity,now+SIEGE_IMPACT.flightImpactDriftSec);
+   recordSiegeImpact(room,target,now,{normal:direction,speed,kind:'flight-piston',point});
+   return true;
+ }
+ if(target.kind==='dragoon'||target.class==='drag-oon'||target.fuel!==undefined){
+   const impulse=clamp(speed*SIEGE_IMPACT.dragoonTargetTransfer,0,SIEGE_IMPACT.dragoonTargetMaxSpeed);
+   const old=target.externalVelocity??{x:0,z:0};
+   const x=old.x+direction.x*impulse,z=old.z+direction.z*impulse;
+   const scale=Math.min(1,SIEGE_IMPACT.dragoonTargetMaxSpeed/Math.max(.001,Math.hypot(x,z)));
+   target.externalVelocity={x:x*scale,z:z*scale};
+   recordSiegeImpact(room,target,now,{normal:direction,speed,kind:'dragoon-piston',point});
+   return true;
+ }
+ if(target.kind==='medescision'||target.class==='medescision'){
+   const impulse=clamp(speed*SIEGE_IMPACT.medescisionTargetTransfer,0,SIEGE_IMPACT.medescisionMaxImpulse);
+   const lift=clamp(speed*0.16,0.7,SIEGE_IMPACT.medescisionLiftImpulse);
+   target.velocity??={x:0,y:0,z:0};
+   const vx=(target.velocity.x??0)+direction.x*impulse;
+   const vz=(target.velocity.z??0)+direction.z*impulse;
+   const horiz=Math.hypot(vx,vz);
+   const capScale=horiz>SIEGE_IMPACT.medescisionMaxImpulse?SIEGE_IMPACT.medescisionMaxImpulse/horiz:1;
+   target.velocity.x=vx*capScale;
+   target.velocity.z=vz*capScale;
+   target.velocity.y=Math.max(target.velocity.y??0,lift);
+   if(point&&target.x!=null&&target.z!=null){
+     const rx=point.x-target.x,rz=point.z-target.z;
+     target.yawRate=clamp((target.yawRate??0)+(rz*direction.x-rx*direction.z)*impulse*0.18,-2.8,2.8);
+   }
+   if(lift>0.8)target.grounded=false;
+   recordSiegeImpact(room,target,now,{normal:direction,speed,kind:'medescision-piston',point});
+   return true;
+ }
+ return false;
 }

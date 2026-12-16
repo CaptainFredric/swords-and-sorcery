@@ -1,4 +1,4 @@
-import {normalizeSiegeLoadout} from '../../shared/src/siegeLoadout.mjs';
+import {isOperatingSiegeMachine,normalizeSiegeLoadout} from '../../shared/src/siegeLoadout.mjs';
 import {normalizeSwordTechnique} from '../../shared/src/swordTechniqueContracts.mjs';
 import { DEFAULT_SPELL, isSpell } from '../../shared/src/spells.mjs';
 import { DEFAULT_ULTIMATE, isUltimate } from '../../shared/src/ultimates.mjs';
@@ -14,9 +14,10 @@ export function applySavedLoadout(session, room, player, message) {
   if (!player) return;
   // Equipment switches only while unmounted; an active apparatus cannot have
   // its current technique silently replaced by an Armory request.
-  if (!player.operatingBallistaId&&!player.operatingRamId&&!player.operatingFightFlightId)
+  if (!isOperatingSiegeMachine(player)) {
     player.siegeLoadout={...session.siegeLoadout};
-  else player.queuedSiegeLoadout={...session.siegeLoadout};
+    player.queuedSiegeLoadout=null;
+  } else player.queuedSiegeLoadout={...session.siegeLoadout};
   player.startingTechnique=session.technique;
   player.startingSpell = session.spell;
   player.startingPreparedSpells = [...session.preparedSpells];

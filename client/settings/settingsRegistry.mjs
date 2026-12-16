@@ -1,6 +1,7 @@
 import { isSpell } from '../../shared/src/spells.mjs';
+import { EMOTES, emoteAction } from '../../shared/sim/emotes.mjs';
 import { normalizePreparedSpells, DEFAULT_PREPARED_SPELLS } from '../../shared/src/preparedSpells.mjs';
-import { SIEGE_LOADOUT_DEFAULT, SIEGE_SKILL_OPTIONS, SIEGE_SKILL_NAMES } from '../../shared/src/siegeLoadout.mjs';
+import { SIEGE_LOADOUT_DEFAULT, SIEGE_SKILL_OPTIONS, SIEGE_SKILL_NAMES, MEDESCISION_INFUSION_DEFAULT, normalizeMedescisionInfusions } from '../../shared/src/siegeLoadout.mjs';
 const siegeChoices=machine=>SIEGE_SKILL_OPTIONS[machine].map(value=>({value,label:SIEGE_SKILL_NAMES[value]}));
 // Everything a player can set, declared in one place. The Settings screen, saving, loading and validation all follow
 // from these declarations, so a new feature only has to declare what it needs:
@@ -166,7 +167,7 @@ registry
       { value: 'hall', label: 'Castleward Hall' },
     ],
     default: 'adaptive',
-    hint: 'Choose a soundtrack theme or let the music adapt dynamically',
+    hint: 'Adaptive follows the fight; the others keep to one theme',
   });
 
 registry
@@ -189,6 +190,10 @@ registry
     options: [{ value: 'low', label: 'Smooth' }, { value: 'medium', label: 'Balanced' }, { value: 'high', label: 'Sharp' }],
   })
   .defineSetting({ id: 'display.damageNumbers', section: 'display', label: 'Damage numbers', type: 'toggle', default: true })
+  .defineSetting({
+    id: 'display.damageNumberSize', section: 'display', label: 'Damage number size', type: 'range', min: 70, max: 200, step: 5, unit: '%', default: 100,
+    hint: 'Shrink slightly or enlarge greatly (default is boosted)',
+  })
   .defineSetting({
     id: 'display.orientation', section: 'display', group: 'Screen', label: 'Orientation', type: 'choice', default: 'auto', devices: 'touch',
     hint: 'Sideways is for apps that keep the screen upright',
@@ -225,7 +230,7 @@ registry
   })
   .defineSetting({
     id: 'loadout.technique', section: 'loadout', label: 'Sword Technique', type: 'choice', default: 'rigid_riposte',
-    options: [{value:'rigid_riposte',label:'Rigid Riposte'}, {value:'whirl_wind',label:'Whirl Like the Wind'}]
+    options: [{value:'rigid_riposte',label:'Rigid Riposte'}, {value:'whirl_wind',label:'Cutting Corners'}]
   })
   .defineSetting({
     id: 'loadout.bibyeSkill', section: 'loadout', label: 'Bi-Bye-llista Skill', type: 'choice', default: SIEGE_LOADOUT_DEFAULT.biBye,
@@ -239,6 +244,19 @@ registry
   .defineSetting({
     id: 'loadout.fightFlightSkill', section: 'loadout', label: 'Fight-and-Flight Skill', type: 'choice', default: SIEGE_LOADOUT_DEFAULT.fightFlight,
     options: siegeChoices('fightFlight')
+  })
+  .defineSetting({
+    id: 'loadout.dragOonSkill', section: 'loadout', label: 'Drag-oon Skill', type: 'choice', default: SIEGE_LOADOUT_DEFAULT.dragOon,
+    options: siegeChoices('dragOon')
+  })
+  .defineSetting({
+    id: 'loadout.medescisionSkill', section: 'loadout', label: 'Medescision Skill', type: 'choice', default: SIEGE_LOADOUT_DEFAULT.medescision,
+    options: siegeChoices('medescision')
+  })
+  .defineSetting({
+    // Infucision's infusions, in the order each press of Skill loads them
+    id: 'loadout.medescisionInfusions', section: 'loadout', label: 'Infucision infusions', type: 'array', default: [...MEDESCISION_INFUSION_DEFAULT],
+    validate: (ids) => normalizeMedescisionInfusions(ids),
   });
 
 registry
@@ -246,19 +264,20 @@ registry
   .defineAction({ id: 'back', label: 'Move back', group: 'Movement', keys: ['KeyS', 'ArrowDown'] })
   .defineAction({ id: 'left', label: 'Move left', group: 'Movement', keys: ['KeyA', 'ArrowLeft'] })
   .defineAction({ id: 'right', label: 'Move right', group: 'Movement', keys: ['KeyD', 'ArrowRight'] })
-  .defineAction({ id: 'jump', label: 'Jump', group: 'Movement', keys: ['Space'] })
-  .defineAction({ id: 'sprint', label: 'Sprint (hold)', group: 'Movement', keys: ['ShiftLeft', 'ShiftRight'] })
+  .defineAction({ id: 'jump', label: 'Jump (Medescision: Leap)', group: 'Movement', keys: ['Space'] })
+  .defineAction({ id: 'sprint', label: 'Sprint (hold; Medescision: Handbrake)', group: 'Movement', keys: ['ShiftLeft', 'ShiftRight'] })
   .defineAction({ id: 'crouch', label: 'Crouch (hold)', group: 'Movement', keys: ['KeyC'] })
-  .defineAction({ id: 'attack', label: 'Sword combo (hold)', group: 'Combat', keys: ['Mouse0', 'KeyF'] })
+  .defineAction({ id: 'attack', label: 'Sword combo (hold) (Fight-and-Flight: its key is Ultimate)', group: 'Combat', keys: ['Mouse0', 'KeyF'] })
   .defineAction({ id: 'guard', label: 'Guard (hold)', group: 'Combat', keys: ['Mouse2', 'KeyG'] })
-  .defineAction({ id: 'spell', label: 'Cast spell', group: 'Abilities', keys: ['KeyQ'] })
-  .defineAction({ id: 'dash', label: 'Dash', group: 'Abilities', keys: ['KeyE'] })
+  .defineAction({ id: 'spell', label: 'Cast spell (Fight-and-Flight: Guard)', group: 'Abilities', keys: ['KeyQ'] })
+  .defineAction({ id: 'dash', label: 'Dash (Medescision: Skill)', group: 'Abilities', keys: ['KeyE'] })
   .defineAction({ id: 'ultimate', label: 'Ultimate', group: 'Abilities', keys: ['KeyR'] })
   .defineAction({ id: 'interact', label: 'Operate / Interact', group: 'Combat', keys: ['KeyT'] })
-  .defineAction({ id: 'deploy', label: 'Deploy / Mobile Mode', group: 'Combat', keys: ['KeyB'] })
-  .defineAction({ id: 'siegeSkill', label: 'Siege machine Skill', group: 'Siege', keys: ['KeyU'] })
-  .defineAction({ id: 'siegeSweep', label: 'Ballista: A Sharp Turn', group: 'Siege', keys: ['KeyK'] })
-  .defineAction({ id: 'siegeWeapon', label: 'On foot: Technique / Ram: Finger Flick / Ballista: weapon focus / Flight: Bolt', group: 'Siege', keys: ['KeyX'] })
+  .defineAction({ id: 'deploy', label: 'Ballista: Deploy / Retract', group: 'Siege', keys: ['KeyX'] })
+  .defineAction({ id: 'siegeSkill', label: 'Siege machine Skill (every machine)', group: 'Siege', keys: ['KeyU', 'Mouse1'] })
+  .defineAction({ id: 'siegeSweep', label: 'Ballista: A Sharp Turn (mounted)', group: 'Siege', keys: ['KeyE'] })
+  .defineAction({ id: 'siegeWeapon', label: 'On foot: Technique / Ram: Finger Flick / Flight: Bolt', group: 'Siege', keys: ['KeyX'] })
+  .defineAction({ id: 'ballistaFocus', label: 'Ballista: upper / main focus (deployed)', group: 'Siege', keys: ['KeyB'] })
   .defineAction({ id: 'technique', label: 'Sword Technique (hold Whirl)', group: 'Abilities', keys: ['Mouse4'] })
   .defineAction({ id: 'siegeView', label: 'View: first/third person or siege optics', group: 'Interface', keys: ['KeyZ'] })
   // (the spell's key throws the fist while the spell cools; this throws it spell or no spell, for whoever wants it)
@@ -267,4 +286,11 @@ registry
   .defineAction({ id: 'scoreboard', label: 'Scoreboard (hold)', group: 'Interface', keys: ['Tab'] })
   .defineAction({ id: 'toggleSound', label: 'Sound on / off', group: 'Interface', keys: ['KeyM'] })
   .defineAction({ id: 'toggleMusic', label: 'Music on / off', group: 'Interface', keys: ['KeyN'] })
+  // (emotes: a line of his said on purpose; on a phone, the speech bubble at the top of the screen)
+  .defineAction({ id: emoteAction('challenge'), label: 'Emote: Challenge', group: 'Emotes', keys: [EMOTES[0].key] })
+  .defineAction({ id: emoteAction('boast'), label: 'Emote: Boast', group: 'Emotes', keys: [EMOTES[1].key] })
+  .defineAction({ id: emoteAction('thanks'), label: 'Emote: Thanks', group: 'Emotes', keys: [EMOTES[2].key] })
+  .defineAction({ id: emoteAction('laugh'), label: 'Emote: Laugh', group: 'Emotes', keys: [EMOTES[3].key] })
+  .defineAction({ id: emoteAction('pardon'), label: 'Emote: Pardon', group: 'Emotes', keys: [EMOTES[4].key] })
+  .defineAction({ id: emoteAction('rally'), label: 'Emote: Rally', group: 'Emotes', keys: [EMOTES[5].key] })
   .defineAction({ id: 'cycleSoundtrack', label: 'Cycle soundtrack', group: 'Interface', keys: [] });

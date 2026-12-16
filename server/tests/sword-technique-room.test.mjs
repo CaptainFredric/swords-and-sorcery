@@ -18,19 +18,18 @@ function roomWithPlayers(technique='rigid_riposte') {
 }
 const command=(room,player,type,down,at)=>applyRoomCommand(room,player,{type,down},at);
 
-test('authoritative contracts preserve costs, damage and 5-degree 120Hz angular steps',()=>{
+test('the techniques\' contracts: costs, damage and timing',()=>{
   assert.equal(TECH.rigid_riposte.damage.clean,24);
   assert.equal(TECH.rigid_riposte.damage.grazing,20);
   assert.equal(TECH.rigid_riposte.lungeDistance,5.7);
   assert.equal(TECH.rigid_riposte.activeUntil-TECH.rigid_riposte.activeFrom,.26);
   assert.equal(TECH.rigid_riposte.cooldown,10);
-  assert.equal(TECH.whirl_wind.damage.clean,16);
-  assert.equal(TECH.whirl_wind.damage.grazing,13);
-  assert.equal(TECH.whirl_wind.maxRevolutions,5);
-  assert.equal(TECH.whirl_wind.extraRevolutionCost,25);
-  assert.equal(TECH.whirl_wind.activeUntil,0.6);
-  assert.equal(360/(0.6*120),5);
-  assert.equal(360/(0.6*30),20);
+  assert.equal(TECH.whirl_wind.damage.clean,18);
+  assert.equal(TECH.whirl_wind.damage.grazing,14);
+  assert.equal(TECH.whirl_wind.maxRevolutions,undefined,'Prowess is the only limit on a held Whirl');
+  assert.equal(TECH.whirl_wind.extraRevolutionCost,15);
+  assert.equal(TECH.whirl_wind.activeUntil,0.45);
+  assert.ok(Math.abs(TECH.whirl_wind.track.at(-1).time-0.45)<1e-9,'the authored turn, at the game\'s pace');
   assert.equal(MOVEMENT.dashCooldown,5);
   assert.equal(MOVEMENT.runSpeed,7.5);
   assert.equal(TECH.rigid_riposte.track.length,51);
@@ -81,7 +80,7 @@ test('aerial Whirl requires Gale; grounded Whirl remains legal without Gale',()=
   assert.equal(a.swordTechnique?.id,'whirl_wind');
 });
 
-test('Whirl spends one 25-Prowess cost per extra 0.6s revolution, not per tick',()=>{
+test('Whirl spends its Prowess once for each extra revolution, not per tick',()=>{
   const {room,a,b}=roomWithPlayers('whirl_wind');
   a.prowess=100;
   a.grounded=true;
@@ -96,7 +95,7 @@ test('Whirl spends one 25-Prowess cost per extra 0.6s revolution, not per tick',
       held:true,transformAt:pose,bodiesAt:()=>[],world:empty,
     });
   }
-  assert.equal(a.prowess,0,'only the four paid revolutions consume starting Prowess');
+  assert.equal(a.prowess,10,'six paid revolutions out of 100, and nothing for the one there is not enough for');
   assert.equal(a.swordTechnique,null);
   assert.ok(a.swordTechniqueReadyAt>=25,'10s cooldown begins after recovery, not at activation');
 });
@@ -113,7 +112,7 @@ test('a release completes the free revolution without charging Prowess',()=>{
   });
   assert.equal(a.prowess,100);
   assert.equal(a.swordTechnique,null);
-  assert.ok(a.swordTechniqueReadyAt>=22.8);
+  assert.ok(a.swordTechniqueReadyAt>=12+TECH.whirl_wind.activeUntil+TECH.whirl_wind.recovery+TECH.whirl_wind.cooldown-.04);
 });
 
 test('native movement applies committed Riposte displacement through its normal trajectory',()=>{

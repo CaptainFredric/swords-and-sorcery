@@ -113,3 +113,21 @@ test('a change of gait is eased, a hitch in the snapshots is not a shove, and th
   const lean = (rate) => { const c = new FlightGroundCarriage(), mm = machine(); let o; for (let t = 0; t < 3; t += 1 / rate) { mm.velocity = { x: 0, z: -3 * t }; o = c.update(mm, { clip: 'idle', time: t }, 1 / rate, authored); } return pitchOf(o); };
   assert.ok(Math.abs(lean(30) - lean(144)) < 0.004, `${lean(30).toFixed(4)} against ${lean(144).toFixed(4)}`);
 });
+
+test('from the visor only a quarter of it is shown: the stride and the weight are there, the machine stays out of the sight', () => {
+  const span = (trace, of) => Math.max(...trace.map(of)) - Math.min(...trace.map(of));
+  const outside = walk(new FlightGroundCarriage(), 4, machine({ velocity: { x: 0, z: -5.5 } })).filter((f) => f.t > 2);
+  const visor = new FlightGroundCarriage(), m = machine({ velocity: { x: 0, z: -5.5 } }), seen = [];
+  for (let t = 0; t < 4; t += DT) { const o = visor.update(m, { clip: WALK, time: t % CYCLE }, DT, authored, { firstPerson: true }); if (t > 2) seen.push(o); }
+  assert.ok(Math.abs(span(seen, (f) => f.y) - FLIGHT_CARRIAGE.firstPersonShare * span(outside, (f) => f.y)) < 2e-3, 'a quarter of the bob');
+  assert.ok(span(seen, (f) => f.y) > 0.02, 'still a stride to feel: ' + span(seen, (f) => f.y).toFixed(3) + ' m');
+  assert.ok(Math.abs(pitchOf(seen.at(-1))) < 0.035, 'the lean into its pace is a degree or two, not seven');
+  // braking hard from a sprint: the pitch-on stays small from the visor
+  const brake = new FlightGroundCarriage(), mm = machine(); let worst = 0;
+  for (let t = 0; t < 1.5; t += DT) { mm.velocity = { x: 0, z: Math.min(0, -8 + 16 * t) }; worst = Math.max(worst, Math.abs(pitchOf(brake.update(mm, { clip: 'idle', time: t }, DT, authored, { firstPerson: true })))); }
+  assert.ok(worst < FLIGHT_CARRIAGE.pitchLimit * 0.3, 'braking pitch from the visor: ' + worst.toFixed(3) + ' rad');
+  // the springs ran all along: turning to the outside view shows the whole of it at once, with no catch-up
+  const both = new FlightGroundCarriage(); let last;
+  for (let t = 0; t < 2; t += DT) last = both.update(mm, { clip: WALK, time: t % CYCLE }, DT, authored, { firstPerson: t < 1 });
+  assert.ok(last.weight > 0.99);
+});

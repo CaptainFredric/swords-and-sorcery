@@ -9,14 +9,14 @@ const clonePlacements=layout=>Object.fromEntries(
   Object.entries(layout).map(([action,placement])=>[action,{...placement}]));
 
 export const DEFAULT_ON_FOOT_LAYOUT = Object.freeze({
-  stick: { left: 118, bottom: 110, size: 112, type: 'stick' },
+  stick: { left: 96, bottom: 110, size: 112, type: 'stick' },
   attack: { right: 28, bottom: 28, size: 80 },
   guard: { right: 152, bottom: 36, size: 64 },
   dash: { right: 138, bottom: 104, size: 54 },
   spell: { right: 88, bottom: 147, size: 54 },
   jump: { right: 21, bottom: 154, size: 58 },
   sprint: { left: 26, bottom: 190, size: 50 },
-  crouch: { left: 190, bottom: 187, size: 50 },
+  crouch: { left: 164, bottom: 187, size: 50 },
   gauntlet: { right: 206, bottom: 150, size: 46 },
   ultimate: { right: 24, bottom: 222, size: 50 },
   // New action has no legacy CSS coordinates: always position it from the
@@ -26,7 +26,7 @@ export const DEFAULT_ON_FOOT_LAYOUT = Object.freeze({
   // The killfeed now lives underneath this row, on foot AND on siege rigs.
   // Custom saves are respected; live feed clearance handles older positions.
   siegeView: {right: 14, top: 8, size: 44, custom:true},
-  interact: { right: 204, bottom: 96, size: 58 },
+  interact: { right: 230, bottom: 96, size: 48, custom:true },
   deploy: { right: 196, bottom: 164, size: 58 },
   pause: { left: 10, top: 8, size: 38 },
   scores: { left: 54, top: 8, size: 38 },
@@ -91,7 +91,7 @@ export const DEFAULT_FLIGHT_LAYOUT = Object.freeze({
   guard:{right:122,bottom:12,size:58},
   attack:{right:14,bottom:10,size:62,width:96,height:62},
   // Bolt now fills its former position PLUS the old Jump column. Directly
-  // above Bolt is Jump, allowing one finger to slide upward into a Hop.
+  // above Bolt is Jump, a short reach for the thumb. (Sliding from Bolt onto it does not hop.)
   siegeWeapon:{right:14,bottom:80,size:62,width:122,height:62},
   jump:{right:14,bottom:146,size:62},
   // Dash takes Fire Away's old left-hand position.
@@ -102,6 +102,11 @@ export const DEFAULT_FLIGHT_LAYOUT = Object.freeze({
   spell:{right:154,bottom:214,size:50},
   siegeView:{right:14,top:6,size:36},
   interact:{right:60,top:6,size:36},
+  // Reclaim the unused Sweep corner and keep the left-side utilities inside
+  // the safe inset even on narrow landscape phones.
+  pause:{left:4,top:8,size:38},
+  scores:{left:47,top:8,size:38},
+  practiceTools:{left:4,top:56,size:44},
   // The Dagaz ink is derived from these button rectangles. It must NEVER
   // carry an independent stale coordinate/size when a player edits controls.
 });
@@ -109,6 +114,7 @@ const MOUNTED_ACTIONS = Object.freeze({
   // SO-FIST-ICATION: combat below, side-by-side hydraulics above.
   attack:{right:14,bottom:18,size:76},
   siegeSkill:{right:100,bottom:22,size:64},
+  dash:{right:172,bottom:26,size:50},
   // Steel sits in a separate upper-left pocket, not in PRIME's
   // lower attack cluster or in the subtitle lane above the siege HP.
   spell:{right:202,bottom:120,size:50},
@@ -125,22 +131,35 @@ const MOUNTED_ACTIONS = Object.freeze({
 // Bi-Bye-llista only. Fixed positions prevent the conditional BOTH control from
 // shifting the main firing targets. The generic layout remains the ram preset.
 export const BI_BYE_MOUNTED_ACTIONS=Object.freeze({
- // Steel is available on deployed artillery, too. Its on-foot position
- // overlapped the conditional BOTH carousel on compact landscape phones.
- spell:{right:198,bottom:104,size:48},
- attack:{right:12,bottom:14,size:76},
- siegeSkill:{right:98,bottom:18,size:68},
- siegeBoth:{right:64,bottom:102,size:60},
-  siegeSweep:{right:140,bottom:188,size:54},
- deploy:{right:68,top:56,size:48},
- siegeWeapon:{right:12,top:56,size:48},
+ spell:{right:176,bottom:18,size:46},
+ attack:{right:12,bottom:14,size:74},
+ siegeSkill:{right:98,bottom:16,size:66},
+ siegeBoth:{right:76,bottom:96,size:54},
+ siegeSweep:{right:14,bottom:100,size:50},
+ deploy:{right:14,bottom:162,size:48},
+ siegeWeapon:{right:142,bottom:98,size:46},
 });
 const BI_BYE_UTILITIES=Object.freeze({
- interact:{right:60,top:8,size:38},
- // View sits beside the conditional BOTH slot, not beside accidental LEAVE.
- // Keep enough clearance from the lower Steel / heavy-fire row on short phones.
- siegeView:{right:145,bottom:111,size:40},
+ interact:{right:8,top:8,size:38},
+ siegeView:{right:106,bottom:168,size:46},
 });
+
+export const DRAG_OON_ACTIONS=Object.freeze({
+ stick:{left:96,bottom:110,size:112,type:'stick',custom:true},
+ attack:{right:18,bottom:14,size:78,custom:true},
+ guard:{right:108,bottom:18,size:60,custom:true},
+ jump:{right:20,bottom:102,size:60,custom:true},
+ crouch:{left:164,bottom:187,size:50,custom:true},
+ siegeSkill:{right:92,bottom:98,size:58,custom:true},
+ ultimate:{right:24,bottom:174,size:52,custom:true},
+ spell:{right:162,bottom:96,size:54,custom:true},
+ siegeView:{right:10,top:8,size:38,custom:true},
+ interact:{right:54,top:8,size:38,custom:true},
+ pause:{left:10,top:8,size:38,custom:true},
+ scores:{left:54,top:8,size:38,custom:true},
+ practiceTools:{left:10,top:56,size:44,custom:true},
+});
+export const DEFAULT_DRAG_OON_LAYOUT=Object.freeze(DRAG_OON_ACTIONS);
 
 /**
  * A stored/custom touch layout may put Steel directly over a mounted Skill.
@@ -201,7 +220,7 @@ export function mountedTouchLayout(onFoot,handedness='right',machine='generic'){
     // The on-foot VIEW factory placement was marked custom for onboarding.
     // That flag alone must not override the ballista's nonoverlapping default
     // VIEW position. Explicitly edited VIEW positions still win.
-    const untouchedOnFootView=machine==='biBye'&&action==='siegeView'&&
+    const untouchedOnFootView=(action==='interact'||(machine==='biBye'&&action==='siegeView'))&&
       original&&Object.entries(original).every(([key,value])=>saved?.[key]===value);
     layout[action]=saved?.custom&&!preset&&!untouchedOnFootView?
       {...saved}:{...placement,custom:true};
@@ -209,17 +228,41 @@ export function mountedTouchLayout(onFoot,handedness='right',machine='generic'){
   return layout;
 }
 
+// Medescision: the mounted scheme of the SO-FIST and the Bi-Bye-llista, its buttons down at the right.
+// HARPOON (hold: wind in) in the corner, LET GO beside it, LEAP beyond that, BRAKE and SKILL above, LEAVE (Practice) in the top lane. Its
+// page starts from the player's own on-foot stick and handedness, then keeps its own edits.
+const MEDESCISION_ACTIONS=Object.freeze({
+  attack:{right:14,bottom:18,size:82},
+  guard:{right:106,bottom:22,size:64},
+  siegeSkill:{right:24,bottom:112,size:60},
+  // Leap (Jump): the hop, the fling on a hooked rope, or righting it when it is over; above Let Go, beside the brake
+  // (at the bottom beside Let Go it sat on the machine gauge's corner)
+  jump:{right:170,bottom:96,size:56},
+  // the handbrake (Sprint): small, above Let Go, under the thumb that steers the aim
+  sprint:{right:112,bottom:104,size:50},
+  interact:{right:60,top:6,size:40},
+});
+export function medescisionTouchLayout(onFoot,handedness='right'){
+  const layout=clonePlacements(onFoot);
+  const defaults=handedness==='left'?mirrorLayoutHorizontal(MEDESCISION_ACTIONS):MEDESCISION_ACTIONS;
+  for(const [action,placement] of Object.entries(defaults))layout[action]={...placement,custom:true};
+  return layout;
+}
+
 // Separate editable pages for stationary artillery and the mobile ram. Old
 // shared on-foot layouts are preserved when migrating an existing player.
 export const DEFAULT_BALLISTA_LAYOUT=Object.freeze(mountedTouchLayout(DEFAULT_ON_FOOT_LAYOUT,'right','biBye'));
 export const DEFAULT_RAM_LAYOUT=Object.freeze(mountedTouchLayout(DEFAULT_ON_FOOT_LAYOUT));
+export const DEFAULT_MEDESCISION_LAYOUT=Object.freeze(medescisionTouchLayout(DEFAULT_ON_FOOT_LAYOUT));
 export const TOUCH_LAYOUT_PAGES=Object.freeze([
  {id:'onFoot',label:'SPELLBLADE'}, {id:'flight',label:'FLIGHT'},
  {id:'ballista',label:'BALLISTA'}, {id:'ram',label:'RAM'},
+ {id:'medescision',label:'MEDESCISION'}, {id:'dragOon',label:'DRAG-OON'},
 ]);
 export const layoutForMode=(layouts,mode)=>
  mode==='flight'?layouts.flight:mode==='ballista'?layouts.ballista:
- mode==='ram'?layouts.ram:layouts.onFoot;
+ mode==='ram'?layouts.ram:mode==='dragOon'?layouts.dragOon:
+ mode==='medescision'?layouts.medescision:layouts.onFoot;
 
 export function clampPlacement(item, viewport = { width: 800, height: 450 }) {
   const clamped = { ...item, custom: true };
@@ -262,10 +305,12 @@ export function clampPlacement(item, viewport = { width: 800, height: 450 }) {
 // V2 stores only user-authored DIFFERENCES. Current presets, not the
 // browser's old full-layout snapshot, remain the source of truth.
 export const TOUCH_LAYOUT_SCHEMA_VERSION=2;
-const PAGES=['onFoot','flight','ballista','ram'];
-const defaultsForPage=mode=>mode==='flight'?DEFAULT_FLIGHT_LAYOUT:
+const PAGES=['onFoot','flight','ballista','ram','medescision','dragOon'];
+export const defaultsForPage=mode=>mode==='flight'?DEFAULT_FLIGHT_LAYOUT:
   mode==='ballista'?DEFAULT_BALLISTA_LAYOUT:
-  mode==='ram'?DEFAULT_RAM_LAYOUT:DEFAULT_ON_FOOT_LAYOUT;
+  mode==='ram'?DEFAULT_RAM_LAYOUT:
+  mode==='medescision'?DEFAULT_MEDESCISION_LAYOUT:
+  mode==='dragOon'?DEFAULT_DRAG_OON_LAYOUT:DEFAULT_ON_FOOT_LAYOUT;
 const safeSide=side=>side==='left'?'left':'right';
 const baseForPage=(mode,side='right')=>clonePlacements(
   safeSide(side)==='left'?mirrorLayoutHorizontal(defaultsForPage(mode)):defaultsForPage(mode));
@@ -298,6 +343,15 @@ function mergePlacement(base,patch){
   if(patch&&Object.keys(patch).length)next.custom=true;
   return next;
 }
+// A save from before Medescision had a page of its own: it goes on from the on-foot page, as the machine was played.
+function firstMedescisionPage(layouts){
+  const side=safeSide(layouts.handedness);
+  layouts.presets.medescision=side;
+  const page=baseForPage('medescision',side);
+  for(const action of ['stick','pause','scores','practiceTools'])
+    if(layouts.onFoot?.[action])page[action]={...layouts.onFoot[action]};
+  return {...layouts,medescision:page};
+}
 function hydratePage(mode,side,overrides={}){
   const base=baseForPage(mode,side),page=clonePlacements(base);
   if(!overrides||typeof overrides!=='object')return page;
@@ -305,6 +359,14 @@ function hydratePage(mode,side,overrides={}){
     if(base[action]&&patch&&typeof patch==='object')page[action]=mergePlacement(base[action],patch);
   return page;
 }
+// Preserve the immediately preceding factory stick/Crouch positions as
+// migration candidates. Old factory layouts should shift left with the new
+// preset; a deliberate custom thumb layout must remain where it was saved.
+const PREVIOUS_ON_FOOT_LAYOUT=Object.freeze({
+  ...DEFAULT_ON_FOOT_LAYOUT,
+  stick:{left:118,bottom:110,size:112,type:'stick'},
+  crouch:{left:190,bottom:187,size:50},
+});
 // A previous handedness preset labeled ALL positions "custom". That flag
 // does not distinguish a user edit from a historical factory position.
 const OLD_ON_FOOT_LAYOUT=Object.freeze({
@@ -312,7 +374,7 @@ const OLD_ON_FOOT_LAYOUT=Object.freeze({
 });
 const legacyCandidates=mode=>mode==='flight'?
   [DEFAULT_FLIGHT_LAYOUT,OUTGOING_FLIGHT_LAYOUT,PREVIOUS_FLIGHT_LAYOUT,LEGACY_FLIGHT_LAYOUT]:
-  mode==='onFoot'?[DEFAULT_ON_FOOT_LAYOUT,OLD_ON_FOOT_LAYOUT]:
+  mode==='onFoot'?[DEFAULT_ON_FOOT_LAYOUT,PREVIOUS_ON_FOOT_LAYOUT,OLD_ON_FOOT_LAYOUT]:
   [defaultsForPage(mode)];
 function legacySide(mode,items){
   // Global handedness belonged to whichever page was last edited; infer
@@ -373,10 +435,17 @@ function migrateLegacyLayout(parsed){
       const onFoot=legacyPage('onFoot',originalOnFoot,legacySide('onFoot',originalOnFoot));
       saved=mountedTouchLayout(onFoot,parsed.handedness,mode==='ballista'?'biBye':'generic');
     }
+    if(mode==='medescision'&&!saved)continue;
+    if(mode==='dragOon'&&!saved){
+      const side=safeSide(parsed.handedness);
+      presets.dragOon=side;
+      result.dragOon=baseForPage('dragOon',side);
+      continue;
+    }
     presets[mode]=legacySide(mode,saved);
     result[mode]=legacyPage(mode,saved,presets[mode]);
   }
-  return result;
+  return result.medescision?result:firstMedescisionPage(result);
 }
 // Browsers embedded in third-party frames may reject localStorage. Preserve
 // edits in this tab and report durable-save failure rather than silently
@@ -409,10 +478,11 @@ export function loadTouchLayout(storage=undefined){
     if(!parsed||typeof parsed!=='object')return defaultLayouts();
     if(parsed.schemaVersion===TOUCH_LAYOUT_SCHEMA_VERSION){
       const presets=Object.fromEntries(PAGES.map(mode=>[mode,safeSide(parsed.presets?.[mode])]));
-      return {...Object.fromEntries(PAGES.map(mode=>[
+      const layouts={...Object.fromEntries(PAGES.map(mode=>[
         mode,hydratePage(mode,presets[mode],parsed.overrides?.[mode])])),
         presets,opacity:Number.isFinite(parsed.opacity)?parsed.opacity:DEFAULT_OPACITY,
         handedness:safeSide(parsed.handedness)};
+      return parsed.overrides?.medescision?layouts:firstMedescisionPage(layouts);
     }
     return migrateLegacyLayout(parsed);
   }catch{return defaultLayouts();}

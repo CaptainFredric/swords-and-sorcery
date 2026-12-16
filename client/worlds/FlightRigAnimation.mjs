@@ -33,7 +33,7 @@ export class FlightRigAnimation{
  // wreck clip has done to the chassis stands).
  applyCarriage(m,plan,dt){
   if(!this.chassis)return;
-  const offset=this.carriage.update(m,plan?.posture??null,dt,this.authoredChassis);
+  const offset=this.carriage.update(m,plan?.posture??null,dt,this.authoredChassis,{firstPerson:Boolean(this.isFirstPerson)});
   this.carriageOffset=offset;this.carriageQ=null;
   if(offset.weight<=0)return;
   this.carriageQ=new THREE.Quaternion(offset.q[0],offset.q[1],offset.q[2],offset.q[3]);

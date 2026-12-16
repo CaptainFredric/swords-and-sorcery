@@ -13,7 +13,7 @@ import { surfaceHeightAt } from '../../../shared/src/collision.mjs';
 import { yawFacing } from './tourPath.mjs';
 import { hearingFor, voicePlacement } from '../../game/sound/voiceRules.mjs';
 import { linesFor } from '../../game/sound/voiceLines.mjs';
-import { footstepRecipe, gaitFootfall, surfaceAt, variantPicker } from '../../game/sound/footsteps.mjs';
+import { footstepRecipe, gaitFootfall, plannedGait, surfaceAt, variantPicker } from '../../game/sound/footsteps.mjs';
 import {
   COMPACT_SHOT, FIGHT_SHOT, clearEye, fightPair, fightShot, followAim, followEye, followPlan, frameSide, lookFor, placeFight,
 } from './tourCamera.mjs';
@@ -21,7 +21,8 @@ import { FIGHT_POOL, galeTurns } from './tourFights.mjs';
 import { buildSchedule, lineupFor, roundRandom, tourMoment } from './tourSchedule.mjs';
 import { TOUR_MAP_IDS, mapPlan, nextLeg } from './tourMaps.mjs';
 import { HERO, changeHands, createCast, handOver } from './tourCast.mjs';
-import { Debris, cutSword, dizzyStars, dressRival, galeFunnel, iceCrust, mendSword, shatterKnight, slushPile, vesselProp, whiteFlag } from './tourProps.mjs';
+import { pickFall } from './tourChunks.mjs';
+import { Debris, cutSword, dizzyStars, dressRival, galeFunnel, iceCrust, mendSword, readyToShatter, shatterKnight, slushPile, vesselProp, whiteFlag } from './tourProps.mjs';
 
 // The Spellblade's round behind the front door, played out: he runs the path, stops at each rival, and they fight to
 // the script in tourFights.mjs; the camera follows him and frames each fight to the right of the menu banner. Three
@@ -55,6 +56,8 @@ const GALE_GUST = 15;
 // the blast out across the ground as he leaves it
 const PUSH_CONE = Object.freeze({ ...SPELLS.gale.cone, reach: 2.2, pressureReach: 3.2, halfAngleDeg: 18, pressureHalfAngleDeg: 26, lastsSec: 0.4 });
 const LIFTOFF_CONE = Object.freeze({ ...SPELLS.gale.cone, reach: 1.8, pressureReach: 2.5, halfAngleDeg: 22, pressureHalfAngleDeg: 30, lastsSec: 0.35 });
+// the gust that takes the rival's pieces (the 'blown' fall: tourChunks.mjs): a Gale, and then some
+const BLOWN_CONE = { ...LIFTOFF_CONE, reach: 13, pressureReach: 15 };
 
 const _p = new THREE.Vector3();
 // his footsteps out on the round: soft, under the music and the steel
@@ -250,6 +253,8 @@ export class TourDirector {
         crust: null, pile: null, steam: 0,
       };
     });
+    // (how he comes apart, worked out now rather than in the frame he does)
+    if (this.knights[0]) readyToShatter(this.knights[0].instance);
     this.#applyCast(this.cast);
     this.ready = true;
   }
@@ -587,7 +592,7 @@ export class TourDirector {
     this.lastGait ??= {};
     const before = this.lastGait[key];
     this.lastGait[key] = gait;
-    if (!this.sound || !this.visible || (clip !== 'Run' && clip !== 'Sprint') || !gaitFootfall(before, gait)) return;
+    if (!this.sound || !this.visible || !plannedGait({ clip }) || !gaitFootfall(before, gait)) return;
     this.stepVariant ??= variantPicker();
     const recipe = footstepRecipe(Math.random, { surface: surfaceAt(this.world, position.x, position.z, position.y), variant: this.stepVariant(key) });
     this.#play(recipe, position, TOUR_STEPS);
@@ -876,8 +881,7 @@ export class TourDirector {
       case 'shatter':
         if (rival && !rival.shattered) {
           rival.shattered = true;
-          shatterKnight(rival.instance, this.debris, seeded(7 + index));
-          this.#play(swordHitRecipe(Math.random, { strike: 2 }), this.#chest(rivalRoot), 0.6);
+          this.#fallApart(rival, rivalRoot, cue.manner ?? pickFall(this.random));
         }
         break;
       case 'cut':
@@ -906,8 +910,9 @@ export class TourDirector {
         this.starsUntil = this.time + (cue.seconds ?? 1.8);
         break;
       case 'voice':
-        // a line, or a moment (its lines, the first said the only one: voiceLines.mjs); his lines are his, said only
-        // while the round is his
+        // a line, or a moment (its lines, the first said the only one; the round's own moments, tourBested and
+        // tourSurrender, give one line by share, so a fight does not always end in the same words: voiceLines.mjs);
+        // his lines are his, said only while the round is his
         if (this.voice && traveller.kind === HERO && Math.random() < cue.chance) {
           if (cue.moment) linesFor('tour-spellblade', [cue.moment]).some((say) => this.#say(say.line));
           else this.#say(cue.line);
@@ -1023,6 +1028,40 @@ export class TourDirector {
     this.wind?.gathering?.cancel?.();
     this.wind = null;
     this.funnel?.update({ strength: 0 });
+  }
+
+  // the rival comes to pieces, one of three ways (tourChunks.mjs FALLS), never quite the same twice
+  #fallApart(rival, root, manner) {
+    const chest = this.#chest(root);
+    const way = manner === 'blown' ? this.#clearWay(chest) : null;
+    shatterKnight(rival.instance, this.debris, { manner, way, random: this.random });
+    this.#play(swordHitRecipe(Math.random, { strike: 2 }), chest, 0.6);
+    if (manner === 'scatter') this.#play(armourFallRecipe(), chest, 0.5);
+    if (!way) return;
+    // the wind his spin was still owed, all of it at once
+    const groundAt = (x, z, y) => surfaceHeightAt(x, z, y + 0.5, this.world);
+    const behind = chest.clone().addScaledVector(way, -0.9);
+    this.effects.galeBlast(behind, { x: way.x, y: 0.22, z: way.z }, BLOWN_CONE, { groundAt });
+    this.#play(galeReleaseRecipe(), chest, 1);
+    // and, a good while later, all of him coming down somewhere else
+    const there = chest.clone().addScaledVector(way, 34);
+    this.#play(armourFallRecipe(), there, 0.5, 2.1);
+    this.#play(wallClangRecipe(), there, 0.3, 2.5);
+  }
+
+  // the way he is blown: away from the camera and off to his open side if it can be, the first that nothing tall stands in (so he is
+  // watched going, smaller and smaller)
+  #clearWay(from) {
+    this.camera.getWorldDirection(_p);
+    const ahead = Math.atan2(_p.x, _p.z);
+    const ways = [0.4, 0.6, 0.8, 1.05, 0.25, -0.4, -0.7, -1.1].map((turn) => new THREE.Vector3(Math.sin(ahead - turn), 0, Math.cos(ahead - turn)));
+    return ways.find((way) => {
+      for (let d = 1.5; d < 26; d += 1) {
+        const x = from.x + way.x * d, y = from.y + d * 0.38 - d * d * 0.0078, z = from.z + way.z * d;   // (their flight, near enough)
+        if (this.blockers.some(({ min, max }) => x > min[0] - 0.8 && x < max[0] + 0.8 && y > min[1] - 0.8 && y < max[1] + 0.8 && z > min[2] - 0.8 && z < max[2] + 0.8)) return false;
+      }
+      return true;
+    }) ?? ways[0];
   }
 
   // armour hitting the ground: a clang for each landing, but never a wall of them at once

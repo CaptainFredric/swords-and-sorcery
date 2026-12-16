@@ -55,12 +55,11 @@ A bot reads only its own chain, never your buttons.
   - the first-person arms hand over to the jumped path over 0.18 s;
   - swing sounds are keyed by the chain itself, not its clock;
   - knights in the world catch up with a jump over a few hundredths of a second (`client/game/chainClock.mjs`).
-- **Inertialized knights:**
-  - knights in a match (`RemotePlayers`) switch clips by inertialization in the game's own `SpellbladeAnimator`, in
-    place of cross-fades;
-  - the menu, the armory and the tour keep their tuned cross-fades;
-  - every bone the pass moves is restored before the next frame (the lab's lesson: a held frame otherwise built up
-    offsets).
+- **Inertialized knights:** main's own inertialization (PR #608, `client/game/inertialize.mjs`) is used instead of
+  this branch's earlier one. Main keeps its tuned cross-fades and inertializes only the two hard cuts it had (a
+  re-stagger, leaving a machine). Swapping every cross-fade for inertialization, as this branch first did for knights
+  in a match, snapped Sword Technique entries out of a guard by some 3 m on the current animator (measured 2026-12-14),
+  so that version was dropped at the merge.
 - **Rhythm meter:** Settings → Display → Training → *Rhythm meter in the Practice Yard*. It's off by default and never
   shown in a match. Each press is a dot coloured on-beat, in time, early or late, and the last one is written in ms.
 

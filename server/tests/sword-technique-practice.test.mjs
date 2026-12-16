@@ -1,4 +1,4 @@
-// The Practice Yard's held Whirl goes on while it is held; a match's keeps its five revolutions and 25 Prowess each.
+// The Practice Yard's held Whirl goes on while it is held; a match's goes on while there is Prowess for it.
 // Through the real Room, commands and stepRoom.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -61,12 +61,14 @@ test('Practice: death or a stagger ends the endless Whirl at once', () => {
   assert.equal(s.a.swordTechnique, null, 'staggered');
 });
 
-test('Practice: the endless Whirl still meets the scene and stops there', () => {
+test('a wall does not stop a held Whirl: it rings once each turn, and goes on', () => {
   const wall = { id: 'stone', center: [0, 1, -1.2], size: [4, 2, 0.2] };
   const y = yard('PRACTICE', { world: { ...FLAT, solids: [wall] } });
   y.press(true);
-  y.run(3);
-  assert.equal(y.a.swordTechnique, null, 'the wall finishes the commitment');
+  const rings = [];
+  y.run(3, (t) => { for (const e of y.room.events.splice(0)) if (e.type === 'swordTechniqueWorld') rings.push(t); });
+  assert.ok(y.a.swordTechnique && y.a.swordTechnique.phase === 'active', 'still spinning');
+  assert.ok(Math.abs(rings.length - y.a.swordTechnique.revolutions) <= 1, `${rings.length} rings over ${y.a.swordTechnique.revolutions} turns`);
 });
 
 test('Practice: one hit per victim per revolution, however long it is held', () => {
@@ -77,27 +79,40 @@ test('Practice: one hit per victim per revolution, however long it is held', () 
   const revolutions = y.a.swordTechnique?.revolutions ?? 0;
   assert.ok(revolutions >= 14, `${revolutions} revolutions`);
   assert.ok(Math.abs(hits.length - revolutions) <= 1, `${hits.length} hits over ${revolutions} revolutions`);
-  for (let i = 1; i < hits.length; i += 1) assert.ok(hits[i] - hits[i - 1] > 0.5, `struck twice ${(hits[i] - hits[i - 1]).toFixed(3)} s apart`);
+  for (let i = 1; i < hits.length; i += 1) assert.ok(hits[i] - hits[i - 1] > TECH.whirl_wind.revolutionSeconds * 0.75, `struck twice ${(hits[i] - hits[i - 1]).toFixed(3)} s apart`);
 });
 
-test('a match keeps the limit and the cost: five revolutions, 25 Prowess each, exactly as before', () => {
-  for (const [prowess, revolutions] of [[0, 1], [25, 2], [50, 3], [75, 4], [100, 5]]) {
+test('a match: a held Whirl goes on while there is Prowess for another turn, and no further', () => {
+  for (const [prowess, revolutions] of [[0, 1], [14, 1], [15, 2], [50, 4], [100, 7]]) {
     const y = yard('FFA', { prowess });
     y.press(true);
     let most = 0;
     y.run(6, () => { most = Math.max(most, y.a.swordTechnique?.revolutions ?? 0); });
     assert.equal(most, revolutions, `${prowess} Prowess`);
-    assert.equal(y.a.prowess, 0, `${prowess} Prowess all spent`);
+    assert.equal(y.a.prowess, prowess % 15, `${prowess} Prowess: whole turns paid for`);
     assert.equal(y.a.swordTechnique, null);
   }
 });
 
-test('the owner predicts the climb on past the fifth revolution in Practice only, and only while held', () => {
+test('the owner predicts the climb on while another turn will be given, and only while held', () => {
   const auth = (revolutions, prowess = 0) => ({ spell: 'gale', prowess, swordTechnique: { id: 'whirl_wind', phase: 'active', startedAt: 20, revolutions } });
   const end = 20 + TECH.whirl_wind.activeUntil;
   assert.equal(galeLiftPrediction({ auth: auth(7), held: true, practice: true, serverNow: 20.1 }).until, Infinity);
   assert.equal(galeLiftPrediction({ auth: auth(7), held: false, practice: true, serverNow: 20.1 }).until, end);
-  assert.equal(galeLiftPrediction({ auth: auth(5, 100), held: true, practice: false, serverNow: 20.1 }).until, end, 'a match: the fifth is the last');
+  assert.equal(galeLiftPrediction({ auth: auth(9, 15), held: true, practice: false, serverNow: 20.1 }).until, Infinity, 'a match: Prowess is the only limit');
   assert.equal(galeLiftPrediction({ auth: auth(2, 25), held: true, practice: false, serverNow: 20.1 }).until, Infinity);
   assert.equal(galeLiftPrediction({ auth: auth(2, 0), held: true, practice: false, serverNow: 20.1 }).until, end, 'a match: no Prowess, no more');
+});
+
+test('Practice technique recast opens after .3s of recovery without restarting its visible cooldown',()=>{
+  const y=yard('PRACTICE',{prowess:0});
+  y.a.technique='rigid_riposte';
+  y.press(true);y.press(false);
+  y.run(1.2);
+  assert.equal(y.a.swordTechnique,null);
+  const real=y.a.swordTechniqueReadyAt;
+  assert.ok(real>y.now());
+  y.run(.4);y.press(true);assert.ok(y.a.swordTechnique);
+  y.press(false);y.run(1.2);
+  assert.equal(y.a.swordTechniqueReadyAt,real);
 });

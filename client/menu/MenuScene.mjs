@@ -1,4 +1,4 @@
-import { armoryPose, mixArmoryPose, authoredArmoryClip, ARMORY_PREVIEW_SEC } from './armoryPreview.mjs';
+import { armoryPose, mixArmoryPose, authoredArmoryClip, ARMORY_PREVIEW_SEC, ARMORY_LEAN_SHARE, ARMORY_SWORD_LEAN, armoryLeanWeight } from './armoryPreview.mjs';
 import { createArmoryHand } from './armoryHand.mjs';
 import { createElementalOrb } from '../game/elementalOrb.mjs';
 import { createSteelSheen } from '../game/steelSheen.mjs';
@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { createSpellbladeRig } from '../game/SpellbladeFallback.mjs';
 import { createSpellbladeAsset, reportSpellbladeAssetStatus } from '../game/SpellbladeAssets.mjs';
 import { CASTLEWARD_LIGHTING, CastlewardRenderer } from '../worlds/CastlewardRenderer.mjs';
-import { MENU_SHOTS, aimAt, easeShot, lerpShot, menuShotFor, shotSettled, menuTransition, fitMenuSubject } from './menuShots.mjs';
+import { MENU_SHOTS, aimAt, standIn, easeShot, lerpShot, menuShotFor, shotSettled, menuTransition, fitMenuSubject } from './menuShots.mjs';
 import { FIGHT_SHOT, mixClear } from './tour/tourCamera.mjs';
 import { REACTIONS, idleMoment, idlePose, reactionMoment, armoryIdleMoment } from './menuIdle.mjs';
 import { TourDirector } from './tour/TourDirector.mjs';
@@ -48,6 +48,8 @@ const STAGE = Object.freeze({ x: -1.0, z: 5.5 });
 const CAMERA_FROM = Object.freeze({ x: MENU_SHOTS.main.camera[0], z: MENU_SHOTS.main.camera[2] });
 // a showcase cut short (another card, another screen): how long the camera takes to come away from it
 const SHOWCASE_RELEASE_SEC = 0.6;
+// the share of a turn the menu knight's cloth feels (the game's is 0.3: there he turns to fight, here to be shown)
+export const MENU_CLOTH_INERTIA = Object.freeze({ turn: 0.8 });
 // The front door's presentation (menuPresentation.mjs): how long the camera takes to recompose when the banner is drawn
 // aside or brought back (overlapping the banner's own move), and where he stands across the stage once it has gone
 const PRESENTATION_SEC = 0.42;
@@ -138,7 +140,7 @@ export class MenuScene {
     this.container.appendChild(this.tourFade);
 
     // the whole of Castleward, drawn with the environment kit, at its late-afternoon light
-    this.world = new CastlewardRenderer(this.scene);
+    this.world = new CastlewardRenderer(this.scene, { biByeOptions: { deferAuthored: true } });
     this.siegeWorkshop = new SiegeWorkshopScene(this.scene);
     const light = CASTLEWARD_LIGHTING;
     this.hemisphere = new THREE.HemisphereLight(light.hemisphere.skyColor, light.hemisphere.groundColor, light.hemisphere.intensity);
@@ -214,6 +216,8 @@ export class MenuScene {
       this.visualKind = 'production';
       instance.setCloth(this.cloth ?? 'crimson');
       instance.setEmblem?.(this.emblem ?? 'grimoirelee');
+      // (turned on the spot to be looked at, his cape swings out and trails the turn instead of riding round with him)
+      instance.animator.cloth?.setInertia?.(MENU_CLOTH_INERTIA);
       this.characterRoot.add(instance.root);
       instance.root.traverse((object) => { if (object.isMesh) { object.castShadow = true; object.receiveShadow = true; } });
       instance.animator.apply({ clip: 'Idle', loop: true, time: 0 });
@@ -498,6 +502,11 @@ export class MenuScene {
               actionKey: `armory-${id}-${this.armoryPreview.started}` }
           : resolveSpellbladeAnimationPlan({ state:'idle',localTime:t });
         if (!hasAuthored) plan.motion = armoryGestureMotion(gesture);
+        // (now and then he leans on the sword through the showcase instead of carrying it: chosen as it began)
+        else if (this.armoryPreview.lean) {
+          const weight = armoryLeanWeight(Math.min(elapsed, ARMORY_PREVIEW_SEC));
+          plan.motion = { solve: (bones) => solveArm(bones, THIRD_PERSON_SWORD_ARM, ARMORY_SWORD_LEAN, weight) };
+        }
         this.armoryHand ??= createArmoryHand(this.assetInstance);
         this.armoryHand.set(gesture.fist);
         if (id === 'steel') {
@@ -537,6 +546,11 @@ export class MenuScene {
       // with the banner drawn aside, the same shot turned to give him the middle of the stage (he is at his place: the
       // round is not running on this quality, or for anyone who asked for less motion)
       if (this.framing > 0) view = lerpShot(view, aimAt(view, this.#stagePoint(), { share: OBSERVE_SHARE, aspect: this.camera.aspect }), this.framing);
+      if (this.stageRoom) this.stagedIn = this.stageRoom;
+      this.staged = Math.max(0, Math.min(1, (this.staged ?? 0) + (this.stageRoom ? dt : -dt) / (this.#reducedMotion() ? 0.01 : 0.9)));
+      if (this.staged > 0 && this.stagedIn && !this.previewFrame) {
+        view = lerpShot(view, standIn(view, this.#standingAt(), { ...this.stagedIn, aspect: this.camera.aspect }), easeShot(this.staged));
+      }
       const previewView = this.#previewCamera(view, dt);
       this.#placeCamera(previewView, this.previewFrame ? (shake ?? [0, 0, 0]) : drift);
     }
@@ -545,11 +559,13 @@ export class MenuScene {
 
     this.tourWorlds.update(t, this.camera, dt);
     this.renderer.render(this.scene, this.camera);
+    if (this.siegeActive) this.siegeWorkshop?.markFrameRendered();
   };
 
   #previewCamera(shot, dt) {
     const preview = this.previews.find(element => element.offsetWidth > 0 && element.offsetHeight > 0);
-    const easing = this.#reducedMotion() ? 1 : 1 - Math.exp(-dt * 14);
+    const siegeCoveringStatic = this.siegeActive && !this.siegeWorkshop?.firstFrameRendered?.has(this.siegeWorkshop?.activeMachineId);
+    const easing = (this.#reducedMotion() || siegeCoveringStatic) ? 1 : 1 - Math.exp(-dt * 14);
     const wasFramed = Boolean(this.previewFrame);
     let goal = shot;
     if (preview || wasFramed) {
@@ -560,7 +576,9 @@ export class MenuScene {
         preview.clientWidth, preview.clientHeight,
       ] : [0, 0, width, height];
       const old = this.previewFrame ?? [0, 0, width, height];
-      const frame = desired.map((v, i) => Math.abs(v - old[i]) < .5 ? v : old[i] + (v - old[i]) * easing);
+      const frame = siegeCoveringStatic
+        ? desired
+        : desired.map((v, i) => Math.abs(v - old[i]) < .5 ? v : old[i] + (v - old[i]) * easing);
       this.previewFrame = frame;
       this.camera.setViewOffset(frame[2], frame[3], -frame[0], -frame[1], width, height);
       if (!preview && frame.every((v, i) => v === desired[i])) {
@@ -574,7 +592,10 @@ export class MenuScene {
           min: [STAGE.x - reach, .02, STAGE.z - reach],
           max: [STAGE.x + reach, 1.94, STAGE.z + reach],
         };
-        if (bounds) goal = fitMenuSubject(shot, bounds, aspect, this.siegeActive ? 1.16 : 1.07);
+        const pad = this.siegeActive
+          ? (this.siegeWorkshop?.performance?.active ? 1.12 : 1.05)
+          : 1.07;
+        if (bounds) goal = fitMenuSubject(shot, bounds, aspect, pad);
       }
     }
     // Authored showcase shots already use the preview's aspect. Fit the
@@ -602,6 +623,12 @@ export class MenuScene {
   }
 
   // where he stands at his place, chest high, in the world
+  /** Where he really stands: beside a battle's orders he waits a step off his mark. */
+  #standingAt() {
+    const at = this.characterRoot?.getWorldPosition?.(this.standing ??= new THREE.Vector3());
+    return at ? [at.x, at.y + 1.2, at.z] : this.#stagePoint();
+  }
+
   #stagePoint() {
     return [STAGE.x, 1.2, STAGE.z];
   }
@@ -622,6 +649,14 @@ export class MenuScene {
    * (a change of mind halfway is no jolt); immediate for anyone asking for less motion, and when leaving the front door.
    * Nothing of the round itself is touched: no restart, no pause, nothing moved.
    */
+  /**
+   * Where across the screen he may stand: `share` of the way over, with `room` of its width clear about him (the gap
+   * between two banners). null: the shot's own place for him. Turned to, never cut to.
+   */
+  setStageRoom(gap) {
+    this.stageRoom = gap && gap.room > 0.04 ? { share: gap.share, room: gap.room } : null;
+  }
+
   setPresentation(observing, { immediate = false } = {}) {
     const to = observing ? 1 : 0;
     this.caption.element?.classList.toggle('observing', Boolean(observing));
@@ -672,8 +707,8 @@ export class MenuScene {
       this.armoryActive = false;
       this.targetPosition.set(0, 0, 0);
       if (machineId) this.siegeWorkshop?.selectMachine(machineId);
-      const duration = immediate || globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ? 0.01 : 1.05;
-      this.setShot('siege', duration);
+      // Snap the background Workshop camera cleanly so static still reveals never sweep through castle walls.
+      this.setShot('siege', 0.01);
     }
   }
 
@@ -905,7 +940,7 @@ export class MenuScene {
     this.magicLight.intensity = look.light ?? 2.4;
   }
 
-  previewArmory(id) {
+  previewArmory(id, { lean = Math.random() < ARMORY_LEAN_SHARE } = {}) {
     this.showSpell(id);
     this.reaction=null;
     if (this.performs(id)) {
@@ -913,7 +948,7 @@ export class MenuScene {
       this.showcase.start(id, this.#showcaseView());
       return;
     }
-    this.armoryPreview = { id, started: this.clock, from:this.clock-(this.lastArmoryPoseAt??-10)<.1 ? this.lastArmoryPose : null };
+    this.armoryPreview = { id, started: this.clock, lean, from:this.clock-(this.lastArmoryPoseAt??-10)<.1 ? this.lastArmoryPose : null };
   }
 
   /**

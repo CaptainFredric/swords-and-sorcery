@@ -81,11 +81,11 @@ test('computeRivalWaypoint guides through slalom gates in the opening', () => {
     ],
   };
 
-  // Player at z = 200 (> 168): should target Gate A (68, 0, 168) as PASSAGE
+  // Player at z = 200 (> 168): should target Gate A (68, 0, 168) as GATEWAY
   const localA = { id: 'p1', alive: true, health: 100, position: { x: 0, y: 0, z: 200 } };
   const resA = computeRivalWaypoint({ local: localA, snapshot, camera });
   assert.ok(resA);
-  assert.equal(resA.name, 'PASSAGE');
+  assert.equal(resA.name, 'GATEWAY');
   assert.equal(Math.round(resA.dist), 75); // Distance to Gate A (hypot(68, -32) ~ 75.15m)
 
   // Gate A (68, 0, 168) is to the right (+X) and in front (-Z relative to z=200):
@@ -96,7 +96,7 @@ test('computeRivalWaypoint guides through slalom gates in the opening', () => {
   const localB = { id: 'p1', alive: true, health: 100, position: { x: 0, y: 0, z: 140 } };
   const resB = computeRivalWaypoint({ local: localB, snapshot, camera });
   assert.ok(resB);
-  assert.equal(resB.name, 'PASSAGE');
+  assert.equal(resB.name, 'GATEWAY');
   // Gate B (-68, 0, 110) is to the left (-X): x < 0.5
   assert.ok(resB.x < 0.5, `Expected x < 0.5 for Gate B to the left, got ${resB.x}`);
 
@@ -104,7 +104,7 @@ test('computeRivalWaypoint guides through slalom gates in the opening', () => {
   const localC = { id: 'p1', alive: true, health: 100, position: { x: 0, y: 0, z: 80 } };
   const resC = computeRivalWaypoint({ local: localC, snapshot, camera });
   assert.ok(resC);
-  assert.equal(resC.name, 'PASSAGE');
+  assert.equal(resC.name, 'GATEWAY');
   assert.ok(resC.x > 0.5, `Expected x > 0.5 for Gate C to the right, got ${resC.x}`);
 
   // Player at z = 30 (<= 52): direct path to Rival at (0, 0, -15)

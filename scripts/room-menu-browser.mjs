@@ -62,7 +62,7 @@ try{
   codes.push(await createRealRoom('Open Siege',{mode:'BREAKTHROUGH',worldId:'outerworks',teamSize:2,botSkill:'champion',matchSeconds:420}));
   codes.push(await createRealRoom('Open Heights',{mode:'HIGH_GROUNDS',worldId:'high-grounds',teamSize:3,matchSeconds:720}));
   chrome=spawn(process.env.CHROME_BIN??'chromium',['--headless=new','--no-sandbox','--disable-dev-shm-usage','--enable-unsafe-swiftshader','--remote-allow-origins=*','--remote-debugging-port='+port,'--window-size=1450,900','--user-data-dir='+profile,'about:blank'],{stdio:'ignore'});
-  const page=await until(async()=>{const r=await fetch('http://127.0.0.1:'+port+'/json/list');return (await r.json()).find(x=>x.type==='page');},'Chrome DevTools endpoint',180);
+  const page=await until(async()=>{const r=await fetch('http://127.0.0.1:'+port+'/json/list');return (await r.json()).find(x=>x.type==='page');},'Chrome DevTools endpoint',430);
   cdp=new CdpClient(page.webSocketDebuggerUrl);
   await cdp.connect();await cdp.send('Page.enable');await cdp.send('Runtime.enable');
   await cdp.send('Page.navigate',{url:base+'/?debug'});
@@ -78,7 +78,7 @@ try{
   await click('#raise-room');
   assert.ok(await check("!document.querySelector('#room-create-form').hidden"));
   await shot('03-desktop-create-room');
-  await click('#rooms-back');await click('#solo-button');await click('#bot-duel');
+  await click('#rooms-back');await click('#duel-button');
   assert.ok(await check("document.querySelector('#solo-rival-wrap') && !document.querySelector('#solo-rival-wrap').hidden"));
   await shot('04-desktop-solo');
   const desktop=await metrics();
@@ -87,7 +87,7 @@ try{
 
   await cdp.send('Emulation.setDeviceMetricsOverride',{width:390,height:780,deviceScaleFactor:1,mobile:true});
   await cdp.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});
-  await click('#solo-list-return');
+  await click('#solo-back');await click('#solo-button');
   await shot('05-mobile-solo-activities');
   await click('#practice-mode');
   assert.ok(await check("document.querySelector('#solo-menu').dataset.panel==='list'"),

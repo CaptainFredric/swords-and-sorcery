@@ -1,7 +1,7 @@
 import {SIEGE_SKILLS} from './siegeSkills.mjs';
 import {biByeRootFrame} from './biByeComponents.mjs';
 import {soFistUpperBox,soFistUpperPoint,soFistUpperAxes} from './soFistElevation.mjs';
-import {boxWorld,orientedBoxHit} from '../src/orientedBox.mjs';
+import {boxWorld,orientedBoxHit,alignedSeparated} from '../src/orientedBox.mjs';
 export const SO_FIST_SCALE=2.85;
 // Recovered Argon shaft bounds and exposed striker locator, in the
 // lowered/retracted model frame. Stroke, lift and pitch compose afterward.
@@ -63,17 +63,22 @@ function normalSoFistPose(b,now=b?.poseTime??0){
  }
  return{age,clipAge:0,offset:0,velocity:0,active:false};
 }
+// The ram's turning: the Ackermann front wheels steer to 62 degrees at full lock (55 until December
+// 2026), and the nose comes round at up to 1.75 rad/s (was 1.55); a full sideways stick asks for
+// the assisted turn on a tighter 1.7 m circle (b.steer past 1, by the ratio of the two circles).
+// Turning still requires travel: a parked ram cannot pivot.
+export const SO_FIST_TURN=Object.freeze({lock:62,maxYaw:1.75,assistRadius:1.7,assistCrawl:.51,assistAccel:8});
+export const soFistTurnRadius=()=>SO_FIST_FIT.wheelbase/Math.tan(SO_FIST_TURN.lock*Math.PI/180)+SO_FIST_FIT.frontTrack/2;
 export function soFistTurnRate(b){
- // The ram's Ackermann front wheels may steer to 55 degrees when fully
- // commanded. The reduced turning radius is still derived from the actual
- // wheelbase/track: turning requires travel and a parked ram cannot pivot.
- const radius=SO_FIST_FIT.wheelbase/Math.tan(55*Math.PI/180)+SO_FIST_FIT.frontTrack/2;
- return -(b.steer??0)*Math.sign(b.speed??0)*Math.min(1.55,Math.abs(b.speed??0)/radius);
+ const radius=soFistTurnRadius();
+ return -(b.steer??0)*Math.sign(b.speed??0)*Math.min(SO_FIST_TURN.maxYaw,Math.abs(b.speed??0)/radius);
 }
 export function soFistWheelSteering(b){
  const speed=Math.abs(b.speed??0),curvature=speed>.001?-soFistTurnRate({...b,speed})/speed:0;
- if(Math.abs(curvature)<1e-6)return [0,0,0,0];const radius=1/curvature;
- return SO_FIST_WHEELS.map((w,i)=>i<2?-Math.atan(SO_FIST_FIT.wheelbase/(radius+w.pivot[0])):0);
+ if(Math.abs(curvature)<1e-6)return [0,0,0,0];const radius=1/curvature,most=64*Math.PI/180;
+ // (the wheels show the circle being driven, up to a 64 degree lock: the assisted turn's inside
+ // wheel would point nearly sideways on its own Ackermann line)
+ return SO_FIST_WHEELS.map((w,i)=>i<2?-Math.max(-most,Math.min(most,Math.atan(SO_FIST_FIT.wheelbase/(radius+w.pivot[0])))):0);
 }
 export const soFistFrame=b=>biByeRootFrame(b);
 export function soFistVolumes(b,now=b?.poseTime??0){
@@ -130,6 +135,7 @@ export function soFistFirstHit(b,start,end,now,grow=0){let best=null;for(const b
 export function soFistSolids(b){return soFistVolumes(b).map(v=>({...v,kind:'siege-chassis'}));}
 const IDENTITY_AXES=[[1,0,0],[0,1,0],[0,0,1]];
 export function machineryOverlap(a,b){
+ if(alignedSeparated(a,b))return false;
  const dot=(x,y)=>x.reduce((n,v,i)=>n+v*y[i],0),cross=(x,y)=>[x[1]*y[2]-x[2]*y[1],x[2]*y[0]-x[0]*y[2],x[0]*y[1]-x[1]*y[0]],B=b.axes??IDENTITY_AXES,delta=b.center.map((v,i)=>v-a.center[i]);
  const separated=axis=>{if(dot(axis,axis)<1e-10)return false;const r=(box,axes)=>axes.reduce((n,v,i)=>n+Math.abs(dot(v,axis))*box.size[i]/2,0);return Math.abs(dot(delta,axis))>=r(a,a.axes)+r(b,B)-.002;};
  // Most world pieces are far away. Reject on the face axes before constructing

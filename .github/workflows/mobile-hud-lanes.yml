@@ -8,14 +8,16 @@ on:
       - 'client/game/touchLayout.mjs'
       - 'client/game/TouchControls.mjs'
       - 'client/game/touchLayout.test.mjs'
+      - 'client/ui/phoneLanes.mjs'
       - 'scripts/mobile-hud-lanes-browser.mjs'
+      - 'scripts/mobile-caption-clearance-browser.mjs'
       - '.github/workflows/mobile-hud-lanes.yml'
 permissions:
   contents: read
 jobs:
   mobile-hud:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -25,7 +27,7 @@ jobs:
       - name: Browser modules and touch layout collision model
         run: |
           npm run check:browser-imports
-          node --test client/game/touchLayout.test.mjs
+          node --test client/game/touchLayout.test.mjs client/ui/phoneLanes.test.mjs
       - name: Find Chrome
         id: chrome
         run: |
@@ -36,10 +38,16 @@ jobs:
         env:
           CHROME_BIN: ${{ steps.chrome.outputs.path }}
         run: node scripts/mobile-hud-lanes-browser.mjs
+      - name: Check the kill feed and captions against every control in every seat
+        env:
+          CHROME_BIN: ${{ steps.chrome.outputs.path }}
+        run: node scripts/mobile-caption-clearance-browser.mjs
       - name: Preserve geometry traces and screenshots
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: mobile-hud-lanes-screenshots
-          path: output/playwright/mobile-hud-lanes/
+          path: |
+            output/playwright/mobile-hud-lanes/
+            output/playwright/mobile-captions/
           retention-days: 7

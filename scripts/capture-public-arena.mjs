@@ -232,7 +232,7 @@ try {
     if (!response.ok) return null;
     const list = await response.json();
     return list.find((entry) => entry.type === 'page' && entry.url.startsWith(publicUrl)) || null;
-  }, { timeoutMs: 15000, label: 'Chrome page target' });
+  }, { timeoutMs: 60000, label: 'Chrome page target' });
 
   cdp = new CdpClient(target.webSocketDebuggerUrl);
   await cdp.connect();
@@ -301,10 +301,9 @@ try {
   // Fresh one-browser Bot Duel. Prove it stays WAITING beyond the retired auto-start window.
   await resetToFreshMenu();
   await setName('Public Duelist');
-  await click('#solo-button');
+  await click('#duel-button');
   await waitVisible('#solo-menu');
-  await click('#bot-duel');
-  await click('#solo-launch');
+  await click('#duel-start-now');
   await waitVisible('#lobby', 10000);
   await poll(async () => {
     const ui = await snapshotUi();

@@ -12,13 +12,21 @@ export const SIEGE_SKILLS=Object.freeze({
 });
 export const createSiegeSkill=id=>({id,readyAt:0,phase:'idle',expiresAt:null,debt:0,primedAt:null});
 export function skillOperator(room,b,p,now){return Boolean(b&&!b.retired&&b.health>0&&p?.alive&&(p.actorKind!=='human'||p.connected!==false)&&b.operatorId===p.id&&(p.operatingRamId===b.id||p.operatingBallistaId===b.id)&&(p.staggerUntil??0)<=now&&(room.mode==='PRACTICE'||room.state==='PLAYING'));}
-export function primeSiegeSkill(b,now){
- const s=b?.skill;if(!s||s.phase!=='idle'||now+1e-8<s.readyAt)return false;
+// gated: the Practice Yard's gate let it through while its cooldown still runs (practiceRecast.mjs siegeReady)
+export function primeSiegeSkill(b,now,{gated=false}={}){
+ const s=b?.skill;if(!s||s.phase!=='idle'||(!gated&&now+1e-8<s.readyAt))return false;
  s.phase='primed';s.primedAt=now;s.expiresAt=null;s.debt=0;return true;
+}
+// A use's cooldown: `seconds` from now, unless the last one is still running (only the Practice Yard's gate lets a
+// Skill be used then). That one is left alone, so its shade drains on as it would have in a match rather than being
+// wiped or started over by each use through the gate; a use once it has run out starts a fresh one (practiceRecast.mjs).
+export function spendSiegeSkill(s,now,seconds){
+ if(!s||(s.readyAt??0)>now+1e-8)return;
+ s.readyAt=now+seconds;
 }
 export function commitSiegeSkill(b,now){
  const s=b?.skill;if(!s||s.phase!=='primed')return false;
- s.readyAt=now+SIEGE_SKILLS[s.id].cooldown+(s.debt??0);s.phase='releasing';return true;
+ spendSiegeSkill(s,now,SIEGE_SKILLS[s.id].cooldown+(s.debt??0));s.phase='releasing';return true;
 }
 // Ram priming consumes its opportunity when resolved. Ballista aiming does NOT
 // spend an opportunity unless the operator has deliberately committed Bolt II.
@@ -27,7 +35,7 @@ export function endSiegeSkill(b,now=b?.poseTime??b?.skill?.primedAt??0){
  // Cold is a sustained, machine-owned enhancement. Interruptions spend the
  // same full opportunity as a completed physical Bolt II release.
  if(s.id==='coldHowTouching'&&s.phase==='active')
-  s.readyAt=Math.max(s.readyAt,now+SIEGE_SKILLS.coldHowTouching.cooldown);
+  spendSiegeSkill(s,now,SIEGE_SKILLS.coldHowTouching.cooldown);
  if(s.phase==='primed'&&s.id==='beatToThePunch')
   s.readyAt=Math.max(s.readyAt,Math.max(now,s.primedAt??now)+SIEGE_SKILLS[s.id].cooldown+(s.debt??0));
  s.phase='idle';s.ownerId=null;s.expiresAt=null;s.primedAt=null;s.failureThreshold=null;s.integratedHazard=0;s.boltIReleasedAt=null;

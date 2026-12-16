@@ -57,6 +57,18 @@ test('oriented machinery pushes an overlapping body out along its actual face no
   assert.ok(Math.abs((result.x-result.z)*c-.85)<1e-7);
   assert.equal(result.y,0);
 });
+test('oriented machinery still holds a body off its far ends and corners, the reach of its bounding sphere', () => {
+  // (oriented boxes skip a body outside their bounding sphere: the very ends of a long beam are inside it)
+  const c=Math.SQRT1_2,beam={center:[0,1,0],size:[.8,1,4],axes:[[c,0,-c],[0,1,0],[c,0,c]]};
+  const end=resolvePlayerWorld({x:c*2.2,y:0,z:c*2.2},.45,[beam]);
+  assert.ok(Math.abs((end.x+end.z)*c-2.45)<1e-7,'pushed off the end of the beam');
+  const corner={x:c*(2+.4)+c*.2,y:0,z:c*(2-.4)},off=resolvePlayerWorld(corner,.45,[beam]);
+  assert.ok(Math.hypot(off.x-corner.x,off.z-corner.z)>.05,'pushed off its corner');
+  const far={x:3,y:0,z:3};
+  assert.deepEqual(resolvePlayerWorld(far,.45,[beam]),far);
+  const overhead={center:[0,4,0],size:[.8,1,4],axes:beam.axes};
+  assert.deepEqual(resolvePlayerWorld({x:0,y:0,z:0},.45,[overhead]),{x:0,y:0,z:0},'a beam above his head is no wall');
+});
 test('inclined machinery clips its footprint to the body height instead of blocking empty space underneath', () => {
   const c=Math.SQRT1_2,box={center:[0,1,0],size:[1,1,4],axes:[[1,0,0],[0,c,-c],[0,c,c]]};
   const below={x:0,y:-2,z:0};

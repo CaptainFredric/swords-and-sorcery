@@ -23,14 +23,20 @@ export function flightRecipe(kind, rand=Math.random){
     // A quiet single latch for a change of soft highlight. The distinctive
     // double click below plays only when the first bolt commits hard lock.
     targetPreview: [
-      noise(2550,.014,.075,0,'highpass',1.4),
-      {type:'tone',wave:'triangle',freq:710,slideTo:605,attack:.001,decay:.030,gain:.045,at:.004},
+      noise(2250,.012,.065,0,'highpass',1.5),
+      {type:'tone',wave:'triangle',freq:520,slideTo:640,attack:.001,decay:.028,gain:.04,at:.004},
     ],
+    // Compact crossbow bolt drawn back and wound up into sear lock.
     targetLock: [
-      noise(3400,.022,.19,0,'highpass',1.2),
-      {type:'tone',wave:'triangle',freq:660,slideTo:460,attack:.001,decay:.055,gain:.12,at:.009},
-      noise(2600,.015,.09,.050,'highpass',1.3),
-      ring(rand,900,{decay:.085,gain:.075,partials:3}),
+      thud(150,.08,.12,0,225),
+      noise(540,.065,.085,0,'bandpass',1.4),
+      {type:'tone',wave:'triangle',freq:240,slideTo:510,attack:.012,decay:.12,gain:.058,at:.010},
+      noise(1150,.016,.095,.014,'highpass',1.6),
+      noise(1480,.015,.10,.052,'highpass',1.6),
+      noise(1850,.015,.105,.092,'highpass',1.6),
+      noise(2350,.014,.11,.130,'highpass',1.6),
+      noise(3200,.016,.15,.162,'highpass',1.5),
+      {...ring(rand,940,{decay:.07,gain:.06,partials:3}),at:.162},
     ],
     impactPlayer: [
       noise(340, .14, .36),
