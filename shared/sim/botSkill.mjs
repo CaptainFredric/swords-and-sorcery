@@ -34,6 +34,8 @@
 //   guard has stopped; timing: how far off its parries can fall (seconds); chase: how readily it runs down a foe who
 //   keeps opening ground; footing: how well it minds a drop at its own back; learn: how much it makes of what has been
 //   happening to it (botJudgment.mjs); courtesy: how far it holds back from a foe who has shown no fight at all.
+//   rhythm: [share, spread]: how often it presses for its chain's next cut on the beat (the rest it holds through, at
+//   the old pace), and its timing error either side of the beat (seconds; the Knight and the Squire never do).
 export const BOT_SKILLS = Object.freeze({
   squire: Object.freeze({
     label: 'Squire', name: 'Rival Squire', reaction: Object.freeze([0.42, 0.3]), think: 0.32, guard: 0.55, guardFloor: 0,
@@ -55,11 +57,13 @@ export const BOT_SKILLS = Object.freeze({
     smartUltimate: true, edgeGale: 0.6, sprintReserve: 45, mistakes: 0, aggression: 1, chain: Object.freeze([1.9, 0.3]), yields: 0.85,
     bout: Object.freeze([0.2, 0.25, 0.55]), breath: Object.freeze([0.12, 0.25]), measure: 0.9, finish: 0.85, siege: 0.75, counter: 0.8,
     timing: 0.08, chase: 0.8, footing: 0.9, learn: 0.75, courtesy: 0.3,
+    rhythm: Object.freeze([0.5, 0.07]),
   }),
   spellblade: Object.freeze({
     label: 'The Spellblade', name: 'The Spellblade', reaction: Object.freeze([0.17, 0.05]), think: 0.1, guard: 1.3, guardFloor: 15,
     parry: 0.75, spacing: 0.3, punish: 0.95, patience: 0.75, lead: 1, aimError: 0.01, dodge: 0.65, retreat: 32,
     smartUltimate: true, edgeGale: 1, sprintReserve: 45, mistakes: 0, aggression: 1, chain: Object.freeze([1.9, 0.3]), yields: 1,
+    rhythm: Object.freeze([0.8, 0.04]),
     activeRead: true, // only the highest difficulty recognizes visibly live hitboxes
     bout: Object.freeze([0.2, 0.25, 0.55]), breath: Object.freeze([0.05, 0.2]), measure: 1, finish: 0.95, siege: 0.85, counter: 0.92,
     timing: 0.075, chase: 1, footing: 1, learn: 1, courtesy: 0.15,

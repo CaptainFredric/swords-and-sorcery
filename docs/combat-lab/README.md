@@ -88,7 +88,7 @@ You hadn't answered these from the plan, so the lab takes a position on each, an
 
 ## The animation, and how it fits the rules
 
-**Inertialization** (`client/lab/inertialize.mjs`) replaces cross-fades. The new clip takes over at once, and the old
+**Inertialization** (`client/game/inertialize.mjs`, main's since PR #608) replaces cross-fades. The new clip takes over at once, and the old
 pose's difference (and its speed) dies away on a critically damped spring with an 85 ms half-life. The settings panel
 switches between inertialization, a 0.15 s cross-fade and snapping, so the difference can be felt.
 

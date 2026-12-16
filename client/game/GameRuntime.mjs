@@ -74,7 +74,7 @@ import { whirlRevolution } from './techniqueMotion.mjs';
 import { blowDirection, cutTravel, glancing, hitKick, hitstopSeconds, impactPoint, steelHitFeel } from './hitFeel.mjs';
 import {
   blockRecipe, burnLickRecipe, castRecipe, dashRecipe, fireballImpactRecipe, frostImpactRecipe, guardBreakRecipe, hurtRecipe, killRecipe,
-  deniedRecipe, galeReleaseRecipe, preciseRecipe, softStrikeRecipe, strikeSurface, woodThunkRecipe, gauntletHitRecipe, gauntletSwingRecipe, parryRecipe, spatialize, steelCallRecipe, steelClangRecipe, steelRamRecipe, steelTickRecipe,
+  deniedRecipe, galeReleaseRecipe, preciseRecipe, softStrikeRecipe, strikeSurface, woodThunkRecipe, gauntletHitRecipe, gauntletSwingRecipe, parryRecipe, perfectParryRecipe, cadenceRingRecipe, spatialize, steelCallRecipe, steelClangRecipe, steelRamRecipe, steelTickRecipe,
   swingRecipe, swordHitRecipe, wallClangRecipe, conductShockRecipe, attackWindupRecipe, riposteHitRecipe,
   groundSlamRecipe, ruptureRunRecipe, swordDrawRecipe, palmRevealRecipe, sunderRingRecipe, staggerBreakRecipe, staggerStrainRecipe, sunderDongRecipe, sunderDropRecipe, sunderForceRecipe,
   ultimateFizzleRecipe, ultimateReadyRecipe,
@@ -91,7 +91,7 @@ import { PRACTICE_RECAST, recordUse } from '../../shared/src/practiceRecast.mjs'
 import { STAGGER } from '../../shared/src/stagger.mjs';
 import { RUPTURE } from '../../shared/src/rupture.mjs';
 import { galeRecoil } from '../../shared/src/gale.mjs';
-import { strikeKind, swordDamageFor } from '../../shared/src/combat.mjs';
+import { SWORD_STRIKE_TIMES, strikeKind, swordDamageFor } from '../../shared/src/combat.mjs';
 import { CROUCH, POSTURES, postureOf } from '../../shared/src/body.mjs';
 import { steelStrength } from '../../shared/src/steel.mjs';
 import { STEEL_RAM, chargeTarget, ramContact, ramStrength } from '../../shared/src/steelRam.mjs';
@@ -143,6 +143,7 @@ import { disasterCameraWanted, disasterHolding, disasterTeleportAiming, stepDisa
 import { planOneHitTeleport } from '../../shared/src/oneHitTrajectory.mjs';
 import { ONE_HIT_RULES } from '../../shared/src/oneHitOfWondersRules.mjs';
 import { vortexHint } from '../ui/ultimateView.mjs';
+import { RhythmMeter } from '../ui/rhythmMeter.mjs';
 
 // the mounted Fight-and-Flight sight's near clip (metres). The rider's helmet, pauldrons, body and sword arm are hidden
 // from his own eyes (setCockpitHeadHidden; first person draws its own sword arm); what is left near the lens is his left
@@ -275,6 +276,8 @@ export class GameRuntime {
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     container.appendChild(this.renderer.domElement);
+    // (a Practice Yard training aid: hidden unless the setting asks for it)
+    this.rhythmMeter = new RhythmMeter(container);
 
     const hemi = everywhere(new THREE.HemisphereLight(
       SCENE_PRESENTATION.hemisphere.skyColor,
@@ -389,6 +392,14 @@ export class GameRuntime {
     };
     // my own strike committed, its swing beginning: the breath behind it leads the blade (a first swing after a while;
     // the heavy third swung at a foe it would fell)
+    // a press for my chain's next cut, judged as I made it: on the beat the blade rings once, clean (nearly on it, a
+    // quieter one); early, late or held, nothing (the chain goes on as it always has)
+    this.weapon.onCadence = (cadence) => {
+      if (this.view.rhythmMeter && this.#inPractice()) this.rhythmMeter?.press(cadence);
+      if (cadence.grade === 'perfect' || cadence.grade === 'good') {
+        this.#play(cadenceRingRecipe(Math.random, { grade: cadence.grade }), null, cadence.grade === 'perfect' ? 0.8 : 0.45);
+      }
+    };
     this.weapon.onBegin = (strike) => {
       this.#play(attackWindupRecipe(Math.random, { strike }), null, 0.45);
       const me = this.playerId;
@@ -2432,11 +2443,23 @@ export class GameRuntime {
       if (event.type === 'guardBreak') this.scenes.guardBroken(event);
       if (event.type === 'parry') this.scenes.parried(event);
       if (event.type === 'parry') {
-        if (event.defenderId === me) { this.weapon.parry(); this.hud.flashText('PARRY', 'parry'); }
+        if (event.defenderId === me) {
+          this.weapon.parry();
+          this.hud.flashText(event.perfect ? 'PERFECT PARRY' : 'PARRY', 'parry');
+          // (the last instant: the moment held, as a blow that lands is)
+          if (event.perfect) this.weapon.hitstop(0.09, 0.55);
+        }
         if (event.attackerId === me && !(event.suppressParryReel ?? combatActionPolicy(this.localAuth, event.at ?? this.socket.serverNow()).suppressParryReel)) {
-          this.weapon.parryReel();
+          this.weapon.parryReel({ perfect: Boolean(event.perfect) });
         }
         if (event.attackerId) this.#sayMoments(this.moments.reversal(event.attackerId, { laughing: this.#voiceWorld().isLaughing(event.attackerId) }), event.at);
+      }
+      // the server's word on a press for my chain's next cut: the arms' guess set right (a jump of the chain's clock it
+      // did or did not make, by the difference)
+      if (event.type === 'cadence' && event.playerId === me) {
+        const toLocal = this.weapon.now() - this.socket.serverNow();
+        this.weapon.swordChain.adoptCadence({ strike: event.strike, grade: event.grade, shift: event.shift ?? 0,
+          cutAt: Number.isFinite(event.cutAt) ? event.cutAt + toLocal : null });
       }
       if (event.type === 'block') {
         if (event.attackerId === me) this.hud.hit('block');
@@ -4135,16 +4158,17 @@ export class GameRuntime {
       // (the blade met the guard where it met the body: the server's point; sparks scrape on along the cut's way)
       const aim = event.attackerId === me ? { yaw: this.input.yaw, pitch: this.input.pitch } : this.latestSnapshot?.players.find((p) => p.id === event.attackerId);
       const travel = aim && Number.isFinite(aim.yaw) && Number.isInteger(event.kind) ? cutTravel(event.kind, aim.yaw, aim.pitch ?? 0) : null;
+      // (a Perfect Parry throws the bigger burst)
       const show = () => {
         const from = this.#bodyPosition(event.attackerId);
         const to = this.#bodyPosition(event.defenderId);
-        this.effects.blockBurst(event.point ? point : { ...point, y: point.y + 0.15 }, blowDirection(to, from), { heavy, parry, travel });
+        this.effects.blockBurst(event.point ? point : { ...point, y: point.y + 0.15 }, blowDirection(to, from), { heavy: heavy || Boolean(event.perfect), parry, travel });
       };
       if (parry && event.technique === 'rigid_riposte') this.remotePlayers.showRiposteBraceCue(event.defenderId, event.at, show);
       else show();
     }
     const isRiposteParry = parry && (event.technique === 'rigid_riposte' || this.latestSnapshot?.players?.find((p) => p.id === event.defenderId)?.swordTechnique?.id === 'rigid_riposte');
-    const recipe = isRiposteParry ? rigidRiposteParryRecipe() : parry ? parryRecipe() : heavy ? guardBreakRecipe() : blockRecipe();
+    const recipe = isRiposteParry ? rigidRiposteParryRecipe() : parry ? (event.perfect ? perfectParryRecipe() : parryRecipe()) : heavy ? guardBreakRecipe() : blockRecipe();
     const involved = event.attackerId === me || event.defenderId === me;
     if (!event.ram) this.#play(recipe, involved ? null : point, involved ? 1 : 0.8);
     // a Sundering blow lands on a guard as two: CLANG-CLANG, the weight of it under both
@@ -5079,6 +5103,13 @@ export class GameRuntime {
         serverNow,
         mounted: ridingForArmYaw,
       });
+      // the rhythm meter (a Practice Yard training aid, off unless asked for): the cursor runs from my latest contact
+      {
+        const chain = this.weapon.swordChain.chain;
+        const landed = chain?.landed ?? 0;
+        const since = chain && landed >= 1 ? this.weapon.now() - (chain.startedAt + SWORD_STRIKE_TIMES[landed - 1]) : null;
+        this.rhythmMeter?.update(Boolean(this.view.rhythmMeter) && this.#inPractice(), since);
+      }
       // my footsteps fall where the stride puts them (the view's own bob), so they keep pace with the legs
       if (this.localState.grounded && footfallsCrossed(strideBefore, this.weapon.motion.stride) > 0) {
         // (crouched, the steps are soft and light)
@@ -5811,6 +5842,7 @@ export class GameRuntime {
 
   dispose() {
     this.running = false;
+    this.rhythmMeter?.dispose();
     clearInterval(this.networkInputTimer);
     this.socket.setInputSampler?.(null);
     this.siegeSound.dispose();this.ramSound.dispose();this.flightSound.dispose();this.dragOonSound.dispose();this.medescisionSound.dispose();this.ramRenderer.dispose();this.flightRenderer.dispose();this.valkyrieAuras.dispose();this.fleetRenderer?.dispose();this.dragOonEffects?.dispose();

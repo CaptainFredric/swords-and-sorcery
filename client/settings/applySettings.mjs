@@ -27,6 +27,7 @@ export function viewOptions(store) {
     damageNumbers: store.get('display.damageNumbers'),
     damageNumberScale: (store.get('display.damageNumberSize') ?? 100) / 100,
     damageFlash: store.get('display.damageFlash'),
+    rhythmMeter: Boolean(store.get('display.rhythmMeter')),
     subtitles: store.get('audio.subtitles'),
   };
 }
