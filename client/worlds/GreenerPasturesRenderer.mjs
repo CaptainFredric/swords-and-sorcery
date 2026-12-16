@@ -189,13 +189,13 @@ export class GreenerPasturesRenderer {
     this.groundDetail = scatterGroundDetail(batch, {
       floors: GREENER_PASTURES.floors.filter((floor) => floor.id !== 'mill-wain-bed'),
       paths: this.decor.paths,
-      solids: GREENER_PASTURES.solids,
+      solids: GREENER_PASTURES.solids.filter((solid) => solid.kind !== 'ravine-face'),
       seed: 108,
       density: { tufts: 0.010, flowers: 0.0015, pebbles: 0.003, clearOfPaths: 1.4, clearOfSolids: 0.5, clearOfEdges: 0.6 },
     });
     for (const solid of GREENER_PASTURES.solids) {
       if (solid.kind.startsWith('farm-') || solid.kind === 'tree' || solid.kind.startsWith('complaint-') || solid.kind.startsWith('exit-')
-        || solid.kind.startsWith('mill-')) continue;
+        || solid.kind.startsWith('mill-') || solid.kind === 'ravine-face') continue; // (the ravine's faces are drawn by #ravine)
       if (solid.kind === 'hedge') pastureHedge(batch, random, solid);
       else if (solid.kind === 'opening-fence') farmPiece(batch, random, { kind: 'fence', center: solid.center, size: solid.size });
       else if (solid.kind === 'gatepost') gatepost(batch, random, solid);
