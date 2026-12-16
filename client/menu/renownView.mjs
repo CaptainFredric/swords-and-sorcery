@@ -45,13 +45,21 @@ function soloDeeds(me) {
   return parts.length ? `${parts.join(' · ')}.` : 'A quiet day in the field.';
 }
 export function rewardText(profile, snapshot, local, playerId = null) {
-  // (a match in this browser is remembered for what was done in it; Renown is the server's to pay, and it was not there)
+  // (a duel in this browser is remembered for what was done in it, and reported to the server, which pays its Renown)
   if (local) {
     if (snapshot?.roomState !== 'FINISHED') return '';
-    return soloResultText(snapshot.soloResult) || soloDeeds(snapshot.players?.find((p) => p.id === playerId));
+    const deeds = soloResultText(snapshot.soloResult) || soloDeeds(snapshot.players?.find((p) => p.id === playerId));
+    const reportId = snapshot.soloResult?.reportId;
+    if (!reportId) return deeds;
+    const reward = profile?.lastReward;
+    const paid = reward?.matchId === `solo:${reportId}` ? receiptText(profile, reward) : 'Its Renown is paid the next time you are online.';
+    return `${deeds} ${paid}`;
   }
   const reward = profile?.lastReward;
   if (!reward || !snapshot?.rewardMatchId || reward.matchId !== snapshot.rewardMatchId) return 'Confirming your match reward…';
+  return receiptText(profile, reward);
+}
+function receiptText(profile, reward) {
   if (reward.amount > 0) {
     const parts = [];
     const challenge = reward.challengeAmount ?? 0;
@@ -68,6 +76,7 @@ export function rewardText(profile, snapshot, local, playerId = null) {
     inactive: 'Join the fighting with a kill, death or parry to earn Renown.',
     left: 'Finish the match while connected to earn Renown.',
     training: 'Practice is for training. Earn Renown in completed duels and arena matches.',
+    'solo-allowance': 'Duels against bots have paid all their Renown for today. Fight online, or come back tomorrow.',
   };
   return reasons[reward.reason] ?? 'No Renown this match. Complete 30 seconds of combat with a kill, death or parry. Forfeits award zero.';
 }

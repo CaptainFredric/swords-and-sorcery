@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SOLO_RECORD_KEY, countsForSolo, mergedChallenges, readSoloRecord, rivalRecordText, settleSoloDuel, soloResultText } from './soloRecord.mjs';
+import { SOLO_RECORD_KEY, SOLO_REPORTS_KEY, countsForSolo, readSoloReports, soloDuelReport, mergedChallenges, readSoloRecord, rivalRecordText, settleSoloDuel, soloResultText } from './soloRecord.mjs';
 import { LocalHost } from '../network/LocalHost.mjs';
 import { GameLink } from '../network/GameLink.mjs';
 import { recordChallengeFact } from '../../shared/sim/challenges.mjs';
@@ -36,7 +36,7 @@ test('a duel won against a bot is remembered, and said so when it ends', () => {
   assert.equal(heard.length, 1);
   assert.deepEqual(readSoloRecord(match.storage.getItem(SOLO_RECORD_KEY)).duels.knight, { fought: 1, won: 1, streak: 1, best: 1 });
   const snapshot = match.host.latestSnapshot;
-  assert.equal(rewardText(null, snapshot, true, match.host.playerId), 'First victory over the Knight. Your record: 1 won, 0 lost.');
+  assert.equal(rewardText(null, snapshot, true, match.host.playerId), 'First victory over the Knight. Your record: 1 won, 0 lost. Its Renown is paid the next time you are online.');
 });
 
 test('a feat is judged by the rules the server judges by, kept once, and pays no Renown', () => {
@@ -50,7 +50,7 @@ test('a feat is judged by the rules the server judges by, kept once, and pays no
   const snapshot = match.host.latestSnapshot;
   assert.deepEqual(snapshot.soloResult.feats, ['turnabout']);
   const view = challengeRewardView(null, snapshot, true);
-  assert.match(view.text, /TURNABOUT · KEPT IN YOUR SOLO RECORD/);
+  assert.match(view.text, /TURNABOUT · RENOWN WHEN NEXT ONLINE/);
   assert.equal(view.amount, 0);
   assert.equal(match.host.profile?.balance ?? 0, 0);
   // done again, it is not news
@@ -118,4 +118,45 @@ test('only a match in this browser can be stopped', () => {
   assert.equal(link.canPause, false);
   assert.equal(link.setSoloPaused(true), false);
   assert.equal(link.soloPaused, false);
+});
+
+test('a counted duel waits in this browser to be reported; the server\'s answer is what the end screen shows', () => {
+  const match = duel();
+  match.wait(40);
+  match.run(0.1);
+  match.host.player.kills = match.host.room.scoreToWin - 1;
+  match.host.room.recordKill(match.host.player.id, match.rival().id, match.at());
+  match.run(0.1);
+  const [report, ...rest] = match.host.soloReports;
+  assert.equal(rest.length, 0);
+  assert.match(report.id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  assert.equal(report.won, true);
+  assert.ok(report.durationSec >= 30, `${report.durationSec}`);
+  assert.deepEqual(readSoloReports(match.storage.getItem(SOLO_REPORTS_KEY)), [report], 'kept across a reload');
+  const snapshot = match.host.latestSnapshot;
+  assert.equal(snapshot.soloResult.reportId, report.id);
+  const profile = { balance: 30, lastReward: { matchId: `solo:${report.id}`, amount: 30, reason: 'earned', completion: 20, victory: 10, challengeAmount: 0, challenges: [] } };
+  assert.equal(rewardText(profile, snapshot, true, match.host.playerId),
+    'First victory over the Knight. Your record: 1 won, 0 lost. +30 RENOWN · 20 completion + 10 victory · Balance 30');
+  match.host.settleSoloReport(report.id);
+  assert.deepEqual(match.host.soloReports, []);
+  assert.deepEqual(readSoloReports(match.storage.getItem(SOLO_REPORTS_KEY)), []);
+});
+
+test('the link sends every waiting report when it connects, with the record\'s feats, and forgets it once answered', async () => {
+  const sent = [];
+  const handlers = new Map();
+  const remote = { on: (type, fn) => { handlers.set(type, fn); return () => {}; }, roomCode: null, serverNow: () => 0,
+    connect: async () => {}, send: (m) => sent.push(m), loadout() {}, close() {} };
+  const local = new LocalHost({ now: () => 0, every: () => 1, cancel() {}, later: (fn) => fn(), storage: shelf() });
+  const report = soloDuelReport({ durationSec: 60, won: false, kills: 2, deaths: 5, parries: 1, skill: 'squire' });
+  local.soloReports = [report];
+  local.soloRecord = { ...local.soloRecord, progress: { turnabout: 1 } };
+  const link = new GameLink({ remote, local });
+  assert.equal(await link.ensureConnected(), true);
+  assert.deepEqual(sent, [{ type: 'soloDuelReport', report: { ...report, progress: { turnabout: 1 } } }]);
+  handlers.get('*')({ type: 'soloDuelRefused', payload: { id: report.id, retry: true } });
+  assert.equal(local.soloReports.length, 1, 'a storage fault is tried again');
+  handlers.get('*')({ type: 'profile', payload: { profile: { balance: 20, owned: ['crimson'], equipped: 'crimson' }, soloReceipt: report.id } });
+  assert.deepEqual(local.soloReports, []);
 });
