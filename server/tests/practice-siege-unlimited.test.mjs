@@ -137,3 +137,23 @@ test('Medescision: the harpoon comes home ready within the gate in the yard, its
   if(ready)assert.equal(m.harpoon.reloadTotal,PRACTICE_SIEGE.gateSec,'and its shading is told so');
  }
 });
+
+test('Bi-Bye-llista: its Skill goes again through the gate, but the real cooldown runs on and shows, never wiped nor restarted',()=>{
+ const room=new Room('P',{mode:'PRACTICE'});
+ room.world={floors:[{id:'g',y:0,center:[0,-.1,0],size:[120,.2,120]}],solids:[],ramps:[],abyssY:-20};room.state='PLAYING';
+ const p=room.addPlayer({id:'op',token:'o',name:'op',siegeLoadout:{biBye:'boltToTheOccasion'}},0);
+ p.position={x:0,y:0,z:0};p.spawnProtectionUntil=0;
+ const b=room.biByeLlista=createBiByeLlista({id:'bow',x:0,y:0,z:0,baseYaw:0});
+ assert.ok(mountBiByeLlista(b,p,0));b.mode='DEPLOYED';b.deploymentSupported=true;
+ let t=0;
+ const wait=(sec)=>{for(let i=0;i<sec*30;i++){t+=1/30;stepBiByeLlista(room,b,1/30,t);room.events.length=0;}};
+ const press=()=>{assert.equal(applyRoomCommand(room,p,{type:'siegeSkill'},t).rejected,undefined);wait(1);};
+ press();press();// prime, fire: a real use, a real cooldown
+ const cooled=b.skill.readyAt;
+ assert.ok(Math.abs(cooled-(1+24))<.05,'the ordinary 24 s');
+ press();assert.equal(b.skill.phase,'primed','primed again through the gate');
+ assert.equal(b.skill.readyAt,cooled,'priming through the gate leaves the cooldown showing');
+ press();assert.equal(b.skill.readyAt,cooled,'nor does firing through the gate start it over');
+ wait(cooled-t+.5);press();press();
+ assert.ok(Math.abs(b.skill.readyAt-(t-1+24))<.05,'a use once it has run out starts a fresh one');
+});
