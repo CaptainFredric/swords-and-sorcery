@@ -43,7 +43,7 @@ export function trial({ world = 'castleward', difficulty = 'formidable', opponen
   const opp = room.addServerActor({ id: 'opp', name: 'Opponent', actorKind: 'bot', spell: 'fireball', ultimate: 'sunder' }, 0);
   opp.botSkill = opponent.startsWith('bot:') ? opponent.slice(4) : 'knight';
   const mal = room.addServerActor({ id: 'mal', name: 'Dr. Mal Practice', actorKind: 'bot', spell: 'steel', ultimate: 'sunder' }, 0);
-  room.startMatch(0); room.peace = null;
+  room.startMatch(0); room.peace = null; room.courtesy = false;
   // the carriage near the opponent, facing them
   const spot = medescisionClearSpot(room, opp, { ranges: [18, 14, 22, 12, 26], face: opp.position });
   if (!spot) return { error: 'no clear spot' };

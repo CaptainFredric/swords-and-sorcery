@@ -13,7 +13,8 @@ import { SWORD_CHAIN, SWORD_STRIKE_TIMES } from '../src/combat.mjs';
 const HALF_LIFE = 14;
 // a blow counts as a foe's sword if it came from this near
 const SWORD_NEAR = 4;
-// a foe has shown fight if they swung, guarded, threw or ran within this long (s), at least this fast (m/s)
+// a foe has shown fight if they swung, guarded, threw, ran or hurt it within this long (s); a walk at least this fast
+// (m/s) counts too, except where a duel's rival is courteous to a newcomer finding their feet (showsFight)
 const SHOWN_FIGHT = Object.freeze({ sec: 7, pace: 2.5 });
 
 const NOTES = Object.freeze(['stopped', 'turned', 'whiffed', 'struck', 'traded', 'shot']);
@@ -21,7 +22,7 @@ const NOTES = Object.freeze(['stopped', 'turned', 'whiffed', 'struck', 'traded',
 /** What `ai` remembers of the foe `foeId`, begun fresh the first time it meets them. */
 export function readOf(ai, foeId) {
   ai.reads ??= {};
-  return (ai.reads[foeId] ??= { notes: {}, prev: null, strike: null, guardSeenAt: null, guardPlan: null, stoppedRun: 0, answeredAt: -Infinity, foughtAt: -Infinity });
+  return (ai.reads[foeId] ??= { notes: {}, prev: null, strike: null, guardSeenAt: null, guardPlan: null, stoppedRun: 0, answeredAt: -Infinity, foughtAt: -Infinity, walkedAt: -Infinity });
 }
 
 function note(read, key, nowSec, amount = 1) {
@@ -49,13 +50,17 @@ export function observe(actor, foe, distance, ai, nowSec) {
   };
   const was = read.prev;
   read.prev = now;
-  if (foe.attackActive || foe.guarding || foe.pendingSpell || Math.hypot(foe.velocity?.x ?? 0, foe.velocity?.z ?? 0) > SHOWN_FIGHT.pace) read.foughtAt = nowSec;
+
+  if (foe.attackActive || foe.guarding || foe.pendingSpell || foe.sprinting) read.foughtAt = nowSec;
+  if (Math.hypot(foe.velocity?.x ?? 0, foe.velocity?.z ?? 0) > SHOWN_FIGHT.pace) read.walkedAt = nowSec;
   if (now.foeGuarding && !was?.foeGuarding) { read.guardSeenAt = nowSec; read.guardPlan = null; }
   if (!now.foeGuarding) { read.guardSeenAt = null; read.guardPlan = null; }
   if (!was) return read;
 
-  // a blow taken: by a sword (in the middle of its own swing: a trade), or from further off
+  // a blow taken: by a sword (in the middle of its own swing: a trade), or from further off (and whoever lands one, from
+  // anywhere, has shown fight)
   if (now.health < was.health - 4) {
+    read.foughtAt = nowSec;
     if (distance <= SWORD_NEAR && !foe.pendingSpell && (foe.attackActive || nowSec < (foe.attackRestartAt ?? -Infinity))) {
       note(read, 'struck', nowSec);
       if (actor.attackActive) note(read, 'traded', nowSec);
@@ -83,9 +88,12 @@ export function observe(actor, foe, distance, ai, nowSec) {
   return read;
 }
 
-/** Whether a foe has shown any fight lately (a newcomer standing and looking about has not). */
-export function showsFight(read, nowSec) {
-  return nowSec - read.foughtAt < SHOWN_FIGHT.sec;
+/**
+ * Whether a foe has shown any fight lately (a newcomer standing and looking about has not; nor, with `walking` false,
+ * one walking about).
+ */
+export function showsFight(read, nowSec, { walking = true } = {}) {
+  return nowSec - read.foughtAt < SHOWN_FIGHT.sec || (walking && nowSec - (read.walkedAt ?? -Infinity) < SHOWN_FIGHT.sec);
 }
 
 // when a foe's next blow will land (host seconds), as anyone can read it off their swing: its strike's swing has

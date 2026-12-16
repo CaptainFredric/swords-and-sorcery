@@ -38,8 +38,12 @@ test('what happens to it is remembered, fades, and counts for more the better th
   assert.equal(level(readOf(ai, 'other'), 'struck', 3), 0);
 });
 
-test('someone standing and looking about has shown no fight; a swing, a guard or a run shows it', () => {
-  for (const act of [{ attackActive: true }, { guarding: true }, { velocity: { x: 5, y: 0, z: 0 } }]) {
+test('someone standing, walking and looking about has shown no fight; a swing, a guard or a run shows it', () => {
+  const walker = {};
+  const walked = observe(body(), body({ id: 'foe', velocity: { x: 4.5, y: 0, z: 0 } }), 4, walker, 1);
+  assert.equal(showsFight(walked, 1, { walking: false }), false, 'to a courteous duel rival a walk is no challenge');
+  assert.equal(showsFight(walked, 1), true, 'elsewhere it is');
+  for (const act of [{ attackActive: true }, { guarding: true }, { sprinting: true, velocity: { x: 7, y: 0, z: 0 } }]) {
     const ai = {};
     assert.equal(showsFight(observe(body(), body({ id: 'foe' }), 4, ai, 1), 1), false);
     assert.equal(showsFight(observe(body(), body({ id: 'foe', ...act }), 4, ai, 2), 2), true);
