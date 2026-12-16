@@ -256,6 +256,8 @@ body.took-steel::after{content:"";position:fixed;inset:0;z-index:50;pointer-even
 .practice-boss-drills button[hidden] { display: none !important; }
 .practice-session-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 2px; }
 .practice-session-row button { text-align: center; }
+.practice-self-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.practice-self-row button { text-align: center !important; }
 .practice-subcard {
   display: grid; gap: 6px; margin-top: 6px; padding: 8px;
   border: 1px solid rgba(236, 201, 127, .24); border-radius: 3px;
