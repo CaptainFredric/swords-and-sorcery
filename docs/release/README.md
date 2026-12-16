@@ -1,4 +1,6 @@
-# Castleward release
+# Stabborn release
+
+The current game title is Stabborn, adopted December 16, 2026. Existing deployment and itch.io slugs are unchanged; dated records below retain their original titles. See [rebrand status](STABBORN_REBRAND.md).
 
 Release automation: [operations guide](OPERATIONS.md). Automatic candidate preparation and explicitly approved Butler publication are separate. Historical observations below identify their dates and do not describe the current uploaded revision.
 
