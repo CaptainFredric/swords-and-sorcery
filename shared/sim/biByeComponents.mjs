@@ -168,14 +168,21 @@ export function biByeBlastAllocations(b,{point,radius,damage,excludeComponent=nu
  return entries.map(([componentId,w])=>({componentId,amount:Math.floor(damage*w/Math.max(1,sum))})).filter(x=>x.amount>0);
 }
 
+// How far Bolt II's main launcher turns either side of the chassis: the whole front half once the bow is deployed
+// (its flanks covered, its back still open: A Sharp Turn and Look Around are for what comes from behind); ±45° on
+// the move, where the carriage itself steers. (Bolt I's upper launcher turns freely on top of it.)
+export const BI_BYE_TRAVERSE=Object.freeze({deployed:Math.PI/2,mobile:Math.PI/4});
+export const biByeTraverse=(b)=>b?.mode==='DEPLOYED'?BI_BYE_TRAVERSE.deployed:BI_BYE_TRAVERSE.mobile;
+
 // Clamp in the inclined mechanical frame, then return an ordinary world aim.
 export function biByeConstrainAim(b,aim,upper=false){
- if(!(b.chassisPitch||b.chassisRoll)&&aim.pitch>=-.15&&aim.pitch<=.35&&(upper||Math.abs(Math.atan2(Math.sin(aim.yaw-(b.heading??0)),Math.cos(aim.yaw-(b.heading??0))))<=Math.PI/4))return {...aim};
+ const limit=biByeTraverse(b);
+ if(!(b.chassisPitch||b.chassisRoll)&&aim.pitch>=-.15&&aim.pitch<=.35&&(upper||Math.abs(Math.atan2(Math.sin(aim.yaw-(b.heading??0)),Math.cos(aim.yaw-(b.heading??0))))<=limit))return {...aim};
  const root=biByeRootFrame(b),main=biByeAimPose(b),parent=upper?frame([0,0,0],[main.mainYaw,0,0],root):root;
  const local=localAim(parent,aim.yaw,aim.pitch);
  // Raised main mantlets and the broad sideways limbs reduce downward clearance.
  const minimum=upper?-.35+.05*Math.sin(local.yaw)**2+.2*clamp(main.mainPitch/.35):-.15;
- const yaw=upper?local.yaw:clamp(local.yaw,-Math.PI/4,Math.PI/4),pitch=clamp(local.pitch,minimum,.35);
+ const yaw=upper?local.yaw:clamp(local.yaw,-limit,limit),pitch=clamp(local.pitch,minimum,.35);
  const dir=boxWorld(parent,[Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)],true);
  return {yaw:Math.atan2(-dir[0],-dir[2]),pitch:Math.atan2(dir[1],Math.hypot(dir[0],dir[2]))};
 }

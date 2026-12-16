@@ -92,7 +92,7 @@ export const BI_BYE_LLISTA_CONFIG = Object.freeze({
   }),
 
   traverse: Object.freeze({
-    yawLimit: Math.PI / 4,        // +/- 45 deg deployed horizontal traverse
+    yawLimit: Math.PI / 2,        // +/- 90 deg deployed horizontal traverse (as applied: biByeComponents.mjs BI_BYE_TRAVERSE)
     pitchMin: -0.15,              // ~-8.6 deg depression
     pitchMax: 0.35,               // ~+20.0 deg elevation
   }),
