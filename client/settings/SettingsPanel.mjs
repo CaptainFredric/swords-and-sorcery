@@ -95,7 +95,7 @@ export class SettingsPanel {
     const settings = this.registry.settingsIn(this.section, device);
     let html = groupRows(settings, (setting) => this.#row(setting));
     if (this.section === 'controls') {
-      html += `<div class="setting-row"><div class="setting-text"><b>Touch layout workshop</b><small>Spellblade · Fight-and-Flight · Bi-Bye-llista · SO-FIST-ICATION · Medescision. Drag controls and joysticks, resize widths and heights, save each layout independently.</small></div><button type="button" class="setting-switch" data-action="open-touch-editor">CUSTOMIZE</button></div>`;
+      html += `<div class="setting-row"><div class="setting-text"><b>Touch layout workshop</b><small>Spellblade · Fight-and-Flight · Bi-Bye-llista · SO-FIST-ICATION · Medescision · Drag-oon. Drag controls and joysticks, resize widths and heights, save each layout independently.</small></div><button type="button" class="setting-switch" data-action="open-touch-editor">CUSTOMIZE</button></div>`;
     }
     if (this.section === 'controls' && device === 'desktop') html += this.#bindings(flashAction);
     this.body.innerHTML = html || '<p class="setting-empty">Nothing to set here on this device.</p>';
