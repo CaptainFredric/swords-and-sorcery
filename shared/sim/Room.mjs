@@ -377,6 +377,7 @@ export class Room {
     // how well the mode's bots play (botSkill.mjs), and the peace a match opens in (peace.mjs)
     this.botSkill = botSkillId(null);
     this.peace = null;
+    this.courtesy = false;
     this.botsProvisioned = false;
     this.teamMarks = [];
     this.overtime = false;
@@ -1287,6 +1288,7 @@ export class Room {
     for (const player of this.players.values()) player.lobbyReady = false;
     // (a mode that asks for it opens in peace: its bots start nothing for a few seconds, or until a player does)
     beginPeace(this, nowSec, this.policy.openingPeaceSec ?? 0);
+    this.courtesy = Boolean(this.policy.newcomerCourtesy);
     if (this.mode === GAME_MODES.RENOWN_TRIALS) beginRenownTrial(this, nowSec);
     modeCall(this,'reset',nowSec);
     this.events.push({ type: 'matchStarted', at: nowSec });

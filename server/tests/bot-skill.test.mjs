@@ -32,7 +32,7 @@ function duel(skill = 'knight', { gap = 1.6, peace = false, flat = false } = {})
   room.provisionModeActors(0);
   room.setArenaReady(human.id, true, 0);
   room.tick(3.1);
-  if (!peace) room.peace = null;
+  if (!peace) room.peace = null; room.courtesy = false;
   if (flat) room.world = FLAT;
   const bot = [...room.players.values()].find((p) => p.actorKind === 'bot');
   bot.spell = 'fireball';

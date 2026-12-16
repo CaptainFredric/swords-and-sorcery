@@ -4,7 +4,10 @@
 //  whiff:  steps back out of reach the moment a swing begins, steps in and strikes as it ends
 //  kite:   keeps 9-13 m away, Fireball whenever ready, backs off when the bot comes closer
 //  plain:  walks in, holds attack in reach, guards a swing it sees (0.25 s late), Fireball from 6-15 m when ready
-// Usage: node scripts/bot-habit-trial.mjs kite|parry|whiff|plain  (5 matches x 120 s per tier, Castleward; the first
+//  idle:   a newcomer still reading the buttons: stands where it spawned and does nothing (prints when it first falls)
+//  wander: a newcomer learning to move: walks a new way every 2 s, looking about, never swings, guards or casts
+//  mash:   walks in and clicks attack every 0.3 s in reach, never guards, never casts
+// Usage: node scripts/bot-habit-trial.mjs kite|parry|whiff|plain|idle|wander|mash  (5 matches x 120 s per tier, Castleward; the first
 // match's damage and distances are printed). Pure simulation; the habit player stands in for a person.
 import { RoomManager } from '../shared/sim/RoomManager.mjs';
 import { stepBotControllers, nextContactAt } from '../shared/sim/BotController.mjs';
@@ -19,7 +22,7 @@ function fight(skill, seed, seconds = 120, world = 'castleward') {
   me.spell = me.startingSpell = 'fireball'; me.ultimate = me.startingUltimate = 'sunder';
   const bot = room.addServerActor({ id: 'bot', name: skill, actorKind: 'bot', spell: 'fireball', ultimate: 'sunder' }, 0);
   bot.botSkill = skill;
-  room.startMatch(0); room.peace = null;
+  room.startMatch(0); if (!['idle', 'wander'].includes(which)) room.peace = null; // (a newcomer meets the real opening peace)
   let t = 0, a = false, g = false, s = { }; const st = {};
   const dt = 1 / 30, set = (attack, guard) => {
     if (attack !== a) { applyRoomCommand(room, me, { type: 'attack', down: attack }, t); a = attack; }
@@ -46,21 +49,32 @@ function fight(skill, seed, seconds = 120, world = 'castleward') {
         forward = d < 9 ? -1 : d > 13 ? 1 : 0; sprint = d < 7;
         if (t >= (me.spellReadyAt ?? 0) && d < 20) applyRoomCommand(room, me, { type: 'castCurrentSpell', direction: { x: dx / d, y: 0.02, z: dz / d } }, t);
         if (bot.attackActive && d < 3.2) guard = true;
+      } else if (which === 'idle') {
+        forward = 0;
+      } else if (which === 'wander') {
+        const leg = Math.floor(t / 2);
+        if (s.leg !== leg) { s.leg = leg; s.f = [1, 0, -1, 1][Math.floor(random() * 4)]; s.r = [0, 1, -1][Math.floor(random() * 3)]; s.look = random() * Math.PI * 2; }
+        forward = s.f; s.right = s.r;
+      } else if (which === 'mash') {
+        attack = d < 2.6 && (t % 0.3) < 0.07;
       }
       set(attack, guard);
-      me.input = { forward, right: which === 'kite' ? (Math.sin(t * 0.7) > 0 ? 0.6 : -0.6) : 0, yaw, pitch: 0, jump: false, attack, guard, sprint };
-      me.yaw = yaw;
+      const look = which === 'wander' ? s.look : yaw;
+      me.input = { forward, right: which === 'kite' ? (Math.sin(t * 0.7) > 0 ? 0.6 : -0.6) : which === 'wander' ? s.right : 0, yaw: look, pitch: 0, jump: false, attack, guard, sprint };
+      me.yaw = look;
     } else { set(false, false); me.input = { forward: 0, right: 0, yaw: me.yaw, pitch: 0 }; }
     stepBotControllers(room, t, room.world, { random });
     stepRoom(room, dt, t, room.world);
     for (const e of room.events.splice(0)) { if (e.type === 'damage') { const k = (e.attackerId === 'bot' ? 'botHits:' : e.attackerId === 'me' ? 'myHits:' : 'other:') + e.source; st[k] = (st[k] ?? 0) + Math.round(e.amount); } if (e.type === 'spellCast' || e.type === 'cast') { const k = 'cast:' + e.casterId; st[k] = (st[k] ?? 0) + 1; } }
+    if (!me.alive && st.firstFall == null) st.firstFall = +t.toFixed(1);
     if (me.alive && bot.alive) { st.n = (st.n ?? 0) + 1; st.dsum = (st.dsum ?? 0) + Math.hypot(bot.position.x - me.position.x, bot.position.z - me.position.z); st.sprint = (st.sprint ?? 0) + (bot.input?.sprint ? 1 : 0); st.melee = (st.melee ?? 0) + (Math.hypot(bot.position.x - me.position.x, bot.position.z - me.position.z) < 3 ? 1 : 0); st.myStam = (st.myStam ?? 0) + (me.stamina ?? 0); }
   }
   st.avgD = +(st.dsum / st.n).toFixed(1); st.sprintShare = +(st.sprint / st.n).toFixed(2); st.meleeShare = +(st.melee / st.n).toFixed(2); st.myStam = Math.round(st.myStam / st.n); delete st.dsum; delete st.sprint; delete st.melee; delete st.n; if (seed === 900) console.log(skill, JSON.stringify(st));
-  return { bot: bot.kills ?? 0, me: me.kills ?? 0, parries: me.parries ?? 0 };
+  return { bot: bot.kills ?? 0, me: me.kills ?? 0, parries: me.parries ?? 0, firstFall: st.firstFall ?? null };
 }
 for (const skill of ['squire', 'knight', 'champion', 'spellblade']) {
-  let b = 0, p = 0, pr = 0;
-  for (let i = 0; i < 5; i++) { const r = fight(skill, 900 + i * 41); b += r.bot; p += r.me; pr += r.parries; }
-  console.log(which.padEnd(6), skill.padEnd(11), 'bot', b, '- human', p, `(${Math.round(100 * b / Math.max(1, b + p))}% to the bot)`, which === 'parry' ? 'parries ' + pr : '');
+  let b = 0, p = 0, pr = 0; const falls = [];
+  for (let i = 0; i < (+process.env.N || 5); i++) { // (N=20 for a firmer read) const r = fight(skill, 900 + i * 41); b += r.bot; p += r.me; pr += r.parries; falls.push(r.firstFall); }
+  console.log(which.padEnd(6), skill.padEnd(11), 'bot', b, '- human', p, `(${Math.round(100 * b / Math.max(1, b + p))}% to the bot)`,
+    which === 'parry' ? 'parries ' + pr : '', ['idle', 'wander'].includes(which) ? `first falls at ${falls.map((f) => f ?? '-').join(', ')} s` : '');
 }
