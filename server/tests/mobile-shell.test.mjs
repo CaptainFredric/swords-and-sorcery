@@ -18,6 +18,10 @@ test('the page is set up for phones: safe-area viewport, home-screen app, landsc
   assert.match(html, /rel=["']apple-touch-icon["']\s+href=["']client\/assets\/icons\/portrait-180\.png["']/);
   assert.match(html, /href=["']client\/mobile\.css["']/);
   const manifest = JSON.parse(await read('client/manifest.webmanifest'));
+  assert.equal(manifest.name, 'Stabborn');
+  assert.equal(manifest.short_name, 'Stabborn');
+  assert.equal(manifest.scope, '../');
+  assert.match(html, /name="apple-mobile-web-app-title" content="Stabborn"/);
   assert.equal(manifest.orientation, 'landscape');
   assert.equal(manifest.start_url, '../', 'the app root, relative to the manifest in /client/');
   assert.ok(manifest.icons.some((icon) => icon.sizes === '512x512' && icon.purpose === 'maskable'));
