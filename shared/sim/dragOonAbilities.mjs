@@ -12,6 +12,7 @@ import { applyDamage } from './combat.mjs';
 import { getFleetMachines, getMachineKind, damageFleetMachine } from './fleetGeometry.mjs';
 import { dragOonCannonRays, dragOonUndersideOrigin, dragOonTerrainPose, dragOonClear, dragOonFootprintMetrics } from './dragOonGeometry.mjs';
 import { addDragOonHeat, spendDragOonFuel, ventDragOonHeat } from './dragOonThermal.mjs';
+import { siegeReady } from '../src/practiceRecast.mjs';
 import { practiceSiege } from '../src/practiceRecast.mjs';
 import { addSuppressionZone, isPointSuppressedByDragOon } from './dragOonFields.mjs';
 
@@ -705,7 +706,8 @@ export function requestSteamTheTeam(room, m, player, now) {
   if (!m || m.retired || m.health <= 0 || m.mode === 'DESTROYED' || m.operatorId !== player?.id) {
     return { rejected: 'Operate DRAG-OON to use Steam the Team.' };
   }
-  if (now + 1e-8 < (m.steamReadyAt ?? 0)) {
+  // (the Practice Yard: it goes again through the yard's short gate, its real cooldown still running and shown)
+  if (!siegeReady(room, m, player, m.steamReadyAt ?? 0, now, 'steam')) {
     return { rejected: 'Steam the Team is cooling down.' };
   }
 
@@ -742,8 +744,8 @@ export function requestSteamTheTeam(room, m, player, now) {
 
   room.dragOonSteamRings ??= [];
   room.dragOonSteamRings.push(ring);
-  // Cooldown begins on discharge, even if cold!
-  m.steamReadyAt = now + t.cooldownSec;
+  // Cooldown begins on discharge, even if cold! (one still running, a use through the yard's gate leaves alone)
+  if (now + 1e-8 >= (m.steamReadyAt ?? 0)) m.steamReadyAt = now + t.cooldownSec;
 
   room?.events?.push({
     type: 'dragOonSteam',

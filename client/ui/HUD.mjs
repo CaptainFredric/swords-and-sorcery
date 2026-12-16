@@ -864,6 +864,7 @@ export class HUD {
     this.flightChargeRail?.querySelector('.flight-desktop-ammo')?.classList.toggle('siege-practice',yard.attack&&isFlight);
     this.root.querySelector('[data-dg-act="spray"]')?.classList.toggle('siege-practice',yard.attack);
     this.root.querySelector('[data-dg-act="skill"]')?.classList.toggle('siege-practice',yard.skill);
+    this.root.querySelector('[data-dg-act="steam"]')?.classList.toggle('siege-practice',Boolean(yard.steam));
     const rowWidthNow=this.abilityRow?.offsetWidth??0;
     if(rowWidthNow!==this.lastAbilityRowWidth){
       this.lastAbilityRowWidth=rowWidthNow;

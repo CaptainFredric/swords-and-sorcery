@@ -10,7 +10,7 @@ import {requestFightFlightSkill} from '../../shared/sim/fightFlightSkill.mjs';
 import {createBiByeLlista,mountBiByeLlista,stepBiByeLlista} from '../../shared/sim/biByeLlista.mjs';
 import {requestBiByeIndependent,BI_BYE_WEAPONS} from '../../shared/sim/biByeWeapons.mjs';
 import {createDragOon} from '../../shared/sim/dragOon.mjs';
-import {triggerDesolationSpray} from '../../shared/sim/dragOonAbilities.mjs';
+import {triggerDesolationSpray,requestSteamTheTeam} from '../../shared/sim/dragOonAbilities.mjs';
 import {spendDragOonFuel} from '../../shared/sim/dragOonThermal.mjs';
 import {PRACTICE_SIEGE,practiceSiege} from '../../shared/src/practiceRecast.mjs';
 import {siegePracticeMarks} from '../../client/ui/siegePracticeMarks.mjs';
@@ -156,4 +156,21 @@ test('Bi-Bye-llista: its Skill goes again through the gate, but the real cooldow
  press();assert.equal(b.skill.readyAt,cooled,'nor does firing through the gate start it over');
  wait(cooled-t+.5);press();press();
  assert.ok(Math.abs(b.skill.readyAt-(t-1+24))<.05,'a use once it has run out starts a fresh one');
+});
+
+test('Drag-oon: Steam the Team goes again through the gate in the yard, its real cooldown running on; a bot\'s waits it out',()=>{
+ for(const kind of ['human','bot']){
+  const room=new Room('P',{mode:'PRACTICE'});room.state='PLAYING';room.events=[];
+  const p=room.addPlayer({id:'op',token:'o',name:'op'},0);p.actorKind=kind;
+  const m=createDragOon({id:'drag',x:0,y:0,z:0});m.operatorId=p.id;p.operatingDragOonId=m.id;room.dragOon=m;
+  assert.ok(requestSteamTheTeam(room,m,p,1).ring,`${kind}: the first steams`);
+  const cooled=m.steamReadyAt;
+  assert.ok(cooled>1+1,'a real cooldown');
+  const again=requestSteamTheTeam(room,m,p,1+PRACTICE_SIEGE.gateSec+.01);
+  if(kind==='human'){
+   assert.ok(again.ring,'steams again within the gate');
+   assert.equal(m.steamReadyAt,cooled,'the cooldown left to run, and shown');
+   assert.equal(siegePracticeMarks({alive:true,operatingDragOonId:m.id},{mode:'PRACTICE',dragOon:m},2).steam,true,'the ∞ says so');
+  }else assert.match(again.rejected,/cooling down/,'a bot keeps the real cooldown');
+ }
 });

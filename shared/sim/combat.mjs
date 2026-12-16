@@ -1704,6 +1704,9 @@ export function applyDamage(room, attackerId, victimId, amount, source, nowSec, 
   const inDenial = !bypassImmunity && valkyrieFlames.allied && finalAmount > 0 && finalAmount >= victim.health;
   if (!bypassImmunity && valkyrieFlames.allied && finalAmount > 0)
     finalAmount = Math.min(finalAmount, Math.max(0, victim.health - 1));
+  // the Practice Yard's PLOT ARMOR: the blow still lands (its shove, its stagger, the guard it drains), the health does
+  // not move. (A fall into the abyss is not a blow: killPlayer, as ever.)
+  if (victim.plotArmor && room.mode === GAME_MODES.PRACTICE && !bypassImmunity) finalAmount = 0;
   const taken = Math.min(victim.health, finalAmount);
   victim.health = Math.max(0, victim.health - finalAmount);
   if (taken > 0) {
