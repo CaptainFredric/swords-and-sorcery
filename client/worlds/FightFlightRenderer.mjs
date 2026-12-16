@@ -8,6 +8,7 @@ import {valkyrieHaloExpiry,valkyrieSmokeHaloState} from './valkyrieSmokeHalo.mjs
 import {valkyrieFlameMaterial,updateValkyrieFlame} from './valkyrieFireVisual.mjs';
 import {FLIGHT_REPEATER,flightRepeaterAim,flightMuzzle,flightDirection,flightRepeaterPitchLimits} from '../../shared/src/flightRepeaterAim.mjs';
 import {ramHitMaterial} from './ramHitFlash.mjs';
+import {SiegePoseMotion} from './siegePoseMotion.mjs';
 import {createQuarrelDetail,ornamentQuarrelSlot,disposeQuarrelDetail} from './flightQuarrelDetail.mjs';
 
 // v2.6 remains checked into this directory as a verifiable rollback.
@@ -20,6 +21,7 @@ export class FightFlightRenderer{
     this.scene=scene;this.group=everywhere(new THREE.Group());this.group.name='Fight-and-Flight';
     this.group.visible=false;scene.add(this.group);this.nodes=new Map();this.state=null;
     this.pendingHits=[];this.modelMaterials=[];this.lastMode=null;this.clip=null;this.disposed=false;
+    this.motion=new SiegePoseMotion();this.presentationData=null;
     this.bolts=new Map();this.boltGeometry=new THREE.CylinderGeometry(.027,.032,.33,6);
     this.quarrelPrototype=null;this.quarrelDetail=createQuarrelDetail();this.lastSwordChain=null;this.operator=null;this.ejectionAt=null;
     this.boltMaterial=new THREE.MeshStandardMaterial({color:0xb7a17b,metalness:.35,roughness:.55});
@@ -146,13 +148,27 @@ export class FightFlightRenderer{
       const n=this.nodes.get(name);if(n)n.visible=!rotorAlive||dead;
     }
   }
-  update(now,m,projectiles=[],snapshotTime=now,zones=[],aim=null,operator=null){
+  update(now,rawMachine,projectiles=[],snapshotTime=now,zones=[],aim=null,operator=null,options={}){
     this.drawBolts(projectiles,now,snapshotTime);
     this.drawBurnZones(zones,now);
-    this.drawTerminalSmoke(now,m);
+    this.drawTerminalSmoke(now,rawMachine);
     this.drawTerminalHalos(now,zones);
-    this.drawWreckAftermath(now,m);
-    if(this.state?.id!==m?.id){this.pendingHits=[];this.lastMode=null;for(const e of this.modelMaterials)e.times=[-Infinity,-Infinity];}
+    this.drawWreckAftermath(now,rawMachine);
+    if(this.state?.id!==rawMachine?.id){this.pendingHits=[];this.lastMode=null;this.motion.reset();for(const e of this.modelMaterials)e.times=[-Infinity,-Infinity];}
+    if(!rawMachine||rawMachine.retired||rawMachine.wreckVisualExpired){
+      this.state=rawMachine;this.presentationData=null;this.motion.reset();this.group.visible=false;return;
+    }
+    const frameDt=options.dt>0?options.dt:(this.lastUpdateAt!=null?Math.min(.1,Math.max(0,now-this.lastUpdateAt)):0);
+    this.motion.push(rawMachine,snapshotTime,rawMachine.revision??0);
+    const sampled=this.motion.sample(now,{
+      local:options.local??true,
+      frozen:options.frozen??false,
+      dt:frameDt,
+      fields:['runPitch','crossbowPitch','rotorRpm','flightCharge'],
+      angleFields:['heading','crossbowYaw'],
+    });
+    const m=sampled.pose??rawMachine;
+    this.presentationData=m;
     this.state=m;this.operator=operator;this.group.visible=Boolean(m&&!m.retired&&!m.wreckVisualExpired);
     // High Grounds (including remote team production) does not pass through
     // Practice's explicit asset preload. Begin one lazy load per new machine,
@@ -171,7 +187,7 @@ export class FightFlightRenderer{
     if(!this.model)return;
     // Authored pitched flight pose and actual pilot machine silhouette share
     // the same authoritative run tilt; no unrelated camera dip is applied.
-    const dt=this.lastUpdateAt!=null?Math.min(.1,Math.max(0,now-this.lastUpdateAt)):0;
+    const dt=frameDt;
     this.lastUpdateAt=now;
     this.animation.update(m,now,dt,operator,this.ejectionAt);
     // GLB tracks may sample a root posture, but authoritative flight attitude

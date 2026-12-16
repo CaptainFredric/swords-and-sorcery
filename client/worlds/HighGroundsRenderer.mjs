@@ -196,11 +196,13 @@ export class HighGroundsRenderer {
       snapshot?.bibyeRevision ?? 0);
     this.biByeServerTime = serverNow;
   }
-  update(timeSec) {
+  update(timeSec, _camera = null, dt = null) {
     this.flames?.update(timeSec);
     this.atmosphere?.update(timeSec);
+    const stepDt = dt > 0 ? dt : (this.lastBiByeUpdateAt != null ? Math.max(0, Math.min(0.1, timeSec - this.lastBiByeUpdateAt)) : null);
+    this.lastBiByeUpdateAt = timeSec;
     const view = this.biByeMotion.sample(this.biByeServerTime ?? timeSec,
-      this.biByePresentationOptions?.local, this.biByePresentationOptions?.frozen);
+      this.biByePresentationOptions?.local, this.biByePresentationOptions?.frozen, stepDt);
     this.biByeLlista?.update(view.clock, view.ballista, view.projectiles);
   }
   dispose() {

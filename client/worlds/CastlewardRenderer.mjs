@@ -514,7 +514,7 @@ export class CastlewardRenderer {
     this.biByeServerTime = serverNow;
   }
 
-  update(timeSec, camera = null) {
+  update(timeSec, camera = null, dt = null) {
     this.wind?.update(timeSec);
     this.smoke?.update(timeSec);
     for (const flame of this.flames) {
@@ -530,7 +530,9 @@ export class CastlewardRenderer {
     for (const cloth of this.banners) cloth.rotation.x = -0.05 * (0.5 + 0.5 * Math.sin(timeSec * 1.2 + cloth.userData.phase));
     for (const rune of this.runes) rune.material.emissiveIntensity = 0.75 + Math.sin(timeSec * 1.4) * 0.2;
     if (camera && this.sky) this.sky.position.copy(camera.position);
-    const view = this.biByeMotion.sample(this.biByeServerTime ?? timeSec, this.biByePresentationOptions?.local, this.biByePresentationOptions?.frozen);
+    const stepDt = dt > 0 ? dt : (this.lastBiByeUpdateAt != null ? Math.max(0, Math.min(0.1, timeSec - this.lastBiByeUpdateAt)) : null);
+    this.lastBiByeUpdateAt = timeSec;
+    const view = this.biByeMotion.sample(this.biByeServerTime ?? timeSec, this.biByePresentationOptions?.local, this.biByePresentationOptions?.frozen, stepDt);
     this.biByeLlista?.update(view.clock, view.ballista, view.projectiles);
   }
 

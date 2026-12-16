@@ -4555,8 +4555,8 @@ export class GameRuntime {
 
   #mountedView(dt) {
     const opFlightId = this.localAuth?.alive ? this.localAuth?.operatingFightFlightId : null;
-    const activeFlight = opFlightId ? (this.#siegeMachine(opFlightId) ?? this.latestSnapshot?.fightFlight) : null;
     const activeFlightRenderer = (opFlightId ? this.fleetRenderer?.getRenderer(opFlightId) : null) || this.flightRenderer;
+    const activeFlight = opFlightId ? (activeFlightRenderer?.presentationData ?? this.#siegeMachine(opFlightId) ?? this.latestSnapshot?.fightFlight) : null;
     if(!(this.localAuth?.alive&&opFlightId&&activeFlight))this.flightSightNear(false);
     if(this.localAuth?.alive&&opFlightId&&activeFlight){
       const m=activeFlight;
@@ -4657,7 +4657,7 @@ export class GameRuntime {
     let b = null;
     if (drag) {
       bRenderer = this.fleetRenderer?.getRenderer(dragId);
-      b = this.latestSnapshot?.machines?.find(m => m?.id === dragId) || this.latestSnapshot?.dragOon;
+      b = bRenderer?.presentationData ?? this.latestSnapshot?.machines?.find(m => m?.id === dragId) ?? this.latestSnapshot?.dragOon;
     } else if (ram) {
       bRenderer = this.fleetRenderer?.getRenderer(this.localAuth.operatingRamId) || this.world?.soFistication || this.ramRenderer;
       b = bRenderer?.presentationData ?? this.#siegeMachine(this.localAuth.operatingRamId);
@@ -4739,10 +4739,18 @@ export class GameRuntime {
 
     }
     this.siegeCamera ??= { position: this.camera.position.clone(), quaternion: this.camera.quaternion.clone() };
+    const camKey = mounted ? `${b.id}:${drag ? 'd' : ram ? 'r' : 'b'}:${this.siegeView}` : 'unmounted';
+    if (camKey !== this.lastSiegeCamKey) {
+      this.lastSiegeCamKey = camKey;
+      this.siegeCamTransitionUntil = this.socket.serverNow() + 0.35;
+    }
+    const transitioning = this.socket.serverNow() < (this.siegeCamTransitionUntil ?? -Infinity);
     const blend = 1 - Math.exp(-dt * 14);
     if(ram&&mounted){
       const follow=ramCameraFollow(this.ramCameraAnchor,[b.position.x,b.position.y,b.position.z],target.toArray(),dt);
       this.ramCameraAnchor=follow.anchor;this.siegeCamera.position.fromArray(clip(this.#reach,boxWorld(soFistFrame(b),this.siegeView==='third'?[0,1.45,0]:SO_FIST_STATION.pelvis),follow.position,.25));
+    }else if(mounted && !transitioning){
+      this.ramCameraAnchor=null;this.siegeCamera.position.copy(target);
     }else{
       this.ramCameraAnchor=null;this.siegeCamera.position.lerp(target, blend);
       // Clip the interpolated camera too: a safe destination alone does not
@@ -5236,7 +5244,7 @@ export class GameRuntime {
           return !zMid || zMid === flightState.id || !flightIdSet.has(zMid);
         })
       : (this.latestSnapshot?.flightBurnZones ?? []);
-    this.flightRenderer.update(this.socket.serverNow(),flightState??null,primaryFlightProjectiles,this.latestSnapshot?.serverTime??this.socket.serverNow(),primaryFlightBurns,localFlightAim,flightOperator);
+    this.flightRenderer.update(this.socket.serverNow(),flightState??null,primaryFlightProjectiles,this.latestSnapshot?.serverTime??this.socket.serverNow(),primaryFlightBurns,localFlightAim,flightOperator,{local:this.socket.playingLocally,frozen:this.socket.inspectionFrozen,dt});
     // (the terminal dive's shaders, built once the machine is in: its first dive and impact must not stall the frame)
     if(this.flightRenderer.model&&!this.flightRenderer.terminalWarmed)this.flightRenderer.warmTerminal(this.renderer,this.camera);
     this.structuresRenderer?.update(this.latestSnapshot?.structures,this.socket.serverNow());
@@ -5359,14 +5367,15 @@ export class GameRuntime {
         }
         voState.wasFastNear = isFastNear;
       }
+      const flightPoseRendered = this.flightRenderer.presentationData ?? flightPose;
       const driver=flightPose.operatorId===this.localAuth?.id?this.remotePlayers.self:this.remotePlayers.rigs.get(flightPose.operatorId);
-      if(driver?.root?.visible && Number.isFinite(flightPose.x) && Number.isFinite(flightPose.y) && Number.isFinite(flightPose.z)){
-        driver.root.position.set(flightPose.x,flightPose.y,flightPose.z);
+      if(driver?.root?.visible && Number.isFinite(flightPoseRendered.x) && Number.isFinite(flightPoseRendered.y) && Number.isFinite(flightPoseRendered.z)){
+        driver.root.position.set(flightPoseRendered.x,flightPoseRendered.y,flightPoseRendered.z);
         // The fitted Spellblade pitches with the worn apparatus, including the
         // committed Valkyrie dive; his arm IK continues targeting its real grip.
         // The character faces -Z while the authored chassis faces +Z, so their
         // forward/downward local pitch signs are opposite.
-        driver.root.rotation.set(-(flightPose.runPitch??0),Number.isFinite(flightPose.heading)?flightPose.heading:0,0,'YXZ');
+        driver.root.rotation.set(-(flightPoseRendered.runPitch??0),Number.isFinite(flightPoseRendered.heading)?flightPoseRendered.heading:0,0,'YXZ');
         const driverPlayer = flightPose.operatorId===this.localAuth?.id?this.localAuth:this.latestSnapshot?.players?.find(p=>p.id===flightPose.operatorId);
         const attacking = Boolean(driverPlayer?.attackActive || (flightPose.operatorId === this.localAuth?.id && (this.input.attackHeld || this.weapon?.attackHeld)));
         if(this.flightRenderer.model){
@@ -5375,9 +5384,9 @@ export class GameRuntime {
             const combat = {
               attackAge: driverPlayer?.attackActive && Number.isFinite(driverPlayer.attackStartedAt) ? serverNow - driverPlayer.attackStartedAt : null,
               guarding: Boolean(driverPlayer?.guarding),
-              yawOffset: Number.isFinite(driverPlayer?.yaw) && Number.isFinite(flightPose.heading) ? Math.atan2(Math.sin(driverPlayer.yaw - flightPose.heading), Math.cos(driverPlayer.yaw - flightPose.heading)) : 0,
+              yawOffset: Number.isFinite(driverPlayer?.yaw) && Number.isFinite(flightPoseRendered.heading) ? Math.atan2(Math.sin(driverPlayer.yaw - flightPoseRendered.heading), Math.cos(driverPlayer.yaw - flightPoseRendered.heading)) : 0,
             };
-            driver.visualInstance?.animator?.applyFightFlight(this.flightRenderer.getOperatorGrips(), attacking || driverPlayer?.guarding, flightPose, serverNow, dt, combat);
+            driver.visualInstance?.animator?.applyFightFlight(this.flightRenderer.getOperatorGrips(), attacking || driverPlayer?.guarding, flightPoseRendered, serverNow, dt, combat);
           }catch(_e){
             // Procedural IK error must never stall the render loop
           }
@@ -5409,28 +5418,30 @@ export class GameRuntime {
             driver.visualInstance?.animator?.applyMounted(mountedMachine, mountedMachine.poseTime ?? this.socket.serverNow(), entry.renderer.getOperatorGrips());
           }
         } else if (entry.type === 'flight') {
-          if (entry.renderer.model && Number.isFinite(machineState.x) && Number.isFinite(machineState.y) && Number.isFinite(machineState.z)) {
-            driver.root.position.set(machineState.x, machineState.y, machineState.z);
-            driver.root.rotation.set(-(machineState.runPitch ?? 0), Number.isFinite(machineState.heading) ? machineState.heading : 0, 0, 'YXZ');
+          const flightRendered = entry.renderer.presentationData ?? machineState;
+          if (entry.renderer.model && Number.isFinite(flightRendered.x) && Number.isFinite(flightRendered.y) && Number.isFinite(flightRendered.z)) {
+            driver.root.position.set(flightRendered.x, flightRendered.y, flightRendered.z);
+            driver.root.rotation.set(-(flightRendered.runPitch ?? 0), Number.isFinite(flightRendered.heading) ? flightRendered.heading : 0, 0, 'YXZ');
             try {
               const driverPlayer = machineState.operatorId === this.localAuth?.id ? this.localAuth : this.latestSnapshot?.players?.find((p) => p.id === machineState.operatorId);
               const attacking = Boolean(driverPlayer?.attackActive || (machineState.operatorId === this.localAuth?.id && (this.input.attackHeld || this.weapon?.attackHeld)));
               const combat = {
                 attackAge: driverPlayer?.attackActive && Number.isFinite(driverPlayer.attackStartedAt) ? this.socket.serverNow() - driverPlayer.attackStartedAt : null,
                 guarding: Boolean(driverPlayer?.guarding),
-                yawOffset: Number.isFinite(driverPlayer?.yaw) && Number.isFinite(machineState.heading) ? Math.atan2(Math.sin(driverPlayer.yaw - machineState.heading), Math.cos(driverPlayer.yaw - machineState.heading)) : 0,
+                yawOffset: Number.isFinite(driverPlayer?.yaw) && Number.isFinite(flightRendered.heading) ? Math.atan2(Math.sin(driverPlayer.yaw - flightRendered.heading), Math.cos(driverPlayer.yaw - flightRendered.heading)) : 0,
               };
-              driver.visualInstance?.animator?.applyFightFlight(entry.renderer.getOperatorGrips(), attacking || driverPlayer?.guarding, machineState, this.socket.serverNow(), dt, combat);
+              driver.visualInstance?.animator?.applyFightFlight(entry.renderer.getOperatorGrips(), attacking || driverPlayer?.guarding, flightRendered, this.socket.serverNow(), dt, combat);
             } catch (_e) {}
           }
         } else if (entry.type === 'dragoon') {
+          const poseState = entry.renderer.presentationData ?? machineState;
           const seatOut = new THREE.Vector3();
           const seatQuat = new THREE.Quaternion();
           const apOut = new THREE.Vector3();
           const chassisQuat = new THREE.Quaternion().setFromEuler(
-            new THREE.Euler(machineState.chassisPitch ?? 0, machineState.heading ?? 0, machineState.chassisRoll ?? 0, 'YXZ')
+            new THREE.Euler(poseState.chassisPitch ?? 0, poseState.heading ?? 0, poseState.chassisRoll ?? 0, 'YXZ')
           );
-          const settleY = machineState.campFire?.settled ? -0.195 : 0;
+          const settleY = poseState.campFire?.settled ? -0.195 : 0;
           const placeSeatedRig = (rig, playerRecord, role, stationIndex) => {
             if (!rig?.root?.visible || !playerRecord?.alive) {
               if (role === 'passenger') entry.renderer.setPassengerCastBlend?.(stationIndex ?? 0, 0);

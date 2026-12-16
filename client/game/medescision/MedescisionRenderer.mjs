@@ -7,6 +7,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { appUrl } from '../../appUrl.mjs';
 import { everywhere } from '../viewLayers.mjs';
 import { ramHitMaterial } from '../../worlds/ramHitFlash.mjs';
+import { SiegePoseMotion, lerp, lerpAngle } from '../../worlds/siegePoseMotion.mjs';
 import { MEDESCISION, MEDESCISION_MODELS } from '../../../shared/sim/medescision.mjs';
 import { BODY } from '../../../shared/sim/medescisionBody.mjs';
 
@@ -31,7 +32,7 @@ export class MedescisionRenderer {
     scene.add(this.group);
     this.holder = new THREE.Group(); // at the carriage's position and heading (the game frame)
     this.group.add(this.holder);
-    this.nodes = {}; this.rest = new Map(); this.hitMaterials = []; this.pendingHits = []; this.ready = false; this.shown = null; this.lastLength = 0;
+    this.nodes = {}; this.rest = new Map(); this.hitMaterials = []; this.pendingHits = []; this.ready = false; this.shown = null; this.lastLength = 0; this.motion = new SiegePoseMotion();
     // the rope, drawn along the shape the room gives it (the same shape blades and spells meet), slack sagging;
     // thicker than a real cable, so the line between the carriage and what it holds reads at play distance
     this.ropeMat = new THREE.MeshStandardMaterial({ color: ROPE, roughness: 0.85 });
@@ -401,36 +402,41 @@ export class MedescisionRenderer {
     return n ? n.getWorldPosition(out) : null;
   }
 
-  update(state, nowSec, dt) {
-    const want = `${state?.model ?? 'v2.1'}${this.lod ? ':lod' : ''}`;
-    if (state && want !== this.loaded && want !== this.loading) this.#load(state.model ?? 'v2.1', this.lod);
-    if (!state || !this.ready) { this.group.visible = false; this.shown = null; return; }
+  update(rawState, nowSec, dt, options = {}) {
+    const want = `${rawState?.model ?? 'v2.1'}${this.lod ? ':lod' : ''}`;
+    if (rawState && want !== this.loaded && want !== this.loading) this.#load(rawState.model ?? 'v2.1', this.lod);
+    if (!rawState || !this.ready) { this.group.visible = false; this.shown = null; this.motion.reset(); return; }
     this.group.visible = true;
-    // the room's pose between snapshots: carried on by the carriage's own velocity and yaw rate (snapshots come at
-    // 30 Hz; easing toward each one in turn stepped the carriage, and the camera with it, at speed), then drawn gently
-    // onto where the latest snapshot says it is, run forward by the time since it arrived
-    const clock = performance.now() / 1000;
-    if (state !== this.lastState) { this.lastState = state; this.stateAt = clock; }
-    const age = Math.min(0.12, clock - (this.stateAt ?? clock));
-    const v = state.velocity ?? { x: 0, y: 0, z: 0 }, w = state.yawRate ?? 0;
-    const goal = { x: state.x + v.x * age, y: state.y + (state.grounded ? 0 : v.y * age), z: state.z + v.z * age, heading: state.heading + w * age };
-    const fresh = !this.shown;
-    const s = (this.shown ??= { x: goal.x, y: goal.y, z: goal.z, heading: goal.heading, aimYaw: state.aim.yaw, aimPitch: state.aim.pitch, roll: state.wheelRoll, steer: state.steer });
-    if (!fresh) { s.x += v.x * dt; s.z += v.z * dt; s.heading += w * dt; }
-    // (a teleport, a respawn or a rebuild: no gliding across the map)
-    if (Math.hypot(goal.x - s.x, goal.z - s.z) > 4) { s.x = goal.x; s.y = goal.y; s.z = goal.z; s.heading = goal.heading; }
-    const k = fresh ? 1 : 1 - Math.exp(-dt * 18), kPos = fresh ? 1 : 1 - Math.exp(-dt * 10);
-    const ease = (a, b) => a + (b - a) * k, easeAngle = (a, b) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
-    s.x += (goal.x - s.x) * kPos; s.y += (goal.y - s.y) * kPos; s.z += (goal.z - s.z) * kPos;
-    s.heading += Math.atan2(Math.sin(goal.heading - s.heading), Math.cos(goal.heading - s.heading)) * kPos;
-    s.aimYaw = easeAngle(s.aimYaw, state.aim.yaw); s.aimPitch = ease(s.aimPitch, state.aim.pitch); s.steer = ease(s.steer, state.steer);
-    s.roll = easeAngle(s.roll, state.wheelRoll);
+    // Interpolate between received authoritative poses with the shared presentation
+    // clock so 30 Hz terrain height, turning and velocity changes never snap or sawtooth.
+    this.motion.push(rawState, options.snapshotTime ?? nowSec, rawState.revision ?? 0);
+    const sampled = this.motion.sample(nowSec, {
+      local: options.local ?? true,
+      frozen: options.frozen ?? false,
+      dt,
+      fields: ['lift', 'wheelRoll', 'steer', 'speed'],
+      angleFields: ['heading', 'pitch', 'roll'],
+    });
+    const state = sampled.pose ?? rawState;
+    const pa = sampled.a?.aim ?? state.aim, pb = sampled.b?.aim ?? state.aim;
+    const aimYaw = pa && pb ? lerpAngle(pa.yaw, pb.yaw, sampled.alpha ?? 0) : state.aim.yaw;
+    const aimPitch = pa && pb ? lerp(pa.pitch, pb.pitch, sampled.alpha ?? 0) : state.aim.pitch;
+    const s = {
+      x: state.x,
+      y: state.y,
+      z: state.z,
+      heading: state.heading,
+      aimYaw,
+      aimPitch,
+      roll: state.wheelRoll,
+      steer: state.steer,
+      pitch: state.pitch ?? 0,
+      tilt: state.roll ?? 0,
+      lift: state.lift ?? 0,
+    };
+    this.shown = s;
     this.holder.position.set(s.x, s.y, s.z);
     // its heading, then how it sits on the ground under its wheels (nose up is +x here; left side up is −z)
-    // (wrap-aware, and run forward by its spin: it can go all the way over)
-    s.pitch = easeAngle(s.pitch ?? 0, (state.pitch ?? 0) + (state.pitchRate ?? 0) * age);
-    s.tilt = easeAngle(s.tilt ?? 0, (state.roll ?? 0) + (state.rollRate ?? 0) * age);
-    s.lift = ease(s.lift ?? 0, state.lift ?? 0);
     this.holder.rotation.order = 'YXZ';
     this.holder.rotation.y = s.heading; this.holder.rotation.x = s.pitch;
     // wrecked: the authored full destruction, once, held on its last frame (rebuilt: back to the live drive)

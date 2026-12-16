@@ -668,7 +668,7 @@ export class OuterworksRenderer {
     }
   }
 
-  update(timeSec, camera = null) {
+  update(timeSec, camera = null, dt = null) {
     this.furnishingFire?.update(timeSec);
     // Torches
     for (const flame of this.flames) {
@@ -688,10 +688,13 @@ export class OuterworksRenderer {
 
     // Ballista update
     if (this.biByeLlista) {
+      const stepDt = dt > 0 ? dt : (this.lastBiByeUpdateAt != null ? Math.max(0, Math.min(0.1, timeSec - this.lastBiByeUpdateAt)) : null);
+      this.lastBiByeUpdateAt = timeSec;
       const view = this.biByeMotion.sample(
         this.biByeServerTime ?? timeSec,
         this.biByePresentationOptions?.local,
-        this.biByePresentationOptions?.frozen
+        this.biByePresentationOptions?.frozen,
+        stepDt
       );
       this.biByeLlista.update(view.clock, view.ballista, view.projectiles);
     }

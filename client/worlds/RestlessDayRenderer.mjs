@@ -746,9 +746,11 @@ export class RestlessDayRenderer {
     }
   }
 
-  update(now) {
+  update(now, _camera = null, dt = null) {
+    const stepDt = dt > 0 ? dt : (this.lastBiByeUpdateAt != null ? Math.max(0, Math.min(0.1, now - this.lastBiByeUpdateAt)) : null);
+    this.lastBiByeUpdateAt = now;
     const view = this.biByeMotion.sample(this.biByeServerTime ?? now,
-      this.biByePresentationOptions?.local, this.biByePresentationOptions?.frozen);
+      this.biByePresentationOptions?.local, this.biByePresentationOptions?.frozen, stepDt);
     this.biByeLlista?.update(view.clock, view.ballista, view.projectiles);
 
     for (const coin of this.coinVisuals.values()) coin.rotation.y += 0.1;

@@ -1,7 +1,6 @@
 // Interpolate only between received authoritative poses. Never predict a heavy
 // carriage through an obstacle. Animation and bolt visuals use the same clock.
-const lerp=(a,b,t)=>a+(b-a)*t;
-const angle=(a,b,t)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*t;
+import { lerp, lerpAngle as angle, stepPresentationClock } from './siegePoseMotion.mjs';
 export class BiByeMotion {
  constructor(){this.samples=[];this.presentationClock=null;this.revision=0;}
  push(ballista,projectiles,time,revision=0){
@@ -17,15 +16,9 @@ export class BiByeMotion {
  sample(now,local=false,frozen=false,dt=null){
   const list=this.samples,last=list.at(-1);
   if(!last)return {ballista:null,projectiles:[],clock:now};
-  const desired=now-(local?1/30:.075);
-  // serverNow is anchored to packet arrival, so network jitter changes its offset.
-  // Slew only the presentation clock; authority, local prediction and aim keep
-  // their ordinary clocks. Never extrapolate a carriage beyond received poses.
-  if(local||frozen||!(dt>0))this.presentationClock=null;
-  else if(this.presentationClock==null||Math.abs(desired-this.presentationClock)>.5)this.presentationClock=desired;
-  else {const next=this.presentationClock+dt,error=desired-next;this.presentationClock=next+Math.max(-dt*.1,Math.min(dt*.1,error*.08));}
-  if(this.presentationClock!=null)this.presentationClock=Math.min(last.time,this.presentationClock);
-  const clock=frozen?last.time:Math.max(list[0].time,Math.min(last.time,this.presentationClock??desired));
+  // serverNow is anchored to packet arrival, so network jitter and local setInterval
+  // drift shift its offset. Slew the shared presentation clock smoothly when dt > 0.
+  const clock=stepPresentationClock(this,now,dt,list[0].time,last.time,{local,frozen});
   let a=list[0],b=last;
   for(let i=1;i<list.length;i++){if(list[i].time>=clock){b=list[i];a=list[i-1];break;}a=list[i];}
   const t=a===b?0:Math.max(0,Math.min(1,(clock-a.time)/(b.time-a.time)));

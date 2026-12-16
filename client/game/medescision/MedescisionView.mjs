@@ -55,7 +55,11 @@ export class MedescisionView {
       seen.add(s.id);
       let r = this.renderers.get(s.id);
       if (!r) { r = new MedescisionRenderer(this.rt.scene, s.model); this.renderers.set(s.id, r); }
-      r.update(s, serverNow, dt);
+      r.update(s, serverNow, dt, {
+        snapshotTime: this.snapshot?.serverTime ?? serverNow,
+        local: this.rt.socket?.playingLocally ?? true,
+        frozen: this.rt.socket?.inspectionFrozen ?? false,
+      });
       this.#riders(s, r);
     }
     for (const [id, r] of this.renderers) if (!seen.has(id)) { r.dispose(); this.renderers.delete(id); }
