@@ -17,7 +17,6 @@ import { layPhoneLanes } from '../ui/phoneLanes.mjs';
 import { ICONS, iconSvg } from '../ui/icons.mjs';
 import { ultimateView } from '../ui/ultimateView.mjs';
 import { siegeSkillControlLabel } from '../ui/siegeSkillView.mjs';
-import { SIEGE_SKILLS } from '../../shared/sim/siegeSkills.mjs';
 // how far a thumb travels sideways across the Skill button to swap the machine's Skill (px)
 const SKILL_SWIPE_PX = 34;
 import { biByeModeButton, biByeSkillIcon, biByeCombatView, biByeSweepCooldownView } from '../ui/biByeControlView.mjs';
@@ -25,7 +24,7 @@ import { practiceOverride } from '../../shared/src/practiceRecast.mjs';
 import { loadTouchLayout, applyLayoutItem, clearLayoutItem, mountedTouchLayout, layoutForMode, clearTouchButtonOverlap } from './touchLayout.mjs';
 import { SIEGE_SKILL_NAMES as MEDESCISION_SKILL_NAMES } from '../../shared/src/siegeLoadout.mjs';
 import { medescisionFireControl, medescisionReleaseControl, medescisionLeapControl } from '../ui/medescisionControlTiles.mjs';
-import { medescisionSkillTile } from '../ui/mountedSiegeSkillTile.mjs';
+import { medescisionSkillTile, mountedSiegeSkillTile } from '../ui/mountedSiegeSkillTile.mjs';
 // (the Skill button's word when it is ready: what pressing it does)
 const MEDESCISION_TOUCH_SKILL = Object.freeze({ dontTakeItOut: 'PRONGS', spearerOfBadNews: 'SPEARER', infucision: 'INFUSE' });
 // (and what it waits on, in a word that fits the button: the desktop tile's words, shortened)
@@ -936,14 +935,19 @@ export class TouchControls {
         if (med && this.buttons.interact) this.buttons.interact.hidden = snapshot?.mode !== 'PRACTICE';
         this.stickBase.hidden = false;
         this.dragPaxSpellEligible = false;
+        // the Skill's shade drains over its real cooldown, as the desktop tile's does (mountedSiegeSkillTile), the
+        // Practice Yard's ∞ included: the yard lets it go again early, the shade still says how long it really has
+        const skillTile=mountedSiegeSkillTile(local,snapshot,serverNow);
+        const skillShade=skillTile&&!skillTile.active?{remaining:skillTile.remaining,total:skillTile.total}:{remaining:0,total:1};
         if(ballista&&bl){
           const first=Math.max(0,(bl.smallBoltReadyAt??serverNow)-serverNow);
-          const second=Math.max(bl.mainBoltLoaded===false?
-            Math.max(0,(bl.reloadEndsAt??serverNow)-serverNow):0,
-            bl.skill?.phase==='idle'?Math.max(0,(bl.skill.readyAt??serverNow)-serverNow):0);
+          // (Bolt II's reload shades it too, whichever of the two has further to go)
+          const reload={remaining:bl.mainBoltLoaded===false?Math.max(0,(bl.reloadEndsAt??serverNow)-serverNow):0,
+            total:bl.reloadSec??BI_BYE_WEAPONS.heavyReload};
+          const share=(x)=>x.remaining/Math.max(.1,x.total);
+          const second=share(reload)>share(skillShade)?reload:skillShade;
           setMountedRecovery(this.buttons.attack,first,bl.upperRecockSec??BI_BYE_WEAPONS.upperRecock);
-          setMountedRecovery(this.buttons.siegeSkill,second,
-            Math.max(bl.reloadSec??BI_BYE_WEAPONS.heavyReload,bl.skill?.cooldownSec??0));
+          setMountedRecovery(this.buttons.siegeSkill,second.remaining,second.total);
           const sweep=biByeSweepCooldownView(bl,serverNow);
           setMountedRecovery(this.buttons.siegeSweep,sweep.remaining,sweep.total);
           this.buttons.siegeSweep?.setAttribute('aria-label',sweep.remaining>.01
@@ -959,21 +963,19 @@ export class TouchControls {
           setMountedRecovery(this.buttons.attack,recovery,cycle);
           setMountedRecovery(this.buttons.ramFlick,recovery,cycle);
           setMountedRecovery(this.buttons.dash,Math.max(0,(rb.shuntReadyAt??0)-serverNow),5.5);
-          setMountedRecovery(this.buttons.siegeSkill,Math.max(0,(rb.skill?.readyAt??0)-serverNow),
-            Math.max(1,SIEGE_SKILLS[rb.skill?.id]?.cooldown??24));
+          setMountedRecovery(this.buttons.siegeSkill,skillShade.remaining,skillShade.total);
         }else if(med&&ms){
           // the harpoon's reload (and a launcher put out of action) shade HARPOON like any recovering weapon
           const h=ms.harpoon??{};
           const down=ms.launcher?.downFor??0;
           setMountedRecovery(this.buttons.attack,down||(h.state==='reloading'?(h.reloadIn??0):0),down?8:Math.max(.2,h.reloadTotal??1));
-          setMountedRecovery(this.buttons.siegeSkill,0,1);
+          setMountedRecovery(this.buttons.siegeSkill,skillShade.remaining,skillShade.total);
           setMountedRecovery(this.buttons.guard,0,1);
           setMountedRecovery(this.buttons.jump,ms.leapIn??0,Math.max(.5,ms.leapTotal??1.8));
         }else if(flight&&fb){
           // Fire Away / Narrow / Ascension use the same recovering ink as
           // spells, not a separate READY panel. Active Skills have no shade.
-          const recovery=fb.skill?.phase==='active'?0:Math.max(0,(fb.skill?.readyAt??0)-serverNow);
-          setMountedRecovery(this.buttons.siegeSkill,recovery,24);
+          setMountedRecovery(this.buttons.siegeSkill,skillShade.remaining,skillShade.total);
         }else{
           for(const action of ['attack','guard','jump','crouch','interact','ramFlick','siegeSkill','siegeSweep'])
             setMountedRecovery(this.buttons[action],0,1);
@@ -1904,8 +1906,12 @@ export class TouchControls {
         this.input.selectGaleMode?.(mode);
       }
       this.#showGaleIndicator(g.mode, dx, dy);
-      // Gale's vertical swipe still shapes the active spell, but no longer
-      // monopolizes this finger: it can also steer the camera like Attack.
+      // The Gale thumb only picks Burst/Sustained: the view holds where it was (a swipe up never aims at the sky,
+      // down never at the feet), and the gust goes out where you were looking. The other thumb still looks.
+      // (its tracker keeps the finger's place, so nothing lurches once it lets go)
+      const tracker = this.aim?.get(event.pointerId);
+      if (tracker) { tracker.clientX = event.clientX; tracker.clientY = event.clientY; }
+      return;
     }
     if (this.preparedTouch?.id === event.pointerId) {
       const point = gamePoint(event, this.layer);

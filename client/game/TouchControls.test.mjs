@@ -789,7 +789,7 @@ test('mouse clicks on interface controls do not also attack while touch focus is
  input.dispose();
 });
 
-test('Gale shapes upward/downward during gather while its held thumb can also look', () => {
+test('Gale shapes upward/downward during gather while its held thumb leaves the view where it was', () => {
   const {input,controls,calls,send}=setup({alive:true,spell:'gale',spellReadyAt:0});
   const modes=[];input.selectGaleMode=mode=>{modes.push(mode);return true;};
   let turns=0;input.turn=()=>turns++;
@@ -814,7 +814,7 @@ test('Gale shapes upward/downward during gather while its held thumb can also lo
   send('pointerup',601,339);
   assert.equal(calls.filter(c=>c[0]==='cast').length,1);
   assert.deepEqual(modes,['burst','balanced','sustained']);
-  assert.ok(turns > 0, 'Gale shaping does not block the held thumb from turning the camera');
+  assert.equal(turns, 0, 'swiping the Gale thumb up or down never turns the camera');
   assert.equal(controls.galeGesture,null);
   assert.equal(controls.galeIndicator.classList.contains('active'), false);
 });
@@ -2467,4 +2467,23 @@ test('Restless Day mobile touch exposes interact for taking, placing, and retrie
   assert.equal(controls.buttons.interact.hidden, false);
   assert.equal(label(), 'TAKE');
   controls.dispose();
+});
+
+test('a mounted Skill button drains over its real cooldown, Practice ∞ or not (not the yard\'s short reload)',()=>{
+ const p={alive:true,spell:'fireball',operatingBallistaId:'bow',position:{x:0,y:0,z:0}},{controls}=setup(p);
+ // the yard: Bolt II reloads in its 0.3 s gate, the Skill still has 12 of its 24 s to run
+ const b={id:'bow',x:0,y:0,z:0,health:650,mode:'DEPLOYED',mainBoltLoaded:true,reloadSec:.3,
+   skill:{id:'boltToTheOccasion',phase:'idle',readyAt:22}};
+ const shades=(button)=>{const seen={};button.style.setProperty=(k,v)=>{seen[k]=Number(v);};return seen;};
+ const seen=shades(controls.buttons.siegeSkill),shade=()=>seen['--cooldown'];
+ controls.update(p,10,{snapshot:{mode:'PRACTICE',bibyeBallista:b}});
+ assert.ok(Math.abs(shade()-.5)<1e-6,'half its cooldown left: half shaded');
+ controls.update(p,16,{snapshot:{mode:'PRACTICE',bibyeBallista:b}});
+ assert.ok(Math.abs(shade()-.25)<1e-6,'and draining');
+ // Medescision's Skill shades over its own cooldown too
+ const m={alive:true,spell:'fireball',operatingMedescisionId:'med',position:{x:0,y:0,z:0}},rig=setup(m);
+ const med={id:'med',x:0,y:0,z:0,health:400,mode:'ACTIVE',skillId:'dontTakeItOut',harpoon:{state:'ready',entrenchIn:5}};
+ const medSeen=shades(rig.controls.buttons.siegeSkill);
+ rig.controls.update(m,10,{snapshot:{mode:'PRACTICE',medescisions:[med]}});
+ assert.ok(medSeen['--cooldown']>0,'Don\'t Take It Out! shades while it cools');
 });

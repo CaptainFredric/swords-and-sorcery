@@ -129,8 +129,9 @@ export function requestBiByeHeavySkill(room,b,p,now,targetAim,{combined=false,co
  if(!b.mainBoltLoaded||b.state!=='LOADED')return 'Load Bolt II first.';
  if(b.coupling==='FIRING')return 'Finish the coupled volley first.';
  // (the Practice Yard: primed again after a moment, though its cooldown runs: practiceRecast.mjs)
- if(b.skill?.phase==='idle'&&now+1e-8<b.skill.readyAt&&siegeReady(room,b,p,b.skill.readyAt,now))b.skill.readyAt=now;
- if(!primeSiegeSkill(b,now))return 'Bolt to the Occasion is cooling down.';
+ // (its cooldown keeps running and showing; the gate only lets it prime: siegeSkills.mjs spendSiegeSkill)
+ const gated=b.skill?.phase==='idle'&&now+1e-8<b.skill.readyAt&&siegeReady(room,b,p,b.skill.readyAt,now);
+ if(!primeSiegeSkill(b,now,{gated}))return 'Bolt to the Occasion is cooling down.';
  b.pendingCoupledFromUpper=null;
  // Release an uncommitted clutch, but never start a coupled projectile.
  if(!cancelBiByeCoupling(b,now)){endSiegeSkill(b,now);return 'Finish the current mechanism first.';}

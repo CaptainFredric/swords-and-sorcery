@@ -2,7 +2,7 @@
 // are authoritative gameplay timing; visual channels never grant damage.
 import {biByeCondition} from './biByeComponents.mjs';
 import {authoredBiByeSweepVolumes} from './biByeSweepGeometry.mjs';
-import {skillOperator,endSiegeSkill,skillEvent,SIEGE_SKILLS} from './siegeSkills.mjs';
+import {skillOperator,endSiegeSkill,skillEvent,spendSiegeSkill,SIEGE_SKILLS} from './siegeSkills.mjs';
 import {orientedBoxHit,boxWorld} from '../src/orientedBox.mjs';
 import {surfaceHeightAt} from '../src/collision.mjs';
 import {postureOf} from '../src/body.mjs';
@@ -194,7 +194,7 @@ export function finishBiByeSweep(room,b,now,reason='finished'){
   // A spin may need longer than the clip's nominal .24s to settle.
   // The operator stands only after the actual physical action resolves.
   b.lastSweepEndAt=now;
-  b.skill.readyAt=Math.max(b.skill.readyAt??0,now+SIEGE_SKILLS.lookAroundAndFindOut.cooldown);
+  spendSiegeSkill(b.skill,now,SIEGE_SKILLS.lookAroundAndFindOut.cooldown);
   endSiegeSkill(b,now);
   if(room)skillEvent(room,b,now,'ended',{reason});
  }
