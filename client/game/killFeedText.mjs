@@ -1,244 +1,144 @@
-// Castleward's kill feed describes the actual finishing blow. All source and
-// special-context tags come from the authoritative simulation, never a client
-// guess about which machine happened to be in view when the knight fell.
-const pick=(lines,event)=>{
-  const id=`${event.source}:${event.killContext??''}:${event.killerId??''}:${event.victimId??''}:${Math.round((event.at??0)*30)}`;
-  let hash=2166136261;
-  for(let i=0;i<id.length;i++)hash=Math.imul(hash^id.charCodeAt(i),16777619);
-  return lines[(hash>>>0)%lines.length];
-};
-const text=(words,event,kind)=>({text:pick(words,event),kind});
-const apostrophe=name=>/s$/i.test(name)?name+"'":name+"'s";
-const isVortex=source=>['vortex','ember','vortexFire','vortexBlaze'].includes(source);
+// Chooses what the kill feed says about a death. The lines themselves, and what each needs, are declared in
+// killFeedLines.mjs (which the Book of the Dead reads too); this file only picks one. Everything it goes by comes with
+// the server's death event, never from a guess here about what happened to be in view when the knight fell.
+import { ASIDES, ASIDES_MOST, COLLECTIVES, CONDITIONS, LINES_BY_ID, RULES, convergence, fillLine, resolveLine } from './killFeedLines.mjs';
 
-/** Pure, deterministic single-death copy and existing HUD color family. */
-export function killFeedDeath(event,killerName=null,victimName='someone',{mode=null}={}){
- const source=event?.source??'';
- const k=killerName,v=victimName||'someone';
- if(source==='fight-flight-terminal')return null; // one later Ascension summary, even on self-death
- if(!k||event.killerId===event.victimId){
-   if(source==='abyss')return text([
-     `${v} bought only a one-way ticket`,
-     `${v} attained a grounded perspective on life`,
-     `${v} remembered to play dead`,
-   ],event,'abyss');
-   return text([`${v} fell in battle`,`${v} thought that was a good idea`],event,'sword');
- }
- // The sword and ordinary spells become a demonstration of mastery while
- // Spells & Chivalry is genuinely active. Vehicle/other Ultimate finishers
- // retain their more physically distinctive weapon identities.
- const normalCombat=['sword','ram','gauntlet','fireball','burn','frostfire','gale',
-   'coreflagration','line_of_conduct'].includes(source);
- if(event.killContext==='chivalry'&&normalCombat)
-   return {text:`${k} mastered ${v}`,kind:'sword'};
- // The combat itself is the setup for these. Backlash only damages the knight
- // whose OWN melee strike was interrupted, not arbitrary lightning victims.
- if(source==='electrical_backlash'&&event.killContext==='shocking-conduct-interrupted')
-   return {text:`${v} got struck instead...`,kind:'fire'};
- if(source==='hellping-crush')
-   return {text:`${k} wouldn't become ${apostrophe(v)} friend`,kind:'sword'};
- if(source==='one_hit_of_wonders'&&event.killContext==='lightning-teleport-slam')
-   return {text:`${v} forgot the element of surprise`,kind:'fire'};
- if(source==='one_hit_of_wonders'&&event.killContext==='nearly-full-disaster')
-   return {text:`${k} was so cool that ${v} experienced aftershocks`,kind:'frost'};
- // Exceptional jokes are sampled, not permanent replacements for the finishing
- // weapon's identity. Never speculate about Guard, overkill or a losing streak:
- // the authoritative death event must explicitly prove each condition.
- const exceptional=[];
- if(event.extremeOverkill) exceptional.push(`Saint ${v} the Deceased`,`${v} became the paragon of death`);
- if(event.sameKillerDeaths>=3) exceptional.push(`${v} doesn't want to play anymore`);
- if(event.sameKillerDeaths>=2) exceptional.push(
-   `${v} is contemplating whether to continue`,
-   `${v} should really stop holding back`);
- if(event.guardWouldSave) exceptional.push(`${v} should've guarded`);
- if(event.abandonedCaptureCircle) exceptional.push(
-   `${v} doesn't know how to stand in a circle`);
- const standout=exceptional.length?pick([...exceptional,null,null],event):null;
- if(standout)return {text:standout,kind:'sword'};
- // These are deliberately rare: otherwise the chronicler's self-awareness and
- // personal insults would drown out the mechanics of each weapon.
- const rare=[
-   `${v} couldn't make it to the restroom in time`,
-   `${v}! You made it onto here!`,
-   `${v} is actually a squire in disguise`,
-   `${v} is wondering why this message is being shown`,
-   ...(mode==='RENOWN_TRIALS' ? [`${v} confused being bad with being remembered`] : []),
-   ...(mode==='EDGE_OF_VICTORY' ? [`${v} will NOT be bouncing back`] : []),
-   ...(!['RENOWN_TRIALS','EDGE_OF_VICTORY'].includes(mode)?[`${v} will take this personally`]:[]),
-   ...(event.sameKillerDeaths>=3&&event.sameTeamAsViewer?[
-     `${v} wants your team to lose`]:[]),
- ];
- const aside=source==='sword'&&!event.killContext?pick([...Array(70).fill(null),...rare],event):null;
- if(aside)return {text:aside,kind:'sword'};
- if(source==='fight-flight-repeater')return text([
-   `${k} tranquilized ${v} permanently`,
-   `${k} pin-cushioned ${v}`,
-   ...(event.pelted?[`${v} was pelted and is now a pelt`]:[]),
- ],event,'sword');
- if(source==='fight-flight-rotor')return text(event.killContext==='rotorDash'?[
-   `${k} took ${v} out for a spin`,
-   `${v} touched ${apostrophe(k)} rotor-blades`,
- ]:[
-   `${v} touched ${apostrophe(k)} rotor-blades`,
-   `${k} took ${v} out for a spin`,
- ],event,'sword');
- if(source==='bibye-siege')return text([
-   // The physical bolt gag is common; the musical allusion is a rare
-   // extra, not a constant wink outside Castleward's fiction.
-   `${v} stuck around for ${k}`,
-   `${k} got through ${v}`,
-   `${v} bolted away from ${k}`,
-   `${v} stuck around for ${k}`,
-   `${k} got through ${v}`,
-   `${v} bolted away from ${k}`,
-   `${v} stuck around for ${k}`,
-   `${k} got through ${v}`,
-   `${v} bolted away from ${k}`,
-   `${k} gave ${v} a bad name`,
-   `Why did ${apostrophe(k)} ballista bolt kill you, ${v}?`,
- ],event,'sword');
- if(source==='bibye-conditioning'||source==='bibye-shockwave')return text([
-   `${k} chilled out ${v}`,
-   `${k} made ${v} calm down`,
- ],event,'frost');
- // These become live once the authoritative A Sharp Turn damage source is
- // introduced; do not falsely claim that an ordinary bolt was a blade sweep.
- if(source==='bibye-sharp-turn'||source==='bibye-blade-sweep')return text([
-   `${v} thought ${apostrophe(k)} ballista blades were for decoration`,
-   `That took a sharp turn for ${v}, didn't it, ${k}?`,
-   `${v} admired ${apostrophe(k)} ballista a little too closely`,
- ],event,'sword');
- if(source==='so-fist-flick')return text([
-   `${k} showed ${v} the door`,
-   `${v} fainted at ${apostrophe(k)} accusation`,
-   `${k} gave ${v} the finger`,
- ],event,'sword');
- if(source==='so-fist')return text([
-   `${v} thought ${k} was offering a handshake`,
-   `${v} couldn't survive ${apostrophe(k)} handshake`,
-   `${k} broke ${apostrophe(v)} jaw`,
-   `${k} got ahold of ${v}`,
- ],event,'sword');
- if(source==='knock-on-steel')return text([
-   `${k} ran through ${v}`,
-   `${v} stood in the way of ${apostrophe(k)} battering ram`,
-   `${k} taught ${v} not to stand in the way of a battering ram`,
-   `${k} assaulted ${v} and no longer has battery`,
- ],event,'sword');
- if(source==='ram')return text([
-   `${k} knocked down ${v}`,
-   `${v} misremembered how sharp ${apostrophe(k)} blades were`,
- ],event,'sword');
- if(source==='coreflagration'){
-   return event.killContext==='coreflagration-final'?text([
-     `${k} was so nice ${v} exploded twice`,
-     `${k} roasted ${v}, twice`,
-     `${v} decided to stay in ${apostrophe(k)} explosion`,
-     `${k} burned ${v} to the core`,
-   ],event,'fire'):text([
-     `${k} burned ${v} to the core`,
-     `${k} roasted ${v}`,
-   ],event,'fire');
- }
- if(source==='fight-flight-burning-ground')return text([
-   `${v} decided to stay in ${apostrophe(k)} explosion`,
-   `${k} burned ${v} down`,
- ],event,'fire');
- if(source==='rupture'||event.killContext==='sunder')return text([
-   `${v} couldn't withstand ${k} anymore`,
-   `${k} left ${v} nothing to stand on`,
-   `${k} totally ruptured ${v}`,
-   `${v} witnessed a staggering display from ${k}`,
- ],event,'sword');
- if(isVortex(source)){
-   // A single Vortex death may carry its own physical joke. When another
-   // opponent falls in the same uninterrupted sequence, the displayed line
-   // evolves into the accumulating, name-by-name heat boast.
-   const first=source==='vortex'?[
-     `${v} thought standing close to ${k} was a good idea`,
-     `${k} spun through ${v}`,
-     `${k} is hotter than ${v}`,
-   ]:[
-     `${apostrophe(k)} blazing balls from the blade battered ${v}`,
-     `${k} is hotter than ${v}`,
-   ];
-   return {...text(first,event,'fire'),streak:'vortex'};
- }
- if(source==='fireball')return text([
-   `${k} incinerated ${v}`,`${k} roasted ${v}`,
- ],event,'fire');
- if(source==='burn')return {text:`${k} burned ${v} down`,kind:'fire'};
- if(source==='frostfire')return text([
-   `${k} shattered ${v}`,`${k} chilled out ${v}`,
- ],event,'frost');
- if(source==='gale')return text([
-   `${k} blew ${v} away`,
-   `${v} became winded after ${apostrophe(k)} antics`,
-   `${k} blew that way out of proportion`,
- ],event,'gale');
- if(source==='abyss')return text([
-   `${k} sent ${v} into the abyss`,
-   `${v} attained a grounded perspective, courtesy of ${k}`,
-   `And ${v} ran off to kingdom come—don't come back`,
- ],event,'abyss');
- if(source==='gauntlet')return {text:`${k} laid ${v} low with a gauntlet`,kind:'sword'};
- if(source==='line_of_conduct')return text([
-   `${k} conducted ${v} out of the battle`,
-   `${v} was stunned`,
-   `${v} had a fork stuck in the wrong place`,
-   `${v} displayed shocking conduct`,
-   `${v} believed their armor would insulate them`,
-   `${v} couldn't get enough of ${apostrophe(k)} power`,
- ],event,'fire');
- if(source==='sword')return text(mode==='RENOWN_TRIALS'?[
-   `${k} slew ${v}`,
-   `${k} ren-OWNED ${v}`,
-   `${v} bowed down out of sudden respect for ${k}`,
- ]:[
-   `${k} slew ${v}`,
-   `${v} bowed down out of sudden respect for ${k}`,
-   `${v} misremembered how sharp ${apostrophe(k)} blades were`,
-   `${v} was defeated by ${apostrophe(k)} not-so-secret weapon`,
-   `${k} caused ${v} to lay down arms`,
- ],event,'sword');
- return {text:`${k} slew ${v}`,kind:'sword'};
+const eventKey = (event) => `${event.source}:${event.killContext ?? ''}:${event.killerId ?? ''}:${event.victimId ?? ''}:${Math.round((event.at ?? 0) * 30)}`;
+const hashOf = (id) => {
+  let hash = 2166136261;
+  for (let i = 0; i < id.length; i++) hash = Math.imul(hash ^ id.charCodeAt(i), 16777619);
+  return hash >>> 0;
+};
+// the same death reads the same on every screen: the choice is a hash of the death itself
+const pick = (lines, event) => lines[hashOf(eventKey(event)) % lines.length];
+// a separate roll for the same death, 0..1 (stirred: this hash's low bits repeat between similar texts)
+const roll = (event, salt) => {
+  let h = hashOf(`${salt}|${eventKey(event)}`);
+  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+};
+
+// a line said more often takes its turns in rounds, beside the others: a b c, a b c, then the rare ones
+function slots(rule, allowed, holds) {
+  const lines = rule.lines.map((entry) => ({ entry, line: resolveLine(entry), often: !entry.oftenWhen || holds(entry.oftenWhen) ? entry.often ?? 1 : 1 })).filter(({ line }) => allowed(line));
+  const most = Math.max(1, ...lines.map((l) => l.often));
+  const out = [];
+  for (let round = most - 1; round >= 0; round--) for (const l of lines) if (l.often > round) out.push(l.line);
+  return out;
+}
+const blank = (n = 0) => Array(n).fill(null);
+
+const matches = (rule, event, context) => (!rule.sources || rule.sources.includes(event.source ?? '') || rule.sources.includes('*'))
+  && (rule.credited !== false || !context.credited)
+  && (!rule.context || rule.context.includes(event.killContext || null))
+  && (!rule.mode || rule.mode.includes(context.mode))
+  && (!rule.test || rule.test(event));
+
+function chooseAside(event, context) {
+  const fits = ASIDES.filter((aside) => matches(aside, event, context)
+    && (!aside.needs || CONDITIONS[aside.needs].test(event, context))
+    && aside.lines.every((entry) => {
+      const { text } = resolveLine(entry);
+      return (context.operator || !text.includes('{o}')) && (context.credited || !text.includes('{k}'));
+    }));
+  if (!fits.length) return null;
+  const total = fits.reduce((sum, aside) => sum + aside.odds, 0);
+  let at = roll(event, 'aside') * Math.max(1, total / ASIDES_MOST);
+  for (const aside of fits) {
+    if (at < aside.odds) return { rule: aside, line: resolveLine(aside.lines[0]), aside: true };
+    at -= aside.odds;
+  }
+  return null;
+}
+
+/**
+ * The line for one death, with where it came from: { id, text, kind, streak?, aside?, rule }, or null when something
+ * else tells it. context: { mode, operator (the name of Medescision's operator, when one is involved), recentCircle
+ * (this knight was lately said not to know how to stand in a circle), recentDoor (or was shown the door), victimRun
+ * (how many they had felled since their own last fall), victimSpell, whiteFlag (their body will wave one), mayRemember
+ * (nobody has been remembered this match), asides: false to leave those out }.
+ */
+export function killFeedChoice(event, killerName = null, victimName = 'someone', { mode = null, operator = null, asides = true, ...seen } = {}) {
+  event = event ?? {};
+  const k = killerName, v = victimName || 'someone';
+  const context = { ...seen, mode, operator, victim: v, credited: Boolean(k) && event.killerId !== event.victimId };
+  for (const rule of RULES) {
+    let chosen = null;
+    if (rule.asides) {
+      if (asides && rule.credited === context.credited) chosen = chooseAside(event, context);
+    } else if (matches(rule, event, context)) {
+      if (rule.silent) return null;
+      const lines = slots(rule, (line) => !line.if || CONDITIONS[line.if].test(event, context), (id) => CONDITIONS[id].test(event, context));
+      const line = lines.length ? pick([...blank(rule.blanks?.before), ...lines, ...blank(rule.blanks?.after)], event) : null;
+      if (line) chosen = { rule, line };
+    }
+    if (!chosen) continue;
+    return {
+      id: chosen.line.id, rule: chosen.rule.id, text: fillLine(chosen.line.text, { k, v, o: operator ?? '', n: event.damageContributors?.length ?? 0 }), kind: chosen.rule.kind,
+      ...(chosen.rule.streak ? { streak: chosen.rule.streak } : {}), ...(chosen.aside ? { aside: true } : {}),
+    };
+  }
+  return null;
+}
+
+/** Whether a mode has a kill feed at all. A Renown Trial is one knight against its rivals: there is nobody to tell. */
+export const feedsDeaths = (mode) => mode !== 'RENOWN_TRIALS';
+
+/** Pure, deterministic single-death copy and existing HUD color family: { text, kind, streak? } or null. */
+export function killFeedDeath(event, killerName, victimName, context) {
+  const choice = killFeedChoice(event, killerName, victimName, context);
+  return choice ? { text: choice.text, kind: choice.kind, ...(choice.streak ? { streak: choice.streak } : {}) } : null;
+}
+
+const distinct = (names) => [...new Set((Array.isArray(names) ? names : []).filter(Boolean))];
+// one of a collective's lines (or none: its blanks leave the ordinary line in place)
+function collective(rule, people, event = {}) {
+  const line = pick([...rule.lines, ...blank(rule.blanks?.after)], event);
+  return { text: line ? fillLine(line.text, people) : null, kind: rule.kind };
+}
+/** Collective DRAG-OON Rite of Ascension epitaph for participating crew. */
+export function dragOonRiteCrewFeed(victims = [], event = {}) {
+  const names = distinct(victims);
+  if (!names.length) return null;
+  if (names.length === 1) return collective(RULES.find((rule) => rule.id === 'dragoon.rite'), { v: names[0] }, event);
+  return collective(COLLECTIVES.rite, { names }, event);
 }
 /** Terminal impact reports names once: individual death events still own all
  * scores, respawns, kill effects and voice work, but do not duplicate the feed. */
-export function terminalAscensionFeed(pilotName,victims=[]){
- const names=[...new Set(victims.filter(Boolean))];
- return {text:names.length?`${pilotName} Ascended with ${names.join(', ')}`:
-   `${pilotName} Ascended`,kind:'fire'};
+export function terminalAscensionFeed(pilotName, victims = []) {
+  const names = distinct(victims);
+  return collective(names.length ? COLLECTIVES.ascension : COLLECTIVES.ascensionAlone, { k: pilotName, names });
+}
+// A shared-HP-damage group joke should never erase a distinctive, proven
+// lethal cause or a more specific tactical mistake. Basic combat finishes
+// can still share a group epitaph when two actual attackers contributed.
+export function allowsSharedHeroEpitaph(event) {
+  const ordinary = ['sword', 'fireball', 'burn', 'frostfire', 'gale', 'gauntlet', 'ram'];
+  return ordinary.includes(event?.source) && !event?.killContext
+    && !event?.abandonedCaptureCircle && !event?.guardWouldSave && !event?.extremeOverkill
+    && !(event?.sameKillerDeaths >= 2) && convergence(event) < 2;
 }
 // Real grouped casualties, collected by the client from authoritative death
 // events with the same credited killer within the same brief impact window.
-export function groupHeroFeed(victimName,contributorNames=[],event={}){
-  const names=[...new Set(contributorNames.filter(Boolean))];
-  if(names.length<2)return null;
-  const proper=names.length===2?`${names[0]} and ${names[1]}`:
-    `${names.slice(0,-1).join(', ')}, and ${names.at(-1)}`;
-  return text([
-    `${victimName} knows better than to mess with ${names.join(', ')}`,
-    `${proper} didn't allow ${victimName} to be a hero...`,
-    // Keep ordinary weapon-specific narrations in circulation.
-    null,null,null,
-  ],event,'sword');
+export function groupHeroFeed(victimName, contributorNames = [], event = {}) {
+  const names = distinct(contributorNames);
+  return names.length < COLLECTIVES.heroes.fewest ? null : collective(COLLECTIVES.heroes, { v: victimName, names }, event);
 }
-export function groupCheatingFeed(killerName,victims=[],event={}){
-  const names=[...new Set(victims.filter(Boolean))];
-  if(names.length<2)return null;
-  const subject=names.length===2?`${names[0]} and ${names[1]}`:
-    `${names.slice(0,-1).join(', ')}, and ${names.at(-1)}`;
-  return text([
-    `${subject} think that ${killerName} must be cheating`,
-    `${names[0]} is going to have a grave time along with ${names.slice(1).join(', ')}`,
-  ],event,'sword');
+export function groupCheatingFeed(killerName, victims = [], event = {}) {
+  const names = distinct(victims);
+  return names.length < COLLECTIVES.cheating.fewest ? null : collective(COLLECTIVES.cheating, { k: killerName, names }, event);
 }
-export function graveTimeFeed(victimName,companions=[]){
-  const others=[...new Set(companions.filter(name=>name&&name!==victimName))];
-  if(!others.length)return null;
-  return {text:`${victimName} is going to have a grave time along with ${others.join(', ')}`,kind:'sword'};
+export function graveTimeFeed(victimName, companions = []) {
+  const others = distinct(companions).filter((name) => name !== victimName);
+  if (!others.length) return null;
+  return { text: fillLine(LINES_BY_ID.get('group.cheating.grave').line.text, { names: [victimName, ...others] }), kind: 'sword' };
 }
-export function vortexStreakFeed(killerName,victims=[]){
- return {text:`${killerName} is hotter than ${[...new Set(victims)].join(', ')}`,kind:'fire'};
+/** Everybody one DRAG-OON operator's Camp Fire has lately burned, in one line. */
+export function campfireFeed(operatorName, victims = [], event = {}) {
+  const names = distinct(victims);
+  return names.length < COLLECTIVES.campfire.fewest ? null : collective(COLLECTIVES.campfire, { k: operatorName, names }, event);
+}
+export function vortexStreakFeed(killerName, victims = []) {
+  return collective(COLLECTIVES.vortex, { k: killerName, names: [...new Set(victims)] });
 }

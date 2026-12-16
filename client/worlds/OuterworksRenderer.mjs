@@ -593,9 +593,14 @@ export class OuterworksRenderer {
     }
     if ((snapshot?.bibyeRevision ?? 0) < this.biByeMotion.revision) return;
     this.biByePresentationOptions = options;
+    const bId = snapshot?.bibyeBallista?.id;
+    const machineIds = new Set((snapshot?.machines ?? []).map((m) => m?.id).filter(Boolean));
+    const projectiles = bId
+      ? (snapshot?.bibyeProjectiles ?? []).filter((p) => !p.ballistaId || p.ballistaId === bId || !machineIds.has(p.ballistaId))
+      : (snapshot?.bibyeProjectiles ?? []);
     this.biByeMotion.push(
       snapshot?.bibyeBallista ?? null,
-      snapshot?.bibyeProjectiles ?? [],
+      projectiles,
       snapshot?.serverTime ?? serverNow,
       snapshot?.bibyeRevision ?? 0
     );
@@ -663,7 +668,7 @@ export class OuterworksRenderer {
     }
   }
 
-  update(timeSec, camera = null) {
+  update(timeSec, camera = null, dt = null) {
     this.furnishingFire?.update(timeSec);
     // Torches
     for (const flame of this.flames) {
@@ -683,10 +688,13 @@ export class OuterworksRenderer {
 
     // Ballista update
     if (this.biByeLlista) {
+      const stepDt = dt > 0 ? dt : (this.lastBiByeUpdateAt != null ? Math.max(0, Math.min(0.1, timeSec - this.lastBiByeUpdateAt)) : null);
+      this.lastBiByeUpdateAt = timeSec;
       const view = this.biByeMotion.sample(
         this.biByeServerTime ?? timeSec,
         this.biByePresentationOptions?.local,
-        this.biByePresentationOptions?.frozen
+        this.biByePresentationOptions?.frozen,
+        stepDt
       );
       this.biByeLlista.update(view.clock, view.ballista, view.projectiles);
     }

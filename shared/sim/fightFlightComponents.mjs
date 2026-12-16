@@ -76,23 +76,24 @@ export function damageFightFlight(room,m,amount,attackerId,source,now,{component
   if(!m||m.retired||m.mode==='DESTROYED'||!(amount>0))return false;
   const def=COMPONENTS[componentId];if(!def)return false;
   if(m[def.hp]<=0)return false;
+  if(attackerId&&m.operatorId===attackerId)return false;
   if(m.team&&attackerId&&room.players.get(attackerId)?.team===m.team)return false;
-  let actual=amount,turned=0;
+  let actual=amount,turned=0,steelStrengthHit=0;
   if(def.steel){
     readyFightFlightSteel(m,m.builtAt??0);
     const state=m.componentSteel[componentId],mit=steelMitigate(state,amount,source,now,steelMinimum);
-    actual=mit.amount;turned=mit.turned;
+    actual=mit.amount;turned=mit.turned;steelStrengthHit=Math.max(steelStrengthHit,mit.strength??0);
     // Real finite Steel: after contact it can fade and its window is not indefinitely restored.
     if(turned>0)m.componentSteel[componentId]=steelTakes(state,now);
   }
   const ward=mitigateSiegeSteel(room,m,amount,source,now,
     {innateAmount:actual,componentId,explicitMin:steelMinimum>0?steelMinimum:null,point});
-  actual=ward.amount;turned+=ward.turned;
+  actual=ward.amount;turned+=ward.turned;steelStrengthHit=Math.max(steelStrengthHit,ward.strength??0);
   actual=clamp(actual,0,m[def.hp]);
   m[def.hp]-=actual;
   const gone=m[def.hp]<=0;
   room.events?.push({type:'fightFlightComponentHit',machineId:m.id,component:componentId,point,
-    attackerId,source,pointLocal:point?inverseTransform(m,point.x-m.x,point.y-m.y,point.z-m.z):null,damage:actual,turned,health:m[def.hp],destroyed:gone,at:now});
+    attackerId,source,pointLocal:point?inverseTransform(m,point.x-m.x,point.y-m.y,point.z-m.z):null,damage:actual,turned,steel:steelStrengthHit,health:m[def.hp],destroyed:gone,at:now});
   if(gone&&componentId==='rotor'){
     m.rotorHP=0;m.rotorEnergy=0;m.rotorAngularVelocity=0;
     if(m.offensiveRun)m.runAnimationEndedAt=now;m.offensiveRun=false;m.rotorDestroyedAt=now;

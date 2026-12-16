@@ -30,8 +30,9 @@ function box(center, size) {
 }
 
 export class CastlewardRenderer {
-  constructor(scene) {
+  constructor(scene, options = {}) {
     this.scene = scene;
+    this.options = options;
     this.group = new THREE.Group();
     this.group.name = 'Castleward';
     this.decor = buildCastlewardDecorPlan(1337);
@@ -45,7 +46,7 @@ export class CastlewardRenderer {
     scene.background = new THREE.Color(CASTLEWARD_LIGHTING.background);
     scene.fog = new THREE.FogExp2(CASTLEWARD_LIGHTING.fog.color, CASTLEWARD_LIGHTING.fog.density);
     scene.add(this.group);
-    this.biByeLlista = new BiByeLlistaRenderer(scene);
+    this.biByeLlista = new BiByeLlistaRenderer(scene, options.biByeOptions);
     this.biByeLlistaData = null;
     this.biByeMotion = new BiByeMotion();
     this.biByeProjectilesData = [];
@@ -502,13 +503,18 @@ export class CastlewardRenderer {
     if(this.biByeRoomCode!==snapshot?.roomCode){this.biByeRoomCode=snapshot?.roomCode;this.biByeMotion=new BiByeMotion();}
     if((snapshot?.bibyeRevision??0)<this.biByeMotion.revision)return;
     this.biByePresentationOptions = options;
-    this.biByeMotion.push(snapshot?.bibyeBallista ?? null, snapshot?.bibyeProjectiles ?? [], snapshot?.serverTime ?? serverNow,snapshot?.bibyeRevision??0);
+    const bId = snapshot?.bibyeBallista?.id;
+    const machineIds = new Set((snapshot?.machines ?? []).map((m) => m?.id).filter(Boolean));
+    const projectiles = bId
+      ? (snapshot?.bibyeProjectiles ?? []).filter((p) => !p.ballistaId || p.ballistaId === bId || !machineIds.has(p.ballistaId))
+      : (snapshot?.bibyeProjectiles ?? []);
+    this.biByeMotion.push(snapshot?.bibyeBallista ?? null, projectiles, snapshot?.serverTime ?? serverNow,snapshot?.bibyeRevision??0);
     this.biByeLlistaData = snapshot?.bibyeBallista ?? null;
-    this.biByeProjectilesData = snapshot?.bibyeProjectiles ?? [];
+    this.biByeProjectilesData = projectiles;
     this.biByeServerTime = serverNow;
   }
 
-  update(timeSec, camera = null) {
+  update(timeSec, camera = null, dt = null) {
     this.wind?.update(timeSec);
     this.smoke?.update(timeSec);
     for (const flame of this.flames) {
@@ -524,7 +530,9 @@ export class CastlewardRenderer {
     for (const cloth of this.banners) cloth.rotation.x = -0.05 * (0.5 + 0.5 * Math.sin(timeSec * 1.2 + cloth.userData.phase));
     for (const rune of this.runes) rune.material.emissiveIntensity = 0.75 + Math.sin(timeSec * 1.4) * 0.2;
     if (camera && this.sky) this.sky.position.copy(camera.position);
-    const view = this.biByeMotion.sample(this.biByeServerTime ?? timeSec, this.biByePresentationOptions?.local, this.biByePresentationOptions?.frozen);
+    const stepDt = dt > 0 ? dt : (this.lastBiByeUpdateAt != null ? Math.max(0, Math.min(0.1, timeSec - this.lastBiByeUpdateAt)) : null);
+    this.lastBiByeUpdateAt = timeSec;
+    const view = this.biByeMotion.sample(this.biByeServerTime ?? timeSec, this.biByePresentationOptions?.local, this.biByePresentationOptions?.frozen, stepDt);
     this.biByeLlista?.update(view.clock, view.ballista, view.projectiles);
   }
 

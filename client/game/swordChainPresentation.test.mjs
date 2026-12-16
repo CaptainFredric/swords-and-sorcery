@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SWORD_CHAIN, SWORD_STRIKE_TIMES } from '../../shared/src/combat.mjs';
-import { BRIDGES, CHAIN_CYCLE, RECOVERY_SEC, RESTART_GRACE_SEC, STRIKE_CLIPS, bridgeTime, chainPresentation, strikeClipTime, swingWindow } from './swordChainPresentation.mjs';
+import { movingCutTurn, BRIDGES, CHAIN_CYCLE, RECOVERY_SEC, RESTART_GRACE_SEC, STRIKE_CLIPS, bridgeTime, chainPresentation, strikeClipTime, swingWindow } from './swordChainPresentation.mjs';
 import { audit } from '../../scripts/spellblade-chain-sync-audit.mjs';
 import { SCENARIOS, authoredPeak, run } from '../../scripts/sword-loop-audit.mjs';
 import { setGuard } from '../../shared/sim/combat.mjs';
@@ -115,7 +115,22 @@ test('letting go of the Guard lowers the sword no faster than its own authored m
   const lowering = Math.max(...release.frames.filter((f) => f.t > 0.74).map((f) => f.step ?? 0));
   // (before: 0.59 m in a frame, 35 m/s; the Guard clip's own settle peaks at 0.69, the forehand's cut at 1.22)
   assert.ok(lowering < 0.45, `the lowered Guard's point moves ${lowering.toFixed(2)} m in a frame`);
-  for (const name of ['riposte out of guard', 'whirl out of guard']) assert.deepEqual(run(name, SCENARIOS[name]).snaps, [], name);
+  // A technique begun as the Guard comes down is entered from the pose on screen (SpellbladeAnimator's inertialized
+  // entry): a deliberate move from overhead, so it is judged as one, not against the near-still first frame of the clip
+  // it goes into. It accelerates and settles with no frame far faster than those around it (before, with Candidate v3,
+  // a cross-fade flipped the blend and threw the point 2 m in a frame), the Riposte no faster than the fastest authored
+  // cut, the Whirl (whose spin adds its own 0.32 m a frame) no faster than 0.8 m.
+  const cut1 = authoredPeak('Slash_1');
+  for (const [name, most] of [['riposte out of guard', cut1], ['whirl out of guard', 0.8]]) {
+    const steps = run(name, SCENARIOS[name]).frames.filter((f) => f.t > 0.74 && f.t < 1.4).map((f) => f.step ?? 0);
+    assert.ok(Math.max(...steps) <= most, `${name}: the point moves ${Math.max(...steps).toFixed(2)} m in a frame (bound ${most.toFixed(2)})`);
+    steps.forEach((s, i) => {
+      const around = Math.max(...[...steps.slice(Math.max(0, i - 3), i), ...steps.slice(i + 1, i + 4)]);
+      assert.ok(s < 0.15 || s <= 1.6 * around, `${name}: a jump of ${s.toFixed(2)} m in a frame among ${around.toFixed(2)}`);
+    });
+  }
+  // from rest and out of a cut the technique's own clips are kept (nothing to come down from)
+  for (const name of ['riposte from rest', 'riposte after a cut', 'whirl, two turns']) assert.deepEqual(run(name, SCENARIOS[name]).snaps, [], name);
 });
 
 test('on the move the legs keep their gait under the strike (layered), standing the strike has the whole body', () => {
@@ -123,4 +138,16 @@ test('on the move the legs keep their gait under the strike (layered), standing 
   assert.ok(moving.frames.filter((f) => f.state === 'attack').every((f) => f.layered));
   const standing = run('one tap', SCENARIOS['one tap']);
   assert.ok(standing.frames.filter((f) => f.state === 'attack').every((f) => !f.layered));
+});
+
+test('a side cut made on the move is brought round by the shoulders through its contact, and only then', () => {
+  const at = (since, attackVariant = 0) => movingCutTurn({ attackActive: true, attackStartedAt: 10, attackVariant }, 10 + since);
+  assert.ok(at(0.4) > 0.2, 'the forehand, to his left');
+  assert.ok(at(1.1) < -0.1, 'the backhand, to his right');
+  assert.equal(at(1.8), 0, 'the chop needs none');
+  assert.equal(at(0.1), 0);
+  assert.equal(at(0.75), 0, 'nothing between the cuts');
+  assert.ok(at(0.4, 1) < -0.1, 'the rising chain opens with the backhand');
+  assert.equal(movingCutTurn({ attackActive: true, attackSlam: true, attackStartedAt: 10 }, 10.4), 0);
+  assert.equal(movingCutTurn({ attackActive: false, attackStartedAt: 10 }, 10.4), 0);
 });

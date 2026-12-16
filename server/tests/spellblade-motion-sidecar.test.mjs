@@ -5,9 +5,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { loadGlb, localPose, overlayMotion, worldMatrices, apply } from '../../scripts/lib/glbPose.mjs';
+import { loadGlb, localPose, overlayMotion, composeMotion, worldMatrices, apply } from '../../scripts/lib/glbPose.mjs';
 import { skinnedHeights, skinnedMeshes } from '../../scripts/lib/glbSkin.mjs';
-import { SWORD_TECHNIQUE_CONTRACTS } from '../../shared/src/swordTechniqueContracts.mjs';
+import { SWORD_TECHNIQUE_CONTRACTS, WHIRL_CLIP_SECONDS } from '../../shared/src/swordTechniqueContracts.mjs';
 import { riposteBraceClipTime, swordTechniqueAnimationPlan } from '../../client/game/spellbladeAnimationPlan.mjs';
 import { STRIKE_CLIPS } from '../../client/game/swordChainPresentation.mjs';
 
@@ -65,8 +65,9 @@ test('every clip the technique animation plan asks for is in the sidecar, as lon
   near('Technique_RigidRiposte_Interception', riposte.braceUntil);
   near('Technique_RigidRiposte_Thrust', riposte.activeUntil - riposte.activeFrom);
   near('Technique_RigidRiposte_Recovery', riposte.recovery);
-  near('Technique_Whirl_Revolution', whirl.revolutionSeconds);
-  near('Technique_Whirl_GaleLift', whirl.revolutionSeconds);
+  // (a revolution is played through in the game's time, from its own: spellbladeAnimationPlan.mjs)
+  near('Technique_Whirl_Revolution', WHIRL_CLIP_SECONDS);
+  near('Technique_Whirl_GaleLift', WHIRL_CLIP_SECONDS);
   near('Technique_Whirl_Exit', whirl.recovery);
 });
 
@@ -78,15 +79,16 @@ test('the blade the server sweeps is the blade the clips draw (but for the lift 
   // samples are his, unlifted: that lift is the whole of the difference
   const off = (p, q, lift) => Math.hypot(p[0] - q.x, p[1] - lift - q.y, p[2] - q.z);
   const whirl = SWORD_TECHNIQUE_CONTRACTS.whirl_wind;
+  const pace = WHIRL_CLIP_SECONDS / whirl.revolutionSeconds;
   for (const s of whirl.track) {
-    const d = drawn('Technique_Whirl_Revolution', Math.min(s.time, whirl.revolutionSeconds));
+    const d = drawn('Technique_Whirl_Revolution', Math.min(s.time * pace, WHIRL_CLIP_SECONDS));
     assert.ok(off(d.tip, s.tip, meta.pelvisLiftM.whirl) < 0.03 && off(d.base, s.base, meta.pelvisLiftM.whirl) < 0.04, `Whirl at ${s.time}`);
   }
   // and that revolution is what the plan plays from the first instant, at the server's phase (not a wind-up first)
-  for (const age of [0, 0.05, 0.19, 0.21, 0.59]) {
+  for (const age of [0, 0.05, 0.19, 0.21, 0.44]) {
     const plan = swordTechniqueAnimationPlan({ id: 'whirl_wind', startedAt: 0, revolutions: 1 }, age, false, true);
     assert.equal(plan.clip, 'Technique_Whirl_Revolution');
-    assert.ok(Math.abs(plan.time - age) < 1e-9);
+    assert.ok(Math.abs(plan.time - age * pace) < 1e-9);
   }
   // a Riposte, as the animation plan plays it: the brace (the Enter and Interception clips at the server's pace), the
   // thrust and the way home. The fast first 0.07 s, as the sword comes up at some 25 m/s, is held less tightly.
@@ -130,7 +132,12 @@ test('the techniques stand on the canonical floor and their clips meet end to en
 });
 
 test('the corrected first cut uses the newer grounded legs and PR #457 sword contact and raised follow-through', () => {
-  const latest = canonical(), source = withMotion();
+  // The knight as the client composes him (SpellbladeAssets: withMotionClips), which honours the manifest's
+  // motionOverrides: since the de8c8655 model (752247e9) it no longer lays the sidecar's Slash_1 over the model's
+  // own first cut (motionOverrides: []), so the cut shown is the model's. overlayMotion would measure a clip never drawn.
+  const latest = canonical();
+  const source = composeMotion(canonical(), new URL('spellblade-motion.glb', dir).pathname,
+    { overrides: manifest.thirdPerson.motionOverrides ?? ['Slash_1'] });
   const modelPose = (model,t) => worldMatrices(model,localPose(model,[{clip:'Slash_1',time:t,weight:1}]));
   const point = (model,t,bone,p=[0,0,0]) => apply(modelPose(model,t)[model.byName.get(bone)],p);
   const tip = (model,t) => point(model,t,'hand.R',TIP);
@@ -141,13 +148,15 @@ test('the corrected first cut uses the newer grounded legs and PR #457 sword con
   assert.ok(starting[0]>0.6,'starts on the right');
   assert.ok(hit[0]<0.35 && hit[2]<-1.5,'physical blade crosses the enemy at the contact');
   assert.ok(end[0]<-0.7,'follows through on the left');
-  // The sidecar never animates the feet. Those belong exclusively to the
-  // canonical new model under production composition (the 89-clip gait).
-  const motion=loadGlb(new URL('spellblade-motion.glb',dir).pathname);
+  // The feet belong exclusively to the canonical new model under production
+  // composition (the 89-clip gait). The sidecar file's Slash_1 has carried leg
+  // tracks since it was built (3b0b9241); composition never takes them, even
+  // where a manifest still lays the sidecar's Slash_1 over the model.
+  const overridden=composeMotion(canonical(),new URL('spellblade-motion.glb',dir).pathname,{overrides:['Slash_1']});
   const feet=['thigh.L','shin.L','foot.L','thigh.R','shin.R','foot.R'];
-  for(const channel of motion.clips.get('Slash_1').channels){
-    const name=motion.gltf.nodes[channel.node].name;
-    assert.ok(!feet.includes(name),`Slash_1 sidecar took over the new footwork: ${name}`);
+  for(const t of [0,clip.contact,clip.far])for(const bone of feet){
+    const a=point(overridden,t,bone),b=point(latest,t,bone);
+    assert.ok(Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2])<1e-9,`Slash_1 sidecar took over the new footwork: ${bone} at ${t}`);
   }
   // The new model itself retains its complete grounded pose and finished
   // follow-through; measuring its actual contact prevents a blind override.

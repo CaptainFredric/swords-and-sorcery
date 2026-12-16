@@ -21,11 +21,10 @@ test('opening permissions follow LOOK and WALK prompts and the local boundary re
   assert.deepEqual(host.player.position,origin);assert.equal(host.player.yaw,yaw);
   session.director.resumeAt('look-prompt');
   assert.equal(session.allows('look',false),true);assert.equal(session.allows('move',false),false);
-  session.director.resumeAt('also-walk');assert.equal(session.allows('move',false),false);
-  session.director.resumeAt('walk-prompt');
   host.input({seq:2,forward:1,right:0,yaw:0,pitch:0});tick(5);assert.deepEqual(host.player.position,origin);
-  host.input({seq:3,forward:0,right:0,yaw:0,pitch:0});tick();
-  host.input({seq:4,forward:1,right:0,yaw:0,pitch:0});tick(5);assert.ok(host.player.position.z<origin.z);
+  // walking given with the key already down: he walks, with nothing to let go of first
+  session.director.resumeAt('another-like-you');assert.equal(session.allows('move',false),true);
+  host.input({seq:3,forward:1,right:0,yaw:0,pitch:0});tick(5);assert.ok(host.player.position.z<origin.z);
   assert.equal(session.allows('sprint',false),false);host.close();
 });
 

@@ -77,3 +77,27 @@ test('ram lift and pitch interpolate at the carriage pose clock while fist owner
  assert.equal(pose.fistMounted,true);
  assert.equal(m.sample(1.10,true).ballista.fistMounted,false);
 });
+
+test('local carriage motion advances smoothly across 30 Hz setInterval jitter when dt is provided',()=>{
+ const motion=new BiByeMotion(),packets=[];let delivery=0;
+ for(let i=0;i<90;i++){
+   const jitter=[0,.012,-.005,.014,.001][i%5];
+   delivery=Math.max(i/30+jitter,delivery+.005);
+   packets.push({delivery,time:1+i/30,pose:b(i/30*5.3)});
+ }
+ let latest=null,previous=null,stalls=0,maxStep=0;
+ for(let t=0;t<2.7;t+=1/60){
+   while(packets[0]?.delivery<=t){latest=packets.shift();motion.push(latest.pose,[],latest.time);}
+   if(!latest)continue;
+   const now=latest.time+(t-latest.delivery),s=motion.sample(now,true,false,1/60).ballista;
+   if(previous!=null){
+     const step=s.position.x-previous;
+     assert.ok(step>=-1e-8,`arrivals never pull the carriage backward: ${step}`);
+     if(t>0.1&&step<1e-4)stalls+=1;
+     maxStep=Math.max(maxStep,step);
+   }
+   previous=s.position.x;
+ }
+ assert.equal(stalls,0,'local carriage never stalls for a frame under timer jitter');
+ assert.ok(maxStep<5.3/60*1.2,`largest step bounded: ${maxStep}`);
+});

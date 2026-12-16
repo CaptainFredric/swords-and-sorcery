@@ -7,7 +7,8 @@ test('Mounted HUD describes actual charge, rotor, posture and rebinds; hidden fo
  let v=fightFlightHudView(player,{fightFlight:m},3,controls);
  assert.equal(v.pressure,31.4);assert.match(v.status,/ALT 6.4 m/);assert.match(v.status,/ROTOR 68/);
  assert.match(v.controls,/J ASCEND/);assert.match(v.controls,/K DESCEND/);assert.match(v.controls,/L EJECT/);
- assert.match(v.controls,/E FLIGHT DASH/);assert.match(v.controls,/R ULTIMATE/);
+ assert.match(v.controls,/E FLIGHT DASH/);assert.match(v.controls,/F ULTIMATE/,'F is the flier\'s Ultimate');
+ assert.match(fightFlightHudView(player,{fightFlight:m},3,{bindings:{attack:['Mouse0','KeyH']}}).controls,/H ULTIMATE/,'Attack\'s keyboard key, rebound');
  const rebound=fightFlightHudView(player,{fightFlight:m},3,{bindings:{dash:['KeyP'],ultimate:['KeyO']}});
  assert.match(rebound.controls,/P FLIGHT DASH/);assert.match(rebound.controls,/O ULTIMATE/);
  assert.equal(v.hull, 250);assert.equal(v.maxHull, 250);
@@ -32,11 +33,13 @@ test('Flight HUD labels selected indefinite Skills and shows actionable lock fee
  assert.equal(a.skillIcon,'doNotStopMyAscension');
 });
 
-test('Mounted Flight preserves the desktop E ability tile while other siege machines conceal it',()=>{
+test('Mounted Flight retains Dash E, ram shows Skill U, and ballista shows Sharp Turn E plus Skill U',()=>{
  const css=readFileSync(new URL('../../client/styles.css',import.meta.url),'utf8');
  const hud=readFileSync(new URL('./HUD.mjs',import.meta.url),'utf8');
  const armory=readFileSync(new URL('../main.mjs',import.meta.url),'utf8');
- assert.match(css,/\.ballista-mounted:not\(\.flight-mounted\) \.abilities \{ display: none; \}/);
+ assert.match(css,/\.ballista-mounted:not\(\.flight-mounted\) \.abilities \{display:flex;\}/);
+ assert.match(css,/\.ballista-mounted:not\(\.flight-mounted\) \.abilities \.ability:not\(\.siege-skill-ability\) \{display:none !important;\}/);
+ assert.match(hud,/mountedSiegeSkillTile\(local,snapshot,serverNow\)/);
  assert.doesNotMatch(css,/\.ballista-mounted \.abilities \{ display: none; \}/);
  assert.match(hud,/inFlight\?'FLIGHT DASH':'DASH'/);
  assert.match(hud,/iconSvg\(dashFace\)/);
@@ -98,4 +101,33 @@ test('Broken rotor does not leave a permanent DESCENDING warning over the game',
  v=fightFlightHudView(p,{fightFlight:m},15);
  assert.equal(v.warning,'','rotor remains lost, but landing cannot keep a DESCENDING alert');
  assert.match(v.title,/ROTOR LOST/);
+});
+
+test('Charge-funded Fire Away HUD shows battery endurance, not borrowed bolts or an active timer',()=>{
+ const p={id:'pilot',alive:true,operatingFightFlightId:'f',siegeLoadout:{fightFlight:'fireAwayRightHere'}};
+ const m={id:'f',grounded:false,mode:'AIRBORNE',health:250,rotorHP:100,rotorRPM:450,
+  flightCharge:22.5,ammo:18,ammoDebt:0,skill:{id:'fireAwayImRightHere',phase:'active',activeUntil:null,readyAt:25}};
+ const v=fightFlightHudView(p,{fightFlight:m},12);
+ assert.match(v.skillText,/CHARGE 23\/100/);assert.doesNotMatch(v.skillText,/3\.5|NaN|Infinity/);
+ assert.match(v.status,/CHARGE 23\/100/);assert.doesNotMatch(v.status,/DEBT/);
+ assert.equal(v.ammo,18);assert.equal(v.skillActive,true);
+ m.flightCharge=9;
+ assert.match(fightFlightHudView(p,{fightFlight:m},13).warning,/LANDING RISK/);
+ m.skill.phase='idle';m.ammo=0;
+ assert.equal(fightFlightHudView(p,{fightFlight:m},14).ammo,0);
+ assert.match(fightFlightHudView(p,{fightFlight:m},14).skillText,/11s/);
+});
+
+test('Flight instruments are in the health stack; no central status panel or duplicated READY tile',()=>{
+ const hud=readFileSync(new URL('./HUD.mjs',import.meta.url),'utf8');
+ const mobile=readFileSync(new URL('../mobile.css',import.meta.url),'utf8');
+ const controls=readFileSync(new URL('../game/TouchControls.mjs',import.meta.url),'utf8');
+ assert.match(hud,/flightChargeRail/);
+ assert.match(hud,/guardBlock.append\(this.flightChargeRail\)/);
+ assert.doesNotMatch(hud,/this\.flightPanel/);
+ assert.match(mobile,/touch-flight \.touch-siegeSweep \{display:none!important;\}/);
+ assert.match(controls,/this\.buttons\.siegeSweep\.hidden=!ballista/);
+ // (the Skill's shade drains over its real cooldown, from the same view as the desktop tile: mountedSiegeSkillTile)
+ assert.match(controls,/setMountedRecovery\(this\.buttons\.siegeSkill,skillShade\.remaining,skillShade\.total\)/);
+ assert.match(controls,/touch-bolt-ammo/);
 });

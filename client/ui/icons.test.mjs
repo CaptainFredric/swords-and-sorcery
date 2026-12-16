@@ -26,3 +26,10 @@ test('every ultimate has its drawing, each its own', async () => {
   assert.deepEqual(registry.settings.get('loadout.ultimate').options.map((option) => option.value), Object.keys(ULTIMATES));
   assert.equal(registry.settings.get('loadout.ultimate').default, 'sunder');
 });
+
+test('every canonical affliction has an engraved icon glyph', async () => {
+  const { AFFLICTIONS } = await import('./afflictionView.mjs');
+  for (const [id, effect] of Object.entries(AFFLICTIONS)) {
+    assert.match(ICONS[effect.icon] ?? '', /^<(?:path|ellipse|circle|g)\b/, `${id} icon "${effect.icon}" exists`);
+  }
+});

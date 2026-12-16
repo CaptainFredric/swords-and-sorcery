@@ -1,4 +1,4 @@
-import {normalizeSiegeLoadout} from '../../shared/src/siegeLoadout.mjs';
+import {isOperatingSiegeMachine,normalizeSiegeLoadout} from '../../shared/src/siegeLoadout.mjs';
 import {normalizeSwordTechnique} from '../../shared/src/swordTechniqueContracts.mjs';
 // The browser hosts Practice Yard and Bot Duel on the same simulation the server runs (shared/sim), a room with you,
 // its bots and its dummies. It speaks exactly like GameSocket (the same messages, the same methods), so the rest of
@@ -24,17 +24,19 @@ import { setGuard, beginAttack, endAttack, cancelAttack } from '../../shared/sim
 import { PROWESS } from '../../shared/src/prowess.mjs';
 import { GAME, guardProfile } from '../../shared/src/combat.mjs';
 import { freshStagger } from '../../shared/src/stagger.mjs';
+import { challengeProgressFor, observeChallengeFacts } from '../../shared/sim/challenges.mjs';
+import { SOLO_RECORD_KEY, SOLO_REPORTS_KEY, countsForSolo, readSoloRecord, readSoloReports, settleSoloDuel, soloDuelReport } from '../progression/soloRecord.mjs';
 
 const TICK_RATE = 30;
 const INSPECTION_ACTIONS = new Set([
   'input','attack','guard','cast','castCurrentSpell','castPreparedSpell',
   'castPreparedSlot','selectPreparedSlot','selectPreparedSpell','gauntlet',
   'siegeSkill','ultimate','oneHitRelease','oneHitFire','oneHitDetonate','practiceOneHit','dash','practiceReadyUltimate','siegeOperate','bibyeOperate',
-  'bibyeToggleDeploy','bibyeWeaponFocus','bibyeFire','fightFlightFire','flightDash','flightUltimateHold','flightTerminalRitual'
+  'bibyeToggleDeploy','bibyeWeaponFocus','bibyeFire','fightFlightFire','flightDash','flightUltimateHold','flightTerminalRitual','ramFlick','ramShunt'
 ]);
 const INSPECTION_ADMIN_RESET = new Set(['practiceResetPlayer','practiceSpawnDummy','practiceSetDummyMode','practiceRemoveDummy']);
 
-const SOLO_MODES = new Set([GAME_MODES.BOT_DUEL, GAME_MODES.PRACTICE, GAME_MODES.BREAKTHROUGH, GAME_MODES.HIGH_GROUNDS, GAME_MODES.RESTLESS_DAY, GAME_MODES.RENOWN_TRIALS, GAME_MODES.EDGE_OF_VICTORY]);
+const SOLO_MODES = new Set([GAME_MODES.BOT_DUEL, GAME_MODES.PRACTICE, GAME_MODES.BREAKTHROUGH, GAME_MODES.HIGH_GROUNDS, GAME_MODES.RESTLESS_DAY, GAME_MODES.RENOWN_TRIALS, GAME_MODES.EDGE_OF_VICTORY, GAME_MODES.SIEGE_BLADES]);
 export const OFFLINE_MESSAGE = 'Multiplayer is offline right now. Practice and Bot Duel still work.';
 export const SOLO_PROFILE_KEY = 'ss-solo-profile-cache';
 
@@ -95,6 +97,12 @@ export class LocalHost {
     this.latestSnapshot = null;
     this.snapshotReceivedAt = 0;
     this.pingMs = 0;
+    // A thrown simulation tick used to vanish into the browser console while
+    // the player could still move through client-side prediction. Preserve
+    // the exact exception and surface one actionable warning per episode.
+    this.lastSimulationFault = null;
+    this.lastSimulationFaultReportedAt = -Infinity;
+    this.pingMs = 0;
     this.local = true;
     this.generation = 0;
     this.cloth = 'crimson';
@@ -102,6 +110,24 @@ export class LocalHost {
     this.emblem = DEFAULT_EMBLEM;
     this.emblems = [];
     this.challenges = { completed: {}, progress: {} };
+    this.soloRecord = this.#loadSoloRecord();
+    this.soloResult = null;
+    try { this.soloReports = readSoloReports(this.storage?.getItem(SOLO_REPORTS_KEY)); } catch { this.soloReports = []; }
+  }
+
+  #loadSoloRecord() {
+    try { return readSoloRecord(this.storage?.getItem(SOLO_RECORD_KEY)); } catch { return readSoloRecord(null); }
+  }
+
+  #saveSoloReports() {
+    try { this.storage?.setItem(SOLO_REPORTS_KEY, JSON.stringify(this.soloReports)); } catch {}
+  }
+
+  /** The server has answered a report (paid it, or refused it for good): it no longer waits. */
+  settleSoloReport(id) {
+    const before = this.soloReports.length;
+    this.soloReports = this.soloReports.filter((report) => report.id !== id);
+    if (this.soloReports.length !== before) this.#saveSoloReports();
   }
 
   on(type, handler) {
@@ -149,15 +175,32 @@ export class LocalHost {
   }
 
   // --- a solo room: you, and the bots or dummies the mode brings ---
-  startSolo(mode, name, worldId, botSkill, tutorial = false, team = null, teamSize = null) {
+  startSolo(mode, name, worldId, botSkill, tutorial = false, team = null, teamSize = null, customSettings = null) {
+    if (typeof tutorial === 'string' && (tutorial === 'ATTACKERS' || tutorial === 'DEFENDERS')) {
+      customSettings = teamSize;
+      teamSize = team;
+      team = tutorial;
+      tutorial = false;
+    } else if (typeof tutorial === 'number') {
+      customSettings = team;
+      teamSize = tutorial;
+      team = null;
+      tutorial = false;
+    } else if (tutorial && typeof tutorial === 'object') {
+      customSettings = tutorial;
+      teamSize = customSettings.teamSize ?? null;
+      team = customSettings.team ?? null;
+      tutorial = false;
+    }
     if (!SOLO_MODES.has(mode)) {
       this.#deliver({ type: 'error', message: 'Unknown solo mode' });
       return;
     }
     this.#stop();
+    this.soloResult = null;
     const time = this.now();
     const resolvedWorld = tutorial ? 'greener-pastures' : arenaForMode(mode, worldId);
-    const room = this.rooms.createSoloRoom(mode, time, resolvedWorld, { teamSize });
+    const room = this.rooms.createSoloRoom(mode, time, resolvedWorld, { teamSize, ...customSettings, siegeBladesSettings: customSettings });
     room.localTutorial = tutorial;
     if (!this.profile && this.storage) {
       try {
@@ -315,7 +358,7 @@ export class LocalHost {
    * stops it, and goes on from where it stopped. Nothing is stepped meanwhile.
    */
   setPaused(paused) {
-    if (this.room?.state !== 'PLAYING') return false;
+    if (!this.room || (paused && this.room.state !== 'PLAYING')) return false;
     if (Boolean(paused) === this.inspectionFrozen) return true;
     if (paused) this.frozenAt = this.now();
     else {
@@ -323,6 +366,12 @@ export class LocalHost {
       this.frozenAt = null;
     }
     return true;
+  }
+
+  /** Whether the player may stop this match: alone in it with the bots, with nothing that needs the yard running. */
+  get pausable() {
+    const room = this.room;
+    return Boolean(room && room.state === 'PLAYING' && room.mode !== GAME_MODES.PRACTICE && !room.localTutorial && !this.inspectionEnabled);
   }
 
   playInspectionFrames(playing) {
@@ -358,16 +407,33 @@ export class LocalHost {
 
   /** One step of the match, as the server's tick does it for each room. */
   tick(explicitTime) {
-    if (this.inspectionFrozen) {
-      if (this.inspectionFramesPlaying && this.wallNow() + 1e-9 >= this.inspectionNextBeat) {
-        this.stepInspection();
-        // One visible frame per beat. Background stalls never create a catch-up burst.
-        const nextBeat = this.inspectionNextBeat + 0.2;
-        this.inspectionNextBeat = nextBeat > this.wallNow() ? nextBeat : this.wallNow() + 0.2;
+    try {
+      if (this.inspectionFrozen) {
+        if (this.inspectionFramesPlaying && this.wallNow() + 1e-9 >= this.inspectionNextBeat) {
+          this.stepInspection();
+          // One visible frame per beat. Background stalls never create a catch-up burst.
+          const nextBeat = this.inspectionNextBeat + 0.2;
+          this.inspectionNextBeat = nextBeat > this.wallNow() ? nextBeat : this.wallNow() + 0.2;
+        }
+        return;
       }
-      return;
+      this.#step(explicitTime);
+      this.lastSimulationFault = null;
+    } catch (error) {
+      const at = this.wallNow(),detail=error instanceof Error?error.message:String(error);
+      this.lastSimulationFault={at,detail,stack:error?.stack??null,
+        mode:this.room?.mode??null,roomCode:this.room?.code??null,
+        tick:this.room?.tickNumber??null};
+      // A single bad bot decision must not silently make the whole arena look
+      // paused. This fault is exposed in-place; further ticks may recover.
+      // Never flood the user/console thirty times a second on a persistent bug.
+      if(at-this.lastSimulationFaultReportedAt>=5){
+        this.lastSimulationFaultReportedAt=at;
+        console.error('[Castleward local simulation] Failed tick:',error);
+        this.#deliver({type:'error',
+          message:'Local simulation stopped updating. Check console for the error; please report it.'},true);
+      }
     }
-    this.#step(explicitTime);
   }
 
   #step(explicitTime) {
@@ -422,6 +488,8 @@ export class LocalHost {
       }
     }
     stepRoom(room, 1 / TICK_RATE, time, room.world);
+    // (the same judge the server keeps: shared/sim/challenges.mjs)
+    observeChallengeFacts(room);
     this.#validateInspectionActor();
     const events = room.events.splice(0).filter(event => !(this.inspectionControlUsed && event.type === 'prestigeChallengeCompleted'));
     for (const event of events) {
@@ -430,6 +498,8 @@ export class LocalHost {
         if (row) row.status = row.reward > 0 ? 'UNAVAILABLE' : 'NOT_AWARDED';
         // Local simulation is a legitimate unranked fight, never a wallet.
       }
+      if (event.type === 'matchEnded') this.#settleSolo(room, event);
+      if (event.type === 'matchStarted') this.soloResult = null;
       if (event.type === 'prestigeChallengeCompleted') {
         this.#completePrestigeChallenge(event, events, time);
       }
@@ -466,7 +536,32 @@ export class LocalHost {
       }
     }
     if (events.length) this.#deliver({ type: 'events', events }, true);
-    if (this.room === room) this.#deliver(serializeSnapshot(room, time, this.playerId), true);
+    if (this.room === room) {
+      const snapshot = serializeSnapshot(room, time, this.playerId);
+      if (room.state === 'FINISHED' && this.soloResult) snapshot.soloResult = this.soloResult;
+      this.#deliver(snapshot, true);
+    }
+  }
+
+  /** A duel against a bot, fought to its end, goes into this browser's own record, and waits to be reported for its Renown. */
+  #settleSolo(room, event) {
+    const player = this.player;
+    if (!countsForSolo(room, player, { tampered: this.inspectionEnabled || this.inspectionControlUsed })) return;
+    const won = event.winnerId === player.id;
+    const report = soloDuelReport({ durationSec: (event.at ?? this.now()) - room.matchStartedAt, won,
+      kills: player.kills, deaths: player.deaths, parries: player.parries, skill: room.botSkill });
+    const { record, result } = settleSoloDuel(this.soloRecord, {
+      matchId: report.id, skill: room.botSkill, won,
+      kills: player.kills, deaths: player.deaths, parries: player.parries,
+      progress: challengeProgressFor(room, player.id),
+    });
+    this.soloRecord = record;
+    this.soloResult = { ...result, reportId: report.id };
+    this.soloReports = [...this.soloReports, report].slice(-20);
+    try { this.storage?.setItem(SOLO_RECORD_KEY, JSON.stringify(record)); } catch {}
+    this.#saveSoloReports();
+    this.#deliver({ type: 'soloRecord', record, result: this.soloResult }, true);
+    this.#deliver({ type: 'soloReport', report }, true);
   }
 
   #stop() {
@@ -784,9 +879,10 @@ export class LocalHost {
     this.preparedSpells = normalizePreparedSpells(this.spell, preparedSpells);
     this.siegeLoadout=normalizeSiegeLoadout(siegeLoadout);
     const player = this.player;
-    if(player&&!player.operatingBallistaId&&!player.operatingRamId&&!player.operatingFightFlightId)
+    if(player&&!isOperatingSiegeMachine(player)){
       player.siegeLoadout={...this.siegeLoadout};
-    else if(player)player.queuedSiegeLoadout={...this.siegeLoadout};
+      player.queuedSiegeLoadout=null;
+    }else if(player)player.queuedSiegeLoadout={...this.siegeLoadout};
     if (!player) return;
     player.startingSpell = this.spell;
     player.startingTechnique = this.techniqueId;
@@ -947,6 +1043,7 @@ export class LocalHost {
   rematch() { this.#command({ type: 'rematch' }); }
   switchTeam(team = null) { this.#command({ type: 'switchTeam', team }); }
   markTarget(targetId = null) { this.#command({ type: 'markTarget', targetId }); }
+  emote(intent) { this.#command({ type: 'emote', intent }); }
   vote(key, value) { this.#command({ type: 'vote', key, value }); }
   ping() { this.#deliver({ type: 'pong', sentAt: performance.now(), serverTime: this.now() }); }
 
@@ -957,8 +1054,10 @@ export class LocalHost {
   quickPlay() { this.#online(); }
   joinRoom() { this.#online(); }
   seekDuel() { this.#online(); }
+  seekSiege() { this.#online(); }
   cancelSeek() {}
   seekBotDuel() { this.#online(); }
+  seekBotSiege() { this.#online(); }
   listRooms() { this.#deliver({ type: 'roomList', rooms: [], serverTime: this.now() }); }
   createPublicRoom() { this.#online(); }
 }

@@ -2,6 +2,24 @@
 
 These are **unrecorded, provisional lines written by the creator**. Review the wording and delivery before declaring them in `client/game/sound/voiceLines.mjs` or recording them. This page is an idea shortlist, **not** an implemented trigger list or an authorization to add new gameplay mechanics.
 
+## Declared and waiting for a recording (13 December 2026)
+
+These two are approved, declared in `voiceLines.mjs` and already wired to their moments. They stay silent (and out of
+the Credits) until recorded. Nothing has been synthesized or borrowed for them.
+
+- **My Sainthood** (`sainthood`, two recordings, one for each part, in this order)
+  1. “NO! HOW DID YOU GET THAT! I musn't allow you to revoke my sainthood!” Said on seeing another knight fly the
+     herald of St. Perry the Plain. Outrage first, then the dignity he is defending.
+  2. “Prepare for the Perry!” Said on really parrying that same knight. “Perry” for “Parry”, played completely straight.
+  `npm run voice -- Sainthood.mp3 PrepareForThePerry.mp3 --line sainthood`
+- **Unleash** (`unleash`, any number of takes)
+  - “Unleash!” Said by Medescision's operator on letting go of anybody at speed. A command, as if to a hound. No name:
+    the kill feed's “Unleash, {victim}!” has that.
+  `npm run voice -- Unleash.mp3 --line unleash`
+
+Also declared earlier and still unrecorded: `dash` (a quick breath), `fistEffort` (“HYA!”), `neverReach` (“If you keep
+practicing… you will still never reach me.”).
+
 ## So-Fist-ication — prospective convoy / nearby allies
 
 **Scenario:** Other allied Spellblades are near the player-operated ram. The operator feels compelled to outpace or outshine them. These lines are candidates for a future escort/convoy context; no proximity trigger or gameplay buff is specified or implemented here.

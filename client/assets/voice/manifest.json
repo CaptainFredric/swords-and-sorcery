@@ -39,6 +39,18 @@
         ]
       }
     ],
+    "addToMyTally": [
+      {
+        "file": "add-to-my-tally-1",
+        "seconds": 3.23
+      }
+    ],
+    "addressEveryone": [
+      {
+        "file": "address-everyone-1",
+        "seconds": 2.56
+      }
+    ],
     "allNaturalDisasterBaseShelter": [
       {
         "file": "all-natural-disaster-base-shelter-1",
@@ -67,6 +79,16 @@
         "seconds": 2.81
       }
     ],
+    "amIDreaming": [
+      {
+        "file": "am-i-dreaming-1",
+        "seconds": 2.72,
+        "beats": [
+          0.0,
+          1.61
+        ]
+      }
+    ],
     "anybodyThere": [
       {
         "file": "anybody-there-1",
@@ -89,6 +111,30 @@
       {
         "file": "armor-holding-back-1",
         "seconds": 3.53
+      }
+    ],
+    "attackEffortBark": [
+      {
+        "file": "attack-effort-bark-1",
+        "seconds": 0.58
+      }
+    ],
+    "attackEffortGrunt": [
+      {
+        "file": "attack-effort-grunt-1",
+        "seconds": 0.59
+      }
+    ],
+    "attackEffortHa": [
+      {
+        "file": "attack-effort-ha-1",
+        "seconds": 0.59
+      }
+    ],
+    "attackEffortHuff": [
+      {
+        "file": "attack-effort-huff-1",
+        "seconds": 0.6
       }
     ],
     "badDay": [
@@ -164,6 +210,12 @@
         "seconds": 1.0
       }
     ],
+    "buriedHere": [
+      {
+        "file": "buried-here-1",
+        "seconds": 2.32
+      }
+    ],
     "cannonFodder": [
       {
         "file": "cannon-fodder-1",
@@ -226,6 +278,16 @@
         "seconds": 2.1
       }
     ],
+    "constitutionReversal": [
+      {
+        "file": "constitution-reversal-1",
+        "seconds": 4.18,
+        "beats": [
+          0.0,
+          3.49
+        ]
+      }
+    ],
     "continueToPass": [
       {
         "file": "continue-to-pass-1",
@@ -254,6 +316,12 @@
       {
         "file": "couldve-done-that-1",
         "seconds": 3.67
+      }
+    ],
+    "crashSiteLookNice": [
+      {
+        "file": "crash-site-look-nice-1",
+        "seconds": 2.13
       }
     ],
     "death": [
@@ -328,6 +396,36 @@
         ]
       }
     ],
+    "didYouGetIt": [
+      {
+        "file": "did-you-get-it-1",
+        "seconds": 0.78
+      },
+      {
+        "file": "did-you-get-it-2",
+        "seconds": 4.4,
+        "beats": [
+          0.0,
+          0.55,
+          1.07,
+          1.59,
+          2.13,
+          2.65,
+          3.17,
+          3.71
+        ]
+      }
+    ],
+    "dieOverThereOrHere": [
+      {
+        "file": "die-over-there-or-here-1",
+        "seconds": 2.39
+      },
+      {
+        "file": "die-over-there-or-here-2",
+        "seconds": 1.1
+      }
+    ],
     "dismissed": [
       {
         "file": "dismissed-1",
@@ -338,6 +436,22 @@
       {
         "file": "distance-advice-1",
         "seconds": 3.42
+      }
+    ],
+    "doNotStandInThat": [
+      {
+        "file": "do-not-stand-in-that-1",
+        "seconds": 1.58
+      }
+    ],
+    "dontBeSquare": [
+      {
+        "file": "dont-be-square-1",
+        "seconds": 2.8,
+        "beats": [
+          0.0,
+          1.48
+        ]
       }
     ],
     "dontTouchBlades": [
@@ -356,6 +470,12 @@
       {
         "file": "down-up-sideways-1",
         "seconds": 5.89
+      }
+    ],
+    "drawnOutEffort": [
+      {
+        "file": "drawn-out-effort-1",
+        "seconds": 2.88
       }
     ],
     "effort": [
@@ -500,6 +620,12 @@
         "seconds": 4.31
       }
     ],
+    "gloriousResults": [
+      {
+        "file": "glorious-results-1",
+        "seconds": 2.9
+      }
+    ],
     "gloryWitnessV1": [
       {
         "file": "glory-witness-v1-1",
@@ -528,6 +654,12 @@
         ]
       }
     ],
+    "goodBurialSpot": [
+      {
+        "file": "good-burial-spot-1",
+        "seconds": 2.33
+      }
+    ],
     "goodLuckForgettingMe": [
       {
         "file": "good-luck-forgetting-me-1",
@@ -536,6 +668,12 @@
       {
         "file": "good-luck-forgetting-me-2",
         "seconds": 3.18
+      }
+    ],
+    "groundAngel": [
+      {
+        "file": "ground-angel-1",
+        "seconds": 1.34
       }
     ],
     "groundPersuasion": [
@@ -656,6 +794,18 @@
         ]
       }
     ],
+    "hillToDieOn": [
+      {
+        "file": "hill-to-die-on-1",
+        "seconds": 2.16
+      }
+    ],
+    "hitYouOverThere": [
+      {
+        "file": "hit-you-over-there-1",
+        "seconds": 2.61
+      }
+    ],
     "hurt": [
       {
         "file": "hurt-1",
@@ -745,7 +895,18 @@
       },
       {
         "file": "laugh-2",
-        "seconds": 1.56
+        "seconds": 1.43
+      }
+    ],
+    "laughToScream": [
+      {
+        "file": "laugh-to-scream-1",
+        "seconds": 2.53,
+        "beats": [
+          0.0,
+          0.75,
+          1.21
+        ]
       }
     ],
     "lesserFoe": [
@@ -800,10 +961,38 @@
         "seconds": 7.51
       }
     ],
+    "magicAtHome": [
+      {
+        "file": "magic-at-home-1",
+        "seconds": 4.66,
+        "beats": [
+          0.0,
+          2.55
+        ]
+      }
+    ],
     "magicDefeat": [
       {
         "file": "magic-defeat-1",
         "seconds": 2.1
+      }
+    ],
+    "makeYouHeel": [
+      {
+        "file": "make-you-heel-1",
+        "seconds": 2.38
+      }
+    ],
+    "manOverMachine": [
+      {
+        "file": "man-over-machine-1",
+        "seconds": 3.35
+      }
+    ],
+    "markMyTerritory": [
+      {
+        "file": "mark-my-territory-1",
+        "seconds": 1.91
       }
     ],
     "masterBreak": [
@@ -868,6 +1057,12 @@
         "seconds": 2.5
       }
     ],
+    "noLongerMoving": [
+      {
+        "file": "no-longer-moving-1",
+        "seconds": 1.48
+      }
+    ],
     "noSpare": [
       {
         "file": "no-spare-1",
@@ -880,10 +1075,22 @@
         "seconds": 5.23
       }
     ],
+    "notDeadYet": [
+      {
+        "file": "not-dead-yet-1",
+        "seconds": 2.46
+      }
+    ],
     "notFall": [
       {
         "file": "not-fall-1",
         "seconds": 3.49
+      }
+    ],
+    "notOffHook": [
+      {
+        "file": "not-off-hook-1",
+        "seconds": 2.45
       }
     ],
     "notOnMe": [
@@ -946,6 +1153,12 @@
         "seconds": 2.19
       }
     ],
+    "painfulAssessment": [
+      {
+        "file": "painful-assessment-1",
+        "seconds": 2.1
+      }
+    ],
     "poorTaste": [
       {
         "file": "poor-taste-1",
@@ -994,6 +1207,12 @@
         "seconds": 7.65
       }
     ],
+    "quiteATrip": [
+      {
+        "file": "quite-a-trip-1",
+        "seconds": 1.17
+      }
+    ],
     "realMatch": [
       {
         "file": "real-match-1",
@@ -1008,6 +1227,12 @@
       {
         "file": "rebuttal-1",
         "seconds": 2.07
+      }
+    ],
+    "reconsidering": [
+      {
+        "file": "reconsidering-1",
+        "seconds": 3.24
       }
     ],
     "regenTrick": [
@@ -1046,6 +1271,12 @@
       {
         "file": "renown-disowned-1",
         "seconds": 5.97
+      }
+    ],
+    "renownedHumility": [
+      {
+        "file": "renowned-humility-1",
+        "seconds": 3.08
       }
     ],
     "retreatObservation": [
@@ -1094,6 +1325,12 @@
         "seconds": 4.5
       }
     ],
+    "roundAndRoundYouGo": [
+      {
+        "file": "round-and-round-you-go-1",
+        "seconds": 1.61
+      }
+    ],
     "runAwayFromSafety": [
       {
         "file": "run-away-from-safety-1",
@@ -1110,6 +1347,18 @@
       {
         "file": "scorch-mark-1",
         "seconds": 2.32
+      }
+    ],
+    "silentTreatment": [
+      {
+        "file": "silent-treatment-1",
+        "seconds": 2.35
+      }
+    ],
+    "slashedAcrossVitalSpots": [
+      {
+        "file": "slashed-across-vital-spots-1",
+        "seconds": 5.72
       }
     ],
     "someError": [
@@ -1130,6 +1379,12 @@
       {
         "file": "sorcery-2",
         "seconds": 1.36
+      }
+    ],
+    "speakShortly": [
+      {
+        "file": "speak-shortly-1",
+        "seconds": 1.3
       }
     ],
     "spellBlade": [
@@ -1178,6 +1433,12 @@
         "seconds": 6.23
       }
     ],
+    "spinningScissors": [
+      {
+        "file": "spinning-scissors-1",
+        "seconds": 2.06
+      }
+    ],
     "squireSetup": [
       {
         "file": "squire-setup-1",
@@ -1218,6 +1479,12 @@
         ]
       }
     ],
+    "stayAwayForNow": [
+      {
+        "file": "stay-away-for-now-1",
+        "seconds": 2.31
+      }
+    ],
     "steelBoast": [
       {
         "file": "steel-boast-1",
@@ -1242,6 +1509,12 @@
         "seconds": 1.99
       }
     ],
+    "stopPretendingToWin": [
+      {
+        "file": "stop-pretending-to-win-1",
+        "seconds": 1.95
+      }
+    ],
     "stopRunning": [
       {
         "file": "stop-running-1",
@@ -1256,6 +1529,12 @@
       {
         "file": "stop-you-2",
         "seconds": 1.62
+      }
+    ],
+    "stubbedToe": [
+      {
+        "file": "stubbed-toe-1",
+        "seconds": 1.32
       }
     ],
     "subparStandard": [
@@ -1344,6 +1623,12 @@
         "seconds": 2.84
       }
     ],
+    "takingToGrave": [
+      {
+        "file": "taking-to-grave-1",
+        "seconds": 2.44
+      }
+    ],
     "thankYou": [
       {
         "file": "thank-you-1",
@@ -1422,6 +1707,12 @@
         "seconds": 1.89
       }
     ],
+    "thisIsADisaster": [
+      {
+        "file": "this-is-a-disaster-1",
+        "seconds": 2.1
+      }
+    ],
     "threeStrikes": [
       {
         "file": "three-strikes-1",
@@ -1468,6 +1759,16 @@
         "seconds": 1.03
       }
     ],
+    "tooMuchForHim": [
+      {
+        "file": "too-much-for-him-1",
+        "seconds": 1.4
+      },
+      {
+        "file": "too-much-for-him-2",
+        "seconds": 1.33
+      }
+    ],
     "tranquilizerArrow": [
       {
         "file": "tranquilizer-arrow-1",
@@ -1486,6 +1787,22 @@
         "seconds": 2.17
       }
     ],
+    "trySurviving": [
+      {
+        "file": "try-surviving-1",
+        "seconds": 2.76
+      },
+      {
+        "file": "try-surviving-2",
+        "seconds": 2.63
+      }
+    ],
+    "ultimatelyNaught": [
+      {
+        "file": "ultimately-naught-1",
+        "seconds": 2.85
+      }
+    ],
     "undeadRecreation": [
       {
         "file": "undead-recreation-1",
@@ -1496,6 +1813,56 @@
       {
         "file": "underworld-1",
         "seconds": 3.7
+      }
+    ],
+    "unlikeOthers": [
+      {
+        "file": "unlike-others-1",
+        "seconds": 19.86,
+        "beats": [
+          0.0,
+          3.76,
+          7.76,
+          11.32,
+          13.24,
+          16.7
+        ]
+      },
+      {
+        "file": "unlike-others-2",
+        "seconds": 16.42,
+        "beats": [
+          0.0,
+          2.55,
+          6.91,
+          11.13,
+          13.35
+        ]
+      },
+      {
+        "file": "unlike-others-3",
+        "seconds": 16.42,
+        "beats": [
+          0.0,
+          3.11,
+          5.05,
+          7.39,
+          9.03,
+          13.35
+        ]
+      },
+      {
+        "file": "unlike-others-4",
+        "seconds": 16.62,
+        "beats": [
+          0.0,
+          1.07,
+          3.25,
+          7.09,
+          10.55,
+          12.73,
+          15.81
+        ]
       }
     ],
     "victory": [
@@ -1516,6 +1883,26 @@
         "seconds": 4.96
       }
     ],
+    "waitIStabbedYouV1": [
+      {
+        "file": "wait-i-stabbed-you-v1-1",
+        "seconds": 0.58
+      },
+      {
+        "file": "wait-i-stabbed-you-v1-2",
+        "seconds": 1.64
+      }
+    ],
+    "waitIStabbedYouV2": [
+      {
+        "file": "wait-i-stabbed-you-v2-1",
+        "seconds": 0.55
+      },
+      {
+        "file": "wait-i-stabbed-you-v2-2",
+        "seconds": 1.99
+      }
+    ],
     "whatNotToDo": [
       {
         "file": "what-not-to-do-1",
@@ -1526,6 +1913,18 @@
       {
         "file": "where-ancillary-1",
         "seconds": 3.57
+      }
+    ],
+    "whirlLikeAWind": [
+      {
+        "file": "whirl-like-a-wind-1",
+        "seconds": 1.19
+      }
+    ],
+    "whyIsThisFire": [
+      {
+        "file": "why-is-this-fire-1",
+        "seconds": 2.66
       }
     ],
     "woodVsSteel": [
@@ -1546,6 +1945,12 @@
         "seconds": 2.37
       }
     ],
+    "youGetTheRest": [
+      {
+        "file": "you-get-the-rest-1",
+        "seconds": 1.04
+      }
+    ],
     "youMayNoLonger": [
       {
         "file": "you-may-no-longer-1",
@@ -1554,6 +1959,12 @@
           0.0,
           2.26
         ]
+      }
+    ],
+    "youreGrounded": [
+      {
+        "file": "youre-grounded-1",
+        "seconds": 2.5
       }
     ]
   },
@@ -1769,6 +2180,62 @@
     "allNaturalDisasterBaseShelter": "2026-11-07",
     "allNaturalDisasterInfusedColorful": "2026-11-07",
     "coughGrowlExertion": "2026-11-12",
-    "goodLuckForgettingMe": "2026-11-12"
+    "goodLuckForgettingMe": "2026-11-12",
+    "whyIsThisFire": "2026-11-24",
+    "addToMyTally": "2026-11-24",
+    "amIDreaming": "2026-11-24",
+    "constitutionReversal": "2026-11-24",
+    "crashSiteLookNice": "2026-11-24",
+    "dieOverThereOrHere": "2026-11-24",
+    "doNotStandInThat": "2026-11-24",
+    "goodBurialSpot": "2026-11-24",
+    "groundAngel": "2026-11-24",
+    "hillToDieOn": "2026-11-24",
+    "hitYouOverThere": "2026-11-24",
+    "laughToScream": "2026-11-24",
+    "markMyTerritory": "2026-11-24",
+    "noLongerMoving": "2026-11-24",
+    "notDeadYet": "2026-11-24",
+    "quiteATrip": "2026-11-24",
+    "roundAndRoundYouGo": "2026-11-24",
+    "silentTreatment": "2026-11-24",
+    "slashedAcrossVitalSpots": "2026-11-24",
+    "stayAwayForNow": "2026-11-24",
+    "stopPretendingToWin": "2026-11-24",
+    "stubbedToe": "2026-11-24",
+    "thisIsADisaster": "2026-11-24",
+    "waitIStabbedYouV1": "2026-11-24",
+    "waitIStabbedYouV2": "2026-11-24",
+    "whirlLikeAWind": "2026-11-24",
+    "spinningScissors": "2026-12-14",
+    "dontBeSquare": "2026-12-14",
+    "addressEveryone": "2026-12-14",
+    "didYouGetIt": "2026-12-14",
+    "tooMuchForHim": "2026-12-14",
+    "makeYouHeel": "2026-12-14",
+    "notOffHook": "2026-12-14",
+    "manOverMachine": "2026-12-14",
+    "ultimatelyNaught": "2026-12-14",
+    "magicAtHome": "2026-12-14",
+    "reconsidering": "2026-12-14",
+    "trySurviving": "2026-12-14",
+    "gloriousResults": "2026-12-14",
+    "renownedHumility": "2026-12-14",
+    "buriedHere": "2026-12-14",
+    "speakShortly": "2026-12-14",
+    "takingToGrave": "2026-12-14",
+    "youGetTheRest": "2026-12-14",
+    "youreGrounded": "2026-12-14",
+    "unlikeOthers": "2026-12-14",
+    "attackEffortI": "2026-12-14",
+    "attackEffortII": "2026-12-14",
+    "attackEffortIII": "2026-12-14",
+    "attackEffortIV": "2026-12-14",
+    "drawnOutEffort": "2026-12-14",
+    "painfulAssessment": "2026-12-14",
+    "attackEffortHuff": "2026-12-14",
+    "attackEffortGrunt": "2026-12-14",
+    "attackEffortBark": "2026-12-14",
+    "attackEffortHa": "2026-12-14"
   }
 }

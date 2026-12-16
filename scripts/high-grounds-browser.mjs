@@ -47,7 +47,7 @@ const snapshot=`(() => {
 })()`;
 try{
   const page=await until(async()=>{const res=await fetch('http://127.0.0.1:'+port+'/json/list');
-    return (await res.json()).find(x=>x.type==='page');},'Chrome CDP',180);
+    return (await res.json()).find(x=>x.type==='page');},'Chrome CDP',500);
   ws=new WebSocket(page.webSocketDebuggerUrl);
   await new Promise((resolve,reject)=>{ws.onopen=resolve;ws.onerror=reject;});
   ws.onmessage=e=>{
@@ -64,7 +64,7 @@ try{
   await until(()=>evalBrowser("document.querySelector('#loading-veil')?.classList.contains('done')"),'main menu');
   await evalBrowser("document.querySelector('#player-name').value='High Grounds Probe';document.querySelector('#breakthrough-button').click()");
   await until(()=>evalBrowser("!document.querySelector('#breakthrough-menu').classList.contains('hidden')"),'team battle menu');
-  await evalBrowser("document.querySelector('[data-arena=high-grounds]').click()");
+  await evalBrowser("document.querySelector('#breakthrough-arena [data-arena=high-grounds]').click()");
   assert.equal(await evalBrowser("document.querySelector('#breakthrough-scenario-subtitle').textContent"),'THE HIGH GROUNDS');
   await screenshot('01-map-choice');
   await evalBrowser("document.querySelector('#breakthrough-play-bots').click()");

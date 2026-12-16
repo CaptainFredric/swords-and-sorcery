@@ -47,7 +47,9 @@ test('while a Vortex runs the tile says how long is left and what it has been st
   assert.equal(sunder.left, 4);
 });
 
-test('in the Practice Yard the tile says READY whenever the key would work: the key readies the ultimate itself', () => {
+test('Practice Ultimate readiness shows actual meter fill without requiring a full meter', () => {
+  const partial=ultimateView({prowess:37},10,{practice:true});
+  assert.equal(partial.state,'ready');assert.equal(partial.charge,.37);assert.equal(partial.label,'37%');
   assert.equal(ultimateView({ prowess: 0 }, 10, { practice: true }).state, 'ready');
   assert.equal(ultimateView({ prowess: 0 }, 10).state, 'charging', 'a real match waits for the meter');
   // not while one runs, nor in the moment after a Vortex, nor after an interruption
@@ -72,4 +74,22 @@ test('Chivalry distinguishes its planning startup and ten second active duration
   assert.equal(active.left, 10);
   assert.equal(active.charge, 1);
   assert.equal(ultimateView({ ultimate: 'chivalry', ultimateState: { id: 'chivalry', phase: 'active', until: 20 } }, 20).state, 'charging');
+});
+
+
+test('active Gale wave temporarily turns Ultimate into DETONATE and restores its name afterward',()=>{
+ const initial={ultimate:'one_hit_of_wonders',alive:true,prowess:0,ultimateLockedUntil:12};
+ const active=ultimateView({...initial,oneHitWaveId:'gale-wave-1'},10);
+ assert.equal(active.action,'detonate');
+ assert.equal(active.word,'DETONATE');
+ assert.equal(active.label,'PRESS AGAIN');
+ assert.equal(active.state,'active');
+ const expired=ultimateView(initial,10);
+ assert.equal(expired.action,undefined);
+ assert.notEqual(expired.word,'DETONATE');
+ assert.equal(expired.state,'locked');
+ const dead=ultimateView({...initial,alive:false,oneHitWaveId:'old'},10);
+ assert.notEqual(dead.word,'DETONATE','a stale network wave is not usable after death');
+ const mounted=ultimateView({...initial,oneHitWaveId:'old',operatingBallistaId:'ballista'},10);
+ assert.notEqual(mounted.word,'DETONATE','mounted machine inputs stay machine-specific');
 });

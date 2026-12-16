@@ -1,9 +1,11 @@
 import * as THREE from 'three';
-import { windbladeSpeed, windbladeTrailSpan } from './disasterWavePresentation.mjs';
+import { windbladeSpeed, windbladeTrailSpan, windbladeSurfacePoint } from './disasterWavePresentation.mjs';
 import { oneHitBacklashRemaining, shakenSprintFactor } from '../../shared/src/oneHitInfusions.mjs';
-import { blusterSeverity, fieldStrength } from '../../shared/src/oneHitStatus.mjs';
+import { blusterSeverity, fieldStrength, groundFootprintRadius, groundFootprintWarp,
+  directionalBlastRadius } from '../../shared/src/oneHitStatus.mjs';
 import { crackedFrostPattern, frostPatternHash } from './disasterFrostGeometry.mjs';
 import { frostSuspensionProfile } from './frostSuspensionPlan.mjs';
+import { lightningImpactPath } from './lightningBoltPresentation.mjs';
 
 // All-Natural Disaster's elements, as they are seen. Presentation only: who was hit, how hard, where a field lies and
 // how much of it is left all come from the shared room (snapshots and events). Everything drawn here hangs off one of
@@ -32,6 +34,19 @@ const tmpColor = new THREE.Color();
 const tmpObject = new THREE.Object3D();
 const tmpVec = new THREE.Vector3();
 const tmpDir = new THREE.Vector3();
+
+// Random points inside the exact server-defined short aerial blast volume.
+// Sampling the directional rim prevents the VFX from promising hits behind
+// the wave that the shared simulation does not grant.
+function insideAirBlast(volume,share=1){
+  const a=rand(TAU),v=rand(-1,1),flat=Math.sqrt(1-v*v);
+  const ux=Math.cos(a)*flat,uy=v,uz=Math.sin(a)*flat;
+  const radial=Math.cbrt(Math.random())*
+    directionalBlastRadius(volume.radius,volume.direction,ux,uy,uz)*share;
+  return {x:volume.position.x+ux*radial,
+    y:volume.position.y+uy*radial,z:volume.position.z+uz*radial};
+}
+
 
 // One instanced pool of particles: a ring buffer, so a burst can never grow the scene.
 class ParticlePool {
@@ -122,7 +137,7 @@ class ParticlePool {
 }
 
 // A jagged path from a to b with forks off it, as points and child branches.
-function boltPath(a, b, { jag = 0.22, steps = 7, forks = 2, depth = 0 } = {}) {
+function boltPath(a, b, { jag = 0.22, steps = 7, forks = 2, depth = 0, maxSway = Infinity, maxForkReach = Infinity } = {}) {
   const points = [a.clone()];
   const along = b.clone().sub(a);
   const length = along.length() || 1;
@@ -130,7 +145,7 @@ function boltPath(a, b, { jag = 0.22, steps = 7, forks = 2, depth = 0 } = {}) {
   const other = new THREE.Vector3().crossVectors(along, side).normalize();
   for (let i = 1; i < steps; i += 1) {
     const t = i / steps;
-    const sway = jag * length * (0.35 + 0.65 * Math.sin(t * Math.PI));
+    const sway = Math.min(maxSway, jag * length * (0.35 + 0.65 * Math.sin(t * Math.PI)));
     points.push(a.clone().addScaledVector(along, t).addScaledVector(side, rand(-1, 1) * sway).addScaledVector(other, rand(-1, 1) * sway));
   }
   points.push(b.clone());
@@ -138,10 +153,10 @@ function boltPath(a, b, { jag = 0.22, steps = 7, forks = 2, depth = 0 } = {}) {
   if (depth < 2) for (let f = 0; f < forks; f += 1) {
     const at = 1 + Math.floor(rand(steps - 2));
     const from = points[at];
-    const reach = length * rand(0.28, 0.5) * (1 - at / steps * 0.4);
+    const reach = Math.min(maxForkReach, length * rand(0.28, 0.5) * (1 - at / steps * 0.4));
     const to = from.clone().addScaledVector(along, reach / length * rand(0.5, 1))
       .addScaledVector(side, rand(-1, 1) * reach * 0.8).addScaledVector(other, rand(-1, 1) * reach * 0.8);
-    branches.push(boltPath(from, to, { jag: jag * 1.15, steps: Math.max(3, steps - 3), forks: depth === 0 ? 1 : 0, depth: depth + 1 }));
+    branches.push(boltPath(from, to, { jag: jag * 1.15, steps: Math.max(3, steps - 3), forks: depth === 0 ? 1 : 0, depth: depth + 1, maxSway, maxForkReach }));
   }
   return { points, branches, depth };
 }
@@ -274,9 +289,21 @@ export class DisasterElementEffects {
   // --- pieces -----------------------------------------------------------------------------------------------------
   /** A thick branching bolt between two points (the teleport's flash and guide use it too). */
   bolt(from, to, options) { this.#bolt(from, to, options); }
-  #bolt(from, to, { width = 0.035, ttl = 0.16, jag = 0.2, forks = 2, steps = 7, parent = null } = {}) {
+  #bolt(from, to, { width = 0.035, ttl = 0.16, jag = 0.2, forks = 2, steps = 7, maxSway = Infinity, maxForkReach = Infinity, via = null, parent = null } = {}) {
     if (this.bolts.length >= 42) this.#dropBolt(0);
-    const mesh = new THREE.Mesh(boltGeometry(boltPath(from, to, { jag, forks, steps }), width), this.boltMaterial.clone());
+    // When Lightning connects the sky, the airborne Gale burst and ground,
+    // construct ONE ribbon mesh with an exact shared explosion vertex.
+    // Two independent bolt meshes looked disconnected, as though the strike
+    // simply ended in midair; never cap the downward endpoint by distance.
+    const path=via?(()=>{
+      const above=boltPath(from,via,{jag,steps,forks,maxSway,maxForkReach});
+      const drop=Math.max(0,via.y-to.y);
+      const below=boltPath(via,to,{jag:Math.min(jag,.13),forks:Math.min(forks,3),
+        steps:Math.min(72,Math.max(20,Math.ceil(drop/3))),maxSway,maxForkReach});
+      return {points:[...above.points.slice(0,-1),...below.points],
+        branches:[...above.branches,...below.branches],depth:0};
+    })():boltPath(from,to,{jag,forks,steps,maxSway,maxForkReach});
+    const mesh = new THREE.Mesh(boltGeometry(path, width), this.boltMaterial.clone());
     mesh.frustumCulled = false;
     // A travelling Windblade's sparks must follow the same moving mesh.
     // Other world impacts and teleport effects remain world-anchored.
@@ -306,7 +333,7 @@ export class DisasterElementEffects {
   // a shallow pressure dome of mist and suspended, slowly settling fragments.
   // Full Frost carries the same burst with a denser crystalline silhouette.
   // Existing prewarmed instanced pools keep this cheap even in busy matches.
-  #frostSuspendedDome(point, radius, full, ground = true) {
+  #frostSuspendedDome(point, radius, full, ground = true, yaw = null) {
     if (!ground) return; // airborne waves get their existing directional burst
     const profile = frostSuspensionProfile(full ? 2 : 1, radius, this.density);
     if (!profile) return;
@@ -317,7 +344,7 @@ export class DisasterElementEffects {
       const angle = i * 2.399963229728653 + rand(-.22, .22);
       const u = Math.sqrt((i + .45) / shards);
       const dome = Math.sqrt(Math.max(0, 1 - u * u));
-      const reach = radius * (.43 + .43 * u);
+      const reach = groundFootprintRadius(radius,yaw,Math.cos(angle),Math.sin(angle)) * (.43 + .43 * u);
       const rise = height * (.23 + .67 * dome);
       const life = rand(.95, 1.45);
       const size = rand(full ? .055 : .042, full ? .115 : .088);
@@ -341,7 +368,7 @@ export class DisasterElementEffects {
       const angle = i * 2.399963229728653 + rand(-.5, .5);
       const u = Math.sqrt((i + .5) / vapour);
       const crown = Math.sqrt(Math.max(0, 1 - u * u));
-      const reach = radius * (.25 + .55 * u);
+      const reach = groundFootprintRadius(radius,yaw,Math.cos(angle),Math.sin(angle)) * (.25 + .55 * u);
       const release = rand(2.7, 3.8);
       const size = rand(.23, full ? .52 : .44);
       this.smoke.spawn({
@@ -362,7 +389,13 @@ export class DisasterElementEffects {
   // A Fire infusion is an actual expanding fireball, not just thin spark
   // streaks. Broad bright lobes push out before the dark smoke follows; all
   // pieces use existing instanced pools and do not add runtime shader types.
-  #fireExplosion(point,radius,height,ground,full) {
+  #fireExplosion(point,radius,height,ground,full,yaw=null,direction=null) {
+    const rim=(angle,lift=0)=>{
+      const flat=Math.sqrt(Math.max(0,1-lift*lift));
+      return ground
+        ?groundFootprintRadius(radius,yaw,Math.cos(angle),Math.sin(angle))
+        :directionalBlastRadius(radius,direction,Math.cos(angle)*flat,lift,Math.sin(angle)*flat);
+    };
     const lobes=this.#n(full?76:56);
     for(let i=0;i<lobes;i++){
       const angle=rand(TAU),rise=ground?rand(0.06,.92):rand(-.9,.9);
@@ -371,9 +404,9 @@ export class DisasterElementEffects {
       this.glow.spawn({
         x:point.x+Math.cos(angle)*rand(.04,.24),y:point.y+.27+rand(.15),
         z:point.z+Math.sin(angle)*rand(.04,.24),
-        vx:Math.cos(angle)*flat*radius/ttl*magnitude,
+        vx:Math.cos(angle)*flat*rim(angle,rise)/ttl*magnitude,
         vy:rise*height/ttl*magnitude,
-        vz:Math.sin(angle)*flat*radius/ttl*magnitude,
+        vz:Math.sin(angle)*flat*rim(angle,rise)/ttl*magnitude,
         sx:rand(.17,.32)*(full?1.12:1),
         sy:rand(.18,.36)*(full?1.12:1),
         sz:rand(.15,.29)*(full?1.12:1),
@@ -384,7 +417,7 @@ export class DisasterElementEffects {
     // orange lobes and late smoke. All phases use the existing bounded pool.
     for(let i=0;i<this.#n(full?24:16);i++){
       const a=rand(TAU),rise=ground?rand(.18,.92):rand(-.9,.9),ttl=rand(.11,.23);
-      const flat=Math.sqrt(Math.max(0,1-rise*rise)),reach=radius*rand(.35,.74);
+      const flat=Math.sqrt(Math.max(0,1-rise*rise)),reach=rim(a,rise)*rand(.35,.74);
       this.glow.spawn({
         x:point.x+Math.cos(a)*rand(.05,.18),y:point.y+.24,
         z:point.z+Math.sin(a)*rand(.05,.18),
@@ -412,17 +445,41 @@ export class DisasterElementEffects {
   // distinct, smaller EXPLOSION, not an invisible no-damage puff. Fire uses
   // #fireExplosion at the same real terminal radius; other elements color
   // this shared pressure burst. No new collision or damage is introduced.
-  #waveExplosion(point,radius,ground,tiers){
+  #waveExplosion(point,radius,ground,tiers,yaw=null,direction=null){
     const n=this.#n(62);
     for(let i=0;i<n;i++){
       const a=rand(TAU),lift=ground?rand(.06,.88):rand(-.85,.85);
       const flat=Math.sqrt(Math.max(0,1-lift*lift));
-      const life=rand(.24,.43),travel=radius*rand(.55,1);
+      const rim=ground
+        ?groundFootprintRadius(radius,yaw,Math.cos(a),Math.sin(a))
+        :directionalBlastRadius(radius,direction,Math.cos(a)*flat,lift,Math.sin(a)*flat);
+      const life=rand(.24,.43),travel=rim*rand(.55,1);
       const kind=tiers.frost?'frost':tiers.lightning?'lightning':tiers.steel?'steel':'gale';
       this.#mote(kind,point,{
         x:Math.cos(a)*flat*travel/life,y:lift*travel/life,
         z:Math.sin(a)*flat*travel/life,
       },{size:rand(.025,.065),ttl:life,drag:1.3,stretch:rand(5,10)});
+    }
+    // A legible expanding blast front: a brief 3D pressure shell composed
+    // entirely of the already-warmed particle pool. It pushes farther in
+    // the wave's actual direction and remains airy, never a solid orb.
+    const count=this.#n(76);
+    for(let i=0;i<count;i++){
+      const angle=(i+.35)*TAU/count,vertical=ground?rand(.06,.78):rand(-.94,.94);
+      const flat=Math.sqrt(Math.max(0,1-vertical*vertical));
+      const nx=Math.cos(angle)*flat,ny=vertical,nz=Math.sin(angle)*flat;
+      const rim=ground
+        ?groundFootprintRadius(radius,yaw,nx,nz)
+        :directionalBlastRadius(radius,direction,nx,ny,nz);
+      const ttl=rand(.26,.44),reach=rim*rand(.74,.98);
+      const white=i%3===0?0xf8fff3:0xc9ff97;
+      this.glow.spawn({
+        x:point.x+nx*.10,y:point.y+ny*.10,z:point.z+nz*.10,
+        vx:nx*reach/ttl,vy:ny*reach/ttl,vz:nz*reach/ttl,
+        sx:rand(.035,.07),sy:rand(.13,.26),sz:rand(.035,.065),
+        color:tiers.frost&&i%5===0?0xc7f1ff:white,
+        ttl,drag:.75,grow:.24,align:true,
+      });
     }
     for(let i=0;i<this.#n(16);i++){
       const a=rand(TAU);
@@ -452,6 +509,47 @@ export class DisasterElementEffects {
     };
     const rim = (radius) => { const a = rand(TAU); return new THREE.Vector3(feet.x + Math.cos(a) * radius, floor, feet.z + Math.sin(a) * radius); };
     const home = { x: heart.x, y: heart.y, z: heart.z };
+    // The five infusions form a SMALL, readable combat aura near the
+    // caster as well as gathering into the weapon. During indefinitely
+    // held Full Lightning, this remains visual even after each opponent
+    // has received the single allowed preparation contact.
+    const haloPoint=()=>{
+      const angle=rand(TAU),distance=rand(.55,1.42);
+      return {x:feet.x+Math.cos(angle)*distance,
+        y:feet.y+rand(.08,player.grounded?.55:1.25),
+        z:feet.z+Math.sin(angle)*distance};
+    };
+    if(tiers.fire>=1)emit('fireHalo',tiers.fire===2?28:18,()=>{
+      this.#mote('fire',haloPoint(),
+        {x:rand(-.8,.8),y:rand(.55,1.65),z:rand(-.8,.8)},
+        {size:rand(.025,.052),ttl:rand(.22,.47),stretch:2.7,drag:1.1});
+    });
+    if(tiers.frost>=1)emit('frostHalo',tiers.frost===2?27:17,()=>{
+      this.#mote('frost',haloPoint(),
+        {x:rand(-.5,.5),y:rand(.06,.5),z:rand(-.5,.5)},
+        {size:rand(.023,.046),ttl:rand(.27,.55),stretch:3,drag:1.5});
+    });
+    if(tiers.gale>=1)emit('galeHalo',tiers.gale===2?28:19,()=>{
+      const a=rand(TAU),r=rand(.65,1.43),speed=rand(2.5,4.7);
+      this.#mote('gale',{x:feet.x+Math.cos(a)*r,
+        y:feet.y+rand(.16,1.35),z:feet.z+Math.sin(a)*r},
+        {x:-Math.sin(a)*speed,y:rand(-.3,.6),z:Math.cos(a)*speed},
+        {size:.012,ttl:rand(.2,.38),stretch:rand(10,17),drag:.8});
+    });
+    if(tiers.steel>=1)emit('steelHalo',tiers.steel===2?19:12,()=>{
+      this.#mote('steel',haloPoint(),
+        {x:rand(-.3,.3),y:rand(.5,1.7),z:rand(-.3,.3)},
+        {size:rand(.014,.027),ttl:rand(.28,.5),stretch:4,drag:2});
+    });
+    if(tiers.lightning>=1&&this.clock>=(entry.auraBoltAt??0)){
+      entry.auraBoltAt=this.clock+(tiers.lightning===2?.18:.28)/this.density;
+      const a=rand(TAU),b=a+rand(.45,1.35),r=rand(.65,1.4);
+      const from=new THREE.Vector3(feet.x+Math.cos(a)*r,
+        feet.y+rand(.2,1.1),feet.z+Math.sin(a)*r);
+      const to=new THREE.Vector3(feet.x+Math.cos(b)*r,
+        feet.y+rand(.2,1.1),feet.z+Math.sin(b)*r);
+      this.#bolt(from,to,{width:.015,ttl:.11,jag:.1,forks:0,steps:5});
+    }
     // every Disaster: grit lifted off the ground toward the blade (the simple one is only this)
     emit('dust', 16, () => {
       const at = rim(rand(0.9, 2.2));
@@ -530,7 +628,17 @@ export class DisasterElementEffects {
     const floor = p.y + 0.02;
     const steel = tiers.steel ?? 0;
     const radius = event.radius ?? 3.4;
-    if(event.impactId&&!tiers.fire)this.#waveExplosion(p,radius,ground,tiers);
+    const yaw=ground?event.yaw:null;
+    const direction=event.impactId?event.direction:null;
+    const rim=(angle,lift=0)=>{
+      const flat=Math.sqrt(Math.max(0,1-lift*lift));
+      return ground
+        ?groundFootprintRadius(radius,yaw,Math.cos(angle),Math.sin(angle))
+        :directionalBlastRadius(radius,direction,Math.cos(angle)*flat,lift,Math.sin(angle)*flat);
+    };
+    // Gale's pressure burst is always present, including a Fire-infused
+    // detonation. Fire adds combustion to the same real explosion.
+    if(event.impactId)this.#waveExplosion(p,radius,ground,tiers,yaw,direction);
     if (ground) {
       // the ground breaks where the blade went in: stone thrown out and up, more of it and harder for Steel
       const rocks = this.#n(steel === 2 ? 80 : steel === 1 ? 46 : 22);
@@ -542,7 +650,7 @@ export class DisasterElementEffects {
       }
       // and the dust of it, rolling outward low (in place of a drawn ring: it is the ground's own)
       for (let i = 0; i < this.#n(22); i += 1) {
-        const a = i / 22 * TAU + rand(0.2), speed = rand(3.5, 6.5) * (steel ? 1.2 : 1);
+        const a = i / 22 * TAU + rand(0.2), speed = rand(3.5, 6.5) * (steel ? 1.2 : 1) * (rim(a)/radius);
         this.#dust({ x: p.x + Math.cos(a) * 0.5, y: floor + 0.15, z: p.z + Math.sin(a) * 0.5 }, { x: Math.cos(a) * speed, y: rand(0.2, 1), z: Math.sin(a) * speed }, rand(0.22, 0.36), rand(0.8, 1.3));
       }
     } else {
@@ -560,7 +668,7 @@ export class DisasterElementEffects {
           { size: rand(0.05, 0.1), ttl: rand(0.35, 0.7), drag: 1.6, stretch: 3.6 });
       }
       for (let i = 0; i < this.#n(full ? 46 : 22); i += 1) {
-        const a = rand(TAU), speed = rand(3, full ? radius * 2.4 : 6);
+        const a = rand(TAU), speed = rand(3, full ? rim(a) * 2.4 : 6 * rim(a)/radius);
         this.#mote('fire', { x: p.x, y: floor + 0.12, z: p.z }, { x: Math.cos(a) * speed, y: rand(0.5, 2.5), z: Math.sin(a) * speed }, { size: rand(0.022, 0.045), ttl: rand(0.3, 0.55), gravity: 5, drag: 2, stretch: 4 });
       }
       for (let i = 0; i < this.#n(full ? 10 : 5); i += 1) this.#dust({ x: p.x + rand(-0.6, 0.6), y: floor + rand(0.8, 1.6), z: p.z + rand(-0.6, 0.6) }, { x: rand(-0.5, 0.5), y: rand(1.5, 3), z: rand(-0.5, 0.5) }, rand(0.35, 0.6), rand(1.2, 1.9), 0x2b211c);
@@ -571,14 +679,15 @@ export class DisasterElementEffects {
       const reach = radius, tall = ground ? (event.height ?? 3.5) : radius;
       for (let i = 0; i < this.#n(tiers.fire === 2 ? 90 : 70); i += 1) {
         const a = rand(TAU), lift = ground ? Math.random() : rand(-1, 1), flat = Math.sqrt(Math.max(0, 1 - lift * lift)), ttl = rand(0.26, 0.42);
-        this.#mote('fire', { x: p.x, y: floor + 0.3, z: p.z }, { x: Math.cos(a) * flat * reach / ttl * 0.8, y: lift * tall / ttl * 0.8, z: Math.sin(a) * flat * reach / ttl * 0.8 },
+        const outReach=rim(a,lift);
+        this.#mote('fire', { x: p.x, y: floor + 0.3, z: p.z }, { x: Math.cos(a) * flat * outReach / ttl * 0.8, y: lift * tall / ttl * 0.8, z: Math.sin(a) * flat * outReach / ttl * 0.8 },
           { size: rand(0.045, 0.1), ttl, drag: 1.1, stretch: 3 });
       }
       for (let i = 0; i < this.#n(16); i += 1) {
         const a = rand(TAU);
         this.#stone({ x: p.x, y: floor + 0.2, z: p.z }, { x: Math.cos(a) * rand(2, 6), y: rand(5, 10), z: Math.sin(a) * rand(2, 6) }, rand(0.05, 0.13), ground ? floor : null, 1.4);
       }
-      this.#fireExplosion(p,reach,tall,ground,tiers.fire===2);
+      this.#fireExplosion(p,reach,tall,ground,tiers.fire===2,yaw,direction);
     }
     if (tiers.frost) {
       // formation: frost racing outward over the ground, and a burst of splinters where it started
@@ -595,12 +704,12 @@ export class DisasterElementEffects {
       // Give Half Frost's extended first-contact interval a readable volume,
       // rather than implying that a handful of fast splinters is the attack.
       // Full Frost retains its separately authored standing ice field.
-      this.#frostSuspendedDome({ x: p.x, y: floor, z: p.z }, radius, full, ground);
+      this.#frostSuspendedDome({ x: p.x, y: floor, z: p.z }, radius, full, ground, yaw);
       // A cold compression front rolls outward at ankle height, then
       // separates into slow vapour and bright ice splinters. The persistent
       // Full Frost plates remain the gameplay indicator, not this mist.
       for(let i=0;i<this.#n(full?34:22);i++){
-        const a=(i+rand(.5))/ (full?34:22)*TAU,reach=radius*rand(.55,1);
+        const a=(i+rand(.5))/ (full?34:22)*TAU,reach=rim(a)*rand(.55,1);
         this.#dust({x:p.x+Math.cos(a)*rand(.12,.35),
             y:floor+rand(.1,.35),z:p.z+Math.sin(a)*rand(.12,.35)},
           {x:Math.cos(a)*reach*rand(1.4,2.5),y:rand(.18,.65),
@@ -624,12 +733,25 @@ export class DisasterElementEffects {
       }
     }
     if (tiers.lightning) {
-      // the discharge: one strike down into the blow, and thick forks running out from it along the ground
+      // All Lightning impacts have the original dramatic 15m incoming bolt.
+      // For an airborne Gale+Lightning strike, continue that SAME visible
+      // ribbon through this explosion to the server's actual ground contact.
+      // Other elemental effects and the Gale pressure burst remain up here.
       const full = tiers.lightning === 2;
-      this.#bolt(new THREE.Vector3(p.x + rand(-1.5, 1.5), p.y + 15, p.z + rand(-1.5, 1.5)), new THREE.Vector3(p.x, floor, p.z), { width: full ? 0.155 : 0.103, ttl: 0.26, jag: 0.08, forks: 3, steps: 11 });
+      const trace=lightningImpactPath(event);
+      const incoming=new THREE.Vector3(p.x+rand(-1.5,1.5),p.y+15,p.z+rand(-1.5,1.5));
+      const through=new THREE.Vector3(p.x,floor,p.z);
+      const ending=trace?.descends?new THREE.Vector3(trace.end.x,trace.end.y,trace.end.z):through;
+      this.#bolt(incoming,ending,{
+        width:full ? .155 : .103,
+        ttl:trace?.descends ? .43 : .26,
+        jag:.08,forks:3,steps:11,via:trace?.descends ? through : null,
+        maxSway:trace?.descends ? .8 : Infinity,
+        maxForkReach:trace?.descends ? 2.5 : Infinity,
+      });
       const forks = this.#n(full ? 11 : 7);
       for (let i = 0; i < forks; i += 1) {
-        const a = i / forks * TAU + rand(0.4), reach = rand(0.6, 1) * radius * (full ? 1.15 : 0.8);
+        const a = i / forks * TAU + rand(0.4), reach = rand(0.6, 1) * rim(a) * (full ? 1.15 : 0.8);
         this.#bolt(new THREE.Vector3(p.x, floor + 0.15, p.z), new THREE.Vector3(p.x + Math.cos(a) * reach, floor + rand(0.05, 0.5), p.z + Math.sin(a) * reach),
           { width: full ? 0.073 : 0.051, ttl: rand(0.19, 0.3), jag: 0.14, forks: 2 });
       }
@@ -657,9 +779,28 @@ export class DisasterElementEffects {
 
   // A Steel-infused blow's radial fracture, as the room planned it: each arm throws stone where its head is now.
   fracture(event) {
-    if (!event.radial) return;
-    this.fractures.push({ origin: { ...event.origin }, fissures: event.fissures.map((f) => ({ dir: { ...f.dir }, length: f.length })), speed: event.speed ?? 8.5,
-      steel: event.steel ?? 1, age: 0, reached: 0 });
+    if (!event.radial||!event.fissures?.length) return;
+    const fissures=event.fissures.map(f=>({dir:{...f.dir},length:f.length}));
+    // A distinct, persistent lightweight ribbon per real fissure. The old
+    // 240-stone rolling pool evicted early Full Steel arms when twelve long
+    // ruptures each spawned hundreds of rocks. One 12-arm 72-vertex batch
+    // makes EVERY planned arm visible independently of that particle cap.
+    const geometry=new THREE.BufferGeometry();
+    geometry.setAttribute('position',new THREE.BufferAttribute(
+      new Float32Array(fissures.length*18),3));
+    geometry.setDrawRange(0,fissures.length*6);
+    const material=new THREE.MeshBasicMaterial({
+      // A dark torn seam of earth, never a pale artificial indicator.
+      color:0x242019,
+      transparent:true,opacity:event.steel===2?.96:.83,
+      side:THREE.DoubleSide,depthWrite:false,
+    });
+    const lines=new THREE.Mesh(geometry,material);
+    lines.name='One Hit authoritative radial rupture head ribbons';
+    lines.frustumCulled=false;
+    this.root.add(lines);
+    this.fractures.push({origin:{...event.origin},fissures,
+      speed:event.speed??8.5,steel:event.steel??0,age:0,reached:0,lines});
   }
   #stepFractures(dt) {
     for (let i = this.fractures.length - 1; i >= 0; i -= 1) {
@@ -668,13 +809,38 @@ export class DisasterElementEffects {
       const head = f.age * f.speed;
       const longest = Math.max(...f.fissures.map((arm) => arm.length));
       const floor = f.origin.y + 0.02;
+      // Each strip grows at the same 8.5m/s as its server-owned rupture
+      // head. It is one tiny geometry allocation per rupture, not a heavy
+      // mesh every tick; later stone emissions cannot erase previous arms.
+      const positions=f.lines.geometry.getAttribute('position');
+      for(let arm=0;arm<f.fissures.length;arm++){
+        const fissure=f.fissures[arm];
+        const length=Math.min(head,fissure.length);
+        const width=f.steel===2?.18:f.steel===1?.135:.10;
+        const x=f.origin.x,z=f.origin.z,y=floor+.115;
+        const dx=fissure.dir.x,dz=fissure.dir.z,nx=-dz*width,nz=dx*width;
+        const ex=x+dx*length,ez=z+dz*length,j=arm*6;
+        for(const [k,px,pz] of [
+          [0,x+nx,z+nz],[1,x-nx,z-nz],[2,ex+nx,ez+nz],
+          [3,x-nx,z-nz],[4,ex-nx,ez-nz],[5,ex+nx,ez+nz]
+        ])positions.setXYZ(j+k,px,y,pz);
+      }
+      positions.needsUpdate=true;
+      f.lines.material.opacity=(f.steel===2?.96:.82)*
+        (head<longest?1:Math.max(0,(longest+.5-head)/.5));
       // (stone thrown every third of a metre of ground each arm splits)
       while (f.reached < Math.min(head, longest)) {
         f.reached += 0.34;
         for (const arm of f.fissures) {
           if (f.reached > arm.length) continue;
           const at = { x: f.origin.x + arm.dir.x * f.reached, y: floor, z: f.origin.z + arm.dir.z * f.reached };
-          const count = f.steel === 2 ? 3 : 2;
+          // Twelve Full Steel fissures formerly pushed ~800 stones into
+          // a 240-instance pool, evicting the first arms and other effects.
+          // Keep the continuous independently drawn rupture ribbons while
+          // scattering fewer stones evenly across ALL twelve arms.
+          const crowded=f.fissures.length>=10;
+          if(crowded&&Math.floor(f.reached/.34)%2===1)continue;
+          const count=crowded?2:f.steel===2?2:2;
           for (let k = 0; k < this.#n(count); k += 1) {
             const side = rand(-1, 1);
             this.#stone(at, { x: arm.dir.x * rand(0.5, 2.5) - arm.dir.z * side * 2, y: rand(3, f.steel === 2 ? 8 : 5.5), z: arm.dir.z * rand(0.5, 2.5) + arm.dir.x * side * 2 },
@@ -684,7 +850,11 @@ export class DisasterElementEffects {
           this.#mote('steel', { ...at, y: floor + 0.1 }, { x: rand(-2, 2), y: rand(3, 7), z: rand(-2, 2) }, { size: 0.014, ttl: 0.3, gravity: 16, stretch: 6 });
         }
       }
-      if (head >= longest + 0.5) this.fractures.splice(i, 1);
+      if (head >= longest + 0.5) {
+        f.lines.removeFromParent();
+        f.lines.geometry.dispose();f.lines.material.dispose();
+        this.fractures.splice(i,1);
+      }
     }
   }
 
@@ -692,37 +862,100 @@ export class DisasterElementEffects {
   #stepFields(snapshot, now, dt) {
     const seen = new Set();
     for (const field of snapshot?.oneHitFields ?? []) {
+      // A Frost+Gale wake is a connected 3D ribbon, drawn separately by
+      // OneHitLiveEffects from the authoritative polyline. Never turn it
+      // into a floating sphere at the wave's original launch point.
+      if(field.trail)continue;
       const strength = fieldStrength(field, now);
       if (strength <= 0) continue;
       seen.add(field.id);
       let entry = this.fields.get(field.id);
       if (!entry) {
-        entry = { acc: {}, arcAt: 0, rock: this.#rockField(field), ice: null };
-        if (field.tiers?.frost === 2) entry.ice = this.#iceField(field);
+        entry = {acc:{},arcAt:0,rock:field.air?null:this.#rockField(field),ice:null};
+        if (!field.air&&field.tiers?.frost===2) entry.ice=this.#iceField(field);
         this.fields.set(field.id, entry);
       }
-      this.#poseRockField(entry.rock,field,strength,now);
+      if(entry.rock)this.#poseRockField(entry.rock,field,strength,now);
       const p = field.position, floor = p.y + 0.03;
       const emit = (key, perSec, fn) => {
         entry.acc[key] = (entry.acc[key] ?? 0) + perSec * this.density * dt * strength;
         while (entry.acc[key] >= 1) { entry.acc[key] -= 1; fn(); }
       };
-      const inside = (share = 1) => { const a = rand(TAU), r = Math.sqrt(Math.random()) * field.radius * share; return { x: p.x + Math.cos(a) * r, y: floor, z: p.z + Math.sin(a) * r }; };
-      // every field: the broken ground still shifting, grit hopping and dust hanging over it
-      emit('grit', 26, () => { const at = inside(); this.#stone(at, { x: rand(-0.4, 0.4), y: rand(1.2, 2.6), z: rand(-0.4, 0.4) }, rand(0.02, 0.05), floor, 0.6); });
-      emit('haze', 2.5, () => { const at = inside(); this.#dust({ ...at, y: floor + 0.12 }, { x: rand(-0.3, 0.3), y: rand(0.25, 0.6), z: rand(-0.3, 0.3) }, rand(0.16, 0.28), 1.3); });
+      const inside=(share=1)=>{
+        if(field.air)return insideAirBlast(field,share);
+        const a=rand(TAU),r=Math.sqrt(Math.random())*
+          groundFootprintRadius(field.radius,field.yaw,Math.cos(a),Math.sin(a))*share;
+        return {x:p.x+Math.cos(a)*r,y:floor,z:p.z+Math.sin(a)*r};
+      };
+      if(field.air){
+        // A compact suspended pressure volume, clearly visible for its
+        // 1.15–1.55 second authoritative lifetime, then gone. It is made of
+        // bounded particles, NOT an opaque sphere or a patch of floating dirt.
+        emit('airflow',88,()=>{
+          const at=inside(.96),velocity=field.direction??{x:0,y:0,z:-1};
+          this.#mote(field.tiers?.gale?'gale':'steel',at,
+            {x:velocity.x*rand(.7,2.3)+rand(-.7,.7),
+             y:velocity.y*rand(.7,2.3)+rand(-.6,.6),
+             z:velocity.z*rand(.7,2.3)+rand(-.7,.7)},
+            {size:rand(.010,.022),ttl:rand(.21,.40),stretch:rand(7,13),drag:1.1});
+        });
+        emit('airhaze',18,()=>{
+          const at=inside(.8);
+          this.#dust(at,{x:rand(-.6,.6),y:rand(-.4,.4),z:rand(-.6,.6)},
+            rand(.08,.16),rand(.4,.7),field.tiers?.frost?0xcbe9eb:0xb0bdb1);
+        });
+      }else{
+        // Earth only fractures where the wave truly hit the ground.
+        emit('grit',26,()=>{const at=inside();
+          this.#stone(at,{x:rand(-.4,.4),y:rand(1.2,2.6),z:rand(-.4,.4)},
+            rand(.02,.05),floor,.6);});
+        emit('haze',2.5,()=>{const at=inside();
+          this.#dust({...at,y:floor+.12},
+            {x:rand(-.3,.3),y:rand(.25,.6),z:rand(-.3,.3)},rand(.16,.28),1.3);});
+      }
+      if(field.tiers?.gale>=1){
+        // A real low-pressure wind AURA, not only a gust at the initial hit
+        // or a swirl already stuck on a Blustered knight. Pale-white and
+        // lime wisps fill the exact directional footprint and gradually
+        // thin with the authoritative Shaken field's remaining strength.
+        emit('galeField',field.tiers.gale===2?100:67,()=>{
+          const at=inside(.96),dx=at.x-p.x,dz=at.z-p.z;
+          const span=Math.max(.3,Math.hypot(dx,dz));
+          const drift=rand(1.1,2.7)*(field.air?1:.8);
+          this.glow.spawn({
+            x:at.x,y:field.air?at.y:floor+rand(.08,.43),z:at.z,
+            vx:-dz/span*drift+rand(-.5,.5),
+            vy:field.air?rand(-.55,.55):rand(.16,.82),
+            vz:dx/span*drift+rand(-.5,.5),
+            sx:rand(.012,.026),sy:rand(.12,.29),sz:rand(.012,.027),
+            color:Math.random()<.48?0xf5fff1:0xb6f883,
+            ttl:rand(.24,.48),drag:1.35,align:true,
+          });
+        });
+      }
       if (field.tiers?.frost === 2) {
         // cold coming up off the ice, and the ice itself sinking back as the field goes
-        emit('cold', 20, () => { const at = inside(); this.#mote('frost', { ...at, y: floor + rand(0.05, 0.3) }, { x: rand(-0.4, 0.4), y: rand(0.3, 0.9), z: rand(-0.4, 0.4) }, { size: rand(0.02, 0.04), ttl: rand(0.6, 1), stretch: 2.5, drag: 0.8 }); });
-        emit('mist', 3, () => { const at = inside(); this.#dust({ ...at, y: floor + 0.1 }, { x: rand(-0.5, 0.5), y: 0.15, z: rand(-0.5, 0.5) }, 0.26, 1.4, 0xd4edf8); });
+        emit('cold',field.air?48:20,()=>{const at=inside();
+          this.#mote('frost',field.air?at:{...at,y:floor+rand(.05,.3)},
+            {x:rand(-.4,.4),y:rand(.3,.9),z:rand(-.4,.4)},
+            {size:rand(.02,.04),ttl:rand(.35,field.air?.7:1),stretch:2.5,drag:.8});});
+        emit('mist',field.air?14:3,()=>{const at=inside();
+          this.#dust(field.air?at:{...at,y:floor+.1},
+            {x:rand(-.5,.5),y:.15,z:rand(-.5,.5)},
+            .26,field.air?.6:1.4,0xd4edf8);});
         if (entry.ice) this.#poseIce(entry.ice, field, strength, now);
       }
       if (field.tiers?.lightning === 2 && this.clock >= entry.arcAt) {
         // arcs crawling over the ground between two points of it: fewer and thinner as the charge runs out
         entry.arcAt = this.clock + rand(0.05, 0.11) / Math.max(0.15, strength) / this.density;
         const a = inside(), b = inside();
-        this.#bolt(new THREE.Vector3(a.x, floor + 0.08, a.z), new THREE.Vector3(b.x, floor + rand(0.1, 0.9 * strength + 0.15), b.z), { width: 0.016 + 0.03 * strength, ttl: 0.12, jag: 0.2, forks: strength > 0.5 ? 2 : 1 });
-        for (let i = 0; i < 3; i += 1) this.#mote('lightning', { ...b, y: floor + 0.1 }, { x: rand(-2, 2), y: rand(1, 3.5), z: rand(-2, 2) }, { size: 0.016, ttl: 0.22, gravity: 12, stretch: 5 });
+        this.#bolt(new THREE.Vector3(a.x,field.air?a.y:floor+.08,a.z),
+          new THREE.Vector3(b.x,field.air?b.y:floor+rand(.1,.9*strength+.15),b.z),
+          {width:.016+.03*strength,ttl:.12,jag:.2,forks:strength>.5?2:1});
+        for(let i=0;i<3;i++)this.#mote('lightning',
+          field.air?b:{...b,y:floor+.1},
+          {x:rand(-2,2),y:rand(1,3.5),z:rand(-2,2)},
+          {size:.016,ttl:.22,gravity:field.air?1:12,stretch:5});
       }
     }
     for (const [id, entry] of this.fields) if (!seen.has(id)) {
@@ -740,6 +973,7 @@ export class DisasterElementEffects {
     rock.name='disaster-shaken-ground-field';
     rock.position.set(field.position.x,field.position.y,field.position.z);
     const radius=field.radius;
+    const warp=(x,z)=>groundFootprintWarp(x,z,radius,field.yaw);
     let seed=frostPatternHash(field.id);
     const randRock=()=>{
       seed=(seed+0x6d2b79f5)>>>0;
@@ -751,7 +985,7 @@ export class DisasterElementEffects {
     const groundTriangles=[],perimeter=[];
     for(let i=0;i<72;i++){
       const a=i/72*TAU,r=radius*(.955+.043*randRock());
-      perimeter.push({x:Math.cos(a)*r,z:Math.sin(a)*r});
+      perimeter.push(warp(Math.cos(a)*r,Math.sin(a)*r));
     }
     for(let i=0;i<perimeter.length;i++){
       const p=perimeter[i],q=perimeter[(i+1)%perimeter.length];
@@ -769,8 +1003,9 @@ export class DisasterElementEffects {
     const cut=(x1,z1,x2,z2,width)=>{
       const dx=x2-x1,dz=z2-z1,l=Math.hypot(dx,dz)||1;
       const nx=-dz/l*width,nz=dx/l*width;
-      fissures.push(x1-nx,.046,z1-nz,x2-nx,.046,z2-nz,x2+nx,.046,z2+nz,
-        x1-nx,.046,z1-nz,x2+nx,.046,z2+nz,x1+nx,.046,z1+nz);
+      const a=warp(x1-nx,z1-nz),b=warp(x2-nx,z2-nz),c=warp(x2+nx,z2+nz),d=warp(x1+nx,z1+nz);
+      fissures.push(a.x,.046,a.z,b.x,.046,b.z,c.x,.046,c.z,
+        a.x,.046,a.z,c.x,.046,c.z,d.x,.046,d.z);
     };
     // Steel leaves its characteristic eight- or twelve-armed fracture
     // visible in the grounded endpoint's hazard footprint. These are
@@ -812,7 +1047,7 @@ export class DisasterElementEffects {
       const angle=randRock()*TAU;
       const distance=radius*Math.sqrt(randRock())*(.75+.24*randRock());
       pebbles.push({
-        x:Math.cos(angle)*distance,z:Math.sin(angle)*distance,
+        ...warp(Math.cos(angle)*distance,Math.sin(angle)*distance),
         size:.025+Math.pow(randRock(),2)*.105,
         angle:randRock()*TAU,phase:randRock()*TAU,
       });
@@ -853,6 +1088,7 @@ export class DisasterElementEffects {
   // this must not resemble dozens of cones planted in unfrozen grass.
   #iceField(field) {
     const pattern=crackedFrostPattern(field.radius,field.id,Math.round(92*this.density));
+    const warp=(x,z)=>groundFootprintWarp(x,z,field.radius,field.yaw);
     const ice=new THREE.Group();
     ice.name='disaster-cracked-frost-field';
     ice.position.set(field.position.x,field.position.y,field.position.z);
@@ -860,7 +1096,8 @@ export class DisasterElementEffects {
     const underlayPositions=[];
     for(let i=0;i<pattern.outline.length;i++){
       const a=pattern.outline[i],b=pattern.outline[(i+1)%pattern.outline.length];
-      underlayPositions.push(0,0.033,0, a.x,0.033,a.z, b.x,0.033,b.z);
+      const wa=warp(a.x,a.z),wb=warp(b.x,b.z);
+      underlayPositions.push(0,0.033,0, wa.x,0.033,wa.z, wb.x,0.033,wb.z);
     }
     const underlayGeo=new THREE.BufferGeometry();
     underlayGeo.setAttribute('position',new THREE.Float32BufferAttribute(underlayPositions,3));
@@ -879,9 +1116,10 @@ export class DisasterElementEffects {
       const y=0.055+0.006*(plate.tint%3);
       for(let i=0;i<vertices.length;i++){
         const a=vertices[i],b=vertices[(i+1)%vertices.length];
-        positions.push(plate.center.x,y+.003,plate.center.z,a.x,y,a.z,b.x,y,b.z);
+        const wc=warp(plate.center.x,plate.center.z),wa=warp(a.x,a.z),wb=warp(b.x,b.z);
+        positions.push(wc.x,y+.003,wc.z,wa.x,y,wa.z,wb.x,y,wb.z);
         for(const color of [centerTint,tint,tint])colors.push(color.r,color.g,color.b);
-        if((i+plate.tint)%3!==0)ridgePositions.push(a.x,y+.003,a.z,b.x,y+.003,b.z);
+        if((i+plate.tint)%3!==0)ridgePositions.push(wa.x,y+.003,wa.z,wb.x,y+.003,wb.z);
       }
       ends.push(positions.length/3);
     }
@@ -907,7 +1145,7 @@ export class DisasterElementEffects {
     crystals.name='frost-shattered-small-crystals';
     const shards=Array.from({length:count},(_,i)=>{
       const plate=pattern.plates[Math.floor((i+.35)*pattern.plates.length/count)]??{center:{x:0,z:0}};
-      return {x:plate.center.x,z:plate.center.z,height:rand(.12,.4),width:rand(.035,.08),
+      return {...warp(plate.center.x,plate.center.z),height:rand(.12,.4),width:rand(.035,.08),
         lean:rand(-.4,.4),turn:rand(TAU),delay:Math.hypot(plate.center.x,plate.center.z)/field.radius*.25};
     });
     ice.add(crystals);
@@ -954,35 +1192,53 @@ export class DisasterElementEffects {
       const entry = this.fireAcc[zone.id] ??= { flame: 0, ember: 0, smoke: 0, seen: 0 };
       entry.seen = this.clock;
       const p = zone.position, floor = p.y + 0.03;
-      const inside = () => { const a = rand(TAU), r = Math.sqrt(Math.random()) * zone.radius; return { x: p.x + Math.cos(a) * r, y: floor, z: p.z + Math.sin(a) * r }; };
-      entry.flame += 340 * (0.25 + 0.75 * strength) * this.density * dt;
+      const inside=()=>{
+        if(zone.air)return insideAirBlast(zone);
+        const a=rand(TAU);
+        // The radius is already correct server-side. The old uniformly
+        // scattered flecks left too little fire near its outer rim, making
+        // the visible patch LOOK like the obsolete smaller circle. Keep the
+        // inner flames but give the exact elongated boundary a readable
+        // moving perimeter (not a new, oversized damage area).
+        const share=Math.random()<.39?rand(.80,.99):
+          Math.sqrt(Math.random())*.82;
+        const r=share*groundFootprintRadius(zone.radius,zone.yaw,
+          Math.cos(a),Math.sin(a));
+        return {x:p.x+Math.cos(a)*r,y:floor,z:p.z+Math.sin(a)*r};
+      };
+      entry.flame += (zone.air?145:340) * (.25+.75*strength)*this.density*dt;
       while (entry.flame >= 1) {
         entry.flame -= 1;
-        this.#mote('fire', inside(), { x: rand(-0.3, 0.3), y: rand(1.2, 2.2 + 2.4 * strength), z: rand(-0.3, 0.3) }, { size: rand(0.07, 0.13) * (0.5 + 0.5 * strength), ttl: rand(0.28, 0.5), stretch: 3.4, drag: 1.2 });
+        this.#mote('fire',inside(),{x:rand(-.3,.3),
+          y:zone.air?rand(-.5,.7):rand(1.2,2.2+2.4*strength),z:rand(-.3,.3)},
+          {size:rand(.07,.13)*(.5+.5*strength),ttl:rand(.28,.5),
+           stretch:3.4,drag:1.2});
       }
-      entry.ember += 26 * strength * this.density * dt;
+      entry.ember += (zone.air?18:26) * strength * this.density * dt;
       while (entry.ember >= 1) {
         entry.ember -= 1;
         this.#mote('fire', inside(), { x: rand(-0.8, 0.8), y: rand(2.5, 5), z: rand(-0.8, 0.8) }, { size: 0.018, ttl: rand(0.8, 1.4), stretch: 1.6, gravity: -1 });
       }
-      entry.smoke += 9 * (0.4 + 0.6 * strength) * this.density * dt;
+      entry.smoke += (zone.air?5:9) * (.4+.6*strength)*this.density*dt;
       while (entry.smoke >= 1) {
         entry.smoke -= 1;
         const at = inside();
-        this.#dust({ ...at, y: floor + rand(0.9, 1.5) }, { x: rand(-0.3, 0.3), y: rand(1.2, 2.2), z: rand(-0.3, 0.3) }, rand(0.35, 0.6), rand(1.4, 2.1), 0x2e2520);
+        this.#dust(zone.air?at:{...at,y:floor+rand(.9,1.5)},
+          {x:rand(-.3,.3),y:zone.air?rand(-.2,.9):rand(1.2,2.2),
+           z:rand(-.3,.3)},rand(.35,.6),zone.air?.7:rand(1.4,2.1),0x2e2520);
       }
     }
     for (const id of Object.keys(this.fireAcc)) if (this.clock - this.fireAcc[id].seen > 1) delete this.fireAcc[id];
   }
   // The sword wave in flight. Everything here is drawn on the one wave's own body (`mesh`: its crescent, turned the
-  // way it flies): torn air streaming back off its arc, and what it carries riding the same arc (embers off its
+  // way it faces horizontally): torn air streaming off its arc and carried elements (embers off its
   // burning limb, rime off its tips, filings in its pressure, lightning branching along it). No second projectile.
   // One physically continuous Windblade, not multiple disconnected spell
   // projectiles. Sample each arc across the distance moved this render frame
   // so Lightning-fast waves do not leave dotted trails on slower devices.
   waveBody(wave, mesh, dt) {
     const tiers=wave.tiers??{};
-    const scale=tiers.fire?1.5/.9:1;
+    const scale=tiers.fire?1.85/.9:1;
     const d=wave.direction;
     const speed=windbladeSpeed(tiers);
     const advance=windbladeTrailSpan(dt,tiers);
@@ -996,13 +1252,12 @@ export class DisasterElementEffects {
       y:d.y*(speed-lag)+rand(-.2,.2),
       z:d.z*(speed-lag)+rand(-.2,.2),
     });
-    // Read the real rendered arc (rotation and Fire scale included), then
-    // offset BACK along its actual 3D flight vector, not screen-horizontal.
-    const onArc=(t,behind=0)=>{
-      const a=-1.309+2.618*t;
-      const at=mesh.localToWorld(tmpVec.set(
-        Math.sin(a)*1.25,Math.cos(a)*1.25-.55,
-        .3*Math.cos(a*1.15)).applyAxisAngle(AXIS_Z,.42).multiplyScalar(scale)).clone();
+    // The drawn pressure membrane and ALL elemental motes share a single
+    // horizontal, vaulted 3D surface. Sample different depths and both sides
+    // rather than painting a tall, screen-facing crescent.
+    const onArc=(t,behind=0,depth=0,side=1)=>{
+      const p=windbladeSurfacePoint(t,depth,side);
+      const at=mesh.localToWorld(tmpVec.set(p.x,p.y,p.z).multiplyScalar(scale)).clone();
       at.x-=d.x*behind;at.y-=d.y*behind;at.z-=d.z*behind;
       return at;
     };
@@ -1021,14 +1276,14 @@ export class DisasterElementEffects {
     };
     stream('air',tiers.gale?86:70,()=>{
       this.#mote(tiers.steel&&!tiers.gale?'steel':'gale',
-        onArc(along(),trailing()),back(rand(4,7)),
+        onArc(along(),trailing(),rand(.1,.95),Math.random()<.5?1:-1),back(rand(4,7)),
         {size:tiers.steel&&!tiers.gale?.019:.013,stretch:rand(11,19),
           ttl:rand(.12,.22),drag:.25});
     });
     if(tiers.gale)stream('gale',tiers.gale===2?58:38,()=>{
       // These closely follow the pressure face; colour is the bright
       // white edge shedding into lime-green airflow, not extra projectiles.
-      const at=onArc(along(),trailing());
+      const at=onArc(along(),trailing(),rand(0,.7),Math.random()<.5?1:-1);
       const v=back(rand(2,4));
       this.glow.spawn({x:at.x,y:at.y,z:at.z,vx:v.x,vy:v.y,vz:v.z,
         sx:rand(.010,.018),sy:rand(.11,.24),sz:rand(.010,.018),
@@ -1036,26 +1291,26 @@ export class DisasterElementEffects {
         ttl:rand(.12,.24),drag:.24,align:true});
     });
     if(tiers.fire)stream('fire',tiers.fire===2?82:54,()=>{
-      const at=onArc(.03+along()*.45,trailing());
+      const at=onArc(along(),trailing(),rand(.1,.8),Math.random()<.5?1:-1);
       this.#mote('fire',at,back(rand(1.1,4)),
         {size:rand(.033,.069),stretch:rand(2.5,5.2),ttl:rand(.22,.44),
           gravity:-1.2,drag:1.3});
     });
     if(tiers.frost)stream('frost',tiers.frost===2?70:44,()=>{
       const tip=Math.random()<.58?(Math.random()<.5?rand(0,.2):rand(.8,1)):Math.random();
-      const at=onArc(tip,trailing());
+      const at=onArc(tip,trailing(),rand(.2,.9),Math.random()<.5?1:-1);
       this.#mote('frost',at,back(rand(.7,3.4)),
         {size:rand(.018,.045),stretch:rand(4,8),ttl:rand(.32,.62),
           gravity:1.5,drag:1.2});
     });
     if(tiers.steel)stream('steel',tiers.steel===2?17:10,()=>{
-      const at=onArc(along(),trailing()),v=back(rand(2,5));
+      const at=onArc(along(),trailing(),rand(.1,.8),Math.random()<.5?1:-1),v=back(rand(2,5));
       this.rock.spawn({x:at.x,y:at.y,z:at.z,vx:v.x,vy:v.y,vz:v.z,
         sx:rand(.025,.05),color:pick(COLOR.steel),ttl:.43,gravity:8,spin:10});
     });
     if(tiers.lightning){
       stream('spark',tiers.lightning===2?64:37,()=>{
-        const at=onArc(along(),trailing());
+        const at=onArc(along(),trailing(),rand(.0,.8),Math.random()<.5?1:-1);
         this.#mote('lightning',at,back(rand(2,6)),
           {size:rand(.011,.023),stretch:rand(6,12),ttl:rand(.11,.24),drag:2});
       });
@@ -1063,14 +1318,14 @@ export class DisasterElementEffects {
         acc.boltAt=this.clock+(tiers.lightning===2?.048:.084)/this.density;
         const from=rand(0,.62),to=Math.min(1,from+rand(.22,.42));
         const lag=trailing()*.6;
-        attachBolt(onArc(from,lag),onArc(to,lag),
+        attachBolt(onArc(from,lag,.1,1),onArc(to,lag,.5,-1),
           {width:tiers.lightning===2?.033:.024,ttl:.095,
             jag:.10,forks:1,steps:7});
         // An arc continuing behind the wind cut sells the electrical wake;
         // it never reads as a second moving attack.
         if(tiers.gale){
           const t=rand(.18,.82),reach=rand(.3,Math.max(.65,advance+.35));
-          attachBolt(onArc(t,0),onArc(t,Math.min(1.1,reach)),
+          attachBolt(onArc(t,0,.05,1),onArc(t,Math.min(1.1,reach),.9,-1),
             {width:.013,ttl:.10,jag:.07,forks:0,steps:5});
         }
       }
@@ -1260,6 +1515,12 @@ export class DisasterElementEffects {
   }
 
   dispose() {
+    for(const fracture of this.fractures){
+      fracture.lines?.removeFromParent();
+      fracture.lines?.geometry.dispose();
+      fracture.lines?.material.dispose();
+    }
+    this.fractures.length=0;
     while (this.bolts.length) this.#dropBolt(0);
     for (const entry of this.fields.values()){
       if (entry.ice) this.#disposeIce(entry.ice);

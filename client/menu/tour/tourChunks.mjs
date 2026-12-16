@@ -1,21 +1,61 @@
 // Pure helpers for the tour's props (tourProps.mjs), kept apart from three.js so they can be tested on their own.
 
-// The pieces a knight falls into: each a part of him a smith would make whole (the helm, the cuirass, the hips, each
-// pauldron, upper arm, forearm and gauntlet, thigh, greave and boot, the cape, the tabard), whatever bones move it
+// The pieces of a knight's armour: each a part of him a smith would make whole (the helm, the cuirass, the hips, each
+// pauldron, upper arm, gauntlet, thigh, greave and boot, the cape, the tabard), and his sword. Which of them a bone
+// moves, by its name; null if the name says nothing (a bone a new model brings: whatever it hangs from says then).
+const NAMED = [
+  [/^(socketsword|herosword|sword)/, 'sword'], [/^cape/, 'cape'], [/^tabard/, 'tabard'],
+  [/^(head|neck|crest|plume|jaw|visor|helm)/, 'helm'], [/^(chest|spine|clavicle|shoulder)/, 'cuirass'],
+  [/^pauldron/, 'pauldron'], [/^upperarm/, 'arm'],
+  [/^(forearm|elbow|hand|wrist|palm|finger|thumb|index|middle|ring|little|pinky|socketsorcery)/, 'forearm'],
+  [/^(thigh|upperleg)/, 'thigh'], [/^(shin|calf|knee|lowerleg)/, 'greave'], [/^(foot|toe|ankle|heel)/, 'boot'],
+  [/^(pelvis|hips?)/, 'hips'],
+];
+const SIDED = new Set(['pauldron', 'arm', 'forearm', 'thigh', 'greave', 'boot']);
 export function chunkOf(boneName) {
   const name = String(boneName).replace(/[.\s_]/g, '').toLowerCase();
-  const side = /l$/.test(name) ? 'L' : /r$/.test(name) ? 'R' : '';
-  if (name.startsWith('cape')) return 'cape';
-  if (name.startsWith('tabard')) return 'tabard';
-  if (name === 'head' || name === 'neck') return 'helm';
-  if (name === 'chest' || name === 'spine' || name.startsWith('clavicle')) return 'cuirass';
-  if (name.startsWith('pauldron')) return `pauldron${side}`;
-  if (name.startsWith('upperarm')) return `arm${side}`;
-  if (name.startsWith('forearm') || name.startsWith('hand') || name.startsWith('socket')) return name.startsWith('socketsword') ? 'forearmR' : `forearm${side || 'R'}`;
-  if (name.startsWith('thigh')) return `thigh${side}`;
-  if (name.startsWith('shin')) return `greave${side}`;
-  if (name.startsWith('foot')) return `boot${side}`;
+  const piece = NAMED.find(([is]) => is.test(name))?.[1] ?? null;
+  if (!SIDED.has(piece)) return piece;
+  return piece + (/l$/.test(name) ? 'L' : 'R');
+}
+
+/** The piece a bone moves, from its own name or the nearest bone above it that has one. */
+export function chunkOfBone(bone) {
+  for (let at = bone; at; at = at.parent) {
+    const chunk = chunkOf(at.name ?? '');
+    if (chunk) return chunk;
+  }
   return 'hips';
+}
+
+// How the pieces hold together as he goes. Whole: eight big ones you could count from across a field (the helm, the
+// body, two arms, two legs, the cape, the sword).
+const WHOLE = Object.freeze({
+  helm: 'helm', cuirass: 'body', hips: 'body', tabard: 'body', cape: 'cape', sword: 'sword',
+  pauldronL: 'armL', armL: 'armL', forearmL: 'armL', pauldronR: 'armR', armR: 'armR', forearmR: 'armR',
+  thighL: 'legL', greaveL: 'legL', bootL: 'legL', thighR: 'legR', greaveR: 'legR', bootR: 'legR',
+});
+// where a big piece may come in two as well: the elbow or the knee
+const BREAKS = Object.freeze([
+  { forearmL: 'gauntletL' }, { forearmR: 'gauntletR' }, { greaveL: 'shinL', bootL: 'shinL' }, { greaveR: 'shinR', bootR: 'shinR' },
+]);
+
+// The ways he may go: `heap` (he drops where he stood, in his big pieces), `scatter` (every plate for itself, thrown
+// all round), `blown` (his big pieces, in one direction, very much further than the occasion called for).
+export const FALLS = Object.freeze({ heap: 0.45, scatter: 0.25, blown: 0.3 });
+export function pickFall(random = Math.random) {
+  let roll = random();
+  for (const [manner, share] of Object.entries(FALLS)) { roll -= share; if (roll < 0) return manner; }
+  return 'heap';
+}
+
+/** Which piece each chunk of him goes with, this time: whole, but for one or two joints that give; or all apart. */
+export function piecesFor(manner, random = Math.random) {
+  if (manner === 'scatter') return Object.fromEntries(Object.keys(WHOLE).map((chunk) => [chunk, chunk === 'tabard' ? 'hips' : chunk]));
+  const pieces = { ...WHOLE };
+  const joints = [...BREAKS];
+  for (let left = 1 + Math.floor(random() * 2); left > 0; left -= 1) Object.assign(pieces, joints.splice(Math.floor(random() * joints.length), 1)[0]);
+  return pieces;
 }
 
 // a triangle (corners with a = how far along the cut's axis) split at `cut`: [the triangles below it, those above]

@@ -145,14 +145,15 @@ export class HighGroundsRenderer {
     // Buildings at both foundries stay *off* the operators' machine pads.
     for (const foundry of HIGH_GROUNDS.siegeFoundries) {
       const tone = foundry.team === 'ATTACKERS' ? this.materials.azure : this.materials.crimson;
+      const archZ = foundry.z + (foundry.team === 'ATTACKERS' ? -3 : 3);
       mesh(this.group, new THREE.CylinderGeometry(1.6, 2, .32, 8),
         this.materials.brass, [foundry.x, .16, foundry.z]);
       for (const dx of [-1.4, 1.4]) {
         mesh(this.group, new THREE.BoxGeometry(.2, 3.2, .2),
-          this.materials.wood, [foundry.x + dx, 1.6, foundry.z - 3]);
+          this.materials.wood, [foundry.x + dx, 1.6, archZ]);
       }
       mesh(this.group, new THREE.BoxGeometry(3.3, .7, .4), tone,
-        [foundry.x, 3.1, foundry.z - 3]);
+        [foundry.x, 3.1, archZ]);
     }
   }
   // the armies' furnishings (shared with authority: what stands collides), in the environment kit
@@ -185,16 +186,23 @@ export class HighGroundsRenderer {
     }
     if ((snapshot?.bibyeRevision ?? 0) < this.biByeMotion.revision) return;
     this.biByePresentationOptions = options;
+    const bId = snapshot?.bibyeBallista?.id;
+    const machineIds = new Set((snapshot?.machines ?? []).map((m) => m?.id).filter(Boolean));
+    const projectiles = bId
+      ? (snapshot?.bibyeProjectiles ?? []).filter((p) => !p.ballistaId || p.ballistaId === bId || !machineIds.has(p.ballistaId))
+      : (snapshot?.bibyeProjectiles ?? []);
     this.biByeMotion.push(snapshot?.bibyeBallista ?? null,
-      snapshot?.bibyeProjectiles ?? [], snapshot?.serverTime ?? serverNow,
+      projectiles, snapshot?.serverTime ?? serverNow,
       snapshot?.bibyeRevision ?? 0);
     this.biByeServerTime = serverNow;
   }
-  update(timeSec) {
+  update(timeSec, _camera = null, dt = null) {
     this.flames?.update(timeSec);
     this.atmosphere?.update(timeSec);
+    const stepDt = dt > 0 ? dt : (this.lastBiByeUpdateAt != null ? Math.max(0, Math.min(0.1, timeSec - this.lastBiByeUpdateAt)) : null);
+    this.lastBiByeUpdateAt = timeSec;
     const view = this.biByeMotion.sample(this.biByeServerTime ?? timeSec,
-      this.biByePresentationOptions?.local, this.biByePresentationOptions?.frozen);
+      this.biByePresentationOptions?.local, this.biByePresentationOptions?.frozen, stepDt);
     this.biByeLlista?.update(view.clock, view.ballista, view.projectiles);
   }
   dispose() {

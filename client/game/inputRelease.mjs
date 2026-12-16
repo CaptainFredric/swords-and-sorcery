@@ -4,17 +4,23 @@ export function recordArenaKey(keys, code, enabled) {
   return true;
 }
 
-export function releaseHeldInputs(controller) {
+export function releaseHeldInputs(controller, { preserveCodes = null } = {}) {
   if (!controller) return;
 
   const releaseAttack = Boolean(controller.attackHeld);
   const releaseGuard = Boolean(controller.guardHeld);
 
-  controller.keys?.clear?.();
+  if (preserveCodes && controller.keys) {
+    for (const code of [...controller.keys]) {
+      if (!preserveCodes.has(code)) controller.keys.delete(code);
+    }
+  } else {
+    controller.keys?.clear?.();
+  }
   controller.attackHeld = false;
   controller.guardHeld = false;
   controller.scoreboardHeld = false;
-  controller.touch?.reset?.();
+  controller.touch?.reset?.({ keepStick: Boolean(preserveCodes) });
 
   if (releaseAttack) {
     controller.socket?.attack?.(false);

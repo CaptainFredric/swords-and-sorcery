@@ -1,6 +1,7 @@
 // What the Armory shows: the Spellblade's kit, slot by slot. The spell cards come from the shared spell table, so a
 // spell added there appears here with its own words. Pure, so the wording can be tested.
 
+import { SWORD_TECHNIQUE_CONTRACTS } from '../../shared/src/swordTechniqueContracts.mjs';
 import { GAME } from '../../shared/src/combat.mjs';
 import { SPELLS } from '../../shared/src/spells.mjs';
 import { STEEL } from '../../shared/src/steel.mjs';
@@ -25,11 +26,14 @@ export const SWORD_TECHNIQUES = Object.freeze([
   },
   {
     id: 'whirl_wind',
-    name: 'Whirl Like the Wind',
+    name: 'Cutting Corners',
     mark: '↻',
     icon: 'vortex',
-    line: 'A full 360° mobile sword sweep. Can be sustained by expending Prowess energy; synergizes with Gale Garner.',
-    facts: () => '16 clean / 13 glancing per contact · 0.6s/revolution · 25 Prowess per extra spin · 10s cooldown',
+    line: 'A full 360° spin with the sword out, cutting knights and siege machines alike. Hold to keep spinning while you have Prowess. Blows that meet the blade are guarded.',
+    facts: () => {
+      const { damage, revolutionSeconds, extraRevolutionCost, cooldown } = SWORD_TECHNIQUE_CONTRACTS.whirl_wind;
+      return `${damage.clean} clean / ${damage.grazing} grazing each turn · ${revolutionSeconds}s a turn · ${extraRevolutionCost} Prowess for each extra turn · ${cooldown}s cooldown`;
+    },
     lore: 'More sword, less stopping to discuss it.',
     status: 'AVAILABLE',
     disabled: false,
@@ -102,6 +106,22 @@ const ULTIMATE_WORDS = Object.freeze({
     facts: (u) => `${u.contact.damage} contact damage · Guard unavailable · ${u.activeSec}s duration`,
     lore: 'The sword goes round, the fire goes forward, and the Spellblade remains certain this counts as a plan.',
   },
+});
+
+// Quick equipment summaries are deliberately separate from the complete rules.
+export const ARMORY_SUMMARIES = Object.freeze({
+  rigid_riposte:'Thrust through an incoming attack; parry on the way in.',
+  whirl_wind:'Cut all around you. The blade guards as it turns. Hold to spend Prowess.',
+  fireball:'Hurl an explosive fireball that leaves foes burning.',
+  coreflagration:'Throw a fiery core that bursts twice. Parry it aside.',
+  frostfire:'Fire a cold bolt that slows foes until they thaw.',
+  gale:'Shove foes, bend projectiles, or launch yourself with wind.',
+  steel:'Harden your armor and turn your Dash into a battering ram.',
+  line_of_conduct:'Strike with lightning; leave a conductive line in its wake.',
+  sunder:'Turn sword strikes into earth-shattering slams that break through Guard.',
+  vortex:'Become a whirling storm of steel and flame. Favor either as you fight.',
+  chivalry:'Combine swordplay and sorcery without restraint. Wield three spells.',
+  one_hit_of_wonders:'Gather the elements through combat. Bring them crashing down together.',
 });
 
 export function armoryView(equipped, ultimate = 'sunder', technique = 'rigid_riposte') {

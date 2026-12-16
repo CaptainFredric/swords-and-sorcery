@@ -43,7 +43,7 @@ function fireBiByeLlista(room,b,t){return b.mode==='DEPLOYED'?fireBiByeFullVolle
 
 function makePracticeRoom() {
   const manager = new RoomManager();
-  const room = manager.createSoloRoom('PRACTICE', 0, 'castleward');
+  const room = manager.createSoloRoom('PRACTICE', 0, 'castleward');room.realSiegeLimits=true;
   // These combat fixtures explicitly construct the legacy emplacement.
   room.biByeLlista=createBiByeLlista();
   const human = room.addPlayer({ id: 'human-01', token: 'token-human', name: 'Spellblade' }, 0);
@@ -472,7 +472,7 @@ test('Scenario 10: Snapshot serialization and practice command handling', () => 
   assert.equal(snap.bibyeBallista.mainBoltLoaded, true);
 
   // Destruction via authoritative damage
-  damageBiByeLlista(room, ballista, 650, human.id, 'sword', 1.3);
+  damageBiByeLlista(room, ballista, 650, 'enemy', 'sword', 1.3);
   assert.equal(ballista.mode, BI_BYE_MODES.DESTROYED);
   assert.equal(ballista.health, 0);
   assert.equal(ballista.operatorId, null);
@@ -526,12 +526,12 @@ test('Scenario 11: Vehicle Input Protocol & Ackermann Steering Kinematics', () =
   // Turning right in Castleward decreases heading (clockwise)
   assert.ok(ballista.heading < preSteerHeading, 'steering right while moving forward turns clockwise (heading decreases)');
 
-  // Buffed Ackermann turning radius validation: R = |v / omega| ≈ 3.8m
+  // Ackermann turning radius validation: R = |v / omega| ≈ 2.6m (December 2026: tightened from 3.8m)
   const speed = BI_BYE_LLISTA_CONFIG.mobility.forwardSpeed; // 3.2 m/s
   const deltaHeading = Math.abs(ballista.heading - preSteerHeading);
   const omega = deltaHeading / dt;
   const turningRadius = speed / omega;
-  assert.ok(turningRadius >= 3.78 && turningRadius <= 3.82, `turning radius matches authored R=3.8m: ${turningRadius}`);
+  assert.ok(turningRadius >= 2.58 && turningRadius <= 2.62, `turning radius matches authored R=2.6m: ${turningRadius}`);
 
   // 4. Reverse driving: input.forward = -1
   const preRevX = ballista.x;

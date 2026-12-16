@@ -271,7 +271,7 @@ export class TutorialDirector {
     this.enteredAt ??= now;
     const caption = this.progress.segment?.captionRehearsal;
     const rehearsal = Math.max(caption?.minSec ?? 0, (this.current.rehearsalSec ?? 3) * (caption?.scale ?? 1));
-    if (this.current.presentation === 'reactive' && this.current.advanceOn === 'continue'
+    if (['reactive', 'flowing'].includes(this.current.presentation) && this.current.advanceOn === 'continue'
       && now - this.enteredAt >= rehearsal) this.completeDialogue(this.cue);
     // Authored quiet travel belongs to a beat, so removing its segment leaves no timer behind.
     else if (this.current.kind === 'stage' && Number.isFinite(this.current.advanceAfterSec)

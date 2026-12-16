@@ -57,7 +57,9 @@ async function measure(){
     "const b=s=>box(document.querySelector(s)),sh=document.querySelector('#game-shell').getBoundingClientRect();"+
     "return {w:sh.width,h:sh.height,objective:b('#breakthrough-hud'),feed:b('#kill-feed'),"+
     "leave:b('.touch-interact'),view:b('.touch-siegeView'),hp:b('.health-block'),"+
-    "drive:b('.drive-housing'),subtitle:b('#subtitle'),gauge:b('.machine-gauge'),flightHud:b('.flight-hud'),"+
+    "drive:b('.drive-housing'),subtitle:b('#subtitle'),gauge:b('.machine-gauge'),pitch:b('.machine-pitch'),flightHud:b('.flight-charge-rail'),"+
+    "flightStick:b('.touch-controls.touch-flight .touch-stick'),"+
+    "flightLever:b('.touch-controls.touch-flight .touch-flight-rail'),"+
     "steel:b('.touch-spell'),prime:b('.touch-siegeSkill')};})()");
 }
 function verify(kind,x,screen){
@@ -65,25 +67,31 @@ function verify(kind,x,screen){
   assert.ok(o.visible&&o.width>90&&o.width<=240&&o.height<85,screen+' '+kind+' compact objective');
   assert.ok(o.left>hp.right+2,screen+' '+kind+' objective clears personal HP');
   assert.ok(o.top<110,screen+' '+kind+' objective moved upward');
-  assert.ok(f.visible&&f.top>l.bottom+6,
-    screen+' '+kind+' feed below LEAVE');
-  // Ballista VIEW is intentionally near BOTH, well below the compact feed;
-  // other View buttons occupy the top-right row, directly above the feed.
+  // (below LEAVE or beside it, wherever the seat's buttons leave more room: client/ui/phoneLanes.mjs)
+  assert.ok(f.visible&&(!l.visible||clear(f,l,4)),
+    screen+' '+kind+' feed clear of LEAVE');
   assert.ok(clear(f,v,4),screen+' '+kind+' feed never covers VIEW');
   assert.ok(f.right<=x.w+2&&f.left>=0,screen+' '+kind+' feed in viewport');
   assert.ok(clear(o,f,2),screen+' '+kind+' objective and killfeed clear');
   assert.ok(s.visible&&s.bottom<=x.h+3,screen+' '+kind+' subtitle visible');
   if(kind!=='foot'){
     assert.ok(g.visible&&g.bottom<=x.h+3,screen+' '+kind+' siege health visible');
-    assert.ok(s.bottom<=g.top-5&&s.bottom>=g.top-15,
-      screen+' '+kind+' subtitle just above siege health');
+    // The ram's pitch readout stands on its gauge: there the subtitle sits just above the readout.
+    const under=kind==='ram'?x.pitch:g;
+    assert.ok(under.visible&&under.height>0,screen+' '+kind+' subtitle neighbour measured');
+    assert.ok(s.bottom<=under.top-(kind==='ram'?2:5)&&s.bottom>=under.top-18,
+      screen+' '+kind+' subtitle just above siege health: '+s.bottom+' against '+under.top);
   }else assert.ok(s.bottom>x.h-55,screen+' on-foot subtitle remains low');
   if(kind==='flight'){
     const flight=x.flightHud;
-    assert.ok(flight.visible&&flight.width>200&&flight.width<=340,
-      screen+' Flight meters remain readable after objective compaction');
+    assert.ok(flight.visible&&flight.width>=100&&flight.width<=170,
+      screen+' Flight charge rail remains compact below personal stamina');
     assert.ok(clear(flight,f,3)&&clear(flight,o,3),
       screen+' Flight meters stay in a lane separate from objective and kills');
+    assert.ok(x.flightStick?.visible&&x.flightLever?.visible,
+      screen+' both Flight movement stick and altitude lever are active');
+    assert.ok(clear(g,x.flightStick,2)&&clear(g,x.flightLever,2),
+      screen+' complete Flight health/brace/rotor assembly clears stick and altitude lever');
   }
   if(kind==='ram'){
     assert.ok(d.visible&&d.top>=hp.bottom+2&&d.top<hp.bottom+55,

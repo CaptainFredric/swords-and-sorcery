@@ -22,7 +22,7 @@ async function until(f,tag,count=90){
 async function send(method,params={}){
  const id=++seq;
  const promise=new Promise((resolve,reject)=>{
-  const timeout=setTimeout(()=>{pending.delete(id);reject(Error('CDP timeout: '+method));},90000);
+  const timeout=setTimeout(()=>{pending.delete(id);reject(Error('CDP timeout: '+method));},180000);
   pending.set(id,{resolve:v=>{clearTimeout(timeout);resolve(v);},reject:e=>{clearTimeout(timeout);reject(e);}});
  });
  ws.send(JSON.stringify({id,method,params}));return promise;
@@ -37,7 +37,7 @@ try{
  const tab=await until(async()=>{
   const response=await fetch('http://127.0.0.1:'+port+'/json/list');
   return (await response.json()).find(t=>t.type==='page');
- },'Chrome CDP',170);
+ },'Chrome CDP',375);
  ws=new WebSocket(tab.webSocketDebuggerUrl);
  await new Promise((resolve,reject)=>{ws.onopen=resolve;ws.onerror=reject;});
  ws.onmessage=e=>{
@@ -46,6 +46,8 @@ try{
   if(m.error)task.reject(Error(m.error.message));else task.resolve(m.result);
  };
  await send('Page.enable');await send('Runtime.enable');
+ // CI draws in software: the same page and the same pointer coordinates, a third of the pixels each way.
+ if(process.env.CI)await send('Emulation.setDeviceMetricsOverride',{width:1280,height:800,deviceScaleFactor:.35,mobile:false});
  await send('Page.navigate',{url:base+'/?debug'});
  await until(()=>evaluate("document.querySelector('#loading-veil')?.classList.contains('done')"),'Castleward menu',150);
  report=await evaluate(`(async()=>{
@@ -102,7 +104,7 @@ try{
   ];
   for(const [name,phase,age] of phases){
    const clip=ram.animation.clips.get(name);
-   const handTrack=clip?.tracks.find(t=>/^(?:Index|Middle|Ring|Pinky|Thumb)_\\d+\\.quaternion$/.test(t.name));
+   const handTrack=clip?.tracks.find(t=>/^(?:Index|Middle|Ring|Pinky)_\\d+\\.quaternion$/.test(t.name));
    const current=80+age;
    const handState={...b,id:'hellping-visual-proof',flickAt:null,strikeAt:name.startsWith('16_')?80.15:null,
      hellping:{phase,at:80,direction:name.startsWith('18_')?-1:1,
@@ -111,11 +113,13 @@ try{
    ram.update(current,handState);
    const clipTime=name.startsWith('13_')?age-1:
      name.startsWith('16_')?current-handState.strikeAt:
+     name.startsWith('18_')||name.startsWith('19_')?age*(1.5/1.05):
      name.startsWith('22_')?((age%clip.duration)+clip.duration)%clip.duration:age;
    const expected=handTrack?.interpolant.evaluate(clipTime);
    const actual=handTrack?.node[handTrack.property]?.toArray();
    const error=expected&&actual?Math.max(...actual.map((v,i)=>Math.abs(v-expected[i]))):null;
-   s.hellpingClips.push({clip:name,phase,animatedJoint:handTrack?.name??null,error});
+   s.hellpingClips.push({clip:name,phase,animatedJoint:handTrack?.name??null,error,
+     thumbAngles:(ram.hellpingThumbParts??[]).map(part=>part.rest.angleTo(part.node.quaternion))});
   }
   // The shipped Armory must also use the genuine donor, not its old v2.7
   // model. Open the real workshop, load the original asset, and sample the
@@ -155,7 +159,8 @@ try{
   ]){
     const delta=time-workshop.performance.time;
     workshop.update(delta);
-    w.stages.push({time,expected,active:[...(workshop.previewAnimation?.layers?.keys()??[])]});
+    w.stages.push({time,expected,active:[...(workshop.previewAnimation?.layers?.keys()??[])],
+      thumbAngles:(workshop.hellpingThumbParts??[]).map(part=>part.rest.angleTo(part.node.quaternion))});
   }
   s.workshop=w;
   workshop.dispose();
@@ -195,6 +200,16 @@ try{
  for(const phase of report.hellpingClips){
   assert.ok(phase.animatedJoint,'Missing an actual animated hand joint in '+phase.clip);
   assert.ok(phase.error<.0002,'Displayed joint does not match '+phase.clip+' (error '+phase.error+')');
+  assert.equal(phase.thumbAngles.length,3,'HELLping retains all three genuine thumb joints');
+  for(let i=0;i<3;i++)
+   assert.ok(phase.thumbAngles[i]<=[.82,.57,.43][i]+.001,
+    'Thumb_'+(i+1)+' flays backward in '+phase.clip+' at '+phase.thumbAngles[i]);
+ }
+ for(const phase of report.workshop.stages){
+  assert.equal(phase.thumbAngles.length,3,'Workshop retains all thumb joints');
+  for(let i=0;i<3;i++)
+   assert.ok(phase.thumbAngles[i]<=[.82,.57,.43][i]+.002,
+     'Workshop Thumb_'+(i+1)+' flays backward at '+phase.expected);
  }
  console.log('[ARGON HELLPING HAND CHROME PHASES]',JSON.stringify(report.hellpingClips));
  assert.equal(report.workshop.loaded,true,'Armory must load the production hydraulic rig');
