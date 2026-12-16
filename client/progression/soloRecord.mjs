@@ -1,7 +1,7 @@
 // What a player has done against bots in their own browser: duels fought and won at each rank of rival, and the feats
-// mastered on the way. It is kept here, by this browser, and goes no further: a browser's word can be edited, so no
-// Renown is ever paid on it. The Ledger says what was done in solo; the Renown for a feat is paid by the server the
-// first time the feat is done in a match the server hosted.
+// mastered on the way. The record stays in this browser. Each duel that counts is also reported to the server, which pays
+// its Renown (and any feat's) once, by the rules of a duel it hosts and within a daily allowance
+// (server/src/ProfileStore.mjs settleSoloDuel). A report waits here until the server has answered it.
 
 import { CHALLENGES } from '../../shared/src/challenges.mjs';
 import { BOT_SKILL_IDS } from '../../shared/sim/botSkill.mjs';
@@ -102,4 +102,35 @@ export function mergedChallenges(hosted = {}, solo = null) {
   }
   for (const [id, value] of Object.entries(solo?.progress ?? {})) progress[id] = Math.max(progress[id] ?? 0, value);
   return { completed, progress, soloOnly };
+}
+
+export const SOLO_REPORTS_KEY = 'ss-solo-reports';
+const MAX_WAITING_REPORTS = 20;
+const REPORT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** A fresh report id (a v4 UUID; also where crypto.randomUUID is missing). */
+export function soloReportId(cryptoApi = globalThis.crypto) {
+  if (typeof cryptoApi?.randomUUID === 'function') return cryptoApi.randomUUID();
+  const bytes = new Uint8Array(16);
+  if (typeof cryptoApi?.getRandomValues === 'function') cryptoApi.getRandomValues(bytes);
+  else for (let i = 0; i < 16; i += 1) bytes[i] = Math.floor(Math.random() * 256);
+  bytes[6] = (bytes[6] & 0x0f) | 0x40; bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+/** The reports still waiting for the server, as they can be trusted to send: newest kept when there are too many. */
+export function readSoloReports(raw) {
+  let stored = raw;
+  if (typeof raw === 'string') { try { stored = JSON.parse(raw); } catch { stored = null; } }
+  if (!Array.isArray(stored)) return [];
+  return stored.filter((r) => r && typeof r === 'object' && typeof r.id === 'string' && REPORT_ID.test(r.id)
+    && Number.isFinite(r.durationSec) && [r.kills, r.deaths, r.parries].every((n) => Number.isSafeInteger(n) && n >= 0))
+    .map(({ id, durationSec, won, kills, deaths, parries, skill, at }) => ({ id, durationSec, won: won === true, kills, deaths, parries, skill, at }))
+    .slice(-MAX_WAITING_REPORTS);
+}
+
+/** What the server is told of one finished duel. */
+export function soloDuelReport({ id = soloReportId(), durationSec, won, kills = 0, deaths = 0, parries = 0, skill, at = Date.now() }) {
+  return { id, durationSec: Math.max(0, Number(durationSec) || 0), won: won === true, kills, deaths, parries, skill, at };
 }

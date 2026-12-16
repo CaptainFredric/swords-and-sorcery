@@ -85,3 +85,52 @@ test('every catalog standard can be bought and equipped; collection survives sto
   assert.deepEqual(restored.owned, Object.keys(CLOTH));
   assert.equal(restored.equipped, 'charcoal');
 });
+
+test('a bot duel fought in the browser is paid once, by a hosted duel\'s rules, within the day\'s allowance', async (t) => {
+  const { SOLO_DAILY_RENOWN, assessSoloDuelReport } = await import('../src/ProfileStore.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'renown-solo-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const store = new ProfileStore(dir);
+  const { token } = store.open();
+  let n = 0;
+  const id = () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`;
+  const duel = (extra = {}) => ({ id: id(), durationSec: 95, won: true, kills: 5, deaths: 2, parries: 3, skill: 'knight', ...extra });
+  const day = Date.parse('2026-12-15T12:00:00Z');
+
+  const won = duel();
+  assert.equal(store.settleSoloDuel(token, won, { now: day }).balance, 30);
+  assert.equal(store.settleSoloDuel(token, won, { now: day }).balance, 30, 'the same report pays once');
+  const lost = store.settleSoloDuel(token, duel({ won: false }), { now: day });
+  assert.equal(lost.balance, 50);
+  assert.deepEqual([lost.lastReward.completion, lost.lastReward.victory], [20, 0]);
+  assert.equal(store.settleSoloDuel(token, duel({ durationSec: 12 }), { now: day }).lastReward.reason, 'short');
+  assert.equal(store.settleSoloDuel(token, duel({ kills: 0, deaths: 0, parries: 0 }), { now: day }).lastReward.reason, 'inactive');
+  for (const bad of [{ id: 'not-a-uuid' }, { kills: -1 }, { kills: 1.5 }, { durationSec: 1e9 }, { parries: 99999 }])
+    assert.equal(assessSoloDuelReport(duel(bad)), null, JSON.stringify(bad));
+  assert.throws(() => store.settleSoloDuel(token, duel({ id: 'nope' }), { now: day }), /Invalid solo duel report/);
+
+  // the allowance: what is left of it is paid, then nothing, until the next day
+  let balance = 50;
+  for (let paid = 50; paid < SOLO_DAILY_RENOWN;) {
+    const profile = store.settleSoloDuel(token, duel(), { now: day });
+    const amount = profile.balance - balance; balance = profile.balance; paid += amount;
+    assert.ok(amount > 0 && amount <= 30);
+  }
+  assert.equal(balance, SOLO_DAILY_RENOWN);
+  const capped = store.settleSoloDuel(token, duel(), { now: day });
+  assert.equal(capped.balance, SOLO_DAILY_RENOWN);
+  assert.equal(capped.lastReward.reason, 'solo-allowance');
+  const tomorrow = store.settleSoloDuel(token, duel(), { now: day + 86400e3 });
+  assert.equal(tomorrow.balance, SOLO_DAILY_RENOWN + 30);
+
+  // a feat seen in the browser is mastered and its Renown paid, once, and not held to the allowance
+  for (let i = 0; i < 4; i += 1) store.settleSoloDuel(token, duel(), { now: day + 86400e3 });
+  const spent = store.open(token).profile.balance;
+  assert.equal(spent, 2 * SOLO_DAILY_RENOWN, 'the second day\'s allowance spent');
+  const feat = store.settleSoloDuel(token, duel({ progress: { turnabout: 1 } }), { now: day + 86400e3 });
+  assert.ok(feat.challenges.completed.turnabout);
+  assert.ok(feat.lastReward.challengeAmount > 0);
+  assert.equal(feat.balance, spent + feat.lastReward.challengeAmount);
+  const again = store.settleSoloDuel(token, duel({ progress: { turnabout: 1 } }), { now: day + 86400e3 });
+  assert.equal(again.lastReward.challengeAmount, 0);
+});

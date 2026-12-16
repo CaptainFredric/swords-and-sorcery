@@ -18,6 +18,25 @@ export function assessMatchReward(room, player, finishedAt) {
 }
 export function matchReward(room, player, finishedAt) { return assessMatchReward(room, player, finishedAt).amount; }
 
+// A duel against a bot fought in the player's own browser, reported when it ends. The browser's word is taken
+// (Renown buys only cloth, and nothing is ranked by it) but held to what one real duel could pay, under the
+// same rules as a duel the server hosts, and to SOLO_DAILY_RENOWN a day.
+export const SOLO_DAILY_RENOWN = 150;
+const SOLO_REPORT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const tally = (value, most) => Number.isSafeInteger(value) && value >= 0 && value <= most;
+export function assessSoloDuelReport(report) {
+  if (!isRecord(report) || typeof report.id !== 'string' || !SOLO_REPORT_ID.test(report.id)) return null;
+  const { durationSec, kills, deaths, parries } = report;
+  if (!Number.isFinite(durationSec) || durationSec < 0 || durationSec > 6 * 3600
+    || !tally(kills, 500) || !tally(deaths, 500) || !tally(parries, 2000)) return null;
+  let reason = 'earned';
+  if (durationSec < 30) reason = 'short';
+  else if (!(kills + deaths + parries > 0)) reason = 'inactive';
+  if (reason !== 'earned') return { amount: 0, reason, completion: 0, victory: 0 };
+  const victory = report.won === true ? 10 : 0;
+  return { amount: 20 + victory, reason, completion: 20, victory };
+}
+
 const PROFILE_VERSION = 2;
 const CHALLENGE_VERSION = 1;
 const emptyChallenges = () => ({ version: CHALLENGE_VERSION, progress: {}, completed: {}, rewarded: [] });
@@ -158,8 +177,28 @@ export class ProfileStore {
     return this.write(token, { ...current, balance,
       challenges: { ...prior, version: CHALLENGE_VERSION, progress, completed, rewarded },
       receipts: [...current.receipts, matchId],
+      ...(isRecord(details.solo) ? { solo: details.solo } : {}),
       lastReward: { matchId, amount: total, reason: details.reason ?? (total ? 'earned' : 'ineligible'),
-        completion: amount > 0 ? 20 : 0, victory: amount === 30 ? 10 : 0, challengeAmount, challenges: newlyCompleted },
+        completion: details.completion ?? (amount > 0 ? 20 : 0), victory: details.victory ?? (amount === 30 ? 10 : 0),
+        challengeAmount, challenges: newlyCompleted },
+    });
+  }
+
+  /** A browser's finished bot duel (assessSoloDuelReport), paid once per report and within the day's solo allowance. */
+  settleSoloDuel(token, report, { now = Date.now() } = {}) {
+    const assessed = assessSoloDuelReport(report);
+    if (!assessed) throw new Error('Invalid solo duel report');
+    const matchId = `solo:${report.id}`;
+    const current = this.read(token);
+    if (current.receipts.includes(matchId)) return this.view(current);
+    const day = new Date(now).toISOString().slice(0, 10);
+    const paidToday = current.solo?.day === day && Number.isSafeInteger(current.solo.paid) ? current.solo.paid : 0;
+    const amount = Math.min(assessed.amount, Math.max(0, SOLO_DAILY_RENOWN - paidToday));
+    const capped = amount < assessed.amount;
+    const completion = Math.min(assessed.completion, amount);
+    return this.settleMatch(token, matchId, amount, isRecord(report.progress) ? report.progress : {}, {
+      reason: capped ? 'solo-allowance' : assessed.reason, completion, victory: amount - completion,
+      solo: { day, paid: paidToday + amount }, completedAt: now,
     });
   }
   /**

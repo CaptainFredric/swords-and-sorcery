@@ -6,10 +6,13 @@ import { mergedChallenges } from '../progression/soloRecord.mjs';
 export function challengeRewardView(profile, snapshot, local = false) {
   if (local) {
     const solo = snapshot?.roomState === 'FINISHED' ? snapshot.soloResult : null;
+    // (once the server has paid this duel's report, its receipt is the one shown, as for a duel it hosted)
+    if (solo?.reportId && profile?.lastReward?.matchId === `solo:${solo.reportId}`)
+      return challengeRewardView(profile, { roomState: 'FINISHED', rewardMatchId: `solo:${solo.reportId}` });
     const ids = (solo?.feats ?? []).filter((id) => Object.hasOwn(CHALLENGES, id));
     if (!ids.length) return null;
     const titles = ids.map((id) => CHALLENGES[id].title);
-    return { matchId: solo.matchId, ids, titles, amount: 0, text: `${titles.join(' · ')} · KEPT IN YOUR SOLO RECORD` };
+    return { matchId: solo.matchId, ids, titles, amount: 0, text: `${titles.join(' · ')} · RENOWN WHEN NEXT ONLINE` };
   }
   const reward = profile?.lastReward;
   if (snapshot?.roomState !== 'FINISHED' || !snapshot.rewardMatchId || reward?.matchId !== snapshot.rewardMatchId) return null;
@@ -62,7 +65,7 @@ export class ChallengesController {
       this.renderedProfile = signature;
       const header = this.node('div', 'mastery-intro');
       header.appendChild(this.node('p', 'armory-slot', 'PERMANENT MASTERY'));
-      header.appendChild(this.node('p', 'mastery-copy', 'Master combat techniques. Duels against bots count: a feat mastered in solo is kept in this browser, and its Renown is paid the first time you do it online. Practice is for training.'));
+      header.appendChild(this.node('p', 'mastery-copy', 'Master combat techniques. Duels against bots count, online or not: a feat mastered offline is paid the next time you are online. Practice is for training.'));
       const active = views.filter((view) => view.available !== false);
       header.appendChild(this.node('p', 'mastery-count', `${active.filter((view) => view.complete).length} / ${active.length} MASTERED`));
       const content = [header];
@@ -93,7 +96,7 @@ export class ChallengesController {
               card.appendChild(this.node('small', 'mastery-progress-count', `${view.progress} / ${view.goal}`));
             }
             const heraldry = view.reward.emblem ? ` · ${emblemChoice(view.reward.emblem).name.toUpperCase()} HERALDRY` : '';
-            card.appendChild(this.node('small', 'mastery-reward', `${book.soloOnly.has(view.id) ? 'WHEN DONE ONLINE' : view.complete ? 'EARNED' : 'REWARD'} · ${view.reward.renown} RENOWN${heraldry}`));
+            card.appendChild(this.node('small', 'mastery-reward', `${book.soloOnly.has(view.id) ? 'WHEN NEXT ONLINE' : view.complete ? 'EARNED' : 'REWARD'} · ${view.reward.renown} RENOWN${heraldry}`));
           }
           if ((view.complete || upcoming) && view.flavor) card.appendChild(this.node('p', 'mastery-flavor', upcoming ? `“${view.flavor}”` : view.flavor));
           section.appendChild(card);

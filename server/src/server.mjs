@@ -434,6 +434,17 @@ export function createGameServer({ port = Number(process.env.PORT || 3001), host
       }
       return;
     }
+    if (message.type === 'soloDuelReport') {
+      // (a bot duel the player fought in their own browser: ProfileStore.settleSoloDuel decides what it is worth)
+      const id = typeof message.report?.id === 'string' ? message.report.id : null;
+      try {
+        if (!session.profileToken) throw new Error('Connect your guest profile first.');
+        publishProfile(session.profileToken, profileStore.settleSoloDuel(session.profileToken, message.report), { soloReceipt: id });
+      } catch (error) {
+        send(session, { type: 'soloDuelRefused', id, message: error.code ? 'Renown storage unavailable. Please retry later.' : error.message, retry: Boolean(error.code) || !session.profileToken });
+      }
+      return;
+    }
     if (message.type === 'loadout') {
       const room = sessionRoom(session);
       applySavedLoadout(session, room, room?.players.get(session.playerId), message);
