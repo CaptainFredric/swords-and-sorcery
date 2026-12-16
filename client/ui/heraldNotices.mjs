@@ -13,8 +13,8 @@ export const HERALD_NOTICES = Object.freeze({
   latest: Object.freeze({
     title: 'THE GATES OF CASTLEWARD ARE OPEN',
     text: Object.freeze([
-      'Welcome to Castleward. Swords & Sorcery is a free fantasy arena game where swordplay meets sorcery.',
-      'The game is still in its early stages. Thank you for playing, sharing feedback, and following its development. Castleward will keep growing through that work.',
+      'Welcome to Stabborn, a free fantasy arena game of swordplay and sorcery.',
+      'The game is still in its early stages. Thank you for playing, sharing feedback, and following its development. Stabborn will keep growing through that work.',
       'The Spellblade is ready. His understanding of honor remains flexible.',
     ]),
   }),
