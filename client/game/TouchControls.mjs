@@ -790,6 +790,8 @@ export class TouchControls {
     const yardFire = local?.operatingFightFlightId ? this.buttons.siegeWeapon : (local?.operatingRamId ? null : this.buttons.attack);
     for (const button of [this.buttons.attack, this.buttons.siegeWeapon]) button?.classList.toggle('practice', button === yardFire && yard.attack);
     this.buttons.siegeSkill?.classList.toggle('practice', yard.skill);
+    // (Drag-oon's Steam the Team is on the Guard button)
+    this.buttons.guard?.classList.toggle('practice', Boolean(local?.operatingDragOonId && yard.steam));
     for (const { element, timer, key, seconds } of this.cooldowns) {
       if (this.flightMounted && element === this.buttons.dash) {
         element.classList.remove('cooling');

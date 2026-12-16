@@ -4,7 +4,7 @@
 // So-fist-ication is not one of them: the yard leaves the ram as it is.
 import {MEDESCISION} from '../../shared/sim/medescision.mjs';
 
-const NONE=Object.freeze({attack:false,skill:false});
+const NONE=Object.freeze({attack:false,skill:false,steam:false});
 
 function mine(snapshot,id,single,list){
   if(!id)return null;
@@ -31,7 +31,7 @@ export function siegePracticeMarks(local,snapshot,now){
   if(drag){
     const id=drag.skill?.id;
     const skill=id==='campFire'?cooling(drag.campFireReadyAt):cooling(drag.skill?.readyAt);
-    return {attack:(drag.fuel??0)<=.1,skill};
+    return {attack:(drag.fuel??0)<=.1,skill,steam:cooling(drag.steamReadyAt)};
   }
   const bow=mine(snapshot,local.operatingBallistaId,snapshot.bibyeBallista);
   if(bow)return {attack:cooling(bow.smallBoltReadyAt),skill:bow.mainBoltLoaded===false||cooling(bow.skill?.readyAt)};

@@ -4030,10 +4030,22 @@ function updateInspectionControls() {
   {
     const squire=latestSnapshot?.players?.find(p=>p.practiceAlly);
     const host=!shared||latestSnapshot?.sharedPracticeHostId===socket.playerId;
-    $('#practice-ally-call').textContent=squire?'SQUIRE LOWE LEE · RECALL':'SQUIRE LOWE LEE · CALL';
+    $('#practice-ally-call').textContent=squire?'ALLY · RECALL SQUIRE LOWE LEE':'ALLY · SQUIRE LOWE LEE';
     $('#practice-ally-call').disabled=!host||frozen;
-    for(const id of ['follow','stay','wound','remove']){const b=$('#practice-ally-'+id);if(b)b.disabled=!squire||!host||frozen;}
+    // (his menu shows once he is here)
+    for(const id of ['follow','stay','wound','remove']){const b=$('#practice-ally-'+id);if(b){b.hidden=!squire;b.disabled=!squire||!host||frozen;}}
     for(const id of ['follow','stay']){const b=$('#practice-ally-'+id);b?.setAttribute('aria-pressed',String(squire?.practiceAlly?.behavior===id));b?.classList.toggle('practice-primary-btn',squire?.practiceAlly?.behavior===id);}
+  }
+  // PLOT ARMOR: the knight's own, so a Shared Practice guest may wear it too (the room's word on it shown)
+  {
+    const me=latestSnapshot?.players?.find(p=>p.id===socket.playerId);
+    const on=Boolean(me?.plotArmor),armor=$('#practice-plot-armor');
+    if(armor){
+      armor.textContent=on?'PLOT ARMOR · ON':'PLOT ARMOR · OFF';
+      armor.setAttribute('aria-pressed',String(on));
+      armor.classList.toggle('practice-primary-btn',on);
+      armor.disabled=frozen;
+    }
   }
   // The generic Practice button policy above may re-enable buttons inside
   // expandable sections. Restore Shared Practice host authority LAST, for
@@ -4164,6 +4176,22 @@ $('#shared-practice-to-solo')?.addEventListener('click', () => {
   runMenuAction(menuController.practice(nameInput.value, latestSnapshot?.worldId), SCREEN_IDS.SOLO_MENU);
 });
 $('#practice-reset').addEventListener('click', () => socket.practiceResetPlayer());
+$('#practice-plot-armor')?.addEventListener('click', (event) => {
+  socket.send({ type: 'practicePlotArmor', on: event.currentTarget.getAttribute('aria-pressed') !== 'true' });
+});
+// The yard's folding panels keep how they were left, so a knight need not fold the same ones away every visit
+{
+  const key = 'ss-practice-panels';
+  let kept = {};
+  try { kept = JSON.parse(localStorage.getItem(key) ?? '{}') ?? {}; } catch { kept = {}; }
+  for (const panel of practiceOverlay?.querySelectorAll('details[id]') ?? []) {
+    if (typeof kept[panel.id] === 'boolean') panel.open = kept[panel.id];
+    panel.addEventListener('toggle', () => {
+      kept[panel.id] = panel.open;
+      try { localStorage.setItem(key, JSON.stringify(kept)); } catch { /* private mode: they simply reset */ }
+    });
+  }
+}
 $('#practice-move').addEventListener('click', () => {
   const destination = $('#practice-destination').value;
   if (destination) socket.send({ type: 'practiceResetPlayer', destination });

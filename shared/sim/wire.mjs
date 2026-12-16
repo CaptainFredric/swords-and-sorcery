@@ -363,6 +363,7 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
       actorKind: p.actorKind,
       practiceMode: p.practiceMode ?? null,
       practiceAlly: p.practiceAlly ? { behavior: p.practiceAlly.behavior } : null,
+      ...(p.plotArmor ? { plotArmor: true } : {}),
       practiceSiegeOperator: p.practiceSiegeOperator ? {...p.practiceSiegeOperator} : null,
       connected: p.connected,
       arenaReady: Boolean(p.arenaReady),
@@ -936,6 +937,11 @@ export function applyRoomCommand(room, player, message, time) {
       if (action === 'remove') return removePracticeAlly(room, time) ? { lobby: true } : { rejected: PRACTICE_REJECTED };
       return configurePracticeAlly(room, player.id, { action }, time) ? {} : { rejected: PRACTICE_REJECTED };
     }
+    case 'practicePlotArmor':
+      // PLOT ARMOR: the knight's own invincibility, a toggle, the Practice Yard only (combat.mjs applyDamage)
+      if (room.mode !== GAME_MODES.PRACTICE || player.actorKind !== 'human') return { rejected: PRACTICE_REJECTED };
+      player.plotArmor = message.on === true;
+      return {};
     case 'practiceRemoveDummy':
       if(room.sharedPractice&&room.sharedPracticeHostId!==player.id)return {rejected:'Only the Shared Practice host may remove dummies.'};
       return room.mode === GAME_MODES.PRACTICE && removePracticeDummy(room) ? { lobby: true } : { rejected: PRACTICE_REJECTED };
