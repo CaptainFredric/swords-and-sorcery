@@ -2577,10 +2577,11 @@ export class GameRuntime {
       if(event.type==='flightTerminalAscended'){
         const everyone=this.latestSnapshot?.players??[];
         const operator=everyone.find(p=>p.id===event.operatorId);
-        const names=(event.victimIds??[]).map(id=>
+        // (the one whose name will be remembered is not named here: their own line is refreshed instead)
+        const names=(event.victimIds??[]).filter(id=>id!==this.rememberedKnight?.id).map(id=>
           everyone.find(p=>p.id===id)?.name??'someone');
-        const feed=terminalAscensionFeed(operator?.name??'The pilot',names);
-        this.hud.addFeed(feed.text,'ascension');
+        const feed=names.length?terminalAscensionFeed(operator?.name??'The pilot',names):null;
+        if(feed?.text)this.hud.addFeed(feed.text,'ascension');
       }
       // (put out of the round by the loss of my machine: no death of mine was told, but I am down all the same)
       if (event.type === 'siegeBladesElimination' && event.playerId === me && event.reason === 'machine_destroyed') {
@@ -4274,8 +4275,9 @@ export class GameRuntime {
     this.killRuns.delete(event.victimId);
     if(event.killerId&&event.killerId!==event.victimId)this.killRuns.set(event.killerId,(this.killRuns.get(event.killerId)??0)+1);
     if (!feedsDeaths(this.latestSnapshot?.mode)) return;
-    // the one whose name will be remembered: the feed says so again at each fall (whatever it says of this one too)
-    if(this.rememberedKnight?.id===event.victimId)this.#remember(this.rememberedKnight);
+    // the one whose name will be remembered: each later fall, however it came, only starts that one line's time again
+    // (nothing else is said of them: no cause, no aside, no shared grave)
+    if(this.rememberedKnight?.id===event.victimId){this.#remember(this.rememberedKnight);return;}
     const localTeam=this.latestSnapshot?.players.find(p=>p.id===this.playerId)?.team;
     const sameTeamAsViewer=Boolean(localTeam&&victim?.team&&localTeam===victim.team);
     if (event.source === 'dragoon-rite-crew') {
