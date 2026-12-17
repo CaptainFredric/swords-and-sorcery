@@ -54,6 +54,8 @@ async function connectBrowser(label){
  await b.send('Page.enable');await b.send('Runtime.enable');await b.send('Network.enable');
  if(process.env.CI)await b.send('Emulation.setDeviceMetricsOverride',
    {width:800,height:450,deviceScaleFactor:.5,mobile:false});
+ // (SHARED_PRACTICE_THROTTLE=8 or so slows both browsers toward CI's frame a second, to reproduce its failures here)
+ if(Number(process.env.SHARED_PRACTICE_THROTTLE)>1)await b.send('Emulation.setCPUThrottlingRate',{rate:Number(process.env.SHARED_PRACTICE_THROTTLE)});
  await b.send('Page.navigate',{url:url+'/?debug'});
  await waitFor(()=>b.evaluate("document.querySelector('#loading-veil')?.classList.contains('done')"),'menu ready',160);
  // Input packets leave only from the game's render loop, so how often each
@@ -316,16 +318,20 @@ try{
  // The fall lasts a second or two, which a software-rendered guest can spend between two snapshots. The room's own word
  // for the ejection always reaches it: keep that, with how high the guest last saw the machine.
  await guest.evaluate("(()=>{window.__ssRuntime.socket.on('events',e=>{const x=(e?.events??[]).find(x=>x.type==='fightFlightDismounted'&&x.playerId==='"+hostRoom.id+"'&&!x.forced);if(x)window.__flightEjection??={y:window.__ssRuntime.latestSnapshot?.fightFlight?.y};});})()");
- // However long the guest took to see the run, the pilot needs height and charge to eject with. A climb costs 15 charge a
+ // However long the guest took to see the run, the pilot needs height to eject from, and charge to climb back to it. A climb costs 15 charge a
  // second and the dash climbs too, so the machine may be empty by now: then it must stand and recharge (7 a second), as
  // a held Space only hops it. Judged by the host's own authoritative state.
  stage = 'host Space climb before ejection';
  let ejectAltitude,climbing=false;
  try {
   ejectAltitude=await waitFor(async()=>{
-   const m=await host.evaluate("(() => {const m=window.__ssRuntime?.latestSnapshot?.fightFlight;return m?{y:m.y,mode:m.mode,charge:m.flightCharge}:null;})()");
+   const m=await host.evaluate("(() => {const m=window.__ssRuntime?.latestSnapshot?.fightFlight;return m?{y:m.y,mode:m.mode,charge:m.flightCharge,grounded:m.grounded}:null;})()");
    if(!m)return null;
-   if(m.mode==='AIRBORNE'&&m.y>8&&m.charge>15)return m;
+   // (still high from the run, however empty: an ejection needs no charge, so take it on the way down rather than land
+   // and climb again. A climb from the ground can fail in CI: the host sends its input only when it draws, about once a
+   // second there, so the room reads a held Space as let go between frames, and a hop let go in its first 0.23 s cuts
+   // the rotor: the machine hops and lands, over and over.)
+   if(!m.grounded&&m.y>8)return m;
    const climb=m.charge>(climbing?3:60);
    if(climb!==climbing){climbing=climb;await space(climb?'rawKeyDown':'keyUp');}
    return null;
