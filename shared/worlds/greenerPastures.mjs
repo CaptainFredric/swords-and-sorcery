@@ -295,6 +295,20 @@ const RAVINE_FACES = (() => {
   }));
 })();
 
+// What carries the bridge's north ramp, drawn as a solid stone wedge: stepped footings, solid as it looks, so a body
+// walking along the bank into its high side meets a wall instead of walking in under the slope (there is no ground
+// there: it fell to the abyss). Each step stops short of the slope by what a body's width gains along it, so nothing
+// touches a knight on the ramp (as High Grounds' rampFooting). Never drawn: the ramp's own sides are their look.
+const RAMP_FOOTINGS = (() => {
+  const r = { minX: 26, maxX: 38, minZ: -653, maxZ: -641, startY: 2, endY: 0 }; // (bridge-north-ramp, below)
+  const grade = Math.abs(r.endY - r.startY) / (r.maxZ - r.minZ), bottom = -12.5;
+  const height = (z) => r.startY + (r.endY - r.startY) * (z - r.minZ) / (r.maxZ - r.minZ);
+  return Array.from({ length: r.maxZ - r.minZ }, (_, i) => {
+    const z1 = r.maxZ - i, z0 = z1 - 1, top = Math.min(height(z0), height(z1)) - grade * 0.45 - 0.05;
+    return solid(`bridge-north-ramp-footing-${i}`, [(r.minX + r.maxX) / 2, (top + bottom) / 2, (z0 + z1) / 2], [r.maxX - r.minX, top - bottom, 1], 'ramp-footing');
+  });
+})();
+
 const SOLIDS = Object.freeze([
   // (the western hedgerow is broken once, for the exit's field gate)
   solid('west-hedgerow', [-85, 1.1, -559.4], [1.2, 2.2, 1131.2], 'hedge', 'hedge'),
@@ -310,6 +324,7 @@ const SOLIDS = Object.freeze([
     solid(`ravine-${side}-east`, [69, 0.85, z], [62, 1.7, 0.5]),
   ]),
   ...RAVINE_FACES,
+  ...RAMP_FOOTINGS,
   // The elevated north deck ends in a real drop. Both parapets stay beside the lane.
   solid('bridge-north-footing', [32, -5.455, -658], [12, 14.09, 10], 'bridge-footing'),
   solid('bridge-north-west-parapet', [26.3, 2.55, -658], [0.6, 1.1, 10], 'parapet'),
