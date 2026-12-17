@@ -290,9 +290,13 @@ try{
  // Climb well clear and dash at once, again if need be: at a frame a second the machine can settle to the ground
  // between two commands, and a run can meet a wall before the guest has drawn it.
  const space=(type)=>host.send('Input.dispatchKeyEvent',{type,key:' ',code:'Space',windowsVirtualKeyCode:32});
- // (turning all the while: a dash covers 17 m a second and the guest may need several to draw it, which in a straight
- // line is out over the arena's edge)
- await host.evaluate("window.__circling=setInterval(()=>{window.__ssRuntime.input.yaw=performance.now()/400%(2*Math.PI);},40);true");
+ // (steered back over the town green all the while: a dash covers 17 m a second and the guest may need several to draw
+ // it. Castleward is an island, and a blind circle drifted out past the bailey or the village, where the machine,
+ // its charge spent on the climbing run, fell to the abyss and took its pilot: 'airborne before ejection' then waited
+ // on a machine that was gone. Home is (9, -4), the ground furthest from any edge: 15 m every way, where the green's
+ // middle has 10. Within 3 m of it the run turns as before; further out it heads home.)
+ await host.evaluate("window.__circling=setInterval(()=>{const r=window.__ssRuntime,m=r?.latestSnapshot?.fightFlight;if(!r?.input)return;"
+   +"r.input.yaw=m&&Math.hypot(m.x-9,m.z+4)>3?Math.atan2(m.x-9,m.z+4):performance.now()/400%(2*Math.PI);},40);true");
  let run=null;
  for(let attempt=1;!run;attempt++){
   await space('rawKeyDown');
