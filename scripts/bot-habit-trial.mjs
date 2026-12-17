@@ -9,11 +9,15 @@
 //  mash:   walks in and clicks attack every 0.3 s in reach, never guards, never casts
 // Usage: node scripts/bot-habit-trial.mjs kite|parry|whiff|plain|idle|wander|mash  (5 matches x 120 s per tier, Castleward; the first
 // match's damage and distances are printed). Pure simulation; the habit player stands in for a person.
+// N=20 for a firmer read; SKILLS=knight for one tier; BOT_TRY='{"lead":0.4}' to try values over a tier's own.
 import { RoomManager } from '../shared/sim/RoomManager.mjs';
 import { stepBotControllers, nextContactAt } from '../shared/sim/BotController.mjs';
 import { stepRoom } from '../shared/sim/combat.mjs';
 import { applyRoomCommand } from '../shared/sim/wire.mjs';
+import { BOT_SKILLS } from '../shared/sim/botSkill.mjs';
 const which = process.argv[2] ?? 'kite';
+// SKILLS=knight,champion: only those tiers; BOT_TRY='{"lead":0.4}': those values over each tier's own (a judgment tried)
+const TRY = process.env.BOT_TRY ? JSON.parse(process.env.BOT_TRY) : null;
 function lcg(seed) { let s = seed >>> 0; return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; }
 function fight(skill, seed, seconds = 120, world = 'castleward') {
   const random = lcg(seed), manager = new RoomManager({ random });
@@ -21,7 +25,7 @@ function fight(skill, seed, seconds = 120, world = 'castleward') {
   const me = room.addPlayer({ id: 'me', token: 't', name: 'Human' }, 0);
   me.spell = me.startingSpell = 'fireball'; me.ultimate = me.startingUltimate = 'sunder';
   const bot = room.addServerActor({ id: 'bot', name: skill, actorKind: 'bot', spell: 'fireball', ultimate: 'sunder' }, 0);
-  bot.botSkill = skill;
+  bot.botSkill = TRY ? { ...BOT_SKILLS[skill], ...TRY } : skill;
   room.startMatch(0); if (!['idle', 'wander'].includes(which)) room.peace = null; // (a newcomer meets the real opening peace)
   let t = 0, a = false, g = false, s = { }; const st = {};
   const dt = 1 / 30, set = (attack, guard) => {
@@ -72,9 +76,10 @@ function fight(skill, seed, seconds = 120, world = 'castleward') {
   st.avgD = +(st.dsum / st.n).toFixed(1); st.sprintShare = +(st.sprint / st.n).toFixed(2); st.meleeShare = +(st.melee / st.n).toFixed(2); st.myStam = Math.round(st.myStam / st.n); delete st.dsum; delete st.sprint; delete st.melee; delete st.n; if (seed === 900) console.log(skill, JSON.stringify(st));
   return { bot: bot.kills ?? 0, me: me.kills ?? 0, parries: me.parries ?? 0, firstFall: st.firstFall ?? null };
 }
-for (const skill of ['squire', 'knight', 'champion', 'spellblade']) {
+for (const skill of process.env.SKILLS?.split(',') ?? ['squire', 'knight', 'champion', 'spellblade']) {
   let b = 0, p = 0, pr = 0; const falls = [];
-  for (let i = 0; i < (+process.env.N || 5); i++) { // (N=20 for a firmer read) const r = fight(skill, 900 + i * 41); b += r.bot; p += r.me; pr += r.parries; falls.push(r.firstFall); }
+  // (N=20 for a firmer read)
+  for (let i = 0; i < (+process.env.N || 5); i++) { const r = fight(skill, 900 + i * 41); b += r.bot; p += r.me; pr += r.parries; falls.push(r.firstFall); }
   console.log(which.padEnd(6), skill.padEnd(11), 'bot', b, '- human', p, `(${Math.round(100 * b / Math.max(1, b + p))}% to the bot)`,
     which === 'parry' ? 'parries ' + pr : '', ['idle', 'wander'].includes(which) ? `first falls at ${falls.map((f) => f ?? '-').join(', ')} s` : '');
 }

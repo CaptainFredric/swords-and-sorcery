@@ -123,19 +123,23 @@ test('a parried foe is struck while it reels: the opening followed up at once', 
   assert.ok(answer && answer.at - parry.at <= 0.6, `struck ${answer ? (answer.at - parry.at).toFixed(2) : 'never'} s after the parry`);
 });
 
-test('the Spellblade leads a spell at a foe on the move; the Knight throws at where they stand', () => {
-  const thrown = (skill) => {
+test('a spell at a foe on the move: the Spellblade leads it all the way, the Knight part of it, the Squire throws at where they stand', () => {
+  const thrown = (skill, over = null) => {
     const { room, human, bot } = duel(skill, { gap: 8 });
+    if (over) bot.botSkill = over;
     bot.spellReadyAt = 0;
     human.velocity = { x: 6, y: 0, z: 0 };
     stepBotControllers(room, 5, room.world, { random: () => 0.01 });
     return bot.pendingSpell?.direction ?? null;
   };
   const led = thrown('spellblade');
-  const straight = thrown('knight');
-  assert.ok(led && straight);
+  const partly = thrown('knight');
+  const straight = thrown('knight', { lead: 0 }); // (the Squire's lead, without its scatter)
+  assert.ok(led && partly && straight);
   assert.ok(Math.abs(straight.x) < 0.02, 'at the body');
   assert.ok(led.x > 0.15, 'ahead of them, the way they run');
+  // (a kiting caster strafes: a Knight who threw at the body only ever hit where they had been)
+  assert.ok(partly.x > 0.05 && partly.x < led.x, `the Knight a little ahead (${partly.x.toFixed(3)})`);
 });
 
 test('the Spellblade slips a spell coming straight at it', () => {
