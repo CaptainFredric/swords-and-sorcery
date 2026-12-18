@@ -136,7 +136,7 @@ export const ASIDES = Object.freeze([
   rule('dragoon.simmer', { odds: 1 / 16, sources: ['dragoon-flame-dot', 'dragoon-radiant-heat', 'dragoon-raze-dot', 'dragoon-camp-fire'], kind: 'fire', shelf: 'siege/dragoon', when: 'Killed by DRAG-OON’s lingering heat rather than its first touch.' },
     [['line', 'Simmer down, {v}.']]),
   rule('dragoon.burnout', { odds: 1 / 16, sources: ['dragoon-flame-dot', 'dragoon-radiant-heat', 'dragoon-raze-dot', 'dragoon-camp-fire'], kind: 'fire', shelf: 'siege/dragoon', when: 'Killed by DRAG-OON’s lingering heat rather than its first touch.' },
-    [['line', '{v} experienced burnout.']]),
+    [['line', '{v} was fired.']]),
 
   // --- anyone
   rule('remarkable.skull', { needs: 'overkill', odds: 1 / 16, sources: ['so-fist', 'dragoon-landing-crush', 'dragoon-undercarriage-crush', 'knock-on-steel'], kind: 'siege', shelf: 'remarkable/overkill', when: 'Flattened by the sheer weight of a siege machine: SO-FIST-ICATION’s fist or ram, or DRAG-OON itself.' },
@@ -177,7 +177,7 @@ export const RULES = Object.freeze([
   // --- nobody to credit
   Object.freeze({ id: 'asides.uncredited', asides: true, credited: false }),
   rule('abyss.alone', { sources: ['abyss'], credited: false, kind: 'abyss', shelf: 'misadventure/abyss', when: 'Falling into the abyss with nobody to blame.' },
-    [['ticket', '{v} bought only a one-way ticket'], ['grounded', '{v} attained a grounded perspective on life'], ['dead', '{v} remembered to play dead']]),
+    [['ticket', '{v} brought only a one-way ticket'], ['grounded', '{v} attained a grounded perspective on life'], ['dead', '{v} remembered to play dead']]),
   rule('self', { credited: false, example: { source: 'fireball' }, shelf: 'misadventure/self', when: 'Dying by your own hand, or with nobody to credit for it.' },
     [['battle', '{v} fell in battle'], ['idea', '{v} thought that was a good idea']]),
 
@@ -197,7 +197,7 @@ export const RULES = Object.freeze([
   rule('disaster.surprise', { sources: ['one_hit_of_wonders'], context: ['lightning-teleport-slam'], kind: 'fire', shelf: 'disasters/disaster', when: 'Killed by the ground slam of a Disaster that teleported in on Lightning.', asks: 'A fully Lightning-infused Disaster whose teleport succeeded.' },
     [['line', '{v} forgot the element of surprise']]),
   rule('disaster.aftershocks', { sources: ['one_hit_of_wonders'], context: ['nearly-full-disaster'], kind: 'frost', shelf: 'disasters/disaster', when: 'Killed by a nearly complete Disaster.', asks: 'Almost every infusion charged, Frost and Lightning among them.' },
-    [['line', '{k} was so cool that {v} experienced aftershocks']]),
+    [['line', '{k} was so burningly cool that {v} experienced windy aftershocks']]),
   rule('disaster.slam', { sources: ['one_hit_of_wonders'], context: ['disaster-ground-slam'], shelf: 'disasters/disaster', when: 'Killed by a Disaster’s ground slam.' }, ['@steel.knocked', '@sword.arms']),
   rule('disaster.windblade', { sources: ['one_hit_of_wonders'], context: ['disaster-windblade'], kind: 'gale', shelf: 'disasters/disaster', when: 'Killed by a Disaster’s windblade.' }, ['@gale.away', '@gale.winded', '@gale.proportion']),
   rule('disaster.terminalFire', { sources: ['one_hit_of_wonders'], context: ['disaster-terminal-fire'], kind: 'fire', shelf: 'disasters/disaster', when: 'Killed by the last fire of a Disaster.' }, ['@fire.roasted', '@burn.down']),
@@ -227,7 +227,7 @@ export const RULES = Object.freeze([
     ['squire', '{v} is actually a squire in disguise', { if: 'notASquire' }],
     ['wondering', '{v} is wondering why this message is being shown'],
     ['news', '{v} has just received news that {k} has bested him.'],
-    ['remembered', '{v} confused being bad with being remembered'],
+    ['remembered', '{v} confused being remembered with being bad'],
     ['bouncing', '{v} will NOT be bouncing back', { if: 'noRespawn' }],
     ['personally', '{v} will take this personally', { often: 3, oftenWhen: 'noRespawn' }],
   ]),
@@ -263,18 +263,18 @@ export const RULES = Object.freeze([
   rule('vortex.blade', { sources: ['vortex'], kind: 'fire', streak: 'vortex', shelf: 'elements/vortex', when: 'Cut down by the turning blade of Blazing Vortex.' }, [
     ['close', '{v} thought standing close to {k} was a good idea'], ['spun', '{k} spun through {v}'], ['hotter', '{k} is hotter than {v}'], ['blender', '{v} fell for the classic blender']]),
   rule('vortex.fire', { sources: ['vortexFire', 'ember', 'vortexBlaze'], kind: 'fire', streak: 'vortex', shelf: 'elements/vortex', when: 'Killed by the fire thrown off Blazing Vortex.' }, [
-    ['balls', '{k\'s} blazing balls from the blade battered {v}'], '@vortex.blade.hotter']),
-  rule('fire', { sources: ['fireball'], kind: 'fire', shelf: 'elements/fire', when: 'Killed by a Fireball.' }, [['incinerated', '{k} incinerated {v}'], ['roasted', '{k} roasted {v}']]),
-  rule('burn', { sources: ['burn'], kind: 'fire', shelf: 'elements/fire', when: 'Finished by Burn.' }, [['down', '{k} burned {v} down', { often: 2 }], ['stopped', '{v} stopped, dropped... and that\'s it.']]),
-  rule('frost', { sources: ['frostfire'], kind: 'frost', shelf: 'elements/frost', when: 'Killed by Frostfire.' }, [['shattered', '{k} shattered {v}'], ['chilled', '{k} chilled out {v}']]),
+    ['balls', '{k\'s} blazing balls blasted from the blade bashed and battered {v}'], '@vortex.blade.hotter']),
+  rule('fire', { sources: ['fireball'], kind: 'fire', shelf: 'elements/fire', when: 'Killed by a Fireball.' }, [['incinerated', '{k} incinerated {v} pretty well'], ['roasted', '{k} roasted {v} over a fire']]),
+  rule('burn', { sources: ['burn'], kind: 'fire', shelf: 'elements/fire', when: 'Finished by Burn.' }, [['down', '{k} burned {v} a lot', { often: 2 }], ['stopped', '{v} stopped, dropped... and that\'s it.']]),
+  rule('frost', { sources: ['frostfire'], kind: 'frost', shelf: 'elements/frost', when: 'Killed by Frostfire.' }, [['shattered', '{k} shattered {v} for free-ze'], ['chilled', '{v} chilled with {k}']]),
   rule('gale', { sources: ['gale'], kind: 'gale', shelf: 'elements/gale', when: 'Killed by a Gale.' }, [
     ['away', '{k} blew {v} away'], ['winded', '{v} became winded after {k\'s} antics'], ['proportion', '{k} blew that way out of proportion']]),
   rule('abyss.credited', { sources: ['abyss'], kind: 'abyss', shelf: 'misadventure/abyss', when: 'Knocked, blown or thrown into the abyss by somebody.' }, [
-    ['sent', '{k} sent {v} into the abyss'], ['courtesy', '{v} attained a grounded perspective, courtesy of {k}'], ['kingdom', 'And {v} ran off to King-don\'t-come-back']]),
+    ['sent', '{k} sent {v} into the abyss'], ['courtesy', '{k} grounded {v}'], ['kingdom', 'And {v} ran off to King-don\'t-come-back']]),
   rule('gauntlet', { sources: ['gauntlet'], shelf: 'sword/gauntlet', when: 'Killed with the gauntlet.' }, [['low', '{k} laid {v} low with a gauntlet']]),
   rule('lightning', { sources: ['line_of_conduct'], kind: 'fire', shelf: 'elements/lightning', when: 'Killed by Line of Conduct.' }, [
-    ['conducted', '{k} conducted {v} out of the battle'], ['stunned', '{v} was stunned'], ['fork', '{v} had a fork stuck in the wrong place'], ['shocking', '{v} displayed shocking conduct'],
-    ['insulate', '{v} believed their armor would insulate them', { if: 'steeled' }], ['enough', '{v} couldn\'t get enough of {k\'s} power']]),
+    ['conducted', '{k}\'s conduct got through {v}'], ['stunned', '{v} saw a stunning display'], ['fork', '{v} stuck a fork in the wrong place'], ['shocking', '{v} displayed shocking conduct'],
+    ['insulate', '{v}\'s armor didn\'t insulate properly', { if: 'steeled' }], ['enough', '{v} couldn\'t get enough of {k\'s} power']]),
   rule('sword', { sources: ['sword'], shelf: 'sword/blade', when: 'Killed by the sword: an ordinary cut, or a sword technique.' }, [
     ['slew', '{k} slew {v}', { often: 2 }], ['bowed', '{v} bowed down out of sudden respect for {k}', { often: 2 }], ['misremembered', '{v} misremembered how sharp {k\'s} blades were', { often: 2 }],
     ['weapon', '{v} was defeated by {k\'s} not-so-secret weapon', { often: 2 }], ['arms', '{k} caused {v} to lay down arms', { often: 2 }], ['renowned', '{k} ren-OWNED {v}'],
