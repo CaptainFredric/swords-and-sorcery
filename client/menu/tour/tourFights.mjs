@@ -558,11 +558,13 @@ export const SKY_BAIT = Object.freeze({
     notice: Object.freeze([0.55, 0.8]),
     gather: 0.75,
     release: 0.97,
-    flight: 0.38,
-    looksDown: Object.freeze([0.97, 1.08]),
-    guardUp: Object.freeze([1.0, 1.28]),
-    impact: 1.35,
-    landed: 1.95,
+    // the throw is quick, and the Fireball quicker: across the gap in a tenth of a second, so his eyes have only just
+    // come down and his Guard only just snapped up when it lands (the wind-up keeps its pace; only the shot is fast)
+    flight: 0.1,
+    looksDown: Object.freeze([0.97, 1.01]),
+    guardUp: Object.freeze([0.98, 1.02]),
+    impact: 1.07,
+    landed: 1.67,
     walk: Object.freeze([1.75, 3.15]),
     away: 1.8,
   }),
@@ -687,7 +689,7 @@ export function makeSkyBaitPayoff() {
       // he is blasted flat through it
       const clip = clipAt([
         [-99, 'Idle', { loop: true }],
-        [P.guardUp[0], 'Guard', { rate: 1.8 }],
+        [P.guardUp[0], 'Guard', { rate: 3 }],
         [P.impact, 'Death'],
       ], t);
       const up = 1 - between(t, P.looksDown[0], P.looksDown[1]);
