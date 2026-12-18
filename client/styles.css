@@ -19,7 +19,7 @@
 }
 
 * { box-sizing: border-box; }
-html, body, #game-shell { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #11130f; }
+html, body, #game-shell { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #120c09; }
 /* layouts ask the shell how big it is (container queries, cqw/cqh), not the window: the shell can lie sideways on a
    phone app that holds its screen upright (see html[data-turn] in mobile.css) */
 #game-shell { container: app / size; }

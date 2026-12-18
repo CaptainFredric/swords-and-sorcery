@@ -244,10 +244,14 @@ const bannerScrolls=[];
 function updateMenuScrollCue() {
   for(const {panel,scroller,cue} of bannerScrolls){
     if(!scroller.clientHeight){cue.hidden=true;panel.classList.remove('has-scroll-cue');continue;}
-    const overflow=scroller.scrollHeight-scroller.clientHeight>14;
+    const mainBanner=panel.parentElement?.id==='menu';
+    // Measure against the unreserved viewport so the footer cannot create its own overflow.
+    const reserved=mainBanner&&panel.classList.contains('has-scroll-cue')
+      ? cue.offsetHeight+parseFloat(getComputedStyle(cue).marginBottom||'0') : 0;
+    const overflow=scroller.scrollHeight-scroller.clientHeight-reserved> (mainBanner?1:14);
     panel.classList.toggle('has-scroll-cue',overflow);
     const remaining=scroller.scrollHeight-scroller.clientHeight-scroller.scrollTop;
-    cue.hidden=!overflow||remaining<14;
+    cue.hidden=!overflow||remaining<(mainBanner?2:14);
   }
 }
 const menuScrollObserver = new ResizeObserver(updateMenuScrollCue);
