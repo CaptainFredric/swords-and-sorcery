@@ -128,3 +128,12 @@ test('ticks too small to show on their own are not lost: they add up until there
   // nor into another source's number
   assert.equal(withCarry({ total: 0.4, at: 0, source: 'medescision-thrust' }, { value: 22, at: 0.1, source: 'sword' }), 22);
 });
+
+test('damage readouts survive cosmetic particle pressure and evicted tallies are invalidated', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const effects = await readFile(new URL('./Effects.mjs', import.meta.url), 'utf8');
+  const draw = effects.slice(effects.indexOf('  damageNumber('), effects.indexOf('  #numberTexture('));
+  assert.equal((draw.match(/essential: true/g) ?? []).length, 2, 'both individual blows and ongoing totals are protected');
+  assert.match(draw, /n\.transient\.life > 0 && n\.transient\.mesh\.parent/);
+  assert.match(effects, /#removeTransient\(transient\) \{\s*if \(!transient\) return;\s*transient\.life = 0/);
+});

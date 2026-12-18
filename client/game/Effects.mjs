@@ -452,7 +452,7 @@ export class Effects {
     });
     while(this.transients.length>this.maxTransients){
       const disposable=this.transients.findIndex(t=>!t.essential);
-      if(disposable<0)break; // Never discard a live ground tear just to satisfy a dust-particle cap.
+      if(disposable<0)break; // Keep live damage readouts and rupture seams ahead of cosmetic particles.
       this.#removeTransient(this.transients.splice(disposable,1)[0]);
     }
     return mesh;
@@ -460,6 +460,7 @@ export class Effects {
 
   #removeTransient(transient) {
     if (!transient) return;
+    transient.life = 0; // Evicted numbers must not absorb subsequent hits into an invisible tally.
     transient.parent?.remove(transient.mesh);
     // fading transients own their material (cloned); textures such as damage numbers are cached and shared
     if (transient.fade || transient.own) transient.mesh.material.dispose();
@@ -1515,7 +1516,7 @@ export class Effects {
     const now = performance.now() / 1000;
     const column = this.numberColumns ??= new Map();
     const carries = this.numberCarries ??= new Map();
-    const standing = (column.get(foe) ?? []).filter((n) => n.transient.life > 0);
+    const standing = (column.get(foe) ?? []).filter((n) => n.transient.life > 0 && n.transient.mesh.parent);
     // (a tick too small to show yet, waiting for the next of its kind)
     const carry = carries.get(foe);
     const exact = withCarry(carry, { value: dealt, at: now, ongoing, source });
@@ -1560,8 +1561,8 @@ export class Effects {
     // (one that may become a total barely rises and holds whole until it fades; a blow pops and rises off the body)
     const record = { value, total: placed.total, at: now, ongoing, source, tally: placed.tally, poppedAt: -Infinity };
     this.#addTransient(sprite, placed.tally
-      ? { velocity: new THREE.Vector3(0, 0.22 * size, 0), life: NUMBERS.holdSec + NUMBERS.fadeSec, drag: 4, fade: true, fadeTail: NUMBERS.fadeSec, scaleBy: () => popScale(performance.now() / 1000 - record.poppedAt) }
-      : { velocity: new THREE.Vector3(0, 0.9 * size, 0), life: NUMBERS.life, drag: 1.2, fade: true, expand: 0.25 });
+      ? { velocity: new THREE.Vector3(0, 0.22 * size, 0), life: NUMBERS.holdSec + NUMBERS.fadeSec, essential: true, drag: 4, fade: true, fadeTail: NUMBERS.fadeSec, scaleBy: () => popScale(performance.now() / 1000 - record.poppedAt) }
+      : { velocity: new THREE.Vector3(0, 0.9 * size, 0), life: NUMBERS.life, essential: true, drag: 1.2, fade: true, expand: 0.25 });
     const transient = this.transients.at(-1);
     if (foe != null && transient?.mesh === sprite) column.set(foe, [...standing.slice(placed.drop), Object.assign(record, { transient })]);
     material.dispose();
