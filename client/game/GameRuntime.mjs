@@ -91,7 +91,7 @@ import { PRACTICE_RECAST, recordUse } from '../../shared/src/practiceRecast.mjs'
 import { STAGGER } from '../../shared/src/stagger.mjs';
 import { RUPTURE } from '../../shared/src/rupture.mjs';
 import { galeRecoil } from '../../shared/src/gale.mjs';
-import { strikeKind, swordDamageFor } from '../../shared/src/combat.mjs';
+import { GAME, strikeKind, swordDamageFor } from '../../shared/src/combat.mjs';
 import { CROUCH, POSTURES, postureOf } from '../../shared/src/body.mjs';
 import { steelStrength } from '../../shared/src/steel.mjs';
 import { STEEL_RAM, chargeTarget, ramContact, ramStrength } from '../../shared/src/steelRam.mjs';
@@ -2432,7 +2432,7 @@ export class GameRuntime {
       if (event.type === 'guardBreak') this.scenes.guardBroken(event);
       if (event.type === 'parry') this.scenes.parried(event);
       if (event.type === 'parry') {
-        if (event.defenderId === me) { this.weapon.parry(); this.hud.flashText('PARRY', 'parry'); }
+        if (event.defenderId === me) { this.weapon.parry(); this.hud.flashText('PARRY', 'parry'); this.cameraKick = Math.max(this.cameraKick, 0.04); }
         if (event.attackerId === me && !(event.suppressParryReel ?? combatActionPolicy(this.localAuth, event.at ?? this.socket.serverNow()).suppressParryReel)) {
           this.weapon.parryReel();
         }
@@ -2456,6 +2456,7 @@ export class GameRuntime {
           this.hud.hit('break');
           this.hud.flashText('GUARD BROKEN', 'metal', 340);
           this.weapon.hitstop(0.09, 0.9);
+          this.cameraKick = Math.max(this.cameraKick, 0.07);
         }
       }
       if (event.type === 'coreflagrationArmed') {
@@ -4061,16 +4062,17 @@ export class GameRuntime {
       if (point) this.effects.sunderStrike(point, blowDirection(victim, attacker), { feet: victim });
       if (event.targetId === me) this.cameraKick = Math.max(this.cameraKick, 0.14);
     }
+    const hitDamage = event.level === 'elevated' ? GAME.swordElevated : swordDamageFor(quality);
     if (event.playerId === me) {
       this.hud.hit(glancing(quality) ? 'glance' : 'hit');
       this.weapon.hitstop(hitstopSeconds({ strike, quality }), hitKick({ strike, quality }));
       this.#play(swordHitRecipe(Math.random, { strike, quality, impact }), null, 1);
-      if (point) this.bladeHeatmapDebug?.recordContact({ point, quality, damage: swordDamageFor(quality), strike: event.strikeIndex ?? 0, kind: strike,
+      if (point) this.bladeHeatmapDebug?.recordContact({ point, quality, damage: hitDamage, strike: event.strikeIndex ?? 0, kind: strike,
         variant: this.localAuth?.attackVariant ?? 0, outcome: event.level === 'elevated' ? 'sunder' : 'hit', heat: event.heat ?? null, at: performance.now() });
     } else if (event.targetId === me) {
       // (on hardened plate, the clang is the whole of it: #steelStruck)
       if (!(event.steel >= 0.02)) {
-        this.#play(hurtRecipe(Math.random, { heavy: strike >= 2 || impact > 0.5, amount: swordDamageFor(quality) }), null, 1);
+        this.#play(hurtRecipe(Math.random, { heavy: strike >= 2 || impact > 0.5, amount: hitDamage }), null, 1);
       }
     } else {
       this.#play(swordHitRecipe(Math.random, { strike, quality, impact }), point, 0.8);
@@ -4094,10 +4096,12 @@ export class GameRuntime {
     const recipe = riposte ? riposteHitRecipe(Math.random, { clean: Boolean(event.clean) }) : swordHitRecipe(Math.random, { strike: 0, quality });
     if (event.playerId === me) {
       this.hud.hit(event.clean ? 'hit' : 'glance');
-      this.weapon.hitstop(riposte ? 0.085 : hitstopSeconds({ quality }), riposte ? 0.7 : hitKick({ quality }));
+      this.weapon.hitstop(riposte ? (event.clean ? 0.085 : 0.055) : hitstopSeconds({ quality }), riposte ? (event.clean ? 0.72 : 0.52) : hitKick({ quality }));
       this.#play(recipe, null, 1);
     } else if (event.targetId === me) {
-      this.#play(hurtRecipe(Math.random, { heavy: riposte, amount: event.damage ?? 20 }), null, 1);
+      if (!(event.steel >= 0.02)) {
+        this.#play(hurtRecipe(Math.random, { heavy: riposte, amount: event.damage ?? 20 }), null, 1);
+      }
       if (riposte) { this.#play(recipe, null, 0.7); this.cameraKick = Math.max(this.cameraKick, 0.08); }
     } else {
       this.#play(recipe, point, 0.85);
@@ -4152,7 +4156,13 @@ export class GameRuntime {
     if ((event.impacts ?? 1) >= 2) {
       this.#play(blockRecipe(Math.random, { heavy: true }), involved ? null : point, involved ? 1 : 0.8, 0.09);
       this.#play(sunderForceRecipe(), involved ? null : point, involved ? 0.9 : 0.7);
-      if (point && event.defenderId !== me) setTimeout(() => this.effects.blockBurst({ ...point, y: point.y + 0.15 }, blowDirection(defender, attacker), { heavy: true }), 90);
+      if (point && event.defenderId !== me) {
+        const timer = setTimeout(() => {
+          this.pendingEffectTimers?.delete(timer);
+          if (!this.disposed) this.effects.blockBurst({ ...point, y: point.y + 0.15 }, blowDirection(defender, attacker), { heavy: true });
+        }, 90);
+        (this.pendingEffectTimers ??= new Set()).add(timer);
+      }
       if (event.defenderId === me) this.cameraKick = Math.max(this.cameraKick, 0.12);
     }
     // the one who broke it may gloat, once the crunch has landed
@@ -5812,6 +5822,11 @@ export class GameRuntime {
   }
 
   dispose() {
+    this.disposed = true;
+    if (this.pendingEffectTimers) {
+      for (const timer of this.pendingEffectTimers) clearTimeout(timer);
+      this.pendingEffectTimers.clear();
+    }
     this.running = false;
     clearInterval(this.networkInputTimer);
     this.socket.setInputSampler?.(null);

@@ -3240,7 +3240,7 @@ function oneHitWaveImpact(room,caster,wave,point,contact,nowSec,world,cause=null
     // while only its Lightning strand continues vertically to this floor.
     ...(lightningGroundPoint?{lightningGroundPoint}:{}),
     ...(lightningVoidPoint?{lightningVoidPoint}:{}),
-    cause:cause??(contact?'terrain':'manual'),normal:contact?.normal??null,direction:wave.direction,
+    cause:cause??(contact?'terrain':'manual'),normal:contact?.normal??null,
     tiers:{...wave.tiers},form:'aerial',groundBlast,fromGround:Boolean(wave.fromGround),
     radius,yaw:null,air,direction:{...wave.direction},struck,fieldId:terminalFieldId,at:nowSec});
   resolveOneHitWave(room,caster,wave,nowSec);

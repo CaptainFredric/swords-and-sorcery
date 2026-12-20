@@ -22,6 +22,12 @@ const PAYLOAD_TINT = { fire: 0xff7a2a, frost: 0x7fd4ff, gale: 0xbfffe0, steel: 0
 
 const _helm = new THREE.Quaternion(), HELM_AXIS = new THREE.Vector3(0, 0.173, 0.985).normalize();
 const _ground = new THREE.Vector3(), _groundAt = new THREE.Vector3(), _groundTurn = new THREE.Euler(), _foot = new THREE.Vector3();
+const _upAxis = new THREE.Vector3(0, 1, 0);
+const _joltTint = new THREE.Color(0x9e4324);
+const _frayTint = new THREE.Color(0xd9c9a8);
+const _muzzle = new THREE.Vector3(), _hookAt = new THREE.Vector3(), _hookPrev = new THREE.Vector3(), _hookDir = new THREE.Vector3(), _hookTarget = new THREE.Vector3();
+const _segVec = new THREE.Vector3(), _streakDir = new THREE.Vector3(), _muzzleEnd = new THREE.Vector3(), _muzzleRest = new THREE.Vector3(), _fallbackTo = new THREE.Vector3();
+const _ropePts = [];
 export class MedescisionRenderer {
   #cgOffset = new THREE.Vector3();
   constructor(scene, model = 'v2.1') {
@@ -523,7 +529,7 @@ export class MedescisionRenderer {
     for (const entry of this.hitMaterials) {
       entry.hit.uRamHitAge.value = entry.hitTimes.map((t) => (nowSec - t >= 0 && nowSec - t < 0.30 ? nowSec - t : -1));
       if (joltPulse > 0 && !wrecked && !entry.hit.uRamHitAge.value.some((a) => a >= 0)) {
-        entry.m.emissive.copy(entry.emission).lerp(new THREE.Color(0x9e4324), 0.38 * joltPulse);
+        entry.m.emissive.copy(entry.emission).lerp(_joltTint, 0.38 * joltPulse);
         entry.m.emissiveIntensity = entry.intensity + 0.35 * joltPulse;
       } else {
         entry.m.emissive.copy(entry.emission);
@@ -534,46 +540,57 @@ export class MedescisionRenderer {
 
   #harpoonAndTether(state, nowSec, thrust = 0, flash = null) {
     const h = state.harpoon;
-    const muzzle = this.locator('fx_tether_origin', new THREE.Vector3());
+    const muzzle = this.locator('fx_tether_origin', _muzzle);
     const out = h.position && ['launched', 'embedded', 'retracting'].includes(h.state);
     this.flyer.visible = Boolean(out);
     for (const seg of this.ropeSegs) seg.visible = false;
     if (out) {
-      const at = new THREE.Vector3(h.position.x, h.position.y, h.position.z);
-      const dir = at.clone().sub(h.rope?.length > 1 ? new THREE.Vector3(h.rope.at(-2).x, h.rope.at(-2).y, h.rope.at(-2).z) : muzzle); const d = dir.length();
+      const at = _hookAt.set(h.position.x, h.position.y, h.position.z);
+      const prev = h.rope?.length > 1 ? _hookPrev.set(h.rope.at(-2).x, h.rope.at(-2).y, h.rope.at(-2).z) : muzzle;
+      const dir = _hookDir.subVectors(at, prev); const d = dir.length();
       this.flyer.position.copy(at);
-      if (d > 1e-3) this.flyer.lookAt(at.clone().add(dir));
+      if (d > 1e-3) this.flyer.lookAt(_hookTarget.addVectors(at, dir));
       for (const [prong, rest] of this.flyerProngs) prong.quaternion.copy(rest).multiply(PRONG_OPEN[h.prongs ? 1 : 0]);
       // the rope along the room's shape for it, from the launcher's own cable origin (a loose shot has none)
-      const pts = h.rope ? h.rope.map((p) => new THREE.Vector3(p.x, p.y, p.z)) : null;
-      if (pts) {
-        pts[0] = muzzle.clone();
+      const nPts = h.rope?.length ?? 0;
+      if (nPts > 0) {
+        while (_ropePts.length < nPts) _ropePts.push(new THREE.Vector3());
+        _ropePts[0].copy(muzzle);
+        for (let i = 1; i < nPts; i++) _ropePts[i].set(h.rope[i].x, h.rope[i].y, h.rope[i].z);
         const taut = (h.tension ?? 0) > 40;
         // a rope near its end frays pale
         const worn = h.ropeMax ? 1 - Math.max(0, Math.min(1, h.ropeHealth / h.ropeMax)) : 0;
-        this.ropeMat.color.setHex(taut ? ROPE_TAUT : ROPE).lerp(new THREE.Color(0xd9c9a8), Math.max(0, worn - 0.4) / 0.6);
-        for (let i = 1; i < pts.length && i <= this.ropeSegs.length; i++) {
-          const a = pts[i - 1], b = pts[i], seg = this.ropeSegs[i - 1], v = b.clone().sub(a), l = v.length();
+        this.ropeMat.color.setHex(taut ? ROPE_TAUT : ROPE).lerp(_frayTint, Math.max(0, worn - 0.4) / 0.6);
+        for (let i = 1; i < nPts && i <= this.ropeSegs.length; i++) {
+          const a = _ropePts[i - 1], b = _ropePts[i], seg = this.ropeSegs[i - 1];
+          const l = _segVec.subVectors(b, a).length();
           if (l < 1e-4) continue;
-          seg.visible = true; seg.position.copy(a).add(b).multiplyScalar(0.5); seg.scale.set(1, l, 1);
-          seg.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), v.normalize());
+          seg.visible = true; seg.position.addVectors(a, b).multiplyScalar(0.5); seg.scale.set(1, l, 1);
+          seg.quaternion.setFromUnitVectors(_upAxis, _segVec.multiplyScalar(1 / l));
         }
       }
     }
     // a white smear along the bore for a thrust, or out to the projectile it met
     let streakTo = null;
     if (flash?.kind === 'thrust' && flash.point) this.thrustPoint = new THREE.Vector3(flash.point.x, flash.point.y, flash.point.z);
-    if (thrust > 0) streakTo = this.thrustPoint ?? muzzle.clone().add(new THREE.Vector3(0, 0, 0).subVectors(this.locator('fx_harpoon_muzzle', new THREE.Vector3()), this.locator('fx_harpoon_rest_pos', new THREE.Vector3())).normalize().multiplyScalar(4));
+    if (thrust > 0) {
+      if (this.thrustPoint) streakTo = this.thrustPoint;
+      else {
+        this.locator('fx_harpoon_muzzle', _muzzleEnd);
+        this.locator('fx_harpoon_rest_pos', _muzzleRest);
+        streakTo = _fallbackTo.subVectors(_muzzleEnd, _muzzleRest).normalize().multiplyScalar(4).add(muzzle);
+      }
+    }
     if (flash?.kind === 'intercept' && flash.point) { this.interceptAt = nowSec; this.interceptPoint = new THREE.Vector3(flash.point.x, flash.point.y, flash.point.z); }
     const ic = this.interceptAt != null ? Math.max(0, 1 - (nowSec - this.interceptAt) / 0.15) : 0;
     if (ic > 0 && this.interceptPoint) streakTo = this.interceptPoint;
     const fade = Math.max(thrust, ic);
     this.streak.visible = Boolean(streakTo && fade > 0);
     if (this.streak.visible) {
-      const dir = streakTo.clone().sub(muzzle), d = dir.length();
-      this.streak.position.copy(muzzle).add(streakTo).multiplyScalar(0.5);
+      const d = _streakDir.subVectors(streakTo, muzzle).length();
+      this.streak.position.addVectors(muzzle, streakTo).multiplyScalar(0.5);
       this.streak.scale.set(1, d, 1);
-      this.streak.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+      if (d > 1e-5) this.streak.quaternion.setFromUnitVectors(_upAxis, _streakDir.multiplyScalar(1 / d));
       this.streak.material.opacity = 0.55 * fade;
     }
   }
