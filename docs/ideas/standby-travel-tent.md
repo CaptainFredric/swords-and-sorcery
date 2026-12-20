@@ -37,9 +37,11 @@ Consolidated from [README.md](../../README.md), [castleward-3d-asset-roadmap.md]
      - HP, Guard Stamina, Prowess, cooldowns, active buffs/afflictions (including whether a **Left Unspeared** harpoon / tether behavior should sever on tent swap — decide explicitly during implementation), equipped sword/spells/loadout, held objective/carry rules, team, and kills/score.
    - Optionally treat the emerging Spellblade as a fresh actor identity on the world layer (so any persistent world attachments like stuck arrows or footprints stay with A inside the tent, while the player's camera, input, and HUD cleanly transfer to B).
    - Brief **dark interior beat** (~0.15–0.35 s, or immediate cross-cut inside the dark flap) hides any camera snap so it feels completely natural.
-3. **Exit Choreography:**
+3. **Exit Choreography & Camera Fly-Over:**
+   - No portal flash or black-screen magic cut: after Spellblade A disappears inside `ENTER`, the camera can **rapidly fly across the map** straight to the destination `EXIT` tent (replacing or complementing the brief `0.22 s` interior beat in the initial prototype).
    - Spellblade B walks straight forward out of the destination tent's `EXIT` doorway with matching momentum/heading relative to the exit flap, keeping the player in uninterrupted control as soon as they clear the flap.
    - Outside observers at the destination simply see a Spellblade stride out of the `EXIT` tent as if they had been waiting inside.
+   - Calling the destination tent's sole usable flap `EXIT` playfully misleads the player while remaining literally true.
 4. **Multiplayer, Bots & Edge Cases:**
    - **Per-player transition lock / cooldown** so a player cannot re-trigger the exit tent immediately on emergence (or bounce infinitely between paired tents).
    - **One-way vs. paired:** Confirm whether each destination tent is strictly `EXIT`-only (as implied by the single `EXIT` placard) or can accept a return entry.
@@ -50,10 +52,20 @@ Consolidated from [README.md](../../README.md), [castleward-3d-asset-roadmap.md]
 
 ## Optional Flavor / Future Polish Ideas
 
-- A muffled tent-flap rustle and quiet bootsteps during the dark beat (zero teleport whoosh or magic chime).
-- In rare/future moments, Spellblade A's subtle lingering presence (e.g., sitting/waiting inside, or faint muffled grumble) — played deadpan, never explaining the joke.
+- A muffled tent-flap rustle and quiet bootsteps during the transition (zero teleport whoosh or magic chime).
+- **Spectator reveal:** Spellblade A occasionally exits the departure tent a few seconds later, stretches, and wanders off in the background.
 - A tiny **Waitlist / Standby** clipboard or cot prop inside the dark tent just barely visible as you enter.
 - A deadpan narrator/subtitle variant only if recorded by the creator later (no invented placeholder lines).
+
+## Related Models & ChatGPT Thread Findings ("Improve Medescision Design")
+
+Recovered from the signed-in ChatGPT thread:
+- **Standby Tent source reference:** A **20,000-triangle** tent model generated in October (Oct 17) was referenced in the thread, though not attached there. Signage should be added separately in Blender/game so one tent mesh serves both `STANDBY, SPELLBLADE` / `ENTER` and `EXIT`.
+- **Three attached Rodin GLB reconstructions** (unrigged single meshes with `2048×2048` PBR textures, in attached ZIPs `c922ddd7-f760-44b3-a882-9b02a79454b0.zip`, `0c53f722-0bd6-4e13-a5d0-6f0d039aab4a.zip`, `e0105bde-d3de-48b1-aad8-b0dd1aa5fe35.zip`):
+  1. **Mechanical Sparring Apparatus** (training dummy) — `30,000` triangles, `13.82 MB` PBR. Freestanding wooden central post, padded burgundy torso target, iron helm cap, two symmetrical articulated padded arms with pin joints, circular iron-bound rotating socket, four-foot braced stand (no weapons, shield, or lettering). Planned for deterministic sweeps/strikes/parry reactions, *Rigid Riposte* practice, and *Prowess*/*Guard*/damage measurement.
+  2. **Arcane Engineering Forge** — `20,000` triangles, `10.39 MB` PBR (separate unassigned emissive texture; frontage along Z).
+  3. **Equipment Requisition Station** — `20,000` triangles, `11.33 MB` PBR (static asset; shallow sockets, unseparated chest lids).
+- **Additional generated 2×2 sheet:** **Movable siege mantlet** (prompted at the end of the thread).
 
 ## Related Existing Assets in the Repo
 
