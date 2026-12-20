@@ -11,6 +11,7 @@ import {
   stepStandbyTents,
   tentLocalToWorld,
 } from '../../shared/sim/standbyTents.mjs';
+import { createStandbyFlyover, sampleStandbyFlyover } from '../../client/worlds/kit/standbyFlyover.mjs';
 
 test('Standby / Travel Tent signage follows canon and rejects STANDOUT wording', () => {
   const entry = CASTLEWARD_STANDBY_TENTS.find((t) => t.role === 'entry');
@@ -107,4 +108,20 @@ test('mounted players do not trigger Standby Tent and occupied exits nudge emerg
   stepStandbyTents(r, 2.5, CASTLEWARD);
   assert.ok(Math.hypot(p.position.x - blocker.position.x, p.position.z - blocker.position.z) >= 0.85,
     'emerging Spellblade steps clear of an occupied EXIT threshold');
+});
+
+test('standbyFlyover arcs briskly over rooftops from Entry tent to Exit tent and completes cleanly', () => {
+  const ev = {
+    entryPos: { x: -11.9, y: 0, z: -4.8 },
+    exitPos: { x: 12.2, y: 0, z: -16.0 },
+  };
+  const fly = createStandbyFlyover(ev, 1000);
+  assert.ok(fly);
+  const start = sampleStandbyFlyover(fly, 1000);
+  const mid = sampleStandbyFlyover(fly, 1000 + fly.durationMs * 0.5);
+  const end = sampleStandbyFlyover(fly, 1000 + fly.durationMs + 1);
+  assert.ok(start && mid);
+  assert.equal(end, null, 'fly-over returns control once elapsed');
+  assert.ok(mid.pos.y > start.pos.y + 4, 'camera arcs above the rooftops mid-flight');
+  assert.ok(Math.abs(mid.pos.x - (fly.from.x + fly.to.x) / 2) < 1e-3);
 });

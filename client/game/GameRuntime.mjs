@@ -9,6 +9,7 @@ import { StructureRenderer } from '../worlds/StructureRenderer.mjs';
 import { EdgeBoundaryRenderer } from '../worlds/EdgeBoundaryRenderer.mjs';
 import { MachineFleetRenderer } from '../worlds/MachineFleetRenderer.mjs';
 import { edgePresentedRadius } from '../../shared/src/edgeBoundary.mjs';
+import { createStandbyFlyover, sampleStandbyFlyover } from '../worlds/kit/standbyFlyover.mjs';
 import {FightFlightRenderer} from '../worlds/FightFlightRenderer.mjs';
 import {ValkyrieKnightAuras} from '../worlds/valkyrieFireVisual.mjs';
 import {FlightCameraMotion} from './FlightCameraMotion.mjs';
@@ -957,7 +958,7 @@ export class GameRuntime {
     this.localState=null;this.localAuth=null;this.input.oneHitWaveId=null;this.input.oneHitAimUntil=null;this.deathCam=null;
     this.predictionHistory=[];
     this.lastSeparationKey=null;
-    this.chase=0;this.chaseOut=0;this.chaseAim=null;this.disasterReveal=null;this.siegeCamera=null;
+    this.chase=0;this.chaseOut=0;this.chaseAim=null;this.disasterReveal=null;this.siegeCamera=null;this.standbyFlyover=null;
     this.flightDashPresentation.reset();
     this.weapon.cancelAttack();this.weapon.setGuard(false);this.weapon.cancelCast();
     this.weapon.resetBlusterFacing();
@@ -1836,6 +1837,9 @@ export class GameRuntime {
       const wrecked=['bibyeDestroyed','soFistDestroyed','fightFlightDestroyed','dragOonDestroyed'].includes(event.type)||(event.type==='medescision'&&event.kind==='wrecked');
       if(wrecked)this.encounters.machineDestroyed(event.machineId??event.ballistaId,event.attackerId??event.killerId??null);
       // a siege machine's Skill swapped from the seat: said plainly, and kept as the loadout's choice
+      if (event.type === 'standbyTentSwap' && event.playerId === this.playerId) {
+        this.standbyFlyover = createStandbyFlyover(event, performance.now());
+      }
       if (event.type === 'siegeSkillChosen' && event.playerId === this.playerId) {
         this.hud.flashText(`SKILL · ${(SIEGE_SKILL_NAMES[event.skill] ?? event.skill).toUpperCase()}`, '', 900);
         this.onSiegeSkillChosen?.(event);
@@ -5772,6 +5776,16 @@ export class GameRuntime {
 
   #renderCamera(camera, firstPerson) {
     const { renderer, scene } = this;
+    if (this.standbyFlyover) {
+      const sample = sampleStandbyFlyover(this.standbyFlyover, performance.now());
+      if (sample) {
+        camera.position.set(sample.pos.x, sample.pos.y, sample.pos.z);
+        camera.lookAt(sample.look.x, sample.look.y, sample.look.z);
+        firstPerson = false;
+      } else {
+        this.standbyFlyover = null;
+      }
+    }
     camera.layers.set(0);
     const ballista=this.world?.biByeLlista;
     const clear=Boolean(firstPerson&&this.localAuth?.alive&&this.localAuth?.operatingBallistaId&&(this.siegeView==='clear'||this.clearBlend>.02));
