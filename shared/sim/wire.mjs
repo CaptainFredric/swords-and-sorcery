@@ -244,6 +244,7 @@ export function serializeDragOon(m, nowSec = 0) {
     sprayHeld: Boolean(m.sprayHeld),
     sprayPrepStartedAt: m.sprayPrepStartedAt ?? null,
     sprayActiveAt: m.sprayActiveAt ?? null,
+    sprayAerosol: Boolean(m.sprayHeld && m.sprayAerosol),
     leap: m.leap ? { ...m.leap } : null,
     leapReadyAt: m.leapReadyAt ?? 0,
     steamReadyAt: m.steamReadyAt ?? 0,
@@ -555,6 +556,7 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
       ...(f.barricade ? { barricade: true } : {}),
       ...(f.steelTier ? { steelTier: f.steelTier } : {}),
       ...(f.tiers ? { tiers: f.tiers } : {}),
+      ...(f.aerosol ? { aerosol: true } : {}),
       bornAt: f.bornAt, expiresAt: f.expiresAt,
     })),
     dragOonSteamRings: (room.dragOonSteamRings ?? []).map(r => ({

@@ -49,6 +49,7 @@ export function triggerDesolationSpray(room, m, player, down, now) {
     // never modifies attack delay, damage, fuel consumption, or control.
     const rng = room?.siegeRandom?.() ?? Math.random();
     const aerosolGag = rng < DRAG_OON_TUNING.spray.rareAerosolProbability;
+    m.sprayAerosol = aerosolGag;
     room?.events?.push({
       type: 'dragOonSprayStarted',
       machineId: m.id,
@@ -142,6 +143,7 @@ export function stepDesolationSpray(room, m, dt, now) {
         sweepTangent,
         powerMult,
         tiers: { ...tiers },
+        ...(m.sprayAerosol ? { aerosol: true } : {}),
         bornAt: now,
         lingerSec,
         stoppedAt: null,
