@@ -183,6 +183,215 @@ function addOctCliffPillar(builder, x, z, radius, top, bottom, r) {
   }
 }
 
+/** Add an instanced rainforest canopy sea, moss drapes, cascading vines,
+ * distant waterfalls, and layered jungle-draped mountain ridges. */
+function buildRainforestSurroundings(group, world, materials, r) {
+  const dummy = new THREE.Object3D();
+  const color = new THREE.Color();
+
+  // 1. Dense INSTANCED rainforest canopy sea blanketing the valley floor, ravine slopes,
+  //    and outer cliff flanks (~420 lush multi-tier trees in just 3 draw calls!).
+  const treeSpots = [];
+  for (let i = 0; i < 420; i++) {
+    const a = rand(i * 3.1 + 1.7) * Math.PI * 2;
+    const band = i < 160 ? 58 + rand(i * 5.3 + 11) * 85 : 135 + rand(i * 7.1 + 29) * 320;
+    const x = Math.cos(a) * band;
+    const z = Math.sin(a) * (band * 1.15);
+    // Keep clear of the central playable ravine column & bridge drop view directly underneath.
+    if (Math.abs(x) < 28 && Math.abs(z) < 62) continue;
+    if (Math.abs(x) < 48 && Math.abs(z) > 85 && Math.abs(z) < 126) continue;
+    const y = terrainHeight(x, z);
+    // Ensure treetops beneath the arena stay well below the root shelves (Y = -9)
+    // and well below the camp decks (Y = 0).
+    const maxAllowedTop = (Math.abs(x) < 58 && Math.abs(z) < 128) ? -14 : 999;
+    const s = (0.95 + rand(i * 2.7 + 92) * 1.65) * (band > 200 ? 1.35 : 1.0);
+    const trunkH = 12 * s;
+    const topY = y + trunkH + 5 * s;
+    const finalScale = topY > maxAllowedTop ? Math.max(0.45, (maxAllowedTop - y) / 17) : s;
+    if (y + finalScale * 8 > maxAllowedTop) continue;
+    treeSpots.push({ x, y, z, s: finalScale, seed: i, rot: rand(i + 31) * Math.PI * 2 });
+  }
+
+  const trunkGeo = new THREE.CylinderGeometry(0.65, 1.35, 13, 6);
+  const trunkMat = new THREE.MeshLambertMaterial({ color: 0x4b3828, flatShading: true });
+  const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, treeSpots.length);
+  trunks.name = 'rainforest-canopy-trunks';
+
+  // Broad umbrella-shaped rainforest crown (faceted low-poly to match Castleward art style!)
+  const crownGeo = new THREE.IcosahedronGeometry(6.8, 0);
+  crownGeo.scale(1.22, 0.52, 1.22);
+  const crownMat = new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true });
+  const crownsMain = new THREE.InstancedMesh(crownGeo, crownMat, treeSpots.length);
+  crownsMain.name = 'rainforest-canopy-crowns';
+  const crownsUpper = new THREE.InstancedMesh(crownGeo, crownMat, treeSpots.length);
+  crownsUpper.name = 'rainforest-canopy-upper-tiers';
+
+  const greens = [0x264f2d, 0x2f6334, 0x3b7639, 0x498541, 0x568d3f, 0x345e3c];
+  const highlights = [0x4c8740, 0x5f9946, 0x72a34c, 0x3d733f, 0xd8a88d, 0xe3b888];
+
+  treeSpots.forEach((t, idx) => {
+    dummy.position.set(t.x, t.y + 6.0 * t.s, t.z);
+    dummy.rotation.set(0, t.rot, 0);
+    dummy.scale.set(t.s, t.s, t.s);
+    dummy.updateMatrix();
+    trunks.setMatrixAt(idx, dummy.matrix);
+
+    dummy.position.set(t.x, t.y + 12.2 * t.s, t.z);
+    dummy.scale.set(t.s * (0.95 + (idx % 3) * 0.14), t.s * 0.9, t.s * (0.95 + ((idx + 1) % 3) * 0.14));
+    dummy.updateMatrix();
+    crownsMain.setMatrixAt(idx, dummy.matrix);
+    color.setHex(greens[idx % greens.length]);
+    crownsMain.setColorAt(idx, color);
+
+    const ox = Math.cos(t.rot) * 1.9 * t.s;
+    const oz = Math.sin(t.rot) * 1.9 * t.s;
+    dummy.position.set(t.x + ox, t.y + 14.8 * t.s, t.z + oz);
+    dummy.scale.set(t.s * 0.72, t.s * 0.72, t.s * 0.72);
+    dummy.updateMatrix();
+    crownsUpper.setMatrixAt(idx, dummy.matrix);
+    // Rare flowering blossom tops matching the arena's colossal flowering trees!
+    const pick = idx % 17 === 0 ? highlights[4] : (idx % 23 === 0 ? highlights[5] : highlights[idx % 4]);
+    color.setHex(pick);
+    crownsUpper.setColorAt(idx, color);
+  });
+  trunks.instanceMatrix.needsUpdate = true;
+  crownsMain.instanceMatrix.needsUpdate = true;
+  crownsUpper.instanceMatrix.needsUpdate = true;
+  if (crownsMain.instanceColor) crownsMain.instanceColor.needsUpdate = true;
+  if (crownsUpper.instanceColor) crownsUpper.instanceColor.needsUpdate = true;
+  group.add(trunks, crownsMain, crownsUpper);
+
+  // 2. Moss drapes & cascading hanging vines along the outer cliff edges & tree pillars (1 batched draw call).
+  const foliage = new FacetBuilder();
+  const vineKit = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    flatShading: true,
+    roughness: 0.94,
+    metalness: 0.0,
+    side: THREE.DoubleSide,
+  });
+  materials._rainforestFoliage = vineKit;
+  materials._rainforestTrunkMat = trunkMat;
+  materials._rainforestCrownMat = crownMat;
+
+  const mossColors = [0x3b6e35, 0x4b7f3b, 0x2f5a2e, 0x5c8f41];
+  const vineColor = 0x2e5e2e;
+  const addVineCluster = (x, topY, z, outX, outZ, count) => {
+    for (let k = 0; k < count; k++) {
+      const spread = (r() - 0.5) * 4.2;
+      const vx = x + outX * 0.25 + (outZ !== 0 ? spread : 0);
+      const vz = z + outZ * 0.25 + (outX !== 0 ? spread : 0);
+      const drop = 5.5 + r() * 14.0;
+      const c = mossColors[(k + Math.floor(r() * 4)) % mossColors.length];
+      // Dense cascading curtain of multi-strand vines hugging the rock face
+      foliage.lump({ cx: vx, cy: topY - 0.55, cz: vz, rx: 0.95 + r() * 0.8, ry: 0.45 + r() * 0.3, rz: 0.95 + r() * 0.8, color: c, rand: r, detail: 0, shade: 0.14 });
+      for (const sOff of [-0.45, 0.45]) {
+        const sx = vx + (outZ !== 0 ? sOff : 0);
+        const sz = vz + (outX !== 0 ? sOff : 0);
+        const sDrop = drop * (0.65 + r() * 0.5);
+        addOrientedBeam(foliage, [sx, topY - 0.3, sz], [sx + outX * 0.08, topY - sDrop, sz + outZ * 0.08], 0.28 + r() * 0.12, 0.26, vineColor, r);
+      }
+      if (r() > 0.3) {
+        foliage.lump({ cx: vx + outX * 0.06, cy: topY - drop * 0.35, cz: vz + outZ * 0.06, rx: 0.72, ry: 0.85, rz: 0.72, color: 0x356934, rand: r, detail: 0, shade: 0.12 });
+      }
+    }
+  };
+  // Outer canopy cliff rims (east & west sides)
+  for (const sx of [-1, 1]) {
+    for (let z = -60; z <= 60; z += 14) {
+      addVineCluster(sx * 43.8, 11.4, z, sx, 0, 2);
+    }
+  }
+  // Colossal tree rock pillars wrapped in mossy ledges and cascading vines
+  for (const tree of world.trees) {
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + r() * 0.4;
+      const ox = Math.cos(a), oz = Math.sin(a);
+      addVineCluster(tree.x + ox * tree.radius * 1.25, -0.5, tree.z + oz * tree.radius * 1.25, ox, oz, 2);
+    }
+    // Lush moss shoulder hugging the cliff top around each giant trunk
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2 + 0.3;
+      foliage.lump({
+        cx: tree.x + Math.cos(a) * tree.radius * 1.15,
+        cy: -0.25,
+        cz: tree.z + Math.sin(a) * tree.radius * 1.15,
+        rx: tree.radius * 0.55,
+        ry: 0.9,
+        rz: tree.radius * 0.55,
+        color: mossColors[i % mossColors.length],
+        rand: r,
+        detail: 0,
+      });
+    }
+  }
+  if (foliage.triangleCount) {
+    group.add(facetMesh(foliage, vineKit, {
+      castShadow: false,
+      receiveShadow: true,
+      name: 'rainforest-vines-and-moss',
+    }));
+  }
+
+  // 3. Layered jungle-draped mountain massifs (replaces bare pointy grey cones!).
+  const ridgeGeo = new THREE.DodecahedronGeometry(1, 0);
+  const ridgeMat = new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true });
+  materials._rainforestRidgeMat = ridgeMat;
+  const ridgeCount = 26;
+  const ridges = new THREE.InstancedMesh(ridgeGeo, ridgeMat, ridgeCount);
+  ridges.name = 'rainforest-mountain-massifs';
+  const ridgeColors = [0x4c6e58, 0x577b62, 0x3e5f49, 0x618269];
+  for (let i = 0; i < ridgeCount; i++) {
+    const angle = (i / ridgeCount) * Math.PI * 2 + (rand(i + 9) - 0.5) * 0.14;
+    const dist = i % 2 === 0 ? 310 + rand(i + 15) * 90 : 380 + rand(i + 23) * 105;
+    const x = Math.cos(angle) * dist;
+    const z = Math.sin(angle) * (dist * 1.1);
+    const y = terrainHeight(x, z);
+    const w = 62 + rand(i + 37) * 58;
+    const h = 48 + rand(i + 41) * 62;
+    const d = 48 + rand(i + 53) * 44;
+    dummy.position.set(x, y + h * 0.35, z);
+    dummy.rotation.set(0, rand(i + 61) * Math.PI, 0);
+    dummy.scale.set(w, h, d);
+    dummy.updateMatrix();
+    ridges.setMatrixAt(i, dummy.matrix);
+    color.setHex(ridgeColors[i % ridgeColors.length]);
+    ridges.setColorAt(i, color);
+  }
+  ridges.instanceMatrix.needsUpdate = true;
+  if (ridges.instanceColor) ridges.instanceColor.needsUpdate = true;
+  group.add(ridges);
+
+  // 4. Distant misty rainforest waterfalls plunging off jungle-draped cliff ridges with mist clouds.
+  const waterMat = new THREE.MeshBasicMaterial({
+    color: 0xcbeee8,
+    transparent: true,
+    opacity: 0.38,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  materials._rainforestWaterMat = waterMat;
+  for (const [wx, wz, rotY, width, height] of [
+    [-265, -95, 1.15, 14, 92],
+    [275, 108, -1.9, 16, 98],
+    [-210, 290, 0.55, 13, 86],
+    [225, -295, -2.5, 14, 88],
+  ]) {
+    const wy = terrainHeight(wx, wz);
+    const fall = new THREE.Mesh(new THREE.PlaneGeometry(width, height), waterMat);
+    fall.position.set(wx, wy + height * 0.45, wz);
+    fall.rotation.y = rotY;
+    fall.name = 'rainforest-distant-waterfall';
+    group.add(fall);
+    // Mist base puff at the waterfall plunge pool
+    const mist = new THREE.Mesh(new THREE.IcosahedronGeometry(width * 0.9, 0), waterMat);
+    mist.scale.set(1.6, 0.55, 1.6);
+    mist.position.set(wx, wy + 4, wz);
+    mist.name = 'rainforest-waterfall-mist';
+    group.add(mist);
+  }
+}
+
 /** No added collision. The ravine remains dangerous, but sits cleanly within
  * an expansive forested highland landscape with sealed rock foundations. */
 export function buildHighGroundsSurroundings(group, world, materials) {
@@ -275,20 +484,8 @@ export function buildHighGroundsSurroundings(group, world, materials) {
     name: 'high-grounds-cliff-foundations',
   }));
 
-  // Distant mountain silhouettes and forested outer slopes.
-  for (let i = 0; i < 13; i++) {
-    const angle = i * 2 * Math.PI / 13;
-    const x = Math.cos(angle) * (305 + (i % 3) * 35), z = Math.sin(angle) * (355 + (i % 4) * 27);
-    const y = terrainHeight(x, z);
-    scenicMesh(group, new THREE.ConeGeometry(40 + (i % 3) * 18, 90 + (i % 4) * 23, 5),
-      i % 3 === 0 ? materials.cliff : materials.distantRidge, [x, y + 35, z], 'distant-highland-' + i);
-  }
-  for (let i = 0; i < 82; i++) {
-    const a = rand(i + 1) * Math.PI * 2, rDist = 140 + rand(i + 47) * 285;
-    const x = Math.cos(a) * rDist, z = Math.sin(a) * rDist;
-    const y = terrainHeight(x, z);
-    createScenicTree(group, materials, x, y, z, 1.2 + rand(i + 92) * 1.3, i);
-  }
+  // Build lush instanced rainforest canopy, moss drapes, hanging vines, mountain massifs, and waterfalls.
+  buildRainforestSurroundings(group, world, materials, r);
 }
 
 /** Draw an arched timber-and-stone truss bay under a sky-bridge span. */
@@ -559,16 +756,16 @@ export function deckMaterials(materials) {
 
 export function highGroundsSceneryMaterials() {
   return {
-    cliff: sceneryMaterial(0x706f61),
-    underwood: sceneryMaterial(0x4f3b2d),
-    valley: sceneryMaterial(0x677b59),
-    distantRidge: sceneryMaterial(0x7b8477),
-    bark: sceneryMaterial(0x604932),
+    cliff: sceneryMaterial(0x636755),
+    underwood: sceneryMaterial(0x463426),
+    valley: sceneryMaterial(0x365b33),
+    distantRidge: sceneryMaterial(0x4f715a),
+    bark: sceneryMaterial(0x523c29),
     metalTrim: sceneryMaterial(0xb69c67),
     lamp: sceneryMaterial(0xf5df95),
     bloom: sceneryMaterial(0xe9b99e),
-    farGreen: sceneryMaterial(0x748f6e),
-    farOlive: sceneryMaterial(0x8c9570),
+    farGreen: sceneryMaterial(0x3b7339),
+    farOlive: sceneryMaterial(0x588641),
     farAzure: sceneryMaterial(0x4f759e),
     farCrimson: sceneryMaterial(0x9c625b),
   };

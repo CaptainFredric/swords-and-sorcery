@@ -729,7 +729,7 @@ export class SiegeWorkshopScene {
           const center = box.getCenter(new THREE.Vector3());
           model.userData = {
             isAuthored: true, machineId: id, argonHand: id==='soFist'&&Boolean(this.argonHandInstalled),
-            experimentalPrototype: id === 'dragOon',
+            experimentalPrototype: false,
             restingBounds: restingPoseBox, motionBounds: box,
             bounds: { size: { x: size.x, y: size.y, z: size.z }, center: center.toArray() },
           };

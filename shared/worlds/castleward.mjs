@@ -1,4 +1,5 @@
 import { propSolids } from './props.mjs';
+import { CASTLEWARD_STANDBY_TENTS } from '../sim/standbyTents.mjs';
 
 function yawToward(x, z, targetX = 0, targetZ = 0) {
   // Movement forward is (-sin(yaw), -cos(yaw)).
@@ -224,5 +225,6 @@ export const CASTLEWARD = Object.freeze({
     { id: 'green-to-south', from: [0, 0, -7], to: [0, 0, -20], kind: 'run' },
     { id: 'meadow-to-tourney', from: [13.8, 0, -3], to: [13.8, 0, -15], kind: 'run' },
   ]),
+  standbyTents: CASTLEWARD_STANDBY_TENTS,
   abyssY: -9,
 });

@@ -586,13 +586,13 @@ test('All Abort!: incomplete disembarkers take trauma, one atomic destruction, s
   assert.equal(driver.operatingDragOonId, null);
   assert.equal(paxEvac.aboardDragOonId, null);
 
-  // Part B: Standard public Siege Blades rejects drag-oon; Experimental Siege Blades allows it cleanly
+  // Part B: Standard public Siege Blades now includes DRAG-OON alongside the other four siege machines
   const stdRoom = makeRoom(GAME_MODES.SIEGE_BLADES, makeFlatWorld(), { isPrivate: false });
-  stdRoom.siegeBlades = createSiegeBladesState(stdRoom, { experimentalDragOon: true }); // public room ignores experimentalDragOon
-  assert.equal(stdRoom.siegeBlades.experimentalDragOon, false);
+  stdRoom.siegeBlades = createSiegeBladesState(stdRoom, {});
+  assert.equal(stdRoom.siegeBlades.experimentalDragOon, true);
   const hpStd = addActor(stdRoom, 'h1', { team: TEAMS.ATTACKERS }, 1);
   beginSiegeBladesSelection(stdRoom, 2.0);
-  assert.equal(selectSiegeBladesMachine(stdRoom, hpStd, DRAG_OON_ID, 2.5), false);
+  assert.equal(selectSiegeBladesMachine(stdRoom, hpStd, DRAG_OON_ID, 2.5), true);
 
   const expRoom = makeRoom(GAME_MODES.SIEGE_BLADES, makeFlatWorld(), { isPrivate: true });
   expRoom.siegeBlades = createSiegeBladesState(expRoom, { experimentalDragOon: true, teamSize: 1 });

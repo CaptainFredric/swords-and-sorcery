@@ -13,7 +13,7 @@ const classification=Object.freeze({
  'bi-bye-llista':'TWIN-BOLT SIEGE ARTILLERY',
  'so-fist-ication':'MECHANICAL BATTERING RAM',
  'fight-and-flight':'AERIAL SIEGE APPARATUS',
- 'drag-oon':'EXPERIMENTAL INCENDIARY PROTOTYPE',
+ 'drag-oon':'INCENDIARY SIEGE FORTRESS',
  'medescision':'FIELD RESCUE CARRIAGE',
 });
 

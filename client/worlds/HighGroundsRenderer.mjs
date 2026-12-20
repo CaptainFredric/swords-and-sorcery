@@ -19,11 +19,11 @@ import { FlameSet } from './kit/flames.mjs';
 import { buildHighGroundsAtmosphere } from './highGroundsAtmosphere.mjs';
 
 export const HIGH_GROUNDS_LIGHTING = Object.freeze({
-  cameraFar: 610,
-  background: 0xb2cbd2,
-  fog: Object.freeze({ color: 0xb2cbd2, density: 0.0042 }),
-  hemisphere: Object.freeze({ skyColor: 0xedf2e7, groundColor: 0x566755, intensity: 2.1 }),
-  sun: Object.freeze({ color: 0xffdf9c, intensity: 2.35, position: Object.freeze([-65, 86, -40]) }),
+  cameraFar: 640,
+  background: 0xa6cbbd,
+  fog: Object.freeze({ color: 0xa6cbbd, density: 0.0038 }),
+  hemisphere: Object.freeze({ skyColor: 0xe3f2e6, groundColor: 0x3b593c, intensity: 2.15 }),
+  sun: Object.freeze({ color: 0xffe09d, intensity: 2.4, position: Object.freeze([-65, 86, -40]) }),
 });
 
 function mesh(parent, geometry, material, position, shadows = false) {
@@ -270,37 +270,78 @@ export class HighGroundsRenderer {
       addRampStructure(wood, ramp, r);
     }
 
-    // Massive tree silhouettes with buttressed trunks grounded cleanly on their cliff pillars.
+    // Massive ancient rainforest hero trees with flared buttress roots, spreading boughs,
+    // lush multi-tier emerald under-canopy, flowering upper blooms, and hanging vines.
+    const leafMat = new THREE.MeshStandardMaterial({ color: 0x326636, roughness: 0.9, metalness: 0 });
+    this.materials.rainforestLeaf = leafMat;
+    const leafBrightMat = new THREE.MeshStandardMaterial({ color: 0x4b8740, roughness: 0.88, metalness: 0 });
+    this.materials.rainforestLeafBright = leafBrightMat;
     for (const tree of HIGH_GROUNDS.trees) {
       const bark = mesh(this.group,
-        new THREE.CylinderGeometry(tree.radius * .57, tree.radius * .78, tree.height, 8),
+        new THREE.CylinderGeometry(tree.radius * .54, tree.radius * .78, tree.height, 8),
         this.materials.wood, [tree.x, tree.height / 2 - 1, tree.z], true);
       bark.rotation.y = .18;
-      // Flared bark root collar anchoring each trunk cleanly into its octagonal rock pillar.
+      // Flared bark root collar + 6 radiating rainforest buttress roots hugging the cliff pillar.
       wood.prism({
         cx: tree.x,
         cy: -1.1,
         cz: tree.z,
         radiusBottom: tree.radius * 1.15,
         radiusTop: tree.radius * 0.72,
-        height: 4.5,
+        height: 4.8,
         sides: 8,
         color: P.timberDark,
         rand: r,
         rotY: 0.18,
       });
+      for (let b = 0; b < 6; b++) {
+        const a = (b / 6) * Math.PI * 2 + 0.18;
+        addOrientedBeam(wood,
+          [tree.x + Math.cos(a) * tree.radius * 1.38, -0.7, tree.z + Math.sin(a) * tree.radius * 1.38],
+          [tree.x + Math.cos(a) * tree.radius * 0.42, 4.6 + (b % 2) * 1.2, tree.z + Math.sin(a) * tree.radius * 0.42],
+          0.95, 1.35, P.timberDark, r);
+      }
       const bloom = this.materials[tree.bloom] ?? this.materials.rose;
       const crownY = tree.height - 5;
-      for (let i = 0; i < 7; i++) {
-        const a = i * Math.PI * 2 / 7;
-        const outer = (i % 2 ? 1 : .72) * tree.radius * 1.55;
+      // Spreading heavy rainforest boughs supporting the canopy + hanging liana vines.
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2 + r() * 0.2;
+        const reach = tree.radius * (1.75 + (i % 2) * 0.55);
+        const bx = tree.x + Math.cos(a) * reach;
+        const bz = tree.z + Math.sin(a) * reach;
+        const by = crownY - 1.5 + (i % 3) * 1.1;
+        addOrientedBeam(wood,
+          [tree.x, crownY - 6.8, tree.z],
+          [bx, by, bz],
+          tree.radius * 0.24, tree.radius * 0.24, P.timber, r);
+        // Hanging liana vine cascading from each outer bough.
+        addOrientedBeam(wood,
+          [bx * 0.75 + tree.x * 0.25, by - 0.6, bz * 0.75 + tree.z * 0.25],
+          [bx * 0.75 + tree.x * 0.25 + (r() - 0.5) * 0.9, by - 9.0 - r() * 5.0, bz * 0.75 + tree.z * 0.25 + (r() - 0.5) * 0.9],
+          0.16, 0.16, 0x2e5e2e, r);
+      }
+      // Broad dark-emerald rainforest under-canopy umbrella + sunlit mid layer + blooming crown puffs.
+      for (let i = 0; i < 8; i++) {
+        const a = i * Math.PI * 2 / 8;
+        const outer = (i % 2 ? 1.05 : .78) * tree.radius * 1.8;
         const x = tree.x + Math.cos(a) * outer;
         const z = tree.z + Math.sin(a) * outer;
-        const y = crownY + (i % 3 - 1) * 2.3;
-        this.blooms.push(mesh(this.group, new THREE.IcosahedronGeometry(tree.radius * .91, 0), bloom, [x, y, z]));
+        const y = crownY - 2.6 + (i % 2) * 0.9;
+        const pad = new THREE.IcosahedronGeometry(tree.radius * 1.08, 0);
+        pad.scale(1.22, 0.52, 1.22);
+        this.blooms.push(mesh(this.group, pad, i % 2 ? leafMat : leafBrightMat, [x, y, z]));
       }
-      this.blooms.push(mesh(this.group, new THREE.IcosahedronGeometry(tree.radius * 1.05, 0),
-        this.materials.leaf, [tree.x, crownY - 3.7, tree.z]));
+      for (let i = 0; i < 7; i++) {
+        const a = i * Math.PI * 2 / 7 + 0.22;
+        const outer = (i % 2 ? 1 : .68) * tree.radius * 1.48;
+        const x = tree.x + Math.cos(a) * outer;
+        const z = tree.z + Math.sin(a) * outer;
+        const y = crownY + 0.6 + (i % 3 - 1) * 2.1;
+        this.blooms.push(mesh(this.group, new THREE.IcosahedronGeometry(tree.radius * .9, 0), bloom, [x, y, z]));
+      }
+      const centerCap = new THREE.IcosahedronGeometry(tree.radius * 1.35, 1);
+      centerCap.scale(1.18, 0.58, 1.18);
+      this.blooms.push(mesh(this.group, centerCap, this.materials.rainforestLeafBright, [tree.x, crownY + 2.4, tree.z]));
     }
 
     if (stone.triangleCount) this.group.add(facetMesh(stone, this.solidKit.stone, { castShadow: true, receiveShadow: true, name: 'high-grounds-solid-stone' }));

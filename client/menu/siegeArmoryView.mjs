@@ -168,7 +168,7 @@ const DRAG_OON_MACHINE = Object.freeze({
   name: 'DRAG-OON',
   mark: 'FLAME',
   icon: 'desolationSpray',
-  experimental: true,
+  experimental: false,
   subtitle: 'LEFT THE STOVE ON, ON PURPOSE.',
   overview: 'A heavy, eight-wheeled armored fortress with two flame cannons and four sheltered casting stations for allied crew.',
   preview: 'A heavy, eight-wheeled armored fortress with two flame cannons and four sheltered casting stations for allied crew.',
@@ -466,13 +466,16 @@ export function medescisionArmoryEntry(choice) {
   const selected = normalizeSiegeLoadout(choice);
   return { ...MEDESCISION_MACHINE, skills: formatSkills('medescision', selected) };
 }
-// The prototype machines, in the order the Armory's prototype button walks them (Medescision graduated, 10 December).
-export const EXPERIMENTAL_SIEGE_MACHINES = Object.freeze(['dragOon']);
+// All five siege machines are now graduated regular machines (Medescision Dec 10; DRAG-OON graduated).
+export const EXPERIMENTAL_SIEGE_MACHINES = Object.freeze([]);
 export const isExperimentalSiegeMachine = (id) => EXPERIMENTAL_SIEGE_MACHINES.includes(id);
-export function siegeArmoryView(choice, { experimental = false } = {}) {
+export function siegeArmoryView(choice, _options = {}) {
   const selected = normalizeSiegeLoadout(choice);
-  const base = [...MACHINES.map(machine => ({ ...machine, skills: formatSkills(machine.id, selected) })), medescisionArmoryEntry(selected)];
-  return experimental ? [...base, dragOonArmoryEntry(selected)] : base;
+  return [
+    ...MACHINES.map(machine => ({ ...machine, skills: formatSkills(machine.id, selected) })),
+    medescisionArmoryEntry(selected),
+    dragOonArmoryEntry(selected),
+  ];
 }
 
 /**

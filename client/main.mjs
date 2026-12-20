@@ -3142,7 +3142,7 @@ function updateSiegeWorkshopStageUI(status) {
           ? (status.loadState === 'error' ? 'The Medescision model failed to load' : 'Loading Medescision 3D model…')
           : status.firstFrameReady
           ? 'Experimental prototype · V4.2 production 3D model'
-          : (status.loadState === 'error' ? 'Experimental fallback geometry · V4.2 model failed to load' : 'Loading V4.2 DRAG-OON 3D model…');
+          : (status.loadState === 'error' ? 'Fallback geometry · V4.2 model failed to load' : 'Loading V4.2 DRAG-OON 3D model…');
       }
       if (retryBtn) retryBtn.hidden = status.loadState !== 'error';
     }
@@ -3189,10 +3189,8 @@ function renderSiegeWorkshop(machineId = 'soFist') {
   }
   const expBtn = $('#siege-experimental-dragoon-btn');
   if (expBtn) {
-    // one button walks the prototypes in turn, then back to the canonical machines
-    const viewingExp = isExperimentalSiegeMachine(machineId);
-    expBtn.setAttribute('aria-pressed', String(viewingExp));
-    expBtn.textContent = viewingExp ? '← RETURN TO CANONICAL MACHINES' : 'DRAG-OON PROTOTYPE LOADOUT →';
+    expBtn.hidden = true;
+    expBtn.setAttribute('aria-pressed', 'false');
   }
   const badgeEl = $('#siege-badge');
   if (badgeEl) badgeEl.textContent = isExperimentalSiegeMachine(machineId) ? 'EXPERIMENTAL PROTOTYPE' : 'SIEGE MACHINE';

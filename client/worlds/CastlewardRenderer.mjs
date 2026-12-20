@@ -11,6 +11,7 @@ import { archeryTarget, barrel, crate, flowers, lanternPost, pavilion, pennant, 
 import { everywhere } from '../game/viewLayers.mjs';
 import { chimneySmoke } from './kit/chimneySmoke.mjs';
 import { createWind, crownWeight, flutterCloth, nearestHolder, poleWeight, setWindWeights, swayFoliage } from './kit/wind.mjs';
+import { buildStandbyTents } from './kit/standbyTent.mjs';
 
 // Late afternoon over Castleward: a warm low sun, a neutral sky fill and a honey haze. The game runtime applies the
 // hemisphere and sun from here (the other worlds keep the default moonlit presentation).
@@ -98,6 +99,9 @@ export class CastlewardRenderer {
     this.#sky();
     // the village is lived in: a hearth lit in every cottage, its smoke leaning with the wind
     this.smoke = chimneySmoke(this.group, this.chimneys ?? [], { wind: [0.75, -0.66] });
+    // Standby / Travel Tent prototype pair ("STANDBY, SPELLBLADE" / "ENTER" -> "EXIT")
+    this.standbyTents = buildStandbyTents(CASTLEWARD.standbyTents);
+    this.group.add(this.standbyTents.group);
 
     const shadowless = new Set(['ground']);
     for (const [name, builder] of Object.entries(batch)) {
@@ -537,6 +541,7 @@ export class CastlewardRenderer {
   }
 
   dispose() {
+    this.standbyTents?.dispose();
     this.biByeLlista?.dispose();
     this.scene.remove(this.group);
     const materials = new Set();
