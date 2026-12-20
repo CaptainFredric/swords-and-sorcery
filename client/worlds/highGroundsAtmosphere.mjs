@@ -145,11 +145,15 @@ function bridgePennants(group, wind) {
   const batch = { cloth: flags, wood, metal };
   const poles = [];
   const tone = { [-57]: 0x3f6f9f, 0: 0xe6dcc0, 57: 0x9e3b35 };
-  for (const z of [-57, 0, 57]) for (const side of [-1, 1]) for (const x of [-33, 0, 33]) {
-    // stood on the rail's own brass finial (HighGroundsRenderer draws them every 11 m at y 13.37)
-    const at = { x, y: 13.55, z: z + side * 3.62 };
-    pennant(batch, rand, { ...at, height: 1.05, facing: side > 0 ? Math.PI / 2 : -Math.PI / 2, color: tone[z] ?? P.crimson });
-    poles.push({ x: at.x, z: at.z });
+  for (const z of [-57, 0, 57]) {
+    const edgeZ = z === 0 ? 3.36 : 3.86;
+    const xs = z === 0 ? [-22.5, 0, 22.5] : [-28, 0, 28];
+    for (const side of [-1, 1]) for (const x of xs) {
+      // Mounted directly onto the bridge deck's low stone/timber curb bollards (y = 12.0).
+      const at = { x, y: 12.0, z: z + side * edgeZ };
+      pennant(batch, rand, { ...at, height: 1.9, facing: side > 0 ? Math.PI / 2 : -Math.PI / 2, color: tone[z] ?? P.crimson });
+      poles.push({ x: at.x, z: at.z });
+    }
   }
   const kit = kitMaterials();
   const flagMaterial = flutterCloth(kit.cloth, wind, { amplitude: 0.14 });

@@ -23,6 +23,7 @@ import { biByeCondition, createBiByeComponents, biByeDeployProgress, biByeAimPos
 import { boxWorld } from '../src/orientedBox.mjs';
 import {fightFlightFirstHit,damageFightFlight,fightFlightHitVolumes} from './fightFlightComponents.mjs';
 import { segmentAabbHit, surfaceHeightAt, resolvePlayerWorld } from '../src/collision.mjs';
+import { initSiegeEdgeFall, stepSiegeAirRotation, clearSiegeAirRotation } from './siegeFall.mjs';
 import { applyDamage, staggerBy, interruptHitActions, breakGuard } from './combat.mjs';
 import { strongerChill } from '../src/spells.mjs';
 import { GAME } from '../src/combat.mjs';
@@ -459,16 +460,22 @@ function biByeWallClear(candidate,ctx){
   }
   return true;
 }
-function biByeHasLowerGroundBelow(b,world){
+function biByeEdgeSupport(b,world){
   const center=surfaceHeightAt(b.x,b.z,b.y+.7,world);
-  if(center!=null&&center<b.y-.14)return true;
   const s=Math.sin(b.heading),c=Math.cos(b.heading);
-  for(const [lx,lz] of [[-1.08,-1.46],[1.08,-1.46],[-1.08,1.46],[1.08,1.46]]){
+  // [FL, FR, RL, RR] in local carriage frame (+z forward, -x/+x sides).
+  const wheelLower=[[-1.08,1.46],[1.08,1.46],[-1.08,-1.46],[1.08,-1.46]].map(([lx,lz])=>{
     const wx=b.x+lx*c+lz*s,wz=b.z-lx*s+lz*c;
     const h=surfaceHeightAt(wx,wz,b.y+.7,world);
-    if(h!=null&&h<b.y-.14)return true;
-  }
-  return false;
+    return h==null||h<b.y-.14;
+  });
+  const centerDrop=center==null||center<b.y-.14;
+  const frontDropped=wheelLower[0]&&wheelLower[1];
+  const rearDropped=wheelLower[2]&&wheelLower[3];
+  const leftDropped=wheelLower[0]&&wheelLower[2];
+  const rightDropped=wheelLower[1]&&wheelLower[3];
+  const offEdge=centerDrop||frontDropped||rearDropped||leftDropped||rightDropped;
+  return {offEdge,frontDropped,rearDropped,leftDropped,rightDropped};
 }
 function biByeStepAirborne(room,ballista,dt,nowSec,world,others){
   if(!(dt>0))return;
@@ -483,14 +490,14 @@ function biByeStepAirborne(room,ballista,dt,nowSec,world,others){
     if(biByeWallClear({...ballista,x:candX,y:Math.max(prevY,candY),chassisPitch:0,chassisRoll:0},ctx))ballista.x=candX;else ballista.vx=0;
     if(biByeWallClear({...ballista,z:candZ,y:Math.max(prevY,candY),chassisPitch:0,chassisRoll:0},ctx))ballista.z=candZ;else ballista.vz=0;
     ballista.y=candY;
-    ballista.chassisPitch=clamp(Math.atan2(ballista.vy,Math.max(3,Math.hypot(ballista.vx,ballista.vz)))*.4,-.32,.25);
-    ballista.chassisRoll=(ballista.chassisRoll??0)*Math.exp(-4*sub);
+    stepSiegeAirRotation(ballista,sub,{vx:ballista.vx,vz:ballista.vz,vy:ballista.vy,heading:ballista.heading});
     if(ballista.vy<=0){
       const landCtx=biByeTerrainContext(world,{...ballista,y:Math.max(candY,prevY)},others);
       const contact=biByeTerrainPose({...ballista,y:Math.max(candY,prevY),chassisPitch:0,chassisRoll:0},landCtx);
       const launchY=ballista.airLaunchY??prevY;
       if(contact&&candY<=contact.y+.04&&(contact.y<launchY-.12||ballista.vy<-2.5)){
         Object.assign(ballista,{y:contact.y,chassisPitch:contact.chassisPitch,chassisRoll:contact.chassisRoll,wheelOffsets:contact.wheelOffsets,grounded:true,vy:0});
+        clearSiegeAirRotation(ballista);
         ballista.speed=clamp(ballista.vx*-Math.sin(ballista.heading)+ballista.vz*-Math.cos(ballista.heading),-BI_BYE_LLISTA_CONFIG.mobility.reverseSpeed,BI_BYE_LLISTA_CONFIG.mobility.forwardSpeed);
         ballista.vx=0;ballista.vz=0;
         return;
@@ -498,6 +505,7 @@ function biByeStepAirborne(room,ballista,dt,nowSec,world,others){
       const centerFloor=surfaceHeightAt(ballista.x,ballista.z,Math.max(candY,prevY)+.7,world);
       if(centerFloor!=null&&candY<=centerFloor+.02&&centerFloor<launchY-.22){
         Object.assign(ballista,{y:centerFloor,chassisPitch:0,chassisRoll:0,wheelOffsets:[0,0,0,0,0,0],grounded:true,vy:0});
+        clearSiegeAirRotation(ballista);
         ballista.vx=0;ballista.vz=0;
         return;
       }
@@ -894,12 +902,14 @@ export function stepBiByeLlista(room, ballista, dt, nowSec, world = room.world) 
             }
             const contact=biByeTerrainPose(candidate,ctx);
             if(!contact||contact.y<ballista.y-.14){
-              if((contact||biByeHasLowerGroundBelow(candidate,world))&&biByeTerrainClear({...candidate,y:ballista.y},ctx)){
+              const edgeSupport=biByeEdgeSupport(candidate,world);
+              if((contact||edgeSupport.offEdge)&&biByeTerrainClear({...candidate,y:ballista.y},ctx)){
                 Object.assign(ballista,{x:candidate.x,z:candidate.z,heading:candidate.heading});
                 ballista.grounded=false;ballista.airLaunchY=ballista.y;ballista.vy=0;
                 ballista.vx=-Math.sin(ballista.heading)*speed+(ballista.externalVelocity?.x??0);
                 ballista.vz=-Math.cos(ballista.heading)*speed+(ballista.externalVelocity?.z??0);
                 ballista.externalVelocity={x:0,z:0};
+                initSiegeEdgeFall(ballista,{vx:ballista.vx,vz:ballista.vz,heading:ballista.heading,...edgeSupport});
                 biByeStepAirborne(room,ballista,dt*(slices-i-1)/slices,nowSec,world,others);
                 moved=true;break;
               }
@@ -947,9 +957,11 @@ export function stepBiByeLlista(room, ballista, dt, nowSec, world = room.world) 
         }
       const pose=biByeTerrainPose(next,ctx);
       if(!pose||pose.y<ballista.y-.07){
-        if((pose||biByeHasLowerGroundBelow(next,world))&&(!world?.edgeBoundary||edgeMachineProgressAllowed(getBiByeSolids(ballista),getBiByeSolids(next),world.edgeBoundary))&&biByeTerrainClear({...next,y:ballista.y},ctx)){
+        const edgeSupport=biByeEdgeSupport(next,world);
+        if((pose||edgeSupport.offEdge)&&(!world?.edgeBoundary||edgeMachineProgressAllowed(getBiByeSolids(ballista),getBiByeSolids(next),world.edgeBoundary))&&biByeTerrainClear({...next,y:ballista.y},ctx)){
           Object.assign(ballista,{x:next.x,z:next.z,grounded:false,airLaunchY:ballista.y,vy:0,vx:impulse.x,vz:impulse.z});
           ballista.externalVelocity={x:0,z:0};
+          initSiegeEdgeFall(ballista,{vx:impulse.x,vz:impulse.z,heading:ballista.heading,...edgeSupport});
           biByeStepAirborne(room,ballista,dt*(slices-i-1)/slices,nowSec,world,others);
           break;
         }

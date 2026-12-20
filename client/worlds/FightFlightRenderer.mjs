@@ -200,7 +200,7 @@ export class FightFlightRenderer{
     this.animation.update(m,now,dt,operator,this.ejectionAt);
     // GLB tracks may sample a root posture, but authoritative flight attitude
     // (and the pilot's rotor collision frame) must win after all blending.
-    this.model.rotation.x=m.runPitch??0;
+    this.model.rotation.set((m.runPitch??0)-(m.chassisPitch??0),0,m.chassisRoll??0);
     // Gimbal motion follows the machine's authoritative replicated joint angles,
     // never a second, visually convenient convergence calculation.
     const rel=Math.atan2(Math.sin((m.crossbowYaw??m.heading??0)-(m.heading??0)),

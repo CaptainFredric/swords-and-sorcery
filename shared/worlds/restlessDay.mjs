@@ -78,7 +78,7 @@ const spawnPoints=[
   ...[-15,-7,0,7,15].map(x=>spawn(x,-5,TEAMS.ATTACKERS,1)),
   ...[-15,-7,0,7,15].map(x=>spawn(x,35,TEAMS.ATTACKERS,2)),
   ...[-15,0,15].map(x=>({...spawn(x,-24,TEAMS.DEFENDERS,0),y:6})),
-  ...[-7,7].map(x=>({...spawn(x,22.8,TEAMS.DEFENDERS,0),y:7})),
+  ...[-11,11].map(x=>spawn(x,-15,TEAMS.DEFENDERS,0)),
 ];
 // Navigational nodes reflect *supported* surfaces; no ground-level node is
 // allowed inside a curtain wall. Static components are intentionally isolated

@@ -30,6 +30,7 @@ import {flushQueuedSiegeLoadout,selectedSiegeSkill} from '../src/siegeLoadout.mj
 import {beginFlick,canFlick,stepFlick,FLICK} from './soFistFlick.mjs';
 import {queueFinalJaw,stepFinalJaw} from './soFistFinalJaw.mjs';
 import {stepSiegeWheelContacts} from './siegeWheelContacts.mjs';
+import {initSiegeEdgeFall,stepSiegeAirRotation,clearSiegeAirRotation} from './siegeFall.mjs';
 import {requestHellpingHand,stepHellpingHand,releaseHellpingHand,hellpingPalm,HELLPING} from './soFistHellpingHand.mjs';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export const SO_FIST=Object.freeze({speed:5.3,reverse:3.1,peak:12,pressure:100,hull:1400,fist:500,cycle:4,piston:SO_FIST_PISTON});
@@ -255,11 +256,22 @@ function soFistHasUpwardObstruction(b,world){
  const flat=soFistFrame({...b,chassisPitch:0,chassisRoll:0});
  return SO_FIST_WHEELS.some(w=>{const p=boxWorld(flat,[w.pivot[0],0,w.pivot[2]]),h=surfaceHeightAt(p[0],p[2],b.y+.75,world);return h!=null&&h>b.y+.18;});
 }
-function soFistHasLowerGroundBelow(b,world){
+function soFistEdgeSupport(b,world){
  const center=surfaceHeightAt(b.x,b.z,b.y+.75,world);
- if(center!=null&&center<b.y-.18)return true;
  const flat=soFistFrame({...b,chassisPitch:0,chassisRoll:0});
- return SO_FIST_WHEELS.some(w=>{const p=boxWorld(flat,[w.pivot[0],0,w.pivot[2]]),h=surfaceHeightAt(p[0],p[2],b.y+.75,world);return h!=null&&h<b.y-.18;});
+ const wheelLower=SO_FIST_WHEELS.map(w=>{const p=boxWorld(flat,[w.pivot[0],0,w.pivot[2]]),h=surfaceHeightAt(p[0],p[2],b.y+.75,world);return h==null||h<b.y-.18;});
+ const centerDrop=center==null||center<b.y-.18;
+ const frontDropped=wheelLower[0]&&wheelLower[1];
+ const rearDropped=wheelLower[2]&&wheelLower[3];
+ const leftDropped=wheelLower[0]&&wheelLower[2];
+ const rightDropped=wheelLower[1]&&wheelLower[3];
+ // Trigger edge fall when the centre is over void/lower ground, or an entire
+ // axle or side has rolled off the edge (matches Medescision's ledge feel).
+ const offEdge=centerDrop||frontDropped||rearDropped||leftDropped||rightDropped;
+ return {offEdge,frontDropped,rearDropped,leftDropped,rightDropped};
+}
+function soFistHasLowerGroundBelow(b,world){
+ return soFistEdgeSupport(b,world).offEdge;
 }
 function stepSoFistAirborne(room,b,dt,now,world,obstacles){
  if(!(dt>0))return;
@@ -274,14 +286,14 @@ function stepSoFistAirborne(room,b,dt,now,world,obstacles){
   if(soFistClear({...b,x:candX,y:Math.max(prevY,candY),chassisPitch:0,chassisRoll:0},world,obstacles)){b.x=candX;}else{b.vx=0;}
   if(soFistClear({...b,z:candZ,y:Math.max(prevY,candY),chassisPitch:0,chassisRoll:0},world,obstacles)){b.z=candZ;}else{b.vz=0;}
   b.y=candY;
-  b.chassisPitch=clamp(Math.atan2(b.vy,Math.max(3,Math.hypot(b.vx,b.vz)))*.45,-.35,.25);
-  b.chassisRoll=(b.chassisRoll??0)*Math.exp(-4*sub);
+  stepSiegeAirRotation(b,sub,{vx:b.vx,vz:b.vz,vy:b.vy,heading:b.heading});
   if(b.vy<=0){
    const pose=soFistTerrainPose({...b,y:Math.max(candY,prevY)},world);
    const airLaunchY=b.airLaunchY??prevY;
    if(pose&&candY<=pose.y+.04&&(pose.y<airLaunchY-.15||b.vy<-2.5)){
     const impact=Math.abs(b.vy);
     Object.assign(b,pose,{grounded:true,vy:0});
+    clearSiegeAirRotation(b);
     b.speed=clamp(b.vx*-Math.sin(b.heading)+b.vz*-Math.cos(b.heading),-SO_FIST.peak,SO_FIST.peak);
     b.vx=0;b.vz=0;
     if(impact>3.5)recordSiegeImpact(room,b,now,{speed:impact,normal:{x:0,z:0},kind:'landing'});
@@ -291,6 +303,7 @@ function stepSoFistAirborne(room,b,dt,now,world,obstacles){
    if(floor!=null&&candY<=floor+.02&&floor<airLaunchY-.25){
     const impact=Math.abs(b.vy);
     Object.assign(b,{y:floor,chassisPitch:0,chassisRoll:0,wheelOffsets:[0,0,0,0],grounded:true,vy:0});
+    clearSiegeAirRotation(b);
     b.speed=clamp(b.vx*-Math.sin(b.heading)+b.vz*-Math.cos(b.heading),-SO_FIST.peak,SO_FIST.peak);
     b.vx=0;b.vz=0;
     if(impact>3.5)recordSiegeImpact(room,b,now,{speed:impact,normal:{x:0,z:0},kind:'landing'});
@@ -434,7 +447,8 @@ const p=room.players.get(b.operatorId);
      b.edgeBlocked=true;b.charging=false;b.chargeDirection=0;break;
    }
    let blocked=!pose||Math.abs(pose.y-b.y)>.18||!soFistClear({...next,...pose},world,obstacles);
-   if((pose&&pose.y<b.y-.18)||(!pose&&soFistHasLowerGroundBelow(next,world))){
+   const edgeSupport=(!pose||pose.y<b.y-.18)?soFistEdgeSupport(next,world):null;
+   if((pose&&pose.y<b.y-.18)||(!pose&&edgeSupport?.offEdge)){
     const withinEdge=!b.operatorId||!world?.edgeBoundary||edgeMachineProgressAllowed(soFistSolids(b),soFistSolids({...next,y:b.y,chassisPitch:0,chassisRoll:0}),world.edgeBoundary);
     if(withinEdge&&!soFistHasUpwardObstruction(next,world)&&soFistClear({...next,y:b.y,chassisPitch:0,chassisRoll:0},world,obstacles)&&!pinsPlayer(room,{...next,y:b.y},world,obstacles)){
      Object.assign(b,next);
@@ -442,6 +456,7 @@ const p=room.players.get(b.operatorId);
      b.vx=-Math.sin(b.heading)*travelSpeed+extX;
      b.vz=-Math.cos(b.heading)*travelSpeed+extZ;
      b.charging=false;b.chargeDirection=0;
+     initSiegeEdgeFall(b,{vx:b.vx,vz:b.vz,heading:b.heading,...(edgeSupport??{})});
      stepSoFistAirborne(room,b,(steps-i-1)*sub,now,world,obstacles);
      break;
     }
