@@ -1,4 +1,4 @@
-import { NUMBERS, damageNumberPalette, numberScale, placeNumber } from './damageNumbers.mjs';
+import { NUMBERS, damageNumberPalette, numberScale, placeNumber, popScale, withCarry } from './damageNumbers.mjs';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { appUrl } from '../appUrl.mjs';
@@ -419,6 +419,9 @@ export class Effects {
     essential = false, // Keep actual rupture seams ahead of throwaway dust at low mobile VFX budgets.
     // floorY: the ground under it; it comes to rest there (a skip, then still) instead of falling on through
     floorY = null,
+    // fadeTail: a fade only over its last this-many seconds (whole until then); scaleBy(): a factor on its size, each frame
+    fadeTail = 0,
+    scaleBy = null,
   } = {}) {
     parent.add(mesh);
     if (fade) {
@@ -443,11 +446,13 @@ export class Effects {
       ownGeometry,
       essential,
       floorY,
+      fadeTail,
+      scaleBy,
       baseScale: mesh.scale.clone(),
     });
     while(this.transients.length>this.maxTransients){
       const disposable=this.transients.findIndex(t=>!t.essential);
-      if(disposable<0)break; // Never discard a live ground tear just to satisfy a dust-particle cap.
+      if(disposable<0)break; // Keep live damage readouts and rupture seams ahead of cosmetic particles.
       this.#removeTransient(this.transients.splice(disposable,1)[0]);
     }
     return mesh;
@@ -455,6 +460,7 @@ export class Effects {
 
   #removeTransient(transient) {
     if (!transient) return;
+    transient.life = 0; // Evicted numbers must not absorb subsequent hits into an invisible tally.
     transient.parent?.remove(transient.mesh);
     // fading transients own their material (cloned); textures such as damage numbers are cached and shared
     if (transient.fade || transient.own) transient.mesh.material.dispose();
@@ -1498,22 +1504,44 @@ export class Effects {
     ring.material.dispose();
   }
 
-  /** A damage number that pops and rises off the body. */
-  damageNumber(point, amount, { heavy = false, foe = null, ongoing = false, steel = 0 } = {}) {
-    const blow = Math.round(amount);
-    if (!(blow > 0)) return;
+  /**
+   * A damage number that pops and rises off the body; or, for hits that keep coming from one source (source: what
+   * dealt it), one total that climbs where it stands (damageNumbers.mjs placeNumber).
+   */
+  damageNumber(point, amount, { heavy = false, foe = null, ongoing = false, steel = 0, source = null } = {}) {
+    // (the exact amount dealt: a total sums these and only what it says is rounded, so fractional ticks add up true)
+    const dealt = Number(amount);
+    if (!(dealt > 0)) return;
     const steelBucket = Math.round(Math.max(0, Math.min(1, Number(steel) || 0)) * 20) / 20;
     const now = performance.now() / 1000;
     const column = this.numberColumns ??= new Map();
-    const standing = (column.get(foe) ?? []).filter((n) => n.transient.life > 0);
-    const placed = placeNumber(standing, { value: blow, at: now, ongoing });
+    const carries = this.numberCarries ??= new Map();
+    const standing = (column.get(foe) ?? []).filter((n) => n.transient.life > 0 && n.transient.mesh.parent);
+    // (a tick too small to show yet, waiting for the next of its kind)
+    const carry = carries.get(foe);
+    const exact = withCarry(carry, { value: dealt, at: now, ongoing, source });
+    if (carry && (exact !== dealt || !(now - carry.at <= NUMBERS.joinSec))) carries.delete(foe);
+    const placed = placeNumber(standing, { value: exact, at: now, ongoing, source });
     const value = placed.value;
     if (placed.join) {
+      // (the total climbs where it stands: it stops rising, pops when what it says changes, and holds a while longer)
       const last = standing.at(-1);
+      const rose = value !== last.value;
+      last.total = placed.total;
       last.value = value;
       last.at = now;
-      last.transient.mesh.material.map = this.#numberTexture(value, heavy, steelBucket);
-      last.transient.life = Math.max(last.transient.life, NUMBERS.life * 0.8);
+      if (rose) {
+        last.poppedAt = now;
+        last.transient.mesh.material.map = this.#numberTexture(value, heavy || value >= 40, steelBucket);
+      }
+      last.transient.velocity.set(0, 0, 0);
+      last.transient.life = Math.max(last.transient.life, NUMBERS.holdSec + NUMBERS.fadeSec);
+      last.transient.maxLife = Math.max(last.transient.maxLife, last.transient.life);
+      return;
+    }
+    if (!(value >= 1)) {
+      // (under half a point: nothing to show yet, but kept for the next tick of the same source)
+      if (foe != null && placed.tally) carries.set(foe, { total: exact, at: now, ongoing, source });
       return;
     }
     const size = numberScale(this.camera.getWorldPosition(new THREE.Vector3()).distanceTo(point))
@@ -1530,9 +1558,13 @@ export class Effects {
     sprite.position.set(point.x, point.y + 0.35 * size, point.z);
     sprite.scale.set((heavy ? 0.86 : 0.66) * size, (heavy ? 0.43 : 0.33) * size, 1);
     sprite.renderOrder = 10;
-    this.#addTransient(sprite, { velocity: new THREE.Vector3(0, 0.9 * size, 0), life: NUMBERS.life, drag: 1.2, fade: true, expand: 0.25 });
+    // (one that may become a total barely rises and holds whole until it fades; a blow pops and rises off the body)
+    const record = { value, total: placed.total, at: now, ongoing, source, tally: placed.tally, poppedAt: -Infinity };
+    this.#addTransient(sprite, placed.tally
+      ? { velocity: new THREE.Vector3(0, 0.22 * size, 0), life: NUMBERS.holdSec + NUMBERS.fadeSec, essential: true, drag: 4, fade: true, fadeTail: NUMBERS.fadeSec, scaleBy: () => popScale(performance.now() / 1000 - record.poppedAt) }
+      : { velocity: new THREE.Vector3(0, 0.9 * size, 0), life: NUMBERS.life, essential: true, drag: 1.2, fade: true, expand: 0.25 });
     const transient = this.transients.at(-1);
-    if (foe != null && transient?.mesh === sprite) column.set(foe, [...standing.slice(placed.drop), { transient, value, at: now, ongoing }]);
+    if (foe != null && transient?.mesh === sprite) column.set(foe, [...standing.slice(placed.drop), Object.assign(record, { transient })]);
     material.dispose();
   }
 
@@ -2030,12 +2062,12 @@ export class Effects {
       transient.mesh.position.addScaledVector(transient.velocity, dt);
       transient.velocity.y -= transient.gravity * dt;
       if (transient.drag) transient.velocity.multiplyScalar(Math.exp(-transient.drag * dt));
-      if (transient.fade) transient.mesh.material.opacity = transient.mesh.userData.baseOpacity * Math.max(0, transient.life / transient.maxLife);
+      if (transient.fade) transient.mesh.material.opacity = transient.mesh.userData.baseOpacity * Math.max(0, transient.fadeTail > 0 ? Math.min(1, transient.life / transient.fadeTail) : transient.life / transient.maxLife);
       transient.tick?.(transient.age);
       if (transient.floorY !== null && transient.mesh.position.y < transient.floorY) settleOnFloor(transient);
 
       const scale = transientScale(transient.age, transient.maxLife, transient.expand, transient.shrink);
-      transient.mesh.scale.copy(transient.baseScale).multiplyScalar(scale);
+      transient.mesh.scale.copy(transient.baseScale).multiplyScalar(scale * (transient.scaleBy?.() ?? 1));
 
       if (transient.spin) {
         transient.mesh.rotation.x += transient.spin.x * dt;

@@ -63,7 +63,7 @@ right. Values are tuned, not final.
 | Start | with the harpoon home and at least 10 Charge; ends at no Charge, on a tap, or if the harpoon is lost |
 | Charge | 100; intercepting drains 1.5/s, thrusting 6/s; regains 6/s only while put away |
 | Area | everyone in the cone (0.45 rad either side, 0.28 up and down, 6 m reach) is struck 6 times a second, whether or not a thrust is drawn through them. Only solid cover they are wholly behind protects them; bodies do not (`spearerAreaReach`). Allies never |
-| Damage | a Spellblade: 1.5 a hit at the muzzle, 2 from 2.8 to 4.8 m, 1.5 at full reach (9 to 12 a second); Steel lets half through. A machine: 1.5 to 3.5 for each thrust that meets it (12 a second are drawn), at least 6 a second with any of it in the area (`spearerThrustDamage`) |
+| Damage | a Spellblade: 3 a hit at the muzzle, 4 from 2.8 to 4.8 m, 3 at full reach (18 to 24 a second); Steel lets half through. Guard facing the launcher lets 15% through and costs 2 Guard a hit, so a full Guard holds about 8 s of it, then breaks. A machine: 1.5 to 3.5 for each thrust that meets it (12 a second are drawn), at least 6 a second with any of it in the area (`spearerThrustDamage`) |
 | While thrusting | full driving power; a projectile a thrust meets is struck down for 4 Charge; enemy attacks on the carriage from inside its area deal 30%; a blade meeting the point (within 1 m) is parried; hits shove and shake balance |
 | While intercepting | 0.25 s to prepare; engine at 60%; projectiles from the front within 10 m struck down: light 6 Charge and 0.16 s, heavy 22 Charge and 0.45 s. DRAG-OON's flames are not projectiles |
 

@@ -366,7 +366,8 @@ export function dragOonTouchControlsView(local, d, serverNow = 0, { practice = f
       remaining: steamRem,
       total: DRAG_OON_TUNING.steam.cooldownSec,
       active: steamRem > DRAG_OON_TUNING.steam.cooldownSec - 1.0,
-      disabled: riteActive || steamRem > 0.05,
+      // (the Practice Yard lets it go again while it cools: shaded, not greyed out)
+      disabled: riteActive || (!practice && steamRem > 0.05),
       ariaLabel: steamRem > 0.05 ? `Steam the Team: ${Math.ceil(steamRem)}s cooldown` : 'Steam the Team',
     };
 

@@ -1,4 +1,5 @@
 import { stableLobbyMarkup, lobbyControls, arenaOptions, syncRuleForm, ruleFormSettings } from './menu/lobbyControls.mjs';
+import { isQuietRefusal } from './ui/quietRefusals.mjs';
 import { ONE_HIT_PRESETS } from '../shared/src/oneHitInfusions.mjs';
 import {SIEGE_SKILL_OPTIONS,SIEGE_SKILL_NAMES,SIEGE_SLOT_BY_MACHINE,canonicalSiegeSkillId} from '../shared/src/siegeLoadout.mjs';
 import {privateRoomPreview,PRIVATE_MODE_DEFAULTS,privateMode} from './menu/privateRoomRules.mjs';
@@ -37,6 +38,7 @@ import { recordMatchResult } from './game/sound/matchStreak.mjs';
 import { rivalRecordText } from './progression/soloRecord.mjs';
 import { captionPlan } from './ui/voiceLibrary.mjs';
 import { MenuCaption } from './menu/menuCaption.mjs';
+import { menuLine } from './menu/menuLines.mjs';
 import { gateRecipe, uiClankRecipe, warDrumRecipe } from './game/sound/atmosphereRecipes.mjs';
 import { unsheatheRecipe } from './game/sound/soundRecipes.mjs';
 import { arenaGateCopy, challengeCopy, countdownSeconds, romanCount } from './menu/challengeCard.mjs';
@@ -47,7 +49,7 @@ import {siegeArmoryView,isExperimentalSiegeMachine,EXPERIMENTAL_SIEGE_MACHINES,m
 import {practiceSiegeCopy,practiceSiegeParagraphs} from './menu/practiceSiegeStory.mjs';
 import { createArmorySelection } from './menu/armorySelection.mjs';
 import { loadArmoryCues, playArmorySound } from './menu/armorySound.mjs';
-import { observeCommandArt } from './menu/commandArt.mjs';
+import { observeCommandArt, startPracticeRange } from './menu/commandArt.mjs';
 import { loadArmoryLocation, saveArmoryLocation } from './menu/armoryLocation.mjs';
 import { CLOTH } from '../shared/src/cosmetics.mjs';
 import { arenasForMode } from '../shared/src/modes.mjs';
@@ -97,6 +99,7 @@ const yardWatch = $('[data-yard-watch]');
 const yardObserve = $('[data-yard-observe]');
 const yardShow = $('[data-yard-show]');
 const yardInscription = $('[data-yard-inscription]');
+const yardLine = $('[data-yard-line]');
 const menuBanner = $('#menu .banner-panel');
 const heraldTab = $('#menu .herald-tab');
 const lessMotion = () => Boolean(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
@@ -129,6 +132,7 @@ function presentYard(state, previous, cause) {
   yardInscription.classList.remove('show');
   if (observing && nowSec() - inscribedAt > 60 && !lessMotion()) {
     inscribedAt = nowSec();
+    yardLine.textContent = menuLine('yard');
     void yardInscription.offsetWidth;
     yardInscription.classList.add('show');
   }
@@ -240,10 +244,14 @@ const bannerScrolls=[];
 function updateMenuScrollCue() {
   for(const {panel,scroller,cue} of bannerScrolls){
     if(!scroller.clientHeight){cue.hidden=true;panel.classList.remove('has-scroll-cue');continue;}
-    const overflow=scroller.scrollHeight-scroller.clientHeight>14;
+    const mainBanner=panel.parentElement?.id==='menu';
+    // Measure against the unreserved viewport so the footer cannot create its own overflow.
+    const reserved=mainBanner&&panel.classList.contains('has-scroll-cue')
+      ? cue.offsetHeight+parseFloat(getComputedStyle(cue).marginBottom||'0') : 0;
+    const overflow=scroller.scrollHeight-scroller.clientHeight-reserved> (mainBanner?1:14);
     panel.classList.toggle('has-scroll-cue',overflow);
     const remaining=scroller.scrollHeight-scroller.clientHeight-scroller.scrollTop;
-    cue.hidden=!overflow||remaining<14;
+    cue.hidden=!overflow||remaining<(mainBanner?2:14);
   }
 }
 const menuScrollObserver = new ResizeObserver(updateMenuScrollCue);
@@ -283,6 +291,7 @@ const armoryFeedback = createArmorySelection({
 // (a phone or tablet starts on its own defaults: Balanced quality)
 const settings = new SettingsStore({ registry, device: isTouchPrimary() ? 'touch' : 'desktop' });
 const setCommandArtQuality = observeCommandArt(menu, $('#menu-options'), settings.get('display.quality'));
+startPracticeRange($('#solo-button .practice-range'));
 sound.setLevels(soundLevels(settings));
 // a phone app that holds its screen upright: the game can lie sideways on it (Settings › Display › Screen)
 screenTurn?.configure(turnOptions(settings));
@@ -319,9 +328,12 @@ const loadingCopy = $('#loading-copy');
 let veilLifted = false;
 const tutorialProgress = new TutorialProgress();
 const tutorialOffer = $('#tutorial-onboarding');
+// (the veil's words: one from each of its pools, menuLines.mjs; not the same ones as last visit)
+loadingCopy.textContent = menuLine('forging');
+let raisingLine = null;
 const stopWatchingLoad = watchSpellbladeLoading((fraction) => {
   loadingFill.style.transform = `scaleX(${Math.max(0.04, fraction).toFixed(3)})`;
-  if (fraction >= 1) loadingCopy.textContent = 'Raising the banners…';
+  if (fraction >= 1) loadingCopy.textContent = raisingLine ??= menuLine('raising');
 });
 function liftVeil() {
   if (veilLifted) return;
@@ -1029,7 +1041,9 @@ function soundTheEnd(snapshot) {
   // is a knight (unless he just said so as he fell). A win is the stinger's (MIGHT MAKES... KNIGHT! is for force)
   // Do not speak an ordinary defeat quip over the Renowner's solemn verdict.
   if (won || snapshot.mode === 'RENOWN_TRIALS') return;
-  for (const say of linesFor(socket.playerId, ['matchLost'])) {
+  // (the results he had promised were somebody else's: there must be some sort of error)
+  const promised = runtime?.encounters?.glory?.has(socket.playerId) ? ['gloryAnnounced'] : [];
+  for (const say of linesFor(socket.playerId, ['matchLost'], { facts: promised })) {
     const said = voice.say(say.line, { speaker: say.speaker, gain: 0.85, delay: say.delay, chanceScale: say.chanceScale, close: true });
     if (!said) continue;
     const plan = captionPlan(say.line, { beats: said.beats });
@@ -3128,7 +3142,7 @@ function updateSiegeWorkshopStageUI(status) {
           ? (status.loadState === 'error' ? 'The Medescision model failed to load' : 'Loading Medescision 3D model…')
           : status.firstFrameReady
           ? 'Experimental prototype · V4.2 production 3D model'
-          : (status.loadState === 'error' ? 'Experimental fallback geometry · V4.2 model failed to load' : 'Loading V4.2 DRAG-OON 3D model…');
+          : (status.loadState === 'error' ? 'Fallback geometry · V4.2 model failed to load' : 'Loading V4.2 DRAG-OON 3D model…');
       }
       if (retryBtn) retryBtn.hidden = status.loadState !== 'error';
     }
@@ -3175,10 +3189,8 @@ function renderSiegeWorkshop(machineId = 'soFist') {
   }
   const expBtn = $('#siege-experimental-dragoon-btn');
   if (expBtn) {
-    // one button walks the prototypes in turn, then back to the canonical machines
-    const viewingExp = isExperimentalSiegeMachine(machineId);
-    expBtn.setAttribute('aria-pressed', String(viewingExp));
-    expBtn.textContent = viewingExp ? '← RETURN TO CANONICAL MACHINES' : 'DRAG-OON PROTOTYPE LOADOUT →';
+    expBtn.hidden = true;
+    expBtn.setAttribute('aria-pressed', 'false');
   }
   const badgeEl = $('#siege-badge');
   if (badgeEl) badgeEl.textContent = isExperimentalSiegeMachine(machineId) ? 'EXPERIMENTAL PROTOTYPE' : 'SIEGE MACHINE';
@@ -3800,19 +3812,22 @@ const PRACTICE_SKILL_ICON=Object.freeze({
   flightLikeHell:'flightLikeHell',
   brimmingWithPotential:'brimmingWithPotential',
 });
+const isPlayerPracticeMachine = (m) =>
+  Boolean(m && !m.retired && m.mode !== 'DESTROYED' && (m.health ?? 0) > 0 && !m.hostilePractice && !String(m.id ?? '').startsWith('hostile-'));
+
 function syncPracticeSiegeSkillChooser(machineType){
   const list=$('#practice-siege-skill-choices');
   const note=$('#practice-siege-skill-note');
   if(!list)return;
   const slot=SIEGE_SLOT_BY_MACHINE[machineType];
   const options=slot?SIEGE_SKILL_OPTIONS[slot]??[]:[];
-  const live=machineType==='medescision'?latestSnapshot?.medescision:
-    machineType==='drag-oon'?(latestSnapshot?.dragOon&&!latestSnapshot.dragOon.retired?latestSnapshot.dragOon:null):
+  const raw=machineType==='medescision'?latestSnapshot?.medescision:
+    machineType==='drag-oon'?latestSnapshot?.dragOon:
     machineType==='fight-and-flight'?latestSnapshot?.fightFlight:
     machineType==='so-fist-ication'?latestSnapshot?.soFistication:
     latestSnapshot?.bibyeBallista;
-  const liveRaw=live&&!live.retired&&live.mode!=='DESTROYED'
-    ?(machineType==='medescision'?live.skillId:live.skill?.id):null;
+  const live=isPlayerPracticeMachine(raw)?raw:null;
+  const liveRaw=live?(machineType==='medescision'?live.skillId:live.skill?.id):null;
   const active=canonicalSiegeSkillId(slot,liveRaw??siegeSelections()[slot]??options[0]);
   const armoryEntry=siegeArmoryView(siegeSelections(),{experimental:true}).find(m=>m.id===slot);
   if(list.dataset.machine!==machineType){
@@ -3907,8 +3922,8 @@ function updateInspectionControls() {
   const flight=machineType==='fight-and-flight';
   const dragOon=machineType==='drag-oon';
   const medescision=machineType==='medescision';
-  const liveDrag=latestSnapshot?.dragOon&&!latestSnapshot.dragOon.retired?latestSnapshot.dragOon:null;
-  const machine=Boolean(medescision?latestSnapshot?.medescision:dragOon?liveDrag:flight?latestSnapshot?.fightFlight:ram?latestSnapshot?.soFistication:latestSnapshot?.bibyeBallista);
+  const liveDrag=isPlayerPracticeMachine(latestSnapshot?.dragOon)?latestSnapshot.dragOon:null;
+  const machine=isPlayerPracticeMachine(medescision?latestSnapshot?.medescision:dragOon?liveDrag:flight?latestSnapshot?.fightFlight:ram?latestSnapshot?.soFistication:latestSnapshot?.bibyeBallista);
   syncPracticeDragOonPanel(liveDrag);
   syncPracticeSiegeSkillChooser(machineType);
   const name=practiceSiegeCopy(machineType)?.name??'BI-BYE-LLISTA';
@@ -4002,21 +4017,37 @@ function updateInspectionControls() {
     }
   }
   // Restore per-operator state *after* the generic Practice button policy.
-  const occupied=machineChoice==='bi-bye-llista'?Boolean(latestSnapshot?.bibyeBallista):
-    machineChoice==='so-fist-ication'?Boolean(latestSnapshot?.soFistication):
-    machineChoice==='medescision'?Boolean(latestSnapshot?.medescision):
-    Boolean(latestSnapshot?.fightFlight);
   const frozen=socket.inspectionFrozen&&!socket.inspectionAvailable;
-  $('#practice-hostile-spawn').disabled=Boolean(hostile||occupied||frozen);
+  $('#practice-hostile-spawn').disabled=Boolean(hostile||frozen);
   $('#practice-hostile-reset').disabled=Boolean(!hostile||frozen);
   $('#practice-hostile-remove').disabled=Boolean(!hostile||frozen);
-  if(hostileStatus&&!hostile&&occupied)hostileStatus.textContent='Machine already present. Dismantle it before summoning.';
   if(shared&&latestSnapshot?.sharedPracticeHostId!==socket.playerId){
     const hostTools=['practice-passive','practice-guarding','practice-fight','practice-sorcery','practice-melee','practice-runner',
       'practice-spellblade','practice-ultimate-knight','practice-st-perry','practice-canonization','practice-remove',
       'practice-build-bibye','practice-rebuild-bibye','practice-dismantle-bibye',
       'practice-hostile-spawn','practice-hostile-reset','practice-hostile-remove'];
     for(const id of hostTools){const button=$('#'+id);if(button)button.disabled=true;}
+  }
+  // the ally's buttons: only CALL until he is here; his behaviour shown pressed
+  {
+    const squire=latestSnapshot?.players?.find(p=>p.practiceAlly);
+    const host=!shared||latestSnapshot?.sharedPracticeHostId===socket.playerId;
+    $('#practice-ally-call').textContent=squire?'ALLY · RECALL SQUIRE LOWE LEE':'ALLY · SQUIRE LOWE LEE';
+    $('#practice-ally-call').disabled=!host||frozen;
+    // (his menu shows once he is here)
+    for(const id of ['follow','stay','wound','remove']){const b=$('#practice-ally-'+id);if(b){b.hidden=!squire;b.disabled=!squire||!host||frozen;}}
+    for(const id of ['follow','stay']){const b=$('#practice-ally-'+id);b?.setAttribute('aria-pressed',String(squire?.practiceAlly?.behavior===id));b?.classList.toggle('practice-primary-btn',squire?.practiceAlly?.behavior===id);}
+  }
+  // PLOT ARMOR: the knight's own, so a Shared Practice guest may wear it too (the room's word on it shown)
+  {
+    const me=latestSnapshot?.players?.find(p=>p.id===socket.playerId);
+    const on=Boolean(me?.plotArmor),armor=$('#practice-plot-armor');
+    if(armor){
+      armor.textContent=on?'PLOT ARMOR · ON':'PLOT ARMOR · OFF';
+      armor.setAttribute('aria-pressed',String(on));
+      armor.classList.toggle('practice-primary-btn',on);
+      armor.disabled=frozen;
+    }
   }
   // The generic Practice button policy above may re-enable buttons inside
   // expandable sections. Restore Shared Practice host authority LAST, for
@@ -4147,6 +4178,22 @@ $('#shared-practice-to-solo')?.addEventListener('click', () => {
   runMenuAction(menuController.practice(nameInput.value, latestSnapshot?.worldId), SCREEN_IDS.SOLO_MENU);
 });
 $('#practice-reset').addEventListener('click', () => socket.practiceResetPlayer());
+$('#practice-plot-armor')?.addEventListener('click', (event) => {
+  socket.send({ type: 'practicePlotArmor', on: event.currentTarget.getAttribute('aria-pressed') !== 'true' });
+});
+// The yard's folding panels keep how they were left, so a knight need not fold the same ones away every visit
+{
+  const key = 'ss-practice-panels';
+  let kept = {};
+  try { kept = JSON.parse(localStorage.getItem(key) ?? '{}') ?? {}; } catch { kept = {}; }
+  for (const panel of practiceOverlay?.querySelectorAll('details[id]') ?? []) {
+    if (typeof kept[panel.id] === 'boolean') panel.open = kept[panel.id];
+    panel.addEventListener('toggle', () => {
+      kept[panel.id] = panel.open;
+      try { localStorage.setItem(key, JSON.stringify(kept)); } catch { /* private mode: they simply reset */ }
+    });
+  }
+}
 $('#practice-move').addEventListener('click', () => {
   const destination = $('#practice-destination').value;
   if (destination) socket.send({ type: 'practiceResetPlayer', destination });
@@ -4234,6 +4281,9 @@ knightConfigPanel?.addEventListener('click',event=>{
 $('#practice-st-perry')?.addEventListener('click', () => socket.practiceSpawnDummy('ST_PERRY'));
 $('#practice-canonization')?.addEventListener('click', () => socket.practiceSpawnDummy('CANONIZATION'));
 $('#practice-remove').addEventListener('click', () => socket.practiceRemoveDummy());
+// Squire Lowe Lee, Practice's ally (shared/sim/practiceAlly.mjs): beside the drill dummy, not instead of it
+for (const [id, action] of [['call', 'spawn'], ['follow', 'follow'], ['stay', 'stay'], ['wound', 'wound'], ['remove', 'remove']])
+  $('#practice-ally-' + id)?.addEventListener('click', () => socket.send({ type: 'practiceAlly', action }));
 // Practice Ultimate is always charged by authoritative room state.
 // No Ready Ultimate button or extra activation is needed.
 const practiceOneHit=$('#practice-one-hit');
@@ -4318,7 +4368,7 @@ function updateStPerryUI(snapshot) {
     practiceCanonizationBtn?.classList.add('hidden');
     return;
   }
-  const dummy = snapshot.players?.find((p) => p.actorKind === 'dummy');
+  const dummy = snapshot.players?.find((p) => p.actorKind === 'dummy' && !p.practiceAlly);
   const isPerry = dummy?.practiceMode === 'ST_PERRY';
   const isCanonized = dummy?.practiceMode === 'CANONIZATION';
   const perryData = dummy?.stPerry;
@@ -4609,6 +4659,8 @@ socket.on('error', (message) => {
   const errorText = message.message || 'Could not enter that match.';
   if (router.current === SCREEN_IDS.LOBBY && socket.roomCode) { $('#lobby-error').textContent=errorText; return; }
   if (!shouldRouteSocketError(socket.roomCode, latestSnapshot)) {
+    // (a refusal a tile or the gauge already shows is not shouted again: quietRefusals.mjs)
+    if (isQuietRefusal(errorText)) return;
     hud.flashText(errorText.toUpperCase(), 'danger');
     return;
   }

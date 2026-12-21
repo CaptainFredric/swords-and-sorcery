@@ -37,9 +37,10 @@ function contactAt(blade, bodies, world, options = {}) {
   const delta=difference(blade.tip,blade.base), reach=length(delta);
   if(reach<1e-6)return null;
   const direction={x:delta.x/reach,y:delta.y/reach,z:delta.z/reach};
+  const { bodyContactRadius, ...sweepOptions } = options;
   return sweepBlade(blade.base,direction,direction,bodies,world.solids??[],{
-    blade:{...BLADE,from:0,to:reach},
-    ground:world.floors,...options,
+    blade:{...BLADE,from:0,to:reach,...(bodyContactRadius!=null?{bodyContactRadius}:{})},
+    ground:world.floors,...sweepOptions,
   });
 }
 
@@ -48,7 +49,7 @@ function contactAt(blade, bodies, world, options = {}) {
 // additional subdivisions cap blade tip travel at 0.035 m. Never sample by render FPS.
 // through: for a blade that nothing stops (a Whirl): whether it may meet a thing (thingMet) again yet, by when. What it
 // may not is passed by, though it still shelters a fighter behind it; the ground is not asked about at all.
-export function sweepTechniqueTrack(track, from, to, transformAt, bodiesAt, world, hitIds, through = null) {
+export function sweepTechniqueTrack(track, from, to, transformAt, bodiesAt, world, hitIds, through = null, { bodyContactRadius = null } = {}) {
   const cuts=[from,...track.map(frame=>frame.time).filter(time=>from<time&&time<to),to];
   const contacts=[];
   let before=placeBlade(bladeAt(track,from),transformAt(from));
@@ -65,14 +66,14 @@ export function sweepTechniqueTrack(track, from, to, transformAt, bodiesAt, worl
       if(occluded(transform.eye,blade.base,world.solids??[]))continue;
       const bodies=bodiesAt(at).filter(body=>!hitIds.has(body.id));
       if(through){
-        const met=contactAt(blade,bodies,world,{ground:null,spares:solid=>!through.ready(thingMet(solid),at)});
+        const met=contactAt(blade,bodies,world,{bodyContactRadius,ground:null,spares:solid=>!through.ready(thingMet(solid),at)});
         if(!met)continue;
         contacts.push({...met,at});
         if(met.kind==='body')hitIds.add(met.id);
         else through.met(thingMet(met.solid),at);
         continue;
       }
-      const met=contactAt(blade,bodies,world);
+      const met=contactAt(blade,bodies,world,{bodyContactRadius});
       if(!met)continue;
       contacts.push({...met,at});
       if(met.kind!=='body')return contacts;
@@ -164,8 +165,9 @@ export function techniqueInterception(action, incoming, transform, world, nowSec
   if(action.contract.kind==='whirl'&&(action.phase==='recovery'||age<0||age>=action.contract.activeUntil))return null;
   const blade=placeBlade(bladeAt(track,age),transform);
   if(occluded(transform.eye,blade.base,world.solids??[]))return null;
+  const defensiveRadius=action.contract.interceptRadius??BLADE.radius;
   const near=segmentDistance(incoming.base,incoming.tip,blade.base,blade.tip);
-  if(near.distance>BLADE.radius+(incoming.radius??BLADE.radius))return null;
+  if(near.distance>defensiveRadius+(incoming.radius??BLADE.radius))return null;
   const intercept=lerp(blade.base,blade.tip,near.t);
   if(contactAt({base:incoming.base,tip:lerp(incoming.base,incoming.tip,near.s)},[],world)||
      contactAt({base:blade.base,tip:intercept},[],world))return null;
@@ -185,7 +187,7 @@ export function stepSwordTechnique(player, nowSec, { held, transformAt, bodiesAt
     interruptSwordTechnique(player,nowSec);
     return [];
   }
-  const {kind,track,activeFrom,activeUntil,recovery,extraRevolutionCost,cutsThrough}=action.contract;
+  const {kind,track,activeFrom,activeUntil,recovery,extraRevolutionCost,cutsThrough,bodyContactRadius}=action.contract;
   const contacts=[];
   while(action.phase!=='recovery'){
     const age=nowSec-action.startedAt;
@@ -205,7 +207,7 @@ export function stepSwordTechnique(player, nowSec, { held, transformAt, bodiesAt
         world,action.hitIds,cutsThrough?{
           ready:(thing,t)=>!(t+startedAt-((action.metAt??=new Map()).get(thing)??-Infinity)<rearm),
           met:(thing,t)=>action.metAt.set(thing,t+startedAt),
-        }:null)
+        }:null,{bodyContactRadius})
         .map(contact=>({...contact,at:contact.at+startedAt}));
       const cuts=action.cuts??=new Map(); // (how many times this one use has caught each of them)
       for(const contact of met)if(contact.kind==='body'){lastHitAt.set(contact.id,contact.at);cuts.set(contact.id,(cuts.get(contact.id)??0)+1);}

@@ -8,7 +8,7 @@ import {createFightFlight} from '../../shared/sim/fightFlight.mjs';
 import {earliestFrostProximity,sweptNearBox,FROST_EFFECTIVE_PROXIMITY} from '../../shared/sim/biByeProximity.mjs';
 const ground=()=>({floors:[{id:'ground',y:0,center:[0,-.1,0],size:[120,.2,120]}],solids:[],ramps:[],abyssY:-20});
 function setup(){
- const room=new Room('FROST',{mode:'PRACTICE'});room.world=ground();room.state='PLAYING';
+ const room=new Room('FROST',{mode:'PRACTICE'});room.realSiegeLimits=true;room.world=ground();room.state='PLAYING';
  const op=room.addPlayer({id:'op',token:'o',name:'operator',
    siegeLoadout:{biBye:'coldHowTouching'}},0);
  op.position={x:0,y:0,z:0};op.spawnProtectionUntil=0;
@@ -133,7 +133,7 @@ test('Moving airborne Fight-and-Flight is an actual proximity target, not a grou
 });
 
 test('Operator transfer cannot erase a physically committed independent Bolt II',()=>{
- const room=new Room('HANDOFF',{mode:'PRACTICE'});room.world=ground();room.state='PLAYING';
+ const room=new Room('HANDOFF',{mode:'PRACTICE'});room.realSiegeLimits=true;room.world=ground();room.state='PLAYING';
  const first=room.addPlayer({id:'first',token:'first',name:'first',
    siegeLoadout:{biBye:'boltToTheOccasion'}},0);
  const second=room.addPlayer({id:'second',token:'second',name:'second',

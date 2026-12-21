@@ -15,6 +15,7 @@
 // `up` (0..1: how much the camera looks up) and the rival's `looking` (0..1: his eyes on the sky).
 
 import { reactionPose } from '../../game/spellbladeMotion.mjs';
+import { fireDanceTurns } from '../../game/spellbladeAnimationPlan.mjs';
 
 const clamp01 = (t) => Math.max(0, Math.min(1, t));
 const smooth = (t) => { const s = clamp01(t); return s * s * (3 - 2 * s); };
@@ -91,13 +92,8 @@ const FIREBALL = {
     ], t);
     // shoved back by the guard break, then blown back by the fireball; he burns where he falls
     const u = 1.9 + keyed([[2.38, 0], [2.8, 0.45], [3.6, 0.2], [4.2, 0.1], [4.5, 0.75], [5.4, 0.9], [6.4, 1.1]], t);
-    // flailing while he burns
-    const flail = t > 4.3 && t < 5.5 ? Math.sin(t * 17) * 0.5 : 0;
-    const rotations = flail ? [
-      { bone: 'upper_arm.L', axis: [0, 0, 1], angle: -0.9 + flail },
-      { bone: 'upper_arm.R', axis: [0, 0, 1], angle: 0.6 - flail },
-      { bone: 'head', axis: [0, 1, 0], angle: flail * 0.6 },
-    ] : [];
+    // flailing while he burns (the arena's fire death is this same flap: fireDanceTurns)
+    const rotations = t > 4.3 && t < 5.5 && Math.sin(t * 17) !== 0 ? fireDanceTurns(t) : [];
     return { u, v: 0, lift: 0, heading: Math.PI, ...clip, crouch: 0, rotations };
   },
   cues: [
@@ -111,7 +107,7 @@ const FIREBALL = {
     { at: 3.86, type: 'cast', by: 'hero', spell: 'fireball', flight: 0.3 },
     { at: 4.16, type: 'impact', on: 'rival', spell: 'fireball' },
     { at: 4.2, type: 'burn', on: 'rival', seconds: 2.4 },
-    { at: 4.9, type: 'voice', line: 'killTaunt', chance: 0.5 },
+    { at: 4.9, type: 'voice', moment: 'tourBested', chance: 0.5 },
   ],
 };
 
@@ -208,7 +204,7 @@ export function makeWhirlwind({ turns = 4 } = {}) {
       { at: 2.9, type: 'hit', on: 'rival' },
       { at: 4.1, type: 'dizzy', by: 'hero', seconds: 1.9 },
       { at: 7.25, type: 'shatter', on: 'rival' },
-      { at: 7.9, type: 'voice', line: 'killTaunt', chance: 0.5 },
+      { at: 7.9, type: 'voice', moment: 'tourBested', chance: 0.5 },
     ],
   };
 }
@@ -308,7 +304,7 @@ export function makeWhiteFlag({ flee = [12.5, 1] } = {}) {
       { at: 3.5, type: 'swing', by: 'hero' },
       { at: 3.9, type: 'cut', on: 'rival' },
       { at: 5.25, type: 'flag', on: 'rival' },
-      { at: 8.6, type: 'voice', line: 'victory', chance: 0.6 },
+      { at: 8.6, type: 'voice', moment: 'tourSurrender', chance: 0.6 },
     ],
   };
 }
@@ -562,11 +558,13 @@ export const SKY_BAIT = Object.freeze({
     notice: Object.freeze([0.55, 0.8]),
     gather: 0.75,
     release: 0.97,
-    flight: 0.38,
-    looksDown: Object.freeze([0.97, 1.08]),
-    guardUp: Object.freeze([1.0, 1.28]),
-    impact: 1.35,
-    landed: 1.95,
+    // the throw is quick, and the Fireball quicker: across the gap in a tenth of a second, so his eyes have only just
+    // come down and his Guard only just snapped up when it lands (the wind-up keeps its pace; only the shot is fast)
+    flight: 0.1,
+    looksDown: Object.freeze([0.97, 1.01]),
+    guardUp: Object.freeze([0.98, 1.02]),
+    impact: 1.07,
+    landed: 1.67,
     walk: Object.freeze([1.75, 3.15]),
     away: 1.8,
   }),
@@ -691,7 +689,7 @@ export function makeSkyBaitPayoff() {
       // he is blasted flat through it
       const clip = clipAt([
         [-99, 'Idle', { loop: true }],
-        [P.guardUp[0], 'Guard', { rate: 1.8 }],
+        [P.guardUp[0], 'Guard', { rate: 3 }],
         [P.impact, 'Death'],
       ], t);
       const up = 1 - between(t, P.looksDown[0], P.looksDown[1]);

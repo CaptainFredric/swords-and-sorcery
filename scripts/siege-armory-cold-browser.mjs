@@ -111,11 +111,13 @@ try{
  console.log('[COLD MOVE START]',JSON.stringify({me:start.me,ballista:start.ballista,
   controls:await evaluate("({enabled:window.__ssRuntime?.input?.enabled,locked:!!document.pointerLockElement,inspection:window.__ssRuntime?.inspectionFree})")}));
  await key('W','rawKeyDown');
- await sleep(550);
- const moved=await evaluate(state);
+ // (a runner may draw a frame a second: he is waited for, not timed. A key that does nothing still fails)
+ const strode=(now)=>Math.hypot(start.me.position.x-now.me.position.x,start.me.position.z-now.me.position.z)>=.08;
+ let moved=await evaluate(state);
+ for(const deadline=Date.now()+20000;!strode(moved)&&Date.now()<deadline;moved=await evaluate(state))await sleep(150);
  console.log('[COLD MOVE CHECK]',JSON.stringify({before:start.me.position,after:moved.me.position,
   controls:await evaluate("({enabled:window.__ssRuntime?.input?.enabled,forward:window.__ssRuntime?.input?.movement?.().forward})")}));
- if(Math.hypot(start.me.position.x-moved.me.position.x,start.me.position.z-moved.me.position.z)<.08)
+ if(!strode(moved))
   throw Error('Real keyboard movement did not change player position; input focus or collision blocked');
  // mountBiByeLlista checks the ballista's own interactRadius, which
  // createBiByeLlista copies from the emplacement config. There is no top-level

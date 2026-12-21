@@ -5,6 +5,8 @@
  * person finds them is for a person to say.)
  *
  * Usage: node scripts/test-tutorial-ftue-continuous.mjs   (pictures in output/tutorial-continuous)
+ *        TUTORIAL_FROM="IX. THE BRIDGE" node scripts/…   (from a chapter, through the Transcript, to look into one place:
+ *        the objectives before it are not asked for)
  */
 import assert from 'node:assert/strict';
 import { beginTutorialFromMenu, openGame, wait } from './lib/browserGame.mjs';
@@ -13,6 +15,13 @@ const LIMIT_SEC = 900;
 const game = await openGame({ name: 'tutorial-continuous', serverPort: 3014, debugPort: 9274 });
 try {
   await beginTutorialFromMenu(game);
+  const FROM = process.env.TUTORIAL_FROM;
+  if (FROM) {
+    await wait(4500);
+    await game.click('[data-tutorial-transcript-open]');
+    await game.click(`[aria-label=${JSON.stringify(`Begin the tutorial again from ${FROM}`)}]`);
+    await wait(2500);
+  }
   await game.click('#game-canvas');
   const entered = await game.evaluate('new Promise((done) => setTimeout(() => done(window.__ssRuntime.input.pointerLocked), 400))');
   assert.equal(entered, true, 'a click on the arena takes the pointer');
@@ -57,10 +66,26 @@ try {
       lastAttack: -10,
       lastCast: -10,
       laneMind: {},
+      facts: new Set(),
       log: [],
       milestones: {},
       running: true,
       error: null,
+    };
+
+    // A retry from the checkpoint (a fall, or Rival lost to the ravine) lets go of every key (onRestore → releaseInputs),
+    // and a key held through it does nothing until it is let go (InputController's blockedKeys): the hands come off the
+    // keys, as a player's would after a fall, and press again what they still mean to hold. Each retry is written down.
+    state.retries = [];
+    const retry = session.retry.bind(session);
+    session.retry = (options = {}) => {
+      const p = host.player, r = host.room?.players?.get(session.rivalId);
+      state.retries.push({ at: +host.now().toFixed(1), beat: session.director.current?.id, why: session.rivalFell ? 'rival-fell' : p.alive ? 'other' : 'player-fell',
+        ...options, me: [p.position.x, p.position.y, p.position.z].map(Math.round), rival: r && [r.position.x, r.position.y, r.position.z].map(Math.round) });
+      const result = retry(options);
+      for (const code of held) send(code, false);
+      held.clear();
+      return result;
     };
 
     function guard(down) {
@@ -84,6 +109,8 @@ try {
       const r = host.room?.players?.get(session.rivalId);
 
       if (!beat || !p || !r) return;
+      // (written down as they come: a retry from a checkpoint starts the director's own record again from there)
+      for (const fact of session.director.facts) state.facts.add(fact);
 
       const freshBeat = beat.id !== state.lastBeat;
       if (freshBeat) {
@@ -231,6 +258,7 @@ try {
         forward = 1;
       }
 
+      state.controls = { forward: +forward.toFixed(2), sprint, jump, running: state.running, held: [...held] };
       look(yaw, pitch);
       hold('forward', forward > 0.1); hold('back', forward < -0.1);
       hold('right', right > 0.35); hold('left', right < -0.35);
@@ -248,11 +276,11 @@ try {
     'jump-prompt', 'fireball-prompt', 'dash-prompt', 'final-opening', 'defeat-rival'];
   const taken = new Set();
   const from = Date.now();
-  let status, lastTold = 0, stuckOn = null, stuckSince = 0;
+  let status, lastTold = 0, stuckOn = null, stuckSince = 0, toldRetries = 0;
   for (;;) {
     status = await game.evaluate(`(() => {
       const s = window.__ssTutorial, a = window.__ssPlaythrough, p = s.host.player, r = s.host.room.players.get(s.rivalId);
-      return { state: s.director.state, beat: s.director.current?.id, segment: s.director.current?.segment, error: a.error,
+      return { state: s.director.state, beat: s.director.current?.id, segment: s.director.current?.segment, error: a.error, retries: a.retries, controls: a.controls, running: a.running,
         me: [p.position.x, p.position.z, p.health].map(Math.round), rival: r && [r.position.x, r.position.z, r.health].map(Math.round), mode: s.rival.mode,
         hint: document.querySelector('[data-tutorial-prompt]')?.textContent, marker: [...document.querySelectorAll('#rival-waypoint:not(.hidden)')].map((e) => e.textContent.trim().replace(/\\s+/g, ' ')).join('') };
     })()`);
@@ -261,7 +289,8 @@ try {
     const at = (Date.now() - from) / 1000;
     if (status.beat !== stuckOn) { stuckOn = status.beat; stuckSince = at; }
     if (PICTURES.includes(status.beat) && !taken.has(status.beat)) { taken.add(status.beat); await game.shot(`${String(taken.size).padStart(2, '0')}-${status.beat}.png`); }
-    if (at - lastTold > 10) { lastTold = at; console.log(`${at.toFixed(0).padStart(4)} s  ${status.segment} / ${status.beat}  me ${status.me}  rival ${status.rival} (${status.mode})  ${status.marker}  ${status.hint ?? ''}`); }
+    if (status.retries.length > toldRetries) { for (const r of status.retries.slice(toldRetries)) console.log(`       retried from the checkpoint at ${r.beat}: ${r.why}, me ${r.me}, rival ${r.rival}`); toldRetries = status.retries.length; }
+    if (at - lastTold > 10) { lastTold = at; console.log(`${at.toFixed(0).padStart(4)} s  ${status.segment} / ${status.beat}  me ${status.me}  rival ${status.rival} (${status.mode})  ${status.marker}  ${status.running ? '' : '[driver stopped] '}${JSON.stringify(status.controls)}  ${status.hint ?? ''}`); }
     if (at - stuckSince > 150 || at > LIMIT_SEC) { await game.shot('stuck.png'); throw new Error(`No way on from ${status.segment} / ${status.beat} after ${(at - stuckSince).toFixed(0)} s: ${JSON.stringify(status)}`); }
     await wait(250);
   }
@@ -271,7 +300,7 @@ try {
   const done = await game.evaluate(`(() => {
     const s = window.__ssTutorial, a = window.__ssPlaythrough;
     clearInterval(a.timer);
-    return { state: s.director.state, facts: [...s.director.facts], presses: a.presses, walkAt: a.walkAt, lookAt: a.lookAt,
+    return { state: s.director.state, facts: [...new Set([...a.facts, ...s.director.facts])], presses: a.presses, walkAt: a.walkAt, lookAt: a.lookAt, retries: a.retries,
       ending: document.querySelector('[data-tutorial-line]').textContent };
   })()`);
   const OBJECTIVES = ['player-looked', 'approach-progress', 'sprint-started', 'stamina-recovered', 'sword-contact', 'successful-guard', 'health-regenerated',
@@ -282,8 +311,9 @@ try {
   console.log(`Ended: ${done.state} in ${((Date.now() - from) / 1000).toFixed(0)} s. Looking from ${done.lookAt?.toFixed(1)} s, walking from ${done.walkAt?.toFixed(1)} s.`);
   console.log(`Continue pressed ${done.presses.length} times, ${early.length} of them before the Sprint lesson (${early.join(', ')}).`);
   console.log(`"${done.ending}"`);
+  console.log(done.retries.length ? `Retried ${done.retries.length} time(s): ${JSON.stringify(done.retries)}` : 'Never sent back to a checkpoint.');
   assert.equal(done.state, 'complete');
-  assert.deepEqual(missing, [], 'every objective was met by playing');
+  if (!FROM) assert.deepEqual(missing, [], 'every objective was met by playing');
   assert.deepEqual(game.errors, [], 'nothing broke on the page');
   console.log('The tutorial can be finished by ordinary play.');
 } finally {

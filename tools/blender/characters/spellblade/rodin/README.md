@@ -22,6 +22,22 @@ It writes both sources in `../source/` and the emblem cape textures in `client/a
 not depend on the current sources. Then build and validate as the source README describes (`../build.py`, the GLB
 validators, `scripts/test-spellblade-*.py`).
 
+## The game's body (`build_body.sh`)
+
+What the game ships is the sculpt's own armour on production's skeleton, built with one command (about 20 seconds):
+
+```
+BLENDER=/path/to/blender tools/blender/characters/spellblade/rodin/build_body.sh --install
+```
+
+It fits the sculpt to the rig as `build.sh` does, then (`RODIN_PLATES=1`, `plates.py`) keeps the sculpt's own plates,
+rigid on one bone each over a dark undersuit, instead of the remodelled arms and joints. `scripts/splice-spellblade-body.mjs`
+puts that armour into the GLB from before the rebuild: the skeleton, the 112 clips, the book sword, the cloth, the flag and
+the rune are that file's own, so no swing, arc or socket changes. It refuses a body whose bones rest anywhere else, and
+stands the boots on the soles the clips were planted on. Without `--install` nothing tracked is written. After it: look
+at a full set of poses (the audit passed a body with half its plates missing), then
+`scripts/audit-spellblade-model.mjs --record` and the two pinned hashes the tests name.
+
 ## Third person (`build_source.py`)
 
 1. **Fit** (`fit.py`). Rodin's mesh is turned to face +Y and scaled so its hips sit at the pelvis height (×1.064, 2.05 m

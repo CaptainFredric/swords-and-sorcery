@@ -3,6 +3,7 @@
 // - Fire's the Limit (grounded self-exempt explosive launch, aerial control, landing slam + rupture)
 // - Steam the Team (heat-driven expanding annular steam discharge, cooling, extinguishing, infusions)
 import { DRAG_OON_GEOMETRY, DRAG_OON_TUNING } from '../src/dragOonConfig.mjs';
+import { stepSiegeAirRotation, clearSiegeAirRotation } from './siegeFall.mjs';
 import { areAllies } from '../src/teams.mjs';
 import { postureOf } from '../src/body.mjs';
 import { surfaceHeightAt, segmentAabbHit } from '../src/collision.mjs';
@@ -12,6 +13,8 @@ import { applyDamage } from './combat.mjs';
 import { getFleetMachines, getMachineKind, damageFleetMachine } from './fleetGeometry.mjs';
 import { dragOonCannonRays, dragOonUndersideOrigin, dragOonTerrainPose, dragOonClear, dragOonFootprintMetrics } from './dragOonGeometry.mjs';
 import { addDragOonHeat, spendDragOonFuel, ventDragOonHeat } from './dragOonThermal.mjs';
+import { siegeReady } from '../src/practiceRecast.mjs';
+import { practiceSiege } from '../src/practiceRecast.mjs';
 import { addSuppressionZone, isPointSuppressedByDragOon } from './dragOonFields.mjs';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -34,7 +37,7 @@ export function triggerDesolationSpray(room, m, player, down, now) {
   if (want === Boolean(m.sprayHeld)) return true;
   m.sprayHeld = want;
   if (want) {
-    if ((m.fuel ?? 0) <= 0.1 || (m.components?.Cannons?.health ?? 1) <= 0) {
+    if (((m.fuel ?? 0) <= 0.1 && !practiceSiege(room, player)) || (m.components?.Cannons?.health ?? 1) <= 0) {
       m.sprayHeld = false;
       return false;
     }
@@ -626,17 +629,25 @@ export function stepFiresTheLimit(room, m, dt, now, world = room.world) {
     const nextZ = m.z + m.velocity.z * dt;
     const nextY = m.y + m.velocity.y * dt;
 
+    if (leap.ledgeDrop && !flightActive) {
+      stepSiegeAirRotation(m, dt, { vx: m.velocity.x, vz: m.velocity.z, vy: m.velocity.y, heading: m.heading });
+    }
+
     const canSlideX = dragOonClear({ ...m, x: nextX, y: Math.max(m.y, nextY), z: m.z }, world);
     const canSlideZ = dragOonClear({ ...m, x: canSlideX ? nextX : m.x, y: Math.max(m.y, nextY), z: nextZ }, world);
     if (canSlideX) m.x = nextX; else m.velocity.x = 0;
     if (canSlideZ) m.z = nextZ; else m.velocity.z = 0;
 
     const floor = surfaceHeightAt(m.x, m.z, Math.max(m.y, nextY) + 1.2, world);
-    if (floor != null && nextY <= floor + 0.02 && m.velocity.y <= 0 && (now - (leap.launchedAt ?? now) > 0.08)) {
+    const ledgeCleared = !leap.ledgeDrop
+      || (floor != null && (Boolean(dragOonTerrainPose({ ...m, y: floor }, world)) || (m.velocity.y < -1.8 && floor < (m.airLaunchY ?? Infinity) - 0.25)));
+    if (floor != null && ledgeCleared && nextY <= floor + 0.02 && m.velocity.y <= 0 && (now - (leap.launchedAt ?? now) > 0.08)) {
       const impactDownSpeed = Math.max(0, -(m.velocity.y ?? 0));
       m.y = floor;
       const pose = dragOonTerrainPose(m, world);
       if (pose) Object.assign(m, pose);
+      else { m.chassisPitch = 0; m.chassisRoll = 0; }
+      clearSiegeAirRotation(m);
       m.grounded = true;
       const center = { x: m.x, y: floor, z: m.z };
       const impact = resolveDragOonLandingImpact(room, m, impactDownSpeed, center, now, world);
@@ -702,7 +713,8 @@ export function requestSteamTheTeam(room, m, player, now) {
   if (!m || m.retired || m.health <= 0 || m.mode === 'DESTROYED' || m.operatorId !== player?.id) {
     return { rejected: 'Operate DRAG-OON to use Steam the Team.' };
   }
-  if (now + 1e-8 < (m.steamReadyAt ?? 0)) {
+  // (the Practice Yard: it goes again through the yard's short gate, its real cooldown still running and shown)
+  if (!siegeReady(room, m, player, m.steamReadyAt ?? 0, now, 'steam')) {
     return { rejected: 'Steam the Team is cooling down.' };
   }
 
@@ -739,8 +751,8 @@ export function requestSteamTheTeam(room, m, player, now) {
 
   room.dragOonSteamRings ??= [];
   room.dragOonSteamRings.push(ring);
-  // Cooldown begins on discharge, even if cold!
-  m.steamReadyAt = now + t.cooldownSec;
+  // Cooldown begins on discharge, even if cold! (one still running, a use through the yard's gate leaves alone)
+  if (now + 1e-8 >= (m.steamReadyAt ?? 0)) m.steamReadyAt = now + t.cooldownSec;
 
   room?.events?.push({
     type: 'dragOonSteam',

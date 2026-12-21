@@ -9,8 +9,8 @@ import { SIEGE_SKILL_OPTIONS, normalizeSiegeLoadout } from '../../shared/src/sie
 import { MEDESCISION_ID } from '../../shared/sim/medescision.mjs';
 import { iconSvg } from './icons.mjs';
 
-test('the picker offers Medescision as its fourth regular card, under the id the server accepts', () => {
-  assert.deepEqual(siegePickerCards().map((c) => c.id).at(-1), MEDESCISION_ID);
+test('the picker offers Medescision and DRAG-OON as regular cards, under the ids the server accepts', () => {
+  assert.deepEqual(siegePickerCards().slice(-2).map((c) => c.id), [MEDESCISION_ID, 'drag-oon']);
   const cards = siegePickerCards({ experimentalDragOon: true });
   assert.deepEqual(cards.slice(-2).map((c) => c.id), [MEDESCISION_ID, 'drag-oon']);
   assert.match(siegePickerMarkup(), /MEDESCISION</);
@@ -21,8 +21,9 @@ test('the picker offers Medescision as its fourth regular card, under the id the
 
 test('the Armory: a regular loadout with its three Skills, the equipped one marked, default when unset', () => {
   assert.ok(siegeArmoryView().some((m) => m.id === 'medescision'));
-  assert.deepEqual(EXPERIMENTAL_SIEGE_MACHINES, ['dragOon']);
+  assert.deepEqual(EXPERIMENTAL_SIEGE_MACHINES, []);
   assert.equal(isExperimentalSiegeMachine('medescision'), false);
+  assert.equal(isExperimentalSiegeMachine('dragOon'), false);
   assert.equal(isExperimentalSiegeMachine('soFist'), false);
   const entry = siegeArmoryView({ medescision: 'infucision' }).find((m) => m.id === 'medescision');
   assert.ok(entry && !entry.experimental);

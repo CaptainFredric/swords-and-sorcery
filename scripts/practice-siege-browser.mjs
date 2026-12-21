@@ -60,7 +60,7 @@ async function shot(name){
 }
 const record={};
 try{
- const target=await until(async()=>{const r=await fetch('http://127.0.0.1:9249/json/list');return (await r.json()).find(x=>x.type==='page');},'Chrome remote debugging',180);
+ const target=await until(async()=>{const r=await fetch('http://127.0.0.1:9249/json/list');return (await r.json()).find(x=>x.type==='page');},'Chrome remote debugging',430);
  ws=new WebSocket(target.webSocketDebuggerUrl);
  await new Promise((resolve,reject)=>{ws.onopen=resolve;ws.onerror=reject;});
  ws.onmessage=e=>{

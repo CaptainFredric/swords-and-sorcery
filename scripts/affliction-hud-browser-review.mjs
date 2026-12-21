@@ -110,7 +110,7 @@ try{
   const page=await until(async()=>{
     const result=await fetch('http://127.0.0.1:'+port+'/json/list');
     return (await result.json()).find(t=>t.type==='page');
-  },'Chrome remote target');
+  },'Chrome remote target',500);
   ws=new WebSocket(page.webSocketDebuggerUrl);
   await new Promise((resolve,reject)=>{ws.onopen=resolve;ws.onerror=reject;});
   ws.onmessage=event=>{

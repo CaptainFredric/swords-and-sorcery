@@ -4,6 +4,7 @@ import { advanceRemotePlaybackClock, appendRemoteSample, remoteSamplePair } from
 import { chivalryTellState, chivalryVisorAccent } from './chivalryPresentation.mjs';
 import { createChivalryLink } from './chivalryLink.mjs';
 import * as THREE from 'three';
+import { clothDetailFor } from './clothGrid.mjs';
 import { createSpellbladeAsset, reportSpellbladeAssetStatus } from './SpellbladeAssets.mjs';
 import { createSpellbladeRig } from './SpellbladeModel.mjs';
 import { resolveSpellbladeAnimationPlan } from './spellbladeAnimationPlan.mjs';
@@ -17,14 +18,14 @@ import {
 } from './remoteVisualState.mjs';
 import { castPoseWindowFromEvent, castPoseWindowFromSnapshot, resolveSpellbladeState } from './spellbladePose.mjs';
 import { airborneLegFlex, crouchPose, guardTurns, landingStrength, lookTurns, pruneReactions } from './spellbladeMotion.mjs';
-import { gaitFootfall, plannedGait } from './sound/footsteps.mjs';
+import { gaitFootfall, inSiegeMachine, plannedGait } from './sound/footsteps.mjs';
 import { STEEL_RIPPLE, createSteelSheen } from './steelSheen.mjs';
 import { createSunderBlade } from './sunderBlade.mjs';
 import { VORTEX_BLADES, createVortexBlade } from './vortexBlade.mjs';
 import { createWhirlBlade } from './whirlBlade.mjs';
 import { ULTIMATES, vortexAngle, vortexWindup } from '../../shared/src/ultimates.mjs';
 import { disasterBodyTurn, disasterHolding } from './oneHitCamera.mjs';
-import { DISASTER_CLIPS, whiteFlagDefeat, whiteFlagFoe } from './spellbladeAnimationPlan.mjs';
+import { DISASTER_CLIPS, fireDanceTurns, whiteFlagDefeat, whiteFlagFoe } from './spellbladeAnimationPlan.mjs';
 import { steelStrength } from '../../shared/src/steel.mjs';
 import { jabTurns } from './gauntletJab.mjs';
 import { easeSpellHand, spellHandTurns } from './spellHand.mjs';
@@ -372,6 +373,16 @@ function createRemoteShell(index, player, pendingCast, nowMs) {
   return shell;
 }
 
+// his cloth stepped with less detail while he is far off as he looks (clothDetailFor: distance over magnification)
+function clothDetail(shell, view) {
+  const cloth = shell.visualInstance?.animator?.cloth;
+  if (!cloth?.setDetail) return;
+  const p = shell.root.position;
+  const distance = view?.from ? Math.hypot(p.x - view.from.x, p.y - view.from.y, p.z - view.from.z) : null;
+  shell.clothFar = clothDetailFor(distance, view?.zoom, shell.clothFar) === 'far';
+  cloth.setDetail(shell.clothFar ? 'far' : 'near');
+}
+
 // A rider a machine's view seats itself (Medescision's operator in his chair, its patient laid back in the cradle:
 // MedescisionView #riders, rig.userData.seatedAt): placed there before he is posed, so what is simulated on him (his
 // cape) is simulated where he is drawn. (The view runs after this; without it the cape was settled on an upright knight
@@ -673,7 +684,7 @@ export class RemotePlayers {
     return list;
   }
 
-  update(nowMs, dt = 0) {
+  update(nowMs, dt = 0, view = null) {
     const frameDt = dt > 0 ? dt : this.lastPlaybackFrameAt === null ? 0 : (nowMs - this.lastPlaybackFrameAt) / 1000;
     this.lastPlaybackFrameAt = nowMs;
     this.playbackClock = advanceRemotePlaybackClock(this.playbackClock, this.latestSnapshot?.serverTime, frameDt);
@@ -696,6 +707,7 @@ export class RemotePlayers {
       shell.root.userData.pitch = (pa.pitch ?? 0) + ((pb.pitch ?? 0) - (pa.pitch ?? 0)) * t;
       shell.root.userData.crouched = Boolean(pb.crouched);
       seatInMachine(shell, pb);
+      clothDetail(shell, view);
 
       const d = shell.root.userData;
       const ready = d.riposteBraceCues?.filter(cue => cue.at <= renderTime) ?? [];
@@ -969,7 +981,8 @@ export class RemotePlayers {
       recovery: recovering ? {age:serverNow-pb.presentationRecovery.at,duration:pb.presentationRecovery.duration,hold:pb.presentationRecovery.hold ?? 0} : null,
       crouch: crouch.flex,
       // the gauntlet's jab, if one is under way, and the crouch's lean
-      extra: state === 'dead' || state === 'restless-sleep' || pb.restlessCarrying || recovering ? [] : [...crouch.turns, ...guardTurns(plan.concurrent?.attack ? 0 : d.guardAmount), ...jabTurns(serverNow - (d.jabAt ?? -Infinity)),
+      // (burning on his feet: the flap, on its own clock)
+      extra: Number.isFinite(plan.fireDance) ? fireDanceTurns(plan.fireDance) : state === 'dead' || state === 'restless-sleep' || pb.restlessCarrying || recovering ? [] : [...crouch.turns, ...guardTurns(plan.concurrent?.attack ? 0 : d.guardAmount), ...jabTurns(serverNow - (d.jabAt ?? -Infinity)),
         // a cut on the move brought round by the shoulders, the head kept on its man
         ...(plan.cutTurn ? [{ bone: 'spine', axis: [0, 1, 0], angle: plan.cutTurn }, { bone: 'head', axis: [0, 1, 0], angle: -plan.cutTurn * 0.8 }] : []),
         // and the head looks where the knight aims
@@ -1017,7 +1030,7 @@ export class RemotePlayers {
     // a foot comes down where the gait clip puts it (its rate follows the knight's speed): whenever a gait carries his
     // legs, a cut, a guard or a cast on the move included (those ran on in silence)
     const gait = shell.visualInstance?.animator?.gaitPhase;
-    const legs = !pb.operatingRamId && !pb.operatingFightFlightId ? plannedGait(plan) : null;
+    const legs = !inSiegeMachine(pb) ? plannedGait(plan) : null;
     if (legs && Number.isFinite(gait) && Number.isFinite(d.lastGait) && gaitFootfall(d.lastGait, gait)) {
       if (id) this.onFootstep?.(id, shell.root.position, legs === 'Sprint' ? 1 : 0, Boolean(pb.crouched));
     }
@@ -1120,10 +1133,11 @@ export class RemotePlayers {
       const sorcery = Math.max(shell.visualInstance?.sorceryLevel?.() ?? 0, shell.root.userData.gestureGlow ?? 0);
       setGlbAccent(shell.visualInstance, accentIntensity, (protectedNow ? 1.6 : 0.6) + 1.8 * sorcery);
     }
-    if (pb.team && this.latestSnapshot?.players) {
+    // (Practice's Squire Lowe Lee carries an ally's plate though Practice has no teams)
+    if ((pb.team || pb.practiceAlly) && this.latestSnapshot?.players) {
       const local = this.latestSnapshot.players.find((p) => p.id === this.localId);
       const myTeam = local?.team ?? this.localTeam;
-      const isAlly = myTeam ? pb.team === myTeam : false;
+      const isAlly = Boolean(pb.practiceAlly) || (myTeam ? pb.team === myTeam : false);
       const isMarked = !isAlly && (this.latestSnapshot.marks ?? []).some((m) => m.kind === 'enemy' && m.targetId === pb.id && (!myTeam || m.team === myTeam));
       const hpBucket = Math.max(0, Math.min(10, Math.ceil((pb.health ?? 100) / 10)));
       const showHealth = isMarked || (hpBucket < 10);

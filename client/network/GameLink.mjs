@@ -50,7 +50,7 @@ export const LINK_RESTORED = Object.freeze({ title: 'WORTHY CHALLENGERS AWAIT YO
 
 const FORWARDED = ['playerId', 'token', 'roomCode', 'latestSnapshot', 'snapshotReceivedAt', 'pingMs'];
 const PLAY = ['startMatch', 'ready', 'arenaReady', 'setInputSampler', 'practiceResetPlayer', 'practiceSpawnDummy', 'practiceRemoveDummy',
-  'practiceSetDummyMode', 'practiceReadyUltimate', 'practiceOneHit', 'practicePerryAnswer', 'practicePerryDismiss', 'input', 'technique', 'attack', 'guard', 'cast', 'castCurrentSpell', 'selectPreparedSlot', 'castPreparedSlot', 'castPreparedSpell', 'selectPreparedSpell', 'gauntlet', 'ultimate', 'oneHitRelease', 'oneHitFire', 'oneHitDetonate', 'dash', 'rematch', 'switchTeam', 'markTarget', 'vote',
+  'practiceSetDummyMode', 'practiceReadyUltimate', 'practiceOneHit', 'practicePerryAnswer', 'practicePerryDismiss', 'input', 'technique', 'attack', 'guard', 'cast', 'castCurrentSpell', 'selectPreparedSlot', 'castPreparedSlot', 'castPreparedSpell', 'selectPreparedSpell', 'gauntlet', 'ultimate', 'oneHitRelease', 'oneHitFire', 'oneHitDetonate', 'dash', 'rematch', 'switchTeam', 'markTarget', 'emote', 'vote',
   'highGroundsBuild', 'ping', 'send'];
 const ONLINE = ['createSharedPracticeRoom', 'createRoom', 'createBreakthroughRoom', 'quickPlay', 'joinRoom', 'seekDuel', 'seekSiege', 'cancelSeek', 'seekBotDuel', 'seekBotSiege', 'listRooms', 'createPublicRoom'];
 
@@ -72,6 +72,8 @@ export class GameLink {
     // each host's messages reach the game only while that host is the one playing
     remote.on('*', ({ type, payload }) => this.#fromRemote(type, payload));
     local.on('*', ({ type, payload }) => { if (this.hosting === 'local') this.#emit(type, payload); });
+    // (a bot duel fought here is worth Renown once the server hears of it: wake it, and tell it)
+    local.on('soloReport', () => { if (this.status === 'online') this.#sendSoloReports(); else this.ensureConnected(); });
     for (const key of FORWARDED) Object.defineProperty(this, key, { get: () => this.active[key], enumerable: true });
     for (const method of PLAY) this[method] = (...args) => this.active[method](...args);
     for (const method of ONLINE) this[method] = (...args) => this.#online(method, args);
@@ -109,7 +111,10 @@ export class GameLink {
     if (type === 'profile') {
       this.local.setProfileCloth(payload.profile?.equipped);
       this.local.setProfile(payload.profile, payload.token);
+      if (payload.soloReceipt) this.local.settleSoloReport?.(payload.soloReceipt);
     }
+    // (refused for good, say a malformed report: stop sending it; a storage fault or missing profile is tried again)
+    if (type === 'soloDuelRefused' && payload.id && !payload.retry) this.local.settleSoloReport?.(payload.id);
     if (this.hosting === 'remote' || type === 'profile' || type === 'profileError') this.#emit(type, payload);
   }
 
@@ -155,8 +160,15 @@ export class GameLink {
     return this.ensureConnected();
   }
 
+  /** Every duel still waiting, with the feats this browser has seen (the server keeps the best of each, so it can be sent again). */
+  #sendSoloReports() {
+    const progress = this.local.soloRecord?.progress ?? {};
+    for (const report of this.local.soloReports ?? []) this.remote.send({ type: 'soloDuelReport', report: { ...report, progress } });
+  }
+
   #connected() {
     this.#setStatus('online');
+    this.#sendSoloReports();
     // every connection carries what the player brings (the Armory's spell): heard like a reconnect
     if (this.hosting === 'remote') this.#emit('connection', { connected: true });
     else this.remote.loadout(this.local.spell, this.local.ultimateId, this.local.preparedSpells, this.local.siegeLoadout, this.local.techniqueId);

@@ -96,7 +96,7 @@ export function constrainRestlessCarry(state,from,world,yaw){
  if(!state?.restlessCarrying && !from?.restlessCarrying)return false;
  state.restlessCarrying = state.restlessCarrying ?? from?.restlessCarrying;
  if(restlessCarryClear(world,state.position,yaw))return false;
- state.position={...from};
+ state.position={x:from.x,y:state.position.y,z:from.z};
  state.velocity.x=0;state.velocity.z=0;
  state.sprinting=false;state.sprintBlend=0;
  return true;
@@ -108,10 +108,23 @@ export function ladderReach(l,p){
  const top=Math.hypot(p.position.x-l.position.x,p.position.y-w.height,p.position.z-w.z);
  return Math.min(foot,top);
 }
-function wallForPlacement(p){
+export function restlessWallForPlacement(p){
  return walls.map((w,index)=>({index,w,d:Math.abs(p.position.z-w.baseZ)}))
    .filter(v=>v.d<=RESTLESS_DAY_RULES.placementRange&&Math.abs(p.position.x)<=20)
    .sort((a,b)=>a.d-b.d)[0]??null;
+}
+const wallForPlacement=restlessWallForPlacement;
+function carrierBotsFor(room,attackers){
+ const holders=new Set((room.restlessDay?.ladders??[]).filter(l=>l.state==='carrying'&&l.holderId).map(l=>l.holderId));
+ return attackers
+   .filter(p=>p.actorKind==='bot'&&p.alive&&!p.operatingRamId&&!p.operatingBallistaId
+     &&!p.operatingFightFlightId&&!p.operatingDragOonId&&!p.aboardDragOonId)
+   .sort((a,b)=>(holders.has(b.id)?1:0)-(holders.has(a.id)?1:0)||((a.rivalIndex??99)-(b.rivalIndex??99)))
+   .slice(0,2);
+}
+function structureDestroyed(room,id){
+ const hp=room.structures?.entities?.[id]?.health;
+ return hp!==undefined&&hp<=0;
 }
 export function interactRestlessLadder(room,player,now){
  const s=room.restlessDay;
@@ -292,7 +305,7 @@ export function restlessnessStep(room,dt,now,{damage}={}){
  if(s.phase===0&&attackers.some(p=>p.position.z>-22&&p.position.y<7.1)){
    s.phase=1;room.events.push({type:'restlessCurtainBreached',wall:'outer',phase:1,at:now});
  }
- if(!s.lastLightAnnounced&&s.deadline-now<=60&&s.deadline>now){
+ if(!s.lastLightAnnounced&&Number.isFinite(s.deadline)&&s.deadline-now<=60&&s.deadline>now){
    s.lastLightAnnounced=true;
    room.events.push({type:'restlessLastLight',at:now,
      subtitle:'Whether they win or they lose, I will rest just fine.'});
@@ -300,18 +313,36 @@ export function restlessnessStep(room,dt,now,{damage}={}){
  if(s.phase===1&&attackers.some(p=>p.position.z>24&&p.position.y<8.1)){
    s.phase=2;room.events.push({type:'restlessCurtainBreached',wall:'inner',phase:2,at:now});
  }
- // After both curtains have been breached, do not strand the two dedicated
- // carrier bots with a ladder they can no longer deploy usefully.
- if(s.phase===2)for(const l of s.ladders)if(l.state==='carrying')dropLadder(room,l,now);
- // Two designated ladder-carrier bots use the same authoritative interaction as humans.
- for(const bot of attackers.filter(p=>p.actorKind==='bot'&&(p.rivalIndex??5)<2)){
-   const held=s.ladders.find(l=>l.holderId===bot.id);
-   if(held){if(wallForPlacement(bot)&&wallForPlacement(bot).index<=s.phase)interactRestlessLadder(room,bot,now);}
-   else if(!bot.restlessCarrying){
-     const l=s.ladders[bot.rivalIndex??0];
-     if(l&&['available','deployed'].includes(l.state)
-       &&(l.state!=='deployed'||l.wall<s.phase)
-       &&ladderReach(l,bot)<2.7)interactRestlessLadder(room,bot,now);
+ // After both curtains have been breached, do not strand carrier bots with ladders
+ // they can no longer deploy usefully, and stop picking them back up every tick.
+ if(s.phase>=2){
+   for(const l of s.ladders)if(l.state==='carrying')dropLadder(room,l,now);
+ }else{
+   const carriers=carrierBotsFor(room,attackers);
+   const outerOpen=structureDestroyed(room,'outer-gate');
+   for(let slot=0;slot<carriers.length;slot++){
+     const bot=carriers[slot];
+     const held=s.ladders.find(l=>l.holderId===bot.id);
+     if(held){
+       const place=wallForPlacement(bot);
+       const activeWall=place&&place.index===s.phase;
+       const needPrevWall=place&&place.index<s.phase&&place.index===0&&!outerOpen
+         &&!s.ladders.some(l=>l!==held&&l.state==='deployed'&&l.wall===0);
+       if(activeWall||needPrevWall)interactRestlessLadder(room,bot,now);
+     }else if(!bot.restlessCarrying){
+       const eligible=s.ladders.filter(l=>{
+         if(l.state==='available')return true;
+         if(l.state!=='deployed'||l.wall>=s.phase)return false;
+         // Never strip the last ladder from the outer wall while still outside it.
+         const insideWall=bot.position.z>walls[l.wall].z||bot.position.y>walls[l.wall].height-1.5;
+         const otherOnWall=s.ladders.some(o=>o!==l&&o.state==='deployed'&&o.wall===l.wall);
+         return insideWall||outerOpen||otherOnWall;
+       }).sort((a,b)=>ladderReach(a,bot)-ladderReach(b,bot));
+       const targetLadder=eligible[0]??null;
+       if(targetLadder&&ladderReach(targetLadder,bot)<2.7){
+         interactRestlessLadder(room,bot,now);
+       }
+     }
    }
  }
  stepStatue(room,s,dt,now,damage);
@@ -345,33 +376,119 @@ function onStructureDamage(room,id,now){
 function botGoal(room,actor){
  const s=room.restlessDay;if(!s)return null;
  const i=actor.rivalIndex??0;
+ const outerOpen=structureDestroyed(room,'outer-gate');
+ const innerOpen=structureDestroyed(room,'inner-gate');
  if(actor.team===TEAMS.DEFENDERS){
-   if(s.phase===0)return i<3?{x:(i-1)*12,y:6,z:-23.4}
-     :{x:(i===3?-7:7),y:7,z:22.8};
-   if(s.phase===1)return {x:(i-2)*8,y:7,z:22.8};
-   return {x:(i-2)*6,y:0,z:47};
+   if(s.phase===0){
+     const outerLadders=s.ladders.filter(l=>l.state==='deployed'&&l.wall===0)
+       .sort((a,b)=>a.position.x-b.position.x);
+     if(i<3){
+       if(outerLadders.length&&(i===0||i===2)){
+         const target=outerLadders[i===0?0:outerLadders.length-1];
+         return {x:target.position.x,y:6,z:-23.4};
+       }
+       return {x:(i-1)*12,y:6,z:-23.4};
+     }
+     if(outerOpen)return {x:(i===3?-3:3),y:0,z:-18};
+     if(outerLadders.length){
+       const target=outerLadders[(i-3)%outerLadders.length];
+       if(actor.position.y>4.5)return {x:target.position.x,y:6,z:-23.4};
+       return {x:target.position.x,y:0,z:-15};
+     }
+     return {x:(i===3?-10:10),y:0,z:-16};
+   }
+   if(s.phase===1){
+     const innerLadders=s.ladders.filter(l=>l.state==='deployed'&&l.wall===1)
+       .sort((a,b)=>a.position.x-b.position.x);
+     if(actor.position.y<2&&actor.position.z<20.8&&actor.position.z>-24)
+       return {x:(i-2)*4,y:0,z:12};
+     if(innerOpen&&i>=3)return {x:(i===3?-3:3),y:0,z:27};
+     if(innerLadders.length&&(i===0||i===2)){
+       const target=innerLadders[i===0?0:innerLadders.length-1];
+       return {x:target.position.x,y:7,z:22.8};
+     }
+     return {x:(i-2)*7,y:7,z:22.8};
+   }
+   if(s.phase===2&&actor.position.z<20.8&&actor.position.y<6.2){
+     if(innerOpen)return {x:0,y:0,z:26};
+     const innerDeploy=s.ladders.find(l=>l.state==='deployed'&&l.wall===1);
+     if(innerDeploy){
+       const onLadder=Math.abs(actor.position.x-innerDeploy.position.x)<=1.2
+         &&actor.position.z>=walls[1].baseZ-3.4&&actor.position.z<=walls[1].z-1.5;
+       return onLadder||(actor.position.y>.45&&actor.position.z<walls[1].z+3.2)
+         ?{x:innerDeploy.position.x,y:walls[1].height,z:walls[1].z+4.0}
+         :{x:innerDeploy.position.x,y:0,z:walls[1].baseZ-0.8};
+     }
+   }
+   return {x:(i-2)*4.5,y:0,z:46};
  }
  const own=s.ladders.find(l=>l.holderId===actor.id);
- const wall=walls[Math.min(1,s.phase)];
- if(s.phase<2){
-   if(own)return {x:actor.rivalIndex%2===0?-6:6,y:0,z:wall.baseZ};
-   const deploy=s.ladders.find(l=>l.state==='deployed'&&l.wall===s.phase);
-   if(deploy){
-     const atFoot=Math.abs(actor.position.z-wall.baseZ)<3.2
-       &&Math.abs(actor.position.x-deploy.position.x)<3.2;
-     const ascending=atFoot||(actor.position.y>.6&&actor.position.z<wall.z+2);
-     return ascending?{x:deploy.position.x,y:wall.height,z:wall.z+2.2}
-       :{x:deploy.position.x,y:0,z:wall.baseZ};
+ if(s.phase>=1&&actor.position.z<-25.1&&actor.position.y<5.5){
+   if(outerOpen)return {x:0,y:0,z:-18};
+   const outerDeploy=s.ladders.find(l=>l.state==='deployed'&&l.wall===0);
+   if(outerDeploy){
+     // Require being centred in front of the ladder mouth (inside the +-1.39 m
+     // side rails) before switching the goal to the battlement top. Otherwise
+     // bots beside the ladder walk diagonally into its side rail / the curtain.
+     const linedUp=Math.abs(actor.position.x-outerDeploy.position.x)<=1.2
+       &&actor.position.z>=walls[0].baseZ-3.4&&actor.position.z<=walls[0].z-1.5;
+     return linedUp||(actor.position.y>.45&&actor.position.z<walls[0].z+3.2)
+       ?{x:outerDeploy.position.x,y:walls[0].height,z:walls[0].z+4.0}
+       :{x:outerDeploy.position.x,y:0,z:walls[0].baseZ-0.8};
    }
-   const previous=s.ladders[(actor.rivalIndex??0)%2];
-   if(i<2&&previous?.state==='deployed'&&previous.wall<s.phase)
-     return {x:previous.position.x,y:walls[previous.wall].height,z:walls[previous.wall].z};
-   const loose=s.ladders[(actor.rivalIndex??0)%2]?.state==='available'
-     ?s.ladders[(actor.rivalIndex??0)%2]:s.ladders.find(l=>l.state==='available');
-   if(loose)return {...loose.position};
-   return {x:(i%2?6:-6),y:0,z:wall.baseZ};
+   if(own)return {x:i%2===0?-6:6,y:0,z:walls[0].baseZ};
+   return {x:0,y:0,z:-26.2};
  }
- return {x:0,y:0,z:55};
+ if(s.phase<2){
+   const wall=walls[s.phase];
+   const gateOpen=s.phase===0?outerOpen:innerOpen;
+   if(own){
+     const preferred=i%2===0?[-6,6,-15,15]:[6,-6,15,-15];
+     const clearX=preferred.find(x=>!s.ladders.some(l=>l!==own&&l.state==='deployed'&&l.wall===s.phase&&Math.abs(l.position.x-x)<3.0))??preferred[0];
+     return {x:clearX,y:0,z:wall.baseZ};
+   }
+   if(gateOpen)return {x:(i-2)*1.1,y:0,z:s.phase===0?-14:46};
+   const deployed=s.ladders.filter(l=>l.state==='deployed'&&l.wall===s.phase)
+     .sort((a,b)=>Math.abs(a.position.x-actor.position.x)-Math.abs(b.position.x-actor.position.x))[0];
+   if(deployed){
+     const linedUp=Math.abs(actor.position.x-deployed.position.x)<=1.2
+       &&actor.position.z>=wall.baseZ-3.4&&actor.position.z<=wall.z-1.5;
+     const ascending=linedUp||(actor.position.y>.45&&actor.position.z<wall.z+3.2);
+     return ascending?{x:deployed.position.x,y:wall.height,z:wall.z+4.0}
+       :{x:deployed.position.x,y:0,z:wall.baseZ-0.8};
+   }
+   const attackers=[...room.players.values()].filter(p=>p.alive&&p.team===TEAMS.ATTACKERS);
+   const carriers=carrierBotsFor(room,attackers);
+   const slot=carriers.findIndex(b=>b.id===actor.id);
+   if(slot>=0){
+     const loose=(s.ladders[slot]?.state==='available'?s.ladders[slot]:null)??s.ladders.find(l=>l.state==='available');
+     if(loose)return {...loose.position};
+     if(s.phase===1){
+       const previous=s.ladders.filter(l=>l.state==='deployed'&&l.wall<s.phase)
+         .sort((a,b)=>Math.abs(a.position.x-actor.position.x)-Math.abs(b.position.x-actor.position.x))[0];
+       if(previous){
+         const insideCourtyard=actor.position.z>walls[previous.wall].z||actor.position.y>3.5;
+         return insideCourtyard
+           ?{x:previous.position.x,y:walls[previous.wall].height,z:walls[previous.wall].z}
+           :{x:previous.position.x,y:0,z:walls[previous.wall].baseZ};
+       }
+     }
+   }
+   return {x:((i%3)-1)*1.4,y:0,z:wall.z-2.3};
+ }
+ if(actor.position.z<20.8&&actor.position.y<6.2){
+   if(innerOpen)return {x:0,y:0,z:26};
+   const innerDeploy=s.ladders.find(l=>l.state==='deployed'&&l.wall===1);
+   if(innerDeploy){
+     const linedUp=Math.abs(actor.position.x-innerDeploy.position.x)<=1.2
+       &&actor.position.z>=walls[1].baseZ-3.4&&actor.position.z<=walls[1].z-1.5;
+     return linedUp||(actor.position.y>.45&&actor.position.z<walls[1].z+3.2)
+       ?{x:innerDeploy.position.x,y:walls[1].height,z:walls[1].z+4.0}
+       :{x:innerDeploy.position.x,y:0,z:walls[1].baseZ-0.8};
+   }
+   return {x:0,y:0,z:19.8};
+ }
+ return {x:(i-2)*1.1,y:.75,z:52.2};
 }
 export const RESTLESS_DAY_HANDLER=Object.freeze({
  ownsTeamObjectives:()=>true,

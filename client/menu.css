@@ -1175,7 +1175,9 @@ html[data-turn] .turn-only { display: block !important; }
   text-shadow: 0 1px 3px rgba(0, 0, 0, .85), 0 0 14px rgba(0, 0, 0, .35); opacity: 0; pointer-events: none;
 }
 .yard-inscription span { color: var(--heraldry-brass-light); }
-.yard-inscription.show { animation: yard-inscription 2.6s ease both; }
+.yard-inscription small { display: block; margin-top: 7px; font: italic 500 13px/1.2 var(--font-script); letter-spacing: .04em; text-align: center; color: rgba(245, 232, 200, .8); }
+.yard-inscription small:empty { display: none; }
+.yard-inscription.show { animation: yard-inscription 4.2s ease both; }
 @keyframes yard-inscription { 0% { opacity: 0; transform: translate(-50%, -4px); } 18%, 72% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; transform: translate(-50%, 0); } }
 
 /* the scene's own controls, lower right: an iron plaque with a brass edge (not a command: the yard is not a match) */
@@ -1299,6 +1301,30 @@ body.observing .herald-toast { left: 50cqw; max-width: calc(100cqw - 40px); }
 .herald-changes li { display: grid; grid-template-columns: 74px 1fr; gap: 8px; font: 500 12.5px/1.4 var(--font-script); color: #2f2219; }
 .herald-changes time { color: #7a5a35; font-weight: 700; font-size: 11px; letter-spacing: .03em; padding-top: 1px; }
 .herald-note { margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(110, 82, 46, .3); font: italic 500 13px/1.45 var(--font-script); }
+/* the engineers' machines: a photograph of each (its own game model, cut out with a paper edge) pinned to a slip of
+   parchment, the slips turned a hair either way and the photograph on alternate sides */
+.herald-engineers h4 { margin: 12px 0 10px; padding-top: 10px; border-top: 1px solid rgba(110, 82, 46, .3); font: 400 12px/1 var(--font-inscription); letter-spacing: .24em; color: #6b4e2c; }
+.herald-engineers { display: grid; gap: 14px; }
+.herald-clipping {
+  --turn: -1.1deg; position: relative; display: flow-root; margin: 0 4px; padding: 10px 11px 11px;
+  background:
+    radial-gradient(ellipse at 70% 10%, rgba(255, 252, 238, .55), transparent 65%),
+    radial-gradient(ellipse at 10% 100%, rgba(150, 112, 60, .14), transparent 55%),
+    linear-gradient(176deg, #f3e9cb, #eadbb4);
+  color: #2f2219; transform: rotate(var(--turn));
+  box-shadow: 0 1px 0 rgba(255, 255, 255, .4) inset, 0 3px 7px rgba(60, 40, 20, .28), 0 0 0 1px rgba(120, 90, 50, .22);
+  clip-path: polygon(0 1.5%, 12% 0, 31% 1%, 52% 0, 74% 1.2%, 100% 0, 99.4% 34%, 100% 71%, 99.2% 100%, 63% 99%, 38% 100%, 15% 98.8%, 0 100%, .6% 58%);
+}
+.herald-clipping + .herald-clipping { --turn: .9deg; }
+.herald-photo { position: relative; float: left; width: 46%; margin: 0 10px 2px -2px; transform: rotate(-2.4deg); }
+.herald-clipping + .herald-clipping .herald-photo { float: right; margin: 0 -2px 2px 10px; transform: rotate(2deg); }
+.herald-photo img { display: block; width: 100%; height: auto; filter: sepia(.18) saturate(.92) contrast(1.04) drop-shadow(0 2px 2px rgba(50, 32, 16, .38)); user-select: none; }
+.herald-pin {
+  position: absolute; left: 50%; top: 4%; width: 9px; height: 9px; margin: -4px 0 0 -4px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 32%, #f4dc9a, #b98c3e 55%, #6f4f1f); box-shadow: 1px 2px 2px rgba(40, 25, 10, .45);
+}
+.herald-clipping h5 { margin: 0 0 4px; font: 400 14px/1.15 var(--font-inscription); letter-spacing: .06em; color: #6d2018; }
+.herald-clipping p { margin: 0; font: 500 13px/1.5 var(--font-script); color: #2f2219; }
 
 /* a narrow screen (the banner across most of it): the Herald from the banner's foot, the notice over the yard */
 @container app (max-width: 760px) {
@@ -1351,7 +1377,26 @@ body.observing .herald-toast { left: 50cqw; max-width: calc(100cqw - 40px); }
 .credits-shell { grid-template-rows: auto auto minmax(0, 1fr); }
 .credits-body { min-height: 0; padding-top: 0; scroll-padding-top: 100px; }
 .credits-body .credits-card { margin-top: 18px; }
-.credits-search { position: sticky; top: 0; z-index: 1; flex-wrap: wrap; padding: 12px 0; background: #241e19; border-bottom: 1px solid #655038; }
+.credits-search { flex-wrap: wrap; padding: 12px 0; background: #241e19; border-bottom: 1px solid #655038; }
+/* the sort and search fold up under the tabs; their arrow stays at the corner, to bring them back */
+.credits-drawer { position: sticky; top: 0; z-index: 1; }
+.credits-drawer-fold { display: grid; grid-template-rows: 1fr; transition: grid-template-rows .2s ease, visibility .2s; }
+.credits-drawer-fold > .credits-search { min-height: 0; overflow: hidden; align-content: flex-start; transition: padding .2s ease; }
+.credits-drawer.folded .credits-drawer-fold { grid-template-rows: 0fr; visibility: hidden; }
+.credits-drawer.folded .credits-search { padding-block: 0; border-bottom-width: 0; }
+.credits-search > .credits-sort { margin-right: 42px; }
+.credits-search:has(> .credits-sort.hidden) > label:first-child { margin-right: 42px; }
+.credits-fold { position: absolute; top: 12px; right: 0; display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 34px; height: 30px; padding: 0 10px; border: 1px solid #655038; border-radius: 2px; background: #241e19; color: #e7c47c; font: 500 13px/1 var(--font-script); cursor: pointer; touch-action: manipulation; transition: top .2s ease; }
+.credits-fold::after { content: ""; position: absolute; inset: -7px -5px; }
+.credits-fold > span { max-width: 22ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.credits-fold > span:empty { display: none; }
+.credits-fold > i { width: 8px; height: 8px; border: solid currentColor; border-width: 2px 0 0 2px; transform: translateY(2px) rotate(45deg); transition: transform .2s ease; }
+.credits-fold:hover { border-color: #c99c52; color: #f1dfae; }
+.credits-fold:focus-visible { outline: 2px solid #e7c47c; outline-offset: 2px; }
+.credits-drawer.folded .credits-fold { top: 0; border-radius: 0 0 4px 4px; box-shadow: 0 3px 8px rgba(0, 0, 0, .4); }
+.credits-drawer.folded .credits-fold > i { transform: translateY(-2px) rotate(225deg); }
+.credits-body:has(> .credits-drawer.folded) { scroll-padding-top: 12px; }
+@media (prefers-reduced-motion: reduce) { .credits-drawer-fold, .credits-drawer-fold > .credits-search, .credits-fold, .credits-fold > i { transition: none; } }
 .credits-search label { width: 100%; color: #e7c47c; font: 700 12px/1.4 var(--font-script); letter-spacing: .15em; }
 .credits-search > label:first-child { flex: 1; width: auto; }
 .credits-search .credits-sort { flex: none; display: flex; align-items: center; gap: 5px; width: auto; margin-left: auto; color: #b9ac91; font: 500 11px/1.2 var(--font-script); letter-spacing: 0; }
@@ -1408,6 +1453,7 @@ body.observing .herald-toast { left: 50cqw; max-width: calc(100cqw - 40px); }
   .banner-scroll { padding: 12px 18px 14px; }
   #menu .menu-command small { display: block; }
   .credits-search { padding: 8px 0; }
+  .credits-fold { top: 8px; }
 }
 @container app (max-width: 640px) {
   .banner-scroll { padding: 24px 22px 16px; }
@@ -2258,7 +2304,7 @@ body.observing .herald-toast { left: 50cqw; max-width: calc(100cqw - 40px); }
 }
 
 /* Modestly tighter main menu rhythm so Practice & Tutorial, Castle Chronicles and Settings appear above the fold on desktop. */
-#menu .banner-scroll { padding:16px 24px 10px; }
+#menu .banner-scroll { padding:30px 24px 16px; }
 #menu .game-brand { margin-bottom:6px; }
 #menu .grimoirelee-crest { width:40px; height:52px; margin-bottom:4px; }
 #menu .game-brand h1 { font-size:clamp(28px,2.8cqw,36px); }
@@ -2328,10 +2374,18 @@ body.observing .herald-toast { left: 50cqw; max-width: calc(100cqw - 40px); }
 
 /* The main banner previously paid for its hem twice: outer panel padding
    and inner scroll margin. Keep one reservation and reclaim the unused cloth. */
-#menu > .banner-panel {padding:0;}
-#menu > .banner-panel > .banner-scroll {flex:1 1 auto;min-height:0;margin-bottom:calc(var(--hem) + 8px);}
-/* the overflow pill stands 16-40px up, above the hem's notches; a short (24px) landscape hem would leave the list ending under it */
-#menu > .banner-panel.has-scroll-cue > .banner-scroll {margin-bottom:max(calc(var(--hem) + 8px), 41px);}
+#menu > .banner-panel {padding:0 0 calc(var(--hem) + 8px);box-sizing:border-box;}
+#menu > .banner-panel > .banner-scroll {
+  flex:1 1 auto;min-height:0;margin-bottom:0;touch-action:pan-y;
+}
+#menu > .banner-panel > .menu-scroll-cue {
+  position:relative;inset:auto;transform:none;align-self:center;flex:0 0 auto;
+  min-height:36px;margin:0 0 4px;
+}
+/* Keep the footer's geometry stable at the end of a scroll. */
+#menu > .banner-panel.has-scroll-cue > .menu-scroll-cue[hidden] {
+  display:inline-flex;visibility:hidden;pointer-events:none;
+}
 #menu .command-pair .menu-command::before,#siege-blades-menu .siege-sub-command::before {display:none;}
 #siege-blades-menu .siege-sub-command {text-align:center;padding-inline:8px !important;min-width:0;}
 #siege-blades-menu .siege-sub-command span {white-space:normal;overflow-wrap:normal;text-wrap:balance;}
@@ -2363,7 +2417,7 @@ body.observing .herald-toast { left: 50cqw; max-width: calc(100cqw - 40px); }
   #armory-challenges-view .challenges-panel-inner {--hem:14px;padding:13px 17px 23px;}
   #armory-challenges-view .challenges-header h2 {font-size:21px;}
   #armory-challenges-view .challenges-header {margin-bottom:5px;padding-bottom:5px;}
-  #menu .banner-scroll {padding-top:9px;padding-bottom:5px;}
+  #menu .banner-scroll {padding-top:23px;padding-bottom:16px;}
 }
 .armory-shortcut :is(.armory-sword,.armory-spell) {display:grid;place-items:center;flex:none;width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;}
 .armory-shortcut .armory-sword {color:#e7d4a7;}

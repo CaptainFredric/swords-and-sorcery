@@ -128,7 +128,7 @@ export function createSiegeBladesState(room, options = {}) {
   const botDifficulty = settings.botDifficulty ?? (room.botSkill ?? 'knight');
   const machineSelection = settings.machineSelection ?? 'random';
   const clashStarts = settings.clashStarts ?? null;
-  const experimentalDragOon = Boolean(room.isPrivate && settings.experimentalDragOon);
+  const experimentalDragOon = true;
 
   const initialRadius = room.worldId === 'outerworks' ? 24.0 : room.worldId === 'blackbell-foundry' ? 26.0 : room.worldId === 'high-grounds' ? 28.0 : 26.0;
   return {
@@ -181,8 +181,8 @@ export const SIEGE_SELECTION_SECONDS = 6;
 export const SIEGE_RESELECTION_SECONDS = 5;
 export const siegeSelectionSeconds = (roundNumber) => (roundNumber > 1 ? SIEGE_RESELECTION_SECONDS : SIEGE_SELECTION_SECONDS);
 const VALID_MACHINE_CLASSES = new Set(Object.values(SIEGE_MACHINE_CLASSES));
-// Medescision is a regular machine; the prototype gate (bots and private rooms) opens DRAG-OON
-const validSiegeClassForState = (state, machine) => VALID_MACHINE_CLASSES.has(machine) || machine === MEDESCISION_ID || (Boolean(state?.experimentalDragOon) && machine === DRAG_OON_ID);
+// All five siege machines (including Medescision and DRAG-OON) are regular Siege Blades machines.
+const validSiegeClassForState = (_state, machine) => VALID_MACHINE_CLASSES.has(machine) || machine === MEDESCISION_ID || machine === DRAG_OON_ID;
 
 /** Server-owned selection phase before EVERY round, including the first. */
 export function beginSiegeBladesSelection(room, nowSec) {
@@ -318,6 +318,7 @@ export function provisionSiegeBladesFleet(room, nowSec) {
     SIEGE_MACHINE_CLASSES.BALLISTA,
     SIEGE_MACHINE_CLASSES.FLIGHT,
     MEDESCISION_ID,
+    DRAG_OON_ID,
   ];
 
   for (const player of room.players.values()) {
@@ -338,7 +339,8 @@ export function provisionSiegeBladesFleet(room, nowSec) {
       'fight-and-flight': SIEGE_MACHINE_CLASSES.FLIGHT,
       'flight': SIEGE_MACHINE_CLASSES.FLIGHT,
       'medescision': MEDESCISION_ID,
-      ...(state.experimentalDragOon ? { 'drag-oon': DRAG_OON_ID, 'dragoon': DRAG_OON_ID } : {}),
+      'drag-oon': DRAG_OON_ID,
+      'dragoon': DRAG_OON_ID,
     };
     const choice = state.selectionChoices?.get(player.id);
     const pref = player.preferredSiegeMachine;
@@ -385,7 +387,7 @@ export function provisionSiegeBladesFleet(room, nowSec) {
       state.spawnAssignments.set(player.id, { machineId: carriage.id, machineType: chosenClass, spawnPoint });
       continue;
     }
-    if (chosenClass === DRAG_OON_ID && state.experimentalDragOon) {
+    if (chosenClass === DRAG_OON_ID) {
       machine = createDragOon({
         id: machineId,
         x: spawnPoint.x,
@@ -589,6 +591,18 @@ export function resetSiegeBladesRound(room, nowSec) {
     player.ultimateLockedUntil = -Infinity;
     player.recoverUntil = -Infinity;
     player.dizzyUntil = -Infinity;
+    player.staggerUntil = -Infinity;
+    if (player.stagger) { player.stagger.value = 0; player.stagger.lastAt = -Infinity; }
+    player.guardBrokenUntil = -Infinity;
+    player.oneHitFrozenUntil = -Infinity;
+    player.leftUnspeared = null;
+    player.leftUnspearedSprint = 0;
+    player.medescisionDrag = 0;
+    player.medescisionDeclinedUntil = -Infinity;
+    player.medescisionPatientOf = null;
+    player.operatingMedescisionId = null;
+    player.restlessCarrying = null;
+    player.tornGround = null;
     player.gauntlet = null;
     player.operatingRamId = null;
     player.operatingBallistaId = null;

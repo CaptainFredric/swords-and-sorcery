@@ -13,6 +13,7 @@ import { edgeMachineProgressAllowed } from '../src/edgeBoundary.mjs';
 import { applyDamage } from './combat.mjs';
 import { getFleetMachines, damageFleetMachine, getFleetSolids } from './fleetGeometry.mjs';
 import { beginSiegeWreck, stepSiegeWreck } from './siegeWreck.mjs';
+import { initSiegeEdgeFall } from './siegeFall.mjs';
 import { mitigateSiegeSteel, endSiegeSteel } from './siegeSteel.mjs';
 import {
   dragOonFrame,
@@ -20,6 +21,7 @@ import {
   dragOonCannonAngles,
   dragOonSolids,
   dragOonTerrainPose,
+  dragOonLedgeDropOk,
   dragOonClear,
 } from './dragOonGeometry.mjs';
 import {
@@ -42,6 +44,7 @@ import {
 } from './dragOonAbilities.mjs';
 import { applyDragOonFrostInterference, createRazeField } from './dragOonFields.mjs';
 import { stepDragOonRite } from './dragOonRite.mjs';
+import { practiceSiege } from '../src/practiceRecast.mjs';
 import {
   stepDragOonSkills,
 } from './dragOonSkills.mjs';
@@ -94,6 +97,7 @@ export function createDragOon(overrides = {}) {
     perpetualSteel: true,
     fieldSeq: 0,
     wheelRolls: new Array(8).fill(0),
+    externalVelocity: { x: 0, z: 0 },
     components: {
       ...wheelComponents,
       Drive: { health: 360, maxHealth: 360 },
@@ -136,6 +140,8 @@ export function stepDragOon(room, m, dt, now, world = room.world) {
     stepSiegeWreck(room, m, now);
     return;
   }
+  // (the Practice Yard, a knight at the controls: his fuel runs to nothing and his fire goes on: practiceRecast.mjs)
+  m.practiceYard = practiceSiege(room, room.players?.get?.(m.operatorId));
 
   m.poseTime = now;
   stepDragOonCrew(room, m, dt, now);
@@ -211,8 +217,13 @@ export function stepDragOon(room, m, dt, now, world = room.world) {
 
     const obstacles = getFleetSolids(room, m.id);
     const stepHeading = m.heading + turnRate * dt;
-    const stepX = m.x - Math.sin(stepHeading) * m.speed * dt;
-    const stepZ = m.z - Math.cos(stepHeading) * m.speed * dt;
+    const ext = m.externalVelocity ?? { x: 0, z: 0 };
+    const stepX = m.x - Math.sin(stepHeading) * m.speed * dt + ext.x * dt;
+    const stepZ = m.z - Math.cos(stepHeading) * m.speed * dt + ext.z * dt;
+    if (ext.x || ext.z) {
+      const drag = Math.exp(-2.2 * dt);
+      m.externalVelocity = Math.hypot(ext.x * drag, ext.z * drag) < 0.06 ? { x: 0, z: 0 } : { x: ext.x * drag, z: ext.z * drag };
+    }
 
     const candidate = { ...m, x: stepX, z: stepZ, heading: stepHeading };
     const pose = dragOonTerrainPose(candidate, world);
@@ -222,8 +233,33 @@ export function stepDragOon(room, m, dt, now, world = room.world) {
       world.edgeBoundary
     );
 
-    if (pose && withinBounds && Math.abs(pose.y - m.y) <= 0.25 && dragOonClear({ ...candidate, ...pose }, world, obstacles)) {
+    let canMove = Boolean(pose && withinBounds && Math.abs(pose.y - m.y) <= 0.25 && dragOonClear({ ...candidate, ...pose }, world, obstacles));
+    if (!canMove && pose && withinBounds && Math.abs(pose.y - m.y) <= 0.25 && (ext.x || ext.z) && !dragOonClear(m, world, obstacles)) {
+      const away = obstacles.filter((s) => s.center && Math.hypot(stepX - s.center[0], stepZ - s.center[2]) > Math.hypot(m.x - s.center[0], m.z - s.center[2]) + 1e-5);
+      const strict = obstacles.filter((s) => !away.includes(s));
+      if (dragOonClear({ ...candidate, ...pose }, world, strict)) canMove = true;
+    }
+
+    if (canMove) {
       Object.assign(m, candidate, pose);
+    } else if ((!pose || pose.y < m.y - 0.25) && withinBounds && dragOonLedgeDropOk(candidate, world) && dragOonClear({ ...candidate, y: m.y }, world, obstacles)) {
+      const vx = -Math.sin(stepHeading) * m.speed + ext.x;
+      const vz = -Math.cos(stepHeading) * m.speed + ext.z;
+      m.x = candidate.x; m.z = candidate.z; m.heading = stepHeading;
+      m.grounded = false; m.airLaunchY = m.y;
+      m.velocity = { x: vx, y: 0, z: vz };
+      m.externalVelocity = { x: 0, z: 0 };
+      initSiegeEdgeFall(m, { vx, vz, heading: stepHeading });
+      m.leap = {
+        phase: 'airborne',
+        ledgeDrop: true,
+        launchedAt: now - 0.5,
+        charge: 0,
+        dir: { x: -Math.sin(stepHeading), z: -Math.cos(stepHeading) },
+        launchHorizSpeed: Math.hypot(vx, vz),
+        launchAnimState: 'airborne',
+        selfBlastExempt: true,
+      };
     } else if (Math.abs(turnRate) > 1e-4) {
       // Allow pure in-place heading pivot even up against a low lip or curb when forward translation is blocked
       const pivotOnly = { ...m, heading: stepHeading };

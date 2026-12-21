@@ -88,6 +88,8 @@ const FLOORS = [
   // Western Sally Trench (Genuinely sunken infantry corridor floor at y = -1.2)
   floor('floor-west-trench', [-25.5, -16.5], [-40.0, -8.0], OUTERWORKS_TRENCH_Y, 'dirt'),
   floor('floor-trench-exit', [-24.5, -16.0], [-2.0, 4.0], 0, 'stone'),
+  // Connects the postern north exit around trench-exit-wall into the bailey flank (2.4 m wide doorway)
+  floor('floor-trench-postern-link', [-20.5, -17.5], [3.8, 6.8], 0, 'stone'),
 
   // Eastern Elevated Firing Terrace (Ballista platform) & Ramp Approach
   floor('floor-terrace-approach', [18, 25], [-40, -28], 0, 'stone'),
@@ -204,8 +206,10 @@ const SOLIDS = [
   // terrace and the high parapet on bases (a step under their walks, drawn up to them); the terrace ramp's footings;
   // the sally trench's ramps edged by revetments and by lips at ground level (no one walks in under the paving, and
   // a jump still carries a knight out of the trench).
-  solid('wall-west-bailey', [-19, -18], [0, 5], [4.6, 40], { kind: 'closure' }),
-  solid('trench-exit-north-wall', [-26, -18], [0, 4], [4, 4.6], { kind: 'closure' }),
+  solid('wall-west-bailey', [-19, -18], [0, 5], [6.4, 40], { kind: 'closure' }),
+  solid('trench-exit-north-wall', [-26, -20.2], [0, 4], [4, 4.6], { kind: 'closure' }),
+  solid('wall-trench-postern-west', [-20.6, -20.2], [0, 4], [3.5, 6.8], { kind: 'closure' }),
+  solid('wall-trench-postern-north', [-20.6, -18.0], [0, 4], [6.4, 7.0], { kind: 'closure' }),
   solid('wall-west-def-forecourt', [-19, -18], [0, 4.5], [42, 48], { kind: 'closure' }),
   solid('wall-east-def-forecourt', [18, 19], [0, 4.5], [42, 48], { kind: 'closure' }),
   solid('terrace-base', [13, 25], [0, OUTERWORKS_TERRACE_Y - 0.65], [-18, -4], { kind: 'base', drawTo: OUTERWORKS_TERRACE_Y }),
@@ -361,12 +365,12 @@ const SPAWN_POINTS = Object.freeze([
   spawn(21.5, OUTERWORKS_PARAPET_Y, 2, 0, -12, TEAMS.DEFENDERS, 0), // Elevated Parapet defender!
   spawn(-2, 0, 8, 0, -12, TEAMS.DEFENDERS, 0),
 
-  // Defenders Phase 1 spawns (Inner Keep Rear Base z: 52 to 56)
-  spawn(-3, 0, 52, 0, 34, TEAMS.DEFENDERS, 1),
-  spawn(0, 0, 54, 0, 34, TEAMS.DEFENDERS, 1),
-  spawn(3, 0, 52, 0, 34, TEAMS.DEFENDERS, 1),
-  spawn(-2, 0, 56, 0, 34, TEAMS.DEFENDERS, 1),
-  spawn(2, 0, 56, 0, 34, TEAMS.DEFENDERS, 1),
+  // Defenders Phase 1 spawns (Barbican Courtyard flanks — in front of the closed iron portcullis)
+  spawn(-12, 0, 37, 0, 34, TEAMS.DEFENDERS, 1),
+  spawn(12, 0, 37, 0, 34, TEAMS.DEFENDERS, 1),
+  spawn(-13, 0, 32, 0, 34, TEAMS.DEFENDERS, 1),
+  spawn(13, 0, 32, 0, 34, TEAMS.DEFENDERS, 1),
+  spawn(-11, 0, 27, 0, 34, TEAMS.DEFENDERS, 1),
 ]);
 
 const NAVIGATION_NODES = Object.freeze([
@@ -395,6 +399,7 @@ const NAVIGATION_NODES = Object.freeze([
   nav('trench-exit-ramp-mid', -20, -0.6, -5.5),
   nav('trench-exit-ramp-top', -20, 0, -2.5),
   nav('trench-postern', -18.8, 0, 1.8),
+  nav('trench-postern-turn', -18.8, 0, 5.2),
   nav('trench-flank-bailey', -15.0, 0, 6),
 
   // Eastern Elevated Firing Terrace & Ramp
@@ -452,16 +457,20 @@ export const OUTERWORKS_TACTICS = Object.freeze({
       if (actor.team === TEAMS.ATTACKERS) {
         if (actor.position.z < -10) {
           if (rivalIndex === 1) {
-            // Western Sally Trench flank route (sunken at y = -1.2)
-            if (actor.position.z < -44) return { x: -20, y: 0, z: -44 };
+            // Western Sally Trench flank route (sunken at y = -1.2), entering round the camp wall mouth
+            if (actor.position.z < -46.5 || (actor.position.z < -40 && actor.position.x > -17.2)) {
+              return { x: -16, y: 0, z: -47.5 };
+            }
+            if (actor.position.z < -44) return { x: -20, y: -0.37, z: -44 };
             if (actor.position.z < -36) return { x: -20, y: OUTERWORKS_TRENCH_Y, z: -36 };
             if (actor.position.z < -10) return { x: -20, y: OUTERWORKS_TRENCH_Y, z: -10 };
             if (actor.position.z < -2) return { x: -20, y: 0, z: -2 };
-            return { x: -14, y: 0, z: 2 };
+            if (actor.position.z < 4.5) return { x: -18.8, y: 0, z: 5.2 };
+            return { x: -14, y: 0, z: 5.6 };
           }
           if (rivalIndex === 2) {
             // Eastern elevated terrace support
-            if (actor.position.z < -25) return { x: 16, y: 0, z: -25 };
+            if (actor.position.z < -25) return { x: 16, y: OUTERWORKS_TERRACE_Y * 0.3, z: -25 };
             if (actor.position.z < -14) return { x: 16, y: OUTERWORKS_TERRACE_Y, z: -14 };
             return { x: 5, y: 0, z: -12 };
           }

@@ -9,6 +9,7 @@ import { StructureRenderer } from '../worlds/StructureRenderer.mjs';
 import { EdgeBoundaryRenderer } from '../worlds/EdgeBoundaryRenderer.mjs';
 import { MachineFleetRenderer } from '../worlds/MachineFleetRenderer.mjs';
 import { edgePresentedRadius } from '../../shared/src/edgeBoundary.mjs';
+import { createStandbyFlyover, sampleStandbyFlyover } from '../worlds/kit/standbyFlyover.mjs';
 import {FightFlightRenderer} from '../worlds/FightFlightRenderer.mjs';
 import {ValkyrieKnightAuras} from '../worlds/valkyrieFireVisual.mjs';
 import {FlightCameraMotion} from './FlightCameraMotion.mjs';
@@ -91,7 +92,7 @@ import { PRACTICE_RECAST, recordUse } from '../../shared/src/practiceRecast.mjs'
 import { STAGGER } from '../../shared/src/stagger.mjs';
 import { RUPTURE } from '../../shared/src/rupture.mjs';
 import { galeRecoil } from '../../shared/src/gale.mjs';
-import { strikeKind, swordDamageFor } from '../../shared/src/combat.mjs';
+import { GAME, strikeKind, swordDamageFor } from '../../shared/src/combat.mjs';
 import { CROUCH, POSTURES, postureOf } from '../../shared/src/body.mjs';
 import { steelStrength } from '../../shared/src/steel.mjs';
 import { STEEL_RAM, chargeTarget, ramContact, ramStrength } from '../../shared/src/steelRam.mjs';
@@ -99,13 +100,18 @@ import { STEEL_RIPPLE } from './steelSheen.mjs';
 import { chillScale, spellFor } from '../../shared/src/spells.mjs';
 import { UltimateLines, VOICE_LINES, cryMoment, gauntletMoment, hearingFor, isLaughingEntry, voicePlacement, voiceRate } from './sound/voiceRules.mjs';
 import { lightningArrivalGag, whiteFlagDefeat } from './spellbladeAnimationPlan.mjs';
-import { MOMENTS, PROJECTILES, VoiceMoments, deathPose, lullAfterKills } from './sound/voiceMoments.mjs';
+import { MOMENTS, PROJECTILES, VoiceMoments, adversary, deathPose, lullAfterKills, mayVoice } from './sound/voiceMoments.mjs';
+import { EFFORT_STEP_TAGS, EFFORT_STRING, EffortString } from './sound/effortString.mjs';
 import { VoiceScenes, eventDeterministicRoll } from './sound/voiceScenes.mjs';
 import { VoiceWatch } from './sound/voiceWatch.mjs';
+import { EMOTE_RULE, emoteOf, emoteOfAction } from '../../shared/sim/emotes.mjs';
+import { EmoteMenu } from '../ui/emoteMenu.mjs';
+import { ENCOUNTERS, GROUNDED_FEED, VoiceEncounters } from './sound/voiceEncounters.mjs';
+import { VoiceLecture } from './sound/voiceLecture.mjs';
 import { VOICE_TAGS, linesFor, voiceLine } from './sound/voiceLines.mjs';
 import { TeamVoiceEvents } from './sound/teamVoiceEvents.mjs';
 import { captionPlan } from '../ui/voiceLibrary.mjs';
-import { FOOTSTEPS, footfallsCrossed, footstepPlacement, footstepRecipe, surfaceAt, variantPicker } from './sound/footsteps.mjs';
+import { FOOTSTEPS, footfallsCrossed, footstepPlacement, footstepRecipe, inSiegeMachine, surfaceAt, variantPicker } from './sound/footsteps.mjs';
 import { getWinStreak } from './sound/matchStreak.mjs';
 import { CombatHeat, matchClosing, nearestFoe } from './sound/combatHeat.mjs';
 import { FP_MOTION } from './firstPersonMotion.mjs';
@@ -126,6 +132,7 @@ import {
   canPresentLocalAction,
   handsTaken,
   isDragOonCrew,
+  isNonFlightSiegeRider,
   localWeaponReleaseForEvent,
   localWeaponReleaseForSnapshot,
 } from './localActionPresentation.mjs';
@@ -198,6 +205,9 @@ function dataUrlToBytes(dataUrl) {
 // struck masonry flakes; struck metal only sparks
 const strikeMaterialIsMasonry = (material) => !['iron', 'brass', 'metal', 'steel', 'arcane'].includes(material);
 
+// the colour of each element's sparks, as the hook takes it up
+const INFUSION_SPARK = Object.freeze({ fire: 0xff8a3d, frost: 0x9fdcff, gale: 0xd8f2e4, steel: 0xd6dde6, spark: 0xb9a4ff });
+
 export class GameRuntime {
   constructor(container, socket, hud, { sound = null, voice = null, music = null } = {}) {
     this.container = container;
@@ -220,8 +230,11 @@ export class GameRuntime {
     // the player's view settings (see configure)
     this.view = { fov: FP_MOTION.baseFov, pixelRatioCap: 1.6, cameraMotion: 1, damageNumbers: true, damageNumberScale: 1, damageFlash: true, subtitles: true };
     // every line said is written out, if the player wants it (a grunt has no words to write)
-    this.subtitleHook = (said) => this.#subtitle(said);
+    this.subtitleHook = (said) => { this.#heard(said); this.#subtitle(said); };
     if (this.voice) this.voice.onSpoken = this.subtitleHook;
+    // (and one that goes round and round keeps its caption for as long as it does)
+    this.captionHold = ({ speaker, seconds }) => this.hud.subtitleHold?.(speaker, seconds);
+    if (this.voice) this.voice.onSustained = this.captionHold;
     // and a line cut off (by a line that matters more, or a fall) takes its caption with it
     this.speechInterrupted = new Map();
     this.pendingSentenceComplaints = new Map();
@@ -303,6 +316,7 @@ export class GameRuntime {
     this.remotePlayers.onVortexTurn = (id, rate) => this.#play(vortexWhooshRecipe(Math.random, { rate }), this.#bodyPosition(id), 0.6);
     this.remotePlayers.onWhirlTurn = (id, revolution) => {
       if (revolution === 0) return; // The technique-start event is the first turn's cue.
+      this.encounters?.whirlTurned(id, revolution);
       const gale = this.latestSnapshot?.players?.find(player => player.id === id)?.spell === 'gale';
       this.#play(whirlSpinRecipe(Math.random, { revolution, gale }), this.#bodyPosition(id), 0.65);
     };
@@ -314,8 +328,27 @@ export class GameRuntime {
       say: (line, speaker, options) => this.#say(line, speaker, options),
       free: (speaker) => Boolean(this.voice?.director?.canBegin?.(speaker, this.voice.engine.now)),
     });
+    // what has passed between one knight and another, or a machine, that a later line answers (voiceEncounters.mjs)
+    this.encounters = new VoiceEncounters({
+      say: (line, speaker, options) => this.#say(line, speaker, options),
+      raise: (speaker, tags, options) => this.#sayMoment(speaker, tags, options),
+      cut: (speaker) => this.voice?.cut?.(speaker, 0.09, { done: true }),
+      sustain: (speaker, line) => Boolean(this.voice?.sustain?.(speaker, line)),
+      speaking: (speaker) => this.voice?.director?.saying?.(speaker, this.voice.engine.now) ?? null,
+    });
+    // and the one speech that nothing but its speaker's defeat interrupts (voiceLecture.mjs)
+    this.lecture = new VoiceLecture({
+      voice: this.voice,
+      place: (speaker) => this.#lecternPlace(speaker),
+      rate: (speaker) => (speaker === this.playerId ? 1 : voiceRate(speaker)),
+      caption: (said, speaker) => this.hud.speechCaption?.(said && this.view.subtitles
+        ? { text: said.text, speaker, name: speaker === this.playerId ? null : (this.latestSnapshot?.players.find((p) => p.id === speaker)?.name ?? 'A Spellblade') }
+        : null, speaker),
+    });
     // and what he watches for over time: a charge, a chase, a lull, ground given and stood (voiceWatch.mjs)
     this.watch = new VoiceWatch();
+    // the Attack Effort series traded between two knights, and a last stand's last effort (effortString.mjs)
+    this.efforts = new EffortString();
     // one line for each ultimate activation: its cry, or whatever else of it comes first (voiceRules.mjs)
     this.ultimateLines = new UltimateLines();
     // the knights in Spells & Chivalry now, and when each one's last ended (it ends the moment a knight falls)
@@ -353,7 +386,7 @@ export class GameRuntime {
       this.#play(swingRecipe(Math.random, { strike: heavy ? 2 : strikeKind(this.weapon.swordChain.chain?.variant ?? 0, strike) }), null, 0.85);
       // the heavy third strike gets his breath behind it; the lighter ones only now and then
       // (under the Sunder sentence, a word to a slam, the ordinary breath of a swing keeps quiet)
-      if (!this.scenes.sentenceRunning(this.playerId, this.socket.serverNow())) this.#sayMoment(this.playerId, [heavy ? 'heavySwing' : 'lightSwing']);
+      if (!this.scenes.sentenceRunning(this.playerId, this.socket.serverNow())) this.#swingEffort(this.playerId, heavy, this.socket.serverNow());
     };
     // my own strike committed, its swing beginning: the breath behind it leads the blade (a first swing after a while;
     // the heavy third swung at a foe it would fell)
@@ -539,6 +572,7 @@ export class GameRuntime {
     this.onFootThirdPerson = false;
     this.input.onAction = (action, pressed) => {
       if(action==='inspectEffects'&&pressed){this.hud.cycleAfflictionDetails();return;}
+      if(emoteOfAction(action)){if(pressed)this.emote(emoteOfAction(action).id);return;}
       if(action==='pause'&&pressed){this.onPause?.();return;}
       if(action==='practiceTools'&&pressed){this.onPracticeTools?.();return;}
       // Z and the existing upper-right touch VIEW control also work on foot.
@@ -559,9 +593,8 @@ export class GameRuntime {
         }
         if (this.localAuth?.operatingDragOonId) {
           if (action === 'siegeView') {
-            this.siegeView = this.siegeView === 'third' ? 'sight'
-              : this.siegeView === 'sight' ? 'cockpit' : 'third';
-            const label = this.siegeView === 'sight' ? 'GUNNER VIEW' : this.siegeView === 'cockpit' ? 'COCKPIT VIEW' : 'THIRD PERSON';
+            this.siegeView = this.siegeView === 'third' ? 'sight' : 'third';
+            const label = this.siegeView === 'sight' ? 'GUNNER VIEW' : 'THIRD PERSON';
             this.hud.flashText?.(label, '', 650);
           }
           return;
@@ -582,7 +615,8 @@ export class GameRuntime {
     this.pressedAt = { attack: -Infinity, guard: -Infinity };
     this.input.onAttackLocal = (held) => {
       if (this.trialControlsLocked) { this.weapon.setAttack(false); return; }
-      if (this.localAuth?.operatingBallistaId || this.localAuth?.operatingRamId || isDragOonCrew(this.localAuth)) {
+      if (isNonFlightSiegeRider(this.localAuth)) {
+        if (!held) this.weapon.setAttack(false);
         return;
       }
       if (held) this.pressedAt.attack = this.socket.serverNow();
@@ -596,7 +630,12 @@ export class GameRuntime {
     };
     this.input.onGuardLocal = (held) => {
       if (this.trialControlsLocked) { this.weapon.setGuard(false); return; }
-      if (this.localAuth?.operatingBallistaId || this.localAuth?.operatingRamId || isDragOonCrew(this.localAuth) || (held && this.localAuth?.operatingFightFlightId && !this.latestSnapshot?.fightFlight?.grounded && !combatActionPolicy(this.localAuth, this.socket.serverNow()).concurrent)) return;
+      if (isNonFlightSiegeRider(this.localAuth)) {
+        if (!held) this.weapon.setGuard(false);
+        return;
+      }
+      const activeFlight = this.#siegeMachine(this.localAuth?.operatingFightFlightId) ?? this.latestSnapshot?.fightFlight;
+      if (held && this.localAuth?.operatingFightFlightId && !activeFlight?.grounded && !combatActionPolicy(this.localAuth, this.socket.serverNow()).concurrent) return;
       if (held) this.pressedAt.guard = this.socket.serverNow();
       if (this.socket.inspectionFrozen) return;
       if (!held) {
@@ -608,9 +647,9 @@ export class GameRuntime {
     };
     // the palm starts gathering the moment the spell is called (the server's word follows and confirms it)
     this.input.onCastLocal = (metadata = {}) => {
-      if (this.trialControlsLocked) return;
+      if (this.trialControlsLocked || this.localAuth?.medescisionPatientOf) return;
       const intendedSpell = metadata.spell ?? this.localAuth?.spell;
-      const mounted = Boolean(this.localAuth?.operatingBallistaId||this.localAuth?.operatingRamId||this.localAuth?.operatingFightFlightId||this.localAuth?.operatingDragOonId);
+      const mounted = Boolean(this.localAuth?.operatingBallistaId||this.localAuth?.operatingRamId||this.localAuth?.operatingFightFlightId||this.localAuth?.operatingDragOonId||this.localAuth?.operatingMedescisionId);
       const paxDrag = this.localAuth?.aboardDragOonId ? (this.latestSnapshot?.machines?.find(m => m?.id === this.localAuth.aboardDragOonId) || this.latestSnapshot?.dragOon) : null;
       // Preserve mounted casting restrictions. Passengers in DRAG-OON cast freely unless hatches are sealed.
       if (mounted && intendedSpell!=='steel') return;
@@ -623,6 +662,7 @@ export class GameRuntime {
         if (mounted || metadata.spellOnly || this.localAuth?.preparedSpellSelected || policy.concurrent || handsTaken(this.localAuth, now)) {
           this.hud.denied?.('spell');
           this.#play(deniedRecipe(), null, 0.6);
+          if (this.localAuth?.alive && !mounted) this.encounters.magicFailed(this.playerId, now);
           return;
         }
         // on its cooldown the spell's key throws the gauntlet, on command (the server's word follows whether it met
@@ -631,6 +671,7 @@ export class GameRuntime {
         if (this.localAuth?.alive && now < (this.localAuth.spellReadyAt ?? 0) && (practice || !this.#tryLocalJab(now))) {
           this.hud.denied?.('spell');
           this.#play(deniedRecipe(), null, 0.6);
+          if (this.localAuth?.alive && !mounted) this.encounters.magicFailed(this.playerId, now);
         }
         return;
       }
@@ -671,7 +712,7 @@ export class GameRuntime {
     // cannot (mid-swing, say), the quiet no
     this.input.onGauntletLocal = () => {
       if (this.trialControlsLocked) return;
-      if ((this.localAuth?.operatingBallistaId||this.localAuth?.operatingRamId||this.localAuth?.operatingFightFlightId)) return;
+      if (isNonFlightSiegeRider(this.localAuth) || this.localAuth?.operatingFightFlightId) return;
       if (this.socket.inspectionFrozen) return;
       const now = this.socket.serverNow();
       if (this.localAuth?.alive && !this.#tryLocalJab(now)) this.#play(deniedRecipe(), null, 0.5);
@@ -679,7 +720,7 @@ export class GameRuntime {
     // the ultimate's key: the host decides; with the meter short (or it already running), the quiet no
     this.input.onUltimateLocal = () => {
       if (this.trialControlsLocked) return;
-      if ((this.localAuth?.operatingBallistaId||this.localAuth?.operatingRamId||this.localAuth?.operatingFightFlightId)) return;
+      if (isNonFlightSiegeRider(this.localAuth) || this.localAuth?.operatingFightFlightId) return;
       if (this.socket.inspectionFrozen) return;
       const me = this.localAuth;
       // (in the Practice Yard the key readies it too: only one already under way, or its recovery, says no)
@@ -917,14 +958,14 @@ export class GameRuntime {
     this.localState=null;this.localAuth=null;this.input.oneHitWaveId=null;this.input.oneHitAimUntil=null;this.deathCam=null;
     this.predictionHistory=[];
     this.lastSeparationKey=null;
-    this.chase=0;this.chaseOut=0;this.chaseAim=null;this.disasterReveal=null;this.siegeCamera=null;
+    this.chase=0;this.chaseOut=0;this.chaseAim=null;this.disasterReveal=null;this.siegeCamera=null;this.standbyFlyover=null;
     this.flightDashPresentation.reset();
     this.weapon.cancelAttack();this.weapon.setGuard(false);this.weapon.cancelCast();
     this.weapon.resetBlusterFacing();
     this.cameraKick=0;this.wasConcurrent=false;this.lastInputAt=-Infinity;
     this.localRam=null;this.windOnMeUntil=null;this.braceAskedAt=null;
     this.localGale=null;this.localGaleWind=null;this.localGaleAt=null;
-    this.siegeView='third';this.siegeReturnView=undefined;this.clearBlend=0;this.input.aimGain=1;
+    this.siegeView='third';this.siegeReturnView=undefined;this.clearBlend=0;this.input.aimGain=1;this.input.tutorialActive=false;
     this.weapon.group.position.y=0;this.weapon.group.visible=true;
     this.#setFov(this.view.fov);
     // Same-clock frozen snapshots still need one pose refresh for the new viewpoint.
@@ -1417,6 +1458,8 @@ export class GameRuntime {
     this.touch.setScale(this.touchScale);
     this.touch.setGauntletButton(this.touchGauntlet);
     this.input.touch = this.touch;
+    // (the emotes: a small speech bubble under Pause, shown with the touch controls)
+    this.emoteMenu = new EmoteMenu(this.touch.layer, (intent) => this.emote(intent));
     this.oneHitEffects?.setDensity(Math.min(this.view.particles??1,.65));
     this.dragOonEffects?.setDensity(Math.min(this.view.particles??1,.65));
     this.disasterSound?.setDensity(Math.min(this.view.particles??1,.65));
@@ -1445,6 +1488,8 @@ export class GameRuntime {
     // its full-screen preview and modal suppression over the next menu.
     if(wasPlaying&&!this.playing&&this.touchLayoutEditor?.active)
       this.touchLayoutEditor.close({resumeArena:false});
+    // (a match over, or left: the lecture with it)
+    if (!this.playing) this.lecture?.reset();
     if (!this.playing) {this.localGale=null;this.localGaleWind=null;this.chase=0;this.chaseOut=0;this.chaseAim=null;this.#applyWeaponRelease({ attack: true, guard: true });this.siegeSound.stop();this.ramSound.stop();this.flightSound.stop();this.dragOonSound.stop();this.medescisionSound.stop();this.flightDashPresentation.reset();}
     if (!this.playing && !preservePointerLock) this.input.releaseFocus();
     this.syncInspection();
@@ -1503,7 +1548,7 @@ export class GameRuntime {
     this.remotePlayers.pushSnapshot(snapshot, this.presentationNow());
     this.effects.syncProjectiles(snapshot.projectiles ?? []);
     const auth = snapshot.players.find((p) => p.id === this.playerId);
-    const wasMounted = Boolean(this.localAuth?.operatingBallistaId||this.localAuth?.operatingRamId||this.localAuth?.operatingFightFlightId||this.localAuth?.operatingDragOonId||this.localAuth?.aboardDragOonId||this.localAuth?.operatingMedescisionId);
+    const wasMounted = Boolean(this.localAuth?.operatingBallistaId||this.localAuth?.operatingRamId||this.localAuth?.operatingFightFlightId||this.localAuth?.operatingDragOonId||this.localAuth?.aboardDragOonId||this.localAuth?.operatingMedescisionId||this.localAuth?.medescisionPatientOf);
     const previousFlightId=this.localAuth?.operatingFightFlightId??null;
     const currentFlightId=auth?.alive?auth.operatingFightFlightId??null:null;
     if(previousFlightId!==currentFlightId){
@@ -1542,6 +1587,7 @@ export class GameRuntime {
       : null;
     this.input.mountedDragOon=Boolean(auth?.alive&&auth.operatingDragOonId);
     this.input.mountedMedescision=Boolean(auth?.alive&&auth.operatingMedescisionId);
+    this.input.tutorialActive=Boolean(snapshot?.tutorial);
     const carriage=this.input.mountedMedescision?this.#medescisionStates().find((c)=>c?.id===auth.operatingMedescisionId):null;
     this.input.medescisionSkill=carriage?.skillId??null;
     if(!this.input.skillHold)this.input.medescisionSpearerOut=Boolean(carriage?.spearer?.active);
@@ -1549,12 +1595,13 @@ export class GameRuntime {
     this.input.dragOonRiteActive=Boolean(dragState?.rite?.active);
     this.input.dragOonRiteEligible=Boolean(dragState?.riteStatus?.eligible);
     this.input.dragOonRiteCommitted=Boolean(dragState?.riteCommitments?.[auth?.id]);
-    this.input.ballistaSkillPhase=this.input.mountedBallista?(snapshot.bibyeBallista?.skill?.phase??'idle'):'idle';
+    const opBow = this.input.mountedBallista ? (this.#siegeMachine(auth?.operatingBallistaId) ?? snapshot.bibyeBallista) : null;
+    this.input.ballistaSkillPhase=this.input.mountedBallista?(opBow?.skill?.phase??'idle'):'idle';
     if((auth?.operatingDragOonId||auth?.aboardDragOonId)&&!wasMounted){
       // DRAG-OON defaults strictly to third-person perspective
       this.siegeView='third';
       this.siegeCamera={position:this.camera.position.clone(),quaternion:this.camera.quaternion.clone()};
-      this.input.releaseInputs();this.weapon.setAttack(false);this.weapon.setGuard(false);
+      this.input.releaseInputs({ preserveMovement: true });this.weapon.setAttack(false);this.weapon.setGuard(false);
       const dm=snapshot.machines?.find(m=>m?.id===(auth.operatingDragOonId||auth.aboardDragOonId))||snapshot.dragOon;
       const heading=dm?.heading;
       const stOffset = auth.aboardDragOonId ? (([75, -75, 115, -115][auth.dragOonStation ?? 0] ?? 75) * Math.PI / 180) : 0;
@@ -1563,16 +1610,16 @@ export class GameRuntime {
     }
     if(auth?.operatingFightFlightId&&!wasMounted){
       this.siegeView='sight';this.siegeCamera={position:this.camera.position.clone(),quaternion:this.camera.quaternion.clone()};
-      this.input.releaseInputs();this.weapon.setAttack(false);this.weapon.setGuard(false);
-      const heading=snapshot.fightFlight?.heading;
+      this.input.releaseInputs({ preserveMovement: true });this.weapon.setAttack(false);this.weapon.setGuard(false);
+      const heading=(this.#siegeMachine(auth.operatingFightFlightId) ?? snapshot.fightFlight)?.heading;
       this.input.yaw=Number.isFinite(heading)?heading:(Number.isFinite(auth.yaw)?auth.yaw:(Number.isFinite(this.input.yaw)?this.input.yaw:0));
       this.input.pitch=0;
       this.flightVoState?.delete(auth.id);
       this.scenes?.tranquilizerReset?.(auth.id);
     }
     if(auth?.operatingRamId&&!wasMounted){
-      this.siegeView='third';this.siegeCamera={position:this.camera.position.clone(),quaternion:this.camera.quaternion.clone()};this.input.releaseInputs();this.weapon.setAttack(false);this.weapon.setGuard(false);
-      const heading=snapshot.soFistication?.heading;
+      this.siegeView='third';this.siegeCamera={position:this.camera.position.clone(),quaternion:this.camera.quaternion.clone()};this.input.releaseInputs({ preserveMovement: true });this.weapon.setAttack(false);this.weapon.setGuard(false);
+      const heading=(this.#siegeMachine(auth.operatingRamId) ?? snapshot.soFistication)?.heading;
       this.input.yaw=Number.isFinite(heading)?heading:(Number.isFinite(auth.yaw)?auth.yaw:(Number.isFinite(this.input.yaw)?this.input.yaw:0));
       this.input.pitch=0;
     }
@@ -1582,29 +1629,35 @@ export class GameRuntime {
       this.input.releaseInputs();
       this.weapon.setAttack(false);
       this.weapon.setGuard(false);
-      const yaw = snapshot.bibyeBallista?.yaw;
-      const pitch = snapshot.bibyeBallista?.pitch;
+      const mountedBow = this.#siegeMachine(auth.operatingBallistaId) ?? snapshot.bibyeBallista;
+      const yaw = mountedBow?.yaw;
+      const pitch = mountedBow?.pitch;
       this.input.yaw = Number.isFinite(yaw) ? yaw : (Number.isFinite(auth.yaw) ? auth.yaw : (Number.isFinite(this.input.yaw) ? this.input.yaw : 0));
       this.input.pitch = Number.isFinite(pitch) ? pitch : 0;
     }
-    if (auth?.operatingBallistaId && wasMounted && previousSiege?.focusRevision !== snapshot.bibyeBallista?.focusRevision) {
-      const yaw = snapshot.bibyeBallista?.yaw;
-      const pitch = snapshot.bibyeBallista?.pitch;
-      if (Number.isFinite(yaw)) this.input.yaw = yaw;
-      if (Number.isFinite(pitch)) this.input.pitch = pitch;
+    if (auth?.operatingBallistaId && wasMounted) {
+      const mountedBow = this.#siegeMachine(auth.operatingBallistaId) ?? snapshot.bibyeBallista;
+      const prevBow = previousSiege?.id === mountedBow?.id ? previousSiege
+        : this.latestSnapshot?.machines?.find((m) => m?.id === auth.operatingBallistaId);
+      if (prevBow && prevBow.focusRevision !== mountedBow?.focusRevision) {
+        const yaw = mountedBow?.yaw;
+        const pitch = mountedBow?.pitch;
+        if (Number.isFinite(yaw)) this.input.yaw = yaw;
+        if (Number.isFinite(pitch)) this.input.pitch = pitch;
+      }
     }
-    if (auth?.operatingMedescisionId && !wasMounted) {
+    if ((auth?.operatingMedescisionId || auth?.medescisionPatientOf) && !wasMounted) {
       this.siegeView = 'third';
       this.siegeCamera = { position: this.camera.position.clone(), quaternion: this.camera.quaternion.clone() };
       this.input.releaseInputs();
       this.weapon.setAttack(false);
       this.weapon.setGuard(false);
-      const med = [snapshot.medescision, ...(snapshot.medescisions ?? [])].find((m) => m?.id === auth.operatingMedescisionId);
+      const med = [snapshot.medescision, ...(snapshot.medescisions ?? [])].find((m) => m?.id === (auth.operatingMedescisionId ?? auth.medescisionPatientOf));
       const heading = med?.heading;
       this.input.yaw = Number.isFinite(heading) ? heading : (Number.isFinite(auth.yaw) ? auth.yaw : (Number.isFinite(this.input.yaw) ? this.input.yaw : 0));
       this.input.pitch = 0;
     }
-    if (wasMounted && (!auth?.alive || !auth?.operatingBallistaId && !auth?.operatingRamId && !auth?.operatingFightFlightId && !auth?.operatingDragOonId && !auth?.aboardDragOonId && !auth?.operatingMedescisionId)) {
+    if (wasMounted && (!auth?.alive || !auth?.operatingBallistaId && !auth?.operatingRamId && !auth?.operatingFightFlightId && !auth?.operatingDragOonId && !auth?.aboardDragOonId && !auth?.operatingMedescisionId && !auth?.medescisionPatientOf)) {
       this.flightDashPresentation.reset();
       this.siegeView='third';this.siegeReturnView=undefined;
       this.input.releaseInputs();
@@ -1685,12 +1738,12 @@ export class GameRuntime {
     }
     this.#applyWeaponRelease(localWeaponReleaseForSnapshot(auth, this.socket.serverNow()));
     // Guard follows authority, including its single automatic raise and later interruptions.
-    const dragOonCrew = isDragOonCrew(auth);
-    const concurrent = !dragOonCrew && combatActionPolicy(auth, this.socket.serverNow()).concurrent && auth.alive;
+    const nonFlightRider = isNonFlightSiegeRider(auth);
+    const concurrent = !nonFlightRider && combatActionPolicy(auth, this.socket.serverNow()).concurrent && auth.alive;
     if (concurrent && (auth.staggerUntil ?? 0) <= this.socket.serverNow()) {
       this.weapon.setGuard(Boolean(auth.guarding) && auth.guardStamina > 0);
       if (this.input.attackHeld) this.weapon.setAttack(true);
-    } else if (this.wasConcurrent && !concurrent && !dragOonCrew) {
+    } else if (this.wasConcurrent && !concurrent && !nonFlightRider) {
       // the ultimate over, its automatic raise goes with it: my guard is whatever my own hand is doing
       this.weapon.setGuard(this.input.guardHeld && auth.alive && auth.guardStamina > 0);
     }
@@ -1706,9 +1759,27 @@ export class GameRuntime {
       if(event.type==='restlessSundown')this.hud.flashText('SUNDOWN · THE ATTACKERS SLEEP','gold',2500);
       if(event.type==='renownerDestroyed'){
         this.effects.wallClang?.({x:0,y:4,z:56});
+        this.#play(wallClangRecipe(Math.random),{x:0,y:4,z:56},1.0);
         this.hud.flashText('THE RIGHTFUL RENOWNER FALLS · SURRENDER','gold',2700);
       }
-      if(event.type==='restlessLadderPlaced')this.hud.flashText('SIEGE LADDER DEPLOYED','gold',800);
+      if(event.type==='restlessLadderPicked'&&event.playerId===this.playerId){
+        this.hud.flashText('SIEGE LADDER SHOULDERED · PLACE AT CURTAIN','gold',1000);
+      }
+      if(event.type==='restlessLadderPlaced'){
+        this.hud.flashText('SIEGE LADDER DEPLOYED','gold',800);
+        this.#play(wallClangRecipe(Math.random),this.#bodyPosition(this.playerId),0.55);
+      }
+      if(event.type==='restlessCurtainBreached'){
+        this.hud.flashText(event.wall==='outer'?'OUTER CURTAIN BREACHED':'INNER CURTAIN BREACHED · STORM THE COURT','gold',1600);
+      }
+      if(event.type==='renownerCoinImpact'&&event.point){
+        this.effects.wallClang?.(event.point);
+        this.#play(wallClangRecipe(Math.random),event.point,0.6);
+      }
+      if(event.type==='renownerSwordContact'){
+        const pos=this.#bodyPosition(event.targetId);
+        if(pos)this.#play(swordHitRecipe(Math.random,{level:1}),event.targetId===this.playerId?null:pos,0.85);
+      }
       this.oneHitEffects?.event(event,this.latestSnapshot);
       this.disasterSound?.onEvent(event,this.latestSnapshot);
       if(event.type==='edgeVoluntaryDismount'){
@@ -1753,7 +1824,6 @@ export class GameRuntime {
           startupSec:ULTIMATES.one_hit_of_wonders.startupSec,lead:.34,oneHit:true,
         });
       }
-      if(event.type?.startsWith('bibye')&&event.ballistaId&&event.ballistaId!==this.latestSnapshot?.bibyeBallista?.id)continue;
       this.#medescisionFeel(event);
       // somebody let go of on purpose, or thrown out of the cradle (voiceMoments unleashed)
       if(event.type==='medescision'&&(event.kind==='patientFlung'||(event.kind==='tetherReleased'&&event.reason==='released'))){
@@ -1761,7 +1831,15 @@ export class GameRuntime {
         const who=event.patientId??event.targetId;
         if(this.latestSnapshot?.players.some(p=>p.id===who))this.#sayMoments(this.moments.unleashed(at?.operatorId,event.speed??0),event.at);
       }
+      if(event.type==='medescision')this.encounters.medescision(event,{
+        carriage:this.#medescisionStates().find(m=>m.id===event.machineId)??null,positionOf:id=>this.#bodyPosition(id)});
+      // a machine wrecked by the knight who had said what man has over it
+      const wrecked=['bibyeDestroyed','soFistDestroyed','fightFlightDestroyed','dragOonDestroyed'].includes(event.type)||(event.type==='medescision'&&event.kind==='wrecked');
+      if(wrecked)this.encounters.machineDestroyed(event.machineId??event.ballistaId,event.attackerId??event.killerId??null);
       // a siege machine's Skill swapped from the seat: said plainly, and kept as the loadout's choice
+      if (event.type === 'standbyTentSwap' && event.playerId === this.playerId) {
+        this.standbyFlyover = createStandbyFlyover(event, performance.now());
+      }
       if (event.type === 'siegeSkillChosen' && event.playerId === this.playerId) {
         this.hud.flashText(`SKILL · ${(SIEGE_SKILL_NAMES[event.skill] ?? event.skill).toUpperCase()}`, '', 900);
         this.onSiegeSkillChosen?.(event);
@@ -2130,6 +2208,8 @@ export class GameRuntime {
         }
         (this.healthAfterBlow ??= new Map()).set(event.victimId, event.health);
         this.scenes.damage(event);
+        this.encounters.damage(event);
+        this.lecture.struck(event, { practice: this.#inPractice() || Boolean(this.latestSnapshot?.tutorial), dummy: this.latestSnapshot?.players.find((p) => p.id === event.attackerId)?.actorKind === 'dummy' });
         if(this.pendingCloseMultikill&&!event.ongoing&&[event.attackerId,event.victimId].includes(this.pendingCloseMultikill.killerId))this.pendingCloseMultikill.busyAt=event.at;
         this.watch.damage(event);
         if (!event.ongoing) this.#sayMoments(this.moments.damage(event, this.#voiceWorld()), event.at);
@@ -2188,7 +2268,12 @@ export class GameRuntime {
       if (event.type === 'steelTurn' && event.turned >= 0.25) this.#sayMoment(event.playerId, ['steelTurn']);
 
       // Sunder All That Rusts: the brace (and the cry), the brace broken before it took hold, the ground split
-      if (event.type === 'ultimateStart') this.#ultimateStart(event);
+      if (event.type === 'ultimateStart') {
+        this.encounters.ultimateBegan(event.playerId, event.ultimate, event.at, { position: this.#bodyPosition(event.playerId), foes: this.#foesAbout(event.playerId).map((foe) => foe.position) });
+        this.#ultimateStart(event);
+      }
+      if (event.type === 'ultimateEnded') this.encounters.ultimateOver(event.playerId, event.at);
+      if (event.type === 'ultimateInterrupted') this.encounters.ultimateBroken(event.playerId);
       // ...and as it takes hold, the bell
       if (event.type === 'ultimateActive' && event.ultimate === 'vortex') {
         // the fire catches as the spin takes hold; and, now and then, what he has to say at that speed (once)
@@ -2220,7 +2305,10 @@ export class GameRuntime {
       // what a Vortex's blade clips of the world: it rings and sparks, and the spin goes on
       if (event.type === 'vortexWorldContact') this.#vortexWorld(event);
       // a Sundering blow has ended what a knight was doing
-      if (event.type === 'actionInterrupted') this.#cutShort(event);
+      if (event.type === 'actionInterrupted') {
+        this.#cutShort(event);
+        if (event.what?.includes('spell')) this.encounters.magicFailed(event.playerId, event.at, { broken: true });
+      }
       if (event.type === 'ultimateInterrupted') {
         this.#play(ultimateFizzleRecipe(), event.playerId === me ? null : this.#bodyPosition(event.playerId), 0.8);
         if (event.playerId === me) {
@@ -2296,10 +2384,12 @@ export class GameRuntime {
       }
 
       // my own swings whoosh from the local swing (no network delay); others' from the server's strike
+      // an emote: the line its moment gives, the same on every client (the event's roll), said whatever else is going on
+      if (event.type === 'emote') this.#emoted(event);
       if (event.type === 'swordSwing' && event.playerId !== me) {
         const heavy = event.slam || event.strikeIndex >= 2;
         this.#play(swingRecipe(Math.random, { strike: heavy ? 2 : event.kind ?? event.strikeIndex }), this.#bodyPosition(event.playerId), 0.55);
-        if (!this.scenes.sentenceRunning(event.playerId, event.at)) this.#sayMoment(event.playerId, [heavy ? 'heavySwing' : 'lightSwing']);
+        if (!this.scenes.sentenceRunning(event.playerId, event.at)) this.#swingEffort(event.playerId, heavy, event.at);
       }
       this.#warm(event, me);
 
@@ -2322,6 +2412,7 @@ export class GameRuntime {
         const mine = event.playerId === me;
         if (event.id === 'rigid_riposte') {
           this.#play(riposteTwinkleRecipe(), mine ? null : at, mine ? 1 : 0.85);
+          if (this.#committedAt(event.playerId)) this.#sayMoment(event.playerId, ['grandCommit']);
           setTimeout(() => {
             if (this.playing) this.#play(riposteThrustRecipe(), mine ? null : this.#bodyPosition(event.playerId), mine ? 0.9 : 0.75);
           }, 220);
@@ -2331,10 +2422,13 @@ export class GameRuntime {
           const lift = Boolean(player?.swordTechnique?.galeLift || (gale && player?.grounded === false));
           this.#play(whirlSpinRecipe(Math.random, { revolution: 0, gale }), mine ? null : at, mine ? 1 : 0.85);
           if (at && lift) this.effects.whirlGaleLift(at, player?.yaw ?? 0);
-          this.#sayMoments(this.moments.whirlStarted(event.playerId), event.at);
+          const about = this.encounters.whirlBegan(event.playerId, this.#foesAbout(event.playerId).map((foe) => foe.distance));
+          this.#sayMoments(this.moments.whirlStarted(event.playerId, about), event.at);
         }
       }
       if (event.type === 'swordHit') this.#swordHit(event);
+      if (event.type === 'swordTechniqueEnded') this.encounters.whirlOver(event.playerId);
+      if (event.type === 'swordTechniqueHit' && event.id === 'whirl_wind') this.encounters.whirlCaught(event.playerId);
       if (event.type === 'swordTechniqueHit') this.#techniqueHit(event);
       if (event.type === 'swordTechniqueWorld' && event.id === 'whirl_wind') this.#whirlWorld(event);
       if (event.type === 'parry' || event.type === 'block' || event.type === 'guardBreak') this.#guardContact(event);
@@ -2342,7 +2436,7 @@ export class GameRuntime {
       if (event.type === 'guardBreak') this.scenes.guardBroken(event);
       if (event.type === 'parry') this.scenes.parried(event);
       if (event.type === 'parry') {
-        if (event.defenderId === me) { this.weapon.parry(); this.hud.flashText('PARRY', 'parry'); }
+        if (event.defenderId === me) { this.weapon.parry(); this.hud.flashText('PARRY', 'parry'); this.cameraKick = Math.max(this.cameraKick, 0.04); }
         if (event.attackerId === me && !(event.suppressParryReel ?? combatActionPolicy(this.localAuth, event.at ?? this.socket.serverNow()).suppressParryReel)) {
           this.weapon.parryReel();
         }
@@ -2366,6 +2460,7 @@ export class GameRuntime {
           this.hud.hit('break');
           this.hud.flashText('GUARD BROKEN', 'metal', 340);
           this.weapon.hitstop(0.09, 0.9);
+          this.cameraKick = Math.max(this.cameraKick, 0.07);
         }
       }
       if (event.type === 'coreflagrationArmed') {
@@ -2393,6 +2488,16 @@ export class GameRuntime {
           : 1;
         if(recipe)this.#play(recipe, event.point, volume);
       }
+      // Infucision's Fire going off where the harpoon met someone, the ground beside them, or an enemy machine; and an
+      // element taken up by the hook (a caught spell, a gust, a field, an enemy wound in)
+      if (event.type === 'medescision' && event.kind === 'infucisionBurst' && event.point) {
+        const ground = this.activeWorld ? surfaceHeightAt(event.point.x, event.point.z, event.point.y + 0.5, this.activeWorld) : null;
+        this.effects.impact(event.point, { spell: 'fireball', radius: event.radius ?? 3, ground });
+        this.#play(fireballImpactRecipe(), event.point, 0.8 + 0.15 * Math.min(3, event.loads ?? 1));
+      }
+      if (event.type === 'medescision' && event.kind === 'infucisionGained' && event.point) {
+        this.effects.sparks(event.point, INFUSION_SPARK[event.infusion] ?? 0xffbd6b, 14);
+      }
       if (event.type === 'damage' && event.source === 'burn') this.#play(burnLickRecipe(), event.victimId === me ? null : this.#bodyPosition(event.victimId), 0.7);
       // the split ground catching a knight: a smaller ring of the same iron
       if (event.type === 'damage' && event.source === 'rupture' && event.amount > 0) {
@@ -2407,7 +2512,7 @@ export class GameRuntime {
           if (event.amount > 0 && event.victimId !== me && this.view.damageNumbers) {
             const showNumber = () => {
               const victim = this.#bodyPosition(event.victimId);
-              if (victim) this.effects.damageNumber({ x: victim.x, y: victim.y + 1.85, z: victim.z }, event.amount, { heavy: event.amount >= 40, foe: event.victimId, ongoing: event.source === 'burn' || Boolean(event.ongoing), steel: event.steel ?? 0 });
+              if (victim) this.effects.damageNumber({ x: victim.x, y: victim.y + 1.85, z: victim.z }, event.amount, { heavy: event.amount >= 40, foe: event.victimId, ongoing: event.source === 'burn' || Boolean(event.ongoing), steel: event.steel ?? 0, source: event.source ?? null });
             };
             if (event.source === 'sword') this.remotePlayers.showRiposteBraceCue(event.victimId, event.at, showNumber);
             else showNumber();
@@ -2457,6 +2562,8 @@ export class GameRuntime {
               foe: `machine:${machineDamaged.id}`,
               ongoing,
               steel: machineDamaged.steel,
+              // (what dealt it: the same source again soon after adds to its total, wherever on the machine it lands)
+              source: event.source ?? event.weapon ?? (event.type === 'medescision' ? `medescision:${event.kind}` : event.type),
             });
           }
         } else if (event.type === 'structureDamaged' && event.amount > 0) {
@@ -2467,6 +2574,7 @@ export class GameRuntime {
               foe: `struct:${event.structureId}`,
               ongoing: event.source === 'burn',
               steel: 0,
+              source: event.source ?? null,
             });
           }
         }
@@ -2474,15 +2582,17 @@ export class GameRuntime {
       if(event.type==='flightTerminalAscended'){
         const everyone=this.latestSnapshot?.players??[];
         const operator=everyone.find(p=>p.id===event.operatorId);
-        const names=(event.victimIds??[]).map(id=>
+        // (the one whose name will be remembered is not named here: their own line is refreshed instead)
+        const names=(event.victimIds??[]).filter(id=>id!==this.rememberedKnight?.id).map(id=>
           everyone.find(p=>p.id===id)?.name??'someone');
-        const feed=terminalAscensionFeed(operator?.name??'The pilot',names);
-        this.hud.addFeed(feed.text,'ascension');
+        const feed=names.length?terminalAscensionFeed(operator?.name??'The pilot',names):null;
+        if(feed?.text)this.hud.addFeed(feed.text,'ascension');
       }
       // (put out of the round by the loss of my machine: no death of mine was told, but I am down all the same)
       if (event.type === 'siegeBladesElimination' && event.playerId === me && event.reason === 'machine_destroyed') {
         this.#dying({ ...event, source: 'siege-machine-lost' }, null);
       }
+      if (event.type === 'siegeBladesElimination') this.lecture.end(event.playerId);
       if (event.type === 'death') {
         this.flightVoState?.delete(event.victimId);
         this.pendingSentenceComplaints?.delete(event.victimId);
@@ -2499,9 +2609,14 @@ export class GameRuntime {
         // short, and has the last word of its own
         const saying = this.voice?.director?.saying?.(event.victimId, this.voice.engine.now) ?? null;
         const outlasts = saying && voiceLine(saying)?.outlasts === event.source;
-        if (!outlasts) this.voice?.cut?.(event.victimId, 0.12);
-        const important = outlasts || saying === 'spellDoom';
-        (this.deathVoiceFacts??=new Map()).set(event.victimId,{at:event.at,doomCut:saying==='spellDoom',handled:important,victimWasSpeaking:Boolean(saying)});
+        // (fallen in the middle of his last stand's HIYAAAH, or just after it: it turns into his last effort, from
+        // wherever it had got to, rather than stopping)
+        const strained = !outlasts && this.efforts.fellAfterStand(event.victimId, Number.isFinite(event.at) ? event.at : this.socket.serverNow()) && Boolean(this.voice?.strain?.(event.victimId));
+        if (!outlasts && !strained) this.voice?.cut?.(event.victimId, 0.12);
+        // (his lecture, which nothing else could stop, stops here, and is not taken up again)
+        const lectureCut = this.lecture.end(event.victimId);
+        const important = outlasts || saying === 'spellDoom' || strained;
+        (this.deathVoiceFacts??=new Map()).set(event.victimId,{at:event.at,doomCut:saying==='spellDoom',handled:important,victimWasSpeaking:Boolean(saying),lectureCut,strained});
         if (!event.voicePending || important) this.#deathVoice(event, { doomCut: saying === 'spellDoom' });
       }
       if (event.type === 'defeatVoice') this.#readyDefeatVoice(event);
@@ -2614,6 +2729,10 @@ export class GameRuntime {
         }
         this.scenes.reset();
         this.watch.reset();
+        this.efforts.reset();
+        this.encounters.reset();
+        this.lecture.reset();
+        this.groundedFeed = null;
         this.chivalrous.clear();
         this.chivalryEndedAt.clear();
         this.flightVoState?.clear();
@@ -2738,7 +2857,8 @@ export class GameRuntime {
     const present = new Set(snapshot.players.map((player) => player.id));
     for (const id of this.effects.chilledBodies.keys()) if (!present.has(id)) this.effects.afflict(id, null);
     for (const player of snapshot.players) {
-      const burning = player.alive !== false && (player.burningUntil ?? 0) > serverNow;
+      // (felled by fire, he burns on until his return: the flames go on with the dance)
+      const burning = player.alive !== false ? (player.burningUntil ?? 0) > serverNow : Boolean(player.deathByFire);
       const chill = player.alive !== false ? 1 - chillScale(player.chill, serverNow) : 0;
       if (player.id === this.playerId) {
         this.hud.setAfflictions({ burning, chill: chill / 0.55 });
@@ -2764,14 +2884,57 @@ export class GameRuntime {
     return said;
   }
 
+  // something was said: what it was, by whom and to whom, for whatever later answers it
+  #heard({ line, speaker }) {
+    if (VOICE_LINES[line]?.kind !== 'sentence') return;
+    this.encounters?.spoken(line, speaker, this.socket.serverNow(), {
+      foe: this.moments?.lastTarget(speaker) ?? this.#foesAbout(speaker)[0]?.id ?? null, position: this.#bodyPosition(speaker),
+    });
+  }
+
+  // a knight's foes still standing (the yard's dummies among them), the nearest first: [{ id, position, distance }]
+  #foesAbout(id) {
+    const here = this.#bodyPosition(id), players = this.latestSnapshot?.players ?? [], team = players.find((p) => p.id === id)?.team ?? null;
+    if (!here) return [];
+    return players.filter((p) => p.id !== id && p.alive !== false && !(team && p.team === team)).map((p) => ({ id: p.id, position: this.#bodyPosition(p.id) ?? p.position }))
+      .filter((p) => p.position).map((p) => ({ ...p, distance: Math.hypot(p.position.x - here.x, p.position.z - here.z) })).sort((a, b) => a.distance - b.distance);
+  }
+
+  // whether what a knight is committing to is aimed at somebody within its reach, and not at the air
+  #committedAt(id, reachScale = 1) {
+    const here = this.#bodyPosition(id);
+    const yaw = id === this.playerId ? this.input.yaw : this.latestSnapshot?.players.find((p) => p.id === id)?.yaw ?? here?.yaw ?? 0;
+    const cone = Math.cos((ENCOUNTERS.commit.coneDeg * Math.PI) / 180);
+    return this.#foesAbout(id).some(({ position, distance }) => distance <= ENCOUNTERS.commit.near * reachScale
+      && (distance < 1 || ((position.x - here.x) * -Math.sin(yaw) + (position.z - here.z) * -Math.cos(yaw)) / distance >= cone));
+  }
+
+  // where the listener's ears are: my own knight's, or the view's once I am down
+  #listening() {
+    const deathCam = Boolean(this.deathCam && this.localAuth?.alive === false);
+    return {
+      at: deathCam ? { x: this.camera.position.x, z: this.camera.position.z } : (this.localState?.position ?? this.localAuth?.position),
+      yaw: deathCam ? this.camera.rotation.y : this.input.yaw,
+    };
+  }
+
+  // where a knight giving his lecture is heard from now (a gain of 0 beyond earshot: he goes on regardless)
+  #lecternPlace(speaker) {
+    if (speaker === this.playerId) return { pan: 0, gain: 0.8, close: true };
+    const body = this.#bodyPosition(speaker), ears = this.#listening();
+    if (!body || !ears.at) return null;
+    const place = voicePlacement(ears.at, ears.yaw, body, hearingFor(this.lecture.line));
+    return place ? { ...place, gain: place.gain * 0.9 } : { pan: 0, gain: 0 };
+  }
+
   #speak(line, playerId, { chanceScale, delay, force, cry, earned, opening, part, rand, disruptedSpeaker, highPriority }) {
     let said = false;
     if (playerId === this.playerId) {
       said = this.voice.say(line, { speaker: playerId, source: this.#bodyPosition(playerId), gain: 0.8, chanceScale, delay, close: true, force, cry, earned, opening, part, rand, disruptedSpeaker, highPriority });
     } else {
       const body = this.#bodyPosition(playerId);
-      const snapshotPlayer = this.latestSnapshot?.players.find((p) => p.id === playerId);
-      if (!body || (snapshotPlayer?.actorKind === 'dummy' && !this.socket.inspectionAvailable)) return false;
+      // (the yard's dummies are Spellblades too, and speak as one: mayVoice)
+      if (!body || !mayVoice(this.latestSnapshot?.players.find((p) => p.id === playerId), line)) return false;
       const isDeathCam = Boolean(this.deathCam && this.localAuth?.alive === false);
       const listener = isDeathCam
         ? { x: this.camera.position.x, z: this.camera.position.z }
@@ -2890,6 +3053,8 @@ export class GameRuntime {
   // only near him (footsteps.mjs)
   #footstep(from, position, heavy = 0, gain = FOOTSTEPS.other) {
     if (!position) return;
+    // (in a machine my stride and landings are the machine's, not my boots': no step, no dust)
+    if (!from && inSiegeMachine(this.localAuth)) return;
     this.#groundFootfall(from, position, heavy);
     if (!this.sound) return;
     this.stepVariant ??= variantPicker();
@@ -3011,11 +3176,14 @@ export class GameRuntime {
     const mine = event.victimId === this.playerId;
     const body = this.#bodyPosition(event.victimId);
     const attacker = this.#bodyPosition(event.attackerId);
-    if (feel.full) {
-      clangs.set(event.victimId, now);
-      this.#play(steelClangRecipe(Math.random, { strength: feel.strength, local: mine }), mine ? null : body, mine ? 1 : 0.85);
-    } else {
-      this.#play(steelTickRecipe(Math.random, { strength: feel.strength }), mine ? null : body, mine ? 0.8 : 0.6);
+    const medHandlesTang = Boolean(this.medescisionSound?.active && (event.source === 'medescision-thrust' || event.source === 'medescision-harpoon'));
+    if (!medHandlesTang) {
+      if (feel.full) {
+        clangs.set(event.victimId, now);
+        this.#play(steelClangRecipe(Math.random, { strength: feel.strength, local: mine }), mine ? null : body, mine ? 1 : 0.85);
+      } else {
+        this.#play(steelTickRecipe(Math.random, { strength: feel.strength }), mine ? null : body, mine ? 0.8 : 0.6);
+      }
     }
     if (mine) {
       this.hud.steelStruck?.({ strength: feel.strength, turned: event.turned ?? 0, full: feel.full, health: event.health });
@@ -3038,7 +3206,7 @@ export class GameRuntime {
   // it at once, as they show a press (the host's word follows)
   #resumeHeld(now) {
     const auth = this.localAuth;
-    if (!this.playing || this.socket.inspectionFrozen || !auth?.alive || auth.operatingBallistaId || auth.operatingRamId || isDragOonCrew(auth) || now<(this.shockBacklashUntil??-Infinity)) return;
+    if (!this.playing || this.socket.inspectionFrozen || !auth?.alive || isNonFlightSiegeRider(auth) || now<(this.shockBacklashUntil??-Infinity)) return;
     const concurrent = combatActionPolicy(auth, now).concurrent;
     const wanted = heldActions({ attack: this.input.attackHeld, guard: this.input.guardHeld,
       attackPressedAt: this.pressedAt.attack, guardPressedAt: this.pressedAt.guard, concurrent });
@@ -3164,7 +3332,7 @@ export class GameRuntime {
     let paired = false;
     if (standing && this.voice) {
       // (the pair only when the one rammed can say it with him: a knight who speaks, his mouth free)
-      const both = target?.actorKind !== 'dummy' && !this.voice.director?.saying?.(event.targetId, this.voice.engine.now);
+      const both = Boolean(target) && !this.voice.director?.saying?.(event.targetId, this.voice.engine.now);
       for (const say of this.moments.lines(event.playerId, ['steelRamHit'])) {
         if (say.line === 'steelOof' && !both) continue;
         if (!this.#say(say.line, say.speaker, say)) continue;
@@ -3286,9 +3454,12 @@ export class GameRuntime {
   #deathVoice(event, { doomCut = false } = {}) {
     const blow = this.killingBlow?.get(event.victimId) ?? null;
     this.killingBlow?.delete(event.victimId);
-    const victimWasSpeaking = Boolean(this.deathVoiceFacts?.get(event.victimId)?.victimWasSpeaking);
+    const { victimWasSpeaking = false, lectureCut = false, strained: turned = false, at: factsAt } = this.deathVoiceFacts?.get(event.victimId) ?? {};
+    const strained = turned && factsAt === event.at;
     // (his longer scenes first: a plan the fallen had announced, a verdict or a sentence the victor has words for)
     const scene = this.scenes.death(event);
+    // and what had passed between the two of them, or between the fallen and a machine
+    const between = this.encounters.death(event, { positionOf: (id) => this.#bodyPosition(id), knight: (id) => this.latestSnapshot?.players.find((p) => p.id === id) ?? null });
     // what was watched of it: the fallen had rushed the victor, led the match, fought them fairly, fell in Chivalry
     const { victimId, at } = event;
     if (this.pendingCloseMultikill?.killerId === victimId) this.pendingCloseMultikill = null;
@@ -3351,6 +3522,10 @@ export class GameRuntime {
       quickMultikill,
       quickCloseMultikill,
       victimWasSpeaking,
+      lectureCut,
+      fallenTags: between.fallen,
+      killTags: between.kill,
+      fallenFacts: between.facts,
     };
     this.chivalrous.delete(victimId);
     this.watch.death(victimId, at, this.#bodyPosition(victimId));
@@ -3358,16 +3533,25 @@ export class GameRuntime {
       let s = 0;
       return () => eventDeterministicRoll(event, 'death:' + (++s));
     })() : null;
-    const { fallen, victor, rescued } = this.moments.death(event, { ...this.#voiceWorld(), world: this.activeWorld, blow, practice: this.#inPractice(), planFailed: scene.planFailed, extra, rand: eventRng });
+    const { fallen, victor, rescued } = this.moments.death(event, { ...this.#voiceWorld(), world: this.activeWorld, blow, practice: this.#inPractice(), planFailed: scene.planFailed || lectureCut, extra, rand: eventRng });
     const wasMarked = this.teamVoiceEvents.consumeMarkedPayoff(victimId, at);
     const candidateFallen = wasMarked
       ? this.teamVoiceEvents.biasDefeatCandidates(fallen)
       : fallen;
-    const spoken = (this.voice?.varied?.(candidateFallen,id=>this.#bodyPosition(id))??candidateFallen).find((say) => this.#say(say.line, say.speaker, say));
-    const spoke = Boolean(spoken);
+    // (the feed has just put this fall down to a grounded perspective: whoever saw to it may pass sentence, and the
+    // fallen has nothing to add)
+    const grounded = this.groundedFeed?.victimId === victimId && this.groundedFeed.at === at ? this.groundedFeed.speaker : null;
+    this.groundedFeed = null;
+    const sentenced = Boolean(grounded) && this.#sayMoment(grounded, ['groundedPerspective']);
+    // (his last stand turned into his last effort as he fell: that is all he has to say)
+    const spoken = sentenced || strained ? null : (this.voice?.varied?.(candidateFallen,id=>this.#bodyPosition(id))??candidateFallen).find((say) => this.#say(say.line, say.speaker, say));
+    const spoke = sentenced || strained || Boolean(spoken);
     // (a nap announced: "It was brief." waits for his return from this fall)
     if (spoken?.opens === 'nap') this.scenes.napTaken(victimId, at, event.respawnAt);
-    if (!spoke && !scene.victor) this.#sayMoments([victor], event.at);
+    if (!spoke && !scene.victor && !between.victor) this.#sayMoments([victor], event.at);
+    // (nobody's doing but their own: whoever was standing by may have something to say about the spot they chose)
+    const onlooker = !spoke && between.witness ? this.encounters.witness(victimId, players, (id) => this.#bodyPosition(id)) : null;
+    if (onlooker) this.#sayMoment(onlooker, ['mishapWitnessed']);
     this.#sayMoments(rescued, event.at);
 
     // team battle reactions: ally blunder
@@ -3546,6 +3730,50 @@ export class GameRuntime {
 
   // a moment a knight is in, by its tags (voiceLines.mjs: the lines subscribe to the moments): of the lines that
   // belong to it, the first that is said is the only one
+  // a swing's breath: his last stand (a foe in reach, almost nothing left: the HIYAAAH); else the next effort of the
+  // string he and that foe are trading, whoever swung last (effortString.mjs); else a swing's ordinary breath
+  #swingEffort(id, heavy, at) {
+    if (!this.voice || !id) return;
+    const players = this.latestSnapshot?.players ?? [];
+    const foe = this.#foesAbout(id).find((f) => f.distance <= EFFORT_STRING.reach && adversary(players.find((p) => p.id === f.id)))?.id ?? null;
+    const health = id === this.playerId ? this.localAuth?.health : players.find((p) => p.id === id)?.health;
+    if (this.efforts.lastStand(health, foe)) {
+      const [say] = linesFor(id, ['lastStandSwing']);
+      if (say && this.#say(say.line, id, { ...say, force: true })) { this.efforts.stood(id, at); return; }
+    }
+    const step = this.efforts.next(id, foe, at);
+    if (step) {
+      const [say] = linesFor(id, [EFFORT_STEP_TAGS[step - 1]]);
+      // (the fifth: the head of the drawn-out effort, the strain before the breath goes)
+      const span = step === EFFORT_STRING.steps ? [0, EFFORT_STRING.headSec] : null;
+      if (say && this.#say(say.line, id, { ...say, force: true, ...(span ? { span } : {}) })) { this.efforts.said(id, foe, at, step); return; }
+      // (a string under way and this step not heard, his mouth still busy: no other effort out of its order)
+      if (step > 1) return;
+    }
+    this.#sayMoment(id, [heavy ? 'heavySwing' : 'lightSwing']);
+  }
+
+  /** Emote (shared/sim/emotes.mjs): asked of the host, a few seconds apart; the phone's speech bubble and keys 1-6. */
+  emote(intent) {
+    if (!emoteOf(intent) || !this.playing || !this.localAuth?.alive) return false;
+    // (the host's gap, kept here too, so a press too soon says so rather than nothing)
+    const now = performance.now() / 1000;
+    if (now < (this.emoteReadyAt ?? 0)) { this.hud.flashText?.('…', '', 450); return false; }
+    this.emoteReadyAt = now + EMOTE_RULE.gapSec;
+    this.emoteMenu?.cooling(EMOTE_RULE.gapSec);
+    this.socket.emote?.(intent);
+    return true;
+  }
+
+  #emoted(event) {
+    const emote = emoteOf(event.intent);
+    if (!emote || !event.playerId) return;
+    const [say] = linesFor(event.playerId, [emote.tag], { rand: () => eventDeterministicRoll({ victimId: event.playerId, at: event.at }, `emote:${emote.id}`) });
+    const said = say ? this.#say(say.line, event.playerId, { force: true, highPriority: true }) : false;
+    // (mine, unheard: sound off, or not yet begun: at least I know it went)
+    if (!said && event.playerId === this.playerId) this.hud.flashText?.(emote.label.toUpperCase(), '', 700);
+  }
+
   #sayMoment(speaker, tags, options) {
     if (!this.voice || !speaker) return false;
     return this.#sayMoments([this.moments.lines(speaker, tags, options)], this.socket.serverNow());
@@ -3565,6 +3793,8 @@ export class GameRuntime {
         // (three strikes declared: his sword's blows on that foe are counted from here)
         if (say.opens === 'threeStrikes') this.scenes.strikesDeclared(say.speaker, this.moments.duelFoe(say.speaker), at, (said.delay ?? 0) + (said.seconds ?? 0));
         // (the comeback declared: his next falls without a kill are corrected, and a kill is what he always knew)
+        // (a machine called out: that one, for a while)
+        if (say.opens === 'manOverMachine') this.encounters.challenged(say.speaker, at);
         if (say.opens === 'comeback') this.scenes.comebackBegan(say.speaker, at);
         if (say.opens === 'shame') {
           const foe = this.moments.duelFoe(say.speaker) ?? this.moments.lastTarget(say.speaker);
@@ -3680,7 +3910,8 @@ export class GameRuntime {
       const tiers = event.preparedTiers ?? (me ? this.localAuth?.ultimateState?.preparedTiers : this.latestSnapshot?.players.find((p) => p.id === event.playerId)?.ultimateState?.preparedTiers) ?? {};
       const total = (tiers.fire ?? 0) + (tiers.frost ?? 0) + (tiers.gale ?? 0) + (tiers.lightning ?? 0);
       if (Math.random() < 0.35 && this.#sayMoment(event.playerId, ['disasterInvocation'])) return;
-      this.#sayMoment(event.playerId, [total > 0 ? 'allNaturalDisasterInfused' : 'allNaturalDisasterBase']);
+      const named = this.#sayMoment(event.playerId, [total > 0 ? 'allNaturalDisasterInfused' : 'allNaturalDisasterBase']);
+      if (!named && this.#committedAt(event.playerId, 2.5)) this.#sayMoment(event.playerId, ['grandCommit']);
       return;
     }
     // (a fresh use: its one line, whichever of his ultimate's lines has the turn)
@@ -3835,16 +4066,17 @@ export class GameRuntime {
       if (point) this.effects.sunderStrike(point, blowDirection(victim, attacker), { feet: victim });
       if (event.targetId === me) this.cameraKick = Math.max(this.cameraKick, 0.14);
     }
+    const hitDamage = event.level === 'elevated' ? GAME.swordElevated : swordDamageFor(quality);
     if (event.playerId === me) {
       this.hud.hit(glancing(quality) ? 'glance' : 'hit');
       this.weapon.hitstop(hitstopSeconds({ strike, quality }), hitKick({ strike, quality }));
       this.#play(swordHitRecipe(Math.random, { strike, quality, impact }), null, 1);
-      if (point) this.bladeHeatmapDebug?.recordContact({ point, quality, damage: swordDamageFor(quality), strike: event.strikeIndex ?? 0, kind: strike,
+      if (point) this.bladeHeatmapDebug?.recordContact({ point, quality, damage: hitDamage, strike: event.strikeIndex ?? 0, kind: strike,
         variant: this.localAuth?.attackVariant ?? 0, outcome: event.level === 'elevated' ? 'sunder' : 'hit', heat: event.heat ?? null, at: performance.now() });
     } else if (event.targetId === me) {
       // (on hardened plate, the clang is the whole of it: #steelStruck)
       if (!(event.steel >= 0.02)) {
-        this.#play(hurtRecipe(Math.random, { heavy: strike >= 2 || impact > 0.5, amount: swordDamageFor(quality) }), null, 1);
+        this.#play(hurtRecipe(Math.random, { heavy: strike >= 2 || impact > 0.5, amount: hitDamage }), null, 1);
       }
     } else {
       this.#play(swordHitRecipe(Math.random, { strike, quality, impact }), point, 0.8);
@@ -3868,10 +4100,12 @@ export class GameRuntime {
     const recipe = riposte ? riposteHitRecipe(Math.random, { clean: Boolean(event.clean) }) : swordHitRecipe(Math.random, { strike: 0, quality });
     if (event.playerId === me) {
       this.hud.hit(event.clean ? 'hit' : 'glance');
-      this.weapon.hitstop(riposte ? 0.085 : hitstopSeconds({ quality }), riposte ? 0.7 : hitKick({ quality }));
+      this.weapon.hitstop(riposte ? (event.clean ? 0.085 : 0.055) : hitstopSeconds({ quality }), riposte ? (event.clean ? 0.72 : 0.52) : hitKick({ quality }));
       this.#play(recipe, null, 1);
     } else if (event.targetId === me) {
-      this.#play(hurtRecipe(Math.random, { heavy: riposte, amount: event.damage ?? 20 }), null, 1);
+      if (!(event.steel >= 0.02)) {
+        this.#play(hurtRecipe(Math.random, { heavy: riposte, amount: event.damage ?? 20 }), null, 1);
+      }
       if (riposte) { this.#play(recipe, null, 0.7); this.cameraKick = Math.max(this.cameraKick, 0.08); }
     } else {
       this.#play(recipe, point, 0.85);
@@ -3926,7 +4160,13 @@ export class GameRuntime {
     if ((event.impacts ?? 1) >= 2) {
       this.#play(blockRecipe(Math.random, { heavy: true }), involved ? null : point, involved ? 1 : 0.8, 0.09);
       this.#play(sunderForceRecipe(), involved ? null : point, involved ? 0.9 : 0.7);
-      if (point && event.defenderId !== me) setTimeout(() => this.effects.blockBurst({ ...point, y: point.y + 0.15 }, blowDirection(defender, attacker), { heavy: true }), 90);
+      if (point && event.defenderId !== me) {
+        const timer = setTimeout(() => {
+          this.pendingEffectTimers?.delete(timer);
+          if (!this.disposed) this.effects.blockBurst({ ...point, y: point.y + 0.15 }, blowDirection(defender, attacker), { heavy: true });
+        }, 90);
+        (this.pendingEffectTimers ??= new Set()).add(timer);
+      }
       if (event.defenderId === me) this.cameraKick = Math.max(this.cameraKick, 0.12);
     }
     // the one who broke it may gloat, once the crunch has landed
@@ -3951,10 +4191,14 @@ export class GameRuntime {
           y: body.y + 1.05 + Math.random() * 0.3,
           z: body.z + (Math.random() - 0.5) * 0.28,
         };
-        this.effects.spearerHit(hitAt, dir, { machine: false, steel: Boolean(victimPlayer?.steel) });
+        this.effects.spearerHit(hitAt, dir, { machine: false, steel: Boolean(victimPlayer?.steel) || Boolean(event.guarded) });
         this.remotePlayers?.flashHit?.(event.victimId);
       }
-      if (event.victimId === me) this.cameraKick = Math.max(this.cameraKick, 0.03 + event.amount * 0.006);
+      if (event.victimId === me) {
+        this.cameraKick = Math.max(this.cameraKick, 0.03 + event.amount * 0.006);
+        // (turned on my Guard: the blade takes it, now and then rather than six times a second)
+        if (event.guarded && event.at - (this.spearerGuardedAt ?? -Infinity) > 0.3) { this.spearerGuardedAt = event.at; this.weapon.block(false); }
+      }
       if (event.attackerId === me) (this.medescisionLab?.view ?? this.medescisionView)?.jolt(0.01);
       return;
     }
@@ -3985,6 +4229,9 @@ export class GameRuntime {
         if (event.kind === 'launcherHit' || event.kind === 'harpoonHit') {
           this.effects.wallClang?.(hitAt);
           this.effects.sparks?.(hitAt, event.kind === 'harpoonHit' ? 0x9ec5ff : 0xf8b267, 10);
+          if (event.kind === 'harpoonHit' && (event.steel ?? 0) > 0.05) {
+            this.effects.steelGlint?.(hitAt, null, { strength: Math.min(1, event.steel) });
+          }
         } else if (event.kind === 'ropeHit') {
           this.effects.sparks?.(hitAt, 0xd9c9a8, 6);
         } else {
@@ -4042,8 +4289,9 @@ export class GameRuntime {
     this.killRuns.delete(event.victimId);
     if(event.killerId&&event.killerId!==event.victimId)this.killRuns.set(event.killerId,(this.killRuns.get(event.killerId)??0)+1);
     if (!feedsDeaths(this.latestSnapshot?.mode)) return;
-    // the one whose name will be remembered: the feed says so again at each fall (whatever it says of this one too)
-    if(this.rememberedKnight?.id===event.victimId)this.#remember(this.rememberedKnight);
+    // the one whose name will be remembered: each later fall, however it came, only starts that one line's time again
+    // (nothing else is said of them: no cause, no aside, no shared grave)
+    if(this.rememberedKnight?.id===event.victimId){this.#remember(this.rememberedKnight);return;}
     const localTeam=this.latestSnapshot?.players.find(p=>p.id===this.playerId)?.team;
     const sameTeamAsViewer=Boolean(localTeam&&victim?.team&&localTeam===victim.team);
     if (event.source === 'dragoon-rite-crew') {
@@ -4153,6 +4401,14 @@ export class GameRuntime {
       this.hud.addFeed(feed.text,appearance.tone,`vortex:${killer.id}:${streak.startedAt}`);
     }else if(copy){
       this.hud.addFeed(copy.text,appearance.tone,null,appearance.infusions);
+      // the feed has actually said it: the one it credits may say so too; credited to nobody, only a knight who had been
+      // at them a moment before
+      if(GROUNDED_FEED.includes(copy.id)){
+        const credited=event.killerId&&event.killerId!==event.victimId?event.killerId:null;
+        const speaker=credited??(this.moments.underPressure(event.victimId,event.at)?this.moments.threatTo(event.victimId):null);
+        const standing=speaker&&this.latestSnapshot?.players.find(p=>p.id===speaker)?.alive!==false;
+        this.groundedFeed=standing?{victimId:event.victimId,at:event.at,speaker}:null;
+      }
     }
   }
 
@@ -4252,7 +4508,7 @@ export class GameRuntime {
       // previous-frame eye briefly misses the center during hard reversals;
       // converge from the CURRENT server-owned machine instead.
       const previous=this.siegeCamera?.position??this.camera.position;
-      const machine=this.latestSnapshot?.fightFlight;
+      const machine=this.#siegeMachine(this.localAuth.operatingFightFlightId)??this.latestSnapshot?.fightFlight;
       const origin=flightReticleOrigin(machine,previous,{
         sight:this.siegeView==='sight',
         thirdBlend:this.flightDashPresentation.thirdBlend??0,
@@ -4291,7 +4547,7 @@ export class GameRuntime {
       this.input.siegeTarget = siegeTarget;
       return { ...wanted, siegeTarget, mounted: true };
     }
-    const b=this.latestSnapshot?.bibyeBallista;
+    const b=this.#siegeMachine(this.localAuth?.operatingBallistaId)??this.latestSnapshot?.bibyeBallista;
     if(this.localAuth?.operatingRamId)return {...wanted,mounted:true};
     if(!this.localAuth?.operatingBallistaId||!b||b.mode==='DESTROYED'){
       this.input.siegeTarget=null;
@@ -4314,9 +4570,12 @@ export class GameRuntime {
   }
 
   #mountedView(dt) {
-    if(!(this.localAuth?.alive&&this.localAuth?.operatingFightFlightId&&this.latestSnapshot?.fightFlight))this.flightSightNear(false);
-    if(this.localAuth?.alive&&this.localAuth?.operatingFightFlightId&&this.latestSnapshot?.fightFlight){
-      const m=this.latestSnapshot.fightFlight;
+    const opFlightId = this.localAuth?.alive ? this.localAuth?.operatingFightFlightId : null;
+    const activeFlightRenderer = (opFlightId ? this.fleetRenderer?.getRenderer(opFlightId) : null) || this.flightRenderer;
+    const activeFlight = opFlightId ? (activeFlightRenderer?.presentationData ?? this.#siegeMachine(opFlightId) ?? this.latestSnapshot?.fightFlight) : null;
+    if(!(this.localAuth?.alive&&opFlightId&&activeFlight))this.flightSightNear(false);
+    if(this.localAuth?.alive&&opFlightId&&activeFlight){
+      const m=activeFlight;
       this.flightCameraMotion ??= new FlightCameraMotion();
       const rawMotion=this.flightCameraMotion.update(dt,m,this.view.cameraMotion);
       const motionValues=[rawMotion?.offset?.x,rawMotion?.offset?.y,rawMotion?.offset?.z,
@@ -4339,7 +4598,7 @@ export class GameRuntime {
       // operator's camera must not follow its GLB visor node underground.
       const ground=this.activeWorld?surfaceHeightAt(m.x,m.z,m.y,this.activeWorld):null;
       const stable=stableFlightCockpitEye(m,
-        this.flightRenderer.getMountedCameraPosition('sight'),ground);
+        activeFlightRenderer.getMountedCameraPosition('sight'),ground);
       const eye=new THREE.Vector3(stable.x,stable.y,stable.z);
       const look=finiteFlightLook(this.input.yaw,this.input.pitch,m.heading);
       const anchor=new THREE.Vector3(m.x,m.y+1.5,m.z);
@@ -4414,7 +4673,7 @@ export class GameRuntime {
     let b = null;
     if (drag) {
       bRenderer = this.fleetRenderer?.getRenderer(dragId);
-      b = this.latestSnapshot?.machines?.find(m => m?.id === dragId) || this.latestSnapshot?.dragOon;
+      b = bRenderer?.presentationData ?? this.latestSnapshot?.machines?.find(m => m?.id === dragId) ?? this.latestSnapshot?.dragOon;
     } else if (ram) {
       bRenderer = this.fleetRenderer?.getRenderer(this.localAuth.operatingRamId) || this.world?.soFistication || this.ramRenderer;
       b = bRenderer?.presentationData ?? this.#siegeMachine(this.localAuth.operatingRamId);
@@ -4443,7 +4702,7 @@ export class GameRuntime {
         const role = isPax ? 'passenger' : 'operator';
         const station = this.localAuth?.dragOonStation ?? 0;
         const airborne = Boolean(!b.grounded || b.flightLikeHell?.active || b.rite?.active);
-        const sightPose = (this.siegeView === 'sight' || (!isPax && this.siegeView === 'cockpit'))
+        const sightPose = this.siegeView === 'sight'
           ? bRenderer?.getMountedCameraPose?.(this.siegeView, { role, station, airborne })
           : null;
         const paxPose = this.siegeView === 'third' && isPax
@@ -4453,7 +4712,7 @@ export class GameRuntime {
         const camRes = dragOonCameraTarget({
           reach: this.#reach,
           machine: b,
-          view: (isPax && this.siegeView === 'cockpit') ? 'third' : this.siegeView,
+          view: this.siegeView === 'sight' ? 'sight' : 'third',
           role,
           sightPose,
           paxPose,
@@ -4496,10 +4755,18 @@ export class GameRuntime {
 
     }
     this.siegeCamera ??= { position: this.camera.position.clone(), quaternion: this.camera.quaternion.clone() };
+    const camKey = mounted ? `${b.id}:${drag ? 'd' : ram ? 'r' : 'b'}:${this.siegeView}` : 'unmounted';
+    if (camKey !== this.lastSiegeCamKey) {
+      this.lastSiegeCamKey = camKey;
+      this.siegeCamTransitionUntil = this.socket.serverNow() + 0.35;
+    }
+    const transitioning = this.socket.serverNow() < (this.siegeCamTransitionUntil ?? -Infinity);
     const blend = 1 - Math.exp(-dt * 14);
     if(ram&&mounted){
       const follow=ramCameraFollow(this.ramCameraAnchor,[b.position.x,b.position.y,b.position.z],target.toArray(),dt);
       this.ramCameraAnchor=follow.anchor;this.siegeCamera.position.fromArray(clip(this.#reach,boxWorld(soFistFrame(b),this.siegeView==='third'?[0,1.45,0]:SO_FIST_STATION.pelvis),follow.position,.25));
+    }else if(mounted && !transitioning){
+      this.ramCameraAnchor=null;this.siegeCamera.position.copy(target);
     }else{
       this.ramCameraAnchor=null;this.siegeCamera.position.lerp(target, blend);
       // Clip the interpolated camera too: a safe destination alone does not
@@ -4563,7 +4830,7 @@ export class GameRuntime {
       // secondary render pass recovers. Do not touch authoritative movement
       // or remount/dismount state just to fix a rendering problem.
       this.flightCameraMotion?.reset();
-      const m=this.localAuth?.operatingFightFlightId?this.latestSnapshot?.fightFlight:null;
+      const m=this.localAuth?.operatingFightFlightId?(this.#siegeMachine(this.localAuth.operatingFightFlightId)??this.latestSnapshot?.fightFlight):null;
       if(m){
         const ground=this.activeWorld?surfaceHeightAt(m.x,m.z,m.y,this.activeWorld):null;
         const eye=stableFlightCockpitEye(m,null,ground);
@@ -4910,7 +5177,7 @@ export class GameRuntime {
           pitch: mounted ? 0 : this.input.pitch,
       }, serverNow, nowMs, dt, outside && (!mounted || isOperatingFlight || onMedescision || Boolean(this.localAuth?.operatingDragOonId || this.localAuth?.aboardDragOonId) || (this.siegeView === 'third' && this.siegeCamera?.position.distanceTo(this.camera.position) > 1.2)) || this.socket.inspectionAvailable&&(this.inspectionFree||this.inspectionSplit));
       if (this.remotePlayers.self?.setCockpitHeadHidden) {
-        const isFirstPersonDragOp = Boolean(this.localAuth?.operatingDragOonId && (this.siegeView === 'sight' || this.siegeView === 'cockpit'));
+        const isFirstPersonDragOp = Boolean(this.localAuth?.operatingDragOonId && this.siegeView === 'sight');
         this.remotePlayers.self.setCockpitHeadHidden(isFpFlight || isFirstPersonDragOp);
       }
       this.flightRenderer?.setFirstPerson?.(isFpFlight);
@@ -4925,13 +5192,15 @@ export class GameRuntime {
       this.camera.rotation.z = 0;
       this.#setFov(this.view.fov + (this.weapon.update(timeSec, dt).fov - FP_MOTION.baseFov) * this.view.cameraMotion);
     }
-    this.remotePlayers.update(nowMs, dt);
+    // (from where they are seen, and how magnified: a knight far off as it looks has his cloth stepped with less detail)
+    this.remotePlayers.update(nowMs, dt, { from: this.camera.position, zoom: Math.tan(FP_MOTION.baseFov * Math.PI / 360) / Math.tan(this.camera.fov * Math.PI / 360) });
     this.valkyrieAuras.update(this.socket.serverNow(),this.latestSnapshot?.players,
       id=>this.#bodyPosition(id),this.remotePlayers.self?.root?.visible?null:this.playerId);
     // my own Whirl's revolutions, heard as each begins (another knight's are RemotePlayers' onWhirlTurn)
     const ownTurn = whirlRevolution(this.localAuth?.swordTechnique, this.socket.serverNow());
     if (ownTurn > 0 && ownTurn !== this.ownWhirlTurn) {
       this.#play(whirlSpinRecipe(Math.random, { revolution: ownTurn, gale: this.localAuth?.spell === 'gale' }), null, 0.8);
+      this.encounters.whirlTurned(this.playerId, ownTurn);
     }
     this.ownWhirlTurn = ownTurn;
     this.#showAfflictions(dt);
@@ -4981,7 +5250,17 @@ export class GameRuntime {
     const localFlightAim = localIsFlightDriver ? { yaw: this.input.yaw, pitch: this.input.pitch, siegeTarget: this.flightSiegeTarget } : null;
     const flightState=this.latestSnapshot?.fightFlight;
     const flightOperator=flightState?.operatorId===this.localAuth?.id?this.localAuth:this.latestSnapshot?.players?.find(p=>p.id===flightState?.operatorId);
-    this.flightRenderer.update(this.socket.serverNow(),flightState??null,this.latestSnapshot?.fightFlightProjectiles??[],this.latestSnapshot?.serverTime??this.socket.serverNow(),this.latestSnapshot?.flightBurnZones??[],localFlightAim,flightOperator);
+    const flightIdSet = new Set((this.latestSnapshot?.machines ?? []).map((m) => m?.id).filter(Boolean));
+    const primaryFlightProjectiles = flightState?.id
+      ? (this.latestSnapshot?.fightFlightProjectiles ?? []).filter((p) => !p.machineId || p.machineId === flightState.id || !flightIdSet.has(p.machineId))
+      : (this.latestSnapshot?.fightFlightProjectiles ?? []);
+    const primaryFlightBurns = flightState?.id
+      ? (this.latestSnapshot?.flightBurnZones ?? []).filter((z) => {
+          const zMid = z.machineId ?? z.flightId ?? (typeof z.id === 'string' && z.id.endsWith('-burn') ? z.id.slice(0, -5) : null);
+          return !zMid || zMid === flightState.id || !flightIdSet.has(zMid);
+        })
+      : (this.latestSnapshot?.flightBurnZones ?? []);
+    this.flightRenderer.update(this.socket.serverNow(),flightState??null,primaryFlightProjectiles,this.latestSnapshot?.serverTime??this.socket.serverNow(),primaryFlightBurns,localFlightAim,flightOperator,{local:this.socket.playingLocally,frozen:this.socket.inspectionFrozen,dt});
     // (the terminal dive's shaders, built once the machine is in: its first dive and impact must not stall the frame)
     if(this.flightRenderer.model&&!this.flightRenderer.terminalWarmed)this.flightRenderer.warmTerminal(this.renderer,this.camera);
     this.structuresRenderer?.update(this.latestSnapshot?.structures,this.socket.serverNow());
@@ -5002,17 +5281,15 @@ export class GameRuntime {
       if (impact.kind === 'collapse') this.effects.structureCollapse?.(impact);
       else if (impact.kind === 'sift') this.effects.sift?.(impact.from, impact.to);
     }
-    // A shared match clock, not client frame count, controls the entire sundown arc.
+    // A shared match clock, not client frame count, controls the sundown shadow arc.
+    // Sky, fog, sun color, and light intensity are blended smoothly by RestlessDayRenderer.
     if(this.latestSnapshot?.mode==='RESTLESS_DAY'){
       const deadline=this.latestSnapshot?.modeState?.deadline;
       const length=Math.max(1,this.latestSnapshot?.matchSeconds??780);
       if(Number.isFinite(deadline)){
         const daylight=Math.max(0,Math.min(1,(deadline-this.socket.serverNow())/length));
-        const elevation=.02+1.05*daylight;
-        this.sunOffset.set(-38*Math.cos(elevation),38*Math.sin(elevation),-14).setLength(40);
-        this.sun.intensity=.22+daylight*2;
-        this.hemi.intensity=.62+daylight*1.15;
-        this.scene.background?.setHex?.(daylight<.1?0x617286:daylight<.35?0xa9a9b3:0xb8d0df);
+        const elevation=0.14+0.92*daylight;
+        this.sunOffset.set(-55*Math.cos(elevation)-10*(1-daylight),70*Math.sin(elevation)+8,-25+10*(1-daylight)).setLength(48);
       }
     }
     const ramPose=this.world?.soFistication?.presentationData;
@@ -5106,14 +5383,15 @@ export class GameRuntime {
         }
         voState.wasFastNear = isFastNear;
       }
+      const flightPoseRendered = this.flightRenderer.presentationData ?? flightPose;
       const driver=flightPose.operatorId===this.localAuth?.id?this.remotePlayers.self:this.remotePlayers.rigs.get(flightPose.operatorId);
-      if(driver?.root?.visible && Number.isFinite(flightPose.x) && Number.isFinite(flightPose.y) && Number.isFinite(flightPose.z)){
-        driver.root.position.set(flightPose.x,flightPose.y,flightPose.z);
+      if(driver?.root?.visible && Number.isFinite(flightPoseRendered.x) && Number.isFinite(flightPoseRendered.y) && Number.isFinite(flightPoseRendered.z)){
+        driver.root.position.set(flightPoseRendered.x,flightPoseRendered.y,flightPoseRendered.z);
         // The fitted Spellblade pitches with the worn apparatus, including the
         // committed Valkyrie dive; his arm IK continues targeting its real grip.
         // The character faces -Z while the authored chassis faces +Z, so their
         // forward/downward local pitch signs are opposite.
-        driver.root.rotation.set(-(flightPose.runPitch??0),Number.isFinite(flightPose.heading)?flightPose.heading:0,0,'YXZ');
+        driver.root.rotation.set(-(flightPoseRendered.runPitch??0),Number.isFinite(flightPoseRendered.heading)?flightPoseRendered.heading:0,0,'YXZ');
         const driverPlayer = flightPose.operatorId===this.localAuth?.id?this.localAuth:this.latestSnapshot?.players?.find(p=>p.id===flightPose.operatorId);
         const attacking = Boolean(driverPlayer?.attackActive || (flightPose.operatorId === this.localAuth?.id && (this.input.attackHeld || this.weapon?.attackHeld)));
         if(this.flightRenderer.model){
@@ -5122,9 +5400,9 @@ export class GameRuntime {
             const combat = {
               attackAge: driverPlayer?.attackActive && Number.isFinite(driverPlayer.attackStartedAt) ? serverNow - driverPlayer.attackStartedAt : null,
               guarding: Boolean(driverPlayer?.guarding),
-              yawOffset: Number.isFinite(driverPlayer?.yaw) && Number.isFinite(flightPose.heading) ? Math.atan2(Math.sin(driverPlayer.yaw - flightPose.heading), Math.cos(driverPlayer.yaw - flightPose.heading)) : 0,
+              yawOffset: Number.isFinite(driverPlayer?.yaw) && Number.isFinite(flightPoseRendered.heading) ? Math.atan2(Math.sin(driverPlayer.yaw - flightPoseRendered.heading), Math.cos(driverPlayer.yaw - flightPoseRendered.heading)) : 0,
             };
-            driver.visualInstance?.animator?.applyFightFlight(this.flightRenderer.getOperatorGrips(), attacking || driverPlayer?.guarding, flightPose, serverNow, dt, combat);
+            driver.visualInstance?.animator?.applyFightFlight(this.flightRenderer.getOperatorGrips(), attacking || driverPlayer?.guarding, flightPoseRendered, serverNow, dt, combat);
           }catch(_e){
             // Procedural IK error must never stall the render loop
           }
@@ -5156,28 +5434,30 @@ export class GameRuntime {
             driver.visualInstance?.animator?.applyMounted(mountedMachine, mountedMachine.poseTime ?? this.socket.serverNow(), entry.renderer.getOperatorGrips());
           }
         } else if (entry.type === 'flight') {
-          if (entry.renderer.model && Number.isFinite(machineState.x) && Number.isFinite(machineState.y) && Number.isFinite(machineState.z)) {
-            driver.root.position.set(machineState.x, machineState.y, machineState.z);
-            driver.root.rotation.set(-(machineState.runPitch ?? 0), Number.isFinite(machineState.heading) ? machineState.heading : 0, 0, 'YXZ');
+          const flightRendered = entry.renderer.presentationData ?? machineState;
+          if (entry.renderer.model && Number.isFinite(flightRendered.x) && Number.isFinite(flightRendered.y) && Number.isFinite(flightRendered.z)) {
+            driver.root.position.set(flightRendered.x, flightRendered.y, flightRendered.z);
+            driver.root.rotation.set(-(flightRendered.runPitch ?? 0), Number.isFinite(flightRendered.heading) ? flightRendered.heading : 0, 0, 'YXZ');
             try {
               const driverPlayer = machineState.operatorId === this.localAuth?.id ? this.localAuth : this.latestSnapshot?.players?.find((p) => p.id === machineState.operatorId);
               const attacking = Boolean(driverPlayer?.attackActive || (machineState.operatorId === this.localAuth?.id && (this.input.attackHeld || this.weapon?.attackHeld)));
               const combat = {
                 attackAge: driverPlayer?.attackActive && Number.isFinite(driverPlayer.attackStartedAt) ? this.socket.serverNow() - driverPlayer.attackStartedAt : null,
                 guarding: Boolean(driverPlayer?.guarding),
-                yawOffset: Number.isFinite(driverPlayer?.yaw) && Number.isFinite(machineState.heading) ? Math.atan2(Math.sin(driverPlayer.yaw - machineState.heading), Math.cos(driverPlayer.yaw - machineState.heading)) : 0,
+                yawOffset: Number.isFinite(driverPlayer?.yaw) && Number.isFinite(flightRendered.heading) ? Math.atan2(Math.sin(driverPlayer.yaw - flightRendered.heading), Math.cos(driverPlayer.yaw - flightRendered.heading)) : 0,
               };
-              driver.visualInstance?.animator?.applyFightFlight(entry.renderer.getOperatorGrips(), attacking || driverPlayer?.guarding, machineState, this.socket.serverNow(), dt, combat);
+              driver.visualInstance?.animator?.applyFightFlight(entry.renderer.getOperatorGrips(), attacking || driverPlayer?.guarding, flightRendered, this.socket.serverNow(), dt, combat);
             } catch (_e) {}
           }
         } else if (entry.type === 'dragoon') {
+          const poseState = entry.renderer.presentationData ?? machineState;
           const seatOut = new THREE.Vector3();
           const seatQuat = new THREE.Quaternion();
           const apOut = new THREE.Vector3();
           const chassisQuat = new THREE.Quaternion().setFromEuler(
-            new THREE.Euler(machineState.chassisPitch ?? 0, machineState.heading ?? 0, machineState.chassisRoll ?? 0, 'YXZ')
+            new THREE.Euler(poseState.chassisPitch ?? 0, poseState.heading ?? 0, poseState.chassisRoll ?? 0, 'YXZ')
           );
-          const settleY = machineState.campFire?.settled ? -0.195 : 0;
+          const settleY = poseState.campFire?.settled ? -0.195 : 0;
           const placeSeatedRig = (rig, playerRecord, role, stationIndex) => {
             if (!rig?.root?.visible || !playerRecord?.alive) {
               if (role === 'passenger') entry.renderer.setPassengerCastBlend?.(stationIndex ?? 0, 0);
@@ -5333,6 +5613,7 @@ export class GameRuntime {
       this.scenes.step(this.socket.serverNow(), this.latestSnapshot.players, (id) => this.#bodyPosition(id));
       if (this.localAuth.alive) this.#checkThreatenedCircleApproach(timeSec);
       this.#checkPendingCloseMultikill(this.socket.serverNow());
+      if (this.playing && !this.latestSnapshot.tutorial) this.encounters.step(this.socket.serverNow(), this.latestSnapshot, (id) => this.#bodyPosition(id));
       const players = this.latestSnapshot.players.map((p) => (p.id === this.playerId && this.localState ? { ...p, crouched: Boolean(this.localState.crouched) } : p));
       this.#sayWatched(this.watch.step(this.socket.serverNow(), players, {
         self: this.playerId,
@@ -5355,6 +5636,7 @@ export class GameRuntime {
         this.#sayWatched(this.watch.clock(match.matchStartedAt + match.matchSeconds - this.socket.serverNow(), match.players, { total: match.matchSeconds }));
       }
       this.#placeVoices();
+      this.lecture.step((id) => { const p = this.latestSnapshot.players.find((each) => each.id === id); return Boolean(p) && p.alive !== false; });
       this.#showCondition(this.socket.serverNow());
       this.hud.ballistaControls = { bindings: this.input.bindings, touch: Boolean(this.touch), view: this.siegeView };
       this.hud.update(this.localAuth, this.latestSnapshot, this.socket.serverNow());
@@ -5494,6 +5776,16 @@ export class GameRuntime {
 
   #renderCamera(camera, firstPerson) {
     const { renderer, scene } = this;
+    if (this.standbyFlyover) {
+      const sample = sampleStandbyFlyover(this.standbyFlyover, performance.now());
+      if (sample) {
+        camera.position.set(sample.pos.x, sample.pos.y, sample.pos.z);
+        camera.lookAt(sample.look.x, sample.look.y, sample.look.z);
+        firstPerson = false;
+      } else {
+        this.standbyFlyover = null;
+      }
+    }
     camera.layers.set(0);
     const ballista=this.world?.biByeLlista;
     const clear=Boolean(firstPerson&&this.localAuth?.alive&&this.localAuth?.operatingBallistaId&&(this.siegeView==='clear'||this.clearBlend>.02));
@@ -5544,13 +5836,20 @@ export class GameRuntime {
   }
 
   dispose() {
+    this.disposed = true;
+    if (this.pendingEffectTimers) {
+      for (const timer of this.pendingEffectTimers) clearTimeout(timer);
+      this.pendingEffectTimers.clear();
+    }
     this.running = false;
     clearInterval(this.networkInputTimer);
     this.socket.setInputSampler?.(null);
     this.siegeSound.dispose();this.ramSound.dispose();this.flightSound.dispose();this.dragOonSound.dispose();this.medescisionSound.dispose();this.ramRenderer.dispose();this.flightRenderer.dispose();this.valkyrieAuras.dispose();this.fleetRenderer?.dispose();this.dragOonEffects?.dispose();
     clearTimeout(this.appealCut);
+    this.lecture.reset();
     if (this.voice?.onSpoken === this.subtitleHook) this.voice.onSpoken = null;
     if (this.voice?.onCut === this.captionCut) this.voice.onCut = null;
+    if (this.voice?.onSustained === this.captionHold) this.voice.onSustained = null;
     for (const off of this.unsubscribe) off();
     window.removeEventListener('resize', this.#resize);
     this.resizeObserver?.disconnect();

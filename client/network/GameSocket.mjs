@@ -260,6 +260,7 @@ export class GameSocket {
   rematch() { this.send({ type: 'rematch' }); }
   switchTeam(team = null) { this.send({ type: 'switchTeam', team }); }
   markTarget(targetId = null) { this.send({ type: 'markTarget', targetId }); }
+  emote(intent) { this.send({ type: 'emote', intent }); }
   seekDuel(name) { this.send({ type: 'seekDuel', name }); }
   seekSiege(name) { this.send({ type: 'seekSiege', name }); }
   cancelSeek() { this.send({ type: 'cancelSeek' }); }

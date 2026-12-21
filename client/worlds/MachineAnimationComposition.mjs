@@ -1,4 +1,12 @@
 import * as THREE from 'three';
+// Module-scoped scratch math to avoid per-track, per-frame allocations during clip composition.
+const _qSampled = new THREE.Quaternion();
+const _qDelta = new THREE.Quaternion();
+const _qRestInv = new THREE.Quaternion();
+const _qOld = new THREE.Quaternion();
+const _vSampled = new THREE.Vector3();
+const _vScale = new THREE.Vector3();
+const _vOnes = new THREE.Vector3(1, 1, 1);
 // Deterministic, rest-relative animation composition. Tracks are filtered before
 // sampling. No AnimationAction weights can resurrect another owner's property.
 export class MachineAnimationComposition{
@@ -40,18 +48,18 @@ export class MachineAnimationComposition{
    if(!filter(track.name))continue;
    const binding=this.bindings.get(track.key),target=remap?.(track)??track.node,property=track.property,value=target[property];
    const numbers=track.interpolant.evaluate(time),isQ=property==='quaternion';
-   const sampled=isQ?new THREE.Quaternion().fromArray(numbers):new THREE.Vector3().fromArray(numbers);
-   if(additive){
-    // Deltas are against the actual glTF rest, NOT frame zero: damage clips
-    // begin already buckled and must retain that initial deformation.
-    if(isQ)value.multiply(new THREE.Quaternion().slerp(sampled.premultiply(binding.rest.clone().invert()),weight));
-    else if(property==='position')value.addScaledVector(sampled.sub(binding.rest),weight);
-    else value.multiply(new THREE.Vector3(1,1,1).lerp(sampled.divide(binding.rest),weight));
-   }else{
-    const old=previous?.get(track.key);
-    if(old&&fade<1){if(isQ)sampled.copy(old).slerp(new THREE.Quaternion().fromArray(numbers),fade);else sampled.copy(old).lerp(new THREE.Vector3().fromArray(numbers),fade);}
-    if(isQ)value.slerp(sampled,weight);else value.lerp(sampled,weight);
-   }
+    const sampled=isQ?_qSampled.fromArray(numbers):_vSampled.fromArray(numbers);
+    if(additive){
+     // Deltas are against the actual glTF rest, NOT frame zero: damage clips
+     // begin already buckled and must retain that initial deformation.
+     if(isQ){_qRestInv.copy(binding.rest).invert();_qDelta.identity().slerp(sampled.premultiply(_qRestInv),weight);value.multiply(_qDelta);}
+     else if(property==='position')value.addScaledVector(sampled.sub(binding.rest),weight);
+     else{_vScale.copy(_vOnes).lerp(sampled.divide(binding.rest),weight);value.multiply(_vScale);}
+    }else{
+     const old=previous?.get(track.key);
+     if(old&&fade<1){if(isQ){_qOld.copy(sampled);sampled.copy(old).slerp(_qOld,fade);}else{const sx=sampled.x,sy=sampled.y,sz=sampled.z;sampled.copy(old).lerp(_vScale.set(sx,sy,sz),fade);}}
+     if(isQ)value.slerp(sampled,weight);else value.lerp(sampled,weight);
+    }
   }
  }
  end(){for(const [key,b] of this.bindings){let value=this.previous.get(key);if(!value){value=b.node[b.property].clone();this.previous.set(key,value);}else value.copy(b.node[b.property]);}}

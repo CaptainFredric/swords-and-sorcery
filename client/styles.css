@@ -19,7 +19,7 @@
 }
 
 * { box-sizing: border-box; }
-html, body, #game-shell { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #11130f; }
+html, body, #game-shell { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #120c09; }
 /* layouts ask the shell how big it is (container queries, cqw/cqh), not the window: the shell can lie sideways on a
    phone app that holds its screen upright (see html[data-turn] in mobile.css) */
 #game-shell { container: app / size; }
@@ -213,6 +213,18 @@ body.took-steel::after{content:"";position:fixed;inset:0;z-index:50;pointer-even
 .practice-tools button:active:not(:disabled) { transform: translateY(1px); }
 .practice-tools button:focus-visible { outline: 1px solid #ecc97f; outline-offset: 1px; }
 .practice-span-full { grid-column: 1 / -1; text-align: center !important; }
+/* the yard's big categories fold away, each remembered (main.mjs practicePanelMemory): an arrow as on the siege panels */
+.practice-tools .practice-category > summary { list-style: none; cursor: pointer; user-select: none; -webkit-tap-highlight-color: transparent; }
+.practice-tools .practice-category > summary::-webkit-details-marker { display: none; }
+.practice-tools .practice-category > summary > h3::before {
+  content: '▸'; display: inline-block; width: 1.3em; color: #d8b263; font-size: 13px; line-height: 0; vertical-align: -1px;
+}
+.practice-tools .practice-category[open] > summary > h3::before { content: '▾'; color: #f6d994; }
+.practice-tools .practice-category > summary > h3 { padding-top: 3px; padding-bottom: 3px; }
+.practice-tools .practice-category > summary:hover > h3 { color: #ffe3a6; }
+.practice-category-body { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.practice-ally-drills button[hidden] { display: none !important; }
+#practice-plot-armor[aria-pressed="true"] { color: #fff1c9 !important; border-color: #f2cf83 !important; }
 .practice-primary-btn {
   text-align: center !important;
   border-color: rgba(226, 186, 108, .55) !important;
@@ -239,10 +251,13 @@ body.took-steel::after{content:"";position:fixed;inset:0;z-index:50;pointer-even
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px;
 }
 .practice-dummy-drills button { text-align: center; padding: 6px 5px; font-size: 9px; }
+.practice-ally-drills small { color: #cdbb93; font-size: 9px; line-height: 1.3; }
 .practice-boss-drills { display: flex; flex-direction: column; gap: 4px; }
 .practice-boss-drills button[hidden] { display: none !important; }
 .practice-session-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 2px; }
 .practice-session-row button { text-align: center; }
+.practice-self-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.practice-self-row button { text-align: center !important; }
 .practice-subcard {
   display: grid; gap: 6px; margin-top: 6px; padding: 8px;
   border: 1px solid rgba(236, 201, 127, .24); border-radius: 3px;
@@ -535,6 +550,7 @@ body.took-steel::after{content:"";position:fixed;inset:0;z-index:50;pointer-even
    not the siege Skill. Its label and real cooldown remain visible on desktop. */
 .ballista-mounted:not(.flight-mounted) .abilities {display:flex;}
 .ballista-mounted:not(.flight-mounted) .abilities .ability:not(.siege-skill-ability) {display:none !important;}
+.medescision-mounted .abilities .ability.ultimate {display:flex !important;}
 .flight-mounted .bottom-hud { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 .flight-mounted .guard-block { display: block !important; opacity: 1 !important; position: static; transform: none; width: 250px; margin-top: 6px; }
 .guard-block.flight-persistent { opacity: 1 !important; display: block !important; }

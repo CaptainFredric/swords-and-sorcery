@@ -1,4 +1,4 @@
-# Swords & Sorcery Playtest Protocol
+# Stabborn Playtest Protocol
 
 The purpose of the first playtest is not to prove the design correct. It is to discover where the design feels wrong.
 

@@ -5,7 +5,7 @@ import { normalizeSiegeLoadout, selectedMedescisionInfusions, selectedSiegeSkill
 import { surfaceHeightAt, resolvePlayerWorld } from '../src/collision.mjs';
 import {
   MEDESCISION, MEDESCISION_SKILLS, MEDESCISION_PACES, MEDESCISION_MODELS, createMedescision, mountMedescision, dismountMedescision, medescisionAction,
-  spawnMedescisionTarget, medescisionPoint, medescisionMuzzle, boardMedescision, releaseTether, severTether, endSpearer,
+  spawnMedescisionTarget, medescisionPoint, medescisionMuzzle, boardMedescision, releaseTether, endSpearer,
 } from './medescision.mjs';
 
 const LAB_ONLY = 'The Medescision lab runs only in the Practice Yard.';
@@ -19,7 +19,7 @@ export function medescisionCommand(room, player, message, nowSec, deps = {}) {
   const m = room.medescision;
   switch (message.action) {
     case 'spawn': {
-      if (m?.operatorId) dismountMedescision(room, m, room.players.get(m.operatorId), nowSec);
+      if (m) clearRiders(room, m, nowSec);
       const spot = clearSpot(room, player);
       if (!spot) return { rejected: 'No clear ground ahead for Medescision. Face open ground and try again.' };
       // (keep the selected model on rebuild while carrying the player's equipped Skill and infusions)
@@ -114,7 +114,6 @@ export function medescisionCommand(room, player, message, nowSec, deps = {}) {
       return {};
     }
     case 'volley': return labVolley(room, m, player, message, nowSec);
-    case 'sever': if (m.harpoon.state === 'embedded') severTether(room, m, nowSec, 'lab'); return {};
     default: return { rejected: 'Unknown Medescision lab action.' };
   }
 }

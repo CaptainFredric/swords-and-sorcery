@@ -1,0 +1,56 @@
+name: Tutorial (Greener Pastures) Chrome acceptance
+# The tutorial played in a real browser: every chapter begun from the Transcript (test-tutorial-ftue-full), then the
+# whole of it played from the menu to its end by key and mouse events alone (test-tutorial-ftue-continuous). Both
+# scripts start their own server and headless Chrome (scripts/lib/browserGame.mjs).
+on:
+  pull_request:
+    paths:
+      - 'client/tutorial/**'
+      - 'client/tutorial.css'
+      - 'shared/worlds/greener*.mjs'
+      - 'client/worlds/Greener*.mjs'
+      - 'client/game/InputController.mjs'
+      - 'client/network/LocalHost.mjs'
+      - 'client/main.mjs'
+      - 'client/index.html'
+      - 'scripts/test-tutorial-ftue-*.mjs'
+      - 'scripts/lib/browserGame.mjs'
+      - '.github/workflows/tutorial-browser.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  tutorial:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Locate Chromium
+        id: chrome
+        shell: bash
+        run: |
+          CHROME="$(command -v google-chrome || command -v chromium-browser || command -v chromium || true)"
+          test -n "$CHROME"
+          echo "path=$CHROME" >> "$GITHUB_OUTPUT"
+      - name: Every chapter begins where it should
+        env:
+          CHROME_BIN: ${{ steps.chrome.outputs.path }}
+        run: node scripts/test-tutorial-ftue-full.mjs
+      - name: The whole tutorial, played by a player's hands
+        env:
+          CHROME_BIN: ${{ steps.chrome.outputs.path }}
+        run: node scripts/test-tutorial-ftue-continuous.mjs
+      - name: Upload the pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tutorial-browser
+          path: |
+            output/tutorial-full
+            output/tutorial-continuous
+          if-no-files-found: ignore
+          retention-days: 7

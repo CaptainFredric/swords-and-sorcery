@@ -43,6 +43,37 @@ test('only actual player bridge abyss failures grow a capped local floor and res
   host.close();
 });
 
+test('a Dash just short of the far bank goes down the ravine face and counts as a bridge failure', () => {
+  // (the faces were drawn but not solid: such a Dash carried the body in under the far pasture to the abyss beyond the
+  // ravine, where the fall did not count, so the bridge never grew for the player who kept falling short)
+  for (const [y, vz] of [[-0.7, -9], [-1.5, -12]]) {
+    const { host, session, tick } = fixture();
+    session.stage('bridge-dash'); session.director.resumeAt('dash-prompt');
+    const p = host.player;
+    p.position = { x: 32, y, z: -673.5 }; p.velocity = { x: 0, y: -1, z: vz }; p.grounded = false;
+    let furthest = 0, fellAt = null;
+    const retry = session.retry.bind(session);
+    session.retry = (options) => { fellAt = p.position.z; return retry(options); };
+    for (let i = 0; i < 150 && fellAt === null; i++) {
+      p.input = { ...p.input, forward: 1, sprint: true, yaw: 0 };
+      tick(); furthest = Math.min(furthest, p.position.z);
+    }
+    assert.ok(fellAt !== null, 'fell');
+    assert.ok(furthest > GREENER_ROUTE.bridge.ravineBounds.minZ, `stayed in the ravine (reached z ${furthest.toFixed(2)})`);
+    assert.equal(session.bridgeFailures, 1);
+    host.close();
+  }
+  // one that clears the lip still lands on the far deck
+  const { host, session, tick } = fixture();
+  session.stage('bridge-dash'); session.director.resumeAt('dash-prompt');
+  host.player.position = { x: 32, y: 0.3, z: -673.5 }; host.player.velocity = { x: 0, y: -1, z: -9 }; host.player.grounded = false;
+  for (let i = 0; i < 60; i++) { host.player.input = { ...host.player.input, forward: 1, yaw: 0 }; tick(); }
+  assert.equal(host.player.alive, true);
+  assert.ok(host.player.grounded && Math.abs(host.player.position.y) < 0.01);
+  assert.equal(session.bridgeFailures, 0);
+  host.close();
+});
+
 test('Rival runs through the approach and only brakes for the completed pride taunt, then waits ready', () => {
   const { host, session, tick, rival } = fixture();
   session.stage('complaint-approach'); session.director.resumeAt('knight-help');

@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { Room } from '../../shared/sim/Room.mjs';
 import { stepRoom } from '../../shared/sim/combat.mjs';
 import { applyRoomCommand, serializeSnapshot } from '../../shared/sim/wire.mjs';
-import { MEDESCISION, MEDESCISION_MODELS, medescisionPoint } from '../../shared/sim/medescision.mjs';
+import { MEDESCISION, MEDESCISION_MODELS, medescisionPoint, medescisionAimAt, medescisionMuzzle, createMedescision } from '../../shared/sim/medescision.mjs';
+import { burstOf } from '../../shared/sim/medescisionInfusions.mjs';
 
 // Medescision, the experimental medical carriage (shared/sim/medescision.mjs), in a real Practice room: every
 // command goes through the room's own command path, and the room's own step moves it.
@@ -15,7 +16,7 @@ const openWorld = {
 const wallWorld = { ...openWorld, solids: [{ id: 'wall', center: [0, 2, -24], size: [30, 4, 1] }] };
 
 function lab(world = openWorld) {
-  const room = new Room('MEDLAB', { mode: 'PRACTICE' });
+  const room = new Room('MEDLAB', { mode: 'PRACTICE' });room.realSiegeLimits=true;
   const a = room.addPlayer({ id: 'a', token: 'ta', name: 'Rowan' }, 0);
   room.armAutoStart(0);
   room.tick(3.2);
@@ -187,7 +188,7 @@ test('Spearer of Bad News: tapped, the harpoon meets incoming projectiles, payin
   void room;
 });
 
-test('Spearer of Bad News: held fire thrusts, wounding what is in reach, and a thrust straight ahead shoves the carriage on', () => {
+test('Spearer of Bad News: held fire thrusts, wounding what is in reach, without propelling the carriage forward', () => {
   const { room, m, cmd, run } = lab();
   const foe = target(room, m, cmd, 'enemy', { health: 100 });
   foe.position = { x: m.x, y: 0, z: m.z - 4.5 };
@@ -199,7 +200,7 @@ test('Spearer of Bad News: held fire thrusts, wounding what is in reach, and a t
   // each that lands drives them back along it (felt, and seen), and shakes their balance
   assert.ok(foe.position.z < z0 - 0.15, 'driven back: ' + (z0 - foe.position.z).toFixed(2) + ' m');
   assert.ok(foe.stagger?.level > 5, 'shaken: ' + foe.stagger?.level);
-  assert.ok(m.speed > 0.5, 'shoved forward: ' + m.speed.toFixed(2));
+  assert.ok(Math.abs(m.speed) < 0.05, 'held thrusting does not propel the carriage forward: ' + m.speed.toFixed(2));
 });
 
 test('Infucision: a harpoon winding home still carries its loads, and a load made meanwhile joins them, at their price', () => {
@@ -256,7 +257,7 @@ test('Infucision: each press loads the next infusion chosen in the Armory, one e
   assert.equal(m.harpoon.attach?.id, foe.id);
   assert.ok(foe.burn?.licksLeft >= 6, 'a longer burn: ' + foe.burn?.licksLeft);
   assert.ok(foe.chill && foe.chill.until > clock.t, 'chilled');
-  assert.equal(bystander.health, 100 - I.burstDamage, 'the burst caught the one beside them');
+  assert.equal(bystander.health, 100 - burstOf(2).damage, 'the burst caught the one beside them (two Fires: a bigger, harder burst)');
   const order = room.events.filter(e => e.type === 'medescision' && ['infucisionDelivered', 'harpoonEmbedded'].includes(e.kind)).map(e => e.kind);
   assert.deepEqual(order.slice(-2), ['infucisionDelivered', 'harpoonEmbedded'], 'the payload resolves where it lands, before the wound');
   assert.equal(m.prepared, null, 'spent on the strike');
@@ -272,6 +273,120 @@ test('Infucision: each press loads the next infusion chosen in the Armory, one e
   assert.equal(friend.chill, null, 'Fire clears a Chill');
   run(I.fireDeliverSec + 0.2);
   assert.ok(friend.health >= 20 - MEDESCISION.harpoonDamage + I.treatment - 1, 'a whole treatment, at range, in ' + I.fireDeliverSec + ' s: ' + friend.health.toFixed(1));
+});
+
+// --- Infucision: Fire goes off where it lands; what the world gives the hook -----------------------------------------
+const loaded = (m, loads) => { m.prepared = { treatment: 70, loads: [...loads], tethered: true }; };
+const aimAt = (m, point) => { const aim = medescisionAimAt(m, point); return { yaw: aim.yaw, pitch: aim.pitch }; };
+const medEvents = (room, kind) => room.events.filter(e => e.type === 'medescision' && e.kind === kind);
+
+test('Infucision: Fire that lands beside an enemy goes off there (burst and Burn); with no enemy near it stays aboard', () => {
+  {
+    const { room, a, m, cmd, run, clock } = lab();
+    cmd('selectSkill', { skill: 'infucision' }); loaded(m, ['fire', 'frost']);
+    const foe = target(room, m, cmd, 'enemy', { health: 100 });
+    foe.position = { x: m.x + 1.5, y: 0, z: m.z - 9 };
+    const aim = aimAt(m, { x: m.x, y: 0, z: m.z - 9 });
+    run(0.2, aim); press(room, a, 'attack', clock.t); run(0.6, aim);
+    const [burst] = medEvents(room, 'infucisionBurst');
+    assert.ok(burst && burst.on === 'ground' && burst.struck.includes(foe.id), 'it went off on the ground beside them: ' + JSON.stringify(burst));
+    assert.equal(foe.health, 100 - burstOf(1).damage);
+    assert.ok(foe.burn?.licksLeft > 0, 'and they caught fire');
+    assert.deepEqual(m.harpoon.payload?.loads, ['frost'], 'the Fire is spent; the Frost rides on');
+  }
+  {
+    const { room, a, m, cmd, run, clock } = lab();
+    cmd('selectSkill', { skill: 'infucision' }); loaded(m, ['fire']);
+    const foe = target(room, m, cmd, 'enemy', { health: 100 });
+    foe.position = { x: m.x + 12, y: 0, z: m.z - 9 };
+    const aim = aimAt(m, { x: m.x, y: 0, z: m.z - 9 });
+    run(0.2, aim); press(room, a, 'attack', clock.t); run(0.6, aim);
+    assert.equal(medEvents(room, 'infucisionBurst').length, 0, 'nobody near: no burst');
+    assert.equal(foe.health, 100);
+    assert.deepEqual(m.harpoon.payload?.loads, ['fire'], 'kept aboard for a better moment');
+  }
+  // a bigger burst for more Fire: further and harder
+  assert.ok(burstOf(3).radius > burstOf(1).radius + 1 && burstOf(3).damage > 2 * burstOf(1).damage - 1);
+});
+
+test('Infucision: Fire goes off on an enemy siege machine (harpoon and burst both); on its own side\'s it does not', () => {
+  for (const [id, enemy] of [['hostile-medescision-test', true], ['friendly-carriage', false]]) {
+    const { room, a, m, cmd, run, clock } = lab();
+    cmd('selectSkill', { skill: 'infucision' }); loaded(m, ['fire']);
+    const other = createMedescision({ id, x: m.x, y: 0, z: m.z - 12, heading: 0 }, clock.t);
+    room.medescisions ??= new Map(); room.medescisions.set(other.id, other);
+    const before = other.health, aim = aimAt(m, { x: other.x, y: 1.2, z: other.z });
+    run(0.2, aim); press(room, a, 'attack', clock.t); run(0.6, aim);
+    assert.equal(m.harpoon.attach?.kind, 'machine', 'hooked the other carriage');
+    const burst = medEvents(room, 'infucisionBurst');
+    if (enemy) {
+      assert.ok(burst.length === 1 && burst[0].on === 'machine');
+      assert.equal(before - other.health, MEDESCISION.harpoonDamage + burstOf(1).damage, 'the harpoon and the burst');
+      assert.equal(m.harpoon.payload, null, 'spent');
+    } else {
+      assert.equal(burst.length, 0, 'not on one with nobody hostile in it');
+      assert.deepEqual(m.harpoon.payload?.loads, ['fire']);
+    }
+  }
+});
+
+test('Infucision: a Fireball caught on the harpoon\'s head in flight is taken aboard (and gone), and goes off where the harpoon lands', () => {
+  const { room, a, m, cmd, run, clock } = lab();
+  cmd('selectSkill', { skill: 'infucision' });
+  const caster = target(room, m, cmd, 'enemy', { health: 100 }), foe = target(room, m, cmd, 'enemy', { health: 100 });
+  caster.position = { x: m.x + 30, y: 0, z: m.z - 30 };
+  foe.position = { x: m.x, y: 0, z: m.z - 14 };
+  const mz = medescisionMuzzle(m), aim = aimAt(m, { x: foe.position.x, y: 1, z: foe.position.z });
+  run(0.2, aim);
+  // a Fireball hanging in the harpoon's path (as if just arriving there)
+  const from = medescisionMuzzle(m), d = { x: foe.position.x - from.x, y: 1 - from.y, z: foe.position.z - from.z }, l = Math.hypot(d.x, d.y, d.z);
+  room.projectiles.set('fb-test', { id: 'fb-test', ownerId: caster.id, spell: 'fireball', position: { x: from.x + d.x / l * 5, y: from.y + d.y / l * 5, z: from.z + d.z / l * 5 }, velocity: { x: 0, y: 0, z: 0 }, bornAt: clock.t });
+  press(room, a, 'attack', clock.t); run(0.6, aim);
+  assert.ok(!room.projectiles.has('fb-test'), 'the Fireball is gone');
+  assert.ok(medEvents(room, 'spellCaught').some(e => e.projectileId === 'fb-test'));
+  assert.ok(medEvents(room, 'infucisionGained').some(e => e.infusion === 'fire' && e.how === 'caught'));
+  assert.equal(m.harpoon.attach?.id, foe.id, 'and the harpoon flew on into them');
+  assert.ok(foe.burn?.licksLeft > 0 && foe.health <= 100 - burstOf(1).damage, 'with the Fire it caught');
+  void mz;
+});
+
+test('Infucision: a hook flown through a gust as it blows takes Gale; an enemy wound in while chilled hands it Frost; another Skill gains nothing', () => {
+  {
+    const { room, a, m, cmd, run, clock } = lab();
+    cmd('selectSkill', { skill: 'infucision' });
+    const caster = target(room, m, cmd, 'enemy', { health: 100 });
+    // casting a Gale across the harpoon's path, from the side
+    caster.position = { x: m.x + 5, y: 0, z: m.z - 6 }; caster.yaw = Math.PI / 2; caster.pitch = 0;
+    caster.gust = { ultimate: false, mode: 'cone', spell: 'gale', bornAt: clock.t, until: clock.t + 5, caught: [] };
+    const aim = aimAt(m, { x: m.x, y: 1, z: m.z - 20 });
+    run(0.2, aim); press(room, a, 'attack', clock.t); run(0.3, aim);
+    assert.ok(medEvents(room, 'infucisionGained').some(e => e.infusion === 'gale' && e.how === 'area'), 'Gale from the gust');
+  }
+  {
+    const { room, a, m, cmd, run, clock } = lab();
+    cmd('selectSkill', { skill: 'infucision' });
+    const foe = target(room, m, cmd, 'enemy', { health: 100 });
+    foe.position = { x: m.x, y: 0, z: m.z - 7 };
+    const aim = aimAt(m, { x: foe.position.x, y: 1, z: foe.position.z });
+    run(0.2, aim);
+    press(room, a, 'attack', clock.t); run(0.3, { ...aim, attack: true });
+    assert.equal(m.harpoon.attach?.id, foe.id);
+    foe.chill = { slow: 0.3, until: clock.t + 30, appliedAt: clock.t };
+    run(4, { ...aim, attack: true });
+    assert.ok(medEvents(room, 'infucisionGained').some(e => e.infusion === 'frost' && e.how === 'dragged'), 'wound all the way in: ' + JSON.stringify(medEvents(room, 'infucisionGained')));
+    run(3, aim);
+    assert.deepEqual(m.prepared?.loads, ['frost'], 'and home, it waits in the breech');
+  }
+  {
+    const { room, a, m, cmd, run, clock } = lab();
+    cmd('selectSkill', { skill: 'spearerOfBadNews' });
+    const caster = target(room, m, cmd, 'enemy', { health: 100 });
+    caster.position = { x: m.x + 5, y: 0, z: m.z - 6 }; caster.yaw = Math.PI / 2; caster.pitch = 0;
+    caster.gust = { ultimate: false, mode: 'cone', spell: 'gale', bornAt: clock.t, until: clock.t + 5, caught: [] };
+    const aim = aimAt(m, { x: m.x, y: 1, z: m.z - 20 });
+    run(0.2, aim); press(room, a, 'attack', clock.t); run(0.3, aim);
+    assert.equal(medEvents(room, 'infucisionGained').length, 0, 'not Infucision: the hook takes nothing');
+  }
 });
 
 test('the cradle still takes a Burn out of its patient, but it no longer rides the harpoon', () => {
@@ -464,6 +579,46 @@ test('the V2.2 candidate: its own geometry, and the head lifts over its wheels a
   assert.ok(m.aim.pitch >= medescisionPitchFloor(m, m.aim.yaw) - 1e-9, 'never below the floor');
   assert.equal(MEDESCISION_MODELS['v2.1'].rearPitch, null);
   assert.ok(cmd('selectModel', { model: 'v9' }).rejected);
+});
+
+test('Medescision harpoon stays permanently Sheathed in Steel covered, clears prior sword technique on mount, and non-Flight seats never start sword swings', async () => {
+  const { beginAttack, setGuard } = await import('../../shared/sim/combat.mjs');
+  const { damageFleetMachine } = await import('../../shared/sim/fleetGeometry.mjs');
+  const { resetPracticePlayer } = await import('../../shared/sim/practice.mjs');
+  const { steelStrength } = await import('../../shared/src/steel.mjs');
+  const env = lab(); const { room, a, m, cmd } = env;
+  // Advance past the ordinary 10s Steel timer: the harpoon remains permanently full Steel.
+  step(env, 25);
+  assert.equal(steelStrength(m.harpoon.steel, env.clock.t), 1, 'harpoon remains full Sheathed in Steel after >25s');
+  const foe = target(room, m, cmd, 'enemy', { health: 100 });
+  foe.position = { x: m.x, y: 0, z: m.z - 14 };
+  press(room, a, 'attack', env.clock.t);
+  step(env, 0.45);
+  assert.equal(m.harpoon.state, 'embedded', 'harpoon launches and embeds normally');
+  const beforeHp = m.harpoon.health;
+  assert.equal(damageFleetMachine(room, m, 30, foe.id, 'sword', env.clock.t, { componentId: 'harpoon' }), true);
+  const hitEv = room.events.filter((e) => e.type === 'medescision' && e.kind === 'harpoonHit').at(-1);
+  assert.equal(hitEv?.steel, 1, 'harpoonHit reports full Steel strength');
+  const { GAME } = await import('../../shared/src/combat.mjs');
+  assert.equal(beforeHp - m.harpoon.health, GAME.swordGlance, 'harpoon mitigates incoming damage to Steel minimum (swordGlance)');
+  // Destroying and reloading the harpoon restores permanent Steel coverage.
+  damageFleetMachine(room, m, 9999, foe.id, 'sword', env.clock.t, { componentId: 'harpoon' });
+  step(env, MEDESCISION.reload.destroyed + 0.2);
+  assert.equal(m.harpoon.state, 'ready');
+  assert.equal(steelStrength(m.harpoon.steel, env.clock.t + 60), 1, 'reloaded harpoon also has permanent Steel');
+  // Mounting with an active Sword Technique clears it so firing works immediately and never blocks attack.
+  assert.equal(beginAttack(room, a.id, env.clock.t), false, 'operating Medescision never starts a sword swing');
+  assert.equal(setGuard(room, a.id, true, env.clock.t), false, 'operating Medescision never raises personal sword Guard');
+  // Resetting Practice player cleanly dismounts Medescision.
+  assert.equal(resetPracticePlayer(room, a.id, env.clock.t), true);
+  assert.equal(a.operatingMedescisionId, null);
+  assert.equal(m.operatorId, null);
+  a.swordTechnique = { id: 'rigid_riposte', phase: 'lunge' };
+  a.position = { x: m.x, y: m.y, z: m.z + 2 };
+  assert.deepEqual(cmd('mount'), {});
+  assert.equal(a.swordTechnique, null, 'mounting Medescision clears any prior swordTechnique');
+  press(room, a, 'attack', env.clock.t);
+  assert.equal(m.harpoon.state, 'launched', 'harpoon launches immediately after mounting');
 });
 
 test('V2.1: driving and aiming are independent: the launcher holds a world bearing while the carriage turns under it', () => {

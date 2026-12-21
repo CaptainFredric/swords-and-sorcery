@@ -192,7 +192,7 @@ export class InputController {
     if(this.mountedFlight&&action==='siegeWeapon'){this.flightFire(true,'key');return;}
     // Mounted X is this ram's Finger Flick, not the ballista weapon-focus command.
     if(this.mountedRam&&action==='siegeWeapon'){this.ramFlick();return;}
-    if(action==='siegeWeapon'&&!this.mountedFlight&&!this.mountedRam&&!this.mountedBallista&&!this.mountedDragOon&&!this.aboardDragOon){this.technique(true,'KeyX');return;}
+    if(action==='siegeWeapon'&&!this.mountedFlight&&!this.mountedRam&&!this.mountedBallista&&!this.mountedDragOon&&!this.aboardDragOon&&!this.mountedMedescision){this.technique(true,'KeyX');return;}
     if(this.mountedFlight&&action==='dash'){this.flightDash(true,'key');return;}
     // On SO-FIST-ICATION, E is hydraulic Raise, not the on-foot Dash press.
     if(this.mountedRam&&(action==='dash'||action==='crouch')){this.ramLiftUsed=true;if(action==='dash')return;}
@@ -236,7 +236,7 @@ export class InputController {
     if(action==='interact'&&this.flightEjectHeld){this.flightEject(false);return;}
     if(this.mountedFlight&&action==='siegeWeapon'){this.flightFire(false,'key');return;}
     if(this.mountedRam&&action==='siegeWeapon')return; // Flick is one press, never a held strike.
-    if(action==='siegeWeapon'&&!this.mountedFlight&&!this.mountedRam&&!this.mountedBallista&&!this.mountedDragOon&&!this.aboardDragOon){this.technique(false,'KeyX');return;}
+    if(action==='siegeWeapon'&&!this.mountedFlight&&!this.mountedRam&&!this.mountedBallista&&!this.mountedDragOon&&!this.aboardDragOon&&!this.mountedMedescision){this.technique(false,'KeyX');return;}
     if(this.mountedFlight&&action==='dash'){this.flightDash(false,'key');return;}
     if(this.mountedRam&&action==='guard')return;
     if(this.mountedDragOon&&(action==='guard'||action==='crouch'))return;
@@ -328,7 +328,7 @@ export class InputController {
       if (this.enabled && action) {
         event.preventDefault();
         if (this.blockedKeys.has(event.code)) return;
-        const onFootX=action==='siegeWeapon'&&!this.mountedBallista&&!this.mountedRam&&!this.mountedFlight;
+        const onFootX=action==='siegeWeapon'&&!this.mountedBallista&&!this.mountedRam&&!this.mountedFlight&&!this.mountedDragOon&&!this.aboardDragOon&&!this.mountedMedescision;
         if (this.allowAction?.(onFootX?'technique':MOVE_ACTIONS.has(action)?'move':action, !event.repeat) === false) {
           this.blockedKeys.add(event.code); return;
         }
@@ -524,7 +524,7 @@ export class InputController {
   }
 
   technique(down,source='touch'){
-    if(down&&(!this.enabled||this.mountedBallista||this.mountedRam||this.mountedFlight||
+    if(down&&(!this.enabled||this.tutorialActive||this.mountedBallista||this.mountedRam||this.mountedFlight||this.mountedDragOon||this.aboardDragOon||this.mountedMedescision||
       !this.gateHeldAction('technique',true,source)))return;
     const before=this.techniqueSources.size>0;
     if(down)this.techniqueSources.add(source);
@@ -546,7 +546,7 @@ export class InputController {
     this.onGuardLocal(this.guardHeld);
   }
 
-  releaseInputs() {
+  releaseInputs({ preserveMovement = false } = {}) {
     if(this.ultimateGesture==='charge')this.socket.oneHitRelease?.({cancel:true});
     this.ultimateSources.clear();
     this.ultimateGesture=null;
@@ -567,10 +567,19 @@ export class InputController {
     // (a Skill key held as focus goes is let go unused: a tap is a deliberate release)
     if (this.skillHold) this.skillKeyUp(true);
     this.skillSwapKeys.clear();
-    if (this.allowAction) {
+    let preserveCodes = null;
+    if (preserveMovement) {
+      preserveCodes = new Set();
+      for (const code of this.keys) {
+        const act = this.actionOf.get(code);
+        if ((MOVE_ACTIONS.has(act) || act === 'sprint') && !this.blockedKeys.has(code)) {
+          preserveCodes.add(code);
+        }
+      }
+    } else if (this.allowAction) {
       for (const code of this.keys) if (GATED_ACTIONS.has(this.actionOf.get(code))) this.blockedKeys.add(code);
     } else this.blockedKeys.clear();
-    releaseHeldInputs(this);
+    releaseHeldInputs(this, { preserveCodes });
     this.blockedHolds.clear();
     this.onInputsReleased?.();
   }
@@ -837,7 +846,7 @@ export class InputController {
   }
 
   siegeWeapon() {
-    if (this.enabled) this.socket?.send?.({ type: 'bibyeWeaponFocus' });
+    if (this.enabled && this.mountedBallista) this.socket?.send?.({ type: 'bibyeWeaponFocus' });
   }
 
   movement() {

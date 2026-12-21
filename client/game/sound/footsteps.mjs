@@ -108,6 +108,16 @@ export function plannedGait(plan) {
   return GAITS.has(clip) ? clip : null;
 }
 
+/**
+ * Whether a knight is in (or on) a siege machine: driving or riding one, or carried on a Medescision. His feet are
+ * not on the ground there, whatever his stride or the machine's motion says, so no footstep is heard from him.
+ * body: a player's state (operating…Id, aboardDragOonId, medescisionPatientOf).
+ */
+export function inSiegeMachine(body) {
+  return Boolean(body && (body.operatingBallistaId || body.operatingRamId || body.operatingFightFlightId
+    || body.operatingDragOonId || body.aboardDragOonId || body.operatingMedescisionId || body.medescisionPatientOf));
+}
+
 /** Whether a gait clip's phase (0..1 over two steps, starting on a contact) passed a footfall from `from` to `to`. */
 export function gaitFootfall(from, to) {
   if (!Number.isFinite(from) || !Number.isFinite(to)) return false;

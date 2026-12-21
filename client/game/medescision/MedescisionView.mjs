@@ -1,12 +1,12 @@
 // Medescision in play: draws every carriage the room sends (the Practice lab's own, `medescision`, and
 // a match's, `medescisions`), seats each one's operator and lays its patient in the cradle, gives the local operator a
 // chase camera, the harpoon's landing mark and a small readout, and puts one line of plain text over the crosshair for
-// whoever is involved: the speared, the patient, the operator, or an ally beside a bed. Loaded on demand the first
+// whoever is involved: the speared, the patient, or the operator. Loaded on demand the first
 // time a snapshot carries a carriage. The lab (?medescision) adds its panel on top of this.
 import * as THREE from 'three';
 import { MedescisionRenderer } from './MedescisionRenderer.mjs';
 import { PATIENT_RECLINE } from '../DragOonOccupantPose.mjs';
-import { MEDESCISION, medescisionPredictShot } from '../../../shared/sim/medescision.mjs';
+import { medescisionPredictShot } from '../../../shared/sim/medescision.mjs';
 import { segmentAabbHit } from '../../../shared/src/collision.mjs';
 
 const PELVIS = 1.0568; // the Spellblade's bind pelvis height (its root is at the boots)
@@ -18,6 +18,9 @@ const _xAxis = new THREE.Vector3(1, 0, 0);
 // tipped further than this (its up more than ~45° from the sky), the cape is left to hang: the seat's rest is a level
 // floor and an upright back, which a carriage on its side no longer has
 const CAPE_REST_MIN_UP = 0.7;
+// what the hook took up, and how, for its operator: 'Fire caught', 'Gale taken from the gust'
+const INFUSION_WORD = { fire: 'Fire', frost: 'Frost', gale: 'Gale', steel: 'Steel', spark: 'Spark' };
+const GAINED_HOW = { caught: 'caught on the hook', area: 'taken up by the hook', dragged: 'taken from them' };
 export const MEDESCISION_SKILL_NAMES = { dontTakeItOut: "Don't Take It Out!", spearerOfBadNews: 'Spearer of Bad News', infucision: 'Infucision' };
 
 export class MedescisionView {
@@ -52,7 +55,11 @@ export class MedescisionView {
       seen.add(s.id);
       let r = this.renderers.get(s.id);
       if (!r) { r = new MedescisionRenderer(this.rt.scene, s.model); this.renderers.set(s.id, r); }
-      r.update(s, serverNow, dt);
+      r.update(s, serverNow, dt, {
+        snapshotTime: this.snapshot?.serverTime ?? serverNow,
+        local: this.rt.socket?.playingLocally ?? true,
+        frozen: this.rt.socket?.inspectionFrozen ?? false,
+      });
       this.#riders(s, r);
     }
     for (const [id, r] of this.renderers) if (!seen.has(id)) { r.dispose(); this.renderers.delete(id); }
@@ -318,28 +325,10 @@ export class MedescisionView {
       text = `In the bed · +${s.patient.healed}${s.patient.paused ? ' · interrupted' : ''}${s.patient.dry ? ' · out of Supply' : ''}` + (since > 0.4 ? '\nJump to leave' : '');
     } else if (left) {
       text = left.ally ? "An ally's harpoon is in you\nJump to cut the line" : left.entrenched ? 'Harpooned · the prongs are set' : 'Harpooned\nDash away to tear it out';
-    } else if (snapMe?.medescisionDeclined) {
-      text = this.ownExit === 'selfDismissed' ? 'Left the bed' : 'Line declined';
-    } else if (s && this.operating) {
-      if (s.overturned) text = 'Overturned\nJump to right it';
-      else if (s.launcher.downFor) text = 'Launcher out of action';
-      else if (s.spearer.starved) text = 'Not enough Charge to stop that shot';
-    } else if (me?.position && !s) {
-      // beside a bed with someone at the controls, or beside an unoccupied carriage
-      for (const c of this.states) {
-        if (c.patient || !c.operatorId || c.mode === 'DESTROYED') continue;
-        const allied = Boolean((c.team && me.team && c.team === me.team) || (!c.team && !me.team));
-        if (!allied) continue;
-        const bed = this.rendererFor(c.id)?.locator('seat_patient_cradle');
-        if (bed && Math.hypot(me.position.x - bed.x, me.position.z - bed.z) < MEDESCISION.boardReach) { text = 'T to board the bed'; break; }
-      }
-      if (!text) {
-        for (const c of this.states) {
-          if (c.operatorId || c.mode === 'DESTROYED' || !(c.health > 0)) continue;
-          if (c.team && me.team && c.team !== me.team) continue;
-          if (Math.hypot(me.position.x - c.x, me.position.z - c.z) <= MEDESCISION.mountReach) { text = 'T to mount Medescision'; break; }
-        }
-      }
+    } else if (s && this.operating && s.spearer.starved) {
+      // (only what nothing else shows: leaving the bed, declining a line, an overturned carriage, a downed launcher and
+      // a wreck are seen, or read off the Leap tile and the gauge, so they are not repeated over the crosshair)
+      text = 'Not enough Charge to stop that shot';
     }
     this.alerts = this.alerts.filter((a) => now - a.at < 1800);
     if (!text && this.alerts.length) text = this.alerts.at(-1).text;
@@ -355,11 +344,8 @@ export class MedescisionView {
       const name = (id) => this.snapshot?.players?.find((p) => p.id === id)?.name ?? 'The patient';
       const say = (text) => this.alerts.push({ text, at: performance.now() });
       if (e.kind === 'rescueDeclined' && mine) say(`${name(e.targetId)} cut the line`);
+      if (e.kind === 'infucisionGained' && mine) say(`${INFUSION_WORD[e.infusion] ?? 'An element'} ${GAINED_HOW[e.how] ?? 'taken aboard'}`);
       if (e.kind === 'treatmentEnded') globalThis.__medescisionLastEnd = e.reason;
-      if (e.kind === 'treatmentEnded' && e.patientId === me) this.ownExit = e.reason;
-      if (e.kind === 'rescueDeclined' && e.targetId === me) this.ownExit = 'declined';
-      if (e.kind === 'treatmentEnded' && mine && e.reason === 'selfDismissed') say(`${name(e.patientId)} left the cradle early`);
-      if (e.kind === 'wrecked' && (mine || s?.patient?.id === me)) say('Medescision is wrecked');
       // the cradle's rails and straps: closing on a patient, opening to let one go; impacts flash the struck spot
       const r = this.rendererFor(e.machineId);
       if (['hullHit', 'launcherHit', 'harpoonHit'].includes(e.kind)) r?.hit?.(e);

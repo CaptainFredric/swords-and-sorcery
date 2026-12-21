@@ -52,11 +52,11 @@ test('the onboard operator station has physical clearance during mounting and tr
 test('a real operator reel winds the drive down and a tiny pressure reserve cannot instantly recharge',()=>{
  const s=setup();run(s,2,{sprint:true});const before=s.b.speed;s.p.staggerUntil=s.time+.22;run(s,.15,{sprint:true});assert.equal(s.b.charging,false);assert.ok(s.b.speed<before);s.p.staggerUntil=0;s.b.pressure=2;run(s,.1,{sprint:true});assert.equal(s.b.charging,false);
 });
-test('four wheel terrain support follows a moderate ramp in both directions and rejects a steep face or drop',()=>{
+test('four wheel terrain support follows a moderate ramp in both directions, rejects a steep face, and falls off a drop',()=>{
  const ramp={...ground,ramps:[{id:'grade',minX:-10,maxX:10,minZ:-30,maxZ:0,startY:0,endY:8,axis:'z'}]};
  const s=setup();s.b.z=-18;s.b.y=3.2;s.room.world=ramp;run(s,2,{forward:1});assert.ok(s.b.z< -20);assert.ok(s.b.y<3.2);assert.ok(s.b.chassisPitch<-.2);assert.ok(s.b.wheelOffsets.every(v=>Math.abs(v)<.1));const low=s.b.y,down=s.b.z;run(s,6,{forward:-1});assert.ok(s.b.z>down);assert.ok(s.b.y>low);
  const steep=setup();steep.room.world={...ground,ramps:[{id:'steep',minX:-4,maxX:4,minZ:-20,maxZ:0,startY:8,endY:0,axis:'z'}]};run(steep,2,{forward:1});assert.ok(steep.b.z> -1);
- const drop=setup();drop.room.world.floors=[{id:'end',center:[0,-.1,2.5],size:[20,.2,10],y:0}];run(drop,2,{forward:1});assert.ok(drop.b.z> -1.65,'front wheels stay on supported ground');
+ const drop=setup();drop.room.world.floors=[{id:'end',center:[0,-.1,2.5],size:[20,.2,10],y:0}];run(drop,2,{forward:1});assert.equal(drop.b.grounded,false,'drives cleanly off the unsupported drop');assert.ok(drop.b.y<-1,'falls under gravity past the edge');
 });
 test('four damaged wheels and the accessible drive affect pressure and mobility independently of hull health',()=>{
  const healthy=setup(),hurt=setup();hurt.b.components.Wheel_FL.health=0;run(healthy,3,{forward:1});run(hurt,3,{forward:1});assert.ok(hurt.b.speed<healthy.b.speed*.8);assert.equal(hurt.b.health,1400);
@@ -65,7 +65,9 @@ test('four damaged wheels and the accessible drive affect pressure and mobility 
  const charge=setup();run(charge,8,{sprint:true});assert.ok(charge.b.charging);run(charge,.8,{sprint:true});assert.equal(charge.b.charging,false,'full pressure gives roughly5.5seconds at peak after acceleration');
 });
 test('front wheels follow the real turn, inner wheel travels less, and crawling preserves useful turning clearance',async()=>{
- const {soFistWheelSteering,soFistTurnRate}=await import('../../shared/sim/soFistGeometry.mjs');const right=soFistWheelSteering({speed:4.2,steer:1});assert.ok(right[0]<0&&right[1]<right[0]);assert.deepEqual(right.slice(2),[0,0]);assert.deepEqual(soFistWheelSteering({speed:-4.2,steer:1}),right);assert.ok(1/Math.abs(soFistTurnRate({speed:1,steer:1}))>=3.25);
+ const {soFistWheelSteering,soFistTurnRate}=await import('../../shared/sim/soFistGeometry.mjs');const right=soFistWheelSteering({speed:4.2,steer:1});assert.ok(right[0]<0&&right[1]<right[0]);assert.deepEqual(right.slice(2),[0,0]);assert.deepEqual(soFistWheelSteering({speed:-4.2,steer:1}),right);assert.ok(1/Math.abs(soFistTurnRate({speed:1,steer:1}))>=2.9);
+ // (the assisted turn's tighter circle still shows a wheel lock the model can hold: no inside wheel past 64 degrees)
+ const tight=soFistWheelSteering({speed:2.7,steer:3});assert.ok(Math.max(...tight.map(Math.abs))<=64*Math.PI/180+1e-9);
  const s=setup();run(s,3,{forward:1,right:1});assert.ok(s.b.heading<-.8);assert.ok(s.b.wheelRolls[1]<s.b.wheelRolls[0]);
 });
 

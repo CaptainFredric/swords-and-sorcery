@@ -30,6 +30,8 @@ import { removeDragOonOccupant } from './dragOonCrew.mjs';
 import { getMachineKind } from './fleetGeometry.mjs';
 import { retireMedescision, leaveMedescisions } from './medescision.mjs';
 import { createEdgeOfVictoryState, edgeSpawnOrder, eliminateEdgePlayer, updateEdgeSurvivors } from './edgeOfVictory.mjs';
+import { EMOTE_RULE, emoteOf } from './emotes.mjs';
+
 
 const COUNTDOWN_SEC = 3;
 const MATCH_SEC = 360;
@@ -375,6 +377,7 @@ export class Room {
     // how well the mode's bots play (botSkill.mjs), and the peace a match opens in (peace.mjs)
     this.botSkill = botSkillId(null);
     this.peace = null;
+    this.courtesy = false;
     this.botsProvisioned = false;
     this.teamMarks = [];
     this.overtime = false;
@@ -802,6 +805,16 @@ export class Room {
     player.position = { x: spawn.x, y: spawn.y, z: spawn.z };
     player.yaw = spawn.yaw ?? 0;
     for (const p of this.players.values()) p.lobbyReady = false;
+    return true;
+  }
+
+  /** A knight emotes (shared/sim/emotes.mjs): told to everyone, on his feet, a few seconds apart. */
+  emote(playerId, intent, nowSec = 0) {
+    const player = this.players.get(playerId);
+    if (!player || !player.alive || !emoteOf(intent)) return false;
+    if (nowSec < (player.nextEmoteAt ?? -Infinity)) return false;
+    player.nextEmoteAt = nowSec + EMOTE_RULE.gapSec;
+    this.events.push({ type: 'emote', playerId, intent, at: nowSec });
     return true;
   }
 
@@ -1275,6 +1288,7 @@ export class Room {
     for (const player of this.players.values()) player.lobbyReady = false;
     // (a mode that asks for it opens in peace: its bots start nothing for a few seconds, or until a player does)
     beginPeace(this, nowSec, this.policy.openingPeaceSec ?? 0);
+    this.courtesy = Boolean(this.policy.newcomerCourtesy);
     if (this.mode === GAME_MODES.RENOWN_TRIALS) beginRenownTrial(this, nowSec);
     modeCall(this,'reset',nowSec);
     this.events.push({ type: 'matchStarted', at: nowSec });

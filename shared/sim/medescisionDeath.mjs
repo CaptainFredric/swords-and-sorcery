@@ -83,7 +83,7 @@ export function medescisionDeathFacts(room, victim, killerId, source, nowSec) {
   const flight = t.flight && nowSec - t.flight.at <= TRAIL.flightSec ? t.flight : null;
   const facts = [];
   if (ally && by === operatorId && ['medescision-drag', 'medescision-slam', 'medescision-harpoon'].includes(source)) facts.push('harmed');
-  if (hooked && (fell || ['medescision-drag', 'medescision-slam', 'medescision-collision'].includes(source))) facts.push('heeled');
+  if (hooked && (fell || ['medescision-drag', 'medescision-slam', 'medescision-collision', 'medescision-exertion'].includes(source))) facts.push('heeled');
   if ((patient && (patient.interruptions ?? 0) > 0) || within(t.broken, nowSec, TRAIL.leftSec)) facts.push('botched');
   if (!patient && within(t.left, nowSec, TRAIL.leftSec) && !machine) facts.push('dismissed');
   if (ally && (patient || hooked) && enemyKill && carriageOperated(room, operatorId)) facts.push('uncured');

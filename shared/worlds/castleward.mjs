@@ -1,4 +1,5 @@
 import { propSolids } from './props.mjs';
+import { CASTLEWARD_STANDBY_TENTS } from '../sim/standbyTents.mjs';
 
 function yawToward(x, z, targetX = 0, targetZ = 0) {
   // Movement forward is (-sin(yaw), -cos(yaw)).
@@ -48,8 +49,8 @@ export const CASTLEWARD = Object.freeze({
   //  * every ground-level edge of the map is closed by a visible boundary at least 1.5 m tall (a jump peaks at
   //    about 1.44 m): village palisade, field walls, hedgerow, road banks and castle curtain walls;
   //  * interior drops land on another floor, and the tall ones are marked with a low lip (kind 'lip');
-  //  * the one deliberate hazard is the Broken Bridge beyond the South Gate: its broken end is a low lip
-  //    (hazard: true) that only a jump carries you over.
+  //  * the one deliberate hazard is the Broken Bridge beyond the South Gate: its broken end is open (hazard: true),
+  //    so running or being knocked off its end drops into the ravine; its sides keep stone parapets.
   floors: [
     // Central market green. The east/west/south pieces deliberately overlap it
     // slightly so all primary routes are ordinary running routes.
@@ -224,5 +225,6 @@ export const CASTLEWARD = Object.freeze({
     { id: 'green-to-south', from: [0, 0, -7], to: [0, 0, -20], kind: 'run' },
     { id: 'meadow-to-tourney', from: [13.8, 0, -3], to: [13.8, 0, -15], kind: 'run' },
   ]),
+  standbyTents: CASTLEWARD_STANDBY_TENTS,
   abyssY: -9,
 });

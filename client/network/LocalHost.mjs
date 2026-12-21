@@ -25,7 +25,7 @@ import { PROWESS } from '../../shared/src/prowess.mjs';
 import { GAME, guardProfile } from '../../shared/src/combat.mjs';
 import { freshStagger } from '../../shared/src/stagger.mjs';
 import { challengeProgressFor, observeChallengeFacts } from '../../shared/sim/challenges.mjs';
-import { SOLO_RECORD_KEY, countsForSolo, readSoloRecord, settleSoloDuel } from '../progression/soloRecord.mjs';
+import { SOLO_RECORD_KEY, SOLO_REPORTS_KEY, countsForSolo, readSoloRecord, readSoloReports, settleSoloDuel, soloDuelReport } from '../progression/soloRecord.mjs';
 
 const TICK_RATE = 30;
 const INSPECTION_ACTIONS = new Set([
@@ -112,10 +112,22 @@ export class LocalHost {
     this.challenges = { completed: {}, progress: {} };
     this.soloRecord = this.#loadSoloRecord();
     this.soloResult = null;
+    try { this.soloReports = readSoloReports(this.storage?.getItem(SOLO_REPORTS_KEY)); } catch { this.soloReports = []; }
   }
 
   #loadSoloRecord() {
     try { return readSoloRecord(this.storage?.getItem(SOLO_RECORD_KEY)); } catch { return readSoloRecord(null); }
+  }
+
+  #saveSoloReports() {
+    try { this.storage?.setItem(SOLO_REPORTS_KEY, JSON.stringify(this.soloReports)); } catch {}
+  }
+
+  /** The server has answered a report (paid it, or refused it for good): it no longer waits. */
+  settleSoloReport(id) {
+    const before = this.soloReports.length;
+    this.soloReports = this.soloReports.filter((report) => report.id !== id);
+    if (this.soloReports.length !== before) this.#saveSoloReports();
   }
 
   on(type, handler) {
@@ -531,19 +543,25 @@ export class LocalHost {
     }
   }
 
-  /** A duel against a bot, fought to its end, goes into this browser's own record. No Renown: that is the server's. */
+  /** A duel against a bot, fought to its end, goes into this browser's own record, and waits to be reported for its Renown. */
   #settleSolo(room, event) {
     const player = this.player;
     if (!countsForSolo(room, player, { tampered: this.inspectionEnabled || this.inspectionControlUsed })) return;
+    const won = event.winnerId === player.id;
+    const report = soloDuelReport({ durationSec: (event.at ?? this.now()) - room.matchStartedAt, won,
+      kills: player.kills, deaths: player.deaths, parries: player.parries, skill: room.botSkill });
     const { record, result } = settleSoloDuel(this.soloRecord, {
-      matchId: `${room.code}:${room.matchStartedAt}`, skill: room.botSkill, won: event.winnerId === player.id,
+      matchId: report.id, skill: room.botSkill, won,
       kills: player.kills, deaths: player.deaths, parries: player.parries,
       progress: challengeProgressFor(room, player.id),
     });
     this.soloRecord = record;
-    this.soloResult = result;
+    this.soloResult = { ...result, reportId: report.id };
+    this.soloReports = [...this.soloReports, report].slice(-20);
     try { this.storage?.setItem(SOLO_RECORD_KEY, JSON.stringify(record)); } catch {}
-    this.#deliver({ type: 'soloRecord', record, result }, true);
+    this.#saveSoloReports();
+    this.#deliver({ type: 'soloRecord', record, result: this.soloResult }, true);
+    this.#deliver({ type: 'soloReport', report }, true);
   }
 
   #stop() {
@@ -1025,6 +1043,7 @@ export class LocalHost {
   rematch() { this.#command({ type: 'rematch' }); }
   switchTeam(team = null) { this.#command({ type: 'switchTeam', team }); }
   markTarget(targetId = null) { this.#command({ type: 'markTarget', targetId }); }
+  emote(intent) { this.#command({ type: 'emote', intent }); }
   vote(key, value) { this.#command({ type: 'vote', key, value }); }
   ping() { this.#deliver({ type: 'pong', sentAt: performance.now(), serverTime: this.now() }); }
 

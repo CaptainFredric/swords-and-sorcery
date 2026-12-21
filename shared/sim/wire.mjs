@@ -36,6 +36,7 @@ import { triggerAllAbortDestruction } from './dragOon.mjs';
 import { practiceBiByeCommand,practiceSelectSiegeSkill,practiceSiegeCommand } from './practiceSiege.mjs';
 import { requestHighGroundsMachine } from './highGroundsFoundry.mjs';
 import { spawnPracticeSiegeOperator, removePracticeSiegeOperator, resetPracticeSiegeOperator } from './practiceSiegeOperators.mjs';
+import { spawnPracticeAlly, removePracticeAlly, configurePracticeAlly } from './practiceAlly.mjs';
 import { readyPracticeUltimate, configurePracticeOneHit, configurePracticeDragOon, removePracticeDummy, resetPracticePlayer, setPracticeDummyMode, spawnPracticeDummy } from './practice.mjs';
 // What a host (the game server, or the browser playing alone when the server cannot be reached) says to its
 // Spellblades and does with what they send. The same shapes either way, so the client cannot tell who is hosting
@@ -43,7 +44,7 @@ import { readyPracticeUltimate, configurePracticeOneHit, configurePracticeDragOo
 
 import { tryCastSpell, castPreparedSpell, selectPreparedSpell, beginAttack, endAttack, pressButton, setGuard, tryCastOrGauntlet, tryDash, tryGauntletStrike, tryUltimate, releaseOneHitCharge, detonateOneHitWave, fireOneHitWave, applyDamage, killPlayer } from './combat.mjs';
 // Medescision (the Practice lab carriage, medescision; a match keeps its own in medescisions)
-import { serializeMedescision, serializeMedescisions, medescisionAction, medescisionById, medescisionOperate, hasMedescision, mountMedescision, medescisionsOf } from './medescision.mjs';
+import { serializeMedescision, serializeMedescisions, medescisionAction, medescisionById, medescisionOperate, hasMedescision, mountMedescision, medescisionsOf, applyLeftUnspearedExertion } from './medescision.mjs';
 import { medescisionCommand } from './medescisionLab.mjs';
 // what Medescision's riders cannot do from the seat or the cradle (their buttons are the machine's, or nothing)
 const MEDESCISION_RIDER_BLOCKED = new Set(['cast','castPreparedSpell','castPreparedSlot','castCurrentSpell','gauntlet','dash','ultimate','technique','oneHitRelease','oneHitFire','oneHitDetonate']);
@@ -92,6 +93,7 @@ export function serializeLobby(room) {
       team: p.team ?? null,
       actorKind: p.actorKind,
       practiceMode: p.practiceMode ?? null,
+      practiceAlly: p.practiceAlly ? { behavior: p.practiceAlly.behavior } : null,
       practiceSiegeOperator: p.practiceSiegeOperator ? {...p.practiceSiegeOperator} : null,
       connected: p.connected,
       arenaReady: Boolean(p.arenaReady),
@@ -190,6 +192,9 @@ export function serializeBiByeLlista(m, nowSec = 0) {
     smallBoltReadyAt: m.smallBoltReadyAt,
     reloadStartedAt: Number.isFinite(m.reloadStartedAt) ? m.reloadStartedAt : null,
     reloadEndsAt: Number.isFinite(m.reloadEndsAt) ? m.reloadEndsAt : null,
+    // (how long its last recock and reload were: the yard's are short, and their shading matches: biByeCycle)
+    ...(Number.isFinite(m.upperRecockSec) ? { upperRecockSec: m.upperRecockSec } : {}),
+    ...(Number.isFinite(m.reloadSec) ? { reloadSec: m.reloadSec } : {}),
     destroyedAt: m.destroyedAt,
     siegeSteel: m.siegeSteel ? { ...m.siegeSteel, steel: { ...m.siegeSteel.steel } } : null,
     modeTransitionStartedAt: Number.isFinite(m.modeTransitionStartedAt) ? m.modeTransitionStartedAt : null,
@@ -357,6 +362,8 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
       team: p.team ?? null,
       actorKind: p.actorKind,
       practiceMode: p.practiceMode ?? null,
+      practiceAlly: p.practiceAlly ? { behavior: p.practiceAlly.behavior } : null,
+      ...(p.plotArmor ? { plotArmor: true } : {}),
       practiceSiegeOperator: p.practiceSiegeOperator ? {...p.practiceSiegeOperator} : null,
       connected: p.connected,
       arenaReady: Boolean(p.arenaReady),
@@ -467,7 +474,7 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
       // Medescision: who rides it, and Left Unspeared (a harpoon embedded, tethering them to it)
       ...(p.operatingMedescisionId ? { operatingMedescisionId: p.operatingMedescisionId } : {}),
       ...(p.medescisionPatientOf ? { medescisionPatientOf: p.medescisionPatientOf } : {}),
-      ...(p.leftUnspeared ? { leftUnspeared: { machineId: p.leftUnspeared.machineId, since: p.leftUnspeared.since, entrenched: Boolean(p.leftUnspeared.entrenched), ally: Boolean(p.leftUnspeared.ally) } } : {}),
+      ...(p.leftUnspeared ? { leftUnspeared: { machineId: p.leftUnspeared.machineId, since: p.leftUnspeared.since, entrenched: Boolean(p.leftUnspeared.entrenched), ally: Boolean(p.leftUnspeared.ally), ...(p.leftUnspeared.tautness != null ? { tautness: p.leftUnspeared.tautness } : {}) } } : {}),
       ...(nowSec < (p.medescisionDeclinedUntil ?? -Infinity) ? { medescisionDeclined: true } : {}),
       ...(p.medescisionCrew ? { medescisionCrew: true } : {}),
       ...(p.medescisionInfusion ? { medescisionInfusion: true } : {}),
@@ -498,6 +505,7 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
       spawnProtectionUntil: p.spawnProtectionUntil,
       respawnAt: p.respawnAt,
       ...(!p.alive && p.defeatedBy ? { defeatedBy: p.defeatedBy } : {}),
+      ...(!p.alive && p.deathByFire ? { deathByFire: true } : {}),
       // (down with no return due: the fall is timed from itself, having no respawn to count back from)
       ...(!p.alive && !Number.isFinite(p.respawnAt) && Number.isFinite(p.deathAt) ? { deathAt: p.deathAt } : {}),
       lastInputSeq: p.lastInputSeq,
@@ -645,7 +653,12 @@ export function applyRoomCommand(room, player, message, time) {
       // Mounted controls retain their existing bindings. The release is always
       // accepted, even following an unexpected mount/connection transition.
       if(mounted&&message.down!==false)return {};
-      requestSwordTechnique(room,player.id,Boolean(message.down),time);
+      requestSwordTechnique(room,player.id,Boolean(message.down),time,{
+        onActivated:(p,action)=>{
+          action.exertionApplied=true;
+          applyLeftUnspearedExertion(room,p,'technique',1,time,applyDamage);
+        },
+      });
       return {};
     }
     case 'startMatch':
@@ -858,6 +871,7 @@ export function applyRoomCommand(room, player, message, time) {
     case 'rematch': room.requestRematch(player.id, time); return {};
     case 'switchTeam': return { lobby: room.switchTeam(player.id, message.team ?? null, time) };
     case 'markTarget': room.markTarget(player.id, { targetId: message.targetId ?? null }, time); return {};
+    case 'emote': room.emote(player.id, message.intent, time); return {};
     case 'practiceUiFocus': {
       // Explicit Practice-only interface state. It prevents a coincident
       // pointer/key release from administering a dismount; it does not freeze
@@ -883,7 +897,7 @@ export function applyRoomCommand(room, player, message, time) {
     case 'highGroundsBuild':
       return requestHighGroundsMachine(room, player, message.machine, time);
     case 'siegeSkillSwap': {
-      // (hold Skill and step left or right in a machine's seat; a swipe on the phone's Skill button)
+      // (hold Skill and step left or right in a machine's seat; in Practice, a swipe on the phone's Skill button)
       const result = swapSiegeSkill(room, player, { dir: message.dir === -1 ? -1 : 1, skill: typeof message.skill === 'string' ? message.skill : null }, time);
       return result.rejected ? { rejected: result.rejected } : {};
     }
@@ -914,6 +928,20 @@ export function applyRoomCommand(room, player, message, time) {
       if (room.mode !== GAME_MODES.PRACTICE) return { rejected: PRACTICE_REJECTED };
       return spawnPracticeDummy(room, message.mode, time, player.id,
         room.inspectionEnabled ? message.inspectionReference : null) ? { lobby: true } : { rejected: PRACTICE_REJECTED };
+    case 'practiceAlly': {
+      // Squire Lowe Lee: call, send away, stay, follow, wound again (practiceAlly.mjs)
+      if(room.sharedPractice&&room.sharedPracticeHostId!==player.id)return {rejected:'Only the Shared Practice host may configure dummies.'};
+      if (room.mode !== GAME_MODES.PRACTICE) return { rejected: PRACTICE_REJECTED };
+      const action = String(message.action ?? '');
+      if (action === 'spawn') return spawnPracticeAlly(room, time, player.id) ? { lobby: true } : { rejected: PRACTICE_REJECTED };
+      if (action === 'remove') return removePracticeAlly(room, time) ? { lobby: true } : { rejected: PRACTICE_REJECTED };
+      return configurePracticeAlly(room, player.id, { action }, time) ? {} : { rejected: PRACTICE_REJECTED };
+    }
+    case 'practicePlotArmor':
+      // PLOT ARMOR: the knight's own invincibility, a toggle, the Practice Yard only (combat.mjs applyDamage)
+      if (room.mode !== GAME_MODES.PRACTICE || player.actorKind !== 'human') return { rejected: PRACTICE_REJECTED };
+      player.plotArmor = message.on === true;
+      return {};
     case 'practiceRemoveDummy':
       if(room.sharedPractice&&room.sharedPracticeHostId!==player.id)return {rejected:'Only the Shared Practice host may remove dummies.'};
       return room.mode === GAME_MODES.PRACTICE && removePracticeDummy(room) ? { lobby: true } : { rejected: PRACTICE_REJECTED };

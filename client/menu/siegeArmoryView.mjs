@@ -168,7 +168,7 @@ const DRAG_OON_MACHINE = Object.freeze({
   name: 'DRAG-OON',
   mark: 'FLAME',
   icon: 'desolationSpray',
-  experimental: true,
+  experimental: false,
   subtitle: 'LEFT THE STOVE ON, ON PURPOSE.',
   overview: 'A heavy, eight-wheeled armored fortress with two flame cannons and four sheltered casting stations for allied crew.',
   preview: 'A heavy, eight-wheeled armored fortress with two flame cannons and four sheltered casting stations for allied crew.',
@@ -341,9 +341,9 @@ Consent forms are being drafted.`,
       id: 'leftUnspeared',
       name: 'LEFT UNSPEARED',
       icon: 'afflictionLeftUnspeared',
-      summary: 'A harpoon is embedded in you. Dash away to rip it out, or cut its rope.',
-      facts: 'Dash rips out an ordinary harpoon · Jump declines a rescue',
-      line: 'An enemy hit by an ordinary harpoon can Dash away to rip it out. It costs them a little health and leaves the operator without a harpoon for a few seconds. An entrenched harpoon (Don\u2019t Take It Out!) cannot be ripped out this way. Enemies can also cut the rope, break the harpoon or disable the launcher. An ally can decline a rescue by jumping, even while the harpoon is entrenched.',
+      summary: 'A harpoon remains embedded within you. Strenuous movements aggravate the wound, particularly while the tether is taut.',
+      facts: 'Swings, Sword Techniques & Sprinting tear the wound · Dash rips it out · Jump declines a rescue',
+      line: 'While Left Unspeared, ordinary sword swings, Sword Techniques and active Sprinting aggravate the embedded harpoon, dealing heavier damage when the rope is pulled taut (standing still, walking, guarding and casting do not; allies cannot be killed by exertion). An enemy hit by an ordinary harpoon can Dash away to rip it out at a cost, while Don\u2019t Take It Out! holds against Dash. Enemies can also cut the rope, break the harpoon or disable the launcher; allies can decline a rescue by jumping.',
     },
   ],
   controls: {
@@ -386,7 +386,8 @@ const SKILL_SECTIONS={
  infucision:[
   {title:'Loading',text:'Choose any of the five infusions below; the numbers are the order they load in. Each press of Skill loads the next infusion, with 6 seconds between loads. A load costs 25 Supply; a second load of an element already aboard costs 50, a third 75, and so on. The cradle draws on the same Supply. You cannot load while the harpoon is out.'},
   {title:'Delivery',text:'Every load is delivered together on the next Spellblade the harpoon strikes. An ally receives a treatment of 70 health over 3 seconds (1.5 seconds with Fire aboard) plus each infusion\u2019s help, separate from the cradle\u2019s own; an enemy receives each infusion\u2019s harm.'},
-  {title:'Kept Until Delivered',text:'A shot that hits terrain or a siege machine, or misses, brings its loads home. They are lost only if the rope is cut or the harpoon is destroyed.'},
+  {title:'Kept Until Delivered',text:'A shot that hits terrain or a siege machine, or misses, brings its loads home. Fire is the exception: it explodes where the harpoon lands if an enemy is close by, or on an enemy siege machine. Loads are lost only if the rope is cut or the harpoon is destroyed.'},
+  {title:'From the World',text:'The harpoon also takes up elements by itself, free of Supply, one of each element per shot: a Fireball or Frostfire its head passes through (the spell is caught and gone), a Gale it flies through while it blows, a Natural Disaster field or burning ground it lands in, and an enemy wound all the way in while burning, chilled, Conducting, in Steel or on a Tailwind. They stack with loads you bought.'},
   {title:'Stacking',text:'Loading the same element more than once strengthens it as listed under each infusion, by less each time. Different elements simply all apply.'},
   {title:'With or Without the Rope',text:'With a loaded harpoon at home, press Guard to choose. With the rope, the shot behaves as a normal harpoon. Without it, the shot flies faster and further, treats an ally where they stand instead of reeling them in, and a new harpoon is ready shortly after.'}
  ],
@@ -465,13 +466,16 @@ export function medescisionArmoryEntry(choice) {
   const selected = normalizeSiegeLoadout(choice);
   return { ...MEDESCISION_MACHINE, skills: formatSkills('medescision', selected) };
 }
-// The prototype machines, in the order the Armory's prototype button walks them (Medescision graduated, 10 December).
-export const EXPERIMENTAL_SIEGE_MACHINES = Object.freeze(['dragOon']);
+// All five siege machines are now graduated regular machines (Medescision Dec 10; DRAG-OON graduated).
+export const EXPERIMENTAL_SIEGE_MACHINES = Object.freeze([]);
 export const isExperimentalSiegeMachine = (id) => EXPERIMENTAL_SIEGE_MACHINES.includes(id);
-export function siegeArmoryView(choice, { experimental = false } = {}) {
+export function siegeArmoryView(choice, _options = {}) {
   const selected = normalizeSiegeLoadout(choice);
-  const base = [...MACHINES.map(machine => ({ ...machine, skills: formatSkills(machine.id, selected) })), medescisionArmoryEntry(selected)];
-  return experimental ? [...base, dragOonArmoryEntry(selected)] : base;
+  return [
+    ...MACHINES.map(machine => ({ ...machine, skills: formatSkills(machine.id, selected) })),
+    medescisionArmoryEntry(selected),
+    dragOonArmoryEntry(selected),
+  ];
 }
 
 /**

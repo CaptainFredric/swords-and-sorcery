@@ -40,6 +40,9 @@ const SEARCH = {
 
 const escape = (text) => String(text).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
+// a recording at least this long has a stop button while it plays
+const LONG_PREVIEW_SEC = 8;
+
 export class CreditsPanel {
   constructor({ root, voice = null }) {
     this.root = root;
@@ -59,6 +62,14 @@ export class CreditsPanel {
     this.count = root.querySelector('[data-credits-count]');
     this.sort = root.querySelector('[data-credits-sort]');
     this.sortOrder = 'sections';
+    // the sort and search fold up out of the way of the lines (on both tabs, until brought back)
+    this.drawer = root.querySelector('[data-credits-drawer]');
+    this.fold = root.querySelector('[data-credits-fold]');
+    this.folded = false;
+    this.fold?.addEventListener('click', () => {
+      this.folded = !this.folded;
+      this.#drawFold();
+    });
     this.sort?.addEventListener('change', () => {
       this.sortOrder = this.sort.value;
       this.#render();
@@ -90,7 +101,7 @@ export class CreditsPanel {
       if (event.key !== 'Tab' || !this.isOpen) return;
       const folded = [...root.querySelectorAll('details:not([open])')];
       const controls = [...root.querySelectorAll('button:not(:disabled), input, select, summary, a[href]')].filter((el) =>
-        el.getClientRects().length && el.tabIndex >= 0 && folded.every((detail) => !detail.contains(el) || detail.firstElementChild === el));
+        el.getClientRects().length && el.tabIndex >= 0 && !el.closest('[inert]') && folded.every((detail) => !detail.contains(el) || detail.firstElementChild === el));
       const next = event.shiftKey ? controls.at(-1) : controls[0];
       const edge = event.shiftKey ? controls[0] : controls.at(-1);
       if (next && (document.activeElement === edge || !root.contains(document.activeElement))) {
@@ -151,6 +162,7 @@ export class CreditsPanel {
 
   close() {
     if (!this.isOpen) return;
+    this.#reciteOver();
     this.voice?.stopPreview?.();
     this.root.classList.add('hidden');
     const opener = this.opener;
@@ -161,6 +173,7 @@ export class CreditsPanel {
   /** The other tab, as it was left: its search, and what stood unfolded. */
   show(view) {
     if (view === this.view || !SEARCH[view]) return;
+    this.#reciteOver();
     this.voice?.stopPreview?.();
     this.queries[this.view] = this.query;
     this.view = view;
@@ -170,8 +183,22 @@ export class CreditsPanel {
     this.body.scrollTop = 0;
   }
 
+  // the sort and search, out or folded up; a search still narrowing the lines is named on the arrow, so that a short
+  // list is never a mystery
+  #drawFold() {
+    if (!this.fold || !this.drawer) return;
+    const act = this.folded ? 'Show' : 'Hide', searching = this.folded ? this.query.trim() : '';
+    this.drawer.classList.toggle('folded', this.folded);
+    this.root.querySelector('[data-credits-bar]').inert = this.folded;
+    this.fold.setAttribute('aria-expanded', String(!this.folded));
+    this.fold.title = `${act} sort and search`;
+    this.fold.setAttribute('aria-label', `${act} sort and search${searching ? `, searching for ${searching}` : ''}`);
+    this.fold.querySelector('[data-credits-fold-query]').textContent = searching ? `\u201c${searching}\u201d` : '';
+  }
+
   // what the two tabs share: which is open, and the search box's words
   #frame() {
+    this.#drawFold();
     const inBook = this.view === 'book', hint = SEARCH[this.view], find = (what) => this.root.querySelector(`[data-credits-${what}]`);
     for (const tab of this.tabs) {
       const on = tab.dataset.creditsView === this.view;
@@ -337,12 +364,32 @@ export class CreditsPanel {
     if (this.count) this.count.textContent = terms.length ? `${found} of ${totalLines} lines` : '';
   }
 
+  // a long line done, stopped, or another begun: its button offers to play it again
+  #reciteOver() {
+    const { button, label, glyph, timer } = this.reciting ?? {};
+    this.reciting = null;
+    clearTimeout(timer);
+    if (!button) return;
+    button.classList.remove('playing');
+    button.innerHTML = glyph;
+    button.setAttribute('aria-label', label);
+  }
+
   // (the voice may still be loading the first time: it is asked again a moment later)
   #play(button, line, take, tries = 0) {
     if (!this.isOpen || !button.isConnected) return;
+    // (pressed again: a short line is heard once more, a long one is stopped)
+    const stopping = this.reciting?.button === button;
+    this.#reciteOver();
+    if (stopping) { this.voice?.stopPreview?.(); return; }
     if (this.voice?.preview?.(line, take)) {
       button.classList.add('playing');
-      setTimeout(() => button.classList.remove('playing'), 400);
+      const seconds = this.voice.previewSeconds?.(line, take) ?? 0;
+      if (seconds < LONG_PREVIEW_SEC) { setTimeout(() => button.classList.remove('playing'), 400); return; }
+      const label = button.getAttribute('aria-label'), glyph = button.innerHTML;
+      button.innerHTML = '&#9632;';
+      button.setAttribute('aria-label', label.replace(/^Play/, 'Stop'));
+      this.reciting = { button, label, glyph, timer: setTimeout(() => this.#reciteOver(), seconds * 1000) };
       return;
     }
     if (tries < 6) setTimeout(() => this.#play(button, line, take, tries + 1), 250);

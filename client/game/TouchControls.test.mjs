@@ -228,6 +228,26 @@ test('contextual siege Skill turns with its own touch without duplicating the co
   controls.dispose();
 });
 
+test('a swipe across the siege Skill button steps the Skill in Practice only; in a match it only aims', () => {
+  for (const practice of [false, true]) {
+    const p={alive:true,spell:'fireball',operatingFightFlightId:'f'};
+    const {input,controls,send}=setup(p);
+    input.mountedFlight=true;
+    const packets=[];input.socket.send=message=>packets.push(message);
+    controls.update(p,10,{practice,snapshot:{fightFlight:{id:'f',health:250,rotorHP:100,grounded:true}}});
+    const finger={action:'siegeSkill',pointerId:73};
+    const yaw=input.yaw;
+    send('pointerdown',700,300,finger);
+    send('pointermove',620,302,{...finger,target:controls.layer});
+    send('pointerup',620,302,{...finger,target:controls.layer});
+    const swaps=packets.filter(message=>message.type==='siegeSkillSwap');
+    assert.deepEqual(swaps, practice?[{type:'siegeSkillSwap',dir:-1}]:[], practice?'Practice: the swipe steps to the previous Skill':'a match: no Skill changes');
+    assert.equal(packets.filter(message=>message.type==='siegeSkill').length,practice?0:1,practice?'a swap uses nothing':'the press still uses the Skill once');
+    if(!practice)assert.notEqual(input.yaw,yaw,'the drag aimed instead');
+    controls.dispose();
+  }
+});
+
 test('child capture transfer does not prematurely release any camera-draggable action', () => {
   for (const action of ['spell','jump','dash','technique']) {
     const {input,controls,send}=setup({alive:true,spell:'fireball'});
@@ -769,7 +789,7 @@ test('mouse clicks on interface controls do not also attack while touch focus is
  input.dispose();
 });
 
-test('Gale shapes upward/downward during gather while its held thumb can also look', () => {
+test('Gale shapes upward/downward during gather while its held thumb leaves the view where it was', () => {
   const {input,controls,calls,send}=setup({alive:true,spell:'gale',spellReadyAt:0});
   const modes=[];input.selectGaleMode=mode=>{modes.push(mode);return true;};
   let turns=0;input.turn=()=>turns++;
@@ -794,7 +814,7 @@ test('Gale shapes upward/downward during gather while its held thumb can also lo
   send('pointerup',601,339);
   assert.equal(calls.filter(c=>c[0]==='cast').length,1);
   assert.deepEqual(modes,['burst','balanced','sustained']);
-  assert.ok(turns > 0, 'Gale shaping does not block the held thumb from turning the camera');
+  assert.equal(turns, 0, 'swiping the Gale thumb up or down never turns the camera');
   assert.equal(controls.galeGesture,null);
   assert.equal(controls.galeIndicator.classList.contains('active'), false);
 });
@@ -2368,4 +2388,102 @@ test('Medescision on touch: Skill labels, LEAVE & VIEW in Siege Blades + Practic
   assert.equal(input.movement().sprint, true, 'BRAKE held: the handbrake');
   send('pointerup', 600, 300, { action: 'sprint', pointerId: 4 });
   assert.equal(input.movement().sprint, false);
+});
+
+test('tutorial hides the Sword Technique button, gates technique input, and restores both in Practice and matches', () => {
+  const { controls, input } = setup({ id: 'p1', alive: true, technique: 'rigid_riposte', spell: 'fireball' });
+  const local = { id: 'p1', alive: true, technique: 'rigid_riposte', spell: 'fireball', ultimate: 'chivalry', prowess: 0 };
+  controls.update(local, 10, { practice: false, snapshot: { tutorial: true, mode: 'PRACTICE' } });
+  assert.equal(controls.buttons.technique.hidden, true, 'technique button is hidden during tutorial');
+  assert.equal(controls.buttons.attack.hidden, false, 'unrelated on-foot buttons remain visible');
+
+  controls.update(local, 10.1, { practice: true, snapshot: { tutorial: false, mode: 'PRACTICE' } });
+  assert.equal(controls.buttons.technique.hidden, false, 'technique button restores outside tutorial');
+
+  const sent = [];
+  input.socket.technique = (held) => sent.push(held);
+  input.tutorialActive = true;
+  input.technique(true, 'KeyX');
+  input.technique(true, 'binding');
+  assert.deepEqual(sent, [], 'keybinds cannot activate Sword Technique during tutorial');
+
+  input.tutorialActive = false;
+  input.technique(true, 'KeyX');
+  assert.deepEqual(sent, [true], 'Sword Technique keybind activates normally outside tutorial');
+  input.technique(false, 'KeyX');
+});
+
+test('Restless Day mobile touch exposes interact for taking, placing, and retrieving siege ladders', () => {
+  const local = { id: 'att-1', team: 'ATTACKERS', alive: true, spell: 'fireball', position: { x: -10, y: 0, z: -68 }, restlessCarrying: null };
+  const { controls, input, send } = setup(local);
+  input.touch = controls;
+  const messages = [];
+  input.socket.send = (m) => messages.push(m);
+  const label = () => controls.buttons.interact.querySelector('span').textContent;
+
+  controls.update(local, 10, {
+    snapshot: {
+      mode: 'RESTLESS_DAY',
+      modeState: {
+        phase: 0,
+        ladders: [{ id: 'ladder-a', state: 'available', wall: null, position: { x: -10, y: 0, z: -68 } }],
+      },
+    },
+  });
+  assert.equal(controls.buttons.interact.hidden, false, 'LADDER button appears beside available ladder');
+  assert.equal(label(), 'LADDER');
+  assert.equal(controls.buttons.interact.dataset.mountTarget, undefined);
+  send('pointerdown', 600, 300, { action: 'interact', pointerId: 71 });
+  send('pointerup', 600, 300, { action: 'interact', pointerId: 71 });
+  assert.deepEqual(messages, [{ type: 'siegeOperate' }]);
+
+  const carryingAway = { ...local, position: { x: -8, y: 0, z: -50 }, restlessCarrying: 'ladder-a' };
+  controls.update(carryingAway, 11, {
+    snapshot: {
+      mode: 'RESTLESS_DAY',
+      modeState: { phase: 0, ladders: [{ id: 'ladder-a', state: 'carrying', wall: null, position: { x: -8, y: 1.4, z: -50 } }] },
+    },
+  });
+  assert.equal(controls.buttons.interact.hidden, false);
+  assert.equal(label(), 'DROP');
+  assert.ok(controls.layer.classList.contains('restless-carrying'));
+
+  const carryingAtWall = { ...local, position: { x: -6, y: 0, z: -31 }, restlessCarrying: 'ladder-a' };
+  controls.update(carryingAtWall, 12, {
+    snapshot: {
+      mode: 'RESTLESS_DAY',
+      modeState: { phase: 0, ladders: [{ id: 'ladder-a', state: 'carrying', wall: null, position: { x: -6, y: 1.4, z: -31 } }] },
+    },
+  });
+  assert.equal(label(), 'PLACE');
+
+  const atDeployedTop = { ...local, position: { x: -6, y: 6, z: -24 }, restlessCarrying: null };
+  controls.update(atDeployedTop, 13, {
+    snapshot: {
+      mode: 'RESTLESS_DAY',
+      modeState: { phase: 1, ladders: [{ id: 'ladder-a', state: 'deployed', wall: 0, position: { x: -6, y: 0, z: -31 } }] },
+    },
+  });
+  assert.equal(controls.buttons.interact.hidden, false);
+  assert.equal(label(), 'TAKE');
+  controls.dispose();
+});
+
+test('a mounted Skill button drains over its real cooldown, Practice ∞ or not (not the yard\'s short reload)',()=>{
+ const p={alive:true,spell:'fireball',operatingBallistaId:'bow',position:{x:0,y:0,z:0}},{controls}=setup(p);
+ // the yard: Bolt II reloads in its 0.3 s gate, the Skill still has 12 of its 24 s to run
+ const b={id:'bow',x:0,y:0,z:0,health:650,mode:'DEPLOYED',mainBoltLoaded:true,reloadSec:.3,
+   skill:{id:'boltToTheOccasion',phase:'idle',readyAt:22}};
+ const shades=(button)=>{const seen={};button.style.setProperty=(k,v)=>{seen[k]=Number(v);};return seen;};
+ const seen=shades(controls.buttons.siegeSkill),shade=()=>seen['--cooldown'];
+ controls.update(p,10,{snapshot:{mode:'PRACTICE',bibyeBallista:b}});
+ assert.ok(Math.abs(shade()-.5)<1e-6,'half its cooldown left: half shaded');
+ controls.update(p,16,{snapshot:{mode:'PRACTICE',bibyeBallista:b}});
+ assert.ok(Math.abs(shade()-.25)<1e-6,'and draining');
+ // Medescision's Skill shades over its own cooldown too
+ const m={alive:true,spell:'fireball',operatingMedescisionId:'med',position:{x:0,y:0,z:0}},rig=setup(m);
+ const med={id:'med',x:0,y:0,z:0,health:400,mode:'ACTIVE',skillId:'dontTakeItOut',harpoon:{state:'ready',entrenchIn:5}};
+ const medSeen=shades(rig.controls.buttons.siegeSkill);
+ rig.controls.update(m,10,{snapshot:{mode:'PRACTICE',medescisions:[med]}});
+ assert.ok(medSeen['--cooldown']>0,'Don\'t Take It Out! shades while it cools');
 });

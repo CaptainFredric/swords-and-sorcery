@@ -45,6 +45,12 @@
         "seconds": 3.23
       }
     ],
+    "addressEveryone": [
+      {
+        "file": "address-everyone-1",
+        "seconds": 2.56
+      }
+    ],
     "allNaturalDisasterBaseShelter": [
       {
         "file": "all-natural-disaster-base-shelter-1",
@@ -105,6 +111,30 @@
       {
         "file": "armor-holding-back-1",
         "seconds": 3.53
+      }
+    ],
+    "attackEffortBark": [
+      {
+        "file": "attack-effort-bark-1",
+        "seconds": 0.58
+      }
+    ],
+    "attackEffortGrunt": [
+      {
+        "file": "attack-effort-grunt-1",
+        "seconds": 0.59
+      }
+    ],
+    "attackEffortHa": [
+      {
+        "file": "attack-effort-ha-1",
+        "seconds": 0.59
+      }
+    ],
+    "attackEffortHuff": [
+      {
+        "file": "attack-effort-huff-1",
+        "seconds": 0.6
       }
     ],
     "badDay": [
@@ -178,6 +208,12 @@
       {
         "file": "brief-nap-2",
         "seconds": 1.0
+      }
+    ],
+    "buriedHere": [
+      {
+        "file": "buried-here-1",
+        "seconds": 2.32
       }
     ],
     "cannonFodder": [
@@ -360,6 +396,26 @@
         ]
       }
     ],
+    "didYouGetIt": [
+      {
+        "file": "did-you-get-it-1",
+        "seconds": 0.78
+      },
+      {
+        "file": "did-you-get-it-2",
+        "seconds": 4.4,
+        "beats": [
+          0.0,
+          0.55,
+          1.07,
+          1.59,
+          2.13,
+          2.65,
+          3.17,
+          3.71
+        ]
+      }
+    ],
     "dieOverThereOrHere": [
       {
         "file": "die-over-there-or-here-1",
@@ -388,6 +444,16 @@
         "seconds": 1.58
       }
     ],
+    "dontBeSquare": [
+      {
+        "file": "dont-be-square-1",
+        "seconds": 2.8,
+        "beats": [
+          0.0,
+          1.48
+        ]
+      }
+    ],
     "dontTouchBlades": [
       {
         "file": "dont-touch-blades-1",
@@ -404,6 +470,12 @@
       {
         "file": "down-up-sideways-1",
         "seconds": 5.89
+      }
+    ],
+    "drawnOutEffort": [
+      {
+        "file": "drawn-out-effort-1",
+        "seconds": 2.88
       }
     ],
     "effort": [
@@ -546,6 +618,12 @@
       {
         "file": "glean-hope-1",
         "seconds": 4.31
+      }
+    ],
+    "gloriousResults": [
+      {
+        "file": "glorious-results-1",
+        "seconds": 2.9
       }
     ],
     "gloryWitnessV1": [
@@ -817,7 +895,7 @@
       },
       {
         "file": "laugh-2",
-        "seconds": 1.56
+        "seconds": 1.43
       }
     ],
     "laughToScream": [
@@ -883,10 +961,32 @@
         "seconds": 7.51
       }
     ],
+    "magicAtHome": [
+      {
+        "file": "magic-at-home-1",
+        "seconds": 4.66,
+        "beats": [
+          0.0,
+          2.55
+        ]
+      }
+    ],
     "magicDefeat": [
       {
         "file": "magic-defeat-1",
         "seconds": 2.1
+      }
+    ],
+    "makeYouHeel": [
+      {
+        "file": "make-you-heel-1",
+        "seconds": 2.38
+      }
+    ],
+    "manOverMachine": [
+      {
+        "file": "man-over-machine-1",
+        "seconds": 3.35
       }
     ],
     "markMyTerritory": [
@@ -987,6 +1087,12 @@
         "seconds": 3.49
       }
     ],
+    "notOffHook": [
+      {
+        "file": "not-off-hook-1",
+        "seconds": 2.45
+      }
+    ],
     "notOnMe": [
       {
         "file": "not-on-me-1",
@@ -1045,6 +1151,12 @@
       {
         "file": "out-of-time-1",
         "seconds": 2.19
+      }
+    ],
+    "painfulAssessment": [
+      {
+        "file": "painful-assessment-1",
+        "seconds": 2.1
       }
     ],
     "poorTaste": [
@@ -1117,6 +1229,12 @@
         "seconds": 2.07
       }
     ],
+    "reconsidering": [
+      {
+        "file": "reconsidering-1",
+        "seconds": 3.24
+      }
+    ],
     "regenTrick": [
       {
         "file": "regen-trick-1",
@@ -1153,6 +1271,12 @@
       {
         "file": "renown-disowned-1",
         "seconds": 5.97
+      }
+    ],
+    "renownedHumility": [
+      {
+        "file": "renowned-humility-1",
+        "seconds": 3.08
       }
     ],
     "retreatObservation": [
@@ -1257,6 +1381,12 @@
         "seconds": 1.36
       }
     ],
+    "speakShortly": [
+      {
+        "file": "speak-shortly-1",
+        "seconds": 1.3
+      }
+    ],
     "spellBlade": [
       {
         "file": "spell-blade-1",
@@ -1301,6 +1431,12 @@
       {
         "file": "spell-turn-v2-1",
         "seconds": 6.23
+      }
+    ],
+    "spinningScissors": [
+      {
+        "file": "spinning-scissors-1",
+        "seconds": 2.06
       }
     ],
     "squireSetup": [
@@ -1487,6 +1623,12 @@
         "seconds": 2.84
       }
     ],
+    "takingToGrave": [
+      {
+        "file": "taking-to-grave-1",
+        "seconds": 2.44
+      }
+    ],
     "thankYou": [
       {
         "file": "thank-you-1",
@@ -1617,6 +1759,16 @@
         "seconds": 1.03
       }
     ],
+    "tooMuchForHim": [
+      {
+        "file": "too-much-for-him-1",
+        "seconds": 1.4
+      },
+      {
+        "file": "too-much-for-him-2",
+        "seconds": 1.33
+      }
+    ],
     "tranquilizerArrow": [
       {
         "file": "tranquilizer-arrow-1",
@@ -1635,6 +1787,22 @@
         "seconds": 2.17
       }
     ],
+    "trySurviving": [
+      {
+        "file": "try-surviving-1",
+        "seconds": 2.76
+      },
+      {
+        "file": "try-surviving-2",
+        "seconds": 2.63
+      }
+    ],
+    "ultimatelyNaught": [
+      {
+        "file": "ultimately-naught-1",
+        "seconds": 2.85
+      }
+    ],
     "undeadRecreation": [
       {
         "file": "undead-recreation-1",
@@ -1645,6 +1813,56 @@
       {
         "file": "underworld-1",
         "seconds": 3.7
+      }
+    ],
+    "unlikeOthers": [
+      {
+        "file": "unlike-others-1",
+        "seconds": 19.86,
+        "beats": [
+          0.0,
+          3.76,
+          7.76,
+          11.32,
+          13.24,
+          16.7
+        ]
+      },
+      {
+        "file": "unlike-others-2",
+        "seconds": 16.42,
+        "beats": [
+          0.0,
+          2.55,
+          6.91,
+          11.13,
+          13.35
+        ]
+      },
+      {
+        "file": "unlike-others-3",
+        "seconds": 16.42,
+        "beats": [
+          0.0,
+          3.11,
+          5.05,
+          7.39,
+          9.03,
+          13.35
+        ]
+      },
+      {
+        "file": "unlike-others-4",
+        "seconds": 16.62,
+        "beats": [
+          0.0,
+          1.07,
+          3.25,
+          7.09,
+          10.55,
+          12.73,
+          15.81
+        ]
       }
     ],
     "victory": [
@@ -1727,6 +1945,12 @@
         "seconds": 2.37
       }
     ],
+    "youGetTheRest": [
+      {
+        "file": "you-get-the-rest-1",
+        "seconds": 1.04
+      }
+    ],
     "youMayNoLonger": [
       {
         "file": "you-may-no-longer-1",
@@ -1735,6 +1959,12 @@
           0.0,
           2.26
         ]
+      }
+    ],
+    "youreGrounded": [
+      {
+        "file": "youre-grounded-1",
+        "seconds": 2.5
       }
     ]
   },
@@ -1976,6 +2206,36 @@
     "thisIsADisaster": "2026-11-24",
     "waitIStabbedYouV1": "2026-11-24",
     "waitIStabbedYouV2": "2026-11-24",
-    "whirlLikeAWind": "2026-11-24"
+    "whirlLikeAWind": "2026-11-24",
+    "spinningScissors": "2026-12-14",
+    "dontBeSquare": "2026-12-14",
+    "addressEveryone": "2026-12-14",
+    "didYouGetIt": "2026-12-14",
+    "tooMuchForHim": "2026-12-14",
+    "makeYouHeel": "2026-12-14",
+    "notOffHook": "2026-12-14",
+    "manOverMachine": "2026-12-14",
+    "ultimatelyNaught": "2026-12-14",
+    "magicAtHome": "2026-12-14",
+    "reconsidering": "2026-12-14",
+    "trySurviving": "2026-12-14",
+    "gloriousResults": "2026-12-14",
+    "renownedHumility": "2026-12-14",
+    "buriedHere": "2026-12-14",
+    "speakShortly": "2026-12-14",
+    "takingToGrave": "2026-12-14",
+    "youGetTheRest": "2026-12-14",
+    "youreGrounded": "2026-12-14",
+    "unlikeOthers": "2026-12-14",
+    "attackEffortI": "2026-12-14",
+    "attackEffortII": "2026-12-14",
+    "attackEffortIII": "2026-12-14",
+    "attackEffortIV": "2026-12-14",
+    "drawnOutEffort": "2026-12-14",
+    "painfulAssessment": "2026-12-14",
+    "attackEffortHuff": "2026-12-14",
+    "attackEffortGrunt": "2026-12-14",
+    "attackEffortBark": "2026-12-14",
+    "attackEffortHa": "2026-12-14"
   }
 }

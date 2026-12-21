@@ -141,6 +141,18 @@ test('a Renown Trial prints no deaths, and still tells me of my own kill and my 
   assert.ok(stop < death.indexOf('addFeed('));
 });
 
+test('once a name will be remembered, each later fall only refreshes that line: nothing else is said of them', () => {
+  const runtime = readFileSync(new URL('./GameRuntime.mjs', import.meta.url), 'utf8');
+  const death = runtime.slice(runtime.indexOf('  #deathEvent(event) {'), runtime.indexOf('  #dying(event, killer) {'));
+  const refresh = death.indexOf('if(this.rememberedKnight?.id===event.victimId){this.#remember(this.rememberedKnight);return;}');
+  assert.ok(refresh > 0, 'the remembered knight’s fall returns once the line is refreshed');
+  // (before any other line of the feed, and before a shared grave, campfire or Rite of Ascension takes them in)
+  assert.ok(refresh < death.indexOf('addFeed(') && refresh < death.indexOf('dragoon-rite-crew') && refresh < death.indexOf('killFeedChoice('));
+  // and the Ascension's one summary line leaves them out
+  const ascension = runtime.slice(runtime.indexOf("if(event.type==='flightTerminalAscended'){"), runtime.indexOf("this.hud.addFeed(feed.text,'ascension');"));
+  assert.ok(ascension.includes('filter(id=>id!==this.rememberedKnight?.id)'));
+});
+
 test('rare lines stay rare, and an ordinary death has none of them', () => {
   for (const source of ['sword', 'fireball', 'so-fist', 'abyss']) {
     const said = sample(death(source));

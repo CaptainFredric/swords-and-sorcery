@@ -8,18 +8,28 @@ import {valkyrieHaloExpiry,valkyrieSmokeHaloState} from './valkyrieSmokeHalo.mjs
 import {valkyrieFlameMaterial,updateValkyrieFlame} from './valkyrieFireVisual.mjs';
 import {FLIGHT_REPEATER,flightRepeaterAim,flightMuzzle,flightDirection,flightRepeaterPitchLimits} from '../../shared/src/flightRepeaterAim.mjs';
 import {ramHitMaterial} from './ramHitFlash.mjs';
+import {SiegePoseMotion} from './siegePoseMotion.mjs';
 import {createQuarrelDetail,ornamentQuarrelSlot,disposeQuarrelDetail} from './flightQuarrelDetail.mjs';
 
 // v2.6 remains checked into this directory as a verifiable rollback.
 const ASSET='/client/assets/props/fight-and-flight/fight-and-flight-v30-sim19p5-dash.glb?v=b7967ba87ffa';
 const QUARREL='/client/assets/props/fight-and-flight/fight-and-flight-v2.7-quarrel.glb?v=f0fb5f44c1ee';
 import {stableFlightCockpitEye} from '../game/flightCameraSafety.mjs';
+const _xAxis = new THREE.Vector3(1, 0, 0);
+const _yAxis = new THREE.Vector3(0, 1, 0);
+const _zAxis = new THREE.Vector3(0, 0, 1);
+const _inverseCradle = new THREE.Quaternion();
+const _counterYaw = new THREE.Quaternion();
+const _counterPitch = new THREE.Quaternion();
+const _boltDir = new THREE.Vector3();
+const _steelTint = new THREE.Color(0x386899);
 const SLOT_NAMES=['Quarrel_Visual_Chambered','Quarrel_Visual_Feed_Next','Quarrel_Visual_Hopper_Top','Quarrel_Visual_Slot_4','Quarrel_Visual_Slot_5','Quarrel_Visual_Slot_6'];
 export class FightFlightRenderer{
   constructor(scene){
     this.scene=scene;this.group=everywhere(new THREE.Group());this.group.name='Fight-and-Flight';
     this.group.visible=false;scene.add(this.group);this.nodes=new Map();this.state=null;
     this.pendingHits=[];this.modelMaterials=[];this.lastMode=null;this.clip=null;this.disposed=false;
+    this.motion=new SiegePoseMotion();this.presentationData=null;
     this.bolts=new Map();this.boltGeometry=new THREE.CylinderGeometry(.027,.032,.33,6);
     this.quarrelPrototype=null;this.quarrelDetail=createQuarrelDetail();this.lastSwordChain=null;this.operator=null;this.ejectionAt=null;
     this.boltMaterial=new THREE.MeshStandardMaterial({color:0xb7a17b,metalness:.35,roughness:.55});
@@ -146,13 +156,27 @@ export class FightFlightRenderer{
       const n=this.nodes.get(name);if(n)n.visible=!rotorAlive||dead;
     }
   }
-  update(now,m,projectiles=[],snapshotTime=now,zones=[],aim=null,operator=null){
+  update(now,rawMachine,projectiles=[],snapshotTime=now,zones=[],aim=null,operator=null,options={}){
     this.drawBolts(projectiles,now,snapshotTime);
     this.drawBurnZones(zones,now);
-    this.drawTerminalSmoke(now,m);
+    this.drawTerminalSmoke(now,rawMachine);
     this.drawTerminalHalos(now,zones);
-    this.drawWreckAftermath(now,m);
-    if(this.state?.id!==m?.id){this.pendingHits=[];this.lastMode=null;for(const e of this.modelMaterials)e.times=[-Infinity,-Infinity];}
+    this.drawWreckAftermath(now,rawMachine);
+    if(this.state?.id!==rawMachine?.id){this.pendingHits=[];this.lastMode=null;this.motion.reset();for(const e of this.modelMaterials)e.times=[-Infinity,-Infinity];}
+    if(!rawMachine||rawMachine.retired||rawMachine.wreckVisualExpired){
+      this.state=rawMachine;this.presentationData=null;this.motion.reset();this.group.visible=false;return;
+    }
+    const frameDt=options.dt>0?options.dt:(this.lastUpdateAt!=null?Math.min(.1,Math.max(0,now-this.lastUpdateAt)):0);
+    this.motion.push(rawMachine,snapshotTime,rawMachine.revision??0);
+    const sampled=this.motion.sample(now,{
+      local:options.local??true,
+      frozen:options.frozen??false,
+      dt:frameDt,
+      fields:['runPitch','crossbowPitch','rotorRpm','flightCharge'],
+      angleFields:['heading','crossbowYaw'],
+    });
+    const m=sampled.pose??rawMachine;
+    this.presentationData=m;
     this.state=m;this.operator=operator;this.group.visible=Boolean(m&&!m.retired&&!m.wreckVisualExpired);
     // High Grounds (including remote team production) does not pass through
     // Practice's explicit asset preload. Begin one lazy load per new machine,
@@ -171,12 +195,12 @@ export class FightFlightRenderer{
     if(!this.model)return;
     // Authored pitched flight pose and actual pilot machine silhouette share
     // the same authoritative run tilt; no unrelated camera dip is applied.
-    const dt=this.lastUpdateAt!=null?Math.min(.1,Math.max(0,now-this.lastUpdateAt)):0;
+    const dt=frameDt;
     this.lastUpdateAt=now;
     this.animation.update(m,now,dt,operator,this.ejectionAt);
     // GLB tracks may sample a root posture, but authoritative flight attitude
     // (and the pilot's rotor collision frame) must win after all blending.
-    this.model.rotation.x=m.runPitch??0;
+    this.model.rotation.set((m.runPitch??0)-(m.chassisPitch??0),0,m.chassisRoll??0);
     // Gimbal motion follows the machine's authoritative replicated joint angles,
     // never a second, visually convenient convergence calculation.
     const rel=Math.atan2(Math.sin((m.crossbowYaw??m.heading??0)-(m.heading??0)),
@@ -194,11 +218,10 @@ export class FightFlightRenderer{
       gimbal.rotation.set(0,yaw-rockYaw,0);
       cradle.rotation.set(-pitch-rockPitch,0,0);
       if(tilter){
-        const xAxis=new THREE.Vector3(1,0,0),yAxis=new THREE.Vector3(0,1,0);
-        const inverseCradle=new THREE.Quaternion().setFromAxisAngle(xAxis,pitch);
-        const counterYaw=new THREE.Quaternion().setFromAxisAngle(yAxis,-.75*yaw);
-        const counterPitch=new THREE.Quaternion().setFromAxisAngle(xAxis,-.32*pitch);
-        tilter.quaternion.copy(inverseCradle.multiply(counterYaw).multiply(counterPitch));
+        _inverseCradle.setFromAxisAngle(_xAxis,pitch);
+        _counterYaw.setFromAxisAngle(_yAxis,-.75*yaw);
+        _counterPitch.setFromAxisAngle(_xAxis,-.32*pitch);
+        tilter.quaternion.copy(_inverseCradle.multiply(_counterYaw).multiply(_counterPitch));
       }
     }
     this.setFailureParts();
@@ -233,7 +256,7 @@ export class FightFlightRenderer{
       for (const { mesh, material } of this.modelMaterials) {
         if (!material.userData.baseEmissive) continue;
         if (steelActive && mesh.visible && (m.health ?? 1) > 0) {
-          material.emissive.copy(material.userData.baseEmissive).lerp(new THREE.Color(0x386899), 0.5 * pulse);
+          material.emissive.copy(material.userData.baseEmissive).lerp(_steelTint, 0.5 * pulse);
           material.emissiveIntensity = material.userData.baseEmission + 0.35 * pulse;
         } else {
           material.emissive.copy(material.userData.baseEmissive);
@@ -263,8 +286,8 @@ export class FightFlightRenderer{
         this.scene.add(mesh);this.bolts.set(p.id,mesh);}
       const span=Math.max(0,Math.min(.12,now-stamp));
       mesh.position.set(p.position.x+p.velocity.x*span,p.position.y+p.velocity.y*span,p.position.z+p.velocity.z*span);
-      const dir=new THREE.Vector3(p.velocity.x,p.velocity.y,p.velocity.z).normalize();
-      mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),dir);
+      _boltDir.set(p.velocity.x,p.velocity.y,p.velocity.z).normalize();
+      mesh.quaternion.setFromUnitVectors(_zAxis,_boltDir);
     }
     for(const [id,mesh] of this.bolts)if(!keep.has(id)){mesh.removeFromParent();this.bolts.delete(id);}
   }

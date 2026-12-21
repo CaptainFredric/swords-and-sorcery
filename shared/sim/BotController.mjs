@@ -359,6 +359,9 @@ function dropBehind(actor, foe, world) {
 function chooseCombatIntent(room, actor, target, distance, ai, nowSec, random, aggression, profile, skill = botSkill(actor), peaceful = false, world = room.world) {
   // (a guard up for a blow that has been turned is let go at once to answer the opening it made: a parry followed up)
   const read = readOf(ai, target.id);
+  // (a Bot Duel's rival is where a newcomer first meets a knight: there its courtesy is kept, not merely likely (the mode's
+  // newcomerCourtesy); a Practice drill fights a knight standing to watch it as it always has)
+  const duelCourtesy = room.courtesy === true && target.actorKind === 'human';
   // (its guard has just stopped a blow: decided once for each, whether it answers)
   const justStopped = nowSec - read.answeredAt < COUNTER_SEC;
   if (justStopped && ai.counterFor !== read.answeredAt) {
@@ -437,22 +440,28 @@ function chooseCombatIntent(room, actor, target, distance, ai, nowSec, random, a
   const incoming = skill.yields && distance <= FOE_REACH ? nextContactAt(target, nowSec) : null;
   const wary = Number(skill.yields) + lesson(read, 'traded', nowSec, skill, 2);
   const losing = incoming !== null && incoming < nowSec + SWORD_STRIKE_TIMES[0] && !open && (wary >= 1 || random() < wary);
-  const resting = nowSec < (ai.breathUntil ?? -Infinity) && !open && !countering;
+  // (a courteous step off holds though the foe still reels from the blow before it)
+  const resting = nowSec < (ai.breathUntil ?? -Infinity) && ((!open && !countering) || (ai.courteousRest && !showsFight(read, nowSec, { walking: false })));
   const waiting = !open && !countering && waitsOut(target, ai, read, nowSec, random, skill);
   if (!retreating && !answerGuard && !losing && !resting && !waiting && profile.sword && inReach) {
     if (beginAttack(room, actor.id, nowSec)) {
       // (held a whole chain, or as long as it likes before deciding again; a foe left open, pressed to the end)
       const [least, spread] = open ? [1.9, 0.3] : skill.chain;
       ai.attackReleaseAt = nowSec + least + random() * spread;
-      const fighting = showsFight(read, nowSec);
+      const fighting = showsFight(read, nowSec, { walking: !duelCourtesy });
+      // (one, unhurried, at a foe who has not raised a hand; in a duel, even reeling from the last, they are not pressed,
+      // and by a courteous knight, the Squire's or the Knight's, always)
+      const courteous = !fighting && ((duelCourtesy && (skill.courtesy ?? 0) >= 0.5) || random() < (skill.courtesy ?? 0));
       // how long an exchange it means this to be (one blow where a guard has just given it the moment, or at a guard
       // it means to wear down; one, unhurried, at a foe who has not raised a hand), then a step off before the next
-      if (skill.bout && !reeling(target, nowSec)) {
-        const strikes = countering || target.guarding || (!fighting && random() < (skill.courtesy ?? 0)) ? 1 : open ? 3 : boutOf(skill, random);
+      if (skill.bout && ((duelCourtesy && courteous) || !reeling(target, nowSec))) {
+        const strikes = countering || target.guarding || courteous ? 1 : open ? 3 : boutOf(skill, random);
         ai.attackReleaseAt = Math.min(ai.attackReleaseAt, nowSec + boutHold(strikes));
         const [rest, more] = skill.breath ?? [0, 0];
-        const held = fighting ? 0 : 1.3 * (skill.courtesy ?? 0);
+        // (and a step off after it: in a duel a long one, time for a newcomer to find their guard)
+        const held = fighting ? 0 : (duelCourtesy ? 3.5 : 1.3) * (skill.courtesy ?? 0);
         ai.breathUntil = nowSec + boutHold(strikes) + rest + random() * more + held;
+        ai.courteousRest = duelCourtesy && courteous;
       }
     }
     return;
@@ -461,8 +470,11 @@ function chooseCombatIntent(room, actor, target, distance, ai, nowSec, random, a
   // (a Gale, to a knight who knows its worth, is for a foe with a drop behind them; otherwise only now and then)
   // (one that turns through its spells judges the next in turn, never the one last in its hand)
   const galeWorth = profile.spellCycle || actor.spell !== 'gale' || !(skill.edgeGale > 0) || dropBehind(actor, target, world) || random() >= skill.edgeGale;
-  // (a foe who has not raised a hand is not thrown at from across the yard by one with any courtesy)
-  const unfair = !showsFight(read, nowSec) && random() >= 1 - (skill.courtesy ?? 0) * 0.8;
+  // (a foe who has not raised a hand is not thrown at from across the yard: now and then, by one with any courtesy; in
+  // a duel never, by a courteous knight, the Squire's or the Knight's: a chance drawn at every thought soon gives way)
+  const courtesy = skill.courtesy ?? 0;
+  const unfair = !showsFight(read, nowSec, { walking: !duelCourtesy })
+    && ((duelCourtesy && courtesy >= 0.5) || random() >= 1 - courtesy * 0.8);
   if (!retreating && profile.spells && galeWorth && !unfair && (answerGuard || waiting || castNow || random() < 0.42 * aggression)) {
     // one that turns through its spells casts the next in turn that can reach (a Gale only from close by)
     const spell = profile.spellCycle ? nextCycledSpell(profile.spellCycle, ai.lastSpell, distance, (id) => castRange(spellFor(id))) : actor.spell;
@@ -998,13 +1010,15 @@ function patrol(actor, ai, nowSec, random, world) {
 function selectTeamGoal(room, actor, ai, nowSec) {
   if(room.mode==='RESTLESS_DAY'){
     const goalPos=modeCall(room,'botGoal',actor);
-    const enemy=foesOf(room,actor,['human','bot']).filter(p=>distance2d(actor,p)<6.5)
+    const enemy=foesOf(room,actor,['human','bot'])
+      .filter(p=>distance2d(actor,p)<6.5&&Math.abs((p.position?.y??0)-(actor.position?.y??0))<=2.6)
       .sort((a,b)=>distance2d(actor,a)-distance2d(actor,b))[0]??null;
     return {target:enemy,goalPos,holdRing:false};
   }
   if (room.mode === 'HIGH_GROUNDS') {
     const goalPos = highGroundsBotGoal(room, actor);
-    const enemy = foesOf(room, actor).filter(p => distance2d(actor, p) < 9)
+    const enemy = foesOf(room, actor)
+      .filter(p => distance2d(actor, p) < 9 && Math.abs((p.position?.y ?? 0) - (actor.position?.y ?? 0)) <= 3.5)
       .sort((a,b) => distance2d(actor,a) - distance2d(actor,b))[0] ?? null;
     return { target: enemy, goalPos, holdRing: Boolean(goalPos) };
   }
@@ -1196,7 +1210,8 @@ export function stepBotControllers(
   const peaceful = peaceHolds(room, nowSec, { isPlayer: (actor) => Boolean(actor) && targetKinds.includes(actor.actorKind) });
 
   for (const actor of room.players.values()) {
-    if (!allowedKinds.has(actor.actorKind) || !actor.alive || room.inspectionFrozenActors?.has(actor.id)) continue;
+    // (Practice's Squire Lowe Lee is a dummy no controller plays: practiceAlly.mjs walks him)
+    if (!allowedKinds.has(actor.actorKind) || actor.practiceAlly || !actor.alive || room.inspectionFrozenActors?.has(actor.id)) continue;
     // Machine AI owns mounted pilots and their ordinary foot navigation
     // back to an intact, unoccupied machine. Regular foot combat resumes
     // when their assigned machine is destroyed or unavailable.
@@ -1236,12 +1251,23 @@ export function stepBotControllers(
       if(actor.guarding)setGuard(room,actor.id,false,nowSec);
       const destination=modeCall(room,'botGoal',actor);
       if(destination){
+        if(!ai.carryProgressAt||nowSec-ai.carryProgressAt>=0.75){
+          if(ai.carryProgressPos&&Math.hypot(actor.position.x-ai.carryProgressPos.x,actor.position.z-ai.carryProgressPos.z)<0.35
+            &&Math.hypot(actor.position.x-destination.x,actor.position.z-destination.z)>1.2){
+            ai.avoidDirection=-(ai.avoidDirection||1);
+            ai.carrySteerUntil=nowSec+0.95;
+          }
+          ai.carryProgressAt=nowSec;
+          ai.carryProgressPos={x:actor.position.x,z:actor.position.z};
+        }
         const route=wayToward(world,actor,{position:destination},ai,nowSec);
         const aim=route??destination;
-        actor.input.yaw=yawToward(actor,{position:aim});
+        const clearing=(ai.carrySteerUntil??-Infinity)>nowSec;
+        actor.input.yaw=clearing?(destination.z>actor.position.z?Math.PI:0):yawToward(actor,{position:aim});
         actor.yaw=actor.input.yaw;
-        actor.input.forward=Math.hypot(actor.position.x-destination.x,actor.position.z-destination.z)>1?1:0;
-        actor.input.right=0;actor.input.jump=false;actor.input.sprint=false;
+        actor.input.forward=clearing?0.45:(Math.hypot(actor.position.x-destination.x,actor.position.z-destination.z)>1?1:0);
+        actor.input.right=clearing?(ai.avoidDirection||1)*0.85:0;
+        actor.input.jump=false;actor.input.sprint=false;
       }else{
         actor.input.forward=0;actor.input.right=0;actor.input.sprint=false;
       }
@@ -1283,21 +1309,38 @@ export function stepBotControllers(
     }
 
     if (!target) {
-      // The Restless Day monument is not a humanoid foe: attacking bots must
-      // actually swing at its shared structure collision, not idle beside it.
-      if(room.mode==='RESTLESS_DAY'&&actor.team===TEAMS.ATTACKERS&&
-        (room.restlessDay?.phase??0)>=2&&room.structures?.entities?.['rightful-renowner']?.health>0){
-        const monument={position:room.restlessDay.renowner.position};
-        const distance=distance2d(actor,monument);
-        if(distance<5.5){
+      // The Restless Day monument and gates are not humanoid foes: attacking
+      // bots must swing at their shared structure collisions instead of idling.
+      if(room.mode==='RESTLESS_DAY'&&actor.team===TEAMS.ATTACKERS){
+        const phase=room.restlessDay?.phase??0;
+        const gateId=phase===0?'outer-gate':'inner-gate';
+        const gateZ=phase===0?-24:22;
+        if(phase<2&&(room.structures?.entities?.[gateId]?.health??0)>0
+          &&Math.abs(actor.position.x)<=3.2&&Math.abs(actor.position.z-gateZ)<=3.8&&actor.position.y<2){
+          const gateTarget={position:{x:0,y:0,z:gateZ}};
+          const distance=Math.abs(actor.position.z-gateZ);
           ai.patrol=null;
-          actor.input.yaw=yawToward(actor,monument);actor.yaw=actor.input.yaw;
-          actor.input.forward=distance>3.65?1:0;actor.input.right=0;actor.input.sprint=false;
-          if(distance<4.7&&!actor.attackHeld&&nowSec>=(ai.nextThinkAt??0)&&beginAttack(room,actor.id,nowSec)){
+          actor.input.yaw=yawToward(actor,gateTarget);actor.yaw=actor.input.yaw;
+          actor.input.forward=distance>2.6?1:0;actor.input.right=0;actor.input.sprint=false;
+          if(distance<=3.6&&!actor.attackHeld&&nowSec>=(ai.nextThinkAt??0)&&beginAttack(room,actor.id,nowSec)){
             ai.attackReleaseAt=nowSec+1.95;
-            ai.nextThinkAt=nowSec+2.2;
+            ai.nextThinkAt=nowSec+2.1;
           }
           continue;
+        }
+        if(phase>=2&&room.structures?.entities?.['rightful-renowner']?.health>0){
+          const monument={position:room.restlessDay.renowner.position};
+          const distance=distance2d(actor,monument);
+          if(distance<5.5){
+            ai.patrol=null;
+            actor.input.yaw=yawToward(actor,monument);actor.yaw=actor.input.yaw;
+            actor.input.forward=distance>3.35?1:0;actor.input.right=0;actor.input.sprint=false;
+            if(distance<4.7&&!actor.attackHeld&&nowSec>=(ai.nextThinkAt??0)&&beginAttack(room,actor.id,nowSec)){
+              ai.attackReleaseAt=nowSec+1.95;
+              ai.nextThinkAt=nowSec+2.2;
+            }
+            continue;
+          }
         }
       }
       if (teamGoal.goalPos) {
@@ -1309,22 +1352,33 @@ export function stepBotControllers(
           ? Math.hypot(actor.position.x-teamGoal.goalPos.x,
               actor.position.y-teamGoal.goalPos.y,actor.position.z-teamGoal.goalPos.z)
           : distance2d(actor, { position: teamGoal.goalPos });
-        const closeEnough = teamGoal.holdRing ? dist <= 2.2 : dist <= 1.2;
+        const ladder = room.mode==='RESTLESS_DAY'
+          ?room.restlessDay?.ladders?.find(l=>l.state==='deployed'&&
+            Math.abs(actor.position.x-l.position.x)<2.5&&
+            Math.abs(actor.position.z-l.position.z)<12) : null;
+        const closeEnough = teamGoal.holdRing ? dist <= 2.2
+          : (ladder && actor.team === TEAMS.ATTACKERS && actor.position.y < 1) ? dist <= 0.45 : dist <= 1.2;
         if (!closeEnough) {
+          if (!ai.goalProgressAt || nowSec - ai.goalProgressAt >= 0.9) {
+            if (ai.goalProgressPos && Math.hypot(actor.position.x - ai.goalProgressPos.x, actor.position.z - ai.goalProgressPos.z) < 0.35 && dist > 2.2) {
+              ai.avoidDirection = -(ai.avoidDirection || 1);
+              ai.goalSteerUntil = nowSec + 0.85;
+              ai.routeCheckAt = -Infinity;
+            }
+            ai.goalProgressAt = nowSec;
+            ai.goalProgressPos = { x: actor.position.x, z: actor.position.z };
+          }
           // Once at a deployed ladder, take its actual incline directly: planar
           // navigation otherwise treats the solid wall as a route to avoid.
-          const ladder = room.mode==='RESTLESS_DAY'
-            ?room.restlessDay?.ladders?.find(l=>l.state==='deployed'&&
-              Math.abs(actor.position.x-l.position.x)<2.5&&
-              Math.abs(actor.position.z-l.position.z)<12) : null;
           const way = ladder&&actor.team===TEAMS.ATTACKERS&&actor.position.z<teamGoal.goalPos.z
             ?teamGoal.goalPos:wayToward(world, actor, { position: teamGoal.goalPos }, ai, nowSec);
           const aimAt = way ?? teamGoal.goalPos;
+          const steering = (ai.goalSteerUntil ?? -Infinity) > nowSec;
           actor.input.yaw = yawToward(actor, { position: aimAt });
           actor.yaw = actor.input.yaw;
-          actor.input.forward = 1;
-          actor.input.right = 0;
-          actor.input.sprint = (dist > BOT_SPRINT_DISTANCE && (actor.guardStamina ?? 100) > BOT_SPRINT_STAMINA_RESERVE) || (Boolean(room.overtime) && dist > 2.0);
+          actor.input.forward = steering ? 0.5 : 1;
+          actor.input.right = steering ? (ai.avoidDirection || 1) * 0.85 : 0;
+          actor.input.sprint = !steering && ((dist > BOT_SPRINT_DISTANCE && (actor.guardStamina ?? 100) > BOT_SPRINT_STAMINA_RESERVE) || (Boolean(room.overtime) && dist > 2.0));
         } else {
           actor.input.forward = 0;
           actor.input.right = 0;

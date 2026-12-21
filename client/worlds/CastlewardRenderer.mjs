@@ -11,6 +11,7 @@ import { archeryTarget, barrel, crate, flowers, lanternPost, pavilion, pennant, 
 import { everywhere } from '../game/viewLayers.mjs';
 import { chimneySmoke } from './kit/chimneySmoke.mjs';
 import { createWind, crownWeight, flutterCloth, nearestHolder, poleWeight, setWindWeights, swayFoliage } from './kit/wind.mjs';
+import { buildStandbyTents } from './kit/standbyTent.mjs';
 
 // Late afternoon over Castleward: a warm low sun, a neutral sky fill and a honey haze. The game runtime applies the
 // hemisphere and sun from here (the other worlds keep the default moonlit presentation).
@@ -98,6 +99,9 @@ export class CastlewardRenderer {
     this.#sky();
     // the village is lived in: a hearth lit in every cottage, its smoke leaning with the wind
     this.smoke = chimneySmoke(this.group, this.chimneys ?? [], { wind: [0.75, -0.66] });
+    // Standby / Travel Tent prototype pair ("STANDBY, SPELLBLADE" / "ENTER" -> "EXIT")
+    this.standbyTents = buildStandbyTents(CASTLEWARD.standbyTents);
+    this.group.add(this.standbyTents.group);
 
     const shadowless = new Set(['ground']);
     for (const [name, builder] of Object.entries(batch)) {
@@ -503,13 +507,18 @@ export class CastlewardRenderer {
     if(this.biByeRoomCode!==snapshot?.roomCode){this.biByeRoomCode=snapshot?.roomCode;this.biByeMotion=new BiByeMotion();}
     if((snapshot?.bibyeRevision??0)<this.biByeMotion.revision)return;
     this.biByePresentationOptions = options;
-    this.biByeMotion.push(snapshot?.bibyeBallista ?? null, snapshot?.bibyeProjectiles ?? [], snapshot?.serverTime ?? serverNow,snapshot?.bibyeRevision??0);
+    const bId = snapshot?.bibyeBallista?.id;
+    const machineIds = new Set((snapshot?.machines ?? []).map((m) => m?.id).filter(Boolean));
+    const projectiles = bId
+      ? (snapshot?.bibyeProjectiles ?? []).filter((p) => !p.ballistaId || p.ballistaId === bId || !machineIds.has(p.ballistaId))
+      : (snapshot?.bibyeProjectiles ?? []);
+    this.biByeMotion.push(snapshot?.bibyeBallista ?? null, projectiles, snapshot?.serverTime ?? serverNow,snapshot?.bibyeRevision??0);
     this.biByeLlistaData = snapshot?.bibyeBallista ?? null;
-    this.biByeProjectilesData = snapshot?.bibyeProjectiles ?? [];
+    this.biByeProjectilesData = projectiles;
     this.biByeServerTime = serverNow;
   }
 
-  update(timeSec, camera = null) {
+  update(timeSec, camera = null, dt = null) {
     this.wind?.update(timeSec);
     this.smoke?.update(timeSec);
     for (const flame of this.flames) {
@@ -525,11 +534,14 @@ export class CastlewardRenderer {
     for (const cloth of this.banners) cloth.rotation.x = -0.05 * (0.5 + 0.5 * Math.sin(timeSec * 1.2 + cloth.userData.phase));
     for (const rune of this.runes) rune.material.emissiveIntensity = 0.75 + Math.sin(timeSec * 1.4) * 0.2;
     if (camera && this.sky) this.sky.position.copy(camera.position);
-    const view = this.biByeMotion.sample(this.biByeServerTime ?? timeSec, this.biByePresentationOptions?.local, this.biByePresentationOptions?.frozen);
+    const stepDt = dt > 0 ? dt : (this.lastBiByeUpdateAt != null ? Math.max(0, Math.min(0.1, timeSec - this.lastBiByeUpdateAt)) : null);
+    this.lastBiByeUpdateAt = timeSec;
+    const view = this.biByeMotion.sample(this.biByeServerTime ?? timeSec, this.biByePresentationOptions?.local, this.biByePresentationOptions?.frozen, stepDt);
     this.biByeLlista?.update(view.clock, view.ballista, view.projectiles);
   }
 
   dispose() {
+    this.standbyTents?.dispose();
     this.biByeLlista?.dispose();
     this.scene.remove(this.group);
     const materials = new Set();

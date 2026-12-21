@@ -597,7 +597,7 @@ test('touch objective, killfeed, drive pressure and subtitles use separate mobil
  const mobile=await readFile(new URL('../mobile.css',import.meta.url),'utf8');
  const siege=await readFile(new URL('../siege-hud.css',import.meta.url),'utf8');
  const play=await readFile(new URL('../playability.css',import.meta.url),'utf8');
- assert.match(mobile,/\.touch-ui \.kill-feed \{[\s\S]*top:var\(--mobile-feed-top, calc\(var\(--safe-t\) \+ 72px\)\)/);
+ assert.match(mobile,/\.touch-ui \.kill-feed \{[\s\S]*top:var\(--feed-top, calc\(var\(--safe-t\) \+ 72px\)\)/);
  assert.match(mobile,/\.touch-ui \.hud-status-stack \{[\s\S]*left:max\(/);
  assert.match(siege,/\.touch-ui \.drive-housing \{[\s\S]*top:calc\(var\(--safe-t,0px\) \+ 66px\)/);
  assert.match(play,/\.touch-ui \.hud\.ballista-mounted #subtitle \{[\s\S]*--siege-gauge-height, 54px\) \+ 7px/);

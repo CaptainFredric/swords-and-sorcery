@@ -1,7 +1,7 @@
 import {FLIGHT_REPEATER} from '../../shared/src/flightRepeaterAim.mjs';
 import {highGroundsHudView} from './highGroundsHudView.mjs';
 import { renownTrialsView } from './renownTrialsView.mjs';
-import {restlessDayHudView} from './restlessDayHudView.mjs';
+import {restlessDayHudView, restlessContextPrompt} from './restlessDayHudView.mjs';
 import {soFistHudView} from './soFistHudView.mjs';
 import {dragOonHudView} from './dragOonHudView.mjs';
 import {mountedSiegeSkillTile} from './mountedSiegeSkillTile.mjs';
@@ -26,6 +26,7 @@ import { biByeHudView, biByeDesktopInstruments } from './biByeHudView.mjs';
 import { AfflictionPanel } from './AfflictionPanel.mjs';
 import { SiegeMachinePicker } from './SiegeMachinePicker.mjs';
 import {killFeedSpans} from '../game/killFeedColor.mjs';
+import { siegePracticeMarks } from './siegePracticeMarks.mjs';
 
 const HIT_MARKERS = Object.freeze({
   hit: { priority: 1, milliseconds: 160 },
@@ -615,7 +616,7 @@ export class HUD {
     this.spell.classList.toggle('preselect', prepared.phase === 'startup');
     // Flight to the Valkyrie uses the very same configurable E binding, not
     // the Spellblade's ground Dash cooldown. Give it a real visible tile.
-    const flightMachine=inFlight?snapshot?.fightFlight:null;
+    const flightMachine=inFlight?(snapshot?.machines?.find(m=>m?.id===local.operatingFightFlightId)??snapshot?.fightFlight):null;
     const dashFace=inFlight?'flightDash':'dash';
     if(this.dash.dataset.face!==dashFace){
       this.dash.dataset.face=dashFace;
@@ -798,7 +799,7 @@ export class HUD {
     // The old 330px black instruction placard obscured the forward aim.
     this.ballistaPanel.hidden = !siege || Boolean(local.operatingBallistaId) ||
       Boolean(local.operatingRamId) || isFlight || gauge?.kind === 'ram' || gauge?.kind === 'dragoon';
-    const prompt=hellpingContextPrompt(local,snapshot,this.ballistaControls?.bindings,serverNow);
+    const prompt=hellpingContextPrompt(local,snapshot,this.ballistaControls?.bindings,serverNow)??restlessContextPrompt(local,snapshot,this.ballistaControls?.bindings);
     this.siegeContextPrompt.hidden=!prompt;
     this.siegeContextAction=prompt?.action??null;
     this.siegeContextPrompt.disabled=!prompt?.action;
@@ -809,7 +810,7 @@ export class HUD {
       this.siegeContextPrompt.querySelector('strong').textContent=prompt.label;
       this.siegeContextPrompt.querySelector('small').textContent=prompt.detail;
     }
-    const bow=local.alive&&local.operatingBallistaId?snapshot?.bibyeBallista:null;
+    const bow=local.alive&&local.operatingBallistaId?(snapshot?.machines?.find(m=>m?.id===local.operatingBallistaId)??snapshot?.bibyeBallista):null;
     this.ballistaSweepTile.hidden=!bow;
     if(bow){
       const sweep=biByeSweepCooldownView(bow,serverNow);
@@ -854,6 +855,16 @@ export class HUD {
       });
       setChip('view',inst.view.key,inst.view.label);
     }
+    // the Practice Yard: a machine's attack and Skill go on regardless; the brass ∞ says so (siegePracticeMarks.mjs)
+    const yard=siegePracticeMarks(local,snapshot,serverNow);
+    this.medescisionTiles[0]?.classList.toggle('practice',yard.attack);
+    this.flightSkillTile.classList.toggle('practice',yard.skill&&!this.flightSkillTile.hidden);
+    this.ballistaInstruments.querySelector('[data-bi-inst="primary"]')?.classList.toggle('siege-practice',yard.attack);
+    this.ballistaInstruments.querySelector('[data-bi-inst="secondary"]')?.classList.toggle('siege-practice',yard.skill);
+    this.flightChargeRail?.querySelector('.flight-desktop-ammo')?.classList.toggle('siege-practice',yard.attack&&isFlight);
+    this.root.querySelector('[data-dg-act="spray"]')?.classList.toggle('siege-practice',yard.attack);
+    this.root.querySelector('[data-dg-act="skill"]')?.classList.toggle('siege-practice',yard.skill);
+    this.root.querySelector('[data-dg-act="steam"]')?.classList.toggle('siege-practice',Boolean(yard.steam));
     const rowWidthNow=this.abilityRow?.offsetWidth??0;
     if(rowWidthNow!==this.lastAbilityRowWidth){
       this.lastAbilityRowWidth=rowWidthNow;
@@ -926,7 +937,7 @@ export class HUD {
         this.duelScore.setAttribute('aria-label', `You ${duel.mine}, ${duel.rival} ${duel.theirs}`);
       }
     }
-    const btView = snapshot.mode==='RESTLESS_DAY'?restlessDayHudView(local,snapshot,serverNow):snapshot.mode==='HIGH_GROUNDS' ? highGroundsHudView(local,snapshot,serverNow) : breakthroughHudView(local, snapshot, serverNow);
+    const btView = snapshot.mode==='RESTLESS_DAY'?restlessDayHudView(local,snapshot,serverNow,this.ballistaControls?.bindings):snapshot.mode==='HIGH_GROUNDS' ? highGroundsHudView(local,snapshot,serverNow) : breakthroughHudView(local, snapshot, serverNow);
     const sbView = siegeBladesHudView(local, snapshot, serverNow);
     this.siegeBladesHud?.classList.toggle('hidden', !sbView.visible);
     if (sbView.visible) {
@@ -1379,6 +1390,7 @@ export class HUD {
     this.subtitlePending = speaker;
     this.subtitleShow = setTimeout(() => {
       this.subtitlePending = null;
+      this.speechShown = null;
       this.subtitleSpeaker = speaker;
       line.replaceChildren();
       if (name) {
@@ -1403,10 +1415,56 @@ export class HUD {
     }, Math.max(0, delay) * 1000);
   }
 
+  /**
+   * The phrase a long speech has got to (voiceLecture.mjs), given every frame while it can be heard: { text, name,
+   * speaker }, or null for none. It only has the caption while nobody else needs it: another knight's words take it, and
+   * when they are done the speech is written again from wherever it has got to.
+   */
+  speechCaption(said, speaker = said?.speaker ?? null) {
+    const line = this.subtitleLine;
+    if (!line) return;
+    const shown = this.speechShown;
+    if (!said) {
+      if (shown && shown.speaker === speaker) {
+        this.speechShown = null;
+        this.subtitleSpeaker = null;
+        line.classList.remove('show');
+        this.#syncMachineCaptionClearance();
+      }
+      return;
+    }
+    if (shown ? shown.speaker === speaker && shown.text === said.text : line.classList.contains('show')) return;
+    this.speechShown = { speaker, text: said.text };
+    this.subtitleSpeaker = speaker;
+    line.replaceChildren();
+    if (said.name) {
+      const who = document.createElement('b');
+      who.textContent = said.name;
+      line.append(who);
+    }
+    const words = document.createElement('span');
+    words.textContent = said.text;
+    line.append(words);
+    line.classList.toggle('mine', !said.name);
+    line.classList.add('show');
+    this.#syncMachineCaptionClearance();
+  }
+
   // the beats of a line not yet reached: never shown once it is over or cut off
   #clearCues() {
     for (const cue of this.subtitleCues ?? []) clearTimeout(cue);
     this.subtitleCues = [];
+  }
+
+  /** `speaker` is still saying it (a line that goes round and round): his caption stays, if it is the one up. */
+  subtitleHold(speaker, seconds) {
+    const line = this.subtitleLine;
+    if (!line || this.subtitleSpeaker !== speaker || this.speechShown || !line.classList.contains('show')) return;
+    clearTimeout(this.subtitleHide);
+    this.subtitleHide = setTimeout(() => {
+      line.classList.remove('show');
+      this.#syncMachineCaptionClearance();
+    }, seconds * 1000);
   }
 
   /**

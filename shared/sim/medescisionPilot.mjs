@@ -253,6 +253,9 @@ function steer(room, m, goal, ai, { ideal = P.keepRange, deadZone = 2.5, now, cr
     if (Math.abs(forward) > 0.3 && flat(ai.lastPos, at) < 0.6) { ai.side = -ai.side; shuffle(); }
     ai.lastPos = { x: at.x, z: at.z }; ai.lastSampleAt = now;
   }
+  // (a full sideways stick with no throttle is the assisted turn, a crawl round for a person on a stick: the pilot
+  // steers its own turns, so with no throttle it stays just short of asking for one)
+  if (forward === 0) right = clamp(right, -0.9, 0.9);
   return { forward, right, sprint };
 }
 

@@ -24,6 +24,9 @@ import { removeDragOonOccupant, assignDragOonCrewInstant, computeDragOonInfusion
 import { setDragOonRiteCommit } from './dragOonRite.mjs';
 import { clampDragOonFuel, effectiveFuelCapacity } from './dragOonThermal.mjs';
 import { triggerAllAbortDestruction } from './dragOon.mjs';
+import { leaveMedescisions } from './medescision.mjs';
+import { stepPracticeAlly } from './practiceAlly.mjs';
+import { stepStandbyTents } from './standbyTents.mjs';
 
 const PRACTICE_REJECTED = 'Available in Practice only.';
 
@@ -61,7 +64,8 @@ function isPractice(room) {
 }
 
 function findPracticeDummy(room) {
-  return [...room.players.values()].find((player) => player.actorKind === 'dummy') ?? null;
+  // (the drill dummy: Squire Lowe Lee is a dummy too, but stands beside it: practiceAlly.mjs)
+  return [...room.players.values()].find((player) => player.actorKind === 'dummy' && !player.practiceAlly) ?? null;
 }
 
 function neutralInput(player) {
@@ -90,6 +94,8 @@ function resetActorAtSpawn(player, spawn, nowSec) {
   player.aboardDragOonId = null;
   player.dragOonStation = null;
   player.dragOonTransition = null;
+  player.operatingMedescisionId = null;
+  player.medescisionPatientOf = null;
   player.health = player.maxHealth;
   player.guardStamina = guardProfile(player.knightClass).capacity;
   player.guarding = false;
@@ -183,6 +189,7 @@ export function resetPracticePlayer(room, playerId, nowSec, destination = null) 
   if(player.operatingRamId&&room.soFistication)dismountSoFistication(room,room.soFistication,player,{force:true});
   if(player.operatingFightFlightId&&room.fightFlight)dismountFightFlight(room,room.fightFlight,player,{force:true,at:nowSec});
   if((player.operatingDragOonId||player.aboardDragOonId)&&room.dragOon)removeDragOonOccupant(room,room.dragOon,player,{at:nowSec,reason:'reset'});
+  if(player.operatingMedescisionId||player.medescisionPatientOf)leaveMedescisions(room,player,nowSec);
   if (room.stPerryState?.byPlayer && !room.stPerryState.unlocked) {
     const prog = room.stPerryState.byPlayer.get(playerId);
     if (prog && !prog.unlocked) {
@@ -587,6 +594,8 @@ export function stepPracticeActors(room, nowSec, world = room.world, { random = 
      !(room.inspectionEnabled&&(incoming.aiSuspended||incoming.id===room.inspectionControlId)))
     seekSpellbladeSiegeMachine(room,incoming,nowSec);
   stepPracticeSiegeOperators(room,nowSec,world);
+  stepPracticeAlly(room,nowSec,world);
+  stepStandbyTents(room,nowSec,world);
   const dummy = findPracticeDummy(room);
   if (!dummy) return;
   if (room.inspectionEnabled && (dummy.aiSuspended || dummy.id === room.inspectionControlId)) {

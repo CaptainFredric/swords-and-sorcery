@@ -8,6 +8,7 @@ import { everywhere } from '../game/viewLayers.mjs';
 import { MachineAnimationComposition } from './MachineAnimationComposition.mjs';
 import { DRAG_OON_GEOMETRY, DRAG_OON_TUNING } from '../../shared/src/dragOonConfig.mjs';
 import { dragOonCannonAngles } from '../../shared/sim/dragOonGeometry.mjs';
+import { SiegePoseMotion, lerp, lerpAngle } from './siegePoseMotion.mjs';
 
 export const DRAG_OON_ASSETS = Object.freeze({
   master: '/client/assets/props/drag-oon/drag-oon-v4.2-master.glb?v=8c7c4dbbf08e4f86',
@@ -138,6 +139,8 @@ export class DragOonRenderer {
     // Animation timers / hysteresis state
     this.hitFlashUntil = 0;
     this.steamBurstAt = -Infinity;
+    this.motion = new SiegePoseMotion();
+    this.presentationData = null;
     this.lastSteamSeqSeen = null;
     this.campBlend = 0;
     this.riteSealBlend = 0;
@@ -440,8 +443,6 @@ export class DragOonRenderer {
     let nodeName = 'cam_aim_external';
     if (role === 'passenger' && st) {
       nodeName = view === 'sight' ? `fx_spellcast_${st.id}` : st.cameraNode;
-    } else if (view === 'cockpit') {
-      nodeName = 'fp_camera';
     } else if (view === 'sight') {
       nodeName = 'cam_gunner_exterior';
     } else if (airborne) {
@@ -459,8 +460,6 @@ export class DragOonRenderer {
     // Fallback math aligned with Castleward frame
     const local = role === 'passenger' && st
       ? (view === 'sight' ? st.aperture : st.camera)
-      : view === 'cockpit'
-      ? DRAG_OON_GEOMETRY.cameras.fp
       : view === 'sight'
       ? DRAG_OON_GEOMETRY.cameras.gunnerExterior
       : airborne
@@ -667,13 +666,45 @@ export class DragOonRenderer {
     comp.end();
   }
 
-  update(serverNow, m, dt = 1 / 60, options = {}) {
-    if (!m || m.retired || m.wreckVisualExpired) {
+  update(serverNow, rawMachine, dt = 1 / 60, options = {}) {
+    if (!rawMachine || rawMachine.retired || rawMachine.wreckVisualExpired) {
+      this.motion.reset();
+      this.presentationData = null;
       this.root.visible = false;
       return;
     }
+    let m = rawMachine;
+    let poseClock = serverNow;
+    if (options.snapshotTime != null) {
+      this.motion.push(rawMachine, options.snapshotTime, rawMachine.revision ?? 0);
+      const sampled = this.motion.sample(serverNow, {
+        local: options.local ?? true,
+        frozen: options.frozen ?? false,
+        dt,
+        fields: ['cannonPitch', 'speed', 'heat'],
+        angleFields: ['heading', 'cannonYaw', 'chassisPitch', 'chassisRoll'],
+        arrayFields: ['wheelRolls'],
+      });
+      if (sampled.pose) {
+        m = sampled.pose;
+        poseClock = sampled.clock;
+        if (sampled.a?.cannonAim && sampled.b?.cannonAim) {
+          m.cannonAim = {};
+          for (const bank of ['left', 'right']) {
+            const ba = sampled.a.cannonAim[bank], bb = sampled.b.cannonAim[bank];
+            if (ba && bb) {
+              m.cannonAim[bank] = {
+                yaw: lerpAngle(ba.yaw ?? 0, bb.yaw ?? 0, sampled.alpha),
+                pitch: lerp(ba.pitch ?? 0, bb.pitch ?? 0, sampled.alpha),
+              };
+            }
+          }
+        }
+      }
+    }
+    this.presentationData = m;
     this.lastState = m;
-    this.lastServerNow = serverNow;
+    this.lastServerNow = poseClock;
     this.root.visible = true;
     const x = m.x ?? m.position?.x ?? 0;
     const y = m.y ?? m.position?.y ?? 0;

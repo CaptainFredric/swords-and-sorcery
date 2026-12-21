@@ -1,10 +1,10 @@
-# Castleward — next 3D models and siege asset roadmap
+# Stabborn — next 3D models and siege asset roadmap
 
 **Status:** design/production queue, not a list of shipped assets. Updated 2026-10-18.
 
 [Back to project README](../../README.md)
 
-This list collects near-term **authored 3D assets** from the Castleward discussions. It is distinct from simulation features, placeholder shapes, existing procedural world geometry, and fully imported/verified in-game models. Check the actual Blender/GLB source and build branch before marking any asset as production-ready.
+This list collects near-term **authored 3D assets** from the project discussions. It is distinct from simulation features, placeholder shapes, existing procedural world geometry, and fully imported/verified in-game models. Check the actual Blender/GLB source and build branch before marking any asset as production-ready.
 
 ## Art direction and acceptance rules
 
@@ -36,7 +36,7 @@ This list collects near-term **authored 3D assets** from the Castleward discussi
 | **10** | **Small camp dressing kit** | Reusable crates, rope coils, stakes, supplies, bedrolls, cooking gear and support pieces to make assault staging feel occupied without excessive prop clutter. |
 | **11** | **Reinforcement / field tent** | A distinct, slightly larger military support tent for troop reinforcements and objective staging; do not confuse its purpose/signage with the mundane Standby/Travel Tent. |
 
-**Later, contingent on the new map being implemented:** Blackbell Foundry should get its own signature **colossal suspended bell, chain/winch assembly, foundry furnaces, casting channels and walkable gantry kit**. These are map-specific architectural set pieces, not higher-priority than completing the immediate Castleward asset queue.
+**Later, contingent on the new map being implemented:** Blackbell Foundry should get its own signature **colossal suspended bell, chain/winch assembly, foundry furnaces, casting channels and walkable gantry kit**. These are map-specific architectural set pieces, not higher-priority than completing the immediate Stabborn asset queue.
 
 ## Bi-Bye-llista: silhouette, description and operator calls
 

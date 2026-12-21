@@ -316,6 +316,20 @@ export function dragOonTerrainPose(m, world) {
   return { y, chassisPitch: pitch, chassisRoll: roll };
 }
 
+/** True when leaving a ledge or open abyss downward (no corner obstructed above m.y + 0.25). */
+export function dragOonLedgeDropOk(m, world) {
+  const flat = dragOonFrameFromAngles([m.x ?? 0, m.y ?? 0, m.z ?? 0], m.heading ?? 0, 0, 0);
+  let lowerCount = 0;
+  for (const [lx, lz] of [[-1.92, -1.42], [1.92, -1.42], [-1.92, 1.52], [1.92, 1.52]]) {
+    const pt = boxWorld(flat, [lx, 0, lz]);
+    const h = surfaceHeightAt(pt[0], pt[2], (m.y ?? 0) + 1.15, world);
+    if (h != null && h > (m.y ?? 0) + 0.25) return false;
+    if (h == null || h < (m.y ?? 0) - 0.25) lowerCount++;
+  }
+  const center = surfaceHeightAt(m.x ?? 0, m.z ?? 0, (m.y ?? 0) + 1.15, world);
+  return lowerCount >= 2 || center == null || center < (m.y ?? 0) - 0.25;
+}
+
 export function dragOonClear(m, world, extraSolids = []) {
   const root = dragOonFrame(m);
   const cz = DRAG_OON_GEOMETRY.centerZOffset ?? -0.187;

@@ -278,3 +278,61 @@ test('A loaded carrier can safely set a ladder down and reclaim it without dying
  assert.equal(applyRoomCommand(room,attacker,{type:'siegeOperate'},22).rejected,undefined);
  assert.equal(ladder.holderId,attacker.id);
 });
+
+test('Carrier bots still pick up and deploy ladders when human occupies rivalIndex 0, and stop picking up in Phase 2',()=>{
+ const {room}=match(0);room.peace=null;
+ let picked=0,placed=0;
+ for(let i=1;i<=30*20;i++){
+   const now=i/30;
+   stepBotControllers(room,now,room.world,{random:()=>.5});
+   stepRoom(room,1/30,now,room.world);
+   for(const e of room.events.splice(0)){
+     if(e.type==='restlessLadderPicked')picked++;
+     if(e.type==='restlessLadderPlaced')placed++;
+   }
+   if(placed>=2)break;
+ }
+ assert.ok(picked>=2,`expected >=2 ladder pickups even with human slot 0, got ${picked}`);
+ assert.ok(placed>=2,`expected >=2 ladder placements, got ${placed}`);
+ assert.notEqual(room.restlessDay.ladders[0].position.x,room.restlessDay.ladders[1].position.x);
+
+ room.restlessDay.phase=2;
+ room.restlessDay.ladders[0].state='available';
+ room.restlessDay.ladders[0].holderId=null;
+ const carrierBot=[...room.players.values()].find(p=>p.actorKind==='bot'&&p.team===TEAMS.ATTACKERS);
+ carrierBot.restlessCarrying=null;
+ carrierBot.position={...room.restlessDay.ladders[0].position};
+ let phase2Events=0;
+ for(let k=1;k<=15;k++){
+   restlessnessStep(room,1/30,100+k/30);
+   phase2Events+=room.events.filter(e=>e.type==='restlessLadderPicked'||e.type==='restlessLadderDropped').length;
+   room.events.length=0;
+ }
+ assert.equal(phase2Events,0,'Phase 2 must not oscillate between carrying and dropping ladders');
+});
+
+test('constrainRestlessCarry preserves vertical fall when horizontally blocked by stonework',()=>{
+ const {room}=match();
+ const before={x:-6,y:2.5,z:-28};
+ const falling={...createMovementState({x:-6,y:2.2,z:-27.5}),restlessCarrying:'ladder-a',velocity:{x:0,y:-3.5,z:4}};
+ assert.equal(constrainRestlessCarry(falling,before,room.world,Math.PI),true);
+ assert.equal(falling.position.x,before.x);
+ assert.equal(falling.position.z,before.z);
+ assert.equal(falling.position.y,2.2,'vertical drop preserved when horizontal beam hits stonework');
+});
+
+test('Restless Day HUD view and context prompt use bound interact key and track carrying state',async()=>{
+ const {restlessDayHudView,restlessContextPrompt}=await import('../../client/ui/restlessDayHudView.mjs');
+ const {room,attacker}=match();
+ const snap=serializeSnapshot(room,15,attacker.id);
+ const view=restlessDayHudView(attacker,snap,15,{interact:['KeyT']});
+ assert.match(view.directive,/\[T\]/);
+ assert.equal(view.directive.includes('[E]'),false);
+ attacker.position={...room.restlessDay.ladders[0].position};
+ const pickPrompt=restlessContextPrompt(attacker,snap,{interact:['KeyT']});
+ assert.equal(pickPrompt?.label,'T · TAKE LADDER');
+ attacker.restlessCarrying='ladder-a';
+ attacker.position={x:-6,y:0,z:-31};
+ const placePrompt=restlessContextPrompt(attacker,snap,{interact:['KeyT']});
+ assert.equal(placePrompt?.label,'T · PLACE LADDER');
+});

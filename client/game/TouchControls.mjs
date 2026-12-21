@@ -1,3 +1,4 @@
+import { ladderReach, restlessWallForPlacement, RESTLESS_DAY_RULES } from '../../shared/sim/restlessDayMode.mjs';
 import { galeSwipeMode } from '../../shared/src/galeModes.mjs';
 import {soFistOperator,soFistEntry} from '../../shared/sim/soFistication.mjs';
 import {flightMountReach,ramMountReach,ballistaMountReach} from '../../shared/src/siegeMountReach.mjs';
@@ -12,10 +13,10 @@ import {ascensionValkyrieReady} from '../../shared/src/flightTerminalPolicy.mjs'
 import { spellFor } from '../../shared/src/spells.mjs';
 import { isDeliberateTap, lookDelta, stickVector, touchLayerPoint, TOUCH } from './touchControlsModel.mjs';
 import { screenTurn } from '../ui/screenTurn.mjs';
+import { layPhoneLanes } from '../ui/phoneLanes.mjs';
 import { ICONS, iconSvg } from '../ui/icons.mjs';
 import { ultimateView } from '../ui/ultimateView.mjs';
 import { siegeSkillControlLabel } from '../ui/siegeSkillView.mjs';
-import { SIEGE_SKILLS } from '../../shared/sim/siegeSkills.mjs';
 // how far a thumb travels sideways across the Skill button to swap the machine's Skill (px)
 const SKILL_SWIPE_PX = 34;
 import { biByeModeButton, biByeSkillIcon, biByeCombatView, biByeSweepCooldownView } from '../ui/biByeControlView.mjs';
@@ -23,7 +24,7 @@ import { practiceOverride } from '../../shared/src/practiceRecast.mjs';
 import { loadTouchLayout, applyLayoutItem, clearLayoutItem, mountedTouchLayout, layoutForMode, clearTouchButtonOverlap } from './touchLayout.mjs';
 import { SIEGE_SKILL_NAMES as MEDESCISION_SKILL_NAMES } from '../../shared/src/siegeLoadout.mjs';
 import { medescisionFireControl, medescisionReleaseControl, medescisionLeapControl } from '../ui/medescisionControlTiles.mjs';
-import { medescisionSkillTile } from '../ui/mountedSiegeSkillTile.mjs';
+import { medescisionSkillTile, mountedSiegeSkillTile } from '../ui/mountedSiegeSkillTile.mjs';
 // (the Skill button's word when it is ready: what pressing it does)
 const MEDESCISION_TOUCH_SKILL = Object.freeze({ dontTakeItOut: 'PRONGS', spearerOfBadNews: 'SPEARER', infucision: 'INFUSE' });
 // (and what it waits on, in a word that fits the button: the desktop tile's words, shortened)
@@ -35,6 +36,7 @@ import { VALKYRIE_RITUAL_POINTS,VALKYRIE_RITUAL_PATH,
   buildValkyrieRitualGeometry,ritualStartNear,createValkyrieRitual,
   advanceValkyrieRitual,ritualDistanceFraction }
   from './terminalDiveGesture.mjs';
+import { siegePracticeMarks } from '../ui/siegePracticeMarks.mjs';
 
 // On-screen controls for phones and tablets. They drive the same InputController actions as the mouse and
 // keyboard, so the server, prediction and animation see no difference between the two.
@@ -98,8 +100,8 @@ const ROLE_CONTROL_VISIBILITY = {
   ballista: new Set(['attack', 'guard', 'jump', 'crouch', 'sprint', 'dash', 'ultimate', 'siegeSkill', 'siegeSweep', 'interact', 'siegeView']),
   ram: new Set(['attack', 'guard', 'jump', 'crouch', 'sprint', 'dash', 'ultimate', 'ramFlick', 'siegeSkill', 'interact', 'siegeView']),
   flight: new Set(['attack', 'guard', 'jump', 'crouch', 'sprint', 'dash', 'ultimate', 'siegeSkill', 'siegeWeapon', 'interact', 'siegeView']),
-  // Medescision: the harpoon, letting go, the Leap (Jump), the handbrake (Sprint), the Skill, gunner View, and leaving the seat
-  medescision: new Set(['attack', 'guard', 'jump', 'sprint', 'siegeSkill', 'interact', 'siegeView']),
+  // Medescision: the harpoon, letting go, the Leap (Jump), the handbrake (Sprint), the Skill, Prowess/Ultimate, gunner View, and leaving the seat
+  medescision: new Set(['attack', 'guard', 'jump', 'sprint', 'siegeSkill', 'ultimate', 'interact', 'siegeView']),
 };
 
 const svg = (icon) => iconSvg(icon);
@@ -194,6 +196,8 @@ export class TouchControls {
           <div class="touch-face">${svg(icon)}<span>${label}</span>${action === 'siegeWeapon' ? '<b class="touch-bolt-ammo" aria-hidden="true"></b>' : ''}${action === 'dash' ? '<small class="touch-status"></small>' : ''}${(cooldown||['attack','guard','jump','crouch','ramFlick','siegeSkill','siegeSweep','interact','ultimate'].includes(action)) ? '<i class="touch-cooldown"></i><b class="touch-timer"></b>' : ''}</div>
         </div>`).join('')}`;
     root.append(this.layer);
+    // (what the screen's own notches and corners leave: measured, never seen)
+    this.safeArea=document.createElement('div');this.safeArea.className='touch-safe-area';this.layer.append(this.safeArea);
     // Ammo badge lives inside the Bolt face (including custom layouts).
     // A read-only, full-layer ink overlay connects the ACTUAL four Flight
     // buttons. It never becomes a fifth movable control or intercepts taps.
@@ -425,38 +429,24 @@ export class TouchControls {
       steel.style.translate=`${Math.round(shift.dx)}px ${Math.round(shift.dy)}px`;
   }
 
-  // Saved VIEW/LEAVE buttons may be lower than their current presets.
-  // Keep the killfeed BELOW their real interactive rectangles even after a
-  // player customizes or mirrors the layout; objective placement is separate.
-  #syncMobileFeedLane() {
-    const doc = globalThis.document;
-    const feed=doc?.querySelector?.('#kill-feed');
-    const hudEl = doc?.querySelector?.('#hud');
-    if(!this.active||this.previewMode)return;
-    const width=this.layer.clientWidth;
-    const ballista=this.layer.classList.contains('touch-ballista');
-    let top=ballista?52:(width<=540?142:width<=700?68:72);
-    let topLeftRight = 0;
-    for (const [action, btn] of Object.entries(this.buttons)) {
-      if (!btn || btn.hidden || globalThis.getComputedStyle?.(btn)?.display === 'none') continue;
-      const bTop = btn.offsetTop;
-      const bLeft = btn.offsetLeft;
-      const bW = btn.offsetWidth;
-      const bH = btn.offsetHeight;
-      if (action !== 'practiceTools' && Number.isFinite(bTop) && Number.isFinite(bLeft) && Number.isFinite(bW) && bTop < 64 && bLeft < 180) {
-        topLeftRight = Math.max(topLeftRight, bLeft + bW);
-      }
-      if (feed?.style?.setProperty && ['siegeView', 'interact', 'deploy', 'siegeWeapon'].includes(action) &&
-          Number.isFinite(bTop) && Number.isFinite(bH) &&
-          bTop < top + Math.min(100, this.layer.clientHeight * .26)) {
-        top = Math.max(top, bTop + bH + 8);
-      }
+  // The killfeed and a Spellblade's captions are read in whatever room the controls, the seat's instruments and the
+  // objective leave, wherever a player has put his buttons (ui/phoneLanes.mjs finds it). A few times a second is plenty.
+  #syncPhoneLanes() {
+    const hudEl=globalThis.document?.querySelector?.('#hud');
+    if(!hudEl?.style?.setProperty||!this.active||this.previewMode)return;
+    const now=globalThis.performance?.now?.()??0,seat=this.layer.className;
+    if(now<(this.lanesNextAt??0)&&seat===this.lanesSeat)return;
+    this.lanesNextAt=now+220;this.lanesSeat=seat;
+    let topLeftRight=0;
+    const shown=Object.entries(this.buttons).filter(([,btn])=>btn&&!btn.hidden&&globalThis.getComputedStyle?.(btn)?.display!=='none');
+    for(const [action,btn] of shown){
+      if(action!=='practiceTools'&&Number.isFinite(btn.offsetTop)&&Number.isFinite(btn.offsetLeft)&&Number.isFinite(btn.offsetWidth)&&
+         btn.offsetTop<64&&btn.offsetLeft<180)topLeftRight=Math.max(topLeftRight,btn.offsetLeft+btn.offsetWidth);
     }
-    if (feed?.style?.setProperty) feed.style.setProperty('--mobile-feed-top', Math.ceil(top) + 'px');
-    if (hudEl?.style?.setProperty) {
-      const clearance = Math.max(104, topLeftRight > 0 ? Math.ceil(topLeftRight + 10) : 104);
-      hudEl.style.setProperty('--touch-health-left', clearance + 'px');
-    }
+    hudEl.style.setProperty('--touch-health-left',Math.max(104,topLeftRight>0?Math.ceil(topLeftRight+10):104)+'px');
+    if(!hudEl.ownerDocument||!this.safeArea?.getBoundingClientRect)return;
+    this.lanes=layPhoneLanes({hud:hudEl,inset:this.safeArea,last:this.lanes??null,
+      controls:[...shown.map(([,btn])=>btn),this.stickBase,this.flightRail]});
   }
 
   setCustomOpacity(opacity) {
@@ -546,7 +536,7 @@ export class TouchControls {
     if(active){this.ramMounted=false;this.layer.classList.remove('touch-mounted','touch-ram');this.#setMotionIndicator('idle');}
   }
 
-  reset() {
+  reset({ keepStick = false } = {}) {
     this.#clearValkyrieRitual();
     this.#setMotionIndicator('idle');
     this.input.onAimCancelled?.();
@@ -575,7 +565,7 @@ export class TouchControls {
       if (latched.ultimate) this.input.flightUltimate?.(false, 'touch');
     }
     this.valkyrieTouchLatched.clear();
-    this.#endStick();
+    if (!keepStick) this.#endStick();
     if (this.look) this.#gateHeld('look', false, `touch-look:${this.look.id}`, false);
     this.look = null;
     this.sprintLatched = false;this.chargeHeld=false;
@@ -665,6 +655,8 @@ export class TouchControls {
   }
 
   update(local, serverNow, { practice = false, snapshot = null, onFootThirdPerson = false } = {}) {
+    // (Practice: a swipe across the siege Skill button steps through the machine's Skills; anywhere else it only aims)
+    this.practice = Boolean(practice);
     this.deadNavigationEnabled=Boolean(local&&!local.alive);
     this.layer.classList.toggle('dead-navigation',this.deadNavigationEnabled);
     this.layer.classList.toggle('active',this.active||this.deadNavigationEnabled);
@@ -674,6 +666,7 @@ export class TouchControls {
     if (this.layer.classList.contains('touch-layout-editing')) return;
     if (this.inspectionFlight) return;
     if (!local) {
+      this.tutorialActive = false;
       this.#clearMountedRoles();
       return;
     }
@@ -697,9 +690,14 @@ export class TouchControls {
     if (!this.prepared.visible) this.#cancelPreparedTouch();
     this.layer.classList.toggle('chivalry-prepared', this.prepared.visible);
 
-    const bl = snapshot?.bibyeBallista;
-    const fb = snapshot?.fightFlight;
-    const rb = snapshot?.soFistication;
+    const snapMachine = (opId, legacy, predicate) => {
+      if (opId) return snapshot?.machines?.find(m => m?.id === opId) ?? legacy;
+      if (legacy && !legacy.operatorId && legacy.mode !== 'DESTROYED' && !legacy.retired) return legacy;
+      return snapshot?.machines?.find(m => m && predicate(m) && !m.operatorId && m.mode !== 'DESTROYED' && !m.retired) ?? legacy;
+    };
+    const bl = snapMachine(local.alive ? local.operatingBallistaId : null, snapshot?.bibyeBallista, m => m.kind === 'ballista' || m.weaponFocus !== undefined);
+    const fb = snapMachine(local.alive ? local.operatingFightFlightId : null, snapshot?.fightFlight, m => m.kind === 'flight' || m.rotorHP !== undefined);
+    const rb = snapMachine(local.alive ? local.operatingRamId : null, snapshot?.soFistication, m => m.kind === 'ram' || m.components?.Fist !== undefined);
     const dragOp = Boolean(local.alive && local.operatingDragOonId);
     const dragPax = Boolean(local.alive && !dragOp && local.aboardDragOonId);
     const drag = dragOp || dragPax;
@@ -707,8 +705,10 @@ export class TouchControls {
       || snapshot?.dragOon || snapshot?.machines?.find(m => m?.kind === 'dragoon' && m.health > 0 && !m.retired);
     const ram = Boolean(local.alive && local.operatingRamId);
     const flight = Boolean(local.alive && local.operatingFightFlightId);
+    const inTutorial = Boolean(snapshot?.tutorial);
+    this.tutorialActive = inTutorial;
     const mounted = Boolean(local.alive && (local.operatingBallistaId || local.operatingRamId || local.operatingFightFlightId || drag));
-    this.buttons.technique.hidden=mounted;
+    this.buttons.technique.hidden=mounted||inTutorial;
     const label=this.buttons.technique.querySelector('span');
     if(label)label.textContent=local.technique==='whirl_wind'?'CUT':'RIPOSTE';
     const machine = drag ? db : flight ? fb : ram ? rb : bl;
@@ -784,7 +784,14 @@ export class TouchControls {
     // the Practice Yard: the real cooldown shown, and a mark while the button works anyway
     this.buttons.spell?.classList.toggle('practice', practiceOverride(local, 'spell', serverNow, practice));
     this.buttons.dash?.classList.toggle('practice', practiceOverride(local, 'dash', serverNow, practice));
-    this.buttons.technique?.classList.toggle('practice', !local.swordTechnique&&practiceOverride(local,'technique',serverNow,practice));
+    this.buttons.technique?.classList.toggle('practice', !inTutorial&&!local.swordTechnique&&practiceOverride(local,'technique',serverNow,practice));
+    // and a machine's: its attack (the Flight's crossbow is its BOLT button) and its Skill go on regardless
+    const yard = siegePracticeMarks(local, snapshot, serverNow);
+    const yardFire = local?.operatingFightFlightId ? this.buttons.siegeWeapon : (local?.operatingRamId ? null : this.buttons.attack);
+    for (const button of [this.buttons.attack, this.buttons.siegeWeapon]) button?.classList.toggle('practice', button === yardFire && yard.attack);
+    this.buttons.siegeSkill?.classList.toggle('practice', yard.skill);
+    // (Drag-oon's Steam the Team is on the Guard button)
+    this.buttons.guard?.classList.toggle('practice', Boolean(local?.operatingDragOonId && yard.steam));
     for (const { element, timer, key, seconds } of this.cooldowns) {
       if (this.flightMounted && element === this.buttons.dash) {
         element.classList.remove('cooling');
@@ -816,7 +823,12 @@ export class TouchControls {
 
     // Ballista touch controls (Mount / Dismount / Deploy / Pack)
     if (this.buttons.interact || this.buttons.deploy) {
-      const bl = snapshot?.bibyeBallista;
+      const findMountedOrFree = (opId, legacy, predicate) => {
+        if (opId) return snapshot?.machines?.find(m => m?.id === opId) ?? legacy;
+        if (legacy && !legacy.operatorId && legacy.mode !== 'DESTROYED' && !legacy.retired) return legacy;
+        return snapshot?.machines?.find(m => m && predicate(m) && !m.operatorId && m.mode !== 'DESTROYED' && !m.retired) ?? legacy;
+      };
+      const bl = findMountedOrFree(local.alive ? local.operatingBallistaId : null, snapshot?.bibyeBallista, m => m.kind === 'ballista' || m.weaponFocus !== undefined);
       const bx = bl?.position?.x ?? bl?.x;
       const bz = bl?.position?.z ?? bl?.z;
       const dragOp=Boolean(local.alive&&local.operatingDragOonId),
@@ -831,7 +843,9 @@ export class TouchControls {
         ballista=Boolean(local.alive&&local.operatingBallistaId),
         med=Boolean(local.alive&&local.operatingMedescisionId),
         ms=med?[snapshot?.medescision,...(snapshot?.medescisions??[])].find(c=>c?.id===local.operatingMedescisionId)??null:null,
-        fb=snapshot?.fightFlight,rb=snapshot?.soFistication,station=rb?soFistOperator(rb):null;
+        fb=findMountedOrFree(flight?local.operatingFightFlightId:null,snapshot?.fightFlight,m=>m.kind==='flight'||m.rotorHP!==undefined),
+        rb=findMountedOrFree(ram?local.operatingRamId:null,snapshot?.soFistication,m=>m.kind==='ram'||m.components?.Fist!==undefined),
+        station=rb?soFistOperator(rb):null;
       // The same world-space boarding envelope drives the touch affordance
       // AND authoritative mounting. High Grounds has elevated decks sharing
       // X/Z: never invite a mount from a different floor, and never hide a
@@ -854,14 +868,24 @@ export class TouchControls {
       }));
       const nearMed=nearMedSeat||nearMedBed;
       const mounted = Boolean(local.alive && (local.operatingBallistaId||local.operatingRamId||local.operatingFightFlightId||drag||med));
+      const carryingLadder = Boolean(local.alive && !mounted && local.restlessCarrying);
+      const nearRestlessLadder = !mounted && !carryingLadder && local.alive && snapshot?.mode === 'RESTLESS_DAY' && local.team === 'ATTACKERS'
+        ? (snapshot.modeState?.ladders ?? [])
+            .filter(l => l && (l.state === 'available' || l.state === 'deployed'))
+            .map(l => ({ ladder: l, d: ladderReach(l, local) }))
+            .filter(x => x.d <= RESTLESS_DAY_RULES.interactRange)
+            .sort((a, b) => a.d - b.d)[0]?.ladder ?? null
+        : null;
+      this.layer.classList.toggle('restless-carrying', carryingLadder);
       const layoutChanged=this.mounted!==mounted||this.flightMounted!==flight||this.medMounted!==med||
         this.ramMounted!==ram||this.ballistaMounted!==ballista||this.dragMounted!==drag||
         this.dragOpMounted!==dragOp||this.dragPaxMounted!==dragPax;
       if((this.ramMounted!==undefined&&this.ramMounted!==ram)||this.flightMounted!==flight||(this.medMounted!==undefined&&this.medMounted!==med)||
-        this.dragMounted!==drag||(drag&&this.dragOpMounted!==dragOp))this.reset();
+        this.dragMounted!==drag||(drag&&this.dragOpMounted!==dragOp))this.reset({keepStick:Boolean(mounted&&ram&&local.alive)});
       if(!local.alive && (this.valkyrieTouchLatched.size > 0 || this.held.size > 0)) this.reset();
       this.ramMounted=ram;this.ballistaMounted=ballista;this.medMounted=med;
       this.flightMounted=flight;this.dragMounted=drag;this.dragOpMounted=dragOp;this.dragPaxMounted=dragPax;this.mounted=mounted;
+      if(this.stick&&layoutChanged)this.#moveStick({clientX:this.stick.lastClientX??this.stick.clientX,clientY:this.stick.lastClientY??this.stick.clientY});
       const reverseAvailable=Boolean(ram&&rb?.reverseChargeAvailable);
       if(this.ramReverseAvailable!==reverseAvailable){
         this.ramReverseAvailable=reverseAvailable;
@@ -913,14 +937,19 @@ export class TouchControls {
         if (med && this.buttons.interact) this.buttons.interact.hidden = snapshot?.mode !== 'PRACTICE';
         this.stickBase.hidden = false;
         this.dragPaxSpellEligible = false;
+        // the Skill's shade drains over its real cooldown, as the desktop tile's does (mountedSiegeSkillTile), the
+        // Practice Yard's ∞ included: the yard lets it go again early, the shade still says how long it really has
+        const skillTile=mountedSiegeSkillTile(local,snapshot,serverNow);
+        const skillShade=skillTile&&!skillTile.active?{remaining:skillTile.remaining,total:skillTile.total}:{remaining:0,total:1};
         if(ballista&&bl){
           const first=Math.max(0,(bl.smallBoltReadyAt??serverNow)-serverNow);
-          const second=Math.max(bl.mainBoltLoaded===false?
-            Math.max(0,(bl.reloadEndsAt??serverNow)-serverNow):0,
-            bl.skill?.phase==='idle'?Math.max(0,(bl.skill.readyAt??serverNow)-serverNow):0);
-          setMountedRecovery(this.buttons.attack,first,BI_BYE_WEAPONS.upperRecock);
-          setMountedRecovery(this.buttons.siegeSkill,second,
-            Math.max(BI_BYE_WEAPONS.heavyReload,bl.skill?.cooldownSec??0));
+          // (Bolt II's reload shades it too, whichever of the two has further to go)
+          const reload={remaining:bl.mainBoltLoaded===false?Math.max(0,(bl.reloadEndsAt??serverNow)-serverNow):0,
+            total:bl.reloadSec??BI_BYE_WEAPONS.heavyReload};
+          const share=(x)=>x.remaining/Math.max(.1,x.total);
+          const second=share(reload)>share(skillShade)?reload:skillShade;
+          setMountedRecovery(this.buttons.attack,first,bl.upperRecockSec??BI_BYE_WEAPONS.upperRecock);
+          setMountedRecovery(this.buttons.siegeSkill,second.remaining,second.total);
           const sweep=biByeSweepCooldownView(bl,serverNow);
           setMountedRecovery(this.buttons.siegeSweep,sweep.remaining,sweep.total);
           this.buttons.siegeSweep?.setAttribute('aria-label',sweep.remaining>.01
@@ -936,21 +965,19 @@ export class TouchControls {
           setMountedRecovery(this.buttons.attack,recovery,cycle);
           setMountedRecovery(this.buttons.ramFlick,recovery,cycle);
           setMountedRecovery(this.buttons.dash,Math.max(0,(rb.shuntReadyAt??0)-serverNow),5.5);
-          setMountedRecovery(this.buttons.siegeSkill,Math.max(0,(rb.skill?.readyAt??0)-serverNow),
-            Math.max(1,SIEGE_SKILLS[rb.skill?.id]?.cooldown??24));
+          setMountedRecovery(this.buttons.siegeSkill,skillShade.remaining,skillShade.total);
         }else if(med&&ms){
           // the harpoon's reload (and a launcher put out of action) shade HARPOON like any recovering weapon
           const h=ms.harpoon??{};
           const down=ms.launcher?.downFor??0;
           setMountedRecovery(this.buttons.attack,down||(h.state==='reloading'?(h.reloadIn??0):0),down?8:Math.max(.2,h.reloadTotal??1));
-          setMountedRecovery(this.buttons.siegeSkill,0,1);
+          setMountedRecovery(this.buttons.siegeSkill,skillShade.remaining,skillShade.total);
           setMountedRecovery(this.buttons.guard,0,1);
           setMountedRecovery(this.buttons.jump,ms.leapIn??0,Math.max(.5,ms.leapTotal??1.8));
         }else if(flight&&fb){
           // Fire Away / Narrow / Ascension use the same recovering ink as
           // spells, not a separate READY panel. Active Skills have no shade.
-          const recovery=fb.skill?.phase==='active'?0:Math.max(0,(fb.skill?.readyAt??0)-serverNow);
-          setMountedRecovery(this.buttons.siegeSkill,recovery,24);
+          setMountedRecovery(this.buttons.siegeSkill,skillShade.remaining,skillShade.total);
         }else{
           for(const action of ['attack','guard','jump','crouch','interact','ramFlick','siegeSkill','siegeSweep'])
             setMountedRecovery(this.buttons[action],0,1);
@@ -1187,6 +1214,21 @@ export class TouchControls {
             this.buttons.interact.setAttribute('aria-label',nearDragOon?'Board DRAG-OON':nearFlight?'Mount Fight-and-Flight':nearRam?'Operate ram':nearMedBed?'Board Medescision bed':nearMed?'Mount Medescision':'Mount ballista');
           }
           if (this.buttons.deploy) this.buttons.deploy.hidden = true;
+        } else if (carryingLadder || nearRestlessLadder) {
+          if (this.buttons.interact) {
+            this.buttons.interact.hidden = false;
+            delete this.buttons.interact.dataset.mountTarget;
+            const label = this.buttons.interact.querySelector('span');
+            const phase = snapshot?.modeState?.phase ?? 0;
+            const canPlace = carryingLadder && local.position && (restlessWallForPlacement(local)?.index ?? 99) <= phase;
+            const text = carryingLadder ? (canPlace ? 'PLACE' : 'DROP')
+              : nearRestlessLadder.state === 'deployed' ? 'TAKE' : 'LADDER';
+            if (label && label.textContent !== text) label.textContent = text;
+            this.buttons.interact.setAttribute('aria-label', carryingLadder
+              ? (canPlace ? 'Place siege ladder against curtain wall' : 'Set down siege ladder')
+              : nearRestlessLadder.state === 'deployed' ? 'Retrieve siege ladder from curtain' : 'Pick up siege ladder');
+          }
+          if (this.buttons.deploy) this.buttons.deploy.hidden = true;
         } else {
           if (this.buttons.interact) {
             this.buttons.interact.hidden = true;
@@ -1198,7 +1240,7 @@ export class TouchControls {
     }
     this.#clearMountedSteelSkillOverlap();
     this.#clearMountViewOverlap();
-    this.#syncMobileFeedLane();
+    this.#syncPhoneLanes();
   }
 
   // Protect saved layouts too; use unrotated CSS coordinates on phones
@@ -1237,12 +1279,13 @@ export class TouchControls {
   #applyRoleVisibility(role) {
     const key = role === 'dragOon' ? 'dragOp' : role;
     const allowed = ROLE_CONTROL_VISIBILITY[key] ?? ROLE_CONTROL_VISIBILITY.onFoot;
+    const hideTutorialTechnique = Boolean(this.tutorialActive && !this.previewMode);
     for (const [action, btn] of Object.entries(this.buttons)) {
       if (!btn || PERSISTENT_TOUCH_ACTIONS.has(action)) continue;
       // Dynamic mount-conditional buttons keep existing per-frame logic in mounted branches;
       // when returning on foot, reconcile every base action deterministically.
       if (key !== 'onFoot' && ['spell', 'deploy', 'siegeBoth', 'siegeWeapon'].includes(action)) continue;
-      const shouldHide = !allowed.has(action);
+      const shouldHide = !allowed.has(action) || (hideTutorialTechnique && action === 'technique');
       if (btn.hidden !== shouldHide) btn.hidden = shouldHide;
     }
     if (this.stickBase) {
@@ -1264,7 +1307,7 @@ export class TouchControls {
     this.mounted = false;
     this.dragPaxSpellEligible = false;
     this.layer.classList.remove(
-      'touch-mounted', 'touch-ram', 'touch-ballista', 'touch-flight',
+      'touch-mounted', 'touch-ram', 'touch-ballista', 'touch-medescision', 'touch-flight',
       'touch-dragoon', 'touch-dragoon-operator', 'touch-dragoon-passenger',
       'airborne', 'mounted-steel-available',
     );
@@ -1490,7 +1533,8 @@ export class TouchControls {
     button.style.setProperty('--prowess', `${prowess.toFixed(1)}%`);
     button.style.setProperty('--prowess-fraction', (prowess / 100).toFixed(3));
     const inFlight = Boolean(local?.alive && (this.input?.mountedFlight || this.flightMounted));
-    const flightDashDraining = Boolean(inFlight && this.latestSnapshot?.fightFlight?.offensiveRun);
+    const activeFlight = inFlight ? (this.latestSnapshot?.machines?.find(m => m?.id === local.operatingFightFlightId) ?? this.latestSnapshot?.fightFlight) : null;
+    const flightDashDraining = Boolean(inFlight && activeFlight?.offensiveRun);
     button.classList.toggle('prowess-draining', flightDashDraining);
     if (practice && prowess >= 98 && (this.lastTouchProwess ?? 100) < 60) {
       button.classList.remove('practice-refill');
@@ -1842,7 +1886,7 @@ export class TouchControls {
 
   #move = (event) => {
     if(this.#ritualMove(event))return;
-    if (this.skillSwipe?.id === event.pointerId && !this.skillSwipe.swapped) {
+    if (this.practice && this.skillSwipe?.id === event.pointerId && !this.skillSwipe.swapped) {
       const point = gamePoint(event, this.layer), dx = point.x - this.skillSwipe.x, dy = point.y - this.skillSwipe.y;
       if (Math.abs(dx) >= SKILL_SWIPE_PX && Math.abs(dx) > Math.abs(dy) * 1.3 && this.input.swapSkill?.(dx < 0 ? -1 : 1)) this.skillSwipe.swapped = true;
     }
@@ -1864,8 +1908,12 @@ export class TouchControls {
         this.input.selectGaleMode?.(mode);
       }
       this.#showGaleIndicator(g.mode, dx, dy);
-      // Gale's vertical swipe still shapes the active spell, but no longer
-      // monopolizes this finger: it can also steer the camera like Attack.
+      // The Gale thumb only picks Burst/Sustained: the view holds where it was (a swipe up never aims at the sky,
+      // down never at the feet), and the gust goes out where you were looking. The other thumb still looks.
+      // (its tracker keeps the finger's place, so nothing lurches once it lets go)
+      const tracker = this.aim?.get(event.pointerId);
+      if (tracker) { tracker.clientX = event.clientX; tracker.clientY = event.clientY; }
+      return;
     }
     if (this.preparedTouch?.id === event.pointerId) {
       const point = gamePoint(event, this.layer);
@@ -2195,7 +2243,8 @@ export class TouchControls {
     if (action === 'deploy' && element?.getAttribute('aria-disabled') !== 'true') this.input.deploy?.();
     if (action === 'siegeWeapon') {if(this.input.mountedFlight)this.input.flightFire(true,`touch:${event.pointerId}`);else this.input.siegeWeapon?.();}
     if (action === 'siegeSkill') {
-      // a tap uses the Skill; a swipe left or right across the button steps to the machine's previous or next Skill
+      // a tap uses the Skill; in Practice, a swipe left or right across the button steps to the machine's previous or
+      // next Skill (in a match the Skill is chosen in the Armory: a drag across the button only aims, as Guard does)
       const point = gamePoint(event, this.layer);
       this.skillSwipe = { id: event.pointerId, x: point.x, y: point.y, swapped: false };
       if (this.input.skillKeyDown) this.input.skillKeyDown('touch'); else this.input.siegeSkill?.();

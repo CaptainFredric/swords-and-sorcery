@@ -223,7 +223,8 @@ test('quick Q plus a number works before the informational panel hold timer', ()
 
 test('numeric bindings retain ordinary actions outside selection and consumed releases never reach them', () => {
   const { input, calls, down, up, reveal, send } = setup();
-  input.configure({bindings:{...input.bindings,attack:['Digit2'],forward:['Digit1']}});
+  // (the emotes' default numbers moved aside: this is about numbers bound to ordinary actions)
+  input.configure({bindings:{...input.bindings,emoteChallenge:[],emoteBoast:[],attack:['Digit2'],forward:['Digit1']}});
   input.updatePreparedSpells(chivalry, 10);
   down('Digit2'); up('Digit2'); assert.deepEqual(calls, [['attack',true],['attack',false]]);
   calls.length=0; down('KeyQ'); reveal(); down('Digit2'); up('KeyQ');

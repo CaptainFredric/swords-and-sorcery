@@ -7,6 +7,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { appUrl } from '../../appUrl.mjs';
 import { everywhere } from '../viewLayers.mjs';
 import { ramHitMaterial } from '../../worlds/ramHitFlash.mjs';
+import { SiegePoseMotion, lerp, lerpAngle } from '../../worlds/siegePoseMotion.mjs';
 import { MEDESCISION, MEDESCISION_MODELS } from '../../../shared/sim/medescision.mjs';
 import { BODY } from '../../../shared/sim/medescisionBody.mjs';
 
@@ -21,6 +22,12 @@ const PAYLOAD_TINT = { fire: 0xff7a2a, frost: 0x7fd4ff, gale: 0xbfffe0, steel: 0
 
 const _helm = new THREE.Quaternion(), HELM_AXIS = new THREE.Vector3(0, 0.173, 0.985).normalize();
 const _ground = new THREE.Vector3(), _groundAt = new THREE.Vector3(), _groundTurn = new THREE.Euler(), _foot = new THREE.Vector3();
+const _upAxis = new THREE.Vector3(0, 1, 0);
+const _joltTint = new THREE.Color(0x9e4324);
+const _frayTint = new THREE.Color(0xd9c9a8);
+const _muzzle = new THREE.Vector3(), _hookAt = new THREE.Vector3(), _hookPrev = new THREE.Vector3(), _hookDir = new THREE.Vector3(), _hookTarget = new THREE.Vector3();
+const _segVec = new THREE.Vector3(), _streakDir = new THREE.Vector3(), _muzzleEnd = new THREE.Vector3(), _muzzleRest = new THREE.Vector3(), _fallbackTo = new THREE.Vector3();
+const _ropePts = [];
 export class MedescisionRenderer {
   #cgOffset = new THREE.Vector3();
   constructor(scene, model = 'v2.1') {
@@ -31,7 +38,7 @@ export class MedescisionRenderer {
     scene.add(this.group);
     this.holder = new THREE.Group(); // at the carriage's position and heading (the game frame)
     this.group.add(this.holder);
-    this.nodes = {}; this.rest = new Map(); this.hitMaterials = []; this.pendingHits = []; this.ready = false; this.shown = null; this.lastLength = 0;
+    this.nodes = {}; this.rest = new Map(); this.hitMaterials = []; this.pendingHits = []; this.ready = false; this.shown = null; this.lastLength = 0; this.motion = new SiegePoseMotion();
     // the rope, drawn along the shape the room gives it (the same shape blades and spells meet), slack sagging;
     // thicker than a real cable, so the line between the carriage and what it holds reads at play distance
     this.ropeMat = new THREE.MeshStandardMaterial({ color: ROPE, roughness: 0.85 });
@@ -109,7 +116,7 @@ export class MedescisionRenderer {
           m.metalness = Math.min(m.metalness, 0.16);
           const component = classifyHitPart(o, forceHarpoon);
           const armored = component === 'harpoon';
-          const hit = ramHitMaterial(m, armored, { radius: armored ? 0.36 : 0.56, duration: 0.30 });
+          const hit = ramHitMaterial(m, armored, { radius: armored ? 0.36 : 0.56, duration: 0.30, steelCoat: armored });
           this.hitMaterials.push({
             m, o, component, hit, hitTimes: [-Infinity, -Infinity],
             color: m.color.clone(), emission: m.emissive.clone(), intensity: m.emissiveIntensity ?? 0,
@@ -401,36 +408,41 @@ export class MedescisionRenderer {
     return n ? n.getWorldPosition(out) : null;
   }
 
-  update(state, nowSec, dt) {
-    const want = `${state?.model ?? 'v2.1'}${this.lod ? ':lod' : ''}`;
-    if (state && want !== this.loaded && want !== this.loading) this.#load(state.model ?? 'v2.1', this.lod);
-    if (!state || !this.ready) { this.group.visible = false; this.shown = null; return; }
+  update(rawState, nowSec, dt, options = {}) {
+    const want = `${rawState?.model ?? 'v2.1'}${this.lod ? ':lod' : ''}`;
+    if (rawState && want !== this.loaded && want !== this.loading) this.#load(rawState.model ?? 'v2.1', this.lod);
+    if (!rawState || !this.ready) { this.group.visible = false; this.shown = null; this.motion.reset(); return; }
     this.group.visible = true;
-    // the room's pose between snapshots: carried on by the carriage's own velocity and yaw rate (snapshots come at
-    // 30 Hz; easing toward each one in turn stepped the carriage, and the camera with it, at speed), then drawn gently
-    // onto where the latest snapshot says it is, run forward by the time since it arrived
-    const clock = performance.now() / 1000;
-    if (state !== this.lastState) { this.lastState = state; this.stateAt = clock; }
-    const age = Math.min(0.12, clock - (this.stateAt ?? clock));
-    const v = state.velocity ?? { x: 0, y: 0, z: 0 }, w = state.yawRate ?? 0;
-    const goal = { x: state.x + v.x * age, y: state.y + (state.grounded ? 0 : v.y * age), z: state.z + v.z * age, heading: state.heading + w * age };
-    const fresh = !this.shown;
-    const s = (this.shown ??= { x: goal.x, y: goal.y, z: goal.z, heading: goal.heading, aimYaw: state.aim.yaw, aimPitch: state.aim.pitch, roll: state.wheelRoll, steer: state.steer });
-    if (!fresh) { s.x += v.x * dt; s.z += v.z * dt; s.heading += w * dt; }
-    // (a teleport, a respawn or a rebuild: no gliding across the map)
-    if (Math.hypot(goal.x - s.x, goal.z - s.z) > 4) { s.x = goal.x; s.y = goal.y; s.z = goal.z; s.heading = goal.heading; }
-    const k = fresh ? 1 : 1 - Math.exp(-dt * 18), kPos = fresh ? 1 : 1 - Math.exp(-dt * 10);
-    const ease = (a, b) => a + (b - a) * k, easeAngle = (a, b) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
-    s.x += (goal.x - s.x) * kPos; s.y += (goal.y - s.y) * kPos; s.z += (goal.z - s.z) * kPos;
-    s.heading += Math.atan2(Math.sin(goal.heading - s.heading), Math.cos(goal.heading - s.heading)) * kPos;
-    s.aimYaw = easeAngle(s.aimYaw, state.aim.yaw); s.aimPitch = ease(s.aimPitch, state.aim.pitch); s.steer = ease(s.steer, state.steer);
-    s.roll = easeAngle(s.roll, state.wheelRoll);
+    // Interpolate between received authoritative poses with the shared presentation
+    // clock so 30 Hz terrain height, turning and velocity changes never snap or sawtooth.
+    this.motion.push(rawState, options.snapshotTime ?? nowSec, rawState.revision ?? 0);
+    const sampled = this.motion.sample(nowSec, {
+      local: options.local ?? true,
+      frozen: options.frozen ?? false,
+      dt,
+      fields: ['lift', 'wheelRoll', 'steer', 'speed'],
+      angleFields: ['heading', 'pitch', 'roll'],
+    });
+    const state = sampled.pose ?? rawState;
+    const pa = sampled.a?.aim ?? state.aim, pb = sampled.b?.aim ?? state.aim;
+    const aimYaw = pa && pb ? lerpAngle(pa.yaw, pb.yaw, sampled.alpha ?? 0) : state.aim.yaw;
+    const aimPitch = pa && pb ? lerp(pa.pitch, pb.pitch, sampled.alpha ?? 0) : state.aim.pitch;
+    const s = {
+      x: state.x,
+      y: state.y,
+      z: state.z,
+      heading: state.heading,
+      aimYaw,
+      aimPitch,
+      roll: state.wheelRoll,
+      steer: state.steer,
+      pitch: state.pitch ?? 0,
+      tilt: state.roll ?? 0,
+      lift: state.lift ?? 0,
+    };
+    this.shown = s;
     this.holder.position.set(s.x, s.y, s.z);
     // its heading, then how it sits on the ground under its wheels (nose up is +x here; left side up is −z)
-    // (wrap-aware, and run forward by its spin: it can go all the way over)
-    s.pitch = easeAngle(s.pitch ?? 0, (state.pitch ?? 0) + (state.pitchRate ?? 0) * age);
-    s.tilt = easeAngle(s.tilt ?? 0, (state.roll ?? 0) + (state.rollRate ?? 0) * age);
-    s.lift = ease(s.lift ?? 0, state.lift ?? 0);
     this.holder.rotation.order = 'YXZ';
     this.holder.rotation.y = s.heading; this.holder.rotation.x = s.pitch;
     // wrecked: the authored full destruction, once, held on its last frame (rebuilt: back to the live drive)
@@ -517,7 +529,7 @@ export class MedescisionRenderer {
     for (const entry of this.hitMaterials) {
       entry.hit.uRamHitAge.value = entry.hitTimes.map((t) => (nowSec - t >= 0 && nowSec - t < 0.30 ? nowSec - t : -1));
       if (joltPulse > 0 && !wrecked && !entry.hit.uRamHitAge.value.some((a) => a >= 0)) {
-        entry.m.emissive.copy(entry.emission).lerp(new THREE.Color(0x9e4324), 0.38 * joltPulse);
+        entry.m.emissive.copy(entry.emission).lerp(_joltTint, 0.38 * joltPulse);
         entry.m.emissiveIntensity = entry.intensity + 0.35 * joltPulse;
       } else {
         entry.m.emissive.copy(entry.emission);
@@ -528,46 +540,57 @@ export class MedescisionRenderer {
 
   #harpoonAndTether(state, nowSec, thrust = 0, flash = null) {
     const h = state.harpoon;
-    const muzzle = this.locator('fx_tether_origin', new THREE.Vector3());
+    const muzzle = this.locator('fx_tether_origin', _muzzle);
     const out = h.position && ['launched', 'embedded', 'retracting'].includes(h.state);
     this.flyer.visible = Boolean(out);
     for (const seg of this.ropeSegs) seg.visible = false;
     if (out) {
-      const at = new THREE.Vector3(h.position.x, h.position.y, h.position.z);
-      const dir = at.clone().sub(h.rope?.length > 1 ? new THREE.Vector3(h.rope.at(-2).x, h.rope.at(-2).y, h.rope.at(-2).z) : muzzle); const d = dir.length();
+      const at = _hookAt.set(h.position.x, h.position.y, h.position.z);
+      const prev = h.rope?.length > 1 ? _hookPrev.set(h.rope.at(-2).x, h.rope.at(-2).y, h.rope.at(-2).z) : muzzle;
+      const dir = _hookDir.subVectors(at, prev); const d = dir.length();
       this.flyer.position.copy(at);
-      if (d > 1e-3) this.flyer.lookAt(at.clone().add(dir));
+      if (d > 1e-3) this.flyer.lookAt(_hookTarget.addVectors(at, dir));
       for (const [prong, rest] of this.flyerProngs) prong.quaternion.copy(rest).multiply(PRONG_OPEN[h.prongs ? 1 : 0]);
       // the rope along the room's shape for it, from the launcher's own cable origin (a loose shot has none)
-      const pts = h.rope ? h.rope.map((p) => new THREE.Vector3(p.x, p.y, p.z)) : null;
-      if (pts) {
-        pts[0] = muzzle.clone();
+      const nPts = h.rope?.length ?? 0;
+      if (nPts > 0) {
+        while (_ropePts.length < nPts) _ropePts.push(new THREE.Vector3());
+        _ropePts[0].copy(muzzle);
+        for (let i = 1; i < nPts; i++) _ropePts[i].set(h.rope[i].x, h.rope[i].y, h.rope[i].z);
         const taut = (h.tension ?? 0) > 40;
         // a rope near its end frays pale
         const worn = h.ropeMax ? 1 - Math.max(0, Math.min(1, h.ropeHealth / h.ropeMax)) : 0;
-        this.ropeMat.color.setHex(taut ? ROPE_TAUT : ROPE).lerp(new THREE.Color(0xd9c9a8), Math.max(0, worn - 0.4) / 0.6);
-        for (let i = 1; i < pts.length && i <= this.ropeSegs.length; i++) {
-          const a = pts[i - 1], b = pts[i], seg = this.ropeSegs[i - 1], v = b.clone().sub(a), l = v.length();
+        this.ropeMat.color.setHex(taut ? ROPE_TAUT : ROPE).lerp(_frayTint, Math.max(0, worn - 0.4) / 0.6);
+        for (let i = 1; i < nPts && i <= this.ropeSegs.length; i++) {
+          const a = _ropePts[i - 1], b = _ropePts[i], seg = this.ropeSegs[i - 1];
+          const l = _segVec.subVectors(b, a).length();
           if (l < 1e-4) continue;
-          seg.visible = true; seg.position.copy(a).add(b).multiplyScalar(0.5); seg.scale.set(1, l, 1);
-          seg.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), v.normalize());
+          seg.visible = true; seg.position.addVectors(a, b).multiplyScalar(0.5); seg.scale.set(1, l, 1);
+          seg.quaternion.setFromUnitVectors(_upAxis, _segVec.multiplyScalar(1 / l));
         }
       }
     }
     // a white smear along the bore for a thrust, or out to the projectile it met
     let streakTo = null;
     if (flash?.kind === 'thrust' && flash.point) this.thrustPoint = new THREE.Vector3(flash.point.x, flash.point.y, flash.point.z);
-    if (thrust > 0) streakTo = this.thrustPoint ?? muzzle.clone().add(new THREE.Vector3(0, 0, 0).subVectors(this.locator('fx_harpoon_muzzle', new THREE.Vector3()), this.locator('fx_harpoon_rest_pos', new THREE.Vector3())).normalize().multiplyScalar(4));
+    if (thrust > 0) {
+      if (this.thrustPoint) streakTo = this.thrustPoint;
+      else {
+        this.locator('fx_harpoon_muzzle', _muzzleEnd);
+        this.locator('fx_harpoon_rest_pos', _muzzleRest);
+        streakTo = _fallbackTo.subVectors(_muzzleEnd, _muzzleRest).normalize().multiplyScalar(4).add(muzzle);
+      }
+    }
     if (flash?.kind === 'intercept' && flash.point) { this.interceptAt = nowSec; this.interceptPoint = new THREE.Vector3(flash.point.x, flash.point.y, flash.point.z); }
     const ic = this.interceptAt != null ? Math.max(0, 1 - (nowSec - this.interceptAt) / 0.15) : 0;
     if (ic > 0 && this.interceptPoint) streakTo = this.interceptPoint;
     const fade = Math.max(thrust, ic);
     this.streak.visible = Boolean(streakTo && fade > 0);
     if (this.streak.visible) {
-      const dir = streakTo.clone().sub(muzzle), d = dir.length();
-      this.streak.position.copy(muzzle).add(streakTo).multiplyScalar(0.5);
+      const d = _streakDir.subVectors(streakTo, muzzle).length();
+      this.streak.position.addVectors(muzzle, streakTo).multiplyScalar(0.5);
       this.streak.scale.set(1, d, 1);
-      this.streak.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+      if (d > 1e-5) this.streak.quaternion.setFromUnitVectors(_upAxis, _streakDir.multiplyScalar(1 / d));
       this.streak.material.opacity = 0.55 * fade;
     }
   }
