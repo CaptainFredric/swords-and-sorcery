@@ -89,6 +89,10 @@ const HAND_WEAPONS = ['sword', 'ram', 'gauntlet', 'fireball', 'burn', 'frostfire
 
 /** Lines with their own odds, tried before the overkill and losing-streak jokes. `needs`: a condition; `odds`: 0..1. */
 export const ASIDES = Object.freeze([
+  rule('dragoon.conspiracyFire', { odds: 1 / 24, sources: ['dragoon-leap-ignition', 'dragoon-leap-slam', 'dragoon-flight-like-hell', 'dragoon-rite-exhaust', 'dragoon-rite-of-ascension'], kind: 'fire', shelf: 'siege/dragoon', when: 'Killed by DRAG-OON’s aerial flames or ascent.' }, [['line', "{v} died so {k's} flying tank conspiracy could live."]]),
+  rule('dragoon.conspiracyLanding', { odds: 1 / 24, sources: ['dragoon-landing-slam', 'dragoon-landing-crush'], kind: 'siege', shelf: 'siege/dragoon', when: 'Killed by DRAG-OON’s landing.' }, ['@dragoon.conspiracyFire.line']),
+  rule('vortex.excessive', { odds: 1 / 256, sources: ['vortexFire', 'ember', 'vortexBlaze'], kind: 'fire', shelf: 'elements/vortex', when: 'Exceptionally rare death by fire thrown off Blazing Vortex.' },
+    [['line', "{k's} blisteringly blazing balls blasted from the blade brutally bashed, battered, bludgeoned, blistered, baked, broiled, barbecued, blackened, blemished, bruised, burned, befuddled, bewildered, bamboozled, belittled, berated, bothered, bored and overall just beat {v} bare beyond belief. Grade: B."]]),
   // --- Medescision. Each belongs to a circumstance the simulation has proven
   rule('med.iatrogenics', { needs: 'med_harmed', odds: 0.45, sources: ['medescision-drag', 'medescision-slam', 'medescision-harpoon'], kind: 'siege', shelf: 'siege/medescision', when: 'Killed by the rescue itself.' },
     [['line', '{v} doesn\'t know about iatrogenics.']]),
@@ -129,7 +133,7 @@ export const ASIDES = Object.freeze([
     ['grounded', 1 / 32, '{v} is grounded for life!', 'Crushed directly beneath DRAG-OON.'],
     ['sleep', 1 / 32, '{v} will not sleep on it. It will sleep on {v}.', 'Crushed directly beneath DRAG-OON.'],
     ['move', 1 / 32, 'Why didn\'t you move, {v}!?', 'Crushed directly beneath DRAG-OON.'],
-  ].map(([id, odds, text, when]) => rule(`dragoon.${id}`, { odds, sources: ['dragoon-landing-crush', 'dragoon-undercarriage-crush'], kind: 'siege', shelf: 'siege/dragoon', when }, [['line', text]])),
+  ].map(([id, odds, text, when]) => rule(`dragoon.${id}`, { odds, sources: ['dragoon-landing-crush', 'dragoon-undercarriage-crush'], kind: 'siege', shelf: 'siege/dragoon', when }, typeof text === 'string' ? [['line', text]] : text)),
   rule('dragoon.moveAgain', { needs: 'circleLately', odds: 8 / 32, sources: ['dragoon-landing-crush', 'dragoon-undercarriage-crush'], kind: 'siege', shelf: 'siege/dragoon', when: 'Crushed beneath DRAG-OON within 45 seconds of failing to stand in a circle.' }, ['@dragoon.move.line']),
   rule('dragoon.grill', { odds: 1 / 8, sources: ['dragoon-flight-like-hell'], kind: 'fire', shelf: 'siege/dragoon', when: 'Standing directly under Flight Like Hell.' }, [['line', '{v} is checking under the grill.']]),
   rule('dragoon.cookout', { odds: 3 / 16, sources: ['dragoon-raze-dot', 'dragoon-raze', 'dragoon-camp-fire'], kind: 'fire', shelf: 'siege/dragoon', when: 'Burned by Raze the Pasture or Camp Fire.' }, [['line', 'Drag-ang cookout! Main course: {v}']]),
@@ -197,7 +201,7 @@ export const RULES = Object.freeze([
   rule('disaster.surprise', { sources: ['one_hit_of_wonders'], context: ['lightning-teleport-slam'], kind: 'fire', shelf: 'disasters/disaster', when: 'Killed by the ground slam of a Disaster that teleported in on Lightning.', asks: 'A fully Lightning-infused Disaster whose teleport succeeded.' },
     [['line', '{v} forgot the element of surprise']]),
   rule('disaster.aftershocks', { sources: ['one_hit_of_wonders'], context: ['nearly-full-disaster'], kind: 'frost', shelf: 'disasters/disaster', when: 'Killed by a nearly complete Disaster.', asks: 'Almost every infusion charged, Frost and Lightning among them.' },
-    [['line', '{k} was so burningly cool that {v} experienced windy aftershocks']]),
+    [['line', '{k} was so cool that {v} experienced aftershocks']]),
   rule('disaster.slam', { sources: ['one_hit_of_wonders'], context: ['disaster-ground-slam'], shelf: 'disasters/disaster', when: 'Killed by a Disaster’s ground slam.' }, ['@steel.knocked', '@sword.arms']),
   rule('disaster.windblade', { sources: ['one_hit_of_wonders'], context: ['disaster-windblade'], kind: 'gale', shelf: 'disasters/disaster', when: 'Killed by a Disaster’s windblade.' }, ['@gale.away', '@gale.winded', '@gale.proportion']),
   rule('disaster.terminalFire', { sources: ['one_hit_of_wonders'], context: ['disaster-terminal-fire'], kind: 'fire', shelf: 'disasters/disaster', when: 'Killed by the last fire of a Disaster.' }, ['@fire.roasted', '@burn.down']),
@@ -244,9 +248,9 @@ export const RULES = Object.freeze([
     ['badName', '{k} gave {v} a bad name'], ['why', 'Why did {k\'s} ballista bolt kill you, {v}?']]),
   rule('bibye.frost', { sources: ['bibye-conditioning', 'bibye-shockwave'], kind: 'frost', shelf: 'siege/bibye', when: 'Killed by the shockwave of Bi-Bye-llista’s Frost bolt.' }, ['@frost.chilled', ['calm', '{k} made {v} calm down']]),
   rule('bibye.sweep', { sources: ['bibye-sweep', 'bibye-sharp-turn', 'bibye-blade-sweep'], shelf: 'siege/bibye', when: 'Caught by Bi-Bye-llista’s blades in A Sharp Turn.' }, [
-    ['decoration', '{v} thought {k\'s} ballista blades were for decoration'], ['sharpTurn', 'That took a sharp turn {v}, didn\'t it, {k}?'], ['admired', '{v} admired {k\'s} ballista a little too closely']]),
+    ['decoration', '{v} thought {k\'s} ballista blades were for decoration'], ['sharpTurn', 'That took a sharp turn for {v}, didn\'t it, {k}?'], ['admired', '{v} admired {k\'s} ballista a little too closely']]),
   rule('fist.flick', { sources: ['so-fist-flick'], shelf: 'siege/fist', when: 'Killed by the Finger Flick.' }, [
-    ['door', '{k} showed {v} the exit'], ['fainted', '{v} fainted at {k\'s} accusation'], ['finger', '{k} gave {v} the finger']]),
+    ['door', '{k} showed {v} the door'], ['fainted', '{v} fainted at {k\'s} accusation'], ['finger', '{k} gave {v} the finger']]),
   rule('fist.punch', { sources: ['so-fist'], shelf: 'siege/fist', when: 'Punched by SO-FIST-ICATION’s piston fist.' }, [
     '@steel.convinced', ['offered', '{v} thought {k} was offering a handshake'], ['handshake', '{v} couldn\'t survive {k\'s} handshake'], ['jaw', '{k} broke {v\'s} jaw'], ['ahold', '{k} got ahold of {v}'], ['touched', '{v} was touched by {k}.']]),
   rule('fist.ram', { sources: ['knock-on-steel'], shelf: 'siege/fist', when: 'Run down by SO-FIST-ICATION’s charge.' }, [
@@ -263,21 +267,21 @@ export const RULES = Object.freeze([
   rule('vortex.blade', { sources: ['vortex'], kind: 'fire', streak: 'vortex', shelf: 'elements/vortex', when: 'Cut down by the turning blade of Blazing Vortex.' }, [
     ['close', '{v} thought standing close to {k} was a good idea'], ['spun', '{k} spun through {v}'], ['hotter', '{k} is hotter than {v}'], ['blender', '{v} fell for the classic blender!']]),
   rule('vortex.fire', { sources: ['vortexFire', 'ember', 'vortexBlaze'], kind: 'fire', streak: 'vortex', shelf: 'elements/vortex', when: 'Killed by the fire thrown off Blazing Vortex.' }, [
-    ['balls', '{k\'s} Rowan\'s blisteringly blazing balls blasted from the blade brutally and blisteringly bashed, battered, baked, blackened, befuddled, bored, bruised, burned and overall just beat Perry bare beyond belief. Grade: B. {v}'], '@vortex.blade.hotter']),
+    ['balls', '{k\'s} blazing balls from the blade battered {v}'], '@vortex.blade.hotter']),
   rule('fire', { sources: ['fireball'], kind: 'fire', shelf: 'elements/fire', when: 'Killed by a Fireball.' }, [['incinerated', '{k} incinerated {v} pretty well'], ['roasted', '{k} roasted {v} over a fire']]),
   rule('burn', { sources: ['burn'], kind: 'fire', shelf: 'elements/fire', when: 'Finished by Burn.' }, [['down', '{k} burned {v} a lot', { often: 2 }], ['stopped', '{v} stopped, dropped... and that\'s it.']]),
-  rule('frost', { sources: ['frostfire'], kind: 'frost', shelf: 'elements/frost', when: 'Killed by Frostfire.' }, [['shattered', '{k} shattered {v} for free-ze /or/ {k} carefully shattered {v} /or/ {k} shattered {v}. Carefully'], ['chilled', '{v} chilled with {k}']]),
+  rule('frost', { sources: ['frostfire'], kind: 'frost', shelf: 'elements/frost', when: 'Killed by Frostfire.' }, [['shattered', '{k} shattered {v}. Carefully.'], ['chilled', '{v} chilled with {k}']]),
   rule('gale', { sources: ['gale'], kind: 'gale', shelf: 'elements/gale', when: 'Killed by a Gale.' }, [
     ['away', '{k} blew {v} away'], ['winded', '{v} became winded after {k\'s} antics'], ['proportion', '{k} blew that way out of proportion']]),
   rule('abyss.credited', { sources: ['abyss'], kind: 'abyss', shelf: 'misadventure/abyss', when: 'Knocked, blown or thrown into the abyss by somebody.' }, [
-    ['sent', '{k} sent {v} into the abyss'], ['courtesy', '{k} grounded {v} and the original as well, gpt.'], ['kingdom', 'And {v} ran off to King-don\'t-come-back']]),
+    ['sent', '{k} sent {v} into the abyss'], ['courtesy', '{v} attained a grounded perspective, courtesy of {k}'], ['grounded', '{k} grounded {v}'], ['kingdom', 'And {v} ran off to King-don\'t-come-back']]),
   rule('gauntlet', { sources: ['gauntlet'], shelf: 'sword/gauntlet', when: 'Killed with the gauntlet.' }, [['low', '{k} laid {v} low with a gauntlet']]),
   rule('lightning', { sources: ['line_of_conduct'], kind: 'fire', shelf: 'elements/lightning', when: 'Killed by Line of Conduct.' }, [
-    ['conducted', '{k}\'s conduct got through {v}'], ['stunned', '{v} saw a stunning display'], ['fork', '{v} stuck a fork in the wrong place'], ['shocking', '{v} displayed shocking conduct'],
-    ['insulate', '{v}\'s armor didn\'t insulate properly', { if: 'steeled' }], ['enough', '{v} couldn\'t get enough of {k\'s} power']]),
+    ['conducted', '{k} conducted {v} out of the battle'], ['stunned', '{v} saw a stunning display'], ['fork', '{v} stuck a fork in the wrong place'], ['shocking', '{v} displayed shocking conduct'],
+    ['insulate', '{v\'s} armor didn\'t insulate properly', { if: 'steeled' }], ['enough', '{v} couldn\'t get enough of {k\'s} power']]),
   rule('sword', { sources: ['sword'], shelf: 'sword/blade', when: 'Killed by the sword: an ordinary cut, or a sword technique.' }, [
     ['slew', '{k} slew {v}', { often: 2 }], ['bowed', '{v} bowed down out of sudden respect for {k}', { often: 2 }], ['misremembered', '{v} misremembered how sharp {k\'s} blades were', { often: 2 }],
-    ['weapon', '{v} was defeated by {k\'s} not-so-secret weapon', { often: 2 }], ['arms', '{k} caused {v} to lay down his arms', { often: 2 }], ['renowned', '{k} ren-OWNED {v}'],
+    ['weapon', '{v} was defeated by {k\'s} not-so-secret weapon', { often: 2 }], ['arms', '{k} caused {v} to lay down arms', { often: 2 }], ['renowned', '{k} ren-OWNED {v}'],
     ['putDown', '{v} was put to the sword, then promptly put down.']]),
 
   // --- Medescision's ordinary blows: lines already in the feed, chosen by what actually struck
@@ -289,11 +293,11 @@ export const RULES = Object.freeze([
   rule('dragoon.ascension', { sources: ['dragoon-rite-exhaust', 'dragoon-rite-of-ascension'], kind: 'fire', shelf: 'siege/dragoon', when: 'Caught beneath DRAG-OON’s Rite of Ascension.' }, [
     ['ball', '{k} sent {v} up in a ball of flame.'], ['ashes', '{v} became ashes beneath {k\'s} ascension.']]),
   ...[
-    ['inferno', ['dragoon-flight-like-hell'], 'fire', '{v\'s} cold shower didn\'t prepare for this... / or/ {v} received a life-time supply of warm showers. /or/ {v} forgot the umbrella. /or/ things aren\'t looking up (or looking down?) for {v} /or/ {v} didn\'t believe in rocket science', 'Standing directly under Flight Like Hell.'],
-    ['steamed', ['dragoon-steam', 'dragoon-steam-fire-dot'], 'steel', '{k} steamed {v} for dessert  /or/ {v is steaming mad! /or/ {multiple victims if any} took the heat for {k} instead', 'Scalded by Steam the Team.'],
-    ['dropped', ['dragoon-leap-ignition', 'dragoon-leap-slam'], 'fire', '{v} died so {k\'s} flying tank conspiracy could live /or/ {v} fainted after finding out {k} wasn\'t handing out free space tours /or/ {v}\'s feet was swept off!', 'Caught in the ignition of DRAG-OON’s leap.'],
-    ['shockwave', ['dragoon-landing-slam'], 'siege', 'sure, {v}, stand close to the landing tank. /or/ {v} was hoping {k} would land with grace and dignity. /or/ {k} \'s grounding had a radius, so thanks for joining, {victims} /or/ {v} got on the ground to steady after {k}\s touchdown', 'Killed by the shockwave as DRAG-OON lands.'],
-    ['crushed', ['dragoon-landing-crush', 'dragoon-undercarriage-crush'], 'siege', '{k} \'s got you covered, {v} /or/ Don\'t fight it {v}, embrace it /or/ {v} suddenely felt relieved... /or/ The weight of {maybe k\'s here}responsibility got to {victims}', 'Crushed directly beneath DRAG-OON.'],
+    ['inferno', ['dragoon-flight-like-hell'], 'fire', [["line","{v} stood directly beneath {k's} inferno"],["showers","{v} received a lifetime supply of warm showers."],["umbrella","{v} forgot the umbrella."],["rocketScience","{v} didn't believe in rocket science."]], 'Standing directly under Flight Like Hell.'],
+    ['steamed', ['dragoon-steam', 'dragoon-steam-fire-dot'], 'steel', [["line","{k} steamed {v} clear off the field"],["dessert","{k} steamed {v} for dessert."],["mad","{v} is steaming mad!"]], 'Scalded by Steam the Team.'],
+    ['dropped', ['dragoon-leap-ignition', 'dragoon-leap-slam'], 'fire', [["line","{k} dropped DRAG-OON squarely onto {v}"],["spaceTours","{v} fainted after finding out {k} wasn't handing out free space tours."]], 'Caught in the ignition of DRAG-OON’s leap.'],
+    ['shockwave', ['dragoon-landing-slam'], 'siege', [["line","{k} felled {v} with DRAG-OON landing shockwave"],["warning","Sure, {v}, stand close to the landing tank."],["grace","{v} was hoping {k} would land with grace and dignity."]], 'Killed by the shockwave as DRAG-OON lands.'],
+    ['crushed', ['dragoon-landing-crush', 'dragoon-undercarriage-crush'], 'siege', [["line","{k} crushed {v} beneath DRAG-OON"],["covered","{k's} got you covered, {v}."],["embrace","Don't fight it, {v}, embrace it."]], 'Crushed directly beneath DRAG-OON.'],
     ['pasture', ['dragoon-raze-dot', 'dragoon-raze'], 'fire', 'The grass isn\'t greener here, it\'s roasted, {v}', 'Burned by Raze the Pasture.'],
     ['campfire', ['dragoon-camp-fire'], 'fire', '{v} wasn\'t invited to {k\'s} campfire', 'Burned by Camp Fire.'],
     ['scorched', ['dragoon-flame', 'dragoon-desolation-spray', 'dragoon-flame-dot'], 'fire', '{k} cleaned {v} off with Desolation Spray', 'Burned by Desolation Spray.'],
