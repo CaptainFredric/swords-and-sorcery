@@ -4,11 +4,15 @@
 //   tears: an edge of a rigid plate pulled long, because its vertices follow different bones (the breastplate's
 //          armpit vertices that went up with the arm; the greaves' seam at the knee);
 //   holes: lines of sight that pass clean through the body (the open-sided cuirass under a raised arm, before the
-//          core filled it).
+//          core filled it);
+//   pokes: what is worn beneath coming out through the plate over it (the undersuit through the cuirass in a cut);
+//   the helmet: closed plates, left the mirror of right, its light a thin line and not a lamp (a sculpted one was all
+//          three at fault), and held level by the clips a knight stands and walks in.
 // Cloth (the tabards, the cape) is never counted as torn (the client moves it itself) but does count as cover; the
 // props (the sword, the flag) are left out.
 import { loadGlb, localPose, worldMatrices, multiply, apply } from './glbPose.mjs';
 import { readAccessor } from './glbSkin.mjs';
+import { facingPitch, LEVELLED } from './spellbladeHeadLevel.mjs';
 import { pauldronFollow } from '../../client/game/pauldronFollow.mjs';
 
 // the game sets each pauldron itself every frame (SpellbladeAnimator #followPauldrons): its upper arm's rest turn, slerped
@@ -31,7 +35,7 @@ function gamePauldrons(model, pose) {
   return pose;
 }
 
-export const AUDIT_CLIPS = Object.freeze(['Idle', 'Run', 'Guard', 'Cast', 'Slash_1', 'Slash_2', 'Slash_3', 'GuardCut_1', 'GuardCut_2', 'GuardCut_3', 'Sunder_Strike', 'Overhead_Raise_Test']);
+export const AUDIT_CLIPS = Object.freeze(['Idle', 'Walk', 'Run', 'Sprint', 'Guard', 'Stagger', 'Cast', 'Slash_1', 'Slash_2', 'Slash_3', 'GuardCut_1', 'GuardCut_2', 'GuardCut_3', 'Sunder_Strike', 'Overhead_Raise_Test']);
 export const RIGID_MESHES = /^(Boot|Breastplate|Gauntlet|Greave|Helmet|Pauldron|Visor|InnerSkeletonCore)/;
 // an edge is torn when it grows by this much (metres) in some frame
 export const TEAR = 0.06;
@@ -155,17 +159,47 @@ function pokedArea(parts, posed, outer = null) {
   return outer ? out : clear;
 }
 
+const HELMET = /^(HelmetShell|HelmetJaw|Visor|Crest)$/, EVEN = 1e-3;
+
+/** The helmet as built: { open, uneven, glowCm2 }: edges with nothing on their other side, corners with no twin across
+ * the middle (a millimetre allowed), and how much light it shows from the front. */
+function helmetFaults(parts) {
+  const out = { open: 0, uneven: 0, glowCm2: 0 };
+  for (const part of parts) {
+    if (!HELMET.test(part.mesh)) continue;
+    const { pos: p, index } = part, key = (v) => [0, 1, 2].map((c) => Math.round(p[v * 3 + c] * 1e4)).join();
+    const uses = new Map();
+    for (let t = 0; t < index.length; t += 3) for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) {
+      const k = [key(index[t + a]), key(index[t + b])].sort().join('|');
+      uses.set(k, (uses.get(k) ?? 0) + 1);
+    }
+    for (const [k, n] of uses) { const [a, b] = k.split('|'); if (n % 2 && a !== b) out.open += 1; }
+    const corners = [...new Map(Array.from({ length: p.length / 3 }, (_, v) => [key(v), [p[v * 3], p[v * 3 + 1], p[v * 3 + 2]]])).values()];
+    for (const [x, y, z] of corners) if (!corners.some((q) => Math.hypot(q[0] + x, q[1] - y, q[2] - z) < EVEN)) out.uneven += 1;
+    if (part.mesh === 'Visor') for (let t = 0; t < index.length; t += 3) {
+      const [a, b, c] = [index[t] * 3, index[t + 1] * 3, index[t + 2] * 3];
+      const n = (p[b] - p[a]) * (p[c + 1] - p[a + 1]) - (p[b + 1] - p[a + 1]) * (p[c] - p[a]);     // (the knight faces -z)
+      if (n < 0) out.glowCm2 -= (n / 2) * 1e4;
+    }
+  }
+  out.glowCm2 = +out.glowCm2.toFixed(1);
+  return out;
+}
+
 /**
  * Audit a Spellblade GLB. Returns { tears: { "<mesh> <boneA>~<boneB>": { edges, worstCm, clip, time } }, holes: [{ clip,
  * time, rays, through, share }] } — tears grouped by the bones either end of the torn edge, holes as lines of sight
- * through the trunk (between the hips and the shoulders) that touch nothing.
+ * through the trunk (between the hips and the shoulders) that touch nothing; pokes: { mesh: { worstCm2, sumCm2, clip, time } };
+ * helmet (helmetFaults); headUp: { clip: degrees above the horizon, on average }. `edit(parts, names)` may spoil the
+ * model first: how the tests show that the audit sees a fault.
  */
-export function auditSpellblade(file, { clips = AUDIT_CLIPS, frames = FRAMES } = {}) {
+export function auditSpellblade(file, { clips = AUDIT_CLIPS, frames = FRAMES, edit = null } = {}) {
   const model = loadGlb(file);
   const { gltf } = model, skinDef = gltf.skins[0];
   const names = skinDef.joints.map((j) => gltf.nodes[j].name);
   const ibm = readAccessor(model, skinDef.inverseBindMatrices).data;
   const parts = meshParts(model);
+  edit?.(parts, names);
   const nodeOf = (name) => gltf.nodes.findIndex((n) => n.name === name);
   const tears = {}, holes = [], pokes = {};
   const outer = pokedArea(parts, parts.map((part) => part.pos));
@@ -240,16 +274,24 @@ export function auditSpellblade(file, { clips = AUDIT_CLIPS, frames = FRAMES } =
     }
   }
   for (const row of Object.values(pokes)) { row.worstCm2 = +row.worstCm2.toFixed(1); row.sumCm2 = +row.sumCm2.toFixed(0); }
-  return { tears, holes, pokes };
+  const headUp = {};
+  for (const clip of LEVELLED) if (model.clips.has(clip)) {
+    const length = model.clips.get(clip).duration;
+    headUp[clip] = +(Array.from({ length: 8 }, (_, k) => facingPitch(model, clip, (length * k) / 8)).reduce((a, b) => a + b) / 8).toFixed(1);
+  }
+  return { tears, holes, pokes, helmet: helmetFaults(parts), headUp };
 }
 
 // the limits the shipped model is held to (client/game/spellbladeModelAudit.test.mjs): each torn seam's edges and worst
 // stretch, and how many lines of sight pass through the trunk in all, as recorded with --record
 export const AUDIT_BASELINE = new URL('../../client/game/spellbladeModelAudit.baseline.json', import.meta.url);
-export function auditBaseline({ tears, holes }) {
+export function auditBaseline({ tears, holes, pokes = {}, helmet = { open: 0, uneven: 0, glowCm2: 0 }, headUp = {} }) {
   return {
     tears: Object.fromEntries(Object.entries(tears).sort(([a], [b]) => a.localeCompare(b)).map(([k, r]) => [k, { edges: r.edges, worstCm: r.worstCm }])),
     throughTotal: holes.reduce((t, h) => t + h.through, 0),
+    pokesCm2: Object.fromEntries(Object.entries(pokes).sort(([a], [b]) => a.localeCompare(b)).map(([k, r]) => [k, r.sumCm2])),
+    helmet,
+    headUp: Math.max(0, ...Object.values(headUp)),
   };
 }
 /** What got worse against a baseline: [] when nothing did. */
@@ -262,5 +304,13 @@ export function auditRegressions(now, baseline, { edgeSlack = 0.1, cmSlack = 3 }
     else if (row.edges > was.edges * (1 + edgeSlack) + 20 || row.worstCm > was.worstCm + cmSlack) worse.push(`${key}: ${row.edges} edges, worst ${row.worstCm} cm (was ${was.edges}, ${was.worstCm} cm)`);
   }
   if (current.throughTotal > baseline.throughTotal) worse.push(`lines of sight through the trunk: ${current.throughTotal} (was ${baseline.throughTotal})`);
+  for (const [mesh, cm2] of Object.entries(current.pokesCm2)) {
+    const was = baseline.pokesCm2?.[mesh] ?? 0;
+    if (cm2 > was * 1.08 + 150) worse.push(`${mesh}: ${cm2} cm2 with what is worn beneath it standing through (was ${was})`);
+  }
+  if (current.helmet.open) worse.push(`the helmet is open: ${current.helmet.open} edges with nothing beyond them`);
+  if (current.helmet.uneven) worse.push(`the helmet is uneven: ${current.helmet.uneven} corners with no twin across the middle`);
+  if (current.helmet.glowCm2 > (baseline.helmet?.glowCm2 ?? 0) * 1.15) worse.push(`the visor shows ${current.helmet.glowCm2} cm2 of light (was ${baseline.helmet?.glowCm2 ?? 0})`);
+  if (current.headUp > (baseline.headUp ?? 0) + 2) worse.push(`the head is held ${current.headUp} degrees up (was ${baseline.headUp ?? 0})`);
   return worse;
 }

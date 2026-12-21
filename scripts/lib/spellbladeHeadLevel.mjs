@@ -4,7 +4,7 @@
 // here stands between the chest and the head, and the head's own rise above the horizon is folded down to a few degrees
 // (its nods and glances kept, smaller). Turned about the knight's own right-hand axis, so yaw and roll are the clip's.
 //
-// Used by scripts/splice-spellblade-body.mjs on the base GLB's clips; client/game/spellbladeHeadLevel.test.mjs holds it.
+// Used by scripts/splice-spellblade-body.mjs on the base GLB's clips; client/game/spellbladeModelAudit.test.mjs holds it.
 import { localPose, multiply, worldMatrices } from './glbPose.mjs';
 import { readAccessor } from './glbSkin.mjs';
 

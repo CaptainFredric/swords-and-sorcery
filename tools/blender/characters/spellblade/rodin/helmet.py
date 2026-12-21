@@ -77,10 +77,23 @@ def face_at(s: float, z: float, out: float = 0.0):
 
 
 # steel inside the line (s, z), and the line itself: down beside the T, out along the plate's top, and up at its end
-PLATE = ((0.22, 1.703), (1.0, 1.716), (0.97, 1.622), (0.24, 1.594))
-LINE = (((0.0, 1.728), (0.22, 1.730), (0.22, 1.592), (0.03, 1.584)),
-        ((0.0, 1.728), (0.80, 1.742), (0.80, 1.721), (0.0, 1.705)),
-        ((0.74, 1.760), (0.98, 1.764), (0.98, 1.725), (0.74, 1.720)))
+PLATE = ((0.180, 1.706), (1.0, 1.719), (0.97, 1.622), (0.200, 1.594))
+LINE = (((0.0, 1.728), (0.180, 1.7305), (0.180, 1.592), (0.03, 1.584)),
+        ((0.0, 1.728), (0.80, 1.742), (0.80, 1.7235), (0.0, 1.7085)),
+        ((0.76, 1.760), (0.98, 1.764), (0.98, 1.7275), (0.76, 1.7225)))
+
+
+def _halves(points, texel):
+    """The part of a face on the knight's right, and its mirror image."""
+    right = []
+    for a, b in zip(points, points[1:] + points[:1]):
+        if a.x > -1e-7:
+            right.append(Vector((max(0.0, a.x), a.y, a.z)))
+        if (a.x > 1e-7) != (b.x > 1e-7) and abs(a.x) > 1e-7 and abs(b.x) > 1e-7:
+            right.append(Vector((0.0, *a.lerp(b, a.x / (a.x - b.x))[1:])))
+    if len(right) < 3 or max(p.x for p in right) < 1e-6:
+        return []
+    return [(right, texel), ([Vector((-p.x, p.y, p.z)) for p in reversed(right)], texel)]
 
 
 class Shell:
@@ -104,12 +117,16 @@ class Shell:
         else:
             cut = set()
         bm.normal_update()
+        across = min(p[0] for p in points) < -1e-6 and max(p[0] for p in points) > 1e-6
+        kept = []
         for f in bm.faces:
             name = tone(f.normal, f.calc_center_median())
             if f in cut:
                 name = edge if f.normal.z > -0.35 else name
-            self.faces.append(([v.co.copy() for v in f.verts], self.texel(name)))
+            kept.append(([v.co.copy() for v in f.verts], self.texel(name)))
         bm.free()
+        # (a plate across the middle: its right half, and that half's mirror: the chamfer cuts no corner of its own accord)
+        self.faces += [face for points, texel in kept for face in _halves(points, texel)] if across else kept
 
     def pair(self, points, tone, **kw):
         for side in (1, -1):

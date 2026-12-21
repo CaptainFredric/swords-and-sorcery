@@ -98,7 +98,7 @@ const RINGS = { x: [474, 554], y: [484, 578] }, NOTCHES = [{ x: [500, 512], y: [
 /** The specks painted over with the cloth beside them, and the blade's notches with its gold. Changes `image`. */
 export function mendCape(image) {
   const { width, channels, data } = image, at = (x, y) => (y * width + x) * channels;
-  const kind = (x, y) => { const [r, g, b] = data.subarray(at(x, y)); return r > 195 && g > 150 ? 'gold' : r > 60 && r < 150 && g < 26 && b < 42 ? 'cloth' : 'speck'; };
+  const kind = (x, y) => { const [r, g, b] = data.subarray(at(x, y)); return r > 195 && g > 150 ? 'gold' : r > 60 && r < 150 && g < 26 && b < 42 && b > g + 5 ? 'cloth' : 'speck'; };
   const mean = (x, y, want, reach) => {
     const sum = [0, 0, 0]; let n = 0;
     for (let j = y - reach; j <= y + reach; j += 1) for (let i = x - reach; i <= x + reach; i += 1) if (kinds.get(j * width + i) === want) { const p = at(i, j); for (let c = 0; c < 3; c += 1) sum[c] += data[p + c]; n += 1; }
@@ -129,4 +129,33 @@ export function holdBack(position, { rows: [low, high], half, front }) {
   let moved = 0;
   for (let i = 0; i < position.length; i += 3) if (position[i + 1] > low && position[i + 1] < high && Math.abs(position[i]) < half && position[i + 2] < -front) { position[i + 2] = -front; moved += 1; }
   return moved;
+}
+
+/** The cape's triangles without the scrap of the old backplate that was cut out with it (it hung inside the cape's top
+ * and showed as a dark rag whenever the cape swung clear): those whose paint is steel, not cloth. */
+export function dropBackplate(index, uv, { width, height, channels, data }) {
+  const steel = (u, v) => {
+    const p = (Math.min(height - 1, Math.floor((v - Math.floor(v)) * height)) * width + Math.min(width - 1, Math.floor((u - Math.floor(u)) * width))) * channels;
+    return data[p + 2] > data[p];
+  };
+  const kept = [];
+  for (let t = 0; t < index.length; t += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => index[t + k] * 2);
+    if (!steel((uv[a] + uv[b] + uv[c]) / 3, (uv[a + 1] + uv[b + 1] + uv[c + 1]) / 3)) kept.push(index[t], index[t + 1], index[t + 2]);
+  }
+  return kept;
+}
+
+/** The core's two hip balls folded away: half the pelvis's, they stayed behind and out through the back of a thigh that
+ * swung forward. The rebuilt body's own undersuit fills the hip. */
+export function foldHips(position, joints, weights, names) {
+  const on = (v, bone) => [0, 1, 2, 3].reduce((s, c) => s + (names[joints[v * 4 + c]] === bone ? weights[v * 4 + c] : 0), 0);
+  let folded = 0;
+  for (const side of ['L', 'R']) {
+    const ball = [];
+    for (let v = 0; v < position.length / 3; v += 1) if (on(v, `thigh.${side}`) > 0.3 && on(v, 'pelvis') > 0.3) ball.push(v);
+    const middle = [0, 1, 2].map((c) => ball.reduce((s, v) => s + position[v * 3 + c], 0) / ball.length);
+    for (const v of ball) { for (let c = 0; c < 3; c += 1) position[v * 3 + c] = middle[c]; folded += 1; }
+  }
+  return folded;
 }

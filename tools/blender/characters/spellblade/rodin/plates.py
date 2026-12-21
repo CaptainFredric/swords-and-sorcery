@@ -71,6 +71,10 @@ TRUNK = ("spine", "chest", "pelvis", "neck")
 UNDERSUIT_INSET = 0.009       # metres the undersuit sits inside the plates
 TABARD = (0.112, 1.052, 0.160)   # metres: the tabard's half width at its top, the belt's lower edge, and what is behind the cloth
 PANEL = (0.100, 0.885, 1.075, 0.203)   # metres: that panel's half width, foot, head and how far forward
+ARMPIT = 0.125                 # metres in from the upper arm's bone: from here on the ribs are the trunk's
+ARMPIT_LAP = 0.025             # and this much of them stays on the arm too
+STRIP = (0.12, 0.95)            # metres: strips of the seat down the back of a thigh: further out than, and below
+FRINGE = (0.095, 0.135, 1.062)   # metres: where the old tabard's border hung: from the middle, to here, below this
 VAMBRACE_WHOLE = (300, 0.047)   # degrees round the sword forearm: the middle of the side the sculpt left whole; and metres
                                # from the cuff's middle toward it: where it is mirrored, so both sides stand as far off the cuff
 SUIT_FOLLOW = (0.035, 0.004)   # metres: a corner of the suit rides as the plates within the first do, the nearest most; and how
@@ -664,6 +668,62 @@ def bind_trunk(obj) -> int:
     return trunk
 
 
+def bind_armpit(gauntlet, rig, side) -> int:
+    """The sculpt has the ribs beside each arm in one piece with it: the arm's, they lifted off the trunk like a flap when
+    it swung back. Cut straight along the arm, `ARMPIT` in from its bone, what is nearer the trunk is the trunk's."""
+    shoulder = rig.data.bones[f"upper_arm.{side}"].head_local
+    arm = rig.data.bones[f"forearm.{side}"].head_local - shoulder
+    inward = Vector((arm.z, 0, -arm.x)).normalized() * (1 if side == "R" else -1)
+    me, name = gauntlet.data, f"upper_arm.{side}"
+    group = gauntlet.vertex_groups[name].index
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    deform = bm.verts.layers.deform.verify()
+    def arms(f):
+        return all(v[deform].get(group, 0) > 0.5 for v in f.verts)
+    at = shoulder + inward * ARMPIT
+    for lap in (0, ARMPIT_LAP):
+        faces = [f for f in bm.faces if arms(f)]
+        bmesh.ops.bisect_plane(bm, geom=list({g for f in faces for g in (*f.verts, *f.edges, f)}), dist=1e-5,
+                               plane_co=at + inward * lap, plane_no=inward)
+    # (the arm keeps the first of it as well, so that no daylight opens between the two)
+    def past(f):
+        return (f.calc_center_median() - at).dot(inward)
+    lapped = [f for f in bm.faces if arms(f) and 0 < past(f) < ARMPIT_LAP]
+    bmesh.ops.duplicate(bm, geom=list({g for f in lapped for g in (*f.verts, *f.edges, f)}))
+    ribs = {f for f in bm.faces if arms(f) and past(f) > 0} - set(lapped)
+    bmesh.ops.split_edges(bm, edges=[e for e in bm.edges if len({f in ribs for f in e.link_faces}) > 1])
+    chest = (gauntlet.vertex_groups.get("chest") or gauntlet.vertex_groups.new(name="chest")).index
+    for v in {v for f in ribs for v in f.verts}:
+        v[deform].clear()
+        v[deform][chest] = 1.0
+    bm.to_mesh(me)
+    bm.free()
+    me.update()
+    return len(ribs)
+
+
+def drop_fringe(body) -> int:
+    """Shreds of the sculpt's own tabard, its cream border: they hang below the belt on either side of the game's. And at
+    the back, strips of the seat that ran on down a thigh: the pelvis's, they stood off behind a running leg."""
+    me = body.data
+    c = _face_colours(me)
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    bm.faces.ensure_lookup_table()
+    shreds = []
+    for f in bm.faces:
+        m, k = f.calc_center_median(), c[f.index]
+        if FRINGE[0] < abs(m.x) < FRINGE[1] and m.y > 0.18 and m.z < FRINGE[2] and k.mean() > 0.25 or (
+                abs(m.x) > STRIP[0] and m.y < 0.05 and m.z < STRIP[1] and k.mean() < 0.12):
+            shreds.append(f)
+    bmesh.ops.delete(bm, geom=shreds, context="FACES")
+    bm.to_mesh(me)
+    bm.free()
+    me.update()
+    return len(shreds)
+
+
 def mend_vambrace(gauntlet, rig, side="R") -> dict:
     """The sculpt held its own sword against the inside of this forearm; cut away, it left torn leather, chips and an open
     rim there. The vambrace's outer half is whole: the torn half goes, and the whole one is mirrored in its place."""
@@ -840,6 +900,8 @@ def build_plates(rig, objects: dict, padding_uv, cuffs: dict) -> dict:
     report["elbows"] = {side: elbow_joint(suit, rig, objects[f"Gauntlet.{side}"], padding_uv, side) for side in "LR"}
     for name in PLATE_PARTS:
         report[name] = rigidify(objects[name])
+    report["armpits"] = {side: bind_armpit(objects[f"Gauntlet.{side}"], rig, side) for side in "LR"}
+    report["fringe"] = drop_fringe(objects["Breastplate"])
     report["undersuit"]["follows"] = follow_plates(suit, [objects[n] for n in PLATE_PARTS if not n.startswith(("Pauldron", "Boot"))])
     report["tabard"] = clear_for_tabard(objects["Breastplate"], suit, [objects["Greave.L"], objects["Greave.R"]],
                                         nearest_texels(armour, {"cloth": (118, 20, 30)})["cloth"])

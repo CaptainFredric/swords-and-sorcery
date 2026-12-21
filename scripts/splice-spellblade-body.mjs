@@ -17,7 +17,7 @@ import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import { loadGlb, localPose, multiply, worldMatrices } from './lib/glbPose.mjs';
 import { readPng, writePng } from './lib/pngPixels.mjs';
-import { flattenEmblem, holdBack, mendCape, raiseTop, slimThighs, tuckLip } from './lib/spellbladeCloth.mjs';
+import { dropBackplate, flattenEmblem, foldHips, holdBack, mendCape, raiseTop, slimThighs, tuckLip } from './lib/spellbladeCloth.mjs';
 import { levelKeys } from './lib/spellbladeHeadLevel.mjs';
 
 const MAGIC = 0x46546c67, JSON_TYPE = 0x4e4f534a, BIN_TYPE = 0x004e4942;
@@ -38,7 +38,7 @@ const BODY_MATERIAL = 'GameBody';
 const CLOTH = {
   TabardBack: (m) => flattenEmblem(m.position, m.normal, m.index, { face: 1, rows: [0.52, 1.24], half: 0.135 }),
   TabardFront: (m) => ({ ...flattenEmblem(m.position, m.normal, m.index, { face: -1, rows: [0.42, 0.93], half: 0.125 }), lip: tuckLip(m.position, { from: 0.945, out: 0.218, behind: 0.170 }), top: raiseTop(m.position, { from: 0.94, to: 1.10, out: 0.025 }) }),
-  InnerSkeletonCore: (m) => ({ belly: holdBack(m.position, { rows: [0.78, 1.10], half: 0.13, front: 0.165 }), thighs: slimThighs(m.position, m.joints, m.weights, m.names, m.pivots) }),
+  InnerSkeletonCore: (m) => ({ belly: holdBack(m.position, { rows: [0.78, 1.10], half: 0.13, front: 0.165 }), thighs: slimThighs(m.position, m.joints, m.weights, m.names, m.pivots), hips: foldHips(m.position, m.joints, m.weights, m.names) }),
 };
 
 export function parse(raw, file = 'buffer') {
@@ -388,6 +388,14 @@ export function splice(baseRaw, candidateRaw, feet, level = new Map()) {
   const paintedView = doc.bufferViews[painted.bufferView], capePixels = readPng(b.bin.subarray(paintedView.byteOffset, paintedView.byteOffset + paintedView.byteLength));
   report.cloth.mended = mendCape(capePixels);
   painted.bufferView = b.view(writePng(capePixels));
+  // (all that the cloth's relief and shine maps held was the older emblem, across the sword)
+  delete capeMaterial.normalTexture;
+  delete capeMaterial.pbrMetallicRoughness.metallicRoughnessTexture;
+  Object.assign(capeMaterial.pbrMetallicRoughness, { metallicFactor: 0, roughnessFactor: 0.88 });
+  const cape = doc.meshes[doc.nodes.find((n) => n.name === 'TabardBack').mesh].primitives[0], had = doc.accessors[cape.indices].count;
+  const cloth = dropBackplate(read({ doc, bin: b.bin }, cape.indices), read({ doc, bin: b.bin }, cape.attributes.TEXCOORD_0), capePixels);
+  cape.indices = b.accessor(new Uint16Array(cloth), 5123, 'SCALAR', { target: 34963 });
+  report.cloth.backplate = (had - cloth.length) / 3;
   // the head held level in the clips that stood it back (lib/spellbladeHeadLevel.mjs)
   for (const [clip, keys] of level) for (const bone of ['neck', 'head']) {
     const animation = doc.animations.find((a) => a.name === clip), node = doc.nodes.findIndex((n) => n.name === bone);
