@@ -1,48 +1,36 @@
 {
   "tears": {
-    "Breastplate chest~head": {
-      "edges": 6,
-      "worstCm": 6.5
+    "Breastplate chest~chest": {
+      "edges": 47,
+      "worstCm": 8.2
     },
-    "Breastplate chest~neck": {
-      "edges": 11,
-      "worstCm": 7.5
+    "Breastplate chest~spine": {
+      "edges": 66,
+      "worstCm": 10.1
     },
-    "Breastplate pelvis~spine": {
-      "edges": 3,
-      "worstCm": 7.2
+    "Breastplate chest~upper_arm.L": {
+      "edges": 10,
+      "worstCm": 11.2
     },
-    "Breastplate pelvis~thigh.L": {
-      "edges": 3042,
-      "worstCm": 25.6
+    "Breastplate pelvis~pelvis": {
+      "edges": 37,
+      "worstCm": 8.9
     },
-    "Breastplate pelvis~thigh.R": {
-      "edges": 2140,
-      "worstCm": 25.3
+    "Breastplate spine~spine": {
+      "edges": 2,
+      "worstCm": 6.2
     },
-    "Greave.L foot.L~shin.L": {
-      "edges": 588,
-      "worstCm": 20.3
+    "Gauntlet.L forearm.L~forearm.L": {
+      "edges": 4,
+      "worstCm": 7.6
     },
-    "Greave.L pelvis~thigh.L": {
-      "edges": 3642,
-      "worstCm": 25.7
+    "Greave.L knee.L~shin.L": {
+      "edges": 71,
+      "worstCm": 8.9
     },
-    "Greave.L shin.L~thigh.L": {
-      "edges": 1802,
-      "worstCm": 28.9
-    },
-    "Greave.R foot.R~shin.R": {
-      "edges": 1202,
-      "worstCm": 12.4
-    },
-    "Greave.R pelvis~thigh.R": {
-      "edges": 2584,
-      "worstCm": 25.9
-    },
-    "Greave.R shin.R~thigh.R": {
-      "edges": 2615,
-      "worstCm": 19.5
+    "Greave.R knee.R~shin.R": {
+      "edges": 7,
+      "worstCm": 7
     }
   },
   "throughTotal": 0

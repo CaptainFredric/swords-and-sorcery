@@ -29,6 +29,7 @@ own normals, so no seam opens.
 from __future__ import annotations
 
 import math
+import os
 from collections import defaultdict
 from pathlib import Path
 
@@ -41,6 +42,7 @@ from tools.blender.characters.spellblade.rodin.arms import build_arms
 from tools.blender.characters.spellblade.rodin.hands import build_hands
 from tools.blender.characters.spellblade.rodin.joints import build_joint, hinge_of
 from tools.blender.characters.spellblade.rodin.forge import check_region_free, forge, swatch_uv
+from tools.blender.characters.spellblade.rodin.plates import build_plates, drop_old_pommel
 from tools.blender.characters.spellblade.rodin.rigid import (HELMET_PARTS, add_cop_bones, add_pauldron_bones, body_off_head,
                                                              pauldron_weights, sabaton_weights, share_cops)
 from tools.blender.characters.spellblade.rodin.segments import Mesh, free_pauldrons
@@ -672,16 +674,48 @@ def build_parts(rig: bpy.types.Object, fit, archive: Path) -> dict:
     gauntlets = {"L": gauntlet, "R": objects["Gauntlet.R"]}
     # the forearms, remodelled as plate vambraces (arms.py); then the hands, as articulated gauntlets (hands.py), their
     # cuffs over the vambraces' ends
-    report["arms"] = build_arms(rig, gauntlets, objects["HeroSword"], palette, swatch_uv,
-                                {side: hinges[("elbow", side)] for side in ("L", "R")})
+    # (RODIN_PLATES=1: the sculpt's own vambraces, couters and poleyns stay, made rigid by plates.py over a dark
+    # undersuit, and the gauntlets are the concept's dark steel with bronze cuffs; see plates.py)
+    sculpt_plates = os.environ.get("RODIN_PLATES") == "1"
+    if sculpt_plates:
+        palette.update(dark_gauntlet_palette(gauntlet, grey))
+        chunky_lames()
+        # (the vambrace rebuild, skipped here, also cleared the sculpt's old pommel off the forearm)
+        report["oldPommel"] = drop_old_pommel(gauntlets["R"], rig)
+    else:
+        report["arms"] = build_arms(rig, gauntlets, objects["HeroSword"], palette, swatch_uv,
+                                    {side: hinges[("elbow", side)] for side in ("L", "R")})
     report["hands"] = build_hands(rig, gauntlets, objects["HeroSword"], palette, swatch_uv)
     # the elbows and knees, remodelled as articulated plate (joints.py)
     report["joints"] = {}
     for kind, side, carriers in (("knee", "L", ("Greave.L", "Boot.L")), ("knee", "R", ("Greave.R", "Boot.R")),
                                  ("elbow", "L", ("Gauntlet.L", "Pauldron.L")), ("elbow", "R", ("Gauntlet.R", "Pauldron.R"))):
+        if sculpt_plates:
+            break
         report["joints"][f"{kind}.{side}"] = build_joint(rig, [objects[n] for n in carriers], kind, side,
                                                          hinges[(kind, side)], palette)
     # the boots rigid on their feet below the ankle (rigid.py)
     report["rigid"]["sabatons"] = {side: sabaton_weights(rig, objects[f"Boot.{side}"], side) for side in ("L", "R")}
+    if sculpt_plates:
+        report["plates"] = build_plates(rig, objects, palette["padding"])
+        objects["Undersuit"] = bpy.data.objects["Undersuit"]
     report["parts"] = {name: len(obj.data.polygons) for name, obj in objects.items()}
     return report
+
+
+def dark_gauntlet_palette(gauntlet, grey) -> dict:
+    """The concept's gauntlets: dark steel, a step lighter on the ridges, black leather between the lames."""
+    return {
+        "steelLight": _texel_of(gauntlet, lambda c, p: grey(c) & (c.mean(1) > 0.24) & (c.mean(1) < 0.30)),
+        "steel": _texel_of(gauntlet, lambda c, p: grey(c) & (c.mean(1) > 0.16) & (c.mean(1) < 0.21)),
+        "steelDark": _texel_of(gauntlet, lambda c, p: grey(c) & (c.mean(1) > 0.09) & (c.mean(1) < 0.13)),
+        "glove": _texel_of(gauntlet, lambda c, p: c.mean(1) < 0.07),
+    }
+
+
+def chunky_lames() -> None:
+    """The concept's fists are blocky: lames a size up (widths and heights, never lengths, so the bones stay put)."""
+    import tools.blender.characters.spellblade.rodin.hands as hands
+    for table, by in ((hands.LAME, 1.12), (hands.THUMB, 1.12), (hands.SPELL_LAME, 1.18), (hands.SPELL_THUMB, 1.18)):
+        for key in ("width", "height"):
+            table[key] = round(table[key] * by, 4)
