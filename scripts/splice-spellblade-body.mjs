@@ -49,7 +49,7 @@ function chunk(type, data, pad) {
   out.writeUInt32LE(align(data.length), 0); out.writeUInt32LE(type, 4); data.copy(out, 8);
   return out;
 }
-function encode(doc, bin) {
+export function encode(doc, bin) {
   const j = chunk(JSON_TYPE, Buffer.from(JSON.stringify(doc)), 0x20), b = chunk(BIN_TYPE, bin, 0);
   const header = Buffer.alloc(12);
   header.writeUInt32LE(MAGIC, 0); header.writeUInt32LE(2, 4); header.writeUInt32LE(12 + j.length + b.length, 8);
@@ -72,7 +72,7 @@ export function read({ doc, bin }, index) {
 }
 
 /** Copy accessors, views and images from `src` into `dst` lazily (by index), appending to dst's BIN. */
-class Builder {
+export class Builder {
   constructor(base) {
     this.doc = structuredClone(base.doc);
     this.bin = Buffer.from(base.bin.subarray(0, this.doc.buffers[0].byteLength));
@@ -96,7 +96,7 @@ class Builder {
 }
 
 /** Drop accessors, views, meshes, materials, textures and images nothing references; repack the BIN. */
-function compact(doc, bin) {
+export function compact(doc, bin) {
   // meshes
   const usedMesh = new Set(doc.nodes.filter((n) => n.mesh !== undefined).map((n) => n.mesh));
   const meshMap = new Map(); const meshes = [];
@@ -159,8 +159,8 @@ function compact(doc, bin) {
   return out;
 }
 
-const jointNames = (g, skin) => skin.joints.map((j) => g.doc.nodes[j].name);
-function inverseBinds(g, skin) {
+export const jointNames = (g, skin) => skin.joints.map((j) => g.doc.nodes[j].name);
+export function inverseBinds(g, skin) {
   const m = read(g, skin.inverseBindMatrices), names = jointNames(g, skin), out = new Map();
   names.forEach((n, i) => out.set(n, Array.from(m.subarray(i * 16, i * 16 + 16))));
   return out;

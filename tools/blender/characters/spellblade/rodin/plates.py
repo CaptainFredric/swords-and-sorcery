@@ -21,7 +21,7 @@ from __future__ import annotations
 import bmesh
 import bpy
 import numpy as np
-from mathutils import Vector
+from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
 PLATE_PARTS = ("Breastplate", "Pauldron.L", "Pauldron.R", "Gauntlet.L", "Gauntlet.R",
@@ -39,6 +39,9 @@ STAINS = (0.05, 1.20, 1.70)   # metres: the back from the waist to the shoulders
 SEAT = (0.0, -0.21, 0.15, 1.07)   # metres: behind this, from here to here across, below the belt
 SAND_ROUNDS = 4
 SCRAP = (8, 0.004)             # an island of this many faces or fewer and less than this area (m2) is a crumb of a cut
+CUFF_COVER = 0.032             # metres back from the cuff's seat the vambrace ends: the cuff reaches 65 mm over it
+LINING = (0.97, 0.004)         # the cuff's lining: its size against the cuff, and how far back from its seat it sits (metres)
+WRIST = (0.040, 0.030, 0.012)  # metres: the padded wrist's radius at the cuff and at the hand, and how far it goes into the hand
 COLLAR_CENTRE = (0.0, -0.02, 1.50)   # metres, before the rest lift: the base of the neck
 COLLAR_SIZE = (0.24, 0.17, 0.12)     # the filling's furthest reach across, fore and aft, and up
 SKIP_BONES = ("tabard", "cape", "finger_", "thumb_")
@@ -313,6 +316,11 @@ def drop_cloth_remnants(obj) -> int:
 OLD_GRIP = ((0.521, -0.050, 0.869), (0.367, -0.127, 1.091))   # metres, rest: the sculpt's own grip, guard end to pommel
 
 
+GRIP_STUB = (0.13, 0.108, 10, 85)   # the old grip's own stub on the vambrace: from this far down the forearm, what stands
+#                                     further than this off its line, between these degrees round it from the old grip's
+#                                     side (the vambrace's rim, as far out, is all on the other side: -60 to -20)
+
+
 def drop_old_pommel(gauntlet, rig) -> int:
     """The sculpt's sword went, but its grip and pommel stayed fused along the outside of the forearm: the faces round
     that line that stand off the forearm go."""
@@ -321,6 +329,9 @@ def drop_old_pommel(gauntlet, rig) -> int:
     elbow = np.array(rig.matrix_world @ rig.data.bones["forearm.R"].head_local)
     arm = np.array(rig.matrix_world @ rig.data.bones["forearm.R"].tail_local) - elbow
     arm = arm / np.linalg.norm(arm)
+    beside = (start + end) / 2 - elbow
+    beside = beside - arm * (beside @ arm)
+    beside = beside / np.linalg.norm(beside)
     me = gauntlet.data
     doomed = []
     for p in me.polygons:
@@ -328,7 +339,9 @@ def drop_old_pommel(gauntlet, rig) -> int:
         along = float((c - start) @ line)
         off = np.linalg.norm(c - start - line * along)
         from_arm = np.linalg.norm((c - elbow) - arm * ((c - elbow) @ arm))
-        if -0.08 < along < 0.40 and ((off < 0.12 and from_arm > 0.155) or (off < 0.06 and from_arm > 0.115)):
+        turn = np.degrees(np.arctan2((c - elbow) @ np.cross(arm, beside), (c - elbow) @ beside))
+        stub = (c - elbow) @ arm > GRIP_STUB[0] and from_arm > GRIP_STUB[1] and GRIP_STUB[2] < turn < GRIP_STUB[3]
+        if stub or (-0.08 < along < 0.40 and ((off < 0.12 and from_arm > 0.155) or (off < 0.06 and from_arm > 0.115))):
             doomed.append(p.index)
     bm = bmesh.new()
     bm.from_mesh(me)
@@ -337,6 +350,64 @@ def drop_old_pommel(gauntlet, rig) -> int:
     bm.to_mesh(me)
     bm.free()
     me.update()
+    return len(doomed)
+
+
+def trim_wrist(gauntlet, cuff, padding_uv) -> int:
+    """The sculpt's hand was cut off square to the sword's grip, its new cuff sits square to the forearm: what of the
+    vambrace stood out past the cuff, a sawn-off splinter beside the fist, is sliced off inside it. A dark
+    lining closes the cuff there and a padded wrist runs from it into the hand, bending with both: without them a bent
+    hand came away from an empty tube with the grass showing through."""
+    seat, toward, radius = Vector(cuff[0]), Vector(cuff[1]), cuff[2]
+    names = {g.index: g.name for g in gauntlet.vertex_groups}
+    bm = bmesh.new()
+    bm.from_mesh(gauntlet.data)
+    deform, uv = bm.verts.layers.deform.verify(), bm.loops.layers.uv.verify()
+
+    def vambrace(face) -> bool:                                # (the built hand and cuff are painted with single texels)
+        first = face.loops[0][uv].uv
+        if all((loop[uv].uv - first).length < 1e-6 for loop in face.loops):
+            return False
+        share = sum(w for v in face.verts for g, w in v[deform].items() if names[g].startswith("forearm."))
+        return share > 0.5 * len(face.verts)
+    faces = [f for f in bm.faces if vambrace(f)]
+    at = gauntlet.matrix_world.inverted() @ (seat + toward * CUFF_COVER)
+    normal = (gauntlet.matrix_world.inverted().to_3x3() @ toward).normalized()
+    near = {e for f in faces for e in f.edges}
+    verts = {v for f in faces for v in f.verts}
+    bmesh.ops.bisect_plane(bm, geom=[*verts, *near, *faces], plane_co=at, plane_no=normal, dist=1e-5)
+    doomed = [f for f in bm.faces if vambrace(f) and (f.calc_center_median() - at).dot(normal) < 0]
+    bmesh.ops.delete(bm, geom=doomed, context="FACES")
+    side = gauntlet.name[-1]
+    forearm, hand = (gauntlet.vertex_groups[f"{bone}.{side}"].index for bone in ("forearm", "hand"))
+    centre = gauntlet.matrix_world.inverted() @ (seat + toward * LINING[1])
+    heel = sorted((v for v in bm.verts if v[deform].get(hand, 0) > 0.5), key=lambda v: -(v.co - centre).dot(normal))
+    heel = sum((v.co for v in heel[:len(heel) // 4]), Vector()) / (len(heel) // 4) - normal * WRIST[2]
+    across = normal.orthogonal().normalized()
+
+    def ring(middle, radius, share):                           # (`share` of it the hand's, the rest the forearm's)
+        out = [bm.verts.new(middle + Matrix.Rotation(2 * np.pi * k / 12, 3, normal) @ across * radius) for k in range(12)]
+        for v in out:
+            for group, w in ((forearm, 1 - share), (hand, share)):
+                if w > 0:
+                    v[deform][group] = w
+        return out
+    rings = [ring(centre, radius * LINING[0], 0.0)]            # the lining, then the wrist's sleeve out to the hand
+    rings += [ring(centre.lerp(heel, t), WRIST[0] + (WRIST[1] - WRIST[0]) * t, t) for t in (0.0, 1 / 3, 2 / 3, 1.0)]
+    for near, far in zip(rings, rings[1:]):
+        for k in range(12):
+            face = bm.faces.new((near[k], near[(k + 1) % 12], far[(k + 1) % 12], far[k]))
+            face.normal_update()
+            out = -normal if near is rings[0] else face.calc_center_median() - centre.lerp(heel, 0.5)
+            if near is not rings[0]:
+                out = out - normal * out.dot(normal)
+            if face.normal.dot(out) < 0:
+                face.normal_flip()
+            for loop in face.loops:
+                loop[uv].uv = padding_uv
+    bm.to_mesh(gauntlet.data)
+    bm.free()
+    gauntlet.data.update()
     return len(doomed)
 
 
@@ -542,9 +613,10 @@ def bind_trunk(obj) -> int:
     return trunk
 
 
-def build_plates(rig, objects: dict, padding_uv) -> dict:
+def build_plates(rig, objects: dict, padding_uv, cuffs: dict) -> dict:
     report = {"clothRemnants": {name: drop_cloth_remnants(objects[name])
                                 for name in ("Breastplate", "Greave.L", "Greave.R")}}
+    report["wrists"] = {side: trim_wrist(objects[f"Gauntlet.{side}"], cuffs[side], padding_uv) for side in "LR"}
     suit = undersuit(objects, padding_uv)
     report["undersuit"] = {"faces": len(suit.data.polygons), "exposed": suit["exposed"]}
     report["scarf"] = {name: bind_scarf(objects[name]) for name in ("Breastplate", "Pauldron.L", "Pauldron.R")}
