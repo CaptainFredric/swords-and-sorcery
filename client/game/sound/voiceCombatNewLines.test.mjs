@@ -41,7 +41,7 @@ test('new combat voice lines: exact declarations, Credits metadata, and manifest
   assert.equal(armor.cooldown, 120);
   assert.equal(armor.section, 'Battle & Abilities');
   assert.equal(armor.credits.title, 'Holding Back');
-  assert.equal(armor.credits.description, 'Sometimes after surviving a particularly heavy blow.');
+  assert.equal(armor.credits.description, 'Sometimes after surviving a particularly heavy blow or when he falls because his armor did not insulate properly.');
   assert.equal(armor.credits.note, 'The armor has been accused.');
 
   // 3. chivalryItinerary

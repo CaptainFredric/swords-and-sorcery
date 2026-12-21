@@ -401,11 +401,11 @@ test('glorious results: as the end really nears, for whoever is winning and whoe
   assert.deepEqual(raised.map((entry) => [entry.speaker, entry.facts]), [['a', []], ['b', ['losing']]]);
 });
 
-test('grounded: only for the two lines of the feed that say so', () => {
+test('grounded: only for the three lines of the feed that say so', () => {
   const ids = new Set();
   for (let i = 0; i < 4000; i += 1) for (const killerId of [null, 'k']) {
     const copy = killFeedChoice({ type: 'death', victimId: 'v', killerId, source: 'abyss', at: i / 7 }, killerId ? 'Karl' : null, 'Vera', { mode: 'FFA' });
-    if (/grounded perspective/.test(copy?.text ?? '')) ids.add(copy.id);
+    if (/grounded perspective/.test(copy?.text ?? '') || copy?.text === 'Karl grounded Vera.') ids.add(copy.id);
     else assert.ok(!GROUNDED_FEED.includes(copy?.id), copy?.text);
   }
   assert.deepEqual([...ids].sort(), [...GROUNDED_FEED].sort());
