@@ -55,3 +55,34 @@ test('conditional preference still respects director cooldown, protected speaker
  director.release('z');
  assert.ok(director.consider('magicDefeat','z',20,opts));
 });
+
+test('unavailable takes do not reserve the voice, and an interrupted reply does not queue a repeat',async()=>{
+ const {VoiceBank}=await import('./VoiceBank.mjs');
+ const played=[],stopped=[];
+ const engine={onReady(){},running:true,now:10,playBuffer:take=>{played.push(take.id);return {stop(){stopped.push(take.id);}};}};
+ const bank=new VoiceBank(engine,{director:new VoiceDirector({rand:()=>0})});
+ const preference=pick('dragoon.inferno.rocketScience');
+ const options={speaker:preference.speaker,close:true,chanceScale:1/VOICE_LINES[preference.line].chance,rand:()=>0};
+ assert.equal(bank.say(preference.line,options),false);
+ assert.equal(bank.director.lastLine.has('p:magicDefeat'),false);
+ bank.takes.set('magicDefeat',[{id:'magic',duration:3}]);
+ assert.ok(bank.say(preference.line,options));
+ assert.deepEqual(played,['magic']);
+ bank.cut('p');
+ assert.deepEqual(stopped,['magic']);
+ engine.now=11;
+ assert.equal(bank.say(preference.line,options),false,'cutting a response does not clear its cooldown');
+ assert.deepEqual(played,['magic']);
+});
+test('nap preference opens the existing two-part respawn scene, never a retrospective defeat reaction',async()=>{
+ const {VoiceScenes}=await import('./voiceScenes.mjs');
+ const played=[], scenes=new VoiceScenes({say:(line,speaker,opts)=>{played.push({line,speaker,...opts});return true;}});
+ const fall={...death,source:'sword'};
+ const preference=pick('sword.putDown',fall);
+ assert.equal(preference.opens,'nap');
+ scenes.napTaken(preference.speaker,fall.at,fall.respawnAt);
+ assert.equal(scenes.respawn({playerId:'r',at:15}),false);
+ assert.equal(scenes.respawn({playerId:'p',at:15}),true);
+ assert.equal(played[0].line,'briefNap');assert.equal(played[0].part,1);assert.equal(played[0].earned,true);
+ assert.equal(scenes.respawn({playerId:'p',at:16}),false);
+});
