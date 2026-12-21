@@ -99,8 +99,8 @@ export function buildStandbyTents(tents = []) {
     canvas.tri([dw, eave, hd], [hw, eave, hd], [0, peak, hd], beigeShade);
     canvas.tri([-dw, dh, hd], [dw, dh, hd], [0, peak, hd], beigeTrim);
     // Slight draped canvas lip framing top of doorway
-    canvas.quad([-dw, eave, hd], [-dw, dh, hd], [0, peak, hd], [-dw, eave, hd], beigeTrim);
-    canvas.quad([dw, eave, hd], [0, peak, hd], [dw, dh, hd], [dw, eave, hd], beigeTrim);
+    canvas.tri([-dw, eave, hd], [-dw, dh, hd], [0, peak, hd], beigeTrim);
+    canvas.tri([dw, eave, hd], [0, peak, hd], [dw, dh, hd], beigeTrim);
 
     // Matte pitch-dark interior pocket concealing the control swap!
     const inZ = hd - 0.12;
@@ -116,15 +116,15 @@ export function buildStandbyTents(tents = []) {
 
     // Timber doorway posts, ridge pole, corner stakes
     const signage = standbyTentSignage(tent);
-    const postTop = signage.header ? dh + 0.85 : dh + 0.1;
+    const postTop = signage.header ? dh + 0.9 : dh + 0.1;
     wood.prism({ cx: -dw - 0.05, cy: 0, cz: hd + 0.04, radiusBottom: 0.07, radiusTop: 0.06, height: postTop, sides: 6, color: P.timberDark, rand });
     wood.prism({ cx: dw + 0.05, cy: 0, cz: hd + 0.04, radiusBottom: 0.07, radiusTop: 0.06, height: postTop, sides: 6, color: P.timberDark, rand });
     wood.prism({ cx: 0, cy: 0, cz: -hd - 0.02, radiusBottom: 0.08, radiusTop: 0.06, height: peak + 0.12, sides: 6, color: P.timberDark, rand });
     wood.block({ cx: 0, cy: peak - 0.05, cz: 0, sx: 0.12, sy: 0.12, sz: d.depth + 0.22, chamfer: 0.02, jitter: 0, color: P.timber, rand });
     wood.block({ cx: 0, cy: dh, cz: hd + 0.04, sx: d.doorWidth + 0.24, sy: 0.12, sz: 0.12, chamfer: 0.02, jitter: 0, color: P.timberDark, rand });
     if (signage.header) {
-      // Wooden backing rail anchoring the STANDBY, SPELLBLADE placard to the two raised jamb posts.
-      wood.block({ cx: 0, cy: dh + 0.42, cz: hd + 0.06, sx: 2.4, sy: 0.46, sz: 0.06, chamfer: 0.02, jitter: 0, color: P.timberDark, rand });
+      // Wooden backing rail centered cleanly behind the STANDBY, SPELLBLADE placard.
+      wood.block({ cx: 0, cy: dh + 0.62, cz: hd + 0.06, sx: 2.42, sy: 0.48, sz: 0.06, chamfer: 0.02, jitter: 0, color: P.timberDark, rand });
     }
 
     const cMesh = facetMesh(canvas, canvasMat, { castShadow: true, receiveShadow: true, name: `${tent.id}-canvas` });

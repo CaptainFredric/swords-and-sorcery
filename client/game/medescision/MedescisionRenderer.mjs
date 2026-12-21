@@ -16,7 +16,8 @@ const CG_HEIGHT = BODY.tumble.b;
 // the room says which model it is (selectModel); each GLB has the same node and locator names
 const MODELS = { 'v2.1': '/client/assets/props/medescision/medescision-v2-master.glb', 'v2.2': '/client/assets/props/medescision/medescision-v2.2-master.glb', 'v3': '/client/assets/props/medescision/medescision-v3-master.glb', 'v3.1': '/client/assets/props/medescision/medescision-v3.1-master.glb', 'v3.2': '/client/assets/props/medescision/medescision-v3.2-master.glb' };
 const LODS = { 'v2.1': '/client/assets/props/medescision/medescision-v2-lod.glb', 'v2.2': '/client/assets/props/medescision/medescision-v2.2-lod.glb', 'v3': '/client/assets/props/medescision/medescision-v3-lod.glb', 'v3.1': '/client/assets/props/medescision/medescision-v3.1-lod.glb', 'v3.2': '/client/assets/props/medescision/medescision-v3.2-lod.glb' };
-const ROPE = 0x3b2f22, ROPE_TAUT = 0x8a6b45;
+const ROPE = 0x3b2f22, ROPE_TAUT = 0x8a6b45, ROPE_ARREST = 0xd9c28a, ROPE_OVERWIND = 0xffb347;
+const SPARK_COUNT = 20;
 const PRONG_OPEN = [new THREE.Quaternion(), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -0.906)];
 const PAYLOAD_TINT = { fire: 0xff7a2a, frost: 0x7fd4ff, gale: 0xbfffe0, steel: 0xd9dde4, spark: 0xd8e25a };
 
@@ -28,6 +29,7 @@ const _frayTint = new THREE.Color(0xd9c9a8);
 const _muzzle = new THREE.Vector3(), _hookAt = new THREE.Vector3(), _hookPrev = new THREE.Vector3(), _hookDir = new THREE.Vector3(), _hookTarget = new THREE.Vector3();
 const _segVec = new THREE.Vector3(), _streakDir = new THREE.Vector3(), _muzzleEnd = new THREE.Vector3(), _muzzleRest = new THREE.Vector3(), _fallbackTo = new THREE.Vector3();
 const _ropePts = [];
+const _sparkMat = new THREE.Matrix4(), _sparkPos = new THREE.Vector3(), _sparkScale = new THREE.Vector3(), _sparkQuat = new THREE.Quaternion(), _sparkDir = new THREE.Vector3(), _sparkColor = new THREE.Color();
 export class MedescisionRenderer {
   #cgOffset = new THREE.Vector3();
   constructor(scene, model = 'v2.1') {
@@ -47,6 +49,26 @@ export class MedescisionRenderer {
     this.streak = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.16, 1, 8, 1, true),
       new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
     this.streak.visible = false; this.group.add(this.streak);
+    // Bounded instanced spark pool + ground catch ring for arrestor-wire bites & Over-Wind winch friction.
+    this.sparkGeo = new THREE.BoxGeometry(0.032, 0.24, 0.032);
+    this.sparkMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.92, depthWrite: false, blending: THREE.AdditiveBlending });
+    this.cableSparks = new THREE.InstancedMesh(this.sparkGeo, this.sparkMat, SPARK_COUNT);
+    this.cableSparks.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.cableSparks.frustumCulled = false;
+    this.cableSparks.count = 0;
+    this.group.add(this.cableSparks);
+    this.sparkPool = Array.from({ length: SPARK_COUNT }, () => ({ life: 0, maxLife: 0.3, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, hex: 0xffd27a }));
+    this.sparkCursor = 0;
+    this.sparkEmitAcc = 0;
+    this.catchRingGeo = new THREE.RingGeometry(0.28, 0.52, 28);
+    this.catchRingGeo.rotateX(-Math.PI / 2);
+    this.catchRingMat = new THREE.MeshBasicMaterial({ color: 0xf7d16c, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+    this.catchRing = new THREE.Mesh(this.catchRingGeo, this.catchRingMat);
+    this.catchRing.visible = false;
+    this.group.add(this.catchRing);
+    this.catchRingAt = null;
+    this.wasArresting = false;
+    this.wasArrestCaught = false;
     this.#load(MODELS[model] ? model : 'v2.1');
   }
 
@@ -459,7 +481,7 @@ export class MedescisionRenderer {
     this.holder.updateMatrix();
     const cg = this.#cgOffset.set(0, CG_HEIGHT, 0).applyQuaternion(this.holder.quaternion);
     this.holder.position.set(s.x - cg.x, s.y + CG_HEIGHT + s.lift - cg.y, s.z - cg.z);
-    if (this.clipAction) { this.mixer.update(dt); this.holder.updateMatrixWorld(true); this.#harpoonAndTether(state, nowSec); return; }
+    if (this.clipAction) { this.mixer.update(dt); this.holder.updateMatrixWorld(true); this.#harpoonAndTether(state, nowSec); this.#updateArrestorFx(state, nowSec, dt); return; }
     if (this.cueAction?.isRunning()) this.mixer.update(dt);
     else if (this.cueAction) { this.cueAction.stop(); this.cueAction = null; for (const n of ['Loading_Rail_L', 'Loading_Rail_R', 'Restraint_Strap_Chest', 'Restraint_Strap_Waist', 'Restraint_Strap_Legs']) { const o = this.nodes[n], r0 = this.rest.get(o); if (o && r0) o.quaternion.copy(r0.q); } }
     const N = this.nodes, set = (name, fn) => { const n = N[name], r = n && this.rest.get(n); if (n && r) { n.position.copy(r.p); n.rotation.copy(r.r); fn(n); } };
@@ -499,6 +521,10 @@ export class MedescisionRenderer {
     this.lastLength = length;
     // a vibration while the barrage runs; a harder one braced in the interception posture
     if (state.spearer?.active) set('Harpoon_Launcher_Housing', (n) => { n.position.x += Math.sin(nowSec * 90) * (state.spearer.posture ? 0.014 : state.spearer.preparing ? 0.01 : 0.006); });
+    if (state.overwind || state.harpoon?.arresting) {
+      const amp = state.overwind ? 0.016 : state.harpoon?.arrestCaught ? 0.013 : 0.008;
+      set('Winch_Drum', (n) => { n.position.y += Math.sin(nowSec * 115) * amp; });
+    }
     // a prepared Infucision tints the reservoirs by what it carries (its base medical green otherwise)
     const kinds = state.prepared?.properties ?? [];
     // (several loads: the reservoirs share them out, each glowing with one; more loads, a brighter pulse)
@@ -508,6 +534,7 @@ export class MedescisionRenderer {
     this.holder.updateMatrixWorld(true);
     this.#updateHitFlash(state, nowSec);
     this.#harpoonAndTether(state, nowSec, thrust, flash);
+    this.#updateArrestorFx(state, nowSec, dt);
   }
 
   #updateHitFlash(state, nowSec) {
@@ -558,21 +585,36 @@ export class MedescisionRenderer {
         _ropePts[0].copy(muzzle);
         for (let i = 1; i < nPts; i++) _ropePts[i].set(h.rope[i].x, h.rope[i].y, h.rope[i].z);
         const taut = (h.tension ?? 0) > 40;
-        // a rope near its end frays pale
+        const overwind = Boolean(state.overwind);
+        const arresting = Boolean(h.arresting);
+        // a rope near its end frays pale; Over-Wind glows amber and an airborne arrestor catch sings taut steel-gold
         const worn = h.ropeMax ? 1 - Math.max(0, Math.min(1, h.ropeHealth / h.ropeMax)) : 0;
-        this.ropeMat.color.setHex(taut ? ROPE_TAUT : ROPE).lerp(_frayTint, Math.max(0, worn - 0.4) / 0.6);
+        const baseColor = overwind ? ROPE_OVERWIND : arresting ? ROPE_ARREST : taut ? ROPE_TAUT : ROPE;
+        this.ropeMat.color.setHex(baseColor).lerp(_frayTint, Math.max(0, worn - 0.4) / 0.6);
+        if (overwind) {
+          this.ropeMat.emissive.setHex(0xb85c00);
+          this.ropeMat.emissiveIntensity = 0.85;
+        } else if (arresting) {
+          this.ropeMat.emissive.setHex(0x6b5220);
+          this.ropeMat.emissiveIntensity = h.arrestCaught ? 0.9 : 0.55;
+        } else {
+          this.ropeMat.emissive.setHex(0x000000);
+          this.ropeMat.emissiveIntensity = 0;
+        }
+        const pulse = (overwind || h.arrestCaught) ? (1 + 0.09 * Math.sin(nowSec * 46)) : 1;
+        const radial = (overwind ? 1.42 : arresting ? (h.arrestCaught ? 1.38 : 1.18) : 1) * pulse;
         for (let i = 1; i < nPts && i <= this.ropeSegs.length; i++) {
           const a = _ropePts[i - 1], b = _ropePts[i], seg = this.ropeSegs[i - 1];
           const l = _segVec.subVectors(b, a).length();
           if (l < 1e-4) continue;
-          seg.visible = true; seg.position.addVectors(a, b).multiplyScalar(0.5); seg.scale.set(1, l, 1);
+          seg.visible = true; seg.position.addVectors(a, b).multiplyScalar(0.5); seg.scale.set(radial, l, radial);
           seg.quaternion.setFromUnitVectors(_upAxis, _segVec.multiplyScalar(1 / l));
         }
       }
     }
     // a white smear along the bore for a thrust, or out to the projectile it met
     let streakTo = null;
-    if (flash?.kind === 'thrust' && flash.point) this.thrustPoint = new THREE.Vector3(flash.point.x, flash.point.y, flash.point.z);
+    if (flash?.kind === 'thrust' && flash.point) (this.thrustPoint ??= new THREE.Vector3()).set(flash.point.x, flash.point.y, flash.point.z);
     if (thrust > 0) {
       if (this.thrustPoint) streakTo = this.thrustPoint;
       else {
@@ -581,7 +623,7 @@ export class MedescisionRenderer {
         streakTo = _fallbackTo.subVectors(_muzzleEnd, _muzzleRest).normalize().multiplyScalar(4).add(muzzle);
       }
     }
-    if (flash?.kind === 'intercept' && flash.point) { this.interceptAt = nowSec; this.interceptPoint = new THREE.Vector3(flash.point.x, flash.point.y, flash.point.z); }
+    if (flash?.kind === 'intercept' && flash.point) { this.interceptAt = nowSec; (this.interceptPoint ??= new THREE.Vector3()).set(flash.point.x, flash.point.y, flash.point.z); }
     const ic = this.interceptAt != null ? Math.max(0, 1 - (nowSec - this.interceptAt) / 0.15) : 0;
     if (ic > 0 && this.interceptPoint) streakTo = this.interceptPoint;
     const fade = Math.max(thrust, ic);
@@ -595,5 +637,116 @@ export class MedescisionRenderer {
     }
   }
 
-  dispose() { this.scene.remove(this.group); }
+  #spawnSpark(x, y, z, vx, vy, vz, maxLife, hex) {
+    const sp = this.sparkPool[this.sparkCursor];
+    this.sparkCursor = (this.sparkCursor + 1) % SPARK_COUNT;
+    sp.life = maxLife; sp.maxLife = maxLife;
+    sp.x = x; sp.y = y; sp.z = z;
+    sp.vx = vx; sp.vy = vy; sp.vz = vz;
+    sp.hex = hex;
+  }
+
+  #updateArrestorFx(state, nowSec, dt) {
+    const h = state.harpoon ?? {};
+    const arresting = Boolean(h.arresting && h.state === 'embedded' && h.position);
+    const caught = Boolean(arresting && h.arrestCaught);
+    const overwind = Boolean(state.overwind && h.state === 'embedded');
+
+    // Trigger anchor burst & expanding ground ring on catch transitions (visible to all observers).
+    if ((arresting && !this.wasArresting) || (caught && !this.wasArrestCaught)) {
+      const p = h.position;
+      if (p) {
+        const count = caught && !this.wasArrestCaught ? 12 : 7;
+        const speed = caught && !this.wasArrestCaught ? 6.5 : 4.2;
+        for (let i = 0; i < count; i++) {
+          const a = (i / count) * Math.PI * 2 + (nowSec * 3.1) % 1;
+          const sp = speed * (0.65 + 0.6 * ((i * 37) % 10) / 10);
+          this.#spawnSpark(p.x, p.y + 0.08, p.z, Math.cos(a) * sp, 2.2 + sp * 0.45, Math.sin(a) * sp, 0.28 + 0.14 * ((i % 3) / 2), caught ? 0xffe08a : 0xffb84d);
+        }
+        this.catchRing.position.set(p.x, p.y + 0.05, p.z);
+        this.catchRingAt = nowSec;
+      }
+    }
+    this.wasArresting = arresting;
+    this.wasArrestCaught = caught;
+
+    // Continuous friction sparks at the strained winch drum while Over-Wind or arrestor catch runs.
+    if ((overwind || arresting) && h.state === 'embedded') {
+      const rate = overwind ? 26 : caught ? 20 : 12;
+      this.sparkEmitAcc += dt * rate;
+      if (this.sparkEmitAcc >= 1) {
+        const muzzle = this.locator('fx_tether_origin', _muzzle);
+        const hex = overwind ? 0xff9f38 : 0xf7d882;
+        while (this.sparkEmitAcc >= 1) {
+          this.sparkEmitAcc -= 1;
+          const a = (this.sparkCursor * 2.399) + nowSec * 11;
+          this.#spawnSpark(
+            muzzle.x, muzzle.y, muzzle.z,
+            Math.cos(a) * 2.6 + (state.velocity?.x ?? 0) * 0.25,
+            1.6 + Math.abs(Math.sin(a)) * 2.0,
+            Math.sin(a) * 2.6 + (state.velocity?.z ?? 0) * 0.25,
+            0.22,
+            hex
+          );
+        }
+      }
+    } else {
+      this.sparkEmitAcc = 0;
+    }
+
+    // Step active instanced sparks (gravity + stretch along velocity).
+    let active = 0;
+    for (let i = 0; i < SPARK_COUNT; i++) {
+      const sp = this.sparkPool[i];
+      if (sp.life <= 0) continue;
+      sp.life -= dt;
+      if (sp.life <= 0) continue;
+      sp.vy -= 14 * dt;
+      sp.x += sp.vx * dt;
+      sp.y += sp.vy * dt;
+      sp.z += sp.vz * dt;
+      const k = sp.life / sp.maxLife;
+      const speed = Math.hypot(sp.vx, sp.vy, sp.vz) || 1;
+      _sparkDir.set(sp.vx / speed, sp.vy / speed, sp.vz / speed);
+      _sparkQuat.setFromUnitVectors(_upAxis, _sparkDir);
+      _sparkPos.set(sp.x, sp.y, sp.z);
+      _sparkScale.set(0.75 * k + 0.2, Math.max(0.35, speed * 0.22) * (0.5 + 0.5 * k), 0.75 * k + 0.2);
+      _sparkMat.compose(_sparkPos, _sparkQuat, _sparkScale);
+      this.cableSparks.setMatrixAt(active, _sparkMat);
+      this.cableSparks.setColorAt(active, _sparkColor.setHex(sp.hex).multiplyScalar(0.55 + 0.75 * k));
+      active++;
+    }
+    this.cableSparks.count = active;
+    if (active > 0) {
+      this.cableSparks.instanceMatrix.needsUpdate = true;
+      if (this.cableSparks.instanceColor) this.cableSparks.instanceColor.needsUpdate = true;
+    }
+
+    // Expanding ground catch ring pulse.
+    if (this.catchRingAt != null) {
+      const age = nowSec - this.catchRingAt;
+      if (age >= 0 && age < 0.38) {
+        const k = age / 0.38;
+        const ease = 1 - (1 - k) * (1 - k);
+        this.catchRing.visible = true;
+        this.catchRing.scale.setScalar(0.6 + 2.8 * ease);
+        this.catchRingMat.opacity = 0.78 * (1 - k);
+      } else {
+        this.catchRing.visible = false;
+        this.catchRingAt = null;
+      }
+    }
+  }
+
+  dispose() {
+    this.scene.remove(this.group);
+    this.ropeMat?.dispose?.();
+    for (const seg of this.ropeSegs ?? []) seg.geometry?.dispose?.();
+    this.streak?.geometry?.dispose?.();
+    this.streak?.material?.dispose?.();
+    this.sparkGeo?.dispose?.();
+    this.sparkMat?.dispose?.();
+    this.catchRingGeo?.dispose?.();
+    this.catchRingMat?.dispose?.();
+  }
 }

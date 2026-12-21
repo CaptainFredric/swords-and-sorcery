@@ -127,6 +127,19 @@ test('the desktop control tiles: harpoon, let go and Leap follow the carriage, w
   // Spearer of Bad News: the barrage and the posture
   const spear = { ...base, charge: 50, spearer: { active: true, firing: true, posture: false, preparing: true } };
   assert.deepEqual(names(spear).slice(0, 2), ['LMB BARRAGE THRUSTING', 'RMB LET GO —']);
+  // airborne arrestor catch & Over-Wind feedback (desktop tiles + gauge label)
+  const { medescisionHarpoonLabel } = await import('./machineGaugeView.mjs');
+  const catching = { ...base, grounded: false, harpoon: { state: 'embedded', winding: true, arresting: true, arrestCaught: false, attach: { kind: 'world' } } };
+  const caught = { ...catching, harpoon: { ...catching.harpoon, arrestCaught: true } };
+  const surging = { ...caught, overwind: true };
+  assert.equal(names(catching)[0], 'LMB WIND IN CATCHING');
+  assert.equal(names(caught)[0], 'LMB WIND IN ARRESTED');
+  assert.equal(names(surging)[2], 'SPACE OVER-WIND SURGING');
+  assert.equal(medescisionControlTiles(surging, binds)[2].active, true);
+  assert.match(medescisionControlTiles(hooked.harpoon ? { ...hooked, harpoon: { ...hooked.harpoon, attach: { kind: 'world' } } } : hooked, binds)[2].hint, /Over-Wind/);
+  assert.equal(medescisionHarpoonLabel(catching), 'HARPOON · CATCHING');
+  assert.equal(medescisionHarpoonLabel(caught), 'HARPOON · ARRESTED');
+  assert.equal(medescisionHarpoonLabel({ ...base, overwind: true, harpoon: { state: 'embedded', attach: { kind: 'world' } } }), 'HARPOON · OVER-WIND');
   // rebinding shows through; a wreck shows nothing
   assert.equal(medescisionControlTiles(base, { ...binds, jump: ['KeyV'] })[2].key, 'V');
   assert.equal(medescisionControlTiles({ ...base, mode: 'DESTROYED' }, binds), null);

@@ -174,6 +174,8 @@ export function medescisionHarpoonLabel(machine) {
     case 'ready': { const loads = medescisionLoads(machine); return loads ? 'LOADED · ' + loads : 'HARPOON · READY'; }
     case 'launched': return 'HARPOON · IN FLIGHT';
     case 'embedded': return h.entrenched ? 'HARPOON · PRONGS SET' + left(h.entrenchLeft)
+      : h.arresting ? 'HARPOON · ' + (h.arrestCaught ? 'ARRESTED' : 'CATCHING')
+      : machine?.overwind ? 'HARPOON · OVER-WIND'
       : h.attach?.kind === 'player' ? 'HARPOON · WINDING THEM IN' : h.attach?.kind === 'machine' ? 'HARPOON · HOLDING A MACHINE' : 'HARPOON · ANCHORED';
     case 'retracting': return 'HARPOON · WINDING HOME';
     case 'reloading': return (h.reloadKind === 'severed' ? 'ROPE CUT' : h.reloadKind === 'destroyed' ? 'HARPOON LOST' : 'RELOADING') + left(h.reloadIn);

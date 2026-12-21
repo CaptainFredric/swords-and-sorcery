@@ -291,12 +291,14 @@ export class MedescisionView {
     if (!show) return;
     const players = (this.snapshot?.players ?? []).filter((p) => p.alive !== false);
     const shot = medescisionPredictShot(s, this.rt.activeWorld, players, { skip: [this.me?.id, s.patient?.id].filter(Boolean) });
-    const color = shot.kind === 'player' ? 0xffaa2b : shot.kind === 'world' ? 0x86ff70 : 0x9a9a9a;
+    const arrestHint = Boolean(shot.kind === 'world' && s.grounded === false && shot.point.y < (s.y ?? 0) + 1.2);
+    const color = shot.kind === 'player' ? 0xffaa2b : arrestHint ? 0xf7d16c : shot.kind === 'world' ? 0x86ff70 : 0x9a9a9a;
     for (const o of [this.markRing, this.markDot]) { o.material.color.setHex(color); o.material.opacity = shot.kind === 'none' ? 0.5 : 0.95; }
     this.markArc.material.color.setHex(color);
     const cam = this.rt.camera, at = new THREE.Vector3(shot.point.x, shot.point.y, shot.point.z);
     this.mark.position.copy(at); this.mark.quaternion.copy(cam.quaternion);
-    this.mark.scale.setScalar(Math.max(0.7, cam.position.distanceTo(at) * 0.075));
+    const pulse = arrestHint ? 1 + 0.14 * Math.sin(performance.now() * 0.012) : 1;
+    this.mark.scale.setScalar(Math.max(0.7, cam.position.distanceTo(at) * 0.075) * pulse);
     const dots = [];
     for (let i = 1; i < shot.path.length; i++) {
       const a = shot.path[i - 1], b = shot.path[i], n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) / 0.8));
@@ -345,6 +347,8 @@ export class MedescisionView {
       const say = (text) => this.alerts.push({ text, at: performance.now() });
       if (e.kind === 'rescueDeclined' && mine) say(`${name(e.targetId)} cut the line`);
       if (e.kind === 'infucisionGained' && mine) say(`${INFUSION_WORD[e.infusion] ?? 'An element'} ${GAINED_HOW[e.how] ?? 'taken aboard'}`);
+      if (e.kind === 'arrestStart' && mine) this.jolt(0.06);
+      if (e.kind === 'arrestCaught' && mine) this.jolt(0.14);
       if (e.kind === 'treatmentEnded') globalThis.__medescisionLastEnd = e.reason;
       // the cradle's rails and straps: closing on a patient, opening to let one go; impacts flash the struck spot
       const r = this.rendererFor(e.machineId);
