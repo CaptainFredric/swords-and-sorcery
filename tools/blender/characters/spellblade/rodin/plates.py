@@ -18,13 +18,16 @@ stood on production's soles later, by scripts/splice-spellblade-body.mjs, which 
 """
 from __future__ import annotations
 
+import math
+
 import bmesh
 import bpy
 import numpy as np
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
+from mathutils.kdtree import KDTree
 
-from tools.blender.characters.spellblade.rodin.helmet import even
+from tools.blender.characters.spellblade.rodin.helmet import forge_helmet
 
 PLATE_PARTS = ("Breastplate", "Pauldron.L", "Pauldron.R", "Gauntlet.L", "Gauntlet.R",
                "Greave.L", "Greave.R", "Boot.L", "Boot.R")
@@ -66,6 +69,12 @@ MERGE_BONES = {"Gauntlet": (("pauldron.", "clavicle."), "upper_arm."),
                "Pauldron": (("clavicle.", "upper_arm.", "elbow.", "forearm."), "pauldron.")}
 TRUNK = ("spine", "chest", "pelvis", "neck")
 UNDERSUIT_INSET = 0.009       # metres the undersuit sits inside the plates
+TABARD = (0.112, 1.052, 0.160)   # metres: the tabard's half width at its top, the belt's lower edge, and what is behind the cloth
+PANEL = (0.100, 0.885, 1.075, 0.203)   # metres: that panel's half width, foot, head and how far forward
+VAMBRACE_WHOLE = (300, 0.047)   # degrees round the sword forearm: the middle of the side the sculpt left whole; and metres
+                               # from the cuff's middle toward it: where it is mirrored, so both sides stand as far off the cuff
+SUIT_FOLLOW = (0.035, 0.004)   # metres: a corner of the suit rides as the plates within the first do, the nearest most; and how
+                               # much further in it goes where a plate covers it
 UNDERSUIT_KEEP = 0.35         # share of its faces the undersuit keeps after thinning
 
 
@@ -655,13 +664,172 @@ def bind_trunk(obj) -> int:
     return trunk
 
 
+def mend_vambrace(gauntlet, rig, side="R") -> dict:
+    """The sculpt held its own sword against the inside of this forearm; cut away, it left torn leather, chips and an open
+    rim there. The vambrace's outer half is whole: the torn half goes, and the whole one is mirrored in its place."""
+    bones = rig.data.bones
+    elbow, wrist = bones[f"forearm.{side}"].head_local, bones[f"hand.{side}"].head_local
+    axis = (wrist - elbow).normalized()
+    u = axis.cross(Vector((0, 0, 1))).normalized()
+    turn = math.radians(VAMBRACE_WHOLE[0])
+    out = (u * math.cos(turn) + axis.cross(u) * math.sin(turn)).normalized()
+    me = gauntlet.data
+    colours, weights = _face_colours(me), _weights(gauntlet)
+    uv = me.uv_layers.active.data
+    cuff, vambrace = [], []
+    for p in me.polygons:
+        corners = np.array([uv[i].uv[:] for i in p.loop_indices])
+        c = colours[p.index]
+        if np.ptp(corners, axis=0).max() < 1e-5:                       # (one texel: the remodelled cuff and hand)
+            if c[0] > 1.6 * c[2] and c.mean() > 0.12:                  # (the cuff's brass rim)
+                cuff.append(p.center.copy())
+            continue
+        ride = {}
+        for i in p.vertices:
+            for k, x in weights[i].items():
+                ride[k] = ride.get(k, 0) + x / len(p.vertices)
+        if ride.get(f"forearm.{side}", 0) + ride.get(f"elbow.{side}", 0) + ride.get(f"hand.{side}", 0) < 0.5:
+            continue
+        dark = c.mean() < 0.075 and not c[0] > 1.5 * c[2]
+        if not (dark and (p.center - elbow).dot(axis) < 0.14):         # (the padded elbow is not the vambrace's)
+            vambrace.append(p.index)
+    middle = sum(cuff, Vector()) / len(cuff) + out * VAMBRACE_WHOLE[1]
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    tag = bm.faces.layers.int.new("vambrace")                         # (first: a new layer unmakes the faces in hand)
+    bm.faces.ensure_lookup_table()
+    for i in vambrace:
+        bm.faces[i][tag] = 1
+    bmesh.ops.split_edges(bm, edges=[e for e in bm.edges if len({f[tag] for f in e.link_faces}) > 1])
+    geom = list({g for f in bm.faces if f[tag] for g in (*f.verts, *f.edges, f)})
+    bmesh.ops.bisect_plane(bm, geom=geom, dist=1e-4, plane_co=middle, plane_no=out)
+    torn = [f for f in bm.faces if f[tag] and (f.calc_center_median() - middle).dot(out) < 0]
+    bmesh.ops.delete(bm, geom=torn, context="FACES")
+    whole = [f for f in bm.faces if f[tag]]
+    copy = bmesh.ops.duplicate(bm, geom=list({g for f in whole for g in (*f.verts, *f.edges, f)}))["geom"]
+    for v in (g for g in copy if isinstance(g, bmesh.types.BMVert)):
+        v.co -= out * (2 * (v.co - middle).dot(out))
+    bmesh.ops.reverse_faces(bm, faces=[g for g in copy if isinstance(g, bmesh.types.BMFace)])
+    # (what goes down into the cuff goes well inside its wall)
+    centre = middle - out * VAMBRACE_WHOLE[1]
+    for v in bm.verts:
+        d = v.co - centre
+        if any(f[tag] for f in v.link_faces) and d.dot(axis) > -0.002:
+            v.co -= (d - axis * d.dot(axis)) * 0.22
+    seam = [v for v in bm.verts if abs((v.co - middle).dot(out)) < 2e-4 and any(f[tag] for f in v.link_faces)]
+    bmesh.ops.remove_doubles(bm, verts=seam, dist=3e-4)
+    bm.faces.layers.int.remove(tag)
+    bm.normal_update()
+    bm.to_mesh(me)
+    bm.free()
+    me.update()
+    return {"torn": len(torn), "whole": len(whole)}
+
+
+def clear_for_tabard(body, suit, legs, cloth_uv) -> dict:
+    """The sculpt's own tabard ended in a torn hem of cloth and padding under the belt, over the top of the game's: cut
+    clean away there (the game's goes up behind the belt instead), and the suit and the thighs drawn in behind the cloth."""
+    half, belt, front = TABARD
+    bm = bmesh.new()
+    bm.from_mesh(body.data)
+    for co, no in (((half, 0, 0), (1, 0, 0)), ((-half, 0, 0), (1, 0, 0)), ((0, 0, belt), (0, 0, 1))):
+        near = [f for f in bm.faces if f.calc_center_median().y > front and f.calc_center_median().z < belt + 0.05
+                and abs(f.calc_center_median().x) < half + 0.08]
+        geom = {g for f in near for g in (*f.verts, *f.edges, f)}
+        bmesh.ops.bisect_plane(bm, geom=list(geom), dist=1e-5, plane_co=co, plane_no=no)
+    doomed = [f for f in bm.faces if (c := f.calc_center_median()).y > front and c.z < belt and abs(c.x) < half]
+    bmesh.ops.delete(bm, geom=doomed, context="FACES")
+    # (and a plain panel of its cloth under the buckle: the game's tabard has a notch in its top)
+    uv, deform = bm.loops.layers.uv.active, bm.verts.layers.deform.verify()
+    pelvis = (body.vertex_groups.get("pelvis") or body.vertex_groups.new(name="pelvis")).index
+    x, low, high, y = PANEL
+    corners = [bm.verts.new(c) for c in ((-x, y, low), (-x, y, high), (x, y, high), (x, y, low))]
+    for v in corners:
+        v[deform][pelvis] = 1.0
+    panel = bm.faces.new(corners)
+    for loop in panel.loops:
+        loop[uv].uv = cloth_uv
+    bm.normal_update()
+    if panel.normal.y < 0:
+        panel.normal_flip()
+    bm.to_mesh(body.data)
+    bm.free()
+    body.data.update()
+    drawn = 0
+    for obj in (suit, *legs):
+        for v in obj.data.vertices:
+            beside = min(1.0, max(0.0, (half + 0.05 - abs(v.co.x)) / 0.04))       # (eased in from beside the cloth)
+            if v.co.y > front and 0.70 < v.co.z < belt and beside > 0:
+                v.co.y += (front - v.co.y) * beside * min(1.0, (v.co.z - 0.70) / 0.08)
+                drawn += 1
+        obj.data.update()
+    return {"faces": len(doomed), "suit": drawn}
+
+
+def mark_suit(suit) -> None:
+    """Know the suit's own corners from the fillings and joints added to it later (they have bones of their own)."""
+    mark = suit.data.attributes.new("suit", "INT", "POINT")
+    mark.data.foreach_set("value", np.ones(len(suit.data.vertices), dtype=np.int32))
+
+
+def follow_plates(suit, plates) -> int:
+    """The suit was cut from the sculpt before its plates were made rigid, and bent softly under them: a turned waist or
+    a run brought it out through the cuirass, the belt and the greaves. Each of its corners rides as the plates over it
+    do: wholly with one under the middle of a plate, shared where two meet."""
+    points, rides = [], []
+    for obj in plates:
+        w = _weights(obj)
+        for p in obj.data.polygons:
+            total = {}
+            for i in p.vertices:
+                for k, x in w[i].items():
+                    total[k] = total.get(k, 0) + x / len(p.vertices)
+            points.append(tuple(p.center))
+            rides.append(total)
+    tree = KDTree(len(points))
+    for i, p in enumerate(points):
+        tree.insert(p, i)
+    tree.balance()
+    mark = suit.data.attributes["suit"]
+    reach, inset = SUIT_FOLLOW
+    count = 0
+    for v in suit.data.vertices:
+        near = tree.find_range(v.co, reach) if mark.data[v.index].value else []
+        if not near:
+            continue
+        share = {}
+        closest = min(d for _, _, d in near)
+        for _, i, d in near:
+            pull = (1 - d / reach) ** 2 / (1 + ((d - closest) / 0.006) ** 2)
+            for k, x in rides[i].items():
+                share[k] = share.get(k, 0) + x * pull
+        top = sorted(share.items(), key=lambda kv: -kv[1])[:4]
+        total = sum(x for _, x in top)
+        if total < 1e-6:
+            continue
+        for g in list(v.groups):
+            suit.vertex_groups[g.group].remove([v.index])
+        for k, x in top:
+            if x / total > 0.01:
+                (suit.vertex_groups.get(k) or suit.vertex_groups.new(name=k)).add([v.index], x / total, "REPLACE")
+        v.co -= v.normal * inset
+        count += 1
+    suit.data.attributes.remove(mark)
+    suit.data.update()
+    return count
+
+
 def build_plates(rig, objects: dict, padding_uv, cuffs: dict) -> dict:
     report = {"clothRemnants": {name: drop_cloth_remnants(objects[name])
                                 for name in ("Breastplate", "Greave.L", "Greave.R")}}
-    report["helmet"] = even(objects, padding_uv)
+    from tools.blender.characters.spellblade.rodin.parts import nearest_texels          # (parts imports this module)
+    armour = [objects[n] for n in ("HelmetShell", "Crest", "Breastplate", "Pauldron.L", "Pauldron.R", "Greave.L")]
+    report["helmet"] = forge_helmet(objects, padding_uv, lambda colours: nearest_texels(armour, colours))
     report["wrists"] = {side: trim_wrist(objects[f"Gauntlet.{side}"], cuffs[side], padding_uv) for side in "LR"}
+    report["vambrace"] = mend_vambrace(objects["Gauntlet.R"], rig)
     suit = undersuit(objects, padding_uv)
     report["undersuit"] = {"faces": len(suit.data.polygons), "exposed": suit["exposed"]}
+    mark_suit(suit)
     report["scarf"] = {name: bind_scarf(objects[name]) for name in ("Breastplate", "Pauldron.L", "Pauldron.R")}
     report["trunk"] = bind_trunk(objects["Breastplate"])
     report["stains"] = {name: clean_stains(objects[name], padding_uv) for name in PLATE_PARTS if not name.startswith(("Greave", "Boot"))}
@@ -672,5 +840,8 @@ def build_plates(rig, objects: dict, padding_uv, cuffs: dict) -> dict:
     report["elbows"] = {side: elbow_joint(suit, rig, objects[f"Gauntlet.{side}"], padding_uv, side) for side in "LR"}
     for name in PLATE_PARTS:
         report[name] = rigidify(objects[name])
+    report["undersuit"]["follows"] = follow_plates(suit, [objects[n] for n in PLATE_PARTS if not n.startswith(("Pauldron", "Boot"))])
+    report["tabard"] = clear_for_tabard(objects["Breastplate"], suit, [objects["Greave.L"], objects["Greave.R"]],
+                                        nearest_texels(armour, {"cloth": (118, 20, 30)})["cloth"])
     report["sanded"] = {name: sand_edges(objects[name]) for name in PLATE_PARTS if name.startswith("Gauntlet")}
     return report

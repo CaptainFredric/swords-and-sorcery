@@ -2,7 +2,7 @@
 // The concept rebuild's body spliced into the production Spellblade, nothing else touched.
 //
 // The candidate (a GLB exported from the RODIN_PLATES=1 source) brings its armour meshes and their material. The
-// production GLB keeps its skeleton, every clip, the sword, the white flag, the palm rune, the cloth and its other
+// production GLB keeps its skeleton, every clip (but for the head held level in a few: lib/spellbladeHeadLevel.mjs), the sword, the white flag, the palm rune, the cloth and its other
 // materials as they are; its own armour meshes are dropped, and the boots are stood on its soles (seatBoot). Each candidate vertex binds by bone NAME onto the
 // production skin, and every bone a candidate mesh uses must have the same rest in both files (checked), so every
 // clip poses the new body exactly as it posed the old one.
@@ -16,6 +16,9 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import { loadGlb, localPose, multiply, worldMatrices } from './lib/glbPose.mjs';
+import { readPng, writePng } from './lib/pngPixels.mjs';
+import { flattenEmblem, holdBack, mendCape, raiseTop, slimThighs, tuckLip } from './lib/spellbladeCloth.mjs';
+import { levelKeys } from './lib/spellbladeHeadLevel.mjs';
 
 const MAGIC = 0x46546c67, JSON_TYPE = 0x4e4f534a, BIN_TYPE = 0x004e4942;
 const align = (n) => (n + 3) & ~3;
@@ -31,6 +34,12 @@ export const DROPPED = ['Gauntlet.L.Couter', 'Gauntlet.R.Couter', 'Gauntlet.L.Re
 const SHARED_MATERIALS = ['VisorGlow', 'SorceryAccent'];
 // (the runtime knows the armour by this name: its reflections, the blade's with them, are switched on by it)
 const BODY_MATERIAL = 'GameBody';
+
+const CLOTH = {
+  TabardBack: (m) => flattenEmblem(m.position, m.normal, m.index, { face: 1, rows: [0.52, 1.24], half: 0.135 }),
+  TabardFront: (m) => ({ ...flattenEmblem(m.position, m.normal, m.index, { face: -1, rows: [0.42, 0.93], half: 0.125 }), lip: tuckLip(m.position, { from: 0.945, out: 0.218, behind: 0.170 }), top: raiseTop(m.position, { from: 0.94, to: 1.10, out: 0.025 }) }),
+  InnerSkeletonCore: (m) => ({ belly: holdBack(m.position, { rows: [0.78, 1.10], half: 0.13, front: 0.165 }), thighs: slimThighs(m.position, m.joints, m.weights, m.names, m.pivots) }),
+};
 
 export function parse(raw, file = 'buffer') {
   if (raw.readUInt32LE(0) !== MAGIC || raw.readUInt32LE(4) !== 2) throw Error('Invalid GLB: ' + file);
@@ -241,7 +250,7 @@ export function footPoses(file) {
   }));
 }
 
-export function splice(baseRaw, candidateRaw, feet) {
+export function splice(baseRaw, candidateRaw, feet, level = new Map()) {
   const base = parse(baseRaw, 'base'), cand = parse(candidateRaw, 'candidate');
   const b = new Builder(base), doc = b.doc, skin = doc.skins[0];
   const names = jointNames(base, base.doc.skins[0]);
@@ -364,6 +373,30 @@ export function splice(baseRaw, candidateRaw, feet) {
     doc.nodes[rig].children.push(doc.nodes.length - 1);
     report.added[name] = { vertices, triangles, primitives: primitives.length };
   }
+  // the production cloth and core, tidied to go with it (lib/spellbladeCloth.mjs)
+  report.cloth = {};
+  for (const [name, tidy] of Object.entries(CLOTH)) {
+    const primitive = doc.meshes[doc.nodes.find((n) => n.name === name && n.mesh !== undefined).mesh].primitives[0], A = primitive.attributes;
+    const g = { doc, bin: b.bin }, position = new Float32Array(read(g, A.POSITION)), normal = new Float32Array(read(g, A.NORMAL));
+    const pivots = Object.fromEntries(names.map((n) => { const m = baseBind.get(n); return [n, [0, 1, 2].map((c) => -(m[c * 4] * m[12] + m[c * 4 + 1] * m[13] + m[c * 4 + 2] * m[14]))]; }));
+    report.cloth[name] = tidy({ position, normal, index: read(g, primitive.indices), joints: read(g, A.JOINTS_0), weights: read(g, A.WEIGHTS_0), names, pivots });
+    const span = (pick) => [0, 1, 2].map((c) => pick(position.filter((_, i) => i % 3 === c)));
+    A.POSITION = b.accessor(position, 5126, 'VEC3', { min: span((v) => v.reduce((x, y) => Math.min(x, y))), max: span((v) => v.reduce((x, y) => Math.max(x, y))), target: 34962 });
+    A.NORMAL = b.accessor(normal, 5126, 'VEC3', { target: 34962 });
+  }
+  const capeMaterial = doc.materials.find((m) => m.name === 'CapeBanner'), painted = doc.images[doc.textures[capeMaterial.pbrMetallicRoughness.baseColorTexture.index].source];
+  const paintedView = doc.bufferViews[painted.bufferView], capePixels = readPng(b.bin.subarray(paintedView.byteOffset, paintedView.byteOffset + paintedView.byteLength));
+  report.cloth.mended = mendCape(capePixels);
+  painted.bufferView = b.view(writePng(capePixels));
+  // the head held level in the clips that stood it back (lib/spellbladeHeadLevel.mjs)
+  for (const [clip, keys] of level) for (const bone of ['neck', 'head']) {
+    const animation = doc.animations.find((a) => a.name === clip), node = doc.nodes.findIndex((n) => n.name === bone);
+    const channel = animation.channels.find((c) => c.target.node === node && c.target.path === 'rotation');
+    const was = animation.samplers[channel.sampler];
+    if (was.interpolation === 'CUBICSPLINE' || doc.accessors[was.input].count !== keys[bone].values.length / 4) throw Error(`${clip}: ${bone} keys do not match`);
+    channel.sampler = animation.samplers.push({ ...was, output: b.accessor(new Float32Array(keys[bone].values), 5126, 'VEC4') }) - 1;
+  }
+  report.levelled = [...level.keys()];
   if (report.restMismatch.length) throw Error('Rest mismatch: ' + JSON.stringify(report.restMismatch.slice(0, 8)));
   b.finish();
   const packed = compact(doc, b.bin);
@@ -375,7 +408,7 @@ export function splice(baseRaw, candidateRaw, feet) {
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const baseFile = arg('--base', 'client/assets/characters/spellblade/spellblade.glb');
-  const result = splice(readFileSync(baseFile), readFileSync(arg('--candidate')), footPoses(baseFile));
+  const result = splice(readFileSync(baseFile), readFileSync(arg('--candidate')), footPoses(baseFile), levelKeys(loadGlb(baseFile)));
   const out = arg('--out');
   if (out) writeFileSync(out, result.data);
   if (process.argv.includes('--install')) {

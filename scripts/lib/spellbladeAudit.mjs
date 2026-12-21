@@ -104,6 +104,57 @@ function hit(o, d, p, a, b, c) {
   return t > 0 ? t : Infinity;
 }
 
+// ---- what is worn beneath coming out through what is worn over it ----
+const PLATES = /^(Breastplate|Greave|Gauntlet)/, BENEATH = /^(Undersuit|InnerSkeletonCore)/;
+const CELL = 0.05, POKE_REACH = 0.02;
+
+/** The triangles of some posed parts in a grid of cells, for short rays: near(x, y, z, visit(p, a, b, c, tag)). */
+function triangleGrid(list) {
+  const cells = new Map(), key = (x, y, z) => (x + 512) * 1048576 + (y + 512) * 1024 + (z + 512);
+  for (const [p, index, tag] of list) for (let t = 0; t < index.length; t += 3) {
+    const [a, b, c] = [index[t] * 3, index[t + 1] * 3, index[t + 2] * 3], lo = [], hi = [];
+    for (let k = 0; k < 3; k += 1) { lo[k] = Math.floor(Math.min(p[a + k], p[b + k], p[c + k]) / CELL); hi[k] = Math.floor(Math.max(p[a + k], p[b + k], p[c + k]) / CELL); }
+    for (let x = lo[0]; x <= hi[0]; x += 1) for (let y = lo[1]; y <= hi[1]; y += 1) for (let z = lo[2]; z <= hi[2]; z += 1) {
+      const k = key(x, y, z); let cell = cells.get(k); if (!cell) cells.set(k, cell = []);
+      cell.push([p, a, b, c, tag]);
+    }
+  }
+  /** The nearest triangle's tag along o + d * t, 0 < t < reach (null: nothing). */
+  return (o, d, reach) => {
+    let best = reach, tag = null;
+    const e = o.map((v, k) => v + d[k] * reach), lo = o.map((v, k) => Math.floor(Math.min(v, e[k]) / CELL)), hi = o.map((v, k) => Math.floor(Math.max(v, e[k]) / CELL));
+    for (let x = lo[0]; x <= hi[0]; x += 1) for (let y = lo[1]; y <= hi[1]; y += 1) for (let z = lo[2]; z <= hi[2]; z += 1) {
+      for (const [p, a, b, c, name] of cells.get(key(x, y, z)) ?? []) { const t = hit(o, d, p, a, b, c); if (t < best) { best = t; tag = name; } }
+    }
+    return tag;
+  };
+}
+
+/**
+ * The area (cm2) of each plate that something worn beneath it stands in front of: { mesh: cm2 }. `outer` holds the
+ * triangles to look at, those with nothing beneath in front of them at rest (a plate's inner face always looks at the
+ * suit); called without it, it returns them.
+ */
+function pokedArea(parts, posed, outer = null) {
+  const cast = triangleGrid(parts.map((part, i) => [posed[i], part.index, BENEATH.test(part.mesh) ? 'beneath' : 'over']));
+  const out = {}, clear = parts.map(() => new Set());
+  parts.forEach((part, i) => {
+    if (!PLATES.test(part.mesh)) return;
+    const p = posed[i], { index } = part;
+    for (let t = 0; t < index.length; t += 3) {
+      if (outer && !outer[i].has(t)) continue;
+      const [a, b, c] = [index[t] * 3, index[t + 1] * 3, index[t + 2] * 3];
+      const u = [p[b] - p[a], p[b + 1] - p[a + 1], p[b + 2] - p[a + 2]], v = [p[c] - p[a], p[c + 1] - p[a + 1], p[c + 2] - p[a + 2]];
+      const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...n);
+      if (l < 1e-9) continue;
+      const d = n.map((x) => x / l), o = [0, 1, 2].map((k) => (p[a + k] + p[b + k] + p[c + k]) / 3 + d[k] * 5e-4);
+      if (cast(o, d, POKE_REACH) === 'beneath') out[part.mesh] = (out[part.mesh] ?? 0) + (l / 2) * 1e4;
+      else clear[i].add(t);
+    }
+  });
+  return outer ? out : clear;
+}
+
 /**
  * Audit a Spellblade GLB. Returns { tears: { "<mesh> <boneA>~<boneB>": { edges, worstCm, clip, time } }, holes: [{ clip,
  * time, rays, through, share }] } — tears grouped by the bones either end of the torn edge, holes as lines of sight
@@ -116,7 +167,8 @@ export function auditSpellblade(file, { clips = AUDIT_CLIPS, frames = FRAMES } =
   const ibm = readAccessor(model, skinDef.inverseBindMatrices).data;
   const parts = meshParts(model);
   const nodeOf = (name) => gltf.nodes.findIndex((n) => n.name === name);
-  const tears = {}, holes = [];
+  const tears = {}, holes = [], pokes = {};
+  const outer = pokedArea(parts, parts.map((part) => part.pos));
   for (const clip of clips) {
     const c = model.clips.get(clip);
     if (!c) continue;
@@ -140,6 +192,12 @@ export function auditSpellblade(file, { clips = AUDIT_CLIPS, frames = FRAMES } =
           if (grown * 100 > row.worstCm) Object.assign(row, { worstCm: +(grown * 100).toFixed(1), clip, time: +time.toFixed(2) });
         }
       });
+      // pokes: what is worn beneath, out through its plate
+      if (f % 3 === 0) for (const [mesh, cm2] of Object.entries(pokedArea(parts, posed, outer))) {
+        const row = pokes[mesh] ?? (pokes[mesh] = { worstCm2: 0, sumCm2: 0, clip, time: 0 });
+        row.sumCm2 += cm2;
+        if (cm2 > row.worstCm2) Object.assign(row, { worstCm2: cm2, clip, time: +time.toFixed(2) });
+      }
       // holes: lines of sight across the trunk, from all round, level and tilted
       const at = (name) => { const m = world[nodeOf(name)]; return [m[12], m[13], m[14]]; };
       const hips = at('pelvis'), neck = at('neck');
@@ -181,7 +239,8 @@ export function auditSpellblade(file, { clips = AUDIT_CLIPS, frames = FRAMES } =
       if (through) holes.push({ clip, time: +time.toFixed(2), rays, through, share: +(through / rays).toFixed(3), lines });
     }
   }
-  return { tears, holes };
+  for (const row of Object.values(pokes)) { row.worstCm2 = +row.worstCm2.toFixed(1); row.sumCm2 = +row.sumCm2.toFixed(0); }
+  return { tears, holes, pokes };
 }
 
 // the limits the shipped model is held to (client/game/spellbladeModelAudit.test.mjs): each torn seam's edges and worst
