@@ -38,6 +38,9 @@ const ELEMENT_COLORS = Object.freeze({
   dustTimber: new THREE.Color(0xb4966e),
   steamCold: new THREE.Color(0xd4ecf7),
   steamHot: new THREE.Color(0xf2cfb3),
+  // the rare air freshener (Desolation Spray's aerosol gag): a pale floral mist, then nearly clear
+  freshener: new THREE.Color(0xf7d9ef),
+  freshenerTail: new THREE.Color(0xe6f0ff),
 });
 
 function infusionColors(tiers, core, tail, steam = false) {
@@ -770,7 +773,7 @@ export class DragOonFieldEffects {
     }
   }
 
-  #spawnSprayNozzle(origin, dir, tiers, colors, wallHit) {
+  #spawnSprayNozzle(origin, dir, tiers, colors, wallHit, aerosol = false) {
     const t = DRAG_OON_TUNING.spray;
     const fire = tiers.fire ?? 0, steel = tiers.steel ?? 0;
     const gale = tiers.gale ?? 0, frost = tiers.frost ?? 0, lightning = tiers.lightning ?? 0;
@@ -789,9 +792,10 @@ export class DragOonFieldEffects {
       orientMode: 'velocity', stretch: 1.55 + gale * 0.26 + lightning * 0.22, widthScale: 1.08,
       life: Math.max(0.005, travel), age: 0,
       size0: 0.60 + steel * 0.16, size1: (1.95 + steel * 0.20 + frost * 0.10) * width,
-      color0: core, color1: tail, colorPow: 0.68, brightness: 0.94,
-      opacity: 0.86 + steel * 0.12, fadePow: 2.0,
+      color0: core, color1: tail, colorPow: 0.68, brightness: aerosol ? 0.5 : 0.94,
+      opacity: aerosol ? 0.42 : 0.86 + steel * 0.12, fadePow: 2.0,
     });
+    if (aerosol) return;   // (a mist: no hot flecks in it)
 
     // The same plume carries fragments at the highest intensity: hot flecks, frost,
     // or short electric snaps. They follow the discharge and inherit its obstruction.
@@ -810,7 +814,8 @@ export class DragOonFieldEffects {
     if (Math.random() > 0.42 * rateFactor) return;
     const tiers = seg.tiers ?? {};
     const steel = tiers.steel ?? 0, gale = tiers.gale ?? 0, frost = tiers.frost ?? 0;
-    const [core, tail] = infusionColors(tiers, ELEMENT_COLORS.fire, ELEMENT_COLORS.fireDeep);
+    const [core, tail] = seg.aerosol ? [ELEMENT_COLORS.freshener, ELEMENT_COLORS.freshenerTail]
+      : infusionColors(tiers, ELEMENT_COLORS.fire, ELEMENT_COLORS.fireDeep);
     const radius = seg.radius ?? DRAG_OON_TUNING.spray.baseSwathRadius;
     this.plumePool.spawn({
       x: seg.position.x + this.#jitter(radius * 0.32),
@@ -820,8 +825,8 @@ export class DragOonFieldEffects {
       orientMode: 'velocity', stretch: 1.35, widthScale: 1.22, drag: 1.3,
       life: 0.28 + gale * 0.14 + steel * 0.06 + frost * 0.05, age: 0,
       size0: radius * 0.72, size1: radius * (1.75 + steel * 0.2),
-      color0: core, color1: tail, brightness: 0.78,
-      opacity: seg.barricade ? 0.93 : 0.56 + steel * 0.14, fadeIn: true,
+      color0: core, color1: tail, brightness: seg.aerosol ? 0.45 : 0.78,
+      opacity: seg.aerosol ? 0.3 : seg.barricade ? 0.93 : 0.56 + steel * 0.14, fadeIn: true,
     });
   }
 
@@ -1192,7 +1197,8 @@ export class DragOonFieldEffects {
             const interval = 0.043 - (tiers.lightning ?? 0) * 0.006 - ((tiers.fire ?? 0) + (tiers.steel ?? 0)) * 0.002;
             st.nextSprayAt = serverNow + clamp(interval / scale, 0.027, 0.10);
             const rays = dragOonCannonRays(m);
-            const colors = infusionColors(tiers, ELEMENT_COLORS.fireHot, ELEMENT_COLORS.fireDeep);
+            const colors = m.sprayAerosol ? [ELEMENT_COLORS.freshener, ELEMENT_COLORS.freshenerTail]
+              : infusionColors(tiers, ELEMENT_COLORS.fireHot, ELEMENT_COLORS.fireDeep);
             const sprayRange = DRAG_OON_TUNING.spray.baseRange;
             // Use each nozzle's actual origin and articulated direction. Near a
             // corner one bank can clear the wall while the other hits it.
@@ -1202,7 +1208,7 @@ export class DragOonFieldEffects {
                 [origin.x, origin.y, origin.z], [ray.direction.x, ray.direction.y, ray.direction.z],
                 sprayRange, world.solids,
               );
-              this.#spawnSprayNozzle(origin, ray.direction, tiers, colors, wall);
+              this.#spawnSprayNozzle(origin, ray.direction, tiers, colors, wall, Boolean(m.sprayAerosol));
             }
           }
         } else if (st.wasSpraying) {

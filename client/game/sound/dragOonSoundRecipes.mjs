@@ -18,10 +18,24 @@ export function dragOonRecipe(kind, { strength = .65, surface = 'earth', timing 
   let layers, reverb = .17;
 
   switch (kind) {
+    // The rare air freshener (DRAG_OON_TUNING.spray.rareAerosolProbability): the can shaken up, its mixing ball
+    // clacking end to end (the prep's 0.16 s, so the spray keeps its timing), then a household psst, a thin hiss
+    // where the flame's roar would be (the 'aerosolHiss' loop), and the valve letting go
     case 'aerosol':
-      layers = [bed(4200,.03,.28,{q:6}),bed(4400,.03,.25,{at:.055,q:6}),
-        bed(4100,.03,.22,{at:.11,q:6}),bed(5400,.24,.34,{at:.16,filter:'highpass',q:1.4})];
-      reverb = .08;
+      layers = [0, .046, .092, .138].flatMap((at, i) => [
+        bed((i % 2 ? 3350 : 4250) * jitter(rand, .06), .022, .30 - .02 * i, { at, attack: .001, q: 5.5 }),
+        plate(i % 2 ? 1460 : 1780, .05, .07, at + .002)]);
+      layers.push(plate(640, .19, .05, .004));
+      reverb = .06;
+      break;
+    case 'aerosolPsst':
+      layers = [bed(2650, .012, .20, { attack: .001, q: 3.2 }),
+        bed(5600, .26, .36, { at: .006, attack: .012, filter: 'highpass', q: .9 })];
+      reverb = .05;
+      break;
+    case 'aerosolStop':
+      layers = [bed(5200, .07, .16, { filter: 'highpass', q: .9 }), bed(2300, .014, .17, { at: .05, attack: .001, q: 3.5 })];
+      reverb = .05;
       break;
     case 'chargeEngage':
       layers = [...tap(), bed(680,.29,.30,{at:.035,attack:.035,sweepTo:278,q:2.1}),
@@ -172,6 +186,8 @@ const LOOP = {
   pressure: { seconds: 6.5, low: 119, body: 730, detail: 2290, bass: .56, flow: .44, air: .17, beating: .54, pulse: 3.6, whistle: 153 },
   camp:     { seconds: 7.1, low: 165, body: 660, detail: 3150, bass: .39, flow: .39, air: .19, beating: .30, pulse: 5.3 },
   raze:     { seconds: 5.4, low: 119, body: 560, detail: 2100, bass: .38, flow: .47, air: .19, beating: .38, pulse: 4.2 },
+  // the air freshener's spray: all hiss, no roar (no bass or body, barely any churn)
+  aerosolHiss: { seconds: 5.1, low: 1200, body: 3900, detail: 7600, bass: 0, flow: .16, air: 1.05, beating: .05, pulse: 0 },
   rite:     { seconds: 8.4, low: 91, body: 625, detail: 2780, bass: .78, flow: .61, air: .23, beating: .39, pulse: 2.7 },
 };
 
