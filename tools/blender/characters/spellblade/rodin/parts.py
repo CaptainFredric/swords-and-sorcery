@@ -42,9 +42,10 @@ from tools.blender.characters.spellblade.rodin.arms import build_arms
 from tools.blender.characters.spellblade.rodin.hands import build_hands
 from tools.blender.characters.spellblade.rodin.joints import build_joint, hinge_of
 from tools.blender.characters.spellblade.rodin.forge import check_region_free, forge, swatch_uv
+from tools.blender.characters.spellblade.rodin.look import GAIN, GAMMA
 from tools.blender.characters.spellblade.rodin.plates import build_plates, drop_old_pommel
 from tools.blender.characters.spellblade.rodin.rigid import (HELMET_PARTS, add_cop_bones, add_pauldron_bones, body_off_head,
-                                                             pauldron_weights, sabaton_weights, share_cops)
+                                                             pauldron_shell, pauldron_weights, sabaton_weights, share_cops)
 from tools.blender.characters.spellblade.rodin.segments import Mesh, free_pauldrons
 
 ARCHIVE_EMISSIVE = "rodin-spellblade-emissive.png"
@@ -534,6 +535,11 @@ def build_parts(rig: bpy.types.Object, fit, archive: Path) -> dict:
                     "copBones": add_cop_bones(rig),
                     "pauldronBones": add_pauldron_bones(rig)}
     report_rigid["pauldrons"], plate_faces, rims = pauldron_weights(rig, co, faces.verts, part, weights)
+    if os.environ.get("RODIN_PLATES") == "1":                  # (one plate, one part: the left's front half was the arm's,
+        for side, plate in plate_faces.items():                # and the plate cracked open wherever the two bones parted)
+            own = pauldron_shell(rig, side, co, faces.verts, plate)
+            part[own] = f"Pauldron.{side}"
+            report_rigid[f"shell.{side}"] = [len(own), len(plate)]
     report_rigid["cops"] = share_cops(weights)
     bone_names = [b.name for b in rig.data.bones if b.use_deform]
     neck_ring = co[helmet_vertex & body_vertex]
@@ -678,7 +684,7 @@ def build_parts(rig: bpy.types.Object, fit, archive: Path) -> dict:
     # undersuit, and the gauntlets are the concept's dark steel with bronze cuffs; see plates.py)
     sculpt_plates = os.environ.get("RODIN_PLATES") == "1"
     if sculpt_plates:
-        palette.update(dark_gauntlet_palette(gauntlet, grey))
+        palette.update(dark_gauntlet_palette([objects[n] for n in ("Gauntlet.L", "Pauldron.L")]))
         chunky_lames()
         # (the vambrace rebuild, skipped here, also cleared the sculpt's old pommel off the forearm)
         report["oldPommel"] = drop_old_pommel(gauntlets["R"], rig)
@@ -703,14 +709,22 @@ def build_parts(rig: bpy.types.Object, fit, archive: Path) -> dict:
     return report
 
 
-def dark_gauntlet_palette(gauntlet, grey) -> dict:
-    """The concept's gauntlets: dark steel, a step lighter on the ridges, black leather between the lames."""
-    return {
-        "steelLight": _texel_of(gauntlet, lambda c, p: grey(c) & (c.mean(1) > 0.24) & (c.mean(1) < 0.30)),
-        "steel": _texel_of(gauntlet, lambda c, p: grey(c) & (c.mean(1) > 0.16) & (c.mean(1) < 0.21)),
-        "steelDark": _texel_of(gauntlet, lambda c, p: grey(c) & (c.mean(1) > 0.09) & (c.mean(1) < 0.13)),
-        "glove": _texel_of(gauntlet, lambda c, p: c.mean(1) < 0.07),
-    }
+# the gauntlets' dark steels as they show in the game (sRGB bytes, after look.py's lift)
+GAUNTLET_STEEL = {"steelLight": (98, 97, 103), "steel": (78, 72, 76), "steelDark": (50, 49, 63), "glove": (26, 25, 39)}
+
+
+def dark_gauntlet_palette(parts) -> dict:
+    """The concept's gauntlets: dark steel, a step lighter on the ridges, black leather between the lames. Each colour is
+    the texel of the shoulders and arms nearest it (a median of whatever faces an arm has moved with the cut)."""
+    colours, uvs = [], []
+    for obj in parts:
+        me = obj.data
+        pixels = _image_pixels(next(n.image for n in me.materials[0].node_tree.nodes if n.type == "TEX_IMAGE"))
+        uv = np.array([np.mean([me.uv_layers.active.data[i].uv[:] for i in p.loop_indices], 0) for p in me.polygons])
+        colours.append(_sample(pixels, uv)[:, :3])
+        uvs.append(uv)
+    colours, uvs = np.concatenate(colours), np.concatenate(uvs)
+    return {name: tuple(uvs[np.linalg.norm(np.clip(colours, 0, 1) ** GAMMA * GAIN - np.array(rgb) / 255, axis=1).argmin()]) for name, rgb in GAUNTLET_STEEL.items()}
 
 
 def chunky_lames() -> None:

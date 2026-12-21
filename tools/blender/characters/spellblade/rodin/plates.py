@@ -24,6 +24,8 @@ import numpy as np
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
+from tools.blender.characters.spellblade.rodin.helmet import even
+
 PLATE_PARTS = ("Breastplate", "Pauldron.L", "Pauldron.R", "Gauntlet.L", "Gauntlet.R",
                "Greave.L", "Greave.R", "Boot.L", "Boot.R")
 # the body but its pauldrons and boots (one rigid shell each: no gap of theirs opens) and its scarf (`undersuit` leaves
@@ -656,6 +658,7 @@ def bind_trunk(obj) -> int:
 def build_plates(rig, objects: dict, padding_uv, cuffs: dict) -> dict:
     report = {"clothRemnants": {name: drop_cloth_remnants(objects[name])
                                 for name in ("Breastplate", "Greave.L", "Greave.R")}}
+    report["helmet"] = even(objects, padding_uv)
     report["wrists"] = {side: trim_wrist(objects[f"Gauntlet.{side}"], cuffs[side], padding_uv) for side in "LR"}
     suit = undersuit(objects, padding_uv)
     report["undersuit"] = {"faces": len(suit.data.polygons), "exposed": suit["exposed"]}
