@@ -227,8 +227,23 @@ function stepSoFistSkill(room,b,now){
  if(b.skill.integratedHazard>=b.skill.failureThreshold)triggerSoFistSkill(room,b,now,'instability');
 }
 export function soFistTerrainPose(b,world){
- const flat=soFistFrame({...b,chassisPitch:0,chassisRoll:0}),samples=[];
- for(const w of SO_FIST_WHEELS){const point=boxWorld(flat,[w.pivot[0],0,w.pivot[2]]),h=surfaceHeightAt(point[0],point[2],b.y+.75,world);if(h==null||Math.abs(h-b.y)>.95)return null;samples.push(h);}
+ const flat=soFistFrame({...b,chassisPitch:0,chassisRoll:0}),raw=[];
+ let validCount=0;
+ for(const w of SO_FIST_WHEELS){
+  const point=boxWorld(flat,[w.pivot[0],0,w.pivot[2]]),h=surfaceHeightAt(point[0],point[2],b.y+.75,world);
+  if(h!=null&&Math.abs(h-b.y)<=.95){raw.push(h);validCount++;}else raw.push(null);
+ }
+ // Allow a single corner wheel to roll past a bridge/ledge lip (e.g. diagonal approach)
+ // instead of hitting an invisible wall before an entire axle/side drops off.
+ if(validCount<3)return null;
+ const mean=raw.reduce((sum,v)=>sum+(v??0),0)/validCount;
+ const samples=raw.map((h,i)=>{
+  if(h!=null)return h;
+  const opp=raw[i^3];
+  const adjA=raw[i^1],adjB=raw[i^2];
+  if(adjA!=null&&adjB!=null&&opp!=null)return adjA+adjB-opp;
+  return mean;
+ });
  const front=(samples[0]+samples[1])/2,rear=(samples[2]+samples[3])/2,left=(samples[0]+samples[2])/2,right=(samples[1]+samples[3])/2;
  const pitch=Math.atan2(front-rear,SO_FIST_FIT.wheelbase),roll=Math.atan2(right-left,(SO_FIST_FIT.frontTrack+SO_FIST_FIT.rearTrack)/2);if(Math.hypot(pitch,roll)>.375)return null;
  const tilted=soFistFrame({...b,y:0,chassisPitch:pitch,chassisRoll:roll}),y=SO_FIST_WHEELS.reduce((sum,w,i)=>sum+samples[i]+w.pivot[1]-boxWorld(tilted,w.pivot)[1],0)/SO_FIST_WHEELS.length,root=soFistFrame({...b,y,chassisPitch:pitch,chassisRoll:roll}),offsets=SO_FIST_WHEELS.map((w,i)=>(samples[i]+w.pivot[1]-boxWorld(root,w.pivot)[1])/root.axes[1][1]);if(offsets.some(v=>Math.abs(v)>.25))return null;
@@ -265,9 +280,10 @@ function soFistEdgeSupport(b,world){
  const rearDropped=wheelLower[2]&&wheelLower[3];
  const leftDropped=wheelLower[0]&&wheelLower[2];
  const rightDropped=wheelLower[1]&&wheelLower[3];
- // Trigger edge fall when the centre is over void/lower ground, or an entire
- // axle or side has rolled off the edge (matches Medescision's ledge feel).
- const offEdge=centerDrop||frontDropped||rearDropped||leftDropped||rightDropped;
+ const lowerCount=wheelLower.filter(Boolean).length;
+ // Trigger edge fall when the centre is over void/lower ground, an entire axle/side
+ // has rolled off the edge, or any two wheels are unsupported (diagonal crossings).
+ const offEdge=centerDrop||frontDropped||rearDropped||leftDropped||rightDropped||lowerCount>=2;
  return {offEdge,frontDropped,rearDropped,leftDropped,rightDropped};
 }
 function soFistHasLowerGroundBelow(b,world){

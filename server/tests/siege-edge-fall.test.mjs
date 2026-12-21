@@ -143,3 +143,29 @@ test('SO-FIST-ICATION drives unobstructed off High Grounds south bridge and fall
   assert.ok(minY < 4, `SO-FIST-ICATION must fall well below the Y=12 bridge (minY=${minY.toFixed(2)})`);
   assert.ok(maxAbsPitch > 0.35, `SO-FIST-ICATION must rotate while falling off the bridge (maxAbsPitch=${maxAbsPitch.toFixed(2)})`);
 });
+
+test('SO-FIST-ICATION drives diagonally off High Grounds south bridge with zero invisible wall', () => {
+  const r = new Room('HG-DIAG');
+  r.world = HIGH_GROUNDS;
+  r.state = 'PLAYING';
+  r.events = [];
+  const p = r.addPlayer({ id: 'op', token: 'op', name: 'Pilot' }, 0);
+  p.spawnProtectionUntil = 0;
+  p.alive = true;
+  p.connected = true;
+  const s = createSoFistication({ id: 'ram-diag', x: 0, y: 12, z: -57, heading: 0.55 });
+  r.soFistication = s;
+  r.machines = new Map([[s.id, s]]);
+  p.position = soFistEntry(s, HIGH_GROUNDS);
+  assert.equal(mountSoFistication(r, s, p, 0), true);
+  p.input = { forward: 1, right: 0, sprint: false };
+  let minY = 12;
+  let wentAirborne = false;
+  for (let i = 1; i <= 180; i++) {
+    stepSoFistication(r, s, 1 / 30, i / 30, HIGH_GROUNDS);
+    minY = Math.min(minY, s.y);
+    if (!s.grounded) wentAirborne = true;
+  }
+  assert.equal(wentAirborne, true, 'diagonal approach must not freeze at the first hanging wheel');
+  assert.ok(minY < 6, `SO-FIST-ICATION must fall off the Y=12 bridge diagonally (minY=${minY.toFixed(2)})`);
+});

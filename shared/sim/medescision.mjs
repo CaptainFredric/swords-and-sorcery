@@ -43,7 +43,11 @@ export const MEDESCISION = Object.freeze({
   // and over the lip (no higher than maxRise above its wheels: it climbs a terrace, not a castle wall)
   // Driven at the wall with the hook in its lip, it heaves before it meets the face (lookSec ahead, from runUp m/s)
   // and what it had going is kept over the top (keep of it, never less than `over`)
-  vault: Object.freeze({ maxRise: 4.4, reach: 4, clear: 1.3, over: 6, cooldown: 0.8, lookSec: 0.6, runUp: 4, keep: 0.85 }),
+  vault: Object.freeze({ maxRise: 5.8, reach: 4, clear: 1.3, over: 6, cooldown: 0.8, lookSec: 0.6, runUp: 4, keep: 0.85, approachDot: -0.35 }),
+  // Over-Wind (hold Leap > holdSec while hooked on world geometry): drains Charge to surge the winch,
+  // raise vault clearance up to maxRise (clearing 6–8 m ramparts), and auto-release cleanly on top.
+  // Restricted strictly to world hooks so Spellblades are never yanked/doomed unfairly.
+  overwind: Object.freeze({ holdSec: 0.18, drain: 30, minCharge: 6, winchSpeed: 28, maxRise: 8.5, clear: 1.75 }),
   // Leap (Dash, while operating): on its wheels, a sprung hop (a little short of a Spellblade's jump: 6.5 m/s up is
   // 1.2 m), from the ground or just off an edge (coyoteSec); hooked onto the world or a machine, the fling: the winch
   // snaps in hard and lets go, throwing the carriage along the rope (fling m/s, plus flingLift up), its speed kept to
@@ -449,9 +453,36 @@ export function holdMedescisionRider(room, player, input, nowSec) {
       pitch: aimed?.pitch ?? input?.pitch ?? player.pitch, fireHeld: Boolean(input?.attack), brake: Boolean(input?.sprint) };
     // the lab's autopilot drives for a few seconds (scripted scenarios, hands-free inspection); aim stays the operator's
     if (m.autopilot && nowSec < m.autopilot.until) { m.controls.forward = m.autopilot.forward; m.controls.right = m.autopilot.right; }
-    // Jump is the Leap (a hop, a fling on a hooked rope, or righting it when it is over), on the press
+    // Jump is the Leap:
+    //  - on ground / non-world hook: instant hop / fling / right-up on press (zero latency)
+    //  - hooked on world geometry: tap (<= holdSec) flings on release; hold (> holdSec) engages
+    //    Charge-powered Over-Wind (faster winch + boosted vault up to 8.5 m, auto-release on top).
     const jump = Boolean(input?.jump);
-    if (jump && !m.leapHeld && !(m.autopilot && nowSec < m.autopilot.until)) leap(room, m, nowSec);
+    const OW = MEDESCISION.overwind;
+    const worldHook = m.harpoon.state === 'embedded' && m.harpoon.attach?.kind === 'world' && Boolean(m.harpoon.position);
+    const canAuto = !(m.autopilot && nowSec < m.autopilot.until);
+    if (jump && !m.leapHeld && canAuto) {
+      if (worldHook) {
+        m.leapPressAt = nowSec;
+        m.overwind = false;
+      } else {
+        leap(room, m, nowSec);
+        m.leapPressAt = null;
+        m.overwind = false;
+      }
+    } else if (jump && m.leapHeld && canAuto) {
+      if (worldHook && m.leapPressAt != null && nowSec - m.leapPressAt >= OW.holdSec && (m.overwind || m.charge >= OW.minCharge)) {
+        m.overwind = true;
+      } else if (!worldHook && m.overwind) {
+        m.overwind = false;
+      }
+    } else if (!jump && m.leapHeld && canAuto) {
+      if (m.leapPressAt != null && !m.overwind && worldHook) {
+        leap(room, m, nowSec);
+      }
+      m.leapPressAt = null;
+      m.overwind = false;
+    }
     m.leapHeld = jump;
     seatOperator(m, player);
     player.yaw = input?.yaw ?? player.yaw; player.pitch = input?.pitch ?? player.pitch;
@@ -525,7 +556,13 @@ function stepOneMedescision(room, m, dt, nowSec, world, deps) {
   const findMachine = (id) => machineTargets(room).find(t => t.machine.id === id)?.machine;
   let pulled = null;
   const person = h.attach?.kind === 'player' && !h.entrenched;
-  h.winding = Boolean(h.state === 'embedded' && operator && !m.launcherDownUntil && (person ? nowSec >= h.windAt : m.controls.fireHeld));
+  const overwindWorld = Boolean(m.overwind && h.state === 'embedded' && h.attach?.kind === 'world' && operator && !m.launcherDownUntil && m.charge > 0);
+  if (m.overwind && !overwindWorld) m.overwind = false;
+  h.winding = Boolean(h.state === 'embedded' && operator && !m.launcherDownUntil && (person ? nowSec >= h.windAt : (m.controls.fireHeld || overwindWorld)));
+  if (overwindWorld) {
+    m.charge = Math.max(0, m.charge - MEDESCISION.overwind.drain * dt);
+    if (m.charge <= 0) m.overwind = false;
+  }
   h.rope.haul = h.entrenched && h.attach?.kind !== 'player' ? MEDESCISION.entrench.haul : 1;
   let tickPeakTension = 0;
   const onSubstep = (step) => {
@@ -555,7 +592,7 @@ function stepOneMedescision(room, m, dt, nowSec, world, deps) {
   stepHarpoon(room, m, operator, dt, nowSec, world, deps);
   stepTreatment(room, m, dt, nowSec);
   if (practiceSiegeRefills(m, nowSec)) m.supply = Math.min(MEDESCISION.bed.supplyMax, m.supply + MEDESCISION.bed.supplyRegen * dt);
-  if (!sp.active) m.charge = Math.min(MEDESCISION.spearer.chargeMax, m.charge + MEDESCISION.spearer.chargeRegen * dt);
+  if (!sp.active && !m.overwind) m.charge = Math.min(MEDESCISION.spearer.chargeMax, m.charge + MEDESCISION.spearer.chargeRegen * dt);
 }
 
 /** The lowest pitch the launcher may take at a yaw (radians), from the model's measured envelope. */
@@ -584,7 +621,7 @@ function aimLauncher(m, operator, dt) {
   if (m.aim.pitch < medescisionPitchFloor(m, m.aim.yaw)) m.aim.pitch = medescisionPitchFloor(m, m.aim.yaw);
 }
 function winchSpeed(room, m, a, machine = null) {
-  if (a.kind === 'world') return MEDESCISION.winch.world;
+  if (a.kind === 'world') return m.overwind ? MEDESCISION.overwind.winchSpeed : MEDESCISION.winch.world;
   if (a.kind === 'machine') {
     // (a flyer whose rotor turns fights the winch, harder while its pilot holds Rise against it)
     return a.machineKind === 'flight' && machine ? flightWinchSpeed(machine, MEDESCISION.winch.machine) : MEDESCISION.winch.machine;
@@ -1823,7 +1860,7 @@ export function serializeMedescision(room, nowSec, m = room?.medescision) {
     wheelRoll: r2(m.wheelRoll), health: Math.round(m.health), maxHealth: m.maxHealth, mode: m.mode,
     launcher: { health: Math.round(m.launcherHealth), max: MEDESCISION.launcherHealth, downFor: m.launcherDownUntil ? r2(Math.max(0, m.launcherDownUntil - nowSec)) : 0 },
     operatorId: m.operatorId, aim: { yaw: r2(m.aim.yaw), pitch: r2(m.aim.pitch) },
-    supply: Math.round(m.supply), supplyMax: MEDESCISION.bed.supplyMax, charge: Math.round(m.charge), chargeMax: MEDESCISION.spearer.chargeMax,
+    supply: Math.round(m.supply), supplyMax: MEDESCISION.bed.supplyMax, charge: Math.round(m.charge), chargeMax: MEDESCISION.spearer.chargeMax, overwind: Boolean(m.overwind),
     skillId: m.skillId, prepared: m.prepared ? { properties: [...(m.prepared.loads ?? [])], tethered: m.prepared.tethered !== false } : null,
     infusions: [...(m.infusions ?? [])], nextInfusion: m.infusions?.length ? nextInfusionOf(m).kind : null, nextInfusionCost: nextInfusionOf(m).cost, infusionIn: r2(Math.max(0, m.infusionReadyAt - nowSec)),
     reservoir: m.reservoir.map(p => p.kind),
@@ -1882,7 +1919,7 @@ function vaultLedge(room, m, nowSec, world) {
       return;
     }
   }
-  if (h.state !== 'embedded' || h.attach?.kind !== 'world' || !h.position || !m.controls?.fireHeld) return;
+  if (h.state !== 'embedded' || h.attach?.kind !== 'world' || !h.position || !(m.controls?.fireHeld || m.overwind)) return;
   if (nowSec < (m.vaultUntil ?? 0)) return;
   // against the face already, or driven at it: the face it will meet within lookSec (and how soon)
   let face = c && nowSec - c.at <= 0.15 ? c : null, ahead = 0;
@@ -1890,15 +1927,17 @@ function vaultLedge(room, m, nowSec, world) {
   if (!face) return;
   c = face;
   const dx = h.position.x - m.x, dz = h.position.z - m.z, d = Math.hypot(dx, dz);
-  if (d > V.reach + 2.5 || d < 1e-3 || (c.nx * dx + c.nz * dz) / d > -0.5) return; // the wall stands between it and the hook
+  if (d > V.reach + 2.5 || d < 1e-3 || (c.nx * dx + c.nz * dz) / d > (V.approachDot ?? -0.35)) return; // the wall stands between it and the hook
   // (measured from the ground under it: a carriage the winch has lifted up the face is still at the foot of the wall)
   const base = m.grounded ? m.y : Math.min(m.y, surfaceHeightAt(m.x, m.z, m.y + 0.1, world) ?? m.y);
   const way = overTheLip(m, h.position, { x: -c.nx, z: -c.nz }, base, world);
   if (!way) return;
   // (rise: how high its wheels must go, for the floor up there or for its underside to pass over the stone)
   const rise = way.top - base;
-  if (!(rise > 0.5 && rise <= V.maxRise)) return;
-  const vy = Math.sqrt(2 * BODY.gravity * (rise + V.clear));
+  const maxRise = m.overwind ? MEDESCISION.overwind.maxRise : V.maxRise;
+  const clear = m.overwind ? MEDESCISION.overwind.clear : V.clear;
+  if (!(rise > 0.5 && rise <= maxRise)) return;
+  const vy = Math.sqrt(2 * BODY.gravity * (rise + clear));
   // running at it: the heave starts as late as lets it rise clear of the face's top by the time it gets there, so it
   // goes up the face, not into it
   if (ahead) { const need = Math.max(0, rise - 1.1), tUp = need > 0 ? (vy - Math.sqrt(Math.max(0, vy * vy - 2 * BODY.gravity * need))) / BODY.gravity : 0; if (ahead > tUp + 0.08) return; }
