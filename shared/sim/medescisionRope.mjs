@@ -22,7 +22,7 @@ export const ROPE = Object.freeze({
   // smoothed over groundLoadSec, so the jolt of a rope snapping taut is a jolt, not a haul: a carriage driving away
   // shifts a SO-FIST a hand's width, a Fight-and-Flight comes to it
   groundGrip: 15, groundLoadSec: 0.4, groundDrag: 12, footprint: Object.freeze({ flight: 1.3, medescision: 1.15, ballista: 1.4, ram: 2.0, dragoon: 2.3 }),
-  baumgarte: 0.25, breakForce: 420, breakHoldSec: 0.12, // force: mass·m/s² (the carriage's weight is 90)
+  baumgarte: 0.25, breakForce: 560, breakHoldSec: 0.2, // force: mass·m/s² (the carriage's weight is 90)
   winchForce: 260, // the most the winch pulls with while shortening (it stalls rather than tear the carriage apart)
   winchPower: 900, // and its power: the faster the carriage already closes along the rope, the less it can add (F = P / v)
   maxSpin: 1.6, spinDecay: 1.5, // rad/s: what a pull can set a machine turning at, and how fast that fades
@@ -47,7 +47,7 @@ const fromLocal = (mc, l) => { const h = mc.heading ?? mc.yaw ?? 0;
 export function anchorFor(hit, machine) {
   if (hit.kind === 'machine' && machine) return { kind: 'machine', id: hit.id, machineKind: hit.machineKind, local: toLocal(machine, hit.point) };
   if (hit.kind === 'player') return { kind: 'player', id: hit.id, offset: { x: 0, y: clamp(hit.point.y - hit.base.y, 0.4, 1.5), z: 0 } };
-  return { kind: 'world', point: { ...hit.point } };
+  return { kind: 'world', surface: hit.surface ?? null, point: { ...hit.point } };
 }
 
 /**
@@ -208,7 +208,7 @@ export function routeRope(rope, origin, anchorPoint, world) {
  * The rope's constraint for one sub-step between the carriage (at its launcher) and the anchor's body. rope.length is
  * its paid-out length; winch (m/s) shortens it, up to ROPE.winchForce (times rope.haul). Returns { tension, parted } (tension: force).
  */
-export function solveRope(m, rope, origin, body, h, winch = 0) {
+export function solveRope(m, rope, origin, body, h, winch = 0, opts = null) {
   const anchor = body.point;
   const { pts, length: span } = ropePath(origin, rope, anchor);
   // the winch takes in line; if the pull it would take is past its force, it stalls where it is
@@ -230,7 +230,7 @@ export function solveRope(m, rope, origin, body, h, winch = 0) {
     const limit = holding + Math.min(ROPE.winchForce, ROPE.winchPower / closing) * (rope.haul ?? 1) * h;
     if (lambda > limit) { lambda = limit; rope.length = Math.min(span, rope.length + winch * h); rope.stalled = true; } else rope.stalled = false;
   }
-  bodyImpulse(m, scale3(uA, lambda), origin);
+  bodyImpulse(m, scale3(uA, lambda), origin, opts?.ropeSpinShare ?? BODY.tumble.ropeShare);
   body.push(scale3(uB, lambda));
   body.drag?.(uB, lambda / h, h);
   rope.tension = lambda / h;

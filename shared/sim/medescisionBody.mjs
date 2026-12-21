@@ -81,12 +81,12 @@ export function bodyPointVelocity(m, p) {
   return { x: m.velocity.x + w * rz, y: m.velocity.y, z: m.velocity.z - w * rx };
 }
 /** An impulse J (mass·m/s) at point p on the carriage: linear and yaw. */
-export function bodyImpulse(m, J, p) {
+export function bodyImpulse(m, J, p, ropeSpinShare = BODY.tumble.ropeShare) {
   m.velocity.x += J.x / BODY.mass; m.velocity.y += J.y / BODY.mass; m.velocity.z += J.z / BODY.mass;
   if (p) { const rx = p.x - m.x, rz = p.z - m.z; m.yawRate = (m.yawRate ?? 0) + (rz * J.x - rx * J.z) / BODY.yawInertia; }
   // in the air, a pull off its centre (the launcher stands well above it) tips and rolls it too. On its wheels the
   // ground takes that
-  if (p && p.y != null && !m.grounded) spinFrom(m, J, p, BODY.tumble.ropeShare);
+  if (p && p.y != null && !m.grounded && ropeSpinShare > 0) spinFrom(m, J, p, ropeSpinShare);
 }
 /** The tip and roll an impulse J (mass·m/s) at world point p gives it: the torque about its centre of gravity along
  *  its own right (pitch, nose up +) and forward (roll, left side up +) axes, `share` of it (its yaw is the caller's). */
