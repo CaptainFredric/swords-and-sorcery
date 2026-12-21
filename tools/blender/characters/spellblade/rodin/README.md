@@ -40,8 +40,8 @@ same colours (`scripts/lib/spellbladeFpArmPlates.mjs`; the sculpt's painted ones
 on their own rig, clips, sword and rune. `helmet.py` forges the helmet from closed, bevelled, exactly mirrored plates to the concept's shape (the light a line round
 steel cheeks); `plates.py` also mirrors the sword vambrace's whole half over its torn one and gives the ribs beside each arm
 to the trunk; `scripts/lib/spellbladeCloth.mjs` cleans the production cape and tabard, and `spellbladeHeadLevel.mjs` holds the
-head level in the clips he stands and walks in;
-its numbers are read off this sculpt, and it stops the build if the cheek is not where they say. Without `--install` nothing tracked is written. After it: look
+head level in the clips he stands and walks in; all their
+numbers are read off this sculpt. Without `--install` nothing tracked is written. After it: look
 at a full set of poses (the audit passed a body with half its plates missing), then
 `scripts/audit-spellblade-model.mjs --record` and the two pinned hashes the tests name.
 
