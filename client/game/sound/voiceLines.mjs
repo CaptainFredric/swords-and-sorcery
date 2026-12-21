@@ -394,7 +394,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
     trigger: 'magicDeath',
     priority: 'high', rarity: 0.35, cooldown: 90,
     section: 'Defeat & Death',
-    credits: { title: 'Magic Defeat', description: 'Now and then, when sorcery is what felled him.', note: 'His objection does not extend to personal use.' },
+    credits: { title: 'Magic Defeat', description: 'Now and then when sorcery fells him, especially when the kill feed questions his belief in rocket science.', note: 'His objection does not extend to personal use.' },
     voice: { drive: 2, rmsDb: -18 },
   },
   {
@@ -561,7 +561,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
     trigger: 'staggerBreakInflicted',
     priority: 'normal', rarity: 0.3, cooldown: 90, gain: 0.95,
     section: 'Battle & Abilities',
-    credits: { title: 'A Staggering Display', description: "Occasionally, after breaking an opponent's balance.", note: 'He noticed.' },
+    credits: { title: 'A Staggering Display', description: "Occasionally, after breaking an opponent's balance or when the kill feed witnesses a staggering display.", note: 'He noticed.' },
     voice: { drive: 2, rmsDb: -17 }, aliases: ['staggering', 'display'],
   },
   {
@@ -1071,7 +1071,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
     trigger: 'galeDismissal',
     priority: 'normal', rarity: 0.3, cooldown: 90,
     section: 'Battle & Abilities',
-    credits: { title: 'Dismissed', description: 'Occasionally after Gale appreciably relocates a living opponent.', note: 'Reinstatement has not been discussed.' },
+    credits: { title: 'Dismissed', description: 'Occasionally after Gale appreciably relocates a living opponent, or the kill feed says his defeated opponent was fired.', note: 'Reinstatement has not been discussed.' },
     voice: { drive: 2.0, rmsDb: -17 }, file: 'DismissingForNow.mp3',
   },
   {
@@ -1111,7 +1111,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
     trigger: { avengedLow: 1, matchDecided: 1 },
     priority: 'normal', rarity: 0.3, cooldown: 240,
     section: 'Remarks & Oddities',
-    credits: { title: 'Think About It', description: 'Rarely after avenging a near-fatal attack or receiving the final blow that loses the match.', note: 'Responsibility has been assigned outward.' },
+    credits: { title: 'Think About It', description: 'Rarely after avenging a near-fatal attack, losing the match, or grounding an opponent according to the kill feed.', note: 'Responsibility has been assigned outward.' },
     voice: { drive: 2.2, rmsDb: -16 }, file: 'NowThinkDone.mp3',
   },
   {
@@ -1219,7 +1219,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
     trigger: 'restingBadly',
     priority: 'high', rarity: 0.15, cooldown: 300,
     section: 'Defeat & Death',
-    credits: { title: 'Wrong Resting Spot', description: 'Rarely when defeat leaves him lying somewhere inconvenient.', note: 'Accommodation was not included.' },
+    credits: { title: 'Wrong Resting Spot', description: 'Rarely when defeat leaves him lying somewhere inconvenient, including when DRAG-OON has him covered.', note: 'Accommodation was not included.' },
     voice: { drive: 2.0, rmsDb: -17 }, file: 'WrongRestSpot_1.mp3',
   },
   {
@@ -1412,7 +1412,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
     trigger: 'napFall',
     priority: 'high', rarity: 0.06, cooldown: 600,
     section: 'Defeat & Death',
-    credits: { title: 'Brief Nap', description: 'Rarely upon being felled, and on his return.', note: 'The estimate proved accurate.' },
+    credits: { title: 'Brief Nap', description: 'Rarely upon being felled, especially when the kill feed says he was promptly put down, and on his return.', note: 'The estimate proved accurate.' },
     voice: { drive: 2.0, rmsDb: -17 }, file: ['ReturnAfterNap.mp3', 'ItwasBrief.mp3'],
   },
   {
@@ -1619,7 +1619,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
     trigger: 'heavyHurt',
     priority: 'normal', rarity: 0.22, cooldown: 120,
     section: 'Battle & Abilities',
-    credits: { title: 'Holding Back', description: 'Sometimes after surviving a particularly heavy blow.', note: 'The armor has been accused.' },
+    credits: { title: 'Holding Back', description: 'Sometimes after surviving a particularly heavy blow or when he falls because his armor did not insulate properly.', note: 'The armor has been accused.' },
     file: 'armorHoldingBack.mp3',
   },
   {
@@ -1901,7 +1901,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
     trigger: { kill: 1, tourBested: 1 },
     priority: 'normal', rarity: 0.04, cooldown: 200,
     section: 'Kills & Triumphs',
-    credits: { title: 'Lifetime of Fun', description: 'Rarely after eliminating an active opponent.', note: 'Their recreational allowance has expired.' },
+    credits: { title: 'Lifetime of Fun', description: 'Rarely after eliminating an active opponent, or supplying them with a lifetime of warm showers.', note: 'Their recreational allowance has expired.' },
     file: 'YouHadEnoughFunForALifetime.mp3',
   },
   {
@@ -1976,7 +1976,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
     trigger: 'handshakePayoff',
     priority: 'normal', rarity: 1.0, cooldown: 0,
     section: 'Battle & Abilities',
-    credits: { title: 'Greeting Completed', description: 'After the greeting sends its recipient flying.', note: 'The introduction was received in several places.' },
+    credits: { title: 'Greeting Completed', description: 'After the greeting sends its recipient flying, or occasionally when the lethal handshake is reported in the kill feed.', note: 'The introduction was received in several places.' },
     file: 'ConsiderHandShakenAndEverywhere.mp3',
   },
   {
@@ -1985,7 +1985,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
     trigger: { kill: 1, tourBested: 1 },
     priority: 'normal', rarity: 0.05, cooldown: 200,
     section: 'Kills & Triumphs',
-    credits: { title: 'Chose Not to Survive', description: 'Rarely after felling an opponent who failed to defend themselves.', note: 'The tactical decision has been respected.' },
+    credits: { title: 'Chose Not to Survive', description: 'Rarely after felling an opponent who failed to defend themselves, or one who stopped, dropped, and did no more.', note: 'The tactical decision has been respected.' },
     file: 'AhaISeeYouChooseNotToSurvive.mp3',
   },
   {
@@ -2428,7 +2428,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
     trigger: { death: 1, rivalFelled: 0.55, kill: 0.12, emoteLaugh: 1 },
     priority: 'normal', rarity: 0.12, cooldown: 240, perLife: 1,
     section: 'Remarks & Oddities',
-    credits: { title: 'Unforgettable', description: 'Very rarely after an especially memorable encounter, even if he was the one who fell.', note: 'He has appointed himself the lasting impression.' },
+    credits: { title: 'Unforgettable', description: 'Very rarely after an especially memorable encounter, especially when the kill feed confuses being remembered with being bad.', note: 'He has appointed himself the lasting impression.' },
     voice: { drive: 2.0, rmsDb: -17 }, aliases: ['HahaGoodLuckForgrtting.mp3', 'HahaGoodLuckForgettingMeLongerMeee.mp3'],
   },
   // --- November 23, 2026 packet: 26 new Spellblade lines

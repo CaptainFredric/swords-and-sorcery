@@ -53,7 +53,8 @@ import { shouldPredictSeparation, separationTickKey } from './separationCadence.
 import { segmentAabbHit, surfaceHeightAt } from '../../shared/src/collision.mjs';
 import { InputController, flightUltimateKeys } from './InputController.mjs';
 import { siegeSteelRepairPoint } from './siegeSteelRepairPoint.mjs';
-import {killFeedChoice,feedsDeaths,dragOonRiteCrewFeed,terminalAscensionFeed,vortexStreakFeed,graveTimeFeed,groupCheatingFeed,groupHeroFeed,campfireFeed,allowsSharedHeroEpitaph} from './killFeedText.mjs';
+import {killFeedChoice,feedsDeaths,dragOonRiteCrewFeed,terminalAscensionFeed,vortexStreakFeed,graveTimeFeed,groupCheatingFeed,groupHeroFeed,campfireFeed,steamTeamFeed,allowsSharedHeroEpitaph} from './killFeedText.mjs';
+import {feedVoicePreference} from './sound/killFeedVoice.mjs';
 import {killFeedAppearance} from './killFeedColor.mjs';
 import { sendMovementInput } from './movementInput.mjs';
 import { recordPredictedPose, predictedPoseAt } from './predictedPoseHistory.mjs';
@@ -2594,7 +2595,8 @@ export class GameRuntime {
         this.scenes?.tranquilizerReset?.(event.victimId);
         this.activeVolleyTargets?.delete(event.victimId);
         this.flightVolleys?.delete(event.victimId);
-        this.#deathEvent(event);
+        const feed = this.#deathEvent(event);
+        const preference = feedVoicePreference(feed?.id, event, { practice: this.#inPractice() });
         // (the victor nods at his work, once the blow that won it is done)
         if (event.killerId && event.killerId !== event.victimId) this.remotePlayers?.nod?.(event.killerId, Number.isFinite(event.at) ? event.at : this.socket.serverNow());
         // (his ultimate goes with him: its one line, said or not, is spent)
@@ -2611,8 +2613,8 @@ export class GameRuntime {
         // (his lecture, which nothing else could stop, stops here, and is not taken up again)
         const lectureCut = this.lecture.end(event.victimId);
         const important = outlasts || saying === 'spellDoom' || strained;
-        (this.deathVoiceFacts??=new Map()).set(event.victimId,{at:event.at,doomCut:saying==='spellDoom',handled:important,victimWasSpeaking:Boolean(saying),lectureCut,strained});
-        if (!event.voicePending || important) this.#deathVoice(event, { doomCut: saying === 'spellDoom' });
+        (this.deathVoiceFacts??=new Map()).set(event.victimId,{at:event.at,doomCut:saying==='spellDoom',handled:Boolean(important || preference),feed,preference,victimWasSpeaking:Boolean(saying),lectureCut,strained});
+        if (!event.voicePending || important || preference) this.#deathVoice(event, { doomCut: saying === 'spellDoom' });
       }
       if (event.type === 'defeatVoice') this.#readyDefeatVoice(event);
       if (event.type === 'defeatChorus' && this.voice && !this.latestSnapshot?.tutorial) {
@@ -2630,6 +2632,7 @@ export class GameRuntime {
       if (event.type === 'respawn' && event.playerId === this.playerId) this.hud.flashText('FIGHT!', 'ready');
       // a life begun again (the wildcard is once a life); a new match forgets everything
       if (event.type === 'respawn') {
+        this.deathVoiceFacts?.delete(event.playerId);
         this.flightVoState?.delete(event.playerId);
         this.pendingSentenceComplaints?.delete(event.playerId);
         this.scenes?.tranquilizerReset?.(event.playerId);
@@ -2727,7 +2730,9 @@ export class GameRuntime {
         this.efforts.reset();
         this.encounters.reset();
         this.lecture.reset();
-        this.groundedFeed = null;
+        this.deathVoiceFacts?.clear();
+        this.steamFeeds?.clear();
+        this.graveFeedWindows?.clear();
         this.chivalrous.clear();
         this.chivalryEndedAt.clear();
         this.flightVoState?.clear();
@@ -3442,15 +3447,16 @@ export class GameRuntime {
   // felled them may have a word over the body
   #readyDefeatVoice(event) {
     const facts=this.deathVoiceFacts?.get(event.victimId);
-    if (facts?.at===event.at && facts.handled) return;
+    if (facts?.at!==event.at || facts.handled) return;
     this.#deathVoice(event,{doomCut:Boolean(facts?.at===event.at&&facts.doomCut)});
   }
 
   #deathVoice(event, { doomCut = false } = {}) {
     const blow = this.killingBlow?.get(event.victimId) ?? null;
     this.killingBlow?.delete(event.victimId);
-    const { victimWasSpeaking = false, lectureCut = false, strained: turned = false, at: factsAt } = this.deathVoiceFacts?.get(event.victimId) ?? {};
+    const { victimWasSpeaking = false, lectureCut = false, strained: turned = false, at: factsAt, feed, preference } = this.deathVoiceFacts?.get(event.victimId) ?? {};
     const strained = turned && factsAt === event.at;
+    if (factsAt === event.at) this.deathVoiceFacts.get(event.victimId).handled = true;
     // (his longer scenes first: a plan the fallen had announced, a verdict or a sentence the victor has words for)
     const scene = this.scenes.death(event);
     // and what had passed between the two of them, or between the fallen and a machine
@@ -3533,17 +3539,29 @@ export class GameRuntime {
     const candidateFallen = wasMarked
       ? this.teamVoiceEvents.biasDefeatCandidates(fallen)
       : fallen;
-    // (the feed has just put this fall down to a grounded perspective: whoever saw to it may pass sentence, and the
-    // fallen has nothing to add)
-    const grounded = this.groundedFeed?.victimId === victimId && this.groundedFeed.at === at ? this.groundedFeed.speaker : null;
-    this.groundedFeed = null;
+    // Only the displayed variant of this exact death may prefer a recording. No forced voice:
+    // eligibility does not bypass cooldowns, sentence rank, protected scenes or missing takes.
+    const currentPreference = factsAt === at ? preference : null;
+    const grounded = factsAt === at && feed?.id === 'abyss.alone.grounded' ? feed.groundedSpeaker : null;
     const sentenced = Boolean(grounded) && this.#sayMoment(grounded, ['groundedPerspective']);
-    // (his last stand turned into his last effort as he fell: that is all he has to say)
-    const spoken = sentenced || strained ? null : (this.voice?.varied?.(candidateFallen,id=>this.#bodyPosition(id))??candidateFallen).find((say) => this.#say(say.line, say.speaker, say));
-    const spoke = sentenced || strained || Boolean(spoken);
-    // (a nap announced: "It was brief." waits for his return from this fall)
+    let paired = false;
+    if (!sentenced && !strained && !doomCut && !candidateFallen.some(say=>say.force||say.earned) && !scene.comeback && !scene.victor && !between.victor && currentPreference) {
+      const { line, speaker } = currentPreference;
+      const standing = speaker === victimId || (speaker === killerId && Boolean(killerPlayer) && killerPlayer.alive !== false);
+      const rule = VOICE_LINES[line];
+      const last = this.voice?.director?.lastLine?.get(`${speaker}:${line}`) ?? -Infinity;
+      // Greeting Completed has no ordinary cooldown: don't repeat a just-delivered payoff.
+      if (standing && rule?.chance > 0 && this.voice && this.voice.engine.now - last > 5) {
+        paired = Boolean(this.#say(line, speaker, { chanceScale: 1 / rule.chance,
+          rand: () => eventDeterministicRoll(event, 'feedVoicePlayback:' + line), part: currentPreference.part ?? null }));
+        if (paired && currentPreference.opens === 'nap') this.scenes.napTaken(victimId, at, event.respawnAt);
+      }
+    }
+    const ordinaryFallen = candidateFallen.filter(say => say.line !== currentPreference?.line);
+    const spoken = sentenced || strained || paired ? null : (this.voice?.varied?.(ordinaryFallen,id=>this.#bodyPosition(id))??ordinaryFallen).find((say) => this.#say(say.line, say.speaker, say));
+    const spoke = sentenced || strained || paired || Boolean(spoken);
     if (spoken?.opens === 'nap') this.scenes.napTaken(victimId, at, event.respawnAt);
-    if (!spoke && !scene.victor && !between.victor) this.#sayMoments([victor], event.at);
+    if (!spoke && !scene.victor && !between.victor) this.#sayMoments([victor.filter(say=>say.line!==currentPreference?.line)], event.at);
     // (nobody's doing but their own: whoever was standing by may have something to say about the spot they chose)
     const onlooker = !spoke && between.witness ? this.encounters.witness(victimId, players, (id) => this.#bodyPosition(id)) : null;
     if (onlooker) this.#sayMoment(onlooker, ['mishapWitnessed']);
@@ -4341,10 +4359,24 @@ export class GameRuntime {
       this.hud.addFeed(campfireFeed(killer.name,fire.names,event)?.text??copy.text,appearance.tone,`campfire:${killer.id}:${fire.startedAt}`,appearance.infusions);
       return;
     }
+    if (copy && killer && event.killerId !== event.victimId &&
+        ['dragoon-steam','dragoon-steam-fire-dot'].includes(event.source) && Number.isFinite(event.at)) {
+      this.steamFeeds ??= new Map();
+      let steam = this.steamFeeds.get(killer.id);
+      if (!steam || event.at - steam.at > .25 || event.at < steam.at) {
+        steam = { at: event.at, victims: new Map() };
+        this.steamFeeds.set(killer.id, steam);
+      }
+      steam.victims.set(event.victimId, victim?.name ?? 'someone');
+      const group = steamTeamFeed(killer.name, [...steam.victims.values()], event);
+      this.hud.addFeed(group?.text ?? copy.text, appearance.tone,
+        `steam:${killer.id}:${steam.at}`, appearance.infusions);
+      return group ? null : copy;
+    }
     // A shared grave is reserved for genuine near-simultaneous casualties
     // credited to one attacker, not two arbitrary deaths in the same match.
     // Keying replaces the growing group rather than printing it repeatedly.
-    if(copy&&killer&&event.killerId!==event.victimId&&copy.streak!=='vortex'){
+    if(copy&&!copy.aside&&killer&&event.killerId!==event.victimId&&copy.streak!=='vortex'){
       this.graveFeedWindows??=new Map();
       const at=Number.isFinite(event.at)?event.at:this.socket.serverNow();
       let group=this.graveFeedWindows.get(killer.id);
@@ -4386,15 +4418,13 @@ export class GameRuntime {
         vortexStreakFeed(killer.name,streak.names);
       this.hud.addFeed(feed.text,appearance.tone,`vortex:${killer.id}:${streak.startedAt}`);
     }else if(copy){
-      this.hud.addFeed(copy.text,appearance.tone,null,appearance.infusions);
-      // the feed has actually said it: the one it credits may say so too; credited to nobody, only a knight who had been
-      // at them a moment before
-      if(GROUNDED_FEED.includes(copy.id)){
-        const credited=event.killerId&&event.killerId!==event.victimId?event.killerId:null;
-        const speaker=credited??(this.moments.underPressure(event.victimId,event.at)?this.moments.threatTo(event.victimId):null);
+      this.hud.addFeed(copy.text,appearance.tone,null,appearance.infusions,copy.id==='vortex.excessive.line'?18:3.4);
+      if (GROUNDED_FEED.includes(copy.id) && copy.id==='abyss.alone.grounded') {
+        const speaker=this.moments.underPressure(event.victimId,event.at)?this.moments.threatTo(event.victimId):null;
         const standing=speaker&&this.latestSnapshot?.players.find(p=>p.id===speaker)?.alive!==false;
-        this.groundedFeed=standing?{victimId:event.victimId,at:event.at,speaker}:null;
+        return {...copy, groundedSpeaker:standing?speaker:null};
       }
+      return copy;
     }
   }
 

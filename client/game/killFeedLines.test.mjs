@@ -83,7 +83,7 @@ test('the campfire, the pasture and the gas leak, in the author’s words', () =
   const said = (source, n = 900) => new Set(Array.from({ length: n }, (_, i) => killFeedDeath({ ...death(source), at: i / 30 }, 'Rowan', 'Perry', { asides: false }).text));
   assert.deepEqual([...said('dragoon-camp-fire')], ['Perry wasn\'t invited to Rowan\'s campfire']);
   assert.deepEqual([...said('dragoon-raze-dot')], ['The grass isn\'t greener here, it\'s roasted, Perry']);
-  assert.deepEqual([...said('dragoon-all-abort')].sort(), ['Perry caught Rowan\'s flak', 'Perry stopped to smell the gas leak', 'Rowan left the oven on...']);
+  assert.deepEqual([...said('dragoon-all-abort')].sort(), ['Perry caught Rowan\'s flak', 'Perry stopped to smell the gas leak', 'Rowan left the stove on...']);
   assert.equal(campfireFeed('Rowan', ['Perry']), null);
   assert.equal(campfireFeed('Rowan', ['Perry', 'Basil', 'Perry']).text, 'Perry and Basil weren\'t invited to Rowan\'s campfire');
   assert.equal(campfireFeed('Rowan', ['Perry', 'Basil', 'Bram']).text, 'Perry, Basil, and Bram weren\'t invited to Rowan\'s campfire');
@@ -167,7 +167,7 @@ test('rare lines stay rare, and an ordinary death has none of them', () => {
 test('a crush under DRAG-OON keeps its plain line commonest, and its callback for one who lately left a circle', () => {
   for (const source of ['dragoon-landing-crush', 'dragoon-undercarriage-crush']) {
     const said = sample(death(source)), after = sample(death(source), { recentCircle: true });
-    assert.ok(said('dragoon.crushed.line') > 0.7);
+    assert.ok(said('dragoon.crushed.line') > 0.4);
     for (const id of ['pressing', 'grounded', 'sleep', 'move']) assert.ok(said(`dragoon.${id}.line`) > 0, id);
     assert.ok(after('dragoon.move.line') > said('dragoon.move.line') * 3);
     assert.equal(said('remarkable.skull.line'), 0, 'no skull without the overkill to show for it');

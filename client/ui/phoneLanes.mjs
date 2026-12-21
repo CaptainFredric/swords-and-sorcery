@@ -19,8 +19,8 @@ const overlaps = (a, b, gap = 0) => a.left < b.right + gap && b.left < a.right +
 const clearOf = (lane, obstacles, gap) => !obstacles.some((each) => overlaps(lane, each, gap));
 
 // a wide lane, close under the top right corner, is the best place for news
-function feedScore(lane, area) {
-  const { width, heights } = PHONE_LANES.feed;
+function feedScore(lane, area, feed = PHONE_LANES.feed) {
+  const { width, heights } = feed;
   const size = Math.min(width, lane.right - lane.left) * Math.min(heights[0], lane.bottom - lane.top);
   return size * (1 - 0.9 * ((lane.top - area.top) / Math.max(1, area.bottom - area.top))) * (1 - 0.7 * ((area.right - lane.right) / Math.max(1, area.right - area.left)));
 }
@@ -30,10 +30,11 @@ function feedScore(lane, area) {
  * and clear of `obstacles`; null when there is no room worth having. previous: the lane it stands in now, kept unless
  * something has come to lie over it or there is a much better one (it must not hop about as cards come and go).
  */
-export function feedLane({ area, obstacles = [], previous = null }) {
-  const { gap, above, feed } = PHONE_LANES;
+export function feedLane({ area, obstacles = [], previous = null, expanded = false }) {
+  const { gap, above } = PHONE_LANES;
+  const feed = expanded ? {...PHONE_LANES.feed, width:460, least:140, heights:[156,132,110,100,84,68,54,44], floor:.82} : PHONE_LANES.feed;
   const wide = area.right - area.left, tall = area.bottom - area.top;
-  const left = area.left + wide / 2 + 24, floor = area.top + tall * feed.floor;
+  const left = expanded ? area.left : area.left + wide / 2 + 24, floor = area.top + tall * feed.floor;
   const tops = [area.top, ...obstacles.map((each) => each.bottom + above)].filter((top) => top >= area.top && top + feed.heights.at(-1) <= floor);
   const rights = [area.right, ...obstacles.map((each) => each.left - gap)].filter((right) => right <= area.right && right - left >= feed.least);
   let best = null, score = 0;
@@ -44,10 +45,10 @@ export function feedLane({ area, obstacles = [], previous = null }) {
     let from = Math.max(left, right - feed.width);
     for (const each of obstacles) if (each.top < bottom + above && each.bottom > top - above && each.left < right) from = Math.max(from, each.right + gap);
     if (right - from < feed.least) continue;
-    const lane = { left: from, right, top, bottom }, worth = feedScore(lane, area);
+    const lane = { left: from, right, top, bottom }, worth = feedScore(lane, area, feed);
     if (worth > score) { best = lane; score = worth; }
   }
-  if (previous && previous.right <= area.right && clearOf(previous, obstacles, 0) && feedScore(previous, area) * feed.keep >= score) return previous;
+  if (previous && previous.right <= area.right && clearOf(previous, obstacles, 0) && feedScore(previous, area, feed) * feed.keep >= score) return previous;
   return best;
 }
 
@@ -112,7 +113,9 @@ export function layPhoneLanes({ hud, controls = [], inset, last = null, getStyle
   const x = (frame.left + frame.right) / 2, y = (frame.top + frame.bottom) / 2;
   const sight = { left: x - 34, right: x + 34, top: y - 34, bottom: y + 34 };
   const room = { left: area.left + 8, right: area.right - 8, top: area.top + 8, bottom: area.bottom };
-  const news = feedLane({ area: room, obstacles: [...obstacles, sight], previous: last?.news ?? null });
+  const long = feed.querySelector('.feed-line.is-long:not(.fade)');
+  const expanded = Boolean(long);
+  const news = feedLane({ area: room, obstacles: [...obstacles, sight], previous: last?.expanded === expanded ? last?.news : null, expanded });
   const put = (name, value) => { if (hud.style.getPropertyValue(name) !== value) hud.style.setProperty(name, value); };
   if (news) {
     put('--feed-top', `${Math.round(news.top - frame.top)}px`);
@@ -120,11 +123,15 @@ export function layPhoneLanes({ hud, controls = [], inset, last = null, getStyle
     put('--feed-width', `${Math.floor(news.right - news.left)}px`);
     put('--feed-height', `${Math.floor(news.bottom - news.top)}px`);
   }
+  if (long && news) {
+    const copy = long.querySelector('.feed-long-copy');
+    if (copy) put('--feed-scroll-distance', `${Math.max(0, copy.scrollHeight - Math.max(0, news.bottom - news.top - 6))}px`);
+  }
   // its foot, as the seat's own rule would have it: the rise given to it last time taken off again
   const foot = frame.bottom - (Number.parseFloat(getStyle(caption).bottom) || 0) + (last?.words?.rise ?? 0);
   const words = captionLane({ area: room, obstacles: news ? [...obstacles, news] : obstacles, bottom: foot });
   put('--caption-center', words ? `${Math.round(words.center - frame.left)}px` : '50%');
   put('--caption-width', words ? `${Math.floor(words.width)}px` : '44cqw');
   put('--caption-rise', `${words?.rise ?? 0}px`);
-  return { news, words };
+  return { news, words, expanded };
 }
