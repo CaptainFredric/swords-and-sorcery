@@ -8,7 +8,7 @@ smears or folds through itself. Here the limbs' plates go wholly to one bone eac
   edges between plates are split. The cuirass, belt and thighs stay skinned: cut rigid they cracked into slivers at
   every turn of the trunk; the cuirass instead passes from pelvis to chest in one smooth curve (`bind_trunk`).
 - **Scarf** (`bind_scarf`): the red cloth round the neck, all the chest's, so a raised arm no longer tears it.
-- **Undersuit** (`undersuit`, `collar`): a copy of the trunk and limbs, 9 mm in, in the padding's dark slate. Where a
+- **Undersuit** (`undersuit`, `filling`): a copy of the trunk and limbs, 9 mm in, in the padding's dark slate. Where a
   bend opens a gap between two plates it shows arming cloth, never the sky. Any of it that is not under a plate goes.
 - **Cleaning**: what the sculpt's own cape, tabard and sword left on the body when they were cut off it
   (`drop_cloth_remnants`, `drop_old_pommel`, `clean_stains`, `drop_scraps`), and the teeth of the cut arms (`sand_edges`).
@@ -42,8 +42,13 @@ SCRAP = (8, 0.004)             # an island of this many faces or fewer and less 
 CUFF_COVER = 0.032             # metres back from the cuff's seat the vambrace ends: the cuff reaches 65 mm over it
 LINING = (0.97, 0.004)         # the cuff's lining: its size against the cuff, and how far back from its seat it sits (metres)
 WRIST = (0.040, 0.030, 0.012)  # metres: the padded wrist's radius at the cuff and at the hand, and how far it goes into the hand
+SHOULDER = (0.17, 0.23, 0.16)  # metres from the middle: inside the first a shoulder's piece is the trunk's own cloth, and
+#                                inside the second too where it is darker than the third (its plate's rim starts at 0.19)
 COLLAR_CENTRE = (0.0, -0.02, 1.50)   # metres, before the rest lift: the base of the neck
-COLLAR_SIZE = (0.24, 0.17, 0.12)     # the filling's furthest reach across, fore and aft, and up
+COLLAR_SIZE = (0.25, 0.20, 0.12)     # the filling's furthest reach across, fore and aft, and up
+CORE_CENTRE = (0.0, -0.02, 1.36)     # and of the chest, behind the armholes
+CORE_SIZE = (0.22, 0.17, 0.18)
+ELBOW_BALL, ELBOW_CLEAR = 0.075, 0.10   # the elbow's dark ball (radius, m), and how far round it the suit's torn sleeve is dropped
 SKIP_BONES = ("tabard", "cape", "finger_", "thumb_")
 SMOOTH_ROUNDS = 4
 # the bones whose plates go rigid: the joints' cops (the sculpt's couters, poleyns and ankle plates). The
@@ -426,7 +431,8 @@ def _face_colours(me) -> np.ndarray:
 
 def bind_scarf(obj) -> dict:
     """The scarf and the cape's top wholly the chest's. The split by bone had left two fifths of it on the pauldrons, so
-    every raised arm tore it. What the cape's cut left hanging below the scarf at the back (a torn panel and scraps of
+    every raised arm tore it. With it goes the dark cloth inside each shoulder's rim (`SHOULDER`), which is the trunk's: on
+    the pauldron's bone it swung up in shreds behind a raised arm, and left the ribs open. What the cape's cut left hanging below the scarf at the back (a torn panel and scraps of
     its border) goes: the game's cape has its own top there, over production's backplate."""
     me = obj.data
     c = _face_colours(me)
@@ -440,8 +446,17 @@ def bind_scarf(obj) -> dict:
     def panel(f):
         m = f.calc_center_median()
         return m.y < -0.08 and abs(m.x) < 0.30 and m.z < SCARF_HEM[0] + SCARF_HEM[1] * m.x * m.x and m.z < 1.50
-    scraps = [f for f in bm.faces if (f in cloth or (cream[f.index] and f.calc_center_median().y < -0.12)) and panel(f)]
+    def border(f):                                             # (the cape's cream edging: nothing else back there is cream)
+        m = f.calc_center_median()
+        return cream[f.index] and m.y < -0.12 and (panel(f) or abs(m.x) < 0.17 and SCARF_FLOOR < m.z < 1.55)
+    scraps = [f for f in bm.faces if f in cloth and panel(f) or border(f)]
     cloth -= set(scraps)
+    if obj.name.startswith("Pauldron"):
+        dark = c.mean(1) < SHOULDER[2]
+        for f in set(bm.faces) - cloth - set(scraps):
+            x = abs(f.calc_center_median().x)
+            if x < SHOULDER[0] and not cream[f.index] or x < SHOULDER[1] and dark[f.index]:
+                cloth.add(f)
     for f in cloth:
         f[layer] = 1
     edges = [e for e in bm.edges if len({f[layer] for f in e.link_faces}) == 2]
@@ -548,24 +563,33 @@ def drop_scraps(obj) -> int:
     return len(doomed)
 
 
-def collar(suit, shells, padding_uv) -> int:
-    """A dark filling under the scarf (the suit stops at SUIT_COLLAR, or it would show through the thin cloth): the
-    sculpt's scarf is open at the shoulders, and the sky showed through. A ball round the base of the neck, each corner
-    drawn in until it is 2 cm inside whatever covers it; wholly the chest's, as the scarf is."""
+def trunk_share(z: float) -> tuple:
+    """How a point of the trunk at height `z` rides pelvis, spine and chest: one smooth curve over the waist."""
+    t = min(1.0, max(0.0, (z - WAIST[0]) / (WAIST[1] - WAIST[0])))
+    return ("pelvis", (1 - t) ** 2), ("spine", 2 * t * (1 - t)), ("chest", t * t)
+
+
+def filling(suit, shells, padding_uv, at, size, bone=None) -> int:
+    """A dark filling inside the shells: a ball round `at`, each corner drawn in until it is 2 cm inside whatever covers it.
+    Under the scarf (the suit stops at SUIT_COLLAR, or it would show through the thin cloth), which is open at the
+    shoulders; and in the chest, whose armholes a raised arm opens. The sky showed through both. Bound to the trunk, or to `bone`."""
     trees = []
     for obj in shells:
+        w = _weights(obj)
         bm = bmesh.new()
         bm.from_mesh(obj.data)
+        bm.verts.ensure_lookup_table()                         # (not the neck: it stands inside the scarf's filling)
+        bmesh.ops.delete(bm, geom=[v for v in bm.verts if w[v.index].get("neck", 0) + w[v.index].get("head", 0) > 0.5], context="VERTS")
         trees.append(BVHTree.FromBMesh(bm))
         bm.free()
     bm = bmesh.new()
-    bmesh.ops.create_icosphere(bm, subdivisions=4, radius=1.0)
-    centre = Vector(COLLAR_CENTRE)
+    bmesh.ops.create_icosphere(bm, subdivisions=3 if bone else 4, radius=1.0)
+    centre = Vector(at)
     reach = {}
     for v in bm.verts:
         d = v.co.normalized()
         hits = [h[3] for h in (t.ray_cast(centre, d, 0.5) for t in trees) if h[0] is not None]
-        radius = 1 / Vector((d.x / COLLAR_SIZE[0], d.y / COLLAR_SIZE[1], d.z / COLLAR_SIZE[2])).length
+        radius = 1 / Vector((d.x / size[0], d.y / size[1], d.z / size[2])).length
         reach[v] = min([radius] + [h - 0.02 for h in hits])
     for _ in range(3):                                         # (over a gap no wider than what is round it)
         reach = {v: min(r, sum(reach[e.other_vert(v)] for e in v.link_edges) / len(v.link_edges) + 0.004) for v, r in reach.items()}
@@ -576,22 +600,39 @@ def collar(suit, shells, padding_uv) -> int:
         f.smooth = True
         for loop in f.loops:
             loop[uv].uv = padding_uv
-    me = bpy.data.meshes.new("Collar")
+    me = bpy.data.meshes.new("Filling")
     bm.to_mesh(me)
     count = len(bm.faces)
     bm.free()
     for m in suit.data.materials:
         me.materials.append(m)
-    obj = bpy.data.objects.new("Collar", me)
+    obj = bpy.data.objects.new("Filling", me)
     bpy.context.scene.collection.objects.link(obj)
     obj.matrix_world = suit.matrix_world.copy()
-    obj.vertex_groups.new(name="chest").add(range(len(me.vertices)), 1.0, "REPLACE")
+    for v in me.vertices:
+        for name, x in ((bone, 1.0),) if bone else trunk_share(v.co.z):
+            if x > 1e-4:
+                (obj.vertex_groups.get(name) or obj.vertex_groups.new(name=name)).add([v.index], x, "REPLACE")
     bpy.ops.object.select_all(action="DESELECT")
     obj.select_set(True)
     suit.select_set(True)
     bpy.context.view_layer.objects.active = suit
     bpy.ops.object.join()
     return count
+
+
+def elbow_joint(suit, rig, gauntlet, padding_uv, side) -> dict:
+    """A dark ball in the elbow, under its cop, turning with it. The suit's sleeve ends there where no plate covers it (the
+    crook), in a torn edge that hung out as shreds when the arm bent: the ball takes that end's place."""
+    at = rig.matrix_world @ rig.data.bones[f"forearm.{side}"].head_local
+    bm = bmesh.new()
+    bm.from_mesh(suit.data)
+    torn = [f for f in bm.faces if (f.calc_center_median() - at).length < ELBOW_CLEAR]
+    bmesh.ops.delete(bm, geom=torn, context="FACES")
+    bm.to_mesh(suit.data)
+    bm.free()
+    suit.data.update()
+    return {"torn": len(torn), "faces": filling(suit, [gauntlet], padding_uv, at, (ELBOW_BALL,) * 3, f"elbow.{side}")}
 
 
 def bind_trunk(obj) -> int:
@@ -603,10 +644,9 @@ def bind_trunk(obj) -> int:
     for v, w in zip(obj.data.vertices, weights):
         if any(k.startswith(("thigh.", "neck", "head")) and x > 0.02 for k, x in w.items()) or w.get("chest", 0) > 0.999:
             continue
-        t = min(1.0, max(0.0, (v.co.z - WAIST[0]) / (WAIST[1] - WAIST[0])))
         for g in list(v.groups):
             obj.vertex_groups[g.group].remove([v.index])
-        for name, x in (("pelvis", (1 - t) ** 2), ("spine", 2 * t * (1 - t)), ("chest", t * t)):
+        for name, x in trunk_share(v.co.z):
             if x > 1e-4:
                 groups[name].add([v.index], x, "REPLACE")
         trunk += 1
@@ -623,7 +663,10 @@ def build_plates(rig, objects: dict, padding_uv, cuffs: dict) -> dict:
     report["trunk"] = bind_trunk(objects["Breastplate"])
     report["stains"] = {name: clean_stains(objects[name], padding_uv) for name in PLATE_PARTS if not name.startswith(("Greave", "Boot"))}
     report["scraps"] = {name: drop_scraps(objects[name]) for name in PLATE_PARTS}
-    report["collar"] = collar(suit, [objects[n] for n in ("Breastplate", "Pauldron.L", "Pauldron.R")], padding_uv)
+    shells = [objects[n] for n in ("Breastplate", "Pauldron.L", "Pauldron.R")]
+    report["collar"] = filling(suit, shells, padding_uv, COLLAR_CENTRE, COLLAR_SIZE)
+    report["core"] = filling(suit, shells, padding_uv, CORE_CENTRE, CORE_SIZE)
+    report["elbows"] = {side: elbow_joint(suit, rig, objects[f"Gauntlet.{side}"], padding_uv, side) for side in "LR"}
     for name in PLATE_PARTS:
         report[name] = rigidify(objects[name])
     report["sanded"] = {name: sand_edges(objects[name]) for name in PLATE_PARTS if name.startswith("Gauntlet")}

@@ -26,6 +26,7 @@ const DIR = 'client/assets/characters/spellblade/';
 const BODY_MATERIAL = 'GameBody';
 const FINGER = /^(finger_|thumb_)/;
 const FITTED = { L: 0.001, R: 0.004 };   // metres a finger may miss its counterpart by before the two hands are not one design
+const POMMEL = { below: 0.12, up: 0.065 };   // metres from the pommel's end: what of the sword moves up its handle, and by how much
 const leadJoint = (J, W, i) => J[i * 4 + [0, 1, 2, 3].reduce((x, c) => (W[i * 4 + c] > W[i * 4 + x] ? c : x), 0)];
 const sha = (b) => createHash('sha256').update(b).digest('hex');
 const arg = (name, fallback = null) => { const i = process.argv.indexOf(name); return i < 0 ? fallback : process.argv[i + 1]; };
@@ -98,6 +99,25 @@ function carries(tp, fp, side, body, base) {
     forearmAimed: +(turn.angleTo(new THREE.Quaternion()) * 180 / Math.PI).toFixed(1), forearmReach: +reach.toFixed(3) } };
 }
 
+/** The first-person sword's pommel tucked up under its fist (POMMEL): the handle runs on 12 cm below the hand, and in most
+ * holds came out through the cuff's wall. The blade, the guard, and the grip where the fist closes are left as they are. */
+export function tuckPommel(P) {
+  const points = Array.from({ length: P.length / 3 }, (_, i) => new THREE.Vector3().fromArray(P, i * 3));
+  const middle = (list) => list.reduce((a, p) => a.add(p), new THREE.Vector3()).divideScalar(list.length);
+  const centre = middle(points), tip = points.reduce((a, p) => (p.distanceTo(centre) > a.distanceTo(centre) ? p : a));
+  let up = tip.clone().sub(centre).normalize(), low = 0;
+  for (let i = 0; i < 4; i += 1) {                                                  // (along the handle: its end to its top, under the guard)
+    low = Math.min(...points.map((p) => p.dot(up)));
+    const band = (from, to) => middle(points.filter((p) => p.dot(up) - low >= from && p.dot(up) - low < to));
+    up = band(0.28, 0.30).sub(band(0, 0.02)).normalize();
+  }
+  low = Math.min(...points.map((p) => p.dot(up)));
+  const out = new Float32Array(P);
+  let moved = 0;
+  points.forEach((p, i) => { if (p.dot(up) - low < POMMEL.below) { p.addScaledVector(up, POMMEL.up).toArray(out, i * 3); moved += 1; } });
+  return { positions: out, moved, axis: up.toArray().map((x) => +x.toFixed(3)) };
+}
+
 export function spliceArms(baseRaw, bodyRaw) {
   const base = parse(baseRaw, 'base'), body = parse(bodyRaw, 'third person');
   const b = new Builder(base), doc = b.doc;
@@ -168,6 +188,12 @@ export function spliceArms(baseRaw, bodyRaw) {
     }] }) - 1;
     report[`Arm.${side}`] = { vertices: count, triangles: I.length / 3, ...fit };
   }
+  const sword = doc.meshes[doc.nodes.find((n) => n.name === 'HeroSword' && n.mesh !== undefined).mesh].primitives;
+  if (sword.length !== 1) throw Error('The first-person sword is no longer one piece');
+  const tucked = tuckPommel(read(base, sword[0].attributes.POSITION)), Q = tucked.positions;
+  const ends = [0, 1, 2].map((k) => { let lo = Infinity, hi = -Infinity; for (let i = k; i < Q.length; i += 3) { lo = Math.min(lo, Q[i]); hi = Math.max(hi, Q[i]); } return [lo, hi]; });
+  sword[0].attributes.POSITION = b.accessor(Q, 5126, 'VEC3', { min: ends.map((s) => s[0]), max: ends.map((s) => s[1]), target: 34962 });
+  report.HeroSword = { pommelVertices: tucked.moved, handle: tucked.axis };
   b.finish();
   const packed = compact(doc, b.bin);
   if (doc.materials.filter((m) => m.name === BODY_MATERIAL).length !== 1) throw Error('A part of the base still wears its own ' + BODY_MATERIAL);
