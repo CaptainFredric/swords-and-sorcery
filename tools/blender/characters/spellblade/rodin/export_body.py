@@ -31,5 +31,5 @@ for obj in objects:
 bpy.context.view_layer.objects.active = rig
 bpy.ops.export_scene.gltf(filepath=str(args.out), export_format="GLB", use_selection=True, export_animations=False,
                           export_skins=True, export_apply=True, export_morph=False, export_yup=True,
-                          export_cameras=False, export_lights=False, export_reset_pose_bones=True,
+                          export_cameras=False, export_lights=False, export_reset_pose_bones=True, export_extras=True,
                           export_image_format="JPEG", export_jpeg_quality=92)

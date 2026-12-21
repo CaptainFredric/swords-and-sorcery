@@ -2,8 +2,10 @@
 // The first-person arms, dressed in the third-person knight's own: both views wear one armour.
 //
 // First person keeps its rig, every clip, the sword and the palm rune as they are; only Arm.L and Arm.R change. Their new
-// geometry is the third-person GLB's gauntlets (with the undersuit's sleeves), each vertex carried from the third-person
-// rest into the first-person one:
+// geometry is the built pieces of the third-person GLB's gauntlets and sleeves (the hands, the cuffs, the padded
+// wrists), and from there to the shoulder plates of its own in the same colours (lib/spellbladeFpArmPlates.mjs: the sculpt's
+// painted ones do not stand being looked at from half a metre). Each vertex is carried from the third-person rest into the
+// first-person one:
 // - each fist, whole, by one scaled turn. The spell hand's lands every finger bone on its first-person counterpart (they
 //   agree to a tenth of a millimetre). The sword hand's lands its finger plates on the old first-person fist's (within
 //   3 mm): that fist was moved up the first-person grip after its finger bones were set, and they were left behind, so
@@ -20,13 +22,15 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import * as THREE from 'three';
+import { armPlates } from './lib/spellbladeFpArmPlates.mjs';
 import { Builder, compact, encode, inverseBinds, jointNames, parse, read } from './splice-spellblade-body.mjs';
 
 const DIR = 'client/assets/characters/spellblade/';
 const BODY_MATERIAL = 'GameBody';
 const FINGER = /^(finger_|thumb_)/;
 const FITTED = { L: 0.001, R: 0.004 };   // metres a finger may miss its counterpart by before the two hands are not one design
-const POMMEL = { below: 0.12, up: 0.065 };   // metres from the pommel's end: what of the sword moves up its handle, and by how much
+const POMMEL = { below: 0.12, up: 0.085 };   // metres from the pommel's end: what of the sword moves up its handle, and by how much
+const WRIST = 0.068;                     // metres: how far the padded wrist stands off its middle
 const leadJoint = (J, W, i) => J[i * 4 + [0, 1, 2, 3].reduce((x, c) => (W[i * 4 + c] > W[i * 4 + x] ? c : x), 0)];
 const sha = (b) => createHash('sha256').update(b).digest('hex');
 const arg = (name, fallback = null) => { const i = process.argv.indexOf(name); return i < 0 ? fallback : process.argv[i + 1]; };
@@ -95,7 +99,10 @@ function carries(tp, fp, side, body, base) {
   const forearm = about.multiply(limb(`forearm.${side}`, `hand.${side}`));
   out.set(`forearm.${side}`, forearm);
   out.set(`elbow.${side}`, limb(`forearm.${side}`, `hand.${side}`));
-  return { matrices: out, fit: { scale: +fist.scale.toFixed(4), worstFingerMm: +(fist.worst * 1000).toFixed(3),
+  // the back of the hand: which way the arm's outside faces
+  const knuckle = (finger) => head(tp, `finger_${finger}_1.${side}`).applyMatrix4(fist.matrix);
+  const outside = want.clone().cross(knuckle('little').sub(knuckle('index'))).multiplyScalar(side === 'L' ? 1 : -1).normalize();
+  return { matrices: out, limb: { shoulder: head(fp, `upper_arm.${side}`), elbow, wrist, outside }, fit: { scale: +fist.scale.toFixed(4), worstFingerMm: +(fist.worst * 1000).toFixed(3),
     forearmAimed: +(turn.angleTo(new THREE.Quaternion()) * 180 / Math.PI).toFixed(1), forearmReach: +reach.toFixed(3) } };
 }
 
@@ -118,6 +125,11 @@ export function tuckPommel(P) {
   return { positions: out, moved, axis: up.toArray().map((x) => +x.toFixed(3)) };
 }
 
+/** Whether a face shows a stretch of the painted sculpt, rather than the one texel the built pieces do. */
+const painted = (U, face) => [0, 1].some((k) => Math.max(...face.map((i) => U[i * 2 + k])) - Math.min(...face.map((i) => U[i * 2 + k])) > 1e-5);
+
+const wearsTexel = (U, i, [u, v]) => Math.abs(U[i * 2] - u) < 1e-4 && Math.abs(U[i * 2 + 1] - v) < 1e-4;
+
 export function spliceArms(baseRaw, bodyRaw) {
   const base = parse(baseRaw, 'base'), body = parse(bodyRaw, 'third person');
   const b = new Builder(base), doc = b.doc;
@@ -136,12 +148,15 @@ export function spliceArms(baseRaw, bodyRaw) {
     const sampler = texture.sampler === undefined ? {} : { sampler: (doc.samplers ??= []).push(structuredClone(body.doc.samplers[texture.sampler])) - 1 };
     ref.index = (doc.textures ??= []).push({ source, ...sampler }) - 1;
   }
+  const swatches = material.extras?.swatches;
+  if (!swatches) throw Error('The third-person body carries no swatches (export_body.py)');
+  delete material.extras;
   const wears = doc.materials.push(material) - 1;
 
   const report = {};
   for (const side of ['L', 'R']) {
-    const { matrices, fit } = carries(tp, fp, side, body, base);
-    const P = [], M = [], U = [], J = [], W = [], I = [];
+    const { matrices, limb, fit } = carries(tp, fp, side, body, base);
+    const P = [], M = [], U = [], J = [], W = [], I = [], rim = [], padding = [];
     for (const [name, sleeve] of [[`Gauntlet.${side}`, false], ['Undersuit', true]]) for (const p of prims(name)) {
       const A = Object.fromEntries(Object.entries(p.attributes).map(([k, i]) => [k, read(body, i)])), index = read(body, p.indices);
       const count = A.POSITION.length / 3, own = new Int32Array(count).fill(-1);
@@ -170,9 +185,29 @@ export function spliceArms(baseRaw, bodyRaw) {
       for (let f = 0; f < index.length; f += 3) {
         const face = [index[f], index[f + 1], index[f + 2]];
         if (sleeve && !face.every((i) => matrices.has(lead(i)))) continue;           // of the undersuit, this arm's sleeve only
+        if (painted(A.TEXCOORD_0, face)) continue;                                   // (its own plates instead: armPlates)
+        const joint = !/^(hand|finger|thumb)/.test(lead(face[0])), dark = joint && wearsTexel(A.TEXCOORD_0, face[0], swatches.padding);
+        if (joint && !dark && wearsTexel(A.TEXCOORD_0, face[0], swatches.brass)) rim.push(...face.map((i) => bring(i)));
+        if (dark) { padding.push(face.map(bring)); continue; }
         I.push(...face.map(bring));
       }
     }
+    // the vambrace runs from the elbow into the cuff's mouth (its brass rim); of the old padding only the wrist's, in the
+    // cuff, is kept: the rest was cut to back the painted plates
+    if (!rim.length) throw Error(`Arm.${side}: no brass rim on the cuff`);
+    const at = (i) => new THREE.Vector3().fromArray(P, i * 3), seen = [...new Set(rim)].map(at);
+    const box = new THREE.Box3().setFromPoints(seen), mouth = seen.reduce((a, p) => a.add(p), new THREE.Vector3()).divideScalar(seen.length);
+    if (box.getSize(new THREE.Vector3()).length() > 0.4) throw Error(`Arm.${side}: brass where there is no cuff`);
+    const inward = limb.wrist.clone().sub(mouth).normalize();
+    for (const face of padding) if (face.every((i) => { const p = at(i).sub(mouth), t = p.dot(inward); return t > 0 && p.addScaledVector(inward, -t).length() < WRIST; })) I.push(...face);
+    const kept = I.length / 3, plate = armPlates({ side, ...limb, rim: seen, swatches }), from = P.length / 3;
+    P.push(...plate.positions); M.push(...plate.normals); U.push(...plate.uvs);
+    for (const bone of plate.bones) { J.push(names.indexOf(bone), 0, 0, 0); W.push(1, 0, 0, 0); }
+    I.push(...plate.indices.map((i) => i + from));
+    // only what the kept faces use
+    const used = [...new Set(I)].sort((a, b) => a - b), place = new Map(used.map((i, k) => [i, k]));
+    for (const [list, size] of [[P, 3], [M, 3], [U, 2], [J, 4], [W, 4]]) list.splice(0, list.length, ...used.flatMap((i) => list.slice(i * size, (i + 1) * size)));
+    I.splice(0, I.length, ...I.map((i) => place.get(i)));
     const count = P.length / 3, col = (k) => { let lo = Infinity, hi = -Infinity; for (let i = k; i < P.length; i += 3) { lo = Math.min(lo, P[i]); hi = Math.max(hi, P[i]); } return [lo, hi]; };
     const F = new Float32Array(P), span = [0, 1, 2].map((k) => col(k).map(Math.fround));
     const node = doc.nodes.find((n) => n.name === `Arm.${side}` && n.mesh !== undefined);
@@ -186,7 +221,7 @@ export function spliceArms(baseRaw, bodyRaw) {
       },
       indices: b.accessor(new Uint16Array(I), 5123, 'SCALAR', { target: 34963 }), material: wears,
     }] }) - 1;
-    report[`Arm.${side}`] = { vertices: count, triangles: I.length / 3, ...fit };
+    report[`Arm.${side}`] = { vertices: count, triangles: I.length / 3, kept, plates: plate.indices.length / 3, ...fit };
   }
   const sword = doc.meshes[doc.nodes.find((n) => n.name === 'HeroSword' && n.mesh !== undefined).mesh].primitives;
   if (sword.length !== 1) throw Error('The first-person sword is no longer one piece');

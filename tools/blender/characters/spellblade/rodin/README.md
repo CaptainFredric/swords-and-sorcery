@@ -35,7 +35,10 @@ rigid on one bone each over a dark undersuit, instead of the remodelled arms and
 puts that armour into the GLB from before the rebuild: the skeleton, the 112 clips, the book sword, the cloth, the flag and
 the rune are that file's own, so no swing, arc or socket changes. It refuses a body whose bones rest anywhere else, and
 stands the boots on the soles the clips were planted on. `scripts/splice-spellblade-fp-arms.mjs` then dresses the
-first-person arms in the same gauntlets, on their own rig, clips, sword and rune. Without `--install` nothing tracked is written. After it: look
+first-person arms: the same gauntlets, cuffs and wrists, and from there to the shoulder clean plates of their own in the
+same colours (`scripts/lib/spellbladeFpArmPlates.mjs`; the sculpt's painted ones are a smear half a metre from the eye),
+on their own rig, clips, sword and rune. `helmet.py` squares the helmet, irons its cheeks flat and mirrors its clean side;
+its numbers are read off this sculpt, and it stops the build if the cheek is not where they say. Without `--install` nothing tracked is written. After it: look
 at a full set of poses (the audit passed a body with half its plates missing), then
 `scripts/audit-spellblade-model.mjs --record` and the two pinned hashes the tests name.
 

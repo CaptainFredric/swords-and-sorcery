@@ -705,6 +705,10 @@ def build_parts(rig: bpy.types.Object, fit, archive: Path) -> dict:
     if sculpt_plates:
         report["plates"] = build_plates(rig, objects, palette["padding"], {side: report["hands"][side]["cuff"] for side in "LR"})
         objects["Undersuit"] = bpy.data.objects["Undersuit"]
+        # (the texels first person's own arm plates are painted with, in glTF's UVs: scripts/lib/spellbladeFpArmPlates.mjs)
+        palette.update(nearest_texels([objects["Pauldron.L"], objects["Pauldron.R"]], PALE_RIM))
+        gauntlet.data.materials[0]["swatches"] = {name: [float(palette[name][0]), 1.0 - float(palette[name][1])] for name in
+                                                  ("steelLight", "steel", "steelDark", "padding", "brass", *PALE_RIM)}
     report["parts"] = {name: len(obj.data.polygons) for name, obj in objects.items()}
     return report
 
@@ -713,9 +717,16 @@ def build_parts(rig: bpy.types.Object, fit, archive: Path) -> dict:
 GAUNTLET_STEEL = {"steelLight": (98, 97, 103), "steel": (78, 72, 76), "steelDark": (50, 49, 63), "glove": (26, 25, 39)}
 
 
+PALE_RIM = {"rim": (196, 176, 158), "rimDark": (140, 122, 110)}      # and the armour's pale edging, in light and in shade
+
+
 def dark_gauntlet_palette(parts) -> dict:
-    """The concept's gauntlets: dark steel, a step lighter on the ridges, black leather between the lames. Each colour is
-    the texel of the shoulders and arms nearest it (a median of whatever faces an arm has moved with the cut)."""
+    """The concept's gauntlets: dark steel, a step lighter on the ridges, black leather between the lames."""
+    return nearest_texels(parts, GAUNTLET_STEEL)
+
+
+def nearest_texels(parts, wanted: dict) -> dict:
+    """For each colour, the texel of these parts nearest it (a median of whatever faces a part has moves with the cuts)."""
     colours, uvs = [], []
     for obj in parts:
         me = obj.data
@@ -724,7 +735,7 @@ def dark_gauntlet_palette(parts) -> dict:
         colours.append(_sample(pixels, uv)[:, :3])
         uvs.append(uv)
     colours, uvs = np.concatenate(colours), np.concatenate(uvs)
-    return {name: tuple(uvs[np.linalg.norm(np.clip(colours, 0, 1) ** GAMMA * GAIN - np.array(rgb) / 255, axis=1).argmin()]) for name, rgb in GAUNTLET_STEEL.items()}
+    return {name: tuple(uvs[np.linalg.norm(np.clip(colours, 0, 1) ** GAMMA * GAIN - np.array(rgb) / 255, axis=1).argmin()]) for name, rgb in wanted.items()}
 
 
 def chunky_lames() -> None:
