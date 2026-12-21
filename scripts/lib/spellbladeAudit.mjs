@@ -39,7 +39,7 @@ const FRAMES = 10;
 
 // what can block a line of sight: everything worn, the cloth too (not the sword, the palm's rune or the flag)
 // (the backplate, the cuirass's side plates and the gorget drawn with them are worn plates too)
-export const COVER_MESHES = /^(Boot|Breastplate|Backplate|Cuirass|Gauntlet|Greave|Helmet|Pauldron|Visor|InnerSkeletonCore|Tabard|Crest)/;
+export const COVER_MESHES = /^(Boot|Breastplate|Backplate|Cuirass|Gauntlet|Greave|Helmet|Pauldron|Visor|InnerSkeletonCore|Undersuit|Tabard|Crest)/;
 
 function meshParts(model) {
   const { gltf } = model;
