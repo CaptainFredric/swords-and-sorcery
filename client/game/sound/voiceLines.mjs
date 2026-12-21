@@ -1573,7 +1573,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
     trigger: 'allyBlunder',
     priority: 'normal', rarity: 0.3, cooldown: 120,
     section: 'Team',
-    credits: { title: 'A Way to Be Remembered', description: 'Observing a dramatic teammate defeat.', note: 'Eschewing dramatic exits.' },
+    credits: { title: 'A Way to Be Remembered', description: 'Observing a dramatic teammate defeat, or occasionally witnessing an especially noteworthy kill-feed death at close range.', note: 'Eschewing dramatic exits.' },
     voice: { drive: 2.0, rmsDb: -17 }, file: 'ThatIsCertainlyAWay.Team.mp3',
   },
   {
@@ -2428,7 +2428,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
     trigger: { death: 1, rivalFelled: 0.55, kill: 0.12, emoteLaugh: 1 },
     priority: 'normal', rarity: 0.12, cooldown: 240, perLife: 1,
     section: 'Remarks & Oddities',
-    credits: { title: 'Unforgettable', description: 'Very rarely after an especially memorable encounter, especially when the kill feed confuses being remembered with being bad.', note: 'He has appointed himself the lasting impression.' },
+    credits: { title: 'Unforgettable', description: 'Very rarely after an especially memorable encounter, especially when the kill feed says he confused being remembered with being bad.', note: 'He has appointed himself the lasting impression.' },
     voice: { drive: 2.0, rmsDb: -17 }, aliases: ['HahaGoodLuckForgrtting.mp3', 'HahaGoodLuckForgettingMeLongerMeee.mp3'],
   },
   // --- November 23, 2026 packet: 26 new Spellblade lines
@@ -2440,7 +2440,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
     section: 'Remarks & Oddities',
     credits: {
       title: 'Why Is This Fire Burning Me?!',
-      description: 'When unexpectedly burning, or sustaining persistent fire damage in a hazardous field.',
+      description: 'When unexpectedly burning, or sustaining persistent fire damage in a hazardous field, including DRAG-OON’s flames.',
       note: 'Fire is known for this behavior.',
     },
     voice: { drive: 2.0, rmsDb: -16 }, file: 'AH.AH.AH.WhyIsThisFire.mp3',

@@ -54,7 +54,7 @@ import { segmentAabbHit, surfaceHeightAt } from '../../shared/src/collision.mjs'
 import { InputController, flightUltimateKeys } from './InputController.mjs';
 import { siegeSteelRepairPoint } from './siegeSteelRepairPoint.mjs';
 import {killFeedChoice,feedsDeaths,dragOonRiteCrewFeed,terminalAscensionFeed,vortexStreakFeed,graveTimeFeed,groupCheatingFeed,groupHeroFeed,campfireFeed,steamTeamFeed,allowsSharedHeroEpitaph} from './killFeedText.mjs';
-import {feedVoicePreference} from './sound/killFeedVoice.mjs';
+import {feedVoicePreference,feedWitnessPreference} from './sound/killFeedVoice.mjs';
 import {killFeedAppearance} from './killFeedColor.mjs';
 import { sendMovementInput } from './movementInput.mjs';
 import { recordPredictedPose, predictedPoseAt } from './predictedPoseHistory.mjs';
@@ -3562,6 +3562,15 @@ export class GameRuntime {
     const spoke = sentenced || strained || paired || Boolean(spoken);
     if (spoken?.opens === 'nap') this.scenes.napTaken(victimId, at, event.respawnAt);
     if (!spoke && !scene.victor && !between.victor) this.#sayMoments([victor.filter(say=>say.line!==currentPreference?.line)], event.at);
+    // Genuine nearby witness, not a random living knight or someone involved in the killing blow.
+    if (!spoke && !scene.victor && !between.victor && factsAt === at && Array.isArray(this.activeWorld?.solids)) {
+      const witness = feedWitnessPreference(feed?.id, event, players, (from,to) =>
+        !this.activeWorld.solids.some(box=>segmentAabbHit({...from,y:from.y+1.4},{...to,y:to.y+.9},box)));
+      if (witness) this.#say(witness.line,witness.speaker,{
+        chanceScale:1/VOICE_LINES[witness.line].chance,
+        rand:()=>eventDeterministicRoll(event,'feedWitnessPlayback')
+      });
+    }
     // (nobody's doing but their own: whoever was standing by may have something to say about the spot they chose)
     const onlooker = !spoke && between.witness ? this.encounters.witness(victimId, players, (id) => this.#bodyPosition(id)) : null;
     if (onlooker) this.#sayMoment(onlooker, ['mishapWitnessed']);
@@ -4334,7 +4343,7 @@ export class GameRuntime {
       });
     if(copy?.id==='remarkable.remembered.line'){
       this.#remember(this.rememberedKnight={id:event.victimId,text:copy.text,tone:appearance.tone,infusions:appearance.infusions});
-      return;
+      return copy;
     }
     if(copy?.id==='fist.flick.door'&&Number.isFinite(event.at))this.doorAsides.set(event.victimId,event.at);
     if(copy?.id==='circle.line'&&Number.isFinite(event.at))this.circleAsides.set(event.victimId,event.at);
@@ -4376,7 +4385,7 @@ export class GameRuntime {
     // A shared grave is reserved for genuine near-simultaneous casualties
     // credited to one attacker, not two arbitrary deaths in the same match.
     // Keying replaces the growing group rather than printing it repeatedly.
-    if(copy&&!copy.aside&&killer&&event.killerId!==event.victimId&&copy.streak!=='vortex'){
+    if(copy&&copy.id!=='vortex.excessive.line'&&killer&&event.killerId!==event.victimId&&copy.streak!=='vortex'){
       this.graveFeedWindows??=new Map();
       const at=Number.isFinite(event.at)?event.at:this.socket.serverNow();
       let group=this.graveFeedWindows.get(killer.id);

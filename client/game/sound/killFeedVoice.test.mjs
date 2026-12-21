@@ -86,3 +86,27 @@ test('nap preference opens the existing two-part respawn scene, never a retrospe
  assert.equal(played[0].line,'briefNap');assert.equal(played[0].part,1);assert.equal(played[0].earned,true);
  assert.equal(scenes.respawn({playerId:'p',at:16}),false);
 });
+
+test('only a living, nearby, unobstructed third knight facing the noteworthy fall may comment',async()=>{
+ const {feedWitnessPreference}=await import('./killFeedVoice.mjs');
+ const knight=(id,x,z,yaw,alive=true)=>({id,position:{x,y:0,z},yaw,alive});
+ const players=[knight('p',0,0,0,false),knight('r',0,1,0),knight('a',0,5,0),knight('b',0,3,Math.PI),knight('c',0,15,0),knight('d',0,2,0,false)];
+ const id='vortex.excessive.line',clear=()=>true,yes=()=>0;
+ assert.deepEqual(feedWitnessPreference(id,death,players,clear,yes),{line:'certainlyAWay',speaker:'a'});
+ assert.equal(feedWitnessPreference(id,death,players,()=>false,yes),null);
+ assert.equal(feedWitnessPreference('sword.slew',death,players,clear,yes),null);
+ assert.equal(feedWitnessPreference(id,death,players,clear,()=>.31),null);
+});
+test('new DRAG-OON fire injury reactions require actual surviving fire exposure and share ordinary timing',async()=>{
+ const {VoiceMoments}=await import('./voiceMoments.mjs');
+ for(const source of ['dragoon-flame-dot','dragoon-flight-like-hell','dragoon-raze-dot','dragoon-camp-fire','dragoon-steam-fire-dot']){
+  const m=new VoiceMoments({rand:()=>0}),e={source,victimId:'p',at:10,health:35,ongoing:true};
+  assert.equal(m.fireHazardDamage({...e,health:0}).length,0);
+  assert.ok(m.fireHazardDamage(e).flat().some(s=>s.line==='whyIsThisFire'));
+  assert.equal(m.fireHazardDamage({...e,at:11}).length,0);
+ }
+ for(const source of ['dragoon-steam','dragoon-landing-crush','dragoon-undercarriage-crush']){
+  const m=new VoiceMoments({rand:()=>0});
+  assert.equal(m.fireHazardDamage({source,victimId:'p',at:10,health:30,ongoing:true}).length,0);
+ }
+});

@@ -44,3 +44,21 @@ export function feedVoicePreference(id, event, { practice = false, roll = feedVo
   if (roll(event, id) >= chance) return null;
   return { line, speaker, ...(line === 'briefNap' ? { opens: 'nap', part: 0 } : {}) };
 }
+
+// A third knight has to be close, looking at the fall, and have an unobstructed
+// view of it. A selected line alone does not mean anyone else witnessed it.
+export function feedWitnessPreference(id, event, players, clearView, roll=feedVoiceRoll) {
+  if (!['remarkable.remembered.line','remark.remembered','vortex.excessive.line','remarkable.skull.line'].includes(id) ||
+      !event?.victimId || !Number.isFinite(event.at) || roll(event,'feed-witness')>=.3) return null;
+  const victim=players.find(p=>p.id===event.victimId)?.position;
+  if (!victim) return null;
+  const witnesses=players.flatMap(p=>{
+    if(p.id===event.victimId||p.id===event.killerId||p.alive!==true||!p.position||!Number.isFinite(p.yaw))return [];
+    const dx=victim.x-p.position.x,dz=victim.z-p.position.z,dy=victim.y-p.position.y;
+    const flat=Math.hypot(dx,dz),distance=Math.hypot(flat,dy);
+    if(!Number.isFinite(distance)||distance>12||Math.abs(dy)>5||
+      (flat>1&&(dx*-Math.sin(p.yaw)+dz*-Math.cos(p.yaw))/flat<.65)||!clearView(p.position,victim))return [];
+    return [{id:p.id,distance}];
+  }).sort((a,b)=>a.distance-b.distance||a.id.localeCompare(b.id));
+  return witnesses.length?{line:'certainlyAWay',speaker:witnesses[0].id}:null;
+}

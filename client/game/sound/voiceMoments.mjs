@@ -106,7 +106,8 @@ export function deathPose(victim, killer = null, { source = null, world = null, 
   };
 }
 
-const FIRE_HAZARD_SOURCES = new Set(['burn', 'one_hit_ground_fire', 'one_hit_air_fire', 'one_hit_charge_fire', 'fight-flight-burning-ground']);
+const FIRE_HAZARD_SOURCES = new Set(['burn', 'one_hit_ground_fire', 'one_hit_air_fire', 'one_hit_charge_fire', 'fight-flight-burning-ground',
+  'dragoon-flame-dot', 'dragoon-flight-like-hell', 'dragoon-raze-dot', 'dragoon-camp-fire', 'dragoon-steam-fire-dot']);
 
 // the Practice Yard's opponents that fight (shared/sim/practice.mjs PRACTICE_OPPONENTS): not the ones that stand,
 // guard or run
