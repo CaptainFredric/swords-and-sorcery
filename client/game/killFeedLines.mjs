@@ -177,7 +177,7 @@ export const RULES = Object.freeze([
   // --- nobody to credit
   Object.freeze({ id: 'asides.uncredited', asides: true, credited: false }),
   rule('abyss.alone', { sources: ['abyss'], credited: false, kind: 'abyss', shelf: 'misadventure/abyss', when: 'Falling into the abyss with nobody to blame.' },
-    [['ticket', '{v} brought only a one-way ticket'], ['grounded', '{v} attained a grounded perspective on life'], ['dead', '{v} remembered to play dead']]),
+    [['ticket', '{v} bought a one-way ticket'], ['grounded', '{v} attained a grounded perspective on life'], ['dead', '{v} remembered to play dead']]),
   rule('self', { credited: false, example: { source: 'fireball' }, shelf: 'misadventure/self', when: 'Dying by your own hand, or with nobody to credit for it.' },
     [['battle', '{v} fell in battle'], ['idea', '{v} thought that was a good idea']]),
 
