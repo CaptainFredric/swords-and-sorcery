@@ -697,7 +697,7 @@ def build_parts(rig: bpy.types.Object, fit, archive: Path) -> dict:
     # the boots rigid on their feet below the ankle (rigid.py)
     report["rigid"]["sabatons"] = {side: sabaton_weights(rig, objects[f"Boot.{side}"], side) for side in ("L", "R")}
     if sculpt_plates:
-        report["plates"] = build_plates(rig, objects, palette["padding"])
+        report["plates"] = build_plates(rig, objects, palette["padding"], {side: report["hands"][side]["cuff"] for side in "LR"})
         objects["Undersuit"] = bpy.data.objects["Undersuit"]
     report["parts"] = {name: len(obj.data.polygons) for name, obj in objects.items()}
     return report

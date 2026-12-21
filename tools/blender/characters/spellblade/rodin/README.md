@@ -34,7 +34,8 @@ It fits the sculpt to the rig as `build.sh` does, then (`RODIN_PLATES=1`, `plate
 rigid on one bone each over a dark undersuit, instead of the remodelled arms and joints. `scripts/splice-spellblade-body.mjs`
 puts that armour into the GLB from before the rebuild: the skeleton, the 112 clips, the book sword, the cloth, the flag and
 the rune are that file's own, so no swing, arc or socket changes. It refuses a body whose bones rest anywhere else, and
-stands the boots on the soles the clips were planted on. Without `--install` nothing tracked is written. After it: look
+stands the boots on the soles the clips were planted on. `scripts/splice-spellblade-fp-arms.mjs` then dresses the
+first-person arms in the same gauntlets, on their own rig, clips, sword and rune. Without `--install` nothing tracked is written. After it: look
 at a full set of poses (the audit passed a body with half its plates missing), then
 `scripts/audit-spellblade-model.mjs --record` and the two pinned hashes the tests name.
 
@@ -176,6 +177,8 @@ at a full set of poses (the audit passed a body with half its plates missing), t
    256 px. Rodin's normal map is dropped: nine texels in ten tilted the surface by under 2.6°.
 
 ## First person (`fp_arms.py`)
+
+(The older build's way. What the game ships now is `build_body.sh`'s: see "The game's body" above.)
 
 First person keeps its own rig, camera and camera-tuned actions; only the meshes change, so both views share one look:
 the gauntlets and sword are the third-person ones, drawn at one scale. Each vertex is carried from the third-person rest

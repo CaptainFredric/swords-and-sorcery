@@ -24,6 +24,10 @@
       "edges": 4,
       "worstCm": 7.6
     },
+    "Gauntlet.R forearm.R~hand.R": {
+      "edges": 1214,
+      "worstCm": 12.2
+    },
     "Greave.L knee.L~shin.L": {
       "edges": 71,
       "worstCm": 8.9
