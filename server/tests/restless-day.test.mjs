@@ -397,7 +397,8 @@ test('Restless Day finale choreography handles Sundown sleep/pat and Statue surr
  const kneelPose=restlessFinalePoseTurns(surrender.kneelerId,surrender,1.5,{isDefender:true});
  const bowedPose=restlessFinalePoseTurns('d2',surrender,1.5,{isDefender:true});
  assert.ok(kneelPose.hipDrop<-0.3&&kneelPose.hideSword,'one defender kneels with sword put down');
- assert.ok(kneelPose.turns.some(t=>t.bone==='rightArm'&&t.angle<-2),'kneeling defender raises arms skyward');
+ assert.ok(kneelPose.turns.some(t=>t.bone==='upper_arm.R'&&t.angle>2),'kneeling defender raises arms skyward');
+ assert.ok(kneelPose.turns.some(t=>t.bone==='shin.L'&&t.angle>1.2),'kneeling defender folds knees back');
  assert.equal(bowedPose.hideSword,true,'other defenders put down their swords');
- assert.ok(bowedPose.turns.some(t=>t.bone==='head'&&t.angle>0.5),'defenders look down');
+ assert.ok(bowedPose.turns.some(t=>t.bone==='head'&&t.angle>0.4),'defenders look down');
 });

@@ -127,7 +127,8 @@ export function sampleRestlessFinale(finale, nowMs) {
   };
 }
 
-/** Procedural bone-turn additions for Restless Day ending poses (defenders & head-patting). */
+/** Procedural bone-turn additions for Restless Day ending poses (defenders & head-patting).
+ *  Uses the verified Spellblade GLB skeleton bone names (spine, chest, head, upper_arm.L/R, forearm.L/R, shin.L/R). */
 export function restlessFinalePoseTurns(playerId, finale, elapsed = 0, { isDefender = false } = {}) {
   if (!finale || !isDefender) return null;
   if (finale.kind === 'renowner-destroyed') {
@@ -138,13 +139,21 @@ export function restlessFinalePoseTurns(playerId, finale, elapsed = 0, { isDefen
         hipDrop: -0.44 * k,
         hideSword: true,
         turns: [
-          { bone: 'spine', axis: [1, 0, 0], angle: 0.14 * k },
-          { bone: 'head', axis: [1, 0, 0], angle: 0.45 * k },
-          // Both arms raised high skyward in anguish/surrender
-          { bone: 'rightArm', axis: [1, 0, 0], angle: -2.45 * k },
-          { bone: 'leftArm', axis: [1, 0, 0], angle: -2.45 * k },
-          { bone: 'rightArm', axis: [0, 0, 1], angle: -0.22 * k },
-          { bone: 'leftArm', axis: [0, 0, 1], angle: 0.22 * k },
+          // Kneel down with both shins folded cleanly back
+          { bone: 'thigh.L', axis: [1, 0, 0], angle: -0.18 * k },
+          { bone: 'thigh.R', axis: [1, 0, 0], angle: -0.18 * k },
+          { bone: 'shin.L', axis: [1, 0, 0], angle: 1.55 * k },
+          { bone: 'shin.R', axis: [1, 0, 0], angle: 1.55 * k },
+          // Bow slightly and look upward toward the sky/shattered monument
+          { bone: 'spine', axis: [-1, 0, 0], angle: 0.1 * k },
+          { bone: 'head', axis: [-1, 0, 0], angle: -0.48 * k },
+          // Both arms raised high skyward in anguish/surrender (matched symmetrically over Idle rest)
+          { bone: 'upper_arm.R', axis: [-1, 0, 0], angle: 2.65 * k },
+          { bone: 'upper_arm.L', axis: [-1, 0, 0], angle: 2.45 * k },
+          { bone: 'upper_arm.R', axis: [0, 0, 1], angle: -0.3 * k },
+          { bone: 'upper_arm.L', axis: [0, 0, 1], angle: 0.3 * k },
+          { bone: 'forearm.R', axis: [1, 0, 0], angle: -0.18 * k },
+          { bone: 'forearm.L', axis: [1, 0, 0], angle: -0.18 * k },
         ],
       };
     }
@@ -153,10 +162,15 @@ export function restlessFinalePoseTurns(playerId, finale, elapsed = 0, { isDefen
       hipDrop: 0,
       hideSword: true,
       turns: [
-        { bone: 'spine', axis: [1, 0, 0], angle: 0.18 * k },
-        { bone: 'head', axis: [1, 0, 0], angle: 0.62 * k },
-        { bone: 'rightArm', axis: [1, 0, 0], angle: 0.32 * k },
-        { bone: 'leftArm', axis: [1, 0, 0], angle: 0.16 * k },
+        // Bow shoulders and drop chin toward the chest
+        { bone: 'spine', axis: [-1, 0, 0], angle: 0.22 * k },
+        { bone: 'chest', axis: [-1, 0, 0], angle: 0.14 * k },
+        { bone: 'head', axis: [-1, 0, 0], angle: 0.52 * k },
+        // Arms slack at sides after putting down their sword
+        { bone: 'upper_arm.R', axis: [0, 0, 1], angle: -0.22 * k },
+        { bone: 'upper_arm.L', axis: [0, 0, 1], angle: 0.22 * k },
+        { bone: 'forearm.R', axis: [1, 0, 0], angle: 0.2 * k },
+        { bone: 'forearm.L', axis: [1, 0, 0], angle: 0.2 * k },
       ],
     };
   }
@@ -168,11 +182,12 @@ export function restlessFinalePoseTurns(playerId, finale, elapsed = 0, { isDefen
       hipDrop: -0.06 * k,
       hideSword: false,
       turns: [
-        { bone: 'spine', axis: [1, 0, 0], angle: 0.22 * k },
-        { bone: 'head', axis: [1, 0, 0], angle: 0.28 * k },
+        { bone: 'spine', axis: [-1, 0, 0], angle: 0.24 * k },
+        { bone: 'head', axis: [-1, 0, 0], angle: 0.34 * k },
         // Gentle head-pat motion reaching forward with the free left hand
-        { bone: 'leftArm', axis: [1, 0, 0], angle: -1.15 * k + patWave },
-        { bone: 'leftArm', axis: [0, 0, 1], angle: -0.18 * k },
+        { bone: 'upper_arm.L', axis: [-1, 0, 0], angle: 1.05 * k + patWave },
+        { bone: 'upper_arm.L', axis: [0, 0, 1], angle: -0.14 * k },
+        { bone: 'forearm.L', axis: [-1, 0, 0], angle: 0.42 * k - patWave * 0.6 },
       ],
     };
   }
@@ -240,7 +255,7 @@ export function createSleepZPool(THREE, scene, count = 24) {
         const driftZ = Math.cos(phase * Math.PI * 2 + localIdx * 1.1) * 0.24;
         const riseY = 1.15 + phase * 2.15;
         sp.position.set(host.x + driftX, (host.y ?? 0) + riseY, host.z + driftZ);
-        const size = 0.46 + phase * 0.44;
+        const size = 0.34 + phase * 0.32;
         sp.scale.set(size, size, 1);
         sp.material.opacity = Math.sin(phase * Math.PI) * 0.96;
       }
