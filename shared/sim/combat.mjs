@@ -64,6 +64,7 @@ import {operatedSiegeSteelMachine,beginSiegeSteel,stepSiegeSteel} from './siegeS
 import { galeBend, galeCarry, galeOnBody, galeRecoil, galeShove, galeWindOnBody } from '../src/gale.mjs';
 import { GAUNTLET, gauntletGeometry, gauntletTarget, withinGauntlet } from '../src/gauntlet.mjs';
 import { postureOf } from '../src/body.mjs';
+import { crawlIntent, crawlWindup, crawlingProne } from '../src/disasterGags.mjs';
 import { findSwordWorldHit, resolvePlayerWorld, segmentAabbHit, surfaceHeightAt } from '../src/collision.mjs';
 import { BLADE, aimFrame, aimQuality, bladeDirection, bladeTouches, evaluateBladeHeatmap, offAimDegrees, sweepBlade } from '../src/blade.mjs';
 import { stepLiveSwordTechnique, interruptSwordTechnique } from './swordTechniqueLive.mjs';
@@ -247,6 +248,7 @@ function resetAtSpawn(player, spawn, nowSec, room) {
   player.gauntlet = null;
   player.gauntletReadyAt = -Infinity;
   player.crouched = false;
+  player.prone = false;
   player.burn = null;
   player.chill = null;
   player.tailwind = null;
@@ -3556,6 +3558,8 @@ export function tryUltimate(room, playerId, nowSec, {held=false,released=false}=
     ...(isDisaster&&held&&!released&&player.grounded&&!teleport&&!partialHeld?{
       groundRelease:{readyAt:commitAt,until:commitAt+ONE_HIT_RULES.groundReleaseWindowSec},
     }:{}),
+    // (rarely, this one is the crawl: disasterGags.mjs)
+    ...(isDisaster&&crawlWindup(player,{startedAt:nowSec,tiers:plannedTiers,grounded:player.grounded})?{gag:'crawl'}:{}),
   };
   // the brace: sword and guard put up, the knight gathers himself. Whatever the sword was doing is over there and
   // then: the ultimate has the knight from this moment. A button still held is still held (Sunder's first slam is its:
@@ -3613,6 +3617,8 @@ function stepUltimate(room, player, nowSec, world=room.world) {
       player.prowess = 0;
       state.phase = 'active';
       state.until = state.commitAt + ultimate.activeSec;
+      // (the strike is the same one whichever way the sword reached the ground: judged from a standing body)
+      player.prone = false;
       if (ultimate.id === 'one_hit_of_wonders') commitOneHitAttack(room,player,state,nowSec,world);
       // (a Vortex's blade starts round from where the knight faces as it commits, balanced)
       if (ultimate.spin) {
@@ -4142,6 +4148,7 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
     drainStagger(player.stagger, dt, nowSec);
     if(player.swordTechnique&&nowSec<(player.staggerUntil??-Infinity))interruptSwordTechnique(player,nowSec);
     stepUltimate(room, player, nowSec, world);
+    player.prone = crawlingProne(player, nowSec);
     stepOneHitChargeAura(room,player,nowSec,world);
     const staggered = nowSec < player.staggerUntil;
     // sprint: its own state, decided from the real stamina; it spends the guard's bar slowly and holds off regen
@@ -4202,6 +4209,8 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
           ? oneHitChargeIntent(player.input)
         : bracing
           ? { ...player.input, forward: (player.input?.forward ?? 0) * bracing.startupMove, right: (player.input?.right ?? 0) * bracing.startupMove, jump: false, sprint: false }
+        : player.prone
+          ? crawlIntent(player.input)
         : whirl
           ? { ...player.input, sprint: false, crouch: false }
           : player.input;

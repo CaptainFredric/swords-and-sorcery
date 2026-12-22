@@ -94,6 +94,7 @@ import { RUPTURE } from '../../shared/src/rupture.mjs';
 import { galeRecoil } from '../../shared/src/gale.mjs';
 import { GAME, strikeKind, swordDamageFor } from '../../shared/src/combat.mjs';
 import { CROUCH, POSTURES, postureOf } from '../../shared/src/body.mjs';
+import { crawlIntent, crawlingProne } from '../../shared/src/disasterGags.mjs';
 import { steelStrength } from '../../shared/src/steel.mjs';
 import { STEEL_RAM, chargeTarget, ramContact, ramStrength } from '../../shared/src/steelRam.mjs';
 import { STEEL_RIPPLE } from './steelSheen.mjs';
@@ -2337,7 +2338,8 @@ export class GameRuntime {
         // Terminal Gale ruptures reuse groundStrike for real fissures, but
         // must not inherit the caster's heavy melee-slam camera jolt.
         if (event.playerId === me && !event.oneHit?.terminalGale)
-          this.cameraKick = Math.max(this.cameraKick, 0.2);
+          // (a man on the floor is low in the picture: the full jolt would tip him out of it)
+          this.cameraKick = Math.max(this.cameraKick, this.localState?.prone ? 0.06 : 0.2);
       }
       // Windblade ground detonations give every nearby viewer a small,
       // distance-fading nudge, never a second full melee-slam camera jolt.
@@ -2352,7 +2354,7 @@ export class GameRuntime {
         const gag=lightningArrivalGag(p,p?.ultimateState??{preparedTiers:event.tiers,commitAt:event.at,teleportHoldAt:event.teleportHoldAt});
         const dist=event.from&&event.to?Math.hypot(event.to.x-event.from.x,(event.to.y??0)-(event.from.y??0),event.to.z-event.from.z):0;
         if(gag==='back')this.#sayMoments(this.moments.disasterArrival(event.playerId,{flatBack:true}),event.at);
-        else if(gag==='face')this.#sayMoments(this.moments.disasterArrival(event.playerId,{faceplant:true}),event.at);
+        else if(gag==='face'||gag==='crawl')this.#sayMoments(this.moments.disasterArrival(event.playerId,{faceplant:true}),event.at);
         else if(dist>=8)this.#sayMoments(this.moments.disasterArrival(event.playerId),event.at);
       }
       if(event.type==='oneHitImpact'&&event.playerId){
@@ -4948,6 +4950,7 @@ export class GameRuntime {
           ? oneHitChargeIntent(wanted)
         : bracing
           ? { ...wanted, forward: wanted.forward * bracing.startupMove, right: wanted.right * bracing.startupMove, jump: false, sprint: false }
+          : crawlingProne(this.localAuth, serverNow) ? crawlIntent(wanted)
           : whirl ? { ...wanted, sprint: false, crouch: false } : wanted;
       // ground an enemy's Sunder has torn, under my feet: no sprint while I stand on it (the host's word for it)
       const torn = Boolean(this.localAuth.tornGround);
@@ -5101,6 +5104,7 @@ export class GameRuntime {
         this.#footstep(null, this.localState.position, this.localState.crouched ? 0 : this.weapon.motion.sprint, FOOTSTEPS.own * (this.localState.crouched ? 0.55 : 1));
       }
       // the view sits where the body's eyes are, settling quickly to a crouch and back (the body itself changes at once)
+      this.localState.prone = crawlingProne(this.localAuth, this.socket.serverNow());
       const eyes = postureOf(this.localState).camera;
       this.viewHeight = Number.isFinite(this.viewHeight) ? this.viewHeight + (eyes - this.viewHeight) * (1 - Math.exp(-dt / CROUCH.viewSec)) : eyes;
       this.camera.position.set(this.localState.position.x, this.localState.position.y + this.viewHeight + view.camera.y, this.localState.position.z);

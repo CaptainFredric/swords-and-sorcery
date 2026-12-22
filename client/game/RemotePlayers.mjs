@@ -27,6 +27,7 @@ import { ULTIMATES, vortexAngle, vortexWindup } from '../../shared/src/ultimates
 import { disasterBodyTurn, disasterHolding } from './oneHitCamera.mjs';
 import { DISASTER_CLIPS, fireDanceTurns, whiteFlagDefeat, whiteFlagFoe } from './spellbladeAnimationPlan.mjs';
 import { steelStrength } from '../../shared/src/steel.mjs';
+import { POSTURES } from '../../shared/src/body.mjs';
 import { jabTurns } from './gauntletJab.mjs';
 import { easeSpellHand, spellHandTurns } from './spellHand.mjs';
 import { GestureLayer, isBrushImpact } from './spellbladeGestures.mjs';
@@ -679,7 +680,8 @@ export class RemotePlayers {
     for (const [id, shell] of this.rigs) {
       if (!shell.root.visible || shell.root.userData.lastAlive === false) continue;
       const { x, y, z } = shell.root.position;
-      list.push({ id, x, y, z });
+      // (one down on the floor is as low as he looks: a blade over him is not drawn meeting him)
+      list.push({ id, x, y, z, ...(shell.root.userData.prone ? { crown: POSTURES.prone.crown } : {}) });
     }
     return list;
   }
@@ -706,6 +708,7 @@ export class RemotePlayers {
       shell.root.userData.yaw = shell.root.rotation.y;
       shell.root.userData.pitch = (pa.pitch ?? 0) + ((pb.pitch ?? 0) - (pa.pitch ?? 0)) * t;
       shell.root.userData.crouched = Boolean(pb.crouched);
+      shell.root.userData.prone = Boolean(pb.prone);
       seatInMachine(shell, pb);
       clothDetail(shell, view);
 

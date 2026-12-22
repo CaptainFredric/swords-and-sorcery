@@ -6,6 +6,7 @@ function cloneTransform(player) {
     yaw: player.yaw ?? 0,
     pitch: player.pitch ?? 0,
     crouched: Boolean(player.crouched),
+    prone: Boolean(player.prone),
   };
 }
 
@@ -26,11 +27,11 @@ export function sampleTransform(player, atSec) {
   if (!history.length) return cloneTransform(player);
   if (atSec <= history[0].at) {
     const s = history[0];
-    return { position: { ...s.position }, yaw: s.yaw, pitch: s.pitch, crouched: Boolean(s.crouched) };
+    return { position: { ...s.position }, yaw: s.yaw, pitch: s.pitch, crouched: Boolean(s.crouched), prone: Boolean(s.prone) };
   }
   const last = history[history.length - 1];
   if (atSec >= last.at) {
-    return { position: { ...last.position }, yaw: last.yaw, pitch: last.pitch, crouched: Boolean(last.crouched) };
+    return { position: { ...last.position }, yaw: last.yaw, pitch: last.pitch, crouched: Boolean(last.crouched), prone: Boolean(last.prone) };
   }
   for (let i = 0; i < history.length - 1; i += 1) {
     const a = history[i];
@@ -48,6 +49,7 @@ export function sampleTransform(player, atSec) {
         pitch: a.pitch + (b.pitch - a.pitch) * t,
         // (a body is standing or crouched, never between: the nearer moment's)
         crouched: Boolean(t < 0.5 ? a.crouched : b.crouched),
+        prone: Boolean(t < 0.5 ? a.prone : b.prone),
       };
     }
   }

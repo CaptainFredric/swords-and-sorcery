@@ -6,6 +6,7 @@ import { ULTIMATES } from '../../shared/src/ultimates.mjs';
 export const DISASTER_CAMERA = Object.freeze({
   beforeCommitSec: 0.95, // include the body turn and sword wind-up
   groundAfterSec: 0.85, // linger briefly to show the ground rupture
+  crawlAfterSec: 1.1, // and on, until he has got up off the floor again (disasterGags.mjs)
   aerialAfterSec: 1.2, // include the delayed Gale vortex -> travelling wave
 });
 
@@ -34,7 +35,7 @@ export function disasterTeleportAiming(state) {
 export function disasterCameraWanted(player, nowSec, rules = DISASTER_CAMERA) {
   const state = player?.alive ? player.ultimateState : null;
   if (state?.id !== 'one_hit_of_wonders' || !Number.isFinite(state.commitAt) || !Number.isFinite(nowSec)) return false;
-  const post = state.oneHit?.form === 'aerial' ? rules.aerialAfterSec : rules.groundAfterSec;
+  const post = state.oneHit?.form === 'aerial' ? rules.aerialAfterSec : state.gag === 'crawl' ? rules.crawlAfterSec : rules.groundAfterSec;
   if (state.phase === 'startup') {
     if (disasterHolding(state)) return true;
     const left = state.commitAt - nowSec;
