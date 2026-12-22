@@ -10,8 +10,8 @@ export function presentAffliction(rival, { burning = false, chill = 0, death = n
   else if (rival.cold > 0.01) rival.dress.frost(rival.cold);
   const at = rival.holder.getWorldPosition(new THREE.Vector3());
   // (lying down, the flames are where he lies)
-  if (death?.age > 0.7) at.y -= 0.55;
-  effects?.afflict(id, at, { burning, chill }, dt);
+  const lying = death?.age > 0.7;
+  effects?.afflict(id, at, { burning, chill, lying }, dt);
 }
 
 /** As he was: before he comes on again, and when he goes. */

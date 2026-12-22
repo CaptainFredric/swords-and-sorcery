@@ -76,6 +76,7 @@ export class ArmoryShowcase {
     this.fired = -Infinity;
     this.rivals = [];
     this.projectiles = [];
+    this.voices = [];
     this.shake = 0;
     this.shots = null;
     this.framed = 0;
@@ -127,8 +128,12 @@ export class ArmoryShowcase {
     return share > 0 ? lerpShot(this.shots[from], this.shots[to], share) : this.shots[from];
   }
 
-  /** End it where it is: everything it brought put away, the Spellblade standing as he was. */
-  stop() {
+  /** End it where it is: everything it brought put away, the Spellblade standing as he was. Cut short (the card
+   * pressed again, or another), what it was still sounding goes quiet with it, so presses never pile up; run to its end,
+   * the last of it is left to ring. */
+  stop({ hush = true } = {}) {
+    if (hush) for (const voice of this.voices) voice.stop?.(0.08);
+    this.voices.length = 0;
     if (!this.sheet) return;
     this.sheet = null;
     const root = this.instance.root;
@@ -165,7 +170,7 @@ export class ArmoryShowcase {
     if (!this.sheet) return null;
     this.time += dt;
     if (this.time >= this.sheet.duration) {
-      this.stop();
+      this.stop({ hush: false });
       return null;
     }
     const t = this.time;
@@ -267,6 +272,7 @@ export class ArmoryShowcase {
     const effects = this.effects();
     const hero = this.instance;
     const chest = this.#chest(hero.root);
+    const heard = !this.sheet.keepsCue || cue.loud;
     switch (cue.type) {
       case 'brace':
         this.#play(sunderDropRecipe(), chest, 1);
@@ -300,7 +306,7 @@ export class ArmoryShowcase {
         this.#play(vortexEndRecipe(), chest, 0.8);
         break;
       case 'steel':
-        if (!this.sheet.keepsCue) this.#play(steelCallRecipe(), chest, 0.95);
+        if (heard) this.#play(steelCallRecipe(), chest, 0.95);
         break;
       case 'clash': {
         const rival = this.rivals[cue.rival];
@@ -332,17 +338,18 @@ export class ArmoryShowcase {
         const palm = () => ({ origin: this.#socket(hero, 'sorcery'), direction: this.#facing() });
         if (cue.spell === 'gale') {
           this.galeGather = effects.galeGather(palm);
-          if (!this.sheet.keepsCue) this.#play(galeGatherRecipe(Math.random, { seconds: SPELLS.gale.gatherSec }), palm().origin, 0.85);
+          if (heard) this.#play(galeGatherRecipe(Math.random, { seconds: SPELLS.gale.gatherSec }), palm().origin, 0.85);
         } else {
           this.spellGather = effects.spellGather(cue.spell, palm);
-          if (!this.sheet.keepsCue) this.#play(castRecipe(Math.random, { spell: cue.spell, release: SPELLS[cue.spell].gatherSec }), palm().origin, 0.85);
+          if (heard) this.#play(castRecipe(Math.random, { spell: cue.spell, release: SPELLS[cue.spell].gatherSec }), palm().origin, 0.85);
         }
         break;
       }
       case 'gale': {
-        const rival = this.rivals[cue.rival];
-        const origin = this.#socket(hero, 'sorcery');
-        const direction = rival ? this.#chest(rival.holder).sub(origin).normalize() : this.#facing();
+        const by = this.rivals[cue.by], rival = this.rivals[cue.rival];
+        if (cue.by !== undefined && !by) break;
+        const origin = this.#socket(by?.instance ?? hero, 'sorcery');
+        const direction = by ? chest.clone().sub(origin).normalize() : rival ? this.#chest(rival.holder).sub(origin).normalize() : this.#facing();
         effects.galeBlast(origin, direction, SPELLS.gale.cone, {
           groundAt: (x, z, y) => surfaceHeightAt(x, z, y, this.world), surfaceAt: (x, z, y) => surfaceAt(this.world, x, z, y),
         });
@@ -440,6 +447,23 @@ export class ArmoryShowcase {
         this.#play(conductShockRecipe(Math.random, { share: cue.wire ? 0.5 : 1 }), at, 0.8);
         break;
       }
+      case 'zap': {
+        // lightning back at him, from a rival's palm: it forks across the gap and goes over his plate
+        const by = this.rivals[cue.by];
+        if (!by) break;
+        const from = this.#socket(by.instance, 'sorcery');
+        for (let i = 0; i < 3; i += 1) {
+          this.elements?.elements.bolt(from, chest.clone().add(new THREE.Vector3((i - 1) * 0.16, 0.12 - i * 0.2, 0)), { width: i ? 0.03 : 0.06, ttl: i ? 0.26 : 0.36 });
+        }
+        for (let i = 0; i < 5; i += 1) {
+          const angle = i * 1.3;
+          this.elements?.elements.bolt(chest.clone().add(new THREE.Vector3(Math.cos(angle) * 0.35, 0.4, Math.sin(angle) * 0.35)),
+            chest.clone().add(new THREE.Vector3(Math.cos(angle + 2) * 0.4, -0.9, Math.sin(angle + 2) * 0.4)), { width: 0.022, ttl: 0.3 });
+        }
+        effects.sparks(chest, 0xffe79a, 20);
+        this.#play(conductShockRecipe(Math.random, { discharge: true }), chest, 0.85);
+        break;
+      }
       case 'infuse': {
         const recipe = cue.element === 'steel' ? steelCallRecipe() : cue.element === 'lightning' ? conductShockRecipe(Math.random, { share: 0.6 })
           : cue.element === 'gale' ? galeGatherRecipe(Math.random, { seconds: 0.4 }) : castRecipe(Math.random, { spell: cue.element === 'fire' ? 'fireball' : 'frostfire', release: 0.3 });
@@ -480,7 +504,8 @@ export class ArmoryShowcase {
 
   // a spell thrown at a place: from his hand, at its own speed, bursting there (or lying there armed)
   #shoot(cue) {
-    const from = this.#socket(this.instance, 'sorcery'), to = this.#world(...cue.to), way = to.clone().sub(from);
+    if (cue.by !== undefined && !this.rivals[cue.by]) return;
+    const from = this.#socket(this.rivals[cue.by]?.instance ?? this.instance, 'sorcery'), to = this.#world(...cue.to), way = to.clone().sub(from);
     const speed = SPELLS[cue.spell].speed, distance = way.length();
     this.projectiles.push({
       id: `showcase-${cue.spell}-${cue.at}`, spell: cue.spell, from, velocity: way.normalize().multiplyScalar(speed), age: 0,
@@ -693,7 +718,8 @@ export class ArmoryShowcase {
     if (!this.sound?.running || !recipe) return;
     this.camera.getWorldDirection(_b);
     const place = spatialize(this.camera.position, Math.atan2(-_b.x, -_b.z), point);
-    this.sound.play(recipe, { pan: place.pan, gain: gain * place.gain * (this.sheet?.level ?? 1) });
+    const voice = this.sound.play(recipe, { pan: place.pan, gain: gain * place.gain * (this.sheet?.level ?? 1) });
+    if (voice) this.voices.push(voice);
   }
 
   dispose() {

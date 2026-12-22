@@ -724,8 +724,10 @@ try {
       document.querySelector('[data-spell="' + '${spellId}' + '"]')?.click();
       document.querySelector('#armory-equip-btn')?.click();
     })()`);
-    const plaqueIcon = await evaluate("document.querySelector('#plaque-icon-sorcery')?.textContent?.trim()");
-    assert.ok(plaqueIcon && plaqueIcon.length > 0, 'Spell ' + spellId + ' has non-empty plaque icon glyph');
+    // (a drawn icon, and the same drawing on the plaque as on the detail card)
+    const [plaqueIcon, cardIcon] = await evaluate("['#plaque-icon-sorcery', '#inspector-card-mark'].map((at) => document.querySelector(at)?.querySelector('svg')?.innerHTML ?? '')");
+    assert.ok(plaqueIcon.length > 0, 'Spell ' + spellId + ' has its icon on the plaque');
+    assert.equal(plaqueIcon, cardIcon, 'Spell ' + spellId + ' wears the same icon on its plaque and its card');
   }
   await evaluate("document.querySelector('[data-spell=\"line_of_conduct\"]').click()");
   console.log('[VERIFY] All spell plaque icons verified visible!');
@@ -740,8 +742,9 @@ try {
       document.querySelector('[data-ultimate="' + '${ultId}' + '"]')?.click();
       document.querySelector('#armory-equip-btn')?.click();
     })()`);
-    const ultIcon = await evaluate("document.querySelector('#plaque-icon-masterstroke')?.textContent?.trim()");
-    assert.ok(ultIcon && ultIcon.length > 0, 'Masterstroke ' + ultId + ' has non-empty plaque icon glyph');
+    const [ultIcon, cardIcon] = await evaluate("['#plaque-icon-masterstroke', '#inspector-card-mark'].map((at) => document.querySelector(at)?.querySelector('svg')?.innerHTML ?? '')");
+    assert.ok(ultIcon.length > 0, 'Masterstroke ' + ultId + ' has its icon on the plaque');
+    assert.equal(ultIcon, cardIcon, 'Masterstroke ' + ultId + ' wears the same icon on its plaque and its card');
   }
   console.log('[VERIFY] All masterstroke plaque icons verified visible!');
 
@@ -788,8 +791,8 @@ try {
   await sleep(500);
 
   const kitPlaques = await evaluate(`(() => {
-    const sorceryIcon = document.querySelector('#plaque-icon-sorcery')?.textContent?.trim();
-    const masterstrokeIcon = document.querySelector('#plaque-icon-masterstroke')?.textContent?.trim();
+    const sorceryIcon = document.querySelector('#plaque-icon-sorcery')?.querySelector('svg')?.innerHTML ?? '';
+    const masterstrokeIcon = document.querySelector('#plaque-icon-masterstroke')?.querySelector('svg')?.innerHTML ?? '';
     const summary = document.querySelector('#armory-status-summary')?.textContent;
     return { sorceryIcon, masterstrokeIcon, summary };
   })()`);

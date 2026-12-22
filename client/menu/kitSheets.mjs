@@ -6,7 +6,8 @@
 // whoever it is done to is on that line, so many metres out. Rivals are the Siege Workshop's knights
 // (siegeWorkshopPreviewPlan.mjs), whose range is that line: [out to his left, along it].
 //
-// keepsCue: the card has a sound of its own (armorySound.mjs), heard as it is pressed; the sheet adds only what follows.
+// keepsCue: the card has a sound of its own (armorySound.mjs), heard as it is pressed; the sheet adds only what follows
+// (a cue marked `loud` is one of those: the same spell again, later, and to be heard).
 
 import { SWORD_STRIKE_TIMES } from '../../shared/src/combat.mjs';
 import { SPELLS } from '../../shared/src/spells.mjs';
@@ -264,42 +265,79 @@ const corners = Object.freeze({
   framing: framing(COR.seconds, [[-3.3, 0.8], [0, 0.8], [4.1, 0.8]]),
 });
 
-// --- One Hit of Wonders ----------------------------------------------------------------------------------------------
-// The elements come to him one after another, all five; then they come down on somebody together.
-const ELEMENTS = Object.freeze([['fire', 0.1], ['frost', 0.65], ['gale', 1.2], ['lightning', 1.75], ['steel', 2.3]]);
+// --- All-Natural Disaster ---------------------------------------------------------------------------------------------
+// How it is earned, and what for. He lands a Fireball (fire); calls Sheathe in Steel, and stands through what comes
+// back in it: a Frostfire, a Gale, a bolt of lightning (one of each); the plate wears out unbroken (steel). Then all
+// five come down on the two who gave him them.
 const SLAM = DISASTER_CLIPS.ground;
-const DIS = Object.freeze({ gather: 0.45, windup: 2.75, contact: 2.75 + SLAM.contact, up: 2.75 + SLAM.duration + 0.35, field: 1.5, seconds: 6.2 });
+const WINDUP = 5.0;
+const DIS = Object.freeze({
+  steel: 1.85, frost: 2.85, gale: 3.4, lightning: 3.95, plateEnds: 4.3, gather: 4.3,
+  windup: WINDUP, contact: WINDUP + SLAM.contact, up: WINDUP + SLAM.duration + 0.35, field: 1.6, seconds: 8.4,
+});
 const DIS_OUT = 1.45;
+const FLUNG = 5.6;                                                // where the Fireball leaves the first of them
+const FROST_FLIES = (FLUNG - 0.8) / SPELLS.frostfire.speed;
+const ELEMENTS = Object.freeze([['fire', FIRE_HIT], ['frost', DIS.frost], ['gale', DIS.gale], ['lightning', DIS.lightning], ['steel', DIS.plateEnds]]);
 /** What he has gathered by t: { fire, frost, gale, lightning, steel } (0 none, 2 whole). */
 export const infusionsAt = (t) => Object.fromEntries(ELEMENTS.map(([id, at]) => [id, t >= at + 0.3 ? 2 : t >= at ? 1 : 0]));
+// a rival's own casts, at the game's time for each: [when it leaves his hand, how long he gathers it]
+const throwing = (play, casts) => (t) => {
+  const pose = play(t), cast = casts.find(([at, gather]) => t >= at - gather && t <= at + 0.42);
+  return cast && !pose.hidden ? { ...pose, plan: casting(cast[0] - cast[1], cast[1])(t) } : pose;
+};
+const taken = [[DIS.frost, 0.7], [DIS.gale, 1], [DIS.lightning, 0.85]].map(([at, strength]) => ({ kind: 'hit', at, push: { x: -LINE[0], z: -LINE[1] }, strength }));
+const flungBack = rival({
+  path: [[0.1, 0, 7.4], [FIRE_HIT, 0, 4.6]], blows: [FIRE_HIT], clips: [[0, 'Idle', { loop: true }], [FIRE_HIT + 0.6, 'Stagger']],
+  thrown: { at: FIRE_HIT, over: 0.6, x: 0, z: FLUNG, lift: 0.5, lean: 0.7 }, burning: [FIRE_HIT, 2.5],
+});
+const comesBack = rival({
+  path: [[2.2, 0, FLUNG], [4.45, 0, FLUNG], [DIS.contact - 0.1, 0.35, 3.7]], blows: [DIS.contact], dies: DIS.contact,
+  thrown: { at: DIS.contact, over: 0.9, x: 0.7, z: 6.6, lift: 2.0 }, burning: [DIS.contact, DIS.contact + 1.6],
+});
+const thrower = throwing((t) => (t < 2.2 ? flungBack(t) : comesBack(t)), [[DIS.frost - FROST_FLIES, SPELLS.frostfire.gatherSec], [DIS.lightning, SPELLS.line_of_conduct.gatherSec]]);
+const gusting = throwing(rival({
+  from: 1.9, path: [[1.9, -1.7, 7.8], [DIS.gale - 0.25, -0.75, 3.5]], clips: [[0, 'Idle', { loop: true }], [DIS.windup - 0.1, 'Guard', { hold: 0.5 }]],
+  blows: [DIS.contact], dies: DIS.contact, thrown: { at: DIS.contact + 0.04, over: 0.8, x: -2.0, z: 6.4, lift: 1.4 }, burning: [DIS.contact, DIS.contact + 1.2],
+}), [[DIS.gale - 0.05, SPELLS.gale.gatherSec]]);
 const disaster = Object.freeze({
-  id: 'one_hit_of_wonders', duration: DIS.seconds, palmLight: { color: 0xffe2b0, intensity: 0.9 }, level: 1.3, beats: DIS,
+  id: 'one_hit_of_wonders', keepsCue: true, duration: DIS.seconds, palmLight: { color: 0xffe2b0, intensity: 0.9 }, level: 1.3, beats: DIS,
   hero(t) {
     const { chargeGround } = DISASTER_CLIPS;
-    let plan = idle(t);
-    if (t >= DIS.gather && t < DIS.windup) plan = { clip: chargeGround.clip, time: (t - DIS.gather) % chargeGround.duration, loop: true };
+    const release = CAST_AT + SPELLS.fireball.gatherSec, sinceSteel = t - DIS.steel;
+    let plan = t < 1.7 ? casting(CAST_AT, SPELLS.fireball.gatherSec)(t) : idle(t);
+    if (t >= DIS.gale && t < DIS.gale + 0.42) plan = { clip: 'Stagger', time: t - DIS.gale, loop: false };
+    else if (t >= DIS.gather && t < DIS.windup) plan = { clip: chargeGround.clip, time: (t - DIS.gather) % chargeGround.duration, loop: true };
     else if (t >= DIS.windup && t < DIS.up) plan = { clip: SLAM.clip, time: Math.min(SLAM.duration - 1 / 60, t - DIS.windup), loop: false };
+    // (his plate called with a fist to the chest, as the Steel card calls it)
+    const gesture = sinceSteel >= 0 && sinceSteel < 0.95 ? armoryPose('steel', sinceSteel) : null;
+    if (gesture) {
+      const fade = 1 - between(sinceSteel, 0.7, 0.95);
+      for (const arm of ['spell', 'sword']) if (gesture[arm]) gesture[arm] = { ...gesture[arm], weight: gesture[arm].weight * fade };
+      gesture.fist *= fade;
+    }
     return hero({
-      plan, turn: turning(t, DIS.seconds - 0.9, DIS.seconds),
-      disaster: { phase: t < DIS.contact ? 'startup' : 'active', startedAt: 0, commitAt: DIS.contact, tiers: infusionsAt(t), field: { at: DIS.contact, until: DIS.contact + DIS.field } },
+      plan, gesture, turn: turning(t, DIS.seconds - 0.9, DIS.seconds), reactions: taken.filter((r) => t >= r.at),
+      // the Gale has him back a step, and he takes it again
+      ...stood(-0.5 * smooth(between(t, DIS.gale, DIS.gale + 0.25)) * (1 - smooth(between(t, DIS.gale + 0.45, DIS.windup)))),
+      ...(sinceSteel >= 0 ? { steel: { strength: smooth(sinceSteel / 0.12) * (1 - between(t, DIS.plateEnds, DIS.plateEnds + 0.5)), ripple: sinceSteel } } : {}),
+      ...(t >= release && t < DIS.seconds - 0.25 ? { empty: true } : { empty: false }),
+      disaster: { phase: t < DIS.gather ? 'earning' : t < DIS.contact ? 'startup' : 'active', startedAt: DIS.gather, commitAt: DIS.contact, tiers: infusionsAt(t), field: { at: DIS.contact, until: DIS.contact + DIS.field } },
     });
   },
-  rivals: [
-    rival({
-      from: 1.9, path: [[1.9, 0.2, 8.0], [DIS.contact - 0.1, 0.2, 2.9]], clips: [[0, 'Guard', { hold: 0.5 }]], blows: [DIS.contact], dies: DIS.contact,
-      thrown: { at: DIS.contact, over: 0.9, x: 0.7, z: 6.6, lift: 2.0 }, burning: [DIS.contact, DIS.contact + 1.6],
-    }),
-    rival({
-      from: 2.1, path: [[2.1, -1.4, 8.2], [DIS.contact - 0.05, -1.2, 3.8]], clips: [[0, 'Idle', { loop: true }]], blows: [DIS.contact], dies: DIS.contact,
-      thrown: { at: DIS.contact + 0.04, over: 0.8, x: -2.0, z: 6.4, lift: 1.4 }, burning: [DIS.contact, DIS.contact + 1.2],
-    }),
-  ],
+  rivals: [thrower, gusting],
   cues: [
-    ...ELEMENTS.map(([element, at]) => ({ at, type: 'infuse', element })),
+    { at: CAST_AT, type: 'gather', spell: 'fireball', loud: true },
+    { at: CAST_AT + SPELLS.fireball.gatherSec, type: 'shoot', spell: 'fireball', to: point(4.3, 1.1) },
+    { at: DIS.steel + 0.1, type: 'steel', loud: true },
+    { at: DIS.frost - FROST_FLIES, type: 'shoot', spell: 'frostfire', by: 0, to: point(0.25, 1.2) },
+    { at: DIS.gale - 0.05, type: 'gale', by: 1 },
+    { at: DIS.lightning, type: 'zap', by: 0 },
+    { at: DIS.plateEnds, type: 'infuse', element: 'steel' },
     { at: DIS.contact - 0.28, type: 'swing', heavy: true },
     { at: DIS.contact, type: 'disaster', point: point(DIS_OUT, 0) },
   ],
-  framing: framing(DIS.seconds, [[0, 1.2], [5.8, 1.2]], { rise: 1.7, aim: 1.2 }),
+  framing: framing(DIS.seconds, [[-0.4, 1.2], [5.8, 1.2]], { rise: 1.7, aim: 1.2 }),
 });
 
 export const KIT_SHEETS = Object.freeze({

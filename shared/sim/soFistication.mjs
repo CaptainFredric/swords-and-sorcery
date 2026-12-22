@@ -44,13 +44,15 @@ export const soFistReverseChargeAvailable=b=>Boolean(b&&!b.retired&&b.health>0&&
 function stepRamElevation(room,b,dt,now,world){
  const p=room.players.get(b.operatorId);
  const input=p?.alive&&p.operatingRamId===b.id?p.input??{}:{};
- if(!b.ramLiftY&&!(input.ramRaise||input.ramLower||input.crouch||input.ramPitchUp||input.ramPitchDown)&&
+ // HELLping's captive is hoisted clear of the ground by the ram's own hydraulics, at their own rate
+ const hoist=b.hellping?.phase==='grasp'&&now-b.hellping.at>=HELLPING.drawSeconds&&(b.ramLiftY??0)<HELLPING.hoist;
+ if(!hoist&&!b.ramLiftY&&!(input.ramRaise||input.ramLower||input.crouch||input.ramPitchUp||input.ramPitchDown)&&
    !b.ramElevPitch)return;
  const startLift=clamp(b.ramLiftY??0,0,SO_FIST_LIFT.maxRise);
  const startPitch=clamp(b.ramElevPitch??0,0,SO_FIST_LIFT.maxPitch);
  const lowering=Boolean(input.ramLower||input.crouch);
   let nextLift=clamp(startLift+
-   ((input.ramRaise&&!lowering)?SO_FIST_LIFT.riseRate*dt:
+   ((hoist||input.ramRaise&&!lowering)?SO_FIST_LIFT.riseRate*dt:
      lowering?-SO_FIST_LIFT.lowerRate*dt:0),
   0,SO_FIST_LIFT.maxRise);
  // Camera pitch is only the operator's LOOK. Hydraulic pitch is an explicit
@@ -69,7 +71,8 @@ function stepRamElevation(room,b,dt,now,world){
  if(Math.abs(deltaLift)+Math.abs(deltaPitch)<1e-9)return;
  const machineSolids=getFleetHitVolumes(room, b.id, now);
  const actors=[...room.players.values()].filter(other=>
-   other.alive&&other.id!==b.operatorId).map(other=>{
+   // (nor whoever the hand itself is holding: he goes up with it)
+   other.alive&&other.id!==b.operatorId&&other.id!==b.hellping?.targetId).map(other=>{
     const height=postureOf(other).height;
     return {center:[other.position.x,other.position.y+height/2,other.position.z],
       size:[.9,height,.9]};

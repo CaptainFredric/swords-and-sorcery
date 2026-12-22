@@ -71,7 +71,7 @@ test('every card in the Armory has its own cue: each spell and each ultimate, Ch
   const view = armoryView('fireball');
   const cards = [...view.spells, ...view.ultimates, ...view.techniques].map((card) => card.id);
   for (const id of cards) assert.ok(armoryCueFor(id), `${id} has a playable cue`);
-  assert.equal(armoryCueFor('one_hit_of_wonders'),'sunder');
+  assert.equal(armoryCueFor('one_hit_of_wonders'),'one_hit_of_wonders');
   assert.equal(armoryCueFor('line_of_conduct'),'line_of_conduct');
   assert.equal(armoryCueFor('rigid_riposte'),'rigid_riposte');
   assert.equal(armoryCueFor('whirl_wind'),'whirl_wind');

@@ -122,6 +122,11 @@ try{
    const actual=handTrack?.node[handTrack.property]?.toArray();
    const error=expected&&actual?Math.max(...actual.map((v,i)=>Math.abs(v-expected[i]))):null;
    s.hellpingClips.push({clip:name,phase,animatedJoint:handTrack?.name??null,error,
+     // how squarely the open thumb points the way the fist does (1: straight ahead, below 0: folded back)
+     thumbForward:(()=>{const [root,,tip]=(ram.hellpingThumbParts??[]).map(part=>part.node);if(!tip)return null;
+      let hand=root;while(hand&&hand.name!=='Armored_Fist')hand=hand.parent;
+      const at=node=>hand.worldToLocal(node.getWorldPosition(node.position.clone()));
+      return at(tip).sub(at(root)).normalize().z;})(),
      thumbAngles:(ram.hellpingThumbParts??[]).map(part=>part.rest.angleTo(part.node.quaternion))});
   }
   // The shipped Armory must also use the genuine donor, not its old v2.7
@@ -199,18 +204,24 @@ try{
  assert.ok(distance>.25,'The physical fingertip must travel through space, not merely change a hidden animation flag');
  assert.ok(report.details.every(d=>d.fistVisible),'Finger must be visible throughout the cycle');
  assert.equal(report.hellpingClips.length,11);
+ // The thumb is posed with the fingers (soFistThumbRestraint.mjs): no joint turns past the open hand's own pose, which
+ // reaches ahead under the captive as they reach over him, and it lies shut across the shut fist.
+ const OPEN_THUMB_ANGLES=[.424,1.172,.606];
+ const phaseOf=name=>report.hellpingClips.find(p=>p.clip===name);
+ assert.ok(phaseOf('11_HELLping_Hand_Open_Wide').thumbForward>.6,'the open thumb reaches ahead with the fingers');
+ assert.ok(phaseOf('16_HELLping_Hand_Ally_Protected_Punch').thumbAngles.every(angle=>angle<.01),'the thumb is shut across a shut fist');
  for(const phase of report.hellpingClips){
   assert.ok(phase.animatedJoint,'Missing an actual animated hand joint in '+phase.clip);
   assert.ok(phase.error<.0002,'Displayed joint does not match '+phase.clip+' (error '+phase.error+')');
   assert.equal(phase.thumbAngles.length,3,'HELLping retains all three genuine thumb joints');
   for(let i=0;i<3;i++)
-   assert.ok(phase.thumbAngles[i]<=[.82,.57,.43][i]+.001,
+   assert.ok(phase.thumbAngles[i]<=OPEN_THUMB_ANGLES[i]+.002,
     'Thumb_'+(i+1)+' flays backward in '+phase.clip+' at '+phase.thumbAngles[i]);
  }
  for(const phase of report.workshop.stages){
   assert.equal(phase.thumbAngles.length,3,'Workshop retains all thumb joints');
   for(let i=0;i<3;i++)
-   assert.ok(phase.thumbAngles[i]<=[.82,.57,.43][i]+.002,
+   assert.ok(phase.thumbAngles[i]<=OPEN_THUMB_ANGLES[i]+.002,
      'Workshop Thumb_'+(i+1)+' flays backward at '+phase.expected);
  }
  console.log('[ARGON HELLPING HAND CHROME PHASES]',JSON.stringify(report.hellpingClips));

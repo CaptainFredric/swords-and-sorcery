@@ -290,7 +290,7 @@
             <section class="inspector-item-card" id="inspector-item-card">
               <button type="button" id="equipment-detail-back" class="back-button">← ALL EQUIPMENT</button>
               <div class="inspector-card-heading">
-                <span class="inspector-card-mark" id="inspector-card-mark">✦</span>
+                <span class="inspector-card-mark" id="inspector-card-mark" aria-hidden="true"></span>
                 <div>
                   <h4 id="inspector-card-name">FIREBALL</h4>
                   <span class="inspector-card-status" id="inspector-card-status">EQUIPPED</span>
@@ -1034,6 +1034,7 @@
       <!-- a burn warms the edges of the view; a chill frosts them over, thawing as it fades -->
       <div id="afflict-burn" class="afflict afflict-burn"></div>
       <div id="afflict-chill" class="afflict afflict-chill"></div>
+      <div id="afflict-heal" class="afflict afflict-heal"></div>
       <!-- a blow taken reddens the edges of the view (deeper on the side it came from); badly hurt, they pulse -->
       <div id="hurt-edge" class="hurt-edge"></div>
       <div id="low-health" class="low-health"></div>

@@ -587,7 +587,7 @@ html[data-turn] .turn-only { display: block !important; }
   border-radius: 3px; background: rgba(12, 15, 17, .6); border: 1px solid rgba(201, 156, 82, .3);
   color: var(--heraldry-brass-light);
 }
-.armory-slot-plaque .plaque-icon svg { width: 22px; height: 22px; }
+.armory-slot-plaque .plaque-icon svg { width: 26px; height: 26px; }
 .armory-slot-plaque .plaque-text { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .armory-slot-plaque .plaque-label {
   font: 800 10px/1 var(--font-script); color: var(--heraldry-brass-light); letter-spacing: .16em;
@@ -904,9 +904,23 @@ html[data-turn] .turn-only { display: block !important; }
 .spell-card:active { transform: translateY(1px); }
 .spell-card:focus-visible { outline: 2px solid var(--heraldry-cream); outline-offset: 2px; }
 .spell-card .spell-mark { grid-row: 1 / span 3; font-size: 22px; color: #ffa35a; text-align: center; }
-.spell-card[data-spell="frostfire"] .spell-mark { color: #8fdcff; }
-.spell-card[data-spell="gale"] .spell-mark { color: #e6eee3; }
-.spell-card[data-spell="steel"] .spell-mark { color: #d8e1ea; }
+/* a kit icon: drawn, not typed, and in its own colour wherever it is shown (main.mjs kitMark) */
+[data-kit-icon] { --kit: #ecc97f; }
+[data-kit-icon="fireball"] { --kit: #ff9a4a; }
+[data-kit-icon="coreflagration"] { --kit: #ff6f43; }
+[data-kit-icon="frostfire"] { --kit: #8fdcff; }
+[data-kit-icon="gale"] { --kit: #b9e2b2; }
+[data-kit-icon="steel"] { --kit: #d3dde7; }
+[data-kit-icon="line_of_conduct"] { --kit: #ffe27a; }
+[data-kit-icon="rigid_riposte"], [data-kit-icon="whirl_wind"] { --kit: #dfe4e2; }
+[data-kit-icon="sunder"] { --kit: #f0a36a; }
+[data-kit-icon="vortex"] { --kit: #ffb03a; }
+[data-kit-icon="chivalry"] { --kit: #a9cdf5; }
+[data-kit-icon="one_hit_of_wonders"] { --kit: #f3dfa6; }
+:is(.spell-mark, .plaque-icon, .inspector-card-mark)[data-kit-icon] { color: var(--kit); display: flex; align-items: center; justify-content: center; }
+:is(.spell-mark, .plaque-icon, .inspector-card-mark)[data-kit-icon] svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.spell-mark[data-kit-icon] svg { width: 26px; height: 26px; }
+.inspector-card-mark[data-kit-icon] svg { width: 34px; height: 34px; }
 .spell-card .spell-name { font-size: 18px; line-height: 1.12; font-family: var(--font-inscription); letter-spacing: .06em; }
 .spell-card i { font: 800 9px/1 var(--font-script); letter-spacing: .18em; font-style: normal; color: #b9dca8; }
 .spell-card small { grid-column: 2 / 4; color: rgba(234, 220, 182, .78); font: 500 12px/1.35 var(--font-script); }
@@ -1058,7 +1072,6 @@ html[data-turn] .turn-only { display: block !important; }
 .touch-ui .settings-credits { min-height: 44px; min-width: 96px; padding: 10px 14px; font-size: 11px; color: rgba(234, 220, 182, .5); }
 .touch-ui .voice-variation-toggle { min-height: 32px; padding: 6px 10px; font-size: 11px; }
 /* the ultimate's card: the spell cards' frame, its mark in ember */
-.ultimate-card .spell-mark { color: #f0a36a; }
 
 /* Fixed Armory crown and tabs; only the choices scroll within the hanging cloth. */
 .armory-inner { height: calc(100% - 32px); max-height: calc(100% - 32px); overflow: hidden; padding-bottom: calc(var(--hem) + 14px); }

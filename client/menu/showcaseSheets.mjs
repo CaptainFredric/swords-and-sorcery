@@ -77,7 +77,7 @@ const SUNDER = Object.freeze({
     else if (t < b.contact) time = SLAM_RAISED + (SLAM_GROUND - SLAM_RAISED) * ((t - b.drive) / (b.contact - b.drive)) ** 1.3;
     else if (t < b.rise) time = SLAM_GROUND;
     else time = SLAM_GROUND + (t - b.rise) * 0.3;
-    const plan = t < b.rest ? { clip: 'Slash_3', time, loop: false } : { clip: 'Idle', time: t, loop: true };
+    const plan = t < b.rest ? { clip: 'Slash_3', time, loop: false, planted: true } : { clip: 'Idle', time: t, loop: true };
     // the weight: coiled at the top, then down into the blow, and up again
     const crouch = keyed([[0, 0], [b.commit, 0.12], [b.drive, 0.16], [b.contact, 0.2], [b.contact + 0.08, 0.36], [b.rise, 0.28], [b.rest, 0.04], [b.rest + 0.35, 0]], t);
     const turn = keyed([[0, 0], [0.45, SUNDER_TURN], [b.rest, SUNDER_TURN], [b.duration - 0.15, 0]], t);
@@ -270,6 +270,8 @@ function palmAt(t) {
 
 const CHIVALRY = Object.freeze({
   id: 'chivalry',
+  // (its card's cue is the salute this opens with, the fist to the breastplate)
+  keepsCue: true,
   duration: B.duration,
   palmLight: { color: 0x8fd3ff, intensity: 0.8 },
   level: 1.45,
@@ -357,12 +359,12 @@ const CHIVALRY = Object.freeze({
     { at: B.cut + SWORD_CHAIN.starts[1], type: 'swing', by: 'hero' },
     { at: CUTS[1], type: 'hit', rival: 0, heavy: true },
     { at: CUTS[1] + 0.5, type: 'fall', rival: 0 },
-    { at: B.gale, type: 'gather', spell: 'gale' },
+    { at: B.gale, type: 'gather', spell: 'gale', loud: true },
     { at: GALE_RELEASE, type: 'gale', rival: 1 },
     { at: B_HIT + 0.78, type: 'fall', rival: 1 },
-    { at: B.fireball, type: 'gather', spell: 'fireball' },
+    { at: B.fireball, type: 'gather', spell: 'fireball', loud: true },
     { at: FIREBALL_RELEASE, type: 'cast', spell: 'fireball', ...CHIVALRY_SHOTS.fireball },
-    { at: B.frostfire, type: 'gather', spell: 'frostfire' },
+    { at: B.frostfire, type: 'gather', spell: 'frostfire', loud: true },
     { at: FROSTFIRE_RELEASE, type: 'cast', spell: 'frostfire', ...CHIVALRY_SHOTS.frostfire },
   ].sort((a, b) => a.at - b.at),
   // him and the first knight, then across to him and the second, then him alone as he throws his spells; for the

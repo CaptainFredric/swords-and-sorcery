@@ -509,11 +509,15 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
       respawnAt: p.respawnAt,
       ...(!p.alive && p.defeatedBy ? { defeatedBy: p.defeatedBy } : {}),
       ...(!p.alive && p.deathByFire ? { deathByFire: true } : {}),
-      // (down with no return due: the fall is timed from itself, having no respawn to count back from)
-      ...(!p.alive && !Number.isFinite(p.respawnAt) && Number.isFinite(p.deathAt) ? { deathAt: p.deathAt } : {}),
+      // (when he fell: the fall is timed from it. The wait to return differs by mode, and there may be none, so it cannot
+      // be counted back from respawnAt)
+      ...(!p.alive && Number.isFinite(p.deathAt) ? { deathAt: p.deathAt } : {}),
       lastInputSeq: p.lastInputSeq,
       operatingBallistaId: p.operatingBallistaId ?? null,
       operatingRamId: p.operatingRamId ?? null,
+      // (held in HELLping's hand: a captive, or an ally riding in its compartment)
+      ...(p.hellpingCapturedBy ? { hellpingCapturedBy: p.hellpingCapturedBy } : {}),
+      ...(p.hellpingCarriedBy ? { hellpingCarriedBy: p.hellpingCarriedBy } : {}),
       operatingFightFlightId: p.operatingFightFlightId ?? null,
       operatingDragOonId: p.operatingDragOonId ?? null,
       aboardDragOonId: p.aboardDragOonId ?? null,
@@ -1126,9 +1130,14 @@ export function applyRoomCommand(room, player, message, time) {
         player.practiceUiFocus=false;
         return {};
       }
-      if(room.soFistication && player.hellpingCarriedBy===room.soFistication.id)
-       {exitHellpingHand(room,room.soFistication,player,time);return {}; }
-      if(boardHellpingHand(room,room.soFistication,player,time))return {};
+      // (whichever ram's hand it is: a siege may field several)
+      {
+        const rams=getFleetMachines(room).filter(m=>getMachineKind(m)==='ram');
+        const carrying=player.hellpingCarriedBy&&rams.find(m=>m.id===player.hellpingCarriedBy);
+        if(carrying)
+         {exitHellpingHand(room,carrying,player,time);return {}; }
+        if(rams.some(m=>boardHellpingHand(room,m,player,time)))return {};
+      }
       if(room.mode===GAME_MODES.RESTLESS_DAY&&!player.operatingFightFlightId&&!player.operatingRamId&&!player.operatingBallistaId&&!player.operatingDragOonId&&!player.aboardDragOonId
          && (player.restlessCarrying || room.restlessDay?.ladders.some(l=>l.state!=='broken'&&l.state!=='carrying'&&ladderReach(l,player)<=3.8)))
         return interactRestlessLadder(room,player,time);

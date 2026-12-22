@@ -218,6 +218,7 @@ export class HUD {
     this.hurtEdge = document.querySelector('#hurt-edge');
     this.lowHealth = document.querySelector('#low-health');
     this.chillEdge = document.querySelector('#afflict-chill');
+    this.healEdge = document.querySelector('#afflict-heal');
     this.dash = document.querySelector('#dash-ability');
     const dashIcon = this.dash?.querySelector('.ability-icon');
     if (dashIcon) dashIcon.innerHTML = iconSvg('dash');
@@ -1114,6 +1115,17 @@ export class HUD {
       : view.phase === 'startup' ? 'HOLD Q TO PRESELECT' : 'TAP Q TO CAST · HOLD Q TO CHOOSE';
   }
 
+  /** A swing in Spells & Chivalry has readied a cooling spell: its tiles flash. */
+  spellRefreshed(id) {
+    for (const tile of [this.preparedSlots?.get(id), this.spell, document.querySelector('.touch-btn[data-action="spell"]')].filter(Boolean)) {
+      tile.classList.remove('refreshed');
+      void tile.offsetWidth;
+      tile.classList.add('refreshed');
+      clearTimeout(tile.refreshedTimer);
+      tile.refreshedTimer = setTimeout(() => tile.classList.remove('refreshed'), 340);
+    }
+  }
+
   /** A key pressed that can do nothing yet (the spell cooling with nobody in reach of the gauntlet): the tile says so. */
   denied(ability) {
     const element = ability === 'spell' ? this.spell : ability === 'dash' ? this.dash : ability === 'ultimate' ? this.ultimate : null;
@@ -1287,7 +1299,8 @@ export class HUD {
   }
 
   /** My own afflictions at the edges of the view: burning (on or off), chill 0..1 (fading as it thaws). */
-  setAfflictions({ burning = false, chill = 0 } = {}) {
+  setAfflictions({ burning = false, chill = 0, healing = false } = {}) {
+    this.healEdge?.classList.toggle('on', Boolean(healing));
     this.burnEdge.classList.toggle('on', Boolean(burning));
     this.chillEdge.style.opacity = String(Math.max(0, Math.min(1, chill)));
   }

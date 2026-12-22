@@ -684,7 +684,7 @@ const fuse = {
   })],
   cues: [
     ...INFUCISION_LOADS.map((l, i) => ({ at: l.at, type: 'loaded', part: ['Medical_Reservoir_R1', 'Medical_Reservoir_R2', 'fx_infucision_breech'][i], tint: l.tint })),
-    { at: FUSE.hit, type: 'burst', spell: 'fireball', point: [0, 1.3, FUSE_AT - 0.2], radius: 1.3 },
+    { at: FUSE.hit, type: 'physic', point: [0, 1.3, FUSE_AT - 0.2], radius: 1.3 },
     { at: FUSE.hit + 0.16, type: 'burst', spell: 'frostfire', point: [0, 1.3, FUSE_AT - 0.2], radius: 1.3 },
     { at: FUSE.hit + 0.42, type: 'dust', point: [0, 0.05, FUSE_AT] },
   ],

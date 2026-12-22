@@ -2536,6 +2536,15 @@ $('#end-armory').addEventListener('click', () => {
 // --- the Armory: The Spellblade's Kit, Masterstrokes, Siege Workshop and Heraldic Chamber ---
 let armoryLocation = loadArmoryLocation();
 
+// One icon to each thing he carries, and its own colour (data-kit-icon: menu.css), the same on the plaque at the left, in
+// the list and at the head of its details.
+const kitMark = (icon) => `<span class="spell-mark" data-kit-icon="${icon}" aria-hidden="true">${iconSvg(icon)}</span>`;
+function setKitIcon(host, icon) {
+  if (host.dataset.kitIcon === icon) return;
+  host.dataset.kitIcon = icon;
+  host.innerHTML = iconSvg(icon);
+}
+
 function updatePlaques() {
   const currentSpellId = settings.get('loadout.spell');
   const currentUltId = settings.get('loadout.ultimate');
@@ -2553,22 +2562,22 @@ function updatePlaques() {
   if(shortcutTech){shortcutTech.innerHTML=techGlyph;shortcutTech.title=technique?.name??'Sword';}
   if(shortcutSpell){shortcutSpell.innerHTML=spellGlyph;shortcutSpell.title=equippedSpell.name;shortcutSpell.dataset.spell=currentSpellId;}
   const techIcon = $('#plaque-icon-technique');
-  if (techIcon) techIcon.innerHTML = techGlyph;
+  if (techIcon) setKitIcon(techIcon, technique?.icon ?? 'attack');
   const techName = $('#plaque-name-technique');
   if (techName) techName.textContent = technique?.name??'None equipped';
 
   const sorceryIcon = $('#plaque-icon-sorcery');
-  if (sorceryIcon) sorceryIcon.textContent = equippedSpell.mark;
+  if (sorceryIcon) setKitIcon(sorceryIcon, equippedSpell.icon);
   const sorceryName = $('#plaque-name-sorcery');
   if (sorceryName) sorceryName.textContent = SPELLS[currentSpellId]?.label || equippedSpell.name;
 
   const masterstrokeIcon = $('#plaque-icon-masterstroke');
-  if (masterstrokeIcon) masterstrokeIcon.textContent = equippedUlt.mark;
+  if (masterstrokeIcon) setKitIcon(masterstrokeIcon, equippedUlt.icon);
   const masterstrokeName = $('#plaque-name-masterstroke');
   if (masterstrokeName) masterstrokeName.textContent = ULTIMATES[currentUltId]?.label || equippedUlt.name;
 
   const heraldryIcon = $('#plaque-icon-heraldry');
-  if (heraldryIcon) heraldryIcon.textContent = cloth.mark || '✥';
+  if (heraldryIcon) { setKitIcon(heraldryIcon, 'heraldry'); heraldryIcon.style.color = `color-mix(in srgb, ${cloth.color} 62%, #f6ecd2)`; }
   const heraldryName = $('#plaque-name-heraldry');
   if (heraldryName) heraldryName.textContent = cloth.name;
 
@@ -2624,7 +2633,7 @@ function renderInspectorLists() {
       const unavailable=Boolean(tech.disabled);
       const isJustEquipped = isEquipped && lastEquippedCategory === 'technique' && lastEquippedItemId === tech.id;
       return compactEquipmentRow(`<button type="button" class="spell-card${isSelected ? ' selected' : ''}${isEquipped ? ' equipped' : ''}${isJustEquipped ? ' just-equipped' : ''}${unavailable ? ' disabled' : ''}" role="radio" aria-checked="${isEquipped}" data-technique="${tech.id}" ${unavailable ? 'aria-disabled="true"' : ''}>
-        <span class="spell-mark">${tech.mark}</span><span class="spell-name">${escapeHtml(tech.name)}</span>${isEquipped ? '<i>EQUIPPED</i>' : (unavailable ? '<i>UNAVAILABLE</i>' : '')}
+        ${kitMark(tech.icon)}<span class="spell-name">${escapeHtml(tech.name)}</span>${isEquipped ? '<i>EQUIPPED</i>' : (unavailable ? '<i>UNAVAILABLE</i>' : '')}
         <small>${escapeHtml(ARMORY_SUMMARIES[tech.id] ?? tech.line)}</small></button>`,tech.id,'technique',tech.name);
     }).join('');
   }
@@ -2640,7 +2649,7 @@ function renderInspectorLists() {
       const isSelected = spell.id === armoryLocation.highlightedItem && armoryLocation.category === 'sorcery';
       const isJustEquipped = spell.equipped && lastEquippedCategory === 'sorcery' && lastEquippedItemId === spell.id;
       return compactEquipmentRow(`<button type="button" class="spell-card${isSelected ? ' selected' : ''}${spell.equipped ? ' equipped' : ''}${isJustEquipped ? ' just-equipped' : ''}" role="radio" aria-checked="${spell.equipped}" data-spell="${spell.id}">
-        <span class="spell-mark">${spell.mark}</span><span class="spell-name">${escapeHtml(spell.name)}</span>${spell.equipped ? '<i>EQUIPPED</i>' : ''}
+        ${kitMark(spell.icon)}<span class="spell-name">${escapeHtml(spell.name)}</span>${spell.equipped ? '<i>EQUIPPED</i>' : ''}
         <small>${escapeHtml(ARMORY_SUMMARIES[spell.id] ?? spell.line)}</small></button>`,spell.id,'sorcery',spell.name);
     }).join('');
   }
@@ -2656,7 +2665,7 @@ function renderInspectorLists() {
       const isSelected = u.id === armoryLocation.highlightedItem && armoryLocation.category === 'masterstroke';
       const isJustEquipped = u.equipped && lastEquippedCategory === 'masterstroke' && lastEquippedItemId === u.id;
       return compactEquipmentRow(`<button type="button" class="spell-card ultimate-card${isSelected ? ' selected' : ''}${u.equipped ? ' equipped' : ''}${isJustEquipped ? ' just-equipped' : ''}" role="radio" aria-checked="${u.equipped}" data-ultimate="${u.id}">
-        <span class="spell-mark">${u.mark}</span><span class="spell-name">${escapeHtml(u.name)}</span>${u.equipped ? '<i>EQUIPPED</i>' : ''}
+        ${kitMark(u.icon)}<span class="spell-name">${escapeHtml(u.name)}</span>${u.equipped ? '<i>EQUIPPED</i>' : ''}
         <small>${escapeHtml(ARMORY_SUMMARIES[u.id] ?? u.line)}</small></button>`,u.id,'masterstroke',u.name);
     }).join('');
   }
@@ -2672,7 +2681,7 @@ function updateInspectorDetailCard() {
   if (cat === 'technique') {
     const tech = SWORD_TECHNIQUES.find((t) => t.id === id) || SWORD_TECHNIQUES[0];
     const factsText = typeof tech.facts === 'function' ? tech.facts(GAME) : tech.facts;
-    $('#inspector-card-mark').textContent = tech.mark;
+    setKitIcon($('#inspector-card-mark'), tech.icon);
     $('#inspector-card-name').textContent = tech.name;
     $('#inspector-card-desc').textContent = tech.line;
     $('#inspector-card-facts').textContent = factsText;
@@ -2695,7 +2704,7 @@ function updateInspectorDetailCard() {
   } else if (cat === 'sorcery') {
     const spell = view.spells.find((s) => s.id === id) || view.spells[0];
     const isEquipped = settings.get('loadout.spell') === spell.id;
-    $('#inspector-card-mark').textContent = spell.mark;
+    setKitIcon($('#inspector-card-mark'), spell.icon);
     $('#inspector-card-name').textContent = spell.name;
     $('#inspector-card-desc').textContent = spell.line;
     $('#inspector-card-facts').textContent = spell.facts;
@@ -2709,7 +2718,7 @@ function updateInspectorDetailCard() {
   } else if (cat === 'masterstroke') {
     const ult = view.ultimates.find((u) => u.id === id) || view.ultimates[0];
     const isEquipped = settings.get('loadout.ultimate') === ult.id;
-    $('#inspector-card-mark').textContent = ult.mark;
+    setKitIcon($('#inspector-card-mark'), ult.icon);
     $('#inspector-card-name').textContent = ult.name;
     $('#inspector-card-desc').textContent = ult.line;
     $('#inspector-card-facts').textContent = ult.facts;
@@ -3368,7 +3377,7 @@ function renderPreparedArmory() {
   const change = (slot, to, way, label) => to ? `<button type="button" class="prepared-turn" data-prepared-slot="${slot.slot}" data-prepared-to="${to}" data-way="${way}" aria-label="Slot ${slot.key}: ${label} ${escapeHtml(SPELLS[to].label)}">${way === 'previous' ? '‹' : '›'}</button>` : '';
   root.innerHTML = '<p class="armory-slot">PREPARED SPELLS</p><p class="panel-copy">During Chivalry, tap Q to cast. Hold Q briefly, then press 1, 2 or 3 to choose and cast (Q can be let go first). During startup, choosing only preselects. The starting spell is marked ★.</p>'
     + '<div class="prepared-slots">' + preparedArmoryView(starting, prepared).map((slot) => `<div class="prepared-slot spell-card${slot.starting ? ' equipped' : ''}" data-spell="${slot.id}">
-      <kbd>${slot.key}</kbd><span class="spell-mark">${slot.mark}</span><span class="spell-name">${escapeHtml(slot.name)}</span>
+      <kbd>${slot.key}</kbd>${kitMark(slot.icon)}<span class="spell-name">${escapeHtml(slot.name)}</span>
       ${slot.starting ? '<i>★ STARTING</i>' : `<span class="prepared-turns">${change(slot, slot.previous, 'previous', 'change to')}${change(slot, slot.next, 'next', 'change to')}</span>`}</div>`).join('') + '</div>';
 }
 
