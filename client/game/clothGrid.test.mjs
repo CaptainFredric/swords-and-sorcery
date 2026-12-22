@@ -119,6 +119,19 @@ test('carried with him, a steady run still trails the cape fully (the air is the
   assert.ok(trail > 0.3, `hem should trail behind, got ${trail.toFixed(3)}`);
 });
 
+test('at SO-FIST-ICATION charge speed (12 m/s), aerodynamic wind pulls the cape stiff and nearly horizontal', () => {
+  const at = (t) => bodyFrame([0, 0, -12 * t]);
+  const grid = createClothGrid(cape, at(0).targets);
+  run(grid, 2, at);
+  const top = clothNode(grid, 1, 0);
+  const hem = clothNode(grid, 1, 4);
+  const trail = hem[2] - top[2];
+  const drop = top[1] - hem[1];
+  const totalLen = 0.28 * 4;
+  assert.ok(trail > totalLen * 0.9, `cape should stream stiffly back (>90% of ${totalLen.toFixed(2)}m), got ${trail.toFixed(3)}m`);
+  assert.ok(drop < totalLen * 0.25, `cape should stay nearly horizontal at 12 m/s, drop=${drop.toFixed(3)}m`);
+});
+
 test('on a hard stop the cape swings forward against him but never comes through him', () => {
   let z = 0;
   const grid = createClothGrid(cape, bodyFrame([0, 0, 0]).targets);

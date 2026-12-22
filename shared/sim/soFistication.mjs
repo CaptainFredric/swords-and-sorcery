@@ -381,8 +381,8 @@ const p=room.players.get(b.operatorId);
  if(!chargeHeld)b.chargeSpent=false;
  if(chargeHeld&&!b.chargeSpent&&b.pressure>=25)b.charging=true;
  if(!chargeHeld){b.charging=false;b.chargeDirection=0;}
- if(b.charging){b.pressure=Math.max(0,b.pressure-(4+.07*b.speed*b.speed)*(1+failed.length*.18+(b.components.Drive.health<=0?.5:0))*dt);if(b.pressure<=0){b.charging=false;b.chargeSpent=true;}}
- else b.pressure=Math.min(100,b.pressure+(Math.abs(b.speed)>6?5:13)*(b.components.Drive.health<=0?.5:1)*dt);
+ if(b.charging){b.pressure=Math.max(0,b.pressure-(3.6+.066*b.speed*b.speed)*(1+failed.length*.18+(b.components.Drive.health<=0?.5:0))*dt);if(b.pressure<=0){b.charging=false;b.chargeSpent=true;}}
+ else b.pressure=Math.min(100,b.pressure+(Math.abs(b.speed)>6?8:19)*(b.components.Drive.health<=0?.5:1)*dt);
  if(reverseSkill&&b.charging){const debt=SIEGE_SKILLS.beatToThePunch.reverseDebt*dt;b.skill.debt+=debt;}
  const affliction=siegeDisasterImpairment(b,now);
  const elevatedDrive=1-.40*clamp((b.ramLiftY??0)/SO_FIST_LIFT.maxRise,0,1);
@@ -420,7 +420,7 @@ const p=room.players.get(b.operatorId);
  const steepCoast=(Math.abs(driveForward)<.05||steepStall===0)&&!b.charging&&!shunting&&Math.abs(b.chassisPitch)>.16;
  const target=(steepCoast?-Math.sin(b.chassisPitch)*2.8:rawTarget)*slippage;
  const reversing=!steepCoast&&target*b.speed<0;
- const accel=(b.charging?(reverseSkill?SIEGE_IMPACT.ramReverseChargeAcceleration:4):steepCoast?2.2:sidewaysTurn?SO_FIST_TURN.assistAccel:(reversing||Math.abs(target)<Math.abs(b.speed)?5.8:3.8)*modeMobility)*slippage;
+ const accel=(b.charging?(reverseSkill?SIEGE_IMPACT.ramReverseChargeAcceleration:6.4):steepCoast?2.2:sidewaysTurn?SO_FIST_TURN.assistAccel:(reversing||Math.abs(target)<Math.abs(b.speed)?5.8:3.8)*modeMobility)*slippage;
  b.speed+=clamp(target-b.speed,-accel*dt,accel*dt);
  if(Math.abs(b.speed)<.001)b.speed=0;
   // Actual momentum sign, not the newly requested direction during braking.
