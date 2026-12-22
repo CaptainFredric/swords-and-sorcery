@@ -4,12 +4,17 @@
 // here stands between the chest and the head, and the head's own rise above the horizon is folded down to a few degrees
 // (its nods and glances kept, smaller). Turned about the knight's own right-hand axis, so yaw and roll are the clip's.
 //
+// And the sleepers (Restless Day) let it drop: their clips threw the head back 50 to 70 degrees, face to the sky, over a
+// slumped chest. The same swing is turned over, chin toward the chest.
+//
 // Used by scripts/splice-spellblade-body.mjs on the base GLB's clips; client/game/spellbladeModelAudit.test.mjs holds it.
 import { localPose, multiply, worldMatrices } from './glbPose.mjs';
 import { readAccessor } from './glbSkin.mjs';
 
 export const LEVELLED = ['Idle', 'Idle_Brush_Chest', 'Walk', 'Run', 'Cast', 'Crouch_Idle', 'Crouch_Walk'];
 export const LEVEL = Object.freeze({ rest: -2, rise: 0.3, neck: 0.45 });   // degrees; share of a rise kept; the neck's part
+export const SLEEPING = ['Restless_Fall_Asleep_Seated_Nod', 'Restless_Fall_Asleep_Standing_Slump', 'Restless_Sleep_Breathing_Loop'];
+export const DROOP = 0.55;                                              // degrees down for each degree up
 const RAD = Math.PI / 180;
 
 const qmul = ([ax, ay, az, aw], [bx, by, bz, bw]) => [
@@ -37,10 +42,13 @@ export function facingPitch(model, clip, time, bone = 'head') {
 /** What a rise of `pitch` degrees becomes: level and below are left, above it only a share is kept. */
 export const levelled = (pitch, { rest, rise } = LEVEL) => (pitch <= rest ? pitch : rest + (pitch - rest) * rise);
 
+/** What a sleeper's rise becomes: as far below the horizon, by DROOP. */
+export const drooped = (pitch) => (pitch <= 0 ? pitch : -pitch * DROOP);
+
 /**
- * New neck and head rotation keys for the levelled clips of `model`: Map(clip -> { bone: { times, values } }).
+ * New neck and head rotation keys for the levelled clips of `model` (and the sleepers'): Map(clip -> { bone: { times, values } }).
  */
-export function levelKeys(model, clips = LEVELLED) {
+export function levelKeys(model, clips = [...LEVELLED, ...SLEEPING]) {
   const at = (name) => model.gltf.nodes.findIndex((n) => n.name === name);
   const neck = at('neck'), head = at('head'), out = new Map();
   for (const clip of clips) {
@@ -51,7 +59,7 @@ export function levelKeys(model, clips = LEVELLED) {
     const keys = { neck: { times: track(neck).times, values: [] }, head: { times: track(head).times, values: [] } };
     const solve = (time) => {
       const pose = localPose(model, [{ clip, time, weight: 1 }]), world = worldTurns(model, pose);
-      const pitch = facingPitch(model, clip, time), down = (pitch - levelled(pitch)) * RAD;
+      const pitch = facingPitch(model, clip, time), down = (pitch - (SLEEPING.includes(clip) ? drooped : levelled)(pitch)) * RAD;
       const turn = (angle) => [-Math.sin(angle / 2), 0, 0, Math.cos(angle / 2)];       // (nose down about his right)
       const local = (parentWorld, q, r) => unit(qmul(conj(parentWorld), qmul(q, qmul(parentWorld, r))));
       const neckLocal = local(world[model.parent[neck]], turn(down * LEVEL.neck), pose[neck].r);

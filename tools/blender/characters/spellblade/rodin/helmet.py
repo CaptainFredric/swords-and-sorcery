@@ -55,6 +55,9 @@ GUARD = [(0.140, 0.008, 1.794), (0.140, 0.130, 1.790), (0.1745, 0.014, 1.788), (
 RECESS = both((0.128, 0.040, 1.786), (0.128, 0.150, 1.786), (0.034, 0.236, 1.786), (0.118, 0.040, 1.612), (0.112, 0.146, 1.606), (0.030, 0.222, 1.592))
 COLUMN = [(0.112, 0.100, 1.778), (0.112, 0.176, 1.778), (0.142, 0.100, 1.778), (0.139, 0.158, 1.778),
           (0.106, 0.100, 1.622), (0.106, 0.166, 1.612), (0.132, 0.100, 1.630), (0.130, 0.150, 1.620)]
+# the chin: a shallow keel of steel closing the face from below (a head thrown back showed a black bucket there)
+CHIN = both((0.113, 0.060, 1.622), (0.106, 0.146, 1.611), (0.028, 0.2215, 1.5985), (0.092, 0.066, 1.596), (0.086, 0.136, 1.589),
+            (0, 0.060, 1.578), (0, 0.205, 1.576))
 # the ridge: a strip over the crown and the keel that comes down between the eyes
 STRIP = both((0.043, 0.030, 1.972), (0.040, 0.236, 1.904), (0.046, 0.030, 1.956), (0.043, 0.236, 1.886))
 KEEL = both((0.033, 0.222, 1.912), (0.033, 0.276, 1.904), (0, 0.302, 1.908),
@@ -180,6 +183,7 @@ def forge_helmet(objects: dict, padding_uv, nearest) -> dict:
     jaw.solid(RECESS, lambda n, c: "dark", chamfer=0)
     jaw.pair(COLUMN, by_light("low", "shade", "dark"), edge="low")
     jaw.pair([face_at(s, z, o) for s, z in PLATE for o in (-0.030, 0.003)], by_light("steel", "band", "shade"))
+    jaw.solid(CHIN, by_light("steel", "band", "low"))
     for bar in LINE:
         visor.pair([face_at(s, z, o) for s, z in bar for o in (-0.012, 0.0015)], lambda n, c: "edge", chamfer=0)
     for profile, half in CREST:
