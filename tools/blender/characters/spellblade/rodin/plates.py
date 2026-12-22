@@ -40,6 +40,7 @@ SUIT_COLLAR = 1.42            # metres: no suit on the trunk above this
 WAIST = (1.08, 1.35)          # metres: the trunk passes from pelvis through spine to chest over this height
 SCARF_FLOOR = 1.15            # metres: red cloth above this is the scarf and the cape's top
 SCARF_HEM = (1.30, 11.0)       # the scarf's lower edge at the back: z = first + second * x^2 (metres, before the rest lift)
+HEM = (1.470, -0.06)          # metres: where the scarf ends at the back, and how far back that is
 STAINS = (0.05, 1.20, 1.70)   # metres: the back from the waist to the shoulders (further forward than, above, below)
 SEAT = (0.0, -0.21, 0.15, 1.07)   # metres: behind this, from here to here across, below the belt
 SAND_ROUNDS = 4
@@ -442,6 +443,45 @@ def _face_colours(me) -> np.ndarray:
     uv = uv.reshape(-1, 2)
     uv = np.array([uv[p.loop_start:p.loop_start + p.loop_total].mean(0) for p in me.polygons])
     return px[(uv[:, 1] % 1 * h).astype(int) % h, (uv[:, 0] % 1 * w).astype(int) % w, :3]
+
+
+def _is_red(c) -> np.ndarray:
+    return (c[:, 0] > 0.14) & (c[:, 0] > 1.9 * c[:, 1]) & (c[:, 0] > 1.8 * c[:, 2])
+
+
+def hem_scarf(obj, padding_uv) -> dict:
+    """The scarf's back edge, which the cape's cut left in torn triangles over the game's cape: cut straight at `HEM`.
+    With it go the red scraps of that cape under the belt, and the red its paint bled onto the dark cloth in the shoulders."""
+    me = obj.data
+    c = _face_colours(me)
+    red = _is_red(c)
+    dark = (c.mean(1) < SHOULDER[2]) & (c[:, 0] < 1.5 * c[:, 2])     # (the scarf's own shade is dark too, but red)
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    cloth = bm.faces.layers.int.new("red")
+    bm.faces.ensure_lookup_table()
+    uv = bm.loops.layers.uv.active
+    fringe, bled = [], 0
+    for f in bm.faces:
+        m = f.calc_center_median()
+        f[cloth] = int(red[f.index] and m.y < HEM[1] and m.z > SCARF_FLOOR)
+        if red[f.index] and obj.name.startswith("Breastplate") and m.y < 0 and m.z < 1.10:
+            fringe.append(f)
+        elif dark[f.index] and obj.name.startswith("Pauldron") and abs(m.x) < SHOULDER[1]:
+            for loop in f.loops:
+                loop[uv].uv = padding_uv
+            bled += 1
+    bmesh.ops.delete(bm, geom=fringe, context="FACES")
+    faces = [f for f in bm.faces if f[cloth]]
+    bmesh.ops.bisect_plane(bm, geom=list({g for f in faces for g in (*f.verts, *f.edges, f)}), dist=1e-5,
+                           plane_co=(0, 0, HEM[0]), plane_no=(0, 0, 1))
+    below = [f for f in bm.faces if f[cloth] and f.calc_center_median().z < HEM[0]]
+    bmesh.ops.delete(bm, geom=below, context="FACES")
+    bm.faces.layers.int.remove(cloth)
+    bm.to_mesh(me)
+    bm.free()
+    me.update()
+    return {"fringe": len(fringe), "below": len(below), "bled": bled}
 
 
 def bind_scarf(obj) -> dict:
@@ -890,6 +930,7 @@ def build_plates(rig, objects: dict, padding_uv, cuffs: dict) -> dict:
     suit = undersuit(objects, padding_uv)
     report["undersuit"] = {"faces": len(suit.data.polygons), "exposed": suit["exposed"]}
     mark_suit(suit)
+    report["hem"] = {name: hem_scarf(objects[name], padding_uv) for name in ("Breastplate", "Pauldron.L", "Pauldron.R")}
     report["scarf"] = {name: bind_scarf(objects[name]) for name in ("Breastplate", "Pauldron.L", "Pauldron.R")}
     report["trunk"] = bind_trunk(objects["Breastplate"])
     report["stains"] = {name: clean_stains(objects[name], padding_uv) for name in PLATE_PARTS if not name.startswith(("Greave", "Boot"))}
