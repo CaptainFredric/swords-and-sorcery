@@ -1,0 +1,307 @@
+// The rest of the Spellblade's kit, performed in the Armory: every spell, both Sword Techniques and the All-Natural
+// Disaster, each done to somebody, as a match does it. Sheets like the first three ultimates' (showcaseSheets.mjs, which
+// says how a sheet is read, and lists them all together); ArmoryShowcase.mjs makes them real.
+//
+// Each is laid out on a line: he turns side on to the camera (RANGE_TURN, to his left: the right of the screen), and
+// whoever it is done to is on that line, so many metres out. Rivals are the Siege Workshop's knights
+// (siegeWorkshopPreviewPlan.mjs), whose range is that line: [out to his left, along it].
+//
+// keepsCue: the card has a sound of its own (armorySound.mjs), heard as it is pressed; the sheet adds only what follows.
+
+import { SWORD_STRIKE_TIMES } from '../../shared/src/combat.mjs';
+import { SPELLS } from '../../shared/src/spells.mjs';
+import { SWORD_TECHNIQUE_CONTRACTS } from '../../shared/src/swordTechniqueContracts.mjs';
+import { DISASTER_CLIPS, resolveSpellbladeAnimationPlan, swordTechniqueAnimationPlan } from '../game/spellbladeAnimationPlan.mjs';
+import { armoryPose } from './armoryPreview.mjs';
+import { knight } from './siegeWorkshopPreviewPlan.mjs';
+import { keyed } from './tour/tourFights.mjs';
+
+// (that way is open green for nearly nine metres)
+export const RANGE_TURN = 1.78;
+const LINE = [-Math.sin(RANGE_TURN), -Math.cos(RANGE_TURN)];
+/** A point on the line in the showcase's frame: `along` it, `across` to its left. */
+export const onLine = (along, across = 0) => [LINE[0] * along + LINE[1] * across, LINE[1] * along - LINE[0] * across];
+const point = (along, y, across = 0) => { const [x, z] = onLine(along, across); return [x, y, z]; };
+
+const clamp01 = (t) => Math.max(0, Math.min(1, t));
+const smooth = (t) => { const s = clamp01(t); return s * s * (3 - 2 * s); };
+const between = (t, a, b) => clamp01((t - a) / (b - a));
+const idle = (t) => ({ clip: 'Idle', time: t, loop: true });
+
+// a knight of the range, stood in the showcase's frame. behind: he comes from the other end of the line.
+function rival(sheet, { behind = false } = {}) {
+  const spin = RANGE_TURN + (behind ? 0 : Math.PI);
+  const turned = ({ x, z }) => ({ x: x * Math.cos(spin) + z * Math.sin(spin), z: -x * Math.sin(spin) + z * Math.cos(spin) });
+  const play = knight(sheet);
+  return (t) => {
+    const pose = play(t);
+    if (!pose) return { hidden: true };
+    return {
+      ...pose, ...turned(pose), heading: pose.heading + spin,
+      death: pose.death ? { ...pose.death, push: turned(pose.death.push) } : null,
+      reactions: pose.reactions.map((r) => ({ ...r, push: turned(r.push) })),
+    };
+  };
+}
+
+// side on for as long as it lasts, then round to the front again
+const turning = (t, back, end) => keyed([[0, 0], [0.4, RANGE_TURN], [back, RANGE_TURN], [end - 0.1, 0]], t);
+// where he is, `advance` metres along the line
+const stood = (advance) => { const [x, z] = onLine(advance); return { x, z }; };
+const hero = (pose) => ({ gesture: null, crouch: 0, rotations: [], reactions: [], lift: 0, ...pose });
+const framing = (end, points, options = {}) => ({
+  shots: [{ at: 0, points: points.map(([along, reach]) => [...onLine(along), reach]), fov: 46, ...options }],
+  weight: [[0, 0], [0.55, 1], [end - 0.7, 1], [end, 0]],
+});
+
+// --- the spells ------------------------------------------------------------------------------------------------------
+// He gathers it in his palm (the game's own time for it) and lets it go down the line.
+const CAST_AT = 0.7;
+const casting = (at, gather) => (t) => (t < at || t > at + gather + 0.42 ? idle(t) : resolveSpellbladeAnimationPlan({
+  state: 'cast', player: { alive: true, castPoseStartAt: at, castPoseReleaseAt: at + gather, velocity: { x: 0, y: 0, z: 0 }, grounded: true }, serverNow: t, localTime: t,
+}));
+
+function spellSheet({ id, seconds, light, rivals, cues = [], points, gather = SPELLS[id].gatherSec, more = {} }) {
+  const release = CAST_AT + gather, plan = casting(CAST_AT, gather);
+  return Object.freeze({
+    id, duration: seconds, keepsCue: true, palmLight: light, level: 1.5, beats: { release },
+    // (what he held up in his palm has gone, once it is thrown)
+    hero: (t) => hero({ plan: plan(t), turn: turning(t, seconds - 0.85, seconds), empty: t >= release && t < seconds - 0.25, ...more }),
+    rivals,
+    cues: [{ at: CAST_AT, type: 'gather', spell: id }, ...cues].sort((a, b) => a.at - b.at),
+    framing: framing(seconds, points),
+  });
+}
+const flown = (spell, from, to) => CAST_AT + SPELLS[spell].gatherSec + (to - from) / SPELLS[spell].speed;
+
+const FIRE_HIT = flown('fireball', 0.6, 4.3);
+const fireball = spellSheet({
+  id: 'fireball', seconds: 3.7, light: { color: 0xff7a2a, intensity: 1.2 }, points: [[0, 0.8], [6.2, 0.8]],
+  cues: [{ at: CAST_AT + SPELLS.fireball.gatherSec, type: 'shoot', spell: 'fireball', to: point(4.3, 1.1) }],
+  rivals: [rival({
+    path: [[0.1, 0, 7.4], [FIRE_HIT, 0, 4.6]], blows: [FIRE_HIT], dies: FIRE_HIT,
+    thrown: { at: FIRE_HIT, over: 0.65, x: 0.15, z: 6.4, lift: 0.8 }, burning: [FIRE_HIT, 3.2],
+  })],
+});
+
+const FROST_HIT = flown('frostfire', 0.6, 4.6);
+const frostfire = spellSheet({
+  id: 'frostfire', seconds: 3.9, light: { color: 0x7fd6ff, intensity: 1.2 }, points: [[0, 0.8], [5.8, 0.8]],
+  cues: [{ at: CAST_AT + SPELLS.frostfire.gatherSec, type: 'shoot', spell: 'frostfire', to: point(4.7, 1.2) }],
+  // he comes on as before, only much slower
+  rivals: [rival({
+    path: [[0.1, 0, 7.6], [FROST_HIT, 0, 4.9], [FROST_HIT + 0.35, 0, 4.85], [3.7, 0, 3.6]], gait: null,
+    blows: [FROST_HIT], chilled: [FROST_HIT, 9],
+  })],
+});
+
+const CORE_LANDS = flown('coreflagration', 0.6, 4.4), CORE_BLOWS = CORE_LANDS + SPELLS.coreflagration.core.fuseSec;
+const coreflagration = spellSheet({
+  id: 'coreflagration', seconds: 4.2, light: { color: 0xff7a2a, intensity: 1.2 }, points: [[0, 0.8], [6.4, 1.0]],
+  cues: [
+    { at: CAST_AT + SPELLS.coreflagration.gatherSec, type: 'shoot', spell: 'coreflagration', to: point(4.4, 0.16), arms: SPELLS.coreflagration.core.fuseSec },
+    { at: CORE_BLOWS, type: 'erupt', point: point(4.4, 0.16) },
+  ],
+  // one is caught by the first burst and is still finding his feet at the second; the other walks up to look
+  rivals: [
+    rival({
+      path: [[0.1, 0.3, 7.4], [CORE_LANDS, 0.5, 4.9]], blows: [CORE_LANDS], clips: [[0, 'Idle', { loop: true }], [CORE_LANDS, 'Stagger']],
+      dies: CORE_BLOWS, thrown: { at: CORE_BLOWS, over: 0.75, x: 0.8, z: 6.8, lift: 1.3 }, burning: [CORE_BLOWS, 3.8],
+    }),
+    rival({
+      from: 0.2, path: [[0.2, -0.9, 8.0], [CORE_BLOWS, -0.7, 5.4]], dies: CORE_BLOWS, blows: [CORE_BLOWS],
+      thrown: { at: CORE_BLOWS, over: 0.7, x: -1.5, z: 6.6, lift: 0.9 }, burning: [CORE_BLOWS, 3.8],
+    }),
+  ],
+});
+
+const GALE_OUT = CAST_AT + SPELLS.gale.gatherSec, GALE_HIT = GALE_OUT + 0.08;
+const gale = spellSheet({
+  id: 'gale', seconds: 3.9, light: { color: 0x7fd08e, intensity: 0.9 }, points: [[0, 0.8], [6.6, 1.0]],
+  cues: [{ at: GALE_OUT, type: 'gale', rival: 0 }],
+  rivals: [
+    rival({
+      path: [[0.1, 0, 7.2], [GALE_OUT - 0.2, 0, 3.0]], clips: [[0, 'Slash_1', { rate: 0.6 }]], blows: [GALE_HIT], dies: GALE_HIT + 0.9,
+      thrown: { at: GALE_HIT, over: 0.9, x: -0.3, z: 7.2, lift: 1.4 },
+    }),
+    rival({
+      from: 0.2, path: [[0.2, 1.0, 8.2], [GALE_HIT, 0.9, 5.0]], blows: [GALE_HIT], dies: GALE_HIT + 0.9,
+      thrown: { at: GALE_HIT + 0.05, over: 0.8, x: 1.5, z: 7.9, lift: 1.0 },
+    }),
+  ],
+});
+
+// Line of Conduct: the bolt, whoever stands in it, and the wire it leaves live behind it for a second, for the one
+// who thought it was over.
+const CONDUCT_OUT = CAST_AT + SPELLS.line_of_conduct.gatherSec, WIRE_MET = CONDUCT_OUT + 0.62;
+const conduct = spellSheet({
+  id: 'line_of_conduct', seconds: 4.0, light: { color: 0xffe08a, intensity: 1.1 }, points: [[0, 0.8], [6.3, 0.9]],
+  more: { sparking: true },
+  cues: [
+    { at: CONDUCT_OUT, type: 'conduct', to: point(7.6, 1.15) },
+    { at: CONDUCT_OUT + 0.02, type: 'shock', rival: 0 },
+    { at: WIRE_MET, type: 'shock', rival: 1, wire: true },
+  ],
+  rivals: [
+    rival({
+      path: [[0.1, 0, 7.2], [CONDUCT_OUT, 0, 4.0]], blows: [CONDUCT_OUT, CONDUCT_OUT + 0.3], dies: CONDUCT_OUT + 0.55,
+      clips: [[0, 'Idle', { loop: true }], [CONDUCT_OUT, 'Stagger']],
+    }),
+    rival({
+      from: 0.7, path: [[0.7, 2.6, 7.2], [WIRE_MET, 0.1, 5.8]], blows: [WIRE_MET, WIRE_MET + 0.35],
+      clips: [[0, 'Idle', { loop: true }], [WIRE_MET, 'Stagger', { rate: 0.6 }], [WIRE_MET + 0.95, 'Idle', { loop: true }]],
+    }),
+  ],
+});
+
+// Sheathe in Steel: his fist to his chest and the plate takes; a blow glances off it; and he Dashes, plate first,
+// into whoever dealt it. Then he walks back to his place.
+const STEEL = Object.freeze({ call: 0.1, blow: 1.35, dash: 1.85, ram: 1.96, back: 2.75, home: 4.1, seconds: 4.7 });
+const STEEL_OUT = 1.9;
+const walkBack = (t, from, until, out) => {
+  // (round, back to where he stood, and round again)
+  const turn = keyed([[from, RANGE_TURN], [from + 0.35, RANGE_TURN + Math.PI], [until, RANGE_TURN + Math.PI], [until + 0.45, 2 * Math.PI]], t);
+  const u = between(t, from + 0.3, until);
+  return { ...stood(out * (1 - u)), turn, plan: u > 0 && u < 1 ? { clip: 'Walk', time: (t - from) * (out / (until - from - 0.3)) / 1.7, loop: true } : idle(t) };
+};
+const steel = Object.freeze({
+  id: 'steel', keepsCue: true, duration: STEEL.seconds, palmLight: { color: 0xabc8e6, intensity: 0.6 }, level: 1.4, beats: STEEL,
+  hero(t) {
+    const age = t - STEEL.call;
+    const plate = { strength: age < 0 ? 0 : smooth(age / 0.12) * (1 - between(t, STEEL.home - 0.6, STEEL.home + 0.3)), ripple: age >= 0 ? age : null };
+    const gesture = t < 1.05 ? armoryPose('steel', t) : null;
+    if (gesture) {
+      const fade = 1 - between(t, 0.8, 1.05);
+      for (const arm of ['spell', 'sword']) if (gesture[arm]) gesture[arm] = { ...gesture[arm], weight: gesture[arm].weight * fade };
+      gesture.fist *= fade;
+    }
+    if (t >= STEEL.back) return hero({ ...walkBack(t, STEEL.back, STEEL.home, STEEL_OUT), steel: plate });
+    const dash = t >= STEEL.dash && t < STEEL.dash + 0.4;
+    return hero({
+      plan: dash ? { clip: 'Dash', time: t - STEEL.dash, loop: false } : idle(t), gesture, steel: plate,
+      turn: keyed([[0, 0], [0.75, 0], [1.1, RANGE_TURN]], t), ...stood(STEEL_OUT * smooth(between(t, STEEL.dash, STEEL.dash + 0.28))),
+      reactions: t >= STEEL.blow ? [{ kind: 'block', at: STEEL.blow, push: { x: -LINE[0], z: -LINE[1] }, strength: 0.35 }] : [],
+    });
+  },
+  rivals: [rival({
+    from: 0.1, path: [[0.1, 0, 6.6], [STEEL.blow - SWORD_STRIKE_TIMES[0], 0, 1.75]],
+    clips: [[0, 'Idle', { loop: true }], [STEEL.blow - SWORD_STRIKE_TIMES[0], 'Slash_1'], [STEEL.blow + 0.02, 'Stagger', { rate: 0.8 }]],
+    blows: [STEEL.ram], dies: STEEL.ram, thrown: { at: STEEL.ram, over: 0.7, x: 0.2, z: 5.6, lift: 1.0 },
+  })],
+  cues: [
+    { at: STEEL.call, type: 'steel' },
+    { at: STEEL.blow - 0.2, type: 'swing', by: 0 },
+    { at: STEEL.blow, type: 'glance', rival: 0 },
+    { at: STEEL.dash, type: 'dash' },
+    { at: STEEL.ram, type: 'ram', rival: 0 },
+  ],
+  framing: framing(STEEL.seconds, [[0, 0.8], [5.3, 0.8]]),
+});
+
+// --- the Sword Techniques --------------------------------------------------------------------------------------------
+// Rigid Riposte: a rival's cut is met on the way in, and the point goes on through it.
+const RIPOSTE = SWORD_TECHNIQUE_CONTRACTS.rigid_riposte;
+const RIP = Object.freeze({ at: 1.1, meet: 1.1 + 0.19, thrust: 1.1 + RIPOSTE.activeFrom, hit: 1.1 + 0.36, over: 1.1 + RIPOSTE.activeUntil + RIPOSTE.recovery, home: 3.7, seconds: 4.3 });
+const RIP_OUT = 1.7;
+const riposte = Object.freeze({
+  id: 'rigid_riposte', keepsCue: true, duration: RIP.seconds, palmLight: { color: 0x8fd3ff, intensity: 0.5 }, level: 1.45, beats: RIP,
+  hero(t) {
+    if (t >= RIP.over + 0.35) return hero(walkBack(t, RIP.over + 0.35, RIP.home, RIP_OUT));
+    const action = t < RIP.at || t >= RIP.over ? null : { id: 'rigid_riposte', phase: t < RIP.at + RIPOSTE.activeUntil ? 'active' : 'recovery', startedAt: RIP.at };
+    return hero({
+      plan: action ? swordTechniqueAnimationPlan(action, t) : idle(t), turn: turning(t, 99, 100),
+      ...stood(RIP_OUT * smooth(between(t, RIP.thrust - 0.02, RIP.at + RIPOSTE.activeUntil))),
+    });
+  },
+  rivals: [rival({
+    path: [[0.05, 0, 7.0], [RIP.meet - SWORD_STRIKE_TIMES[0], 0, 2.35]],
+    clips: [[0, 'Idle', { loop: true }], [RIP.meet - SWORD_STRIKE_TIMES[0], 'Slash_1'], [RIP.meet + 0.02, 'Stagger']],
+    blows: [RIP.meet, RIP.hit], dies: RIP.hit, thrown: { at: RIP.hit, over: 0.6, x: 0.1, z: 5.4, lift: 0.4, lean: 0.8 },
+  })],
+  cues: [
+    { at: RIP.meet - 0.2, type: 'swing', by: 0 },
+    { at: RIP.at, type: 'riposte' },
+    { at: RIP.meet, type: 'parry', rival: 0 },
+    { at: RIP.thrust, type: 'thrust' },
+    { at: RIP.hit, type: 'pierce', rival: 0 },
+  ],
+  framing: framing(RIP.seconds, [[0, 0.8], [5.2, 0.8]]),
+});
+
+// Cutting Corners: one from each side, and the blade goes round for both of them. It rings on the first one's sword
+// (where the blade is, it guards), and cuts whoever is there each time it comes by.
+const WHIRL = SWORD_TECHNIQUE_CONTRACTS.whirl_wind;
+const TURNS = 3;
+const COR = Object.freeze({ at: 1.15, over: 1.15 + TURNS * WHIRL.revolutionSeconds, seconds: 4.0 });
+const pass = (n, share) => COR.at + (n + share) * WHIRL.revolutionSeconds;
+// (the blade goes round to its owner's right first: ahead at the start of each turn, behind him half-way round)
+const FRONT = [pass(1, 0.04), pass(2, 0.04)], BEHIND = [pass(0, 0.52), pass(1, 0.52)];
+const corners = Object.freeze({
+  id: 'whirl_wind', keepsCue: true, duration: COR.seconds, palmLight: { color: 0x8fd3ff, intensity: 0.5 }, level: 1.45, beats: COR,
+  hero(t) {
+    const recovery = t >= COR.over && t < COR.over + WHIRL.recovery;
+    const action = t < COR.at || t >= COR.over + WHIRL.recovery ? null
+      : { id: 'whirl_wind', phase: recovery ? 'recovery' : 'active', startedAt: COR.at, endsAt: COR.over + WHIRL.recovery };
+    return hero({ plan: action ? swordTechniqueAnimationPlan(action, t) : idle(t), turn: turning(t, COR.seconds - 0.8, COR.seconds), whirl: t >= COR.at && t < COR.over });
+  },
+  rivals: [
+    rival({
+      path: [[0.05, 0, 6.6], [COR.at - 0.12, 0, 2.0]], blows: FRONT, dies: FRONT[1],
+      clips: [[0, 'Slash_1'], [COR.at - 0.12, 'Slash_1'], [COR.at + 0.05, 'Stagger'], [FRONT[0], 'Stagger']],
+      thrown: { at: FRONT[1], over: 0.55, x: -0.7, z: 3.9, lift: 0.5 },
+    }),
+    rival({
+      from: 0.35, path: [[0.35, 0, 3.4], [COR.at - 0.05, 0, 1.95]], blows: BEHIND, dies: BEHIND[1],
+      clips: [[0, 'Slash_1', { rate: 0.7 }], [BEHIND[0], 'Stagger']], thrown: { at: BEHIND[1], over: 0.55, x: 0.6, z: 3.3, lift: 0.5 },
+    }, { behind: true }),
+  ],
+  cues: [
+    ...Array.from({ length: TURNS }, (_, i) => ({ at: pass(i, 0), type: 'whirl', turn: i })),
+    { at: COR.at + 0.05, type: 'clash', rival: 0 },
+    { at: BEHIND[0], type: 'hit', rival: 1 }, { at: BEHIND[1], type: 'hit', rival: 1, heavy: true },
+    { at: FRONT[0], type: 'hit', rival: 0 }, { at: FRONT[1], type: 'hit', rival: 0, heavy: true },
+  ].sort((a, b) => a.at - b.at),
+  framing: framing(COR.seconds, [[-3.3, 0.8], [0, 0.8], [4.1, 0.8]]),
+});
+
+// --- One Hit of Wonders ----------------------------------------------------------------------------------------------
+// The elements come to him one after another, all five; then they come down on somebody together.
+const ELEMENTS = Object.freeze([['fire', 0.1], ['frost', 0.65], ['gale', 1.2], ['lightning', 1.75], ['steel', 2.3]]);
+const SLAM = DISASTER_CLIPS.ground;
+const DIS = Object.freeze({ gather: 0.45, windup: 2.75, contact: 2.75 + SLAM.contact, up: 2.75 + SLAM.duration + 0.35, field: 1.5, seconds: 6.2 });
+const DIS_OUT = 1.45;
+/** What he has gathered by t: { fire, frost, gale, lightning, steel } (0 none, 2 whole). */
+export const infusionsAt = (t) => Object.fromEntries(ELEMENTS.map(([id, at]) => [id, t >= at + 0.3 ? 2 : t >= at ? 1 : 0]));
+const disaster = Object.freeze({
+  id: 'one_hit_of_wonders', duration: DIS.seconds, palmLight: { color: 0xffe2b0, intensity: 0.9 }, level: 1.3, beats: DIS,
+  hero(t) {
+    const { chargeGround } = DISASTER_CLIPS;
+    let plan = idle(t);
+    if (t >= DIS.gather && t < DIS.windup) plan = { clip: chargeGround.clip, time: (t - DIS.gather) % chargeGround.duration, loop: true };
+    else if (t >= DIS.windup && t < DIS.up) plan = { clip: SLAM.clip, time: Math.min(SLAM.duration - 1 / 60, t - DIS.windup), loop: false };
+    return hero({
+      plan, turn: turning(t, DIS.seconds - 0.9, DIS.seconds),
+      disaster: { phase: t < DIS.contact ? 'startup' : 'active', startedAt: 0, commitAt: DIS.contact, tiers: infusionsAt(t), field: { at: DIS.contact, until: DIS.contact + DIS.field } },
+    });
+  },
+  rivals: [
+    rival({
+      from: 1.9, path: [[1.9, 0.2, 8.0], [DIS.contact - 0.1, 0.2, 2.9]], clips: [[0, 'Guard', { hold: 0.5 }]], blows: [DIS.contact], dies: DIS.contact,
+      thrown: { at: DIS.contact, over: 0.9, x: 0.7, z: 6.6, lift: 2.0 }, burning: [DIS.contact, DIS.contact + 1.6],
+    }),
+    rival({
+      from: 2.1, path: [[2.1, -1.4, 8.2], [DIS.contact - 0.05, -1.2, 3.8]], clips: [[0, 'Idle', { loop: true }]], blows: [DIS.contact], dies: DIS.contact,
+      thrown: { at: DIS.contact + 0.04, over: 0.8, x: -2.0, z: 6.4, lift: 1.4 }, burning: [DIS.contact, DIS.contact + 1.2],
+    }),
+  ],
+  cues: [
+    ...ELEMENTS.map(([element, at]) => ({ at, type: 'infuse', element })),
+    { at: DIS.contact - 0.28, type: 'swing', heavy: true },
+    { at: DIS.contact, type: 'disaster', point: point(DIS_OUT, 0) },
+  ],
+  framing: framing(DIS.seconds, [[0, 1.2], [5.8, 1.2]], { rise: 1.7, aim: 1.2 }),
+});
+
+export const KIT_SHEETS = Object.freeze({
+  rigid_riposte: riposte, whirl_wind: corners, fireball, frostfire, gale, steel, coreflagration, line_of_conduct: conduct, one_hit_of_wonders: disaster,
+});

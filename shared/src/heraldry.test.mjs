@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { DEFAULT_EMBLEM, EMBLEMS, LEGACY_EMBLEM, canonicalEmblemId, ownedEmblems, emblemChoice, isEmblem } from './heraldry.mjs';
 
 test('Grimoirelee is the one institutional default and trident is a non-selectable legacy alias', () => {
@@ -19,8 +19,7 @@ test('earned heralds retain identity and ownership; Grimoirelee remains free', (
   const earned = ownedEmblems({ completed: { seize_thy_slayer: 1, st_perry_the_plain: 2 } });
   assert.deepEqual(earned, ['grimoirelee', 'seize_thy_slayer', 'st_perry_the_plain']);
   assert.deepEqual(ownedEmblems({ completed: {} }), ['grimoirelee']);
-  assert.ok(EMBLEMS.seize_thy_slayer.banners.CapeBanner.includes('seize-thy-slayer'));
-  assert.ok(EMBLEMS.st_perry_the_plain.banners.KitBanner.includes('st-perry-the-plain'));
+  for (const id of ['seize_thy_slayer', 'st_perry_the_plain']) assert.ok(existsSync(new URL('../..' + EMBLEMS[id].mark, import.meta.url)), `${id} has a mark to sew on`);
 });
 
 test('master, app icon and world standard use the identical approved vector contours', () => {

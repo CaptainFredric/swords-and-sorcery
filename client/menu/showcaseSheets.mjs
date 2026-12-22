@@ -1,4 +1,4 @@
-// The Armory's three ultimates, performed. Chosen in the Armory, Sunder All That Rusts, the Blazing Vortex and Spells &
+// The Armory's first three ultimates, performed (the rest of the kit: kitSheets.mjs). Chosen in the Armory, Sunder All That Rusts, the Blazing Vortex and Spells &
 // Chivalry are each shown as they are in a fight, for a few seconds: the same clips at the same timing, the same
 // effects and the same sounds, staged on the green where he stands. Written like the round's fight sheets
 // (tour/tourFights.mjs): pure, time in, poses and cues out; ArmoryShowcase.mjs makes them real. Nothing is simulated:
@@ -12,14 +12,16 @@
 // gesture (or null: the Armory's own arm gestures, armoryPreview.mjs, laid over the plan), crouch, rotations,
 // reactions (a flinch or a guard taking a blow, at its moment), turn, lift, steel: { strength, ripple } (Sheathe in
 // Steel: how hard the plate is, seconds since it was called), sunder (the blade's heat), vortex: { share, spinning,
-// lit } (the burning blade), palm: { spell, amount } (a prepared spell held up in the palm), dizzy (0..1) }.
+// lit } (the burning blade), whirl (the Technique's turning blade), sparking (a hand full of lightning), disaster:
+// { phase, startedAt, commitAt, tiers, field } (One Hit of Wonders), empty (what he held in his palm is thrown), x and z
+// (where he has gone to), palm: { spell, amount } (a prepared spell held up in the palm), dizzy (0..1) }.
 //
 // `level`: how much louder its sounds are played than another knight's at that distance, so that each sits beside
 // the card cues (armorySound.mjs) at the loudness they do (measured offline through the engine: the loudest 400 ms
 // of each within 1.5 dB of its card's cue).
 //
 // A rival's pose: { hidden } or { x, z, lift, heading, tumble (leaning back off his feet, radians), plan, death,
-// reactions }.
+// reactions, burning, chill }.
 
 import { SWORD_CHAIN, SWORD_STRIKE_TIMES } from '../../shared/src/combat.mjs';
 import { MOVEMENT } from '../../shared/src/movement.mjs';
@@ -27,6 +29,7 @@ import { SPELLS } from '../../shared/src/spells.mjs';
 import { ULTIMATES, vortexWindup } from '../../shared/src/ultimates.mjs';
 import { resolveSpellbladeAnimationPlan } from '../game/spellbladeAnimationPlan.mjs';
 import { armoryPose } from './armoryPreview.mjs';
+import { KIT_SHEETS } from './kitSheets.mjs';
 import { clipAt, keyed } from './tour/tourFights.mjs';
 
 const clamp01 = (t) => Math.max(0, Math.min(1, t));
@@ -374,9 +377,9 @@ const CHIVALRY = Object.freeze({
   },
 });
 
-export const ARMORY_SHOWCASES = Object.freeze({ sunder: SUNDER, vortex: VORTEX_SHOWCASE, chivalry: CHIVALRY });
+export const ARMORY_SHOWCASES = Object.freeze({ sunder: SUNDER, vortex: VORTEX_SHOWCASE, chivalry: CHIVALRY, ...KIT_SHEETS });
 
-/** Whether `id` is performed as a showcase (an ultimate) rather than a short gesture. */
+/** Whether `id` is performed as a showcase rather than a short gesture. */
 export function hasShowcase(id) {
   return Object.hasOwn(ARMORY_SHOWCASES, id);
 }
@@ -443,6 +446,48 @@ export function showcaseShot(points, look, { aspect = 4 / 3, clear = [0.45, 0.97
     target: [x, aim, z],
     fov,
   };
+}
+
+// How far round the camera may go to see past what stands on the green (the market well, mostly), in radians: the least
+// that does it, either way.
+const SWINGS = Object.freeze([0, ...Array.from({ length: 12 }, (_, i) => [(i + 1) * 0.08, -(i + 1) * 0.08]).flat()]);
+// (as wide as a well's roof is past its wall, and what is lower than this is seen over)
+const SIGHT = Object.freeze({ margin: 0.45, over: 1.0 });
+
+// does the level line a-b pass over a solid's footprint?
+function crosses([ax, az], [bx, bz], { center, size }) {
+  let near = 0, far = 1;
+  for (const [from, to, at, half] of [[ax, bx, center[0], size[0] / 2 + SIGHT.margin], [az, bz, center[2], size[2] / 2 + SIGHT.margin]]) {
+    const run = to - from;
+    if (Math.abs(run) < 1e-6) {
+      if (Math.abs(from - at) > half) return false;
+      continue;
+    }
+    const s = (at - half - from) / run, e = (at + half - from) / run;
+    near = Math.max(near, Math.min(s, e));
+    far = Math.min(far, Math.max(s, e));
+    if (near > far) return false;
+  }
+  return true;
+}
+
+/** showcaseShot, gone round as little as it must for every point of it to be in plain sight past `solids`. */
+export function clearShowcaseShot(points, look, options = {}, solids = []) {
+  const tall = solids.filter(({ center, size }) => center[1] + size[1] / 2 > SIGHT.over && center[1] - size[1] / 2 < 2.2);
+  let best = null;
+  for (const swing of SWINGS) {
+    const cos = Math.cos(swing), sin = Math.sin(swing);
+    const shot = showcaseShot(points, [look[0] * cos - look[1] * sin, look[0] * sin + look[1] * cos], options);
+    const eye = [shot.camera[0], shot.camera[2]];
+    // (short of the point itself: what he stands beside does not hide him)
+    const hidden = points.reduce((sum, [x, z]) => {
+      const end = [eye[0] + (x - eye[0]) * 0.94, eye[1] + (z - eye[1]) * 0.94];
+      return sum + tall.filter((solid) => crosses(eye, end, solid)).length;
+    }, 0);
+    if (!hidden) return shot;
+    if (!best || hidden < best.hidden) best = { hidden, shot };
+  }
+  return best.shot;
 }
 
 // (the game's own moments the sheets are written against, for the tests)

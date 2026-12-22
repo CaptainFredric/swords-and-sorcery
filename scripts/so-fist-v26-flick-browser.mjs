@@ -135,31 +135,29 @@ try{
   const previewClipNames=workshop.clips.get('soFist')?.map(c=>c.name)??[];
   const w={loaded:active.isAuthored,argonHand:active.argonHand,vertices,
     previewClips:previewClipNames.filter(name=>/^(1[1-9]|2[0-6])_/.test(name)),stages:[]};
+  // (a demonstration waits for everybody in it)
+  for(let i=0;i<600&&!(workshop.knight&&workshop.performance.prepare('soFist'));i++)await new Promise(r=>setTimeout(r,50));
   w.flickStarted=workshop.playPreview('ramFingerFlick');
-  workshop.update(.4);
+  workshop.update(1.35);
   const first=index?.quaternion.clone();
   const thumb=workshop.machinePivot.getObjectByName('Thumb_1');
   const thumbFirst=thumb?.quaternion.clone();
   workshop.update(.35);
   w.thumbAngle=thumbFirst?.angleTo(thumb.quaternion)??Infinity;
   w.flickAngle=first?.angleTo(index.quaternion)??0;
-  w.flickClip=workshop.previewAnimation?.layers?.has('23_Finger_Flick_Single_Target_Strike')??false;
+  w.flickClip=workshop.previewLayers?.playing.has('23_Finger_Flick_Single_Target_Strike')??false;
   w.hellpingStarted=workshop.playPreview('hellpingHand');
   for(const [time,expected] of [
     [.5,'11_HELLping_Hand_Open_Wide'],
-    [1.5,'12_HELLping_Hand_Enemy_Capture_Close'],
-    [3.5,'13_HELLping_Hand_Sustained_Crush_4s'],
-    [6.5,'14_HELLping_Hand_Release_Or_Fist_Destroyed'],
-    [7.7,'15_HELLping_Hand_Ally_Hatch_Open_Enter'],
-    [8.9,'16_HELLping_Hand_Ally_Protected_Punch'],
-    [10.2,'17_HELLping_Hand_Ally_Rear_Exit'],
-    [11.4,'18_HELLping_Hand_Vault_AltA_TwoFinger_9Stages'],
-    [13.0,'19_HELLping_Hand_Vault_AltB_MultiFinger_Claw_9Stages'],
-    [14.6,'22_HELLping_Hand_Skill_Default_Open_Palm_Idle'],
+    [2,'12_HELLping_Hand_Enemy_Capture_Close'],
+    [4,'13_HELLping_Hand_Sustained_Crush_4s'],
+    [6.5,'11_HELLping_Hand_Open_Wide'],
+    [8.6,'18_HELLping_Hand_Vault_AltA_TwoFinger_9Stages'],
+    [10.3,'22_HELLping_Hand_Skill_Default_Open_Palm_Idle'],
   ]){
     const delta=time-workshop.performance.time;
     workshop.update(delta);
-    w.stages.push({time,expected,active:[...(workshop.previewAnimation?.layers?.keys()??[])],
+    w.stages.push({time,expected,active:[...(workshop.previewLayers?.playing.keys()??[])],
       thumbAngles:(workshop.hellpingThumbParts??[]).map(part=>part.rest.angleTo(part.node.quaternion))});
   }
   s.workshop=w;

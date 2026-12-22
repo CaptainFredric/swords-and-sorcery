@@ -45,7 +45,7 @@ import { arenaGateCopy, challengeCopy, countdownSeconds, romanCount } from './me
 import { lobbyView, roomRows } from './menu/lobbyView.mjs';
 import { ARMORY_SUMMARIES, armoryView, preparedArmoryView, SWORD_TECHNIQUES } from './menu/armoryView.mjs';
 import {iconSvg} from './ui/icons.mjs';
-import {siegeArmoryView,isExperimentalSiegeMachine,EXPERIMENTAL_SIEGE_MACHINES,medescisionInfusionView,toggleMedescisionInfusion} from './menu/siegeArmoryView.mjs';
+import {siegeArmoryView,isExperimentalSiegeMachine,medescisionInfusionView,toggleMedescisionInfusion} from './menu/siegeArmoryView.mjs';
 import {practiceSiegeCopy,practiceSiegeParagraphs} from './menu/practiceSiegeStory.mjs';
 import { createArmorySelection } from './menu/armorySelection.mjs';
 import { loadArmoryCues, playArmorySound } from './menu/armorySound.mjs';
@@ -283,7 +283,7 @@ const hud = new HUD();
 const sound = new SoundEngine();
 const armoryFeedback = createArmorySelection({
   // (an ultimate performed on the model brings its own sounds, in time with it, in place of the card's cue)
-  play: (id) => (menuScene?.performs(id) ? null : playArmorySound(sound, id)),
+  play: (id) => (menuScene?.soundsItself(id) ? null : playArmorySound(sound, id)),
   preview: (id) => menuScene?.previewArmory(id),
   restore: () => menuScene?.showSpell(router.current === SCREEN_IDS.ARMORY ? settings.get('loadout.spell') : null),
 });
@@ -1601,7 +1601,7 @@ function renderSiegeHub() {
     const arenaName = arena === 'outerworks' ? 'THE OUTERWORKS' : arena === 'blackbell-foundry' ? 'BLACKBELL FOUNDRY' : 'THE HIGH GROUNDS';
     const formatText = format === 'MATCH' ? `MATCH (${rounds} ROUNDS)` : (endlessCap ? `ENDLESS (UP TO ${endlessCap} ROUNDS)` : 'ENDLESS');
     const clashText = format === 'ENDLESS' && size === 1 ? ` · ${clash ? 'SOME CLASH STARTS' : 'NO CLASH STARTS'}` : '';
-    const expText = expDrag ? ' · PROTOTYPES' : '';
+    const expText = expDrag ? ' · DRAG-OON' : '';
     const skillText = skill === 'spellblade' ? 'THE SPELLBLADE' : skill.toUpperCase();
     summaryEl.textContent = `${size}V${size} · ${arenaName} · ${formatText}${clashText}${expText} · ${skillText}`;
   }
@@ -2933,19 +2933,14 @@ function closeInspector() {
   if (backBtn && armoryLocation.region === 'kit') backBtn.textContent = '← MAIN MENU';
 }
 
-// the workshop plays a demonstration of the first three machines' Skills; the prototypes and Medescision have none yet
+// the workshop demonstrates every machine's Skills but a prototype's
 const siegeHasWorkshopDemo = (machineId) => !isExperimentalSiegeMachine(machineId);
 function updateSiegePreviewUI(skillId, unavailableSkill=null) {
   const button=$('#siege-preview-stop');
   const hint=$('#siege-preview-hint');
   if(button)button.hidden=!skillId;
   if(hint) {
-    if(unavailableSkill==='hellpingHand'||unavailableSkill==='ramFingerFlick'){
-      hint.textContent=menuScene?.siegeWorkshop?.inFlight?.has('soFist')
-        ?'LOADING ARGON V26 ARTICULATED HAND FOR PREVIEW…'
-        :'ARGON ANIMATION UNAVAILABLE · VERIFY THE V26 GLB WAS DEPLOYED.';
-      return;
-    }
+    if(unavailableSkill){hint.textContent='NO DEMONSTRATION FOR THIS ONE.';return;}
     const names={
       boltToTheOccasion:'BOLT TO THE OCCASION',
       coldHowTouching:'COLD, HOW TOUCHING',
@@ -2959,46 +2954,57 @@ function updateSiegePreviewUI(skillId, unavailableSkill=null) {
       dontTakeItOut:"DON'T TAKE IT OUT!",
       spearerOfBadNews:'SPEARER OF BAD NEWS',
       infucision:'INFUCISION',
+      razeThePasture:'RAZE THE PASTURE',
+      flightLikeHell:'FLIGHT LIKE HELL',
+      campFire:'CAMP FIRE',
+      brimmingWithPotential:'BRIMMING WITH POTENTIAL',
     };
-    if (isExperimentalSiegeMachine(armoryLocation.siegeMachine)) {
-      hint.textContent = 'EXPERIMENTAL PROTOTYPE · SELECT A SKILL TO EQUIP FOR BOTS / PRIVATE PLAY & PRACTICE.';
-    } else if (!siegeHasWorkshopDemo(armoryLocation.siegeMachine)) {
-      hint.textContent = 'SELECT A SKILL TO EQUIP IT.';
-    } else {
-      hint.textContent=skillId ? `DEMONSTRATING ${names[skillId]??'SKILL'} · TAP AGAIN TO REPLAY`
+    hint.textContent=skillId ? `DEMONSTRATING ${names[skillId]??'SKILL'} · TAP AGAIN TO REPLAY`
         :'SELECT A SKILL TO WATCH ITS WORKSHOP DEMONSTRATION.';
-    }
   }
 }
 
-function prepareSiegeSkillReorder(skillId) {
+// Where each machine's Skills stand in its list, as last arranged (the same upkeep as the Armory's equipment lists).
+const siegeSkillOrder = new Map();
+const siegeSkillsInOrder = (machineId, skills) => {
+  const order = siegeSkillOrder.get(machineId);
+  if (!order) return skills;
+  const at = (skill) => { const i = order.indexOf(skill.id); return i < 0 ? order.length : i; };
+  return [...skills].sort((a, b) => at(a) - at(b));
+};
+
+// The chosen Skill takes the place nearest the middle of what the player can see, and the others make room for it. The
+// list itself is never scrolled: what they were looking at stays where it was (as in the Spellblade's Armory).
+function prepareSiegeSkillReorder(machineId, skillId) {
   const list=$('#armory-siege-machines');
   const scroll=$('#armory-siege .siege-inspector-scroll');
   if(!list||!scroll)return () => {};
-  const before=new Map([...list.querySelectorAll('[data-siege-skill]')]
-    .map(node=>[node.dataset.siegeSkill,node.getBoundingClientRect()]));
+  const rows=[...list.querySelectorAll('.siege-equipment-row')];
+  const idOf=row=>row.querySelector('[data-siege-skill]')?.dataset.siegeSkill;
+  const before=new Map(rows.map(row=>[idOf(row),row.getBoundingClientRect()]));
   const scrollTop=scroll.scrollTop;
+  const box=scroll.getBoundingClientRect();
+  const middle=(box.top+box.bottom)/2;
+  const seen=rows.filter(row=>{const r=before.get(idOf(row));return r.top>=box.top-2&&r.bottom<=box.bottom+2;});
+  const off=row=>{const r=before.get(idOf(row));return Math.abs((r.top+r.bottom)/2-middle);};
+  const place=seen.sort((a,b)=>off(a)-off(b))[0];
+  const order=rows.map(idOf);
+  const from=order.indexOf(skillId),to=place?order.indexOf(idOf(place)):-1;
+  if(from>=0&&to>=0){order.splice(from,1);order.splice(to,0,skillId);}
+  siegeSkillOrder.set(machineId,order);
+  const wasFocused=list.contains(document.activeElement);
   const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
   return () => {
     scroll.scrollTop=scrollTop;
-    const cards=[...list.querySelectorAll('[data-siege-skill]')];
-    const chosen=cards.find(card=>card.dataset.siegeSkill===skillId);
-    if(!chosen)return;
-    const rect=chosen.getBoundingClientRect();
-    const box=scroll.getBoundingClientRect();
-    const goal=Math.max(0,Math.min(scroll.scrollHeight-scroll.clientHeight,
-      scroll.scrollTop+rect.bottom-box.bottom+18));
-    if(!reduced)for(const card of cards) {
-      const first=before.get(card.dataset.siegeSkill);
-      if(!first)continue;
-      const dy=first.top-card.getBoundingClientRect().top;
-      if(Math.abs(dy)>.5)card.animate([
-        {transform:`translateY(${dy}px) scale(1)`},
-        {transform:'translateY(0) scale(1)'},
-      ],{duration:420,easing:'cubic-bezier(.2,.74,.25,1)'});
+    for(const row of list.querySelectorAll('.siege-equipment-row')) {
+      const chosen=idOf(row)===skillId;
+      if(chosen&&wasFocused)row.querySelector('[data-siege-skill]')?.focus({preventScroll:true});
+      const first=before.get(idOf(row));
+      const dy=first?first.top-row.getBoundingClientRect().top:0;
+      if(reduced||Math.abs(dy)<.5)continue;
+      row.animate([{transform:`translateY(${dy}px)`},{transform:'translateY(0)'}],
+        {duration:chosen?460:400,easing:'cubic-bezier(.2,.74,.25,1)'});
     }
-    if(Math.abs(goal-scroll.scrollTop)>1)
-      scroll.scrollTo({top:goal,behavior:reduced?'instant':'smooth'});
   };
 }
 
@@ -3133,22 +3139,17 @@ function updateSiegeWorkshopStageUI(status) {
   if (status.id === 'dragOon' || status.id === 'medescision') {
     if (img) img.hidden = true;
     stage.classList.remove('is-static-preview');
-    stage.classList.add('is-experimental-prototype');
     if (statusBox) {
-      // (a regular machine: the note goes once its model stands; DRAG-OON keeps its prototype label)
-      statusBox.hidden = status.id === 'medescision' && status.firstFrameReady;
+      // (the note goes once the machine's model stands)
+      statusBox.hidden = Boolean(status.firstFrameReady);
       if (statusText) {
-        statusText.textContent = status.id === 'medescision'
-          ? (status.loadState === 'error' ? 'The Medescision model failed to load' : 'Loading Medescision 3D model…')
-          : status.firstFrameReady
-          ? 'Experimental prototype · V4.2 production 3D model'
-          : (status.loadState === 'error' ? 'Fallback geometry · V4.2 model failed to load' : 'Loading V4.2 DRAG-OON 3D model…');
+        const name = status.id === 'medescision' ? 'Medescision' : 'DRAG-OON';
+        statusText.textContent = status.loadState === 'error' ? `${name} failed to load` : `Loading ${name}…`;
       }
       if (retryBtn) retryBtn.hidden = status.loadState !== 'error';
     }
     return;
   }
-  stage.classList.remove('is-experimental-prototype');
   const previewPath = appUrl(`/client/assets/props/siege-portraits/workshop-${status.id}.webp`);
   if (img) {
     if (img.dataset.machine !== status.id) {
@@ -3186,14 +3187,10 @@ function renderSiegeWorkshop(machineId = 'soFist') {
     const isCurrent = tab.dataset.siegeTab === machineId;
     tab.classList.toggle('selected', isCurrent);
     tab.setAttribute('aria-pressed', String(isCurrent));
+    // (on a narrow screen the row of machines is swiped across: the chosen one glides to its middle)
+    const row = tab.parentElement;
+    if (isCurrent && row.scrollWidth > row.clientWidth + 1) row.scrollTo({ left: tab.offsetLeft - row.offsetLeft - (row.clientWidth - tab.offsetWidth) / 2, behavior: switched ? 'smooth' : 'instant' });
   }
-  const expBtn = $('#siege-experimental-dragoon-btn');
-  if (expBtn) {
-    expBtn.hidden = true;
-    expBtn.setAttribute('aria-pressed', 'false');
-  }
-  const badgeEl = $('#siege-badge');
-  if (badgeEl) badgeEl.textContent = isExperimentalSiegeMachine(machineId) ? 'EXPERIMENTAL PROTOTYPE' : 'SIEGE MACHINE';
 
   menuScene?.siegeWorkshop?.selectMachine(machineId);
   if (menuScene?.siegeWorkshop) updateSiegeWorkshopStageUI(menuScene.siegeWorkshop.getActiveModelStatus());
@@ -3230,8 +3227,7 @@ function renderSiegeWorkshop(machineId = 'soFist') {
   }
   if (siegeAbilityDetailId) setSiegeAbilityDetail(siegeAbilityDetailId, m.id);
 
-  const sortedSkills=[...m.skills.filter(skill=>!skill.equipped),
-    ...m.skills.filter(skill=>skill.equipped)];
+  const sortedSkills=siegeSkillsInOrder(m.id,m.skills);
   $('#armory-siege-machines').innerHTML = `
     <article class="siege-armory-card">
       <div class="armory-spells" role="radiogroup" aria-label="${m.name} Skills">
@@ -3443,7 +3439,7 @@ $('#armory-siege-machines').addEventListener('click', (event) => {
     button.dataset.siegeMachine === 'dragOon' ? 'loadout.dragOonSkill' :
     button.dataset.siegeMachine === 'medescision' ? 'loadout.medescisionSkill' : null;
   if (setting) {
-    const motion=prepareSiegeSkillReorder(button.dataset.siegeSkill);
+    const motion=prepareSiegeSkillReorder(button.dataset.siegeMachine,button.dataset.siegeSkill);
     settings.set(setting, button.dataset.siegeSkill);
     renderSiegeWorkshop(armoryLocation.siegeMachine);
     motion();
@@ -3483,12 +3479,6 @@ $('#siege-skill-detail-equip')?.addEventListener('click', (event) => {
     renderSiegeWorkshop(armoryLocation.siegeMachine);
     setSiegeSkillDetail(skillId, machineId);
   }
-});
-
-$('#siege-experimental-dragoon-btn')?.addEventListener('click', () => {
-  const at = EXPERIMENTAL_SIEGE_MACHINES.indexOf(armoryLocation.siegeMachine);
-  const next = at < 0 ? EXPERIMENTAL_SIEGE_MACHINES[0] : EXPERIMENTAL_SIEGE_MACHINES[at + 1] ?? 'soFist';
-  renderSiegeWorkshop(next);
 });
 
 $('#siege-model-retry')?.addEventListener('click', () => {

@@ -1,10 +1,13 @@
 import * as THREE from 'three';
-import { ARMORY_SHOWCASES, framingAt, showcaseShot } from './showcaseSheets.mjs';
+import { ARMORY_SHOWCASES, framingAt, clearShowcaseShot } from './showcaseSheets.mjs';
 import { lerpShot } from './menuShots.mjs';
 import { keyed } from './tour/tourFights.mjs';
+import { clearAffliction, presentAffliction } from './rivalPresentation.mjs';
 import { dressRival } from './tour/tourProps.mjs';
 import { RIVAL_DRESS } from './tour/TourDirector.mjs';
 import { createSpellbladeAsset } from '../game/SpellbladeAssets.mjs';
+import { OneHitLiveEffects } from '../game/OneHitLiveEffects.mjs';
+import { createWhirlBlade } from '../game/whirlBlade.mjs';
 import { createSunderBlade } from '../game/sunderBlade.mjs';
 import { VORTEX_BLADES, createVortexBlade } from '../game/vortexBlade.mjs';
 import { VORTEX_LIT_FROM, VORTEX_TRAIL_FROM } from '../game/RemotePlayers.mjs';
@@ -15,15 +18,18 @@ import {
   blockRecipe, castRecipe, emberImpactRecipe, emberRecipe, galeGatherRecipe, galeReleaseRecipe, groundSlamRecipe, killRecipe,
   ruptureRunRecipe, spatialize, steelCallRecipe, sunderDongRecipe, sunderDropRecipe, sunderForceRecipe, swingRecipe, swordHitRecipe,
   vortexCatchRecipe, vortexEndRecipe, vortexIgniteRecipe, vortexStarRecipe, vortexWhooshRecipe, wallClangRecipe,
+  conductShockRecipe, coreflagrationImpactRecipe, dashRecipe, disasterAnvilRecipe, fireballImpactRecipe, frostImpactRecipe, riposteHitRecipe,
+  riposteThrustRecipe, riposteTwinkleRecipe, rigidRiposteParryRecipe, steelClangRecipe, steelRamRecipe, whirlSpinRecipe,
 } from '../game/sound/soundRecipes.mjs';
 import { surfaceAt } from '../game/sound/footsteps.mjs';
 import { SPELLS, spellFor } from '../../shared/src/spells.mjs';
 import { ULTIMATES } from '../../shared/src/ultimates.mjs';
+import { groundReach } from '../../shared/src/oneHitStatus.mjs';
 import { RUPTURE, planRupture } from '../../shared/src/rupture.mjs';
 import { findSwordWorldHit, surfaceHeightAt } from '../../shared/src/collision.mjs';
 import { CASTLEWARD } from '../../shared/worlds/castleward.mjs';
 
-// The Armory's ultimates performed on the menu's Spellblade (the sheets: showcaseSheets.mjs). It poses him and two
+// The Armory's kit performed on the menu's Spellblade (the sheets: showcaseSheets.mjs and kitSheets.mjs). It poses him and two
 // rivals, and makes each cue real with what the game itself uses: the effects (Effects.mjs: the rupture, the Vortex's
 // ignition and its fire, a guard's clash, a cut, a Gale, a thrown spell), the sounds (soundRecipes.mjs, heard from
 // where each thing happens), and the knight's own presentation (the Sunder heat in the blade, the burning Vortex
@@ -101,12 +107,17 @@ export class ArmoryShowcase {
     if (sheet.rivals.length) this.#ensureRivals();
     // its shots, worked out now from where he stands and how the Armory looks at him
     this.holder.updateWorldMatrix(true, false);
-    this.shots = sheet.framing.shots.map(({ points, rise, aim }) => showcaseShot(points.map(([x, z, reach]) => {
+    this.shots = sheet.framing.shots.map(({ points, rise, aim, fov }) => clearShowcaseShot(points.map(([x, z, reach]) => {
       this.holder.localToWorld(_a.set(x, 0, z));
       return [_a.x, _a.z, reach];
-    }), view.look, { ...view, ...(rise === undefined ? {} : { rise }), ...(aim === undefined ? {} : { aim }) }));
+    }), view.look, { ...view, ...(rise === undefined ? {} : { rise }), ...(aim === undefined ? {} : { aim }), ...(fov === undefined ? {} : { fov }) }, this.world.solids));
     this.framed = 0;
     return true;
+  }
+
+  /** Whether his palm is empty now (what he held in it has been thrown, or the showcase has its own there). */
+  get emptyHanded() {
+    return Boolean(this.sheet && (this.current?.empty || this.current?.sparking));
   }
 
   /** The shot the showcase wants now (eased between its own), for as much as `framed` says. */
@@ -123,7 +134,15 @@ export class ArmoryShowcase {
     const root = this.instance.root;
     root.position.set(0, 0, 0);
     root.rotation.set(0, 0, 0);
-    for (const rival of this.rivals) if (rival) rival.holder.visible = false;
+    this.rivals.forEach((rival, index) => {
+      if (!rival) return;
+      rival.holder.visible = false;
+      clearAffliction(rival, { effects: this.effects(), id: `armory-rival-${index}` });
+    });
+    this.whirlBlade?.set(false, this.time, { interrupted: true });
+    this.elements?.dispose();
+    this.elements = null;
+    this.wire = null;
     this.sunderBlade?.set(false);
     this.vortexBlade?.set(0, this.time, { swinging: false });
     // (the plate's sheen and the fist only if this one used them: either is made, and its shader built, when first
@@ -155,7 +174,7 @@ export class ArmoryShowcase {
     this.framed = keyed(this.sheet.framing.weight, t);
     const root = this.instance.root;
     root.rotation.set(0, pose.turn, 0);
-    root.position.set(0, pose.lift ?? 0, 0);
+    root.position.set(pose.x ?? 0, pose.lift ?? 0, pose.z ?? 0);
     // dizzy after a Vortex: the whole knight rocks as he steadies (as a knight does in a fight: RemotePlayers.mjs)
     if (pose.dizzy > 0) {
       root.rotation.z = Math.sin(t * 6.6) * 0.11 * pose.dizzy;
@@ -193,7 +212,14 @@ export class ArmoryShowcase {
       this.sunderBlade ??= createSunderBlade(this.instance.root);
       this.sunderBlade.set(pose.sunder, t);
     }
+    // (what he held in his palm has been thrown: its light goes with it)
+    if (pose.empty !== undefined && this.palmLight) this.palmLight.intensity = this.sheet.palmLight.intensity * (pose.empty ? 0.25 : 1);
     this.#vortex(pose.vortex, dt);
+    if (pose.whirl || this.whirlBlade) {
+      this.whirlBlade ??= createWhirlBlade(this.instance, { blade: VORTEX_BLADES.thirdPerson, trailParent: this.scene });
+      this.whirlBlade.set(Boolean(pose.whirl), t, { dt });
+    }
+    if (pose.disaster || pose.sparking) this.#elements(pose, dt);
     this.#palm(pose.palm, t);
     this.#poseRivals(t, dt);
     this.#stepProjectiles(dt);
@@ -274,7 +300,7 @@ export class ArmoryShowcase {
         this.#play(vortexEndRecipe(), chest, 0.8);
         break;
       case 'steel':
-        this.#play(steelCallRecipe(), chest, 0.95);
+        if (!this.sheet.keepsCue) this.#play(steelCallRecipe(), chest, 0.95);
         break;
       case 'clash': {
         const rival = this.rivals[cue.rival];
@@ -306,10 +332,10 @@ export class ArmoryShowcase {
         const palm = () => ({ origin: this.#socket(hero, 'sorcery'), direction: this.#facing() });
         if (cue.spell === 'gale') {
           this.galeGather = effects.galeGather(palm);
-          this.#play(galeGatherRecipe(Math.random, { seconds: SPELLS.gale.gatherSec }), palm().origin, 0.85);
+          if (!this.sheet.keepsCue) this.#play(galeGatherRecipe(Math.random, { seconds: SPELLS.gale.gatherSec }), palm().origin, 0.85);
         } else {
           this.spellGather = effects.spellGather(cue.spell, palm);
-          this.#play(castRecipe(Math.random, { spell: cue.spell, release: SPELLS[cue.spell].gatherSec }), palm().origin, 0.85);
+          if (!this.sheet.keepsCue) this.#play(castRecipe(Math.random, { spell: cue.spell, release: SPELLS[cue.spell].gatherSec }), palm().origin, 0.85);
         }
         break;
       }
@@ -336,11 +362,155 @@ export class ArmoryShowcase {
         this.projectiles.push({ id: `showcase-${cue.spell}-${cue.at}`, spell: cue.spell, from, velocity: way.multiplyScalar(speed), age: 0, life: Math.max(0.2, past / speed), burst: null });
         break;
       }
+      // --- the rest of the kit (kitSheets.mjs)
+      case 'shoot':
+        this.#shoot(cue);
+        break;
+      case 'erupt': {
+        const at = this.#world(...cue.point);
+        this.projectiles = this.projectiles.filter((p) => !p.arms);
+        effects.syncProjectiles([]);
+        effects.coreEruption(at, SPELLS.coreflagration.radius, surfaceHeightAt(at.x, at.z, at.y + 0.3, this.world));
+        this.#play(fireballImpactRecipe(), at, 1);
+        this.#play(groundSlamRecipe(), at, 0.5);
+        this.shake = SLAM_SHAKE.size * 0.5;
+        break;
+      }
+      case 'riposte':
+        this.#play(riposteTwinkleRecipe(), chest, 0.85);
+        break;
+      case 'thrust':
+        this.#play(riposteThrustRecipe(), chest, 0.8);
+        break;
+      case 'parry': {
+        const met = this.#between(cue.rival, 0.5);
+        if (!met) break;
+        effects.blockBurst(met.point, met.way, { parry: true });
+        this.#play(rigidRiposteParryRecipe(), met.point, 0.9);
+        break;
+      }
+      case 'pierce': {
+        const met = this.#between(cue.rival, 1);
+        if (!met) break;
+        effects.hitBurst(met.point, met.way, { strike: 2, heavy: true });
+        effects.killBurst(met.point);
+        this.#play(riposteHitRecipe(Math.random, { clean: true }), met.point, 0.85);
+        this.#play(killRecipe(), met.point, 0.45);
+        break;
+      }
+      case 'whirl':
+        this.#play(whirlSpinRecipe(Math.random, { revolution: cue.turn }), chest, 0.8);
+        break;
+      case 'glance': {
+        const met = this.#between(cue.rival, 0.3);
+        if (!met) break;
+        effects.steelGlint(met.point, met.way, { strength: 1 });
+        this.#play(steelClangRecipe(Math.random, { strength: 1 }), met.point, 0.85);
+        break;
+      }
+      case 'dash':
+        this.#play(dashRecipe(), chest, 0.8);
+        break;
+      case 'ram': {
+        const met = this.#between(cue.rival, 0.6);
+        if (!met) break;
+        effects.steelRam(met.point, met.way, { strength: 1, feet: this.rivals[cue.rival].holder.getWorldPosition(new THREE.Vector3()) });
+        this.#play(steelRamRecipe(Math.random, { strength: 1 }), met.point, 0.95);
+        this.shake = SLAM_SHAKE.size * 0.4;
+        break;
+      }
+      case 'conduct': {
+        const origin = this.#socket(hero, 'sorcery'), end = this.#world(...cue.to);
+        this.wire = { origin, end };
+        this.#elements(this.current, 0);
+        this.elements.event({ type: 'lineConductDischarge', playerId: 'armory', origin, end, at: this.time }, this.#asSnapshot(this.current));
+        this.#play(conductShockRecipe(Math.random, { discharge: true }), origin, 1);
+        break;
+      }
+      case 'shock': {
+        const rival = this.rivals[cue.rival];
+        if (!rival) break;
+        const at = this.#chest(rival.holder);
+        effects.sparks(at, 0xffe79a, cue.wire ? 14 : 22);
+        for (let i = 0; i < 4; i += 1) {
+          const angle = i * 1.7;
+          this.elements?.elements.bolt(at.clone().add(new THREE.Vector3(Math.cos(angle) * 0.35, 0.45, Math.sin(angle) * 0.35)),
+            at.clone().add(new THREE.Vector3(Math.cos(angle + 2) * 0.4, -0.9, Math.sin(angle + 2) * 0.4)), { width: 0.022, ttl: 0.3 });
+        }
+        this.#play(conductShockRecipe(Math.random, { share: cue.wire ? 0.5 : 1 }), at, 0.8);
+        break;
+      }
+      case 'infuse': {
+        const recipe = cue.element === 'steel' ? steelCallRecipe() : cue.element === 'lightning' ? conductShockRecipe(Math.random, { share: 0.6 })
+          : cue.element === 'gale' ? galeGatherRecipe(Math.random, { seconds: 0.4 }) : castRecipe(Math.random, { spell: cue.element === 'fire' ? 'fireball' : 'frostfire', release: 0.3 });
+        this.#play(recipe, chest, 0.7);
+        break;
+      }
+      case 'disaster': {
+        const at = this.#world(...cue.point);
+        at.y = surfaceHeightAt(at.x, at.z, at.y + 0.5, this.world) ?? 0;
+        const facing = this.#facing();
+        this.disasterAt = at;
+        this.#elements(this.current, 0);
+        this.elements.event({
+          type: 'oneHitImpact', playerId: 'armory', point: { x: at.x, y: at.y, z: at.z }, tiers: this.current.disaster.tiers, form: 'ground',
+          radius: groundReach(this.current.disaster.tiers).radius, yaw: Math.atan2(-facing.x, -facing.z), height: 3, struck: [], fieldId: 'armory-field', at: this.time,
+        }, this.#asSnapshot(this.current));
+        effects.groundShock(at);
+        this.#play(groundSlamRecipe(), at, 1);
+        this.#play(disasterAnvilRecipe(Math.random, { full: true }), at, 0.9);
+        this.#play(fireballImpactRecipe(), at, 0.7);
+        this.shake = SLAM_SHAKE.size * 1.3;
+        break;
+      }
       case 'palm':
         break;
       default:
         break;
     }
+  }
+
+  // the way from him to a rival, and the point that share of it along, chest high
+  #between(index, share) {
+    const rival = this.rivals[index];
+    if (!rival) return null;
+    const from = this.#chest(this.instance.root), to = this.#chest(rival.holder);
+    return { point: from.clone().lerp(to, share), way: to.sub(from).normalize() };
+  }
+
+  // a spell thrown at a place: from his hand, at its own speed, bursting there (or lying there armed)
+  #shoot(cue) {
+    const from = this.#socket(this.instance, 'sorcery'), to = this.#world(...cue.to), way = to.clone().sub(from);
+    const speed = SPELLS[cue.spell].speed, distance = way.length();
+    this.projectiles.push({
+      id: `showcase-${cue.spell}-${cue.at}`, spell: cue.spell, from, velocity: way.normalize().multiplyScalar(speed), age: 0,
+      life: distance / speed, burst: to, arms: cue.arms ?? 0,
+    });
+  }
+
+  // The elements of the All-Natural Disaster and of Line of Conduct (OneHitLiveEffects), told what a match would tell
+  // them: one knight, where he is and what he has gathered, and the burning, frozen ground he leaves.
+  #elements(pose, dt) {
+    this.elements ??= new OneHitLiveEffects(this.scene, { localId: null, rigs: new Map([['armory', this.shell ??= {
+      root: { visible: true, position: new THREE.Vector3() }, visualInstance: this.instance,
+    }]]) });
+    this.instance.root.getWorldPosition(this.shell.root.position);
+    this.elements.update(dt, this.#asSnapshot(pose), this.time);
+  }
+
+  #asSnapshot(pose) {
+    const t = this.time, { x, y, z } = this.shell.root.position, facing = this.#facing();
+    const { disaster } = pose, yaw = Math.atan2(-facing.x, -facing.z);
+    const player = { id: 'armory', alive: true, grounded: true, position: { x, y, z }, yaw, health: 100 };
+    if (pose.sparking) Object.assign(player, this.sheet.beats.release > t
+      ? { spell: 'line_of_conduct', castingSpell: 'line_of_conduct', castStartedAt: this.sheet.beats.release - SPELLS.line_of_conduct.gatherSec, castEndsAt: this.sheet.beats.release }
+      : { spell: 'line_of_conduct' });
+    if (disaster) player.ultimateState = { id: 'one_hit_of_wonders', phase: disaster.phase, startedAt: disaster.startedAt, commitAt: disaster.commitAt, preparedTiers: disaster.tiers };
+    const field = disaster?.field, laid = field && this.disasterAt && t >= field.at && t < field.until;
+    const ground = laid ? [{
+      id: 'armory-field', ownerId: 'armory', position: { ...this.disasterAt }, radius: groundReach(disaster.tiers).radius, yaw, bornAt: field.at, until: field.until, tiers: disaster.tiers,
+    }] : [];
+    return { serverTime: t, players: [player], oneHitFields: ground, oneHitBurnZones: ground.map((zone) => ({ ...zone, id: 'armory-burn' })), oneHitWaves: [] };
   }
 
   // the Sundering blade driven into the green: the slam's weight (heard, and in the camera), the rupture running
@@ -396,8 +566,21 @@ export class ArmoryShowcase {
         if (projectile.burst) {
           const spell = spellFor(projectile.spell);
           const ground = surfaceHeightAt(projectile.burst.x, projectile.burst.z, projectile.burst.y + 0.2, this.world);
+          if (projectile.arms) {
+            // Coreflagration's stone: a first small burst, and there it lies until it goes up ('erupt')
+            if (!projectile.armed) {
+              projectile.armed = this.time;
+              projectile.from = projectile.burst;
+              projectile.velocity = new THREE.Vector3();
+              this.effects().coreContact(projectile.burst, spell.radius);
+              this.#play(coreflagrationImpactRecipe(), projectile.burst, 0.8);
+            }
+            live.push(projectile);
+            continue;
+          }
           this.effects().impact(projectile.burst, { spell: projectile.spell, radius: spell.radius ?? 1.8, ground });
-          this.#play(emberImpactRecipe(Math.random, { size: spell.size }), projectile.burst, 0.6);
+          const recipe = spell.conjured ? emberImpactRecipe(Math.random, { size: spell.size }) : spell.chill ? frostImpactRecipe() : fireballImpactRecipe();
+          this.#play(recipe, projectile.burst, spell.conjured ? 0.6 : 0.9);
         }
         continue;
       }
@@ -406,6 +589,7 @@ export class ArmoryShowcase {
     this.projectiles = live;
     this.effects().syncProjectiles(live.map((p) => ({
       id: p.id, spell: p.spell, velocity: p.velocity, position: p.from.clone().addScaledVector(p.velocity, p.age),
+      ...(p.armed ? { corePhase: 'armed', armedAt: p.armed, detonateAt: p.armed + p.arms } : {}),
     })));
   }
 
@@ -488,8 +672,10 @@ export class ArmoryShowcase {
     this.rivals.forEach((rival, index) => {
       if (!rival) return;
       const pose = sheets[index]?.(t);
+      const was = rival.holder.visible;
       rival.holder.visible = Boolean(pose) && !pose.hidden;
       if (!rival.holder.visible) return;
+      if (!was) clearAffliction(rival, { effects: this.effects(), id: `armory-rival-${index}` });
       rival.holder.position.set(pose.x, pose.lift ?? 0, pose.z);
       // (turned to face, then leaning back off his feet if he is thrown)
       rival.holder.rotation.set(pose.tumble ?? 0, pose.heading, 0, 'YXZ');
@@ -497,6 +683,7 @@ export class ArmoryShowcase {
         ...pose.plan,
         motion: { death: pose.death, reactions: pose.reactions, now: t, yaw: pose.heading },
       }, dt);
+      if (pose.burning !== undefined) presentAffliction(rival, pose, { effects: this.effects(), id: `armory-rival-${index}`, dt });
     });
   }
 
@@ -514,6 +701,7 @@ export class ArmoryShowcase {
     this.disposed = true;
     this.sunderBlade?.dispose();
     this.vortexBlade?.dispose();
+    this.whirlBlade?.dispose();
     for (const orb of Object.values(this.palmOrbs ?? {})) {
       orb.removeFromParent();
       orb.userData.dispose?.();

@@ -34,5 +34,5 @@ test('the Armory\'s ultimates are performed with the menu\'s one set of effects,
   assert.match(showSpell.slice(0, 400), /this\.showcase\.stop\(\)/);
   // and a performance brings its own sounds in place of the card's cue (main.mjs)
   const main = await readFile(new URL('../main.mjs', import.meta.url), 'utf8');
-  assert.match(main, /play: \(id\) => \(menuScene\?\.performs\(id\) \? null : playArmorySound\(sound, id\)\)/);
+  assert.match(main, /play: \(id\) => \(menuScene\?\.soundsItself\(id\) \? null : playArmorySound\(sound, id\)\)/);
 });

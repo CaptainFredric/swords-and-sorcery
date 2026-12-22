@@ -341,6 +341,10 @@
         <div class="siege-viewport-controls">
           <span class="armory-turn-hint">DRAG TO INSPECT</span>
           <button type="button" id="siege-reset-view" class="armory-reset-btn" aria-label="Reset machine angle">RESET VIEW</button>
+          <div class="siege-preview-controls">
+            <p id="siege-preview-hint" aria-live="polite">SELECT A SKILL TO WATCH ITS WORKSHOP DEMONSTRATION.</p>
+            <button type="button" id="siege-preview-stop" class="armory-reset-btn" hidden>END PREVIEW</button>
+          </div>
         </div>
 
         <!-- Right-side Siege Inspector Panel -->
@@ -349,7 +353,6 @@
               <span class="siege-badge" id="siege-badge">SIEGE MACHINE</span>
               <h3 id="siege-title">SO-FIST-ICATION</h3>
               <p class="siege-subtitle" id="siege-subtitle">SUBTLETY COMES KNOCKING DOWN, KNOCKING DOWN, KNOCKING DOWN</p>
-              <button type="button" id="siege-experimental-dragoon-btn" class="siege-exp-btn" aria-pressed="false" hidden></button>
           </header>
           <div class="siege-inspector-scroll armory-scroll" tabindex="0">
             <section class="siege-section" id="siege-skills-section">
@@ -369,10 +372,6 @@
                   <button type="button" id="siege-skill-detail-demo" class="wide-button primary-command">WATCH DEMONSTRATION</button>
                 </div>
               </section>
-              <div class="siege-preview-controls">
-                <p id="siege-preview-hint" aria-live="polite">SELECT A SKILL TO WATCH ITS WORKSHOP DEMONSTRATION.</p>
-                <button type="button" id="siege-preview-stop" class="armory-reset-btn" hidden>END PREVIEW</button>
-              </div>
             </section>
 
             <section class="siege-section" id="siege-abilities-section">
@@ -418,8 +417,7 @@
               </details>
             </section>
           </div>
-          <p class="armory-scroll-hint">SCROLL FOR MACHINE DETAILS ↓</p>
-        </aside>
+          </aside>
       </div>
 
       <!-- 3. The Heraldry Chamber Stage -->
@@ -652,7 +650,7 @@
           </div>
         </div>
         <div id="siege-hub-exp-dragoon-wrap" class="vote-row solo-arena">
-          <span>PROTOTYPE MACHINE</span>
+          <span>DRAG-OON</span>
           <button type="button" class="vote-chip" id="siege-hub-exp-dragoon" role="switch" aria-checked="false">ALLOW DRAG-OON</button>
         </div>
         <div id="siege-hub-clash-wrap" class="vote-row solo-arena" role="radiogroup" aria-label="Siege Clash Starts">
@@ -903,7 +901,7 @@
           <label data-private-clash hidden>CLASH STARTS<select name="clashStarts" class="game-input"><option value="on" selected>NOW AND THEN</option><option value="off">NEVER</option></select></label>
           <label data-private-team hidden>YOUR SIDE<select name="team" class="game-input"><option value="AUTO" selected>AUTO</option><option value="ATTACKERS">ATTACKERS</option><option value="DEFENDERS">DEFENDERS</option></select></label>
           <label data-private-bot hidden>BOT DIFFICULTY<select name="botSkill" class="game-input"><option value="squire">SQUIRE</option><option value="knight" selected>KNIGHT</option><option value="champion">CHAMPION</option><option value="spellblade">THE SPELLBLADE</option></select></label>
-          <label data-private-exp-dragoon hidden class="private-exp-toggle"><input name="experimentalDragOon" type="checkbox" /> EXPERIMENTAL MACHINE: DRAG-OON (BOTS &amp; PRIVATE ONLY)</label>
+          <label data-private-exp-dragoon hidden class="private-exp-toggle"><input name="experimentalDragOon" type="checkbox" /> ALLOW DRAG-OON (BOTS &amp; PRIVATE ONLY)</label>
         </form>
         <p class="panel-copy private-rule-foot">You can still invite friends by code. Team matches fill unused places with bots.</p>
         <button id="private-create-right" class="mode-choice primary-command" type="button"><span>CREATE ROOM</span></button>

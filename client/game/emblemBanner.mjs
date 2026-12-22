@@ -2,29 +2,58 @@ import * as THREE from 'three';
 import { appUrl } from '../appUrl.mjs';
 import { DEFAULT_EMBLEM, emblemChoice } from '../../shared/src/heraldry.mjs';
 import { grimoireleeClothTexture } from './grimoireleeCloth.mjs';
+import { sewEmblem } from './emblemCloth.mjs';
 
 // Institutional Grimoirelee is on the *front* tabard always. The back carries
 // Grimoirelee by default or the player's unlocked/equipped personal herald.
-// Paint into the existing UV atlas so skinned cape folds and dye remain intact.
+// Painted into the cape's own UV atlas so skinned cape folds and dye remain intact, and sewn on at run time
+// (emblemCloth.mjs) so an emblem shows on whatever cape the knight's present body has.
 // The model's legacy Trident node names are deliberately not modified.
-const textures = new Map();
-const loader = new THREE.TextureLoader();
+const marks = new Map(); // url -> its pixels
+const sewn = new WeakMap(); // cape atlas -> (geometry -> (mark url -> texture))
 
-function bannerTexture(url, like) {
-  if (!textures.has(url)) {
-    textures.set(url, new Promise((resolve, reject) => {
-      loader.load(appUrl(url), (texture) => {
-        texture.flipY = like.flipY;
-        texture.colorSpace = like.colorSpace;
-        texture.wrapS = like.wrapS;
-        texture.wrapT = like.wrapT;
-        texture.anisotropy = like.anisotropy;
-        texture.channel = like.channel ?? 0;
-        resolve(texture);
-      }, undefined, reject);
+const pixelsOf = (image, width = image.width, height = image.height) => {
+  const canvas = document.createElement('canvas');
+  canvas.width = width; canvas.height = height;
+  const context = canvas.getContext('2d', { willReadFrequently: true });
+  context.drawImage(image, 0, 0, width, height);
+  return { canvas, context, pixels: context.getImageData(0, 0, width, height) };
+};
+
+function markPixels(url) {
+  if (!marks.has(url)) {
+    marks.set(url, new Promise((resolve, reject) => {
+      const image = new Image();
+      image.onload = () => { const { pixels } = pixelsOf(image); resolve({ data: pixels.data, width: pixels.width, height: pixels.height }); };
+      image.onerror = () => { marks.delete(url); reject(new Error(`Emblem failed to load: ${url}`)); };
+      image.src = appUrl(url);
     }));
   }
-  return textures.get(url);
+  return marks.get(url);
+}
+
+function emblemTexture(url, { mesh, base }) {
+  if (!sewn.has(base)) sewn.set(base, new WeakMap());
+  const byGeometry = sewn.get(base);
+  if (!byGeometry.has(mesh.geometry)) byGeometry.set(mesh.geometry, new Map());
+  const byMark = byGeometry.get(mesh.geometry);
+  if (!byMark.has(url)) {
+    const made = markPixels(url).then((mark) => {
+      const { canvas, context, pixels } = pixelsOf(base.image);
+      const g = mesh.geometry;
+      const place = sewEmblem(pixels.data, canvas.width, {
+        position: g.attributes.position.array, normal: g.attributes.normal.array, uv: g.attributes.uv.array, index: g.index?.array ?? null,
+      }, mark, { flipY: base.flipY });
+      if (!place) throw new Error('The cape has no cloth to carry an emblem');
+      context.putImageData(pixels, 0, 0);
+      const texture = new THREE.CanvasTexture(canvas);
+      for (const key of ['flipY', 'colorSpace', 'wrapS', 'wrapT', 'anisotropy', 'channel']) texture[key] = base[key];
+      return texture;
+    });
+    made.catch(() => byMark.delete(url)); // (tried again the next time it is worn)
+    byMark.set(url, made);
+  }
+  return byMark.get(url);
 }
 
 export function createEmblemBanner(root) {
@@ -41,7 +70,7 @@ export function createEmblemBanner(root) {
         ? ['GameBody', 'KitBanner']
         : ['CapeBanner', 'KitBanner'];
       if (!supported.includes(material?.name) || !material.map) continue;
-      const record = { mesh: object, material, base: material.map, cloth: material.name };
+      const record = { mesh: object, material, base: material.map };
       if (object.name === 'TabardFront') fronts.push(record);
       else banners.push(record);
     }
@@ -71,15 +100,13 @@ export function createEmblemBanner(root) {
       if (emblem.id === wanted) return;
       wanted = emblem.id;
       for (const banner of banners) {
-        if (emblem.id === DEFAULT_EMBLEM) {
+        if (emblem.id === DEFAULT_EMBLEM || !emblem.mark) {
           defaultBack(banner, emblem.id);
           continue;
         }
-        const url = emblem.banners[banner.cloth];
-        if (!url) { banner.material.map = banner.base; continue; }
-        bannerTexture(url, banner.base).then((texture) => {
+        emblemTexture(emblem.mark, banner).then((texture) => {
           if (!disposed && wanted === emblem.id) banner.material.map = texture;
-        }).catch(() => {});
+        }).catch((error) => console.warn(`Could not sew on ${emblem.name}`, error));
       }
     },
     dispose() {

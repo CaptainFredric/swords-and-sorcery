@@ -179,7 +179,7 @@ test('Mutual Mortality is a named, unequippable preview with no banner art or su
   assert.equal(view.owned,false);
   assert.match(view.hint,/From Challenges/);
   assert.equal(EMBLEMS.mutual_mortality.art,null);
-  assert.deepEqual(EMBLEMS.mutual_mortality.banners,{});
+  assert.equal(EMBLEMS.mutual_mortality.mark ?? null,null);
   assert.deepEqual(ownedEmblems({completed:{mutual_mortality:123}}),['grimoirelee']);
   const nodes=new Map(),calls=[];
   const doc={querySelector(id){if(!nodes.has(id))nodes.set(id,element());return nodes.get(id);},createElement:element};
