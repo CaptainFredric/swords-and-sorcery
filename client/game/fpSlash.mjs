@@ -248,7 +248,9 @@ export const COMBO_END = C3 + 0.55;
 // authored, in view; out through every follow-through. The heavy strike's keys are not pre-aimed: its drive keeps the
 // authored arc, so it stays the hardest of the three)
 export const LOCK = Object.freeze({ ramps: Object.freeze([Object.freeze({ inFrom: 0.12, inTo: 0.035 }), Object.freeze({ inFrom: 0.12, inTo: 0.035 }),
-  Object.freeze({ inFrom: 0.1, inTo: 0.03, preAim: false })]), outFrom: 0.06, outTo: 0.24, near: 0.6, far: 2.2, reach: 1.1 });
+  Object.freeze({ inFrom: 0.1, inTo: 0.03, preAim: false }),
+  // (Spells & Chivalry's stab and slash: fpChivalry.mjs. Its spin is aimed by its own turn)
+  Object.freeze({ inFrom: 0.12, inTo: 0.035, preAim: false }), Object.freeze({ inFrom: 0.12, inTo: 0.035 })]), outFrom: 0.06, outTo: 0.24, near: 0.6, far: 2.2, reach: 1.1 });
 const VIEW_AIM = aimFrame(0, 0);
 /** The ordinary chain's strikes as the server swings them: each one's contact and which cut it is. */
 export const COMBO_STRIKE_KINDS = Object.freeze(SWORD_STRIKE_TIMES.map((contact, kind) => Object.freeze({ contact, kind })));

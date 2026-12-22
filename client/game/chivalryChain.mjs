@@ -17,9 +17,10 @@ const RATE = 360 / CHIVALRY_STRIKES[SPIN].turnSec;
 /** Where the server's spinning blade is, `elapsed` into the chain (degrees to the right; 360 along the aim, once round). */
 export const spinHeading = (elapsed) => 360 + RATE * (elapsed - C3);
 
-// The body's own turn (degrees to the right): it gathers out of the slash, goes round at the blade's own speed with the
-// sword held `lead` to the right of the chest, and stops square to the aim while the arm swings on past it.
-export const SPIN_TURN = Object.freeze({ from: 1.36, whole: 1.52, slow: 1.74, stop: 1.92, lead: 30 });
+// The body's own turn (degrees to the right). It begins as the spin is committed (SWORD_CHAIN.starts[2]: until then the
+// chain may yet be let go), catches the blade up, goes round at its speed with the sword held `lead` to the right of the
+// chest, and stops square to the aim while the arm swings on past it.
+export const SPIN_TURN = Object.freeze({ from: SWORD_CHAIN.starts[2], whole: 1.66, slow: 1.74, stop: 1.96, lead: 45 });
 const hermite = (s, y, m0, m1) => { const s2 = s * s, s3 = s2 * s; return (s3 - 2 * s2 + s) * m0 + (3 * s2 - 2 * s3) * y + (s3 - s2) * m1; };
 export function chivalryTurnDegrees(elapsed) {
   const { from, whole, slow, stop, lead } = SPIN_TURN;
@@ -53,7 +54,7 @@ export function keyed(keys, time) {
 
 // How far the clip turns his hips (degrees to the right). On the move the legs keep their gait, hips and all, so the
 // shoulders make this up (`chivalryHipTurn`), or the blade shown would be that far off the one that cuts.
-export const HIP_TURN = Object.freeze([[0, 0], [0.25, 20, 0.2], [C1, -14], [0.48, -17, 0.3], [0.86, -24, 0.2], [C2, 2], [1.24, 22], [1.36, 20], [1.52, 0], [1.74, 0], [1.92, 6], [2.1, 6], [2.3, 0, 0], [CHIVALRY_CLIP_SEC, 0, 0]]);
+export const HIP_TURN = Object.freeze([[0, 0], [0.25, 20, 0.2], [C1, -14], [0.48, -17, 0.3], [0.86, -24, 0.2], [C2, 2], [1.28, 22], [1.44, 22], [1.62, 2], [1.74, 0], [1.92, 6], [2.1, 6], [2.3, 0, 0], [CHIVALRY_CLIP_SEC, 0, 0]]);
 /** How far the clip leans his hips forward (degrees): made up by the back on the move, or the stab points at the sky. */
 export const HIP_LEAN = Object.freeze([[0, 0.5], [0.25, 3], [C1, 13], [0.48, 14, 0.3], [0.7, 7], [C2, 6], [1.3, 5], [1.6, 3], [C3, 6], [1.95, 7], [2.3, 0.5, 0], [CHIVALRY_CLIP_SEC, 0.5, 0]]);
 /** The back's share of the lean on the move (radians, + forward). */
@@ -77,7 +78,7 @@ export function chivalryChainPresentation(player, serverNow) {
     // (no further than the last strike the server has committed: held at the end of its follow-through until it says)
     const committed = Math.max(1, Math.min(SWORD_CHAIN.starts.length, player.attackCommitted ?? 1));
     const until = SWORD_CHAIN.starts[committed] ?? CHIVALRY_CLIP_SEC;
-    const time = Math.min(elapsed, Math.min(until, committed === 2 ? SPIN_TURN.from : Infinity));
+    const time = Math.min(elapsed, until);
     return shown(time, time >= SWORD_CHAIN.starts[2] ? 2 : time >= SWORD_CHAIN.starts[1] ? 1 : 0);
   }
   const landed = player.attackLanded ?? 0;
@@ -88,5 +89,5 @@ export function chivalryChainPresentation(player, serverNow) {
   const ends = SWORD_CHAIN.starts[landed];
   if (elapsed >= ends + HOME_SEC) return null;
   if (elapsed >= ends) return { clip: 'Idle', idle: true, time: 0, slot: landed - 1, turn: 0, blend: HOME_SEC, recovering: true };
-  return shown(Math.min(elapsed, landed === 2 ? SPIN_TURN.from : Infinity), landed - 1, { recovering: true });
+  return shown(elapsed, landed - 1, { recovering: true });
 }
