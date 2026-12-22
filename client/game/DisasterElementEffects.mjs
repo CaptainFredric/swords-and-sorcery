@@ -5,6 +5,7 @@ import { blusterSeverity, fieldStrength, groundFootprintRadius, groundFootprintW
   directionalBlastRadius } from '../../shared/src/oneHitStatus.mjs';
 import { crackedFrostPattern, frostPatternHash } from './disasterFrostGeometry.mjs';
 import { frostSuspensionProfile } from './frostSuspensionPlan.mjs';
+import { GroundFire } from '../worlds/fireKit.mjs';
 import { lightningImpactPath } from './lightningBoltPresentation.mjs';
 
 // All-Natural Disaster's elements, as they are seen. Presentation only: who was hit, how hard, where a field lies and
@@ -1206,11 +1207,20 @@ export class DisasterElementEffects {
           Math.cos(a),Math.sin(a));
         return {x:p.x+Math.cos(a)*r,y:floor,z:p.z+Math.sin(a)*r};
       };
-      entry.flame += (zone.air?145:340) * (.25+.75*strength)*this.density*dt;
+      // (on the ground, tongues of fire over the whole of its real footprint; hung in the air, flecks of it)
+      if(!zone.air){
+        if(!entry.fire){entry.fire=new GroundFire('disaster',{density:this.density,scorch:false});this.root.add(entry.fire.group);}
+        entry.age=(entry.age??0)+dt;
+        entry.fire.group.position.set(p.x,floor,p.z);
+        entry.lit={radius:zone.radius,left:strength,spread:Math.min(1,.35+entry.age*3),
+          reach:(x,z)=>groundFootprintRadius(zone.radius,zone.yaw,x,z)};
+        entry.fire.update({age:entry.age,...entry.lit});
+      }
+      entry.flame += (zone.air?145:0) * (.25+.75*strength)*this.density*dt;
       while (entry.flame >= 1) {
         entry.flame -= 1;
         this.#mote('fire',inside(),{x:rand(-.3,.3),
-          y:zone.air?rand(-.5,.7):rand(1.2,2.2+2.4*strength),z:rand(-.3,.3)},
+          y:rand(-.5,.7),z:rand(-.3,.3)},
           {size:rand(.07,.13)*(.5+.5*strength),ttl:rand(.28,.5),
            stretch:3.4,drag:1.2});
       }
@@ -1219,16 +1229,22 @@ export class DisasterElementEffects {
         entry.ember -= 1;
         this.#mote('fire', inside(), { x: rand(-0.8, 0.8), y: rand(2.5, 5), z: rand(-0.8, 0.8) }, { size: 0.018, ttl: rand(0.8, 1.4), stretch: 1.6, gravity: -1 });
       }
-      entry.smoke += (zone.air?5:9) * (.4+.6*strength)*this.density*dt;
+      entry.smoke += (zone.air?5:0) * (.4+.6*strength)*this.density*dt;
       while (entry.smoke >= 1) {
         entry.smoke -= 1;
         const at = inside();
-        this.#dust(zone.air?at:{...at,y:floor+rand(.9,1.5)},
-          {x:rand(-.3,.3),y:zone.air?rand(-.2,.9):rand(1.2,2.2),
-           z:rand(-.3,.3)},rand(.35,.6),zone.air?.7:rand(1.4,2.1),0x2e2520);
+        this.#dust(at,{x:rand(-.3,.3),y:rand(-.2,.9),z:rand(-.3,.3)},rand(.35,.6),.7,0x2e2520);
       }
     }
-    for (const id of Object.keys(this.fireAcc)) if (this.clock - this.fireAcc[id].seen > 1) delete this.fireAcc[id];
+    for (const id of Object.keys(this.fireAcc)) {
+      const entry = this.fireAcc[id], gone = this.clock - entry.seen;
+      // (put out before its time, it dies down rather than vanishing)
+      if (gone > 0 && entry.fire) {
+        if (gone < 0.4) entry.fire.update({ age: entry.age += dt, ...entry.lit, left: Math.min(entry.lit.left, 0.16) * (1 - gone / 0.4) });
+        else { entry.fire.dispose(); entry.fire = null; }
+      }
+      if (gone > 1) delete this.fireAcc[id];
+    }
   }
   // The sword wave in flight. Everything here is drawn on the one wave's own body (`mesh`: its crescent, turned the
   // way it faces horizontally): torn air streaming off its arc and carried elements (embers off its
@@ -1515,6 +1531,7 @@ export class DisasterElementEffects {
   }
 
   dispose() {
+    for (const entry of Object.values(this.fireAcc)) entry.fire?.dispose();
     for(const fracture of this.fractures){
       fracture.lines?.removeFromParent();
       fracture.lines?.geometry.dispose();

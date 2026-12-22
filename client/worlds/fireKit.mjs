@@ -136,7 +136,7 @@ const lying = () => (flat ??= new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2
 
 /** A patch of ground on fire. update() each frame; the host's own radius and time left drive it. */
 export class GroundFire {
-  constructor(look = 'valkyrie', { density = 1, seed = 0 } = {}) {
+  constructor(look = 'valkyrie', { density = 1, seed = 0, scorch = true } = {}) {
     const l = this.look = FIRE_LOOKS[look]; this.seed = seed;
     this.group = new THREE.Group();
     this.ground = new THREE.Mesh(lying(), new THREE.ShaderMaterial({ ...LAID_OVER, vertexShader: FLAT_VERTEX, fragmentShader: GROUND_FRAGMENT,
@@ -146,10 +146,12 @@ export class GroundFire {
     this.ground.renderOrder = 1; this.ground.position.y = 0.02;
     this.flames = new Pieces(Math.round(l.tongues * density), l, 'tongue');
     this.smoke = new Pieces(Math.round(l.puffs * density), l, 'smoke');
-    this.group.add(this.ground, this.flames.mesh, this.smoke.mesh);
+    if (scorch) this.group.add(this.ground);
+    this.group.add(this.flames.mesh, this.smoke.mesh);
   }
-  /** age: seconds burning; left: 1 (just lit) to 0 (out); spread: how far the fire has run (0..1); pulse: a tick due. */
-  update({ radius, age, left = 1, spread = 1, pulse = 0 }) {
+  /** reach: how far it burns each way, (x, z) => metres, where it is no circle.
+   *  age: seconds burning; left: 1 (just lit) to 0 (out); spread: how far the fire has run (0..1); pulse: a tick due. */
+  update({ radius, age, left = 1, spread = 1, pulse = 0, reach = null }) {
     const l = this.look, out = smooth(left / 0.16), strength = 0.45 + 0.55 * left, u = this.ground.material.uniforms;
     this.ground.scale.set(radius, 1, radius);
     u.time.value = age; u.fade.value = out; u.heat.value = strength; u.spread.value = spread; u.pulse.value = pulse;
@@ -162,7 +164,8 @@ export class GroundFire {
       const flick = 0.78 + 0.22 * Math.sin(age * (5 + (i % 5)) + i * 1.7);
       const size = (0.7 + 0.6 * hash(i + this.seed)) * lit * (0.45 + 0.55 * alive);
       const a = i * GOLDEN + this.seed;
-      f.put(Math.sin(a) * r * radius, -0.04, Math.cos(a) * r * radius, l.width * size * (1 + 0.12 * Math.sin(age * 4 + i)), l.height * size * flick * (1 + 0.35 * pulse), hash(i * 3.1 + this.seed), out * (0.35 + 0.65 * alive) * lit);
+      const R = reach ? reach(Math.sin(a), Math.cos(a)) : radius;
+      f.put(Math.sin(a) * r * R, -0.04, Math.cos(a) * r * R, l.width * size * (1 + 0.12 * Math.sin(age * 4 + i)), l.height * size * flick * (1 + 0.35 * pulse), hash(i * 3.1 + this.seed), out * (0.35 + 0.65 * alive) * lit);
     }
     f.end();
     const s = this.smoke; s.begin(age);
