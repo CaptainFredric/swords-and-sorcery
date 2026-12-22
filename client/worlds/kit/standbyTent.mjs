@@ -114,6 +114,7 @@ export function buildStandbyTents(tents = []) {
   const beigeTrim = 0x988765;
   const hemDark = 0x7c6f53;
   const ropeColor = 0x6f5b40;
+  const tieColor = 0x9a8560;
 
   for (const tent of tents) {
     const tGroup = new THREE.Group();
@@ -187,11 +188,12 @@ export function buildStandbyTents(tents = []) {
       fold(at(mid - 0.12, waist, 0.02), at(mid - 0.05, waist, 0.13), at(mid, top(mid), 0.1), at(inner, top(inner), 0.02), shade);
       fold(at(mid, 0.03, 0.15), at(outer - 0.04, 0.03, 0.02), at(mid + 0.08, waist, 0.02), at(mid - 0.05, waist, 0.13), light);
       fold(at(inner - 0.02, 0.03, 0.02), at(mid, 0.03, 0.15), at(mid - 0.05, waist, 0.13), at(mid - 0.12, waist, 0.02), shade);
-      wood.block({ cx: side * (mid - 0.02), cy: waist - 0.025, cz: hd + 0.075, sx: 0.2, sy: 0.05, sz: 0.14, chamfer: 0.012, jitter: 0, color: ropeColor, rand, bottom: true });
+      wood.block({ cx: side * (mid - 0.02), cy: waist - 0.035, cz: hd + 0.075, sx: 0.17, sy: 0.07, sz: 0.15, chamfer: 0.02, jitter: 0, color: tieColor, rand, bottom: true });
     }
 
     // The interior: canvas in shadow just inside the doorway, falling away to black. The black is a hanging dark at
-    // z = d.darkness; whoever walks through it is gone from outside view, and only then does the swap happen.
+    // z = d.darkness in the entry tent; whoever walks through it is gone from outside view, and only then does the swap
+    // happen.
     const skin = 0.05;
     const inHw = hw - skin;
     const roofIn = (x) => standbyTentRoofAt(x) - skin * 1.4;
@@ -216,7 +218,9 @@ export function buildStandbyTents(tents = []) {
       const [bx, by] = ring[(i + 1) % ring.length];
       dark.quad([ax, ay, d.darkness], [bx, by, d.darkness], [bx, by, back], [ax, ay, back], black);
     }
-    for (const z of [d.darkness, back]) {
+    // (the exit has no hanging dark: nobody vanishes there, and a third-person camera follows its Spellblade out from
+    // inside, where it would see nothing but black)
+    for (const z of tent.role === 'exit' ? [back] : [d.darkness, back]) {
       dark.quad([-inHw, 0.03, z], [inHw, 0.03, z], [inHw, roofIn(inHw), z], [-inHw, roofIn(inHw), z], black);
       dark.tri([-inHw, roofIn(inHw), z], [inHw, roofIn(inHw), z], [0, roofIn(0), z], black);
     }

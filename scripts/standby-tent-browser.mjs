@@ -98,7 +98,8 @@ const local = (tent, p) => worldToTentLocal(tent, ...p);
 async function stand(place, from, toward) {
   await place(from);
   await evaluate(`(() => { const i = ${rt}.input; i.yaw = ${Math.atan2(from[0] - toward[0], from[2] - toward[2])}; i.pitch = 0; })()`);
-  await poll(async () => { const p = await where(); return Math.hypot(p[0] - from[0], p[2] - from[2]) < 0.15; }, `standing at ${from.map((v) => v.toFixed(1))}`);
+  // (a wall or a woodpile close by may ease them aside: where they came to rest is where the walk starts)
+  return poll(async () => { const p = await where(); return Math.hypot(p[0] - from[0], p[2] - from[2]) < 0.6 ? p : null; }, `standing at ${from.map((v) => v.toFixed(1))}`);
 }
 
 async function throughTheTent(mode, place) {
@@ -114,11 +115,12 @@ async function throughTheTent(mode, place) {
   assert.ok(seen.out < TENT.darkness && Math.abs(seen.right) < TENT.doorWidth / 2, `${mode}: gone behind the dark, not at the door (${JSON.stringify(seen)})`);
   assert.equal(swap.toTentId, exit.id);
   assert.ok(await evaluate(`Boolean(${rt}.standbyFlyover)`), `${mode}: the camera flies over`);
+  await poll(() => evaluate(`!${rt}.standbyFlyover`), `${mode}: control comes back`, 30000);
   if (mode === 'solo') {
-    await picture('5-flyover', { frames: 1 });
+    await picture('5-coming-out-third-person', { third: true, frames: 6 }); // (the game's own camera, still inside the tent)
+    await evaluate(`${rt}.onFootThirdPerson = false`);
     await drawing(false);
   }
-  await poll(() => evaluate(`!${rt}.standbyFlyover`), `${mode}: control comes back`, 30000);
   await focus();
   await key('rawKeyDown');
   let at;
@@ -138,11 +140,14 @@ async function againstTheCanvas(place) {
     await focus();
     await stand(place, tentLocalToWorld(tent, ...from), tentLocalToWorld(tent, ...to));
     await drawing(false);
+    await sleep(300);
+    const start = local(tent, await where());
     await key('rawKeyDown'); await sleep(1100); await key('keyUp');
     const at = local(tent, await where());
-    const moved = Math.hypot(at.right - from[0], at.out - from[2]);
+    const moved = Math.hypot(at.right - start.right, at.out - start.out);
     evidence.collisions.push({ tent: tent.id, name, at, moved });
-    assert.ok(moved > 0.05, `${tent.id} ${name}: walked at it (${moved.toFixed(2)} m)`);
+    // up against it: pressed to within a body's radius of the canvas, and no further
+    assert.ok(Math.max(Math.abs(at.right) - w, Math.abs(at.out) - d) < 0.5, `${tent.id} ${name}: reached it (${JSON.stringify({ start, at })})`);
     assert.ok(Math.abs(at.right) > w + 0.4 || Math.abs(at.out) > d + 0.4, `${tent.id} ${name}: the canvas held (${JSON.stringify(at)})`);
   }
   console.log('[TENT CANVAS]', JSON.stringify(evidence.collisions));
@@ -165,7 +170,7 @@ try {
   const placeSolo = ([x, y, z]) => evaluate(`(() => { const p = ${rt}.socket.local.player; Object.assign(p.position, { x: ${x}, y: ${y}, z: ${z} }); Object.assign(p.velocity, { x: 0, y: 0, z: 0 }); })()`);
 
   await stand(placeSolo, tentLocalToWorld(entry, 0, 0, 6), [entry.x, 0, entry.z]);
-  await picture('1-entry-first-person', { hud: true });
+  await picture('1-entry-first-person');
   await stand(placeSolo, tentLocalToWorld(entry, 0.15, 0, 3), [entry.x, 0, entry.z]);
   await picture('2-entry-with-spellblade', { third: true, shot: { from: tentLocalToWorld(entry, 3.6, 1.9, 6.6), at: tentLocalToWorld(entry, 0.2, 1.55, 0.8) } });
   await stand(placeSolo, tentLocalToWorld(entry, 0, 0, 2), [entry.x, 0, entry.z]);

@@ -57,3 +57,11 @@ test('the pair stays light enough for a phone', () => {
   assert.ok(trianglesOf(group, 'in', ['canvas', 'frame', 'hardware', 'interior']).length < 900);
   dispose();
 });
+
+test('the entry hangs a dark across its inside to hide the swap; the exit does not, so a camera behind its Spellblade sees out', () => {
+  const { group, dispose } = buildStandbyTents([{ id: 'in', role: 'entry', x: 0, z: 0 }, { id: 'out', role: 'exit', x: 0, z: 0 }]);
+  const hung = (id) => trianglesOf(group, id, ['interior']).filter((t) => t.every((v) => Math.abs(v[2] - STANDBY_TENT_DIMENSIONS.darkness) < 1e-6)).length;
+  assert.ok(hung('in') > 0);
+  assert.equal(hung('out'), 0);
+  dispose();
+});
