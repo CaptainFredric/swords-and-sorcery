@@ -372,8 +372,8 @@ test('Restless Day spawns defender siege machines and expanded court/bailey geom
  assert.ok(world.solids.some(s=>s.id==='bailey-shed-east'));
 });
 
-test('Restless Day finale choreography handles Sundown sleep/pat and Statue surrender poses',async()=>{
- const {createRestlessFinale,sampleRestlessFinale,restlessFinalePoseTurns,RESTLESS_FINALE_GOODNIGHT_SEC}=await import('../../client/worlds/kit/restlessFinale.mjs');
+test('Restless Day finale choreography handles Sundown sleep/pat and Statue surrender/comfort poses',async()=>{
+ const {createRestlessFinale,sampleRestlessFinale,sampleRestlessActorPlacement,restlessFinalePoseTurns,RESTLESS_FINALE_GOODNIGHT_SEC,RESTLESS_FINALE_ITS_OKAY_SEC}=await import('../../client/worlds/kit/restlessFinale.mjs');
  const snap={
    players:[
      {id:'a1',team:'ATTACKERS',position:{x:-4,y:0,z:-40}},
@@ -389,11 +389,19 @@ test('Restless Day finale choreography handles Sundown sleep/pat and Statue surr
  const sLate=sampleRestlessFinale(sundown,1000+(RESTLESS_FINALE_GOODNIGHT_SEC+0.5)*1000);
  assert.equal(sEarly.shouldSpeakGoodNight,false);
  assert.equal(sLate.shouldSpeakGoodNight,true);
+ assert.equal(sLate.shouldSpeakItsOkay,false);
  assert.ok(Math.hypot(sLate.pos.x-sEarly.pos.x,sLate.pos.z-sEarly.pos.z)>2,'wide panning shot sweeps across attackers');
  const patPose=restlessFinalePoseTurns(sundown.patDefenderId,sundown,RESTLESS_FINALE_GOODNIGHT_SEC+0.4,{isDefender:true});
  assert.ok(patPose?.turns.length>0,'defender performs head-pat pose');
 
  const surrender=createRestlessFinale('renowner-destroyed',snap,2000);
+ assert.ok(surrender.comfortPairs.length===2,'attackers pair with defenders to comfort them');
+ assert.equal(surrender.comfortPairs[0].defenderId,surrender.kneelerId,'speaker comforts the kneeling defender');
+ const cEarly=sampleRestlessFinale(surrender,2000+500);
+ const cLate=sampleRestlessFinale(surrender,2000+(RESTLESS_FINALE_ITS_OKAY_SEC+0.4)*1000);
+ assert.equal(cEarly.shouldSpeakItsOkay,false);
+ assert.equal(cLate.shouldSpeakItsOkay,true,'speaker says "It\'s okay, it left."');
+ assert.equal(cLate.shouldSpeakGoodNight,false);
  const kneelPose=restlessFinalePoseTurns(surrender.kneelerId,surrender,1.5,{isDefender:true});
  const bowedPose=restlessFinalePoseTurns('d2',surrender,1.5,{isDefender:true});
  assert.ok(kneelPose.hipDrop<-0.3&&kneelPose.hideSword,'one defender kneels with sword put down');
@@ -401,4 +409,14 @@ test('Restless Day finale choreography handles Sundown sleep/pat and Statue surr
  assert.ok(kneelPose.turns.some(t=>t.bone==='shin.L'&&t.angle>1.2),'kneeling defender folds knees back');
  assert.equal(bowedPose.hideSword,true,'other defenders put down their swords');
  assert.ok(bowedPose.turns.some(t=>t.bone==='head'&&t.angle>0.4),'defenders look down');
+ const speakerId=surrender.speakerAttackerId;
+ const otherAttId=surrender.comfortPairs[1].attackerId;
+ const speakerPlacement=sampleRestlessActorPlacement(speakerId,surrender,2.0);
+ assert.ok(speakerPlacement&&Math.hypot(speakerPlacement.x-snap.players[2].position.x,speakerPlacement.z-snap.players[2].position.z)<1.2,'comforting attacker stands right beside kneeling defender');
+ const comfortKneelPose=restlessFinalePoseTurns(speakerId,surrender,2.4,{isDefender:false});
+ const comfortStandPose=restlessFinalePoseTurns(otherAttId,surrender,2.4,{isDefender:false});
+ assert.ok(comfortKneelPose.hipDrop<0&&comfortKneelPose.hideSword,'speaker attacker crouches with sword stowed');
+ assert.ok(comfortKneelPose.turns.some(t=>t.bone==='upper_arm.L'&&t.angle>1.0),'speaker attacker reaches out to pat defender');
+ assert.equal(comfortStandPose.hideSword,true,'other comforting attacker stows sword');
+ assert.ok(comfortStandPose.turns.some(t=>t.bone==='upper_arm.L'&&t.angle>0.9),'other attacker pats bowed defender');
 });

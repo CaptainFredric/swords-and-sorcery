@@ -1212,7 +1212,7 @@ export class WeaponView {
     this.magicHalo.rotation.y = Math.sin(timeSec * 2.6) * 0.22;
     for (let i = 0; i < this.magicWisps.length; i += 1) {
       const wisp = this.magicWisps[i];
-      wisp.rotation.x += 0.012 + i * 0.003;
+      wisp.rotation.x = timeSec * (0.72 + i * 0.18);
       wisp.rotation.y = timeSec * (1.1 + i * 0.22);
     }
     const wake = away.wake ?? 0;
