@@ -2,11 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DRAG_OON_ASSETS } from '../worlds/DragOonRenderer.mjs';
+import { SIEGE_SKILL_OPTIONS } from '../../shared/src/siegeLoadout.mjs';
 import { SIEGE_DEMOS, demoFrame } from './siegeWorkshopPreviewPlan.mjs';
 
 const MACHINES = {
   soFist: ['longArmToTheJaw', 'beatToThePunch', 'hellpingHand', 'ramFingerFlick'],
-  biBye: ['coldHowTouching', 'boltToTheOccasion'],
+  biBye: ['coldHowTouching', 'boltToTheOccasion', 'lookAroundAndFindOut'],
   fightFlight: ['doNotStopMyAscension', 'narrowToOne', 'fireAwayRightHere'],
   medescision: ['dontTakeItOut', 'spearerOfBadNews', 'infucision'],
   dragOon: ['razeThePasture', 'flightLikeHell', 'campFire', 'brimmingWithPotential'],
@@ -37,6 +38,8 @@ const models = Object.fromEntries(Object.keys(MACHINES).map((id) => {
 
 test('every Siege Skill of every machine has its own demonstration', () => {
   assert.deepEqual(Object.keys(SIEGE_DEMOS).sort(), Object.values(MACHINES).flat().sort());
+  // (the game's own list: a Skill added there needs one here)
+  for (const [machine, skills] of Object.entries(SIEGE_SKILL_OPTIONS)) for (const skill of skills) assert.ok(MACHINES[machine]?.includes(skill), `${skill} is never shown`);
   for (const [machine, skills] of Object.entries(MACHINES)) for (const skill of skills) assert.equal(SIEGE_DEMOS[skill].machine, machine);
   for (const [skill, demo] of each) {
     assert.ok(demo.seconds > 3 && demo.seconds < 12, `${skill} is over in good time`);
@@ -69,7 +72,7 @@ test('nobody stands inside a machine, and nobody is there before or after', () =
         assert.ok(pose.plan?.clip, `${skill}: a rival with nothing to do at ${t}`);
         // (over his head is fine, and so is being held in the hand)
         const nose = NOSE[demo.machine];
-        if (nose && machine.y < 1 && pose.lift < 0.3) assert.ok(pose.z > machine.z + nose + 0.35, `${skill}: a rival inside the machine at ${t.toFixed(2)} (${pose.z.toFixed(2)})`);
+        if (nose && machine.y < 1 && pose.lift < 0.3) assert.ok(pose.z > machine.z + nose + 0.35 || Math.abs(pose.x - machine.x) > 2.4, `${skill}: a rival inside the machine at ${t.toFixed(2)} (${pose.z.toFixed(2)})`);
       }
     });
     assert.ok(met > 0, `${skill} is done to somebody`);

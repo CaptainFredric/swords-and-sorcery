@@ -2969,6 +2969,7 @@ function updateSiegePreviewUI(skillId, unavailableSkill=null) {
     const names={
       boltToTheOccasion:'BOLT TO THE OCCASION',
       coldHowTouching:'COLD, HOW TOUCHING',
+      lookAroundAndFindOut:'LOOK AROUND AND FIND OUT',
       beatToThePunch:'BEAT TO THE PUNCH',
       hellpingHand:'HELLPING HAND',
       ramFingerFlick:'FINGER FLICK',

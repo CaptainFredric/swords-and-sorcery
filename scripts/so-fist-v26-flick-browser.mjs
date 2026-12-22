@@ -94,6 +94,8 @@ try{
    ['11_HELLping_Hand_Open_Wide','open',.4],
    ['12_HELLping_Hand_Enemy_Capture_Close','grasp',.4],
    ['13_HELLping_Hand_Sustained_Crush_4s','grasp',1.8],
+   // (let go: an intact hand folds shut, its opening backwards; a broken one falls open)
+   ['11_HELLping_Hand_Open_Wide','release',.4],
    ['14_HELLping_Hand_Release_Or_Fist_Destroyed','release',.4],
    ['15_HELLping_Hand_Ally_Hatch_Open_Enter','transport',.4],
    ['16_HELLping_Hand_Ally_Protected_Punch','transport',.4],
@@ -109,9 +111,10 @@ try{
    const handState={...b,id:'hellping-visual-proof',flickAt:null,strikeAt:name.startsWith('16_')?80.15:null,
      hellping:{phase,at:80,direction:name.startsWith('18_')?-1:1,
        ...(name.startsWith('17_')?{exitAt:80}:{} )},
+     ...(name.startsWith('14_')?{components:{...b.components,Fist:{...b.components?.Fist,health:0}}}:{}),
      poseTime:current};
    ram.update(current,handState);
-   const clipTime=name.startsWith('13_')?age-1:
+   const clipTime=name.startsWith('11_')&&phase==='release'?1-age:name.startsWith('13_')?age-1:
      name.startsWith('16_')?current-handState.strikeAt:
      name.startsWith('18_')||name.startsWith('19_')?age*(1.5/1.05):
      name.startsWith('22_')?((age%clip.duration)+clip.duration)%clip.duration:age;
@@ -135,6 +138,7 @@ try{
   const previewClipNames=workshop.clips.get('soFist')?.map(c=>c.name)??[];
   const w={loaded:active.isAuthored,argonHand:active.argonHand,vertices,
     previewClips:previewClipNames.filter(name=>/^(1[1-9]|2[0-6])_/.test(name)),stages:[]};
+  workshop.setVisible(true);
   // (a demonstration waits for everybody in it)
   for(let i=0;i<600&&!(workshop.knight&&workshop.performance.prepare('soFist'));i++)await new Promise(r=>setTimeout(r,50));
   w.flickStarted=workshop.playPreview('ramFingerFlick');
@@ -153,7 +157,7 @@ try{
     [4,'13_HELLping_Hand_Sustained_Crush_4s'],
     [6.5,'11_HELLping_Hand_Open_Wide'],
     [8.6,'18_HELLping_Hand_Vault_AltA_TwoFinger_9Stages'],
-    [10.3,'22_HELLping_Hand_Skill_Default_Open_Palm_Idle'],
+    [10.3,'11_HELLping_Hand_Open_Wide'],
   ]){
     const delta=time-workshop.performance.time;
     workshop.update(delta);
@@ -194,7 +198,7 @@ try{
  assert.ok(report.workshop.thumbAngle<.40,'Workshop thumb should remain in a curled bracing pose');
  assert.ok(distance>.25,'The physical fingertip must travel through space, not merely change a hidden animation flag');
  assert.ok(report.details.every(d=>d.fistVisible),'Finger must be visible throughout the cycle');
- assert.equal(report.hellpingClips.length,10);
+ assert.equal(report.hellpingClips.length,11);
  for(const phase of report.hellpingClips){
   assert.ok(phase.animatedJoint,'Missing an actual animated hand joint in '+phase.clip);
   assert.ok(phase.error<.0002,'Displayed joint does not match '+phase.clip+' (error '+phase.error+')');

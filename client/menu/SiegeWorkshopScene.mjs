@@ -908,6 +908,8 @@ export class SiegeWorkshopScene {
   // what it aims, turned over the clips as a match turns it: each part is put back before the next frame's clips
   #restoreAim() {
     for (const [node, rest] of this.aimed ?? []) node.quaternion.copy(rest);
+    if (this.dropped) this.dropped.node.position.y = this.dropped.y;
+    this.dropped = null;
     this.aimed = null;
   }
 
@@ -916,6 +918,17 @@ export class SiegeWorkshopScene {
     if (!aim || !parts) return;
     const model = this.machinePivot.children[0];
     this.aimed = new Map();
+    // BI-BYE-LLISTA's whole upper works going round, the great bow lowered to strike (BiByeLlistaRenderer.mjs)
+    if (aim.turn !== undefined) {
+      for (const [name, axis, angle, drop] of [['Traverse_Mount', _up, aim.turn, 0], ['Elevation_Cradle', _across, 0.435 * aim.lower, 0.22 * aim.lower]]) {
+        const node = model.getObjectByName(name);
+        if (!node) continue;
+        this.aimed.set(node, node.quaternion.clone());
+        node.quaternion.multiply(_turn.setFromAxisAngle(axis, angle));
+        if (drop) { this.dropped = { node, y: node.position.y }; node.position.y -= drop; }
+      }
+      return;
+    }
     for (const [names, axis, angle] of [[parts.yaw, _up, aim.yaw], [parts.pitch, _across, -aim.pitch]]) for (const name of names) {
       const node = model.getObjectByName(name);
       if (!node) continue;

@@ -31,6 +31,8 @@ const TAU = Math.PI * 2;
 // a knight's own running pace: a path walked faster or slower strides to match
 const RUN_PACE = 5.6;
 const WALK_PACE = 1.7;
+// how far into his fall a thrown knight is as he lands
+const THROWN_FALL = 0.5;
 
 /** Where a path ([[t, x, z], ...], straight at a steady pace between points) is at t, and how fast it is going. */
 function along(path, t) {
@@ -73,7 +75,8 @@ export function knight({ from = 0, until = Infinity, path, clips = [[0, 'Idle', 
     }
     const falls = dies === null ? null : thrown ? Math.max(dies, thrown.at + thrown.over * 0.97) : dies;
     const dead = falls !== null && t >= falls;
-    if (dead) plan = { clip: 'Death', time: t - falls, loop: false };
+    // (thrown, he comes down already falling: he does not get to his feet to do it)
+    if (dead) plan = { clip: 'Death', time: t - falls + (thrown ? THROWN_FALL : 0), loop: false };
     return {
       x, z, lift, tumble, plan, heading: typeof heading === 'function' ? heading(t) : heading,
       death: dead ? { age: t - falls, push: { x: 0, z: 1 } } : null,
@@ -179,12 +182,13 @@ const hellping = {
       [0, '11_HELLping_Hand_Open_Wide', HELP.open], [HELP.close, '12_HELLping_Hand_Enemy_Capture_Close', HELP.close],
       [HELP.crush + 0.15, '13_HELLping_Hand_Sustained_Crush_4s', HELP.crush + 0.15],
       [HELP.allyIn, '18_HELLping_Hand_Vault_AltA_TwoFinger_9Stages', HELP.throw - 1.13],
-      [HELP.land + 0.4, '22_HELLping_Hand_Skill_Default_Open_Palm_Idle', HELP.land + 0.4],
     ];
     // let go: the same opening, quicker
     if (t >= HELP.free && t < HELP.allyIn) return [{ name: '11_HELLping_Hand_Open_Wide', age: Math.min(1, (t - HELP.free) * 4) }];
+    // and done: it folds shut again, as it does in a match
+    if (t >= HELP.land) return [{ name: '11_HELLping_Hand_Open_Wide', age: Math.max(0, 1 - (t - HELP.land) * 1.4) }];
     const [, name, start] = phases.filter(([at]) => t >= at).at(-1);
-    return [{ name, age: Math.max(0, t - start), loop: name.startsWith('22_') }];
+    return [{ name, age: Math.max(0, t - start) }];
   },
   rivals: [
     (t) => {
@@ -297,6 +301,55 @@ const occasion = {
   cues: [
     { at: OCC_A, type: 'crash', point: [0, 1.3, 9.2], sound: 'ram' },
     { at: OCC_B, type: 'burst', spell: 'frostfire', point: [-1.0, 1.2, 8.7], radius: 2.0 },
+  ],
+};
+
+// Look Around and Find Out: two rush it from different sides, and the great bow comes round and round and clears them
+// both off it. Then it stops, and both bolts go into the one who got up. (The turn's own times: biByeSweep.mjs.)
+const TURN = Object.freeze({ at: 0.9, open: 1.04, loop: 1.2, turns: 3, settle: 0.4, seconds: 6.8 });
+const TURN_KEYS = [[0, 0], [0.26, -Math.PI / 6], [0.45, Math.PI / 3], [0.68, Math.PI], [0.86, 4.45], [TURN.open, 6.14]];
+const TURN_STOPS = TURN.at + TURN.open + (TURN.turns * TAU - 6.14) / (TAU / TURN.loop);
+const TURN_FIRE = TURN_STOPS + TURN.settle + 0.15;
+const turned = (t) => (t < TURN.at + TURN.open ? keyed(TURN_KEYS, t - TURN.at)
+  : Math.min(TURN.turns * TAU, 6.14 + (t - TURN.at - TURN.open) * (TAU / TURN.loop)));
+// when a limb of the bow (this far round ahead of its middle) comes by a bearing for the nth time
+const BOW_LEAD = 0.85;
+const swept = (x, z, nth) => {
+  const bearing = ((Math.atan2(x, z) - BOW_LEAD) % TAU + TAU) % TAU + nth * TAU;
+  let t = TURN.at + 0.45;
+  while (turned(t) < bearing && t < TURN_STOPS) t += 0.005;
+  return t;
+};
+const FRONT = [0.1, 3.05], SIDE = [-2.75, 1.35];
+const SWEPT_A = swept(...FRONT, 0), SWEPT_B = swept(...SIDE, 1);
+const TURN_HIT = TURN_FIRE + 0.17;
+const lookAround = {
+  machine: 'biBye', seconds: TURN.seconds, moment: SWEPT_A + 0.12,
+  frames: [[0, [-4.4, 0, -2.4, 2.4, 3.1, 8.8]]],
+  pose: still,
+  clips: (t) => [held(HEAVY, Math.max(0, t - TURN_FIRE + HEAVY_LOOSE)), held(UPPER, Math.max(0, t - TURN_FIRE + UPPER_LOOSE))],
+  aim: (t) => ({ turn: turned(t), lower: smooth(between(t, TURN.at, TURN.at + 0.26)) * (1 - smooth(between(t, TURN_STOPS, TURN_STOPS + TURN.settle))) }),
+  shots: [
+    { at: TURN_FIRE, flight: 0.17, kind: 'heavy', from: 'main_bolt_muzzle', to: [0.3, 1.25, 7.6], through: 6 },
+    { at: TURN_FIRE + 0.12, flight: 0.2, kind: 'frost', from: 'small_bolt_muzzle', to: [0.3, 1.2, 7.6] },
+  ],
+  rivals: [
+    knight({
+      path: [[0, 0.1, 11.5], [SWEPT_A - 0.08, ...FRONT]], blows: [SWEPT_A, TURN_HIT],
+      clips: [[0, 'Idle', { loop: true }], [SWEPT_A + 0.6, 'Stagger', { rate: 0.55 }], [SWEPT_A + 1.7, 'Guard', { hold: 0.6 }]],
+      thrown: { at: SWEPT_A, over: 0.65, x: 0.3, z: 7.6, lift: 0.9 }, dies: TURN_HIT, chilled: [TURN_HIT + 0.15, 99],
+    }),
+    knight({
+      from: 0.3, path: [[0.3, -7.2, 8.0], [SWEPT_B - 0.08, ...SIDE]], blows: [SWEPT_B], clips: [[0, 'Idle', { loop: true }]],
+      heading: (t) => -0.65 - 0.45 * smooth(between(t, SWEPT_B - 0.6, SWEPT_B - 0.1)),
+      thrown: { at: SWEPT_B, over: 0.65, x: -3.7, z: 4.9, lift: 0.8 }, dies: SWEPT_B,
+    }),
+  ],
+  cues: [
+    { at: SWEPT_A, type: 'crash', point: [0.1, 1.2, 2.8], sound: 'ram' },
+    { at: SWEPT_B, type: 'crash', point: [-2.5, 1.2, 1.3], sound: 'ram' },
+    { at: TURN_HIT, type: 'crash', point: [0.3, 1.25, 7.5], sound: 'ram' },
+    { at: TURN_FIRE + 0.32, type: 'burst', spell: 'frostfire', point: [0.3, 1.2, 7.6], radius: 2.0 },
   ],
 };
 
@@ -640,7 +693,7 @@ const fuse = {
 /** Every demonstration, by Skill. */
 export const SIEGE_DEMOS = Object.freeze({
   longArmToTheJaw: longArm, beatToThePunch: beat, hellpingHand: hellping, ramFingerFlick: flick,
-  coldHowTouching: cold, boltToTheOccasion: occasion,
+  coldHowTouching: cold, boltToTheOccasion: occasion, lookAroundAndFindOut: lookAround,
   doNotStopMyAscension: ascension, narrowToOne: narrow, fireAwayRightHere: fireAway,
   razeThePasture: raze, flightLikeHell: hell, campFire: camp, brimmingWithPotential: brim,
   dontTakeItOut: take, spearerOfBadNews: news, infucision: fuse,
