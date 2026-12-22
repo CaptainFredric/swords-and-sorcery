@@ -244,9 +244,12 @@ export const CASTLEWARD = Object.freeze({
       nav('tourney-gate-north', 13.8, 0, -5.5), nav('tourney-gate-south', 13.8, 0, -10), nav('tourney', 13.5, 0, -15),
       nav('tourney-west', 7.5, 0, -14), nav('tourney-southwest', 7.5, 0, -20.5), nav('tourney-east', 21, 0, -12.5),
       nav('tourney-south', 14, 0, -20.5),
-      // Far Watch across the ravine
+      // Far Watch across the ravine (an island: see below)
       nav('far-watch', 0, 0, -39.5), nav('far-watch-west', -5.5, 0, -38.5), nav('far-watch-east', 5.5, 0, -38.5),
     ]),
+    // waypoints no run reaches from the rest, on purpose: Far Watch takes a jump over the broken span (or a leap, a
+    // grapple, a flight). They serve a bot already there
+    islands: Object.freeze([Object.freeze(['far-watch', 'far-watch-west', 'far-watch-east'])]),
   }),
   navigationHints: Object.freeze([
     { id: 'green-to-bailey', from: [0, 0, 5], to: [0, 2.5, 22], kind: 'run-ramp' },
