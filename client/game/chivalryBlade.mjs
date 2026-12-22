@@ -5,7 +5,7 @@
 //   the spin    a ribbon of gold and cyan right round the knight
 // Each is there for its strike and gone. Only that knight's sword.
 import * as THREE from 'three';
-import { CHIVALRY_STRIKES, SPIN, STAB, SWORD_STRIKE_TIMES } from '../../shared/src/combat.mjs';
+import { CHIVALRY_STRIKES, SPIN, STAB, SWORD_CHAIN, SWORD_STRIKE_TIMES } from '../../shared/src/combat.mjs';
 import { elementalSlash } from '../../shared/src/chivalryElements.mjs';
 import { shaftTexture, starTexture } from './softTextures.mjs';
 import { VORTEX_BLADES } from './vortexBlade.mjs';
@@ -25,18 +25,19 @@ export const ELEMENT_LIGHT = Object.freeze({
 const smooth = (x) => { const t = Math.max(0, Math.min(1, x)); return t * t * (3 - 2 * t); };
 /**
  * The lights `time` seconds into the chain: { ribbon ('stab' | 'slash' | 'spin' | null), lance (0..1, how far of its way
- * it is thrown), lanceLight (0..1), charge (0..1: the light along the blade: gold for the stab, then the element) }. Pure.
+ * it is thrown), lanceLight (0..1), charge (0..1: the light along the blade: gold for the stab, then the element) }.
+ * strikes: how many were struck, for a chain let go: none past those is lit. Pure.
  */
-export function chivalryLights(time) {
+export function chivalryLights(time, strikes = Infinity) {
   const out = { ribbon: null, lance: 0, lanceLight: 0, charge: 0 };
   if (!Number.isFinite(time) || time < 0) return out;
   const spin = CHIVALRY_STRIKES[SPIN];
   if (time >= C1 - 0.14 && time <= C1 + 0.04) out.ribbon = 'stab';
-  else if (time >= C2 - 0.15 && time <= C2 + 0.17) out.ribbon = 'slash';
-  else if (time >= C3 - spin.early && time <= C3 + spin.late + 0.04) out.ribbon = 'spin';
+  else if (strikes > 1 && time >= C2 - 0.15 && time <= C2 + 0.17) out.ribbon = 'slash';
+  else if (strikes > 2 && time >= C3 - spin.early && time <= C3 + spin.late + 0.04) out.ribbon = 'spin';
   const stab = CHIVALRY_STRIKES[STAB], since = time - (C1 - stab.early);
   if (since >= 0 && since < 0.3) { out.lance = smooth(since / stab.early); out.lanceLight = Math.min(1, since / 0.03) * (1 - smooth((since - 0.12) / 0.18)); }
-  out.charge = Math.max(smooth((time - (C1 - 0.2)) / 0.14) * (1 - smooth((time - (C1 + 0.02)) / 0.16)), smooth((time - (C1 + 0.22)) / 0.36) * (1 - smooth((time - (C2 + 0.12)) / 0.2)));
+  out.charge = Math.max(smooth((time - (C1 - 0.2)) / 0.14) * (1 - smooth((time - (C1 + 0.02)) / 0.16)), (strikes > 1 ? smooth((time - SWORD_CHAIN.starts[1]) / 0.28) : 0) * (1 - smooth((time - (C2 + 0.12)) / 0.2)));
   out.gold = time < C1 + 0.2;
   return out;
 }
@@ -56,6 +57,8 @@ const light = (color, kind, blending = THREE.AdditiveBlending) => new THREE.Mesh
  * Where the blade is drawn in the grip's own frame: { foot, tip }, from its mesh (the arms' sword is turned a few degrees
  * off the line its hand is aimed by, and light laid along that line hung in the air beside the steel).
  */
+// (the guard and its pages end 0.29 m from the grip along either sword; the blade begins at 0.40 or 0.45)
+const PAST_GUARD = 0.34;
 export function drawnBlade(instance, socket, blade) {
   const aim = new THREE.Vector3(...blade.aim).normalize(), found = [], v = new THREE.Vector3();
   if (socket) {
@@ -64,13 +67,13 @@ export function drawnBlade(instance, socket, blade) {
       if (!mesh.isMesh || !/^HeroSword/i.test(mesh.name)) return;
       for (let i = 0; i < mesh.geometry.attributes.position.count; i += 1) {
         socket.worldToLocal(mesh.localToWorld(mesh.getVertexPosition(i, v)));
-        const along = v.dot(aim); if (along > 0.45) found.push({ along, at: v.clone() });
+        const along = v.dot(aim); if (along > PAST_GUARD) found.push({ along, at: v.clone() });
       }
     });
   }
   const mean = (list) => list.reduce((sum, { at }) => sum.add(at), new THREE.Vector3()).divideScalar(list.length);
-  const far = Math.max(0, ...found.map((p) => p.along)), tip = found.filter((p) => p.along > far - 0.06), foot = found.filter((p) => p.along < 0.6);
-  if (!(far > 0.7) || !foot.length) return { foot: aim.clone().multiplyScalar(0.25), tip: aim.clone().multiplyScalar(blade.length) };
+  const far = Math.max(0, ...found.map((p) => p.along)), near = Math.min(far, ...found.map((p) => p.along)), tip = found.filter((p) => p.along > far - 0.06), foot = found.filter((p) => p.along < near + 0.06);
+  if (!(far > 0.7) || far - near < 0.4) return { foot: aim.clone().multiplyScalar(0.25), tip: aim.clone().multiplyScalar(blade.length) };
   return { foot: mean(foot), tip: mean(tip) };
 }
 const UP = new THREE.Vector3(0, 1, 0), _grip = new THREE.Vector3(), _tip = new THREE.Vector3(), _way = new THREE.Vector3(), _q = new THREE.Quaternion(), _eye = new THREE.Vector3();
@@ -110,9 +113,9 @@ export function createChivalryBlade(instance, { blade = VORTEX_BLADES.thirdPerso
 
   return {
     ribbon: ribbon.mesh, lance, charge,
-    /** time: seconds into the chain (null: no chain), spell: the one in hand. */
-    set(time, spell, timeSec, { dt = null } = {}) {
-      const now = chivalryLights(time ?? NaN), element = ELEMENT_LIGHT[elementalSlash(spell).id];
+    /** time: seconds into the chain (null: no chain), spell: the one in hand; strikes: how many were struck, once let go. */
+    set(time, spell, timeSec, { dt = null, strikes = Infinity } = {}) {
+      const now = chivalryLights(time ?? NaN, strikes), element = ELEMENT_LIGHT[elementalSlash(spell).id];
       if (now.ribbon && now.ribbon !== shown) { ribbon.reset(); ribbon.tint(now.ribbon === 'slash' ? element : CHIVALRY_GOLD); }
       if (now.ribbon) shown = now.ribbon;
       ribbon.set(Boolean(now.ribbon), timeSec, { dt, interrupted: time === null });

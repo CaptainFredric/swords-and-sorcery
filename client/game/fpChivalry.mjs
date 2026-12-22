@@ -131,6 +131,9 @@ export class ChivalryArms {
   /** How far into the chain what is shown is, its way home and all; null when no chain is shown. */
   elapsed(now) { return this.swing ? this.swing.since + (this.swing.endedAt === null ? 0 : now - this.swing.endedAt) : null; }
 
+  /** How many strikes a chain that is over was let go after; no end to them while it goes on. */
+  get struck() { return !this.swing || this.swing.endedAt === null ? Infinity : SWORD_STRIKE_TIMES.filter((at) => at <= this.swing.since + 1e-6).length; }
+
   #at(now, guard) { return this.swing ? this.#of(this.swing, now, guard) : null; }
   #of(swing, now, guard) {
     if (swing.endedAt === null) return chivalryPose(swing === this.swing ? swing.since : swing.since + (now - this.handover.at), guard);

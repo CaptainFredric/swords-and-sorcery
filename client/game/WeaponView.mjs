@@ -1136,7 +1136,7 @@ export class WeaponView {
           this.chivalryBladeOf = this.productionInstance;
           for (const mesh of [this.chivalryBlade.ribbon, this.chivalryBlade.charge]) onViewLayer(mesh);
         }
-        this.chivalryBlade.set(chivalryAt, this.combatPlayer?.spell, timeSec, { dt });
+        this.chivalryBlade.set(chivalryAt, this.combatPlayer?.spell, timeSec, { dt, strikes: this.chivalryArms.struck });
       }
       // dizzy: the view rocks, slowly, and settles (roll only: the aim is where it was)
       const dizzy = this.dizzy ?? 0;
