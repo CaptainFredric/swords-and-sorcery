@@ -245,6 +245,8 @@ test('harpoon killing blow on an enemy machine reloads cleanly instead of ghost-
       if (target.health <= 0) target.mode = 'DESTROYED';
     },
   };
+  // (what it carries is told, so its lance is drawn in its colours)
+  assert.deepEqual(serializeMedescision(r, 0, m).harpoon.loads, ['frost']);
   stepMedescision(r, 0.05, 0.05, openWorld, deps);
   assert.equal(foe.mode, 'DESTROYED');
   assert.equal(m.harpoon.state, 'reloading', 'does not ghost-embed into destroyed machine');

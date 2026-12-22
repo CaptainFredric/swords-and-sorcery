@@ -68,7 +68,8 @@ function attackPlan(player, serverNow, { guarded = false, localTime = serverNow 
   // a chain begun Sundering: every strike is the heavy one's slam, each timed to its own contact
   if (player?.attackSlam) {
     const slot = cycle < SLASH_DURATIONS[0] ? 0 : cycle < SLASH_DURATIONS[0] + SLASH_DURATIONS[1] ? 1 : 2;
-    return fixed('Slash_3', cycle - SWORD_STRIKE_TIMES[slot] + SLAM_CONTACT);
+    // (both boots kept on the ground: SpellbladeAnimator's plantFeet)
+    return { ...fixed('Slash_3', cycle - SWORD_STRIKE_TIMES[slot] + SLAM_CONTACT), planted: true };
   }
 
   // an ordinary chain: each strike's authored cut through its contact, linked into the next without a reset, its last
@@ -478,7 +479,7 @@ export function resolveSpellbladeAnimationPlan({ state, player = {}, serverNow =
     const sunder = ULTIMATES.sunder;
     const share = Math.max(0, Math.min(1, 1 - (finite(brace.commitAt, serverNow) - serverNow) / sunder.startupSec));
     const eased = share * share * (3 - 2 * share);
-    return onTheMove(player, fixed('Slash_3', Math.max(0, sunder.firstSlamLead - SWORD_STRIKE_TIMES[0] + SLAM_CONTACT) * eased), serverNow, localTime);
+    return onTheMove(player, { ...fixed('Slash_3', Math.max(0, sunder.firstSlamLead - SWORD_STRIKE_TIMES[0] + SLAM_CONTACT) * eased), planted: true }, serverNow, localTime);
   }
 
   if (state === 'cast') {
@@ -497,7 +498,9 @@ export function resolveSpellbladeAnimationPlan({ state, player = {}, serverNow =
 
   if (state === 'dead') {
     // A staged corpse can remain indefinitely; its death clock must survive a missing respawn deadline.
-    const deathAt = finite(player.deathAt, finite(player.respawnAt, serverNow + RESPAWN_SEC) - RESPAWN_SEC);
+    // (the server says when he fell. Counted back from his return instead, a knight in a mode with a longer wait than
+    // RESPAWN_SEC stood about until it caught up: only a host too old to say is read that way)
+    const deathAt = finite(player.deathAt, Math.min(serverNow, finite(player.respawnAt, serverNow + RESPAWN_SEC) - RESPAWN_SEC));
     if (player.deathByFire && !player.restlessAsleep) return fireDancePlan(serverNow - deathAt);
     if (whiteFlagDefeat(player, deathAt)) return whiteFlagPlan(player, serverNow - deathAt);
     return fixed('Death', serverNow - deathAt);

@@ -19,6 +19,7 @@ import {
   upgradeRemoteVisual,
 } from './remoteVisualState.mjs';
 import { castPoseWindowFromEvent, castPoseWindowFromSnapshot, resolveSpellbladeState } from './spellbladePose.mjs';
+import { heldInHand, heldPlace, heldPose } from './hellpingHold.mjs';
 import { airborneLegFlex, crouchPose, guardTurns, landingStrength, lookTurns, pruneReactions } from './spellbladeMotion.mjs';
 import { gaitFootfall, inSiegeMachine, plannedGait } from './sound/footsteps.mjs';
 import { STEEL_RIPPLE, createSteelSheen } from './steelSheen.mjs';
@@ -554,6 +555,21 @@ export class RemotePlayers {
     this.rigs.get(id)?.visualInstance?.animator?.cloth?.gust(wind);
   }
 
+  /**
+   * The knights held in HELLping's hands, put where the hand is drawn this frame (the machine and its captive arrive on
+   * different clocks: left to their own, he trailed out of a moving fist). drawn(id): the ram as its renderer has it.
+   */
+  placeHeld(drawn) {
+    for (const shell of [this.self, ...this.rigs.values()]) {
+      const held = shell?.root.visible ? shell.root.userData.held : null;
+      const ram = held ? drawn(held.machine.id) : null;
+      if (!ram) continue;
+      const place = heldPlace(held, ram), { position, rotation } = shell.root;
+      position.set(position.x + (place.x - position.x) * place.share, position.y + (place.y - position.y) * place.share, position.z + (place.z - position.z) * place.share);
+      rotation.set(0, rotation.y + Math.atan2(Math.sin(place.yaw - rotation.y), Math.cos(place.yaw - rotation.y)) * place.share, 0);
+    }
+  }
+
   /** Another knight throws the gauntlet (pressed at server time `at`): the left arm drives out, on their own clock. */
   jab(id, at) {
     const d = this.rigs.get(id)?.root.userData;
@@ -1013,6 +1029,15 @@ export class RemotePlayers {
         ...spellHandTurns(d.spellHand),
         ...(finalePose?.turns ?? [])],
     };
+    // held in HELLping's hand: the hand has the whole of him, whatever else he was doing
+    const inHand = heldInHand(pb, this.latestSnapshot?.machines, serverNow);
+    if (inHand) {
+      const pose = heldPose(inHand);
+      Object.assign(plan, { clip: pose.clip, time: pose.time, loop: false, layers: null, concurrent: null, planted: false });
+      Object.assign(plan.motion, { crouch: pose.crouch, airFlex: 0, extra: pose.turns });
+      shell.root.visible = !inHand.shut;
+    }
+    d.held = inHand;
     if(pb.alive&&pb.operatingRamId)Object.assign(plan,{ramMounted:true,clip:'Idle',time:0,layers:null,concurrent:null});
     if(pb.alive&&pb.operatingBallistaId)Object.assign(plan,{mounted:true,clip:'Idle',time:0,layers:null,concurrent:null});
     if (pb.alive && (pb.operatingDragOonId || pb.aboardDragOonId || pb.dragOonTransition)) {

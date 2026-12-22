@@ -1,11 +1,12 @@
 // Authored Fight-and-Flight v3.0 presentation. No replacement helicopter or baked-in Spellblade.
+import { FlightEmbers } from './flightEmbers.mjs';
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {appUrl} from '../appUrl.mjs';
 import {everywhere} from '../game/viewLayers.mjs';
 import {FlightRigAnimation} from './FlightRigAnimation.mjs';
 import {valkyrieHaloExpiry,valkyrieSmokeHaloState} from './valkyrieSmokeHalo.mjs';
-import {valkyrieFlameMaterial,updateValkyrieFlame} from './valkyrieFireVisual.mjs';
+import {FIRE_LOOKS,GroundFire,Pieces,shockMesh} from './fireKit.mjs';
 import {FLIGHT_REPEATER,flightRepeaterAim,flightMuzzle,flightDirection,flightRepeaterPitchLimits} from '../../shared/src/flightRepeaterAim.mjs';
 import {ramHitMaterial} from './ramHitFlash.mjs';
 import {SiegePoseMotion} from './siegePoseMotion.mjs';
@@ -24,6 +25,7 @@ const _counterPitch = new THREE.Quaternion();
 const _boltDir = new THREE.Vector3();
 const _steelTint = new THREE.Color(0x386899);
 const SLOT_NAMES=['Quarrel_Visual_Chambered','Quarrel_Visual_Feed_Next','Quarrel_Visual_Hopper_Top','Quarrel_Visual_Slot_4','Quarrel_Visual_Slot_5','Quarrel_Visual_Slot_6'];
+function disposeHalo({shock,smoke}){shock.material.dispose();smoke.dispose();}
 export class FightFlightRenderer{
   constructor(scene){
     this.scene=scene;this.group=everywhere(new THREE.Group());this.group.name='Fight-and-Flight';
@@ -36,12 +38,6 @@ export class FightFlightRenderer{
     // Ground fire is authoritative aftermath, not part of the wreck model:
     // it remains visible after the apparatus disappears.
     this.burnRoot=everywhere(new THREE.Group());this.scene.add(this.burnRoot);
-    this.burnGeometry=new THREE.RingGeometry(.94,1,48);
-    this.burnCoreGeometry=new THREE.CircleGeometry(1,48);
-    this.burnFlameGeometry=new THREE.CylinderGeometry(.025,.22,.72,9,1,true);
-    this.burnRimGeometry=new THREE.CylinderGeometry(1,1,1,96,1,true);
-    this.burnSmokeGeometry=new THREE.IcosahedronGeometry(1,1);
-    this.burnCrackGeometry=new THREE.PlaneGeometry(1,.06);
     this.burnZones=new Map();
     // The ground fire's light is made once and kept in the scene (dark until a fire needs it): adding a light at the
     // impact changed the scene's light count, and three.js rebuilt the shader of every lit thing in view on that frame
@@ -51,9 +47,6 @@ export class FightFlightRenderer{
     // Persistent aftershock visuals are separate from the craft mesh: they
     // continue rising after the pilot and apparatus have been destroyed.
     this.haloRoot=everywhere(new THREE.Group());this.scene.add(this.haloRoot);
-    this.haloGeometry=new THREE.TorusGeometry(1,.085,7,56);
-    this.smokeHaloGeometry=new THREE.TorusGeometry(1,.14,10,80);
-    this.blastCoreGeometry=new THREE.IcosahedronGeometry(1,2);
     this.halos=[];
     this.trailRoot=everywhere(new THREE.Group());this.scene.add(this.trailRoot);
     this.smokeGeometry=new THREE.IcosahedronGeometry(1,1);
@@ -92,6 +85,7 @@ export class FightFlightRenderer{
       if(this.disposed){resolve(false);return;}
       this.model=gltf.scene;this.group.add(this.model);
       this.animation=new FlightRigAnimation(this.model,gltf.animations);
+      this.embers=new FlightEmbers(this.model,this.trailRoot);
       this.model.traverse(n=>{
         if(n.name)this.nodes.set(n.name,n);
         if(n.isMesh&&n.geometry.attributes.position?.count){
@@ -164,7 +158,7 @@ export class FightFlightRenderer{
     this.drawWreckAftermath(now,rawMachine);
     if(this.state?.id!==rawMachine?.id){this.pendingHits=[];this.lastMode=null;this.motion.reset();for(const e of this.modelMaterials)e.times=[-Infinity,-Infinity];}
     if(!rawMachine||rawMachine.retired||rawMachine.wreckVisualExpired){
-      this.state=rawMachine;this.presentationData=null;this.motion.reset();this.group.visible=false;return;
+      this.state=rawMachine;this.presentationData=null;this.motion.reset();this.group.visible=false;this.embers?.update(1,false);return;
     }
     const frameDt=options.dt>0?options.dt:(this.lastUpdateAt!=null?Math.min(.1,Math.max(0,now-this.lastUpdateAt)):0);
     this.motion.push(rawMachine,snapshotTime,rawMachine.revision??0);
@@ -198,6 +192,7 @@ export class FightFlightRenderer{
     const dt=frameDt;
     this.lastUpdateAt=now;
     this.animation.update(m,now,dt,operator,this.ejectionAt);
+    this.embers?.update(dt,!this.isFirstPerson);
     // GLB tracks may sample a root posture, but authoritative flight attitude
     // (and the pilot's rotor collision frame) must win after all blending.
     this.model.rotation.set((m.runPitch??0)-(m.chassisPitch??0),0,m.chassisRoll??0);
@@ -361,20 +356,10 @@ export class FightFlightRenderer{
   // the actual lifetime of the host-owned ground fire. Purely presentational.
   #haloParts(){
     const group=new THREE.Group();
-    const core=new THREE.Mesh(this.blastCoreGeometry,new THREE.MeshBasicMaterial({
-      color:0xffce75,transparent:true,opacity:.8,blending:THREE.AdditiveBlending,
-      depthWrite:false}));
-    group.add(core);
-    const rings=[0,1].map(i=>{
-      const ring=new THREE.Mesh(i?this.smokeHaloGeometry:this.haloGeometry,new THREE.MeshBasicMaterial({
-        color:i?0x65605b:0xf6a14a,transparent:true,opacity:.5,
-        depthWrite:false,side:THREE.DoubleSide}));
-      // Both rings lie horizontally: golden shock at impact, smoky wreath
-      // rising above the flame until the final authoritative burn tick.
-      ring.rotation.x=-Math.PI/2;
-      ring.renderOrder=4;group.add(ring);return ring;
-    });
-    return {group,core,rings};
+    const shock=shockMesh(0xffd9a0);
+    const smoke=new Pieces(22,FIRE_LOOKS.valkyrie,'smoke');
+    group.add(shock,smoke.mesh);
+    return {group,shock,smoke};
   }
   spawnTerminalHalo(point,startedAt,duration,blastRadius=8,condition=.5,burnExpiresAt=undefined,machineId=null){
     if(!point||![point.x,point.y,point.z].every(Number.isFinite)||
@@ -382,17 +367,17 @@ export class FightFlightRenderer{
     const radius=Math.max(2,Math.min(13,blastRadius));
     const power=Math.max(0,Math.min(1,condition));
     const expiresAt=valkyrieHaloExpiry(startedAt,duration,burnExpiresAt);
-    const {group,core,rings}=this.#haloParts();
+    const {group,shock,smoke}=this.#haloParts();
     group.position.set(point.x,point.y,point.z);
     this.haloRoot.add(group);
-    this.halos.push({group,core,rings,startedAt,expiresAt,radius,power,
+    this.halos.push({group,shock,smoke,startedAt,expiresAt,radius,power,
       zoneId:burnExpiresAt!==null&&machineId?machineId+'-burn':null,
       confirmedZone:false});
     // An event lost during a lag spike must never accumulate unbounded VFX.
     while(this.halos.length>5){
       const old=this.halos.shift();
       old.group.removeFromParent();
-      old.group.traverse(node=>{if(node.isMesh)node.material.dispose();});
+      disposeHalo(old);
     }
   }
   drawTerminalHalos(now,zones=[]){
@@ -408,80 +393,34 @@ export class FightFlightRenderer{
           effect.confirmedZone=true;
         }else if(effect.confirmedZone)effect.expiresAt=now;
       }
-      const {group,core,rings,radius,power}=effect;
+      const {group,shock,smoke,radius,power}=effect;
       const state=valkyrieSmokeHaloState(now,effect.startedAt,effect.expiresAt,radius,power);
       if(!state){
         group.removeFromParent();
-        group.traverse(node=>{if(node.isMesh)node.material.dispose();});
+        disposeHalo(effect);
         this.halos.splice(this.halos.indexOf(effect),1);
         continue;
       }
       const elapsed=state.age;
-      const shock=Math.min(1,elapsed/.72),ease=1-(1-shock)**3;
-      core.visible=elapsed<.36;
-      core.scale.setScalar(radius*(.12+.29*shock));
-      core.material.opacity=.8*(1-Math.min(1,elapsed/.36))**2;
-      // The bright, short-range impact shock is NOT a long-lasting fire
-      // marker; it fades in the first second.
-      rings[0].visible=elapsed<1.1;
-      rings[0].scale.setScalar(radius*(.11+.89*ease));
-      rings[0].material.opacity=.48*(1-Math.min(1,elapsed/1.1))**1.4;
-      // The second ring is a faint smoke rim, not a second rigid expanding
-      // shockwave. Its elevation, expansion and fade follow the fire clock.
-      rings[1].visible=state.rimOpacity>.001;
-      rings[1].position.set(0,state.elevation,0);
-      rings[1].scale.setScalar(state.ringRadius);
-      rings[1].material.opacity=state.smokeOpacity;
-      // Torus is authored in XY; rotate about X ONLY to keep it level in XZ.
-      rings[1].rotation.set(-Math.PI/2,0,0);
+      // The pressure of it running out along the ground: gone within the second, never a lasting fire marker.
+      const run=Math.min(1,elapsed/.7);
+      shock.visible=run<1;shock.scale.set(radius,1,radius);
+      shock.material.uniforms.at.value=.1+.92*(1-(1-run)**2.4);
+      shock.material.uniforms.fade.value=.75*(1-run)**1.3;
+      // What is left is a wreath of smoke, climbing and thinning on the fire's own clock.
+      smoke.begin(elapsed);
+      for(let i=0;i<smoke.capacity;i++){
+        const a=i*Math.PI*2/smoke.capacity+.12*Math.sin(i*5),out=state.ringRadius*(.88+.16*Math.sin(i*2.7));
+        const size=state.puffScale*(2.5+.8*Math.sin(i*1.9));
+        smoke.put(Math.cos(a)*out,state.elevation+.3*Math.sin(i*3.3+elapsed*.6),Math.sin(a)*out,size,size,(i*.618)%1,state.smokeOpacity*1.15);
+      }
+      smoke.end();
     }
   }
+  // The burning ground: charred, its embers breathing, and burning along its rim, which stands EXACTLY at the
+  // authoritative radius (fireKit.mjs).
   #burnVisual(){
-    const group=new THREE.Group();
-    const scar=new THREE.Group();group.add(scar);
-    // The near-black, charred earth remains visible beneath the flames,
-    // while the thin glowing rim marks the EXACT authoritative radius.
-    const core=new THREE.Mesh(this.burnCoreGeometry,new THREE.MeshBasicMaterial({
-      color:0x170f0c,transparent:true,opacity:.36,depthWrite:false,
-      polygonOffset:true,polygonOffsetFactor:-2,side:THREE.DoubleSide}));
-    core.rotation.x=-Math.PI/2;core.renderOrder=1;scar.add(core);
-    const glow=new THREE.Mesh(this.burnCoreGeometry,new THREE.MeshBasicMaterial({
-      color:0xcc480c,transparent:true,opacity:.13,blending:THREE.AdditiveBlending,
-      depthWrite:false,side:THREE.DoubleSide}));
-    glow.rotation.x=-Math.PI/2;glow.position.y=.009;glow.renderOrder=2;scar.add(glow);
-    const edge=new THREE.Mesh(this.burnGeometry,new THREE.MeshBasicMaterial({
-      color:0xff8e38,transparent:true,opacity:.6,blending:THREE.AdditiveBlending,
-      depthWrite:false,side:THREE.DoubleSide}));
-    edge.rotation.x=-Math.PI/2;edge.position.y=.02;edge.renderOrder=3;scar.add(edge);
-    const cracks=[];
-    for(let i=0;i<11;i++){
-      const angle=i*2.399963,distance=.13+.057*(i%8);
-      const crack=new THREE.Mesh(this.burnCrackGeometry,new THREE.MeshBasicMaterial({
-        color:i%3===0?0xffa844:0xc64617,transparent:true,opacity:.5,
-        blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide}));
-      crack.position.set(Math.cos(angle)*distance,.028,Math.sin(angle)*distance);
-      crack.rotation.set(-Math.PI/2,0,angle);
-      crack.scale.set(.17+.075*(i%4),.72,1);
-      crack.renderOrder=4;scar.add(crack);cracks.push(crack);
-    }
-    // One animated, ragged curtain just INSIDE the exact ground marker.
-    // The low scattered interior tongues remain readable through combat.
-    const rim=new THREE.Mesh(this.burnRimGeometry,valkyrieFlameMaterial(true));
-    rim.renderOrder=5;group.add(rim);
-    const flames=[];
-    for(let i=0;i<16;i++){
-      const mesh=new THREE.Mesh(this.burnFlameGeometry,valkyrieFlameMaterial(false,i*2.399963));
-      mesh.rotation.y=i*2.4;mesh.renderOrder=5;
-      group.add(mesh);flames.push(mesh);
-    }
-    const soot=[];
-    for(let i=0;i<9;i++){
-      const cloud=new THREE.Mesh(this.burnSmokeGeometry,new THREE.MeshBasicMaterial({
-        color:i%3===0?0x5d4e42:0x322b29,transparent:true,opacity:0,
-        depthWrite:false,side:THREE.DoubleSide}));
-      cloud.renderOrder=6;group.add(cloud);soot.push(cloud);
-    }
-    return {group,scar,edge,core,glow,cracks,rim,flames,soot};
+    return new GroundFire('valkyrie',{seed:this.burnZones.size*3.7});
   }
   drawBurnZones(zones,now){
     const active=new Set();
@@ -509,40 +448,8 @@ export class FightFlightRenderer{
       // imply damage pulses that the authoritative fire no longer delivers.
       const untilTick=(zone.nextTickAt??Infinity)-now;
       const nextPulse=untilTick>=0&&untilTick<.16?1-untilTick/.16:0;
-      const pulse=1+.08*remaining*Math.sin(now*5)+.24*remaining*nextPulse;
-      visual.group.position.set(zone.point.x,zone.point.y+.038,zone.point.z);
-      visual.scar.scale.set(radius,1,radius);
-      visual.core.material.opacity=.35*extinguish;
-      visual.glow.material.opacity=(.05+.13*remaining)*pulse*extinguish;
-      visual.edge.material.opacity=(.22+.43*remaining)*pulse*extinguish;
-      for(const [i,crack] of visual.cracks.entries())
-        crack.material.opacity=(.16+.5*remaining)*(1+.18*Math.sin(now*3+i))*extinguish;
-      const rimHeight=(.88+radius*.16)*(.46+.54*remaining);
-      visual.rim.position.y=rimHeight*.5;
-      visual.rim.scale.set(radius*.975,rimHeight,radius*.975);
-      updateValkyrieFlame(visual.rim.material,age,remaining,extinguish);
-      for(let i=0;i<visual.flames.length;i++){
-        const flame=visual.flames[i],angle=i*2.399963;
-        const distance=radius*(.12+.65*Math.sqrt(((i*7)%17)/17));
-        const flicker=.81+.19*Math.sin(age*(4+(i%4))+.88*i);
-        const height=(.25+.045*radius)*flicker*(.38+.62*remaining);
-        flame.position.set(Math.sin(angle)*distance,height*.5,Math.cos(angle)*distance);
-        flame.rotation.y=angle+Math.sin(age+i)*.13;
-        flame.scale.set(.85+radius*.035,height/.72,.85+radius*.035);
-        updateValkyrieFlame(flame.material,age*.72,remaining,extinguish);
-      }
-      for(let i=0;i<visual.soot.length;i++){
-        const cloud=visual.soot[i],angle=i*2.399963;
-        const phase=(age*.48+i/visual.soot.length)%1;
-        const born=age-phase/.48;
-        const distance=radius*(.25+.58*((i*5)%13)/13);
-        const spread=distance+phase*radius*.13;
-        cloud.position.set(Math.sin(angle)*spread+.34*phase*Math.sin(age+i),
-          .18+phase*(1.3+radius*.34),
-          Math.cos(angle)*spread+.34*phase*Math.cos(age+i));
-        cloud.scale.setScalar(.10+phase*(.50+radius*.065));
-        cloud.material.opacity=born<0?0:.22*Math.sqrt(remaining)*Math.min(1,phase/.12)*(1-phase)**1.5*extinguish;
-      }
+      visual.group.position.set(zone.point.x,zone.point.y+.02,zone.point.z);
+      visual.update({radius,age,left:remaining,spread:Math.min(1,.35+age/.35),pulse:.5*nextPulse*remaining});
       if(visual.light){
         visual.light.intensity=1.2*remaining*extinguish*(.92+.08*Math.sin(now*11));
         visual.light.distance=radius*2.2;
@@ -552,8 +459,7 @@ export class FightFlightRenderer{
       if(visual.light===this.burnLight){
         this.burnLight.intensity=0;this.burnRoot.add(this.burnLight);this.burnLightZone=null;
       }
-      visual.group.removeFromParent();
-      visual.group.traverse(node=>{if(node.isMesh)node.material.dispose();});
+      visual.dispose();
       this.burnZones.delete(id);
     }
   }
@@ -636,16 +542,14 @@ export class FightFlightRenderer{
     this.group.updateMatrixWorld(true);
     return node.getWorldPosition(new THREE.Vector3());
   }
-  dispose(){this.disposed=true;for(const mesh of this.bolts.values())mesh.removeFromParent();this.bolts.clear();
+  dispose(){this.disposed=true;this.embers?.dispose();for(const mesh of this.bolts.values())mesh.removeFromParent();this.bolts.clear();
     this.boltGeometry.dispose();this.boltMaterial.dispose();
     disposeQuarrelDetail(this.quarrelDetail);
     this.quarrelPrototype?.traverse(n=>{if(n.isMesh)n.geometry?.dispose();});
     this.drawBurnZones([],Infinity);this.burnRoot.removeFromParent();
     this.warmTerminalGroup?.traverse(node=>{if(node.isMesh)node.material.dispose();});this.warmTerminalGroup=null;
-    this.burnGeometry.dispose();this.burnCoreGeometry.dispose();this.burnFlameGeometry.dispose();this.burnRimGeometry.dispose();
-    this.burnSmokeGeometry.dispose();this.burnCrackGeometry.dispose();
     this.drawTerminalHalos(Infinity);
-    this.haloRoot.removeFromParent();this.haloGeometry.dispose();this.smokeHaloGeometry.dispose();this.blastCoreGeometry.dispose();
+    this.haloRoot.removeFromParent();
     this.trailRoot.removeFromParent();
     this.wreckRoot.removeFromParent();
     for(const mesh of [...this.wreckSmoke,...this.wreckBurst])mesh.material.dispose();

@@ -1998,7 +1998,7 @@ export function serializeMedescision(room, nowSec, m = room?.medescision) {
       retrieving: Boolean(h.state === 'embedded' && h.attach?.kind === 'player' && !h.entrenched),
       attach: h.attach ? { kind: h.attach.kind, id: h.attach.id ?? null } : null,
       reloadIn: Math.max(0, r2(h.reloadUntil - nowSec)), reloadTotal: r2(h.reloadTotal), reloadKind: h.state === 'reloading' ? h.reloadKind : null,
-      payload: Boolean(h.payload), ropeHealth: Math.round(h.ropeHealth), ropeMax: MEDESCISION.ropeHealth,
+      payload: Boolean(h.payload), ...(h.payload?.loads?.length ? { loads: [...h.payload.loads] } : {}), ropeHealth: Math.round(h.ropeHealth), ropeMax: MEDESCISION.ropeHealth,
       health: Math.round(h.health), healthMax: MEDESCISION.harpoonHealth,
       rope: medescisionRopeShape(room, m)?.map(p3) ?? null },
     model: m.model, pace: m.pace, hullHitAt: m.hullHitAt != null && nowSec - m.hullHitAt < 0.4 ? r2(m.hullHitAt) : null,

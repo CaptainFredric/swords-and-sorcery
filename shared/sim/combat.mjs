@@ -1035,6 +1035,18 @@ function strikeFrame(transform, slam) {
   return aimFrame(transform.yaw, slam ? Math.min(pitch, ultimateFor('sunder').slamPitch) : pitch);
 }
 
+/** In Spells & Chivalry every swing of the sword makes the spell in hand ready again. Its id if it was cooling. */
+function refreshChivalrySpell(player, nowSec) {
+  if (!combatActionPolicy(player, nowSec).concurrent) return null;
+  const spell = spellFor(player.spell);
+  const cooling = !(nowSec + 1e-9 >= (spell.kind ? player.spellReadyAt ?? 0 : player.chivalryProjectileReadyAt ?? 0));
+  player.chivalryProjectileReadyAt = Math.min(player.chivalryProjectileReadyAt ?? 0, nowSec);
+  player.spellReadyAt = Math.min(player.spellReadyAt ?? 0, nowSec);
+  player.spellReadyById ??= {};
+  player.spellReadyById[spell.id] = player.spellReadyAt;
+  return cooling ? spell.id : null;
+}
+
 /** Begin a strike's live stretch (its swing is heard from here). */
 function openStrike(room, player, strike, nowSec) {
   player.attackOpened = strike;
@@ -1045,7 +1057,8 @@ function openStrike(room, player, strike, nowSec) {
   // (which cut it is: the blade swept, the contact judged and the swing heard by the cut, not its place in the chain)
   const kind = slam ? SLAM_STRIKE : strikeKind(player.attackVariant ?? 0, strike);
   player.attackSweep = { strike, kind, sampledTo: window.from, direction: null, slam, ruptures: slam && sundering(player, nowSec), struck: null };
-  room.events.push({ type: 'swordSwing', playerId: player.id, strikeIndex: strike, kind, ...(slam ? { slam: true } : {}), at: nowSec });
+  const refreshed = refreshChivalrySpell(player, nowSec);
+  room.events.push({ type: 'swordSwing', playerId: player.id, strikeIndex: strike, kind, ...(slam ? { slam: true } : {}), ...(refreshed ? { refreshed } : {}), at: nowSec });
   // (for Seize Thy Slayer: whether a damaging spell was there to be thrown as this strike began, and what it would do)
   const spell = spellFor(player.spell);
   const castable = spell.kind !== 'ward' && !player.pendingSpell && spellReady(player, spell, nowSec, practising(room, player));

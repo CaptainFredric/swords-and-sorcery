@@ -38,29 +38,49 @@ export function restrainFlickThumb(parts,age){
  }
 }
 
-// HELLping uses many authored clips. Their thumb track can swing into a
-// reverse-folded pose when the open palm transitions to a grasp or claw.
-// Keep the three genuine joints and the existing animation; limit only the
-// excursion from the production hand's CLOSED anatomical rest. This avoids
-// replacing the thumb with another static mesh or freezing its movement.
-const HELLPING_THUMB_LIMITS=Object.freeze([.82,.57,.43]);
+// HELLping's clips open the thumb into a pose of its own: stood on end beside the palm, crossing the index knuckle, while
+// the four fingers reach out ahead. So it is posed here instead, as the other half of the grip: shut across the knuckles
+// when the fist is shut, reaching out and under the captive as the fingers reach over him, and in between as they are.
+// How open the hand is, is read off the index and middle knuckles of whatever clip is playing, so the five move together.
+// The way each joint of the open thumb points, in the fist's own space (+z the way it punches, -x the thumb's side):
+const OPEN_THUMB=Object.freeze([[-.42,-.40,.82],[-.05,-.12,.99],[.30,.30,.90]]);
+const OPEN_KNUCKLE=.95;                                          // radians: a knuckle fully open, from the shut fist
 export function createHellpingThumbRestraint(root){
  if(!root)return [];
- return THUMB_NAMES.flatMap((name,index)=>{
-  const node=root.getObjectByName(name);
-  return node?[{node,name,index,rest:node.quaternion.clone()}]:[];
+ const hand=root.getObjectByName('Armored_Fist');
+ const nodes=THUMB_NAMES.map(name=>root.getObjectByName(name));
+ const knuckles=['Index_1','Middle_1'].flatMap(name=>{
+  const node=root.getObjectByName(name);return node?[{node,rest:node.quaternion.clone()}]:[];
  });
+ if(!hand||nodes.some(node=>!node)||!knuckles.length)return [];
+ hand.updateWorldMatrix(true,true);
+ const inverse=hand.matrixWorld.clone().invert();
+ const at=node=>node.getWorldPosition(new THREE.Vector3()).applyMatrix4(inverse);
+ const rest=nodes.map(node=>node.quaternion.clone());
+ // (the last joint has no joint beyond it: it points as the one before it does when shut)
+ const along=nodes.map((node,i)=>(i<2?at(nodes[i+1]).sub(at(node)):at(node).sub(at(nodes[i-1]))).normalize());
+ const handTurn=new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().extractRotation(inverse));
+ const parents=nodes.map(node=>handTurn.clone().multiply(node.parent.getWorldQuaternion(new THREE.Quaternion())));
+ let carried=new THREE.Quaternion();
+ const parts=nodes.map((node,index)=>{
+  // turned in the hand's space on top of what the joints before it have turned, then put into this joint's own
+  const whole=new THREE.Quaternion().setFromUnitVectors(along[index],new THREE.Vector3(...OPEN_THUMB[index]).normalize());
+  const own=carried.clone().invert().multiply(whole);
+  carried=whole;
+  const parent=parents[index],open=parent.clone().invert().multiply(own).multiply(parent).multiply(rest[index]);
+  return {node,name:THUMB_NAMES[index],index,rest:rest[index],open,knuckles};
+ });
+ return parts;
+}
+/** How open the hand is, 0 (shut) to 1 (reaching). */
+export function hellpingOpenness(parts){
+ const knuckles=parts?.[0]?.knuckles;
+ if(!knuckles)return 0;
+ const mean=knuckles.reduce((sum,{node,rest})=>sum+rest.angleTo(node.quaternion),0)/knuckles.length;
+ return easing(clamp(mean/OPEN_KNUCKLE,0,1));
 }
 export function restrainHellpingThumb(parts){
  if(!parts?.length)return;
- for(const part of parts){
-  const maxAngle=HELLPING_THUMB_LIMITS[part.index];
-  const difference=part.rest.angleTo(part.node.quaternion);
-  if(difference>maxAngle+1e-5){
-   // Preserve the original animated swing, but never allow an exaggerated
-   // backward fold or compounded distal-joint kink.
-   const authored=part.node.quaternion.clone();
-   part.node.quaternion.copy(part.rest).slerp(authored,maxAngle/difference);
-  }
- }
+ const open=hellpingOpenness(parts);
+ for(const part of parts)part.node.quaternion.copy(part.rest).slerp(part.open,open);
 }

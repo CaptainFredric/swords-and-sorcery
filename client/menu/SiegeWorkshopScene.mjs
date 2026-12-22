@@ -1,3 +1,4 @@
+import { FlightEmbers } from '../worlds/flightEmbers.mjs';
 import * as THREE from 'three';
 import {graftArticulatedFist} from '../worlds/soFistArticulatedHand.mjs';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -711,6 +712,7 @@ export class SiegeWorkshopScene {
             this.hellpingThumbParts=createHellpingThumbRestraint(model);
           }
           this.mixers.set(id,mixer);
+          if(id==='fightFlight')this.flightEmbers=new FlightEmbers(model,this.root);
 
           this.cache.set(id, model);
           this.inFlight.delete(id);
@@ -955,10 +957,12 @@ export class SiegeWorkshopScene {
       this.#layer(pose.clips);
       this.#aim(pose.aim);
       this.performance.act(dt, reducedMotion);
+      this.flightEmbers?.update(dt, this.activeMachineId === 'fightFlight' && this.machinePivot.visible);
       return;
     }
     if (wasActive) this.stopPreview();
     this.performance.settle(dt);
+    this.flightEmbers?.update(dt, false);
     if (!reducedMotion) this.mixers.get(this.activeMachineId)?.update(dt);
     if (this.knight) {
       this.knight.animator.apply({ clip: 'Idle', loop: true, time: this.clock }, reducedMotion ? 0 : dt);
@@ -972,6 +976,7 @@ export class SiegeWorkshopScene {
   dispose() {
     this.disposed = true;
     this.performance?.dispose();
+    this.flightEmbers?.dispose();
     this.knight?.dispose();
     this.root.removeFromParent();
     for (const mixer of this.mixers.values()) mixer.stopAllAction();

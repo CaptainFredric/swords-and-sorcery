@@ -208,6 +208,8 @@ function dataUrlToBytes(dataUrl) {
 const strikeMaterialIsMasonry = (material) => !['iron', 'brass', 'metal', 'steel', 'arcane'].includes(material);
 
 // the colour of each element's sparks, as the hook takes it up
+// a healing shimmer round a knight laid on a bed: low and long, not standing
+const ON_THE_BED = Object.freeze({ height: 0.95, wide: 1.7 });
 const INFUSION_SPARK = Object.freeze({ fire: 0xff8a3d, frost: 0x9fdcff, gale: 0xd8f2e4, steel: 0xd6dde6, spark: 0xb9a4ff });
 
 export class GameRuntime {
@@ -1688,7 +1690,7 @@ export class GameRuntime {
       this.input.yaw = auth.yaw;
       this.input.pitch = auth.pitch;
     } else {
-      if (auth.operatingBallistaId||auth.operatingRamId||auth.operatingFightFlightId||auth.operatingDragOonId||auth.aboardDragOonId||auth.operatingMedescisionId||auth.medescisionPatientOf) {
+      if (auth.operatingBallistaId||auth.operatingRamId||auth.operatingFightFlightId||auth.operatingDragOonId||auth.aboardDragOonId||auth.operatingMedescisionId||auth.medescisionPatientOf||auth.hellpingCapturedBy||auth.hellpingCarriedBy) {
         this.predictionHistory=[];
         this.predictionError = 0;
         this.localState.position = { ...auth.position };
@@ -2260,6 +2262,11 @@ export class GameRuntime {
       if (event.type === 'swordSwing') this.#sayWatched(this.watch.swing(event, this.latestSnapshot?.players ?? []));
       // (during Spells & Chivalry: the sword shown)
       if (event.type === 'swordSwing') this.scenes.chivalryUsed(event.playerId, 'sword');
+      // (in Spells & Chivalry a swing readies the spell in hand: my own gate on it lifts, and its tile says so)
+      if (event.type === 'swordSwing' && event.refreshed && event.playerId === me) {
+        if (this.localGate) this.localGate = { ...this.localGate, projectile: 0, byId: { ...(this.localGate.byId ?? {}), [event.refreshed]: 0 } };
+        this.hud.spellRefreshed?.(event.refreshed);
+      }
       if (event.type === 'ultimateActive' && event.ultimate === 'chivalry') {
         this.chivalrous.add(event.playerId);
         this.scenes.chivalryBegan(event.playerId);
@@ -2507,8 +2514,11 @@ export class GameRuntime {
       // element taken up by the hook (a caught spell, a gust, a field, an enemy wound in)
       if (event.type === 'medescision' && event.kind === 'infucisionBurst' && event.point) {
         const ground = this.activeWorld ? surfaceHeightAt(event.point.x, event.point.z, event.point.y + 0.5, this.activeWorld) : null;
-        this.effects.impact(event.point, { spell: 'fireball', radius: event.radius ?? 3, ground });
+        this.effects.physicBurst(event.point, { radius: event.radius ?? 3, ground });
         this.#play(fireballImpactRecipe(), event.point, 0.8 + 0.15 * Math.min(3, event.loads ?? 1));
+      }
+      if (event.type === 'medescision' && event.kind === 'infucisionDelivered') {
+        this.effects.infusionDelivered(this.#bodyPosition(event.targetId), event.loads ?? [], { ally: event.ally });
       }
       if (event.type === 'medescision' && event.kind === 'infucisionGained' && event.point) {
         this.effects.sparks(event.point, INFUSION_SPARK[event.infusion] ?? 0xffbd6b, 14);
@@ -2864,6 +2874,15 @@ export class GameRuntime {
     return this.remotePlayers.bodyPosition(id) ?? this.latestSnapshot?.players.find((p) => p.id === id)?.position ?? null;
   }
 
+  // being mended now: an Infucision harpoon's treatment running, or on a Medescision's bed while it is treating him
+  #beingHealed(player) {
+    if (player.alive === false) return false;
+    if (player.medescisionInfusion) return true;
+    if (!player.medescisionPatientOf) return false;
+    const bed = this.#medescisionStates().find((m) => m?.id === player.medescisionPatientOf)?.patient;
+    return Boolean(bed && !bed.paused && !bed.dry && player.health < (player.maxHealth ?? 100) - 0.01);
+  }
+
   // burning and chilled bodies show it (flames licking up, frost drifting off); my own show at the edges of my view
   #showAfflictions(dt) {
     const snapshot = this.latestSnapshot;
@@ -2871,14 +2890,18 @@ export class GameRuntime {
     const serverNow = this.socket.serverNow();
     const present = new Set(snapshot.players.map((player) => player.id));
     for (const id of this.effects.chilledBodies.keys()) if (!present.has(id)) this.effects.afflict(id, null);
+    this.effects.heals.keepOnly(present);
     for (const player of snapshot.players) {
       // (felled by fire, he burns on until his return: the flames go on with the dance)
       const burning = player.alive !== false ? (player.burningUntil ?? 0) > serverNow : Boolean(player.deathByFire);
       const chill = player.alive !== false ? 1 - chillScale(player.chill, serverNow) : 0;
       if (player.id === this.playerId) {
-        this.hud.setAfflictions({ burning, chill: chill / 0.55 });
+        this.hud.setAfflictions({ burning, chill: chill / 0.55, healing: this.#beingHealed(player) });
+        // (round my own body only where I can see it)
+        this.effects.healing(player.id, this.#bodyPosition(player.id), this.#beingHealed(player) && Boolean(this.inspectionBodyOutside), dt, player.medescisionPatientOf ? ON_THE_BED : undefined);
         continue;
       }
+      this.effects.healing(player.id, this.#bodyPosition(player.id), this.#beingHealed(player), dt, player.medescisionPatientOf ? ON_THE_BED : undefined);
       this.effects.afflict(player.id, burning || chill > 0.01 ? this.#bodyPosition(player.id) : null, { burning, chill: chill / 0.55 }, dt);
     }
   }
@@ -5021,7 +5044,8 @@ export class GameRuntime {
         if (this.localAuth.position) {
           this.localState.position = { ...this.localAuth.position };
         }
-      } else if (this.trialControlsLocked) {
+      } else if (this.trialControlsLocked || this.localAuth?.hellpingCapturedBy || this.localAuth?.hellpingCarriedBy) {
+        // (nor can a knight held in HELLping's hand walk his own view out of it)
         // Ceremonial pose belongs entirely to the server. Prediction cannot
         // drift through an authoritative freeze or outrun an execution.
         this.predictionHistory = [];
@@ -5427,6 +5451,11 @@ export class GameRuntime {
         }
       }
     }
+    this.remotePlayers.placeHeld?.((id) => {
+      const first = this.world?.soFistication?.presentationData;
+      const ram = first?.id === id ? first : this.fleetRenderer?.fleet?.get(id)?.renderer?.presentationData;
+      return ram ? { ...ram, ...(ram.position ?? {}) } : null;
+    });
     if (this.fleetRenderer?.fleet) {
       for (const [id, entry] of this.fleetRenderer.fleet) {
         const machineState = this.latestSnapshot?.machines?.find((m) => m.id === id);

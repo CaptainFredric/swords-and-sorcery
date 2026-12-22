@@ -44,7 +44,7 @@ test('All Siege Skills and Built-In Abilities provide reconciled summaries, func
 
  // Reconciled Bi-Bye & Flight Skill summaries
  assert.equal(biByeSkills.coldHowTouching.summary,'Give Bolt I a frost detonation on near misses until Bolt II is fired.');
- assert.equal(biByeSkills.lookAroundAndFindOut.summary,'Sustain a sweeping rotation. Stop and unleash your loaded bolts when opportunity strikes.');
+ assert.equal(biByeSkills.lookAroundAndFindOut.summary,'Sustain a sweeping rotation. Fire, and your loaded bolts fly at your crosshair as the bow next comes round to it.');
  assert.equal(flightSkills.fireAwayRightHere.summary,'Rain bolts using flight charge instead of ammunition. Cease fire to conserve power while hovering.');
  assert.equal(flightSkills.doNotStopMyAscension.summary,'Fuel rotor Dashes with flight charge until you fire. With Spells & Chivalry, commit to a Valkyrie Dive.');
 

@@ -10,6 +10,7 @@ import { ramHitMaterial } from '../../worlds/ramHitFlash.mjs';
 import { SiegePoseMotion, lerp, lerpAngle } from '../../worlds/siegePoseMotion.mjs';
 import { MEDESCISION, MEDESCISION_MODELS } from '../../../shared/sim/medescision.mjs';
 import { BODY } from '../../../shared/sim/medescisionBody.mjs';
+import { InfusedTrail, SpearLances } from '../../worlds/spearLances.mjs';
 
 const CG_HEIGHT = BODY.tumble.b;
 
@@ -66,6 +67,9 @@ export class MedescisionRenderer {
     this.catchRing = new THREE.Mesh(this.catchRingGeo, this.catchRingMat);
     this.catchRing.visible = false;
     this.group.add(this.catchRing);
+    // Spearer of Bad News' lances of light, and what an infused harpoon trails behind it as it flies
+    this.lances = new SpearLances(this.group);
+    this.trail = new InfusedTrail(this.group);
     this.catchRingAt = null;
     this.wasArresting = false;
     this.wasArrestCaught = false;
@@ -534,7 +538,17 @@ export class MedescisionRenderer {
     this.holder.updateMatrixWorld(true);
     this.#updateHitFlash(state, nowSec);
     this.#harpoonAndTether(state, nowSec, thrust, flash);
+    this.#newThrusts(state);
+    this.lances.update(dt);
+    this.trail.update(dt, this.flyer.visible ? this.flyer.position : null, state.harpoon.loads);
     this.#updateArrestorFx(state, nowSec, dt);
+  }
+
+  // a lance for each thrust the room has made since the last frame (told apart by their numbers)
+  #newThrusts(state) {
+    const recent = state.spearer?.recent ?? [], last = this.lastThrust ?? recent.at(-1)?.seq ?? 0;
+    for (const t of recent) if (t.seq > last && t.point) this.lances.thrust(this.locator('fx_tether_origin', new THREE.Vector3()), new THREE.Vector3(t.point.x, t.point.y, t.point.z));
+    if (recent.length) this.lastThrust = Math.max(last, recent.at(-1).seq); else this.lastThrust ??= 0;
   }
 
   #updateHitFlash(state, nowSec) {
@@ -740,6 +754,8 @@ export class MedescisionRenderer {
 
   dispose() {
     this.scene.remove(this.group);
+    this.lances.dispose();
+    this.trail.dispose();
     this.ropeMat?.dispose?.();
     for (const seg of this.ropeSegs ?? []) seg.geometry?.dispose?.();
     this.streak?.geometry?.dispose?.();

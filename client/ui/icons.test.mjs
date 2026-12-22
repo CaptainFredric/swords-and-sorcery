@@ -6,7 +6,7 @@ import { registry } from '../settings/settingsRegistry.mjs';
 
 test('one icon set: every spell, the gauntlet and every touch action has its drawing', () => {
   for (const id of [...Object.keys(SPELLS), 'gauntlet', 'dash', 'attack', 'guard', 'jump', 'sprint', 'crouch']) {
-    assert.ok(ICONS[id]?.startsWith('<path'), `${id} has an icon`);
+    assert.match(ICONS[id] ?? '', /^<(path|circle|g|rect|ellipse)\b/, `${id} has an icon`);
   }
   assert.notEqual(ICONS.steel, ICONS.guard, 'Steel is not the Guard\'s shield');
   assert.match(iconSvg('gale'), /^<svg viewBox="0 0 24 24"/);

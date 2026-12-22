@@ -9,6 +9,7 @@ import { findSwordWorldHit, surfaceHeightAt } from '../../shared/src/collision.m
 import { puffTexture, windStreakTexture, starTexture } from './softTextures.mjs';
 import { groundContactAt } from './groundContact.mjs';
 import { createScorchTrailTexture, interpolateScorchPoints, sampleExhaustSurfaceContact, SCORCH_MATERIAL_STYLES } from './dragOonScorch.mjs';
+import { Exhaust, FireBurst, GroundFire, fuelMesh } from '../worlds/fireKit.mjs';
 import { loadDragOonDebrisKit } from '../worlds/DragOonRenderer.mjs';
 import { DragOonImpactEffects } from './dragOonImpactEffects.mjs';
 
@@ -42,6 +43,11 @@ const ELEMENT_COLORS = Object.freeze({
   freshener: new THREE.Color(0xf7d9ef),
   freshenerTail: new THREE.Color(0xe6f0ff),
 });
+
+const TAU = Math.PI * 2;
+const RAZE_STRAW = new THREE.Color(0xffd76a), RAZE_TURF = new THREE.Color(0x4a3d22);
+// Flight Like Hell: how long the cannons add their own spit as it lights, before the vent under the hull carries it alone
+const FLIGHT_KICK = 0.7;
 
 function infusionColors(tiers, core, tail, steam = false) {
   const light = tiers.lightning ?? 0;
@@ -409,6 +415,11 @@ export class DragOonFieldEffects {
     this.razeAimRingGeo = new THREE.RingGeometry(0.95, 1.0, 48);
     this.razeAimRingGeo.rotateX(-Math.PI / 2);
     this.razeAimRings = [];
+    this.razeFires = new Map(); // burning fields, by the host's id
+    this.razeFuel = new Map(); // fuel being poured, by machine
+    this.razeBursts = [];
+    this.flights = new Map(); // Flight Like Hell's fire, by machine
+    this._razeLive = new Set();
 
     // Optional debug hit-volume meshes (strictly hidden unless debugHitVolumes === true!)
     this.dbgSphereGeo = new THREE.SphereGeometry(1, 10, 8);
@@ -941,13 +952,58 @@ export class DragOonFieldEffects {
     state.campPhase = (state.campPhase + 0.47) % 1;
   }
 
+  // Flight Like Hell: one great blast out of the vent under the hull, from where the host's own cone of fire starts and
+  // the way it points; the cannons only kick it off.
+  #syncFlight(m, rays, serverNow, density, resolveOrigin, world) {
+    let f = this.flights.get(m.id);
+    if (!f) {
+      f = { main: new Exhaust('exhaust', { density }), guns: [0, 1].map(() => new Exhaust('exhaust', { density: 0.3, splash: false })), level: 0, age: 0, since: serverNow };
+      for (const e of [f.main, ...f.guns]) this.group.add(e.group);
+      this.flights.set(m.id, f);
+    }
+    if (!f.lit) f.since = serverNow;
+    f.lit = f.fed = true;
+    const from = resolveOrigin?.(m.id, 'fx_launch_explosion') ?? { x: m.x, y: m.y + 0.35, z: m.z };
+    const way = new THREE.Vector3();
+    for (const r of rays) way.add(r.direction);
+    way.normalize();
+    const contact = sampleExhaustSurfaceContact(from, way, DRAG_OON_TUNING.flightLikeHell.coneLength, world);
+    const apart = contact ? Math.hypot(contact.point.x - from.x, contact.point.y - from.y, contact.point.z - from.z) : 6.5;
+    Object.assign(f, { from, way, contact, reach: Math.max(0.6, apart), rays });
+    return f;
+  }
+
+  #driveFlights(dt, serverNow, live) {
+    for (const [id, f] of this.flights) {
+      f.age += dt;
+      if (!f.fed) f.lit = false;
+      f.level = f.fed ? Math.min(1, f.level + dt / 0.12) : f.level - dt / 0.2;
+      f.fed = false;
+      if (f.level <= 0 || !live.has(id)) {
+        for (const e of [f.main, ...f.guns]) e.dispose();
+        this.flights.delete(id);
+        continue;
+      }
+      // (as wide on the ground as it burns there: the host's cone, to its half-angle)
+      const splash = clamp(Math.tan(DRAG_OON_TUNING.flightLikeHell.coneHalfAngleDeg * Math.PI / 180) * f.reach, 1.5, 4.2);
+      f.main.update({ age: f.age, level: f.level, from: f.from, way: f.way, reach: f.reach, lands: Boolean(f.contact), splash });
+      const kick = f.level * Math.max(0, 1 - (serverNow - f.since) / FLIGHT_KICK);
+      f.guns.forEach((gun, i) => {
+        const ray = f.rays[i * 2];
+        gun.group.visible = Boolean(ray) && kick > 0;
+        if (gun.group.visible) gun.update({ age: f.age + i * 0.37, level: kick, from: ray.origin, way: ray.direction, reach: 1 + 1.6 * kick, lands: false, width: 0.16, spread: 0.14 });
+      });
+    }
+  }
+
   #spawnInfernoJet(m, rays, isRite, scale, contacts) {
     const tiers = isRite ? (m.rite?.frozenTiers ?? m.infusions?.tiers ?? {}) : (m.infusions?.tiers ?? {});
     const length = isRite ? DRAG_OON_TUNING.riteOfAscension.exhaustConeLength : DRAG_OON_TUNING.flightLikeHell.coneLength;
-    for (let i = 0; i < rays.length; i += 2) {
+    // (Flight Like Hell's own fire is syncFlight's; here, only what it blows off the ground)
+    for (let i = 0; isRite && i < rays.length; i += 2) {
       const r = rays[i];
-      const jetSpd = isRite ? 26 : 22;
-      const spread = isRite ? 0.18 : 0.14;
+      const jetSpd = 26;
+      const spread = 0.18;
       const vx = (r.direction.x + this.#jitter(spread)) * jetSpd;
       const vy = (r.direction.y + this.#jitter(spread * 0.45)) * jetSpd;
       const vz = (r.direction.z + this.#jitter(spread)) * jetSpd;
@@ -955,17 +1011,17 @@ export class DragOonFieldEffects {
       this.streakPool.spawn({
         x: r.origin.x + this.#jitter(0.06), y: r.origin.y, z: r.origin.z + this.#jitter(0.06),
         vx, vy, vz, drag: 0.55, orientMode: 'velocity',
-        stretch: isRite ? 3.1 : 2.5, widthScale: isRite ? 0.52 : 0.42,
+        stretch: 3.1, widthScale: 0.52,
         life: (length / jetSpd) * 0.68, age: 0,
-        size0: isRite ? 0.68 : 0.52, size1: isRite ? 1.55 : 1.18,
+        size0: 0.68, size1: 1.55,
         color0: (tiers.frost ?? 0) >= 2 && (tiers.fire ?? 0) < 1 ? ELEMENT_COLORS.frostWhite : ELEMENT_COLORS.fireHot,
-        color1: ELEMENT_COLORS.fireDeep, brightness: isRite ? 0.92 : 0.82,
+        color1: ELEMENT_COLORS.fireDeep, brightness: 0.92,
       });
       this.glowPool.spawn({
         x: r.origin.x + r.direction.x * 0.25, y: r.origin.y + r.direction.y * 0.25, z: r.origin.z + r.direction.z * 0.25,
         vx: vx * 0.78, vy: vy * 0.78, vz: vz * 0.78, drag: 1.0,
-        life: 0.30, age: 0, size0: 0.45, size1: isRite ? 1.35 : 0.95,
-        color0: ELEMENT_COLORS.fireHot, color1: ELEMENT_COLORS.fireDeep, brightness: isRite ? 0.55 : 0.46,
+        life: 0.30, age: 0, size0: 0.45, size1: 1.35,
+        color0: ELEMENT_COLORS.fireHot, color1: ELEMENT_COLORS.fireDeep, brightness: 0.55,
       });
     }
 
@@ -1021,7 +1077,7 @@ export class DragOonFieldEffects {
         continue;
       }
       const stamps = interpolateScorchPoints(dwell ? null : prev, contact, world, { spacing: 0.46, maxSteps: 8 });
-      const baseSize = isRite ? 0.92 : 0.72;
+      const baseSize = isRite ? 0.92 : 1.5; // (Flight Like Hell burns one broad track, from under the hull)
       for (const stamp of stamps) {
         const matStyle = SCORCH_MATERIAL_STYLES[stamp.material] ?? SCORCH_MATERIAL_STYLES.earth;
         const n = stamp.normal ?? { x: 0, y: 1, z: 0 };
@@ -1054,7 +1110,64 @@ export class DragOonFieldEffects {
     }
   }
 
+  #syncRazeFires(fields, now, camPos) {
+    const live = this._razeLive; live.clear();
+    for (const rf of fields ?? []) {
+      if (!rf?.center || now >= rf.expiresAt || this.#distScale(rf.center, camPos) <= 0.01) continue;
+      live.add(rf.id);
+      const age = Math.max(0, now - rf.bornAt), radius = rf.radius ?? 4.2;
+      let fire = this.razeFires.get(rf.id);
+      if (!fire) {
+        fire = new GroundFire('pasture', { density: clamp(this.density, 0.4, 1), seed: this.razeSeed = (this.razeSeed ?? 0) + 2.3 });
+        fire.group.position.set(rf.center.x, (rf.center.y ?? 0) + 0.02, rf.center.z);
+        this.group.add(fire.group); this.razeFires.set(rf.id, fire);
+        // (seen as it takes, not when it comes into view half burnt)
+        if (age < 0.4) this.#igniteRaze(rf.center, radius);
+      }
+      const whole = Math.max(0.1, rf.expiresAt - rf.bornAt), run = clamp(age / 0.42, 0, 1);
+      fire.update({ radius, age, left: clamp((rf.expiresAt - now) / whole, 0, 1), spread: 1 - (1 - run) ** 1.6 });
+      // straw and seed heads carried up alight
+      if (Math.random() < 0.34 * clamp(radius / 4, 0.6, 1.8) * this.density) {
+        const a = Math.random() * TAU, r = Math.sqrt(Math.random()) * radius * 0.9;
+        this.sparkPool.spawn({
+          x: rf.center.x + Math.cos(a) * r, y: (rf.center.y ?? 0) + 0.5, z: rf.center.z + Math.sin(a) * r,
+          vx: this.#jitter(0.9) + 0.5, vy: 1.8 + Math.random() * 2.2, vz: this.#jitter(0.9), swirl: this.#jitter(3), drag: 0.4,
+          life: 1.1 + Math.random() * 0.9, age: 0, size0: 0.2, size1: 0.05, color0: RAZE_STRAW, color1: ELEMENT_COLORS.fireDeep, brightness: 1.1,
+        });
+      }
+    }
+    for (const [id, fire] of this.razeFires) if (!live.has(id)) { fire.dispose(); this.razeFires.delete(id); }
+    for (let i = this.razeBursts.length - 1; i >= 0; i--) if (!this.razeBursts[i].update(this._dt ?? 1 / 60)) this.razeBursts.splice(i, 1)[0].dispose();
+  }
+
+  // the whole pool going up at once: a low, broad burst, and clods of turf
+  #igniteRaze(center, radius) {
+    const burst = new FireBurst('pasture', { radius: radius * 0.95, power: 1, flat: true, density: clamp(this.density, 0.4, 1) });
+    burst.group.position.set(center.x, (center.y ?? 0) + 0.3, center.z);
+    this.group.add(burst.group); this.razeBursts.push(burst);
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * TAU + Math.random() * 0.4, spd = radius * (0.7 + Math.random() * 0.8);
+      this.debrisPool.spawn({
+        x: center.x + Math.cos(a) * radius * 0.3, y: (center.y ?? 0) + 0.2, z: center.z + Math.sin(a) * radius * 0.3,
+        vx: Math.cos(a) * spd, vy: 4 + Math.random() * 3.5, vz: Math.sin(a) * spd, gravity: 15, floorY: (center.y ?? 0) + 0.06, bounce: 0.15,
+        orientMode: 'tumble', spin: Math.random() * 6, spinVel: this.#jitter(10), life: 0.9 + Math.random() * 0.5, age: 0, size0: 0.55, size1: 0.3, color0: RAZE_TURF, color1: ELEMENT_COLORS.smokeDark,
+      });
+    }
+  }
+
+  // Fuel poured on the pasture while the pilot holds it: a black pool, spreading with the ring that marks its reach.
+  #syncRazeFuel(targets, now) {
+    for (const [id, pool] of this.razeFuel) if (!targets.some((r) => r.id === id)) { pool.removeFromParent(); pool.material.dispose(); this.razeFuel.delete(id); }
+    for (const r of targets) {
+      let pool = this.razeFuel.get(r.id);
+      if (!pool) { pool = fuelMesh(r.center.x * 0.37); this.group.add(pool); this.razeFuel.set(r.id, pool); }
+      pool.position.set(r.center.x, (r.center.y ?? 0) + 0.03, r.center.z); pool.scale.set(r.radius, 1, r.radius);
+      pool.material.uniforms.time.value = now; pool.material.uniforms.lit.value = r.delay ? 1 : 0;
+    }
+  }
+
   #syncRazeAimRings(razeTargets, serverNow) {
+    this.#syncRazeFuel(razeTargets, serverNow);
     while (this.razeAimRings.length < razeTargets.length) {
       const mat = new THREE.MeshBasicMaterial({ color: 0xff9a34, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false });
       const mesh = new THREE.Mesh(this.razeAimRingGeo, mat);
@@ -1161,6 +1274,7 @@ export class DragOonFieldEffects {
   update(snapshot, serverNow, dt = 1 / 60, resolveOrigin = null, world = null) {
     this._activeWorld = world;
     const safeDt = Math.max(0, Math.min(0.1, dt || 1 / 60));
+    this._dt = safeDt;
     const camPos = this.camera?.position ?? null;
     const camQuat = this.camera?.quaternion ?? null;
 
@@ -1261,15 +1375,15 @@ export class DragOonFieldEffects {
           const interval = clamp((isRite ? 0.032 : 0.042) / scale, 0.03, 0.11);
           const spawnJet = serverNow >= (isRite ? st.nextRiteAt : st.nextFlightAt);
           const sampleScorch = serverNow >= st.nextScorchAt;
-          if (spawnJet || sampleScorch) {
+          if (!isRite || spawnJet || sampleScorch) {
             const rays = dragOonCannonRays(m).map((r, i) => ({
               ...r,
               origin: resolveOrigin?.(m.id, nozzleIds[i]) ?? r.origin,
             }));
             const length = isRite ? DRAG_OON_TUNING.riteOfAscension.exhaustConeLength : DRAG_OON_TUNING.flightLikeHell.coneLength;
-            const contacts = sampleScorch
-              ? [rays[0], rays[2]].map(r => sampleExhaustSurfaceContact(r.origin, r.direction, length, world))
-              : null;
+            const flight = isRite ? null : this.#syncFlight(m, rays, serverNow, clamp(scale, 0.4, 1), resolveOrigin, world);
+            const contacts = !sampleScorch ? null : flight ? [flight.contact]
+              : [rays[0], rays[2]].map(r => sampleExhaustSurfaceContact(r.origin, r.direction, length, world));
             if (sampleScorch) {
               st.nextScorchAt = serverNow + clamp(0.048 / Math.max(0.5, scale), 0.04, 0.1);
               this.#updateFlightScorchTrails(st, contacts, isRite, world);
@@ -1335,23 +1449,13 @@ export class DragOonFieldEffects {
         // D. Raze the Pasture Phase 1 (fuel leak) & Phase 2 (pre-ignition hiss)
         if (m.raze?.center && ['holding', 'delay'].includes(m.raze.phase)) {
           const isDelay = m.raze.phase === 'delay';
-          razeTargets.push({ center: m.raze.center, radius: m.raze.radius ?? 3.2, delay: isDelay });
+          razeTargets.push({ id: m.id, center: m.raze.center, radius: m.raze.radius ?? 3.2, delay: isDelay });
           if (serverNow >= st.nextRazeAt) {
             st.nextRazeAt = serverNow + clamp(0.06 / scale, 0.05, 0.14);
             const rRad = m.raze.radius ?? 3.5;
             const ang = Math.random() * Math.PI * 2;
             const rr = Math.sqrt(Math.random()) * rRad;
-            if (!isDelay) {
-              // Dark pressurized fuel droplets splashing into ring
-              this.smokePool.spawn({
-                x: m.raze.center.x + Math.cos(ang) * (rr * 0.35),
-                y: (m.raze.center.y ?? 0) + 0.5,
-                z: m.raze.center.z + Math.sin(ang) * (rr * 0.35),
-                vx: Math.cos(ang) * rr * 1.6, vy: 1.5, vz: Math.sin(ang) * rr * 1.6, gravity: 9, floorY: 0.08,
-                life: 0.45, age: 0, size0: 0.35, size1: 0.85,
-                color0: ELEMENT_COLORS.smokeWarm, color1: ELEMENT_COLORS.smokeDark, brightness: 0.5,
-              });
-            } else {
+            if (isDelay) {
               // Pre-ignition white-gold sparks across soaked circle
               this.sparkPool.spawn({
                 x: m.raze.center.x + Math.cos(ang) * rr, y: (m.raze.center.y ?? 0) + 0.2, z: m.raze.center.z + Math.sin(ang) * rr,
@@ -1390,6 +1494,7 @@ export class DragOonFieldEffects {
       }
 
       // Clean stale machineState entries
+      this.#driveFlights(safeDt, serverNow, activeMachineIds);
       for (const id of this.machineState.keys()) {
         if (!activeMachineIds.has(id)) this.machineState.delete(id);
       }
@@ -1442,46 +1547,9 @@ export class DragOonFieldEffects {
         if (!rings?.some(r => r.id === id && serverNow < (r.visualUntil ?? r.expiresAt))) this.steamState.delete(id);
       }
 
-      // H. Animated World Raze Burning Fields & Charred Ground Scars
-      const razeFields = snapshot.dragOonRazeFields;
-      if (razeFields?.length) for (let i = 0; i < razeFields.length; i++) {
-        const rf = razeFields[i];
-        if (serverNow >= rf.expiresAt) continue;
-        const sc = this.#distScale(rf.center, camPos) * budget;
-        if (sc <= 0.01) continue;
-        const age = serverNow - rf.bornAt;
-        const lifeFrac = clamp((rf.expiresAt - serverNow) / Math.max(0.1, rf.expiresAt - rf.bornAt), 0.1, 1);
-        const rad = rf.radius ?? 4.2;
-        if (Math.random() < Math.min(0.95, 0.55 * sc * (rad / 4))) {
-          const ang = Math.random() * Math.PI * 2;
-          const dist = Math.sqrt(Math.random()) * rad * 0.92;
-          const fx = rf.center.x + Math.cos(ang) * dist;
-          const fz = rf.center.z + Math.sin(ang) * dist;
-          const fy = (rf.center.y ?? 0) + 0.2;
-          this.glowPool.spawn({
-            x: fx, y: fy, z: fz, vx: this.#jitter(0.6), vy: 1.9 + Math.random() * 2.2, vz: this.#jitter(0.6),
-            life: 0.45 + Math.random() * 0.25, age: 0,
-            size0: 0.65 * (0.6 + 0.4 * lifeFrac), size1: 1.65 * (0.6 + 0.4 * lifeFrac),
-            color0: age < 0.5 ? ELEMENT_COLORS.fireHot : ELEMENT_COLORS.fire, color1: ELEMENT_COLORS.fire, brightness: 1.1 * lifeFrac,
-          });
-          if (Math.random() < 0.3) {
-            this.smokePool.spawn({
-              x: fx, y: fy + 0.5, z: fz, vx: this.#jitter(0.5), vy: 1.6 + Math.random() * 1.2, vz: this.#jitter(0.5),
-              life: 0.9, age: 0, size0: 0.6, size1: 1.9,
-              color0: ELEMENT_COLORS.smokeWarm, color1: ELEMENT_COLORS.smokeDark, brightness: 0.52 * lifeFrac, fadeIn: true,
-            });
-          }
-        }
-        // Maintain scorched footprint texture smoothly on periodic cadence
-        if (age < 0.15 && Math.random() < 0.5) {
-          this.scorchDecalPool.spawn({
-            x: rf.center.x, y: (rf.center.y ?? 0) + 0.04, z: rf.center.z,
-            vx: 0, vy: 0, vz: 0, orientMode: 'flat', spin: Math.random() * 6,
-            life: Math.max(1.5, rf.expiresAt - serverNow), age: 0, size0: rad * 0.96, size1: rad * 0.96,
-            color0: ELEMENT_COLORS.smokeWarm, color1: ELEMENT_COLORS.smokeDark, brightness: 0.85,
-          });
-        }
-      }
+      // H. Razed pasture: the fuel takes at its middle and the fire runs out to the rim, then burns down under black
+      // smoke (fireKit.mjs; the rim stands at the host's own radius)
+      this.#syncRazeFires(snapshot.dragOonRazeFields, serverNow, camPos);
 
       // I. Severe Flight / Rite suppression scars (subtle ash wisps complementing nozzle-ray continuous scorch trails)
       const scorches = snapshot.dragOonSuppressionZones;
@@ -1534,6 +1602,11 @@ export class DragOonFieldEffects {
     this.debrisGeo.dispose();
     this.scorchPlaneGeo.dispose();
     this.razeAimRingGeo.dispose();
+    for (const fire of this.razeFires.values()) fire.dispose();
+    for (const pool of this.razeFuel.values()) pool.material.dispose();
+    for (const burst of this.razeBursts) burst.dispose();
+    for (const f of this.flights.values()) for (const e of [f.main, ...f.guns]) e.dispose();
+    this.flights.clear();
     this.dbgSphereGeo.dispose();
     this.dbgRingGeo.dispose();
     this.dbgDiscGeo.dispose();

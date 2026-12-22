@@ -379,6 +379,7 @@ export class SiegeWorkshopPerformance {
         effects.steam(at, { count: 3, spread: 0.3 });
         break;
       case 'burst': effects.impact(at, { spell: cue.spell, radius: cue.radius, ground }); break;
+      case 'physic': effects.physicBurst(at, { radius: cue.radius, ground }); break;
       case 'lit': effects.impact(at, { spell: 'fireball', radius: cue.radius, ground }); break;
       case 'slam':
         effects.groundShock(at, { radius: 2.2 });
@@ -386,8 +387,7 @@ export class SiegeWorkshopPerformance {
         effects.hitBurst(at.clone().add(UP), away, { strike: 2, heavy: true });
         break;
       case 'valkyrie':
-        effects.impact(at, { spell: 'coreflagration', radius: cue.radius, ground });
-        effects.groundShock(at, { radius: cue.radius });
+        effects.valkyrieDetonation(at, { radius: cue.radius, condition: 0.7, ground });
         effects.flightComponentBreak(at);
         effects.stoneChips(at, 12, { floorY: ground });
         break;

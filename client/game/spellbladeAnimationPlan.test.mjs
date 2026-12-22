@@ -92,6 +92,22 @@ test('an indefinitely retained corpse advances Death from its actual death time,
   assert.equal(resolveSpellbladeAnimationPlan({state:'idle',player:{...player,alive:true},serverNow:46}).clip,'Idle');
 });
 
+test('a fall starts when he falls, however long his mode keeps him down', () => {
+  // (felled at 30 where the return is 5 s off, or 4.5: he used to stand about until the last 3 s of it)
+  for (const wait of [3, 4.5, 5, 12]) {
+    const plan = resolveSpellbladeAnimationPlan({ state: 'dead', player: { alive: false, deathAt: 30, respawnAt: 30 + wait }, serverNow: 30.2 });
+    assert.equal(plan.clip, 'Death'); close(plan.time, 0.2);
+    // (a host too old to say when: never a fall that has yet to begin)
+    assert.ok(resolveSpellbladeAnimationPlan({ state: 'dead', player: { alive: false, respawnAt: 30 + wait }, serverNow: 30.2 }).time >= 0);
+  }
+});
+
+test('Sunder keeps both boots on the ground: raising, and through every slam', () => {
+  const plan = (player, state, serverNow = 1) => resolveSpellbladeAnimationPlan({ state, player: { alive: true, ...player }, serverNow });
+  assert.equal(plan({ attackActive: true, attackSlam: true, attackStartedAt: 0.8 }, 'attack').planted, true);
+  assert.ok(!plan({ attackActive: true, attackStartedAt: 0.8 }, 'attack').planted, 'an ordinary chain steps as it always has');
+});
+
 test('guard loops its breathing hold section on the local clock', () => {
   const at = (localTime) => resolveSpellbladeAnimationPlan({ state: 'guard', player: {}, serverNow: 1, localTime });
   const guard = at(4.25);

@@ -427,3 +427,28 @@ test('atomic slot respects startup, individual cooldown, ongoing gather and ulti
   command(room, a, 'castPreparedSlot', null, 11.03, { slot: 3 });
   assert.equal(a.spell, 'fireball');
 });
+
+test('every swing in Chivalry readies the spell in hand again, and only that one', () => {
+  const { room, a } = duel(); active(room, a);
+  command(room, a, 'castPreparedSpell', 'frostfire', 10.7);
+  command(room, a, 'castPreparedSpell', 'fireball', 10.75);
+  run(room, 10.76, 11.3);
+  command(room, a, 'castPreparedSpell', 'fireball', 11.45);
+  const cooling = a.chivalryProjectileReadyAt, frost = a.spellReadyById.frostfire;
+  assert.ok(cooling > 12, 'the shared projectile gate is running');
+  room.events.length = 0;
+  combat.beginAttack(room, 'a', 11.46);
+  for (let now = 11.46; !room.events.some((e) => e.type === 'swordSwing') && now < 12.1; now += 0.01) tick(room, now);
+  const swing = room.events.find((e) => e.type === 'swordSwing');
+  assert.ok(swing.at < cooling); assert.equal(swing.refreshed, 'fireball');
+  assert.ok(a.chivalryProjectileReadyAt <= swing.at); assert.ok(a.spellReadyById.fireball <= swing.at);
+  assert.equal(a.spellReadyById.frostfire, frost, 'a spell not in hand keeps its own clock');
+});
+
+test('an ordinary swing readies nothing', () => {
+  const { room, a } = duel();
+  assert.equal(combat.tryCastSpell(room, 'a', aim, 10), true); run(room, 10, 10.6);
+  const ready = a.spellReadyAt; combat.beginAttack(room, 'a', 10.7); run(room, 10.7, 11.5);
+  assert.equal(a.spellReadyAt, ready);
+  assert.ok(room.events.filter((e) => e.type === 'swordSwing').every((e) => !('refreshed' in e)));
+});
