@@ -79,3 +79,17 @@ test('CSS exposes readable feed, colored prose and local SLAIN for every registe
  assert.match(css,/\.feed-word\.feed-gradient/);
  assert.doesNotMatch(css,/\.feed-infusion/,'former elemental chips are removed');
 });
+
+test('long exceptional epitaph retains every word and the extended lifetime',()=>{
+ const old=globalThis.document, timer=globalThis.setTimeout, waits=[];
+ globalThis.document={createElement:tag=>new FakeNode(tag)};
+ globalThis.setTimeout=(fn,ms)=>{waits.push(ms);return 0;};
+ try{
+  const raw="Rowan's blisteringly blazing balls blasted from the blade brutally bashed, battered, bludgeoned, blistered, baked, broiled, barbecued, blackened, blemished, bruised, burned, befuddled, bewildered, bamboozled, belittled, berated, bothered, bored and overall just beat Perry bare beyond belief. Grade: B.";
+  const node=HUD.prototype.addFeed.call({feed:new FakeNode()},raw,'fire',null,[],18);
+  assert.equal(node.textContent,raw);
+  assert.match(node.className,/is-long/);
+  assert.equal(node.children[0].className,'feed-long-copy');
+  assert.deepEqual(waits,[18000,18700]);
+ }finally{globalThis.document=old;globalThis.setTimeout=timer;}
+});

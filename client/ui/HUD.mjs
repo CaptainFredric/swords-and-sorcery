@@ -1608,7 +1608,8 @@ export class HUD {
       if(key)line.dataset.feedKey=key;
       this.feed.prepend(line);
     }
-    line.className=`feed-line ${kind} tone-${kind}`;
+    const long = text.length > 220 && staySec > 3.4;
+    line.className=`feed-line ${kind} tone-${kind}${long?' is-long':''}`;
     const spans=killFeedSpans(text,infusions);
     // Clearing textContent also clears old colored spans on a keyed update.
     // No labels or new prose are added: the original text is unchanged.
@@ -1622,6 +1623,14 @@ export class HUD {
       return span;
     };
     for(const part of spans)line.appendChild(node(part));
+    if (long) {
+      const body=document.createElement('span');
+      body.className='feed-long-copy';
+      line.textContent='';
+      if (spans.length) for(const part of spans)body.appendChild(node(part));
+      else body.textContent=text;
+      line.appendChild(body);
+    }
     line.classList.remove('fade');
     if(line.feedFadeTimer!=null)clearTimeout(line.feedFadeTimer);
     if(line.feedRemoveTimer!=null)clearTimeout(line.feedRemoveTimer);

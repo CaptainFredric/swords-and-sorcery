@@ -351,6 +351,15 @@ button, input { touch-action: manipulation; }
   overflow:hidden; text-align:right;font-size:10px;line-height:1.23;
 }
 .touch-ui .kill-feed .feed-line {flex:none;width:100%;padding:3px 5px;margin-bottom:3px;}
+/* Rare long epitaphs get first use of the measured clear lane. Only on a
+   particularly cramped HUD, reveal the rest by slowly rolling the full text
+   through that same lane, rather than painting over controls or truncating. */
+.touch-ui .kill-feed .feed-line.is-long {order:-1;max-height:var(--feed-height,68px);overflow:hidden;line-height:1.25;}
+.touch-ui .feed-line.is-long .feed-long-copy {animation:feed-long-read 15s linear both;}
+@keyframes feed-long-read {
+  0%,15% {transform:translateY(0);}
+  85%,100% {transform:translateY(calc(-1 * var(--feed-scroll-distance,0px)));}
+}
 /* (the screen less its notches and corners, for measuring) */
 .touch-safe-area {position:absolute;inset:var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l);visibility:hidden;pointer-events:none;}
 @container app (max-width:700px) {

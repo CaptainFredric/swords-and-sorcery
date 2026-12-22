@@ -52,6 +52,8 @@ h2 { margin: 4px 0 18px; font-size: clamp(31px, 4cqw, 46px); line-height: 1; }
 .kill-feed { position: absolute; top: 22px; right: 22px; width: min(380px, 40cqw); text-align: right; font-size: 11px; overflow-wrap: anywhere; }
 .feed-line { margin-bottom: 6px; padding: 6px 9px; white-space: normal; background: linear-gradient(90deg, transparent, rgba(15,16,13,.68)); text-shadow: 0 1px 2px #000; transition: opacity .6s; }
 .feed-line.fade { opacity: 0; }
+.feed-line.is-long { line-height:1.35; }
+.feed-long-copy {display:block; overflow-wrap:anywhere;}
 /* Ordinary deaths have one authoritative cause color. Multi-infused
    Disasters color stretches of the ORIGINAL authored sentence instead of
    adding FIRE · FROST labels or changing the joke itself. */

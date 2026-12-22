@@ -19,7 +19,7 @@ test('machine ammunition, swords, gauntlets and physical rotor have distinct kil
   'fight-flight-repeater':['tranquilized','pin-cushioned','flak'],
   'fight-flight-rotor':['rotor-blades','for a spin','classic blender'],
   'bibye-siege':['stuck around','bad name','got through','bolted away','ballista bolt'],
-  'bibye-conditioning':['chilled out','calm down'],
+  'bibye-conditioning':['chilled with','calm down'],
   'so-fist':['handshake','broke','ahold','convinced','touched by'],
   'so-fist-flick':['showed','fainted','finger'],
   'knock-on-steel':['ran through','battering ram','battery'],
@@ -138,16 +138,16 @@ test('electrical reversal and near-full natural disaster report their actual cau
 test('original Lightning lines remain available and armor claims require real Steel',()=>{
  const lines=new Set(Array.from({length:450},(_,i)=>killFeedDeath(
    death('line_of_conduct',null,i/30),'Rowan','Perry').text));
- for(const fragment of ['was stunned','fork stuck in the wrong place','shocking conduct','enough of Rowan\'s power'])
+ for(const fragment of ['saw a stunning display','stuck a fork in the wrong place','shocking conduct','enough of Rowan\'s power'])
    assert.ok([...lines].some(line=>line.includes(fragment)),fragment);
  const fire=new Set(Array.from({length:150},(_,i)=>killFeedDeath(
    death('fireball',null,i/30),'Rowan','Perry').text));
- assert.ok(![...fire].some(line=>/fork stuck|shocking conduct|insulate them/.test(line)));
- assert.ok(![...lines].some(line=>line.includes('insulate them')),
+ assert.ok(![...fire].some(line=>/stuck a fork|shocking conduct|insulate properly/.test(line)));
+ assert.ok(![...lines].some(line=>line.includes('insulate properly')),
    'claiming armor insulation requires authoritative steeled evidence');
  const armored=new Set(Array.from({length:450},(_,i)=>killFeedDeath(
    {...death('line_of_conduct',null,i/30),steeled:true},'Rowan','Perry').text));
- assert.ok(armored.has('Perry believed their armor would insulate them'));
+ assert.ok(armored.has("Perry's armor didn't insulate properly."));
 
 });
 test('the pelt requires a real repeater barrage and the friend requires an actual HELLping crush',()=>{
@@ -172,7 +172,7 @@ test('rare personal remarks appear without flooding the combat-specific variatio
    death('sword',null,i/30),'Rowan','Perry',{mode:'EDGE_OF_VICTORY'}).text));
  assert.ok(noRespawn.has('Perry will NOT be bouncing back'));
  assert.ok(!sword.has('Perry will NOT be bouncing back'),'only where nobody respawns');
- for(const said of [sword,noRespawn])assert.ok(said.has('Perry confused being bad with being remembered'));
+ for(const said of [sword,noRespawn])assert.ok(said.has('Perry confused being remembered with being bad.'));
  // taken personally anywhere, and all the more where there is no coming back
  const personally=mode=>Array.from({length:20000},(_,i)=>killFeedDeath(
    death('sword',null,i/30),'Rowan','Perry',{mode}).text).filter(t=>t==='Perry will take this personally').length;
@@ -275,7 +275,7 @@ test('Existing author-written phrases follow the actual lethal Disaster contact'
  const old=killFeedDeath(death('one_hit_of_wonders'),'Rowan','Perry');
  assert.equal(old.text,'Rowan slew Perry','historic untagged events keep their existing fallback');
  assert.match(killFeedDeath(death('one_hit_vortex'),'Rowan','Perry').text,/became winded/);
- assert.match(killFeedDeath(death('one_hit_ground_fire'),'Rowan','Perry').text,/burned Perry down/);
+ assert.match(killFeedDeath(death('one_hit_ground_fire'),'Rowan','Perry').text,/burned Perry a lot/);
  assert.doesNotMatch(killFeedDeath(death('sword'),'Rowan','Perry').text,/Disaster|Windblade/);
 });
 test('a real objective-chase death always earns its tactical insult',()=>{
@@ -404,4 +404,32 @@ test('DRAG-OON Rite, All Abort!, and Overpressure killfeed copy distinguishes cr
   killFeedDeath({type:'death',source:'brimming-internal-heat',killerId:null,victimId:'p1',at:5},null,'Perry').text,
   'The heat of the moment got the better of Perry.'
  );
+});
+
+test('authored DRAG-OON variants remain separate and eligible only for their lethal causes', async()=>{
+ const {killFeedChoice,steamTeamFeed}=await import('./killFeedText.mjs');
+ const sample=(source,n=4000,credit=true)=>new Set(Array.from({length:n},(_,i)=>
+  killFeedChoice({...death(source,null,i/30),killerId:credit?'A':null},credit?'Rowan':null,'Perry')?.id));
+ for(const [source,ids] of [
+  ['dragoon-flight-like-hell',['dragoon.inferno.showers','dragoon.inferno.umbrella','dragoon.inferno.rocketScience','dragoon.conspiracyFire.line']],
+  ['dragoon-steam',['dragoon.steamed.dessert','dragoon.steamed.mad']],
+  ['dragoon-leap-ignition',['dragoon.dropped.spaceTours','dragoon.conspiracyFire.line']],
+  ['dragoon-landing-slam',['dragoon.shockwave.warning','dragoon.shockwave.grace','dragoon.conspiracyFire.line']],
+  ['dragoon-landing-crush',['dragoon.crushed.covered','dragoon.crushed.embrace','dragoon.pressing.line','dragoon.conspiracyFire.line']],
+ ]) for(const id of ids)assert.ok(sample(source).has(id),source+': '+id);
+ for(const source of ['dragoon-undercarriage-crush','dragoon-steam','dragoon-flame-dot','sword','fireball'])
+   assert.ok(!sample(source).has('dragoon.conspiracyFire.line'),source);
+ assert.ok(!sample('dragoon-flight-like-hell',4000,false).has('dragoon.conspiracyFire.line'));
+ assert.equal(steamTeamFeed('Rowan',['Perry']),null);
+ assert.equal(steamTeamFeed('Rowan',['Perry','Basil','Perry']).text,'Perry and Basil took the heat for Rowan instead.');
+ assert.equal(steamTeamFeed('Rowan',['Perry','Basil','Bram']).text,'Perry, Basil, and Bram took the heat for Rowan instead.');
+});
+test('exceptional Vortex line is complete, possessive-aware and genuinely rare', async()=>{
+ const {killFeedChoice}=await import('./killFeedText.mjs');
+ const rolls=Array.from({length:20000},(_,i)=>killFeedChoice(death('vortexFire',null,i/30),'Silas','Perry'));
+ const rare=rolls.filter(c=>c.id==='vortex.excessive.line');
+ assert.ok(rare.length>30 && rare.length<130,rare.length);
+ assert.equal(rare[0].text,"Silas' blisteringly blazing balls blasted from the blade brutally bashed, battered, bludgeoned, blistered, baked, broiled, barbecued, blackened, blemished, bruised, burned, befuddled, bewildered, bamboozled, belittled, berated, bothered, bored and overall just beat Perry bare beyond belief. Grade: B.");
+ assert.ok(rolls.some(c=>c.id==='vortex.fire.balls'));
+ assert.ok(Array.from({length:2000},(_,i)=>killFeedChoice({...death('vortexFire',null,i/30),killerId:null},null,'Perry')).every(c=>c.id!=='vortex.excessive.line'));
 });

@@ -54,6 +54,11 @@ async function connectBrowser(label){
  await b.send('Page.enable');await b.send('Runtime.enable');await b.send('Network.enable');
  if(process.env.CI)await b.send('Emulation.setDeviceMetricsOverride',
    {width:800,height:450,deviceScaleFactor:.5,mobile:false});
+ // CI renders in software, as a low-end device would: give the game its low render quality (a 1024 shadow map, fewer
+ // particles). At high quality the guest drew under one frame a second and acknowledged snapshots so late that the
+ // server held them back (its 0.75 s window), so it saw the room in two-second jumps.
+ if(process.env.CI)await b.send('Page.addScriptToEvaluateOnNewDocument',{source:
+   "try{if(!localStorage.getItem('ss-settings'))localStorage.setItem('ss-settings',JSON.stringify({version:1,values:{'display.quality':'low'}}));}catch(e){}"});
  // (SHARED_PRACTICE_THROTTLE=8 or so slows both browsers toward CI's frame a second, to reproduce its failures here)
  if(Number(process.env.SHARED_PRACTICE_THROTTLE)>1)await b.send('Emulation.setCPUThrottlingRate',{rate:Number(process.env.SHARED_PRACTICE_THROTTLE)});
  await b.send('Page.navigate',{url:url+'/?debug'});
@@ -387,6 +392,8 @@ try{
  console.error('[SHARED SERVER AT FAILURE]',JSON.stringify({serverHealth,hostSocket,guestSocket}));
  const guestDiag=await guest?.evaluate("(() => ({frames:window.__frameProbe?{count:window.__frameProbe.count,sinceLastMs:Math.round(performance.now()-window.__frameProbe.last)}:null,localAuth:window.__ssRuntime?.localAuth,fightFlight:window.__ssRuntime?.latestSnapshot?.fightFlight}))()").catch(()=>null);
  await writeFile(out+'/failure.json',JSON.stringify({stage,error:String(e),hostErrors:host?.errors,guestErrors:guest?.errors,hostWire:host?.wire.state,guestWire:guest?.wire.state,serverHealth,hostSocket,guestSocket,hostDiag,guestDiag},null,2));
+ // (the host may have stopped drawing for its walk or flight: the picture must show the failure, not an old frame)
+ if(host)await host.evaluate("(()=>{const r=window.__ssRuntime?.renderer;if(r&&window.__drawFrame)r.render=window.__drawFrame;})()").catch(()=>{});
  if(host)await host.screenshot('failure').catch(()=>{});
  if(guest)await guest.screenshot('failure').catch(()=>{});
  throw e;

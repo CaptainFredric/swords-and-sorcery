@@ -67,7 +67,7 @@ export const BOASTS = Object.freeze(['acceptSaint', 'constitution', 'bestManWin'
 export const BURIAL_OFFERS = Object.freeze(['goodBurialSpot']);
 
 // the feed's lines that put a death down to a grounded perspective (killFeedLines.mjs)
-export const GROUNDED_FEED = Object.freeze(['abyss.alone.grounded', 'abyss.credited.courtesy']);
+export const GROUNDED_FEED = Object.freeze(['abyss.alone.grounded', 'abyss.credited.courtesy', 'abyss.credited.grounded']);
 
 const flat = (a, b) => Math.hypot((a?.x ?? 0) - (b?.x ?? 0), (a?.z ?? 0) - (b?.z ?? 0));
 const enemies = (a, b) => Boolean(a && b && a.id !== b.id && !(a.team && a.team === b.team));

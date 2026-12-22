@@ -6,7 +6,7 @@ import { searchTerms } from './creditsSearch.mjs';
 import { ICONS } from './icons.mjs';
 import { CreditsPanel } from './CreditsPanel.mjs';
 import { ASIDES, COLLECTIVES, LINES_BY_ID, RULES, SHELVES, resolveLine } from '../game/killFeedLines.mjs';
-import { campfireFeed, killFeedChoice, dragOonRiteCrewFeed, groupCheatingFeed, groupHeroFeed, terminalAscensionFeed, vortexStreakFeed } from '../game/killFeedText.mjs';
+import { campfireFeed, steamTeamFeed, killFeedChoice, dragOonRiteCrewFeed, groupCheatingFeed, groupHeroFeed, terminalAscensionFeed, vortexStreakFeed } from '../game/killFeedText.mjs';
 
 const find = (query) => searchBook(searchTerms(query)).map((entry) => entry.id);
 
@@ -50,7 +50,7 @@ test('every collective line in the book is one the running feed says', () => {
   for (let i = 0; i < 300; i++) {
     const event = { source: 'sword', killerId: 'a', victimId: 'b', at: i / 30 };
     for (const feed of [dragOonRiteCrewFeed(trio, event), terminalAscensionFeed('Rowan', trio), terminalAscensionFeed('Rowan', []),
-      groupHeroFeed('Perry', ['Rowan', 'Basil', 'Bram'], event), groupCheatingFeed('Rowan', trio, event), vortexStreakFeed('Rowan', trio), campfireFeed('Rowan', trio, event)]) if (feed?.text) said.add(feed.text);
+      groupHeroFeed('Perry', ['Rowan', 'Basil', 'Bram'], event), groupCheatingFeed('Rowan', trio, event), vortexStreakFeed('Rowan', trio), campfireFeed('Rowan', trio, event), steamTeamFeed('Rowan', trio, event)]) if (feed?.text) said.add(feed.text);
   }
   for (const owner of Object.values(COLLECTIVES)) for (const line of owner.lines) assert.ok(said.has(bookEntries().find((e) => e.id === line.id).text), line.id);
 });
