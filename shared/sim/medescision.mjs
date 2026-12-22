@@ -561,8 +561,11 @@ function stepOneMedescision(room, m, dt, nowSec, world, deps) {
   if (sp.active) spearerMode(sp, operator && (m.controls.fireHeld || (sp.pressedAt != null && nowSec - sp.pressedAt >= MEDESCISION.spearer.holdSec - 1e-9)) ? 'thrust' : 'intercept', nowSec);
   sp.posture = Boolean(sp.active && sp.mode === 'intercept' && nowSec - sp.modeSince >= MEDESCISION.spearer.posture.prepSec);
   const powerCap = sp.posture ? MEDESCISION.spearer.posture.powerCap : 1;
-  // the rope pulls inside each of the carriage's sub-steps (so a fast swing stays round its anchor)
-  const findMachine = (id) => machineTargets(room).find(t => t.machine.id === id)?.machine;
+  // Build fleet target solids once per tick instead of rebuilding on every physics substep and hook check.
+  const allTargets = machineTargets(room);
+  const targetById = new Map();
+  for (const t of allTargets) targetById.set(t.machine.id, t.machine);
+  const findMachine = (id) => targetById.get(id);
   let pulled = null;
   const person = h.attach?.kind === 'player' && !h.entrenched;
   const overwindWorld = Boolean(m.overwind && h.state === 'embedded' && h.attach?.kind === 'world' && operator && !m.launcherDownUntil && m.charge > 0);
@@ -594,7 +597,7 @@ function stepOneMedescision(room, m, dt, nowSec, world, deps) {
     if (tension > tickPeakTension) tickPeakTension = tension;
   };
   // the machines close enough to meet this step: their hulls are walls to it (other carriages' too)
-  const obstacles = machineTargets(room, m).filter(({ machine: o }) => Math.hypot((o.x ?? o.position?.x ?? 0) - m.x, (o.z ?? o.position?.z ?? 0) - m.z) < 16).flatMap((t) => t.solids);
+  const obstacles = allTargets.filter(({ machine: o }) => o !== m && Math.hypot((o.x ?? o.position?.x ?? 0) - m.x, (o.z ?? o.position?.z ?? 0) - m.z) < 16).flatMap((t) => t.solids);
   stepBody(room, m, operator ? m.controls : null, dt, nowSec, world, g, { powerCap, onSubstep, obstacles,
     damage: MEDESCISION.impactDamage ? (amount, why) => damageMedescision(room, m, amount, null, 'medescision-' + why, nowSec, { componentId: 'body', crash: true }) : null });
   h.rope.peakTension = tickPeakTension;
@@ -606,7 +609,7 @@ function stepOneMedescision(room, m, dt, nowSec, world, deps) {
     allies: (id) => medescisionAllies(room, m.operatorId, id) });
   aimLauncher(m, operator, dt);
   stepSpearer(room, m, operator, dt, nowSec, deps);
-  stepHarpoon(room, m, operator, dt, nowSec, world, deps);
+  stepHarpoon(room, m, operator, dt, nowSec, world, deps, allTargets, findMachine);
   stepTreatment(room, m, dt, nowSec);
   if (practiceSiegeRefills(m, nowSec)) m.supply = Math.min(MEDESCISION.bed.supplyMax, m.supply + MEDESCISION.bed.supplyRegen * dt);
   if (!sp.active && !m.overwind) m.charge = Math.min(MEDESCISION.spearer.chargeMax, m.charge + MEDESCISION.spearer.chargeRegen * dt);
@@ -810,7 +813,7 @@ function startReload(h, kind, nowSec) {
   h.reloadKind = kind; h.reloadTotal = sec; h.reloadUntil = Math.max(h.reloadUntil, nowSec + sec); h.reloadStartedAt = nowSec;
 }
 
-function stepHarpoon(room, m, operator, dt, nowSec, world, deps) {
+function stepHarpoon(room, m, operator, dt, nowSec, world, deps, allTargets = null, findMachine = null) {
   const h = m.harpoon;
   // (the Practice Yard: home again, the harpoon is ready to go after the yard's gate, not its full reload)
   if (h.state === 'reloading' && practiceSiege(room, operator)) {
@@ -827,8 +830,8 @@ function stepHarpoon(room, m, operator, dt, nowSec, world, deps) {
     const from = h.position, to = add3(from, scale3(h.velocity, dt));
     h.velocity.y -= MEDESCISION.drop * dt; // a heavy head drops a little
     catchOnTheWay(room, m, from, to, nowSec);
-    const hit = harpoonHit(room, m, from, to, world);
-    if (hit) { strike(room, m, hit, nowSec, deps); return; }
+    const hit = harpoonHit(room, m, from, to, world, allTargets);
+    if (hit) { strike(room, m, hit, nowSec, deps, findMachine); return; }
     h.position = to;
     const out = len3(sub3(to, medescisionMuzzle(m)));
     h.rope.length = out;
@@ -845,7 +848,7 @@ function stepHarpoon(room, m, operator, dt, nowSec, world, deps) {
     h.position = add3(h.position, scale3(toHome, stepLen / d)); h.rope.length = d - stepLen;
     return;
   }
-  if (h.state === 'embedded') holdHarpoon(room, m, operator, dt, nowSec, world, deps);
+  if (h.state === 'embedded') holdHarpoon(room, m, operator, dt, nowSec, world, deps, findMachine);
 }
 const ridesMachine = (p) => Boolean(p.operatingRamId || p.operatingBallistaId || p.operatingFightFlightId || p.operatingDragOonId || p.aboardDragOonId || p.operatingMedescisionId);
 // a prepared Infucision that only met terrain or a machine comes home still carrying its payload
@@ -857,7 +860,7 @@ function restorePayload(m, h) {
 }
 
 /** The first thing the harpoon's head meets between two points: a Spellblade, a machine, or the world. */
-function harpoonHit(room, m, from, to, world) {
+function harpoonHit(room, m, from, to, world, allTargets = null) {
   const seg = sub3(to, from), segLen = len3(seg) || 1e-9;
   let best = null;
   const take = (t, hit) => { if (t >= 0 && t <= 1 && (!best || t < best.t)) best = { t, ...hit }; };
@@ -872,7 +875,8 @@ function harpoonHit(room, m, from, to, world) {
       if (len3(sub3(c, q)) < MEDESCISION.hitRadius + 0.35) { take(t, { kind: 'player', id: p.id, point: q, base: p.position }); break; }
     }
   }
-  for (const target of machineTargets(room, m)) for (const s of target.solids) {
+  const targets = allTargets ? allTargets.filter((t) => t.machine !== m) : machineTargets(room, m);
+  for (const target of targets) for (const s of target.solids) {
     const r = s.axes
       ? orientedBoxHit([from.x, from.y, from.z], [to.x, to.y, to.z], s)
       : segmentAabbHit([from.x, from.y, from.z], [to.x, to.y, to.z], s);
@@ -966,7 +970,8 @@ export function machineTargets(room, self = null) {
 
 // What the harpoon does where it lands. Tethered: it holds (a Spellblade is wounded, a payload is delivered); loose: it
 // delivers and is spent. Terrain and machines are grappled; a tethered payload that meets only them is kept.
-function strike(room, m, hit, nowSec, deps) {
+function strike(room, m, hit, nowSec, deps, findMachine = null) {
+  const resolveMachine = findMachine ?? ((id) => machineTargets(room).find(t => t.machine.id === id)?.machine);
   const h = m.harpoon;
   h.position = { ...hit.point }; h.tensionOverSince = null;
   if (hit.kind === 'player') {
@@ -990,7 +995,7 @@ function strike(room, m, hit, nowSec, deps) {
     h.jumpWas = Boolean(p.input?.jump); // (a Jump already held as it struck is not a decision)
     h.returnKind = 'struck';
   } else {
-    const machine = hit.kind === 'machine' ? machineTargets(room).find(t => t.machine.id === hit.id)?.machine : null;
+    const machine = hit.kind === 'machine' ? resolveMachine(hit.id) : null;
     const steel = machine ? Math.round(machineSteelStrength(machine, hit.componentId, nowSec) * 100) / 100 : 0;
     if (machine) {
       deps.damageFleetMachine?.(room, machine, MEDESCISION.harpoonDamage, m.operatorId, 'medescision-harpoon', nowSec, {
@@ -1003,21 +1008,28 @@ function strike(room, m, hit, nowSec, deps) {
     // and a hook driven into an element's ground or field takes it up
     gainFromAreas(room, m, hit.point, nowSec, 'area');
     if (h.loose) { push(room, m, 'harpoonEmbedded', nowSec, { targetKind: hit.kind, targetId: hit.id ?? null, machineKind: hit.machineKind ?? null, surface: hit.surface ?? null, material: hit.material ?? (hit.kind === 'world' ? 'earth' : null), point: hit.point, loose: true, ...(steel > 0.05 ? { steel } : {}) }); restorePayload(m, h); startReload(h, 'loose', nowSec); return; }
+    // Avoid ghost-embedding into a machine destroyed by the harpoon's own killing blow.
+    if (machine && (machine.mode === 'DESTROYED' || !(machine.health > 0))) {
+      push(room, m, 'harpoonEmbedded', nowSec, { targetKind: hit.kind, targetId: hit.id ?? null, machineKind: hit.machineKind ?? null, surface: hit.surface ?? null, material: hit.material ?? null, point: hit.point, ...(steel > 0.05 ? { steel } : {}) });
+      restorePayload(m, h);
+      startReload(h, 'grappled', nowSec);
+      return;
+    }
     h.attach = anchorFor(hit, machine);
     push(room, m, 'harpoonEmbedded', nowSec, { targetKind: hit.kind, targetId: hit.id ?? null, machineKind: hit.machineKind ?? null, surface: hit.surface ?? null, material: hit.material ?? (hit.kind === 'world' ? 'earth' : null), point: hit.point, ...(steel > 0.05 ? { steel } : {}) });
     h.returnKind = 'grappled';
   }
   h.state = 'embedded';
-  const origin = medescisionMuzzle(m), body = bodyOf(room, h.attach, (id) => machineTargets(room).find(t => t.machine.id === id)?.machine);
+  const origin = medescisionMuzzle(m), body = bodyOf(room, h.attach, resolveMachine);
   h.rope.bends = [];
   h.rope.length = Math.max(MEDESCISION.minLength, ropePath(origin, h.rope, body?.point ?? h.position).length + 0.05);
 }
 
 // An embedded harpoon, each tick: its rope's route, what it holds, and what holding does.
-function holdHarpoon(room, m, operator, dt, nowSec, world, deps) {
+function holdHarpoon(room, m, operator, dt, nowSec, world, deps, findMachine = null) {
   const h = m.harpoon, a = h.attach;
-  const findMachine = (id) => machineTargets(room).find(t => t.machine.id === id)?.machine;
-  const body = bodyOf(room, a, findMachine);
+  const resolveMachine = findMachine ?? ((id) => machineTargets(room).find(t => t.machine.id === id)?.machine);
+  const body = bodyOf(room, a, resolveMachine);
   if (!body) { releaseTether(room, m, nowSec, 'lost'); return; }
   h.position = body.point;
   const target = body.player ?? null;
@@ -1833,7 +1845,9 @@ const hullParts = (g) => [
 export function medescisionRopeShape(room, m) {
   const h = m?.harpoon;
   if (!h || !['launched', 'embedded', 'retracting'].includes(h.state) || h.loose || !h.position) return null;
-  const end = h.state === 'embedded' ? (bodyOf(room, h.attach, (id) => machineTargets(room).find(t => t.machine.id === id)?.machine)?.point ?? h.position) : h.position;
+  const end = h.state === 'embedded'
+    ? (bodyOf(room, h.attach, h.attach?.kind === 'machine' ? (id) => machineTargets(room).find(t => t.machine.id === id)?.machine : () => null)?.point ?? h.position)
+    : h.position;
   return ropeShape(medescisionMuzzle(m), h.state === 'embedded' ? h.rope : { length: len3(sub3(end, medescisionMuzzle(m))) }, end, room.world);
 }
 /** Its hit volumes in the fleet's oriented-box form (shared/src/orientedBox.mjs), for blades, spells and blasts. */

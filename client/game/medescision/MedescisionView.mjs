@@ -362,7 +362,14 @@ export class MedescisionView {
     for (const r of this.renderers.values()) r.dispose();
     this.renderers.clear();
     this.hint?.remove();
-    if (this.mark) this.rt.scene.remove(this.mark, this.markArc);
+    if (this.mark) {
+      this.rt.scene.remove(this.mark, this.markArc);
+      for (const o of [this.markRim, this.markRing, this.markDot, this.markArc]) {
+        o?.geometry?.dispose?.();
+        o?.material?.dispose?.();
+      }
+      this.mark = this.markRim = this.markRing = this.markDot = this.markArc = null;
+    }
   }
 }
 

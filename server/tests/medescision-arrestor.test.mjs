@@ -218,3 +218,35 @@ test('arrestor catch pairs with Over-Wind for faster dive retrieval and ignores 
   stepMedescision(playerHook.r, 1 / 60, 1 / 60, openWorld);
   assert.equal(Boolean(playerHook.m.harpoon.arrest), false, 'player hooks never trigger arrestor');
 });
+
+test('harpoon killing blow on an enemy machine reloads cleanly instead of ghost-embedding', () => {
+  const r = new Room('KILL-HOOK');
+  r.world = openWorld;
+  r.state = 'PLAYING';
+  r.events = [];
+  const op = r.addPlayer({ id: 'op', token: 'op', name: 'Pilot' }, 0);
+  op.alive = true; op.connected = true; op.spawnProtectionUntil = 0;
+  const m = createMedescision({ id: 'med-a', x: 0, y: 0, z: 0, heading: 0, team: 0 });
+  const foe = createMedescision({ id: 'med-b', x: 0, y: 0, z: -6, heading: 0, team: 1 });
+  foe.health = 5;
+  r.medescisions = new Map([[m.id, m], [foe.id, foe]]);
+  op.position = { x: 0, y: 0, z: 0 };
+  assert.equal(mountMedescision(r, m, op, 0), true);
+  m.prepared = { treatment: 0, loads: ['frost'], tethered: true };
+  m.harpoon.state = 'launched';
+  m.harpoon.position = { x: 0, y: 1.0, z: -4.2 };
+  m.harpoon.velocity = { x: 0, y: 0, z: -46 };
+  m.harpoon.payload = m.prepared;
+  m.prepared = null;
+
+  const deps = {
+    damageFleetMachine: (_room, target, amount) => {
+      target.health = Math.max(0, target.health - amount);
+      if (target.health <= 0) target.mode = 'DESTROYED';
+    },
+  };
+  stepMedescision(r, 0.05, 0.05, openWorld, deps);
+  assert.equal(foe.mode, 'DESTROYED');
+  assert.equal(m.harpoon.state, 'reloading', 'does not ghost-embed into destroyed machine');
+  assert.deepEqual(m.prepared?.loads, ['frost'], 'preserves non-fire Infucision payload on killing blow');
+});

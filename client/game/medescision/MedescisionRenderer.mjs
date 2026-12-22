@@ -507,7 +507,7 @@ export class MedescisionRenderer {
     const thrust = this.thrustAt != null ? Math.max(0, 1 - (nowSec - this.thrustAt) / 0.12) : 0;
     // (the head shows in the launcher when it is home; while a lost one is replaced the launcher is empty)
     const lost = state.harpoon.state === 'reloading' && ['severed', 'destroyed', 'loose'].includes(state.harpoon.reloadKind);
-    const reachTip = flash?.point ? Math.max(0, Math.min(MEDESCISION.spearer.thrust.reach, this.locator('fx_tether_origin', new THREE.Vector3()).distanceTo(new THREE.Vector3(flash.point.x, flash.point.y, flash.point.z)))) : 2.2;
+    const reachTip = flash?.point ? Math.max(0, Math.min(MEDESCISION.spearer.thrust.reach, this.locator('fx_tether_origin', _muzzle).distanceTo(_hookAt.set(flash.point.x, flash.point.y, flash.point.z)))) : 2.2;
     if (flash && flash.kind === 'thrust') this.thrustReach = reachTip;
     // a lost harpoon's replacement slides home along the bore as it is made ready (hidden for the first moment)
     const progress = lost && state.harpoon.reloadTotal > 0 ? 1 - state.harpoon.reloadIn / state.harpoon.reloadTotal : 1;

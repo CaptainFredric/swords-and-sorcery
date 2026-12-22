@@ -339,4 +339,13 @@ export class TouchLayoutEditor {
       el.classList.remove('tle-selected');
     });
   }
+
+  dispose() {
+    if (this.active) this.close({ resumeArena: false });
+    this.touchControls.layer.removeEventListener('pointerdown', this.#onPointerDown, true);
+    window.removeEventListener('pointermove', this.#onPointerMove, true);
+    window.removeEventListener('pointerup', this.#onPointerUp, true);
+    window.removeEventListener('pointercancel', this.#onPointerUp, true);
+    this.root?.remove?.();
+  }
 }

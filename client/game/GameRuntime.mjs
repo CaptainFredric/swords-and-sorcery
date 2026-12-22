@@ -5861,6 +5861,7 @@ export class GameRuntime {
     for(const key of ['inset','left','top','width','height'])this.hud.root.style[key]='';
     this.hud.root.classList.remove('inspection-flying','inspection-split');
     this.input.dispose();
+    this.touchLayoutEditor?.dispose?.();
     this.touch?.dispose();
     this.structuresRenderer?.dispose();
     this.world?.dispose?.();
