@@ -32,8 +32,8 @@ function inspect(file, expected, sha, count) {
 }
 
 test('The Spellblade ships the reviewed model pair and exact inventories', () => {
-  assert.equal(manifest.thirdPerson.sha256, '74953a20399da48bba837d5d036869670b6c1957decd9cddda5ed6d47aba9001');
-  assert.equal(manifest.firstPerson.sha256, 'faff03a08179d0e0bcc334109cdfae27008ba4eb000d83fde03914b2a2ec27c9');
+  assert.equal(manifest.thirdPerson.sha256, '811ca6c951b35f4767b2e02dac4e41e3daf0adc717ef89141c792fe95ad692ab');
+  assert.equal(manifest.firstPerson.sha256, 'a976ea6d0a54de86c814b24f392d1f59160ffcf455be2e9ef0da39479aee5505');
   inspect('spellblade.glb', manifest.thirdPerson.clips, manifest.thirdPerson.sha256, 112);
   inspect('spellblade-fp.glb', manifest.firstPerson.clips, manifest.firstPerson.sha256, 25);
 });

@@ -95,12 +95,16 @@ export function buildStandbyTents(tents = []) {
     // Front gable wall with genuine open doorway [-dw..dw, 0..dh]
     canvas.quad([-hw, 0, hd], [-dw, 0, hd], [-dw, eave, hd], [-hw, eave, hd], beigeMain);
     canvas.quad([dw, 0, hd], [hw, 0, hd], [hw, eave, hd], [dw, eave, hd], beigeShade);
-    canvas.tri([-hw, eave, hd], [-dw, eave, hd], [0, peak, hd], beigeMain);
-    canvas.tri([dw, eave, hd], [hw, eave, hd], [0, peak, hd], beigeShade);
-    canvas.tri([-dw, dh, hd], [dw, dh, hd], [0, peak, hd], beigeTrim);
-    // Slight draped canvas lip framing top of doorway
-    canvas.tri([-dw, eave, hd], [-dw, dh, hd], [0, peak, hd], beigeTrim);
-    canvas.tri([dw, eave, hd], [0, peak, hd], [dw, dh, hd], beigeTrim);
+    // Above the eave each piece ends where the next begins: they share one plane, and where two of them lay over each
+    // other their shades flickered through one another as the knight walked past.
+    const jamb = eave + (peak - eave) * (hw - dw) / hw;        // the roof's slope where the doorway begins
+    canvas.tri([-hw, eave, hd], [-dw, eave, hd], [-dw, jamb, hd], beigeMain);
+    canvas.tri([dw, eave, hd], [hw, eave, hd], [dw, jamb, hd], beigeShade);
+    // Slight draped canvas lip framing top of doorway, and the piece over the door between its two sides
+    const over = dw * (peak - dh) / (peak - eave);
+    canvas.tri([-over, dh, hd], [over, dh, hd], [0, peak, hd], beigeTrim);
+    canvas.tri([-dw, eave, hd], [0, peak, hd], [-dw, dh, hd], beigeTrim);
+    canvas.tri([dw, eave, hd], [dw, dh, hd], [0, peak, hd], beigeTrim);
 
     // Matte pitch-dark interior pocket concealing the control swap!
     const inZ = hd - 0.12;

@@ -6,7 +6,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { auditBaseline, auditSpellblade, auditRegressions, AUDIT_BASELINE } from '../../scripts/lib/spellbladeAudit.mjs';
-import { levelled, LEVELLED } from '../../scripts/lib/spellbladeHeadLevel.mjs';
+import { loadGlb } from '../../scripts/lib/glbPose.mjs';
+import { drooped, facingPitch, levelled, LEVELLED, SLEEPING } from '../../scripts/lib/spellbladeHeadLevel.mjs';
 
 const MODEL = fileURLToPath(new URL('../assets/characters/spellblade/spellblade.glb', import.meta.url));
 
@@ -68,4 +69,14 @@ test('the shipped helmet is closed and even, and the clips a knight stands and w
   assert.equal(levelled(-8), -8);                        // (a bowed head is left bowed)
   assert.ok(levelled(26) < 8 && levelled(26) > levelled(20));
   assert.match(auditRegressions({ ...now, headUp: { Idle: 25.5 } }, clean).join(), /head is held 25.5 degrees up/);
+});
+
+test('a sleeping knight\'s head hangs, chin toward the chest: never thrown back with his face to the sky', () => {
+  const model = loadGlb(MODEL);
+  for (const clip of SLEEPING) {
+    const { duration } = model.clips.get(clip), at = (u) => facingPitch(model, clip, duration * u);
+    for (let u = 0; u <= 1; u += 0.05) assert.ok(at(u) < 5, `${clip} at ${u.toFixed(2)}: ${at(u).toFixed(0)} degrees up`);
+    assert.ok(at(0.99) < -15 && at(0.99) > -50, `${clip} ends at ${at(0.99).toFixed(0)}`);
+  }
+  assert.deepEqual([drooped(-10), drooped(0), Math.round(drooped(60))], [-10, 0, -33]);
 });

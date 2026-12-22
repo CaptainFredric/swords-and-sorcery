@@ -54,6 +54,8 @@ COLLAR_CENTRE = (0.0, -0.02, 1.50)   # metres, before the rest lift: the base of
 COLLAR_SIZE = (0.25, 0.20, 0.12)     # the filling's furthest reach across, fore and aft, and up
 CORE_CENTRE = (0.0, -0.02, 1.36)     # and of the chest, behind the armholes
 CORE_SIZE = (0.22, 0.17, 0.18)
+FLANK = ((0.130, 0.015, 1.420), (0.045, 0.055, 0.130))    # the ribs' dark filling beside each arm: middle (right side), size (m); any wider and the lowered arm goes into it
+NECK = ((-0.075, 0.098), (-0.035, 0.092), (-0.030, 0.086), (0.010, 0.089), (0.015, 0.083), (0.055, 0.086), (0.060, 0.080), (0.105, 0.078))   # from the neck's joint up: height, radius (m), a padded band at a time
 ELBOW_BALL, ELBOW_CLEAR = 0.075, 0.10   # the elbow's dark ball (radius, m), and how far round it the suit's torn sleeve is dropped
 SKIP_BONES = ("tabard", "cape", "finger_", "thumb_")
 SMOOTH_ROUNDS = 4
@@ -510,8 +512,10 @@ def bind_scarf(obj) -> dict:
         dark = c.mean(1) < SHOULDER[2]
         for f in set(bm.faces) - cloth - set(scraps):
             x = abs(f.calc_center_median().x)
-            if x < SHOULDER[0] and not cream[f.index] or x < SHOULDER[1] and dark[f.index]:
+            if x < SHOULDER[0] and not cream[f.index]:
                 cloth.add(f)
+            elif x < SHOULDER[1] and dark[f.index]:            # (its edge was torn, and stood out of the scarf in spikes:
+                scraps.append(f)                               #  the flank's filling is there instead)
     for f in cloth:
         f[layer] = 1
     edges = [e for e in bm.edges if len({f[layer] for f in e.link_faces}) == 2]
@@ -659,13 +663,19 @@ def filling(suit, shells, padding_uv, at, size, bone=None) -> int:
     bm.to_mesh(me)
     count = len(bm.faces)
     bm.free()
+    _join(suit, me, lambda z: ((bone, 1.0),) if bone else trunk_share(z))
+    return count
+
+
+def _join(suit, me, rides) -> None:
+    """A mesh made part of the suit, each corner riding the bones `rides(height)` gives it."""
     for m in suit.data.materials:
         me.materials.append(m)
-    obj = bpy.data.objects.new("Filling", me)
+    obj = bpy.data.objects.new(me.name, me)
     bpy.context.scene.collection.objects.link(obj)
     obj.matrix_world = suit.matrix_world.copy()
     for v in me.vertices:
-        for name, x in ((bone, 1.0),) if bone else trunk_share(v.co.z):
+        for name, x in rides(v.co.z):
             if x > 1e-4:
                 (obj.vertex_groups.get(name) or obj.vertex_groups.new(name=name)).add([v.index], x, "REPLACE")
     bpy.ops.object.select_all(action="DESELECT")
@@ -673,7 +683,6 @@ def filling(suit, shells, padding_uv, at, size, bone=None) -> int:
     suit.select_set(True)
     bpy.context.view_layer.objects.active = suit
     bpy.ops.object.join()
-    return count
 
 
 def elbow_joint(suit, rig, gauntlet, padding_uv, side) -> dict:
@@ -688,6 +697,33 @@ def elbow_joint(suit, rig, gauntlet, padding_uv, side) -> dict:
     bm.free()
     suit.data.update()
     return {"torn": len(torn), "faces": filling(suit, [gauntlet], padding_uv, at, (ELBOW_BALL,) * 3, f"elbow.{side}")}
+
+
+def neck(suit, rig, uv) -> int:
+    """The padded neck, from inside the scarf up into the helmet. There was only the sculpt's stump, cut off under the
+    jaw: a head tipped back stood away from it. It bends with the neck, each ring between the bones it stands between."""
+    low, high = (rig.matrix_world @ rig.data.bones[n].head_local for n in ("neck", "head"))
+    sides, bm = 12, bmesh.new()
+    rings = [[bm.verts.new((r * math.cos(k * math.tau / sides), low.y + 0.012 + r * 1.02 * math.sin(k * math.tau / sides), low.z + z))
+              for k in range(sides)] for z, r in NECK]
+    for a, b in zip(rings, rings[1:]):
+        for k in range(sides):
+            bm.faces.new((a[k], a[(k + 1) % sides], b[(k + 1) % sides], b[k]))
+    bm.faces.new(rings[-1])
+    layer = bm.loops.layers.uv.new(suit.data.uv_layers.active.name)
+    for f in bm.faces:
+        for loop in f.loops:
+            loop[layer].uv = uv
+    bmesh.ops.triangulate(bm, faces=bm.faces)
+    me = bpy.data.meshes.new("Neck")
+    bm.to_mesh(me)
+    count = len(bm.faces)
+    bm.free()
+    def rides(z):
+        up = min(1.0, max(0.0, (z - low.z + 0.03) / (high.z - low.z + 0.03)))       # chest, then neck, then head
+        return ("chest", max(0.0, 1 - 2 * up)), ("neck", 1 - abs(2 * up - 1)), ("head", max(0.0, 2 * up - 1))
+    _join(suit, me, rides)
+    return count
 
 
 def bind_trunk(obj) -> int:
@@ -939,6 +975,10 @@ def build_plates(rig, objects: dict, padding_uv, cuffs: dict) -> dict:
     report["collar"] = filling(suit, shells, padding_uv, COLLAR_CENTRE, COLLAR_SIZE)
     report["core"] = filling(suit, shells, padding_uv, CORE_CENTRE, CORE_SIZE)
     report["elbows"] = {side: elbow_joint(suit, rig, objects[f"Gauntlet.{side}"], padding_uv, side) for side in "LR"}
+    # (the arm drawn across the chest opened the armpit, with daylight through it)
+    report["flanks"] = {side: filling(suit, [objects["Breastplate"]], padding_uv, (FLANK[0][0] * (1 if side == "R" else -1), *FLANK[0][1:]), FLANK[1], "chest")
+                        for side in "LR"}
+    report["neck"] = neck(suit, rig, nearest_texels(armour, {"padding": (62, 60, 73)})["padding"])
     for name in PLATE_PARTS:
         report[name] = rigidify(objects[name])
     report["armpits"] = {side: bind_armpit(objects[f"Gauntlet.{side}"], rig, side) for side in "LR"}

@@ -1,6 +1,7 @@
 import { whirlRevolution } from './techniqueMotion.mjs';
 import { flinchScale, hitstopSeconds, hitstopShownAt, reboundStop } from './hitFeel.mjs';
 import { advanceRemotePlaybackClock, appendRemoteSample, remoteSamplePair } from './remoteSnapshots.mjs';
+import { easeVisorLight, visorLevel } from './visorLight.mjs';
 import { chivalryTellState, chivalryVisorAccent } from './chivalryPresentation.mjs';
 import { createChivalryLink } from './chivalryLink.mjs';
 import * as THREE from 'three';
@@ -1126,7 +1127,8 @@ export class RemotePlayers {
     }
     const protectedNow = (pb.spawnProtectionUntil ?? 0) > serverNow;
     shell.chivalryAccent = chivalryTellState(pb, serverNow, shell.chivalryAccent);
-    const accentIntensity = (protectedNow ? 2.8 : state === 'cast' ? 2.3 : 1.4) + chivalryVisorAccent(shell.chivalryAccent, serverNow);
+    shell.visorLight = easeVisorLight(shell.visorLight, visorLevel({ protectedNow, casting: state === 'cast' }), nowMs);
+    const accentIntensity = shell.visorLight.level + chivalryVisorAccent(shell.chivalryAccent, serverNow);
     if (shell.visualKind === 'fallback') {
       if (!shell.visual?.visible && nowMs - (shell.createdAtMs ?? nowMs) > FALLBACK_GRACE_MS) revealRemoteFallback(shell);
       animateFallbackRig(shell.fallbackRig, state, animationPlayer, serverNow, localTime);
