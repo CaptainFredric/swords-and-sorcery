@@ -55,11 +55,11 @@ export function createStandbyFlyover(event, nowMs = 0, { priorThirdPerson = fals
     z: event.exitPos.z,
   };
 
-  // Elevated behind-the-shoulders settle clearing the Exit tent ridge (2.54m) cleanly.
+  // Elevated behind-the-shoulders settle, just over the Exit tent's front gable (its ridge pole tops out at 3.0 m).
   const settleCam = {
-    x: event.exitPos.x - exitDir.x * 2.2,
-    y: (event.exitPos.y ?? 0) + 3.15,
-    z: event.exitPos.z - exitDir.z * 2.2,
+    x: event.exitPos.x - exitDir.x * 1.6,
+    y: (event.exitPos.y ?? 0) + 3.75,
+    z: event.exitPos.z - exitDir.z * 1.6,
   };
   const settleLook = {
     x: event.exitPos.x + exitDir.x * 4.2,

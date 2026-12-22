@@ -12,6 +12,7 @@ import { everywhere } from '../game/viewLayers.mjs';
 import { chimneySmoke } from './kit/chimneySmoke.mjs';
 import { createWind, crownWeight, flutterCloth, nearestHolder, poleWeight, setWindWeights, swayFoliage } from './kit/wind.mjs';
 import { buildStandbyTents } from './kit/standbyTent.mjs';
+import { standbyTentFootprints } from '../../shared/sim/standbyTents.mjs';
 
 // Late afternoon over Castleward: a warm low sun, a neutral sky fill and a honey haze. The game runtime applies the
 // hemisphere and sun from here (the other worlds keep the default moonlit presentation).
@@ -81,7 +82,7 @@ export class CastlewardRenderer {
     });
     // tufts, pebbles and a few flowers over the grass and earth (their own seeded stream: the rest of the build is
     // unchanged by them)
-    scatterGroundDetail(batch, { floors: CASTLEWARD.floors, paths: this.decor.paths, solids: CASTLEWARD.solids, seed: 4242 });
+    scatterGroundDetail(batch, { floors: CASTLEWARD.floors, paths: this.decor.paths, solids: [...CASTLEWARD.solids, ...standbyTentFootprints(CASTLEWARD.standbyTents)], seed: 4242 });
     for (const ramp of CASTLEWARD.ramps) this.#ramp(batch, rand, ramp);
     for (const solid of CASTLEWARD.solids) this.#solid(batch, rand, solid);
     this.#castle(batch, rand);
@@ -99,7 +100,7 @@ export class CastlewardRenderer {
     this.#sky();
     // the village is lived in: a hearth lit in every cottage, its smoke leaning with the wind
     this.smoke = chimneySmoke(this.group, this.chimneys ?? [], { wind: [0.75, -0.66] });
-    // Standby / Travel Tent prototype pair ("STANDBY, SPELLBLADE" / "ENTER" -> "EXIT")
+    // the Standby / Travel Tent pair ("STANDBY, SPELLBLADE" / "ENTER" -> "EXIT")
     this.standbyTents = buildStandbyTents(CASTLEWARD.standbyTents);
     this.group.add(this.standbyTents.group);
 
@@ -192,6 +193,7 @@ export class CastlewardRenderer {
     const id = solid.id;
     if (kind === 'footing' || kind === 'gate-upper') return;                           // hidden inside the ramp or tower
     if (kind === 'brazier') return;                           // drawn with the fire
+    if (kind === 'tent-wall') return;                         // the Standby Tents draw their own canvas
     if (kind === 'tower' || kind === 'keep' || kind === 'arch') return; // drawn in #castle
     if (kind === 'rune-stone') {
       const spec = this.decor.runeStones.find((item) => item.id === id);

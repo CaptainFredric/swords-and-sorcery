@@ -2,14 +2,19 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Room } from '../../shared/sim/Room.mjs';
 import { CASTLEWARD } from '../../shared/worlds/castleward.mjs';
+import { createMovementState, movePlayer } from '../../shared/src/movement.mjs';
+import { findSwordWorldHit } from '../../shared/src/collision.mjs';
 import {
   CASTLEWARD_STANDBY_TENTS,
   STANDBY_TENT_COOLDOWN_SEC,
   STANDBY_TENT_DARK_BEAT_SEC,
+  STANDBY_TENT_DIMENSIONS,
+  standbyTentRoofAt,
   standbyTentSignage,
   standbyTentSolids,
   stepStandbyTents,
   tentLocalToWorld,
+  worldToTentLocal,
 } from '../../shared/sim/standbyTents.mjs';
 import { createStandbyFlyover, sampleStandbyFlyover } from '../../client/worlds/kit/standbyFlyover.mjs';
 
@@ -131,9 +136,9 @@ test('standbyFlyover performs a brisk 3-beat third-person flyover, preserves pri
     entryPos: { x: -11.9, y: 0, z: -4.8 },
     entryTentPos: { x: -11.9, y: 0, z: -4.8 },
     entryFacing: -Math.PI / 2,
-    exitPos: { x: 12.2, y: 0, z: -15.75 },
-    exitTentPos: { x: 12.2, y: 0, z: -18.2 },
-    exitFacing: Math.PI,
+    exitPos: { x: 9.8, y: 0, z: -20.23 },
+    exitTentPos: { x: 8.4, y: 0, z: -20.23 },
+    exitFacing: -Math.PI / 2,
   };
   const fly1p = createStandbyFlyover(ev, 1000, { priorThirdPerson: false });
   const fly3p = createStandbyFlyover(ev, 1000, { priorThirdPerson: true });
@@ -155,4 +160,81 @@ test('standbyFlyover performs a brisk 3-beat third-person flyover, preserves pri
   assert.equal(endSample, null, 'fly-over returns control once elapsed');
   assert.ok(arcSample.pos.y > entrySample.pos.y + 4, 'camera arcs above rooftops mid-flight');
   assert.ok(settleSample.pos.y > 2.6, 'settle shot clears the Exit tent ridge without clipping canvas');
+});
+
+/** Walk (or sprint) from one place toward another across the real Castleward, tick by tick. */
+function walk(from, to, seconds, { sprint = false, jump = false, onTick = null } = {}) {
+  let state = createMovementState({ x: from[0], y: from[1], z: from[2] });
+  const yaw = Math.atan2(from[0] - to[0], from[2] - to[2]);
+  for (let i = 1; i <= seconds * 30; i += 1) {
+    state = movePlayer(state, { forward: 1, right: 0, jump: jump && i < 4, sprint, yaw }, 1 / 30, i / 30, CASTLEWARD);
+    if (onTick?.(state, i / 30)) break;
+  }
+  return state;
+}
+
+test('the tent canvas is solid in Castleward: no walking, sprinting or jumping through its sides, rear or roof', () => {
+  const d = STANDBY_TENT_DIMENSIONS;
+  const reach = { side: d.width / 2, rear: d.depth / 2 };
+  for (const tent of CASTLEWARD.standbyTents) {
+    for (const [name, out, into] of [
+      ['left', [-reach.side - 0.6, 0, 0.3], [0, 0, 0.3]],
+      ['right', [reach.side + 0.6, 0, 0.3], [0, 0, 0.3]],
+      ['rear', [0, 0, -reach.rear - 0.6], [0, 0, 0]],
+      ['front corner', [reach.side - 0.2, 0, reach.rear + 0.7], [reach.side - 0.2, 0, 0]],
+    ]) for (const how of [{}, { sprint: true }, { jump: true }]) {
+      const end = walk(tentLocalToWorld(tent, ...out), tentLocalToWorld(tent, ...into), 0.8, how);
+      const at = worldToTentLocal(tent, end.position.x, end.position.y, end.position.z);
+      assert.ok(Math.abs(at.right) > reach.side + 0.4 || Math.abs(at.out) > reach.rear + 0.4,
+        `${tent.id} ${name} ${JSON.stringify(how)}: ended inside at ${at.right.toFixed(2)}, ${at.out.toFixed(2)}`);
+    }
+  }
+});
+
+test('blades and bolts meet the canvas within a hand of where it is drawn, and pass clean through the doorway', () => {
+  const d = STANDBY_TENT_DIMENSIONS;
+  const tent = CASTLEWARD.standbyTents[0];
+  const solids = standbyTentSolids([tent]);
+  const cast = (from, to) => {
+    const a = tentLocalToWorld(tent, ...from), b = tentLocalToWorld(tent, ...to);
+    const way = b.map((v, i) => v - a[i]), range = Math.hypot(...way);
+    const hit = findSwordWorldHit(a, way, range, solids);
+    return hit ? worldToTentLocal(tent, ...hit.point) : null;
+  };
+  for (let x = -1.45; x <= 1.45; x += 0.1) for (const z of [-1.5, -0.4, 0.9, 1.5]) {
+    const hit = cast([x, 5, z], [x, 0.1, z]);
+    assert.ok(hit && Math.abs(hit.up - standbyTentRoofAt(x)) < 0.2, `roof at ${x.toFixed(2)}: met ${hit?.up.toFixed(2)}, drawn ${standbyTentRoofAt(x).toFixed(2)}`);
+  }
+  for (const y of [0.2, 0.9, 1.4]) for (const z of [-1.4, 0, 1.4]) {
+    assert.ok(Math.abs(cast([4, y, z], [0, y, z]).right - d.width / 2) < 0.05);
+    assert.ok(Math.abs(cast([-4, y, z], [0, y, z]).right + d.width / 2) < 0.05);
+  }
+  for (let x = -0.7; x <= 0.7; x += 0.1) for (let y = 0.1; y < d.doorHeight - 0.05; y += 0.19)
+    assert.equal(cast([x, y, 4], [x, y, d.depth / 2 - 0.5]), null, `doorway blocked at ${x.toFixed(1)}, ${y.toFixed(1)}`);
+});
+
+test('a Spellblade walks in through ENTER, is out of sight before the swap, and walks out through EXIT', () => {
+  const entry = CASTLEWARD.standbyTents.find((t) => t.role === 'entry');
+  const exit = CASTLEWARD.standbyTents.find((t) => t.role === 'exit');
+  for (const sprint of [false, true]) for (const aside of [-0.25, 0, 0.25]) {
+    const p = { id: 'p', alive: true, position: null, velocity: null, yaw: 0, pitch: 0 };
+    const room = { players: new Map([['p', p]]), events: [] };
+    let swap = null;
+    walk(tentLocalToWorld(entry, aside, 0, 4), tentLocalToWorld(entry, aside, 0, 0), 3, { sprint, onTick: (state, now) => {
+      p.position = state.position; p.velocity = state.velocity;
+      const before = worldToTentLocal(entry, p.position.x, p.position.y, p.position.z);
+      const [ev] = stepStandbyTents(room, now, CASTLEWARD);
+      if (p.standbyTentTransition && now === p.standbyTentTransition.entersAt)
+        assert.ok(before.out < STANDBY_TENT_DIMENSIONS.darkness, 'behind the dark before anything happens');
+      if (ev) assert.ok(before.out < STANDBY_TENT_DIMENSIONS.darkness - 0.3 && before.out > -STANDBY_TENT_DIMENSIONS.depth / 2, 'still inside, unseen');
+      swap ??= ev ?? null;
+      return Boolean(ev);
+    } });
+    assert.ok(swap, `never swapped (sprint ${sprint}, aside ${aside})`);
+    const at = worldToTentLocal(exit, p.position.x, p.position.y, p.position.z);
+    assert.ok(Math.abs(at.right) < 0.01 && at.out < STANDBY_TENT_DIMENSIONS.depth / 2, 'appears in the EXIT doorway');
+    const ahead = tentLocalToWorld(exit, 0, 0, 8);
+    const out = walk([p.position.x, 0, p.position.z], ahead, 1);
+    assert.ok(worldToTentLocal(exit, out.position.x, 0, out.position.z).out > 3, 'and nothing stops them walking out');
+  }
 });

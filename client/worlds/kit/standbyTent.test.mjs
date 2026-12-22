@@ -23,3 +23,37 @@ test('no two pieces of the tent\'s front lie over each other in its plane (they 
   assert.ok(covered > 500);
   dispose();
 });
+
+/** Every triangle of a tent's named parts, in the tent's own space (x across, y up, z out through the doorway). */
+function trianglesOf(group, id, parts) {
+  return parts.flatMap((part) => {
+    const p = group.getObjectByName(`${id}-${part}`).geometry.attributes.position, out = [];
+    for (let i = 0; i < p.count; i += 3) out.push([0, 1, 2].map((k) => [p.getX(i + k), p.getY(i + k), p.getZ(i + k)]));
+    return out;
+  });
+}
+
+test('nothing drawn crosses the doorway: a Spellblade walks in upright (canvas used to cut across it at head height)', () => {
+  const { group, dispose } = buildStandbyTents([{ id: 'in', role: 'entry', x: 0, z: 0 }, { id: 'out', role: 'exit', x: 0, z: 0 }]);
+  const { depth, doorWidth, doorHeight } = STANDBY_TENT_DIMENSIONS;
+  for (const id of ['in', 'out']) {
+    const pieces = trianglesOf(group, id, ['canvas', 'frame', 'hardware']);
+    for (let x = -doorWidth / 2 + 0.02; x < doorWidth / 2; x += 0.05) for (let y = 0.1; y < doorHeight - 0.03; y += 0.05) {
+      // a ray straight out through the doorway from just inside it
+      const hit = pieces.find((t) => {
+        const area = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+        const whole = area(...t); if (Math.abs(whole) < 1e-9) return false;
+        const w = [area([x, y], t[1], t[2]), area(t[0], [x, y], t[2]), area(t[0], t[1], [x, y])].map((v) => v / whole);
+        return w.every((v) => v > 0) && w.reduce((z, v, k) => z + v * t[k][2], 0) > depth / 2 - 0.1;
+      });
+      assert.equal(hit, undefined, `${id}: something crosses the doorway at ${x.toFixed(2)}, ${y.toFixed(2)}`);
+    }
+  }
+  dispose();
+});
+
+test('the pair stays light enough for a phone', () => {
+  const { group, dispose } = buildStandbyTents([{ id: 'in', role: 'entry', x: 0, z: 0 }]);
+  assert.ok(trianglesOf(group, 'in', ['canvas', 'frame', 'hardware', 'interior']).length < 900);
+  dispose();
+});

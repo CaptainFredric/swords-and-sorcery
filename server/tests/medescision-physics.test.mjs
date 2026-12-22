@@ -527,10 +527,10 @@ test('a real DRAG-OON thrown into the air: harpooned, it gives way by its mass a
   room.armAutoStart(0); room.tick(3.2);
   for (let t = 3.2; t < 4; t += 0.05) stepRoom(room, 0.05, t, room.world);
   let t = 4;
-  a.position = { x: 0, y: 0, z: -5 }; a.yaw = -Math.PI / 2;
+  a.position = { x: 0, y: 0, z: 1.5 }; a.yaw = -Math.PI / 2; // (the open lane north of the Standby Tent)
   assert.deepEqual(applyRoomCommand(room, a, { type: 'practiceSiege', action: 'build', machine: 'drag-oon' }, t), {});
   const dg = room.dragOon ?? [...(room.machines?.values?.() ?? [])].find(x => /drag/.test(x.kind ?? x.class ?? x.type ?? ''));
-  a.position = { x: -14, y: 0, z: -5 };
+  a.position = { x: -14, y: 0, z: 1.5 };
   assert.deepEqual(applyRoomCommand(room, a, { type: 'medescision', action: 'spawn' }, t), {});
   const m = room.medescision; a.position = { x: m.x, y: 0, z: m.z + 2 };
   applyRoomCommand(room, a, { type: 'medescision', action: 'mount' }, t);
@@ -597,10 +597,10 @@ test('a heavy machine on its wheels is an anchor: winding in and backing away to
   room.armAutoStart(0); room.tick(3.2);
   for (let t = 3.2; t < 4; t += 0.05) stepRoom(room, 0.05, t, room.world);
   let t = 4;
-  a.position = { x: 0, y: 0, z: -5 }; a.yaw = -Math.PI / 2;
+  a.position = { x: 0, y: 0, z: 1.5 }; a.yaw = -Math.PI / 2; // (the open lane north of the Standby Tent)
   assert.deepEqual(applyRoomCommand(room, a, { type: 'practiceSiege', action: 'build', machine: 'drag-oon' }, t), {});
   const dg = room.dragOon ?? [...(room.machines?.values?.() ?? [])].find(x => /drag/.test(x.kind ?? x.class ?? x.type ?? ''));
-  a.position = { x: -14, y: 0, z: -5 };
+  a.position = { x: -14, y: 0, z: 1.5 };
   applyRoomCommand(room, a, { type: 'medescision', action: 'spawn' }, t);
   const m = room.medescision; a.position = { x: m.x, y: 0, z: m.z + 2 };
   applyRoomCommand(room, a, { type: 'medescision', action: 'mount' }, t);

@@ -1,6 +1,6 @@
 # Standby / Travel Tent — Design & Mechanics Spec
 
-**Status:** Design concept (no standalone `.glb` / `.blend` asset found in the repo or locally; not yet implemented in simulation).
+**Status:** In Castleward and playable in Practice, built from the facet kit (no `.glb` / `.blend`). See the roadmap entry for what is checked. The mechanics below include ideas not taken up yet.
 **Related roadmap entry:** [Castleward 3D asset roadmap](../art/castleward-3d-asset-roadmap.md) ("Finish first — Standby / Travel Tent").
 
 ## Core Gag & Identity
