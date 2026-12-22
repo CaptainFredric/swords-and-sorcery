@@ -19,6 +19,11 @@ const PROPS = Object.freeze([
   { kind: 'crate', x: -17.8, z: 9.28, turn: 0.1 }, { kind: 'crate', x: -17.1, z: 9.3, turn: -0.15, stack: true }, { kind: 'barrel', x: -16.2, z: 9.3 },
   { kind: 'woodpile', x: -15.3, z: -4.8, length: 2.4, facing: Math.PI / 2 },
   { kind: 'sacks', x: 6.45, z: 4.9 },
+  // Town Green life: framing the market well, stall and forecourt approach braziers (kept clear of spawns and duel lanes)
+  { kind: 'barrel', x: 3.0, z: 4.2, tilt: 0.08 }, { kind: 'crate', x: 3.9, z: 5.5, turn: -0.18 },
+  { kind: 'flowers', x: -2.8, z: 0.15 }, { kind: 'flowers', x: -3.95, z: -1.0 },
+  { kind: 'flowers', x: 5.4, z: 5.45 },
+  { kind: 'flowers', x: -5.85, z: 13.3 }, { kind: 'flowers', x: 5.85, z: 13.3 },
   { kind: 'lantern', x: -4.62, z: -11.5 }, { kind: 'lantern', x: 4.62, z: -11.5 }, { kind: 'lantern', x: -4.62, z: -18 }, { kind: 'lantern', x: 4.62, z: -18 },
   { kind: 'flowers', x: -13.5, z: 9.35 }, { kind: 'flowers', x: 12.2, z: 11.35 }, { kind: 'flowers', x: 19.5, z: 11.3 },
   { kind: 'flowers', x: -20.9, z: -7.35 }, { kind: 'flowers', x: 7.2, z: -7.35 }, { kind: 'flowers', x: 22.2, z: -8.25 },

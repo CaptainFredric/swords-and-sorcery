@@ -236,6 +236,8 @@ export class CastlewardRenderer {
     }
     if (id === 'market-well') return this.#well(batch, rand, solid);
     if (id === 'market-stall-base') return this.#stall(batch, rand, solid);
+    // Their timber frames are sculpted inside #well and #stall; keep the solids invisible so drystone never wraps them.
+    if (id.startsWith('market-well-post-') || id === 'market-well-beam' || id.startsWith('market-stall-post-')) return;
     if (id.startsWith('chapel-')) return this.#ruin(batch, rand, solid);
     masonry(batch, rand, solid, { style: 'drystone' });
   }
@@ -256,23 +258,63 @@ export class CastlewardRenderer {
   #well(batch, rand, solid) {
     const [cx, cy, cz] = solid.center;
     const bottom = cy - solid.size[1] / 2;
-    batch.stone.prism({ cx, cy: bottom, cz, radiusBottom: 0.9, radiusTop: 0.86, height: 0.95, sides: 9, color: P.stone, rand });
-    batch.ground.prism({ cx, cy: bottom + 0.8, cz, radiusBottom: 0.7, radiusTop: 0.7, height: 0.02, sides: 9, color: 0x2c3a3c, rand });
-    for (const dx of [-0.78, 0.78]) batch.wood.block({ cx: cx + dx, cy: bottom + 0.9, cz, sx: 0.12, sy: 1.5, sz: 0.12, chamfer: 0.02, jitter: 0, color: P.timberDark, rand });
+    // Flagstone apron grounding the well into the Town Green turf
+    for (let i = 0; i < 12; i += 1) {
+      const a = (i / 12) * Math.PI * 2 + (rand() - 0.5) * 0.08;
+      const dist = 1.15 + (rand() - 0.5) * 0.14;
+      batch.ground.block({
+        cx: cx + Math.cos(a) * dist, cy: bottom, cz: cz + Math.sin(a) * dist,
+        sx: 0.46 + rand() * 0.14, sy: 0.035, sz: 0.34 + rand() * 0.1, rotY: -a,
+        chamfer: 0.015, jitter: 0.005, color: shadeColor(P.paving, 0.88 + rand() * 0.2), rand,
+      });
+    }
+    // Stone cylinder + carved coping rim + darker water
+    batch.stone.prism({ cx, cy: bottom, cz, radiusBottom: 0.9, radiusTop: 0.86, height: 0.95, sides: 10, color: P.stone, rand });
+    batch.stone.prism({ cx, cy: bottom + 0.92, cz, radiusBottom: 0.94, radiusTop: 0.94, height: 0.1, sides: 10, color: P.stoneLight, rand });
+    batch.ground.prism({ cx, cy: bottom + 0.82, cz, radiusBottom: 0.72, radiusTop: 0.72, height: 0.02, sides: 10, color: 0x22404a, rand });
+    // Timber posts, cross-beam, angled eaves braces, and slate gable roof
+    for (const dx of [-0.78, 0.78]) {
+      batch.wood.block({ cx: cx + dx, cy: bottom + 0.9, cz, sx: 0.12, sy: 1.5, sz: 0.12, chamfer: 0.02, jitter: 0, color: P.timberDark, rand });
+      // Stone base collar anchoring each timber post into the well wall
+      batch.stone.block({ cx: cx + dx, cy: bottom + 0.96, cz, sx: 0.2, sy: 0.12, sz: 0.2, chamfer: 0.02, jitter: 0, color: P.stoneDark, rand });
+    }
     batch.wood.block({ cx, cy: bottom + 2.2, cz, sx: 1.8, sy: 0.1, sz: 0.1, chamfer: 0.01, jitter: 0, color: P.timber, rand });
-    batch.stone.roof({ cx, cy: bottom + 2.3, cz, sx: 1.5, sz: 1.3, height: 0.8, overhang: 0.2, ridge: 0.4, color: P.slate, rand });
+    // Windlass axle, coiled rope, iron crank handle, and suspended wooden bucket
+    batch.wood.block({ cx, cy: bottom + 1.54, cz, sx: 1.56, sy: 0.1, sz: 0.1, chamfer: 0.025, jitter: 0, color: P.timber, rand });
+    for (let k = -2; k <= 2; k += 1) {
+      batch.cloth.block({ cx: cx + k * 0.07, cy: bottom + 1.515, cz, sx: 0.055, sy: 0.15, sz: 0.15, chamfer: 0.02, jitter: 0, color: shadeColor(P.cream, 0.72), rand });
+    }
+    // Iron crank on the east post side
+    batch.metal.block({ cx: cx + 0.9, cy: bottom + 1.58, cz, sx: 0.04, sy: 0.22, sz: 0.04, chamfer: 0, jitter: 0, color: P.iron, rand });
+    batch.metal.block({ cx: cx + 0.98, cy: bottom + 1.78, cz, sx: 0.16, sy: 0.04, sz: 0.04, chamfer: 0, jitter: 0, color: P.iron, rand });
+    // Hanging rope & iron-banded oak bucket resting above the rim
+    batch.cloth.block({ cx: cx - 0.1, cy: bottom + 1.12, cz: cz + 0.04, sx: 0.028, sy: 0.48, sz: 0.028, chamfer: 0, jitter: 0, color: shadeColor(P.cream, 0.68), rand });
+    batch.wood.prism({ cx: cx - 0.1, cy: bottom + 0.94, cz: cz + 0.04, radiusBottom: 0.13, radiusTop: 0.17, height: 0.22, sides: 8, color: shadeColor(P.timber, 1.15), rand });
+    batch.metal.prism({ cx: cx - 0.1, cy: bottom + 1.09, cz: cz + 0.04, radiusBottom: 0.165, radiusTop: 0.17, height: 0.028, sides: 8, color: P.iron, rand, cap: false });
+    batch.stone.roof({ cx, cy: bottom + 2.3, cz, sx: 1.56, sz: 1.38, height: 0.82, overhang: 0.22, ridge: 0.42, color: P.slate, rand });
   }
 
   #stall(batch, rand, solid) {
     const [cx, cy, cz] = solid.center;
     const [sx, sy, sz] = solid.size;
     const bottom = cy - sy / 2;
+    // Flagstone market pad anchoring the stall cleanly on the green
+    for (let i = -2; i <= 2; i += 1) {
+      for (let j = -1; j <= 1; j += 1) {
+        if (Math.abs(i) === 2 && Math.abs(j) === 1 && rand() < 0.35) continue;
+        batch.ground.block({
+          cx: cx + i * 0.66 + (rand() - 0.5) * 0.08, cy: bottom, cz: cz + j * 0.78 + (rand() - 0.5) * 0.08,
+          sx: 0.58, sy: 0.03, sz: 0.64, rotY: (rand() - 0.5) * 0.08,
+          chamfer: 0.015, jitter: 0.005, color: shadeColor(P.paving, 0.86 + rand() * 0.2), rand,
+        });
+      }
+    }
     batch.wood.block({ cx, cy: bottom, cz, sx, sy: sy - 0.08, sz, chamfer: 0.03, jitter: 0, color: P.timber, rand });
     batch.wood.block({ cx, cy: bottom + sy - 0.1, cz, sx: sx + 0.1, sy: 0.1, sz: sz + 0.1, chamfer: 0.02, jitter: 0, color: P.timberDark, rand });
     for (const [dx, dz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
       batch.wood.block({ cx: cx + dx * (sx / 2 - 0.06), cy: bottom, cz: cz + dz * (sz / 2 - 0.06), sx: 0.1, sy: 2.25, sz: 0.1, chamfer: 0.01, jitter: 0, color: P.timberDark, rand });
     }
-    // striped awning, sloping toward the green
+    // striped awning, sloping toward the green, with scalloped valance flaps on the front edge
     const stripes = 6;
     for (let i = 0; i < stripes; i += 1) {
       const x0 = cx - (sx + 0.4) / 2 + ((sx + 0.4) * i) / stripes;
@@ -281,10 +323,21 @@ export class CastlewardRenderer {
       const back = [cz + sz / 2 + 0.2, bottom + 2.35];
       const front = [cz - sz / 2 - 0.35, bottom + 1.95];
       batch.cloth.quad([x0, back[1], back[0]], [x1, back[1], back[0]], [x1, front[1], front[0]], [x0, front[1], front[0]], color);
+      // Hanging front valance flap for crisp silhouette from town spawn
+      const xm = (x0 + x1) * 0.5;
+      batch.cloth.quad([x0, front[1], front[0]], [x1, front[1], front[0]], [x1, front[1] - 0.18, front[0]], [x0, front[1] - 0.18, front[0]], color);
+      batch.cloth.tri([x0, front[1] - 0.18, front[0]], [x1, front[1] - 0.18, front[0]], [xm, front[1] - 0.3, front[0]], shadeColor(color, 0.9));
     }
-    // wares: a few crates and a basket of apples under the counter
+    // Wares on the counter: apples, golden loaves, cobalt & amber bottles, and brass scale
     batch.wood.block({ cx: cx + sx / 2 + 0.35, cy: bottom, cz: cz + 0.4, sx: 0.55, sy: 0.5, sz: 0.55, rotY: 0.3, chamfer: 0.02, jitter: 0, color: P.timber, rand });
     batch.foliage.lump({ cx: cx - 0.5, cy: bottom + sy + 0.12, cz, rx: 0.32, ry: 0.14, rz: 0.24, color: 0x9a3b2a, rand, squash: 0.3 });
+    batch.cloth.lump({ cx: cx + 0.25, cy: bottom + sy + 0.1, cz: cz - 0.35, rx: 0.28, ry: 0.12, rz: 0.2, color: 0xc89a56, rand, squash: 0.35 });
+    batch.cloth.lump({ cx: cx + 0.68, cy: bottom + sy + 0.09, cz: cz - 0.25, rx: 0.2, ry: 0.11, rz: 0.16, color: 0xb68542, rand, squash: 0.35 });
+    batch.metal.prism({ cx: cx - 0.95, cy: bottom + sy, cz: cz - 0.42, radiusBottom: 0.09, radiusTop: 0.06, height: 0.24, sides: 7, color: P.brass, rand });
+    batch.metal.prism({ cx: cx - 0.72, cy: bottom + sy, cz: cz - 0.52, radiusBottom: 0.07, radiusTop: 0.04, height: 0.18, sides: 7, color: 0x3b6f8c, rand });
+    // Timber trade sign hanging from the front-west post
+    batch.wood.block({ cx: cx - sx / 2 - 0.34, cy: bottom + 1.65, cz: cz - sz / 2, sx: 0.5, sy: 0.34, sz: 0.05, chamfer: 0.01, jitter: 0, color: P.timberDark, rand });
+    batch.metal.block({ cx: cx - sx / 2 - 0.28, cy: bottom + 2.04, cz: cz - sz / 2, sx: 0.56, sy: 0.04, sz: 0.04, chamfer: 0, jitter: 0, color: P.iron, rand });
   }
 
   // chapel ruins: weathered ashlar with a broken, stepped top
@@ -310,12 +363,33 @@ export class CastlewardRenderer {
     masonry(batch, rand, box([-9.15, 1.0, 22.0], [0.52, 3.0, 8.5]), { coping: false, color: P.stoneDark });
     masonry(batch, rand, box([9.15, 1.0, 22.0], [0.52, 3.0, 8.5]), { coping: false, color: P.stoneDark });
     masonry(batch, rand, box([0, 1.0, 26.25], [18.8, 3.0, 0.52]), { coping: false, color: P.stoneDark });
-    // gate arch over the ramp with a raised portcullis
+    // Ceremonial cobbled threshold at the foot of the castle ramp + stone plinth collars under the forecourt braziers
+    for (let i = -4; i <= 4; i += 1) {
+      for (let j = 0; j < 3; j += 1) {
+        batch.ground.block({
+          cx: i * 0.92 + (j % 2 ? 0.22 : -0.12), cy: 0, cz: 11.4 + j * 0.95,
+          sx: 0.84, sy: 0.032, sz: 0.82, rotY: (rand() - 0.5) * 0.04,
+          chamfer: 0.015, jitter: 0.005, color: shadeColor(P.paving, 0.88 + rand() * 0.18), rand,
+        });
+      }
+    }
+    for (const bx of [-5.2, 5.2]) {
+      batch.stone.prism({ cx: bx, cy: 0, cz: 13.3, radiusBottom: 0.72, radiusTop: 0.64, height: 0.12, sides: 8, color: P.stoneDark, rand });
+    }
+    // gate arch over the ramp with carved voussoir trim, brass crest boss, and heavier portcullis grille
     masonry(batch, rand, box([0, 5.1, 15.8], [8.4, 1.0, 1.4]), { merlons: true, color: P.stoneLight });
     for (let i = -3; i <= 3; i += 1) {
-      batch.metal.prism({ cx: i * 0.55, cy: 4.3, cz: 15.8, radiusBottom: 0.035, radiusTop: 0.05, height: 0.3, sides: 4, color: P.iron, rand });
+      batch.stone.block({ cx: i * 0.68, cy: 4.56, cz: 15.05, sx: 0.56, sy: 0.32, sz: 0.18, chamfer: 0.03, jitter: 0.005, color: i === 0 ? P.stoneLight : P.stone, rand });
+      batch.metal.prism({ cx: i * 0.55, cy: 3.98, cz: 15.8, radiusBottom: 0.04, radiusTop: 0.06, height: 0.62, sides: 4, color: P.iron, rand });
     }
-    batch.metal.block({ cx: 0, cy: 4.52, cz: 15.8, sx: 4.0, sy: 0.08, sz: 0.1, chamfer: 0, jitter: 0, color: P.iron, rand });
+    batch.metal.block({ cx: 0, cy: 4.52, cz: 15.8, sx: 4.0, sy: 0.09, sz: 0.11, chamfer: 0, jitter: 0, color: P.iron, rand });
+    batch.metal.block({ cx: 0, cy: 4.22, cz: 15.8, sx: 4.0, sy: 0.08, sz: 0.1, chamfer: 0, jitter: 0, color: P.iron, rand });
+    // Heraldic brass shield boss centered over the gate arch (crimson field + raised brass rim)
+    batch.cloth.block({ cx: 0, cy: 4.92, cz: 15.05, sx: 0.68, sy: 0.76, sz: 0.06, chamfer: 0.02, jitter: 0, color: P.crimson, rand });
+    batch.metal.block({ cx: 0, cy: 4.9, cz: 15.01, sx: 0.78, sy: 0.09, sz: 0.08, chamfer: 0.01, jitter: 0, color: P.brass, rand });
+    batch.metal.block({ cx: 0, cy: 5.62, cz: 15.01, sx: 0.78, sy: 0.09, sz: 0.08, chamfer: 0.01, jitter: 0, color: P.brass, rand });
+    batch.metal.block({ cx: 0, cy: 5.2, cz: 14.99, sx: 0.12, sy: 0.42, sz: 0.06, chamfer: 0.01, jitter: 0, color: P.brass, rand });
+    batch.metal.block({ cx: 0, cy: 5.36, cz: 14.99, sx: 0.36, sy: 0.1, sz: 0.06, chamfer: 0.01, jitter: 0, color: P.brass, rand });
     // corner towers
     for (const [x, z, h] of [[-10.2, 26.9, 9.5], [10.2, 26.9, 9.5], [-10.2, 17.3, 7.8], [10.2, 17.3, 7.8]]) {
       batch.stone.prism({ cx: x, cy: -0.4, cz: z, radiusBottom: 1.2, radiusTop: 1.05, height: h, sides: 8, color: P.stone, rand, rotY: 0.2 });
@@ -331,8 +405,16 @@ export class CastlewardRenderer {
     batch.stone.prism({ cx: -3.4, cy: 12.5, cz: 29.4, radiusBottom: 1.2, radiusTop: 1.0, height: 6.5, sides: 8, color: P.stone, rand });
     batch.stone.prism({ cx: -3.4, cy: 18.9, cz: 29.4, radiusBottom: 1.35, radiusTop: 0, height: 3.6, sides: 8, color: P.slate, rand });
     batch.stone.roof({ cx: 2.2, cy: 17.0, cz: 32.2, sx: 5.2, sz: 4.7, height: 3.2, overhang: 0.25, ridge: 1.2, color: P.slate, rand });
-    for (const [x, y] of [[-3.5, 7.5], [3.5, 7.5], [-3.5, 10.5], [3.5, 10.5], [0, 4.5]]) {
-      batch.wood.block({ cx: x, cy: y, cz: 27.45, sx: 0.5, sy: 1.1, sz: 0.05, chamfer: 0, jitter: 0, color: 0x221c17, rand });
+    // Keep front windows: framed in stone sills/lintels with iron mullions and warm hearth glow on the upper tier
+    for (const [x, y, lit] of [[-3.5, 7.5, false], [3.5, 7.5, false], [-3.5, 10.5, true], [3.5, 10.5, true]]) {
+      batch.stone.block({ cx: x, cy: y - 0.12, cz: 27.4, sx: 0.78, sy: 0.14, sz: 0.22, chamfer: 0.02, jitter: 0, color: P.stoneLight, rand });
+      batch.stone.block({ cx: x, cy: y + 1.08, cz: 27.4, sx: 0.82, sy: 0.16, sz: 0.2, chamfer: 0.02, jitter: 0, color: P.stoneLight, rand });
+      batch.wood.block({ cx: x, cy: y, cz: 27.45, sx: 0.54, sy: 1.1, sz: 0.06, chamfer: 0, jitter: 0, color: lit ? 0x6b4722 : 0x221c17, rand });
+      if (lit) {
+        batch.cloth.block({ cx: x, cy: y + 0.14, cz: 27.42, sx: 0.4, sy: 0.8, sz: 0.02, chamfer: 0, jitter: 0, color: 0xe8a84a, rand });
+      }
+      batch.metal.block({ cx: x, cy: y + 0.02, cz: 27.4, sx: 0.05, sy: 1.06, sz: 0.04, chamfer: 0, jitter: 0, color: P.iron, rand });
+      batch.metal.block({ cx: x, cy: y + 0.52, cz: 27.4, sx: 0.54, sy: 0.05, sz: 0.04, chamfer: 0, jitter: 0, color: P.iron, rand });
     }
   }
 
