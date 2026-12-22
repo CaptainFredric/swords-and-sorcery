@@ -1808,6 +1808,11 @@ export class GameRuntime {
         this.effects.wallClang?.(event.point);
         this.#play(wallClangRecipe(Math.random),event.point,0.6);
       }
+      if(event.type==='renownerSwordLanded'){
+        this.effects.wallClang?.(event.point);
+        this.#play(wallClangRecipe(Math.random),event.point,1.1);
+      }
+      if(event.type==='renownerCoinLaunched')this.#play(wallClangRecipe(Math.random),event.projectile.position,.35);
       if(event.type==='renownerSwordContact'){
         const pos=this.#bodyPosition(event.targetId);
         if(pos)this.#play(swordHitRecipe(Math.random,{level:1}),event.targetId===this.playerId?null:pos,0.85);
