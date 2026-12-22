@@ -29,7 +29,7 @@ import { createBiByeLlista, dismountBiByeLlista } from './biByeLlista.mjs';
 import { removeDragOonOccupant } from './dragOonCrew.mjs';
 import { getMachineKind } from './fleetGeometry.mjs';
 import { retireMedescision, leaveMedescisions } from './medescision.mjs';
-import { createEdgeOfVictoryState, edgeSpawnOrder, eliminateEdgePlayer, updateEdgeSurvivors } from './edgeOfVictory.mjs';
+import { createEdgeOfVictoryState, edgeCapacity, edgeSeed, edgeSpawnOrder, eliminateEdgePlayer, updateEdgeSurvivors } from './edgeOfVictory.mjs';
 import { EMOTE_RULE, emoteOf } from './emotes.mjs';
 
 
@@ -410,8 +410,10 @@ export class Room {
 
   initialSpawnFor(player, index = 0, nowSec = 0) {
     if (this.mode === GAME_MODES.EDGE_OF_VICTORY) {
-      const places = edgeSpawnOrder(this.world, 4);
-      if (places.length) return places[index % places.length];
+      const places = edgeSpawnOrder(this.world, edgeCapacity(this.world));
+      // (another road in every match: who arrives by which is turned round by the room and the round)
+      const turn = edgeSeed(this.code, this.roundGeneration);
+      if (places.length) return places[(index + turn) % places.length];
     }
     const spawns = worldSpawnPoints(this.world, this.mode);
     if (!spawns.length) return { x: 0, y: 0, z: 0, yaw: 0 };
@@ -442,7 +444,7 @@ export class Room {
   joinError() {
     if (this.mode === GAME_MODES.EDGE_OF_VICTORY) {
       if (!['WAITING', 'COUNTDOWN'].includes(this.state)) return 'A battle in progress cannot accept new competitors.';
-      return this.players.size < 4 ? null : 'Room is full.';
+      return this.players.size < edgeCapacity(this.world) ? null : 'Room is full.';
     }
     // (a Renown trial is one Spellblade's run for account rewards: no one joins it to share or farm the reward)
     if (this.mode === GAME_MODES.RENOWN_TRIALS) return 'Rampage to Renown is a solo trial: start your own from Modes of Mettle.';
@@ -476,7 +478,7 @@ export class Room {
         if (replaceableBot) this.players.delete(replaceableBot.id);
       }
     } else {
-      if (this.players.size >= (this.mode === GAME_MODES.EDGE_OF_VICTORY ? 4 : 8)) {
+      if (this.players.size >= (this.mode === GAME_MODES.EDGE_OF_VICTORY ? edgeCapacity(this.world) : 8)) {
         throw new Error('Room is full');
       }
     }
@@ -518,7 +520,7 @@ export class Room {
 
   addServerActor({ id, name, actorKind, spell = null, ultimate = null, team = null }, nowSec) {
     if (!['bot', 'dummy'].includes(actorKind)) throw new Error('Server actor must be bot or dummy');
-    const maxCapacity = this.mode === GAME_MODES.EDGE_OF_VICTORY ? 4 : (this.policy.teamMode ? 2 * (this.policy.teamSize ?? 3) : 8);
+    const maxCapacity = this.mode === GAME_MODES.EDGE_OF_VICTORY ? edgeCapacity(this.world) : (this.policy.teamMode ? 2 * (this.policy.teamSize ?? 3) : 8);
     if (this.players.size >= maxCapacity) throw new Error('Room is full');
     if (this.players.has(id)) return this.players.get(id);
     const assigned = this.policy.teamMode ? assignTeam(this, team) : null;
@@ -552,7 +554,7 @@ export class Room {
 
   provisionModeActors(nowSec) {
     if (this.mode === GAME_MODES.EDGE_OF_VICTORY) {
-      const target = 4;
+      const target = edgeCapacity(this.world);
       let serial = 1;
       while (this.players.size < target) {
         while (this.players.has('edge-bot-' + this.code + '-' + serial)) serial++;
@@ -725,7 +727,7 @@ export class Room {
     if (this.state !== 'WAITING' || playerId !== this.hostId() || !this.players.get(playerId)?.connected) return 'Only the room host may change settings before the countdown.';
     const settings = roomSettings(this, patch);
     if (settings.error) return settings.error;
-    if (this.humanActorCount() > (['BREAKTHROUGH', 'HIGH_GROUNDS', 'RESTLESS_DAY', 'SIEGE_BLADES'].includes(settings.mode) ? settings.teamSize * 2 : settings.mode === GAME_MODES.EDGE_OF_VICTORY ? 4 : 8)) return 'Too many Spellblades for that team size.';
+    if (this.humanActorCount() > (['BREAKTHROUGH', 'HIGH_GROUNDS', 'RESTLESS_DAY', 'SIEGE_BLADES'].includes(settings.mode) ? settings.teamSize * 2 : settings.mode === GAME_MODES.EDGE_OF_VICTORY ? edgeCapacity(getWorld(settings.worldId)) : 8)) return 'Too many Spellblades for that team size.';
     const world = getWorld(settings.worldId);
     const previousMode=this.mode;
     // Everything is validated before actors or geometry change.
@@ -1299,7 +1301,7 @@ export class Room {
     }
     this.projectiles.clear();
     this.ruptures = [];
-    this.edgeOfVictory = this.mode === GAME_MODES.EDGE_OF_VICTORY ? createEdgeOfVictoryState(this.world, nowSec) : null;
+    this.edgeOfVictory = this.mode === GAME_MODES.EDGE_OF_VICTORY ? createEdgeOfVictoryState(this.world, nowSec, null, edgeSeed(this.code, this.roundGeneration)) : null;
     if (this.edgeOfVictory) updateEdgeSurvivors(this, nowSec);
     for (const player of this.players.values()) player.lobbyReady = false;
     // (a mode that asks for it opens in peace: its bots start nothing for a few seconds, or until a player does)

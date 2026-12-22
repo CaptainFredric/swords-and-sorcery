@@ -1,3 +1,6 @@
+import { edgeNextRing } from '../../shared/src/edgeBoundary.mjs';
+import { edgePlace, ordinal } from '../../shared/src/edgePlaces.mjs';
+import { FieldMap } from './fieldMap.mjs';
 import {FLIGHT_REPEATER} from '../../shared/src/flightRepeaterAim.mjs';
 import {highGroundsHudView} from './highGroundsHudView.mjs';
 import { renownTrialsView } from './renownTrialsView.mjs';
@@ -149,13 +152,21 @@ export function siegeBladesOutText(snapshot, watching = null) {
   return `${last ? 'OUT FOR THE FINAL ROUND' : 'OUT UNTIL NEXT ROUND'}${watching ? ` · WATCHING ${watching.toUpperCase()}` : ''}`;
 }
 
+/** What a knight out of Edge of Victory is told: the place he took, and whom he is watching. */
+export function edgeOutText(snapshot, local, watching = null) {
+  const place = edgePlace(snapshot?.edgeOfVictory, local?.id);
+  return `YOU FELL ${ordinal(place)} OF ${snapshot?.players?.length ?? 0}${watching ? ` · WATCHING ${String(watching).toUpperCase()}` : ''}`;
+}
+
 export function matchInfoText(snapshot, serverNow) {
   if (snapshot?.tutorial) return 'GREENER PASTURES  ·  TUTORIAL';
   if (snapshot?.mode === 'PRACTICE') return 'PRACTICE YARD  ·  UNTIMED';
   if (snapshot?.mode === 'EDGE_OF_VICTORY') {
     const edge=snapshot.edgeOfVictory;
-    const left=edge?.nextStageAt===null?'FINAL BATTLEGROUND':Math.max(0,Math.ceil((edge?.nextStageAt??serverNow)-serverNow))+'s TO CONTRACTION';
-    return 'EDGE OF VICTORY · '+(edge?.playersRemaining??snapshot.players?.filter(p=>p.alive).length??0)+' REMAIN · '+Math.round(edge?.radius??0)+'m BOUNDARY · '+left;
+    const elapsed=serverNow-(edge?.startedAt??serverNow),next=edge?.stages?edgeNextRing(elapsed,edge.stages,edge.center):null;
+    const wait=next?Math.ceil(next.closesAt-elapsed):0;
+    return (edge?.playersRemaining??snapshot.players?.filter(p=>p.alive).length??0)+' KNIGHTS STANDING · '+
+      (!next?'THE LAST GROUND':wait>0?'BOUNDARY CLOSES IN '+wait:'BOUNDARY CLOSING');
   }
   if (snapshot?.suddenDeath) return 'SUDDEN DEATH';
   const startedAt = Number.isFinite(snapshot?.matchStartedAt) ? snapshot.matchStartedAt : serverNow;
@@ -223,6 +234,8 @@ export class HUD {
     this.spellBadge = this.spell.querySelector('.ability-badge');
     this.burnEdge = document.querySelector('#afflict-burn');
     this.hurtEdge = document.querySelector('#hurt-edge');
+    const map = document.querySelector('#field-map');
+    this.fieldMap = map ? new FieldMap(map) : null;
     this.lowHealth = document.querySelector('#low-health');
     this.chillEdge = document.querySelector('#afflict-chill');
     this.healEdge = document.querySelector('#afflict-heal');
@@ -641,6 +654,7 @@ export class HUD {
     this.#ultimate(local, serverNow, practice);
     this.#armour(steelStrength(local.steel, serverNow), local.steel?.calledAt);
     say(this.matchInfo, matchInfoText(snapshot, serverNow));
+    this.fieldMap?.update(snapshot, local, serverNow, this.viewYaw ?? local.yaw ?? 0);
     if (snapshot?.mode === 'EDGE_OF_VICTORY' && local.alive && snapshot.edgeOfVictory?.pickups?.length) {
       const nearby = snapshot.edgeOfVictory.pickups.filter(p=>p.available&&p.kind==='spell')
         .map(p=>({...p,distance:Math.hypot(p.position.x-local.position.x,p.position.z-local.position.z)}))
@@ -1030,7 +1044,7 @@ export class HUD {
     this.deathCard.classList.toggle('hidden', local.alive || trialJudgment);
     if (!local.alive) this.deathTimer.textContent = snapshot.mode === 'RENOWN_TRIALS'
       ? 'RUN ENDED' : snapshot?.mode === 'EDGE_OF_VICTORY'
-      ? 'ELIMINATED · WATCH THE FINAL KNIGHTS' : snapshot?.mode === 'SIEGE_BLADES'
+      ? edgeOutText(snapshot, local, this.watchingName) : snapshot?.mode === 'SIEGE_BLADES'
       ? siegeBladesOutText(snapshot, this.watchingName) : Math.max(0, local.respawnAt - serverNow).toFixed(1);
   }
 
@@ -1884,9 +1898,9 @@ export class HUD {
 
     }
     if (snapshot.mode === 'EDGE_OF_VICTORY') {
-      const ordered=[...snapshot.players].sort((a,b)=>Number(b.alive)-Number(a.alive)||b.kills-a.kills);
+      const edge=snapshot.edgeOfVictory,ordered=[...snapshot.players].sort((a,b)=>edgePlace(edge,a.id)-edgePlace(edge,b.id)||b.kills-a.kills);
       this.scoreboard.innerHTML='<h3>EDGE OF VICTORY · LAST KNIGHT STANDING</h3>'+ordered.map(p=>
-        '<div><span>'+escapeHtml(p.name)+'</span><b>'+(p.alive?'STANDING':'ELIMINATED')+'</b><em>'+p.kills+' K</em></div>').join('');
+        '<div><span>'+escapeHtml(p.name)+'</span><b>'+(p.alive?'STANDING':ordinal(edgePlace(edge,p.id)))+'</b><em>'+p.kills+' K</em></div>').join('');
       return;
     }
     const sorted = [...snapshot.players].sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);

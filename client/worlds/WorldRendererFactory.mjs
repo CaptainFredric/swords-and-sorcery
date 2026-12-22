@@ -12,6 +12,7 @@ const WORLD_RENDERER_KEYS = Object.freeze({
   'high-grounds': 'high-grounds',
   'restless-day': 'restless-day',
   'court-of-merit': 'court-of-merit',
+  'standing-ground': 'standing-ground',
 });
 
 

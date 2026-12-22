@@ -1,4 +1,4 @@
-import { restlessRenownerBlade, restlessRenownerMouth } from '../worlds/renownerGeometry.mjs';
+import { RENOWNER_ATTACKS, RENOWNER_FRONT, RENOWNER_WINDUP, restlessRenownerBlade, restlessRenownerMouth } from '../worlds/renownerGeometry.mjs';
 // Restless Day's authoritative rules; shared with dedicated server and solo host.
 // No exhaustion modifier, no overtime, no objective-capture fallback.
 import { TEAMS } from '../src/teams.mjs';
@@ -241,12 +241,15 @@ function swordTouches(s,p,t){
  const k=clamp(u.reduce((n,x,i)=>n+x*v[i],0)/(v.reduce((n,x)=>n+x*x,0)||1),0,1);
  return Math.hypot(...center.map((x,i)=>x-a[i]-k*v[i]))<1.2;
 }
-function launchCoin(room,s,target,now){
+// (three to a volley, the first at him and the others a little to either side of where he was)
+const COIN={damage:8,fan:[0,.11,-.11]};
+function launchCoin(room,s,target,now,shot=0){
  const r=s.renowner,origin=restlessRenownerMouth(r);
  const aim={x:target.position.x-origin.x,y:target.position.y+1.1-origin.y,z:target.position.z-origin.z};
  const norm=Math.hypot(aim.x,aim.y,aim.z)||1,speed=16;
- const coin={id:`renown-${Math.floor(now*1000)}`,position:origin,
-   velocity:{x:aim.x/norm*speed,y:aim.y/norm*speed,z:aim.z/norm*speed},bornAt:now};
+ const coin={id:`renown-${Math.floor(now*1000)}-${shot}`,position:origin,
+   velocity:{x:(aim.x*Math.cos(COIN.fan[shot])-aim.z*Math.sin(COIN.fan[shot]))/norm*speed,y:aim.y/norm*speed,
+     z:(aim.z*Math.cos(COIN.fan[shot])+aim.x*Math.sin(COIN.fan[shot]))/norm*speed},bornAt:now};
  r.coinProjectiles.push(coin);
  room.events.push({type:'renownerCoinLaunched',projectile:{...coin},at:now});
 }
@@ -271,7 +274,7 @@ function stepCoins(room,s,dt,now,damage){
   }
   hits.sort((x,y)=>x.t-y.t);
   if(hits[0]&&(!solidHit||hits[0].t<=solidHit.t)){
-   damage?.(room,null,hits[0].player.id,16,'renowner-coin',now);
+   damage?.(room,null,hits[0].player.id,COIN.damage,'renowner-coin',now);
    room.events.push({type:'renownerCoinHit',targetId:hits[0].player.id,at:now});
   }else if(solidHit){
    room.events.push({type:'renownerCoinImpact',point:solidHit.point,at:now});
@@ -286,12 +289,19 @@ function stepStatue(room,s,dt,now,damage){
  const targets=[...room.players.values()].filter(p=>p.alive&&p.team===TEAMS.ATTACKERS
     &&dist(p.position,r.position)<=RESTLESS_DAY_RULES.swordRange);
  if(r.attack){
-   if(r.attack.type==='coin'&&now>=r.attack.contactAt&&!r.attack.fired){
+   const rule=RENOWNER_ATTACKS[r.attack.type];
+   if(r.attack.type==='coin'){
      const target=room.players.get(r.attack.targetId);
-     if(target?.alive)launchCoin(room,s,target,now);
-     r.attack.fired=true;
+     while(r.attack.fired<rule.shots.length&&now>=r.attack.contactAt+rule.shots[r.attack.fired]){
+       if(target?.alive)launchCoin(room,s,target,now,r.attack.fired);
+       r.attack.fired++;
+     }
+   }else if(!r.attack.landed&&r.attack.type==='downstroke'&&now>=r.attack.contactAt+.17){
+     r.attack.landed=true;
+     const {b}=restlessRenownerBlade(r,now);
+     room.events.push({type:'renownerSwordLanded',point:{x:b[0],y:b[1],z:b[2]},at:now});
    }
-   if(r.attack.type!=='coin'&&now>=r.attack.contactAt&&now<=r.attack.contactAt+.25){
+   if(r.attack.type!=='coin'&&now>=r.attack.contactAt&&now<=r.attack.contactAt+rule.contactSec){
      for(const p of targets){
        if(r.attack.hit.includes(p.id)||!swordTouches(s,p,now))continue;
        const segment=restlessRenownerBlade(r,now);
@@ -303,13 +313,15 @@ function stepStatue(room,s,dt,now,damage){
        room.events.push({type:'renownerSwordContact',targetId:p.id,attack:r.attack.type,at:now});
      }
    }
-   if(now>r.attack.contactAt+.35){r.attack=null;r.nextAttackAt=now+RESTLESS_DAY_RULES.attackCooldown;}
+   if(now>r.attack.contactAt+rule.overSec){r.attack=null;r.nextAttackAt=now+RESTLESS_DAY_RULES.attackCooldown;}
  }else if(targets.length&&now>=r.nextAttackAt){
    const target=targets.sort((a,b)=>dist(a.position,r.position)-dist(b.position,r.position))[0];
    r.yaw=Math.atan2(target.position.x-r.position.x,target.position.z-r.position.z);
    r.attacksMade=(r.attacksMade??0)+1;
-   r.attack={type:r.attacksMade%4===0?'coin':r.attacksMade%3===0?'sweep':'downstroke',
-     startedAt:now,contactAt:now+1.05,targetId:target.id,fired:false,hit:[]};
+   // (the dispenser faces down the court with the plinth: whoever is behind him gets the blade instead)
+   const facing=Math.cos(r.yaw-RENOWNER_FRONT)>.2;
+   r.attack={type:r.attacksMade%4===0&&facing?'coin':r.attacksMade%3===0||r.attacksMade%4===0?'sweep':'downstroke',
+     startedAt:now,contactAt:now+RENOWNER_WINDUP,targetId:target.id,fired:0,hit:[]};
    room.events.push({type:'renownerSwordWarn',attack:r.attack.type,yaw:r.yaw,at:now});
  }
 }

@@ -4144,8 +4144,12 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
   world = modeCall(room, 'baseWorld', world) ?? world;
   world = structureWorld(world, room.structures);
   world = modeCall(room, 'composeWorld', world) ?? world;
-  if (room.edgeOfVictory) world = { ...world, edgeBoundary: {
-    center: room.edgeOfVictory.center, radius: room.edgeOfVictory.radius } };
+  if (room.edgeOfVictory) {
+    // (one world for the whole match, its ring moved along: what is worked out per world, a bot's waypoints above all,
+    // is worked out once and not every tick)
+    if (room.edgeWorldOf !== world) { world = { ...world }; room.edgeWorldOf = world; }
+    world.edgeBoundary = { center: room.edgeOfVictory.center, radius: room.edgeOfVictory.radius };
+  }
   room.world = world;
   markTornGround(room);
   const effectiveWorld = playerMovementWorld(world, {machines: getFleetMachines(room)});

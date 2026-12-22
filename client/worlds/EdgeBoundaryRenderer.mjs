@@ -1,8 +1,9 @@
-// Edge of Victory's visual language: a modest brass line in the stone,
-// NOT a magic dome, damaging storm, collision object or new combat system.
+// Edge of Victory, drawn: the boundary of resolve (ResolveWall.mjs), the brass line it stands on, the fainter line
+// where it will stand next, and the spells lying about. None of it does damage and none of it is solid.
 import * as THREE from 'three';
 import { surfaceHeightAt } from '../../shared/src/collision.mjs';
-import { edgePresentedRadius } from '../../shared/src/edgeBoundary.mjs';
+import { edgeNextRing, edgePresentedRing } from '../../shared/src/edgeBoundary.mjs';
+import { ResolveWall } from './ResolveWall.mjs';
 
 const SEGMENTS = 160, TAU = Math.PI * 2;
 // a ribbon of two triangles per segment, and eight heraldic shields of six triangles each (plus their charge)
@@ -55,7 +56,7 @@ function drawGroundRing(object, world, center, radius, pattern) {
     const [ca, sa, cb, sb] = [Math.cos(a), Math.sin(a), Math.cos(b), Math.sin(b)];
     const ay = ground(center.x + ca * radius, center.z + sa * radius);
     const by = ground(center.x + cb * radius, center.z + sb * radius);
-    if (ay === null || by === null || Math.abs(ay - by) > 0.28) continue;
+    if (ay === null || by === null || Math.abs(ay - by) > 0.7) continue;
     const p = (c, s, r, y) => [center.x + c * r, y + lift, center.z + s * r];
     const ai = p(ca, sa, radius - half, ay), ao = p(ca, sa, radius + half, ay);
     const bi = p(cb, sb, radius - half, by), bo = p(cb, sb, radius + half, by);
@@ -175,23 +176,34 @@ export class EdgeBoundaryRenderer {
     this.scene=scene;
     this.group=new THREE.Group();
     this.active=ribbon(.82);
-    this.next=ribbon(.3);
+    this.next=ribbon(.42, 0xd6e8f6);
+    this.wall=new ResolveWall(this.group);
+    this.drawn=new Map();
     this.group.add(this.active,this.next);
     this.pickups=new Map();
     this.scene.add(this.group);
     this.group.visible=false;
   }
-  update(edge,world,serverNow,receivedAt=serverNow) {
+  /** A knight tried the ring and could not: it brightens where he is. */
+  refused(event,at=event.at){ if(this.group.visible)this.wall.refused(event,at); }
+  // (the line follows the floor under it: looked up again only once the ring has moved)
+  #line(object,world,ring,pattern){
+    const key=ring?`${ring.center.x.toFixed(2)}|${ring.center.z.toFixed(2)}|${ring.radius.toFixed(2)}`:'none';
+    const last=this.drawn.get(object);
+    if(last?.key===key&&last.world===world)return;
+    this.drawn.set(object,{key,world});
+    if(ring)drawGroundRing(object,world,ring.center,ring.radius,pattern);
+    else object.geometry.setDrawRange(0,0);
+  }
+  update(edge,world,serverNow,receivedAt=serverNow,{eye=null,calm=false}={}) {
     const active=Boolean(edge?.center&&world);
     this.group.visible=active;
     if(!active)return;
-    const radius=edgePresentedRadius(edge,serverNow,receivedAt);
-    drawGroundRing(this.active,world,edge.center,radius,{every:1,on:1,width:.16,shields:true});
-    const nextStage=edge.stages?.find(s=>s.second > serverNow-(edge.startedAt??serverNow)+.005);
-    const nextRadius=nextStage?.radius??null;
-    if(nextRadius!==null&&nextRadius<radius-.03)
-      drawGroundRing(this.next,world,edge.center,nextRadius,{every:5,on:2,width:.08,shields:false});
-    else this.next.geometry.setDrawRange(0,0);
+    const ring=edgePresentedRing(edge,serverNow,receivedAt),wide=ring.radius>30;
+    this.#line(this.active,world,ring,{every:1,on:1,width:wide?.3:.16,shields:true});
+    const next=edgeNextRing(serverNow-(edge.startedAt??serverNow),edge.stages,edge.center);
+    this.#line(this.next,world,next,{every:5,on:2,width:wide?.3:.1,shields:false});
+    this.wall.update({center:ring.center,radius:ring.radius,eye,timeSec:serverNow,calm});
     const seen=new Set();
     for (const pickup of edge.pickups ?? []) {
       seen.add(pickup.id);
@@ -229,6 +241,7 @@ export class EdgeBoundaryRenderer {
   }
   dispose(){
     this.scene.remove(this.group);
+    this.wall.dispose();
     for(const object of [this.active,this.next]){object.geometry.dispose();object.material.dispose();}
     for(const view of this.pickups.values()){
       for(const g of view.userData.geometries??[])g.dispose();

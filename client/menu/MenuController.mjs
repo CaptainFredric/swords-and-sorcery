@@ -120,6 +120,17 @@ export class MenuController {
     return chosen;
   }
 
+  /** Selected ground for Edge of Victory ('standing-ground', 'ruined-keep'). */
+  edgeArena() {
+    return arenaForMode('EDGE_OF_VICTORY', this.storage?.getItem?.('ss-edge-arena'));
+  }
+
+  chooseEdgeArena(arena) {
+    const chosen = arenaForMode('EDGE_OF_VICTORY', arena);
+    this.storage?.setItem?.('ss-edge-arena', chosen);
+    return chosen;
+  }
+
   /** Preferred side for Solo Breakthrough ('AUTO', 'ATTACKERS', 'DEFENDERS'). */
   soloTeam() {
     return this.breakthroughTeam();
@@ -263,9 +274,9 @@ export class MenuController {
     return this.#withName(rawName, (name) => this.socket.createPublicRoom(name, settings));
   }
 
-  edgeOfVictory(rawName, botSkill = null) {
+  edgeOfVictory(rawName, botSkill = null, arena = this.edgeArena()) {
     const skill = botSkill ? botSkillId(botSkill) : this.breakthroughSkill();
-    return this.#withName(rawName, (name) => this.socket.startSolo('EDGE_OF_VICTORY', name, 'ruined-keep', skill));
+    return this.#withName(rawName, (name) => this.socket.startSolo('EDGE_OF_VICTORY', name, arena, skill));
   }
 
   botDuel(rawName, { worldId = this.soloArena(), botSkill = this.botSkill() } = {}) {

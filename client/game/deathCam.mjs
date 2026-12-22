@@ -29,6 +29,8 @@ export function killerCamPolicy(mode) {
   if ([GAME_MODES.DUEL, GAME_MODES.BOT_DUEL, GAME_MODES.PRACTICE, GAME_MODES.FFA].includes(mode)) return { look: 'follow' };
   // out for the rest of the round, not for a few seconds: the glimpse, then a teammate still fighting
   if (mode === GAME_MODES.SIEGE_BLADES) return { look: 'glimpse', seconds: 0.8, then: 'ally' };
+  // (every knight for himself: whoever felled him, and whoever fells them)
+  if (mode === GAME_MODES.EDGE_OF_VICTORY) return { look: 'glimpse', seconds: 0.8, then: 'standing' };
   return { look: 'glimpse', seconds: 0.8 };
 }
 
@@ -41,6 +43,12 @@ export function allyToWatch(players, me, watchingId = null) {
   if (!me?.team) return null;
   const standing = (players ?? []).filter((p) => p.id !== me.id && p.team === me.team && p.alive !== false && p.position);
   return standing.find((p) => p.id === watchingId) ?? standing[0] ?? null;
+}
+
+/** With no teammates, the knight to watch: the one being watched while they stand, else whoever felled me, else whoever is left. */
+export function knightToWatch(players, me, watchingId = null, killerId = null) {
+  const standing = (players ?? []).filter((p) => p.id !== me?.id && p.alive !== false && p.position);
+  return standing.find((p) => p.id === watchingId) ?? standing.find((p) => p.id === killerId) ?? standing[0] ?? null;
 }
 
 export const ALLY_CAM = Object.freeze({ chest: 1.5, machine: 9.5, foot: 4.5, up: 0.12, down: -1.1, turn: 0.7 });

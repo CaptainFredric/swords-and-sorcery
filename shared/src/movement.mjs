@@ -1,6 +1,6 @@
 import { ceilingAbove, ladderSurfaceAt, resolvePlayerWorld, surfaceHeightAt, segmentAabbHit } from './collision.mjs';
 import { CROUCH, postureOf, roomToStand } from './body.mjs';
-import { edgeLimitPoint } from './edgeBoundary.mjs';
+import { edgeLimitPoint, edgeResolve } from './edgeBoundary.mjs';
 import { tailwindStep } from './tailwind.mjs';
 
 export const MOVEMENT = Object.freeze({
@@ -252,9 +252,21 @@ export function movePlayer(previous, input, dt, nowSec, world) {
       ? previous.underMachinePin.extrudeSpeed ?? 2.4
       : 0;
     // its own steps, and whatever shoved it on top
-    state.velocity.x = (fx * nf + rx * nr) * speed + state.impulse.x
+    let stepX = (fx * nf + rx * nr) * speed;
+    let stepZ = (fz * nf + rz * nr) * speed;
+    if (world?.edgeBoundary) {
+      // Edge of Victory: toward the ring his own stride fails him. Only the part of it that would take him out.
+      const ex = state.position.x - world.edgeBoundary.center.x, ez = state.position.z - world.edgeBoundary.center.z;
+      const far = Math.hypot(ex, ez) || 1, outward = (stepX * ex + stepZ * ez) / far;
+      if (outward > 0) {
+        const lost = outward * (1 - edgeResolve(state.position, world.edgeBoundary));
+        stepX -= lost * ex / far;
+        stepZ -= lost * ez / far;
+      }
+    }
+    state.velocity.x = stepX + state.impulse.x
       + (extrude ? previous.underMachinePin.escapeDir.x * extrude : 0);
-    state.velocity.z = (fz * nf + rz * nr) * speed + state.impulse.z
+    state.velocity.z = stepZ + state.impulse.z
       + (extrude ? previous.underMachinePin.escapeDir.z * extrude : 0);
   }
   // the shove dies away: fast with feet on the ground, slowly in the air

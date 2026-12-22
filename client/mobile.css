@@ -1058,3 +1058,7 @@ body.touch-layout-editor-open #practice-overlay {
 /* while they are open, the health and guard bars beneath step aside (the touch layer is only as solid as its setting) */
 .hud:has(.touch-emotes.open) .bottom-hud { opacity: .08; transition: opacity .12s; }
 .touch-emotes.cooling .touch-emote-bubble { opacity: .4; }
+
+.touch-ui .field-map { left: max(10px, env(safe-area-inset-left)); top: 10px; width: 92px; gap: 3px; }
+.touch-ui .field-map canvas { width: 92px; height: 92px; }
+.touch-ui .field-map small { padding: 2px 6px; font-size: 7px; }

@@ -121,6 +121,10 @@ test('Edge of Victory uses Breakthrough bot difficulty and FFA arena selection v
   controller.chooseBreakthroughSkill('champion');
   controller.edgeOfVictory('Challenger');
   assert.deepEqual(calls.at(-1), ['startSolo', 'EDGE_OF_VICTORY', 'Challenger', 'champion']);
+  const worlds = [];
+  controller.socket = { startSolo: (mode, name, worldId) => worlds.push(worldId) };
+  controller.edgeOfVictory('Challenger', 'knight', 'ruined-keep');
+  assert.equal(worlds.at(-1), 'ruined-keep', 'the battlefield it is told, whatever was last chosen');
   assert.equal(controller.ffaArena(), 'castleward');
   assert.equal(controller.chooseFfaArena('court-of-merit'), 'court-of-merit');
   assert.equal(controller.chooseFfaArena('outerworks'), 'castleward');

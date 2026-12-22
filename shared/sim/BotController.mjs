@@ -1,4 +1,4 @@
-import { edgeInside, edgeLimitPoint } from '../src/edgeBoundary.mjs';
+import { edgeInside, edgeLimitPoint, edgeNextRing } from '../src/edgeBoundary.mjs';
 import { findSwordWorldHit, surfaceHeightAt } from '../src/collision.mjs';
 import { beginAttack, endAttack, setGuard, tryCastSpell, tryDash, tryUltimate } from './combat.mjs';
 import { SWORD_CHAIN, SWORD_STRIKE_TIMES } from '../src/combat.mjs';
@@ -10,7 +10,7 @@ import { postureOf } from '../src/body.mjs';
 import { steelStrength } from '../src/steel.mjs';
 import { botProfile, nextCycledSpell } from './botBehavior.mjs';
 import { botSkill, reactionDelay } from './botSkill.mjs';
-import { wayToward } from './botNav.mjs';
+import { wayToward, standingNear } from './botNav.mjs';
 import { peaceHolds } from './peace.mjs';
 import { TEAMS, areAllies, areEnemies } from '../src/teams.mjs';
 import { highGroundsBotGoal } from './highGroundsMode.mjs';
@@ -1175,7 +1175,7 @@ function selectTeamGoal(room, actor, ai, nowSec) {
  * seek actual world pickups and move inward before the boundary overtakes
  * them; no stat boost, navigation teleport or new combat system.
  */
-export function edgeBotGoal(room, actor, targetKinds = ['human','bot']) {
+export function edgeBotGoal(room, actor, targetKinds = ['human','bot'], nowSec = 0) {
   const edge=room.edgeOfVictory;
   if(!edge||!actor?.alive)return null;
   const {center,radius}=edge;
@@ -1183,6 +1183,14 @@ export function edgeBotGoal(room, actor, targetKinds = ['human','bot']) {
     targetKinds.includes(p.actorKind) && (p.actorKind!=='human'||p.connected));
   if(rivals.some(p=>Math.hypot(p.position.x-actor.position.x,p.position.z-actor.position.z)<6))return null;
   const distance=Math.hypot(actor.position.x-center.x,actor.position.z-center.z);
+  // a wide field's next ring is marked well before it closes: they start for it in time, as anyone would
+  const rules=edge.config??{},elapsed=nowSec-(edge.startedAt??nowSec);
+  const next=rules.sight?edgeNextRing(elapsed,rules.stages,center):null;
+  if(next&&elapsed>next.closesAt-6){
+    const dx=actor.position.x-next.center.x,dz=actor.position.z-next.center.z,out=Math.hypot(dx,dz);
+    if(out>next.radius-2){const to=Math.max(0,next.radius-6)/Math.max(.01,out);
+      return {...standingNear(room.world,{x:next.center.x+dx*to,y:0,z:next.center.z+dz*to}),purpose:'inward'};}
+  }
   if(distance>radius-2.2){
     return {x:center.x+(actor.position.x-center.x)/Math.max(.01,distance)*Math.max(0,radius-4),
       y:actor.position.y,z:center.z+(actor.position.z-center.z)/Math.max(.01,distance)*Math.max(0,radius-4),
@@ -1191,12 +1199,28 @@ export function edgeBotGoal(room, actor, targetKinds = ['human','bot']) {
   const pickups=(edge.pickups??[]).filter(p=>p.available&&p.kind==='spell'&&
     !actor.preparedSpells?.includes(p.spell) &&
     edgeInside(p.position,center,radius,1) &&
-    Math.abs(p.position.y-actor.position.y)<1.2);
+    (rules.sight || Math.abs(p.position.y-actor.position.y)<1.2));
   pickups.sort((a,b)=>Math.hypot(a.position.x-actor.position.x,a.position.z-actor.position.z)-
     Math.hypot(b.position.x-actor.position.x,b.position.z-actor.position.z));
   const pickup=pickups[0];
-  return pickup && Math.hypot(pickup.position.x-actor.position.x,pickup.position.z-actor.position.z)<12
-    ? {...pickup.position,purpose:'pickup'} : null;
+  const near=rivals.reduce((least,p)=>Math.min(least,Math.hypot(p.position.x-actor.position.x,p.position.z-actor.position.z)),Infinity);
+  if(pickup && Math.hypot(pickup.position.x-actor.position.x,pickup.position.z-actor.position.z)<(rules.forage??12)
+    && !(rules.sight && near<18)) return {...pickup.position,purpose:'pickup'};
+  // with a field full of rivals nobody goes looking for one: the fewer are left, the further off a fight is worth it
+  if(!rules.sight||near<Math.max(rules.wary??0,rules.sight*(1-rivals.length/(rules.defaultCompetitors??12))))return null;
+  // nobody in sight: on to the next place worth going to, inside the ring to come (each has its own way round them)
+  let roam=actor.edgeRoam;
+  const ring=next??{center,radius};
+  // (there, he stops a while and looks about him before going on)
+  if(roam&&!roam.rests&&Math.hypot(roam.x-actor.position.x,roam.z-actor.position.z)<1.2)roam.rests=roam.until=nowSec+4+(roam.turn*5+(actor.rivalIndex??0)*3)%8;
+  if(!roam||nowSec>roam.until||!edgeInside(roam,ring.center,ring.radius,3)){
+    // (a stretch further round their own side of it, in or out: across the middle only as the ring brings them)
+    const turn=(roam?.turn??(actor.rivalIndex??0)*5)+1,way=(actor.rivalIndex??0)%4===3&&radius<rules.stages[0].radius*.8?-1:1;
+    const angle=Math.atan2(actor.position.z-ring.center.z,actor.position.x-ring.center.x)+way*(.3+.25*((turn*5)%7)/7),reach=ring.radius*(.45+.45*((turn*7)%11)/11);
+    // (a point named off a map may lie in a tree or on a bank: the clear place nearest it is where they make for)
+    roam=actor.edgeRoam={...standingNear(room.world,{x:ring.center.x+Math.cos(angle)*reach,y:0,z:ring.center.z+Math.sin(angle)*reach}),turn,until:nowSec+40};
+  }
+  return {...roam,purpose:'roam'};
 }
 
 export function stepBotControllers(
@@ -1223,7 +1247,7 @@ export function stepBotControllers(
     const ai = ensureAi(actor, nowSec, random, skill);
     releaseExpiredActions(room, actor, ai, nowSec);
     if (room.edgeOfVictory) {
-      const goal=edgeBotGoal(room,actor,targetKinds);
+      const goal=edgeBotGoal(room,actor,targetKinds,nowSec);
       if(goal){
         const waypoint=wayToward(world,actor,{position:goal},ai,nowSec)??goal;
         const edge=room.edgeOfVictory;
@@ -1233,7 +1257,7 @@ export function stepBotControllers(
           actor.input.yaw=yawToward(actor,{position:legal});
           actor.yaw=actor.input.yaw;
           actor.input.forward=1;actor.input.right=0;
-          actor.input.sprint=distance>5 && (actor.guardStamina??100)>BOT_SPRINT_STAMINA_RESERVE;
+          actor.input.sprint=distance>5 && goal.purpose!=='roam' && (actor.guardStamina??100)>BOT_SPRINT_STAMINA_RESERVE;
           actor.input.jump=false;
         }else{
           actor.input.forward=0;actor.input.right=0;actor.input.sprint=false;
