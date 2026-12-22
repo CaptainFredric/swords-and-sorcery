@@ -5851,6 +5851,10 @@ export class GameRuntime {
           this.restlessFinale.goodNightSpoken = true;
           this.#subtitle({ line: 'Good night.', speaker: this.restlessFinale.patDefenderId ?? this.playerId, seconds: 3.2 });
         }
+        if (sample.shouldSpeakItsOkay) {
+          this.restlessFinale.itsOkaySpoken = true;
+          this.#subtitle({ line: "It's okay, it left.", speaker: this.restlessFinale.speakerAttackerId ?? this.playerId, seconds: 3.6 });
+        }
         if (this.restlessZPool) {
           const players = this.latestSnapshot?.players ?? [];
           const sleepers = [];

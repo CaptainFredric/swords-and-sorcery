@@ -201,7 +201,8 @@ export class RestlessDayRenderer {
       crimsonGold: createMat(PALETTE.crimsonGold, 0.55, 0.1),
       earth: createMat(PALETTE.earth, 0.92, 0.0),
       turf: createMat(PALETTE.turf, 0.88, 0.0),
-      flame: new THREE.MeshBasicMaterial({ color: PALETTE.flame }),
+      flame: new THREE.MeshBasicMaterial({ color: PALETTE.flame, transparent: true, opacity: 0.72, depthWrite: false }),
+      flameCore: new THREE.MeshBasicMaterial({ color: 0xffefad }),
     };
 
     this.batchMaterials = {
@@ -215,6 +216,7 @@ export class RestlessDayRenderer {
     this.structureMeshes = new Map();
     this.flameAnchors = [];
     this.flameInstanced = null;
+    this.flameCoreInstanced = null;
     this.flameGeo = null;
     this.coinGeo = new THREE.CylinderGeometry(0.31, 0.31, 0.08, 12);
     this.lastAtmosphereProgress = -1;
@@ -358,6 +360,11 @@ export class RestlessDayRenderer {
     inst.castShadow = false;
     inst.receiveShadow = false;
     inst.frustumCulled = false;
+    const core = new THREE.InstancedMesh(this.flameGeo, this.materials.flameCore, this.flameAnchors.length);
+    core.name = 'restless-brazier-flame-cores';
+    core.castShadow = false;
+    core.receiveShadow = false;
+    core.frustumCulled = false;
     for (let i = 0; i < this.flameAnchors.length; i++) {
       const a = this.flameAnchors[i];
       _flameDummy.position.set(a.x, a.y, a.z);
@@ -365,10 +372,17 @@ export class RestlessDayRenderer {
       _flameDummy.scale.set(a.r, a.h, a.r);
       _flameDummy.updateMatrix();
       inst.setMatrixAt(i, _flameDummy.matrix);
+      _flameDummy.position.set(a.x, a.y - a.h * 0.08, a.z);
+      _flameDummy.scale.set(a.r * 0.54, a.h * 0.62, a.r * 0.54);
+      _flameDummy.updateMatrix();
+      core.setMatrixAt(i, _flameDummy.matrix);
     }
     inst.instanceMatrix.needsUpdate = true;
+    core.instanceMatrix.needsUpdate = true;
     this.flameInstanced = inst;
+    this.flameCoreInstanced = core;
     this.group.add(inst);
+    this.group.add(core);
   }
 
   #buildMusteringGround(batch) {
@@ -645,14 +659,19 @@ export class RestlessDayRenderer {
       }
     }
 
-    // Brass coin inlays across the expanded ceremonial court
+    // Brass coin inlays across the expanded ceremonial court (brightened so they catch daylight cleanly)
     for (let cz = 48; cz <= 82; cz += 6) {
       for (const cx of [-9, 0, 9]) {
         if (cz >= 50 && cz <= 62 && Math.abs(cx) <= 6) continue; // under widened dais
-        addBatchCylinder(batch.metal, {
-          cx, cy: 0.02, cz,
-          rTop: 0.65, rBot: 0.65, height: 0.04, segments: 10,
-          color: PALETTE.brass
+        addBatchCylinder(batch.wood, {
+          cx, cy: 0.025, cz,
+          rTop: 0.68, rBot: 0.68, height: 0.05, segments: 12,
+          color: 0xd9b35a
+        });
+        addBatchCylinder(batch.wood, {
+          cx, cy: 0.036, cz,
+          rTop: 0.44, rBot: 0.44, height: 0.035, segments: 12,
+          color: 0xebd083
         });
       }
     }
@@ -873,7 +892,7 @@ export class RestlessDayRenderer {
       }
     }
 
-    // Smooth zero-allocation instanced brazier flame flicker (1 draw call total)
+    // Smooth zero-allocation instanced brazier flame flicker (outer + bright inner core)
     if (this.flameInstanced) {
       for (let i = 0; i < this.flameAnchors.length; i++) {
         const a = this.flameAnchors[i];
@@ -884,8 +903,15 @@ export class RestlessDayRenderer {
         _flameDummy.scale.set(a.r * flicker, a.h * stretch, a.r * flicker);
         _flameDummy.updateMatrix();
         this.flameInstanced.setMatrixAt(i, _flameDummy.matrix);
+        if (this.flameCoreInstanced) {
+          _flameDummy.position.set(a.x, a.y - a.h * 0.08 + (stretch - 1) * a.h * 0.15, a.z);
+          _flameDummy.scale.set(a.r * 0.54 * flicker, a.h * 0.62 * stretch, a.r * 0.54 * flicker);
+          _flameDummy.updateMatrix();
+          this.flameCoreInstanced.setMatrixAt(i, _flameDummy.matrix);
+        }
       }
       this.flameInstanced.instanceMatrix.needsUpdate = true;
+      if (this.flameCoreInstanced) this.flameCoreInstanced.instanceMatrix.needsUpdate = true;
     }
   }
 
@@ -896,7 +922,8 @@ export class RestlessDayRenderer {
       this.biByePresentationOptions?.local, this.biByePresentationOptions?.frozen, stepDt);
     this.biByeLlista?.update(view.clock, view.ballista, view.projectiles);
 
-    for (const coin of this.coinVisuals.values()) coin.rotation.y += 0.1;
+    const spinDt = stepDt ?? 1 / 60;
+    for (const coin of this.coinVisuals.values()) coin.rotation.y += spinDt * 6.0;
 
     this.renowner.restless(now, this.lastMode?.renowner);
 

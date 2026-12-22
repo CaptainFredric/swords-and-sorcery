@@ -3,7 +3,7 @@ import { flinchScale, hitstopSeconds, hitstopShownAt, reboundStop } from './hitF
 import { advanceRemotePlaybackClock, appendRemoteSample, remoteSamplePair } from './remoteSnapshots.mjs';
 import { easeVisorLight, visorLevel } from './visorLight.mjs';
 import { chivalryTellState, chivalryVisorAccent } from './chivalryPresentation.mjs';
-import { restlessFinalePoseTurns } from '../worlds/kit/restlessFinale.mjs';
+import { restlessFinalePoseTurns, sampleRestlessActorPlacement } from '../worlds/kit/restlessFinale.mjs';
 import { createChivalryLink } from './chivalryLink.mjs';
 import * as THREE from 'three';
 import { clothDetailFor } from './clothGrid.mjs';
@@ -727,6 +727,15 @@ export class RemotePlayers {
       shell.root.userData.pitch = (pa.pitch ?? 0) + ((pb.pitch ?? 0) - (pa.pitch ?? 0)) * t;
       shell.root.userData.crouched = Boolean(pb.crouched);
       shell.root.userData.prone = Boolean(pb.prone);
+      if (this.restlessFinale?.kind === 'renowner-destroyed') {
+        const finaleElapsed = Math.max(0, (nowMs - this.restlessFinale.startMs) / 1000);
+        const placed = sampleRestlessActorPlacement(id, this.restlessFinale, finaleElapsed, shell.root.position, shell.root.rotation.y);
+        if (placed) {
+          shell.root.position.set(placed.x, placed.y, placed.z);
+          shell.root.rotation.set(0, placed.yaw, 0);
+          shell.root.userData.yaw = placed.yaw;
+        }
+      }
       seatInMachine(shell, pb);
       clothDetail(shell, view);
 
@@ -776,6 +785,15 @@ export class RemotePlayers {
     shell.root.userData.yaw = at.yaw ?? 0;
     shell.root.userData.pitch = at.pitch ?? 0;
     shell.root.userData.crouched = false;
+    if (this.restlessFinale?.kind === 'renowner-destroyed') {
+      const finaleElapsed = Math.max(0, (nowMs - this.restlessFinale.startMs) / 1000);
+      const placed = sampleRestlessActorPlacement(player.id, this.restlessFinale, finaleElapsed, shell.root.position, shell.root.rotation.y);
+      if (placed) {
+        shell.root.position.set(placed.x, placed.y, placed.z);
+        shell.root.rotation.set(0, placed.yaw, 0);
+        shell.root.userData.yaw = placed.yaw;
+      }
+    }
     seatInMachine(shell, player);
     this.#pose(null, shell, { ...player, position: at.position, velocity: at.velocity ?? player.velocity, yaw: at.yaw ?? player.yaw }, serverNow, nowMs, dt);
     shell.root.visible = true;
@@ -1020,7 +1038,7 @@ export class RemotePlayers {
       crouch: crouch.flex,
       // the gauntlet's jab, if one is under way, and the crouch's lean
       // (burning on his feet: the flap, on its own clock)
-      extra: Number.isFinite(plan.fireDance) ? fireDanceTurns(plan.fireDance) : state === 'dead' || state === 'restless-sleep' || pb.restlessCarrying || recovering ? [] : [...crouch.turns, ...guardTurns(plan.concurrent?.attack ? 0 : d.guardAmount), ...jabTurns(serverNow - (d.jabAt ?? -Infinity)),
+      extra: Number.isFinite(plan.fireDance) ? fireDanceTurns(plan.fireDance) : state === 'dead' || state === 'restless-sleep' || (pb.restlessCarrying && !finalePose) || recovering ? [] : [...crouch.turns, ...guardTurns(plan.concurrent?.attack ? 0 : d.guardAmount), ...jabTurns(serverNow - (d.jabAt ?? -Infinity)),
         // a cut on the move brought round by the shoulders, the head kept on its man
         ...(plan.cutTurn ? [{ bone: 'spine', axis: [0, 1, 0], angle: plan.cutTurn }, { bone: 'head', axis: [0, 1, 0], angle: -plan.cutTurn * 0.8 }] : []),
         // and the head looks where the knight aims
