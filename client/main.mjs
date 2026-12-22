@@ -3808,12 +3808,12 @@ function practiceOneHitCommand(command){
   socket.practiceOneHit(command);
 }
 const HOSTILE_SKILL_SLOTS=Object.freeze({
-  'bi-bye-llista':'biBye','so-fist-ication':'soFist','fight-and-flight':'fightFlight','valkyrie':'fightFlight','medescision':'medescision',
+  'bi-bye-llista':'biBye','so-fist-ication':'soFist','fight-and-flight':'fightFlight','valkyrie':'fightFlight','medescision':'medescision','drag-oon':'dragOon',
 });
 function updateHostileSkillChoices(machine,active=null){
   const select=$('#practice-hostile-skill'),slot=HOSTILE_SKILL_SLOTS[machine];
   if(!select||!slot||select.dataset.machine===machine)return;
-  const choices=machine==='valkyrie'?[['doNotStopMyAscension','DO NOT STOP MY ASCENSION!']]:[['auto','TACTICAL · AUTOMATIC'],
+  const choices=machine==='valkyrie'?[['doNotStopMyAscension','DO NOT STOP MY ASCENSION!']]:[['auto',machine==='drag-oon'?'TACTICAL · FLIGHT LIKE HELL':'TACTICAL · AUTOMATIC'],
     ...SIEGE_SKILL_OPTIONS[slot].map(id=>[id,SIEGE_SKILL_NAMES[id].toUpperCase()])];
   select.replaceChildren(...choices.map(([value,label])=>new Option(label,value)));
   select.value=active?.skill&&choices.some(([id])=>id===active.skill)?active.skill:choices[0][0];
