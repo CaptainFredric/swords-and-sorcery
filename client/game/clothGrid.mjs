@@ -414,13 +414,28 @@ export function stepClothGrid(grid, dt, frame) {
   const bodyFrom = grid.body;
   const bodyTo = frame.body ?? null;
   const carrying = Boolean(bodyFrom && bodyTo);
+  const bodyVel = carrying
+    ? sub(bodyTo.position, bodyFrom.position).map((x) => x / dt)
+    : sub(frame.targets[0][0], fromTargets[0][0]).map((x) => x / dt);
   // the air: the world's, seen from the share of his motion the cloth is carried by (so a steady run trails it fully)
-  const carried = carrying ? sub(bodyTo.position, bodyFrom.position).map((x) => x * (1 - inertia.move) / dt) : [0, 0, 0];
+  const carried = carrying ? bodyVel.map((x) => x * (1 - inertia.move)) : [0, 0, 0];
   const wind = sub(frame.wind ?? [0, 0, 0], carried);
+  // Real quadratic ram-air pressure above jogging speed: at 12 m/s (full SO-FIST-ICATION charge)
+  // aerodynamic drag overpowers gravity and snaps the cape nearly horizontal ("stiff as a pole").
+  const trueAir = sub(frame.wind ?? [0, 0, 0], bodyVel);
+  const trueSpeed = len(trueAir);
+  const galeFactor = Math.max(0, Math.min(1, (trueSpeed - 5.5) / 6.0));
+  const galeDir = trueSpeed > 1e-4 ? trueAir.map((x) => x / trueSpeed) : [0, 0, 0];
+  const ramAccel = 62 * galeFactor * galeFactor;
+  const galeLift = 5.8 * galeFactor * galeFactor;
+  const followScale = 1 - 0.85 * galeFactor;
+  const flutterAmp = galeFactor * galeFactor * 4.2;
+  const flutterSide = frame.outward ? unit(cross(frame.outward, frame.up ?? [0, 1, 0])) : [1, 0, 0];
   const fromColliders = grid.colliders && grid.colliders.length === (frame.colliders ?? []).length ? grid.colliders : null;
   let bodyAt = carrying ? bodyFrom : null;
   for (let s = 1; s <= steps; s += 1) {
     const t = s / steps;
+    grid.phase = (grid.phase ?? 0) + h * (18 + trueSpeed * 1.4);
     // the drape and where it hangs from, moved through the frame a substep at a time (no snap per frame)
     const target = (c, r) => lerp(fromTargets[c][r], frame.targets[c][r], t);
     const colliders = (frame.colliders ?? []).map((capsule, k) => (fromColliders
@@ -450,13 +465,20 @@ export function stepClothGrid(grid, dt, frame) {
         let v = [(p[0] - q[0]) * keep, (p[1] - q[1]) * keep, (p[2] - q[2]) * keep];
         const speed = len(v) / h;
         if (speed > MAX_SPEED) v = v.map((x) => x * (MAX_SPEED / speed));
-        // air: drag toward the wind's speed, and gravity
+        // air: drag toward the wind's speed, gravity, high-speed ram-air pressure, slight aerodynamic lift, and trailing-edge flutter
         const air = 1 - keep;
+        const rowShare = r / grid.rows;
+        const wave = flutterAmp > 0 ? Math.sin(grid.phase - rowShare * 4.2 + c * 1.1) * flutterAmp * rowShare : 0;
+        const flapY = flutterAmp > 0 ? Math.cos(grid.phase * 1.37 - rowShare * 3.8 + c * 0.9) * flutterAmp * 0.35 * rowShare : 0;
         grid.prev[i] = [...p];
-        for (let k = 0; k < 3; k += 1) p[k] += v[k] + (CLOTH_GRAVITY[k] * h + wind[k] * air) * h;
+        for (let k = 0; k < 3; k += 1) {
+          const ramForce = galeDir[k] * ramAccel + (k === 1 ? galeLift + flapY : 0) + flutterSide[k] * wave;
+          p[k] += v[k] + ((CLOTH_GRAVITY[k] + ramForce) * h + wind[k] * air) * h;
+        }
         // the pull back toward the drape: a shape, not a force (it moves the node and its last place together, so it
         // adds no speed: the cloth keeps its own momentum, and trails, swings and settles by it)
-        const follow = 1 - Math.exp(-grid.spec.follow[r] * h);
+        // relaxed at high wind speeds so the vertical rest drape does not pull a pole-stiff cape downward
+        const follow = 1 - Math.exp(-grid.spec.follow[r] * followScale * h);
         const goal = target(c, r);
         for (let k = 0; k < 3; k += 1) {
           const d = (goal[k] - p[k]) * follow;
