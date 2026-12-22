@@ -76,10 +76,6 @@ async function picture(name, { shot = null, third = false, hud = false, frames =
   await poll(() => evaluate(`window.__tent.drawn >= ${frames}`), 'frames for ' + name, 90000);
   const r = await cdp.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
   await writeFile(join(out, name + '.png'), Buffer.from(r.data, 'base64'));
-  if (process.env.STANDBY_TENT_PRINT) { // TEMPORARY: the pictures in the log, for a reviewer who can't fetch the artifact
-    const j = (await cdp.send('Page.captureScreenshot', { format: 'jpeg', quality: 82 })).data;
-    for (let i = 0; i < j.length; i += 4000) console.log(`[PIC ${name}] ${j.slice(i, i + 4000)}`);
-  }
   await evaluate("window.__tent.shot = null");
 }
 async function focus() {

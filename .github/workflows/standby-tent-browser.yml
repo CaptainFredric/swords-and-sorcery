@@ -32,7 +32,6 @@ jobs:
       - name: Walk in at ENTER, out at EXIT and into the canvas
         env:
           CHROME_BIN: ${{ steps.chrome.outputs.path }}
-          STANDBY_TENT_PRINT: '1'
         run: node scripts/standby-tent-browser.mjs
       - name: Keep the pictures
         if: always()
