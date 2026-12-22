@@ -48,9 +48,15 @@ test('main menu exposes multiplayer, solo and private flows without presenting a
   assert.match(html, /id=["']menu-spellblade["']/);
 });
 
-test('front-door copy identifies Castleward instead of the retired default Keep setting', async () => {
+test('front-door branding is Stabborn while Castleward remains an arena', async () => {
   const html = await read('client/index.html');
-  assert.match(html, /CASTLEWARD/i);
+  assert.match(html, /<title>Stabborn<\/title>/);
+  assert.match(html, /<header class="game-brand">[\s\S]*?<h1>STABBORN<\/h1>/);
+  assert.match(html, /class="loading-title">STABBORN<\/p>/);
+  assert.match(html, /data-tutorial-title hidden><h1>STABBORN<\/h1>/);
+  assert.match(html, /property="og:title" content="Stabborn"/);
+  assert.match(html, /data-arena="castleward" hidden>CASTLEWARD<\/button>/);
+  assert.doesNotMatch(html, /<h1>SWORDS\s*<span>&amp;<\/span>\s*SORCERY<\/h1>/i);
   const menuSlice = html.slice(html.indexOf('id="menu"'), html.indexOf('id="hud"'));
   assert.doesNotMatch(menuSlice, /THE SHATTERED KEEP/i);
 });

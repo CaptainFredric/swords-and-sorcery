@@ -386,6 +386,7 @@ def build_hands(rig, gauntlets: dict, sword, palette: dict, swatch) -> dict:
     cuff(b, seat, toward, radius + 0.005, "L")
     report["L"]["faces"] = b.finish()
     report["L"]["cuffRadius"] = round(radius, 3)
+    report["L"]["cuff"] = (tuple(float(x) for x in seat), tuple(float(x) for x in toward), radius + 0.005)
     # the sword hand: Rodin's hand, and the forearm's last few centimetres inside the new fist, go
     right = gauntlets["R"]
     grip = grip_frame(sword, swatch)
@@ -406,6 +407,7 @@ def build_hands(rig, gauntlets: dict, sword, palette: dict, swatch) -> dict:
     cuff(b, seat, toward, radius + 0.005, "R")
     report["R"]["faces"] = b.finish()
     report["R"]["cuffRadius"] = round(radius, 3)
+    report["R"]["cuff"] = (tuple(float(x) for x in seat), tuple(float(x) for x in toward), radius + 0.005)
     make_bones(rig, bones)
     report["bones"] = len(bones)
     return report

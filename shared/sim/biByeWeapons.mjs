@@ -1,5 +1,5 @@
 import {createSiegeSkill,primeSiegeSkill,commitSiegeSkill,endSiegeSkill,skillOperator,skillEvent,SIEGE_SKILLS} from './siegeSkills.mjs';
-import { biByeCondition, biByeConstrainAim } from './biByeComponents.mjs';
+import { biByeCondition, biByeConstrainAim, biByeTraverse } from './biByeComponents.mjs';
 import {selectedSiegeSkill} from '../src/siegeLoadout.mjs';
 import {biByeHeavySweepReady,biByeHeavySweepCommit} from './biByeSweep.mjs';
 import {PRACTICE_SIEGE,practiceSiege,siegeReady} from '../src/practiceRecast.mjs';
@@ -152,6 +152,9 @@ export function requestBiByeCombinedSkill(room,b,p,now,targetAim){
  if(!ready(b,now))return 'BOTH requires Bolt I ready.';
  return requestBiByeHeavySkill(room,b,p,now,targetAim,{combined:true});
 }
+/** Whether the spin has any bolt it could loose now: the main one (planted, loaded, its recovery over) or the upper. */
+export const biByeSweepLoaded=(b,now)=>Boolean(b&&!b.heavySkill&&!busy(b)&&(ready(b,now)||
+ biByeHeavySweepReady(b,now)&&supported(b)&&b.mainBoltLoaded&&b.state==='LOADED'));
 // Authored clip 24 releases the main siege bolt BEFORE the conditioning bolt.
 // Reuse the existing committed heavy/upper-string machinery; no second Skill,
 // no new projectile type, and NEVER free ammunition. The main bolt still
@@ -164,7 +167,7 @@ export function requestBiByeSweepDischarge(room,b,now) {
   const follow=ready(b,now);
   b.heavySkill={operatorId:b.operatorId,aim:{yaw:b.mainYaw,pitch:b.mainPitch},
     releaseAt:now+.04,combined:follow,fromSweep:true,
-    followThroughDelay:.50};
+    followThroughDelay:.24};
   event(room,b,'bibyeSweepDischargeCommitted',now,{order:follow?'II_TO_I':'II_ONLY',
     operatorId:b.operatorId,mainLoaded:true,upperLoaded:follow});
   return true;
@@ -242,7 +245,8 @@ export function stepBiByeWeapons(room,b,dt,now,{shotI,shotII,coupledAim,targetAi
       b.heavySkill=null;endSiegeSkill(b,now);skillEvent(room,b,now,'cancelled');
     }
     else{
-      const target=biByeConstrainAim(b,pending.aim);
+      // (a spin looses it wherever the bow has turned to, past the reach of its ordinary traverse)
+      const target=pending.fromSweep?pending.aim:biByeConstrainAim(b,pending.aim);
       b.mainYaw=approach(b.mainYaw,target.yaw,BI_BYE_WEAPONS.turnRate*dt);b.mainPitch+=clamp(target.pitch-b.mainPitch,-BI_BYE_WEAPONS.turnRate*dt,BI_BYE_WEAPONS.turnRate*dt);
       if(now+1e-8>=pending.releaseAt&&Math.abs(wrapBiByeAngle(target.yaw-b.mainYaw))<.001&&Math.abs(target.pitch-b.mainPitch)<.001){
         b.firingOperatorId=pending.operatorId;shotII?.(room,b,{yaw:b.mainYaw,pitch:b.mainPitch},now);
@@ -289,9 +293,16 @@ export function stepBiByeWeapons(room,b,dt,now,{shotI,shotII,coupledAim,targetAi
       }
     }
   }
+  // Loosed from a spin, the turret may be facing where it cannot ordinarily turn: it is wound back at its own pace, once
+  // its bolts are away, before it follows the sight again.
+  if(b.sweepReturning&&!b.sweep&&!b.heavySkill&&b.combinedUpperPendingAt==null&&b.mobileShotPendingAt==null){
+    const heading=b.heading??0,off=wrapBiByeAngle(b.mainYaw-heading),limit=biByeTraverse(b);
+    if(Math.abs(off)<=limit)b.sweepReturning=false;
+    else b.mainYaw=heading+Math.sign(off)*Math.max(limit,Math.abs(off)-BI_BYE_WEAPONS.turnRate*dt);
+  }
   if(!b.sweep){
   const primed=b.skill?.phase==='primed';
-  const locked=busy(b)||Boolean(b.heavySkill);
+  const locked=busy(b)||Boolean(b.heavySkill)||Boolean(b.sweepReturning&&b.mode==='DEPLOYED');
   b.aimTarget=input.siegeTarget??null;
   const aim=(kind,current)=>targetAim?.(b,kind,{yaw:input.yaw??current.yaw,pitch:input.pitch??current.pitch},b.aimTarget)??biByeConstrainAim(b,{yaw:input.yaw??current.yaw,pitch:input.pitch??current.pitch},kind==='conditioning');
   if(primed&&op?.alive){

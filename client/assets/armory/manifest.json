@@ -2,7 +2,7 @@
   "cues": {
     "fireball": {
       "file": "fireball",
-      "seconds": 0.62,
+      "seconds": 0.78,
       "channels": 1
     },
     "frostfire": {
@@ -32,27 +32,32 @@
     },
     "chivalry": {
       "file": "chivalry",
-      "seconds": 0.74,
+      "seconds": 0.88,
       "channels": 1
     },
     "coreflagration": {
       "file": "coreflagration",
-      "seconds": 0.72,
+      "seconds": 0.88,
       "channels": 1
     },
     "line_of_conduct": {
       "file": "line_of_conduct",
-      "seconds": 0.66,
+      "seconds": 0.84,
       "channels": 1
     },
     "rigid_riposte": {
       "file": "rigid_riposte",
-      "seconds": 0.68,
+      "seconds": 0.8,
       "channels": 1
     },
     "whirl_wind": {
       "file": "whirl_wind",
-      "seconds": 0.72,
+      "seconds": 0.88,
+      "channels": 2
+    },
+    "one_hit_of_wonders": {
+      "file": "one_hit_of_wonders",
+      "seconds": 0.9,
       "channels": 2
     }
   }

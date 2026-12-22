@@ -2556,7 +2556,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   },
   {
     id: 'slashedAcrossVitalSpots',
-    text: 'Not many foes can survive being slashed multiple times with my sword across the vital spots.',
+    text: 'Not many foes can survive being slashed multiple times with a weapon across the vital spots.',
     trigger: { drawnOutSwordWin: 1, knighthoodKill: 0.6 },
     priority: 'normal', rarity: 0.08, cooldown: 300, perLife: 1,
     section: 'Kills & Triumphs',

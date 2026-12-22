@@ -18,9 +18,9 @@ function runForward(start, yaw, frames) {
   return state;
 }
 
-test('Castleward exposes the six intended combat zones', () => {
+test('Castleward exposes the seven intended combat zones including Far Watch', () => {
   const ids = new Set(CASTLEWARD.zones.map((zone) => zone.id));
-  assert.deepEqual(ids, new Set(['town-green', 'castle-bailey', 'west-village', 'east-meadow', 'south-road', 'tourney-field']));
+  assert.deepEqual(ids, new Set(['town-green', 'castle-bailey', 'west-village', 'east-meadow', 'south-road', 'tourney-field', 'far-watch']));
 });
 
 test('East Meadow runs through the gateway onto the open Tourney Field, and it stays open', () => {
@@ -155,6 +155,20 @@ test('the far platform across the ravine has authoritative floor collision and c
   assert.ok(jumped.state.position.z < -33.6 && jumped.state.position.z > -37.8, `reached far platform: z=${jumped.state.position.z}`);
   assert.ok(Math.abs(jumped.state.position.y) < 0.05, `safely standing on platform: y=${jumped.state.position.y}`);
   assert.equal(jumped.state.grounded, true, 'grounded on the far platform');
+  // Far Watch courtyard extends south and is walled on west, east, south and flanking north edges
+  assert.equal(surfaceHeightAt(0, -42, 0, CASTLEWARD), 0, 'Far Watch courtyard is walkable');
+  assert.equal(surfaceHeightAt(-6, -39, 0, CASTLEWARD), 0, 'Far Watch west wing is walkable');
+  assert.equal(surfaceHeightAt(6, -39, 0, CASTLEWARD), 0, 'Far Watch east wing is walkable');
+  for (const [start, yaw, label] of [
+    [{ x: -6, y: 0, z: -40 }, Math.PI / 2, 'west wall'],
+    [{ x: 6, y: 0, z: -40 }, -Math.PI / 2, 'east wall'],
+    [{ x: 0, y: 0, z: -43 }, 0, 'south wall'],
+    [{ x: -6.5, y: 0, z: -36 }, Math.PI, 'north-west parapet'],
+    [{ x: 6.5, y: 0, z: -36 }, Math.PI, 'north-east parapet'],
+  ]) {
+    const res = simulate(start, yaw, 2.0, { dash: true });
+    assert.ok(res.lowest >= -0.1, `Far Watch ${label} holds against sprinting/dashing (lowest=${res.lowest.toFixed(2)})`);
+  }
 });
 
 test('castle masonry, corner towers, and keep block movement', () => {

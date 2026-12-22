@@ -76,6 +76,6 @@ test('third Ballista Skill advertises genuine loaded firing, not unavailable RMB
  assert.doesNotMatch(idle.controls,/RMB prime\/fire II/);
  const spinning=biByeHudView(op,{bibyeBallista:{...third,
    skill:{...third.skill,phase:'active'},sweep:{kind:'skill',phase:'loop'}}},2);
- assert.match(spinning.controls,/LMB stop & fire/);
+ assert.match(spinning.controls,/LMB fire at the crosshair/);
  assert.doesNotMatch(spinning.controls,/RMB prime\/fire II/);
 });

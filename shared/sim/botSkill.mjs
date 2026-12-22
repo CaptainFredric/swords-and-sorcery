@@ -46,7 +46,7 @@ export const BOT_SKILLS = Object.freeze({
   }),
   knight: Object.freeze({
     label: 'Knight', name: 'Rival Spellblade', reaction: Object.freeze([0.22, 0.2]), think: 0.18, guard: 1, guardFloor: 0,
-    parry: 0.08, spacing: 0.1, punish: 0.35, patience: 0.3, lead: 0, aimError: 0, dodge: 0, retreat: 0, smartUltimate: false,
+    parry: 0.08, spacing: 0.1, punish: 0.35, patience: 0.3, lead: 0.4, aimError: 0, dodge: 0, retreat: 0, smartUltimate: false,
     edgeGale: 0, sprintReserve: 45, mistakes: 0, aggression: 1, chain: Object.freeze([1.9, 0.3]), yields: 0.4,
     bout: Object.freeze([0.2, 0.35, 0.45]), breath: Object.freeze([0.35, 0.45]), measure: 0.6, finish: 0.6, siege: 0.5, counter: 0.5,
     timing: 0.13, chase: 0.5, footing: 0.6, learn: 0.5, courtesy: 0.6,

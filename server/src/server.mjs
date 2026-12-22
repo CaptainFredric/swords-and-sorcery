@@ -552,7 +552,6 @@ export function createGameServer({ port = Number(process.env.PORT || 3001), host
         const rawSettings = message.settings && typeof message.settings === 'object' && !Array.isArray(message.settings)
           ? { ...message.settings } : {};
         const isPrivate = message.type === 'createRoom';
-        if (!isPrivate) delete rawSettings.experimentalDragOon;
         const room = roomManager.createCustomRoom({ ...rawSettings, isPrivate,
           mode: message.mode ?? rawSettings.mode ?? GAME_MODES.FFA }, time);
         joinNew(session, room, message.name,
@@ -866,6 +865,6 @@ if (IS_DIRECT_EXECUTION) {
   const game = createGameServer();
   game.start().then(() => {
     const address = game.address();
-    console.log(`Swords & Sorcery server listening on http://${address.host}:${address.port}`);
+    console.log(`Stabborn server listening on http://${address.host}:${address.port}`);
   });
 }

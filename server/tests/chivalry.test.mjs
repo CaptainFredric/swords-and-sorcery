@@ -263,12 +263,12 @@ test('explicit gauntlet keeps ordinary sword commitment and recovery constraints
   assert.equal(a.gauntletReadyAt, ready);
 });
 
-test('concurrent sword contacts keep ordinary damage and cadence and earn no next charge', () => {
+test('concurrent sword contacts keep an ordinary cut\'s range of damage and cadence and earn no next charge', () => {
   const { room, a, b } = duel(); active(room, a); combat.beginAttack(room, 'a', 10.7);
   combat.setGuard(room, 'a', true, 10.8);
   run(room, 10.8, 11.15);
   const hits = room.events.filter((e) => e.type === 'damage' && e.source === 'sword');
-  assert.equal(hits.length, 1); assert.equal(hits[0].amount, 24); assert.equal(hits[0].ultimate, true);
+  assert.equal(hits.length, 1); assert.ok(hits[0].amount >= 19 && hits[0].amount <= 30); assert.equal(hits[0].ultimate, true);
   assert.equal(a.prowess, 0); assert.ok(b.prowess > 0);
   assert.equal(room.events.filter((e) => e.type === 'swordSwing').length, 1);
 });
@@ -320,8 +320,8 @@ test('the real sword sweeps during Dash and its contact is spent exactly once', 
   assert.equal(combat.tryDash(room, 'a', { x: 1, z: 0 }, 11.02), true);
   run(room, 11.03, 11.12);
   const hits = room.events.filter((e) => e.type === 'damage' && e.source === 'sword');
-  assert.equal(hits.length, 1); assert.ok(hits[0].at < a.dashUntil); assert.equal(hits[0].amount, 19);
-  assert.equal(b.health, 81);
+  assert.equal(hits.length, 1); assert.ok(hits[0].at < a.dashUntil); 
+  assert.equal(b.health, 100 - hits[0].amount);
 });
 
 test('the Gale concurrency opportunity earns no damage or displacement charge', () => {
@@ -426,4 +426,29 @@ test('atomic slot respects startup, individual cooldown, ongoing gather and ulti
   a.ultimateState.until = 11; tick(room, 11.02);
   command(room, a, 'castPreparedSlot', null, 11.03, { slot: 3 });
   assert.equal(a.spell, 'fireball');
+});
+
+test('every swing in Chivalry readies the spell in hand again, and only that one', () => {
+  const { room, a } = duel(); active(room, a);
+  command(room, a, 'castPreparedSpell', 'frostfire', 10.7);
+  command(room, a, 'castPreparedSpell', 'fireball', 10.75);
+  run(room, 10.76, 11.3);
+  command(room, a, 'castPreparedSpell', 'fireball', 11.45);
+  const cooling = a.chivalryProjectileReadyAt, frost = a.spellReadyById.frostfire;
+  assert.ok(cooling > 12, 'the shared projectile gate is running');
+  room.events.length = 0;
+  combat.beginAttack(room, 'a', 11.46);
+  for (let now = 11.46; !room.events.some((e) => e.type === 'swordSwing') && now < 12.1; now += 0.01) tick(room, now);
+  const swing = room.events.find((e) => e.type === 'swordSwing');
+  assert.ok(swing.at < cooling); assert.equal(swing.refreshed, 'fireball');
+  assert.ok(a.chivalryProjectileReadyAt <= swing.at); assert.ok(a.spellReadyById.fireball <= swing.at);
+  assert.equal(a.spellReadyById.frostfire, frost, 'a spell not in hand keeps its own clock');
+});
+
+test('an ordinary swing readies nothing', () => {
+  const { room, a } = duel();
+  assert.equal(combat.tryCastSpell(room, 'a', aim, 10), true); run(room, 10, 10.6);
+  const ready = a.spellReadyAt; combat.beginAttack(room, 'a', 10.7); run(room, 10.7, 11.5);
+  assert.equal(a.spellReadyAt, ready);
+  assert.ok(room.events.filter((e) => e.type === 'swordSwing').every((e) => !('refreshed' in e)));
 });

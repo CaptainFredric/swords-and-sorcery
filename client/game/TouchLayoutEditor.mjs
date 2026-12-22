@@ -134,7 +134,8 @@ export class TouchLayoutEditor {
     document.body.classList.add('touch-layout-editor-open');
     this.mode = mode ?? (this.touchControls.dragMounted ? 'dragOon':
       this.touchControls.flightMounted ? 'flight':
-      this.touchControls.ramMounted?'ram':this.touchControls.ballistaMounted?'ballista':'onFoot');
+      this.touchControls.ramMounted?'ram':this.touchControls.ballistaMounted?'ballista':
+      this.touchControls.medMounted?'medescision':'onFoot');
     this.selectedAction=null;
     this.root.classList.remove('hidden');
     // Settings can open from the main menu before the hidden game HUD exists.
@@ -255,6 +256,9 @@ export class TouchLayoutEditor {
         attack:'DESOLATION SPRAY',guard:'STEAM THE TEAM',jump:"FUEL'S THE LIMIT / RISE",
         crouch:'CAMP FIRE',siegeSkill:'DRAG-OON SKILL',ultimate:'RITE OF ASCENSION',
         spell:'PASSENGER SPELL',interact:'LEAVE / MOUNT',siegeView:'VIEW',
+      }[action]??action.toUpperCase()):
+      this.mode==='medescision'?({
+        attack:'HARPOON',guard:'LET GO',jump:'LEAP',sprint:'BRAKE',siegeSkill:'MEDESCISION SKILL',interact:'LEAVE / MOUNT',
       }[action]??action.toUpperCase()):action.toUpperCase();
 
     const rect = button.getBoundingClientRect();
@@ -334,5 +338,14 @@ export class TouchLayoutEditor {
     this.touchControls.layer.querySelectorAll('.tle-selected').forEach((el) => {
       el.classList.remove('tle-selected');
     });
+  }
+
+  dispose() {
+    if (this.active) this.close({ resumeArena: false });
+    this.touchControls.layer.removeEventListener('pointerdown', this.#onPointerDown, true);
+    window.removeEventListener('pointermove', this.#onPointerMove, true);
+    window.removeEventListener('pointerup', this.#onPointerUp, true);
+    window.removeEventListener('pointercancel', this.#onPointerUp, true);
+    this.root?.remove?.();
   }
 }

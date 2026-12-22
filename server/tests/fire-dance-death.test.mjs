@@ -59,3 +59,16 @@ test('the flap is the menu round\'s own: the Fireball fight\'s burning rival, tu
   });
   assert.ok(arcs[0] > 0.9 && arcs[1] > 0.9 && arcs[2] > 0.5, arcs.join(' '));
 });
+
+test('when a knight fell is told in every mode, whatever its wait to return', () => {
+  for (const mode of ['FFA', 'BREAKTHROUGH', 'HIGH_GROUNDS']) {
+    const room = new Room('FELL', { mode });
+    room.world = world;
+    for (const id of ['a', 'b']) room.addPlayer({ id, token: id, name: id }, 0);
+    room.state = 'PLAYING';
+    room.players.get('b').spawnProtectionUntil = 0;
+    killPlayer(room, 'b', 'a', 'sword', 5);
+    assert.equal(shown(room, 'b', 5.1).deathAt, 5, mode);
+    assert.equal(shown(room, 'a', 5.1).deathAt, undefined);
+  }
+});

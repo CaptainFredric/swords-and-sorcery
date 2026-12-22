@@ -1,6 +1,6 @@
 # Public post drafts
 
-Prepared October 14, 2026. Final posting remains a separate action. The playable link is GitHub Pages. The unpublished model reconstruction is excluded.
+Prepared October 14, 2026. Historical drafts below are retained as written; any new public post must use Stabborn. Final posting remains a separate action. The playable link is GitHub Pages. The unpublished model reconstruction is excluded.
 
 ## LinkedIn
 

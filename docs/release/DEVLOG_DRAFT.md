@@ -1,10 +1,10 @@
-# Welcome to Castleward
+# Welcome to Stabborn
 
 Prepared for creator approval. Keep as an unpublished introductory itch.io devlog.
 
-Saved private draft: https://captainfredric.itch.io/swords-and-sorcery/devlog/1707848/welcome-to-castleward
+Previously saved private draft (old title; remote draft not yet updated): https://captainfredric.itch.io/swords-and-sorcery/devlog/1707848/welcome-to-castleward
 
-I’m CaptainFredric, the creator and designer of Swords & Sorcery and the voice of the Spellblade. It’s a free browser multiplayer game about sword combat, sorcery, and a knight with a rather flexible understanding of honor.
+I’m CaptainFredric, the creator and designer of Stabborn and the voice of the Spellblade. It’s a free browser multiplayer game about sword combat, sorcery, and a knight with a rather flexible understanding of honor.
 
 Share a room code and duel a friend, join an open match, or fight a bot. Where your sword hits matters. A well timed block or parry can turn a fight. So can knowing when to answer an argument with a Fireball.
 
@@ -14,4 +14,4 @@ I designed the character, combat, and dialogue, and perform the Spellblade’s v
 
 The game is playable now and still in active development. I’m continuing to refine the character, tutorial, and combat presentation. If you try it, tell me what confused you, whether the controls felt responsive, and what made you want to keep playing.
 
-[Play Swords & Sorcery](https://captainfredric.github.io/swords-and-sorcery/)
+[Play Stabborn](https://captainfredric.github.io/swords-and-sorcery/)

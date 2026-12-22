@@ -18,11 +18,20 @@ test('the page is set up for phones: safe-area viewport, home-screen app, landsc
   assert.match(html, /rel=["']apple-touch-icon["']\s+href=["']client\/assets\/icons\/portrait-180\.png["']/);
   assert.match(html, /href=["']client\/mobile\.css["']/);
   const manifest = JSON.parse(await read('client/manifest.webmanifest'));
+  assert.equal(manifest.name, 'Stabborn');
+  assert.equal(manifest.short_name, 'Stabborn');
+  assert.equal(manifest.scope, '../');
+  assert.match(html, /name="apple-mobile-web-app-title" content="Stabborn"/);
   assert.equal(manifest.orientation, 'landscape');
   assert.equal(manifest.start_url, '../', 'the app root, relative to the manifest in /client/');
   assert.ok(manifest.icons.some((icon) => icon.sizes === '512x512' && icon.purpose === 'maskable'));
   assert.ok(manifest.icons.some((icon) => icon.sizes === '192x192'));
   assert.equal(manifest.display, 'fullscreen');
+  assert.equal(manifest.background_color, '#120c09');
+  assert.equal(manifest.theme_color, manifest.background_color);
+  assert.match(html, /name="theme-color" content="#120c09"/);
+  assert.ok(manifest.icons.every(icon => /^assets\/icons\/portrait-/.test(icon.src)));
+  assert.doesNotMatch(html, /rel="icon"[^>]*grimoirelee/);
 });
 
 test('the server hands the manifest out with its own content type', () => {

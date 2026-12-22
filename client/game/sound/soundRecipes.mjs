@@ -222,6 +222,46 @@ export function swingRecipe(rand = Math.random, { strike = 0 } = {}) {
   return { layers, reverb: 0.08 };
 }
 
+/**
+ * Spells & Chivalry's strikes through the air (shared/src/combat.mjs kinds). The stab: a hard, narrow rush and a glassy
+ * note thrown on ahead of it (the light past its point). The elemental slash: the heavy cut, with the spell in hand in
+ * it (`element`, chivalryElements.mjs). The spin: the Whirl's rush of air, the once.
+ */
+export function chivalryStrikeRecipe(rand = Math.random, { strike = 'stab', element = 'fire' } = {}) {
+  if (strike === 'spin') return whirlSpinRecipe(rand, { revolution: 1 });
+  if (strike === 'stab') {
+    const low = 640 * jitter(rand, 0.07), note = 2350 * jitter(rand, 0.02);
+    return { layers: [
+      { type: 'noise', filter: 'bandpass', freq: low, q: 1.7, sweepTo: low * 3.4, attack: 0.012, decay: 0.15, gain: 0.5 },
+      { type: 'noise', filter: 'bandpass', freq: 3800 * jitter(rand, 0.06), q: 6, sweepTo: 6200, attack: 0.01, decay: 0.1, gain: 0.16, at: 0.01 },
+      { type: 'ring', at: 0.045, partials: [{ freq: note, gain: 0.07, decay: 0.3 }, { freq: note * 1.5, gain: 0.045, decay: 0.24 }, { freq: note * 2.01, gain: 0.025, decay: 0.18 }] },
+    ], reverb: 0.18 };
+  }
+  const cut = swingRecipe(rand, { strike: 2 });
+  const spell = {
+    fire: [
+      { type: 'noise', filter: 'lowpass', freq: 520 * jitter(rand, 0.08), q: 0.8, sweepTo: 1500, attack: 0.03, decay: 0.34, gain: 0.5 },
+      { type: 'noise', filter: 'bandpass', freq: 1900 * jitter(rand, 0.1), q: 0.9, sweepTo: 700, attack: 0.02, decay: 0.26, gain: 0.2, at: 0.02 },
+    ],
+    frost: [
+      { type: 'noise', filter: 'highpass', freq: 5200, q: 0.8, attack: 0.01, decay: 0.26, gain: 0.2 },
+      { type: 'ring', at: 0.03, partials: [{ freq: 3150 * jitter(rand, 0.03), gain: 0.06, decay: 0.34 }, { freq: 4730 * jitter(rand, 0.03), gain: 0.045, decay: 0.26 }, { freq: 6240 * jitter(rand, 0.03), gain: 0.025, decay: 0.18 }] },
+    ],
+    gale: [
+      { type: 'noise', filter: 'bandpass', freq: 420 * jitter(rand, 0.08), q: 1, sweepTo: 1500, attack: 0.05, decay: 0.4, gain: 0.55 },
+    ],
+    steel: [
+      { type: 'noise', filter: 'lowpass', freq: 170, q: 0.8, attack: 0.03, decay: 0.24, gain: 0.45 },
+      { ...ring(rand, 520, { decay: 0.6, gain: 0.12, bright: 0.8 }), at: 0.02 },
+    ],
+    lightning: [
+      { type: 'tone', wave: 'sawtooth', freq: 130 * jitter(rand, 0.05), slideTo: 210, attack: 0.02, decay: 0.24, gain: 0.12 },
+      ...[0.01, 0.05, 0.085, 0.13].map((at) => ({ type: 'noise', filter: 'highpass', freq: 3600 * jitter(rand, 0.15), q: 0.9, attack: 0.0005, decay: 0.02, gain: 0.3, at })),
+    ],
+  }[element] ?? [];
+  return { layers: [...cut.layers, ...spell], reverb: 0.16 };
+}
+
 /** The gauntlet and harness shifting as an attack commits: a subtle, immediate tension in the grip and plate before the blade cuts air. */
 export function attackWindupRecipe(rand = Math.random, { strike = 0 } = {}) {
   const pitch = jitter(rand, 0.06);

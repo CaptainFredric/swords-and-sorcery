@@ -55,8 +55,8 @@ export function dressRival(instance, { tint, visor }) {
   return {
     materials: [...base.keys()],
     /** 0 untouched .. 1 burned to charcoal (glowing like embers on the way). */
-    char(amount) {
-      const glow = Math.sin(Math.PI * Math.min(1, amount * 1.4)) * (1 - amount * 0.6);
+    char(amount, ember = 1) {
+      const glow = Math.sin(Math.PI * Math.min(1, amount * 1.4)) * (1 - amount * 0.6) * ember;
       for (const [material, original] of base) {
         if (material.color && original.color) material.color.copy(original.color).lerp(CHAR, Math.min(1, amount));
         if (material.emissive && original.emissive) {

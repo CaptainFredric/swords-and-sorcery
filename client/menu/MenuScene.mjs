@@ -19,7 +19,7 @@ import { screenTurn } from '../ui/screenTurn.mjs';
 import { createGaleOrb } from '../game/galeOrb.mjs';
 import { Effects } from '../game/Effects.mjs';
 import { ArmoryShowcase, armoryGestureMotion } from './ArmoryShowcase.mjs';
-import { hasShowcase } from './showcaseSheets.mjs';
+import { ARMORY_SHOWCASES, hasShowcase } from './showcaseSheets.mjs';
 import { MenuCaption } from './menuCaption.mjs';
 import { captionPlan } from '../ui/voiceLibrary.mjs';
 import { SiegeWorkshopScene } from './SiegeWorkshopScene.mjs';
@@ -63,6 +63,7 @@ const SPELL_PREVIEW = Object.freeze({
   frostfire: { core: 0xeafcff, glow: 0x7fd6ff },
   gale: { wind: true, glow: 0x7fd08e, light: 0.9 },
   steel: { core: 0xe9f3ff, glow: 0xabc8e6, light: 1.3 },
+  line_of_conduct: { core: 0xfffbe6, glow: 0xffcf4a, light: 1.6 },
   sunder: { core: 0xffd08a, glow: 0xd79a45, light: 1.7 },
   vortex: { core: 0xffeab5, glow: 0xff5822, light: 2.6 },
   chivalry: { core: 0xf4f8ff, glow: 0x8fd3ff, light: 1.6 },
@@ -141,7 +142,7 @@ export class MenuScene {
 
     // the whole of Castleward, drawn with the environment kit, at its late-afternoon light
     this.world = new CastlewardRenderer(this.scene, { biByeOptions: { deferAuthored: true } });
-    this.siegeWorkshop = new SiegeWorkshopScene(this.scene);
+    this.siegeWorkshop = new SiegeWorkshopScene(this.scene, { effects: () => this.#effects(), camera: this.camera });
     const light = CASTLEWARD_LIGHTING;
     this.hemisphere = new THREE.HemisphereLight(light.hemisphere.skyColor, light.hemisphere.groundColor, light.hemisphere.intensity);
     this.scene.add(this.hemisphere);
@@ -422,10 +423,13 @@ export class MenuScene {
     }
     // the spell held up in the Armory breathes and turns (a Gale flows)
     if (this.spellOrb?.visible) {
-      if (!this.armoryPreview) this.spellOrb.scale.setScalar(1 + Math.sin(t * 3.1) * 0.08);
+      if (!this.armoryPreview) this.spellOrb.scale.setScalar(this.showcase?.emptyHanded ? 0.001 : 1 + Math.sin(t * 3.1) * 0.08);
       this.spellOrbGlow.rotation.y = t * 1.7;
     }
-    if (this.galeOrb?.visible) this.galeOrb.userData.update(t);
+    if (this.galeOrb?.visible) {
+      this.galeOrb.scale.setScalar(this.showcase?.emptyHanded ? 0.001 : 1);
+      this.galeOrb.userData.update(t);
+    }
     if (this.armoryElemental?.visible) this.armoryElemental.userData.update(t);
     if (this.siegeActive) this.siegeWorkshop?.update(dt, this.#reducedMotion());
 
@@ -445,7 +449,7 @@ export class MenuScene {
       this.sun.target.position.set(at.x, 0, at.z);
       this.tourFade.style.opacity = String(round?.fade ?? 0);
     } else if (this.showcase?.active && this.assetInstance) {
-      // an ultimate chosen in the Armory, performed (ArmoryShowcase.mjs): posed, then what the moment brings
+      // a card chosen in the Armory, performed (ArmoryShowcase.mjs): posed, then what the moment brings
       const plan = this.showcase.pose(dt);
       if (plan) {
         this.assetInstance.animator.apply(plan, dt);
@@ -593,7 +597,7 @@ export class MenuScene {
           max: [STAGE.x + reach, 1.94, STAGE.z + reach],
         };
         const pad = this.siegeActive
-          ? (this.siegeWorkshop?.performance?.active ? 1.12 : 1.05)
+          ? (this.siegeWorkshop?.performance?.active ? 1.02 : 1.05)
           : 1.07;
         if (bounds) goal = fitMenuSubject(shot, bounds, aspect, pad);
       }
@@ -952,14 +956,19 @@ export class MenuScene {
   }
 
   /**
-   * Whether choosing `id` now begins a showcase (an ultimate, on his own model, for anyone not asking for less motion,
-   * and not the one already being performed): it brings its own sounds, in place of the card's cue. (Pressed again
+   * Whether choosing `id` now begins a showcase (on his own model, for anyone not asking for less motion,
+   * and not the one already being performed). (Pressed again
    * while it plays, the card is heard as any card is, and the showcase goes on.)
    */
   performs(id) {
     return hasShowcase(id) && Boolean(this.showcase) && this.visualKind === 'production' && !this.touring
       && !(this.showcase.active && this.showcase.sheet.id === id)
       && !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+  }
+
+  /** Whether the showcase `id` would begin brings every sound itself, so its card's cue is not wanted. */
+  soundsItself(id) {
+    return this.performs(id) && !ARMORY_SHOWCASES[id].keepsCue;
   }
 
   // how the Armory's camera looks now, and the part of the screen clear of its panel, for a showcase's shot

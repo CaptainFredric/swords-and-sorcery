@@ -265,3 +265,24 @@ test('the loops follow the carriage: the treatment pump runs while a patient is 
   snd.update([car()], opts(7)); snd.update([car()], { ...opts(7.1), active: false }); assert.deepEqual(keys(), [], 'the match over or the sound off');
   assert.ok(handles.every((h) => h.stopped));
 });
+
+test('arrestor catch and Over-Wind play dedicated cues and drive winch & strain loops even during yield/stall', () => {
+  assert.equal(medescisionEventSound(ev('arrestStart')), 'arrestStart');
+  assert.equal(medescisionEventSound(ev('arrestCaught')), 'arrestCaught');
+  assert.ok(medescisionRecipe('arrestStart').known && medescisionRecipe('arrestCaught').known);
+  const engine = fakeEngine(), snd = new MedescisionSound(engine);
+  const opts = { active: true, listener: { x: 0, y: 0, z: 2 }, yaw: 0, now: 5 };
+  const yielding = { id: 'm1', x: 0, y: 6, z: 0, speed: 12, grounded: false, velocity: { x: 0, y: 0, z: -12 }, mode: 'ACTIVE',
+    harpoon: { state: 'embedded', length: 12, tension: 0, arresting: true, arrestCaught: false, position: { x: 0, y: 0, z: 3 } } };
+  snd.update([yielding], opts);
+  snd.event(ev('arrestStart'), [yielding], 5);
+  snd.event(ev('arrestCaught'), [yielding], 5);
+  assert.deepEqual(engine.played, ['arrestStart', 'arrestCaught']);
+  assert.ok(snd.loops.has('m1:strain'), 'yield phase keeps tensioned cable singing even at low reported tension');
+  const caught = { ...yielding, harpoon: { ...yielding.harpoon, arrestCaught: true } };
+  snd.update([caught], { ...opts, now: 5.05 });
+  assert.ok(snd.loops.has('m1:winch'), 'arrestCaught drives winch ratchet loop');
+  const caughtRate = snd.loops.get('m1:winch').o.rate;
+  snd.update([{ ...caught, overwind: true, harpoon: { ...caught.harpoon, arresting: false, arrestCaught: false } }], { ...opts, now: 5.1 });
+  assert.ok(snd.loops.has('m1:winch') && snd.loops.get('m1:winch').o.rate > caughtRate, 'Over-Wind surges winch pitch higher');
+});

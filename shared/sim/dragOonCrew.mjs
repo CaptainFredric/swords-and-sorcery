@@ -219,7 +219,7 @@ export function requestDragOonBoard(room, m, player, now, { role = 'auto', stati
   if ((player.staggerUntil ?? 0) > now || player.pendingSpell || player.ultimateState || player.swordTechnique) {
     return { rejected: 'Finish current combat action before boarding.' };
   }
-  if (m.team && player.team && m.team !== player.team) {
+  if ((m.hostilePractice && player.actorKind === 'human') || (m.team && player.team && m.team !== player.team)) {
     return { rejected: 'Cannot board an enemy DRAG-OON.' };
   }
   if (m.rite?.active) {

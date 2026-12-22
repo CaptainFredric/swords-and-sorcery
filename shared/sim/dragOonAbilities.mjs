@@ -3,6 +3,7 @@
 // - Fire's the Limit (grounded self-exempt explosive launch, aerial control, landing slam + rupture)
 // - Steam the Team (heat-driven expanding annular steam discharge, cooling, extinguishing, infusions)
 import { DRAG_OON_GEOMETRY, DRAG_OON_TUNING } from '../src/dragOonConfig.mjs';
+import { stepSiegeAirRotation, clearSiegeAirRotation } from './siegeFall.mjs';
 import { areAllies } from '../src/teams.mjs';
 import { postureOf } from '../src/body.mjs';
 import { surfaceHeightAt, segmentAabbHit } from '../src/collision.mjs';
@@ -49,6 +50,7 @@ export function triggerDesolationSpray(room, m, player, down, now) {
     // never modifies attack delay, damage, fuel consumption, or control.
     const rng = room?.siegeRandom?.() ?? Math.random();
     const aerosolGag = rng < DRAG_OON_TUNING.spray.rareAerosolProbability;
+    m.sprayAerosol = aerosolGag;
     room?.events?.push({
       type: 'dragOonSprayStarted',
       machineId: m.id,
@@ -142,6 +144,7 @@ export function stepDesolationSpray(room, m, dt, now) {
         sweepTangent,
         powerMult,
         tiers: { ...tiers },
+        ...(m.sprayAerosol ? { aerosol: true } : {}),
         bornAt: now,
         lingerSec,
         stoppedAt: null,
@@ -628,6 +631,10 @@ export function stepFiresTheLimit(room, m, dt, now, world = room.world) {
     const nextZ = m.z + m.velocity.z * dt;
     const nextY = m.y + m.velocity.y * dt;
 
+    if (leap.ledgeDrop && !flightActive) {
+      stepSiegeAirRotation(m, dt, { vx: m.velocity.x, vz: m.velocity.z, vy: m.velocity.y, heading: m.heading });
+    }
+
     const canSlideX = dragOonClear({ ...m, x: nextX, y: Math.max(m.y, nextY), z: m.z }, world);
     const canSlideZ = dragOonClear({ ...m, x: canSlideX ? nextX : m.x, y: Math.max(m.y, nextY), z: nextZ }, world);
     if (canSlideX) m.x = nextX; else m.velocity.x = 0;
@@ -641,6 +648,8 @@ export function stepFiresTheLimit(room, m, dt, now, world = room.world) {
       m.y = floor;
       const pose = dragOonTerrainPose(m, world);
       if (pose) Object.assign(m, pose);
+      else { m.chassisPitch = 0; m.chassisRoll = 0; }
+      clearSiegeAirRotation(m);
       m.grounded = true;
       const center = { x: m.x, y: floor, z: m.z };
       const impact = resolveDragOonLandingImpact(room, m, impactDownSpeed, center, now, world);

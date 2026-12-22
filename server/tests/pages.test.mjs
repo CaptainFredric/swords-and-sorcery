@@ -8,7 +8,9 @@ async function read(path) {
 
 test('GitHub Pages front door identifies the game and does not pretend multiplayer is already live', async () => {
   const html = await read('site/index.html');
-  assert.match(html, /Swords\s*&\s*Sorcery!/i);
+  assert.match(html, /<title>Stabborn<\/title>/);
+  assert.match(html, /property="og:title" content="Stabborn"/);
+  assert.match(html, /<span>STABBORN<\/span>/);
   assert.match(html, /First to 10/i);
   assert.match(html, /multiplayer build/i);
   assert.match(html, /github\.com\/CaptainFredric\/swords-and-sorcery/i);

@@ -245,13 +245,13 @@ test('Launching Siege Blades through LocalHost preserves custom settings on Room
 });
 
 
-test('Machine draft has four distinct recognizable selectable portraits, descriptions and authoritative countdown', () => {
+test('Machine draft has five distinct recognizable selectable portraits, descriptions and authoritative countdown', () => {
   assert.deepEqual(SIEGE_MACHINE_CARDS.map(c=>c.id),[
-    'so-fist-ication','bi-bye-llista','fight-and-flight','medescision']);
+    'so-fist-ication','bi-bye-llista','fight-and-flight','medescision','drag-oon']);
   const html=siegePickerMarkup();
-  assert.equal((html.match(/data-siege-pick=/g)||[]).length,4);
-  assert.equal((html.match(/role="radio"/g)||[]).length,4,'a radio group of four');
-  assert.equal((html.match(/<img src=/g)||[]).length,4);
+  assert.equal((html.match(/data-siege-pick=/g)||[]).length,5);
+  assert.equal((html.match(/role="radio"/g)||[]).length,5,'a radio group of five');
+  assert.equal((html.match(/<img src=/g)||[]).length,5);
   assert.match(html,/data-sb-draft-seconds>6/);
   for(const machine of SIEGE_MACHINE_CARDS)assert.ok(html.includes('/siege-portraits/'+machine.id+'.svg'));
   for(const machine of SIEGE_MACHINE_CARDS){

@@ -1,10 +1,10 @@
-# Swords & Sorcery
+# Stabborn
 
 **Free first person multiplayer sword combat and sorcery in your browser.**
 
 [Play now](https://captainfredric.github.io/swords-and-sorcery/) · [Report a problem](https://github.com/CaptainFredric/swords-and-sorcery/issues) · [Release preparation](docs/release/README.md)
 
-Duel a friend with a room code, find an open match, or train alone. No game account or installation is required. Castleward combines physical sword contacts, Guard and parries, spells, Dash and ultimates with a voiced Spellblade whose understanding of honor remains flexible.
+Duel a friend with a room code, find an open match, or train alone. No game account or installation is required. Stabborn combines physical sword contacts, Guard and parries, spells, Dash and ultimates with a voiced Spellblade whose understanding of honor remains flexible.
 
 This is a playable pre alpha under active development.
 
@@ -68,9 +68,9 @@ Open `http://localhost:3001`. Choose Solo for a one browser test. To exercise mu
 
 `PORT` defaults to 3001. `HOST` can be set explicitly. Production uses the host supplied port.
 
-## Castleward: next 3D models
+## Stabborn: next 3D models
 
-The [Castleward 3D asset roadmap](docs/art/castleward-3d-asset-roadmap.md) tracks upcoming **authored models** and the difference between source candidates, review exports and assets actually integrated into the game.
+The [Stabborn 3D asset roadmap](docs/art/castleward-3d-asset-roadmap.md) tracks upcoming **authored models** and the difference between source candidates, review exports and assets actually integrated into the game.
 
 | Priority | Model | Production status / next work |
 | :--- | :--- | :--- |

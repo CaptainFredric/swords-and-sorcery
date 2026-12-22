@@ -5,7 +5,7 @@
 // arms play its recovery to the end of the cycle, where a held (or pressed again) button carries straight on into the
 // next chain. (What the arms do once a chain ends is fpSlash.mjs's recoveryPose.) Pure: times in, the chain out.
 
-import { MELEE_CONTACT, SWORD_CHAIN, SWORD_STRIKE_TIMES, nextChainStep, nextChainVariant } from '../../shared/src/combat.mjs';
+import { MELEE_CONTACT, SWORD_CHAIN, SWORD_STRIKE_TIMES, nextChainStep, nextChainVariant, strikeKind, strikeSpan } from '../../shared/src/combat.mjs';
 import { CADENCE, chainCadence } from '../../shared/src/combatFrameData.mjs';
 
 // the heavy third strike lands, and a new chain may start this much later (fpSlash COMBO_CYCLE: 1.8 + 0.28)
@@ -18,6 +18,8 @@ export class LocalSwordChain {
     // { startedAt, committed, landed, variant } while a chain is under way
     this.chain = null;
     this.restartAt = -Infinity;
+    // a form every chain takes while it is set (Spells & Chivalry's own: CHIVALRY_CHAIN), or null
+    this.form = null;
     // the chain before ({ variant, restartAt }), however it ended: the next takes the other form (SWORD_CHAINS), by the
     // server's own rule (nextChainVariant)
     this.run = null;
@@ -174,7 +176,7 @@ export class LocalSwordChain {
   #start(at) {
     // (id: the chain itself, which its clock is not: a cadence jump moves startedAt, never the chain)
     this.serial = (this.serial ?? 0) + 1;
-    this.chain = { id: this.serial, startedAt: at, committed: 1, landed: 0, variant: this.plain ? 0 : nextChainVariant(this.run, at) };
+    this.chain = { id: this.serial, startedAt: at, committed: 1, landed: 0, variant: this.form ?? (this.plain ? 0 : nextChainVariant(this.run, at)) };
     this.run = null;
     this.queued = false;
   }
@@ -190,7 +192,7 @@ function nextStrikeDue(chain, now) {
   const elapsed = now - chain.startedAt;
   let spent = chain.landed;
   for (let i = chain.landed; i < chain.committed; i += 1) {
-    if (elapsed >= SWORD_STRIKE_TIMES[i] - MELEE_CONTACT.window.early) spent = i + 1;
+    if (elapsed >= SWORD_STRIKE_TIMES[i] - strikeSpan(strikeKind(chain.variant ?? 0, i)).early) spent = i + 1;
   }
   if (spent <= 0) return -Infinity;
   const begin = SWORD_CHAIN.starts[spent];
