@@ -605,7 +605,7 @@ export class Room {
         const slotIndex = attackers.length;
         const actor = this.addServerActor({
           id: `bot-att-${this.code}-${serial}`,
-          name: `Squire ${['Vance', 'Rowan', 'Garrick', 'Thorne'][(serial - 1) % 4]}`,
+          name: `Squire ${['Vance', 'Rowan', 'Garrick', 'Thorne', 'Edric'][(serial - 1) % 5]}`,
           actorKind: 'bot',
           team: TEAMS.ATTACKERS,
         }, nowSec);
@@ -622,7 +622,7 @@ export class Room {
         const slotIndex = defenders.length;
         const actor = this.addServerActor({
           id: `bot-def-${this.code}-${serial}`,
-          name: `Warden ${['Alden', 'Kaelen', 'Bryce', 'Merrick'][(serial - 1) % 4]}`,
+          name: `Warden ${['Alden', 'Kaelen', 'Bryce', 'Merrick', 'Osric'][(serial - 1) % 5]}`,
           actorKind: 'bot',
           team: TEAMS.DEFENDERS,
         }, nowSec);
@@ -798,7 +798,7 @@ export class Room {
     if (swapBot) {
       swapBot.team = oldTeam;
       const prefix = oldTeam === TEAMS.ATTACKERS ? 'Squire' : 'Warden';
-      const names = oldTeam === TEAMS.ATTACKERS ? ['Vance', 'Rowan', 'Garrick', 'Thorne'] : ['Alden', 'Kaelen', 'Bryce', 'Merrick'];
+      const names = oldTeam === TEAMS.ATTACKERS ? ['Vance', 'Rowan', 'Garrick', 'Thorne', 'Edric'] : ['Alden', 'Kaelen', 'Bryce', 'Merrick', 'Osric'];
       swapBot.name = `${prefix} ${names[(swapBot.rivalIndex ?? 0) % names.length]}`;
     }
     const spawn = this.initialSpawnFor(player, 0, nowSec);

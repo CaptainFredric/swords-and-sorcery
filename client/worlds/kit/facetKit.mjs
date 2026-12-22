@@ -39,6 +39,7 @@ export const KIT_PALETTE = Object.freeze({
 
 export { seededRandom, valueNoise } from './kitRandom.mjs';
 import { valueNoise } from './kitRandom.mjs';
+import { softGlow } from './softGlow.mjs';
 
 const _color = new THREE.Color();
 
@@ -204,7 +205,7 @@ export function kitMaterials() {
     metal: new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.42, metalness: 0.72 }),
     cloth: new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9, side: THREE.DoubleSide }),
     flame: new THREE.MeshBasicMaterial({ color: KIT_PALETTE.flame, transparent: true, opacity: 0.92 }),
-    glow: new THREE.MeshBasicMaterial({ color: 0xffb35a, transparent: true, opacity: 0.12, depthWrite: false, blending: THREE.AdditiveBlending }),
+    glow: softGlow(new THREE.MeshBasicMaterial({ color: 0xffb35a, transparent: true, opacity: 0.12, depthWrite: false, blending: THREE.AdditiveBlending })),
     rune: new THREE.MeshStandardMaterial({ color: 0x1d3a40, emissive: KIT_PALETTE.rune, emissiveIntensity: 0.9, roughness: 0.4, flatShading: true, side: THREE.DoubleSide }),
   };
 }

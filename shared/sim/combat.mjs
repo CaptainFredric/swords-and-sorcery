@@ -6,7 +6,7 @@ import { dragOonOperatorPose, dragOonPassengerStationPose, clampDragOonPassenger
 import { dragOonPassengerCanCast } from './dragOonCrew.mjs';
 import {stepFightFlight,dismountFightFlight} from './fightFlight.mjs';
 import {modeCall} from './modeRuntime.mjs';
-import {withRestlessLadders,damageRestlessLadder,constrainRestlessCarry} from './restlessDayMode.mjs';
+import {withRestlessLadders,damageRestlessLadder,constrainRestlessCarry,setDownRestlessLadder,RESTLESS_DAY_RULES} from './restlessDayMode.mjs';
 import { playerMovementWorld,detachedRamFistSolid } from './playerMovementWorld.mjs';
 import {lostSiegeMachines} from './siegeAbyss.mjs';
 import {stepFightFlightWeapons,stepFightFlightProjectiles} from './fightFlightWeapons.mjs';
@@ -17,7 +17,7 @@ import {stepFightFlightRotor} from './fightFlightRotor.mjs';
 import {fightFlightHitVolumes,fightFlightFirstHit,damageFightFlight} from './fightFlightComponents.mjs';
 import { galeDose } from '../src/galeDamage.mjs';
 import { galeProfile, galeLift, sustainGaleRecoil } from '../src/galeModes.mjs';
-import { structureWorld, damageStructureSolid } from './structures.mjs';
+import { structureWorld, damageStructure, damageStructureSolid } from './structures.mjs';
 import {stepSoFistication,dismountSoFistication,soFistOperator,damageSoFistication,blastSoFistication} from './soFistication.mjs';
 import {soFistVolumes,soFistFirstHit} from './soFistGeometry.mjs';
 import {resolveWorldImpact} from './worldImpact.mjs';
@@ -2455,7 +2455,10 @@ function stepAfflictions(room, player, nowSec) {
   if (player.electricalBacklash && oneHitBacklashRemaining(player.electricalBacklash, nowSec) <= 0)
     player.electricalBacklash = null;
   if (player.blustered && blusterSeverity(player.blustered, nowSec) <= 0) player.blustered = null;
-  player.speedScale = chillScale(player.chill, nowSec) * frostSlowScale(player.oneHitFrostSlow, nowSec);
+  // (a Restless Day siege ladder on the shoulder slows its carrier too: the scale is composed here, every tick, so
+  // the carry rule must be part of it or it is lost: client prediction already applies it)
+  player.speedScale = chillScale(player.chill, nowSec) * frostSlowScale(player.oneHitFrostSlow, nowSec)
+    * (player.restlessCarrying ? RESTLESS_DAY_RULES.carrySpeed : 1);
 }
 
 function stepProjectiles(room, dt, nowSec, world, { filterOwnerId = null } = {}) {
@@ -4451,7 +4454,8 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
       player.yaw = player.blustered ? blusteredFacing(player.yaw, input.yaw, player.blustered, dt, nowSec) : input.yaw ?? player.yaw;
       player.pitch = input.pitch ?? player.pitch;
       player.flight = moved.flight;
-      if(player.restlessCarrying)constrainRestlessCarry(player,from,effectiveWorld,player.yaw);
+      if(player.restlessCarrying&&constrainRestlessCarry(player,from,effectiveWorld,player.yaw)==='jammed')
+        setDownRestlessLadder(room,player,nowSec);
       resolveWorldImpact(room,player,from,moved,nowSec);
     }
     if (room.mode === GAME_MODES.EDGE_OF_VICTORY && !player.operatingRamId && !player.operatingFightFlightId && !player.operatingBallistaId && !player.operatingDragOonId && !player.aboardDragOonId)
@@ -4640,7 +4644,8 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
   }
   // Practice readiness is independent of the earned meter; do not overwrite it.
 
-  modeCall(room,'step',dt,nowSec,{damage:applyDamage});
+  modeCall(room,'step',dt,nowSec,{damage:applyDamage,
+    breakStructure:(at,id,amount,by,source,when)=>damageStructure(at,id,Number.isFinite(amount)?amount:1e6,by,source,when,{raw:true})});
   room.tickNumber += 1;
   return room.events;
 }

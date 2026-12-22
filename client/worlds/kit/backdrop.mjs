@@ -44,6 +44,9 @@ export function skyDome({ zenith, horizon, below }, radius) {
   mesh.name = 'backdrop-sky';
   mesh.renderOrder = -10;
   mesh.frustumCulled = false;
+  // (the sky goes with whoever looks: hung about the arena's middle, its far side fell past the view distance from the
+  // arena's ends, and a pale hole opened in the horizon)
+  mesh.onBeforeRender = (_renderer, _scene, camera) => mesh.matrixWorld.setPosition(camera.matrixWorld.elements[12], camera.matrixWorld.elements[13], camera.matrixWorld.elements[14]);
   return mesh;
 }
 
@@ -55,6 +58,34 @@ function deadTree(batch, rand, { x, y, z, scale = 1 }) {
     const a = rand() * Math.PI * 2;
     const h = (1.6 + rand() * 1.2) * scale;
     batch.wood.prism({ cx: x + Math.cos(a) * 0.5 * scale, cy: y + h, cz: z + Math.sin(a) * 0.5 * scale, radiusBottom: 0.08 * scale, radiusTop: 0.03 * scale, height: 1.5 * scale, sides: 4, color, rand, rotY: a });
+  }
+}
+
+/**
+ * One far mountain: a massif rather than a cone. A main summit with lesser ones along its ridge, its flanks broken into
+ * spurs and gullies, rooted well under the valley so no hill's edge ever shows daylight beneath it.
+ */
+function mountain(builder, { x, z, foot, top, broad, along, color, rand }) {
+  const sides = 14, rings = 5, height = top - foot;
+  const spurs = Array.from({ length: sides }, (_, i) => (i % 2 ? 0.8 : 1.08) * (0.9 + rand() * 0.24));
+  const summits = [[0, 1], [0.42 + rand() * 0.16, 0.66 + rand() * 0.18], [-0.4 - rand() * 0.2, 0.55 + rand() * 0.22]];
+  const [ux, uz] = [Math.cos(along), Math.sin(along)];
+  for (const [shift, share] of summits) {
+    const cx = x + ux * shift * broad * 1.5, cz = z + uz * shift * broad * 1.5, wide = broad * (0.55 + share * 0.45);
+    const at = (r, i) => {
+      if (r === rings) return [cx, foot + height * share, cz];
+      const t = r / rings, a = (i / sides) * Math.PI * 2;
+      // (concave flanks: broad at the foot, steepening to the summit)
+      const reach = wide * (1 - t) ** 1.06 * spurs[i % sides] * (1 + (rand() - 0.5) * 0.1);
+      return [cx + Math.cos(a) * reach, foot + height * share * (t + (rand() - 0.5) * 0.05), cz + Math.sin(a) * reach];
+    };
+    const ring = Array.from({ length: rings }, (_, r) => Array.from({ length: sides }, (_, i) => at(r, i)));
+    const peak = at(rings, 0);
+    for (let r = 0; r < rings; r += 1) for (let i = 0; i < sides; i += 1) {
+      const j = (i + 1) % sides, tone = shadeColor(color, 0.9 + rand() * 0.16 + (r / rings) * 0.12);
+      if (r === rings - 1) builder.tri(ring[r][i], peak, ring[r][j], tone);
+      else builder.quad(ring[r][i], ring[r + 1][i], ring[r + 1][j], ring[r][j], tone);
+    }
   }
 }
 
@@ -163,9 +194,7 @@ export function buildBackdrop(group, {
     const r = radius * (0.92 + rand() * 0.2);
     const [x, z] = [cx + Math.cos(a) * r, cz + Math.sin(a) * r];
     const h = 60 + rand() * 70;
-    // (a peak, not a plateau: a broad one with an eight-metre top, fogged pale, read from inside a fortress as a dome)
-    const broad = 45 + rand() * 40;
-    batch.stone.prism({ cx: x, cy: heightAt(x, z) - 6, cz: z, radiusBottom: broad, radiusTop: 1 + rand() * 2.5, height: Math.max(h, broad * 1.1), sides: 5 + Math.floor(rand() * 3), color: shadeColor(mood.far, 0.85 + rand() * 0.25), rand, rotY: rand() * 3 });
+    mountain(batch.stone, { x, z, foot: valleyY - 30, top: heightAt(x, z) + h * 0.8, broad: 78 + rand() * 60, along: a + Math.PI / 2, color: shadeColor(mood.far, 0.85 + rand() * 0.25), rand });
   }
   // other forges on the horizon: chimneys with a glow at their tops (the forge country only)
   const glows = [];

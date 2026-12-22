@@ -1,6 +1,7 @@
 // Real Chrome/Three.js/LocalHost acceptance with explicitly STAGED warps.
 // Terrain walking and combat engine are live; assisted warps and injected
 // structure damage are never represented as player-achieved siege victories.
+import { RESTLESS_DAY_RULES } from '../shared/sim/restlessDayMode.mjs';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {mkdtemp,mkdir,writeFile,rm} from 'node:fs/promises';
@@ -64,7 +65,7 @@ try{
  assert.equal(entered.mode,'RESTLESS_DAY');
  assert.equal(entered.world,'restless-day');
  assert.equal(entered.ladders.length,2);
- assert.equal(entered.renowner,1650);
+ assert.equal(entered.renowner,RESTLESS_DAY_RULES.renownerHP);
  assert.equal(entered.ballista,true);
  assert.equal(entered.ram,true,'native SO-FIST-ICATION did not spawn at the emplacement');
  await shot('02-5v5-real-map');
@@ -81,10 +82,15 @@ try{
  assert.ok(moved.length>=1,`at least one live bot should be moving (none of ${sampleB.bots.length} moved over ${sampleB.tick-sampleA.tick} ticks)`);
  // Stage the local knight beside its real initial ladder. Only positioning is
  // assisted; pickup and placement go through the actual Interact input path.
- await evaluate(`(()=>{
-   const r=window.__ssRuntime,a=r.socket.local.room.players.get(r.playerId);
+ // (the attacking bots shoulder both ladders within seconds: one carrying ladder-a sets it down, by the mode's own rule)
+ await evaluate(`(async()=>{
+   const {setDownRestlessLadder}=await import('/shared/sim/restlessDayMode.mjs');
+   const r=window.__ssRuntime,room=r.socket.local.room,la=room.restlessDay.ladders.find(l=>l.id==='ladder-a');
+   const holder=la.holderId&&room.players.get(la.holderId);
+   if(holder&&holder.id!==r.playerId)setDownRestlessLadder(room,holder,r.socket.serverNow());
+   const a=room.players.get(r.playerId);
    r.input.enabled=true;r.input.pointerLocked=true;
-   a.position={x:-10,y:0,z:-68};a.velocity={x:0,y:0,z:0};a.yaw=Math.PI;
+   a.position={x:la.position.x,y:la.position.y??0,z:la.position.z};a.velocity={x:0,y:0,z:0};a.yaw=Math.PI;
    if(r.localState){r.localState.position={...a.position};r.localState.velocity={x:0,y:0,z:0};}
    r.input.interact();
    return true;
@@ -170,7 +176,7 @@ try{
  await until(()=>evaluate('window.__ssRuntime.world.renowner.group.visible===false'),'destroyed authored statue hidden');
  await shot('07-staged-pre-sundown-surrender');
  await evaluate("(()=>{const r=window.__ssRuntime;const room=r.socket.local.room;room.startMatch(r.socket.serverNow());return true;})()");
- await until(async()=>{const s=await evaluate(state);return s.room==='PLAYING'&&s.renowner===1650?s:null;},'authoritative rematch resets monument');
+ await until(async()=>{const s=await evaluate(state);return s.room==='PLAYING'&&s.renowner===RESTLESS_DAY_RULES.renownerHP?s:null;},'authoritative rematch resets monument');
  // Two broken ladders recover by authoritative timer, not an invented third item.
  const recovery=await evaluate(`(async()=>{const r=window.__ssRuntime,room=r.socket.local.room;
   const {damageRestlessLadder,restlessnessStep,RESTLESS_DAY_RULES}=await import('/shared/sim/restlessDayMode.mjs');

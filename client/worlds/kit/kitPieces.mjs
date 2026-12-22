@@ -47,6 +47,15 @@ export function masonry(batch, rand, solid, { style = 'ashlar', merlons = false,
   const course = style === 'ashlar' ? 0.5 : style === 'drystone' ? 0.34 : 0.24;
   const rows = Math.max(1, Math.round(run.height / course));
   const rowHeight = run.height / rows;
+  // the wall's core: a mortared heart just behind its faces, so the joints between the stones show mortar and never the
+  // daylight on the far side
+  if (run.thickness > 0.3 && run.length > 0.3) {
+    const [x, z] = run.at(0, 0), behind = style === 'ashlar' ? 0.05 : 0.09;
+    batch.stone.block({
+      cx: x, cy: run.bottom, cz: z, sx: run.length - behind * 2, sy: run.height - 0.04, sz: run.thickness - behind * 2,
+      rotY: run.rotY, chamfer: 0, jitter: 0, color: shadeColor(P.stoneDark, 0.72), rand, shade: 0,
+    });
+  }
   for (let r = 0; r < rows; r += 1) {
     let u = -run.length / 2;
     const offset = (r % 2) * 0.35;
