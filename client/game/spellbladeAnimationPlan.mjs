@@ -1,13 +1,13 @@
 import { SWORD_TECHNIQUE_CONTRACTS, WHIRL_CLIP_SECONDS } from '../../shared/src/swordTechniqueContracts.mjs';
 import { castClipPhase, concurrentPresentation } from './spellbladePose.mjs';
 import { MOVEMENT, SPRINT } from '../../shared/src/movement.mjs';
-import { GAME, MELEE_CONTACT, SWORD_CHAIN, SWORD_STRIKE_TIMES } from '../../shared/src/combat.mjs';
+import { CHIVALRY_CHAIN, GAME, MELEE_CONTACT, SWORD_CHAIN, SWORD_STRIKE_TIMES } from '../../shared/src/combat.mjs';
 import { ULTIMATES } from '../../shared/src/ultimates.mjs';
 import { disasterHolding, disasterWindupSec } from './oneHitCamera.mjs';
 import { ONE_HIT_AERIAL_DURATION } from '../../shared/src/oneHitInfusions.mjs';
 import { ONE_HIT_RULES } from '../../shared/src/oneHitOfWondersRules.mjs';
 import { CRAWL, crawlClipTime, lightningArrivalGag } from '../../shared/src/disasterGags.mjs';
-import { chainPresentation, movingCutTurn } from './swordChainPresentation.mjs';
+import { chainPresentation, movingCutLean, movingCutTurn } from './swordChainPresentation.mjs';
 import { RIPOSTE_BRACE_SEC, RIPOSTE_RECENT_GUARD_SEC, riposteBraceBlade } from './riposteBracePresentation.mjs';
 
 const SLASH_DURATIONS = Object.freeze([0.72, 0.72, 0.64]);
@@ -75,13 +75,15 @@ function attackPlan(player, serverNow, { guarded = false, localTime = serverNow 
   // an ordinary chain: each strike's authored cut through its contact, linked into the next without a reset, its last
   // swing played out after the server's chain is over (swordChainPresentation.mjs). (Spells & Chivalry's guarded cuts
   // keep their own clips and clocks below.)
-  if (!guarded && !player?.attackChivalry && !player?.concurrent) {
+  if (player?.attackVariant === CHIVALRY_CHAIN || (!guarded && !player?.attackChivalry && !player?.concurrent)) {
     const shown = chainPresentation(player, serverNow);
     // (a let-go strike is handed back to the stance: the Idle on the clock the stance itself is shown on, so nothing
     // jumps as the chain's presentation ends; a bridge names the next strike's frame for a model without it)
     if (shown?.idle) return { ...fixed('Idle', idleTime(localTime), true), blend: shown.blend };
     if (shown) return { ...fixed(shown.clip, shown.time), ...(shown.blend ? { blend: shown.blend } : {}), ...(shown.blendFrom ? { blendFrom: shown.blendFrom } : {}),
-      ...(shown.fallback ? { fallback: shown.fallback, fallbackTime: shown.fallbackTime } : {}), carry: true };
+      ...(shown.fallback ? { fallback: shown.fallback, fallbackTime: shown.fallbackTime } : {}),
+      // (Spells & Chivalry's spin: the whole knight's turn, for whoever places him)
+      ...(shown.turn ? { turn: shown.turn } : {}), carry: true };
   }
   if (cycle < SLASH_DURATIONS[0]) return fixed('Slash_1', cycle);
   if (cycle < SLASH_DURATIONS[0] + SLASH_DURATIONS[1]) {
@@ -403,6 +405,19 @@ export function swordTechniqueAnimationPlan(action, serverNow, firstPerson=false
   return null;
 }
 
+// Spells & Chivalry's own chain (chivalryChain.mjs) while its ultimate lasts. Standing, the strike has the whole body,
+// feet and all; on the move, in the air or dashing, the legs keep their own and the body above them strikes. A spell
+// gathering keeps the free hand.
+function chivalryChainPlan(player, serverNow, localTime, layers) {
+  const cut = { ...attackPlan(player, serverNow, { localTime }), actionKey: player.attackStartedAt };
+  const moving = locomotionState(player), standing = moving === 'idle' && !layers.dash;
+  const locomotion = layers.dash
+    ? fixed('Dash', serverNow - (finite(player.dashUntil, serverNow) - MOVEMENT.dashDuration))
+    : standing ? cut : resolveSpellbladeAnimationPlan({ state: moving, player: { ...player, ultimateState: null }, serverNow, localTime });
+  return { ...locomotion, layers: { locomotion, posture: cut, sword: cut, sorcery: layers.cast ? castPlan(player, serverNow) : cut },
+    concurrent: layers, chivalryChain: true, ...(cut.turn ? { turn: cut.turn } : {}), ...(standing ? {} : { cutTurn: movingCutTurn(player, serverNow), cutLean: movingCutLean(player, serverNow) }) };
+}
+
 export function resolveSpellbladeAnimationPlan({ state, player = {}, serverNow = 0, localTime = 0 }) {
   // Restless Day is an authoritative mode event. Only animation changes here:
   // world position, facing, ladder transport and movement speed remain server-owned.
@@ -427,6 +442,8 @@ export function resolveSpellbladeAnimationPlan({ state, player = {}, serverNow =
   const layers = concurrentPresentation(player, serverNow, player.castPoseUntil, player.castPoseStartAt);
   if (layers.concurrent && !['dead', 'stagger'].includes(state)) {
     const still = fixed('Idle', idleTime(localTime), true);
+    const own = player.attackVariant === CHIVALRY_CHAIN ? chainPresentation(player, serverNow) : null;
+    if (own && !own.idle) return chivalryChainPlan(player, serverNow, localTime, layers);
     const guard = fixed('Guard', guardHoldTime(localTime));
     const attack = { ...attackPlan(player, serverNow, { guarded: true }), actionKey: player.attackStartedAt };
     const defensive = { ...attack, clip: attack.clip.replace('Slash_', 'GuardCut_'), fallback: attack.clip };
@@ -456,7 +473,7 @@ export function resolveSpellbladeAnimationPlan({ state, player = {}, serverNow =
     const moving = locomotionState(player);
     if (moving === 'idle') return attack;
     const locomotion = resolveSpellbladeAnimationPlan({ state: moving, player, serverNow, localTime });
-    return { ...locomotion, layers: { locomotion, posture: attack, sword: attack, sorcery: attack }, moving: true, cutTurn: movingCutTurn(player, serverNow) };
+    return { ...locomotion, layers: { locomotion, posture: attack, sword: attack, sorcery: attack }, moving: true, ...(attack.turn ? { turn: attack.turn } : {}), cutTurn: movingCutTurn(player, serverNow), cutLean: movingCutLean(player, serverNow) };
   }
 
   // a Blazing Vortex: the sword held out level in both hands, where the forehand's blade crosses the aim (the whole

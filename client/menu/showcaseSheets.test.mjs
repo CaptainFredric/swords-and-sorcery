@@ -7,6 +7,8 @@ import { SWORD_TECHNIQUES } from './armoryView.mjs';
 import { SPELLS } from '../../shared/src/spells.mjs';
 import { ULTIMATES } from '../../shared/src/ultimates.mjs';
 import { MOVEMENT } from '../../shared/src/movement.mjs';
+import { spinAngle } from '../../shared/src/blade.mjs';
+import { CHIVALRY_STRIKES, GAME, STAB, SWORD_STRIKE_TIMES } from '../../shared/src/combat.mjs';
 
 // The Armory's ultimates are performed from written sheets (showcaseSheets.mjs). What can be checked here is that
 // each is the real thing at the real pace, that each moment happens to whom it should, and that each ends where it
@@ -95,33 +97,58 @@ test('the Vortex: lit as the game lights one, spun at its pace, its fire thrown 
   assert.equal(cuesOf('vortex', 'whoosh').length, 4);
 });
 
-test('Spells & Chivalry: Steel on the fist\'s contact, the guard held while his own cuts land, the blow on him only a clash', () => {
+test('Spells & Chivalry: Steel on the fist\'s contact, then the three strikes of its own chain, each landing as the game times it', () => {
   const sheet = ARMORY_SHOWCASES.chivalry;
   const steel = cuesOf('chivalry', 'steel')[0].at;
   assert.ok(armoryPose('steel', steel).fist > 0.9, 'the fist closed on the chest as the plate is called');
   assert.ok(sheet.hero(steel + 0.15).steel.strength > 0.99);
-  const { A_CLASH, CUTS } = SHOWCASE_TIMING;
-  // the first knight's blow meets his guard: a clash, his guard flinching (no blow taken, nothing like a hurt)
-  assert.equal(cuesOf('chivalry', 'clash')[0].at, A_CLASH);
-  const clash = sheet.hero(A_CLASH);
-  assert.ok(clash.plan.concurrent.guard);
-  assert.deepEqual(clash.reactions.map((r) => r.kind), ['block']);
-  assert.ok(!sheet.cues.some((cue) => ['hurt', 'damage'].includes(cue.type)));
-  // ...while his own guarded cuts go on: guard and sword at once, each strike landing on that knight
+  const { CUTS, B_CUT } = SHOWCASE_TIMING;
+  assert.deepEqual(cuesOf('chivalry', 'chivalry').map((cue) => cue.strike), ['stab', 'slash', 'spin']);
   const hits = cuesOf('chivalry', 'hit');
-  assert.deepEqual(hits.map((cue) => cue.at), CUTS);
+  assert.deepEqual(hits.map((cue) => [cue.at, cue.rival]), [[CUTS[0], 0], [CUTS[1], 0], [B_CUT, 1]]);
+  assert.ok(hits[0].thrust && hits[1].element === 'fire' && hits[1].heavy);
   for (const at of CUTS) {
-    const concurrent = sheet.hero(at).plan.concurrent;
-    assert.ok(concurrent.guard && concurrent.attack, `guard and cut at ${at}`);
+    const { plan } = sheet.hero(at);
+    assert.ok(plan.chivalryChain && plan.layers.sword.clip === 'Chivalry_Chain', `his own chain at ${at}`);
+    assert.ok(Math.abs(plan.layers.sword.time - (at - sheet.beats.cut)) < 1e-6);
   }
-  assert.ok(sheet.hero(CUTS[0]).plan.layers.sword.clip.startsWith('GuardCut_'));
-  assert.ok(hits.every((cue) => cue.rival === 0) && hits[1].heavy && !hits[0].heavy);
-  // the second blow throws him down, away from the Spellblade
+  // the stab reaches a knight an ordinary cut could not; the slash is struck within an ordinary cut's reach
   const [first] = sheet.rivals;
-  const before = first(CUTS[1] - 0.01);
-  const after = first(CUTS[1] + 0.6);
-  assert.equal(after.plan.clip, 'Death');
-  assert.ok(Math.hypot(after.x, after.z) > Math.hypot(before.x, before.z) + 1);
+  const away = (rival, t) => Math.hypot(rival(t).x, rival(t).z);
+  assert.ok(away(first, CUTS[0]) > GAME.swordRange && away(first, CUTS[0]) < CHIVALRY_STRIKES[STAB].reach, `stab at ${away(first, CUTS[0])}`);
+  assert.ok(away(first, CUTS[1]) < GAME.swordRange);
+  // the slash throws him down, burning, away from the Spellblade
+  assert.equal(first(CUTS[1] + 0.6).plan.clip, 'Death');
+  assert.ok(first(CUTS[1]).burning && !first(CUTS[1] - 0.01).burning);
+  assert.ok(away(first, CUTS[1] + 0.6) > away(first, CUTS[1] - 0.01) + 1);
+});
+
+test('Spells & Chivalry: both blows struck at him are turned aside, the second from behind as the spin comes round to it', () => {
+  const sheet = ARMORY_SHOWCASES.chivalry;
+  const { A_CLASH, B_CLASH, B_CUT } = SHOWCASE_TIMING;
+  assert.deepEqual(cuesOf('chivalry', 'turned').map((cue) => [cue.at, cue.rival]), [[A_CLASH, 0], [B_CLASH, 1]]);
+  assert.ok(!sheet.cues.some((cue) => ['hurt', 'damage'].includes(cue.type)));
+  assert.deepEqual(sheet.hero(B_CLASH).reactions.map((r) => r.kind), ['parry', 'parry']);
+  // the second knight stands behind where the chain is aimed, and the blade passes him as it cuts him
+  const pose = sheet.hero(B_CUT);
+  const second = sheet.rivals[1](B_CUT);
+  const bearing = Math.atan2(-second.x, -second.z);
+  assert.ok(Math.abs(wrapped(bearing - pose.turn)) > Math.PI / 2, 'at his back');
+  const blade = pose.turn - spinAngle(B_CUT - sheet.beats.cut - SWORD_STRIKE_TIMES[2]);
+  assert.ok(Math.abs(wrapped(bearing - blade)) < 0.12, `the blade ${((wrapped(bearing - blade) * 180) / Math.PI).toFixed(1)} degrees off him`);
+  // he comes out of the spin facing as he went in
+  assert.ok(Math.abs(wrapped(sheet.hero(sheet.beats.cut + 2.05).plan.turn)) < 0.02);
+});
+
+test('no showcase ever asks for a pose that is not a number', () => {
+  for (const [id, sheet] of Object.entries(ARMORY_SHOWCASES)) for (let t = 0; t < sheet.duration; t += 1 / 60) {
+    const pose = sheet.hero(t);
+    for (const [name, value] of Object.entries({ turn: pose.turn, lift: pose.lift ?? 0, x: pose.x ?? 0, z: pose.z ?? 0, spin: pose.plan.turn ?? 0 })) assert.ok(Number.isFinite(value), `${id} ${name} at ${t.toFixed(2)}`);
+    for (const rival of sheet.rivals) {
+      const there = rival(t);
+      if (!there.hidden) assert.ok([there.x, there.z, there.heading, there.lift ?? 0].every(Number.isFinite), `${id} rival at ${t.toFixed(2)}`);
+    }
+  }
 });
 
 test('Spells & Chivalry: the second knight blown away by a Gale cast from under the guard; the spells go past the camera', () => {
@@ -129,7 +156,7 @@ test('Spells & Chivalry: the second knight blown away by a Gale cast from under 
   const { GALE_RELEASE, B_HIT } = SHOWCASE_TIMING;
   const second = sheet.rivals[1];
   // the two come from either side of him
-  assert.ok(Math.sign(sheet.rivals[0](2.2).x) !== Math.sign(second(4.2).x));
+  assert.ok(Math.sign(sheet.rivals[0](2.2).x) !== Math.sign(second(3.6).x));
   const gale = cuesOf('chivalry', 'gale')[0];
   assert.equal(gale.at, GALE_RELEASE);
   assert.equal(gale.rival, 1);

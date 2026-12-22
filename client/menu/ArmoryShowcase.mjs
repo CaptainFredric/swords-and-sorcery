@@ -8,6 +8,7 @@ import { RIVAL_DRESS } from './tour/TourDirector.mjs';
 import { createSpellbladeAsset } from '../game/SpellbladeAssets.mjs';
 import { OneHitLiveEffects } from '../game/OneHitLiveEffects.mjs';
 import { createWhirlBlade } from '../game/whirlBlade.mjs';
+import { createChivalryBlade } from '../game/chivalryBlade.mjs';
 import { createSunderBlade } from '../game/sunderBlade.mjs';
 import { VORTEX_BLADES, createVortexBlade } from '../game/vortexBlade.mjs';
 import { VORTEX_LIT_FROM, VORTEX_TRAIL_FROM } from '../game/RemotePlayers.mjs';
@@ -19,7 +20,7 @@ import {
   ruptureRunRecipe, spatialize, steelCallRecipe, sunderDongRecipe, sunderDropRecipe, sunderForceRecipe, swingRecipe, swordHitRecipe,
   vortexCatchRecipe, vortexEndRecipe, vortexIgniteRecipe, vortexStarRecipe, vortexWhooshRecipe, wallClangRecipe,
   conductShockRecipe, coreflagrationImpactRecipe, dashRecipe, disasterAnvilRecipe, fireballImpactRecipe, frostImpactRecipe, riposteHitRecipe,
-  riposteThrustRecipe, riposteTwinkleRecipe, rigidRiposteParryRecipe, steelClangRecipe, steelRamRecipe, whirlSpinRecipe,
+  riposteThrustRecipe, riposteTwinkleRecipe, rigidRiposteParryRecipe, chivalryStrikeRecipe, parryRecipe, steelClangRecipe, steelRamRecipe, whirlSpinRecipe,
 } from '../game/sound/soundRecipes.mjs';
 import { surfaceAt } from '../game/sound/footsteps.mjs';
 import { SPELLS, spellFor } from '../../shared/src/spells.mjs';
@@ -118,7 +119,7 @@ export class ArmoryShowcase {
 
   /** Whether his palm is empty now (what he held in it has been thrown, or the showcase has its own there). */
   get emptyHanded() {
-    return Boolean(this.sheet && (this.current?.empty || this.current?.sparking));
+    return Boolean(this.sheet && (this.current?.empty || this.current?.sparking || this.current?.palm?.amount > 0.01));
   }
 
   /** The shot the showcase wants now (eased between its own), for as much as `framed` says. */
@@ -145,6 +146,7 @@ export class ArmoryShowcase {
       clearAffliction(rival, { effects: this.effects(), id: `armory-rival-${index}` });
     });
     this.whirlBlade?.set(false, this.time, { interrupted: true });
+    this.chivalryBlade?.reset();
     this.elements?.dispose();
     this.elements = null;
     this.wire = null;
@@ -178,7 +180,8 @@ export class ArmoryShowcase {
     this.current = pose;
     this.framed = keyed(this.sheet.framing.weight, t);
     const root = this.instance.root;
-    root.rotation.set(0, pose.turn, 0);
+    // (Spells & Chivalry's spin takes the whole knight round, whichever way he faces: chivalryChain.mjs)
+    root.rotation.set(0, pose.turn + (pose.plan.turn ?? 0), 0);
     root.position.set(pose.x ?? 0, pose.lift ?? 0, pose.z ?? 0);
     // dizzy after a Vortex: the whole knight rocks as he steadies (as a knight does in a fight: RemotePlayers.mjs)
     if (pose.dizzy > 0) {
@@ -223,6 +226,13 @@ export class ArmoryShowcase {
     if (pose.whirl || this.whirlBlade) {
       this.whirlBlade ??= createWhirlBlade(this.instance, { blade: VORTEX_BLADES.thirdPerson, trailParent: this.scene });
       this.whirlBlade.set(Boolean(pose.whirl), t, { dt });
+    }
+    if (pose.plan.chivalryChain || this.chivalryBlade) {
+      this.chivalryBlade ??= createChivalryBlade(this.instance, { trailParent: this.scene, end: (v, reach) => {
+        const turn = this.current.turn;
+        return this.#world(-Math.sin(turn) * reach, 1.62, -Math.cos(turn) * reach, v);
+      } });
+      this.chivalryBlade.set(pose.plan.chivalryChain ? pose.plan.layers.sword.time : null, 'fireball', t, { dt });
     }
     if (pose.disaster || pose.sparking) this.#elements(pose, dt);
     this.#palm(pose.palm, t);
@@ -316,13 +326,29 @@ export class ArmoryShowcase {
         this.#play(blockRecipe(Math.random, { heavy: false }), point, 0.8);
         break;
       }
+      // one of Spells & Chivalry's own strikes going out
+      case 'chivalry':
+        this.#play(chivalryStrikeRecipe(Math.random, { strike: cue.strike, element: cue.element }), chest, 0.8);
+        break;
+      // ...and a blow it turns aside by itself
+      case 'turned': {
+        const met = this.#between(cue.rival, 0.42);
+        if (!met) break;
+        effects.blockBurst(met.point, met.way, { parry: true });
+        effects.automaticParry(met.point);
+        this.#play(parryRecipe(), met.point, 0.8);
+        this.#play(riposteTwinkleRecipe(), met.point, 0.55);
+        break;
+      }
       case 'hit': {
         const rival = this.rivals[cue.rival];
         if (!rival) break;
         const point = this.#chest(rival.holder);
         const way = point.clone().sub(chest).normalize();
-        effects.hitBurst(point, way, { strike: cue.heavy ? 1 : 0 });
-        this.#play(swordHitRecipe(Math.random, { strike: cue.heavy ? 1 : 0, kill: Boolean(cue.heavy) }), point, 0.8);
+        effects.hitBurst(point, way, { strike: cue.heavy ? 1 : 0, thrust: Boolean(cue.thrust) });
+        if (cue.element) effects.elementalCut(point, way, cue.element);
+        this.#play(cue.thrust ? riposteHitRecipe(Math.random, { clean: true }) : swordHitRecipe(Math.random, { strike: cue.heavy ? 1 : 0, kill: Boolean(cue.heavy) }), point, 0.8);
+        if (cue.element === 'fire') this.#play(fireballImpactRecipe(), point, 0.45);
         if (cue.heavy) {
           effects.killBurst(point);
           this.#play(killRecipe(), point, 0.45);
@@ -728,6 +754,7 @@ export class ArmoryShowcase {
     this.sunderBlade?.dispose();
     this.vortexBlade?.dispose();
     this.whirlBlade?.dispose();
+    this.chivalryBlade?.dispose();
     for (const orb of Object.values(this.palmOrbs ?? {})) {
       orb.removeFromParent();
       orb.userData.dispose?.();

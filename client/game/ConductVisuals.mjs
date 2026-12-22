@@ -38,7 +38,8 @@ function stableJitter(n,t=0){
 export function conductBoltPoints(origin,end,options={}){
   return conductBoltSamples(origin,end,options).map(vec);
 }
-export function createConductDischarge(origin,end,{handOrigin=null}={}){
+// (stout: how thick beside the Line's own bolt: a passing arc is a fraction of it)
+export function createConductDischarge(origin,end,{handOrigin=null,stout=1}={}){
   const group=new THREE.Group();
   group.name='line-of-conduct-impact-and-wire';
   group.userData.conductDischarge=true;
@@ -61,7 +62,7 @@ export function createConductDischarge(origin,end,{handOrigin=null}={}){
     [.110,CONDUCT_YELLOW.body,.96],
     [.044,CONDUCT_YELLOW.highlight,1],
   ]){
-    const mesh=tube(points,radius,color,opacity);
+    const mesh=tube(points,radius*stout,color,opacity);
     mesh.userData.conductRadius=radius;
     mesh.userData.conductFlash=true;
     group.userData.conductLayers.push(mesh);
@@ -92,7 +93,7 @@ export function createConductDischarge(origin,end,{handOrigin=null}={}){
       .addScaledVector(tangent,.34);
     const branch=tube([
       start.clone(),start.clone().lerp(far,.52).addScaledVector(side,.12),far,
-    ],.024,CONDUCT_YELLOW.branch,.78,12);
+    ],.024*Math.min(1,stout*1.6),CONDUCT_YELLOW.branch,.78,12);
     branch.userData.conductFlash=true;
     branch.userData.conductFrom=i/last;
     group.add(branch);

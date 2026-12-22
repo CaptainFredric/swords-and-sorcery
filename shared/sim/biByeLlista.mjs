@@ -11,6 +11,7 @@ import {earliestFrostProximity} from './biByeProximity.mjs';
 import {SIEGE_IMPACT} from './siegeImpact.mjs';
 import {mitigateSiegeSteel,endSiegeSteel} from './siegeSteel.mjs';
 import {frostGuardFaces,frostParryContact} from './biByeFrostGuard.mjs';
+import {chivalryParries,payAutomaticParry} from '../src/ultimates.mjs';
 import { structureWorld, damageStructureSolid } from './structures.mjs';
 import {soFistFirstHit,soFistSolids} from './soFistGeometry.mjs';
 import {stepSiegeWheelContacts} from './siegeWheelContacts.mjs';
@@ -1468,7 +1469,9 @@ function detonateFrostBlast(room, projectile, point, nowSec, directVictimId = nu
     const contact={type:'bibyeFrostContact',ballistaId:projectile.ballistaId,projectileId:projectile.id,attackerId:projectile.ownerId,defenderId:victim.id,point,direct:Boolean(isDirect),exposure,at:nowSec};
     if(isDirect&&directParry){
       victim.parries=(victim.parries??0)+1;
-      room.events?.push({...contact,outcome:'parry',damage:0,staminaDrain:0});
+      const automatic=chivalryParries(victim,nowSec,{x:-projectile.velocity.x,z:-projectile.velocity.z});
+      if(automatic)payAutomaticParry(victim,nowSec);
+      room.events?.push({...contact,...(automatic?{automatic:true}:{}),outcome:'parry',damage:0,staminaDrain:0});
       continue;
     }
     if (guarded) {
