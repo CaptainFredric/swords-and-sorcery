@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {structureDefinitions} from '../../shared/sim/structures.mjs';
+import {joinStill} from './stillParts.mjs';
 
 // Bounded authored destruction: planks and straps settle as a few large pieces.
 // These meshes never contribute collision; the shared structural world owns it.
@@ -41,7 +42,11 @@ export class StructureRenderer {
         new THREE.MeshBasicMaterial({color:0x5acaff,transparent:true,opacity:.0,
           wireframe:true,depthWrite:false,blending:THREE.AdditiveBlending}));
       aura.visible=false;root.add(aura);
-      this.entries.push({def,solid,root,parts,cracks,aura,rest:root.position.clone()});
+      // (while it stands sound it is drawn as one piece of each material; its planks come out when they have to move)
+      const whole=new THREE.Group();
+      for(const {mesh} of parts)if(!cracks.includes(mesh))whole.add(mesh.clone());
+      joinStill(whole);root.add(whole);
+      this.entries.push({def,solid,root,parts,cracks,aura,whole,rest:root.position.clone()});
     }
     scene.add(this.group);
   }
@@ -65,7 +70,10 @@ export class StructureRenderer {
       const t=Math.min(1,age/.65),ease=failed?1-(1-t)**3:
         repairing?Math.pow(Math.max(0,1-resurrect/1.65),2):0;
       const [width,height,depth]=e.solid.size;
-      for(let i=0;i<e.parts.length;i++){
+      const sound=!failed&&!repairing&&fraction>=.67;
+      e.whole.visible=sound;
+      for(const {mesh} of e.parts)mesh.visible=!sound;
+      if(!sound)for(let i=0;i<e.parts.length;i++){
         const {mesh,position,rotation}=e.parts[i];mesh.position.copy(position);mesh.rotation.copy(rotation);
         if(failed||repairing){
           const side=i%2?1:-1;

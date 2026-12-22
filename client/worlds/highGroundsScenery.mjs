@@ -4,6 +4,14 @@ import { partitionHighGroundsDecks } from '../../shared/worlds/highGroundsVisual
 import { FLAG_TILE_METRES, PLANK_TILE_METRES, flagstoneTexture, floorUVs, plankTexture } from './kit/surfaceTextures.mjs';
 import { FacetBuilder, KIT_PALETTE as P, facetMesh, kitMaterials, seededRandom, shadeColor } from './kit/facetKit.mjs';
 
+// The distant waterfalls: x, z, which way each faces, how wide and how high.
+const WATERFALLS = [
+  [-265, -95, 1.15, 14, 92],
+  [275, 108, -1.9, 16, 98],
+  [-210, 290, 0.55, 13, 86],
+  [225, -295, -2.5, 14, 88],
+];
+
 // Presentation-only terrain and architectural dressing. Authoritative floors,
 // ramps and collision remain owned by shared/worlds/highGrounds.mjs.
 const pushQuad = (a, b, c, d, vertices) => {
@@ -200,6 +208,8 @@ function buildRainforestSurroundings(group, world, materials, r) {
     // Keep clear of the central playable ravine column & bridge drop view directly underneath.
     if (Math.abs(x) < 28 && Math.abs(z) < 62) continue;
     if (Math.abs(x) < 48 && Math.abs(z) > 85 && Math.abs(z) < 126) continue;
+    // (nor growing out of a waterfall's crag)
+    if (WATERFALLS.some(([wx, wz, turn]) => Math.hypot(x - wx + Math.sin(turn) * 18, z - wz + Math.cos(turn) * 18) < 52)) continue;
     const y = terrainHeight(x, z);
     // Ensure treetops beneath the arena stay well below the root shelves (Y = -9)
     // and well below the camp decks (Y = 0).
@@ -362,34 +372,88 @@ function buildRainforestSurroundings(group, world, materials, r) {
   if (ridges.instanceColor) ridges.instanceColor.needsUpdate = true;
   group.add(ridges);
 
-  // 4. Distant misty rainforest waterfalls plunging off jungle-draped cliff ridges with mist clouds.
-  const waterMat = new THREE.MeshBasicMaterial({
-    color: 0xcbeee8,
-    transparent: true,
-    opacity: 0.38,
-    side: THREE.DoubleSide,
-    depthWrite: false,
-  });
-  materials._rainforestWaterMat = waterMat;
-  for (const [wx, wz, rotY, width, height] of [
-    [-265, -95, 1.15, 14, 92],
-    [275, 108, -1.9, 16, 98],
-    [-210, 290, 0.55, 13, 86],
-    [225, -295, -2.5, 14, 88],
-  ]) {
-    const wy = terrainHeight(wx, wz);
-    const fall = new THREE.Mesh(new THREE.PlaneGeometry(width, height), waterMat);
-    fall.position.set(wx, wy + height * 0.45, wz);
-    fall.rotation.y = rotY;
-    fall.name = 'rainforest-distant-waterfall';
-    group.add(fall);
-    // Mist base puff at the waterfall plunge pool
-    const mist = new THREE.Mesh(new THREE.IcosahedronGeometry(width * 0.9, 0), waterMat);
-    mist.scale.set(1.6, 0.55, 1.6);
-    mist.position.set(wx, wy + 4, wz);
-    mist.name = 'rainforest-waterfall-mist';
-    group.add(mist);
+  // 4. Distant waterfalls, each pouring off the lip of its own crag into a bank of spray.
+  const water = fallingWater();
+  materials._rainforestWaterMat = water.fall;
+  materials._rainforestSprayMat = water.spray;
+  materials._rainforestCragMat = new THREE.MeshLambertMaterial({ color: ridgeColors[0], flatShading: true });
+  group.userData.water = water;
+  let crag = 0;
+  for (const [wx, wz, rotY, width, height] of WATERFALLS) {
+    const place = new THREE.Group();
+    place.position.set(wx, terrainHeight(wx, wz), wz);
+    place.rotation.y = rotY;
+    const named = (mesh, name) => { mesh.name = name; place.add(mesh); return mesh; };
+    named(new THREE.Mesh(cragGeometry(width, height, 71 + crag++), materials._rainforestCragMat), 'rainforest-waterfall-crag');
+    named(new THREE.Mesh(fallGeometry(width, height), water.fall), 'rainforest-distant-waterfall').renderOrder = 1;
+    for (const [x, y, z, size] of [[0, 5, 9, 2.1], [-width * 0.7, 3, 12, 1.5], [width * 0.8, 2, 11, 1.6]]) {
+      const spray = named(new THREE.Mesh(sprayGeometry(width * size), water.spray), 'rainforest-waterfall-mist');
+      spray.position.set(x, y + width * size * 0.45, z);
+      spray.scale.y = 0.6; // (a low bank, its foot faded out before it meets the ground)
+      spray.renderOrder = 2;
+    }
+    group.add(place);
   }
+}
+
+/** The crag a waterfall comes off: a broken block, sunk in the valley, its brow a little back from the water's lip. */
+function cragGeometry(width, height, seed) {
+  const rand = seededRandom(seed);
+  const geometry = new THREE.BoxGeometry(width * 5, height * 1.5, 46, 6, 5, 2).toNonIndexed();
+  const at = geometry.attributes.position, moved = new Map();
+  for (let i = 0; i < at.count; i += 1) {
+    const [x, y, z] = [at.getX(i), at.getY(i), at.getZ(i)], key = `${x.toFixed(1)},${y.toFixed(1)},${z.toFixed(1)}`;
+    if (!moved.has(key)) {
+      const out = Math.abs(x) / (width * 2.5), up = y / (height * 0.75), middle = out < 0.5;
+      moved.set(key, [
+        x * (1 - 0.3 * Math.max(0, up)) + (rand() - 0.5) * width * 0.5,
+        y - (up > 0.9 ? out * out * height * 0.42 : 0) + (middle ? 0 : (rand() - 0.5) * height * 0.12),
+        // (behind the water the face stays back; to either side it comes forward in buttresses)
+        z + (z > 1 ? (middle ? -rand() * 2 : rand() * 9) - out * out * 16 : 0),
+      ]);
+    }
+    at.setXYZ(i, ...moved.get(key));
+  }
+  geometry.translate(0, height * 0.25, -24);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+/** The water: narrow at the lip, spreading as it falls; `uv` runs across it and down it in metres. */
+function fallGeometry(width, height) {
+  const geometry = new THREE.PlaneGeometry(width, height, 8, 16), at = geometry.attributes.position, uv = geometry.attributes.uv;
+  for (let i = 0; i < at.count; i += 1) {
+    const down = 1 - uv.getY(i), side = uv.getX(i) * 2 - 1;
+    at.setXYZ(i, side * width * (0.24 + 0.3 * down * down), height * (1 - down), 1 + 9 * Math.sqrt(down));
+  }
+  return geometry;
+}
+
+function sprayGeometry(radius) {
+  const geometry = new THREE.CircleGeometry(radius, 24);
+  const shade = new Float32Array(geometry.attributes.position.count * 4).fill(1);
+  for (let i = 1; i < shade.length / 4; i += 1) shade[i * 4 + 3] = 0;
+  geometry.setAttribute('color', new THREE.BufferAttribute(shade, 4));
+  return geometry;
+}
+
+/** The waterfalls' materials. `update(time)` keeps the water coming down. */
+function fallingWater() {
+  const uTime = { value: 0 };
+  const fall = new THREE.MeshBasicMaterial({ color: 0xe6f7f3, transparent: true, side: THREE.DoubleSide, depthWrite: false });
+  fall.defines = { USE_UV: '' };
+  fall.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = uTime;
+    shader.fragmentShader = `uniform float uTime;
+float strand(float x, float y, float n) { float c = floor(x * n), f = fract(x * n) - .5; float r = fract(sin(c * 12.9898 + n) * 43758.5453);
+  return (1. - 4. * f * f) * (.45 + .55 * sin(y * (5. + 4. * r) - uTime * (1.5 + r) + r * 40.)); }
+${shader.fragmentShader}`.replace('#include <color_fragment>', `#include <color_fragment>
+  float side = abs(vUv.x * 2. - 1.), down = 1. - vUv.y;
+  float water = .5 + .3 * strand(vUv.x, down, 9.) + .3 * strand(vUv.x + .03, down, 17.);
+  diffuseColor.a *= clamp(water, 0., 1.) * (1. - smoothstep(.45, 1., side + .18 * strand(.3, down * 3., 5.))) * smoothstep(1., .86, down) * .8;`);
+  };
+  const spray = new THREE.MeshBasicMaterial({ color: 0xdff2ee, transparent: true, opacity: 0.62, vertexColors: true, side: THREE.DoubleSide, depthWrite: false });
+  return { fall, spray, update: (time) => { uTime.value = time; } };
 }
 
 /** No added collision. The ravine remains dangerous, but sits cleanly within
