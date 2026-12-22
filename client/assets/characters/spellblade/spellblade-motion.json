@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "sha256": "a2e0da3525975b88e993aa810a308ada0be8545cc40ff9bd8262ff539993d3df",
-  "bytes": 1063780,
+  "sha256": "6604de9e38f1c92fb8fdad0cefae9ece433d29cf3644cc7847e4fe1f686b59ac",
+  "bytes": 1114144,
   "canonicalSha256": "b43e5c3fb0c60a0a722577e0fad266efb3eef0f260fd88698e81192f41d10e80",
   "candidateSha256": "9dae42a815f4108afab4fdab95673293422283b677ea97f06ac0375ba50516a1",
   "fps": 30,
@@ -91,6 +91,12 @@
       "durationSec": 0.3,
       "frames": 73,
       "source": "Spellblade Candidate v3 technique actions, Blender authored"
+    },
+    {
+      "name": "AllNatural_Crawl_Pat",
+      "durationSec": 2.05,
+      "frames": 64,
+      "source": "authored by tools/assets/build-disaster-crawl.mjs"
     }
   ],
   "predecessorMotionSha256": "fd67e1f2be80fe1f901b177522841e6a6f55c095bf2f5964c71e5d4b49a2a687",

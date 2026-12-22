@@ -387,6 +387,7 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
       // feet on ground an enemy's Sunder has torn: no sprint while they are (for my own prediction, and the HUD)
       tornGround: Boolean(p.tornGround),
       crouched: Boolean(p.crouched),
+      ...(p.prone ? { prone: true } : {}),
       flight: Boolean(p.flight),
       ...(room.inspectionEnabled && p.inspectionFrozen ? { inspectionFrozen: true } : {}),
       ...(room.localTutorial && p.id === room.tutorialRival?.id ? {
@@ -490,6 +491,7 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
       ...(disasterWaves.has(p.id)?{oneHitWaveId:disasterWaves.get(p.id)}:{}),
       ultimateState: p.ultimateState ? {
         id: p.ultimateState.id, phase: p.ultimateState.phase, commitAt: p.ultimateState.commitAt, until: p.ultimateState.until,
+        ...(p.ultimateState.gag ? { gag: p.ultimateState.gag } : {}),
         ...(p.ultimateState.oneHit ? { oneHit: { ...p.ultimateState.oneHit, tiers: { ...p.ultimateState.oneHit.tiers } } } : {}),
         ...(Number.isFinite(p.ultimateState.teleportHoldAt) ? { teleportHoldAt: p.ultimateState.teleportHoldAt } : {}),
         ...(p.ultimateState.groundRelease ? { groundRelease: {...p.ultimateState.groundRelease} } : {}),

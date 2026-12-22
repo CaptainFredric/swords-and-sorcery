@@ -2,7 +2,7 @@
 // skin, no textures) that the client lays over the canonical spellblade.glb by bone name. It carries the revised first cut
 // and the Sword Technique clips the animation plan asks for (the server's blade is shared/src/swordTechniqueContracts.mjs;
 // server/tests/spellblade-motion-sidecar.test.mjs holds these clips to it).
-// The canonical GLB is not touched.
+// The canonical GLB is not touched. (Rebuilt, it wants the crawl added again: tools/assets/build-disaster-crawl.mjs.)
 //
 //   node tools/assets/build-spellblade-motion.mjs --candidate /path/to/argon/spellblade.glb [--check]
 //

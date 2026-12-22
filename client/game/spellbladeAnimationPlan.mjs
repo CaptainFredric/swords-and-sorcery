@@ -6,6 +6,7 @@ import { ULTIMATES } from '../../shared/src/ultimates.mjs';
 import { disasterHolding, disasterWindupSec } from './oneHitCamera.mjs';
 import { ONE_HIT_AERIAL_DURATION } from '../../shared/src/oneHitInfusions.mjs';
 import { ONE_HIT_RULES } from '../../shared/src/oneHitOfWondersRules.mjs';
+import { CRAWL, crawlClipTime, lightningArrivalGag } from '../../shared/src/disasterGags.mjs';
 import { chainPresentation, movingCutTurn } from './swordChainPresentation.mjs';
 import { RIPOSTE_BRACE_SEC, RIPOSTE_RECENT_GUARD_SEC, riposteBraceBlade } from './riposteBracePresentation.mjs';
 
@@ -104,7 +105,9 @@ function attackPlan(player, serverNow, { guarded = false, localTime = serverNow 
 //            and vortex phases, without a separate floating-idle pose;
 //   the two charges: ONLY the genuinely held Lightning aim, on ground or in air;
 //   arrivalGag / arrivalGagBack: Gemini's faceplant and flat-on-his-back kip-up, cosmetic stand-ins for the arrival
-//            slam now and then (below), one or the other evenly.
+//            slam now and then (below), one or the other evenly;
+//   crawl:   the wounded soldier's: flat on the floor, the hilt lifted and patted down. Its own wind-up, now and then,
+//            or an arrival's. From the motion sidecar (tools/assets/build-disaster-crawl.mjs).
 // Nothing here moves a bone: the debris goes where the blade really is.
 export const DISASTER_CLIPS = Object.freeze({
   ground: Object.freeze({ clip: 'AllNatural_Ground_DualSpin_Slam', contact: 0.983, duration: 1.44 }),
@@ -115,43 +118,13 @@ export const DISASTER_CLIPS = Object.freeze({
   chargeAir: Object.freeze({ clip: 'AllNatural_Lightning_Charge_Air', duration: 0.8 }),
   arrivalGag: Object.freeze({ clip: 'AllNatural_Lightning_Faceplant_PopUp', duration: 1.35 }),
   arrivalGagBack: Object.freeze({ clip: 'AllNatural_Lightning_FlatDrop_PopUp', duration: 1.35 }),
+  crawl: Object.freeze({ clip: CRAWL.clip, contact: CRAWL.contact, duration: CRAWL.duration }),
 });
 const DISASTER_CLIP_NAMES = new Set(Object.values(DISASTER_CLIPS).map((entry) => entry.clip));
 
-// How often a Full Lightning ground arrival lands on its face instead of the slam. Purely cosmetic: the server's
-// strike, its timing and its debris are the same either way. The odds follow the aim the player held: a near-instant
-// release (a panicked blink) faceplants half the time; otherwise a short aim rarely does and a long, greedy charge
-// does more and more often. (The rates are first guesses, for playtesting.)
-export const ARRIVAL_GAG_ODDS = Object.freeze({ tapSec: 0.2, tap: 0.5, base: 0.08, longSec: 3, long: 0.5 });
-let arrivalGagOverride = null;
-/** For previews and captures: 0 never, 1 always; null returns to the held-aim odds. */
-export function setLightningArrivalGagChance(chance) {
-  arrivalGagOverride = chance === null || chance === undefined ? null : Math.max(0, Math.min(1, Number(chance) || 0));
-}
-/** The faceplant's odds for an arrival whose aim was held this long (seconds). */
-export function lightningArrivalGagOdds(heldSec) {
-  const held = Math.max(0, Number(heldSec) || 0), o = ARRIVAL_GAG_ODDS;
-  if (held < o.tapSec) return o.tap;
-  const t = Math.min(1, (held - o.tapSec) / (o.longSec - o.tapSec));
-  return o.base + (o.long - o.base) * t * t * (3 - 2 * t);
-}
-/**
- * Whether this arrival is the faceplant. Never with Full Gale (its infusion owns the landing). Decided from the
- * player, the commit time and the held aim alone, so every client draws the same knight on his face.
- */
-export function lightningArrivalGag(player, action) {
-  if (((action?.oneHit?.tiers ?? action?.preparedTiers ?? {}).gale ?? 0) >= 2) return false;
-  const commitAt = finite(action?.commitAt, 0);
-  const chance = arrivalGagOverride ?? lightningArrivalGagOdds(commitAt - finite(action?.teleportHoldAt, commitAt));
-  if (!(chance > 0)) return false;
-  const seed = `${player?.id ?? ''}:${Math.round(commitAt * 1000)}`;
-  let h = 2166136261;
-  for (let i = 0; i < seed.length; i++) h = Math.imul(h ^ seed.charCodeAt(i), 16777619);
-  const draw = (h >>> 0) / 4294967296;
-  if (!(draw < chance)) return false;
-  // which way he lands: on his face or flat on his back, evenly (the hash's low bit, independent of the odds)
-  return (h & 1) ? 'back' : 'face';
-}
+// The jokes themselves (an arrival on his face, flat on his back, or the crawl) are decided in shared/src/disasterGags.mjs:
+// the server knows the crawl too, whose knight really is down on the floor.
+export { ARRIVAL_GAG_ODDS, lightningArrivalGag, lightningArrivalGagOdds, setLightningArrivalGagChance, setCrawlGagChance } from '../../shared/src/disasterGags.mjs';
 
 // The white-flag defeat (cosmetic): decided as he falls, the knight throws his sword down at once and stays on his
 // feet, stubbornly en garde with a white flag until he respawns, already on the killfeed. He is the player's no
@@ -290,6 +263,12 @@ function disasterPlan(player, serverNow) {
   const authored = (entry, time, extra = {}) => ({
     ...fixed(entry.clip, Math.min(entry.duration - 1 / 60, time)), ...extra, disaster: true,
   });
+  const crawl = airborne ? null : crawlClipTime(player, action, serverNow);
+  if (crawl !== null) {
+    const since = serverNow - finite(action.commitAt, serverNow);
+    return { ...authored(DISASTER_CLIPS.crawl, crawl, { blend: Number.isFinite(action.teleportHoldAt) ? .04 : .08 }),
+      ...provisional(SLAM_CONTACT + (since < 0 ? since : since * .75)) };
+  }
   if (action.phase === 'startup') {
     // the held Full Lightning aim: its own charge, looping, on the ground or in the air
     if (disasterHolding(action)) {
