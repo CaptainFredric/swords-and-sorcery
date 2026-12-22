@@ -1,5 +1,7 @@
 # Spellblade concept scorecard
 
+December 22, sign-off: the creator accepted every region on the December 20 rebuild (the concept sculpt's own plates on production's skeleton, the forged helmet and the book sword), judged in the running game in Castleward with its own lights and cloth, standing, from the front, back and both sides. The trim reads a little paler than the concept's warm tan; accepted as it is. The book guard is intended: it matches the book-and-sword emblem. The notes in the rows below describe earlier passes.
+
 November 3: the Spellblade is now the creator's Hyper3D Rodin model of the concept, fitted to the game's rig and actions by `tools/blender/characters/spellblade/rodin/`. Every region below is re-opened for review against the concept on that model.
 
 November 3, after review: the sword is its own part (blade and crossguard, with its own grip and pommel; Rodin had fused the fist onto the guard) and turns in the fist so its flat lies where the kit's did; the sword hand no longer twists the wrist; the helmet and cape seams no longer tear in a dash; first person draws the gauntlets, both hands and the sword at one scale. See `tools/blender/characters/spellblade/rodin/README.md`.
@@ -25,17 +27,17 @@ Cameras and landmark annotations live in `review/concept_views.json`. Ratios are
 
 | Region | Deciding view | Status | Notes |
 | --- | --- | --- | --- |
-| Helmet crown | Helmet detail, front, side | In review | Sloped crown planes to a smaller top, brow band, centred brass plate to a point, crest at the back stepping down. |
-| Helmet face and cheeks | Helmet detail, front | In review | Glyph layout from row scans; lit panels in the lightest steel; open face bottom; 6.64 head-heights. |
-| Head scale | Front, side, back | In review | 5.6 to 6.2 heads (head scaled 0.88). Concept 6.5 to 7.5; the remainder is kept for readability at distance. |
-| Shoulder span | Front, back | In review | 0.49 to 0.42 of height (concept about 0.37 to 0.38); arms moved in with their bones. |
-| Scarf | Front, side, back | In review | Collar plus thicker lower roll with a front V, overlapped by the shoulders, one hanging end; ray-fitted. |
-| Back banner | Back, side | In review | Straight sides, stepped hem, light border; stands off the back toward the hem for side mass. Length and width unchanged against the concept. |
-| Torso depth | Side | Open | Breastplate and backplate depth untouched so far; judge again after the banner change. |
-| Front tabard | Front | In review | Straight sides, stepped hem and border; shortened and narrowed to the concept (hem 0.26 vs 0.28, width 0.15 vs 0.14). |
-| Belt and hangers | Front | Close | Buckle, diamond and hangers present. |
-| Arms and gauntlets | Front | In review | Spell hand opened to the cupped pose; brass wrist rims on both vambraces. |
-| Legs and boots | Front, boots detail | In review | Knees and boots rebuilt; taller toe box and armoured heel plate added. |
-| Sword | Weapon detail, front trace | In review | Rebuilt: wide bevelled blade, chisel tip, square brass guard with pyramid caps, diamond gem frame, faceted pommel; first person matches. |
-| Materials and values | In game | Open | Base colors are already dark; the pale look is the bright review lighting. Judge under the game's own lighting before changing materials. |
+| Helmet crown | Helmet detail, front, side | Accepted | Sloped crown planes to a smaller top, brow band, centred brass plate to a point, crest at the back stepping down. |
+| Helmet face and cheeks | Helmet detail, front | Accepted | Glyph layout from row scans; lit panels in the lightest steel; open face bottom; 6.64 head-heights. |
+| Head scale | Front, side, back | Accepted | 5.6 to 6.2 heads (head scaled 0.88). Concept 6.5 to 7.5; the remainder is kept for readability at distance. |
+| Shoulder span | Front, back | Accepted | 0.49 to 0.42 of height (concept about 0.37 to 0.38); arms moved in with their bones. |
+| Scarf | Front, side, back | Accepted | Collar plus thicker lower roll with a front V, overlapped by the shoulders, one hanging end; ray-fitted. |
+| Back banner | Back, side | Accepted | Straight sides, stepped hem, light border; stands off the back toward the hem for side mass. Length and width unchanged against the concept. |
+| Torso depth | Side | Accepted | Breastplate and backplate depth untouched so far; judge again after the banner change. |
+| Front tabard | Front | Accepted | Straight sides, stepped hem and border; shortened and narrowed to the concept (hem 0.26 vs 0.28, width 0.15 vs 0.14). |
+| Belt and hangers | Front | Accepted | Buckle, diamond and hangers present. |
+| Arms and gauntlets | Front | Accepted | Spell hand opened to the cupped pose; brass wrist rims on both vambraces. |
+| Legs and boots | Front, boots detail | Accepted | Knees and boots rebuilt; taller toe box and armoured heel plate added. |
+| Sword | Weapon detail, front trace | Accepted | Rebuilt: wide bevelled blade, chisel tip, square brass guard with pyramid caps, diamond gem frame, faceted pommel; first person matches. |
+| Materials and values | In game | Accepted | Base colors are already dark; the pale look is the bright review lighting. Judge under the game's own lighting before changing materials. |
 | Spell hand VFX | Front | Runtime | Glow orb and pixel particles belong to the game effects, not the mesh. |
