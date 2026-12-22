@@ -190,12 +190,15 @@ try{
  console.log('[BI-BYE OPERATOR DUCK]',JSON.stringify({before:operatorUpright,during:operatorDuck,
    drop:operatorUpright.helmY-operatorDuck.helmY}));
  await screenshot('04-continuous-braced-spin');
+ // The stop is over in well under a second and a runner without a GPU answers about once in 1.3: the page notes the
+ // first snapshot of it as it comes, and is asked for that.
+ await evaluate("(() => {window.__bibyeSettle=null;window.__ssLink.local.on('snapshot',s=>{const b=s?.bibyeBallista;if(!window.__bibyeSettle&&b?.sweep?.phase==='settle')window.__bibyeSettle={phase:b.sweep.phase,readyAt:b.skill?.readyAt};});})()");
  // True left-click: Fire becomes a stop request, not a free projectile.
  await send('Input.dispatchMouseEvent',{type:'mousePressed',x:inputElement.x,y:inputElement.y,button:'left',clickCount:1});
  await sleep(130);
  await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:inputElement.x,y:inputElement.y,button:'left',clickCount:1});
- const settling=await until(async()=>{const s=await observe();return s?.ballista?.sweep?.phase==='settle'?s:false;},'Fire: physical stop/settle',40);
- assert.equal(settling.ballista.skill.readyAt,0);
+ const settling=await until(()=>evaluate('window.__bibyeSettle'),'Fire: physical stop/settle',40);
+ assert.equal(settling.readyAt,0);
  await screenshot('05-authored-settle');
  const resolved=await until(async()=>{const s=await observe();return s?.ballista?.skill?.phase==='idle'&&!s?.ballista?.sweep&&s.ballista.skill.readyAt>s.at?s:false;},'machine-owned Skill cooldown begins on resolution',100);
  const shot=await until(async()=>{const s=await observe();return s?.ballista?.smallBoltReadyAt>mounted.ballista.smallBoltReadyAt?s:false;},'physical Bolt I release advances its real recock clock',90);
