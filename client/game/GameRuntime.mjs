@@ -1839,7 +1839,14 @@ export class GameRuntime {
       if(wrecked)this.encounters.machineDestroyed(event.machineId??event.ballistaId,event.attackerId??event.killerId??null);
       // a siege machine's Skill swapped from the seat: said plainly, and kept as the loadout's choice
       if (event.type === 'standbyTentSwap' && event.playerId === this.playerId) {
-        this.standbyFlyover = createStandbyFlyover(event, performance.now());
+        if (Number.isFinite(event.exitFacing)) {
+          this.input.yaw = event.exitFacing;
+          this.input.pitch = 0;
+        }
+        this.chase = 1;
+        this.standbyFlyover = createStandbyFlyover(event, performance.now(), {
+          priorThirdPerson: Boolean(this.onFootThirdPerson),
+        });
       }
       if (event.type === 'siegeSkillChosen' && event.playerId === this.playerId) {
         this.hud.flashText(`SKILL · ${(SIEGE_SKILL_NAMES[event.skill] ?? event.skill).toUpperCase()}`, '', 900);
@@ -4492,6 +4499,7 @@ export class GameRuntime {
   // the view is in the helm (fallen, or between matches): no chase, and my own body is not drawn
   #viewInHelm(nowMs, dt) {
     this.disasterReveal = null;
+    this.standbyFlyover = null;
     if (!this.chase && !this.remotePlayers.self?.root.visible) return;
     this.chase = 0;
     this.chaseOut = 0;
@@ -5123,7 +5131,7 @@ export class GameRuntime {
         : stepDisasterReveal(this.disasterReveal, this.localAuth, serverNow, dt, this.chase);
       const cinematic = !this.inspectionFree &&
         (disasterCameraWanted(this.localAuth, serverNow) || (this.disasterReveal?.remaining ?? 0) > 0 ||
-          whirlCameraWanted(this.localAuth, serverNow));
+          whirlCameraWanted(this.localAuth, serverNow) || Boolean(this.standbyFlyover));
       this.chase = stepChase(this.chase ?? 0,
         (this.onFootThirdPerson && !this.inspectionFree &&
           !this.localAuth.operatingBallistaId&&!this.localAuth.operatingRamId&&!this.localAuth.operatingFightFlightId) ||
@@ -5785,8 +5793,11 @@ export class GameRuntime {
       if (sample) {
         camera.position.set(sample.pos.x, sample.pos.y, sample.pos.z);
         camera.lookAt(sample.look.x, sample.look.y, sample.look.z);
+        camera.updateMatrixWorld(true);
         firstPerson = false;
       } else {
+        // Inherit the player's prior mode seamlessly: third stays third, first glides back into first.
+        this.chase = this.standbyFlyover.priorThirdPerson ? 1 : 0.85;
         this.standbyFlyover = null;
       }
     }
