@@ -48,7 +48,7 @@ export function withRestlessLadders(world,state){
  for(const l of placed){
    const w=walls[l.wall],z0=w.baseZ,z1=w.z-(l.wall===0?1.8:1.9);
    ramps.push({id:'siege-ladder-'+l.id,axis:'z',minX:l.position.x-1.3,
-      maxX:l.position.x+1.3,minZ:z0,maxZ:z1,startY:0,endY:w.height});
+      maxX:l.position.x+1.3,minZ:z0,maxZ:z1,startY:0,endY:w.height,ladder:true});
    // Thin continuous side rails give real carried equipment a collision
    // silhouette without turning its climbable centre into a solid barrier.
    for(const side of [-1,1])for(let i=0;i<6;i++){

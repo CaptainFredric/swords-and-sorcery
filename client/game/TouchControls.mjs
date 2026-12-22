@@ -918,13 +918,13 @@ export class TouchControls {
       // Mounted weapon recovery uses the same dark shade/fill as spell
       // cooldowns. The controls own this information, not the giant status
       // banner in the middle of the Ballista's sightline.
-      const setMountedRecovery=(button,remaining,total)=>{
+      const setMountedRecovery=(button,remaining,total,{showTimer=true}={})=>{
         if(!button)return;
         const value=Math.max(0,remaining);
         button.classList.toggle('cooling',value>.01);
         button.style.setProperty('--cooldown',String(Math.min(1,value/Math.max(.1,total))));
         const timer=button.querySelector('.touch-timer');
-        if(timer)timer.textContent=value>.01?value.toFixed(value<2&&!Number.isInteger(value)?1:value<1?1:0):'';
+        if(timer)timer.textContent=(showTimer&&value>.01)?value.toFixed(value<2&&!Number.isInteger(value)?1:value<1?1:0):'';
       };
       if (drag && db) {
         this.#clearDragOonFlightStates();
@@ -949,7 +949,7 @@ export class TouchControls {
           const share=(x)=>x.remaining/Math.max(.1,x.total);
           const second=share(reload)>share(skillShade)?reload:skillShade;
           setMountedRecovery(this.buttons.attack,first,bl.upperRecockSec??BI_BYE_WEAPONS.upperRecock);
-          setMountedRecovery(this.buttons.siegeSkill,second.remaining,second.total);
+          setMountedRecovery(this.buttons.siegeSkill,second.remaining,second.total,{showTimer:false});
           const sweep=biByeSweepCooldownView(bl,serverNow);
           setMountedRecovery(this.buttons.siegeSweep,sweep.remaining,sweep.total);
           this.buttons.siegeSweep?.setAttribute('aria-label',sweep.remaining>.01
@@ -965,19 +965,19 @@ export class TouchControls {
           setMountedRecovery(this.buttons.attack,recovery,cycle);
           setMountedRecovery(this.buttons.ramFlick,recovery,cycle);
           setMountedRecovery(this.buttons.dash,Math.max(0,(rb.shuntReadyAt??0)-serverNow),5.5);
-          setMountedRecovery(this.buttons.siegeSkill,skillShade.remaining,skillShade.total);
+          setMountedRecovery(this.buttons.siegeSkill,skillShade.remaining,skillShade.total,{showTimer:false});
         }else if(med&&ms){
           // the harpoon's reload (and a launcher put out of action) shade HARPOON like any recovering weapon
           const h=ms.harpoon??{};
           const down=ms.launcher?.downFor??0;
           setMountedRecovery(this.buttons.attack,down||(h.state==='reloading'?(h.reloadIn??0):0),down?8:Math.max(.2,h.reloadTotal??1));
-          setMountedRecovery(this.buttons.siegeSkill,skillShade.remaining,skillShade.total);
+          setMountedRecovery(this.buttons.siegeSkill,skillShade.remaining,skillShade.total,{showTimer:false});
           setMountedRecovery(this.buttons.guard,0,1);
           setMountedRecovery(this.buttons.jump,ms.leapIn??0,Math.max(.5,ms.leapTotal??1.8));
         }else if(flight&&fb){
           // Fire Away / Narrow / Ascension use the same recovering ink as
           // spells, not a separate READY panel. Active Skills have no shade.
-          setMountedRecovery(this.buttons.siegeSkill,skillShade.remaining,skillShade.total);
+          setMountedRecovery(this.buttons.siegeSkill,skillShade.remaining,skillShade.total,{showTimer:false});
         }else{
           for(const action of ['attack','guard','jump','crouch','interact','ramFlick','siegeSkill','siegeSweep'])
             setMountedRecovery(this.buttons[action],0,1);
@@ -1107,7 +1107,7 @@ export class TouchControls {
           // that cannot act now is dimmed, one in use is lit
           for(const [button,view] of [[this.buttons.attack,fire],[this.buttons.guard,release],[this.buttons.jump,leap],[this.buttons.siegeSkill,skill]]){
             if(!button)continue;
-            setMountedRecovery(button,view?.remaining??0,view?.total??1);
+            setMountedRecovery(button,view?.remaining??0,view?.total??1,{showTimer:button!==this.buttons.siegeSkill});
             button.classList.toggle('med-blocked',Boolean(view?.blocked)&&!((view?.remaining??0)>0));
             button.classList.toggle('med-active',Boolean(view?.active));
           }
@@ -1138,9 +1138,13 @@ export class TouchControls {
 
         if(this.buttons.siegeSkill&&!med){
           const button=this.buttons.siegeSkill,machine=flight?fb:ram?rb:bl,skill=machine?.skill,remaining=Math.max(0,(skill?.readyAt??0)-serverNow);
-          const label=flight?(skill?.phase==='active'?(flightSkillId==='narrowToOne'?(skill.trackingState==='noClearShot'?'NO SHOT':skill.trackingState==='sightLost'?'SIGHT LOST':skill.trackingState==='locked'?'LOCKED':skill.trackingState==='preview'?'MARKED':'ACQUIRE'):
+          const rawLabel=flight?(skill?.phase==='active'?(flightSkillId==='narrowToOne'?(skill.trackingState==='noClearShot'?'NO SHOT':skill.trackingState==='sightLost'?'SIGHT LOST':skill.trackingState==='locked'?'LOCKED':skill.trackingState==='preview'?'MARKED':'ACQUIRE'):
             flightSkillId==='doNotStopMyAscension'?'CHARGE':'FIRE AWAY'):
             flightSkillShort):siegeSkillControlLabel(machine,serverNow);
+          const readyLabel=ram?(skill?.id==='longArmToTheJaw'?'LAUNCH':skill?.id==='hellpingHand'?'OPEN HAND':'PRIME')
+            :(skill?.id==='lookAroundAndFindOut'?'SPIN':skill?.id==='coldHowTouching'?'ACTIVATE':'PRIME II');
+          // Keep the skill button free of numeric countdowns; the sweeping shade carries cooldown progress.
+          const label=/^\d+(?:\.\d+)?s$/i.test(rawLabel)?readyLabel:rawLabel;
           button.hidden=!mounted;button.querySelector('span').textContent=label==='II PREPARING'?'II PREP':label==='II RELEASING'?'II RELEASE':label;
           button.setAttribute('aria-label',`${flight?flightSkillName:ram?(skill?.id==='longArmToTheJaw'?'Long Arm to the Jaw':skill?.id==='hellpingHand'?'HELLping Hand':'Beat to the Punch'):(skill?.id==='coldHowTouching'?'Cold, How Touching':skill?.id==='lookAroundAndFindOut'?'Look Around and Find Out':'Bolt to the Occasion')}: ${skill?.phase==='primed'&&ram?'primed, increasingly unstable':remaining>0&&skill?.phase==='idle'?Math.ceil(remaining)+' seconds cooldown':label}`);
           if (flight) {
@@ -1391,7 +1395,7 @@ export class TouchControls {
       if (spec.ariaLabel) btn.setAttribute('aria-label', spec.ariaLabel);
       btn.setAttribute('aria-disabled', spec.disabled ? 'true' : 'false');
       btn.classList.toggle('is-disabled', Boolean(spec.disabled));
-      if (spec.total != null) setMountedRecovery(btn, spec.remaining ?? 0, spec.total);
+      if (spec.total != null) setMountedRecovery(btn, spec.remaining ?? 0, spec.total, { showTimer: btn !== this.buttons.siegeSkill });
     };
 
     paintButton('siegeView', view.actions.siegeView);

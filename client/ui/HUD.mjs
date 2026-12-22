@@ -792,7 +792,7 @@ export class HUD {
       tile.classList.toggle('blocked',Boolean(mountedSkill.blocked));
       tile.classList.toggle('wide-name',mountedSkill.kind==='medescision');
       tile.querySelector('strong').textContent=mountedSkill.state==='COOLDOWN'
-        ?mountedSkill.remaining.toFixed(1)+'s':mountedSkill.state;
+        ?'COOLING':mountedSkill.state;
       tile.title=mountedSkill.hint;
     }
     // Mounted players already have HP/parts, U Skill and E Sharp Turn tiles.

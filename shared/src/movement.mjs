@@ -1,4 +1,4 @@
-import { ceilingAbove, resolvePlayerWorld, surfaceHeightAt, segmentAabbHit } from './collision.mjs';
+import { ceilingAbove, ladderSurfaceAt, resolvePlayerWorld, surfaceHeightAt, segmentAabbHit } from './collision.mjs';
 import { CROUCH, postureOf, roomToStand } from './body.mjs';
 import { edgeLimitPoint } from './edgeBoundary.mjs';
 import { tailwindStep } from './tailwind.mjs';
@@ -341,8 +341,27 @@ export function movePlayer(previous, input, dt, nowSec, world) {
     state.velocity.y = 0;
     state.grounded = true;
     state.ejectionFallExempt = false;
-  } else if (ground === null || state.position.y > ground + 0.001) {
-    state.grounded = false;
+  } else {
+    // Deployed siege ladders are steep (~49 deg): jumping into one mid-air must grab
+    // onto the rungs instead of phasing straight underneath/through the ladder plane.
+    const ladderHit = ladderSurfaceAt(state.position.x, state.position.z, world);
+    const bodyHeight = postureOf(state).height;
+    let caughtLadder = false;
+    if (ladderHit && ladderHit.y > state.position.y && ladderHit.y <= state.position.y + bodyHeight + 0.25) {
+      const prevLadder = ladderSurfaceAt(startX, startZ, world);
+      const enteredFromFront = !prevLadder || prevLadder.y <= beforeY + 0.9;
+      const droppedOntoRung = state.velocity.y <= 0 && beforeY >= ladderHit.y - 0.85;
+      if (enteredFromFront || droppedOntoRung) {
+        state.position.y = ladderHit.y;
+        state.velocity.y = 0;
+        state.grounded = true;
+        state.ejectionFallExempt = false;
+        caughtLadder = true;
+      }
+    }
+    if (!caughtLadder && (ground === null || state.position.y > ground + 0.001)) {
+      state.grounded = false;
+    }
   }
 
   return state;

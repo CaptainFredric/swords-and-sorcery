@@ -1037,10 +1037,8 @@ function soundTheEnd(snapshot) {
   // music/voice cannot drown out the absurdly modest last coin.
   if (snapshot.mode === 'RENOWN_TRIALS' && !won) return;
   music.stinger(won ? 'victory' : 'defeat');
-  // the defeat made official: now and then, that he never thought this day would come; if not, the protest that he
-  // is a knight (unless he just said so as he fell). A win is the stinger's (MIGHT MAKES... KNIGHT! is for force)
-  // Do not speak an ordinary defeat quip over the Renowner's solemn verdict.
-  if (won || snapshot.mode === 'RENOWN_TRIALS') return;
+  // Do not speak an ordinary defeat quip over the Renowner's solemn verdict or Restless Day's finale.
+  if (won || snapshot.mode === 'RENOWN_TRIALS' || snapshot.mode === 'RESTLESS_DAY') return;
   // (the results he had promised were somebody else's: there must be some sort of error)
   const promised = runtime?.encounters?.glory?.has(socket.playerId) ? ['gloryAnnounced'] : [];
   for (const say of linesFor(socket.playerId, ['matchLost'], { facts: promised })) {
@@ -1105,6 +1103,33 @@ function updateEnd(snapshot) {
     rematchButton.classList.remove('hidden');
     rematchButton.textContent = 'PLAY AGAIN';
     rematchCopy.textContent = 'Begin another round of Siege Blades.';
+    return;
+  }
+  if (snapshot.mode === 'RESTLESS_DAY') {
+    const me = snapshot.players.find((p) => p.id === socket.playerId);
+    const won = Boolean(me?.team && snapshot.winnerTeam === me.team);
+    const isSundown = snapshot.finishReason === 'sundown' || snapshot.modeState?.finish === 'sleep' || snapshot.modeState?.sundown;
+    winnerTitle.textContent = isSundown
+      ? (won ? 'REST ASSURED' : 'PERHAPS ANOTHER DAY...')
+      : (won ? 'VICTORY' : "IT'S NOT RIGHT WITHOUT THE RIGHTFUL RENOWNER...");
+    const outcomeSummary = isSundown
+      ? 'RESTLESS DAY · SUNDOWN — THE ATTACKERS FELL ASLEEP'
+      : 'RESTLESS DAY · THE RIGHTFUL RENOWNER FALLS — SURRENDER';
+    const roleSummary = isSundown
+      ? (won ? 'Good night. The institution sleeps soundly.' : 'You simply could not stay awake.')
+      : (won ? 'The monument shatters and the defenders yield.' : 'Defenders bow their heads and lay down their blades.');
+    const sorted = [...snapshot.players].sort((a, b) => (a.team === me?.team ? -1 : 1) - (b.team === me?.team ? -1 : 1) || b.kills - a.kills || a.deaths - b.deaths);
+    finalBoard.innerHTML = `<div class="bt-end-summary"><strong>${escapeHtml(outcomeSummary)}</strong><small>${escapeHtml(roleSummary)}</small></div>`
+      + sorted.map((player) => {
+        const sideTag = player.team === 'DEFENDERS' ? 'DEF' : 'ATT';
+        return `<div class="final-row ${player.id === socket.playerId ? 'you' : ''}"><span class="bt-side-tag ${player.team === 'DEFENDERS' ? 'def' : 'att'}">${sideTag}</span><b>${escapeHtml(player.name)}</b><strong>${player.kills} K</strong><em>${player.deaths} D</em><small>${player.parries} parries</small></div>`;
+      }).join('');
+    seekAnotherButton.classList.add('hidden');
+    rematchButton.classList.remove('hidden');
+    rematchButton.textContent = 'PLAY AGAIN';
+    rematchCopy.textContent = isSundown
+      ? 'Try again before the sun sets on the garrison.'
+      : 'Defend the Rightful Renowner—or bring it down once more.';
     return;
   }
   if (snapshot.mode === 'HIGH_GROUNDS') {

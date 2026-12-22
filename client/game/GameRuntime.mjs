@@ -10,6 +10,7 @@ import { EdgeBoundaryRenderer } from '../worlds/EdgeBoundaryRenderer.mjs';
 import { MachineFleetRenderer } from '../worlds/MachineFleetRenderer.mjs';
 import { edgePresentedRadius } from '../../shared/src/edgeBoundary.mjs';
 import { createStandbyFlyover, sampleStandbyFlyover } from '../worlds/kit/standbyFlyover.mjs';
+import { createRestlessFinale, sampleRestlessFinale, createSleepZPool } from '../worlds/kit/restlessFinale.mjs';
 import {FightFlightRenderer} from '../worlds/FightFlightRenderer.mjs';
 import {ValkyrieKnightAuras} from '../worlds/valkyrieFireVisual.mjs';
 import {FlightCameraMotion} from './FlightCameraMotion.mjs';
@@ -959,7 +960,7 @@ export class GameRuntime {
     this.localState=null;this.localAuth=null;this.input.oneHitWaveId=null;this.input.oneHitAimUntil=null;this.deathCam=null;
     this.predictionHistory=[];
     this.lastSeparationKey=null;
-    this.chase=0;this.chaseOut=0;this.chaseAim=null;this.disasterReveal=null;this.siegeCamera=null;this.standbyFlyover=null;
+    this.chase=0;this.chaseOut=0;this.chaseAim=null;this.disasterReveal=null;this.siegeCamera=null;this.standbyFlyover=null;this.restlessFinale=null;this.restlessZPool=null;
     this.flightDashPresentation.reset();
     this.weapon.cancelAttack();this.weapon.setGuard(false);this.weapon.cancelCast();
     this.weapon.resetBlusterFacing();
@@ -1757,11 +1758,16 @@ export class GameRuntime {
     for (const event of events) {
       if(['restlessDaylightStarted','restlessLastLight','restlessSundown'].includes(event.type)
         &&event.subtitle)this.#subtitle({line:event.subtitle,speaker:this.playerId,seconds:3.4});
-      if(event.type==='restlessSundown')this.hud.flashText('SUNDOWN · THE ATTACKERS SLEEP','gold',2500);
+      if(event.type==='restlessDaylightStarted')this.#clearRestlessFinale();
+      if(event.type==='restlessSundown'){
+        this.hud.flashText('SUNDOWN · THE ATTACKERS SLEEP','gold',2500);
+        this.#startRestlessFinale('sundown');
+      }
       if(event.type==='renownerDestroyed'){
         this.effects.wallClang?.({x:0,y:4,z:56});
         this.#play(wallClangRecipe(Math.random),{x:0,y:4,z:56},1.0);
         this.hud.flashText('THE RIGHTFUL RENOWNER FALLS · SURRENDER','gold',2700);
+        this.#startRestlessFinale('renowner-destroyed');
       }
       if(event.type==='restlessLadderPicked'&&event.playerId===this.playerId){
         this.hud.flashText('SIEGE LADDER SHOULDERED · PLACE AT CURTAIN','gold',1000);
@@ -5131,7 +5137,7 @@ export class GameRuntime {
         : stepDisasterReveal(this.disasterReveal, this.localAuth, serverNow, dt, this.chase);
       const cinematic = !this.inspectionFree &&
         (disasterCameraWanted(this.localAuth, serverNow) || (this.disasterReveal?.remaining ?? 0) > 0 ||
-          whirlCameraWanted(this.localAuth, serverNow) || Boolean(this.standbyFlyover));
+          whirlCameraWanted(this.localAuth, serverNow) || Boolean(this.standbyFlyover) || Boolean(this.restlessFinale));
       this.chase = stepChase(this.chase ?? 0,
         (this.onFootThirdPerson && !this.inspectionFree &&
           !this.localAuth.operatingBallistaId&&!this.localAuth.operatingRamId&&!this.localAuth.operatingFightFlightId) ||
@@ -5786,8 +5792,51 @@ export class GameRuntime {
     this.trialCutawayScene = null;
   }
 
+  #startRestlessFinale(kind) {
+    this.#clearRestlessFinale();
+    const finale = createRestlessFinale(kind, this.latestSnapshot, performance.now());
+    this.restlessFinale = finale;
+    if (this.remotePlayers) this.remotePlayers.restlessFinale = finale;
+    if (kind === 'sundown' && this.scene) {
+      this.restlessZPool = createSleepZPool(THREE, this.scene, 24);
+    }
+  }
+
+  #clearRestlessFinale() {
+    this.restlessZPool?.dispose?.();
+    this.restlessZPool = null;
+    this.restlessFinale = null;
+    if (this.remotePlayers) this.remotePlayers.restlessFinale = null;
+  }
+
   #renderCamera(camera, firstPerson) {
     const { renderer, scene } = this;
+    if (this.restlessFinale) {
+      const sample = sampleRestlessFinale(this.restlessFinale, performance.now());
+      if (sample) {
+        camera.position.set(sample.pos.x, sample.pos.y, sample.pos.z);
+        camera.lookAt(sample.look.x, sample.look.y, sample.look.z);
+        camera.updateMatrixWorld(true);
+        firstPerson = false;
+        if (sample.shouldSpeakGoodNight) {
+          this.restlessFinale.goodNightSpoken = true;
+          this.#subtitle({ line: 'Good night.', speaker: this.restlessFinale.patDefenderId ?? this.playerId, seconds: 3.2 });
+        }
+        if (this.restlessZPool) {
+          const players = this.latestSnapshot?.players ?? [];
+          const sleepers = [];
+          for (const p of players) {
+            if (!p?.position || !this.restlessFinale.sleepOffsets.has(p.id)) continue;
+            const offset = this.restlessFinale.sleepOffsets.get(p.id) ?? 0;
+            const entry = { x: p.position.x, y: p.position.y ?? 0, z: p.position.z, age: Math.max(0, sample.elapsed - offset) };
+            sleepers.push(entry);
+            // Extra Z cluster around the Spellblade receiving the "Good night." head pat.
+            if (p.id === this.restlessFinale.leadSleeperId) sleepers.push(entry, entry);
+          }
+          this.restlessZPool.update(sleepers, sample.elapsed);
+        }
+      }
+    }
     if (this.standbyFlyover) {
       const sample = sampleStandbyFlyover(this.standbyFlyover, performance.now());
       if (sample) {
@@ -5859,6 +5908,7 @@ export class GameRuntime {
     this.running = false;
     clearInterval(this.networkInputTimer);
     this.socket.setInputSampler?.(null);
+    this.#clearRestlessFinale();
     this.siegeSound.dispose();this.ramSound.dispose();this.flightSound.dispose();this.dragOonSound.dispose();this.medescisionSound.dispose();this.ramRenderer.dispose();this.flightRenderer.dispose();this.valkyrieAuras.dispose();this.fleetRenderer?.dispose();this.dragOonEffects?.dispose();
     clearTimeout(this.appealCut);
     this.lecture.reset();

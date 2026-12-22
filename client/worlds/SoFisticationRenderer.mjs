@@ -237,7 +237,17 @@ export class SoFisticationRenderer {
        // 1.05-second authoritative impulse instead of leaving it half-open.
        time=handAge*(1.5/1.05);loop=false;
      }else if(hand.phase==='release'){
-       clip='14_HELLping_Hand_Release_Or_Fist_Destroyed';time=handAge;loop=false;
+       const fistIntact=b.fistMounted!==false&&(b.components?.Fist?.health??0)>0;
+       if(fistIntact){
+         // Reverse the authored 1.0s opening clip so the hand smoothly folds shut back into the fist.
+         clip='11_HELLping_Hand_Open_Wide';
+         time=Math.max(0,1-Math.min(1,handAge));
+         loop=false;
+       }else{
+         clip='14_HELLping_Hand_Release_Or_Fist_Destroyed';
+         time=handAge;
+         loop=false;
+       }
      }
      this.animation.sample({clip,time,loop},handTrack);
      restrainHellpingThumb(this.hellpingThumbParts);
