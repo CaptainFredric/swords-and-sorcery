@@ -344,8 +344,12 @@ export function stepBiByeSweep(room,b,dt,now,weapons={}){
  }
  if(s.fireWantedAt!=null&&(s.phase==='loop'||s.phase==='opening'&&canHit)&&weapons.ready?.(b,now)){
   const aim=weapons.aim?.(room,b)??{yaw:s.baseYaw,pitch:s.basePitch};
-  const mark=markAhead(b,s,next,aim),rate=TAU/BI_BYE_SWEEP.loop,left=(mark-next)/rate;
-  if(left<=BI_BYE_SWEEP.raiseSec&&left>=BI_BYE_SWEEP.raiseLeast){
+  const rate=TAU/BI_BYE_SWEEP.loop;let mark=markAhead(b,s,next,aim),left=(mark-next)/rate;
+  if(left<BI_BYE_SWEEP.raiseLeast){mark+=TAU;left+=BI_BYE_SWEEP.loop;} // too near to be brought up on: the next time round
+  // (where the match steps slowly the bow turns a long way between two looks at it, and could go past the moment every
+  // time round: whatever the next step would carry it past is taken now)
+  const stride=(next-prior)/rate;
+  if(left<=Math.max(BI_BYE_SWEEP.raiseSec,BI_BYE_SWEEP.raiseLeast+stride+1e-6)){
    s.phase='settle';s.stopAt=now;s.fireOnStop=true;s.stopReason='firing';s.settleAngle=next;
    s.releaseAt=mark;s.releaseYaw=aim.yaw;s.basePitch=aim.pitch;
   }

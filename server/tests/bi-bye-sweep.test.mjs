@@ -449,6 +449,15 @@ for(const [name,yaw] of [['ahead',.1],['to the left',1.4],['behind',Math.PI],['t
    assert.equal(s.b.sweepReturning,false);
   }
  });
+test('a spin told to fire looses on the next pass however slowly the match steps',()=>{
+ for(const gap of [1/30,.2,.3,.6,1,1.19])for(let k=0;k<30;k++){
+  const s=setup('lookAroundAndFindOut');assert.equal(issue(s,'siegeSkill').rejected,undefined);
+  const told=2.6+k*.04;step(s,1,told);assert.equal(s.b.sweep.phase,'loop');
+  assert.equal(issue(s,'bibyeFire',told).rejected,undefined);
+  let at=told;while(s.b.sweep?.phase==='loop'&&at<told+30){at+=gap;stepBiByeLlista(s.room,s.b,Math.min(gap,.1),at,s.room.world);}
+  assert.ok(at-told<=BI_BYE_SWEEP.loop+gap+.05,`stepping every ${gap.toFixed(2)} s it waited ${(at-told).toFixed(2)} s`);
+ }
+});
 test('a spin told to fire with nothing loaded turns on, still cutting, and looses the first bolt that is ready',()=>{
  const s=setup('lookAroundAndFindOut');s.b.smallBoltReadyAt=6;s.b.mainBoltLoaded=false;
  s.operator.input={...s.operator.input,yaw:.8,pitch:0};
