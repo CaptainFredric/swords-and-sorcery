@@ -1023,8 +1023,9 @@ export class Effects {
    * it the cut's usual way is assumed); from: the attacker's chest, which side the arc curves round. A glancing blow
    * (low quality) is smaller and quicker: the blade skating off rather than biting in. No ring: the blow is the cut.
    */
-  // (thrust: a stab, straight in: a ring where it went, for there is no cut's crescent)
-  hitBurst(point, dir, { strike = 0, heavy = false, quality = 1, travel = null, from = null, thrust = false } = {}) {
+  // (thrust: a stab, straight in: a ring where it went, for there is no cut's crescent. crescent: false where the blade
+  // draws its own line, cutTrail.mjs: the arc stood beside the blow, a forearm's length from where the sword went)
+  hitBurst(point, dir, { strike = 0, heavy = false, quality = 1, travel = null, from = null, thrust = false, crescent = true } = {}) {
     const at = new THREE.Vector3(point.x, point.y, point.z);
     const push = new THREE.Vector3(dir?.x ?? 0, 0, dir?.z ?? 0);
     if (push.lengthSq() < 1e-6) push.set(0, 0, 1);
@@ -1055,7 +1056,7 @@ export class Effects {
     const radial = right.clone().multiplyScalar(Math.cos(theta)).add(up.clone().multiplyScalar(Math.sin(theta)));
     arc.position.copy(at).addScaledVector(radial, -0.62 * size);
     if (thrust) this.#groundRing(at, 0xffdc8a, 0.5 * bite, true);
-    else this.#addTransient(arc, { life: (big ? 0.2 : 0.15) * bite, expand: 1.6, fade: true });
+    else if (crescent) this.#addTransient(arc, { life: (big ? 0.2 : 0.15) * bite, expand: 1.6, fade: true });
 
     const core = new THREE.Mesh(this.impactFlashGeometry, this.#basicMaterial(0xfff4dc));
     core.position.copy(at);

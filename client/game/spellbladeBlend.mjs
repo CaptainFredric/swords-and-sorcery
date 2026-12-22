@@ -3,12 +3,14 @@
 // Attacks, dashes and hit reactions answer the player immediately, so they blend in fast; settling back into the
 // idle stance, the guard or locomotion blends slowly so the character eases between poses instead of popping.
 
-const COMBO_CLIPS = new Set(['Slash_1', 'Slash_2', 'Slash_3']);
+const COMBO_CLIPS = new Set(['Slash_1', 'Slash_2', 'Slash_3', 'Chop_From_Right', 'Chop_From_Left']);
 
 const BLEND_IN_SECONDS = Object.freeze({
   Slash_1: 0.1,
   Slash_2: 0.1,
   Slash_3: 0.1,
+  Chop_From_Right: 0.1,
+  Chop_From_Left: 0.1,
   Dash: 0.08,
   Stagger: 0.08,
   Cast: 0.12,

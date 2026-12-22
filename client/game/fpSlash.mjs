@@ -405,12 +405,13 @@ export const COMBO = settle(preAimed([
   key(C2 + 0.22, [0.33, -0.11, -0.62], dir(-48, 45), [-0.1, 0.4, 0.9],
     { shoulder: [0.01, 0.07, -0.05], body: [0.03, 0.012, 0], look: [0.4, 1.3, 1.2], grip: 0.3, counter: [-0.12, -0.24, -0.12] }),
   // 3. the heavy third strike: the magic hand takes the lower grip, and the sword goes up high on the right...
-  key(C3 - 0.3, [0.3, -0.13, -0.6], dir(-22, 62), [-0.3, 0.1, -0.95],
-    { shoulder: [0, 0.12, -0.05], body: [0.02, 0.015, 0.005], look: [1.1, 1.5, 1.1], grip: 1, counter: [-0.1, -0.14, -0.12] }),
-  // ...held a beat, loaded...
+  key(C3 - 0.3, [0.305, -0.17, -0.615], dir(-26, 49), [-0.3, 0.1, -0.95],
+    { shoulder: [0, 0.1, -0.055], body: [0.018, 0.01, 0], look: [1.1, 1.5, 1.1], grip: 1, counter: [-0.1, -0.14, -0.12] }),
+  // ...still gathering through its beat, the hand drawn up and the point tipped back (held dead still there, it read
+  // as the sword having stopped)...
   // (its beat held to 0.13 s before the contact: the drive down from it the quickest of the chain's three)
-  key(C3 - 0.13, [0.29, -0.11, -0.6], dir(-18, 68), [-0.25, -0.2, -0.95],
-    { shoulder: [0, 0.14, -0.05], body: [0.02, 0.018, 0.01], look: [1.4, 1.6, 1.2], grip: 1, counter: [-0.1, -0.14, -0.12], ease: 0 }),
+  key(C3 - 0.13, [0.29, -0.112, -0.592], dir(-17, 68.5), [-0.25, -0.2, -0.95],
+    { shoulder: [0.01, 0.16, -0.04], body: [0.024, 0.026, 0.018], look: [1.9, 1.9, 1.4], grip: 1, counter: [-0.1, -0.14, -0.12], ease: 0 }),
   // ...then driven down through the middle, the whole body behind it
   key(C3 - 0.07, [0.21, -0.1, -0.63], dir(-5, 63), [-0.1, -0.6, -0.8],
     { shoulder: [-0.04, 0.1, -0.08], body: [0.01, 0.005, -0.01], look: [0.8, 0.9, 0.6], grip: 1, counter: [-0.1, -0.14, -0.12] }),
@@ -480,10 +481,10 @@ export const COMBO_RISING = settle(preAimed([
   key(C2 + 0.32, [0.12, -0.17, -0.62], dir(25, 50), [0.3, 0.45, -0.85],
     { shoulder: [-0.06, 0.06, -0.07], body: [0.005, 0.01, -0.002], look: [0.7, 0.4, 0.3], grip: 0.5, counter: [0.1, 0.1, -0.06] }),
   // ...the magic hand on the grip as the sword comes up high on the right, held a beat, and driven down
-  key(C3 - 0.3, [0.3, -0.13, -0.6], dir(-22, 62), [-0.3, 0.1, -0.95],
-    { shoulder: [0, 0.12, -0.05], body: [0.02, 0.015, 0.005], look: [1.1, 1.5, 1.1], grip: 1, counter: [-0.1, -0.14, -0.12] }),
-  key(C3 - 0.13, [0.29, -0.11, -0.6], dir(-18, 68), [-0.25, -0.2, -0.95],
-    { shoulder: [0, 0.14, -0.05], body: [0.02, 0.018, 0.01], look: [1.4, 1.6, 1.2], grip: 1, counter: [-0.1, -0.14, -0.12], ease: 0 }),
+  key(C3 - 0.3, [0.305, -0.17, -0.615], dir(-26, 49), [-0.3, 0.1, -0.95],
+    { shoulder: [0, 0.1, -0.055], body: [0.018, 0.01, 0], look: [1.1, 1.5, 1.1], grip: 1, counter: [-0.1, -0.14, -0.12] }),
+  key(C3 - 0.13, [0.29, -0.112, -0.592], dir(-17, 68.5), [-0.25, -0.2, -0.95],
+    { shoulder: [0.01, 0.16, -0.04], body: [0.024, 0.026, 0.018], look: [1.9, 1.9, 1.4], grip: 1, counter: [-0.1, -0.14, -0.12], ease: 0 }),
   key(C3 - 0.07, [0.21, -0.1, -0.63], dir(-5, 63), [-0.1, -0.6, -0.8],
     { shoulder: [-0.04, 0.1, -0.08], body: [0.01, 0.005, -0.01], look: [0.8, 0.9, 0.6], grip: 1, counter: [-0.1, -0.14, -0.12] }),
   key(C3, [0.11, -0.23, -0.66], dir(9, -10), [-0.2, -0.95, 0.2],

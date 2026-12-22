@@ -36,7 +36,7 @@ try {
       const room = new Room('SHEET'); room.world = flat;
       const k = room.addPlayer({ id: 'k', name: 'K', token: 'k', ultimate: 'chivalry' }, 0); room.addPlayer({ id: 'me', name: 'M', token: 'm' }, 0); room.startMatch(3);
       for (const p of room.players.values()) { p.spawnProtectionUntil = 0; p.yaw = 0; p.input = { ...p.input, yaw: 0, pitch: 0 }; }
-      k.position = { x: 0, y: 0, z: 0 }; k.prowess = 100; k.spell = spell; C.tryUltimate(room, 'k', 10);
+      k.position = { x: 0, y: 0, z: 0 }; k.prowess = 100; k.spell = spell; if (!/plain/.test(mode)) C.tryUltimate(room, 'k', 10);
       const body = new RemotePlayers(scene, 'me'); let now = 10.0, ms = 1000;
       const step = () => {
         now += 1 / 60; ms += 1000 / 60;
@@ -49,7 +49,7 @@ try {
       if (/guard/.test(mode)) C.setGuard(room, 'k', true, now);
       while (now < START) step();
       C.beginAttack(room, 'k', now); const began = now, shell = body.rigs.get('k'), shots = [], off = [], motion = [], bones = {}, m = new THREE.Vector3(); let was = null;
-      const hold = mode === 'letgo' ? 0.1 : mode === 'lettwo' ? 0.9 : /twice/.test(mode) ? 3.8 : 1.7, cam = new THREE.PerspectiveCamera(38, 4 / 3, 0.05, 60), tip = new THREE.Vector3(), grip = new THREE.Vector3();
+      const hold = /letgo/.test(mode) ? 0.1 : /lettwo/.test(mode) ? 0.9 : /twice/.test(mode) ? 3.8 : 1.7, cam = new THREE.PerspectiveCamera(38, 4 / 3, 0.05, 60), tip = new THREE.Vector3(), grip = new THREE.Vector3();
       const at = (i) => from + (to - from) * i / Math.max(1, frames - 1); let next = 0;
       while (next < frames && now < began + 6) {
         if (k.attackHeld && now > began + hold) C.endAttack(room, 'k', now);
@@ -105,7 +105,7 @@ try {
       if (/guard/.test(mode)) weapon.setGuard(true);
       for (let i = 0; i < 90; i += 1) step();
       weapon.setAttack(true); const began = now, off = [], shots = [], jumps = []; let next = 0, last = null;
-      const hold = mode === 'letgo' ? 0.1 : mode === 'lettwo' ? 0.9 : /twice/.test(mode) ? 3.8 : 1.7, at = (i) => from + (to - from) * i / Math.max(1, frames - 1), grip = new THREE.Vector3(), tip = new THREE.Vector3();
+      const hold = /letgo/.test(mode) ? 0.1 : /lettwo/.test(mode) ? 0.9 : /twice/.test(mode) ? 3.8 : 1.7, at = (i) => from + (to - from) * i / Math.max(1, frames - 1), grip = new THREE.Vector3(), tip = new THREE.Vector3();
       while (next < frames && now < began + 6) {
         if (weapon.attackButton && now > began + hold) weapon.setAttack(false);
         step(); scene.updateMatrixWorld(true);
@@ -136,7 +136,7 @@ try {
     window.chainFrame = (i) => window.chainShots[i][1][0].toDataURL('image/jpeg', 0.92).split(',')[1];
   })()`);
   const film = option('--film', null), from = Number(option('--from', 0)), to = Number(option('--to', 2.4));
-  for (const mode of ['standing', 'running', 'guarded', 'letgo', 'lettwo', 'twice', 'twicerun', 'twiceguard']) {
+  for (const mode of ['standing', 'running', 'guarded', 'letgo', 'lettwo', 'twice', 'twicerun', 'twiceguard', 'plain-twice', 'plain-twice-run', 'plain-letgo', 'plain-lettwo', 'plain-twice-guard']) {
     if (wanted !== 'all' && !wanted.split(',').includes(mode)) continue;
     const frames = film ? Math.round((to - from) * Number(option('--fps', 30)) * Number(option('--slow', 1))) : Number(option('--frames', 24));
     const first = option('--view', 'third') === 'first'; if (first) cameras.length = 1;

@@ -28,6 +28,7 @@ import { createSunderBlade } from './sunderBlade.mjs';
 import { VORTEX_BLADES, createVortexBlade } from './vortexBlade.mjs';
 import { createWhirlBlade } from './whirlBlade.mjs';
 import { createChivalryBlade } from './chivalryBlade.mjs';
+import { createCutTrail, cutDrawn } from './cutTrail.mjs';
 import { ULTIMATES, vortexAngle, vortexWindup } from '../../shared/src/ultimates.mjs';
 import { disasterBodyTurn, disasterHolding } from './oneHitCamera.mjs';
 import { DISASTER_CLIPS, fireDanceTurns, whiteFlagDefeat, whiteFlagFoe } from './spellbladeAnimationPlan.mjs';
@@ -654,6 +655,7 @@ export class RemotePlayers {
         shell.vortexBlade?.dispose();
         shell.whirlBlade?.dispose();
         shell.chivalryBlade?.dispose();
+        shell.cutTrail?.dispose();
         shell.chivalryLink?.dispose();
         disposeRemoteVisualShell(shell);
         this.rigs.delete(id);
@@ -789,6 +791,7 @@ export class RemotePlayers {
         shell.vortexBlade?.set(0, nowMs / 1000, { swinging: false });
         shell.whirlBlade?.reset();
         shell.chivalryBlade?.reset();
+        shell.cutTrail?.reset();
       }
       shell.root.visible = false;
       return;
@@ -1201,6 +1204,17 @@ export class RemotePlayers {
         }
         shell.chivalryBlade.set(chivalryAt, pb.spell, nowMs / 1000, { dt });
       }
+      // an ordinary cut: the streak its blade leaves in the air
+      const cut = pb.alive && !inDragOon && !mountedOther && /^(Slash|Chop)_/.test(plan.layers?.sword?.clip ?? plan.clip ?? '')
+        ? cutDrawn(serverNow - pb.attackStartedAt, { strikes: Math.max(pb.attackCommitted ?? 0, pb.attackLanded ?? 0), variant: pb.attackVariant ?? 0 }) : null;
+      if (cut || shell.cutTrail) {
+        if (shell.cutTrailOf !== shell.visualInstance) {
+          shell.cutTrail?.dispose();
+          shell.cutTrail = createCutTrail(shell.visualInstance, { trailParent: this.scene });
+          shell.cutTrailOf = shell.visualInstance;
+        }
+        shell.cutTrail.set(cut, nowMs / 1000, { dt, hot: Boolean(sunder), broken: !pb.alive });
+      }
       // Badly off balance / dizzy sway never rocks occupants into the 5.4 cm cockpit neighbor corridor
       const unsteady = inDragOon ? 0 : Math.max(0, ((pb.stagger?.level ?? 0) - 45) / 55);
       const dizzy = inDragOon || !pb.alive ? 0 : Math.max(0, Math.min(1, ((pb.dizzyUntil ?? -Infinity) - serverNow) / ULTIMATES.vortex.dizzySec));
@@ -1298,6 +1312,7 @@ export class RemotePlayers {
       shell.sunderBlade?.dispose();
       shell.vortexBlade?.dispose();
       shell.chivalryBlade?.dispose();
+      shell.cutTrail?.dispose();
       shell.whirlBlade?.dispose();
       shell.chivalryLink?.dispose();
       disposeRemoteVisualShell(shell);

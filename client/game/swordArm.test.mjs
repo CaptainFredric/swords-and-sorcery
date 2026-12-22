@@ -220,13 +220,17 @@ test('each strike\'s blade crosses the middle of the view at its contact, moving
   }
 });
 
-test('the third strike is the heavy one: raised and held a beat, then faster through its contact than either quick cut', () => {
+test('the third strike is the heavy one: gathered, then faster through its contact than either quick cut', () => {
   const speed = (t) => distance(seen(comboPose(t).arm).mid, seen(comboPose(t - FRAME).arm).mid) / FRAME;
   const peak = (contact) => { let most = 0; for (let t = contact - 0.12; t < contact + 0.12; t += FRAME) most = Math.max(most, speed(t)); return most; };
   assert.ok(peak(C3) > 1.1 * peak(C1) && peak(C3) > 1.1 * peak(C2), 'the heavy strike drives through hardest');
-  let loaded = Infinity;
-  for (let t = C3 - 0.25; t < C3 - 0.08; t += FRAME) loaded = Math.min(loaded, speed(t));
-  assert.ok(loaded < 0.5, 'a loaded moment before it');
+  // (slow at the top, as a weight is, but never stopped: held dead still there for a sixth of a second, the sword read
+  // as stuck. The blade is drawn back all through its beat)
+  let loaded = Infinity, still = 0;
+  for (let t = C3 - 0.25; t < C3 - 0.08; t += FRAME) { loaded = Math.min(loaded, speed(t)); if (speed(t) < 0.25) still += 1; }
+  assert.ok(loaded < 0.8, 'a loaded moment before it');
+  assert.ok(still <= 2, `never held still (${still} frames)`);
+  assert.ok(comboPose(C3 - 0.13).arm.blade[1] > comboPose(C3 - 0.28).arm.blade[1] + 0.1, 'tipped back as it gathers');
   assert.ok(comboPose(C3 - 0.2).arm.blade[1] > 0.8, 'raised high');
 });
 
