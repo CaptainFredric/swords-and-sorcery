@@ -49,9 +49,11 @@ async function picture(name, from, at, frames = 10) {
   await evaluate(`(() => { const t = window.__cap; t.shot = ${JSON.stringify({ from, at })}; t.drawn = 0; ${rt}.onFootThirdPerson = true;
     document.querySelector('#hud').style.visibility = 'hidden'; })()`);
   await poll(() => evaluate(`window.__cap.drawn >= ${frames}`), 'frames for ' + name, 120000);
-  const r = await cdp.send('Page.captureScreenshot', { format: 'png' });
-  await writeFile(join(out, name + '.png'), Buffer.from(r.data, 'base64'));
-  console.log('[SPELLBLADE PICTURE]', name);
+  const r = await cdp.send('Page.captureScreenshot', { format: 'jpeg', quality: 85 });
+  await writeFile(join(out, name + '.jpg'), Buffer.from(r.data, 'base64'));
+  // also into the log, for reviewers who can read a run's log but not download its artifacts
+  for (let i = 0; i < r.data.length; i += 60000) console.log(`[SPELLBLADE PICTURE ${name} ${i}]`, r.data.slice(i, i + 60000));
+  console.log('[SPELLBLADE PICTURE DONE]', name);
 }
 
 try {
