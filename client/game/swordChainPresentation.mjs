@@ -20,7 +20,8 @@
 //
 // Nothing here changes when a blow lands: only which frame of the authored cut is shown at that moment.
 
-import { MELEE_CONTACT, SWORD_CHAIN, SWORD_CHAINS, SWORD_STRIKE_TIMES, strikeKind } from '../../shared/src/combat.mjs';
+import { chivalryChainPresentation, chivalryHipLean, chivalryHipTurn } from './chivalryChain.mjs';
+import { CHIVALRY_CHAIN, MELEE_CONTACT, SWORD_CHAIN, SWORD_CHAINS, SWORD_STRIKE_TIMES, strikeKind } from '../../shared/src/combat.mjs';
 
 /** The chain's whole cycle: the third contact and the restart after it (2.08 s). */
 export const CHAIN_CYCLE = SWORD_STRIKE_TIMES[SWORD_STRIKE_TIMES.length - 1] + SWORD_CHAIN.restart;
@@ -61,7 +62,8 @@ export const BRIDGES = Object.freeze({
 // order (SWORD_CHAINS: the falling chain, then the rising one, which opens with the backhand from the left and comes
 // back down with the forehand from the right)
 export const KIND_CLIPS = Object.freeze(['Slash_1', 'Slash_2', 'Slash_3']);
-export const CHAIN_CLIPS = Object.freeze(SWORD_CHAINS.map((form) => Object.freeze(form.kinds.map((kind) => KIND_CLIPS[kind]))));
+// (Spells & Chivalry's chain is one clip of its own, chivalryChain.mjs)
+export const CHAIN_CLIPS = Object.freeze(SWORD_CHAINS.slice(0, CHIVALRY_CHAIN).map((form) => Object.freeze(form.kinds.map((kind) => KIND_CLIPS[kind]))));
 
 // the last of a first strike's raise is eased into the swing window over this long (it is played at the authored rate
 // before that)
@@ -173,6 +175,7 @@ export function bridgeTime(fromClip, toClip, slot, elapsed) {
 export function chainPresentation(player, serverNow) {
   const startedAt = player?.attackStartedAt;
   if (!Number.isFinite(startedAt)) return null;
+  if (player.attackVariant === CHIVALRY_CHAIN) return chivalryChainPresentation(player, serverNow);
   const elapsed = Math.max(0, serverNow - startedAt);
   const clips = CHAIN_CLIPS[player.attackVariant ?? 0] ?? CHAIN_CLIPS[0];
   if (player.attackActive) {
@@ -217,8 +220,18 @@ export function chainPresentation(player, serverNow) {
 // put into it and the sword came round late: 16 degrees behind the blade that hits on the forehand, 9 on the backhand
 // (scripts/spellblade-chain-sync-audit.mjs, 'running chain'). The shoulders make it up through the cut, and only then.
 const MOVING_CUT_TURN = Object.freeze([0.27, -0.18, 0]);
+/** The back's extra lean (radians, + forward) through a Spells & Chivalry strike made on the move; 0 for any other. */
+export function movingCutLean(player, now) {
+  if (player?.attackVariant !== CHIVALRY_CHAIN) return 0;
+  const shown = chivalryChainPresentation(player, now);
+  return shown && !shown.idle ? chivalryHipLean(shown.time) : 0;
+}
 /** The shoulders' extra turn (radians about the vertical, + to his left) through a cut made on the move. */
 export function movingCutTurn(player, now) {
+  if (player?.attackVariant === CHIVALRY_CHAIN) {
+    const shown = chivalryChainPresentation(player, now);
+    return shown && !shown.idle ? chivalryHipTurn(shown.time) : 0;
+  }
   const since = now - player?.attackStartedAt;
   if (!player?.attackActive || player.attackSlam || player.attackChivalry || !Number.isFinite(since) || since < 0) return 0;
   let turn = 0;

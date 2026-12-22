@@ -982,7 +982,9 @@ export class RemotePlayers {
     // (an attack is shown a hair behind while its landed blow is held: hitstopShownAt; the rest of him is not)
     const attackNow = state === 'attack' ? hitstopShownAt(serverNow, d.hitstop) : serverNow;
     const plan = resolveSpellbladeAnimationPlan({ state: drawing ? 'guard' : state, player: drawing ? {...animationPlayer,guarding:true} : animationPlayer, serverNow: attackNow, localTime });
-    if (recovering) Object.assign(plan, {clip:'Idle',time:localTime,loop:true,concurrent:null});
+    if (recovering) Object.assign(plan, {clip:'Idle',time:localTime,loop:true,concurrent:null,turn:0});
+    // Spells & Chivalry's spin: the whole knight goes round under his sword (chivalryChain.mjs); his aim does not
+    if (plan.turn) shell.root.rotation.y += plan.turn;
     // Use the cue tick for the sword on the crossing frame, even if playback stepped slightly past it.
     if (plan.braceBlade && braceCue && braceCue.startedAt === pb.swordTechnique?.startedAt && serverNow - braceCue.at < .035) {
       plan.braceBlade = riposteBraceBlade(braceCue.at - braceCue.startedAt) ?? plan.braceBlade;
@@ -1020,9 +1022,10 @@ export class RemotePlayers {
       crouch: crouch.flex,
       // the gauntlet's jab, if one is under way, and the crouch's lean
       // (burning on his feet: the flap, on its own clock)
-      extra: Number.isFinite(plan.fireDance) ? fireDanceTurns(plan.fireDance) : state === 'dead' || state === 'restless-sleep' || pb.restlessCarrying || recovering ? [] : [...crouch.turns, ...guardTurns(plan.concurrent?.attack ? 0 : d.guardAmount), ...jabTurns(serverNow - (d.jabAt ?? -Infinity)),
+      extra: Number.isFinite(plan.fireDance) ? fireDanceTurns(plan.fireDance) : state === 'dead' || state === 'restless-sleep' || pb.restlessCarrying || recovering ? [] : [...crouch.turns, ...guardTurns(plan.concurrent?.attack || plan.chivalryChain ? 0 : d.guardAmount), ...jabTurns(serverNow - (d.jabAt ?? -Infinity)),
         // a cut on the move brought round by the shoulders, the head kept on its man
         ...(plan.cutTurn ? [{ bone: 'spine', axis: [0, 1, 0], angle: plan.cutTurn }, { bone: 'head', axis: [0, 1, 0], angle: -plan.cutTurn * 0.8 }] : []),
+        ...(plan.cutLean ? [{ bone: 'spine', axis: [1, 0, 0], angle: -plan.cutLean }, { bone: 'head', axis: [1, 0, 0], angle: plan.cutLean * 0.8 }] : []),
         // and the head looks where the knight aims
         ...(state === 'stagger' ? [] : lookTurns(shell.root.userData.pitch)),
         // the spell hand opens to throw, closes to run, dash or bring the sword down with both hands
