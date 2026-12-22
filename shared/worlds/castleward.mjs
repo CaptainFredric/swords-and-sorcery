@@ -31,6 +31,13 @@ const PROPS = Object.freeze([
   { kind: 'target', x: 23.05, z: -17.2, facing: -Math.PI / 2 },
   { kind: 'rack', x: 12.5, z: -22.0, facing: 0 },
   { kind: 'pennant', x: 10.3, z: -7.8, height: 3.4 }, { kind: 'pennant', x: 17.3, z: -7.8, height: 3.4 },
+  // Far Watch (across the Broken Bridge): beacon supplies, sentry butt, weapons rack, shrine blooms and bridgehead pennants
+  { kind: 'barrel', x: 5.5, z: -45.2, tilt: 0.06 }, { kind: 'crate', x: 5.5, z: -44.45, turn: 0.22, stack: true },
+  { kind: 'woodpile', x: 8.95, z: -39.5, length: 2.2, facing: Math.PI / 2 },
+  { kind: 'target', x: -8.9, z: -37.2, facing: Math.PI / 2 },
+  { kind: 'rack', x: -5.8, z: -43.6, facing: 0 },
+  { kind: 'flowers', x: -1.1, z: -46.8 }, { kind: 'flowers', x: 1.1, z: -46.8 },
+  { kind: 'pennant', x: -3.0, z: -33.9, height: 3.7 }, { kind: 'pennant', x: 3.0, z: -33.9, height: 3.7 },
   ].map((prop, index) => Object.freeze({ id: `prop-${index}`, ...prop })));
 
 // a waypoint for bots finding their way (feet)
@@ -49,6 +56,8 @@ export const CASTLEWARD = Object.freeze({
     { id: 'south-road', name: 'South Road', center: [0, 0, -15.5], radius: 8 },
     // open ground for a straight fight: through the gateway in the meadow's south wall
     { id: 'tourney-field', name: 'Tourney Field', center: [14.5, 0, -15.2], radius: 8 },
+    // secondary overlook across the Broken Bridge: ruined watchtower, beacon and shrine
+    { id: 'far-watch', name: 'Far Watch', center: [0, 0, -40.7], radius: 9.5 },
   ]),
   // Traversal rules. Ordinary running, sprinting or dashing never carries anyone into the abyss:
   //  * every ground-level edge of the map is closed by a visible boundary at least 1.5 m tall (a jump peaks at
@@ -71,8 +80,8 @@ export const CASTLEWARD = Object.freeze({
     { id: 'east-wall-walk', center: [7.4, 3.85, 23.15], size: [3, 0.3, 5.3], y: 4, material: 'stone' },
     // beyond the South Gate the road runs out onto a bridge that ends in a broken span
     { id: 'broken-bridge', center: [0, -0.15, -26], size: [6, 0.3, 4], y: 0, material: 'stone' },
-    // the far broken bridge platform across the ravine, reachable by a jump from the broken span
-    { id: 'broken-bridge-far', center: [0, -0.15, -35.7], size: [6, 0.3, 4.2], y: 0, material: 'stone' },
+    // the Far Watch terrace across the ravine: reached by sprint-jumping the Broken Bridge (or by siege leap/grapple/flight)
+    { id: 'broken-bridge-far', center: [0, -0.15, -40.7], size: [20, 0.3, 14.2], y: 0, material: 'stone' },
     // the Tourney Field: open grass south of the meadow, reached through the gateway in the field wall. It runs under
     // the road's east bank and the meadow's wall, so no strip of it is left without ground
     { id: 'tourney-field', center: [14.55, -0.15, -15.2], size: [19.3, 0.3, 14.8], y: 0, material: 'grass' },
@@ -167,6 +176,20 @@ export const CASTLEWARD = Object.freeze({
     { id: 'chapel-rune-c', center: [22.4, 0.72, 9.2], size: [0.5, 1.45, 0.7], material: 'stone', kind: 'rune-stone' },
     { id: 'village-rune', center: [-21.3, 0.6, -6.9], size: [0.7, 1.2, 0.5], material: 'stone', kind: 'rune-stone' },
 
+    // Far Watch across the Broken Bridge: perimeter walls, flanking bridgehead posts, ruined guardhouse, signal tower and shrine
+    { id: 'far-watch-north-west', center: [-6.5, 0.85, -33.8], size: [7.0, 1.7, 0.45], material: 'stone', kind: 'bank' },
+    { id: 'far-watch-north-east', center: [6.5, 0.85, -33.8], size: [7.0, 1.7, 0.45], material: 'stone', kind: 'bank' },
+    { id: 'far-watch-west-wall', center: [-9.8, 0.85, -40.7], size: [0.45, 1.7, 14.2], material: 'stone', kind: 'field-wall' },
+    { id: 'far-watch-east-wall', center: [9.8, 0.85, -40.7], size: [0.45, 1.7, 14.2], material: 'stone', kind: 'field-wall' },
+    { id: 'far-watch-south-wall', center: [0, 0.85, -47.6], size: [20.0, 1.7, 0.45], material: 'stone', kind: 'field-wall' },
+    { id: 'far-watch-post-west', center: [-3.0, 1.25, -33.9], size: [0.75, 2.5, 0.75], material: 'limestone', kind: 'gatepost' },
+    { id: 'far-watch-post-east', center: [3.0, 1.25, -33.9], size: [0.75, 2.5, 0.75], material: 'limestone', kind: 'gatepost' },
+    { id: 'far-watch-tower', center: [7.6, 3.0, -45.2], size: [3.2, 6.0, 3.2], material: 'limestone', kind: 'watch-tower' },
+    { id: 'far-watch-ruin-west', center: [-5.8, 1.2, -44.2], size: [4.2, 2.4, 0.55], material: 'limestone', kind: 'ruin' },
+    { id: 'far-watch-ruin-pillar', center: [-7.6, 1.4, -41.5], size: [0.95, 2.8, 0.95], material: 'limestone', kind: 'ruin' },
+    { id: 'far-watch-brazier', center: [-3.8, 0.65, -43.5], size: [0.62, 1.3, 0.62], material: 'stone', kind: 'brazier' },
+    { id: 'far-watch-rune', center: [0, 0.85, -46.7], size: [0.85, 1.7, 0.55], material: 'stone', kind: 'rune-stone' },
+
     // Town Green cover stays sparse enough for the north/east route tests and
     // preserves a readable central duel space.
     { id: 'market-well', center: [-2.8, 0.75, -1.0], size: [1.8, 1.5, 1.8], material: 'stone' },
@@ -221,6 +244,8 @@ export const CASTLEWARD = Object.freeze({
       nav('tourney-gate-north', 13.8, 0, -5.5), nav('tourney-gate-south', 13.8, 0, -10), nav('tourney', 13.5, 0, -15),
       nav('tourney-west', 7.5, 0, -14), nav('tourney-southwest', 7.5, 0, -20.5), nav('tourney-east', 21, 0, -12.5),
       nav('tourney-south', 14, 0, -20.5),
+      // Far Watch across the ravine
+      nav('far-watch', 0, 0, -39.5), nav('far-watch-west', -5.5, 0, -38.5), nav('far-watch-east', 5.5, 0, -38.5),
     ]),
   }),
   navigationHints: Object.freeze([

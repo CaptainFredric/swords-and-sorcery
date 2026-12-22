@@ -238,7 +238,8 @@ export class CastlewardRenderer {
     if (id === 'market-stall-base') return this.#stall(batch, rand, solid);
     // Their timber frames are sculpted inside #well and #stall; keep the solids invisible so drystone never wraps them.
     if (id.startsWith('market-well-post-') || id === 'market-well-beam' || id.startsWith('market-stall-post-')) return;
-    if (id.startsWith('chapel-')) return this.#ruin(batch, rand, solid);
+    if (id.startsWith('chapel-') || kind === 'ruin') return this.#ruin(batch, rand, solid);
+    if (kind === 'watch-tower') return this.#watchTower(batch, rand, solid);
     masonry(batch, rand, solid, { style: 'drystone' });
   }
 
@@ -418,7 +419,28 @@ export class CastlewardRenderer {
     }
   }
 
-  // the Broken Bridge: a deck over the ravine that ends in torn masonry; its far half hangs from the other bank
+  // Far Watch signal tower: sturdy masonry base, corbelled parapet crown, iron fire-basket and blazing beacon flame
+  #watchTower(batch, rand, solid) {
+    const [cx, cy, cz] = solid.center;
+    const [sx, sy, sz] = solid.size;
+    const bottom = cy - sy / 2;
+    const top = cy + sy / 2;
+    masonry(batch, rand, solid, { coping: false, color: P.stone });
+    // Narrow slit windows on north (facing Castleward) and west faces
+    batch.wood.block({ cx, cy: bottom + 3.2, cz: cz + sz / 2 + 0.02, sx: 0.22, sy: 0.95, sz: 0.06, chamfer: 0, jitter: 0, color: 0x1e1814, rand });
+    batch.wood.block({ cx: cx - sx / 2 - 0.02, cy: bottom + 3.2, cz, sx: 0.06, sy: 0.95, sz: 0.22, chamfer: 0, jitter: 0, color: 0x1e1814, rand });
+    // Corbelled stone cap + merlons
+    batch.stone.block({ cx, cy: top - 0.1, cz, sx: sx + 0.42, sy: 0.26, sz: sz + 0.42, chamfer: 0.04, jitter: 0, color: P.stoneLight, rand });
+    masonry(batch, rand, box([cx, top + 0.55, cz], [sx + 0.26, 0.85, sz + 0.26]), { merlons: true, merlonHeight: 0.42, color: P.stoneLight });
+    // Iron signal beacon tripod & fire-basket crowned with an unlit glowing flame mesh (preserves 6-light phone budget)
+    for (const [dx, dz] of [[-0.55, -0.55], [0.55, -0.55], [-0.55, 0.55], [0.55, 0.55]]) {
+      batch.metal.block({ cx: cx + dx, cy: top + 0.16, cz: cz + dz, sx: 0.1, sy: 0.95, sz: 0.1, chamfer: 0, jitter: 0, color: P.iron, rand });
+    }
+    batch.metal.prism({ cx, cy: top + 1.05, cz, radiusBottom: 0.62, radiusTop: 0.78, height: 0.42, sides: 8, color: P.iron, rand });
+    this.#flame([cx, top + 1.62, cz], false, 2.5);
+  }
+
+  // the Broken Bridge: a deck over the ravine that ends in torn masonry; its far half anchors the Far Watch terrace
   #bridge(batch, rand) {
     const deck = (z0, z1) => {
       masonry(batch, rand, box([0, -0.55, (z0 + z1) / 2], [6, 0.5, Math.abs(z1 - z0)]), { coping: false, color: P.stoneDark });
@@ -426,6 +448,15 @@ export class CastlewardRenderer {
     deck(-24, -28);
     deck(-37.8, -33.6);
     for (const z of [-25.8, -35.8]) masonry(batch, rand, box([0, (RAVINE.depth - 0.8) / 2, z], [2.4, -RAVINE.depth - 0.8, 1.6]), { coping: false, color: P.stoneDark });
+    // Subtle carved caution bollards capping the north ends of the bridge parapets
+    for (const bx of [-2.3, 2.3]) {
+      batch.stone.prism({ cx: bx, cy: 0, cz: -23.75, radiusBottom: 0.24, radiusTop: 0.18, height: 1.15, sides: 6, color: P.stoneLight, rand });
+      batch.metal.prism({ cx: bx, cy: 1.15, cz: -23.75, radiusBottom: 0.2, radiusTop: 0.12, height: 0.16, sides: 6, color: P.brassDark, rand });
+    }
+    // Weathered cobble warning strip right across the broken crossing threshold
+    for (let i = -2; i <= 2; i += 1) {
+      batch.ground.block({ cx: i * 0.92, cy: 0, cz: -27.55, sx: 0.74, sy: 0.03, sz: 0.42, chamfer: 0.015, jitter: 0.005, color: shadeColor(P.stoneDark, 0.92 + (rand() - 0.5) * 0.14), rand });
+    }
     // torn ends: jagged stones hanging off each broken edge
     for (const [z, dir] of [[-28.1, -1], [-33.5, 1]]) {
       for (let i = 0; i < 7; i += 1) {
@@ -467,7 +498,7 @@ export class CastlewardRenderer {
     }
     let d = Infinity;
     for (const floor of CASTLEWARD.floors) {
-      if (floor.id === 'broken-bridge' || floor.id === 'broken-bridge-far') continue;
+      if (floor.id === 'broken-bridge') continue;
       const dx = Math.max(0, Math.abs(x - floor.center[0]) - floor.size[0] / 2);
       const dz = Math.max(0, Math.abs(z - floor.center[2]) - floor.size[2] / 2);
       d = Math.min(d, Math.hypot(dx, dz));
@@ -482,7 +513,7 @@ export class CastlewardRenderer {
     outerTerrain(batch, {
       minX: -95, maxX: 95, minZ: -95, maxZ: 95, cell: 2.5,
       heightAt: (x, z) => this.heightAt(x, z),
-      exclude: (x, z) => insideCastlewardFootprint(x, z, -0.7, { skip: ['broken-bridge', 'broken-bridge-far'] }),
+      exclude: (x, z) => insideCastlewardFootprint(x, z, -0.7, { skip: ['broken-bridge'] }),
       colorAt: (x, y, z) => {
         if (y < -1.5) return shadeColor(y < -9 ? P.cliffDark : P.cliff, 0.85 + (rand() - 0.5) * 0.14);
         const n = valueNoise(x * 0.3, z * 0.3, 21);
