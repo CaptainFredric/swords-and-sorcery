@@ -11,6 +11,15 @@ import { CHIVALRY_CHAIN, CHIVALRY_STRIKES, SPIN, SWORD_CHAIN, SWORD_STRIKE_TIMES
 export const CHIVALRY_CLIP = 'Chivalry_Chain';
 /** How long the performance is: the chain's cycle, and the spin settling out of it when no other chain follows. */
 export const CHIVALRY_CLIP_SEC = 2.4;
+/**
+ * The chain held on into the next: a clip of its own, from the spin's contact to the next stab's. The first clip begins
+ * and ends in the stance, so played end to end he stopped, stood and began again; here the spin's follow-through is
+ * drawn straight back to the hip and the point laid on the aim. Frame for frame it leaves the first clip at `from` and is
+ * back on it at `to` (chain time: the next chain begins at 0, so the last one's is under it).
+ */
+export const CHIVALRY_AGAIN = Object.freeze({ clip: 'Chivalry_Again', from: -SWORD_CHAIN.restart, to: SWORD_STRIKE_TIMES[0] + 0.02 });
+/** The chain's cycle: a held chain's next begins this long after it. */
+export const CHIVALRY_CYCLE = SWORD_STRIKE_TIMES[2] + SWORD_CHAIN.restart;
 
 const [C1, C2, C3] = SWORD_STRIKE_TIMES;
 const RATE = 360 / CHIVALRY_STRIKES[SPIN].turnSec;
@@ -18,12 +27,15 @@ const RATE = 360 / CHIVALRY_STRIKES[SPIN].turnSec;
 export const spinHeading = (elapsed) => 360 + RATE * (elapsed - C3);
 
 // The body's own turn (degrees to the right). It begins as the spin is committed (SWORD_CHAIN.starts[2]: until then the
-// chain may yet be let go), catches the blade up, goes round at its speed with the sword held `lead` to the right of the
-// chest, and stops square to the aim while the arm swings on past it.
-export const SPIN_TURN = Object.freeze({ from: SWORD_CHAIN.starts[2], whole: 1.66, slow: 1.74, stop: 1.96, lead: 45 });
+// chain may yet be let go), comes up to the blade's own speed, goes round with the sword held out `lead` to the right of
+// the hips, and slows from the contact on, coming square to the aim as the arm swings on past it. (The hips once chased
+// the blade to 45 degrees behind it and stopped dead in a fifth of a second: a lurch at either end.)
+export const SPIN_TURN = Object.freeze({ from: SWORD_CHAIN.starts[2], whole: 1.68, slow: C3, stop: 2.06, lead: 76 });
+// my own arms' (fpChivalry.mjs): at 45 the hand stays where the view can see it through the contact
+export const SPIN_TURN_ARMS = Object.freeze({ from: SWORD_CHAIN.starts[2], whole: 1.66, slow: 1.76, stop: 2.0, lead: 45 });
 const hermite = (s, y, m0, m1) => { const s2 = s * s, s3 = s2 * s; return (s3 - 2 * s2 + s) * m0 + (3 * s2 - 2 * s3) * y + (s3 - s2) * m1; };
-export function chivalryTurnDegrees(elapsed) {
-  const { from, whole, slow, stop, lead } = SPIN_TURN;
+export function chivalryTurnDegrees(elapsed, shape = SPIN_TURN) {
+  const { from, whole, slow, stop, lead } = shape;
   if (!(elapsed > from)) return 0;
   if (elapsed >= stop) return 360;
   const at = (t) => spinHeading(t) - lead;
@@ -54,13 +66,17 @@ export function keyed(keys, time) {
 
 // How far the clip turns his hips (degrees to the right). On the move the legs keep their gait, hips and all, so the
 // shoulders make this up (`chivalryHipTurn`), or the blade shown would be that far off the one that cuts.
-export const HIP_TURN = Object.freeze([[0, 0], [0.25, 20, 0.2], [C1, -14], [0.48, -17, 0.3], [0.86, -24, 0.2], [C2, 2], [1.28, 22], [1.44, 22], [1.62, 2], [1.74, 0], [1.92, 6], [2.1, 6], [2.3, 0, 0], [CHIVALRY_CLIP_SEC, 0, 0]]);
+export const HIP_TURN = Object.freeze([[0, 0], [0.25, 20, 0.2], [C1, -14], [0.48, -17, 0.3], [0.86, -24, 0.2], [C2, 2], [1.26, 18], [1.44, 27], [1.6, 12], [1.74, 4], [1.92, 6], [2.1, 6], [2.3, 0, 0], [CHIVALRY_CLIP_SEC, 0, 0]]);
 /** How far the clip leans his hips forward (degrees): made up by the back on the move, or the stab points at the sky. */
 export const HIP_LEAN = Object.freeze([[0, 0.5], [0.25, 3], [C1, 13], [0.48, 14, 0.3], [0.7, 7], [C2, 6], [1.3, 5], [1.6, 3], [C3, 6], [1.95, 7], [2.3, 0.5, 0], [CHIVALRY_CLIP_SEC, 0.5, 0]]);
-/** The back's share of the lean on the move (radians, + forward). */
-export const chivalryHipLean = (time) => (keyed(HIP_LEAN, time) - 0.5) * Math.PI / 180;
+/** A chain's keys run on into the next (CHIVALRY_AGAIN): the last one's to the spin's follow-through, `through`, the next one's from its coil. */
+export const againKeys = (keys, through = []) => [...keys.filter(([t]) => t > 1.4 && t <= 1.985).map(([t, ...rest]) => [t - CHIVALRY_CYCLE, ...rest]), ...through, ...keys.filter(([t]) => t >= 0.24)];
+export const HIP_TURN_AGAIN = Object.freeze(againKeys(HIP_TURN));
+export const HIP_LEAN_AGAIN = Object.freeze(againKeys(HIP_LEAN));
+/** The back's share of the lean on the move (radians, + forward); again: in a chain held on from the last. */
+export const chivalryHipLean = (time, again = false) => (keyed(again ? HIP_LEAN_AGAIN : HIP_LEAN, time) - 0.5) * Math.PI / 180;
 /** The shoulders' share of the turn on the move (radians, + to his left). */
-export const chivalryHipTurn = (time) => -keyed(HIP_TURN, time) * Math.PI / 180;
+export const chivalryHipTurn = (time, again = false) => -keyed(again ? HIP_TURN_AGAIN : HIP_TURN, time) * Math.PI / 180;
 
 // how long a chain let go after its first or second strike takes to come home
 const HOME_SEC = 0.3;
@@ -68,24 +84,35 @@ const GUARD_FROM_SEC = 1.99;
 
 /**
  * Where a knight in this chain is: { clip, time (into it), slot, turn (radians, added to the way he faces), recovering },
- * or { idle } on its way home once let go, or null when no such chain is shown. player: a snapshot, as chainPresentation takes it.
+ * or { idle } on its way home once let go, or null when no such chain is shown. `at` is the moment of the chain it shows
+ * (in a chain held on from the last, `again`, the clip's own time is another). player: a snapshot, as chainPresentation takes it.
  */
 export function chivalryChainPresentation(player, serverNow) {
   if (player?.attackVariant !== CHIVALRY_CHAIN || player.attackSlam || !Number.isFinite(player.attackStartedAt)) return null;
   const elapsed = Math.max(0, serverNow - player.attackStartedAt);
-  const shown = (time, slot, more) => ({ clip: CHIVALRY_CLIP, time: Math.min(CHIVALRY_CLIP_SEC, time), slot, turn: -chivalryTurnDegrees(time) * Math.PI / 180, ...more });
+  const shown = (time, slot, more) => ({ clip: CHIVALRY_CLIP, time: Math.min(CHIVALRY_CLIP_SEC, time), at: time, slot, turn: -chivalryTurnDegrees(time) * Math.PI / 180, ...more });
+  // (`along`: the chain's time from the next one's beginning. `meets`: where each clip is at this moment of it, for the
+  // one to be handed on to the other: spellbladeComposition.mjs)
+  const inBoth = (along, time) => ({ meets: { [CHIVALRY_CLIP]: along < CHIVALRY_AGAIN.to && along >= 0 ? time + CHIVALRY_CYCLE : time, [CHIVALRY_AGAIN.clip]: along - CHIVALRY_AGAIN.from } });
+  const again = (along, time, slot, more) => ({ ...shown(time, slot, more), clip: CHIVALRY_AGAIN.clip, time: along - CHIVALRY_AGAIN.from, again: true, along, ...inBoth(along, time), follows: Boolean(player.attackFollows) });
   if (player.attackActive) {
+    // (the word of a chain comes a moment before it is shown: held on from the last, that one's end is played out first)
+    const along = serverNow - player.attackStartedAt;
+    if (player.attackFollows && along < 0) return again(Math.max(CHIVALRY_AGAIN.from, along), Math.max(SWORD_STRIKE_TIMES[2], along + CHIVALRY_CYCLE), 2);
     // (no further than the last strike the server has committed: held at the end of its follow-through until it says)
     const committed = Math.max(1, Math.min(SWORD_CHAIN.starts.length, player.attackCommitted ?? 1));
     const until = SWORD_CHAIN.starts[committed] ?? CHIVALRY_CLIP_SEC;
     const time = Math.min(elapsed, until);
-    return shown(time, time >= SWORD_CHAIN.starts[2] ? 2 : time >= SWORD_CHAIN.starts[1] ? 1 : 0);
+    if (player.attackFollows && time < CHIVALRY_AGAIN.to) return again(time, time, 0);
+    return shown(time, time >= SWORD_CHAIN.starts[2] ? 2 : time >= SWORD_CHAIN.starts[1] ? 1 : 0, player.attackFollows ? { meets: { [CHIVALRY_AGAIN.clip]: time - CHIVALRY_AGAIN.from } } : {});
   }
   const landed = player.attackLanded ?? 0;
   if (!(landed > 0) || player.attackEnd === 'broken' || player.attackEnd == null) return null;
+  // (the button still held: on into the next chain's stab, a moment past its beginning if its word is late)
+  if (landed >= SWORD_CHAIN.starts.length && player.attackNext && elapsed >= SWORD_STRIKE_TIMES[2] && elapsed < CHIVALRY_CYCLE + 0.1) return again(elapsed - CHIVALRY_CYCLE, elapsed, 2, { recovering: true });
   // (a knight guarding goes from the spin's follow-through straight up into his Guard, not down through the stance)
   if (landed >= SWORD_CHAIN.starts.length && player.guarding && elapsed >= GUARD_FROM_SEC) return elapsed < GUARD_FROM_SEC + HOME_SEC ? { clip: 'Idle', idle: true, time: 0, slot: 2, turn: 0, blend: HOME_SEC, recovering: true } : null;
-  if (landed >= SWORD_CHAIN.starts.length) return elapsed < CHIVALRY_CLIP_SEC ? shown(elapsed, 2, { recovering: true }) : null;
+  if (landed >= SWORD_CHAIN.starts.length) return elapsed < CHIVALRY_CLIP_SEC ? shown(elapsed, 2, { recovering: true, meets: { [CHIVALRY_AGAIN.clip]: elapsed - CHIVALRY_CYCLE - CHIVALRY_AGAIN.from } }) : null;
   const ends = SWORD_CHAIN.starts[landed];
   if (elapsed >= ends + HOME_SEC) return null;
   if (elapsed >= ends) return { clip: 'Idle', idle: true, time: 0, slot: landed - 1, turn: 0, blend: HOME_SEC, recovering: true };

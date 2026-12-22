@@ -315,6 +315,8 @@ function startSwordChain(player, nowSec) {
   // no room for it: the ordinary cuts)
   player.attackVariant = player.attackSlam ? 0 : player.attackChivalry ? (occupiedMachineId(player) ? 0 : CHIVALRY_CHAIN)
     : nextChainVariant(player.attackRun, nowSec);
+  // (for the body that shows it: a Chivalry chain straight on from the last, its button never let go)
+  player.attackFollows = player.attackVariant === CHIVALRY_CHAIN && player.attackRun?.variant === CHIVALRY_CHAIN && nowSec - player.attackRun.restartAt < 0.05;
   player.attackRun = null;
   player.attackNextStrike = 0;
   player.attackCommitted = 1;

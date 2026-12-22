@@ -15,6 +15,7 @@ function valkyrieVisualExposure(room,p,now){
   return alliedUntil||hostileUntil?{alliedUntil,hostileUntil}:null;
 }
 import { combatActionPolicy } from '../src/combatActionPolicy.mjs';
+import { CHIVALRY_CHAIN } from '../src/combat.mjs';
 import {mountFightFlight,fightFlightMountProblem,dismountFightFlight,FIGHT_FLIGHT} from './fightFlight.mjs';
 import {requestFightFlightFire} from './fightFlightWeapons.mjs';
 import {requestFightFlightSkill} from './fightFlightSkill.mjs';
@@ -403,6 +404,9 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
       // (the chain shown after it ends: how many of its strikes landed, and whether it ran out, was let go or broken)
       attackLanded: p.attackLanded ?? 0,
       attackEnd: p.attackEnd ?? null,
+      // (a Spells & Chivalry chain held on: this one is straight on from the last, or another follows the one just done)
+      ...(p.attackActive && p.attackFollows ? { attackFollows: true } : {}),
+      ...(p.attackVariant === CHIVALRY_CHAIN && p.attackEnd === 'done' && (p.attackHeld || p.attackQueued) ? { attackNext: true } : {}),
       // how many of the chain's strikes are committed (each swing seen beginning: the breath behind it leads it)
       attackCommitted: p.attackCommitted ?? 0,
       ...(p.stPerry ? {

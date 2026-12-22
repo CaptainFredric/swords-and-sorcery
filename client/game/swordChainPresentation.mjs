@@ -224,13 +224,13 @@ const MOVING_CUT_TURN = Object.freeze([0.27, -0.18, 0]);
 export function movingCutLean(player, now) {
   if (player?.attackVariant !== CHIVALRY_CHAIN) return 0;
   const shown = chivalryChainPresentation(player, now);
-  return shown && !shown.idle ? chivalryHipLean(shown.time) : 0;
+  return shown && !shown.idle ? chivalryHipLean(shown.along ?? shown.at, shown.again) : 0;
 }
 /** The shoulders' extra turn (radians about the vertical, + to his left) through a cut made on the move. */
 export function movingCutTurn(player, now) {
   if (player?.attackVariant === CHIVALRY_CHAIN) {
     const shown = chivalryChainPresentation(player, now);
-    return shown && !shown.idle ? chivalryHipTurn(shown.time) : 0;
+    return shown && !shown.idle ? chivalryHipTurn(shown.along ?? shown.at, shown.again) : 0;
   }
   const since = now - player?.attackStartedAt;
   if (!player?.attackActive || player.attackSlam || player.attackChivalry || !Number.isFinite(since) || since < 0) return 0;

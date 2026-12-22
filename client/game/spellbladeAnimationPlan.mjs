@@ -83,7 +83,7 @@ function attackPlan(player, serverNow, { guarded = false, localTime = serverNow 
     if (shown) return { ...fixed(shown.clip, shown.time), ...(shown.blend ? { blend: shown.blend } : {}), ...(shown.blendFrom ? { blendFrom: shown.blendFrom } : {}),
       ...(shown.fallback ? { fallback: shown.fallback, fallbackTime: shown.fallbackTime } : {}),
       // (Spells & Chivalry's spin: the whole knight's turn, for whoever places him)
-      ...(shown.turn ? { turn: shown.turn } : {}), carry: true };
+      ...(shown.turn ? { turn: shown.turn } : {}), ...(Number.isFinite(shown.at) ? { at: shown.at } : {}), ...(shown.meets ? { meets: shown.meets, follows: shown.follows } : {}), carry: true };
   }
   if (cycle < SLASH_DURATIONS[0]) return fixed('Slash_1', cycle);
   if (cycle < SLASH_DURATIONS[0] + SLASH_DURATIONS[1]) {

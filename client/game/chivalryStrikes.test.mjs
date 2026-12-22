@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { CHIVALRY_CHAIN, ELEMENTAL_SLASH, SPIN, STAB, SWORD_CHAIN, SWORD_STRIKE_TIMES } from '../../shared/src/combat.mjs';
 import { spinAngle } from '../../shared/src/blade.mjs';
-import { CHIVALRY_CLIP_SEC, chivalryTurnDegrees, spinHeading } from './chivalryChain.mjs';
+import { CHIVALRY_AGAIN, CHIVALRY_CLIP, CHIVALRY_CLIP_SEC, CHIVALRY_CYCLE, SPIN_TURN_ARMS, chivalryChainPresentation, chivalryTurnDegrees, spinHeading } from './chivalryChain.mjs';
+import { SpellbladeComposition } from './spellbladeComposition.mjs';
 import { chivalryLights, drawnBlade } from './chivalryBlade.mjs';
 import { ChivalryArms, FP_CHIVALRY_END, chivalryPose } from './fpChivalry.mjs';
 import { cutTravel, hitstopSeconds, landsLike } from './hitFeel.mjs';
@@ -21,7 +22,7 @@ test('the spin takes the body round once, from the third strike\'s start, and le
   for (let t = 0; t <= CHIVALRY_CLIP_SEC; t += FRAME) {
     const turn = Math.abs(chivalryTurnDegrees(t));
     assert.ok(turn >= last - 1e-6, `never back on itself (${t.toFixed(2)})`);
-    assert.ok(turn - last < 22, `no jump (${t.toFixed(2)}: ${(turn - last).toFixed(1)} degrees in a frame)`);
+    assert.ok(turn - last < 18, `no jump (${t.toFixed(2)}: ${(turn - last).toFixed(1)} degrees in a frame)`);
     last = turn;
   }
   assert.ok(Math.abs(last - 360) < 1e-6);
@@ -44,6 +45,73 @@ test('the first-person arms go through the chain without a jump, and home', () =
     }
     last = pose;
   }
+});
+
+test('held on, the arms go from the spin straight into the next stab: no pause, no jump, no way home between', () => {
+  const arms = new ChivalryArms(), wrists = [];
+  for (let i = 0; i < Math.round((CHIVALRY_CYCLE + 0.5) / FRAME); i += 1) {
+    const t = i * FRAME, startedAt = t < CHIVALRY_CYCLE ? 0 : CHIVALRY_CYCLE;
+    const pose = arms.step(10 + t, { chain: { variant: CHIVALRY_CHAIN, startedAt: 10 + startedAt }, guard: 1, held: true });
+    wrists.push([t, pose.arm.wrist, pose.arm.blade]);
+  }
+  const link = wrists.filter(([t]) => t > C3 && t < CHIVALRY_CYCLE + C1 - 0.02);
+  link.forEach(([t, wrist, blade], i) => {
+    if (!i) return;
+    const went = Math.hypot(...wrist.map((v, c) => v - link[i - 1][1][c])), turned = Math.hypot(...blade.map((v, c) => v - link[i - 1][2][c]));
+    assert.ok(went < 0.05 && turned < 0.12, `no jump at ${t.toFixed(2)} (${(went * 100).toFixed(1)} cm)`);
+    assert.ok(went + turned > 0.004, `no frame shown twice at ${t.toFixed(2)}`);
+  });
+  // (home is the angled Guard here, the blade up across him: hand and blade are never there between)
+  const home = chivalryPose(0, 1).arm, off = (a, b) => Math.hypot(...a.map((v, c) => v - b[c]));
+  assert.ok(Math.min(...link.map(([, wrist, blade]) => off(wrist, home.wrist) + off(blade, home.blade))) > 0.4);
+  // and let go as the spin comes round, they go home as ever
+  const back = new ChivalryArms();
+  let last = null;
+  for (let t = 0; t < 2.6; t += FRAME) {
+    const pose = back.step(10 + t, { chain: t < CHIVALRY_CYCLE ? { variant: CHIVALRY_CHAIN, startedAt: 10 } : null, held: t < 1.95 });
+    if (pose && last) assert.ok(Math.hypot(...pose.arm.wrist.map((v, c) => v - last[c])) < 0.2, `at ${t.toFixed(2)}`);
+    last = pose?.arm.wrist ?? null;
+  }
+  assert.equal(back.swing, null);
+  assert.equal(chivalryTurnDegrees(CHIVALRY_CYCLE, SPIN_TURN_ARMS), 360);
+});
+
+test('held on, the body is shown one unbroken performance from the spin into the next stab, whenever the word of it comes', () => {
+  const first = { attackVariant: CHIVALRY_CHAIN, attackStartedAt: 5, attackActive: true, attackCommitted: 3, attackLanded: 0 };
+  const done = { ...first, attackActive: false, attackLanded: 3, attackEnd: 'done', attackNext: true, guarding: true };
+  const next = { ...first, attackStartedAt: 5 + CHIVALRY_CYCLE, attackCommitted: 1, attackFollows: true, attackLanded: 0, attackEnd: null };
+  for (const early of [0, 0.05, 0.1]) {
+    let last = null;
+    for (let t = 1.503; t < CHIVALRY_CYCLE + 0.7; t += FRAME) {
+      const player = t < C3 - early ? first : t < CHIVALRY_CYCLE - early ? done : next;
+      const shown = chivalryChainPresentation(player, 5 + t);
+      assert.ok(shown && !shown.idle, `shown at ${t.toFixed(2)}`);
+      const along = t < CHIVALRY_CYCLE ? t : t - CHIVALRY_CYCLE;
+      assert.equal(shown.clip, t < C3 - 1e-9 || along > CHIVALRY_AGAIN.to && along < C3 - 1e-9 ? CHIVALRY_CLIP : CHIVALRY_AGAIN.clip, `at ${t.toFixed(2)}`);
+      if (last && last.clip === shown.clip) assert.ok(Math.abs(shown.time - last.time - FRAME) < 1e-6, `the clip goes on at ${t.toFixed(2)}`);
+      // (handed from one clip to the other, each says where the other would be: the same moment)
+      if (last && last.clip !== shown.clip) assert.ok(Math.abs(shown.meets[last.clip] - last.time - FRAME) < 1e-6, `handed on at ${t.toFixed(2)}`);
+      last = shown;
+    }
+  }
+  // the button let go: up into the Guard, as ever
+  assert.ok(chivalryChainPresentation({ ...done, attackNext: false }, 5 + 2.05).idle);
+});
+
+test('a clip that carries on the one before is compared with it at the same moment, not held back a frame', () => {
+  const root = new THREE.Object3D(), pelvis = new THREE.Bone(); pelvis.name = 'pelvis'; root.add(pelvis);
+  const line = (name, from) => new THREE.AnimationClip(name, 1, [new THREE.VectorKeyframeTrack('pelvis.position', [0, 1], [from, 0, 0, from + 6, 0, 0])]);
+  const steps = (meets) => {
+    const body = new SpellbladeComposition(root, [line('One', 0), line('Two', 3)]), xs = [];
+    for (let f = 0; f < 40; f += 1) {
+      const t = f * FRAME, two = t >= 0.5;
+      body.apply({ locomotion: { clip: two ? 'Two' : 'One', time: two ? t - 0.5 : t, actionKey: 1, ...(meets && two ? { meets: { One: t } } : {}) } }, FRAME);
+      xs.push(pelvis.position.x);
+    }
+    return Math.max(...xs.slice(20).map((x, i) => Math.abs(x - xs[i + 19] - 0.1)));
+  };
+  assert.ok(steps(true) < 1e-6, 'even all the way through');
+  assert.ok(steps(false) > 0.01, 'where the ordinary hand-over is not');
 });
 
 test('let go after the stab, the arms and the blade show nothing of the slash that never came', () => {

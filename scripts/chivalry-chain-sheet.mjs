@@ -3,7 +3,7 @@
 // (output/chivalry-chain). --view first: my own arms instead, the yellow dot where the server's blade is (the blade
 // drawn should lie over it). Also says how far the sword shown is from that blade, in degrees, through each strike.
 //
-//   node scripts/chivalry-chain-sheet.mjs [--case standing|running|guarded|letgo|all] [--camera side,front,top] [--spell fireball]
+//   node scripts/chivalry-chain-sheet.mjs [--case standing|running|guarded|letgo|lettwo|twice|twicerun|twiceguard|all] [--camera side,front,top] [--spell fireball]
 //                                         [--view first] [--from 0] [--to 2.4] [--frames 24] [--film dir] [--fps 30] [--slow 1]
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -40,16 +40,16 @@ try {
       const body = new RemotePlayers(scene, 'me'); let now = 10.0, ms = 1000;
       const step = () => {
         now += 1 / 60; ms += 1000 / 60;
-        k.input = { ...k.input, yaw: 0, pitch: 0, forward: mode === 'running' ? 1 : 0 };
+        k.input = { ...k.input, yaw: 0, pitch: 0, forward: /run/.test(mode) ? 1 : 0 };
         C.stepRoom(room, 1 / 60, now, flat); room.events.length = 0;
         body.pushSnapshot(W.serializeSnapshot(room, now, 'me'), ms); body.update(ms, 1 / 60);
       };
       step(); for (let i = 0; i < 200 && [...body.rigs.values()].some((s) => s.visualKind !== 'production' && !s.visualInstance); i += 1) { await wait(100); body.update(ms, 0); }
       while (now < START - 0.4) step();
-      if (mode === 'guarded') C.setGuard(room, 'k', true, now);
+      if (/guard/.test(mode)) C.setGuard(room, 'k', true, now);
       while (now < START) step();
-      C.beginAttack(room, 'k', now); const began = now, shell = body.rigs.get('k'), shots = [], off = [];
-      const hold = mode === 'letgo' ? 0.1 : 1.7, cam = new THREE.PerspectiveCamera(38, 4 / 3, 0.05, 60), tip = new THREE.Vector3(), grip = new THREE.Vector3();
+      C.beginAttack(room, 'k', now); const began = now, shell = body.rigs.get('k'), shots = [], off = [], motion = [], bones = {}, m = new THREE.Vector3(); let was = null;
+      const hold = mode === 'letgo' ? 0.1 : mode === 'lettwo' ? 0.9 : /twice/.test(mode) ? 3.8 : 1.7, cam = new THREE.PerspectiveCamera(38, 4 / 3, 0.05, 60), tip = new THREE.Vector3(), grip = new THREE.Vector3();
       const at = (i) => from + (to - from) * i / Math.max(1, frames - 1); let next = 0;
       while (next < frames && now < began + 6) {
         if (k.attackHeld && now > began + hold) C.endAttack(room, 'k', now);
@@ -57,9 +57,14 @@ try {
         const t = body.playbackClock - began;
         // the server's blade at this moment (the thin line)
         let on = null;
-        for (let s = 0; s < 3; s += 1) { const dt = t - K.SWORD_STRIKE_TIMES[s], span = K.strikeSpan(s + 3, false); if (dt >= -span.early - 0.001 && dt <= span.late + 0.001) on = { s, dt }; }
+        for (let s = 0; s < 3; s += 1) { const dt = (t >= 2.08 && k.attackStartedAt > began + 1 ? t - 2.08 : t) - K.SWORD_STRIKE_TIMES[s], span = K.strikeSpan(s + 3, false); if (dt >= -span.early - 0.001 && dt <= span.late + 0.001) on = { s, dt }; }
         shell.root.updateMatrixWorld(true);
         const socket = shell.visualInstance.sockets.sword; socket.localToWorld(grip.set(0, 0, 0)); socket.localToWorld(tip.set(...VORTEX_BLADES.thirdPerson.aim));
+        // (how far each part of him goes in a frame, less the ground he covers: a jump is several times its neighbours)
+        const now_ = { hand: grip.clone(), tip: socket.localToWorld(m.set(...VORTEX_BLADES.thirdPerson.aim).multiplyScalar(1.1)).clone() };
+        for (const name of ['pelvis', 'head', 'hand.L', 'foot.L', 'foot.R']) now_[name] = (bones[name] ??= shell.visualInstance.animator.bones.get(name.replace('.', '')) ?? shell.visualInstance.animator.bones.get(name))?.getWorldPosition(new THREE.Vector3());
+        for (const v of Object.values(now_)) v?.sub(shell.root.position);
+        if (was) motion.push([+t.toFixed(3), ...Object.keys(now_).map((n) => (now_[n] ? +(now_[n].distanceTo(was[n]) * 100).toFixed(1) : -1))]); was = now_;
         line.visible = Boolean(on);
         if (on) {
           const p = shell.root.position, d = B.bladeDirection(on.s + 3, on.dt, B.aimFrame(0, 0)), eye = 1.3;
@@ -77,7 +82,7 @@ try {
           shots.push([t, row]); next += 1;
         }
       }
-      window.chainShots = shots; return { off, clip: [...shell.visualInstance.animator.actions.keys()].includes('Chivalry_Chain') };
+      window.chainShots = shots; return { off, motion, clip: [...shell.visualInstance.animator.actions.keys()].includes('Chivalry_Chain') };
     };
     window.armsStage = async ({ mode, spell, frames, from, to }) => {
       const { WeaponView } = await import('/client/game/WeaponView.mjs'), { VIEW_LAYER, everywhere } = await import('/client/game/viewLayers.mjs');
@@ -93,14 +98,14 @@ try {
       const player = { id: 'me', alive: true, spell, preparedSpells: ['fireball', 'frostfire', 'gale'], ultimateState: { id: 'chivalry', phase: 'active', commitAt: 19, until: 90 }, staggerUntil: 0 };
       const step = () => {
         now += 1 / 60; weapon.setCombatPolicy(combatActionPolicy(player, now), player, now);
-        const m = weapon.update(now, 1 / 60, { speed: mode === 'running' ? 7 : 0, grounded: true, yaw: 0, pitch: 0, serverNow: now });
+        const m = weapon.update(now, 1 / 60, { speed: /run/.test(mode) ? 7 : 0, grounded: true, yaw: 0, pitch: 0, serverNow: now });
         camera.position.set(0, 1.62 + m.camera.y, 0); camera.rotation.set(m.camera.pitch, m.camera.yaw ?? 0, m.camera.roll);
       };
       for (let i = 0; i < 300 && !weapon.productionInstance; i += 1) { await wait(100); step(); }
-      if (mode === 'guarded') weapon.setGuard(true);
+      if (/guard/.test(mode)) weapon.setGuard(true);
       for (let i = 0; i < 90; i += 1) step();
       weapon.setAttack(true); const began = now, off = [], shots = [], jumps = []; let next = 0, last = null;
-      const hold = mode === 'letgo' ? 0.1 : mode === 'twice' ? 2.3 : 1.7, at = (i) => from + (to - from) * i / Math.max(1, frames - 1), grip = new THREE.Vector3(), tip = new THREE.Vector3();
+      const hold = mode === 'letgo' ? 0.1 : mode === 'lettwo' ? 0.9 : /twice/.test(mode) ? 3.8 : 1.7, at = (i) => from + (to - from) * i / Math.max(1, frames - 1), grip = new THREE.Vector3(), tip = new THREE.Vector3();
       while (next < frames && now < began + 6) {
         if (weapon.attackButton && now > began + hold) weapon.setAttack(false);
         step(); scene.updateMatrixWorld(true);
@@ -109,7 +114,7 @@ try {
         // (how far hand and blade go in a frame, in the arms' own frame: a jump is several times its neighbours)
         const own = weapon.group.worldToLocal(grip.clone()), way = weapon.group.worldToLocal(tip.clone()).sub(own).normalize();
         if (last) jumps.push([+t.toFixed(3), +(own.distanceTo(last[0]) * 100).toFixed(1), Math.round(way.angleTo(last[1]) * 180 / Math.PI)]); last = [own, way];
-        dot.visible = false; const lap = t >= 2.08 && mode === 'twice' ? t - 2.08 : t;
+        dot.visible = false; const lap = t >= 2.08 && /twice/.test(mode) ? t - 2.08 : t;
         for (let s = 0; s < 3; s += 1) {
           const dt = lap - K.SWORD_STRIKE_TIMES[s], span = K.strikeSpan(s + 3, false); if (dt < -span.early - 1e-3 || dt > span.late + 1e-3) continue;
           const d = B.bladeDirection(s + 3, dt, B.aimFrame(0, 0)), v = new THREE.Vector3(d.x, d.y, d.z), eye = new THREE.Vector3(0, 1.62, 0); dot.visible = d.z < -0.2; dot.position.copy(eye).addScaledVector(v, 1.4);
@@ -131,13 +136,16 @@ try {
     window.chainFrame = (i) => window.chainShots[i][1][0].toDataURL('image/jpeg', 0.92).split(',')[1];
   })()`);
   const film = option('--film', null), from = Number(option('--from', 0)), to = Number(option('--to', 2.4));
-  for (const mode of ['standing', 'running', 'guarded', 'letgo', 'twice']) {
+  for (const mode of ['standing', 'running', 'guarded', 'letgo', 'lettwo', 'twice', 'twicerun', 'twiceguard']) {
     if (wanted !== 'all' && !wanted.split(',').includes(mode)) continue;
     const frames = film ? Math.round((to - from) * Number(option('--fps', 30)) * Number(option('--slow', 1))) : Number(option('--frames', 24));
     const first = option('--view', 'third') === 'first'; if (first) cameras.length = 1;
-    const { off, clip, jumps } = await game.evaluate(`${first ? 'armsStage' : 'chainStage'}(${JSON.stringify({ mode, spell: option('--spell', 'fireball'), cameras: film ? cameras.slice(0, 1) : cameras, frames, from, to })})`);
+    const { off, clip, jumps, motion } = await game.evaluate(`${first ? 'armsStage' : 'chainStage'}(${JSON.stringify({ mode, spell: option('--spell', 'fireball'), cameras: film ? cameras.slice(0, 1) : cameras, frames, from, to })})`);
     console.log(mode, clip ? '' : 'NO CLIP', [0, 1, 2].map((s) => `strike ${s + 1}: ${off.filter((o) => o[0] === s).map((o) => `${o[2]}/${o[3]}`).join(' ')}`).join('  |  '));
-    if (jumps) console.log('  hand cm / blade deg a frame:', jumps.map((j) => `${j[0]}:${j[1]}/${j[2]}`).join(' '));
+    if (motion) await writeFile(path.join(game.pictures, `motion-${mode}.json`), JSON.stringify(motion));
+    if (jumps) await writeFile(path.join(game.pictures, `motion-first-${mode}.json`), JSON.stringify(jumps));
+    if (motion) console.log('  a frame, cm (hand tip pelvis head hand.L foot.L foot.R), the roughest:', motion.map((r, i) => [r, i > 1 && i < motion.length - 2 ? Math.max(...[1, 2, 3, 4, 5, 6, 7].map((c) => (r[c] - Math.max(motion[i - 1][c], motion[i + 1][c])) / (c === 2 ? 2.5 : 1))) : 0]).filter(([, j]) => j > 4).map(([r]) => r.join('/')).join('  '));
+    if (jumps && process.argv.includes('--jumps')) console.log('  hand cm / blade deg a frame:', jumps.map((j) => `${j[0]}:${j[1]}/${j[2]}`).join(' '));
     if (film) {
       await mkdir(film, { recursive: true });
       for (let i = 0; i < frames; i += 1) await writeFile(path.join(film, `r-${String(i).padStart(4, '0')}.jpg`), Buffer.from(await game.evaluate(`chainFrame(${i})`), 'base64'));

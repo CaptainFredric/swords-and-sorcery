@@ -406,6 +406,9 @@ function seatInMachine(shell, player) {
   shell.root.quaternion.fromArray(seated.quaternion);
 }
 
+// how long the Guard's arm takes to give way to a strike, and to come back
+const GUARD_ARM_SEC = 0.24;
+
 export class RemotePlayers {
   constructor(scene, localId, { now = () => performance.now() } = {}) {
     this.now = now;
@@ -1041,6 +1044,10 @@ export class RemotePlayers {
     const revolution = id ? whirlRevolution(techniqueAction, serverNow) : null;
     if (revolution !== null && revolution !== d.whirlTurn) this.onWhirlTurn?.(id, revolution);
     d.whirlTurn = revolution;
+    // the Guard's own arm (guardTurns) gives way to a strike made while guarding and comes back after it: over a moment
+    // (dropped as the strike began, the hand was thrown 70 cm in a frame at either end of it)
+    const guardArm = plan.concurrent?.attack || plan.chivalryChain ? 0 : 1;
+    d.guardArm = guardArm > (d.guardArm ?? guardArm) ? Math.min(1, d.guardArm + dt / GUARD_ARM_SEC) : Math.max(0, (d.guardArm ?? guardArm) - (guardArm ? 0 : dt / GUARD_ARM_SEC));
     plan.motion = {
       // the killing blow's flinch plays on into the death, and the body gives way under it
       reactions: d.reactions,
@@ -1052,7 +1059,7 @@ export class RemotePlayers {
       crouch: crouch.flex,
       // the gauntlet's jab, if one is under way, and the crouch's lean
       // (burning on his feet: the flap, on its own clock)
-      extra: Number.isFinite(plan.fireDance) ? fireDanceTurns(plan.fireDance) : state === 'dead' || state === 'restless-sleep' || (pb.restlessCarrying && !finalePose) || recovering ? [] : [...crouch.turns, ...guardTurns(plan.concurrent?.attack || plan.chivalryChain ? 0 : d.guardAmount), ...jabTurns(serverNow - (d.jabAt ?? -Infinity)),
+      extra: Number.isFinite(plan.fireDance) ? fireDanceTurns(plan.fireDance) : state === 'dead' || state === 'restless-sleep' || (pb.restlessCarrying && !finalePose) || recovering ? [] : [...crouch.turns, ...guardTurns(d.guardAmount * d.guardArm * d.guardArm * (3 - 2 * d.guardArm)), ...jabTurns(serverNow - (d.jabAt ?? -Infinity)),
         // a cut on the move brought round by the shoulders, the head kept on its man
         ...(plan.cutTurn ? [{ bone: 'spine', axis: [0, 1, 0], angle: plan.cutTurn }, { bone: 'head', axis: [0, 1, 0], angle: -plan.cutTurn * 0.8 }] : []),
         ...(plan.cutLean ? [{ bone: 'spine', axis: [1, 0, 0], angle: -plan.cutLean }, { bone: 'head', axis: [1, 0, 0], angle: plan.cutLean * 0.8 }] : []),
@@ -1184,7 +1191,7 @@ export class RemotePlayers {
         shell.whirlBlade.set(whirlActive, nowMs / 1000, { dt, interrupted: whirlInterrupted });
       }
       // Spells & Chivalry's strikes lit: the stab's lance, the slash's element, the spin's ribbon (chivalryBlade.mjs)
-      const chivalryAt = plan.chivalryChain && pb.alive && !inDragOon && !mountedOther ? plan.layers.sword.time : null;
+      const chivalryAt = plan.chivalryChain && pb.alive && !inDragOon && !mountedOther ? plan.layers.sword.at ?? plan.layers.sword.time : null;
       if (chivalryAt !== null || shell.chivalryBlade) {
         if (shell.chivalryBladeOf !== shell.visualInstance) {
           shell.chivalryBlade?.dispose();
