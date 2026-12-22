@@ -8,6 +8,13 @@ const _q = new THREE.Quaternion();
 const _parent = new THREE.Quaternion();
 const _world = new THREE.Quaternion();
 const _anchorTurn = new THREE.Quaternion();
+const _place = new THREE.Vector3();
+const _size = new THREE.Vector3();
+
+// where a bone is, and how it is turned, from its place in the world as last worked out (three's getWorldPosition and
+// getWorldQuaternion work out every bone above it again first, each time they are asked)
+const placeOf = (bone, out) => out.setFromMatrixPosition(bone.matrixWorld);
+const turnOf = (bone, out) => { bone.matrixWorld.decompose(_place, out, _size); return out; };
 
 // a bone by its Blender name: the glTF loader drops a name's dots ('cape.C.1' arrives as 'capeC1')
 function node(root, name) {
@@ -79,17 +86,19 @@ export class ClothGridRig {
 
   // the cloth on its drape this frame: every cloth bone back on its bind turn, read off in the world
   #drape(grid) {
-    grid.bones.forEach((column, c) => column.forEach((bone, r) => bone.quaternion.copy(grid.bind[c][r])));
-    grid.anchor.updateWorldMatrix(true, true);
+    grid.bones.forEach((column, c) => column.forEach((bone, r) => {
+      bone.quaternion.copy(grid.bind[c][r]);
+      bone.updateWorldMatrix(false, false);
+    }));
     const targets = [];
     const turns = [];
     grid.bones.forEach((column, c) => {
       const nodes = [];
       const columnTurns = [];
       column.forEach((bone, r) => {
-        nodes.push(bone.getWorldPosition(_v).toArray());
-        columnTurns.push(bone.getWorldQuaternion(new THREE.Quaternion()));
-        if (r === column.length - 1) nodes.push(bone.localToWorld(_v.set(0, grid.lengths[c][r], 0)).toArray());
+        nodes.push(placeOf(bone, _v).toArray());
+        columnTurns.push(turnOf(bone, new THREE.Quaternion()));
+        if (r === column.length - 1) nodes.push(_v.set(0, grid.lengths[c][r], 0).applyMatrix4(bone.matrixWorld).toArray());
       });
       targets.push(nodes);
       turns.push(columnTurns);
@@ -98,7 +107,7 @@ export class ClothGridRig {
   }
 
   #colliders(grid) {
-    return grid.colliders.map(({ from, to, radius }) => ({ a: from.getWorldPosition(_a).toArray(), b: to.getWorldPosition(_b).toArray(), radius }));
+    return grid.colliders.map(({ from, to, radius }) => ({ a: placeOf(from, _a).toArray(), b: placeOf(to, _b).toArray(), radius }));
   }
 
   // each cloth bone turned as its segment of cloth is (clothSegmentTurn: from node to node, its width lying as the
@@ -109,7 +118,7 @@ export class ClothGridRig {
         const bone = column[r];
         _q.fromArray(clothSegmentTurn(grid.sim, c, r + 1, drape.targets));
         _world.copy(_q).multiply(drape.turns[c][r]);
-        bone.parent.getWorldQuaternion(_parent).invert();
+        turnOf(bone.parent, _parent).invert();
         bone.quaternion.copy(_parent).multiply(_world);
         bone.updateWorldMatrix(false, false);
       });
@@ -121,14 +130,15 @@ export class ClothGridRig {
   // front of the seat's back, folded between him and it, not hanging out behind his chair)
   apply(dt, { seat = null } = {}) {
     if (!this.enabled) return;
-    this.root.updateWorldMatrix(true, false);
-    const ground = Math.max(this.root.getWorldPosition(_v).y + 0.02, Number.isFinite(seat?.y) ? seat.y : -Infinity);
+    // (every bone where the pose has it, once: all that follows reads them there)
+    this.root.updateWorldMatrix(true, true);
+    const ground = Math.max(placeOf(this.root, _v).y + 0.02, Number.isFinite(seat?.y) ? seat.y : -Infinity);
     const walls = seat?.back ? [seat.back] : [];
     // where he is and which way he faces (the cloth is carried with all but its inertia share of that)
-    const body = { position: _v.toArray(), quaternion: this.root.getWorldQuaternion(_world).toArray() };
+    const body = { position: _v.toArray(), quaternion: turnOf(this.root, _world).toArray() };
     for (const grid of this.grids) {
       const drape = this.#drape(grid);
-      grid.anchor.getWorldQuaternion(_anchorTurn);
+      turnOf(grid.anchor, _anchorTurn);
       // (its side of him turns with him; its height limit is the world's: leaning into a dash, the cape streams out
       // level behind him at most, not up over his head)
       const side = { outward: _a.copy(grid.outward).applyQuaternion(_anchorTurn).toArray(), up: [0, 1, 0] };
