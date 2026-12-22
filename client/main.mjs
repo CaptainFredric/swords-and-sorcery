@@ -42,7 +42,7 @@ import { menuLine } from './menu/menuLines.mjs';
 import { gateRecipe, uiClankRecipe, warDrumRecipe } from './game/sound/atmosphereRecipes.mjs';
 import { unsheatheRecipe } from './game/sound/soundRecipes.mjs';
 import { arenaGateCopy, challengeCopy, countdownSeconds, romanCount } from './menu/challengeCard.mjs';
-import { lobbyView, roomRows } from './menu/lobbyView.mjs';
+import { lobbyView, modeLabel, roomRows, worldLabel } from './menu/lobbyView.mjs';
 import { ARMORY_SUMMARIES, armoryView, preparedArmoryView, SWORD_TECHNIQUES } from './menu/armoryView.mjs';
 import {iconSvg} from './ui/icons.mjs';
 import {siegeArmoryView,isExperimentalSiegeMachine,medescisionInfusionView,toggleMedescisionInfusion} from './menu/siegeArmoryView.mjs';
@@ -56,6 +56,7 @@ import { arenasForMode } from '../shared/src/modes.mjs';
 import { getWorld } from '../shared/worlds/registry.mjs';
 import { GAME } from '../shared/src/combat.mjs';
 import { seekView } from './menu/seekView.mjs';
+import { battleOrders, marchAfter, marchNote, nextBattle, readMarch, saveMarch } from './menu/march.mjs';
 import { MenuController, shouldRouteSocketError } from './menu/MenuController.mjs';
 import { MenuScene } from './menu/MenuScene.mjs';
 import { loadDragOonAsset, loadDragOonDebrisKit } from './worlds/DragOonRenderer.mjs';
@@ -243,7 +244,8 @@ const rematchCopy = $('#rematch-copy');
 const bannerScrolls=[];
 function updateMenuScrollCue() {
   for(const {panel,scroller,cue} of bannerScrolls){
-    if(!scroller.clientHeight){cue.hidden=true;panel.classList.remove('has-scroll-cue');continue;}
+    // (a banner put away has nothing to measure, and asking makes the page lay itself out: all through a match)
+    if(panel.parentElement?.classList.contains('hidden')||!scroller.clientHeight){cue.hidden=true;panel.classList.remove('has-scroll-cue');continue;}
     const mainBanner=panel.parentElement?.id==='menu';
     // Measure against the unreserved viewport so the footer cannot create its own overflow.
     const reserved=mainBanner&&panel.classList.contains('has-scroll-cue')
@@ -668,6 +670,10 @@ function openArenaGate(info, force = false) {
     : arenaGateCopy({ mode: info.mode, worldId: info.worldId, scoreToWin: info.scoreToWin, team: myTeam, teamSize: info.teamSize ?? 3 });
   $('#arena-gate-title').textContent = copy.title;
   $('#arena-gate-sub').textContent = copy.sub;
+  // (against bots there was no lobby to read the rules in: what the battle is for, in a line, as the gate opens)
+  const orders = !tutorialSession && socket.playingLocally ? battleOrders(info.mode, myTeam) : '';
+  $('#arena-gate-orders').textContent = orders;
+  arenaGate.classList.toggle('with-orders', Boolean(orders));
   arenaGate.classList.remove('hidden');
   sound.play(warDrumRecipe(Math.random, { weight: 1.3 }), { gain: 0.9 });
   sound.play(gateRecipe(), { gain: 0.85 });
@@ -675,7 +681,7 @@ function openArenaGate(info, force = false) {
   void arenaGate.offsetWidth;
   arenaGate.style.animation = '';
   clearTimeout(gateTimer);
-  gateTimer = setTimeout(() => arenaGate.classList.add('hidden'), 1300);
+  gateTimer = setTimeout(() => arenaGate.classList.add('hidden'), orders ? 3600 : 1300);
 }
 
 // phones and tablets get on-screen controls and touch wording; a touchscreen laptop switches on its first tap
@@ -782,6 +788,9 @@ function renderLobby() {
   lobbyWorld.textContent = view.world;
   lobbyMode.textContent = view.mode;
   lobbyState.textContent = view.state;
+  const orders = socket.playingLocally ? battleOrders(message.mode, (message.players ?? []).find((p) => p.id === socket.playerId)?.team) : '';
+  $('#lobby-orders').textContent = orders;
+  $('#lobby-orders').classList.toggle('hidden', !orders);
   stableLobbyMarkup(lobbyPlayers, view.players.map((player) => `<div class="lobby-player${player.you ? ' you' : ''}${player.ready ? ' ready' : ''}"><span class="player-rune">${player.rune}</span><b>${escapeHtml(player.name)}</b><em>${player.status}</em></div>`).join(''));
   startMatchButton.classList.toggle('hidden', !view.ready.visible);
   startMatchButton.classList.toggle('pressed', view.ready.pressed);
@@ -1020,6 +1029,42 @@ roomCreateForm.addEventListener('submit', event => {
 });
 // the end of a match: a stinger for the winner or the fallen (once per match), and the victor's shout
 let endHeardFor = null;
+// The March (menu/march.mjs): PLAY, and NEXT BATTLE after it. marching: this match is one of its battles (one set up by
+// hand is fought for itself, and moves no rival up or down); ahead: the battle NEXT BATTLE leads to, settled once.
+let marching = false;
+let marchStands = '';
+let ahead = null;
+function marchOn(battle = nextBattle(readMarch(localStorage))) {
+  const { mode, worldId, botSkill } = battle;
+  const name = nameInput.value;
+  const started = mode === 'BOT_DUEL' ? menuController.botDuel(name, { worldId, botSkill })
+    : mode === 'EDGE_OF_VICTORY' ? menuController.edgeOfVictory(name, botSkill)
+    : mode === 'SIEGE_BLADES' ? menuController.siegeBlades(name, { format: 'MATCH', matchRounds: 3, teamSize: 2, worldId, botSkill, team: 'AUTO', machine: 'random', experimentalDragOon: false })
+    : menuController.breakthrough(name, { team: 'AUTO', teamSize: 3, worldId, botSkill });
+  if (!runMenuAction(started, SCREEN_IDS.MAIN_MENU)) return;
+  marching = true;
+  marchStands = '';
+  ahead = null;
+  ensureRuntime();
+  runtime.requestPointerLock();
+}
+function showMarch(snapshot) {
+  const offered = socket.playingLocally && Boolean(battleOrders(snapshot.mode, 'ATTACKERS'));
+  $('#end-next').classList.toggle('hidden', !offered);
+  $('#march-note').textContent = offered ? marchStands : '';
+  $('#march-note').classList.toggle('hidden', !offered || !marchStands);
+  // (one gold button on the banner: the next battle where there is one, else this one again)
+  rematchButton.classList.toggle('primary-command', !offered);
+  if (!offered) return;
+  ahead ??= nextBattle(readMarch(localStorage));
+  const mode = modeLabel(ahead.mode), world = worldLabel(ahead.worldId);
+  $('#end-next-copy').textContent = world.endsWith(mode) ? mode : `${mode} · ${world}`;
+}
+$('#play-button').addEventListener('click', () => marchOn());
+$('#end-next').addEventListener('click', () => {
+  const battle = ahead ?? undefined;
+  returnToMenu({ then: () => marchOn(battle) });
+});
 function soundTheEnd(snapshot) {
   const key = `${snapshot.roomCode}:${snapshot.matchStartedAt}`;
   if (endHeardFor === key) return;
@@ -1028,6 +1073,12 @@ function soundTheEnd(snapshot) {
   const won = snapshot.winnerTeam
     ? Boolean(me?.team && snapshot.winnerTeam === me.team)
     : snapshot.winnerId === socket.playerId;
+  if (marching && socket.playingLocally) {
+    const before = readMarch(localStorage);
+    const after = marchAfter(before, { mode: snapshot.mode, worldId: snapshot.worldId, won, drawn: !snapshot.winnerTeam && !snapshot.winnerId });
+    saveMarch(localStorage, after);
+    marchStands = marchNote(before, after);
+  }
   recordMatchResult({
     winnerId: won ? socket.playerId : snapshot.winnerId,
     players: snapshot.players,
@@ -1072,6 +1123,7 @@ function showSoloEnd(snapshot) {
 function updateEnd(snapshot) {
   soundTheEnd(snapshot);
   showSoloEnd(snapshot);
+  showMarch(snapshot);
   if (snapshot.mode === 'RENOWN_TRIALS') {
     const trial = snapshot.renownTrial;
     const finished = trial?.termination === 'completed';
@@ -1195,6 +1247,47 @@ function updateEnd(snapshot) {
   }
 }
 
+// Restless Day ends with a scene (worlds/kit/restlessFinale.mjs): the attackers asleep in the sunset, or the garrison
+// comforted round an empty dais. It is played in the clear, and the scores wait for it, or for any key or tap.
+const ENDING_SEC = 9;
+const ending = { fought: null, key: null, until: 0, timer: null }; // fought: the last match seen being played
+const endingSkip = $('#ending-skip');
+function endingPlays(snapshot) {
+  if (snapshot.mode !== 'RESTLESS_DAY' || !['sundown', 'renowner-destroyed'].includes(snapshot.finishReason)) return false;
+  const key = `${snapshot.roomCode}:${snapshot.matchStartedAt}`;
+  if (ending.key !== key) {
+    // (come in on a match already over: its scene has been played)
+    if (ending.fought !== key) return false;
+    clearTimeout(ending.timer);
+    ending.key = key;
+    ending.until = performance.now() + ENDING_SEC * 1000;
+    ending.timer = setTimeout(showResults, ENDING_SEC * 1000);
+    endingSkip.textContent = touchUi ? 'TAP TO CONTINUE' : 'PRESS ANY KEY TO CONTINUE';
+    endingSkip.classList.remove('hidden');
+  }
+  return performance.now() < ending.until;
+}
+function showResults() {
+  clearTimeout(ending.timer);
+  ending.until = 0;
+  endingSkip.classList.add('hidden');
+  if (latestSnapshot?.roomState !== 'FINISHED') return;
+  updateEnd(latestSnapshot);
+  route(SCREEN_IDS.END_SCREEN);
+}
+function forgetEnding() {
+  clearTimeout(ending.timer);
+  ending.key = null; ending.until = 0;
+  endingSkip.classList.add('hidden');
+}
+// (the first second is not skippable: a blow still being struck as the match ends is not a wish to miss its end)
+for (const type of ['keydown', 'pointerdown']) addEventListener(type, (event) => {
+  const left = ending.until - performance.now();
+  if (left <= 0) return;
+  event.preventDefault(); event.stopImmediatePropagation();
+  if (!event.repeat && left < (ENDING_SEC - 1) * 1000) showResults();
+}, { capture: true });
+
 // Back to the front door, in place. The match is left (on purpose: its slot is freed at once, a duel forfeited now,
 // not after the reconnect grace) and put away: the arena and its renderer, its listeners, its sounds and voices, its
 // screens and overlays. Everything the page has loaded (the menu, its knight, the models, every sound and voice) stays
@@ -1207,7 +1300,11 @@ function returnToMenu({ then = null } = {}) {
   leftRoom = socket.roomCode ?? latestSnapshot?.roomCode ?? latestLobby?.roomCode ?? null;
   socket.leaveRoom();
   socket.disconnect?.();
+  forgetEnding();
   putAwayMatch();
+  marching = false;
+  ahead = null;
+  marchStands = '';
   soloActivation.reset(); mettleActivation.reset(); privateActivation.reset();
   route(SCREEN_IDS.MAIN_MENU);
   then?.();
@@ -1451,7 +1548,7 @@ $('#how-button').addEventListener('click', () => {
 });
 // the Spellblade answers a choice on the front door: a salute before going it alone, his blade raised high when
 // calling for others, the blade presented on the way to the Armory
-const MENU_REACTIONS = { 'solo-button': 'salute', 'siege-blades-button': 'rally', 'breakthrough-button': 'rally', 'duel-button': 'rally', 'seek-duel': 'rally', 'quick-play': 'rally', 'private-button': 'rally', 'armory-button': 'present', 'how-button': 'look' };
+const MENU_REACTIONS = { 'solo-button': 'salute', 'siege-blades-button': 'rally', 'breakthrough-button': 'rally', 'play-button': 'rally', 'duel-button': 'rally', 'seek-duel': 'rally', 'quick-play': 'rally', 'private-button': 'rally', 'armory-button': 'present', 'how-button': 'look' };
 for (const [id, reaction] of Object.entries(MENU_REACTIONS)) $(`#${id}`)?.addEventListener('click', () => menuScene?.react(reaction));
 $('#solo-back').addEventListener('click', () => route(SCREEN_IDS.MAIN_MENU));
 $('#private-back').addEventListener('click', () => route(privateReturnScreen ?? SCREEN_IDS.MAIN_MENU));
@@ -4626,6 +4723,7 @@ socket.on('snapshot', (snapshot) => {
     syncChallenge(snapshot);
     route(duel ? SCREEN_IDS.PLAYING : SCREEN_IDS.LOBBY);
   } else if (snapshot.roomState === 'PLAYING') {
+    ending.fought = `${snapshot.roomCode}:${snapshot.matchStartedAt}`;
     runtime.setPlaying(true);
     hideChallenge();
     route(SCREEN_IDS.PLAYING);
@@ -4634,10 +4732,12 @@ socket.on('snapshot', (snapshot) => {
     updateStPerryUI(snapshot);
   } else if (snapshot.roomState === 'FINISHED') {
     hideChallenge();
+    arenaGate.classList.add('hidden');
     closePause({ resumeArena: false });
     runtime.setPlaying(false);
     hud.hide();
     setPracticeVisible(false);
+    if (endingPlays(snapshot)) { soundTheEnd(snapshot); route(SCREEN_IDS.PLAYING); return; }
     updateEnd(snapshot);
     route(SCREEN_IDS.END_SCREEN);
   }

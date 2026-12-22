@@ -238,6 +238,9 @@ body.siege-drafting .arena-gate { display: none; }
 .arena-gate { position: fixed; inset: 0; z-index: 45; display: grid; place-content: center; gap: 8px; text-align: center; pointer-events: none; background: #0c0806; color: var(--heraldry-cream); animation: gate-open 1.25s ease-in both; }
 .arena-gate p { margin: 0; font: 400 clamp(30px, 5cqw, 58px)/1 var(--font-inscription); letter-spacing: .12em; color: #f1dfae; animation: gate-title 1.25s ease-out both; }
 .arena-gate small { color: var(--heraldry-brass-light); font: 800 11px/1 var(--font-script); letter-spacing: .3em; animation: gate-title 1.25s ease-out both; }
+.arena-gate .arena-gate-orders:empty { display: none; }
+.arena-gate .arena-gate-orders { max-width: min(80cqw, 34em); margin: 10px auto 0; color: var(--heraldry-cream); font: 600 clamp(14px, 1.6cqw, 19px)/1.4 var(--font-script); letter-spacing: .02em; text-shadow: 0 1px 4px #000, 0 0 14px rgba(0, 0, 0, .8); animation: gate-orders 3.5s ease-out both; }
+@keyframes gate-orders { 0% { opacity: 0; } 8%, 82% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes gate-open { 0%, 35% { background: rgba(12, 8, 6, 1); } 100% { background: rgba(12, 8, 6, 0); } }
 @keyframes gate-title { 0% { opacity: 0; transform: translateY(6px); } 25%, 60% { opacity: 1; transform: none; } 100% { opacity: 0; } }
 
@@ -2373,7 +2376,7 @@ body.observing .herald-toast { left: 50cqw; max-width: calc(100cqw - 40px); }
 /* On a phone turned sideways, never let the name field or ornamental
    headings consume the entire first screen before the Duel command. */
 @container app (max-height:500px) {
-  #menu .command-rail > #duel-button { order:-1; }
+  #menu .command-rail > :is(#play-button, #duel-button) { order:-1; }
   #menu .game-brand {margin-bottom:7px;}
   #menu .game-brand .crest {width:22px;height:27px;margin-bottom:2px;}
   #menu .game-brand h1 {font-size:22px;}
@@ -2477,3 +2480,16 @@ body.observing .herald-toast { left: 50cqw; max-width: calc(100cqw - 40px); }
 .end-rival { justify-content: center; margin: 0 0 12px; }
 .end-rival > span { min-width: 0; margin-right: 4px; }
 .end-actions:has(#end-setup:not(.hidden)) { grid-template-columns: 1fr 1fr; }
+
+/* The March: what a battle is for on the countdown, and the next one waiting at the end of this one */
+.lobby-orders { margin: 0 0 12px; font: 600 14px/1.45 var(--font-script); color: var(--heraldry-cream); }
+.end-actions > #end-next { grid-column: 1 / -1; display: grid; gap: 5px; min-height: 58px; }
+#end-next small { font: 800 10px/1.2 var(--font-script); letter-spacing: .12em; }
+.march-note { margin: 0 0 10px; font: 600 14px/1.4 var(--font-script); color: var(--heraldry-brass-light); }
+/* (the briefing stands clear of the reticle and of the word to click, and stays readable while the fight begins) */
+.arena-gate.with-orders { align-content: start; padding-top: 22cqh; }
+/* a long roster (Restless Day's ten) keeps the buttons under it on the screen */
+.final-scoreboard:has(> .final-row:nth-child(9)) .final-row { min-height: 28px; }
+.final-scoreboard:has(> .final-row:nth-child(9)) .final-row b { font-size: 15px; }
+.ending-skip { position: absolute; left: 0; right: 0; bottom: max(22px, env(safe-area-inset-bottom)); z-index: 19; margin: 0; text-align: center; pointer-events: none; color: rgba(240, 228, 196, .85); font: 800 11px/1 var(--font-script); letter-spacing: .22em; text-shadow: 0 1px 3px #000; animation: ending-skip 2.2s ease-out both; }
+@keyframes ending-skip { 0%, 55% { opacity: 0; } 100% { opacity: 1; } }

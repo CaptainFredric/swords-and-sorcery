@@ -24,6 +24,7 @@ import { heldInHand, heldPlace, heldPose } from './hellpingHold.mjs';
 import { airborneLegFlex, crouchPose, guardTurns, landingStrength, lookTurns, pruneReactions } from './spellbladeMotion.mjs';
 import { gaitFootfall, inSiegeMachine, plannedGait } from './sound/footsteps.mjs';
 import { STEEL_RIPPLE, createSteelSheen } from './steelSheen.mjs';
+import { joinPlates } from './knightDraws.mjs';
 import { createSunderBlade } from './sunderBlade.mjs';
 import { VORTEX_BLADES, createVortexBlade } from './vortexBlade.mjs';
 import { createWhirlBlade } from './whirlBlade.mjs';
@@ -339,6 +340,8 @@ function createRemoteShell(index, player, pendingCast, nowMs) {
     if (shell.fallbackRig?.head) shell.fallbackRig.head.visible = !want;
     if (shell.fallbackRig?.torso) shell.fallbackRig.torso.visible = !want;
     if (shell.fallbackRig?.legs) shell.fallbackRig.legs.visible = !want;
+    // (a piece can only be hidden once the plate is in pieces again)
+    if (want) shell.plate?.split();
     // (and the sword arm and its sword: from the rider's own eyes first person draws its own, in its own pass, as on
     // foot; the third-person forearm and gauntlet, far thicker, filled the sight in every cut. The left gauntlet stays:
     // it holds the repeater's grip, and first person keeps its magic hand away in the cockpit)
@@ -370,6 +373,7 @@ function createRemoteShell(index, player, pendingCast, nowMs) {
       if (upgradeRemoteVisual(shell, instance, generation)) {
         instance.setCloth(shell.cloth ?? 'crimson');
         instance.setEmblem?.(shell.emblem ?? 'grimoirelee');
+        shell.plate = joinPlates(instance.root);
         if (shell.cockpitHeadHidden) {
           shell.lastHeadMeshConfigured = false;
           shell.setCockpitHeadHidden(true);
@@ -387,7 +391,11 @@ function createRemoteShell(index, player, pendingCast, nowMs) {
 }
 
 // his cloth stepped with less detail while he is far off as he looks (clothDetailFor: distance over magnification)
-function clothDetail(shell, view) {
+function clothDetail(shell, view, player) {
+  // (one at a machine is posed by it as well, every frame, on top of his own pose: never skipped)
+  const aboard = player?.operatingBallistaId || player?.operatingRamId || player?.operatingFightFlightId || player?.operatingDragOonId
+    || player?.aboardDragOonId || player?.operatingMedescisionId || player?.medescisionPatientOf;
+  shell.unseen = Boolean(view?.sees && !aboard && !view.sees(shell.root.position));
   const cloth = shell.visualInstance?.animator?.cloth;
   if (!cloth?.setDetail) return;
   const p = shell.root.position;
@@ -409,6 +417,12 @@ function seatInMachine(shell, player) {
 
 // how long the Guard's arm takes to give way to a strike, and to come back
 const GUARD_ARM_SEC = 0.24;
+
+const atRest = (player, walk) => ({
+  ...player, velocity: walk ?? { x: 0, y: 0, z: 0 }, grounded: true, sprinting: false, sprintBlend: 0, crouched: false, prone: false,
+  attackActive: false, attackHeld: false, guarding: false, guard: false, pendingSpell: null, swordTechnique: null, ultimateState: null,
+  staggerUntil: 0, dashUntil: 0, flight: null,
+});
 
 export class RemotePlayers {
   constructor(scene, localId, { now = () => performance.now() } = {}) {
@@ -741,17 +755,18 @@ export class RemotePlayers {
       shell.root.userData.pitch = (pa.pitch ?? 0) + ((pb.pitch ?? 0) - (pa.pitch ?? 0)) * t;
       shell.root.userData.crouched = Boolean(pb.crouched);
       shell.root.userData.prone = Boolean(pb.prone);
-      if (this.restlessFinale?.kind === 'renowner-destroyed') {
+      if (this.restlessFinale) {
         const finaleElapsed = Math.max(0, (nowMs - this.restlessFinale.startMs) / 1000);
         const placed = sampleRestlessActorPlacement(id, this.restlessFinale, finaleElapsed, shell.root.position, shell.root.rotation.y);
         if (placed) {
           shell.root.position.set(placed.x, placed.y, placed.z);
           shell.root.rotation.set(0, placed.yaw, 0);
           shell.root.userData.yaw = placed.yaw;
+          shell.root.userData.finaleWalk = placed.walk ?? null;
         }
       }
       seatInMachine(shell, pb);
-      clothDetail(shell, view);
+      clothDetail(shell, view, pb);
 
       const d = shell.root.userData;
       const ready = d.riposteBraceCues?.filter(cue => cue.at <= renderTime) ?? [];
@@ -801,7 +816,7 @@ export class RemotePlayers {
     shell.root.userData.yaw = at.yaw ?? 0;
     shell.root.userData.pitch = at.pitch ?? 0;
     shell.root.userData.crouched = false;
-    if (this.restlessFinale?.kind === 'renowner-destroyed') {
+    if (this.restlessFinale) {
       const finaleElapsed = Math.max(0, (nowMs - this.restlessFinale.startMs) / 1000);
       const placed = sampleRestlessActorPlacement(player.id, this.restlessFinale, finaleElapsed, shell.root.position, shell.root.rotation.y);
       if (placed) {
@@ -921,6 +936,9 @@ export class RemotePlayers {
     const actorId = id ?? pb.id;
     const finale = this.restlessFinale ?? null;
     const finaleElapsed = finale ? Math.max(0, (nowMs - finale.startMs) / 1000) : 0;
+    // The match is over and its last moment is what the snapshot holds: a knight caught mid-stride or mid-swing would
+    // mourn, or sleep, at a run. The ending is played by bodies at rest, walking only where the scene walks them.
+    if (finale) pb = atRest(pb, d.finaleWalk);
     const sleepOffset = finale?.kind === 'sundown' ? (finale.sleepOffsets?.get(actorId) ?? 0) : 0;
     const staggeredAsleep = Boolean(pb.restlessAsleep) && (finale?.kind !== 'sundown' || finaleElapsed >= sleepOffset);
     if (staggeredAsleep && !Number.isFinite(d.restlessSleepAt)) d.restlessSleepAt = serverNow;

@@ -79,7 +79,8 @@
           <label class="field-label" for="player-name">SPELLBLADE NAME</label>
           <input id="player-name" class="game-input" maxlength="18" autocomplete="nickname" placeholder="Optional · assigned on entry" />
         </div>
-        <button id="duel-button" class="menu-command primary-command" type="button"><span>DUEL · 1V1</span><small>Challenge another player or fight a bot</small></button>
+        <button id="play-button" class="menu-command primary-command" type="button"><span>PLAY</span><small>One battle after another, chosen for you</small></button>
+        <button id="duel-button" class="menu-command" type="button"><span>DUEL · 1V1</span><small>Challenge another player or fight a bot</small></button>
         <button id="siege-blades-button" class="menu-command thematic-command siege-command" type="button">
           <span class="command-art siege-face" aria-hidden="true">
             <i class="siege-reliefs"></i><i class="siege-gleam"></i>
@@ -967,6 +968,7 @@
         <h2 id="lobby-solo-title" class="hidden"></h2>
         <h2 id="lobby-room-title">ROOM <button id="copy-code" class="code-button"><span id="lobby-code">----</span></button></h2>
         <div id="lobby-state" class="lobby-state">WAITING FOR ANOTHER PLAYER</div>
+        <p id="lobby-orders" class="lobby-orders hidden"></p>
         <div id="lobby-players" class="player-list"></div>
         <div id="lobby-votes" class="lobby-votes"></div>
         <div id="lobby-settings"></div>
@@ -995,6 +997,7 @@
     <div id="arena-gate" class="arena-gate hidden" aria-hidden="true">
       <p id="arena-gate-title">CASTLEWARD</p>
       <small id="arena-gate-sub">FIRST TO 10</small>
+      <small id="arena-gate-orders" class="arena-gate-orders"></small>
     </div>
 
     <div id="loading-veil" class="loading-veil" role="status" aria-live="polite">
@@ -1463,6 +1466,7 @@
     </aside>
 
 
+    <p id="ending-skip" class="ending-skip hidden">PRESS ANY KEY TO CONTINUE</p>
     <section id="end-screen" class="end-screen hidden">
       <div class="end-medallion">⚔</div>
       <p class="eyebrow">MATCH COMPLETE</p>
@@ -1477,7 +1481,9 @@
         <button type="button" class="vote-chip" role="radio" data-skill="champion">CHAMPION</button>
         <button type="button" class="vote-chip" role="radio" data-skill="spellblade">THE SPELLBLADE</button>
       </div>
+      <p id="march-note" class="march-note hidden" role="status"></p>
       <div class="end-actions">
+        <button id="end-next" class="wide-button primary-command hidden"><span>NEXT BATTLE</span><small id="end-next-copy"></small></button>
         <button id="seek-another" class="wide-button primary-command hidden">SEEK ANOTHER</button>
         <button id="rematch" class="wide-button primary-command">PLAY AGAIN</button>
         <button id="end-setup" class="wide-button hidden">CHANGE ARENA</button>
