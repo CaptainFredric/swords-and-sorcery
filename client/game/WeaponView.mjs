@@ -1,4 +1,4 @@
-import { hitstopShownAt, reboundStop } from './hitFeel.mjs';
+import { hitstopShownAt, landsLike, reboundStop } from './hitFeel.mjs';
 import { guardedSwordPose } from './chivalryMotion.mjs';
 import { ChivalryArms } from './fpChivalry.mjs';
 import { guardedBracePose, guardedComboPose, guardedRecoveryPose } from './fpGuardedSlash.mjs';
@@ -49,6 +49,7 @@ import { everywhere, onViewLayer } from './viewLayers.mjs';
 import { createSunderBlade } from './sunderBlade.mjs';
 import { VORTEX_BLADES, createVortexBlade } from './vortexBlade.mjs';
 import { createWhirlBlade } from './whirlBlade.mjs';
+import { createChivalryBlade } from './chivalryBlade.mjs';
 import { FP_VORTEX, vortexSpinPose, vortexStartupPose } from './fpVortex.mjs';
 import { ULTIMATES } from '../../shared/src/ultimates.mjs';
 import { LocalSwordChain } from './localSwordChain.mjs';
@@ -686,7 +687,9 @@ export class WeaponView {
     this.clang();
   }
 
-  parry() {
+  /** automatic: Spells & Chivalry's, made without breaking off what the sword is doing: a jolt, and it carries on. */
+  parry({ automatic = false } = {}) {
+    if (automatic) { this.motion.parry(0.3); return; }
     this.parryUntil = this.now() + 0.3;
     this.motion.parry();
   }
@@ -715,7 +718,7 @@ export class WeaponView {
   rebound(strike = 0) {
     this.recoilUntil = this.now() + 0.22;
     this.caught = reboundStop(this.now(), { strike });
-    this.motion.rebound(strike);
+    this.motion.rebound(landsLike(strike));
   }
 
   // push: from the attacker toward me in view space (+x right, +z backward)
@@ -1123,6 +1126,18 @@ export class WeaponView {
         }
         this.whirlBlade.set(whirlActive, timeSec, { dt, interrupted: whirlInterrupted });
       }
+      // Spells & Chivalry's strikes lit (chivalryBlade.mjs), left hanging in the view: the arms go round under them. The
+      // lance is out in the world, so whoever and whatever it meets hides the rest of it
+      const chivalryAt = this.chivalryArms.swing && !this.chivalryArms.swing.quick && this.combatPlayer?.alive !== false ? this.chivalryArms.elapsed(timeSec) : null;
+      if (chivalryAt !== null || this.chivalryBlade) {
+        if (this.chivalryBladeOf !== this.productionInstance) {
+          this.chivalryBlade?.dispose();
+          this.chivalryBlade = createChivalryBlade(this.productionInstance, { blade: VORTEX_BLADES.firstPerson, trailParent: this.group.parent, over: true, end: (v, reach) => this.group.parent.localToWorld(v.set(0, 0, -reach)) });
+          this.chivalryBladeOf = this.productionInstance;
+          for (const mesh of [this.chivalryBlade.ribbon, this.chivalryBlade.charge]) onViewLayer(mesh);
+        }
+        this.chivalryBlade.set(chivalryAt, this.combatPlayer?.spell, timeSec, { dt });
+      }
       // dizzy: the view rocks, slowly, and settles (roll only: the aim is where it was)
       const dizzy = this.dizzy ?? 0;
       if (dizzy > 0.01) motion.camera.roll += Math.sin(timeSec * 6.6) * 0.04 * dizzy;
@@ -1400,6 +1415,8 @@ export class WeaponView {
     this.sunderBlade = null;
     this.vortexBlade?.dispose();
     this.vortexBlade = null;
+    this.chivalryBlade?.dispose();
+    this.chivalryBlade = this.chivalryBladeOf = null;
     this.whirlBlade?.dispose();
     this.whirlBlade = null;
     this.whirlBladeOf = null;

@@ -168,7 +168,7 @@ function resolveTechniqueContact(room,attacker,action,contact,nowSec){
         nowSec+GAME.parryStaggerMs/1000);
       interruptSwordTechnique(attacker,nowSec,'parried');
       room.events.push({type:'parry',attackerId:attacker.id,defenderId:defender.id,
-        technique:contract.id,point:contact.point,at:nowSec});
+        technique:contract.id,...(automatic?{automatic:true}:{}),point:contact.point,at:nowSec});
       recordChallengeFact(room,{type:'parry',attackerId:attacker.id,defenderId:defender.id,at:nowSec});
       staggerBy(room,attacker,STAGGER.gain.parried,nowSec,defender.id);
     }else if(guardResult.kind==='guardBreak'){

@@ -83,7 +83,7 @@ function hit(room,m,p,part,contact,now,phase){
       m.rotorAngularVelocity*=.55;
       staggerBy(room,p,ROTOR_CONTACT.parryStagger,now,m.operatorId);
       result='parry';
-      room.events.push({type:'fightFlightRotorParried',machineId:m.id,defenderId:p.id,
+      room.events.push({type:'fightFlightRotorParried',machineId:m.id,defenderId:p.id,...(automatic?{automatic:true}:{}),
         point:contact.contact,rotorDamage:outcome?.damage??0,at:now});
     }else{
       p.guardStamina=Math.max(0,p.guardStamina-ROTOR_CONTACT.guardDrain);

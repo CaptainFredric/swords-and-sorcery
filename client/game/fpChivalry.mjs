@@ -128,6 +128,9 @@ export class ChivalryArms {
     return this.shown;
   }
 
+  /** How far into the chain what is shown is, its way home and all; null when no chain is shown. */
+  elapsed(now) { return this.swing ? this.swing.since + (this.swing.endedAt === null ? 0 : now - this.swing.endedAt) : null; }
+
   #at(now, guard) { return this.swing ? this.#of(this.swing, now, guard) : null; }
   #of(swing, now, guard) {
     if (swing.endedAt === null) return chivalryPose(swing === this.swing ? swing.since : swing.since + (now - this.handover.at), guard);

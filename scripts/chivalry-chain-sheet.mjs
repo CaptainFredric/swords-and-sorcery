@@ -86,7 +86,7 @@ try {
       scene.add(everywhere(new THREE.HemisphereLight(0xe8eefc, 0x5a5048, 1.7))); const sun = everywhere(new THREE.DirectionalLight(0xfff0dc, 2.4)); sun.position.set(3, 6, 4); scene.add(sun);
       const floor = new THREE.Mesh(new THREE.CircleGeometry(30, 48), new THREE.MeshStandardMaterial({ color: 0x7d7568, roughness: 1 })); floor.rotation.x = -Math.PI / 2; scene.add(floor);
       const grid = new THREE.GridHelper(60, 60, 0x9a9184, 0x8a8174); grid.position.y = 0.004; scene.add(grid);
-      const foe = new THREE.Mesh(new THREE.CapsuleGeometry(0.4, 1.0, 4, 12), new THREE.MeshStandardMaterial({ color: 0x4a5560 })); foe.position.set(0, 0.9, -3); scene.add(foe);
+      const foe = new THREE.Mesh(new THREE.CapsuleGeometry(0.4, 1.0, 4, 12), new THREE.MeshStandardMaterial({ color: 0x4a5560 })); foe.position.set(0, 0.9, -4.4); scene.add(foe);
       const camera = new THREE.PerspectiveCamera(78, 4 / 3, 0.05, 180); camera.rotation.order = 'YXZ'; scene.add(camera);
       let now = 20; const weapon = new WeaponView(camera, { now: () => now });
       const dot = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffe14a, depthTest: false })); dot.layers.set(VIEW_LAYER); dot.renderOrder = 99; scene.add(dot);

@@ -14,6 +14,7 @@ import { everywhere } from './viewLayers.mjs';
 import { createBlastFrontMaterial, createElementalOrb } from './elementalOrb.mjs';
 import { chillPresentation, elementalProfile, gatherEnvelope } from './elementalVfxModel.mjs';
 import { LIGHT_POOL_SIZE, LightPool } from './lightPool.mjs';
+import { createConductDischarge, updateConductAppearance } from './ConductVisuals.mjs';
 import { HealShimmers } from '../worlds/healShimmer.mjs';
 import { BodyFire, FireBurst, warmFireKit, wingsMesh } from '../worlds/fireKit.mjs';
 
@@ -427,6 +428,8 @@ export class Effects {
     // fadeTail: a fade only over its last this-many seconds (whole until then); scaleBy(): a factor on its size, each frame
     fadeTail = 0,
     scaleBy = null,
+    // onEnd: what else to let go of as it goes
+    onEnd = null,
   } = {}) {
     parent.add(mesh);
     if (fade) {
@@ -453,6 +456,7 @@ export class Effects {
       floorY,
       fadeTail,
       scaleBy,
+      onEnd,
       baseScale: mesh.scale.clone(),
     });
     while(this.transients.length>this.maxTransients){
@@ -467,6 +471,7 @@ export class Effects {
     if (!transient) return;
     transient.life = 0; // Evicted numbers must not absorb subsequent hits into an invisible tally.
     transient.parent?.remove(transient.mesh);
+    transient.onEnd?.();
     // fading transients own their material (cloned); textures such as damage numbers are cached and shared
     if (transient.fade || transient.own) transient.mesh.material.dispose();
     if (transient.ownGeometry) transient.mesh.geometry.dispose();
@@ -1018,7 +1023,8 @@ export class Effects {
    * it the cut's usual way is assumed); from: the attacker's chest, which side the arc curves round. A glancing blow
    * (low quality) is smaller and quicker: the blade skating off rather than biting in. No ring: the blow is the cut.
    */
-  hitBurst(point, dir, { strike = 0, heavy = false, quality = 1, travel = null, from = null } = {}) {
+  // (thrust: a stab, straight in: a ring where it went, for there is no cut's crescent)
+  hitBurst(point, dir, { strike = 0, heavy = false, quality = 1, travel = null, from = null, thrust = false } = {}) {
     const at = new THREE.Vector3(point.x, point.y, point.z);
     const push = new THREE.Vector3(dir?.x ?? 0, 0, dir?.z ?? 0);
     if (push.lengthSq() < 1e-6) push.set(0, 0, 1);
@@ -1048,7 +1054,8 @@ export class Effects {
     arc.scale.setScalar(size);
     const radial = right.clone().multiplyScalar(Math.cos(theta)).add(up.clone().multiplyScalar(Math.sin(theta)));
     arc.position.copy(at).addScaledVector(radial, -0.62 * size);
-    this.#addTransient(arc, { life: (big ? 0.2 : 0.15) * bite, expand: 1.6, fade: true });
+    if (thrust) this.#groundRing(at, 0xffdc8a, 0.5 * bite, true);
+    else this.#addTransient(arc, { life: (big ? 0.2 : 0.15) * bite, expand: 1.6, fade: true });
 
     const core = new THREE.Mesh(this.impactFlashGeometry, this.#basicMaterial(0xfff4dc));
     core.position.copy(at);
@@ -1130,6 +1137,49 @@ export class Effects {
       this.#addTransient(glint, { life: 0.09, shrink: true });
       this.#flashLight(at, 0xcfefff, 2.2, 0.08, 3.5);
     }
+  }
+
+  /**
+   * Spells & Chivalry's automatic parry: the blow struck down by the light on the guard, not by a hand that saw it
+   * coming. A gold flash where it was met and a ring of light standing across the way it came, wide enough to be seen
+   * from anywhere in the fight. `close`: my own, a sword's length from my eyes (a thinner ring, no flash to fill the view).
+   */
+  automaticParry(point, { close = false } = {}) {
+    const at = new THREE.Vector3(point.x, point.y, point.z);
+    if (!close) {
+      const flash = new THREE.Mesh(this.impactFlashGeometry, this.#basicMaterial(0xffe6a6));
+      flash.position.copy(at); flash.scale.setScalar(0.8);
+      this.#addTransient(flash, { life: 0.12, expand: 4, shrink: true, spin: new THREE.Vector3(3, 6, 5) });
+    }
+    this.#groundRing(at, 0xffd277, close ? 0.5 : 0.8, true);
+    this.#groundRing(at, 0x8bf4ff, close ? 0.3 : 0.5, true);
+    this.#flashLight(at, 0xffdf9a, 3, 0.14, 5);
+  }
+
+  /**
+   * An elemental slash's spell let into whoever it cut (`element`, shared/src/chivalryElements.mjs), going `dir` across
+   * the ground: a lick of flame, a crack of ice, a push of air, a clang of plate or a jolt.
+   */
+  elementalCut(point, dir, element, { spell = 'fireball' } = {}) {
+    const at = new THREE.Vector3(point.x, point.y, point.z);
+    if (element === 'fire') this.fireBurst(spell === 'coreflagration' ? 'vortex' : 'fireball', at, { radius: 0.75, power: 0.35 });
+    else if (element === 'frost') this.impact(at, { spell: 'frostfire', radius: 0.95 });
+    else if (element === 'steel') { this.steelGlint(at, dir, { strength: 1, scale: 1.25 }); this.#groundRing(at, 0xdfeaf4, 0.7, true); }
+    else if (element === 'lightning') { this.sparks(at, 0xffdf63, 22); this.#groundRing(at, 0xffcb32, 0.5, true); this.#flashLight(at, 0xffdf63, 6, 0.12, 5); }
+    else {
+      const way = new THREE.Vector3(dir?.x ?? 0, 0.12, dir?.z ?? 1).normalize();
+      this.#galeStreaks(at.clone().addScaledVector(way, -1.2), way, { halfAngleDeg: 18, pressureHalfAngleDeg: 30, pressureReach: 4.2 }, 12, 1.6);
+      this.#groundRing(at, 0xc5f3d8, 0.8, true);
+    }
+  }
+
+  /** The lightning an elemental slash sends on to the next one along: a bolt from one body to the other, there and gone. */
+  elementalArc(from, to) {
+    const bolt = createConductDischarge(from, to, { stout: 0.4 });
+    this.#addTransient(bolt, { life: 0.32, tick: (age) => updateConductAppearance(bolt, age),
+      onEnd: () => { for (const mesh of bolt.children) { mesh.geometry.dispose(); mesh.material.dispose(); } } });
+    this.sparks(to, 0xffdf63, 16);
+    this.#flashLight(new THREE.Vector3(to.x, to.y, to.z), 0xffdf63, 6, 0.14, 5);
   }
 
   /**
