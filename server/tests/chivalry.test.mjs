@@ -263,12 +263,12 @@ test('explicit gauntlet keeps ordinary sword commitment and recovery constraints
   assert.equal(a.gauntletReadyAt, ready);
 });
 
-test('concurrent sword contacts keep ordinary damage and cadence and earn no next charge', () => {
+test('concurrent sword contacts keep an ordinary cut\'s range of damage and cadence and earn no next charge', () => {
   const { room, a, b } = duel(); active(room, a); combat.beginAttack(room, 'a', 10.7);
   combat.setGuard(room, 'a', true, 10.8);
   run(room, 10.8, 11.15);
   const hits = room.events.filter((e) => e.type === 'damage' && e.source === 'sword');
-  assert.equal(hits.length, 1); assert.equal(hits[0].amount, 24); assert.equal(hits[0].ultimate, true);
+  assert.equal(hits.length, 1); assert.ok(hits[0].amount >= 19 && hits[0].amount <= 30); assert.equal(hits[0].ultimate, true);
   assert.equal(a.prowess, 0); assert.ok(b.prowess > 0);
   assert.equal(room.events.filter((e) => e.type === 'swordSwing').length, 1);
 });
@@ -320,8 +320,8 @@ test('the real sword sweeps during Dash and its contact is spent exactly once', 
   assert.equal(combat.tryDash(room, 'a', { x: 1, z: 0 }, 11.02), true);
   run(room, 11.03, 11.12);
   const hits = room.events.filter((e) => e.type === 'damage' && e.source === 'sword');
-  assert.equal(hits.length, 1); assert.ok(hits[0].at < a.dashUntil); assert.equal(hits[0].amount, 19);
-  assert.equal(b.health, 81);
+  assert.equal(hits.length, 1); assert.ok(hits[0].at < a.dashUntil); 
+  assert.equal(b.health, 100 - hits[0].amount);
 });
 
 test('the Gale concurrency opportunity earns no damage or displacement charge', () => {

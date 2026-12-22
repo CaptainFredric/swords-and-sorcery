@@ -23,8 +23,9 @@ import {soFistVolumes,soFistFirstHit} from './soFistGeometry.mjs';
 import {resolveWorldImpact} from './worldImpact.mjs';
 import { biByeHitVolumes, biByeFirstHit } from './biByeComponents.mjs';
 import {
-  DAMAGE_LEVELS, GAME, HEALTH_REGEN, MAX_FORCE, MELEE_CONTACT, SWORD_CHAIN, SWORD_STRIKE_TIMES, closingImpact, guardProfile, nextChainStep,
+  CHIVALRY_CHAIN, CHIVALRY_STRIKES, DAMAGE_LEVELS, ELEMENTAL_SLASH, GAME, HEALTH_REGEN, MAX_FORCE, MELEE_CONTACT, SWORD_CHAIN, SWORD_STRIKE_TIMES, closingImpact, guardProfile, nextChainStep,
   nextChainVariant, strikeKind,
+  SPIN, STAB, strikeSpan,
   resolveSwordVsGuard, swordDamage, swordDamageFor, swordForce,
 } from '../src/combat.mjs';
 import { STAGGER, addStagger, drainStagger, freshStagger, staggerShove } from '../src/stagger.mjs';
@@ -42,7 +43,7 @@ import { ONE_HIT_FIELD, ONE_HIT_BLUSTER, ONE_HIT_STEEL, ONE_HIT_CHARGE_AURA, fie
   fireGaleShove, groundFootprintRadius, groundFootprintContains,
   directionalBlastRadius, terminalBlastRadius, terminalBlastContains, airFieldSeconds } from '../src/oneHitStatus.mjs';
 import {
-  ULTIMATES, ULTIMATE_PRESS_KEPT_SEC, chivalryParries, dizzy, stepVortexEmphasis, sundering, ultimateFor, ultimateStartup, ultimateWhirl, vortexEmphasisWanted, vortexTune, vortexing,
+  ULTIMATES, ULTIMATE_PRESS_KEPT_SEC, chivalryParries, dizzy, parryFacing, payAutomaticParry, stepVortexEmphasis, sundering, ultimateFor, ultimateStartup, ultimateWhirl, vortexEmphasisWanted, vortexTune, vortexing,
 } from '../src/ultimates.mjs';
 import { combatActionPolicy, combatBlocksSprint } from '../src/combatActionPolicy.mjs';
 import { vortexBladeGuards } from '../src/vortexGuard.mjs';
@@ -58,6 +59,7 @@ import { eliminateEdgePlayer, edgeConstrainActor, stepEdgeOfVictory } from './ed
 import { edgeHandleMountedOperators } from './edgeSiegeDismount.mjs';
 import { edgeInside, edgeLimitPoint } from '../src/edgeBoundary.mjs';
 import { oneHitAlong, oneHitWorldContact, planOneHitTeleport } from '../src/oneHitTrajectory.mjs';
+import { elementalSlash } from '../src/chivalryElements.mjs';
 import { blastDamage, blastDistance, burnFrom, chillFrom, chillScale, nominalSpellDamage, spellExposure, spellFor, strongerChill } from '../src/spells.mjs';
 import { STEEL, callSteel, steelBlunt, steelExposure, steelMitigate, steelQuality, steelStrength, steelTakes, STEEL_DAMAGE_RANGES } from '../src/steel.mjs';
 import {operatedSiegeSteelMachine,beginSiegeSteel,stepSiegeSteel} from './siegeSteel.mjs';
@@ -66,7 +68,7 @@ import { GAUNTLET, gauntletGeometry, gauntletTarget, withinGauntlet } from '../s
 import { postureOf } from '../src/body.mjs';
 import { crawlIntent, crawlWindup, crawlingProne } from '../src/disasterGags.mjs';
 import { findSwordWorldHit, resolvePlayerWorld, segmentAabbHit, surfaceHeightAt } from '../src/collision.mjs';
-import { BLADE, aimFrame, aimQuality, bladeDirection, bladeTouches, evaluateBladeHeatmap, offAimDegrees, sweepBlade } from '../src/blade.mjs';
+import { BLADE, aimFrame, aimQuality, bladeDirection, bladeTouches, evaluateBladeHeatmap, offAimDegrees, strikeBlade, sweepBlade } from '../src/blade.mjs';
 import { stepLiveSwordTechnique, interruptSwordTechnique } from './swordTechniqueLive.mjs';
 import { techniqueInterception, whirlWards } from './swordTechnique.mjs';
 import { SWORD_TECHNIQUE_CONTRACTS, galeWhirlLiftSpeed } from '../src/swordTechniqueContracts.mjs';
@@ -157,6 +159,7 @@ function resolveTechniqueContact(room,attacker,action,contact,nowSec){
       stamina:defender.guardStamina,profile:guardProfile(defender.knightClass),pressure:contract.weight??1,
     });
     defender.guardStamina=guardResult.staminaAfter;
+    if(automatic&&guardResult.kind==='parry')payAutomaticParry(defender,nowSec);
     defender.lastGuardDrainAt=nowSec;
     if(guardResult.kind==='parry'){
       defender.parries+=1;
@@ -308,7 +311,10 @@ function startSwordChain(player, nowSec) {
   player.attackChivalry = combatActionPolicy(player, nowSec).concurrent;
   // its form: the other one from the chain before (a Sundering chain is slams, and Chivalry's guarded cuts keep the
   // falling one's)
-  player.attackVariant = player.attackSlam || player.attackChivalry ? 0 : nextChainVariant(player.attackRun, nowSec);
+  // (Spells & Chivalry has a chain of its own: the long stab, the elemental slash, the spin. In a machine's seat there is
+  // no room for it: the ordinary cuts)
+  player.attackVariant = player.attackSlam ? 0 : player.attackChivalry ? (occupiedMachineId(player) ? 0 : CHIVALRY_CHAIN)
+    : nextChainVariant(player.attackRun, nowSec);
   player.attackRun = null;
   player.attackNextStrike = 0;
   player.attackCommitted = 1;
@@ -997,7 +1003,8 @@ function nextSample(window, after) {
 // (the rest of the swing is follow-through); a slam's is its whole swing, driven on down into the ground
 function strikeWindow(player, strike, slam = false) {
   const contact = player.attackStartedAt + SWORD_STRIKE_TIMES[strike];
-  return { contact, from: contact - MELEE_CONTACT.window.early, to: contact + (slam ? MELEE_CONTACT.window.late : MELEE_CONTACT.follow) };
+  const span = strikeSpan(strikeKind(player.attackVariant ?? 0, strike), slam);
+  return { contact, from: contact - span.early, to: contact + span.live };
 }
 
 // a knight's eyes and aim at a moment (lag-compensated): where the blade swings from, and where they look from
@@ -1117,6 +1124,7 @@ function sweepStrike(room, player, nowSec, world) {
   // rider. The mounted knight may swing *out* through their own hardware.
   const solids = [...(world.solids ?? []), ...getFleetHitVolumes(room, occupiedMachineId(player), nowSec)];
   const blade = live.slam ? SLAM_STRIKE : live.kind ?? live.strike;
+  if (blade === SPIN) { sweepSpin(room, player, live, window, nowSec, until, solids); return; }
   while (player.attackSweep === live && live.sampledTo < until - 1e-9) {
     const at = Math.min(until, nextSample(window, live.sampledTo));
     const transform = transformFor(player, at);
@@ -1136,7 +1144,7 @@ function sweepStrike(room, player, nowSec, world) {
     // (the world stops the blade only up to its contact: past that it is swinging through, not driven)
     const driven = live.sampledTo < window.contact + MELEE_CONTACT.worldFollow - 1e-9;
     // (and a Sundering blade only where it is driven straight into something: SUNDER_SWEEP)
-    const met = sweepBlade(eye, from, to, bodies, solids, { aim: frame.forward, ground, world: driven, ...(live.ruptures ? SUNDER_SWEEP : {}) });
+    const met = sweepBlade(eye, from, to, bodies, solids, { aim: frame.forward, ground, world: driven, blade: strikeBlade(blade, at - window.contact), ...(live.ruptures ? SUNDER_SWEEP : {}) });
     const prevSampled = live.sampledTo;
     live.sampledTo = at;
     live.direction = to;
@@ -1193,6 +1201,52 @@ function sweepStrike(room, player, nowSec, world) {
   }
 }
 
+/**
+ * Spells & Chivalry's spin, carried on to `until`: once round, level, through everyone it reaches. Each knight is cut
+ * once, each machine and each breakable thing once; a wall never stops the turn, and still shelters whoever is behind it.
+ */
+function sweepSpin(room, player, live, window, nowSec, until, solids) {
+  live.cut ??= new Set();
+  while (player.attackSweep === live && live.sampledTo < until - 1e-9) {
+    const before = live.sampledTo, at = Math.min(until, nextSample(window, before));
+    const transform = transformFor(player, at);
+    const { eye, frame } = bladeOrigin(transform);
+    // (in the knight's own hands, from tick to tick: the turn is a quarter of a circle in a tenth of a second)
+    const from = bladeDirection(SPIN, before - window.contact, frame), to = bladeDirection(SPIN, at - window.contact, frame);
+    live.sampledTo = at;
+    live.direction = to;
+    const bodies = [];
+    for (const target of room.players.values()) {
+      if (target.id === player.id || !target.alive || live.cut.has(target.id) || areAllies(room, player.id, target.id)) continue;
+      const placed = transformFor(target, at);
+      bodies.push({ id: target.id, base: placed.position, top: postureOf(placed).crown });
+    }
+    while (bodies.length && player.attackSweep === live) {
+      const met = sweepBlade(eye, from, to, bodies, solids, { aim: frame.forward, world: false });
+      if (met?.kind !== 'body') break;
+      bodies.splice(bodies.findIndex((body) => body.id === met.id), 1);
+      live.cut.add(met.id);
+      live.struck = met.id;
+      landStrike(room, player, live.strike, room.players.get(met.id), before + (at - before) * (met.stepFraction ?? 1), nowSec, met, window.contact, SPIN);
+    }
+    for (const touch of bladeTouches(eye, to, solids)) {
+      const { solid, point } = touch;
+      const machine = solid.componentId ? bladedMachine(room, solid) : null;
+      const key = machine ? `machine:${machine.id}` : `solid:${solid.id}`;
+      if (live.cut.has(key) || (!machine && !solid.id)) continue;
+      live.cut.add(key);
+      const damage = swordDamage({ quality: 0.5 });
+      if (machine) damageFleetMachine(room, machine, damage, player.id, 'sword', nowSec, { componentId: solid.componentId, point, material: solid.material });
+      if (String(solid.id ?? '').startsWith('siege-ladder-')) damageRestlessLadder(room, solid.id.split('-').slice(2, 4).join('-'), damage, player.id, nowSec);
+      damageStructureSolid(room, solid, damage, player.id, 'sword', nowSec, { point });
+    }
+  }
+  if (player.attackSweep === live && live.sampledTo >= window.to - 1e-9) {
+    player.attackSweep = null;
+    if (!live.struck) room.events.push({ type: 'swordMiss', playerId: player.id, strikeIndex: live.strike, kind: SPIN, at: nowSec });
+  }
+}
+
 /** A counterfactual made at the instant we kill this foe: was their own
  * already-live sword/gauntlet contact about to kill us? No animation flags,
  * client hints or speculative future input. Sample the same swept blade,
@@ -1230,7 +1284,7 @@ function lethalIncomingCounter(room, defender, opponent, atSec) {
     const met = sweepBlade(eye,
       bladeDirection(blade, t - win.contact, frame),
       bladeDirection(blade, next - win.contact, frame),
-      bodies, solids, { aim: frame.forward, world: t < win.contact + MELEE_CONTACT.worldFollow - 1e-9,
+      bodies, solids, { aim: frame.forward, blade: strikeBlade(blade, next - win.contact), world: blade !== SPIN && t < win.contact + MELEE_CONTACT.worldFollow - 1e-9,
         ...(active.ruptures ? SUNDER_SWEEP : {}) });
     if (!met) continue;
     // If real geometry hits a wall first, the blade cannot subsequently hit us.
@@ -1335,6 +1389,8 @@ function landStrike(room, attacker, strikeIndex, target, atSec, nowSec, met = nu
       along,
       point: met.point,
       direction: met.direction,
+      blade: strikeBlade(kind, 0),
+      ...(kind === STAB ? { offset: Math.hypot(dx, dz) * Math.sin(offAimDegrees(view, frame.forward, targetTransform.position, postureOf(targetTransform).crown) * Math.PI / 180) } : {}),
       eye,
       frame: viewFrame,
       targetBase: targetTransform.position,
@@ -1364,6 +1420,8 @@ function landStrike(room, attacker, strikeIndex, target, atSec, nowSec, met = nu
   const level = empowered ? DAMAGE_LEVELS.elevated : DAMAGE_LEVELS.normal;
   const force = swordForce(physical);
 
+  // (the spell an elemental slash carries: the one in hand as it lands)
+  const element = kind === ELEMENTAL_SLASH ? elementalSlash(attacker.spell) : null;
   const automaticParry=chivalryParries({...target,yaw:targetTransform.yaw},nowSec,{
     x:attackerTransform.position.x-targetTransform.position.x,
     z:attackerTransform.position.z-targetTransform.position.z,
@@ -1372,7 +1430,8 @@ function landStrike(room, attacker, strikeIndex, target, atSec, nowSec, met = nu
   if (automaticParry || target.guarding && isInGuardCone(target, attacker, atSec) || bladeGuard) {
     guardChallengeContact(room, target, attacker, nowSec);
     // a Sundering blow lands on a guard as two (the guard pays for both; it is still one blow)
-    const impacts = empowered ? ultimateFor('sunder').guardImpacts : 1;
+    // (and an elemental slash with Steel in it hammers a guard as hard)
+    const impacts = empowered ? ultimateFor('sunder').guardImpacts : element?.guardImpacts ?? 1;
     // a glancing blow bears less on the guard, a collision more.
     // Ordinary contact (quality >= 0.35) applies full baseline pressure (22 stamina, 5 blocks to break),
     // while marginal/glancing contact scales smoothly down to 0.6 pressure (13 stamina).
@@ -1392,6 +1451,7 @@ function landStrike(room, attacker, strikeIndex, target, atSec, nowSec, met = nu
         impacts,
       });
     target.guardStamina = guardResult.staminaAfter;
+    if (automaticParry && guardResult.kind === 'parry') payAutomaticParry(target, nowSec);
     if (bladeGuard)room.events.push({type:'vortexBladeGuard',attackerId:attacker.id,
       defenderId:target.id,point:met?.point??null,at:nowSec});
     if (guardResult.kind === 'parry') {
@@ -1441,7 +1501,9 @@ function landStrike(room, attacker, strikeIndex, target, atSec, nowSec, met = nu
   if (dischargeShockingConduct(room, attacker, target, nowSec, { strikeIndex, kind })) return 'backlash';
   const shove = 1.7 * (1 + MELEE_CONTACT.impactKnockback * physical.impact);
   // (the chop, and every Sundering slam, comes down heavily enough to lift)
-  const push = { x: g.direction.x * shove, y: kind === 2 || sunder ? 0.8 : 0.2, z: g.direction.z * shove };
+  // (the spin throws them outward; Gale in an elemental slash throws them back)
+  const thrown = shove + (kind === SPIN ? CHIVALRY_STRIKES[SPIN].shove : element?.shove ?? 0);
+  const push = { x: g.direction.x * thrown, y: element?.lift ?? (kind === 2 || sunder ? 0.8 : 0.2), z: g.direction.z * thrown };
   // hardened plate turns an ordinary blow toward a glancing one (never the shove); a cancelled Sunder is left alone
   const armour = cancelled ? { quality, strength: 0 } : steelQuality(target.steel, quality, nowSec);
   if (!cancelled) target.steel = steelTakes(target.steel, nowSec);
@@ -1468,6 +1530,7 @@ function landStrike(room, attacker, strikeIndex, target, atSec, nowSec, met = nu
   });
   // (a Sundering blow on the body shakes a balance by its own measure: the heaviest single contact there is)
   staggerBy(room, target, empowered ? ultimateFor('sunder').stagger : STAGGER.gain.sword * force, nowSec, attacker.id);
+  if (element) afflictElement(room, attacker, target, element, met?.point ?? null, nowSec);
   // and it ends what they were doing, there and then (whether or not their balance has broken), and leaves them reeling
   if (empowered) interruptHitActions(room, target, attacker.id, nowSec, 'sunder');
   room.events.push({
@@ -1476,6 +1539,39 @@ function landStrike(room, attacker, strikeIndex, target, atSec, nowSec, met = nu
     ...(met?.point ? { point: { x: met.point.x, y: met.point.y, z: met.point.z } } : {}), at: nowSec,
   });
   return 'hit';
+}
+
+/** What an elemental slash that has cut someone leaves on them, by the spell it carried (chivalryElements.mjs). */
+function afflictElement(room, attacker, target, element, point, nowSec) {
+  room.events.push({ type: 'elementalSlash', playerId: attacker.id, targetId: target.id, spell: element.spell, element: element.id,
+    ...(point ? { point: { x: point.x, y: point.y, z: point.z } } : {}), at: nowSec });
+  if (element.stagger) staggerBy(room, target, element.stagger, nowSec, attacker.id);
+  if (!target.alive) return;
+  if (element.burn) {
+    const burn = burnFrom(element, 1, attacker.id, nowSec);
+    // (never in place of a worse burn already on them)
+    if ((target.burn ? target.burn.perLick * target.burn.licksLeft : 0) <= element.burn.damage) target.burn = { ...burn, ultimate: true };
+  }
+  if (element.chill) {
+    const chill = chillFrom(element, 1, nowSec);
+    target.chill = strongerChill(target.chill, chill, nowSec);
+    if (target.chill === chill) room.events.push({ type: 'chilled', playerId: target.id, by: attacker.id, spell: element.spell, slow: chill.slow, until: chill.until, at: nowSec });
+  }
+  if (element.arc) {
+    // lightning goes on from them to the nearest other enemy in reach and in sight
+    const from = playerCenter(target);
+    let near = null, best = element.arc.reach;
+    for (const other of room.players.values()) {
+      if (other.id === attacker.id || other.id === target.id || !other.alive || nowSec < (other.spawnProtectionUntil ?? -Infinity) || areAllies(room, attacker.id, other.id)) continue;
+      const to = playerCenter(other), d = Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z);
+      if (d < best && !targetBlockedByWorld(transformFor(target, nowSec), transformFor(other, nowSec), room.world ?? {})) { best = d; near = other; }
+    }
+    if (near) {
+      room.events.push({ type: 'elementalArc', playerId: attacker.id, targetId: near.id, from, to: playerCenter(near), at: nowSec });
+      applyDamage(room, attacker.id, near.id, element.arc.damage, 'line_of_conduct', nowSec, null, { ultimate: true });
+      staggerBy(room, near, element.arc.stagger, nowSec, attacker.id);
+    }
+  }
 }
 
 /**
@@ -2319,7 +2415,7 @@ function coreflagrationParry(room, projectile, defender, nowSec) {
   if ((!defender?.guarding&&!automatic) || !(defender.guardStamina > 0) || projectile.coreParried) return false;
   const age = automatic ? 0 : (nowSec - defender.guardStartedAt) * 1000;
   if (!(age >= 0 && age <= GAME.parryWindowMs)) return false;
-  const face = forwardFromYaw(defender.yaw ?? 0);
+  const face = forwardFromYaw(parryFacing(defender, { x: -projectile.velocity.x, z: -projectile.velocity.z }).yaw ?? 0);
   const speed = Math.hypot(projectile.velocity.x, projectile.velocity.z);
   if (speed < 0.001) return false;
   const incomingX = -projectile.velocity.x / speed;
@@ -2328,6 +2424,7 @@ function coreflagrationParry(room, projectile, defender, nowSec) {
   const core = spellFor(projectile.spell).core;
   projectile.coreParried = true;
   projectile.coreParriedDefenderId = defender.id;
+  if (automatic) payAutomaticParry(defender, nowSec);
   projectile.corePhase = 'knocked';
   projectile.coreKnockedAt = nowSec;
   // A lateral hop, not a change of allegiance. Ownership, kill credit and friendly-fire rules stay intact.
@@ -4390,7 +4487,7 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
       // the next committed strike goes live a moment before its contact
       const next = player.attackNextStrike;
       if (next < (player.attackCommitted ?? 0) && (player.attackOpened ?? -1) < next
-        && elapsed + 1e-9 >= SWORD_STRIKE_TIMES[next] - MELEE_CONTACT.window.early) {
+        && elapsed + 1e-9 >= SWORD_STRIKE_TIMES[next] - strikeSpan(strikeKind(player.attackVariant ?? 0, next), Boolean(player.attackSlam)).early) {
         openStrike(room, player, next, nowSec);
       }
       for (;;) {

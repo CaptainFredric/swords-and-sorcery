@@ -20,7 +20,7 @@ import { orientedBoxHit } from './orientedBox.mjs';
 // the blade met it (the angle from the aim to the nearest point of their body's axis). Dead centre is the cleanest;
 // the edge of the swing a glancing touch. Current tuning (provisional).
 
-import { MELEE_CONTACT } from './combat.mjs';
+import { CHIVALRY_STRIKES, MELEE_CONTACT, SPIN, STAB } from './combat.mjs';
 
 const DEG = Math.PI / 180;
 
@@ -79,6 +79,8 @@ export function aimFrame(yaw, pitch = 0) {
  * at the contact every strike points along the aim.
  */
 export function bladeDirection(strike, dt, frame, contact = MELEE_CONTACT, blade = BLADE) {
+  if (strike === STAB) return frame.forward;
+  if (strike === SPIN) return spinDirection(spinAngle(dt), frame);
   const share = Math.max(-1, Math.min(1, dt < 0 ? dt / contact.window.early : dt / contact.window.late));
   const sweep = contact.sweep[strike] ?? 0;
   if (!sweep) {
@@ -91,6 +93,29 @@ export function bladeDirection(strike, dt, frame, contact = MELEE_CONTACT, blade
   const tilt = blade.tiltDeg * DEG;
   const left = normalize(add(scale(frame.right, -Math.cos(tilt)), scale(frame.up, -Math.sin(tilt))));
   return normalize(add(scale(frame.forward, Math.cos(angle)), scale(left, Math.sin(angle))));
+}
+
+/** How far round the spin's blade is `dt` seconds from its contact: 0 along the aim, + on toward the right (radians). */
+export function spinAngle(dt, spin = CHIVALRY_STRIKES[SPIN]) {
+  return 2 * Math.PI * Math.max(-spin.early, Math.min(spin.late, dt)) / spin.turnSec;
+}
+/** Where the spin's blade points `angle` round to the right of the aim: level, a little below it, leaning with the aim. */
+export function spinDirection(angle, frame, spin = CHIVALRY_STRIKES[SPIN]) {
+  const ahead = normalize({ x: -frame.right.z, y: 0, z: frame.right.x });
+  const forward = dot(ahead, frame.forward) < 0 ? scale(ahead, -1) : ahead;
+  const lean = Math.max(-spin.leanDeg, Math.min(spin.leanDeg, Math.asin(Math.max(-1, Math.min(1, frame.forward.y))) / DEG));
+  const rise = (lean * Math.cos(angle) - spin.droopDeg) * DEG;
+  const level = add(scale(forward, Math.cos(angle)), scale(frame.right, Math.sin(angle)));
+  return normalize({ x: level.x * Math.cos(rise), y: Math.sin(rise), z: level.z * Math.cos(rise) });
+}
+
+/** The blade a strike is swept with `dt` seconds from its contact: BLADE, but for the stab, thrown out to its reach. */
+export function strikeBlade(strike, dt = 0) {
+  if (strike !== STAB) return BLADE;
+  const stab = CHIVALRY_STRIKES[STAB];
+  const t = Math.max(0, Math.min(1, 1 + dt / stab.early));
+  const to = stab.from + (stab.reach - stab.from) * t * t * (3 - 2 * t);
+  return { ...BLADE, to, steelTo: Math.min(to, stab.steel) };
 }
 
 /** How far the blade has turned between two moments of a strike (radians). */
@@ -234,6 +259,9 @@ export function sweepBlade(eye, fromDirection, toDirection, bodies, solids, {
     const direction = slerpDirection(fromDirection, toDirection, i / steps, turn);
     const [start, end] = bladeSegment(eye, direction, blade);
     const length = blade.to - blade.from;
+    // (the world meets only steel: a blade that carries light past its point goes on through, STAB)
+    const steelLength = (blade.steelTo ?? blade.to) - blade.from;
+    const steelEnd = blade.steelTo ? add(eye, scale(direction, blade.steelTo)) : end;
     let best = null;
     for (const body of bodies) {
       const touch = bodyTouch(eye, direction, body, blade);
@@ -271,11 +299,11 @@ export function sweepBlade(eye, fromDirection, toDirection, bodies, solids, {
     for (const solid of driven && world ? stopping : []) {
       // (what this blade is spared by never stops it, though it still hides a knight behind it)
       if (spares?.(solid)) continue;
-      const hit = segmentBox(start, end, solid, blade.radius);
+      const hit = segmentBox(start, steelEnd, solid, blade.radius);
       if (!hit) continue;
-      const along = blade.from + hit.t * length;
+      const along = blade.from + hit.t * steelLength;
       if (best && along >= best.along) continue;
-      const point = add(start, scale(sub(end, start), hit.t));
+      const point = add(start, scale(sub(steelEnd, start), hit.t));
       const top = solid.center[1] + solid.size[1] / 2;
       // driven down onto its top (or over its top edge): the ground, there
       if (topsAreGround && direction.y < 0 && (hit.normal[1] > 0 || top - point.y <= corner)) {
