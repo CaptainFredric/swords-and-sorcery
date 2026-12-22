@@ -3,6 +3,7 @@ import { flinchScale, hitstopSeconds, hitstopShownAt, reboundStop } from './hitF
 import { advanceRemotePlaybackClock, appendRemoteSample, remoteSamplePair } from './remoteSnapshots.mjs';
 import { easeVisorLight, visorLevel } from './visorLight.mjs';
 import { chivalryTellState, chivalryVisorAccent } from './chivalryPresentation.mjs';
+import { restlessFinalePoseTurns } from '../worlds/kit/restlessFinale.mjs';
 import { createChivalryLink } from './chivalryLink.mjs';
 import * as THREE from 'three';
 import { clothDetailFor } from './clothGrid.mjs';
@@ -867,9 +868,14 @@ export class RemotePlayers {
     const localTime = nowMs / 1000;
     const d = shell.root.userData;
     applyCastWindow(shell, castPoseWindowFromSnapshot(pb, serverNow));
-    if (pb.restlessAsleep && !Number.isFinite(d.restlessSleepAt)) d.restlessSleepAt = serverNow;
-    if (!pb.restlessAsleep) d.restlessSleepAt = null;
-    const state = pb.restlessAsleep ? 'restless-sleep' : resolveSpellbladeState(pb, serverNow, d.castPoseUntil, d.castPoseStartAt);
+    const actorId = id ?? pb.id;
+    const finale = this.restlessFinale ?? null;
+    const finaleElapsed = finale ? Math.max(0, (nowMs - finale.startMs) / 1000) : 0;
+    const sleepOffset = finale?.kind === 'sundown' ? (finale.sleepOffsets?.get(actorId) ?? 0) : 0;
+    const staggeredAsleep = Boolean(pb.restlessAsleep) && (finale?.kind !== 'sundown' || finaleElapsed >= sleepOffset);
+    if (staggeredAsleep && !Number.isFinite(d.restlessSleepAt)) d.restlessSleepAt = serverNow;
+    if (!staggeredAsleep) d.restlessSleepAt = null;
+    const state = staggeredAsleep ? 'restless-sleep' : resolveSpellbladeState(pb, serverNow, d.castPoseUntil, d.castPoseStartAt);
     // a Blazing Vortex turns the whole knight: one gathering turn as it is lit, then round with its blade
     const spin = pb.alive && pb.ultimateState?.id === 'vortex' ? pb.ultimateState : null;
     const spinning = spin && serverNow >= spin.commitAt && Number.isFinite(spin.angle);
@@ -953,7 +959,7 @@ export class RemotePlayers {
     if (pb.guarding) d.guardSeenAt = serverNow;
     // The chosen collapse is stable per actor; it does not affect the authority's sleep state.
     const restlessVariant = [...String(pb.id ?? id ?? '')].reduce((sum, c) => sum * 31 + c.charCodeAt(0), 0) & 1;
-    const animationPlayer = { ...pb, castPoseStartAt: d.castPoseStartAt, castPoseReleaseAt: d.castPoseReleaseAt, castPoseUntil: d.castPoseUntil,
+    const animationPlayer = { ...pb, restlessAsleep: staggeredAsleep, castPoseStartAt: d.castPoseStartAt, castPoseReleaseAt: d.castPoseReleaseAt, castPoseUntil: d.castPoseUntil,
       guardSeenAt: d.guardSeenAt, restlessSleepAt: d.restlessSleepAt, restlessVariant, flagFoe };
     const drawing = Number.isFinite(pb.tutorialDrawAt) && serverNow - pb.tutorialDrawAt >= 0 && serverNow - pb.tutorialDrawAt < .7;
     const recovering = pb.alive && pb.presentationRecovery && serverNow >= pb.presentationRecovery.at && serverNow < pb.presentationRecovery.at + pb.presentationRecovery.duration;
@@ -968,6 +974,18 @@ export class RemotePlayers {
     if (typeof pb.tutorialSwordDrawn === 'boolean') {
       const sword = shell.visualInstance?.root?.getObjectByName('HeroSword') ?? shell.fallbackRig?.userData.sword;
       if (sword) sword.visible = pb.tutorialSwordDrawn;
+    }
+    const finalePose = finale ? restlessFinalePoseTurns(actorId, finale, finaleElapsed, { isDefender: pb.team === 'DEFENDERS' }) : null;
+    const finaleSword = shell.visualInstance?.root?.getObjectByName('HeroSword') ?? shell.fallbackRig?.userData.sword;
+    if (finalePose?.hideSword && finaleSword) {
+      finaleSword.visible = false;
+      d.swordHiddenByFinale = true;
+    } else if (d.swordHiddenByFinale && finaleSword) {
+      finaleSword.visible = typeof pb.tutorialSwordDrawn === 'boolean' ? pb.tutorialSwordDrawn : true;
+      d.swordHiddenByFinale = false;
+    }
+    if (finalePose?.hipDrop) {
+      shell.root.position.y += finalePose.hipDrop;
     }
     // (a Whirl's revolution heard as each begins: another knight's here, my own by GameRuntime; the techniques' bodies
     // are their authored clips)
@@ -992,7 +1010,8 @@ export class RemotePlayers {
         // and the head looks where the knight aims
         ...(state === 'stagger' ? [] : lookTurns(shell.root.userData.pitch)),
         // the spell hand opens to throw, closes to run, dash or bring the sword down with both hands
-        ...spellHandTurns(d.spellHand)],
+        ...spellHandTurns(d.spellHand),
+        ...(finalePose?.turns ?? [])],
     };
     if(pb.alive&&pb.operatingRamId)Object.assign(plan,{ramMounted:true,clip:'Idle',time:0,layers:null,concurrent:null});
     if(pb.alive&&pb.operatingBallistaId)Object.assign(plan,{mounted:true,clip:'Idle',time:0,layers:null,concurrent:null});

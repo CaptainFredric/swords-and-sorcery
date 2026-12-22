@@ -458,6 +458,19 @@ export class RestlessDayRenderer {
   }
 
   #buildInnerCourt(batch) {
+    // Cobbled central siege road running outer gate -> inner gate, flanked by bailey turf lawns & stone curbs.
+    addBatchBlock(batch.stone, [8.4, 0.03, 45.6], [0, 0.015, -1], PALETTE.stoneLight, { chamfer: 0 });
+    for (const sx of [-4.45, 4.45]) {
+      addBatchBlock(batch.stone, [0.5, 0.14, 44.0], [sx, 0.07, -1], PALETTE.stoneDark, { chamfer: 0.02 });
+    }
+    // Worn wagon ruts along the siege lane
+    for (const rx of [-1.8, 1.8]) {
+      addBatchBlock(batch.ground, [0.75, 0.04, 43.0], [rx, 0.02, -1], PALETTE.earth, { chamfer: 0 });
+    }
+    // Castle-ward lawn beds framing the garrison quarter & stables
+    addBatchBlock(batch.ground, [14.5, 0.025, 22.0], [-14.0, 0.012, -8.5], PALETTE.turf, { chamfer: 0 });
+    addBatchBlock(batch.ground, [14.5, 0.025, 22.0], [14.0, 0.012, -8.5], PALETTE.turf, { chamfer: 0 });
+
     // Inner courtyard sally-port pavises matching solid dimensions
     for (const [cx, cz, w, h, d] of [[-15, 10, 4, 2.2, 1.5], [13, 7, 5, 1.6, 1.5]]) {
       addBatchBlock(batch.wood, [w - 0.12, h * 0.85, 0.32], [cx, h * 0.48, cz - d * 0.2], PALETTE.timber);
@@ -482,13 +495,97 @@ export class RestlessDayRenderer {
     addBatchBlock(batch.wood, [0.8, 0.65, 0.8], [-20, 0.32, 1.4], PALETTE.timberDark);
     addBatchBlock(batch.metal, [0.55, 0.4, 0.75], [-20, 0.85, 1.4], PALETTE.iron);
 
+    // Timber lumber stack (matches bailey-timber-stack [-21.5, 0.6, -2.5, 2.8, 1.2, 3.2])
+    for (let row = 0; row < 3; row++) {
+      for (let col = 0; col < 3; col++) {
+        addBatchCylinder(batch.wood, {
+          cx: -21.5 + (col - 1) * 0.72, cy: 0.22 + row * 0.36, cz: -2.5,
+          rTop: 0.2, rBot: 0.2, height: 3.0, segments: 8,
+          color: (row + col) % 2 ? PALETTE.timber : PALETTE.timberLight, rotX: Math.PI / 2,
+        });
+      }
+    }
+    // West supply crates & iron-banded barrels (matches bailey-crates-west [-16.5, 0.55, -2.5, 2.0, 1.1, 2.0])
+    addBatchBlock(batch.wood, [1.1, 0.95, 1.1], [-16.9, 0.48, -2.8], PALETTE.timberLight);
+    addBatchCylinder(batch.wood, { cx: -16.0, cy: 0.48, cz: -2.0, rTop: 0.38, rBot: 0.42, height: 0.96, segments: 10, color: PALETTE.timberDark });
+    addBatchCylinder(batch.metal, { cx: -16.0, cy: 0.24, cz: -2.0, rTop: 0.43, rBot: 0.43, height: 0.08, segments: 10, color: PALETTE.iron });
+    addBatchCylinder(batch.metal, { cx: -16.0, cy: 0.74, cz: -2.0, rTop: 0.41, rBot: 0.41, height: 0.08, segments: 10, color: PALETTE.iron });
+
+    // Bailey Well / Cistern (matches bailey-well [-11.5, 0.6, -6, 2.4, 1.2, 2.4])
+    addBatchBlock(batch.stone, [3.2, 0.08, 3.2], [-11.5, 0.04, -6], PALETTE.stoneLight, { chamfer: 0.02 });
+    addBatchCylinder(batch.stone, { cx: -11.5, cy: 0.52, cz: -6, rTop: 1.08, rBot: 1.16, height: 1.04, segments: 10, color: PALETTE.stoneDark });
+    addBatchCylinder(batch.stone, { cx: -11.5, cy: 1.08, cz: -6, rTop: 1.18, rBot: 1.18, height: 0.14, segments: 10, color: PALETTE.stoneLight });
+    addBatchCylinder(batch.metal, { cx: -11.5, cy: 0.85, cz: -6, rTop: 0.86, rBot: 0.86, height: 0.08, segments: 10, color: PALETTE.iron });
+    for (const px of [-12.5, -10.5]) {
+      addBatchBlock(batch.wood, [0.18, 2.45, 0.18], [px, 1.22, -6], PALETTE.timberDark);
+    }
+    addBatchBlock(batch.wood, [2.7, 0.22, 1.9], [-11.5, 2.55, -6], PALETTE.timber, { chamfer: 0.04 });
+    addBatchBlock(batch.cloth, [2.8, 0.18, 2.05], [-11.5, 2.75, -6], PALETTE.canvasDark, { chamfer: 0.05 });
+    addBatchCylinder(batch.wood, { cx: -11.5, cy: 1.85, cz: -6, rTop: 0.08, rBot: 0.08, height: 2.1, segments: 8, color: PALETTE.timber, rotZ: Math.PI / 2 });
+
+    // Low stone breastwork on west outer-gate flank (matches bailey-barricade-west [-11.5, 0.65, -13.5, 4.4, 1.3, 1.1])
+    addBatchBlock(batch.stone, [4.3, 1.05, 0.95], [-11.5, 0.525, -13.5], PALETTE.stoneDark);
+    addBatchBlock(batch.stone, [4.5, 0.22, 1.12], [-11.5, 1.15, -13.5], PALETTE.stoneLight);
+    for (const cx of [-13.2, -9.8]) {
+      addBatchBlock(batch.stone, [0.9, 0.35, 1.05], [cx, 1.4, -13.5], PALETTE.stone);
+    }
+
+    // East Garrison Shed / Stables (matches bailey-shed-east [23.4, 1.65, -0.6, 4.4, 3.3, 6.0], clear of east defender ramp!)
+    addBatchBlock(batch.stone, [4.3, 0.9, 5.9], [23.4, 0.45, -0.6], PALETTE.stoneDark);
+    addBatchBlock(batch.wood, [4.0, 2.2, 5.6], [23.4, 2.0, -0.6], PALETTE.timber);
+    addBatchBlock(batch.wood, [4.7, 0.3, 6.3], [23.4, 3.25, -0.6], PALETTE.timberDark);
+    addBatchBlock(batch.cloth, [4.5, 0.45, 6.1], [23.4, 3.6, -0.6], PALETTE.canvasDark, { chamfer: 0.08 });
+    for (const bz of [-3.2, -0.6, 2.0]) {
+      addBatchBlock(batch.wood, [0.22, 3.1, 0.22], [21.3, 1.55, bz], PALETTE.timberDark);
+    }
+    // Warm heraldic banner on the stables facade
+    addBatchBlock(batch.cloth, [0.08, 1.8, 1.0], [21.22, 2.1, -0.6], PALETTE.crimson);
+    // Hay bales outside stables (matches bailey-hay-east [19.8, 0.55, 0.2, 1.3, 1.1, 1.8])
+    for (const hz of [-0.25, 0.65]) {
+      addBatchBlock(batch.cloth, [1.2, 0.8, 0.85], [19.8, 0.4, hz], PALETTE.brass);
+    }
+    addBatchBlock(batch.cloth, [1.05, 0.55, 0.8], [19.85, 1.05, 0.2], PALETTE.canvas);
+
+    // East supply cart barricade (matches bailey-cart-east [10.5, 0.75, -5.5, 3.0, 1.5, 2.0])
+    addBatchBlock(batch.wood, [2.7, 0.24, 1.6], [10.5, 0.72, -5.5], PALETTE.timber);
+    addBatchBlock(batch.wood, [2.7, 0.55, 0.14], [10.5, 1.1, -6.22], PALETTE.timberDark);
+    addBatchBlock(batch.cloth, [1.9, 0.7, 1.2], [10.4, 1.22, -5.4], PALETTE.canvasDark, { chamfer: 0.06 });
+    for (const [wx, wz] of [[9.45, -6.38], [11.55, -6.38], [9.45, -4.62], [11.55, -4.62]]) {
+      addBatchCylinder(batch.metal, { cx: wx, cy: 0.45, cz: wz, rTop: 0.45, rBot: 0.45, height: 0.14, segments: 10, color: PALETTE.iron, rotX: Math.PI / 2 });
+    }
+
+    // East archery butt & target rack (matches bailey-archery-east [24.4, 1.1, 12.5, 1.2, 2.2, 3.4])
+    for (const az of [11.4, 13.6]) {
+      addBatchBlock(batch.wood, [0.22, 1.8, 0.22], [24.4, 0.9, az], PALETTE.timberDark);
+      addBatchCylinder(batch.cloth, { cx: 24.05, cy: 1.2, cz: az, rTop: 0.62, rBot: 0.62, height: 0.24, segments: 10, color: PALETTE.canvas, rotZ: Math.PI / 2 });
+      addBatchCylinder(batch.cloth, { cx: 23.92, cy: 1.2, cz: az, rTop: 0.22, rBot: 0.22, height: 0.06, segments: 8, color: PALETTE.crimson, rotZ: Math.PI / 2 });
+    }
+
+    // Bailey road lantern braziers (slender visual markers framing the cobbled lane)
+    for (const bz of [-12, 0, 10]) {
+      for (const bx of [-6.4, 6.4]) {
+        addBatchBlock(batch.stone, [0.65, 0.95, 0.65], [bx, 0.475, bz], PALETTE.stoneDark);
+        addBatchCylinder(batch.metal, { cx: bx, cy: 1.12, cz: bz, rTop: 0.42, rBot: 0.26, height: 0.34, segments: 8, color: PALETTE.iron });
+        const fire = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.45, 6), this.materials.flame);
+        fire.position.set(bx, 1.45, bz);
+        this.group.add(fire);
+        this.flameMeshes.push(fire);
+      }
+    }
+
+    // Inner-curtain heraldic tapestries hanging inside the castle walls
+    for (const bx of [-10, 10]) {
+      addBatchBlock(batch.cloth, [2.0, 2.8, 0.12], [bx, 3.8, -22.75], PALETTE.crimson);
+      addBatchBlock(batch.cloth, [2.0, 3.1, 0.12], [bx, 4.3, 20.6], PALETTE.crimsonGold);
+    }
+
     // Dressed masonry piles on east (matches inner-masonry-stockpile [20, 0.6, 4, 2.6, 1.2, 2.0])
     addBatchBlock(batch.stone, [2.4, 0.6, 1.8], [20, 0.3, 4], PALETTE.stoneDark);
     addBatchBlock(batch.stone, [1.6, 0.5, 1.4], [20.2, 0.85, 4.1], PALETTE.stoneLight);
   }
 
   #buildFinalCourtAndColonnade(batch) {
-    // Triumphal Columns flanking the ceremonial approach
+    // Triumphal Columns flanking the expanded ceremonial approach & statue sanctuary
     const makeColumn = (x, z) => {
       const h = 4.8;
       addBatchBlock(batch.stone, [2.2, 0.6, 2.2], [x, 0.3, z], PALETTE.stoneDark);
@@ -505,15 +602,33 @@ export class RestlessDayRenderer {
     makeColumn(15, 48);
     makeColumn(-15, 64);
     makeColumn(15, 64);
+    makeColumn(-15, 80);
+    makeColumn(15, 80);
 
-    // Entablature beams connecting colonnade
-    addBatchBlock(batch.stone, [2.0, 0.7, 16.0], [-15, 6.4, 56], PALETTE.stoneDark);
-    addBatchBlock(batch.stone, [2.0, 0.7, 16.0], [15, 6.4, 56], PALETTE.stoneDark);
+    // Entablature beams connecting full expanded colonnade
+    addBatchBlock(batch.stone, [2.0, 0.7, 34.0], [-15, 6.4, 64], PALETTE.stoneDark);
+    addBatchBlock(batch.stone, [2.0, 0.7, 34.0], [15, 6.4, 64], PALETTE.stoneDark);
 
-    // Brass coin inlays in the ceremonial court
-    for (let cz = 48; cz <= 66; cz += 6) {
-      for (const cx of [-6, 0, 6]) {
-        if (cz === 54 && cx === 0) continue; // under dais
+    // Rear monumental tribunal apse & gilded triumphal arch behind the Rightful Renowner
+    addBatchBlock(batch.stone, [10.0, 7.2, 2.2], [-9, 3.6, 86], PALETTE.stoneDark);
+    addBatchBlock(batch.stone, [10.0, 7.2, 2.2], [9, 3.6, 86], PALETTE.stoneDark);
+    addBatchBlock(batch.stone, [10.6, 1.3, 2.6], [0, 7.6, 86], PALETTE.stoneLight);
+    addBatchBlock(batch.metal, [8.6, 0.35, 2.75], [0, 8.35, 86], PALETTE.brass);
+    addBatchBlock(batch.cloth, [2.4, 4.4, 0.14], [-9, 4.2, 84.8], PALETTE.crimson);
+    addBatchBlock(batch.cloth, [2.4, 4.4, 0.14], [9, 4.2, 84.8], PALETTE.crimsonGold);
+
+    // Cloister stone benches framing the widened sanctuary wings
+    for (const bx of [-22, 22]) {
+      for (const bz of [62, 74]) {
+        addBatchBlock(batch.stone, [1.4, 0.48, 4.2], [bx, 0.24, bz], PALETTE.stoneDark);
+        addBatchBlock(batch.stone, [1.55, 0.22, 4.4], [bx, 0.56, bz], PALETTE.stoneLight);
+      }
+    }
+
+    // Brass coin inlays across the expanded ceremonial court
+    for (let cz = 48; cz <= 82; cz += 6) {
+      for (const cx of [-9, 0, 9]) {
+        if (cz >= 50 && cz <= 62 && Math.abs(cx) <= 6) continue; // under widened dais
         addBatchCylinder(batch.metal, {
           cx, cy: 0.02, cz,
           rTop: 0.65, rBot: 0.65, height: 0.04, segments: 10,
@@ -522,25 +637,27 @@ export class RestlessDayRenderer {
       }
     }
 
-    // Ceremonial Braziers flanking the dais
-    const makeBrazier = (x, z) => {
-      addBatchBlock(batch.stone, [0.9, 0.7, 0.9], [x, 0.35 + 0.75, z], PALETTE.stoneDark);
+    // Ceremonial Braziers flanking the widened dais & rear tribunal arch
+    const makeBrazier = (x, z, baseY = 0.75) => {
+      addBatchBlock(batch.stone, [0.9, 0.7, 0.9], [x, 0.35 + baseY, z], PALETTE.stoneDark);
       addBatchCylinder(batch.metal, {
-        cx: x, cy: 0.9 + 0.75, cz: z,
+        cx: x, cy: 0.9 + baseY, cz: z,
         rTop: 0.65, rBot: 0.45, height: 0.45, segments: 8,
         color: PALETTE.iron
       });
       // Flickering flame cone kept as animated mesh
       const fire = new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.6, 6), this.materials.flame);
-      fire.position.set(x, 1.3 + 0.75, z);
+      fire.position.set(x, 1.3 + baseY, z);
       this.group.add(fire);
       this.flameMeshes.push(fire);
     };
 
-    makeBrazier(-4.8, 52);
-    makeBrazier(4.8, 52);
-    makeBrazier(-4.8, 60);
-    makeBrazier(4.8, 60);
+    makeBrazier(-6.7, 50, 0.75);
+    makeBrazier(6.7, 50, 0.75);
+    makeBrazier(-6.7, 62, 0.75);
+    makeBrazier(6.7, 62, 0.75);
+    makeBrazier(-4.8, 82, 0);
+    makeBrazier(4.8, 82, 0);
 
     // Heraldic Gonfalons
     for (const x of [-21, 21]) {

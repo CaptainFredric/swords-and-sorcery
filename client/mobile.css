@@ -616,6 +616,7 @@ html.turn-typing .rotate-prompt { display: none !important; }
 .touch-siegeSkill.skill-active { border-color:#ffd875;box-shadow:0 0 12px #eed39b88; }
 
 .touch-siegeSkill { --size: 62px; right: calc(var(--safe-r) + 278px * var(--s)); bottom: calc(var(--safe-b) + 96px * var(--s)); color: #eed39b; border-color: #bca06c; }
+.touch-siegeSkill .touch-timer { display: none; }
 
 /* Fight-and-Flight mobile: compact ammo count within its genuine firing button. */
 .touch-bolt-ammo { display:none; }

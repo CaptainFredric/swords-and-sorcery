@@ -1252,6 +1252,22 @@ export class Room {
       this.biByeRevision = (this.biByeRevision ?? 0) + 1;
       this.bibyeProjectiles = new Map();
     }
+    // Restless Day defender siege machines (emplaced inside the castle walls to hold the breaches).
+    if (this.mode === GAME_MODES.RESTLESS_DAY && Array.isArray(baseWorld.defenderSiegeEmplacements)) {
+      for (const emp of baseWorld.defenderSiegeEmplacements) {
+        if (emp.type === 'bi-bye-llista') {
+          this.addMachine(createBiByeLlista({ ...emp, id: `${emp.id}-${this.roundGeneration}` }));
+        } else if (emp.type === 'so-fist-ication') {
+          const ram = createSoFistication({ ...emp, emplacementId: emp.id, id: `${emp.id}-${this.roundGeneration}` });
+          const pose = soFistTerrainPose(ram, this.world);
+          if (pose && soFistClear({ ...ram, ...pose }, this.world, [], { operatorStation: true })) {
+            this.addMachine(Object.assign(ram, pose));
+          } else {
+            this.addMachine(ram);
+          }
+        }
+      }
+    }
     // A rematch must never revive, retain or count bots from the prior run.
     if (this.mode === GAME_MODES.RENOWN_TRIALS) {
       for (const [id, actor] of this.players)
