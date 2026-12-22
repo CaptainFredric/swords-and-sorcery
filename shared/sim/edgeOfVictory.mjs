@@ -7,8 +7,8 @@ import { fightFlightSolids } from './fightFlight.mjs';
 import { MOVEMENT } from '../src/movement.mjs';
 import { isSpell } from '../src/spells.mjs';
 import { normalizePreparedSpells } from '../src/preparedSpells.mjs';
-import { edgeInside, edgeLimitPoint, edgeRadiusAt, edgeNextStage } from '../src/edgeBoundary.mjs';
-export { edgeInside, edgeLimitPoint, edgeRadiusAt, edgeNextStage } from '../src/edgeBoundary.mjs';
+import { edgeCenterAt, edgeInside, edgeLimitPoint, edgeRadiusAt, edgeNextStage } from '../src/edgeBoundary.mjs';
+export { edgeCenterAt, edgeInside, edgeLimitPoint, edgeNextRing, edgeRadiusAt, edgeNextStage } from '../src/edgeBoundary.mjs';
 
 export const EDGE_CONFIG = Object.freeze({
   center: Object.freeze({ x: 0, z: -1 }),
@@ -23,12 +23,46 @@ export const EDGE_CONFIG = Object.freeze({
   pickupRange: 1.35,
   refusalCooldownSec: 9,
   defaultCompetitors: 4,
+  // how far a rival with nothing better to do looks for a fight, and goes for a spell (null: anywhere; and 12 m)
+  sight: null,
+  forage: 12,
+  watchSec: 12,
 });
 
-export const EDGE_REFUSALS = Object.freeze([
-  'I shall not leave. To retreat is to not fight for today.',
-  'No, I must get closer. I will not leave this place.',
-]);
+/** What one battlefield asks of the mode: its own rings, how many knights, where the spells lie (a world's `edge`). */
+export function edgeRulesFor(world) {
+  return { ...EDGE_CONFIG, ...(world?.edge ?? {}) };
+}
+export const edgeCapacity = (world) => edgeRulesFor(world).defaultCompetitors;
+
+// a small stable number out of a room's code and its round: every round of every room its own, the same on a replay
+export function edgeSeed(code = '', round = 0) {
+  let h = 2166136261 ^ (round * 7919);
+  for (const c of String(code)) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  return (h ^ (h >>> 13)) >>> 0;
+}
+
+/**
+ * A match's rings on a battlefield with several last grounds: one is chosen, and each ring slides toward it as far as
+ * it can while lying wholly inside the ring before it. Nobody is told which ground it is: the next ring is shown,
+ * and no more.
+ */
+export function edgeStagesToward(stages, from, ground) {
+  let center = { ...from }, radius = stages[0].radius;
+  const needed = stages.reduce((sum, s, i) => sum + (i ? Math.max(0, stages[i - 1].radius - s.radius) : 0), 0);
+  const whole = Math.hypot(ground.x - from.x, ground.z - from.z);
+  const share = needed > 0 ? Math.min(.96, whole / needed * 1.15) : 0;
+  return stages.map((stage) => {
+    const room = Math.max(0, radius - stage.radius) * share;
+    const dx = ground.x - center.x, dz = ground.z - center.z, left = Math.hypot(dx, dz);
+    if (room > 0 && left > 1e-6) {
+      const step = Math.min(left, room);
+      center = { x: center.x + dx / left * step, z: center.z + dz / left * step };
+    }
+    radius = stage.radius;
+    return Object.freeze({ ...stage, center: Object.freeze({ ...center }) });
+  });
+}
 
 /**
  * The ordinary world collision contract remains authoritative. Corrections
@@ -98,9 +132,12 @@ export function edgeSafeFootPoint(room, actor, desired, world = room.world, { st
   return null;
 }
 
-export function createEdgeOfVictoryState(world, nowSec, config = EDGE_CONFIG) {
-  // Use established, playable world spawns: no random points inside rubble or an abyss.
-  const spots = [world?.spawnPoints?.[2], world?.spawnPoints?.[7], world?.spawnPoints?.[8], world?.spawnPoints?.[4]]
+export function createEdgeOfVictoryState(world, nowSec, rules = null, seed = 0) {
+  let config = rules ?? edgeRulesFor(world);
+  if (config.lastGrounds?.length && !config.stages[0].center)
+    config = { ...config, stages: edgeStagesToward(config.stages, config.center, config.lastGrounds[seed % config.lastGrounds.length]) };
+  // Use established, playable places: no random points inside rubble or an abyss.
+  const spots = config.pickups ?? [world?.spawnPoints?.[2], world?.spawnPoints?.[7], world?.spawnPoints?.[8], world?.spawnPoints?.[4]]
     .filter(Boolean);
   const spells = ['gale', 'frostfire', 'steel', 'fireball'];
   return {
@@ -113,15 +150,16 @@ export function createEdgeOfVictoryState(world, nowSec, config = EDGE_CONFIG) {
     remaining: [],
     winnerId: null,
     pickups: spots.map((p, i) => ({
-      id: 'edge-spell-' + i, kind: 'spell', spell: spells[i % spells.length],
-      position: { x: p.x, y: p.y, z: p.z }, available: true, collectedBy: null,
+      id: 'edge-spell-' + i, kind: 'spell', spell: spells[(i + (config.pickups ? seed : 0)) % spells.length],
+      position: { x: p.x, y: p.y ?? 0, z: p.z }, available: true, collectedBy: null,
     })),
     config,
   };
 }
 
-export function edgeSpawnOrder(world, count, center = EDGE_CONFIG.center) {
-  const candidates = (world?.spawnPoints ?? []).filter((p) => edgeInside(p, center, EDGE_CONFIG.stages[0].radius, MOVEMENT.playerRadius + .2));
+export function edgeSpawnOrder(world, count, center = null) {
+  const rules = edgeRulesFor(world);
+  const candidates = (world?.spawnPoints ?? []).filter((p) => edgeInside(p, center ?? rules.center, rules.stages[0].radius, MOVEMENT.playerRadius + .2));
   const selected = [];
   if (!candidates.length) return [];
   selected.push(candidates[0]);
@@ -211,10 +249,9 @@ export function edgeConstrainActor(room, actor, oldPosition, nowSec, world = roo
       && nowSec - (actor.lastKnockbackAt ?? -Infinity) > .6
       && nowSec - (actor.edgeLastRefusalAt ?? -Infinity) >= state.config.refusalCooldownSec) {
     actor.edgeLastRefusalAt = nowSec;
-    const text = EDGE_REFUSALS[(actor.edgeRefusalCount ?? 0) % EDGE_REFUSALS.length];
-    actor.edgeRefusalCount = (actor.edgeRefusalCount ?? 0) + 1;
-    room.events.push({ type: 'spellbladeLine', playerId: actor.id,
-      speaker: actor.name, text, at: nowSec });
+    // (what he says about it is the voice's business: voiceLines.mjs, `edgeRefusal`; the ring brightens where he is)
+    room.events.push({ type: 'edgeRefusal', playerId: actor.id,
+      x: actor.position.x, y: actor.position.y, z: actor.position.z, at: nowSec });
   }
   if (edgeInside(actor.position, center, radius, clearance)) return false;
   const spot = edgeSafeFootPoint(room, actor, actor.position, world, {stepLimit: .38});
@@ -245,11 +282,25 @@ export function stepEdgeOfVictory(room, nowSec, world = room.world) {
   const newRadius = edgeRadiusAt(elapsed, state.config.stages);
   const next = edgeNextStage(elapsed, state.config.stages);
   state.radius = newRadius;
+  state.center = edgeCenterAt(elapsed, state.config.stages, state.center);
   state.nextStageAt = next === null ? null : state.startedAt + next;
   for (const player of edgeAlive(room)) if (!player.operatingRamId && !player.operatingBallistaId && !player.operatingFightFlightId)
     edgeConstrainActor(room, player, player.position, nowSec, world);
   edgeCollectSpells(room, nowSec);
   updateEdgeSurvivors(room, nowSec);
+  if (room.state === 'PLAYING') stepEdgeWatching(room, nowSec);
+}
+
+// Once every player is out there is nobody left to fight it for: a little of the fight to watch, and then the places
+// as they stand. The knights still on the field are not judged between.
+function stepEdgeWatching(room, nowSec) {
+  const state = room.edgeOfVictory;
+  const humans = [...room.players.values()].filter((p) => p.actorKind === 'human' && p.connected);
+  if (!humans.length || humans.some((p) => p.alive)) { state.watchedFrom = null; return; }
+  state.watchedFrom ??= nowSec;
+  if (nowSec - state.watchedFrom < state.config.watchSec) return;
+  state.phase = 'FINISHED';
+  room.finish(null, nowSec, 'the-field-fights-on');
 }
 
 export function edgeSnapshot(room) {
@@ -261,6 +312,6 @@ export function edgeSnapshot(room) {
     nextStageAt: state.nextStageAt, remaining: [...state.remaining],
     playersRemaining: state.remaining.length, eliminated: state.eliminated.map((p) => ({ ...p })),
     winnerId: state.winnerId,
-    pickups: state.pickups.map((p) => ({ ...p, position: { ...p.position } })),
+    pickups: state.pickups.map(({ id, kind, spell, position, available }) => ({ id, kind, spell, available, position: { ...position } })),
   };
 }

@@ -18,7 +18,7 @@ test('mode arena choices stay separate from authored team objectives', () => {
   assert.equal(arenaForMode('PRACTICE', 'high-grounds'), 'high-grounds');
   assert.equal(arenaForMode('BOT_DUEL', 'high-grounds'), 'castleward');
   assert.equal(arenaForMode('HIGH_GROUNDS', 'court-of-merit'), 'high-grounds');
-  assert.equal(arenaForMode('EDGE_OF_VICTORY', 'blackbell-foundry'), 'ruined-keep');
+  assert.equal(arenaForMode('EDGE_OF_VICTORY', 'blackbell-foundry'), 'standing-ground');
   assert.ok(!arenasForMode('DUEL').includes('outerworks'));
   assert.ok(!arenasForMode('PRACTICE').includes('oubloodlet'));
   const manager = new RoomManager();

@@ -90,6 +90,51 @@ export function edgeRadiusAt(elapsed, stages = DEFAULT_EDGE_STAGES) {
   return stages.at(-1).radius;
 }
 
+/** Where the ring is centred: stages may each name a centre (a battlefield whose last ground differs from match to
+ * match), and between two of them the ring slides as it closes. Every ring lies wholly inside the one before it, so
+ * whoever stands in the coming ring is never caught by the closing one. */
+export function edgeCenterAt(elapsed, stages = DEFAULT_EDGE_STAGES, fallback = { x: 0, z: 0 }) {
+  if (!stages?.[0]?.center) return fallback;
+  const t = Math.max(0, elapsed);
+  if (t <= stages[0].second) return { ...stages[0].center };
+  for (let i = 1; i < stages.length; i++) {
+    if (t > stages[i].second) continue;
+    const a = stages[i-1], b = stages[i], f = (t-a.second) / (b.second-a.second);
+    return { x: a.center.x + (b.center.x-a.center.x)*f, z: a.center.z + (b.center.z-a.center.z)*f };
+  }
+  return { ...stages.at(-1).center };
+}
+
+/** The next ring smaller than the one that holds now: { radius, center, closesAt (when it begins), closedAt }. */
+export function edgeNextRing(elapsed, stages = DEFAULT_EDGE_STAGES, fallback = { x: 0, z: 0 }) {
+  const t = Math.max(0, elapsed), now = edgeRadiusAt(t, stages);
+  for (let i = 1; i < (stages?.length ?? 0); i++) {
+    if (stages[i].second <= t + 1e-6 || stages[i].radius >= now - .02) continue;
+    return { radius: stages[i].radius, center: stages[i].center ?? fallback,
+      closesAt: stages[i-1].second, closedAt: stages[i].second };
+  }
+  return null;
+}
+
+/** How much of a step toward the ring a knight can bring himself to take: all of it well inside, less and less near
+ * the ring, almost none against it. His own feet slow; nothing pushes him, and a step along or away is untouched. */
+export function edgeResolve(position, edge) {
+  if (!edge?.center || !Number.isFinite(edge.radius)) return 1;
+  const reach = Math.min(EDGE_RESOLVE.reach, edge.radius * .2);
+  const left = edge.radius - Math.hypot(position.x-edge.center.x, position.z-edge.center.z);
+  const near = Math.max(0, Math.min(1, (left - EDGE_RESOLVE.held) / Math.max(.01, reach)));
+  return EDGE_RESOLVE.least + (1-EDGE_RESOLVE.least) * near * (2-near);
+}
+export const EDGE_RESOLVE = Object.freeze({ reach: 3.4, held: .5, least: .16 });
+
+/** The ring as it is shown and predicted right now: { center, radius }. */
+export function edgePresentedRing(edge, serverNow, receivedAt = serverNow) {
+  if (!edge) return null;
+  const radius = edgePresentedRadius(edge, serverNow, receivedAt);
+  if (!edge.stages?.[0]?.center || !Number.isFinite(edge.startedAt)) return { center: edge.center, radius };
+  return { center: edgeCenterAt(Math.min(serverNow, receivedAt + .15) - edge.startedAt, edge.stages, edge.center), radius };
+}
+
 /** Predict display AND foot controls against the same absolute match clock.
  * Client serverNow is a synchronized server clock; cap extrapolation to one
  * snapshot latency to avoid large correction after connection stalls.

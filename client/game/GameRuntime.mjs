@@ -7,8 +7,11 @@ import { structureDefinitions, structureWorld } from '../../shared/sim/structure
 import {withRestlessLadders,constrainRestlessCarry} from '../../shared/sim/restlessDayMode.mjs';
 import { StructureRenderer } from '../worlds/StructureRenderer.mjs';
 import { EdgeBoundaryRenderer } from '../worlds/EdgeBoundaryRenderer.mjs';
+import { STANDING_GROUND } from '../../shared/worlds/standingGround.mjs';
+import { StandingGroundRenderer } from '../worlds/StandingGroundRenderer.mjs';
+import { createArrival } from './arrivalView.mjs';
 import { MachineFleetRenderer } from '../worlds/MachineFleetRenderer.mjs';
-import { edgePresentedRadius } from '../../shared/src/edgeBoundary.mjs';
+import { edgePresentedRing } from '../../shared/src/edgeBoundary.mjs';
 import { createStandbyFlyover, sampleStandbyFlyover } from '../worlds/kit/standbyFlyover.mjs';
 import { createRestlessFinale, sampleRestlessFinale, createSleepZPool } from '../worlds/kit/restlessFinale.mjs';
 import {FightFlightRenderer} from '../worlds/FightFlightRenderer.mjs';
@@ -119,7 +122,7 @@ import { FOOTSTEPS, footfallsCrossed, footstepPlacement, footstepRecipe, inSiege
 import { getWinStreak } from './sound/matchStreak.mjs';
 import { CombatHeat, matchClosing, nearestFoe } from './sound/combatHeat.mjs';
 import { FP_MOTION } from './firstPersonMotion.mjs';
-import { ALLY_CAM, allyCamera, allyToWatch, blendViews, deathCamera, deathCardText, glimpseOver, killerCamPolicy, clip } from './deathCam.mjs';
+import { ALLY_CAM, allyCamera, allyToWatch, blendViews, deathCamera, deathCardText, glimpseOver, killerCamPolicy, knightToWatch, clip } from './deathCam.mjs';
 import { createWorldRenderer, rendererKeyForWorld } from '../worlds/WorldRendererFactory.mjs';
 import { CastlewardRenderer } from '../worlds/CastlewardRenderer.mjs';
 import { ShatteredKeepRenderer } from '../worlds/ShatteredKeepRenderer.mjs';
@@ -176,6 +179,7 @@ const WORLD_RENDERERS = Object.freeze({
   'high-grounds': HighGroundsRenderer,
   'restless-day': RestlessDayRenderer,
   'court-of-merit': CourtOfMeritRenderer,
+  'standing-ground': StandingGroundRenderer,
 });
 
 
@@ -2757,7 +2761,12 @@ export class GameRuntime {
           }
         }
       }
+      if (event.type === 'edgeRefusal') {
+        this.edgeRenderer.refused(event, this.socket.serverNow());
+        this.#sayMoment(event.playerId, ['edgeRefusal'], { at: event.at });
+      }
       if (event.type === 'matchStarted') {
+        this.arrivalDue = performance.now();
         this.vortexFeedStreaks?.clear();
         this.circleAsides?.clear();
         this.campfireFeeds?.clear();
@@ -4598,7 +4607,7 @@ export class GameRuntime {
     const glimpsed = glimpseOver(policy);
     if (policy.look === 'glimpse' && killer && !dying.seen && age >= glimpsed) dying.seen = killer;
     let view = deathCamera(age, dying.death, killer, { policy, motion: this.view.cameraMotion, seen: dying.seen, reach: this.#reach });
-    if (policy.then === 'ally' && age >= glimpsed) view = this.#allyView(dying, view, timeSec);
+    if (policy.then && age >= glimpsed) view = this.#allyView(dying, view, timeSec);
     this.camera.position.set(...view.position);
     this.camera.rotation.order = 'YXZ';
     this.camera.rotation.set(view.pitch, view.yaw, view.roll);
@@ -4606,9 +4615,11 @@ export class GameRuntime {
     this.weapon.group.position.y = -0.35 * (1 - view.arms);
   }
 
-  // out for the round: from the place I fell to a teammate still fighting, and on to the next if he falls too
+  // out for the round: from the place I fell to a teammate (or, with none, a knight) still fighting, and on to the next if he falls too
   #allyView(dying, view, timeSec) {
-    const ally = allyToWatch(this.latestSnapshot?.players, this.localAuth, dying.allyId);
+    const ally = killerCamPolicy(this.latestSnapshot?.mode).then === 'standing'
+      ? knightToWatch(this.latestSnapshot?.players, this.localAuth, dying.allyId, dying.killerId)
+      : allyToWatch(this.latestSnapshot?.players, this.localAuth, dying.allyId);
     this.hud.setWatching?.(ally?.name);
     if ((ally?.id ?? null) !== (dying.allyId ?? null)) {
       dying.allyId = ally?.id ?? null;
@@ -4622,6 +4633,32 @@ export class GameRuntime {
     const shown = dying.allyFrom ? blendViews(dying.allyFrom, next, (timeSec - dying.allyAt) / ALLY_CAM.turn) : next;
     dying.lastView = { position: [...shown.position], yaw: shown.yaw, pitch: shown.pitch, roll: shown.roll };
     return { ...shown, arms: 0 };
+  }
+
+  #wantsToGo() {
+    const m = this.input.movement();
+    return Boolean(m.forward || m.right || m.jump || this.input.attackHeld || this.input.guardHeld);
+  }
+
+  // Edge of Victory's country shows itself to a knight as he comes to it: the whole field and its ring, then his road
+  #arrive() {
+    const edge = this.latestSnapshot?.edgeOfVictory, me = this.localAuth;
+    if (!this.arrivalDue || !edge || !me?.alive || !me.position || this.latestSnapshot.roomState !== 'PLAYING') return;
+    const late = performance.now() - this.arrivalDue > 2500;
+    this.arrivalDue = 0;
+    if (late) return;
+    // (his road is another one every match: he comes along it looking where it goes)
+    this.input.yaw = Math.atan2(me.position.x - edge.center.x, me.position.z - edge.center.z); this.input.pitch = 0;
+    if (this.latestSnapshot.worldId !== STANDING_GROUND.id) return;
+    const road = STANDING_GROUND.spawnPoints.reduce((best, p) => {
+      const d = Math.hypot(p.x - me.position.x, p.z - me.position.z);
+      return d < best.d ? { d, name: p.road } : best;
+    }, { d: Infinity, name: '' }).name;
+    if (road) this.hud.flashText(`YOU COME BY ${road.toUpperCase()}`, 'ready', 4200, 'Be the last knight standing');
+    if (this.view.cameraMotion < 0.05) return;
+    this.standbyFlyover = createArrival({ spot: me.position, yaw: this.input.yaw, center: edge.center, radius: edge.radius,
+      startMs: performance.now(), priorThirdPerson: Boolean(this.onFootThirdPerson) });
+    this.chase = 1;
   }
 
   // the view is in the helm (fallen, or between matches): no chase, and my own body is not drawn
@@ -5155,9 +5192,8 @@ export class GameRuntime {
       } else {
         const edge=this.latestSnapshot?.mode==='EDGE_OF_VICTORY'?this.latestSnapshot?.edgeOfVictory:null;
         const baseWorld=withRestlessLadders(this.activeWorld,this.latestSnapshot?.modeState);
-        const predictionWorld=edge ? {...baseWorld,edgeBoundary:{
-          center:edge.center,radius:edgePresentedRadius(edge,serverNow,this.latestSnapshot?.serverTime??serverNow)
-        }} : baseWorld;
+        const predictionWorld=edge ? {...baseWorld,edgeBoundary:
+          edgePresentedRing(edge,serverNow,this.latestSnapshot?.serverTime??serverNow)} : baseWorld;
         this.movementWorld = playerMovementWorld(predictionWorld, {
           ballista:this.latestSnapshot?.bibyeBallista,ram:this.latestSnapshot?.soFistication,flight:this.latestSnapshot?.fightFlight,
         });
@@ -5368,7 +5404,8 @@ export class GameRuntime {
     this.world?.setTrialState?.(this.latestSnapshot, this.socket.serverNow());
     this.edgeRenderer.update(this.latestSnapshot?.mode==='EDGE_OF_VICTORY'
       ? this.latestSnapshot?.edgeOfVictory : null,this.activeWorld,this.socket.serverNow(),
-      this.latestSnapshot?.serverTime??this.socket.serverNow());
+      this.latestSnapshot?.serverTime??this.socket.serverNow(),
+      {eye:this.localAuth?.alive===false?this.camera.position:this.localState?.position??this.localAuth?.position??this.camera.position,calm:this.view.cameraMotion<.05});
     this.siegeSound.update(this.latestSnapshot?.bibyeBallista,{active:this.playing && this.input.enabled && !this.socket.inspectionFrozen,playerId:this.playerId,listener:this.localState?.position??this.localAuth?.position,yaw:this.input.yaw,now:this.socket.serverNow()});
     this.world?.setBiByeState?.(this.latestSnapshot, this.socket.serverNow(), {local:this.socket.playingLocally,frozen:this.socket.inspectionFrozen});
     this.ramSound.update(this.latestSnapshot?.soFistication,{active:this.playing&&this.input.enabled&&!this.socket.inspectionFrozen,listener:this.localState?.position??this.localAuth?.position,yaw:this.input.yaw,now:this.socket.serverNow()});
@@ -5790,6 +5827,7 @@ export class GameRuntime {
       this.lecture.step((id) => { const p = this.latestSnapshot.players.find((each) => each.id === id); return Boolean(p) && p.alive !== false; });
       this.#showCondition(this.socket.serverNow());
       this.hud.ballistaControls = { bindings: this.input.bindings, touch: Boolean(this.touch), view: this.siegeView };
+      this.hud.viewYaw = this.input.yaw;
       this.hud.update(this.localAuth, this.latestSnapshot, this.socket.serverNow());
       // Server-authoritative one-target lock, projected after the mounted
       // camera has settled. The marker follows the ENEMY, not the reticle,
@@ -5987,8 +6025,13 @@ export class GameRuntime {
         }
       }
     }
+    this.#arrive();
     if (this.standbyFlyover) {
-      const sample = sampleStandbyFlyover(this.standbyFlyover, performance.now());
+      // (an arrival is over the moment he wants to be off)
+      if (this.standbyFlyover.arrival && this.#wantsToGo()) this.standbyFlyover.durationMs = 0;
+      const sample = this.standbyFlyover.arrival
+        ? (this.standbyFlyover.durationMs ? this.standbyFlyover.sample(performance.now()) : null)
+        : sampleStandbyFlyover(this.standbyFlyover, performance.now());
       if (sample) {
         camera.position.set(sample.pos.x, sample.pos.y, sample.pos.z);
         camera.lookAt(sample.look.x, sample.look.y, sample.look.z);

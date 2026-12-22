@@ -1,3 +1,4 @@
+import { edgeCapacity } from './edgeOfVictory.mjs';
 import { ARENAS, arenaForMode, GAME_MODES, publicRoomMode, getModePolicy } from '../src/modes.mjs';
 import { roomSettings, SOLO_ONLY_MODES } from '../src/roomSettings.mjs';
 import { WORLD_IDS } from '../worlds/registry.mjs';
@@ -90,7 +91,7 @@ export class RoomManager {
       room.policy.minHumansToStart = 1;
       room.policy.autoStart = true;
       room.policy.readyCheck = false;
-      room.policy.botCount = 3;
+      room.policy.botCount = edgeCapacity(room.world) - 1;
     }
     return room;
   }
@@ -119,7 +120,7 @@ export class RoomManager {
     for (const room of this.rooms.values()) {
       if (room.isPrivate || room.humanCount() === 0 || room.joinError()) continue;
       const humans = room.humanActorCount();
-      const capacity = room.mode === GAME_MODES.EDGE_OF_VICTORY ? 4 : room.policy.teamMode ? (room.policy.teamSize ?? 3) * 2 : 8;
+      const capacity = room.mode === GAME_MODES.EDGE_OF_VICTORY ? edgeCapacity(room.world) : room.policy.teamMode ? (room.policy.teamSize ?? 3) * 2 : 8;
       const left = room.state === 'PLAYING' && room.matchStartedAt !== null && Number.isFinite(room.policy.matchSeconds)
         ? Math.max(0, Math.round(room.matchStartedAt + room.policy.matchSeconds - nowSec)) : null;
       list.push({ code: room.code, mode: room.mode, worldId: room.worldId, state: room.state,

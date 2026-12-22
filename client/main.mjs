@@ -1,3 +1,4 @@
+import { edgePlace, ordinal } from '../shared/src/edgePlaces.mjs';
 import { stableLobbyMarkup, lobbyControls, arenaOptions, syncRuleForm, ruleFormSettings } from './menu/lobbyControls.mjs';
 import { isQuietRefusal } from './ui/quietRefusals.mjs';
 import { ONE_HIT_PRESETS } from '../shared/src/oneHitInfusions.mjs';
@@ -52,7 +53,7 @@ import { loadArmoryCues, playArmorySound } from './menu/armorySound.mjs';
 import { observeCommandArt, startPracticeRange } from './menu/commandArt.mjs';
 import { loadArmoryLocation, saveArmoryLocation } from './menu/armoryLocation.mjs';
 import { CLOTH } from '../shared/src/cosmetics.mjs';
-import { arenasForMode } from '../shared/src/modes.mjs';
+import { arenasForMode, EDGE_OF_VICTORY_ARENAS } from '../shared/src/modes.mjs';
 import { getWorld } from '../shared/worlds/registry.mjs';
 import { GAME } from '../shared/src/combat.mjs';
 import { seekView } from './menu/seekView.mjs';
@@ -1224,6 +1225,21 @@ function updateEnd(snapshot) {
       : 'All remaining players vote to rematch in this room.';
     return;
   }
+  if (snapshot.mode === 'EDGE_OF_VICTORY') {
+    const edge = snapshot.edgeOfVictory, place = edgePlace(edge, socket.playerId), of = snapshot.players.length;
+    const last = snapshot.players.find((player) => player.id === snapshot.winnerId);
+    winnerTitle.textContent = last?.id === socket.playerId ? 'LAST KNIGHT STANDING' : `YOU FELL ${ordinal(place)} OF ${of}`;
+    const board = [...snapshot.players].sort((a, b) => edgePlace(edge, a.id) - edgePlace(edge, b.id) || b.kills - a.kills);
+    finalBoard.innerHTML = board.map((player) => {
+      const standing = edge?.remaining?.includes(player.id);
+      return `<div class="final-row ${player.id === socket.playerId ? 'you' : ''}"><span>${standing && !last ? '·' : edgePlace(edge, player.id)}</span><b>${escapeHtml(player.name)}</b><strong>${player.kills} K</strong><em>${standing ? 'STANDING' : ''}</em><small>${player.parries} parries</small></div>`;
+    }).join('');
+    seekAnotherButton.classList.add('hidden');
+    rematchButton.classList.remove('hidden');
+    rematchButton.textContent = 'PLAY AGAIN';
+    rematchCopy.textContent = last ? 'Another road, another last ground.' : 'The rest are still at it, and will be for some time.';
+    return;
+  }
   const winner = snapshot.players.find((player) => player.id === snapshot.winnerId);
   winnerTitle.textContent = winner?.id === socket.playerId ? 'VICTORY' : `${winner?.name ?? 'A SPELLBLADE'} WINS`;
   const sorted = [...snapshot.players].sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);
@@ -1827,10 +1843,11 @@ renderSiegeHub();
 const breakthroughArena = $('#breakthrough-arena');
 const breakthroughSubtitle = $('#breakthrough-scenario-subtitle');
 const breakthroughCopy = $('#breakthrough-panel-copy');
+const edgeFor = (worldId) => (worldId === 'ruined-keep' ? 'Four' : 'Twelve');
 function currentMettleDraft() {
   const mode = selectedMettleMode();
   const worldId = mode === 'FFA' ? menuController.ffaArena()
-    : mode === 'EDGE_OF_VICTORY' ? 'ruined-keep'
+    : mode === 'EDGE_OF_VICTORY' ? menuController.edgeArena()
     : menuController.breakthroughArena();
   return {
     mode,
@@ -1847,7 +1864,7 @@ function showBreakthroughArena() {
   const edge = mode === 'EDGE_OF_VICTORY';
   const ffa = mode === 'FFA';
   const teamMode = mode === 'BREAKTHROUGH' || mode === 'HIGH_GROUNDS' || mode === 'RESTLESS_DAY';
-  const chosen = ffa ? menuController.ffaArena() : edge ? 'ruined-keep' : menuController.breakthroughArena();
+  const chosen = ffa ? menuController.ffaArena() : edge ? menuController.edgeArena() : menuController.breakthroughArena();
 
   breakthroughMenu.dataset.soloMode = renown ? 'true' : 'false';
   breakthroughMenu.querySelector('.mettle-companion').hidden = renown;
@@ -1861,7 +1878,7 @@ function showBreakthroughArena() {
   launch.classList.toggle('primary-command', !ffa);
   launch.querySelector('span').textContent = renown ? 'BEGIN REWARDED TRIAL' : edge ? 'ENTER EDGE OF VICTORY' : 'PLAY WITH BOTS';
   launch.querySelector('small').textContent = renown ? 'Solo waves on the server with account Renown' : edge
-    ? 'Solo · last knight standing against three rivals' : 'Launch a team battle, with bots filling open slots';
+    ? `Solo · last knight standing against ${edgeFor(chosen) === 'Twelve' ? 'eleven' : 'three'} rivals` : 'Launch a team battle, with bots filling open slots';
 
   for (const button of $('#mettle-modes').querySelectorAll('[data-mettle-mode]')) {
     button.classList.toggle('selected', button.dataset.mettleMode === mode);
@@ -1871,8 +1888,8 @@ function showBreakthroughArena() {
   for (const chip of breakthroughArena.querySelectorAll('[data-arena]')) {
     const a = chip.dataset.arena;
     if (ffa) chip.hidden = !ffaArenas.includes(a);
-    else if (edge) chip.hidden = a !== 'ruined-keep';
-    else chip.hidden = mode === 'RESTLESS_DAY' ? a !== 'restless-day' : mode === 'HIGH_GROUNDS' ? a !== 'high-grounds' : (a === 'high-grounds' || a === 'restless-day' || a === 'castleward' || a === 'ruined-keep' || a === 'court-of-merit');
+    else if (edge) chip.hidden = !EDGE_OF_VICTORY_ARENAS.includes(a);
+    else chip.hidden = mode === 'RESTLESS_DAY' ? a !== 'restless-day' : mode === 'HIGH_GROUNDS' ? a !== 'high-grounds' : (a === 'high-grounds' || a === 'restless-day' || a === 'castleward' || a === 'ruined-keep' || a === 'court-of-merit' || a === 'standing-ground');
     const on = a === chosen;
     chip.classList.toggle('mine', on);
     chip.setAttribute('aria-checked', String(on));
@@ -1892,12 +1909,12 @@ function showBreakthroughArena() {
     publicBtn.querySelector('span').textContent = 'BROWSE PUBLIC MATCHES';
     publicBtn.querySelector('small').textContent = ffa
       ? 'Find or raise a public Free-for-All room'
-      : edge ? 'Find or raise a 4-knight Edge of Victory match'
+      : edge ? `Find or raise a match of ${edgeFor(chosen).toLowerCase()} knights`
       : 'Find a battle with other Spellblades';
   }
   showBreakthroughSize();
   if (breakthroughSubtitle) {
-    breakthroughSubtitle.textContent = renown ? 'RAMPAGE TO RENOWN' : edge ? 'EDGE OF VICTORY · RUINED KEEP'
+    breakthroughSubtitle.textContent = renown ? 'RAMPAGE TO RENOWN' : edge ? `EDGE OF VICTORY · ${getWorld(chosen).name.toUpperCase()}`
       : ffa ? `FREE-FOR-ALL · ${getWorld(chosen).name.toUpperCase()}`
       : chosen === 'outerworks' ? 'THE OUTERWORKS'
       : chosen === 'blackbell-foundry' ? 'BLACKBELL FOUNDRY' : chosen === 'high-grounds' ? 'THE HIGH GROUNDS' : chosen === 'restless-day' ? 'RESTLESS DAY' : 'BASTION BREACH';
@@ -1905,7 +1922,7 @@ function showBreakthroughArena() {
   if (breakthroughCopy) {
     breakthroughCopy.textContent = renown
       ? 'Survive escalating waves. Overtime puts you at risk of execution. The Renowner judges each wave before settling earned Renown.'
-      : edge ? 'Four Spellblades, collectible spells, no retreat. The shrinking boundary marks where the Spellblade refuses to leave.'
+      : edge ? `${edgeFor(chosen)} Spellblades, one life each, spells to find. Nothing outside the boundary will hurt you: it is how far your knight can bring himself to go from a fight, and it closes.`
       : ffa ? 'Every Spellblade for themselves. First to ten across classic arenas.'
       : chosen === 'restless-day'
       ? 'Five attackers carry two heavy metal ladders across the field, breach both castle walls, and destroy the Rightful Renowner before sundown. Defend the institution—or make it to bed.'
@@ -1937,7 +1954,8 @@ breakthroughArena?.addEventListener('click', (event) => {
   const chip = event.target.closest?.('[data-arena]');
   if (!chip) return;
   if (selectedMettleMode() === 'FFA') menuController.chooseFfaArena(chip.dataset.arena);
-  else if (selectedMettleMode() !== 'EDGE_OF_VICTORY') menuController.chooseBreakthroughArena(chip.dataset.arena);
+  else if (selectedMettleMode() === 'EDGE_OF_VICTORY') menuController.chooseEdgeArena(chip.dataset.arena);
+  else menuController.chooseBreakthroughArena(chip.dataset.arena);
   showBreakthroughArena();
   renderSiegeHub();
 });
@@ -2249,7 +2267,7 @@ function startTutorial() {
 const soloChoices = Object.freeze({
   'bot-duel': ['BOT DUEL','First to ten against your chosen rival.'],
   'renown-trials-mode': ['RAMPAGE TO RENOWN','Defeat escalating Spellblades before the clock expires. Overtime invites the Renowner’s judgment. Offline rehearsal awards no account Renown.'],
-  'edge-of-victory-mode': ['EDGE OF VICTORY','Four scattered knights, collectible spells, no retreat. Last survivor wins.'],
+  'edge-of-victory-mode': ['EDGE OF VICTORY','Twelve knights by twelve roads, spells to find, no retreat. Last one standing wins.'],
   'practice-mode': ['PRACTICE YARD','Untimed training with configurable dummies.'],
   'shared-practice-mode': ['SHARED PRACTICE YARD','Private training with friends; invite by room code.'],
   'tutorial-mode': ['TUTORIAL','Greener Pastures: learn movement, stamina and combat.'],

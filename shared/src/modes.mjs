@@ -20,7 +20,8 @@ export const PRACTICE_ARENAS = Object.freeze([...ARENAS, 'high-grounds']);
 export const BREAKTHROUGH_ARENAS = Object.freeze(['bastion-breach', 'outerworks', 'blackbell-foundry']);
 export const HIGH_GROUNDS_ARENAS = Object.freeze(['high-grounds']);
 export const RESTLESS_DAY_ARENAS = Object.freeze(['restless-day']);
-export const EDGE_OF_VICTORY_ARENAS = Object.freeze(['ruined-keep']);
+// (the Standing Ground is the mode's own country, twelve knights wide; the Ruined Keep is the same rule for four)
+export const EDGE_OF_VICTORY_ARENAS = Object.freeze(['standing-ground', 'ruined-keep']);
 export const RENOWN_ARENAS = Object.freeze(['court-of-merit', 'castleward']);
 export const SIEGE_BLADES_ARENAS = Object.freeze(['high-grounds', 'blackbell-foundry', 'outerworks']);
 
@@ -130,6 +131,8 @@ const POLICIES = Object.freeze({
     id: GAME_MODES.EDGE_OF_VICTORY, minHumansToStart: 2, botCount: 2,
     scored: false, timed: false, scoreToWin: null, matchSeconds: 300,
     autoStart: false, readyCheck: true, allowRematchVote: true, countdownSec: 3,
+    // (nobody's rivals start anything while the arrival is shown)
+    openingPeaceSec: 5,
   }),
   [GAME_MODES.HIGH_GROUNDS]: Object.freeze({
     id: GAME_MODES.HIGH_GROUNDS, teamMode: true, teamSize: 3,
@@ -194,7 +197,7 @@ export const PUBLIC_ROOM_MODES = Object.freeze({
   [GAME_MODES.FFA]: Object.freeze({ name: 'FREE-FOR-ALL', arenas: ARENAS, capacity: 8, teamMode: false, joinMidMatch: true }),
   [GAME_MODES.BREAKTHROUGH]: Object.freeze({ name: 'BREAKTHROUGH', arenas: BREAKTHROUGH_ARENAS, capacity: 6, teamMode: true, joinMidMatch: true }),
   [GAME_MODES.HIGH_GROUNDS]: Object.freeze({ name: 'HIGH GROUNDS', arenas: HIGH_GROUNDS_ARENAS, capacity: 6, teamMode: true, joinMidMatch: true }),
-  [GAME_MODES.EDGE_OF_VICTORY]: Object.freeze({ name: 'EDGE OF VICTORY', arenas: EDGE_OF_VICTORY_ARENAS, capacity: 4, teamMode: false, joinMidMatch: false }),
+  [GAME_MODES.EDGE_OF_VICTORY]: Object.freeze({ name: 'EDGE OF VICTORY', arenas: EDGE_OF_VICTORY_ARENAS, capacity: 12, teamMode: false, joinMidMatch: false }),
   [GAME_MODES.SIEGE_BLADES]: Object.freeze({ name: 'SIEGE BLADES', arenas: SIEGE_BLADES_ARENAS, capacity: 6, teamMode: true, joinMidMatch: false }),
 });
 export function publicRoomMode(id) { return PUBLIC_ROOM_MODES[id] ?? null; }

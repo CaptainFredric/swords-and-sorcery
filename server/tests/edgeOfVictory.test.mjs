@@ -114,10 +114,11 @@ test('outward refusal respects dialogue cooldown and contracts silently when sta
   p.input={...p.input,forward:-1,right:0,yaw:Math.PI/2};
   edgeConstrainActor(room,p,p.position,5);
   edgeConstrainActor(room,p,p.position,6);
-  const lines=room.events.filter(e=>e.type==='spellbladeLine'&&e.playerId===p.id);
-  assert.ok(lines.length<=1);
+  const lines=room.events.filter(e=>e.type==='edgeRefusal'&&e.playerId===p.id);
+  assert.equal(lines.length,1);
+  assert.ok(Math.abs(lines[0].x-p.position.x)<.6,'said where he tried it');
   p.input={...p.input,forward:0,right:0};
   room.edgeOfVictory.radius=5;
   edgeConstrainActor(room,p,p.position,7);
-  assert.equal(room.events.filter(e=>e.type==='spellbladeLine'&&e.playerId===p.id).length,lines.length);
+  assert.equal(room.events.filter(e=>e.type==='edgeRefusal'&&e.playerId===p.id).length,lines.length);
 });

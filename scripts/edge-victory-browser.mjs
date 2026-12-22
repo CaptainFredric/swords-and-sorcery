@@ -62,6 +62,8 @@ try{
   await evalPage("document.querySelector('[data-mettle-mode=EDGE_OF_VICTORY]').click()");
   assert.equal(await evalPage("document.querySelector('[data-mettle-mode=EDGE_OF_VICTORY]').classList.contains('selected')"),true);
   await shot('01-desktop-mode-selection');
+  // (the small ground, whose final ring is a few steps from anywhere)
+  await evalPage("document.querySelector('#breakthrough-arena [data-arena=ruined-keep]').click()");
   await evalPage("document.querySelector('#breakthrough-play-bots').click()");
   const first=await until(async()=>{const s=await probe();
     return s?.mode==='EDGE_OF_VICTORY'&&s.state==='PLAYING'&&s.ring>0&&s.visible&&s.pickups>0?s:null;

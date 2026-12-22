@@ -218,3 +218,13 @@ export function wayToward(world, actor, target, ai, nowSec, nav = NAV) {
   }
   return route[0];
 }
+
+/** The waypoint nearest a place somebody only pointed at (where a body can certainly stand), or the place itself. */
+export function standingNear(world, place) {
+  let best = null, least = Infinity;
+  for (const node of world?.navigation?.nodes ?? []) {
+    const d = (node.x - place.x) ** 2 + (node.z - place.z) ** 2;
+    if (d < least) { least = d; best = node; }
+  }
+  return best ? { x: best.x, y: best.y, z: best.z } : place;
+}
