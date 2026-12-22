@@ -46,6 +46,7 @@ import {
   ULTIMATES, ULTIMATE_PRESS_KEPT_SEC, chivalryParries, dizzy, parryFacing, payAutomaticParry, stepVortexEmphasis, sundering, ultimateFor, ultimateStartup, ultimateWhirl, vortexEmphasisWanted, vortexTune, vortexing,
 } from '../src/ultimates.mjs';
 import { combatActionPolicy, combatBlocksSprint } from '../src/combatActionPolicy.mjs';
+import { dashFlips } from '../src/dashFlip.mjs';
 import { vortexBladeGuards } from '../src/vortexGuard.mjs';
 import { heldActions } from '../src/heldActions.mjs';
 import { recordChallengeFact } from './challenges.mjs';
@@ -578,7 +579,7 @@ export function tryDash(room, playerId, direction, nowSec) {
   // (the dash itself as ever; its real cooldown as the yard's rule has it)
   const running = player.dashReadyAt;
   player.dashReadyAt = -Infinity;
-  const ok = tryStartDash(player, direction, nowSec);
+  const ok = tryStartDash(player, direction, nowSec, { flip: dashFlips(player, nowSec) });
   player.dashReadyAt = running;
   if (!ok) return false;
   player.dashStartedAt = nowSec;
@@ -588,7 +589,7 @@ export function tryDash(room, playerId, direction, nowSec) {
   const ram = ramStrength(player.steel, nowSec);
   player.dashRam = ram > 0 ? { strength: ram } : null;
   const toward = ram > 0 ? chargeTarget(player.position, player.dashDir, rammable(room, player, nowSec)) : null;
-  room.events.push({ type: 'dash', playerId, direction, ...(ram > 0 ? { ram: round2(ram) } : {}), ...(toward ? { toward } : {}), at: nowSec });
+  room.events.push({ type: 'dash', playerId, direction, ...(player.dashFlip ? { flip: true } : {}), ...(ram > 0 ? { ram: round2(ram) } : {}), ...(toward ? { toward } : {}), at: nowSec });
   return true;
 }
 

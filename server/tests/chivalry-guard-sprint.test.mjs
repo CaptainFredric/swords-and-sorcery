@@ -103,7 +103,7 @@ test('Dash from Sprint plus Guard sword and spell retains Sprint request and res
   step(room, 11.14);
   assert.equal(p.sprinting, true); assert.equal(p.guarding, true); assert.equal(p.attackActive, true); assert.ok(p.pendingSpell);
   assert.equal(p.sprintBlend, blend, 'Dash pauses rather than resets Sprint build up');
-  assert.equal(Math.abs(p.velocity.z), MOVEMENT.dashDistance / MOVEMENT.dashDuration);
+  assert.equal(Math.abs(p.velocity.z), MOVEMENT.dashDistance / MOVEMENT.dashDuration * MOVEMENT.flipCarry, 'in the ultimate every dash is a flip');
   step(room, p.dashUntil + .01);
   assert.equal(p.sprinting, true); assert.equal(p.input.sprint, true); assert.equal(p.guarding, true);
   assert.ok(Math.abs(p.velocity.z) > 10.8 && Math.abs(p.velocity.z) <= SPRINT.speed, 'resume the existing Sprint build up');

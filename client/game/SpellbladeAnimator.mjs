@@ -290,22 +290,23 @@ export class SpellbladeAnimator {
     for (const g of gestures) {
       const w = g.weight;
       if (g.legs) this.#liftLegs(g.legs, w);
-      if (g.hand) {
+      for (const hand of g.hands ?? (g.hand ? [g.hand] : [])) {
         // the palm's centre where the gesture puts it (from the head, or the chest), the wrist a hand's length back
         // along the fingers (in that bone's own frame, when it asks: the hand turns with the helmet as it scans, and
         // with the chest as he leans, so a brush stays on the breastplate at a run)
-        const fromChest = g.hand.frame === 'chest';
-        const turn = fromChest ? this.#chestTurn() : g.hand.frame === 'head' ? this.#headTurn() : null;
+        const fromChest = hand.frame === 'chest';
+        const w = g.weight * (hand.share ?? 1);
+        const turn = fromChest ? this.#chestTurn() : hand.frame === 'head' ? this.#headTurn() : null;
         const along = (v) => (turn ? _v.set(v[0], v[1], v[2]).applyQuaternion(turn).toArray() : v);
-        const { side } = g.hand;
-        const at = along(g.hand.at);
-        const fingers = unit(along(g.hand.aim));
-        const palm = unit(along(g.hand.palm));
+        const { side } = hand;
+        const at = along(hand.at);
+        const fingers = unit(along(hand.aim));
+        const palm = unit(along(hand.palm));
         const origin = api.position(fromChest ? 'chest' : 'head');
         const centre = [origin[0] + at[0], origin[1] + at[1], origin[2] + at[2]];
         const wrist = centre.map((v, i) => v - fingers[i] * PALM_REACH);
         solveArm(api, pins?.[side] ? { ...GESTURE_ARMS[side], pole: pins[side].pole } : GESTURE_ARMS[side], { wrist, aim: fingers, roll: palm }, w);
-        if (g.hand.open) this.#flattenHand(side, w);
+        if (hand.open) this.#flattenHand(side, w);
       }
       if (g.strike && casing) {
         // the fist off what it holds, up, and down onto the machine's casing: its heel (the little finger's side) on

@@ -37,7 +37,9 @@ import { steelStrength } from '../../shared/src/steel.mjs';
 import { POSTURES } from '../../shared/src/body.mjs';
 import { jabTurns } from './gauntletJab.mjs';
 import { easeSpellHand, spellHandTurns } from './spellHand.mjs';
-import { GestureLayer, isBrushImpact } from './spellbladeGestures.mjs';
+import { airLegs, dashLean, dashWay, FLIP, flipBegun, flipBody } from './aerialBody.mjs';
+import { tuckTurns } from './spellbladeEmotes.mjs';
+import { drawn, GestureLayer, isBrushImpact } from './spellbladeGestures.mjs';
 import { SecondaryMotion, recoilTurns } from './spellbladeSecondary.mjs';
 import { RIPOSTE_BRACE_SEC, RIPOSTE_RECENT_GUARD_SEC, riposteBraceBlade } from './riposteBracePresentation.mjs';
 
@@ -423,6 +425,20 @@ const atRest = (player, walk) => ({
   attackActive: false, attackHeld: false, guarding: false, guard: false, pendingSpell: null, swordTechnique: null, ultimateState: null,
   staggerUntil: 0, dashUntil: 0, flight: null,
 });
+
+// the drawn body off the ground and turned over about its own middle (a flip or a hop), or back where it belongs
+const _over = new THREE.Quaternion(), _axis = new THREE.Vector3(), _middle = new THREE.Vector3();
+function turnOver(root, body, leaning = null) {
+  root.position.set(0, 0, 0);
+  if (leaning) root.quaternion.premultiply(_over.setFromAxisAngle(_axis.set(...leaning.axis).normalize(), leaning.lean));
+  if (!body) return;
+  if (body.turn) {
+    const [x, y, z] = body.axis ?? [-1, 0, 0];
+    root.quaternion.premultiply(_over.setFromAxisAngle(_axis.set(x, y, z).normalize(), body.turn));
+    root.position.set(0, FLIP.pivot, 0).sub(_middle.set(0, FLIP.pivot, 0).applyQuaternion(_over));
+  }
+  root.position.y += body.y ?? 0;
+}
 
 export class RemotePlayers {
   constructor(scene, localId, { now = () => performance.now() } = {}) {
@@ -843,6 +859,13 @@ export class RemotePlayers {
     (d.gestures ??= new GestureLayer()).nod(at);
   }
 
+  /** He says something on purpose, and acts it (spellbladeEmotes.mjs). Every observer has the event, and sees the same. */
+  emote(id, intent, at) {
+    const shell = this.#shellOf(id);
+    if (!shell) return;
+    (shell.root.userData.gestures ??= new GestureLayer()).emote(intent, at, id);
+  }
+
   /**
    * One ballista bolt through a second knight (its impact events, which every observer has): now and then its knight
    * stops to admire his work, looking out toward `point` where it struck. key: the bolt's id.
@@ -1067,7 +1090,7 @@ export class RemotePlayers {
     d.whirlTurn = revolution;
     // the Guard's own arm (guardTurns) gives way to a strike made while guarding and comes back after it: over a moment
     // (dropped as the strike began, the hand was thrown 70 cm in a frame at either end of it)
-    const guardArm = plan.concurrent?.attack || plan.chivalryChain ? 0 : 1;
+    const guardArm = plan.concurrent?.attack || plan.chivalryChain || techniqueAction ? 0 : 1;
     d.guardArm = guardArm > (d.guardArm ?? guardArm) ? Math.min(1, d.guardArm + dt / GUARD_ARM_SEC) : Math.max(0, (d.guardArm ?? guardArm) - (guardArm ? 0 : dt / GUARD_ARM_SEC));
     plan.motion = {
       // the killing blow's flinch plays on into the death, and the body gives way under it
@@ -1134,7 +1157,34 @@ export class RemotePlayers {
       else plan.flightMounted=true;
     }
     // the character layer: the weight of the body in motion, and now and then a gesture (drawn over the pose, last)
-    shell.visualInstance?.animator?.setCharacter?.(this.#character(pb, shell, d, state, serverNow, recovering));
+    const character = this.#character(pb, shell, d, state, serverNow, recovering);
+    // off his feet: a dash thrown as a flip, an emote's hop or flip, and his legs under a cut made in the air
+    const free = state !== 'dead' && state !== 'stagger' && !inHand && !inSiegeMachine(pb);
+    d.flip = free ? flipBegun(pb, serverNow, d.yaw, d.flip) : null;
+    const acted = character.gestures.find((g) => g.body)?.body ?? null;
+    const body = d.body = free ? flipBody(d.flip, serverNow, pb.grounded !== false) ?? acted : null;
+    if (body?.tuck) plan.motion.extra = [...plan.motion.extra, ...tuckTurns(body.tuck)];
+    if (body?.crouch) plan.motion.crouch = Math.min(1, (plan.motion.crouch ?? 0) + body.crouch);
+    // (a plain dash back or aside is thrown that way, not run on the spot)
+    if (state === 'dash' && !pb.dashFlip) d.dashWay = dashWay(pb.dashDir, d.yaw);
+    d.dashLeaning = (d.dashLeaning ?? 0) + ((free && state === 'dash' && !pb.dashFlip ? 1 : 0) - (d.dashLeaning ?? 0)) * (1 - Math.exp(-dt * (state === 'dash' ? 30 : 12)));
+    d.leaning = free && d.dashWay ? dashLean(d.dashWay, d.dashLeaning) : null;
+    if (d.leaning) {
+      if (plan.clip === 'Dash' && d.leaning.back > 0.05 && !plan.layers) Object.assign(plan, { clip: 'Air', time: 0.45, normalized: true });
+      plan.motion.extra = [...plan.motion.extra, ...d.leaning.turns];
+    }
+    const cutting = free && !body?.tuck && pb.grounded === false && (state === 'attack' || Boolean(pb.attackActive));
+    if (cutting) {
+      // (which leg leads goes over with each cut, and how far apart is this cut's own)
+      const strike = Math.max(1, pb.attackCommitted ?? 1), draw = drawn(`air:${pb.id}:${pb.attackStartedAt}:${strike}`);
+      d.airLeads = ((strike + (pb.attackVariant ?? 0)) % 2 ? 1 : -1);
+      d.airLoose = draw;
+    }
+    const drift = 1 - Math.exp(-dt * 11);
+    d.airSpread = (d.airSpread ?? 0) + ((cutting ? 1 : 0) - (d.airSpread ?? 0)) * (cutting ? drift : 1 - Math.exp(-dt * 16));
+    d.airLead = (d.airLead ?? 0) + ((d.airLeads ?? 1) - (d.airLead ?? 0)) * drift;
+    if (d.airSpread > 0.01) plan.motion.extra = [...plan.motion.extra, ...airLegs(d.airSpread, d.airLead, d.airLoose ?? 0.5)];
+    shell.visualInstance?.animator?.setCharacter?.(character);
     setRemoteVisualPlan(shell, plan, dt);
     // a foot comes down where the gait clip puts it (its rate follows the knight's speed): whenever a gait carries his
     // legs, a cut, a guard or a cast on the move included (those ran on in silence)
@@ -1240,6 +1290,7 @@ export class RemotePlayers {
       shell.visualInstance.root.rotation.z = (unsteady > 0 ? Math.sin(nowMs / 1000 * 5.3 + phase) * 0.06 * unsteady : 0)
         + (dizzy > 0 ? Math.sin(nowMs / 1000 * 6.6 + phase) * 0.11 * dizzy : 0);
       shell.visualInstance.root.rotation.x = dizzy > 0 ? Math.cos(nowMs / 1000 * 4.9 + phase) * 0.05 * dizzy : 0;
+      turnOver(shell.visualInstance.root, d.body, d.leaning);
     }
 
     const glowAge = (nowMs - (shell.hitGlowAt ?? -Infinity)) / 1000;

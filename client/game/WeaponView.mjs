@@ -209,6 +209,11 @@ export class WeaponView {
     this.group = new THREE.Group();
     this.group.name = 'first-person-spellblade-root';
     camera.add(this.group);
+    // what the blade leaves hanging in the view (its streaks, the stab's lance): beside the arms, not on them, so they go
+    // round under it; and gone with them when the view is not from the helm (GameRuntime's #renderCamera)
+    this.hung = new THREE.Group();
+    this.hung.name = 'FirstPersonStreaks';
+    camera.add(this.hung);
     this.blusterFacing = null; // camera-relative body lag, never a camera or combat-yaw override
 
     this.fallbackVisual = new THREE.Group();
@@ -939,7 +944,7 @@ export class WeaponView {
       const techniquePose = vortexPose ? null : this.#techniquePose(timeSec, dt);
       // (and the brace into Sunder has them through its startup, handing over to the first slam's chain)
       const raisedGrip = !mounted && !this.flightCockpit && !this.concurrent;
-      this.concurrentGuardBlend = approach(this.concurrentGuardBlend ?? 0, this.concurrent && this.guard ? 1 : 0, dt / 0.18);
+      this.concurrentGuardBlend = approach(this.concurrentGuardBlend ?? 0, this.concurrent && this.guard && !technique ? 1 : 0, dt / 0.18);
       const ownChain = vortexPose || techniquePose ? null : this.#chivalryChain(chain, timeSec);
       const sourceCombo = vortexPose ?? techniquePose ?? this.#bracePose(timeSec) ?? ownChain ??
         this.#combo(chain ? 'attack' : pose.state, timeSec, stateBefore, raisedGrip);
@@ -979,7 +984,8 @@ export class WeaponView {
       const spread = FP_MOTION.neutralSpread * motion.neutral;
       // the guard brings the sword in toward the middle, a little lower, the blade across the body
       const guardRate = raisedGrip ? 7 : FP_MOTION.guardBlendRate;
-      this.guardBlend = approach(this.guardBlend ?? 0, (this.concurrent ? this.guard : pose.state === 'guard') ? 1 : 0, guardRate * dt);
+      // (and a Technique that cuts in through Spells & Chivalry's raised Guard has them too)
+      this.guardBlend = approach(this.guardBlend ?? 0, (this.concurrent ? this.guard && !technique : pose.state === 'guard') ? 1 : 0, guardRate * dt);
       // (a strike has the arms; as it lets go of them, the guard takes them in step: gated on the strike's being there
       // at all, a guard raised during a cut's way home snapped on, 23 cm in a frame, the moment the cut was gone)
       const guardWeight = raisedGrip ? this.guardBlend ** 2 * (3 - 2 * this.guardBlend) : this.guardBlend;
@@ -1133,7 +1139,7 @@ export class WeaponView {
       if (chivalryAt !== null || this.chivalryBlade) {
         if (this.chivalryBladeOf !== this.productionInstance) {
           this.chivalryBlade?.dispose();
-          this.chivalryBlade = createChivalryBlade(this.productionInstance, { blade: VORTEX_BLADES.firstPerson, trailParent: this.group.parent, over: true, end: (v, reach) => this.group.parent.localToWorld(v.set(0, 0, -reach)) });
+          this.chivalryBlade = createChivalryBlade(this.productionInstance, { blade: VORTEX_BLADES.firstPerson, trailParent: this.hung, over: true, end: (v, reach) => this.hung.localToWorld(v.set(0, 0, -reach)) });
           this.chivalryBladeOf = this.productionInstance;
           for (const mesh of [this.chivalryBlade.ribbon, this.chivalryBlade.charge]) onViewLayer(mesh);
         }
@@ -1145,7 +1151,7 @@ export class WeaponView {
       if (cutting || this.cutTrail) {
         if (this.cutTrailOf !== this.productionInstance) {
           this.cutTrail?.dispose();
-          this.cutTrail = createCutTrail(this.productionInstance, { blade: VORTEX_BLADES.firstPerson, trailParent: this.group.parent });
+          this.cutTrail = createCutTrail(this.productionInstance, { blade: VORTEX_BLADES.firstPerson, trailParent: this.hung });
           this.cutTrailOf = this.productionInstance;
           for (const mesh of this.cutTrail.meshes) onViewLayer(mesh);
         }
@@ -1445,5 +1451,6 @@ export class WeaponView {
       disposeObject(this.fallbackVisual);
     }
     this.camera.remove(this.group);
+    this.camera.remove(this.hung);
   }
 }

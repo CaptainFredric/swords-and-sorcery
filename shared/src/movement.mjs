@@ -9,6 +9,8 @@ export const MOVEMENT = Object.freeze({
   gravity: 18,
   playerRadius: 0.45,
   dashDistance: 5,
+  // (a dash thrown as a flip, dashFlip.mjs, carries this much further in the same time)
+  flipCarry: 1.15,
   dashDuration: 0.18,
   dashCooldown: 5,
 });
@@ -129,11 +131,12 @@ export function stepSprintBlend(blend, sprinting, moving, dt) {
   return Math.max(0, current - dt / SPRINT.decelSec);
 }
 
-export function tryStartDash(state, direction, nowSec) {
+export function tryStartDash(state, direction, nowSec, { flip = false } = {}) {
   if (nowSec < state.dashReadyAt) return false;
   const mag = Math.hypot(direction.x, direction.z) || 1;
   state.dashDir = { x: direction.x / mag, z: direction.z / mag };
   state.dashUntil = nowSec + MOVEMENT.dashDuration;
+  state.dashFlip = Boolean(flip);
   state.dashReadyAt = nowSec + MOVEMENT.dashCooldown;
   return true;
 }
@@ -227,7 +230,7 @@ export function movePlayer(previous, input, dt, nowSec, world) {
     state.velocity.z = -Math.cos(yaw) * speed + state.impulse.z;
     state.sprintBlend = 0;
   } else if (inDash) {
-    const dashSpeed = MOVEMENT.dashDistance / MOVEMENT.dashDuration * (tw?.dash ?? 1);
+    const dashSpeed = MOVEMENT.dashDistance / MOVEMENT.dashDuration * (tw?.dash ?? 1) * (state.dashFlip ? MOVEMENT.flipCarry : 1);
     state.velocity.x = state.dashDir.x * dashSpeed;
     state.velocity.z = state.dashDir.z * dashSpeed;
   } else {
