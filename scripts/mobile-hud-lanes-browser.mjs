@@ -62,6 +62,44 @@ async function measure(){
     "flightLever:b('.touch-controls.touch-flight .touch-flight-rail'),"+
     "steel:b('.touch-spell'),prime:b('.touch-siegeSkill')};})()");
 }
+// The rare Vortex joke is deliberately too long for an ordinary phone lane.
+async function checkLongFeed(screen, mobile) {
+  await ev(`(async()=>{
+    const rt=window.__ssRuntime, {killFeedChoice}=await import('/client/game/killFeedText.mjs');
+    let choice;
+    for(let i=0;i<10000&&!choice;i++){
+      const candidate=killFeedChoice({source:'vortexFire',killerId:'r',victimId:'p',at:i/30},'Rowan','Perry');
+      if(candidate?.id==='vortex.excessive.line')choice=candidate;
+    }
+    if(!choice)throw Error('rare epitaph not found');
+    rt.hud.feed.replaceChildren();
+    rt.hud.addFeed(choice.text,'fire',null,[],18);
+    if(${mobile})rt.__touchUpdate(rt.__lastHudLocal,rt.socket.serverNow(),{snapshot:rt.__lastHudSnap,practice:false});
+  })()`);
+  await sleep(275);
+  if(mobile)await ev('(()=>{const rt=window.__ssRuntime;rt.__touchUpdate(rt.__lastHudLocal,rt.socket.serverNow(),{snapshot:rt.__lastHudSnap,practice:false})})()');
+  await sleep(100);
+  const data=await ev(`(()=>{
+    const hud=document.querySelector('#hud'), feed=document.querySelector('#kill-feed'), line=feed.querySelector('.is-long'), copy=line.querySelector('.feed-long-copy');
+    const rect=e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height};};
+    const obstacles=[...document.querySelectorAll('.touch-btn,.touch-stick,.touch-flight-rail,.match-info,.breakthrough-hud,.hud-status-stack > *,.health-block,.guard-block,.machine-gauge,.drive-housing,.flight-charge-rail,.machine-pitch')]
+      .filter(e=>!e.hidden&&e.offsetWidth&&e.offsetHeight&&getComputedStyle(e).visibility!=='hidden'&&getComputedStyle(e).display!=='none'&&Number(getComputedStyle(e).opacity)>.05).map(rect);
+    return {text:copy.textContent,feed:rect(feed),line:rect(line),copy:rect(copy),scrollWidth:copy.scrollWidth,clientWidth:copy.clientWidth,
+      scrollHeight:copy.scrollHeight,scrollDistance:parseFloat(getComputedStyle(copy).getPropertyValue('--feed-scroll-distance'))||0,
+      obstacles,screen:rect(document.querySelector('#game-shell'))};
+  })()`);
+  assert.match(data.text,/blisteringly blazing balls.*Grade: B\.$/);
+  assert.ok(data.text.length>280 && data.scrollWidth<=data.clientWidth+1,screen+' complete text wraps');
+  assert.ok(data.line.left>=data.screen.left-1&&data.line.right<=data.screen.right+1&&data.line.bottom<=data.screen.bottom+1,screen+' long line stays on-screen');
+  if(mobile){
+    for(const obstacle of data.obstacles)assert.ok(clear(data.feed,obstacle,0),screen+' long feed clears active HUD/control '+JSON.stringify(obstacle));
+    assert.ok(data.scrollDistance+data.line.height>=data.scrollHeight-1,screen+' all text can be read within lane');
+  }else assert.ok(data.line.height>=data.scrollHeight,screen+' whole line visible on desktop');
+  results.push({kind:'long-vortex-feed',screen,data});
+  await shot(screen+'-long-vortex-feed');
+  await ev("window.__ssRuntime.hud.feed.replaceChildren()");
+  console.log('[LONG VORTEX FEED PASS]',screen);
+}
 function verify(kind,x,screen){
   const {objective:o,feed:f,leave:l,view:v,hp,drive:d,subtitle:s,gauge:g,steel,prime}=x;
   assert.ok(o.visible&&o.width>90&&o.width<=240&&o.height<85,screen+' '+kind+' compact objective');
@@ -154,6 +192,9 @@ try{
     results.push({screen:w+'x'+h,kind:'custom-ram',boxes});
     await shot(w+'x'+h+'-custom-ram');
     console.log('[CUSTOM STEEL CLEARANCE PASS]',w+'x'+h);
+    await stage('foot');
+    await checkLongFeed(w+'x'+h,true);
+    await stage('ram');
   }
   // A portrait-locked browser can rotate the whole game shell. The gauge's
   // screen rectangle is then wide/tall SWAPPED, but its subtitle clearance
@@ -174,6 +215,11 @@ try{
   results.push({kind:'rotated-shell-gauge',rotatedMeasure});
   await ev("document.querySelector('#game-shell').style.transform=''");
   console.log('[ROTATED PHONE CAPTION PASS]',JSON.stringify(rotatedMeasure));
+  await cdp.send('Emulation.setDeviceMetricsOverride',{width:1280,height:720,deviceScaleFactor:1,mobile:false});
+  await cdp.send('Emulation.setTouchEmulationEnabled',{enabled:false});
+  await ev("document.body.classList.remove('touch-ui');window.__ssRuntime.touch.setActive(false)");
+  await sleep(250);
+  await checkLongFeed('1280x720-desktop',false);
   await writeFile(join(output,'result.json'),JSON.stringify(results,null,2)+'\n');
 }catch(error){
   console.error('[MOBILE HUD FAIL]',error.stack);

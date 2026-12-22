@@ -41,3 +41,12 @@ test('a shell lying along an upright screen is measured in its own frame', () =>
   assert.deepEqual(gameRect(element, { angle: 90, width: 390, height: 844 }), { left: 100, right: 220, top: 30, bottom: 90 });
   assert.deepEqual(gameRect(element, { angle: -90, width: 390, height: 844 }), { left: 624, right: 744, top: 300, bottom: 360 });
 });
+
+test('exceptional feed expands into unoccupied space without touching the sight or thumb controls',()=>{
+ const obstacles=[...FOOT,box(388,161,68,68)];
+ const ordinary=feedLane({area,obstacles});
+ const expanded=feedLane({area,obstacles,expanded:true});
+ assert.ok(expanded && obstacles.every(each=>!meets(each,expanded)));
+ assert.ok((expanded.right-expanded.left)*(expanded.bottom-expanded.top) >
+  (ordinary.right-ordinary.left)*(ordinary.bottom-ordinary.top));
+});

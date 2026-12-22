@@ -40,7 +40,7 @@ function chooseAside(event, context) {
     && (!aside.needs || CONDITIONS[aside.needs].test(event, context))
     && aside.lines.every((entry) => {
       const { text } = resolveLine(entry);
-      return (context.operator || !text.includes('{o}')) && (context.credited || !text.includes('{k}'));
+      return (context.operator || !/\{o(?:'s)?\}/.test(text)) && (context.credited || !/\{k(?:'s)?\}/.test(text));
     }));
   if (!fits.length) return null;
   const total = fits.reduce((sum, aside) => sum + aside.odds, 0);
@@ -141,4 +141,10 @@ export function campfireFeed(operatorName, victims = [], event = {}) {
 }
 export function vortexStreakFeed(killerName, victims = []) {
   return collective(COLLECTIVES.vortex, { k: killerName, names: [...new Set(victims)] });
+}
+
+/** Genuine near-simultaneous casualties of the same operator's steam. */
+export function steamTeamFeed(operatorName, victims = [], event = {}) {
+  const names = distinct(victims);
+  return names.length < COLLECTIVES.steam.fewest ? null : collective(COLLECTIVES.steam, { k: operatorName, names }, event);
 }

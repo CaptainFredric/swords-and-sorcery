@@ -449,7 +449,8 @@ test('18. spell your doom: felled at any point, the rest never said or shown, an
   assert.equal(VOICE_LINES.doomCut.priority, 3, 'a line of state: it is the fall');
   assert.match(runtime, /this\.#deathVoice\(event, \{ doomCut: saying === 'spellDoom' \}\)/);
   // the runtime cuts the scene's take before the fall's line
-  assert.match(runtime, /if \(!outlasts && !strained\) this\.voice\?\.cut\?\.\(event\.victimId, 0\.12\);[\s\S]*?if \(!event\.voicePending \|\| important\) this\.#deathVoice/);
+  assert.match(runtime, /if \(!outlasts && !strained\) this\.voice\?\.cut\?\.\(event\.victimId, 0\.12\);[\s\S]*?if \(!event\.voicePending \|\| important \|\| preference\) this\.#deathVoice/);
+  assert.match(runtime, /if \(!sentenced && !strained && !doomCut && !candidateFallen\.some/);
   // its words come a letter at a time: never the whole spelling at once
   const beats = captionsFor('spellDoom');
   assert.equal(beats[0], 'I shall spell your doom.');
@@ -640,7 +641,7 @@ test('22. the Credits\' copy as written, and found by its words; what was replac
   assert.equal(entry('magicDefeat').note, 'His objection does not extend to personal use.');
   // a few of the new ones, to the letter
   assert.deepEqual([entry('thinkAbout').title, entry('thinkAbout').when, entry('thinkAbout').note],
-    ['Think About It', 'Rarely after avenging a near-fatal attack or receiving the final blow that loses the match.', 'Responsibility has been assigned outward.']);
+    ['Think About It', 'Rarely after avenging a near-fatal attack, losing the match, or grounding an opponent according to the kill feed.', 'Responsibility has been assigned outward.']);
   assert.deepEqual([entry('stopYou').title, entry('stopYou').note], ['That Should Stop You', 'The conclusion was revised promptly.']);
   assert.equal(entry('theDeceased').note, 'The rivalry has been granted an unusually long maintenance period.');
   assert.equal(entry('spellDoom').when, 'Very rarely, when he has enough uninterrupted time to begin spelling a threat.');
