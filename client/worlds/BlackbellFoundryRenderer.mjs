@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { heldParts, joinStill } from './stillParts.mjs';
 import {structureDefinitions} from '../../shared/sim/structures.mjs';
 import { BLACKBELL_FOUNDRY } from '../../shared/worlds/blackbellFoundry.mjs';
 import { everywhere } from '../game/viewLayers.mjs';
@@ -66,6 +67,7 @@ export class BlackbellFoundryRenderer {
     scene.fog = new THREE.FogExp2(BLACKBELL_FOUNDRY_LIGHTING.fog.color, BLACKBELL_FOUNDRY_LIGHTING.fog.density);
     scene.add(this.group);
     this.#build();
+    joinStill(this.group, heldParts(this));
   }
 
   #build() {

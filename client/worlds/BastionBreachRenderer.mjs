@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { heldParts, joinStill } from './stillParts.mjs';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { appUrl } from '../appUrl.mjs';
@@ -115,6 +116,7 @@ export class BastionBreachRenderer {
     scene.fog = new THREE.FogExp2(BASTION_BREACH_LIGHTING.fog.color, BASTION_BREACH_LIGHTING.fog.density);
     scene.add(this.group);
     this.#build();
+    joinStill(this.group, heldParts(this));
   }
 
   #build() {
@@ -171,7 +173,8 @@ export class BastionBreachRenderer {
     this.group.add(drawnFloors(ordered, this.kit.daisPaving, { name: 'bastion-dais', draw: dais }));
     const regeneratingCover=new Set(structureDefinitions(BASTION_BREACH).filter(d=>d.transient).flatMap(d=>d.solidIds));
     for (const sol of BASTION_BREACH.solids) {
-      if (regeneratingCover.has(sol.id) || sol.id.startsWith('gatehouse-') || BASTION_BREACH.structures.some(def => def.solidIds.includes(sol.id))) continue;
+      // (the gatehouse model draws its own towers and arch; the masonry on its flanks is the castle's)
+      if (regeneratingCover.has(sol.id) || (sol.id.startsWith('gatehouse-') && sol.kind !== 'flank') || BASTION_BREACH.structures.some(def => def.solidIds.includes(sol.id))) continue;
       if (sol.kind === 'prop') continue;
       const isTimber = sol.material === 'timber' || sol.id.includes('timber') || sol.id.includes('crates') || sol.id.includes('wreckage') || sol.id.includes('barricade') || sol.id.includes('hoarding');
       if (isTimber) palisade(batch, rand, sol);

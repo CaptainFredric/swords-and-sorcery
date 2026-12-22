@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { heldParts, joinStill } from './stillParts.mjs';
 import { structureDefinitions } from '../../shared/sim/structures.mjs';
 import { HIGH_GROUNDS } from '../../shared/worlds/highGrounds.mjs';
 import { BiByeLlistaRenderer } from './BiByeLlistaRenderer.mjs';
@@ -223,6 +224,7 @@ export class HighGroundsRenderer {
     this.standards = new Map();
     this.blooms = [];
     this.#build();
+    joinStill(this.group, heldParts(this));
     scene.add(this.group);
   }
   #build() {
@@ -428,6 +430,7 @@ export class HighGroundsRenderer {
   update(timeSec, _camera = null, dt = null) {
     this.flames?.update(timeSec);
     this.atmosphere?.update(timeSec);
+    this.group.userData.water?.update(timeSec);
     const stepDt = dt > 0 ? dt : (this.lastBiByeUpdateAt != null ? Math.max(0, Math.min(0.1, timeSec - this.lastBiByeUpdateAt)) : null);
     this.lastBiByeUpdateAt = timeSec;
     const view = this.biByeMotion.sample(this.biByeServerTime ?? timeSec,

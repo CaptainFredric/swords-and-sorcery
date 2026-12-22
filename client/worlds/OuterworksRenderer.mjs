@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { heldParts, joinStill } from './stillParts.mjs';
 import {structureDefinitions} from '../../shared/sim/structures.mjs';
 import { everywhere } from '../game/viewLayers.mjs';
 import {
@@ -96,6 +97,8 @@ export class OuterworksRenderer {
     this.biByePresentationOptions = null;
 
     this.#build();
+    joinStill(this.group, heldParts(this));
+    for (const mover of [this.palisadeGroup, this.portcullisGroup]) joinStill(mover);
     scene.add(this.group);
   }
 
