@@ -6,7 +6,7 @@ import { createSpellbladeAsset } from '../game/SpellbladeAssets.mjs';
 import { SO_FIST_SCALE } from '../../shared/sim/soFistGeometry.mjs';
 import {createFlickThumbRestraint,restrainFlickThumb,createHellpingThumbRestraint,restrainHellpingThumb} from '../worlds/soFistThumbRestraint.mjs';
 import { SiegeWorkshopPerformance } from './SiegeWorkshopPerformance.mjs';
-import { FLIGHT_CLIPS } from '../worlds/flightAnimationState.mjs';
+import { SIEGE_DEMOS } from './siegeWorkshopPreviewPlan.mjs';
 import { DragOonRenderer, DRAG_OON_ASSETS } from '../worlds/DragOonRenderer.mjs';
 
 export const WORKSHOP_POSITION = Object.freeze([14.0, 0, 0.0]);
@@ -53,57 +53,25 @@ const AUTHORED_SCALE = { soFist: SO_FIST_SCALE, biBye: 1, fightFlight: 1, dragOo
 const REST_YAW = { soFist: Math.PI - .28, biBye: Math.PI - .32, fightFlight: Math.PI - .35, dragOon: Math.PI - .34, medescision: Math.PI - .34 };
 const IDLE_CLIP = { biBye: '01_BiBye_LoadedIdle', fightFlight: 'Posture_01_Grounded_Idle' };
 
-// Medescision's Skills in the Workshop (the menu only: in play each is driven by the room's own state). Its authored
-// clips, in order:
-//   Don't Take It Out!: the harpoon fired, its four prongs springing open in what it struck and back, then the winch
-//     reeling it in hard (the drum and the crank turning)
-//   Spearer of Bad News: two interceptions (Skill tapped), then the barrage (Skill held), the launcher thrusting a
-//     dozen times a second, and back to intercepting
-//   Infucision: three infusions loaded in turn (the lever, each pulse through the reservoirs), then the loaded harpoon
-//     fired to deliver them
-export const MEDESCISION_DEMO_SECONDS = Object.freeze({ dontTakeItOut: 5.2, spearerOfBadNews: 4.8, infucision: 7.6 });
-export function medescisionDemoLayers(skill, time) {
-  if (skill === 'dontTakeItOut') return time < 2.2 ? [{ name: 'Val_06_Harpoon_Launch_Prongs_Retract', age: time }]
-    : [{ name: 'Anim_Grapple_Fire_Reel', age: time - 2.2 }];
-  if (skill === 'spearerOfBadNews') {
-    if (time < 0.5) return [{ name: 'Anim_SpearerOfBadNews_TapIntercept', age: time }];
-    if (time < 1.0) return [{ name: 'Anim_SpearerOfBadNews_TapIntercept', age: time - 0.5 }];
-    if (time < 4.2) return [{ name: 'Anim_SpearerOfBadNews_HoldBarrage_Loop', age: time - 1.0, loop: true }];
-    return [{ name: 'Anim_SpearerOfBadNews_TapIntercept', age: time - 4.2 }];
-  }
-  if (skill === 'infucision') return time < 5.0 ? [{ name: 'Anim_Infusion_Pulse_And_Treat', age: (time % 1.66) }]
-    : [{ name: 'Anim_Grapple_Fire_Reel', age: time - 5.0 }];
-  return [];
-}
-const BOUNDS_CLIPS = {
-  soFist: ['01_Ram_Strike_Full_Cycle'],
-  biBye: ['05_BiBye_Stabilizer_Deploy', '02_BiBye_TwoStage_Fire'],
-  fightFlight: ['Rotor_Spin_Cycle_1Rev'],
-  dragOon: ['Val_05_Flight_Like_Hell_Airborne', 'Comp_Steam_Vents_Radial_Discharge'],
-  medescision: [],
-};
-
-function motionBounds(model, clips, names) {
-  const bounds = new THREE.Box3().setFromObject(model);
-  const mixer = new THREE.AnimationMixer(model);
-  for (const name of names) {
-    const clip = clips.find(candidate => candidate.name === name);
-    if (!clip) continue;
-    const action = mixer.clipAction(clip).setLoop(THREE.LoopOnce, 1);
-    action.clampWhenFinished = true;
-    action.play();
-    for (let sample = 0; sample <= 12; sample++) {
-      mixer.setTime(clip.duration * sample / 12);
-      bounds.union(new THREE.Box3().setFromObject(model));
-    }
-    action.stop();
-  }
-  mixer.uncacheRoot(model);
-  return bounds;
-}
+// How each machine is turned for its demonstration: side on to the camera, its nose down the open range (away from the
+// shed's own walls), so what it does and who it is done to are both in plain view.
+const DEMO_YAW = Math.PI + 0.22;
+// where it is watched from: the courtyard side and a little behind the machine's shoulder, over the field wall and the
+// tourney gate's posts, which stand between the range and the resting view
+// (wide, and so near: the hedge along the courtyard stays behind the camera)
+const DEMO_VIEW = Object.freeze({ back: Object.freeze([6.2, 1.9, 1.5]), fov: 58 });
+// what each machine aims, by part (every one of them has its nose along its own +Z)
+const AIMED = Object.freeze({
+  dragOon: { yaw: ['CannonMount_L', 'CannonMount_R'], pitch: ['CannonAssembly_L', 'CannonAssembly_R'] },
+  fightFlight: { yaw: ['Crossbow_Yaw_Gimbal'], pitch: ['Crossbow_Pitch_Cradle'] },
+  biBye: { yaw: [], pitch: ['Upper_Turret_Mount'] },
+});
+const _up = new THREE.Vector3(0, 1, 0);
+const _across = new THREE.Vector3(1, 0, 0);
+const _turn = new THREE.Quaternion();
 
 export class SiegeWorkshopScene {
-  constructor(parentScene) {
+  constructor(parentScene, { effects, camera } = {}) {
     this.parentScene = parentScene;
     this.root = new THREE.Group();
     this.root.name = 'SiegeWorkshop';
@@ -140,11 +108,11 @@ export class SiegeWorkshopScene {
     this.mixers = new Map();
     this.flickThumbParts=[];
     this.clips = new Map();
-    this.previewAnimation = null;
-    this.previewFist = null;
+    this.previewLayers = null;
+    this.wanted = null;
     this.previewClipWarnings = new Set();
     this.loader = new GLTFLoader();
-    this.performance = new SiegeWorkshopPerformance(this);
+    this.performance = new SiegeWorkshopPerformance(this, { effects, camera });
 
     this.#buildEnvironment();
     this.#initFallbacks();
@@ -168,7 +136,9 @@ export class SiegeWorkshopScene {
           instance.setCloth('crimson');
           instance.setEmblem('grimoirelee');
           instance.root.traverse(node => { if (node.isMesh) node.castShadow = true; });
-          this.#placeKnight();
+          this.placeKnight();
+          // (and the rivals, so a Skill chosen a moment from now starts at once)
+          this.performance.prepare(this.activeMachineId);
         }).catch(error => {
           this.knightResolved = true;
           console.warn('Siege Workshop comparison knight unavailable', error);
@@ -547,6 +517,7 @@ export class SiegeWorkshopScene {
       return;
     }
     this.stopPreview();
+    this.performance.clearFire();
     this.activeMachineId = id;
     this.currentYaw = REST_YAW[id];
     this.resetRotation();
@@ -576,7 +547,7 @@ export class SiegeWorkshopScene {
     }
 
     this.machinePivot.position.y = 0;
-    this.#placeKnight();
+    this.placeKnight();
     this.#notifyState();
   }
 
@@ -606,12 +577,15 @@ export class SiegeWorkshopScene {
     ];
   }
 
-  #placeKnight() {
+  /** Beside the machine, for its size (and back there after he has ridden it). */
+  placeKnight() {
+    if (this.performance.riding) return;
     if (!this.knight) return;
     const child = this.machinePivot.children[0];
     const rest = child?.userData.restingBounds ?? child?.userData.motionBounds;
     const [kx, kz] = this.#knightOffset(rest, this.activeMachineId);
     this.knight.root.position.set(kx, 0, kz);
+    this.knight.root.rotation.set(0, -0.45, 0);
     this.knight.root.updateWorldMatrix(true, true);
     // The animator establishes the held sword and cape's world transforms
     // before the first measurement. The bind pose can put them at the origin.
@@ -619,30 +593,28 @@ export class SiegeWorkshopScene {
   }
 
   presentationBounds() {
-    const child = this.machinePivot.children[0];
-    const restBounds = child?.userData.restingBounds ?? child?.userData.motionBounds;
-    const modelBounds = this.performance.active ? child?.userData.motionBounds : restBounds;
+    const points = this.performance.frame();
+    if (points) {
+      const box = new THREE.Box3().setFromPoints(points.map((p) => new THREE.Vector3(...p)));
+      return { min: box.min.toArray(), max: box.max.toArray(), points, ...DEMO_VIEW };
+    }
+    const restBounds = this.machinePivot.children[0]?.userData.restingBounds ?? this.machinePivot.children[0]?.userData.motionBounds;
     this.machinePivot.updateWorldMatrix(true, false);
     // Yaw invariant filming bounds: inspect a rolling chassis, not a jumping
     // one. Rotating a rectangular box must not repeatedly re-fit the camera.
-    const bounds = modelBounds ? (() => {
-      const xx = Math.max(Math.abs(modelBounds.min.x), Math.abs(modelBounds.max.x));
-      const zz = Math.max(Math.abs(modelBounds.min.z), Math.abs(modelBounds.max.z));
-      const radius = Math.hypot(xx, zz) * (this.performance.active ? 1.0 : 0.74);
+    const bounds = restBounds ? (() => {
+      const xx = Math.max(Math.abs(restBounds.min.x), Math.abs(restBounds.max.x));
+      const zz = Math.max(Math.abs(restBounds.min.z), Math.abs(restBounds.max.z));
+      const radius = Math.hypot(xx, zz) * 0.74;
       return new THREE.Box3(
         new THREE.Vector3(this.root.position.x - radius, this.root.position.y, this.root.position.z - radius),
-        new THREE.Vector3(this.root.position.x + radius, this.root.position.y + modelBounds.max.y, this.root.position.z + radius));
+        new THREE.Vector3(this.root.position.x + radius, this.root.position.y + restBounds.max.y, this.root.position.z + radius));
     })() : new THREE.Box3().setFromObject(this.machinePivot);
-    if (!this.performance.active) {
-      const [kx, kz] = this.#knightOffset(restBounds, this.activeMachineId);
-      const knightPad = new THREE.Box3(
-        new THREE.Vector3(this.root.position.x + kx - 0.42, this.root.position.y, this.root.position.z + kz - 0.42),
-        new THREE.Vector3(this.root.position.x + kx + 0.42, this.root.position.y + 1.85, this.root.position.z + kz + 0.42),
-      );
-      bounds.union(knightPad);
-    }
-    const demonstration = this.performance.bounds();
-    if (demonstration) bounds.union(demonstration);
+    const [kx, kz] = this.#knightOffset(restBounds, this.activeMachineId);
+    bounds.union(new THREE.Box3(
+      new THREE.Vector3(this.root.position.x + kx - 0.42, this.root.position.y, this.root.position.z + kz - 0.42),
+      new THREE.Vector3(this.root.position.x + kx + 0.42, this.root.position.y + 1.85, this.root.position.z + kz + 0.42),
+    ));
     if (bounds.isEmpty()) return null;
     return { min: bounds.min.toArray(), max: bounds.max.toArray() };
   }
@@ -724,7 +696,7 @@ export class SiegeWorkshopScene {
           if(clip){mixer.clipAction(clip).play();mixer.update(0);}
           model.updateMatrixWorld(true);
           const restingPoseBox = new THREE.Box3().setFromObject(model);
-          const box = motionBounds(model, gltf.animations, BOUNDS_CLIPS[id]);
+          const box = restingPoseBox;
           const size = box.getSize(new THREE.Vector3());
           const center = box.getCenter(new THREE.Vector3());
           model.userData = {
@@ -751,7 +723,7 @@ export class SiegeWorkshopScene {
             }
             this.machinePivot.add(model);
             this.machinePivot.visible = true;
-            this.#placeKnight();
+            this.placeKnight();
           }
           this.#notifyState();
           resolve(model);
@@ -838,255 +810,163 @@ export class SiegeWorkshopScene {
     this.currentPitch=0;
   }
 
+  /**
+   * Show what a Skill does. Always answered: chosen before the machine or its rivals are here, it begins as soon as they
+   * are. false only for a Skill that is not this machine's.
+   */
   playPreview(skill) {
-    // Do not play a fictitious animation on the old fallback model. If a
-    // player clicks before the 7 MB donor has finished loading, start the
-    // requested demonstration as soon as its actual articulated rig arrives.
-    if(this.activeMachineId==='soFist' &&
-      (skill==='hellpingHand'||skill==='ramFingerFlick') &&
-      !this.argonHandInstalled){
-      this.whenLoaded('soFist').then(()=>{
-        if(this.activeMachineId==='soFist'&&this.argonHandInstalled)
-          this.playPreview(skill);
-      });
-      return false;
-    }
+    if (SIEGE_DEMOS[skill]?.machine !== this.activeMachineId) return false;
     this.stopPreview();
-    // (DRAG-OON's and Medescision's demonstrations: their own authored clips, played to a timeline below)
-    if (this.activeMachineId === 'dragOon' && ['razeThePasture', 'flightLikeHell', 'campFire', 'brimmingWithPotential'].includes(skill)) {
-      this.clipPreview = { skill, time: 0, duration: skill === 'flightLikeHell' ? 5.5 : 4.5 };
-      this.onPreviewChange?.(skill);
-      return true;
+    this.wanted = skill;
+    if (!this.cache.has(this.activeMachineId)) this.loadAuthored(this.activeMachineId);
+    this.performance.prepare(this.activeMachineId);
+    this.#beginWanted();
+    this.onPreviewChange?.(skill);
+    return true;
+  }
+
+  #beginWanted() {
+    const skill = this.wanted;
+    if (!skill) return;
+    if (this.loadStates.get(this.activeMachineId) === 'error') {
+      this.wanted = null;
+      this.onPreviewChange?.(null);
+      return;
     }
-    if (this.activeMachineId === 'medescision' && MEDESCISION_DEMO_SECONDS[skill]) {
-      this.clipPreview = { skill, time: 0, duration: MEDESCISION_DEMO_SECONDS[skill] };
-      this.onPreviewChange?.(skill);
-      return true;
-    }
-    const started=this.performance.play(skill);
-    if(started)this.previewAnimation=null;
-    this.onPreviewChange?.(started?skill:null);
-    return started;
+    if (!this.isDisplayingAuthored() || (!this.knight && !this.knightResolved) || !this.performance.prepare(this.activeMachineId)) return;
+    this.wanted = null;
+    this.targetYaw = DEMO_YAW;
+    this.performance.play(skill);
   }
 
   stopPreview() {
-    this.clipPreview = null;
-    this.performance?.stop();
-    this.#restorePreviewAnimation();
-    this.#restoreFist();
-    this.machinePivot.position.set(0,0,0);
-    this.machinePivot.visible=true;
-    this.machinePivot.rotation.x=0;
+    const running = this.performance.active || Boolean(this.wanted);
+    this.wanted = null;
+    this.performance.stop();
+    this.#rest();
+    this.machinePivot.position.set(0, 0, 0);
+    this.machinePivot.rotation.set(0, 0, 0);
+    if (running) this.targetYaw = REST_YAW[this.activeMachineId];
     this.onPreviewChange?.(null);
   }
 
-  #restoreFist() {
-    if(this.previewFist) {
-      this.previewFist.node.position.copy(this.previewFist.rest);
-      this.previewFist=null;
+  // back to how it stands: its idle clip if it has one, or the start of the one that shows it at rest
+  #rest() {
+    this.#restoreAim();
+    if (!this.previewLayers) return;
+    const id = this.previewLayers.machine, mixer = this.mixers.get(id), clips = this.clips.get(id) ?? [];
+    this.previewLayers = null;
+    if (!mixer) return;
+    mixer.stopAllAction();
+    const idle = clips.find((c) => c.name === IDLE_CLIP[id]);
+    const pose = idle ?? (id === 'soFist' ? clips.find((c) => c.name === '01_Ram_Strike_Full_Cycle') : null);
+    if (!pose) return;
+    const action = mixer.clipAction(pose).reset().play();
+    if (!idle) {
+      mixer.setTime(0);
+      action.paused = true;
     }
   }
 
-  #poseFist(pose) {
-    if(!pose||this.activeMachineId!=='soFist')return;
-    // Authored piston motion already belongs to the GLB. Applying the old
-    // hand-written extension on top caused double travel and twisted joints.
-    if(this.isDisplayingAuthored())return;
-    const node=this.machinePivot.children[0]?.getObjectByName('Armored_Fist');
-    if(!node)return;
-    this.previewFist={node,rest:node.position.clone()};
-    node.position.z-=3.2*pose.fist;
-    node.position.x+=Math.sin(this.performance.time*55)*pose.shudder;
-  }
-
-  #restorePreviewAnimation() {
-    if(this.previewAnimation) {
-      const mixer=this.mixers.get(this.previewAnimation.machine);
-      mixer?.stopAllAction();
-      const id=this.previewAnimation.machine;
-      const clips=this.clips.get(id)??[];
-      const idle=clips.find(c=>c.name===IDLE_CLIP[id])
-        ?? (id==='soFist'?clips.find(c=>c.name==='01_Ram_Strike_Full_Cycle'):null);
-      if(idle&&mixer) {
-        const action=mixer.clipAction(idle).reset().play();
-        if(id==='soFist') {
-          // This GLB does not carry a dedicated resting clip. Pose its actual
-          // strike animation at the coupled, fully retracted starting frame.
-          mixer.setTime(0);
-          action.paused=true;
-        }
-      }
-    }
-    this.previewAnimation=null;
-  }
-
-  #samplePreviewAnimation(skill,time) {
-    const id=this.activeMachineId;
-    const clips=this.clips.get(id);
-    const mixer=this.mixers.get(id);
-    if(!mixer||!clips?.length)return;
-
-    // Individual non-competing animation layers keep a rotor spinning while
-    // the same authored chassis performs a Dash, a gun fires, or it crashes.
-    const layers=[];
-    if(id==='soFist') {
-      const name='01_Ram_Strike_Full_Cycle';
-      const clip=clips.find(c=>c.name===name);
-      if(skill==='longArmToTheJaw')
-        layers.push({name,age:clip?Math.min(clip.duration*.48,time*1.5):0});
-      else if(skill==='beatToThePunch')
-        layers.push({name,age:Math.max(0,time-2.1)});
-      else if(skill==='ramFingerFlick')
-        layers.push({name:'23_Finger_Flick_Single_Target_Strike',age:time});
-      else if(skill==='hellpingHand'){
-        // The exact Argon phases, in a readable theatrical succession.
-        // This is the menu only: server gameplay remains state-authoritative.
-        const segments=[
-          [0,1,'11_HELLping_Hand_Open_Wide'],
-          [1,2,'12_HELLping_Hand_Enemy_Capture_Close'],
-          [2,6,'13_HELLping_Hand_Sustained_Crush_4s'],
-          [6,7.2,'14_HELLping_Hand_Release_Or_Fist_Destroyed'],
-          [7.2,8.6,'15_HELLping_Hand_Ally_Hatch_Open_Enter'],
-          [8.6,9.8,'16_HELLping_Hand_Ally_Protected_Punch'],
-          [9.8,10.9,'17_HELLping_Hand_Ally_Rear_Exit'],
-          [10.9,12.5,'18_HELLping_Hand_Vault_AltA_TwoFinger_9Stages'],
-          [12.5,14.1,'19_HELLping_Hand_Vault_AltB_MultiFinger_Claw_9Stages'],
-          [14.1,15.3,'22_HELLping_Hand_Skill_Default_Open_Palm_Idle'],
-        ];
-        const segment=segments.find(([start,end])=>time>=start&&time<end)??segments.at(-1);
-        layers.push({name:segment[2],age:Math.max(0,time-segment[0]),
-          loop:segment[2].startsWith('22_')});
-      }
-    } else if(id==='biBye') {
-      if(skill==='boltToTheOccasion')
-        layers.push(time>=2.58
-          ? {name:'09_BiBye_Mobile_Shot1_Fire_Upper',age:time-2.58}
-          : {name:'21_BiBye_Delayed_Shot2_Release_And_Recoil',
-            age:Math.max(0,time-1.27)});
-      else if(skill==='coldHowTouching')
-        layers.push({name:'09_BiBye_Mobile_Shot1_Fire_Upper',
-          age:Math.max(0,time-.75)});
-    } else if(id==='fightFlight' && (time<6.6||skill==='fireAwayRightHere'&&time<9.2)) {
-      layers.push({name:'Rotor_Spin_Cycle_1Rev',age:time*4,loop:true});
-      if(skill==='doNotStopMyAscension') {
-        if(time>=5.55)
-          layers.push({name:FLIGHT_CLIPS.terminal,age:time-5.55});
-        else if(time<.8)
-          layers.push({name:FLIGHT_CLIPS.entry,age:time});
-        else
-          layers.push({name:FLIGHT_CLIPS.sustain,age:time-.8,loop:true});
-      } else if(skill==='narrowToOne') {
-        layers.push(time<.75
-          ? {name:FLIGHT_CLIPS.entry,age:time}
-          : time<4.75
-            ? {name:FLIGHT_CLIPS.sustain,age:time-.75,loop:true}
-            : {name:FLIGHT_CLIPS.release,age:time-4.75});
-        if(time>=1.05 && time<=4.62)
-          layers.push({name:'Crossbow_Fire_Loop',age:time-1.05,loop:true});
-      } else if(skill==='fireAwayRightHere') {
-        layers.push(time<.7
-          ? {name:'Posture_04_Takeoff_To_Flight',age:time}
-          : time<7.8
-            ? {name:FLIGHT_CLIPS.sustain,age:time-.7,loop:true}
-            : {name:'Posture_10_Ascending_Hover_Descending',age:time-7.8});
-        // Physically pause the repeater while the machine holds its altitude.
-        if(time>=1.9 && time<=4.65||time>=5.25 && time<=7.9)
-          layers.push({name:'Crossbow_Fire_Loop',age:time<5?time-1.9:time-5.25,loop:true});
-      }
-    } else if(id==='medescision') {
-      layers.push(...medescisionDemoLayers(skill,time));
-    } else if(id==='dragOon') {
-      if(skill==='flightLikeHell') {
-        layers.push({name:'Val_05_Flight_Like_Hell_Airborne',age:time,loop:true});
-      } else if(skill==='campFire') {
-        layers.push({name:'Comp_CampFire_Suspension_Stance',age:Math.min(1,time)});
-        layers.push({name:'Comp_Visor_Shutter_Seal',age:Math.min(1,time)});
-        layers.push({name:'Comp_Cannons_Fortified_Tuck',age:Math.min(1,time)});
-      } else if(skill==='brimmingWithPotential') {
-        layers.push({name:'Comp_Brimming_Shutter_Flutter',age:time,loop:true});
-      } else if(skill==='razeThePasture') {
-        layers.push({name:'Val_07_Underside_Shutters_OpenClose',age:time,loop:true});
-      }
-    }
-    if(this.previewAnimation?.machine!==id) {
+  // the clips a demonstration wants now, each at its own moment, all laid on the machine together
+  #layer(layers) {
+    const id = this.activeMachineId, clips = this.clips.get(id), mixer = this.mixers.get(id);
+    if (!mixer || !clips?.length) return;
+    if (this.previewLayers?.machine !== id) {
       mixer.stopAllAction();
-      this.previewAnimation={machine:id,layers:new Map()};
+      this.previewLayers = { machine: id, playing: new Map() };
     }
-    const active=new Set();
-    for(const layer of layers) {
-      const clip=clips.find(c=>c.name===layer.name);
-      if(!clip){
-        if(!this.previewClipWarnings.has(id+':'+layer.name)){
-          this.previewClipWarnings.add(id+':'+layer.name);
-          console.warn('Siege Workshop: missing authored animation clip',id,layer.name);
+    const { playing } = this.previewLayers, wanted = new Set();
+    for (const layer of layers) {
+      const clip = clips.find((c) => c.name === layer.name);
+      if (!clip) {
+        const key = `${id}:${layer.name}`;
+        if (!this.previewClipWarnings.has(key)) {
+          this.previewClipWarnings.add(key);
+          console.warn('Siege Workshop: missing authored animation clip', id, layer.name);
         }
         continue;
       }
-      active.add(layer.name);
-      let action=this.previewAnimation.layers.get(layer.name);
-      if(!action){
-        action=mixer.clipAction(clip);
-        action.reset().setLoop(layer.loop?THREE.LoopRepeat:THREE.LoopOnce,
-          layer.loop?Infinity:1);
-        action.clampWhenFinished=!layer.loop;
-        action.play();
-        this.previewAnimation.layers.set(layer.name,action);
+      wanted.add(layer.name);
+      let action = playing.get(layer.name);
+      if (!action) {
+        action = mixer.clipAction(clip).reset().setLoop(THREE.LoopRepeat, Infinity).play();
+        playing.set(layer.name, action);
       }
-      action.paused=false;
-      action.time=layer.loop
-        ? Math.max(0,layer.age)%Math.max(.001,clip.duration)
-        : Math.min(Math.max(0,clip.duration-.001),layer.age);
+      action.paused = false;
+      action.time = layer.loop ? ((layer.age % clip.duration) + clip.duration) % clip.duration : Math.max(0, Math.min(clip.duration - 0.001, layer.age));
     }
-    for(const [name,action] of this.previewAnimation.layers) {
-      if(!active.has(name)){action.stop();this.previewAnimation.layers.delete(name);}
-    }
+    for (const [name, action] of playing) if (!wanted.has(name)) { action.stop(); playing.delete(name); }
     mixer.update(0);
-    if(id==='soFist'&&skill==='ramFingerFlick')
-      restrainFlickThumb(this.flickThumbParts,time);
-    if(id==='soFist'&&skill==='hellpingHand')
-      restrainHellpingThumb(this.hellpingThumbParts);
+    if (id === 'soFist') {
+      const flick = layers.find((layer) => layer.name.startsWith('23_'));
+      if (flick) restrainFlickThumb(this.flickThumbParts, flick.age);
+      else if (layers.some((layer) => /HELLping/.test(layer.name))) restrainHellpingThumb(this.hellpingThumbParts);
+    }
+  }
+
+  // what it aims, turned over the clips as a match turns it: each part is put back before the next frame's clips
+  #restoreAim() {
+    for (const [node, rest] of this.aimed ?? []) node.quaternion.copy(rest);
+    if (this.dropped) this.dropped.node.position.y = this.dropped.y;
+    this.dropped = null;
+    this.aimed = null;
+  }
+
+  #aim(aim) {
+    const parts = AIMED[this.activeMachineId];
+    if (!aim || !parts) return;
+    const model = this.machinePivot.children[0];
+    this.aimed = new Map();
+    // BI-BYE-LLISTA's whole upper works going round, the great bow lowered to strike (BiByeLlistaRenderer.mjs)
+    if (aim.turn !== undefined) {
+      for (const [name, axis, angle, drop] of [['Traverse_Mount', _up, aim.turn, 0], ['Elevation_Cradle', _across, 0.435 * aim.lower, 0.22 * aim.lower]]) {
+        const node = model.getObjectByName(name);
+        if (!node) continue;
+        this.aimed.set(node, node.quaternion.clone());
+        node.quaternion.multiply(_turn.setFromAxisAngle(axis, angle));
+        if (drop) { this.dropped = { node, y: node.position.y }; node.position.y -= drop; }
+      }
+      return;
+    }
+    for (const [names, axis, angle] of [[parts.yaw, _up, aim.yaw], [parts.pitch, _across, -aim.pitch]]) for (const name of names) {
+      const node = model.getObjectByName(name);
+      if (!node) continue;
+      if (!this.aimed.has(node)) this.aimed.set(node, node.quaternion.clone());
+      node.quaternion.multiply(_turn.setFromAxisAngle(axis, angle));
+    }
   }
 
   update(dt, reducedMotion = false) {
+    this.#beginWanted();
     // Inspect on the wheels: there is no root pitch or artificial floor lift.
-    const weight=reducedMotion?1:1-Math.exp(-dt*10);
-    this.currentYaw+=(this.targetYaw-this.currentYaw)*weight;
-    this.currentPitch=0;
-    if(!reducedMotion)this.clock+=dt;
-    if(this.knight) {
-      this.knight.animator.apply({clip:'Idle',loop:true,time:this.clock},reducedMotion?0:dt);
-      if(this.knightBounds.isEmpty()) {
+    const weight = reducedMotion ? 1 : 1 - Math.exp(-dt * (this.performance.active ? 6 : 10));
+    this.currentYaw += (this.targetYaw - this.currentYaw) * weight;
+    this.currentPitch = 0;
+    this.inspectionPivot.rotation.y = this.currentYaw;
+    if (!reducedMotion) this.clock += dt;
+    this.#restoreAim();
+    const wasActive = this.performance.active;
+    const pose = this.performance.pose(dt, reducedMotion);
+    this.machinePivot.visible = this.isDisplayingAuthored(this.activeMachineId);
+    if (pose) {
+      this.machinePivot.position.set(pose.x, pose.y, pose.z);
+      this.machinePivot.rotation.set(pose.pitch, pose.yaw, pose.roll, 'YXZ');
+      this.#layer(pose.clips);
+      this.#aim(pose.aim);
+      this.performance.act(dt, reducedMotion);
+      return;
+    }
+    if (wasActive) this.stopPreview();
+    this.performance.settle(dt);
+    if (!reducedMotion) this.mixers.get(this.activeMachineId)?.update(dt);
+    if (this.knight) {
+      this.knight.animator.apply({ clip: 'Idle', loop: true, time: this.clock }, reducedMotion ? 0 : dt);
+      if (this.knightBounds.isEmpty()) {
         this.root.updateMatrixWorld(true);
-        this.knightBounds.setFromObject(this.knight.root,true);
+        this.knightBounds.setFromObject(this.knight.root, true);
       }
     }
-    this.#restoreFist();
-    const mixer=this.mixers.get(this.activeMachineId);
-    if(mixer&&!reducedMotion&&!this.performance.active&&!this.clipPreview)mixer.update(dt);
-    const wasActive=this.performance.active||Boolean(this.clipPreview);
-    const pose=this.performance.update(dt,reducedMotion);
-    if (this.clipPreview) {
-      if (!reducedMotion) this.clipPreview.time += dt;
-      if (this.clipPreview.time >= this.clipPreview.duration) {
-        this.clipPreview = null;
-        this.#restorePreviewAnimation();
-        this.onPreviewChange?.(null);
-      } else {
-        this.#samplePreviewAnimation(this.clipPreview.skill, this.clipPreview.time);
-      }
-    }
-    if(pose)this.#samplePreviewAnimation(this.performance.skill,this.performance.time);
-    else if(this.previewAnimation && !this.clipPreview)this.#restorePreviewAnimation();
-    if(wasActive&&!this.performance.active&&!this.clipPreview)this.onPreviewChange?.(null);
-    const dragPoseY = this.clipPreview?.skill === 'flightLikeHell'
-      ? 2.2 * Math.sin(Math.min(1, this.clipPreview.time / this.clipPreview.duration) * Math.PI)
-      : 0;
-    const ready = this.isDisplayingAuthored(this.activeMachineId);
-    this.machinePivot.visible = ready && !(this.performance.skill==='doNotStopMyAscension'&&this.performance.time>=6.6);
-    this.machinePivot.position.set(pose?.x??0,(pose?.y??0)+dragPoseY,pose?.z??0);
-    this.inspectionPivot.rotation.y=this.currentYaw;
-    this.machinePivot.rotation.set(pose?.pitch??0,pose?.yawOffset??0,pose?.roll??0);
-    this.#poseFist(pose);
   }
 
   dispose() {

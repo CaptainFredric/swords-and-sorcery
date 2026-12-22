@@ -1,349 +1,597 @@
 import * as THREE from 'three';
-import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
-import {
-  SIEGE_PREVIEW_LENGTH, SIEGE_PREVIEW_MACHINE, workshopPreviewPose,
-  workshopPreviewShots, workshopPreviewTargets, workshopPreviewTargetPose,
-  workshopPreviewDone, workshopPreviewImpacts, smooth,
-} from './siegeWorkshopPreviewPlan.mjs';
+import { SIEGE_DEMOS, demoFrame } from './siegeWorkshopPreviewPlan.mjs';
+import { clearAffliction, presentAffliction } from './rivalPresentation.mjs';
+import { dressRival } from './tour/tourProps.mjs';
+import { RIVAL_DRESS } from './tour/TourDirector.mjs';
+import { landingPlan } from '../game/groundContact.mjs';
+import { createSpellbladeAsset } from '../game/SpellbladeAssets.mjs';
 
-// Cosmetic workshop theater using the real machine GLBs and clones of the real
-// Spellblade model. Never applyDamage, never create a gameplay projectile.
-const vec = values => new THREE.Vector3(...values);
-const forward = new THREE.Vector3(0,0,-1);
-const clamp = v => Math.max(0,Math.min(1,v));
+// The Siege Skills performed in the Workshop (the sheets: siegeWorkshopPreviewPlan.mjs). It puts the Workshop's own
+// Spellblade in the machine's seat, brings the rivals on, and makes each cue real with what the game itself uses: its
+// effects (Effects.mjs), its fire (DragOonFieldEffects.mjs), and the machine's own bolts, fist and harpoon. No match
+// state is read or written, and nothing here is a hit test: everything that happens is written in the sheet.
+//
+// Each frame: pose(dt) places the machine and gives the clips it plays; act(dt), once those are applied, does the rest.
 
-function projectile(kind, resources) {
-  const group = new THREE.Group();
-  const color = kind === 'frost' ? 0xb8e6ff : kind === 'heavy' ? 0xc1b9a1 : 0xd1ac69;
-  const material = new THREE.MeshStandardMaterial({color,metalness:.63,roughness:.27});
-  const length = kind === 'heavy' ? 1.65 : kind === 'frost' ? .85 : .43;
-  const width = kind === 'heavy' ? .09 : kind === 'frost' ? .047 : .024;
-  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(width,width,length,8),material);
-  shaft.rotation.x=-Math.PI/2;
-  shaft.position.z=-length*.5;
-  const tip = new THREE.Mesh(new THREE.ConeGeometry(width*2.1,width*5,8),material);
-  tip.rotation.x=-Math.PI/2;
-  tip.position.z=-length-width*1.6;
-  group.add(shaft,tip);
-  resources.push(shaft.geometry,tip.geometry,material);
-  group.visible=false;
-  return group;
+const _v = new THREE.Vector3();
+const _w = new THREE.Vector3();
+const _q = new THREE.Quaternion();
+const _box = new THREE.Box3();
+const _z = new THREE.Vector3(0, 0, 1);
+const _yAxis = new THREE.Vector3(0, 1, 0);
+const _half = new THREE.Quaternion().setFromAxisAngle(_yAxis, Math.PI);
+// the most rivals any demonstration brings on
+const CAST = Math.max(...Object.values(SIEGE_DEMOS).map((demo) => demo.rivals.length));
+// a knight seated: his hips this far above his root (MedescisionView)
+const PELVIS = 1.0568, CHAIR_BACK = 0.26;
+// the loaded parts bolts are made from, and the parts that leave a machine
+const BOLTS = Object.freeze({ heavy: 'Main_Siege_Bolt', frost: 'Upper_Conditioning_Bolt', quarrel: 'Quarrel_Visual_Chambered' });
+const PRONG_OPEN = -0.906;
+const ROPE_SEGMENTS = 14;
+const UP = Object.freeze({ x: 0, y: 1, z: 0 });
+const PLAIN = Object.freeze({ tint: [1, 1, 1], visor: 0x8fd3ff });
+const AWAY = new THREE.Vector3(0, 0, 1);
+
+// a part's copy, centred on `centre` (its own middle unless given), at the size it is drawn on the machine
+function copyOf(part, pivot, centre = null) {
+  const holder = new THREE.Group();
+  const copy = part.clone(true);
+  copy.visible = true;
+  part.updateWorldMatrix(true, true);
+  const size = part.getWorldScale(new THREE.Vector3()).divide(pivot.getWorldScale(new THREE.Vector3()));
+  copy.position.set(0, 0, 0);
+  copy.quaternion.copy(pivot.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(part.getWorldQuaternion(new THREE.Quaternion())));
+  copy.scale.copy(size);
+  copy.updateMatrixWorld(true);
+  const middle = centre ?? _box.setFromObject(copy).getCenter(new THREE.Vector3());
+  copy.position.sub(middle);
+  copy.traverse((node) => { if (node.isMesh) { node.castShadow = true; node.visible = true; } });
+  holder.add(copy);
+  holder.userData.middle = middle.clone();
+  return holder;
 }
 
 export class SiegeWorkshopPerformance {
-  constructor(workshop) {
-    this.workshop=workshop;
-    this.root=new THREE.Group();
-    this.root.name='SiegeSkillExhibition';
+  /** effects(): the menu's Effects (made when first wanted); camera: the menu's. */
+  constructor(workshop, { effects = () => null, camera = null } = {}) {
+    this.workshop = workshop;
+    this.effects = effects;
+    this.camera = camera;
+    this.root = new THREE.Group();
+    this.root.name = 'SiegeSkillExhibition';
     workshop.inspectionPivot.add(this.root);
-    this.skill=null;
-    this.time=0;
-    this.actors=[];
-    this.projectiles=[];
-    this.resources=[];
-    this.effects=[];
+    this.skill = null;
+    this.demo = null;
+    this.time = 0;
+    this.fired = -Infinity;
+    this.cast = [];
+    this.actors = [];
+    this.projectiles = [];
+    this.parts = new Map();
+    this.hidden = new Map();
+    // the fire's own clock only ever goes forward (it remembers when each jet is next due)
+    this.fireClock = 1;
   }
 
-  get active() { return Boolean(this.skill); }
+  get active() { return Boolean(this.demo); }
 
-  stop() {
-    this.skill=null;
-    this.time=0;
-    this.actors.length=0;
-    this.projectiles.length=0;
-    this.effects.length=0;
-    this.root.clear();
-    for(const item of this.resources)item.dispose();
-    this.resources.length=0;
-    if(this.workshop.knight)this.workshop.knight.root.visible=true;
+  /** Bring in what a demonstration needs: the rivals and, for DRAG-OON, its fire. True once it is all here. */
+  prepare(machine) {
+    this.casting ??= Promise.all(Array.from({ length: CAST }, async (_, index) => {
+      const instance = await createSpellbladeAsset({ kind: 'thirdPerson' }).catch(() => null);
+      if (!instance) return;
+      if (this.disposed) { instance.dispose(); return; }
+      const holder = new THREE.Group();
+      holder.name = `PracticeSpellblade_${index + 1}`;
+      holder.visible = false;
+      holder.add(instance.root);
+      instance.root.traverse((node) => { if (node.isMesh) { node.castShadow = true; node.receiveShadow = true; } });
+      this.root.add(holder);
+      // two rivals in the round's colours, and one of ours in the Workshop's
+      const ours = index === 2;
+      instance.setCloth(ours ? 'crimson' : index ? 'evergreen' : 'azure');
+      instance.setEmblem('grimoirelee');
+      this.cast[index] = { instance, holder, burned: 0, cold: 0, dress: dressRival(instance, ours ? PLAIN : RIVAL_DRESS[index ? 1 : 3]) };
+    })).then(() => { this.castReady = true; });
+    if (machine === 'dragOon' && !this.fireLoading) {
+      this.fireLoading = import('../game/DragOonFieldEffects.mjs').then(({ DragOonFieldEffects }) => {
+        this.Fire = DragOonFieldEffects;
+      }).catch(() => { this.fireFailed = true; });
+    }
+    if (machine === 'dragOon' && this.Fire && !this.fire && !this.disposed) this.fire = new this.Fire(this.workshop.parentScene, this.camera);
+    return Boolean(this.castReady) && (machine !== 'dragOon' || Boolean(this.fire) || Boolean(this.fireFailed));
   }
 
   play(skill) {
-    if(SIEGE_PREVIEW_MACHINE[skill]!==this.workshop.activeMachineId)return false;
+    const demo = SIEGE_DEMOS[skill];
+    if (demo?.machine !== this.workshop.activeMachineId) return false;
     this.stop();
-    this.skill=skill;
-    this.time=0;
-    // Keep the primary comparison knight asset intact; this performance uses
-    // independently transformable SkinnedMesh clones, never material duplicates.
-    this.#ensureActors();
-    this.#prepareEffects(skill);
-    for(const shot of workshopPreviewShots(skill)) {
-      const arrow=projectile(shot.kind,this.resources);
-      this.root.add(arrow);
-      this.projectiles.push({shot,object:arrow});
+    if (this.scorched) {
+      this.clearFire();
+      this.prepare(demo.machine);
     }
+    this.skill = skill;
+    this.demo = demo;
+    this.time = 0;
+    this.fired = -Infinity;
+    this.actors = this.cast.slice(0, demo.rivals.length).filter(Boolean);
+    this.projectiles = (demo.shots ?? []).map((shot) => ({ shot, object: null, from: null }));
+    this.spells = (demo.spells ?? []).map((spell, index) => ({ ...spell, id: `workshop-spell-${index}`, from: null }));
     return true;
   }
 
+  stop() {
+    if (!this.demo) return;
+    this.demo = null;
+    this.skill = null;
+    this.time = 0;
+    this.current = null;
+    const effects = this.effects();
+    this.cast.forEach((actor, index) => {
+      if (!actor) return;
+      actor.holder.visible = false;
+      clearAffliction(actor, { effects, id: `workshop-rival-${index}` });
+    });
+    for (const { object } of this.projectiles) object?.removeFromParent();
+    this.projectiles = [];
+    this.actors = [];
+    this.spells = [];
+    effects?.syncProjectiles([]);
+    for (const [node, visible] of this.hidden) node.visible = visible;
+    this.hidden.clear();
+    for (const part of this.parts.values()) part.removeFromParent();
+    this.parts.clear();
+    if (this.rope) this.rope.visible = false;
+    if (this.markSprite) this.markSprite.visible = false;
+    this.#infuse([]);
+    this.fire?.update(null, this.fireClock, 0);
+    this.#dismount();
+  }
 
-  // One reusable three-dimensional effect per authored impact. The geometry
-  // lives entirely in the workshop; no gameplay fire zones or damage events.
-  #prepareEffects(skill) {
-    for(const event of workshopPreviewImpacts(skill)) {
-      const valk=event.type==='valkyrie';
-      const color=valk?0xff6a22:event.type==='frost'?0x9feaff:
-        event.type==='ram'?0xd8bb79:0xeaba78;
-      const group=new THREE.Group();
-      group.position.set(event.x,.075,event.z);
-      const ring=new THREE.Mesh(new THREE.RingGeometry(.8,1,48),
-        new THREE.MeshBasicMaterial({color,transparent:true,opacity:0,
-          side:THREE.DoubleSide,depthWrite:false}));
-      ring.rotation.x=-Math.PI/2;
-      group.add(ring);
-      const fireball=new THREE.Mesh(new THREE.SphereGeometry(1,20,12),
-        new THREE.MeshBasicMaterial({color,transparent:true,opacity:0,
-          depthWrite:false,blending:THREE.AdditiveBlending}));
-      fireball.position.y=1.1;
-      group.add(fireball);
-      const smoke=[];
-      for(let i=0;i<(valk?7:3);i++) {
-        const mesh=new THREE.Mesh(new THREE.SphereGeometry(1,10,8),
-          new THREE.MeshBasicMaterial({color:valk?0x382b27:color,
-            transparent:true,opacity:0,depthWrite:false}));
-        mesh.position.set(Math.cos(i*2.4),.9+i*.22,Math.sin(i*2.4));
-        group.add(mesh);
-        smoke.push(mesh);
-      }
-      // Terminal impact leaves a persistent scorched earth/ember perimeter.
-      let scorch=null;
-      if(valk){
-        scorch=new THREE.Mesh(new THREE.CircleGeometry(2.85,48),
-          new THREE.MeshBasicMaterial({color:0x28160e,transparent:true,
-            opacity:0,depthWrite:false,side:THREE.DoubleSide}));
-        scorch.rotation.x=-Math.PI/2;
-        scorch.position.y=.025;
-        group.add(scorch);
-      }
-      this.root.add(group);
-      this.effects.push({...event,group,ring,fireball,smoke,scorch});
-      for(const mesh of [ring,fireball,...smoke,...(scorch?[scorch]:[])])
-        this.resources.push(mesh.geometry,mesh.material);
+  /** Where the machine is now, and the clips it plays: { x, y, z, pitch, yaw, roll, gone, clips, aim } or null. */
+  pose(dt, still = false) {
+    if (!this.demo) return null;
+    // (less motion: the one moment that says it, held, and then away)
+    if (still) {
+      this.waited = this.time === 0 ? 0 : this.waited + dt;
+      this.time = this.demo.moment;
+      if (this.waited > 3.5) { this.stop(); return null; }
+    } else {
+      this.time += dt;
+      if (this.time >= this.demo.seconds) { this.stop(); return null; }
+    }
+    const t = this.time;
+    this.current = { ...this.demo.pose(t), clips: this.demo.clips(t), aim: this.demo.aim?.(t) ?? null };
+    return this.current;
+  }
+
+  /** What this moment brings, now that the machine is posed. */
+  act(dt, still = false) {
+    if (!this.demo || !this.current) return;
+    const t = this.time;
+    this.workshop.root.updateMatrixWorld(true);
+    this.#rider(t, still ? 0 : dt);
+    this.#rivals(t, still ? 0 : dt);
+    if (!still) for (const cue of this.demo.cues) if (cue.at > this.fired && cue.at <= t) this.#cue(cue);
+    this.fired = t;
+    this.#bolts(t);
+    this.#spells(t);
+    this.#fist(t);
+    this.#harpoon(t);
+    this.#mark(t);
+    if (this.demo.infused) this.#infuse(this.demo.infused(t));
+    if (this.demo.fire) this.#fire(t, still ? 0 : dt);
+    else this.settle(dt);
+  }
+
+  /** No flame or scorch left behind: before another demonstration, or another machine, takes the floor. */
+  clearFire() {
+    this.fire?.dispose();
+    this.fire = null;
+    this.scorched = false;
+  }
+
+  /** The fire goes on burning out after its demonstration is over. */
+  settle(dt) {
+    if (!this.fire || this.demo?.fire) return;
+    this.fireClock += dt;
+    this.fire.update(null, this.fireClock, dt);
+  }
+
+  /** What the camera keeps in view: the eight corners of the demonstration's own frame, in the world. */
+  frame() {
+    if (!this.demo) return null;
+    const [x0, y0, z0, x1, y1, z1] = demoFrame(this.demo, this.time);
+    const points = [];
+    for (const x of [x0, x1]) for (const y of [y0, y1]) for (const z of [z0, z1]) points.push(this.root.localToWorld(new THREE.Vector3(x, y, z)).toArray());
+    return points;
+  }
+
+  // ------------------------------------------------------------------------------------------------------- places
+  #world([x, y, z], out = new THREE.Vector3()) { return this.root.localToWorld(out.set(x, y, z)); }
+
+  #node(name) {
+    const model = this.workshop.machinePivot.children[0];
+    if (!model) return null;
+    const known = (model.userData.demoParts ??= new Map());
+    if (!known.has(name)) known.set(name, model.getObjectByName(name) ?? null);
+    return known.get(name);
+  }
+
+  #part(name, out = new THREE.Vector3()) {
+    const node = this.#node(name);
+    return node ? node.getWorldPosition(out) : this.workshop.machinePivot.localToWorld(out.set(0, 1.4, 0));
+  }
+
+  #way(z = 1) { return AWAY.clone().multiplyScalar(z).applyQuaternion(this.root.getWorldQuaternion(_q)); }
+
+  #hide(node, hidden) {
+    if (!node) return;
+    if (!this.hidden.has(node)) { if (!hidden) return; this.hidden.set(node, node.visible); }
+    node.visible = hidden ? false : this.hidden.get(node);
+  }
+
+  // --------------------------------------------------------------------------------------------------- the rider
+  // the Workshop's Spellblade in the machine's own seat, posed as a match poses him there (GameRuntime, MedescisionView)
+  #rider(t, dt) {
+    const knight = this.workshop.knight;
+    if (!knight) return;
+    const { machine } = this.demo, animator = knight.animator, pivot = this.workshop.machinePivot;
+    // (DRAG-OON's crew are shut inside it)
+    knight.root.visible = machine !== 'dragOon';
+    if (!knight.root.visible) return;
+    const off = this.demo.rider?.(t).off;
+    if (off) {
+      this.#dismount(false);
+      this.#place(knight.root, this.#world([off.x, off.y, off.z]), this.root.getWorldQuaternion(new THREE.Quaternion()).multiply(_q.setFromAxisAngle(_yAxis, off.heading)));
+      animator.apply(off.plan, dt);
+      return;
+    }
+    const point = (name) => this.#part(name);
+    const facing = pivot.getWorldQuaternion(new THREE.Quaternion()).multiply(_half);
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(facing);
+    this.riding = machine;
+    if (machine === 'soFist') {
+      const pelvis = point('operator_pelvis_anchor'), forward = new THREE.Vector3(0, 0, -1).applyQuaternion(facing);
+      this.#place(knight.root, point('operator_onboard_rider'), facing);
+      animator.apply({ ramMounted: true, clip: 'Idle', time: 0 }, dt);
+      animator.applyRam({
+        pelvis, leftHand: point('hand_L_steering_grip'), rightHand: point('hand_R_attack_lever_grip'),
+        leftFoot: point('operator_footrest_L'), rightFoot: point('operator_footrest_R'), forward, up, recoil: 0, casing: null,
+      });
+    } else if (machine === 'biBye') {
+      this.#place(knight.root, point('operator_station'), facing);
+      animator.apply({ mounted: true, clip: 'Idle', time: 0 }, dt);
+      animator.applyMounted({}, t, { left: point('hand_L_steering_grip'), right: point('hand_R_traverse_grip'), lever: point('hand_R_fire_lever_grip') });
+    } else if (machine === 'fightFlight') {
+      this.#place(knight.root, point('operator_root_anchor'), facing);
+      const turned = (name) => this.#node(name)?.getWorldQuaternion(new THREE.Quaternion());
+      animator.apply({ flightMounted: true, clip: 'Idle', time: 0 }, dt);
+      animator.applyFightFlight({
+        pelvis: point('operator_waist_harness_anchor'), left: point('operator_hand_L_crossbow_grip'), right: point('operator_hand_R_sword_grip'),
+        rightTip: point('operator_sword_tip_locator'), leftFoot: point('operator_foot_stirrup_L'), rightFoot: point('operator_foot_stirrup_R'),
+        leftFootQ: turned('operator_foot_stirrup_L'), rightFootQ: turned('operator_foot_stirrup_R'),
+      }, false, { id: 'workshop' }, t, dt);
+    } else if (machine === 'medescision') {
+      const seat = point('seat_operator');
+      this.#place(knight.root, seat.clone().addScaledVector(up, -PELVIS), facing);
+      const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(facing);
+      animator.seatRest = {
+        y: seat.y - 0.06, back: { point: seat.clone().addScaledVector(forward, -CHAIR_BACK).toArray(), normal: forward.toArray() },
+        edge: seat.clone().addScaledVector(forward, 0.25).toArray(),
+      };
+      const left = this.#grip('Operator_Winch_Crank'), right = this.#grip('Operator_Infusion_Lever');
+      animator.seatHands = left && right ? { left: left.toArray(), right: right.toArray() } : null;
+      animator.apply({ clip: 'Idle', time: 0, dragOonSeated: { role: 'operator', station: 0, casting: false, previewOnly: true, pitch: 0, openSeat: true } }, dt);
     }
   }
 
-  #updateEffects(t) {
-    for(const effect of this.effects){
-      const age=t-effect.at;
-      const valk=effect.type==='valkyrie';
-      const active=age>=0;
-      effect.group.visible=active;
-      if(!active)continue;
-      const blast=smooth(age/(valk?.23:.16));
-      const fade=1-smooth((age-(valk?.18:.09))/(valk?1.15:.5));
-      const radius=valk?6.3:effect.type==='frost'?2.2:1.5;
-      effect.ring.scale.setScalar(.2+(radius-.2)*blast);
-      effect.ring.material.opacity=Math.max(0,fade)*(valk?.8:.62);
-      effect.fireball.scale.setScalar((valk?2.9:.8)*(.35+blast));
-      effect.fireball.material.opacity=Math.max(0,fade)*(valk?.78:.5);
-      effect.fireball.position.y=1.15+(valk?.9:.2)*blast;
-      for(let i=0;i<effect.smoke.length;i++){
-        const mesh=effect.smoke[i];
-        const spread=(valk?2.6:.75)*(1+.38*i/effect.smoke.length);
-        const theta=i*2.4;
-        mesh.position.set(Math.cos(theta)*spread*(.35+blast),
-          .5+(valk?2.8:.8)*smooth(age/(valk?2.8:1.4))+i*.16,
-          Math.sin(theta)*spread*(.35+blast));
-        mesh.scale.setScalar((valk?.55:.25)+age*(valk?.45:.16));
-        mesh.material.opacity=Math.max(0,1-smooth(age/(valk?3.8:1.5)))*(valk?.3:.22);
-      }
-      if(effect.scorch)effect.scorch.material.opacity=.9*smooth(age/.27);
+  // near the top of a handle, where a hand closes on it (from the handle's own shape, measured once)
+  #grip(name) {
+    const part = this.#node(name);
+    if (!part) return null;
+    if (!part.userData.demoGrip) {
+      part.updateWorldMatrix(true, true);
+      const inverse = part.matrixWorld.clone().invert(), box = new THREE.Box3();
+      part.traverse((node) => {
+        if (!node.isMesh) return;
+        node.geometry.computeBoundingBox();
+        box.union(node.geometry.boundingBox.clone().applyMatrix4(inverse.clone().multiply(node.matrixWorld)));
+      });
+      const middle = box.getCenter(new THREE.Vector3());
+      part.userData.demoGrip = new THREE.Vector3(middle.x, box.max.y - 0.06, middle.z);
+    }
+    return part.localToWorld(part.userData.demoGrip.clone());
+  }
+
+  // (the knight hangs off the Workshop's own root, which only ever stands somewhere)
+  #place(root, position, quaternion) {
+    root.position.copy(this.workshop.root.worldToLocal(position));
+    root.quaternion.copy(quaternion);
+    root.updateMatrixWorld(true);
+  }
+
+  #dismount(home = true) {
+    const knight = this.workshop.knight;
+    if (!knight) return;
+    if (this.riding) {
+      knight.animator.releaseRam?.();
+      knight.animator.releaseMounted?.();
+      knight.animator.seatRest = null;
+      knight.animator.seatHands = null;
+      this.riding = null;
+    }
+    if (home) {
+      knight.root.visible = true;
+      this.workshop.placeKnight();
     }
   }
 
-  #ensureActors() {
-    if(!this.skill||this.actors.length||!this.workshop.knight)return;
-    const knight=this.workshop.knight;
-    knight.root.visible=false;
-    const positions=workshopPreviewTargets(this.skill);
-    for(let i=0;i<positions.length;i++) {
-      const root=new THREE.Group();
-      root.name=`PracticeSpellblade_${i+1}`;
-      const model=cloneSkinned(knight.root);
-      // The comparison knight is positioned beside the resting machine;
-      // cloned rivals must instead stand at their OWN arena positions.
-      model.position.set(0,0,0);
-      model.rotation.set(0,0,0);
-      model.visible=true;
-      root.add(model);
-      root.position.copy(vec(positions[i]));
-      root.rotation.y=this.skill==='beatToThePunch' ? Math.PI : 0;
-      this.root.add(root);
-      // The opponent guarding Narrow to One holds an upper ward. Shots pass
-      // around it toward feet and flanks; no depiction of an unblockable bolt.
-      const guard=new THREE.Mesh(
-        new THREE.TorusGeometry(.53,.025,6,24,Math.PI*1.08),
-        new THREE.MeshBasicMaterial({color:0xecc884,transparent:true,opacity:.65,depthWrite:false}),
-      );
-      guard.position.set(0,1.15,.43);
-      guard.rotation.z=Math.PI*.12;
-      guard.visible=false;
-      root.add(guard);
-      const hit=new THREE.Mesh(new THREE.SphereGeometry(.24,12,8),
-        new THREE.MeshBasicMaterial({color:0xffb36b,transparent:true,opacity:.5,depthWrite:false}));
-      hit.position.set(0,1.1,0);
-      hit.visible=false;
-      root.add(hit);
-      // Three visible 100-HP training targets for Fire Away's prolonged
-      // demonstration. These are exhibition counters, never player HP.
-      const meter=new THREE.Group();
-      meter.position.set(0,2.28,.3);
-      const back=new THREE.Mesh(new THREE.PlaneGeometry(1.16,.18),
-        new THREE.MeshBasicMaterial({color:0x231d18,side:THREE.DoubleSide,depthTest:false}));
-      const fill=new THREE.Mesh(new THREE.PlaneGeometry(1.08,.12),
-        new THREE.MeshBasicMaterial({color:0x80c46b,side:THREE.DoubleSide,depthTest:false}));
-      fill.position.z=.013;
-      meter.add(back,fill);
-      const canvas=document.createElement('canvas');
-      canvas.width=256;canvas.height=64;
-      const texture=new THREE.CanvasTexture(canvas);
-      texture.colorSpace=THREE.SRGBColorSpace;
-      const label=new THREE.Sprite(new THREE.SpriteMaterial({map:texture,depthTest:false,depthWrite:false}));
-      label.position.set(0,.32,.01);
-      label.scale.set(1.22,.3,1);
-      meter.add(label);
-      root.add(meter);
-      meter.visible=false;
-      this.resources.push(guard.geometry,guard.material,hit.geometry,hit.material,
-        back.geometry,back.material,fill.geometry,fill.material,texture,label.material);
-      this.actors.push({root,model,guard,hit,meter,fill,canvas,texture,base:positions[i],lastHp:-1});
+  // -------------------------------------------------------------------------------------------------- the rivals
+  #rivals(t, dt) {
+    const effects = this.effects();
+    this.cast.forEach((actor, index) => {
+      const pose = this.demo.rivals[index]?.(t) ?? null;
+      const { holder, instance } = actor;
+      if (!pose) {
+        holder.visible = false;
+        effects?.afflict(`workshop-rival-${index}`, null);
+        return;
+      }
+      if (!holder.visible) {
+        // just come on: unmarked
+        clearAffliction(actor, { effects, id: `workshop-rival-${index}` });
+        holder.visible = true;
+      }
+      holder.position.set(pose.x, pose.lift ?? 0, pose.z);
+      holder.rotation.set(pose.tumble ?? 0, pose.heading, 0, 'YXZ');
+      instance.animator.apply({ ...pose.plan, motion: { death: pose.death, reactions: pose.reactions, now: t, yaw: pose.heading } }, dt);
+      presentAffliction(actor, pose, { effects, id: `workshop-rival-${index}`, dt });
+    });
+  }
+
+  // ---------------------------------------------------------------------------------------------------- the cues
+  #cue(cue) {
+    const effects = this.effects();
+    if (!effects) return;
+    const at = cue.part ? this.#part(cue.part) : this.#world(cue.point);
+    const ground = this.#world([0, 0, 0], _w).y;
+    const away = this.#way();
+    switch (cue.type) {
+      case 'steam': effects.steam(at, { count: cue.count ?? 5, spread: cue.spread ?? 0.5 }); break;
+      case 'dust': effects.landing(at, landingPlan('stone', 0.55)); break;
+      case 'land': effects.landing(at, landingPlan('stone', 0.8)); break;
+      // steel meeting a knight, very hard
+      case 'crash':
+        effects.hitBurst(at, away, { strike: 2, heavy: true });
+        effects.sparks(at, 0xffd48a, 16);
+        break;
+      case 'crushed': effects.hitBurst(at, away, { strike: 0 }); break;
+      case 'pricked': effects.hitBurst(at, away, { strike: 0, quality: 0.2 }); break;
+      case 'cut': effects.hitBurst(at, away, { strike: 2, heavy: true }); break;
+      case 'blocked': effects.blockBurst(at, this.#way(-1)); break;
+      case 'clang': effects.wallClang(at); break;
+      case 'speared': effects.spearerHit(at, away); break;
+      // a Fireball met by the point: it goes out there and then
+      case 'snuffed':
+        effects.spearerHit(at, away, { steel: true });
+        effects.sparks(at, 0xff9a4a, 14);
+        effects.steam(at, { count: 3, spread: 0.3 });
+        break;
+      case 'burst': effects.impact(at, { spell: cue.spell, radius: cue.radius, ground }); break;
+      case 'lit': effects.impact(at, { spell: 'fireball', radius: cue.radius, ground }); break;
+      case 'slam':
+        effects.groundShock(at, { radius: 2.2 });
+        effects.stoneChips(at, 8, { floorY: ground });
+        effects.hitBurst(at.clone().add(UP), away, { strike: 2, heavy: true });
+        break;
+      case 'valkyrie':
+        effects.impact(at, { spell: 'coreflagration', radius: cue.radius, ground });
+        effects.groundShock(at, { radius: cue.radius });
+        effects.flightComponentBreak(at);
+        effects.stoneChips(at, 12, { floorY: ground });
+        break;
+      case 'loaded': effects.sparks(at, cue.tint, 9); break;
+      case 'leap':
+        this.fire?.onEvent({ type: 'dragOonLeapPhase', phase: cue.phase, machineId: 'workshop', at: this.fireClock, point: { x: at.x, y: at.y, z: at.z }, charge: 0.8, impactDownSpeed: 5 });
+        break;
+      default: break;
     }
   }
 
-  // Fixed *exhibition* bounds, not frame-by-frame object extents. Otherwise
-  // the camera zooms and rises as the vehicle turns: the 'invisible rock' bug.
-  bounds() {
-    if(!this.skill)return null;
-    const flight=SIEGE_PREVIEW_MACHINE[this.skill]==='fightFlight';
-    const x=this.workshop.root.position.x;
-    const z=this.workshop.root.position.z;
-    return new THREE.Box3(
-      new THREE.Vector3(x-(flight?6:5),0,z-(flight?8:7.5)),
-      new THREE.Vector3(x+(flight?6:5),flight?8:5,z+5.5));
+  // ------------------------------------------------------------------------------------- what leaves the machine
+  #bolts(t) {
+    for (const entry of this.projectiles) {
+      const { shot } = entry, age = t - shot.at, flight = shot.flight * (1 + (shot.through ?? 0) / 6);
+      const loaded = shot.kind === 'quarrel' ? null : this.#node(BOLTS[shot.kind]);
+      if (loaded) this.#hide(loaded, age >= 0);
+      if (age < 0 || age > flight) { if (entry.object) entry.object.visible = false; continue; }
+      if (!entry.object) {
+        const source = this.#node(BOLTS[shot.kind]);
+        if (!source) continue;
+        const shape = (this.boltShapes ??= new Map());
+        if (!shape.has(source)) shape.set(source, copyOf(source, this.workshop.machinePivot));
+        entry.object = shape.get(source).clone(true);
+        entry.from = this.root.worldToLocal(this.#part(shot.from)).toArray();
+        this.root.add(entry.object);
+      }
+      const from = _v.fromArray(entry.from), to = _w.fromArray(shot.to), way = to.clone().sub(from);
+      entry.object.visible = true;
+      entry.object.position.copy(from).addScaledVector(way, age / shot.flight);
+      entry.object.quaternion.setFromUnitVectors(_z, way.normalize());
+    }
   }
 
-  update(dt, reducedMotion=false) {
-    if(!this.skill)return null;
-    this.#ensureActors();
-    // Reduced motion still presents the essential contact and skill state.
-    this.time+=Math.max(0,dt);
-    const t=this.time;
-    const skill=this.skill;
-    const pose=workshopPreviewPose(skill,t);
-    this.#updateEffects(t);
-    for(let i=0;i<this.actors.length;i++) {
-      const actor=this.actors[i];
-      const state=workshopPreviewTargetPose(skill,t,i);
-      actor.root.position.set(actor.base[0]+state.x,actor.base[1]+state.y,actor.base[2]+state.z);
-      actor.root.rotation.z=-state.fall*1.18;
-      actor.guard.visible=Boolean(state.guard);
-      actor.hit.visible=false;
-      const hasBar=skill==='fireAwayRightHere'||skill==='narrowToOne';
-      // A terminal Valkyrie crash destroys all three targets at the same instant.
-      // They stay down until the player exits or explicitly replays the preview.
-      if(skill==='doNotStopMyAscension' && t>=5.55 && t<6.75){
-        actor.hit.visible=true;
-        actor.hit.position.set(0,1.05,0);
-        const burst=smooth((t-5.55)/.28)*(1-smooth((t-6.08)/.67));
-        actor.hit.scale.setScalar(1+8*burst);
-        actor.hit.material.opacity=.72*burst;
-        actor.hit.material.color.setHex(0xff9a3a);
-      }
-      actor.meter.visible=hasBar;
-      if(hasBar){
-        const cues=workshopPreviewShots(skill);
-        const harmful=cues.filter(shot=>shot.target===i && (skill!=='narrowToOne'||shot.lowShot));
-        const total=harmful.length;
-        const hits=harmful.filter(shot=>t>=shot.at+shot.flight).length;
-        const hp=Math.max(0,100-Math.round(100*hits/Math.max(1,total)));
-        if(actor.lastHp!==hp){
-          actor.lastHp=hp;
-          const width=hp/100;
-          actor.fill.scale.x=Math.max(.0001,width);
-          actor.fill.position.x=-(1-width)*.54;
-          actor.fill.material.color.setHex(hp>45?0x80c46b:hp>20?0xe0bc61:0xb54d43);
-          const ctx=actor.canvas.getContext('2d');
-          ctx.clearRect(0,0,256,64);
-          ctx.fillStyle='#f1dfb5';
-          ctx.font='bold 36px sans-serif';
-          ctx.textAlign='center';
-          ctx.fillText(`${hp} / 100 HP`,128,44);
-          actor.texture.needsUpdate=true;
-        }
-      }
+  #spells(t) {
+    if (!this.spells?.length) return;
+    const flying = [];
+    for (const spell of this.spells) {
+      if (t < spell.at || t >= spell.until) continue;
+      spell.from ??= (() => {
+        const hand = this.cast[spell.by]?.instance.sockets?.sorcery;
+        return hand ? hand.getWorldPosition(new THREE.Vector3()) : this.#world([0, 1.4, 8]);
+      })();
+      const to = this.#world(spell.to), way = to.clone().sub(spell.from), share = (t - spell.at) / (spell.until - spell.at);
+      flying.push({ id: spell.id, spell: spell.spell, position: spell.from.clone().addScaledVector(way, share), velocity: way.multiplyScalar(1 / (spell.until - spell.at)) });
     }
-    const bases=workshopPreviewTargets(skill);
-    for(const entry of this.projectiles) {
-      const {shot,object}=entry;
-      const age=t-shot.at;
-      const flight=shot.flight;
-      object.visible=age>=0&&age<=flight;
-      const machine=workshopPreviewPose(skill,shot.at);
-      const fallback=skill==='coldHowTouching'||skill==='boltToTheOccasion'
-        ? [machine.x+(shot.kind==='frost'?.32:0),1.6,machine.z-1.4]
-        : [machine.x+.22,1.35+machine.y,machine.z-.7];
-      if(age>=0&&!entry.from) {
-        // Prefer the authored GLB's muzzle socket, respecting its actual
-        // carriage orientation and articulated crossbow. Only procedural
-        // fallbacks use a reference point inferred from the hull geometry.
-        const markerName=skill==='coldHowTouching'||skill==='boltToTheOccasion'
-          ? (shot.kind==='heavy'?'main_bolt_muzzle':'small_bolt_muzzle')
-          : 'crossbow_muzzle';
-        const marker=this.workshop.machinePivot.children[0]?.getObjectByName(markerName);
-        if(marker) {
-          marker.updateWorldMatrix(true,false);
-          // Muzzle and actors share the rotating exhibition's local space.
-          const origin=this.workshop.inspectionPivot.worldToLocal(marker.getWorldPosition(new THREE.Vector3()));
-          entry.from=origin.toArray();
-        } else entry.from=fallback;
-      }
-      const base=bases[shot.target]??[0,0,-4];
-      const to=shot.nearMiss ? [base[0]+.95,1.2,base[2]+.42]
-        : [base[0]+(skill==='narrowToOne'&&shot.lowShot ? .26 : 0),
-            skill==='narrowToOne'&&shot.lowShot ? .43 : 1.2,
-            base[2]+(skill==='narrowToOne'&&!shot.lowShot ? .43 : 0)];
-      const ballista=skill==='coldHowTouching'||skill==='boltToTheOccasion';
-      let from=entry.from??fallback;
-      if(ballista && to[2]>=from[2]-.05) {
-        // The ballista's forward firing direction is -Z. An authored socket
-        // can be missing, misplaced, or oriented for another configuration;
-        // never render a bolt shooting backwards out of its rear.
-        from=fallback;
-        if(!entry.warnedMuzzle){
-          entry.warnedMuzzle=true;
-          console.warn('Siege Workshop: muzzle behind its target; using forward firing position',skill,shot.kind);
-        }
-      }
-      if(object.visible) {
-        const u=clamp(age/flight);
-        const start=vec(from),end=vec(to);
-        object.position.lerpVectors(start,end,u);
-        const direction=end.sub(start).normalize();
-        object.quaternion.setFromUnitVectors(forward,direction);
-      }
-      if(age>=flight&&age<flight+.26) {
-        const actor=this.actors[shot.target];
-        if(actor) {
-          actor.hit.visible=true;
-          actor.hit.position.set(shot.nearMiss ? .75 :(skill==='narrowToOne'&&shot.lowShot ? .25 : 0),
-            skill==='narrowToOne'&&shot.lowShot ? .45 : 1.15,shot.nearMiss ? .42 : 0);
-          actor.hit.material.color.setHex(shot.kind==='frost'?0xb3e9ff:
-            skill==='narrowToOne'&&!shot.lowShot?0xecc884:0xffb36b);
-          actor.hit.scale.setScalar(shot.nearMiss ? 1+7*smooth((age-flight)/.26) : 1+1.8*smooth((age-flight)/.26));
-          actor.hit.material.opacity=.45*(1-clamp((age-flight)/.26));
-        }
-      }
+    this.effects()?.syncProjectiles(flying);
+  }
+
+  // SO-FIST-ICATION's fist, off the end of the ram
+  #fist(t) {
+    if (!this.demo.fist) return;
+    const away = this.demo.fist(t), own = this.#node('Armored_Fist');
+    if (!own) return;
+    if (away && !this.parts.has('fist')) {
+      const fist = copyOf(own, this.workshop.machinePivot);
+      this.root.add(fist);
+      this.parts.set('fist', fist);
     }
-    // Long Arm's shot stays extended; press again to repeat, STOP or change
-    // technique to retrieve. All other demonstrations reset after their scene.
-    if(workshopPreviewDone(skill,t)) {
-      this.stop();
-      return null;
+    this.#hide(own, Boolean(away));
+    const fist = this.parts.get('fist');
+    if (!fist) return;
+    fist.visible = Boolean(away);
+    if (!away) return;
+    const middle = fist.userData.middle;
+    fist.position.set(away.x + middle.x, away.y + middle.y, away.z + middle.z);
+    fist.rotation.x = away.spin;
+  }
+
+  // Medescision's harpoon and the rope behind it
+  #harpoon(t) {
+    if (!this.demo.harpoon) return;
+    const away = this.demo.harpoon(t), own = this.#node('Harpoon_Projectile');
+    if (!own) return;
+    if (away && !this.parts.has('harpoon')) {
+      // (placed by its tip)
+      const tip = this.#part('fx_infucision_tip').sub(this.#part('Harpoon_Projectile', new THREE.Vector3()));
+      tip.applyQuaternion(this.workshop.machinePivot.getWorldQuaternion(_q).invert());
+      const harpoon = copyOf(own, this.workshop.machinePivot, tip);
+      harpoon.userData.length = tip.length();
+      harpoon.userData.prongs = [];
+      harpoon.traverse((node) => { if (/^Harpoon_Prong_\d+$/.test(node.name)) harpoon.userData.prongs.push([node, node.quaternion.clone()]); });
+      this.root.add(harpoon);
+      this.parts.set('harpoon', harpoon);
     }
-    return pose;
+    this.#hide(own, Boolean(away));
+    const harpoon = this.parts.get('harpoon');
+    if (harpoon) harpoon.visible = Boolean(away);
+    if (!away) { if (this.rope) this.rope.visible = false; return; }
+    const origin = this.root.worldToLocal(this.#part('fx_tether_origin'));
+    const tip = new THREE.Vector3(away.x, away.y, away.z), way = tip.clone().sub(origin).normalize();
+    harpoon.position.copy(tip);
+    harpoon.quaternion.setFromUnitVectors(_z, way);
+    for (const [prong, rest] of harpoon.userData.prongs) prong.quaternion.copy(rest).multiply(_q.setFromAxisAngle(new THREE.Vector3(1, 0, 0), PRONG_OPEN * away.prongs));
+    if (!this.rope) {
+      const geometry = new THREE.CylinderGeometry(0.035, 0.035, 1, 7, 1, true).rotateX(Math.PI / 2);
+      const material = new THREE.MeshStandardMaterial({ color: 0x6b5236, roughness: 0.9 });
+      this.rope = new THREE.InstancedMesh(geometry, material, ROPE_SEGMENTS);
+      this.rope.frustumCulled = false;
+      this.rope.castShadow = true;
+      this.root.add(this.rope);
+    }
+    this.rope.visible = true;
+    const tail = tip.clone().addScaledVector(way, -harpoon.userData.length * 1.02), span = origin.distanceTo(tail);
+    const at = (u, out) => { out.lerpVectors(origin, tail, u); out.y -= Math.min(out.y - 0.05, away.slack * span * 0.35 * 4 * u * (1 - u)); return out; };
+    const matrix = new THREE.Matrix4(), size = new THREE.Vector3();
+    for (let i = 0; i < ROPE_SEGMENTS; i += 1) {
+      const a = at(i / ROPE_SEGMENTS, _v), b = at((i + 1) / ROPE_SEGMENTS, _w), length = a.distanceTo(b);
+      _q.setFromUnitVectors(_z, b.clone().sub(a).normalize());
+      matrix.compose(a.clone().lerp(b, 0.5), _q, size.set(1, 1, length * 1.03));
+      this.rope.setMatrixAt(i, matrix);
+    }
+    this.rope.instanceMatrix.needsUpdate = true;
+  }
+
+  // what the reservoirs carry, seen through their glass
+  #infuse(tints) {
+    if (this.workshop.activeMachineId !== 'medescision') return;
+    const model = this.workshop.machinePivot.children[0];
+    if (!model?.userData.isAuthored) return;
+    if (!model.userData.infusion) {
+      model.userData.infusion = [];
+      model.traverse((node) => {
+        if (!node.isMesh || !/Infusion/.test(node.material?.name ?? '')) return;
+        node.material = node.material.clone();
+        model.userData.infusion.push({ material: node.material, emissive: node.material.emissive?.clone(), intensity: node.material.emissiveIntensity });
+      });
+    }
+    model.userData.infusion.forEach(({ material, emissive, intensity }, i) => {
+      if (!material.emissive) return;
+      if (tints.length) { material.emissive.setHex(tints[Math.floor(this.time * 3 + i) % tints.length]); material.emissiveIntensity = 1.1 + 0.2 * tints.length; }
+      else if (emissive) { material.emissive.copy(emissive); material.emissiveIntensity = intensity; }
+    });
+  }
+
+  // Narrow to One's hold on a rival: four brass brackets about them, gone dull while a Guard keeps the bolts off
+  #mark(t) {
+    const mark = this.demo.mark?.(t);
+    if (!mark) { if (this.markSprite) this.markSprite.visible = false; return; }
+    if (!this.markSprite) {
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 128;
+      const pen = canvas.getContext('2d');
+      pen.strokeStyle = '#ffffff';
+      pen.lineWidth = 7;
+      pen.lineCap = 'square';
+      for (const [x, y] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+        const px = x ? 118 : 10, py = y ? 118 : 10, sx = x ? -1 : 1, sy = y ? -1 : 1;
+        pen.beginPath(); pen.moveTo(px + sx * 28, py); pen.lineTo(px, py); pen.lineTo(px, py + sy * 28); pen.stroke();
+      }
+      const map = new THREE.CanvasTexture(canvas);
+      map.colorSpace = THREE.SRGBColorSpace;
+      this.markSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthTest: false, depthWrite: false }));
+      this.root.add(this.markSprite);
+    }
+    const { holder } = this.cast[mark.rival] ?? {};
+    if (!holder) return;
+    this.markSprite.visible = true;
+    this.markSprite.position.copy(holder.position).add(_v.set(0, 1.12, 0));
+    this.markSprite.scale.setScalar(1.9 + 0.06 * Math.sin(t * 9));
+    this.markSprite.material.color.setHex(mark.held ? 0x8a8578 : 0xffcf70);
+    this.markSprite.material.opacity = mark.held ? 0.55 : 0.95;
+  }
+
+  // DRAG-OON's fire, as a match draws it: the machine as its state would have it, where it really is
+  #fire(t, dt) {
+    if (!this.fire) return;
+    this.scorched = true;
+    this.fireClock += dt;
+    const now = this.fireClock, later = (at) => now + (at - t);
+    const { raze, fields = [], leap = null, down = false, spray = false, camp = null, heat = 60, brimming = false } = this.demo.fire(t);
+    const pivot = this.workshop.machinePivot, at = pivot.getWorldPosition(new THREE.Vector3());
+    const facing = this.#way(), place = (point) => { const p = this.#world(point); return { x: p.x, y: p.y, z: p.z }; };
+    const machine = {
+      id: 'workshop', kind: 'dragoon', health: 1, mode: 'DRIVE', x: at.x, y: at.y, z: at.z,
+      // (a match's machine faces -Z at heading 0; this one's nose is +Z)
+      heading: Math.atan2(-facing.x, -facing.z), chassisPitch: 0, chassisRoll: 0, grounded: this.current.y < 0.05,
+      cannonYaw: this.current.aim?.yaw ?? 0, cannonPitch: down ? undefined : this.current.aim?.pitch ?? 0,
+      heat, brimming: { active: brimming }, infusions: { tiers: {} }, sprayHeld: spray, sprayActiveAt: -Infinity,
+      leap, flightLikeHell: { active: down },
+      campFire: { active: Boolean(camp), flamesActive: camp === 'lit', reopeningAt: camp === 'opening' ? now + 1 : 0 },
+      raze: raze ? { ...raze, center: place(raze.center) } : null,
+    };
+    this.fire.update({
+      machines: [machine], dragOon: machine,
+      dragOonRazeFields: fields.map((field) => ({ ...field, center: place(field.center), bornAt: later(field.bornAt), expiresAt: later(field.expiresAt) })),
+    }, now, dt, (_, name) => {
+      const node = this.#node(name);
+      if (!node) return null;
+      const p = node.getWorldPosition(new THREE.Vector3());
+      return { x: p.x, y: p.y, z: p.z };
+    });
   }
 
   dispose() {
+    this.disposed = true;
     this.stop();
+    for (const actor of this.cast) actor?.instance.dispose?.();
+    this.fire?.dispose();
+    this.rope?.geometry.dispose();
+    this.rope?.material.dispose();
+    this.markSprite?.material.map.dispose();
+    this.markSprite?.material.dispose();
     this.root.removeFromParent();
   }
 }
+

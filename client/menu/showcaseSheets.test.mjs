@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ARMORY_SHOWCASES, CHIVALRY_SHOTS, PALM_CYCLE, SHOWCASE_TIMING, armoryShowcaseSeconds, framingAt, hasShowcase, showcaseShot, vortexTurn } from './showcaseSheets.mjs';
 import { armoryPose, ARMORY_PREVIEW_SEC } from './armoryPreview.mjs';
+import { ARMORY_CUE_IDS } from './armorySound.mjs';
+import { SWORD_TECHNIQUES } from './armoryView.mjs';
+import { SPELLS } from '../../shared/src/spells.mjs';
 import { ULTIMATES } from '../../shared/src/ultimates.mjs';
 import { MOVEMENT } from '../../shared/src/movement.mjs';
 
@@ -12,12 +15,10 @@ import { MOVEMENT } from '../../shared/src/movement.mjs';
 const cuesOf = (id, type) => ARMORY_SHOWCASES[id].cues.filter((cue) => cue.type === type);
 const wrapped = (angle) => Math.atan2(Math.sin(angle), Math.cos(angle));
 
-test('the three ultimates are performed; the spells keep their short gestures', () => {
-  assert.deepEqual(Object.keys(ARMORY_SHOWCASES), ['sunder', 'vortex', 'chivalry']);
-  for (const id of ['fireball', 'frostfire', 'gale', 'steel']) {
-    assert.equal(hasShowcase(id), false);
-    assert.equal(armoryShowcaseSeconds(id, ARMORY_PREVIEW_SEC), ARMORY_PREVIEW_SEC);
-  }
+test('every card in the Armory is performed, and what is not a card is not', () => {
+  assert.deepEqual(Object.keys(ARMORY_SHOWCASES).sort(), [...Object.keys(SPELLS), ...SWORD_TECHNIQUES.map((t) => t.id), ...Object.keys(ULTIMATES)].sort());
+  assert.equal(hasShowcase('castleward_crimson'), false);
+  assert.equal(armoryShowcaseSeconds('castleward_crimson', ARMORY_PREVIEW_SEC), ARMORY_PREVIEW_SEC);
   for (const id of Object.keys(ARMORY_SHOWCASES)) assert.equal(armoryShowcaseSeconds(id, ARMORY_PREVIEW_SEC), ARMORY_SHOWCASES[id].duration);
   // compact: a few seconds each, Spells & Chivalry (six beats) the longest
   assert.ok(ARMORY_SHOWCASES.sunder.duration < 4 && ARMORY_SHOWCASES.vortex.duration < 4);
@@ -26,7 +27,8 @@ test('the three ultimates are performed; the spells keep their short gestures', 
 
 test('every showcase is heard from its first moment and ends where it began: facing front, on his feet, nothing lit', () => {
   for (const [id, sheet] of Object.entries(ARMORY_SHOWCASES)) {
-    assert.ok(sheet.cues.some((cue) => cue.at <= 0.1), `${id} heard at once`);
+    // (by its own first moment, or by its card's own cue)
+    assert.ok(sheet.keepsCue ? ARMORY_CUE_IDS.includes(id) : sheet.cues.some((cue) => cue.at <= 0.1), `${id} heard at once`);
     for (let i = 1; i < sheet.cues.length; i += 1) assert.ok(sheet.cues[i].at >= sheet.cues[i - 1].at, `${id} cues in order`);
     const end = sheet.hero(sheet.duration - 1e-3);
     assert.ok(Math.abs(wrapped(end.turn)) < 0.02, `${id} facing front (${end.turn})`);
