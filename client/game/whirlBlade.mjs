@@ -41,8 +41,8 @@ function whirlRibbonTexture() {
 
 export function createWhirlBlade(
   instance,
-  // (line: { foot, tip } in the grip's own frame, where the blade is drawn, if not simply along its aim)
-  { blade = VORTEX_BLADES.thirdPerson, trailParent = null, fadeSeconds = DEFAULT_FADE_SEC, line = null } = {},
+  // (strength: how firmly it is drawn, of the wind's own; line: { foot, tip } in the grip's own frame, where the blade is drawn, if not simply along its aim)
+  { blade = VORTEX_BLADES.thirdPerson, trailParent = null, fadeSeconds = DEFAULT_FADE_SEC, line = null, strength = 1 } = {},
 ) {
   const socket = instance?.sockets?.sword ?? instance?.root?.getObjectByName?.('HeroSword') ?? null;
   const parent = trailParent ?? instance?.root ?? null;
@@ -87,7 +87,7 @@ export function createWhirlBlade(
     map: tex,
     vertexColors: true,
     transparent: true,
-    opacity: 0.86,
+    opacity: 0.86 * strength,
     depthWrite: false,
     side: THREE.DoubleSide,
     blending: THREE.NormalBlending,
@@ -145,7 +145,7 @@ export function createWhirlBlade(
       : (lastTime != null ? Math.max(0.001, Math.min(0.08, timeSec - lastTime)) : 1 / 60);
     lastTime = timeSec;
     lit = Math.max(0, lit - stepDt / FLARE_SEC);
-    material.opacity = 0.86 + 0.14 * lit;
+    material.opacity = (0.86 + 0.14 * lit) * strength;
 
     if (interrupted && samples.length > 0) {
       // Rapidly dissolve interrupted trail cleanly without ghost ribbons hanging mid-air

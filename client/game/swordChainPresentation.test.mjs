@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SWORD_CHAIN, SWORD_STRIKE_TIMES } from '../../shared/src/combat.mjs';
-import { movingCutTurn, BRIDGES, CHAIN_CYCLE, RECOVERY_SEC, RESTART_GRACE_SEC, STRIKE_CLIPS, bridgeTime, chainPresentation, strikeClipTime, swingWindow } from './swordChainPresentation.mjs';
+import { movingCutTurn, BRIDGES, CHAIN_CYCLE, CHOP, CHOP_SEC, RECOVERY_SEC, RESTART_GRACE_SEC, STRIKE_CLIPS, bridgeTime, chainPresentation, strikeClipTime, swingWindow } from './swordChainPresentation.mjs';
 import { audit } from '../../scripts/spellblade-chain-sync-audit.mjs';
 import { SCENARIOS, authoredPeak, run } from '../../scripts/sword-loop-audit.mjs';
 import { setGuard } from '../../shared/sim/combat.mjs';
@@ -44,13 +44,21 @@ test('a held chain hands each follow-through on through Argon\'s bridge: no retu
   assert.ok(until < SWORD_STRIKE_TIMES[1] - 0.09, 'landed before the swing window opens');
   // the rising chain uses its own bridges
   assert.equal(chainPresentation(held(0, { attackVariant: 1 }), SWORD_CHAIN.starts[1] + 0.01).clip, 'Slash_2_to_1');
-  assert.equal(chainPresentation(held(0, { attackVariant: 1 }), SWORD_CHAIN.starts[2] + 0.01).clip, 'Slash_1_to_3');
-  // the heavy strike's follow-through plays to its last frame (the Idle stance) as the chain restarts
+  // the heavy strike is one clip from the end of the cut before it, by where that left the sword, on the chain's clock
+  for (const [attackVariant, clip] of [[0, 'Chop_From_Right'], [1, 'Chop_From_Left']]) {
+    const at = (elapsed) => chainPresentation(held(0, { attackVariant }), elapsed), start = at(SWORD_CHAIN.starts[2] + 1e-4);
+    assert.equal(start.clip, clip);
+    assert.ok(start.time < 1e-3 && start.blend <= 0.06, `${clip} takes the sword from where it is`);
+    assert.equal(start.fallback, 'Slash_3', 'a model without it keeps the old heavy strike');
+    assert.ok(near(at(SWORD_STRIKE_TIMES[2]).time, CHOP.contact), `${clip} lands on the server's contact`);
+    assert.ok(near(at(SWORD_STRIKE_TIMES[2]).fallbackTime, STRIKE_CLIPS.Slash_3.contact), 'and so does the old one');
+  }
+  // its follow-through plays to its last frame (the Idle stance) as the chain restarts
   const done = { attackActive: false, attackStartedAt: 0, attackLanded: 3, attackEnd: 'done' };
-  assert.equal(chainPresentation(done, SWORD_STRIKE_TIMES[2] + 0.1).clip, 'Slash_3');
-  assert.ok(near(chainPresentation(done, CHAIN_CYCLE - 1e-6).time, STRIKE_CLIPS.Slash_3.end, 1e-3));
+  assert.equal(chainPresentation(done, SWORD_STRIKE_TIMES[2] + 0.1).clip, 'Chop_From_Right');
+  assert.ok(near(chainPresentation(done, CHAIN_CYCLE - 1e-6).time, CHOP_SEC, 1e-3));
   // ...and is held there until the server's restart tick can have come (no one frame of Idle between two chains)
-  assert.ok(near(chainPresentation(done, CHAIN_CYCLE + 1 / 30).time, STRIKE_CLIPS.Slash_3.end, 1e-3));
+  assert.ok(near(chainPresentation(done, CHAIN_CYCLE + 1 / 30).time, CHOP_SEC, 1e-3));
   assert.equal(chainPresentation(done, CHAIN_CYCLE + RESTART_GRACE_SEC + 0.01), null);
 });
 
@@ -85,6 +93,14 @@ test('the third-person blade is the server\'s blade at every contact, and the fo
       assert.ok(s.reach <= 105, `${name}: the forehand reaches ${s.reach} degrees round`);
     }
   }
+});
+
+test('the heavy cut comes down through the aim, not across it, and the sword is never thrown', () => {
+  // (before, two clips joined end to end: 37 to 42 degrees to the left of the aim at its contact, the point moving 1.5 m
+  // in a frame through a cut that was over in four)
+  for (const s of audit('ten held chains', SCENARIOS['ten held chains']).strikes.filter((x) => x.kind === 2)) assert.ok(Math.abs(s.chopLateral) < 6, `${s.chopLateral} degrees off the aim`);
+  const steps = run('ten held chains', SCENARIOS['ten held chains']).frames.filter((f) => /^Chop_/.test(f.clip)).map((f) => f.step ?? 0);
+  assert.ok(steps.length > 300 && Math.max(...steps) < 0.95, `the point moves ${Math.max(...steps).toFixed(2)} m in a frame`);
 });
 
 test('the shipped clips through the real sim: ten held chains show every contact and never snap', () => {

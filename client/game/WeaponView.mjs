@@ -50,6 +50,7 @@ import { createSunderBlade } from './sunderBlade.mjs';
 import { VORTEX_BLADES, createVortexBlade } from './vortexBlade.mjs';
 import { createWhirlBlade } from './whirlBlade.mjs';
 import { createChivalryBlade } from './chivalryBlade.mjs';
+import { createCutTrail, cutDrawn } from './cutTrail.mjs';
 import { FP_VORTEX, vortexSpinPose, vortexStartupPose } from './fpVortex.mjs';
 import { ULTIMATES } from '../../shared/src/ultimates.mjs';
 import { LocalSwordChain } from './localSwordChain.mjs';
@@ -1138,6 +1139,18 @@ export class WeaponView {
         }
         this.chivalryBlade.set(chivalryAt, this.combatPlayer?.spell, timeSec, { dt, strikes: this.chivalryArms.struck });
       }
+      // an ordinary cut: the streak its blade leaves across the view, hanging in it as the arms carry on
+      const cutting = combo && this.comboSource?.chainAt !== undefined && this.comboLast && this.combatPlayer?.alive !== false
+        ? cutDrawn(this.comboLast.since, { variant: this.comboLast.variant ?? 0 }) : null;
+      if (cutting || this.cutTrail) {
+        if (this.cutTrailOf !== this.productionInstance) {
+          this.cutTrail?.dispose();
+          this.cutTrail = createCutTrail(this.productionInstance, { blade: VORTEX_BLADES.firstPerson, trailParent: this.group.parent });
+          this.cutTrailOf = this.productionInstance;
+          for (const mesh of this.cutTrail.meshes) onViewLayer(mesh);
+        }
+        this.cutTrail.set(cutting, timeSec, { dt, hot: Boolean(this.sunderActive), broken: this.combatPlayer?.alive === false });
+      }
       // dizzy: the view rocks, slowly, and settles (roll only: the aim is where it was)
       const dizzy = this.dizzy ?? 0;
       if (dizzy > 0.01) motion.camera.roll += Math.sin(timeSec * 6.6) * 0.04 * dizzy;
@@ -1417,6 +1430,8 @@ export class WeaponView {
     this.vortexBlade = null;
     this.chivalryBlade?.dispose();
     this.chivalryBlade = this.chivalryBladeOf = null;
+    this.cutTrail?.dispose();
+    this.cutTrail = this.cutTrailOf = null;
     this.whirlBlade?.dispose();
     this.whirlBlade = null;
     this.whirlBladeOf = null;

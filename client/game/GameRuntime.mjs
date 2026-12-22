@@ -4161,7 +4161,7 @@ export class GameRuntime {
       this.remotePlayers.showRiposteBraceCue(event.targetId, event.at, () => {
         const from = this.#bodyPosition(event.playerId);
         const to = this.#bodyPosition(event.targetId);
-        if (point) this.effects.hitBurst(point, blowDirection(to, from), { strike: landsLike(strike), quality, travel, from, thrust: strike === STAB, heavy: event.level === 'elevated' });
+        if (point) this.effects.hitBurst(point, blowDirection(to, from), { strike: landsLike(strike), quality, travel, from, thrust: strike === STAB, crescent: false, heavy: event.level === 'elevated' });
         this.remotePlayers.flashHit(event.targetId);
       });
     }

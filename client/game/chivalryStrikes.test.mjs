@@ -118,25 +118,25 @@ test('let go after the stab, the arms and the blade show nothing of the slash th
   const arms = new ChivalryArms();
   const chain = { variant: CHIVALRY_CHAIN, startedAt: 10 };
   const lit = (t) => chivalryLights(arms.elapsed(t), arms.struck);
-  let gold = 0;
+  let prowess = 0;
   for (let t = 10; t < 11.6; t += FRAME) {
     const over = t >= 10 + SWORD_CHAIN.starts[1] - 1e-9;
     arms.step(t, { chain: over ? null : chain });
     if (!arms.swing) continue;
     const now = lit(t);
-    if (now.gold) gold = Math.max(gold, now.charge);
+    if (now.prowess) prowess = Math.max(prowess, now.charge);
     else assert.ok(now.charge === 0, `no element on the blade at ${(t - 10).toFixed(2)}`);
     if (over) assert.notEqual(now.ribbon, 'slash');
   }
-  assert.ok(gold > 0.9, 'the stab itself was lit');
+  assert.ok(prowess > 0.9, 'the stab itself was lit');
   assert.equal(arms.swing, null, 'and the arms have gone home');
 });
 
 test('each strike is lit as it lands: the stab\'s lance, the element along the slash, the spin\'s ribbon', () => {
   assert.equal(chivalryLights(NaN).charge, 0);
   const stab = chivalryLights(C1), slash = chivalryLights(C2), spin = chivalryLights(C3 - 0.1);
-  assert.ok(stab.ribbon === 'stab' && stab.gold && stab.lance === 1 && stab.lanceLight > 0.9);
-  assert.ok(slash.ribbon === 'slash' && !slash.gold && slash.charge > 0.99 && slash.lanceLight === 0);
+  assert.ok(stab.ribbon === 'stab' && stab.prowess && stab.gathered === 1 && stab.lance === 1 && stab.lanceLight > 0.9);
+  assert.ok(slash.ribbon === 'slash' && !slash.prowess && slash.charge > 0.99 && slash.lanceLight === 0);
   assert.ok(spin.ribbon === 'spin' && spin.charge < 0.01);
   // the element is not on the blade before the slash is committed, nor left there at the end
   assert.equal(chivalryLights(SWORD_CHAIN.starts[1]).charge, 0);

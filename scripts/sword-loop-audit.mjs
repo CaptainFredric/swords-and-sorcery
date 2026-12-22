@@ -18,7 +18,7 @@ import { requestSwordTechnique } from '../shared/sim/swordTechniqueLive.mjs';
 import { resolveSpellbladeState } from '../client/game/spellbladePose.mjs';
 import { resolveSpellbladeAnimationPlan } from '../client/game/spellbladeAnimationPlan.mjs';
 import { blendSeconds, blendWeights } from '../client/game/spellbladeBlend.mjs';
-import { KIND_CLIPS, STRIKE_CLIPS } from '../client/game/swordChainPresentation.mjs';
+import { CHOP, KIND_CLIPS, STRIKE_CLIPS } from '../client/game/swordChainPresentation.mjs';
 import { loadGlb, localPose, composeMotion, worldMatrices, apply } from './lib/glbPose.mjs';
 import { swordPoint } from './lib/glbSkin.mjs';
 
@@ -49,6 +49,8 @@ const { joint: HAND, tip: TIP } = swordPoint(model);
 const FEET = [model.byName.get('foot.L'), model.byName.get('foot.R')];
 // each cut's clip and its authored contact frame (where the blade crosses the knight's front), by kind
 const CLIP_CONTACT = KIND_CLIPS.map((clip) => ({ clip, time: STRIKE_CLIPS[clip].contact }));
+// (the heavy cut's own two clips, by where the cut before left the sword: their contact is theirs, not Slash_3's)
+const CHOPS = new Set(Object.values(CHOP.after));
 const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
 const world = {
@@ -258,7 +260,7 @@ export function run(name, { seconds, script, defender = false }) {
   const contacts = swings.map(({ strike, kind, startedAt }) => {
     const at = startedAt - t0 + SWORD_STRIKE_TIMES[strike];
     const frame = frames.reduce((best, f) => (Math.abs(f.t - at) < Math.abs(best.t - at) ? f : best), frames[0]);
-    const want = CLIP_CONTACT[kind];
+    const want = CHOPS.has(frame.clip) ? { clip: frame.clip, time: CHOP.contact } : CLIP_CONTACT[kind];
     const ref = sample([{ clip: want.clip, time: want.time, weight: 1 }]);
     const blade = (p) => { const v = [p.tip[0] - p.hand[0], p.tip[1] - p.hand[1], p.tip[2] - p.hand[2]]; const l = Math.hypot(...v); return v.map((x) => x / l); };
     const shownBlade = blade(frame), refBlade = blade(ref);

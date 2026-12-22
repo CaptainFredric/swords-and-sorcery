@@ -191,6 +191,9 @@ try{
   await poll(()=>evaluate(`${rt}?.localAuth?.ultimate==='one_hit_of_wonders' &&
     document.querySelector('#arena-gate').classList.contains('hidden')`),'equipped local Practice',45000);
   await click('#practice-drawer-close');
+  // Drawn small: a runner without a GPU managed two frames a second at full size, and the third-person moment of a short
+  // slam could pass between two of them unseen. What is checked is the camera and the body, frame by frame, not the picture.
+  await evaluate(`${rt}.renderer.setPixelRatio(.4)`);
   if(process.env.DISASTER_AERIAL_WINDUP_CHECK==='1'){
     // The acceptance is about the authored clip, not the provisional
     // Slash_3 used while the production GLB finishes downloading.

@@ -86,7 +86,7 @@ const ULTIMATE_WORDS = Object.freeze({
     lore: 'Every strike is a verdict delivered from above. Guard takes the weight of two blows; hardened Steel is less impressed.',
   },
   chivalry: {
-    line: 'Guard rises as Chivalry begins. For 10 seconds, Sprint, attack, Guard, Dash and cast together. Your sword gains its own three strikes: a stab that outreaches any other, a slash carrying the spell in hand, and a spin that strikes everyone around you. Attacks from the front are parried automatically, and from every side during the spin; each costs Guard stamina. Draw from three prepared spells; every swing readies the one in hand again. The spell you finish with stays equipped for the match.',
+    line: 'Guard rises as Chivalry begins. For 10 seconds, Sprint, attack, Guard, Dash and cast together. Your sword gains its own three strikes: a long stab whose point your Prowess carries on past the steel, a slash carrying the spell in hand, and a spin that strikes everyone around you. Attacks from the front are parried automatically, and from every side during the spin; each costs Guard stamina. Draw from three prepared spells; every swing readies the one in hand again. The spell you finish with stays equipped for the match.',
     facts: (u) => `${u.activeSec}s · stab, elemental slash, spin · 3 prepared spells · every swing readies your spell · no parry reel`,
     lore: 'The Spellblade sees no reason to choose between swordplay, sorcery and self-preservation. The schedule is someone else’s concern.',
   },

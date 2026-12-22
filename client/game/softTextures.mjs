@@ -56,6 +56,22 @@ export function shaftTexture(kind = 'shaft') {
   });
 }
 
+// a blade made of light (v: 0 where it leaves the steel, 1 its point): thin bright edges and a bright ridge, clear
+// between, coming up out of the steel it leaves
+export function ghostBladeTexture() {
+  return drawn('ghostBlade', 48, 128, (g, w, h) => {
+    const image = g.createImageData(w, h);
+    for (let y = 0; y < h; y += 1) for (let x = 0; x < w; x += 1) {
+      const v = 1 - (y + 0.5) / h, u = Math.abs((x + 0.5) / w * 2 - 1);
+      const a = (0.42 + 0.58 * Math.exp(-(((u - 0.86) / 0.13) ** 2)) + 0.4 * Math.exp(-((u / 0.12) ** 2))) * Math.min(1, v / 0.16) * Math.min(1, (1 - u) / 0.06);
+      // (hottest at the edges and the ridge)
+      const hot = Math.min(1, Math.max(0, (a - 0.42) * 1.5));
+      image.data.set([255, Math.round(225 + 30 * hot), Math.round(170 + 85 * hot), Math.round(255 * Math.min(1, Math.max(0, a)))], (y * w + x) * 4);
+    }
+    g.putImageData(image, 0, 0);
+  });
+}
+
 // a four-pointed star (a twinkle): a hot middle and four thin rays, the upright pair the longer
 export function starTexture() {
   return drawn('star', 128, 128, (g, w) => {

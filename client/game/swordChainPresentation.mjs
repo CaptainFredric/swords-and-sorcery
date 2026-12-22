@@ -15,8 +15,9 @@
 //     of one chain, and no cross-fade through the body;
 //   - not followed (let go), the strike is handed back to the stance from the far end of its follow-through, rather
 //     than swung on past it (the 89's forehand goes on round behind the knight's left shoulder there);
-//   - the heavy third strike's follow-through plays to its end at the chain's restart (the server's chain is over at
-//     its contact, the body's is not), and arrives on the Idle stance the next chain starts from.
+//   - the heavy third strike is one clip from the end of the cut before it to the chain's restart, on the chain's own
+//     clock (CHOP, tools/assets/build-heavy-cut.mjs): the server's chain is over at its contact, the body's is not, and
+//     arrives on the Idle stance the next chain starts from. (A model without it has Argon's bridge and Slash_3.)
 //
 // Nothing here changes when a blow lands: only which frame of the authored cut is shown at that moment.
 
@@ -57,6 +58,11 @@ export const BRIDGES = Object.freeze({
   Slash_1: Object.freeze({ Slash_2: Object.freeze({ clip: 'Slash_1_to_2', duration: 0.32, blend: 0.05 }), Slash_3: Object.freeze({ clip: 'Slash_1_to_3', duration: 0.36, blend: 0.05 }) }),
   Slash_2: Object.freeze({ Slash_3: Object.freeze({ clip: 'Slash_2_to_3', duration: 0.34, blend: 0.05 }), Slash_1: Object.freeze({ clip: 'Slash_2_to_1', duration: 0.32, blend: 0.05 }) }),
 });
+
+// The heavy cut (build-heavy-cut.mjs): from the far end of the cut before it, by where that left the sword, over the top
+// and down through the aim, home as the chain restarts. `contact`: seconds into it.
+export const CHOP = Object.freeze({ contact: SWORD_STRIKE_TIMES[2] - SWORD_CHAIN.starts[2], after: Object.freeze({ Slash_2: 'Chop_From_Right', Slash_1: 'Chop_From_Left' }) });
+export const CHOP_SEC = +(CHAIN_CYCLE - SWORD_CHAIN.starts[2]).toFixed(4);
 
 // The authored clip of each cut (0 the forehand, 1 the backhand, 2 the heavy strike), and so of each chain's strikes in
 // order (SWORD_CHAINS: the falling chain, then the rising one, which opens with the backhand from the left and comes
@@ -187,6 +193,8 @@ export function chainPresentation(player, serverNow) {
     const followed = committed > slot + 1 ? true : null;
     // (begun straight out of the Guard, the sword already up: the first strike picks up at the top of its raise)
     const raised = slot === 0 && fromGuard(player, startedAt);
+    const chop = slot === 2 && clips[2] === 'Slash_3' ? CHOP.after[clips[1]] : null;
+    if (chop) return { clip: chop, time: Math.min(CHOP_SEC, elapsed - SWORD_CHAIN.starts[2]), slot, blend: LINK_BLEND_SEC, blendFrom: clips[1], fallback: clips[2], fallbackTime: strikeClipTime(clips[2], 2, elapsed, { followed: false }) };
     if (slot > 0) {
       // handed on from the last strike's follow-through by Argon's bridge, then the raise from where it lands
       const bridge = bridgeTime(clips[slot - 1], clips[slot], slot, elapsed);
@@ -213,7 +221,8 @@ export function chainPresentation(player, serverNow) {
   // let go after a strike that could have been followed: held at the far end of its follow-through to the end of its
   // slot, then handed back to the stance (the Idle the knight stands in next, cross-faded over RECOVERY_SEC)
   if (!lastSlot && elapsed >= SWORD_CHAIN.starts[slot + 1]) return { clip: 'Idle', idle: true, time: 0, slot, blend: RECOVERY_SEC, recovering: true };
-  return { clip: clips[slot], slot, time: strikeClipTime(clips[slot], slot, elapsed, { followed: false }), recovering: true };
+  const last = { clip: clips[slot], slot, time: strikeClipTime(clips[slot], slot, elapsed, { followed: false }), recovering: true }, chop = lastSlot && clips[2] === 'Slash_3' ? CHOP.after[clips[1]] : null;
+  return chop ? { ...last, clip: chop, time: Math.min(CHOP_SEC, elapsed - SWORD_CHAIN.starts[2]), fallback: last.clip, fallbackTime: last.time } : last;
 }
 
 // On the move only the body above the hips swings (the legs keep their gait), so a cut loses what the strike's own hips
