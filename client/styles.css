@@ -655,6 +655,9 @@ body.took-steel::after{content:"";position:fixed;inset:0;z-index:50;pointer-even
 .bt-end-summary strong { font-family: Georgia, serif; font-size: 13px; letter-spacing: .1em; color: #f1dfae; }
 .bt-end-summary small { font-size: 11px; color: rgba(234, 220, 182, .72); }
 .bt-side-tag { font-size: 9px; font-weight: 900; letter-spacing: .1em; padding: 2px 4px; text-align: center; }
+/* (the side is a word where a place is a number: the row's first column has to hold it) */
+.final-row:has(> .bt-side-tag) { grid-template-columns: 38px 1fr 54px 54px 80px; }
+@container app (max-width: 640px) { .final-row:has(> .bt-side-tag) { grid-template-columns: 38px 1fr 40px 40px; } }
 .bt-side-tag.att { color: #74b6ff; }
 .bt-side-tag.def { color: #ff9c94; }
 

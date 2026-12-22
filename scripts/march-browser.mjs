@@ -79,7 +79,9 @@ try {
         bots:s.players.length-1,startSec:0}})()`), `battle ${tag}`, 15000);
     match.startSec = +((Date.now() - pressed) / 1000).toFixed(1);
     if (!match.orders) throw new Error(`${match.mode} says nothing of what it is for`);
-    if (promised && promised.mode !== match.mode) throw new Error(`promised ${promised.mode}, given ${match.mode}`);
+    // (what the button said is what is fought, and where)
+    const plain = (id) => id.toUpperCase().replace(/[-_]/g, ' ').replace(/\bTHE /g, '');
+    for (const part of promised ?? []) if (![match.mode, match.worldId].some((id) => plain(id) === plain(part))) throw new Error(`promised ${promised.join(' · ')}, given ${match.mode} · ${match.worldId}`);
     if (last === match.mode) throw new Error(`${match.mode} twice running`);
     last = match.mode;
     const won = i % 4 !== 3;
@@ -98,7 +100,7 @@ try {
     if (end.saved?.fought !== from + i + 1) throw new Error(`the march counts ${end.saved?.fought} battles after ${i + 1}`);
     console.log(`${tag} ${match.mode} · ${match.worldId} · ${match.team ?? 'alone'} · ${match.bots} bots · fighting ${match.startSec}s after the press · ${won ? 'won' : 'lost'} → ${end.next}${end.note ? ` (${end.note})` : ''}`);
     button = '#end-next';
-    promised = null;
+    promised = end.next.split(' · ');
   }
   await writeFile(join(out, 'march.json'), JSON.stringify({ march, errors }, null, 2));
   if (errors.length) throw new Error(`${errors.length} page errors: ${errors[0]}`);

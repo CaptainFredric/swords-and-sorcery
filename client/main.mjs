@@ -1039,7 +1039,7 @@ function marchOn(battle = nextBattle(readMarch(localStorage))) {
   const { mode, worldId, botSkill } = battle;
   const name = nameInput.value;
   const started = mode === 'BOT_DUEL' ? menuController.botDuel(name, { worldId, botSkill })
-    : mode === 'EDGE_OF_VICTORY' ? menuController.edgeOfVictory(name, botSkill)
+    : mode === 'EDGE_OF_VICTORY' ? menuController.edgeOfVictory(name, botSkill, worldId)
     : mode === 'SIEGE_BLADES' ? menuController.siegeBlades(name, { format: 'MATCH', matchRounds: 3, teamSize: 2, worldId, botSkill, team: 'AUTO', machine: 'random', experimentalDragOon: false })
     : menuController.breakthrough(name, { team: 'AUTO', teamSize: 3, worldId, botSkill });
   if (!runMenuAction(started, SCREEN_IDS.MAIN_MENU)) return;
@@ -1191,8 +1191,8 @@ function updateEnd(snapshot) {
     const won = Boolean(snapshot.winnerTeam && snapshot.winnerTeam === me?.team);
     winnerTitle.textContent = snapshot.winnerTeam ? (won ? 'VICTORY' : 'DEFEAT') : 'STALEMATE';
     finalBoard.innerHTML = `<div class="bt-end-summary"><strong>THE HIGH GROUNDS · AZURE ${Math.floor(scores.ATTACKERS)} : CRIMSON ${Math.floor(scores.DEFENDERS)}</strong><small>${escapeHtml(snapshot.finishReason ?? 'territory')}</small></div>`
-      + [...snapshot.players].sort((a,b) => b.kills - a.kills)
-        .map(p => `<div class="final-row"><b>${escapeHtml(p.name)}</b><strong>${p.kills} K</strong><em>${p.deaths} D</em></div>`).join('');
+      + [...snapshot.players].sort((a, b) => (a.team === me?.team ? -1 : 1) - (b.team === me?.team ? -1 : 1) || b.kills - a.kills || a.deaths - b.deaths)
+        .map((p) => `<div class="final-row ${p.id === socket.playerId ? 'you' : ''}"><span class="bt-side-tag ${p.team === 'DEFENDERS' ? 'def' : 'att'}">${p.team === 'DEFENDERS' ? 'CRIM' : 'AZUR'}</span><b>${escapeHtml(p.name)}</b><strong>${p.kills} K</strong><em>${p.deaths} D</em><small>${p.parries} parries</small></div>`).join('');
     seekAnotherButton.classList.add('hidden');
     rematchButton.classList.remove('hidden');
     rematchButton.textContent = 'PLAY AGAIN';

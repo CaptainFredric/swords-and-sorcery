@@ -274,9 +274,9 @@ export class MenuController {
     return this.#withName(rawName, (name) => this.socket.createPublicRoom(name, settings));
   }
 
-  edgeOfVictory(rawName, botSkill = null) {
+  edgeOfVictory(rawName, botSkill = null, arena = this.edgeArena()) {
     const skill = botSkill ? botSkillId(botSkill) : this.breakthroughSkill();
-    return this.#withName(rawName, (name) => this.socket.startSolo('EDGE_OF_VICTORY', name, this.edgeArena(), skill));
+    return this.#withName(rawName, (name) => this.socket.startSolo('EDGE_OF_VICTORY', name, arena, skill));
   }
 
   botDuel(rawName, { worldId = this.soloArena(), botSkill = this.botSkill() } = {}) {
