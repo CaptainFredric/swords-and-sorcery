@@ -190,6 +190,8 @@ try {
       await writeFile(join(out, 'frames', `f${String(i).padStart(4, '0')}.jpg`), Buffer.from(r.data, 'base64'));
       await sleep(gap);
     }
+    // SS_AFTER: as SS_PROBE, once the clip is filmed
+    if (process.env.SS_AFTER) console.log('[after]', JSON.stringify(await evaluate(process.env.SS_AFTER)));
     await evaluate("window.__cap.follow=null;document.querySelector('#cap-clean')?.remove();true");
   }
   // where the triangles are: the world renderer's own meshes, largest first

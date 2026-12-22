@@ -129,7 +129,7 @@ import { BastionBreachRenderer } from '../worlds/BastionBreachRenderer.mjs';
 import { BlackbellFoundryRenderer } from '../worlds/BlackbellFoundryRenderer.mjs';
 import { OuterworksRenderer } from '../worlds/OuterworksRenderer.mjs';
 import { HighGroundsRenderer } from '../worlds/HighGroundsRenderer.mjs';
-import {RestlessDayRenderer} from '../worlds/RestlessDayRenderer.mjs';
+import {RestlessDayRenderer,restlessSun} from '../worlds/RestlessDayRenderer.mjs';
 import { CourtOfMeritRenderer, COURT_OF_MERIT_LIGHTING } from '../worlds/CourtOfMeritRenderer.mjs';
 
 import {
@@ -157,6 +157,9 @@ const FLIGHT_SIGHT_NEAR = 0.12;
 // the sun's shadows cover this far around you (a box this many metres from the middle to each side), and follow you:
 // crisp where you fight instead of soft over the whole arena
 const SHADOW_REACH = 16;
+const _seen = new THREE.Sphere();
+const _seenAt = new THREE.Vector3();
+const _viewed = new THREE.Matrix4();
 const _sunLook = new THREE.Matrix4();
 const _sunFocus = new THREE.Vector3();
 const _sunOrigin = new THREE.Vector3(0, 0, 0);
@@ -275,7 +278,10 @@ export class GameRuntime {
     this.camera = new THREE.PerspectiveCamera(78, view.width / view.height, 0.05, 180);
     this.scene.add(this.camera);
     this.dragOonEffects = new DragOonFieldEffects(this.scene, this.camera);
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: true });
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    // (asking whether a shader built, as it is first used, makes the page wait for the graphics driver to finish it: a
+    // stutter the first time anything new is seen. ?shaders asks anyway, to read a broken one's log)
+    this.renderer.debug.checkShaderErrors = Boolean(globalThis.location?.search?.includes('shaders'));
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, this.view.pixelRatioCap));
     this.renderer.setSize(view.width, view.height);
     this.renderer.shadowMap.enabled = true;
@@ -897,7 +903,10 @@ export class GameRuntime {
       return true;
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      if (this.worldError !== message) this.hud.flashText('INCOMPATIBLE WORLD', 'danger');
+      if (this.worldError !== message) {
+        this.hud.flashText('INCOMPATIBLE WORLD', 'danger');
+        console.error(`The world ${worldId} could not be built:`, error);
+      }
       this.worldError = message;
       this.activeWorld = null;
       this.playing = false;
@@ -1781,8 +1790,15 @@ export class GameRuntime {
         this.hud.flashText('SIEGE LADDER DEPLOYED','gold',800);
         this.#play(wallClangRecipe(Math.random),this.#bodyPosition(this.playerId),0.55);
       }
+      if(event.type==='restlessLadderThrown'){
+        const mine=event.playerId===this.playerId;
+        this.hud.flashText(mine?'LADDER THROWN DOWN':'A LADDER IS THROWN DOWN',mine?'gold':'red',900);
+        this.#play(wallClangRecipe(Math.random),event.position,.8);
+      }
       if(event.type==='restlessCurtainBreached'){
-        this.hud.flashText(event.wall==='outer'?'OUTER CURTAIN BREACHED':'INNER CURTAIN BREACHED · STORM THE COURT','gold',1600);
+        const gate=event.wall==='outer'?'OUTER GATE':'INNER GATE';
+        this.hud.flashText(`${gate} ${event.how==='opened'?'OPENED FROM WITHIN':'BROKEN DOWN'}${event.wall==='outer'?'':' · STORM THE COURT'}`,'gold',1800);
+        this.#play(wallClangRecipe(Math.random),{x:0,y:2,z:event.wall==='outer'?-24:22},1);
       }
       if(event.type==='renownerCoinImpact'&&event.point){
         this.effects.wallClang?.(event.point);
@@ -5315,10 +5331,13 @@ export class GameRuntime {
       this.#viewInHelm(nowMs, dt);
       this.camera.position.set(this.localState.position.x, this.localState.position.y + POSTURES.standing.camera, this.localState.position.z);
       this.camera.rotation.z = 0;
+      // (the match is over, but its ending is still being played, and I am in the cast like anyone else)
+      if (this.restlessFinale) this.remotePlayers.showSelf(this.localAuth, { position: this.localState.position, yaw: this.localAuth.yaw, pitch: 0 }, this.socket.serverNow(), nowMs, dt, true);
       this.#setFov(this.view.fov + (this.weapon.update(timeSec, dt).fov - FP_MOTION.baseFov) * this.view.cameraMotion);
     }
     // (from where they are seen, and how magnified: a knight far off as it looks has his cloth stepped with less detail)
-    this.remotePlayers.update(nowMs, dt, { from: this.camera.position, zoom: Math.tan(FP_MOTION.baseFov * Math.PI / 360) / Math.tan(this.camera.fov * Math.PI / 360) });
+    // (and whether they were in the last view drawn, a cape's reach round them and all: one out of it needs less)
+    this.remotePlayers.update(nowMs, dt, { sees: this.lastView ? (p) => this.lastView.intersectsSphere(_seen.set(_seenAt.set(p.x, p.y + 1, p.z), 2.6)) : null, from: this.camera.position, zoom: Math.tan(FP_MOTION.baseFov * Math.PI / 360) / Math.tan(this.camera.fov * Math.PI / 360) });
     this.valkyrieAuras.update(this.socket.serverNow(),this.latestSnapshot?.players,
       id=>this.#bodyPosition(id),this.remotePlayers.self?.root?.visible?null:this.playerId);
     // my own Whirl's revolutions, heard as each begins (another knight's are RemotePlayers' onWhirlTurn)
@@ -5413,8 +5432,10 @@ export class GameRuntime {
       const length=Math.max(1,this.latestSnapshot?.matchSeconds??780);
       if(Number.isFinite(deadline)){
         const daylight=Math.max(0,Math.min(1,(deadline-this.socket.serverNow())/length));
-        const elevation=0.14+0.92*daylight;
-        this.sunOffset.set(-55*Math.cos(elevation)-10*(1-daylight),70*Math.sin(elevation)+8,-25+10*(1-daylight)).setLength(48);
+        this.sunOffset.set(...restlessSun(daylight).light).setLength(48);
+        const strength=.6+.4*Math.min(1,daylight*1.6);
+        this.sun.intensity=2.25*strength;
+        this.hemi.intensity=1.75*(.86+.14*Math.min(1,daylight*1.6));
       }
     }
     const ramPose=this.world?.soFistication?.presentationData;
@@ -5906,12 +5927,23 @@ export class GameRuntime {
 
   #startRestlessFinale(kind) {
     this.#clearRestlessFinale();
-    const finale = createRestlessFinale(kind, this.latestSnapshot, performance.now());
+    const finale = createRestlessFinale(kind, this.latestSnapshot, performance.now(), { clear: (from, to) => this.#stoneBetween(from, to) === 1 });
     this.restlessFinale = finale;
     if (this.remotePlayers) this.remotePlayers.restlessFinale = finale;
     if (kind === 'sundown' && this.scene) {
       this.restlessZPool = createSleepZPool(THREE, this.scene, 24);
     }
+  }
+
+  /** How far along the way from one point to another the arena's stone lets a camera go (1: all of it). */
+  #stoneBetween(from, to) {
+    const a = [from.x, from.y, from.z], b = [to.x, to.y, to.z];
+    let far = 1;
+    for (const box of this.activeWorld?.solids ?? []) {
+      const hit = segmentAabbHit(a, b, box);
+      if (hit && hit.t < far) far = hit.t;
+    }
+    return far;
   }
 
   #clearRestlessFinale() {
@@ -5926,7 +5958,9 @@ export class GameRuntime {
     if (this.restlessFinale) {
       const sample = sampleRestlessFinale(this.restlessFinale, performance.now());
       if (sample) {
-        camera.position.set(sample.pos.x, sample.pos.y, sample.pos.z);
+        // (never through a wall: brought in along its own line to just this side of whatever stands there)
+        const room = this.#stoneBetween(sample.look, sample.pos), reach = room < 1 ? Math.max(.12, room - .05) : 1;
+        camera.position.set(sample.look.x + (sample.pos.x - sample.look.x) * reach, sample.look.y + (sample.pos.y - sample.look.y) * reach, sample.look.z + (sample.pos.z - sample.look.z) * reach);
         camera.lookAt(sample.look.x, sample.look.y, sample.look.z);
         camera.updateMatrixWorld(true);
         firstPerson = false;
@@ -5971,14 +6005,20 @@ export class GameRuntime {
     const clear=Boolean(firstPerson&&this.localAuth?.alive&&this.localAuth?.operatingBallistaId&&(this.siegeView==='clear'||this.clearBlend>.02));
     if(ballista)ballista.renderMountedView(clear,()=>renderer.render(scene,camera),camera);
     else renderer.render(scene,camera);
+    // (what this view took in; with several cameras on one match, inspection's, every knight may be in one of them)
+    this.lastView = this.socket.inspectionAvailable ? null
+      : (this.lastView ?? new THREE.Frustum()).setFromProjectionMatrix(_viewed.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     if(!firstPerson)return;
     const background = scene.background;
     const shadows = renderer.shadowMap.autoUpdate;
     const clears = renderer.autoClear;
+    const places = scene.matrixWorldAutoUpdate;
     // (a background colour would clear what the first pass drew)
     scene.background = null;
     renderer.autoClear = false;
     renderer.shadowMap.autoUpdate = false;
+    // (nothing has moved since the pass before: every place in the scene is already worked out)
+    scene.matrixWorldAutoUpdate = false;
     renderer.clearDepth();
     camera.layers.set(VIEW_LAYER);
     try {
@@ -5987,6 +6027,7 @@ export class GameRuntime {
       camera.layers.set(0);
       renderer.autoClear = clears;
       renderer.shadowMap.autoUpdate = shadows;
+      scene.matrixWorldAutoUpdate = places;
       scene.background = background;
     }
   }

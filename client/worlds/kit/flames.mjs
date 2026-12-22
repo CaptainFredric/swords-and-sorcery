@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { KIT_PALETTE as P } from './facetKit.mjs';
+import { softGlow } from './softGlow.mjs';
 
 // Fire and glow for a world's furnishings: a faceted flame that flickers over each lantern and brazier with a soft
 // additive glow round it, and a faint cyan glow over each patch of fungus. No lights (a camp of braziers would be a
@@ -29,6 +30,7 @@ export class FlameSet {
     this.flameMaterial = new THREE.MeshBasicMaterial({ color: P.flame, transparent: true, opacity: 0.92 });
     this.glowMaterial = new THREE.MeshBasicMaterial({ color: 0xffb35a, transparent: true, opacity: 0.14, depthWrite: false, blending: THREE.AdditiveBlending });
     this.runeGlowMaterial = new THREE.MeshBasicMaterial({ color: P.rune, transparent: true, opacity: 0.16, depthWrite: false, blending: THREE.AdditiveBlending });
+    for (const m of [this.glowMaterial, this.runeGlowMaterial]) softGlow(m);
     this.flames = flames.map(({ position, scale = 1 }, index) => ({ position: new THREE.Vector3(...position), scale, phase: index * 1.27 }));
     this.flameMesh = instanced(this.flameGeometry, this.flameMaterial, this.flames.length, 'furnishing-flames');
     this.glowMesh = instanced(this.glowGeometry, this.glowMaterial, this.flames.length, 'furnishing-flame-glows');

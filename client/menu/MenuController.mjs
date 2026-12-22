@@ -268,8 +268,8 @@ export class MenuController {
     return this.#withName(rawName, (name) => this.socket.startSolo('EDGE_OF_VICTORY', name, 'ruined-keep', skill));
   }
 
-  botDuel(rawName) {
-    return this.#withName(rawName, (name) => this.socket.startSolo('BOT_DUEL', name, this.soloArena(), this.botSkill()));
+  botDuel(rawName, { worldId = this.soloArena(), botSkill = this.botSkill() } = {}) {
+    return this.#withName(rawName, (name) => this.socket.startSolo('BOT_DUEL', name, worldId, botSkill));
   }
 
   breakthrough(rawName, options = null) {

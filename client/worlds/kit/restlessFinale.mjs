@@ -21,7 +21,18 @@ const distXZ = (a, b) => Math.hypot((a?.x ?? 0) - (b?.x ?? 0), (a?.z ?? 0) - (b?
 // Spellblade GLB forward direction is (-sin(yaw), 0, -cos(yaw)).
 const yawToward = (from, to) => Math.atan2(-(to.x - from.x), -(to.z - from.z));
 
-export function createRestlessFinale(kind, snapshot = null, nowMs = 0) {
+// The marks round the empty dais: where the cast stands for the surrender, [across, short of the dais' middle]. The
+// camera cuts to them, so nobody is seen to jump; without marks the scene played wherever the last blow found them.
+const MARKS = Object.freeze({
+  defenders: Object.freeze([[-0.4, 11], [-3.7, 10], [3.5, 10.2], [-6.6, 10.6], [6.7, 10.8]]),
+  others: Object.freeze([[-8.4, 12.4], [8.6, 12.2], [-7.8, 14.2], [8.2, 14.4], [0, 16]]),
+});
+// into the sunset (the sun goes down in the south-west), and what to try when stone stands in the way of that
+const SUNDOWN_ANGLES = [2.33, 1.75, 2.9, 1.15, 3.5, 0, -0.8, 4.2];
+const cameraAt = (center, angle, rad, h) => ({ x: center.x + Math.sin(angle) * rad, y: center.y + h, z: center.z - Math.cos(angle) * rad });
+
+/** `clear(from, to)`: whether nothing solid stands between two points (the arena's own), for choosing a side to film from. */
+export function createRestlessFinale(kind, snapshot = null, nowMs = 0, { clear = () => true } = {}) {
   const players = Array.isArray(snapshot?.players) ? snapshot.players : [];
   const attackers = players
     .filter((p) => p && p.team === 'ATTACKERS' && p.position)
@@ -33,27 +44,40 @@ export function createRestlessFinale(kind, snapshot = null, nowMs = 0) {
   const sleepOffsets = new Map();
   if (kind === 'sundown') {
     attackers.forEach((p, idx) => sleepOffsets.set(p.id, idx * 0.45));
-    const anchorList = attackers.length ? attackers : players.filter((p) => p?.position);
-    let cx = 0, cy = 0, cz = -48;
-    let span = 14;
-    if (anchorList.length) {
-      cx = anchorList.reduce((s, p) => s + p.position.x, 0) / anchorList.length;
-      cy = anchorList.reduce((s, p) => s + (p.position.y ?? 0), 0) / anchorList.length;
-      cz = anchorList.reduce((s, p) => s + p.position.z, 0) / anchorList.length;
-      const maxD = anchorList.reduce((m, p) => Math.max(m, distXZ(p.position, { x: cx, z: cz })), 0);
-      span = Math.max(12, Math.min(28, maxD + 8));
+    // the shot is of knights, not of the empty grass midway between them: the attacker with most of the others about them,
+    // on their own feet if any is
+    const up = attackers.filter((p) => p.alive !== false);
+    const cast = up.length ? up : attackers;
+    const about = (p) => cast.filter((q) => distXZ(p.position, q.position) < 13);
+    const leadSleeper = [...cast].sort((a, b) => about(b).length - about(a).length)[0] ?? null;
+    const group = leadSleeper ? about(leadSleeper) : players.filter((p) => p?.position);
+    const mean = (axis, fallback) => (group.length ? group.reduce((sum, p) => sum + (p.position[axis] ?? 0), 0) / group.length : fallback);
+    // (weighted to the lead: the pat on the head is what the shot ends on)
+    const center = { x: mean('x', 0), y: mean('y', 0) + 0.9, z: mean('z', -48) };
+    if (leadSleeper) for (const axis of ['x', 'z']) center[axis] = lerp(center[axis], leadSleeper.position[axis], 0.5);
+    const spread = group.reduce((m, p) => Math.max(m, distXZ(p.position, center)), 0);
+    const span = Math.max(9, Math.min(17, spread + 6));
+    const ready = defenders.filter((p) => p.alive !== false);
+    const patDefender = leadSleeper
+      ? [...(ready.length ? ready : defenders)].sort((a, b) => distXZ(a.position, leadSleeper.position) - distXZ(b.position, leadSleeper.position))[0] ?? null
+      : null;
+    const openness = (base) => [-0.7, -0.35, 0, 0.35, 0.7].filter((turn) => clear({ ...center }, cameraAt(center, base + turn, span * 0.9, 4.5))).length;
+    const base = SUNDOWN_ANGLES.map((angle, i) => [angle, openness(angle), i]).sort((a, b) => b[1] - a[1] || a[2] - b[2])[0][0];
+    // the defender goes to them, on the side away from the camera, and stands over them
+    let patMark = null;
+    if (leadSleeper && patDefender) {
+      const from = { x: leadSleeper.position.x - Math.sin(base + 1.1) * 0.85, y: leadSleeper.position.y ?? 0, z: leadSleeper.position.z + Math.cos(base + 1.1) * 0.85 };
+      patMark = { ...from, yaw: yawToward(from, leadSleeper.position) };
     }
-    const leadSleeper = attackers[0] ?? null;
-    const patDefender = leadSleeper && defenders.length
-      ? [...defenders].sort((a, b) => distXZ(a.position, leadSleeper.position) - distXZ(b.position, leadSleeper.position))[0]
-      : (defenders[0] ?? null);
 
     return {
       kind: 'sundown',
       startMs: nowMs,
-      center: { x: cx, y: cy + 0.9, z: cz },
+      center,
       radius: span,
-      height: Math.max(7.5, Math.min(14, span * 0.55)),
+      base,
+      lead: leadSleeper ? { ...leadSleeper.position } : null,
+      patMark,
       sleepOffsets,
       sleeperIds: attackers.map((p) => p.id),
       leadSleeperId: leadSleeper?.id ?? null,
@@ -73,12 +97,13 @@ export function createRestlessFinale(kind, snapshot = null, nowMs = 0) {
   const attPool = attackers.filter((p) => p.alive !== false).length
     ? attackers.filter((p) => p.alive !== false)
     : attackers;
-  const kneeler = defPool[0] ?? defenders[0] ?? null;
-  const defOrder = [...defPool].sort((a, b) => {
-    if (a.id === kneeler?.id) return -1;
-    if (b.id === kneeler?.id) return 1;
-    return distXZ(a.position, dais) - distXZ(b.position, dais);
-  });
+  // whoever stood nearest to it takes it hardest
+  const defOrder = [...defPool].sort((a, b) => distXZ(a.position, dais) - distXZ(b.position, dais));
+  const kneeler = defOrder[0] ?? null;
+  const mark = ([across, short], i = 0) => ({ x: dais.x + across, y: 0, z: dais.z - short, i });
+  const facingDais = (at) => yawToward(at, { x: dais.x + (at.x - dais.x) * 0.3, z: dais.z });
+  const marks = new Map();
+  defOrder.slice(0, MARKS.defenders.length).forEach((p, i) => { const at = mark(MARKS.defenders[i]); marks.set(p.id, { ...at, yaw: facingDais(at) }); });
   const usedAttackers = new Set();
   const comfortPairs = [];
   const comfortByAttacker = new Map();
@@ -92,7 +117,7 @@ export function createRestlessFinale(kind, snapshot = null, nowMs = 0) {
     usedAttackers.add(att.id);
     // Stand neatly to the side (slightly toward the -Z camera) so both silhouettes read clearly.
     const side = i % 2 === 0 ? 1 : -1;
-    const defPos = { x: def.position.x, y: def.position.y ?? 0, z: def.position.z };
+    const at = marks.get(def.id), defPos = { x: at.x, y: at.y, z: at.z };
     const standPos = { x: defPos.x + side * 0.84, y: defPos.y, z: defPos.z - 0.16 };
     const pair = {
       attackerId: att.id,
@@ -108,8 +133,11 @@ export function createRestlessFinale(kind, snapshot = null, nowMs = 0) {
     comfortPairs.push(pair);
     comfortByAttacker.set(att.id, pair);
   }
+  attPool.filter((p) => !usedAttackers.has(p.id)).slice(0, MARKS.others.length)
+    .forEach((p, i) => { const at = mark(MARKS.others[i]); marks.set(p.id, { ...at, yaw: facingDais(at) }); });
   return {
     kind: 'renowner-destroyed',
+    marks,
     startMs: nowMs,
     center: { x: dais.x, y: (dais.y ?? 1.4) + 1.2, z: dais.z },
     radius: 13.0,
@@ -133,21 +161,20 @@ export function sampleRestlessFinale(finale, nowMs) {
   if (!finale) return null;
   const elapsed = Math.max(0, (nowMs - finale.startMs) / 1000);
   if (finale.kind === 'sundown') {
-    // Wide slow panning sweep across the field/courtyard that smoothly eases toward the lead sleeper.
-    const panT = smoothstep(Math.min(1, elapsed / 6.0));
-    const angle = lerp(-0.85, 0.95, panT) + Math.sin(elapsed * 0.25) * 0.08;
-    const rad = finale.radius * lerp(1.05, 0.72, smoothstep(Math.min(1, (elapsed - 1.5) / 4.0)));
-    const h = finale.height * lerp(1.0, 0.62, smoothstep(Math.min(1, (elapsed - 1.8) / 3.8)));
+    // A slow sweep round the sleepers, high at first to show how many of them there are, coming down and in to the one
+    // being patted on the head, with the last of the sun behind them wherever the walls allow it.
+    const panT = smoothstep(Math.min(1, elapsed / 6.5));
+    const close = smoothstep(Math.min(1, (elapsed - 0.9) / 4.2));
+    const angle = finale.base + lerp(-0.62, 0.42, panT);
+    const rad = lerp(finale.radius * 1.05, 5.2, close);
+    const h = lerp(finale.radius * 0.5, 1.3, close);
+    const on = finale.lead ? { x: lerp(finale.center.x, finale.lead.x, close), y: lerp(finale.center.y, (finale.lead.y ?? 0) + 0.7, close), z: lerp(finale.center.z, finale.lead.z, close) } : finale.center;
     return {
-      pos: {
-        x: finale.center.x + Math.sin(angle) * rad,
-        y: finale.center.y + h,
-        z: finale.center.z - Math.cos(angle) * rad,
-      },
+      pos: cameraAt(on, angle, rad, h),
       look: {
-        x: finale.center.x,
-        y: finale.center.y,
-        z: finale.center.z,
+        x: on.x,
+        y: on.y + 0.5 * close,
+        z: on.z,
       },
       elapsed,
       phase: elapsed < RESTLESS_FINALE_GOODNIGHT_SEC ? 'falling-asleep' : 'goodnight',
@@ -170,8 +197,8 @@ export function sampleRestlessFinale(finale, nowMs) {
   const lookZ = speakerPair
     ? lerp((speakerPair.defenderPos.z + finale.center.z) * 0.5, speakerPair.defenderPos.z, 0.45 * focusT)
     : finale.center.z;
-  const angle = Math.PI + lerp(-0.55, 0.48, smoothstep(Math.min(1, elapsed / 6.5))) + elapsed * 0.03;
-  const rad = finale.radius * lerp(0.95, speakerPair ? 0.58 : 0.86, smoothstep(Math.min(1, elapsed / 4.5)));
+  const angle = Math.PI + lerp(-0.24, 0.2, smoothstep(Math.min(1, elapsed / 6.5))) + elapsed * 0.008;
+  const rad = finale.radius * lerp(0.95, speakerPair ? 0.42 : 0.86, smoothstep(Math.min(1, elapsed / 4.5)));
   const anchorZ = speakerPair ? Math.min(lookZ, speakerPair.defenderPos.z - 0.5) : lookZ;
   const h = lerp(finale.height * 0.78, speakerPair ? 2.15 : finale.height, focusT);
   return {
@@ -191,7 +218,16 @@ export function sampleRestlessFinale(finale, nowMs) {
 
 /** Client-side cinematic placement for attackers walking over to comfort defenders. */
 export function sampleRestlessActorPlacement(playerId, finale, elapsed = 0, basePos = null, baseYaw = 0) {
-  if (!finale || finale.kind !== 'renowner-destroyed') return null;
+  if (!finale) return null;
+  if (finale.kind === 'sundown') {
+    if (playerId !== finale.patDefenderId || !finale.patMark) return null;
+    // over to the sleeper at a walk, then still
+    const at = finale.patMark, walk = smoothstep(clamp01(elapsed / 1.7)), back = 2.6 * (1 - walk);
+    return { x: at.x + Math.sin(at.yaw) * back, y: at.y, z: at.z + Math.cos(at.yaw) * back, yaw: at.yaw,
+      walk: walk < 0.97 ? { x: -Math.sin(at.yaw) * 1.7, y: 0, z: -Math.cos(at.yaw) * 1.7 } : null };
+  }
+  const own = finale.marks?.get(playerId);
+  if (own) return { x: own.x, y: own.y, z: own.z, yaw: own.yaw };
   const pair = finale.comfortByAttacker?.get(playerId);
   if (!pair) return null;
   const walkT = smoothstep(clamp01(elapsed / 1.25));
@@ -211,7 +247,9 @@ export function sampleRestlessActorPlacement(playerId, finale, elapsed = 0, base
     : baseYaw;
   const turnT = smoothstep(clamp01((elapsed - 0.55) / 0.65));
   const yaw = lerpAngle(travelYaw, pair.standYaw, turnT);
-  return { x, y, z, yaw };
+  const far = distXZ({ x: startX, z: startZ }, pair.standPos);
+  const walk = walkT < 0.97 && far > 0.3 ? { x: (pair.standPos.x - startX) / far * 1.7, y: 0, z: (pair.standPos.z - startZ) / far * 1.7 } : null;
+  return { x, y, z, yaw, walk };
 }
 
 /** Procedural bone-turn additions for Restless Day ending poses (defenders, comforting attackers & head-patting).

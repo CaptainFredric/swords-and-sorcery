@@ -365,7 +365,7 @@ test('10. some sort of error: the defeat screen\'s, never an ordinary fall; neve
   assert.match(main, /const endCaption = new MenuCaption\(endScreen, \{ place: 'end-caption' \}\);/);
   assert.match(main, /const plan = captionPlan\(say\.line, \{ beats: said\.beats \}\);\n\s+if \(plan\) endCaption\.show\(\{ text: plan\.text, delay: said\.delay \+ plan\.after/);
   assert.match(main, /endCaption\.setEnabled\(view\.subtitles\);/);
-  assert.match(main, /hud\.hide\(\);\n\s+setPracticeVisible\(false\);\n\s+updateEnd\(snapshot\);/, 'the HUD is put away before the screen speaks');
+  assert.match(main, /hud\.hide\(\);\n\s+setPracticeVisible\(false\);\n(?:\s+if \(endingPlays\(snapshot\)\) [^\n]+\n)?\s+updateEnd\(snapshot\);/, 'the HUD is put away before the screen speaks');
   // a passing line: held to the gap between sentences (so never on top of what he said as he fell), and one only
   assert.equal(voiceLine('someError').priority, 'normal');
   assert.ok(!VOICE_LINES.someError.interrupts);

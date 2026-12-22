@@ -201,6 +201,13 @@ export function matchInfoText(snapshot, serverNow) {
   return `FIRST TO ${snapshot?.scoreToWin ?? 10}  ·  ${mins}:${secs}`;
 }
 
+// words on the screen, written only when they change: the same words written again still make the page lay itself out
+// again, and most of these are written every frame
+function say(element, words) {
+  const text = String(words ?? '');
+  if (element.textContent !== text) element.textContent = text;
+}
+
 export class HUD {
   constructor() {
     this.root = document.querySelector('#hud');
@@ -555,7 +562,7 @@ export class HUD {
     const hp = Math.max(0, Math.min(100, local.health));
     const drag = (local.operatingDragOonId || local.aboardDragOonId) ? ' · DRAG-OON THERMAL' : '';
     const maxCap = Number.isFinite(local.maxHealth) && local.maxHealth < 100 ? ` [MAX ${Math.ceil(local.maxHealth)}]` : '';
-    this.healthValue.textContent = `${Math.ceil(hp)}${maxCap}`;
+    say(this.healthValue, `${Math.ceil(hp)}${maxCap}`);
     this.healthFill.style.width = `${hp}%`;
     this.armour?.classList.toggle('max-hp-reduced', Number.isFinite(local.maxHealth) && local.maxHealth < 99.5);
     this.armour?.setAttribute('data-max-hp-title', drag);
@@ -576,10 +583,10 @@ export class HUD {
 
     const guard = Math.max(0, Math.min(100, local.guardStamina));
     this.guardFill.style.width = `${guard}%`;
-    this.guardLabel.textContent = (local.staggerUntil ?? 0) > serverNow ? 'GUARD · STAGGERED'
+    say(this.guardLabel, (local.staggerUntil ?? 0) > serverNow ? 'GUARD · STAGGERED'
       : local.guarding && local.sprinting ? 'GUARD + SPRINT'
         : local.guarding ? 'GUARDING' : local.sprinting ? 'SPRINTING'
-          : guard < SPRINT.restartStamina ? 'GUARD · WINDED' : 'GUARD · STAMINA';
+          : guard < SPRINT.restartStamina ? 'GUARD · WINDED' : 'GUARD · STAMINA');
     // balance lost: a thin bar under the stamina, filling toward the break (red and pulsing near it)
     const stagger = Math.max(0, Math.min(1, (local.stagger?.level ?? 0) / STAGGER.max));
     if (this.staggerFill) {
@@ -608,7 +615,7 @@ export class HUD {
       this.spell.dataset.face = face;
       this.spell.dataset.spell = spell.id;
       this.spell.classList.toggle('fist', cooling);
-      this.spellLabel.textContent = cooling ? 'GAUNTLET' : (spell.short ?? spell.label).toUpperCase();
+      say(this.spellLabel, cooling ? 'GAUNTLET' : (spell.short ?? spell.label).toUpperCase());
       this.spellIcon.innerHTML = iconSvg(cooling ? 'gauntlet' : spell.id);
       if (this.spellBadge) this.spellBadge.innerHTML = cooling ? iconSvg(spell.id) : '';
     }
@@ -622,19 +629,18 @@ export class HUD {
     if(this.dash.dataset.face!==dashFace){
       this.dash.dataset.face=dashFace;
       this.dash.querySelector('.ability-icon').innerHTML=iconSvg(dashFace);
-      this.dash.querySelector('em').textContent=inFlight?'FLIGHT DASH':'DASH';
+      say(this.dash.querySelector('em'), inFlight?'FLIGHT DASH':'DASH');
     }
     this.#ability(this.dash,inFlight?0:Math.max(0,local.dashReadyAt-serverNow));
     const flightDashActive=Boolean(inFlight&&flightMachine?.offensiveRun);
     this.dash.classList.toggle('active',flightDashActive);
-    if(inFlight)this.dash.querySelector('strong').textContent=
-      flightDashActive?'DASHING':flightMachine?.runGroundPhase==='SPINUP'?'SPINNING':'READY';
+    if(inFlight)say(this.dash.querySelector('strong'), flightDashActive?'DASHING':flightMachine?.runGroundPhase==='SPINUP'?'SPINNING':'READY');
     // the real cooldown counts down as in a match; the yard's mark says why the key works anyway
     this.spell.classList.toggle('practice', practiceOverride(local, 'spell', serverNow, practice));
     this.dash.classList.toggle('practice', !inFlight&&practiceOverride(local, 'dash', serverNow, practice));
     this.#ultimate(local, serverNow, practice);
     this.#armour(steelStrength(local.steel, serverNow), local.steel?.calledAt);
-    this.matchInfo.textContent = matchInfoText(snapshot, serverNow);
+    say(this.matchInfo, matchInfoText(snapshot, serverNow));
     if (snapshot?.mode === 'EDGE_OF_VICTORY' && local.alive && snapshot.edgeOfVictory?.pickups?.length) {
       const nearby = snapshot.edgeOfVictory.pickups.filter(p=>p.available&&p.kind==='spell')
         .map(p=>({...p,distance:Math.hypot(p.position.x-local.position.x,p.position.z-local.position.z)}))
@@ -663,21 +669,19 @@ export class HUD {
       el.dataset.machineId = String(gauge.id);
       el.dataset.component = gauge.component ? gauge.component.label : 'none';
       el.dataset.componentState = gauge.component?.state ?? 'none';
-      el.querySelector('[data-machine-name]').textContent = gauge.title;
-      el.querySelector('[data-machine-hp]').textContent =
-        machineGaugeNumber(gauge.health) + '/' + machineGaugeNumber(gauge.maxHealth);
+      say(el.querySelector('[data-machine-name]'), gauge.title);
+      say(el.querySelector('[data-machine-hp]'), machineGaugeNumber(gauge.health) + '/' + machineGaugeNumber(gauge.maxHealth));
       el.querySelector('[data-machine-fill]').style.width = gauge.percent.toFixed(2) + '%';
-      el.querySelector('[data-machine-context]').textContent = gauge.context;
-      el.querySelector('[data-machine-piston]').textContent = gauge.piston;
+      say(el.querySelector('[data-machine-context]'), gauge.context);
+      say(el.querySelector('[data-machine-piston]'), gauge.piston);
       el.setAttribute('aria-valuemin', '0');
       el.setAttribute('aria-valuemax', String(gauge.maxHealth));
       el.setAttribute('aria-valuenow', String(gauge.health));
       el.setAttribute('aria-label', gauge.title + ' ' +
         machineGaugeNumber(gauge.health) + ' of ' + machineGaugeNumber(gauge.maxHealth) + ' HP');
       if (gauge.component) {
-        el.querySelector('[data-component-name]').textContent = gauge.component.label;
-        el.querySelector('[data-component-hp]').textContent =
-          machineGaugeNumber(gauge.component.health) + '/' + machineGaugeNumber(gauge.component.maxHealth);
+        say(el.querySelector('[data-component-name]'), gauge.component.label);
+        say(el.querySelector('[data-component-hp]'), machineGaugeNumber(gauge.component.health) + '/' + machineGaugeNumber(gauge.component.maxHealth));
         el.querySelector('[data-component-fill]').style.width = gauge.component.percent.toFixed(2) + '%';
       }
       if(gauge.kind==='ballista'){
@@ -712,14 +716,12 @@ export class HUD {
           arch.style.setProperty('--brace-steel',Math.max(0,Math.min(1,data.steel??0)).toFixed(3));
           arch.setAttribute('aria-label',data.label+' '+machineGaugeNumber(data.health)+
             ' of '+machineGaugeNumber(data.maxHealth)+' HP');
-          arch.querySelector('[data-brace-hp]').textContent=
-            machineGaugeNumber(data.health)+'/'+machineGaugeNumber(data.maxHealth);
+          say(arch.querySelector('[data-brace-hp]'), machineGaugeNumber(data.health)+'/'+machineGaugeNumber(data.maxHealth));
           arch.querySelector('[data-brace-fill]').style.width=data.percent.toFixed(2)+'%';
         }
         const rotor=gauge.component;
         if(rotor){
-          el.querySelector('[data-flight-rotor-hp]').textContent=
-            machineGaugeNumber(rotor.health)+'/'+machineGaugeNumber(rotor.maxHealth);
+          say(el.querySelector('[data-flight-rotor-hp]'), machineGaugeNumber(rotor.health)+'/'+machineGaugeNumber(rotor.maxHealth));
           el.querySelector('[data-flight-rotor-fill]').style.width=rotor.percent.toFixed(2)+'%';
         }
       }
@@ -728,23 +730,22 @@ export class HUD {
           const row = el.querySelector('[data-reserve="' + i + '"]');
           if (!row) return;
           row.dataset.name = meter.label.toLowerCase();
-          row.querySelector('[data-reserve-name]').textContent = meter.label;
-          row.querySelector('[data-reserve-value]').textContent = machineGaugeNumber(meter.value) + '/' + machineGaugeNumber(meter.max);
+          say(row.querySelector('[data-reserve-name]'), meter.label);
+          say(row.querySelector('[data-reserve-value]'), machineGaugeNumber(meter.value) + '/' + machineGaugeNumber(meter.max));
           row.querySelector('[data-reserve-fill]').style.width = meter.percent.toFixed(2) + '%';
           row.setAttribute('aria-label', meter.label + ' ' + machineGaugeNumber(meter.value) + ' of ' + machineGaugeNumber(meter.max));
         });
       }
       if (gauge.kind === 'ram') {
         const pitch = Math.round(gauge.pitch);
-        el.querySelector('[data-ram-pitch]').textContent = (pitch > 0 ? '+' : '') + pitch + '°';
+        say(el.querySelector('[data-ram-pitch]'), (pitch > 0 ? '+' : '') + pitch + '°');
         el.style.setProperty('--ram-pitch', Math.max(-10, Math.min(50, gauge.pitch)).toFixed(2) + 'deg');
       }
       if (gauge.pressure && gauge.kind !== 'dragoon') {
         this.driveHousing.dataset.kind = gauge.kind;
         this.driveHousing.classList.toggle('overheated', Boolean(gauge.pressure.overheated));
-        this.driveHousing.querySelector('.drive-housing-head b').textContent = gauge.pressure.label ?? 'DRIVE PRESSURE';
-        this.driveHousing.querySelector('[data-drive-value]').textContent =
-          machineGaugeNumber(gauge.pressure.value) + '/' + machineGaugeNumber(gauge.pressure.max);
+        say(this.driveHousing.querySelector('.drive-housing-head b'), gauge.pressure.label ?? 'DRIVE PRESSURE');
+        say(this.driveHousing.querySelector('[data-drive-value]'), machineGaugeNumber(gauge.pressure.value) + '/' + machineGaugeNumber(gauge.pressure.max));
         this.driveHousing.querySelector('[data-drive-fill]').style.width = gauge.pressure.percent.toFixed(2) + '%';
       }
       const dgDeck = el.querySelector('[data-dragoon-deck]');
@@ -766,10 +767,10 @@ export class HUD {
       tile.hidden=!view;
       if(!view)return;
       if(tile.dataset.icon!==view.icon){tile.dataset.icon=view.icon;tile.querySelector('.ability-icon').innerHTML=iconSvg(view.icon);}
-      tile.querySelector('b').textContent=view.key;
-      tile.querySelector('em').textContent=view.name;
+      say(tile.querySelector('b'), view.key);
+      say(tile.querySelector('em'), view.name);
       this.#ability(tile,view.remaining,view.total);
-      tile.querySelector('strong').textContent=view.state;
+      say(tile.querySelector('strong'), view.state);
       tile.classList.toggle('active',view.active);
       tile.classList.toggle('blocked',view.blocked);
       tile.title=view.hint;
@@ -783,17 +784,17 @@ export class HUD {
         tile.dataset.icon=glyph;
         tile.querySelector('.ability-icon').innerHTML=iconSvg(glyph);
       }
-      tile.querySelector('em').textContent=mountedSkill.name;
+      say(tile.querySelector('em'), mountedSkill.name);
       // (Medescision's Skill is on its Dash key, E, as well: that is the one shown)
       const binds=this.ballistaControls?.bindings;
       const bound=mountedSkill.kind==='medescision'?(binds?.dash?.[0]??'KeyE'):binds?.siegeSkill?.[0];
-      tile.querySelector('b').textContent=bound?bound.replace(/^Key/,'').replace(/^Digit/,''):'U';
+      say(tile.querySelector('b'), bound?bound.replace(/^Key/,'').replace(/^Digit/,''):'U');
       this.#ability(tile,mountedSkill.active?0:mountedSkill.remaining,mountedSkill.total);
       tile.classList.toggle('active',mountedSkill.active);
       tile.classList.toggle('blocked',Boolean(mountedSkill.blocked));
       tile.classList.toggle('wide-name',mountedSkill.kind==='medescision');
-      tile.querySelector('strong').textContent=mountedSkill.state==='COOLDOWN'
-        ?'COOLING':mountedSkill.state;
+      say(tile.querySelector('strong'), mountedSkill.state==='COOLDOWN'
+        ?'COOLING':mountedSkill.state);
       tile.title=mountedSkill.hint;
     }
     // Mounted players already have HP/parts, U Skill and E Sharp Turn tiles.
@@ -808,8 +809,8 @@ export class HUD {
     if(prompt){
       this.siegeContextPrompt.dataset.kind=prompt.kind;
       this.siegeContextPrompt.setAttribute('aria-label',prompt.label+' · '+prompt.detail);
-      this.siegeContextPrompt.querySelector('strong').textContent=prompt.label;
-      this.siegeContextPrompt.querySelector('small').textContent=prompt.detail;
+      say(this.siegeContextPrompt.querySelector('strong'), prompt.label);
+      say(this.siegeContextPrompt.querySelector('small'), prompt.detail);
     }
     const bow=local.alive&&local.operatingBallistaId?(snapshot?.machines?.find(m=>m?.id===local.operatingBallistaId)??snapshot?.bibyeBallista):null;
     this.ballistaSweepTile.hidden=!bow;
@@ -817,13 +818,12 @@ export class HUD {
       const sweep=biByeSweepCooldownView(bow,serverNow);
       this.#ability(this.ballistaSweepTile,sweep.remaining,sweep.total);
       const key=this.ballistaControls?.bindings?.siegeSweep?.[0];
-      this.ballistaSweepTile.querySelector('b').textContent=key
-        ?key.replace(/^Key/,'').replace(/^Digit/,''):'E';
+      say(this.ballistaSweepTile.querySelector('b'), key
+        ?key.replace(/^Key/,'').replace(/^Digit/,''):'E');
       const active=Boolean(bow.sweep);
       this.ballistaSweepTile.classList.toggle('active',active);
-      this.ballistaSweepTile.querySelector('strong').textContent=
-        active?(bow.sweep.phase==='settle'?'SETTLING':'TURNING'):
-        sweep.remaining>.01?sweep.remaining.toFixed(1)+'s':'READY';
+      say(this.ballistaSweepTile.querySelector('strong'), active?(bow.sweep.phase==='settle'?'SETTLING':'TURNING'):
+        sweep.remaining>.01?sweep.remaining.toFixed(1)+'s':'READY');
       this.ballistaSweepTile.title='A Sharp Turn · shares Bolt II recovery';
     }
     const inst=bow?biByeDesktopInstruments(bow,serverNow,this.ballistaControls):null;
@@ -834,8 +834,8 @@ export class HUD {
         if(!chip)return;
         chip.hidden=hidden;
         if(hidden)return;
-        chip.querySelector('b').textContent=keyTxt;
-        chip.querySelector('[data-bi-label]').textContent=labelTxt;
+        say(chip.querySelector('b'), keyTxt);
+        say(chip.querySelector('[data-bi-label]'), labelTxt);
         chip.classList.toggle('is-disabled',Boolean(disabled));
         chip.dataset.state=state;
         const bar=chip.querySelector('[data-bi-cd]');
@@ -879,34 +879,33 @@ export class HUD {
       Number.isFinite(uprootedUntil)&&uprootedUntil>serverNow;
     this.uprootedOutriggersPanel.hidden=!uprootedVisible;
     if(uprootedVisible){
-      this.uprootedOutriggersPanel.querySelector('span').textContent=
-        uprootedBallista.mode==='RETRACTING'
+      say(this.uprootedOutriggersPanel.querySelector('span'), uprootedBallista.mode==='RETRACTING'
           ?'SUPPORTS TORN FREE · FALLING TO WHEELS'
-          :'MOBILE MODE · REDEPLOY RECOVERING';
+          :'MOBILE MODE · REDEPLOY RECOVERING');
       const at=Number.isFinite(uprootedBallista.outriggersDislodgedAt)
         ?uprootedBallista.outriggersDislodgedAt:serverNow;
       const fraction=Math.max(0,Math.min(1,(uprootedUntil-serverNow)/Math.max(.01,uprootedUntil-at)));
       this.uprootedOutriggersPanel.querySelector('progress').value=fraction;
     }
     if (siege && !isFlight) {
-      this.ballistaPanel.querySelector('strong').textContent = siege.title;
-      this.ballistaPanel.querySelector('span').textContent = siege.status;
-      this.ballistaPanel.querySelector('small').textContent = siege.controls;
+      say(this.ballistaPanel.querySelector('strong'), siege.title);
+      say(this.ballistaPanel.querySelector('span'), siege.status);
+      say(this.ballistaPanel.querySelector('small'), siege.controls);
       const pressure=this.ballistaPanel.querySelector('.drive-pressure');
       pressure.firstChild.nodeValue=(siege.pressureLabel??'DRIVE PRESSURE')+' ';
       pressure.hidden=siege.pressure==null;
-      if(siege.pressure!=null){pressure.querySelector('output').textContent=Math.ceil(siege.pressure);pressure.querySelector('progress').value=siege.pressure;}
+      if(siege.pressure!=null){say(pressure.querySelector('output'), Math.ceil(siege.pressure));pressure.querySelector('progress').value=siege.pressure;}
     } else if (siege && isFlight) {
-      this.flightChargeRail.querySelector('[data-flight-alt]').textContent = siege.alt;
-      this.flightChargeRail.querySelector('[data-flight-charge]').textContent = siege.charge;
+      say(this.flightChargeRail.querySelector('[data-flight-alt]'), siege.alt);
+      say(this.flightChargeRail.querySelector('[data-flight-charge]'), siege.charge);
       this.flightChargeRail.classList.toggle('low',siege.charge<=15);
       this.flightChargeRail.querySelector('[data-flight-charge-fill]').style.width =
         (100 * siege.charge / Math.max(1,siege.maxCharge)).toFixed(2) + '%';
-      this.flightChargeRail.querySelector('[data-flight-rpm]').textContent = siege.rotorRPM;
-      this.flightChargeRail.querySelector('[data-flight-ammo]').textContent = siege.ammo;
+      say(this.flightChargeRail.querySelector('[data-flight-rpm]'), siege.rotorRPM);
+      say(this.flightChargeRail.querySelector('[data-flight-ammo]'), siege.ammo);
       const warn = this.flightChargeRail.querySelector('[data-flight-warning]');
       warn.hidden = !siege.warning;
-      if (siege.warning) warn.textContent = siege.warning;
+      if (siege.warning) say(warn, siege.warning);
     }
     const trialView = renownTrialsView(snapshot, serverNow);
     this.trialPanel.hidden = !trialView.visible;
@@ -924,17 +923,17 @@ export class HUD {
         ['[data-trial-clock]', trialView.clock],
         ['[data-trial-details]', trialView.details],
         ['[data-trial-footer]', trialView.footer],
-      ]) this.trialPanel.querySelector(selector).textContent = value;
+      ]) say(this.trialPanel.querySelector(selector), value);
       const spoken = this.trialPanel.querySelector('[data-trial-line]');
       spoken.hidden = !trialView.line;
-      spoken.textContent = trialView.line || '';
+      say(spoken, trialView.line || '');
     }
     const duel = duelScoreView(local, snapshot);
     if (this.duelScore) {
       this.duelScore.classList.toggle('hidden', !duel);
       if (duel) {
-        this.duelMine.textContent = String(duel.mine);
-        this.duelTheirs.textContent = String(duel.theirs);
+        say(this.duelMine, String(duel.mine));
+        say(this.duelTheirs, String(duel.theirs));
         this.duelScore.setAttribute('aria-label', `You ${duel.mine}, ${duel.rival} ${duel.theirs}`);
       }
     }
@@ -949,25 +948,25 @@ export class HUD {
       const formatLabel = sbView.format === 'ENDLESS'
         ? `ROUND ${sbView.roundNumber} · ENDLESS EXHIBITION`
         : `ROUND ${sbView.roundNumber} OF ${sbView.matchRounds}`;
-      this.siegeBladesHud.querySelector('[data-sb-format]').textContent = formatLabel;
-      this.siegeBladesHud.querySelector('[data-sb-clock]').textContent = sbView.clock;
-      this.siegeBladesHud.querySelector('[data-sb-azure]').textContent = String(sbView.scores.ATTACKERS ?? 0);
-      this.siegeBladesHud.querySelector('[data-sb-crimson]').textContent = String(sbView.scores.DEFENDERS ?? 0);
+      say(this.siegeBladesHud.querySelector('[data-sb-format]'), formatLabel);
+      say(this.siegeBladesHud.querySelector('[data-sb-clock]'), sbView.clock);
+      say(this.siegeBladesHud.querySelector('[data-sb-azure]'), String(sbView.scores.ATTACKERS ?? 0));
+      say(this.siegeBladesHud.querySelector('[data-sb-crimson]'), String(sbView.scores.DEFENDERS ?? 0));
 
       const bannerEl = this.siegeBladesHud.querySelector('[data-sb-banner]');
       if (sbView.isResetting) {
         bannerEl.classList.remove('hidden');
         bannerEl.className = 'sb-banner sb-countdown';
         const winTeam = sbView.roundWinner === 'ATTACKERS' ? 'AZURE' : sbView.roundWinner === 'DEFENDERS' ? 'CRIMSON' : sbView.roundWinner === 'DRAW' ? 'DRAW' : null;
-        bannerEl.textContent = winTeam === 'DRAW' ? `ROUND ENDED IN A DRAW · NEXT ROUND IN ${sbView.countdownSec}s...` : winTeam ? `ROUND WON BY ${winTeam} · NEXT ROUND IN ${sbView.countdownSec}s...` : `NEXT ROUND IN ${sbView.countdownSec}s...`;
+        say(bannerEl, winTeam === 'DRAW' ? `ROUND ENDED IN A DRAW · NEXT ROUND IN ${sbView.countdownSec}s...` : winTeam ? `ROUND WON BY ${winTeam} · NEXT ROUND IN ${sbView.countdownSec}s...` : `NEXT ROUND IN ${sbView.countdownSec}s...`);
       } else if (Number.isFinite(sbView.selectionEndsAt)) {
         bannerEl.classList.remove('hidden');
         bannerEl.className = 'sb-banner sb-countdown';
-        bannerEl.textContent = 'CHOOSE YOUR MACHINE';
+        say(bannerEl, 'CHOOSE YOUR MACHINE');
       } else if (sbView.clashActive) {
         bannerEl.classList.remove('hidden');
         bannerEl.className = 'sb-banner sb-clash';
-        bannerEl.textContent = '⚡ CLASH START ⚡';
+        say(bannerEl, '⚡ CLASH START ⚡');
       } else {
         bannerEl.classList.add('hidden');
       }
@@ -981,7 +980,7 @@ export class HUD {
         const isContested = sbView.zone.contested;
         const ctrl = sbView.zone.controllingTeam;
         const pct = sbView.zone.holdPercent ?? 0;
-        statusEl.textContent = isContested ? 'CONTESTED' : ctrl ? `${ctrl === 'ATTACKERS' ? 'AZURE' : 'CRIMSON'} HOLDING (${pct}%)` : 'UNCONTESTED';
+        say(statusEl, isContested ? 'CONTESTED' : ctrl ? `${ctrl === 'ATTACKERS' ? 'AZURE' : 'CRIMSON'} HOLDING (${pct}%)` : 'UNCONTESTED');
         fillEl.style.width = `${pct}%`;
         fillEl.dataset.team = ctrl ?? '';
 
@@ -989,7 +988,7 @@ export class HUD {
         if (m && (m.class === 'fight-and-flight' || m.kind === 'flight' || m.type === 'fight-and-flight' || m.rotorHP !== undefined)) {
           const limit = sbView.zone.altitudeLimit ?? 4.0;
           const high = (m.y ?? 0) > limit + 0.2;
-          hintEl.textContent = `ALTITUDE LIMIT ${limit.toFixed(1)}m · DESCENT REQUIRED TO CONTEST`;
+          say(hintEl, `ALTITUDE LIMIT ${limit.toFixed(1)}m · DESCENT REQUIRED TO CONTEST`);
           hintEl.classList.toggle('hidden', !high);
         } else {
           hintEl.classList.add('hidden');
@@ -1005,21 +1004,21 @@ export class HUD {
       this.breakthroughHud.dataset.team = btView.team;
       this.breakthroughHud.dataset.state = btView.stateKey;
       this.breakthroughHud.dataset.mode = btView.mode??'breakthrough';
-      this.breakthroughHud.querySelector('[data-bt-team]').textContent = btView.teamLabel;
-      this.breakthroughHud.querySelector('[data-bt-phase]').textContent = btView.phaseLabel;
-      this.breakthroughHud.querySelector('[data-bt-clock]').textContent = btView.clock;
-      this.breakthroughHud.querySelector('[data-bt-name]').textContent = btView.objectiveName;
-      this.breakthroughHud.querySelector('[data-bt-state]').textContent = (btView.mode==='high-grounds'||btView.mode==='restless-day')
+      say(this.breakthroughHud.querySelector('[data-bt-team]'), btView.teamLabel);
+      say(this.breakthroughHud.querySelector('[data-bt-phase]'), btView.phaseLabel);
+      say(this.breakthroughHud.querySelector('[data-bt-clock]'), btView.clock);
+      say(this.breakthroughHud.querySelector('[data-bt-name]'), btView.objectiveName);
+      say(this.breakthroughHud.querySelector('[data-bt-state]'), (btView.mode==='high-grounds'||btView.mode==='restless-day')
         ? `${btView.stateLabel}${btView.mode==='high-grounds'&&btView.progressPct?' ·'+btView.progressPct+'%':''}`
-        : `${btView.stateLabel} ·${btView.progressPct}%`;
+        : `${btView.stateLabel} ·${btView.progressPct}%`);
       this.breakthroughHud.querySelector('[data-bt-fill]').style.width = `${btView.progressPct}%`;
-      this.breakthroughHud.querySelector('[data-bt-directive]').textContent = (btView.mode==='high-grounds'||btView.mode==='restless-day')
-        ? btView.directive : `${btView.directive} · [V] Mark`;
+      say(this.breakthroughHud.querySelector('[data-bt-directive]'), (btView.mode==='high-grounds'||btView.mode==='restless-day')
+        ? btView.directive : `${btView.directive} · [V] Mark`);
       const counts = [];
       if (btView.attackersCount > 0) counts.push(`▲ ${btView.attackersCount} ATT`);
       if (btView.defendersCount > 0) counts.push(`⛨ ${btView.defendersCount} DEF`);
-      this.breakthroughHud.querySelector('[data-bt-counts]').textContent = (btView.mode==='high-grounds'||btView.mode==='restless-day')
-        ? btView.footer : counts.join(' · ') || (btView.distanceMeters !== null ? `${btView.distanceMeters}m away` : '');
+      say(this.breakthroughHud.querySelector('[data-bt-counts]'), (btView.mode==='high-grounds'||btView.mode==='restless-day')
+        ? btView.footer : counts.join(' · ') || (btView.distanceMeters !== null ? `${btView.distanceMeters}m away` : ''));
     } else {
       this.objectiveWaypoint.classList.add('hidden');
     }
@@ -1294,7 +1293,7 @@ export class HUD {
     const ready = remaining <= 0.01;
     element.classList.toggle('ready', ready);
     element.classList.toggle('cooling', !ready);
-    value.textContent = ready ? 'READY' : `${remaining.toFixed(1)}s`;
+    say(value, ready ? 'READY' : `${remaining.toFixed(1)}s`);
     element.style.setProperty('--cooldown', String(Math.min(1, remaining / cooldownSec)));
   }
 

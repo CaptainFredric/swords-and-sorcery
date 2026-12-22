@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { surfaceByVertex } from './plainParts.mjs';
 
 // Each mesh retains the hit in its own space, so wheels can roll and the fist
 // can complete its stroke while the mark stays on the struck surface.
@@ -6,6 +7,7 @@ export function ramHitMaterial(material, armored=false,{radius=armored?.16:.21,d
  const uniforms={uRamHitFrom:{value:[new THREE.Vector3(),new THREE.Vector3()]},uRamHitAge:{value:[-1,-1]},uRamHitRadius:{value:radius}};
  material.onBeforeCompile=shader=>{
   Object.assign(shader.uniforms,uniforms);
+  if(material.userData?.surfaceByVertex)surfaceByVertex(shader);
   shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vRamSurface;').replace('#include <begin_vertex>','#include <begin_vertex>\nvRamSurface=position;');
   shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vRamSurface;\nuniform vec3 uRamHitFrom[2];\nuniform float uRamHitAge[2];\nuniform float uRamHitRadius;');
   if (steelCoat) {
@@ -22,6 +24,6 @@ export function ramHitMaterial(material, armored=false,{radius=armored?.16:.21,d
     totalEmissiveRadiance+=${armored?'vec3(0.70,0.83,1.0)':'vec3(0.72,0.38,0.17)'}*hitMask*fade*${armored?'1.6':'1.1'};
    }`);
  };
- material.customProgramCacheKey=()=>`ram-surface-hit-2-${armored}-${duration}-${steelCoat?1:0}`;
+ material.customProgramCacheKey=()=>`ram-surface-hit-2-${armored}-${duration}-${steelCoat?1:0}${material.userData?.surfaceByVertex?'-parts':''}`;
  return uniforms;
 }

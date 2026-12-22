@@ -37,10 +37,20 @@ export function createRemoteVisualShell({ root, fallback, fallbackDispose = null
   };
 }
 
+// (a knight no one can see: posed every third frame, by all the time gone by, so he is in step the moment he is seen)
+const UNSEEN_FRAMES = 3;
+
 export function setRemoteVisualPlan(shell, plan, dt = 0) {
   if (!shell?.active) return;
   shell.latestPlan = plan;
-  shell.visualInstance?.animator?.apply?.(plan, dt);
+  shell.unposed = (shell.unposed ?? 0) + dt;
+  if (shell.unseen && dt > 0) {
+    shell.unseenFrame = (shell.unseenFrame ?? shell.generation) + 1;
+    if (shell.unseenFrame % UNSEEN_FRAMES) return;
+  }
+  const elapsed = dt > 0 ? shell.unposed : dt;
+  shell.unposed = 0;
+  shell.visualInstance?.animator?.apply?.(plan, elapsed);
 }
 
 export function upgradeRemoteVisual(shell, instance, generation) {

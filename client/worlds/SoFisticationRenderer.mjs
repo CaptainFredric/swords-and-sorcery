@@ -5,6 +5,7 @@ import {graftArticulatedFist} from './soFistArticulatedHand.mjs';
 import {createFlickThumbRestraint,restrainFlickThumb,createHellpingThumbRestraint,restrainHellpingThumb} from './soFistThumbRestraint.mjs';
 import {ramWreckClip} from './flightAnimationState.mjs';
 import {ramHitMaterial} from './ramHitFlash.mjs';
+import {joinPlainParts} from './plainParts.mjs';
 import {appUrl} from '../appUrl.mjs';
 import {everywhere} from '../game/viewLayers.mjs';
 import {boxWorld} from '../../shared/src/orientedBox.mjs';
@@ -105,6 +106,8 @@ export class SoFisticationRenderer {
    this.model=gltf.scene;this.model.scale.setScalar(SO_FIST_SCALE);this.group.add(this.model);
    const sky=new Uint8Array(32*16*4);for(let y=0;y<16;y++)for(let x=0;x<32;x++)sky.set([...(y<8?[192,203,211]:[94,89,76]),255],(y*32+x)*4);
    this.environment=new THREE.DataTexture(sky,32,16,THREE.RGBAFormat);this.environment.mapping=THREE.EquirectangularReflectionMapping;this.environment.colorSpace=THREE.SRGBColorSpace;this.environment.needsUpdate=true;
+   // (its brass, iron and steel drawn together, part by part: a hand alone was some forty meshes)
+   joinPlainParts(this.model,{kindOf:m=>/timber|walnut/i.test(m.name??'')?'wood':'metal'});
    this.model.traverse(o=>{
     if(o.name)this.nodes.set(o.name,o);
     if(o.isMesh&&!o.userData.hiddenByArticulatedGraft){o.castShadow=o.receiveShadow=true;let id='hull';

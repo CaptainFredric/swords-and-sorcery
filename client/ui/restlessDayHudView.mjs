@@ -1,4 +1,4 @@
-import { ladderReach, restlessWallForPlacement, RESTLESS_DAY_RULES } from '../../shared/sim/restlessDayMode.mjs';
+import { atGateBar, ladderReach, restlessWallForPlacement, throwableLadder, RESTLESS_DAY_RULES } from '../../shared/sim/restlessDayMode.mjs';
 
 function formatKeyBinding(code = 'KeyT') {
   return String(code).replace(/^Key/, '').replace(/^Digit/, '').toUpperCase();
@@ -24,9 +24,13 @@ export function restlessDayHudView(local, snapshot, now, bindings = { interact: 
   const key = formatKeyBinding(bindings?.interact?.[0] ?? 'KeyT');
   const carrying = Boolean(local?.restlessCarrying);
   const placement = carrying && local?.position ? restlessWallForPlacement(local) : null;
-  const canPlaceNow = Boolean(placement && placement.index <= phase);
-  const activeGateId = phase === 0 ? 'outer-gate' : phase === 1 ? 'inner-gate' : null;
-  const gateOpen = activeGateId ? (snapshot?.structures?.entities?.[activeGateId]?.health ?? 1) <= 0 : false;
+  const canPlaceNow = placement?.index === phase;
+  const wallName = phase === 0 ? 'OUTER' : 'INNER';
+  // the bar of the gate, being lifted from within: the one thing both sides need to see
+  const unbar = phase < 2 && state.unbar ? state.unbar : null;
+  const barPct = unbar ? Math.round(unbar.progress * 100) : 0;
+  const overTheWall = attacking && phase < 2 && local?.alive && local.position
+    && local.position.z > (phase === 0 ? -24 : 22);
   const directive = attacking
     ? (carrying
         ? (canPlaceNow
@@ -34,10 +38,14 @@ export function restlessDayHudView(local, snapshot, now, bindings = { interact: 
             : `CARRYING LADDER · APPROACH WALL · [${key}] SET DOWN`)
         : phase === 2
           ? 'DESTROY THE RIGHTFUL RENOWNER'
-          : gateOpen
-            ? `${phase === 0 ? 'OUTER' : 'INNER'} GATE BREACHED · ADVANCE`
-            : `BREACH THE ${phase === 0 ? 'OUTER' : 'INNER'} WALL · [${key}] HANDLE LADDER`)
-    : (phase === 2 ? 'SAVE THE RENOWNER' : `DEFEND THE ${phase === 0 ? 'OUTER' : 'INNER'} RAMPART`);
+          : unbar
+            ? (unbar.contested ? 'A DEFENDER HOLDS THE BAR · DRIVE THEM OFF' : `LIFTING THE BAR · HOLD THE ${wallName} GATE`)
+            : overTheWall
+              ? `YOU ARE OVER · OPEN THE ${wallName} GATE FROM WITHIN`
+              : `TAKE THE ${wallName} WALL · [${key}] LADDER, OR BREAK THE GATE`)
+    : (phase === 2 ? 'SAVE THE RENOWNER'
+      : unbar ? (unbar.contested ? 'YOU HOLD THE BAR · DRIVE THEM OFF' : `THEY ARE AT THE ${wallName} GATE'S BAR · STAND ON IT`)
+        : `HOLD THE ${wallName} WALL · THROW DOWN THEIR LADDERS`);
   return {
     visible: true,
     mode: 'restless-day',
@@ -46,9 +54,9 @@ export function restlessDayHudView(local, snapshot, now, bindings = { interact: 
     phaseLabel: phases[phase],
     clock,
     objectiveName: 'THE RIGHTFUL RENOWNER',
-    progressPct: hpPct,
-    stateLabel: `RENOWNER ${Math.ceil(health)} / ${max}`,
-    stateKey: health <= 0 ? 'destroyed' : remaining <= 60 ? 'urgent' : 'guarded',
+    progressPct: unbar ? barPct : hpPct,
+    stateLabel: unbar ? `${wallName} GATE · BAR ${barPct}%` : `RENOWNER ${Math.ceil(health)} / ${max}`,
+    stateKey: health <= 0 ? 'destroyed' : unbar ? (unbar.contested ? 'contested' : 'urgent') : remaining <= 60 ? 'urgent' : 'guarded',
     directive,
     footer,
     attackersCount: 0,
@@ -59,15 +67,25 @@ export function restlessDayHudView(local, snapshot, now, bindings = { interact: 
 
 // Crosshair proximity prompt on foot when approaching or carrying a Restless Day siege ladder.
 export function restlessContextPrompt(local, snapshot, bindings = { interact: ['KeyT'] }) {
-  if (snapshot?.mode !== 'RESTLESS_DAY' || !snapshot.modeState || !local?.alive || local.team !== 'ATTACKERS') return null;
+  if (snapshot?.mode !== 'RESTLESS_DAY' || !snapshot.modeState || !local?.alive) return null;
   if (local.operatingRamId || local.operatingBallistaId || local.operatingFightFlightId || local.operatingDragOonId || local.aboardDragOonId || local.operatingMedescisionId) {
     return null;
   }
   const key = formatKeyBinding(bindings?.interact?.[0] ?? 'KeyT');
   const phase = Math.max(0, Math.min(2, snapshot.modeState.phase ?? 0));
+  if (local.team === 'DEFENDERS') {
+    const ladder = throwableLadder(snapshot.modeState, { ...local, alive: true });
+    if (!ladder) return null;
+    const bitten = (snapshot.serverTime ?? Infinity) - (ladder.setAt ?? -Infinity) < RESTLESS_DAY_RULES.ladderHoldSec;
+    return { label: bitten ? 'ITS HOOKS HAVE BITTEN' : `${key} · THROW DOWN LADDER`,
+      detail: bitten ? 'IT WILL SHIFT IN A MOMENT' : 'AND WHOEVER IS ON IT', kind: 'enemy', action: 'interact' };
+  }
+  if (local.position && phase < 2 && atGateBar(phase, local)) {
+    return { label: 'LIFTING THE BAR', detail: 'STAND HERE UNTIL THE GATE OPENS', kind: 'ally' };
+  }
   if (local.restlessCarrying) {
     const place = local.position ? restlessWallForPlacement(local) : null;
-    if (place && place.index <= phase) {
+    if (place?.index === phase) {
       return {
         label: `${key} · PLACE LADDER`,
         detail: `SCALE THE ${place.index === 0 ? 'OUTER' : 'INNER'} CURTAIN`,

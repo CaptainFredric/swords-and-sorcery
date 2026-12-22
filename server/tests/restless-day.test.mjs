@@ -10,7 +10,7 @@ import {TEAMS} from '../../shared/src/teams.mjs';
 import {applyRoomCommand,serializeSnapshot} from '../../shared/sim/wire.mjs';
 import {damageStructure} from '../../shared/sim/structures.mjs';
 import {beginSiegeSteel,stepSiegeSteel,SIEGE_STEEL_REFERENCES} from '../../shared/sim/siegeSteel.mjs';
-import {damageRestlessLadder,withRestlessLadders,restlessnessStep,restlessCarryClear,constrainRestlessCarry,RESTLESS_DAY_RULES} from '../../shared/sim/restlessDayMode.mjs';
+import {interactRestlessLadder,damageRestlessLadder,withRestlessLadders,restlessnessStep,restlessCarryClear,constrainRestlessCarry,RESTLESS_DAY_RULES} from '../../shared/sim/restlessDayMode.mjs';
 import {movePlayer,createMovementState} from '../../shared/src/movement.mjs';
 import {surfaceHeightAt} from '../../shared/src/collision.mjs';
 
@@ -113,7 +113,7 @@ test('Rematch resets ladders, statue, sun and serialized mode state',()=>{
  const {room,attacker}=match();
  const oldDeadline=room.restlessDay.deadline;
  let snap=serializeSnapshot(room,15,attacker.id);
- assert.equal(snap.modeState.renowner.health,1650);
+ assert.equal(snap.modeState.renowner.health,1950);
  assert.equal(snap.modeState.ladders.length,2);
  assert.ok(snap.modeState.daylightRemaining>0);
  assert.equal(snap.teamSize,5);
@@ -122,7 +122,7 @@ test('Rematch resets ladders, statue, sun and serialized mode state',()=>{
  assert.equal(room.restlessDay.deadline,45+room.policy.matchSeconds);
  assert.notEqual(room.restlessDay.deadline,oldDeadline);
  assert.ok(room.restlessDay.ladders.every(x=>x.state==='available'));
- assert.equal(room.structures.entities['rightful-renowner'].health,1650);
+ assert.equal(room.structures.entities['rightful-renowner'].health,1950);
  snap=serializeSnapshot(room,45,attacker.id);
  assert.equal(snap.modeState.daylightRemaining,room.policy.matchSeconds);
 });
@@ -315,7 +315,8 @@ test('constrainRestlessCarry preserves vertical fall when horizontally blocked b
  const {room}=match();
  const before={x:-6,y:2.5,z:-28};
  const falling={...createMovementState({x:-6,y:2.2,z:-27.5}),restlessCarrying:'ladder-a',velocity:{x:0,y:-3.5,z:4}};
- assert.equal(constrainRestlessCarry(falling,before,room.world,Math.PI),true);
+ // ('jammed': even straight down the ladder cannot ride with them, so the authority sets it down)
+ assert.equal(constrainRestlessCarry(falling,before,room.world,Math.PI),'jammed');
  assert.equal(falling.position.x,before.x);
  assert.equal(falling.position.z,before.z);
  assert.equal(falling.position.y,2.2,'vertical drop preserved when horizontal beam hits stonework');
@@ -367,9 +368,13 @@ test('Restless Day spawns defender siege machines and expanded court/bailey geom
  const dais=world.floors.find(f=>f.id==='renowner-dais');
  const rear=world.solids.find(s=>s.id==='boundary-rear');
  assert.deepEqual(dais.size,[14,0.36,14]);
- assert.equal(rear.center[2],96);
- assert.ok(world.solids.some(s=>s.id==='bailey-well'));
- assert.ok(world.solids.some(s=>s.id==='bailey-shed-east'));
+ assert.ok(rear.center[2]>80&&rear.size[0]>=56,'the court is closed behind the Renowner');
+ // each stands clear of the castle it defends
+ for(const m of [defBallista,defRam]){
+   const at=m.position??m;
+   assert.ok(!world.solids.some(s=>Math.abs(at.x-s.center[0])<s.size[0]/2+1.2&&Math.abs(at.z-s.center[2])<s.size[2]/2+1.2
+     &&s.center[1]+s.size[1]/2>.4),`${m.id} is not built into stonework`);
+ }
 });
 
 test('Restless Day finale choreography handles Sundown sleep/pat and Statue surrender/comfort poses',async()=>{
@@ -403,7 +408,8 @@ test('Restless Day finale choreography handles Sundown sleep/pat and Statue surr
  assert.equal(cLate.shouldSpeakItsOkay,true,'speaker says "It\'s okay, it left."');
  assert.equal(cLate.shouldSpeakGoodNight,false);
  const kneelPose=restlessFinalePoseTurns(surrender.kneelerId,surrender,1.5,{isDefender:true});
- const bowedPose=restlessFinalePoseTurns('d2',surrender,1.5,{isDefender:true});
+ assert.equal(surrender.kneelerId,'d2','whoever stood nearest the Renowner takes it hardest');
+ const bowedPose=restlessFinalePoseTurns('d1',surrender,1.5,{isDefender:true});
  assert.ok(kneelPose.hipDrop<-0.3&&kneelPose.hideSword,'one defender kneels with sword put down');
  assert.ok(kneelPose.turns.some(t=>t.bone==='upper_arm.R'&&t.angle>2),'kneeling defender raises arms skyward');
  assert.ok(kneelPose.turns.some(t=>t.bone==='shin.L'&&t.angle>1.2),'kneeling defender folds knees back');
@@ -412,11 +418,70 @@ test('Restless Day finale choreography handles Sundown sleep/pat and Statue surr
  const speakerId=surrender.speakerAttackerId;
  const otherAttId=surrender.comfortPairs[1].attackerId;
  const speakerPlacement=sampleRestlessActorPlacement(speakerId,surrender,2.0);
- assert.ok(speakerPlacement&&Math.hypot(speakerPlacement.x-snap.players[2].position.x,speakerPlacement.z-snap.players[2].position.z)<1.2,'comforting attacker stands right beside kneeling defender');
+ const kneelerPlacement=sampleRestlessActorPlacement('d2',surrender,2.0);
+ assert.ok(speakerPlacement&&Math.hypot(speakerPlacement.x-kneelerPlacement.x,speakerPlacement.z-kneelerPlacement.z)<1.2,'comforting attacker stands right beside kneeling defender');
+ assert.ok(Math.hypot(kneelerPlacement.x,kneelerPlacement.z-56)<13,'and the scene is played before the empty dais');
+ const patter=sampleRestlessActorPlacement(sundown.patDefenderId,sundown,2.4),asleep=snap.players.find(p=>p.id===sundown.leadSleeperId).position;
+ assert.ok(Math.hypot(patter.x-asleep.x,patter.z-asleep.z)<1.1,'the pat on the head has a head under it');
  const comfortKneelPose=restlessFinalePoseTurns(speakerId,surrender,2.4,{isDefender:false});
  const comfortStandPose=restlessFinalePoseTurns(otherAttId,surrender,2.4,{isDefender:false});
  assert.ok(comfortKneelPose.hipDrop<0&&comfortKneelPose.hideSword,'speaker attacker crouches with sword stowed');
  assert.ok(comfortKneelPose.turns.some(t=>t.bone==='upper_arm.L'&&t.angle>1.0),'speaker attacker reaches out to pat defender');
  assert.equal(comfortStandPose.hideSword,true,'other comforting attacker stows sword');
  assert.ok(comfortStandPose.turns.some(t=>t.bone==='upper_arm.L'&&t.angle>0.9),'other attacker pats bowed defender');
+});
+
+// --- opening the gates, and throwing ladders down
+const stand=(room,wall,players)=>players.forEach((p,i)=>{p.alive=true;p.position={x:(i-.5)*1.4,y:0,z:room.world.walls[wall].z+2.4};});
+test('a knight over the wall has taken nothing until the gate is open: the bar is lifted by holding its ground',()=>{
+ const {room,attacker}=match();
+ const defenders=[...room.players.values()].filter(p=>p.team===TEAMS.DEFENDERS);
+ for(const p of room.players.values())if(p!==attacker)p.position={x:20,y:0,z:-95};
+ stand(room,0,[attacker]);
+ const opened=[];
+ const breakStructure=(at,id,amount,by,source,now)=>{opened.push(id);at.structures.entities[id].health=0;return true;};
+ let now=20;
+ const step=(sec)=>{for(let i=0;i<sec*30;i++){now+=1/30;restlessnessStep(room,1/30,now,{breakStructure});}};
+ step(2);
+ assert.equal(room.restlessDay.phase,0,'being over the wall is not taking it');
+ const lifted=room.restlessDay.unbar.progress;
+ assert.ok(lifted>.2&&lifted<.4);
+ // a defender on the bar stops it where it is
+ stand(room,0,[attacker,defenders[0]]);
+ step(3);
+ assert.equal(room.restlessDay.unbar.contested,true);
+ assert.ok(Math.abs(room.restlessDay.unbar.progress-lifted)<.02);
+ // nobody at it: it drops back
+ attacker.position={x:20,y:0,z:-95};step(4);
+ assert.equal(room.restlessDay.unbar,null);
+ defenders[0].position={x:20,y:0,z:-95};stand(room,0,[attacker]);step(8);
+ assert.deepEqual(opened,['outer-gate']);
+ assert.equal(room.restlessDay.phase,1);
+ assert.deepEqual(room.restlessDay.gates,['opened','shut']);
+});
+
+test('a gate broken from without takes the wall as well',()=>{
+ const {room}=match();
+ room.structures.entities['outer-gate'].health=0;
+ restlessnessStep(room,1/30,20,{});
+ assert.equal(room.restlessDay.phase,1);
+ assert.equal(room.restlessDay.gates[0],'broken');
+});
+
+test('a defender at a ladder\'s head throws it down, once its hooks have had their moment',()=>{
+ const {room,attacker}=match();
+ const defender=[...room.players.values()].find(p=>p.team===TEAMS.DEFENDERS);
+ const l=room.restlessDay.ladders[0];
+ Object.assign(l,{state:'deployed',wall:0,position:{x:-6,y:0,z:-31},setAt:20});
+ defender.position={x:-6,y:6,z:-24.5};
+ assert.ok(interactRestlessLadder(room,defender,22).rejected,'it holds at first');
+ defender.position={x:4,y:6,z:-24.5};
+ assert.ok(interactRestlessLadder(room,defender,30).rejected,'only from its head');
+ defender.position={x:-6,y:6,z:-24.5};
+ assert.deepEqual(interactRestlessLadder(room,defender,30),{});
+ assert.equal(l.state,'available');
+ assert.equal(l.health,l.maxHealth??RESTLESS_DAY_RULES.ladderHP,'thrown, not broken');
+ assert.ok(l.position.z<-31&&l.position.y===0,'it lies in the field before the wall');
+ attacker.position={...l.position};
+ assert.deepEqual(interactRestlessLadder(room,attacker,31),{},'and can be taken up again');
 });

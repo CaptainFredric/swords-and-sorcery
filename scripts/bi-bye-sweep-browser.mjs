@@ -37,7 +37,7 @@ async function until(fn,label,tries=100){
 }
 function send(method,params={}){
  const id=++seq,p=new Promise((resolve,reject)=>{
-  const timer=setTimeout(()=>{pending.delete(id);reject(Error(method+' timed out'));},25000);
+  const timer=setTimeout(()=>{pending.delete(id);reject(Error(method+' timed out'));},60000); // (CI draws in software: one picture can take many seconds there)
   pending.set(id,{resolve:v=>{clearTimeout(timer);resolve(v);},reject:e=>{clearTimeout(timer);reject(e);}});
  });ws.send(JSON.stringify({id,method,params}));return p;
 }
@@ -157,7 +157,7 @@ try{
  // Inspect the production rig's actual world-space bones, not a
  // procedural preview pose or a synthetic temporary model.
  const operatorBones="(() => {const r=window.__ssRuntime,a=r?.remotePlayers?.self?.visualInstance?.animator?.siege;const h=a?.bone('head'),p=a?.bone('pelvis');if(!h||!p)return null;h.updateWorldMatrix(true,false);p.updateWorldMatrix(true,false);return {helmY:h.matrixWorld.elements[13],pelvisY:p.matrixWorld.elements[13],visible:r.remotePlayers.self.root.visible,kind:r.remotePlayers.self.visualKind??null,phase:r.latestSnapshot?.bibyeBallista?.sweep?.phase??null};})()";
- const operatorUpright=await until(()=>evaluate(operatorBones),'real seated helmet bone ready',80);
+ const operatorUpright=await until(async()=>{const head=await evaluate(operatorBones);return head?.visible?head:null;},'real seated helmet bone ready',100); // (drawn in the seat: before that he still stands)
  await screenshot('02-mounted-original-v26');
  // Capture genuine authoritative events *as delivered*, not only transient
  // animation snapshots: a 1.65s single turn can begin and end between two
@@ -197,7 +197,7 @@ try{
  await send('Input.dispatchMouseEvent',{type:'mousePressed',x:inputElement.x,y:inputElement.y,button:'left',clickCount:1});
  await sleep(130);
  await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:inputElement.x,y:inputElement.y,button:'left',clickCount:1});
- const settling=await until(()=>evaluate('window.__bibyeSettle'),'Fire: physical stop/settle',40);
+ const settling=await until(()=>evaluate('window.__bibyeSettle'),'Fire: physical stop/settle',100);
  assert.equal(settling.readyAt,0);
  await screenshot('05-authored-settle');
  const resolved=await until(async()=>{const s=await observe();return s?.ballista?.skill?.phase==='idle'&&!s?.ballista?.sweep&&s.ballista.skill.readyAt>s.at?s:false;},'machine-owned Skill cooldown begins on resolution',100);

@@ -52,11 +52,19 @@ test('High Grounds architectural integrity: zero head-clips, zero crouch leaks, 
 
 test('Restless Day structural integrity: dais, ramparts, boundaries, staging tents, and nav validation', () => {
   const w = getWorld('restless-day');
-  assert.ok(w.solids.some(s => s.id === 'renowner-dais-core'), 'Renowner dais core solid exists');
-  assert.ok(w.solids.some(s => s.id === 'outer-west-defender-footing'), 'Outer defender ramp footing exists');
-  assert.ok(w.solids.some(s => s.id === 'inner-east-defender-footing'), 'Inner defender ramp footing exists');
-  assert.ok(w.solids.some(s => s.id === 'boundary-front'), 'Front staging boundary closes attacker camp void');
-  assert.ok(w.solids.some(s => s.id === 'staging-tent-west') && w.solids.some(s => s.id === 'staging-tent-east'), 'Staging tents have physical collision');
+  const named = (id) => w.solids.find((s) => s.id === id);
+  assert.ok(named('renowner-dais-base'), 'the dais has a base under it');
+  assert.ok(w.solids.some((s) => s.kind === 'stair-footing' && s.center[2] < 0) && w.solids.some((s) => s.kind === 'stair-footing' && s.center[2] > 0),
+    'both curtains\' stairs have footings under them');
+  assert.ok(named('camp-rear-palisade'), 'the attackers\' camp is closed behind');
+  // the walls run the whole width: no way round the end of either curtain
+  for (const wall of w.walls) {
+    const top = wall.height - 0.5, spans = w.solids.filter((s) => Math.abs(s.center[2] - wall.z) < 2 && s.center[1] + s.size[1] / 2 >= top && s.center[1] - s.size[1] / 2 < 0.5)
+      .map((s) => [s.center[0] - s.size[0] / 2, s.center[0] + s.size[0] / 2]).sort((p, q) => p[0] - q[0]);
+    let reach = -27.4;
+    for (const [from, to] of spans) if (from <= reach + 0.9) reach = Math.max(reach, to);
+    assert.ok(reach >= 26.5, `the ${wall.id} curtain is closed from side to side (reached x=${reach})`);
+  }
 });
 
 test('Map geometry & ramp clearance across High Grounds, Restless Day, Ruined Keep, and Court of Merit', async () => {

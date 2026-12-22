@@ -61,7 +61,7 @@ import { renownTrialCombatOpen, serializeRenownTrial } from './renownTrials.mjs'
 import { edgeSnapshot } from './edgeOfVictory.mjs';
 import { requestSwordTechnique, techniqueView } from './swordTechniqueLive.mjs';
 import { modeCall, modeSnapshot } from './modeRuntime.mjs';
-import { interactRestlessLadder, ladderReach } from './restlessDayMode.mjs';
+import { interactRestlessLadder, ladderReach, throwableLadder } from './restlessDayMode.mjs';
 
 function siegeLobbyRules(room) {
   const rules = room.siegeBlades ?? room.siegeBladesSettings ?? {};
@@ -1143,7 +1143,8 @@ export function applyRoomCommand(room, player, message, time) {
         if(rams.some(m=>boardHellpingHand(room,m,player,time)))return {};
       }
       if(room.mode===GAME_MODES.RESTLESS_DAY&&!player.operatingFightFlightId&&!player.operatingRamId&&!player.operatingBallistaId&&!player.operatingDragOonId&&!player.aboardDragOonId
-         && (player.restlessCarrying || room.restlessDay?.ladders.some(l=>l.state!=='broken'&&l.state!=='carrying'&&ladderReach(l,player)<=3.8)))
+         && (player.restlessCarrying || room.restlessDay?.ladders.some(l=>l.state!=='broken'&&l.state!=='carrying'&&ladderReach(l,player)<=3.8))
+         && (player.team==='ATTACKERS' || throwableLadder(room.restlessDay,player)))
         return interactRestlessLadder(room,player,time);
       if(player.operatingDragOonId||player.aboardDragOonId){
         const d = room.machines?.get(player.operatingDragOonId || player.aboardDragOonId) || room.dragOon;

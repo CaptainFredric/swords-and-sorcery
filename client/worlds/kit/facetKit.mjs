@@ -39,6 +39,7 @@ export const KIT_PALETTE = Object.freeze({
 
 export { seededRandom, valueNoise } from './kitRandom.mjs';
 import { valueNoise } from './kitRandom.mjs';
+import { softGlow } from './softGlow.mjs';
 
 const _color = new THREE.Color();
 
@@ -90,9 +91,10 @@ export class FacetBuilder {
 
   /**
    * A stone block: bottom flush, top edges chamfered, top corners jittered so no two blocks catch light alike.
-   * @param {object} o  cx, cy (bottom), cz, sx, sy, sz, rotY, chamfer, jitter, color, rand, shade (0..1 variance)
+   * @param {object} o  cx, cy (bottom), cz, sx, sy, sz, rotY, chamfer, jitter, color, rand, shade (0..1 variance);
+   *   buried: faces built against other stones and never seen, left out ({ top, left, right }: left is -x, right +x)
    */
-  block({ cx, cy, cz, sx, sy, sz, rotY = 0, chamfer = 0.06, jitter = 0.02, color = KIT_PALETTE.stone, rand = Math.random, shade = 0.12, bottom = false }) {
+  block({ cx, cy, cz, sx, sy, sz, rotY = 0, chamfer = 0.06, jitter = 0.02, color = KIT_PALETTE.stone, rand = Math.random, shade = 0.12, bottom = false, buried = null }) {
     const c = Math.cos(rotY);
     const s = Math.sin(rotY);
     const hx = sx / 2;
@@ -110,11 +112,13 @@ export class FacetBuilder {
     const chamfered = ch > 0 || jitter > 0;
     for (let i = 0; i < 4; i += 1) {
       const k = (i + 1) % 4;
-      this.quad(B[k], B[i], M[i], M[k], tone(0.94));   // side
+      const side = tone(0.94);
+      if (!(buried && ((i === 1 && buried.right) || (i === 3 && buried.left)))) this.quad(B[k], B[i], M[i], M[k], side);
       if (chamfered) this.quad(M[k], M[i], T[i], T[k], tone(1.04));   // chamfer
       else rand();                                       // (the same draws either way: every seeded layout stays as it was)
     }
-    this.quad(T[3], T[2], T[1], T[0], tone(1.08));     // top (winding toward +y)
+    const lid = tone(1.08);
+    if (!buried?.top) this.quad(T[3], T[2], T[1], T[0], lid);     // top (winding toward +y)
     if (bottom) this.quad(B[0], B[1], B[2], B[3], tone(0.7));
   }
 
@@ -204,7 +208,7 @@ export function kitMaterials() {
     metal: new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.42, metalness: 0.72 }),
     cloth: new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9, side: THREE.DoubleSide }),
     flame: new THREE.MeshBasicMaterial({ color: KIT_PALETTE.flame, transparent: true, opacity: 0.92 }),
-    glow: new THREE.MeshBasicMaterial({ color: 0xffb35a, transparent: true, opacity: 0.12, depthWrite: false, blending: THREE.AdditiveBlending }),
+    glow: softGlow(new THREE.MeshBasicMaterial({ color: 0xffb35a, transparent: true, opacity: 0.12, depthWrite: false, blending: THREE.AdditiveBlending })),
     rune: new THREE.MeshStandardMaterial({ color: 0x1d3a40, emissive: KIT_PALETTE.rune, emissiveIntensity: 0.9, roughness: 0.4, flatShading: true, side: THREE.DoubleSide }),
   };
 }

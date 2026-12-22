@@ -136,16 +136,6 @@ function index(grid, column, row) {
 }
 
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-// the turn taking one unit direction to another, the short way (three's Quaternion.setFromUnitVectors)
-function qBetween(from, to) {
-  const r = dot(from, to) + 1;
-  let q;
-  if (r < 1e-6) q = Math.abs(from[0]) > Math.abs(from[2]) ? [-from[1], from[0], 0, 0] : [0, -from[2], from[1], 0];
-  else { const c = cross(from, to); q = [c[0], c[1], c[2], r]; }
-  const l = Math.hypot(...q);
-  return q.map((x) => x / l);
-}
-
 // how a segment of cloth turns about its own length to follow the cloth's width: fully up to TWIST_FULL (rad), then
 // less and less, to none by TWIST_NONE (columns that have crossed would ask for a half turn, and flip as they cross back)
 export const TWIST_FULL = 1.0;
@@ -157,23 +147,57 @@ export const TWIST_NONE = 2.6;
  * limits above). The rig turns that segment's bone by it, and the cloth's edges are found by it, so both agree.
  */
 export function clothSegmentTurn(grid, c, r, targets = grid.targets) {
-  const dir = unit(sub(grid.x[index(grid, c, r)], grid.x[index(grid, c, r - 1)]));
-  const dir0 = unit(sub(targets[c][r], targets[c][r - 1]));
-  if (len(dir) < 0.5 || len(dir0) < 0.5) return [0, 0, 0, 1];
-  let q = qBetween(dir0, dir);
-  if (grid.columns > 1) {
-    const left = Math.max(0, c - 1);
-    const right = Math.min(grid.columns - 1, c + 1);
-    const across = (v) => { const along = dot(v, dir); return unit(v.map((x, k) => x - dir[k] * along)); };
-    const side = across(sub(grid.x[index(grid, right, r - 1)], grid.x[index(grid, left, r - 1)]));
-    const side0 = across(qRotate(q, sub(targets[right][r - 1], targets[left][r - 1])));
-    if (len(side) > 0.5 && len(side0) > 0.5) {
-      const wanted = Math.atan2(dot(cross(side0, side), dir), dot(side0, side));
+  return segmentTurn(grid, c, r, targets, [0, 0, 0, 1]);
+}
+
+// (written into `q`, on plain numbers: the solver asks for it at every edge, many times a frame, for every knight)
+function segmentTurn(grid, c, r, targets, q) {
+  q[0] = 0; q[1] = 0; q[2] = 0; q[3] = 1;
+  const { x, columns } = grid;
+  const here = x[index(grid, c, r)], over = x[index(grid, c, r - 1)];
+  const to = targets[c][r], from = targets[c][r - 1];
+  let dx = here[0] - over[0], dy = here[1] - over[1], dz = here[2] - over[2];
+  let ex = to[0] - from[0], ey = to[1] - from[1], ez = to[2] - from[2];
+  const dl = Math.sqrt(dx * dx + dy * dy + dz * dz), el = Math.sqrt(ex * ex + ey * ey + ez * ez);
+  if (!(dl > 1e-9) || !(el > 1e-9)) return q;
+  dx /= dl; dy /= dl; dz /= dl; ex /= el; ey /= el; ez /= el;
+  // the short way from the drape's direction to the cloth's
+  const w = ex * dx + ey * dy + ez * dz + 1;
+  let qx, qy, qz, qw;
+  if (w < 1e-6) {
+    if (Math.abs(ex) > Math.abs(ez)) { qx = -ey; qy = ex; qz = 0; } else { qx = 0; qy = -ez; qz = ey; }
+    qw = 0;
+  } else { qx = ey * dz - ez * dy; qy = ez * dx - ex * dz; qz = ex * dy - ey * dx; qw = w; }
+  const ql = Math.sqrt(qx * qx + qy * qy + qz * qz + qw * qw);
+  qx /= ql; qy /= ql; qz /= ql; qw /= ql;
+  if (columns > 1) {
+    const left = Math.max(0, c - 1), right = Math.min(columns - 1, c + 1);
+    const a = x[index(grid, left, r - 1)], b = x[index(grid, right, r - 1)];
+    let sx = b[0] - a[0], sy = b[1] - a[1], sz = b[2] - a[2];
+    let along = sx * dx + sy * dy + sz * dz;
+    sx -= dx * along; sy -= dy * along; sz -= dz * along;
+    const sl = Math.sqrt(sx * sx + sy * sy + sz * sz);
+    const a0 = targets[left][r - 1], b0 = targets[right][r - 1];
+    const vx = b0[0] - a0[0], vy = b0[1] - a0[1], vz = b0[2] - a0[2];
+    const tx = 2 * (qy * vz - qz * vy), ty = 2 * (qz * vx - qx * vz), tz = 2 * (qx * vy - qy * vx);
+    let ux = vx + qw * tx + qy * tz - qz * ty, uy = vy + qw * ty + qz * tx - qx * tz, uz = vz + qw * tz + qx * ty - qy * tx;
+    along = ux * dx + uy * dy + uz * dz;
+    ux -= dx * along; uy -= dy * along; uz -= dz * along;
+    const ul = Math.sqrt(ux * ux + uy * uy + uz * uz);
+    if (sl > 1e-9 && ul > 1e-9) {
+      sx /= sl; sy /= sl; sz /= sl; ux /= ul; uy /= ul; uz /= ul;
+      const wanted = Math.atan2((uy * sz - uz * sy) * dx + (uz * sx - ux * sz) * dy + (ux * sy - uy * sx) * dz, ux * sx + uy * sy + uz * sz);
       const fade = Math.max(0, Math.min(1, (TWIST_NONE - Math.abs(wanted)) / (TWIST_NONE - TWIST_FULL)));
       const half = Math.sign(wanted) * Math.min(Math.abs(wanted), TWIST_FULL) * fade / 2;
-      q = qMul([dir[0] * Math.sin(half), dir[1] * Math.sin(half), dir[2] * Math.sin(half), Math.cos(half)], q);
+      const sin = Math.sin(half), pw = Math.cos(half), px = dx * sin, py = dy * sin, pz = dz * sin;
+      q[0] = pw * qx + px * qw + py * qz - pz * qy;
+      q[1] = pw * qy - px * qz + py * qw + pz * qx;
+      q[2] = pw * qz + px * qy - py * qx + pz * qw;
+      q[3] = pw * qw - px * qx - py * qy - pz * qz;
+      return q;
     }
   }
+  q[0] = qx; q[1] = qy; q[2] = qz; q[3] = qw;
   return q;
 }
 
@@ -239,13 +263,6 @@ export function impulseClothGrid(grid, velocity) {
   }
 }
 
-function closestOnSegment(p, a, b) {
-  const ab = sub(b, a);
-  const l2 = dot(ab, ab);
-  const t = l2 > 1e-12 ? Math.max(0, Math.min(1, dot(sub(p, a), ab) / l2)) : 0;
-  return [a[0] + ab[0] * t, a[1] + ab[1] * t, a[2] + ab[2] * t];
-}
-
 // how far along a direction (unit) a point inside a capsule must go to leave it
 function exitAlong(p, capsule, n) {
   const axis = sub(capsule.b, capsule.a);
@@ -273,9 +290,12 @@ function exitAlong(p, capsule, n) {
 // thigh swung up under it) when that way out is short; caught deep, past the limb's middle, it leaves by the nearest
 // way (sent the far way round it would jump across the limb)
 function pushOut(p, capsule, outward = null) {
-  const c = closestOnSegment(p, capsule.a, capsule.b);
-  const d = sub(p, c);
-  const l = len(d);
+  const { a, b } = capsule;
+  const bx = b[0] - a[0], by = b[1] - a[1], bz = b[2] - a[2];
+  const l2 = bx * bx + by * by + bz * bz;
+  const t = l2 > 1e-12 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * bx + (p[1] - a[1]) * by + (p[2] - a[2]) * bz) / l2)) : 0;
+  const d = [p[0] - (a[0] + bx * t), p[1] - (a[1] + by * t), p[2] - (a[2] + bz * t)];
+  const l = Math.sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
   if (l >= capsule.radius) return null;
   const nearest = capsule.radius - l;
   if (outward) {
@@ -288,99 +308,144 @@ function pushOut(p, capsule, outward = null) {
 }
 
 // a node moved by a contact: it keeps no speed into what it touched (no bounce, and no pushing back in), and slides on
-function touch(grid, i, push) {
-  const p = grid.x[i];
-  for (let k = 0; k < 3; k += 1) p[k] += push[k];
-  const n = unit(push);
-  const v = sub(p, grid.prev[i]);
-  const into = Math.min(0, dot(v, n));
-  for (let k = 0; k < 3; k += 1) grid.prev[i][k] = p[k] - (v[k] - n[k] * into);
+function touch(grid, i, dx, dy, dz) {
+  const p = grid.x[i], q = grid.prev[i];
+  p[0] += dx; p[1] += dy; p[2] += dz;
+  const l = Math.sqrt(dx * dx + dy * dy + dz * dz);
+  let nx = 0, ny = 0, nz = 0;
+  if (l > 1e-9) { nx = dx / l; ny = dy / l; nz = dz / l; }
+  const vx = p[0] - q[0], vy = p[1] - q[1], vz = p[2] - q[2];
+  const into = Math.min(0, vx * nx + vy * ny + vz * nz);
+  q[0] = p[0] - (vx - nx * into);
+  q[1] = p[1] - (vy - ny * into);
+  q[2] = p[2] - (vz - nz * into);
 }
 
 function solveLinks(grid) {
-  for (const { a, b, rest, stiffness, mode } of grid.links) {
-    const wa = a % (grid.rows + 1) === 0 ? 0 : 1;
-    const wb = b % (grid.rows + 1) === 0 ? 0 : 1;
+  const { links, x } = grid;
+  const perColumn = grid.rows + 1;
+  for (let n = 0; n < links.length; n += 1) {
+    const { a, b, rest, stiffness, mode } = links[n];
+    const wa = a % perColumn === 0 ? 0 : 1;
+    const wb = b % perColumn === 0 ? 0 : 1;
     if (wa + wb === 0) continue;
-    const d = sub(grid.x[b], grid.x[a]);
-    const l = len(d);
+    const p = x[a], q = x[b];
+    const dx = q[0] - p[0], dy = q[1] - p[1], dz = q[2] - p[2];
+    const l = Math.sqrt(dx * dx + dy * dy + dz * dz);
     if (l < 1e-9) continue;
     if (mode === 'apart' && l >= rest) continue;
     const k = ((l - rest) / l) * stiffness / (wa + wb);
-    for (let i = 0; i < 3; i += 1) {
-      grid.x[a][i] += d[i] * k * wa;
-      grid.x[b][i] -= d[i] * k * wb;
-    }
+    if (wa) { p[0] += dx * k; p[1] += dy * k; p[2] += dz * k; }
+    if (wb) { q[0] -= dx * k; q[1] -= dy * k; q[2] -= dz * k; }
   }
+}
+
+// a limb's box, out by its radius, and by how far beyond its nodes the cloth's edge reaches
+function limbBoxes(colliders, span) {
+  return colliders.map(({ a, b, radius }) => {
+    const box = new Float64Array(12);
+    for (let k = 0; k < 3; k += 1) {
+      box[k] = Math.min(a[k], b[k]) - radius;
+      box[k + 3] = Math.max(a[k], b[k]) + radius;
+      box[k + 6] = box[k] - span;
+      box[k + 9] = box[k + 3] + span;
+    }
+    return box;
+  });
 }
 
 // the cloth against the body: at every node, between nodes (down and across), and out to the cloth's edges beyond
 // its outer columns (beside each node and between them), so a leg can neither slip between two nodes nor pass through
 // the cloth's sides. Each is tested on the cloth's inner face (its thickness nearer his body than the nodes, which run
 // through its middle: the cape's lining hangs that much inside its banner)
-function collide(grid, colliders, ground, outward, targets, walls = []) {
+const _face = [0, 0, 0];
+const _turn = [0, 0, 0, 1];
+function collide(grid, colliders, boxes, ground, outward, targets, walls = []) {
   const span = grid.spec.span ?? 0;
-  const inward = outward ? outward.map((x) => -x * (grid.spec.thickness ?? 0)) : [0, 0, 0];
-  // (each limb's box, out by its radius: a point outside it is not in the limb, and needs no nearer look)
-  const boxes = colliders.map(({ a, b, radius }) => [0, 1, 2].map((k) => [Math.min(a[k], b[k]) - radius, Math.max(a[k], b[k]) + radius]));
-  const push = (point, nodes) => {
-    const face = point.map((x, k) => x + inward[k]);
+  const thickness = outward ? grid.spec.thickness ?? 0 : 0;
+  const ix = outward ? -outward[0] * thickness : 0, iy = outward ? -outward[1] * thickness : 0, iz = outward ? -outward[2] * thickness : 0;
+  const { x, columns, rows } = grid;
+  // a point of the cloth, out of every limb it is in: what it is moved by moves its node (and the one it shares it with)
+  const push = (px, py, pz, i, j) => {
+    let fx = px + ix, fy = py + iy, fz = pz + iz;
     for (let m = 0; m < colliders.length; m += 1) {
-      const capsule = colliders[m], box = boxes[m];
-      if (face[0] < box[0][0] || face[0] > box[0][1] || face[1] < box[1][0] || face[1] > box[1][1] || face[2] < box[2][0] || face[2] > box[2][1]) continue;
-      const out = pushOut(face, capsule, outward);
+      // (outside a limb's box it is not in the limb, and needs no nearer look)
+      const box = boxes[m];
+      if (fx < box[0] || fx > box[3] || fy < box[1] || fy > box[4] || fz < box[2] || fz > box[5]) continue;
+      _face[0] = fx; _face[1] = fy; _face[2] = fz;
+      const out = pushOut(_face, colliders[m], outward);
       if (!out) continue;
-      for (const i of nodes) touch(grid, i, out);
-      for (let k = 0; k < 3; k += 1) face[k] += out[k];
+      touch(grid, i, out[0], out[1], out[2]);
+      if (j >= 0) touch(grid, j, out[0], out[1], out[2]);
+      fx += out[0]; fy += out[1]; fz += out[2];
     }
   };
-  // (an outer column's edge: the drape's way out from the next column in, turned as that segment of cloth is turned)
-  const inner = (c) => (span > 0 && grid.columns > 1 && (c === 0 || c === grid.columns - 1) ? (c === 0 ? 1 : c - 1) : -1);
-  const outwards = (c, r, turn) => qRotate(turn, unit(sub(targets[c][r], targets[inner(c)][r]))).map((x) => x * span);
-  for (let c = 0; c < grid.columns; c += 1) {
-    for (let r = 1; r <= grid.rows; r += 1) {
-      const i = index(grid, c, r);
-      push([...grid.x[i]], [i]);
-      if (grid.x[i][1] < ground) touch(grid, i, [0, ground - grid.x[i][1], 0]);
-      for (const wall of walls) {
-        const into = dot(sub(grid.x[i], wall.point), wall.normal);
-        if (into < 0) touch(grid, i, wall.normal.map((x) => -x * into));
+  // (whether the cloth's edge, within its reach of a node, could be in any limb at all)
+  const near = (p) => {
+    const fx = p[0] + ix, fy = p[1] + iy, fz = p[2] + iz;
+    for (let m = 0; m < boxes.length; m += 1) {
+      const box = boxes[m];
+      if (fx >= box[6] && fx <= box[9] && fy >= box[7] && fy <= box[10] && fz >= box[8] && fz <= box[11]) return true;
+    }
+    return false;
+  };
+  for (let c = 0; c < columns; c += 1) {
+    // (an outer column's edge: the drape's way out from the next column in, turned as that segment of cloth is turned)
+    const inner = span > 0 && columns > 1 && (c === 0 || c === columns - 1) ? (c === 0 ? 1 : c - 1) : -1;
+    for (let r = 1; r <= rows; r += 1) {
+      const i = index(grid, c, r), p = x[i];
+      push(p[0], p[1], p[2], i, -1);
+      if (p[1] < ground) touch(grid, i, 0, ground - p[1], 0);
+      for (const { point, normal } of walls) {
+        const into = (p[0] - point[0]) * normal[0] + (p[1] - point[1]) * normal[1] + (p[2] - point[2]) * normal[2];
+        if (into < 0) touch(grid, i, -normal[0] * into, -normal[1] * into, -normal[2] * into);
       }
       // down the column (from where it hangs, the free node takes the whole push)
-      const j = index(grid, c, r - 1);
-      const nodes = r - 1 > 0 ? [i, j] : [i, i];
-      push(lerp(grid.x[j], grid.x[i], 0.5), nodes);
+      const j = index(grid, c, r - 1), q = x[j];
+      const pair = r - 1 > 0 ? j : i;
+      push(q[0] + (p[0] - q[0]) * 0.5, q[1] + (p[1] - q[1]) * 0.5, q[2] + (p[2] - q[2]) * 0.5, i, pair);
       // across, to the next column
-      if (c + 1 < grid.columns) push(lerp(grid.x[i], grid.x[index(grid, c + 1, r)], 0.5), [i, index(grid, c + 1, r)]);
+      if (c + 1 < columns) {
+        const n = index(grid, c + 1, r), o = x[n];
+        push(p[0] + (o[0] - p[0]) * 0.5, p[1] + (o[1] - p[1]) * 0.5, p[2] + (o[2] - p[2]) * 0.5, i, n);
+      }
       // out to the edge, beside this node and halfway up to the one above
-      if (inner(c) >= 0) {
-        const turn = clothSegmentTurn(grid, c, r, targets);
-        const here = outwards(c, r, turn);
-        push(grid.x[i].map((x, k) => x + here[k]), [i]);
-        const above = outwards(c, r - 1, turn);
-        push(lerp(grid.x[j], grid.x[i], 0.5).map((x, k) => x + (here[k] + above[k]) / 2), nodes);
+      if (inner >= 0 && (near(p) || near(q))) {
+        segmentTurn(grid, c, r, targets, _turn);
+        const [tx, ty, tz, tw] = _turn;
+        let hx = 0, hy = 0, hz = 0, ax = 0, ay = 0, az = 0;
+        for (let up = 0; up < 2; up += 1) {
+          const from = targets[c][r - up], next = targets[inner][r - up];
+          let ox = from[0] - next[0], oy = from[1] - next[1], oz = from[2] - next[2];
+          const l = Math.sqrt(ox * ox + oy * oy + oz * oz);
+          if (l > 1e-9) { ox /= l; oy /= l; oz /= l; } else { ox = 0; oy = 0; oz = 0; }
+          const ux = 2 * (ty * oz - tz * oy), uy = 2 * (tz * ox - tx * oz), uz = 2 * (tx * oy - ty * ox);
+          const wx = (ox + tw * ux + ty * uz - tz * uy) * span, wy = (oy + tw * uy + tz * ux - tx * uz) * span, wz = (oz + tw * uz + tx * uy - ty * ux) * span;
+          if (up) { ax = wx; ay = wy; az = wz; } else { hx = wx; hy = wy; hz = wz; }
+        }
+        push(p[0] + hx, p[1] + hy, p[2] + hz, i, -1);
+        push(q[0] + (p[0] - q[0]) * 0.5 + (hx + ax) / 2, q[1] + (p[1] - q[1]) * 0.5 + (hy + ay) / 2, q[2] + (p[2] - q[2]) * 0.5 + (hz + az) / 2, i, pair);
       }
     }
   }
 }
 
 // its own side of him: never nearer his body than its reach from the drape, never above where it hangs from
-function keepSide(grid, target, frame) {
+function keepSide(grid, drape, outward, up) {
   const { reach = [], rise = Infinity } = grid.spec;
-  const outward = frame.outward;
-  const up = frame.up;
   for (let c = 0; c < grid.columns; c += 1) {
-    const top = target(c, 0);
+    const top = drape[c][0];
     for (let r = 1; r <= grid.rows; r += 1) {
-      const i = index(grid, c, r);
+      const i = index(grid, c, r), p = grid.x[i];
       if (outward) {
-        const d = dot(sub(grid.x[i], target(c, r)), outward) + (reach[r] ?? 0);
-        if (d < 0) touch(grid, i, outward.map((x) => -x * d));
+        const t = drape[c][r];
+        const d = (p[0] - t[0]) * outward[0] + (p[1] - t[1]) * outward[1] + (p[2] - t[2]) * outward[2] + (reach[r] ?? 0);
+        if (d < 0) touch(grid, i, -outward[0] * d, -outward[1] * d, -outward[2] * d);
       }
       const limit = Array.isArray(rise) ? rise[r] : rise;
       if (up && Number.isFinite(limit)) {
-        const h = dot(sub(grid.x[i], top), up) - limit;
-        if (h > 0) touch(grid, i, up.map((x) => -x * h));
+        const h = (p[0] - top[0]) * up[0] + (p[1] - top[1]) * up[1] + (p[2] - top[2]) * up[2] - limit;
+        if (h > 0) touch(grid, i, -up[0] * h, -up[1] * h, -up[2] * h);
       }
     }
   }
@@ -489,10 +554,11 @@ export function stepClothGrid(grid, dt, frame) {
       grid.x[index(grid, c, 0)] = target(c, 0);
     }
     const drapeNow = frame.targets.map((column, c) => column.map((_, r) => target(c, r)));
+    const boxes = limbBoxes(colliders, grid.spec.span ?? 0);
     for (let n = 0; n < iterations; n += 1) {
       solveLinks(grid);
-      collide(grid, colliders, frame.ground ?? -Infinity, frame.outward ?? null, drapeNow, frame.walls ?? []);
-      keepSide(grid, target, frame);
+      collide(grid, colliders, boxes, frame.ground ?? -Infinity, frame.outward ?? null, drapeNow, frame.walls ?? []);
+      keepSide(grid, drapeNow, frame.outward ?? null, frame.up ?? null);
     }
   }
   grid.targets = frame.targets.map((column) => column.map((p) => [...p]));

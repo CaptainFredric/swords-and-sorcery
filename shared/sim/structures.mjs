@@ -4,7 +4,7 @@ import { modeCall } from './modeRuntime.mjs';
 export const STRUCTURE_PROFILES = Object.freeze({
   timber: Object.freeze({ health: 240, sword: .6, spell: .8, heavy: 1.4, upper: .5, piston: 220, exposed: 110, charge: 160 }),
   reinforcedTimber: Object.freeze({ health: 600, sword: .45, spell: .6, heavy: 1.8, upper: .35, piston: 240, exposed: 120, charge: 180 }),
-  renowner:Object.freeze({health:1650,sword:.75,spell:1,heavy:1.35,upper:.65,piston:240,exposed:110,charge:160}),
+  renowner:Object.freeze({health:1950,sword:.75,spell:1,heavy:1.35,upper:.65,piston:240,exposed:110,charge:160}),
 });
 const variants = new WeakMap();
 const bases = new WeakMap();

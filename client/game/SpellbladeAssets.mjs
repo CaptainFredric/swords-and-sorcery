@@ -6,6 +6,7 @@ import { lightPlate } from './plateEnvironment.mjs';
 import { guardScaleHiddenProps } from './scaleHiddenProps.mjs';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+import { shareSkeletons } from './knightDraws.mjs';
 import { createSorceryVolume } from './SorceryVolume.mjs';
 import { sorceryLevel } from './spellbladeMotion.mjs';
 import { SpellbladeAnimator } from './SpellbladeAnimator.mjs';
@@ -180,6 +181,7 @@ export async function createSpellbladeAsset({ kind = 'thirdPerson', manifestUrl 
   const [gltf, motion] = await Promise.all([loadGltf(entry.url), loadMotion(kind === 'firstPerson' ? 'firstPerson' : 'thirdPerson')]);
   const clips = withMotionClips(gltf.animations, motion?.clips, { overrides: entry.motionOverrides ?? ['Slash_1'] });
   const root = SkeletonUtils.clone(gltf.scene);
+  shareSkeletons(root);
   root.name = kind === 'firstPerson' ? 'SpellbladeFirstPersonAsset' : 'SpellbladeThirdPersonAsset';
   root.userData.sourceRevision = manifest.sourceRevision;
   root.userData.assetKind = kind;

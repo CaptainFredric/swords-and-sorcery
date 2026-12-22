@@ -424,6 +424,8 @@ button, input { touch-action: manipulation; }
   .end-screen h2 { font-size: 28px; margin: 0 0 8px; }
   .final-scoreboard { margin: 6px 0 10px; }
   .final-row { min-height: 32px; }
+  /* (the next battle is on the screen without a scroll; the scores follow it) */
+  .end-screen > :is(.final-scoreboard, #rematch-copy) { order: 1; }
 
   .pause-card { padding: 16px 20px; }
   .pause-card h2 { font-size: 24px; margin: 0; }
