@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TouchControls } from './TouchControls.mjs';
 import { InputController } from './InputController.mjs';
+import { planOneHitTeleport } from '../../shared/src/oneHitTrajectory.mjs';
 import { LocalHost } from '../network/LocalHost.mjs';
 import { TutorialSession } from '../tutorial/TutorialSession.mjs';
 
@@ -20,7 +21,7 @@ class Node extends EventTarget {
       },
       contains(c) { return classes.has(c); },
     };
-    this.style = { setProperty() {} }; this.nodes = new Map();
+    this.style = { setProperty() {}, removeProperty() {} }; this.nodes = new Map();
   }
   append(node) { this.children.push(node); }
   setAttribute(k, v) { this.attributes ??= new Map(); this.attributes.set(k, String(v)); }
@@ -74,9 +75,10 @@ const local = { alive: true, spell: 'fireball', preparedSpells: ['fireball', 'fr
   ultimateState: { id: 'chivalry', phase: 'active', until: 19 }, chivalryProjectileReadyAt: 0 };
 
 test('siege controls appear only in real interaction range or while mounted and clear on death', () => {
-  const p = { alive: true, spell: 'fireball', position: { x: 0, z: 3.1 } };
+  const p = { alive: true, spell: 'fireball', position: { x: 0, y: 0, z: 3.1 } };
   const { controls, input, send } = setup(p);
-  const b = { id: 'siege', position: { x: 0, z: 0 }, mode: 'MOBILE' };
+  const b = { id: 'siege', x: 0, y: 0, z: 0, health:650,
+    interactRadius:3.2, position: { x: 0, y:0, z: 0 }, mode: 'MOBILE' };
   controls.update(p, 10, { snapshot: { bibyeBallista: b } });
   assert.equal(controls.buttons.interact.hidden, false);
   assert.equal(controls.buttons.deploy.hidden, true);
@@ -92,6 +94,62 @@ test('siege controls appear only in real interaction range or while mounted and 
   controls.update({ ...p, alive: false }, 10, { snapshot: { bibyeBallista: b } });
   assert.equal(controls.buttons.interact.hidden, true);
   assert.equal(controls.buttons.siegeView.hidden, true);
+});
+
+test('a mobile Mount tap at the real 3.2m Fight-and-Flight radius names the intended machine',()=>{
+  const pilot={alive:true,spell:'fireball',position:{x:3.1,y:0,z:0}};
+  const {input,controls,send}=setup(pilot);
+  const machine={id:'flight',x:0,y:0,z:0,health:250,rotorHP:100,grounded:true};
+  const sent=[];input.socket.send=message=>sent.push(message);
+  controls.update(pilot,10,{snapshot:{fightFlight:machine}});
+  assert.equal(controls.buttons.interact.hidden,false,
+    '3.1m is inside the authoritative range even though old touch UI used 2.5m');
+  assert.match(controls.buttons.interact.getAttribute('aria-label'),/Fight-and-Flight/);
+  send('pointerdown',600,300,{action:'interact',pointerId:222});
+  send('pointerup',600,300,{action:'interact',pointerId:222});
+  assert.equal(controls.buttons.interact.dataset.mountTarget,'fight-and-flight');
+  assert.deepEqual(sent,[{type:'siegeOperate',machine:'fight-and-flight'}],
+    'the mobile Mount button sends exactly one server-validated, targeted boarding request');
+  controls.update({...pilot,position:{x:1,y:12,z:0}},10,{snapshot:{fightFlight:machine}});
+  assert.equal(controls.buttons.interact.hidden,true,
+    'standing on a 12m-high bridge above the same machine is not boarding range');
+  controls.update({...pilot,position:{x:1,y:0,z:0}},10,{snapshot:{fightFlight:machine}});
+  assert.equal(controls.buttons.interact.hidden,false);
+});
+
+test('mobile Mount reach applies the same elevation rule to ballista and ram',()=>{
+  const pilot={alive:true,spell:'fireball',position:{x:1,y:12,z:0}};
+  const {controls}=setup(pilot);
+  const ballista={id:'ballista',x:0,y:0,z:0,mode:'MOBILE',health:650,
+    position:{x:0,y:0,z:0},interactRadius:3.2};
+  controls.update(pilot,10,{snapshot:{bibyeBallista:ballista}});
+  assert.equal(controls.buttons.interact.hidden,true,'no Ballista mount through bridge');
+  controls.update({...pilot,position:{x:1,y:0,z:0}},10,{snapshot:{bibyeBallista:ballista}});
+  assert.equal(controls.buttons.interact.hidden,false,'ground-level ballista shows Mount');
+  assert.equal(controls.buttons.interact.dataset.mountTarget,'bi-bye-llista');
+  controls.update({...pilot,alive:false},10,{snapshot:{bibyeBallista:ballista}});
+  assert.equal(controls.buttons.interact.dataset.mountTarget,undefined,'dead players have no stale boarding target');
+});
+
+test('Restless Day attacker sees a real mobile MOUNT button near either native siege machine',()=>{
+  const p={alive:true,spell:'fireball',team:'ATTACKERS',position:{x:15,y:0,z:-74.8}};
+  const {input,controls,send}=setup(p);
+  const messages=[];input.socket.send=packet=>messages.push(packet);
+  const ballista={id:'restless-ballista',x:15,y:0,z:-77,
+    position:{x:15,y:0,z:-77},mode:'MOBILE',health:650,
+    interactRadius:3.2,team:'ATTACKERS',operatorId:null};
+  const ram={id:'restless-ram',x:-4,y:0,z:-76,heading:Math.PI,
+    health:1400,team:'ATTACKERS',operatorId:null};
+  controls.update(p,10,{snapshot:{mode:'RESTLESS_DAY',bibyeBallista:ballista,soFistication:ram}});
+  assert.equal(controls.buttons.interact.hidden,false,'ballista has usable MOUNT button');
+  send('pointerdown',650,300,{action:'interact',pointerId:301});
+  send('pointerup',650,300,{action:'interact',pointerId:301});
+  assert.deepEqual(messages,[{type:'siegeOperate',machine:'bi-bye-llista'}]);
+  const onRam={...p,position:{x:-4,y:0,z:-78}};
+  controls.update(onRam,10,{snapshot:{mode:'RESTLESS_DAY',bibyeBallista:ballista,soFistication:ram}});
+  assert.equal(controls.buttons.interact.hidden,false,'ram also has usable MOUNT button');
+  assert.match(controls.buttons.interact.getAttribute('aria-label'),/ram/i);
+  controls.dispose();
 });
 
 test('mobile tap current and drag alternate send one atomic release intent per gesture', () => {
@@ -128,6 +186,92 @@ test('mobile startup preselects on release and the ordinary spell button still c
   ordinary.send('pointerdown');
   assert.equal(ordinary.calls.length, 1);
   assert.equal(ordinary.calls[0][0], 'cast');
+});
+
+test('Spellblade Spell, Jump, Dash, and Sword Technique can look from their own held thumb', () => {
+  for (const action of ['spell','jump','dash','technique']) {
+    const { input, controls, calls, send } = setup({ alive:true, spell:'fireball', spellReadyAt:0 });
+    const finger={action,pointerId:71};
+    send('pointerdown',650,320,finger);
+    assert.equal(controls.held.get(71),action,action+' claims its own pointer');
+    if(action==='spell')assert.equal(calls.filter(c=>c[0]==='cast').length,1,'tap-to-cast stays immediate');
+    if(action==='dash')assert.equal(calls.filter(c=>c[0]==='dash').length,1,'Dash fires on press');
+    if(action==='jump')assert.equal(controls.jumpHeld,true,'holding Jump still jumps');
+    send('pointermove',590,230,{...finger,target:controls.layer});
+    assert.ok(input.yaw>0,action+' horizontal drag changes camera bearing');
+    assert.ok(input.pitch>0,action+' vertical drag changes camera pitch');
+    assert.equal(controls.held.get(71),action,'drag must not transfer action ownership');
+    const yaw=input.yaw,pitch=input.pitch;
+    send('pointerup',590,230,{...finger,target:controls.layer});
+    assert.equal(controls.held.has(71),false,'release clears action ownership');
+    assert.equal(controls.aim?.has(71),false,'release clears aim tracker');
+    if(action==='jump')assert.equal(controls.jumpHeld,false);
+    send('pointermove',540,180,{...finger,target:controls.layer});
+    assert.equal(input.yaw,yaw,'released thumb cannot continue looking');
+    assert.equal(input.pitch,pitch);
+    controls.dispose();
+  }
+});
+
+test('contextual siege Skill turns with its own touch without duplicating the command', () => {
+  const p={alive:true,spell:'fireball',operatingFightFlightId:'f'};
+  const {input,controls,send}=setup(p);
+  input.mountedFlight=true;
+  const packets=[];input.socket.send=message=>packets.push(message);
+  controls.update(p,10,{snapshot:{fightFlight:{id:'f',health:250,rotorHP:100,grounded:true}}});
+  const finger={action:'siegeSkill',pointerId:72};
+  send('pointerdown',700,300,finger);
+  send('pointermove',630,240,{...finger,target:controls.layer});
+  assert.ok(input.yaw>0&&input.pitch>0,'Skill swipe aims like Guard');
+  send('pointerup',630,240,{...finger,target:controls.layer});
+  assert.equal(packets.filter(message=>message.type==='siegeSkill').length,1,'Skill still activates once');
+  controls.dispose();
+});
+
+test('a swipe across the siege Skill button steps the Skill in Practice only; in a match it only aims', () => {
+  for (const practice of [false, true]) {
+    const p={alive:true,spell:'fireball',operatingFightFlightId:'f'};
+    const {input,controls,send}=setup(p);
+    input.mountedFlight=true;
+    const packets=[];input.socket.send=message=>packets.push(message);
+    controls.update(p,10,{practice,snapshot:{fightFlight:{id:'f',health:250,rotorHP:100,grounded:true}}});
+    const finger={action:'siegeSkill',pointerId:73};
+    const yaw=input.yaw;
+    send('pointerdown',700,300,finger);
+    send('pointermove',620,302,{...finger,target:controls.layer});
+    send('pointerup',620,302,{...finger,target:controls.layer});
+    const swaps=packets.filter(message=>message.type==='siegeSkillSwap');
+    assert.deepEqual(swaps, practice?[{type:'siegeSkillSwap',dir:-1}]:[], practice?'Practice: the swipe steps to the previous Skill':'a match: no Skill changes');
+    assert.equal(packets.filter(message=>message.type==='siegeSkill').length,practice?0:1,practice?'a swap uses nothing':'the press still uses the Skill once');
+    if(!practice)assert.notEqual(input.yaw,yaw,'the drag aimed instead');
+    controls.dispose();
+  }
+});
+
+test('child capture transfer does not prematurely release any camera-draggable action', () => {
+  for (const action of ['spell','jump','dash','technique']) {
+    const {input,controls,send}=setup({alive:true,spell:'fireball'});
+    const finger={action,pointerId:75};
+    send('pointerdown',650,300,finger);
+    send('lostpointercapture',650,300,{...finger,target:controls.buttons[action]});
+    assert.equal(controls.held.has(75),true,action+' survives child capture transfer');
+    send('pointermove',600,240,{...finger,target:controls.layer});
+    assert.ok(input.yaw>0&&input.pitch>0,action+' can still turn after capture transfer');
+    send('pointercancel',600,240,{...finger,target:controls.layer});
+    assert.equal(controls.held.has(75),false,'genuine cancellation releases '+action);
+    controls.dispose();
+  }
+});
+
+test('prepared spell selection retains its radial swipe without turning the camera', () => {
+  const {input,controls,calls,send}=setup(local);
+  send('pointerdown',600,300);
+  send('pointermove',534,244);
+  assert.equal(input.yaw,0);
+  assert.equal(input.pitch,0);
+  send('pointerup',534,244);
+  assert.deepEqual(calls[0].slice(0,2),['castPreparedSpell','frostfire']);
+  controls.dispose();
 });
 
 test('a held touch stick keeps ordinary movement and requires easing below the Sprint threshold after unlock', () => {
@@ -645,7 +789,7 @@ test('mouse clicks on interface controls do not also attack while touch focus is
  input.dispose();
 });
 
-test('Gale casts on press and shapes upward/downward during gather without leaking into look', () => {
+test('Gale shapes upward/downward during gather while its held thumb leaves the view where it was', () => {
   const {input,controls,calls,send}=setup({alive:true,spell:'gale',spellReadyAt:0});
   const modes=[];input.selectGaleMode=mode=>{modes.push(mode);return true;};
   let turns=0;input.turn=()=>turns++;
@@ -670,7 +814,8 @@ test('Gale casts on press and shapes upward/downward during gather without leaki
   send('pointerup',601,339);
   assert.equal(calls.filter(c=>c[0]==='cast').length,1);
   assert.deepEqual(modes,['burst','balanced','sustained']);
-  assert.equal(turns,0);assert.equal(controls.galeGesture,null);
+  assert.equal(turns, 0, 'swiping the Gale thumb up or down never turns the camera');
+  assert.equal(controls.galeGesture,null);
   assert.equal(controls.galeIndicator.classList.contains('active'), false);
 });
 
@@ -829,12 +974,13 @@ test('Fight-and-Flight discrete hop, continuous Rise and Lower, and multi-touch 
 
   controls.update(flightPlayer, 10, { snapshot: { fightFlight: flightMachine } });
 
-  // 1. Tapping JUMP sends flightHop and does NOT latch jumpHeld
+  // Only quick release sends Hop; pressing by itself cannot Hop.
   send('pointerdown', 700, 400, { action: 'jump', pointerId: 10 });
-  assert.equal(hopSent, 1);
+  assert.equal(hopSent, 0);
   const mov1 = controls.movement();
   assert.equal(mov1.jump, false);
   send('pointerup', 700, 400, { action: 'jump', pointerId: 10 });
+  assert.equal(hopSent, 1);
 
   // The spring-centered rail replaces both legacy Rise / Lower buttons.
   const rail = flightRailTarget(controls);
@@ -931,7 +1077,7 @@ test('mounted flight retains working independent climb, bolt, view, dash and pau
   controls.dispose();
 });
 
-test('Bolt-to-Jump swipe adds one mounted Hop while the same finger keeps firing',()=>{
+test('Bolt swipe never creates a phantom Hop; repeater stays held until release',()=>{
   const p={alive:true,spell:'fireball',position:{x:0,y:0,z:0},operatingFightFlightId:'flight'};
   const {controls,input,send}=setup(p);
   input.mountedFlight=true;input.touch=controls;
@@ -946,14 +1092,13 @@ test('Bolt-to-Jump swipe adds one mounted Hop while the same finger keeps firing
   assert.equal(sent.some(x=>x.type==='flightHop'),false,'crossing empty gutter does not jump');
   send('pointermove',645,208,{action:'siegeWeapon',pointerId:75});
   send('pointermove',645,200,{action:'siegeWeapon',pointerId:75});
-  assert.equal(sent.filter(x=>x.type==='flightHop').length,1,'crossing onto Jump triggers only one Hop');
+  assert.equal(sent.filter(x=>x.type==='flightHop').length,0,'crossing onto Jump never substitutes for a genuine Jump tap');
   assert.equal(sent.some(x=>x.type==='fightFlightFire'&&x.down===false),false,
     'Bolt continues firing while thumb is on Jump');
   assert.equal(input.flightFireSources.size,1);
-  assert.ok(controls.boltJumpTriggered.has(75));
+  assert.equal(controls.movement().flightRise,false,'Bolt finger cannot silently engage climb');
   send('pointerup',645,200,{action:'siegeWeapon',pointerId:75});
   assert.deepEqual(sent.at(-1),{type:'fightFlightFire',down:false});
-  assert.equal(controls.boltJumpTriggered.size,0);
   assert.equal(controls.buttons.jump.classList.contains('pressed'),false);
   controls.dispose();
 });
@@ -972,14 +1117,14 @@ test('Bolt swipe cancellation, a new pointer, and non-Bolt drags stay independen
   send('pointerdown',640,280,{action:'siegeWeapon',pointerId:21});
   send('pointermove',640,194,{action:'siegeWeapon',pointerId:21});
   send('pointercancel',640,194,{action:'siegeWeapon',pointerId:21});
-  assert.equal(sent.filter(x=>x.type==='flightHop').length,1);
+  assert.equal(sent.filter(x=>x.type==='flightHop').length,0,'a cancelled Bolt drag is never Hop');
   assert.equal(input.flightFireSources.size,0,'pointercancel releases the repeater');
   send('pointerdown',640,280,{action:'siegeWeapon',pointerId:22});
   send('pointermove',640,194,{action:'siegeWeapon',pointerId:22});
-  assert.equal(sent.filter(x=>x.type==='flightHop').length,2,'new finger can jump again');
+  assert.equal(sent.filter(x=>x.type==='flightHop').length,0,'a second Bolt finger also cannot cause Hop');
   controls.reset();
   assert.equal(input.flightFireSources.size,0);
-  assert.equal(controls.boltJumpTriggered.size,0);
+  assert.equal(controls.jumpHeld,false);
   controls.dispose();
 });
 
@@ -1582,6 +1727,18 @@ test('button relocation reprojects Dagaz and aborts stale incomplete traces safe
  e.controls.dispose();
 });
 
+test('Jump lights under the finger while the rune is visible, and goes out on lift or cancel',()=>{
+ const e=valkyrieFlightFixture(),[x,y]=e.controls.valkyrieGeometry.points[0];
+ const lit=()=>e.controls.buttons.jump.classList.contains('pressed');
+ for(const end of ['pointerup','pointercancel']){
+  e.send('pointerdown',x,y,{action:'jump',pointerId:611});
+  assert.equal(lit(),true,'the press shows on the button');
+  e.send(end,x,y,{target:e.controls.layer,pointerId:611});
+  assert.equal(lit(),false,end+' puts it out');
+ }
+ e.controls.dispose();
+});
+
 test('a brief actual Jump tap remains a Jump even while the eligible rune is visible',()=>{
  const e=valkyrieFlightFixture(),sent=[];
  e.input.socket.send=m=>sent.push(m);
@@ -1661,4 +1818,672 @@ test('browser implicit child pointer-capture transfer does not cancel a held Dag
  assert.equal(e.controls.ritual,null,'loss of the layer\'s own capture terminates gesture');
  assert.deepEqual(sent,[],'neither event may synthesize an Ultimate or Dash');
  e.controls.dispose();
+});
+
+test('forgiving Dagaz gestures light only the authored stencil, not a freehand finger blob',()=>{
+ const e=valkyrieFlightFixture(),points=e.controls.valkyrieGeometry.points;
+ e.send('pointerdown',points[0][0],points[0][1],
+   {action:'jump',pointerId:801});
+ e.send('pointermove',points[1][0],points[1][1],
+   {target:e.controls.layer,pointerId:801});
+ const before=e.controls.ritual.index;
+ e.send('pointermove',10,10,{target:e.controls.layer,pointerId:801});
+ assert.ok(e.controls.ritual.index>=before,
+   'stray travel preserves the forgiving completed checkpoints');
+ assert.equal(e.controls.valkyrieInk.getAttribute('d'),
+   e.controls.valkyrieGeometry.path,
+   'visible progress is constrained to the canonical Dagaz/crossbar only');
+ assert.doesNotMatch(e.controls.valkyrieStencil.innerHTML,/touch-valkyrie-finger/,
+   'no raw touch-trail SVG may paint outside the intended rune');
+ e.controls.dispose();
+});
+
+test('dragging the held Full Gale + Full Lightning Ultimate thumb steers 3D teleport and releases the final look', () => {
+  const {input,controls,send}=setup({
+    alive:true,spell:'gale',ultimate:'one_hit_of_wonders',
+    oneHitInfusions:{gale:2,lightning:2},prowess:100,
+  });
+  const sent=[];
+  input.socket.ultimate=message=>sent.push({kind:'ultimate',message});
+  input.socket.oneHitRelease=message=>sent.push({kind:'release',message});
+  const finger={action:'ultimate',pointerId:73};
+  send('pointerdown',590,320,finger);
+  assert.equal(input.ultimateGesture,'charge','the actual Ultimate button is held');
+  assert.equal(controls.held.get(73),'ultimate');
+  // On real Android a button first captures its pointer, then the GAME
+  // layer takes ownership. This bubbling CHILD lostcapture is NOT pointerup.
+  send('lostpointercapture',590,320,{...finger,target:controls.buttons.ultimate});
+  assert.equal(input.ultimateGesture,'charge','capture transfer must not prematurely teleport');
+  assert.equal(sent.length,1,'no release on child lostpointercapture');
+  assert.ok(controls.aim.has(73),'the same held thumb has an aim tracker');
+
+  // Equipped Full Lightning permits LOOK immediately, even before the
+  // held-state acknowledgment. There is no locked first swipe to throw away.
+  input.touch=controls;
+  send('pointermove',590,240,finger);
+  assert.ok(input.pitch>.25,'initial drag is visible before the first snapshot');
+  input.disasterThreeDAim=true;
+  send('pointermove',635,90,finger);
+  assert.ok(input.pitch>.6,'upward drag can aim at a point IN THE AIR');
+  assert.ok(input.yaw<-.22,'sideways drag changes the azimuth');
+  const pitch=input.pitch,yaw=input.yaw;
+  send('pointerup',635,90,finger);
+  assert.deepEqual(sent.map(s=>s.kind),['ultimate','release']);
+  assert.deepEqual(sent[1].message,{cancel:false,yaw,pitch},
+    'atomic release sends the FINAL directional 3D target to the host');
+  assert.equal(controls.aim.has(73),false);
+  assert.equal(controls.held.has(73),false);
+});
+
+test('Full Lightning WITHOUT Gale allows held-thumb free swipe and vertical view but ground-only teleport',()=>{
+  const {input,controls,send}=setup({
+    alive:true,spell:'fireball',ultimate:'one_hit_of_wonders',
+    oneHitInfusions:{fire:0,frost:0,gale:0,lightning:2,steel:0},prowess:100,
+  });
+  input.touch=controls; // Production GameRuntime binds the same two objects.
+  const sent=[];
+  input.socket.ultimate=arg=>sent.push(['start',arg]);
+  input.socket.oneHitRelease=arg=>sent.push(['release',arg]);
+  const finger={action:'ultimate',pointerId:97};
+  assert.equal(controls.fullLightningEquipped,true);
+  assert.equal(input.disasterThreeDAim,false,'no server acknowledgment is necessary');
+  send('pointerdown',630,350,finger);
+  send('pointermove',690,90,finger);
+  assert.ok(input.yaw<-.25,'held Ultimate thumb turns horizontally without Gale');
+  assert.ok(input.pitch>.8,'held Ultimate thumb looks up without Gale');
+  // Push the thumb further, all the way overhead, before any state packet.
+  send('pointermove',690,-180,finger);
+  assert.ok(Math.abs(input.pitch-Math.PI/2)<1e-9,
+    'Full Lightning-only camera can look vertically even during initial ack latency');
+  const actualYaw=input.yaw,actualPitch=input.pitch;
+  // The aiming freedom never grants Full Gale's vertical MOVEMENT.
+  const world={floors:[{center:[0,-.1,0],size:[200,.2,200],y:0}],solids:[]};
+  const plan=planOneHitTeleport({origin:{x:0,y:0,z:0},
+    yaw:actualYaw,pitch:actualPitch,allowVertical:false,holdSec:1.5,world});
+  assert.equal(plan.legal,true);
+  assert.equal(plan.grounded,true);
+  assert.equal(plan.end.y,0,'the teleport remains ground-bound');
+  send('pointerup',690,-180,finger);
+  assert.deepEqual(sent.map(([kind])=>kind),['start','release']);
+  assert.deepEqual(sent[1][1],{cancel:false,yaw:actualYaw,pitch:actualPitch},
+    'the release packet preserves the last freely swiped direction');
+});
+
+test('Full Lightning with held Ultimate supports a separate look finger in addition to its own thumb',()=>{
+  const {input,controls,send}=setup({alive:true,ultimate:'one_hit_of_wonders',
+    oneHitInfusions:{gale:0,lightning:2},prowess:100});
+  input.touch=controls;
+  input.socket.ultimate=()=>{};
+  input.socket.oneHitRelease=()=>{};
+  const held={action:'ultimate',pointerId:98};
+  send('pointerdown',650,390,held);
+  send('pointerdown',600,270,{target:controls.layer,pointerId:99});
+  assert.equal(controls.look.id,99,'second finger is an independent camera trackpad');
+  send('pointermove',750,140,{target:controls.layer,pointerId:99});
+  assert.ok(input.yaw<-.5&&input.pitch>.5);
+  assert.equal(controls.held.get(98),'ultimate','second-finger look never releases teleport');
+  send('pointerup',750,140,{target:controls.layer,pointerId:99});
+  send('pointerup',650,390,held);
+});
+
+test('ordinary Ultimates cannot rotate from their button, and a cancelled Gale drag never teleports', () => {
+  const {input,controls,send}=setup({alive:true,spell:'fireball',ultimate:'sunder',prowess:100});
+  const releases=[];
+  input.socket.ultimate=()=>{};
+  input.socket.oneHitRelease=message=>releases.push(message);
+  const button={action:'ultimate',pointerId:88};
+  send('pointerdown',650,300,button);
+  send('pointermove',530,100,button);
+  assert.equal(input.yaw,0);
+  assert.equal(input.pitch,0,'only an ACTUAL Full Gale Lightning charge can aim from the Ultimate thumb');
+  send('pointerup',530,100,button);
+  assert.deepEqual(releases,[{cancel:false,yaw:0,pitch:0}]);
+
+  input.disasterThreeDAim=true;
+  send('pointerdown',650,300,button);
+  send('pointermove',650,95,button);
+  assert.ok(input.pitch>.8);
+  send('pointercancel',650,95,button);
+  assert.equal(releases.at(-1).cancel,true,
+    'a system pointer cancellation is not permission to teleport');
+  assert.equal(controls.held.has(88),false);
+  assert.equal(input.ultimateGesture,null);
+});
+
+test('real layer capture loss cancels the held teleport, unlike child capture transfer',()=>{
+  const {input,controls,send}=setup({alive:true,spell:'gale',ultimate:'one_hit_of_wonders',prowess:100});
+  const releases=[];
+  input.socket.ultimate=()=>{};
+  input.socket.oneHitRelease=arg=>releases.push(arg);
+  const finger={action:'ultimate',pointerId:89};
+  send('pointerdown',600,320,finger);
+  send('lostpointercapture',600,320,{...finger,target:controls.buttons.ultimate});
+  assert.equal(releases.length,0);
+  send('lostpointercapture',600,320,{...finger,target:controls.layer});
+  assert.deepEqual(releases,[{cancel:true,yaw:0,pitch:0}]);
+  assert.equal(controls.held.has(89),false);
+});
+
+test('mobile Ballista Sweep shows the spell-style countdown from authoritative shared recovery',()=>{
+ const p={alive:true,spell:'fireball',operatingBallistaId:'ballista',position:{x:0,y:0,z:0}};
+ const {controls}=setup(p);
+ const b={id:'ballista',x:0,y:0,z:0,health:500,mode:'MOBILE',state:'LOADED',
+   skill:{id:'lookAroundAndFindOut',phase:'idle',readyAt:28},
+   sweepHeavyReadyAt:14,smallBoltReadyAt:0,mainBoltLoaded:true};
+ const snapshot={snapshot:{bibyeBallista:b}};
+ assert.match(controls.layer.innerHTML,/data-action="siegeSweep"[^]*?<i class="touch-cooldown"><\/i><b class="touch-timer"><\/b>/,
+   'SWEEP carries a real overlay and numeric timer, not just a status label');
+ controls.update(p,10,snapshot);
+ const button=controls.buttons.siegeSweep;
+ assert.equal(button.classList.contains('cooling'),true);
+ assert.equal(button.querySelector('.touch-timer').textContent,'4');
+ assert.match(button.getAttribute('aria-label'),/4 seconds cooldown/);
+ controls.update(p,12.5,snapshot);
+ assert.equal(button.querySelector('.touch-timer').textContent,'1.5');
+ controls.update(p,14,snapshot);
+ assert.equal(button.classList.contains('cooling'),false);
+ assert.equal(button.querySelector('.touch-timer').textContent,'');
+ assert.match(button.getAttribute('aria-label'),/Sweep ready/);
+ // Unmounting removes the stale cooldown tint.
+ controls.update({...p,operatingBallistaId:null},14,{snapshot:{bibyeBallista:b}});
+ assert.equal(button.classList.contains('cooling'),false);
+ controls.dispose();
+});
+
+test('mobile mounted Jump only Hops on release; a hold becomes Rise at 170ms without a Hop',()=>{
+ const pilot={alive:true,operatingFightFlightId:'ff',ultimate:'sunder',prowess:0,
+   position:{x:0,y:0,z:0}};
+ const {controls,input,send}=setup(pilot);
+ input.mountedFlight=true;input.touch=controls;
+ let hops=0;input.flightHop=()=>hops++;
+ controls.update(pilot,5,{snapshot:{fightFlight:{id:'ff',health:250,rotorHP:100,grounded:true}}});
+ send('pointerdown',730,420,{action:'jump',pointerId:808});
+ assert.equal(hops,0,'a mere touch never commits a Hop');
+ assert.equal(controls.movement().jump,false,'mounted Jump never sends the legacy desktop jump channel');
+ assert.equal(controls.movement().flightRise,false,'initial touch does not rise or Hop');
+ controls.flightJumpDownAt=performance.now()-135;
+ assert.equal(controls.movement().flightRise,false,'a short possible tap remains neutral');
+ controls.flightJumpDownAt=performance.now()-185;
+ assert.equal(controls.movement().flightRise,true,'same held Jump now asks for powered ascent');
+ assert.equal(input.movement().flightRise,true,'authoritative input packet carries the rise intent');
+ assert.equal(hops,0,'a sustained hold never emits even an initial Hop');
+ send('pointercancel',730,420,{action:'jump',pointerId:808,target:controls.layer});
+ assert.equal(controls.movement().flightRise,false,'lost/cancelled finger ends powered ascent');
+ assert.equal(controls.flightJumpDownAt,null);
+ assert.equal(hops,0,'cancelled holds must never turn into Hop');
+ controls.dispose();
+});
+test('held Jump takes vertical precedence over joystick Lower only until it is released',()=>{
+ const pilot={alive:true,operatingFightFlightId:'ff',ultimate:'sunder',prowess:0,
+   position:{x:0,y:0,z:0}};
+ const {controls,input,send}=setup(pilot);input.mountedFlight=true;input.touch=controls;
+ input.flightHop=()=>{};
+ controls.update(pilot,5,{snapshot:{fightFlight:{id:'ff',health:250,rotorHP:100,grounded:false}}});
+ controls.flightLowerHeld=true;
+ send('pointerdown',730,420,{action:'jump',pointerId:810});
+ assert.equal(controls.movement().flightLower,true);
+ controls.flightJumpDownAt=performance.now()-185;
+ assert.equal(controls.movement().flightRise,true);
+ assert.equal(controls.movement().flightLower,false,'one motor never receives opposing Rise/Lower');
+ send('pointerup',730,420,{action:'jump',pointerId:810});
+ assert.equal(controls.movement().flightRise,false);
+ assert.equal(controls.movement().flightLower,true,'joystick lower takes over on release');
+ controls.dispose();
+});
+
+
+test('Fight-and-Flight Jump drag steers camera while held and does not Hop on release',()=>{
+ const p={alive:true,position:{x:0,y:0,z:0},
+  operatingFightFlightId:'ff',ultimate:'sunder',prowess:20};
+ const {controls,input,send}=setup(p);input.mountedFlight=true;
+ let hops=0;input.flightHop=()=>hops++;
+ controls.update(p,5,{snapshot:{fightFlight:{id:'ff',health:250,rotorHP:100,grounded:false}}});
+ const startYaw=input.yaw,startPitch=input.pitch;
+ send('pointerdown',735,375,{action:'jump',pointerId:820});
+ send('pointermove',661,344,{action:'jump',pointerId:820});
+ assert.notEqual(input.yaw,startYaw,'held Jump swipe must turn the camera horizontally');
+ assert.notEqual(input.pitch,startPitch,'held Jump swipe must pitch the camera');
+ assert.equal(controls.flightJumpDragged,true);
+ controls.flightJumpDownAt=performance.now()-210;
+ assert.equal(controls.movement().flightRise,true);
+ send('pointerup',661,344,{action:'jump',pointerId:820});
+ assert.equal(hops,0,'steering and holding Jump must not issue a Hop on release');
+ assert.equal(controls.movement().flightRise,false);
+ controls.dispose();
+});
+test('short, stationary flight Jump release emits exactly one Hop; cancellation does not',()=>{
+ const p={alive:true,position:{x:0,y:0,z:0},operatingFightFlightId:'ff'};
+ const {controls,input,send}=setup(p);input.mountedFlight=true;
+ const calls=[];input.flightHop=()=>calls.push('hop');
+ controls.update(p,5,{snapshot:{fightFlight:{id:'ff',health:250,rotorHP:100,grounded:true}}});
+ send('pointerdown',734,374,{action:'jump',pointerId:821});
+ assert.equal(calls.length,0);
+ send('pointerup',734,374,{action:'jump',pointerId:821});
+ assert.deepEqual(calls,['hop']);
+ send('pointerdown',734,374,{action:'jump',pointerId:822});
+ send('pointercancel',734,374,{action:'jump',pointerId:822,target:controls.layer});
+ assert.deepEqual(calls,['hop']);
+ controls.dispose();
+});
+
+
+test('Flight Jump look remains available even when an Ascension rune guide is visible',()=>{
+ const e=valkyrieFlightFixture(),sent=[];
+ e.input.socket.send=m=>sent.push(m);
+ const start=e.controls.valkyrieGeometry.points[0];
+ e.send('pointerdown',start[0],start[1],{action:'jump',pointerId:886});
+ assert.ok(e.controls.ritual,'the rune guide may initially recognize Jump');
+ const before=e.input.yaw;
+ e.send('pointermove',start[0]-145,start[1]+6,
+  {action:'jump',pointerId:886});
+ assert.equal(e.controls.ritual,null,'off-rune Jump drag yields to ordinary look');
+ assert.notEqual(e.input.yaw,before,'the same finger turns the view without releasing Jump');
+ e.controls.flightJumpDownAt=performance.now()-210;
+ assert.equal(e.controls.movement().flightRise,true);
+ e.send('pointerup',start[0]-145,start[1]+6,
+  {action:'jump',pointerId:886});
+ assert.equal(sent.some(m=>m.type==='flightHop'),false,
+  'a camera-dragged Jump is not a tap-Hop, even with the rune guide');
+ e.controls.dispose();
+});
+
+test('DRAG-OON Operator touch controls cover Spray, Steam, Leap charge + Rise, Camp Fire 4 states, Flight suspension, Rite, evac & clean restoration',()=>{
+ const db = {
+  id: 'dg-touch-1', kind: 'dragoon', mode: 'ACTIVE', health: 1800, maxHealth: 2200,
+  fuel: 80, fuelMax: 100, heat: 25, grounded: true,
+  skill: { id: 'flightLikeHell', phase: 'idle', readyAt: 0 },
+  leap: null, leapReadyAt: 0, steamReadyAt: 0, campFireReadyAt: 0,
+  infusions: { tiers: { gale: 2 }, counts: { gale: 2 } },
+  campFire: null, flightLikeHell: null, rite: null,
+  riteCommitments: {}, riteStatus: { eligible: false, committedCount: 0, participantCount: 3 },
+  components: { Cannons: { health: 480 }, Drive: { health: 540 } },
+ };
+ const p = {
+  id: 'op-t', alive: true, spell: 'fireball', ultimate: 'chivalry', prowess: 100,
+  position: { x: 0, y: 0, z: 0 }, operatingDragOonId: 'dg-touch-1',
+ };
+ const { controls, input, send } = setup(p);
+ input.mountedDragOon = true;
+ const sent = [];
+ input.socket.send = (m) => sent.push(m);
+ controls.socket = input.socket;
+
+ controls.update(p, 10, { snapshot: { machines: [db] } });
+ assert.equal(controls.layer.classList.contains('touch-dragoon'), true);
+ assert.equal(controls.layer.classList.contains('touch-dragoon-operator'), true);
+ assert.equal(controls.buttons.attack.hidden, false);
+ assert.equal(controls.buttons.attack.querySelector('span').textContent, 'SPRAY');
+ assert.equal(controls.buttons.guard.querySelector('span').textContent, 'STEAM');
+ assert.equal(controls.buttons.jump.querySelector('span').textContent, 'LEAP');
+ assert.equal(controls.buttons.crouch.querySelector('span').textContent, 'CAMP');
+ assert.equal(controls.buttons.siegeSkill.querySelector('span').textContent, 'FLIGHT');
+ assert.equal(controls.buttons.siegeSkill.getAttribute('aria-disabled'), 'true', 'Flight Like Hell unavailable while grounded');
+ assert.equal(controls.buttons.ultimate.dataset.icon, 'riteOfAscension', 'Mobile Rite uses bespoke Rite of Ascension icon');
+ assert.equal(controls.buttons.spell.hidden, true);
+ assert.equal(controls.buttons.dash.hidden, true);
+ assert.equal(controls.buttons.technique.hidden, true);
+
+ // Held Leap charges -> pointercancel cleanly sends release down:false so Leap never sticks
+ send('pointerdown', 600, 300, { action: 'jump', pointerId: 901 });
+ assert.ok(sent.some(m => m.type === 'dragOonLeap' && m.down === true));
+ assert.equal(controls.movement().jump, true);
+ send('pointercancel', 600, 300, { action: 'jump', pointerId: 901, target: controls.layer });
+ assert.ok(sent.some(m => m.type === 'dragOonLeap' && m.down === false));
+ assert.equal(controls.movement().jump, false);
+
+ // Leap charging percentage display
+ db.leap = { phase: 'charging', charge: 0.68 };
+ controls.update(p, 10.2, { snapshot: { machines: [db] } });
+ assert.equal(controls.buttons.jump.querySelector('span').textContent, '68%');
+ assert.equal(controls.buttons.jump.classList.contains('charging'), true);
+
+ // Airborne + Full Gale + Flight Like Hell -> Jump shows RISE, Skill shows BURNING vs PAUSED
+ db.leap = null; db.grounded = false;
+ db.flightLikeHell = { active: true, sessionActive: true };
+ controls.update(p, 10.5, { snapshot: { machines: [db] } });
+ assert.equal(controls.buttons.jump.querySelector('span').textContent, 'RISE');
+ assert.equal(controls.buttons.siegeSkill.querySelector('span').textContent, 'BURNING');
+ db.flightLikeHell = { active: false, sessionActive: true };
+ controls.update(p, 10.7, { snapshot: { machines: [db] } });
+ assert.equal(controls.buttons.siegeSkill.querySelector('span').textContent, 'PAUSED');
+ assert.equal(controls.buttons.siegeSkill.classList.contains('skill-suspended'), true);
+ assert.equal(controls.buttons.crouch.getAttribute('aria-disabled'), 'true', 'Camp Fire unavailable while airborne');
+ assert.equal(controls.buttons.crouch.classList.contains('is-disabled'), true);
+ assert.equal(controls.buttons.crouch.hidden, false, 'Camp Fire keeps its control position while airborne');
+ assert.equal(controls.buttons.jump.getAttribute('aria-disabled'), 'true', 'Leap unavailable midair without active Full Gale Rise');
+ db.skill = { id: 'razeThePasture', phase: 'idle', readyAt: 0 };
+ db.flightLikeHell = null;
+ controls.update(p, 10.8, { snapshot: { machines: [db] } });
+ assert.equal(controls.buttons.siegeSkill.getAttribute('aria-disabled'), 'true', 'Raze the Pasture unavailable while airborne');
+
+ // Camp Fire: open -> LIT -> OUT (extinguished-sealed still tappable!) -> OPENING
+ db.grounded = true; db.flightLikeHell = null;
+ db.campFire = { active: true, sealed: true, flamesActive: true };
+ controls.update(p, 11, { snapshot: { machines: [db] } });
+ assert.equal(controls.buttons.crouch.querySelector('span').textContent, 'LIT');
+ db.campFire = { active: true, sealed: true, flamesActive: false };
+ controls.update(p, 11.2, { snapshot: { machines: [db] } });
+ assert.equal(controls.buttons.crouch.querySelector('span').textContent, 'OUT');
+ assert.equal(controls.buttons.crouch.getAttribute('aria-disabled'), 'false', 'extinguished Camp Fire remains reopenable');
+ send('pointerdown', 180, 180, { action: 'crouch', pointerId: 902 });
+ assert.ok(sent.some(m => m.type === 'dragOonCampFire'));
+ send('pointerup', 180, 180, { action: 'crouch', pointerId: 902 });
+ db.campFire = { active: true, sealed: true, flamesActive: false, reopeningAt: 12.1 };
+ controls.update(p, 11.4, { snapshot: { machines: [db] } });
+ assert.equal(controls.buttons.crouch.querySelector('span').textContent, 'OPENING');
+
+ // Hidden buttons never intercept touch input (e.g. hidden Dash)
+ const dashTapCount = sent.length;
+ send('pointerdown', 400, 300, { action: 'dash', pointerId: 903 });
+ assert.equal(controls.held.has(903), false, 'hidden dash button cannot capture pointer');
+ assert.equal(sent.length, dashTapCount);
+
+ // Leaving DRAG-OON restores ordinary Spellblade controls cleanly, and reboarding restores bespoke Rite SVG
+ input.mountedDragOon = false;
+ controls.update({ ...p, operatingDragOonId: null }, 13, { snapshot: { machines: [] } });
+ assert.equal(controls.layer.classList.contains('touch-dragoon'), false);
+ assert.equal(controls.buttons.attack.querySelector('span').textContent, 'ATTACK');
+ assert.equal(controls.buttons.jump.querySelector('span').textContent, 'JUMP');
+ assert.equal(controls.buttons.crouch.querySelector('span').textContent, 'CROUCH');
+ assert.equal(controls.buttons.spell.hidden, false);
+ assert.equal(controls.buttons.ultimate.dataset.icon, 'chivalry');
+ input.mountedDragOon = true;
+ db.skill = { id: 'flightLikeHell', phase: 'idle', readyAt: 0 };
+ controls.update(p, 13.2, { snapshot: { machines: [db] } });
+ assert.equal(controls.buttons.ultimate.dataset.icon, 'riteOfAscension');
+ assert.ok(controls.buttons.ultimate.querySelector('svg')?.innerHTML?.includes('M8 14 12 3l4 11z'), 'Reboarding restores actual riteOfAscension SVG paths');
+ controls.dispose();
+});
+
+test('DRAG-OON Passenger touch hides operator weapons/stick, keeps equipped spell, enforces Camp Fire aperture seal, and preserves Steel',()=>{
+ const db = {
+  id: 'dg-pax-1', kind: 'dragoon', mode: 'ACTIVE', health: 1900, maxHealth: 2200,
+  fuel: 90, fuelMax: 100, heat: 30, grounded: true,
+  skill: { id: 'flightLikeHell', phase: 'idle', readyAt: 0 },
+  campFire: null, rite: null,
+  riteCommitments: {}, riteStatus: { eligible: false, committedCount: 0, participantCount: 2 },
+ };
+ const pax = {
+  id: 'pax-t', alive: true, spell: 'frostfire', spellReadyAt: 0, ultimate: 'chivalry', prowess: 100,
+  position: { x: 0, y: 0, z: 0 }, aboardDragOonId: 'dg-pax-1', dragOonStation: 0,
+ };
+ const { controls, input, calls, send } = setup(pax);
+ input.aboardDragOon = true;
+ controls.socket = input.socket;
+
+ controls.update(pax, 10, { snapshot: { machines: [db] } });
+ assert.equal(controls.layer.classList.contains('touch-dragoon-passenger'), true);
+ assert.equal(controls.stickBase.hidden, true);
+ assert.equal(controls.buttons.attack.hidden, true);
+ assert.equal(controls.buttons.guard.hidden, true);
+ assert.equal(controls.buttons.jump.hidden, true);
+ assert.equal(controls.buttons.crouch.hidden, true);
+ assert.equal(controls.buttons.siegeSkill.hidden, true);
+ assert.equal(controls.buttons.spell.hidden, false);
+ assert.equal(controls.buttons.spell.dataset.spell, 'frostfire');
+ assert.equal(controls.buttons.spell.getAttribute('aria-disabled'), 'false');
+
+ send('pointerdown', 600, 300, { action: 'spell', pointerId: 910 });
+ send('pointerup', 600, 300, { action: 'spell', pointerId: 910 });
+ assert.ok(calls.some(c => c[0] === 'cast'), 'open aperture allows passenger equipped spell cast');
+
+ // Camp Fire sealed blocks Frostfire while preserving Sheathe in Steel!
+ db.campFire = { active: true, sealed: true, flamesActive: true };
+ controls.update(pax, 10.2, { snapshot: { machines: [db] } });
+ assert.equal(controls.buttons.spell.querySelector('span').textContent, 'SEALED');
+ assert.equal(controls.buttons.spell.getAttribute('aria-disabled'), 'true');
+ const callsBeforeSealed = calls.length;
+ send('pointerdown', 600, 300, { action: 'spell', pointerId: 911 });
+ send('pointerup', 600, 300, { action: 'spell', pointerId: 911 });
+ assert.equal(calls.length, callsBeforeSealed, 'sealed aperture refuses non-Steel spell cast');
+
+ controls.update({ ...pax, spell: 'steel' }, 10.4, { snapshot: { machines: [db] } });
+ assert.equal(controls.buttons.spell.dataset.spell, 'steel');
+ assert.equal(controls.buttons.spell.getAttribute('aria-disabled'), 'false');
+ send('pointerdown', 600, 300, { action: 'spell', pointerId: 912 });
+ send('pointerup', 600, 300, { action: 'spell', pointerId: 912 });
+ assert.equal(calls.length, callsBeforeSealed + 1, 'Sheathe in Steel still casts inside sealed Camp Fire');
+ controls.dispose();
+});
+
+test('Mounting & leaving DRAG-OON across all roles cleanly restores Dash, Sprint, Technique, Gauntlet, and Weapon controls', () => {
+  const db = {
+    id: 'dg-rest-1', kind: 'dragoon', mode: 'ACTIVE', health: 2200, maxHealth: 2200,
+    fuel: 100, fuelMax: 100, heat: 0, grounded: true,
+    skill: { id: 'flightLikeHell', phase: 'idle', readyAt: 0 },
+    campFire: null, rite: null,
+    riteCommitments: {}, riteStatus: { eligible: false, committedCount: 0, participantCount: 1 },
+  };
+  const basePlayer = {
+    id: 'rest-p', alive: true, spell: 'fireball', spellReadyAt: 0, dashReadyAt: 0,
+    technique: 'whirl_wind', swordTechniqueReadyAt: 0, ultimate: 'sunder', prowess: 40,
+    position: { x: 0, y: 0, z: 0 },
+  };
+  const { controls, input, calls, send } = setup(basePlayer);
+  controls.socket = input.socket;
+  controls.setGauntletButton(true);
+  controls.applyLayout({ onFoot: { dash: { x: 0.14, y: -0.22 } } });
+
+  // 1. Enter DRAG-OON Operator -> hidden controls stay unreachable
+  input.mountedDragOon = true;
+  controls.update({ ...basePlayer, operatingDragOonId: 'dg-rest-1' }, 10, { snapshot: { machines: [db] } });
+  for (const hidden of ['dash', 'sprint', 'gauntlet', 'technique', 'spell']) {
+    assert.equal(controls.buttons[hidden].hidden, true, `Operator hides ${hidden}`);
+  }
+
+  // 2. Exit Operator -> On Foot (Dash/Sprint/Technique/Gauntlet/Spell all restored & Dash fires!)
+  input.mountedDragOon = false;
+  controls.update({ ...basePlayer }, 11, { snapshot: { machines: [db] } });
+  for (const restored of ['attack', 'guard', 'dash', 'jump', 'crouch', 'sprint', 'spell', 'ultimate', 'technique', 'gauntlet', 'siegeView']) {
+    assert.equal(controls.buttons[restored].hidden, false, `Exiting Operator must unhide ${restored}`);
+  }
+  assert.equal(controls.layer.classList.contains('gauntlet-on'), true, 'Gauntlet setting preserved after DRAG-OON exit');
+  assert.equal(controls.buttons.attack.querySelector('span').textContent, 'ATTACK');
+  assert.equal(controls.buttons.guard.querySelector('span').textContent, 'GUARD');
+  assert.equal(controls.buttons.jump.querySelector('span').textContent, 'JUMP');
+  assert.equal(controls.buttons.crouch.querySelector('span').textContent, 'CROUCH');
+  assert.equal(controls.buttons.technique.querySelector('span').textContent, 'CUT');
+  assert.equal(controls.buttons.spell.dataset.spell, 'fireball');
+
+  const preDash = calls.length;
+  send('pointerdown', 620, 320, { action: 'dash', pointerId: 951 });
+  send('pointerup', 620, 320, { action: 'dash', pointerId: 951 });
+  assert.ok(calls.slice(preDash).some((c) => c[0] === 'dash'), 'Restored Dash button activates Dash');
+
+  const origTechnique = input.technique.bind(input);
+  const origGauntlet = input.gauntlet.bind(input);
+  const actions = [];
+  input.socket.gauntlet = (...args) => actions.push(['socket.gauntlet', ...args]);
+  input.socket.technique = (...args) => actions.push(['socket.technique', ...args]);
+  input.technique = (active, source) => { actions.push(['technique', active, source]); return origTechnique(active, source); };
+  input.gauntlet = (...args) => { actions.push(['gauntlet', ...args]); return origGauntlet(...args); };
+
+  const preTech = actions.length;
+  send('pointerdown', 610, 320, { action: 'technique', pointerId: 952 });
+  send('pointerup', 610, 320, { action: 'technique', pointerId: 952 });
+  assert.ok(actions.slice(preTech).some((c) => c[0] === 'technique' && c[1] === true), 'Restored Technique button activates Whirl/Riposte');
+
+  const preFist = actions.length;
+  send('pointerdown', 600, 320, { action: 'gauntlet', pointerId: 953 });
+  send('pointerup', 600, 320, { action: 'gauntlet', pointerId: 953 });
+  assert.ok(actions.slice(preFist).some((c) => c[0] === 'gauntlet'), 'Restored Gauntlet button activates Fist');
+
+  // 3. Board as Passenger during SEALED Camp Fire -> then Leave On Foot -> all weapon + movement controls restored!
+  input.aboardDragOon = true;
+  db.campFire = { active: true, sealed: true, flamesActive: true };
+  controls.update({ ...basePlayer, aboardDragOonId: 'dg-rest-1', dragOonStation: 1 }, 12, { snapshot: { machines: [db] } });
+  assert.equal(controls.stickBase.hidden, true);
+  assert.equal(controls.buttons.attack.hidden, true);
+  assert.equal(controls.buttons.spell.querySelector('span').textContent, 'SEALED');
+
+  input.aboardDragOon = false;
+  controls.update({ ...basePlayer }, 13, { snapshot: { machines: [db] } });
+  assert.equal(controls.stickBase.hidden, false, 'Leaving Passenger restores movement joystick');
+  for (const restored of ['attack', 'guard', 'dash', 'jump', 'crouch', 'sprint', 'spell', 'ultimate', 'technique', 'gauntlet']) {
+    assert.equal(controls.buttons[restored].hidden, false, `Leaving Passenger must restore ${restored}`);
+  }
+  assert.notEqual(controls.buttons.spell.querySelector('span').textContent, 'SEALED', 'Leaving sealed Passenger clears SEALED label');
+  assert.equal(controls.buttons.spell.getAttribute('aria-disabled'), 'false');
+
+  const preSpell = calls.length;
+  send('pointerdown', 600, 300, { action: 'spell', pointerId: 954 });
+  send('pointerup', 600, 300, { action: 'spell', pointerId: 954 });
+  assert.ok(calls.slice(preSpell).some((c) => c[0] === 'cast'), 'Restored Spell casts normally on foot');
+
+  // 4. Death while operating DRAG-OON -> Respawn on foot + previewEditMode roundtrip + Practice remount
+  input.mountedDragOon = true;
+  controls.update({ ...basePlayer, operatingDragOonId: 'dg-rest-1' }, 14, { snapshot: { machines: [db] } });
+  input.mountedDragOon = false;
+  controls.update({ ...basePlayer, alive: false, operatingDragOonId: null }, 15, { snapshot: { machines: [db] } });
+  assert.equal(controls.layer.classList.contains('touch-dragoon'), false, 'Death clears touch-dragoon class');
+  controls.update({ ...basePlayer, alive: true, operatingDragOonId: null }, 16, { snapshot: { machines: [db] } });
+  assert.equal(controls.buttons.dash.hidden, false, 'Respawn restores Dash');
+  assert.equal(controls.buttons.sprint.hidden, false, 'Respawn restores Sprint');
+
+  // Direct previewEditMode('dragOon') -> previewEditMode(null) leaves no leaked hidden controls
+  controls.previewEditMode('dragOon');
+  assert.equal(controls.buttons.dash.hidden, true);
+  controls.previewEditMode(null);
+  assert.equal(controls.buttons.dash.hidden, false, 'Exiting previewEditMode restores Dash');
+
+  // Verify Dash custom user layout rule wasn't erased across transitions
+  assert.equal(controls.layouts.onFoot?.dash?.x, 0.14);
+  controls.dispose();
+});
+
+test('Medescision on touch: Skill labels, LEAVE & VIEW in Siege Blades + Practice, MOUNT on foot, and full stick without handbrake', () => {
+  const p = { alive: true, spell: 'fireball', position: { x: 0, y: 0, z: 0 }, operatingMedescisionId: 'med1' };
+  const { input, controls, send } = setup(p);
+  input.touch = controls;
+  const med = { id: 'med1', x: 0, y: 0, z: 0, health: 600, maxHealth: 600, mode: 'MOBILE', skillId: 'dontTakeItOut', grounded: true, handbrake: false,
+    harpoon: { state: 'ready' }, spearer: {}, supply: 220, charge: 100, leapIn: 0, leapTotal: 1.8 };
+  controls.update(p, 10, { snapshot: { mode: 'SIEGE_BLADES', medescisions: [med] } });
+  const label = (action) => controls.buttons[action].querySelector('span').textContent;
+  assert.equal(label('siegeSkill'), 'NO HOOK', 'Don\'t Take It Out! waits on a hook');
+  assert.ok(controls.buttons.siegeSkill.classList.contains('med-blocked'), 'and looks it');
+  assert.equal(label('attack'), 'HARPOON');
+  assert.equal(label('sprint'), 'BRAKE');
+  assert.equal(controls.buttons.interact.hidden, false, 'Siege Blades allows dismounting Medescision');
+  assert.equal(controls.buttons.siegeView.hidden, false, 'Medescision exposes Gunner/3P VIEW toggle on touch');
+  controls.update(p, 10, { snapshot: { mode: 'SIEGE_BLADES', medescisions: [{ ...med, harpoon: { state: 'embedded', winding: false } }] } });
+  assert.equal(label('siegeSkill'), 'PRONGS', 'hooked: ready to open its prongs');
+  controls.update(p, 10, { snapshot: { mode: 'PRACTICE', medescisions: [med] } });
+  assert.equal(controls.buttons.interact.hidden, false, 'Practice lets the operator step down');
+  // Standing on foot beside an empty Medescision shows MOUNT targeting medescision
+  const onFoot = { alive: true, spell: 'fireball', position: { x: 0, y: 0, z: -2.5 } };
+  controls.update(onFoot, 10, { snapshot: { mode: 'PRACTICE', medescision: { ...med, operatorId: null } } });
+  assert.equal(controls.buttons.interact.hidden, false, 'on foot beside Medescision shows MOUNT');
+  assert.equal(label('interact'), 'MOUNT');
+  assert.equal(controls.buttons.interact.dataset.mountTarget, 'medescision');
+  // Switch back mounted to test stick + handbrake independence
+  controls.update(p, 10, { snapshot: { mode: 'PRACTICE', medescisions: [med] } });
+  // the stick pushed to its edge drives; it does not pull the handbrake
+  const stick = { target: controls.layer };
+  send('pointerdown', 100, 400, stick);
+  send('pointermove', 100, 330, stick);
+  assert.equal(input.movement().forward, 1);
+  assert.equal(input.movement().sprint, false, 'full forward is full speed');
+  send('pointerup', 100, 330, stick);
+  send('pointerdown', 600, 300, { action: 'sprint', pointerId: 4 });
+  assert.equal(input.movement().sprint, true, 'BRAKE held: the handbrake');
+  send('pointerup', 600, 300, { action: 'sprint', pointerId: 4 });
+  assert.equal(input.movement().sprint, false);
+});
+
+test('tutorial hides the Sword Technique button, gates technique input, and restores both in Practice and matches', () => {
+  const { controls, input } = setup({ id: 'p1', alive: true, technique: 'rigid_riposte', spell: 'fireball' });
+  const local = { id: 'p1', alive: true, technique: 'rigid_riposte', spell: 'fireball', ultimate: 'chivalry', prowess: 0 };
+  controls.update(local, 10, { practice: false, snapshot: { tutorial: true, mode: 'PRACTICE' } });
+  assert.equal(controls.buttons.technique.hidden, true, 'technique button is hidden during tutorial');
+  assert.equal(controls.buttons.attack.hidden, false, 'unrelated on-foot buttons remain visible');
+
+  controls.update(local, 10.1, { practice: true, snapshot: { tutorial: false, mode: 'PRACTICE' } });
+  assert.equal(controls.buttons.technique.hidden, false, 'technique button restores outside tutorial');
+
+  const sent = [];
+  input.socket.technique = (held) => sent.push(held);
+  input.tutorialActive = true;
+  input.technique(true, 'KeyX');
+  input.technique(true, 'binding');
+  assert.deepEqual(sent, [], 'keybinds cannot activate Sword Technique during tutorial');
+
+  input.tutorialActive = false;
+  input.technique(true, 'KeyX');
+  assert.deepEqual(sent, [true], 'Sword Technique keybind activates normally outside tutorial');
+  input.technique(false, 'KeyX');
+});
+
+test('Restless Day mobile touch exposes interact for taking, placing, and retrieving siege ladders', () => {
+  const local = { id: 'att-1', team: 'ATTACKERS', alive: true, spell: 'fireball', position: { x: -10, y: 0, z: -68 }, restlessCarrying: null };
+  const { controls, input, send } = setup(local);
+  input.touch = controls;
+  const messages = [];
+  input.socket.send = (m) => messages.push(m);
+  const label = () => controls.buttons.interact.querySelector('span').textContent;
+
+  controls.update(local, 10, {
+    snapshot: {
+      mode: 'RESTLESS_DAY',
+      modeState: {
+        phase: 0,
+        ladders: [{ id: 'ladder-a', state: 'available', wall: null, position: { x: -10, y: 0, z: -68 } }],
+      },
+    },
+  });
+  assert.equal(controls.buttons.interact.hidden, false, 'LADDER button appears beside available ladder');
+  assert.equal(label(), 'LADDER');
+  assert.equal(controls.buttons.interact.dataset.mountTarget, undefined);
+  send('pointerdown', 600, 300, { action: 'interact', pointerId: 71 });
+  send('pointerup', 600, 300, { action: 'interact', pointerId: 71 });
+  assert.deepEqual(messages, [{ type: 'siegeOperate' }]);
+
+  const carryingAway = { ...local, position: { x: -8, y: 0, z: -50 }, restlessCarrying: 'ladder-a' };
+  controls.update(carryingAway, 11, {
+    snapshot: {
+      mode: 'RESTLESS_DAY',
+      modeState: { phase: 0, ladders: [{ id: 'ladder-a', state: 'carrying', wall: null, position: { x: -8, y: 1.4, z: -50 } }] },
+    },
+  });
+  assert.equal(controls.buttons.interact.hidden, false);
+  assert.equal(label(), 'DROP');
+  assert.ok(controls.layer.classList.contains('restless-carrying'));
+
+  const carryingAtWall = { ...local, position: { x: -6, y: 0, z: -31 }, restlessCarrying: 'ladder-a' };
+  controls.update(carryingAtWall, 12, {
+    snapshot: {
+      mode: 'RESTLESS_DAY',
+      modeState: { phase: 0, ladders: [{ id: 'ladder-a', state: 'carrying', wall: null, position: { x: -6, y: 1.4, z: -31 } }] },
+    },
+  });
+  assert.equal(label(), 'PLACE');
+
+  const atDeployedTop = { ...local, position: { x: -6, y: 6, z: -24 }, restlessCarrying: null };
+  controls.update(atDeployedTop, 13, {
+    snapshot: {
+      mode: 'RESTLESS_DAY',
+      modeState: { phase: 1, ladders: [{ id: 'ladder-a', state: 'deployed', wall: 0, position: { x: -6, y: 0, z: -31 } }] },
+    },
+  });
+  assert.equal(controls.buttons.interact.hidden, false);
+  assert.equal(label(), 'TAKE');
+  controls.dispose();
+});
+
+test('a mounted Skill button drains over its real cooldown, Practice ∞ or not (not the yard\'s short reload)',()=>{
+ const p={alive:true,spell:'fireball',operatingBallistaId:'bow',position:{x:0,y:0,z:0}},{controls}=setup(p);
+ // the yard: Bolt II reloads in its 0.3 s gate, the Skill still has 12 of its 24 s to run
+ const b={id:'bow',x:0,y:0,z:0,health:650,mode:'DEPLOYED',mainBoltLoaded:true,reloadSec:.3,
+   skill:{id:'boltToTheOccasion',phase:'idle',readyAt:22}};
+ const shades=(button)=>{const seen={};button.style.setProperty=(k,v)=>{seen[k]=Number(v);};return seen;};
+ const seen=shades(controls.buttons.siegeSkill),shade=()=>seen['--cooldown'];
+ controls.update(p,10,{snapshot:{mode:'PRACTICE',bibyeBallista:b}});
+ assert.ok(Math.abs(shade()-.5)<1e-6,'half its cooldown left: half shaded');
+ controls.update(p,16,{snapshot:{mode:'PRACTICE',bibyeBallista:b}});
+ assert.ok(Math.abs(shade()-.25)<1e-6,'and draining');
+ // Medescision's Skill shades over its own cooldown too
+ const m={alive:true,spell:'fireball',operatingMedescisionId:'med',position:{x:0,y:0,z:0}},rig=setup(m);
+ const med={id:'med',x:0,y:0,z:0,health:400,mode:'ACTIVE',skillId:'dontTakeItOut',harpoon:{state:'ready',entrenchIn:5}};
+ const medSeen=shades(rig.controls.buttons.siegeSkill);
+ rig.controls.update(m,10,{snapshot:{mode:'PRACTICE',medescisions:[med]}});
+ assert.ok(medSeen['--cooldown']>0,'Don\'t Take It Out! shades while it cools');
 });

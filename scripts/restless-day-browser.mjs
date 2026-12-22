@@ -27,6 +27,12 @@ async function evaluate(expression){const r=await send('Runtime.evaluate',{expre
  return r.result?.value;}
 async function shot(file){const r=await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
  await writeFile(output+'/'+file+'.png',Buffer.from(r.data,'base64'));}
+// Staged climbs test the ladder, not a fight: defenders now come for a man on their wall (7a4fa01b), and on a slow
+// CI Chrome they arrive mid-climb and shove him off his line. Any defender bot near him goes back to its own spawn.
+const clearDefenders=`window.__restlessClear=()=>{const r=window.__ssRuntime,room=r.socket.local.room,me=room.players.get(r.playerId);
+ room.players.forEach((p)=>{if(p.actorKind!=='bot'||p.team===me.team||!p.alive)return;
+  if(Math.hypot(p.position.x-me.position.x,p.position.z-me.position.z)>14)return;
+  const s=room.initialSpawnFor(p,0,r.socket.serverNow());p.position={x:s.x,y:s.y,z:s.z};p.velocity={x:0,y:0,z:0};});};`;
 const state=`(()=>{const r=window.__ssRuntime,s=r?.latestSnapshot,p=s?.players?.find(a=>a.id===r.playerId);
  return {room:s?.roomState,mode:s?.mode,world:s?.worldId,renderer:r?.world?.constructor?.name,
   players:s?.players?.length,player:p?{position:p.position,team:p.team,alive:p.alive,carrying:p.restlessCarrying}:null,
@@ -36,13 +42,16 @@ const state=`(()=>{const r=window.__ssRuntime,s=r?.latestSnapshot,p=s?.players?.
   outcome:s?.finishReason,attackerSleeping:s?.players?.filter(p=>p.team==='ATTACKERS'&&p.restlessAsleep).length??0};
 })()`;
 try{
- const page=await until(async()=>{const r=await fetch('http://127.0.0.1:9266/json/list');return (await r.json()).find(p=>p.type==='page');},'Chrome CDP',180);
+ const page=await until(async()=>{const r=await fetch('http://127.0.0.1:9266/json/list');return (await r.json()).find(p=>p.type==='page');},'Chrome CDP',500);
  ws=new WebSocket(page.webSocketDebuggerUrl);
  await new Promise((yes,no)=>{ws.onopen=yes;ws.onerror=no;});
  ws.onmessage=e=>{const x=JSON.parse(String(e.data));
  if(x.method==='Runtime.exceptionThrown')errors.push(x.params?.exceptionDetails?.exception?.description??x.params?.exceptionDetails?.text);
  const p=pending.get(x.id);if(!p)return;pending.delete(x.id);if(x.error)p.reject(Error(x.error.message));else p.resolve(x.result);};
- await send('Runtime.enable');await send('Page.enable');await send('Page.navigate',{url:base+'/?debug'});
+ await send('Runtime.enable');await send('Page.enable');
+ // (RESTLESS_CPU_THROTTLE=10: a CI-slow Chrome on a fast machine, to reproduce its timing locally)
+ const throttle=Number(process.env.RESTLESS_CPU_THROTTLE??0);if(throttle>1)await send('Emulation.setCPUThrottlingRate',{rate:throttle});
+ await send('Page.navigate',{url:base+'/?debug'});
  await until(()=>evaluate("document.querySelector('#loading-veil')?.classList.contains('done')"),'main menu');
  await evaluate("document.querySelector('#player-name').value='Restless Browser Test';document.querySelector('#breakthrough-button').click()");
  await until(()=>evaluate("!document.querySelector('#breakthrough-menu').classList.contains('hidden')"),'Modes of Mettle menu');
@@ -59,11 +68,17 @@ try{
  assert.equal(entered.ballista,true);
  assert.equal(entered.ram,true,'native SO-FIST-ICATION did not spawn at the emplacement');
  await shot('02-5v5-real-map');
- const sampleA=await evaluate("(()=>{const r=window.__ssRuntime;return [...r.socket.local.room.players.values()].filter(p=>p.actorKind==='bot').map(p=>({id:p.id,z:p.position.z}));})()");
- await sleep(1750);
- const sampleB=await evaluate("(()=>{const r=window.__ssRuntime;return [...r.socket.local.room.players.values()].filter(p=>p.actorKind==='bot').map(p=>({id:p.id,z:p.position.z}));})()");
- const moved=sampleB.filter(p=>Math.abs(p.z-sampleA.find(a=>a.id===p.id)?.z)>.25);
- assert.ok(moved.length>=1,'at least one live bot should be moving');
+ // Bots move in game time, so sample over game time: 1.75 s of the room's own ticks (the local host steps 1/30 s a
+ // tick, however slowly a throttled CI Chrome runs them), with a generous wall-clock ceiling in case the room stops.
+ // Bots frozen in place still fail: the ticks pass and nobody has moved.
+ const botSample="(()=>{const room=window.__ssRuntime.socket.local.room;return {tick:room.tickNumber,"+
+  "bots:[...room.players.values()].filter(p=>p.actorKind==='bot'&&p.alive).map(p=>({id:p.id,x:p.position.x,z:p.position.z}))};})()";
+ const sampleA=await evaluate(botSample);
+ const ticks=Math.round(1.75*30);
+ const sampleB=await until(async()=>{const b=await evaluate(botSample);return b.tick-sampleA.tick>=ticks?b:null;},
+  `room advancing ${ticks} ticks (1.75 s of game time)`,500);
+ const moved=sampleB.bots.filter(p=>{const a=sampleA.bots.find(q=>q.id===p.id);return a&&Math.hypot(p.x-a.x,p.z-a.z)>.25;});
+ assert.ok(moved.length>=1,`at least one live bot should be moving (none of ${sampleB.bots.length} moved over ${sampleB.tick-sampleA.tick} ticks)`);
  // Stage the local knight beside its real initial ladder. Only positioning is
  // assisted; pickup and placement go through the actual Interact input path.
  await evaluate(`(()=>{
@@ -80,7 +95,7 @@ try{
  await until(async()=>{const s=await evaluate(state);return s.ladders?.[0]?.state==='deployed'?s:null;},'outer ladder deployed');
  await shot('04-ladder-deployed');
  // Movement packets are genuine; this walks up the live 30Hz server ramp.
- await evaluate("(()=>{const r=window.__ssRuntime;r.input.keys.add('KeyW');r.input.yaw=Math.PI;window.__restlessDrive=setInterval(()=>r.socket.send({type:'input',forward:1,right:0,jump:false,sprint:false,yaw:Math.PI}),35);return true;})()");
+ await evaluate(clearDefenders+"(()=>{const r=window.__ssRuntime;r.input.keys.add('KeyW');r.input.yaw=Math.PI;window.__restlessDrive=setInterval(()=>{window.__restlessClear();r.socket.send({type:'input',forward:1,right:0,jump:false,sprint:false,yaw:Math.PI});},35);return true;})()");
  const climbed=await until(async()=>{const s=await evaluate(state);
   return s.player?.position.z>-23.8&&s.player?.position.y>5.45?s:null;
  },'player climbs outer incline and reaches walkable wall top',105);
@@ -103,8 +118,8 @@ try{
  await evaluate(`(()=>{const r=window.__ssRuntime,a=r.socket.local.room.players.get(r.playerId);
   a.position={x:-6,y:0,z:14};a.velocity={x:0,y:0,z:0};a.yaw=Math.PI;
   if(r.localState){r.localState.position={...a.position};r.localState.velocity={x:0,y:0,z:0};}
-  r.input.keys.add('KeyW');r.input.yaw=Math.PI;
-  window.__restlessDrive=setInterval(()=>r.socket.send({type:'input',forward:1,right:0,jump:false,sprint:false,yaw:Math.PI}),35);
+  r.input.keys.add('KeyW');r.input.yaw=Math.PI;window.__restlessClear();
+  window.__restlessDrive=setInterval(()=>{window.__restlessClear();r.socket.send({type:'input',forward:1,right:0,jump:false,sprint:false,yaw:Math.PI});},35);
   return true;})()`);
  const innerClimbed=await until(async()=>{const s=await evaluate(state);
   return s.player?.position.z>22.6&&s.player?.position.y>6.4?s:null;

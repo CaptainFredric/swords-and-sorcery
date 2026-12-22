@@ -201,3 +201,44 @@ test('a phone or tablet starts on Balanced quality; a desktop on Sharp; a choice
     id: 's.q', section: 's', label: 'Q', type: 'choice', default: 'a', touchDefault: 'z', options: [{ value: 'a', label: 'A' }],
   }), /touch default/);
 });
+
+test('mounted ballista Sharp Turn E shares Dash E contextually, including after rebinding',()=>{
+ const store=new SettingsStore({registry,storage:memoryStorage()});
+ assert.deepEqual(store.keysFor('dash'),['KeyE']);
+ assert.deepEqual(store.keysFor('siegeSweep'),['KeyE']);
+ assert.deepEqual(store.keysFor('siegeSkill'),['KeyU','Mouse1']);
+ assert.equal(store.bind('siegeSweep',0,'KeyE'),null);
+ assert.deepEqual(store.keysFor('dash'),['KeyE'],'customizing Sharp Turn does not unbind on-foot Dash');
+ assert.equal(store.bind('dash',0,'KeyE'),null);
+ assert.deepEqual(store.keysFor('siegeSweep'),['KeyE'],'reversing the rebinding preserves mounted turn');
+ const displaced=store.bind('spell',0,'KeyE');
+ assert.equal(displaced,'dash','unrelated ability still displaces both occupants');
+ assert.deepEqual(store.keysFor('dash'),[]);
+ assert.deepEqual(store.keysFor('siegeSweep'),[]);
+});
+
+test('ballista Deploy X shares KeyX contextually with siegeWeapon without breaking Technique, Flick, or Bolt',()=>{
+ const store=new SettingsStore({registry,storage:memoryStorage()});
+ assert.deepEqual(store.keysFor('deploy'),['KeyX']);
+ assert.deepEqual(store.keysFor('siegeWeapon'),['KeyX']);
+ assert.deepEqual(store.keysFor('ballistaFocus'),['KeyB']);
+ assert.equal(store.bind('deploy',0,'KeyX'),null);
+ assert.deepEqual(store.keysFor('siegeWeapon'),['KeyX']);
+ assert.equal(store.bind('siegeWeapon',0,'KeyX'),null);
+ assert.deepEqual(store.keysFor('deploy'),['KeyX']);
+ const displaced=store.bind('spell',0,'KeyX');
+ assert.ok(displaced==='deploy'||displaced==='siegeWeapon');
+ assert.deepEqual(store.keysFor('deploy'),[]);
+ assert.deepEqual(store.keysFor('siegeWeapon'),[]);
+});
+
+test('damage number size scales smoothly and clamps between smaller and much larger display settings', () => {
+  const store = new SettingsStore({ registry, storage: memoryStorage() });
+  assert.equal(store.get('display.damageNumberSize'), 100);
+  assert.equal(viewOptions(store).damageNumberScale, 1);
+  store.set('display.damageNumberSize', 75);
+  assert.equal(viewOptions(store).damageNumberScale, 0.75);
+  store.set('display.damageNumberSize', 260);
+  assert.equal(store.get('display.damageNumberSize'), 200);
+  assert.equal(viewOptions(store).damageNumberScale, 2);
+});

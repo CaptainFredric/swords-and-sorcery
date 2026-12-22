@@ -9,6 +9,7 @@ import { resetPracticePlayer, spawnPracticeDummy, removePracticeDummy } from '..
 import { cancelAttack, setGuard } from '../../shared/sim/combat.mjs';
 import { HEALTH_REGEN } from '../../shared/src/combat.mjs';
 import { MOVEMENT, SPRINT } from '../../shared/src/movement.mjs';
+import { rivalGuidance } from './tutorialGuidance.mjs';
 import { keyLabel } from '../settings/settingsRegistry.mjs';
 
 const distance = (a,b) => Math.hypot(a.x-b.x,a.z-b.z);
@@ -179,8 +180,17 @@ export class TutorialSession {
     this.lastBeat = null; this.lastSegment = null; this.blockedHeld.clear(); this.rival?.reset();
     if (this.rival) this.rival.waypoint = Math.max(1,GREENER_ROUTE.chaseWaypoints.findIndex(p=>p.id===rivalAt.id));
   }
+  // walking just given: a key already held down walks at once (never let go and pressed again)
+  freeFeet() {
+    const free = this.allows('move',false), fresh = free && !this.feet;
+    this.feet = free;
+    if (!fresh) return;
+    this.blockedHeld.delete('move');
+    this.onResumeMovement();
+  }
   changed(progress) {
     const beat = progress.current;
+    this.freeFeet();
     if (beat && beat.id !== this.lastBeat) {
       this.lastBeat = beat.id;
       const segment = progress.segment;
@@ -247,17 +257,13 @@ export class TutorialSession {
     if (!['look','move'].includes(this.director.current?.mechanic)) return '';
     const me=this.host.player, actor=this.host.room.players.get(this.rivalId);
     if (!actor) return '';
-    const yaw=Math.atan2(-(actor.position.x-me.position.x),-(actor.position.z-me.position.z));
+    const {kind,target,distance:apart}=rivalGuidance(me.position,actor.position);
+    const yaw=Math.atan2(-(target.x-me.position.x),-(target.z-me.position.z));
     const angle=Math.atan2(Math.sin(yaw-me.yaw),Math.cos(yaw-me.yaw));
     const direction=Math.abs(angle)>2.3?'behind you':angle>.45?'to your left':angle<-.45?'to your right':'ahead';
-    const dist = Math.round(distance(me.position,actor.position));
-    if (me.position.z > 168 && actor.position.z <= -10) {
-      return `Follow Gate A passage to Rival · ${dist} m.`;
-    }
-    if (me.position.z > 52 && actor.position.z <= -10) {
-      return `Follow passage gates to Rival · ${dist} m.`;
-    }
-    return `Rival is ${direction} · ${dist} m.`;
+    // (the same place, and the same distance, as the marker in the world)
+    if (kind==='gate') return `Rival is across the fields. Take the gateway ${direction} · ${Math.round(apart)} m.`;
+    return `Rival is ${direction} · ${Math.round(apart)} m.`;
   }
   allows(action, notify = true) {
     const normal = ACTION[action] ?? action;

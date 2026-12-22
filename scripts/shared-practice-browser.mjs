@@ -54,6 +54,8 @@ async function connectBrowser(label){
  await b.send('Page.enable');await b.send('Runtime.enable');await b.send('Network.enable');
  if(process.env.CI)await b.send('Emulation.setDeviceMetricsOverride',
    {width:800,height:450,deviceScaleFactor:.5,mobile:false});
+ // (SHARED_PRACTICE_THROTTLE=8 or so slows both browsers toward CI's frame a second, to reproduce its failures here)
+ if(Number(process.env.SHARED_PRACTICE_THROTTLE)>1)await b.send('Emulation.setCPUThrottlingRate',{rate:Number(process.env.SHARED_PRACTICE_THROTTLE)});
  await b.send('Page.navigate',{url:url+'/?debug'});
  await waitFor(()=>b.evaluate("document.querySelector('#loading-veil')?.classList.contains('done')"),'menu ready',160);
  // Input packets leave only from the game's render loop, so how often each
@@ -148,6 +150,11 @@ try{
  await waitFor(async()=>(await host.frames()).count>=builtFrames.count+3,'host draws frames with the machine built',180);
  console.log('[SHARED FRAMES] host drawing',JSON.stringify({host:await host.frames(),guest:await guest.frames()}));
  await focusArena(host);
+ // Where the host is only the pilot (this walk, the flight) it runs its frames and sends its keys but draws nothing: the
+ // game lets go of held movement while the picture stands still for more than .28 s (renderStallSafety), and a
+ // software-rendered runner is never quicker than that.
+ const drawing=(b,on)=>b.evaluate("(()=>{const r=window.__ssRuntime.renderer;window.__drawFrame??=r.render;r.render="+(on?"window.__drawFrame":"()=>{}")+";})()");
+ await drawing(host,false);
  // Keep keyboard locomotion on the real client-to-server path, but limit the
  // approach to partial-stick speed. On software Chrome a full-speed input can
  // remain active on the server for seconds before the next browser frame.
@@ -186,7 +193,7 @@ try{
    runtime.socket.input({ ...runtime.input.movement(), forward: 0, right: 0, seq,
     clientTime: runtime.socket.serverNow() });
    return seq;
-  })()`), 'host reaches flight mount range and sends neutral input', 80);
+  })()`), 'host reaches flight mount range and sends neutral input', 300);
   console.log('[SHARED STOP COMMAND]',JSON.stringify({seq:stopSequence,wire:host.wire.state}));
   approached = await waitFor(() => host.evaluate(`(() => {
    const runtime = window.__ssRuntime;
@@ -203,6 +210,7 @@ try{
   await host.key('W', 'keyUp');
   await host.evaluate("window.__sharedApproach.restore(); delete window.__sharedApproach");
  }
+ await drawing(host,true);
  console.log('[SHARED HOST SETTLED]', JSON.stringify(approached));
  // Interact is a toggle. One real press, then wait for the server to confirm.
  stage = 'host T mount dispatch';
@@ -253,46 +261,89 @@ try{
  await waitFor(()=>guest.evaluate("(() => {const r=window.__ssRuntime,p=r?.latestSnapshot?.players?.find(p=>p.id==='"+hostRoom.id+"');return Boolean(p&&(p.attackActive||p.attackCommitted>0));})()"),'guest sees genuine mounted sword state',110);
  await host.send('Input.dispatchMouseEvent',{type:'mouseReleased',x:640,y:420,button:'right',clickCount:1});
  assert.equal(await guest.evaluate("window.__ssRuntime?.latestSnapshot?.fightFlight?.shotSeq"),beforeSwordShot,'mounted RMB sword must not fire repeating crossbow');
- await waitFor(()=>guest.evaluate("Boolean((window.__flightSwordTrace??[]).some(s=>s.attack&&/^Slash_[123]$/.test(s.clip??'')))"),
+ // A swing can begin and end between two frames of a software-rendered guest: swing again until it has drawn one.
+ let swings=0;
+ await waitFor(async()=>{
+  if(await guest.evaluate("Boolean((window.__flightSwordTrace??[]).some(s=>s.attack&&/^Slash_[123]$/.test(s.clip??'')))"))return true;
+  if(++swings%4===0){
+   await host.send('Input.dispatchMouseEvent',{type:'mousePressed',x:640,y:420,button:'right',clickCount:1});
+   await sleep(80);
+   await host.send('Input.dispatchMouseEvent',{type:'mouseReleased',x:640,y:420,button:'right',clickCount:1});
+  }
+  return false;
+ },
    'real remote Spellblade sword animation agrees with attack state',110);
- // Shared Practice supplies personal Prowess through its normal rules.
- await waitFor(()=>guest.evaluate("window.__ssRuntime?.latestSnapshot?.players?.find(p=>p.id==='"+hostRoom.id+"')?.prowess>=100"),
-   'real host Prowess readiness replicated',100);
+ // Prowess is measured independently of unlimited training readiness.
+ await waitFor(()=>guest.evaluate("Number.isFinite(window.__ssRuntime?.latestSnapshot?.players?.find(p=>p.id==='"+hostRoom.id+"')?.prowess)"),
+   'real host Prowess replicated independently of training readiness',100);
+ await drawing(host,false); // (the flight: until the ejected Spellblade has landed)
  stage = 'host Space ascent dispatch';
  console.log('[ACCEPTANCE KEY]', new Date().toISOString(), 'host Space ascent');
  await host.send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:' ',code:'Space',windowsVirtualKeyCode:32});
  const rising=await waitFor(()=>guest.evaluate("(() => {const m=window.__ssRuntime?.latestSnapshot?.fightFlight;return m?.y>4.5&&m.rotorRPM>0&&m.flightCharge<100?{y:m.y,charge:m.flightCharge,rpm:m.rotorRPM}:null;})()"),
    'guest observes actual rotor-powered vertical flight',180);
  await host.send('Input.dispatchKeyEvent',{type:'keyUp',key:' ',code:'Space',windowsVirtualKeyCode:32});
- await host.evaluate("if(window.__ssRuntime?.input)window.__ssRuntime.input.pitch=0;");
+ // Aim a little upward: the run then holds a climbing line for as long as Dash is held, instead of diving into the
+ // ground within the second or two a software-rendered guest can take to draw its next frame.
+ await host.evaluate("if(window.__ssRuntime?.input)window.__ssRuntime.input.pitch=.3;");
  // Sample on every handled snapshot as well as every drawn frame: a software
  // renderer draws about once a second, and a fall can be shorter than that.
  await guest.evaluate("(() => {const trace=window.__flightMotionTrace=[];let frames=0;function sample(){const s=window.__ssRuntime?.latestSnapshot,m=s?.fightFlight,p=s?.players?.find(p=>p.id==='"+hostRoom.id+"');if(m&&p&&trace.length<5000)trace.push({run:m.offensiveRun,pitch:m.runPitch,speed:Math.hypot(m.velocity?.x??0,m.velocity?.z??0),ejected:m.operatorId===null,grounded:p.grounded,y:p.position?.y,ammo:m.ammo,debt:m.ammoDebt,shotSeq:m.shotSeq});}function frame(){sample();if(++frames<850)requestAnimationFrame(frame);}requestAnimationFrame(frame);window.__ssRuntime?.socket?.on('snapshot',sample);})()");
- await host.key('E','rawKeyDown');
- const run=await waitFor(()=>guest.evaluate("(() => {const trace=window.__flightMotionTrace??[];return trace.find(s=>s.run&&s.pitch>.08&&s.speed>4)??null;})()"),
-   'guest sees a moving Prowess-powered offensive flight run',140);
- await host.key('E','keyUp');
+ // Climb well clear and dash at once, again if need be: at a frame a second the machine can settle to the ground
+ // between two commands, and a run can meet a wall before the guest has drawn it.
+ const space=(type)=>host.send('Input.dispatchKeyEvent',{type,key:' ',code:'Space',windowsVirtualKeyCode:32});
+ // (steered back over the town green all the while: a dash covers 17 m a second and the guest may need several to draw
+ // it. Castleward is an island, and a blind circle drifted out past the bailey or the village, where the machine,
+ // its charge spent on the climbing run, fell to the abyss and took its pilot: 'airborne before ejection' then waited
+ // on a machine that was gone. Home is (9, -4), the ground furthest from any edge: 15 m every way, where the green's
+ // middle has 10. Within 3 m of it the run turns as before; further out it heads home.)
+ await host.evaluate("window.__circling=setInterval(()=>{const r=window.__ssRuntime,m=r?.latestSnapshot?.fightFlight;if(!r?.input)return;"
+   +"r.input.yaw=m&&Math.hypot(m.x-9,m.z+4)>3?Math.atan2(m.x-9,m.z+4):performance.now()/400%(2*Math.PI);},40);true");
+ let run=null;
+ for(let attempt=1;!run;attempt++){
+  await space('rawKeyDown');
+  try{
+   await waitFor(()=>host.evaluate("window.__ssRuntime?.latestSnapshot?.fightFlight?.y>8"),'host machine high enough to dash, attempt '+attempt,150);
+   await host.key('E','rawKeyDown');
+  }finally{await space('keyUp');}
+  try{
+   run=await waitFor(()=>guest.evaluate("(() => {const trace=window.__flightMotionTrace??[];return trace.find(s=>s.run&&Math.abs(s.pitch)>.08&&s.speed>4)??null;})()"),
+    'guest sees a moving offensive flight run, attempt '+attempt,attempt<6?30:140);
+  }catch(error){if(attempt>=6)throw error;}
+  finally{await host.key('E','keyUp');}
+ }
  await waitFor(()=>guest.evaluate("window.__ssRuntime?.latestSnapshot?.fightFlight?.offensiveRun===false"),
    'remote Dash release stops offensive run',100);
- // Holding Dash runs a diving attack. On a slow runner the guest takes
- // seconds to see the run, and the dive can reach the ground before Dash is
- // released, leaving nothing to eject from. Climb back first, judged by the
- // host's own authoritative state.
+ const beforeEject=await guest.evaluate("(() => {const m=window.__ssRuntime?.latestSnapshot?.fightFlight;return {ammo:m.ammo,debt:m.ammoDebt,id:m.lifecycleId};})()");
+ // The fall lasts a second or two, which a software-rendered guest can spend between two snapshots. The room's own word
+ // for the ejection always reaches it: keep that, with how high the guest last saw the machine.
+ await guest.evaluate("(()=>{window.__ssRuntime.socket.on('events',e=>{const x=(e?.events??[]).find(x=>x.type==='fightFlightDismounted'&&x.playerId==='"+hostRoom.id+"'&&!x.forced);if(x)window.__flightEjection??={y:window.__ssRuntime.latestSnapshot?.fightFlight?.y};});})()");
+ // However long the guest took to see the run, the pilot needs height to eject from, and charge to climb back to it. A climb costs 15 charge a
+ // second and the dash climbs too, so the machine may be empty by now: then it must stand and recharge (7 a second), as
+ // a held Space only hops it. Judged by the host's own authoritative state.
  stage = 'host Space climb before ejection';
- await host.send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:' ',code:'Space',windowsVirtualKeyCode:32});
- let ejectAltitude;
+ let ejectAltitude,climbing=false;
  try {
-  ejectAltitude=await waitFor(()=>host.evaluate("(() => {const m=window.__ssRuntime?.latestSnapshot?.fightFlight;return m?.mode==='AIRBORNE'&&m.y>4?{y:m.y,mode:m.mode}:null;})()"),
-    'host machine airborne before ejection',120);
+  ejectAltitude=await waitFor(async()=>{
+   const m=await host.evaluate("(() => {const m=window.__ssRuntime?.latestSnapshot?.fightFlight;return m?{y:m.y,mode:m.mode,charge:m.flightCharge,grounded:m.grounded}:null;})()");
+   if(!m)return null;
+   // (still high from the run, however empty: an ejection needs no charge, so take it on the way down rather than land
+   // and climb again. A climb from the ground can fail in CI: the host sends its input only when it draws, about once a
+   // second there, so the room reads a held Space as let go between frames, and a hop let go in its first 0.23 s cuts
+   // the rotor: the machine hops and lands, over and over.)
+   if(!m.grounded&&m.y>8)return m;
+   const climb=m.charge>(climbing?3:60);
+   if(climb!==climbing){climbing=climb;await space(climb?'rawKeyDown':'keyUp');}
+   return null;
+  },'host machine airborne before ejection',400);
  } finally {
-  await host.send('Input.dispatchKeyEvent',{type:'keyUp',key:' ',code:'Space',windowsVirtualKeyCode:32});
+  if(climbing)await space('keyUp');
  }
  console.log('[SHARED EJECT ALTITUDE]',JSON.stringify(ejectAltitude));
- const beforeEject=await guest.evaluate("(() => {const m=window.__ssRuntime?.latestSnapshot?.fightFlight;return {ammo:m.ammo,debt:m.ammoDebt,id:m.lifecycleId};})()");
  stage = 'host T ejection dispatch';
  console.log('[ACCEPTANCE KEY]', new Date().toISOString(), 'host T ejection');
  await host.tap('T');
- const ejected=await waitFor(()=>guest.evaluate("(() => {const s=window.__ssRuntime?.latestSnapshot,m=s?.fightFlight,p=s?.players?.find(p=>p.id==='"+hostRoom.id+"'),trace=window.__flightMotionTrace??[];const falling=trace.find(f=>f.ejected&&!f.grounded&&f.y>.2);return m?.operatorId===null&&p?.operatingFightFlightId==null&&falling?{y:falling.y,ammo:m.ammo,debt:m.ammoDebt,id:m.lifecycleId,shotSeq:m.shotSeq}:null;})()"),
+ const ejected=await waitFor(()=>guest.evaluate("(() => {const s=window.__ssRuntime?.latestSnapshot,m=s?.fightFlight,p=s?.players?.find(p=>p.id==='"+hostRoom.id+"'),trace=window.__flightMotionTrace??[];const told=window.__flightEjection,falling=trace.find(f=>f.ejected&&!f.grounded&&f.y>.2)??(told?.y>2?told:null);return m?.operatorId===null&&p?.operatingFightFlightId==null&&falling?{y:falling.y,ammo:m.ammo,debt:m.ammoDebt,id:m.lifecycleId,shotSeq:m.shotSeq}:null;})()"),
    'guest captures real airborne ejection before subsequent landing',140);
  assert.equal(ejected.id,beforeEject.id);
  assert.ok(ejected.ammo>=beforeEject.ammo&&ejected.ammo<=18,'passive 2/s replenishment is allowed, reset is not');
@@ -304,6 +355,8 @@ try{
   const hostGrounded=await host.evaluate("Boolean(window.__ssRuntime?.localState?.grounded)");
   return Boolean(hostGrounded&&p&&p.position?.y<.3&&p.operatingFightFlightId==null);
  },'ejected Spellblade physically lands in shared room',180);
+ await host.evaluate("clearInterval(window.__circling);true");
+ await drawing(host,true);
  await guest.screenshot('guest-flight-landing');
  const livePlayers=await host.evaluate("window.__ssRuntime?.latestSnapshot?.players?.filter(p=>p.actorKind==='human').map(p=>({id:p.id,position:p.position,operating:p.operatingFightFlightId,grounded:p.grounded}))");
  const machineAfterEject=await guest.evaluate("(() => {const m=window.__ssRuntime?.latestSnapshot?.fightFlight;return m?{id:m.id,operatorId:m.operatorId,shotSeq:m.shotSeq,ammo:m.ammo,ammoDebt:m.ammoDebt}:{id:null,operatorId:null,shotSeq:0,ammo:0,ammoDebt:0};})()");
@@ -341,5 +394,9 @@ try{
  for(const b of browsers){b.ws?.close();b.child.kill('SIGTERM');}
  if(spawnedServer)spawnedServer.kill('SIGTERM');
  await sleep(1100);
+ // (a Chrome that ignored the request would keep this process, and the whole check, waiting after it had passed)
+ for(const b of browsers)if(b.child.exitCode===null&&!b.child.signalCode)b.child.kill('SIGKILL');
+ // (nor may its helper processes, which keep its output open for a while after it)
+ for(const b of browsers){b.child.stdout.destroy();b.child.stderr.destroy();b.child.unref();}
  for(const b of browsers)await rm(b.profile,{recursive:true,force:true}).catch(()=>{});
 }

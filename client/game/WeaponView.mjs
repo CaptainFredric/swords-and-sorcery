@@ -1,4 +1,6 @@
+import { hitstopShownAt, landsLike, reboundStop } from './hitFeel.mjs';
 import { guardedSwordPose } from './chivalryMotion.mjs';
+import { ChivalryArms } from './fpChivalry.mjs';
 import { guardedBracePose, guardedComboPose, guardedRecoveryPose } from './fpGuardedSlash.mjs';
 import { createChivalryLink } from './chivalryLink.mjs';
 import { createElementalOrb } from './elementalOrb.mjs';
@@ -10,20 +12,25 @@ import { SPELLBLADE_PALETTE } from './spellbladeDesign.mjs';
 import { createSpellbladeSword } from './SpellbladeSword.mjs';
 import { castGesture, castGestureRotations } from './castGesture.mjs';
 import { createSpellbladeAsset, reportSpellbladeAssetStatus } from './SpellbladeAssets.mjs';
+import { stepFirstPersonBluster } from './firstPersonBluster.mjs';
 import { SORCERY_LIFT } from './SorceryVolume.mjs';
 import { resolveFirstPersonAnimationPlan, swordPresentationTime } from './spellbladeAnimationPlan.mjs';
 import { FIRST_PERSON_WEAPON_SCALE, resolveWeaponPose } from './weaponPose.mjs';
 import { FP_MOTION, FirstPersonMotion } from './firstPersonMotion.mjs';
-import { DRAW_END, REST_EDGE_TURN, blendPoses, comboPose, counterRotations, drawPose, recoveryPose, slamAgainPose, slamPose } from './fpSlash.mjs';
+import { DRAW_END, REST_EDGE_TURN, blendPoses, comboPose, counterRotations, drawPose, poseThirdCutForearm, recoveryPose, slamAgainPose, slamPose, swordRecoveryDuration } from './fpSlash.mjs';
 import { FIRST_PERSON_OFF_ARM, FIRST_PERSON_SWORD_ARM, solveArm, solveSwordArm } from './swordArmIK.mjs';
 import { guardTargets } from './fpGuardPose.mjs';
+import { riposteView, whirlView } from './techniqueMotion.mjs';
+import { mixSwordArm, riposteFirstPersonPose, steadyRiposteForearm } from './fpTechniques.mjs';
 
 // What the arms have out (a lesson brings them in one by one; everywhere else both are always out): the sword drawn,
 // or still at the hip with its arm down out of sight; the magic hand raised, or down out of sight. A draw and a
 // reveal are played (drawSword, revealHand); an action that needs one before it is out brings it out quickly.
 const QUICK_DRAW_SEC = 0.32;
+const GRIP_TILT_AXIS = Object.freeze([0, 0, 1]);
 // seconds for the cockpit's sword-arm rest to give way to a strike or the Guard, and to come back after it
 const COCKPIT_REST_EASE = 0.16;
+const RAISED_GRIP_HANDOFF = 0.265;
 const QUICK_REVEAL_SEC = 0.3;
 // the magic hand: down out of sight; raised palm up, its rune shown, a little above and in from where it rests; at rest
 // (the first-person Idle's own, measured from the rig: where the reveal hands back to it)
@@ -41,10 +48,12 @@ function handBetween(a, b, t) {
 import { everywhere, onViewLayer } from './viewLayers.mjs';
 import { createSunderBlade } from './sunderBlade.mjs';
 import { VORTEX_BLADES, createVortexBlade } from './vortexBlade.mjs';
+import { createWhirlBlade } from './whirlBlade.mjs';
+import { createChivalryBlade } from './chivalryBlade.mjs';
 import { FP_VORTEX, vortexSpinPose, vortexStartupPose } from './fpVortex.mjs';
 import { ULTIMATES } from '../../shared/src/ultimates.mjs';
 import { LocalSwordChain } from './localSwordChain.mjs';
-import { MELEE_CONTACT, SWORD_STRIKE_TIMES } from '../../shared/src/combat.mjs';
+import { CHIVALRY_CHAIN, MELEE_CONTACT, SWORD_STRIKE_TIMES, strikeKind, strikeSpan } from '../../shared/src/combat.mjs';
 import { GAUNTLET } from '../../shared/src/gauntlet.mjs';
 import { jabKick, jabTarget } from './gauntletJab.mjs';
 import { createSteelSheen } from './steelSheen.mjs';
@@ -199,6 +208,7 @@ export class WeaponView {
     this.group = new THREE.Group();
     this.group.name = 'first-person-spellblade-root';
     camera.add(this.group);
+    this.blusterFacing = null; // camera-relative body lag, never a camera or combat-yaw override
 
     this.fallbackVisual = new THREE.Group();
     this.fallbackVisual.name = 'first-person-spellblade-fallback';
@@ -285,6 +295,8 @@ export class WeaponView {
     // the sword chain, played ahead of the server by its own rule: a tap is one swing, a hold chains, and a swing
     // under way plays out when the button is let go (localSwordChain.mjs)
     this.swordChain = new LocalSwordChain();
+    // Spells & Chivalry's own chain has the arms outright (fpChivalry.mjs)
+    this.chivalryArms = new ChivalryArms();
     this.attackButton = false;
     this.attackStartedAt = 0;
     this.guard = false;
@@ -331,6 +343,11 @@ export class WeaponView {
     this.guide = null;
 
     this.#upgradeVisual();
+  }
+
+  resetBlusterFacing() {
+    this.blusterFacing = null;
+    this.group.rotation.y = 0;
   }
 
   #upgradeVisual() {
@@ -540,7 +557,9 @@ export class WeaponView {
       const spinShare=Math.min(1,share/.78);
       const spin=vortexStartupPose(spinShare,spinShare*Math.PI*2);
       if(share<.78)pose=spin;
-      else pose=blendPoses(spin,pose,ease((share-.78)/.22));
+      // (the spin's pose and the slam's are two different rigs' worth of numbers: where they cannot be blended, the
+      // spin is kept until the slam is nearly down rather than throwing in the frame, as it did)
+      else pose=spin?.raw?.turn&&pose?.raw?.turn?blendPoses(spin,pose,ease((share-.78)/.22)):share<.9?spin:pose;
     }
     // taking over from a swing that was under way: a short hand-over, never a jump
     const takeover = (timeSec - brace.at) / 0.16;
@@ -668,7 +687,9 @@ export class WeaponView {
     this.clang();
   }
 
-  parry() {
+  /** automatic: Spells & Chivalry's, made without breaking off what the sword is doing: a jolt, and it carries on. */
+  parry({ automatic = false } = {}) {
+    if (automatic) { this.motion.parry(0.3); return; }
     this.parryUntil = this.now() + 0.3;
     this.motion.parry();
   }
@@ -692,10 +713,12 @@ export class WeaponView {
     this.motion.guardBreak(push);
   }
 
-  // my swing was caught on someone's guard
-  rebound() {
+  // my swing was caught on someone's guard: the blade stops there, is thrown back the way it came and comes through
+  // again for the next cut (hitFeel.mjs reboundStop: the arms only; the chain's own timing is the server's)
+  rebound(strike = 0) {
     this.recoilUntil = this.now() + 0.22;
-    this.motion.rebound();
+    this.caught = reboundStop(this.now(), { strike });
+    this.motion.rebound(landsLike(strike));
   }
 
   // push: from the attacker toward me in view space (+x right, +z backward)
@@ -734,6 +757,7 @@ export class WeaponView {
     this.concurrent = Boolean(policy?.concurrent);
     this.combatPlayer = player;
     this.combatServerNow = serverNow;
+    this.combatLocalNow = this.now();
   }
 
   reconcileCast(player, serverNow) {
@@ -768,6 +792,31 @@ export class WeaponView {
 
   // the arms' Vortex pose this frame, with how firmly they hold it, or null: it takes hold over a moment and lets go
   // over a moment when it ends
+  // a Sword Technique's own first-person sword (fpTechniques.mjs) on the server's technique clock, eased in and out
+  // (an interrupted or parried Riposte keeps its authored clip)
+  #techniquePose(timeSec, dt) {
+    const technique = this.combatPlayer?.alive !== false ? this.combatPlayer?.swordTechnique : null;
+    const held = this.techniqueHeld ??= { weight: 0, pose: null };
+    let pose = null;
+    if (technique?.id === 'rigid_riposte' && technique.phase !== 'interrupted') {
+      // it begins from the sword arm as it was last shown (a Guard just let go, a cut, rest), held from its first
+      // frame: no fade from a stock pose, so nothing jumps (from a lowered Guard the point was pulled 0.27 m a frame)
+      const begun = technique.initialStartedAt ?? technique.startedAt;
+      if (held.of !== begun) { held.of = begun; held.from = this.shownSwordArm ?? null; if (held.from) held.weight = 1; }
+      const authority = (this.combatServerNow ?? timeSec) + Math.max(0, timeSec - (this.combatLocalNow ?? timeSec));
+      pose = riposteFirstPersonPose(authority - (begun ?? authority), undefined, undefined, held.from);
+    }
+    if (pose) {
+      held.pose = pose;
+      held.weight = Math.min(1, held.weight + dt / 0.08);
+    } else {
+      held.weight = Math.max(0, held.weight - dt / 0.2);
+      if (held.weight <= 0) held.pose = null;
+    }
+    const ease = held.weight * held.weight * (3 - 2 * held.weight);
+    return held.pose && ease > 0.001 ? { ...held.pose, weight: ease } : null;
+  }
+
   #vortexPose(timeSec, dt) {
     const vortex = this.vortex;
     const held = this.vortexHeld ??= { weight: 0, pose: null, fire: 0, sparked: false };
@@ -801,15 +850,28 @@ export class WeaponView {
     return held.pose && ease > 0.001 ? { ...held.pose, weight: ease } : null;
   }
 
-  update(timeSec, dt = 0, { speed = 0, grounded = true, yaw = 0, pitch = 0 } = {}) {
+  update(timeSec, dt = 0, { speed = 0, grounded = true, yaw = 0, pitch = 0,
+    bodyYaw = null, blustered = null, serverNow = null, mounted = false } = {}) {
+    // The view/crosshair yaw remains free. Only the camera-child arm rig rotates
+    // toward the host's slower fighting facing; its existing IK and swing clips
+    // stay local to that carriage, including both hands and their weapon.
+    // A mounted cockpit is a different carriage; never inherit a prior yaw lag.
+    if (mounted) this.resetBlusterFacing();
+    else {
+      this.blusterFacing = stepFirstPersonBluster(this.blusterFacing,
+        {lookYaw:yaw,bodyYaw,blustered,nowSec:serverNow,dt});
+      this.group.rotation.y = this.blusterFacing.yaw;
+    }
     // everything on my arms is drawn in the view's own pass, over the world (viewLayers.mjs): whatever has been
     // put on them since the last frame included
     onViewLayer(this.group);
     this.guide?.(dt, this);
     const movingAmount = Math.min(1, speed / 7.5);
     this.#braceCommit(timeSec);
-    // (a Sundering chain, Chivalry's guarded cuts and the cockpit's keep the falling chain, as the server swings them)
+    // (a Sundering chain and the cockpit's keep the falling chain, as the server swings them; Spells & Chivalry on foot
+    // has its own)
     this.swordChain.plain = Boolean(this.sunderActive || this.concurrent || this.flightCockpit);
+    this.swordChain.form = this.concurrent && !this.sunderActive && !this.flightCockpit && !mounted ? CHIVALRY_CHAIN : null;
     const chain = this.swordChain.step(timeSec);
     if (chain) this.attackStartedAt = chain.startedAt;
     const pose = resolveWeaponPose({
@@ -829,6 +891,20 @@ export class WeaponView {
     });
 
     const motion = this.motion.step({ dt, speed, grounded, yaw, pitch, state: pose.state, concurrent: this.concurrent, dashing: this.concurrent ? timeSec < this.dashUntil : pose.state === 'dash', guardOverRest: !this.concurrent });
+    // a Sword Technique's body felt from inside the helm (techniqueMotion.mjs), on the server's technique clock: the
+    // Riposte's brace and drive, the Whirl's pull (a degree or two of view, a little of the arms: never a shake)
+    const technique = this.combatPlayer?.alive !== false ? this.combatPlayer?.swordTechnique : null;
+    if (technique) {
+      const authority = (this.combatServerNow ?? timeSec) + Math.max(0, timeSec - (this.combatLocalNow ?? timeSec));
+      const drive = technique.id === 'rigid_riposte' && technique.phase !== 'interrupted'
+        ? riposteView(authority - (technique.initialStartedAt ?? technique.startedAt ?? authority))
+        : technique.id === 'whirl_wind' ? whirlView(technique, authority) : null;
+      if (drive) {
+        for (const k of ['x', 'y', 'z', 'rx', 'ry', 'rz']) motion.weapon[k] += drive.weapon[k];
+        for (const k of ['y', 'pitch', 'roll', 'yaw']) motion.camera[k] += drive.camera[k];
+        motion.fov += drive.fov;
+      }
+    }
     // each committed strike's swing is heard as it goes live (when the server lets it land, and the blade is at its
     // fastest a moment later)
     if (chain) {
@@ -841,7 +917,7 @@ export class WeaponView {
       const since = timeSec - chain.startedAt;
       const heard = this.lastSwingKey?.startedAt === chain.startedAt ? this.lastSwingKey.strike : -1;
       for (let strike = heard + 1; strike < chain.committed; strike += 1) {
-        if (since < SWORD_STRIKE_TIMES[strike] - MELEE_CONTACT.window.early) break;
+        if (since < SWORD_STRIKE_TIMES[strike] - strikeSpan(strikeKind(chain.variant ?? 0, strike)).early) break;
         this.lastSwingKey = { startedAt: chain.startedAt, strike };
         this.onSwing(strike, { slam: Boolean(this.comboSource?.chainAt === chain.startedAt ? this.comboSource.slam : this.sunderActive) });
       }
@@ -858,9 +934,14 @@ export class WeaponView {
       // the combo is one unbroken path of both hands (fpSlash.mjs): fast, fast, then heavy with both on the grip
       // (a Vortex has both arms outright: the chain's path gives way to it)
       const vortexPose = this.#vortexPose(timeSec, dt);
+      // (a Sword Technique drawn by the arm solver: the Riposte's brace, thrust and recovery, fpTechniques.mjs)
+      const techniquePose = vortexPose ? null : this.#techniquePose(timeSec, dt);
       // (and the brace into Sunder has them through its startup, handing over to the first slam's chain)
-      const sourceCombo = vortexPose ?? this.#bracePose(timeSec) ?? this.#combo(chain ? 'attack' : pose.state, timeSec, stateBefore);
+      const raisedGrip = !mounted && !this.flightCockpit && !this.concurrent;
       this.concurrentGuardBlend = approach(this.concurrentGuardBlend ?? 0, this.concurrent && this.guard ? 1 : 0, dt / 0.18);
+      const ownChain = vortexPose || techniquePose ? null : this.#chivalryChain(chain, timeSec);
+      const sourceCombo = vortexPose ?? techniquePose ?? this.#bracePose(timeSec) ?? ownChain ??
+        this.#combo(chain ? 'attack' : pose.state, timeSec, stateBefore, raisedGrip);
       // Guard owns a complete defensive path, including the way home when a committed chain ends.
       // The ordinary chain keeps its own handover bookkeeping and remains unchanged outside Chivalry.
       let defended = guardedBracePose();
@@ -874,7 +955,12 @@ export class WeaponView {
         defended = guardedRecoveryPose(this.guardedCutFrom, timeSec - this.guardedCutAt);
       }
       if (this.concurrentGuardBlend <= 0) this.guardedCutAt = undefined;
-      const combo = vortexPose ? sourceCombo : guardedSwordPose(sourceCombo, this.concurrentGuardBlend, defended);
+      const combo = vortexPose || techniquePose || (ownChain && sourceCombo === ownChain) ? sourceCombo : guardedSwordPose(sourceCombo, this.concurrentGuardBlend, defended);
+      // (the spin takes the arms round with the body; the view and the aim stay: fpChivalry.mjs)
+      if (!frozen) this.armsTurn = combo?.turn ?? 0;
+      this.group.rotation.y += this.armsTurn ?? 0;
+      // (placed at once: the arm solver works from where the rig is, and a frame behind it the blade was laid 15 degrees off)
+      this.productionOffset.updateWorldMatrix(true, false);
       // the arms still being brought out (or not out yet): over whatever else has them
       const away = this.#equipmentPose(timeSec);
       if (away.sword) {
@@ -891,10 +977,22 @@ export class WeaponView {
       // neutral hands sit a little wider apart (clear sightline); in the sprint the arms pump with the stride
       const spread = FP_MOTION.neutralSpread * motion.neutral;
       // the guard brings the sword in toward the middle, a little lower, the blade across the body
-      this.guardBlend = approach(this.guardBlend ?? 0, (this.concurrent ? this.guard : pose.state === 'guard') ? 1 : 0, FP_MOTION.guardBlendRate * dt);
+      const guardRate = raisedGrip ? 7 : FP_MOTION.guardBlendRate;
+      this.guardBlend = approach(this.guardBlend ?? 0, (this.concurrent ? this.guard : pose.state === 'guard') ? 1 : 0, guardRate * dt);
       // (a strike has the arms; as it lets go of them, the guard takes them in step: gated on the strike's being there
       // at all, a guard raised during a cut's way home snapped on, 23 cm in a frame, the moment the cut was gone)
-      const guardArm = this.guardBlend * (combo ? 1 - combo.weight : 1);
+      const guardWeight = raisedGrip ? this.guardBlend ** 2 * (3 - 2 * this.guardBlend) : this.guardBlend;
+      const guardArm = guardWeight * (combo ? 1 - combo.weight : 1);
+      // the sword arm as this frame shows it (the guard's ward and any strike over rest), for a technique to begin from
+      const shownArm = mixSwordArm(null, guardArm > 1e-3 ? guardTargets(timeSec, guardArm).arm : null, guardArm);
+      this.shownSwordArm = combo ? mixSwordArm(shownArm, combo.arm, combo.weight) : shownArm;
+      // Keep the pose being handed off under an opening cut. The action's ownership,
+      // not the generic action spring, releases the raised wrist during its preparation.
+      const gripNeutral = combo?.raisedGrip && chain ? 1 : motion.neutral;
+      const relaxedGrip = mounted || this.flightCockpit ? 0 : gripNeutral *
+        (1 - Math.max(guardArm, combo?.weight ?? 0, away.sword?.weight ?? 0));
+      const gripRoll = FP_MOTION.swordGripRoll * relaxedGrip;
+      const gripTilt = FP_MOTION.swordGripTilt * relaxedGrip;
       // (in the flight cockpit: how much of its resting carriage the sword arm keeps, none while a strike or the guard
       // has it)
       // (in the cockpit the sword arm rests a little low and out; eased in and out, so a strike, the Guard and the
@@ -935,10 +1033,11 @@ export class WeaponView {
           { bone: 'hand.R', axis: [1, 0, 0], angle: FP_MOTION.swordWristFlex * motion.neutral, space: 'local' },
           { bone: 'forearm.R', axis: [0, 1, 0], angle: FP_MOTION.swordForearmTurn * motion.neutral, space: 'local' },
           { bone: 'hand.R', axis: [0, 0, 1], angle: FP_MOTION.swordWristLean * motion.neutral, space: 'local' },
-          // the sword turned about its own length in the hand, the far edge round to the right: less of its flat to
-          // the eye, in every pose the hand is in (so nothing unwinds as the guard comes up); a chain sets its own
-          // turn, beginning and ending on this same rest (fpSlash.mjs REST_ARM)
-          ...(this.bladeInHand ? [{ bone: 'hand.R', axis: this.bladeInHand, angle: -REST_EDGE_TURN, space: 'local' }] : []),
+          // Apply the relaxed grip on top of the shared sword roll. The hand and blade turn together.
+          ...(this.bladeInHand ? [{ bone: 'hand.R', axis: this.bladeInHand, angle: gripRoll - REST_EDGE_TURN, space: 'local' }] : []),
+          { bone: 'upper_arm.R', axis: [1, 0, 0], angle: FP_MOTION.swordGripLift * relaxedGrip },
+          { bone: 'upper_arm.R', axis: [0, 1, 0], angle: FP_MOTION.swordGripOut * relaxedGrip },
+          { bone: 'hand.R', axis: GRIP_TILT_AXIS, angle: gripTilt },
           { bone: 'forearm.L', axis: [0, 1, 0], angle: FP_MOTION.magicForearmTwist * motion.neutral, space: 'local' },
           { bone: 'upper_arm.L', axis: [1, 0, 0], angle: -FP_MOTION.magicArmDrop * motion.neutral, space: 'local' },
           ...castGestureRotations(gesture),
@@ -969,6 +1068,8 @@ export class WeaponView {
           }
           if (combo) {
             solveSwordArm(bones, combo.arm, combo.weight);
+            if (techniquePose) steadyRiposteForearm(bones, techniquePose.forearmWeight * techniquePose.weight);
+            if (combo.raisedGrip) poseThirdCutForearm(bones, combo.time, combo.weight);
             if (combo.offHand) solveArm(bones, FIRST_PERSON_OFF_ARM, combo.offHand, combo.offHand.weight * combo.weight * swordOffhand);
           }
           // the gauntlet strike has the magic hand
@@ -978,7 +1079,16 @@ export class WeaponView {
         } : undefined,
       };
       const shown = frozen && this.lastPlan ? this.lastPlan : plan;
-      this.productionInstance.animator.apply(shown, frozen ? 0 : dt);
+      const animator = this.productionInstance.animator;
+      animator.apply(shown, frozen ? 0 : dt);
+      // Riposte starts at the displayed grip, including the shoulder motion that raised it.
+      if (relaxedGrip && this.bladeInHand) {
+        const { wrist, grip, aim, roll } = FIRST_PERSON_SWORD_ARM;
+        const bones = animator.boneApi;
+        this.shownSwordArm.wrist = bones.position(wrist);
+        this.shownSwordArm.blade = bones.direction(grip, aim);
+        this.shownSwordArm.edge = bones.direction(grip, roll);
+      }
       this.lastPlan = shown;
       const w = motion.weapon;
       // the body carries the arms into each cut
@@ -1004,6 +1114,30 @@ export class WeaponView {
       }
       const fire = this.vortexHeld?.fire ?? 0;
       this.vortexBlade.set(fire, timeSec, { swinging: Boolean(this.vortexHeld?.swinging), gather: this.vortexHeld?.gather ?? 0, spinning: Boolean(this.vortexHeld?.spinning) });
+      const whirlTech = this.combatPlayer?.alive !== false && this.combatPlayer?.swordTechnique?.id === 'whirl_wind'
+        ? this.combatPlayer.swordTechnique : null;
+      const whirlActive = Boolean(!pose?.mounted && whirlTech?.phase === 'active');
+      const whirlInterrupted = Boolean(whirlTech?.phase === 'interrupted' || this.combatPlayer?.alive === false || pose?.mounted);
+      if (whirlActive || this.whirlBlade) {
+        if (this.whirlBladeOf !== this.productionInstance) {
+          this.whirlBlade?.dispose();
+          this.whirlBlade = createWhirlBlade(this.productionInstance, { blade: VORTEX_BLADES.firstPerson, trailParent: this.group });
+          this.whirlBladeOf = this.productionInstance;
+        }
+        this.whirlBlade.set(whirlActive, timeSec, { dt, interrupted: whirlInterrupted });
+      }
+      // Spells & Chivalry's strikes lit (chivalryBlade.mjs), left hanging in the view: the arms go round under them. The
+      // lance is out in the world, so whoever and whatever it meets hides the rest of it
+      const chivalryAt = this.chivalryArms.swing && !this.chivalryArms.swing.quick && this.combatPlayer?.alive !== false ? this.chivalryArms.elapsed(timeSec) : null;
+      if (chivalryAt !== null || this.chivalryBlade) {
+        if (this.chivalryBladeOf !== this.productionInstance) {
+          this.chivalryBlade?.dispose();
+          this.chivalryBlade = createChivalryBlade(this.productionInstance, { blade: VORTEX_BLADES.firstPerson, trailParent: this.group.parent, over: true, end: (v, reach) => this.group.parent.localToWorld(v.set(0, 0, -reach)) });
+          this.chivalryBladeOf = this.productionInstance;
+          for (const mesh of [this.chivalryBlade.ribbon, this.chivalryBlade.charge]) onViewLayer(mesh);
+        }
+        this.chivalryBlade.set(chivalryAt, this.combatPlayer?.spell, timeSec, { dt, strikes: this.chivalryArms.struck });
+      }
       // dizzy: the view rocks, slowly, and settles (roll only: the aim is where it was)
       const dizzy = this.dizzy ?? 0;
       if (dizzy > 0.01) motion.camera.roll += Math.sin(timeSec * 6.6) * 0.04 * dizzy;
@@ -1078,7 +1212,7 @@ export class WeaponView {
     this.magicHalo.rotation.y = Math.sin(timeSec * 2.6) * 0.22;
     for (let i = 0; i < this.magicWisps.length; i += 1) {
       const wisp = this.magicWisps[i];
-      wisp.rotation.x += 0.012 + i * 0.003;
+      wisp.rotation.x = timeSec * (0.72 + i * 0.18);
       wisp.rotation.y = timeSec * (1.1 + i * 0.22);
     }
     const wake = away.wake ?? 0;
@@ -1104,39 +1238,51 @@ export class WeaponView {
     }
   }
 
+  // Spells & Chivalry's own chain this frame, and its way home; null when it has not got the arms
+  #chivalryChain(chain, timeSec) {
+    if (chain?.variant !== CHIVALRY_CHAIN && !this.chivalryArms.swing) return null;
+    // (a blow caught on a guard is shown where it was thrown back to)
+    const shownAt = chain && this.caught && this.caught.at >= chain.startedAt ? Math.max(chain.startedAt, hitstopShownAt(timeSec, this.caught)) : timeSec;
+    const pose = this.chivalryArms.step(timeSec, { chain, shownAt, guard: this.concurrentGuardBlend, broken: this.comboBroken, before: this.comboShown });
+    if (chain) this.comboBroken = false;
+    if (pose) { this.#comboDone(); this.comboShown = pose; this.guardedCutAt = undefined; }
+    else if (!chain) this.comboShown = null;
+    return pose;
+  }
+
   // The arms' sword path this frame, with how firmly they follow it (weight), or null when the clip has them. While a
   // chain is under way it is the chain; when it ends they come home along a way of their own (quicker and straighter
   // when it was broken off), carrying on as they were moving; a new chain takes over from wherever they were (a short
   // hand-over, never a jump); a guard, a cast or a dash takes them for its own clip, the path letting go of them.
-  #combo(state, timeSec, stateBefore) {
+  #combo(state, timeSec, stateBefore, raisedGrip) {
     const ease = (t) => t * t * (3 - 2 * t);
     if (state === 'attack') {
       const startedAt = this.attackStartedAt;
       if (this.comboSource?.chainAt !== startedAt) {
         const previous = this.comboLetGo ? null : this.comboSource;
         this.comboHandover = previous ? { from: previous, at: timeSec } : null;
-        // from rest the chain's first pose is the rest's own, so it takes the arms at once; out of a guard, a cast or
-        // a dash it takes a beat to take hold of them, and so it does from the flight cockpit's own resting carriage
-        // (taken at once, the arm jumped 12 cm into the cut)
-        const fadeIn = !previous && (stateBefore !== 'idle' || this.flightCockpit);
         // (a chain begun Sundering is slams to its end, as the server swings it; one that follows straight on from a
         // slam, both hands still on the grip, carries on from there with them: they never leave the sword between)
         const onGrip = Boolean(previous?.slam) && (this.comboShown?.offHand?.weight ?? 0) > 0.5;
         const slam = this.sunderActive ? (onGrip ? 'again' : true) : false;
+        const relaxed = raisedGrip && !slam;
+        const fadeIn = !previous && (relaxed || stateBefore !== 'idle' || this.flightCockpit);
         // (its form, the falling chain or the rising one, is the local chain's: decided as it starts, by the server's
         // own rule, and never changed under way unless the server says otherwise: adoptVariant)
         const variant = slam ? 0 : this.swordChain.chain?.variant ?? 0;
         const chain = slam === 'again' ? slamAgainPose : slam ? slamPose : (t) => comboPose(t, variant);
-        this.comboSource = { chainAt: startedAt, fadeIn, slam, variant, pose: (t) => chain(t - startedAt) };
+        this.comboSource = { chainAt: startedAt, fadeIn, raisedGrip: relaxed, slam, variant, pose: (t) => chain(t - startedAt) };
         this.comboLetGo = null;
         this.comboBroken = false;
       }
       const source = this.comboSource;
-      this.comboLast = { since: timeSec - startedAt, at: timeSec, variant: source.variant };
+      // (a cut caught on a guard is shown where it was thrown back to: if the chain ends there, home from there)
+      const shownAt = this.caught && this.caught.at >= startedAt && !source.slam ? Math.max(startedAt, hitstopShownAt(timeSec, this.caught)) : timeSec;
+      this.comboLast = { since: shownAt - startedAt, at: timeSec, variant: source.variant };
       // (in the cockpit, over the time its carriage takes to give way, so the two hand over as one movement)
-      const fadeFor = this.flightCockpit ? COCKPIT_REST_EASE : 0.1;
+      const fadeFor = source.raisedGrip ? RAISED_GRIP_HANDOFF : this.flightCockpit ? COCKPIT_REST_EASE : 0.1;
       const weight = source.fadeIn ? ease(Math.min(1, Math.max(0, timeSec - startedAt) / fadeFor)) : 1;
-      return this.#comboShow(source.pose(timeSec), timeSec, weight);
+      return this.#comboShow(source.pose(shownAt), timeSec, weight);
     }
     if (!this.comboSource) return null;
     if (state !== 'idle' || this.comboLetGo) {
@@ -1150,11 +1296,16 @@ export class WeaponView {
       const { since, at, variant } = this.comboLast;
       const quick = this.comboBroken;
       const slam = this.comboSource.slam === 'again' ? 'again' : Boolean(this.comboSource.slam);
-      this.comboSource = { home: true, pose: (t) => recoveryPose(since, t - at, { quick, slam, variant }) };
+      const endAt = at + swordRecoveryDuration(since, { quick, slam });
+      this.comboSource = { home: true, raisedGrip: this.comboSource.raisedGrip, endAt,
+        weight: this.comboShown?.weight ?? 1, pose: (t) => recoveryPose(since, t - at, { quick, slam, variant }) };
     }
     const pose = this.comboSource.pose(timeSec);
     if (!pose) return this.#comboDone();
-    return this.#comboShow(pose, timeSec, this.comboShown?.weight ?? 1);
+    const home = this.comboSource;
+    const weight = home.raisedGrip ? home.weight * ease(Math.min(1, Math.max(0, (home.endAt - timeSec) / RAISED_GRIP_HANDOFF)))
+      : this.comboShown?.weight ?? 1;
+    return this.#comboShow(pose, timeSec, weight);
   }
 
   // the pose shown, blended from the path the arms were on while a new chain takes over from it
@@ -1165,7 +1316,7 @@ export class WeaponView {
       if (w >= 1) this.comboHandover = null;
       else shown = blendPoses(this.comboHandover.from.pose(timeSec) ?? comboPose(0), pose, w);
     }
-    this.comboShown = { ...shown, weight };
+    this.comboShown = { ...shown, weight, raisedGrip: this.comboSource.raisedGrip };
     return this.comboShown;
   }
 
@@ -1264,6 +1415,11 @@ export class WeaponView {
     this.sunderBlade = null;
     this.vortexBlade?.dispose();
     this.vortexBlade = null;
+    this.chivalryBlade?.dispose();
+    this.chivalryBlade = this.chivalryBladeOf = null;
+    this.whirlBlade?.dispose();
+    this.whirlBlade = null;
+    this.whirlBladeOf = null;
     this.assetGeneration += 1;
     if (this.productionInstance) {
       this.productionOffset.remove(this.productionInstance.root);

@@ -214,7 +214,7 @@ export class GameSocket {
   createBreakthroughRoom(name, team = null, botSkill = null, teamSize = null, worldId = null) { this.send({ type: 'createBreakthroughRoom', name, isPrivate: true, ...(team ? { team } : {}), ...(botSkill ? { botSkill } : {}), ...(teamSize ? { teamSize } : {}), ...(worldId ? { worldId } : {}) }); }
 
   quickPlay(name, mode = 'FFA') { this.send({ type: 'quickPlay', name, mode }); }
-  startSolo(mode, name, worldId, botSkill, team = null, teamSize = null) { this.send({ type: 'startSolo', mode, name, worldId, ...(botSkill ? { botSkill } : {}), ...(team ? { team } : {}), ...(teamSize ? { teamSize } : {}) }); }
+  startSolo(mode, name, worldId, botSkill, team = null, teamSize = null, customSettings = null) { this.send({ type: 'startSolo', mode, name, worldId, ...(botSkill ? { botSkill } : {}), ...(team ? { team } : {}), ...(teamSize ? { teamSize } : {}), ...(customSettings ? { customSettings } : {}) }); }
   joinRoom(code, name) { this.send({ type: 'joinRoom', code: code.trim().toUpperCase(), name }); }
   startMatch() { this.send({ type: 'startMatch' }); }
   arenaReady(ready) { this.send({ type: 'arenaReady', ready: Boolean(ready) }); }
@@ -227,6 +227,7 @@ export class GameSocket {
   practicePerryDismiss() { this.send({ type: 'practicePerryDismiss' }); }
   setInputSampler(sampler) {}
   input(input) { this.send({ type: 'input', ...input }); }
+  technique(down) { this.send({type:'technique',down:Boolean(down)}); }
   attack(down) { this.send({ type: 'attack', down, clientTime: this.serverNow() }); }
   guard(down) { this.send({ type: 'guard', down, clientTime: this.serverNow() }); }
   cast(direction) { this.send({ type: 'cast', direction, clientTime: this.serverNow() }); }
@@ -250,23 +251,29 @@ export class GameSocket {
   gauntlet() { this.send({ type: 'gauntlet', clientTime: this.serverNow() }); }
   ultimate({held=false}={}) { this.send({type:'ultimate',...(held?{held:true}:{})}); }
   practiceReadyUltimate() { this.send({ type: 'practiceReadyUltimate' }); }
-  oneHitRelease({cancel=false}={}) { this.send({type:'oneHitRelease',...(cancel?{cancel:true}:{})}); }
+  oneHitRelease({cancel=false,yaw,pitch}={}) { this.send({type:'oneHitRelease',...(cancel?{cancel:true}:{}),
+    ...(Number.isFinite(yaw)?{yaw}:{}),...(Number.isFinite(pitch)?{pitch}:{})}); }
+  oneHitFire() { this.send({type:'oneHitFire'}); }
   oneHitDetonate(waveId) { this.send({type:'oneHitDetonate',waveId}); }
   practiceOneHit(options={}) { this.send({type:'practiceOneHit',...options}); }
   dash(direction) { this.send({ type: 'dash', direction }); }
   rematch() { this.send({ type: 'rematch' }); }
   switchTeam(team = null) { this.send({ type: 'switchTeam', team }); }
   markTarget(targetId = null) { this.send({ type: 'markTarget', targetId }); }
+  emote(intent) { this.send({ type: 'emote', intent }); }
   seekDuel(name) { this.send({ type: 'seekDuel', name }); }
+  seekSiege(name) { this.send({ type: 'seekSiege', name }); }
   cancelSeek() { this.send({ type: 'cancelSeek' }); }
   seekBotDuel() { this.send({ type: 'seekBotDuel' }); }
+  seekBotSiege() { this.send({ type: 'seekBotSiege' }); }
   listRooms() { this.send({ type: 'listRooms' }); }
   createPublicRoom(name, settings = {}) { this.send({ type: 'createPublicRoom', name, settings }); }
   ready(ready) { this.send({ type: 'ready', ready: Boolean(ready) }); }
   vote(key, value) { this.send({ type: 'vote', key, value }); }
   leaveRoom() { this.send({ type: 'leaveRoom' }); }
   // the spell carried from the Armory (kept by the server for every room this connection joins)
-  loadout(spell, ultimate, preparedSpells, siegeLoadout) { this.send({ type: 'loadout', spell, ultimate, preparedSpells,
+  loadout(spell, ultimate, preparedSpells, siegeLoadout, technique) { this.send({ type: 'loadout', spell, ultimate, preparedSpells,
+  ...(technique!==undefined?{technique}:{}),
   ...(siegeLoadout!==undefined?{siegeLoadout}:{}) }); }
   ping() { this.send({ type: 'ping', sentAt: performance.now() }); }
 

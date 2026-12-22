@@ -1,6 +1,8 @@
 # Current itch.io project
 
-Prepared October 14, 2026. Title: Swords & Sorcery. Slug: swords-and-sorcery.
+Prepared October 14, 2026. Historical title: Swords & Sorcery. Slug: swords-and-sorcery.
+
+**December 16, 2026 rebrand:** The chosen title is Stabborn. The local editable copy has been updated; the remote itch.io page, devlog, creator profile and branded media have not been verified or republished. Preserve the existing slug and the dated publication evidence below.
 
 Tagline: Free browser swordplay and sorcery. Duel friends or learn the controls through a fully voiced knightly feud.
 

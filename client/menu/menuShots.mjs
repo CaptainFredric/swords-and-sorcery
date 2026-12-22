@@ -21,14 +21,15 @@ export const MENU_SHOTS = Object.freeze({
   armoryCenter: shot([0.2, 1.45, 1.5], [-1.0, 0.95, 5.5], 38),
   // Breakthrough deployment banner: wider view framing the Spellblade angled toward battle plan
   breakthrough: shot([2.1, 1.4, -0.4], [0.1, 2.9, 13.0], 43),
-  // Connected Siege Workshop in the engineering courtyard
-  siege: shot([21, 3.0, -5.4], [14, 1.1, 0], 40),
+  // Connected Siege Workshop in the engineering courtyard (clear of tourney fence pillars)
+  siege: shot([20.2, 2.45, -2.1], [14, 1.0, 0], 45),
   // Heraldry Chamber framing the Spellblade and his back banner / cape
   heraldry: shot([0.65, 1.45, 1.6], [-0.62, 0.95, 5.5], 38),
 });
 
 const SCREEN_SHOTS = Object.freeze({
   MAIN_MENU: 'main',
+  SIEGE_BLADES_MENU: 'breakthrough',
   BREAKTHROUGH_MENU: 'breakthrough',
   SOLO_MENU: 'solo',
   ROOMS_MENU: 'lobby',
@@ -95,6 +96,23 @@ export function aimAt(shot, subject, { share = 0.5, aspect = 16 / 9 } = {}) {
   return { camera: [...shot.camera], target: [cx + turned[0], shot.target[1], cz + turned[1]], fov: shot.fov };
 }
 
+/**
+ * The shot with him standing in a gap: `share` of the way across and no wider than `room` of the screen's width (both
+ * banners up, he stands between them). Too narrow a gap and the camera steps back along its own line until he fits.
+ */
+const KNIGHT_WIDTH = 1.3; // metres, his sword at his side
+export function standIn(shot, subject, { share = 0.5, room = 1, aspect = 16 / 9 } = {}) {
+  const spread = 2 * Math.tan((shot.fov * Math.PI) / 360) * aspect;
+  const away = [shot.camera[0] - subject[0], shot.camera[2] - subject[2]];
+  const distance = Math.hypot(away[0], away[1]);
+  const wanted = Math.min(distance * 1.8, KNIGHT_WIDTH / (spread * room));
+  if (!(distance > 0) || wanted <= distance) return aimAt(shot, subject, { share, aspect });
+  const back = (wanted - distance) / distance;
+  const move = [away[0] * back, away[1] * back];
+  return aimAt({ ...shot, camera: [shot.camera[0] + move[0], shot.camera[1], shot.camera[2] + move[1]],
+    target: [shot.target[0] + move[0], shot.target[1], shot.target[2] + move[1]] }, subject, { share, aspect });
+}
+
 export function menuMoveSeconds(from, to) {
   return Math.hypot(...from.camera.map((v,i)=>v-to.camera[i])) > 4 ? 1.05 : .85;
 }
@@ -107,19 +125,35 @@ export function menuTransition(from, to, seconds, reducedMotion = false) {
 
 // Fit all eight corners in a reserved preview at the shot's vertical FOV.
 // Bounds use the same world metres as the authored character and machines.
-export function fitMenuSubject(shot, { min, max }, aspect, padding = 1.16) {
+export function fitMenuSubject(shot, { min, max, points = null, back: from = null, fov = shot.fov }, aspect, padding = 1.16) {
   const target = min.map((v, i) => (v + max[i]) / 2);
   const normalized = v => { const n = Math.hypot(...v); return v.map(x => x / n); };
   const dot = (a, b) => a.reduce((sum, v, i) => sum + v * b[i], 0);
-  const back = normalized(shot.camera.map((v, i) => v - shot.target[i]));
+  // (seen from the shot's own side, unless the subject says which)
+  const back = normalized(from ?? shot.camera.map((v, i) => v - shot.target[i]));
   const right = normalized([back[2], 0, -back[0]]);
-  const up = [-back[1] * right[2], back[2] * right[0] - back[0] * right[2], back[1] * right[0]];
-  const rise = Math.tan(shot.fov * Math.PI / 360);
-  let distance = .5;
-  for (const x of [min[0], max[0]]) for (const y of [min[1], max[1]]) for (const z of [min[2], max[2]]) {
-    const p = [x - target[0], y - target[1], z - target[2]];
-    const spread = Math.max(Math.abs(dot(p, right)) / Math.max(.1, aspect), Math.abs(dot(p, up)));
-    distance = Math.max(distance, dot(p, back) + padding * spread / rise);
+  const up = [back[1] * right[2], back[2] * right[0] - back[0] * right[2], -back[1] * right[0]];
+  const rise = Math.tan(fov * Math.PI / 360);
+  // (its own corners if it says so: a long subject lying across the axes fills far more of a box than it needs)
+  const corners = points ?? [min[0], max[0]].flatMap((x) => [min[1], max[1]].flatMap((y) => [[x, y, min[2]], [x, y, max[2]]]));
+  const fit = () => {
+    let distance = .5;
+    for (const corner of corners) {
+      const p = corner.map((v, i) => v - target[i]);
+      const spread = Math.max(Math.abs(dot(p, right)) / Math.max(.1, aspect), Math.abs(dot(p, up)));
+      distance = Math.max(distance, dot(p, back) + padding * spread / rise);
+    }
+    return distance;
+  };
+  let distance = fit();
+  // seen from near, a long subject's middle is not the middle of the picture: aim where its corners sit evenly about
+  for (let pass = 0; points && pass < 6; pass += 1) {
+    for (const axis of [right, up]) {
+      const seen = corners.map((corner) => { const p = corner.map((v, i) => v - target[i]); return dot(p, axis) / (distance - dot(p, back)); });
+      const off = (Math.min(...seen) + Math.max(...seen)) / 2 * distance;
+      for (let i = 0; i < 3; i += 1) target[i] += off * axis[i];
+    }
+    distance = fit();
   }
-  return { camera: target.map((v, i) => v + distance * back[i]), target, fov: shot.fov };
+  return { camera: target.map((v, i) => v + distance * back[i]), target, fov };
 }

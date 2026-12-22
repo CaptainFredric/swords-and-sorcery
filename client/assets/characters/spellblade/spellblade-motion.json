@@ -1,0 +1,113 @@
+{
+  "version": 1,
+  "sha256": "eb178291f60e3c67f1c8fa3e50e58a309dd8724f505d52936caafe0e643dc66a",
+  "bytes": 1193884,
+  "canonicalSha256": "b43e5c3fb0c60a0a722577e0fad266efb3eef0f260fd88698e81192f41d10e80",
+  "candidateSha256": "9dae42a815f4108afab4fdab95673293422283b677ea97f06ac0375ba50516a1",
+  "fps": 30,
+  "pelvisLiftM": {
+    "riposte": 0.0723,
+    "whirl": 0.0526
+  },
+  "clips": [
+    {
+      "name": "Slash_1",
+      "durationSec": 0.7667,
+      "frames": 24,
+      "source": "canonical lower body and raise + Argon Slash_1 upper body (cut, finish) + derived recovery",
+      "lowestSoleM": -0.005
+    },
+    {
+      "name": "Technique_RigidRiposte_Enter",
+      "durationSec": 0.1,
+      "frames": 25,
+      "source": "Spellblade Candidate v3 technique actions, Blender authored"
+    },
+    {
+      "name": "Technique_RigidRiposte_Interception",
+      "durationSec": 0.22,
+      "frames": 54,
+      "source": "Spellblade Candidate v3 technique actions, Blender authored + pinned blade arm pass"
+    },
+    {
+      "name": "Technique_RigidRiposte_Thrust",
+      "durationSec": 0.26,
+      "frames": 64,
+      "source": "Spellblade Candidate v3 technique actions, Blender authored + pinned blade arm pass"
+    },
+    {
+      "name": "Technique_RigidRiposte_Recovery",
+      "durationSec": 0.35,
+      "frames": 85,
+      "source": "Spellblade Candidate v3 technique actions, Blender authored + pinned blade arm pass"
+    },
+    {
+      "name": "Technique_RigidRiposte_Parried",
+      "durationSec": 0.68,
+      "frames": 22,
+      "source": "Argon Technique_RigidRiposte_Parried, pelvis +0.0723 m",
+      "lowestSoleM": 0.005
+    },
+    {
+      "name": "Technique_RigidRiposte_Air",
+      "durationSec": 0.72,
+      "frames": 23,
+      "source": "Argon Technique_RigidRiposte_Air, pelvis +0.0723 m",
+      "lowestSoleM": 0.008
+    },
+    {
+      "name": "Technique_Whirl_Enter",
+      "durationSec": 0.2,
+      "frames": 49,
+      "source": "Spellblade Candidate v3 technique actions, Blender authored"
+    },
+    {
+      "name": "Technique_Whirl_Revolution",
+      "durationSec": 0.6,
+      "frames": 145,
+      "source": "Spellblade Candidate v3 technique actions, Blender authored"
+    },
+    {
+      "name": "Technique_Whirl_GaleLift",
+      "durationSec": 0.6,
+      "frames": 145,
+      "source": "Spellblade Candidate v3 technique actions, Blender authored"
+    },
+    {
+      "name": "Technique_Whirl_Exit",
+      "durationSec": 0.25,
+      "frames": 61,
+      "source": "Spellblade Candidate v3 technique actions, Blender authored"
+    },
+    {
+      "name": "Technique_Whirl_Interrupted",
+      "durationSec": 0.42,
+      "frames": 14,
+      "source": "Argon Technique_Whirl_Interrupted, pelvis +0.0526 m",
+      "lowestSoleM": 0.002
+    },
+    {
+      "name": "Technique_Whirl_AirRecovery",
+      "durationSec": 0.3,
+      "frames": 73,
+      "source": "Spellblade Candidate v3 technique actions, Blender authored"
+    },
+    {
+      "name": "AllNatural_Crawl_Pat",
+      "durationSec": 2.05,
+      "frames": 64,
+      "source": "authored by tools/assets/build-disaster-crawl.mjs"
+    },
+    {
+      "name": "Chivalry_Chain",
+      "durationSec": 2.4,
+      "frames": 145,
+      "source": "authored by tools/assets/build-chivalry-chain.mjs"
+    }
+  ],
+  "predecessorMotionSha256": "fd67e1f2be80fe1f901b177522841e6a6f55c095bf2f5964c71e5d4b49a2a687",
+  "assetBaseline": "Spellblade Candidate v2",
+  "compatibleModelSha256": "c7de613807911389a4c3b99b61e75038bfb960ba39d60130a56df1777b62d880",
+  "duplicateTimeSamplesRemoved": {},
+  "sourceNote": "canonicalSha256 and candidateSha256 identify the original sidecar provenance"
+}

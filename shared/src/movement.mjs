@@ -1,6 +1,7 @@
-import { resolvePlayerWorld, surfaceHeightAt, segmentAabbHit } from './collision.mjs';
+import { ceilingAbove, ladderSurfaceAt, resolvePlayerWorld, surfaceHeightAt, segmentAabbHit } from './collision.mjs';
 import { CROUCH, postureOf, roomToStand } from './body.mjs';
 import { edgeLimitPoint } from './edgeBoundary.mjs';
+import { tailwindStep } from './tailwind.mjs';
 
 export const MOVEMENT = Object.freeze({
   runSpeed: 7.5,
@@ -196,14 +197,37 @@ export function movePlayer(previous, input, dt, nowSec, world) {
   }
 
   // the posture: down at once when asked (feet on the ground), up only when asked and there is room over the head
-  const wantsCrouch = Boolean(input.crouch);
-  if (wantsCrouch && !state.crouched && state.grounded) state.crouched = true;
+  const machinePinned = Boolean(previous.underMachinePin && nowSec <= previous.underMachinePin.until);
+  const wantsCrouch = Boolean(input.crouch) || machinePinned;
+  if (wantsCrouch && !state.crouched && (state.grounded || machinePinned)) state.crouched = true;
   else if (!wantsCrouch && state.crouched && roomToStand(state.position, MOVEMENT.playerRadius, world)) state.crouched = false;
   if (state.crouched) state.sprinting = false;
 
   const inDash = nowSec < state.dashUntil;
-  if (inDash) {
-    const dashSpeed = MOVEMENT.dashDistance / MOVEMENT.dashDuration;
+  // Tailwind (a Gale infusion from an ally's carriage): the next jump or dash carries further, then a slow fall
+  const tw = previous.tailwind ? tailwindStep(previous.tailwind, {
+    jumpPressed: Boolean(input.jump) && !state.jumpHeld && state.grounded && !state.crouched,
+    inDash, dashUntil: state.dashUntil, grounded: state.grounded, falling: (state.velocity.y ?? 0) <= 0,
+  }, nowSec) : null;
+  if (previous.tailwind) state.tailwind = tw.tailwind;
+  // Rigid Riposte is a committed 5.7 m thrust, not an ordinary Dash. Integrate
+  // its exact time-window displacement through the SAME horizontal collision
+  // substeps, ramps, ground and Edge boundary that resolve all player movement.
+  // Partially covered authoritative ticks move only their fraction of 5.7 m.
+  const technique = previous.swordTechnique;
+  const lunge = technique?.contract?.kind === 'riposte' && technique.phase !== 'recovery'
+    ? technique.contract : null;
+  const thrustFrom = (technique?.initialStartedAt ?? nowSec) + (lunge?.activeFrom ?? 0);
+  const thrustUntil = (technique?.initialStartedAt ?? nowSec) + (lunge?.activeUntil ?? 0);
+  const thrustOverlap = lunge ? Math.max(0, Math.min(nowSec, thrustUntil) - Math.max(nowSec - dt, thrustFrom)) : 0;
+  if (!inDash && thrustOverlap > 0 && dt > 0) {
+    const speed = lunge.lungeDistance * thrustOverlap / ((lunge.activeUntil - lunge.activeFrom) * dt);
+    const yaw = technique.lungeYaw ?? previous.yaw ?? 0;
+    state.velocity.x = -Math.sin(yaw) * speed + state.impulse.x;
+    state.velocity.z = -Math.cos(yaw) * speed + state.impulse.z;
+    state.sprintBlend = 0;
+  } else if (inDash) {
+    const dashSpeed = MOVEMENT.dashDistance / MOVEMENT.dashDuration * (tw?.dash ?? 1);
     state.velocity.x = state.dashDir.x * dashSpeed;
     state.velocity.z = state.dashDir.z * dashSpeed;
   } else {
@@ -222,10 +246,16 @@ export function movePlayer(previous, input, dt, nowSec, world) {
     const fz = -cos;
     const rx = cos;
     const rz = -sin;
-    const speed = locomotionSpeed(state) * (state.crouched ? CROUCH.speed : 1);
+    const speed = locomotionSpeed(state) * (state.crouched ? CROUCH.speed : 1)
+      * (machinePinned ? (previous.underMachinePin.speedScale ?? 0.45) : 1);
+    const extrude = machinePinned && previous.underMachinePin?.escapeDir
+      ? previous.underMachinePin.extrudeSpeed ?? 2.4
+      : 0;
     // its own steps, and whatever shoved it on top
-    state.velocity.x = (fx * nf + rx * nr) * speed + state.impulse.x;
-    state.velocity.z = (fz * nf + rz * nr) * speed + state.impulse.z;
+    state.velocity.x = (fx * nf + rx * nr) * speed + state.impulse.x
+      + (extrude ? previous.underMachinePin.escapeDir.x * extrude : 0);
+    state.velocity.z = (fz * nf + rz * nr) * speed + state.impulse.z
+      + (extrude ? previous.underMachinePin.escapeDir.z * extrude : 0);
   }
   // the shove dies away: fast with feet on the ground, slowly in the air
   const fade = Math.exp(-dt * (state.grounded ? IMPULSE.groundDecay : IMPULSE.airDecay));
@@ -237,7 +267,7 @@ export function movePlayer(previous, input, dt, nowSec, world) {
   state.jumpHeld = Boolean(input.jump);
   // (crouched, there is no jump: the knight stands first)
   if (jumpPressed && state.grounded && !state.crouched) {
-    state.velocity.y = MOVEMENT.jumpImpulse;
+    state.velocity.y = MOVEMENT.jumpImpulse * (tw?.jump ?? 1);
     state.grounded = false;
   }
   if (!state.grounded) {
@@ -245,6 +275,11 @@ export function movePlayer(previous, input, dt, nowSec, world) {
     const whirl = state.whirl ?? null;
     state.velocity.y -= MOVEMENT.gravity * (whirl && state.velocity.y <= 0 ? whirl.fallGravity : 1) * dt;
     if (whirl) state.velocity.y = Math.max(state.velocity.y, -whirl.maxFall);
+    // (a Tailwind's fall: gentle, and no faster than its own limit; the gravity already taken is given partly back)
+    else if (tw?.fall && state.velocity.y <= 0) {
+      state.velocity.y += MOVEMENT.gravity * (1 - tw.fall.gravity) * dt;
+      state.velocity.y = Math.max(state.velocity.y, -tw.fall.maxFall);
+    }
   }
 
   const beforeY = state.position.y;
@@ -281,6 +316,16 @@ export function movePlayer(previous, input, dt, nowSec, world) {
     if (wanted > 1e-6 && went < wanted * 0.5) state.impulse = { x: state.impulse.x * 0.3, z: state.impulse.z * 0.3 };
   }
   state.position.y += state.velocity.y * dt;
+  // a head that rises into the underside of a solid stops there (a ceiling), rather than being found inside it on the
+  // next step and thrown out through its side (collision.mjs ceilingAbove)
+  if (state.velocity.y > 0) {
+    const height = postureOf(state).height;
+    const ceiling = ceilingAbove(state.position, MOVEMENT.playerRadius, world.solids ?? [], beforeY + height, state.position.y + height);
+    if (ceiling !== null) {
+      state.position.y = ceiling - height - 1e-4;
+      state.velocity.y = 0;
+    }
+  }
 
   const ground = surfaceHeightAt(state.position.x, state.position.z, Math.max(beforeY, state.position.y), world);
   // A grounded knight must follow an actual declining ramp. Previously, any
@@ -296,8 +341,27 @@ export function movePlayer(previous, input, dt, nowSec, world) {
     state.velocity.y = 0;
     state.grounded = true;
     state.ejectionFallExempt = false;
-  } else if (ground === null || state.position.y > ground + 0.001) {
-    state.grounded = false;
+  } else {
+    // Deployed siege ladders are steep (~49 deg): jumping into one mid-air must grab
+    // onto the rungs instead of phasing straight underneath/through the ladder plane.
+    const ladderHit = ladderSurfaceAt(state.position.x, state.position.z, world);
+    const bodyHeight = postureOf(state).height;
+    let caughtLadder = false;
+    if (ladderHit && ladderHit.y > state.position.y && ladderHit.y <= state.position.y + bodyHeight + 0.25) {
+      const prevLadder = ladderSurfaceAt(startX, startZ, world);
+      const enteredFromFront = !prevLadder || prevLadder.y <= beforeY + 0.9;
+      const droppedOntoRung = state.velocity.y <= 0 && beforeY >= ladderHit.y - 0.85;
+      if (enteredFromFront || droppedOntoRung) {
+        state.position.y = ladderHit.y;
+        state.velocity.y = 0;
+        state.grounded = true;
+        state.ejectionFallExempt = false;
+        caughtLadder = true;
+      }
+    }
+    if (!caughtLadder && (ground === null || state.position.y > ground + 0.001)) {
+      state.grounded = false;
+    }
   }
 
   return state;

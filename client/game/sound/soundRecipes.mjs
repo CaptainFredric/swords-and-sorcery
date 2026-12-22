@@ -188,6 +188,46 @@ export function swingRecipe(rand = Math.random, { strike = 0 } = {}) {
   return { layers, reverb: 0.08 };
 }
 
+/**
+ * Spells & Chivalry's strikes through the air (shared/src/combat.mjs kinds). The stab: a hard, narrow rush and a glassy
+ * note thrown on ahead of it (the light past its point). The elemental slash: the heavy cut, with the spell in hand in
+ * it (`element`, chivalryElements.mjs). The spin: the Whirl's rush of air, the once.
+ */
+export function chivalryStrikeRecipe(rand = Math.random, { strike = 'stab', element = 'fire' } = {}) {
+  if (strike === 'spin') return whirlSpinRecipe(rand, { revolution: 1 });
+  if (strike === 'stab') {
+    const low = 640 * jitter(rand, 0.07), note = 2350 * jitter(rand, 0.02);
+    return { layers: [
+      { type: 'noise', filter: 'bandpass', freq: low, q: 1.7, sweepTo: low * 3.4, attack: 0.012, decay: 0.15, gain: 0.5 },
+      { type: 'noise', filter: 'bandpass', freq: 3800 * jitter(rand, 0.06), q: 6, sweepTo: 6200, attack: 0.01, decay: 0.1, gain: 0.16, at: 0.01 },
+      { type: 'ring', at: 0.045, partials: [{ freq: note, gain: 0.07, decay: 0.3 }, { freq: note * 1.5, gain: 0.045, decay: 0.24 }, { freq: note * 2.01, gain: 0.025, decay: 0.18 }] },
+    ], reverb: 0.18 };
+  }
+  const cut = swingRecipe(rand, { strike: 2 });
+  const spell = {
+    fire: [
+      { type: 'noise', filter: 'lowpass', freq: 520 * jitter(rand, 0.08), q: 0.8, sweepTo: 1500, attack: 0.03, decay: 0.34, gain: 0.5 },
+      { type: 'noise', filter: 'bandpass', freq: 1900 * jitter(rand, 0.1), q: 0.9, sweepTo: 700, attack: 0.02, decay: 0.26, gain: 0.2, at: 0.02 },
+    ],
+    frost: [
+      { type: 'noise', filter: 'highpass', freq: 5200, q: 0.8, attack: 0.01, decay: 0.26, gain: 0.2 },
+      { type: 'ring', at: 0.03, partials: [{ freq: 3150 * jitter(rand, 0.03), gain: 0.06, decay: 0.34 }, { freq: 4730 * jitter(rand, 0.03), gain: 0.045, decay: 0.26 }, { freq: 6240 * jitter(rand, 0.03), gain: 0.025, decay: 0.18 }] },
+    ],
+    gale: [
+      { type: 'noise', filter: 'bandpass', freq: 420 * jitter(rand, 0.08), q: 1, sweepTo: 1500, attack: 0.05, decay: 0.4, gain: 0.55 },
+    ],
+    steel: [
+      { type: 'noise', filter: 'lowpass', freq: 170, q: 0.8, attack: 0.03, decay: 0.24, gain: 0.45 },
+      { ...ring(rand, 520, { decay: 0.6, gain: 0.12, bright: 0.8 }), at: 0.02 },
+    ],
+    lightning: [
+      { type: 'tone', wave: 'sawtooth', freq: 130 * jitter(rand, 0.05), slideTo: 210, attack: 0.02, decay: 0.24, gain: 0.12 },
+      ...[0.01, 0.05, 0.085, 0.13].map((at) => ({ type: 'noise', filter: 'highpass', freq: 3600 * jitter(rand, 0.15), q: 0.9, attack: 0.0005, decay: 0.02, gain: 0.3, at })),
+    ],
+  }[element] ?? [];
+  return { layers: [...cut.layers, ...spell], reverb: 0.16 };
+}
+
 /** The gauntlet and harness shifting as an attack commits: a subtle, immediate tension in the grip and plate before the blade cuts air. */
 export function attackWindupRecipe(rand = Math.random, { strike = 0 } = {}) {
   const pitch = jitter(rand, 0.06);
@@ -302,6 +342,44 @@ export function strikeSurface(material) {
   return 'stone';
 }
 
+/**
+ * A Steel-infused All-Natural Disaster landing: a hammer on an anvil under the ground breaking. The struck bar (a hard
+ * tick, then a high bright ring over a deep one that hangs on), and, for Full Steel, a second lower bar and the weight
+ * of the stone going up.
+ */
+export function disasterAnvilRecipe(rand = Math.random, { full = false } = {}) {
+  const layers = [
+    { type: 'noise', filter: 'highpass', freq: 3200, q: 0.8, attack: 0.0005, decay: 0.035, gain: 0.7 },
+    ring(rand, 1180 * jitter(rand, 0.03), { decay: full ? 1.5 : 1.1, gain: 0.26, partials: 6, bright: 1.25 }),
+    ring(rand, 446 * jitter(rand, 0.03), { decay: full ? 1.9 : 1.3, gain: 0.22, partials: 5, bright: 0.9 }),
+    { type: 'tone', wave: 'sine', freq: 96, slideTo: 38, attack: 0.002, decay: full ? 0.6 : 0.4, gain: 0.9 },
+    { type: 'noise', filter: 'lowpass', freq: 520, q: 0.6, attack: 0.004, decay: full ? 0.55 : 0.32, gain: 0.55 },
+  ];
+  if (full) {
+    layers.push(ring(rand, 262 * jitter(rand, 0.03), { decay: 2.2, gain: 0.2, partials: 4, bright: 0.7 }));
+    layers.push({ type: 'noise', filter: 'bandpass', freq: 900, q: 0.7, attack: 0.02, decay: 0.7, gain: 0.3, at: 0.05 });
+  }
+  return { layers, reverb: full ? 0.5 : 0.4 };
+}
+
+/**
+ * Shocking Conduct. `discharge`: the whole of what a knight carried going into them as their own blow is stopped (a
+ * crack, a torn buzz falling away); otherwise the status taking hold (a short dry snap).
+ */
+export function conductShockRecipe(rand = Math.random, { discharge = false, share = 1 } = {}) {
+  const weight = 0.5 + 0.5 * Math.max(0, Math.min(1, share));
+  if (!discharge) return { layers: [
+    { type: 'noise', filter: 'highpass', freq: 4200, q: 0.9, attack: 0.0005, decay: 0.03, gain: 0.45 * weight },
+    { type: 'tone', wave: 'sawtooth', freq: 1900 * jitter(rand, 0.1), slideTo: 700, attack: 0.001, decay: 0.07, gain: 0.12 * weight },
+  ], reverb: 0.15 };
+  return { layers: [
+    { type: 'noise', filter: 'highpass', freq: 3000, q: 0.7, attack: 0.0005, decay: 0.05, gain: 0.8 * weight },
+    { type: 'tone', wave: 'sawtooth', freq: 120 * jitter(rand, 0.05), slideTo: 55, attack: 0.002, decay: 0.34, gain: 0.3 * weight },
+    { type: 'noise', filter: 'bandpass', freq: 2400 * jitter(rand, 0.1), q: 2.2, sweepTo: 900, attack: 0.004, decay: 0.3, gain: 0.5 * weight, at: 0.02 },
+    { type: 'tone', wave: 'square', freq: 61, attack: 0.002, decay: 0.26, gain: 0.12 * weight, at: 0.01 },
+  ], reverb: 0.3 };
+}
+
 export function wallClangRecipe(rand = Math.random) {
   return {
     layers: [
@@ -346,9 +424,13 @@ export function hurtRecipe(rand = Math.random, { heavy = false, amount = 25 } = 
 /** A fireball bursting: a deep boom that rolls out, and the fire crackling after it. */
 export function fireballImpactRecipe(rand = Math.random) {
   const layers = [
-    { type: 'noise', filter: 'lowpass', freq: 1100 * jitter(rand, 0.1), q: 0.6, sweepTo: 160, attack: 0.004, decay: 0.75, gain: 0.85 },
-    { type: 'tone', wave: 'sine', freq: 92, slideTo: 32, attack: 0.004, decay: 0.55, gain: 0.9 },
-    { type: 'noise', filter: 'highpass', freq: 2800, q: 0.6, attack: 0.002, decay: 0.25, gain: 0.3 },
+    // A clean initial ignition crack, then the displaced air and low-body
+    // boom, with short embers continuing after the pressure front moves on.
+    { type: 'noise', filter: 'highpass', freq: 4900, q: 0.8, attack: 0.001, decay: 0.048, gain: 0.28 },
+    { type: 'noise', filter: 'lowpass', freq: 1100 * jitter(rand, 0.1), q: 0.6, sweepTo: 160, attack: 0.004, decay: 0.75, gain: 0.75 },
+    { type: 'tone', wave: 'sine', freq: 92, slideTo: 32, attack: 0.004, decay: 0.55, gain: 0.8 },
+    { type: 'noise', filter: 'highpass', freq: 2800, q: 0.6, attack: 0.002, decay: 0.25, gain: 0.26 },
+    { type: 'noise', filter: 'bandpass', freq: 800, q: 1.2, sweepTo: 310, at: 0.19, attack: .04, decay: .45, gain: .17 },
   ];
   for (let i = 0; i < 6; i += 1) {
     layers.push({ type: 'noise', filter: 'bandpass', freq: 3000 * jitter(rand, 0.3), q: 3, at: 0.12 + i * 0.07 + rand() * 0.05, attack: 0.001, decay: 0.02, gain: 0.12 * (1 - i / 7) });
@@ -373,9 +455,13 @@ export function coreflagrationImpactRecipe(rand = Math.random) {
 /** Frostfire breaking: ice shattering, its shards ringing as they scatter, a cold hiss after. */
 export function frostImpactRecipe(rand = Math.random) {
   const layers = [
-    { type: 'noise', filter: 'highpass', freq: 4200, q: 0.8, attack: 0.001, decay: 0.06, gain: 0.5 },
-    { type: 'tone', wave: 'sine', freq: 140, slideTo: 60, attack: 0.003, decay: 0.2, gain: 0.5 },
-    { type: 'noise', filter: 'bandpass', freq: 5200, q: 1.2, sweepTo: 2600, attack: 0.01, decay: 0.45, gain: 0.18 },
+    // Compression of heavy ice, sharp fracture, then glass-like fragments
+    // and a much longer aspirated cold front.
+    { type: 'noise', filter: 'bandpass', freq: 720, q: 1.7, at: 0, attack: .01, decay: .16, gain: .15, sweepTo: 360 },
+    { type: 'noise', filter: 'highpass', freq: 4200, q: 0.8, at: .024, attack: 0.001, decay: 0.06, gain: 0.49 },
+    { type: 'tone', wave: 'sine', freq: 140, slideTo: 60, attack: 0.003, decay: 0.2, gain: 0.44 },
+    { type: 'noise', filter: 'bandpass', freq: 5200, q: 1.2, sweepTo: 2600, at: .055, attack: 0.01, decay: 0.61, gain: 0.2 },
+    { type: 'noise', filter: 'highpass', freq: 6700, q: .75, at: .21, attack: .025, decay: .56, gain: .065, sweepTo: 3400 },
   ];
   for (let i = 0; i < 7; i += 1) {
     layers.push({ type: 'ring', at: rand() * 0.18, partials: [{ freq: 2400 + rand() * 3200, gain: 0.05, decay: 0.12 + rand() * 0.15 }, { freq: 4000 + rand() * 3000, gain: 0.03, decay: 0.08 }] });
@@ -1143,4 +1229,144 @@ export function vortexEndRecipe(rand = Math.random) {
     ],
     reverb: 0.2,
   };
+}
+
+/**
+ * Whirl Like the Wind: a 360-degree aerodynamic spinning swoosh of rushing air,
+ * accompanied by the thin whistling ring of the circling blade edge.
+ * When rising on Gale Garner, an ascending wind draft carries the whoosh upward.
+ */
+export function whirlSpinRecipe(rand = Math.random, { revolution = 0, gale = false } = {}) {
+  const baseFreq = (460 + Math.min(220, revolution * 35)) * jitter(rand, 0.08);
+  const sweepEnd = (gale ? baseFreq * 3.4 : baseFreq * 2.2) * jitter(rand, 0.06);
+  const whistle = (2600 + Math.min(600, revolution * 80)) * jitter(rand, 0.07);
+  const layers = [
+    // The rushing centrifugal swoosh of air
+    { type: 'noise', filter: 'bandpass', freq: baseFreq, q: 1.4, sweepTo: sweepEnd, attack: 0.03, decay: 0.28, gain: 0.52 },
+    // Blade edge whistling through the arc
+    { type: 'noise', filter: 'bandpass', freq: whistle, q: 6.5, sweepTo: whistle * 1.3, attack: 0.04, decay: 0.22, gain: 0.14, at: 0.02 },
+    // Low rotational air displacement
+    { type: 'noise', filter: 'lowpass', freq: 220, q: 0.8, attack: 0.02, decay: 0.26, gain: 0.32 },
+  ];
+  if (gale) {
+    // Rising draft: high airy lift rush
+    layers.push({ type: 'noise', filter: 'bandpass', freq: 1100 * jitter(rand, 0.08), q: 2.2, sweepTo: 3400, attack: 0.05, decay: 0.32, gain: 0.38, at: 0.03 });
+  }
+  return { layers, reverb: 0.14 };
+}
+
+/**
+ * Rigid Riposte - Stance Start / Twinkle:
+ * A subtle, crystalline star glint chime catching the blade tip near the start of the brace,
+ * anchored by the quiet metallic ring of poised steel.
+ */
+export function riposteTwinkleRecipe(rand = Math.random) {
+  const chime = 4200 * jitter(rand, 0.04);
+  return {
+    layers: [
+      // Delicate silvery star chime
+      { type: 'ring', partials: [
+        { freq: chime, gain: 0.18, decay: 0.26 },
+        { freq: chime * 1.33, gain: 0.12, decay: 0.22 },
+        { freq: chime * 1.78, gain: 0.08, decay: 0.18 },
+        { freq: chime * 2.25, gain: 0.05, decay: 0.14 },
+      ]},
+      // Unsheathe / blade alignment glint
+      { type: 'noise', filter: 'highpass', freq: 5600 * jitter(rand, 0.08), q: 2.2, attack: 0.001, decay: 0.03, gain: 0.24 },
+      // Subtle metallic body ring
+      ring(rand, 1180, { decay: 0.35, gain: 0.11, partials: 3, bright: 1.2 }),
+    ],
+    reverb: 0.22,
+    hall: 0.1,
+  };
+}
+
+/**
+ * Rigid Riposte - Forward Stab:
+ * A subtle slight whoosh as the blade thrusts forward through air. Focused, clean, not heavy.
+ */
+export function riposteThrustRecipe(rand = Math.random) {
+  const low = 520 * jitter(rand, 0.08);
+  return {
+    layers: [
+      // Subtle aerodynamic thrust rush
+      { type: 'noise', filter: 'bandpass', freq: low, q: 1.8, sweepTo: low * 2.4, attack: 0.02, decay: 0.16, gain: 0.34 },
+      // Fine blade edge hiss
+      { type: 'noise', filter: 'bandpass', freq: 3400 * jitter(rand, 0.06), q: 6.0, sweepTo: 2200, attack: 0.015, decay: 0.11, gain: 0.12, at: 0.01 },
+    ],
+    reverb: 0.08,
+  };
+}
+
+/**
+ * Rigid Riposte - Specialized Parry:
+ * The signature parry sound when Rigid Riposte intercepts an incoming strike:
+ * An uncompromising, unyielding steel impact with a distinctive singing chime and long golden sustain.
+ */
+export function rigidRiposteParryRecipe(rand = Math.random) {
+  const sing = 1480 * jitter(rand, 0.03);
+  return {
+    layers: [
+      // The sharp rigid clash
+      { type: 'noise', filter: 'highpass', freq: 6400 * jitter(rand, 0.06), q: 1.2, attack: 0.0003, decay: 0.016, gain: 0.85 },
+      // Solid steel bind (no give)
+      { type: 'noise', filter: 'bandpass', freq: 3200 * jitter(rand, 0.08), q: 5.0, sweepTo: 4800, attack: 0.002, decay: 0.08, gain: 0.42, at: 0.005 },
+      // Unyielding blade singing high
+      ring(rand, sing, { decay: 1.55, gain: 0.32, bright: 1.45 }),
+      { ...ring(rand, sing * 1.5, { decay: 0.95, gain: 0.14, partials: 4, bright: 1.3 }), at: 0.008 },
+      // Star shimmer overtone
+      { type: 'ring', partials: [
+        { freq: 4950 * jitter(rand, 0.03), gain: 0.11, decay: 0.45 },
+        { freq: 7420 * jitter(rand, 0.03), gain: 0.06, decay: 0.32 },
+      ], at: 0.004 },
+    ],
+    reverb: 0.52,
+    hall: 0.22,
+  };
+}
+
+/**
+ * Bi-Bye-llista "A Sharp Turn" mechanical turning and spinning sound:
+ * Rapid gear teeth ratchet chattering, heavy pivot torque, and the aerodynamic whir
+ * of the massive bow assembly spinning 360 degrees.
+ */
+export function bibyeSharpTurnRecipe(rand = Math.random) {
+  return {
+    layers: [
+      // Carriage pivot thud and torque rush
+      { type: 'noise', filter: 'bandpass', freq: 420 * jitter(rand, 0.08), q: 1.2, sweepTo: 220, attack: 0.005, decay: 0.38, gain: 0.65 },
+      { type: 'tone', wave: 'sine', freq: 110 * jitter(rand, 0.04), slideTo: 45, attack: 0.004, decay: 0.28, gain: 0.55 },
+      // Mechanical ratchet spinning clicks
+      ...Array.from({ length: 11 }, (_, i) => ({
+        type: 'noise', filter: 'highpass', freq: (2100 + (i % 3) * 350) * jitter(rand, 0.05),
+        q: 1.5, attack: 0.001, decay: 0.022, gain: 0.26 * (1 - i / 18), at: 0.025 + i * 0.035,
+      })),
+      // Spinning bow arms air whoosh
+      { type: 'noise', filter: 'bandpass', freq: 1150 * jitter(rand, 0.08), q: 2.2, sweepTo: 2400, attack: 0.02, decay: 0.36, gain: 0.42, at: 0.03 },
+      // Metallic gear tooth resonance
+      ring(rand, 520, { decay: 0.48, gain: 0.16, partials: 4 }),
+    ],
+    reverb: 0.28,
+  };
+}
+
+// Rigid Riposte, landed: a thrust, not a cut. The point punches through plate in one sharp instant (a hard, narrow
+// crack and a short metallic tick), and the whole lunging body arrives behind it (a deep, quick thud), then a brief,
+// darker ring than a cut's: the steel driven in rather than drawn across. A grazing thrust skates off the plate.
+export function riposteHitRecipe(rand = Math.random, { clean = true } = {}) {
+  const bite = clean ? 1 : 0.6;
+  const layers = [
+    // the point's punch through the plate
+    { type: 'noise', filter: 'highpass', freq: 3200 * jitter(rand, 0.08), q: 0.9, attack: 0.0008, decay: 0.022, gain: 0.7 * bite },
+    { type: 'tone', wave: 'triangle', freq: 1900 * jitter(rand, 0.05), slideTo: 900, attack: 0.001, decay: 0.03, gain: 0.22 * bite },
+    // plate and mail giving way round it (narrower and shorter than a cut's crunch)
+    { type: 'noise', filter: 'bandpass', freq: 850 * jitter(rand, 0.1), q: 2.2, sweepTo: 420, attack: 0.002, decay: 0.07, gain: 0.45 * bite },
+    // the lunging body arriving behind the point
+    { type: 'tone', wave: 'sine', freq: 120 * jitter(rand, 0.06), slideTo: 44, attack: 0.002, decay: 0.16, gain: 0.95 },
+    { type: 'noise', filter: 'lowpass', freq: 300, q: 0.6, attack: 0.002, decay: 0.1, gain: 0.4 },
+    // the steel driven in: a short, dark ring
+    ring(rand, 380 * jitter(rand, 0.04), { decay: 0.32, gain: 0.14, bright: 0.55 }),
+  ];
+  if (!clean) layers.push({ type: 'noise', filter: 'bandpass', freq: 3000 * jitter(rand, 0.1), q: 2, sweepTo: 1600, attack: 0.004, decay: 0.12, gain: 0.2 });
+  return { layers, reverb: 0.26 };
 }

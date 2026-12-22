@@ -1,8 +1,8 @@
 import { BI_BYE_COMPONENTS, BI_BYE_STABILIZER, biByeRootFrame, biByeHitVolumes, biByeWheelSteering } from './biByeComponents.mjs';
-import { boxWorld } from '../src/orientedBox.mjs';
+import { boxWorld, alignedSeparated } from '../src/orientedBox.mjs';
 
 const RAD=Math.PI/180, R=.55, clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-export const BI_BYE_TERRAIN=Object.freeze({mobileGrade:22*RAD,deployedGrade:8*RAD,step:.25,wheelTravel:.125,padAdjustment:.08});
+export const BI_BYE_TERRAIN=Object.freeze({mobileGrade:22*RAD,deployedGrade:8*RAD,step:.25,wheelTravel:.19,padAdjustment:.08});
 const dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0);
 const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
 const inside=(s,x,z)=>x>=s.x0-1e-7&&x<=s.x1+1e-7&&z>=s.z0-1e-7&&z<=s.z1+1e-7;
@@ -69,10 +69,17 @@ export function biByeTerrainPose(b,ctx){
    for(const lane of [-.13,0,.13]){const q=p.map((n,k)=>n+root.axes[0][k]*lane);y=Math.max(y,circleSupport(ctx,q,u,v,p[1]+.35)-root.axes[0][1]*lane);}
    return Number.isFinite(y)?[def.pivot[0],def.pivot[2],y]:null;
   });
-  if(contacts.some(p=>!p))return null;
-  const plane=planeFit(contacts),pitch=Math.asin(clamp(plane.c,-1,1)),roll=Math.asin(clamp(plane.a/Math.cos(pitch),-1,1));
+  const valid=contacts.filter(Boolean);
+  if(valid.length<4)return null;
+  const plane=planeFit(valid),pitch=Math.asin(clamp(plane.c,-1,1)),roll=Math.asin(clamp(plane.a/Math.cos(pitch),-1,1));
   const grade=Math.acos(clamp(Math.cos(pitch)*Math.cos(roll),-1,1));
   if(grade>BI_BYE_TERRAIN.mobileGrade+.002)return null;
+  // Extrapolate up to 2 overhanging wheels cleanly so diagonal bridge exits never hit an invisible wall.
+  contacts=contacts.map((c,i)=>{
+   if(c)return c;
+   const def=wheelDefs[i];
+   return [def.pivot[0],def.pivot[2],plane.a*def.pivot[0]+plane.c*def.pivot[2]+plane.d];
+  });
   pose={...pose,chassisPitch:Math.abs(pitch)<1e-10?0:pitch,chassisRoll:Math.abs(roll)<1e-10?0:roll,y:plane.d-R*Math.cos(pitch)*Math.cos(roll)};
  }
  const root=biByeRootFrame(pose),up=root.axes[1][1];
@@ -83,6 +90,7 @@ export function biByeTerrainPose(b,ctx){
  return {y:pose.y,chassisPitch:pose.chassisPitch,chassisRoll:pose.chassisRoll,wheelOffsets:offsets};
 }
 function overlaps(a,b){
+ if(alignedSeparated(a,b))return false;
  const B=b.axes??[[1,0,0],[0,1,0],[0,0,1]],delta=b.center.map((n,i)=>n-a.center[i]);
  for(const axis of [...a.axes,...B,...a.axes.flatMap(u=>B.map(v=>cross(u,v)))]){
   if(dot(axis,axis)<1e-10)continue;
@@ -92,10 +100,12 @@ function overlaps(a,b){
 }
 export function biByeTerrainClear(b,ctx){
  const volumes=biByeHitVolumes(b);
+ // (which solids are low drivable surfaces, found once rather than by a scan of every surface for each pair)
+ const low=new Set();for(const s of ctx.surfaces)if(s.solid)low.add(s.solid);
  for(const v of volumes){
+  const wheel=v.componentId.startsWith('Wheel_');
   for(const solid of ctx.solids){
-   const low=ctx.surfaces.some(s=>s.solid===solid);
-   if((low||solid.terrainFloor)&&v.componentId.startsWith('Wheel_'))continue;
+   if(wheel&&(low.has(solid)||solid.terrainFloor))continue;
    if(overlaps(v,solid))return false;
   }
   if(v.componentId==='hull'&&v.assembly==='carriage'){

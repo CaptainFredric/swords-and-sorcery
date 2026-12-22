@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { STRIKE_CLIPS } from './swordChainPresentation.mjs';
 import assert from 'node:assert/strict';
 import {
   GUARD_HOLD_SECONDS,
@@ -38,12 +39,13 @@ test('a chain begun Sundering plays every strike as the heavy slam, each at its 
 test('cast timing comes from the authoritative cast window start', () => {
   const plan = resolveSpellbladeAnimationPlan({
     state: 'cast',
-    player: { castPoseStartAt: 5 },
+    player: { castPoseStartAt: 5, castPoseReleaseAt: 5.3 },
     serverNow: 5.22,
     localTime: 88,
   });
   assert.equal(plan.clip, 'Cast');
-  close(plan.time, 0.22);
+  close(plan.time, 0.44);
+  assert.equal(plan.normalized, true);
   assert.equal(plan.loop, false);
 });
 
@@ -88,6 +90,22 @@ test('an indefinitely retained corpse advances Death from its actual death time,
     assert.equal(plan.clip,'Death'); close(plan.time,serverNow-30); assert.equal(plan.loop,false);
   }
   assert.equal(resolveSpellbladeAnimationPlan({state:'idle',player:{...player,alive:true},serverNow:46}).clip,'Idle');
+});
+
+test('a fall starts when he falls, however long his mode keeps him down', () => {
+  // (felled at 30 where the return is 5 s off, or 4.5: he used to stand about until the last 3 s of it)
+  for (const wait of [3, 4.5, 5, 12]) {
+    const plan = resolveSpellbladeAnimationPlan({ state: 'dead', player: { alive: false, deathAt: 30, respawnAt: 30 + wait }, serverNow: 30.2 });
+    assert.equal(plan.clip, 'Death'); close(plan.time, 0.2);
+    // (a host too old to say when: never a fall that has yet to begin)
+    assert.ok(resolveSpellbladeAnimationPlan({ state: 'dead', player: { alive: false, respawnAt: 30 + wait }, serverNow: 30.2 }).time >= 0);
+  }
+});
+
+test('Sunder keeps both boots on the ground: raising, and through every slam', () => {
+  const plan = (player, state, serverNow = 1) => resolveSpellbladeAnimationPlan({ state, player: { alive: true, ...player }, serverNow });
+  assert.equal(plan({ attackActive: true, attackSlam: true, attackStartedAt: 0.8 }, 'attack').planted, true);
+  assert.ok(!plan({ attackActive: true, attackStartedAt: 0.8 }, 'attack').planted, 'an ordinary chain steps as it always has');
 });
 
 test('guard loops its breathing hold section on the local clock', () => {
@@ -240,27 +258,147 @@ test('Sprint plus Guard sword and spell keeps authored gait with a restrained Sp
   assert.equal(resumed.layers.posture.overlay.clip,'Sprint');
 });
 
-test('All-Natural Disaster poses the third-person sword through the actual strike contact, not Idle',async()=>{
+test('All-Natural Disaster plays its authored clips, each with the blade in the ground at the authoritative commit',async()=>{
   const { resolveSpellbladeState } = await import('./spellbladePose.mjs');
-  const base={alive:true,velocity:{x:0,y:0,z:0},staggerUntil:0};
-  const charging={...base,ultimateState:{id:'one_hit_of_wonders',phase:'startup',commitAt:10.92,preparedTiers:{lightning:0}}};
-  const started=resolveSpellbladeAnimationPlan({state:resolveSpellbladeState(charging,10),player:charging,serverNow:10});
-  const near=resolveSpellbladeAnimationPlan({state:resolveSpellbladeState(charging,10.9),player:charging,serverNow:10.9});
-  const committed={...charging,ultimateState:{id:'one_hit_of_wonders',phase:'active',commitAt:10.92,until:12.57,oneHit:{form:'ground'}}};
-  const contact=resolveSpellbladeAnimationPlan({state:resolveSpellbladeState(committed,10.92),player:committed,serverNow:10.92});
-  const follow=resolveSpellbladeAnimationPlan({state:resolveSpellbladeState(committed,11.2),player:committed,serverNow:11.2});
-  assert.equal(started.clip,'Slash_3');
-  assert.equal(near.clip,'Slash_3');
-  assert.ok(near.time>started.time,'windup advances as the commit nears');
-  assert.equal(contact.clip,'Slash_3');
-  assert.ok(contact.time>=near.time,'no snap backwards at contact');
-  assert.ok(follow.time>contact.time && follow.time<.64,'strike follows through');
-  const charge={...charging,ultimateState:{...charging.ultimateState,commitAt:3_600_010,preparedTiers:{lightning:2},teleportHoldAt:10}};
-  assert.ok(resolveSpellbladeAnimationPlan({state:'one-hit',player:charge,serverNow:30}).time < contact.time,'charge pose holds until release');
+  const { DISASTER_CLIPS } = await import('./spellbladeAnimationPlan.mjs');
+  const { loadGlb, composeMotion, localPose, worldMatrices, apply } = await import('../../scripts/lib/glbPose.mjs');
+  // (as the client puts him together: the model's own clips, and the motion sidecar's for what it lacks)
+  const model=composeMotion(loadGlb(new URL('../assets/characters/spellblade/spellblade.glb',import.meta.url).pathname),
+    new URL('../assets/characters/spellblade/spellblade-motion.glb',import.meta.url).pathname,{overrides:[]});
+  const hand=model.byName.get('hand.R'),TIP=[0.131,1.3383,-0.1661];
+  const tipY=(clip,time)=>apply(worldMatrices(model,localPose(model,[{clip,time,weight:1}]))[hand],TIP)[1];
+  const plan=(player,now)=>resolveSpellbladeAnimationPlan({state:resolveSpellbladeState(player,now),player,serverNow:now});
+  const base={alive:true,grounded:true,velocity:{x:0,y:0,z:0},staggerUntil:0};
+  // the shipped model really has every clip the plan names, as long as the plan says it is
+  for(const entry of Object.values(DISASTER_CLIPS)){
+    assert.ok(model.clips.has(entry.clip),`${entry.clip} is shipped`);
+    assert.ok(Math.abs(model.clips.get(entry.clip).duration-entry.duration)<.07,`${entry.clip} runs ${entry.duration}s`);
+  }
+  // each slam's contact time is its low point: the authored blade's first coming down nearest the floor (the first
+  // frame within 1 cm of the lowest it reaches between its first tenth of a second and its last 0.3 s, the way home to
+  // the stance), to within a frame; and the blade is never driven into the floor (de8c8655: the 89's went 0.6 m under)
+  for(const key of ['ground','fast','arrival']){
+    const {clip,contact,duration}=DISASTER_CLIPS[key];
+    let lowest=Infinity;
+    for(let t=.1;t<=duration-.3;t+=1/120)lowest=Math.min(lowest,tipY(clip,t));
+    let landing=null;
+    for(let t=.1;t<=duration-.3;t+=1/240)if(tipY(clip,t)<=lowest+.01){landing=t;break;}
+    assert.ok(landing!==null&&Math.abs(landing-contact)<=1/30,`${key}: the blade comes down at ${landing?.toFixed(3)}s, the plan says ${contact}s`);
+    for(let t=0;t<=duration;t+=1/60)assert.ok(tipY(clip,t)>-.02,`${key}: the blade ${(-tipY(clip,t)).toFixed(2)} m into the floor at ${t.toFixed(3)}s`);
+    // (the arrival clip is joined at its landing: it has no time before it)
+    if(key!=='arrival')assert.ok(tipY(clip,contact-.08)>.5,`${key}: still well up 0.08s before`);
+  }
+  // ordinary wind-up (0.92 s): the dual-spin slam from its first frame, its contact frame exactly at the commit
+  const charging={...base,ultimateState:{id:'one_hit_of_wonders',phase:'startup',startedAt:10,commitAt:10.92,preparedTiers:{lightning:0}}};
+  const started=plan(charging,10),near=plan(charging,10.9);
+  assert.equal(started.clip,'AllNatural_Ground_DualSpin_Slam');
+  // (de8c8655's slam comes down 0.983 s in, longer than the 0.92 s wind-up: the clip is joined that much in, and runs
+  // at its own rate from there)
+  const lead=Math.max(0,DISASTER_CLIPS.ground.contact-.92);
+  assert.ok(Math.abs(started.time-lead)<1e-9,`joined ${lead.toFixed(3)}s in`);
+  assert.ok(Math.abs(plan(charging,10.2).time-(lead+.2))<1e-9,'and played at its own rate');
+  assert.ok(Math.abs(near.time-(DISASTER_CLIPS.ground.contact-.02))<1e-9,'two hundredths before the commit, two hundredths before the blade lands');
+  assert.equal(started.fallback,'Slash_3','a model without the clip keeps the old heavy strike');
+  const committed={...base,ultimateState:{id:'one_hit_of_wonders',phase:'active',commitAt:10.92,until:12.57,oneHit:{form:'ground',tiers:{}}}};
+  const contact=plan(committed,10.92),follow=plan(committed,11.2);
+  assert.equal(contact.clip,'AllNatural_Ground_DualSpin_Slam','no change of clip at the commit');
+  assert.ok(Math.abs(contact.time-DISASTER_CLIPS.ground.contact)<1e-9,'the contact frame at the commit');
+  assert.ok(Math.abs(follow.time-(DISASTER_CLIPS.ground.contact+.28))<1e-9,'and its authored recovery in real time');
+  assert.ok(plan(committed,12.5).time<DISASTER_CLIPS.ground.duration,'never past its end');
+  // Half Lightning (0.36 s): the fast clip, same rule
+  const fast={...base,ultimateState:{id:'one_hit_of_wonders',phase:'startup',startedAt:10,commitAt:10.36,preparedTiers:{lightning:1}}};
+  assert.equal(plan(fast,10).clip,'AllNatural_FastLightning_DualSpin_Slam');
+  const fastHit={...base,ultimateState:{id:'one_hit_of_wonders',phase:'active',commitAt:10.36,until:12,oneHit:{form:'ground',tiers:{lightning:1}}}};
+  assert.ok(Math.abs(plan(fastHit,10.36).time-DISASTER_CLIPS.fast.contact)<1e-9);
+  assert.ok(Math.abs(plan(fast,10.35).time-(DISASTER_CLIPS.fast.contact-.01))<1e-9,'continuous into it');
+  // a held ground release waits a frame short of the ground and never passes it
+  const held={...charging,ultimateState:{...charging.ultimateState,groundRelease:{readyAt:10.92,until:11.24}}};
+  assert.ok(Math.abs(plan(held,11.1).time-(DISASTER_CLIPS.ground.contact-1/30))<1e-9);
+  // Full Lightning: the charge loops for as long as it is held, on the ground and in the air; the release is the
+  // arrival slam with its blade already landing
+  const aim={...base,ultimateState:{id:'one_hit_of_wonders',phase:'startup',startedAt:10,commitAt:3_600_010,preparedTiers:{lightning:2},teleportHoldAt:10}};
+  const aiming=plan(aim,30.3);
+  assert.equal(aiming.clip,'AllNatural_Lightning_Charge_Ground');
+  assert.ok(aiming.loop&&aiming.time<DISASTER_CLIPS.chargeGround.duration);
+  const airAim={...aim,grounded:false,ultimateState:{...aim.ultimateState,preparedTiers:{lightning:2,gale:2}}};
+  assert.equal(plan(airAim,30.3).clip,'AllNatural_Lightning_Charge_Air');
+  assert.equal(plan({...aim,grounded:false},30.3).clip,'AllNatural_Lightning_Charge_Ground','without Full Gale there is no aerial form: knocked into the air, it is still the ground aim');
+  const arrived={...base,ultimateState:{id:'one_hit_of_wonders',phase:'active',commitAt:31,until:32.65,teleportHoldAt:10,oneHit:{form:'ground',tiers:{lightning:2}}}};
+  // (the slam itself: the cosmetic faceplant that sometimes stands in for it is held off here, tested on its own)
+  const { setLightningArrivalGagChance } = await import('./spellbladeAnimationPlan.mjs');
+  setLightningArrivalGagChance(0);
+  const arrival=plan(arrived,31);
+  setLightningArrivalGagChance(null);
+  assert.equal(arrival.clip,'AllNatural_Lightning_Arrival_Slam');
+  assert.ok(Math.abs(arrival.time-DISASTER_CLIPS.arrival.contact)<1e-9,'no second wind-up: the blade lands as the knight arrives');
+  // Full Gale in the air: one uninterrupted winding clip beginning on key
+  // press, continuing past the commit without a hover or clip reset.
+  const air={...base,grounded:false,ultimateState:{id:'one_hit_of_wonders',phase:'startup',startedAt:10,commitAt:10.92,preparedTiers:{gale:2}}};
+  const firstAir=plan(air,10),earlyAir=plan(air,10.4),lateAir=plan(air,10.9);
+  assert.equal(firstAir.clip,'AllNatural_Aerial_Vortex_Wave');
+  assert.equal(firstAir.loop,false);
+  assert.ok(firstAir.time<1e-9);
+  assert.equal(earlyAir.clip,firstAir.clip);
+  assert.ok(earlyAir.time>0&&lateAir.time>earlyAir.time);
+  const vortex={...base,grounded:false,ultimateState:{
+    id:'one_hit_of_wonders',phase:'active',startedAt:10,commitAt:10.92,
+    until:12.57,oneHit:{form:'aerial',tiers:{gale:2},waveAt:11.77},
+  }};
+  const atCommit=plan(vortex,10.92),afterCommit=plan(vortex,11.2);
+  // Wire snapshots do not transmit ultimateState.startedAt: the planner
+  // must reconstruct it from the authoritative commit and wind-up rule.
+  const wireAir={...air,ultimateState:{...air.ultimateState,startedAt:undefined}};
+  const wireVortex={...vortex,ultimateState:{...vortex.ultimateState,startedAt:undefined}};
+  close(plan(wireAir,10.4).time,earlyAir.time);
+  close(plan(wireVortex,10.92).time,atCommit.time);
+  assert.equal(atCommit.clip,firstAir.clip);
+  assert.ok(Math.abs(atCommit.time - lateAir.time)<.03,'no pose reset at commit');
+  assert.ok(afterCommit.time>atCommit.time,'winding continues after commit');
+  assert.ok(plan(vortex,11.76).time<DISASTER_CLIPS.aerial.contact,'never fires ahead of the host');
+  const launched={...vortex,ultimateState:{...vortex.ultimateState,oneHit:{
+    ...vortex.ultimateState.oneHit,waveLaunched:true,waveLaunchedAt:11.77,
+  }}};
+  close(plan(launched,11.77).time,DISASTER_CLIPS.aerial.contact);
+  assert.ok(plan(launched,11.95).time>DISASTER_CLIPS.aerial.contact,'release continues into follow-through');
+  assert.notEqual(plan(air,10.4).clip,DISASTER_CLIPS.chargeAir.clip,'no static airborne charge before vortex');
+});
+
+test('Full Lightning + Full Gale arrival uses the final aerial winding frames during the actual aim window',async()=>{
+  const { ONE_HIT_RULES }=await import('../../shared/src/oneHitOfWondersRules.mjs');
+  const { DISASTER_CLIPS }=await import('./spellbladeAnimationPlan.mjs');
+  const base={alive:true,grounded:false,velocity:{x:0,y:0,z:0},staggerUntil:0};
+  const commitAt=31,aimSec=ONE_HIT_RULES.postTeleportAimSec;
+  const player={...base,ultimateState:{
+    id:'one_hit_of_wonders',phase:'active',startedAt:12,
+    commitAt,teleportHoldAt:12,until:33,preparedTiers:{lightning:2,gale:2},
+    oneHit:{form:'aerial',tiers:{lightning:2,gale:2},
+      waveAt:commitAt+aimSec,waveLaunched:false},
+  }};
+  const plan=now=>resolveSpellbladeAnimationPlan({state:'one-hit',player,serverNow:now});
+  const start=plan(commitAt),mid=plan(commitAt+aimSec/2),near=plan(commitAt+aimSec-1/1000);
+  assert.equal(start.clip,DISASTER_CLIPS.aerial.clip);
+  assert.equal(start.loop,false,'arrival is a winding action, not a hovering loop');
+  // (only the cut's final .35 s, eased over the whole aim window: never the spin from its start)
+  close(start.time,DISASTER_CLIPS.aerial.contact-Math.min(aimSec,.35));
+  assert.ok(start.time>.4,'the arrival starts in the final winding frames, not the original charge hold');
+  assert.ok(mid.time>start.time&&mid.time<near.time,'sword keeps winding while the player aims');
+  assert.ok(near.time<DISASTER_CLIPS.aerial.contact,'blade cannot throw before actual wave release');
+  const launched={...player,ultimateState:{...player.ultimateState,oneHit:{
+    ...player.ultimateState.oneHit,waveLaunched:true,waveLaunchedAt:commitAt+aimSec,
+  }}};
+  close(resolveSpellbladeAnimationPlan({state:'one-hit',player:launched,
+    serverNow:commitAt+aimSec}).time,DISASTER_CLIPS.aerial.contact);
+  assert.ok(resolveSpellbladeAnimationPlan({state:'one-hit',player:launched,
+    serverNow:commitAt+aimSec+.1}).time>DISASTER_CLIPS.aerial.contact);
+  const onGround={...player,grounded:true,ultimateState:{...player.ultimateState,
+    oneHit:{...player.ultimateState.oneHit,form:'ground'}}};
+  assert.equal(resolveSpellbladeAnimationPlan({state:'one-hit',player:onGround,
+    serverNow:commitAt}).clip,DISASTER_CLIPS.arrival.clip,
+    'the existing instant ground-arrival slam remains unchanged');
 });
 
 test('the two chain forms: the rising chain plays its cuts in its own order, each contact frame on the server contact',()=>{
-  const authored={Slash_1:.4,Slash_2:.38,Slash_3:.36};
+  const authored=Object.fromEntries(Object.entries(STRIKE_CLIPS).map(([clip,{contact}])=>[clip,contact]));
   const forms=[['Slash_1','Slash_2','Slash_3'],['Slash_2','Slash_1','Slash_3']];
   forms.forEach((clips,variant)=>{
     const player={attackActive:true,attackStartedAt:10,attackCommitted:3,attackVariant:variant};
@@ -275,7 +413,7 @@ test('the two chain forms: the rising chain plays its cuts in its own order, eac
   assert.notEqual(opening(0).clip,opening(1).clip);
 });
 
-test('only the vetted canonical airborne Lightning hold selects its authored clip',()=>{
+test('the held Full Lightning aim loops its authored charge, in the air and on the ground',()=>{
   const hold={id:'one_hit_of_wonders',phase:'startup',commitAt:3_600_010,
     teleportHoldAt:10,preparedTiers:{lightning:2,gale:2}};
   const plan=(grounded,serverNow)=>resolveSpellbladeAnimationPlan({
@@ -284,5 +422,141 @@ test('only the vetted canonical airborne Lightning hold selects its authored cli
   assert.equal(plan(false,10.3).clip,'AllNatural_Lightning_Charge_Air');
   assert.equal(plan(false,10.3).loop,true);
   assert.equal(plan(false,60.2).clip,'AllNatural_Lightning_Charge_Air');
-  assert.equal(plan(true,10.3).clip,'Slash_3');
+  assert.equal(plan(true,10.3).clip,'AllNatural_Lightning_Charge_Ground');
+  assert.equal(plan(true,10.3).fallback,'Slash_3','and a model without it keeps the raised heavy strike');
+});
+
+test('a Guard or a cast on the move keeps the legs in their gait; standing, the clip has the whole body', () => {
+  const running = { velocity: { x: 0, y: 0, z: -7.5 }, castPoseStartAt: 1 };
+  for (const state of ['guard', 'cast']) {
+    const clip = state === 'guard' ? 'Guard' : 'Cast';
+    const moving = resolveSpellbladeAnimationPlan({ state, player: running, serverNow: 1.1, localTime: 3 });
+    assert.equal(moving.layers.locomotion.clip, 'Run', `${state}: the legs run`);
+    for (const owner of ['posture', 'sword', 'sorcery']) assert.equal(moving.layers[owner].clip, clip, `${state}: ${owner}`);
+    const sprinting = resolveSpellbladeAnimationPlan({ state, player: { ...running, sprinting: true }, serverNow: 1.1, localTime: 3 });
+    assert.equal(sprinting.layers.locomotion.clip, 'Sprint');
+    const standing = resolveSpellbladeAnimationPlan({ state, player: { velocity: { x: 0.3, y: 0, z: 0 }, castPoseStartAt: 1 }, serverNow: 1.1, localTime: 3 });
+    assert.equal(standing.clip, clip);
+    assert.equal(standing.layers, undefined, `${state}: standing, the whole body`);
+  }
+});
+
+test('now and then a Full Lightning ground arrival is the faceplant gag: likelier for an instant release or a long charge, the same on every client, never with Full Gale', async () => {
+  const { resolveSpellbladeState } = await import('./spellbladePose.mjs');
+  const { DISASTER_CLIPS, lightningArrivalGag, setLightningArrivalGagChance } = await import('./spellbladeAnimationPlan.mjs');
+  const plan = (player, now) => resolveSpellbladeAnimationPlan({ state: resolveSpellbladeState(player, now), player, serverNow: now });
+  const arrived = (id, commitAt, tiers = { lightning: 2 }) => ({ id, alive: true, grounded: true, velocity: { x: 0, y: 0, z: 0 }, staggerUntil: 0,
+    ultimateState: { id: 'one_hit_of_wonders', phase: 'active', commitAt, until: commitAt + 1.65, teleportHoldAt: commitAt - 2, oneHit: { form: 'ground', tiers } } });
+  try {
+    setLightningArrivalGagChance(1);
+    const gag = plan(arrived('p1', 31), 31.2);
+    assert.ok([DISASTER_CLIPS.arrivalGag.clip, DISASTER_CLIPS.arrivalGagBack.clip].includes(gag.clip), 'on his face or flat on his back');
+    // every landing comes up across arrivals, the crawl (disasterGags.mjs) among them
+    const landings = new Set(Array.from({ length: 40 }, (_, i) => plan(arrived('p' + i, 31 + i), 31.2 + i).clip));
+    assert.deepEqual([...landings].sort(), [DISASTER_CLIPS.arrivalGag.clip, DISASTER_CLIPS.arrivalGagBack.clip, DISASTER_CLIPS.crawl.clip].sort());
+    assert.ok(Math.abs(gag.time - 0.2) < 1e-9, 'the gag plays from its own first frame: the fall is its landing');
+    assert.equal(plan(arrived('p1', 31, { lightning: 2, gale: 2 }), 31.2).clip, DISASTER_CLIPS.arrival.clip, 'never with Full Gale');
+    setLightningArrivalGagChance(0);
+    assert.equal(plan(arrived('p1', 31), 31.2).clip, DISASTER_CLIPS.arrival.clip);
+    setLightningArrivalGagChance(null);
+    // the odds follow the held aim: a panicked instant release, then rare, then likelier the longer the charge
+    const { lightningArrivalGagOdds, ARRIVAL_GAG_ODDS: o } = await import('./spellbladeAnimationPlan.mjs');
+    assert.equal(lightningArrivalGagOdds(0.05), o.tap);
+    assert.ok(Math.abs(lightningArrivalGagOdds(o.tapSec) - o.base) < 1e-9);
+    assert.ok(lightningArrivalGagOdds(1) > o.base && lightningArrivalGagOdds(2) > lightningArrivalGagOdds(1));
+    assert.equal(lightningArrivalGagOdds(10), o.long);
+    // the same player and commit always draw the same way; across many arrivals it follows those odds
+    const share = (heldSec) => {
+      let gags = 0;
+      for (let i = 0; i < 600; i++) {
+        const action = { ...arrived('p' + (i % 7), 40 + i * 1.37).ultimateState };
+        action.teleportHoldAt = action.commitAt - heldSec;
+        assert.equal(lightningArrivalGag({ id: 'p' + (i % 7) }, action), lightningArrivalGag({ id: 'p' + (i % 7) }, action));
+        if (lightningArrivalGag({ id: 'p' + (i % 7) }, action)) gags++;
+      }
+      return gags / 600;
+    };
+    assert.ok(Math.abs(share(0.05) - o.tap) < 0.08, 'a near-instant release: about half');
+    assert.ok(Math.abs(share(0.6) - lightningArrivalGagOdds(0.6)) < 0.06, 'a short aim: rarely');
+    assert.ok(Math.abs(share(4) - o.long) < 0.08, 'a long charge: about half again');
+  } finally {
+    setLightningArrivalGagChance(null);
+  }
+});
+
+test('the white-flag defeat: decided as he falls, sword thrown down at once, then en garde at the enemy beside him until respawn', async () => {
+  const { WHITE_FLAG, whiteFlagDefeat, setWhiteFlagDefeatChance } = await import('./spellbladeAnimationPlan.mjs');
+  const fallen = (extra = {}) => ({ id: 'k1', alive: false, respawnAt: 13, velocity: { x: 0, y: 0, z: 0 }, ...extra });
+  const plan = (player, now) => resolveSpellbladeAnimationPlan({ state: 'dead', player, serverNow: now });
+  try {
+    setWhiteFlagDefeatChance(0);
+    assert.equal(plan(fallen(), 10.5).clip, 'Death', 'otherwise the ordinary death');
+    setWhiteFlagDefeatChance(1);
+    // the draw at double speed: the authored sword set-down (0.55 s) is on the ground about a quarter second in
+    const drawing = plan(fallen(), 10.25);
+    assert.equal(drawing.clip, WHITE_FLAG.draw.clip);
+    assert.ok(Math.abs(drawing.time - 0.5) < 1e-9);
+    assert.equal(drawing.fallback, 'Death', 'a model without the clips keeps the ordinary death');
+    const drawn = WHITE_FLAG.draw.duration / WHITE_FLAG.draw.rate;
+    // nobody beside him: the bouncing en garde, looped
+    const alone = plan(fallen(), 10 + drawn + 0.3);
+    assert.equal(alone.clip, WHITE_FLAG.idle.clip);
+    assert.equal(alone.loop, true);
+    // an enemy beside him: he swishes at it, then a beat of en garde
+    const foe = { id: 'e', distance: 1.5, near: true, yaw: 0, attackAge: null };
+    assert.equal(plan(fallen({ flagFoe: foe }), 10 + drawn + 0.2).clip, WHITE_FLAG.swish.clip);
+    assert.equal(plan(fallen({ flagFoe: foe }), 10 + drawn + WHITE_FLAG.swish.duration + 0.3).clip, WHITE_FLAG.idle.clip);
+    // and its swing is met with the flag's parry, in step with the swing
+    const parry = plan(fallen({ flagFoe: { ...foe, attackAge: 0.2 } }), 10 + drawn + 1.5);
+    assert.equal(parry.clip, WHITE_FLAG.parry.clip);
+    assert.ok(Math.abs(parry.time - 0.2) < 1e-9);
+    // the one who felled him, faced from out of reach: he holds en garde at them rather than swishing at the air
+    assert.equal(plan(fallen({ flagFoe: { ...foe, distance: 8, near: false, attackAge: 0.2 } }), 10 + drawn + 0.2).clip, WHITE_FLAG.idle.clip);
+    // the same fall draws the same way everywhere; a different fall may not
+    setWhiteFlagDefeatChance(0.2);
+    let flags = 0;
+    for (let i = 0; i < 500; i++) {
+      const p = { id: 'k' + (i % 9) }, at = 20 + i * 0.731;
+      assert.equal(whiteFlagDefeat(p, at), whiteFlagDefeat(p, at));
+      if (whiteFlagDefeat(p, at)) flags++;
+    }
+    assert.ok(flags > 60 && flags < 140, `about one fall in five (${flags} of 500)`);
+  } finally {
+    setWhiteFlagDefeatChance(null);
+  }
+});
+
+test('a white-flag knight finds the nearest living enemy beside him, never a teammate, and how far into its swing it is', async () => {
+  const { whiteFlagFoe } = await import('./spellbladeAnimationPlan.mjs');
+  const knight = { id: 'k', team: 'RED', position: { x: 0, y: 0, z: 0 } };
+  const players = [
+    knight,
+    { id: 'ally', team: 'RED', alive: true, position: { x: 0.5, y: 0, z: 0 } },
+    { id: 'far', team: 'BLUE', alive: true, position: { x: 9, y: 0, z: 0 } },
+    { id: 'down', team: 'BLUE', alive: false, position: { x: 0.8, y: 0, z: 0 } },
+    { id: 'foe', team: 'BLUE', alive: true, position: { x: 0, y: 0, z: -2 }, attackActive: true, attackStartedAt: 9.8 },
+  ];
+  const foe = whiteFlagFoe(knight, players, 10);
+  assert.equal(foe.id, 'foe');
+  assert.ok(Math.abs(foe.attackAge - 0.2) < 1e-9);
+  assert.ok(Math.abs(foe.yaw) < 1e-9, 'straight ahead (-z) is yaw 0');
+  assert.equal(whiteFlagFoe(knight, players.slice(0, 4), 10), null, 'nobody within reach: nobody to fight');
+  // the knight who felled him comes first, even past the nearer one, and is faced from further off
+  const victor = whiteFlagFoe({ ...knight, defeatedBy: 'far' }, players, 10);
+  assert.equal(victor.id, 'far');
+  assert.equal(victor.near, false, 'faced, but out of reach for a swish');
+  assert.ok(Math.abs(victor.yaw - Math.atan2(-9, 0)) < 1e-9);
+  // gone, or out of sight: back to whoever is beside him
+  assert.equal(whiteFlagFoe({ ...knight, defeatedBy: 'down' }, players, 10).id, 'foe');
+});
+
+test('a Sundering strike on the move keeps the legs running under the slam', () => {
+  const running = { attackStartedAt: 10, attackSlam: true, velocity: { x: 0, y: 0, z: 6 }, grounded: true };
+  const plan = resolveSpellbladeAnimationPlan({ state: 'attack', player: running, serverNow: 10.4, localTime: 3 });
+  assert.equal(plan.moving, true);
+  assert.notEqual(plan.layers.locomotion.clip, 'Slash_3');
+  assert.equal(plan.layers.sword.clip, 'Slash_3');
+  close(plan.layers.sword.time, 0.36);
+  // standing still, the slam keeps the whole body
+  assert.equal(resolveSpellbladeAnimationPlan({ state: 'attack', player: { attackStartedAt: 10, attackSlam: true }, serverNow: 10.4 }).clip, 'Slash_3');
 });

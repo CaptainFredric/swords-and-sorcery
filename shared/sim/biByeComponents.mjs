@@ -46,11 +46,21 @@ export function biByeAimPose(b,now=b.poseTime??0){
  const upper=localAim(traverse,b.upperYaw??b.yaw??heading,b.upperPitch??b.pitch??0);
  return {mainYaw:yaw,mainPitch:pitch,upperYaw:upper.yaw,upperPitch:upper.pitch};
 }
+// The carriage's turning circle: the radius full lock drives at, and the tighter one a full
+// sideways stick asks for (the assisted turn: a crawl with the rear wheels counter-steering hard).
+// December 2026: tightened from 3.8 m (and an assist on the same 3.8 m) so it comes round in about
+// half the time; its weight stays in what it costs to get going, not in the steering.
+export const BI_BYE_TURN=Object.freeze({radius:2.6,assistRadius:1.7,assistCrawl:.8});
+// (the wheels' reach from the turning centre's line, measured off the authored 22 and 12 degree
+// locks on the original 3.8 m circle: the angles follow the circle actually driven)
+const FRONT_ARM=Math.tan(22*DEG)*3.8,REAR_ARM=Math.tan(12*DEG)*3.8,MOST_LOCK=50*DEG;
 export function biByeWheelSteering(steer){
  if(Math.abs(steer)<.001)return [0,0,0,0,0,0];
- const radius=4.25/Math.abs(steer),side=Math.sign(steer);
- const angle=(deg,x)=>Math.atan(Math.tan(deg*DEG)*radius/(radius-side*x))*side;
- return [-angle(18,-1.075),-angle(18,1.075),0,0,angle(10,-1.075),angle(10,1.075)];
+ // The visible six-wheel steering and wheel travel agree with the server-side turn: a part-stick
+ // turn shows a part lock (each wheel on its own Ackermann line), a full one the whole lock.
+ const radius=BI_BYE_TURN.radius/Math.abs(steer),side=Math.sign(steer);
+ const angle=(arm,x)=>Math.min(MOST_LOCK,Math.atan(arm/Math.max(.3,radius-side*x)))*side;
+ return [-angle(FRONT_ARM,-1.075),-angle(FRONT_ARM,1.075),0,0,angle(REAR_ARM,-1.075),angle(REAR_ARM,1.075)];
 }
 // The same small, deterministic bends are used by hit geometry and presentation.
 export function biByeComponentPose(b,def,now=b.poseTime??0){
@@ -84,7 +94,7 @@ function frame(origin,rotation,parent){
 export function biByeFrames(b,now=b.poseTime??0){
  const root=biByeRootFrame(b);
  const p=biByeAimPose(b,now),traverse=frame([0,1.24,0],[p.mainYaw,0,0],root);
- const cradle=frame([0,.38,-.12],[0,-p.mainPitch,0],traverse);
+ const cradle=frame([0,.38-.22*(b.sweep?.lower??0),-.12],[0,-p.mainPitch,0],traverse);
  const upper=frame([0,1.54,.08],[p.upperYaw,-p.upperPitch,0],traverse);
  return {root,traverse,cradle,upper};
 }
@@ -103,7 +113,7 @@ export function biByeHitVolumes(b,now=b.poseTime??0){
   for(const sign of [-1,1])add('hull','metal',[sign*.85,.23,1.15],[.55,.8,.22],cradle);
   add('hull','metal',[0,.08,.03],[.55,.32,1.6],upper);
   for(const sign of [-1,1]){
-   const mainLimb=frame([sign*.88,.18,1.04],[sign*25*DEG,0,0],cradle);
+   const mainLimb=frame([sign*.88,.18,1.04],[sign*25*DEG,0,-sign*.24*(b.sweep?.lower??0)],cradle);
    add('hull','timber',[sign*.84,0,-.02],[1.98,.44,.48],mainLimb,[0,0,0],'main');
    const upperLimb=frame([sign*.3,.14,.26],[sign*25*DEG,0,0],upper);
    add('hull','metal',[sign*.436,0,-.025],[1.03,.23,.27],upperLimb,[0,0,0],'upper');
@@ -158,14 +168,21 @@ export function biByeBlastAllocations(b,{point,radius,damage,excludeComponent=nu
  return entries.map(([componentId,w])=>({componentId,amount:Math.floor(damage*w/Math.max(1,sum))})).filter(x=>x.amount>0);
 }
 
+// How far Bolt II's main launcher turns either side of the chassis: the whole front half once the bow is deployed
+// (its flanks covered, its back still open: A Sharp Turn and Look Around are for what comes from behind); ±45° on
+// the move, where the carriage itself steers. (Bolt I's upper launcher turns freely on top of it.)
+export const BI_BYE_TRAVERSE=Object.freeze({deployed:Math.PI/2,mobile:Math.PI/4});
+export const biByeTraverse=(b)=>b?.mode==='DEPLOYED'?BI_BYE_TRAVERSE.deployed:BI_BYE_TRAVERSE.mobile;
+
 // Clamp in the inclined mechanical frame, then return an ordinary world aim.
 export function biByeConstrainAim(b,aim,upper=false){
- if(!(b.chassisPitch||b.chassisRoll)&&aim.pitch>=-.15&&aim.pitch<=.35&&(upper||Math.abs(Math.atan2(Math.sin(aim.yaw-(b.heading??0)),Math.cos(aim.yaw-(b.heading??0))))<=Math.PI/4))return {...aim};
+ const limit=biByeTraverse(b);
+ if(!(b.chassisPitch||b.chassisRoll)&&aim.pitch>=-.15&&aim.pitch<=.35&&(upper||Math.abs(Math.atan2(Math.sin(aim.yaw-(b.heading??0)),Math.cos(aim.yaw-(b.heading??0))))<=limit))return {...aim};
  const root=biByeRootFrame(b),main=biByeAimPose(b),parent=upper?frame([0,0,0],[main.mainYaw,0,0],root):root;
  const local=localAim(parent,aim.yaw,aim.pitch);
  // Raised main mantlets and the broad sideways limbs reduce downward clearance.
  const minimum=upper?-.35+.05*Math.sin(local.yaw)**2+.2*clamp(main.mainPitch/.35):-.15;
- const yaw=upper?local.yaw:clamp(local.yaw,-Math.PI/4,Math.PI/4),pitch=clamp(local.pitch,minimum,.35);
+ const yaw=upper?local.yaw:clamp(local.yaw,-limit,limit),pitch=clamp(local.pitch,minimum,.35);
  const dir=boxWorld(parent,[Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)],true);
  return {yaw:Math.atan2(-dir[0],-dir[2]),pitch:Math.atan2(dir[1],Math.hypot(dir[0],dir[2]))};
 }

@@ -9,8 +9,25 @@ function run(s,seconds,input={},dt=1/60){s.p.input={forward:0,right:0,yaw:0,pitc
 test('authored four wheel carriage accelerates, reverses and turns without lateral sliding',()=>{
  const s=setup();run(s,3,{forward:1});assert.ok(Math.abs(s.b.speed-SO_FIST.speed)<.02);assert.ok(s.b.z<-9);assert.equal(s.b.wheelRolls.length,4);assert.equal(s.p.guardStamina,100);
  const at=s.b.z;run(s,4,{forward:-1});assert.ok(s.b.speed>=-SO_FIST.reverse-.01&&s.b.speed< -SO_FIST.reverse+.1);assert.ok(s.b.z>at);
- const turn=setup();run(turn,3,{forward:1,right:1});assert.ok(Math.abs(turn.b.heading)>1);const still=setup();run(still,1,{right:1});assert.equal(still.b.heading,0);assert.equal(still.b.x,0);
+ const turn=setup();run(turn,3,{forward:1,right:1});assert.ok(Math.abs(turn.b.heading)>1);
+ const assist=setup();run(assist,2,{right:1});
+ assert.ok(Math.abs(assist.b.heading)>.65,'full lateral stick commands a tight moving-wheel turn');
+ assert.ok(Math.hypot(assist.b.x,assist.b.z)>1,'assisted turning translates instead of pivoting on the spot');
+ const reverse=setup();run(reverse,2,{forward:-1});const heading=reverse.b.heading;
+ run(reverse,2,{right:1});assert.ok(reverse.b.heading<heading,
+   'assisted reversing still turns toward right command');
 });
+test('ram can board from the side without demanding an unobstructed rear exit',()=>{
+ const room=new RoomManager().createSoloRoom('PRACTICE',0,'castleward');
+ room.world=structuredClone(ground);room.state='PLAYING';
+ const p=room.addPlayer({id:'side-pilot',token:'side',name:'Side Pilot'},0);
+ const b=room.soFistication=createSoFistication({x:0,y:0,z:0,heading:0});
+ p.position={x:2.8,y:0,z:0};
+ assert.ok(mountSoFistication(room,b,p,0),'nearby side boarding is permitted');
+ assert.equal(b.operatorId,p.id);
+ assert.equal(p.operatingRamId,b.id);
+});
+
 test('held Knock on Steel sustains beyond1.5s, drains its own pressure, winds down and requires recovery',()=>{
  const s=setup();run(s,4,{sprint:true});assert.ok(s.b.speed>11);assert.ok(s.b.pressure<100&&s.b.pressure>0);assert.equal(s.p.guardStamina,100);
  run(s,6,{sprint:true});assert.ok(s.b.pressure<25);assert.ok(s.b.speed<7);assert.equal(s.b.charging,false);
@@ -35,11 +52,11 @@ test('the onboard operator station has physical clearance during mounting and tr
 test('a real operator reel winds the drive down and a tiny pressure reserve cannot instantly recharge',()=>{
  const s=setup();run(s,2,{sprint:true});const before=s.b.speed;s.p.staggerUntil=s.time+.22;run(s,.15,{sprint:true});assert.equal(s.b.charging,false);assert.ok(s.b.speed<before);s.p.staggerUntil=0;s.b.pressure=2;run(s,.1,{sprint:true});assert.equal(s.b.charging,false);
 });
-test('four wheel terrain support follows a moderate ramp in both directions and rejects a steep face or drop',()=>{
+test('four wheel terrain support follows a moderate ramp in both directions, rejects a steep face, and falls off a drop',()=>{
  const ramp={...ground,ramps:[{id:'grade',minX:-10,maxX:10,minZ:-30,maxZ:0,startY:0,endY:8,axis:'z'}]};
  const s=setup();s.b.z=-18;s.b.y=3.2;s.room.world=ramp;run(s,2,{forward:1});assert.ok(s.b.z< -20);assert.ok(s.b.y<3.2);assert.ok(s.b.chassisPitch<-.2);assert.ok(s.b.wheelOffsets.every(v=>Math.abs(v)<.1));const low=s.b.y,down=s.b.z;run(s,6,{forward:-1});assert.ok(s.b.z>down);assert.ok(s.b.y>low);
  const steep=setup();steep.room.world={...ground,ramps:[{id:'steep',minX:-4,maxX:4,minZ:-20,maxZ:0,startY:8,endY:0,axis:'z'}]};run(steep,2,{forward:1});assert.ok(steep.b.z> -1);
- const drop=setup();drop.room.world.floors=[{id:'end',center:[0,-.1,2.5],size:[20,.2,10],y:0}];run(drop,2,{forward:1});assert.ok(drop.b.z> -1.65,'front wheels stay on supported ground');
+ const drop=setup();drop.room.world.floors=[{id:'end',center:[0,-.1,2.5],size:[20,.2,10],y:0}];run(drop,2,{forward:1});assert.equal(drop.b.grounded,false,'drives cleanly off the unsupported drop');assert.ok(drop.b.y<-1,'falls under gravity past the edge');
 });
 test('four damaged wheels and the accessible drive affect pressure and mobility independently of hull health',()=>{
  const healthy=setup(),hurt=setup();hurt.b.components.Wheel_FL.health=0;run(healthy,3,{forward:1});run(hurt,3,{forward:1});assert.ok(hurt.b.speed<healthy.b.speed*.8);assert.equal(hurt.b.health,1400);
@@ -48,7 +65,9 @@ test('four damaged wheels and the accessible drive affect pressure and mobility 
  const charge=setup();run(charge,8,{sprint:true});assert.ok(charge.b.charging);run(charge,.8,{sprint:true});assert.equal(charge.b.charging,false,'full pressure gives roughly5.5seconds at peak after acceleration');
 });
 test('front wheels follow the real turn, inner wheel travels less, and crawling preserves useful turning clearance',async()=>{
- const {soFistWheelSteering,soFistTurnRate}=await import('../../shared/sim/soFistGeometry.mjs');const right=soFistWheelSteering({speed:4.2,steer:1});assert.ok(right[0]<0&&right[1]<right[0]);assert.deepEqual(right.slice(2),[0,0]);assert.deepEqual(soFistWheelSteering({speed:-4.2,steer:1}),right);assert.ok(1/Math.abs(soFistTurnRate({speed:1,steer:1}))>=3.25);
+ const {soFistWheelSteering,soFistTurnRate}=await import('../../shared/sim/soFistGeometry.mjs');const right=soFistWheelSteering({speed:4.2,steer:1});assert.ok(right[0]<0&&right[1]<right[0]);assert.deepEqual(right.slice(2),[0,0]);assert.deepEqual(soFistWheelSteering({speed:-4.2,steer:1}),right);assert.ok(1/Math.abs(soFistTurnRate({speed:1,steer:1}))>=2.9);
+ // (the assisted turn's tighter circle still shows a wheel lock the model can hold: no inside wheel past 64 degrees)
+ const tight=soFistWheelSteering({speed:2.7,steer:3});assert.ok(Math.max(...tight.map(Math.abs))<=64*Math.PI/180+1e-9);
  const s=setup();run(s,3,{forward:1,right:1});assert.ok(s.b.heading<-.8);assert.ok(s.b.wheelRolls[1]<s.b.wheelRolls[0]);
 });
 
@@ -65,7 +84,7 @@ test('rotated ram movement solids leave the empty diagonal approach accessible',
 test('ordinary maneuvering responds within one second and brakes promptly without replacing charge',()=>{
  const s=setup();run(s,1,{forward:1});assert.ok(s.b.speed>=3.7&&s.b.speed<5);
  const before=s.b.z;run(s,1);assert.equal(s.b.speed,0);assert.ok(before-s.b.z<1.7);
- run(s,2,{forward:-1});assert.ok(s.b.speed<=-2.3&&s.b.speed>=-2.6);
+ run(s,2,{forward:-1});assert.ok(s.b.speed<=-2.9&&s.b.speed>=-3.2);
  const charge=setup();run(charge,4,{sprint:true});assert.ok(charge.b.speed>11);assert.ok(charge.b.speed>SO_FIST.speed*2);
 });
 

@@ -243,7 +243,8 @@ test('10. the Abyss calls: raised as he falls past saving, said through that fal
   assert.deepEqual(said(['abyssFall']), ['abyssCalls', 'hahahaANewBattlefieldAwaits']);
   // the fall's own end does not cut it; the runtime keeps it, and cuts anything else
   assert.equal(voiceLine('abyssCalls').outlasts, 'abyss');
-  assert.match(runtime, /const outlasts = saying && voiceLine\(saying\)\?\.outlasts === event\.source;\s+if \(!outlasts\) this\.voice\?\.cut\?\.\(event\.victimId, 0\.12\);/);
+  // (cut, unless it outlasts this fall, or is a last stand's HIYAAAH turning into his last effort: VoiceBank.strain)
+  assert.match(runtime, /const outlasts = saying && voiceLine\(saying\)\?\.outlasts === event\.source;[\s\S]{0,400}?const strained = !outlasts && [^\n]*\n\s+if \(!outlasts && !strained\) this\.voice\?\.cut\?\.\(event\.victimId, 0\.12\);/);
   // and nobody's death line talks over it: a line of state, his own mouth busy with it
   const director = new VoiceDirector({ rand: () => 0 });
   assert.ok(director.consider('abyssCalls', 'me', 0, { duration: 3.2 }));
@@ -448,7 +449,7 @@ test('18. spell your doom: felled at any point, the rest never said or shown, an
   assert.equal(VOICE_LINES.doomCut.priority, 3, 'a line of state: it is the fall');
   assert.match(runtime, /this\.#deathVoice\(event, \{ doomCut: saying === 'spellDoom' \}\)/);
   // the runtime cuts the scene's take before the fall's line
-  assert.match(runtime, /if \(!outlasts\) this\.voice\?\.cut\?\.\(event\.victimId, 0\.12\);[\s\S]*?if \(!event\.voicePending \|\| important\) this\.#deathVoice/);
+  assert.match(runtime, /if \(!outlasts && !strained\) this\.voice\?\.cut\?\.\(event\.victimId, 0\.12\);[\s\S]*?if \(!event\.voicePending \|\| important\) this\.#deathVoice/);
   // its words come a letter at a time: never the whole spelling at once
   const beats = captionsFor('spellDoom');
   assert.equal(beats[0], 'I shall spell your doom.');
@@ -563,7 +564,10 @@ test('20. what was there stays as it was: short lines whole, the old scenes, Hea
   assert.equal(subtitleFor('threeStrikes', 2), 'Two! You will be through!');
   assert.equal(partText('threeStrikes', 0), 'Strikes I count Three! And you will be forced to Flee!');
   // Head On: the Steel charge's own line, as the dash begins, whether or not the ram lands
-  assert.deepEqual(voiceLine('headOn').triggers, { steelCharge: 5, charge: 1, engage: 0.5 });
+  // (and the Boast emote's: shared/sim/emotes.mjs, never raised by a match)
+  const { emoteBoast, ...headOnInMatch } = voiceLine('headOn').triggers;
+  assert.equal(emoteBoast, 1);
+  assert.deepEqual(headOnInMatch, { steelCharge: 5, charge: 1, engage: 0.5 });
   assert.equal(said(['steelCharge', 'dash'])[0], 'headOn');
   assert.ok(!VOICE_LINE_LIST.some((line) => line.id !== 'headOn' && line.triggers.steelCharge), 'nothing else claims the Steel charge');
   // the new lines of a fall are lines of state, like the others; the rest wait their turn

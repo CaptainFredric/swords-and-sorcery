@@ -1,13 +1,19 @@
 import {FLIGHT_REPEATER} from '../../shared/src/flightRepeaterAim.mjs';
 import {highGroundsHudView} from './highGroundsHudView.mjs';
 import { renownTrialsView } from './renownTrialsView.mjs';
-import {restlessDayHudView} from './restlessDayHudView.mjs';
+import {restlessDayHudView, restlessContextPrompt} from './restlessDayHudView.mjs';
 import {soFistHudView} from './soFistHudView.mjs';
+import {dragOonHudView} from './dragOonHudView.mjs';
+import {mountedSiegeSkillTile} from './mountedSiegeSkillTile.mjs';
+import {medescisionControlTiles} from './medescisionControlTiles.mjs';
+import {hellpingContextPrompt} from './hellpingContextPrompt.mjs';
+import {biByeSweepCooldownView} from './biByeControlView.mjs';
+import {BI_BYE_COMPONENTS} from '../../shared/sim/biByeComponents.mjs';
 import {machineGaugeView, machineGaugeNumber} from './machineGaugeView.mjs';
 import {fightFlightHudView} from './fightFlightHudView.mjs';
 import { preparedSpellView } from '../game/preparedSpellSelector.mjs';
 import { SPRINT } from '../../shared/src/movement.mjs';
-import { combatStatusDurationMs } from '../game/combatFeedbackTiming.mjs';
+import { compactCombatStatusDurationMs } from '../game/combatFeedbackTiming.mjs';
 import { spellFor } from '../../shared/src/spells.mjs';
 import { steelStrength } from '../../shared/src/steel.mjs';
 import { iconSvg } from './icons.mjs';
@@ -15,7 +21,12 @@ import { ultimateView } from './ultimateView.mjs';
 import { STAGGER } from '../../shared/src/stagger.mjs';
 import { practiceOverride } from '../../shared/src/practiceRecast.mjs';
 import { ultimateFor } from '../../shared/src/ultimates.mjs';
-import { biByeHudView } from './biByeHudView.mjs';
+import { oneHitSteelFloorActive } from '../../shared/src/oneHitInfusions.mjs';
+import { biByeHudView, biByeDesktopInstruments } from './biByeHudView.mjs';
+import { AfflictionPanel } from './AfflictionPanel.mjs';
+import { SiegeMachinePicker } from './SiegeMachinePicker.mjs';
+import {killFeedSpans} from '../game/killFeedColor.mjs';
+import { siegePracticeMarks } from './siegePracticeMarks.mjs';
 
 const HIT_MARKERS = Object.freeze({
   hit: { priority: 1, milliseconds: 160 },
@@ -95,6 +106,49 @@ export function breakthroughHudView(local, snapshot, serverNow) {
   };
 }
 
+export function siegeBladesHudView(local, snapshot, serverNow) {
+  if (snapshot?.mode !== 'SIEGE_BLADES' || !snapshot.siegeBlades) return { visible: false };
+  const s = snapshot.siegeBlades;
+  const myTeam = local?.team ?? 'ATTACKERS';
+  const isAzure = myTeam === 'ATTACKERS';
+  const scores = s.scores ?? { ATTACKERS: 0, DEFENDERS: 0 };
+  const isResetting = s.roundResetCountdown != null;
+  const countdownSec = isResetting ? Math.max(0, Math.ceil(s.roundResetCountdown)) : null;
+
+  const roundStart = Number.isFinite(s.roundStartedAt) ? s.roundStartedAt : (Number.isFinite(snapshot?.matchStartedAt) ? snapshot.matchStartedAt : serverNow);
+  const elapsed = Math.max(0, serverNow - roundStart);
+  const length = Number.isFinite(snapshot?.matchSeconds) ? snapshot.matchSeconds : 180;
+  const left = Math.max(0, length - elapsed);
+  const mins = Math.floor(left / 60);
+  const secs = Math.floor(left % 60).toString().padStart(2, '0');
+  const clock = (snapshot?.overtime || s.overtimeActive) ? 'OVERTIME' : `${mins}:${secs}`;
+
+  return {
+    visible: true,
+    format: s.format ?? 'MATCH',
+    roundNumber: s.roundNumber ?? 1,
+    matchRounds: s.matchRounds ?? 3,
+    selectionEndsAt: s.selectionEndsAt ?? null,
+    scores,
+    myTeam,
+    teamLabel: isAzure ? 'AZURE' : 'CRIMSON',
+    isResetting,
+    countdownSec,
+    roundWinner: s.roundWinner ?? null,
+    clashActive: Boolean(s.clashActive),
+    overtimeActive: Boolean(s.overtimeActive),
+    zone: s.zone ?? null,
+    clock,
+  };
+}
+
+/** What the fallen are told in Siege Blades, where nobody returns before the round does. */
+export function siegeBladesOutText(snapshot, watching = null) {
+  const s = snapshot?.siegeBlades;
+  const last = s?.format === 'MATCH' && (s.roundNumber ?? 1) >= (s.matchRounds ?? 3);
+  return `${last ? 'OUT FOR THE FINAL ROUND' : 'OUT UNTIL NEXT ROUND'}${watching ? ` · WATCHING ${watching.toUpperCase()}` : ''}`;
+}
+
 export function matchInfoText(snapshot, serverNow) {
   if (snapshot?.tutorial) return 'GREENER PASTURES  ·  TUTORIAL';
   if (snapshot?.mode === 'PRACTICE') return 'PRACTICE YARD  ·  UNTIMED';
@@ -113,6 +167,30 @@ export function matchInfoText(snapshot, serverNow) {
   const clockStr = (snapshot?.overtime || snapshot?.objective?.overtime) ? 'OVERTIME' : `${mins}:${secs}`;
   if (snapshot?.mode === 'RESTLESS_DAY') return `RESTLESS DAY · DAYLIGHT REMAINING · ${clockStr}`;
   if (snapshot?.mode === 'HIGH_GROUNDS') return `THE HIGH GROUNDS · TERRITORY · ${clockStr}`;
+  if (snapshot?.mode === 'SIEGE_BLADES') {
+    const s = snapshot.siegeBlades;
+    const formatStr = s?.format === 'ENDLESS' ? 'ENDLESS EXHIBITION' : `${s?.matchRounds ?? 3} ROUNDS`;
+    const roundStr = `ROUND ${s?.roundNumber ?? 1}`;
+    const scoresStr = `AZURE ${s?.scores?.ATTACKERS ?? 0} · CRIMSON ${s?.scores?.DEFENDERS ?? 0}`;
+    const roundStart = Number.isFinite(s?.roundStartedAt) ? s.roundStartedAt : (Number.isFinite(snapshot?.matchStartedAt) ? snapshot.matchStartedAt : serverNow);
+    const roundSecs = Number.isFinite(snapshot?.matchSeconds) ? snapshot.matchSeconds : 180;
+    const roundLeft = Math.max(0, roundSecs - Math.max(0, serverNow - roundStart));
+    const sbClock = (snapshot?.overtime || s?.overtimeActive) ? 'OVERTIME' : `${Math.floor(roundLeft / 60)}:${Math.floor(roundLeft % 60).toString().padStart(2, '0')}`;
+    if (Number.isFinite(s?.selectionEndsAt)) {
+      return `CHOOSE YOUR SIEGE MACHINE · ROUND ${s.roundNumber} · ${scoresStr}`;
+    }
+    if (s?.roundResetCountdown != null) {
+      return `ROUND COMPLETE · ${scoresStr}`;
+    }
+    if (s?.overtimeActive) {
+      const contest = s.zone?.contested ? 'CONTESTED' : (s.zone?.controllingTeam ? `${s.zone.controllingTeam} ${s.zone.holdPercent}%` : 'UNCONTESTED');
+      return `SIEGE BLADES · OVERTIME ZONE [${contest}] · ${scoresStr}`;
+    }
+    if (s?.clashActive) {
+      return `⚡ CLASH START ⚡ · ${scoresStr}`;
+    }
+    return `SIEGE BLADES · ${formatStr} · ${roundStr} · ${scoresStr} · ${sbClock}`;
+  }
   if (snapshot?.mode === 'BREAKTHROUGH') {
     const obj = snapshot.objective;
     const objName = obj?.name ?? 'OBJECTIVE';
@@ -140,6 +218,7 @@ export class HUD {
     this.hurtEdge = document.querySelector('#hurt-edge');
     this.lowHealth = document.querySelector('#low-health');
     this.chillEdge = document.querySelector('#afflict-chill');
+    this.healEdge = document.querySelector('#afflict-heal');
     this.dash = document.querySelector('#dash-ability');
     const dashIcon = this.dash?.querySelector('.ability-icon');
     if (dashIcon) dashIcon.innerHTML = iconSvg('dash');
@@ -148,6 +227,39 @@ export class HUD {
     if (ultimateIcon) ultimateIcon.innerHTML = iconSvg('sunder');
     this.ultimateShown = 'sunder';
     this.ultimateReady = false;
+    // The same standard cooldown tile follows the operator between all
+    // three siege machines; it never replaces the Spellblade's own abilities.
+    this.flightSkillTile=document.createElement('div');
+    this.flightSkillTile.className='ability siege-skill-ability ready';
+    this.flightSkillTile.hidden=true;
+    this.flightSkillTile.innerHTML='<span class="ability-icon"></span><b>U</b><em>FIRE AWAY</em><strong>READY</strong>';
+    // Medescision's harpoon, let go and Leap, on the same tiles, before its Skill (desktop; touch has its buttons)
+    this.medescisionTiles=['fire','release','leap'].map((slot)=>{
+      const tile=document.createElement('div');
+      tile.className='ability siege-skill-ability med-control-ability ready';
+      tile.dataset.medControl=slot;
+      tile.hidden=true;
+      tile.innerHTML='<span class="ability-icon"></span><b></b><em></em><strong></strong>';
+      this.spell.parentElement?.append(tile);
+      return tile;
+    });
+    this.spell.parentElement?.append(this.flightSkillTile);
+    this.ballistaSweepTile=document.createElement('div');
+    this.ballistaSweepTile.className='ability siege-skill-ability siege-sweep-ability ready';
+    this.ballistaSweepTile.hidden=true;
+    this.ballistaSweepTile.innerHTML='<span class="ability-icon"></span><b>E</b><em>SHARP TURN</em><strong>READY</strong>';
+    this.ballistaSweepTile.querySelector('.ability-icon').innerHTML=iconSvg('siegeSweep');
+    this.flightSkillTile.parentElement?.append(this.ballistaSweepTile);
+    this.ballistaInstruments=document.createElement('div');
+    this.ballistaInstruments.className='ballista-desktop-instruments';
+    this.ballistaInstruments.hidden=true;
+    this.ballistaInstruments.innerHTML=
+      '<div class="bi-inst-chip" data-bi-inst="primary"><b>LMB</b><span data-bi-label>BOLT I</span><i data-bi-cd></i></div>'+
+      '<div class="bi-inst-chip" data-bi-inst="deploy"><b>X</b><span data-bi-label>DEPLOY</span></div>'+
+      '<div class="bi-inst-chip" data-bi-inst="secondary"><b>RMB</b><span data-bi-label>BOLT II</span></div>'+
+      '<div class="bi-inst-chip" data-bi-inst="focus" hidden><b>B</b><span data-bi-label>MAIN</span></div>'+
+      '<div class="bi-inst-chip" data-bi-inst="view"><b>Z</b><span data-bi-label>VIEW</span></div>';
+    this.flightSkillTile.parentElement?.append(this.ballistaInstruments);
     this.staggerTrack = document.querySelector('#stagger-track');
     this.staggerFill = document.querySelector('#stagger-fill');
     this.armour = document.querySelector('#health-armour');
@@ -206,6 +318,17 @@ export class HUD {
     this.siegeSight=document.createElement('div');this.siegeSight.className='siege-sight';this.siegeSight.hidden=true;
     this.siegeSight.innerHTML='<div class="siege-primary"><svg viewBox="0 0 40 40" aria-hidden="true"><path class="main-mark" d="M13 10H8V30H13M27 10H32V30H27M11 14V26M29 14V26"/><path class="upper-mark" d="M20 9L31 20L20 31L9 20ZM20 5V9M20 31V35"/></svg><b></b><small></small></div><div class="siege-secondary" aria-hidden="true">⌄</div>';
     this.root.append(this.siegeSight);
+    this.siegeContextPrompt=document.createElement('button');
+    this.siegeContextPrompt.type='button';
+    this.siegeContextPrompt.className='siege-context-prompt';
+    this.siegeContextPrompt.hidden=true;
+    this.siegeContextPrompt.disabled=true;
+    this.siegeContextPrompt.innerHTML='<strong></strong><small></small>';
+    this.siegeContextPrompt.addEventListener?.('click',()=>{
+      if(!this.siegeContextPrompt.disabled&&this.siegeContextAction)
+        this.onSiegeContextAction?.(this.siegeContextAction);
+    });
+    this.root.append(this.siegeContextPrompt);
     this.flash = document.querySelector('#status-flash');
     this.subtitleLine = document.querySelector('#subtitle');
     this.deathCard = document.querySelector('#death-card');
@@ -221,31 +344,57 @@ export class HUD {
     this.preparedPanel = document.createElement('div');
     this.preparedPanel.className = 'prepared-spells';
     this.preparedPanel.hidden = true;
+    this.siegeBladesHud = document.createElement('div');
+    this.siegeBladesHud.id = 'siege-blades-hud';
+    this.siegeBladesHud.className = 'siege-blades-hud hidden';
+    this.siegeBladesHud.innerHTML = `
+      <div class="sb-header">
+        <span class="sb-badge" data-sb-format>ROUND 1 OF 3</span>
+        <span class="sb-clock" data-sb-clock>3:00</span>
+      </div>
+      <div class="sb-score-row">
+        <div class="sb-team-score sb-azure"><span class="sb-team-tag">AZURE</span><b data-sb-azure>0</b></div>
+        <div class="sb-vs">VS</div>
+        <div class="sb-team-score sb-crimson"><b data-sb-crimson>0</b><span class="sb-team-tag">CRIMSON</span></div>
+      </div>
+      <div class="sb-banner hidden" data-sb-banner></div>
+      <div class="sb-overtime hidden" data-sb-overtime>
+        <div class="sb-ot-title"><span>OVERTIME ENGAGEMENT ZONE</span><strong data-sb-ot-status>UNCONTESTED</strong></div>
+        <div class="sb-ot-track"><div class="sb-ot-fill" data-sb-ot-fill style="width:0%"></div></div>
+        <small class="sb-ot-hint hidden" data-sb-ot-hint>ALTITUDE LIMIT 4m · DESCENT REQUIRED TO CONTEST</small>
+      </div>
+    `;
     this.statusStack = document.createElement('div');
     this.statusStack.className = 'hud-status-stack';
-    this.statusStack.append(this.matchInfo, this.duelScore, this.breakthroughHud, this.preparedPanel);
+    this.statusStack.append(this.matchInfo, this.duelScore, this.breakthroughHud, this.siegeBladesHud, this.preparedPanel);
+    this.siegeMachinePicker = new SiegeMachinePicker(this.root, machine => this.onSiegeMachineChosen?.(machine), {
+      selections: () => this.siegeSkillSelections?.() ?? {}, onSkill: (slot, skill) => this.onSiegeSkillPicked?.(slot, skill) });
     this.ballistaPanel = document.createElement('div');
     this.ballistaPanel.className = 'ballista-hud';
     this.ballistaPanel.hidden = true;
     this.ballistaPanel.innerHTML = '<strong></strong><span></span><label class=drive-pressure hidden>DRIVE PRESSURE <output></output><progress max=100></progress></label><small></small>';
     this.statusStack.append(this.ballistaPanel);
-    this.flightPanel = document.createElement('div');
-    this.flightPanel.className = 'flight-hud';
-    this.flightPanel.hidden = true;
-    this.flightPanel.innerHTML = `
-      <div class="flight-hud-strip">
-        <div class="flight-metric hull"><label>HULL</label><div class="flight-bar-wrap"><progress max="250" value="250" data-flight-hull-bar></progress><b><output data-flight-hull>250</output></b></div></div>
-        <div class="flight-metric charge"><label>CHARGE</label><div class="flight-bar-wrap"><progress max="100" value="100" data-flight-charge-bar></progress><b><output data-flight-charge>100</output></b></div></div>
-        <div class="flight-metric rotor"><label>ROTOR</label><b><output data-flight-rotor>100</output>%</b><small><output data-flight-rpm>0</output> RPM</small></div>
-        <div class="flight-metric alt"><label>ALT</label><b><output data-flight-alt>0.0</output>m</b></div>
-        <div class="flight-metric ammo"><label>AMMO</label><b><output data-flight-ammo>${FLIGHT_REPEATER.capacity}</output></b><small data-flight-debt></small></div>
-        <div class="flight-metric skill"><label>SKILL</label><b data-flight-skill>READY</b></div>
-      </div>
-      <div class="flight-warning-banner" hidden data-flight-warning></div>
-      <small class="flight-controls-hint" data-flight-controls></small>
+    this.uprootedOutriggersPanel=document.createElement('div');
+    this.uprootedOutriggersPanel.className='uprooted-outriggers-indicator';
+    this.uprootedOutriggersPanel.hidden=true;
+    this.uprootedOutriggersPanel.setAttribute('role','status');
+    this.uprootedOutriggersPanel.innerHTML='<strong>OUTRIGGERS UPROOTED</strong><span></span><progress max="1" value="1"></progress>';
+    this.root.append(this.uprootedOutriggersPanel);
+    // Flight instruments belong beside personal health, not in a second
+    // six-column panel over the forward sightline. Skill readiness lives on
+    // its actual button; the mounted machine gauge continues to show hull.
+    this.flightChargeRail = document.createElement('div');
+    this.flightChargeRail.className = 'flight-charge-rail';
+    this.flightChargeRail.hidden = true;
+    this.flightChargeRail.innerHTML = `
+      <div class="flight-charge-heading"><span>FLIGHT CHARGE</span><output data-flight-charge>100</output></div>
+      <div class="flight-charge-track"><div class="flight-charge-fill" data-flight-charge-fill></div></div>
+      <div class="flight-mini-telemetry"><span>ALT <output data-flight-alt>0.0</output>m</span><span>SPIN <output data-flight-rpm>0</output> RPM</span><span class="flight-desktop-ammo">AMMO <output data-flight-ammo>${FLIGHT_REPEATER.capacity}</output></span></div>
+      <small class="flight-inline-warning" hidden data-flight-warning></small>
     `;
-    this.statusStack.append(this.flightPanel);
+    this.guardBlock.append(this.flightChargeRail);
     this.root.append(this.statusStack);
+    this.afflictionPanel = new AfflictionPanel(this.root);
     this.trialPanel = document.createElement('div');
     this.trialPanel.className = 'renown-trial-hud';
     this.trialPanel.id = 'renown-trial-hud';
@@ -264,15 +413,91 @@ export class HUD {
     this.machineGauge.className = 'machine-gauge';
     this.machineGauge.hidden = true;
     this.machineGauge.setAttribute('role','meter');
+    // A faceted three-member structural arch for each independent flight
+    // brace. No additional virtual hit points: every number is server HP.
+    const flightBrace=(side,short)=>`
+      <div class="flight-brace-widget flight-brace-${side}" data-brace-side="${side}">
+        <svg class="flight-brace-arch" viewBox="0 0 76 45" aria-hidden="true">
+          <path class="flight-brace-panel flight-brace-leg" d="M3 41 11 16 24 8 29 16 20 23 12 43Z"/>
+          <path class="flight-brace-panel flight-brace-cap" d="M22 8H52L61 16 54 23H21L14 16Z"/>
+          <path class="flight-brace-panel flight-brace-leg" d="M52 8 65 16 73 41 64 43 56 23 47 16Z"/>
+          <path class="flight-brace-ridge" d="M11 40 18 20 24 15H51L58 20 65 40"/>
+        </svg>
+        <div class="flight-brace-reading"><span>${short} BRACE</span><b data-brace-hp>80/80</b></div>
+        <div class="flight-brace-track"><i data-brace-fill></i></div>
+      </div>`;
+    // Compact miniature top-down schematic (reduces vertical footprint by ~48%
+    // vs stacked text rows while preserving all 6 wheels + 4 outriggers + HP tooltips).
+    const wheelSpots=[
+      {id:'Wheel_FL',x:12,y:12},{id:'Wheel_FR',x:52,y:12},
+      {id:'Wheel_ML',x:12,y:21},{id:'Wheel_MR',x:52,y:21},
+      {id:'Wheel_RL',x:12,y:30},{id:'Wheel_RR',x:52,y:30},
+    ];
+    const stabSpots=[
+      {id:'Stabilizer_FL',x:4,y:6,w:10,h:4,ax:17,ay:10},
+      {id:'Stabilizer_FR',x:50,y:6,w:10,h:4,ax:47,ay:10},
+      {id:'Stabilizer_RL',x:4,y:32,w:10,h:4,ax:17,ay:32},
+      {id:'Stabilizer_RR',x:50,y:32,w:10,h:4,ax:47,ay:32},
+    ];
+    const bibyeSchematic=
+      '<div class="bibye-parts bibye-schematic" data-bibye-parts data-mode="MOBILE" hidden>'+
+        '<svg viewBox="0 0 64 42" class="bibye-schematic-svg" aria-hidden="true">'+
+          '<path class="bibye-schem-bow" d="M18 11 Q32 3 46 11"/>'+
+          '<rect class="bibye-schem-hull" x="21" y="9" width="22" height="24" rx="2"/>'+
+          '<line class="bibye-schem-rail" x1="32" y1="4" x2="32" y2="36"/>'+
+          stabSpots.map(s=>`<g class="bibye-part bibye-part-stab" data-part-id="${s.id}" data-part-state="intact" style="--ax:${s.ax}px;--ay:${s.ay}px"><rect x="${s.x}" y="${s.y}" width="${s.w}" height="${s.h}" rx="1.2"/></g>`).join('')+
+          wheelSpots.map(w=>`<g class="bibye-part bibye-part-wheel" data-part-id="${w.id}" data-part-state="intact"><rect x="${w.x-3}" y="${w.y-3.5}" width="6" height="7" rx="1.2"/></g>`).join('')+
+        '</svg>'+
+      '</div>';
+    this.partLastHp=new Map();
+    this.partHitTimers=new Map();
+    const dragoonDeckHtml =
+      '<div class="dragoon-deck" data-dragoon-deck hidden>' +
+        '<div class="dragoon-crew-pod" data-dragoon-crew>' +
+          '<div class="dragoon-crew-grid">' +
+            '<div class="dragoon-seat" data-seat="L1"><i></i><b>L1</b><svg viewBox="0 0 24 24" class="dragoon-inf-ring"><circle class="ring-bg" cx="12" cy="12" r="10"/><circle class="ring-arc" cx="12" cy="12" r="10"/></svg></div>' +
+            '<div class="dragoon-seat" data-seat="R1"><i></i><b>R1</b><svg viewBox="0 0 24 24" class="dragoon-inf-ring"><circle class="ring-bg" cx="12" cy="12" r="10"/><circle class="ring-arc" cx="12" cy="12" r="10"/></svg></div>' +
+            '<div class="dragoon-seat is-op" data-seat="OP"><i></i><b>OP</b><svg viewBox="0 0 24 24" class="dragoon-inf-ring"><circle class="ring-bg" cx="12" cy="12" r="10"/><circle class="ring-arc" cx="12" cy="12" r="10"/></svg></div>' +
+            '<div class="dragoon-seat" data-seat="L2"><i></i><b>L2</b><svg viewBox="0 0 24 24" class="dragoon-inf-ring"><circle class="ring-bg" cx="12" cy="12" r="10"/><circle class="ring-arc" cx="12" cy="12" r="10"/></svg></div>' +
+            '<div class="dragoon-seat" data-seat="R2"><i></i><b>R2</b><svg viewBox="0 0 24 24" class="dragoon-inf-ring"><circle class="ring-bg" cx="12" cy="12" r="10"/><circle class="ring-arc" cx="12" cy="12" r="10"/></svg></div>' +
+          '</div>' +
+          '<div class="dragoon-inf-strip" data-dragoon-infusions></div>' +
+        '</div>' +
+        '<div class="dragoon-bars">' +
+          '<div class="dragoon-bar-row"><div class="dragoon-bar-head"><span>HULL</span><output data-dg-hull-val></output></div><div class="dragoon-track"><div class="dragoon-fill is-hull" data-dg-hull-fill></div></div></div>' +
+          '<div class="dragoon-bar-row"><div class="dragoon-bar-head"><span>FUEL</span><output data-dg-fuel-val></output></div><div class="dragoon-track is-fuel"><div class="dragoon-fill is-fuel" data-dg-fuel-fill></div><div class="dragoon-fuel-disabled" data-dg-fuel-disabled></div></div></div>' +
+          '<div class="dragoon-bar-row"><div class="dragoon-bar-head"><span>FURNACE</span><output data-dg-heat-val></output></div><div class="dragoon-track is-heat"><div class="dragoon-heat-overzone" data-dg-heat-overzone></div><div class="dragoon-fill is-heat" data-dg-heat-fill></div><div class="dragoon-fill is-heat-over" data-dg-heat-overfill></div><i class="dragoon-heat-danger-tick" data-dg-heat-tick></i></div></div>' +
+          '<div class="dragoon-comp-strip" data-dragoon-comps></div>' +
+        '</div>' +
+        '<div class="dragoon-deck-actions" data-dragoon-actions>' +
+          '<div class="dragoon-act" data-dg-act="spray"><em></em><b>LMB</b><small></small></div>' +
+          '<div class="dragoon-act" data-dg-act="leap"><em></em><b>SPC</b><small></small></div>' +
+          '<div class="dragoon-act" data-dg-act="steam"><em></em><b>RMB</b><small></small></div>' +
+          '<div class="dragoon-act" data-dg-act="campFire"><em></em><b>C</b><small></small></div>' +
+          '<div class="dragoon-act is-skill" data-dg-act="skill"><em></em><b>U</b><small></small></div>' +
+          '<div class="dragoon-act is-rite" data-dg-act="rite" hidden><em></em><b>R</b><small></small></div>' +
+          '<div class="dragoon-act is-pax" data-dg-act="leave" hidden><em></em><b>T</b><small>EVAC</small></div>' +
+        '</div>' +
+      '</div>';
     this.machineGauge.innerHTML =
       '<div class="machine-pitch"><i class="machine-pitch-line"></i><output data-ram-pitch>0°</output></div>'+ 
       '<small class="machine-piston" data-machine-piston></small>'+
       '<div class="machine-health-assembly">'+
+        flightBrace('left','L')+
         '<div class="machine-health-main"><div class="machine-health-head"><b data-machine-name></b><output data-machine-hp></output></div>'+
-        '<div class="machine-health-track"><div class="machine-health-fill" data-machine-fill></div></div></div>'+
+        '<div class="machine-health-track"><div class="machine-health-fill" data-machine-fill></div></div>'+
+        '<div class="flight-rotor-mini"><span>ROTOR <output data-flight-rotor-hp>100/100</output></span><div class="flight-rotor-track"><i data-flight-rotor-fill></i></div></div>'+
+        '<div class="machine-reserves" data-machine-reserves>'+
+          [0,1].map(i=>'<div class="machine-reserve" data-reserve="'+i+'"><span><b data-reserve-name></b> <output data-reserve-value></output></span><div class="machine-reserve-track"><i data-reserve-fill></i></div></div>').join('')+
+        '</div>'+
+        '</div>'+
+        bibyeSchematic+
+        flightBrace('right','R')+
         '<div class="machine-component"><div class="machine-health-head"><b data-component-name></b><output data-component-hp></output></div>'+
         '<div class="machine-health-track"><div class="machine-health-fill" data-component-fill></div></div></div>'+
-      '</div><small class="machine-gauge-context" data-machine-context></small>';
+      '</div>'+
+      dragoonDeckHtml+
+      '<small class="machine-gauge-context" data-machine-context></small>';
     this.root.append(this.machineGauge);
     // Track real wrapping as subtitles change, including multi-beat lines and
     // changes in viewport width. The health gauge reserves the measured room.
@@ -282,6 +507,8 @@ export class HUD {
     // Health is anchored to the bottom safe area. Its ACTUAL wrapped height,
     // not a guessed number, reserves a separate subtitle lane above it.
     this.captionResize?.observe(this.machineGauge);
+    this.laneResize = globalThis.ResizeObserver ? new ResizeObserver(() => this.#syncGaugeLane()) : null;
+    globalThis.addEventListener?.('resize', () => this.#syncGaugeLane());
     this.driveHousing = document.createElement('div');
     this.driveHousing.className = 'drive-housing';
     this.driveHousing.hidden = true;
@@ -301,11 +528,13 @@ export class HUD {
     // with a mouse and keyboard, the prepared spells stand as a rack of tiles over the Q, E and R tiles (on touch they
     // keep their own place: the touch layout has no ability tiles)
     this.abilityRow = this.spell?.parentElement ?? null;
+    if (this.abilityRow) this.laneResize?.observe(this.abilityRow);
     this.preparedDocked = false;
   }
 
   show() { this.root.classList.remove('hidden'); this.root.setAttribute('aria-hidden', 'false'); }
-  hide() { this.root.classList.add('hidden'); this.root.setAttribute('aria-hidden', 'true'); this.clearHit(); }
+  hide() { this.root.classList.add('hidden'); this.root.setAttribute('aria-hidden', 'true'); this.clearHit(); this.afflictionPanel.clear(); this.siegeMachinePicker.hide(); this.root.classList.remove('siege-choosing'); globalThis.document?.body?.classList.remove('siege-drafting'); }
+  cycleAfflictionDetails() { this.afflictionPanel.cycle(); }
   setPointerLocked(locked) {
     this.pointerHint.classList.toggle('hidden', Boolean(locked) || Boolean(this.suppressPointerHint));
     this.root.classList.toggle('pointer-locked', Boolean(locked));
@@ -317,12 +546,25 @@ export class HUD {
   }
 
   update(local, snapshot, serverNow) {
-    if (!local) return;
+    if (!local) { this.afflictionPanel.clear(); this.siegeMachinePicker.hide(); this.root.classList.remove('siege-choosing'); return; }
+    const choosing = this.siegeMachinePicker.update(snapshot, local.id, serverNow);
+    this.root.classList.toggle('siege-choosing', choosing);
+    // (a Siege round opens on its draft, which names the arena: the full-screen arena gate would hide its first seconds)
+    globalThis.document?.body?.classList.toggle('siege-drafting', choosing);
+    this.afflictionPanel.update(local, serverNow);
     const hp = Math.max(0, Math.min(100, local.health));
-    this.healthValue.textContent = String(Math.ceil(hp));
+    const drag = (local.operatingDragOonId || local.aboardDragOonId) ? ' · DRAG-OON THERMAL' : '';
+    const maxCap = Number.isFinite(local.maxHealth) && local.maxHealth < 100 ? ` [MAX ${Math.ceil(local.maxHealth)}]` : '';
+    this.healthValue.textContent = `${Math.ceil(hp)}${maxCap}`;
     this.healthFill.style.width = `${hp}%`;
+    this.armour?.classList.toggle('max-hp-reduced', Number.isFinite(local.maxHealth) && local.maxHealth < 99.5);
+    this.armour?.setAttribute('data-max-hp-title', drag);
+    // The invulnerable 1-HP segment is a real part of the health bar, not
+    // an on-screen warning. Its state is the same pure rule as the host's.
+    this.armour?.classList.toggle('steel-floor',oneHitSteelFloorActive(local,serverNow));
     this.displayedTrail += (hp - this.displayedTrail) * 0.035;
-    if (hp < this.displayedTrail) this.displayedTrail = Math.max(hp, this.displayedTrail - 0.25);
+    if (!local.alive || hp <= 0) this.displayedTrail = 0;
+    else if (hp < this.displayedTrail) this.displayedTrail = Math.max(hp, this.displayedTrail - 0.25);
     else this.displayedTrail = hp;
     this.healthTrail.style.width = `${this.displayedTrail}%`;
     // badly hurt: the edges of the view keep a slow pulse, stronger the lower it gets
@@ -375,7 +617,7 @@ export class HUD {
     this.spell.classList.toggle('preselect', prepared.phase === 'startup');
     // Flight to the Valkyrie uses the very same configurable E binding, not
     // the Spellblade's ground Dash cooldown. Give it a real visible tile.
-    const flightMachine=inFlight?snapshot?.fightFlight:null;
+    const flightMachine=inFlight?(snapshot?.machines?.find(m=>m?.id===local.operatingFightFlightId)??snapshot?.fightFlight):null;
     const dashFace=inFlight?'flightDash':'dash';
     if(this.dash.dataset.face!==dashFace){
       this.dash.dataset.face=dashFace;
@@ -399,15 +641,21 @@ export class HUD {
         .sort((a,b)=>a.distance-b.distance)[0];
       if(nearby && nearby.distance<22) this.matchInfo.textContent += ' · '+nearby.spell.toUpperCase()+' '+Math.round(nearby.distance)+'m';
     }
-    const siege = fightFlightHudView(local,snapshot,serverNow,this.ballistaControls)??soFistHudView(local,snapshot,serverNow,this.ballistaControls)??biByeHudView(local, snapshot, serverNow, this.ballistaControls);
-    this.root.classList.toggle('ballista-mounted', Boolean(local?.alive && (local.operatingBallistaId||local.operatingRamId||local.operatingFightFlightId)));
+    const siege = dragOonHudView(local,snapshot,serverNow,this.ballistaControls)??fightFlightHudView(local,snapshot,serverNow,this.ballistaControls)??soFistHudView(local,snapshot,serverNow,this.ballistaControls)??biByeHudView(local, snapshot, serverNow, this.ballistaControls);
+    const inDragOon=Boolean(local?.alive&&(local.operatingDragOonId||local.aboardDragOonId));
+    this.root.classList.toggle('ballista-mounted', Boolean(local?.alive && (local.operatingBallistaId||local.operatingRamId||local.operatingFightFlightId||inDragOon||local.operatingMedescisionId)));
     this.root.classList.toggle('flight-mounted', Boolean(local?.alive && local.operatingFightFlightId));
-    const gauge = machineGaugeView(local, snapshot, serverNow);
-    this.root.classList.toggle('ram-mounted', gauge?.kind === 'ram');
+    this.root.classList.toggle('dragoon-mounted', inDragOon);
+    this.root.classList.toggle('medescision-mounted', Boolean(local?.alive && local.operatingMedescisionId));
+    this.root.classList.toggle('dragoon-passenger', Boolean(local?.alive && local.aboardDragOonId));
+    const gauge = machineGaugeView(local, snapshot, serverNow, this.ballistaControls);
+    this.root.classList.toggle('ram-mounted', gauge?.kind === 'ram' || gauge?.kind === 'dragoon');
     const gaugeVisibilityChanged = this.machineGauge.hidden !== !gauge;
     this.machineGauge.hidden = !gauge;
     if (gaugeVisibilityChanged) this.#syncMachineCaptionClearance();
-    this.driveHousing.hidden = !gauge?.pressure;
+    if (gaugeVisibilityChanged || (gauge && this.machineGauge.dataset.kind !== gauge.kind)) this.#gaugeLaneDue = true;
+    this.driveHousing.hidden = !gauge?.pressure || gauge?.kind === 'dragoon';
+    if (this.#gaugeLaneDue) { this.#gaugeLaneDue = false; queueMicrotask(() => this.#syncGaugeLane()); }
     if (gauge) {
       const el = this.machineGauge;
       el.classList.toggle('gauge-new', el.dataset.machineId !== String(gauge.id));
@@ -432,20 +680,214 @@ export class HUD {
           machineGaugeNumber(gauge.component.health) + '/' + machineGaugeNumber(gauge.component.maxHealth);
         el.querySelector('[data-component-fill]').style.width = gauge.component.percent.toFixed(2) + '%';
       }
+      if(gauge.kind==='ballista'){
+        const parts=el.querySelector('[data-bibye-parts]');
+        parts.hidden=!(gauge.parts?.wheels?.length||gauge.parts?.stabilizers?.length);
+        parts.dataset.mode=gauge.mode??'MOBILE';
+        for(const part of [...(gauge.parts?.wheels??[]),...(gauge.parts?.stabilizers??[])]){
+          const widget=parts.querySelector('[data-part-id="'+part.id+'"]');
+          if(!widget)continue;
+          const prevHp=this.partLastHp.get(part.id);
+          if(prevHp!=null&&part.health<prevHp){
+            widget.classList.add('part-hit');
+            clearTimeout(this.partHitTimers.get(part.id));
+            this.partHitTimers.set(part.id,setTimeout(()=>widget.classList.remove('part-hit'),650));
+          }
+          this.partLastHp.set(part.id,part.health);
+          widget.dataset.partState=part.state;
+          const fill=widget.querySelector('[data-part-fill]');
+          if(fill)fill.style.width=part.percent.toFixed(2)+'%';
+          widget.style.setProperty('--hp-frac',(part.percent/100).toFixed(3));
+          const label=part.id.replace('_',' ')+' · '+
+            machineGaugeNumber(part.health)+'/'+machineGaugeNumber(part.maxHealth)+' HP';
+          widget.setAttribute('title',label);
+          widget.setAttribute('aria-label',label);
+        }
+      }
+      if(gauge.kind==='flight'){
+        for(const [side,data] of Object.entries(gauge.braces??{})){
+          const arch=el.querySelector('[data-brace-side="'+side+'"]');
+          if(!arch||!data)continue;
+          arch.dataset.state=data.state;
+          arch.style.setProperty('--brace-steel',Math.max(0,Math.min(1,data.steel??0)).toFixed(3));
+          arch.setAttribute('aria-label',data.label+' '+machineGaugeNumber(data.health)+
+            ' of '+machineGaugeNumber(data.maxHealth)+' HP');
+          arch.querySelector('[data-brace-hp]').textContent=
+            machineGaugeNumber(data.health)+'/'+machineGaugeNumber(data.maxHealth);
+          arch.querySelector('[data-brace-fill]').style.width=data.percent.toFixed(2)+'%';
+        }
+        const rotor=gauge.component;
+        if(rotor){
+          el.querySelector('[data-flight-rotor-hp]').textContent=
+            machineGaugeNumber(rotor.health)+'/'+machineGaugeNumber(rotor.maxHealth);
+          el.querySelector('[data-flight-rotor-fill]').style.width=rotor.percent.toFixed(2)+'%';
+        }
+      }
+      if (gauge.reserves) {
+        gauge.reserves.forEach((meter, i) => {
+          const row = el.querySelector('[data-reserve="' + i + '"]');
+          if (!row) return;
+          row.dataset.name = meter.label.toLowerCase();
+          row.querySelector('[data-reserve-name]').textContent = meter.label;
+          row.querySelector('[data-reserve-value]').textContent = machineGaugeNumber(meter.value) + '/' + machineGaugeNumber(meter.max);
+          row.querySelector('[data-reserve-fill]').style.width = meter.percent.toFixed(2) + '%';
+          row.setAttribute('aria-label', meter.label + ' ' + machineGaugeNumber(meter.value) + ' of ' + machineGaugeNumber(meter.max));
+        });
+      }
       if (gauge.kind === 'ram') {
         const pitch = Math.round(gauge.pitch);
         el.querySelector('[data-ram-pitch]').textContent = (pitch > 0 ? '+' : '') + pitch + '°';
         el.style.setProperty('--ram-pitch', Math.max(-10, Math.min(50, gauge.pitch)).toFixed(2) + 'deg');
       }
-      if (gauge.pressure) {
+      if (gauge.pressure && gauge.kind !== 'dragoon') {
+        this.driveHousing.dataset.kind = gauge.kind;
+        this.driveHousing.classList.toggle('overheated', Boolean(gauge.pressure.overheated));
+        this.driveHousing.querySelector('.drive-housing-head b').textContent = gauge.pressure.label ?? 'DRIVE PRESSURE';
         this.driveHousing.querySelector('[data-drive-value]').textContent =
           machineGaugeNumber(gauge.pressure.value) + '/' + machineGaugeNumber(gauge.pressure.max);
         this.driveHousing.querySelector('[data-drive-fill]').style.width = gauge.pressure.percent.toFixed(2) + '%';
       }
+      const dgDeck = el.querySelector('[data-dragoon-deck]');
+      const dgAsm = el.querySelector('.machine-health-assembly');
+      if (dgDeck && dgAsm) {
+        const isDg = gauge.kind === 'dragoon' && Boolean(gauge.deck);
+        dgDeck.hidden = !isDg;
+        dgAsm.hidden = isDg;
+        if (isDg) this.#renderDragOonDeck(dgDeck, gauge.deck);
+      }
     }
     const isFlight = Boolean(siege?.isFlight);
-    this.ballistaPanel.hidden = !siege || isFlight || gauge?.kind === 'ram';
-    this.flightPanel.hidden = !siege || !isFlight;
+    const medMine=local?.alive&&local.operatingMedescisionId&&!this.ballistaControls?.touch
+      ?(snapshot?.medescisions?.find((m)=>m.id===local.operatingMedescisionId)
+        ??(snapshot?.medescision?.id===local.operatingMedescisionId?snapshot.medescision:null)):null;
+    const medTiles=medescisionControlTiles(medMine,this.ballistaControls?.bindings);
+    this.medescisionTiles.forEach((tile,i)=>{
+      const view=medTiles?.[i];
+      tile.hidden=!view;
+      if(!view)return;
+      if(tile.dataset.icon!==view.icon){tile.dataset.icon=view.icon;tile.querySelector('.ability-icon').innerHTML=iconSvg(view.icon);}
+      tile.querySelector('b').textContent=view.key;
+      tile.querySelector('em').textContent=view.name;
+      this.#ability(tile,view.remaining,view.total);
+      tile.querySelector('strong').textContent=view.state;
+      tile.classList.toggle('active',view.active);
+      tile.classList.toggle('blocked',view.blocked);
+      tile.title=view.hint;
+    });
+    const mountedSkill=mountedSiegeSkillTile(local,snapshot,serverNow);
+    this.flightSkillTile.hidden=!mountedSkill || gauge?.kind === 'dragoon';
+    if(mountedSkill){
+      const tile=this.flightSkillTile;
+      const glyph=isFlight&&siege.skillIcon?siege.skillIcon:mountedSkill.icon;
+      if(tile.dataset.icon!==glyph){
+        tile.dataset.icon=glyph;
+        tile.querySelector('.ability-icon').innerHTML=iconSvg(glyph);
+      }
+      tile.querySelector('em').textContent=mountedSkill.name;
+      // (Medescision's Skill is on its Dash key, E, as well: that is the one shown)
+      const binds=this.ballistaControls?.bindings;
+      const bound=mountedSkill.kind==='medescision'?(binds?.dash?.[0]??'KeyE'):binds?.siegeSkill?.[0];
+      tile.querySelector('b').textContent=bound?bound.replace(/^Key/,'').replace(/^Digit/,''):'U';
+      this.#ability(tile,mountedSkill.active?0:mountedSkill.remaining,mountedSkill.total);
+      tile.classList.toggle('active',mountedSkill.active);
+      tile.classList.toggle('blocked',Boolean(mountedSkill.blocked));
+      tile.classList.toggle('wide-name',mountedSkill.kind==='medescision');
+      tile.querySelector('strong').textContent=mountedSkill.state==='COOLDOWN'
+        ?'COOLING':mountedSkill.state;
+      tile.title=mountedSkill.hint;
+    }
+    // Mounted players already have HP/parts, U Skill and E Sharp Turn tiles.
+    // The old 330px black instruction placard obscured the forward aim.
+    this.ballistaPanel.hidden = !siege || Boolean(local.operatingBallistaId) ||
+      Boolean(local.operatingRamId) || isFlight || gauge?.kind === 'ram' || gauge?.kind === 'dragoon';
+    const prompt=hellpingContextPrompt(local,snapshot,this.ballistaControls?.bindings,serverNow)??restlessContextPrompt(local,snapshot,this.ballistaControls?.bindings);
+    this.siegeContextPrompt.hidden=!prompt;
+    this.siegeContextAction=prompt?.action??null;
+    this.siegeContextPrompt.disabled=!prompt?.action;
+    this.siegeContextPrompt.classList.toggle('is-actionable',Boolean(prompt?.action));
+    if(prompt){
+      this.siegeContextPrompt.dataset.kind=prompt.kind;
+      this.siegeContextPrompt.setAttribute('aria-label',prompt.label+' · '+prompt.detail);
+      this.siegeContextPrompt.querySelector('strong').textContent=prompt.label;
+      this.siegeContextPrompt.querySelector('small').textContent=prompt.detail;
+    }
+    const bow=local.alive&&local.operatingBallistaId?(snapshot?.machines?.find(m=>m?.id===local.operatingBallistaId)??snapshot?.bibyeBallista):null;
+    this.ballistaSweepTile.hidden=!bow;
+    if(bow){
+      const sweep=biByeSweepCooldownView(bow,serverNow);
+      this.#ability(this.ballistaSweepTile,sweep.remaining,sweep.total);
+      const key=this.ballistaControls?.bindings?.siegeSweep?.[0];
+      this.ballistaSweepTile.querySelector('b').textContent=key
+        ?key.replace(/^Key/,'').replace(/^Digit/,''):'E';
+      const active=Boolean(bow.sweep);
+      this.ballistaSweepTile.classList.toggle('active',active);
+      this.ballistaSweepTile.querySelector('strong').textContent=
+        active?(bow.sweep.phase==='settle'?'SETTLING':'TURNING'):
+        sweep.remaining>.01?sweep.remaining.toFixed(1)+'s':'READY';
+      this.ballistaSweepTile.title='A Sharp Turn · shares Bolt II recovery';
+    }
+    const inst=bow?biByeDesktopInstruments(bow,serverNow,this.ballistaControls):null;
+    this.ballistaInstruments.hidden=!inst||Boolean(this.ballistaControls?.touch);
+    if(inst&&!this.ballistaControls?.touch){
+      const setChip=(name,keyTxt,labelTxt,{cd=0,disabled=false,hidden=false,state=''}={})=>{
+        const chip=this.ballistaInstruments.querySelector(`[data-bi-inst="${name}"]`);
+        if(!chip)return;
+        chip.hidden=hidden;
+        if(hidden)return;
+        chip.querySelector('b').textContent=keyTxt;
+        chip.querySelector('[data-bi-label]').textContent=labelTxt;
+        chip.classList.toggle('is-disabled',Boolean(disabled));
+        chip.dataset.state=state;
+        const bar=chip.querySelector('[data-bi-cd]');
+        if(bar)bar.style.setProperty('--cd',String(Math.max(0,Math.min(1,cd))));
+      };
+      setChip('primary',inst.primary.key,inst.primary.label,{
+        cd:inst.primary.total>0?inst.primary.remaining/inst.primary.total:0,
+        state:inst.primary.busy?'busy':inst.primary.remaining>.01?'cooling':'ready',
+      });
+      setChip('deploy',inst.deploy.key,inst.deploy.label,{
+        disabled:inst.deploy.disabled,state:inst.deploy.state.toLowerCase(),
+      });
+      setChip('secondary',inst.secondary.key,inst.secondary.label,{
+        state:inst.secondary.remaining>.01?'cooling':'ready',
+      });
+      setChip('focus',inst.secondary.focusKey,inst.secondary.focusTarget+' FOCUS',{
+        hidden:!inst.secondary.focusAvailable,
+      });
+      setChip('view',inst.view.key,inst.view.label);
+    }
+    // the Practice Yard: a machine's attack and Skill go on regardless; the brass ∞ says so (siegePracticeMarks.mjs)
+    const yard=siegePracticeMarks(local,snapshot,serverNow);
+    this.medescisionTiles[0]?.classList.toggle('practice',yard.attack);
+    this.flightSkillTile.classList.toggle('practice',yard.skill&&!this.flightSkillTile.hidden);
+    this.ballistaInstruments.querySelector('[data-bi-inst="primary"]')?.classList.toggle('siege-practice',yard.attack);
+    this.ballistaInstruments.querySelector('[data-bi-inst="secondary"]')?.classList.toggle('siege-practice',yard.skill);
+    this.flightChargeRail?.querySelector('.flight-desktop-ammo')?.classList.toggle('siege-practice',yard.attack&&isFlight);
+    this.root.querySelector('[data-dg-act="spray"]')?.classList.toggle('siege-practice',yard.attack);
+    this.root.querySelector('[data-dg-act="skill"]')?.classList.toggle('siege-practice',yard.skill);
+    this.root.querySelector('[data-dg-act="steam"]')?.classList.toggle('siege-practice',Boolean(yard.steam));
+    const rowWidthNow=this.abilityRow?.offsetWidth??0;
+    if(rowWidthNow!==this.lastAbilityRowWidth){
+      this.lastAbilityRowWidth=rowWidthNow;
+      this.#syncGaugeLane();
+    }
+    this.flightChargeRail.hidden = !siege || !isFlight;
+    const uprootedBallista=local?.alive&&local.operatingBallistaId
+      ? (snapshot?.machines?.find(m=>m&&m.id===local.operatingBallistaId)??snapshot?.bibyeBallista):null;
+    const uprootedUntil=uprootedBallista?.outriggersDislodgedUntil;
+    const uprootedVisible=uprootedBallista&&
+      Number.isFinite(uprootedUntil)&&uprootedUntil>serverNow;
+    this.uprootedOutriggersPanel.hidden=!uprootedVisible;
+    if(uprootedVisible){
+      this.uprootedOutriggersPanel.querySelector('span').textContent=
+        uprootedBallista.mode==='RETRACTING'
+          ?'SUPPORTS TORN FREE · FALLING TO WHEELS'
+          :'MOBILE MODE · REDEPLOY RECOVERING';
+      const at=Number.isFinite(uprootedBallista.outriggersDislodgedAt)
+        ?uprootedBallista.outriggersDislodgedAt:serverNow;
+      const fraction=Math.max(0,Math.min(1,(uprootedUntil-serverNow)/Math.max(.01,uprootedUntil-at)));
+      this.uprootedOutriggersPanel.querySelector('progress').value=fraction;
+    }
     if (siege && !isFlight) {
       this.ballistaPanel.querySelector('strong').textContent = siege.title;
       this.ballistaPanel.querySelector('span').textContent = siege.status;
@@ -455,29 +897,16 @@ export class HUD {
       pressure.hidden=siege.pressure==null;
       if(siege.pressure!=null){pressure.querySelector('output').textContent=Math.ceil(siege.pressure);pressure.querySelector('progress').value=siege.pressure;}
     } else if (siege && isFlight) {
-      this.flightPanel.querySelector('[data-flight-alt]').textContent = siege.alt;
-      const hullBar = this.flightPanel.querySelector('[data-flight-hull-bar]');
-      if (hullBar) { hullBar.max = siege.maxHull ?? 250; hullBar.value = siege.hull ?? 250; }
-      const hullOut = this.flightPanel.querySelector('[data-flight-hull]');
-      if (hullOut) hullOut.textContent = siege.hull ?? 250;
-      this.flightPanel.querySelector('[data-flight-charge]').textContent = siege.charge;
-      const chargeBar = this.flightPanel.querySelector('[data-flight-charge-bar]');
-      chargeBar.max = siege.maxCharge; chargeBar.value = siege.charge;
-      this.flightPanel.querySelector('[data-flight-rotor]').textContent = siege.rotor;
-      this.flightPanel.querySelector('[data-flight-rpm]').textContent = siege.rotorRPM;
-      this.flightPanel.querySelector('[data-flight-ammo]').textContent = siege.ammo;
-      const debt = this.flightPanel.querySelector('[data-flight-debt]');
-      debt.textContent = siege.debt > 0 ? `-${siege.debt}` : '';
-      const skill = this.flightPanel.querySelector('[data-flight-skill]');
-      skill.innerHTML = iconSvg(siege.skillIcon) + '<span>' + siege.skillText + '</span>';
-      skill.title = siege.skillName;
-      skill.classList.toggle('active', Boolean(siege.skillActive));
-      const warn = this.flightPanel.querySelector('[data-flight-warning]');
+      this.flightChargeRail.querySelector('[data-flight-alt]').textContent = siege.alt;
+      this.flightChargeRail.querySelector('[data-flight-charge]').textContent = siege.charge;
+      this.flightChargeRail.classList.toggle('low',siege.charge<=15);
+      this.flightChargeRail.querySelector('[data-flight-charge-fill]').style.width =
+        (100 * siege.charge / Math.max(1,siege.maxCharge)).toFixed(2) + '%';
+      this.flightChargeRail.querySelector('[data-flight-rpm]').textContent = siege.rotorRPM;
+      this.flightChargeRail.querySelector('[data-flight-ammo]').textContent = siege.ammo;
+      const warn = this.flightChargeRail.querySelector('[data-flight-warning]');
       warn.hidden = !siege.warning;
       if (siege.warning) warn.textContent = siege.warning;
-      const controls = this.flightPanel.querySelector('[data-flight-controls]');
-      controls.hidden = Boolean(siege.touch);
-      controls.textContent = siege.controls;
     }
     const trialView = renownTrialsView(snapshot, serverNow);
     this.trialPanel.hidden = !trialView.visible;
@@ -509,10 +938,70 @@ export class HUD {
         this.duelScore.setAttribute('aria-label', `You ${duel.mine}, ${duel.rival} ${duel.theirs}`);
       }
     }
-    const btView = snapshot.mode==='RESTLESS_DAY'?restlessDayHudView(local,snapshot,serverNow):snapshot.mode==='HIGH_GROUNDS' ? highGroundsHudView(local,snapshot,serverNow) : breakthroughHudView(local, snapshot, serverNow);
-    this.matchInfo.classList.toggle('hidden', btView.visible || snapshot.mode === 'RENOWN_TRIALS');
-    this.breakthroughHud.classList.toggle('hidden', !btView.visible);
-    if (btView.visible) {
+    const btView = snapshot.mode==='RESTLESS_DAY'?restlessDayHudView(local,snapshot,serverNow,this.ballistaControls?.bindings):snapshot.mode==='HIGH_GROUNDS' ? highGroundsHudView(local,snapshot,serverNow) : breakthroughHudView(local, snapshot, serverNow);
+    const sbView = siegeBladesHudView(local, snapshot, serverNow);
+    this.siegeBladesHud?.classList.toggle('hidden', !sbView.visible);
+    if (sbView.visible) {
+      this.matchInfo.classList.add('hidden');
+      this.breakthroughHud.classList.add('hidden');
+      if (this.duelScore) this.duelScore.classList.add('hidden');
+
+      const formatLabel = sbView.format === 'ENDLESS'
+        ? `ROUND ${sbView.roundNumber} · ENDLESS EXHIBITION`
+        : `ROUND ${sbView.roundNumber} OF ${sbView.matchRounds}`;
+      this.siegeBladesHud.querySelector('[data-sb-format]').textContent = formatLabel;
+      this.siegeBladesHud.querySelector('[data-sb-clock]').textContent = sbView.clock;
+      this.siegeBladesHud.querySelector('[data-sb-azure]').textContent = String(sbView.scores.ATTACKERS ?? 0);
+      this.siegeBladesHud.querySelector('[data-sb-crimson]').textContent = String(sbView.scores.DEFENDERS ?? 0);
+
+      const bannerEl = this.siegeBladesHud.querySelector('[data-sb-banner]');
+      if (sbView.isResetting) {
+        bannerEl.classList.remove('hidden');
+        bannerEl.className = 'sb-banner sb-countdown';
+        const winTeam = sbView.roundWinner === 'ATTACKERS' ? 'AZURE' : sbView.roundWinner === 'DEFENDERS' ? 'CRIMSON' : sbView.roundWinner === 'DRAW' ? 'DRAW' : null;
+        bannerEl.textContent = winTeam === 'DRAW' ? `ROUND ENDED IN A DRAW · NEXT ROUND IN ${sbView.countdownSec}s...` : winTeam ? `ROUND WON BY ${winTeam} · NEXT ROUND IN ${sbView.countdownSec}s...` : `NEXT ROUND IN ${sbView.countdownSec}s...`;
+      } else if (Number.isFinite(sbView.selectionEndsAt)) {
+        bannerEl.classList.remove('hidden');
+        bannerEl.className = 'sb-banner sb-countdown';
+        bannerEl.textContent = 'CHOOSE YOUR MACHINE';
+      } else if (sbView.clashActive) {
+        bannerEl.classList.remove('hidden');
+        bannerEl.className = 'sb-banner sb-clash';
+        bannerEl.textContent = '⚡ CLASH START ⚡';
+      } else {
+        bannerEl.classList.add('hidden');
+      }
+
+      const otEl = this.siegeBladesHud.querySelector('[data-sb-overtime]');
+      if (sbView.overtimeActive && sbView.zone) {
+        otEl.classList.remove('hidden');
+        const statusEl = otEl.querySelector('[data-sb-ot-status]');
+        const fillEl = otEl.querySelector('[data-sb-ot-fill]');
+        const hintEl = otEl.querySelector('[data-sb-ot-hint]');
+        const isContested = sbView.zone.contested;
+        const ctrl = sbView.zone.controllingTeam;
+        const pct = sbView.zone.holdPercent ?? 0;
+        statusEl.textContent = isContested ? 'CONTESTED' : ctrl ? `${ctrl === 'ATTACKERS' ? 'AZURE' : 'CRIMSON'} HOLDING (${pct}%)` : 'UNCONTESTED';
+        fillEl.style.width = `${pct}%`;
+        fillEl.dataset.team = ctrl ?? '';
+
+        const m = snapshot.machines ? Object.values(snapshot.machines).find(mach => mach.operatorId === local?.id) : null;
+        if (m && (m.class === 'fight-and-flight' || m.kind === 'flight' || m.type === 'fight-and-flight' || m.rotorHP !== undefined)) {
+          const limit = sbView.zone.altitudeLimit ?? 4.0;
+          const high = (m.y ?? 0) > limit + 0.2;
+          hintEl.textContent = `ALTITUDE LIMIT ${limit.toFixed(1)}m · DESCENT REQUIRED TO CONTEST`;
+          hintEl.classList.toggle('hidden', !high);
+        } else {
+          hintEl.classList.add('hidden');
+        }
+      } else {
+        otEl.classList.add('hidden');
+      }
+    } else {
+      this.matchInfo.classList.toggle('hidden', btView.visible || snapshot.mode === 'RENOWN_TRIALS');
+      this.breakthroughHud.classList.toggle('hidden', !btView.visible);
+    }
+    if (btView.visible && !sbView.visible) {
       this.breakthroughHud.dataset.team = btView.team;
       this.breakthroughHud.dataset.state = btView.stateKey;
       this.breakthroughHud.dataset.mode = btView.mode??'breakthrough';
@@ -542,7 +1031,8 @@ export class HUD {
     this.deathCard.classList.toggle('hidden', local.alive || trialJudgment);
     if (!local.alive) this.deathTimer.textContent = snapshot.mode === 'RENOWN_TRIALS'
       ? 'RUN ENDED' : snapshot?.mode === 'EDGE_OF_VICTORY'
-      ? 'ELIMINATED · WATCH THE FINAL KNIGHTS' : Math.max(0, local.respawnAt - serverNow).toFixed(1);
+      ? 'ELIMINATED · WATCH THE FINAL KNIGHTS' : snapshot?.mode === 'SIEGE_BLADES'
+      ? siegeBladesOutText(snapshot, this.watchingName) : Math.max(0, local.respawnAt - serverNow).toFixed(1);
   }
 
   setPreparedSelector(view) {
@@ -625,6 +1115,17 @@ export class HUD {
       : view.phase === 'startup' ? 'HOLD Q TO PRESELECT' : 'TAP Q TO CAST · HOLD Q TO CHOOSE';
   }
 
+  /** A swing in Spells & Chivalry has readied a cooling spell: its tiles flash. */
+  spellRefreshed(id) {
+    for (const tile of [this.preparedSlots?.get(id), this.spell, document.querySelector('.touch-btn[data-action="spell"]')].filter(Boolean)) {
+      tile.classList.remove('refreshed');
+      void tile.offsetWidth;
+      tile.classList.add('refreshed');
+      clearTimeout(tile.refreshedTimer);
+      tile.refreshedTimer = setTimeout(() => tile.classList.remove('refreshed'), 340);
+    }
+  }
+
   /** A key pressed that can do nothing yet (the spell cooling with nobody in reach of the gauntlet): the tile says so. */
   denied(ability) {
     const element = ability === 'spell' ? this.spell : ability === 'dash' ? this.dash : ability === 'ultimate' ? this.ultimate : null;
@@ -687,7 +1188,7 @@ export class HUD {
     if (turned >= 1) {
       const word = document.createElement('b');
       word.className = 'armour-turned';
-      word.style.left = `${at}%`;
+      word.style.left = `${Math.min(72, at)}%`;
       word.innerHTML = `⛨ ${Math.round(turned)}<small>GLANCING</small>`;
       this.armour.append(word);
       setTimeout(() => word.remove(), 950);
@@ -755,15 +1256,20 @@ export class HUD {
     const word = view.word ?? (view.ultimate.short ?? view.ultimate.label).toUpperCase();
     const name = tile.querySelector('em');
     if (name.textContent !== word) name.textContent = word;
+    tile.dataset.action=view.action??'ultimate';
+    tile.setAttribute('aria-label',view.action==='detonate'
+      ? 'Detonate the flying Gale wave':(view.ultimate.short ?? view.ultimate.label).toUpperCase());
     const emphasis = view.emphasis ?? '';
     if ((tile.dataset.emphasis ?? '') !== emphasis) tile.dataset.emphasis = emphasis;
     // (while it runs: how much of its stretch is left, as a ring drawn round the tile)
     tile.style.setProperty('--left', view.state === 'active' ? view.charge.toFixed(3) : '0');
     tile.classList.toggle('ready', view.state === 'ready');
+    tile.classList.toggle('practice', practice&&view.state==='ready');
+    tile.classList.toggle('practice-meter', practice&&view.state==='ready');
     tile.classList.toggle('cooling', view.state === 'charging' || view.state === 'locked');
     tile.classList.toggle('active', view.state === 'active' || view.state === 'bracing');
     // (running, it is lit, not shaded: what is left of it is the ring round it)
-    tile.style.setProperty('--cooldown', view.state === 'charging' || view.state === 'locked' ? String(1 - view.charge) : '0');
+    tile.style.setProperty('--cooldown', view.state === 'charging' || view.state === 'locked' || (practice&&view.state==='ready') ? String(1 - view.charge) : '0');
     const prowess = Math.max(0, Math.min(100, local.prowess ?? 0));
     tile.style.setProperty('--prowess', `${prowess.toFixed(1)}%`);
     tile.style.setProperty('--prowess-fraction', (prowess / 100).toFixed(3));
@@ -793,7 +1299,8 @@ export class HUD {
   }
 
   /** My own afflictions at the edges of the view: burning (on or off), chill 0..1 (fading as it thaws). */
-  setAfflictions({ burning = false, chill = 0 } = {}) {
+  setAfflictions({ burning = false, chill = 0, healing = false } = {}) {
+    this.healEdge?.classList.toggle('on', Boolean(healing));
     this.burnEdge.classList.toggle('on', Boolean(burning));
     this.chillEdge.style.opacity = String(Math.max(0, Math.min(1, chill)));
   }
@@ -808,21 +1315,77 @@ export class HUD {
     }
     this.flash.className = `status-flash show ${kind}`;
     clearTimeout(this.flashTimer);
-    const duration = Number.isFinite(durationMs) ? Math.max(0, durationMs) : combatStatusDurationMs(text);
+    this.#syncStatusCaptionLane();
+    const duration = compactCombatStatusDurationMs(text,durationMs);
     this.flashTimer = setTimeout(() => { this.flash.className = 'status-flash'; }, duration);
   }
 
+  #syncStatusCaptionLane() {
+    if (!this.subtitleLine || !this.flash || !this.root ||
+      typeof globalThis.getComputedStyle !== 'function') return;
+    const style=globalThis.getComputedStyle(this.subtitleLine);
+    const bottom=Number.parseFloat(style.bottom);
+    // Subtitles may be a single line, several cues, or raised above a siege
+    // machine. Read the actual caption height rather than guessing a fixed
+    // offset that overlaps dialogue on small landscape screens.
+    const isDialogue=this.subtitleLine.classList.contains('show') &&
+      !this.subtitleLine.classList.contains('menu-caption') &&
+      !this.subtitleLine.classList.contains('end-caption');
+    const height=isDialogue
+      ?Math.ceil(this.subtitleLine.offsetHeight??this.subtitleLine.getBoundingClientRect?.()?.height??26)
+      :26;
+    const rise=Math.max(0,Number.isFinite(bottom)?bottom:112)+height+9;
+    this.root.style.setProperty('--status-caption-bottom',Math.ceil(rise)+'px');
+    this.root.style.setProperty('--death-caption-bottom',isDialogue?Math.ceil(rise+5)+'px':'0px');
+  }
+
+  /**
+   * The machine gauge sits bottom-centre between the ability tiles: with four tiles (a flier's Q, E, R and Skill) on a
+   * 1280-wide screen the 410 px gauge ran over the last tile. It narrows to the lane the tiles leave, or, where that
+   * lane is too narrow to read, stands just above them. Measured in the HUD's own layout units, as ScreenTurn may rotate
+   * the whole page.
+   */
+  #syncGaugeLane() {
+    const gauge = this.machineGauge, row = this.abilityRow, root = this.root;
+    if (!gauge?.style) return;
+    const offset = (element) => { let x = 0, y = 0; for (let e = element; e; e = e.offsetParent) { x += e.offsetLeft; y += e.offsetTop; } return [x, y]; };
+    let reach = 0, rise = 0;
+    if (!gauge.hidden && row?.offsetParent && row.offsetWidth > 4) {
+      const [rootX, rootY] = offset(root), [x, y] = offset(row);
+      const left = x - rootX, top = y - rootY, width = root.offsetWidth, height = root.offsetHeight;
+      // (only tiles in the gauge's band, along the bottom, compete with it)
+      if (top + row.offsetHeight > height - Math.max(gauge.offsetHeight, 40) - 4) {
+        reach = left + row.offsetWidth / 2 < width / 2 ? left + row.offsetWidth : width - left;
+        rise = height - top + 8;
+      }
+    }
+    const lane = (root.offsetWidth ?? 0) - 2 * reach - 24;
+    gauge.style.setProperty('--gauge-lane', reach && lane >= 280 ? `${Math.floor(lane)}px` : 'none');
+    const lift = reach && lane < 280 ? Math.ceil(rise + 10) : 0;
+    gauge.style.setProperty('--gauge-lift', `${lift}px`);
+    // (a raised gauge raises the subtitle lane above it too)
+    if (lift !== this.gaugeLift) { this.gaugeLift = lift; this.#syncMachineCaptionClearance(); }
+  }
+
+  #gaugeLaneDue = false;
+
   #syncMachineCaptionClearance() {
+    // CSS ScreenTurn can rotate the ENTIRE game 90 degrees on portrait-locked
+    // phones. getBoundingClientRect().height is then the gauge's WIDTH.
+    // offsetHeight stays in the game's unrotated layout coordinates, exactly
+    // the units required by the subtitle's CSS bottom inset.
     const mounted=!this.machineGauge?.hidden;
     const gaugeHeight=mounted
-      ?Math.ceil(this.machineGauge?.getBoundingClientRect?.()?.height??0):0;
-    const height=mounted?Math.max(30,gaugeHeight):0;
+      ?Math.ceil(this.machineGauge?.offsetHeight??this.machineGauge?.getBoundingClientRect?.()?.height??0):0;
+    // (plus the lift that stands it above the ability tiles, where it has been raised: see #syncGaugeLane)
+    const height=mounted?Math.max(30,gaugeHeight)+(this.gaugeLift??0):0;
     this.root?.style?.setProperty?.('--siege-gauge-height',height+'px');
     // Keep this informational height for inspector/screenshots; captions are
     // outside the health assembly rather than lifting the assembly itself.
     const captionHeight=this.subtitleLine?.classList?.contains('show')
-      ?Math.ceil(this.subtitleLine?.getBoundingClientRect?.()?.height??0):0;
+      ?Math.ceil(this.subtitleLine?.offsetHeight??this.subtitleLine?.getBoundingClientRect?.()?.height??0):0;
     this.machineGauge?.style.setProperty('--machine-caption-height',captionHeight+'px');
+    this.#syncStatusCaptionLane();
   }
 
   /**
@@ -840,6 +1403,7 @@ export class HUD {
     this.subtitlePending = speaker;
     this.subtitleShow = setTimeout(() => {
       this.subtitlePending = null;
+      this.speechShown = null;
       this.subtitleSpeaker = speaker;
       line.replaceChildren();
       if (name) {
@@ -864,10 +1428,56 @@ export class HUD {
     }, Math.max(0, delay) * 1000);
   }
 
+  /**
+   * The phrase a long speech has got to (voiceLecture.mjs), given every frame while it can be heard: { text, name,
+   * speaker }, or null for none. It only has the caption while nobody else needs it: another knight's words take it, and
+   * when they are done the speech is written again from wherever it has got to.
+   */
+  speechCaption(said, speaker = said?.speaker ?? null) {
+    const line = this.subtitleLine;
+    if (!line) return;
+    const shown = this.speechShown;
+    if (!said) {
+      if (shown && shown.speaker === speaker) {
+        this.speechShown = null;
+        this.subtitleSpeaker = null;
+        line.classList.remove('show');
+        this.#syncMachineCaptionClearance();
+      }
+      return;
+    }
+    if (shown ? shown.speaker === speaker && shown.text === said.text : line.classList.contains('show')) return;
+    this.speechShown = { speaker, text: said.text };
+    this.subtitleSpeaker = speaker;
+    line.replaceChildren();
+    if (said.name) {
+      const who = document.createElement('b');
+      who.textContent = said.name;
+      line.append(who);
+    }
+    const words = document.createElement('span');
+    words.textContent = said.text;
+    line.append(words);
+    line.classList.toggle('mine', !said.name);
+    line.classList.add('show');
+    this.#syncMachineCaptionClearance();
+  }
+
   // the beats of a line not yet reached: never shown once it is over or cut off
   #clearCues() {
     for (const cue of this.subtitleCues ?? []) clearTimeout(cue);
     this.subtitleCues = [];
+  }
+
+  /** `speaker` is still saying it (a line that goes round and round): his caption stays, if it is the one up. */
+  subtitleHold(speaker, seconds) {
+    const line = this.subtitleLine;
+    if (!line || this.subtitleSpeaker !== speaker || this.speechShown || !line.classList.contains('show')) return;
+    clearTimeout(this.subtitleHide);
+    this.subtitleHide = setTimeout(() => {
+      line.classList.remove('show');
+      this.#syncMachineCaptionClearance();
+    }, seconds * 1000);
   }
 
   /**
@@ -987,24 +1597,203 @@ export class HUD {
     this.crosshair.classList.remove(...Object.keys(HIT_MARKERS));
   }
 
-  addFeed(text, kind = '') {
-    const line = document.createElement('div');
-    line.className = `feed-line ${kind}`;
-    line.textContent = text;
-    this.feed.prepend(line);
-    while (this.feed.children.length > 5) this.feed.lastElementChild?.remove();
-    setTimeout(() => line.classList.add('fade'), 3400);
-    setTimeout(() => line.remove(), 4100);
+  addFeed(text, kind = '', key = null, infusions = [], staySec = 3.4) {
+    // Keyed updates let an ongoing Blazing Vortex add each new fallen name
+    // to ONE living feed entry. Other deaths still receive independent lines.
+    // Cause and elemental accents are authored as DOM text nodes, never HTML.
+    // Server player names and arbitrary killfeed prose cannot inject markup.
+    let line=key?[...this.feed.children].find(node=>node.dataset?.feedKey===key):null;
+    if(!line){
+      line=document.createElement('div');
+      if(key)line.dataset.feedKey=key;
+      this.feed.prepend(line);
+    }
+    line.className=`feed-line ${kind} tone-${kind}`;
+    const spans=killFeedSpans(text,infusions);
+    // Clearing textContent also clears old colored spans on a keyed update.
+    // No labels or new prose are added: the original text is unchanged.
+    line.textContent=spans.length?'':text;
+    const node=({text:words,className,background,letters})=>{
+      const span=document.createElement('span');
+      span.className=className;
+      if(background)span.style.backgroundImage=background;
+      if(letters)for(const letter of letters)span.appendChild(node(letter));
+      else span.textContent=words;
+      return span;
+    };
+    for(const part of spans)line.appendChild(node(part));
+    line.classList.remove('fade');
+    if(line.feedFadeTimer!=null)clearTimeout(line.feedFadeTimer);
+    if(line.feedRemoveTimer!=null)clearTimeout(line.feedRemoveTimer);
+    // (full: the oldest goes, but not one meant to stay while there is another to lose)
+    line.feedStays=staySec>3.4;
+    while(this.feed.children.length>5)([...this.feed.children].reverse().find(node=>!node.feedStays)??this.feed.lastElementChild).remove();
+    line.feedFadeTimer=setTimeout(()=>line.classList.add('fade'),staySec*1000);
+    line.feedRemoveTimer=setTimeout(()=>line.remove(),staySec*1000+700);
+    return line;
+  }
+
+  #renderDragOonDeck(deckEl, d) {
+    deckEl.dataset.role = d.role;
+    deckEl.classList.toggle('is-rite-relevant', Boolean(d.riteRelevant));
+    deckEl.classList.toggle('is-rite-eligible', Boolean(d.rite.eligible));
+    deckEl.classList.toggle('is-heat-danger', Boolean(d.heat.danger));
+    deckEl.classList.toggle('is-sealed', Boolean(d.sealed));
+
+    // Hull, Fuel (filled + available + hatched disabled penalty), & Heat (64% normal / 36% overpressure)
+    deckEl.querySelector('[data-dg-hull-val]').textContent = `${Math.ceil(d.hull.value)}/${d.hull.max}`;
+    deckEl.querySelector('[data-dg-hull-fill]').style.width = `${d.hull.pct.toFixed(2)}%`;
+
+    deckEl.querySelector('[data-dg-fuel-val]').textContent = d.fuel.overheated
+      ? `${Math.round(d.fuel.value)}/${Math.round(d.fuel.effectiveMax)} (${d.fuel.max})`
+      : `${Math.round(d.fuel.value)}/${d.fuel.max}`;
+    deckEl.querySelector('[data-dg-fuel-fill]').style.width = `${d.fuel.fillPct.toFixed(2)}%`;
+    deckEl.querySelector('[data-dg-fuel-disabled]').style.width = `${d.fuel.disabledPct.toFixed(2)}%`;
+
+    deckEl.querySelector('[data-dg-heat-val]').textContent = d.heat.danger
+      ? `DANGER ${Math.round(d.heat.value)}`
+      : `${Math.round(d.heat.value)}/${d.heat.brimming ? d.heat.overMax : d.heat.normalMax}`;
+    deckEl.querySelector('[data-dg-heat-fill]').style.width = `${d.heat.normalFillPct.toFixed(2)}%`;
+    deckEl.querySelector('[data-dg-heat-overfill]').style.width = `${d.heat.overFillPct.toFixed(2)}%`;
+    deckEl.querySelector('[data-dg-heat-overzone]').style.width = `${d.heat.overShare}%`;
+    deckEl.querySelector('[data-dg-heat-tick]').style.left = `${d.heat.crewDangerTickPct.toFixed(1)}%`;
+
+    // 5-position spatial crew & Rite commitments
+    const elGlyph = { fire: 'fireball', frost: 'frostfire', gale: 'gale', lightning: 'line_of_conduct', steel: 'steel' };
+    for (const [slotId, seat] of Object.entries(d.seats)) {
+      const node = deckEl.querySelector(`[data-seat="${slotId}"]`);
+      if (!node) continue;
+      if (!seat) { node.hidden = true; continue; }
+      node.hidden = false;
+      node.dataset.occupied = seat.occupied ? 'true' : 'false';
+      node.dataset.self = seat.isSelf ? 'true' : 'false';
+      node.dataset.element = seat.element ?? 'none';
+      node.classList.toggle('is-heat-trauma', Boolean(seat.occupied && seat.heatPulse));
+      node.classList.toggle('is-chivalry', Boolean(d.riteRelevant && seat.chivalryReady));
+      node.classList.toggle('is-committed', Boolean(d.riteRelevant && seat.committed));
+      const iconHost = node.querySelector('i');
+      const wantIcon = seat.occupied ? (slotId === 'OP' ? 'ram' : (elGlyph[seat.element] ?? 'spell')) : '';
+      if (iconHost.dataset.icon !== wantIcon) {
+        iconHost.dataset.icon = wantIcon;
+        iconHost.innerHTML = wantIcon ? iconSvg(wantIcon) : '';
+      }
+      node.setAttribute('title', `${slotId}: ${seat.occupied ? seat.name + (seat.element ? ' (' + seat.element.toUpperCase() + ')' : '') : 'Empty'}`);
+    }
+
+    // Active elemental infusion badges with tier 1 / tier 2 circular arc indicators
+    const infHost = deckEl.querySelector('[data-dragoon-infusions]');
+    const infKey = d.infusions.map(i => `${i.element}:${i.tier}`).join('|');
+    if (infHost.dataset.key !== infKey) {
+      infHost.dataset.key = infKey;
+      infHost.replaceChildren();
+      for (const inf of d.infusions) {
+        const badge = document.createElement('span');
+        badge.className = `dragoon-inf-pip tier-${inf.tier} el-${inf.element}`;
+        badge.setAttribute('title', `${inf.element.toUpperCase()} ${inf.tier === 2 ? 'FULL' : 'HALF'}`);
+        badge.innerHTML = `${iconSvg(elGlyph[inf.element] ?? 'fireball')}<i></i>`;
+        infHost.appendChild(badge);
+      }
+    }
+
+    // Compact component condition strip (wheels + cannons + drive)
+    const compHost = deckEl.querySelector('[data-dragoon-comps]');
+    if (compHost && d.components) {
+      const c = d.components;
+      const compKey = `${c.drive.state}|${c.cannons.state}|${c.wheels.map(w => w.state).join(',')}`;
+      if (compHost.dataset.key !== compKey) {
+        compHost.dataset.key = compKey;
+        const wheelDots = c.wheels.map(w => `<i class="dg-comp-dot st-${w.state}" title="${w.id}: ${Math.ceil(w.health)}/${w.maxHealth}"></i>`).join('');
+        compHost.innerHTML =
+          `<span class="dg-comp-grp" title="Drive ${Math.ceil(c.drive.health)}/${c.drive.maxHealth}"><b>DRV</b><i class="dg-comp-bar st-${c.drive.state}"></i></span>` +
+          `<span class="dg-comp-grp" title="Cannons ${Math.ceil(c.cannons.health)}/${c.cannons.maxHealth}"><b>GUN</b><i class="dg-comp-bar st-${c.cannons.state}"></i></span>` +
+          `<span class="dg-comp-grp is-wheels" title="Wheels ${c.wheelsAlive}/${c.wheelsTotal}"><b>WHL</b><span class="dg-wheel-dots">${wheelDots}</span></span>`;
+      }
+    }
+
+    if (this.ballistaControls?.touch) return;
+
+    // Compact ability & skill dock (desktop only)
+    const setAct = (name, icon, keyTxt, statusTxt, { cdPct = 0, chargePct = 0, charging = false, extinguished = false, active = false, hidden = false, ready = true } = {}) => {
+      const box = deckEl.querySelector(`[data-dg-act="${name}"]`);
+      if (!box) return;
+      box.hidden = Boolean(hidden);
+      if (hidden) return;
+      const em = box.querySelector('em');
+      if (em.dataset.icon !== icon) { em.dataset.icon = icon; em.innerHTML = iconSvg(icon); }
+      box.querySelector('b').textContent = keyTxt;
+      box.querySelector('small').textContent = statusTxt;
+      box.classList.toggle('is-active', Boolean(active));
+      box.classList.toggle('is-charging', Boolean(charging));
+      box.classList.toggle('is-extinguished', Boolean(extinguished));
+      box.classList.toggle('is-cooling', cdPct > 0.01);
+      box.classList.toggle('is-unready', !ready);
+      box.style.setProperty('--cd', String(Math.max(0, Math.min(1, cdPct))));
+      box.style.setProperty('--charge', String(Math.max(0, Math.min(1, chargePct))));
+    };
+
+    const isPax = d.role === 'passenger';
+    const ab = d.abilities;
+    setAct('spray', ab.spray.icon, ab.spray.key, ab.spray.active ? 'ON' : 'SPRAY', { active: ab.spray.active, ready: !ab.spray.disabled, hidden: isPax });
+    const leapTxt = ab.leap.charging ? `${Math.round((ab.leap.charge ?? 0) * 100)}%`
+      : ab.leap.remaining > 0.05 ? `${ab.leap.remaining.toFixed(0)}s` : 'LEAP';
+    setAct('leap', ab.leap.icon, ab.leap.key, leapTxt, {
+      cdPct: ab.leap.remaining / ab.leap.total,
+      chargePct: ab.leap.charge ?? 0,
+      charging: ab.leap.charging,
+      active: ab.leap.active,
+      ready: !ab.leap.airLocked && ab.leap.remaining <= 0.05 && !d.sealed && !d.rite?.active,
+      hidden: isPax,
+    });
+    setAct('steam', ab.steam.icon, ab.steam.key, ab.steam.remaining > 0.05 ? `${ab.steam.remaining.toFixed(0)}s` : 'STEAM', {
+      cdPct: ab.steam.remaining / ab.steam.total, ready: !ab.steam.disabled && ab.steam.remaining <= 0.05, hidden: isPax,
+    });
+    const campTxt = ab.campFire.active
+      ? (ab.campFire.flamesActive ? 'LIT' : 'OUT')
+      : ab.campFire.remaining > 0.05 ? `${ab.campFire.remaining.toFixed(0)}s` : 'CAMP';
+    setAct('campFire', ab.campFire.icon, ab.campFire.key, campTxt, {
+      cdPct: ab.campFire.remaining / Math.max(0.1, ab.campFire.total),
+      active: ab.campFire.active && ab.campFire.flamesActive,
+      extinguished: ab.campFire.extinguished,
+      ready: !ab.campFire.airLocked && !d.rite?.active && (ab.campFire.active || ab.campFire.remaining <= 0.05),
+      hidden: isPax,
+    });
+    const skName = ab.skill.shortName ?? 'SKILL';
+    const skTxt = ab.skill.active ? `${skName}`
+      : ab.skill.remaining > 0.05 ? `${ab.skill.remaining.toFixed(0)}s` : skName;
+    setAct('skill', ab.skill.icon, ab.skill.key, skTxt, {
+      cdPct: ab.skill.remaining / ab.skill.total, active: ab.skill.active, ready: !ab.skill.airLocked && !d.rite?.active && (ab.skill.active || ab.skill.remaining <= 0.05), hidden: isPax,
+    });
+    const riteStateText = d.rite.active ? `${d.rite.remaining.toFixed(1)}s`
+      : d.rite.eligible ? (isPax ? 'READY' : 'ASCEND')
+      : d.rite.committed ? 'OPT-IN'
+      : `${d.rite.committedCount}/${d.rite.participantCount}`;
+    setAct('rite', 'riteOfAscension', d.rite.key, riteStateText, {
+      hidden: !d.riteRelevant,
+      active: d.rite.active || d.rite.eligible,
+      ready: d.rite.eligible || d.rite.committed || d.rite.active,
+    });
+    setAct('leave', 'eject', d.leaveKey, d.transition ? `${d.transition.remaining.toFixed(1)}s` : 'LEAVE', {
+      hidden: !isPax && !d.transition,
+      active: Boolean(d.transition),
+    });
   }
 
   /** Who felled me, how, and how close it was (deathCam.deathCardText). */
   setDeath({ name, how = '', left = '' } = {}) {
+    const kicker = document.getElementById('death-kicker');
+    const soloBanner = name === 'ASCENDED' || name === 'ALL ABORT!' || name === 'OVERPRESSURE' || name === 'MACHINE DESTROYED';
+    if (kicker) kicker.hidden = soloBanner;
     this.deathKiller.textContent = name || 'THE ABYSS';
     if (this.deathHow) this.deathHow.textContent = how;
     if (this.deathLeft) {
       this.deathLeft.textContent = left;
       this.deathLeft.hidden = !left;
     }
+  }
+
+  /** The teammate whose fight I am watching while I am out of the round (null: nobody). */
+  setWatching(name) {
+    this.watchingName = name || null;
   }
 
   updateObjectiveWaypoint(screenPos, local, snapshot) {

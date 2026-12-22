@@ -4,8 +4,12 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import esbuild from 'esbuild';
+import {assembleSoFistAsset} from './assemble-so-fist-v26.mjs';
 
 export const DEFAULT_GAME_SERVER = 'wss://swords-and-sorcery.onrender.com/ws';
+// JSON is left out (per-line voice data, audit baselines) except what the game fetches:
+// manifests, and the characters' motion sidecars (SpellbladeAssets loads `${file}.json` beside its GLB).
+const RUNTIME_JSON = /^client\/assets\/characters\/.+\.json$/;
 const ASSET_FILE = /\.(html|css|json|webmanifest|svg|png|jpe?g|webp|glb|ogg|mp3|m4a|wav|woff2?|ttf)$/i;
 
 export function configuredHtml(html, server) {
@@ -25,6 +29,11 @@ export function archiveWarnings(count) {
   return count >= 900 ? [`HTML5 file budget: ${count} of 1000 files used; review growth before adding assets.`] : [];
 }
 
+/** Whether `name` is a WAV fallback whose AAC (`.m4a`) sits beside it among `names`. */
+export function redundantFallback(name, names) {
+  return /\.wav$/i.test(name) && names.has(name.replace(/\.wav$/i, '.m4a'));
+}
+
 export function checkLimits(entries) {
   if (entries.length > 1000) throw new Error('itch.io limit: 1000 files');
   for (const entry of entries) {
@@ -37,6 +46,8 @@ export function checkLimits(entries) {
 
 // The same browser source is exported; tests and unknown/development formats never enter the archive.
 export async function exportHtml5({ root = path.resolve(import.meta.dirname, '..'), out = path.join(root, 'dist/html5'), server = DEFAULT_GAME_SERVER, revision } = {}) {
+  // Reassemble and verify the original 26-clip GLB before staging playable assets.
+  if(path.resolve(root)===path.resolve(import.meta.dirname,'..'))assembleSoFistAsset('glb');
   const html = configuredHtml(await readFile(path.join(root, 'client/index.html'), 'utf8'), server);
   revision ??= execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
   await mkdir(out, { recursive: true });
@@ -63,12 +74,17 @@ export async function exportHtml5({ root = path.resolve(import.meta.dirname, '..
     }
 
     const copy = async (directory) => {
-      for (const entry of (await readdir(path.join(root, directory), { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name))) {
+      const listing = (await readdir(path.join(root, directory), { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name));
+      const names = new Set(listing.map((entry) => entry.name));
+      for (const entry of listing) {
         if (entry.name.startsWith('.') || /^(fixtures|__tests__|node_modules)$/.test(entry.name)) continue;
+        // (a WAV beside an AAC of the same take is only the loaders' fallback for a browser that cannot decode AAC,
+        // which every current one can: left out here, it kept the archive under itch.io's 1000 files; Pages keeps both)
+        if (redundantFallback(entry.name, names)) continue;
         const relative = `${directory}/${entry.name}`;
         if (entry.isDirectory()) await copy(relative);
         else if (entry.isFile() && ASSET_FILE.test(entry.name) && !/\.(test|spec|browser)\./.test(entry.name)
-          && (!entry.name.endsWith('.json') || entry.name === 'manifest.json') && relative !== 'client/index.html') {
+          && (!entry.name.endsWith('.json') || entry.name === 'manifest.json' || RUNTIME_JSON.test(relative)) && relative !== 'client/index.html') {
           await mkdir(path.dirname(path.join(staging, relative)), { recursive: true });
           await copyFile(path.join(root, relative), path.join(staging, relative));
           await record(relative);

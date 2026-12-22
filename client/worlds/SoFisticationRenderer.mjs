@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {MachineAnimationComposition} from './MachineAnimationComposition.mjs';
+import {graftArticulatedFist} from './soFistArticulatedHand.mjs';
+import {createFlickThumbRestraint,restrainFlickThumb,createHellpingThumbRestraint,restrainHellpingThumb} from './soFistThumbRestraint.mjs';
 import {ramWreckClip} from './flightAnimationState.mjs';
 import {ramHitMaterial} from './ramHitFlash.mjs';
 import {appUrl} from '../appUrl.mjs';
@@ -57,6 +59,39 @@ export class SoFisticationRenderer {
   const fallback=appUrl('/client/assets/props/so-fist-ication/so-fist-ication-v2_7.glb?v=21219a43541c7892');
   const failed=error=>{this.error=true;this.loading=false;resolve(false);
     console.error('SoFistication authored asset failed to load',error);};
+  // Keep the established 45-node hydraulic structure, its rider station and
+  // source-fitted lift cylinders. Argon's 56-node v26 ram has NO hydraulic
+  // pivots: graft only its articulated hand and its extra animation tracks.
+  const integrateHand=(gltf,articulated)=>{
+   if(!articulated){received(gltf,false);return;}
+   const url=appUrl('/client/assets/props/so-fist-ication/so-fist-ication-v26.glb?v=6800db7a9dd1bfa6');
+   loader.load(url,donor=>{
+    const target=gltf.scene.getObjectByName('Armored_Fist');
+    const hand=donor.scene.getObjectByName('Armored_Fist');
+    const required=['Index_1','Index_2','Index_3','Middle_1','Middle_2','Middle_3',
+      'Ring_1','Ring_2','Ring_3','Pinky_1','Pinky_2','Pinky_3',
+      'Thumb_1','Thumb_2','Thumb_3','Palm_Capture_Gate',
+      'Secret_Palm_Hatch_L','Secret_Palm_Hatch_R',
+      'Rear_Egress_Hatch_L','Rear_Egress_Hatch_R',
+      'socket_enemy_capture_hold','socket_ally_compartment_seat',
+      'socket_ally_rear_egress_origin'];
+    const missing=required.filter(name=>!hand?.getObjectByName(name));
+    const extra=donor.animations.filter(a=>/^(1[1-9]|2[0-6])_/.test(a.name));
+    if(!target||!hand||missing.length||extra.length!==16){
+     console.error('Argon v26 articulated hand incomplete; keeping production hydraulics',missing,extra.length);
+     received(gltf,true);return;
+    }
+    // Keep the original hydraulic coupling but replace, rather than double,
+    // the rigid fist shell with the donor's fully articulated hand.
+    graftArticulatedFist(target,hand);
+    gltf.animations=[...gltf.animations,...extra];
+    this.v26HandInstalled=true;
+    received(gltf,true);
+   },undefined,error=>{
+    console.error('Argon v26 hand failed to load; fingerprint actions unavailable',error);
+    received(gltf,true);
+   });
+  };
   const received=(gltf,articulated)=>{
    const hierarchyIssues=articulated?authoredHierarchyIssues(gltf.scene,RAM_REQUIRED_PARENTS):[];
    if(hierarchyIssues.length){
@@ -72,7 +107,7 @@ export class SoFisticationRenderer {
    this.environment=new THREE.DataTexture(sky,32,16,THREE.RGBAFormat);this.environment.mapping=THREE.EquirectangularReflectionMapping;this.environment.colorSpace=THREE.SRGBColorSpace;this.environment.needsUpdate=true;
    this.model.traverse(o=>{
     if(o.name)this.nodes.set(o.name,o);
-    if(o.isMesh){o.castShadow=o.receiveShadow=true;let id='hull';
+    if(o.isMesh&&!o.userData.hiddenByArticulatedGraft){o.castShadow=o.receiveShadow=true;let id='hull';
      // GLTFLoader splits multi-material objects into child meshes. Component
      // identity belongs to the named authored parent, not a generated child name.
      for(let owner=o;owner&&owner!==this.model;owner=owner.parent){
@@ -93,7 +128,10 @@ export class SoFisticationRenderer {
     }
    });
    this.wheels=SO_FIST_WHEELS.map(w=>{const o=this.nodes.get(w.id);return{o,rest:o.quaternion.clone(),position:o.position.clone()};});
+   this.availableClips=new Set(gltf.animations.map(a=>a.name));
    this.animation=new MachineAnimationComposition(this.model,gltf.animations);
+   this.flickThumbParts=createFlickThumbRestraint(this.model,gltf.animations);
+   this.hellpingThumbParts=createHellpingThumbRestraint(this.v26HandInstalled?this.model:null);
    // New elevation pivots are deliberately NOT controlled by an animation
    // clip. Capture their rests once: additive per-frame lifting would drift.
    this.liftRest=new Map(['Upper_Ram_Lift','Upper_Elevation_Pivot',
@@ -103,7 +141,7 @@ export class SoFisticationRenderer {
    }));
    this.loading=false;resolve(true);
   };
-  loader.load(latest,g=>received(g,true),undefined,error=>{
+  loader.load(latest,g=>integrateHand(g,true),undefined,error=>{
    // Existing installations must remain playable before the two new GLBs
    // are committed. Never silently claim full 3D articulation on rollback.
    console.warn('SO-FIST-ICATION new hydraulic GLB unavailable; using v2.7 visual fallback',error);
@@ -148,9 +186,73 @@ export class SoFisticationRenderer {
   const dt=this.lastAt==null?0:Math.min(.1,Math.max(0,now-this.lastAt));this.lastAt=now;
   this.animation.begin(dt);
   if(destroyed){
-   this.animation.sample({clip:ramWreckClip(b),time:now-(b.destroyedAt??now)},()=>true);
+   // Destruction launch variants are authored on the v26 model. Older
+   // production assets retain their existing, valid collapse animation.
+   const variant=b.finalJaw?.variant;
+   const terminal=variant==='damaged'?'25_Final_Long_Arm_Launch_Damaged_Fist_Breakdown':
+     variant==='intact'?'24_Final_Long_Arm_Launch_Intact_Fist_Breakdown':null;
+   const absent=(!b.finalJaw&&
+     (b.fistMounted===false||(b.components?.Fist?.health??0)<=0))?
+       '26_Final_Long_Arm_Absent_Fist_Collapse':null;
+   const authored=terminal??absent;
+   const clip=authored&&this.availableClips?.has(authored)?authored:ramWreckClip(b);
+   this.animation.sample({clip,time:now-(b.destroyedAt??now)},()=>true);
   }else{
-   this.animation.sample({clip:'01_Ram_Strike_Full_Cycle',time:Math.min(3.999,soFistPose(b,now).clipAge)},k=>!k.startsWith('Wheel_')&&!k.startsWith('BattleRam_Root'));
+   const flickAge=b.flickAt!=null?now-b.flickAt:-1;
+   const flickActive=flickAge>=0&&flickAge<4;
+   const hand=b.hellping,handAge=hand?Math.max(0,now-hand.at):0;
+   // Donor hand clips also carry transforms for Argon's older carriage,
+   // piston, and wheels. These must not override the live hydraulic rig's
+   // independently simulated lift, stroke, movement or damage geometry.
+   const handTrack=k=>/^(?:Armored_Fist|Wrist_Resonator_Ring|Index_[123]|Middle_[123]|Ring_[123]|Pinky_[123]|Thumb_[123]|Palm_Capture_Gate|Secret_Palm_Hatch_[LR]|Rear_Egress_Hatch_[LR])\./.test(k);
+   // Physical piston movement remains tied to the authoritative 4s cycle,
+   // including a punch while an ally rides in HELLping's compartment.
+   this.animation.sample({clip:'01_Ram_Strike_Full_Cycle',
+     time:flickActive?0:Math.min(3.999,soFistPose(b,now).clipAge)},
+     k=>!k.startsWith('Wheel_')&&!k.startsWith('BattleRam_Root'));
+   if(flickActive&&this.v26HandInstalled&&this.availableClips?.has('23_Finger_Flick_Single_Target_Strike')){
+     this.animation.sample({clip:'23_Finger_Flick_Single_Target_Strike',time:flickAge},handTrack);
+   }else if(this.v26HandInstalled&&hand){
+     // All clients play the server's authoritative phase; hydraulic controls
+     // remain separate and no hit or passenger state originates in the viewer.
+     let clip='22_HELLping_Hand_Skill_Default_Open_Palm_Idle',time=handAge,loop=true;
+     if(hand.phase==='open'&&Number.isFinite(hand.exitAt)&&now-hand.exitAt<1.1){
+       clip='17_HELLping_Hand_Ally_Rear_Exit';time=Math.max(0,now-hand.exitAt);loop=false;
+     }else if(hand.phase==='open'&&handAge<1){
+       clip='11_HELLping_Hand_Open_Wide';time=handAge;loop=false;
+     }else if(hand.phase==='grasp'){
+       clip=handAge<1?'12_HELLping_Hand_Enemy_Capture_Close':
+         '13_HELLping_Hand_Sustained_Crush_4s';
+       time=handAge<1?handAge:handAge-1;loop=false;
+     }else if(hand.phase==='transport'&&b.strikeAt!=null&&
+       b.strikeAt>=hand.at&&now-b.strikeAt>=0&&now-b.strikeAt<1.2){
+       // A real passenger-protected punch wins over a still-opening hatch.
+       clip='16_HELLping_Hand_Ally_Protected_Punch';time=now-b.strikeAt;loop=false;
+     }else if(hand.phase==='transport'){
+       // (it ends with the ally shut inside, and stays so: the open palm's loop after it left him standing in mid-air)
+       clip='15_HELLping_Hand_Ally_Hatch_Open_Enter';time=handAge;loop=false;
+     }else if(hand.phase==='vault'){
+       clip=hand.direction<0?'18_HELLping_Hand_Vault_AltA_TwoFinger_9Stages':
+         '19_HELLping_Hand_Vault_AltB_MultiFinger_Claw_9Stages';
+       // Match the complete authored hand-plant animation to the shorter,
+       // 1.05-second authoritative impulse instead of leaving it half-open.
+       time=handAge*(1.5/1.05);loop=false;
+     }else if(hand.phase==='release'){
+       const fistIntact=b.fistMounted!==false&&(b.components?.Fist?.health??0)>0;
+       if(fistIntact){
+         // Reverse the authored 1.0s opening clip so the hand smoothly folds shut back into the fist.
+         clip='11_HELLping_Hand_Open_Wide';
+         time=Math.max(0,1-Math.min(1,handAge));
+         loop=false;
+       }else{
+         clip='14_HELLping_Hand_Release_Or_Fist_Destroyed';
+         time=handAge;
+         loop=false;
+       }
+     }
+     this.animation.sample({clip,time,loop},handTrack);
+     restrainHellpingThumb(this.hellpingThumbParts);
+   }
    this.nodes.get('Ram_Assembly').position.z+=(soFistPose(b,now).jitter??0)/SO_FIST_SCALE;
    for(let i=0;i<this.wheels.length;i++){
     const {o,rest,position}=this.wheels[i],failed=b.components?.[SO_FIST_WHEELS[i].id]?.health<=0;
@@ -163,6 +265,8 @@ export class SoFisticationRenderer {
    const drive=b.components?.Drive,weight=drive?.maxHealth?1-drive.health/drive.maxHealth:0;
    this.animation.sample({clip:'10_Comp_Wheel_And_Drive_Damage_Repairable',time:now,loop:true},k=>!k.startsWith('Wheel_'),{additive:true,weight:Math.max(0,weight)});
   }
+  if(!destroyed&&this.v26HandInstalled&&b.flickAt!=null)
+   restrainFlickThumb(this.flickThumbParts,now-b.flickAt);
   this.animation.end();
   // Source-backed hydraulics: the Stage 1 rods climb half the upper saddle
   // travel, and the pitched rods rotate coaxially with the rear trunnion.
@@ -223,7 +327,7 @@ export class SoFisticationRenderer {
   // fist is destroyed or launched, so the exposed striker never looks hollow.
   if(ring)ring.visible=true;
   const remote=b.detachedFist;
-  if(remote&&['flying','falling','resting'].includes(remote.state)){
+  if(remote&&['flying','falling','rolling','resting'].includes(remote.state)){
    if(!this.detachedTemplate&&!this.detachedUnavailable)this.loadDetached();
    if(!this.detachedVisual&&fist){
     // Both GLBs have the same named center locator. Rebase the standalone
@@ -249,9 +353,10 @@ export class SoFisticationRenderer {
    }
    if(this.detachedVisual){
     const resting=remote.state==='resting';
+    const rolling=remote.state==='rolling';
     const groundY=remote.position.y-RAM_FIST.groundRadius;
     this.detachedVisual.position.set(remote.position.x,
-      resting?groundY+this.detachedRestHeight:remote.position.y,remote.position.z);
+      resting||rolling?groundY+this.detachedRestHeight:remote.position.y,remote.position.z);
     // Preserve the launch orientation independently of later steering on the
     // carriage. Tumble about the modeled COM, not the bayonet coupling.
     const originFrame=soFistFrame({...b,heading:remote.launchHeading??b.heading});

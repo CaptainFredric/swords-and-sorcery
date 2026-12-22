@@ -37,7 +37,24 @@ test('a key released after pointer lock is lost cancels the Ultimate before the 
   assert.equal(input.enabled, true, 'pointerlockchange is still queued');
   up('KeyR');
   send('pointerlockchange');
-  assert.deepEqual(releases, [{ cancel: false }, { cancel: true }]);
+  assert.deepEqual(releases, [{ cancel: false, yaw:0, pitch:0 }, { cancel: true, yaw:0, pitch:0 }]);
+});
+
+test('interact preserves keyboard context but can explicitly board the touch-selected machine',()=>{
+  const {input}=setup(),messages=[];
+  input.socket.send=message=>messages.push(message);
+  input.enabled=true;
+  input.interact();
+  input.interact('fight-and-flight');
+  input.interact('bi-bye-llista');
+  assert.deepEqual(messages,[
+    {type:'siegeOperate'},
+    {type:'siegeOperate',machine:'fight-and-flight'},
+    {type:'siegeOperate',machine:'bi-bye-llista'},
+  ]);
+  input.enabled=false;
+  input.interact('fight-and-flight');
+  assert.equal(messages.length,3,'an inactive input controller cannot board');
 });
 
 test('mobile mounted Jump emits a real one-shot flightHop command with no Rise latch',()=>{
@@ -61,6 +78,21 @@ test('mounted view toggle uses its rebound key and produces one local presentati
   input.configure({ bindings: { ...input.bindings, siegeView: ['KeyJ'] } });
   down('KeyJ'); up('KeyJ');
   assert.deepEqual(actions, ['siegeView']);
+});
+
+test('the status inspection action works during pointer lock and is rebindable', () => {
+  const { input, down, up, calls } = setup();
+  const actions = [];
+  input.onAction = (name, pressed) => { if (pressed) actions.push(name); };
+  assert.deepEqual(input.bindings.inspectEffects, ['KeyI']);
+  down('KeyI'); up('KeyI');
+  assert.deepEqual(actions, ['inspectEffects']);
+  assert.equal(input.pointerLocked, true, 'inspecting must not release mouse lock');
+  assert.deepEqual(calls, [], 'inspecting must not fire an attack or spell');
+  input.configure({ bindings: { ...input.bindings, inspectEffects: ['KeyJ'] } });
+  down('KeyI'); up('KeyI');
+  down('KeyJ'); up('KeyJ');
+  assert.deepEqual(actions, ['inspectEffects', 'inspectEffects'], 'new binding takes precedence');
 });
 
 test('default guard holds across either physical binding release without restarting guard', () => {
@@ -191,7 +223,8 @@ test('quick Q plus a number works before the informational panel hold timer', ()
 
 test('numeric bindings retain ordinary actions outside selection and consumed releases never reach them', () => {
   const { input, calls, down, up, reveal, send } = setup();
-  input.configure({bindings:{...input.bindings,attack:['Digit2'],forward:['Digit1']}});
+  // (the emotes' default numbers moved aside: this is about numbers bound to ordinary actions)
+  input.configure({bindings:{...input.bindings,emoteChallenge:[],emoteBoast:[],attack:['Digit2'],forward:['Digit1']}});
   input.updatePreparedSpells(chivalry, 10);
   down('Digit2'); up('Digit2'); assert.deepEqual(calls, [['attack',true],['attack',false]]);
   calls.length=0; down('KeyQ'); reveal(); down('Digit2'); up('KeyQ');
@@ -587,6 +620,27 @@ test('mobile focus does not invoke native pointer lock or fullscreen and ignores
   assert.ok(resets > 0, 'backgrounding the page must clear touch input');
 });
 
+test('mounted X triggers Finger Flick on Ram, Bolt on Flight, Technique on foot, and Deploy/Retract on Ballista',()=>{
+ const {input,down,up}=setup(),sent=[];
+ input.socket.send=message=>sent.push(message);
+ input.mountedRam=true;input.enabled=true;
+ down('KeyX');up('KeyX');
+ assert.deepEqual(sent,[{type:'ramFlick'}]);
+ down('KeyX');up('KeyX');
+ assert.deepEqual(sent,[{type:'ramFlick'},{type:'ramFlick'}],'each deliberate key press requests one flick; the server owns cooldown');
+ input.mountedRam=false;input.mountedFlight=true;
+ down('KeyX');up('KeyX');
+ assert.deepEqual(sent.slice(-2),[{type:'fightFlightFire',down:true},{type:'fightFlightFire',down:false}],'flight retains held X repeater fire');
+ down('KeyB');up('KeyB');
+ assert.deepEqual(sent.at(-1),{type:'siegeSkill',yaw:input.yaw,pitch:input.pitch},'flight KeyB shortcut still activates Fire Away / mounted Skill');
+ input.mountedFlight=false;input.mountedBallista=true;
+ down('KeyX');up('KeyX');
+ assert.deepEqual(sent.at(-1),{type:'bibyeToggleDeploy'},'ballista KeyX cleanly routes to Deploy / Retract');
+ down('KeyB');up('KeyB');
+ assert.deepEqual(sent.at(-1),{type:'bibyeWeaponFocus'},'ballista KeyB cleanly routes to weapon focus');
+ input.dispose();
+});
+
 test('ram sensitivity preserves precise immediate aim and ordinary settings on exit',()=>{
  const {input}=setup();input.configure({ram: .6});input.mountedRam=true;input.turn(.1,.05);
  assert.ok(Math.abs(input.yaw-.06)<1e-9);assert.ok(Math.abs(input.pitch-.03)<1e-9);
@@ -673,12 +727,36 @@ test('Flight repeater uses LMB (Mouse0) and RMB (Mouse2) attacks with sword',()=
   up('Mouse2');
   assert.deepEqual(calls,[{type:'attack',down:true},{type:'attack',down:false}]);
 });
+test('on Fight-and-Flight F is the Ultimate (E + F holds the Valkyrie Dive): no sword, no repeater; on foot F is Attack again',()=>{
+  const {input,calls,down,up}=setup();
+  input.socket.send=m=>calls.push(m);
+  input.socket.attack=held=>calls.push({type:'attack',down:held});
+  input.mountedFlight=true;
+  down('KeyE');down('KeyF');
+  assert.deepEqual(calls,[{type:'flightDash',down:true},{type:'flightUltimateHold',down:true}],'E then F: Dash and Ultimate held together');
+  assert.equal(calls.some(c=>c.type==='attack'||c.type==='fightFlightFire'),false,'F neither swings the sword nor fires the repeater');
+  up('KeyF');up('KeyE');
+  assert.ok(calls.some(c=>c.type==='flightUltimateHold'&&c.down===false));
+  assert.equal(input.held('attack'),false);
+  // R still holds it there too
+  calls.length=0;down('KeyR');up('KeyR');
+  assert.deepEqual(calls.filter(c=>c.type==='flightUltimateHold').map(c=>c.down),[true,false]);
+  // off the flier F is Attack again, and the seat taken mid-swing lets the swing go
+  input.mountedFlight=false;calls.length=0;
+  down('KeyF');
+  assert.deepEqual(calls,[{type:'attack',down:true}]);
+  input.mountedFlight=true;
+  assert.deepEqual(calls,[{type:'attack',down:true},{type:'attack',down:false}],'a held F does not carry a sword swing into the saddle');
+  up('KeyF');
+  assert.equal(calls.filter(c=>c.type==='attack').length,2);
+});
 test('Flight repeater does not fire while ordinary Spellblade is unmounted and disabled',()=>{
  const {input,calls,down,up}=setup();input.socket.send=m=>calls.push(m);
+ input.socket.technique=held=>calls.push({type:'technique',held});
  input.mountedFlight=false;down('KeyX');up('KeyX');
- assert.deepEqual(calls,[{type:'bibyeWeaponFocus'}]);
+ assert.deepEqual(calls,[{type:'technique',held:true},{type:'technique',held:false}],'on foot, X is the Sword Technique');
  input.mountedFlight=true;input.enabled=false;down('Mouse0');
- assert.equal(calls.length,1);
+ assert.equal(calls.length,2);
 });
 
 
@@ -723,7 +801,24 @@ test('UPPER-focus coupled control sends one camera ray, not the primed combined 
  input.mountedBallista=false;input.siegeCoupled();assert.equal(calls.length,2);
 });
 
-test('ram E/C pitch by default; RMB+E/C lifts without Dash, Guard, Jump or Crouch',()=>{
+test('mounted right mouse sends one server Finger Flick, not Guard, aim modifier or held punch',()=>{
+ const {input,down,up,calls}=setup(),sent=[];
+ input.socket.send=m=>sent.push(m);
+ input.mountedRam=true;input.enabled=true;
+ down('Mouse2');down('Mouse2');
+ assert.deepEqual(sent,[{type:'ramFlick'}],'held RMB cannot replay the attack');
+ assert.equal(input.movement().ramRaise,false);
+ assert.equal(input.movement().guard,false);
+ up('Mouse2');
+ assert.deepEqual(sent,[{type:'ramFlick'}]);
+ assert.deepEqual(calls,[]);
+ input.mountedRam=false;
+ down('Mouse2');up('Mouse2');
+ assert.deepEqual(calls,[['guard',true],['guard',false]],'ordinary on-foot Guard still works');
+ input.dispose();
+});
+
+test('ram E/C pitch by default; Space+E/C lifts without Dash, Guard, Jump or Crouch',()=>{
   const {input,down,up,calls}=setup(),sent=[];
   input.socket.dash=()=>calls.push(['dash']);input.socket.send=m=>sent.push(m);
   input.mountedRam=true;
@@ -737,8 +832,7 @@ test('ram E/C pitch by default; RMB+E/C lifts without Dash, Guard, Jump or Crouc
   assert.equal(move.ramLower,false);
   assert.equal(move.crouch,false);
   up('KeyC');
-  down('Mouse2');
-  assert.equal(input.ramPitchModifierHeld,true);
+  down('Space');
   down('KeyE');move=input.movement();
   assert.equal(move.ramRaise,true);
   assert.equal(move.ramPitchUp,false);
@@ -746,7 +840,7 @@ test('ram E/C pitch by default; RMB+E/C lifts without Dash, Guard, Jump or Crouc
   down('KeyC');move=input.movement();
   assert.equal(move.ramLower,true);
   assert.equal(move.ramPitchDown,false);
-  up('Mouse2');move=input.movement();
+  up('Space');move=input.movement();
   assert.equal(move.ramPitchDown,true);
   assert.equal(move.ramLower,false);
   assert.equal(move.guard,false);
@@ -754,7 +848,6 @@ test('ram E/C pitch by default; RMB+E/C lifts without Dash, Guard, Jump or Crouc
   assert.equal(sent.some(x=>x.type==='siegeOperate'),false);
   up('KeyC');
   input.releaseInputs();
-  assert.equal(input.ramPitchModifierHeld,false);
   input.mountedRam=false;
   assert.equal(input.movement().ramPitchDown,false);
   input.dispose();
@@ -767,9 +860,201 @@ test('custom E/C hydraulic action bindings remain mounted-only and cannot dismou
   assert.equal(input.movement().ramPitchUp,true);
   assert.equal(input.movement().jump,false);
   assert.equal(calls.some(x=>x[0]==='dash'),false);
-  up('KeyR');down('Mouse2');down('KeyT');
+  up('KeyR');down('Space');down('KeyT');
   assert.equal(input.movement().ramLower,true);
   assert.equal(input.movement().crouch,false);
-  up('KeyT');up('Mouse2');input.mountedRam=false;input.dispose();
+  up('KeyT');up('Space');input.mountedRam=false;input.dispose();
 });
 
+test('mounted Ram Space quick-tap sends ramShunt while Space+E/C lift does not',()=>{
+  const {input,down,up}=setup(),sent=[];
+  input.socket.send=m=>sent.push(m);
+  input.mountedRam=true;input.enabled=true;
+  down('Space');up('Space');
+  assert.deepEqual(sent,[{type:'ramShunt',direction:1}],'clean Space tap triggers forward Shunt');
+  down('Space');down('KeyE');up('KeyE');up('Space');
+  assert.equal(sent.length,1,'Space used as lift modifier with E never triggers accidental Shunt');
+  down('KeyS');down('KeyG');up('KeyG');up('KeyS');
+  assert.deepEqual(sent.at(-1),{type:'ramShunt',direction:-1},'holding reverse sends reverse Shunt');
+  input.dispose();
+});
+
+
+test('Full Gale plus Full Lightning can aim directly up/down; ordinary controls retain camera comfort limits',()=>{
+  const {input}=setup();
+  input.turn(0,10);
+  assert.equal(input.pitch,1.45);
+  input.disasterThreeDAim=true;
+  input.turn(0,10);
+  assert.equal(input.pitch,Math.PI/2);
+  input.turn(Math.PI*1.5,-10);
+  assert.equal(input.pitch,-Math.PI/2);
+  assert.ok(input.yaw>Math.PI,'full yaw revolution is never clamped');
+  input.disasterThreeDAim=false;
+  input.turn(0,0);
+  assert.equal(input.pitch,-1.45,'ordinary camera clamp restored when the teleport charge ends');
+});
+
+test('Lightning release sends live pointer aim atomically, not an old movement-facing direction',()=>{
+  const {input,down,up}=setup();
+  const packets=[];
+  input.socket.oneHitRelease=packet=>packets.push(packet);
+  down('KeyR');
+  input.turn(Math.PI*1.2,.4);
+  up('KeyR');
+  assert.equal(packets.length,1);
+  assert.ok(Math.abs(packets[0].yaw-Math.PI*1.2)<1e-9);
+  assert.ok(Math.abs(packets[0].pitch-.4)<1e-9);
+  assert.equal(packets[0].cancel,false);
+});
+
+test('mounted E makes one Sharp Turn; U remains Skill; E keeps Dash and ram hydraulic pitch elsewhere',()=>{
+ const {input,down,up,calls}=setup(),sent=[];
+ input.socket.send=message=>sent.push(message);
+ input.socket.dash=()=>calls.push(['dash']);
+ input.enabled=true;
+ assert.deepEqual(input.bindings.siegeSweep,['KeyE']);
+ assert.deepEqual(input.bindings.siegeSkill,['KeyU','Mouse1']);
+ input.mountedBallista=true;
+ down('KeyE');up('KeyE');
+ assert.deepEqual(sent,[{type:'bibyeSharpTurn'}],'E triggers only the innate ballista turn');
+ down('KeyU');up('KeyU');
+ assert.deepEqual(sent[1],{type:'siegeSkill'},'U still triggers the equipped mounted Skill');
+ assert.equal(calls.some(c=>c[0]==='dash'),false);
+ input.mountedBallista=false;down('KeyE');up('KeyE');
+ assert.ok(calls.some(c=>c[0]==='dash'),'E remains an on-foot Dash');
+ const count=calls.length;input.mountedRam=true;
+ down('KeyE');
+ assert.equal(input.movement().ramPitchUp,true,'E remains the ram hydraulic pitch modifier');
+ up('KeyE');
+ assert.equal(calls.length,count,'ram pitch never spends Dash');
+ input.dispose();
+});
+
+test('rebound Sharp Turn and Dash resolve without colliding, on the right machine only',()=>{
+ const {input,down,up,calls}=setup(),sent=[];
+ input.socket.send=m=>sent.push(m);input.socket.dash=()=>calls.push(['dash']);
+ input.enabled=true;
+ input.configure({bindings:{...input.bindings,dash:['KeyP'],siegeSweep:['KeyK']}});
+ input.mountedBallista=true;down('KeyK');up('KeyK');
+ assert.deepEqual(sent,[{type:'bibyeSharpTurn'}]);
+ input.mountedBallista=false;down('KeyP');up('KeyP');
+ assert.ok(calls.some(x=>x[0]==='dash'),'custom dash remains authoritative off the ballista');
+ down('KeyK');up('KeyK');
+ assert.equal(sent.length,1,'unmounted sweep is inert');
+ input.dispose();
+});
+
+test('Q is Guard on Fight-and-Flight and casts nothing; off the flier it is the spell again', () => {
+  const { input, calls, down, up } = setup();
+  input.enabled = true; input.mountedFlight = true;
+  down('KeyQ');
+  assert.deepEqual(calls.filter(c => c[0] === 'guard'), [['guard', true]]);
+  up('KeyQ');
+  assert.deepEqual(calls.filter(c => c[0] === 'guard'), [['guard', true], ['guard', false]]);
+  assert.equal(calls.some(c => /cast/i.test(c[0])), false, 'no spell from the saddle');
+  down('KeyQ'); input.mountedFlight = false;
+  assert.deepEqual(calls.filter(c => c[0] === 'guard').at(-1), ['guard', false], 'leaving the flier lets go of a held Q-guard');
+  up('KeyQ'); calls.length = 0;
+  down('KeyQ'); up('KeyQ');
+  assert.equal(calls.some(c => c[0] === 'guard'), false);
+  assert.equal(calls.some(c => /cast/i.test(c[0])), true);
+});
+
+test('seated, a tap of Skill uses it on the release; held, left or right swaps it instead and steers nothing', () => {
+  const { input, down, up } = setup();
+  const sent = []; input.socket.send = (m) => sent.push(m);
+  input.mountedMedescision = true; let now = 1000; input.clock = () => now;
+  down('KeyU'); assert.deepEqual(sent, [], 'nothing on the press: it might become a swap');
+  up('KeyU'); assert.deepEqual(sent.map((m) => m.type), ['siegeSkill'], 'a tap uses the Skill');
+  sent.length = 0;
+  // (a quick press while steering is a use: A/D tapped inside it steer, and swap nothing)
+  down('KeyU'); now += 120; down('KeyD'); assert.equal(input.movement().right, 1, 'D steers'); up('KeyU'); up('KeyD');
+  assert.deepEqual(sent.map((m) => m.type), ['siegeSkill'], 'and the Skill is used');
+  sent.length = 0;
+  down('KeyU'); now += 350; down('ArrowRight');
+  assert.deepEqual(sent, [{ type: 'siegeSkillSwap', dir: 1 }]);
+  assert.equal(input.movement().right, 0, 'the arrow swapped; it does not steer');
+  down('KeyA'); assert.deepEqual(sent.at(-1), { type: 'siegeSkillSwap', dir: -1 }, 'A (left) swaps back');
+  up('KeyU'); assert.equal(sent.filter((m) => m.type === 'siegeSkill').length, 0, 'a swap uses nothing');
+  assert.equal(input.movement().right, 0, 'still held, the swap key steers nothing until let go');
+  up('ArrowRight'); up('KeyA'); down('ArrowRight');
+  assert.equal(input.movement().right, 1, 'pressed afresh, it steers');
+});
+
+test('DRAG-OON\'s held Skill starts after a short unswapped hold; a quick tap starts and lets go', () => {
+  const { input, down, up, reveal } = setup();
+  const sent = []; input.socket.send = (m) => sent.push(m);
+  input.mountedDragOon = true;
+  down('KeyU'); assert.deepEqual(sent, []);
+  reveal(); assert.deepEqual(sent, [{ type: 'siegeSkill', down: true }], 'held: it starts');
+  up('KeyU'); assert.deepEqual(sent.at(-1), { type: 'siegeSkill', down: false });
+  sent.length = 0;
+  down('KeyU'); down('ArrowLeft'); reveal();
+  assert.deepEqual(sent, [{ type: 'siegeSkillSwap', dir: -1 }], 'swapped inside the hold: nothing starts');
+  up('KeyU'); assert.deepEqual(sent, [{ type: 'siegeSkillSwap', dir: -1 }]);
+});
+
+test('on foot the Skill key is unchanged, and left and right never swap anything', () => {
+  const { input, down, up } = setup();
+  const sent = []; input.socket.send = (m) => sent.push(m);
+  down('KeyU'); assert.deepEqual(sent.map((m) => m.type), ['siegeSkill']);
+  down('ArrowRight'); up('KeyU');
+  assert.ok(!sent.some((m) => m.type === 'siegeSkillSwap'));
+  assert.equal(input.movement().right, 1);
+});
+
+test('on Medescision, E is the Skill (U too): a tap uses it, no Dash is sent; off it, E is Dash again', () => {
+  const { input, down, up, calls } = setup();
+  const sent = []; input.socket.send = (m) => sent.push(m); input.socket.dash = () => calls.push(['dash']); input.enabled = true;
+  input.mountedMedescision = true;
+  down('KeyE'); up('KeyE');
+  assert.deepEqual(sent.map((m) => m.type), ['siegeSkill']);
+  assert.equal(calls.some((c) => c[0] === 'dash'), false);
+  input.mountedMedescision = false; down('KeyE'); up('KeyE');
+  assert.ok(calls.some((c) => c[0] === 'dash'));
+});
+
+test('one Skill button works in every siege seat: the middle mouse button, beside each machine\'s own keys', () => {
+  for (const seat of ['mountedBallista', 'mountedRam', 'mountedFlight', 'mountedMedescision']) {
+    const { input } = setup();
+    const sent = [];
+    input.socket.send = (message) => sent.push(message);
+    input.enabled = true;
+    input[seat] = true;
+    for (const press of [() => { input.handleMouseButtonDown('Mouse1'); input.handleMouseButtonUp('Mouse1'); }]) press();
+    assert.equal(sent.filter((m) => m.type === 'siegeSkill').length >= 1, true, seat);
+    assert.equal(sent.some((m) => !['siegeSkill'].includes(m.type)), false, `${seat}: and it does nothing else`);
+  }
+});
+
+test('explicit ArrowLeft / ArrowRight swaps mounted Skill immediately without waiting for steering delay', () => {
+  const { input, down, up } = setup();
+  const sent = []; input.socket.send = (m) => sent.push(m);
+  input.mountedMedescision = true;
+  let now = 1000; input.clock = () => now;
+  down('KeyE');
+  now += 40;
+  down('ArrowRight');
+  assert.deepEqual(sent, [{ type: 'siegeSkillSwap', dir: 1 }]);
+  assert.equal(input.movement().right, 0);
+  up('ArrowRight'); up('KeyE');
+  assert.equal(sent.filter((m) => m.type === 'siegeSkill').length, 0);
+});
+
+test('Spearer of Bad News answers the button itself: pressed and let go are both sent at once, steering is never taken, and an arrow swaps only at the start of the press', () => {
+  const { input, down, up } = setup();
+  const sent = []; input.socket.send = (m) => sent.push(m);
+  input.mountedMedescision = true; input.medescisionSkill = 'spearerOfBadNews'; let now = 1000; input.clock = () => now;
+  down('KeyE'); assert.deepEqual(sent, [{ type: 'siegeSkill', down: true }], 'on the press');
+  now += 900; down('KeyD'); assert.equal(input.movement().right, 1, 'thrusting, D steers'); up('KeyD');
+  down('ArrowLeft'); assert.equal(input.movement().right, -1, 'and so does the arrow'); up('ArrowLeft');
+  assert.equal(input.swapSkill(1), false, 'nor does a finger sliding on the button swap it');
+  up('KeyE'); assert.deepEqual(sent, [{ type: 'siegeSkill', down: true }, { type: 'siegeSkill', down: false }]);
+  sent.length = 0;
+  down('KeyE'); now += 60; down('ArrowRight'); up('ArrowRight'); up('KeyE');
+  assert.deepEqual(sent, [{ type: 'siegeSkill', down: true }, { type: 'siegeSkillSwap', dir: 1 }, { type: 'siegeSkill', down: false, cancelled: true }]);
+  sent.length = 0; input.medescisionSpearerOut = true;
+  down('KeyE'); now += 60; down('ArrowRight');
+  assert.ok(!sent.some((m) => m.type === 'siegeSkillSwap'), 'already out: nothing swaps');
+});

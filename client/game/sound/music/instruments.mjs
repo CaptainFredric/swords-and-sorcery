@@ -159,6 +159,47 @@ export function warDrum({ sampleRate = 48000, rand = Math.random } = {}) {
   return fadeIn(fadeOut(normalize(out, 0.9), sampleRate, 0.1), sampleRate, 0.002);
 }
 
+/** A pitched kettle drum / war timpani tuned to `freq` Hz (D2, F2, G2, A2, Bb1). */
+export function kettleDrum(freq = 73.42, { sampleRate = 48000, rand = Math.random } = {}) {
+  const out = new Float32Array(Math.floor(sampleRate * 1.35));
+  membrane(out, sampleRate, {
+    f0: freq * (0.992 + rand() * 0.016), drop: 1.18, dropSec: 0.055,
+    modes: [
+      { ratio: 1, gain: 1.0, decay: 0.48 },
+      { ratio: 1.5, gain: 0.42, decay: 0.28 },
+      { ratio: 1.98, gain: 0.22, decay: 0.18 },
+      { ratio: 2.44, gain: 0.12, decay: 0.11 },
+    ],
+  });
+  burst(out, sampleRate, { gain: 0.38, decay: 0.018, filter: { type: 'lowpass', freq: 950, q: 0.8 }, rand });
+  biquad(out, sampleRate, { type: 'highpass', freq: 34, q: 0.7 });
+  return fadeIn(fadeOut(normalize(out, 0.88), sampleRate, 0.09), sampleRate, 0.002);
+}
+
+/** A forged iron anvil strike for siege and war-drum accents. */
+export function anvilHit({ sampleRate = 48000, rand = Math.random } = {}) {
+  const out = new Float32Array(Math.floor(sampleRate * 0.85));
+  const base = 780 * (0.985 + rand() * 0.03);
+  const partials = [
+    [1.0, 0.75, 0.24],
+    [1.47, 0.55, 0.20],
+    [2.13, 0.42, 0.15],
+    [2.91, 0.28, 0.10],
+    [3.88, 0.18, 0.07],
+  ];
+  for (const [ratio, gain, decay] of partials) {
+    let phase = 0;
+    const f = base * ratio;
+    for (let n = 0; n < out.length; n += 1) {
+      phase += (2 * Math.PI * f) / sampleRate;
+      out[n] += Math.sin(phase) * gain * Math.exp(-(n / sampleRate) / decay);
+    }
+  }
+  burst(out, sampleRate, { gain: 0.65, decay: 0.007, filter: { type: 'bandpass', freq: 3600, q: 1.4 }, rand });
+  biquad(out, sampleRate, { type: 'highpass', freq: 240, q: 0.7 });
+  return fadeIn(fadeOut(normalize(out, 0.75), sampleRate, 0.08), sampleRate, 0.0008);
+}
+
 /** The jingles of a tambourine: small brass discs, struck almost together. */
 export function jingles({ sampleRate = 48000, rand = Math.random } = {}) {
   const out = new Float32Array(Math.floor(sampleRate * 0.4));

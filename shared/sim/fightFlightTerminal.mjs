@@ -2,14 +2,17 @@
 // Actual moving machine, one expenditure per lifecycle, one outcome at real impact.
 // Both input state and destruction are authoritative; no client damage or teleports.
 import {ascensionValkyrieReady} from '../src/flightTerminalPolicy.mjs';
-import {VALKYRIE_RUN} from './fightFlightRun.mjs';
+import {VALKYRIE_RUN,stepFlightPitchAttitude} from './fightFlightRun.mjs';
+import {flightSupportAt} from './flightSupport.mjs';
 import {segmentAabbHit,surfaceHeightAt} from '../src/collision.mjs';
 import {areAllies} from '../src/teams.mjs';
+import {valkyrieFlameAllied,valkyrieFlameContains} from './valkyrieFlames.mjs';
 import {beginSiegeWreck} from './siegeWreck.mjs';
 import {endSiegeSteel} from './siegeSteel.mjs';
 import {applyDamage,killPlayer} from './combat.mjs';
 import {blastBiByeLlista} from './biByeLlista.mjs';
 import {blastSoFistication} from './soFistication.mjs';
+import {blastFleet} from './fleetGeometry.mjs';
 import {structureWorld,damageStructureSolid} from './structures.mjs';
 export const TERMINAL=Object.freeze({holdSec:1,timeout:18,maxSpeed:31,
   gravity:18,burnPerSec:4,burnRampPerSec:1.7,chargeBurnPerSec:3.2,chargeBurnRamp:.65,
@@ -95,7 +98,9 @@ function commitTerminalDive(room,m,p,now){
  const launchedFromGround=Boolean(m.grounded);
  m.flightUltimateHeld=false;m.flightDashHeld=false;m.offensiveRun=false;
  m.runGroundPhase=null;m.runGroundLaunchReady=false;m.runStopRequested=false;
- m.terminalPrep=null;m.mode='TERMINAL';m.runPitch=.34;m.runTurnSpeed=0;
+ // Keep the Dash rotor lean, flight-pitch servo and existing angular momentum.
+ // Replacing them with a shallow preset caused a visible snap and dead steering.
+ m.terminalPrep=null;m.mode='TERMINAL';
  // A standing machine can commit directly. Give its rotor a physical launch,
  // not a teleport or an arbitrary airborne prerequisite. Forward collision
  // remains active: a wall or a badly steered descent can still be disastrous.
@@ -130,40 +135,44 @@ export function advanceTerminalFlight(room,m,dt,now){
  const t=dive.simulatedSec,pilot=room.players.get(dive.operatorId);
  const hasPilot=Boolean(pilot?.alive&&m.operatorId===pilot.id);
  const failure=clamp((t-4.5)/9,0,1);
- // Full normal-Dash handling lasts three simulated seconds. The same fade
- // subsequently reduces both horizontal and vertical authority, rather than
- // making early yaw responsive while upward flight remains nearly impossible.
  const fade=clamp((t-3)/11,0,1);
  const charged=Boolean(m.rotorHP>0&&m.health>0&&m.flightCharge>0);
+ // The first three seconds retain the normal Dash pitch servo and turning
+ // authority. Heat gradually narrows and slows the pilot's 3D steering;
+ // a small pitch correction remains even after the machine is nearly spent.
+ const requestedPitch=hasPilot&&Number.isFinite(pilot.input?.pitch)?
+   clamp(pilot.input.pitch,-VALKYRIE_RUN.descentPitchLimit,VALKYRIE_RUN.pitchLimit):0;
+ const pitchAuthority=charged?1-.92*fade:0;
+ const targetPitch=requestedPitch*pitchAuthority;
+ const groundTakeoff=dive.launchedFromGround&&t<.55;
+ const floor=groundTakeoff?flightSupportAt(room.world,m.x,m.z,m.y+.75):null;
+ const flightPitch=stepFlightPitchAttitude(m,dt,{
+   target:targetPitch,requested:requestedPitch,engaged:true,
+   lead:VALKYRIE_RUN.rotorAimLead,
+   pitchRate:VALKYRIE_RUN.pitchRate*(1-.8*fade),
+   // Only the initial motorized launch gets Dash's rotor-ground clearance.
+   // After takeoff, pitching too low is a genuine collision and explosion.
+   ground:floor,limitRotorToSupport:groundTakeoff,
+ });
  const speed=Math.min(TERMINAL.maxSpeed,VALKYRIE_RUN.speed+1.2*t);
+ // Signed pitch drives ALL THREE components of the physical thrust vector.
+ // Previously the X/Z motor ignored elevation and vertical velocity used the
+ // raw reticle, so the fuselage, camera and displacement disagreed.
+ const horizontalSpeed=speed*Math.cos(flightPitch);
  const fx=-Math.sin(m.heading),fz=-Math.cos(m.heading);
  const responsiveness=charged?
    VALKYRIE_RUN.acceleration*(1-fade)+(2.55-failure*.9)*fade:1.3;
  const horizontalResponse=1-Math.exp(-dt*responsiveness);
- m.velocity.x+=(fx*speed-m.velocity.x)*horizontalResponse;
- m.velocity.z+=(fz*speed-m.velocity.z)*horizontalResponse;
- // Follow the same live look-pitch limits and 18m/s flight vector as ordinary
- // Dash. Looking up can CLIMB immediately. Heat gradually robs that climb
- // authority; failed rotors/empty charge still fall under real-world collision.
- const pitch=hasPilot&&Number.isFinite(pilot.input?.pitch)?
-   clamp(pilot.input.pitch,-VALKYRIE_RUN.descentPitchLimit,VALKYRIE_RUN.pitchLimit):0;
- const climb=VALKYRIE_RUN.speed*Math.sin(pitch)*(1-fade);
- const groundTakeoff=dive.launchedFromGround&&t<.55;
+ m.velocity.x+=(fx*horizontalSpeed-m.velocity.x)*horizontalResponse;
+ m.velocity.z+=(fz*horizontalSpeed-m.velocity.z)*horizontalResponse;
  const launchLift=groundTakeoff?4.5*(1-t/.55):0;
- const poweredVy=climb-.15-failure*13;
- // A grounded takeoff has brief positive lift ONLY during the launch.
- // Outside that window negative poweredVy must remain negative: otherwise
- // Math.max(0,poweredVy) would silently suppress all descending flight.
+ const poweredVy=speed*Math.sin(flightPitch)-.15-failure*13;
  const targetVy=charged?(groundTakeoff?Math.max(launchLift,poweredVy):poweredVy):
    -Math.min(25,5+2*t);
  const verticalResponse=charged?
    VALKYRIE_RUN.acceleration*(1-fade)+2.1*fade:2.7;
  m.velocity.y+=(targetVy-m.velocity.y)*(1-Math.exp(-dt*verticalResponse));
- m.velocity.y=clamp(m.velocity.y,-25,VALKYRIE_RUN.speed);
- // A climbing pilot actually tips the visible craft upward. The familiar
- // increasing terminal nose-down attitude returns as pitch authority fades.
- m.runFlightPitch=pitch*(1-fade);
- m.runPitch=clamp(.35+.043*t+.28*failure-.85*m.runFlightPitch,-.55,1.14);
+ m.velocity.y=clamp(m.velocity.y,-25,TERMINAL.maxSpeed);
  m.health=Math.max(0,m.health-dt*(TERMINAL.burnPerSec+TERMINAL.burnRampPerSec*t));
  m.flightCharge=Math.max(0,m.flightCharge-dt*(TERMINAL.chargeBurnPerSec+TERMINAL.chargeBurnRamp*t));
  m.rotorPowered=charged&&m.health>0&&m.flightCharge>0;
@@ -206,21 +215,38 @@ export function resolveTerminalFlight(room,m,now){
  const blastProfile=terminalBlastProfile(m);
  d.impactBlastProfile=blastProfile;
  const {radius,damage,fireRadius,fireDuration,fireTickDamage}=blastProfile;
+ // The halo and the damaging ground fire must share one authoritative
+ // expiration time. Detonations above the void have a blast but no ground
+ // burning zone, so they must not advertise a long-lived smoke/fire hazard.
+ const floor=surfaceHeightAt(point.x,point.z,point.y+1,room.world);
+ const hasGroundFire=floor!=null&&point.y-floor<=radius;
+ const groundBurnExpiresAt=hasGroundFire?now+fireDuration:null;
  room.events.push({type:'fightFlightTerminalExplosion',machineId:m.id,operatorId:d.operatorId,
-   point,radius,damage,condition:blastProfile.condition,fireDuration,fireRadius,reason,at:now});
+   point,radius,damage,condition:blastProfile.condition,fireDuration,fireRadius,
+   groundBurnExpiresAt,reason,at:now});
+ const ascendedWith=[];
  for(const p of room.players.values()){
    if(!p.alive||p.id===d.operatorId||areAllies(room,d.operatorId,p.id))continue;
    const dy=clamp((p.position.y+.9)-point.y,-6,6);
    const dist=Math.hypot(p.position.x-point.x,dy,p.position.z-point.z);
    if(dist>radius||occluded(room,point,p))continue;
    const raw=terminalRadialDamage(damage,dist,radius);
-   if(raw>0)applyDamage(room,d.operatorId,p.id,raw,'fight-flight-terminal',now,null,{ultimate:true});
+   if(raw>0){
+     applyDamage(room,d.operatorId,p.id,raw,'fight-flight-terminal',now,null,{ultimate:true});
+     if(!p.alive){
+       // An enemy defeated by the INITIAL explosion forfeits all remaining
+       // Prowess (ordinary deaths elsewhere retain their earned meter).
+       p.prowess=0;
+       ascendedWith.push(p.id);
+     }
+   }
  }
  // Use established per-component blast allocations for both siege engines;
  // destructible masonry is damaged at its actual nearest exposed surface.
  const blast={point,radius,damage};
- if(room.biByeLlista)blastBiByeLlista(room,room.biByeLlista,blast,d.operatorId,'fight-flight-terminal',now,room.world?.solids??[]);
- if(room.soFistication)blastSoFistication(room,room.soFistication,blast,d.operatorId,'fight-flight-terminal',now);
+ blastFleet(room,blast,d.operatorId,'fight-flight-terminal',now,[d.machineId]);
+ if(room.biByeLlista&&!room.machines?.has(room.biByeLlista.id))blastBiByeLlista(room,room.biByeLlista,blast,d.operatorId,'fight-flight-terminal',now,room.world?.solids??[]);
+ if(room.soFistication&&!room.machines?.has(room.soFistication.id))blastSoFistication(room,room.soFistication,blast,d.operatorId,'fight-flight-terminal',now);
  const usedStructures=new Set();
  for(const solid of structureWorld(room.world,room.structures).solids??[]){
    const id=String(solid.structureId??solid.id??'');
@@ -245,6 +271,10 @@ export function resolveTerminalFlight(room,m,now){
    pilot.respawnAt=now+(room.policy?.respawnSec??5);
    pilot.terminalRespawnDeferredFor=null;
  }
+ // One consolidated outcome for the kill feed. Individual deaths still own
+ // the actual scores, respawns, narration and damage events.
+ room.events.push({type:'flightTerminalAscended',machineId:m.id,
+   operatorId:d.operatorId,victimIds:ascendedWith,at:now});
  endSiegeSteel(room,m,now);
  beginSiegeWreck(room,m,'fight-flight',now,{attackerId:d.operatorId,source:'fight-flight-terminal',point});
  m.health=0;m.mode='DESTROYED';m.operatorId=null;m.firingOperatorId=null;
@@ -252,13 +282,13 @@ export function resolveTerminalFlight(room,m,now){
  room.flightBurnZones??=[];
  // The explosion follows the actual 3D impact; its *ground* fire settles onto
  // supported terrain, rather than hovering at the chassis altitude after a wall hit.
- const floor=surfaceHeightAt(point.x,point.z,point.y+1,room.world);
  // A detonation over an abyss or far above any surface has no burning GROUND.
  // Never create a hovering damage zone at its airborne explosion coordinates.
- if(floor!=null&&point.y-floor<=radius){
+ if(hasGroundFire){
    const firePoint={x:point.x,y:floor,z:point.z};
-   room.flightBurnZones.push({id:m.id+'-burn',sourceId:d.operatorId,point:firePoint,radius:fireRadius,
-     tickDamage:fireTickDamage,startedAt:now,expiresAt:now+fireDuration,nextTickAt:now+TERMINAL.fireInterval});
+   room.flightBurnZones.push({id:m.id+'-burn',sourceId:d.operatorId,
+     team:room.players.get(d.operatorId)?.team??null,point:firePoint,radius:fireRadius,
+     tickDamage:fireTickDamage,startedAt:now,expiresAt:groundBurnExpiresAt,nextTickAt:now+TERMINAL.fireInterval});
  }
  return true;
 }
@@ -270,9 +300,9 @@ export function stepFlightBurnZones(room,now){
    const age=clamp((now-zone.startedAt)/lifetime,0,1);
    zone.nextTickAt=now+terminalFireInterval(age);
    for(const p of room.players.values()){
-     if(!p.alive||areAllies(room,zone.sourceId,p.id))continue;
+     if(!p.alive||valkyrieFlameAllied(room,zone,p)||
+        !valkyrieFlameContains(room,zone,p,now))continue;
      const distance=Math.hypot(p.position.x-zone.point.x,p.position.z-zone.point.z);
-     if(distance>zone.radius||Math.abs(p.position.y-zone.point.y)>1.5||occluded(room,zone.point,p))continue;
      const spatial=Math.max(0,1-distance/zone.radius);
      const temporal=Math.max(.35,1-.65*age);
      const amount=Math.max(1,Math.round((zone.tickDamage??TERMINAL.fireTickDamage)*spatial**.65*temporal));

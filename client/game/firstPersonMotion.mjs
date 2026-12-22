@@ -23,6 +23,11 @@ export const FP_MOTION = Object.freeze({
   swordForearmTurn: -0.45,
   // the blade leans across to the left, its flat to the eye: the grip reads as held, not stacked
   swordWristLean: 0.3,
+  // Turn and raise the resting sword arm so the thumb and wrapped fingers are visible below the guard.
+  swordGripRoll: 136 * Math.PI / 180,
+  swordGripLift: 0.28,
+  swordGripOut: -0.10,
+  swordGripTilt: 2 * Math.PI / 180,
   magicArmDrop: 0.12,
   // the magic hand turned a little outward, open and ready, instead of a clawed fist seen from above
   magicForearmTwist: 0.4,
@@ -131,11 +136,11 @@ export class FirstPersonMotion {
   }
 
   /** My parry lands: a sharp outward deflection that snaps back. */
-  parry() {
-    this.impact.ry.impulse(-3.5);
-    this.impact.x.impulse(0.9);
-    this.impact.rz.impulse(1.8);
-    this.camera.roll.impulse(0.25);
+  parry(share = 1) {
+    this.impact.ry.impulse(-3.5 * share);
+    this.impact.x.impulse(0.9 * share);
+    this.impact.rz.impulse(1.8 * share);
+    this.camera.roll.impulse(0.25 * share);
   }
 
   /**
@@ -177,12 +182,13 @@ export class FirstPersonMotion {
     this.camera.roll.impulse((Math.random() - 0.5) * 0.5 * k);
   }
 
-  /** My swing met someone's guard: deflected back off the metal surface. */
-  rebound() {
+  /** My swing met someone's guard: jarred back off it, the way the cut came (the forehand to the right, the backhand left, the chop up). */
+  rebound(strike = 0) {
+    const way = strike === 1 ? -1 : strike >= 2 ? 0 : 1;
     this.impact.z.impulse(1.4);
-    this.impact.x.impulse(0.8);
-    this.impact.rz.impulse(2.2);
-    this.impact.rx.impulse(1.8);
+    this.impact.x.impulse(0.8 * way);
+    this.impact.rz.impulse(2.2 * way);
+    this.impact.rx.impulse(strike >= 2 ? 2.8 : 1.8);
   }
 
   /** A spell leaves the palm: the arms push out after it and the view nods with the throw. */

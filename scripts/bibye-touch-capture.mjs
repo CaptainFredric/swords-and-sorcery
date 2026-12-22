@@ -70,7 +70,7 @@ async function show(mode,phase,steel=false,focus='UPPER'){
  })()`);
 }
 try{
- const page=await until(async()=>{const d=await(await fetch('http://127.0.0.1:'+port+'/json/list')).json();return d.find(p=>p.type==='page');},'Chrome CDP');
+ const page=await until(async()=>{const d=await(await fetch('http://127.0.0.1:'+port+'/json/list')).json();return d.find(p=>p.type==='page');},'Chrome CDP',400);
  ws=new WebSocket(page.webSocketDebuggerUrl);
  await new Promise((resolve,reject)=>{ws.onopen=resolve;ws.onerror=reject;});
  ws.onmessage=event=>{

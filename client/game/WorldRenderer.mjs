@@ -266,12 +266,12 @@ export class WorldRenderer {
       this.spireRing.scale.setScalar(1 + Math.sin(timeSec * 1.15) * 0.03);
     }
     for (const shard of this.spireShards ?? []) {
-      shard.rotation.y += 0.0035;
+      shard.rotation.y = (shard.userData.phase ?? 0) + timeSec * 0.21;
       shard.position.y = shard.userData.baseY + Math.sin(timeSec * 1.35 + shard.userData.phase) * 0.08;
     }
     for (const stone of this.floatingStones) {
       stone.mesh.position.y = stone.baseY + Math.sin(timeSec * stone.drift + stone.phase) * 0.12;
-      stone.mesh.rotation.y += 0.0007;
+      stone.mesh.rotation.y = stone.phase + timeSec * 0.042;
     }
   }
 }

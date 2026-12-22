@@ -4,16 +4,22 @@
 // that is an alert, this is the notice board.
 
 import { HERALD_NOTICES, heraldDate } from './heraldNotices.mjs';
+import { appUrl } from '../appUrl.mjs';
 
 const escape = (text) => String(text).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 // how long the sheet takes folding back (menu.css: herald-out), before it is put away
 export const HERALD_CLOSE_MS = 180;
 
-/** The Herald's sheet as markup: the latest notice, the recent changes, and the maker's note if there is one. */
+/** The Herald's sheet as markup: the latest notice, the engineers' machines, the recent changes, and the maker's note. */
 export function heraldMarkup(notices = HERALD_NOTICES, { year = new Date().getFullYear() } = {}) {
   const latest = notices.latest
     ? `<article class="herald-latest"><h3>${escape(notices.latest.title)}</h3>${notices.latest.text.map((p) => `<p>${escape(p)}</p>`).join('')}</article>`
+    : '';
+  // (each photograph pinned to its slip, the slips turned a little either way, the photograph on alternate sides)
+  const machines = notices.engineers ?? [];
+  const engineers = machines.length
+    ? `<section class="herald-engineers" aria-label="From the engineers"><h4>FROM THE ENGINEERS</h4>${machines.map((machine) => `<article class="herald-clipping"><span class="herald-photo"><img src="${escape(appUrl(machine.image))}" alt="${escape(machine.alt)}" width="${Number(machine.width) || ''}" height="${Number(machine.height) || ''}" loading="lazy" decoding="async" draggable="false" /><i class="herald-pin" aria-hidden="true"${machine.pin ? ` style="left: ${Number(machine.pin[0])}%; top: ${Number(machine.pin[1])}%"` : ''}></i></span><h5>${escape(machine.title)}</h5><p>${escape(machine.text)}</p></article>`).join('')}</section>`
     : '';
   const entries = notices.changes ?? [];
   const list = (items) => `<ul>${items.map((change) => `<li><time datetime="${escape(change.date)}">${escape(heraldDate(change.date, { year }))}</time><span>${escape(change.text)}</span></li>`).join('')}</ul>`;
@@ -21,7 +27,7 @@ export function heraldMarkup(notices = HERALD_NOTICES, { year = new Date().getFu
     ? `<section class="herald-changes" aria-label="Recent changes"><h4>RECENT DISPATCHES</h4>${list(entries.slice(0, 5))}${entries.length > 5 ? `<details class="herald-archive"><summary>Older dispatches</summary>${list(entries.slice(5))}</details>` : ''}</section>`
     : '';
   const note = notices.note ? `<aside class="herald-note"><p>${escape(notices.note)}</p></aside>` : '';
-  return latest + changes + note;
+  return latest + engineers + changes + note;
 }
 
 export class HeraldPanel {

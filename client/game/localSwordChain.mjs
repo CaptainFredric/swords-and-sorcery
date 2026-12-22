@@ -5,7 +5,7 @@
 // arms play its recovery to the end of the cycle, where a held (or pressed again) button carries straight on into the
 // next chain. (What the arms do once a chain ends is fpSlash.mjs's recoveryPose.) Pure: times in, the chain out.
 
-import { MELEE_CONTACT, SWORD_CHAIN, SWORD_STRIKE_TIMES, nextChainStep, nextChainVariant } from '../../shared/src/combat.mjs';
+import { MELEE_CONTACT, SWORD_CHAIN, SWORD_STRIKE_TIMES, nextChainStep, nextChainVariant, strikeKind, strikeSpan } from '../../shared/src/combat.mjs';
 
 // the heavy third strike lands, and a new chain may start this much later (fpSlash COMBO_CYCLE: 1.8 + 0.28)
 export const CHAIN_CYCLE = SWORD_STRIKE_TIMES[SWORD_STRIKE_TIMES.length - 1] + SWORD_CHAIN.restart;
@@ -17,8 +17,10 @@ export class LocalSwordChain {
     // { startedAt, committed, landed, variant } while a chain is under way
     this.chain = null;
     this.restartAt = -Infinity;
-    // the last chain that ran its whole course ({ variant, restartAt }): one begun straight on from it takes the other
-    // form (SWORD_CHAINS), by the server's own rule (nextChainVariant)
+    // a form every chain takes while it is set (Spells & Chivalry's own: CHIVALRY_CHAIN), or null
+    this.form = null;
+    // the chain before ({ variant, restartAt }), however it ended: the next takes the other form (SWORD_CHAINS), by the
+    // server's own rule (nextChainVariant)
     this.run = null;
   }
 
@@ -74,8 +76,8 @@ export class LocalSwordChain {
    */
   cancel(now = null) {
     if (this.chain && Number.isFinite(now)) this.restartAt = Math.max(this.restartAt, nextStrikeDue(this.chain, now));
+    if (this.chain) this.run = { variant: this.chain.variant, restartAt: this.restartAt };
     this.chain = null;
-    this.run = null;
     this.held = false;
     this.queued = false;
   }
@@ -101,8 +103,8 @@ export class LocalSwordChain {
       } else {
         // let go: the swing under way has played out (and the next could not have begun sooner than now)
         this.chain = null;
-        this.run = null;
         this.restartAt = Math.max(this.restartAt, chain.startedAt + next.at);
+        this.run = { variant: chain.variant, restartAt: this.restartAt };
         return null;
       }
     }
@@ -121,7 +123,7 @@ export class LocalSwordChain {
   }
 
   #start(at) {
-    this.chain = { startedAt: at, committed: 1, landed: 0, variant: this.plain ? 0 : nextChainVariant(this.run, at) };
+    this.chain = { startedAt: at, committed: 1, landed: 0, variant: this.form ?? (this.plain ? 0 : nextChainVariant(this.run, at)) };
     this.run = null;
     this.queued = false;
   }
@@ -137,7 +139,7 @@ function nextStrikeDue(chain, now) {
   const elapsed = now - chain.startedAt;
   let spent = chain.landed;
   for (let i = chain.landed; i < chain.committed; i += 1) {
-    if (elapsed >= SWORD_STRIKE_TIMES[i] - MELEE_CONTACT.window.early) spent = i + 1;
+    if (elapsed >= SWORD_STRIKE_TIMES[i] - strikeSpan(strikeKind(chain.variant ?? 0, i)).early) spent = i + 1;
   }
   if (spent <= 0) return -Infinity;
   const begin = SWORD_CHAIN.starts[spent];

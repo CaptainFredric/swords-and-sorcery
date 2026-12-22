@@ -9,7 +9,7 @@ import {integratedRamHazard,SIEGE_SKILLS} from '../../shared/sim/siegeSkills.mjs
 
 const ground={floors:[{y:0,center:[0,-.1,0],size:[100,.2,100]}],solids:[],ramps:[],abyssY:-20};
 function setup(kind){
- const room=new Room('SKILL',{mode:'PRACTICE'});room.world=structuredClone(ground);room.state='PLAYING';
+ const room=new Room('SKILL',{mode:'PRACTICE'});room.realSiegeLimits=true;room.world=structuredClone(ground);room.state='PLAYING';
  room.siegeSkillRandom=()=>.999999; // deterministic: long threshold, no random unrelated discharge
  const p=room.addPlayer({id:'op',token:'op',name:'op'},0);p.spawnProtectionUntil=0;
  const b=kind==='ram'?room.soFistication=createSoFistication():room.biByeLlista=createBiByeLlista({x:0,z:0,baseYaw:0});

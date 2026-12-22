@@ -73,6 +73,10 @@ export function findSwordWorldHit(origin, direction, range, solids) {
 // Project only the part of an oriented solid intersecting the body's vertical slab.
 // Its convex footprint avoids the empty corners introduced by a rotated AABB.
 function orientedBodyPush(box, x, z, radius, low, high) {
+  // (a body nowhere near the box's bounding sphere cannot touch it: same answer, without the hull. This is most of
+  // them: in a Restless Day match every Spellblade's every step met every machine part and ladder rung this way)
+  const reach=Math.hypot(box.size[0],box.size[1],box.size[2])/2,dx=x-box.center[0],dz=z-box.center[2];
+  if(box.center[1]+reach<=low||box.center[1]-reach>=high||dx*dx+dz*dz>=(reach+radius)*(reach+radius))return{x,z};
   const corners=Array.from({length:8},(_,bits)=>[0,1,2].map(i=>box.center[i]+box.axes.reduce((sum,axis,j)=>sum+axis[i]*box.size[j]*((bits&(1<<j))?.5:-.5),0)));
   const ys=corners.map(p=>p[1]);
   if(Math.max(...ys)<=low||Math.min(...ys)>=high)return{x,z};
@@ -101,6 +105,27 @@ function orientedBodyPush(box, x, z, radius, low, high) {
   const n=best.d>1e-10?(inside?[(best.q[0]-x)/best.d,(best.q[1]-z)/best.d]:[(x-best.q[0])/best.d,(z-best.q[1])/best.d]):best.normal;
   const push=inside?radius+best.d:radius-best.d;
   return{x:x+n[0]*push,z:z+n[1]*push};
+}
+
+/**
+ * The underside of a solid that a body rising from `fromTop` to `toTop` (the top of its head) runs into from below, over
+ * its footprint: the lowest such underside, or null. resolvePlayerWorld only resolves across the ground, so a head that
+ * rose into a lintel was found inside it on the next step and thrown out through its nearest side (1.15 m in a tick
+ * under Castleward's gate arch). Walls are not ceilings: a body beside one already reaches above its base. Axis-aligned
+ * solids only (an oriented solid has no level underside to stop under).
+ */
+export function ceilingAbove(position, radius, solids, fromTop, toTop) {
+  let lowest = null;
+  for (const box of solids) {
+    if (box.axes) continue;
+    const { min, max } = bounds(box);
+    if (fromTop > min[1] + 1e-6 || toTop <= min[1]) continue;
+    const dx = position.x - Math.max(min[0], Math.min(position.x, max[0]));
+    const dz = position.z - Math.max(min[2], Math.min(position.z, max[2]));
+    if (dx * dx + dz * dz >= radius * radius) continue;
+    if (lowest === null || min[1] < lowest) lowest = min[1];
+  }
+  return lowest;
 }
 
 export function resolvePlayerWorld(position, radius, solids, height = 1.8) {
@@ -145,6 +170,20 @@ export function resolvePlayerWorld(position, radius, solids, height = 1.8) {
   return { ...position, x, z };
 }
 
+export function ladderSurfaceAt(x, z, world) {
+  let best = null;
+  for (const ramp of world.ramps ?? []) {
+    if (!ramp.ladder) continue;
+    if (x < ramp.minX || x > ramp.maxX || z < ramp.minZ || z > ramp.maxZ) continue;
+    const t = ramp.axis === 'z'
+      ? (z - ramp.minZ) / (ramp.maxZ - ramp.minZ)
+      : (x - ramp.minX) / (ramp.maxX - ramp.minX);
+    const y = ramp.startY + (ramp.endY - ramp.startY) * Math.max(0, Math.min(1, t));
+    if (best === null || y > best.y) best = { y, ramp };
+  }
+  return best;
+}
+
 export function surfaceHeightAt(x, z, currentY, world) {
   let best = null;
   for (const floor of world.floors ?? []) {
@@ -160,7 +199,8 @@ export function surfaceHeightAt(x, z, currentY, world) {
       ? (z - ramp.minZ) / (ramp.maxZ - ramp.minZ)
       : (x - ramp.minX) / (ramp.maxX - ramp.minX);
     const y = ramp.startY + (ramp.endY - ramp.startY) * Math.max(0, Math.min(1, t));
-    if (y <= currentY + 0.65 && (best === null || y > best)) best = y;
+    const tolerance = ramp.ladder ? 0.85 : 0.65;
+    if (y <= currentY + tolerance && (best === null || y > best)) best = y;
   }
   return best;
 }

@@ -205,3 +205,8 @@
 .tutorial-opening-reveal .tutorial-caption { animation: tutorial-dialogue-reveal .18s ease-out both; }
 @keyframes tutorial-dialogue-reveal { from { opacity: 0; translate: 0 6px; } to { opacity: 1; translate: 0 0; } }
 @media (prefers-reduced-motion: reduce) { .tutorial-opening-reveal .tutorial-caption { animation: none; } }
+
+/* (the lesson goes on before the pointer is taken: the way in is said above its captions, never under them) */
+/* (between the lesson's instruction bar, 80-158 px, and its dialogue, which hangs from the bottom and on a laptop's
+   720-800 px reached up over the old 58%: under the bar by 12 px, and in the sky above the horizon) */
+#game-shell:has(.tutorial-lesson:not([hidden])) .pointer-hint { top: max(170px, 32%); font-size: 11px; z-index: 3; }

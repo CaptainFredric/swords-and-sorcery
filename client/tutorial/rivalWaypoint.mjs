@@ -1,4 +1,4 @@
-import { GREENER_ROUTE } from '../../shared/worlds/greenerPastures.mjs';
+import { rivalGuidance } from './tutorialGuidance.mjs';
 import { projectToScreen } from '../ui/screenProjection.mjs';
 import { isTitle, isBlocking } from './TutorialView.mjs';
 
@@ -10,7 +10,7 @@ const COMBAT_MODES = new Set(['duel', 'guard-lesson', 'final-fight', 'final-guar
  * Calculates screen projection and metadata for the Rival / Passage objective marker.
  *
  * Distinguishes between tracking Rival directly (labeled 'RIVAL' with distance to Rival)
- * and guiding through impassable terrain/barriers (labeled 'PASSAGE' with distance to the passage).
+ * and guiding through impassable terrain/barriers (labeled 'GATEWAY' or 'PASSAGE' with distance to it).
  *
  * @param {object} params
  * @param {object} [params.session] Active TutorialSession if any
@@ -48,53 +48,10 @@ export function computeRivalWaypoint({ session, local, snapshot, camera, THREE }
   if (!rivalPos) return null;
 
   const playerPos = local.position;
-  let targetPos = rivalPos;
-  let heightOffset = 2.3;
-  let name = 'RIVAL';
-  let isPassage = false;
-  let passageKind = null;
-
-  // Obstacle-aware navigation:
-  // 1. Opening Slalom (gates A, B, C)
-  if (rivalPos.z <= -10 && playerPos.z > 0) {
-    if (playerPos.z > 168) {
-      targetPos = { x: 68, y: 0, z: 168 };
-      heightOffset = 1.6;
-      name = 'PASSAGE';
-      isPassage = true;
-      passageKind = 'gate';
-    } else if (playerPos.z > 110) {
-      targetPos = { x: -68, y: 0, z: 110 };
-      heightOffset = 1.6;
-      name = 'PASSAGE';
-      isPassage = true;
-      passageKind = 'gate';
-    } else if (playerPos.z > 52) {
-      targetPos = { x: 68, y: 0, z: 52 };
-      heightOffset = 1.6;
-      name = 'PASSAGE';
-      isPassage = true;
-      passageKind = 'gate';
-    }
-  }
-  // 2. Mill Lane entrance through 1.7m stone field wall
-  else if (rivalPos.z < -533 && playerPos.z > -533 && playerPos.z < -500) {
-    targetPos = { x: 26, y: 0, z: -531.5 };
-    heightOffset = 1.6;
-    name = 'PASSAGE';
-    isPassage = true;
-    passageKind = 'lane';
-  }
-  // 3. Broken Bridge Ravine (guide to takeoff ramp before chasm)
-  else if (rivalPos.z < -676 && playerPos.z > -663 && playerPos.z < -580) {
-    targetPos = { x: 32, y: 2, z: -662.4 };
-    heightOffset = 1.6;
-    name = 'PASSAGE';
-    isPassage = true;
-    passageKind = 'bridge';
-  }
-
-  const dist = Math.hypot(targetPos.x - playerPos.x, targetPos.z - playerPos.z);
+  // him, or the next way through whatever stands between them
+  const { kind, name, target: targetPos, distance: dist } = rivalGuidance(playerPos, rivalPos);
+  const isPassage = kind !== 'rival', passageKind = isPassage ? kind : null;
+  const heightOffset = isPassage ? 1.6 : 2.3;
   const rivalDist = Math.hypot(rivalPos.x - playerPos.x, rivalPos.z - playerPos.z);
 
   const projected = projectToScreen(targetPos, camera, { heightOffset, THREE });

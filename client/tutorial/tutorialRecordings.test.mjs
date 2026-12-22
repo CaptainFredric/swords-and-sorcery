@@ -10,7 +10,7 @@ test('recording plan includes dialogue only with stable keys, filenames and dist
   assert.deepEqual(plan.find(take => take.key === 'tutorial.you-did'), {
     key: 'tutorial.you-did', beatId: 'you-did', speaker: 'narrator', text: 'You did.',
     sourceFile: 'tutorial.you-did.wav', fileBase: 'narrator/tutorial.you-did-1',
-    chapter: 'spellblade', segment: 'greener-introduction', presentation: 'blocking', optionalBranch: null,
+    chapter: 'spellblade', segment: 'greener-introduction', presentation: 'flowing', rehearsalSec: 1.5, optionalBranch: null,
   });
   assert.equal(plan.find(take => take.key === 'tutorial.extra').speaker, 'rival');
   const desktopStamina = plan.find(take => take.key === 'tutorial.what-is-below');

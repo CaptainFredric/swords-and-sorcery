@@ -86,7 +86,7 @@ try {
   await host.evaluate("document.querySelector('#player-name').value='Azure Browser';document.querySelector('#breakthrough-button').click()");
   await waitFor(()=>host.evaluate("!document.querySelector('#breakthrough-menu').classList.contains('hidden')"),
     'Breakthrough map chooser',100);
-  await host.evaluate("document.querySelector('[data-arena=high-grounds]').click();document.querySelector('#breakthrough-create-private').click()");
+  await host.evaluate("document.querySelector('#breakthrough-arena [data-arena=high-grounds]').click();document.querySelector('#breakthrough-create-private').click()");
   await waitFor(()=>host.evaluate("!document.querySelector('#private-menu').classList.contains('hidden')"),'Private menu for host',100);
   await host.evaluate("document.querySelector('#create-room').click()");
   const roomCode=await waitFor(()=>host.evaluate("window.__ssLink?.roomCode"),'host creates a real 3v3 High Grounds lobby',120);

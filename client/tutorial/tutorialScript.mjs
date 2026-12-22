@@ -20,7 +20,8 @@ function authored(beat, chapter, segment, presentation = 'blocking', branch = nu
   const spoken = kind === 'dialogue';
   const mode = beat.presentation ?? presentation;
   return Object.freeze({ kind, speaker: null, line: null, advanceOn: 'continue',
-    ...(spoken ? { presentation: mode, ...(mode === 'reactive' ? { rehearsalSec: tutorialRehearsalSec(beat.line) } : {}) } : {}),
+    // (flowing: a conversation that goes on by itself, at the pace of its recordings or of reading, and sooner on Continue)
+    ...(spoken ? { presentation: mode, ...(mode === 'reactive' || mode === 'flowing' ? { rehearsalSec: tutorialRehearsalSec(beat.line) } : {}) } : {}),
     ...beat, chapter, segment, ...(branch ? { branch } : {}),
     ...(beat.permissions ? { permissions: Object.freeze([...beat.permissions]) } : {}),
     recordingKey: spoken ? beat.recordingKey ?? `tutorial.${beat.id}` : null,
@@ -56,44 +57,46 @@ const STILE_STANDING = Object.freeze({ from: 'jump-approach-ready', until: 'jump
 
 const segments = [
   {
-    id: 'greener-introduction', chapter: 'spellblade', permissions: LOCKED,
+    // (the first line waits on the player; the rest flow. The field is his to look over from the moment it is named)
+    id: 'greener-introduction', chapter: 'spellblade', permissions: LOCKED, presentation: 'flowing',
     entryCondition: 'tutorial-started', completionCue: 'continue',
     scene: { enter: 'rival-idle', checkpoint: 'opening', gates: [] },
     beats: [
-      { id: 'greeting', speaker: 'narrator', line: 'Greetings, Spellblade. You are a knight. And a mage. A master of swords and... wizardry.' },
+      { id: 'greeting', presentation: 'blocking', speaker: 'narrator', line: 'Greetings, Spellblade. You are a knight. And a mage. A master of swords and... wizardry.' },
       { id: 'exemplary', speaker: 'spellblade', line: 'That is quite exemplary of me! If I do say so myself.' },
       { id: 'you-did', speaker: 'narrator', line: 'You did.' },
-      { id: 'greener-pastures', speaker: 'narrator', line: 'This is Greener Pastures, a land fertile of hope and opportunity.' },
-      { id: 'much-to-do', speaker: 'spellblade', line: 'Yes... there is...much to do here..' },
-      { id: 'need-look-around', speaker: 'narrator', line: 'You need to look around' },
-      { id: 'nothing-of-value', speaker: 'spellblade', line: 'I have. I see nothing of value' },
-      { id: 'truly-look-around', speaker: 'narrator', line: 'With your eyes.' },
+      { id: 'greener-pastures', speaker: 'narrator', line: 'This is Greener Pastures, a land fertile of hope and opportunity.', permissions: LOOK },
+      { id: 'much-to-do', speaker: 'spellblade', line: 'Yes... there is...much to do here..', permissions: LOOK },
+      { id: 'need-look-around', speaker: 'narrator', line: 'You need to look around', permissions: LOOK },
+      { id: 'nothing-of-value', speaker: 'spellblade', line: 'I have. I see nothing of value', permissions: LOOK },
+      { id: 'truly-look-around', speaker: 'narrator', line: 'With your eyes.', permissions: LOOK },
     ],
   },
   {
-    id: 'meaningful-look', chapter: 'spellblade', permissions: LOOK,
+    id: 'meaningful-look', chapter: 'spellblade', permissions: LOOK, presentation: 'flowing',
     entryCondition: 'greener-introduction', completionCue: 'player-looked',
     scene: { checkpoint: 'opening', gates: ['player-looked'] },
     beats: [
       { id: 'look-prompt', kind: 'prompt', speaker: 'instruction', line: 'LOOK', advanceOn: 'player-looked', mechanic: 'look' },
       { id: 'look-ah', speaker: 'spellblade', line: 'Ah...' },
       { id: 'still-nothing', speaker: 'spellblade', line: 'Still nothing' },
-      { id: 'another-like-you', speaker: 'narrator', line: 'Oh look! There is another just like you!' },
+      { id: 'another-like-you', speaker: 'narrator', line: 'Oh look! There is another just like you!', permissions: MOVE },
     ],
   },
   {
-    id: 'approach', chapter: 'approach', permissions: LOOK, branches: ['frolic'],
+    // (sent over to him, he may go: the rest is said on the way, and a step already taken answers its own prompt)
+    id: 'approach', chapter: 'approach', permissions: MOVE, branches: ['frolic'], presentation: 'reactive',
     entryCondition: 'player-looked', completionCue: 'approach-progress',
     scene: { checkpoint: 'opening', gates: ['approach-progress'] },
     beats: [
       { id: 'introduce-yourself', speaker: 'narrator', line: 'Go on. Introduce yourself now. You can do it.' },
       { id: 'he-may-introduce', speaker: 'spellblade', line: 'I am a Knight. And a mage. He may choose to do so himself.' },
       { id: 'also-walk', speaker: 'narrator', line: 'You can also walk.' },
-      { id: 'walk-prompt', kind: 'prompt', speaker: 'instruction', line: 'WALK TOWARD RIVAL', advanceOn: 'approach-progress', mechanic: 'move', permissions: MOVE },
-      { id: 'quite-a-distance', speaker: 'spellblade', line: 'He is quite a distance away. Do I have any method of moving faster?', permissions: MOVE },
-      { id: 'run-faster', speaker: 'narrator', line: 'Yes... you can sprint.', permissions: MOVE },
-      { id: 'reminding-me', speaker: 'spellblade', line: 'Aha! Thank you for reminding me.', permissions: MOVE },
-      { id: 'think-more', speaker: 'narrator', line: 'Mhm. Remember to think more often as well.', permissions: MOVE },
+      { id: 'walk-prompt', kind: 'prompt', speaker: 'instruction', line: 'WALK TOWARD RIVAL', advanceOn: 'approach-progress', mechanic: 'move' },
+      { id: 'quite-a-distance', speaker: 'spellblade', line: 'He is quite a distance away. Do I have any method of moving faster?' },
+      { id: 'run-faster', speaker: 'narrator', line: 'Yes... you can sprint.', permissions: SPRINT },
+      { id: 'reminding-me', speaker: 'spellblade', line: 'Aha! Thank you for reminding me.', permissions: SPRINT },
+      { id: 'think-more', speaker: 'narrator', line: 'Mhm. Remember to think more often as well.', permissions: SPRINT },
     ],
   },
   {
@@ -528,11 +531,11 @@ const segments = [
       { id: 'who-are-you', speaker: 'rival', line: 'Who are you?' },
       { id: 'i-am', speaker: 'spellblade', line: 'I am...' },
       { id: 'title-first', kind: 'stage', advanceOn: 'title-first-ended', stageCue: 'title-first',
-        presentation: 'title', brandTitle: true, rehearsalSec: 2.5, direction: 'Present the existing SWORDS & SORCERY title.' },
+        presentation: 'title', brandTitle: true, rehearsalSec: 2.5, direction: 'Present the STABBORN title.' },
       { id: 'strange-name', speaker: 'rival', line: 'What a strange name.' },
       { id: 'true-master', speaker: 'spellblade', line: 'If I see ANYONE else who dares to resemble me, as you did... I shall correct their ignorance... and show who is the true master of' },
       { id: 'title-final', kind: 'stage', advanceOn: 'title-final-ended', stageCue: 'title-final',
-        presentation: 'title', brandTitle: true, rehearsalSec: 2.5, direction: 'Present SWORDS & SORCERY again as the final title payoff.' },
+        presentation: 'title', brandTitle: true, rehearsalSec: 2.5, direction: 'Present STABBORN again as the final title payoff.' },
       { id: 'player-departure', kind: 'stage', advanceOn: 'departure-complete', stageCue: 'player-departure',
         direction: 'Stage the departure in first person or with an appropriate fade.' },
       { id: 'closing-hope', speaker: 'narrator', line: 'Let us hope there are not many like him.' },

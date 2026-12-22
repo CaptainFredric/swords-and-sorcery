@@ -7,7 +7,7 @@ import {advanceFlightAmmo,flightMuzzle,flightDirection,flightRepeaterAim,request
 import {callSteel} from '../../shared/src/steel.mjs';
 
 function setup(){
- const room=new RoomManager().createSoloRoom('PRACTICE',0,'castleward');
+ const room=new RoomManager().createSoloRoom('PRACTICE',0,'castleward');room.realSiegeLimits=true;
  room.world={floors:[{id:'g',center:[0,0,0],size:[100,.1,100],y:0}],solids:[],ramps:[],spawnPoints:[{x:0,y:0,z:0,yaw:0}]};
  room.state='PLAYING';
  const p=room.addPlayer({id:'flying',token:'flying',name:'Flier'},0);

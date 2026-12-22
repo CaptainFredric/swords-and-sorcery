@@ -8,6 +8,8 @@
 // spent however it ends. Each ultimate says what its startup allows and how exposed it leaves the knight
 // (`startupStagger`: stagger from blows during it goes up by this much). Current tuning (provisional).
 
+import { SPIN, automaticParryCost, guardProfile } from './combat.mjs';
+
 export const ULTIMATES = Object.freeze({
   // Sunder All That Rusts: for a while, every blow the Spellblade lands is the most forceful it could be. The sword
   // strikes at an elevated level, with the greatest physical force (the shove, the weight on a guard, the stagger),
@@ -47,8 +49,9 @@ export const ULTIMATES = Object.freeze({
     // for that moment they can begin nothing (the same "cannot act" as a broken balance, only brief)
     stagger: 40,
     reelSec: 0.22,
-    // turned by a perfect guard, a Sundering knight is staggered this long (an ordinary one: GAME.parryStaggerMs)
-    parriedSec: 0.35,
+    // Perfect timing against an empowered Sundering sword is only a costly
+    // Guard contact. Hardened Sheathe in Steel cancels the empowerment and
+    // returns the blow to the normal parry rules.
     // the button held as it commits: the first slam's swing began this long before (the brace was its windup), so it
     // lands this soon after the commit
     firstSlamLead: 0.2,
@@ -60,11 +63,13 @@ export const ULTIMATES = Object.freeze({
   // scorch on them. Nothing at a distance is touched by the sword, and nothing through a wall; what the blade clips of
   // the world rings and sparks and does not stop it. Small Fireballs (shared/src/spells.mjs CONJURED) leave along the
   // aim. The knight moves faster than a run and slower than a sprint, falls slowly (it never rises of itself: no
-  // flight), cannot guard, sprint, dash, swing, cast or throw a fist, and is hurt and shaken exactly as ever.
+  // flight), cannot raise a stationary Guard, sprint, dash, swing, cast or throw a fist. The spinning
+  // blade itself can intercept a physical blow ONLY at its position, paying real Guard stamina; other
+  // angles and non-blade hazards can still hurt and shake the knight.
   //
   // What it is, the knight steers with what they hold (`emphasis`, -1..1, moving between them over `emphasisSec`):
   //   nothing held, or both: balanced;
-  //   the guard held (the right hand's button: there is no guard to raise while it spins): the blade (it spins
+  //   the Guard button held (it steers emphasis rather than raising a static Guard): the blade (it spins
   //   faster, hangs in the air longest, and its fire is a weak ember);
   //   the attack held (the left: as one looses a shot): the fire (it spins slower, falls sooner, and its fire is a
   //   small, serious Fireball).
@@ -234,7 +239,19 @@ export function vortexWindup(state, nowSec, vortex = ULTIMATES.vortex) {
   return 2 * Math.PI * share ** (vortex.balanced.revPerSec * vortex.startupSec);
 }
 
-/** Active Chivalry can meet an eligible physical contact from the front.
+/** Whether a knight is going round in Spells & Chivalry's spin now (server state: its sweep is live). */
+export const chivalrySpinning = (player) => Boolean(player?.alive && player.attackChivalry && player.attackSweep?.kind === SPIN);
+/** The knight as an automatic parry finds them: facing whatever comes, all the way through the spin. */
+export function parryFacing(player, incoming) {
+  return chivalrySpinning(player) ? { ...player, yaw: Math.atan2(-(incoming?.x ?? 0), -(incoming?.z ?? 0)) } : player;
+}
+/** An automatic parry is paid for out of the guard it is made with (half a block: a group can wear it down). */
+export function payAutomaticParry(player, nowSec) {
+  player.guardStamina = Math.max(0, player.guardStamina - automaticParryCost(guardProfile(player.knightClass)));
+  player.lastGuardDrainAt = nowSec;
+}
+
+/** Active Chivalry can meet an eligible physical contact from the front (from anywhere, through its spin).
  * Callers still validate the actual blade/projectile and ordinary Guard volume.
  * This never raises a global guard, refreshes its age, or catches area damage. */
 export function chivalryParries(player, nowSec, incoming) {
@@ -243,6 +260,7 @@ export function chivalryParries(player, nowSec, incoming) {
     nowSec<(player.staggerUntil??-Infinity)||nowSec<(player.guardBrokenUntil??-Infinity))return false;
   const length=Math.hypot(incoming?.x??0,incoming?.z??0);
   if(length<1e-8)return false;
+  if(chivalrySpinning(player))return true;
   const dot=(-Math.sin(player.yaw??0)*incoming.x-Math.cos(player.yaw??0)*incoming.z)/length;
   return dot>=Math.cos(active.autoParryArcDeg*Math.PI/360)-1e-9;
 }

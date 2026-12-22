@@ -1,5 +1,8 @@
 import * as THREE from 'three';
-import { chunkOf, splitAt } from './tourChunks.mjs';
+import { Cutting, cutMesh, readyToCut } from './armourCut.mjs';
+import { piecesFor, splitAt } from './tourChunks.mjs';
+import { PIECES, partPieces, pieceBody, stepPiece } from './rigidPieces.mjs';
+import { createWindConeMaterial, createWindRibbonMaterial, windConeGeometry, windRibbonGeometry } from '../../game/galeVolume.mjs';
 
 // What happens to the Spellblade's rivals on his round, made of their own armour: a knight charred black, a knight
 // fallen apart into the pieces he was built from, a sword cut in two, a white flag, a knight frozen solid and melted
@@ -7,7 +10,6 @@ import { chunkOf, splitAt } from './tourChunks.mjs';
 // (createSpellbladeAsset) and leaves it restorable for the next round.
 
 const _v = new THREE.Vector3();
-const _box = new THREE.Box3();
 const CHAR = new THREE.Color(0x17130f);
 const EMBER = new THREE.Color(0xff5a1a);
 // frozen solid: pale ice over the plate, a cold light in it, glassy; going soft: wet and grey
@@ -53,8 +55,8 @@ export function dressRival(instance, { tint, visor }) {
   return {
     materials: [...base.keys()],
     /** 0 untouched .. 1 burned to charcoal (glowing like embers on the way). */
-    char(amount) {
-      const glow = Math.sin(Math.PI * Math.min(1, amount * 1.4)) * (1 - amount * 0.6);
+    char(amount, ember = 1) {
+      const glow = Math.sin(Math.PI * Math.min(1, amount * 1.4)) * (1 - amount * 0.6) * ember;
       for (const [material, original] of base) {
         if (material.color && original.color) material.color.copy(original.color).lerp(CHAR, Math.min(1, amount));
         if (material.emissive && original.emissive) {
@@ -93,167 +95,49 @@ export function dressRival(instance, { tint, visor }) {
   };
 }
 
-// a skinned mesh's triangles as they stand right now, in world space, each labelled with the piece of him that moves it
-// (chunkOf), and each vertex with its share in every piece (its skin weights, summed by piece)
-function bakedTriangles(mesh) {
-  const geometry = mesh.geometry;
-  const position = geometry.attributes.position;
-  const skinIndex = geometry.attributes.skinIndex;
-  const skinWeight = geometry.attributes.skinWeight;
-  const color = geometry.attributes.color;
-  const uv = geometry.attributes.uv;
-  const index = geometry.index;
-  const count = index ? index.count : position.count;
-  const bones = mesh.skeleton?.bones ?? [];
-  const boneChunk = bones.map((b) => chunkOf(b.name));
-  mesh.updateMatrixWorld(true);
-  const world = new Float32Array(position.count * 3);
-  const shares = new Array(position.count);
-  const top = new Array(position.count);
-  for (let i = 0; i < position.count; i += 1) {
-    if (mesh.isSkinnedMesh) mesh.getVertexPosition(i, _v); else _v.fromBufferAttribute(position, i);
-    _v.applyMatrix4(mesh.matrixWorld);
-    world[i * 3] = _v.x; world[i * 3 + 1] = _v.y; world[i * 3 + 2] = _v.z;
-    const share = new Map();
-    if (skinIndex && skinWeight) {
-      for (let k = 0; k < 4; k += 1) {
-        const w = skinWeight.getComponent(i, k);
-        if (w <= 0) continue;
-        const chunk = boneChunk[skinIndex.getComponent(i, k)] ?? 'hips';
-        share.set(chunk, (share.get(chunk) ?? 0) + w);
-      }
-    }
-    if (!share.size) share.set(chunkOf(''), 1);
-    shares[i] = share;
-    top[i] = [...share.entries()].sort((x, y) => y[1] - x[1])[0][0];
-  }
-  const triangles = [];
-  for (let t = 0; t < count; t += 3) {
-    const ids = [0, 1, 2].map((k) => (index ? index.getX(t + k) : t + k));
-    // (the piece of him it belongs to: what most of its corners ride on)
-    const votes = new Map();
-    for (const id of ids) votes.set(top[id], (votes.get(top[id]) ?? 0) + 1);
-    const chunk = [...votes.entries()].sort((x, y) => y[1] - x[1])[0][0];
-    triangles.push({ ids, chunk });
-  }
-  return { triangles, world, color, uv, shares, top };
-}
-
-// tidy the pieces of one mesh: a triangle whose neighbours are mostly of another piece joins them (four times over), and
-// any scrap left of a piece too small to fall on its own joins the piece it touches most
-function tidyChunks(baked) {
-  const key = (id) => `${Math.round(baked.world[id * 3] * 2000)},${Math.round(baked.world[id * 3 + 1] * 2000)},${Math.round(baked.world[id * 3 + 2] * 2000)}`;
-  const edges = new Map();
-  baked.triangles.forEach((triangle, t) => {
-    const k = triangle.ids.map(key);
-    for (const [a, b] of [[k[0], k[1]], [k[1], k[2]], [k[2], k[0]]]) {
-      const e = a < b ? `${a}|${b}` : `${b}|${a}`;
-      if (!edges.has(e)) edges.set(e, []);
-      edges.get(e).push(t);
-    }
-  });
-  const around = baked.triangles.map(() => []);
-  for (const list of edges.values()) for (const t of list) for (const u of list) if (t !== u) around[t].push(u);
-  for (let pass = 0; pass < 4; pass += 1) {
-    const next = baked.triangles.map((triangle, t) => {
-      const votes = new Map();
-      for (const u of around[t]) votes.set(baked.triangles[u].chunk, (votes.get(baked.triangles[u].chunk) ?? 0) + 1);
-      const [best, n] = [...votes.entries()].sort((a, b) => b[1] - a[1])[0] ?? [triangle.chunk, 0];
-      return n >= 2 && best !== triangle.chunk ? best : triangle.chunk;
-    });
-    next.forEach((chunk, t) => { baked.triangles[t].chunk = chunk; });
-  }
-  // scraps: connected runs of one piece, under 24 triangles, join the piece they border most
-  const seen = new Set();
-  baked.triangles.forEach((triangle, t) => {
-    if (seen.has(t)) return;
-    const run = [t];
-    seen.add(t);
-    for (let i = 0; i < run.length; i += 1) {
-      for (const u of around[run[i]]) if (!seen.has(u) && baked.triangles[u].chunk === triangle.chunk) { seen.add(u); run.push(u); }
-    }
-    if (run.length >= 24) return;
-    const votes = new Map();
-    for (const r of run) for (const u of around[r]) if (baked.triangles[u].chunk !== triangle.chunk) votes.set(baked.triangles[u].chunk, (votes.get(baked.triangles[u].chunk) ?? 0) + 1);
-    const best = [...votes.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
-    if (best) for (const r of run) baked.triangles[r].chunk = best;
-  });
-  return around;
-}
-
-// The pieces' triangles, cut clean where two pieces meet: a triangle whose corners ride two pieces, both of which meet
-// there, is split along the line where the two pieces' shares are equal (the middle of the joint's blend), each side to
-// its own piece, so a plate comes away with a clean edge instead of the mesh's zig-zag of whole triangles. (Only where
-// both really meet: a corner left riding a piece the tidying took away keeps to the triangle's piece.)
-function cutAlongJoints(baked, around) {
-  const corner = (id) => ({
-    p: [baked.world[id * 3], baked.world[id * 3 + 1], baked.world[id * 3 + 2]],
-    uv: baked.uv ? [baked.uv.getX(id), baked.uv.getY(id)] : null,
-    c: baked.color ? [baked.color.getX(id), baked.color.getY(id), baked.color.getZ(id)] : null,
-    a: 0,
-  });
-  const byChunk = new Map();
-  const into = (chunk, triangles) => {
-    if (!byChunk.has(chunk)) byChunk.set(chunk, []);
-    byChunk.get(chunk).push(...triangles);
-  };
-  baked.triangles.forEach((triangle, t) => {
-    const corners = triangle.ids.map(corner);
-    const kinds = [...new Set(triangle.ids.map((id) => baked.top[id]))];
-    if (kinds.length === 2 && kinds.includes(triangle.chunk)) {
-      const meeting = new Set([triangle.chunk, ...around[t].map((u) => baked.triangles[u].chunk)]);
-      const [a, b] = kinds;
-      if (meeting.has(a) && meeting.has(b)) {
-        triangle.ids.forEach((id, k) => {
-          corners[k].a = (baked.shares[id].get(a) ?? 0) - (baked.shares[id].get(b) ?? 0);
-        });
-        const [toB, toA] = splitAt(corners, 0);
-        into(a, toA);
-        into(b, toB);
-        return;
-      }
-    }
-    into(triangle.chunk, [corners]);
-  });
-  return byChunk;
-}
-
-
-/** Tumbling pieces that fall, bounce once or twice on the ground (y = 0) and lie still. */
+/** Tumbling pieces that fall, bounce, topple over and lie still on the ground (y = 0): rigidPieces.mjs. */
 export class Debris {
   constructor(scene, { onLand = null } = {}) {
     this.scene = scene;
     this.onLand = onLand;
     this.pieces = [];
+    this.owed = 0;
   }
 
-  add(mesh, { velocity, spin, delay = 0 }) {
+  // delay: how long it hangs on before it goes; drag: how much the air holds it (cloth); flying: gone for good (it
+  // meets nothing, and is taken away once it is out of sight: after `life` seconds)
+  add(mesh, { velocity, spin, delay = 0, drag = 0, flying = false, life = Infinity, name = '' }) {
     this.scene.add(mesh);
-    this.pieces.push({ mesh, velocity: velocity.clone(), spin: spin.clone(), delay, landed: 0, resting: false });
+    this.pieces.push({ mesh, name, velocity: velocity.clone(), spin: spin.clone(), delay, drag, flying, life, landed: 0, resting: false, body: pieceBody(mesh) });
   }
 
   update(dt) {
+    if (this.pieces.some((piece) => !piece.resting)) {
+      // (a long frame is caught up with, but never a whole stall)
+      this.owed = Math.min(this.owed + dt, 0.12);
+      while (this.owed >= PIECES.step - 1e-9) {
+        this.owed -= PIECES.step;
+        this.#step(PIECES.step);
+      }
+    } else this.owed = 0;
+    if (this.pieces.some((piece) => piece.life <= 0)) this.remove((mesh, piece) => piece.life <= 0);
+    if (this.pieces.length > 1 && this.pieces.every((piece) => piece.resting) && this.pieces.some((piece) => !piece.merged)) this.#merge();
+  }
+
+  #step(dt) {
+    partPieces(this.pieces, dt);
     for (const piece of this.pieces) {
       if (piece.resting) continue;
       if (piece.delay > 0) { piece.delay -= dt; continue; }
-      piece.velocity.y -= 9.8 * dt;
-      piece.mesh.position.addScaledVector(piece.velocity, dt);
-      const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(piece.spin.x * dt, piece.spin.y * dt, piece.spin.z * dt));
-      piece.mesh.quaternion.premultiply(q);
-      _box.setFromObject(piece.mesh);
-      if (_box.min.y < 0) {
-        piece.mesh.position.y -= _box.min.y;
-        const impact = -piece.velocity.y;
-        if (impact > 0.8 && piece.landed < 2) this.onLand?.(piece.mesh.position, impact);
-        piece.velocity.y = impact * 0.28;
-        piece.velocity.x *= 0.55;
-        piece.velocity.z *= 0.55;
-        piece.spin.multiplyScalar(0.45);
+      const impact = stepPiece(piece, dt);
+      piece.life -= dt;
+      // (what is heard: its first couple of landings, not every corner of it coming to rest)
+      if (impact > 0.8 && piece.landed < 2 && !(piece.heard > 0)) {
+        this.onLand?.(piece.mesh.position, impact);
         piece.landed += 1;
-        if (piece.velocity.length() < 0.35 || piece.landed > 4) piece.resting = true;
-      }
+        piece.heard = 0.16;
+      } else if (piece.heard > 0) piece.heard -= dt;
     }
-    if (this.pieces.length > 1 && this.pieces.every((piece) => piece.resting) && this.pieces.some((piece) => !piece.merged)) this.#merge();
   }
 
   // once everything lies still, what lies there is merged into one mesh for each material: a heap of armour costs a
@@ -311,7 +195,7 @@ export class Debris {
   /** Take out the pieces `which(mesh)` says (gathered up: the ice in the slush, scooped with it). */
   remove(which) {
     this.pieces = this.pieces.filter((piece) => {
-      if (!which(piece.mesh)) return true;
+      if (!which(piece.mesh, piece)) return true;
       this.scene.remove(piece.mesh);
       piece.mesh.traverse((mesh) => mesh.geometry?.dispose());
       return false;
@@ -327,45 +211,89 @@ export class Debris {
   }
 }
 
+// every mesh of him that is really seen (his stowed sword and the flag he never shows are not), but the shards of
+// sorcery in his palm: those just go out
+function eachPlate(instance, visit) {
+  instance.root.traverseVisible((object) => {
+    if (object.isMesh && object.geometry?.attributes?.position?.count >= 60) visit(object);
+  });
+}
+
+/** Work out beforehand how he comes apart (once for a model, however many knights wear it). */
+export function readyToShatter(instance) { eachPlate(instance, readyToCut); }
+
 /**
- * The knight falls apart: every piece of his armour (chunkOf: the helm, the cuirass, a pauldron, a greave, the cape...)
- * drops where it was, pushed a little outward and set tumbling, and he himself is hidden. `random` makes it the same
- * every round.
+ * The knight falls apart, and he himself is hidden. `manner` (tourChunks.mjs FALLS): 'heap' drops him where he stood in
+ * a few big pieces; 'scatter' throws every plate of him all round; 'blown' carries his big pieces off in one direction
+ * (`way`, flat) and out of the world. `random` gives which joints give and how each piece tumbles.
  */
-export function shatterKnight(instance, debris, random = Math.random) {
+export function shatterKnight(instance, debris, { manner = 'heap', way = null, random = Math.random } = {}) {
   const centre = new THREE.Vector3();
   instance.root.getWorldPosition(centre);
-  // every mesh's triangles, by the piece of him they belong to (a gauntlet's plates, palm and grip, whatever meshes
-  // and materials they are drawn with, fall together as one)
+  const pieces = piecesFor(manner, random);
+  // every mesh's triangles, by the piece of him they go with (a gauntlet's plates, palm and grip, whatever meshes and
+  // materials they are drawn with, fall together as one)
   const chunks = new Map();
-  instance.root.traverse((object) => {
-    if (!object.isMesh || !object.visible || !object.geometry?.attributes?.position) return;
-    if (object.geometry.attributes.position.count < 12) return;   // the palm's sorcery shards just go out
-    const baked = bakedTriangles(object);
-    const byChunk = cutAlongJoints(baked, tidyChunks(baked));
-    for (const [chunk, triangles] of byChunk) {
-      if (!triangles.length) continue;
-      if (!chunks.has(chunk)) chunks.set(chunk, []);
-      chunks.get(chunk).push(pieceFromCorners(triangles, object.material));
+  eachPlate(instance, (mesh) => {
+    for (const [piece, cutting] of cutMesh(mesh, pieces)) {
+      if (!chunks.has(piece)) chunks.set(piece, []);
+      chunks.get(piece).push(cutting.mesh(mesh.material));
     }
   });
-  for (const parts of chunks.values()) {
+  const jitter = (size) => (random() - 0.5) * size;
+  const flat = way ? new THREE.Vector3(way.x, 0, way.z).normalize() : null;
+  for (const [name, parts] of chunks) {
     const piece = new THREE.Group();
-    for (const part of parts) piece.position.add(part.position);
-    piece.position.divideScalar(parts.length);
+    // its middle: where its weight is (each part counts for as much as there is of it)
+    let weight = 0;
+    for (const part of parts) {
+      const w = part.geometry.attributes.position.count;
+      piece.position.addScaledVector(part.position, w);
+      weight += w;
+    }
+    piece.position.divideScalar(weight);
     for (const part of parts) { part.position.sub(piece.position); piece.add(part); }
     const out = piece.position.clone().sub(centre).setY(0);
-    if (out.lengthSq() < 1e-4) out.set(random() - 0.5, 0, random() - 0.5);
-    out.normalize().multiplyScalar(0.4 + random() * 0.9);
-    // higher pieces drop a moment later, as a tower of plate would come down
-    const delay = Math.max(0, piece.position.y - 0.4) * 0.12 * random();
+    if (out.lengthSq() < 1e-3) out.set(jitter(1), 0, jitter(1));
+    out.normalize();
+    const height = Math.max(0, piece.position.y - 0.4);
+    const cloth = name === 'cape';
+    if (manner === 'blown') {
+      // taken from the top down, all within a fifth of a second, and never seen again
+      const speed = 21 + random() * 8;
+      debris.add(piece, {
+        name, flying: true, life: 1.9,
+        velocity: flat.clone().multiplyScalar(speed).add(new THREE.Vector3(jitter(5), 7.5 + random() * 4, jitter(5))),
+        spin: new THREE.Vector3(jitter(34), jitter(26), jitter(34)),
+        delay: Math.max(0, 0.16 - height * 0.1) + random() * 0.05,
+      });
+      continue;
+    }
+    const thrown = manner === 'scatter' ? 1.5 + random() * 2.5 : 0.35 + random() * 0.75;
     debris.add(piece, {
-      velocity: new THREE.Vector3(out.x, 0.4 + random() * 1.1, out.z),
-      spin: new THREE.Vector3((random() - 0.5) * 7, (random() - 0.5) * 5, (random() - 0.5) * 7),
-      delay,
+      name,
+      velocity: out.multiplyScalar(thrown * (cloth ? 0.5 : 1)).add(new THREE.Vector3(0, manner === 'scatter' ? 2 + random() * 2.4 : 0.2 + random() * 0.7, 0)),
+      spin: new THREE.Vector3(jitter(1), jitter(0.7), jitter(1)).multiplyScalar(manner === 'scatter' ? 17 : 5.5),
+      drag: cloth ? 1.6 : 0,
+      // (in a heap he goes from the knees: the legs give, and what they held up comes after)
+      delay: manner === 'heap' ? height * 0.09 * (0.6 + random() * 0.8) : 0,
     });
   }
   instance.root.visible = false;
+}
+
+// a mesh's corners as they stand right now, in world space (skinned or not), and its triangles as triples of them
+function standing(mesh) {
+  const { index, attributes: { position, uv, color } } = mesh.geometry;
+  mesh.updateMatrixWorld(true);
+  const world = new Float32Array(position.count * 3);
+  for (let i = 0; i < position.count; i += 1) {
+    if (mesh.isSkinnedMesh) mesh.getVertexPosition(i, _v); else _v.fromBufferAttribute(position, i);
+    _v.applyMatrix4(mesh.matrixWorld).toArray(world, i * 3);
+  }
+  const triangles = [], id = (n) => (index ? index.getX(n) : n);
+  for (let n = 0; n + 2 < (index?.count ?? position.count); n += 3) triangles.push([id(n), id(n + 1), id(n + 2)]);
+  return { world, uv, color, triangles };
 }
 
 /**
@@ -384,7 +312,7 @@ export function cutSword(instance, debris, { aim, at = 0.42, throwDirection = ne
   let reach = 0;
   const all = [];
   for (const mesh of swords) {
-    const baked = bakedTriangles(mesh);
+    const baked = standing(mesh);
     const corner = (id) => {
       const p = [baked.world[id * 3], baked.world[id * 3 + 1], baked.world[id * 3 + 2]];
       return {
@@ -395,7 +323,7 @@ export function cutSword(instance, debris, { aim, at = 0.42, throwDirection = ne
       };
     };
     for (const triangle of baked.triangles) {
-      const corners = triangle.ids.map(corner);
+      const corners = triangle.map(corner);
       for (const c of corners) reach = Math.max(reach, c.a);
       all.push({ mesh, corners });
     }
@@ -428,33 +356,9 @@ export function cutSword(instance, debris, { aim, at = 0.42, throwDirection = ne
 
 // a static mesh from triangles given by their corners ({ p, uv, c }), centred on their middle (its world position)
 function pieceFromCorners(triangles, material) {
-  const positions = [];
-  const uvs = triangles[0][0].uv ? [] : null;
-  const colors = triangles[0][0].c ? [] : null;
-  const centre = new THREE.Vector3();
-  for (const triangle of triangles) {
-    for (const corner of triangle) {
-      positions.push(...corner.p);
-      centre.x += corner.p[0]; centre.y += corner.p[1]; centre.z += corner.p[2];
-      if (uvs) uvs.push(...corner.uv);
-      if (colors) colors.push(...corner.c);
-    }
-  }
-  centre.divideScalar(positions.length / 3);
-  for (let i = 0; i < positions.length; i += 3) {
-    positions[i] -= centre.x; positions[i + 1] -= centre.y; positions[i + 2] -= centre.z;
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  if (colors) geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  if (uvs) geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  geometry.computeVertexNormals();
-  geometry.computeBoundingSphere();
-  const mesh = new THREE.Mesh(geometry, material);
-  mesh.position.copy(centre);
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  return mesh;
+  const cutting = new Cutting(triangles[0][0].uv, triangles[0][0].c);
+  for (const triangle of triangles) for (const corner of triangle) cutting.corner(corner);
+  return cutting.mesh(material);
 }
 
 /** The sword comes back whole (for the next round). */
@@ -801,6 +705,75 @@ export function vesselProp(scene, { kind = 'cup', tint = [1, 1, 1] } = {}) {
       scene.remove(group);
       group.traverse((object) => object.geometry?.dispose?.());
       for (const m of owned) m.dispose();
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------- wind
+/**
+ * The Gale Lift-Off's funnel: the Gale's own moving air (its cone of wind and the ribbons twisting round it, galeVolume
+ * .mjs) stood on end round a knight's feet, narrow at the ground and opening upward, turning as he turns. One body of
+ * air for the whole spin (three meshes, built once), not a gust a frame: `strength` (0..1) is how much of it there is,
+ * and it rises with him. update({ position, strength, turn, dt }); dispose().
+ */
+export function galeFunnel(scene, { height = 3.1, spread = 0.42 } = {}) {
+  const group = new THREE.Group();
+  group.name = 'tour-gale-funnel';
+  // (+z, the gust's way, turned to point up)
+  const body = new THREE.Group();
+  body.rotation.x = -Math.PI / 2;
+  group.add(body);
+  const shell = windConeGeometry(spread);
+  const heart = windConeGeometry(spread * 0.62);
+  const strands = windRibbonGeometry(spread * 1.05);
+  const outer = new THREE.Mesh(shell, createWindConeMaterial());
+  const inner = new THREE.Mesh(heart, createWindConeMaterial());
+  const ribbons = [0, 1].map(() => new THREE.Mesh(strands, createWindRibbonMaterial()));
+  for (const mesh of [outer, inner, ...ribbons]) {
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 2;
+    body.add(mesh);
+  }
+  Object.assign(outer.material.uniforms, { uFront: { value: 1.2 }, uSwirl: { value: 0.9 }, uNear: { value: 0.04 }, uRimFill: { value: 0.35 }, uHaze: { value: 0.02 } });
+  Object.assign(inner.material.uniforms, { uFront: { value: 1.2 }, uSwirl: { value: 1.3 }, uNear: { value: 0.04 }, uRimFill: { value: 0.15 }, uHaze: { value: 0.05 } });
+  ribbons[1].rotation.z = Math.PI;
+  group.visible = false;
+  scene.add(group);
+  let time = 0;
+  return {
+    group,
+    update({ position, strength = 0, turn = 0, dt = 0, visible = true }) {
+      const s = Math.max(0, Math.min(1, strength));
+      group.visible = visible && s > 0.01;
+      if (!group.visible) return;
+      time += dt * (0.6 + 1.4 * s);
+      group.position.copy(position);
+      // (it stands taller and opens wider as it gathers)
+      const tall = height * (0.55 + 0.45 * s);
+      body.scale.set(tall * (0.8 + 0.2 * s), tall * (0.8 + 0.2 * s), tall);
+      outer.rotation.z = -turn;
+      inner.rotation.z = -turn * 1.3;
+      ribbons.forEach((ribbon, k) => {
+        ribbon.rotation.z = -turn * 1.15 + k * Math.PI;
+        const u = ribbon.material.uniforms;
+        u.uHead.value = ((time * 1.6 + k * 0.7) % 1.45);
+        u.uFade.value = s;
+        u.uOpacity.value = 0.8;
+      });
+      for (const [mesh, opacity] of [[outer, 0.42], [inner, 0.55]]) {
+        const u = mesh.material.uniforms;
+        u.uTime.value = time;
+        u.uFade.value = s;
+        u.uOpacity.value = opacity;
+        u.uTurb.value = 0.03 + 0.04 * s;
+      }
+    },
+    dispose() {
+      scene.remove(group);
+      for (const mesh of [outer, inner, ...ribbons]) mesh.material.dispose();
+      shell.dispose();
+      heart.dispose();
+      strands.dispose();
     },
   };
 }

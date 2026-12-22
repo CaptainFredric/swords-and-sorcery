@@ -1,6 +1,9 @@
+import { withMotionClips } from './spellbladeClipInventory.mjs';
+import { joinSwordWrist } from './swordWrist.mjs';
 import { createClothDye } from './clothDye.mjs';
 import { createEmblemBanner } from './emblemBanner.mjs';
 import { lightPlate } from './plateEnvironment.mjs';
+import { guardScaleHiddenProps } from './scaleHiddenProps.mjs';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { createSorceryVolume } from './SorceryVolume.mjs';
@@ -104,6 +107,24 @@ function loadGltf(url) {
   return gltfPromises.get(url);
 }
 
+// PR #457's Technique sidecars retain server-aligned sword motion. Slash_1
+// selectively combines its corrected torso/sword with the latest canonical
+// 89-clip legs and pelvis; no duplicate track or animation action is played.
+const MOTION_FILES = Object.freeze({ thirdPerson: 'spellblade-motion', firstPerson: 'spellblade-fp-motion' });
+const motionPromises = new Map();
+function loadMotion(kind = 'thirdPerson') {
+  const file = MOTION_FILES[kind] ?? MOTION_FILES.thirdPerson;
+  if (!motionPromises.has(file)) motionPromises.set(file, fetch(appUrl(`/client/assets/characters/spellblade/${file}.json`), { cache: 'no-store' })
+    .then((response) => (response.ok ? response.json() : Promise.reject(new Error(`motion sidecar HTTP ${response.status}`))))
+    .then((meta) => loader.loadAsync(appUrl(`/client/assets/characters/spellblade/${file}.glb?v=${String(meta.sha256).slice(0, 40)}`))
+      .then((gltf) => Object.freeze({ sha256: meta.sha256, clips: Object.freeze(gltf.animations) })))
+    .catch((error) => { console.warn(`Spellblade motion sidecar unavailable (${file}):`, error?.message ?? error); return null; }));
+  return motionPromises.get(file);
+}
+
+// A pure, bone-ownership-aware clip reconciliation; no second mixer.
+export { withMotionClips } from './spellbladeClipInventory.mjs';
+
 const FIRST_PERSON_ANISOTROPY = 8;
 const TEXTURE_SLOTS = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap'];
 function sharpenTextures(root, anisotropy) {
@@ -156,11 +177,14 @@ export async function createSpellbladeAsset({ kind = 'thirdPerson', manifestUrl 
   const entry = kind === 'firstPerson' ? manifest.firstPerson : manifest.thirdPerson;
   if (!entry) throw new Error(`Spellblade manifest has no ${kind} asset`);
 
-  const gltf = await loadGltf(entry.url);
+  const [gltf, motion] = await Promise.all([loadGltf(entry.url), loadMotion(kind === 'firstPerson' ? 'firstPerson' : 'thirdPerson')]);
+  const clips = withMotionClips(gltf.animations, motion?.clips, { overrides: entry.motionOverrides ?? ['Slash_1'] });
   const root = SkeletonUtils.clone(gltf.scene);
   root.name = kind === 'firstPerson' ? 'SpellbladeFirstPersonAsset' : 'SpellbladeThirdPersonAsset';
   root.userData.sourceRevision = manifest.sourceRevision;
   root.userData.assetKind = kind;
+  // (the arms in view: the sword arm's vambrace joined to its fist, in the shared rest shape, once)
+  if (kind === 'firstPerson') joinSwordWrist(root);
 
   const mutableNames = kind === 'firstPerson'
     ? manifest.firstPersonMutableMaterials
@@ -172,12 +196,14 @@ export async function createSpellbladeAsset({ kind = 'thirdPerson', manifestUrl 
   });
 
   const sorcery = createSorceryVolume(sockets.sorcery);
-  const castDuration = gltf.animations.find((clip) => clip.name === 'Cast')?.duration ?? 1;
-  const animator = new SpellbladeAnimator(root, gltf.animations, (plan) => {
+  const castDuration = clips.find((clip) => clip.name === 'Cast')?.duration ?? 1;
+  const animator = new SpellbladeAnimator(root, clips, (plan) => {
     // the palm glow stays a small ember except while a cast gathers and releases
     sorcery.update(performance.now() / 1000, (plan.mounted || plan.ramMounted) ? 0 : sorceryLevel(plan.layers?.sorcery?.clip ?? plan.clip, plan.layers?.sorcery?.time ?? plan.time, castDuration));
-  }, { cloth: kind !== 'firstPerson' });
+  }, { cloth: kind !== 'firstPerson', wristTwist: kind !== 'firstPerson', elbowTuck: kind !== 'firstPerson' });
 
+  // (props the clips hide by scaling them to nothing, like the white flag: never quite nothing)
+  guardScaleHiddenProps(root, clips);
   // (the supplied model's plate, in the world and in the view's arms: something to reflect, so its steel reads as steel)
   lightPlate(root);
   // (the arms in view are seen a hand's breadth from the eye and edge-on along the forearm: their textures filtered
@@ -195,6 +221,7 @@ export async function createSpellbladeAsset({ kind = 'thirdPerson', manifestUrl 
     sorceryLevel: () => sorcery.level(),
     materials: mutableMaterials.byName,
     sourceRevision: manifest.sourceRevision,
+    motionSha256: motion?.sha256 ?? null,
     dispose() {
       if (disposed) return;
       disposed = true;
@@ -207,14 +234,25 @@ export async function createSpellbladeAsset({ kind = 'thirdPerson', manifestUrl 
   };
 }
 
-export async function preloadSpellbladeAssets(manifestUrl = DEFAULT_MANIFEST_URL) {
+export async function preloadSpellbladeAssets(manifestUrl = DEFAULT_MANIFEST_URL, { deferFirstPerson = true } = {}) {
   const manifest = await loadManifest(manifestUrl);
   if (manifest.enabled === false) return null;
-  await Promise.all([loadGltf(manifest.thirdPerson.url), loadGltf(manifest.firstPerson.url)]);
+  await Promise.all([loadGltf(manifest.thirdPerson.url), loadMotion('thirdPerson')]);
+  if (deferFirstPerson) {
+    const scheduleFp = typeof requestIdleCallback === 'function'
+      ? requestIdleCallback
+      : (cb) => setTimeout(cb, 1200);
+    scheduleFp(() => {
+      Promise.all([loadGltf(manifest.firstPerson.url), loadMotion('firstPerson')]).catch(() => {});
+    });
+  } else {
+    await Promise.all([loadGltf(manifest.firstPerson.url), loadMotion('firstPerson')]);
+  }
   return manifest.sourceRevision;
 }
 
 export function clearSpellbladeAssetCaches() {
   manifestPromises.clear();
   gltfPromises.clear();
+  motionPromises.clear();
 }

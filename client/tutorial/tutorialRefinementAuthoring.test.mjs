@@ -7,13 +7,18 @@ const segment = id => TUTORIAL_SEGMENTS.find(item => item.id === id);
 const beat = id => TUTORIAL_BEATS.find(item => item.id === id);
 const permissions = id => beat(id).permissions ?? segment(beat(id).segment).permissions;
 
-test('opening look, walk and sprint become available at their actual prompts', () => {
+test('looking is given as the field is named, walking as Rival is pointed out, sprinting as it is spoken of', () => {
   assert.deepEqual(permissions('greeting'), []);
-  assert.deepEqual(permissions('truly-look-around'), []);
+  assert.deepEqual(permissions('you-did'), []);
+  assert.deepEqual(permissions('greener-pastures'), ['look']);
+  assert.deepEqual(permissions('truly-look-around'), ['look']);
   assert.deepEqual(permissions('look-prompt'), ['look']);
-  assert.deepEqual(permissions('also-walk'), ['look']);
+  assert.deepEqual(permissions('still-nothing'), ['look']);
+  assert.deepEqual(permissions('another-like-you'), ['look', 'move']);
+  assert.deepEqual(permissions('also-walk'), ['look', 'move']);
   assert.deepEqual(permissions('walk-prompt'), ['look', 'move']);
   assert.deepEqual(permissions('quite-a-distance'), ['look', 'move']);
+  assert.deepEqual(permissions('run-faster'), ['look', 'move', 'sprint']);
   assert.equal(permissions('sprint-prompt').includes('sprint'), true);
   assert.equal(permissions('sprint-prompt').includes('jump'), false);
   assert.equal(permissions('negotiations').includes('attack'), false);

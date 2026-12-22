@@ -58,7 +58,7 @@ test('what is wrong with a declaration is said plainly', () => {
 
 test('every moment a line waits for is one the game raises (or is marked as still to come)', () => {
   // the modules that raise moments: a tag nobody raises would leave its lines silent for ever
-  const sources = ['./voiceMoments.mjs', './voiceRules.mjs', './voiceScenes.mjs', './voiceWatch.mjs', './teamVoiceEvents.mjs', '../GameRuntime.mjs', '../../main.mjs', '../../menu/tour/tourFights.mjs']
+  const sources = ['./voiceMoments.mjs', './voiceRules.mjs', './voiceScenes.mjs', './voiceWatch.mjs', './voiceEncounters.mjs', './voiceLecture.mjs', './teamVoiceEvents.mjs', './effortString.mjs', '../GameRuntime.mjs', '../../main.mjs', '../../menu/tour/tourFights.mjs', '../../../shared/sim/emotes.mjs']
     .map((path) => readFileSync(new URL(path, import.meta.url), 'utf8')).join('\n');
   for (const [tag, about] of Object.entries(VOICE_TAGS)) {
     assert.ok(about.about, `${tag}: says what it is`);
@@ -89,8 +89,8 @@ test('the director\'s rules follow from the declarations: rank, rarity, cooldown
 
 test('a moment gives its lines in order: the most particular moment first, the wildcard and the grunt last', () => {
   const said = (tags, options) => linesFor('k', tags, options).map((say) => say.line);
-  assert.deepEqual(said({ death: 1, minorLethal: 1, magicDeath: 1 }), ['lateLine', 'magicDefeat', 'knightFallen', 'defeat', 'deceasedStatusV1', 'deceasedStatusV2', 'iNeedAMoment', 'underworld', 'notTired', 'laugh', 'death']);
-  assert.deepEqual(said(['kill', 'cleanSwordKill', 'subparKill']), ['hackSlash', 'subparStandard', 'killTaunt', 'notRightNow', 'funLifetime', 'choseNotSurvive', 'enjoyRestV1', 'workHard', 'laugh']);
+  assert.deepEqual(said({ death: 1, minorLethal: 1, magicDeath: 1 }), ['lateLine', 'magicDefeat', 'knightFallen', 'defeat', 'deceasedStatusV1', 'deceasedStatusV2', 'iNeedAMoment', 'goodLuckForgettingMe', 'stubbedToe', 'takingToGrave', 'underworld', 'notTired', 'laugh', 'death']);
+  assert.deepEqual(said(['kill', 'cleanSwordKill', 'subparKill']), ['hackSlash', 'subparStandard', 'killTaunt', 'notRightNow', 'funLifetime', 'choseNotSurvive', 'enjoyRestV1', 'goodLuckForgettingMe', 'youGetTheRest', 'workHard', 'laugh']);
   assert.deepEqual(said(['guardBreak']), ['lowerGuard', 'breakTaunt', 'offGuard']);
   assert.deepEqual(said(['dash']), ['dash', 'laugh']);
   // (his review of a dodge is for an attack narrowly avoided, not any dash)
@@ -126,7 +126,7 @@ test('a cry\'s moment gives exactly one line, by share, and it is always said; a
   }
   assert.ok(cries.victory > 250 && cries.victory < 450 && cries.sunderCall > cries.victory, JSON.stringify(cries));
   const forced = linesFor('v', { death: 1, magicDeath: 1 }, { force: true });
-  assert.deepEqual(forced.map((say) => say.line).sort(), ['deceasedStatusV1', 'deceasedStatusV2', 'defeat', 'iNeedAMoment', 'knightFallen', 'magicDefeat', 'notTired', 'underworld']);
+  assert.deepEqual(forced.map((say) => say.line).sort(), ['deceasedStatusV1', 'deceasedStatusV2', 'defeat', 'iNeedAMoment', 'knightFallen', 'magicDefeat', 'notTired', 'takingToGrave', 'underworld']);
   assert.equal(forced[0].line, 'magicDefeat', 'the most particular moment still first');
   assert.ok(forced.every((say) => say.force));
 });
@@ -144,7 +144,8 @@ test('the rarer grunts, the likelier charge, the battle\'s opening line, and the
   assert.equal(voiceLine('chargeDefeat').rarity, 0.14);
   assert.equal(voiceLine('chargeDefeat').cooldown, 120);
   // May the Best Man Win: one of the lines for any battle beginning
-  assert.deepEqual(Object.keys(voiceLine('bestManWin').triggers), ['battleBegins']);
+  // (and an emote's challenge: never raised by the match itself)
+  assert.deepEqual(Object.keys(voiceLine('bestManWin').triggers).filter((tag) => !/^emote/.test(tag)), ['battleBegins']);
   const runtime = readFileSync(new URL('../GameRuntime.mjs', import.meta.url), 'utf8');
   assert.match(runtime, /!this\.#inPractice\(\) && knights\.length >= 2\) for \(const knight of knights\) this\.#sayMoment\(knight\.id, \['battleBegins', crowded && 'crowdedBattleBegins'\]\)/);
   // the lines that must carry weight go further down, their formants following part of the way, with more chest

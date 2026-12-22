@@ -5,10 +5,68 @@ import { Ambience } from './Ambience.mjs';
 import { bellTollRecipe, gateRecipe, uiClankRecipe, warDrumRecipe } from './atmosphereRecipes.mjs';
 import { MusicPlayer } from './music/MusicPlayer.mjs';
 import { SoundEngine } from './SoundEngine.mjs';
+import {galeReleaseRecipe} from './soundRecipes.mjs';
+import {
+  DISASTER_AUDIO_ELEMENTS,coreMagmaArmRecipe,coreMagmaFuseRecipe,
+  coreMagmaDetonationRecipe,conductChargeRecipe,conductDischargeRecipe,
+  conductWireTailRecipe,galeStreamRecipe,disasterEarthImpactRecipe,
+  disasterInfusionChargeRecipe,disasterInfusionImpactRecipe,
+  disasterInfusionFieldRecipe,disasterFieldPulseRecipe,disasterWaveRushRecipe,
+} from './disasterSoundRecipes.mjs';
 import { VOICE_HEARING } from './voiceRules.mjs';
 import { appUrl } from '../../appUrl.mjs';
+import {
+  medescisionRecipe, medescisionRollSamples, medescisionWinchSamples, medescisionTreatSamples, medescisionBrakeSamples, medescisionStrainSamples,
+  medescisionZipSamples, medescisionInfusionSamples,
+} from './MedescisionSound.mjs';
 
 export const DEMOS = {
+  // A/B each elemental identity and the all-five mix in real rendered audio.
+  // All times here are for AUDITION ONLY; live sounds use real server events.
+  'disaster-elements':{
+    seconds:43,
+    script(engine){
+      const rand=()=>.43;
+      const impact=(at,tiers)=>{
+        const elements=DISASTER_AUDIO_ELEMENTS.filter(e=>(tiers[e]??0)>0);
+        const balance=1/Math.sqrt(1+elements.length*.34);
+        engine.play(disasterEarthImpactRecipe(rand),{at,gain:.89});
+        const offsets={fire:.035,frost:.095,gale:.135,lightning:.185,steel:.23};
+        for(const e of elements){
+          engine.play(disasterInfusionImpactRecipe(e,rand,{tier:tiers[e]}),
+            {at:at+offsets[e],gain:.76*balance});
+        }
+        for(let t=at+.9;t<at+3.5;t+=1.05){
+          const strength=Math.max(.02,1-(t-at)/4.3);
+          engine.play(disasterFieldPulseRecipe(rand,{strength}),{at:t,gain:.4*strength*balance});
+          elements.forEach((e,i)=>engine.play(disasterInfusionFieldRecipe(e,rand,{
+            strength,tier:tiers[e]}),{at:t+.16+i*.23,gain:.26*strength*balance}));
+        }
+      };
+      const none={fire:0,frost:0,gale:0,lightning:0,steel:0};
+      impact(1,none);
+      DISASTER_AUDIO_ELEMENTS.forEach((e,i)=>impact(6+i*5,{...none,[e]:2}));
+      impact(33,{fire:2,frost:2,gale:2,lightning:2,steel:2});
+      engine.play(disasterWaveRushRecipe(rand,{tier:2}),{at:35.8,gain:.38});
+    },
+  },
+  // The little magma pockets MUST be heard BEFORE the deep second blast.
+  // The line is a separate voltage climb and instantaneous cracking strike.
+  'magma-and-lightning':{
+    seconds:17,
+    script(engine){
+      const rand=()=>.42;
+      engine.play(coreMagmaArmRecipe(rand),{at:1,gain:.55});
+      engine.play(coreMagmaFuseRecipe(rand,{seconds:.6}),{at:1.035,gain:.72});
+      engine.play(coreMagmaDetonationRecipe(rand),{at:1.6,gain:.86});
+      engine.play(conductChargeRecipe(rand,{seconds:.45}),{at:6,gain:.85});
+      engine.play(conductDischargeRecipe(rand),{at:6.45,gain:.93});
+      engine.play(conductWireTailRecipe(rand),{at:6.48,gain:.49,pan:.28});
+      engine.play(galeReleaseRecipe(rand),{at:11,gain:.8});
+      engine.play(galeStreamRecipe(rand,{seconds:.66,weight:1}),{at:11.16,gain:.37});
+      engine.play(galeStreamRecipe(rand,{seconds:.5,weight:.65}),{at:11.65,gain:.23});
+    },
+  },
   // the menu at dusk: wind, banners, the bell; a few button presses; a duel found (drum count, gate)
   atmosphere: {
     seconds: 42,
@@ -101,6 +159,56 @@ export const DEMOS = {
       engine.playBuffer(cry, { bus: 'voice', at: at + 0.05, gain: 0.95, reverb: VOICE_HEARING.own });
       engine.duck(cry.duration, { delay: at + 0.05 - engine.now });
       music.stinger('chivalry', { at });
+    },
+  },
+  // Medescision, end to end (audition only: in play each is set off by the room's own events and snapshot): the drive
+  // and its brake; the harpoon into timber, stone, earth and a Spellblade, the winch hauling, Don't Take It Out!'s
+  // prongs and the rope straining, snapped; the launcher restored; Spearer of Bad News's barrage (twelve a second, with
+  // what each thrust meets), interceptions and a parry; Infucision's five loads and delivery; the cradle (buckled,
+  // pump, interrupted, discharged with its bell, run dry), Discharge; a Leap, a landing, righting
+  'medescision': {
+    seconds: 47,
+    script(engine) {
+      let seed = 11; const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+      const one = (kind, at, gain = 0.9) => engine.play(medescisionRecipe(kind, rand), { at, gain });
+      // (a loop tiled out to its length and faded: an offline render cannot stop a looping source by its handle later)
+      const loop = (samples, at, duration, gain, rate = 1) => {
+        const out = new Float32Array(Math.ceil(duration * rate * 22050) + 1);
+        for (let i = 0; i < out.length; i++) out[i] = samples[i % samples.length];
+        engine.playBuffer(engine.buffer(out, 22050), { at, duration, gain, rate, attack: 0.05, release: 0.15 });
+      };
+      // the drive: rolling up to speed, a hard brake, a turn's creak
+      loop(medescisionRollSamples(22050, 2, rand), 0.2, 4.2, 0.2, 0.8); loop(medescisionRollSamples(22050, 2, rand), 2.4, 2, 0.3, 1.45);
+      loop(medescisionBrakeSamples(22050, 1, rand), 3.6, 0.9, 0.22, 1);
+      one('creak', 1.6, 0.7); one('creak', 3.7, 0.8);
+      // the harpoon: into timber, stone, earth, a Spellblade (each after its twip and a run of rope)
+      [['stickWood', 5.2], ['stickStone', 6.8], ['stickGround', 8.4], ['hok', 10]].forEach(([kind, at]) => {
+        one('twip', at - 0.4); loop(medescisionZipSamples(22050, 2, rand), at - 0.38, 0.38, 0.3, 1.1); one(kind, at, 1); one('whip', at + 0.02, 0.5);
+      });
+      // hauled in: the winch under load; Don't Take It Out!'s prongs, the rope straining against them, snapped
+      loop(medescisionWinchSamples(22050, 1, rand), 10.6, 2, 0.28, 1.1);
+      one('set', 13); loop(medescisionStrainSamples(22050, 2, rand), 13.3, 2.4, 0.3, 1.1); one('snap', 15.8, 1);
+      one('harpoonBroken', 16.8); one('launcherDown', 17.6); one('restored', 19.2);
+      // Spearer of Bad News: on, two seconds of barrage meeting a Spellblade, Steel, stone and air, an interception
+      // of each weight and a parry, off; then braced
+      one('spearerOn', 20.4, 0.8);
+      const impacts = ['thrustBody', null, 'thrustSteel', 'thrustStone', null, 'thrustBody', 'thrustWood', null, 'thrustMetal', 'thrustEarth'];
+      for (let i = 0; i < 26; i++) { const at = 20.9 + i / 12; one('shik', at, 0.55); const layer = impacts[i % impacts.length]; if (layer) one(layer, at + 0.01, 0.6); }
+      one('intercept', 21.6); one('interceptHeavy', 22.3); one('parry', 22.8); one('spearerOff', 23.2, 0.8);
+      one('braceOn', 23.9, 0.8); one('braceOff', 24.7, 0.7);
+      // Infucision: the chamber filling for each element, then the delivery with all five
+      [['Fire', 25.4], ['Frost', 27.1], ['Gale', 28.8], ['Steel', 30.5], ['Spark', 32.2]].forEach(([k, at]) => {
+        engine.playBuffer(engine.buffer(medescisionInfusionSamples(22050, rand), 22050), { at, gain: 0.8 }); one('load' + k, at + 1.6, 0.7);
+      });
+      one('twipLoaded', 34); one('hok', 34.4, 1); one('injectBase', 34.45);
+      for (const k of ['Fire', 'Frost', 'Gale', 'Steel', 'Spark']) one('inject' + k, 34.45, 0.8);
+      // the cradle: in and buckled, the pump, a blow interrupts, treated and discharged with the bell; again, run dry;
+      // then Discharge
+      one('cradle', 36.2); loop(medescisionTreatSamples(22050, 2.5, rand), 36.8, 3.4, 0.16); one('hiccup', 38, 0.8); one('discharge', 40.3);
+      one('cradle', 41.2); loop(medescisionTreatSamples(22050, 2.5, rand), 41.7, 0.9, 0.16); one('dry', 42.6);
+      one('fling', 43.6);
+      // Leap, down again, rolled over and righted
+      one('leap', 44.3); one('land', 44.9); one('right', 45.3);
     },
   },
   // the swell alone, twice (as it is heard over silence)

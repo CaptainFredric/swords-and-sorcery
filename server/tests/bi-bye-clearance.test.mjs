@@ -40,3 +40,22 @@ test('lower depression envelope clears its own occupied machine through a full t
   assert.equal(biByeFirstHit(b,Object.values(p),[p.x+d.x*4,p.y+d.y*4,p.z+d.z*4],0,.05,'upper'),null,`${mainPitch}/${i*5} degrees`);
  }
 });
+
+test('deployed, Bolt II turns through the whole front half (±90°); on the move it keeps ±45°',async()=>{
+ const {BI_BYE_TRAVERSE}=await import('../../shared/sim/biByeComponents.mjs');
+ const turn=(mode,offset)=>{const {b}=vehicle(0,0,0);b.mode=mode;
+  const a=biByeConstrainAim(b,{yaw:b.heading+offset,pitch:0});return Math.atan2(Math.sin(a.yaw-b.heading),Math.cos(a.yaw-b.heading));};
+ assert.ok(Math.abs(turn('DEPLOYED',80*Math.PI/180)-80*Math.PI/180)<1e-6,'80° deployed: reached');
+ assert.ok(Math.abs(turn('DEPLOYED',-80*Math.PI/180)+80*Math.PI/180)<1e-6,'and to the other side');
+ assert.ok(Math.abs(turn('DEPLOYED',150*Math.PI/180)-BI_BYE_TRAVERSE.deployed)<1e-6,'stops at 90°: the back stays open');
+ assert.ok(Math.abs(turn('MOBILE',80*Math.PI/180)-BI_BYE_TRAVERSE.mobile)<1e-6,'mobile: still 45°');
+});
+
+test('deployed, Bolt II clears its own carriage across the whole ±90° arc and its elevation',()=>{
+ for(const pitch of [-.15,0,.35])for(let deg=-90;deg<=90;deg+=5){
+  const {b}=vehicle(0,0,0);b.mode='DEPLOYED';
+  const a=biByeConstrainAim(b,{yaw:b.heading+deg*Math.PI/180,pitch});Object.assign(b,{mainYaw:a.yaw,mainPitch:a.pitch});
+  const p=getBiByeMuzzlePosition(b,'heavy'),d=getBiByeMuzzleDirection(b,'heavy');
+  assert.equal(biByeFirstHit(b,Object.values(p),[p.x+d.x*4,p.y+d.y*4,p.z+d.z*4],0,.05,'main'),null,`${pitch}/${deg} degrees`);
+ }
+});

@@ -1,40 +1,52 @@
 // Authored Fight-and-Flight v3.0 presentation. No replacement helicopter or baked-in Spellblade.
+import { FlightEmbers } from './flightEmbers.mjs';
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {appUrl} from '../appUrl.mjs';
 import {everywhere} from '../game/viewLayers.mjs';
 import {FlightRigAnimation} from './FlightRigAnimation.mjs';
+import {valkyrieHaloExpiry,valkyrieSmokeHaloState} from './valkyrieSmokeHalo.mjs';
+import {FIRE_LOOKS,GroundFire,Pieces,shockMesh} from './fireKit.mjs';
 import {FLIGHT_REPEATER,flightRepeaterAim,flightMuzzle,flightDirection,flightRepeaterPitchLimits} from '../../shared/src/flightRepeaterAim.mjs';
 import {ramHitMaterial} from './ramHitFlash.mjs';
+import {SiegePoseMotion} from './siegePoseMotion.mjs';
 import {createQuarrelDetail,ornamentQuarrelSlot,disposeQuarrelDetail} from './flightQuarrelDetail.mjs';
 
 // v2.6 remains checked into this directory as a verifiable rollback.
 const ASSET='/client/assets/props/fight-and-flight/fight-and-flight-v30-sim19p5-dash.glb?v=b7967ba87ffa';
 const QUARREL='/client/assets/props/fight-and-flight/fight-and-flight-v2.7-quarrel.glb?v=f0fb5f44c1ee';
 import {stableFlightCockpitEye} from '../game/flightCameraSafety.mjs';
+const _xAxis = new THREE.Vector3(1, 0, 0);
+const _yAxis = new THREE.Vector3(0, 1, 0);
+const _zAxis = new THREE.Vector3(0, 0, 1);
+const _inverseCradle = new THREE.Quaternion();
+const _counterYaw = new THREE.Quaternion();
+const _counterPitch = new THREE.Quaternion();
+const _boltDir = new THREE.Vector3();
+const _steelTint = new THREE.Color(0x386899);
 const SLOT_NAMES=['Quarrel_Visual_Chambered','Quarrel_Visual_Feed_Next','Quarrel_Visual_Hopper_Top','Quarrel_Visual_Slot_4','Quarrel_Visual_Slot_5','Quarrel_Visual_Slot_6'];
+function disposeHalo({shock,smoke}){shock.material.dispose();smoke.dispose();}
 export class FightFlightRenderer{
   constructor(scene){
     this.scene=scene;this.group=everywhere(new THREE.Group());this.group.name='Fight-and-Flight';
     this.group.visible=false;scene.add(this.group);this.nodes=new Map();this.state=null;
     this.pendingHits=[];this.modelMaterials=[];this.lastMode=null;this.clip=null;this.disposed=false;
+    this.motion=new SiegePoseMotion();this.presentationData=null;
     this.bolts=new Map();this.boltGeometry=new THREE.CylinderGeometry(.027,.032,.33,6);
     this.quarrelPrototype=null;this.quarrelDetail=createQuarrelDetail();this.lastSwordChain=null;this.operator=null;this.ejectionAt=null;
     this.boltMaterial=new THREE.MeshStandardMaterial({color:0xb7a17b,metalness:.35,roughness:.55});
     // Ground fire is authoritative aftermath, not part of the wreck model:
     // it remains visible after the apparatus disappears.
     this.burnRoot=everywhere(new THREE.Group());this.scene.add(this.burnRoot);
-    this.burnGeometry=new THREE.RingGeometry(.94,1,48);
-    this.burnCoreGeometry=new THREE.CircleGeometry(1,48);
-    this.burnFlameGeometry=new THREE.ConeGeometry(.18,.72,5);
-    this.burnSmokeGeometry=new THREE.IcosahedronGeometry(1,1);
-    this.burnCrackGeometry=new THREE.PlaneGeometry(1,.06);
     this.burnZones=new Map();
+    // The ground fire's light is made once and kept in the scene (dark until a fire needs it): adding a light at the
+    // impact changed the scene's light count, and three.js rebuilt the shader of every lit thing in view on that frame
+    // (27 programs: a 1.4-4.6 s stall that swallowed the visible dive).
+    this.burnLight=everywhere(new THREE.PointLight(0xff702b,0,13,2));this.burnLight.position.y=.6;
+    this.burnRoot.add(this.burnLight);this.burnLightZone=null;
     // Persistent aftershock visuals are separate from the craft mesh: they
     // continue rising after the pilot and apparatus have been destroyed.
     this.haloRoot=everywhere(new THREE.Group());this.scene.add(this.haloRoot);
-    this.haloGeometry=new THREE.TorusGeometry(1,.085,7,56);
-    this.blastCoreGeometry=new THREE.IcosahedronGeometry(1,2);
     this.halos=[];
     this.trailRoot=everywhere(new THREE.Group());this.scene.add(this.trailRoot);
     this.smokeGeometry=new THREE.IcosahedronGeometry(1,1);
@@ -51,6 +63,21 @@ export class FightFlightRenderer{
         side:THREE.DoubleSide}));
       flame.visible=false;flame.renderOrder=6;this.trailRoot.add(flame);return flame;
     });
+    // Destruction is not a terminal-dive firestorm: one small red-orange
+    // mechanical pop, then a column of soot rising until the shared 6s wreck
+    // cleanup. These shapes are NOT physics bodies, damage or orange streaks.
+    this.wreckRoot=everywhere(new THREE.Group());this.scene.add(this.wreckRoot);
+    this.wreckSmoke=Array.from({length:12},(_,i)=>{
+      const mesh=new THREE.Mesh(this.smokeGeometry,new THREE.MeshBasicMaterial({
+        color:i%3===0?0x605651:i%3===1?0x484845:0x343536,
+        transparent:true,opacity:0,depthWrite:false}));
+      mesh.visible=false;mesh.renderOrder=5;this.wreckRoot.add(mesh);return mesh;
+    });
+    this.wreckBurst=Array.from({length:6},(_,i)=>{
+      const mesh=new THREE.Mesh(this.smokeGeometry,new THREE.MeshBasicMaterial({
+        color:i%2===0?0xc83d22:0xf06b34,transparent:true,opacity:0,depthWrite:false}));
+      mesh.visible=false;mesh.renderOrder=6;this.wreckRoot.add(mesh);return mesh;
+    });
   }
   load(){
     if(this.pending||this.disposed)return this.pending??Promise.resolve(false);
@@ -58,6 +85,7 @@ export class FightFlightRenderer{
       if(this.disposed){resolve(false);return;}
       this.model=gltf.scene;this.group.add(this.model);
       this.animation=new FlightRigAnimation(this.model,gltf.animations);
+      this.embers=new FlightEmbers(this.model,this.trailRoot);
       this.model.traverse(n=>{
         if(n.name)this.nodes.set(n.name,n);
         if(n.isMesh&&n.geometry.attributes.position?.count){
@@ -122,12 +150,27 @@ export class FightFlightRenderer{
       const n=this.nodes.get(name);if(n)n.visible=!rotorAlive||dead;
     }
   }
-  update(now,m,projectiles=[],snapshotTime=now,zones=[],aim=null,operator=null){
+  update(now,rawMachine,projectiles=[],snapshotTime=now,zones=[],aim=null,operator=null,options={}){
     this.drawBolts(projectiles,now,snapshotTime);
     this.drawBurnZones(zones,now);
-    this.drawTerminalSmoke(now,m);
-    this.drawTerminalHalos(now);
-    if(this.state?.id!==m?.id){this.pendingHits=[];this.lastMode=null;for(const e of this.modelMaterials)e.times=[-Infinity,-Infinity];}
+    this.drawTerminalSmoke(now,rawMachine);
+    this.drawTerminalHalos(now,zones);
+    this.drawWreckAftermath(now,rawMachine);
+    if(this.state?.id!==rawMachine?.id){this.pendingHits=[];this.lastMode=null;this.motion.reset();for(const e of this.modelMaterials)e.times=[-Infinity,-Infinity];}
+    if(!rawMachine||rawMachine.retired||rawMachine.wreckVisualExpired){
+      this.state=rawMachine;this.presentationData=null;this.motion.reset();this.group.visible=false;this.embers?.update(1,false);return;
+    }
+    const frameDt=options.dt>0?options.dt:(this.lastUpdateAt!=null?Math.min(.1,Math.max(0,now-this.lastUpdateAt)):0);
+    this.motion.push(rawMachine,snapshotTime,rawMachine.revision??0);
+    const sampled=this.motion.sample(now,{
+      local:options.local??true,
+      frozen:options.frozen??false,
+      dt:frameDt,
+      fields:['runPitch','crossbowPitch','rotorRpm','flightCharge'],
+      angleFields:['heading','crossbowYaw'],
+    });
+    const m=sampled.pose??rawMachine;
+    this.presentationData=m;
     this.state=m;this.operator=operator;this.group.visible=Boolean(m&&!m.retired&&!m.wreckVisualExpired);
     // High Grounds (including remote team production) does not pass through
     // Practice's explicit asset preload. Begin one lazy load per new machine,
@@ -146,12 +189,13 @@ export class FightFlightRenderer{
     if(!this.model)return;
     // Authored pitched flight pose and actual pilot machine silhouette share
     // the same authoritative run tilt; no unrelated camera dip is applied.
-    const dt=this.lastUpdateAt!=null?Math.min(.1,Math.max(0,now-this.lastUpdateAt)):0;
+    const dt=frameDt;
     this.lastUpdateAt=now;
     this.animation.update(m,now,dt,operator,this.ejectionAt);
+    this.embers?.update(dt,!this.isFirstPerson);
     // GLB tracks may sample a root posture, but authoritative flight attitude
     // (and the pilot's rotor collision frame) must win after all blending.
-    this.model.rotation.x=m.runPitch??0;
+    this.model.rotation.set((m.runPitch??0)-(m.chassisPitch??0),0,m.chassisRoll??0);
     // Gimbal motion follows the machine's authoritative replicated joint angles,
     // never a second, visually convenient convergence calculation.
     const rel=Math.atan2(Math.sin((m.crossbowYaw??m.heading??0)-(m.heading??0)),
@@ -163,14 +207,16 @@ export class FightFlightRenderer{
     const cradle=this.nodes.get('Crossbow_Pitch_Cradle');
     const tilter=this.nodes.get('Crossbow_Aim_Tilter_Link');
     if(gimbal&&cradle){
-      gimbal.rotation.set(0,yaw,0);
-      cradle.rotation.set(-pitch,0,0);
+      // The repeater's gimbals hold its aim while the chassis rocks under them on the ground (flightGroundCarriage).
+      const rock=this.animation.carriageOffset;
+      const rockYaw=rock?.weight>0?2*Math.atan2(rock.q[1],rock.q[3]):0,rockPitch=rock?.weight>0?2*Math.atan2(rock.q[0],rock.q[3]):0;
+      gimbal.rotation.set(0,yaw-rockYaw,0);
+      cradle.rotation.set(-pitch-rockPitch,0,0);
       if(tilter){
-        const xAxis=new THREE.Vector3(1,0,0),yAxis=new THREE.Vector3(0,1,0);
-        const inverseCradle=new THREE.Quaternion().setFromAxisAngle(xAxis,pitch);
-        const counterYaw=new THREE.Quaternion().setFromAxisAngle(yAxis,-.75*yaw);
-        const counterPitch=new THREE.Quaternion().setFromAxisAngle(xAxis,-.32*pitch);
-        tilter.quaternion.copy(inverseCradle.multiply(counterYaw).multiply(counterPitch));
+        _inverseCradle.setFromAxisAngle(_xAxis,pitch);
+        _counterYaw.setFromAxisAngle(_yAxis,-.75*yaw);
+        _counterPitch.setFromAxisAngle(_xAxis,-.32*pitch);
+        tilter.quaternion.copy(_inverseCradle.multiply(_counterYaw).multiply(_counterPitch));
       }
     }
     this.setFailureParts();
@@ -205,7 +251,7 @@ export class FightFlightRenderer{
       for (const { mesh, material } of this.modelMaterials) {
         if (!material.userData.baseEmissive) continue;
         if (steelActive && mesh.visible && (m.health ?? 1) > 0) {
-          material.emissive.copy(material.userData.baseEmissive).lerp(new THREE.Color(0x386899), 0.5 * pulse);
+          material.emissive.copy(material.userData.baseEmissive).lerp(_steelTint, 0.5 * pulse);
           material.emissiveIntensity = material.userData.baseEmission + 0.35 * pulse;
         } else {
           material.emissive.copy(material.userData.baseEmissive);
@@ -235,11 +281,42 @@ export class FightFlightRenderer{
         this.scene.add(mesh);this.bolts.set(p.id,mesh);}
       const span=Math.max(0,Math.min(.12,now-stamp));
       mesh.position.set(p.position.x+p.velocity.x*span,p.position.y+p.velocity.y*span,p.position.z+p.velocity.z*span);
-      const dir=new THREE.Vector3(p.velocity.x,p.velocity.y,p.velocity.z).normalize();
-      mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),dir);
+      _boltDir.set(p.velocity.x,p.velocity.y,p.velocity.z).normalize();
+      mesh.quaternion.setFromUnitVectors(_zAxis,_boltDir);
     }
     for(const [id,mesh] of this.bolts)if(!keep.has(id)){mesh.removeFromParent();this.bolts.delete(id);}
   }
+  // Snapshot-clocked and bounded: no fire ribbon, no crackling geometry,
+  // no extra lights and absolutely no combat or world damage.
+  drawWreckAftermath(now,m){
+    const origin=m?.position??m;
+    const elapsed=now-(m?.destroyedAt??Infinity);
+    const active=Boolean(m&&!m.retired&&!m.wreckVisualExpired&&
+      Number.isFinite(m.destroyedAt)&&elapsed>=0);
+    for(let i=0;i<this.wreckBurst.length;i++){
+      const mesh=this.wreckBurst[i],age=elapsed-i*.014;
+      mesh.visible=active&&age>=0&&age<.31;
+      if(!mesh.visible)continue;
+      const angle=i*Math.PI*2/this.wreckBurst.length,reach=.18+age*2.15;
+      mesh.position.set(origin.x+Math.cos(angle)*reach,
+        origin.y+1.32+Math.sin(angle*2)*.24+age*.7,
+        origin.z+Math.sin(angle)*reach);
+      mesh.scale.setScalar(.27+age*2.15);
+      mesh.material.opacity=.64*(1-age/.31);
+    }
+    for(let i=0;i<this.wreckSmoke.length;i++){
+      const mesh=this.wreckSmoke[i],since=elapsed-i*.38;
+      mesh.visible=active&&since>=0&&since<1.65;
+      if(!mesh.visible)continue;
+      const angle=i*2.399963,drift=.22+since*.24;
+      mesh.position.set(origin.x+Math.cos(angle)*drift,
+        origin.y+1.1+since*1.66,
+        origin.z+Math.sin(angle)*drift);
+      mesh.scale.setScalar(.45+since*.86);
+      mesh.material.opacity=.37*(1-since/1.65);
+    }
+  }
+
   // The glowing capelike cloth leads a deterministic ribbon of dark smoke.
   // Pooling the meshes avoids allocating particle objects every render frame.
   drawTerminalSmoke(now,m){
@@ -275,73 +352,75 @@ export class FightFlightRenderer{
       flame.rotation.set(-.3*Math.sin(heading),i*.73,.25*Math.cos(heading));
     }
   }
-  // A short-lived 3D aftershock; the brighter fireball and heavy shrapnel
-  // come from Effects.valkyrieDetonation. This never creates a damage zone.
-  spawnTerminalHalo(point,startedAt,duration,blastRadius=8,condition=.5){
-    if(!point||![point.x,point.y,point.z].every(Number.isFinite))return;
+  // The blast flash lasts moments; its smoke halo rises and disperses over
+  // the actual lifetime of the host-owned ground fire. Purely presentational.
+  #haloParts(){
+    const group=new THREE.Group();
+    const shock=shockMesh(0xffd9a0);
+    const smoke=new Pieces(22,FIRE_LOOKS.valkyrie,'smoke');
+    group.add(shock,smoke.mesh);
+    return {group,shock,smoke};
+  }
+  spawnTerminalHalo(point,startedAt,duration,blastRadius=8,condition=.5,burnExpiresAt=undefined,machineId=null){
+    if(!point||![point.x,point.y,point.z].every(Number.isFinite)||
+      !Number.isFinite(startedAt))return;
     const radius=Math.max(2,Math.min(13,blastRadius));
     const power=Math.max(0,Math.min(1,condition));
-    const lifetime=Math.min(5,Math.max(2.6,(Number(duration)||7)*.45));
-    const group=new THREE.Group();
+    const expiresAt=valkyrieHaloExpiry(startedAt,duration,burnExpiresAt);
+    const {group,shock,smoke}=this.#haloParts();
     group.position.set(point.x,point.y,point.z);
-    const core=new THREE.Mesh(this.blastCoreGeometry,new THREE.MeshBasicMaterial({
-      color:0xffce75,transparent:true,opacity:.8,blending:THREE.AdditiveBlending,
-      depthWrite:false}));
-    group.add(core);
-    const rings=[0,1].map(i=>{
-      const ring=new THREE.Mesh(this.haloGeometry,new THREE.MeshBasicMaterial({
-        color:i?0x65605b:0xf6a14a,transparent:true,opacity:.5,
-        depthWrite:false,side:THREE.DoubleSide}));
-      ring.rotation.x=i?0:-Math.PI/2;
-      ring.renderOrder=4;group.add(ring);return ring;
-    });
-    const smoke=Array.from({length:12},(_,i)=>{
-      const cloud=new THREE.Mesh(this.burnSmokeGeometry,new THREE.MeshBasicMaterial({
-        color:i%4===0?0x6c4939:i%3===0?0x433a35:0x262827,
-        transparent:true,opacity:0,depthWrite:false}));
-      cloud.renderOrder=5;group.add(cloud);return cloud;
-    });
     this.haloRoot.add(group);
-    this.halos.push({group,core,rings,smoke,startedAt,duration:lifetime,radius,power});
+    this.halos.push({group,shock,smoke,startedAt,expiresAt,radius,power,
+      zoneId:burnExpiresAt!==null&&machineId?machineId+'-burn':null,
+      confirmedZone:false});
     // An event lost during a lag spike must never accumulate unbounded VFX.
     while(this.halos.length>5){
       const old=this.halos.shift();
       old.group.removeFromParent();
-      old.group.traverse(node=>{if(node.isMesh)node.material.dispose();});
+      disposeHalo(old);
     }
   }
-  drawTerminalHalos(now){
+  drawTerminalHalos(now,zones=[]){
     for(const effect of [...this.halos]){
-      const elapsed=Math.max(0,now-effect.startedAt);
-      const {group,core,rings,smoke,radius,duration,power}=effect;
-      if(elapsed>=duration){
+      // If the server has already removed this fire (e.g. new match/reset),
+      // remove its smoke too. A freshly received explosion may precede its
+      // first corresponding snapshot, so only require presence after it was
+      // observed once.
+      if(effect.zoneId&&Array.isArray(zones)){
+        const live=zones.find(z=>z.id===effect.zoneId);
+        if(live&&Number.isFinite(live.expiresAt)){
+          effect.expiresAt=live.expiresAt;
+          effect.confirmedZone=true;
+        }else if(effect.confirmedZone)effect.expiresAt=now;
+      }
+      const {group,shock,smoke,radius,power}=effect;
+      const state=valkyrieSmokeHaloState(now,effect.startedAt,effect.expiresAt,radius,power);
+      if(!state){
         group.removeFromParent();
-        group.traverse(node=>{if(node.isMesh)node.material.dispose();});
+        disposeHalo(effect);
         this.halos.splice(this.halos.indexOf(effect),1);
         continue;
       }
-      const shock=Math.min(1,elapsed/.72),ease=1-(1-shock)**3;
-      core.visible=elapsed<.36;
-      core.scale.setScalar(radius*(.12+.29*shock));
-      core.material.opacity=.8*(1-Math.min(1,elapsed/.36))**2;
-      rings[0].visible=elapsed<1.1;
-      rings[0].scale.setScalar(radius*(.11+.89*ease));
-      rings[0].material.opacity=.48*(1-Math.min(1,elapsed/1.1))**1.4;
-      rings[1].visible=elapsed<1.7;
-      rings[1].scale.setScalar(radius*(.09+.57*Math.min(1,elapsed/1.4)));
-      rings[1].material.opacity=.31*(1-Math.min(1,elapsed/1.7));
-      rings[1].rotation.y=elapsed*.5;
-      for(let i=0;i<smoke.length;i++){
-        const puff=smoke[i],angle=i*2.399963;
-        const drift=radius*(.06+.3*Math.min(1,elapsed/2.4))*(.7+.3*(i%4)/3);
-        puff.position.set(Math.cos(angle)*drift,
-          .35+elapsed*(1.15+.27*(i%5))+.2*(i%3),
-          Math.sin(angle)*drift);
-        puff.scale.setScalar(radius*(.085+.075*(i%4)/3)+elapsed*(.25+.1*(i%3)));
-        puff.material.opacity=(.16+.1*power)*(1-elapsed/duration)**1.5*
-          Math.min(1,elapsed/.35);
+      const elapsed=state.age;
+      // The pressure of it running out along the ground: gone within the second, never a lasting fire marker.
+      const run=Math.min(1,elapsed/.7);
+      shock.visible=run<1;shock.scale.set(radius,1,radius);
+      shock.material.uniforms.at.value=.1+.92*(1-(1-run)**2.4);
+      shock.material.uniforms.fade.value=.75*(1-run)**1.3;
+      // What is left is a wreath of smoke, climbing and thinning on the fire's own clock.
+      smoke.begin(elapsed);
+      for(let i=0;i<smoke.capacity;i++){
+        const a=i*Math.PI*2/smoke.capacity+.12*Math.sin(i*5),out=state.ringRadius*(.88+.16*Math.sin(i*2.7));
+        const size=state.puffScale*(2.5+.8*Math.sin(i*1.9));
+        smoke.put(Math.cos(a)*out,state.elevation+.3*Math.sin(i*3.3+elapsed*.6),Math.sin(a)*out,size,size,(i*.618)%1,state.smokeOpacity*1.15);
       }
+      smoke.end();
     }
+  }
+  // The burning ground: charred, its embers breathing, and burning along its rim, which stands EXACTLY at the
+  // authoritative radius (fireKit.mjs).
+  #burnVisual(){
+    return new GroundFire('valkyrie',{seed:this.burnZones.size*3.7});
   }
   drawBurnZones(zones,now){
     const active=new Set();
@@ -350,100 +429,69 @@ export class FightFlightRenderer{
       active.add(zone.id);
       let visual=this.burnZones.get(zone.id);
       if(!visual){
-        const group=new THREE.Group();
-        const scar=new THREE.Group();group.add(scar);
-        // The near-black, charred earth remains visible beneath the flames,
-        // while the thin glowing rim marks the EXACT authoritative radius.
-        const core=new THREE.Mesh(this.burnCoreGeometry,new THREE.MeshBasicMaterial({
-          color:0x170f0c,transparent:true,opacity:.36,depthWrite:false,
-          polygonOffset:true,polygonOffsetFactor:-2,side:THREE.DoubleSide}));
-        core.rotation.x=-Math.PI/2;core.renderOrder=1;scar.add(core);
-        const glow=new THREE.Mesh(this.burnCoreGeometry,new THREE.MeshBasicMaterial({
-          color:0xcc480c,transparent:true,opacity:.13,blending:THREE.AdditiveBlending,
-          depthWrite:false,side:THREE.DoubleSide}));
-        glow.rotation.x=-Math.PI/2;glow.position.y=.009;glow.renderOrder=2;scar.add(glow);
-        const edge=new THREE.Mesh(this.burnGeometry,new THREE.MeshBasicMaterial({
-          color:0xff8e38,transparent:true,opacity:.6,blending:THREE.AdditiveBlending,
-          depthWrite:false,side:THREE.DoubleSide}));
-        edge.rotation.x=-Math.PI/2;edge.position.y=.02;edge.renderOrder=3;scar.add(edge);
-        const cracks=[];
-        for(let i=0;i<11;i++){
-          const angle=i*2.399963,distance=.13+.057*(i%8);
-          const crack=new THREE.Mesh(this.burnCrackGeometry,new THREE.MeshBasicMaterial({
-            color:i%3===0?0xffa844:0xc64617,transparent:true,opacity:.5,
-            blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide}));
-          crack.position.set(Math.cos(angle)*distance,.028,Math.sin(angle)*distance);
-          crack.rotation.set(-Math.PI/2,0,angle);
-          crack.scale.set(.17+.075*(i%4),.72,1);
-          crack.renderOrder=4;scar.add(crack);cracks.push(crack);
-        }
-        const flames=[];
-        for(let i=0;i<20;i++){
-          const mesh=new THREE.Mesh(this.burnFlameGeometry,new THREE.MeshBasicMaterial({
-            color:i%5===0?0xffed9a:i%3===0?0xffb045:i%2?0xed6124:0xff872f,
-            transparent:true,opacity:.7,depthWrite:false,side:THREE.DoubleSide}));
-          mesh.rotation.y=i*2.4;mesh.renderOrder=5;
-          group.add(mesh);flames.push(mesh);
-        }
-        const soot=[];
-        for(let i=0;i<9;i++){
-          const cloud=new THREE.Mesh(this.burnSmokeGeometry,new THREE.MeshBasicMaterial({
-            color:i%3===0?0x5d4e42:0x322b29,transparent:true,opacity:0,
-            depthWrite:false,side:THREE.DoubleSide}));
-          cloud.renderOrder=6;group.add(cloud);soot.push(cloud);
-        }
-        // One small, unshadowed firelight per active authoritative zone.
-        const light=everywhere(new THREE.PointLight(0xff702b,1.0,13,2));
-        light.position.y=.6;group.add(light);
-        visual={group,scar,edge,core,glow,cracks,flames,soot,light};
-        this.burnRoot.add(group);this.burnZones.set(zone.id,visual);
+        visual=this.#burnVisual();
+        // One small, unshadowed firelight: the kept one, for the first fire burning (a second fire at once, two
+        // machines brought down together, burns unlit rather than add a light mid-fight)
+        if(this.burnLightZone===null){
+          this.burnLightZone=zone.id;this.burnLight.position.y=.6;
+          visual.group.add(this.burnLight);visual.light=this.burnLight;
+        }else visual.light=null;
+        this.burnRoot.add(visual.group);this.burnZones.set(zone.id,visual);
       }
       const duration=Math.max(.1,zone.expiresAt-zone.startedAt);
       const remaining=Math.max(0,Math.min(1,(zone.expiresAt-now)/duration));
       const extinguish=Math.min(1,remaining/.16);
+      const age=Math.max(0,now-zone.startedAt);
       const radius=Number.isFinite(zone.radius)?Math.max(.1,zone.radius):4;
       // The brightening flare forecasts the next ACTUAL server fire tick.
       // Those ticks become less frequent with age; a constant strobe would
       // imply damage pulses that the authoritative fire no longer delivers.
       const untilTick=(zone.nextTickAt??Infinity)-now;
       const nextPulse=untilTick>=0&&untilTick<.16?1-untilTick/.16:0;
-      const pulse=1+.08*remaining*Math.sin(now*5)+.24*remaining*nextPulse;
-      visual.group.position.set(zone.point.x,zone.point.y+.038,zone.point.z);
-      visual.scar.scale.set(radius,1,radius);
-      visual.core.material.opacity=.35*extinguish;
-      visual.glow.material.opacity=(.05+.13*remaining)*pulse*extinguish;
-      visual.edge.material.opacity=(.22+.43*remaining)*pulse*extinguish;
-      for(const [i,crack] of visual.cracks.entries())
-        crack.material.opacity=(.16+.5*remaining)*(1+.18*Math.sin(now*3+i))*extinguish;
-      for(let i=0;i<visual.flames.length;i++){
-        const flame=visual.flames[i],angle=i*2.399963;
-        const distance=radius*(.18+.64*((i*7)%19)/19);
-        const flicker=.71+.29*Math.sin(now*(9+(i%5))+.88*i);
-        const height=(.47+.09*radius)*flicker*(.32+.68*remaining)*extinguish;
-        flame.position.set(Math.sin(angle)*distance,height*.46,
-          Math.cos(angle)*distance);
-        flame.rotation.y=angle+Math.sin(now*1.5+i)*.13;
-        flame.scale.set(.7+radius*.04,height/.72,.7+radius*.04);
-        flame.material.opacity=(.2+.58*remaining)*flicker*extinguish;
+      visual.group.position.set(zone.point.x,zone.point.y+.02,zone.point.z);
+      visual.update({radius,age,left:remaining,spread:Math.min(1,.35+age/.35),pulse:.5*nextPulse*remaining});
+      if(visual.light){
+        visual.light.intensity=1.2*remaining*extinguish*(.92+.08*Math.sin(now*11));
+        visual.light.distance=radius*2.2;
       }
-      for(let i=0;i<visual.soot.length;i++){
-        const cloud=visual.soot[i],angle=i*2.399963;
-        const phase=((now*.38+i/visual.soot.length)%1+1)%1;
-        const distance=radius*(.19+.45*((i*5)%13)/13);
-        cloud.position.set(Math.sin(angle)*distance+.25*Math.sin(now+i),
-          .18+phase*(.95+radius*.21),
-          Math.cos(angle)*distance+.25*Math.cos(now+i));
-        cloud.scale.setScalar(.17+phase*(.33+radius*.035));
-        cloud.material.opacity=.19*remaining*(1-phase)**1.4*extinguish;
-      }
-      visual.light.intensity=1.2*remaining*extinguish*(.92+.08*Math.sin(now*11));
-      visual.light.distance=radius*2.2;
     }
     for(const [id,visual] of this.burnZones)if(!active.has(id)){
-      visual.group.removeFromParent();
-      visual.group.traverse(node=>{if(node.isMesh)node.material.dispose();});
+      if(visual.light===this.burnLight){
+        this.burnLight.intensity=0;this.burnRoot.add(this.burnLight);this.burnLightZone=null;
+      }
+      visual.dispose();
       this.burnZones.delete(id);
     }
+  }
+  /**
+   * Build, off the frame where the browser allows, the shaders the terminal dive first shows: the wreck's thermal
+   * distress (hidden until a dive), its ground fire and its aftershock halo. On their first appearance they compiled in
+   * the frame (0.3-0.8 s at the commit, more at the impact), and the visible dive was lost to the stall. One warm copy of
+   * the fire and the halo is kept: three.js lets a shader go with the last material using it.
+   */
+  warmTerminal(renderer,camera){
+    if(this.terminalWarmed||!this.model||!renderer||!camera)return null;
+    this.terminalWarmed=true;
+    if(!this.warmTerminalGroup){
+      this.warmTerminalGroup=everywhere(new THREE.Group());
+      this.warmTerminalGroup.add(this.#burnVisual().group,this.#haloParts().group);
+      this.warmTerminalGroup.traverse(node=>{node.frustumCulled=false;});
+    }
+    const shown=[];
+    this.model.traverse(node=>{if(node.name?.includes('Thermal')&&!node.visible){node.visible=true;shown.push(node);}});
+    const groupVisible=this.group.visible;this.group.visible=true;
+    this.scene.add(this.warmTerminalGroup);
+    let compiled;
+    // (compile, not compileAsync: the shaders are built here either way, but compileAsync then polls every material of
+    // the whole scene on later frames, and one let go meanwhile throws inside three.js, "reading 'isReady'" (seen
+    // mounting a Flight in High Grounds); tourWorlds.mjs avoids it for the same reason)
+    try{compiled=Promise.resolve(renderer.compile(this.scene,camera));}
+    finally{
+      // (the compile gathers what it builds at the call: everything is put back as it was at once)
+      this.warmTerminalGroup.removeFromParent();
+      this.group.visible=groupVisible;for(const node of shown)node.visible=false;
+    }
+    return Promise.resolve(compiled).catch(()=>{});
   }
   getOperatorGrips(){return this.animation?.grips()??null;}
   getMountedCameraPosition(view,out=new THREE.Vector3()){
@@ -454,7 +502,8 @@ export class FightFlightRenderer{
       let authored=null;
       if(eye){
         this.group.updateMatrixWorld(true);
-        authored=eye.getWorldPosition(out);
+        // (without the grounded carriage's rock: the aim is the authority's, the machine moves under it)
+        authored=this.animation?.steadyWorldPosition?this.animation.steadyWorldPosition(eye,out):eye.getWorldPosition(out);
       }
       // At Valkyrie's ~90-degree real chassis pitch the authored marker moves
       // below the operator's feet. Keep aiming from a stabilized visor position
@@ -493,16 +542,17 @@ export class FightFlightRenderer{
     this.group.updateMatrixWorld(true);
     return node.getWorldPosition(new THREE.Vector3());
   }
-  dispose(){this.disposed=true;for(const mesh of this.bolts.values())mesh.removeFromParent();this.bolts.clear();
+  dispose(){this.disposed=true;this.embers?.dispose();for(const mesh of this.bolts.values())mesh.removeFromParent();this.bolts.clear();
     this.boltGeometry.dispose();this.boltMaterial.dispose();
     disposeQuarrelDetail(this.quarrelDetail);
     this.quarrelPrototype?.traverse(n=>{if(n.isMesh)n.geometry?.dispose();});
     this.drawBurnZones([],Infinity);this.burnRoot.removeFromParent();
-    this.burnGeometry.dispose();this.burnCoreGeometry.dispose();this.burnFlameGeometry.dispose();
-    this.burnSmokeGeometry.dispose();this.burnCrackGeometry.dispose();
+    this.warmTerminalGroup?.traverse(node=>{if(node.isMesh)node.material.dispose();});this.warmTerminalGroup=null;
     this.drawTerminalHalos(Infinity);
-    this.haloRoot.removeFromParent();this.haloGeometry.dispose();this.blastCoreGeometry.dispose();
+    this.haloRoot.removeFromParent();
     this.trailRoot.removeFromParent();
+    this.wreckRoot.removeFromParent();
+    for(const mesh of [...this.wreckSmoke,...this.wreckBurst])mesh.material.dispose();
     for(const puff of this.smokePuffs)puff.material.dispose();
     for(const flame of this.trailFlames)flame.material.dispose();
     this.smokeGeometry.dispose();this.trailFlameGeometry.dispose();

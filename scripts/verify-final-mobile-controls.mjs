@@ -110,7 +110,7 @@ try {
     const res = await fetch(`http://127.0.0.1:${cdpPort}/json/list`);
     const list = await res.json();
     return list.find(x => x.type === 'page');
-  }, 'Chrome debugging target');
+  }, 'Chrome debugging target', 600);
 
   ws = new WebSocket(target.webSocketDebuggerUrl);
   await new Promise((resolve, reject) => {
@@ -191,17 +191,39 @@ try {
       return Math.hypot(p.x - m.x, p.z - m.z);
     })()`);
     return dist < 2.0;
-  }, 'Walking into mount range', 40, 200);
+  }, 'Walking into mount range', 300, 200);
+  // (the button is offered by the next drawn frame, which a software-rendered runner may take a second over)
+  await evaluate('window.__ssRuntime.input.movement = window.__ssRuntime._origMovement;true');
+  await until(() => evaluate("(() => {const b=window.__ssRuntime.touch.buttons.interact;return !b.hidden&&b.dataset.mountTarget==='fight-and-flight';})()"),
+    'Fight-and-Flight offered on the visible MOUNT button', 200, 100);
 
+  // Press the real landscape MOUNT button. A direct rt.input.interact()
+  // would bypass the touch label/selection/PointerEvent route reported broken.
   await evaluate(`(() => {
     const rt = window.__ssRuntime;
     rt.input.movement = rt._origMovement;
     rt.input.enabled = true;
-    rt.input.interact();
+    const button = rt.touch.buttons.interact;
+    if (button.hidden || button.dataset.mountTarget !== 'fight-and-flight')
+      throw new Error('Fight-and-Flight must be the visible mobile MOUNT target');
+    const rect = button.getBoundingClientRect();
+    const gesture = {bubbles:true,pointerType:'touch',pointerId:771,
+      clientX:rect.left+rect.width/2,clientY:rect.top+rect.height/2};
+    button.dispatchEvent(new PointerEvent('pointerdown',gesture));
+    button.dispatchEvent(new PointerEvent('pointerup',gesture));
   })()`);
 
-  await until(() => evaluate("Boolean(window.__ssRuntime?.localAuth?.operatingFightFlightId)"), 'Mounted on Fight-and-Flight', 40, 200);
-  await sleep(400);
+  await until(() => evaluate("Boolean(window.__ssRuntime?.localAuth?.operatingFightFlightId)"), 'Mounted on Fight-and-Flight', 200, 200);
+  // The layout is set by the frames after the mount: measure it once it is there and has stopped moving.
+  let placed = '';
+  await until(async () => {
+    const now = await evaluate(`new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(
+      window.__ssRuntime.touch.layer.classList.contains('touch-flight')?['attack','guard','jump','siegeWeapon','dash'].map(k=>{
+        const r=document.querySelector('.touch-'+k).getBoundingClientRect();return [r.left,r.top,r.width].map(Math.round);}).join(' '):''))))`);
+    const still = now && now === placed;
+    placed = now;
+    return still;
+  }, 'flight layout drawn and settled', 100, 200);
 
   // Hide debug/pointer overlays for clean screenshots
   await evaluate(`(() => {
@@ -266,7 +288,7 @@ try {
 
   // 3. Jump immediately over Bolt, Dash left in Fire Away former position.
   assert.ok(Math.abs(layoutCheck.jump.right-layoutCheck.bolt.right)<35,
-    'Jump is vertically reachable from Bolt in a single upward swipe');
+    'Jump sits directly above Bolt');
   assert.ok(layoutCheck.jump.bottom<=layoutCheck.bolt.top+3,'Jump/Bolt do not overlap');
   assert.ok(layoutCheck.dash.left<layoutCheck.jump.left,'Dash is to the left of Jump');
   assert.ok(Math.abs(layoutCheck.dash.top-layoutCheck.jump.top)<12,'Dash/Jump share a row');
@@ -289,8 +311,8 @@ try {
   // Take screenshot of default layout
   await captureScreenshot('mobile-flight-default-layout.png');
 
-  // Physical swipe semantics: drag one captured firing pointer upward into
-  // Jump. The repeater remains held and a real server-side ground Hop occurs.
+  // A firing thumb that slides up over Jump keeps firing and never hops (272e6425: a drag must not cause a Hop).
+  // Jump is the other finger's: a quick tap on it, with Bolt still held, is a real server-side ground Hop.
   const startHopY=await evaluate('window.__ssRuntime.latestSnapshot.fightFlight.y');
   const swipeState=await evaluate(`(() => {
     const rt=window.__ssRuntime,bolt=document.querySelector('.touch-siegeWeapon'),
@@ -303,11 +325,25 @@ try {
     return {firing:rt.input.flightFireSources.size>0,
       jumpPressed:jump.classList.contains('pressed')};
   })()`);
-  assert.ok(swipeState.firing,'Bolt must remain held during the Jump slide');
-  assert.ok(swipeState.jumpPressed,'Jump must activate from one Bolt-held pointer');
+  assert.ok(swipeState.firing,'Bolt must remain held when its thumb slides over Jump');
+  assert.ok(!swipeState.jumpPressed,'a firing thumb sliding over Jump must not press it');
+  await sleep(700);
+  assert.ok(await evaluate(`window.__ssRuntime.latestSnapshot.fightFlight.y<${startHopY+.06}`),
+    'a firing thumb sliding over Jump must not hop the machine');
+  const tapped=await evaluate(`(() => {
+    const rt=window.__ssRuntime,jump=document.querySelector('.touch-jump'),jr=jump.getBoundingClientRect();
+    const at={bubbles:true,pointerId:92,pointerType:'touch',clientX:jr.left+jr.width/2,clientY:jr.top+jr.height/2};
+    jump.dispatchEvent(new PointerEvent('pointerdown',at));
+    const pressed=jump.classList.contains('pressed');
+    jump.dispatchEvent(new PointerEvent('pointerup',at));
+    return {pressed,released:!jump.classList.contains('pressed'),firing:rt.input.flightFireSources.size>0};
+  })()`);
+  assert.ok(tapped.pressed,'a second finger must press Jump while Bolt is held');
+  assert.ok(tapped.released,'lifting the finger must release Jump');
+  assert.ok(tapped.firing,'tapping Jump must not release Bolt');
   await until(()=>evaluate(`window.__ssRuntime.latestSnapshot.fightFlight.y>${startHopY+.12}`),
-    'real ground Hop produced by Bolt-to-Jump swipe',70,120);
-  await captureScreenshot('mobile-flight-bolt-swipe-hop.png');
+    'real ground Hop from a second finger on Jump while Bolt is held',70,120);
+  await captureScreenshot('mobile-flight-bolt-held-hop.png');
   await evaluate(`(() => {
     const bolt=document.querySelector('.touch-siegeWeapon'),jump=document.querySelector('.touch-jump'),
       jr=jump.getBoundingClientRect();
@@ -315,7 +351,54 @@ try {
       pointerType:'touch',clientX:jr.left+jr.width/2,clientY:jr.top+jr.height/2}));
   })()`);
   assert.equal(await evaluate('window.__ssRuntime.input.flightFireSources.size'),0,
-    'releasing the swiping thumb must finally release Bolt');
+    'releasing the firing thumb must finally release Bolt');
+
+  // Actual touch rail input, not a synthetic property on InputController.
+  // From the ground, and before any Dash (which lifts the machine by itself), by more than a Hop's own .58 m.
+  await until(() => evaluate("window.__ssRuntime.latestSnapshot.fightFlight.mode === 'GROUNDED'"), 'the Hop has landed', 400, 100);
+  let lowestY = Infinity;
+  const riseSent = await evaluate(`(() => {
+    const rt = window.__ssRuntime;
+    const rail = document.querySelector('.touch-flight-rail');
+    const r = rail.getBoundingClientRect();
+    rail.dispatchEvent(new PointerEvent('pointerdown', {
+      bubbles:true, pointerId:81, pointerType:'touch', clientX:r.left+r.width/2, clientY:r.top+8,
+    }));
+    return rt.input.movement().flightRise === true && rt.input.movement().flightLower === false;
+  })()`);
+  assert.equal(riseSent,true,'Rail Rise must survive through InputController');
+  await until(async () => {
+    const y = await evaluate('window.__ssRuntime.latestSnapshot.fightFlight.y');
+    lowestY = Math.min(lowestY, y);
+    return y > lowestY + .7;
+  }, 'Real authoritative flight ascent', 400, 150);
+  await evaluate(`(() => {
+    const rail=document.querySelector('.touch-flight-rail'),r=rail.getBoundingClientRect();
+    rail.dispatchEvent(new PointerEvent('pointerup', {
+      bubbles:true,pointerId:81,pointerType:'touch',clientX:r.left+r.width/2,clientY:r.top+8,
+    }));
+  })()`);
+  assert.equal(await evaluate('window.__ssRuntime.input.movement().flightRise'),false,'releasing rail stops Rise');
+  await sleep(150);
+  const lowerSent = await evaluate(`(() => {
+    const rail=document.querySelector('.touch-flight-rail'),r=rail.getBoundingClientRect();
+    rail.dispatchEvent(new PointerEvent('pointerdown', {
+      bubbles:true,pointerId:82,pointerType:'touch',clientX:r.left+r.width/2,clientY:r.bottom-8,
+    }));
+    return window.__ssRuntime.input.movement().flightLower;
+  })()`);
+  assert.equal(lowerSent,true,'Rail Lower reaches movement packets');
+  await evaluate(`(() => {
+    const rail=document.querySelector('.touch-flight-rail'),r=rail.getBoundingClientRect();
+    rail.dispatchEvent(new PointerEvent('pointerup', {
+      bubbles:true,pointerId:82,pointerType:'touch',clientX:r.left+r.width/2,clientY:r.bottom-8,
+    }));
+  })()`);
+  assert.equal(await evaluate('window.__ssRuntime.input.movement().flightLower'),false);
+  await captureScreenshot('mobile-flight-actual-ascent.png');
+  // A Dash covers 17 m a second for as long as it is held, and the prep screenshot below can take seconds on a
+  // software-rendered runner: in a straight line the machine ends up over the void. So it turns all the while.
+  await evaluate('window.__circling=setInterval(()=>{window.__ssRuntime.input.yaw=performance.now()/400%(2*Math.PI);},40);true');
 
   // Test Valkyrie chord isolation
   // 1. Ultimate alone:
@@ -360,43 +443,6 @@ try {
 
   console.log('[PASS] Dash and Ultimate are completely independent with no auto-synthesis!');
 
-  // Actual touch rail input, not a synthetic property on InputController.
-  const startY = await evaluate('window.__ssRuntime.latestSnapshot.fightFlight.y');
-  const riseSent = await evaluate(`(() => {
-    const rt = window.__ssRuntime;
-    const rail = document.querySelector('.touch-flight-rail');
-    const r = rail.getBoundingClientRect();
-    rail.dispatchEvent(new PointerEvent('pointerdown', {
-      bubbles:true, pointerId:81, pointerType:'touch', clientX:r.left+r.width/2, clientY:r.top+8,
-    }));
-    return rt.input.movement().flightRise === true && rt.input.movement().flightLower === false;
-  })()`);
-  assert.equal(riseSent,true,'Rail Rise must survive through InputController');
-  await until(() => evaluate(`window.__ssRuntime.latestSnapshot.fightFlight.y > ${startY + .15}`), 'Real authoritative flight ascent',40,150);
-  await evaluate(`(() => {
-    const rail=document.querySelector('.touch-flight-rail'),r=rail.getBoundingClientRect();
-    rail.dispatchEvent(new PointerEvent('pointerup', {
-      bubbles:true,pointerId:81,pointerType:'touch',clientX:r.left+r.width/2,clientY:r.top+8,
-    }));
-  })()`);
-  assert.equal(await evaluate('window.__ssRuntime.input.movement().flightRise'),false,'releasing rail stops Rise');
-  await sleep(150);
-  const lowerSent = await evaluate(`(() => {
-    const rail=document.querySelector('.touch-flight-rail'),r=rail.getBoundingClientRect();
-    rail.dispatchEvent(new PointerEvent('pointerdown', {
-      bubbles:true,pointerId:82,pointerType:'touch',clientX:r.left+r.width/2,clientY:r.bottom-8,
-    }));
-    return window.__ssRuntime.input.movement().flightLower;
-  })()`);
-  assert.equal(lowerSent,true,'Rail Lower reaches movement packets');
-  await evaluate(`(() => {
-    const rail=document.querySelector('.touch-flight-rail'),r=rail.getBoundingClientRect();
-    rail.dispatchEvent(new PointerEvent('pointerup', {
-      bubbles:true,pointerId:82,pointerType:'touch',clientX:r.left+r.width/2,clientY:r.bottom-8,
-    }));
-  })()`);
-  assert.equal(await evaluate('window.__ssRuntime.input.movement().flightLower'),false);
-  await captureScreenshot('mobile-flight-actual-ascent.png');
   // The authoritative server, not the browser, owns prowess and Ultimate state.
 
   // Press both Dash and Ultimate to begin Valkyrie Prep
@@ -421,6 +467,17 @@ try {
     // Rise/Lower were already released by their real pointer events.
   })()`);
   await sleep(200);
+
+  // Down at once: the flight charge lasts some ten seconds, and the menus and editors below take longer than that.
+  const lowerRail = type => evaluate(`(() => {
+    const rail=document.querySelector('.touch-flight-rail'),r=rail.getBoundingClientRect();
+    rail.dispatchEvent(new PointerEvent('${type}',{bubbles:true,pointerId:83,pointerType:'touch',
+      clientX:r.left+r.width/2,clientY:r.bottom-8}));
+  })()`);
+  await lowerRail('pointerdown');
+  await until(() => evaluate("window.__ssRuntime.latestSnapshot.fightFlight.mode === 'GROUNDED'"), 'landed on the Lower rail', 600, 100);
+  await lowerRail('pointerup');
+  await evaluate('clearInterval(window.__circling);true');
 
   // Pause must actually suppress Practice instead of stacking two menus.
   const pauseResult = await evaluate(`(() => {
@@ -590,6 +647,7 @@ try {
     requestAnimationFrame(sample);
   })()`);
 
+  await until(() => evaluate("window.__ssRuntime.latestSnapshot.fightFlight.flightCharge > 60"), 'recharged on the ground', 600, 100);
   // The rail's real Rise touch lifts us far enough to survive a one-second
   // held chord, even on the software-rendered GPU used in CI.
   await evaluate(`(() => {
@@ -610,8 +668,8 @@ try {
       {bubbles:true,pointerId:272,pointerType:'touch',clientX:r.left+r.width/2,clientY:r.top+r.height/2}));
   })()`);
   await until(()=>evaluate("(() => {const s=window.__ssRuntime?.latestSnapshot?.fightFlight?.skill;return s?.id==='doNotStopMyAscension'&&s.phase==='active';})()"),'activated authoritative Ascension from mobile Skill',120,150);
-  await evaluate("document.querySelector('#practice-ultimate')?.click()");
-  await until(()=>evaluate("(() => {const p=window.__ssRuntime?.localAuth;return p?.ultimate==='chivalry'&&p.prowess>=100;})()"),'full unspent Chivalry ready on mobile',120,150);
+  // Practice shows the real Prowess meter and lets Chivalry be tried regardless of it.
+  await until(()=>evaluate("window.__ssRuntime?.localAuth?.ultimate==='chivalry'"),'Chivalry equipped on mobile',120,150);
   const beforeDive=await evaluate("(() => {const r=window.__ssRuntime,m=r.latestSnapshot.fightFlight;return {y:m.y,skill:m.skill.id,charge:m.flightCharge,rotor:m.rotorHP,spent:Boolean(m.terminalDiveSpent),prowess:r.localAuth.prowess};})()");
   assert.ok(beforeDive.y>2&&beforeDive.charge>0&&beforeDive.rotor>0);
 
@@ -745,7 +803,6 @@ try {
   const mobileValkyrie=await evaluate("({before:window.__mobileValkyrieTrace[0],trace:window.__mobileValkyrieTrace,errors:window.__mobileValkyrieErrors,final:{mode:window.__ssRuntime.latestSnapshot.fightFlight.mode,spent:window.__ssRuntime.latestSnapshot.fightFlight.terminalDiveSpent}})");
 
   assert.equal(beforeDive.spent,false,'precommit stencil cannot consume Chivalry');
-  assert.equal(beforeDive.prowess,100,'the authorized ritual begins with full Chivalry');
   assert.equal(mobileValkyrie.final.spent,true);
   assert.equal(mobileValkyrie.final.mode,'DESTROYED');
   assert.deepEqual(mobileValkyrie.errors,[],'no JS errors or WebGL context loss');

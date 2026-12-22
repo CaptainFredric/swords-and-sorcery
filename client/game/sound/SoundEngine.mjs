@@ -31,6 +31,7 @@ export class SoundEngine {
     this.doc = doc;
     this.ctx = null;
     this.offline = false;
+    this.held = false;
     this.levels = { ...DEFAULT_LEVELS };
     this.noise = null;
     this.buses = {};
@@ -44,7 +45,7 @@ export class SoundEngine {
     doc?.addEventListener?.('visibilitychange', () => {
       if (!this.ctx || this.offline) return;
       if (doc.hidden) this.ctx.suspend().catch(() => {});
-      else this.ctx.resume().catch(() => {});
+      else if (!this.held) this.ctx.resume().catch(() => {});
     });
     // as early as the browser allows: asked for now, with the page. Where a browser lets a page sound unasked, the
     // music begins at once; where it holds sound back for a gesture, the context waits, and the first gesture
@@ -61,6 +62,18 @@ export class SoundEngine {
   onReady(fn) {
     if (this.running) fn(this);
     else this.readyCallbacks.push(fn);
+  }
+
+  /**
+   * Everything sounding stopped where it is, and later gone on with from there: a match paused. Nothing is cut off
+   * or said twice, and nothing asked for meanwhile is saved up to sound when it goes on.
+   */
+  hold(held) {
+    if (this.held === Boolean(held)) return;
+    this.held = Boolean(held);
+    if (!this.ctx || this.offline) return;
+    if (this.held) this.ctx.suspend?.().catch?.(() => {});
+    else this.unlock();
   }
 
   /** Called with the levels whenever they change (the music starts or stops with them). */
@@ -132,7 +145,7 @@ export class SoundEngine {
     }
     if (this.ctx.state === 'running') {
       this.#flushReady();
-    } else if (!this.doc?.hidden) {
+    } else if (!this.doc?.hidden && !this.held) {
       // suspended (held back for a gesture), or interrupted (a phone took the sound away and gave it back)
       Promise.resolve(this.ctx.resume?.()).then(() => this.#flushReady()).catch(() => {});
     }
@@ -302,7 +315,7 @@ export class SoundEngine {
    */
   play(recipe, { pan = 0, gain = 1, delay = 0, bus = 'sfx', at = null } = {}) {
     const ctx = this.ctx;
-    if (!ctx || this.levels.muted || !recipe) return;
+    if (!ctx || this.levels.muted || !recipe || this.held) return;
     if (!this.running) {
       // the first click wakes the context: its own clank plays as soon as it can
       if (ctx.state === 'suspended' && bus === 'ui' && this.pending.length < 4) this.pending.push(() => this.play(recipe, { pan, gain, bus }));
@@ -335,7 +348,7 @@ export class SoundEngine {
    * through on its way out (ctx => { input, output, nodes }: another knight's timbre, voiceTimbre.mjs).
    */
   playBuffer(buffer, {
-    bus = 'sfx', pan = 0, gain = 1, rate = 1, at = null, delay = 0, reverb = 0, hall = 0, echo = null, echoLevel = 0.5,
+    bus = 'sfx', pan = 0, gain = 1, rate = 1, at = null, delay = 0, offset = 0, reverb = 0, hall = 0, echo = null, echoLevel = 0.5,
     attack = 0, duration = null, release = 0.05, shape = null, loop = false,
   } = {}) {
     const ctx = this.ctx;
@@ -364,13 +377,15 @@ export class SoundEngine {
     this.#send(out, this.reverb, reverb);
     this.#send(out, this.hall, hall);
     if (echo && this.echoes[echo]) this.#send(out, this.echoes[echo], echoLevel);
-    const natural = buffer.duration / rate;
+    const startOffset = offset > 0 ? Math.min(Math.max(0, buffer.duration - 0.05), offset) : 0;
+    const natural = Math.max(0, buffer.duration - startOffset) / rate;
     const length = duration === null ? natural : Math.min(duration, natural);
     if (duration !== null && duration < natural) {
       amp.gain.setValueAtTime(gain, start + Math.max(attack, length - release));
       amp.gain.linearRampToValueAtTime(0.0001, start + length);
     }
-    source.start(start);
+    if (startOffset > 0) source.start(start, startOffset);
+    else source.start(start);
     if (!loop) {
       source.stop(start + length + 0.02);
       this.#release([source, out, panner, amp, ...(shaped?.nodes ?? [])], start + length);
@@ -386,10 +401,18 @@ export class SoundEngine {
         if (Number.isFinite(level)) amp.gain.setTargetAtTime(Math.max(0, level), Math.max(now, start), 0.06);
         if (Number.isFinite(side) && panner) panner.pan.setTargetAtTime(Math.max(-1, Math.min(1, side)), Math.max(now, start), 0.06);
       },
-      stop: (fade = 0.08) => {
+      /** A loop only: it ends by itself this many seconds from now, unless told again (nothing left to stop it plays on). */
+      keep: (seconds) => {
+        if (stopped || !loop) return;
+        const until = Math.max(ctx.currentTime, start) + seconds;
+        try { source.stop(until); } catch { return; }
+        source.onended = () => this.#release([source, out, panner, amp, ...(shaped?.nodes ?? [])], until);
+      },
+      /** Fade it out over `fade` seconds, from now or from `when` (the audio clock: a crossfade set ahead). */
+      stop: (fade = 0.08, when = null) => {
         if (stopped) return;
         stopped = true;
-        const now = ctx.currentTime;
+        const now = Math.max(ctx.currentTime, Number.isFinite(when) ? when : 0);
         amp.gain.cancelScheduledValues(now);
         amp.gain.setValueAtTime(amp.gain.value, now);
         amp.gain.linearRampToValueAtTime(0.0001, now + fade);
@@ -407,11 +430,17 @@ export class SoundEngine {
     return buffer;
   }
 
-  #envelope(param, start, attack, decay, peak) {
+  #envelope(param, start, attack, decay, peak, hold = 0) {
+    // Most effects are percussive (hold=0, unchanged). Running wind and
+    // bubbling magma need a genuine audible body between their onset and
+    // their release; without a hold, an exponential fall is almost silent
+    // after the first fraction of its nominal duration.
+    const sustain = Math.max(0, Math.min(2, Number(hold) || 0));
     param.setValueAtTime(0.0001, start);
     param.linearRampToValueAtTime(peak, start + attack);
-    param.exponentialRampToValueAtTime(0.0001, start + attack + decay);
-    return start + attack + decay;
+    if (sustain) param.setValueAtTime(peak, start + attack + sustain);
+    param.exponentialRampToValueAtTime(0.0001, start + attack + sustain + decay);
+    return start + attack + sustain + decay;
   }
 
   #layer(layer, out, start, sources = [], nodes = []) {
@@ -420,14 +449,14 @@ export class SoundEngine {
       const source = ctx.createBufferSource();
       source.buffer = this.noise;
       source.playbackRate.value = 0.9 + Math.random() * 0.2;
-      source.loop = layer.attack + layer.decay > 0.45;
+      source.loop = layer.attack + (layer.hold ?? 0) + layer.decay > 0.45;
       const filter = ctx.createBiquadFilter();
       filter.type = layer.filter;
       filter.frequency.setValueAtTime(layer.freq, start);
-      if (layer.sweepTo) filter.frequency.exponentialRampToValueAtTime(layer.sweepTo, start + layer.attack + layer.decay);
+      if (layer.sweepTo) filter.frequency.exponentialRampToValueAtTime(layer.sweepTo, start + layer.attack + (layer.hold ?? 0) + layer.decay);
       filter.Q.value = layer.q ?? 0.7;
       const amp = ctx.createGain();
-      const end = this.#envelope(amp.gain, start, layer.attack, layer.decay, layer.gain);
+      const end = this.#envelope(amp.gain, start, layer.attack, layer.decay, layer.gain, layer.hold ?? 0);
       source.connect(filter).connect(amp).connect(out);
       sources.push(source);nodes.push(source,filter,amp);
       source.start(start, Math.random() * 0.5);
@@ -438,9 +467,9 @@ export class SoundEngine {
       const osc = ctx.createOscillator();
       osc.type = layer.wave ?? 'sine';
       osc.frequency.setValueAtTime(layer.freq, start);
-      if (layer.slideTo) osc.frequency.exponentialRampToValueAtTime(layer.slideTo, start + layer.attack + layer.decay);
+      if (layer.slideTo) osc.frequency.exponentialRampToValueAtTime(layer.slideTo, start + layer.attack + (layer.hold ?? 0) + layer.decay);
       const amp = ctx.createGain();
-      const end = this.#envelope(amp.gain, start, layer.attack, layer.decay, layer.gain);
+      const end = this.#envelope(amp.gain, start, layer.attack, layer.decay, layer.gain, layer.hold ?? 0);
       osc.connect(amp).connect(out);
       sources.push(osc);nodes.push(osc,amp);
       osc.start(start);

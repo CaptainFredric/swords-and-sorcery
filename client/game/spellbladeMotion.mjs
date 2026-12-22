@@ -12,12 +12,14 @@ export const REACTIONS = Object.freeze({
   hit: Object.freeze({ rise: 0.045, hold: 0.035, fall: 0.32, spine: 0.2, chest: 0.17, head: 0.28, twist: 0.22, pelvis: 0.06, arm: 0.34, knees: 0.1, settle: 0.18 }),
   // a blow caught on the guard: the upper body is driven back and the sword arm shudders
   block: Object.freeze({ rise: 0.04, hold: 0.02, fall: 0.26, spine: 0.06, chest: 0.09, head: 0.06, pelvis: 0.05, shudder: 0.16 }),
+  // his own blow caught on a guard: the shoulders are jarred back with the blade, the weight rocks onto the back foot
+  rebound: Object.freeze({ rise: 0.05, hold: 0.04, fall: 0.3, spine: 0.09, chest: 0.13, head: 0.07, pelvis: 0.05, jar: 0.2 }),
   // a guard broken open: a heavier version of the block that the stagger clip takes over from
   guardBreak: Object.freeze({ rise: 0.04, hold: 0.04, fall: 0.3, spine: 0.1, chest: 0.12, head: 0.1, pelvis: 0.07, shudder: 0.22 }),
   // a successful parry: a sharp outward deflection of the blade with a small counter-twist
   parry: Object.freeze({ rise: 0.03, hold: 0.02, fall: 0.2, twist: 0.16, sweep: 0.3 }),
   // landing: knees and hips flex to absorb the fall, deeper for harder landings
-  land: Object.freeze({ rise: 0.05, hold: 0.02, fall: 0.28, flex: 0.34, lean: 0.08 }),
+  land: Object.freeze({ rise: 0.05, hold: 0.02, fall: 0.28, flex: 0.37, lean: 0.11 }),
 });
 
 const MAX_AGE = 0.6;
@@ -95,6 +97,8 @@ export function reactionPose(reactions, now, yaw = 0, { slack = false } = {}) {
       legFlex = Math.max(legFlex, spec.flex * weight);
       // lean forward over the bent knees (the tilt axis for -z)
       rotations.push({ bone: 'spine', axis: [-1, 0, 0], angle: spec.lean * weight });
+      rotations.push({ bone: 'upper_arm.L', axis: [-1, 0, 0], angle: 0.16 * weight });
+      rotations.push({ bone: 'upper_arm.R', axis: [-1, 0, 0], angle: 0.10 * weight });
       continue;
     }
     if (reaction.kind === 'parry') {
@@ -125,6 +129,12 @@ export function reactionPose(reactions, now, yaw = 0, { slack = false } = {}) {
       }
     }
     if (spec.knees && !slack) legFlex = Math.max(legFlex, spec.knees * heavy * Math.max(0, weight));
+    if (spec.jar) {
+      // (the shoulders turned back the way the blade came; a chop's are thrown up)
+      const across = reaction.strike === 2 ? 0 : bladeTravel(reaction.strike) ?? 0;
+      rotations.push({ bone: 'chest', axis: [0, 1, 0], angle: -spec.jar * across * weight });
+      if (reaction.strike === 2) rotations.push({ bone: 'upper_arm.R', axis: [1, 0, 0], angle: spec.jar * 1.4 * weight });
+    }
     if (spec.shudder) {
       // the blade rings: a fast damped oscillation of the sword wrist
       const ring = Math.sin(Math.max(0, age) * 70) * Math.exp(-Math.max(0, age) * 12);
@@ -235,8 +245,7 @@ export function landingStrength(impactSpeed) {
 }
 
 /**
- * Loop time for a gait clip from a shared phase, so Run and Sprint stay on the same foot while they cross-fade.
- * Both clips start on the same contact (Sprint is Run retimed).
+ * Loop time for a gait clip from a shared phase, so Walk, Run and Sprint stay on the same foot when blending.
  */
 export function gaitTime(phase, duration) {
   const p = ((phase % 1) + 1) % 1;
@@ -257,7 +266,7 @@ export function sorceryLevel(clip, time, duration) {
   return 1 - t * t * (3 - 2 * t);             // settles back to the ember
 }
 
-export const GAIT_CLIPS = Object.freeze(new Set(['Run', 'Sprint']));
+export const GAIT_CLIPS = Object.freeze(new Set(['Walk', 'Run', 'Sprint']));
 
 // A crouched knight (third person): the knees bent deep (the animator keeps the feet planted), the back leaning in, the
 // head up to look ahead, and both arms carried forward so the sword stays clear of the ground. `amount` 0..1 eases in

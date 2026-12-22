@@ -8,7 +8,9 @@ async function read(path) {
 
 test('GitHub Pages front door identifies the game and does not pretend multiplayer is already live', async () => {
   const html = await read('site/index.html');
-  assert.match(html, /Swords\s*&\s*Sorcery!/i);
+  assert.match(html, /<title>Stabborn<\/title>/);
+  assert.match(html, /property="og:title" content="Stabborn"/);
+  assert.match(html, /<span>STABBORN<\/span>/);
   assert.match(html, /First to 10/i);
   assert.match(html, /multiplayer build/i);
   assert.match(html, /github\.com\/CaptainFredric\/swords-and-sorcery/i);
@@ -20,6 +22,9 @@ test('Pages workflow publishes the game client (and the landing page at /about/)
   assert.match(workflow, /pages:\s*write/);
   assert.match(workflow, /id-token:\s*write/);
   assert.match(workflow, /actions\/configure-pages@v5[\s\S]*?enablement:\s*true/);
+  assert.match(workflow, /node scripts\/assemble-so-fist-v26\.mjs/);
+  assert.match(workflow, /_site\/client\/assets\/props\/so-fist-ication\/so-fist-ication-v26\.glb/);
+  assert.match(workflow, /sha256sum --check/, 'Pages must publish the exact original Argon v26 GLB');
   assert.match(workflow, /cp -R client shared _site\//);
   assert.match(workflow, /name=\\"ss-game-server\\"/);
   assert.match(workflow, /cp -R site\/\. _site\/about\//);

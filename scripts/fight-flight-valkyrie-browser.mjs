@@ -77,7 +77,7 @@ try{
  const target=await until(async()=>{
   const r=await fetch('http://127.0.0.1:'+port+'/json/list');
   return (await r.json()).find(x=>x.type==='page');
- },'Chrome debugging target');
+ },'Chrome debugging target',600);
  ws=new WebSocket(target.webSocketDebuggerUrl);
  await new Promise((resolve,reject)=>{ws.onopen=resolve;ws.onerror=reject;});
  ws.onmessage=e=>{
@@ -87,6 +87,8 @@ try{
   pending.delete(m.id);if(m.error)fn.reject(Error(m.error.message));else fn.resolve(m.result);
  };
  await send('Page.enable');await send('Runtime.enable');
+ // CI draws in software: the same page and the same pointer coordinates, a third of the pixels each way.
+ if(process.env.CI)await send('Emulation.setDeviceMetricsOverride',{width:1280,height:800,deviceScaleFactor:.35,mobile:false});
  await send('Page.navigate',{url:base+'/?debug'});
  await until(()=>evaluate("document.querySelector('#loading-veil')?.classList.contains('done')"),'fully loaded menu');
  await evaluate("document.querySelector('#player-name').value='Flight browser probe';document.querySelector('#solo-button').click()");
@@ -154,8 +156,7 @@ try{
  await down(' '); // climb high enough for the real attack to descend
  await until(()=>evaluate("window.__ssRuntime?.latestSnapshot?.fightFlight?.y>5.5"),'clearance for a true descending launch',180);
  await up(' ');await sleep(600);
- await evaluate("document.querySelector('#practice-ultimate')?.click()");
- await until(()=>evaluate("(window.__ssRuntime?.localAuth?.prowess??0)>=99"),'legitimate full Practice Prowess',80);
+ // Practice shows the real Prowess meter (empty here) and lets an Ultimate or Dash be tried regardless of it.
  await evaluate("window.__ssRuntime.input.pitch=0");
  const ready=await evaluate(flightState);
  const startHeading=ready.machine.heading;
@@ -215,9 +216,6 @@ try{
      recoveries:r.frameRecoveryCount??0};
  })()`;
  for(let cycle=0;cycle<3;cycle++){
-   await evaluate("document.querySelector('#practice-ultimate')?.click()");
-   await until(()=>evaluate("(window.__ssRuntime?.localAuth?.prowess??0)>=90"),
-     'legitimate practice prowess cycle '+cycle,80);
    await evaluate("(() => { const r=window.__ssRuntime, m=r?.latestSnapshot?.fightFlight; if(m) r.input.yaw=Math.atan2(-m.x, -m.z); })()");
    if(await evaluate("Boolean(window.__ssRuntime?.latestSnapshot?.fightFlight?.y < 4)")){
      await down(' ');
@@ -289,9 +287,11 @@ try{
  await evaluate(`(() => {
    const r=window.__ssRuntime, renderer=r.flightRenderer;
    const original=renderer.getMountedCameraPosition.bind(renderer);
+   // (until the render loop itself has met it: the probe below asks for the same node and must not use it up)
+   const before=r.frameRecoveryCount??0;
    renderer.getMountedCameraPosition=(...args)=>{
-     renderer.getMountedCameraPosition=original;
-     throw new Error('Injected once-only Valkyrie camera locator error');
+     if((r.frameRecoveryCount??0)>before){renderer.getMountedCameraPosition=original;return original(...args);}
+     throw new Error('Injected Valkyrie camera locator error');
    };
  })()`);
  const afterException=await until(async()=>{

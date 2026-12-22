@@ -109,7 +109,11 @@
   background: radial-gradient(ellipse at center, transparent 52%, rgba(170, 225, 255, .26) 78%, rgba(215, 245, 255, .55) 100%);
   box-shadow: inset 0 0 60px rgba(160, 220, 255, .45); transition: opacity .15s linear;
 }
-@media (prefers-reduced-motion: reduce) { .afflict-burn.on { animation: none; } }
+/* being healed: green at the edges, breathing slowly, brightest as it takes hold */
+.afflict-heal { background: radial-gradient(ellipse at center, transparent 55%, rgba(84, 224, 142, .2) 80%, rgba(170, 255, 200, .42) 100%); box-shadow: inset 0 0 70px rgba(70, 214, 132, .4); transition: opacity .5s ease; }
+.afflict-heal.on { opacity: .8; animation: afflict-heal 1.5s ease-in-out infinite; }
+@keyframes afflict-heal { 0%, 100% { opacity: .82; } 50% { opacity: .5; } }
+@media (prefers-reduced-motion: reduce) { .afflict-burn.on, .afflict-heal.on { animation: none; } }
 /* a blow taken: the edges of the view redden (deeper on the side it came from, as deep as the blow was heavy) and ease
    back; the middle of the view is never touched. Badly hurt, the edges keep a slow, faint pulse, like a heartbeat */
 .hurt-edge, .low-health { position: absolute; inset: 0; z-index: 0; pointer-events: none; opacity: 0; }
@@ -140,6 +144,25 @@
 }
 .health-fill { background: linear-gradient(180deg, #e0685a 0, #b23a30 45%, #7e231d 100%); box-shadow: inset 0 1px 0 rgba(255, 210, 190, .35); }
 .health-trail { background: linear-gradient(180deg, #c9887c, #8c4d45); }
+/* Full Steel's ultimate protects exactly the final HP. A tiny steel ingot
+   REPLACES that leftmost bit of the red fill, rather than adding a frame,
+   changing the whole bar, or suggesting that the rest is invulnerable. */
+.health-steel-last-hp {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: max(1%, 3px);
+  z-index: 2;
+  opacity: 0;
+  pointer-events: none;
+  background: linear-gradient(180deg,
+    #ffffff 0%, #eef4f8 14%, #aab7c3 35%, #697782 68%,
+    #35414a 85%, #b9c6d0 100%);
+  border-right: 1px solid #f3f8fa;
+  box-shadow: inset 1px 0 0 #fff, inset -1px 0 0 #36414a,
+    1px 0 3px rgba(203, 225, 235, .5);
+}
+.health-armour.steel-floor .health-steel-last-hp { opacity: 1; }
+
 .health-track::after {
   content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 1;
   background: repeating-linear-gradient(90deg, transparent 0 calc(25% - 1px), rgba(8, 6, 4, .55) calc(25% - 1px) 25%);
@@ -216,10 +239,12 @@
   transform: skewX(-24deg);
 }
 .armour-plate.cracked::after { opacity: .9; }
+/* Reserve clean vertical clearance above and below the riveted plates across all HUD layouts */
+.health-block:has(.health-armour.sheathed) .health-label { margin-bottom: 9px; }
 /* its name over the frame's end, as strong as the armour */
 .armour-tag {
-  position: absolute; right: -5px; top: -21px; font: 800 9px/1 Georgia, serif; letter-spacing: .16em; color: #e4ecf3;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, .8); opacity: 0; transition: opacity .25s linear; pointer-events: none;
+  position: absolute; right: 0; top: -24px; font: 800 8.5px/1 Georgia, serif; letter-spacing: .15em; color: #e4ecf3;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .85); opacity: 0; transition: opacity .25s linear; pointer-events: none; white-space: nowrap;
 }
 .health-armour.sheathed .armour-tag { opacity: calc(.35 + .65 * var(--steel)); }
 /* while it holds, a glint runs along the plates now and then */
@@ -242,7 +267,7 @@
 }
 @keyframes armour-spark { to { transform: translate(var(--dx), var(--dy)) scale(.3); opacity: 0; } }
 .armour-turned {
-  position: absolute; bottom: calc(100% + 6px); transform: translateX(-50%); font: 900 12px/1 Georgia, serif; color: #eef4f9;
+  position: absolute; bottom: calc(100% + 12px); transform: translateX(-50%); font: 900 11px/1 Georgia, serif; color: #eef4f9;
   text-shadow: 0 0 6px rgba(190, 215, 240, .8), 0 1px 2px rgba(0, 0, 0, .9); white-space: nowrap; pointer-events: none;
   animation: armour-turned .9s ease-out forwards;
 }
@@ -260,6 +285,9 @@
 /* the spell tile says no with a small shake when its key can do nothing */
 .ability.denied { animation: ability-denied .3s ease-out; }
 @keyframes ability-denied { 20% { transform: translateX(-3px); } 45% { transform: translateX(3px); } 70% { transform: translateX(-2px); } }
+/* a swing in Spells & Chivalry has readied the spell again */
+.ability.refreshed .ability-icon, .prepared-spell.refreshed svg { animation: ability-refreshed .34s ease-out; }
+@keyframes ability-refreshed { 0% { transform: scale(1.32); filter: brightness(2.1); } 100% { transform: none; filter: none; } }
 /* the ability tiles: a drawn icon in a soft ring, and the key on a small keycap */
 .ability-icon { display: grid; place-items: center; width: 26px; height: 26px; margin-top: 3px; border-radius: 50%; background: radial-gradient(circle, rgba(255, 255, 255, .08), transparent 72%); }
 .ability-icon svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 3px color-mix(in srgb, currentColor 45%, transparent)); }
@@ -278,7 +306,7 @@
 .ability[data-spell="frostfire"] .ability-badge { color: #8fdcff; }
 .ability[data-spell="gale"] .ability-badge { color: #bfe8c4; }
 .ability[data-spell="steel"] .ability-badge { color: #d8e1ea; }
-@media (prefers-reduced-motion: reduce) { .ability.denied { animation: none; outline: 1px solid #9c6a55; } }
+@media (prefers-reduced-motion: reduce) { .ability.refreshed .ability-icon, .prepared-spell.refreshed svg { animation: none; } .ability.denied { animation: none; outline: 1px solid #9c6a55; } }
 
 /* --- the ultimate: a tile of its own, brass-edged. Its shade drains as prowess is earned; full, it glows softly (a
    restrained cue: it is ready, not shouting); while it runs, a steady ember-dark light ------------------------------ */
@@ -310,7 +338,7 @@
 @keyframes ultimate-active { 0%, 100% { box-shadow: 0 0 8px color-mix(in srgb, var(--ring) 35%, transparent), inset 0 0 6px color-mix(in srgb, var(--ring) 14%, transparent); } 50% { box-shadow: 0 0 16px color-mix(in srgb, var(--ring) 62%, transparent), inset 0 0 11px color-mix(in srgb, var(--ring) 28%, transparent); } }
 @media (prefers-reduced-motion: reduce) { .ability.ultimate.active { animation: none; box-shadow: 0 0 12px color-mix(in srgb, var(--ring) 50%, transparent); } }
 /* a Vortex's name as it is lit, and (that once) how it is steered, small, under it */
-.status-flash small { display: block; margin-top: 7px; font: 800 10px/1 system-ui, sans-serif; letter-spacing: .2em; color: #efe2c4; text-shadow: 0 1px 3px rgba(0, 0, 0, .9); opacity: .92; }
+.status-flash small { display: block; margin-top: 3px; font: 700 9px/1.15 system-ui, sans-serif; letter-spacing: .1em; color: #efe2c4; text-shadow: 0 1px 3px rgba(0, 0, 0, .9); opacity: .88; }
 @keyframes ultimate-ready { 0%, 100% { box-shadow: 0 0 8px rgba(226, 194, 122, .28), inset 0 0 6px rgba(226, 194, 122, .12); } 50% { box-shadow: 0 0 14px rgba(226, 194, 122, .5), inset 0 0 10px rgba(226, 194, 122, .24); } }
 
 /* --- stagger: balance lost, a thin bar under the stamina; red and pulsing near its break, dimmer while recovering */
@@ -329,6 +357,9 @@
    the key works anyway */
 .ability.practice::before { content: "\221E PRACTICE"; position: absolute; right: 6px; bottom: 4px; z-index: 2; padding: 1px 4px; font: 800 7px/1 system-ui, sans-serif; letter-spacing: .12em; color: #2a1c10; background: linear-gradient(180deg, #e7c47c, #b8893f); border-radius: 2px; pointer-events: none; }
 .ability.practice .ability-icon { opacity: 1; }
+/* and on a machine's chips and readouts, where it is the empty magazine or the dry tank that the key ignores */
+.siege-practice { position: relative; }
+.siege-practice::after { content: "\221E"; position: absolute; right: -4px; top: -6px; z-index: 2; padding: 1px 3px; font: 900 9px/1 system-ui, sans-serif; color: #2a1c10; background: linear-gradient(180deg, #e7c47c, #b8893f); border-radius: 2px; pointer-events: none; }
 
 /* what a Spellblade is saying, as he says it: at the foot of the view, above the bars, gone when he is done */
 .subtitle {
@@ -339,7 +370,10 @@
 .subtitle.show { opacity: 1; transform: translate(-50%, 0); }
 .subtitle b { margin-right: 8px; color: #e6c47c; font: 800 11px/1 var(--font-script, system-ui, sans-serif); letter-spacing: .16em; text-transform: uppercase; }
 .subtitle.mine span { color: #fff3d6; }
-.touch-ui .subtitle { bottom: calc(var(--safe-b, 0px) + 16px); max-width: min(440px, 44cqw); padding: 4px 10px 5px; font-size: 14px; }
+.touch-ui .subtitle {
+  bottom: calc(var(--safe-b, 0px) + 16px + var(--caption-rise, 0px)); max-width: min(420px, 44cqw); padding: 2px 7px 3px; font-size: 13px; line-height: 1.22;
+  background: rgba(12, 10, 8, .36); text-shadow: 0 1px 3px rgba(0, 0, 0, .95), 0 0 6px rgba(0, 0, 0, .55);
+}
 /* Ram has two raised instrument badges: context and PISTON READY. */
 .hud.ram-mounted {--siege-label-clearance:44px;}
 /* Only mounted captions move: sit precisely above the real measured hull
@@ -351,15 +385,34 @@
   max-width:min(650px,76cqw);z-index:15;
 }
 .touch-ui .hud.ballista-mounted #subtitle {
-  bottom:calc(var(--safe-b, 0px) + var(--siege-gauge-height, 54px) + var(--siege-label-clearance, 28px) + 6px);
-  max-width:min(500px,66cqw);
+  /* Mounted captions should sit immediately above the machine's ACTUAL
+     health gauge, not 44px higher on the ram. A 7px breathing gap leaves
+     the plate visible without letting dialogue cover its numbers. */
+  bottom:calc(var(--safe-b, 0px) + var(--siege-gauge-height, 54px) + 7px + var(--caption-rise, 0px));
 }
+/* In the room the controls leave between them, on foot and in every seat (ui/phoneLanes.mjs measures it) */
+.touch-ui .hud #subtitle { left: var(--caption-center, 50%); width: max-content; max-width: var(--caption-width, 44cqw); }
 @container app (max-height: 420px) {
   .hud.ballista-mounted #subtitle {font-size:13px;line-height:1.2;}
 }
 /* the front door's: what he says out on his round, under the fight (right of the banner, where it is framed) */
-.subtitle.menu-caption { left: 68%; bottom: 9%; z-index: 3; }
-.touch-ui .subtitle.menu-caption { left: 70%; bottom: calc(var(--safe-b, 0px) + 12px); }
+/* On a phone the seat's own labels stand above its gauge (Medescision's bed and harpoon, the ram's pitch): the caption
+ * clears them. */
+.touch-ui .hud.ballista-mounted:is(.ram-mounted, .medescision-mounted) #subtitle {
+  bottom: calc(var(--safe-b, 0px) + var(--siege-gauge-height, 54px) + 30px + var(--caption-rise, 0px));
+}
+/* (the hint to take the mouse again stays above what is being said) */
+body:has(#subtitle.show) .pointer-hint { top: 56%; }
+/* (centred in the open yard between the banner and the corner's WATCH THE YARD / HERALD, and never wider than that gap,
+   so neither the banner nor the buttons sit over what he says) */
+.subtitle.menu-caption {
+  --caption-from: calc(var(--banner-left, 64px) + var(--banner-width, 372px) + 40px);
+  --caption-to: calc(100cqw - 300px);
+  left: calc((var(--caption-from) + var(--caption-to)) / 2); bottom: 9%; z-index: 3;
+  max-width: max(220px, min(560px, calc(var(--caption-to) - var(--caption-from))));
+}
+/* (a phone's gap beside the banner is too narrow to read in: there it spans the open yard, raised clear over the button) */
+.touch-ui .subtitle.menu-caption { --caption-to: calc(100cqw - var(--safe-r, 0px) - 16px); bottom: calc(var(--safe-b, 0px) + 68px); }
 /* the defeat screen's: what he says of the lost match, in the medallion's place at the head of the card (the medallion
    gives way while he says it; the two share a cell, so nothing on the screen moves). On a touch screen, where the
    medallion is not shown, at the foot of the view as in the arena */
@@ -558,3 +611,6 @@
   .high-grounds-foundry summary { padding:7px 9px; font-size:9px; }
   .high-grounds-machine-buttons button { min-height:35px; padding:4px 7px; }
 }
+
+/* Leave the actual Prowess number readable beside the Practice marker. */
+.ability.ultimate.practice-meter::before {content:"\221E";left:6px;right:auto;bottom:4px;font-size:11px;letter-spacing:0;}

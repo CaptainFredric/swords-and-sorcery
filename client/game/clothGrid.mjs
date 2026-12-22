@@ -77,7 +77,23 @@ export const CLOTH_GRAVITY = Object.freeze([0, -9.81, 0]);
 const SUBSTEP = 1 / 120;
 const MAX_SUBSTEPS = 8;
 const ITERATIONS = 6;
+// a knight far off (a cape a few pixels tall): the same substeps, two thirds of the solving. Measured on a run that
+// turns, stops and dashes, its cloth tips keep within 6.5 cm of the full solve on average (a frame rate wobbling between
+// 55 and 66 fps moves them 8 cm) and it hangs within 2 cm of it. Fewer substeps sagged it 10 cm or more
+const FAR_ITERATIONS = 4;
 const TELEPORT_DISTANCE = 2;
+
+/**
+ * How much detail a knight's cloth gets from where it is seen: 'far' once he is past 26 m as he looks (distance over
+ * the view's magnification: at the usual field of view a cape there is some fifteen pixels tall), 'near' again inside
+ * 24 m (the gap keeps a knight at the edge from flipping every frame). No distance (a menu, the Armory): 'near'.
+ */
+export const CLOTH_DETAIL = Object.freeze({ farFrom: 26, nearWithin: 24 });
+export function clothDetailFor(distance, zoom = 1, wasFar = false) {
+  if (!Number.isFinite(distance)) return 'near';
+  const seen = distance / Math.max(1e-3, Number.isFinite(zoom) ? zoom : 1);
+  return seen > (wasFar ? CLOTH_DETAIL.nearWithin : CLOTH_DETAIL.farFrom) ? 'far' : 'near';
+}
 const MAX_SPEED = 25;
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -302,12 +318,16 @@ function solveLinks(grid) {
 // its outer columns (beside each node and between them), so a leg can neither slip between two nodes nor pass through
 // the cloth's sides. Each is tested on the cloth's inner face (its thickness nearer his body than the nodes, which run
 // through its middle: the cape's lining hangs that much inside its banner)
-function collide(grid, colliders, ground, outward, targets) {
+function collide(grid, colliders, ground, outward, targets, walls = []) {
   const span = grid.spec.span ?? 0;
   const inward = outward ? outward.map((x) => -x * (grid.spec.thickness ?? 0)) : [0, 0, 0];
+  // (each limb's box, out by its radius: a point outside it is not in the limb, and needs no nearer look)
+  const boxes = colliders.map(({ a, b, radius }) => [0, 1, 2].map((k) => [Math.min(a[k], b[k]) - radius, Math.max(a[k], b[k]) + radius]));
   const push = (point, nodes) => {
     const face = point.map((x, k) => x + inward[k]);
-    for (const capsule of colliders) {
+    for (let m = 0; m < colliders.length; m += 1) {
+      const capsule = colliders[m], box = boxes[m];
+      if (face[0] < box[0][0] || face[0] > box[0][1] || face[1] < box[1][0] || face[1] > box[1][1] || face[2] < box[2][0] || face[2] > box[2][1]) continue;
       const out = pushOut(face, capsule, outward);
       if (!out) continue;
       for (const i of nodes) touch(grid, i, out);
@@ -322,6 +342,10 @@ function collide(grid, colliders, ground, outward, targets) {
       const i = index(grid, c, r);
       push([...grid.x[i]], [i]);
       if (grid.x[i][1] < ground) touch(grid, i, [0, ground - grid.x[i][1], 0]);
+      for (const wall of walls) {
+        const into = dot(sub(grid.x[i], wall.point), wall.normal);
+        if (into < 0) touch(grid, i, wall.normal.map((x) => -x * into));
+      }
       // down the column (from where it hangs, the free node takes the whole push)
       const j = index(grid, c, r - 1);
       const nodes = r - 1 > 0 ? [i, j] : [i, i];
@@ -365,10 +389,12 @@ function keepSide(grid, target, frame) {
 /**
  * One frame. frame: {
  *   targets[column][row] (the drape on the body this frame, world), colliders: [{ a, b, radius }] (world),
- *   ground (world y), wind? [x, y, z] (m/s of air moving past),
+ *   ground (world y), walls? [{ point, normal }] (world planes the cloth stays on the normal's side of: a chair's
+ *     back), wind? [x, y, z] (m/s of air moving past),
  *   body? { position, quaternion [x, y, z, w] } (the body's own place and turn this frame, world: the cloth is carried
  *     with its motion by all but the spec's inertia share),
- *   outward? (unit, world: the way from his body to the cloth), up? (unit, world: his up)
+ *   outward? (unit, world: the way from his body to the cloth), up? (unit, world: his up),
+ *   coarse? (true: a knight far from the view, stepped with less detail)
  * }.
  */
 export function stepClothGrid(grid, dt, frame) {
@@ -380,6 +406,7 @@ export function stepClothGrid(grid, dt, frame) {
     return grid;
   }
   const steps = Math.min(MAX_SUBSTEPS, Math.max(1, Math.ceil(dt / SUBSTEP)));
+  const iterations = frame.coarse ? FAR_ITERATIONS : ITERATIONS;
   const h = dt / steps;
   const keep = Math.exp(-grid.spec.drag * h);
   const fromTargets = grid.targets;
@@ -387,13 +414,28 @@ export function stepClothGrid(grid, dt, frame) {
   const bodyFrom = grid.body;
   const bodyTo = frame.body ?? null;
   const carrying = Boolean(bodyFrom && bodyTo);
+  const bodyVel = carrying
+    ? sub(bodyTo.position, bodyFrom.position).map((x) => x / dt)
+    : sub(frame.targets[0][0], fromTargets[0][0]).map((x) => x / dt);
   // the air: the world's, seen from the share of his motion the cloth is carried by (so a steady run trails it fully)
-  const carried = carrying ? sub(bodyTo.position, bodyFrom.position).map((x) => x * (1 - inertia.move) / dt) : [0, 0, 0];
+  const carried = carrying ? bodyVel.map((x) => x * (1 - inertia.move)) : [0, 0, 0];
   const wind = sub(frame.wind ?? [0, 0, 0], carried);
+  // Real quadratic ram-air pressure above jogging speed: at 12 m/s (full SO-FIST-ICATION charge)
+  // aerodynamic drag overpowers gravity and snaps the cape nearly horizontal ("stiff as a pole").
+  const trueAir = sub(frame.wind ?? [0, 0, 0], bodyVel);
+  const trueSpeed = len(trueAir);
+  const galeFactor = Math.max(0, Math.min(1, (trueSpeed - 5.5) / 6.0));
+  const galeDir = trueSpeed > 1e-4 ? trueAir.map((x) => x / trueSpeed) : [0, 0, 0];
+  const ramAccel = 62 * galeFactor * galeFactor;
+  const galeLift = 5.8 * galeFactor * galeFactor;
+  const followScale = 1 - 0.85 * galeFactor;
+  const flutterAmp = galeFactor * galeFactor * 4.2;
+  const flutterSide = frame.outward ? unit(cross(frame.outward, frame.up ?? [0, 1, 0])) : [1, 0, 0];
   const fromColliders = grid.colliders && grid.colliders.length === (frame.colliders ?? []).length ? grid.colliders : null;
   let bodyAt = carrying ? bodyFrom : null;
   for (let s = 1; s <= steps; s += 1) {
     const t = s / steps;
+    grid.phase = (grid.phase ?? 0) + h * (18 + trueSpeed * 1.4);
     // the drape and where it hangs from, moved through the frame a substep at a time (no snap per frame)
     const target = (c, r) => lerp(fromTargets[c][r], frame.targets[c][r], t);
     const colliders = (frame.colliders ?? []).map((capsule, k) => (fromColliders
@@ -423,13 +465,20 @@ export function stepClothGrid(grid, dt, frame) {
         let v = [(p[0] - q[0]) * keep, (p[1] - q[1]) * keep, (p[2] - q[2]) * keep];
         const speed = len(v) / h;
         if (speed > MAX_SPEED) v = v.map((x) => x * (MAX_SPEED / speed));
-        // air: drag toward the wind's speed, and gravity
+        // air: drag toward the wind's speed, gravity, high-speed ram-air pressure, slight aerodynamic lift, and trailing-edge flutter
         const air = 1 - keep;
+        const rowShare = r / grid.rows;
+        const wave = flutterAmp > 0 ? Math.sin(grid.phase - rowShare * 4.2 + c * 1.1) * flutterAmp * rowShare : 0;
+        const flapY = flutterAmp > 0 ? Math.cos(grid.phase * 1.37 - rowShare * 3.8 + c * 0.9) * flutterAmp * 0.35 * rowShare : 0;
         grid.prev[i] = [...p];
-        for (let k = 0; k < 3; k += 1) p[k] += v[k] + (CLOTH_GRAVITY[k] * h + wind[k] * air) * h;
+        for (let k = 0; k < 3; k += 1) {
+          const ramForce = galeDir[k] * ramAccel + (k === 1 ? galeLift + flapY : 0) + flutterSide[k] * wave;
+          p[k] += v[k] + ((CLOTH_GRAVITY[k] + ramForce) * h + wind[k] * air) * h;
+        }
         // the pull back toward the drape: a shape, not a force (it moves the node and its last place together, so it
         // adds no speed: the cloth keeps its own momentum, and trails, swings and settles by it)
-        const follow = 1 - Math.exp(-grid.spec.follow[r] * h);
+        // relaxed at high wind speeds so the vertical rest drape does not pull a pole-stiff cape downward
+        const follow = 1 - Math.exp(-grid.spec.follow[r] * followScale * h);
         const goal = target(c, r);
         for (let k = 0; k < 3; k += 1) {
           const d = (goal[k] - p[k]) * follow;
@@ -440,9 +489,9 @@ export function stepClothGrid(grid, dt, frame) {
       grid.x[index(grid, c, 0)] = target(c, 0);
     }
     const drapeNow = frame.targets.map((column, c) => column.map((_, r) => target(c, r)));
-    for (let n = 0; n < ITERATIONS; n += 1) {
+    for (let n = 0; n < iterations; n += 1) {
       solveLinks(grid);
-      collide(grid, colliders, frame.ground ?? -Infinity, frame.outward ?? null, drapeNow);
+      collide(grid, colliders, frame.ground ?? -Infinity, frame.outward ?? null, drapeNow, frame.walls ?? []);
       keepSide(grid, target, frame);
     }
   }
@@ -452,6 +501,51 @@ export function stepClothGrid(grid, dt, frame) {
   grid.colliders = (frame.colliders ?? []).map((capsule) => ({ a: [...capsule.a], b: [...capsule.b], radius: capsule.radius }));
   if (grid.x.some((p) => !p.every(Number.isFinite))) resetClothGrid(grid, frame.targets, frame.body);
   return grid;
+}
+
+/**
+ * A cloth hanging behind someone seated, laid as it lies when he sits on it instead of hanging through the seat: from
+ * where it hangs, down his back to the seat (seat.y, plus clearance), then forward under him along the seat (seat.back:
+ * the chair back's plane { point, normal }, normal facing him and the way he sits), and past the seat's front edge if
+ * one is given (seat.edge, a point on it) down again between his legs. Each segment keeps its length end to end: the
+ * skinned cloth's bones are rigid, and a node placed by length along the path, where the path turns a corner, would let
+ * the bone into it overshoot by what the corner cut off (through the chair back, as it did). So each node is the first
+ * point along the path its segment's length from the last. targets[column][row] (world, as stepClothGrid's) → the same.
+ */
+export function foldClothOnSeat(targets, seat, { clearance = 0.03 } = {}) {
+  const n = seat.back?.normal ?? [0, 0, 0];
+  const floor = seat.y + clearance;
+  const reach = (p) => (seat.edge ? dot(sub(seat.edge, p), n) : Infinity); // how far forward the seat goes from p
+  return targets.map((column) => {
+    const start = [...column[0]];
+    // the path: down to the seat, forward along it to its edge, then down again (piecewise straight, by arc length)
+    const legs = [];
+    const drop = Math.max(0, start[1] - floor);
+    legs.push({ from: start, dir: [0, -1, 0], length: drop });
+    const corner = [start[0], start[1] - drop, start[2]];
+    const along = Math.max(0, reach(corner));
+    legs.push({ from: corner, dir: [...n], length: along });
+    legs.push({ from: [corner[0] + n[0] * (Number.isFinite(along) ? along : 0), corner[1], corner[2] + n[2] * (Number.isFinite(along) ? along : 0)], dir: [0, -1, 0], length: Infinity });
+    const at = (s) => {
+      for (const leg of legs) {
+        if (s <= leg.length) return [leg.from[0] + leg.dir[0] * s, leg.from[1] + leg.dir[1] * s, leg.from[2] + leg.dir[2] * s];
+        s -= leg.length;
+      }
+      return null;
+    };
+    const out = [start];
+    let s = 0;
+    for (let r = 1; r < column.length; r += 1) {
+      const length = len(sub(column[r], column[r - 1])), from = out[r - 1];
+      // (distance from the last node only grows along this path: march, then halve the step onto the length)
+      let lo = s, hi = s + length;
+      while (len(sub(at(hi), from)) < length) { lo = hi; hi += length; }
+      for (let k = 0; k < 40; k += 1) { const mid = (lo + hi) / 2; if (len(sub(at(mid), from)) < length) lo = mid; else hi = mid; }
+      s = hi;
+      out.push(at(s));
+    }
+    return out;
+  });
 }
 
 /** The node at a column and row (world). */

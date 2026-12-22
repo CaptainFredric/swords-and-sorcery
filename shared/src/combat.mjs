@@ -40,23 +40,53 @@ export const SWORD_CHAIN = Object.freeze({
 export const SWORD_CHAINS = Object.freeze([
   Object.freeze({ id: 'falling', kinds: Object.freeze([0, 1, 2]) }),
   Object.freeze({ id: 'rising', kinds: Object.freeze([1, 0, 2]) }),
+  // Spells & Chivalry's own (never one an ordinary chain takes in turn: nextChainVariant)
+  Object.freeze({ id: 'chivalry', kinds: Object.freeze([3, 4, 5]) }),
 ]);
+
+// Spells & Chivalry's chain: three strikes, each with a power of its own, on the ordinary chain's clock.
+//   3, the long stab: the blade thrown straight out along the aim, and a lance of light on past its point: farther than
+//      any cut reaches, and as narrow as the blade is;
+//   4, the elemental slash: from the left right across to the right, live the whole way, carrying the spell in hand;
+//   5, the spin: on round from where the slash ends, once, level: everyone about the knight is cut once, and while it
+//      goes round nothing physical comes at them from behind (chivalryParries).
+export const CHIVALRY_CHAIN = 2;
+export const STAB = 3;
+export const ELEMENTAL_SLASH = 4;
+export const SPIN = 5;
+export const CHIVALRY_STRIKES = Object.freeze({
+  // from: how far out the blade already reaches as it goes live; reach: at the contact (m from the eyes); steel: how far
+  // the sword itself goes (past it there is only light, which no wall stops or rings: it only hides who is behind it)
+  [STAB]: Object.freeze({ id: 'stab', early: 0.07, live: 0.06, late: 0.11, from: 0.8, reach: 3.7, steel: 2.35 }),
+  [ELEMENTAL_SLASH]: Object.freeze({ id: 'elemental', early: 0.09, live: 0.11, late: 0.11 }),
+  // one whole turn in `turnSec`, crossing the aim at the contact; droopDeg: how far the blade lies below level;
+  // leanDeg: the most it leans with the aim; shove: m/s outward
+  [SPIN]: Object.freeze({ id: 'spin', early: 0.34, live: 0.11, late: 0.11, turnSec: 0.45, droopDeg: 9, leanDeg: 20, shove: 3.2 }),
+});
+
+/** A strike's stretch about its contact (seconds): live from `early` before it to `live` after; its blade moves until `late`. */
+export function strikeSpan(kind, slam = false) {
+  if (!slam && CHIVALRY_STRIKES[kind]) return CHIVALRY_STRIKES[kind];
+  return slam ? SLAM_SPAN : ORDINARY_SPAN;
+}
 
 /** Which cut strike `strike` of a chain of form `variant` is (0 forehand, 1 backhand, 2 chop). */
 export function strikeKind(variant, strike) {
   return (SWORD_CHAINS[variant] ?? SWORD_CHAINS[0]).kinds[strike] ?? strike;
 }
 
-// Which form a chain takes, decided the same way by the server and by the arms ahead of it (no word needed): a chain
-// that follows straight on from one that ran its whole course (held through, or pressed again before it ended, within
-// `RUN_GRACE` of its restart) is the other form; any other chain is the falling one. So holding the button alternates
-// falling, rising, falling...; tapping afresh always opens with the forehand.
+// Which form a chain takes, decided the same way by the server and by the arms ahead of it (no word needed): each chain
+// takes the other form from the one before it, however that one ended (run through, let go, or broken off). So the
+// sword never opens the same way twice running: a forehand chain, then one opening with the backhand from the low
+// left, then the forehand again, whether the button is held through or pressed afresh (the playtest: "tired of seeing
+// the same slash from the right to the left, startup, each and every single time"). The first chain of a life opens
+// with the forehand.
 export const CHAIN_RUN_GRACE = 0.25;
 
-/** The form of a chain begun at `startAt`, after `previous` ({ variant, restartAt }: the last chain that ran its course, or null). */
+/** The form of a chain begun at `startAt`, after `previous` ({ variant, restartAt }: the chain before it, or null). */
 export function nextChainVariant(previous, startAt) {
-  if (!previous || !Number.isFinite(previous.restartAt) || startAt > previous.restartAt + CHAIN_RUN_GRACE + 1e-9) return 0;
-  return ((previous.variant ?? 0) + 1) % SWORD_CHAINS.length;
+  if (!previous || !Number.isInteger(previous.variant)) return 0;
+  return previous.variant === 0 ? 1 : 0;
 }
 
 /**
@@ -91,13 +121,17 @@ export const MELEE_CONTACT = Object.freeze({
   follow: 0.045,
   worldFollow: 0.012,
   // which way each strike's blade crosses the arc: +1 from its right to its left, -1 left to right, 0 top to bottom
-  sweep: Object.freeze([1, -1, 0]),
+  // (then Chivalry's: the stab along the aim, the slash and the spin left to right)
+  sweep: Object.freeze([1, -1, 0, 0, -1, -1]),
   // closing speed (m/s) that counts as a full-tilt collision, and what it adds at full tilt
   closingFull: 8,
   impactKnockback: 0.6,
   impactGuard: 0.3,
   impactBreakStagger: 0.3,
 });
+
+const ORDINARY_SPAN = Object.freeze({ early: MELEE_CONTACT.window.early, live: MELEE_CONTACT.follow, late: MELEE_CONTACT.window.late });
+const SLAM_SPAN = Object.freeze({ early: MELEE_CONTACT.window.early, live: MELEE_CONTACT.window.late, late: MELEE_CONTACT.window.late });
 
 /** How hard two bodies met: 0 (standing, or parting) to 1 (a full-tilt collision), from their closing speed. */
 export function closingImpact(closingSpeed, contact = MELEE_CONTACT) {
@@ -141,6 +175,11 @@ export const GUARD_PROFILES = Object.freeze({
 /** The guard profile for a kind of knight (the Spellblade's when there is no such kind). */
 export function guardProfile(kind) {
   return GUARD_PROFILES[kind] ?? GUARD_PROFILES.spellblade;
+}
+
+/** What one automatic parry of Spells & Chivalry's costs its guard: half a block (a group can wear it down). */
+export function automaticParryCost(profile = GUARD_PROFILES.spellblade) {
+  return guardBlockCost(profile) / 2;
 }
 
 /** What one absorbed sword blow costs a guard of this profile. */

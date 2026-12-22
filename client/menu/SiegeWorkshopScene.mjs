@@ -1,49 +1,78 @@
+import { FlightEmbers } from '../worlds/flightEmbers.mjs';
 import * as THREE from 'three';
+import {graftArticulatedFist} from '../worlds/soFistArticulatedHand.mjs';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { appUrl } from '../appUrl.mjs';
 import { createSpellbladeAsset } from '../game/SpellbladeAssets.mjs';
 import { SO_FIST_SCALE } from '../../shared/sim/soFistGeometry.mjs';
+import {createFlickThumbRestraint,restrainFlickThumb,createHellpingThumbRestraint,restrainHellpingThumb} from '../worlds/soFistThumbRestraint.mjs';
+import { SiegeWorkshopPerformance } from './SiegeWorkshopPerformance.mjs';
+import { SIEGE_DEMOS } from './siegeWorkshopPreviewPlan.mjs';
+import { DragOonRenderer, DRAG_OON_ASSETS } from '../worlds/DragOonRenderer.mjs';
 
 export const WORKSHOP_POSITION = Object.freeze([14.0, 0, 0.0]);
 
 // Asset paths for canonical lightweight machine previews
 const MACHINE_ASSETS = Object.freeze({
-  soFist: '/client/assets/props/so-fist-ication/so-fist-ication-v2_7.glb',
+  soFist: '/client/assets/props/so-fist-ication/so-fist-ication-elevating-ram.glb?v=bab81d9861a80e83',
   biBye: '/client/assets/props/bibye-ballista/bi-bye-llista-v4.3.glb',
   fightFlight: '/client/assets/props/fight-and-flight/fight-and-flight-v30-sim19p5-dash.glb',
+  dragOon: DRAG_OON_ASSETS.master,
+  // the carriage the game draws (MedescisionRenderer's default, MEDESCISION_DEFAULT_MODEL)
+  medescision: '/client/assets/props/medescision/medescision-v3.2-master.glb',
 });
+const WORKSHOP_MACHINES = Object.freeze(Object.keys(MACHINE_ASSETS));
 
 // Match gameplay's native transforms. The two metre-based GLBs use unit scale.
-const AUTHORED_SCALE = { soFist: SO_FIST_SCALE, biBye: 1, fightFlight: 1 };
-const REST_YAW = { soFist: Math.PI - .28, biBye: 0, fightFlight: 0 };
-const IDLE_CLIP = { biBye: '01_BiBye_LoadedIdle', fightFlight: 'Posture_01_Grounded_Idle' };
-const BOUNDS_CLIPS = {
-  soFist: ['01_Ram_Strike_Full_Cycle'],
-  biBye: ['05_BiBye_Stabilizer_Deploy', '02_BiBye_TwoStage_Fire'],
-  fightFlight: ['Rotor_Spin_Cycle_1Rev'],
-};
-
-function motionBounds(model, clips, names) {
-  const bounds = new THREE.Box3().setFromObject(model);
-  const mixer = new THREE.AnimationMixer(model);
-  for (const name of names) {
-    const clip = clips.find(candidate => candidate.name === name);
-    if (!clip) continue;
-    const action = mixer.clipAction(clip).setLoop(THREE.LoopOnce, 1);
-    action.clampWhenFinished = true;
-    action.play();
-    for (let sample = 0; sample <= 12; sample++) {
-      mixer.setTime(clip.duration * sample / 12);
-      bounds.union(new THREE.Box3().setFromObject(model));
-    }
-    action.stop();
-  }
-  mixer.uncacheRoot(model);
-  return bounds;
+// This is the original, SHA-verified Argon donor, reassembled before static
+// publishing. Keep the functional hydraulic rig; transfer only articulated
+// finger meshes and donor-hand animation tracks, exactly as in gameplay.
+const SO_FIST_ARGON_V26='/client/assets/props/so-fist-ication/so-fist-ication-v26.glb?v=6800db7a9dd1bfa6';
+const ARGON_HAND_TRACK=/^(?:Armored_Fist|Wrist_Resonator_Ring|Index_[123]|Middle_[123]|Ring_[123]|Pinky_[123]|Thumb_[123]|Palm_Capture_Gate|Secret_Palm_Hatch_[LR]|Rear_Egress_Hatch_[LR])\./;
+function graftWorkshopArgonHand(base,donor){
+ const target=base.scene.getObjectByName('Armored_Fist');
+ const hand=donor.scene.getObjectByName('Armored_Fist');
+ const fingers=['Index_1','Index_2','Index_3','Middle_1','Middle_2','Middle_3',
+   'Ring_1','Ring_2','Ring_3','Pinky_1','Pinky_2','Pinky_3',
+   'Thumb_1','Thumb_2','Thumb_3'];
+ const missing=fingers.filter(name=>!hand?.getObjectByName(name));
+ const extra=donor.animations.filter(a=>/^(1[1-9]|2[0-6])_/.test(a.name));
+ if(!target||!hand||missing.length||extra.length!==16)
+   throw Error('Incomplete Argon v26 donor: missing '+missing.join(',')+', clips '+extra.length);
+ graftArticulatedFist(target,hand);
+ // Donor carriages do NOT have the production hydraulic pivots. Their tracks
+ // must never animate the base, wheels, piston, driver or independent lift.
+ const handClips=extra.map(clip=>new THREE.AnimationClip(clip.name,clip.duration,
+   clip.tracks.filter(track=>ARGON_HAND_TRACK.test(track.name))));
+ for(const clip of handClips)
+  if(!clip.tracks.length)throw Error('Argon hand clip has no bound tracks: '+clip.name);
+ base.animations.push(...handClips);
+ return handClips;
 }
 
+const AUTHORED_SCALE = { soFist: SO_FIST_SCALE, biBye: 1, fightFlight: 1, dragOon: 1, medescision: 1 };
+const REST_YAW = { soFist: Math.PI - .28, biBye: Math.PI - .32, fightFlight: Math.PI - .35, dragOon: Math.PI - .34, medescision: Math.PI - .34 };
+const IDLE_CLIP = { biBye: '01_BiBye_LoadedIdle', fightFlight: 'Posture_01_Grounded_Idle' };
+
+// How each machine is turned for its demonstration: side on to the camera, its nose down the open range (away from the
+// shed's own walls), so what it does and who it is done to are both in plain view.
+const DEMO_YAW = Math.PI + 0.22;
+// where it is watched from: the courtyard side and a little behind the machine's shoulder, over the field wall and the
+// tourney gate's posts, which stand between the range and the resting view
+// (wide, and so near: the hedge along the courtyard stays behind the camera)
+const DEMO_VIEW = Object.freeze({ back: Object.freeze([6.2, 1.9, 1.5]), fov: 58 });
+// what each machine aims, by part (every one of them has its nose along its own +Z)
+const AIMED = Object.freeze({
+  dragOon: { yaw: ['CannonMount_L', 'CannonMount_R'], pitch: ['CannonAssembly_L', 'CannonAssembly_R'] },
+  fightFlight: { yaw: ['Crossbow_Yaw_Gimbal'], pitch: ['Crossbow_Pitch_Cradle'] },
+  biBye: { yaw: [], pitch: ['Upper_Turret_Mount'] },
+});
+const _up = new THREE.Vector3(0, 1, 0);
+const _across = new THREE.Vector3(1, 0, 0);
+const _turn = new THREE.Quaternion();
+
 export class SiegeWorkshopScene {
-  constructor(parentScene) {
+  constructor(parentScene, { effects, camera } = {}) {
     this.parentScene = parentScene;
     this.root = new THREE.Group();
     this.root.name = 'SiegeWorkshop';
@@ -55,11 +84,17 @@ export class SiegeWorkshopScene {
     this.parentScene.add(this.root);
 
     this.activeMachineId = 'soFist';
+    // The turntable is for INSPECTION only: the complete staged tableau
+    // (machine, opponents, projectiles, impact cues) rotates rigidly together.
+    // Skill-specific translation, pitch and articulated GLB clips stay below it.
+    this.inspectionPivot = new THREE.Group();
+    this.inspectionPivot.name = 'WorkshopInspectionPivot';
+    this.root.add(this.inspectionPivot);
     this.machinePivot = new THREE.Group();
     this.machinePivot.name = 'MachinePivot';
     this.knightBounds = new THREE.Box3();
     this.clock = 0;
-    this.root.add(this.machinePivot);
+    this.inspectionPivot.add(this.machinePivot);
 
     this.currentYaw = REST_YAW.soFist;
     this.targetYaw = this.currentYaw;
@@ -68,28 +103,48 @@ export class SiegeWorkshopScene {
 
     this.cache = new Map();
     this.inFlight = new Map();
+    this.loadStates = new Map();
+    this.firstFrameRendered = new Set();
+    this.knightResolved = false;
     this.mixers = new Map();
+    this.flickThumbParts=[];
+    this.clips = new Map();
+    this.previewLayers = null;
+    this.wanted = null;
+    this.previewClipWarnings = new Set();
     this.loader = new GLTFLoader();
+    this.performance = new SiegeWorkshopPerformance(this, { effects, camera });
 
     this.#buildEnvironment();
     this.#initFallbacks();
-    this.selectMachine('soFist');
   }
 
   setVisible(visible) {
     this.root.visible = Boolean(visible);
-    if (visible && !this.knight && !this.knightLoading) {
-      this.knightLoading = createSpellbladeAsset({kind:'thirdPerson'}).then(instance => {
-        if (!instance) return;
-        if (this.disposed) { instance.dispose(); return; }
-        this.knight = instance;
-        this.root.add(instance.root);
-        instance.root.rotation.y = -.52;
-        instance.setCloth('crimson');
-        instance.setEmblem('grimoirelee');
-        instance.root.traverse(node => { if (node.isMesh) node.castShadow = true; });
-        this.#placeKnight();
-      }).catch(error => console.warn('Siege Workshop comparison knight unavailable', error));
+    if (!visible) this.stopPreview();
+    if (visible) {
+      // (a machine chosen while the workshop was hidden got only its stand-in: fetch the real one now)
+      if (!this.machinePivot.children.length) this.selectMachine(this.activeMachineId);
+      else if (!this.cache.has(this.activeMachineId)) this.loadAuthored(this.activeMachineId);
+      if (!this.knight && !this.knightLoading) {
+        this.knightLoading = createSpellbladeAsset({kind:'thirdPerson'}).then(instance => {
+          this.knightResolved = true;
+          if (!instance) return;
+          if (this.disposed) { instance.dispose(); return; }
+          this.knight = instance;
+          this.root.add(instance.root);
+          instance.root.rotation.y = -0.45;
+          instance.setCloth('crimson');
+          instance.setEmblem('grimoirelee');
+          instance.root.traverse(node => { if (node.isMesh) node.castShadow = true; });
+          this.placeKnight();
+          // (and the rivals, so a Skill chosen a moment from now starts at once)
+          this.performance.prepare(this.activeMachineId);
+        }).catch(error => {
+          this.knightResolved = true;
+          console.warn('Siege Workshop comparison knight unavailable', error);
+        });
+      }
     }
   }
 
@@ -107,9 +162,11 @@ export class SiegeWorkshopScene {
     const emberMat = new THREE.MeshBasicMaterial({ color: 0xff6622 });
 
     // 1. Ground apron (paved stone flagstones for the workshop)
-    const apronGeo = new THREE.BoxGeometry(10, 0.15, 9);
+    // Extended demonstration apron: reverse drives and aerial runs need
+    // genuine clearance beyond the small resting machine shelter.
+    const apronGeo = new THREE.BoxGeometry(13, 0.15, 18);
     const apron = new THREE.Mesh(apronGeo, stoneMat);
-    apron.position.set(0, -0.075, 0);
+    apron.position.set(0, -0.075, -2.5);
     apron.receiveShadow = true;
     env.add(apron);
 
@@ -226,20 +283,20 @@ export class SiegeWorkshopScene {
     forgeLight.position.set(-3.3, 1.1, -1.5);
     env.add(forgeLight);
 
-    // 6. Stacked ammunition crates and barrels (right-rear)
-    const crateGeo = new THREE.BoxGeometry(0.7, 0.7, 0.7);
+    // 6. Stacked ammunition crates tucked cleanly against the back-left corner
+    const crateGeo = new THREE.BoxGeometry(0.68, 0.68, 0.68);
     const crate1 = new THREE.Mesh(crateGeo, timberDarkMat);
-    crate1.position.set(3.1, 0.35, 2.5);
+    crate1.position.set(2.9, 0.34, 3.2);
     crate1.castShadow = true;
     env.add(crate1);
 
     const crate2 = new THREE.Mesh(crateGeo, timberDarkMat);
-    crate2.position.set(3.1, 0.35, 1.6);
+    crate2.position.set(2.1, 0.34, 3.25);
     crate2.castShadow = true;
     env.add(crate2);
 
     const crate3 = new THREE.Mesh(crateGeo, timberDarkMat);
-    crate3.position.set(3.1, 1.05, 2.05);
+    crate3.position.set(2.5, 1.02, 3.22);
     crate3.castShadow = true;
     env.add(crate3);
 
@@ -322,16 +379,17 @@ export class SiegeWorkshopScene {
     // Heavy Armored Fist
     const fistGeo = new THREE.BoxGeometry(0.65, 0.55, 0.85);
     const fist = new THREE.Mesh(fistGeo, ironMat);
+    fist.name = 'Armored_Fist';
     fist.position.set(0, 2.2, -0.8);
     fist.castShadow = true;
     soFistFallback.add(fist);
     // Brass knuckle plates
     const knuckleGeo = new THREE.BoxGeometry(0.68, 0.18, 0.2);
     const knuckles = new THREE.Mesh(knuckleGeo, brassMat);
-    knuckles.position.set(0, 2.35, -1.15);
-    soFistFallback.add(knuckles);
+    knuckles.position.set(0, .15, -.35);
+    fist.add(knuckles);
 
-    soFistFallback.userData = { isAuthored: false, machineId: 'soFist' };
+    soFistFallback.userData = { isAuthored: false, machineId: 'soFist', motionBounds: new THREE.Box3().setFromObject(soFistFallback) };
     this.fallbacks.set('soFist', soFistFallback);
 
     // Fallback 2: BI-BYE-LLISTA (Twin-bolt mobile carriage)
@@ -382,7 +440,7 @@ export class SiegeWorkshopScene {
     bolt2.position.set(0.08, 1.15, -0.3);
     biByeFallback.add(bolt2);
 
-    biByeFallback.userData = { isAuthored: false, machineId: 'biBye' };
+    biByeFallback.userData = { isAuthored: false, machineId: 'biBye', motionBounds: new THREE.Box3().setFromObject(biByeFallback) };
     this.fallbacks.set('biBye', biByeFallback);
 
     // Fallback 3: FIGHT-AND-FLIGHT (Wearable harness, repeater, twin-sword rotor)
@@ -422,13 +480,45 @@ export class SiegeWorkshopScene {
     rotorBlade2.castShadow = true;
     flightFallback.add(rotorBlade2);
 
-    flightFallback.userData = { isAuthored: false, machineId: 'fightFlight' };
+    flightFallback.userData = { isAuthored: false, machineId: 'fightFlight', motionBounds: new THREE.Box3().setFromObject(flightFallback) };
     this.fallbacks.set('fightFlight', flightFallback);
   }
 
+  #ensureDragOonPrototype() {
+    if (this.fallbacks.has('dragOon')) return this.fallbacks.get('dragOon');
+    const holder = new THREE.Group();
+    const renderer = new DragOonRenderer(holder);
+    renderer.update(0, {
+      x: 0, y: 0, z: 0, heading: 0, health: 2200, maxHealth: 2200,
+      fuel: 100, fuelMax: 100, heat: 32, infusions: { tiers: { fire: 1 } },
+    }, 0);
+    const model = renderer.root;
+    model.name = 'Fallback_dragOon';
+    model.visible = false;
+    model.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(model);
+    model.userData = {
+      isAuthored: false,
+      experimentalPrototype: true,
+      machineId: 'dragOon',
+      restingBounds: box,
+      motionBounds: box,
+    };
+    this.fallbacks.set('dragOon', model);
+    return model;
+  }
+
   selectMachine(id) {
-    if (!['soFist', 'biBye', 'fightFlight'].includes(id)) return;
-    if (this.activeMachineId === id && this.machinePivot.children.length) return;
+    if (!WORKSHOP_MACHINES.includes(id)) return;
+    if (id === 'dragOon') this.#ensureDragOonPrototype();
+    const cached = this.cache.get(id);
+    const alreadyReady = cached?.userData?.isAuthored && cached.userData.machineId === id;
+    if (this.activeMachineId === id && this.machinePivot.children.length === 1 && this.machinePivot.children[0]?.userData?.machineId === id && (alreadyReady || this.inFlight.has(id) || this.loadStates.get(id) === 'error')) {
+      this.#notifyState();
+      return;
+    }
+    this.stopPreview();
+    this.performance.clearFire();
     this.activeMachineId = id;
     this.currentYaw = REST_YAW[id];
     this.resetRotation();
@@ -438,27 +528,65 @@ export class SiegeWorkshopScene {
       this.machinePivot.remove(this.machinePivot.children[0]);
     }
 
-    // Attach cached GLTF if available, or fallback
-    const cached = this.cache.get(id);
-    if (cached) {
+    // Attach cached authored GLTF if ready; otherwise keep hidden fallback bounds for camera framing
+    // while static preview holds the viewport until the first authored frame renders.
+    if (alreadyReady) {
       this.machinePivot.add(cached);
+      this.loadStates.set(id, 'ready');
+      this.machinePivot.visible = true;
     } else {
       const fallback = this.fallbacks.get(id);
-      if (fallback) this.machinePivot.add(fallback);
-      this.loadAuthored(id);
+      if (fallback?.userData?.machineId === id) {
+        fallback.visible = false;
+        this.machinePivot.add(fallback);
+      }
+      this.machinePivot.visible = false;
+      this.firstFrameRendered.delete(id);
+      if (this.root.visible) {
+        this.loadAuthored(id);
+      }
     }
 
     this.machinePivot.position.y = 0;
-    this.#placeKnight();
+    this.placeKnight();
+    this.#notifyState();
   }
 
-  #placeKnight() {
+  #knightOffset(rest, id = this.activeMachineId) {
+    // Camera views from (+6.2, -2.1) relative to workshop center:
+    // viewDir = [-0.947, +0.321], screenLeft = [+0.321, +0.947].
+    const viewDir = [-0.947, 0.321];
+    const screenLeft = [0.321, 0.947];
+    const yaw = REST_YAW[id] ?? 0;
+    const c = Math.cos(yaw), s = Math.sin(yaw);
+    let leftExtent = 1.25;
+    if (rest) {
+      leftExtent = 0;
+      for (const x of [rest.min.x, rest.max.x]) {
+        for (const z of [rest.min.z, rest.max.z]) {
+          const rx = x * c + z * s;
+          const rz = -x * s + z * c;
+          leftExtent = Math.max(leftExtent, rx * screenLeft[0] + rz * screenLeft[1]);
+        }
+      }
+    }
+    const sideDist = Math.min(3.05, leftExtent + 0.72);
+    const depthShift = -0.3;
+    return [
+      screenLeft[0] * sideDist + viewDir[0] * depthShift,
+      screenLeft[1] * sideDist + viewDir[1] * depthShift,
+    ];
+  }
+
+  /** Beside the machine, for its size (and back there after he has ridden it). */
+  placeKnight() {
+    if (this.performance.riding) return;
     if (!this.knight) return;
-    const bounds = this.machinePivot.children[0]?.userData.motionBounds;
-    const reach = bounds ? Math.max(Math.hypot(bounds.min.x, bounds.min.z),
-      Math.hypot(bounds.max.x, bounds.max.z)) : 1.6;
-    const z = bounds ? (bounds.max.z + bounds.min.z) * .5 - .3 : 0;
-    this.knight.root.position.set(reach + .55, 0, z);
+    const child = this.machinePivot.children[0];
+    const rest = child?.userData.restingBounds ?? child?.userData.motionBounds;
+    const [kx, kz] = this.#knightOffset(rest, this.activeMachineId);
+    this.knight.root.position.set(kx, 0, kz);
+    this.knight.root.rotation.set(0, -0.45, 0);
     this.knight.root.updateWorldMatrix(true, true);
     // The animator establishes the held sword and cape's world transforms
     // before the first measurement. The bind pose can put them at the origin.
@@ -466,27 +594,72 @@ export class SiegeWorkshopScene {
   }
 
   presentationBounds() {
-    const child = this.machinePivot.children[0];
-    const modelBounds = child?.userData.motionBounds;
+    const points = this.performance.frame();
+    if (points) {
+      const box = new THREE.Box3().setFromPoints(points.map((p) => new THREE.Vector3(...p)));
+      return { min: box.min.toArray(), max: box.max.toArray(), points, ...DEMO_VIEW };
+    }
+    const restBounds = this.machinePivot.children[0]?.userData.restingBounds ?? this.machinePivot.children[0]?.userData.motionBounds;
     this.machinePivot.updateWorldMatrix(true, false);
-    const bounds = modelBounds ? modelBounds.clone().applyMatrix4(this.machinePivot.matrixWorld)
-      : new THREE.Box3().setFromObject(this.machinePivot);
-    if (this.knight) bounds.union(this.knightBounds);
+    // Yaw invariant filming bounds: inspect a rolling chassis, not a jumping
+    // one. Rotating a rectangular box must not repeatedly re-fit the camera.
+    const bounds = restBounds ? (() => {
+      const xx = Math.max(Math.abs(restBounds.min.x), Math.abs(restBounds.max.x));
+      const zz = Math.max(Math.abs(restBounds.min.z), Math.abs(restBounds.max.z));
+      const radius = Math.hypot(xx, zz) * 0.74;
+      return new THREE.Box3(
+        new THREE.Vector3(this.root.position.x - radius, this.root.position.y, this.root.position.z - radius),
+        new THREE.Vector3(this.root.position.x + radius, this.root.position.y + restBounds.max.y, this.root.position.z + radius));
+    })() : new THREE.Box3().setFromObject(this.machinePivot);
+    const [kx, kz] = this.#knightOffset(restBounds, this.activeMachineId);
+    bounds.union(new THREE.Box3(
+      new THREE.Vector3(this.root.position.x + kx - 0.42, this.root.position.y, this.root.position.z + kz - 0.42),
+      new THREE.Vector3(this.root.position.x + kx + 0.42, this.root.position.y + 1.85, this.root.position.z + kz + 0.42),
+    ));
     if (bounds.isEmpty()) return null;
-    return { min:bounds.min.toArray(), max:bounds.max.toArray() };
+    return { min: bounds.min.toArray(), max: bounds.max.toArray() };
   }
 
   loadAuthored(id) {
-    if (this.cache.has(id)) return Promise.resolve(this.cache.get(id));
+    const cached=this.cache.get(id);
+    if (cached?.userData?.isAuthored && cached.userData.machineId===id) {
+      this.loadStates.set(id, 'ready');
+      this.#notifyState();
+      return Promise.resolve(cached);
+    }
+    if(cached)this.cache.delete(id);
     if (this.inFlight.has(id)) return this.inFlight.get(id);
 
     const assetPath = MACHINE_ASSETS[id];
     if (!assetPath) return Promise.resolve(null);
+    this.loadStates.set(id, 'loading');
+    this.#notifyState();
 
     const promise = new Promise((resolve) => {
       this.loader.load(
         appUrl(assetPath),
-        (gltf) => {
+        async (gltf) => {
+          if(id==='soFist'){
+            // Do not accept an unrelated or stale model as the ram. The actual
+            // authored ram must contain its mechanical fist attachment.
+            if(!gltf.scene.getObjectByName('Armored_Fist')){
+              this.inFlight.delete(id);
+              this.loadStates.set(id, 'error');
+              console.error('Siege Workshop: incorrect ram model; keeping static preview');
+              this.#notifyState();
+              resolve(null);return;
+            }
+            try{
+              const donor=await new Promise((resolveDonor,rejectDonor)=>
+                this.loader.load(appUrl(SO_FIST_ARGON_V26),resolveDonor,undefined,rejectDonor));
+              graftWorkshopArgonHand(gltf,donor);
+              this.argonHandInstalled=true;
+            }catch(error){
+              this.argonHandInstalled=false;
+              console.error('Siege Workshop: Argon v26 hand unavailable; no hand preview',error);
+            }
+          }
+          if(this.disposed){this.inFlight.delete(id);resolve(null);return;}
           const model = gltf.scene;
           model.name = `Authored_${id}`;
 
@@ -497,46 +670,72 @@ export class SiegeWorkshopScene {
               child.receiveShadow = true;
               if (child.material) {
                 child.material.envMapIntensity = 0.8;
+                if (id === 'dragOon' && child.material.name === 'Mat_HeatZone_FurnaceInterior') {
+                  child.material.emissive?.setHex(0xff4210);
+                  child.material.emissiveIntensity = 0.45;
+                }
               }
             }
           });
 
+          if (id === 'medescision') {
+            // the same calibration the game gives it (MedescisionRenderer): its atlas was painted for neutral light,
+            // and a third of it is marked metal, which renders black without much to reflect
+            const calibrated = new Set();
+            model.traverse((o) => {
+              const m = o.isMesh && o.material;
+              if (!m || calibrated.has(m) || /Infusion/.test(m.name ?? '') || !m.isMeshStandardMaterial) return;
+              calibrated.add(m); m.color.setRGB(1 / 0.727, 1 / 0.671, 1 / 0.474); m.metalness = Math.min(m.metalness, 0.16);
+            });
+          }
           model.scale.setScalar(AUTHORED_SCALE[id]);
           const resting = new THREE.Box3().setFromObject(model);
           model.position.y -= resting.min.y;
           model.updateMatrixWorld(true);
-          const box = motionBounds(model, gltf.animations, BOUNDS_CLIPS[id]);
+          const mixer=new THREE.AnimationMixer(model);
+          const clip=gltf.animations.find(candidate=>candidate.name===IDLE_CLIP[id]);
+          if(clip){mixer.clipAction(clip).play();mixer.update(0);}
+          model.updateMatrixWorld(true);
+          const restingPoseBox = new THREE.Box3().setFromObject(model);
+          const box = restingPoseBox;
           const size = box.getSize(new THREE.Vector3());
           const center = box.getCenter(new THREE.Vector3());
           model.userData = {
-            isAuthored: true, machineId: id, motionBounds: box,
+            isAuthored: true, machineId: id, argonHand: id==='soFist'&&Boolean(this.argonHandInstalled),
+            experimentalPrototype: false,
+            restingBounds: restingPoseBox, motionBounds: box,
             bounds: { size: { x: size.x, y: size.y, z: size.z }, center: center.toArray() },
           };
-          const clip = gltf.animations.find(candidate => candidate.name === IDLE_CLIP[id]);
-          if (clip) {
-            const mixer = new THREE.AnimationMixer(model);
-            mixer.clipAction(clip).play();
-            this.mixers.set(id, mixer);
+          this.clips.set(id,gltf.animations);
+          if(id==='soFist'){
+            this.flickThumbParts=createFlickThumbRestraint(model,gltf.animations);
+            this.hellpingThumbParts=createHellpingThumbRestraint(model);
           }
+          this.mixers.set(id,mixer);
+          if(id==='fightFlight')this.flightEmbers=new FlightEmbers(model,this.root);
 
           this.cache.set(id, model);
           this.inFlight.delete(id);
+          this.loadStates.set(id, 'ready');
 
-          // If still active machine, swap out fallback
-          if (this.activeMachineId === id) {
+          // Swap into pivot ONLY if player is still inspecting this machine
+          if (this.activeMachineId === id && model.userData.machineId===id) {
             while (this.machinePivot.children.length > 0) {
               this.machinePivot.remove(this.machinePivot.children[0]);
             }
             this.machinePivot.add(model);
-            this.#placeKnight();
+            this.machinePivot.visible = true;
+            this.placeKnight();
           }
+          this.#notifyState();
           resolve(model);
         },
         undefined,
         (err) => {
           this.inFlight.delete(id);
-          // Fallback remains active honestly
-          console.warn(`SiegeWorkshop: GLTF asset load error for ${id}; procedural model active`, err);
+          this.loadStates.set(id, 'error');
+          console.warn(`SiegeWorkshop: GLTF asset load error for ${id}; keeping static preview`, err);
+          this.#notifyState();
           resolve(null);
         }
       );
@@ -544,6 +743,29 @@ export class SiegeWorkshopScene {
 
     this.inFlight.set(id, promise);
     return promise;
+  }
+
+  retryLoad(id = this.activeMachineId) {
+    if (!WORKSHOP_MACHINES.includes(id)) return Promise.resolve(null);
+    if (this.inFlight.has(id)) return this.inFlight.get(id);
+    this.cache.delete(id);
+    this.firstFrameRendered.delete(id);
+    this.loadStates.set(id, 'loading');
+    this.#notifyState();
+    return this.loadAuthored(id);
+  }
+
+  markFrameRendered() {
+    const id = this.activeMachineId;
+    if (!this.root.visible || !this.isDisplayingAuthored(id)) return;
+    if (!this.knight && !this.knightResolved) return;
+    if (this.firstFrameRendered.has(id)) return;
+    this.firstFrameRendered.add(id);
+    this.#notifyState();
+  }
+
+  #notifyState() {
+    this.onStateChange?.(this.getActiveModelStatus());
   }
 
   whenLoaded(id = this.activeMachineId) {
@@ -559,58 +781,202 @@ export class SiegeWorkshopScene {
 
   getActiveModelStatus() {
     const child = this.machinePivot.children[0];
+    const id = this.activeMachineId;
+    const isAuthored = this.isDisplayingAuthored(id);
+    const experimentalPrototype = Boolean(child?.userData?.experimentalPrototype);
+    const loadState = experimentalPrototype ? 'prototype' : isAuthored ? 'ready' : (this.loadStates.get(id) ?? (this.inFlight.has(id) ? 'loading' : 'idle'));
     return {
-      id: this.activeMachineId,
-      isAuthored: this.isDisplayingAuthored(),
+      id,
+      isAuthored,
+      experimentalPrototype,
+      loadState,
+      firstFrameReady: isAuthored && this.firstFrameRendered.has(id),
       childName: child?.name ?? null,
       bounds: child?.userData?.bounds ?? null,
       scale: child?.scale.x ?? null,
       knight: Boolean(this.knight),
-      hasMixer: this.mixers.has(this.activeMachineId),
+      hasMixer: this.mixers.has(id),
+      argonHand: Boolean(child?.userData?.argonHand),
     };
   }
 
-  rotate(deltaYaw, deltaPitch = 0) {
-    this.targetYaw += deltaYaw;
-    this.targetPitch = THREE.MathUtils.clamp(this.targetPitch + deltaPitch, -0.15, 0.15);
+  rotate(deltaYaw) {
+    // Inspection changes the viewer's yaw, never ends a running demonstration.
+    this.targetYaw+=deltaYaw;
   }
 
   resetRotation() {
-    this.targetYaw = REST_YAW[this.activeMachineId];
-    this.targetPitch = 0;
+    // Reset the inspection angle without restarting the demonstration.
+    this.targetYaw=REST_YAW[this.activeMachineId];
+    this.targetPitch=0;
+    this.currentPitch=0;
+  }
+
+  /**
+   * Show what a Skill does. Always answered: chosen before the machine or its rivals are here, it begins as soon as they
+   * are. false only for a Skill that is not this machine's.
+   */
+  playPreview(skill) {
+    if (SIEGE_DEMOS[skill]?.machine !== this.activeMachineId) return false;
+    this.stopPreview();
+    this.wanted = skill;
+    if (!this.cache.has(this.activeMachineId)) this.loadAuthored(this.activeMachineId);
+    this.performance.prepare(this.activeMachineId);
+    this.#beginWanted();
+    this.onPreviewChange?.(skill);
+    return true;
+  }
+
+  #beginWanted() {
+    const skill = this.wanted;
+    if (!skill) return;
+    if (this.loadStates.get(this.activeMachineId) === 'error') {
+      this.wanted = null;
+      this.onPreviewChange?.(null);
+      return;
+    }
+    if (!this.isDisplayingAuthored() || (!this.knight && !this.knightResolved) || !this.performance.prepare(this.activeMachineId)) return;
+    this.wanted = null;
+    this.targetYaw = DEMO_YAW;
+    this.performance.play(skill);
+  }
+
+  stopPreview() {
+    const running = this.performance.active || Boolean(this.wanted);
+    this.wanted = null;
+    this.performance.stop();
+    this.#rest();
+    this.machinePivot.position.set(0, 0, 0);
+    this.machinePivot.rotation.set(0, 0, 0);
+    if (running) this.targetYaw = REST_YAW[this.activeMachineId];
+    this.onPreviewChange?.(null);
+  }
+
+  // back to how it stands: its idle clip if it has one, or the start of the one that shows it at rest
+  #rest() {
+    this.#restoreAim();
+    if (!this.previewLayers) return;
+    const id = this.previewLayers.machine, mixer = this.mixers.get(id), clips = this.clips.get(id) ?? [];
+    this.previewLayers = null;
+    if (!mixer) return;
+    mixer.stopAllAction();
+    const idle = clips.find((c) => c.name === IDLE_CLIP[id]);
+    const pose = idle ?? (id === 'soFist' ? clips.find((c) => c.name === '01_Ram_Strike_Full_Cycle') : null);
+    if (!pose) return;
+    const action = mixer.clipAction(pose).reset().play();
+    if (!idle) {
+      mixer.setTime(0);
+      action.paused = true;
+    }
+  }
+
+  // the clips a demonstration wants now, each at its own moment, all laid on the machine together
+  #layer(layers) {
+    const id = this.activeMachineId, clips = this.clips.get(id), mixer = this.mixers.get(id);
+    if (!mixer || !clips?.length) return;
+    if (this.previewLayers?.machine !== id) {
+      mixer.stopAllAction();
+      this.previewLayers = { machine: id, playing: new Map() };
+    }
+    const { playing } = this.previewLayers, wanted = new Set();
+    for (const layer of layers) {
+      const clip = clips.find((c) => c.name === layer.name);
+      if (!clip) {
+        const key = `${id}:${layer.name}`;
+        if (!this.previewClipWarnings.has(key)) {
+          this.previewClipWarnings.add(key);
+          console.warn('Siege Workshop: missing authored animation clip', id, layer.name);
+        }
+        continue;
+      }
+      wanted.add(layer.name);
+      let action = playing.get(layer.name);
+      if (!action) {
+        action = mixer.clipAction(clip).reset().setLoop(THREE.LoopRepeat, Infinity).play();
+        playing.set(layer.name, action);
+      }
+      action.paused = false;
+      action.time = layer.loop ? ((layer.age % clip.duration) + clip.duration) % clip.duration : Math.max(0, Math.min(clip.duration - 0.001, layer.age));
+    }
+    for (const [name, action] of playing) if (!wanted.has(name)) { action.stop(); playing.delete(name); }
+    mixer.update(0);
+    if (id === 'soFist') {
+      const flick = layers.find((layer) => layer.name.startsWith('23_'));
+      if (flick) restrainFlickThumb(this.flickThumbParts, flick.age);
+      else if (layers.some((layer) => /HELLping/.test(layer.name))) restrainHellpingThumb(this.hellpingThumbParts);
+    }
+  }
+
+  // what it aims, turned over the clips as a match turns it: each part is put back before the next frame's clips
+  #restoreAim() {
+    for (const [node, rest] of this.aimed ?? []) node.quaternion.copy(rest);
+    if (this.dropped) this.dropped.node.position.y = this.dropped.y;
+    this.dropped = null;
+    this.aimed = null;
+  }
+
+  #aim(aim) {
+    const parts = AIMED[this.activeMachineId];
+    if (!aim || !parts) return;
+    const model = this.machinePivot.children[0];
+    this.aimed = new Map();
+    // BI-BYE-LLISTA's whole upper works going round, the great bow lowered to strike (BiByeLlistaRenderer.mjs)
+    if (aim.turn !== undefined) {
+      for (const [name, axis, angle, drop] of [['Traverse_Mount', _up, aim.turn, 0], ['Elevation_Cradle', _across, 0.435 * aim.lower, 0.22 * aim.lower]]) {
+        const node = model.getObjectByName(name);
+        if (!node) continue;
+        this.aimed.set(node, node.quaternion.clone());
+        node.quaternion.multiply(_turn.setFromAxisAngle(axis, angle));
+        if (drop) { this.dropped = { node, y: node.position.y }; node.position.y -= drop; }
+      }
+      return;
+    }
+    for (const [names, axis, angle] of [[parts.yaw, _up, aim.yaw], [parts.pitch, _across, -aim.pitch]]) for (const name of names) {
+      const node = model.getObjectByName(name);
+      if (!node) continue;
+      if (!this.aimed.has(node)) this.aimed.set(node, node.quaternion.clone());
+      node.quaternion.multiply(_turn.setFromAxisAngle(axis, angle));
+    }
   }
 
   update(dt, reducedMotion = false) {
-    // Smooth damp towards target rotation
-    this.currentYaw += (this.targetYaw - this.currentYaw) * (reducedMotion ? 1 : 1 - Math.exp(-dt * 10));
-    this.currentPitch += (this.targetPitch - this.currentPitch) * (reducedMotion ? 1 : 1 - Math.exp(-dt * 10));
-
-    this.machinePivot.rotation.y = this.currentYaw;
-    this.machinePivot.rotation.x = this.currentPitch;
-    const box = this.machinePivot.children[0]?.userData.motionBounds;
-    if (box) {
-      // Pitch inspection pivots on the floor instead of sinking the wheels.
-      const floor = Math.min(box.min.y * Math.cos(this.currentPitch) - box.min.z * Math.sin(this.currentPitch),
-        box.min.y * Math.cos(this.currentPitch) - box.max.z * Math.sin(this.currentPitch));
-      this.machinePivot.position.y = Math.max(0, -floor);
-    }
+    this.#beginWanted();
+    // Inspect on the wheels: there is no root pitch or artificial floor lift.
+    const weight = reducedMotion ? 1 : 1 - Math.exp(-dt * (this.performance.active ? 6 : 10));
+    this.currentYaw += (this.targetYaw - this.currentYaw) * weight;
+    this.currentPitch = 0;
+    this.inspectionPivot.rotation.y = this.currentYaw;
     if (!reducedMotion) this.clock += dt;
+    this.#restoreAim();
+    const wasActive = this.performance.active;
+    const pose = this.performance.pose(dt, reducedMotion);
+    this.machinePivot.visible = this.isDisplayingAuthored(this.activeMachineId);
+    if (pose) {
+      this.machinePivot.position.set(pose.x, pose.y, pose.z);
+      this.machinePivot.rotation.set(pose.pitch, pose.yaw, pose.roll, 'YXZ');
+      this.#layer(pose.clips);
+      this.#aim(pose.aim);
+      this.performance.act(dt, reducedMotion);
+      this.flightEmbers?.update(dt, this.activeMachineId === 'fightFlight' && this.machinePivot.visible);
+      return;
+    }
+    if (wasActive) this.stopPreview();
+    this.performance.settle(dt);
+    this.flightEmbers?.update(dt, false);
+    if (!reducedMotion) this.mixers.get(this.activeMachineId)?.update(dt);
     if (this.knight) {
-      this.knight.animator.apply({clip:'Idle',loop:true,time:this.clock},reducedMotion ? 0 : dt);
+      this.knight.animator.apply({ clip: 'Idle', loop: true, time: this.clock }, reducedMotion ? 0 : dt);
       if (this.knightBounds.isEmpty()) {
-        // SkinnedMesh refreshes its inverse bind transform in updateMatrixWorld.
         this.root.updateMatrixWorld(true);
         this.knightBounds.setFromObject(this.knight.root, true);
       }
     }
-
-    // Update active animation mixer
-    const mixer = this.mixers.get(this.activeMachineId);
-    if (mixer && !reducedMotion) mixer.update(dt);
   }
 
   dispose() {
     this.disposed = true;
+    this.performance?.dispose();
+    this.flightEmbers?.dispose();
     this.knight?.dispose();
     this.root.removeFromParent();
     for (const mixer of this.mixers.values()) mixer.stopAllAction();
@@ -626,5 +992,6 @@ export class SiegeWorkshopScene {
     this.cache.clear();
     this.inFlight.clear();
     this.mixers.clear();
+    this.clips.clear();
   }
 }

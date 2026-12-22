@@ -349,60 +349,62 @@ export function* vigilBars(rand = Math.random) {
   }
 }
 
-// THE LAST WING — Castleward's original Valkyrie passage, in the same
-// D-minor harmonic world as Steel at the Gate and The Keep Holds.
-// An iron oath, not a bright arcade victory jingle: broad low-brass calls,
-// bowed harmonic weight, measured war drums, and a gathering men's choir.
+// THE LAST WING — Flight to the Valkyrie rendition.
+// An authentic, heroic Richard Wagner "Ride of the Valkyries" (Walkürenritt) motif,
+// rooted in Castleward's D-minor orchestral world. Driven by the galloping 6/8
+// brass theme, sweeping string counterpoint, resonant war drums, and gathering choir.
 // Six eighth-note pulses to a bar; BPM measures the eighth-note pulse.
 export const VALKYRIES=Object.freeze({
  name:'valkyrie',bpm:216,beatsPerBar:6,hall:.46,scale:'D minor',
 });
 const VALKYRIE_CHORDS=Object.freeze(['Dm','Bb','Gm','A','Dm','C','Bb','A']);
-// [pitch, onset eighth, duration eighths]. The two four-bar strains
-// answer each other, resolving only after the entire eight-bar oath.
+// Wagner's iconic dotted-eighth / sixteenth galloping motif in D minor:
+// [pitch, onset eighth, duration eighths].
 const VALKYRIE_CALL=Object.freeze([
- [['D4',0,2],['A4',2,1],['D5',3,3]],
- [['F4',0,2],['Bb4',2,1],['D5',3,2.8]],
- [['G4',0,1.5],['Bb4',1.5,1.5],['D5',3,3]],
- [['C#5',0,2],['A4',2,1],['E5',3,2.8]],
- [['D5',0,1.5],['F5',1.5,1.5],['A5',3,2.8]],
- [['G5',0,2],['E5',2,1],['C5',3,3]],
- [['Bb4',0,2],['D5',2,1],['F5',3,2.8]],
- [['E5',0,1.5],['C#5',1.5,1.5],['D5',3,2.8]],
+ [['D4',0,1.5],['F4',1.5,0.5],['A4',2.0,1.0],['D5',3.0,2.0],['A4',5.0,1.0]],
+ [['F4',0,1.5],['Bb4',1.5,0.5],['D5',2.0,1.0],['F5',3.0,2.0],['D5',5.0,1.0]],
+ [['G4',0,1.5],['Bb4',1.5,0.5],['D5',2.0,1.0],['G5',3.0,2.0],['D5',5.0,1.0]],
+ [['C#5',0,1.5],['E5',1.5,0.5],['A4',2.0,1.0],['E5',3.0,2.0],['C#5',5.0,0.95]],
+ [['D5',0,1.5],['F5',1.5,0.5],['A5',2.0,1.0],['D6',3.0,2.0],['A5',5.0,1.0]],
+ [['C5',0,1.5],['E5',1.5,0.5],['G5',2.0,1.0],['C6',3.0,2.0],['G5',5.0,1.0]],
+ [['Bb4',0,1.5],['D5',1.5,0.5],['F5',2.0,1.0],['Bb5',3.0,2.0],['F5',5.0,1.0]],
+ [['A4',0,1.5],['C#5',1.5,0.5],['E5',2.0,1.0],['A5',3.0,2.0],['D5',5.0,0.95]],
 ]);
 export function* valkyrieBars(){
  let index=0;
  while(true){
   const i=index++%VALKYRIE_CHORDS.length;
   const chord=VALKYRIE_CHORDS[i],voicing=CHORDS[chord],events=[];
-  const lift=i>=4?1.12:1;
-  // The underlying bowed string harmony gives this its Castleward texture.
+  const lift=i>=4?1.15:1;
+  // Sweeping bowed string harmony giving the Wagnerian majesty
   events.push({inst:'strings',midi:voicing.choir,beat:0,beats:5.95,
-    vel:.72*lift,layer:0,pan:.10,swell:.55,release:.85,from:.22});
-  // A deliberately restrained hoofbeat: no sixteenth-note synthesizer
-  // chatter. The heavier second strain adds a second drum accent.
-  events.push({inst:'war',beat:0,beats:.6,vel:i%4===0?.90:.73,layer:0});
-  events.push({inst:'dum',beat:2,beats:.5,vel:.31,layer:0});
-  events.push({inst:'war',beat:3,beats:.58,vel:i>=4?.66:.48,layer:0});
-  events.push({inst:'dum',beat:5,beats:.4,vel:.27,layer:0});
-  // Sparse lute on each half-bar ties the sacrifice to the game's hall and
-  // battle scores. Its plucks should be felt under the low brass.
-  events.push({inst:'lute',midi:voicing.lute[0],beat:0,beats:1.8,vel:.42,layer:0,pan:-.25});
-  events.push({inst:'lute',midi:voicing.lute[1],beat:3,beats:1.8,vel:.29,layer:0,pan:-.25});
+    vel:.75*lift,layer:0,pan:.10,swell:.58,release:.85,from:.22});
+  // Relentless galloping war drums
+  events.push({inst:'war',beat:0,beats:.65,vel:i%4===0?.92:.76,layer:0});
+  events.push({inst:'dum',beat:1.5,beats:.45,vel:.34,layer:0});
+  events.push({inst:'war',beat:3,beats:.6,vel:i>=4?.72:.55,layer:0});
+  events.push({inst:'dum',beat:4.5,beats:.45,vel:.36,layer:0});
+  if(i>=4)events.push({inst:'war',beat:5.5,beats:.45,vel:.48,layer:0});
+  // Rhythmic lute arpeggio driving the pulse
+  events.push({inst:'lute',midi:voicing.lute[0],beat:0,beats:1.45,vel:.44,layer:0,pan:-.25});
+  events.push({inst:'lute',midi:voicing.lute[1],beat:1.5,beats:1.45,vel:.32,layer:0,pan:-.25});
+  events.push({inst:'lute',midi:voicing.lute[2],beat:3,beats:1.45,vel:.42,layer:0,pan:.25});
+  events.push({inst:'lute',midi:voicing.lute[3]??voicing.lute[1],beat:4.5,beats:1.45,vel:.34,layer:0,pan:.25});
+  // Soaring horn melody
   for(const [pitch,beat,beats] of VALKYRIE_CALL[i])
    events.push({inst:'horn',midi:noteToMidi(pitch),beat,beats,
-     vel:(i>=4?.96:.82)*lift,layer:0,pan:-.18});
-  // Only the later call has an answering horn, not constant bright unison.
+     vel:(i>=4?.98:.86)*lift,layer:0,pan:-.18});
+  // Answering counter-horn in the second strain
   if(i>=4){
-   const answer=VALKYRIE_CALL[i].at(-1);
-   events.push({inst:'horn',midi:noteToMidi(answer[0])-12,beat:3.12,
-     beats:2.6,vel:.48,layer:0,pan:.25});
+   const answer=VALKYRIE_CALL[i].at(-2);
+   events.push({inst:'horn',midi:noteToMidi(answer[0])-12,beat:3.0,
+     beats:2.8,vel:.56,layer:0,pan:.25});
   }
-  // Low, slow voices arrive as the last charge becomes an irrevocable oath.
+  // Men's choir swells as the final sacrifice mounts
   if(i===2||i===3||i>=5)
    events.push({inst:'choir',midi:voicing.choir,beat:0,beats:5.9,
-     vel:i>=6?.77:.58,layer:0,pan:0,attack:.45,release:.8});
-  // One genuine sustained low D through each four-bar phrase.
+     vel:i>=6?.82:.62,layer:0,pan:0,attack:.4,release:.8});
+  // Sustained low D pedal through each four-bar phrase
   if(i===0||i===4)
    events.push({inst:'drone',midi:noteToMidi('D2'),beat:0,
      beats:24,vel:1.0,layer:0,pan:0,attack:.8,release:1.3});
@@ -411,22 +413,184 @@ export function* valkyrieBars(){
  }
 }
 
+export const DRUMS = Object.freeze({
+  name: 'drums',
+  bpm: 116,
+  beatsPerBar: 4,
+  hall: 0.34,
+  scale: 'D minor',
+  chords: {
+    intro: ['Dm', 'Dm', 'Bb', 'A'],
+    A: ['Dm', 'Dm', 'C', 'Dm', 'Bb', 'Gm', 'A', 'Dm'],
+    B: ['F', 'C', 'Bb', 'A', 'Gm', 'Dm', 'A', 'Dm'],
+    break: ['Dm', 'Dm', 'Bb', 'A'],
+  },
+  melody: {
+    A: parseLine('D4:1.5 F4:.5 A4:1 D4:1 | F4:1 A4:1 G4:1 F4:1 | E4:1.5 G4:.5 C5:1 G4:1 | A4:1.5 F4:.5 D4:2 | Bb4:1.5 D5:.5 F4:1 Bb4:1 | G4:1 Bb4:1 D5:1 Bb4:1 | A4:1.5 C#5:.5 E5:1 C#5:1 | D5:2 A4:1 D4:1'),
+    B: parseLine('F4:1 A4:1 C5:1.5 A4:.5 | G4:1 E4:1 C5:1 G4:1 | Bb4:1.5 F4:.5 D4:1 F4:1 | A4:2 E4:1 C#4:1 | Bb4:1 G4:1 D5:1.5 Bb4:.5 | A4:1 F4:1 D4:2 | C#5:1 A4:1 E5:1 C#5:1 | D5:3 r:1'),
+  },
+});
+
+export const SIEGE = Object.freeze({
+  name: 'siege',
+  bpm: 126,
+  beatsPerBar: 4,
+  hall: 0.38,
+  scale: 'D minor',
+  chords: {
+    intro: ['Dm', 'Dm', 'F', 'A'],
+    A: ['Dm', 'F', 'C', 'Dm', 'Bb', 'Gm', 'C', 'A'],
+    B: ['Dm', 'Bb', 'F', 'C', 'Gm', 'Dm', 'A', 'Dm'],
+    break: ['Dm', 'Bb', 'Gm', 'A'],
+  },
+  melody: {
+    A: parseLine('D5:1 A4:.5 D5:.5 F5:1 D5:1 | F5:1 C5:.5 F5:.5 A5:1 F5:1 | E5:1 G5:1 C6:1 G5:1 | F5:1.5 E5:.5 D5:2 | D5:1 Bb4:1 F5:1 D5:1 | G5:1.5 D5:.5 Bb4:1 D5:1 | G5:1 E5:1 C5:1 E5:1 | E5:1.5 C#5:.5 A4:2'),
+    B: parseLine('A5:1.5 F5:.5 D5:1 A5:1 | Bb5:1 F5:1 D5:1 F5:1 | C6:1.5 A5:.5 F5:1 A5:1 | G5:2 E5:1 G5:1 | Bb5:1 G5:1 D5:1.5 G5:.5 | A5:1 F5:1 D5:2 | E5:1 A5:1 C#5:1 E5:1 | D5:2 A4:1 D5:1'),
+  },
+});
+
+const KETTLE_ROOT = Object.freeze({
+  Dm: noteToMidi('D2'), C: noteToMidi('C2'), Bb: noteToMidi('Bb1'),
+  A: noteToMidi('A1'), Gm: noteToMidi('G2'), F: noteToMidi('F2'),
+});
+
+function* drumsSection(section, { melody = null, choir = false, stringsOn = false, anvil = true }) {
+  const chords = DRUMS.chords[section];
+  const line = melody ? DRUMS.melody[melody] : null;
+  for (let i = 0; i < chords.length; i += 1) {
+    const chord = chords[i];
+    const root = KETTLE_ROOT[chord] ?? noteToMidi('D2');
+    const events = [];
+    if (i === 0) {
+      const beats = chords.length * DRUMS.beatsPerBar + 2;
+      events.push({ inst: 'drone', midi: noteToMidi('D2'), beat: 0, beats, vel: 1.05, layer: 0, pan: 0 });
+      if (section !== 'break') events.push({ inst: 'drone', midi: noteToMidi('A2'), beat: 0, beats, vel: 0.78, layer: 0, pan: 0.1 });
+    }
+    // Always-on war drumming core (layer 0 so calm/intro still thumps!)
+    events.push({ inst: 'war', beat: 0, beats: 1.5, vel: 0.96, layer: 0, pan: -0.05 });
+    events.push({ inst: 'war', beat: 1.5, beats: 1, vel: 0.68, layer: 0, pan: 0.08 });
+    events.push({ inst: 'war', beat: 2.5, beats: 1.25, vel: 0.85, layer: 0, pan: -0.08 });
+    events.push({ inst: 'kettle', midi: root, beat: 0, beats: 1, vel: 0.82, layer: 0, pan: -0.25 });
+    events.push({ inst: 'kettle', midi: root + 7, beat: 2, beats: 1, vel: 0.68, layer: 0, pan: 0.25 });
+    for (const [beat, inst, vel] of [[0, 'dum', 0.62], [0.75, 'tek', 0.45], [1.5, 'dum', 0.56], [2, 'tek', 0.52], [3, 'dum', 0.6], [3.5, 'tek', 0.5]]) {
+      events.push({ inst, beat, beats: 0.5, vel, layer: 0, pan: 0.18 });
+    }
+    if (i % 4 === 3) {
+      for (const [k, beat] of [3.0, 3.25, 3.5, 3.75].entries()) {
+        events.push({ inst: 'kettle', midi: k % 2 ? root + 7 : root, beat, beats: 0.25, vel: 0.52 + k * 0.12, layer: 0, pan: k % 2 ? 0.3 : -0.3 });
+      }
+    } else {
+      for (const beat of [0.5, 1.25, 2.25, 3.25]) events.push({ inst: 'ghost', beat, beats: 0.25, vel: 0.32, layer: 0, pan: 0.22 });
+    }
+    if (anvil && (i % 2 === 0 || section === 'break')) {
+      events.push({ inst: 'anvil', beat: i % 2 === 0 ? 0 : 2, beats: 0.9, vel: section === 'break' ? 0.72 : 0.5, layer: 1, pan: -0.32 });
+    }
+    // Hammering lute power-fifths drive layer 1 once blades are out
+    if (section !== 'break') {
+      events.push(...arpeggio(chord, [0, 1, 0, 1, 2, 1, 0, 1], 0.5, { vel: 0.48, accent: 0.18, layer: 1, pan: -0.25 }));
+      events.push({ inst: 'jingle', beat: 1, beats: 0.5, vel: 0.42, layer: 1, pan: -0.32 });
+      events.push({ inst: 'jingle', beat: 3, beats: 0.5, vel: 0.48, layer: 1, pan: 0.32 });
+    }
+    if (line) {
+      events.push(...lineEvents(line[i], 'horn', { vel: 0.86, layer: section === 'B' ? 2 : 1, pan: 0.12 }));
+      if (section === 'B') events.push(...lineEvents(line[i], 'horn', { vel: 0.55, layer: 2, octave: -1, pan: -0.22 }));
+    }
+    if (choir) events.push({ inst: 'choir', midi: CHORDS[chord].choir, beat: 0, beats: DRUMS.beatsPerBar + 0.5, vel: 1.05, layer: 2, pan: 0 });
+    if (stringsOn) events.push({ inst: 'strings', midi: CHORDS[chord].choir, beat: 0, beats: 3.9, vel: 0.7, layer: 2, swell: 0.5, release: 0.55, from: 0.2, pan: 0.1 });
+    yield { piece: 'drums', section, index: i, chord, events };
+  }
+}
+
+/** Drums of Iron: relentless war-drum match theme with kettle fills, iron anvil accents, horn war-calls, and choir. */
+export function* drumsBars() {
+  yield* drumsSection('intro', { anvil: true });
+  for (;;) {
+    yield* drumsSection('A', { melody: 'A', anvil: true });
+    yield* drumsSection('B', { melody: 'B', choir: true, stringsOn: true, anvil: true });
+    yield* drumsSection('break', { anvil: true });
+    yield* drumsSection('A', { melody: 'A', choir: true, anvil: true });
+  }
+}
+
+function* siegeSection(section, { melody = null, fluteOn = false, choir = false, stringsOn = false }) {
+  const chords = SIEGE.chords[section];
+  const line = melody ? SIEGE.melody[melody] : null;
+  for (let i = 0; i < chords.length; i += 1) {
+    const chord = chords[i];
+    const root = KETTLE_ROOT[chord] ?? noteToMidi('D2');
+    const events = [];
+    if (i === 0) {
+      const beats = chords.length * SIEGE.beatsPerBar + 2;
+      events.push({ inst: 'drone', midi: noteToMidi('D2'), beat: 0, beats, vel: 1.1, layer: 0, pan: 0 });
+      events.push({ inst: 'drone', midi: noteToMidi('A2'), beat: 0, beats, vel: 0.82, layer: 0, pan: 0.1 });
+    }
+    // Propulsive four-on-the-floor war drum & siege anvil cadence
+    events.push({ inst: 'war', beat: 0, beats: 1, vel: 0.96, layer: 0, pan: 0 });
+    events.push({ inst: 'war', beat: 1, beats: 1, vel: 0.72, layer: 0, pan: 0.08 });
+    events.push({ inst: 'war', beat: 2, beats: 1, vel: 0.88, layer: 0, pan: -0.08 });
+    events.push({ inst: 'war', beat: 3, beats: 1, vel: 0.76, layer: 0, pan: 0.06 });
+    events.push({ inst: 'kettle', midi: root, beat: 0, beats: 0.75, vel: 0.78, layer: 0, pan: -0.22 });
+    events.push({ inst: 'kettle', midi: root + 7, beat: 2.5, beats: 0.75, vel: 0.65, layer: 0, pan: 0.22 });
+    events.push({ inst: 'anvil', beat: 2, beats: 0.8, vel: i % 2 === 0 ? 0.52 : 0.4, layer: 1, pan: -0.3 });
+    for (const [beat, inst, vel] of [[0, 'dum', 0.58], [0.5, 'ghost', 0.3], [1, 'tek', 0.52], [1.5, 'ghost', 0.3], [2, 'dum', 0.56], [2.5, 'ghost', 0.32], [3, 'tek', 0.55]]) {
+      events.push({ inst, beat, beats: 0.5, vel, layer: 0, pan: 0.2 });
+    }
+    if (i % 4 === 3) {
+      for (const [k, beat] of [3.25, 3.5, 3.75].entries()) {
+        events.push({ inst: 'war', beat, beats: 0.25, vel: 0.55 + k * 0.14, layer: 0, pan: 0 });
+      }
+    }
+    if (section !== 'break') {
+      events.push(...arpeggio(chord, [0, 1, 2, 1, 3, 1, 2, 1], 0.5, { vel: 0.54, accent: 0.2, layer: 0, pan: -0.25 }));
+      events.push({ inst: 'jingle', beat: 1, beats: 0.5, vel: 0.44, layer: 2, pan: -0.3 });
+      events.push({ inst: 'jingle', beat: 3, beats: 0.5, vel: 0.48, layer: 2, pan: 0.3 });
+    }
+    if (line) {
+      events.push(...lineEvents(line[i], 'horn', { vel: 0.86, layer: 1, octave: -1, pan: -0.15 }));
+      if (fluteOn) events.push(...lineEvents(line[i], 'flute', { vel: 0.8, layer: 1, pan: 0.22 }));
+    }
+    if (choir) events.push({ inst: 'choir', midi: CHORDS[chord].choir, beat: 0, beats: SIEGE.beatsPerBar + 0.5, vel: 1.05, layer: 2, pan: 0 });
+    if (stringsOn) events.push({ inst: 'strings', midi: CHORDS[chord].choir, beat: 0, beats: 3.9, vel: 0.78, layer: 2, swell: 0.45, release: 0.55, from: 0.22, pan: 0.12 });
+    yield { piece: 'siege', section, index: i, chord, events };
+  }
+}
+
+/** Iron Against Stone: driving siege-engine battle anthem tailored for Siege Blades, Restless Day, and Breakthrough. */
+export function* siegeBars() {
+  yield* siegeSection('intro', {});
+  for (;;) {
+    yield* siegeSection('A', { melody: 'A', fluteOn: true });
+    yield* siegeSection('B', { melody: 'B', fluteOn: true, choir: true, stringsOn: true });
+    yield* siegeSection('break', {});
+    yield* siegeSection('B', { melody: 'B', choir: true, stringsOn: true });
+  }
+}
+
 export const PIECES = Object.freeze({
   hall: { ...HALL, bars: hallBars },
   battle: { ...BATTLE, bars: battleBars },
   march: { ...MARCH, bars: marchBars },
   vigil: { ...VIGIL, bars: vigilBars },
+  drums: { ...DRUMS, bars: drumsBars },
+  siege: { ...SIEGE, bars: siegeBars },
   valkyrie: { ...VALKYRIES, bars: valkyrieBars },
 });
 
 // what each arena fights to: one of its pieces per match, the same for everyone in it (more maps, more music)
 export const FIGHT_MUSIC = Object.freeze({
-  castleward: Object.freeze(['battle', 'march', 'vigil']),
+  castleward: Object.freeze(['battle', 'march', 'vigil', 'drums', 'siege']),
 });
 
-/** The fight piece for a match: chosen by the match itself (its room and start), so a rematch may bring the other. */
+export const MODE_FIGHT_MUSIC = Object.freeze({
+  SIEGE_BLADES: Object.freeze(['siege', 'drums', 'battle', 'march']),
+  RESTLESS_DAY: Object.freeze(['drums', 'siege', 'vigil', 'march']),
+  BREAKTHROUGH: Object.freeze(['siege', 'drums', 'march', 'battle', 'vigil']),
+  HIGH_GROUNDS: Object.freeze(['siege', 'drums', 'march', 'battle', 'vigil']),
+});
+
+/** The fight piece for a match: chosen by the match itself (its room and start), so a rematch may bring another. */
 export function fightPieceFor(snapshot) {
-  const pieces = FIGHT_MUSIC[snapshot?.worldId] ?? FIGHT_MUSIC.castleward;
+  const pieces = MODE_FIGHT_MUSIC[snapshot?.mode] ?? FIGHT_MUSIC[snapshot?.worldId] ?? FIGHT_MUSIC.castleward;
   const key = `${snapshot?.roomCode ?? ''}:${snapshot?.matchStartedAt ?? 0}`;
   let hash = 0;
   for (const char of key) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -50,13 +51,20 @@ test('enabled Spellblade manifest serves revisioned GLBs with all required anima
     ['firstPerson', 'spellblade-fp.glb', contract.firstPersonClips],
   ]) {
     const path = `client/assets/characters/spellblade/${file}`;
-    assert.equal(manifest[kind].url, `/${path}?v=${manifest.sourceRevision}`);
     const bytes = await readFile(new URL(`../../${path}`, import.meta.url));
+    // (the first-person model also carries its own hash, so a change to it alone still reaches every browser)
+    const asset = kind === 'firstPerson' ? `&asset=${createHash('sha256').update(bytes).digest('hex').slice(0, 40)}` : '';
+    assert.equal(manifest[kind].url, `/${path}?v=${manifest.sourceRevision}${asset}`);
     assert.equal(bytes.toString('ascii', 0, 4), 'glTF');
     assert.equal(bytes.readUInt32LE(4), 2);
     assert.equal(bytes.readUInt32LE(8), bytes.length);
     const document = JSON.parse(bytes.toString('utf8', 20, 20 + bytes.readUInt32LE(12)));
-    assert.deepEqual(document.animations.map(a => a.name).sort(), [...clips].sort());
+    // External Argon models extend, rather than replace, the original Blender
+    // worker's baseline clip contract. Require BOTH the actual manifest inventory
+    // and every original action; do not rewrite the old builder's contract.
+    const actual = document.animations.map(a => a.name);
+    assert.deepEqual(actual, manifest[kind].clips);
+    for (const required of clips) assert.ok(actual.includes(required),`${kind} lost ${required}`);
     assert.ok(document.animations.every(a => a.channels.length > 0));
   }
 });

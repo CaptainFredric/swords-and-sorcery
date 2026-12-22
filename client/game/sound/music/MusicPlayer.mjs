@@ -2,7 +2,7 @@
 // a little before they sound, so the timing never depends on frame rate. Pieces crossfade; the battle theme's
 // intensity (0 calm, 1 blades out, 2 the fight is on) changes on the next bar line; stingers play over everything.
 
-import { frameDrum, jingles, pluck, warDrum } from './instruments.mjs';
+import { anvilHit, frameDrum, jingles, kettleDrum, pluck, warDrum } from './instruments.mjs';
 import { midiToFreq, PIECES, STINGERS } from './score.mjs';
 import { choir, drone, flute, horn, strings } from './voices.mjs';
 
@@ -13,11 +13,12 @@ const TICK_MS = 100;
 // (balanced by measuring each instrument alone: melody on top, lute under it, the drone felt more than heard)
 export const INSTRUMENT_LEVELS = Object.freeze({
   lute: 0.42, harp: 0.85, drone: 0.015, choir: 0.022, flute: 0.11, horn: 0.085, strings: 0.018,
-  dum: 0.21, tek: 0.15, ghost: 0.11, war: 0.14, jingle: 0.5,
+  dum: 0.21, tek: 0.15, ghost: 0.11, war: 0.14, kettle: 0.24, anvil: 0.13, jingle: 0.5,
 });
 
 const PLUCKED = new Set(['lute', 'harp']);
-const DRUMS = new Set(['dum', 'tek', 'ghost', 'war', 'jingle']);
+const DRUMS = new Set(['dum', 'tek', 'ghost', 'war', 'kettle', 'anvil', 'jingle']);
+const PITCHED_DRUMS = new Set(['kettle']);
 
 export class MusicPlayer {
   constructor(engine, { rand = Math.random, levels = INSTRUMENT_LEVELS } = {}) {
@@ -184,18 +185,20 @@ export class MusicPlayer {
   // plucked notes (one take each) and drum hits (a few takes) are rendered once and reused. At 24 kHz: nothing in them
   // sits above 12 kHz, and it halves the memory and the work (the jingles keep the full rate for their shimmer)
   #sample(inst, midi) {
-    const key = PLUCKED.has(inst) ? `${inst}:${midi}` : inst;
+    const key = (PLUCKED.has(inst) || PITCHED_DRUMS.has(inst)) ? `${inst}:${midi}` : inst;
     let takes = this.samples.get(key);
     if (!takes) {
       takes = [];
       this.samples.set(key, takes);
     }
-    const wanted = PLUCKED.has(inst) ? 1 : 3;
+    const wanted = (PLUCKED.has(inst) || PITCHED_DRUMS.has(inst)) ? 1 : 3;
     if (takes.length < wanted) {
-      const sampleRate = inst === 'jingle' ? this.engine.ctx.sampleRate : Math.min(this.engine.ctx.sampleRate, 24000);
+      const sampleRate = (inst === 'jingle' || inst === 'anvil') ? this.engine.ctx.sampleRate : Math.min(this.engine.ctx.sampleRate, 24000);
       let data;
       if (PLUCKED.has(inst)) data = pluck(midiToFreq(midi), { sampleRate, instrument: inst, rand: this.rand });
       else if (inst === 'war') data = warDrum({ sampleRate, rand: this.rand });
+      else if (inst === 'kettle') data = kettleDrum(midiToFreq(midi ?? 38), { sampleRate, rand: this.rand });
+      else if (inst === 'anvil') data = anvilHit({ sampleRate, rand: this.rand });
       else if (inst === 'jingle') data = jingles({ sampleRate, rand: this.rand });
       else data = frameDrum(inst, { sampleRate, rand: this.rand });
       takes.push(this.engine.buffer(data, sampleRate));

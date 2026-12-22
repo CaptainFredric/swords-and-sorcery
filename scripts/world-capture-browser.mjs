@@ -28,8 +28,8 @@ await mkdir(out, { recursive: true });
 export const LAUNCH = {
   'castleward': { solo: 'bot-duel', arena: 'castleward' },
   'ruined-keep': { solo: 'bot-duel', arena: 'ruined-keep' },
-  'edge-of-victory': { solo: 'edge-of-victory-mode', world: 'ruined-keep' },
-  'court-of-merit': { solo: 'renown-trials-mode', renown: 'court-of-merit' },
+  'edge-of-victory': { mettle: 'EDGE_OF_VICTORY', world: 'ruined-keep' },
+  'court-of-merit': { mettle: 'RENOWN_TRIALS', renown: 'court-of-merit' },
   'bastion-breach': { mettle: 'BREAKTHROUGH', arena: 'bastion-breach' },
   'outerworks': { mettle: 'BREAKTHROUGH', arena: 'outerworks' },
   'blackbell-foundry': { mettle: 'BREAKTHROUGH', arena: 'blackbell-foundry' },
@@ -117,11 +117,12 @@ try {
     await evaluate(`document.querySelector('[data-mettle-mode=${how.mettle}]').click()`);
     await sleep(300);
     await evaluate(`(()=>{document.querySelector('#breakthrough-arena [data-arena="${how.arena}"]')?.click();
+      ${how.renown ? `document.querySelector('#mettle-renown-arena [data-renown-arena="${how.renown}"]')?.click();` : ''}
       document.querySelector('#breakthrough-size [data-size="3"]')?.click();
       document.querySelector('#breakthrough-team [data-team="ATTACKERS"]')?.click();
       document.querySelector('#breakthrough-play-bots').click();return true})()`);
   } else {
-    await evaluate("document.querySelector('#solo-button').click()");
+    await evaluate("document.querySelector('#duel-button').click()");
     await until(() => evaluate("!document.querySelector('#solo-menu')?.classList.contains('hidden')"), 'solo menu');
     await evaluate(`(()=>{document.querySelector('#${how.solo}')?.click();
       ${how.arena ? `document.querySelector('#solo-arena [data-arena="${how.arena}"]')?.click();` : ''}
@@ -129,10 +130,20 @@ try {
       document.querySelector('#solo-launch')?.click();return true})()`);
   }
   const expect = how.world ?? how.arena ?? how.renown;
+  // a bot duel now waits in its lobby for the player to press Start Bot Duel
+  if (how.solo === 'bot-duel') {
+    await until(() => evaluate("(()=>{const b=document.querySelector('#copy-link');return Boolean(b&&!b.classList.contains('hidden')&&!b.disabled&&/START BOT DUEL/.test(b.textContent))})()"), 'bot duel lobby', 60000);
+    // (it takes pointer lock, which needs a real input event on a page in front)
+    await cdp.send('Page.bringToFront');
+    const [bx, by] = await evaluate("(()=>{const r=document.querySelector('#copy-link').getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()");
+    for (const type of ['mousePressed', 'mouseReleased']) await cdp.send('Input.dispatchMouseEvent', { type, x: bx, y: by, button: 'left', clickCount: 1 });
+  }
   await until(() => evaluate(`(()=>{const r=window.__ssRuntime,s=r?.latestSnapshot;return s?.roomState==='PLAYING'&&s?.worldId==='${expect}'})()`), 'live match', 120000);
   // an optional staged setup, named in the output (SS_SETUP: JS run in the page once the match is live, e.g. to wind
   // Edge of Victory's clock to a later ring); never used for the default before/after captures
   if (process.env.SS_SETUP) { await evaluate(process.env.SS_SETUP); await sleep(1500); }
+  // SS_PROBE: an expression evaluated in the live match, its value printed (what is that on the horizon?)
+  if (process.env.SS_PROBE) console.log('[probe]', JSON.stringify(await evaluate(process.env.SS_PROBE)));
   // the camera override and per-frame accounting (installed once; renders still come from the game's own loop)
   await evaluate(`(()=>{const r=window.__ssRuntime,R=r.renderer;R.info.autoReset=false;
     const render=R.render.bind(R);window.__cap={view:null,frames:0,calls:0,tris:0,dts:[],last:performance.now()};

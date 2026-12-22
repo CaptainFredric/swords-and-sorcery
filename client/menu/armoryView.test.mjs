@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
+import { ICONS } from '../ui/icons.mjs';
+import { readFileSync } from 'node:fs';
+import { ULTIMATES } from '../../shared/src/ultimates.mjs';
 import test from 'node:test';
 import { armoryView } from './armoryView.mjs';
 import { SPELLS } from '../../shared/src/spells.mjs';
+import { ONE_HIT_BASE_DAMAGE } from '../../shared/src/oneHitInfusions.mjs';
+import { ONE_HIT_FIRST_INFUSION_DAMAGE, ONE_HIT_RULES } from '../../shared/src/oneHitOfWondersRules.mjs';
 
 test('the Armory lists every spell from the shared table, marks the one carried, and says plainly what each does', () => {
   const view = armoryView('frostfire');
@@ -26,13 +31,17 @@ test('the Armory offers the original ultimates and All-Natural Disaster with its
   assert.deepEqual(view.ultimates.filter((u) => u.equipped).map((u) => u.id), ['vortex']);
   const disaster = view.ultimates.find((u) => u.id === 'one_hit_of_wonders');
   assert.equal(disaster.name,'ALL-NATURAL DISASTER');
+  // its facts are the rules' own figures: 46, and each first infusion's contribution (Gale's 1, not its old 8)
+  assert.match(disaster.facts, /^46 PHYSICAL · \+13 FIRE · \+11 FROST · \+1 GALE · \+12 LIGHTNING · \+2 STEEL · /);
+  assert.doesNotMatch(disaster.facts, /\+8 GALE|40 PHYSICAL/);
+  assert.match(disaster.line, /Steel/);
   const vortex = view.ultimates.find((u) => u.id === 'vortex');
   assert.equal(vortex.name, 'BLAZING VORTEX');
   assert.match(vortex.line, /^Spin through enemies with your blade and aimed fire\./);
   assert.match(vortex.facts, new RegExp(`${ULTIMATES.vortex.contact.damage} contact damage.*Guard unavailable.*${ULTIMATES.vortex.activeSec}s`));
   // with nothing said, Sunder is the one carried
   assert.deepEqual(armoryView('fireball').ultimates.filter((u) => u.equipped).map((u) => u.id), ['sunder']);
-  for (const u of view.ultimates) assert.ok(u.line.length > 20 && u.mark, `${u.id} has words and a mark`);
+  for (const u of view.ultimates) assert.ok(u.line.length > 20 && ICONS[u.icon], `${u.id} has words and an icon`);
 });
 
 test('Chivalry\'s prepared spells in the Armory: a slot for each key, the starting spell fixed, the others turned among the spells not already prepared', async () => {
@@ -48,7 +57,7 @@ test('Chivalry\'s prepared spells in the Armory: a slot for each key, the starti
     assert.ok(['steel','coreflagration','line_of_conduct'].includes(slot.previous));
     assert.ok(['steel','coreflagration','line_of_conduct'].includes(slot.next));
   }
-  for (const slot of slots) assert.ok(slot.mark && slot.name === SPELLS[slot.id].label.toUpperCase());
+  for (const slot of slots) assert.ok(ICONS[slot.icon] && slot.name === SPELLS[slot.id].label.toUpperCase());
   // an outside starting spell takes the last slot, as the shared rule says
   assert.deepEqual(preparedArmoryView('steel', ['fireball', 'frostfire', 'gale']).map((s) => s.id), ['fireball', 'frostfire', 'steel']);
 });
@@ -63,20 +72,76 @@ test('Coreflagration is listed in the Armory, can be equipped, and carries its a
   assert.match(core.line, /burning stone/);
 });
 
-test('the longsword is equipment and the two Sword Techniques are training previews', () => {
-  const view = armoryView('fireball');
+// (the Chronicles manual no longer describes each Ultimate; the Armory's card is where Chivalry's length is stated)
+test('the Armory states Chivalry’s actual duration', () => {
+  const source = readFileSync(new URL('./armoryView.mjs', import.meta.url), 'utf8');
+  assert.ok(source.includes(`For ${ULTIMATES.chivalry.activeSec} seconds, Sprint, attack, Guard, Dash and cast together.`));
+});
+
+test('Shared Practice invites use the available Private Rooms route', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.match(html, /Friends: open Private Rooms, enter this code under Join by Code, then choose Join\./);
+  assert.match(html, /<h2>PRIVATE ROOMS<\/h2>/);
+  assert.match(html, /OR JOIN BY CODE/);
+});
+
+test('player-facing foundry statuses do not expose implementation terminology', () => {
+  const source = readFileSync(new URL('../main.mjs', import.meta.url), 'utf8');
+  assert.doesNotMatch(source, /PREPARING AUTHORED SIEGE MACHINE/);
+});
+
+test('Armory facts derive All-Natural Disaster and Line of Conduct values from the shared rules', () => {
+  const view = armoryView('line_of_conduct', 'one_hit_of_wonders');
+  const disaster = view.ultimates.find((u) => u.id === 'one_hit_of_wonders');
+  assert.match(disaster.facts, new RegExp(`^${ONE_HIT_BASE_DAMAGE} PHYSICAL`));
+  for (const [element, damage] of Object.entries(ONE_HIT_FIRST_INFUSION_DAMAGE)) {
+    assert.ok(disaster.facts.includes(`+${damage} ${element.toUpperCase()}`), element);
+  }
+  const conduct = view.spells.find((s) => s.id === 'line_of_conduct');
+  assert.ok(conduct.facts.includes(`${ONE_HIT_RULES.lineOfConduct.nearDamage} close`));
+  assert.ok(conduct.facts.includes(`${ONE_HIT_RULES.lineOfConduct.farDamage} extreme`));
+  const gale = view.spells.find((s) => s.id === 'gale');
+  assert.match(gale.facts, /shove to 11m/);
+});
+
+test('the longsword is the weapon and both Sword Techniques are equippable', () => {
+  const view = armoryView('fireball', 'sunder', 'rigid_riposte');
   assert.equal(view.techniques.length, 2);
   assert.match(view.blade.name, /longsword/i);
   assert.match(view.blade.facts, /Three-strike combo/);
-  assert.ok(view.techniques.every(technique => !technique.equipped));
 
   const riposte = view.techniques.find((t) => t.id === 'rigid_riposte');
-  assert.equal(riposte.disabled, true);
-  assert.equal(riposte.status, 'IN TRAINING');
-  assert.match(riposte.line, /Rigid Riposte|forward sword thrust/i);
+  assert.equal(riposte.disabled, false);
+  assert.equal(riposte.status, 'AVAILABLE');
+  assert.equal(riposte.equipped, true);
+  assert.match(riposte.line, /forward sword thrust/i);
 
   const whirl = view.techniques.find((t) => t.id === 'whirl_wind');
-  assert.equal(whirl.disabled, true);
-  assert.equal(whirl.status, 'IN TRAINING');
-  assert.match(whirl.line, /Whirl Like the Wind|360°/i);
+  assert.equal(whirl.name, 'CUTTING CORNERS'); // (the Armory's names are in capitals)
+  assert.equal(whirl.disabled, false);
+  assert.equal(whirl.status, 'AVAILABLE');
+  assert.equal(whirl.equipped, false);
+  assert.match(whirl.line, /360°/i);
+
+  const switched = armoryView('fireball', 'sunder', 'whirl_wind');
+  assert.equal(switched.techniques.find((t) => t.id === 'whirl_wind').equipped, true);
+  assert.equal(switched.techniques.find((t) => t.id === 'rigid_riposte').equipped, false);
+});
+
+
+test('equipment summaries cover all selectable equipment and stay compact',async()=>{
+  const {ARMORY_SUMMARIES}=await import('./armoryView.mjs');
+  const view=armoryView('fireball');
+  for(const item of [...view.techniques,...view.spells,...view.ultimates]){
+    assert.ok(ARMORY_SUMMARIES[item.id],item.id+' needs a compact summary');
+    assert.ok(ARMORY_SUMMARIES[item.id].length<=80,item.id+' exceeds 80 characters');
+    assert.ok(item.line&&item.facts,item.id+' retains full inspection details');
+  }
+});
+
+test('everything in the kit has an icon of its own, and no two alike', () => {
+  const view = armoryView('fireball', 'sunder', 'rigid_riposte');
+  const kit = [...view.techniques, ...view.spells, ...view.ultimates];
+  for (const item of kit) assert.ok(ICONS[item.icon], `${item.id} has an icon drawn for it`);
+  assert.equal(new Set(kit.map((item) => ICONS[item.icon])).size, kit.length);
 });

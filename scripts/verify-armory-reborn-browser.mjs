@@ -40,13 +40,13 @@ let seq = 0;
 const pending = new Map();
 const exceptions = [];
 
-function send(method, params = {}) {
+function send(method, params = {}, timeoutMs = 15000) {
   const id = ++seq;
   const p = new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       pending.delete(id);
       reject(new Error(`${method} timed out`));
-    }, 15000);
+    }, timeoutMs);
     pending.set(id, {
       resolve: (v) => { clearTimeout(timer); resolve(v); },
       reject: (e) => { clearTimeout(timer); reject(e); },
@@ -63,6 +63,18 @@ async function evaluate(expression) {
     throw new Error(desc);
   }
   return r.result?.value;
+}
+
+// An authored machine GLB (SO-FIST-ICATION's is 7 MB) can take longer than one 15 s
+// CDP call in CI's software-rendered Chrome: start the load, then poll for it.
+async function whenMachineLoaded(id, ms = 90000) {
+  const flag = `__workshopLoaded_${id}`;
+  await evaluate(`window.${flag}=false;window.__ssMenu?.siegeWorkshop?.whenLoaded('${id}').then(()=>{window.${flag}=true;});true`);
+  const end = Date.now() + ms;
+  while (!(await evaluate(`window.${flag}===true`))) {
+    if (Date.now() > end) throw new Error(`${id} authored GLB did not load within ${ms / 1000} s`);
+    await sleep(250);
+  }
 }
 
 async function point(x, y, touch = false) {
@@ -105,7 +117,8 @@ async function dragPreview(name, touch = false) {
 }
 
 async function screenshot(filename) {
-  const r = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
+  // a frame full of projectiles can take a software-rendered Chrome well past 15 s to draw
+  const r = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false }, 60000);
   const filePath = join(OUT_DIR, filename);
   await writeFile(filePath, Buffer.from(r.data, 'base64'));
   console.log(`[VERIFY] Captured screenshot: ${filePath}`);
@@ -131,7 +144,7 @@ try {
     const res = await fetch(`http://127.0.0.1:${CDP_PORT}/json/list`);
     const list = await res.json();
     return list.find((x) => x.type === 'page');
-  }, 'Chrome debugger target', 100);
+  }, 'Chrome debugger target', 400);
 
   ws = new WebSocket(target.webSocketDebuggerUrl);
   await new Promise((resolve, reject) => {
@@ -188,7 +201,7 @@ try {
 
   assert.match(kitState.heading, /THE SPELLBLADE'S KIT/);
   assert.equal(kitState.kitVisible, true);
-  assert.equal(kitState.technique, 'None equipped');
+  assert.equal(kitState.technique, 'Rigid Riposte', 'a fresh profile carries the default technique (loadout.technique, 49d0eb01)');
   assert.equal(kitState.inspectorClosed, true);
   console.log('[VERIFY] Default Kit State verified:', kitState);
 
@@ -209,8 +222,11 @@ try {
   assert.match(sorceryInspectorOpen.title, /CHOOSE SPELL OR WARD/);
   assert.ok(sorceryInspectorOpen.spellsCount >= 4);
 
-  // Highlight Gale Garner
+  // Highlight Gale Garner from a genuinely visible card; scripted clicks on
+  // offscreen DOM nodes cannot represent the player's touch interaction.
   console.log('[VERIFY] Highlighting Gale Garner...');
+  await evaluate("document.querySelector('[data-spell=\"gale\"]').scrollIntoView({block:'center',behavior:'instant'})");
+  await sleep(100);
   await evaluate("document.querySelector('[data-spell=\"gale\"]').click()");
   await sleep(400);
 
@@ -224,6 +240,29 @@ try {
   assert.match(galeCardState.name, /GALE GARNER/i);
   assert.ok(galeCardState.desc.length > 5);
   console.log('[VERIFY] Gale detail verified:', galeCardState);
+  // Selected cards remain in the current window; detailed rules are opt-in.
+  const equipmentMotion=await evaluate(`(() => {
+    const cards=[...document.querySelectorAll('#armory-spells .spell-card')];
+    const scroll=document.querySelector('#armory-inspector .inspector-scroll');
+    const detail=document.querySelector('#inspector-item-card');
+    const card=cards.find(card=>card.dataset.spell==='gale');
+    const view=scroll.getBoundingClientRect();
+    const r=card.getBoundingClientRect();
+    return {
+      selected:card?.classList.contains('equipped'),
+      visible:r.top>=view.top-2&&r.bottom<=view.bottom+2,
+      noLegacyBounce:getComputedStyle(card).animationName==='none',
+      detailHidden:getComputedStyle(detail).display==='none',
+      infoCount:document.querySelectorAll('#armory-spells [data-equipment-info]').length,
+      count:cards.length,
+    };
+  })()`);
+  assert.equal(equipmentMotion.selected,true);
+  assert.equal(equipmentMotion.visible,true,'selected Sorcery stays within the CURRENT visible banner');
+  assert.equal(equipmentMotion.noLegacyBounce,true,'no conflicting equip scale keyframes');
+  assert.equal(equipmentMotion.detailHidden,true,'details do not lengthen the selection list');
+  assert.equal(equipmentMotion.infoCount,equipmentMotion.count,'every item has a distinct info target');
+
 
   assert.equal(await evaluate(`(() => {
     const panel = document.querySelector('#armory-inspector').getBoundingClientRect();
@@ -232,6 +271,14 @@ try {
     return rail.right <= preview.left && preview.right <= panel.left;
   })()`), true, 'the reserved preview does not intersect either control column');
   await screenshot('02-sorcery-inspector-open.png');
+  await evaluate(`document.querySelector('[data-equipment-info="fireball"]').click()`);
+  assert.equal(await evaluate("document.querySelector('#armory-inspector').classList.contains('show-equipment-detail')"),true);
+  assert.match(await evaluate("document.querySelector('#inspector-card-name').textContent"),/FIREBALL/i);
+  assert.match(await evaluate("document.querySelector('#plaque-name-sorcery').textContent"),/Gale Garner/i,'info does not equip');
+  await screenshot('02c-equipment-info.png');
+  await evaluate("document.querySelector('#equipment-detail-back').click()");
+  await evaluate(`document.querySelector('[data-equipment-info="gale"]').click()`);
+  await evaluate("document.querySelector('#equipment-detail-back').click()");
 
   // Equip Gale Garner
   console.log('[VERIFY] Equipping Gale Garner...');
@@ -248,6 +295,38 @@ try {
   assert.match(afterEquip.summary, /Gale Garner/i);
   assert.equal(afterEquip.cardStatus, 'EQUIPPED');
   console.log('[VERIFY] Gale Garner successfully equipped:', afterEquip);
+
+  // Regression: start with an equipped option low in the list, scroll all
+  // the way back to Fireball, and select it. The banner must NOT jump down.
+  await evaluate(`(() => {
+    const scroll=document.querySelector('#armory-inspector .inspector-scroll');
+    scroll.scrollTop=scroll.scrollHeight;
+  })()`);
+  await sleep(100);
+  await evaluate(`document.querySelector('#armory-inspector .inspector-scroll').scrollTop=0`);
+  await sleep(120);
+  const fireballBefore=await evaluate(`(() => {
+    const scroller=document.querySelector('#armory-inspector .inspector-scroll');
+    const el=document.querySelector('#armory-spells [data-spell="fireball"]');
+    const v=scroller.getBoundingClientRect(),r=el.getBoundingClientRect();
+    return {scroll:scroller.scrollTop,visible:r.top>=v.top-2&&r.bottom<=v.bottom+2};
+  })()`);
+  assert.equal(fireballBefore.visible,true,'Fireball is visible at the top of Sorcery');
+  await evaluate(`document.querySelector('#armory-spells [data-spell="fireball"]').click()`);
+  await sleep(600);
+  const fireballAfter=await evaluate(`(() => {
+    const scroller=document.querySelector('#armory-inspector .inspector-scroll');
+    const el=document.querySelector('#armory-spells [data-spell="fireball"]');
+    const v=scroller.getBoundingClientRect(),r=el.getBoundingClientRect();
+    return {scroll:scroller.scrollTop,visible:r.top>=v.top-2&&r.bottom<=v.bottom+2,
+      selected:el.classList.contains('equipped'),index:[...el.parentNode.children].indexOf(el)};
+  })()`);
+  assert.ok(Math.abs(fireballAfter.scroll-fireballBefore.scroll)<3,
+    'selecting distant Fireball must preserve scroll position');
+  assert.equal(fireballAfter.visible,true,
+    'Fireball must finish within the currently visible banner, not at the list bottom');
+  assert.equal(fireballAfter.selected,true);
+  await screenshot('02b-sorcery-fireball-visible-window.png');
 
   // Close inspector
   await evaluate("document.querySelector('#armory-inspector-close').click()");
@@ -285,6 +364,9 @@ try {
   console.log('[VERIFY] All-Natural Disaster detail verified:', oneHitState);
 
   await screenshot('03-masterstroke-inspector-open.png');
+  await evaluate(`document.querySelector('[data-equipment-info="one_hit_of_wonders"]').click()`);
+  await screenshot('03b-masterstroke-full-info.png');
+  await evaluate("document.querySelector('#equipment-detail-back').click()");
 
   // Equip All-Natural Disaster
   console.log('[VERIFY] Equipping All-Natural Disaster...');
@@ -312,7 +394,7 @@ try {
 
   // 1. Verify SO-FIST-ICATION authored GLB
   console.log('[VERIFY] Awaiting authored SO-FIST-ICATION GLB load...');
-  await evaluate("window.__ssMenu?.siegeWorkshop?.whenLoaded('soFist').then(() => true)");
+  await whenMachineLoaded('soFist');
   await sleep(300);
 
   const soFistStatus = await evaluate(`(() => {
@@ -325,6 +407,46 @@ try {
   assert.match(soFistStatus.childName, /Authored_soFist/);
   assert.ok(soFistStatus.bounds.size.x > 0.5 && soFistStatus.bounds.size.y > 0.5, 'soFist model has realistic dimensions');
 
+  // Each Skill is a short performance: played once through, or begun again on a second press.
+  // Its clock runs on rendered frames, which CI's software Chrome draws slowly: wait on it, never on a fixed time.
+  const demo = 'window.__ssMenu.siegeWorkshop.performance';
+  const press = async (skill) => {
+    await evaluate(`document.querySelector("[data-siege-skill=${skill}]").click()`);
+    await until(() => evaluate(`${demo}.skill === '${skill}'`), `${skill} begins`, 240);
+  };
+  const reaches = (time, label) => until(() => evaluate(`${demo}.time > ${time}`), label, 400);
+  await until(()=>evaluate('Boolean(window.__ssMenu.siegeWorkshop.knight)'), 'the Workshop\'s Spellblade');
+  await press('longArmToTheJaw');
+  await reaches(1, 'the ram winds up');
+  assert.ok(await evaluate("window.__ssMenu.siegeWorkshop.previewLayers.playing.has('01_Ram_Strike_Full_Cycle')"), 'the authored ram strike plays');
+  assert.equal(await evaluate(`${demo}.riding`), 'soFist', 'the Workshop\'s Spellblade is in the seat');
+  const before = await evaluate(`${demo}.time`);
+  await evaluate('document.querySelector("[data-siege-skill=longArmToTheJaw]").click()');
+  assert.ok(await until(() => evaluate(`${demo}.active && ${demo}.time < ${before}`), 'a second press begins it again'));
+  await evaluate('document.querySelector("#siege-preview-stop").click()');
+  assert.equal(await evaluate(`${demo}.active`), false);
+  assert.equal(await evaluate('window.__ssMenu.siegeWorkshop.machinePivot.position.y'),0);
+  assert.equal(await evaluate(`${demo}.cast.some((actor) => actor?.holder.visible)`), false, 'the rivals go when it is over');
+  await press('beatToThePunch');
+  await until(()=>evaluate('window.__ssMenu.siegeWorkshop.machinePivot.position.z > 2.5'), 'Beat to the Punch drives out', 240);
+  await until(()=>evaluate('window.__ssMenu.siegeWorkshop.machinePivot.position.z < 1.5'), 'and reverses out of the blow', 240);
+  // The rivals share the machine's turntable: dragging changes the view, never where they stand to each other.
+  await dragPreview('siege');
+  await sleep(400);
+  const staged=await evaluate(`(() => {
+    const ws=window.__ssMenu.siegeWorkshop, p=ws.performance, pose=p.demo?.rivals[0](p.time), at=p.actors[0]?.holder.position;
+    return {active:p.active,parented:p.root.parent===ws.inspectionPivot,off:pose&&at?Math.hypot(at.x-pose.x,at.z-pose.z):null};
+  })()`);
+  assert.ok(staged.active,'inspection dragging must not cancel the ram performance');
+  assert.ok(staged.parented,'the ram and its rival share one exhibition turntable');
+  assert.ok(staged.off !== null && staged.off < .2,'the rival stands where the performance has them');
+  await screenshot('04a-ram-beat-to-the-punch.png');
+  await reaches(3.9, 'the fist lands');
+  await screenshot('04b-ram-rotated-impact.png');
+  await evaluate('document.querySelector("#siege-preview-stop").click()');
+  assert.equal(await evaluate('window.__ssMenu.siegeWorkshop.machinePivot.position.z'),0);
+
+
   // Verify pointer dragging rotates machine
   const initialYaw = await evaluate("window.__ssMenu?.siegeWorkshop?.targetYaw ?? 0");
   await dragPreview('siege');
@@ -334,7 +456,7 @@ try {
   await until(() => evaluate('Math.abs(window.__ssMenu.siegeWorkshop.targetYaw-window.__ssMenu.siegeWorkshop.currentYaw)<.02'), 'machine reset settles');
 
   assert.deepEqual(await evaluate(`[...document.querySelectorAll('.siege-inspector-scroll > section > h4, #siege-story-details summary span:first-child')].map(el=>el.textContent)`),
-    ['SIEGE SKILLS · U', 'ABILITIES & ATTACKS', 'CONTROLS', 'OVERVIEW', 'STORY OF SIEGE']);
+    ['SIEGE SKILLS · U', 'BUILT-IN ABILITIES & ATTACKS', 'CONTROLS', 'OVERVIEW', 'STORY OF SIEGE']);
   assert.equal(await evaluate('document.querySelector("#siege-story-details").open'), false);
   const framing = await evaluate(`({
     bounds:window.__ssMenu.siegeWorkshop.presentationBounds(),
@@ -348,7 +470,7 @@ try {
   // 2. Verify BI-BYE-LLISTA authored GLB
   console.log('[VERIFY] Selecting BI-BYE-LLISTA tab...');
   await evaluate("document.querySelector('[data-siege-tab=\\'biBye\\']').click()");
-  await evaluate("window.__ssMenu?.siegeWorkshop?.whenLoaded('biBye').then(() => true)");
+  await whenMachineLoaded('biBye');
   await sleep(300);
 
   const bibyeStatus = await evaluate(`(() => {
@@ -366,13 +488,34 @@ try {
   assert.match(bibyeStatus.model.childName, /Authored_biBye/);
   assert.ok(bibyeStatus.model.bounds.size.x > 0.5, 'biBye model has non-zero authored bounds');
   assert.ok(bibyeStatus.skills.includes('boltToTheOccasion'));
+  await press('coldHowTouching');
+  await reaches(1.6, 'the frost bolt lands');
+  await screenshot('05a-bibye-near-miss-frost.png');
+  await press('boltToTheOccasion');
+  assert.deepEqual(await evaluate(`${demo}.projectiles.map(p=>p.shot.kind)`),
+    ['heavy','frost'], 'mobile Bolt II is demonstrated BEFORE the conditioning bolt');
+  await until(()=>evaluate(`Boolean(${demo}.projectiles[0]?.from)`), 'the heavy bolt fires', 400);
+  const forwardBolt=await evaluate(`(() => {
+    const ws=window.__ssMenu.siegeWorkshop, p=ws.performance, from=p.projectiles[0].from;
+    return {from:Array.isArray(from)?from:from.toArray(),target:p.actors[0].holder.position.toArray(),commonParent:p.root.parent===ws.machinePivot.parent};
+  })()`);
+  assert.equal(forwardBolt.commonParent,true,'projectiles and machine use a shared rotated coordinate system');
+  assert.ok(forwardBolt.from[2] > 0 && forwardBolt.from[2] < forwardBolt.target[2] - 1,
+    `the heavy bolt leaves the front of the carriage, toward its rival (${JSON.stringify(forwardBolt)})`);
+  await dragPreview('siege');
+  await sleep(200);
+  assert.equal(await evaluate(`${demo}.active`),true,
+    'ballista inspection must not cancel the authored shooting sequence');
+  await screenshot('05b-bibye-rotated-firing.png');
+  await evaluate('document.querySelector("#siege-preview-stop").click()');
+
 
   await screenshot('05-siege-workshop-bibye.png');
 
   // 3. Verify FIGHT-AND-FLIGHT authored GLB & all 9 lore paragraphs
   console.log('[VERIFY] Selecting FIGHT-AND-FLIGHT tab & expanding Story of Siege...');
   await evaluate("document.querySelector('[data-siege-tab=\\'fightFlight\\']').click()");
-  await evaluate("window.__ssMenu?.siegeWorkshop?.whenLoaded('fightFlight').then(() => true)");
+  await whenMachineLoaded('fightFlight');
   await sleep(300);
   await evaluate("document.querySelector('#siege-story-details').open = true");
   await sleep(300);
@@ -392,6 +535,31 @@ try {
   assert.equal(flightStatus.model.isAuthored, true, 'FIGHT-AND-FLIGHT must display authored GLB, not fallback');
   assert.match(flightStatus.model.childName, /Authored_fightFlight/);
   assert.ok(flightStatus.model.bounds.size.y > 0.5, 'fightFlight model has non-zero authored bounds');
+  await press('doNotStopMyAscension');
+  assert.ok(await until(()=>evaluate('window.__ssMenu.siegeWorkshop.machinePivot.position.y>2'), 'the flight demonstration climbs', 400),
+    'the flight demonstration really pitches and climbs');
+  await screenshot('06a-flight-dash-loop.png');
+  await reaches(5.6, 'the dive lands');
+  const crashed=await evaluate(`(() => {
+    const ws=window.__ssMenu.siegeWorkshop, p=ws.performance;
+    return {skill:p.skill,down:p.demo?.rivals.map(r=>Boolean(r(p.time)?.death)),wreck:ws.machinePivot.position.z,height:ws.machinePivot.position.y};
+  })()`);
+  assert.equal(crashed.skill,'doNotStopMyAscension');
+  assert.deepEqual(crashed.down,[true,true],'both rivals are down');
+  assert.ok(crashed.wreck > 5 && crashed.height < .5,'it comes down where they stood');
+  await screenshot('06a2-flight-valkyrie-triple-impact.png');
+  await press('narrowToOne');
+  assert.ok(await evaluate(`${demo}.projectiles.length`) >= 15, 'a held burst of quarrels');
+  await reaches(3, 'round to the side of the guard');
+  await screenshot('06b-flight-narrow-to-one.png');
+  await press('fireAwayRightHere');
+  assert.ok(await evaluate(`${demo}.projectiles.length`) >= 20);
+  assert.equal(await evaluate(`${demo}.actors.length`),2);
+  await reaches(5, 'the burst goes across both of them');
+  assert.ok(await evaluate(`${demo}.demo.rivals.every((r)=>r(${demo}.time)?.death)`), 'both fall under sustained fire');
+  await screenshot('06c-flight-fire-away-hp.png');
+  await evaluate('document.querySelector("#siege-preview-stop").click()');
+
 
   // 4. Verify honest fallback when asset is missing or unknown
   const honestFallback = await evaluate(`(() => {
@@ -507,17 +675,20 @@ try {
     deviceScaleFactor: 2,
     mobile: true,
   });
-  await sleep(750);
-  assert.equal(await evaluate(`(() => {
+  // the re-layout after the resize settles on rendered frames: a permanent overflow still fails after the wait
+  assert.equal(await until(()=>evaluate(`(() => {
     const r=document.querySelector('.inspector-inner').getBoundingClientRect();
     return r.right<=innerWidth+1 && r.left>=0;
-  })()`),true,'the whole inspector is inside the landscape viewport');
+  })()`), 'the landscape inspector settles'),true,'the whole inspector is inside the landscape viewport');
   await screenshot('10-landscape-mobile-inspector.png');
+  await evaluate(`document.querySelector('[data-equipment-info="gale"]').click()`);
+  await screenshot('10b-landscape-mobile-equipment-info.png');
+  await evaluate("document.querySelector('#equipment-detail-back').click()");
   await send('Emulation.setTouchEmulationEnabled',{enabled:true});
   const beforeTouch = await evaluate('window.__ssMenu.targetYaw');
   await dragPreview('kit',true);
   assert.ok(Math.abs(await evaluate('window.__ssMenu.targetYaw') - beforeTouch) > 0.4);
-  assert.ok(Math.abs(await evaluate('window.__ssMenu.targetPitch')) > .05);
+  assert.equal(await evaluate('window.__ssMenu.targetPitch'), 0, 'the Spellblade remains planted during vertical drag');
   await tap('#armory-reset-hero', true);
   assert.equal(await evaluate('window.__ssMenu.targetPitch'), 0);
   await tap('#armory-inspector-close', true);
@@ -553,8 +724,10 @@ try {
       document.querySelector('[data-spell="' + '${spellId}' + '"]')?.click();
       document.querySelector('#armory-equip-btn')?.click();
     })()`);
-    const plaqueIcon = await evaluate("document.querySelector('#plaque-icon-sorcery')?.textContent?.trim()");
-    assert.ok(plaqueIcon && plaqueIcon.length > 0, 'Spell ' + spellId + ' has non-empty plaque icon glyph');
+    // (a drawn icon, and the same drawing on the plaque as on the detail card)
+    const [plaqueIcon, cardIcon] = await evaluate("['#plaque-icon-sorcery', '#inspector-card-mark'].map((at) => document.querySelector(at)?.querySelector('svg')?.innerHTML ?? '')");
+    assert.ok(plaqueIcon.length > 0, 'Spell ' + spellId + ' has its icon on the plaque');
+    assert.equal(plaqueIcon, cardIcon, 'Spell ' + spellId + ' wears the same icon on its plaque and its card');
   }
   await evaluate("document.querySelector('[data-spell=\"line_of_conduct\"]').click()");
   console.log('[VERIFY] All spell plaque icons verified visible!');
@@ -569,8 +742,9 @@ try {
       document.querySelector('[data-ultimate="' + '${ultId}' + '"]')?.click();
       document.querySelector('#armory-equip-btn')?.click();
     })()`);
-    const ultIcon = await evaluate("document.querySelector('#plaque-icon-masterstroke')?.textContent?.trim()");
-    assert.ok(ultIcon && ultIcon.length > 0, 'Masterstroke ' + ultId + ' has non-empty plaque icon glyph');
+    const [ultIcon, cardIcon] = await evaluate("['#plaque-icon-masterstroke', '#inspector-card-mark'].map((at) => document.querySelector(at)?.querySelector('svg')?.innerHTML ?? '')");
+    assert.ok(ultIcon.length > 0, 'Masterstroke ' + ultId + ' has its icon on the plaque');
+    assert.equal(ultIcon, cardIcon, 'Masterstroke ' + ultId + ' wears the same icon on its plaque and its card');
   }
   console.log('[VERIFY] All masterstroke plaque icons verified visible!');
 
@@ -617,8 +791,8 @@ try {
   await sleep(500);
 
   const kitPlaques = await evaluate(`(() => {
-    const sorceryIcon = document.querySelector('#plaque-icon-sorcery')?.textContent?.trim();
-    const masterstrokeIcon = document.querySelector('#plaque-icon-masterstroke')?.textContent?.trim();
+    const sorceryIcon = document.querySelector('#plaque-icon-sorcery')?.querySelector('svg')?.innerHTML ?? '';
+    const masterstrokeIcon = document.querySelector('#plaque-icon-masterstroke')?.querySelector('svg')?.innerHTML ?? '';
     const summary = document.querySelector('#armory-status-summary')?.textContent;
     return { sorceryIcon, masterstrokeIcon, summary };
   })()`);
@@ -699,7 +873,8 @@ try {
     }
     await tap('#breakthrough-button',touch);
     await tap(`[data-mettle-mode="${mode}"]`,touch);
-    if(mode!=='RESTLESS_DAY')assert.equal(await evaluate("document.querySelector('#breakthrough-create-private').hidden && document.querySelector('.mettle-companion').hidden"),true);
+    if(mode==='RENOWN_TRIALS')assert.equal(await evaluate("document.querySelector('#breakthrough-create-private').hidden && document.querySelector('.mettle-companion').hidden"),true);
+    if(mode==='EDGE_OF_VICTORY')assert.equal(await evaluate("!document.querySelector('#breakthrough-create-private').hidden && !document.querySelector('.mettle-companion').hidden && document.querySelector('#breakthrough-size').hidden && document.querySelector('#breakthrough-team').hidden && !document.querySelector('#breakthrough-rival').hidden"),true);
     if(mode==='RENOWN_TRIALS')await screenshot('12-mettle-rampage-menu.png');
     await tap(action,touch);
     await until(()=>evaluate(`window.__ssLink.roomCode && window.__ssSnapshot?.mode==='${mode}' && window.__ssSnapshot.roomState==='PLAYING'`),

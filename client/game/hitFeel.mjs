@@ -2,6 +2,7 @@
 // kicks. Pure, so it can be tested; GameRuntime plays the result.
 
 import { aimFrame, bladeDirection } from '../../shared/src/blade.mjs';
+import { ELEMENTAL_SLASH, SPIN, STAB } from '../../shared/src/combat.mjs';
 
 const CHEST = 1.2;
 
@@ -15,8 +16,18 @@ export function cutTravel(kind = 0, yaw = 0, pitch = 0) {
   const a = bladeDirection(kind, -0.004, frame);
   const b = bladeDirection(kind, 0.004, frame);
   const d = { x: b.x - a.x, y: b.y - a.y, z: b.z - a.z };
-  const l = Math.hypot(d.x, d.y, d.z) || 1;
+  const l = Math.hypot(d.x, d.y, d.z);
+  // (a stab goes straight in along the aim)
+  if (l < 1e-6) return bladeDirection(kind, 0, frame);
   return { x: d.x / l, y: d.y / l, z: d.z / l };
+}
+
+/**
+ * Which of the ordinary cuts (0 forehand, 1 backhand, 2 the heavy chop) a strike lands like. Spells & Chivalry's: the
+ * stab is a quick blow, the elemental slash the heavy one, the spin a light one going through.
+ */
+export function landsLike(kind = 0) {
+  return kind === STAB ? 0 : kind === ELEMENTAL_SLASH ? 2 : kind === SPIN ? 1 : kind;
 }
 
 /** Where a blow lands: the victim's chest, pulled a little toward the attacker so the burst sits on the armour. */
@@ -43,14 +54,16 @@ export function blowDirection(victim, attacker) {
  * swing from the server's strike timing.
  */
 export function hitstopSeconds({ strike = 0, kill = false, quality = 1 } = {}) {
+  // (the spin goes on round through whoever it meets: held, it would have to leap a sixth of a turn to catch up)
+  if (strike === SPIN) return 0;
   if (kill) return 0.11;
-  return (strike >= 2 ? 0.075 : 0.05) * (0.35 + 0.65 * clamp01(quality));
+  return (landsLike(strike) >= 2 ? 0.075 : 0.05) * (0.35 + 0.65 * clamp01(quality));
 }
 
 /** How strongly the attacker's view and arms kick on contact (0..1): less when the blade only glanced. */
 export function hitKick({ strike = 0, kill = false, quality = 1 } = {}) {
   if (kill) return 1;
-  return (strike >= 2 ? 0.8 : 0.5) * (0.5 + 0.5 * clamp01(quality));
+  return (landsLike(strike) >= 2 ? 0.8 : 0.5) * (0.5 + 0.5 * clamp01(quality));
 }
 
 /**
@@ -63,10 +76,41 @@ export function hitstopShownAt(now, stop) {
   if (!stop || !Number.isFinite(stop.at) || !(stop.hold > 0)) return now;
   const e = now - stop.at;
   if (e <= 0) return now;
+  if (stop.rebound) return reboundShownAt(now, stop);
   if (e < stop.hold) return stop.at;
   const span = stop.hold + BODY_HITSTOP.catchUp;
   if (e < span) return stop.at + (e - stop.hold) * (span / BODY_HITSTOP.catchUp);
   return now;
+}
+
+/**
+ * A blow caught on a guard, on the attacker's body: the blade stops on the guard, is thrown back the way it came
+ * (`back` seconds of its own swing, over `give`), then comes through as he gathers the next cut, caught up well before
+ * that cut begins. Without it his sword sails on through the guard that stopped it. A heavier blow is caught longer.
+ * A spin is not thrown back (null): it is already on its way round.
+ */
+export const REBOUND = Object.freeze({ hold: 0.04, heavyHold: 0.06, give: 0.1, back: 0.07, catchUp: 0.26 });
+export function reboundStop(at, { strike = 0 } = {}) {
+  if (strike === SPIN) return null;
+  return { at, hold: landsLike(strike) >= 2 ? REBOUND.heavyHold : REBOUND.hold, rebound: true };
+}
+function reboundShownAt(now, stop) {
+  const e = now - stop.at - stop.hold;
+  if (e < 0) return stop.at;
+  if (e < REBOUND.give) {
+    const t = 1 - e / REBOUND.give;
+    return stop.at - REBOUND.back * (1 - t * t);
+  }
+  const t = (e - REBOUND.give) / REBOUND.catchUp;
+  if (t >= 1) return now;
+  const from = stop.at - REBOUND.back, to = stop.at + stop.hold + REBOUND.give + REBOUND.catchUp;
+  // (from rest, and into step with the chain: never past it)
+  return from + (to - from) * t * t * (3 - 2 * t) + REBOUND.catchUp * t * t * (t - 1);
+}
+
+/** How hard a sword blow throws the one it lands on, by how cleanly it caught them: a scrape turns a shoulder, a clean cut the body. */
+export function flinchScale(quality = 1) {
+  return 0.5 + 0.7 * clamp01(quality);
 }
 
 /** Whether a blow reads as glancing (a scrape across the armour rather than a clean cut): the low end of the range. */

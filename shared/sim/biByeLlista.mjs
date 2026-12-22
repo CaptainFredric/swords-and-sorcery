@@ -1,21 +1,30 @@
+import {siegeDisasterImpairment} from './oneHitMachineDisruption.mjs';
+import { getFleetMachines, getFleetSolids, blastFleet, getMachineKind, damageFleetMachine } from './fleetGeometry.mjs';
+import { dragOonFirstHit } from './dragOonGeometry.mjs';
+import { medescisionsOf, medescisionFirstHit, medescisionAllies } from './medescision.mjs';
+import {ballistaMountReach} from '../src/siegeMountReach.mjs';
 import { edgeMachineProgressAllowed } from '../src/edgeBoundary.mjs';
-import {selectedSiegeSkill} from '../src/siegeLoadout.mjs';
+import {flushQueuedSiegeLoadout,selectedSiegeSkill} from '../src/siegeLoadout.mjs';
+import {biByeSweepActive,requestBiByeSweepStop,finishBiByeSweep,stepBiByeSweep} from './biByeSweep.mjs';
 import {endSiegeSkill} from './siegeSkills.mjs';
 import {earliestFrostProximity} from './biByeProximity.mjs';
 import {SIEGE_IMPACT} from './siegeImpact.mjs';
 import {mitigateSiegeSteel,endSiegeSteel} from './siegeSteel.mjs';
 import {frostGuardFaces,frostParryContact} from './biByeFrostGuard.mjs';
+import {chivalryParries,payAutomaticParry} from '../src/ultimates.mjs';
 import { structureWorld, damageStructureSolid } from './structures.mjs';
 import {soFistFirstHit,soFistSolids} from './soFistGeometry.mjs';
+import {stepSiegeWheelContacts} from './siegeWheelContacts.mjs';
 import {damageSoFistication,blastSoFistication} from './soFistication.mjs';
 import { postureOf } from '../src/body.mjs';
 import { sampleTransform } from './history.mjs';
-import { biByeTerrainContext, biByeTerrainPose, biByeTerrainClear, biByeDeploymentSupport } from './biByeTerrain.mjs';
-import { biByeWeaponState, requestBiByeIndependent, requestBiByeVolley, stepBiByeWeapons, cancelBiByeCoupling, interruptBiByeSupport } from './biByeWeapons.mjs';
-import { biByeCondition, createBiByeComponents, biByeDeployProgress, biByeAimPose, biByeFrames, biByeHitVolumes, biByeFirstHit, biByeBlastAllocations, biByeWheelTravel, biByeWheelSteering, biByeConstrainAim } from './biByeComponents.mjs';
+import { BI_BYE_TERRAIN, biByeTerrainContext, biByeTerrainPose, biByeTerrainClear, biByeDeploymentSupport } from './biByeTerrain.mjs';
+import { biByeWeaponState, requestBiByeIndependent, requestBiByeVolley, requestBiByeSweepDischarge, biByeSweepLoaded, stepBiByeWeapons, cancelBiByeCoupling, interruptBiByeSupport } from './biByeWeapons.mjs';
+import { biByeCondition, createBiByeComponents, biByeDeployProgress, biByeAimPose, biByeFrames, biByeHitVolumes, biByeFirstHit, biByeBlastAllocations, biByeWheelTravel, biByeWheelSteering, biByeConstrainAim, BI_BYE_TURN } from './biByeComponents.mjs';
 import { boxWorld } from '../src/orientedBox.mjs';
 import {fightFlightFirstHit,damageFightFlight,fightFlightHitVolumes} from './fightFlightComponents.mjs';
 import { segmentAabbHit, surfaceHeightAt, resolvePlayerWorld } from '../src/collision.mjs';
+import { initSiegeEdgeFall, stepSiegeAirRotation, clearSiegeAirRotation } from './siegeFall.mjs';
 import { applyDamage, staggerBy, interruptHitActions, breakGuard } from './combat.mjs';
 import { strongerChill } from '../src/spells.mjs';
 import { GAME } from '../src/combat.mjs';
@@ -32,7 +41,9 @@ export const BI_BYE_LLISTA_CONFIG = Object.freeze({
     y: 0,
     z: -14.6,
     baseYaw: -Math.PI / 2, // Facing East (+X) across the Tourney Field
-    interactRadius: 3.2,
+    // The real front collision envelope stops a Spellblade ~3.585m from
+    // this long ballista. Reach must include that legitimate standing point.
+    interactRadius: 3.75,
     operatorOffset: Object.freeze({ x: 0, y: -.05, z: -1.880 }),
   }),
 
@@ -70,19 +81,20 @@ export const BI_BYE_LLISTA_CONFIG = Object.freeze({
 
   mobility: Object.freeze({
     forwardSpeed: 3.2,            // m/s forward travel
-    reverseSpeed: 2.0,            // m/s reverse travel
-    minTurningRadius: 4.25,       // Minimum Ackermann turning radius (m)
+    reverseSpeed: 4.2,            // crisp reverse getaway speed
+    reverseTurnScale: 1.5,        // tighter turning rate while reversing
+    minTurningRadius: BI_BYE_TURN.radius, // full-lock Ackermann turn (2.6 m); no stationary pivot
     wheelRadius: 0.550,           // 0.55m wheel radius
     trackWidth: 2.150,            // 2.15m lateral track width
     wheelbase: 2.915,             // 2.915m front-to-rear axle wheelbase
-    steerSpeed: 1.6,              // rad/s steering speed
+    steerSpeed: 2.6,              // rad/s responsive steering speed
     traverseMobileMax: Math.PI / 5, // +/- 36 deg horizontal traverse while mobile
     pitchMobileMin: -0.35,
     pitchMobileMax: 0.35,
   }),
 
   traverse: Object.freeze({
-    yawLimit: Math.PI / 4,        // +/- 45 deg deployed horizontal traverse
+    yawLimit: Math.PI / 2,        // +/- 90 deg deployed horizontal traverse (as applied: biByeComponents.mjs BI_BYE_TRAVERSE)
     pitchMin: -0.15,              // ~-8.6 deg depression
     pitchMax: 0.35,               // ~+20.0 deg elevation
   }),
@@ -155,6 +167,9 @@ export function createBiByeLlista(overrides = {}) {
   return {
     ...biByeWeaponState(conf.baseYaw),
     id: conf.id,
+    class: 'bi-bye-llista',
+    kind: 'ballista',
+    type: 'bi-bye-llista',
     x: conf.x,
     y: conf.y,
     z: conf.z,
@@ -163,17 +178,24 @@ export function createBiByeLlista(overrides = {}) {
     yaw: conf.baseYaw,              // Launcher aim yaw
     pitch: 0,                       // Launcher aim pitch
     speed: 0,
+    vy: 0,
+    vx: 0,
+    vz: 0,
+    grounded: true,
     steer: 0,
     externalVelocity:{x:0,z:0},impactReaction:null,
     operatorId: null,
     team: conf.team ?? null,
     mobileFiredAt: null,
+    sweep:null,
     destroyedAt: null,
 
     // Operational mode
     mode: BI_BYE_MODES.MOBILE,
     modeTransitionStartedAt: -Infinity,
     modeTransitionEndsAt: -Infinity,
+    outriggersDislodgedAt:-Infinity,outriggersDislodgedUntil:-Infinity,
+    outriggersDislodgedSource:null,dislodgedImpulse:null,
 
     components: createBiByeComponents(),
     wheelRolls: [0,0,0,0,0,0],
@@ -205,7 +227,10 @@ export function createBiByeLlista(overrides = {}) {
     reloadStartedAt: -Infinity,
     reloadEndsAt: -Infinity,
 
-    interactRadius: conf.interactRadius,
+    // Map emplacements may still name the old 3.2m radius. Normalize every
+    // production machine without affecting collision boxes or vertical reach.
+    interactRadius: Math.max(BI_BYE_LLISTA_CONFIG.emplacement.interactRadius,
+      Number.isFinite(conf.interactRadius)?conf.interactRadius:0),
     operatorOffset: conf.operatorOffset,
   };
 }
@@ -307,15 +332,14 @@ export function mountBiByeLlista(ballista, player, nowSec = 0) {
   // Owned machines remain restricted to their side when unattended.
   if (ballista.team && ballista.team !== player.team) return false;
 
-  const dist = Math.hypot(player.position.x - ballista.x, player.position.z - ballista.z);
-  if (dist > ballista.interactRadius) return false;
+  // Elevated maps have overlapping decks: same X/Z on a different level
+  // must not offer an impossible boarding interaction.
+  if (!ballistaMountReach(player, ballista)) return false;
 
-  if(player.queuedSiegeLoadout){
-    player.siegeLoadout={...player.queuedSiegeLoadout};player.queuedSiegeLoadout=null;
-  }
+  flushQueuedSiegeLoadout(player);
   // Only technique selection changes. In particular never recreate skill,
   // readyAt, loading state, committed bolt, or the chassis.
-  if(ballista.skill?.phase==='idle')ballista.skill.id=selectedSiegeSkill(player,'biBye');
+  if(ballista.skill?.phase==='idle'&&!ballista.sweep)ballista.skill.id=selectedSiegeSkill(player,'biBye');
   ballista.operatorId = player.id;
   if (!ballista.team && player.team) ballista.team = player.team;
   player.operatingBallistaId = ballista.id;
@@ -346,6 +370,7 @@ export function dismountBiByeLlista(ballista, player = null, safeDisplace = fals
   }
   // Once Bolt II is committed, the mechanism owes that physical shot even
   // if the rider changes. Destruction may still arrest the mechanism.
+  finishBiByeSweep(null,ballista,nowSec,'dismount');
   const committedHeavy=Boolean(ballista.heavySkill&&ballista.skill?.phase==='releasing');
   if(!committedHeavy){ballista.heavySkill=null;endSiegeSkill(ballista,nowSec);}
   ballista.pendingIndependent=null;
@@ -410,14 +435,93 @@ export function getBiByeOperatorTransform(ballista) {
 function syncOperatorPosition(ballista, player) {
   const pose=getBiByeOperatorTransform(ballista);
   Object.assign(player.position,pose.position);
-  player.velocity={x:0,y:0,z:0};player.yaw=pose.yaw;player.pitch=0;
+  // (on its wheels the carriage moves by speed along its heading, and vx/vz hold only what an airborne spell left:
+  // the operator moves with it, so anything leading a shot at them leads the carriage's real travel)
+  player.velocity=ballista.grounded===false?{x:ballista.vx??0,y:ballista.vy??0,z:ballista.vz??0}:
+    {x:-Math.sin(ballista.heading)*(ballista.speed??0)+(ballista.externalVelocity?.x??0),y:0,
+      z:-Math.cos(ballista.heading)*(ballista.speed??0)+(ballista.externalVelocity?.z??0)};
+  player.grounded=ballista.grounded!==false;
+  player.yaw=pose.yaw;player.pitch=0;
+}
+function biByeWallClear(candidate,ctx){
+  for(const solid of ctx.solids){
+    if(solid.terrainFloor)continue;
+    if(biByeHitVolumes(candidate).some(v=>{
+      if(v.componentId.startsWith('Wheel_'))return false;
+      const B=solid.axes??[[1,0,0],[0,1,0],[0,0,1]],delta=solid.center.map((n,i)=>n-v.center[i]);
+      const cross=(a,c)=>[a[1]*c[2]-a[2]*c[1],a[2]*c[0]-a[0]*c[2],a[0]*c[1]-a[1]*c[0]];
+      const dot=(a,c)=>a[0]*c[0]+a[1]*c[1]+a[2]*c[2];
+      for(const axis of [...v.axes,...B,...v.axes.flatMap(u=>B.map(w=>cross(u,w)))]){
+        if(dot(axis,axis)<1e-10)continue;
+        const rad=(box,axes)=>axes.reduce((n,ax,k)=>n+Math.abs(dot(ax,axis))*box.size[k]/2,0);
+        if(Math.abs(dot(delta,axis))>=rad(v,v.axes)+rad(solid,B)-.002)return false;
+      }
+      return true;
+    }))return false;
+  }
+  return true;
+}
+function biByeEdgeSupport(b,world){
+  const center=surfaceHeightAt(b.x,b.z,b.y+.7,world);
+  const s=Math.sin(b.heading),c=Math.cos(b.heading);
+  // [FL, FR, RL, RR] in local carriage frame (+z forward, -x/+x sides).
+  const wheelLower=[[-1.08,1.46],[1.08,1.46],[-1.08,-1.46],[1.08,-1.46]].map(([lx,lz])=>{
+    const wx=b.x+lx*c+lz*s,wz=b.z-lx*s+lz*c;
+    const h=surfaceHeightAt(wx,wz,b.y+.7,world);
+    return h==null||h<b.y-.14;
+  });
+  const centerDrop=center==null||center<b.y-.14;
+  const frontDropped=wheelLower[0]&&wheelLower[1];
+  const rearDropped=wheelLower[2]&&wheelLower[3];
+  const leftDropped=wheelLower[0]&&wheelLower[2];
+  const rightDropped=wheelLower[1]&&wheelLower[3];
+  const offEdge=centerDrop||frontDropped||rearDropped||leftDropped||rightDropped;
+  return {offEdge,frontDropped,rearDropped,leftDropped,rightDropped};
+}
+function biByeStepAirborne(room,ballista,dt,nowSec,world,others){
+  if(!(dt>0))return;
+  const G=18,n=Math.max(1,Math.ceil(Math.hypot(ballista.vx??0,ballista.vy??0,ballista.vz??0)*dt/.12)),sub=dt/n;
+  for(let i=0;i<n;i++){
+    const prevY=ballista.y,vy0=ballista.vy??0;
+    ballista.vy=vy0-G*sub;
+    const drag=Math.exp(-.08*sub);
+    ballista.vx=(ballista.vx??0)*drag;ballista.vz=(ballista.vz??0)*drag;
+    const candX=ballista.x+ballista.vx*sub,candZ=ballista.z+ballista.vz*sub,candY=prevY+vy0*sub-.5*G*sub*sub;
+    const ctx=biByeTerrainContext(world,{...ballista,y:Math.max(prevY,candY)},others);
+    if(biByeWallClear({...ballista,x:candX,y:Math.max(prevY,candY),chassisPitch:0,chassisRoll:0},ctx))ballista.x=candX;else ballista.vx=0;
+    if(biByeWallClear({...ballista,z:candZ,y:Math.max(prevY,candY),chassisPitch:0,chassisRoll:0},ctx))ballista.z=candZ;else ballista.vz=0;
+    ballista.y=candY;
+    stepSiegeAirRotation(ballista,sub,{vx:ballista.vx,vz:ballista.vz,vy:ballista.vy,heading:ballista.heading});
+    if(ballista.vy<=0){
+      const landCtx=biByeTerrainContext(world,{...ballista,y:Math.max(candY,prevY)},others);
+      const contact=biByeTerrainPose({...ballista,y:Math.max(candY,prevY),chassisPitch:0,chassisRoll:0},landCtx);
+      const launchY=ballista.airLaunchY??prevY;
+      if(contact&&candY<=contact.y+.04&&(contact.y<launchY-.12||ballista.vy<-2.5)){
+        Object.assign(ballista,{y:contact.y,chassisPitch:contact.chassisPitch,chassisRoll:contact.chassisRoll,wheelOffsets:contact.wheelOffsets,grounded:true,vy:0});
+        clearSiegeAirRotation(ballista);
+        ballista.speed=clamp(ballista.vx*-Math.sin(ballista.heading)+ballista.vz*-Math.cos(ballista.heading),-BI_BYE_LLISTA_CONFIG.mobility.reverseSpeed,BI_BYE_LLISTA_CONFIG.mobility.forwardSpeed);
+        ballista.vx=0;ballista.vz=0;
+        return;
+      }
+      const centerFloor=surfaceHeightAt(ballista.x,ballista.z,Math.max(candY,prevY)+.7,world);
+      if(centerFloor!=null&&candY<=centerFloor+.02&&centerFloor<launchY-.22){
+        Object.assign(ballista,{y:centerFloor,chassisPitch:0,chassisRoll:0,wheelOffsets:[0,0,0,0,0,0],grounded:true,vy:0});
+        clearSiegeAirRotation(ballista);
+        ballista.vx=0;ballista.vz=0;
+        return;
+      }
+    }
+  }
 }
 
 /**
  * Toggle operational mode between MOBILE and DEPLOYED.
  */
 export function toggleBiByeDeploy(ballista, nowSec, world=null) {
-  if (!ballista || ballista.retired || ballista.mode === BI_BYE_MODES.DESTROYED) return false;
+  if (!ballista || ballista.sweep || ballista.retired || ballista.mode === BI_BYE_MODES.DESTROYED) return false;
+  // Give violently uprooted stabilizers a brief recovery before redeployment.
+  if(ballista.mode===BI_BYE_MODES.MOBILE&&
+      nowSec<(ballista.outriggersDislodgedUntil??-Infinity))return false;
 
   if (ballista.mode === BI_BYE_MODES.MOBILE) {
     if (ballista.mobileShotPendingAt != null || !biByeCondition(ballista).canDeploy) return false;
@@ -453,25 +557,27 @@ export function toggleBiByeDeploy(ballista, nowSec, world=null) {
  */
 export function biByeCanDamage(room, ballista, attackerId) {
   if (!ballista || ballista.retired || ballista.mode === BI_BYE_MODES.DESTROYED) return false;
+  // The owner may freely test attacks in Practice, but cannot damage
+  // their own mounted artillery while casting an Ultimate.
+  if (attackerId && ballista.operatorId === attackerId) return false;
   if (room.mode === 'PRACTICE') return true;
-  if (ballista.operatorId === attackerId) return false;
   const attacker = room.players?.get(attackerId);
   const team = ballista.team ?? room.players?.get(ballista.operatorId)?.team;
   return !(team && attacker?.team === team);
 }
 
-export function damageBiByeLlista(room, ballista, amount, attackerId, source, nowSec, { componentId = 'hull', point = null, material = componentId.startsWith('Stabilizer') ? 'metal' : 'timber' } = {}) {
+export function damageBiByeLlista(room, ballista, amount, attackerId, source, nowSec, { componentId = 'hull', point = null, steelMinimum = null, material = componentId.startsWith('Stabilizer') ? 'metal' : 'timber' } = {}) {
   if (!biByeCanDamage(room, ballista, attackerId) || !Number.isFinite(amount) || !(amount > 0)) return false;
   const component = componentId === 'hull' ? ballista : ballista.components?.[componentId];
   if (!component || component.health <= 0) return false;
   // Apply machine-linked Steel only after contact eligibility; hull, wheels,
   // stabilizers and surviving assemblies all use this same damage entrypoint.
-  const ward=mitigateSiegeSteel(room,ballista,amount,source,nowSec,{componentId,point});
+  const ward=mitigateSiegeSteel(room,ballista,amount,source,nowSec,{componentId,explicitMin:steelMinimum,point});
   const dealt=Math.min(ward.amount,component.health);
   component.health -= dealt;
   component.lastHitAt = nowSec;
   room.events?.push({ type: 'bibyeDamaged', ballistaId: ballista.id, componentId, amount: dealt,
-    health: component.health, attackerId, source, material, point: point ?? {x:ballista.x,y:ballista.y+1,z:ballista.z}, at: nowSec });
+    health: component.health, steel: ward.strength ?? 0, attackerId, source, material, point: point ?? {x:ballista.x,y:ballista.y+1,z:ballista.z}, at: nowSec });
   if (componentId !== 'hull' && component.health === 0) {
     component.failedAt = nowSec;
     room.events?.push({type:'bibyeComponentFailed',ballistaId:ballista.id,componentId,point,at:nowSec});
@@ -490,6 +596,7 @@ export function damageBiByeLlista(room, ballista, amount, attackerId, source, no
     }
   }
   if (ballista.health <= 0) {
+    finishBiByeSweep(room,ballista,nowSec,'destroyed');
     endSiegeSteel(room,ballista,nowSec);
     ballista.destroyedAt = nowSec;
     ballista.mode = BI_BYE_MODES.DESTROYED;
@@ -527,6 +634,8 @@ export function fireBiByeFullVolley(room, ballista, nowSec) {
   return requestBiByeVolley(room, ballista, nowSec);
 }
 export function fireBiByeLlista(room, ballista, nowSec) {
+  if(ballista?.sweep?.kind==='skill')return requestBiByeSweepStop(ballista,nowSec,true);
+  if(biByeSweepActive(ballista))return false;
   if (!ballista || ballista.retired || ballista.mode === BI_BYE_MODES.DESTROYED) return false;
   // A primed Skill always routes ATTACK to the independent upper bolt.
   // Never let the ordinary deployed MAIN focus arm a coupled automatic Bolt II.
@@ -573,6 +682,30 @@ export function biByeTargetAim(b,kind,aim,target){
  }
  return {...aim,limited};
 }
+// Where the main bow must face to put a bolt on the operator's crosshair, whichever way that is: a spinning bow is not
+// held to its ordinary traverse (its pitch still is).
+function sweepAim(room,b){
+ const input=room.players?.get(b.operatorId)?.input??{};
+ let aim={yaw:input.yaw??b.sweep?.baseYaw??b.mainYaw,pitch:clamp(input.pitch??0,-.15,.35)};
+ const target=input.siegeTarget;
+ if(!target||!['x','y','z'].every(k=>Number.isFinite(target[k]))||Math.hypot(target.x-b.x,target.y-b.y,target.z-b.z)>210)return aim;
+ for(let i=0;i<5;i++){
+  const p=getBiByeMuzzlePosition(b,'siege',aim),x=target.x-p.x,y=target.y-p.y,z=target.z-p.z;
+  aim={yaw:Math.atan2(-x,-z),pitch:clamp(Math.atan2(y,Math.hypot(x,z)),-.15,.35)};
+ }
+ return aim;
+}
+const SWEEP_WEAPONS=Object.freeze({
+ // (called through: these modules import one another)
+ ready:(b,now)=>biByeSweepLoaded(b,now),aim:sweepAim,
+ loose(room,b,now){
+  // the upper bow is laid on the same mark before either string goes
+  const input=room.players?.get(b.operatorId)?.input??{};
+  const upper=biByeTargetAim(b,'conditioning',{yaw:input.yaw??b.mainYaw,pitch:input.pitch??b.mainPitch},input.siegeTarget??null);
+  b.upperYaw=upper.yaw;b.upperPitch=upper.pitch;
+  requestBiByeSweepDischarge(room,b,now);
+ },
+});
 export function getBiByeMuzzlePosition(ballista, subKind, aim = null) {
   const copy = biByeAimedCopy(ballista, subKind, aim);
   const frames = biByeFrames(copy);
@@ -702,11 +835,31 @@ export function stepBiByeLlista(room, ballista, dt, nowSec, world = room.world) 
   } else if (ballista.mode === BI_BYE_MODES.RETRACTING) {
     if (nowSec >= ballista.modeTransitionEndsAt) {
       ballista.mode = BI_BYE_MODES.MOBILE;
-      room.events?.push({ type: 'bibyeModeChanged', ballistaId: ballista.id, mode: BI_BYE_MODES.MOBILE, at: nowSec });
+      if(ballista.dislodgedImpulse){
+        ballista.externalVelocity={...ballista.dislodgedImpulse};
+        ballista.dislodgedImpulse=null;
+      }
+      room.events?.push({ type: 'bibyeModeChanged', ballistaId: ballista.id,
+        mode: BI_BYE_MODES.MOBILE,
+        uprooted:nowSec<(ballista.outriggersDislodgedUntil??-Infinity),
+        at: nowSec });
     }
   }
 
+  // Physical impact interrupts a stationary bow sweep before impulse movement.
+  if(ballista.sweep&&Math.hypot(ballista.externalVelocity?.x??0,ballista.externalVelocity?.z??0)>SIEGE_IMPACT.restSpeed)
+    finishBiByeSweep(room,ballista,nowSec,'impact');
   // Handle operator controls & vehicle movement
+  if (ballista.grounded === false && ballista.mode === BI_BYE_MODES.MOBILE) {
+    const others = getFleetSolids(room, ballista.id);
+    biByeStepAirborne(room, ballista, dt, nowSec, world, others);
+    if (ballista.operatorId) {
+      const operator = room.players?.get(ballista.operatorId);
+      if (operator?.alive) syncOperatorPosition(ballista, operator);
+    }
+    stepBiByeWeapons(room, ballista, dt, nowSec, {shotI:spawnShotI,shotII:spawnShotII,coupledAim:biByeCoupledAim,targetAim:biByeTargetAim});
+    return;
+  }
   if (ballista.operatorId) {
     const operator = room.players?.get(ballista.operatorId);
     if (!operator || !operator.alive) {
@@ -714,7 +867,7 @@ export function stepBiByeLlista(room, ballista, dt, nowSec, world = room.world) 
     } else {
       const input = operator.input ?? {};
 
-      if (ballista.mode === BI_BYE_MODES.MOBILE) {
+      if (ballista.mode === BI_BYE_MODES.MOBILE&&!ballista.sweep) {
         // Input consumption: signed numbers in [-1, 1]
         // (Supporting boolean legacy, number protocol, and touch joystick)
         let forwardVal = 0;
@@ -729,19 +882,41 @@ export function stepBiByeLlista(room, ballista, dt, nowSec, world = room.world) 
 
         const forward = Math.max(-1, Math.min(1, forwardVal));
         const steer = Math.max(-1, Math.min(1, rightVal));
+        // Full sideways joystick: assisted low-speed arc through the wheels.
+        // Keep the established reverse direction if already reversing, and
+        // invert wheel steering to turn toward the requested bearing.
+        // (the assisted turn runs on its own tighter circle: steer past full lock, by the ratio)
+        const sidewaysTurn=Math.abs(forward)<.08&&Math.abs(steer)>.92;
+        const crawl=BI_BYE_TURN.assistCrawl;
+        // (backing round crawls at the same pace as going forward round: reverse gear is quicker)
+        const backCrawl=crawl*BI_BYE_LLISTA_CONFIG.mobility.forwardSpeed/BI_BYE_LLISTA_CONFIG.mobility.reverseSpeed;
+        const driveForward=sidewaysTurn?(ballista.speed<-.35?-backCrawl:crawl):forward;
+        const wheelSteer=sidewaysTurn?steer*Math.sign(driveForward)*BI_BYE_TURN.radius/BI_BYE_TURN.assistRadius:steer;
 
         const driveScale=biByeCondition(ballista).driveScale;
-        const baseSpeed=driveScale*forward*(forward>=0?BI_BYE_LLISTA_CONFIG.mobility.forwardSpeed:BI_BYE_LLISTA_CONFIG.mobility.reverseSpeed);
-        const ascent=Math.sin(ballista.chassisPitch??0)*Math.sign(forward);
-        const gradeScale=1-.55*Math.max(0,Math.min(1,ascent/Math.sin(22*Math.PI/180)));
-        const speed=baseSpeed*gradeScale*Math.cos(ballista.chassisPitch??0);
-        ballista.steer=steer;
-        const others=soFistSolids(room.soFistication);
-        for(const other of room.players?.values()??[]){if(other.alive&&other.id!==ballista.operatorId)others.push({center:[other.position.x,other.position.y+.9,other.position.z],size:[.9,1.8,.9]});}
+        const affliction=siegeDisasterImpairment(ballista,nowSec);
+        // Siege Blades is vehicle-on-vehicle combat: shorten travel without altering infantry modes.
+        const modeMobility=room.mode==='SIEGE_BLADES'?1.25:1;
+        const baseSpeed=modeMobility*driveScale*affliction.speed*driveForward*(driveForward>=0?BI_BYE_LLISTA_CONFIG.mobility.forwardSpeed:BI_BYE_LLISTA_CONFIG.mobility.reverseSpeed);
+        const ascent=Math.sin(ballista.chassisPitch??0)*Math.sign(driveForward);
+        const maxGradeSin=Math.sin(BI_BYE_TERRAIN.mobileGrade);
+        const gradeScale=1-.60*Math.max(0,Math.min(1,ascent/maxGradeSin));
+        const steepStall=driveScale<.55&&ascent>Math.sin(18*Math.PI/180)?0:1;
+        let speed=baseSpeed*gradeScale*steepStall*Math.cos(ballista.chassisPitch??0);
+        if((Math.abs(driveForward)<.05||steepStall===0)&&Math.abs(ballista.chassisPitch??0)>.18){
+          speed-=Math.sin(ballista.chassisPitch??0)*1.9;
+        }
+        ballista.steer=wheelSteer*affliction.steering;
+        // Other siege machines and architecture remain solid. Players are
+        // contacted by moving wheels, never included as immovable obstacles.
+        const others=getFleetSolids(room, ballista.id);
         const ctx=biByeTerrainContext(world,ballista,others),old={...ballista};
         const slices=Math.max(1,Math.ceil(Math.abs(speed*dt)/.05));
         for(let i=0;i<slices&&Math.abs(speed)>1e-5;i++){
-          const distance=speed*dt/slices,heading=ballista.heading-distance/BI_BYE_LLISTA_CONFIG.mobility.minTurningRadius*steer;
+          const distance=speed*dt/slices;
+          // (reverse turns tighter, though not the assisted turn: that already has its own circle)
+          const turnScale=distance<0&&!sidewaysTurn?(BI_BYE_LLISTA_CONFIG.mobility.reverseTurnScale??1):1;
+          const heading=ballista.heading-(distance*turnScale)/BI_BYE_LLISTA_CONFIG.mobility.minTurningRadius*ballista.steer;
           let moved=false;
           for(const h of [heading,ballista.heading]){
             const candidate={...ballista,heading:h,x:ballista.x-Math.sin(h)*distance,z:ballista.z-Math.cos(h)*distance};
@@ -750,15 +925,30 @@ export function stepBiByeLlista(room, ballista, dt, nowSec, world = room.world) 
               ballista.edgeBlocked=true;
               continue;
             }
-            const contact=biByeTerrainPose(candidate,ctx);if(!contact)continue;
+            const contact=biByeTerrainPose(candidate,ctx);
+            if(!contact||contact.y<ballista.y-.14){
+              const edgeSupport=biByeEdgeSupport(candidate,world);
+              if((contact||edgeSupport.offEdge)&&biByeTerrainClear({...candidate,y:ballista.y},ctx)){
+                Object.assign(ballista,{x:candidate.x,z:candidate.z,heading:candidate.heading});
+                ballista.grounded=false;ballista.airLaunchY=ballista.y;ballista.vy=0;
+                ballista.vx=-Math.sin(ballista.heading)*speed+(ballista.externalVelocity?.x??0);
+                ballista.vz=-Math.cos(ballista.heading)*speed+(ballista.externalVelocity?.z??0);
+                ballista.externalVelocity={x:0,z:0};
+                initSiegeEdgeFall(ballista,{vx:ballista.vx,vz:ballista.vz,heading:ballista.heading,...edgeSupport});
+                biByeStepAirborne(room,ballista,dt*(slices-i-1)/slices,nowSec,world,others);
+                moved=true;break;
+              }
+              continue;
+            }
             Object.assign(candidate,contact);
-            if(Math.abs(candidate.y-ballista.y)>.07||!biByeTerrainClear(candidate,ctx))continue;
+            if(Math.abs(candidate.y-ballista.y)>.14||!biByeTerrainClear(candidate,ctx))continue;
             Object.assign(ballista,{x:candidate.x,y:candidate.y,z:candidate.z,heading:candidate.heading,...contact});moved=true;break;
           }
-          if(!moved)break;
+          if(!moved||ballista.grounded===false)break;
         }
         ballista.speed=((ballista.x-old.x)*-Math.sin(ballista.heading)+(ballista.z-old.z)*-Math.cos(ballista.heading))/Math.max(dt,1e-6);
-        if(Math.abs(ballista.speed-speed)<1e-5)ballista.speed=speed;
+        // (unobstructed travel reports the commanded speed: the chord of a tight arc reads a hair short of it)
+        if(Math.abs(ballista.speed-speed)<1e-3*Math.max(1,Math.abs(speed)))ballista.speed=speed;
         if(Math.abs(ballista.speed)<1e-9)ballista.speed=0;
 
       } else {
@@ -775,10 +965,10 @@ export function stepBiByeLlista(room, ballista, dt, nowSec, world = room.world) 
   // separate from the driver's requested speed: ordinary input cannot erase
   // the shove in the following tick. Unoccupied machines obey it as well.
   const impulse=ballista.externalVelocity??{x:0,z:0};
-  if(ballista.mode==='MOBILE'&&Math.hypot(impulse.x,impulse.z)>SIEGE_IMPACT.restSpeed){
-    const others=soFistSolids(room.soFistication);
-    for(const other of room.players?.values()??[])if(other.alive&&other.id!==ballista.operatorId)
-      others.push({center:[other.position.x,other.position.y+.9,other.position.z],size:[.9,1.8,.9]});
+  if(ballista.grounded!==false&&ballista.mode==='MOBILE'&&Math.hypot(impulse.x,impulse.z)>SIEGE_IMPACT.restSpeed){
+    // A knock-on impulse likewise clears bodies without turning them into
+    // invisible walls in the ballista's obstacle solver.
+    const others=getFleetSolids(room, ballista.id);
     const ctx=biByeTerrainContext(world,ballista,others);
     const initiallyBlocked=!biByeTerrainClear(ballista,ctx);
     const slices=Math.max(1,Math.ceil(Math.hypot(impulse.x,impulse.z)*dt/.05));
@@ -791,17 +981,31 @@ export function stepBiByeLlista(room, ballista, dt, nowSec, world = room.world) 
           break;
         }
       const pose=biByeTerrainPose(next,ctx);
-      if(!pose||Math.abs(pose.y-ballista.y)>.07)break;
+      if(!pose||pose.y<ballista.y-.07){
+        const edgeSupport=biByeEdgeSupport(next,world);
+        if((pose||edgeSupport.offEdge)&&(!world?.edgeBoundary||edgeMachineProgressAllowed(getBiByeSolids(ballista),getBiByeSolids(next),world.edgeBoundary))&&biByeTerrainClear({...next,y:ballista.y},ctx)){
+          Object.assign(ballista,{x:next.x,z:next.z,grounded:false,airLaunchY:ballista.y,vy:0,vx:impulse.x,vz:impulse.z});
+          ballista.externalVelocity={x:0,z:0};
+          initSiegeEdgeFall(ballista,{vx:impulse.x,vz:impulse.z,heading:ballista.heading,...edgeSupport});
+          biByeStepAirborne(room,ballista,dt*(slices-i-1)/slices,nowSec,world,others);
+          break;
+        }
+        break;
+      }
+      if(pose.y-ballista.y>.07)break;
       const proposed={...next,...pose};
       let safe=biByeTerrainClear(proposed,ctx);
       // A piston contact can begin at the boundary of the ram's hit volumes.
       // Escape from an initial overlap is safe only if separating from the
       // ram AND clearing the permanent world + player obstacles.
-      if(!safe&&initiallyBlocked&&room.soFistication){
-        const ram=room.soFistication;
-        const away=Math.hypot(proposed.x-ram.x,proposed.z-ram.z)>
-          Math.hypot(ballista.x-ram.x,ballista.z-ram.z)+1e-6;
-        if(away) safe=biByeTerrainClear(proposed,biByeTerrainContext(world,proposed,others.filter(s=>s.kind!=='siege-chassis')));
+      if(!safe&&initiallyBlocked){
+        const overlapMachines=getFleetMachines(room).filter(m=>m&&m.id!==ballista.id&&!m.retired&&m.health>0&&m.mode!=='DESTROYED');
+        const awayFromAll=overlapMachines.length>0&&overlapMachines.every(m=>{
+          const curD=Math.hypot(ballista.x-m.x,ballista.z-m.z);
+          const nextD=Math.hypot(proposed.x-m.x,proposed.z-m.z);
+          return curD>4.8||nextD>curD+1e-6;
+        });
+        if(awayFromAll) safe=biByeTerrainClear(proposed,biByeTerrainContext(world,proposed,others.filter(s=>s.kind!=='siege-chassis')));
       }
       if(!safe){ballista.externalVelocity={x:0,z:0};break;}
       Object.assign(ballista,{x:proposed.x,y:proposed.y,z:proposed.z,chassisPitch:pose.chassisPitch,chassisRoll:pose.chassisRoll,wheelOffsets:pose.wheelOffsets});
@@ -814,10 +1018,14 @@ export function stepBiByeLlista(room, ballista, dt, nowSec, world = room.world) 
     ballista.externalVelocity={x:(ballista.externalVelocity?.x??0)*fade,z:(ballista.externalVelocity?.z??0)*fade};
   }else ballista.externalVelocity={x:0,z:0};
 
+  if(ballista.mode===BI_BYE_MODES.MOBILE)stepSiegeWheelContacts(
+    room,ballista,previousPose,dt,nowSec,'ballista',
+    biByeHitVolumes(ballista,nowSec),biByeHitVolumes(previousPose,nowSec-dt));
   const roll = biByeWheelTravel(previousPose, ballista, biByeWheelSteering(ballista.steer??0));
   ballista.wheelRolls = ballista.wheelRolls.map((v,i)=>v + (ballista.components[Object.keys(ballista.components)[i]].health > 0 ? roll[i] : 0));
 
   stepBiByeWeapons(room, ballista, dt, nowSec, {shotI:spawnShotI,shotII:spawnShotII,coupledAim:biByeCoupledAim,targetAim:biByeTargetAim});
+  stepBiByeSweep(room,ballista,dt,nowSec,SWEEP_WEAPONS);
 
 }
 
@@ -861,21 +1069,52 @@ export function stepBiByeProjectiles(room, dt, nowSec, world = room.world, { fil
       }
     }
 
-    const machine = room.biByeLlista;
-    if (machine) {
-      // The launching rail/limbs may initially contain their own bolt. Exempt
-      // that assembly only until it clears the rail, never the entire carriage.
-      const own = projectile.ballistaId === machine.id;
-      const railClearTime = projectile.subKind === 'conditioning' ? 1.65 / 48 : 3.75 / 55;
+    const railClearTime = projectile.subKind === 'conditioning' ? 1.65 / 48 : 3.75 / 55;
+    for (const m of getFleetMachines(room)) {
+      if (m.health <= 0 || m.retired) continue;
+      const own = projectile.ballistaId === m.id;
+      if (!own && projectile.ownerId && m.operatorId && areAllies(room, projectile.ownerId, m.operatorId)) continue;
       const assembly = own && nowSec - projectile.bornAt <= railClearTime + dt ? (projectile.subKind === 'conditioning' ? 'upper' : 'main') : null;
-      const hit = biByeFirstHit(machine, [before.x,before.y,before.z], [after.x,after.y,after.z], nowSec, 0, assembly);
-      if (hit) hits.push({...hit,kind:"machine",point:{x:hit.point[0],y:hit.point[1],z:hit.point[2]}});
+      const mKind = getMachineKind(m);
+      let hit = null;
+      let kind = 'machine';
+      if (mKind === 'so-fist-ication' || mKind === 'ram') {
+        kind = 'ram';
+        hit = soFistFirstHit(m, [before.x, before.y, before.z], [after.x, after.y, after.z], nowSec);
+      } else if (mKind === 'fight-and-flight' || mKind === 'flight') {
+        kind = 'flight';
+        hit = fightFlightFirstHit(m, [before.x, before.y, before.z], [after.x, after.y, after.z], projectile.radius ?? 0);
+      } else if (mKind === 'dragoon') {
+        kind = 'machine';
+        hit = dragOonFirstHit(m, [before.x, before.y, before.z], [after.x, after.y, after.z], projectile.radius ?? 0);
+      } else {
+        kind = 'machine';
+        hit = biByeFirstHit(m, [before.x, before.y, before.z], [after.x, after.y, after.z], nowSec, 0, assembly);
+      }
+      if (hit) {
+        hits.push({
+          ...hit,
+          kind,
+          targetMachine: m,
+          box: hit.box,
+          point: Array.isArray(hit.point) ? { x: hit.point[0], y: hit.point[1], z: hit.point[2] } : hit.point,
+        });
+      }
     }
-
-    const flightHit=fightFlightFirstHit(room.fightFlight,[before.x,before.y,before.z],[after.x,after.y,after.z],projectile.radius??0);
-    if(flightHit)hits.push({t:flightHit.t,kind:'flight',box:flightHit.box,point:{x:flightHit.point[0],y:flightHit.point[1],z:flightHit.point[2]}});
-    const ramHit=soFistFirstHit(room.soFistication,[before.x,before.y,before.z],[after.x,after.y,after.z],nowSec);
-    if(ramHit)hits.push({...ramHit,kind:'ram',point:{x:ramHit.point[0],y:ramHit.point[1],z:ramHit.point[2]}});
+    for (const med of medescisionsOf(room)) {
+      if (med.mode === 'DESTROYED' || med.health <= 0) continue;
+      if (projectile.ownerId && (med.operatorId === projectile.ownerId || medescisionAllies(room, med.operatorId, projectile.ownerId))) continue;
+      const hit = medescisionFirstHit(med, [before.x, before.y, before.z], [after.x, after.y, after.z], projectile.radius ?? 0, room);
+      if (hit) {
+        hits.push({
+          ...hit,
+          kind: 'medescision',
+          targetMachine: med,
+          box: hit.box,
+          point: Array.isArray(hit.point) ? { x: hit.point[0], y: hit.point[1], z: hit.point[2] } : hit.point,
+        });
+      }
+    }
 
     // 2. Ground terrain collision
     const ground = surfaceHeightAt(after.x, after.z, before.y, world);
@@ -897,6 +1136,7 @@ export function stepBiByeProjectiles(room, dt, nowSec, world = room.world, { fil
     for (const player of room.players.values()) {
       if (!player.alive || player.id === projectile.ownerId) continue;
       if (areAllies(room, projectile.ownerId, player.id)) continue;
+      if (projectile.subKind === 'conditioning' && (player.operatingMedescisionId || player.medescisionPatientOf || player.operatingDragOonId || player.aboardDragOonId)) continue;
       if (projectile.piercedVictimIds?.includes(player.id)) continue;
 
       const rad = projectile.radius ?? 0;
@@ -959,25 +1199,30 @@ export function stepBiByeProjectiles(room, dt, nowSec, world = room.world, { fil
           // Explosion remains at the actual bolt; unchanged falloff and guard.
           const impactAt=nowSec-flightDt+flightDt*first.t;
           detonateFrostBlast(room,projectile,impactPoint,nowSec,null,world,false,impactAt);
-          if(room.soFistication&&room.soFistication.operatorId!==projectile.ownerId&&
-             !areAllies(room,projectile.ownerId,room.soFistication.operatorId)&&
-             !frostHasCover(world,impactPoint,{x:room.soFistication.x,
-               y:room.soFistication.y+1,z:room.soFistication.z}))
-            blastSoFistication(room,room.soFistication,{point:impactPoint,
-              radius:projectile.blastRadius,damage:projectile.directDamage},
-              projectile.ownerId,'bibye-conditioning',nowSec);
-          if(machine?.id!==projectile.ballistaId)
-            blastBiByeLlista(room,machine,{point:impactPoint,
-              radius:projectile.blastRadius,damage:projectile.directDamage},
-              projectile.ownerId,'bibye-conditioning',nowSec,world?.solids??[]);
-          frostBlastFlight(room,room.fightFlight,projectile,impactPoint,nowSec,world);
+          const excludedMachines = [projectile.ballistaId];
+        if (first.targetMachine?.id) excludedMachines.push(first.targetMachine.id);
+        else if (first.kind === 'ram' && room.soFistication?.id) excludedMachines.push(room.soFistication.id);
+        else if (first.kind === 'flight' && room.fightFlight?.id) excludedMachines.push(room.fightFlight.id);
+        else if (first.kind === 'machine' && room.biByeLlista?.id) excludedMachines.push(room.biByeLlista.id);
+        blastFleet(room, { point: impactPoint, radius: projectile.blastRadius, damage: projectile.directDamage }, projectile.ownerId, 'bibye-conditioning', nowSec, excludedMachines);
           continue;
         }
         if(first.kind==='solid')damageStructureSolid(room,first.box,projectile.directDamage,projectile.ownerId,'bibye-conditioning',nowSec,{point:impactPoint});
-        if(first.kind==='ram')damageSoFistication(room,room.soFistication,projectile.directDamage,projectile.ownerId,'bibye-conditioning',nowSec,{componentId:first.box.componentId,point:impactPoint});
-        if(first.kind==='flight')damageFightFlight(room,room.fightFlight,projectile.directDamage,projectile.ownerId,'bibye-conditioning',nowSec,{componentId:first.box.componentId,point:impactPoint,steelMinimum:2});
-        if (first.kind === 'machine') damageBiByeLlista(room,machine,projectile.directDamage,projectile.ownerId,'bibye-conditioning',nowSec,{componentId:first.box.componentId,point:impactPoint});
-        else if (machine?.id !== projectile.ballistaId) blastBiByeLlista(room,machine,{point:impactPoint,radius:projectile.blastRadius,damage:projectile.directDamage},projectile.ownerId,'bibye-conditioning',nowSec);
+        if(first.targetMachine){
+          const tm=first.targetMachine;
+          const k=getMachineKind(tm);
+          damageFleetMachine(room,tm,projectile.directDamage,projectile.ownerId,'bibye-conditioning',nowSec,{componentId:first.box.componentId,point:impactPoint,...(k==='flight'?{steelMinimum:2}:{})});
+        }else{
+          if(first.kind==='ram'&&room.soFistication)damageSoFistication(room,room.soFistication,projectile.directDamage,projectile.ownerId,'bibye-conditioning',nowSec,{componentId:first.box.componentId,point:impactPoint});
+          if(first.kind==='flight'&&room.fightFlight)damageFightFlight(room,room.fightFlight,projectile.directDamage,projectile.ownerId,'bibye-conditioning',nowSec,{componentId:first.box.componentId,point:impactPoint,steelMinimum:2});
+          if(first.kind==='machine'&&room.biByeLlista)damageBiByeLlista(room,room.biByeLlista,projectile.directDamage,projectile.ownerId,'bibye-conditioning',nowSec,{componentId:first.box.componentId,point:impactPoint});
+        }
+        const excludedMachines = [projectile.ballistaId];
+        if (first.targetMachine?.id) excludedMachines.push(first.targetMachine.id);
+        else if (first.kind === 'ram' && room.soFistication?.id) excludedMachines.push(room.soFistication.id);
+        else if (first.kind === 'flight' && room.fightFlight?.id) excludedMachines.push(room.fightFlight.id);
+        else if (first.kind === 'machine' && room.biByeLlista?.id) excludedMachines.push(room.biByeLlista.id);
+        blastFleet(room, { point: impactPoint, radius: projectile.blastRadius, damage: projectile.directDamage }, projectile.ownerId, 'bibye-conditioning', nowSec, excludedMachines);
         detonateFrostBlast(room, projectile, impactPoint, nowSec, hitPlayer?.id, world, Boolean(first.parryContact));
         continue;
       }
@@ -989,12 +1234,23 @@ export function stepBiByeProjectiles(room, dt, nowSec, world = room.world, { fil
 
       for (const hit of hits) {
         // Solid world obstacle or ground decisively stops the physical bolt
-        if (hit.kind === 'solid' || hit.kind === 'ground' || hit.kind === 'machine' || hit.kind === 'ram' || hit.kind === 'flight') {
+        if (hit.kind === 'solid' || hit.kind === 'ground' || hit.kind === 'machine' || hit.kind === 'ram' || hit.kind === 'flight' || hit.kind === 'medescision') {
           if(hit.kind==='solid')damageStructureSolid(room,hit.box,projectile.directDamage,projectile.ownerId,'bibye-siege',nowSec,{point:hit.point});
-          if(hit.kind==='ram')damageSoFistication(room,room.soFistication,projectile.directDamage,projectile.ownerId,'bibye-siege',nowSec,{componentId:hit.box.componentId,point:hit.point});
-          if(hit.kind==='flight')damageFightFlight(room,room.fightFlight,projectile.directDamage,projectile.ownerId,'bibye-siege',nowSec,{componentId:hit.box.componentId,point:hit.point,steelMinimum:8});
-          if (hit.kind === 'machine') damageBiByeLlista(room,machine,projectile.directDamage,projectile.ownerId,'bibye-siege',nowSec,{componentId:hit.box.componentId,point:hit.point});
-          else if (machine?.id !== projectile.ballistaId) blastBiByeLlista(room,machine,{point:hit.point,radius:BI_BYE_LLISTA_CONFIG.shotII.shockwave.radius,damage:BI_BYE_LLISTA_CONFIG.shotII.shockwave.centerDamage},projectile.ownerId,'bibye-shockwave',nowSec);
+          if(hit.targetMachine){
+            const tm=hit.targetMachine;
+            const k=getMachineKind(tm);
+            damageFleetMachine(room,tm,projectile.directDamage,projectile.ownerId,'bibye-siege',nowSec,{componentId:hit.box.componentId,point:hit.point,...(k==='flight'?{steelMinimum:8}:{})});
+          }else{
+            if(hit.kind==='ram'&&room.soFistication)damageSoFistication(room,room.soFistication,projectile.directDamage,projectile.ownerId,'bibye-siege',nowSec,{componentId:hit.box.componentId,point:hit.point});
+            if(hit.kind==='flight'&&room.fightFlight)damageFightFlight(room,room.fightFlight,projectile.directDamage,projectile.ownerId,'bibye-siege',nowSec,{componentId:hit.box.componentId,point:hit.point,steelMinimum:8});
+            if(hit.kind==='machine'&&room.biByeLlista)damageBiByeLlista(room,room.biByeLlista,projectile.directDamage,projectile.ownerId,'bibye-siege',nowSec,{componentId:hit.box.componentId,point:hit.point});
+          }
+          const excludedMachines = [projectile.ballistaId];
+          if (hit.targetMachine?.id) excludedMachines.push(hit.targetMachine.id);
+          else if (hit.kind === 'ram' && room.soFistication?.id) excludedMachines.push(room.soFistication.id);
+          else if (hit.kind === 'flight' && room.fightFlight?.id) excludedMachines.push(room.fightFlight.id);
+          else if (hit.kind === 'machine' && room.biByeLlista?.id) excludedMachines.push(room.biByeLlista.id);
+          blastFleet(room,{point:hit.point,radius:BI_BYE_LLISTA_CONFIG.shotII.shockwave.radius,damage:BI_BYE_LLISTA_CONFIG.shotII.shockwave.centerDamage},projectile.ownerId,'bibye-shockwave',nowSec,excludedMachines);
           room.bibyeProjectiles.delete(projectile.id);
           projectileTerminated = true;
 
@@ -1155,11 +1411,23 @@ function detonateFrostBlast(room, projectile, point, nowSec, directVictimId = nu
     at: nowSec,
   });
 
+  const processedFlight = new Set();
+  for (const m of getFleetMachines(room)) {
+    const k = m.class ?? m.kind;
+    if (k === 'flight' || k === 'fight-and-flight') {
+      processedFlight.add(m.id);
+      frostBlastFlight(room, m, projectile, point, nowSec, world);
+    }
+  }
+  if (room.fightFlight && !processedFlight.has(room.fightFlight.id)) {
+    frostBlastFlight(room, room.fightFlight, projectile, point, nowSec, world);
+  }
+
   for (const victim of room.players.values()) {
     if (!victim.alive || victim.spawnProtectionUntil > nowSec) continue;
     // Proximity never makes the protected operator a second chassis target.
     if(projectile.proximityFrost&&
-      (victim.operatingBallistaId||victim.operatingRamId||victim.operatingFightFlightId))continue;
+      (victim.operatingBallistaId||victim.operatingRamId||victim.operatingFightFlightId||victim.operatingDragOonId||victim.aboardDragOonId||victim.operatingMedescisionId||victim.medescisionPatientOf))continue;
     if (victim.id === projectile.ownerId) continue;
     if (areAllies(room, projectile.ownerId, victim.id)) continue;
 
@@ -1201,7 +1469,9 @@ function detonateFrostBlast(room, projectile, point, nowSec, directVictimId = nu
     const contact={type:'bibyeFrostContact',ballistaId:projectile.ballistaId,projectileId:projectile.id,attackerId:projectile.ownerId,defenderId:victim.id,point,direct:Boolean(isDirect),exposure,at:nowSec};
     if(isDirect&&directParry){
       victim.parries=(victim.parries??0)+1;
-      room.events?.push({...contact,outcome:'parry',damage:0,staminaDrain:0});
+      const automatic=chivalryParries(victim,nowSec,{x:-projectile.velocity.x,z:-projectile.velocity.z});
+      if(automatic)payAutomaticParry(victim,nowSec);
+      room.events?.push({...contact,...(automatic?{automatic:true}:{}),outcome:'parry',damage:0,staminaDrain:0});
       continue;
     }
     if (guarded) {

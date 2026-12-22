@@ -1,6 +1,10 @@
 import * as THREE from 'three';
-import { oneHitBacklashRemaining } from '../../shared/src/oneHitInfusions.mjs';
 import { createConductDischarge, updateConductAppearance, ConductHandEffects } from './ConductVisuals.mjs';
+import { DisasterElementEffects } from './DisasterElementEffects.mjs';
+import { windbladePosition, windbladeSurfacePoint, windbladeLevelBasis } from './disasterWavePresentation.mjs';
+import { groundFootprintWarp, fieldStrength } from '../../shared/src/oneHitStatus.mjs';
+import {makeWakeVisual, updateWakeVisual, disposeWakeVisual} from './disasterWakeGeometry.mjs';
+import {fullSteelWakeExitOpacity} from './disasterWakeGeometryData.mjs';
 
 // Live Castleward presentation. Purely cosmetic: damage, Steel, infusions and
 // teleport positions are owned by the shared simulation and come over snapshots.
@@ -24,6 +28,100 @@ const M=(color,opacity=.84)=>new THREE.MeshBasicMaterial({color,transparent:true
 const v=p=>new THREE.Vector3(p.x,p.y,p.z);
 const clamp=(x,min,max)=>Math.max(min,Math.min(max,x));
 
+// The Windblade is a HORIZONTAL, vaulted pressure front. Its transparent
+// top and underside form an airy 3D shock sheet, tapering into a turbulent
+// wake. It is not a vertical sword-cut crescent, a dense solid projectile,
+// or several detached arcs. Local +Z is yaw-only; translation follows full 3D flight.
+// Fire widens it through the existing wave range multiplier.
+const WAVE_SEGMENTS=36,WAVE_SLICES=7;
+function windbladeTint(tiers,t,u,edge=false){
+  const c=new THREE.Color(edge?0xf8fff7:0xdbeeda),
+    white=new THREE.Color(0xfaffee),lime=new THREE.Color(0xa7f16d),
+    frost=new THREE.Color(0xa8e5ff),fire=new THREE.Color(0xffa356),
+    steel=new THREE.Color(0xa6b0b4),lightning=new THREE.Color(0xffe784);
+  const gale=Number(tiers.gale??0);
+  if(gale)c.lerp(edge?white:lime,(gale===2?.82:.60)*(.45+.55*u));
+  if(tiers.steel)c.lerp(steel,tiers.steel===2?.55:.34);
+  if(tiers.fire)c.lerp(fire,(tiers.fire===2?.81:.57)*(.2+.8*(1-u))*(.72+.28*t));
+  if(tiers.frost)c.lerp(frost,(tiers.frost===2?.75:.5)*(.35+.65*Math.abs(t-.5)*2));
+  if(tiers.lightning)c.lerp(lightning,(tiers.lightning===2?.45:.25)*(.35+.65*Math.sin(t*23)**2));
+  return c;
+}
+function pressureWake(tiers={}){
+  const positions=[],colors=[],index=[];
+  const gale=Number(tiers.gale??0);
+  const presence=gale===2?1:gale===1?.82:.62;
+  for(const side of [1,-1]){
+    const offset=positions.length/3;
+    for(let i=0;i<=WAVE_SEGMENTS;i++){
+      const t=i/WAVE_SEGMENTS;
+      const span=Math.sin(Math.PI*t);
+      for(let j=0;j<=WAVE_SLICES;j++){
+        const u=j/WAVE_SLICES,point=windbladeSurfacePoint(t,u,side);
+        positions.push(point.x,point.y,point.z);
+        const color=windbladeTint(tiers,t,u);
+        const alpha=presence*.46*Math.pow(1-u,1.35)*(.20+.8*span);
+        colors.push(color.r,color.g,color.b,alpha);
+        if(i&&j){
+          const row=WAVE_SLICES+1;
+          const a=offset+(i-1)*row+j-1,b=offset+i*row+j-1;
+          index.push(a,a+1,b,a+1,b+1,b);
+        }
+      }
+    }
+  }
+  const geometry=new THREE.BufferGeometry();
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,4));
+  geometry.setIndex(index);
+  return geometry;
+}
+function pressureEdge(tiers={}){
+  const positions=[],colors=[],index=[],steps=36;
+  for(let i=0;i<=steps;i++){
+    const t=i/steps;
+    const p=windbladeSurfacePoint(t,0,0);
+    const back=windbladeSurfacePoint(t,.105,0);
+    const thickness=(.025+.055*Math.sin(Math.PI*t));
+    for(const [point,dy,edge] of [[p,thickness,0],[p,-thickness,0],[back,0,1]]){
+      positions.push(point.x,point.y+dy,point.z);
+      const color=windbladeTint(tiers,t,edge?.15:0,true);
+      colors.push(color.r,color.g,color.b);
+    }
+    if(i){
+      const a=(i-1)*3,b=i*3;
+      index.push(a,a+1,b,a+1,b+1,b,a+1,a+2,b+1,a+2,b+2,b+1);
+    }
+  }
+  const geometry=new THREE.BufferGeometry();
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  geometry.setIndex(index);
+  return geometry;
+}
+export function swordWave(tiers={}){
+  const group=new THREE.Group(),body=new THREE.Group();
+  const wake=new THREE.Mesh(pressureWake(tiers),new THREE.MeshBasicMaterial({
+    vertexColors:true,transparent:true,depthWrite:false,
+    side:THREE.DoubleSide,opacity:1,
+  }));
+  wake.name='Windblade continuous pressure wake';
+  wake.renderOrder=1;
+  const edge=new THREE.Mesh(pressureEdge(tiers),new THREE.MeshBasicMaterial({
+    vertexColors:true,transparent:true,opacity:tiers.steel?.87:.76,
+    depthWrite:false,side:THREE.DoubleSide,
+  }));
+  edge.name='Windblade leading pressure front';
+  edge.renderOrder=2;
+  body.add(wake,edge);
+  body.scale.setScalar((tiers.fire??0)>=1?1.85/.9:1);
+  group.add(body);
+  group.userData.breathe=clock=>{
+    wake.material.opacity=.90+.1*Math.sin(clock*7);
+  };
+  return group;
+}
+
 export class OneHitLiveEffects {
   constructor(scene,remotePlayers=null,weapon=null) {
     this.scene=scene;
@@ -34,20 +132,41 @@ export class OneHitLiveEffects {
     scene.add(this.root);
     this.transients=[];
     this.waves=new Map();
+    this.wakeTrails=new Map();
     this.resolvedWaves=new Map();
     this.auras=new Map();
     this.zones=new Map();
     this.statuses=new Map();
-    this.reticle=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3()]),
+    this.reticle=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3(),new THREE.Vector3(),new THREE.Vector3()]),
       new THREE.LineBasicMaterial({color:0xffd65d,transparent:true,opacity:.86,depthWrite:false}));
     this.reticle.frustumCulled=false;
     this.reticle.visible=false;
     this.root.add(this.reticle);
+    // The old single line was difficult to read in three dimensions,
+    // particularly when aiming ABOVE or BEHIND the current facing. A target
+    // glyph marks the actual server-planned destination in world space.
+    this.teleportTarget=new THREE.Group();
+    this.teleportTarget.name='Disaster teleport destination (3D aim)';
+    this.teleportTarget.visible=false;
+    const destinationMaterial=new THREE.MeshBasicMaterial({
+      color:0xffd65d,transparent:true,opacity:.83,depthWrite:false,
+      side:THREE.DoubleSide
+    });
+    const destinationShape=new THREE.Mesh(new THREE.OctahedronGeometry(.21,0),destinationMaterial);
+    const horizon=new THREE.Mesh(new THREE.TorusGeometry(.46,.024,5,32),
+      destinationMaterial.clone());
+    horizon.rotation.x=Math.PI/2;
+    const meridian=new THREE.Mesh(new THREE.TorusGeometry(.46,.024,5,32),
+      destinationMaterial.clone());
+    this.teleportTarget.add(destinationShape,horizon,meridian);
+    this.root.add(this.teleportTarget);
     this.conductHands=new Map();
     this.visualClock=0;
     this.density=1;
+    // gathering, eruption, fields and statuses: the elements themselves
+    this.elements=new DisasterElementEffects(this.root,remotePlayers);
   }
-  setDensity(density) { this.density=clamp(Number(density)||.45,.45,1); }
+  setDensity(density) { this.density=clamp(Number(density)||.45,.45,1);this.elements.setDensity(this.density); }
   #detail(count) { return Math.max(2,Math.round(count*this.density)); }
   #add(mesh,ttl,velocity=null,spin=0) {
     if(this.transients.length>=185){
@@ -72,115 +191,138 @@ export class OneHitLiveEffects {
     return this.#add(m,ttl,velocity,spin);
   }
   #fork(origin,direction,length,ttl,strength=1) {
-    const sideways=new THREE.Vector3(-direction.z,.08,direction.x).normalize();
-    const points=[];
-    for(let i=0;i<=6;i++)points.push(origin.clone().addScaledVector(direction,length*i/6)
-      .addScaledVector(sideways,(i===0||i===6?0:(i%2?1:-1))*.14*strength));
-    const line=(p,c,o)=>new THREE.Line(new THREE.BufferGeometry().setFromPoints(p),
-      new THREE.LineBasicMaterial({color:c,transparent:true,opacity:o,depthWrite:false}));
-    this.#add(line(points,0xffd552,.97),ttl);
-    this.#add(line([points[2],points[3].clone().addScaledVector(sideways,.24),points[4].clone().addScaledVector(sideways,.57)],
-      0xfff1ab,.88),ttl*.77);
+    this.elements.bolt(origin,origin.clone().addScaledVector(direction.clone().normalize(),length),
+      {width:.026*strength,ttl,forks:1});
   }
-  #burst(point,tiers={},form='ground',normal=null) {
-    const p=v(point),ground=form==='ground'||normal?.[1]>.6;
-    const rocks=this.#detail(18),slabs=this.#detail(12);
-    if(ground)for(let i=0;i<rocks;i++){
-      const a=i*TAU/rocks,span=1.4+(i%5)*.45,size=.11+(i%5)*.05;
-      const velocity=new THREE.Vector3(Math.cos(a)*span,1.65+(i%4)*.68,Math.sin(a)*span);
-      this.#particle(STONE_SHAPE,STONE,p.clone().add(new THREE.Vector3(Math.cos(a)*.65,.12,Math.sin(a)*.65)),
-        [size,size*.85,size],.85,{velocity,gravity:10,spin:3,opacity:1});
-    }
-    if(ground&&form==='ground')for(let i=0;i<slabs;i++){
-      const a=i*TAU/slabs+(i%2)*.085,dist=1.4+.47*(i%4);
+  #burst(point,tiers={},form='ground') {
+    // the ground itself: slabs heaved up round where the blade went in (more of them, further out, for Steel).
+    // Thrown stone, dust and every element's own eruption are DisasterElementEffects'.
+    if(form!=='ground')return;
+    const p=v(point),steel=tiers.steel??0;
+    const slabs=this.#detail(steel===2?22:steel===1?16:12);
+    for(let i=0;i<slabs;i++){
+      const a=i*TAU/slabs+(i%2)*.085,dist=(1.4+.47*(i%4))*(steel===2?1.35:1);
       const slab=new THREE.Mesh(STONE_SHAPE,new THREE.MeshStandardMaterial({color:i%2?0x746b60:0x8a8072,roughness:.9}));
-      slab.scale.set(.30+(i%3)*.06,.22+(i%4)*.08,.36+(i%3)*.04);
+      slab.scale.set(.30+(i%3)*.06,.22+(i%4)*.08,.36+(i%3)*.04).multiplyScalar((steel===2?.95:.8)*(.75+(i%5)*.1));
       slab.position.set(p.x+Math.cos(a)*dist,p.y-.15,p.z+Math.sin(a)*dist);
       slab.rotation.set(Math.sin(a)*.33,a,Math.cos(a)*.4);
-      slab.userData.oneHitSlab={groundY:p.y-.2,topY:p.y+.16+(i%4)*.09};
+      slab.userData.oneHitSlab={groundY:p.y-.2,topY:p.y+.16+(i%4)*.09+(steel?.12:0)};
       this.#add(slab,1.35);
     }
-    const pressure=this.#particle(SWEEP,tiers.gale?0x9cf1bd:0xd1c9ba,
-      p.clone().add(new THREE.Vector3(0,.12,0)),[.89,.89,.52],.45,{grow:2.15,opacity:.5});
-    if(ground)pressure.quaternion.setFromUnitVectors(Z,Y);
-    else if(normal)pressure.quaternion.setFromUnitVectors(Z,new THREE.Vector3(...normal).normalize());
-    if(tiers.fire){
-      const full=tiers.fire===2;
-      this.#particle(EMBER,0xffedaf,p.clone().add(new THREE.Vector3(0,.48,0)),[.48,.62,.48],.17,{grow:1.8});
-      for(let i=0;i<this.#detail(full?18:10);i++){
-        const a=i*2.39996,r=.45+(i%4)*.19;
-        const outward=new THREE.Vector3(Math.cos(a),.22+(i%6)*.11,Math.sin(a));
-        const start=p.clone().addScaledVector(outward,r);
-        const flame=this.#particle(i%3?SHARD:EMBER,[0xffdc77,0xff8032,0xd84225][i%3],start,
-          [.075+(i%3)*.035,.26+(i%4)*.105,.105],.36+(i%5)*.095,
-          {velocity:outward.clone().multiplyScalar(full?5.1:3.4),gravity:3,spin:1.3,grow:.55,opacity:.81});
-        flame.quaternion.setFromUnitVectors(Y,outward.normalize());
-        if(i%3===0)this.#particle(SMOKE,0x422d25,start,[.37,.41,.37],1.38+(i%2)*.2,
-          {velocity:new THREE.Vector3(Math.cos(a)*.65,.95,Math.sin(a)*.65),grow:1.6,opacity:.34});
-      }
-    }
-    if(tiers.frost)for(let i=0;i<this.#detail(tiers.frost===2?11:6);i++){
-      const a=i*2.39996,dir=new THREE.Vector3(Math.cos(a),.64+(i%3)*.34,Math.sin(a));
-      const shard=this.#particle(SHARD,i%3===0?0xe8fdff:0x7ed7f5,p.clone().addScaledVector(dir,.48),
-        [.11+(i%3)*.035,.48+(i%4)*.25,.14],.75+(i%3)*.1,
-        {velocity:dir.clone().multiplyScalar(2),gravity:4,spin:1.7,opacity:.78});
-      shard.quaternion.setFromUnitVectors(Y,dir.normalize());
-    }
-    if(tiers.gale)for(let i=0;i<this.#detail(tiers.gale===2?5:3);i++){
-      const arc=this.#particle(SWEEP,i%2?0xedfff0:0x7de5aa,p.clone().add(new THREE.Vector3(0,.36+i*.18,0)),
-        [.68+i*.095,.68+i*.095,.33],.43+i*.065,{grow:1.72,spin:6-i*.6,opacity:.52});
-      arc.rotation.set(1.22+i*.12,i*.86,.24*i);
-    }
-    const forks=this.#detail(tiers.lightning===2?8:4);
-    if(tiers.lightning)for(let i=0;i<forks;i++){
-      const a=i*TAU/forks;
-      this.#fork(p.clone().add(new THREE.Vector3(0,.18,0)),new THREE.Vector3(Math.cos(a),.16+(i%3)*.3,Math.sin(a)),
-        2+(i%4)*.46, .21+(i%4)*.06);
-    }
   }
-  setChargeGuide(origin,plan) {
+  setChargeGuide(origin,plan,{pitch=0,vertical=false}={}) {
     this.reticle.visible=Boolean(origin&&plan);
+    this.teleportTarget.visible=this.reticle.visible;
     if(!this.reticle.visible)return;
     const pos=this.reticle.geometry.attributes.position;
-    pos.setXYZ(0,origin.x,origin.y+1,origin.z);
-    pos.setXYZ(1,plan.end.x,plan.end.y+1,plan.end.z);
+    // Draw the line from the caster's eye TO the actual landing surface
+    // when looking downward with Full Gale. A level, eye-to-eye line would
+    // falsely suggest a horizontal teleport even though the feet land ahead.
+    const groundlocked=!vertical;
+    const groundward=vertical&&pitch<-.04&&plan.grounded;
+    const eye=1.45,mark=groundlocked?.24:groundward?.24:eye;
+    pos.setXYZ(0,origin.x,origin.y+eye,origin.z);
+    if(groundlocked){
+      // The line lies close to the caster's GROUND, not in the air at the
+      // current pitch. It travels horizontally and then descends to the
+      // supported destination if the aimed terrain lies below a ledge.
+      pos.setXYZ(1,origin.x,origin.y+.24,origin.z);
+      pos.setXYZ(2,plan.end.x,origin.y+.24,plan.end.z);
+      pos.setXYZ(3,plan.end.x,plan.end.y+.24,plan.end.z);
+    }else{
+      pos.setXYZ(1,plan.end.x,plan.end.y+mark,plan.end.z);
+      pos.setXYZ(2,plan.end.x,plan.end.y+mark,plan.end.z);
+      pos.setXYZ(3,plan.end.x,plan.end.y+mark,plan.end.z);
+    }
     pos.needsUpdate=true;
-    this.reticle.material.color.setHex(plan.legal?0xffd65d:0xc16a3a);
+    const color=plan.legal?0xffd65d:0xc16a3a;
+    this.reticle.material.color.setHex(color);
     this.reticle.material.opacity=plan.legal?.87:.31;
+    this.teleportTarget.position.set(plan.end.x,plan.end.y+mark,plan.end.z);
+    for(const child of this.teleportTarget.children){
+      child.material.color.setHex(color);
+      child.material.opacity=plan.legal?.83:.3;
+    }
+  }
+  #stepWakeTrails(snapshot,now){
+    const seen=new Set();
+    for(const field of snapshot?.oneHitFields??[]){
+      if(!field.trail||now>=field.until)continue;
+      seen.add(field.id);
+      let mesh=this.wakeTrails.get(field.id);
+      if(!mesh){
+        mesh=makeWakeVisual(field.tiers);
+        this.root.add(mesh);
+        this.wakeTrails.set(field.id,mesh);
+      }
+      // Store only the last authoritative visual shape and expiry. There is
+      // no extra collision/damage field after the server removes this one.
+      mesh.userData.lastWakeField=field;
+      mesh.userData.wakeExpiresAt=field.until;
+      mesh.userData.fullSteelWake=Boolean(field.steelLocked||field.tiers?.steel===2);
+      mesh.userData.fadeStartedAt=null;
+      updateWakeVisual(mesh,field,fieldStrength(field,now),this.visualClock);
+    }
+    for(const [id,mesh] of this.wakeTrails)if(!seen.has(id)){
+      const state=mesh.userData;
+      // Full Steel alone stays fully dense until it expires. When expiry
+      // arrives, leave its LAST rendered shape for a rapid cosmetic fade.
+      // A field removed unexpectedly before expiry is discarded normally.
+      const expired=Number.isFinite(state.wakeExpiresAt)&&now>=state.wakeExpiresAt-.05;
+      if(state.fullSteelWake&&expired&&state.lastWakeField){
+        state.fadeStartedAt??=this.visualClock;
+        const opacity=fullSteelWakeExitOpacity(this.visualClock-state.fadeStartedAt);
+        if(opacity>.005){
+          updateWakeVisual(mesh,state.lastWakeField,opacity,this.visualClock);
+          continue;
+        }
+      }
+      disposeWakeVisual(mesh);
+      this.wakeTrails.delete(id);
+    }
   }
   #stepZones(snapshot,now) {
     const seen=new Set();
     for(const zone of snapshot?.oneHitBurnZones??[]){
-      if(zone.until<=now)continue;
+      if(zone.until<=now||zone.air)continue;
+      // Mid-air Fire has only suspended flames: never draw a floating
+      // scorch disc. Ground scorch matches its server-owned directional
+      // footprint, including the forward-extended Fire infusion.
       seen.add(zone.id);
       let obj=this.zones.get(zone.id);
       if(!obj){
         obj=new THREE.Group();obj.position.copy(v(zone.position));
-        const rim=new THREE.Mesh(FIRE_FOOTPRINT,M(0xff9a52,.54));
-        rim.rotation.x=-Math.PI/2;rim.position.y=.057;rim.scale.setScalar(zone.radius);
-        const coals=new THREE.Mesh(new THREE.CircleGeometry(zone.radius,48),M(0x532d1a,.33));
+        // The old dark CircleGeometry barely read as a burning patch and
+        // hid the 32% forward extension under scattered Fire particles.
+        // Both a faint heated interior and a glowing perimeter are now
+        // warped to the SAME real 4.6m + directional game collision rim.
+        const warpGround=(geometry)=>{
+          const positions=geometry.getAttribute('position');
+          for(let i=0;i<positions.count;i++){
+            const warp=groundFootprintWarp(positions.getX(i),-positions.getY(i),
+              zone.radius,zone.yaw);
+            positions.setXY(i,warp.x,-warp.z);
+          }
+          positions.needsUpdate=true;
+          geometry.computeBoundingSphere();
+          return geometry;
+        };
+        const coals=new THREE.Mesh(
+          warpGround(new THREE.CircleGeometry(zone.radius,64)),
+          M(0x70402a,.37));
         coals.rotation.x=-Math.PI/2;coals.position.y=.042;
-        const tongues=new THREE.InstancedMesh(EMBER,M(0xffa448,.78),19);
-        tongues.frustumCulled=false;
-        for(let i=0;i<19;i++)tongues.setColorAt(i,new THREE.Color([0xffb965,0xff742f,0xd94d26][i%3]));
-        obj.add(coals,rim,tongues);
+        coals.name='Full Fire elongated heated ground';
+        const rim=new THREE.Mesh(
+          warpGround(new THREE.RingGeometry(zone.radius*.79,zone.radius,64)),
+          M(0xff742b,.29));
+        rim.rotation.x=-Math.PI/2;rim.position.y=.053;
+        rim.name='Full Fire true outer burn boundary';
+        obj.add(coals,rim);
         this.root.add(obj);this.zones.set(zone.id,obj);
       }
-      const left=clamp((zone.until-now)/4,0,1);
-      const [coals,rim,tongues]=obj.children;
-      coals.material.opacity=.17+.24*left;
-      rim.material.opacity=.28+.36*left;
-      tongues.material.opacity=.36+.47*left;
-      tongues.count=7+Math.ceil(left*12*this.density);
-      for(let i=0;i<tongues.count;i++){
-        const a=i*2.39996,r=zone.radius*(.19+((i*7)%18)/24);
-        const gust=.77+.23*Math.sin(now*11+i*3);
-        matrix.position.set(Math.sin(a)*r,.13+(i%4)*.09*left,Math.cos(a)*r);
-        matrix.rotation.set(.15*Math.sin(now*6+i),a,.25*Math.cos(now*7+i));
-        matrix.scale.set(.13+.15*left,(.18+.45*left)*gust,.12+.12*left);
-        matrix.updateMatrix();tongues.setMatrixAt(i,matrix.matrix);
-      }
-      tongues.instanceMatrix.needsUpdate=true;
+      const left=clamp((zone.until-now)/Math.max(.01,zone.until-zone.bornAt),0,1);
+      obj.children[0].material.opacity=.19+.18*left;
+      obj.children[1].material.opacity=.07+.29*left;
     }
     for(const [id,obj] of this.zones)if(!seen.has(id)){this.#discard(obj);this.zones.delete(id);}
   }
@@ -188,28 +330,25 @@ export class OneHitLiveEffects {
     const seen=new Set();
     for(const player of snapshot?.players??[]){
       if(!player.alive)continue;
-      const frozen=(player.oneHitFrozenUntil??0)>now,slow=(player.oneHitFrostSlow?.until??0)>now;
-      const backlash=oneHitBacklashRemaining(player.electricalBacklash,now);
-      if(!slow&&!frozen&&backlash<=0)continue;
+      const frozen=(player.oneHitFrozenUntil??0)>now;
+      if(!frozen)continue;
       seen.add(player.id);
       let entry=this.statuses.get(player.id);
       if(!entry){
-        const root=new THREE.Group(),ice=new THREE.Group(),mist=new THREE.Mesh(FIRE_FOOTPRINT,M(0xb9e8ff,.5));
-        mist.rotation.x=-Math.PI/2;mist.position.y=.09;mist.scale.setScalar(.68);
+        const root=new THREE.Group(),ice=new THREE.Group();
         for(let i=0;i<7;i++){
           const a=i*TAU/7,mesh=new THREE.Mesh(SHARD,M(i%3===0?0xe7fbff:0x83cafa,.66));
           mesh.position.set(Math.cos(a)*.38,.67+(i%3)*.19,Math.sin(a)*.38);
           mesh.scale.set(.22,1.32+(i%3)*.24,.21);mesh.rotation.set(.32*Math.sin(a),a,-.33*Math.cos(a));
           ice.add(mesh);
         }
-        root.add(ice,mist);this.root.add(root);
-        entry={root,ice,mist,wasFrozen:false,sparkAt:0};this.statuses.set(player.id,entry);
+        root.add(ice);this.root.add(root);
+        entry={root,ice,wasFrozen:false};this.statuses.set(player.id,entry);
       }
       const shell=player.id===this.remotePlayers?.localId?this.remotePlayers.self:this.remotePlayers?.rigs?.get(player.id);
       const position=shell?.root?.visible?shell.root.position:player.position;
       entry.root.position.copy(position);
       entry.ice.visible=frozen;
-      entry.mist.visible=slow||frozen;
       const freezeAge=.9-Math.max(0,(player.oneHitFrozenUntil??0)-now);
       if(frozen)entry.ice.scale.setScalar(clamp(.36+freezeAge*7, .36,1));
       if(entry.wasFrozen&&!frozen)for(let i=0;i<5;i++){
@@ -218,25 +357,14 @@ export class OneHitLiveEffects {
           {velocity:new THREE.Vector3(Math.cos(a)*1.6,1.6,Math.sin(a)*1.6),gravity:6,spin:5});
       }
       entry.wasFrozen=frozen;
-      if(backlash>.1&&this.visualClock>entry.sparkAt){
-        entry.sparkAt=this.visualClock+.28;
-        const a=this.visualClock*13+player.position.x;
-        this.#fork(v(position).add(new THREE.Vector3(Math.cos(a)*.42,.64,Math.sin(a)*.42)),
-          new THREE.Vector3(-Math.cos(a),.92,-Math.sin(a)),.64+backlash/24,.15);
-      }
     }
     for(const [id,entry] of this.statuses)if(!seen.has(id)){this.#discard(entry.root);this.statuses.delete(id);}
   }
-  #flash(point,tiers={}) {
+  #flash(point) {
     const center=v(point).add(new THREE.Vector3(0,.63,0));
     for(let i=0;i<5;i++){
       const a=i*TAU/5;
       this.#fork(center,new THREE.Vector3(Math.cos(a),.45+i*.19,Math.sin(a)),.72+i*.055,.19);
-    }
-    for(const [i,[id,color]] of ELEMENTS.entries())if(tiers[id]>0){
-      const arc=this.#particle(SWEEP,color,center.clone().add(new THREE.Vector3(0,i*.09,0)),
-        [.48+i*.06,.6,.31],.25,{grow:.58,spin:3,opacity:.43});
-      arc.rotation.set(1.07,i*.72,i*.85);
     }
   }
   #conduct(origin,end,handOrigin=null){
@@ -245,7 +373,8 @@ export class OneHitLiveEffects {
     const bolt=createConductDischarge(origin,end,{handOrigin});
     this.#add(bolt,1);
   }
-  event(event){
+  event(event,snapshot=null){
+    this.elements.event(event,snapshot);
     if(event.type==='oneHitImpact'){
       if(event.impactId){
         if(this.resolvedWaves.has(event.impactId))return;
@@ -253,9 +382,17 @@ export class OneHitLiveEffects {
         const old=this.waves.get(event.impactId);
         if(old){this.#discard(old);this.waves.delete(event.impactId);}
       }
-      this.#burst(event.point,event.tiers,event.form,event.normal);
+      this.#burst(event.point,event.tiers,event.form);
     }
     if(event.type==='oneHitTeleport')this.#flash(event.to,event.tiers);
+    if(event.type==='oneHitLightningGroundStrike'){
+      // The visible main bolt is now ONE uninterrupted mesh built by
+      // DisasterElementEffects.impact using the authoritative
+      // oneHitImpact.lightningGroundPoint. Rendering another strand here
+      // made the lightning seem to stop/restart at the aerial explosion.
+      // Keep only the small genuine ground-contact flash.
+      this.#flash(event.point);
+    }
     if(event.type==='lineConductDischarge'){
       // The wire's far endpoint is authoritative, but its visible source
       // emerges from the REAL Sorcery socket rather than the server's
@@ -309,31 +446,35 @@ export class OneHitLiveEffects {
       tracked.add(wave.id);
       let mesh=this.waves.get(wave.id);
       if(!mesh){
-        mesh=new THREE.Group();
-        const colors=[0xedfff1,0x83e5af,...ELEMENTS.filter(([id])=>wave.tiers?.[id]>0).map(([,color])=>color)];
-        for(let i=0;i<colors.length;i++){
-          const edge=new THREE.Mesh(SWEEP,M(colors[i],i===0?.94:i===1?.72:.64));
-          edge.scale.set(1.28-i*.095,.71-i*.052,.88);
-          edge.rotation.set(i%2?.21:-.14,.14,i*.25-.32);
-          edge.position.set(0,.03*i,-i*.16);mesh.add(edge);
-        }
+        mesh=swordWave(wave.tiers);
         this.root.add(mesh);this.waves.set(wave.id,mesh);
       }
-      mesh.position.copy(wave.position);
+      const rendered=windbladePosition(wave,snapshot?.serverTime,now);
+      mesh.position.set(rendered.x,rendered.y,rendered.z);
       if(mesh.userData.snapshot!==snapshot?.serverTime){
         mesh.userData.snapshot=snapshot?.serverTime;
-        mesh.quaternion.setFromUnitVectors(Z,v(wave.direction).normalize());
+        // The broad axis stays level even on rising, falling and vertical shots.
+        const basis=windbladeLevelBasis(wave.direction,mesh.userData.levelRight);
+        mesh.userData.levelRight=basis.right;
+        mesh.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(
+          v(basis.right),v(basis.up),v(basis.forward)));
       }
-      // Extrapolate by at most a small fraction of a tick. The collision
-      // event snaps to the authoritative point and removes the travelling mesh.
-      const age=clamp(now-(snapshot?.serverTime??now),0,.018)*(wave.tiers.lightning?48:28);
-      mesh.position.x+=wave.direction.x*age;mesh.position.y+=wave.direction.y*age;mesh.position.z+=wave.direction.z*age;
-      mesh.rotateZ(frame*2.25);
+      // Use the same smooth, bounded flight prediction for the pressure
+      // sheet and all particles. Impact still removes it at server contact.
+      // (one blade of air, held as it was cut: its pressure arcs breathe behind it; nothing spins)
+      mesh.userData.breathe?.(this.visualClock);
+      this.elements.waveBody(wave,mesh,frame);
     }
+    this.#stepWakeTrails(snapshot,now);
     this.#stepZones(snapshot,now);
     this.#stepStatuses(snapshot,now);
     for(const [id,mesh] of this.waves)if(!tracked.has(id)){
       this.#discard(mesh);this.waves.delete(id);
+    }
+    if(this.teleportTarget.visible){
+      this.teleportTarget.rotation.y+=frame*.9;
+      const pulse=1+.07*Math.sin(this.visualClock*6);
+      this.teleportTarget.scale.setScalar(pulse);
     }
     // Third-person Spellblades use the SAME actual left Sorcery hand socket.
     // A local first-person hand uses WeaponView's own socket-attached emitter.
@@ -363,53 +504,19 @@ export class OneHitLiveEffects {
       if(electrified.has(id))continue;
       entry.effect.dispose();this.conductHands.delete(id);
     }
-    const charging=new Set();
-    for(const player of snapshot?.players??[]){
-      const state=player.ultimateState;
-      if(state?.id!=='one_hit_of_wonders'||state.phase!=='startup'||!player.alive)continue;
-      charging.add(player.id);
-      const tiers=state.preparedTiers??player.oneHitInfusions??{};
-      let glow=this.auras.get(player.id);
-      if(!glow){
-        glow=new THREE.Group();this.root.add(glow);this.auras.set(player.id,glow);
-      }
-      // Rebuild only when a distinct stage combination is selected.
-      const key=ELEMENTS.map(([id])=>String(tiers[id]||0)).join('');
-      if(glow.userData.key!==key){
-        for(const old of [...glow.children])this.#discard(old);
-        glow.userData.key=key;
-        glow.add(new THREE.Mesh(new THREE.TorusGeometry(.74,.03,4,32),M(0xc2bfba,.42)));
-        for(const [element,color]of ELEMENTS)if((tiers[element]??0)>0){
-          const tier=tiers[element];
-          const ring=new THREE.Mesh(new THREE.TorusGeometry(
-            tier===2?1.05:.88,.04,4,32),M(color,tier===2?.8:.48));
-          ring.rotation.z=(ELEMENTS.findIndex(([id])=>id===element)+1)*.31;
-          glow.add(ring);
-        }
-      }
-      glow.position.set(player.position.x,player.position.y+1.02,player.position.z);
-      glow.rotation.y+=frame*(tiers.gale===2&&!player.grounded?4.3:1.8);
-      if(Number.isFinite(state.teleportHoldAt)&&this.visualClock>(glow.userData.nextArc??0)){
-        glow.userData.nextArc=this.visualClock+.15;
-        const a=this.visualClock*8;
-        this.#fork(glow.position.clone().add(new THREE.Vector3(Math.sin(a)*.58,-.25,Math.cos(a)*.58)),
-          new THREE.Vector3(-Math.sin(a),1.6,-Math.cos(a)),.88,.17,1.4);
-      }
-      for(const ring of glow.children)ring.rotation.x=Math.PI/2;
-    }
-    for(const [id,glow]of this.auras)if(!charging.has(id)){
-      this.#discard(glow);this.auras.delete(id);
-    }
+    this.elements.update(frame,snapshot,now);
   }
   dispose(){
     for(const t of this.transients)this.#discard(t.mesh);
     for(const g of this.waves.values())this.#discard(g);
+    for(const g of this.wakeTrails.values())disposeWakeVisual(g);
     for(const g of this.auras.values())this.#discard(g);
     for(const g of this.zones.values())this.#discard(g);
     for(const e of this.statuses.values())this.#discard(e.root);
-    this.#discard(this.reticle);this.zones.clear();this.statuses.clear();
+    this.#discard(this.reticle);this.#discard(this.teleportTarget);this.zones.clear();this.statuses.clear();
     for(const entry of this.conductHands.values())entry.effect.dispose();
-    this.transients=[];this.waves.clear();this.resolvedWaves.clear();this.auras.clear();this.conductHands.clear();
+    this.transients=[];this.waves.clear();this.wakeTrails.clear();this.resolvedWaves.clear();this.auras.clear();this.conductHands.clear();
+    this.elements.dispose();
     this.root.parent?.remove(this.root);
   }
 }

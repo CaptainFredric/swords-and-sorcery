@@ -32,13 +32,16 @@
 //     // parts: ['Wait, wait!!...', '...I TRICKED you!'] (a line said in parts, each when the game says so: its
 //     // recordings are its parts in order, one take each, cut from one master with windows: see RECORDING.md);
 //     // reply: true (an ordinary remark fit to be said back at a foe who has just spoken: the final duel's answer);
+//     // (a part may be { words, beats, loop }: loop, the seconds it goes round in without a pause, while it is kept up:
+//     // VoiceBank.sustain)
 //     // cumulative: true (a line in parts subtitled as far as it has got, the Sunder sentence's way: otherwise each part
 //     // is subtitled on its own);
 //     // beats: [{ words: 'The Abyss calls me...' }, { at: 2.9, words: 'hello?' }] (a line with a pause that carries the
 //     // joke, subtitled a beat at a time as he gets to it: each later beat begins `at` seconds into its recording, as
 //     // edits are timed; the recording tool works out where that falls in the finished take. A part may have its own:
 //     // parts: [..., { words: 'Three!.. where's the flee?', beats: [...] }]);
-//     // outlasts: 'abyss' (begun as he falls: the fall's own death does not cut it short)
+//     // outlasts: 'abyss' (begun as he falls: the fall's own death does not cut it short);
+//     // lecture: true (one long speech in parts, said through everything but his own defeat: voiceLecture.mjs)
 //   }
 //
 // A moment is raised by the game with its tags (voiceMoments.mjs, GameRuntime.mjs): linesFor() gives the lines
@@ -198,6 +201,26 @@ export const VOICE_TAGS = Object.freeze({
   foeFlailing: { rank: 26, delay: 0.4, about: 'the same foe\'s sword missing him again and again in a real match, landing nothing' },
   possessedStretch: { rank: 31, delay: 0.4, about: 'struck while clearly losing, in a run of falls without a kill of his own (and no excuse made lately)' },
   // --- waiting on what they belong to
+  // the menu round's own moments (client/menu/tour/tourFights.mjs): one line each time, chosen by share (the cue's
+  // chance says whether he speaks at all), so the same fight does not always end in the same words
+  tourBested: { rank: 20, cry: true, about: 'the menu round: a rival bested in front of the banner (burned down by his Fireball, cut down at the end of the Whirlwind)' },
+  tourSurrender: { rank: 20, cry: true, about: 'the menu round: a rival waving a white flag at him' },
+  // the Attack Effort series (effortString.mjs): each blow traded between two knights says the next effort of one string
+  exchangeEffort1: { rank: 8, about: 'the first blow of an exchange with a foe in reach: the string of efforts begins' },
+  exchangeEffort2: { rank: 8, about: 'the next blow of that exchange, by either of them: the second effort' },
+  exchangeEffort3: { rank: 8, about: 'the next blow of that exchange: the third effort' },
+  exchangeEffort4: { rank: 8, about: 'the next blow of that exchange: the fourth effort' },
+  exchangeEffort5: { rank: 8, about: 'the next blow of that exchange: the fifth and last effort, the string done' },
+  lastStandSwing: { rank: 9, about: 'swinging at a foe in reach with almost no health left: his last stand' },
+  hazardLeftBehind: { rank: 24, delay: 0.3, about: 'walking away from a live area-denial field he made a moment ago' },
+  hazardWatched: { rank: 23, delay: 0.2, about: 'looking at a live area-denial field nearby for a while, standing outside it' },
+  // emotes (shared/sim/emotes.mjs): said on purpose, one line by share, always (the runtime forces it)
+  emoteChallenge: { rank: 45, cry: true, about: 'an emote: a challenge thrown at whoever is about' },
+  emoteBoast: { rank: 45, cry: true, about: 'an emote: a boast' },
+  emoteThanks: { rank: 45, cry: true, about: 'an emote: thanks, after his fashion' },
+  emoteLaugh: { rank: 45, cry: true, about: 'an emote: a laugh' },
+  emotePardon: { rank: 45, cry: true, about: 'an emote: pardon, after his fashion (after you; excuse you)' },
+  emoteRally: { rank: 45, cry: true, about: 'an emote: a rally, follow me' },
   slushEnd: { rank: 20, about: 'the menu round\'s Slush: the slush he made of a rival, scooped up and drunk (the take is the drinking)' },
   teamEngage: { rank: 25, delay: 0.2, about: 'a team engagement beginning' },
   teamAssistance: { rank: 25, future: true, delay: 0.2, about: 'calling for assistance or squire support' },
@@ -237,6 +260,8 @@ export const VOICE_TAGS = Object.freeze({
   contestedZone: { rank: 25, delay: 0.2, about: 'advancing or clearing a contested capture zone' },
   threatenedCircleApproach: { rank: 24, delay: 0.3, about: 'running alongside a teammate toward an enemy-contested point' },
   quickCloseMultikill: { rank: 83, delay: 0.1, about: 'after rapid close-range kills, during a short lull' },
+  sainthoodClaimed: { rank: 30, about: 'facing another knight who flies the herald of St. Perry the Plain (the rest of it said on parrying that same knight)' },
+  knightUnleashed: { rank: 31, delay: 0.1, about: 'deliberately letting go of, or throwing, another knight from Medescision at speed' },
   withdrawingUnderPressure: { rank: 14, delay: 0.2, about: 'withdrawing under attack while denying retreat' },
   shameOpening: { rank: 29, delay: 0.3, opens: 'shame', about: 'first knight opens a rare shame dialogue scene in a fresh encounter' },
   shameAnswer: { rank: 35, delay: 0.2, about: 'second knight answers the shame inquiry' },
@@ -246,17 +271,72 @@ export const VOICE_TAGS = Object.freeze({
   antiAirAttack: { rank: 32, delay: 0.25, about: 'attacking an enemy-operated airborne Fight-and-Flight apparatus' },
   opponentsResistance: { rank: 26, delay: 0.5, about: 'warning that resistance makes the enemy harder to defeat — repeated resistance or guard' },
   galeVictimDisplacement: { rank: 22, delay: 0.2, about: 'forcibly displaced by another character\'s Gale' },
+  // --- November 23, 2026 packet (26 newly recorded Spellblade lines)
+  fireReaction: { rank: 35, delay: 0.2, about: 'unexpected burning, sustained fire damage, or entering a hazardous fire field' },
+  violentReversal: { rank: 38, delay: 0.1, about: 'sudden violent reversal during apparent confidence, parry, backlash, freeze, unexpected launch or fall' },
+  allyHazardApproach: { rank: 26, delay: 0.3, about: 'an ally approaching a hostile live persistent elemental field' },
+  burialPursuit: { rank: 25, delay: 0.2, about: 'pursuing, being pursued, or leading a foe toward unfavorable terrain' },
+  persistentHazardCreated: { rank: 22, delay: 0.2, about: 'creating a persistent elemental field or securing an objective' },
+  displacedBeyondReach: { rank: 44, delay: 0.15, about: 'a foe he himself just displaced beyond melee reach' },
+  galeInfusedDisasterRange: { rank: 24, delay: 0.2, about: 'preparing a ranged attack against a distant foe, especially Gale-infused Disaster' },
+  lightningSlamArrival: { rank: 28, delay: 0.15, about: 'Lightning arrival slam or dramatic impact' },
+  drawnOutSwordWin: { rank: 74, delay: 0.5, about: 'defeating a durable opponent after several successful sword hits' },
+  vortexCatch: { rank: 25, delay: 0.2, about: 'an opponent caught in Blazing Vortex or rotational combat' },
+  galeContestedClear: { rank: 26, delay: 0.3, about: 'clearing or defending a contested area, particularly with Gale' },
+  stubToePain: { rank: 30, delay: 0.1, about: 'disproportionate reaction to a minor or sudden painful impact' },
+  disasterDisplacement: { rank: 23, delay: 0.2, about: 'completing significant Lightning displacement or dramatic landing' },
+  disasterPredicament: { rank: 25, delay: 0.1, about: 'a genuinely disastrous personal predicament' },
+  disasterInvocation: { rank: 100, delay: 0.05, about: 'All-Natural Disaster alternative invocation' },
+  hillRetreat: { rank: 22, delay: 0.25, about: 'retreating from contested elevated terrain or falling on a hill' },
+  galeSilentTreatment: { rank: 32, delay: 0.2, about: 'Gale genuinely interrupting another knight who is speaking' },
+  waitIStabbedSetup: { rank: 27, delay: 0.15, opens: 'waitIStabbed', about: 'feigned pause in sword combat before a strike' },
+  fightFlightTerminalCommitted: { rank: 35, delay: 0.2, about: 'committed Flight to the Valkyrie while retaining steering' },
+  criticalCrashApproach: { rank: 30, delay: 0.2, about: 'critically damaged Fight-and-Flight apparatus approaching crash' },
+  whirlActivated: { rank: 25, delay: 0.05, about: 'initial activation of Cutting Corners' },
+  notDeadYetAssault: { rank: 28, delay: 0.15, about: 'persistent or futile assault while staggered, frozen, In Denial, or nearly beaten' },
+  dieOverThereSetup: { rank: 28, delay: 0.2, opens: 'dieOverThere', about: 'inquiry of where a pursued or displaced foe would prefer to die' },
+  targetFrozen: { rank: 25, delay: 0.2, about: 'successfully applying Full Flash Freeze immobilization to an opponent' },
+  // --- December 2026 packet (the recordings of 14 December)
+  whirlNear: { rank: 26, delay: 0, about: 'Cutting Corners begun with a foe close by' },
+  whirlCrowd: { rank: 27, delay: 0, about: 'Cutting Corners begun with several foes close by' },
+  whirlCatch: { rank: 28, delay: 0.15, about: 'the first foe one Cutting Corners cuts' },
+  grandCommit: { rank: 24, delay: 0.05, about: 'a Sword Technique or a Masterstroke begun at a foe within its reach' },
+  harpooned: { rank: 33, delay: 0.25, about: 'run through by Medescision\'s harpoon, and still standing' },
+  hauledIn: { rank: 27, about: 'Medescision\'s operator winding in a foe he has harpooned' },
+  draggedOnLine: { rank: 29, about: 'a foe held by Don\'t Take It Out! dragged or swung well out of position' },
+  newsInquiry: { rank: 37, about: 'a barrage of Spearer of Bad News that keeps striking the same foe' },
+  newsTooMuch: { rank: 96, about: 'that foe dying of it while he is still asking' },
+  spearerKill: { rank: 74, delay: 0.5, about: 'a kill at the end of a long barrage of Spearer of Bad News' },
+  machineChallenge: { rank: 26, delay: 0.1, opens: 'manOverMachine', about: 'on foot, going at a siege machine an enemy is operating' },
+  challengeAbandoned: { rank: 34, about: 'withdrawing from the machine he has just challenged' },
+  ultimateThwarted: { rank: 87, delay: 0.6, about: 'felling a foe whose Masterstroke had accomplished nothing yet' },
+  ownUltimateWasted: { rank: 40, delay: 0.6, about: 'his own Masterstroke over, having touched nobody' },
+  magicFailed: { rank: 23, delay: 0.2, about: 'a spell asked for again and again while it is not ready, or cut short in his hand' },
+  conclusionNear: { rank: 29, delay: 0.3, about: 'a match nearly decided, whoever is winning it (once a match)' },
+  boastUpheld: { rank: 71, delay: 0.6, about: 'a kill soon after he has spoken well of himself' },
+  humbled: { rank: 46, about: 'felled soon after he has spoken well of himself' },
+  burialKill: { rank: 94, delay: 0.5, about: 'felling the foe he had just offered a good burial spot' },
+  mishapWitnessed: { rank: 20, delay: 0.7, about: 'another knight dying beside him of nobody\'s doing but their own' },
+  groundedPerspective: { rank: 98, delay: 0.6, about: 'the feed has just said that somebody attained a grounded perspective' },
+  addressedKill: { rank: 72, delay: 0.5, about: 'felling a foe soon after saying something to them' },
+  lectureInterrupted: { rank: 98, delay: 0.35, about: 'felled in the middle of his long lecture' },
+  speechInterrupted: { rank: 47, delay: 0.2, about: 'felled while saying something, his return to come' },
+  returnToCome: { rank: 11, about: 'felled in a match that goes on, his return to come' },
+  wordsExchanged: { rank: 17, about: 'felled soon after another Spellblade beside him has said something' },
+  lecture: { rank: 1, about: 'the long lecture (voiceLecture.mjs decides when)' },
+  prolongedExertion: { rank: 9, delay: 0.1, about: 'an effort that goes on and on: a Cutting Corners held for many turns, or dragged about on a harpoon\'s line' },
+  stopPretendingWin: { rank: 73, delay: 0.5, about: 'turning the tide after a prolonged disadvantage or duel' },
 });
 
 // Facts of a moment that never raise a line by themselves, only make one likelier (a line's `boost`)
-export const VOICE_FACTS = Object.freeze(['interrupted', 'overkill', 'decisive', 'highSwing', 'planFailed', 'victimSpoke']);
+export const VOICE_FACTS = Object.freeze(['interrupted', 'overkill', 'decisive', 'highSwing', 'planFailed', 'victimSpoke', 'constitutionBoasted', 'selfDisplaced', 'flatBack', 'inDenial', 'minorUnhurt', 'midLaugh', 'challengeLost', 'gloryAnnounced', 'losing']);
 
 export const VOICE_LINE_DECLARATIONS = Object.freeze([
   // --- the breath of things: exertions (heard often, each on its own short cooldown; they never cut anything)
   {
     id: 'effort', kind: 'exertion',
     text: '(HIYAAAAH!)',
-    trigger: { heavySwing: 1, lightSwing: 0.2 },
+    trigger: { heavySwing: 1, lightSwing: 0.2, lastStandSwing: 1 },
     priority: 'low', rarity: 0.22, cooldown: 5, gain: 0.75,
     section: 'Exertions',
     credits: { title: 'Hiyaaaah', description: 'Occasionally, behind a hard sword swing.', note: 'The sword did not swing itself.' },
@@ -340,7 +420,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
     id: 'defeat',
     text: 'What!? But I am a knight!',
     // (planFailed: felled with a plan still announced and not yet come off: "Wait, wait!!...")
-    trigger: { death: 1, matchLost: DEFEAT_ON_LOSS }, boost: { decisive: DEFEAT_ON_LOSS, planFailed: PLAN_FAILED },
+    trigger: { death: 1, matchLost: DEFEAT_ON_LOSS }, boost: { decisive: DEFEAT_ON_LOSS, planFailed: PLAN_FAILED, challengeLost: PLAN_FAILED },
     priority: 'high', rarity: 0.25, cooldown: 150,
     section: 'Defeat & Death',
     credits: { title: 'But I Am a Knight', description: 'Occasionally upon being felled. More often when that proves decisive.', note: 'His title has failed as protective equipment.' },
@@ -386,7 +466,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'hackSlash',
     text: 'You are the hack. I will be the slash.',
-    trigger: { cleanSwordKill: 1, counterHit: 0.6 },
+    trigger: { cleanSwordKill: 1, counterHit: 0.6, tourBested: 1 },
     priority: 'normal', rarity: 0.25, cooldown: 120, gain: 0.95,
     section: 'Kills & Triumphs',
     credits: { title: 'The Hack and the Slash', description: 'Occasionally, after a very clean sword kill or counter.', note: 'He has divided the responsibilities.' },
@@ -422,7 +502,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'workHard',
     text: "At least work hard if you can't be smart.",
-    trigger: 'kill', order: -1,
+    trigger: { kill: 1, tourBested: 1 }, order: -1,
     priority: 'normal', rarity: 0.08, cooldown: 210, gain: 0.95,
     section: 'Kills & Triumphs',
     credits: { title: 'Work Hard', description: 'Very rarely, over a fallen opponent.', note: 'He believes this is constructive.' },
@@ -431,7 +511,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'killTaunt',
     text: 'Good knight? That will not be you.',
-    trigger: 'kill',
+    trigger: { kill: 1, tourBested: 3, emoteChallenge: 1 },
     priority: 'normal', rarity: 0.3, cooldown: 30, gain: 0.95,
     section: 'Kills & Triumphs',
     credits: { title: 'Good Knight', description: 'Now and then, over a fallen foe.', note: 'Sportsmanship, loosely interpreted.' },
@@ -514,7 +594,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'steelPolished',
     text: 'I had it polished.',
-    trigger: 'steelCalled',
+    trigger: { steelCalled: 1, emoteBoast: 1 },
     priority: 'normal', rarity: 0.18, cooldown: 90, gain: 0.95,
     section: 'Battle & Abilities',
     credits: { title: 'Polished', description: 'Occasionally, when Sheathe in Steel activates.', note: 'He is omitting several details.' },
@@ -561,7 +641,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'victory',
     text: 'MIGHT MAKES… KNIGHT!',
-    trigger: { sunderInvoked: 0.35, sunderKill: 1, catastrophicGuardBreak: 1, sunderStaggerBreak: 1, massiveSunder: 1 },
+    trigger: { sunderInvoked: 0.35, sunderKill: 1, catastrophicGuardBreak: 1, sunderStaggerBreak: 1, massiveSunder: 1, tourSurrender: 2 },
     priority: 'normal', rarity: 0.3, cooldown: 120,
     section: 'Kills & Triumphs',
     credits: { title: 'Might Makes Knight', description: 'Occasionally, after force has settled the argument. Now and then, as Sunder All That Rusts is invoked.', note: 'The argument is not examined further.' },
@@ -571,11 +651,12 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'laugh',
     text: 'aaaAAH, hahaHAH!',
-    trigger: ['blowDealt', 'blowTaken', 'kill', 'death', 'dash', 'launched', 'hardLanding', 'sprintUnderPressure', 'spellCast', 'ultimateActive'], order: -5,
+    trigger: { blowDealt: 1, blowTaken: 1, kill: 1, death: 1, dash: 1, launched: 1, hardLanding: 1, sprintUnderPressure: 1, spellCast: 1, ultimateActive: 1, emoteLaugh: 3 }, order: -5,
     priority: 'low', rarity: 0.02, cooldown: [45, 75], gain: 0.95, perLife: 1,
     section: 'Remarks & Oddities',
     credits: { title: 'The Laugh', description: 'Very rarely, in the middle of almost anything sufficiently reckless.', note: 'This does not narrow it down.' },
-    voice: { drive: 2.2, rmsDb: -16 }, aliases: ['haha', 'chuckle'], reply: true,
+    // (its second take: a mouth click before the laugh, 0.214 s into the recording, cut with the dead air around it)
+    voice: { drive: 2.2, rmsDb: -16, edits: [{ cut: [0.18, 0.224], take: 2 }] }, aliases: ['haha', 'chuckle'], reply: true,
   },
   {
     id: 'sunderLeave',
@@ -590,7 +671,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'thankYou',
     text: 'Thank. You.',
-    trigger: 'sunderSentenceKill',
+    trigger: { sunderSentenceKill: 1, emoteThanks: 2 },
     priority: 'high', rarity: 1, cooldown: 0,
     section: 'Kills & Triumphs',
     credits: { title: 'Thank You', description: 'When an opponent dies near the end of that question.', note: 'They left.' },
@@ -629,7 +710,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'openUp',
     text: 'When will you open up? Hold still.',
-    trigger: 'deniedOpening',
+    trigger: { deniedOpening: 1, emoteChallenge: 1 },
     priority: 'normal', rarity: 0.12, cooldown: 240, perLife: 1,
     section: 'Challenges & Pursuit',
     credits: { title: 'Open Up', description: 'While attempting to hit an evasive opponent.', note: 'Cooperation would simplify matters.' },
@@ -656,10 +737,11 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'getThingOff',
     text: 'Get this thing off of me!',
-    trigger: 'projectileGather',
+    // (a harpoon through him is a much better reason than a spell in his own palm)
+    trigger: { projectileGather: 1, harpooned: 7 },
     priority: 'normal', rarity: 0.05, cooldown: 120,
     section: 'Battle & Abilities',
-    credits: { title: 'This Thing', description: 'Occasionally, while gathering a projectile spell.', note: 'The thing was his.' },
+    credits: { title: 'This Thing', description: 'Occasionally, while gathering a projectile spell. More often upon being harpooned by Medescision.', note: 'The thing was his.' },
     voice: { drive: 2.3, rmsDb: -16 }, file: 'GetThingOff.mp3', aliases: ['getthingoff', 'thing'],
   },
   {
@@ -703,7 +785,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'thePlan',
     text: 'If I charge in, defeat everyone, and ignore getting stabbed, I shall achieve victory.',
-    trigger: 'charge', order: 2,
+    trigger: { charge: 1, emoteRally: 1 }, order: 2,
     priority: 'normal', rarity: 0.09, cooldown: 180, perLife: 1,
     section: 'Battle & Abilities',
     credits: { title: 'The Plan', description: 'Rarely when charging aggressively into a fight.', note: 'Injury has been removed from the plan by omission.' },
@@ -721,7 +803,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'bestManWin',
     text: 'May the best man here win. There. You may lose now.',
-    trigger: 'battleBegins',
+    trigger: { battleBegins: 1, emoteChallenge: 1 },
     priority: 'normal', rarity: 0.35, cooldown: 120,
     section: 'Challenges & Pursuit',
     credits: { title: 'May the Best Man Win', description: 'Occasionally at the beginning of a duel or direct contest.', note: 'The result has been certified in advance.' },
@@ -731,7 +813,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
     id: 'headOn',
     text: 'I confront my foes head on!',
     // most of all as he rams in Steel (the sentence demonstrated); now and then charging, or the first blow of a fight
-    trigger: { steelCharge: 5, charge: 1, engage: 0.5 },
+    trigger: { steelCharge: 5, charge: 1, engage: 0.5, emoteBoast: 1 },
     priority: 'normal', rarity: 0.1, cooldown: 120,
     section: 'Challenges & Pursuit',
     credits: { title: 'Head On', description: 'When charging straight at an opponent, most of all dashing at one in Steel.', note: 'Other orientations have been rejected.' },
@@ -740,7 +822,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'stopRunning',
     text: 'If you stop running, I will personally ensure this is over soon.',
-    trigger: 'pursuit',
+    trigger: { pursuit: 1, emoteChallenge: 1 },
     priority: 'normal', rarity: 0.25, cooldown: 120,
     section: 'Challenges & Pursuit',
     credits: { title: 'Stop Running', description: 'While pursuing a fleeing opponent.', note: 'Prompt service is available.' },
@@ -758,7 +840,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'masterCall',
     text: 'I am the master... of SWORDS & SORCERY!!!',
-    trigger: 'chivalryInvoked',
+    trigger: { chivalryInvoked: 1, emoteBoast: 1 },
     priority: 'high', rarity: 1, cooldown: 0,
     section: 'Battle & Abilities',
     credits: { title: 'Master of Swords & Sorcery', description: 'When activating Spells & Chivalry.', note: 'The demonstration is temporary.' },
@@ -768,7 +850,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'constitution',
     text: 'I have plenty of constitution left.',
-    trigger: { steelSave: 1, survivedLow: 0.4 },
+    trigger: { steelSave: 1, survivedLow: 0.4, emoteBoast: 1 },
     priority: 'normal', rarity: 0.25, cooldown: 300, perLife: 1,
     section: 'Battle & Abilities',
     credits: { title: 'Constitution', description: 'Rarely after surviving while badly hurt, particularly after an appropriate Steel save.', note: 'His reserves have been self-assessed.' },
@@ -796,7 +878,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'believeMagic',
     text: 'Unless it helps me, I do not believe in magic.',
-    trigger: 'magicHelped',
+    trigger: { magicHelped: 1, emoteBoast: 1 },
     priority: 'normal', rarity: 0.05, cooldown: 300,
     section: 'Battle & Abilities',
     credits: { title: 'Belief in Magic', description: 'Rarely when magic has just benefited him.', note: 'His standard of evidence remains flexible.' },
@@ -816,7 +898,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'noSpare',
     text: 'I do not SPARE, I strike! Haha!',
-    trigger: 'killStreak3',
+    trigger: { killStreak3: 1, emoteLaugh: 1 },
     priority: 'normal', rarity: 0.5, cooldown: 120,
     section: 'Kills & Triumphs',
     credits: { title: 'I Do Not Spare', description: 'Occasionally on a three-kill streak.', note: 'Bowling is otherwise uninvolved.' },
@@ -898,7 +980,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'noSquire',
     text: 'I need no squire. For I... am a knight.',
-    trigger: 'lull', order: 1,
+    trigger: { lull: 1, emoteBoast: 1 }, order: 1,
     priority: 'normal', rarity: 0.15, cooldown: 600, perLife: 1,
     section: 'Remarks & Oddities',
     credits: { title: 'No Squire', description: 'Very rarely during a lull or self-important moment.', note: 'Knighthood has rendered assistance unnecessary.' },
@@ -959,7 +1041,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
     text: 'Why do you think I am called the Spellblade?... Because I can spell ‘blade’!',
     beats: [{ words: 'Why do you think I am called the Spellblade?...' }, { at: 4.88, words: 'Because I can spell ‘blade’!' }],
     // (weighed once a Chivalry, once it has shown both halves: voiceScenes.mjs)
-    trigger: 'chivalryShown',
+    trigger: { chivalryShown: 1, emoteBoast: 1 },
     priority: 'normal', rarity: 0.25, cooldown: 300,
     section: 'Battle & Abilities',
     credits: { title: 'Spell Blade', description: 'Rarely during Spells & Chivalry, after both sword and sorcery have actually been used.', note: 'The etymology is self-certified.' },
@@ -1047,7 +1129,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
     id: 'braveFoolish',
     text: 'The difference between bravery or foolishness?... When I do it.',
     beats: [{ words: 'The difference between bravery or foolishness?...' }, { at: 4.31, words: 'When I do it.' }],
-    trigger: 'recklessSurvived',
+    trigger: { recklessSurvived: 1, emoteBoast: 1 },
     priority: 'normal', rarity: 0.2, cooldown: 300, perLife: 1,
     section: 'Remarks & Oddities',
     credits: { title: 'Bravery or Foolishness', description: 'Rarely after surviving a conspicuously reckless commitment.', note: 'The distinction has been made personally.' },
@@ -1223,7 +1305,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'theoreticalVictory',
     text: 'I could theoretically defeat each and every single one of you in this room, without receiving any damage whatsoever.',
-    trigger: 'crowdedBattleBegins',
+    trigger: { crowdedBattleBegins: 1, emoteBoast: 0.5 },
     priority: 'normal', rarity: 0.15, cooldown: 600,
     section: 'Challenges & Pursuit',
     credits: { title: 'Theoretical Victory', description: 'Very rarely as a crowded match begins.', note: 'The proof remains theoretical.' },
@@ -1243,10 +1325,10 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
     id: 'accreditedVictory',
     text: 'And thus, I am accredited with the victory. Thank you. You may go now.',
     beats: [{ words: 'And thus, I am accredited with the victory.' }, { at: 3.74, words: 'Thank you. You may go now.' }],
-    trigger: 'thirdPartyKill',
+    trigger: { thirdPartyKill: 1, tourSurrender: 1, emoteThanks: 1 },
     priority: 'normal', rarity: 0.35, cooldown: 300,
     section: 'Kills & Triumphs',
-    credits: { title: 'Accredited Victory', description: 'Rarely, after finishing off someone else’s opponent with a projectile.', note: 'The record reflects his contribution.' },
+    credits: { title: 'Accredited Victory', description: 'Rarely, after finishing off someone else’s opponent with a projectile, or when a rival on the menu round waves a white flag.', note: 'The record reflects his contribution.' },
     voice: { drive: 2.0, rmsDb: -17 }, file: 'AndThusKillSteal.mp3',
   },
   {
@@ -1271,7 +1353,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'excuseYou',
     text: 'Excuse you.',
-    trigger: 'steelRamHit',
+    trigger: { steelRamHit: 1, emotePardon: 1 },
     priority: 'normal', rarity: 0.25, cooldown: 120,
     section: 'Battle & Abilities',
     credits: { title: 'Excuse You', description: 'Now and then, when his Steel Dash rams into someone.', note: 'Responsibility for the collision was assigned immediately.' },
@@ -1280,7 +1362,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'continueToPass',
     text: 'You may continue to pass.',
-    trigger: 'passingKill',
+    trigger: { passingKill: 1, emotePardon: 1 },
     priority: 'normal', rarity: 0.35, cooldown: 240,
     section: 'Kills & Triumphs',
     credits: { title: 'Continue to Pass', description: 'Rarely, after felling someone running past him with a projectile.', note: 'Permission arrived after enforcement.' },
@@ -1370,7 +1452,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
     id: 'someError',
     text: 'There must be some sort of error. This was not intended for me.',
     beats: [{ words: 'There must be some sort of error.' }, { at: 2.55, words: 'This was not intended for me.' }],
-    trigger: 'matchLost', order: 6,
+    trigger: 'matchLost', order: 6, boost: { gloryAnnounced: 3 },
     priority: 'normal', rarity: 0.25, cooldown: 300,
     section: 'Defeat & Death',
     credits: { title: 'Some Sort of Error', description: 'Rarely on the defeat screen.', note: 'The result has been rejected administratively.' },
@@ -1389,7 +1471,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'fightAsMe',
     text: 'We fight as ME!',
-    trigger: 'teamEngage',
+    trigger: { teamEngage: 1, emoteRally: 1 },
     priority: 'normal', rarity: 0.35, cooldown: 300,
     section: 'Team',
     credits: { title: 'We Fight as Me', description: 'Occasionally at the beginning of a team engagement.', note: 'Collective action has been centralized.' },
@@ -1407,7 +1489,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'bestStrategy',
     text: 'The best strategy is wherever I am at.',
-    trigger: 'teamEngage',
+    trigger: { teamEngage: 1, emoteRally: 1 },
     priority: 'normal', rarity: 0.3, cooldown: 300,
     section: 'Team',
     credits: { title: 'The Best Strategy', description: 'Occasionally at the outset of a team engagement.', note: 'Strategy is person-dependent.' },
@@ -1416,7 +1498,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'thatOneBegging',
     text: 'That one over there is begging for the sweet release of defeat! May no one else but I be allowed to bring it...',
-    trigger: 'markEnemy',
+    trigger: { markEnemy: 1, emoteRally: 1 },
     priority: 'high', rarity: 0.5, cooldown: 60,
     section: 'Team',
     credits: { title: 'Sweet Release', description: 'Upon marking an enemy combatant for the team.', note: 'A monopolistic approach to benevolence.' },
@@ -1425,7 +1507,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'lesserFoe',
     text: 'You defeated a lesser foe for me. It’s the least you could do.',
-    trigger: 'allySavedMe',
+    trigger: { allySavedMe: 1, emoteThanks: 1 },
     priority: 'normal', rarity: 0.3, cooldown: 120,
     section: 'Team',
     credits: { title: 'The Least You Could Do', description: 'When an ally saves the speaker by felling their threat.', note: 'Gratitude, strictly rationed.' },
@@ -1461,7 +1543,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'hearDefeat',
     text: 'I would like to hear what that one will say upon defeat. Beat the information out of him!',
-    trigger: 'markEnemy',
+    trigger: { markEnemy: 1, emoteRally: 1 },
     priority: 'high', rarity: 0.5, cooldown: 60,
     section: 'Team',
     credits: { title: 'Beat the Information Out', description: 'Upon marking an enemy champion.', note: 'Curiosity satisfied by martial means.' },
@@ -1470,7 +1552,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'couldveDoneThat',
     text: 'I could’ve done that, but I allowed you to claim generosity yourself.',
-    trigger: 'allySavedMe',
+    trigger: { allySavedMe: 1, emoteThanks: 1 },
     priority: 'normal', rarity: 0.3, cooldown: 120,
     section: 'Team',
     credits: { title: 'Claim Generosity', description: 'When an ally claims the finishing blow on a foe threatening the speaker.', note: 'Generosity claimed by omission.' },
@@ -1479,7 +1561,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'whatNotToDo',
     text: 'Thank you... for showing us what not to do...',
-    trigger: 'allyBlunder',
+    trigger: { allyBlunder: 1, emoteThanks: 1 },
     priority: 'normal', rarity: 0.35, cooldown: 120,
     section: 'Team',
     credits: { title: 'What Not to Do', description: 'Observing a teammate blunder or humiliating fall.', note: 'Instructive until the very end.' },
@@ -1665,9 +1747,9 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   },
   {
     id: 'deathSceneV1',
-    text: 'Your death remains to be seen. Then we shall start the scene.',
-    beats: [{ words: 'Your death remains to be seen.' }, { at: 2.3, words: 'Then we shall start the scene.' }],
-    trigger: 'standoff',
+    text: 'Your death remains to be seen? Then we shall start the scene.',
+    beats: [{ words: 'Your death remains to be seen?' }, { at: 2.3, words: 'Then we shall start the scene.' }],
+    trigger: { standoff: 1, emoteChallenge: 1 },
     priority: 'normal', rarity: 0.05, cooldown: 240,
     section: 'Challenges & Pursuit',
     credits: { title: 'The Scene', description: 'Rarely during a standoff with a living opponent.', note: 'He has appointed himself director of the engagement.' },
@@ -1685,7 +1767,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'swordTraining',
     text: 'Here, hit my sword. I want to train it.',
-    trigger: 'guardClaim',
+    trigger: { guardClaim: 1, emoteChallenge: 1 },
     priority: 'normal', rarity: 0.06, cooldown: 180,
     section: 'Battle & Abilities',
     credits: { title: 'Sword Training', description: 'Rarely when raising his guard near an aggressive enemy.', note: 'The weapon requires practical exercises.' },
@@ -1712,7 +1794,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'notRightNow',
     text: 'Not right now. Thank you.',
-    trigger: 'kill',
+    trigger: { kill: 1, emotePardon: 1 },
     boost: { victimSpoke: 5.0 },
     priority: 'high', rarity: 0.03, cooldown: 240,
     section: 'Kills & Triumphs',
@@ -1816,7 +1898,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'funLifetime',
     text: 'You had enough fun for a lifetime.',
-    trigger: 'kill',
+    trigger: { kill: 1, tourBested: 1 },
     priority: 'normal', rarity: 0.04, cooldown: 200,
     section: 'Kills & Triumphs',
     credits: { title: 'Lifetime of Fun', description: 'Rarely after eliminating an active opponent.', note: 'Their recreational allowance has expired.' },
@@ -1825,7 +1907,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'aboveYou',
     text: 'Feast your eyes on someone who has always been above you.',
-    trigger: 'flightHoverHigh',
+    trigger: { flightHoverHigh: 1, emoteBoast: 1 },
     priority: 'normal', rarity: 0.08, cooldown: 200,
     section: 'Challenges & Pursuit',
     credits: { title: 'Always Above You', description: 'Rarely while hovering high above an opponent during powered flight.', note: 'Spatial hierarchy confirms moral superiority.' },
@@ -1871,7 +1953,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'badDay',
     text: 'I see you’re going to have a bad day.',
-    trigger: 'engage',
+    trigger: { engage: 1, emoteChallenge: 1 },
     priority: 'normal', rarity: 0.06, cooldown: 180,
     section: 'Challenges & Pursuit',
     credits: { title: 'A Bad Day', description: 'Rarely when engaging an opponent.', note: 'The forecast has been delivered early.' },
@@ -1900,7 +1982,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'choseNotSurvive',
     text: 'Aha, I see you chose not to survive that.',
-    trigger: 'kill',
+    trigger: { kill: 1, tourBested: 1 },
     priority: 'normal', rarity: 0.05, cooldown: 200,
     section: 'Kills & Triumphs',
     credits: { title: 'Chose Not to Survive', description: 'Rarely after felling an opponent who failed to defend themselves.', note: 'The tactical decision has been respected.' },
@@ -1909,7 +1991,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'bizarreAppearance',
     text: 'You are going to look bizarre after this.',
-    trigger: 'engage',
+    trigger: { engage: 1, emoteChallenge: 1 },
     priority: 'normal', rarity: 0.08, cooldown: 180,
     section: 'Challenges & Pursuit',
     credits: { title: 'Bizarre Appearance', description: 'Rarely when striking an opponent with heavy attacks.', note: 'Cosmetic restructuring is anticipated.' },
@@ -2015,7 +2097,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
     id: 'deathSceneV2',
     text: 'Your death remains to be seen? Then it is now time for the scene.',
     beats: [{ words: 'Your death remains to be seen?' }, { at: 2.2, words: 'Then it is now time for the scene.' }],
-    trigger: 'standoff',
+    trigger: { standoff: 1, emoteChallenge: 1 },
     priority: 'normal', rarity: 0.05, cooldown: 240,
     section: 'Challenges & Pursuit',
     credits: { title: 'The Scene', description: 'Rarely during a standoff with a living opponent.', note: 'He has appointed himself director of the engagement.' },
@@ -2126,7 +2208,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'enjoyRestV1',
     text: 'Aha! Enjoy your rest.',
-    trigger: ['kill', 'tranquilizerPayoff'],
+    trigger: { kill: 1, tranquilizerPayoff: 1, tourBested: 1 },
     family: 'enjoyRest',
     priority: 'normal', rarity: 0.04, cooldown: 240,
     section: 'Kills & Triumphs',
@@ -2136,7 +2218,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'enjoyRestV2',
     text: 'Ah, enjoy your rest.',
-    trigger: 'kill',
+    trigger: { kill: 1, tourBested: 1 },
     family: 'enjoyRest',
     priority: 'normal', rarity: 0.04, cooldown: 240,
     section: 'Kills & Triumphs',
@@ -2146,7 +2228,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'mySwordFeels',
     text: 'My sword feels pain. It wants to give it to you.',
-    trigger: 'closeSwordThreat',
+    trigger: { closeSwordThreat: 1, emoteChallenge: 1 },
     priority: 'normal', rarity: 0.15, cooldown: 180,
     section: 'Challenges & Pursuit',
     credits: { title: 'Pain to Spare', description: 'Rarely, facing a nearby foe with sword in hand before striking.', note: 'The sword has issued a request.' },
@@ -2178,6 +2260,26 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
     section: 'Kills & Triumphs',
     credits: { title: 'Where Was I?', description: 'After several rapid close-range kills.', note: 'He had been in the middle of something.' },
     file: 'NowWhere.mp3',
+  },
+  {
+    id: 'sainthood',
+    text: "NO! HOW DID YOU GET THAT! I musn't allow you to revoke my sainthood! Prepare for the Perry!",
+    // (the objection on seeing the herald on somebody else; "the Perry" only on a real parry of that same knight:
+    // voiceScenes.mjs. Two recordings, the two parts. "musn't" is the creator's spelling, as St. Perry says it)
+    parts: ["NO! HOW DID YOU GET THAT! I musn't allow you to revoke my sainthood!", 'Prepare for the Perry!'],
+    trigger: 'sainthoodClaimed',
+    priority: 'normal', rarity: 0.4, cooldown: 600,
+    section: 'Challenges & Pursuit',
+    credits: { title: 'My Sainthood', description: 'When another knight arrives flying the herald of St. Perry the Plain and, if their blade is then parried, as it is.', note: 'The saint in question is undisclosed.' },
+  },
+  {
+    // (the kill feed's "Unleash, {v}!" names whoever it was; a recording cannot, so spoken it names nobody)
+    id: 'unleash',
+    text: 'Unleash!',
+    trigger: 'knightUnleashed',
+    priority: 'normal', rarity: 0.35, cooldown: 90,
+    section: 'Battle & Abilities',
+    credits: { title: 'Unleash', description: 'When letting go of, or throwing, another knight from Medescision at speed.', note: 'No names are given.' },
   },
   {
     id: 'theOnlyRetreat',
@@ -2220,7 +2322,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'iNeedAMoment',
     text: 'I need a moment.',
-    trigger: 'death',
+    trigger: { death: 1, emotePardon: 1 },
     priority: 'high', rarity: 0.08, cooldown: 180,
     section: 'Defeat & Death',
     credits: { title: 'I Need a Moment', description: 'Rarely, upon defeat, interrupting ordinary speech.', note: 'The request arrives slightly late.' },
@@ -2310,6 +2412,787 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
     },
     file: 'MostColorfulCatasTrophy.mp3',
   },
+  // --- November 2026 creator recordings: a knight's exertions and his lasting impression
+  {
+    id: 'coughGrowlExertion', kind: 'exertion',
+    text: '(a cough followed by a prolonged, rough hrrr)',
+    trigger: { heavyHurt: 1, hurt: 0.3 },
+    priority: 'low', rarity: 0.19, cooldown: 20, gain: 0.82,
+    section: 'Injury',
+    credits: { title: 'Cough & Composure', description: 'Occasionally after surviving an appreciable blow.', note: 'The protest contains no formal objection.' },
+    voice: { drive: 2.0, rmsDb: -17 }, file: 'Exertioncoughorhurt.mp3',
+  },
+  {
+    id: 'goodLuckForgettingMe',
+    text: 'Ha ha! Good luck forgetting me!',
+    trigger: { death: 1, rivalFelled: 0.55, kill: 0.12, emoteLaugh: 1 },
+    priority: 'normal', rarity: 0.12, cooldown: 240, perLife: 1,
+    section: 'Remarks & Oddities',
+    credits: { title: 'Unforgettable', description: 'Very rarely after an especially memorable encounter, even if he was the one who fell.', note: 'He has appointed himself the lasting impression.' },
+    voice: { drive: 2.0, rmsDb: -17 }, aliases: ['HahaGoodLuckForgrtting.mp3', 'HahaGoodLuckForgettingMeLongerMeee.mp3'],
+  },
+  // --- November 23, 2026 packet: 26 new Spellblade lines
+  {
+    id: 'whyIsThisFire',
+    text: 'Ah! Ah! Ah! Why is this fire burning me?!',
+    trigger: 'fireReaction',
+    priority: 'normal', rarity: 0.15, cooldown: [120, 180],
+    section: 'Remarks & Oddities',
+    credits: {
+      title: 'Why Is This Fire Burning Me?!',
+      description: 'When unexpectedly burning, or sustaining persistent fire damage in a hazardous field.',
+      note: 'Fire is known for this behavior.',
+    },
+    voice: { drive: 2.0, rmsDb: -16 }, file: 'AH.AH.AH.WhyIsThisFire.mp3',
+  },
+  {
+    id: 'laughToScream', kind: 'exertion', subtitle: true,
+    text: 'AHAH, HAH, HAAAAGH!',
+    beats: [{ words: 'AHAH,' }, { at: 0.96, words: 'AHAH, HAH,' }, { at: 1.42, words: 'AHAH, HAH, HAAAAGH!' }],
+    trigger: 'violentReversal',
+    boost: { midLaugh: 4.0 },
+    priority: 'high', rarity: 0.14, cooldown: 150,
+    section: 'Exertions',
+    credits: {
+      title: 'Laughter to Scream',
+      description: 'A sudden violent reversal during apparent confidence, laughter, unexpected launch or fall.',
+      note: 'Confidence was revoked mid-syllable.',
+    },
+    voice: { drive: 2.0, rmsDb: -15.5 }, file: 'AhHAHhHAHhHAAAAAH!.mp3',
+  },
+  {
+    id: 'amIDreaming',
+    text: 'Am I dreaming? [Snoring]',
+    beats: [{ words: 'Am I dreaming?' }, { at: 1.85, words: '[Snoring]' }],
+    trigger: 'standoff',
+    priority: 'normal', rarity: 0.12, cooldown: 180,
+    section: 'Challenges & Pursuit',
+    credits: {
+      title: 'Am I Dreaming',
+      description: 'During a prolonged standoff with an opponent who refuses to engage.',
+      note: 'The combatant opted for slumber.',
+    },
+    voice: { drive: 1.6, rmsDb: -19, expandBelowDb: -42 }, file: 'AmIDreaming.snore.mp3',
+  },
+  {
+    id: 'doNotStandInThat',
+    text: 'Do not stand in that.',
+    trigger: { allyHazardApproach: 1, hazardLeftBehind: 1.6, hazardWatched: 1.2 },
+    priority: 'normal', rarity: 0.25, cooldown: 120,
+    section: 'Team',
+    credits: {
+      title: 'Do Not Stand in That',
+      description: 'When an ally approaches a dangerous persistent elemental field.',
+      note: 'Tactical counsel reduced to its essence.',
+    },
+    voice: { drive: 1.7, rmsDb: -17 }, file: 'DoNotStandInThat.mp3',
+  },
+  {
+    id: 'goodBurialSpot',
+    text: 'Follow me. I know a good burial spot.',
+    trigger: { burialPursuit: 1, pursuit: 0.3, emoteRally: 1 },
+    priority: 'normal', rarity: 0.12, cooldown: 180,
+    section: 'Challenges & Pursuit',
+    credits: {
+      title: 'A Good Burial Spot',
+      description: 'During pursuit, being pursued, or leading a foe toward unfavorable terrain.',
+      note: 'He has selected the plot in advance.',
+    },
+    voice: { drive: 2.0, rmsDb: -18.9 }, file: 'FollowMeIKnowGoodBurial.mp3',
+  },
+  {
+    id: 'markMyTerritory',
+    text: 'I mark my territory right here.',
+    trigger: { persistentHazardCreated: 1, contestedZone: 0.6 },
+    priority: 'normal', rarity: 0.2, cooldown: 180,
+    section: 'Battle & Abilities',
+    credits: {
+      title: 'I Mark My Territory',
+      description: 'Upon laying down a persistent elemental field, especially Fire-infused Disaster, or securing an objective.',
+      note: 'Property boundaries have been established.',
+    },
+    voice: { drive: 2.0, rmsDb: -15 }, file: 'IMarkMyTerritory.mp3',
+  },
+  {
+    id: 'hitYouOverThere',
+    text: "I would like to hit you, but you're over there!",
+    trigger: { displacedBeyondReach: 1, galeInfusedDisasterRange: 1, standoff: 0.35, emoteChallenge: 1 },
+    boost: { selfDisplaced: 4.5 },
+    priority: 'normal', rarity: 0.15, cooldown: 150,
+    section: 'Battle & Abilities',
+    credits: {
+      title: "You're Over There!",
+      description: 'After displacing a foe beyond melee reach, or preparing a ranged attack against a distant opponent.',
+      note: 'Distance proved an obstacle to swordplay.',
+    },
+    voice: { drive: 1.8, rmsDb: -16 }, file: 'IWouldLikeToHitYouBut.mp3',
+  },
+  {
+    id: 'groundAngel',
+    text: "I'm a ground angel!",
+    trigger: { lightningSlamArrival: 1, fellBack: 0.5 },
+    boost: { flatBack: 2.5 },
+    priority: 'normal', rarity: 0.2, cooldown: 160,
+    section: 'Defeat & Death',
+    credits: {
+      title: 'Ground Angel',
+      description: 'Upon a flat-backed Lightning arrival slam or a suitable grounded backward defeat.',
+      note: 'Imprinted upon the soil.',
+    },
+    voice: { drive: 2.0, rmsDb: -15.5 }, file: 'I_mAGroundAngel!(deathorLightningslam).mp3',
+  },
+  {
+    id: 'addToMyTally',
+    text: 'It took a while, but I knew you wanted to add to my tally!',
+    trigger: { drawnOutSwordWin: 1, rivalFelled: 0.5, fairDuelKill: 0.35 },
+    priority: 'normal', rarity: 0.15, cooldown: 180,
+    section: 'Kills & Triumphs',
+    credits: {
+      title: 'Add to My Tally',
+      description: 'Finally defeating a persistent, evasive or difficult opponent.',
+      note: 'Scorekeeping was assumed to be mutual.',
+    },
+    voice: { drive: 2.0, rmsDb: -15.5, chest: 1 }, file: 'ItTookAWhileButIKnew_1.mp3',
+  },
+  {
+    id: 'slashedAcrossVitalSpots',
+    text: 'Not many foes can survive being slashed multiple times with a weapon across the vital spots.',
+    trigger: { drawnOutSwordWin: 1, knighthoodKill: 0.6 },
+    priority: 'normal', rarity: 0.08, cooldown: 300, perLife: 1,
+    section: 'Kills & Triumphs',
+    credits: {
+      title: 'Across the Vital Spots',
+      description: 'Rare victory after several successful sword hits against a durable opponent.',
+      note: 'An anatomical diagnosis delivered post-mortem.',
+    },
+    voice: { drive: 1.8, rmsDb: -18, chest: 0.5 }, file: 'NotManyFoesCansurvive.mp3',
+  },
+  {
+    id: 'roundAndRoundYouGo',
+    text: 'Round and round you go!',
+    trigger: 'vortexCatch',
+    priority: 'normal', rarity: 0.25, cooldown: 120,
+    section: 'Battle & Abilities',
+    credits: {
+      title: 'Round and Round You Go',
+      description: 'When an opponent is caught in Blazing Vortex or affected by rotational combat.',
+      note: 'Centrifugal forces observed.',
+    },
+    voice: { drive: 2.0, rmsDb: -15.5 }, file: 'RoundandRoundYouGo.mp3',
+  },
+  {
+    id: 'stayAwayForNow',
+    text: 'Stay away from here for now. Thank you.',
+    trigger: { galeContestedClear: 1, contestedZone: 0.5 },
+    priority: 'normal', rarity: 0.2, cooldown: 120,
+    section: 'Battle & Abilities',
+    credits: {
+      title: 'Stay Away for Now',
+      description: 'Clearing or defending a contested area, particularly through Gale displacement.',
+      note: 'Courteous eviction.',
+    },
+    voice: { drive: 1.9, rmsDb: -16 }, file: 'Stayawayfromherefornow.thankyou.mp3',
+  },
+  {
+    id: 'stubbedToe', kind: 'exertion', subtitle: true,
+    text: 'AHHAAAAAAAH!!',
+    trigger: { stubToePain: 1, fireReaction: 0.6, death: 1.5 },
+    boost: { minorUnhurt: 2.8 },
+    priority: 'high', rarity: 0.08, cooldown: 150,
+    section: 'Injury',
+    credits: {
+      title: 'Stubbed Toe',
+      description: 'A disproportionate reaction to a minor, sudden painful impact.',
+      note: 'Steel sabatons have their limits.',
+    },
+    voice: { drive: 1.8, rmsDb: -15, expandBelowDb: -42 }, file: 'StubToe(AHHHHAAHH!!).mp3',
+  },
+  {
+    id: 'quiteATrip',
+    text: 'That was quite a trip!',
+    trigger: { disasterDisplacement: 1, lightningSlamArrival: 0.8, fellBack: 0.35 },
+    priority: 'normal', rarity: 0.15, cooldown: 180,
+    section: 'Remarks & Oddities',
+    credits: {
+      title: 'Quite a Trip',
+      description: 'Completing significant Lightning displacement, a dramatic landing, or a sudden fall.',
+      note: 'Travel critique.',
+    },
+    voice: { drive: 1.8, rmsDb: -17.5 }, file: 'ThatWasQuiteATrip(deathorlightningslam).mp3',
+  },
+  {
+    id: 'thisIsADisaster',
+    text: 'This is a disaster!',
+    trigger: { disasterInvocation: 1, disasterPredicament: 0.4 },
+    priority: 'high', rarity: 0.35, cooldown: 90,
+    section: 'Battle & Abilities',
+    credits: {
+      title: 'This Is a Disaster!',
+      description: 'Alternative invocation for All-Natural Disaster, or a genuinely disastrous predicament.',
+      note: 'Accurately classified.',
+    },
+    voice: { drive: 2.2, rmsDb: -15 }, file: 'ThisIsADisaster!!.mp3',
+  },
+  {
+    id: 'hillToDieOn',
+    text: "This is not a hill I'd like to die on.",
+    trigger: { hillRetreat: 1, machineDisabledElevated: 0.8, restingBadly: 0.6 },
+    priority: 'normal', rarity: 0.15, cooldown: 180,
+    section: 'Defeat & Death',
+    credits: {
+      title: 'Not a Hill to Die On',
+      description: 'Retreating from contested elevated terrain or falling on an inconvenient rise.',
+      note: 'Topographical preferences registered.',
+    },
+    voice: { drive: 1.9, rmsDb: -17 }, file: 'ThisIsNotAHillIdLikeToDieOn.mp3',
+  },
+  {
+    id: 'silentTreatment',
+    text: 'This wind shall administer the silent treatment.',
+    trigger: 'galeSilentTreatment',
+    boost: { victimSpoke: 3.0 },
+    priority: 'normal', rarity: 0.3, cooldown: 180,
+    section: 'Battle & Abilities',
+    credits: {
+      title: 'The Silent Treatment',
+      description: 'When Gale disrupts an opponent, especially one in the middle of speaking.',
+      note: 'Conversation suspended by atmospheric pressure.',
+    },
+    voice: { drive: 2.0, rmsDb: -16.5 }, file: 'ThisWindAdminister.mp3',
+  },
+  {
+    id: 'waitIStabbedYouV1',
+    text: 'Wait a minute. Ha! I stabbed you!',
+    parts: ['Wait a minute.', 'Ha! I stabbed you!'],
+    trigger: 'waitIStabbedSetup',
+    family: 'waitIStabbedYou',
+    priority: 'normal', rarity: 0.08, cooldown: 240, perLife: 1,
+    section: 'Battle & Abilities',
+    credits: {
+      title: 'Ha! I Stabbed You! (Take 1)',
+      description: 'A feigned pause during sword combat, followed by an immediate successful strike.',
+      note: 'A brief renegotiation of terms.',
+    },
+    voice: { drive: 2.0, rmsDb: -16.5 },
+  },
+  {
+    id: 'waitIStabbedYouV2',
+    text: 'Wait a minute. Ha! I stabbed you!',
+    parts: ['Wait a minute.', 'Ha! I stabbed you!'],
+    trigger: 'waitIStabbedSetup',
+    family: 'waitIStabbedYou',
+    priority: 'normal', rarity: 0.08, cooldown: 240, perLife: 1,
+    section: 'Battle & Abilities',
+    credits: {
+      title: 'Ha! I Stabbed You! (Take 2)',
+      description: 'Alternate performance of the feigned pause and sudden sword strike.',
+      note: 'Equally deceitful.',
+    },
+    voice: { drive: 2.0, rmsDb: -16.0 },
+  },
+  {
+    id: 'crashSiteLookNice',
+    text: 'Where would a crash site look nice?',
+    // (on Flight to the Valkyrie it shares the moment with Try Surviving This: tried first, about half the time)
+    trigger: { fightFlightTerminalCommitted: 0.7, lightningSlamArrival: 0.22, criticalCrashApproach: 0.15 },
+    priority: 'normal', rarity: 0.7, cooldown: 180,
+    section: 'Battle & Abilities',
+    credits: {
+      title: 'A Crash Site Look Nice',
+      description: 'Committed to Flight to the Valkyrie or an airborne Disaster impact.',
+      note: 'Landscape aesthetics considered during descent.',
+    },
+    voice: { drive: 1.8, rmsDb: -17, chest: 1 }, file: 'WhereWouldACrashSiteLookNice.mp3',
+  },
+  {
+    id: 'whirlLikeAWind',
+    text: 'Whirl like a wind!',
+    trigger: 'whirlActivated',
+    priority: 'normal', rarity: 0.25, cooldown: 90,
+    section: 'Battle & Abilities',
+    credits: {
+      title: 'Whirl Like a Wind!',
+      description: 'Upon initiating Whirl Like a Wind.',
+      note: 'Meteorological imitation.',
+    },
+    voice: { drive: 2.0, rmsDb: -16 }, file: 'WhirlLikeAWind!.mp3',
+  },
+  {
+    id: 'notDeadYet',
+    text: "Why are you still attacking me? I'm not dead yet!",
+    trigger: 'notDeadYetAssault',
+    boost: { inDenial: 2.8 },
+    priority: 'normal', rarity: 0.2, cooldown: 150,
+    section: 'Remarks & Oddities',
+    credits: {
+      title: "I'm Not Dead Yet!",
+      description: 'Under persistent assault while incapacitated, frozen, In Denial, or stubbornly refusing to fall.',
+      note: 'Premature burial prevented by verbal protest.',
+    },
+    voice: { drive: 2.0, rmsDb: -16 }, file: 'WhyAreYouStillAttackingMeImNotDeadYet.mp3',
+  },
+  {
+    id: 'dieOverThereOrHere',
+    text: 'Would you like to die over there or over here? Here it is!',
+    parts: ['Would you like to die over there or over here?', 'Here it is!'],
+    trigger: 'dieOverThereSetup',
+    priority: 'normal', rarity: 0.1, cooldown: 300, perLife: 1,
+    section: 'Challenges & Pursuit',
+    credits: {
+      title: 'Over There or Over Here',
+      description: 'Offering a choice of demise during pursuit or displacement, concluded upon felling them.',
+      note: 'Demise arranged to convenience.',
+    },
+    voice: { drive: 2.0, rmsDb: -16 },
+  },
+  {
+    id: 'noLongerMoving',
+    text: 'You are no longer moving!',
+    trigger: 'targetFrozen',
+    priority: 'normal', rarity: 0.3, cooldown: 120,
+    section: 'Battle & Abilities',
+    credits: {
+      title: 'No Longer Moving!',
+      description: 'Successfully applying the Frozen effect to an opponent.',
+      note: 'A factual observation of zero velocity.',
+    },
+    voice: { drive: 2.0, rmsDb: -16.5 }, file: 'YouAreNoLongerMoving!.mp3',
+  },
+  {
+    id: 'stopPretendingToWin',
+    text: 'You may stop pretending to win now.',
+    trigger: { stopPretendingWin: 1, avengedLow: 0.65, tourSurrender: 1 },
+    priority: 'normal', rarity: 0.2, cooldown: 180,
+    section: 'Challenges & Pursuit',
+    credits: {
+      title: 'Stop Pretending to Win',
+      description: 'Turning the tide after a prolonged disadvantage or duel, or when a rival on the menu round waves a white flag.',
+      note: 'Illusion dispelled.',
+    },
+    voice: { drive: 1.9, rmsDb: -16.5 }, file: 'YouMayStopPretendingToWinNow.mp3',
+  },
+  {
+    id: 'constitutionReversal',
+    text: "You think I cannot survive without my constitution? … You're correct.",
+    beats: [{ words: 'You think I cannot survive without my constitution?' }, { at: 3.49, words: "… You're correct." }],
+    trigger: { lastStand: 1, losingFace: 0.8, miracle: 0.6 },
+    boost: { constitutionBoasted: 3.5 },
+    priority: 'high', rarity: 0.2, cooldown: 240, perLife: 1,
+    section: 'Defeat & Death',
+    credits: {
+      title: "You're Correct",
+      description: 'Dire low health, especially after having earlier boasted of plenty of constitution.',
+      note: 'Honesty compelled by mortality.',
+    },
+    voice: { drive: 1.8, rmsDb: -16, expandBelowDb: -44 }, file: 'YouThinkICannotSurvive...YoureCorrect.mp3',
+  },
+  // --- the recordings of 14 December 2026 (the Credits' words are the author's own)
+  {
+    id: 'spinningScissors',
+    text: 'Spinning with scissors!',
+    trigger: { whirlNear: 1 },
+    priority: 'normal', rarity: 0.25, cooldown: 120,
+    section: 'Battle & Abilities',
+    credits: {
+      title: 'Spinning with Scissors',
+      description: 'Occasionally when initiating Cutting Corners against nearby opponents.',
+      note: 'The dangers of running with scissors have been thoroughly documented. Spinning with them remains under investigation.',
+    },
+    voice: { drive: 2.0, rmsDb: -16.5 }, file: 'SpinningWithScissors.mp3',
+  },
+  {
+    id: 'dontBeSquare',
+    text: 'Don\'t be a square. Kneel instead.',
+    beats: [{ words: "Don't be a square." }, { at: 1.80, words: 'Kneel instead.' }],
+    trigger: { whirlCatch: 1 },
+    priority: 'normal', rarity: 0.25, cooldown: 150,
+    section: 'Battle & Abilities',
+    credits: {
+      title: 'Don\'t Be a Square',
+      description: 'Occasionally when catching an opponent in the revolutions of Cutting Corners.',
+      note: 'He has taken considerable measures to ensure that there are no corners.',
+    },
+    voice: { drive: 2.0, rmsDb: -16.5 }, file: 'DontBeSquare.mp3',
+  },
+  {
+    id: 'addressEveryone',
+    text: 'I\'d like to address everyone close to me!',
+    trigger: { whirlCrowd: 1 },
+    priority: 'normal', rarity: 0.45, cooldown: 180,
+    section: 'Battle & Abilities',
+    credits: {
+      title: 'Everyone Close to Me',
+      description: 'When initiating Cutting Corners in the presence of several nearby opponents.',
+      note: 'Everyone within striking distance is cordially addressed.',
+    },
+    voice: { drive: 2.0, rmsDb: -16.5 }, file: 'IdLikeToAddress.mp3',
+  },
+  {
+    id: 'didYouGetIt',
+    text: 'Did you get it? Did you get it? Did you get it? Did you get it? Did you get it? Did you get it? Did you get it? Did you get it? Did you get it?',
+    // (asked once as the barrage settles on somebody, then round and round without a pause while it goes on:
+    // voiceEncounters.mjs. loop: a ninth asking would begin this long after the first)
+    parts: [
+      'Did you get it?',
+      { words: 'Did you get it? Did you get it? Did you get it? Did you get it? Did you get it? Did you get it? Did you get it? Did you get it?', beats: [{ words: 'Did you get it?' }, { at: 0.86, words: 'Did you get it?' }, { at: 1.38, words: 'Did you get it?' }, { at: 1.90, words: 'Did you get it?' }, { at: 2.44, words: 'Did you get it?' }, { at: 2.96, words: 'Did you get it?' }, { at: 3.48, words: 'Did you get it?' }, { at: 4.02, words: 'Did you get it?' }], loop: 4.2 },
+    ],
+    trigger: 'newsInquiry',
+    priority: 'normal', rarity: 0.45, cooldown: 65,
+    section: 'Battle & Abilities',
+    credits: {
+      title: 'Did You Get It?',
+      description: 'During a sustained barrage of Spearer of Bad News against an opponent.',
+      note: 'The recipient has yet to acknowledge receipt of the news.',
+    },
+    voice: { drive: 2.0, rmsDb: -16.5 }, file: ['didyougetitx1.mp3', 'DidYouGetItx8.mp3'],
+  },
+  {
+    id: 'tooMuchForHim',
+    text: 'It was too much for him.',
+    trigger: { newsTooMuch: 1, spearerKill: 0.12 },
+    priority: 'high', rarity: 1, cooldown: 60,
+    section: 'Kills & Triumphs',
+    credits: {
+      title: 'Too Much for Him',
+      description: 'When an opponent receiving the sustained Spearer of Bad News inquiry succumbs to the barrage.',
+      note: 'The news was evidently more difficult to bear than anticipated.',
+    },
+    voice: { drive: 2.0, rmsDb: -16.5 }, file: ['ItWasTooMuchForHim.mp3', 'ItWas2MuchForHim.mp3'],
+  },
+  {
+    id: 'makeYouHeel',
+    text: 'I don\'t want to heal you. I want to make you heel.',
+    trigger: 'hauledIn',
+    priority: 'normal', rarity: 0.3, cooldown: 150,
+    section: 'Battle & Abilities',
+    credits: {
+      title: 'Heal and Heel',
+      description: 'When harpooning an enemy and subsequently hauling him toward Medescision.',
+      note: 'The patient has received a different kind of instruction.',
+    },
+    voice: { drive: 2.0, rmsDb: -16.5 }, file: 'IDontWantToHealHeel.mp3',
+  },
+  {
+    id: 'notOffHook',
+    text: 'You\'re not off the hook, but you\'ve fallen out of line.',
+    trigger: 'draggedOnLine',
+    priority: 'normal', rarity: 0.4, cooldown: 150,
+    section: 'Battle & Abilities',
+    credits: {
+      title: 'Not Off the Hook',
+      description: 'When an enemy remains tethered to Medescision and is subsequently dragged, swung or pulled out of position.',
+      note: 'Getting off the hook requires considerably more than an apology.',
+    },
+    voice: { drive: 2.0, rmsDb: -16.5 }, file: 'NotOffHook.mp3',
+  },
+  {
+    id: 'manOverMachine',
+    text: 'Allow us, then, to prove what man has over a machine!',
+    trigger: 'machineChallenge',
+    priority: 'normal', rarity: 0.2, cooldown: 300,
+    section: 'Challenges & Pursuit',
+    credits: {
+      title: 'Man Over Machine',
+      description: 'Rarely when an on-foot Spellblade deliberately challenges an enemy-operated siege machine.',
+      note: 'The advantages of man over machine are about to undergo practical examination.',
+    },
+    voice: { drive: 2.0, rmsDb: -16.5 }, file: 'Allowusthen_1.mp3',
+  },
+  {
+    id: 'ultimatelyNaught',
+    text: 'And that ultimately was for naught.',
+    trigger: { ultimateThwarted: 1, ownUltimateWasted: 0.7 },
+    priority: 'normal', rarity: 0.4, cooldown: 180,
+    section: 'Kills & Triumphs',
+    credits: {
+      title: 'Ultimately',
+      description: 'When an Ultimate is brought to a premature or particularly unproductive conclusion.',
+      note: 'The word "Ultimate" was perhaps a little presumptuous.',
+    },
+    voice: { drive: 2.0, rmsDb: -16.5 }, file: 'andthatultimate!.mp3',
+  },
+  {
+    id: 'magicAtHome',
+    text: 'I had thought I left my magic at home, but I realized that I don\'t have a home.',
+    beats: [{ words: 'I had thought I left my magic at home,' }, { at: 2.90, words: "but I realized that I don't have a home." }],
+    trigger: 'magicFailed',
+    priority: 'normal', rarity: 0.2, cooldown: 300,
+    section: 'Remarks & Oddities',
+    credits: {
+      title: 'Magic at Home',
+      description: 'When an attempted use of magic proves unavailable or unsuccessful.',
+      note: 'His reserves of magic were apparently a matter of speculation.',
+    },
+    voice: { drive: 2.0, rmsDb: -16.5 }, file: 'IHadThoughMagicHomeLeft.mp3',
+  },
+  {
+    id: 'reconsidering',
+    text: 'There\'s nothing you can do to stop me from reconsidering my decisions.',
+    trigger: { challengeAbandoned: 5, withdrawingUnderPressure: 1 },
+    priority: 'normal', rarity: 0.14, cooldown: 240,
+    section: 'Remarks & Oddities',
+    credits: {
+      title: 'Reconsidering',
+      description: 'When reconsidering a particularly ill-advised engagement or withdrawing from an announced challenge.',
+      note: 'His assessment of the situation has undergone a rather sudden revision.',
+    },
+    voice: { drive: 2.0, rmsDb: -16.5 }, file: 'There_sNothingYouCouldDo.mp3',
+  },
+  {
+    id: 'trySurviving',
+    text: 'Hahahahaha! Try surviving this!',
+    // (and often as he commits to Flight to the Valkyrie, which he will not survive either: the other half of that
+    // moment, after Where Would a Crash Site Look Nice)
+    trigger: { grandCommit: 1, fightFlightTerminalCommitted: 7 },
+    priority: 'normal', rarity: 0.14, cooldown: 150,
+    section: 'Challenges & Pursuit',
+    credits: {
+      title: 'Try Surviving This',
+      description: 'Occasionally upon committing to a particularly threatening attack, Sword Technique or Masterstroke.',
+      note: 'Survival is apparently being offered as a personal challenge.',
+    },
+    voice: { drive: 2.0, rmsDb: -16.5 }, file: ['TrySurvivngThis!!.mp3', 'HahahahahaTrySurvivingThis!.mp3'],
+  },
+  {
+    id: 'gloriousResults',
+    text: 'It is time to see my glorious results.',
+    boost: { losing: 1.6 },
+    trigger: 'conclusionNear',
+    priority: 'normal', rarity: 0.2, cooldown: 600,
+    section: 'Challenges & Pursuit',
+    credits: {
+      title: 'Glorious Results',
+      description: 'Rarely as a match or set approaches its conclusion, regardless of the Spellblade\'s standing.',
+      note: 'His glorious conclusion has been announced in advance of the results.',
+    },
+    voice: { drive: 2.0, rmsDb: -16.5 }, file: 'ItIsTimeToSeeMyGloriou.mp3',
+  },
+  {
+    id: 'renownedHumility',
+    text: 'And yet another display of my renowned humility.',
+    trigger: { boastUpheld: 1, humbled: 0.8, emoteBoast: 1 },
+    priority: 'normal', rarity: 0.35, cooldown: 300,
+    section: 'Remarks & Oddities',
+    credits: {
+      title: 'Renowned Humility',
+      description: 'Rarely when the Spellblade finds himself obliged to acknowledge an inconvenient contradiction.',
+      note: 'His humility has encountered an exception.',
+    },
+    voice: { drive: 2.0, rmsDb: -16.5 }, file: 'AndYet.mp3',
+  },
+  {
+    id: 'buriedHere',
+    text: 'Oh, I didn\'t know you\'d like to be buried here!',
+    trigger: { burialKill: 5, mishapWitnessed: 1 },
+    priority: 'normal', rarity: 0.2, cooldown: 240,
+    section: 'Remarks & Oddities',
+    credits: {
+      title: 'Buried Here',
+      description: 'Rarely in response to a particularly unfortunate demise.',
+      note: 'The whereabouts of the deceased have since been clarified.',
+    },
+    voice: { drive: 2.0, rmsDb: -16.5 }, file: 'OhIDidntKnowBuried.mp3',
+  },
+  {
+    id: 'speakShortly',
+    text: 'I shall speak to you shortly.',
+    trigger: { lectureInterrupted: 5, speechInterrupted: 2, returnToCome: 0.3, emotePardon: 1 },
+    priority: 'high', rarity: 0.15, cooldown: 180,
+    section: 'Defeat & Death',
+    credits: {
+      title: 'Speak to You Shortly',
+      description: 'Upon a defeat that interrupts the Spellblade before he has finished speaking, or when he anticipates returning to battle.',
+      note: 'Death has necessitated a brief adjournment.',
+    },
+    voice: { drive: 2.0, rmsDb: -16.5 }, file: 'IShallSpeak.mp3',
+  },
+  {
+    id: 'takingToGrave',
+    text: 'I\'m taking this to the graaaave!',
+    trigger: { wordsExchanged: 1, death: 0.2 },
+    priority: 'high', rarity: 0.15, cooldown: 240,
+    section: 'Defeat & Death',
+    credits: {
+      title: 'To the Grave',
+      description: 'Rarely upon defeat, particularly after an exchange of words with another Spellblade.',
+      note: 'His commitment to confidentiality has become considerably easier to uphold.',
+    },
+    voice: { drive: 2.0, rmsDb: -16.5 }, file: 'ImTak8ngThisToTheGraaaave.mp3',
+  },
+  {
+    id: 'youGetTheRest',
+    text: 'And you get the rest.',
+    trigger: { addressedKill: 1, kill: 0.12 },
+    priority: 'normal', rarity: 0.3, cooldown: 150,
+    section: 'Kills & Triumphs',
+    credits: {
+      title: 'The Rest',
+      description: 'When concluding an encounter by defeating an opponent, particularly one whom the Spellblade has already addressed.',
+      note: 'The remainder of the explanation is no longer required.',
+    },
+    voice: { drive: 2.0, rmsDb: -16.5 }, file: 'AndYouGetRest.mp3',
+  },
+  {
+    id: 'youreGrounded',
+    text: 'You\'re grounded! You\'re grounded! You\'re grounded!',
+    // (both of the Credits' fields say exactly that, by the author's word: never explained)
+    trigger: 'groundedPerspective',
+    priority: 'normal', rarity: 0.6, cooldown: 60,
+    section: 'Kills & Triumphs',
+    credits: {
+      title: 'Grounded',
+      description: 'You\'re grounded.',
+      note: 'You\'re grounded.',
+    },
+    voice: { drive: 2.0, rmsDb: -16.5 }, file: 'YoureGrounded.mp3',
+  },
+  {
+    id: 'unlikeOthers',
+    text: 'Unlike other actors who may choose to partake in this particular activity, whenever I, myself, engage in combat with a foe during conflict, I make a conscious effort to continuously and repeatedly attack them with the weapon I have elected to wield, ensuring that the weapon in question is directed toward the individual with whom I am presently engaged in combat. This is because I have found that striking my opponent is considerably more conducive to their defeat than the alternative of not striking them. Furthermore, by successfully hitting the individual I had originally intended to hit, I needn\'t concern myself with the possibility that the person I had intended to hit has yet to be hit by me. I continue to employ this method until the individual in question no longer demonstrates the capacity or willingness to participate in the conflict, preferably both. At this point, I can safely conclude that the conflict in which we were previously engaged in is no longer one in which the two of us are presently engaged. Therefore, in the interest of saving both of us the time we would otherwise spend attempting to bring about this very conclusion, I recommend that you allow yourselves to be cut down by yours truly at your earliest convenience. From one fellow devotee of understanding to another, cease.',
+    // (one speech, its four recordings end to end; nothing but his own defeat stops it: voiceLecture.mjs)
+    lecture: true,
+    parts: [
+      {
+        words: 'Unlike other actors who may choose to partake in this particular activity, whenever I, myself, engage in combat with a foe during conflict, I make a conscious effort to continuously and repeatedly attack them with the weapon I have elected to wield, ensuring that the weapon in question is directed toward the individual with whom I am presently engaged in combat.',
+        beats: [
+          { words: 'Unlike other actors who may choose to partake in this particular activity,' },
+          { at: 4.06, words: 'whenever I, myself, engage in combat with a foe during conflict,' },
+          { at: 8.06, words: 'I make a conscious effort to continuously and repeatedly attack them' },
+          { at: 11.62, words: 'with the weapon I have elected to wield,' },
+          { at: 13.54, words: 'ensuring that the weapon in question is directed toward the individual' },
+          { at: 17.00, words: 'with whom I am presently engaged in combat.' },
+        ],
+      },
+      {
+        words: "This is because I have found that striking my opponent is considerably more conducive to their defeat than the alternative of not striking them. Furthermore, by successfully hitting the individual I had originally intended to hit, I needn't concern myself with the possibility that the person I had intended to hit has yet to be hit by me.",
+        beats: [
+          { words: 'This is because I have found that striking my opponent' },
+          { at: 2.92, words: 'is considerably more conducive to their defeat than the alternative of not striking them.' },
+          { at: 7.28, words: 'Furthermore, by successfully hitting the individual I had originally intended to hit,' },
+          { at: 11.50, words: "I needn't concern myself with the possibility" },
+          { at: 13.72, words: 'that the person I had intended to hit has yet to be hit by me.' },
+        ],
+      },
+      {
+        words: 'I continue to employ this method until the individual in question no longer demonstrates the capacity or willingness to participate in the conflict, preferably both. At this point, I can safely conclude that the conflict in which we were previously engaged in is no longer one in which the two of us are presently engaged.',
+        beats: [
+          { words: 'I continue to employ this method until the individual in question' },
+          { at: 3.54, words: 'no longer demonstrates the capacity' },
+          { at: 5.48, words: 'or willingness to participate in the conflict,' },
+          { at: 7.82, words: 'preferably both.' },
+          { at: 9.46, words: 'At this point, I can safely conclude that the conflict in which we were previously engaged in' },
+          { at: 13.78, words: 'is no longer one in which the two of us are presently engaged.' },
+        ],
+      },
+      {
+        words: 'Therefore, in the interest of saving both of us the time we would otherwise spend attempting to bring about this very conclusion, I recommend that you allow yourselves to be cut down by yours truly at your earliest convenience. From one fellow devotee of understanding to another, cease.',
+        beats: [
+          { words: 'Therefore,' },
+          { at: 1.50, words: 'in the interest of saving both of us the time' },
+          { at: 3.68, words: 'we would otherwise spend attempting to bring about this very conclusion,' },
+          { at: 7.52, words: 'I recommend that you allow yourselves to be cut down by yours truly' },
+          { at: 10.98, words: 'at your earliest convenience.' },
+          { at: 13.16, words: 'From one fellow devotee of understanding to another,' },
+          { at: 16.24, words: 'cease.' },
+        ],
+      },
+    ],
+    trigger: 'lecture',
+    priority: 'normal', rarity: 0.0005, cooldown: 1800,
+    section: 'Remarks & Oddities',
+    credits: {
+      title: 'Unlike Others',
+      description: 'Exceptionally rarely during battle. Once begun, the Spellblade continues his explanation regardless of what occurs around him, unless he is defeated.',
+      note: 'It takes considerably longer to explain how to defeat someone than it does to defeat someone.',
+    },
+    voice: { drive: 2.0, rmsDb: -16.5 }, file: ['Unlikeotherspt1.mp3', 'UnlikeOtherpt2.mp3', 'Unlikeotherpt3.mp3', 'Unlikeotherspt4.mp3'],
+  },
+  {
+    id: 'attackEffortHuff', kind: 'exertion',
+    text: '(a short, low huff)',
+    family: 'attackEffort', gain: 0.75,
+    trigger: { lightSwing: 0.35, gauntletThrow: 1, exchangeEffort1: 1, hurt: 0.6, jump: 0.5 },
+    priority: 'low', rarity: 0.16, cooldown: 6,
+    section: 'Exertions',
+    credits: {
+      title: 'Attack Effort I',
+      description: 'Occasionally during a quick sword or gauntlet attack.',
+      note: 'A small declaration of martial intent.',
+    },
+    voice: { drive: 2.2, rmsDb: -17 }, file: 'attack-effort-01.mp3',
+  },
+  {
+    id: 'attackEffortGrunt', kind: 'exertion',
+    text: '(a clipped grunt, behind the blow)',
+    family: 'attackEffort', gain: 0.75,
+    trigger: { heavySwing: 1, exchangeEffort2: 1, jump: 0.5 },
+    priority: 'low', rarity: 0.16, cooldown: 6,
+    section: 'Exertions',
+    credits: {
+      title: 'Attack Effort II',
+      description: 'Occasionally during a committed physical strike.',
+      note: 'He insists that the effort was necessary.',
+    },
+    voice: { drive: 2.2, rmsDb: -17 }, file: 'attack-effort-02.mp3',
+  },
+  {
+    id: 'attackEffortBark', kind: 'exertion',
+    text: '(a sharp bark)',
+    family: 'attackEffort', gain: 0.7,
+    trigger: { gauntletThrow: 1, lightSwing: 0.35, exchangeEffort3: 1, jump: 0.5 },
+    priority: 'low', rarity: 0.16, cooldown: 6,
+    section: 'Exertions',
+    credits: {
+      title: 'Attack Effort III',
+      description: 'Occasionally during close-quarters combat.',
+      note: 'His adversary is spared the explanation.',
+    },
+    voice: { drive: 2.2, rmsDb: -17 }, file: 'attack-effort-03.mp3',
+  },
+  {
+    id: 'attackEffortHa', kind: 'exertion',
+    text: '(a short, forceful "ha!")',
+    family: 'attackEffort', gain: 0.7,
+    trigger: { heavySwing: 1, lightSwing: 0.35, exchangeEffort4: 1, jump: 0.5 },
+    priority: 'low', rarity: 0.16, cooldown: 6,
+    section: 'Exertions',
+    credits: {
+      title: 'Attack Effort IV',
+      description: 'Occasionally during a short, forceful attack.',
+      note: 'A remarkably concise expression of disapproval.',
+    },
+    voice: { drive: 2.2, rmsDb: -17 }, file: 'attack-effort-04.mp3',
+  },
+  {
+    id: 'drawnOutEffort', kind: 'exertion',
+    text: '(a long, drawn-out effort, not entirely dignified)',
+    gain: 0.8,
+    // (and its head, the strain before the breath goes, is the fifth effort of a string traded with a foe:
+    // effortString.mjs; falling on the heels of a last stand, he goes into it from his HIYAAAH: VoiceBank.strain)
+    trigger: { prolongedExertion: 1, exchangeEffort5: 1 },
+    priority: 'low', rarity: 0.25, cooldown: 120,
+    section: 'Exertions',
+    credits: {
+      title: 'Drawn-Out Effort',
+      description: 'Very rarely during prolonged exertion or an especially drawn-out physical predicament.',
+      note: 'The exertion appears to have outlasted the maneuver.',
+    },
+    voice: { drive: 2.0, rmsDb: -17 }, file: 'drawn-out-effort-05.mp3',
+  },
+  {
+    id: 'painfulAssessment', kind: 'exertion',
+    text: '(a long "ohh-aaah")',
+    gain: 0.85,
+    trigger: 'heavyHurt',
+    priority: 'low', rarity: 0.1, cooldown: 60,
+    section: 'Injury',
+    credits: {
+      title: 'An Audible Assessment',
+      description: 'Rarely in response to a particularly painful or substantial injury.',
+      note: 'He has elected to provide an audible assessment of the damage.',
+    },
+    voice: { drive: 2.0, rmsDb: -17 }, file: 'OHAaaah.mp3',
+  },
 ]);
 
 const PRIORITIES = Object.freeze({ low: 1, normal: 2, high: 3 });
@@ -2328,6 +3211,7 @@ function triggersOf(declaration) {
 export function normalizeLine(declaration) {
   return Object.freeze({
     kind: 'sentence',
+    subtitle: declaration.subtitle === undefined ? false : declaration.subtitle,
     priority: 'normal',
     rarity: 1,
     cooldown: 0,
@@ -2391,6 +3275,11 @@ export function priorityRank(priority) {
   return PRIORITIES[priority] ?? PRIORITIES.normal;
 }
 
+/** What is recorded, by line (how many takes), from the manifest's lines. */
+export function recordedTakes(lines = {}) {
+  return new Map(Object.entries(lines).map(([name, takes]) => [name, takes.length]));
+}
+
 /** A line's files' name: lateLine -> late-line (late-line-1.m4a, ...). */
 export function fileStem(id) {
   return String(id).replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
@@ -2405,7 +3294,7 @@ export function fileStem(id) {
  * chosen by share and always said. force: every line offered is said whatever its odds (the squire's answer), and
  * only lines of state that are sentences are offered (no grunt, no wildcard), those of one moment in a random order.
  */
-export function linesFor(speaker, tags, { facts = [], force = false, rand = null, lines = VOICE_LINE_LIST } = {}) {
+export function linesFor(speaker, tags, { facts = [], force = false, rand = null, lines = VOICE_LINE_LIST, disruptedSpeaker = null } = {}) {
   const rng = rand ?? Math.random;
   const present = Array.isArray(tags) ? Object.fromEntries(tags.map((tag) => [tag, 1])) : { ...tags };
   const known = Object.keys(present).filter((tag) => VOICE_TAGS[tag] && present[tag] > 0);
@@ -2434,18 +3323,19 @@ export function linesFor(speaker, tags, { facts = [], force = false, rand = null
       for (const fact of facts) if (chosen.boost[fact]) chanceScale *= chosen.boost[fact];
       const tag = VOICE_TAGS[through];
       offered.push({
-        say: { line: chosen.id, speaker, chanceScale, delay: tag.delay ?? 0, ...(rand ? { rand } : {}), ...(force ? { force: true } : {}), ...(tag.opens ? { opens: tag.opens } : {}) },
+        say: { line: chosen.id, speaker, chanceScale, delay: tag.delay ?? 0, ...(rand ? { rand } : {}), ...(force ? { force: true } : {}), ...(tag.opens ? { opens: tag.opens } : {}), ...(disruptedSpeaker ? { disruptedSpeaker } : {}) },
         rank: tag.rank, order: chosen.order, index, shuffle: force ? rng() : 0,
       });
       return;
     }
-    let chanceScale = line.triggers[through] * present[through];
-    for (const fact of facts) if (line.boost[fact]) chanceScale *= line.boost[fact];
-    const tag = VOICE_TAGS[through];
-    offered.push({
-      say: { line: line.id, speaker, chanceScale, delay: tag.delay ?? 0, ...(rand ? { rand } : {}), ...(force ? { force: true } : {}), ...(tag.opens ? { opens: tag.opens } : {}) },
-      rank: tag.rank, order: line.order, index, shuffle: force ? rng() : 0,
-    });
+      let chanceScale = line.triggers[through] * present[through];
+      for (const fact of facts) if (line.boost[fact]) chanceScale *= line.boost[fact];
+      const tag = VOICE_TAGS[through];
+      const highPriority = line.id === 'hitYouOverThere' && (through === 'displacedBeyondReach' || facts.includes('selfDisplaced'));
+      offered.push({
+        say: { line: line.id, speaker, chanceScale, delay: tag.delay ?? 0, ...(rand ? { rand } : {}), ...(force ? { force: true } : {}), ...(tag.opens ? { opens: tag.opens } : {}), ...(disruptedSpeaker ? { disruptedSpeaker } : {}), ...(highPriority ? { highPriority: true } : {}) },
+        rank: tag.rank, order: line.order, index, shuffle: force ? rng() : 0,
+      });
   });
   offered.sort((a, b) => b.rank - a.rank || (force ? a.shuffle - b.shuffle : 0) || b.order - a.order || a.index - b.index);
   return offered.map((entry) => entry.say);
@@ -2504,6 +3394,7 @@ export function validateVoiceLines({ declarations = VOICE_LINE_DECLARATIONS, man
     seen.add(line.id);
     if (!line.text) errors.push(`${at} its words are missing (text)`);
     if (!['sentence', 'exertion'].includes(line.kind)) errors.push(`${at} kind must be 'sentence' or 'exertion'`);
+    if (typeof line.subtitle !== 'boolean') errors.push(`${at} subtitle must be true or false`);
     if (!PRIORITIES[line.priority]) errors.push(`${at} priority must be 'high', 'normal' or 'low'`);
     if (!(line.rarity > 0 && line.rarity <= 1)) errors.push(`${at} rarity must be above 0 and at most 1`);
     const cooldown = Array.isArray(line.cooldown) ? line.cooldown : [line.cooldown, line.cooldown];
@@ -2516,6 +3407,7 @@ export function validateVoiceLines({ declarations = VOICE_LINE_DECLARATIONS, man
     if (line.parts !== undefined && (!Array.isArray(line.parts) || line.parts.length < 2 || !line.parts.every((part) => wordsOf(part)))) {
       errors.push(`${at} parts must be the words of each part, two or more`);
     }
+    if (Array.isArray(line.parts) && line.parts.some((part) => part?.loop !== undefined && !(part.loop > 0))) errors.push(`${at} a part's loop is the seconds it goes round in`);
     if (line.cumulative !== undefined && !line.parts) errors.push(`${at} cumulative is for a line said in parts`);
     if (line.beats !== undefined && line.parts) errors.push(`${at} a line in parts gives each part its own beats`);
     const beatLists = [line.beats, ...(Array.isArray(line.parts) ? line.parts.map((part) => part?.beats) : [])].filter((beats) => beats !== undefined);
@@ -2532,7 +3424,7 @@ export function validateVoiceLines({ declarations = VOICE_LINE_DECLARATIONS, man
     }
     for (const fact of Object.keys(line.boost)) if (!VOICE_FACTS.includes(fact)) errors.push(`${at} unknown boost '${fact}' (see VOICE_FACTS)`);
     for (const problem of editProblems(line.voice.edits)) errors.push(`${at} ${problem}`);
-    for (const name of [line.id, fileStem(line.id), ...(line.aliases ?? []), ...(line.file ? [line.file] : [])]) {
+    for (const name of [line.id, fileStem(line.id), ...(line.aliases ?? []), ...(Array.isArray(line.file) ? line.file : line.file ? [line.file] : [])]) {
       const key = String(name).toLowerCase();
       if (names.has(key) && names.get(key) !== line.id) errors.push(`${at} '${name}' is also a name of ${names.get(key)}`);
       names.set(key, line.id);

@@ -4,14 +4,11 @@
 import { appUrl } from '../appUrl.mjs';
 
 export const ARMORY_CUE_BASE = 'client/assets/armory/';
-export const ARMORY_CUE_IDS = Object.freeze(['fireball', 'frostfire', 'gale', 'steel', 'sunder', 'vortex', 'chivalry', 'coreflagration']);
-// Temporary selection-cue fallbacks for newly added abilities, until their
-// separate rendered AAC/WAV assets have been authored and supplied.
-export const ARMORY_CUE_FALLBACKS=Object.freeze({
-  one_hit_of_wonders:'sunder',
-  line_of_conduct:'frostfire',
-});
-export const armoryCueFor=id=>ARMORY_CUE_IDS.includes(id)?id:(ARMORY_CUE_FALLBACKS[id]??null);
+export const ARMORY_CUE_IDS = Object.freeze([
+  'fireball', 'frostfire', 'gale', 'steel', 'sunder', 'vortex', 'chivalry',
+  'coreflagration', 'line_of_conduct', 'rigid_riposte', 'whirl_wind', 'one_hit_of_wonders',
+]);
+export const armoryCueFor = (id) => (ARMORY_CUE_IDS.includes(id) ? id : null);
 // how loud they sit on the UI bus, beside the menu music (the files themselves are all at one loudness)
 export const ARMORY_CUE_GAIN = 3;
 // a press made before its cue was decoded (straight after the Armory opened) is still heard if it is ready this soon
