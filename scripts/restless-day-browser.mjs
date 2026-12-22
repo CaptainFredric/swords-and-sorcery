@@ -20,7 +20,7 @@ async function until(fn,name,attempts=160){stage=name;let last;
  for(let i=0;i<attempts;i++){try{const v=await fn();if(v)return v;}catch(e){last=e;}
  await sleep(120);}throw Error('Chrome timed out: '+name+(last?' '+last.message:''));}
 function send(method,params={}){const id=++seq;const p=new Promise((resolve,reject)=>{
- const t=setTimeout(()=>{pending.delete(id);reject(Error(method+' timed out'));},12000);
+ const t=setTimeout(()=>{pending.delete(id);reject(Error(method+' timed out'));},45000); // (CI draws in software: one picture can take many seconds there)
  pending.set(id,{resolve:x=>{clearTimeout(t);resolve(x);},reject:e=>{clearTimeout(t);reject(e);}});
 });ws.send(JSON.stringify({id,method,params}));return p;}
 async function evaluate(expression){const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});
@@ -34,6 +34,30 @@ const clearDefenders=`window.__restlessClear=()=>{const r=window.__ssRuntime,roo
  room.players.forEach((p)=>{if(p.actorKind!=='bot'||p.team===me.team||!p.alive)return;
   if(Math.hypot(p.position.x-me.position.x,p.position.z-me.position.z)>14)return;
   const s=room.initialSpawnFor(p,0,r.socket.serverNow());p.position={x:s.x,y:s.y,z:s.z};p.velocity={x:0,y:0,z:0};});};`;
+// One staged use of ladder-a: the knight stood at a spot, the ladder as the step before left it, and a real press of
+// Interact. The match goes on around it, and on a slow Chrome many seconds of it pass between two steps: a bot may have
+// shouldered the ladder or thrown it down from the wall by then. So each try sets both again, until the room says done.
+async function useLadder({at,yaw,ladder,done,name}){
+ const press=`(async()=>{const {setDownRestlessLadder}=await import('/shared/sim/restlessDayMode.mjs');
+  const r=window.__ssRuntime,room=r.socket.local.room,me=room.players.get(r.playerId),l=room.restlessDay.ladders.find(x=>x.id==='ladder-a');
+  const done=${done};if(done(l,me))return true;
+  const want=${JSON.stringify(ladder)},holder=l.holderId&&room.players.get(l.holderId);
+  if(holder&&(holder!==me||want.state!=='carrying'))setDownRestlessLadder(room,holder,r.socket.serverNow());
+  if(want.state!=='carrying')Object.assign(l,want,{holderId:null},want.position?{position:{...want.position}}:{});
+  const at=${JSON.stringify(at)}??{x:l.position.x,y:l.position.y??0,z:l.position.z};
+  // (knocked out of his hands: it lies at his feet, this press shoulders it, and the next sets it up)
+  if(want.state==='carrying'&&l.holderId!==me.id)Object.assign(l,{state:'available',wall:null,holderId:null,position:{...at}});
+  r.input.enabled=true;r.input.pointerLocked=true;
+  me.position={...at};me.velocity={x:0,y:0,z:0};me.yaw=${yaw};
+  if(r.localState){r.localState.position={...at};r.localState.velocity={x:0,y:0,z:0};}
+  r.input.interact();return false;})()`;
+ stage=name;
+ for(let attempt=0;attempt<12;attempt++){
+  await evaluate(press);
+  for(let i=0;i<12;i++){await sleep(120);if(await evaluate(`(()=>{const r=window.__ssRuntime,room=r.socket.local.room;return (${done})(room.restlessDay.ladders.find(x=>x.id==='ladder-a'),room.players.get(r.playerId));})()`))return;}
+ }
+ throw Error('Interact never landed: '+name+' '+JSON.stringify(await evaluate(state)));
+}
 const state=`(()=>{const r=window.__ssRuntime,s=r?.latestSnapshot,p=s?.players?.find(a=>a.id===r.playerId);
  return {room:s?.roomState,mode:s?.mode,world:s?.worldId,renderer:r?.world?.constructor?.name,
   players:s?.players?.length,player:p?{position:p.position,team:p.team,alive:p.alive,carrying:p.restlessCarrying}:null,
@@ -83,25 +107,15 @@ try{
  // Stage the local knight beside its real initial ladder. Only positioning is
  // assisted; pickup and placement go through the actual Interact input path.
  // (the attacking bots shoulder both ladders within seconds: one carrying ladder-a sets it down, by the mode's own rule)
- await evaluate(`(async()=>{
-   const {setDownRestlessLadder}=await import('/shared/sim/restlessDayMode.mjs');
-   const r=window.__ssRuntime,room=r.socket.local.room,la=room.restlessDay.ladders.find(l=>l.id==='ladder-a');
-   const holder=la.holderId&&room.players.get(la.holderId);
-   if(holder&&holder.id!==r.playerId)setDownRestlessLadder(room,holder,r.socket.serverNow());
-   const a=room.players.get(r.playerId);
-   r.input.enabled=true;r.input.pointerLocked=true;
-   a.position={x:la.position.x,y:la.position.y??0,z:la.position.z};a.velocity={x:0,y:0,z:0};a.yaw=Math.PI;
-   if(r.localState){r.localState.position={...a.position};r.localState.velocity={x:0,y:0,z:0};}
-   r.input.interact();
-   return true;
- })()`);
- await until(async()=>{const s=await evaluate(state);return s.player?.carrying==='ladder-a'?s:null;},'ladder pickup through real Interact');
+ await evaluate(clearDefenders+'window.__restlessKeep=setInterval(()=>window.__restlessClear(),35);true');
+ const inHand="(l,me)=>l.holderId===me.id";
+ await useLadder({at:null,yaw:Math.PI,ladder:{state:'available',wall:null},done:inHand,name:'ladder pickup through real Interact'});
  await shot('03-ladder-carried');
- await evaluate("(()=>{const r=window.__ssRuntime,a=r.socket.local.room.players.get(r.playerId);a.position={x:-6,y:0,z:-31};a.velocity={x:0,y:0,z:0};a.yaw=Math.PI;if(r.localState){r.localState.position={...a.position};r.localState.velocity={x:0,y:0,z:0};}r.input.interact();return true;})()");
- await until(async()=>{const s=await evaluate(state);return s.ladders?.[0]?.state==='deployed'?s:null;},'outer ladder deployed');
+ await useLadder({at:{x:-6,y:0,z:-31},yaw:Math.PI,ladder:{state:'carrying'},done:"l=>l.state==='deployed'&&l.wall===0",name:'outer ladder deployed'});
+ const outer=await evaluate("window.__ssRuntime.socket.local.room.restlessDay.ladders.find(l=>l.id==='ladder-a').position");
  await shot('04-ladder-deployed');
  // Movement packets are genuine; this walks up the live 30Hz server ramp.
- await evaluate(clearDefenders+"(()=>{const r=window.__ssRuntime;r.input.keys.add('KeyW');r.input.yaw=Math.PI;window.__restlessDrive=setInterval(()=>{window.__restlessClear();r.socket.send({type:'input',forward:1,right:0,jump:false,sprint:false,yaw:Math.PI});},35);return true;})()");
+ await evaluate("(()=>{const r=window.__ssRuntime;r.input.keys.add('KeyW');r.input.yaw=Math.PI;window.__restlessDrive=setInterval(()=>{window.__restlessClear();r.socket.send({type:'input',forward:1,right:0,jump:false,sprint:false,yaw:Math.PI});},35);return true;})()");
  const climbed=await until(async()=>{const s=await evaluate(state);
   return s.player?.position.z>-23.8&&s.player?.position.y>5.45?s:null;
  },'player climbs outer incline and reaches walkable wall top',105);
@@ -110,16 +124,9 @@ try{
  assert.ok(climbed.player.position.y>5.45,'the real player failed to reach battlement height');
  await shot('05-real-outer-climb');
  // Stage a wall-top retrieval and second-wall carry to isolate that lifecycle.
- await evaluate(`(()=>{const r=window.__ssRuntime,a=r.socket.local.room.players.get(r.playerId);
-  a.position={x:-6,y:6,z:-24};a.velocity={x:0,y:0,z:0};a.yaw=0;
-  if(r.localState){r.localState.position={...a.position};r.localState.velocity={x:0,y:0,z:0};}
-  r.socket.local.room.restlessDay.phase=1;r.input.interact();return true;})()`);
- await until(async()=>{const s=await evaluate(state);return s.player?.carrying==='ladder-a'?s:null;},'retrieve ladder from battlement');
- await evaluate(`(()=>{const r=window.__ssRuntime,a=r.socket.local.room.players.get(r.playerId);
-  a.position={x:-6,y:0,z:14};a.velocity={x:0,y:0,z:0};a.yaw=Math.PI;
-  if(r.localState){r.localState.position={...a.position};r.localState.velocity={x:0,y:0,z:0};}
-  r.input.interact();return true;})()`);
- await until(async()=>{const s=await evaluate(state);return s.ladders?.[0]?.wall===1&&s.ladders?.[0]?.state==='deployed'?s:null;},'second curtain deployed');
+ await evaluate('window.__ssRuntime.socket.local.room.restlessDay.phase=1;true');
+ await useLadder({at:{x:-6,y:6,z:-24},yaw:0,ladder:{state:'deployed',wall:0,position:outer},done:inHand,name:'retrieve ladder from battlement'});
+ await useLadder({at:{x:-6,y:0,z:14},yaw:Math.PI,ladder:{state:'carrying'},done:"l=>l.state==='deployed'&&l.wall===1",name:'second curtain deployed'});
  await shot('06-inner-curtain');
  await evaluate(`(()=>{const r=window.__ssRuntime,a=r.socket.local.room.players.get(r.playerId);
   a.position={x:-6,y:0,z:14};a.velocity={x:0,y:0,z:0};a.yaw=Math.PI;
@@ -131,6 +138,7 @@ try{
   return s.player?.position.z>22.6&&s.player?.position.y>6.4?s:null;
  },'player climbs inner incline and exits onto second battlement',105);
  await evaluate("clearInterval(window.__restlessDrive);window.__ssRuntime.input.keys.delete('KeyW');window.__ssRuntime.socket.send({type:'input',forward:0,right:0,yaw:Math.PI});true");
+ await evaluate('clearInterval(window.__restlessKeep);true');
  await shot('06b-inner-battlement-climb');
  await until(()=>evaluate('Boolean(window.__ssRuntime.world.renowner?.model)'),'authored Renowner GLB');
  // Sample the production renderer at exact contact timestamps, without

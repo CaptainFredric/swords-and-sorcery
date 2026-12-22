@@ -25,6 +25,19 @@ export const BACKDROP_MOODS = Object.freeze({
   }),
 });
 
+const LIGHTS = THREE.ShaderChunk.lights_fragment_begin.replace('#if ( NUM_POINT_LIGHTS > 0 ) && defined( RE_Direct )', '#if 0');
+
+/**
+ * What far country is drawn in: matte, lit by the sun and sky alone. In the arena's own materials every pixel of every
+ * hill worked out a sheen no one could see, and asked after each of the arena's torches, hundreds of metres off.
+ */
+function distant(material) {
+  const far = new THREE.MeshLambertMaterial({ color: material.color, vertexColors: material.vertexColors, side: material.side });
+  far.onBeforeCompile = (shader) => { shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_begin>', LIGHTS); };
+  far.customProgramCacheKey = () => 'distant';
+  return far;
+}
+
 /** The sky: a dome shaded from what lies below, through the horizon, to the zenith (no fog, drawn behind all). */
 export function skyDome({ zenith, horizon, below }, radius) {
   const geometry = new THREE.SphereGeometry(radius, 32, 16);
@@ -215,7 +228,9 @@ export function buildBackdrop(group, {
   const own = materials;
   for (const [name, builder] of Object.entries(batch)) {
     if (!builder.triangleCount) continue;
-    const mesh = facetMesh(builder, own[name], { castShadow: false, receiveShadow: name === 'stone', name: `backdrop-${name}` });
+    const mesh = facetMesh(builder, distant(own[name]), { castShadow: false, receiveShadow: false, name: `backdrop-${name}` });
+    // (each world puts away its own meshes' geometry and its kit's materials; this one goes with its geometry)
+    mesh.geometry.addEventListener('dispose', () => mesh.material.dispose());
     group.add(mesh);
     added.push(mesh);
   }

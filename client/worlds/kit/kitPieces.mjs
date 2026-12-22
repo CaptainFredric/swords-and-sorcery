@@ -49,19 +49,23 @@ export function masonry(batch, rand, solid, { style = 'ashlar', merlons = false,
   const rowHeight = run.height / rows;
   // the wall's core: a mortared heart just behind its faces, so the joints between the stones show mortar and never the
   // daylight on the far side
-  if (run.thickness > 0.3 && run.length > 0.3) {
+  const cored = run.thickness > 0.3 && run.length > 0.3;
+  if (cored) {
     const [x, z] = run.at(0, 0), behind = style === 'ashlar' ? 0.05 : 0.09;
     batch.stone.block({
       cx: x, cy: run.bottom, cz: z, sx: run.length - behind * 2, sy: run.height - 0.04, sz: run.thickness - behind * 2,
       rotY: run.rotY, chamfer: 0, jitter: 0, color: shadeColor(P.stoneDark, 0.72), rand, shade: 0,
     });
   }
+  // (a wall along z is a quarter turn round, and its stones' own right is back towards where the course began)
+  const [before, after] = run.alongX ? ['left', 'right'] : ['right', 'left'];
   for (let r = 0; r < rows; r += 1) {
     let u = -run.length / 2;
     const offset = (r % 2) * 0.35;
     let first = true;
     while (u < run.length / 2 - 1e-3) {
       const base = style === 'ashlar' ? 0.85 + rand() * 0.55 : 0.4 + rand() * 0.45;
+      const opening = first;
       let len = first ? Math.max(0.3, base - offset) : base;
       first = false;
       len = Math.min(len, run.length / 2 - u);
@@ -76,6 +80,8 @@ export function masonry(batch, rand, solid, { style = 'ashlar', merlons = false,
         sx: len - (rough ? 0.05 + rand() * 0.05 : 0.02), sy: height, sz: run.thickness - inset * 2,
         rotY: run.rotY + (rough ? (rand() - 0.5) * 0.06 : 0), chamfer: rough ? 0.08 : 0.035, jitter: rough ? 0.05 : 0.008,
         color: shadeColor(rough && rand() < 0.3 ? P.stoneDark : color, tone), rand, shade: rough ? 0.2 : 0.08,
+        // (dressed stone lies close: what faces another stone is behind the mortar, and nobody sees it)
+        buried: cored && !rough ? { top: r < rows - 1, [before]: !opening, [after]: u + len < run.length / 2 - 1e-3 } : null,
       });
       u += len;
     }
