@@ -23,6 +23,8 @@ import {SIEGE_LOADOUT_DEFAULT,SIEGE_SKILL_OPTIONS,normalizeSiegeLoadout} from '.
 import {getFleetMachines,getMachineKind} from './fleetGeometry.mjs';
 import {MAL_PRACTICE,spawnMalPractice,removeMalPractice,stepMalPractice} from './practiceMedescisionOperator.mjs';
 
+import {LIFE_REMOVAL_SERVICE,spawnLifeRemovalService,removeLifeRemovalService,stepLifeRemovalService} from './practiceDragOonOperator.mjs';
+
 export const SIEGE_OPERATORS=Object.freeze({
   'bi-bye-llista':Object.freeze({name:'Ballistefan',field:'biByeLlista'}),
   'so-fist-ication':Object.freeze({name:'Sir Uppercuff',field:'soFistication'}),
@@ -35,7 +37,7 @@ export const SIEGE_DIFFICULTIES=Object.freeze({
   formidable:Object.freeze({reaction:.10,lead:1,preferred:21,skill:'spellblade',error:0}),
 });
 // A Sharp Turn belongs to every ballista, independent of equipped Skills.
-const SLOT=Object.freeze({'bi-bye-llista':'biBye','so-fist-ication':'soFist','fight-and-flight':'fightFlight','valkyrie':'fightFlight','medescision':'medescision'});
+const SLOT=Object.freeze({'bi-bye-llista':'biBye','so-fist-ication':'soFist','fight-and-flight':'fightFlight','valkyrie':'fightFlight','medescision':'medescision','drag-oon':'dragOon'});
 // Medescision is piloted by Dr. Mal Practice on a carriage of his own (practiceMedescisionOperator.mjs):
 // not a room field like the others, so it is kept out of SIEGE_OPERATORS and handled first in each entry point.
 export const PRACTICE_MAL={machine:MAL_PRACTICE.machine,name:MAL_PRACTICE.name};
@@ -47,7 +49,7 @@ export const PRACTICE_SIEGE_SKILL_CHOICES=Object.freeze(Object.fromEntries(
 export function practiceOperatorSkill(machine,choice='auto'){
   if(!PRACTICE_SIEGE_SKILL_CHOICES[machine]?.includes(choice))return null;
   return machine==='valkyrie'?'doNotStopMyAscension':choice==='auto'
-    ?SIEGE_LOADOUT_DEFAULT[SLOT[machine]]:choice;
+    ? (machine===LIFE_REMOVAL_SERVICE.machine?'flightLikeHell':SIEGE_LOADOUT_DEFAULT[SLOT[machine]]):choice;
 }
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const difference=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
@@ -204,6 +206,7 @@ export function spawnPracticeSiegeOperator(room,requester,machine,difficulty='sk
   if(room?.mode!=='PRACTICE'||room.state!=='PLAYING'||!requester?.alive||
     requester.actorKind!=='human'||room.players.get(requester.id)!==requester)
     return {rejected:'Only a living Practice player can summon hostile operators.'};
+  if(machine===LIFE_REMOVAL_SERVICE.machine&&tuning&&equipped)return spawnLifeRemovalService(room,requester,{difficulty,tuning,skill:equipped,now});
   if(machine===MAL_PRACTICE.machine&&tuning&&equipped)return spawnMalPractice(room,requester,{difficulty,tuning,skill:equipped,now});
   if(!def||!tuning)return {rejected:'Choose a siege opponent and difficulty.'};
   if(machine==='valkyrie'&&room.localTutorial)return {rejected:'The Valkyrie drill is available in the Practice Yard.'};
@@ -279,6 +282,7 @@ export function removePracticeSiegeOperator(room,requester,machine='all',now=0){
     (machine==='all'||p.practiceSiegeOperator.machine===machine));
   if(!bots.length)return {rejected:'No matching hostile siege operator exists.'};
   for(const actor of bots){
+    if(actor.practiceSiegeOperator.machine===LIFE_REMOVAL_SERVICE.machine){removeLifeRemovalService(room,actor,now);continue;}
     if(actor.practiceSiegeOperator.machine===MAL_PRACTICE.machine){removeMalPractice(room,actor,now);continue;}
     const def=SIEGE_OPERATORS[actor.practiceSiegeOperator.machine];
     const m=hostileMachineOf(room,actor);
@@ -709,6 +713,7 @@ export function stepPracticeSiegeOperators(room,now,world=room.world){
     if(!a.practiceSiegeOperator||room.inspectionFrozenActors?.has(a.id))continue;
     const {machine,difficulty}=a.practiceSiegeOperator,def=SIEGE_OPERATORS[machine];
     if(machine==='valkyrie'){if(!room.localTutorial)stepCrashmond(room,a,now);continue;}
+    if(machine===LIFE_REMOVAL_SERVICE.machine){stepLifeRemovalService(room,a,SIEGE_DIFFICULTIES[difficulty]??SIEGE_DIFFICULTIES.skilled,now);continue;}
     if(machine===MAL_PRACTICE.machine){stepMalPractice(room,a,SIEGE_DIFFICULTIES[difficulty]??SIEGE_DIFFICULTIES.skilled,now);continue;}
     if(!a.alive)continue;
     const m=hostileMachineOf(room,a),ai=a.siegeAi;
