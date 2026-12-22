@@ -182,8 +182,10 @@ function insideEntryPocket(tent, player) {
 function pickClearExitPosition(room, player, exitTent) {
   const d = STANDBY_TENT_DIMENSIONS;
   const { fx, fz } = tentBasis(exitTent.facing ?? 0);
-  // Walk out through the EXIT doorway itself; step further forward if another actor occupies the threshold.
-  const baseOut = d.depth * 0.5 - 0.25;
+  // Appear on the EXIT doorway's own mat, between its posts, already walking out: just clear of the canvas over the
+  // door, which a third-person view (it sits back from a point over the head) would otherwise look into. Step further
+  // forward if another actor occupies the threshold.
+  const baseOut = d.depth * 0.5 + 0.25;
   for (let step = 0; step < 5; step++) {
     const out = baseOut + step * 1.1;
     const x = exitTent.x + fx * out;

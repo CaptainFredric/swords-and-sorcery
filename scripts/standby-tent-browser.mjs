@@ -117,7 +117,11 @@ async function throughTheTent(mode, place) {
   assert.ok(await evaluate(`Boolean(${rt}.standbyFlyover)`), `${mode}: the camera flies over`);
   await poll(() => evaluate(`!${rt}.standbyFlyover`), `${mode}: control comes back`, 30000);
   if (mode === 'solo') {
-    await picture('5-coming-out-third-person', { third: true, frames: 6 }); // (the game's own camera, still inside the tent)
+    // the game's own third-person camera: where they appear, and three strides on
+    await picture('5-coming-out', { third: true, frames: 8 });
+    await stand(place, tentLocalToWorld(exit, 0, 0, 5), tentLocalToWorld(exit, 0, 0, 12));
+    await picture('5-out-in-third-person', { third: true, frames: 14 });
+    await stand(place, tentLocalToWorld(exit, 0, 0, TENT.depth / 2 + 0.25), tentLocalToWorld(exit, 0, 0, 12));
     await evaluate(`${rt}.onFootThirdPerson = false`);
     await drawing(false);
   }

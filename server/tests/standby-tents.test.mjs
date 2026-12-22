@@ -136,7 +136,7 @@ test('standbyFlyover performs a brisk 3-beat third-person flyover, preserves pri
     entryPos: { x: -11.9, y: 0, z: -4.8 },
     entryTentPos: { x: -11.9, y: 0, z: -4.8 },
     entryFacing: -Math.PI / 2,
-    exitPos: { x: 9.8, y: 0, z: -20.23 },
+    exitPos: { x: 10.3, y: 0, z: -20.23 },
     exitTentPos: { x: 8.4, y: 0, z: -20.23 },
     exitFacing: -Math.PI / 2,
   };
@@ -232,7 +232,7 @@ test('a Spellblade walks in through ENTER, is out of sight before the swap, and 
     } });
     assert.ok(swap, `never swapped (sprint ${sprint}, aside ${aside})`);
     const at = worldToTentLocal(exit, p.position.x, p.position.y, p.position.z);
-    assert.ok(Math.abs(at.right) < 0.01 && at.out < STANDBY_TENT_DIMENSIONS.depth / 2, 'appears in the EXIT doorway');
+    assert.ok(Math.abs(at.right) < 0.01 && at.out < STANDBY_TENT_DIMENSIONS.depth / 2 + 0.3, 'appears on the EXIT doorway\'s mat');
     const ahead = tentLocalToWorld(exit, 0, 0, 8);
     const out = walk([p.position.x, 0, p.position.z], ahead, 1);
     assert.ok(worldToTentLocal(exit, out.position.x, 0, out.position.z).out > 3, 'and nothing stops them walking out');
