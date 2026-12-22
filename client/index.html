@@ -3,14 +3,22 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#161b16" />
+  <meta name="theme-color" content="#120c09" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="Swords &amp; Sorcery" />
+  <meta name="apple-mobile-web-app-title" content="Stabborn" />
   <link rel="manifest" href="client/manifest.webmanifest" />
-  <title>Swords & Sorcery</title>
-  <link rel="icon" href="client/assets/heraldry/grimoirelee-app-icon.svg" type="image/svg+xml" />
+  <meta name="description" content="Stabborn is a free first-person browser arena game of sword combat, sorcery and stubborn Spellblades." />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Stabborn" />
+  <meta property="og:description" content="Duel friends, train alone or crew siege machines in a free browser arena game." />
+  <meta property="og:image" content="https://captainfredric.github.io/swords-and-sorcery/client/assets/icons/portrait-512.png" />
+  <meta name="twitter:card" content="summary" />
+  <meta name="twitter:title" content="Stabborn" />
+  <meta name="twitter:description" content="Sword combat, sorcery and stubborn Spellblades." />
+  <meta name="twitter:image" content="https://captainfredric.github.io/swords-and-sorcery/client/assets/icons/portrait-512.png" />
+  <title>Stabborn</title>
   <link rel="icon" href="client/assets/icons/portrait-32.png" sizes="32x32" type="image/png" />
   <link rel="apple-touch-icon" href="client/assets/icons/portrait-180.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -38,6 +46,7 @@
     }
   </script>
   <link rel="stylesheet" href="./client/challenges.css">
+  <style>html, body { background-color: #120c09; }</style>
 </head>
 <body>
   <main id="game-shell">
@@ -62,8 +71,7 @@
       <div class="banner-panel"><div id="menu-options" class="banner-scroll">
       <header class="game-brand">
         <img class="crest grimoirelee-crest" src="client/assets/heraldry/grimoirelee.svg" alt="" width="64" height="86" decoding="async" />
-        <p class="eyebrow">CASTLEWARD</p>
-        <h1>SWORDS <span>&amp;</span> SORCERY</h1>
+        <h1>STABBORN</h1>
       </header>
 
       <aside class="command-rail">
@@ -282,7 +290,7 @@
             <section class="inspector-item-card" id="inspector-item-card">
               <button type="button" id="equipment-detail-back" class="back-button">← ALL EQUIPMENT</button>
               <div class="inspector-card-heading">
-                <span class="inspector-card-mark" id="inspector-card-mark">✦</span>
+                <span class="inspector-card-mark" id="inspector-card-mark" aria-hidden="true"></span>
                 <div>
                   <h4 id="inspector-card-name">FIREBALL</h4>
                   <span class="inspector-card-status" id="inspector-card-status">EQUIPPED</span>
@@ -320,6 +328,7 @@
           <button type="button" class="siege-tab" data-siege-tab="biBye" aria-pressed="false">BI-BYE-LLISTA</button>
           <button type="button" class="siege-tab" data-siege-tab="fightFlight" aria-pressed="false">FIGHT-AND-FLIGHT</button>
           <button type="button" class="siege-tab" data-siege-tab="medescision" aria-pressed="false">MEDESCISION</button>
+          <button type="button" class="siege-tab" data-siege-tab="dragOon" aria-pressed="false">DRAG-OON</button>
         </nav>
 
         <div class="armory-preview" data-armory-preview="siege" aria-label="Siege machine model preview">
@@ -332,6 +341,10 @@
         <div class="siege-viewport-controls">
           <span class="armory-turn-hint">DRAG TO INSPECT</span>
           <button type="button" id="siege-reset-view" class="armory-reset-btn" aria-label="Reset machine angle">RESET VIEW</button>
+          <div class="siege-preview-controls">
+            <p id="siege-preview-hint" aria-live="polite">SELECT A SKILL TO WATCH ITS WORKSHOP DEMONSTRATION.</p>
+            <button type="button" id="siege-preview-stop" class="armory-reset-btn" hidden>END PREVIEW</button>
+          </div>
         </div>
 
         <!-- Right-side Siege Inspector Panel -->
@@ -340,7 +353,6 @@
               <span class="siege-badge" id="siege-badge">SIEGE MACHINE</span>
               <h3 id="siege-title">SO-FIST-ICATION</h3>
               <p class="siege-subtitle" id="siege-subtitle">SUBTLETY COMES KNOCKING DOWN, KNOCKING DOWN, KNOCKING DOWN</p>
-              <button type="button" id="siege-experimental-dragoon-btn" class="siege-exp-btn" aria-pressed="false">DRAG-OON PROTOTYPE LOADOUT →</button>
           </header>
           <div class="siege-inspector-scroll armory-scroll" tabindex="0">
             <section class="siege-section" id="siege-skills-section">
@@ -360,10 +372,6 @@
                   <button type="button" id="siege-skill-detail-demo" class="wide-button primary-command">WATCH DEMONSTRATION</button>
                 </div>
               </section>
-              <div class="siege-preview-controls">
-                <p id="siege-preview-hint" aria-live="polite">SELECT A SKILL TO WATCH ITS WORKSHOP DEMONSTRATION.</p>
-                <button type="button" id="siege-preview-stop" class="armory-reset-btn" hidden>END PREVIEW</button>
-              </div>
             </section>
 
             <section class="siege-section" id="siege-abilities-section">
@@ -409,8 +417,7 @@
               </details>
             </section>
           </div>
-          <p class="armory-scroll-hint">SCROLL FOR MACHINE DETAILS ↓</p>
-        </aside>
+          </aside>
       </div>
 
       <!-- 3. The Heraldry Chamber Stage -->
@@ -643,7 +650,7 @@
           </div>
         </div>
         <div id="siege-hub-exp-dragoon-wrap" class="vote-row solo-arena">
-          <span>PROTOTYPE MACHINE</span>
+          <span>DRAG-OON</span>
           <button type="button" class="vote-chip" id="siege-hub-exp-dragoon" role="switch" aria-checked="false">ALLOW DRAG-OON</button>
         </div>
         <div id="siege-hub-clash-wrap" class="vote-row solo-arena" role="radiogroup" aria-label="Siege Clash Starts">
@@ -894,7 +901,7 @@
           <label data-private-clash hidden>CLASH STARTS<select name="clashStarts" class="game-input"><option value="on" selected>NOW AND THEN</option><option value="off">NEVER</option></select></label>
           <label data-private-team hidden>YOUR SIDE<select name="team" class="game-input"><option value="AUTO" selected>AUTO</option><option value="ATTACKERS">ATTACKERS</option><option value="DEFENDERS">DEFENDERS</option></select></label>
           <label data-private-bot hidden>BOT DIFFICULTY<select name="botSkill" class="game-input"><option value="squire">SQUIRE</option><option value="knight" selected>KNIGHT</option><option value="champion">CHAMPION</option><option value="spellblade">THE SPELLBLADE</option></select></label>
-          <label data-private-exp-dragoon hidden class="private-exp-toggle"><input name="experimentalDragOon" type="checkbox" /> EXPERIMENTAL MACHINE: DRAG-OON (BOTS &amp; PRIVATE ONLY)</label>
+          <label data-private-exp-dragoon hidden class="private-exp-toggle"><input name="experimentalDragOon" type="checkbox" /> ALLOW DRAG-OON (BOTS &amp; PRIVATE ONLY)</label>
         </form>
         <p class="panel-copy private-rule-foot">You can still invite friends by code. Team matches fill unused places with bots.</p>
         <button id="private-create-right" class="mode-choice primary-command" type="button"><span>CREATE ROOM</span></button>
@@ -904,7 +911,7 @@
     <section id="how-panel" class="side-screen hidden">
       <div class="side-screen-inner banner-panel manual-inner"><div class="banner-scroll">
         <button class="back-button" data-close-how>← BACK</button>
-        <p class="eyebrow">CASTLEWARD · FIELD REFERENCE</p>
+        <p class="eyebrow">STABBORN · FIELD REFERENCE</p>
         <h2>CASTLE CHRONICLES</h2>
         <div class="manual-scroll" tabindex="0" aria-label="Castle Chronicles field reference">
           <section class="chronicles-chapter" aria-labelledby="chronicles-afflictions-heading">
@@ -993,7 +1000,7 @@
     <div id="loading-veil" class="loading-veil" role="status" aria-live="polite">
       <div class="loading-inner">
         <img class="crest grimoirelee-crest" src="client/assets/heraldry/grimoirelee.svg" alt="" width="64" height="86" decoding="async" />
-        <p class="loading-title">SWORDS <span>&amp;</span> SORCERY</p>
+        <p class="loading-title">STABBORN</p>
         <div class="loading-bar"><i id="loading-fill"></i></div>
         <p id="loading-copy" class="loading-copy">Forging the Spellblade…</p>
       </div>
@@ -1027,6 +1034,7 @@
       <!-- a burn warms the edges of the view; a chill frosts them over, thawing as it fades -->
       <div id="afflict-burn" class="afflict afflict-burn"></div>
       <div id="afflict-chill" class="afflict afflict-chill"></div>
+      <div id="afflict-heal" class="afflict afflict-heal"></div>
       <!-- a blow taken reddens the edges of the view (deeper on the side it came from); badly hurt, they pulse -->
       <div id="hurt-edge" class="hurt-edge"></div>
       <div id="low-health" class="low-health"></div>
@@ -1209,7 +1217,7 @@
 
           <details class="practice-siege" id="practice-siege-machinations">
             <summary>SIEGE MACHINATIONS</summary>
-            <label class="siege-machine-choice" for="practice-siege-type">MACHINE <select id="practice-siege-type"><option value="bi-bye-llista">BI-BYE-LLISTA</option><option value="so-fist-ication">SO-FIST-ICATION</option><option value="fight-and-flight">FIGHT-AND-FLIGHT</option><option value="medescision">MEDESCISION</option><option value="drag-oon">DRAG-OON [EXPERIMENTAL]</option></select></label>
+            <label class="siege-machine-choice" for="practice-siege-type">MACHINE <select id="practice-siege-type"><option value="bi-bye-llista">BI-BYE-LLISTA</option><option value="so-fist-ication">SO-FIST-ICATION</option><option value="fight-and-flight">FIGHT-AND-FLIGHT</option><option value="medescision">MEDESCISION</option><option value="drag-oon">DRAG-OON</option></select></label>
             <article class="practice-siege-machine">
               <header class="practice-siege-identity">
                 <h4 data-siege-title>BI-BYE-LLISTA</h4>
@@ -1334,6 +1342,7 @@
                   <option value="fight-and-flight">MR. DONTE SHOOT · FIGHT-AND-FLIGHT</option>
                   <option value="valkyrie">CRASHMOND BURN · FLIGHT TO THE VALKYRIE</option>
                   <option value="medescision">DR. MAL PRACTICE · MEDESCISION</option>
+                  <option value="drag-oon">Life Removal Service</option>
                 </select>
               </label>
               <label class="siege-machine-choice">DIFFICULTY
@@ -1420,7 +1429,7 @@
         <small data-tutorial-chapter></small>
         <strong data-tutorial-speaker></strong>
         <p data-tutorial-line aria-live="polite"></p>
-        <div class="game-brand tutorial-brand" data-tutorial-title hidden><h1>SWORDS <span>&amp;</span> SORCERY</h1></div>
+        <div class="game-brand tutorial-brand" data-tutorial-title hidden><h1>STABBORN</h1></div>
         <div data-tutorial-optional hidden><p data-tutorial-optional-line aria-live="polite"></p><button data-tutorial-optional-continue type="button" hidden>CONTINUE ASIDE</button></div>
         <div class="tutorial-caption-actions">
           <button data-tutorial-back class="tutorial-back" type="button" aria-label="Back to the previous line" hidden>‹</button>
@@ -1481,7 +1490,7 @@
       <div class="rotate-card">
         <div class="rotate-phone" aria-hidden="true"><i></i></div>
         <h2>TURN TO LANDSCAPE</h2>
-        <p>Swords &amp; Sorcery is played sideways: move with your left thumb, fight with your right.</p>
+        <p>Stabborn is played sideways: move with your left thumb, fight with your right.</p>
         <button id="rotate-sideways" class="wide-button primary-command rotate-sideways">PLAY SIDEWAYS</button>
         <p class="rotate-note">Screen won't turn inside this app? This lays the game on its side; turn your phone to match.</p>
         <button id="rotate-dismiss" class="back-button">CONTINUE IN PORTRAIT</button>
@@ -1517,7 +1526,7 @@
           <section class="credits-support" data-credits-support aria-labelledby="credits-support-title">
             <h3 id="credits-support-title">SUPPORT THE CREATOR</h3>
             <p>Buy the Spellblade a drink. He has more to say.</p>
-            <a href="https://buymeacoffee.com/captainarm1" target="_blank" rel="noopener noreferrer" aria-label="Support Swords and Sorcery on Buy Me a Coffee, opens in a new tab">Buy Me a Coffee <span aria-hidden="true">↗</span></a>
+            <a href="https://buymeacoffee.com/captainarm1" target="_blank" rel="noopener noreferrer" aria-label="Support Stabborn on Buy Me a Coffee, opens in a new tab">Buy Me a Coffee <span aria-hidden="true">↗</span></a>
             <small>Optional support. The game stays free.</small>
           </section>
           <!-- sort and search: the arrow folds them up out of the way, and brings them back -->

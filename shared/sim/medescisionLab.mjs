@@ -5,7 +5,7 @@ import { normalizeSiegeLoadout, selectedMedescisionInfusions, selectedSiegeSkill
 import { surfaceHeightAt, resolvePlayerWorld } from '../src/collision.mjs';
 import {
   MEDESCISION, MEDESCISION_SKILLS, MEDESCISION_PACES, MEDESCISION_MODELS, createMedescision, mountMedescision, dismountMedescision, medescisionAction,
-  spawnMedescisionTarget, medescisionPoint, medescisionMuzzle, boardMedescision, releaseTether, severTether, endSpearer,
+  spawnMedescisionTarget, medescisionPoint, medescisionMuzzle, boardMedescision, releaseTether, endSpearer,
 } from './medescision.mjs';
 
 const LAB_ONLY = 'The Medescision lab runs only in the Practice Yard.';
@@ -114,7 +114,6 @@ export function medescisionCommand(room, player, message, nowSec, deps = {}) {
       return {};
     }
     case 'volley': return labVolley(room, m, player, message, nowSec);
-    case 'sever': if (m.harpoon.state === 'embedded') severTether(room, m, nowSec, 'lab'); return {};
     default: return { rejected: 'Unknown Medescision lab action.' };
   }
 }

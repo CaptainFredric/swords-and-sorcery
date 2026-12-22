@@ -82,3 +82,8 @@ test('the 3D destination guide belongs to Full Lightning, never Half-Lightning h
   full.teleportReleased=true;
   assert.equal(disasterTeleportAiming(full),false);
 });
+test('the crawl is watched from outside until he is on his feet again',()=>{
+  const crawl={...active(10),gag:'crawl'};
+  assert.equal(disasterCameraWanted(player(crawl),10+DISASTER_CAMERA.groundAfterSec+.1),true);
+  assert.equal(disasterCameraWanted(player(crawl),10+DISASTER_CAMERA.crawlAfterSec+.01),false);
+});

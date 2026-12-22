@@ -336,3 +336,87 @@ test('Restless Day HUD view and context prompt use bound interact key and track 
  const placePrompt=restlessContextPrompt(attacker,snap,{interact:['KeyT']});
  assert.equal(placePrompt?.label,'T · PLACE LADDER');
 });
+
+test('Jumping onto a deployed siege ladder grabs its rungs instead of phasing through',()=>{
+ const {room}=match();
+ const l=room.restlessDay.ladders[0];
+ l.state='deployed';l.wall=0;l.position={x:-6,y:0,z:-31};
+ const world=withRestlessLadders(room.world,room.restlessDay);
+ let state=createMovementState({x:-6,y:0,z:-31.3});
+ // Jump forward into the steep ladder face.
+ state=movePlayer(state,{forward:1,right:0,yaw:Math.PI,jump:true,sprint:false},1/30,1,world);
+ for(let i=0;i<14;i++){
+   state=movePlayer(state,{forward:1,right:0,yaw:Math.PI,jump:false,sprint:false},1/30,1+(i+1)/30,world);
+ }
+ assert.ok(state.position.y>1.0,`jumped attacker should catch onto ladder rungs, got y=${state.position.y.toFixed(2)}`);
+ assert.ok(state.position.z>-31.0&&state.position.z<-25.0);
+ // Someone standing on the ground underneath the high overhang must stay grounded at y=0.
+ let under=createMovementState({x:-6,y:0,z:-26.6});
+ under=movePlayer(under,{forward:0,right:0,yaw:0,jump:false,sprint:false},1/30,2,world);
+ assert.equal(under.position.y,0,'must not teleport onto high overhang while standing underneath');
+});
+
+test('Restless Day spawns defender siege machines and expanded court/bailey geometry',()=>{
+ const {room}=match();
+ const machines=[...room.machines.values()];
+ const defBallista=machines.find(m=>m.id.startsWith('restless-def-ballista'));
+ const defRam=machines.find(m=>m.id.startsWith('restless-def-ram'));
+ assert.ok(defBallista&&defBallista.team===TEAMS.DEFENDERS,'defender ballista spawned inside castle');
+ assert.ok(defRam&&defRam.team===TEAMS.DEFENDERS,'defender SO-FIST-ICATION spawned in inner court');
+ const world=getWorld(WORLD_IDS.RESTLESS_DAY);
+ const dais=world.floors.find(f=>f.id==='renowner-dais');
+ const rear=world.solids.find(s=>s.id==='boundary-rear');
+ assert.deepEqual(dais.size,[14,0.36,14]);
+ assert.equal(rear.center[2],96);
+ assert.ok(world.solids.some(s=>s.id==='bailey-well'));
+ assert.ok(world.solids.some(s=>s.id==='bailey-shed-east'));
+});
+
+test('Restless Day finale choreography handles Sundown sleep/pat and Statue surrender/comfort poses',async()=>{
+ const {createRestlessFinale,sampleRestlessFinale,sampleRestlessActorPlacement,restlessFinalePoseTurns,RESTLESS_FINALE_GOODNIGHT_SEC,RESTLESS_FINALE_ITS_OKAY_SEC}=await import('../../client/worlds/kit/restlessFinale.mjs');
+ const snap={
+   players:[
+     {id:'a1',team:'ATTACKERS',position:{x:-4,y:0,z:-40}},
+     {id:'a2',team:'ATTACKERS',position:{x:5,y:0,z:-42}},
+     {id:'d1',team:'DEFENDERS',position:{x:-3,y:0,z:-39}},
+     {id:'d2',team:'DEFENDERS',position:{x:6,y:0,z:52}},
+   ],
+   modeState:{renowner:{position:{x:0,y:1.4,z:56}}},
+ };
+ const sundown=createRestlessFinale('sundown',snap,1000);
+ assert.ok(sundown.sleepOffsets.get('a2')>sundown.sleepOffsets.get('a1'),'attackers fall asleep one by one');
+ const sEarly=sampleRestlessFinale(sundown,1000+500);
+ const sLate=sampleRestlessFinale(sundown,1000+(RESTLESS_FINALE_GOODNIGHT_SEC+0.5)*1000);
+ assert.equal(sEarly.shouldSpeakGoodNight,false);
+ assert.equal(sLate.shouldSpeakGoodNight,true);
+ assert.equal(sLate.shouldSpeakItsOkay,false);
+ assert.ok(Math.hypot(sLate.pos.x-sEarly.pos.x,sLate.pos.z-sEarly.pos.z)>2,'wide panning shot sweeps across attackers');
+ const patPose=restlessFinalePoseTurns(sundown.patDefenderId,sundown,RESTLESS_FINALE_GOODNIGHT_SEC+0.4,{isDefender:true});
+ assert.ok(patPose?.turns.length>0,'defender performs head-pat pose');
+
+ const surrender=createRestlessFinale('renowner-destroyed',snap,2000);
+ assert.ok(surrender.comfortPairs.length===2,'attackers pair with defenders to comfort them');
+ assert.equal(surrender.comfortPairs[0].defenderId,surrender.kneelerId,'speaker comforts the kneeling defender');
+ const cEarly=sampleRestlessFinale(surrender,2000+500);
+ const cLate=sampleRestlessFinale(surrender,2000+(RESTLESS_FINALE_ITS_OKAY_SEC+0.4)*1000);
+ assert.equal(cEarly.shouldSpeakItsOkay,false);
+ assert.equal(cLate.shouldSpeakItsOkay,true,'speaker says "It\'s okay, it left."');
+ assert.equal(cLate.shouldSpeakGoodNight,false);
+ const kneelPose=restlessFinalePoseTurns(surrender.kneelerId,surrender,1.5,{isDefender:true});
+ const bowedPose=restlessFinalePoseTurns('d2',surrender,1.5,{isDefender:true});
+ assert.ok(kneelPose.hipDrop<-0.3&&kneelPose.hideSword,'one defender kneels with sword put down');
+ assert.ok(kneelPose.turns.some(t=>t.bone==='upper_arm.R'&&t.angle>2),'kneeling defender raises arms skyward');
+ assert.ok(kneelPose.turns.some(t=>t.bone==='shin.L'&&t.angle>1.2),'kneeling defender folds knees back');
+ assert.equal(bowedPose.hideSword,true,'other defenders put down their swords');
+ assert.ok(bowedPose.turns.some(t=>t.bone==='head'&&t.angle>0.4),'defenders look down');
+ const speakerId=surrender.speakerAttackerId;
+ const otherAttId=surrender.comfortPairs[1].attackerId;
+ const speakerPlacement=sampleRestlessActorPlacement(speakerId,surrender,2.0);
+ assert.ok(speakerPlacement&&Math.hypot(speakerPlacement.x-snap.players[2].position.x,speakerPlacement.z-snap.players[2].position.z)<1.2,'comforting attacker stands right beside kneeling defender');
+ const comfortKneelPose=restlessFinalePoseTurns(speakerId,surrender,2.4,{isDefender:false});
+ const comfortStandPose=restlessFinalePoseTurns(otherAttId,surrender,2.4,{isDefender:false});
+ assert.ok(comfortKneelPose.hipDrop<0&&comfortKneelPose.hideSword,'speaker attacker crouches with sword stowed');
+ assert.ok(comfortKneelPose.turns.some(t=>t.bone==='upper_arm.L'&&t.angle>1.0),'speaker attacker reaches out to pat defender');
+ assert.equal(comfortStandPose.hideSword,true,'other comforting attacker stows sword');
+ assert.ok(comfortStandPose.turns.some(t=>t.bone==='upper_arm.L'&&t.angle>0.9),'other attacker pats bowed defender');
+});

@@ -139,7 +139,7 @@ test('look around keeps cooldown unspent while spinning; stops through loaded ph
  assert.equal(Number.isFinite(s.b.shotIIPendingAt)&&s.b.shotIIPendingAt>=4,false,'no heavy release timestamp is queued');
  assert.equal(s.b.heading,0);
  assert.equal(issue(s,'bibyeFire',4.15).rejected,undefined);
- assert.equal(s.b.sweep.phase,'settle');
+ assert.equal(s.b.sweep.phase,'loop','the bow turns on until it comes round to the crosshair');
  assert.equal(s.b.skill.readyAt,0,'cooldown not started by the stop command');
  step(s,4.15,7);
  assert.equal(s.b.sweep,null);
@@ -417,4 +417,46 @@ test('every bow sweep automatically ducks the mounted knight and keeps him tucke
  const snap=serializeSnapshot(s.room,finishedAt+.2,s.operator.id).bibyeBallista;
  assert.ok(Number.isFinite(snap.lastSweepEndAt)&&Number.isFinite(snap.sweepHeavyReadyAt),
    'remote spectators and the operator see the same duck and ability recovery');
+});
+
+// The spin's bolts go where the crosshair is, whichever way that is, the first time the bow comes round to it.
+const TURN=BI_BYE_SWEEP.loop;
+for(const [name,yaw] of [['ahead',.1],['to the left',1.4],['behind',Math.PI],['to the right',-1.9]])
+ test(`Look Around told to fire looses both bolts at a crosshair ${name}, on the bow's next pass`,()=>{
+  for(const pressed of [2.2,2.5,2.8,3.1]){
+   const s=setup('lookAroundAndFindOut');s.b.mode='DEPLOYED';s.b.weaponFocus='MAIN';s.b.deploymentSupported=true;
+   const target={x:-Math.sin(yaw)*25,y:1.2,z:-Math.cos(yaw)*25};
+   s.operator.input={...s.operator.input,yaw,pitch:0,siegeTarget:target};
+   assert.equal(issue(s,'siegeSkill').rejected,undefined);
+   step(s,1,pressed);
+   assert.equal(issue(s,'bibyeFire',pressed).rejected,undefined);
+   const flown=new Map(),stepped=stepOnce=>{for(const p of s.room.bibyeProjectiles.values())if(!flown.has(p.subKind))flown.set(p.subKind,{at:stepOnce,position:{...p.position},velocity:{...p.velocity}});};
+   for(let t=pressed+1/30;t<pressed+2.2;t+=1/30){stepBiByeLlista(s.room,s.b,1/30,t,s.room.world);stepped(t);}
+   assert.deepEqual([...flown.keys()],['siege','conditioning'],'the main bolt, then the upper');
+   // the wait is at most the rest of one turn (and one more tick or two for the strings)
+   assert.ok(flown.get('siege').at-pressed<TURN+.25,`loosed ${flown.get('siege').at-pressed}s after the press`);
+   for(const [kind,{position,velocity}] of flown){
+    const speed=Math.hypot(velocity.x,velocity.y,velocity.z);
+    const to=[target.x-position.x,target.y-position.y,target.z-position.z];
+    const along=(to[0]*velocity.x+to[1]*velocity.y+to[2]*velocity.z)/speed;
+    const miss=Math.sqrt(Math.max(0,to[0]**2+to[1]**2+to[2]**2-along**2));
+    assert.ok(along>10&&miss<.75,`${kind} passes ${miss.toFixed(2)}m from the crosshair`);
+   }
+   // and the turret is wound back within its own reach afterwards, never snapped there
+   let previous=s.b.mainYaw;
+   for(let t=pressed+2.2;t<pressed+5;t+=1/30){stepBiByeLlista(s.room,s.b,1/30,t,s.room.world);
+    assert.ok(Math.abs(Math.atan2(Math.sin(s.b.mainYaw-previous),Math.cos(s.b.mainYaw-previous)))<.12,'no snap back');previous=s.b.mainYaw;}
+   assert.equal(s.b.sweepReturning,false);
+  }
+ });
+test('a spin told to fire with nothing loaded turns on, still cutting, and looses the first bolt that is ready',()=>{
+ const s=setup('lookAroundAndFindOut');s.b.smallBoltReadyAt=6;s.b.mainBoltLoaded=false;
+ s.operator.input={...s.operator.input,yaw:.8,pitch:0};
+ assert.equal(issue(s,'siegeSkill').rejected,undefined);
+ step(s,1,2.5);assert.equal(issue(s,'bibyeFire',2.5).rejected,undefined);
+ step(s,2.5,5.9);
+ assert.equal(s.b.sweep?.phase,'loop');assert.equal(s.room.bibyeProjectiles.size,0);
+ step(s,5.9,7.9);
+ assert.equal(s.b.sweep,null);
+ assert.equal(s.room.events.filter(e=>e.type==='bibyeFired').length,1);
 });

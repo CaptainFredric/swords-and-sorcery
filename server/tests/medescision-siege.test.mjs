@@ -46,7 +46,7 @@ test('Siege Blades: Medescision is a regular machine: chosen in any room, spawne
   const a = human(pub, 'a', TEAMS.ATTACKERS);
   beginSiegeBladesSelection(pub, 1);
   assert.equal(selectSiegeBladesMachine(pub, a, MEDESCISION_ID, 1.5), true, 'a public room offers it');
-  assert.equal(selectSiegeBladesMachine(pub, a, 'drag-oon', 1.6), false, 'but no prototype machines');
+  assert.equal(selectSiegeBladesMachine(pub, a, 'drag-oon', 1.6), true, 'and DRAG-OON is now regular too');
 
   const { r, players: [medic, foe] } = siegeWith([['medic', TEAMS.ATTACKERS, MEDESCISION_ID], ['foe', TEAMS.DEFENDERS, 'so-fist-ication']]);
   const m = r.medescisions.get(medic.operatingMedescisionId);

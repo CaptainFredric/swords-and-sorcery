@@ -26,7 +26,7 @@ function botDuel(profile = null) {
   room.setArenaReady(human.id, true, 0);
   room.tick(3.1);
   // (past the opening peace: these are fights already under way)
-  room.peace = null;
+  room.peace = null; room.courtesy = false;
   const bot = [...room.players.values()].find((p) => p.actorKind === 'bot');
   if (profile) bot.botProfile = profile;
   human.spawnProtectionUntil = 0;

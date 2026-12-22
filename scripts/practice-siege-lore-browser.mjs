@@ -66,7 +66,7 @@ try{
  await tap('#armory-button');
  await until(()=>evaluate("!document.querySelector('#armory-menu').classList.contains('hidden')"),'Armory open');
  await tap('#armory-nav-siege');
- await tap('#siege-experimental-dragoon-btn');
+ await tap('[data-siege-tab=dragOon]');
  await until(()=>evaluate("document.querySelector('#siege-title').textContent==='DRAG-OON'"),'DRAG-OON Armory');
  assert.equal(await evaluate("document.querySelector('#siege-subtitle').textContent"),'LEFT THE STOVE ON, ON PURPOSE.');
  assert.equal(await evaluate("document.querySelector('#siege-story-details').open"),false);

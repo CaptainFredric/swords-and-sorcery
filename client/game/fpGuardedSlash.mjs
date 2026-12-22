@@ -22,6 +22,8 @@ const SHOULDER = 0.65;
 const FREE = Object.freeze({ counter: [0, 0, 0], grip: 0 });
 
 const BRACE = { wrist: [.27, -.29, -.55], blade: [-.62, .55, -.56], edge: [.78, .57, -.30] };
+/** The angled hold itself (the sword arm's wrist, blade and edge). */
+export const GUARD_BRACE = Object.freeze(BRACE);
 const brace = t => ({ t, ...BRACE, ease: 0, ...FREE });
 const kept = (v) => v.map((x) => x * RESTRAINT);
 

@@ -49,13 +49,23 @@ for (const world of WORLDS) {
           {id:'ladder-b',state:'deployed',wall:1,position:{x:6,y:0,z:14}},
         ]}):world;
     const graph = navGraph(walkable);
-    const seen = new Set([0]);
-    const queue = [0];
-    while (queue.length) {
-      for (const { to } of graph.links[queue.shift()]) if (!seen.has(to)) { seen.add(to); queue.push(to); }
+    const joined = (start) => {
+      const seen = new Set([start]);
+      const queue = [start];
+      while (queue.length) {
+        for (const { to } of graph.links[queue.shift()]) if (!seen.has(to)) { seen.add(to); queue.push(to); }
+      }
+      return seen;
+    };
+    // (an island the world declares is meant to be out of a run's reach: joined up within itself, and to nothing else)
+    const islands = world.navigation.islands ?? [];
+    for (const ids of islands) {
+      const start = graph.nodes.findIndex((node) => node.id === ids[0]);
+      assert.deepEqual([...joined(start)].map((i) => graph.nodes[i].id).sort(), [...ids].sort(), 'a declared island');
     }
+    const seen = joined(0);
     const cut = graph.nodes.filter((_, i) => !seen.has(i)).map((node) => node.id);
-    assert.deepEqual(cut, [], 'waypoints cut off from the rest');
+    assert.deepEqual(cut.sort(), islands.flat().sort(), 'waypoints cut off from the rest');
     for (const spawn of world.spawnPoints) {
       assert.ok(graph.nodes.some((node) => runClear(walkable, spawn, node)), `spawn (${spawn.x}, ${spawn.z}) is off the way`);
       for (const other of world.spawnPoints) {
@@ -75,7 +85,7 @@ function chase(from, to, seconds = 12, worldId = WORLD_IDS.CASTLEWARD) {
   room.setArenaReady(human.id, true, 0);
   room.tick(3.1);
   // (past the opening peace: these are fights already under way)
-  room.peace = null;
+  room.peace = null; room.courtesy = false;
   const bot = [...room.players.values()].find((p) => p.actorKind === 'bot');
   human.connected = true;
   Object.assign(human.position, to);
@@ -111,7 +121,7 @@ test('round something small it steps aside, not off round the waypoints', () => 
   room.setArenaReady(human.id, true, 0);
   room.tick(3.1);
   // (past the opening peace: these are fights already under way)
-  room.peace = null;
+  room.peace = null; room.courtesy = false;
   const bot = [...room.players.values()].find((p) => p.actorKind === 'bot');
   // the market well stands between them
   Object.assign(bot.position, { x: -2.8, y: 0, z: 2.5 });
@@ -136,9 +146,9 @@ test('a bot fighting on the terrace never walks itself over the crumbled edge', 
       room.provisionModeActors(0);
       room.setArenaReady(human.id, true, 0);
       room.tick(3.1);
-      room.peace = null;
+      room.peace = null; room.courtesy = false;
   // (past the opening peace: these are fights already under way)
-  room.peace = null;
+  room.peace = null; room.courtesy = false;
       const bot = [...room.players.values()].find((p) => p.actorKind === 'bot');
       bot.botProfile = kind;
       human.connected = true;

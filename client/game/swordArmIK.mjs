@@ -152,6 +152,20 @@ export function solveArm(api, chain, target, weight = 1) {
     }
   }
 
+  // a hand asked to bend back further than a wrist goes follows its forearm instead (`target.bend`: the angle it is left
+  // alone to, and the most it nears), so the fist never folds away inside its own cuff
+  if (target.bend) {
+    const [free, most] = target.bend;
+    const forearm = normalize(sub(api.position(chain.wrist), api.position(chain.elbow)));
+    const hand = api.direction(chain.wrist, [0, 1, 0]);
+    const bent = angleBetween(hand, forearm);
+    const over = cross(hand, forearm);
+    if (bent > free && length(over) > 1e-6) {
+      const kept = free + (most - free) * (1 - Math.exp(-(bent - free) / (most - free)));
+      api.rotate(chain.wrist, normalize(over), (bent - kept) * w);
+    }
+  }
+
   // 5. Carry axial pronation/supination along the forearm instead of dumping up to 150 deg into the wrist.
   // Counter-rotating the hand by the exact opposite angle about the forearm axis leaves socket_sword invariant.
   if (chain.alignForearmTwist) {

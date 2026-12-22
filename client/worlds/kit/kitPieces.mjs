@@ -154,11 +154,12 @@ export function cottage(batch, rand, solid, { roof = 'thatch', door = '-z' } = {
   const bottom = cy - sy / 2;
   batch.stone.block({ cx, cy: bottom, cz, sx, sy: 0.45, sz, chamfer: 0.04, jitter: 0.01, color: P.stoneDark, rand });
   batch.stone.block({ cx, cy: bottom + 0.45, cz, sx: sx - 0.04, sy: sy - 0.45, sz: sz - 0.04, chamfer: 0.02, jitter: 0, color: P.plaster, rand, shade: 0.05 });
-  // timber frame proud of the plaster on the two long faces
+  // timber frame proud of the plaster on the two long faces. Each kind of piece stands out its own distance (posts 5 cm,
+  // rails 5.5, windows 6, the door 6.5): with their faces in one plane they flickered through each other.
   const frame = (face) => {
     const zf = face * (sz / 2 + 0.01);
-    batch.wood.block({ cx, cy: bottom + 0.45, cz: cz + zf, sx: sx + 0.06, sy: 0.14, sz: 0.08, chamfer: 0.01, jitter: 0, color: P.timberDark, rand });
-    batch.wood.block({ cx, cy: bottom + sy - 0.16, cz: cz + zf, sx: sx + 0.06, sy: 0.16, sz: 0.08, chamfer: 0.01, jitter: 0, color: P.timberDark, rand });
+    batch.wood.block({ cx, cy: bottom + 0.45, cz: cz + zf, sx: sx + 0.06, sy: 0.14, sz: 0.09, chamfer: 0.01, jitter: 0, color: P.timberDark, rand });
+    batch.wood.block({ cx, cy: bottom + sy - 0.16, cz: cz + zf, sx: sx + 0.06, sy: 0.16, sz: 0.09, chamfer: 0.01, jitter: 0, color: P.timberDark, rand });
     const posts = Math.max(2, Math.round(sx / 1.3));
     for (let i = 0; i <= posts; i += 1) {
       const x = cx - sx / 2 + (i / posts) * sx;
@@ -178,12 +179,14 @@ export function cottage(batch, rand, solid, { roof = 'thatch', door = '-z' } = {
     for (const dz of [-1, 0, 1]) {
       batch.wood.block({ cx: xf, cy: bottom + 0.45, cz: cz + dz * (sz / 2 - 0.07), sx: 0.08, sy: sy - 0.45, sz: 0.14, chamfer: 0.01, jitter: 0, color: P.timberDark, rand });
     }
-    batch.wood.block({ cx: xf, cy: bottom + sy * 0.55, cz, sx: 0.08, sy: 0.12, sz: sz + 0.06, chamfer: 0.01, jitter: 0, color: P.timberDark, rand });
+    batch.wood.block({ cx: xf, cy: bottom + sy * 0.55, cz, sx: 0.09, sy: 0.12, sz: sz + 0.06, chamfer: 0.01, jitter: 0, color: P.timberDark, rand });
   }
-  const doorZ = door === '-z' ? cz - sz / 2 - 0.02 : cz + sz / 2 + 0.02;
-  batch.wood.block({ cx: cx - sx * 0.18, cy: bottom + 0.45, cz: doorZ, sx: 0.95, sy: 1.75, sz: 0.06, chamfer: 0.01, jitter: 0, color: P.timber, rand });
-  for (const wx of [-0.32, 0.26]) {
-    batch.wood.block({ cx: cx + sx * wx + 0.6, cy: bottom + 1.35, cz: doorZ, sx: 0.62, sy: 0.55, sz: 0.06, chamfer: 0.01, jitter: 0, color: 0x2a211b, rand });
+  const front = (out) => (door === '-z' ? cz - sz / 2 - out : cz + sz / 2 + out);
+  const doorX = -sx * 0.18;
+  batch.wood.block({ cx: cx + doorX, cy: bottom + 0.45, cz: front(0.035), sx: 0.95, sy: 1.75, sz: 0.06, chamfer: 0.01, jitter: 0, color: P.timber, rand });
+  // (one window beside the door, not on it, and one toward the far corner)
+  for (const wx of [doorX + 0.95, Math.min(sx * 0.26 + 0.6, sx / 2 - 0.45)]) {
+    batch.wood.block({ cx: cx + wx, cy: bottom + 1.35, cz: front(0.03), sx: 0.62, sy: 0.55, sz: 0.06, chamfer: 0.01, jitter: 0, color: 0x2a211b, rand });
   }
   const ridgeAlongX = sx >= sz;
   const roofHeight = Math.min(sx, sz) * 0.62;

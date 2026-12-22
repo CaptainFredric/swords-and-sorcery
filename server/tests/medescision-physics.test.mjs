@@ -689,8 +689,8 @@ test('it can drift: full lock at top speed holds; a tap of the handbrake (Sprint
   }
 });
 
-test('parkour: hooked onto a terrace, winding in against the wall under it, the rope heaves the carriage up and over (4 m now within its heave); a castle-wall height it cannot climb', () => {
-  const tryLedge = (H) => {
+test('parkour: hooked onto a terrace, winding in against the wall under it, the rope heaves the carriage up and over (up to 5.8 m baseline; 6.5 m needs Over-Wind)', () => {
+  const tryLedge = (H, { overwind = false } = {}) => {
     const deck = { id: 'deck', center: [0, H - 0.1, -52], size: [20, 0.2, 80], y: H };
     const block = { id: 'block', center: [0, (H - 0.65) / 2, -52], size: [20, H - 0.65, 80] };
     const env = lab(withSolids([block], [deck])); const { m, run, room } = env;
@@ -699,17 +699,20 @@ test('parkour: hooked onto a terrace, winding in against the wall under it, the 
     run(0.2); applyRoomCommand(room, env.a, { type: 'attack', down: true }, env.clock.t);
     run(0.4, { attack: true });
     assert.equal(m.harpoon.attach?.kind, 'world', 'hooked the terrace');
-    run(3.5, { attack: true, forward: 1 });
+    run(3.5, { attack: true, forward: 1, ...(overwind ? { jump: true } : {}) });
     return { m, vaulted: room.events.some(e => e.kind === 'vaulted') };
   };
-  for (const H of [1.5, 3, 4]) {
+  for (const H of [1.5, 3, 4, 5]) {
     const { m, vaulted } = tryLedge(H);
     assert.ok(vaulted && m.grounded && Math.abs(m.y - H) < 0.05 && m.z < -12.5, `up and over a ${H} m terrace: y ${m.y.toFixed(2)}, z ${m.z.toFixed(1)}`);
     assert.equal(m.health, m.maxHealth, 'and the landing cost it nothing');
     assert.notEqual(m.harpoon.state, 'embedded', 'on top, the line let go (it would drag it back off the lip)');
   }
-  const { m, vaulted } = tryLedge(5);
-  assert.equal(vaulted, false); assert.ok(m.y < 1.5, 'a 5 m wall is a wall');
+  const tooTall = tryLedge(6.5);
+  assert.equal(tooTall.vaulted, false); assert.ok(tooTall.m.y < 6.0, `a 6.5 m wall requires Over-Wind (y=${tooTall.m.y.toFixed(2)})`);
+  const powered = tryLedge(6.5, { overwind: true });
+  assert.ok(powered.vaulted && powered.m.grounded && Math.abs(powered.m.y - 6.5) < 0.05 && powered.m.z < -12.5,
+    `Over-Wind climbs a 6.5 m rampart: y ${powered.m.y.toFixed(2)}, z ${powered.m.z.toFixed(1)}`);
 });
 
 // How deep the drawn hull (its corners and edges, tilted as it is) is inside any of the solids, at its worst.

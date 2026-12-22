@@ -28,8 +28,8 @@ const grounds = [
   floor('road-central-north', 0, 17, 13, 20, 0),
   floor('road-crimson-front', 0, 41, 15, 32, 0),
   floor('road-crimson-rear', 0, 71, 16, 30, 0),
-  floor('azure-forward-deck', 0, -52, 25, 23, 0, 'stone'),
-  floor('crimson-forward-deck', 0, 52, 25, 23, 0, 'stone'),
+  floor('azure-forward-deck', 0, -52, 22, 23, 0, 'stone'),
+  floor('crimson-forward-deck', 0, 52, 22, 23, 0, 'stone'),
   // High, exposed canopy traverse is not required to cross on foot.
   floor('west-canopy-south', -38, -42, 12, 46, 12),
   // Each Bloom's deck is cut where its crown ramp arrives (a stairwell 8.5 m long, the ramp's own width), so the
@@ -117,11 +117,11 @@ const AZURE_PROPS = [
   // the side's standards either side of the camp's mouth, at the road's edge
   { kind: 'standard', x: -9.6, z: -84.2 }, { kind: 'standard', x: 9.6, z: -84.2 },
   // the forward camp: a barricade of crates and sacks at each back corner, stakes at its front ones, a lantern by each
-  { kind: 'crate', x: -10.9, z: -62.4, turn: 0.1 }, { kind: 'crate', x: -10.2, z: -62.6, turn: -0.25, stack: true },
-  { kind: 'sacks', x: -11.0, z: -61.0 },
-  { kind: 'barrel', x: 10.8, z: -62.5 }, { kind: 'barrel', x: 10.2, z: -62.7, tilt: 0.4 }, { kind: 'sacks', x: 11.0, z: -61.1 },
-  { kind: 'stakes', x: -10.4, z: -41.8, length: 3.4, facing: 0 }, { kind: 'stakes', x: 10.4, z: -41.8, length: 3.4, facing: 0 },
-  { kind: 'lantern', x: -12.0, z: -59.6 }, { kind: 'lantern', x: 12.0, z: -59.6 },
+  { kind: 'crate', x: -10.1, z: -62.4, turn: 0.1 }, { kind: 'crate', x: -9.4, z: -62.6, turn: -0.25, stack: true },
+  { kind: 'sacks', x: -10.1, z: -61.0 },
+  { kind: 'barrel', x: 10.0, z: -62.5 }, { kind: 'barrel', x: 9.4, z: -62.7, tilt: 0.4 }, { kind: 'sacks', x: 10.1, z: -61.1 },
+  { kind: 'stakes', x: -9.7, z: -41.8, length: 2.0, facing: 0 }, { kind: 'stakes', x: 9.7, z: -41.8, length: 2.0, facing: 0 },
+  { kind: 'lantern', x: -10.3, z: -59.6 }, { kind: 'lantern', x: 10.3, z: -59.6 },
   // the Western Bloom (on the canopy, 12 m up): stores and a lantern in its outer corners
   { kind: 'crate', x: -48.6, y: 12, z: -17.6, turn: 0.2 }, { kind: 'barrel', x: -47.6, y: 12, z: -17.9 },
   { kind: 'lantern', x: -49.4, y: 12, z: -16.4 },
@@ -197,15 +197,16 @@ const rampWorks = [
   // Upper buttresses supporting the crown ramps' approach to the high canopy
   underRamp('ramp-upper-pier-west-to-crown', rampNamed['west-to-crown'], -28, -26, -9.5, -5.5, -9),
   underRamp('ramp-upper-pier-crown-to-east', rampNamed['crown-to-east'], 26, 28, 5.5, 9.5, -9),
-  // ...and cheek walls down each side of the cut they climb through the Bloom's deck (their tops under the deck)
-  solid('ramp-cheek-west-bridge', -29.75, 9.55, -3.815, 8.5, 4.7, 0.43, 'stone'),
-  solid('ramp-cheek-west-wing', -29.75, 9.55, -11.185, 8.5, 4.7, 0.43, 'stone'),
-  solid('ramp-cheek-east-bridge', 29.75, 9.55, 3.815, 8.5, 4.7, 0.43, 'stone'),
-  solid('ramp-cheek-east-wing', 29.75, 9.55, 11.185, 8.5, 4.7, 0.43, 'stone'),
-  // Retaining cheek walls under the forward deck edges where root ramps descend:
-  // flush beneath the 0.44m deck slab so they seal the stair trench without poking above Y=0.
-  solid('root-approach-cheek-azure', -11.6, -2.42, -47.25, 1.2, 3.96, 13.5, 'stone'),
-  solid('root-approach-cheek-crimson', 11.6, -2.42, 47.25, 1.2, 3.96, 13.5, 'stone'),
+  // ...and cheek walls down each side of the cut they climb through the Bloom's deck
+  // (clear of the ramp edges at z=+-4 / z=+-11 and anchored deep into the cliff shoulder)
+  solid('ramp-cheek-west-bridge', -29.75, 8.14, -3.755, 8.5, 7.28, 0.43, 'stone'),
+  solid('ramp-cheek-west-wing', -29.75, 8.14, -11.245, 8.5, 7.28, 0.43, 'stone'),
+  solid('ramp-cheek-east-bridge', 29.75, 8.14, 3.755, 8.5, 7.28, 0.43, 'stone'),
+  solid('ramp-cheek-east-wing', 29.75, 8.14, 11.245, 8.5, 7.28, 0.43, 'stone'),
+  // Retaining cheek walls under the forward deck edges beside the root ramps (flush
+  // beneath the 0.44m deck slab and clear of the x in [-21,-11] / [11,21] ramp lanes).
+  solid('root-approach-cheek-azure', -10.35, -2.42, -47.25, 1.2, 3.96, 13.5, 'stone'),
+  solid('root-approach-cheek-crimson', 10.35, -2.42, 47.25, 1.2, 3.96, 13.5, 'stone'),
   // the root ramps: a footing on the root shelf, which runs on five metres under each ramp's foot
   ...rampFooting(rampNamed['root-west-south'], -31, -34, -9),
   ...rampFooting(rampNamed['root-east-north'], 31, 34, -9),
@@ -240,11 +241,11 @@ const solids = [
   solid('bridge-abutment-west-north', -38, 5.28, 57, 5.0, 12.56, 8.0, 'stone'),
   solid('bridge-abutment-east-north', 38, 5.28, 57, 5.0, 12.56, 8.0, 'stone'),
   // Structural piers beneath the high bridges beside the central road:
-  // outer spans anchor into highland cliff spurs; the centre bridge stands on the root-shelf rock outside Crown Span.
+  // outer spans anchor into highland cliff spurs; centre piers rise cleanly from root-cliff-west/east (top y=2.0).
   solid('bridge-pier-west-south', -14, -0.22, -57, 2.2, 23.56, 2.6, 'stone'),
   solid('bridge-pier-east-south', 14, -0.22, -57, 2.2, 23.56, 2.6, 'stone'),
-  solid('bridge-pier-west-centre', -22.5, -0.22, 0, 2.2, 23.56, 2.6, 'stone'),
-  solid('bridge-pier-east-centre', 22.5, -0.22, 0, 2.2, 23.56, 2.6, 'stone'),
+  solid('bridge-pier-west-centre', -22.5, 6.78, 0, 2.2, 9.56, 2.6, 'stone'),
+  solid('bridge-pier-east-centre', 22.5, 6.78, 0, 2.2, 9.56, 2.6, 'stone'),
   solid('bridge-pier-west-north', -14, -0.22, 57, 2.2, 23.56, 2.6, 'stone'),
   solid('bridge-pier-east-north', 14, -0.22, 57, 2.2, 23.56, 2.6, 'stone'),
   // Substantial timber-and-stone piers supporting the 50m canopy highways at Y=12:
@@ -252,24 +253,23 @@ const solids = [
   solid('canopy-pier-west-north', -38, 5.28, 34.5, 3.5, 12.56, 3.5, 'stone'),
   solid('canopy-pier-east-south', 38, 5.28, -34.5, 3.5, 12.56, 3.5, 'stone'),
   solid('canopy-pier-east-north', 38, 5.28, 42, 3.5, 12.56, 3.5, 'stone'),
-  // Structural railings on the edges of high crossbridges, above the
-  // central vehicle road. These have *real* collision and won't draw
-  // misleading phantom barriers in flight or first-person combat.
-  ...[-57,0,57].flatMap((z,i) => [
-    solid('bridge-rail-north-'+i,0,12.58,z+3.62,56,1.16,.34,'wood'),
-    solid('bridge-rail-south-'+i,0,12.58,z-3.62,56,1.16,.34,'wood'),
-  ]),
+  // High crossbridges are open-edged (no blocking solid walls or elevated curbs)
+  // so combat sightlines stay open and siege machines can be driven or knocked off.
   // Gateposts and camp stockades flank the entry but never block the
   // 15m-wide siege road or the initial player spawn coordinates.
   ...[-1,1].flatMap(sign=>[-1,1].map(side=>
     solid('camp-entry-post-'+(sign>0?'crimson':'azure')+'-'+side,
       side*19.5,2.35,sign*91,1.55,4.7,1.55,'stone'))),
-  // Trunks have matching collision. The crown foliage is stylized but not a
-  // solid sphere: flyers can pass through leaves, not through wood.
+  // Solid posts supporting each foundry's banner arch (behind the console pad).
+  ...[[16,-104,'azure'],[-16,104,'crimson']].flatMap(([fx,az,name])=>[-1.4,1.4].map((dx,j)=>
+    solid(`foundry-post-${name}-${j}`,fx+dx,1.6,az,0.24,3.2,0.24,'wood'))),
+  // Trunks have matching collision tightened closer to the tapered cylinder silhouette.
+  // Crown foliage stays non-solid so flyers can pass through leaves.
   ...trees.map((t) => solid('trunk-' + t.id, t.x, t.height / 2 - 1, t.z,
-    t.radius * 1.5, t.height, t.radius * 1.5, 'wood')),
-  // Readable cover deliberately does not close the principal machine road.
-  ...[-100, -52, 0, 52, 100].flatMap((z, i) => [
+    t.radius * 1.32, t.height, t.radius * 1.32, 'wood')),
+  // Camp-flank cover stays in the wide home camps (clear of bridge/deck drop-off edges
+  // and clear of the central machine road and root ramps).
+  ...[-100, 100].flatMap((z, i) => [
     solid('cover-west-' + i, -12, 1.05, z, 2, 2.1, 3, 'stone'),
     solid('cover-east-' + i, 12, 1.05, z, 2, 2.1, 3, 'stone'),
   ]),

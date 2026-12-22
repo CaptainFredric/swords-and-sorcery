@@ -81,7 +81,7 @@ export function spar(player, skill, { seed = 1, seconds = 60, world = 'castlewar
   bot.botSkill = skill;
   if (profile) bot.botProfile = profile;
   room.startMatch(0);
-  room.peace = null;
+  room.peace = null; room.courtesy = false;
   const hands = HANDS[player];
   const mem = {};
   const seen = [];

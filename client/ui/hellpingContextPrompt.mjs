@@ -15,8 +15,21 @@ function palmDistance(b,p){
    p.position.y+postureOf(p).height*.5-v[1],
    p.position.z-v[2]);
 }
+// (every ram on the field: the one he drives, or carries him, first)
+function rams(local,snapshot){
+ const all=(snapshot?.machines??[]).filter(m=>m?.kind==='ram'||m?.type==='so-fist-ication');
+ if(snapshot?.soFistication&&!all.some(m=>m.id===snapshot.soFistication.id))all.unshift(snapshot.soFistication);
+ const his=local?.operatingRamId;
+ return his?all.filter(m=>m.id===his):all;
+}
 export function hellpingContextPrompt(local,snapshot,bindings={siegeSkill:['KeyU'],interact:['KeyT']},now=0){
- const b=snapshot?.soFistication;
+ for(const b of rams(local,snapshot)){
+  const prompt=ramPrompt(b,local,snapshot,bindings,now);
+  if(prompt)return prompt;
+ }
+ return null;
+}
+function ramPrompt(b,local,snapshot,bindings,now){
  if(!b||!local?.alive||b.retired||b.health<=0||
     b.skill?.id!=='hellpingHand'||b.fistMounted===false||
     (b.components?.Fist?.health??1)<=0||
@@ -44,6 +57,8 @@ export function hellpingContextPrompt(local,snapshot,bindings={siegeSkill:['KeyU
    if(ally&&open)return {label:'ALLY MAY BOARD',detail:'ALLY PRESSES '+interactKey,kind:'ally'};
    return null;
  }
+ if(local.hellpingCapturedBy===b.id)return {label:'SEIZED',detail:'BREAK THE FIST OR ITS DRIVER',kind:'enemy'};
+ if(local.hellpingCarriedBy===b.id)return {label:interactKey+' · CLIMB OUT',detail:'SHUT IN THE HAND',kind:'ally',action:'interact'};
  if(!operator||!open||!isCandidate(local,b)||!allies(operator,local)||
      palmDistance(b,local)>3)return null;
  return {label:interactKey+' · BOARD HAND',detail:'ALLIED TRANSPORT',kind:'ally',action:'interact'};

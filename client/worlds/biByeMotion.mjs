@@ -27,8 +27,8 @@ export class BiByeMotion {
    if(a.ballista.sweep&&b.ballista.sweep&&a.ballista.sweep.startedAt===b.ballista.sweep.startedAt)
      ballista.sweep={...discrete.sweep,angle:lerp(a.ballista.sweep.angle,b.ballista.sweep.angle,t),lower:lerp(a.ballista.sweep.lower,b.ballista.sweep.lower,t)};
   for(const k of ['x','y','z']){ballista[k]=lerp(a.ballista.position[k],b.ballista.position[k],t);ballista.position[k]=ballista[k];}
-  for(const k of ['heading','yaw','mainYaw','upperYaw'])ballista[k]=angle(a.ballista[k]??a.ballista.yaw??a.ballista.heading??0,b.ballista[k]??b.ballista.yaw??b.ballista.heading??0,t);
-  for(const k of ['pitch','mainPitch','upperPitch','steer','speed','chassisPitch','chassisRoll'])ballista[k]=lerp(a.ballista[k]??0,b.ballista[k]??0,t);
+  for(const k of ['heading','yaw','mainYaw','upperYaw','chassisPitch','chassisRoll'])ballista[k]=angle(a.ballista[k]??(k.startsWith('chassis')?0:a.ballista.yaw??a.ballista.heading??0),b.ballista[k]??(k.startsWith('chassis')?0:b.ballista.yaw??b.ballista.heading??0),t);
+  for(const k of ['pitch','mainPitch','upperPitch','steer','speed'])ballista[k]=lerp(a.ballista[k]??0,b.ballista[k]??0,t);
   for(const k of ['operatorY','ramLiftY','ramElevPitch']){
    if(Number.isFinite(a.ballista[k])&&Number.isFinite(b.ballista[k]))ballista[k]=lerp(a.ballista[k],b.ballista[k],t);
   }

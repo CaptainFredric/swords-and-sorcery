@@ -205,7 +205,9 @@ export class LocalHost {
     if (!this.profile && this.storage) {
       try {
         const cached = JSON.parse(this.storage.getItem(SOLO_PROFILE_KEY) || this.storage.getItem('ss-profile-cache') || 'null');
-        if (cached) this.setProfile(cached);
+        // (dressed as the server last confirmed: the solo copy can be older than what he put on since)
+        const worn = JSON.parse(this.storage.getItem('ss-profile-cache') || 'null');
+        if (cached) this.setProfile({ ...cached, ...(worn?.equipped && { equipped: worn.equipped }), ...(worn?.emblem && { emblem: worn.emblem }) });
       } catch {}
     }
     const player = room.addPlayer({ id: randomId(), token: randomId(), name: String(name || 'Spellblade').slice(0, 18), spell: this.spell, ultimate: this.ultimateId, technique: this.techniqueId, preparedSpells: this.preparedSpells, siegeLoadout:this.siegeLoadout, team }, time);

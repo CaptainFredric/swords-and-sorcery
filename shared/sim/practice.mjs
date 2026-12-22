@@ -26,6 +26,7 @@ import { clampDragOonFuel, effectiveFuelCapacity } from './dragOonThermal.mjs';
 import { triggerAllAbortDestruction } from './dragOon.mjs';
 import { leaveMedescisions } from './medescision.mjs';
 import { stepPracticeAlly } from './practiceAlly.mjs';
+import { stepStandbyTents } from './standbyTents.mjs';
 
 const PRACTICE_REJECTED = 'Available in Practice only.';
 
@@ -594,6 +595,7 @@ export function stepPracticeActors(room, nowSec, world = room.world, { random = 
     seekSpellbladeSiegeMachine(room,incoming,nowSec);
   stepPracticeSiegeOperators(room,nowSec,world);
   stepPracticeAlly(room,nowSec,world);
+  stepStandbyTents(room,nowSec,world);
   const dummy = findPracticeDummy(room);
   if (!dummy) return;
   if (room.inspectionEnabled && (dummy.aiSuspended || dummy.id === room.inspectionControlId)) {

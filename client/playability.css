@@ -109,7 +109,11 @@
   background: radial-gradient(ellipse at center, transparent 52%, rgba(170, 225, 255, .26) 78%, rgba(215, 245, 255, .55) 100%);
   box-shadow: inset 0 0 60px rgba(160, 220, 255, .45); transition: opacity .15s linear;
 }
-@media (prefers-reduced-motion: reduce) { .afflict-burn.on { animation: none; } }
+/* being healed: green at the edges, breathing slowly, brightest as it takes hold */
+.afflict-heal { background: radial-gradient(ellipse at center, transparent 55%, rgba(84, 224, 142, .2) 80%, rgba(170, 255, 200, .42) 100%); box-shadow: inset 0 0 70px rgba(70, 214, 132, .4); transition: opacity .5s ease; }
+.afflict-heal.on { opacity: .8; animation: afflict-heal 1.5s ease-in-out infinite; }
+@keyframes afflict-heal { 0%, 100% { opacity: .82; } 50% { opacity: .5; } }
+@media (prefers-reduced-motion: reduce) { .afflict-burn.on, .afflict-heal.on { animation: none; } }
 /* a blow taken: the edges of the view redden (deeper on the side it came from, as deep as the blow was heavy) and ease
    back; the middle of the view is never touched. Badly hurt, the edges keep a slow, faint pulse, like a heartbeat */
 .hurt-edge, .low-health { position: absolute; inset: 0; z-index: 0; pointer-events: none; opacity: 0; }
@@ -281,6 +285,9 @@
 /* the spell tile says no with a small shake when its key can do nothing */
 .ability.denied { animation: ability-denied .3s ease-out; }
 @keyframes ability-denied { 20% { transform: translateX(-3px); } 45% { transform: translateX(3px); } 70% { transform: translateX(-2px); } }
+/* a swing in Spells & Chivalry has readied the spell again */
+.ability.refreshed .ability-icon, .prepared-spell.refreshed svg { animation: ability-refreshed .34s ease-out; }
+@keyframes ability-refreshed { 0% { transform: scale(1.32); filter: brightness(2.1); } 100% { transform: none; filter: none; } }
 /* the ability tiles: a drawn icon in a soft ring, and the key on a small keycap */
 .ability-icon { display: grid; place-items: center; width: 26px; height: 26px; margin-top: 3px; border-radius: 50%; background: radial-gradient(circle, rgba(255, 255, 255, .08), transparent 72%); }
 .ability-icon svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 3px color-mix(in srgb, currentColor 45%, transparent)); }
@@ -299,7 +306,7 @@
 .ability[data-spell="frostfire"] .ability-badge { color: #8fdcff; }
 .ability[data-spell="gale"] .ability-badge { color: #bfe8c4; }
 .ability[data-spell="steel"] .ability-badge { color: #d8e1ea; }
-@media (prefers-reduced-motion: reduce) { .ability.denied { animation: none; outline: 1px solid #9c6a55; } }
+@media (prefers-reduced-motion: reduce) { .ability.refreshed .ability-icon, .prepared-spell.refreshed svg { animation: none; } .ability.denied { animation: none; outline: 1px solid #9c6a55; } }
 
 /* --- the ultimate: a tile of its own, brass-edged. Its shade drains as prowess is earned; full, it glows softly (a
    restrained cue: it is ready, not shouting); while it runs, a steady ember-dark light ------------------------------ */

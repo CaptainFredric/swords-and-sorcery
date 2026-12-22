@@ -6,7 +6,7 @@ import { TEAMS } from '../src/teams.mjs';
 import { DRAG_OON_ID, DRAG_OON_TUNING } from '../src/dragOonConfig.mjs';
 import { SIEGE_SKILL_OPTIONS, normalizeSiegeLoadout } from '../src/siegeLoadout.mjs';
 import { stepRoom, applyDamage, tryCastSpell } from './combat.mjs';
-import { serializeSnapshot, applyRoomCommand } from './wire.mjs';
+import { serializeSnapshot, applyRoomCommand, serializeDragOon } from './wire.mjs';
 import { createDragOon, damageDragOon, triggerAllAbortDestruction } from './dragOon.mjs';
 import { dragOonCannonRays } from './dragOonGeometry.mjs';
 import { resolveDragOonLandingImpact } from './dragOonAbilities.mjs';
@@ -303,7 +303,11 @@ test('Desolation Spray prep delay removed by Lightning 2 + aerosol gag cosmetic 
   assert.equal(evNormal.aerosolGag, true);
   assert.ok(evNormal.delay > 0.1);
   assert.equal(m.sprayActiveAt, 2.0 + evNormal.delay);
+  // the whole spray is the air freshener, its segments too, and every client sees it so (cosmetic only)
+  assert.equal(m.sprayAerosol, true);
+  assert.equal(serializeDragOon(m, 2.0).sprayAerosol, true);
   applyRoomCommand(room, driver, { type: 'attack', down: false }, 2.05);
+  assert.equal(serializeDragOon(m, 2.05).sprayAerosol, false);
 
   // Two distinct Lightning passengers activate Tier 2 -> prep delay becomes 0!
   const l1 = addActor(room, 'l1', { team: TEAMS.ATTACKERS, spell: 'line_of_conduct' }, 1);
@@ -586,13 +590,13 @@ test('All Abort!: incomplete disembarkers take trauma, one atomic destruction, s
   assert.equal(driver.operatingDragOonId, null);
   assert.equal(paxEvac.aboardDragOonId, null);
 
-  // Part B: Standard public Siege Blades rejects drag-oon; Experimental Siege Blades allows it cleanly
+  // Part B: Standard public Siege Blades now includes DRAG-OON alongside the other four siege machines
   const stdRoom = makeRoom(GAME_MODES.SIEGE_BLADES, makeFlatWorld(), { isPrivate: false });
-  stdRoom.siegeBlades = createSiegeBladesState(stdRoom, { experimentalDragOon: true }); // public room ignores experimentalDragOon
-  assert.equal(stdRoom.siegeBlades.experimentalDragOon, false);
+  stdRoom.siegeBlades = createSiegeBladesState(stdRoom, {});
+  assert.equal(stdRoom.siegeBlades.experimentalDragOon, true);
   const hpStd = addActor(stdRoom, 'h1', { team: TEAMS.ATTACKERS }, 1);
   beginSiegeBladesSelection(stdRoom, 2.0);
-  assert.equal(selectSiegeBladesMachine(stdRoom, hpStd, DRAG_OON_ID, 2.5), false);
+  assert.equal(selectSiegeBladesMachine(stdRoom, hpStd, DRAG_OON_ID, 2.5), true);
 
   const expRoom = makeRoom(GAME_MODES.SIEGE_BLADES, makeFlatWorld(), { isPrivate: true });
   expRoom.siegeBlades = createSiegeBladesState(expRoom, { experimentalDragOon: true, teamSize: 1 });

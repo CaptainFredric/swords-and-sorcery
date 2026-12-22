@@ -125,19 +125,35 @@ export function menuTransition(from, to, seconds, reducedMotion = false) {
 
 // Fit all eight corners in a reserved preview at the shot's vertical FOV.
 // Bounds use the same world metres as the authored character and machines.
-export function fitMenuSubject(shot, { min, max }, aspect, padding = 1.16) {
+export function fitMenuSubject(shot, { min, max, points = null, back: from = null, fov = shot.fov }, aspect, padding = 1.16) {
   const target = min.map((v, i) => (v + max[i]) / 2);
   const normalized = v => { const n = Math.hypot(...v); return v.map(x => x / n); };
   const dot = (a, b) => a.reduce((sum, v, i) => sum + v * b[i], 0);
-  const back = normalized(shot.camera.map((v, i) => v - shot.target[i]));
+  // (seen from the shot's own side, unless the subject says which)
+  const back = normalized(from ?? shot.camera.map((v, i) => v - shot.target[i]));
   const right = normalized([back[2], 0, -back[0]]);
-  const up = [-back[1] * right[2], back[2] * right[0] - back[0] * right[2], back[1] * right[0]];
-  const rise = Math.tan(shot.fov * Math.PI / 360);
-  let distance = .5;
-  for (const x of [min[0], max[0]]) for (const y of [min[1], max[1]]) for (const z of [min[2], max[2]]) {
-    const p = [x - target[0], y - target[1], z - target[2]];
-    const spread = Math.max(Math.abs(dot(p, right)) / Math.max(.1, aspect), Math.abs(dot(p, up)));
-    distance = Math.max(distance, dot(p, back) + padding * spread / rise);
+  const up = [back[1] * right[2], back[2] * right[0] - back[0] * right[2], -back[1] * right[0]];
+  const rise = Math.tan(fov * Math.PI / 360);
+  // (its own corners if it says so: a long subject lying across the axes fills far more of a box than it needs)
+  const corners = points ?? [min[0], max[0]].flatMap((x) => [min[1], max[1]].flatMap((y) => [[x, y, min[2]], [x, y, max[2]]]));
+  const fit = () => {
+    let distance = .5;
+    for (const corner of corners) {
+      const p = corner.map((v, i) => v - target[i]);
+      const spread = Math.max(Math.abs(dot(p, right)) / Math.max(.1, aspect), Math.abs(dot(p, up)));
+      distance = Math.max(distance, dot(p, back) + padding * spread / rise);
+    }
+    return distance;
+  };
+  let distance = fit();
+  // seen from near, a long subject's middle is not the middle of the picture: aim where its corners sit evenly about
+  for (let pass = 0; points && pass < 6; pass += 1) {
+    for (const axis of [right, up]) {
+      const seen = corners.map((corner) => { const p = corner.map((v, i) => v - target[i]); return dot(p, axis) / (distance - dot(p, back)); });
+      const off = (Math.min(...seen) + Math.max(...seen)) / 2 * distance;
+      for (let i = 0; i < 3; i += 1) target[i] += off * axis[i];
+    }
+    distance = fit();
   }
-  return { camera: target.map((v, i) => v + distance * back[i]), target, fov: shot.fov };
+  return { camera: target.map((v, i) => v + distance * back[i]), target, fov };
 }

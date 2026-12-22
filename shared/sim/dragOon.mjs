@@ -13,6 +13,7 @@ import { edgeMachineProgressAllowed } from '../src/edgeBoundary.mjs';
 import { applyDamage } from './combat.mjs';
 import { getFleetMachines, damageFleetMachine, getFleetSolids } from './fleetGeometry.mjs';
 import { beginSiegeWreck, stepSiegeWreck } from './siegeWreck.mjs';
+import { initSiegeEdgeFall } from './siegeFall.mjs';
 import { mitigateSiegeSteel, endSiegeSteel } from './siegeSteel.mjs';
 import {
   dragOonFrame,
@@ -248,6 +249,7 @@ export function stepDragOon(room, m, dt, now, world = room.world) {
       m.grounded = false; m.airLaunchY = m.y;
       m.velocity = { x: vx, y: 0, z: vz };
       m.externalVelocity = { x: 0, z: 0 };
+      initSiegeEdgeFall(m, { vx, vz, heading: stepHeading });
       m.leap = {
         phase: 'airborne',
         ledgeDrop: true,

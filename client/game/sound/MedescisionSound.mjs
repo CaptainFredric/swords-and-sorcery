@@ -56,6 +56,10 @@ export function medescisionRecipe(kind, rand = Math.random) {
     ripped: [noise(600, 0.15, 0.32, 0, 'bandpass', 1.2), thud(120, 0.1, 0.3)],
     // the ledge vault: the rope heaves, the winch bites, the carriage leaves the ground
     heave: [noise(500, 0.2, 0.3, 0, 'bandpass', 2.2), tone('triangle', 180, 260, 0.16, 0.22), thud(90, 0.18, 0.45), noise(2400, 0.03, 0.16, 0.04, 'highpass')],
+    // airborne arrestor-wire catch: hydraulic brake bite + taut cable pay-out whirr, then heavy lock-in snap & iron ring
+    arrestStart: [sweep(900, 2100, 0.18, 0.28, 0, 1.8), noise(520, 0.16, 0.32, 0.01, 'bandpass', 3.2), tone('triangle', 190, 310, 0.14, 0.22, 0.01)],
+    arrestCaught: [thud(68, 0.28, 0.92), noise(3400, 0.032, 0.48, 0, 'highpass'), tone('triangle', 920, 280, 0.14, 0.24, 0.005),
+      { ...ring(rand, 540, { decay: 0.36, gain: 0.12, partials: 4 }), at: 0.008 }, noise(780, 0.2, 0.3, 0.02, 'bandpass', 2.4)],
     // Leap: the leaf springs let go under the carriage (a deep chunk, the spring's short rising twang, a creak of the
     // frame)
     leap: [thud(82, 0.22, 0.85), tone('triangle', 150, 250, 0.14, 0.22, 0.01), noise(620, 0.12, 0.3, 0, 'lowpass'), noise(2300, 0.03, 0.14, 0.03, 'bandpass', 2.5)],
@@ -151,7 +155,7 @@ export function medescisionRecipe(kind, rand = Math.random) {
     // the hull or the launcher struck
     hull: [noise(410, 0.16, 0.42), thud(115, 0.23, 0.55), { ...ring(rand, 185, { decay: 0.24, gain: 0.06, partials: 3 }), at: 0.015 }],
   };
-  return { tag: kind, known: kind in recipes, layers: recipes[kind] ?? recipes.hull, reverb: ['stickGround', 'stickStone', 'slam', 'twip', 'twipLoaded', 'ramHit', 'fling', 'right'].includes(kind) ? 0.26 : 0.14 };
+  return { tag: kind, known: kind in recipes, layers: recipes[kind] ?? recipes.hull, reverb: ['stickGround', 'stickStone', 'slam', 'twip', 'twipLoaded', 'ramHit', 'fling', 'right', 'arrestCaught'].includes(kind) ? 0.26 : 0.14 };
 }
 
 // A loop that joins itself without a seam: generated a little long, its tail crossfaded into its head (no dip at the
@@ -362,6 +366,8 @@ export function medescisionEventSound(event) {
     case 'entrenched': return 'set';
     case 'entrenchEnded': return event.reason === 'expired' && event.targetKind === 'machine' ? 'latch' : null; // (a machine stays held; otherwise the harpoon leaving is the sound)
     case 'vaulted': return 'heave';
+    case 'arrestStart': return 'arrestStart';
+    case 'arrestCaught': return 'arrestCaught';
     case 'tetherReleased': return event.reason === 'flung' ? null : 'letGo'; // (the fling's own sound lets it go)
     case 'leapt': return event.how === 'fling' ? 'flingOff' : event.how === 'right' ? 'right' : 'leap';
     case 'harpoonMissed': return 'slack';
@@ -448,11 +454,14 @@ export class MedescisionSound {
         const sp3 = Math.hypot(s.velocity?.x ?? 0, s.velocity?.y ?? 0, s.velocity?.z ?? 0), wind = medescisionWindLevel(sp3);
         this.#loop(s.id + ':wind', 'wind', live && s.id === options.mine && wind.gain > 0.005, at, wind.gain, wind.rate);
         // the winch: hauling in (the rope shortening while embedded), quicker as it hauls faster, heavier under load
-        const hauling = h.state === 'embedded' && prev?.length != null && h.length < prev.length - 0.01;
-        const haul = hauling ? (prev.length - h.length) / step : 0, load = Math.max(0, Math.min(1, ((h.tension ?? 0) - 40) / 300));
-        this.#loop(s.id + ':winch', 'winch', live && hauling, at, 0.16 + 0.14 * load, 0.6 + Math.min(0.8, haul / 15));
+        // (Over-Wind and an active arrestor catch drive the drum and cable tension audibly even during yield/stall)
+        const overwind = live && Boolean(s.overwind), arresting = live && Boolean(h.arresting);
+        const hauling = h.state === 'embedded' && ((prev?.length != null && h.length < prev.length - 0.01) || overwind || Boolean(h.arrestCaught));
+        const haul = hauling && prev?.length != null ? Math.max(0, (prev.length - h.length) / step) : 0;
+        const load = Math.max(arresting ? (h.arrestCaught ? 0.72 : 0.45) : 0, overwind ? 0.65 : 0, Math.max(0, Math.min(1, ((h.tension ?? 0) - 40) / 300)));
+        this.#loop(s.id + ':winch', 'winch', live && hauling, at, 0.16 + 0.16 * load, 0.6 + Math.min(0.8, haul / 15) + (overwind ? 0.35 : h.arrestCaught ? 0.25 : 0));
         // the rope under load, hauling or not (Don't Take It Out! held against a Spellblade pulling away)
-        this.#loop(s.id + ':strain', 'strain', live && h.state === 'embedded' && load > 0.05, h.position ?? at, 0.08 + 0.24 * load, 0.9 + 0.25 * load);
+        this.#loop(s.id + ':strain', 'strain', live && h.state === 'embedded' && load > 0.05, h.position ?? at, 0.08 + 0.26 * load, 0.9 + 0.25 * load + (overwind ? 0.2 : arresting ? 0.15 : 0));
         // the brake: hard deceleration on the ground (reversing against its run, or the handbrake), eased
         const was2 = this.brake.get(s.id) ?? 0, decel = prev?.speed != null ? (prev.speed - speed) / step : 0;
         const wantBrake = live && s.grounded && speed > 2 ? Math.max(Math.max(0, Math.min(1, (decel - 4) / 10)), s.handbrake ? 0.5 : 0) : 0;

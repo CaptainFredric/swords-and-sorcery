@@ -91,6 +91,7 @@ export function buildCastlewardDecorPlan(seed = 1337) {
     { id: 'forecourt-brazier-west', light: false },
     { id: 'forecourt-brazier-east', light: false },
     { id: 'meadow-brazier', light: true },
+    { id: 'far-watch-brazier', light: false },
   ];
 
   // (the gate towers' banners hang above the stone course that girds each tower, never across it)
@@ -111,6 +112,7 @@ export function buildCastlewardDecorPlan(seed = 1337) {
     { id: 'chapel-rune-b', facing: 0 },
     { id: 'chapel-rune-c', facing: -Math.PI / 2 },
     { id: 'village-rune', facing: 0 },
+    { id: 'far-watch-rune', facing: 0 },
   ];
 
   return { paths, houses, trees, forest, torches, braziers, banners, runeStones };

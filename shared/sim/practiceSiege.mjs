@@ -59,6 +59,18 @@ function candidate(room,player,x,z,heading,old,ram=false,excludeId=old?.id??null
 // Reuse actual wheel/terrain, construction and egress constraints for hostile
 // operators. Candidate placement is pure; only the caller owns commitment.
 export function practiceHostileSiegePlacement(room,player,machine){
+ if(machine===DRAG_OON_ID){
+  const at=player.position;let fallback=null;
+  for(const range of [9,11,14,18,7])for(const offset of [0,.6,-.6,1.25,-1.25,Math.PI]){
+   const angle=(player.yaw??0)+offset,x=at.x-Math.sin(angle)*range,z=at.z-Math.cos(angle)*range;
+   const heading=Math.atan2(x-at.x,z-at.z);
+   const plan=dragOonCandidate(room,player,x,z,heading,null);
+   if(!plan)continue;
+   fallback??=plan;
+   if(dragOonPracticeLaunchClear(room,plan.b,at,7))return plan;
+  }
+  return fallback;
+ }
  const ram=machine==='so-fist-ication';
  if(!ram&&machine!=='bi-bye-llista')return null;
  const at=player.position,yaw=player.yaw??0;
@@ -109,6 +121,17 @@ function retire(room,b,player,exit,ram=false){
  Object.assign(b,{retired:true,mode:'DESTROYED',operatorId:null,pendingVolley:null,pendingIndependent:null,mobileShotPendingAt:null,firingOperatorId:null,coupling:'INDEPENDENT',state:'SPENT',firedAt:-Infinity,mainReleasedAt:null,upperReleasedAt:null,reloadStartedAt:-Infinity,reloadEndsAt:-Infinity,speed:0,steer:0});
  for(const [id,p]of room.bibyeProjectiles??[])if(p.ballistaId===b.id)room.bibyeProjectiles.delete(id);
 }
+// Prefer clear leap approaches, while still allowing a ground encounter near cover.
+export function dragOonPracticeLaunchClear(room,m,point,height) {
+  const obstacles=otherFleetObstacles(room,m.id);
+  for(const f of [.15,.35,.6,.85,1]){
+    const y=m.y+4*height*f*(1-f);
+    if(!dragOonClear({...m,x:m.x+(point.x-m.x)*f,y,z:m.z+(point.z-m.z)*f},room.world,obstacles))
+      return false;
+  }
+  return true;
+}
+
 function dragOonCandidate(room, player, x, z, heading, old, excludeId = old?.id ?? null) {
   const y = surfaceHeightAt(x, z, player.position.y + 1.5, room.world);
   if (y === null) return null;
