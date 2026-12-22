@@ -7,7 +7,8 @@ test('Mounted HUD describes actual charge, rotor, posture and rebinds; hidden fo
  let v=fightFlightHudView(player,{fightFlight:m},3,controls);
  assert.equal(v.pressure,31.4);assert.match(v.status,/ALT 6.4 m/);assert.match(v.status,/ROTOR 68/);
  assert.match(v.controls,/J ASCEND/);assert.match(v.controls,/K DESCEND/);assert.match(v.controls,/L EJECT/);
- assert.match(v.controls,/E FLIGHT DASH/);assert.match(v.controls,/R ULTIMATE/);
+ assert.match(v.controls,/E FLIGHT DASH/);assert.match(v.controls,/F ULTIMATE/,'F is the flier\'s Ultimate');
+ assert.match(fightFlightHudView(player,{fightFlight:m},3,{bindings:{attack:['Mouse0','KeyH']}}).controls,/H ULTIMATE/,'Attack\'s keyboard key, rebound');
  const rebound=fightFlightHudView(player,{fightFlight:m},3,{bindings:{dash:['KeyP'],ultimate:['KeyO']}});
  assert.match(rebound.controls,/P FLIGHT DASH/);assert.match(rebound.controls,/O ULTIMATE/);
  assert.equal(v.hull, 250);assert.equal(v.maxHull, 250);
@@ -126,6 +127,7 @@ test('Flight instruments are in the health stack; no central status panel or dup
  assert.doesNotMatch(hud,/this\.flightPanel/);
  assert.match(mobile,/touch-flight \.touch-siegeSweep \{display:none!important;\}/);
  assert.match(controls,/this\.buttons\.siegeSweep\.hidden=!ballista/);
- assert.match(controls,/setMountedRecovery\(this\.buttons\.siegeSkill,recovery,24\)/);
+ // (the Skill's shade drains over its real cooldown, from the same view as the desktop tile: mountedSiegeSkillTile)
+ assert.match(controls,/setMountedRecovery\(this\.buttons\.siegeSkill,skillShade\.remaining,skillShade\.total(?:,\{showTimer:false\})?\)/);
  assert.match(controls,/touch-bolt-ammo/);
 });

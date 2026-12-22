@@ -9,10 +9,14 @@
 // dashUntil, sprinting, pitch, actorKind, practiceMode, cloth, ultimateState). Times are the host's (event.at).
 
 import { surfaceHeightAt } from '../../../shared/src/collision.mjs';
-import { deathMoment, galeTauntScale, isMinorLethal, isOverkill } from './voiceRules.mjs';
+import { VOICE_LINES, deathMoment, galeTauntScale, isMinorLethal, isOverkill } from './voiceRules.mjs';
 import { VOICE_LINE_LIST, linesFor } from './voiceLines.mjs';
 
 export const MOMENTS = Object.freeze({
+  // let go of by Medescision at this speed (m/s) or more: unleashed, not set down
+  unleashSpeed: 9,
+  // rapid kills, then a lull: this long since the last of them, and since any blow or swing; waited for no longer than this
+  killLull: Object.freeze({ afterSec: 1.8, quietSec: 1.2, patienceSec: 7 }),
   // a knight near their end: this little health left, or reeling (staggered)
   nearDemise: 30,
   // the threat to a knight: whoever last hurt them, this recently (s)
@@ -104,14 +108,30 @@ export function deathPose(victim, killer = null, { source = null, world = null, 
 
 const FIRE_HAZARD_SOURCES = new Set(['burn', 'one_hit_ground_fire', 'one_hit_air_fire', 'one_hit_charge_fire', 'fight-flight-burning-ground']);
 
-// the Practice Yard's opponents that fight (shared/sim/practice.mjs PRACTICE_DUMMY_MODES): not the ones that stand,
+// the Practice Yard's opponents that fight (shared/sim/practice.mjs PRACTICE_OPPONENTS): not the ones that stand,
 // guard or run
-const FIGHTING = Object.freeze(['FIGHTS_BACK', 'SORCERY', 'MELEE']);
+const FIGHTING = Object.freeze(['FIGHTS_BACK', 'SORCERY', 'MELEE', 'SPELLBLADE', 'ULTIMATE_KNIGHT']);
+
+/** Whether a knight is an adversary: anybody but a dummy that only stands there, guards or runs. */
+export const adversary = (knight) => knight?.actorKind !== 'dummy' || FIGHTING.includes(knight.practiceMode);
+
+/**
+ * Whether a knight may say a line of the Spellblade's: every knight, the yard's dummies too. St. Perry has a script of
+ * his own (shared/sim/StPerry.mjs): he only grunts as one.
+ */
+export const mayVoice = (knight, line) => !['ST_PERRY', 'CANONIZATION'].includes(knight?.practiceMode) || VOICE_LINES[line]?.kind !== 'sentence';
 
 // the wildcard is for discrete things: never a burn's licks, and a fall has lines of its own
 const wild = (source) => source !== 'burn' && source !== 'abyss';
 
 const sundering = (knight, at) => knight?.ultimateState?.phase === 'active' && at < (knight.ultimateState.until ?? -Infinity);
+
+/** Whether the fighting has stopped after his rapid kills ({ at, busyAt }): 'wait', 'say', or 'drop' (it never did). */
+export function lullAfterKills({ at, busyAt = -Infinity }, now) {
+  const L = MOMENTS.killLull;
+  if (now - at > L.patienceSec) return 'drop';
+  return now - at >= L.afterSec && now - busyAt >= L.quietSec ? 'say' : 'wait';
+}
 
 export class VoiceMoments {
   constructor({ rand = Math.random } = {}) {
@@ -167,15 +187,15 @@ export class VoiceMoments {
       this.denials.delete(`${attackerId}>${victimId}`);
       this.misses.delete(`${attackerId}>${victimId}`);
     }
-    // a fresh encounter: the first blow these two have traded this life, both still whole (a training dummy, who never
-    // speaks, is no challenger: nothing is declared to one)
+    // a fresh encounter: the first blow these two have traded this life, both still whole (a dummy that only
+    // stands there is no challenger: nothing is declared to one)
     let fresh = false;
     let engaged = false;
     if (other && wild(source)) {
       const pair = [attackerId, victimId].sort().join('|');
       engaged = !this.met.has(pair);
       fresh = engaged && event.health >= MOMENTS.worthy.health && (knight(attackerId)?.health ?? 0) >= MOMENTS.worthy.health
-        && knight(victimId)?.actorKind !== 'dummy';
+        && adversary(knight(victimId));
       this.met.add(pair);
       if (fresh) this.duelFoes.set(attackerId, victimId);
     }
@@ -369,6 +389,14 @@ export class VoiceMoments {
       // (a nap: his return to come (never the fall that ends the match), and never the yard)
       nap: Boolean(extra.nap) && !practice && !event.decisive && Number.isFinite(event.respawnAt) && event.respawnAt > at,
     });
+    // (what had passed between them before it: voiceEncounters.mjs)
+    for (const tag of extra.fallenTags ?? []) fall.fallen[tag] = 1;
+    if (fall.victor) for (const tag of extra.killTags ?? []) fall.victor[tag] = 1;
+    fall.facts.push(...(extra.fallenFacts ?? []));
+    if (fall.fallen.napFall) {
+      // (words cut short only wait if there is a return to finish them on)
+      Object.assign(fall.fallen, { returnToCome: 1 }, extra.lectureCut ? { lectureInterrupted: 1 } : extra.victimWasSpeaking ? { speechInterrupted: 1 } : null);
+    }
     // (the squire's answer is forced: a line, never a grunt, and nobody talks over it)
     const fallen = this.#lines(victimId, fall.fallen, { facts: fall.facts, force: answer, rand });
     const victor = !answer && fall.victor ? this.#lines(killerId, fall.victor, { facts: fall.victorFacts, rand }) : [];
@@ -574,6 +602,9 @@ export class VoiceMoments {
     return Boolean(threat) && at - threat.at <= MOMENTS.threatSec;
   }
 
+  /** Whoever last hurt `id` (underPressure says whether that still counts). */
+  threatTo(id) { return this.threats.get(id)?.by ?? null; }
+
   /** The squire's question was asked: the next fall near `position` (within the window) answers it. */
   squireAsked(speaker, at, position = null) {
     this.squire = { speaker, until: at + MOMENTS.squire.windowSec, position: position ? { x: position.x, z: position.z } : null };
@@ -710,8 +741,15 @@ export class VoiceMoments {
     return [this.#lines(operatorId, ['criticalCrashApproach'])];
   }
 
-  whirlStarted(playerId) {
-    return [this.#lines(playerId, ['whirlActivated'])];
+  /** Cutting Corners begun; about: who is there for it ('whirlNear', 'whirlCrowd': voiceEncounters.mjs). */
+  whirlStarted(playerId, about = []) {
+    return [this.#lines(playerId, { ...Object.fromEntries(about.map((tag) => [tag, 1])), ...(about.length ? { grandCommit: 0.5 } : {}), whirlActivated: 1 })];
+  }
+
+  /** Medescision's operator lets somebody go, whoever they are: only on purpose, and only at speed (m/s). */
+  unleashed(operatorId, speed) {
+    if (!operatorId || !(speed >= MOMENTS.unleashSpeed)) return [];
+    return [this.#lines(operatorId, ['knightUnleashed'])];
   }
 
   dieOverThereSetup(speakerId) {

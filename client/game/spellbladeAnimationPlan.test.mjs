@@ -92,6 +92,22 @@ test('an indefinitely retained corpse advances Death from its actual death time,
   assert.equal(resolveSpellbladeAnimationPlan({state:'idle',player:{...player,alive:true},serverNow:46}).clip,'Idle');
 });
 
+test('a fall starts when he falls, however long his mode keeps him down', () => {
+  // (felled at 30 where the return is 5 s off, or 4.5: he used to stand about until the last 3 s of it)
+  for (const wait of [3, 4.5, 5, 12]) {
+    const plan = resolveSpellbladeAnimationPlan({ state: 'dead', player: { alive: false, deathAt: 30, respawnAt: 30 + wait }, serverNow: 30.2 });
+    assert.equal(plan.clip, 'Death'); close(plan.time, 0.2);
+    // (a host too old to say when: never a fall that has yet to begin)
+    assert.ok(resolveSpellbladeAnimationPlan({ state: 'dead', player: { alive: false, respawnAt: 30 + wait }, serverNow: 30.2 }).time >= 0);
+  }
+});
+
+test('Sunder keeps both boots on the ground: raising, and through every slam', () => {
+  const plan = (player, state, serverNow = 1) => resolveSpellbladeAnimationPlan({ state, player: { alive: true, ...player }, serverNow });
+  assert.equal(plan({ attackActive: true, attackSlam: true, attackStartedAt: 0.8 }, 'attack').planted, true);
+  assert.ok(!plan({ attackActive: true, attackStartedAt: 0.8 }, 'attack').planted, 'an ordinary chain steps as it always has');
+});
+
 test('guard loops its breathing hold section on the local clock', () => {
   const at = (localTime) => resolveSpellbladeAnimationPlan({ state: 'guard', player: {}, serverNow: 1, localTime });
   const guard = at(4.25);
@@ -245,15 +261,17 @@ test('Sprint plus Guard sword and spell keeps authored gait with a restrained Sp
 test('All-Natural Disaster plays its authored clips, each with the blade in the ground at the authoritative commit',async()=>{
   const { resolveSpellbladeState } = await import('./spellbladePose.mjs');
   const { DISASTER_CLIPS } = await import('./spellbladeAnimationPlan.mjs');
-  const { loadGlb, localPose, worldMatrices, apply } = await import('../../scripts/lib/glbPose.mjs');
-  const model=loadGlb(new URL('../assets/characters/spellblade/spellblade.glb',import.meta.url).pathname);
+  const { loadGlb, composeMotion, localPose, worldMatrices, apply } = await import('../../scripts/lib/glbPose.mjs');
+  // (as the client puts him together: the model's own clips, and the motion sidecar's for what it lacks)
+  const model=composeMotion(loadGlb(new URL('../assets/characters/spellblade/spellblade.glb',import.meta.url).pathname),
+    new URL('../assets/characters/spellblade/spellblade-motion.glb',import.meta.url).pathname,{overrides:[]});
   const hand=model.byName.get('hand.R'),TIP=[0.131,1.3383,-0.1661];
   const tipY=(clip,time)=>apply(worldMatrices(model,localPose(model,[{clip,time,weight:1}]))[hand],TIP)[1];
   const plan=(player,now)=>resolveSpellbladeAnimationPlan({state:resolveSpellbladeState(player,now),player,serverNow:now});
   const base={alive:true,grounded:true,velocity:{x:0,y:0,z:0},staggerUntil:0};
   // the shipped model really has every clip the plan names, as long as the plan says it is
   for(const entry of Object.values(DISASTER_CLIPS)){
-    assert.ok(model.clips.has(entry.clip),`${entry.clip} is in spellblade.glb`);
+    assert.ok(model.clips.has(entry.clip),`${entry.clip} is shipped`);
     assert.ok(Math.abs(model.clips.get(entry.clip).duration-entry.duration)<.07,`${entry.clip} runs ${entry.duration}s`);
   }
   // each slam's contact time is its low point: the authored blade's first coming down nearest the floor (the first
@@ -433,9 +451,9 @@ test('now and then a Full Lightning ground arrival is the faceplant gag: likelie
     setLightningArrivalGagChance(1);
     const gag = plan(arrived('p1', 31), 31.2);
     assert.ok([DISASTER_CLIPS.arrivalGag.clip, DISASTER_CLIPS.arrivalGagBack.clip].includes(gag.clip), 'on his face or flat on his back');
-    // both landings come up across arrivals
+    // every landing comes up across arrivals, the crawl (disasterGags.mjs) among them
     const landings = new Set(Array.from({ length: 40 }, (_, i) => plan(arrived('p' + i, 31 + i), 31.2 + i).clip));
-    assert.ok(landings.has(DISASTER_CLIPS.arrivalGag.clip) && landings.has(DISASTER_CLIPS.arrivalGagBack.clip));
+    assert.deepEqual([...landings].sort(), [DISASTER_CLIPS.arrivalGag.clip, DISASTER_CLIPS.arrivalGagBack.clip, DISASTER_CLIPS.crawl.clip].sort());
     assert.ok(Math.abs(gag.time - 0.2) < 1e-9, 'the gag plays from its own first frame: the fall is its landing');
     assert.equal(plan(arrived('p1', 31, { lightning: 2, gale: 2 }), 31.2).clip, DISASTER_CLIPS.arrival.clip, 'never with Full Gale');
     setLightningArrivalGagChance(0);

@@ -85,6 +85,9 @@ const POLICIES = Object.freeze({
     countdownSec: 3,
     // the rival starts nothing for this long once the match begins (or until you do): time to find your feet
     openingPeaceSec: 3,
+    // and while you have shown no fight (no swing, guard, spell, run or blow landed), a courteous rival keeps it: one
+    // blow at a time, a long step off between, nothing thrown from afar (BotController.mjs)
+    newcomerCourtesy: true,
   }),
   [GAME_MODES.PRACTICE]: Object.freeze({
     id: GAME_MODES.PRACTICE,
@@ -170,7 +173,8 @@ const POLICIES = Object.freeze({
     // 2-kill victories / full-match timeout must never end a multi-round set.
     scoreToWin: null,
     matchSeconds: 180,
-    respawnSec: 0,
+    // One life a round: the fallen stay down until resetSiegeBladesRound brings everyone back.
+    respawnSec: Infinity,
     autoStart: true,
     allowRematchVote: true,
     countdownSec: 3,

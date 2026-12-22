@@ -224,6 +224,8 @@ test('human sword can physically strike a vulnerable Ultimate Knight in normal P
  const {room,human,knight}=fixture();
  human.position={x:0,y:0,z:2.05};human.yaw=0;human.input.yaw=0;
  knight.position={x:0,y:0,z:0};knight.yaw=Math.PI;knight.input.yaw=Math.PI;
+ // (its post moves with it: a displaced Stay knight walks back to its station)
+ knight.ultimateKnight.anchor={...knight.position};
  for(const p of [human,knight]){
   p.velocity={x:0,y:0,z:0};p.impulse={x:0,z:0};
   p.spawnProtectionUntil=0;p.grounded=true;

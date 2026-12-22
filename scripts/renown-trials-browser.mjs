@@ -136,7 +136,7 @@ try {
   const page=await until(async()=>{
     const r=await fetch('http://127.0.0.1:'+debugPort+'/json/list');
     return (await r.json()).find(page=>page.type==='page');
-  },'Chrome CDP');
+  },'Chrome CDP',430);
   cdp=new CdpClient(page.webSocketDebuggerUrl);
   await cdp.connect();
   await cdp.send('Page.enable');

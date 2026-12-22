@@ -1,0 +1,1004 @@
+{
+  "asset_name": "Medescision",
+  "version": "3.0.0",
+  "coordinate_system": "+Z forward, +X left, +Y up, meters",
+  "wheel_radii_m": {
+    "front_FL_FR": 0.54,
+    "rear_RL_RR": 0.62
+  },
+  "axles_z_m": {
+    "front": 1.52,
+    "rear": -1.42,
+    "wheelbase": 2.94
+  },
+  "master": {
+    "filename": "medescision-v3-master.glb",
+    "sha256": "33cff07d6b9386f14615f8dbd22e8f09b608201be04a0162e2c2b043ce7838e0",
+    "triangles": 11384,
+    "nodes": 68,
+    "clips": 18,
+    "overall_W_H_L_m": [
+      2.4498,
+      2.211,
+      5.1145
+    ]
+  },
+  "lod": {
+    "filename": "medescision-v3-lod.glb",
+    "sha256": "b47f989028a49ae8ded3526f2939ee940875a5de9b7f77355731863a50f03a1d",
+    "triangles": 6608,
+    "nodes": 68,
+    "clips": 18,
+    "overall_W_H_L_m": [
+      2.4498,
+      2.211,
+      5.1145
+    ]
+  },
+  "locators_world_m": {
+    "Steer_Knuckle_FL": [
+      0.92,
+      0.54,
+      1.52
+    ],
+    "Steer_Knuckle_FR": [
+      -0.92,
+      0.54,
+      1.52
+    ],
+    "Wheel_RL": [
+      1.0,
+      0.62,
+      -1.42
+    ],
+    "Wheel_RR": [
+      -1.0,
+      0.62,
+      -1.42
+    ],
+    "fx_engine_exhaust_L": [
+      0.36,
+      0.56,
+      -0.58
+    ],
+    "fx_engine_exhaust_R": [
+      -0.36,
+      0.56,
+      -0.58
+    ],
+    "fx_tether_harpoon_anchor": [
+      0.0,
+      1.6,
+      1.48
+    ],
+    "fx_infucision_tip": [
+      0.0,
+      1.6,
+      2.88
+    ],
+    "fx_harpoon_muzzle": [
+      0.0,
+      1.6,
+      2.38
+    ],
+    "fx_harpoon_rest_pos": [
+      0.0,
+      1.6,
+      2.0
+    ],
+    "fx_tether_origin": [
+      0.0,
+      1.48,
+      2.32
+    ],
+    "fx_infucision_breech": [
+      0.0,
+      1.71,
+      1.62
+    ],
+    "Winch_Drum": [
+      0.0,
+      1.43,
+      1.8
+    ],
+    "Harpoon_Elevation_Mount": [
+      0.0,
+      1.49,
+      1.66
+    ],
+    "Harpoon_Turntable": [
+      0.0,
+      1.12,
+      1.66
+    ],
+    "seat_patient_cradle": [
+      0.0,
+      1.2,
+      0.04
+    ],
+    "fx_medical_treatment": [
+      0.0,
+      1.47,
+      -0.02
+    ],
+    "seat_operator": [
+      0.0,
+      1.48,
+      -1.56
+    ],
+    "fp_camera": [
+      0.0,
+      2.48,
+      -1.48
+    ],
+    "cam_third_person": [
+      0.0,
+      3.3,
+      -4.45
+    ],
+    "dmg_harpoon_turret": [
+      0.0,
+      1.49,
+      1.66
+    ],
+    "dmg_winch_bay": [
+      0.0,
+      1.43,
+      1.8
+    ],
+    "dmg_engine_underbody": [
+      0.0,
+      0.64,
+      -0.04
+    ],
+    "dmg_reservoirs_L": [
+      0.66,
+      1.44,
+      -1.12
+    ],
+    "dmg_reservoirs_R": [
+      -0.66,
+      1.44,
+      -1.12
+    ],
+    "dmg_operator_station": [
+      0.0,
+      1.68,
+      -1.56
+    ],
+    "entry_operator_rear": [
+      0.0,
+      0.0,
+      -2.68
+    ],
+    "exit_operator_rear": [
+      0.0,
+      0.0,
+      -2.88
+    ],
+    "patient_load_left": [
+      1.55,
+      0.0,
+      0.08
+    ],
+    "patient_release_left": [
+      1.75,
+      0.0,
+      0.08
+    ]
+  },
+  "clip_names": [
+    "Val_01_Stationary_Rest",
+    "Val_02_Drive_And_Engine_Roll",
+    "Val_03_Front_Steering_Sweep",
+    "Val_04_Harpoon_Turntable_Yaw",
+    "Val_05_Harpoon_Elevation_Pitch",
+    "Val_06_Harpoon_Launch_Prongs_Retract",
+    "Val_07_SpearerOfBadNews_RapidThrust",
+    "Val_08_Patient_Loading_And_Restraints",
+    "Val_09_Aim_Pose_Diagonal_Up",
+    "Val_10_Aim_Pose_Broadside_Down",
+    "Anim_SpearerOfBadNews_TapIntercept",
+    "Anim_SpearerOfBadNews_HoldBarrage_Loop",
+    "Anim_Grapple_Fire_Reel",
+    "Anim_Bed_Open_Load_Close",
+    "Anim_Infusion_Pulse_And_Treat",
+    "Anim_Harpoon_Destruction_Rupture",
+    "Anim_Medescision_Full_Destruction",
+    "Anim_Patient_Loading_Full_Sequence"
+  ],
+  "aim_clearance_flags_under_4cm": [
+    [
+      "yaw+90_pitch-20_stowed",
+      {
+        "patient_m": 0.035,
+        "operator_m": 1.958,
+        "rail_L_m": 0.274,
+        "rail_L_open_m": 0.296,
+        "rail_R_m": 0.733,
+        "conduit_m": 0.356
+      }
+    ],
+    [
+      "yaw+90_pitch-20_flared_prongs",
+      {
+        "patient_m": 0.035,
+        "operator_m": 1.958,
+        "rail_L_m": 0.274,
+        "rail_L_open_m": 0.296,
+        "rail_R_m": 0.733,
+        "conduit_m": 0.356
+      }
+    ],
+    [
+      "yaw+90_pitch-20_thrust_ext",
+      {
+        "patient_m": 0.035,
+        "operator_m": 1.958,
+        "rail_L_m": 0.274,
+        "rail_L_open_m": 0.296,
+        "rail_R_m": 0.733,
+        "conduit_m": 0.356
+      }
+    ],
+    [
+      "yaw-90_pitch-20_stowed",
+      {
+        "patient_m": 0.035,
+        "operator_m": 1.958,
+        "rail_L_m": 0.733,
+        "rail_L_open_m": 0.759,
+        "rail_R_m": 0.274,
+        "conduit_m": 0.326
+      }
+    ],
+    [
+      "yaw-90_pitch-20_flared_prongs",
+      {
+        "patient_m": 0.035,
+        "operator_m": 1.958,
+        "rail_L_m": 0.733,
+        "rail_L_open_m": 0.759,
+        "rail_R_m": 0.274,
+        "conduit_m": 0.326
+      }
+    ],
+    [
+      "yaw-90_pitch-20_thrust_ext",
+      {
+        "patient_m": 0.035,
+        "operator_m": 1.958,
+        "rail_L_m": 0.733,
+        "rail_L_open_m": 0.759,
+        "rail_R_m": 0.274,
+        "conduit_m": 0.326
+      }
+    ],
+    [
+      "yaw+110_pitch-20_stowed",
+      {
+        "patient_m": -0.066,
+        "operator_m": 1.941,
+        "rail_L_m": 0.196,
+        "rail_L_open_m": 0.227,
+        "rail_R_m": 0.503,
+        "conduit_m": 0.305
+      }
+    ],
+    [
+      "yaw+110_pitch-20_flared_prongs",
+      {
+        "patient_m": -0.066,
+        "operator_m": 1.941,
+        "rail_L_m": 0.196,
+        "rail_L_open_m": 0.227,
+        "rail_R_m": 0.503,
+        "conduit_m": 0.305
+      }
+    ],
+    [
+      "yaw+110_pitch-20_thrust_ext",
+      {
+        "patient_m": -0.066,
+        "operator_m": 1.941,
+        "rail_L_m": 0.196,
+        "rail_L_open_m": 0.227,
+        "rail_R_m": 0.503,
+        "conduit_m": 0.305
+      }
+    ],
+    [
+      "yaw+110_pitch-10_stowed",
+      {
+        "patient_m": 0.011,
+        "operator_m": 1.945,
+        "rail_L_m": 0.257,
+        "rail_L_open_m": 0.308,
+        "rail_R_m": 0.514,
+        "conduit_m": 0.37
+      }
+    ],
+    [
+      "yaw+110_pitch-10_flared_prongs",
+      {
+        "patient_m": 0.011,
+        "operator_m": 1.945,
+        "rail_L_m": 0.257,
+        "rail_L_open_m": 0.308,
+        "rail_R_m": 0.514,
+        "conduit_m": 0.37
+      }
+    ],
+    [
+      "yaw+110_pitch-10_thrust_ext",
+      {
+        "patient_m": 0.011,
+        "operator_m": 1.945,
+        "rail_L_m": 0.257,
+        "rail_L_open_m": 0.308,
+        "rail_R_m": 0.514,
+        "conduit_m": 0.37
+      }
+    ],
+    [
+      "yaw-110_pitch-20_stowed",
+      {
+        "patient_m": -0.066,
+        "operator_m": 1.941,
+        "rail_L_m": 0.503,
+        "rail_L_open_m": 0.655,
+        "rail_R_m": 0.172,
+        "conduit_m": 0.311
+      }
+    ],
+    [
+      "yaw-110_pitch-20_flared_prongs",
+      {
+        "patient_m": -0.066,
+        "operator_m": 1.941,
+        "rail_L_m": 0.503,
+        "rail_L_open_m": 0.655,
+        "rail_R_m": 0.172,
+        "conduit_m": 0.311
+      }
+    ],
+    [
+      "yaw-110_pitch-20_thrust_ext",
+      {
+        "patient_m": -0.066,
+        "operator_m": 1.941,
+        "rail_L_m": 0.503,
+        "rail_L_open_m": 0.655,
+        "rail_R_m": 0.172,
+        "conduit_m": 0.311
+      }
+    ],
+    [
+      "yaw-110_pitch-10_stowed",
+      {
+        "patient_m": 0.011,
+        "operator_m": 1.945,
+        "rail_L_m": 0.514,
+        "rail_L_open_m": 0.669,
+        "rail_R_m": 0.253,
+        "conduit_m": 0.379
+      }
+    ],
+    [
+      "yaw-110_pitch-10_flared_prongs",
+      {
+        "patient_m": 0.011,
+        "operator_m": 1.945,
+        "rail_L_m": 0.514,
+        "rail_L_open_m": 0.669,
+        "rail_R_m": 0.253,
+        "conduit_m": 0.379
+      }
+    ],
+    [
+      "yaw-110_pitch-10_thrust_ext",
+      {
+        "patient_m": 0.011,
+        "operator_m": 1.945,
+        "rail_L_m": 0.514,
+        "rail_L_open_m": 0.669,
+        "rail_R_m": 0.253,
+        "conduit_m": 0.379
+      }
+    ],
+    [
+      "yaw+120_pitch-20_stowed",
+      {
+        "patient_m": -0.066,
+        "operator_m": 1.966,
+        "rail_L_m": 0.222,
+        "rail_L_open_m": 0.26,
+        "rail_R_m": 0.412,
+        "conduit_m": 0.222
+      }
+    ],
+    [
+      "yaw+120_pitch-20_flared_prongs",
+      {
+        "patient_m": -0.066,
+        "operator_m": 1.966,
+        "rail_L_m": 0.222,
+        "rail_L_open_m": 0.26,
+        "rail_R_m": 0.412,
+        "conduit_m": 0.222
+      }
+    ],
+    [
+      "yaw+120_pitch-20_thrust_ext",
+      {
+        "patient_m": -0.066,
+        "operator_m": 1.966,
+        "rail_L_m": 0.222,
+        "rail_L_open_m": 0.26,
+        "rail_R_m": 0.412,
+        "conduit_m": 0.324
+      }
+    ],
+    [
+      "yaw+120_pitch-10_stowed",
+      {
+        "patient_m": -0.002,
+        "operator_m": 1.971,
+        "rail_L_m": 0.257,
+        "rail_L_open_m": 0.327,
+        "rail_R_m": 0.43,
+        "conduit_m": 0.357
+      }
+    ],
+    [
+      "yaw+120_pitch-10_flared_prongs",
+      {
+        "patient_m": -0.002,
+        "operator_m": 1.971,
+        "rail_L_m": 0.257,
+        "rail_L_open_m": 0.327,
+        "rail_R_m": 0.43,
+        "conduit_m": 0.357
+      }
+    ],
+    [
+      "yaw+120_pitch-10_thrust_ext",
+      {
+        "patient_m": -0.002,
+        "operator_m": 1.971,
+        "rail_L_m": 0.257,
+        "rail_L_open_m": 0.327,
+        "rail_R_m": 0.43,
+        "conduit_m": 0.399
+      }
+    ],
+    [
+      "yaw+120_pitch+0_stowed",
+      {
+        "patient_m": 0.004,
+        "operator_m": 1.981,
+        "rail_L_m": 0.341,
+        "rail_L_open_m": 0.425,
+        "rail_R_m": 0.445,
+        "conduit_m": 0.486
+      }
+    ],
+    [
+      "yaw+120_pitch+0_flared_prongs",
+      {
+        "patient_m": 0.004,
+        "operator_m": 1.981,
+        "rail_L_m": 0.341,
+        "rail_L_open_m": 0.425,
+        "rail_R_m": 0.445,
+        "conduit_m": 0.486
+      }
+    ],
+    [
+      "yaw+120_pitch+0_thrust_ext",
+      {
+        "patient_m": 0.004,
+        "operator_m": 1.981,
+        "rail_L_m": 0.341,
+        "rail_L_open_m": 0.425,
+        "rail_R_m": 0.445,
+        "conduit_m": 0.486
+      }
+    ],
+    [
+      "yaw-120_pitch-20_stowed",
+      {
+        "patient_m": -0.066,
+        "operator_m": 1.966,
+        "rail_L_m": 0.412,
+        "rail_L_open_m": 0.574,
+        "rail_R_m": 0.221,
+        "conduit_m": 0.222
+      }
+    ],
+    [
+      "yaw-120_pitch-20_flared_prongs",
+      {
+        "patient_m": -0.066,
+        "operator_m": 1.966,
+        "rail_L_m": 0.412,
+        "rail_L_open_m": 0.574,
+        "rail_R_m": 0.221,
+        "conduit_m": 0.222
+      }
+    ],
+    [
+      "yaw-120_pitch-20_thrust_ext",
+      {
+        "patient_m": -0.066,
+        "operator_m": 1.966,
+        "rail_L_m": 0.412,
+        "rail_L_open_m": 0.574,
+        "rail_R_m": 0.221,
+        "conduit_m": 0.308
+      }
+    ],
+    [
+      "yaw-120_pitch-10_stowed",
+      {
+        "patient_m": -0.002,
+        "operator_m": 1.971,
+        "rail_L_m": 0.43,
+        "rail_L_open_m": 0.594,
+        "rail_R_m": 0.264,
+        "conduit_m": 0.357
+      }
+    ],
+    [
+      "yaw-120_pitch-10_flared_prongs",
+      {
+        "patient_m": -0.002,
+        "operator_m": 1.971,
+        "rail_L_m": 0.43,
+        "rail_L_open_m": 0.594,
+        "rail_R_m": 0.264,
+        "conduit_m": 0.357
+      }
+    ],
+    [
+      "yaw-120_pitch-10_thrust_ext",
+      {
+        "patient_m": -0.002,
+        "operator_m": 1.971,
+        "rail_L_m": 0.43,
+        "rail_L_open_m": 0.594,
+        "rail_R_m": 0.264,
+        "conduit_m": 0.384
+      }
+    ],
+    [
+      "yaw-120_pitch+0_stowed",
+      {
+        "patient_m": 0.004,
+        "operator_m": 1.981,
+        "rail_L_m": 0.445,
+        "rail_L_open_m": 0.609,
+        "rail_R_m": 0.346,
+        "conduit_m": 0.486
+      }
+    ],
+    [
+      "yaw-120_pitch+0_flared_prongs",
+      {
+        "patient_m": 0.004,
+        "operator_m": 1.981,
+        "rail_L_m": 0.445,
+        "rail_L_open_m": 0.609,
+        "rail_R_m": 0.346,
+        "conduit_m": 0.486
+      }
+    ],
+    [
+      "yaw-120_pitch+0_thrust_ext",
+      {
+        "patient_m": 0.004,
+        "operator_m": 1.981,
+        "rail_L_m": 0.445,
+        "rail_L_open_m": 0.609,
+        "rail_R_m": 0.346,
+        "conduit_m": 0.486
+      }
+    ],
+    [
+      "yaw+130_pitch-20_stowed",
+      {
+        "patient_m": -0.096,
+        "operator_m": 2.018,
+        "rail_L_m": 0.172,
+        "rail_L_open_m": 0.138,
+        "rail_R_m": 0.346,
+        "conduit_m": 0.121
+      }
+    ],
+    [
+      "yaw+130_pitch-20_flared_prongs",
+      {
+        "patient_m": -0.096,
+        "operator_m": 2.018,
+        "rail_L_m": 0.172,
+        "rail_L_open_m": 0.138,
+        "rail_R_m": 0.346,
+        "conduit_m": 0.121
+      }
+    ],
+    [
+      "yaw+130_pitch-20_thrust_ext",
+      {
+        "patient_m": -0.096,
+        "operator_m": 1.909,
+        "rail_L_m": 0.23,
+        "rail_L_open_m": 0.166,
+        "rail_R_m": 0.346,
+        "conduit_m": 0.25
+      }
+    ],
+    [
+      "yaw+130_pitch-10_stowed",
+      {
+        "patient_m": -0.095,
+        "operator_m": 2.025,
+        "rail_L_m": 0.263,
+        "rail_L_open_m": 0.305,
+        "rail_R_m": 0.381,
+        "conduit_m": 0.298
+      }
+    ],
+    [
+      "yaw+130_pitch-10_flared_prongs",
+      {
+        "patient_m": -0.095,
+        "operator_m": 2.025,
+        "rail_L_m": 0.263,
+        "rail_L_open_m": 0.305,
+        "rail_R_m": 0.381,
+        "conduit_m": 0.298
+      }
+    ],
+    [
+      "yaw+130_pitch-10_thrust_ext",
+      {
+        "patient_m": -0.095,
+        "operator_m": 1.863,
+        "rail_L_m": 0.287,
+        "rail_L_open_m": 0.304,
+        "rail_R_m": 0.381,
+        "conduit_m": 0.368
+      }
+    ],
+    [
+      "yaw+130_pitch+0_stowed",
+      {
+        "patient_m": -0.023,
+        "operator_m": 2.038,
+        "rail_L_m": 0.371,
+        "rail_L_open_m": 0.406,
+        "rail_R_m": 0.413,
+        "conduit_m": 0.462
+      }
+    ],
+    [
+      "yaw+130_pitch+0_flared_prongs",
+      {
+        "patient_m": -0.023,
+        "operator_m": 2.038,
+        "rail_L_m": 0.371,
+        "rail_L_open_m": 0.406,
+        "rail_R_m": 0.413,
+        "conduit_m": 0.462
+      }
+    ],
+    [
+      "yaw+130_pitch+0_thrust_ext",
+      {
+        "patient_m": -0.023,
+        "operator_m": 1.861,
+        "rail_L_m": 0.371,
+        "rail_L_open_m": 0.406,
+        "rail_R_m": 0.413,
+        "conduit_m": 0.462
+      }
+    ],
+    [
+      "yaw-130_pitch-20_stowed",
+      {
+        "patient_m": -0.096,
+        "operator_m": 2.018,
+        "rail_L_m": 0.346,
+        "rail_L_open_m": 0.509,
+        "rail_R_m": 0.172,
+        "conduit_m": 0.121
+      }
+    ],
+    [
+      "yaw-130_pitch-20_flared_prongs",
+      {
+        "patient_m": -0.096,
+        "operator_m": 2.018,
+        "rail_L_m": 0.346,
+        "rail_L_open_m": 0.509,
+        "rail_R_m": 0.172,
+        "conduit_m": 0.121
+      }
+    ],
+    [
+      "yaw-130_pitch-20_thrust_ext",
+      {
+        "patient_m": -0.096,
+        "operator_m": 1.909,
+        "rail_L_m": 0.346,
+        "rail_L_open_m": 0.509,
+        "rail_R_m": 0.2,
+        "conduit_m": 0.248
+      }
+    ],
+    [
+      "yaw-130_pitch-10_stowed",
+      {
+        "patient_m": -0.095,
+        "operator_m": 2.025,
+        "rail_L_m": 0.379,
+        "rail_L_open_m": 0.531,
+        "rail_R_m": 0.263,
+        "conduit_m": 0.298
+      }
+    ],
+    [
+      "yaw-130_pitch-10_flared_prongs",
+      {
+        "patient_m": -0.095,
+        "operator_m": 2.025,
+        "rail_L_m": 0.379,
+        "rail_L_open_m": 0.531,
+        "rail_R_m": 0.263,
+        "conduit_m": 0.298
+      }
+    ],
+    [
+      "yaw-130_pitch-10_thrust_ext",
+      {
+        "patient_m": -0.095,
+        "operator_m": 1.863,
+        "rail_L_m": 0.379,
+        "rail_L_open_m": 0.531,
+        "rail_R_m": 0.263,
+        "conduit_m": 0.366
+      }
+    ],
+    [
+      "yaw-130_pitch+0_stowed",
+      {
+        "patient_m": -0.023,
+        "operator_m": 2.038,
+        "rail_L_m": 0.411,
+        "rail_L_open_m": 0.55,
+        "rail_R_m": 0.364,
+        "conduit_m": 0.462
+      }
+    ],
+    [
+      "yaw-130_pitch+0_flared_prongs",
+      {
+        "patient_m": -0.023,
+        "operator_m": 2.038,
+        "rail_L_m": 0.411,
+        "rail_L_open_m": 0.55,
+        "rail_R_m": 0.364,
+        "conduit_m": 0.462
+      }
+    ],
+    [
+      "yaw-130_pitch+0_thrust_ext",
+      {
+        "patient_m": -0.023,
+        "operator_m": 1.861,
+        "rail_L_m": 0.411,
+        "rail_L_open_m": 0.55,
+        "rail_R_m": 0.364,
+        "conduit_m": 0.462
+      }
+    ],
+    [
+      "yaw+140_pitch-20_stowed",
+      {
+        "patient_m": -0.125,
+        "operator_m": 1.996,
+        "rail_L_m": 0.047,
+        "rail_L_open_m": 0.092,
+        "rail_R_m": 0.341,
+        "conduit_m": 0.151
+      }
+    ],
+    [
+      "yaw+140_pitch-20_flared_prongs",
+      {
+        "patient_m": -0.125,
+        "operator_m": 1.996,
+        "rail_L_m": 0.047,
+        "rail_L_open_m": 0.092,
+        "rail_R_m": 0.341,
+        "conduit_m": 0.151
+      }
+    ],
+    [
+      "yaw+140_pitch-20_thrust_ext",
+      {
+        "patient_m": -0.125,
+        "operator_m": 1.629,
+        "rail_L_m": 0.146,
+        "rail_L_open_m": 0.036,
+        "rail_R_m": 0.341,
+        "conduit_m": 0.284
+      }
+    ],
+    [
+      "yaw+140_pitch-10_stowed",
+      {
+        "patient_m": -0.095,
+        "operator_m": 1.974,
+        "rail_L_m": 0.16,
+        "rail_L_open_m": 0.277,
+        "rail_R_m": 0.381,
+        "conduit_m": 0.314
+      }
+    ],
+    [
+      "yaw+140_pitch-10_flared_prongs",
+      {
+        "patient_m": -0.095,
+        "operator_m": 1.974,
+        "rail_L_m": 0.16,
+        "rail_L_open_m": 0.277,
+        "rail_R_m": 0.381,
+        "conduit_m": 0.314
+      }
+    ],
+    [
+      "yaw+140_pitch-10_thrust_ext",
+      {
+        "patient_m": -0.095,
+        "operator_m": 1.563,
+        "rail_L_m": 0.14,
+        "rail_L_open_m": 0.191,
+        "rail_R_m": 0.381,
+        "conduit_m": 0.38
+      }
+    ],
+    [
+      "yaw+140_pitch+0_stowed",
+      {
+        "patient_m": -0.023,
+        "operator_m": 1.977,
+        "rail_L_m": 0.295,
+        "rail_L_open_m": 0.398,
+        "rail_R_m": 0.422,
+        "conduit_m": 0.466
+      }
+    ],
+    [
+      "yaw+140_pitch+0_flared_prongs",
+      {
+        "patient_m": -0.023,
+        "operator_m": 1.977,
+        "rail_L_m": 0.295,
+        "rail_L_open_m": 0.398,
+        "rail_R_m": 0.422,
+        "conduit_m": 0.466
+      }
+    ],
+    [
+      "yaw+140_pitch+0_thrust_ext",
+      {
+        "patient_m": -0.023,
+        "operator_m": 1.559,
+        "rail_L_m": 0.268,
+        "rail_L_open_m": 0.398,
+        "rail_R_m": 0.422,
+        "conduit_m": 0.466
+      }
+    ],
+    [
+      "yaw-140_pitch-20_stowed",
+      {
+        "patient_m": -0.125,
+        "operator_m": 1.996,
+        "rail_L_m": 0.341,
+        "rail_L_open_m": 0.47,
+        "rail_R_m": 0.047,
+        "conduit_m": 0.151
+      }
+    ],
+    [
+      "yaw-140_pitch-20_flared_prongs",
+      {
+        "patient_m": -0.125,
+        "operator_m": 1.996,
+        "rail_L_m": 0.341,
+        "rail_L_open_m": 0.47,
+        "rail_R_m": 0.047,
+        "conduit_m": 0.151
+      }
+    ],
+    [
+      "yaw-140_pitch-20_thrust_ext",
+      {
+        "patient_m": -0.125,
+        "operator_m": 1.629,
+        "rail_L_m": 0.341,
+        "rail_L_open_m": 0.47,
+        "rail_R_m": 0.146,
+        "conduit_m": 0.291
+      }
+    ],
+    [
+      "yaw-140_pitch-10_stowed",
+      {
+        "patient_m": -0.095,
+        "operator_m": 1.974,
+        "rail_L_m": 0.381,
+        "rail_L_open_m": 0.502,
+        "rail_R_m": 0.16,
+        "conduit_m": 0.314
+      }
+    ],
+    [
+      "yaw-140_pitch-10_flared_prongs",
+      {
+        "patient_m": -0.095,
+        "operator_m": 1.974,
+        "rail_L_m": 0.381,
+        "rail_L_open_m": 0.502,
+        "rail_R_m": 0.16,
+        "conduit_m": 0.314
+      }
+    ],
+    [
+      "yaw-140_pitch-10_thrust_ext",
+      {
+        "patient_m": -0.095,
+        "operator_m": 1.563,
+        "rail_L_m": 0.381,
+        "rail_L_open_m": 0.502,
+        "rail_R_m": 0.14,
+        "conduit_m": 0.38
+      }
+    ],
+    [
+      "yaw-140_pitch+0_stowed",
+      {
+        "patient_m": -0.023,
+        "operator_m": 1.977,
+        "rail_L_m": 0.422,
+        "rail_L_open_m": 0.527,
+        "rail_R_m": 0.295,
+        "conduit_m": 0.466
+      }
+    ],
+    [
+      "yaw-140_pitch+0_flared_prongs",
+      {
+        "patient_m": -0.023,
+        "operator_m": 1.977,
+        "rail_L_m": 0.422,
+        "rail_L_open_m": 0.527,
+        "rail_R_m": 0.295,
+        "conduit_m": 0.466
+      }
+    ],
+    [
+      "yaw-140_pitch+0_thrust_ext",
+      {
+        "patient_m": -0.023,
+        "operator_m": 1.559,
+        "rail_L_m": 0.422,
+        "rail_L_open_m": 0.527,
+        "rail_R_m": 0.268,
+        "conduit_m": 0.466
+      }
+    ]
+  ]
+}

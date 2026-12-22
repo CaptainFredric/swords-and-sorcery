@@ -26,7 +26,7 @@ async function until(fn,label,attempts=150) {
 async function command(method,params={}) {
   const id=++seq;
   return new Promise((resolve,reject)=>{
-    const timer=setTimeout(()=>{pending.delete(id);reject(Error(method+' timed out'));},12000);
+    const timer=setTimeout(()=>{pending.delete(id);reject(Error(method+' timed out'));},60000); // (a GitHub runner draws in software: one answer has taken over 12 s)
     pending.set(id,{resolve:v=>{clearTimeout(timer);resolve(v);},reject:e=>{clearTimeout(timer);reject(e);}});
     ws.send(JSON.stringify({id,method,params}));
   });
@@ -121,7 +121,7 @@ async function render(machine,phase='attached') {
 }
 try {
   const page=await until(async()=>{const r=await fetch('http://127.0.0.1:'+port+'/json/list');
-    return (await r.json()).find(p=>p.type==='page');},'Chrome debug target',170);
+    return (await r.json()).find(p=>p.type==='page');},'Chrome debug target',400);
   ws=new WebSocket(page.webSocketDebuggerUrl);
   await new Promise((resolve,reject)=>{ws.onopen=resolve;ws.onerror=reject;});
   ws.onmessage=e=>{const d=JSON.parse(String(e.data));
@@ -133,7 +133,7 @@ try {
   await until(()=>evaluate("document.querySelector('#loading-veil')?.classList.contains('done')"),'menu loaded',170);
   await evaluate("document.querySelector('#player-name').value='Gauge Tester';document.querySelector('#breakthrough-button').click()");
   await until(()=>evaluate("!document.querySelector('#breakthrough-menu').classList.contains('hidden')"),'modes menu');
-  await evaluate("document.querySelector('[data-arena=high-grounds]').click();document.querySelector('#breakthrough-play-bots').click()");
+  await evaluate("document.querySelector('#breakthrough-arena [data-arena=high-grounds]').click();document.querySelector('#breakthrough-play-bots').click()");
   await until(()=>evaluate("window.__ssRuntime?.latestSnapshot?.roomState==='PLAYING'"),'gameplay',200);
   await evaluate(`(async()=>{
     const r=window.__ssRuntime;

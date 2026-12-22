@@ -67,7 +67,8 @@ test('Guard absorbs its own Gale contact but the wave passes on to the next Spel
     behind.position={x:15,y:0,z:0};
     behind.spawnProtectionUntil=0;
     assert.equal(tryUltimate(room,'a',9),true);
-    run(room,9,10.8);
+    // (long enough for the wave to reach its range, as the other range tests here: it ends at about 10.87)
+    run(room,9,11.3);
     const end=impacts(room);
     assert.equal(end.length,1,'the wave still ends with a single terminal blast');
     assert.equal(end[0].cause,'range','Guard never steals terminal detonation');
@@ -237,6 +238,8 @@ test('real decisive Disaster deaths name the ground slam, passing Windblade, and
 });
 test('distinct Disaster finishing phases do not overwrite near-full or Lightning-teleport signatures',()=>{
  const {room,a,b}=battle({gale:2,lightning:2,fire:2,frost:2,steel:2});
+ // (just beyond the charge halo's reach: its own small Fire contact is not a finishing phase)
+ b.position.x=1.9;
  b.health=1;
  // Unlike an ordinary ground cast, this held Lightning charge uses the
  // final authoritative aim to choose the grounded teleport slam.

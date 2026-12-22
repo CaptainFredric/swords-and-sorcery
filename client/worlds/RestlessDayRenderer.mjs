@@ -60,19 +60,51 @@ function pipe(parent, from, to, radius, mat, segments = 8) {
   return mesh;
 }
 
-function rampMesh(parent, ramp, mat) {
+const _sunWarm = new THREE.Color(0xffd795);
+const _sunSunset = new THREE.Color(0xff8a4c);
+const _skyDay = new THREE.Color(0xb8d0df);
+const _skySunset = new THREE.Color(0x6c4254);
+const _hemiDay = new THREE.Color(0xeaf1e7);
+const _hemiSunset = new THREE.Color(0xa6747e);
+const _tmpSun = new THREE.Color();
+const _tmpSky = new THREE.Color();
+const _tmpHemi = new THREE.Color();
+const _flameDummy = new THREE.Object3D();
+
+function createFortifiedGateMesh(solid, materials) {
+  const [w, h, d] = solid.size;
+  const grp = new THREE.Group();
+  grp.position.set(...solid.center);
+  const leafW = (w - 0.14) / 2;
+  for (const side of [-1, 1]) {
+    box(grp, [leafW, h, d], [side * (leafW / 2 + 0.04), 0, 0], materials.timber);
+  }
+  box(grp, [0.16, h + 0.04, d + 0.04], [0, 0, 0], materials.iron);
+  for (const ry of [-h * 0.34, 0, h * 0.34]) {
+    box(grp, [w + 0.06, 0.24, d + 0.08], [0, ry, 0], materials.iron);
+  }
+  box(grp, [w * 0.86, 0.32, d + 0.12], [0, -h * 0.14, 0], materials.timberDark);
+  return grp;
+}
+
+function addBatchRamp(builder, ramp, color) {
   const x0 = ramp.minX, x1 = ramp.maxX, z0 = ramp.minZ, z1 = ramp.maxZ;
   const y0 = ramp.startY + 0.025, y1 = ramp.endY + 0.025;
+  const base = Math.min(ramp.startY, ramp.endY);
   const p = ramp.axis === 'z'
-    ? [[x0, y0, z0], [x1, y0, z0], [x0, y1, z1], [x1, y1, z1]]
-    : [[x0, y0, z0], [x0, y0, z1], [x1, y1, z0], [x1, y1, z1]];
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute([p[0], p[2], p[1], p[1], p[2], p[3]].flat(), 3));
-  g.computeVertexNormals();
-  const mesh = new THREE.Mesh(g, mat);
-  mesh.material.side = THREE.DoubleSide;
-  mesh.receiveShadow = true;
-  parent.add(mesh);
+    ? [[x0, y0, z0], [x1, y0, z0], [x0, y1, z1], [x1, y1, z1],
+       [x0, base, z0], [x1, base, z0], [x0, base, z1], [x1, base, z1]]
+    : [[x0, y0, z0], [x0, y0, z1], [x1, y1, z0], [x1, y1, z1],
+       [x0, base, z0], [x0, base, z1], [x1, base, z0], [x1, base, z1]];
+  // Top slope, vertical high-end back, and two solid wedge sides anchored to base
+  const tris = [
+    [p[0], p[2], p[1]], [p[1], p[2], p[3]],
+    [p[0], p[4], p[2]], [p[2], p[4], p[6]],
+    [p[1], p[3], p[5]], [p[3], p[7], p[5]],
+    [p[0], p[1], p[4]], [p[1], p[5], p[4]],
+    [p[2], p[6], p[3]], [p[3], p[6], p[7]],
+  ];
+  for (const [a, b, c] of tris) builder.tri(a, b, c, color);
 }
 
 function addBatchBlock(builder, dimensions, center, color, { chamfer = 0.04, jitter = 0.0, rotY = 0, bottom = true } = {}) {
@@ -125,7 +157,8 @@ function addBatchCylinder(builder, { cx, cy, cz, rTop, rBot, height, segments = 
     const p0Bot = transform(x0Bot, y0, z0Bot);
     const p1Bot = transform(x1Bot, y0, z1Bot);
 
-    builder.quad(p0Bot, p1Bot, p1Top, p0Top, color);
+    // Outward-facing CCW winding (a0 -> a1 steps clockwise in XZ when viewed from +Y).
+    builder.quad(p1Bot, p0Bot, p0Top, p1Top, color);
     const pTopCenter = transform(0, y1, 0);
     builder.tri(pTopCenter, p1Top, p0Top, color);
     const pBotCenter = transform(0, y0, 0);
@@ -168,7 +201,8 @@ export class RestlessDayRenderer {
       crimsonGold: createMat(PALETTE.crimsonGold, 0.55, 0.1),
       earth: createMat(PALETTE.earth, 0.92, 0.0),
       turf: createMat(PALETTE.turf, 0.88, 0.0),
-      flame: new THREE.MeshBasicMaterial({ color: PALETTE.flame }),
+      flame: new THREE.MeshBasicMaterial({ color: PALETTE.flame, transparent: true, opacity: 0.72, depthWrite: false }),
+      flameCore: new THREE.MeshBasicMaterial({ color: 0xffefad }),
     };
 
     this.batchMaterials = {
@@ -180,7 +214,12 @@ export class RestlessDayRenderer {
     };
 
     this.structureMeshes = new Map();
-    this.flameMeshes = [];
+    this.flameAnchors = [];
+    this.flameInstanced = null;
+    this.flameCoreInstanced = null;
+    this.flameGeo = null;
+    this.coinGeo = new THREE.CylinderGeometry(0.31, 0.31, 0.08, 12);
+    this.lastAtmosphereProgress = -1;
     this.torchLights = [];
 
     // Cache light references
@@ -200,11 +239,12 @@ export class RestlessDayRenderer {
     const batch = createBatch();
     this.#buildFloors(batch);
     this.#buildSolidsAndCurtains(batch);
-    this.#buildRamps();
+    this.#buildRamps(batch);
     this.#buildMusteringGround(batch);
     this.#buildExposedApproach(batch);
     this.#buildInnerCourt(batch);
     this.#buildFinalCourtAndColonnade(batch);
+    this.#buildFlameInstances();
     this.#buildMonument();
 
     // Generate unified meshes per material channel to minimize draw calls
@@ -221,7 +261,8 @@ export class RestlessDayRenderer {
 
     this.ladders = new Map();
     this.lastMode = null;
-    this.lastLadderKey = '';
+    this.gateHealth = new Map();
+    this.pendingImpacts = [];
     this.coinVisuals = new Map();
     this.biByeLlista = null;
     this.biByeMotion = new BiByeMotion();
@@ -272,11 +313,11 @@ export class RestlessDayRenderer {
 
   #buildSolidsAndCurtains(batch) {
     for (const solid of RESTLESS_DAY_WORLD.solids) {
-      if (solid.id === 'renowner-body') continue;
+      if (solid.id === 'renowner-body' || solid.draw === false) continue;
       if (solid.id === 'outer-gate' || solid.id === 'inner-gate') {
-        // Gates are destructible structures, keep as separate meshes
-        const mat = this.materials[solid.material] ?? this.materials.timber;
-        const m = box(this.group, solid.size, solid.center, mat);
+        // Gates are destructible structures, built with planks and iron bands
+        const m = createFortifiedGateMesh(solid, this.materials);
+        this.group.add(m);
         this.structureMeshes.set(solid.id, m);
 
         // Architectural gate arch framing batched into stone
@@ -305,10 +346,43 @@ export class RestlessDayRenderer {
     }
   }
 
-  #buildRamps() {
+  #buildRamps(batch) {
     for (const r of RESTLESS_DAY_WORLD.ramps) {
-      rampMesh(this.group, r, this.materials.stone);
+      addBatchRamp(batch.stone, r, PALETTE.stone);
     }
+  }
+
+  #buildFlameInstances() {
+    if (!this.flameAnchors.length) return;
+    this.flameGeo = new THREE.ConeGeometry(1, 1, 6);
+    const inst = new THREE.InstancedMesh(this.flameGeo, this.materials.flame, this.flameAnchors.length);
+    inst.name = 'restless-brazier-flames';
+    inst.castShadow = false;
+    inst.receiveShadow = false;
+    inst.frustumCulled = false;
+    const core = new THREE.InstancedMesh(this.flameGeo, this.materials.flameCore, this.flameAnchors.length);
+    core.name = 'restless-brazier-flame-cores';
+    core.castShadow = false;
+    core.receiveShadow = false;
+    core.frustumCulled = false;
+    for (let i = 0; i < this.flameAnchors.length; i++) {
+      const a = this.flameAnchors[i];
+      _flameDummy.position.set(a.x, a.y, a.z);
+      _flameDummy.rotation.set(0, a.phase, 0);
+      _flameDummy.scale.set(a.r, a.h, a.r);
+      _flameDummy.updateMatrix();
+      inst.setMatrixAt(i, _flameDummy.matrix);
+      _flameDummy.position.set(a.x, a.y - a.h * 0.08, a.z);
+      _flameDummy.scale.set(a.r * 0.54, a.h * 0.62, a.r * 0.54);
+      _flameDummy.updateMatrix();
+      core.setMatrixAt(i, _flameDummy.matrix);
+    }
+    inst.instanceMatrix.needsUpdate = true;
+    core.instanceMatrix.needsUpdate = true;
+    this.flameInstanced = inst;
+    this.flameCoreInstanced = core;
+    this.group.add(inst);
+    this.group.add(core);
   }
 
   #buildMusteringGround(batch) {
@@ -388,28 +462,23 @@ export class RestlessDayRenderer {
   }
 
   #buildExposedApproach(batch) {
-    // Wicker gabions and angled stakes on flanks
-    const makeGabion = (x, z, h = 1.3) => {
-      addBatchCylinder(batch.wood, {
-        cx: x, cy: h / 2, cz: z,
-        rTop: 0.48, rBot: 0.48, height: h, segments: 8,
-        color: PALETTE.timberDark
-      });
-      addBatchCylinder(batch.ground, {
-        cx: x, cy: h + 0.04, cz: z,
-        rTop: 0.42, rBot: 0.42, height: 0.08, segments: 8,
-        color: PALETTE.earth
-      });
+    // Timber fascine breastworks and gabion clusters matching exact solid bounds
+    const makeBarricade = (cx, cy, cz, w, h, d, posts = 4) => {
+      addBatchBlock(batch.wood, [w - 0.16, h * 0.72, d * 0.52], [cx, h * 0.36, cz], PALETTE.timber);
+      addBatchBlock(batch.wood, [w - 0.1, 0.24, d * 0.65], [cx, h * 0.84, cz], PALETTE.timberLight);
+      for (let i = 0; i < posts; i++) {
+        const px = cx - (w * 0.42) + (posts > 1 ? (i / (posts - 1)) * (w * 0.84) : 0);
+        addBatchBlock(batch.wood, [0.22, h, 0.22], [px, h / 2, cz], PALETTE.timberDark);
+      }
+      addBatchBlock(batch.ground, [w, h * 0.24, d], [cx, h * 0.12, cz], PALETTE.earth, { chamfer: 0.06 });
     };
 
-    makeGabion(-18, -37);
-    makeGabion(-10.5, -37);
-    makeGabion(12, -38);
-    makeGabion(18, -38);
-    makeGabion(-16, -52);
-    makeGabion(7, -52);
+    makeBarricade(-14, 0.8, -37, 5, 1.6, 1.1, 5);
+    makeBarricade(21, 0.8, -38, 4, 1.6, 1.1, 4);
+    makeBarricade(-16, 0.7, -52, 3.6, 1.4, 1.2, 4);
+    makeBarricade(20.5, 0.7, -52, 3.6, 1.4, 1.2, 4);
 
-    // Defensive stakes (abatis) angled forward toward attackers
+    // Defensive stakes (abatis) angled forward toward attackers on outer flanks
     const makeStake = (x, z, yaw, pitch = 0.55) => {
       const len = 2.4;
       const topY = len * Math.sin(pitch);
@@ -419,28 +488,138 @@ export class RestlessDayRenderer {
     };
 
     for (let i = 0; i < 4; i++) {
-      makeStake(-17 - i * 1.8, -42 - i * 1.5, 0.2);
-      makeStake(17 + i * 1.8, -42 - i * 1.5, -0.2);
+      makeStake(-19.5 - i * 1.6, -42 - i * 1.5, 0.2);
+      makeStake(19.5 + i * 1.6, -42 - i * 1.5, -0.2);
     }
   }
 
   #buildInnerCourt(batch) {
-    // Ruined siege forge lean-to on west
-    addBatchBlock(batch.wood, [3.8, 0.25, 3.2], [-20, 2.8, 2], PALETTE.timber);
-    addBatchPipe(batch.wood, [-21.6, 0, 0.5], [-21.6, 2.8, 0.5], 0.12, PALETTE.timberDark);
-    addBatchPipe(batch.wood, [-18.4, 0, 0.5], [-18.4, 2.8, 0.5], 0.12, PALETTE.timberDark);
+    // Cobbled central siege road running outer gate -> inner gate, flanked by bailey turf lawns & stone curbs.
+    // Built into batch.ground (castShadow: false) to eliminate self-shadow acne across flat slabs.
+    addBatchBlock(batch.ground, [8.4, 0.03, 45.6], [0, 0.015, -1], 0xa8a090, { chamfer: 0 });
+    for (const sx of [-4.45, 4.45]) {
+      addBatchBlock(batch.stone, [0.5, 0.14, 44.0], [sx, 0.07, -1], PALETTE.stoneDark, { chamfer: 0.02 });
+    }
+    // Softened weathered wagon ruts along the siege lane
+    for (const rx of [-1.8, 1.8]) {
+      addBatchBlock(batch.ground, [0.7, 0.036, 43.0], [rx, 0.018, -1], 0x6f5e4b, { chamfer: 0 });
+    }
+    // Castle-ward lawn beds framing the garrison quarter & stables
+    addBatchBlock(batch.ground, [14.5, 0.025, 22.0], [-14.0, 0.012, -8.5], PALETTE.turf, { chamfer: 0 });
+    addBatchBlock(batch.ground, [14.5, 0.025, 22.0], [14.0, 0.012, -8.5], PALETTE.turf, { chamfer: 0 });
 
-    // Anvil
-    addBatchBlock(batch.wood, [0.8, 0.65, 0.8], [-20, 0.32, 2], PALETTE.timberDark);
-    addBatchBlock(batch.metal, [0.55, 0.4, 0.75], [-20, 0.85, 2], PALETTE.iron);
+    // Inner courtyard sally-port pavises matching solid dimensions
+    for (const [cx, cz, w, h, d] of [[-15, 10, 4, 2.2, 1.5], [13, 7, 5, 1.6, 1.5]]) {
+      addBatchBlock(batch.wood, [w - 0.12, h * 0.85, 0.32], [cx, h * 0.48, cz - d * 0.2], PALETTE.timber);
+      addBatchBlock(batch.metal, [w - 0.08, 0.22, 0.36], [cx, h * 0.76, cz - d * 0.2], PALETTE.ironRusted);
+      for (const sx of [-w * 0.34, 0, w * 0.34]) {
+        addBatchPipe(batch.wood, [cx + sx, h * 0.72, cz - d * 0.15], [cx + sx, 0, cz + d * 0.42], 0.1, PALETTE.timberDark);
+      }
+    }
 
-    // Masonry piles on east
+    // Ruined siege forge lean-to on west (solid hearth at rear + accessible open anvil front)
+    addBatchBlock(batch.wood, [3.8, 0.24, 3.6], [-20, 2.85, 2.0], PALETTE.timber);
+    for (const px of [-21.6, -18.4]) {
+      for (const pz of [0.4, 3.5]) {
+        addBatchPipe(batch.wood, [px, 0, pz], [px, 2.85, pz], 0.12, PALETTE.timberDark);
+      }
+    }
+    // Stone furnace hearth (matches inner-forge-hearth [-20, 1.25, 3.1, 3.6, 2.5, 1.3])
+    addBatchBlock(batch.stone, [3.5, 2.4, 1.25], [-20, 1.2, 3.1], PALETTE.stoneDark);
+    addBatchBlock(batch.stone, [1.4, 1.2, 1.0], [-20, 3.0, 3.1], PALETTE.mortar);
+
+    // Anvil (matches inner-forge-anvil [-20, 0.55, 1.4, 0.9, 1.1, 0.9])
+    addBatchBlock(batch.wood, [0.8, 0.65, 0.8], [-20, 0.32, 1.4], PALETTE.timberDark);
+    addBatchBlock(batch.metal, [0.55, 0.4, 0.75], [-20, 0.85, 1.4], PALETTE.iron);
+
+    // Timber lumber stack (matches bailey-timber-stack [-21.5, 0.6, -2.5, 2.8, 1.2, 3.2])
+    for (let row = 0; row < 3; row++) {
+      for (let col = 0; col < 3; col++) {
+        addBatchCylinder(batch.wood, {
+          cx: -21.5 + (col - 1) * 0.72, cy: 0.22 + row * 0.36, cz: -2.5,
+          rTop: 0.2, rBot: 0.2, height: 3.0, segments: 8,
+          color: (row + col) % 2 ? PALETTE.timber : PALETTE.timberLight, rotX: Math.PI / 2,
+        });
+      }
+    }
+    // West supply crates & iron-banded barrels (matches bailey-crates-west [-16.5, 0.55, -2.5, 2.0, 1.1, 2.0])
+    addBatchBlock(batch.wood, [1.1, 0.95, 1.1], [-16.9, 0.48, -2.8], PALETTE.timberLight);
+    addBatchCylinder(batch.wood, { cx: -16.0, cy: 0.48, cz: -2.0, rTop: 0.38, rBot: 0.42, height: 0.96, segments: 10, color: PALETTE.timberDark });
+    addBatchCylinder(batch.metal, { cx: -16.0, cy: 0.24, cz: -2.0, rTop: 0.43, rBot: 0.43, height: 0.08, segments: 10, color: PALETTE.iron });
+    addBatchCylinder(batch.metal, { cx: -16.0, cy: 0.74, cz: -2.0, rTop: 0.41, rBot: 0.41, height: 0.08, segments: 10, color: PALETTE.iron });
+
+    // Bailey Well / Cistern (matches bailey-well [-11.5, 0.6, -6, 2.4, 1.2, 2.4])
+    addBatchBlock(batch.stone, [3.2, 0.08, 3.2], [-11.5, 0.04, -6], PALETTE.stoneLight, { chamfer: 0.02 });
+    addBatchCylinder(batch.stone, { cx: -11.5, cy: 0.52, cz: -6, rTop: 1.08, rBot: 1.16, height: 1.04, segments: 10, color: PALETTE.stoneDark });
+    addBatchCylinder(batch.stone, { cx: -11.5, cy: 1.08, cz: -6, rTop: 1.18, rBot: 1.18, height: 0.14, segments: 10, color: PALETTE.stoneLight });
+    addBatchCylinder(batch.metal, { cx: -11.5, cy: 0.85, cz: -6, rTop: 0.86, rBot: 0.86, height: 0.08, segments: 10, color: PALETTE.iron });
+    for (const px of [-12.5, -10.5]) {
+      addBatchBlock(batch.wood, [0.18, 2.45, 0.18], [px, 1.22, -6], PALETTE.timberDark);
+    }
+    addBatchBlock(batch.wood, [2.7, 0.22, 1.9], [-11.5, 2.55, -6], PALETTE.timber, { chamfer: 0.04 });
+    addBatchBlock(batch.cloth, [2.8, 0.18, 2.05], [-11.5, 2.75, -6], PALETTE.canvasDark, { chamfer: 0.05 });
+    addBatchCylinder(batch.wood, { cx: -11.5, cy: 1.85, cz: -6, rTop: 0.08, rBot: 0.08, height: 2.1, segments: 8, color: PALETTE.timber, rotZ: Math.PI / 2 });
+
+    // Low stone breastwork on west outer-gate flank (matches bailey-barricade-west [-11.5, 0.65, -13.5, 4.4, 1.3, 1.1])
+    addBatchBlock(batch.stone, [4.3, 1.05, 0.95], [-11.5, 0.525, -13.5], PALETTE.stoneDark);
+    addBatchBlock(batch.stone, [4.5, 0.22, 1.12], [-11.5, 1.15, -13.5], PALETTE.stoneLight);
+    for (const cx of [-13.2, -9.8]) {
+      addBatchBlock(batch.stone, [0.9, 0.35, 1.05], [cx, 1.4, -13.5], PALETTE.stone);
+    }
+
+    // East Garrison Shed / Stables (matches bailey-shed-east [23.4, 1.65, -0.6, 4.4, 3.3, 6.0], clear of east defender ramp!)
+    addBatchBlock(batch.stone, [4.3, 0.9, 5.9], [23.4, 0.45, -0.6], PALETTE.stoneDark);
+    addBatchBlock(batch.wood, [4.0, 2.2, 5.6], [23.4, 2.0, -0.6], PALETTE.timber);
+    addBatchBlock(batch.wood, [4.7, 0.3, 6.3], [23.4, 3.25, -0.6], PALETTE.timberDark);
+    addBatchBlock(batch.cloth, [4.5, 0.45, 6.1], [23.4, 3.6, -0.6], PALETTE.canvasDark, { chamfer: 0.08 });
+    for (const bz of [-3.2, -0.6, 2.0]) {
+      addBatchBlock(batch.wood, [0.22, 3.1, 0.22], [21.3, 1.55, bz], PALETTE.timberDark);
+    }
+    // Warm heraldic banner on the stables facade
+    addBatchBlock(batch.cloth, [0.08, 1.8, 1.0], [21.22, 2.1, -0.6], PALETTE.crimson);
+    // Hay bales outside stables (matches bailey-hay-east [19.8, 0.55, 0.2, 1.3, 1.1, 1.8])
+    for (const hz of [-0.25, 0.65]) {
+      addBatchBlock(batch.cloth, [1.2, 0.8, 0.85], [19.8, 0.4, hz], PALETTE.brass);
+    }
+    addBatchBlock(batch.cloth, [1.05, 0.55, 0.8], [19.85, 1.05, 0.2], PALETTE.canvas);
+
+    // East supply cart barricade (matches bailey-cart-east [10.5, 0.75, -5.5, 3.0, 1.5, 2.0])
+    addBatchBlock(batch.wood, [2.7, 0.24, 1.6], [10.5, 0.72, -5.5], PALETTE.timber);
+    addBatchBlock(batch.wood, [2.7, 0.55, 0.14], [10.5, 1.1, -6.22], PALETTE.timberDark);
+    addBatchBlock(batch.cloth, [1.9, 0.7, 1.2], [10.4, 1.22, -5.4], PALETTE.canvasDark, { chamfer: 0.06 });
+    for (const [wx, wz] of [[9.45, -6.38], [11.55, -6.38], [9.45, -4.62], [11.55, -4.62]]) {
+      addBatchCylinder(batch.metal, { cx: wx, cy: 0.45, cz: wz, rTop: 0.45, rBot: 0.45, height: 0.14, segments: 10, color: PALETTE.iron, rotX: Math.PI / 2 });
+    }
+
+    // East archery butt & target rack (matches bailey-archery-east [24.4, 1.1, 12.5, 1.2, 2.2, 3.4])
+    for (const az of [11.4, 13.6]) {
+      addBatchBlock(batch.wood, [0.22, 1.8, 0.22], [24.4, 0.9, az], PALETTE.timberDark);
+      addBatchCylinder(batch.cloth, { cx: 24.05, cy: 1.2, cz: az, rTop: 0.62, rBot: 0.62, height: 0.24, segments: 10, color: PALETTE.canvas, rotZ: Math.PI / 2 });
+      addBatchCylinder(batch.cloth, { cx: 23.92, cy: 1.2, cz: az, rTop: 0.22, rBot: 0.22, height: 0.06, segments: 8, color: PALETTE.crimson, rotZ: Math.PI / 2 });
+    }
+
+    // Bailey road lantern braziers (flames batched into one InstancedMesh draw call)
+    for (const bz of [-12, 0, 10]) {
+      for (const bx of [-6.4, 6.4]) {
+        addBatchBlock(batch.stone, [0.65, 0.95, 0.65], [bx, 0.475, bz], PALETTE.stoneDark);
+        addBatchCylinder(batch.metal, { cx: bx, cy: 1.12, cz: bz, rTop: 0.42, rBot: 0.26, height: 0.34, segments: 8, color: PALETTE.iron });
+        this.flameAnchors.push({ x: bx, y: 1.45, z: bz, r: 0.22, h: 0.45, phase: bx * 0.3 + bz * 0.2 });
+      }
+    }
+
+    // Inner-curtain heraldic tapestries hanging inside the castle walls
+    for (const bx of [-10, 10]) {
+      addBatchBlock(batch.cloth, [2.0, 2.8, 0.12], [bx, 3.8, -22.75], PALETTE.crimson);
+      addBatchBlock(batch.cloth, [2.0, 3.1, 0.12], [bx, 4.3, 20.6], PALETTE.crimsonGold);
+    }
+
+    // Dressed masonry piles on east (matches inner-masonry-stockpile [20, 0.6, 4, 2.6, 1.2, 2.0])
     addBatchBlock(batch.stone, [2.4, 0.6, 1.8], [20, 0.3, 4], PALETTE.stoneDark);
-    addBatchBlock(batch.stone, [1.6, 0.5, 1.4], [20.4, 0.85, 4.2], PALETTE.stoneLight);
+    addBatchBlock(batch.stone, [1.6, 0.5, 1.4], [20.2, 0.85, 4.1], PALETTE.stoneLight);
   }
 
   #buildFinalCourtAndColonnade(batch) {
-    // Triumphal Columns flanking the ceremonial approach
+    // Triumphal Columns flanking the expanded ceremonial approach & statue sanctuary
     const makeColumn = (x, z) => {
       const h = 4.8;
       addBatchBlock(batch.stone, [2.2, 0.6, 2.2], [x, 0.3, z], PALETTE.stoneDark);
@@ -457,42 +636,64 @@ export class RestlessDayRenderer {
     makeColumn(15, 48);
     makeColumn(-15, 64);
     makeColumn(15, 64);
+    makeColumn(-15, 80);
+    makeColumn(15, 80);
 
-    // Entablature beams connecting colonnade
-    addBatchBlock(batch.stone, [2.0, 0.7, 16.0], [-15, 6.4, 56], PALETTE.stoneDark);
-    addBatchBlock(batch.stone, [2.0, 0.7, 16.0], [15, 6.4, 56], PALETTE.stoneDark);
+    // Entablature beams connecting full expanded colonnade
+    addBatchBlock(batch.stone, [2.0, 0.7, 34.0], [-15, 6.4, 64], PALETTE.stoneDark);
+    addBatchBlock(batch.stone, [2.0, 0.7, 34.0], [15, 6.4, 64], PALETTE.stoneDark);
 
-    // Brass coin inlays in the ceremonial court
-    for (let cz = 48; cz <= 66; cz += 6) {
-      for (const cx of [-6, 0, 6]) {
-        if (cz === 54 && cx === 0) continue; // under dais
-        addBatchCylinder(batch.metal, {
-          cx, cy: 0.02, cz,
-          rTop: 0.65, rBot: 0.65, height: 0.04, segments: 10,
-          color: PALETTE.brass
+    // Rear monumental tribunal apse & gilded triumphal arch behind the Rightful Renowner
+    addBatchBlock(batch.stone, [10.0, 7.2, 2.2], [-9, 3.6, 86], PALETTE.stoneDark);
+    addBatchBlock(batch.stone, [10.0, 7.2, 2.2], [9, 3.6, 86], PALETTE.stoneDark);
+    addBatchBlock(batch.stone, [10.6, 1.3, 2.6], [0, 7.6, 86], PALETTE.stoneLight);
+    addBatchBlock(batch.metal, [8.6, 0.35, 2.75], [0, 8.35, 86], PALETTE.brass);
+    addBatchBlock(batch.cloth, [2.4, 4.4, 0.14], [-9, 4.2, 84.8], PALETTE.crimson);
+    addBatchBlock(batch.cloth, [2.4, 4.4, 0.14], [9, 4.2, 84.8], PALETTE.crimsonGold);
+
+    // Cloister stone benches framing the widened sanctuary wings
+    for (const bx of [-22, 22]) {
+      for (const bz of [62, 74]) {
+        addBatchBlock(batch.stone, [1.4, 0.48, 4.2], [bx, 0.24, bz], PALETTE.stoneDark);
+        addBatchBlock(batch.stone, [1.55, 0.22, 4.4], [bx, 0.56, bz], PALETTE.stoneLight);
+      }
+    }
+
+    // Brass coin inlays across the expanded ceremonial court (brightened so they catch daylight cleanly)
+    for (let cz = 48; cz <= 82; cz += 6) {
+      for (const cx of [-9, 0, 9]) {
+        if (cz >= 50 && cz <= 62 && Math.abs(cx) <= 6) continue; // under widened dais
+        addBatchCylinder(batch.wood, {
+          cx, cy: 0.025, cz,
+          rTop: 0.68, rBot: 0.68, height: 0.05, segments: 12,
+          color: 0xd9b35a
+        });
+        addBatchCylinder(batch.wood, {
+          cx, cy: 0.036, cz,
+          rTop: 0.44, rBot: 0.44, height: 0.035, segments: 12,
+          color: 0xebd083
         });
       }
     }
 
-    // Ceremonial Braziers flanking the dais
-    const makeBrazier = (x, z) => {
-      addBatchBlock(batch.stone, [0.9, 0.7, 0.9], [x, 0.35 + 0.75, z], PALETTE.stoneDark);
+    // Ceremonial Braziers flanking the widened dais & rear tribunal arch
+    const makeBrazier = (x, z, baseY = 0.75) => {
+      addBatchBlock(batch.stone, [0.9, 0.7, 0.9], [x, 0.35 + baseY, z], PALETTE.stoneDark);
       addBatchCylinder(batch.metal, {
-        cx: x, cy: 0.9 + 0.75, cz: z,
+        cx: x, cy: 0.9 + baseY, cz: z,
         rTop: 0.65, rBot: 0.45, height: 0.45, segments: 8,
         color: PALETTE.iron
       });
-      // Flickering flame cone kept as animated mesh
-      const fire = new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.6, 6), this.materials.flame);
-      fire.position.set(x, 1.3 + 0.75, z);
-      this.group.add(fire);
-      this.flameMeshes.push(fire);
+      // Flickering flame cone batched into one InstancedMesh draw call
+      this.flameAnchors.push({ x, y: 1.3 + baseY, z, r: 0.35, h: 0.6, phase: x * 0.25 + z * 0.15 });
     };
 
-    makeBrazier(-4.8, 52);
-    makeBrazier(4.8, 52);
-    makeBrazier(-4.8, 60);
-    makeBrazier(4.8, 60);
+    makeBrazier(-6.7, 50, 0.75);
+    makeBrazier(6.7, 50, 0.75);
+    makeBrazier(-6.7, 62, 0.75);
+    makeBrazier(6.7, 62, 0.75);
+    makeBrazier(-4.8, 82, 0);
+    makeBrazier(4.8, 82, 0);
 
     // Heraldic Gonfalons
     for (const x of [-21, 21]) {
@@ -515,42 +716,80 @@ export class RestlessDayRenderer {
   }
 
   #replaceLadders(list) {
-    const key = JSON.stringify(list.map(l => [l.id, l.state, l.wall, l.position.x, l.position.y, l.position.z, l.health]));
-    if (key === this.lastLadderKey) return;
-    this.lastLadderKey = key;
-
-    for (const g of this.ladders.values()) {
-      this.group.remove(g);
-      g.traverse(obj => obj.geometry?.dispose?.());
+    const present = new Set(list.filter(l => l.state !== 'broken').map(l => l.id));
+    for (const [id, entry] of this.ladders) {
+      if (!present.has(id)) {
+        this.group.remove(entry.grp);
+        entry.grp.traverse(obj => obj.geometry?.dispose?.());
+        this.ladders.delete(id);
+      }
     }
-    this.ladders.clear();
 
     for (const l of list) {
       if (l.state === 'broken') continue;
-      const grp = new THREE.Group();
-      grp.name = 'Metal siege ladder ' + l.id;
-      const deployed = l.state === 'deployed', w = deployed ? RESTLESS_DAY_WORLD.walls[l.wall] : null;
-      const z0 = deployed ? w.approachZ : 0, z1 = deployed ? w.z - (l.wall === 0 ? 1.8 : 1.9) - z0 : 7.4;
-      const y1 = deployed ? w.height : 0.3;
-      const end0 = [0, 0.15, deployed ? z0 - l.position.z : 0];
-      const end1 = [0, y1, deployed ? z1 : 7.4];
+      const shapeKey = l.state === 'deployed' ? `deployed:${l.wall}` : l.state;
+      let entry = this.ladders.get(l.id);
+      if (!entry || entry.shapeKey !== shapeKey) {
+        if (entry) {
+          this.group.remove(entry.grp);
+          entry.grp.traverse(obj => obj.geometry?.dispose?.());
+        }
+        const grp = new THREE.Group();
+        grp.name = 'Metal siege ladder ' + l.id;
+        grp.rotation.order = 'YXZ';
+        const deployed = l.state === 'deployed';
+        const carrying = l.state === 'carrying';
+        if (deployed) {
+          const w = RESTLESS_DAY_WORLD.walls[l.wall];
+          const z0 = w.approachZ, z1 = w.z - (l.wall === 0 ? 1.8 : 1.9) - z0;
+          const end0 = [0, 0.15, z0 - l.position.z];
+          const end1 = [0, w.height, z1];
+          for (const x of [-1.23, 1.23]) {
+            pipe(grp, [x, end0[1], end0[2]], [x, end1[1], end1[2]], 0.12, this.materials.iron);
+          }
+          for (let i = 1; i < 12; i++) {
+            const t = i / 12, y = end0[1] + (end1[1] - end0[1]) * t, z = end0[2] + (end1[2] - end0[2]) * t;
+            pipe(grp, [-1.25, y, z], [1.25, y, z], 0.095, this.materials.brass);
+          }
+        } else if (carrying) {
+          // Carried alongside the left arm/shoulder (tilted on edge so 1P center view stays clear)
+          for (const x of [-0.42, 0.42]) {
+            pipe(grp, [x, 0, 1.9], [x, 0, -3.55], 0.085, this.materials.iron);
+          }
+          for (let i = 1; i < 10; i++) {
+            const z = 1.9 - (i / 10) * 5.45;
+            pipe(grp, [-0.44, 0, z], [0.44, 0, z], 0.07, this.materials.brass);
+          }
+        } else {
+          // Resting flat along trestle / ground around l.position
+          for (const x of [-1.23, 1.23]) {
+            pipe(grp, [x, 0.24, -2.7], [x, 0.24, 2.7], 0.11, this.materials.iron);
+          }
+          for (let i = 1; i < 10; i++) {
+            const z = -2.7 + (i / 10) * 5.4;
+            pipe(grp, [-1.25, 0.24, z], [1.25, 0.24, z], 0.09, this.materials.brass);
+          }
+        }
+        this.group.add(grp);
+        entry = { grp, shapeKey };
+        this.ladders.set(l.id, entry);
+      }
 
-      for (const x of [-1.23, 1.23]) {
-        pipe(grp, [x, end0[1], end0[2]], [x, end1[1], end1[2]], 0.12, this.materials.iron);
+      if (l.state === 'carrying') {
+        const yaw = l.heading ?? 0;
+        const sideX = Math.cos(yaw) * -0.62;
+        const sideZ = -Math.sin(yaw) * -0.62;
+        entry.grp.position.set(l.position.x + sideX, l.position.y - 0.18, l.position.z + sideZ);
+        entry.grp.rotation.set(0.04, yaw, 1.15);
+      } else {
+        entry.grp.position.set(l.position.x, l.position.y, l.position.z);
+        entry.grp.rotation.set(0, 0, 0);
       }
-      for (let i = 1; i < 12; i++) {
-        const t = i / 12, y = end0[1] + (end1[1] - end0[1]) * t, z = end0[2] + (end1[2] - end0[2]) * t;
-        pipe(grp, [-1.25, y, z], [1.25, y, z], 0.095, this.materials.brass);
-      }
-
-      grp.position.set(l.position.x, l.position.y, l.position.z);
-      if (!deployed) {
-        grp.rotation.x = l.state === 'carrying' ? -1.2 : Math.PI / 2;
-        grp.rotation.y = l.state === 'carrying' ? (l.heading ?? 0) : 0;
-      }
-      this.group.add(grp);
-      this.ladders.set(l.id, grp);
     }
+  }
+
+  takeImpacts() {
+    return this.pendingImpacts.splice(0);
   }
 
   setRestlessDayState(state, snapshot = null) {
@@ -559,7 +798,14 @@ export class RestlessDayRenderer {
     this.latestSnapshot = snapshot;
 
     for (const [id, m] of this.structureMeshes) {
-      m.visible = (snapshot?.structures?.entities?.[id]?.health ?? 1) > 0;
+      const entity = snapshot?.structures?.entities?.[id];
+      const hp = entity?.health ?? 1;
+      const prevHp = this.gateHealth.get(id);
+      if (prevHp !== undefined && prevHp > 0 && hp <= 0) {
+        this.pendingImpacts.push({ kind: 'collapse', center: [m.position.x, m.position.y, m.position.z], size: [6, 6, 2.4] });
+      }
+      this.gateHealth.set(id, hp);
+      m.visible = hp > 0;
     }
     this.#replaceLadders(state?.ladders ?? []);
 
@@ -568,7 +814,7 @@ export class RestlessDayRenderer {
       active.add(coin.id);
       let mesh = this.coinVisuals.get(coin.id);
       if (!mesh) {
-        mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.31, 0.31, 0.08, 12), this.materials.brass);
+        mesh = new THREE.Mesh(this.coinGeo, this.materials.brass);
         mesh.rotation.x = Math.PI / 2;
         mesh.castShadow = true;
         this.group.add(mesh);
@@ -579,7 +825,6 @@ export class RestlessDayRenderer {
 
     for (const [id, mesh] of this.coinVisuals) {
       if (!active.has(id)) {
-        mesh.geometry.dispose();
         this.group.remove(mesh);
         this.coinVisuals.delete(id);
       }
@@ -595,7 +840,12 @@ export class RestlessDayRenderer {
     }
     if ((snapshot?.bibyeRevision ?? 0) < this.biByeMotion.revision) return;
     this.biByePresentationOptions = options;
-    this.biByeMotion.push(snapshot?.bibyeBallista ?? null, snapshot?.bibyeProjectiles ?? [],
+    const bId = snapshot?.bibyeBallista?.id;
+    const machineIds = new Set((snapshot?.machines ?? []).map((m) => m?.id).filter(Boolean));
+    const projectiles = bId
+      ? (snapshot?.bibyeProjectiles ?? []).filter((p) => !p.ballistaId || p.ballistaId === bId || !machineIds.has(p.ballistaId))
+      : (snapshot?.bibyeProjectiles ?? []);
+    this.biByeMotion.push(snapshot?.bibyeBallista ?? null, projectiles,
       snapshot?.serverTime ?? serverNow, snapshot?.bibyeRevision ?? 0);
     this.biByeServerTime = serverNow;
   }
@@ -612,59 +862,68 @@ export class RestlessDayRenderer {
       : (Number.isFinite(this.lastMode?.daylightRemaining) ? this.lastMode.daylightRemaining : totalSec);
     const progress = Math.min(1, Math.max(0, 1 - remaining / totalSec));
 
-    // Dynamic color interpolation
-    const sunColor = new THREE.Color().lerpColors(
-      new THREE.Color(0xffd795),
-      new THREE.Color(0xff5220),
-      progress
-    );
-    const skyColor = new THREE.Color().lerpColors(
-      new THREE.Color(0xb8d0df),
-      new THREE.Color(0x4a2434),
-      progress
-    );
-    const hemiSky = new THREE.Color().lerpColors(
-      new THREE.Color(0xeaf1e7),
-      new THREE.Color(0x753b4e),
-      progress
-    );
+    // Skip redundant light/fog/sky writes when daylight progress has barely changed.
+    if (Math.abs(progress - this.lastAtmosphereProgress) > 0.0005) {
+      this.lastAtmosphereProgress = progress;
+      _tmpSun.lerpColors(_sunWarm, _sunSunset, progress);
+      _tmpSky.lerpColors(_skyDay, _skySunset, progress);
+      _tmpHemi.lerpColors(_hemiDay, _hemiSunset, progress);
 
-    // Apply to scene background and fog if available
-    if (this.scene.background?.isColor) {
-      this.scene.background.copy(skyColor);
-    }
-    if (this.scene.fog?.color) {
-      this.scene.fog.color.copy(skyColor);
-      this.scene.fog.density = 0.0017 + progress * 0.0015;
-    }
+      if (this.scene.background?.isColor) {
+        this.scene.background.copy(_tmpSky);
+      }
+      if (this.scene.fog?.color) {
+        this.scene.fog.color.copy(_tmpSky);
+        this.scene.fog.density = 0.0017 + progress * 0.0011;
+      }
 
-    // Direct property update on cached lights without per-frame scene.traverse
-    if (this.sunLight) {
-      this.sunLight.color.copy(sunColor);
-      this.sunLight.intensity = 2.25 - progress * 0.45;
-      const sx = -55 - progress * 20;
-      const sy = 70 - progress * 52;
-      const sz = -25 + progress * 10;
-      this.sunLight.position.set(sx, sy, sz);
+      if (this.sunLight) {
+        this.sunLight.color.copy(_tmpSun);
+        this.sunLight.intensity = 2.25 - progress * 0.3;
+        const sx = -55 - progress * 18;
+        const sy = 70 - progress * 44;
+        const sz = -25 + progress * 10;
+        this.sunLight.position.set(sx, sy, sz);
+      }
+
+      if (this.hemiLight) {
+        this.hemiLight.color.copy(_tmpHemi);
+        this.hemiLight.intensity = 1.75 - progress * 0.4;
+      }
     }
 
-    if (this.hemiLight) {
-      this.hemiLight.color.copy(hemiSky);
-    }
-
-    // Flickering braziers
-    const flicker = 1.0 + Math.sin(now * 8) * 0.15 + Math.cos(now * 13) * 0.1;
-    for (const flame of this.flameMeshes) {
-      flame.scale.set(flicker, 1.0 + Math.sin(now * 10) * 0.25, flicker);
+    // Smooth zero-allocation instanced brazier flame flicker (outer + bright inner core)
+    if (this.flameInstanced) {
+      for (let i = 0; i < this.flameAnchors.length; i++) {
+        const a = this.flameAnchors[i];
+        const flicker = 1.0 + Math.sin(now * 8 + a.phase) * 0.14 + Math.cos(now * 13 + a.phase * 1.7) * 0.08;
+        const stretch = 1.0 + Math.sin(now * 10 + a.phase * 1.3) * 0.22;
+        _flameDummy.position.set(a.x, a.y + (stretch - 1) * a.h * 0.25, a.z);
+        _flameDummy.rotation.set(0, a.phase, 0);
+        _flameDummy.scale.set(a.r * flicker, a.h * stretch, a.r * flicker);
+        _flameDummy.updateMatrix();
+        this.flameInstanced.setMatrixAt(i, _flameDummy.matrix);
+        if (this.flameCoreInstanced) {
+          _flameDummy.position.set(a.x, a.y - a.h * 0.08 + (stretch - 1) * a.h * 0.15, a.z);
+          _flameDummy.scale.set(a.r * 0.54 * flicker, a.h * 0.62 * stretch, a.r * 0.54 * flicker);
+          _flameDummy.updateMatrix();
+          this.flameCoreInstanced.setMatrixAt(i, _flameDummy.matrix);
+        }
+      }
+      this.flameInstanced.instanceMatrix.needsUpdate = true;
+      if (this.flameCoreInstanced) this.flameCoreInstanced.instanceMatrix.needsUpdate = true;
     }
   }
 
-  update(now) {
+  update(now, _camera = null, dt = null) {
+    const stepDt = dt > 0 ? dt : (this.lastBiByeUpdateAt != null ? Math.max(0, Math.min(0.1, now - this.lastBiByeUpdateAt)) : null);
+    this.lastBiByeUpdateAt = now;
     const view = this.biByeMotion.sample(this.biByeServerTime ?? now,
-      this.biByePresentationOptions?.local, this.biByePresentationOptions?.frozen);
+      this.biByePresentationOptions?.local, this.biByePresentationOptions?.frozen, stepDt);
     this.biByeLlista?.update(view.clock, view.ballista, view.projectiles);
 
-    for (const coin of this.coinVisuals.values()) coin.rotation.y += 0.1;
+    const spinDt = stepDt ?? 1 / 60;
+    for (const coin of this.coinVisuals.values()) coin.rotation.y += spinDt * 6.0;
 
     this.renowner.restless(now, this.lastMode?.renowner);
 
@@ -695,6 +954,8 @@ export class RestlessDayRenderer {
 
     this.scene.remove(this.group);
     this.group.traverse(x => x.geometry?.dispose?.());
+    this.coinGeo?.dispose?.();
+    this.flameGeo?.dispose?.();
     for (const mat of Object.values(this.materials)) mat.dispose?.();
     for (const mat of Object.values(this.batchMaterials)) mat.dispose?.();
   }

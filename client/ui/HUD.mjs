@@ -1,9 +1,11 @@
 import {FLIGHT_REPEATER} from '../../shared/src/flightRepeaterAim.mjs';
 import {highGroundsHudView} from './highGroundsHudView.mjs';
 import { renownTrialsView } from './renownTrialsView.mjs';
-import {restlessDayHudView} from './restlessDayHudView.mjs';
+import {restlessDayHudView, restlessContextPrompt} from './restlessDayHudView.mjs';
 import {soFistHudView} from './soFistHudView.mjs';
+import {dragOonHudView} from './dragOonHudView.mjs';
 import {mountedSiegeSkillTile} from './mountedSiegeSkillTile.mjs';
+import {medescisionControlTiles} from './medescisionControlTiles.mjs';
 import {hellpingContextPrompt} from './hellpingContextPrompt.mjs';
 import {biByeSweepCooldownView} from './biByeControlView.mjs';
 import {BI_BYE_COMPONENTS} from '../../shared/sim/biByeComponents.mjs';
@@ -23,7 +25,8 @@ import { oneHitSteelFloorActive } from '../../shared/src/oneHitInfusions.mjs';
 import { biByeHudView, biByeDesktopInstruments } from './biByeHudView.mjs';
 import { AfflictionPanel } from './AfflictionPanel.mjs';
 import { SiegeMachinePicker } from './SiegeMachinePicker.mjs';
-import {killFeedColoredWords,KILLFEED_TONES} from '../game/killFeedColor.mjs';
+import {killFeedSpans} from '../game/killFeedColor.mjs';
+import { siegePracticeMarks } from './siegePracticeMarks.mjs';
 
 const HIT_MARKERS = Object.freeze({
   hit: { priority: 1, milliseconds: 160 },
@@ -139,6 +142,13 @@ export function siegeBladesHudView(local, snapshot, serverNow) {
   };
 }
 
+/** What the fallen are told in Siege Blades, where nobody returns before the round does. */
+export function siegeBladesOutText(snapshot, watching = null) {
+  const s = snapshot?.siegeBlades;
+  const last = s?.format === 'MATCH' && (s.roundNumber ?? 1) >= (s.matchRounds ?? 3);
+  return `${last ? 'OUT FOR THE FINAL ROUND' : 'OUT UNTIL NEXT ROUND'}${watching ? ` · WATCHING ${watching.toUpperCase()}` : ''}`;
+}
+
 export function matchInfoText(snapshot, serverNow) {
   if (snapshot?.tutorial) return 'GREENER PASTURES  ·  TUTORIAL';
   if (snapshot?.mode === 'PRACTICE') return 'PRACTICE YARD  ·  UNTIMED';
@@ -208,6 +218,7 @@ export class HUD {
     this.hurtEdge = document.querySelector('#hurt-edge');
     this.lowHealth = document.querySelector('#low-health');
     this.chillEdge = document.querySelector('#afflict-chill');
+    this.healEdge = document.querySelector('#afflict-heal');
     this.dash = document.querySelector('#dash-ability');
     const dashIcon = this.dash?.querySelector('.ability-icon');
     if (dashIcon) dashIcon.innerHTML = iconSvg('dash');
@@ -222,6 +233,16 @@ export class HUD {
     this.flightSkillTile.className='ability siege-skill-ability ready';
     this.flightSkillTile.hidden=true;
     this.flightSkillTile.innerHTML='<span class="ability-icon"></span><b>U</b><em>FIRE AWAY</em><strong>READY</strong>';
+    // Medescision's harpoon, let go and Leap, on the same tiles, before its Skill (desktop; touch has its buttons)
+    this.medescisionTiles=['fire','release','leap'].map((slot)=>{
+      const tile=document.createElement('div');
+      tile.className='ability siege-skill-ability med-control-ability ready';
+      tile.dataset.medControl=slot;
+      tile.hidden=true;
+      tile.innerHTML='<span class="ability-icon"></span><b></b><em></em><strong></strong>';
+      this.spell.parentElement?.append(tile);
+      return tile;
+    });
     this.spell.parentElement?.append(this.flightSkillTile);
     this.ballistaSweepTile=document.createElement('div');
     this.ballistaSweepTile.className='ability siege-skill-ability siege-sweep-ability ready';
@@ -346,7 +367,8 @@ export class HUD {
     this.statusStack = document.createElement('div');
     this.statusStack.className = 'hud-status-stack';
     this.statusStack.append(this.matchInfo, this.duelScore, this.breakthroughHud, this.siegeBladesHud, this.preparedPanel);
-    this.siegeMachinePicker = new SiegeMachinePicker(this.root, machine => this.onSiegeMachineChosen?.(machine));
+    this.siegeMachinePicker = new SiegeMachinePicker(this.root, machine => this.onSiegeMachineChosen?.(machine), {
+      selections: () => this.siegeSkillSelections?.() ?? {}, onSkill: (slot, skill) => this.onSiegeSkillPicked?.(slot, skill) });
     this.ballistaPanel = document.createElement('div');
     this.ballistaPanel.className = 'ballista-hud';
     this.ballistaPanel.hidden = true;
@@ -429,6 +451,34 @@ export class HUD {
       '</div>';
     this.partLastHp=new Map();
     this.partHitTimers=new Map();
+    const dragoonDeckHtml =
+      '<div class="dragoon-deck" data-dragoon-deck hidden>' +
+        '<div class="dragoon-crew-pod" data-dragoon-crew>' +
+          '<div class="dragoon-crew-grid">' +
+            '<div class="dragoon-seat" data-seat="L1"><i></i><b>L1</b><svg viewBox="0 0 24 24" class="dragoon-inf-ring"><circle class="ring-bg" cx="12" cy="12" r="10"/><circle class="ring-arc" cx="12" cy="12" r="10"/></svg></div>' +
+            '<div class="dragoon-seat" data-seat="R1"><i></i><b>R1</b><svg viewBox="0 0 24 24" class="dragoon-inf-ring"><circle class="ring-bg" cx="12" cy="12" r="10"/><circle class="ring-arc" cx="12" cy="12" r="10"/></svg></div>' +
+            '<div class="dragoon-seat is-op" data-seat="OP"><i></i><b>OP</b><svg viewBox="0 0 24 24" class="dragoon-inf-ring"><circle class="ring-bg" cx="12" cy="12" r="10"/><circle class="ring-arc" cx="12" cy="12" r="10"/></svg></div>' +
+            '<div class="dragoon-seat" data-seat="L2"><i></i><b>L2</b><svg viewBox="0 0 24 24" class="dragoon-inf-ring"><circle class="ring-bg" cx="12" cy="12" r="10"/><circle class="ring-arc" cx="12" cy="12" r="10"/></svg></div>' +
+            '<div class="dragoon-seat" data-seat="R2"><i></i><b>R2</b><svg viewBox="0 0 24 24" class="dragoon-inf-ring"><circle class="ring-bg" cx="12" cy="12" r="10"/><circle class="ring-arc" cx="12" cy="12" r="10"/></svg></div>' +
+          '</div>' +
+          '<div class="dragoon-inf-strip" data-dragoon-infusions></div>' +
+        '</div>' +
+        '<div class="dragoon-bars">' +
+          '<div class="dragoon-bar-row"><div class="dragoon-bar-head"><span>HULL</span><output data-dg-hull-val></output></div><div class="dragoon-track"><div class="dragoon-fill is-hull" data-dg-hull-fill></div></div></div>' +
+          '<div class="dragoon-bar-row"><div class="dragoon-bar-head"><span>FUEL</span><output data-dg-fuel-val></output></div><div class="dragoon-track is-fuel"><div class="dragoon-fill is-fuel" data-dg-fuel-fill></div><div class="dragoon-fuel-disabled" data-dg-fuel-disabled></div></div></div>' +
+          '<div class="dragoon-bar-row"><div class="dragoon-bar-head"><span>FURNACE</span><output data-dg-heat-val></output></div><div class="dragoon-track is-heat"><div class="dragoon-heat-overzone" data-dg-heat-overzone></div><div class="dragoon-fill is-heat" data-dg-heat-fill></div><div class="dragoon-fill is-heat-over" data-dg-heat-overfill></div><i class="dragoon-heat-danger-tick" data-dg-heat-tick></i></div></div>' +
+          '<div class="dragoon-comp-strip" data-dragoon-comps></div>' +
+        '</div>' +
+        '<div class="dragoon-deck-actions" data-dragoon-actions>' +
+          '<div class="dragoon-act" data-dg-act="spray"><em></em><b>LMB</b><small></small></div>' +
+          '<div class="dragoon-act" data-dg-act="leap"><em></em><b>SPC</b><small></small></div>' +
+          '<div class="dragoon-act" data-dg-act="steam"><em></em><b>RMB</b><small></small></div>' +
+          '<div class="dragoon-act" data-dg-act="campFire"><em></em><b>C</b><small></small></div>' +
+          '<div class="dragoon-act is-skill" data-dg-act="skill"><em></em><b>U</b><small></small></div>' +
+          '<div class="dragoon-act is-rite" data-dg-act="rite" hidden><em></em><b>R</b><small></small></div>' +
+          '<div class="dragoon-act is-pax" data-dg-act="leave" hidden><em></em><b>T</b><small>EVAC</small></div>' +
+        '</div>' +
+      '</div>';
     this.machineGauge.innerHTML =
       '<div class="machine-pitch"><i class="machine-pitch-line"></i><output data-ram-pitch>0°</output></div>'+ 
       '<small class="machine-piston" data-machine-piston></small>'+
@@ -437,12 +487,17 @@ export class HUD {
         '<div class="machine-health-main"><div class="machine-health-head"><b data-machine-name></b><output data-machine-hp></output></div>'+
         '<div class="machine-health-track"><div class="machine-health-fill" data-machine-fill></div></div>'+
         '<div class="flight-rotor-mini"><span>ROTOR <output data-flight-rotor-hp>100/100</output></span><div class="flight-rotor-track"><i data-flight-rotor-fill></i></div></div>'+
+        '<div class="machine-reserves" data-machine-reserves>'+
+          [0,1].map(i=>'<div class="machine-reserve" data-reserve="'+i+'"><span><b data-reserve-name></b> <output data-reserve-value></output></span><div class="machine-reserve-track"><i data-reserve-fill></i></div></div>').join('')+
+        '</div>'+
         '</div>'+
         bibyeSchematic+
         flightBrace('right','R')+
         '<div class="machine-component"><div class="machine-health-head"><b data-component-name></b><output data-component-hp></output></div>'+
         '<div class="machine-health-track"><div class="machine-health-fill" data-component-fill></div></div></div>'+
-      '</div><small class="machine-gauge-context" data-machine-context></small>';
+      '</div>'+
+      dragoonDeckHtml+
+      '<small class="machine-gauge-context" data-machine-context></small>';
     this.root.append(this.machineGauge);
     // Track real wrapping as subtitles change, including multi-beat lines and
     // changes in viewport width. The health gauge reserves the measured room.
@@ -498,13 +553,18 @@ export class HUD {
     globalThis.document?.body?.classList.toggle('siege-drafting', choosing);
     this.afflictionPanel.update(local, serverNow);
     const hp = Math.max(0, Math.min(100, local.health));
-    this.healthValue.textContent = String(Math.ceil(hp));
+    const drag = (local.operatingDragOonId || local.aboardDragOonId) ? ' · DRAG-OON THERMAL' : '';
+    const maxCap = Number.isFinite(local.maxHealth) && local.maxHealth < 100 ? ` [MAX ${Math.ceil(local.maxHealth)}]` : '';
+    this.healthValue.textContent = `${Math.ceil(hp)}${maxCap}`;
     this.healthFill.style.width = `${hp}%`;
+    this.armour?.classList.toggle('max-hp-reduced', Number.isFinite(local.maxHealth) && local.maxHealth < 99.5);
+    this.armour?.setAttribute('data-max-hp-title', drag);
     // The invulnerable 1-HP segment is a real part of the health bar, not
     // an on-screen warning. Its state is the same pure rule as the host's.
     this.armour?.classList.toggle('steel-floor',oneHitSteelFloorActive(local,serverNow));
     this.displayedTrail += (hp - this.displayedTrail) * 0.035;
-    if (hp < this.displayedTrail) this.displayedTrail = Math.max(hp, this.displayedTrail - 0.25);
+    if (!local.alive || hp <= 0) this.displayedTrail = 0;
+    else if (hp < this.displayedTrail) this.displayedTrail = Math.max(hp, this.displayedTrail - 0.25);
     else this.displayedTrail = hp;
     this.healthTrail.style.width = `${this.displayedTrail}%`;
     // badly hurt: the edges of the view keep a slow pulse, stronger the lower it gets
@@ -557,7 +617,7 @@ export class HUD {
     this.spell.classList.toggle('preselect', prepared.phase === 'startup');
     // Flight to the Valkyrie uses the very same configurable E binding, not
     // the Spellblade's ground Dash cooldown. Give it a real visible tile.
-    const flightMachine=inFlight?snapshot?.fightFlight:null;
+    const flightMachine=inFlight?(snapshot?.machines?.find(m=>m?.id===local.operatingFightFlightId)??snapshot?.fightFlight):null;
     const dashFace=inFlight?'flightDash':'dash';
     if(this.dash.dataset.face!==dashFace){
       this.dash.dataset.face=dashFace;
@@ -581,16 +641,20 @@ export class HUD {
         .sort((a,b)=>a.distance-b.distance)[0];
       if(nearby && nearby.distance<22) this.matchInfo.textContent += ' · '+nearby.spell.toUpperCase()+' '+Math.round(nearby.distance)+'m';
     }
-    const siege = fightFlightHudView(local,snapshot,serverNow,this.ballistaControls)??soFistHudView(local,snapshot,serverNow,this.ballistaControls)??biByeHudView(local, snapshot, serverNow, this.ballistaControls);
-    this.root.classList.toggle('ballista-mounted', Boolean(local?.alive && (local.operatingBallistaId||local.operatingRamId||local.operatingFightFlightId)));
+    const siege = dragOonHudView(local,snapshot,serverNow,this.ballistaControls)??fightFlightHudView(local,snapshot,serverNow,this.ballistaControls)??soFistHudView(local,snapshot,serverNow,this.ballistaControls)??biByeHudView(local, snapshot, serverNow, this.ballistaControls);
+    const inDragOon=Boolean(local?.alive&&(local.operatingDragOonId||local.aboardDragOonId));
+    this.root.classList.toggle('ballista-mounted', Boolean(local?.alive && (local.operatingBallistaId||local.operatingRamId||local.operatingFightFlightId||inDragOon||local.operatingMedescisionId)));
     this.root.classList.toggle('flight-mounted', Boolean(local?.alive && local.operatingFightFlightId));
-    const gauge = machineGaugeView(local, snapshot, serverNow);
-    this.root.classList.toggle('ram-mounted', gauge?.kind === 'ram');
+    this.root.classList.toggle('dragoon-mounted', inDragOon);
+    this.root.classList.toggle('medescision-mounted', Boolean(local?.alive && local.operatingMedescisionId));
+    this.root.classList.toggle('dragoon-passenger', Boolean(local?.alive && local.aboardDragOonId));
+    const gauge = machineGaugeView(local, snapshot, serverNow, this.ballistaControls);
+    this.root.classList.toggle('ram-mounted', gauge?.kind === 'ram' || gauge?.kind === 'dragoon');
     const gaugeVisibilityChanged = this.machineGauge.hidden !== !gauge;
     this.machineGauge.hidden = !gauge;
     if (gaugeVisibilityChanged) this.#syncMachineCaptionClearance();
     if (gaugeVisibilityChanged || (gauge && this.machineGauge.dataset.kind !== gauge.kind)) this.#gaugeLaneDue = true;
-    this.driveHousing.hidden = !gauge?.pressure;
+    this.driveHousing.hidden = !gauge?.pressure || gauge?.kind === 'dragoon';
     if (this.#gaugeLaneDue) { this.#gaugeLaneDue = false; queueMicrotask(() => this.#syncGaugeLane()); }
     if (gauge) {
       const el = this.machineGauge;
@@ -659,20 +723,59 @@ export class HUD {
           el.querySelector('[data-flight-rotor-fill]').style.width=rotor.percent.toFixed(2)+'%';
         }
       }
+      if (gauge.reserves) {
+        gauge.reserves.forEach((meter, i) => {
+          const row = el.querySelector('[data-reserve="' + i + '"]');
+          if (!row) return;
+          row.dataset.name = meter.label.toLowerCase();
+          row.querySelector('[data-reserve-name]').textContent = meter.label;
+          row.querySelector('[data-reserve-value]').textContent = machineGaugeNumber(meter.value) + '/' + machineGaugeNumber(meter.max);
+          row.querySelector('[data-reserve-fill]').style.width = meter.percent.toFixed(2) + '%';
+          row.setAttribute('aria-label', meter.label + ' ' + machineGaugeNumber(meter.value) + ' of ' + machineGaugeNumber(meter.max));
+        });
+      }
       if (gauge.kind === 'ram') {
         const pitch = Math.round(gauge.pitch);
         el.querySelector('[data-ram-pitch]').textContent = (pitch > 0 ? '+' : '') + pitch + '°';
         el.style.setProperty('--ram-pitch', Math.max(-10, Math.min(50, gauge.pitch)).toFixed(2) + 'deg');
       }
-      if (gauge.pressure) {
+      if (gauge.pressure && gauge.kind !== 'dragoon') {
+        this.driveHousing.dataset.kind = gauge.kind;
+        this.driveHousing.classList.toggle('overheated', Boolean(gauge.pressure.overheated));
+        this.driveHousing.querySelector('.drive-housing-head b').textContent = gauge.pressure.label ?? 'DRIVE PRESSURE';
         this.driveHousing.querySelector('[data-drive-value]').textContent =
           machineGaugeNumber(gauge.pressure.value) + '/' + machineGaugeNumber(gauge.pressure.max);
         this.driveHousing.querySelector('[data-drive-fill]').style.width = gauge.pressure.percent.toFixed(2) + '%';
       }
+      const dgDeck = el.querySelector('[data-dragoon-deck]');
+      const dgAsm = el.querySelector('.machine-health-assembly');
+      if (dgDeck && dgAsm) {
+        const isDg = gauge.kind === 'dragoon' && Boolean(gauge.deck);
+        dgDeck.hidden = !isDg;
+        dgAsm.hidden = isDg;
+        if (isDg) this.#renderDragOonDeck(dgDeck, gauge.deck);
+      }
     }
     const isFlight = Boolean(siege?.isFlight);
+    const medMine=local?.alive&&local.operatingMedescisionId&&!this.ballistaControls?.touch
+      ?(snapshot?.medescisions?.find((m)=>m.id===local.operatingMedescisionId)
+        ??(snapshot?.medescision?.id===local.operatingMedescisionId?snapshot.medescision:null)):null;
+    const medTiles=medescisionControlTiles(medMine,this.ballistaControls?.bindings);
+    this.medescisionTiles.forEach((tile,i)=>{
+      const view=medTiles?.[i];
+      tile.hidden=!view;
+      if(!view)return;
+      if(tile.dataset.icon!==view.icon){tile.dataset.icon=view.icon;tile.querySelector('.ability-icon').innerHTML=iconSvg(view.icon);}
+      tile.querySelector('b').textContent=view.key;
+      tile.querySelector('em').textContent=view.name;
+      this.#ability(tile,view.remaining,view.total);
+      tile.querySelector('strong').textContent=view.state;
+      tile.classList.toggle('active',view.active);
+      tile.classList.toggle('blocked',view.blocked);
+      tile.title=view.hint;
+    });
     const mountedSkill=mountedSiegeSkillTile(local,snapshot,serverNow);
-    this.flightSkillTile.hidden=!mountedSkill;
+    this.flightSkillTile.hidden=!mountedSkill || gauge?.kind === 'dragoon';
     if(mountedSkill){
       const tile=this.flightSkillTile;
       const glyph=isFlight&&siege.skillIcon?siege.skillIcon:mountedSkill.icon;
@@ -681,19 +784,23 @@ export class HUD {
         tile.querySelector('.ability-icon').innerHTML=iconSvg(glyph);
       }
       tile.querySelector('em').textContent=mountedSkill.name;
-      const bound=this.ballistaControls?.bindings?.siegeSkill?.[0];
+      // (Medescision's Skill is on its Dash key, E, as well: that is the one shown)
+      const binds=this.ballistaControls?.bindings;
+      const bound=mountedSkill.kind==='medescision'?(binds?.dash?.[0]??'KeyE'):binds?.siegeSkill?.[0];
       tile.querySelector('b').textContent=bound?bound.replace(/^Key/,'').replace(/^Digit/,''):'U';
       this.#ability(tile,mountedSkill.active?0:mountedSkill.remaining,mountedSkill.total);
       tile.classList.toggle('active',mountedSkill.active);
+      tile.classList.toggle('blocked',Boolean(mountedSkill.blocked));
+      tile.classList.toggle('wide-name',mountedSkill.kind==='medescision');
       tile.querySelector('strong').textContent=mountedSkill.state==='COOLDOWN'
-        ?mountedSkill.remaining.toFixed(1)+'s':mountedSkill.state;
+        ?'COOLING':mountedSkill.state;
       tile.title=mountedSkill.hint;
     }
     // Mounted players already have HP/parts, U Skill and E Sharp Turn tiles.
     // The old 330px black instruction placard obscured the forward aim.
     this.ballistaPanel.hidden = !siege || Boolean(local.operatingBallistaId) ||
-      Boolean(local.operatingRamId) || isFlight || gauge?.kind === 'ram';
-    const prompt=hellpingContextPrompt(local,snapshot,this.ballistaControls?.bindings,serverNow);
+      Boolean(local.operatingRamId) || isFlight || gauge?.kind === 'ram' || gauge?.kind === 'dragoon';
+    const prompt=hellpingContextPrompt(local,snapshot,this.ballistaControls?.bindings,serverNow)??restlessContextPrompt(local,snapshot,this.ballistaControls?.bindings);
     this.siegeContextPrompt.hidden=!prompt;
     this.siegeContextAction=prompt?.action??null;
     this.siegeContextPrompt.disabled=!prompt?.action;
@@ -704,7 +811,7 @@ export class HUD {
       this.siegeContextPrompt.querySelector('strong').textContent=prompt.label;
       this.siegeContextPrompt.querySelector('small').textContent=prompt.detail;
     }
-    const bow=local.alive&&local.operatingBallistaId?snapshot?.bibyeBallista:null;
+    const bow=local.alive&&local.operatingBallistaId?(snapshot?.machines?.find(m=>m?.id===local.operatingBallistaId)??snapshot?.bibyeBallista):null;
     this.ballistaSweepTile.hidden=!bow;
     if(bow){
       const sweep=biByeSweepCooldownView(bow,serverNow);
@@ -749,6 +856,16 @@ export class HUD {
       });
       setChip('view',inst.view.key,inst.view.label);
     }
+    // the Practice Yard: a machine's attack and Skill go on regardless; the brass ∞ says so (siegePracticeMarks.mjs)
+    const yard=siegePracticeMarks(local,snapshot,serverNow);
+    this.medescisionTiles[0]?.classList.toggle('practice',yard.attack);
+    this.flightSkillTile.classList.toggle('practice',yard.skill&&!this.flightSkillTile.hidden);
+    this.ballistaInstruments.querySelector('[data-bi-inst="primary"]')?.classList.toggle('siege-practice',yard.attack);
+    this.ballistaInstruments.querySelector('[data-bi-inst="secondary"]')?.classList.toggle('siege-practice',yard.skill);
+    this.flightChargeRail?.querySelector('.flight-desktop-ammo')?.classList.toggle('siege-practice',yard.attack&&isFlight);
+    this.root.querySelector('[data-dg-act="spray"]')?.classList.toggle('siege-practice',yard.attack);
+    this.root.querySelector('[data-dg-act="skill"]')?.classList.toggle('siege-practice',yard.skill);
+    this.root.querySelector('[data-dg-act="steam"]')?.classList.toggle('siege-practice',Boolean(yard.steam));
     const rowWidthNow=this.abilityRow?.offsetWidth??0;
     if(rowWidthNow!==this.lastAbilityRowWidth){
       this.lastAbilityRowWidth=rowWidthNow;
@@ -821,7 +938,7 @@ export class HUD {
         this.duelScore.setAttribute('aria-label', `You ${duel.mine}, ${duel.rival} ${duel.theirs}`);
       }
     }
-    const btView = snapshot.mode==='RESTLESS_DAY'?restlessDayHudView(local,snapshot,serverNow):snapshot.mode==='HIGH_GROUNDS' ? highGroundsHudView(local,snapshot,serverNow) : breakthroughHudView(local, snapshot, serverNow);
+    const btView = snapshot.mode==='RESTLESS_DAY'?restlessDayHudView(local,snapshot,serverNow,this.ballistaControls?.bindings):snapshot.mode==='HIGH_GROUNDS' ? highGroundsHudView(local,snapshot,serverNow) : breakthroughHudView(local, snapshot, serverNow);
     const sbView = siegeBladesHudView(local, snapshot, serverNow);
     this.siegeBladesHud?.classList.toggle('hidden', !sbView.visible);
     if (sbView.visible) {
@@ -914,7 +1031,8 @@ export class HUD {
     this.deathCard.classList.toggle('hidden', local.alive || trialJudgment);
     if (!local.alive) this.deathTimer.textContent = snapshot.mode === 'RENOWN_TRIALS'
       ? 'RUN ENDED' : snapshot?.mode === 'EDGE_OF_VICTORY'
-      ? 'ELIMINATED · WATCH THE FINAL KNIGHTS' : Math.max(0, local.respawnAt - serverNow).toFixed(1);
+      ? 'ELIMINATED · WATCH THE FINAL KNIGHTS' : snapshot?.mode === 'SIEGE_BLADES'
+      ? siegeBladesOutText(snapshot, this.watchingName) : Math.max(0, local.respawnAt - serverNow).toFixed(1);
   }
 
   setPreparedSelector(view) {
@@ -997,6 +1115,17 @@ export class HUD {
       : view.phase === 'startup' ? 'HOLD Q TO PRESELECT' : 'TAP Q TO CAST · HOLD Q TO CHOOSE';
   }
 
+  /** A swing in Spells & Chivalry has readied a cooling spell: its tiles flash. */
+  spellRefreshed(id) {
+    for (const tile of [this.preparedSlots?.get(id), this.spell, document.querySelector('.touch-btn[data-action="spell"]')].filter(Boolean)) {
+      tile.classList.remove('refreshed');
+      void tile.offsetWidth;
+      tile.classList.add('refreshed');
+      clearTimeout(tile.refreshedTimer);
+      tile.refreshedTimer = setTimeout(() => tile.classList.remove('refreshed'), 340);
+    }
+  }
+
   /** A key pressed that can do nothing yet (the spell cooling with nobody in reach of the gauntlet): the tile says so. */
   denied(ability) {
     const element = ability === 'spell' ? this.spell : ability === 'dash' ? this.dash : ability === 'ultimate' ? this.ultimate : null;
@@ -1059,7 +1188,7 @@ export class HUD {
     if (turned >= 1) {
       const word = document.createElement('b');
       word.className = 'armour-turned';
-      word.style.left = `${at}%`;
+      word.style.left = `${Math.min(72, at)}%`;
       word.innerHTML = `⛨ ${Math.round(turned)}<small>GLANCING</small>`;
       this.armour.append(word);
       setTimeout(() => word.remove(), 950);
@@ -1170,7 +1299,8 @@ export class HUD {
   }
 
   /** My own afflictions at the edges of the view: burning (on or off), chill 0..1 (fading as it thaws). */
-  setAfflictions({ burning = false, chill = 0 } = {}) {
+  setAfflictions({ burning = false, chill = 0, healing = false } = {}) {
+    this.healEdge?.classList.toggle('on', Boolean(healing));
     this.burnEdge.classList.toggle('on', Boolean(burning));
     this.chillEdge.style.opacity = String(Math.max(0, Math.min(1, chill)));
   }
@@ -1273,6 +1403,7 @@ export class HUD {
     this.subtitlePending = speaker;
     this.subtitleShow = setTimeout(() => {
       this.subtitlePending = null;
+      this.speechShown = null;
       this.subtitleSpeaker = speaker;
       line.replaceChildren();
       if (name) {
@@ -1297,10 +1428,56 @@ export class HUD {
     }, Math.max(0, delay) * 1000);
   }
 
+  /**
+   * The phrase a long speech has got to (voiceLecture.mjs), given every frame while it can be heard: { text, name,
+   * speaker }, or null for none. It only has the caption while nobody else needs it: another knight's words take it, and
+   * when they are done the speech is written again from wherever it has got to.
+   */
+  speechCaption(said, speaker = said?.speaker ?? null) {
+    const line = this.subtitleLine;
+    if (!line) return;
+    const shown = this.speechShown;
+    if (!said) {
+      if (shown && shown.speaker === speaker) {
+        this.speechShown = null;
+        this.subtitleSpeaker = null;
+        line.classList.remove('show');
+        this.#syncMachineCaptionClearance();
+      }
+      return;
+    }
+    if (shown ? shown.speaker === speaker && shown.text === said.text : line.classList.contains('show')) return;
+    this.speechShown = { speaker, text: said.text };
+    this.subtitleSpeaker = speaker;
+    line.replaceChildren();
+    if (said.name) {
+      const who = document.createElement('b');
+      who.textContent = said.name;
+      line.append(who);
+    }
+    const words = document.createElement('span');
+    words.textContent = said.text;
+    line.append(words);
+    line.classList.toggle('mine', !said.name);
+    line.classList.add('show');
+    this.#syncMachineCaptionClearance();
+  }
+
   // the beats of a line not yet reached: never shown once it is over or cut off
   #clearCues() {
     for (const cue of this.subtitleCues ?? []) clearTimeout(cue);
     this.subtitleCues = [];
+  }
+
+  /** `speaker` is still saying it (a line that goes round and round): his caption stays, if it is the one up. */
+  subtitleHold(speaker, seconds) {
+    const line = this.subtitleLine;
+    if (!line || this.subtitleSpeaker !== speaker || this.speechShown || !line.classList.contains('show')) return;
+    clearTimeout(this.subtitleHide);
+    this.subtitleHide = setTimeout(() => {
+      line.classList.remove('show');
+      this.#syncMachineCaptionClearance();
+    }, seconds * 1000);
   }
 
   /**
@@ -1420,7 +1597,7 @@ export class HUD {
     this.crosshair.classList.remove(...Object.keys(HIT_MARKERS));
   }
 
-  addFeed(text, kind = '', key = null, infusions = []) {
+  addFeed(text, kind = '', key = null, infusions = [], staySec = 3.4) {
     // Keyed updates let an ongoing Blazing Vortex add each new fallen name
     // to ONE living feed entry. Other deaths still receive independent lines.
     // Cause and elemental accents are authored as DOM text nodes, never HTML.
@@ -1432,50 +1609,191 @@ export class HUD {
       this.feed.prepend(line);
     }
     line.className=`feed-line ${kind} tone-${kind}`;
-    const colored=killFeedColoredWords(text,infusions);
+    const spans=killFeedSpans(text,infusions);
     // Clearing textContent also clears old colored spans on a keyed update.
     // No labels or new prose are added: the original text is unchanged.
-    line.textContent=colored.length?'':text;
-    for(const part of colored){
+    line.textContent=spans.length?'':text;
+    const node=({text:words,className,background,letters})=>{
       const span=document.createElement('span');
-      const valid=part.tones.filter(tone=>Object.hasOwn(KILLFEED_TONES,tone));
-      if(Array.isArray(part.letters)&&part.letters.length){
-        span.className='feed-word';
-        for(const ch of part.letters){
-          const letterSpan=document.createElement('span');
-          const lt=ch.tones?.[0];
-          letterSpan.className=lt&&Object.hasOwn(KILLFEED_TONES,lt)?`feed-word tone-${lt}`:'feed-word';
-          letterSpan.textContent=ch.text;
-          span.appendChild(letterSpan);
-        }
-      }else{
-        if(valid.length===1)span.className=`feed-word tone-${valid[0]}`;
-        else if(valid.length>1){
-          span.className='feed-word feed-gradient';
-          // Colors come strictly from KILLFEED_TONES, never server/user HTML.
-          span.style.backgroundImage=`linear-gradient(90deg, ${valid.map(tone=>KILLFEED_TONES[tone]).join(', ')})`;
-        }else span.className='feed-word';
-        span.textContent=part.text;
-      }
-      line.appendChild(span);
-    }
+      span.className=className;
+      if(background)span.style.backgroundImage=background;
+      if(letters)for(const letter of letters)span.appendChild(node(letter));
+      else span.textContent=words;
+      return span;
+    };
+    for(const part of spans)line.appendChild(node(part));
     line.classList.remove('fade');
     if(line.feedFadeTimer!=null)clearTimeout(line.feedFadeTimer);
     if(line.feedRemoveTimer!=null)clearTimeout(line.feedRemoveTimer);
-    while(this.feed.children.length>5)this.feed.lastElementChild?.remove();
-    line.feedFadeTimer=setTimeout(()=>line.classList.add('fade'),3400);
-    line.feedRemoveTimer=setTimeout(()=>line.remove(),4100);
+    // (full: the oldest goes, but not one meant to stay while there is another to lose)
+    line.feedStays=staySec>3.4;
+    while(this.feed.children.length>5)([...this.feed.children].reverse().find(node=>!node.feedStays)??this.feed.lastElementChild).remove();
+    line.feedFadeTimer=setTimeout(()=>line.classList.add('fade'),staySec*1000);
+    line.feedRemoveTimer=setTimeout(()=>line.remove(),staySec*1000+700);
     return line;
+  }
+
+  #renderDragOonDeck(deckEl, d) {
+    deckEl.dataset.role = d.role;
+    deckEl.classList.toggle('is-rite-relevant', Boolean(d.riteRelevant));
+    deckEl.classList.toggle('is-rite-eligible', Boolean(d.rite.eligible));
+    deckEl.classList.toggle('is-heat-danger', Boolean(d.heat.danger));
+    deckEl.classList.toggle('is-sealed', Boolean(d.sealed));
+
+    // Hull, Fuel (filled + available + hatched disabled penalty), & Heat (64% normal / 36% overpressure)
+    deckEl.querySelector('[data-dg-hull-val]').textContent = `${Math.ceil(d.hull.value)}/${d.hull.max}`;
+    deckEl.querySelector('[data-dg-hull-fill]').style.width = `${d.hull.pct.toFixed(2)}%`;
+
+    deckEl.querySelector('[data-dg-fuel-val]').textContent = d.fuel.overheated
+      ? `${Math.round(d.fuel.value)}/${Math.round(d.fuel.effectiveMax)} (${d.fuel.max})`
+      : `${Math.round(d.fuel.value)}/${d.fuel.max}`;
+    deckEl.querySelector('[data-dg-fuel-fill]').style.width = `${d.fuel.fillPct.toFixed(2)}%`;
+    deckEl.querySelector('[data-dg-fuel-disabled]').style.width = `${d.fuel.disabledPct.toFixed(2)}%`;
+
+    deckEl.querySelector('[data-dg-heat-val]').textContent = d.heat.danger
+      ? `DANGER ${Math.round(d.heat.value)}`
+      : `${Math.round(d.heat.value)}/${d.heat.brimming ? d.heat.overMax : d.heat.normalMax}`;
+    deckEl.querySelector('[data-dg-heat-fill]').style.width = `${d.heat.normalFillPct.toFixed(2)}%`;
+    deckEl.querySelector('[data-dg-heat-overfill]').style.width = `${d.heat.overFillPct.toFixed(2)}%`;
+    deckEl.querySelector('[data-dg-heat-overzone]').style.width = `${d.heat.overShare}%`;
+    deckEl.querySelector('[data-dg-heat-tick]').style.left = `${d.heat.crewDangerTickPct.toFixed(1)}%`;
+
+    // 5-position spatial crew & Rite commitments
+    const elGlyph = { fire: 'fireball', frost: 'frostfire', gale: 'gale', lightning: 'line_of_conduct', steel: 'steel' };
+    for (const [slotId, seat] of Object.entries(d.seats)) {
+      const node = deckEl.querySelector(`[data-seat="${slotId}"]`);
+      if (!node) continue;
+      if (!seat) { node.hidden = true; continue; }
+      node.hidden = false;
+      node.dataset.occupied = seat.occupied ? 'true' : 'false';
+      node.dataset.self = seat.isSelf ? 'true' : 'false';
+      node.dataset.element = seat.element ?? 'none';
+      node.classList.toggle('is-heat-trauma', Boolean(seat.occupied && seat.heatPulse));
+      node.classList.toggle('is-chivalry', Boolean(d.riteRelevant && seat.chivalryReady));
+      node.classList.toggle('is-committed', Boolean(d.riteRelevant && seat.committed));
+      const iconHost = node.querySelector('i');
+      const wantIcon = seat.occupied ? (slotId === 'OP' ? 'ram' : (elGlyph[seat.element] ?? 'spell')) : '';
+      if (iconHost.dataset.icon !== wantIcon) {
+        iconHost.dataset.icon = wantIcon;
+        iconHost.innerHTML = wantIcon ? iconSvg(wantIcon) : '';
+      }
+      node.setAttribute('title', `${slotId}: ${seat.occupied ? seat.name + (seat.element ? ' (' + seat.element.toUpperCase() + ')' : '') : 'Empty'}`);
+    }
+
+    // Active elemental infusion badges with tier 1 / tier 2 circular arc indicators
+    const infHost = deckEl.querySelector('[data-dragoon-infusions]');
+    const infKey = d.infusions.map(i => `${i.element}:${i.tier}`).join('|');
+    if (infHost.dataset.key !== infKey) {
+      infHost.dataset.key = infKey;
+      infHost.replaceChildren();
+      for (const inf of d.infusions) {
+        const badge = document.createElement('span');
+        badge.className = `dragoon-inf-pip tier-${inf.tier} el-${inf.element}`;
+        badge.setAttribute('title', `${inf.element.toUpperCase()} ${inf.tier === 2 ? 'FULL' : 'HALF'}`);
+        badge.innerHTML = `${iconSvg(elGlyph[inf.element] ?? 'fireball')}<i></i>`;
+        infHost.appendChild(badge);
+      }
+    }
+
+    // Compact component condition strip (wheels + cannons + drive)
+    const compHost = deckEl.querySelector('[data-dragoon-comps]');
+    if (compHost && d.components) {
+      const c = d.components;
+      const compKey = `${c.drive.state}|${c.cannons.state}|${c.wheels.map(w => w.state).join(',')}`;
+      if (compHost.dataset.key !== compKey) {
+        compHost.dataset.key = compKey;
+        const wheelDots = c.wheels.map(w => `<i class="dg-comp-dot st-${w.state}" title="${w.id}: ${Math.ceil(w.health)}/${w.maxHealth}"></i>`).join('');
+        compHost.innerHTML =
+          `<span class="dg-comp-grp" title="Drive ${Math.ceil(c.drive.health)}/${c.drive.maxHealth}"><b>DRV</b><i class="dg-comp-bar st-${c.drive.state}"></i></span>` +
+          `<span class="dg-comp-grp" title="Cannons ${Math.ceil(c.cannons.health)}/${c.cannons.maxHealth}"><b>GUN</b><i class="dg-comp-bar st-${c.cannons.state}"></i></span>` +
+          `<span class="dg-comp-grp is-wheels" title="Wheels ${c.wheelsAlive}/${c.wheelsTotal}"><b>WHL</b><span class="dg-wheel-dots">${wheelDots}</span></span>`;
+      }
+    }
+
+    if (this.ballistaControls?.touch) return;
+
+    // Compact ability & skill dock (desktop only)
+    const setAct = (name, icon, keyTxt, statusTxt, { cdPct = 0, chargePct = 0, charging = false, extinguished = false, active = false, hidden = false, ready = true } = {}) => {
+      const box = deckEl.querySelector(`[data-dg-act="${name}"]`);
+      if (!box) return;
+      box.hidden = Boolean(hidden);
+      if (hidden) return;
+      const em = box.querySelector('em');
+      if (em.dataset.icon !== icon) { em.dataset.icon = icon; em.innerHTML = iconSvg(icon); }
+      box.querySelector('b').textContent = keyTxt;
+      box.querySelector('small').textContent = statusTxt;
+      box.classList.toggle('is-active', Boolean(active));
+      box.classList.toggle('is-charging', Boolean(charging));
+      box.classList.toggle('is-extinguished', Boolean(extinguished));
+      box.classList.toggle('is-cooling', cdPct > 0.01);
+      box.classList.toggle('is-unready', !ready);
+      box.style.setProperty('--cd', String(Math.max(0, Math.min(1, cdPct))));
+      box.style.setProperty('--charge', String(Math.max(0, Math.min(1, chargePct))));
+    };
+
+    const isPax = d.role === 'passenger';
+    const ab = d.abilities;
+    setAct('spray', ab.spray.icon, ab.spray.key, ab.spray.active ? 'ON' : 'SPRAY', { active: ab.spray.active, ready: !ab.spray.disabled, hidden: isPax });
+    const leapTxt = ab.leap.charging ? `${Math.round((ab.leap.charge ?? 0) * 100)}%`
+      : ab.leap.remaining > 0.05 ? `${ab.leap.remaining.toFixed(0)}s` : 'LEAP';
+    setAct('leap', ab.leap.icon, ab.leap.key, leapTxt, {
+      cdPct: ab.leap.remaining / ab.leap.total,
+      chargePct: ab.leap.charge ?? 0,
+      charging: ab.leap.charging,
+      active: ab.leap.active,
+      ready: !ab.leap.airLocked && ab.leap.remaining <= 0.05 && !d.sealed && !d.rite?.active,
+      hidden: isPax,
+    });
+    setAct('steam', ab.steam.icon, ab.steam.key, ab.steam.remaining > 0.05 ? `${ab.steam.remaining.toFixed(0)}s` : 'STEAM', {
+      cdPct: ab.steam.remaining / ab.steam.total, ready: !ab.steam.disabled && ab.steam.remaining <= 0.05, hidden: isPax,
+    });
+    const campTxt = ab.campFire.active
+      ? (ab.campFire.flamesActive ? 'LIT' : 'OUT')
+      : ab.campFire.remaining > 0.05 ? `${ab.campFire.remaining.toFixed(0)}s` : 'CAMP';
+    setAct('campFire', ab.campFire.icon, ab.campFire.key, campTxt, {
+      cdPct: ab.campFire.remaining / Math.max(0.1, ab.campFire.total),
+      active: ab.campFire.active && ab.campFire.flamesActive,
+      extinguished: ab.campFire.extinguished,
+      ready: !ab.campFire.airLocked && !d.rite?.active && (ab.campFire.active || ab.campFire.remaining <= 0.05),
+      hidden: isPax,
+    });
+    const skName = ab.skill.shortName ?? 'SKILL';
+    const skTxt = ab.skill.active ? `${skName}`
+      : ab.skill.remaining > 0.05 ? `${ab.skill.remaining.toFixed(0)}s` : skName;
+    setAct('skill', ab.skill.icon, ab.skill.key, skTxt, {
+      cdPct: ab.skill.remaining / ab.skill.total, active: ab.skill.active, ready: !ab.skill.airLocked && !d.rite?.active && (ab.skill.active || ab.skill.remaining <= 0.05), hidden: isPax,
+    });
+    const riteStateText = d.rite.active ? `${d.rite.remaining.toFixed(1)}s`
+      : d.rite.eligible ? (isPax ? 'READY' : 'ASCEND')
+      : d.rite.committed ? 'OPT-IN'
+      : `${d.rite.committedCount}/${d.rite.participantCount}`;
+    setAct('rite', 'riteOfAscension', d.rite.key, riteStateText, {
+      hidden: !d.riteRelevant,
+      active: d.rite.active || d.rite.eligible,
+      ready: d.rite.eligible || d.rite.committed || d.rite.active,
+    });
+    setAct('leave', 'eject', d.leaveKey, d.transition ? `${d.transition.remaining.toFixed(1)}s` : 'LEAVE', {
+      hidden: !isPax && !d.transition,
+      active: Boolean(d.transition),
+    });
   }
 
   /** Who felled me, how, and how close it was (deathCam.deathCardText). */
   setDeath({ name, how = '', left = '' } = {}) {
+    const kicker = document.getElementById('death-kicker');
+    const soloBanner = name === 'ASCENDED' || name === 'ALL ABORT!' || name === 'OVERPRESSURE' || name === 'MACHINE DESTROYED';
+    if (kicker) kicker.hidden = soloBanner;
     this.deathKiller.textContent = name || 'THE ABYSS';
     if (this.deathHow) this.deathHow.textContent = how;
     if (this.deathLeft) {
       this.deathLeft.textContent = left;
       this.deathLeft.hidden = !left;
     }
+  }
+
+  /** The teammate whose fight I am watching while I am out of the round (null: nobody). */
+  setWatching(name) {
+    this.watchingName = name || null;
   }
 
   updateObjectiveWaypoint(screenPos, local, snapshot) {

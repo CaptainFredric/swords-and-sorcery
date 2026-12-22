@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { ICONS } from '../ui/icons.mjs';
 import { readFileSync } from 'node:fs';
 import { ULTIMATES } from '../../shared/src/ultimates.mjs';
 import test from 'node:test';
@@ -40,7 +41,7 @@ test('the Armory offers the original ultimates and All-Natural Disaster with its
   assert.match(vortex.facts, new RegExp(`${ULTIMATES.vortex.contact.damage} contact damage.*Guard unavailable.*${ULTIMATES.vortex.activeSec}s`));
   // with nothing said, Sunder is the one carried
   assert.deepEqual(armoryView('fireball').ultimates.filter((u) => u.equipped).map((u) => u.id), ['sunder']);
-  for (const u of view.ultimates) assert.ok(u.line.length > 20 && u.mark, `${u.id} has words and a mark`);
+  for (const u of view.ultimates) assert.ok(u.line.length > 20 && ICONS[u.icon], `${u.id} has words and an icon`);
 });
 
 test('Chivalry\'s prepared spells in the Armory: a slot for each key, the starting spell fixed, the others turned among the spells not already prepared', async () => {
@@ -56,7 +57,7 @@ test('Chivalry\'s prepared spells in the Armory: a slot for each key, the starti
     assert.ok(['steel','coreflagration','line_of_conduct'].includes(slot.previous));
     assert.ok(['steel','coreflagration','line_of_conduct'].includes(slot.next));
   }
-  for (const slot of slots) assert.ok(slot.mark && slot.name === SPELLS[slot.id].label.toUpperCase());
+  for (const slot of slots) assert.ok(ICONS[slot.icon] && slot.name === SPELLS[slot.id].label.toUpperCase());
   // an outside starting spell takes the last slot, as the shared rule says
   assert.deepEqual(preparedArmoryView('steel', ['fireball', 'frostfire', 'gale']).map((s) => s.id), ['fireball', 'frostfire', 'steel']);
 });
@@ -116,6 +117,7 @@ test('the longsword is the weapon and both Sword Techniques are equippable', () 
   assert.match(riposte.line, /forward sword thrust/i);
 
   const whirl = view.techniques.find((t) => t.id === 'whirl_wind');
+  assert.equal(whirl.name, 'CUTTING CORNERS'); // (the Armory's names are in capitals)
   assert.equal(whirl.disabled, false);
   assert.equal(whirl.status, 'AVAILABLE');
   assert.equal(whirl.equipped, false);
@@ -135,4 +137,11 @@ test('equipment summaries cover all selectable equipment and stay compact',async
     assert.ok(ARMORY_SUMMARIES[item.id].length<=80,item.id+' exceeds 80 characters');
     assert.ok(item.line&&item.facts,item.id+' retains full inspection details');
   }
+});
+
+test('everything in the kit has an icon of its own, and no two alike', () => {
+  const view = armoryView('fireball', 'sunder', 'rigid_riposte');
+  const kit = [...view.techniques, ...view.spells, ...view.ultimates];
+  for (const item of kit) assert.ok(ICONS[item.icon], `${item.id} has an icon drawn for it`);
+  assert.equal(new Set(kit.map((item) => ICONS[item.icon])).size, kit.length);
 });

@@ -12,6 +12,8 @@ export const REACTIONS = Object.freeze({
   hit: Object.freeze({ rise: 0.045, hold: 0.035, fall: 0.32, spine: 0.2, chest: 0.17, head: 0.28, twist: 0.22, pelvis: 0.06, arm: 0.34, knees: 0.1, settle: 0.18 }),
   // a blow caught on the guard: the upper body is driven back and the sword arm shudders
   block: Object.freeze({ rise: 0.04, hold: 0.02, fall: 0.26, spine: 0.06, chest: 0.09, head: 0.06, pelvis: 0.05, shudder: 0.16 }),
+  // his own blow caught on a guard: the shoulders are jarred back with the blade, the weight rocks onto the back foot
+  rebound: Object.freeze({ rise: 0.05, hold: 0.04, fall: 0.3, spine: 0.09, chest: 0.13, head: 0.07, pelvis: 0.05, jar: 0.2 }),
   // a guard broken open: a heavier version of the block that the stagger clip takes over from
   guardBreak: Object.freeze({ rise: 0.04, hold: 0.04, fall: 0.3, spine: 0.1, chest: 0.12, head: 0.1, pelvis: 0.07, shudder: 0.22 }),
   // a successful parry: a sharp outward deflection of the blade with a small counter-twist
@@ -127,6 +129,12 @@ export function reactionPose(reactions, now, yaw = 0, { slack = false } = {}) {
       }
     }
     if (spec.knees && !slack) legFlex = Math.max(legFlex, spec.knees * heavy * Math.max(0, weight));
+    if (spec.jar) {
+      // (the shoulders turned back the way the blade came; a chop's are thrown up)
+      const across = reaction.strike === 2 ? 0 : bladeTravel(reaction.strike) ?? 0;
+      rotations.push({ bone: 'chest', axis: [0, 1, 0], angle: -spec.jar * across * weight });
+      if (reaction.strike === 2) rotations.push({ bone: 'upper_arm.R', axis: [1, 0, 0], angle: spec.jar * 1.4 * weight });
+    }
     if (spec.shudder) {
       // the blade rings: a fast damped oscillation of the sword wrist
       const ring = Math.sin(Math.max(0, age) * 70) * Math.exp(-Math.max(0, age) * 12);

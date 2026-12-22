@@ -24,6 +24,7 @@ test('network host preserves mechanical release after dismount and independent r
  const event=type=>takeEvent(e=>e.type===type);
  send({type:'startSolo',mode:'PRACTICE',worldId:'castleward',name:'Network Siege'});
  const joined=await next('joined'),room=game.roomManager.findByCode(joined.roomCode),p=room.players.get(joined.playerId);
+ room.realSiegeLimits=true; // (the bow's real recock and reload: this rig measures them, not the Practice Yard's)
  // Keep an actual preconstruction snapshot queued while checking later releases.
  // Slow CI can naturally deliver this packet alongside the mounted snapshots.
  const empty=await next('snapshot',m=>m.bibyeBallista===null);queue.push(empty);

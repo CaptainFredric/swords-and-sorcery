@@ -6,7 +6,7 @@ import { registry } from '../settings/settingsRegistry.mjs';
 
 test('one icon set: every spell, the gauntlet and every touch action has its drawing', () => {
   for (const id of [...Object.keys(SPELLS), 'gauntlet', 'dash', 'attack', 'guard', 'jump', 'sprint', 'crouch']) {
-    assert.ok(ICONS[id]?.startsWith('<path'), `${id} has an icon`);
+    assert.match(ICONS[id] ?? '', /^<(path|circle|g|rect|ellipse)\b/, `${id} has an icon`);
   }
   assert.notEqual(ICONS.steel, ICONS.guard, 'Steel is not the Guard\'s shield');
   assert.match(iconSvg('gale'), /^<svg viewBox="0 0 24 24"/);
@@ -25,4 +25,11 @@ test('every ultimate has its drawing, each its own', async () => {
   assert.equal(iconSvg('no-such-ultimate', 'sunder'), iconSvg('sunder'));
   assert.deepEqual(registry.settings.get('loadout.ultimate').options.map((option) => option.value), Object.keys(ULTIMATES));
   assert.equal(registry.settings.get('loadout.ultimate').default, 'sunder');
+});
+
+test('every canonical affliction has an engraved icon glyph', async () => {
+  const { AFFLICTIONS } = await import('./afflictionView.mjs');
+  for (const [id, effect] of Object.entries(AFFLICTIONS)) {
+    assert.match(ICONS[effect.icon] ?? '', /^<(?:path|ellipse|circle|g)\b/, `${id} icon "${effect.icon}" exists`);
+  }
 });

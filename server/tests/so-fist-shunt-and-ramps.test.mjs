@@ -32,7 +32,7 @@ const rampWorld = {
   abyssY: -20,
 };
 
-test('SO-FIST-ICATION Shunt bursts ~2-3m, costs Drive Pressure, cools down independently, and obeys walls/Skill locks', () => {
+test('SO-FIST-ICATION Shunt bursts ~3.5-5m, costs Drive Pressure, cools down independently, and obeys walls/Skill locks', () => {
   const r = new Room('SHUNT-TEST');
   r.world = structuredClone(flatWorld);
   r.state = 'PLAYING';
@@ -53,7 +53,7 @@ test('SO-FIST-ICATION Shunt bursts ~2-3m, costs Drive Pressure, cools down indep
   assert.ok(r.events.some(e => e.type === 'soFistShunt' && e.machineId === s.id));
   for (let i = 1; i <= 18; i++) stepRoom(r, 1 / 30, 10 + i / 30, r.world);
   const moved = Math.abs(s.z);
-  assert.ok(moved >= 2.0 && moved <= 3.0, `shunt burst distance should be ~2-3m, got ${moved.toFixed(2)}m`);
+  assert.ok(moved >= 3.5 && moved <= 5.0, `shunt burst distance should be ~3.5-5m, got ${moved.toFixed(2)}m`);
 
   // 2. Cooldown enforced
   const rejectedCd = applyRoomCommand(r, p, { type: 'ramShunt', direction: 1 }, 11);

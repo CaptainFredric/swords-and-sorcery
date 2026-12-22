@@ -1,9 +1,11 @@
 import { getFleetMachines, getFleetSolids } from './fleetGeometry.mjs';
 import {siegeDisasterImpairment} from './oneHitMachineDisruption.mjs';
+import {FLIGHT_TETHER,flightTetherStrain} from './flightTether.mjs';
 import { edgeMachineProgressAllowed } from '../src/edgeBoundary.mjs';
 // Fight-and-Flight: server-authoritative Gate A locomotion. One actual machine per lifecycle.
 // Coordinates are in world metres, Y up; the rider's feet share the machine origin.
 // Flight charge (power supply) and spinning rotor energy remain separate.
+import {flushQueuedSiegeLoadout} from '../src/siegeLoadout.mjs';
 import {resolvePlayerWorld,segmentAabbHit} from '../src/collision.mjs';
 import {flightMountReach} from '../src/siegeMountReach.mjs';
 import {getBiByeSolids} from './biByeLlista.mjs';
@@ -12,6 +14,7 @@ import {endFightFlightSkill,fightFlightBarrageFiring,fightFlightChargeCostDt,equ
 import {updateNarrowTracking} from './fightFlightTracking.mjs';
 import {VALKYRIE_RUN,practiceFlightRun} from './fightFlightRun.mjs';
 import {stepSiegeWreck} from './siegeWreck.mjs';
+import {initSiegeEdgeFall,stepSiegeAirRotation,clearSiegeAirRotation} from './siegeFall.mjs';
 import {flightSupportAt} from './flightSupport.mjs';
 import {flightRepeaterAim,FLIGHT_REPEATER} from '../src/flightRepeaterAim.mjs';
 
@@ -115,6 +118,7 @@ export function mountFightFlight(room,m,player,now=0){
   if(fightFlightMountProblem(room,m,player,now))return false;
   // The exit corridor is evaluated on dismount, not before boarding.
   m.operatorId=player.id;if(!m.team&&player.team)m.team=player.team;
+  flushQueuedSiegeLoadout(player);
   // The Armory loadout belongs to the new pilot; physical cooldown remains.
   m.skill={...m.skill,id:equippedFightFlightSkill(player).id};
   m.jumpWasHeld=false;m.hopStartedAt=null;m.hopRequested=false;m.airHopRequested=false;
@@ -266,7 +270,7 @@ export function stepFightFlight(room,m,dt,now,world=room.world){
     if(cold)room.events?.push({type:'fightFlightAirHopSpinup',machineId:m.id,at:now});
     m.flightCharge=Math.max(0,m.flightCharge-FIGHT_FLIGHT.airHopCost);
     m.velocity.y=Math.max(m.velocity.y,FIGHT_FLIGHT.airHopVelocity);
-    m.airHopRemaining=FIGHT_FLIGHT.airHopHoldSec;
+    m.airHopRemaining=FIGHT_FLIGHT.airHopHoldSec;m.lastAirHopAt=now;
     m.neutralHoverAt=null;m.neutralHoverHeight=null;m.neutralHoverFromRise=false;
   }
   m.airHopRemaining=Math.max(0,(m.airHopRemaining??0)-dt);
@@ -391,11 +395,14 @@ export function stepFightFlight(room,m,dt,now,world=room.world){
   }
   m.rotorLiftAuthority=intact&&m.flightCharge>0?
     cap(m.rotorAngularVelocity/maxOmega,0,1)*cap(m.rotorEnergy/35,0,1)*(now<(m.rotorLiftSuppressedUntil??0)?.45:1):0;
+  // A Medescision's harpoon in it, the line taut: the rotor labours against the rope (flightTether.mjs)
+  const tether=flightTetherStrain(m,now);
+  m.rotorLiftAuthority*=1-FLIGHT_TETHER.liftLoss*tether;
   const forward=cap(finite(input.forward),-1,1),right=cap(finite(input.right),-1,1);
   const affliction=siegeDisasterImpairment(m,now);
   const speed=m.grounded?(input.sprint&&!m.crouched?FIGHT_FLIGHT.sprintSpeed:m.crouched?1.7:FIGHT_FLIGHT.groundSpeed):FIGHT_FLIGHT.airSpeed;
   const modeMobility=room.mode==='SIEGE_BLADES'?1.12:1;
-  const impairedSpeed=speed*affliction.speed*(m.crouched?1:modeMobility);
+  const impairedSpeed=speed*affliction.speed*(m.crouched?1:modeMobility)*(1-FLIGHT_TETHER.speedLoss*tether);
   const run=m.offensiveRun&&!m.grounded;
   const flightPitch=m.runFlightPitch??0;
   const runHorizontal=VALKYRIE_RUN.speed*Math.cos(flightPitch);
@@ -447,7 +454,7 @@ export function stepFightFlight(room,m,dt,now,world=room.world){
       const baseVelocity=m.verticalIntent==='RISE'?3.7:descend?-3.4:
         m.verticalIntent==='HOP'?Math.max(0,m.velocity.y):
         settled?-FIGHT_FLIGHT.neutralDescentSpeed:hoverVelocity;
-      const targetVelocity=baseVelocity+bobVelocity;
+      const targetVelocity=baseVelocity+bobVelocity-FLIGHT_TETHER.sink*tether;
       if(m.verticalIntent==='HOP'&&(m.airHopRemaining??0)>0){
         // An actual upward arc, not a sustained hover at the initial impulse.
         // Powered rotor lift catches the descent after the burst.
@@ -460,7 +467,7 @@ export function stepFightFlight(room,m,dt,now,world=room.world){
       // Every flight posture still pays its usual power cost. Fire Away's
       // separate recharge below offsets level hover only after firing stops.
       const climbing=m.verticalIntent==='RISE';
-      const cost=climbing?FIGHT_FLIGHT.climbCost:descend?2:FIGHT_FLIGHT.hoverCost;
+      const cost=(climbing?FIGHT_FLIGHT.climbCost:descend?2:FIGHT_FLIGHT.hoverCost)*(1+FLIGHT_TETHER.chargeCost*tether);
       m.flightCharge=cap(m.flightCharge-flightCostDt*cost,0,m.maxFlightCharge);
       if(descend&&m.velocity.y<-.3&&
           !fightFlightBarrageFiring(m,now))
@@ -530,6 +537,7 @@ export function stepFightFlight(room,m,dt,now,world=room.world){
       const arrivedFromAir=!m.grounded;
       if(arrivedFromAir)m.landingAt=now;
       candidate.y=floor;m.velocity.y=0;m.grounded=true;m.mode='GROUNDED';
+      m.chassisPitch=0;m.chassisRoll=0;clearSiegeAirRotation(m);
       // Ordinary support contact is not a landing! Cancelling on every
       // grounded tick previously erased a freshly requested rotor spin-up.
       if(arrivedFromAir||m.runGroundPhase!=='SPINUP'){
@@ -539,7 +547,9 @@ export function stepFightFlight(room,m,dt,now,world=room.world){
     }
     else if(floor===null||candidate.y>floor+.05){
       // Losing support at a cliff is a real transition to falling, not hovering at its rim.
+      const wasGrounded=m.grounded;
       m.grounded=false;m.mode=intact&&now-(m.takeoffAt??-Infinity)<1.1?'TAKEOFF':intact?'AIRBORNE':'FALLING';
+      if(wasGrounded&&(!intact||(!m.rotorPowered&&(m.flightCharge??0)<=0)))initSiegeEdgeFall(m,{vx:m.velocity.x,vz:m.velocity.z,heading:m.heading,pitchScale:.9,rollScale:.8});
     }
     // Sample horizontal AND vertical extent. A ceiling contact kills upward
     // movement rather than phasing the 2.6m-high chassis into masonry.
@@ -628,6 +638,12 @@ export function stepFightFlight(room,m,dt,now,world=room.world){
   if(m.terminalDive)m.mode='TERMINAL';
   if(!m.grounded&&m.mode==='AIRBORNE'&&m.velocity.y<-.9)m.mode='LANDING';
   if(m.mode==='GROUNDED'&&now-m.landingAt<.55)m.mode='LANDING';
+  const unpoweredFall=!intact||(!m.rotorPowered&&(m.flightCharge??0)<=0&&m.velocity.y<-1.0);
+  if(!m.grounded&&unpoweredFall&&!m.terminalDive){
+    stepSiegeAirRotation(m,dt,{vx:m.velocity.x,vz:m.velocity.z,vy:m.velocity.y,heading:m.heading,gravityTip:1.35,pitchDamp:.32});
+  }else if(m.grounded||(intact&&m.rotorPowered)){
+    m.chassisPitch=0;m.chassisRoll=0;clearSiegeAirRotation(m);
+  }
   m.position={x:m.x,y:m.y,z:m.z};
   if(m.offensiveRun&&m.runLastPosition){
     m.runTravel=(m.runTravel??0)+Math.hypot(m.x-m.runLastPosition.x,

@@ -1,5 +1,6 @@
 import {siegeDisasterImpairment} from './oneHitMachineDisruption.mjs';
-import { getFleetMachines, getFleetSolids, getFleetHitVolumes, getMachineKind } from './fleetGeometry.mjs';
+import { getFleetMachines, getAllSiegeMachines, machineIsAllyOf, getFleetSolids, getFleetHitVolumes, getMachineHitVolumes, getMachineKind, damageFleetMachine } from './fleetGeometry.mjs';
+import { dragOonHitVolumes } from './dragOonGeometry.mjs';
 import { edgeMachineProgressAllowed } from '../src/edgeBoundary.mjs';
 import {createSiegeSkill,primeSiegeSkill,endSiegeSkill,skillOperator,skillEvent,SIEGE_SKILLS,integratedRamHazard,sampleRamFailure} from './siegeSkills.mjs';
 import { structureForSolid, damageStructure, STRUCTURE_PROFILES } from './structures.mjs';
@@ -22,17 +23,18 @@ import {ramMountReach} from '../src/siegeMountReach.mjs';
 import {biByeHitVolumes} from './biByeComponents.mjs';
 import {fightFlightHitVolumes,damageFightFlight} from './fightFlightComponents.mjs';
 import {fightFlightSolids} from './fightFlight.mjs';
-import {SO_FIST_SCALE,SO_FIST_FIT,SO_FIST_STATION,SO_FIST_WHEELS,soFistTurnRate,soFistFrame,soFistPose,soFistVolumes,soFistStriker,soFistSolids,machineryOverlap} from './soFistGeometry.mjs';
+import {SO_FIST_SCALE,SO_FIST_FIT,SO_FIST_STATION,SO_FIST_WHEELS,SO_FIST_TURN,soFistTurnRadius,soFistTurnRate,soFistFrame,soFistPose,soFistVolumes,soFistStriker,soFistSolids,machineryOverlap} from './soFistGeometry.mjs';
 import {SO_FIST_LIFT,soFistAllowedPitch} from './soFistElevation.mjs';
 import {requestLongArmToJaw,stepDetachedRamFist} from './soFistDetachedFist.mjs';
-import {selectedSiegeSkill} from '../src/siegeLoadout.mjs';
+import {flushQueuedSiegeLoadout,selectedSiegeSkill} from '../src/siegeLoadout.mjs';
 import {beginFlick,canFlick,stepFlick,FLICK} from './soFistFlick.mjs';
 import {queueFinalJaw,stepFinalJaw} from './soFistFinalJaw.mjs';
 import {stepSiegeWheelContacts} from './siegeWheelContacts.mjs';
+import {initSiegeEdgeFall,stepSiegeAirRotation,clearSiegeAirRotation} from './siegeFall.mjs';
 import {requestHellpingHand,stepHellpingHand,releaseHellpingHand,hellpingPalm,HELLPING} from './soFistHellpingHand.mjs';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export const SO_FIST=Object.freeze({speed:5.3,reverse:3.1,peak:12,pressure:100,hull:1400,fist:500,cycle:4,piston:SO_FIST_PISTON});
-export const SO_FIST_SHUNT=Object.freeze({duration:.40,cooldown:5.5,pressureCost:18,burstSpeed:7.4});
+export const SO_FIST_SHUNT=Object.freeze({duration:.48,cooldown:4.5,pressureCost:18,burstSpeed:10.5});
 const hasFist=b=>Boolean((b?.components?.Fist?.health??0)>0&&b.fistMounted!==false);
 export const soFistReverseChargeAvailable=b=>Boolean(b&&!b.retired&&b.health>0&&
   b.skill?.id==='beatToThePunch'&&b.skill.phase==='primed');
@@ -42,13 +44,15 @@ export const soFistReverseChargeAvailable=b=>Boolean(b&&!b.retired&&b.health>0&&
 function stepRamElevation(room,b,dt,now,world){
  const p=room.players.get(b.operatorId);
  const input=p?.alive&&p.operatingRamId===b.id?p.input??{}:{};
- if(!b.ramLiftY&&!(input.ramRaise||input.ramLower||input.crouch||input.ramPitchUp||input.ramPitchDown)&&
+ // HELLping's captive is hoisted clear of the ground by the ram's own hydraulics, at their own rate
+ const hoist=b.hellping?.phase==='grasp'&&now-b.hellping.at>=HELLPING.drawSeconds&&(b.ramLiftY??0)<HELLPING.hoist;
+ if(!hoist&&!b.ramLiftY&&!(input.ramRaise||input.ramLower||input.crouch||input.ramPitchUp||input.ramPitchDown)&&
    !b.ramElevPitch)return;
  const startLift=clamp(b.ramLiftY??0,0,SO_FIST_LIFT.maxRise);
  const startPitch=clamp(b.ramElevPitch??0,0,SO_FIST_LIFT.maxPitch);
  const lowering=Boolean(input.ramLower||input.crouch);
   let nextLift=clamp(startLift+
-   ((input.ramRaise&&!lowering)?SO_FIST_LIFT.riseRate*dt:
+   ((hoist||input.ramRaise&&!lowering)?SO_FIST_LIFT.riseRate*dt:
      lowering?-SO_FIST_LIFT.lowerRate*dt:0),
   0,SO_FIST_LIFT.maxRise);
  // Camera pitch is only the operator's LOOK. Hydraulic pitch is an explicit
@@ -67,7 +71,8 @@ function stepRamElevation(room,b,dt,now,world){
  if(Math.abs(deltaLift)+Math.abs(deltaPitch)<1e-9)return;
  const machineSolids=getFleetHitVolumes(room, b.id, now);
  const actors=[...room.players.values()].filter(other=>
-   other.alive&&other.id!==b.operatorId).map(other=>{
+   // (nor whoever the hand itself is holding: he goes up with it)
+   other.alive&&other.id!==b.operatorId&&other.id!==b.hellping?.targetId).map(other=>{
     const height=postureOf(other).height;
     return {center:[other.position.x,other.position.y+height/2,other.position.z],
       size:[.9,height,.9]};
@@ -99,7 +104,7 @@ function stepRamElevation(room,b,dt,now,world){
   b.ramLiftBlockedAt=now;
  }
 }
-export function createSoFistication(overrides={}){return{id:'sofist-practice',type:'so-fist-ication',class:'so-fist-ication',kind:'ram',skill:createSiegeSkill('beatToThePunch'),skillStroke:null,impactReaction:null,x:0,y:0,z:0,heading:0,chassisPitch:0,chassisRoll:0,speed:0,recoilVelocity:0,externalVelocity:{x:0,z:0},impactSlipUntil:-Infinity,impactSpinVel:0,shuntUntil:-Infinity,shuntReadyAt:0,shuntVelocity:0,shuntDir:0,steer:0,pressure:100,charging:false,chargeDirection:0,chargeSpent:false,operatorId:null,health:1400,maxHealth:1400,mode:'MOBILE',strikeAt:null,strokeVictims:[],bodyEpisodes:{},recentVictims:{},wheelRolls:[0,0,0,0],wheelOffsets:[0,0,0,0],components:Object.fromEntries([...SO_FIST_WHEELS.map(w=>[w.id,{health:180,maxHealth:180}]),['Fist',{health:500,maxHealth:500}],['Drive',{health:250,maxHealth:250}]]),
+export function createSoFistication(overrides={}){return{id:'sofist-practice',type:'so-fist-ication',class:'so-fist-ication',kind:'ram',skill:createSiegeSkill('beatToThePunch'),skillStroke:null,impactReaction:null,x:0,y:0,z:0,vy:0,vx:0,vz:0,grounded:true,heading:0,chassisPitch:0,chassisRoll:0,speed:0,recoilVelocity:0,externalVelocity:{x:0,z:0},impactSlipUntil:-Infinity,impactSpinVel:0,shuntUntil:-Infinity,shuntReadyAt:0,shuntVelocity:0,shuntDir:0,steer:0,pressure:100,charging:false,chargeDirection:0,chargeSpent:false,operatorId:null,health:1400,maxHealth:1400,mode:'MOBILE',strikeAt:null,strokeVictims:[],bodyEpisodes:{},recentVictims:{},wheelRolls:[0,0,0,0],wheelOffsets:[0,0,0,0],components:Object.fromEntries([...SO_FIST_WHEELS.map(w=>[w.id,{health:180,maxHealth:180}]),['Fist',{health:500,maxHealth:500}],['Drive',{health:250,maxHealth:250}]]),
  ramLiftY:0,ramElevPitch:0,ramLiftBlockedAt:null,fistMounted:true,
   flickAt:null,flickLastAge:0,flickContactUsed:false,flickOwnerId:null,
  detachedFist:null,fistRecoveryUntil:0,hellping:null,
@@ -130,9 +135,12 @@ export function mountSoFistication(room,b,p,now=0){
  // must not stop a knight standing beside the machine from mounting.
  if(!ramMountReach(p,b,entry,seat)||
     !stationClear(b,room.world,obstacles))return false;
+ flushQueuedSiegeLoadout(p);
  b.skill??=createSiegeSkill('beatToThePunch');
- b.skill.id=selectedSiegeSkill(p,'soFist');
+ if((!b.skill.phase||b.skill.phase==='idle')&&!b.hellping)b.skill.id=selectedSiegeSkill(p,'soFist');
  if(b.hellping?.phase==='release')b.hellping=null;
+ b.charging=false;b.chargeSpent=false;b.chargeDirection=0;
+ p.leftUnspeared=null;p.leftUnspearedSprint=0;
  b.operatorId=p.id;p.operatingRamId=b.id;p.position=seat;p.velocity={x:0,y:0,z:0};p.impulse={x:0,z:0};p.guarding=false;p.guardHeld=false;p.attackHeld=false;p.input={forward:0,right:0,yaw:b.heading,pitch:0,jump:false,sprint:false};return true;
 }
 export function dismountSoFistication(room,b,p,{administrative=false,exit=null,force=false,at=null}={}){
@@ -222,8 +230,23 @@ function stepSoFistSkill(room,b,now){
  if(b.skill.integratedHazard>=b.skill.failureThreshold)triggerSoFistSkill(room,b,now,'instability');
 }
 export function soFistTerrainPose(b,world){
- const flat=soFistFrame({...b,chassisPitch:0,chassisRoll:0}),samples=[];
- for(const w of SO_FIST_WHEELS){const point=boxWorld(flat,[w.pivot[0],0,w.pivot[2]]),h=surfaceHeightAt(point[0],point[2],b.y+.75,world);if(h==null||Math.abs(h-b.y)>.95)return null;samples.push(h);}
+ const flat=soFistFrame({...b,chassisPitch:0,chassisRoll:0}),raw=[];
+ let validCount=0;
+ for(const w of SO_FIST_WHEELS){
+  const point=boxWorld(flat,[w.pivot[0],0,w.pivot[2]]),h=surfaceHeightAt(point[0],point[2],b.y+.75,world);
+  if(h!=null&&Math.abs(h-b.y)<=.95){raw.push(h);validCount++;}else raw.push(null);
+ }
+ // Allow a single corner wheel to roll past a bridge/ledge lip (e.g. diagonal approach)
+ // instead of hitting an invisible wall before an entire axle/side drops off.
+ if(validCount<3)return null;
+ const mean=raw.reduce((sum,v)=>sum+(v??0),0)/validCount;
+ const samples=raw.map((h,i)=>{
+  if(h!=null)return h;
+  const opp=raw[i^3];
+  const adjA=raw[i^1],adjB=raw[i^2];
+  if(adjA!=null&&adjB!=null&&opp!=null)return adjA+adjB-opp;
+  return mean;
+ });
  const front=(samples[0]+samples[1])/2,rear=(samples[2]+samples[3])/2,left=(samples[0]+samples[2])/2,right=(samples[1]+samples[3])/2;
  const pitch=Math.atan2(front-rear,SO_FIST_FIT.wheelbase),roll=Math.atan2(right-left,(SO_FIST_FIT.frontTrack+SO_FIST_FIT.rearTrack)/2);if(Math.hypot(pitch,roll)>.375)return null;
  const tilted=soFistFrame({...b,y:0,chassisPitch:pitch,chassisRoll:roll}),y=SO_FIST_WHEELS.reduce((sum,w,i)=>sum+samples[i]+w.pivot[1]-boxWorld(tilted,w.pivot)[1],0)/SO_FIST_WHEELS.length,root=soFistFrame({...b,y,chassisPitch:pitch,chassisRoll:roll}),offsets=SO_FIST_WHEELS.map((w,i)=>(samples[i]+w.pivot[1]-boxWorld(root,w.pivot)[1])/root.axes[1][1]);if(offsets.some(v=>Math.abs(v)>.25))return null;
@@ -232,6 +255,82 @@ export function soFistTerrainPose(b,world){
 export function soFistClear(b,world,extra=[],{operatorStation=false}={}){if((b.operatorId||operatorStation)&&!stationClear(b,world,extra))return false;const boxes=soFistVolumes(b);return !boxes.some(v=>[...(world.solids??[]),...extra].some(s=>machineryOverlap(v,s)));}
 // Spellblades are never carriage roadblocks. Normal foot collision and
 // wheel contact push them aside; world and other siege machines still block.
+// The one exception: pressing a knight aside must itself fit in the world.
+// When masonry leaves them no room, the carriage stops rather than squeezing
+// them through the wall (in open ground this never applies).
+function pinsPlayer(room,next,world,obstacles){
+ const nearby=[...room.players.values()].filter(p=>p.alive&&p.id!==next.operatorId&&p.operatingRamId!==next.id&&Math.hypot(p.position.x-next.x,p.position.z-next.z)<SO_FIST_SCALE*2);
+ if(!nearby.length)return false;
+ const machine=soFistSolids(next),solids=[...(world.solids??[]),...obstacles];
+ for(const p of nearby){
+  const pressed=resolvePlayerWorld(p.position,.45,machine,postureOf(p).height);
+  if(Math.hypot(pressed.x-p.position.x,pressed.z-p.position.z)<.001)continue;
+  const safe=resolvePlayerWorld(pressed,.45,solids,postureOf(p).height);
+  if(Math.hypot(safe.x-pressed.x,safe.z-pressed.z)>.0005)return true;
+ }
+ return false;
+}
+function soFistHasUpwardObstruction(b,world){
+ const flat=soFistFrame({...b,chassisPitch:0,chassisRoll:0});
+ return SO_FIST_WHEELS.some(w=>{const p=boxWorld(flat,[w.pivot[0],0,w.pivot[2]]),h=surfaceHeightAt(p[0],p[2],b.y+.75,world);return h!=null&&h>b.y+.18;});
+}
+function soFistEdgeSupport(b,world){
+ const center=surfaceHeightAt(b.x,b.z,b.y+.75,world);
+ const flat=soFistFrame({...b,chassisPitch:0,chassisRoll:0});
+ const wheelLower=SO_FIST_WHEELS.map(w=>{const p=boxWorld(flat,[w.pivot[0],0,w.pivot[2]]),h=surfaceHeightAt(p[0],p[2],b.y+.75,world);return h==null||h<b.y-.18;});
+ const centerDrop=center==null||center<b.y-.18;
+ const frontDropped=wheelLower[0]&&wheelLower[1];
+ const rearDropped=wheelLower[2]&&wheelLower[3];
+ const leftDropped=wheelLower[0]&&wheelLower[2];
+ const rightDropped=wheelLower[1]&&wheelLower[3];
+ const lowerCount=wheelLower.filter(Boolean).length;
+ // Trigger edge fall when the centre is over void/lower ground, an entire axle/side
+ // has rolled off the edge, or any two wheels are unsupported (diagonal crossings).
+ const offEdge=centerDrop||frontDropped||rearDropped||leftDropped||rightDropped||lowerCount>=2;
+ return {offEdge,frontDropped,rearDropped,leftDropped,rightDropped};
+}
+function soFistHasLowerGroundBelow(b,world){
+ return soFistEdgeSupport(b,world).offEdge;
+}
+function stepSoFistAirborne(room,b,dt,now,world,obstacles){
+ if(!(dt>0))return;
+ const G=18,vx=b.vx??0,vz=b.vz??0;
+ const n=Math.max(1,Math.ceil(Math.hypot(vx,b.vy??0,vz)*dt/.12)),sub=dt/n;
+ for(let i=0;i<n;i++){
+  const prevY=b.y,vy0=b.vy??0;
+  b.vy=vy0-G*sub;
+  const drag=Math.exp(-.08*sub);
+  b.vx=(b.vx??0)*drag;b.vz=(b.vz??0)*drag;
+  const candX=b.x+b.vx*sub,candZ=b.z+b.vz*sub,candY=prevY+vy0*sub-.5*G*sub*sub;
+  if(soFistClear({...b,x:candX,y:Math.max(prevY,candY),chassisPitch:0,chassisRoll:0},world,obstacles)){b.x=candX;}else{b.vx=0;}
+  if(soFistClear({...b,z:candZ,y:Math.max(prevY,candY),chassisPitch:0,chassisRoll:0},world,obstacles)){b.z=candZ;}else{b.vz=0;}
+  b.y=candY;
+  stepSiegeAirRotation(b,sub,{vx:b.vx,vz:b.vz,vy:b.vy,heading:b.heading});
+  if(b.vy<=0){
+   const pose=soFistTerrainPose({...b,y:Math.max(candY,prevY)},world);
+   const airLaunchY=b.airLaunchY??prevY;
+   if(pose&&candY<=pose.y+.04&&(pose.y<airLaunchY-.15||b.vy<-2.5)){
+    const impact=Math.abs(b.vy);
+    Object.assign(b,pose,{grounded:true,vy:0});
+    clearSiegeAirRotation(b);
+    b.speed=clamp(b.vx*-Math.sin(b.heading)+b.vz*-Math.cos(b.heading),-SO_FIST.peak,SO_FIST.peak);
+    b.vx=0;b.vz=0;
+    if(impact>3.5)recordSiegeImpact(room,b,now,{speed:impact,normal:{x:0,z:0},kind:'landing'});
+    return;
+   }
+   const floor=surfaceHeightAt(b.x,b.z,Math.max(candY,prevY)+.75,world);
+   if(floor!=null&&candY<=floor+.02&&floor<airLaunchY-.25){
+    const impact=Math.abs(b.vy);
+    Object.assign(b,{y:floor,chassisPitch:0,chassisRoll:0,wheelOffsets:[0,0,0,0],grounded:true,vy:0});
+    clearSiegeAirRotation(b);
+    b.speed=clamp(b.vx*-Math.sin(b.heading)+b.vz*-Math.cos(b.heading),-SO_FIST.peak,SO_FIST.peak);
+    b.vx=0;b.vz=0;
+    if(impact>3.5)recordSiegeImpact(room,b,now,{speed:impact,normal:{x:0,z:0},kind:'landing'});
+    return;
+   }
+  }
+ }
+}
 export function stepSoFistication(room,b,dt,now,world=room.world){
  if(!b||b.retired)return;if(b.health<=0){
    stepFinalJaw(room,b,now);
@@ -276,14 +375,14 @@ const p=room.players.get(b.operatorId);
  const driver=room.players.get(b.operatorId),input=driver&&(driver.staggerUntil??0)<=now?driver.input??{}:{};
  const failed=SO_FIST_WHEELS.filter(w=>b.components[w.id].health<=0),canDrive=failed.length<3&&!['L','R'].some(s=>failed.filter(w=>w.id.endsWith(s)).length>=2),driveScale=canDrive?(1-failed.length*.22)*(b.components.Drive.health<=0?.45:1):0;
  const reverseSkill=soFistReverseChargeAvailable(b)&&input.forward<-.25;
-  const chargeHeld=Boolean(driver&&input.sprint&&((input.forward??0)>=0||reverseSkill)&&driveScale>0&&
+  const chargeHeld=Boolean(driver&&input.sprint&&((input.forward??0)>=-.12||reverseSkill)&&driveScale>0&&
    (b.ramLiftY??0)<.15);
 
  if(!chargeHeld)b.chargeSpent=false;
  if(chargeHeld&&!b.chargeSpent&&b.pressure>=25)b.charging=true;
  if(!chargeHeld){b.charging=false;b.chargeDirection=0;}
- if(b.charging){b.pressure=Math.max(0,b.pressure-(4+.07*b.speed*b.speed)*(1+failed.length*.18+(b.components.Drive.health<=0?.5:0))*dt);if(b.pressure<=0){b.charging=false;b.chargeSpent=true;}}
- else b.pressure=Math.min(100,b.pressure+(Math.abs(b.speed)>6?5:13)*(b.components.Drive.health<=0?.5:1)*dt);
+ if(b.charging){b.pressure=Math.max(0,b.pressure-(3.6+.066*b.speed*b.speed)*(1+failed.length*.18+(b.components.Drive.health<=0?.5:0))*dt);if(b.pressure<=0){b.charging=false;b.chargeSpent=true;}}
+ else b.pressure=Math.min(100,b.pressure+(Math.abs(b.speed)>6?8:19)*(b.components.Drive.health<=0?.5:1)*dt);
  if(reverseSkill&&b.charging){const debt=SIEGE_SKILLS.beatToThePunch.reverseDebt*dt;b.skill.debt+=debt;}
  const affliction=siegeDisasterImpairment(b,now);
  const elevatedDrive=1-.40*clamp((b.ramLiftY??0)/SO_FIST_LIFT.maxRise,0,1);
@@ -297,7 +396,9 @@ const p=room.players.get(b.operatorId);
    Math.abs(input.forward??0)<.15&&Math.abs(b.speed)<.5&&driveScale>0);
  const sidewaysTurn=Boolean(driver&&!bracedAim&&!b.charging&&Math.abs(input.forward??0)<.08&&
    Math.abs(input.right??0)>.92);
- const driveForward=bracedAim?0:sidewaysTurn?(b.speed<-.45?-.72:.72):(input.forward??0);
+ // (the assisted turn crawls, quick to pull off, on its own tighter circle: SO_FIST_TURN)
+ const assistCrawl=SO_FIST_TURN.assistCrawl;
+ const driveForward=bracedAim?0:sidewaysTurn?(b.speed<-.45?-assistCrawl*SO_FIST.speed/SO_FIST.reverse:assistCrawl):(input.forward??0);
  const modeMobility=room.mode==='SIEGE_BLADES'?1.18:1;
  const cruiseSpeed=SO_FIST.speed*modeMobility;
  const shunting=now<(b.shuntUntil??-Infinity);
@@ -319,12 +420,12 @@ const p=room.players.get(b.operatorId);
  const steepCoast=(Math.abs(driveForward)<.05||steepStall===0)&&!b.charging&&!shunting&&Math.abs(b.chassisPitch)>.16;
  const target=(steepCoast?-Math.sin(b.chassisPitch)*2.8:rawTarget)*slippage;
  const reversing=!steepCoast&&target*b.speed<0;
- const accel=(b.charging?(reverseSkill?SIEGE_IMPACT.ramReverseChargeAcceleration:4):steepCoast?2.2:(reversing||Math.abs(target)<Math.abs(b.speed)?5.8:3.8)*modeMobility)*slippage;
+ const accel=(b.charging?(reverseSkill?SIEGE_IMPACT.ramReverseChargeAcceleration:6.4):steepCoast?2.2:sidewaysTurn?SO_FIST_TURN.assistAccel:(reversing||Math.abs(target)<Math.abs(b.speed)?5.8:3.8)*modeMobility)*slippage;
  b.speed+=clamp(target-b.speed,-accel*dt,accel*dt);
  if(Math.abs(b.speed)<.001)b.speed=0;
   // Actual momentum sign, not the newly requested direction during braking.
   b.chargeDirection=b.charging&&Math.abs(b.speed)>.15?Math.sign(b.speed):0;
- b.steer=clamp(input.right??0,-1,1)*(sidewaysTurn?Math.sign(driveForward):1)*
+ b.steer=clamp(input.right??0,-1,1)*(sidewaysTurn?Math.sign(driveForward)*soFistTurnRadius()/SO_FIST_TURN.assistRadius:1)*
    affliction.steering*(1-.86*clamp((Math.abs(b.speed)-cruiseSpeed)/(SO_FIST.peak-cruiseSpeed),0,1));
  // Drive, Shunt surge, longitudinal recoil, and lateral broadside skid move through terrain clearance.
  const extVel=b.externalVelocity??{x:0,z:0};
@@ -335,14 +436,16 @@ const p=room.players.get(b.operatorId);
  const combinedSpeed=Math.hypot(Math.abs(travelSpeed)+Math.abs(extX),Math.abs(extZ));
  const steps=Math.max(1,Math.ceil(combinedSpeed*dt/.12)),sub=dt/steps;const wheelTravel=b.wheelRolls.slice();
  const obstacles=getFleetSolids(room,b.id);
- const curVolumes=soFistVolumes(b,now);
+ if(b.grounded===false){
+  b.charging=false;b.chargeDirection=0;b.steer=clamp(input.right??0,-1,1)*affliction.steering;
+  stepSoFistAirborne(room,b,dt,now,world,obstacles);
+ }else{
+  const curVolumes=soFistVolumes(b,now);
  const overlapOtherIds=new Set();
  const overlapOthers=[];
- for(const other of getFleetMachines(room)){
+ for(const other of getAllSiegeMachines(room)){
   if(!other||other.id===b.id||other.retired||other.health<=0||other.mode==='DESTROYED')continue;
-  const oVols=getMachineKind(other)==='ram'?soFistVolumes(other,now)
-    :getMachineKind(other)==='flight'?fightFlightHitVolumes(other)
-    :biByeHitVolumes(other,now);
+  const oVols=getMachineHitVolumes(other,now);
   if(curVolumes.some(v=>oVols.some(box=>machineryOverlap(v,box)))){
    overlapOtherIds.add(other.id);overlapOthers.push(other);
   }
@@ -363,6 +466,20 @@ const p=room.players.get(b.operatorId);
      b.edgeBlocked=true;b.charging=false;b.chargeDirection=0;break;
    }
    let blocked=!pose||Math.abs(pose.y-b.y)>.18||!soFistClear({...next,...pose},world,obstacles);
+   const edgeSupport=(!pose||pose.y<b.y-.18)?soFistEdgeSupport(next,world):null;
+   if((pose&&pose.y<b.y-.18)||(!pose&&edgeSupport?.offEdge)){
+    const withinEdge=!b.operatorId||!world?.edgeBoundary||edgeMachineProgressAllowed(soFistSolids(b),soFistSolids({...next,y:b.y,chassisPitch:0,chassisRoll:0}),world.edgeBoundary);
+    if(withinEdge&&!soFistHasUpwardObstruction(next,world)&&soFistClear({...next,y:b.y,chassisPitch:0,chassisRoll:0},world,obstacles)&&!pinsPlayer(room,{...next,y:b.y},world,obstacles)){
+     Object.assign(b,next);
+     b.grounded=false;b.airLaunchY=b.y;b.vy=0;
+     b.vx=-Math.sin(b.heading)*travelSpeed+extX;
+     b.vz=-Math.cos(b.heading)*travelSpeed+extZ;
+     b.charging=false;b.chargeDirection=0;
+     initSiegeEdgeFall(b,{vx:b.vx,vz:b.vz,heading:b.heading,...(edgeSupport??{})});
+     stepSoFistAirborne(room,b,(steps-i-1)*sub,now,world,obstacles);
+     break;
+    }
+   }
    if(blocked&&overlapOthers.length&&pose&&Math.abs(pose.y-b.y)<=.18){
     const awayFromAll=overlapOthers.every(other=>
      Math.hypot(next.x-other.x,next.z-other.z)>Math.hypot(b.x-other.x,b.z-other.z)+1e-6);
@@ -375,35 +492,30 @@ const p=room.players.get(b.operatorId);
    const impactMag=Math.max(Math.abs(travelSpeed),Math.hypot(extX,extZ));
    if(pose&&impactMag>3.8){
     b.lastChassisImpacts??={};
-    for(const other of getFleetMachines(room)){
-      if(other.id===b.id||other.retired||other.health<=0)continue;
+    for(const other of getAllSiegeMachines(room)){
+      if(other.id===b.id||other.retired||other.health<=0||other.mode==='DESTROYED')continue;
       if(now-(b.lastChassisImpacts[other.id]??-Infinity)<=.85)continue;
-      if(b.operatorId&&other.operatorId&&areAllies(room,b.operatorId,other.operatorId))continue;
+      if(machineIsAllyOf(room,b.operatorId,other))continue;
       const otherKind=getMachineKind(other);
-      const otherVols=otherKind==='ram'?soFistVolumes(other,now)
-        :otherKind==='flight'?[...fightFlightHitVolumes(other),...fightFlightSolids(other)]
-        :biByeHitVolumes(other,now);
+      const otherVols=otherKind==='flight'?[...fightFlightHitVolumes(other),...fightFlightSolids(other)]
+        :getMachineHitVolumes(other,now);
       const collided=soFistVolumes({...next,...pose}).some(v=>
         otherVols.some(box=>machineryOverlap(v,box)));
       if(collided){
         const intensity=impactMag;
         const point={x:other.x,y:other.y+1,z:other.z};
         const damage=Math.min(65,Math.round(Math.max(0,intensity-3.6)*8));
-        const kind=other.class??other.kind;
-        let damaged=false;
-        if(kind==='so-fist-ication'||kind==='ram'){
-          damaged=damageSoFistication(room,other,damage,b.operatorId,'ram-charge',now,{componentId:'hull',point});
-        }else if(kind==='fight-and-flight'||kind==='flight'){
-          damaged=damageFightFlight(room,other,damage,b.operatorId,'ram-charge',now,{componentId:'main',point,steelMinimum:5});
-        }else{
-          damaged=damageBiByeLlista(room,other,damage,b.operatorId,'ram-charge',now,{componentId:'hull',point});
- 
-        }
+        const componentId=otherKind==='flight'?'main':otherKind==='medescision'?'body':'hull';
+        const damaged=damageFleetMachine(room,other,damage,b.operatorId,'ram-charge',now,{
+          componentId,
+          point,
+          ...(otherKind==='flight'?{steelMinimum:5}:{}),
+        });
         if(damaged){
           const vx=(-Math.sin(b.heading)*travelSpeed)+extX,vz=(-Math.cos(b.heading)*travelSpeed)+extZ;
           const vLen=Math.hypot(vx,vz);
           const normal=vLen>.2?{x:vx/vLen,z:vz/vLen}:{x:-Math.sin(b.heading),z:-Math.cos(b.heading)};
-          applyMachineImpact(room,other,now,{normal,speed:intensity,point});
+          applyMachineImpact(room,other,now,{normal,speed:intensity*1.2,point});
           b.lastChassisImpacts[other.id]=now;
           b.lastChassisBallistaAt=now;
           room.events.push({type:'soFistChassisMachineImpact',machineId:b.id,targetId:other.id,point,damage,at:now});
@@ -427,6 +539,14 @@ const p=room.players.get(b.operatorId);
    recordSiegeImpact(room,b,now,{speed:Math.max(Math.abs(crashSpeed),Math.hypot(extX,extZ)),normal:{x:Math.sin(b.heading)*Math.sign(crashSpeed||1),z:Math.cos(b.heading)*Math.sign(crashSpeed||1)},kind:'carriage-wall'});
    b.speed=ramReboundSpeed(crashSpeed);break;
   }
+  if(pinsPlayer(room,{...next,...pose},world,obstacles)){
+   // Preserve the impact on the swept contact surface, then brake. Low energy
+   // pressure reaches this path with no damage or armed wall consequence.
+   resolveSoFistContacts(room,{...b,...next,...pose},from,sub,now-dt+(i+1)*sub,now-dt,dt);
+   const crashSpeed=travelSpeed;b.recoilVelocity=0;
+   recordSiegeImpact(room,b,now,{speed:Math.abs(crashSpeed),normal:{x:Math.sin(b.heading)*Math.sign(crashSpeed),z:Math.cos(b.heading)*Math.sign(crashSpeed)},kind:'carriage-body'});
+   b.speed=ramReboundSpeed(crashSpeed);break;
+  }
   Object.assign(b,next,pose);
   const contactAt=now-dt+(i+1)*sub;
   resolveSoFistContacts(room,b,from,sub,contactAt,now-dt,dt);
@@ -434,10 +554,11 @@ const p=room.players.get(b.operatorId);
     soFistVolumes(b,contactAt),soFistVolumes(from,contactAt-sub));
   for(let w=0;w<4;w++){const a=boxWorld(soFistFrame(from),SO_FIST_WHEELS[w].pivot),c=boxWorld(soFistFrame(b),SO_FIST_WHEELS[w].pivot);wheelTravel[w]+=Math.hypot(c[0]-a[0],c[1]-a[1],c[2]-a[2])*Math.sign(travelSpeed)/SO_FIST_WHEELS[w].radius;}
  }
+ }
  // The open fist acts as a real leverage point when the operator aims.
  // Keep its horizontal anchor stationary while the heavy chassis pivots
  // behind it. Reject positions obstructed by architecture/other machines.
- if(bracedAim&&Math.abs(b.speed)<.2&&Math.abs(input.right??0)>.12){
+ if(b.grounded!==false&&bracedAim&&Math.abs(b.speed)<.2&&Math.abs(input.right??0)>.12){
   const planted=hellpingPalm(b);
   const candidate={...b,heading:b.heading+
     clamp(input.right,-1,1)*HELLPING.braceTurnRate*dt};
@@ -459,12 +580,10 @@ const p=room.players.get(b.operatorId);
  const stroke=soFistPose(b,now);
  if(stroke.active){
   const head=soFistStriker(b,now),old=soFistStriker(b,now-dt);
-  for(const other of getFleetMachines(room)){
-   if(other.id===b.id||other.retired||other.health<=0||(b.strokeMachines??[]).includes(other.id))continue;
-   if(b.strikeOperatorId&&other.operatorId&&areAllies(room,b.strikeOperatorId,other.operatorId))continue;
-   const otherVols=(other.class==='so-fist-ication'||other.kind==='ram')?soFistVolumes(other,now)
-     :(other.class==='fight-and-flight'||other.kind==='flight')?fightFlightHitVolumes(other)
-     :biByeHitVolumes(other,now);
+  for(const other of getAllSiegeMachines(room)){
+   if(other.id===b.id||other.retired||other.health<=0||other.mode==='DESTROYED'||(b.strokeMachines??[]).includes(other.id))continue;
+   if(machineIsAllyOf(room,b.strikeOperatorId,other))continue;
+   const otherVols=getMachineHitVolumes(other,now);
    let first=null;
    for(const box of otherVols){
     const size=box.size.map((v,i)=>v+head.axes.reduce((n,axis,j)=>n+Math.abs(axis.reduce((d,x,k)=>d+x*box.axes[i][k],0))*head.size[j],0)+.012);
@@ -472,20 +591,11 @@ const p=room.players.get(b.operatorId);
    }
    if(first){
     const armored=hasFist(b),damage=armored?110:75+15*clamp(stroke.velocity/12.6,0,1);
-    const kind=other.class??other.kind;
     const hitPoint={x:first.point[0],y:first.point[1],z:first.point[2]};
-    let struck=false;
-    if(kind==='so-fist-ication'||kind==='ram'){
-      struck=damageSoFistication(room,other,damage,b.strikeOperatorId,'so-fist',now,{componentId:first.box.componentId,point:hitPoint});
-    }else if(kind==='fight-and-flight'||kind==='flight'){
-      struck=damageFightFlight(room,other,damage,b.strikeOperatorId,'so-fist',now,{componentId:first.box.componentId,point:hitPoint});
-    }else{
-      struck=damageBiByeLlista(room,other,damage,b.strikeOperatorId,'so-fist',now,{componentId:first.box.componentId,point:hitPoint});
- 
-    }
+    const struck=damageFleetMachine(room,other,damage,b.strikeOperatorId,'so-fist',now,{componentId:first.box.componentId,point:hitPoint});
     if(struck){
       const direction={x:-Math.sin(b.heading),z:-Math.cos(b.heading)};
-      const strikeSpeed=Math.max(0,stroke.velocity)+Math.max(0,b.speed+(b.shuntVelocity??0))*.45;
+      const strikeSpeed=Math.max(armored?16.5:11.5,(Math.max(0,stroke.velocity)+Math.max(0,b.speed+(b.shuntVelocity??0))*.45)*1.35);
       applyMachineImpact(room,other,now,{normal:direction,speed:strikeSpeed,point:hitPoint});
       b.strokeMachines??=[];b.strokeMachines.push(other.id);
       recoilRamOnPistonHit(room,b,now,{speed:Math.max(0,stroke.velocity),normal:{x:-direction.x,z:-direction.z},kind:'piston-machine',point:hitPoint});
@@ -500,13 +610,15 @@ const p=room.players.get(b.operatorId);
  if(budget){const def=world.structures?.find(v=>v.id===budget.id),head=soFistStriker(b,now);if(!def||!(world.solids??[]).some(v=>def.solidIds.includes(v.id)&&Math.hypot(...head.center.map((n,i)=>Math.max(0,Math.abs(n-v.center[i])-v.size[i]/2-head.size[i]/2)))<1))b.structureChargeBudget=null;}
  b.wheelRolls=wheelTravel;
  const recoil=b.recoilVelocity??0;
- b.recoilVelocity=Math.sign(recoil)*Math.max(0,Math.abs(recoil)-SIEGE_IMPACT.ramPistonRecoilBrake*dt);
+ // (struck by another ram a moment ago: braked hard, as a machine of its weight is; otherwise its own piston's kick)
+ const recoilBrake=now<(b.struckBrakeUntil??-Infinity)?SIEGE_IMPACT.ramStruckBrake:SIEGE_IMPACT.ramPistonRecoilBrake;
+ b.recoilVelocity=Math.sign(recoil)*Math.max(0,Math.abs(recoil)-recoilBrake*dt);
  const latFade=Math.exp(-SIEGE_IMPACT.ramLateralDrag*dt);
  b.externalVelocity={x:(b.externalVelocity?.x??0)*latFade,z:(b.externalVelocity?.z??0)*latFade};
  if(Math.hypot(b.externalVelocity.x,b.externalVelocity.z)<=SIEGE_IMPACT.restSpeed)b.externalVelocity={x:0,z:0};
  b.impactSpinVel=(b.impactSpinVel??0)*Math.exp(-6.5*dt);
  if(Math.abs(b.impactSpinVel)<.02)b.impactSpinVel=0;
- if(driver){b.operatorY=soFistOperator(b).y;driver.position=soFistOperator(b);driver.velocity={x:-Math.sin(b.heading)*travelSpeed+(b.externalVelocity?.x??0),y:0,z:-Math.cos(b.heading)*travelSpeed+(b.externalVelocity?.z??0)};driver.grounded=true;driver.yaw=input.yaw??b.heading;driver.pitch=input.pitch??0;driver.sprinting=false;driver.guardHeld=false;driver.guarding=false;}
+ if(driver){b.operatorY=soFistOperator(b).y;driver.position=soFistOperator(b);driver.velocity=b.grounded===false?{x:b.vx??0,y:b.vy??0,z:b.vz??0}:{x:-Math.sin(b.heading)*travelSpeed+(b.externalVelocity?.x??0),y:0,z:-Math.cos(b.heading)*travelSpeed+(b.externalVelocity?.z??0)};driver.grounded=b.grounded!==false;driver.yaw=input.yaw??b.heading;driver.pitch=input.pitch??0;driver.sprinting=false;driver.guardHeld=false;driver.guarding=false;}
  stepFlick(room,b,dt,now);
  if(b.hellping?.phase==='transport'||b.hellping?.phase==='grasp')stepHellpingHand(room,b,dt,now);
  if(b.strikeAt!=null&&now-b.strikeAt>=4)b.strikeAt=null;
@@ -597,7 +709,7 @@ function resolveSoFistContacts(room,b,previous,dt,now,tickStart,tickDt){
   }
  }
 }
-export function damageSoFistication(room,b,amount,attackerId,source,now,{componentId='hull',point=null}={}){
+export function damageSoFistication(room,b,amount,attackerId,source,now,{componentId='hull',point=null,steelMinimum=null}={}){
  if(!b||b.retired||b.health<=0||!Number.isFinite(amount)||!(amount>0))return false;
  if(componentId!=='hull'&&componentId!=='Piston'&&!b.components[componentId])return false;
  // The fist is not a hittable component of the carriage while in flight,
@@ -609,13 +721,14 @@ export function damageSoFistication(room,b,amount,attackerId,source,now,{compone
  if(room.mode!=='PRACTICE'&&(areAllies(room,b.operatorId,attackerId)||b.team&&room.players.get(attackerId)?.team===b.team))return false;
  const component=b.components[componentId],target=component??b;if(target.health<=0)return false;
  const old=target.health;
- if(componentId==='Fist'){const range=STEEL_DAMAGE_RANGES[source];amount=Math.min(amount,range?.min??Math.round(amount*GAME.swordGlance/GAME.swordDamage));}
+ if(componentId==='Fist'){const range=STEEL_DAMAGE_RANGES[source];const minFist=steelMinimum??range?.min??Math.round(amount*GAME.swordGlance/GAME.swordDamage);amount=Math.min(amount,minFist);}
  // Existing piston armor is applied first. Only additional temporary Steel
  // mitigation spends the conditional restoration pool.
- const ward=mitigateSiegeSteel(room,b,amount,source,now,{componentId,point});
+ const ward=mitigateSiegeSteel(room,b,amount,source,now,{componentId,explicitMin:steelMinimum,point});
+ const steel=Math.max(componentId==='Fist'?1:0,ward.strength??0);
  amount=ward.amount;
  target.health=Math.max(0,target.health-amount);target.lastHitAt=now;
- room.events.push({type:'soFistDamaged',machineId:b.id,componentId,amount:old-target.health,health:target.health,maxHealth:target.maxHealth??b.maxHealth,point,pointLocal:point?boxLocal(soFistFrame(b),[point.x,point.y,point.z]):null,poseOffset:soFistPose(b,now).offset,attackerId,source,at:now});
+ room.events.push({type:'soFistDamaged',machineId:b.id,componentId,amount:old-target.health,health:target.health,maxHealth:target.maxHealth??b.maxHealth,point,pointLocal:point?boxLocal(soFistFrame(b),[point.x,point.y,point.z]):null,poseOffset:soFistPose(b,now).offset,steel,attackerId,source,at:now});
  if(componentId==='hull'&&b.skill?.phase==='primed'&&target.health>0){b.skill.chassisDamage+=(old-target.health);if(b.skill.chassisDamage>=SIEGE_SKILLS.beatToThePunch.chassisTrigger)triggerSoFistSkill(room,b,now,'chassis');}
  if(target.health===0&&['Fist','Drive','hull'].includes(componentId)&&b.hellping)
   releaseHellpingHand(room,b,now,{force:true});

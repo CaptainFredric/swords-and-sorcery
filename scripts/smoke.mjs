@@ -37,7 +37,7 @@ try {
   const index = await fetch(`${base}/`);
   assert.equal(index.status, 200);
   const shell = await index.text();
-  assert.match(shell, /SWORDS[\s\S]*SORCERY/i);
+  assert.match(shell, /<title>Stabborn<\/title>/);
   assert.match(shell, /BOT DUEL/i);
   assert.match(shell, /PRACTICE YARD/i);
   assert.match(shell, /CASTLEWARD/i);
@@ -63,7 +63,7 @@ try {
     ws.close();
   }
 
-  console.log(`Smoke OK: Castleward/solo shell, HTTP assets, private-path isolation, health, and WebSocket handshake on port ${port}`);
+  console.log(`Smoke OK: Stabborn/solo shell, HTTP assets, private-path isolation, health, and WebSocket handshake on port ${port}`);
 } finally {
   await game.stop();
 }

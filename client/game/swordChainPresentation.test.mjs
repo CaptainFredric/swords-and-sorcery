@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SWORD_CHAIN, SWORD_STRIKE_TIMES } from '../../shared/src/combat.mjs';
-import { BRIDGES, CHAIN_CYCLE, RECOVERY_SEC, RESTART_GRACE_SEC, STRIKE_CLIPS, bridgeTime, chainPresentation, strikeClipTime, swingWindow } from './swordChainPresentation.mjs';
+import { movingCutTurn, BRIDGES, CHAIN_CYCLE, RECOVERY_SEC, RESTART_GRACE_SEC, STRIKE_CLIPS, bridgeTime, chainPresentation, strikeClipTime, swingWindow } from './swordChainPresentation.mjs';
 import { audit } from '../../scripts/spellblade-chain-sync-audit.mjs';
 import { SCENARIOS, authoredPeak, run } from '../../scripts/sword-loop-audit.mjs';
 import { setGuard } from '../../shared/sim/combat.mjs';
@@ -138,4 +138,16 @@ test('on the move the legs keep their gait under the strike (layered), standing 
   assert.ok(moving.frames.filter((f) => f.state === 'attack').every((f) => f.layered));
   const standing = run('one tap', SCENARIOS['one tap']);
   assert.ok(standing.frames.filter((f) => f.state === 'attack').every((f) => !f.layered));
+});
+
+test('a side cut made on the move is brought round by the shoulders through its contact, and only then', () => {
+  const at = (since, attackVariant = 0) => movingCutTurn({ attackActive: true, attackStartedAt: 10, attackVariant }, 10 + since);
+  assert.ok(at(0.4) > 0.2, 'the forehand, to his left');
+  assert.ok(at(1.1) < -0.1, 'the backhand, to his right');
+  assert.equal(at(1.8), 0, 'the chop needs none');
+  assert.equal(at(0.1), 0);
+  assert.equal(at(0.75), 0, 'nothing between the cuts');
+  assert.ok(at(0.4, 1) < -0.1, 'the rising chain opens with the backhand');
+  assert.equal(movingCutTurn({ attackActive: true, attackSlam: true, attackStartedAt: 10 }, 10.4), 0);
+  assert.equal(movingCutTurn({ attackActive: false, attackStartedAt: 10 }, 10.4), 0);
 });

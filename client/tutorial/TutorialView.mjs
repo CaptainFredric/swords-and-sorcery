@@ -5,8 +5,10 @@ export const TUTORIAL_SPEAKER_LABELS = Object.freeze({ narrator: 'NARRATOR', spe
 
 export function isTitle(beat) { return beat?.kind === 'title' || beat?.mechanic === 'title' || beat?.presentation === 'title'; }
 export function isBlocking(beat) {
-  return beat?.presentation !== 'reactive' && beat?.kind === 'dialogue' && !isTitle(beat);
+  return !['reactive', 'flowing'].includes(beat?.presentation) && beat?.kind === 'dialogue' && !isTitle(beat);
 }
+// a conversation: a line that waits on Continue, or one that flows on by itself and takes a Continue sooner
+export function isConversation(beat) { return isBlocking(beat) || beat?.presentation === 'flowing' && beat?.kind === 'dialogue'; }
 
 // a tap that continues (on a touch screen, anywhere but on a control): a press let go about where it went down, soon
 const TAP_SLOP_PX = 14;
@@ -149,7 +151,7 @@ export class TutorialView {
     const context = this.context();
     const presentedBeat = tutorialCueForDevice(beat, context);
     const title = !ended && isTitle(beat);
-    const blocking = !ended && isBlocking(beat);
+    const blocking = !ended && isConversation(beat);
     const optional = ended ? null : progress.optional;
     const spoken = optional ?? (beat?.kind === 'dialogue' ? presentedBeat : null);
     const reactive = !ended && !blocking && !title;
@@ -168,9 +170,9 @@ export class TutorialView {
     this.speaker.textContent = ended || title ? '' : TUTORIAL_SPEAKER_LABELS[spoken?.speaker] ?? '';
     this.speaker.hidden = !this.speaker.textContent;
     this.line.textContent = ended
-      ? completed ? 'Greener Pastures complete. Return to Solo to play again or enter a match.'
-        : interrupted ? 'The lesson was interrupted. Restart the tutorial or return to Solo.'
-        : 'Tutorial skipped. Return to Solo or continue in Practice.'
+      ? completed ? 'Greener Pastures complete. Return to Practice & Tutorial to play again, or enter a match.'
+        : interrupted ? 'The lesson was interrupted. Restart the tutorial, or return to Practice & Tutorial.'
+        : 'Tutorial skipped. Return to Practice & Tutorial, or continue in the Practice Yard.'
       : spoken?.line ?? presentedBeat?.line ?? '';
     this.line.hidden = title || !ended && !spoken;
     this.brand.hidden = !title;

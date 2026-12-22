@@ -1,192 +1,60 @@
 /**
- * AUTHENTIC CONTINUOUS TUTORIAL PLAYTHROUGH
+ * The tutorial played from the menu to its end by a player's hands: the menu clicked through, every key
+ * and button pressed as an event on the page and read by the game through its own bindings, the mouse moved to look.
+ * Nothing is told to the lesson: it sees only what the Spellblade does. (The player knows where things are; whether a
+ * person finds them is for a person to say.)
  *
- * Runs an uninterrupted end-to-end playthrough of the Greener Pastures tutorial
- * using genuine player input (camera rotation, movement intent, jump, dash, attacks, guard,
- * spellcast) without injecting director facts or jumping chapters.
- *
- * Verifies that an authentic first-time player naturally navigates the meadow gates,
- * learns stamina and sprinting, completes sword and guard combat lessons, vaults the stile,
- * casts Fireball across the chasm, executes the bridge jump-dash traversal, defeats
- * the Rival at Tattle On You, and reaches the ending.
+ * Usage: node scripts/test-tutorial-ftue-continuous.mjs   (pictures in output/tutorial-continuous)
+ *        TUTORIAL_FROM="IX. THE BRIDGE" node scripts/…   (from a chapter, through the Transcript, to look into one place:
+ *        the objectives before it are not asked for)
  */
-
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { mkdir, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
+import { beginTutorialFromMenu, openGame, wait } from './lib/browserGame.mjs';
 
-const chromeBin = process.env.CHROME_BIN || (
-  process.platform === 'darwin'
-    ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
-    : (process.env.CHROME || 'chromium')
-);
-const port = 9274;
-const serverPort = 3014;
-const userData = path.join(tmpdir(), `ss-tutorial-continuous-${process.pid}`);
-const evidenceDir = path.resolve('output/tutorial-continuous');
-await mkdir(evidenceDir, { recursive: true });
-
-console.log('Starting dedicated test server on port', serverPort);
-const server = spawn('node', ['server/src/server.mjs'], {
-  env: { ...process.env, PORT: String(serverPort), HOST: '127.0.0.1' },
-  stdio: 'ignore',
-});
-
-function wait(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
-
-let socket;
-let seq = 0;
-const pending = new Map();
-
-function send(method, params = {}) {
-  return new Promise((resolve, reject) => {
-    const id = ++seq;
-    const timer = setTimeout(() => {
-      pending.delete(id);
-      reject(new Error(`CDP timeout: ${method}`));
-    }, 20000);
-    pending.set(id, {
-      resolve: value => { clearTimeout(timer); resolve(value); },
-      reject: error => { clearTimeout(timer); reject(error); }
-    });
-    socket.send(JSON.stringify({ id, method, params }));
-  });
-}
-
-async function evaluate(expression) {
-  const response = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
-  if (response.exceptionDetails) {
-    console.error('EXCEPTION DETAILS:', JSON.stringify(response.exceptionDetails, null, 2));
-    throw new Error(response.exceptionDetails.text || response.exceptionDetails.exception?.description || 'Evaluation error');
-  }
-  return response.result?.value;
-}
-
-async function captureScreenshot(filename) {
-  const shot = await send('Page.captureScreenshot', { format: 'png', fromSurface: true });
-  const outPath = path.join(evidenceDir, filename);
-  await writeFile(outPath, Buffer.from(shot.data, 'base64'));
-  console.log(`Saved screenshot: ${outPath}`);
-  return outPath;
-}
-
-let chrome;
-
+const LIMIT_SEC = 900;
+const game = await openGame({ name: 'tutorial-continuous', serverPort: 3014, debugPort: 9274 });
 try {
-  for (let attempt = 0; attempt < 50; attempt++) {
-    try {
-      const res = await fetch(`http://127.0.0.1:${serverPort}/health`);
-      if (res.ok) { console.log('Server is healthy'); break; }
-    } catch {}
-    await wait(150);
+  await beginTutorialFromMenu(game);
+  const FROM = process.env.TUTORIAL_FROM;
+  if (FROM) {
+    await wait(4500);
+    await game.click('[data-tutorial-transcript-open]');
+    await game.click(`[aria-label=${JSON.stringify(`Begin the tutorial again from ${FROM}`)}]`);
+    await wait(2500);
   }
+  await game.click('#game-canvas');
+  const entered = await game.evaluate('new Promise((done) => setTimeout(() => done(window.__ssRuntime.input.pointerLocked), 400))');
+  assert.equal(entered, true, 'a click on the arena takes the pointer');
 
-  chrome = spawn(chromeBin, [
-    '--headless=new',
-    '--no-sandbox',
-    '--disable-dev-shm-usage',
-    '--window-size=1280,720',
-    `--remote-debugging-port=${port}`,
-    '--remote-allow-origins=*',
-    `--user-data-dir=${userData}`,
-    'about:blank',
-  ], { stdio: 'ignore' });
-
-  let tabs;
-  for (let i = 0; i < 60; i++) {
-    try {
-      const res = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
-      const page = res.find(t => t.type === 'page');
-      if (page) { tabs = [page]; break; }
-    } catch {}
-    await wait(200);
-  }
-  if (!tabs || !tabs[0]) throw new Error('Chrome debugging page not found');
-
-  socket = new WebSocket(tabs[0].webSocketDebuggerUrl);
-  await new Promise((resolve, reject) => {
-    socket.onopen = resolve;
-    socket.onerror = reject;
-  });
-
-  socket.onmessage = message => {
-    const payload = JSON.parse(String(message.data));
-    if (payload.method === 'Runtime.consoleAPICalled') {
-      const text = payload.params?.args?.map(a => a.value ?? a.description).join(' ');
-      if (text && !text.includes('THREE.') && !text.includes('audio')) {
-        console.log('BROWSER CONSOLE:', text);
-      }
-    }
-    if (payload.method === 'Runtime.exceptionThrown') {
-      console.error('BROWSER UNCAUGHT EXCEPTION:', payload.params?.exceptionDetails?.exception?.description || payload.params?.exceptionDetails?.text);
-    }
-    if (!payload.id) return;
-    const cb = pending.get(payload.id);
-    pending.delete(payload.id);
-    if (payload.error) cb.reject(new Error(payload.error.message));
-    else cb.resolve(payload.result);
-  };
-
-  await send('Page.enable');
-  await send('Runtime.enable');
-
-  console.log('Navigating to game...');
-  await send('Page.navigate', { url: `http://127.0.0.1:${serverPort}/?debug` });
-
-  // Wait for loading veil to lift
-  for (let i = 0; i < 60; i++) {
-    const lifted = await evaluate(`Boolean(document.querySelector('#loading-veil.done'))`);
-    if (lifted) break;
-    await wait(250);
-  }
-  await wait(500);
-
-  // Set name, open Solo menu, and click Tutorial
-  await evaluate(`(() => {
-    const nameInput = document.querySelector('#player-name');
-    if (nameInput) nameInput.value = 'Spellblade';
-    for (const f of document.querySelectorAll('input[type="text"], #player-name')) f.value = 'Spellblade';
-    document.querySelector('#solo-button')?.click();
-  })()`);
-  await wait(400);
-  await evaluate(`(() => {
-    document.querySelector('#tutorial-mode')?.click();
-  })()`);
-
-  for (let i = 0; i < 60; i++) {
-    const active = await evaluate(`Boolean(window.__ssTutorial?.director?.state === 'running')`);
-    if (active) break;
-    await wait(250);
-  }
-  console.log('Tutorial session running!');
-
-  // Wait for arena gate
-  for (let i = 0; i < 60; i++) {
-    const gateHidden = await evaluate(`document.querySelector('#arena-gate')?.classList.contains('hidden')`);
-    if (gateHidden) break;
-    await wait(250);
-  }
-  await wait(800);
-
-  // Install autopilot in the browser page
-  console.log('Installing in-browser authentic continuous autopilot...');
-  const initAutopilot = await evaluate(`(async () => {
+  const ready = await game.evaluate(`(async () => {
     const { GREENER_ROUTE, greenerOpeningProgress } = await import('/shared/worlds/greenerPastures.mjs');
     const { inMillLane, millLaneStep } = await import('/shared/worlds/greenerParkour.mjs');
     const { SWORD_STRIKE_TIMES } = await import('/shared/src/combat.mjs');
+    const session = window.__ssTutorial, host = window.__ssLink.local, runtime = window.__ssRuntime;
 
-    const session = window.__ssTutorial;
-    const host = window.__ssLink.local;
-    const runtime = window.__ssRuntime;
-
-    if (!session || !host || !runtime) return { ok: false, error: 'Missing runtime references' };
-
-    runtime.input.enabled = true;
-    runtime.input.pointerLocked = true;
-    const currentIntent = { forward: 0, right: 0, jump: false, sprint: false };
-    runtime.input.touch = { movement: () => currentIntent, setActive() {} };
+    // --- the hands: events on the page, by the game's own bindings ---
+    const canvas = document.querySelector('#game-canvas');
+    const codeOf = (action) => runtime.input.bindings[action][0];
+    const held = new Set();
+    const send = (code, down) => {
+      const button = /^Mouse(\d)$/.exec(code)?.[1];
+      canvas.dispatchEvent(button !== undefined
+        ? new MouseEvent(down ? 'mousedown' : 'mouseup', { button: Number(button), bubbles: true, cancelable: true })
+        : new KeyboardEvent(down ? 'keydown' : 'keyup', { code, key: code, bubbles: true, cancelable: true }));
+    };
+    const hold = (action, down) => {
+      const code = codeOf(action);
+      if (held.has(code) === Boolean(down)) return;
+      down ? held.add(code) : held.delete(code);
+      send(code, down);
+    };
+    const tap = (code) => { send(code, true); setTimeout(() => send(code, false), 70); };
+    const tapAction = (action) => tap(codeOf(action));
+    const look = (yaw, pitch) => {
+      const { input } = runtime, turn = Math.atan2(Math.sin(yaw - input.yaw), Math.cos(yaw - input.yaw));
+      document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true,
+        movementX: Math.round(-turn / 0.00235 / input.look.mouse), movementY: Math.round(-(pitch - input.pitch) / 0.0021 / input.look.mouse) }));
+    };
 
     const path = GREENER_ROUTE.openingPath;
     const along = path.map((point, k) => path.slice(1, k + 1).reduce((sum, next, j) => sum + Math.hypot(next.x - path[j].x, next.z - path[j].z), 0));
@@ -194,25 +62,38 @@ try {
     const state = {
       startedAt: performance.now(),
       lastBeat: '',
+      beatAt: 0, lastEnter: -10, presses: [], began: host.now(), walkAt: null, lookAt: null,
       lastAttack: -10,
       lastCast: -10,
       laneMind: {},
+      facts: new Set(),
       log: [],
       milestones: {},
       running: true,
       error: null,
     };
 
+    // A retry from the checkpoint (a fall, or Rival lost to the ravine) lets go of every key (onRestore → releaseInputs),
+    // and a key held through it does nothing until it is let go (InputController's blockedKeys): the hands come off the
+    // keys, as a player's would after a fall, and press again what they still mean to hold. Each retry is written down.
+    state.retries = [];
+    const retry = session.retry.bind(session);
+    session.retry = (options = {}) => {
+      const p = host.player, r = host.room?.players?.get(session.rivalId);
+      state.retries.push({ at: +host.now().toFixed(1), beat: session.director.current?.id, why: session.rivalFell ? 'rival-fell' : p.alive ? 'other' : 'player-fell',
+        ...options, me: [p.position.x, p.position.y, p.position.z].map(Math.round), rival: r && [r.position.x, r.position.y, r.position.z].map(Math.round) });
+      const result = retry(options);
+      for (const code of held) send(code, false);
+      held.clear();
+      return result;
+    };
+
     function guard(down) {
-      if (runtime.input.guardHeld !== down) {
-        runtime.input.setGuard(down);
-      }
+      hold('guard', down);
     }
 
     function attack(down) {
-      if (runtime.input.attackHeld !== down) {
-        runtime.input.setAttack(down);
-      }
+      hold('attack', down);
     }
 
     function step() {
@@ -228,6 +109,8 @@ try {
       const r = host.room?.players?.get(session.rivalId);
 
       if (!beat || !p || !r) return;
+      // (written down as they come: a retry from a checkpoint starts the director's own record again from there)
+      for (const fact of session.director.facts) state.facts.add(fact);
 
       const freshBeat = beat.id !== state.lastBeat;
       if (freshBeat) {
@@ -239,7 +122,7 @@ try {
           +r.position.z.toFixed(1),
           +Math.hypot(r.position.x - p.position.x, r.position.z - p.position.z).toFixed(1)
         ]);
-        state.lastBeat = beat.id;
+        state.lastBeat = beat.id; state.beatAt = now;
         state.milestones[beat.id] = {
           time: now,
           playerZ: p.position.z,
@@ -249,12 +132,13 @@ try {
         };
       }
 
-      // If dialogue continue button is active, complete dialogue (natural player advancing dialogue)
-      if (beat.kind === 'dialogue' && beat.presentation !== 'reactive') {
-        session.director.completeDialogue(session.director.cue);
-        const continueBtn = document.querySelector('[data-tutorial-continue]');
-        if (continueBtn && !continueBtn.hidden) continueBtn.click();
+      // a line that waits is read for a moment and answered with Enter; one that flows is left to
+      if (beat.kind === 'dialogue' && beat.presentation === 'blocking' && now - state.beatAt > 0.7 && now - state.lastEnter > 0.5) {
+        state.lastEnter = now; state.presses.push(beat.id);
+        tap('Enter');
       }
+      if (session.allows('move', false) && state.walkAt === null) state.walkAt = now - state.began;
+      if (session.allows('look', false) && state.lookAt === null) state.lookAt = now - state.began;
 
       let forward = 0, right = 0, sprint = false, jump = false;
       let yaw = p.yaw, pitch = 0;
@@ -265,7 +149,6 @@ try {
 
       if (beat.id === 'look-prompt') {
         yaw += 0.04;
-        runtime.input.turn(0.04, 0);
       } else if (['approach', 'stamina'].includes(beat.segment)) {
         const gate = path.find((point, k) => k > 0 && k < path.length - 1 && along[k] > greenerOpeningProgress(p.position) + 2.5);
         if (gate) { dx = gate.x - p.position.x; dz = gate.z - p.position.z; }
@@ -340,7 +223,7 @@ try {
           if (session.allows('dash', false)) {
             forward = 1; jump = p.grounded;
             if (!p.grounded && p.velocity.y <= 0) {
-              runtime.input.dash();
+              tapAction('dash');
             }
           } else {
             forward = 0;
@@ -349,9 +232,8 @@ try {
         if (['fireball', 'counterfire'].includes(beat.segment) && now - state.lastCast > 4.1) {
           yaw = Math.atan2(-(r.position.x - p.position.x), -(r.position.z - p.position.z));
           pitch = -0.04;
-          runtime.input.yaw = yaw;
-          runtime.input.pitch = pitch;
-          runtime.input.cast();
+          look(yaw, pitch);
+          tapAction('spell');
           state.lastCast = now;
         }
       }
@@ -363,7 +245,7 @@ try {
         const theirs = r.attackActive ? r.attackStartedAt + (SWORD_STRIKE_TIMES[r.attackNextStrike] ?? Infinity) : Infinity;
         const guarding = now >= p.staggerUntil && r.attackActive && now - r.attackStartedAt > 0.27 && theirs < mine && dist < 3.2;
         guard(guarding);
-        if (runtime.input.attackHeld && !p.attackActive && now >= p.staggerUntil) {
+        if (held.has(codeOf('attack')) && !p.attackActive && now >= p.staggerUntil) {
           attack(false);
         } else {
           attack(!guarding);
@@ -376,132 +258,64 @@ try {
         forward = 1;
       }
 
-      // Apply forward, right, sprint, jump, yaw, pitch to runtime.input
-      runtime.input.yaw = yaw;
-      runtime.input.pitch = pitch;
-      currentIntent.forward = forward;
-      currentIntent.right = right;
-      currentIntent.sprint = sprint;
-      currentIntent.jump = jump;
-      runtime.input.blockedKeys.clear();
+      state.controls = { forward: +forward.toFixed(2), sprint, jump, running: state.running, held: [...held] };
+      look(yaw, pitch);
+      hold('forward', forward > 0.1); hold('back', forward < -0.1);
+      hold('right', right > 0.35); hold('left', right < -0.35);
+      hold('sprint', sprint && forward > 0.1); hold('jump', jump);
     }
 
-    state.timer = setInterval(step, 1000 / 30);
-    window.__ssContinuousAutopilot = state;
-    return { ok: true };
+    state.timer = setInterval(() => { try { step(); } catch (error) { state.error = String(error.stack ?? error); clearInterval(state.timer); } }, 1000 / 30);
+    window.__ssPlaythrough = state;
+    return true;
   })()`);
+  assert.equal(ready, true);
 
-  console.log('Autopilot initialization result:', initAutopilot);
-  assert.equal(initAutopilot.ok, true);
-
-  // Monitor progress and capture authentic gameplay screenshots along the way
-  const capturedMilestones = new Set();
-  const captureTargets = [
-    { beat: 'look-prompt', filename: '01-continuous-look.png', label: 'Look prompt' },
-    { beat: 'walk-prompt', filename: '02-continuous-walk-gate.png', label: 'Walk Gate A waypoint' },
-    { beat: 'sprint-prompt', filename: '03-continuous-sprint.png', label: 'Sprint & stamina' },
-    { beat: 'attack-prompt', filename: '04-continuous-attack.png', label: 'Sword strike' },
-    { beat: 'guard-prompt', filename: '05-continuous-guard.png', label: 'Guard deflection' },
-    { beat: 'health-regen-prompt', filename: '06-continuous-health-regen.png', label: 'Health regeneration' },
-    { beat: 'jump-arrival', filename: '07-continuous-stile-jump.png', label: 'Stile wall jump approach' },
-    { beat: 'fireball', filename: '08-continuous-fireball.png', label: 'Fireball projectile' },
-    { beat: 'bridge-dash', filename: '09-continuous-bridge-dash.png', label: 'Bridge chasm airborne dash' },
-    { beat: 'duel-terms', filename: '10-continuous-final-duel.png', label: 'Final duel combat' },
-    { beat: 'rival-defeat', filename: '11-continuous-rival-defeated.png', label: 'Rival defeated' },
-    { beat: 'title-ending', filename: '12-continuous-ending.png', label: 'Tutorial completed' },
-  ];
-
-  let completed = false;
-  const startTime = Date.now();
-  const maxWaitMs = 420000; // 7 minutes max for full continuous playthrough
-  let lastProgressLog = 0;
-
-  while (Date.now() - startTime < maxWaitMs) {
-    const status = await evaluate(`(() => {
-      const s = window.__ssTutorial;
-      const h = window.__ssLink.local;
-      const p = h?.player;
-      const r = h?.room?.players?.get(s?.rivalId);
-      const auto = window.__ssContinuousAutopilot;
-      const wp = document.querySelector('.rival-waypoint');
-      return {
-        directorState: s?.director?.state,
-        currentBeat: s?.director?.current?.id,
-        currentSegment: s?.director?.current?.segment,
-        factsCount: s?.director?.facts?.size ?? 0,
-        playerPos: p?.position ? { x: +p.position.x.toFixed(1), z: +p.position.z.toFixed(1) } : null,
-        playerHealth: p?.health ? +p.health.toFixed(1) : 0,
-        rivalPos: r?.position ? { x: +r.position.x.toFixed(1), z: +r.position.z.toFixed(1) } : null,
-        rivalHealth: r?.health ? +r.health.toFixed(1) : 0,
-        rivalMode: s?.rival?.mode,
-        waypointText: wp ? wp.textContent.replace(/\\s+/g, ' ').trim() : null,
-        waypointVisible: wp ? (!wp.hidden && wp.offsetWidth > 0) : false,
-      };
+  // a picture of each lesson, taken as it comes
+  const PICTURES = ['look-prompt', 'another-like-you', 'quite-a-distance', 'sprint-prompt', 'reach-rival', 'say-hello', 'attack-prompt', 'guard-prompt',
+    'jump-prompt', 'fireball-prompt', 'dash-prompt', 'final-opening', 'defeat-rival'];
+  const taken = new Set();
+  const from = Date.now();
+  let status, lastTold = 0, stuckOn = null, stuckSince = 0, toldRetries = 0;
+  for (;;) {
+    status = await game.evaluate(`(() => {
+      const s = window.__ssTutorial, a = window.__ssPlaythrough, p = s.host.player, r = s.host.room.players.get(s.rivalId);
+      return { state: s.director.state, beat: s.director.current?.id, segment: s.director.current?.segment, error: a.error, retries: a.retries, controls: a.controls, running: a.running,
+        me: [p.position.x, p.position.z, p.health].map(Math.round), rival: r && [r.position.x, r.position.z, r.health].map(Math.round), mode: s.rival.mode,
+        hint: document.querySelector('[data-tutorial-prompt]')?.textContent, marker: [...document.querySelectorAll('#rival-waypoint:not(.hidden)')].map((e) => e.textContent.trim().replace(/\\s+/g, ' ')).join('') };
     })()`);
-
-    if (Date.now() - lastProgressLog > 4000) {
-      lastProgressLog = Date.now();
-      console.log(`[Progress ${((Date.now() - startTime) / 1000).toFixed(0)}s] Beat: ${status.currentBeat} | Seg: ${status.currentSegment} | P(${status.playerPos?.x}, ${status.playerPos?.z}, HP:${status.playerHealth}) | R(${status.rivalPos?.x}, ${status.rivalPos?.z}, HP:${status.rivalHealth}, mode:${status.rivalMode}) | WP: "${status.waypointText}"`);
-    }
-
-    for (const target of captureTargets) {
-      if (!capturedMilestones.has(target.filename) && (status.currentBeat === target.beat || status.currentSegment === target.beat)) {
-        capturedMilestones.add(target.filename);
-        console.log(`>>> Capturing milestone [${target.label}]: beat=${status.currentBeat}, pZ=${status.playerPos?.z}, rZ=${status.rivalPos?.z}, wp="${status.waypointText}"`);
-        await captureScreenshot(target.filename);
-      }
-    }
-
-    if (status.directorState === 'complete' || status.currentBeat === 'tutorial-ended') {
-      console.log('>>> Tutorial completed naturally!');
-      completed = true;
-      if (!capturedMilestones.has('12-continuous-ending.png')) {
-        await captureScreenshot('12-continuous-ending.png');
-      }
-      break;
-    }
-
-    await wait(300);
+    if (status.error) throw new Error(status.error);
+    if (status.state !== 'running') break;
+    const at = (Date.now() - from) / 1000;
+    if (status.beat !== stuckOn) { stuckOn = status.beat; stuckSince = at; }
+    if (PICTURES.includes(status.beat) && !taken.has(status.beat)) { taken.add(status.beat); await game.shot(`${String(taken.size).padStart(2, '0')}-${status.beat}.png`); }
+    if (status.retries.length > toldRetries) { for (const r of status.retries.slice(toldRetries)) console.log(`       retried from the checkpoint at ${r.beat}: ${r.why}, me ${r.me}, rival ${r.rival}`); toldRetries = status.retries.length; }
+    if (at - lastTold > 10) { lastTold = at; console.log(`${at.toFixed(0).padStart(4)} s  ${status.segment} / ${status.beat}  me ${status.me}  rival ${status.rival} (${status.mode})  ${status.marker}  ${status.running ? '' : '[driver stopped] '}${JSON.stringify(status.controls)}  ${status.hint ?? ''}`); }
+    if (at - stuckSince > 150 || at > LIMIT_SEC) { await game.shot('stuck.png'); throw new Error(`No way on from ${status.segment} / ${status.beat} after ${(at - stuckSince).toFixed(0)} s: ${JSON.stringify(status)}`); }
+    await wait(250);
   }
+  await wait(1500);
+  await game.shot('99-ending.png');
 
-  // Get final state & earned facts
-  const summary = await evaluate(`(() => {
-    const s = window.__ssTutorial;
-    const h = window.__ssLink.local;
-    const auto = window.__ssContinuousAutopilot;
-    clearInterval(auto?.timer);
-    return {
-      directorState: s?.director?.state,
-      facts: Array.from(s?.director?.facts ?? []),
-      movementFacts: Array.from(s?.movement?.facts ?? []),
-      logCount: auto?.log?.length ?? 0,
-      logTail: auto?.log?.slice(-10) ?? [],
-      player: h?.player ? { alive: h.player.alive, health: h.player.health, pos: h.player.position } : null,
-      rival: h?.room?.players?.get(s?.rivalId) ? { alive: false, health: h.room.players.get(s.rivalId).health, pos: h.room.players.get(s.rivalId).position } : null,
-    };
+  const done = await game.evaluate(`(() => {
+    const s = window.__ssTutorial, a = window.__ssPlaythrough;
+    clearInterval(a.timer);
+    return { state: s.director.state, facts: [...new Set([...a.facts, ...s.director.facts])], presses: a.presses, walkAt: a.walkAt, lookAt: a.lookAt, retries: a.retries,
+      ending: document.querySelector('[data-tutorial-line]').textContent };
   })()`);
-
-  console.log('=== Continuous Playthrough Summary ===');
-  console.log('Director State:', summary.directorState);
-  console.log('Total Facts Earned:', summary.facts.length);
-  console.log('Player:', summary.player);
-  console.log('Rival:', summary.rival);
-  console.log('Key Facts:');
-  for (const f of [
-    'player-looked', 'approach-progress', 'player-winded', 'stamina-recovered',
-    'sword-contact', 'successful-guard', 'health-regenerated', 'duel-first-knockdown',
-    'rival-downed', 'jump-crossed', 'fireball-hit', 'dash-used', 'bridge-crossed',
-    'rival-guard-broken', 'rival-defeated', 'departure-complete'
-  ]) {
-    console.log(`  - ${f}: ${summary.facts.includes(f) ? 'EARNED NATURALLY' : 'MISSING'}`);
-  }
-
-  assert.equal(completed, true, 'Continuous playthrough did not reach completion in time');
-  assert.equal(summary.directorState, 'complete', 'Director state must be complete');
-  console.log('AUTHENTIC CONTINUOUS PLAYTHROUGH SUCCEEDED 100%!');
-
+  const OBJECTIVES = ['player-looked', 'approach-progress', 'sprint-started', 'stamina-recovered', 'sword-contact', 'successful-guard', 'health-regenerated',
+    'rival-downed', 'jump-crossed', 'fireball-hit', 'bridge-crossed', 'rival-guard-broken', 'rival-defeated', 'departure-complete'];
+  const missing = OBJECTIVES.filter((fact) => !done.facts.includes(fact));
+  const early = done.presses.filter((id) => ['greeting', 'exemplary', 'you-did', 'greener-pastures', 'much-to-do', 'need-look-around', 'nothing-of-value', 'truly-look-around',
+    'look-ah', 'still-nothing', 'another-like-you', 'introduce-yourself', 'he-may-introduce', 'also-walk', 'quite-a-distance', 'run-faster', 'reminding-me', 'think-more'].includes(id));
+  console.log(`Ended: ${done.state} in ${((Date.now() - from) / 1000).toFixed(0)} s. Looking from ${done.lookAt?.toFixed(1)} s, walking from ${done.walkAt?.toFixed(1)} s.`);
+  console.log(`Continue pressed ${done.presses.length} times, ${early.length} of them before the Sprint lesson (${early.join(', ')}).`);
+  console.log(`"${done.ending}"`);
+  console.log(done.retries.length ? `Retried ${done.retries.length} time(s): ${JSON.stringify(done.retries)}` : 'Never sent back to a checkpoint.');
+  assert.equal(done.state, 'complete');
+  if (!FROM) assert.deepEqual(missing, [], 'every objective was met by playing');
+  assert.deepEqual(game.errors, [], 'nothing broke on the page');
+  console.log('The tutorial can be finished by ordinary play.');
 } finally {
-  try { socket?.close(); } catch {}
-  try { chrome?.kill('SIGKILL'); } catch {}
-  try { server?.kill('SIGKILL'); } catch {}
+  await game.close();
 }

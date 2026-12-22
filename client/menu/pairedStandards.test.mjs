@@ -44,8 +44,10 @@ test('Dedicated Siege Blades hub uses cohesive panoramic artwork and Modes of Me
  assert.ok(html.includes('id="siege-skill-detail-card"'));
  assert.ok(section('rooms-menu').includes('data-siege-field="clash"'));
  assert.ok(section('private-menu').includes('data-private-clash'));
- for(const screenId of ['solo-menu','siege-blades-menu','breakthrough-menu','rooms-menu','private-menu'])
+ for(const screenId of ['solo-menu','breakthrough-menu','rooms-menu','private-menu'])
   assert.ok(section(screenId).includes('data-identity-bar'),`${screenId} must use compact identity bar`);
+ // the Siege Blades hub dropped its duplicate identity bar (PR #573); a blank name gets a numbered guest identity
+ assert.ok(!siege.includes('data-identity-bar'),'Siege Blades hub carries no second identity bar');
  const mettle=section('breakthrough-menu');
  const indiv=mettle.indexOf('>INDIVIDUAL PURSUITS<'),team=mettle.indexOf('>TEAM BATTLES<');
  assert.ok(indiv>0&&team>indiv);

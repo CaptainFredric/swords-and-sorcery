@@ -30,7 +30,7 @@ export function biByeDesktopInstruments(b, now = 0, { bindings = registry.defaul
       key: 'LMB',
       label: combat.primary.label,
       remaining: b.sweep ? sweep.remaining : upperReady,
-      total: b.sweep ? sweep.total : BI_BYE_WEAPONS.upperRecock,
+      total: b.sweep ? sweep.total : (b.upperRecockSec ?? BI_BYE_WEAPONS.upperRecock),
       busy: Boolean(b.sweep),
     },
     secondary: {
@@ -39,7 +39,7 @@ export function biByeDesktopInstruments(b, now = 0, { bindings = registry.defaul
         ? (b.mainBoltLoaded !== false ? (sweep.remaining > .01 ? 'II LOCKED' : 'BOLT II') : 'RELOAD')
         : (b.mode === 'DEPLOYED' ? `${b.weaponFocus === 'MAIN' ? 'UPPER' : 'MAIN'} FOCUS` : 'BOLT II'),
       remaining: Math.max(reloadLeft, sweep.remaining),
-      total: reloadLeft > sweep.remaining ? BI_BYE_WEAPONS.heavyReload : sweep.total,
+      total: reloadLeft > sweep.remaining ? (b.reloadSec ?? BI_BYE_WEAPONS.heavyReload) : sweep.total,
       focusKey,
       focusAvailable: b.mode === 'DEPLOYED',
       focusTarget: b.weaponFocus === 'MAIN' ? 'UPPER' : 'MAIN',
@@ -58,7 +58,11 @@ export function biByeDesktopInstruments(b, now = 0, { bindings = registry.defaul
 }
 
 export function biByeHudView(local, snapshot, now, { bindings = registry.defaultBindings(), touch = false, view = 'third' } = {}) {
-  const b = snapshot?.bibyeBallista;
+  const b = local?.operatingBallistaId
+    ? (snapshot?.machines?.find(m => m?.id === local.operatingBallistaId) ?? snapshot?.bibyeBallista)
+    : (snapshot?.bibyeBallista && !snapshot.bibyeBallista.operatorId && snapshot.bibyeBallista.mode !== 'DESTROYED' && !snapshot.bibyeBallista.retired
+      ? snapshot.bibyeBallista
+      : (snapshot?.machines?.find(m => m && (m.kind === 'ballista' || m.weaponFocus !== undefined) && !m.operatorId && m.mode !== 'DESTROYED' && !m.retired) ?? snapshot?.bibyeBallista));
   if (!local?.alive || !b || b.mode === 'DESTROYED') return null;
   const key = action => bindings[action]?.[0] ? keyLabel(bindings[action][0]) : 'UNBOUND';
   if (!local.operatingBallistaId) {
@@ -106,7 +110,7 @@ export function biByeHudView(local, snapshot, now, { bindings = registry.default
     ? ' · RMB prime/fire II (hold both: BOTH)' : '';
   const fireHint=b.sweep?.kind==='single'?'LMB locked during sweep'
     : b.sweep?.kind==='skill'?
-      (b.sweep.phase==='settle'?'LMB settling':'LMB stop & fire')
+      (b.sweep.phase==='settle'?'LMB settling':b.sweep.fireWantedAt!=null?'LMB coming round to fire':'LMB fire at the crosshair')
     : 'LMB '+(tray.primary.label==='BOLT I'?'Bolt I':tray.primary.label);
   const controls = touch ? `${view==='clear'?'ZOOM · VIEW to return':view==='sight'?'SIGHT · VIEW ↑ zoom':'SIEGE VIEW · VIEW ↑ zoom'} · ${tray.primary.label} · SWEEP · SKILL${tray.secondary?' · BOTH':''}`
     : `${fireHint} · [${key('siegeSweep')}] Sharp Turn${heavyHint} · [${key('siegeSkill')}] Skill · ${deployment}${focus}[${key('siegeView')}] View · [SHIFT+${key('siegeView')}] CLEAR · [${key('interact')}] Leave`;

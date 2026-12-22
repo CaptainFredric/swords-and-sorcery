@@ -47,9 +47,9 @@ async function snap(){return evalInBrowser(`(() => {
  return {room:s?.roomCode,mode:s?.mode,roomState:s?.roomState,ops,actorIds,actualPilot:ballistaPilot?{id:ballistaPilot.id,
   operator:ballistaPilot.practiceSiegeOperator,alive:ballistaPilot.alive}:null,
   ballista:s?.bibyeBallista,
-  ram:s?.soFistication,flight:s?.fightFlight,
+  ram:s?.soFistication,flight:s?.fightFlight,dragoon:s?.dragOon,
   me:window.__ssRuntime?.localAuth?{alive:window.__ssRuntime.localAuth.alive,health:window.__ssRuntime.localAuth.health,
-   position:window.__ssRuntime.localAuth.position,yaw:window.__ssRuntime.localAuth.yaw}:null,
+   position:window.__ssRuntime.localAuth.position,yaw:window.__ssRuntime.localAuth.yaw,maxHealth:window.__ssRuntime.localAuth.maxHealth}:null,
   spawn:live?.world?.spawnPoints?.[0]??null,
   hostileStatus:document.querySelector('#practice-hostile-status')?.textContent,
   rejections:window.__practiceRejections??[]};
@@ -60,7 +60,7 @@ async function shot(name){
 }
 const record={};
 try{
- const target=await until(async()=>{const r=await fetch('http://127.0.0.1:9249/json/list');return (await r.json()).find(x=>x.type==='page');},'Chrome remote debugging',180);
+ const target=await until(async()=>{const r=await fetch('http://127.0.0.1:9249/json/list');return (await r.json()).find(x=>x.type==='page');},'Chrome remote debugging',430);
  ws=new WebSocket(target.webSocketDebuggerUrl);
  await new Promise((resolve,reject)=>{ws.onopen=resolve;ws.onerror=reject;});
  ws.onmessage=e=>{
@@ -214,7 +214,7 @@ try{
  const skillChoices=await evalInBrowser(`(() => {
   const machine=document.querySelector('#practice-hostile-machine');
   const skill=document.querySelector('#practice-hostile-skill'),out={};
-  for(const id of ['bi-bye-llista','so-fist-ication','fight-and-flight']){
+  for(const id of ['bi-bye-llista','so-fist-ication','fight-and-flight','drag-oon']){
     machine.value=id;machine.dispatchEvent(new Event('change',{bubbles:true}));
     out[id]=[...skill.options].map(option=>option.value);
   }
@@ -227,10 +227,12 @@ try{
    ['auto','beatToThePunch','longArmToTheJaw','hellpingHand']);
  assert.deepEqual(skillChoices['fight-and-flight'],
    ['auto','fireAwayRightHere','narrowToOne','doNotStopMyAscension']);
+ assert.deepEqual(skillChoices['drag-oon'],['auto','razeThePasture','flightLikeHell','brimmingWithPotential']);
  const choices=[
   ['bi-bye-llista','Ballistefan','ballista'],
   ['so-fist-ication','Sir Uppercuff','ram'],
-  ['fight-and-flight','Mr. Donte Shoot','flight']
+  ['fight-and-flight','Mr. Donte Shoot','flight'],
+  ['drag-oon','Life Removal Service','dragoon']
  ];
  for(const [machine,name,field] of choices){
   // Summoning is refused for a dead player and placed relative to where the
@@ -263,6 +265,12 @@ try{
    evidence=await until(async()=>{const s=await snap(),b=s.ram;
     return b&&Math.hypot(b.x-first.ram.x,b.z-first.ram.z)>.5?s:null;
    },'Sir Uppercuff: real wheel-driven movement',120);
+  }else if(field==='dragoon'){
+   evidence=await until(async()=>{const s=await snap(),b=s.dragoon;
+    return b?.flightLikeHell?.active&&!b.grounded&&b.fuel<100&&s.me?.health<100?s:null;
+   },'Life Removal Service: airborne inferno inflicts real damage',180);
+   assert.equal(evidence.dragoon.skill.id,'flightLikeHell');
+   record.dragoonExposure={health:evidence.me.health,maxHealth:evidence.me.maxHealth,fuel:evidence.dragoon.fuel};
   }else{
    evidence=await until(async()=>{const s=await snap(),b=s.flight;
     // Formidable pilots deliberately make low rotor passes. Verify actual

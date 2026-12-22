@@ -55,7 +55,7 @@ test('sound feedback honors mute, zero effects, zero master and suspended audio 
   assert.equal(playArmorySound({ running: false }, 'vortex'), null);
 });
 
-test('an ultimate\'s showcase is given its whole length before the model is restored; a spell its short gesture', () => {
+test('an ultimate\'s showcase is given its whole length before the model is restored; and so is a spell\'s', () => {
   const lengths = [];
   const selection = createArmorySelection({
     play: () => null, preview: () => {}, restore: () => {},
@@ -64,5 +64,5 @@ test('an ultimate\'s showcase is given its whole length before the model is rest
   selection.select('chivalry', 'sunder', () => {});
   selection.select('fireball', 'fireball', () => {});
   assert.ok(lengths[0] > 9000, `Spells & Chivalry ${lengths[0]} ms`);
-  assert.equal(lengths[1], 1500);
+  assert.ok(lengths[1] > 3000 && lengths[1] < 5000, `Fireball ${lengths[1]} ms`);
 });

@@ -1,4 +1,6 @@
-"""Cape textures for the earned emblems (run after build_source.py, on the built source).
+"""(Retired: the game now sews earned emblems on at run time, client/game/emblemCloth.mjs, and reads none of these.)
+
+Cape textures for the earned emblems (run after build_source.py, on the built source).
 
     blender <source.blend> --background --factory-startup --python-exit-code 1 \
       --python tools/blender/characters/spellblade/rodin/emblems.py -- --out client/assets/heraldry

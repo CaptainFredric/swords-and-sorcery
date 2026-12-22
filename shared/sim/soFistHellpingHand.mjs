@@ -15,11 +15,22 @@ const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 export const HELLPING=Object.freeze({crushSeconds:4,reach:2.25,openSeconds:1,
   // A short, deliberate hand-assisted hop, not a three-second floating carriage.
   vaultSeconds:1.05,vaultForward:3.65,vaultBackward:2.65,vaultHeight:.92,
-  vaultAimRadians:.22,braceTurnRate:.72,cooldown:24});
+  vaultAimRadians:.22,braceTurnRate:.72,cooldown:24,
+  // a captive is drawn into the palm this fast, then hoisted off his feet; an ally steps in this fast, and is shut in
+  // the hand's compartment once its fingers have closed (Argon's hatch clip: 1.39 s, shut by 1.15)
+  drawSeconds:.35,hoist:.5,boardSeconds:.8,shutSeconds:1.15});
+/** Whether an ally is riding shut inside the fist now. */
+export const hellpingShutIn=(h,now)=>h?.phase==='transport'&&now-h.at>=HELLPING.shutSeconds;
 const site=(b,y,z)=>soFistUpperPoint(soFistFrame(b),b,[0,y*SO_FIST_SCALE,z*SO_FIST_SCALE]);
 export const hellpingPalm=b=>site(b,.34,.885);
 const palm=hellpingPalm;
-const seat=b=>site(b,.33,.715);
+export const hellpingSeat=b=>site(b,.33,.715);
+const seat=hellpingSeat;
+// Where somebody stood as the hand took him, eased onto where it holds him.
+const drawnIn=(h,held,now,seconds)=>{
+ const t=h.from?clamp((now-h.at)/seconds,0,1):1,k=t*t*(3-2*t);
+ return t>=1?held:{x:h.from.x+(held.x-h.from.x)*k,y:h.from.y+(held.y-h.from.y)*k,z:h.from.z+(held.z-h.from.z)*k};
+};
 const distance=(p,v)=>Math.hypot(p.position.x-v[0],p.position.y+postureOf(p).height*.5-v[1],p.position.z-v[2]);
 const near=(b,p,r=HELLPING.reach)=>distance(p,palm(b))<=r;
 const emit=(room,b,action,at,extra={})=>room.events.push({type:'soFistHellping',machineId:b.id,action,at,...extra});
@@ -81,7 +92,7 @@ export function boardHellpingHand(room,b,p,now){
  if(!b||!b.operatorId||b.skill?.id!=='hellpingHand'||b.hellping?.phase!=='open'||
     !eligible(p,b)||!areAllies(room,b.operatorId,p.id)||!near(b,p,3)||
     b.fistMounted===false||(b.components?.Fist?.health??0)<=0)return false;
- b.hellping={phase:'transport',targetId:p.id,at:now};
+ b.hellping={phase:'transport',targetId:p.id,at:now,from:{...p.position}};
  p.hellpingCarriedBy=b.id;p.velocity={x:0,y:0,z:0};
  emit(room,b,'passengerBoarded',now,{passengerId:p.id});return true;
 }
@@ -154,7 +165,7 @@ export function requestHellpingHand(room,b,p,now){
    }
    emit(room,b,'guarded',now,{targetId:victim.id});return null;
   }
-  b.hellping={phase:'grasp',targetId:victim.id,at:now,lastAt:now};
+  b.hellping={phase:'grasp',targetId:victim.id,at:now,lastAt:now,from:{...victim.position}};
   victim.hellpingCapturedBy=b.id;
   interruptHitActions(room,victim,b.operatorId,now,'hellping-capture');
   // Clear held input at the actual grasp. The wire gate prevents subsequent
@@ -188,8 +199,8 @@ export function stepHellpingHand(room,b,dt,now){
   const crushAt=h.at+1;
   const interval=clamp(now-Math.max(crushAt,h.lastAt??crushAt),0,dt);
   const q=palm(b),height=postureOf(p).height;
-  p.position={x:q[0],y:Math.max(b.y,q[1]-height*.5),z:q[2]};
-  p.velocity={x:0,y:0,z:0};p.staggerUntil=Math.max(p.staggerUntil??0,now+.16);
+  p.position=drawnIn(h,{x:q[0],y:Math.max(b.y,q[1]-height*.5),z:q[2]},now,HELLPING.drawSeconds);
+  p.velocity={x:0,y:0,z:0};p.grounded=false;p.staggerUntil=Math.max(p.staggerUntil??0,now+.16);
   if(interval>0)applyDamage(room,b.operatorId,p.id,(p.maxHealth??100)*.25*interval,
     'hellping-crush',now,null,{ongoing:true});
   h.lastAt=now;
@@ -203,7 +214,7 @@ export function stepHellpingHand(room,b,dt,now){
    releaseHellpingHand(room,b,now,{force:true});return;
   }
   const q=seat(b),height=postureOf(p).height;
-  p.position={x:q[0],y:q[1]-height*.5,z:q[2]};
+  p.position=drawnIn(h,{x:q[0],y:q[1]-height*.5,z:q[2]},now,HELLPING.boardSeconds);
   p.velocity={x:0,y:0,z:0};p.grounded=false;
   // No stagger or attack cancellation: passengers can still fight.
  }else if(h.phase==='vault'){

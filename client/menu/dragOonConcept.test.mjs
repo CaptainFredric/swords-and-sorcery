@@ -3,12 +3,11 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {siegeArmoryView} from './siegeArmoryView.mjs';
 
-test('Drag-oon is a reserved Workshop concept, not a selectable machine', () => {
+test('the Workshop tabs include all five regular siege machines including DRAG-OON', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   const nav = html.match(/<nav class="siege-machine-nav"[^>]*>([\s\S]*?)<\/nav>/)?.[1];
   assert.ok(nav, 'Workshop machine navigation exists');
-  assert.deepEqual([...nav.matchAll(/data-siege-tab="([^"]+)"/g)].map(match => match[1]), ['soFist', 'biBye', 'fightFlight']);
-  assert.match(nav, /<div class="siege-tab-future" id="siege-future-drag-oon"[^>]*>[\s\S]*?DRAG-OON[\s\S]*?FUTURE CONCEPT[\s\S]*?<\/div>/);
-  assert.equal(siegeArmoryView().length, 3);
-  assert.ok(!siegeArmoryView().some(machine => /drag.?oon/i.test(machine.id)));
+  assert.deepEqual([...nav.matchAll(/data-siege-tab="([^"]+)"/g)].map(match => match[1]), ['soFist', 'biBye', 'fightFlight', 'medescision', 'dragOon']);
+  assert.equal(siegeArmoryView().length, 5);
+  assert.ok(siegeArmoryView().some(machine => machine.id === 'dragOon'));
 });

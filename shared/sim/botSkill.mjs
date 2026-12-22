@@ -7,9 +7,10 @@
 // watching would (when a swing began and which strike is next, a spell in flight, who is reeling), never their
 // buttons or their stamina.
 //
-// The Knight is the rival as it has always fought (every new judgment off); the Squire is slower and makes
-// mistakes; the Champion and the Spellblade are better at the game, the Spellblade the best a knight plays it: the
-// closest thing to how the Spellblade himself fights.
+// Every rung is an opponent: none stands about waiting to be beaten. The Squire commits too long, guards late and gives
+// plain openings between short exchanges: a first foe to learn on. The Knight fights soundly and learns a little from
+// what is done to him. The Champion judges distance, answers what he has stopped, and does not repeat a mistake long.
+// The Spellblade is the best a knight plays it: the closest thing to how the Spellblade himself fights.
 //
 //   reaction: [least, spread] seconds before it answers what it sees (a quick player is about a fifth of a second);
 //   think: seconds between its offensive decisions; guard: how readily it guards when threatened (times its kind's);
@@ -24,33 +25,49 @@
 //   sprintReserve: stamina it keeps back from sprinting, to guard with; mistakes: how often a swing is begun from just
 //   out of reach; aggression: how readily it presses at all; chain: [least, spread] seconds it holds its sword chain
 //   before deciding again (the whole chain is about two; a foe left open, it presses on to the end); yields: it lets
-//   its own swing go to guard, parry or step out when its foe's blow will land first (never trading a blow it loses).
+//   its own swing go to guard, parry or step out when its foe's blow will land first (how often: 1 never trades a blow
+//   it loses);
+//   bout: the shares of its exchanges meant to be one, two and three strikes; breath: [least, spread] seconds it steps
+//   off between them; measure: how well it judges how far off its foe will be when its blow would land; finish: how
+//   surely it stops a chain that has nothing left in it (its foe gone, or behind a guard); siege: how often it waits a
+//   raised guard out at the blade's edge instead of hacking at it; counter: how often it answers at once a blow its
+//   guard has stopped; timing: how far off its parries can fall (seconds); chase: how readily it runs down a foe who
+//   keeps opening ground; footing: how well it minds a drop at its own back; learn: how much it makes of what has been
+//   happening to it (botJudgment.mjs); courtesy: how far it holds back from a foe who has shown no fight at all.
 export const BOT_SKILLS = Object.freeze({
   squire: Object.freeze({
     label: 'Squire', name: 'Rival Squire', reaction: Object.freeze([0.42, 0.3]), think: 0.32, guard: 0.55, guardFloor: 0,
     parry: 0, spacing: 0, punish: 0, patience: 0, lead: 0, aimError: 0.12, dodge: 0, retreat: 0, smartUltimate: false,
-    edgeGale: 0, sprintReserve: 15, mistakes: 0.25, aggression: 0.8, chain: Object.freeze([1.9, 0.3]), yields: false,
+    edgeGale: 0, sprintReserve: 15, mistakes: 0.25, aggression: 0.8, chain: Object.freeze([1.9, 0.3]), yields: 0,
+    bout: Object.freeze([0.45, 0.35, 0.2]), breath: Object.freeze([1.2, 0.9]), measure: 0.2, finish: 0.15, siege: 0.2, counter: 0.15,
+    timing: 0.2, chase: 0.2, footing: 0.3, learn: 0.2, courtesy: 1,
   }),
   knight: Object.freeze({
     label: 'Knight', name: 'Rival Spellblade', reaction: Object.freeze([0.22, 0.2]), think: 0.18, guard: 1, guardFloor: 0,
-    parry: 0, spacing: 0, punish: 0, patience: 0, lead: 0, aimError: 0, dodge: 0, retreat: 0, smartUltimate: false,
-    edgeGale: 0, sprintReserve: 45, mistakes: 0, aggression: 1, chain: Object.freeze([1.9, 0.3]), yields: false,
+    parry: 0.08, spacing: 0.1, punish: 0.35, patience: 0.3, lead: 0.4, aimError: 0, dodge: 0, retreat: 0, smartUltimate: false,
+    edgeGale: 0, sprintReserve: 45, mistakes: 0, aggression: 1, chain: Object.freeze([1.9, 0.3]), yields: 0.4,
+    bout: Object.freeze([0.2, 0.35, 0.45]), breath: Object.freeze([0.35, 0.45]), measure: 0.6, finish: 0.6, siege: 0.5, counter: 0.5,
+    timing: 0.13, chase: 0.5, footing: 0.6, learn: 0.5, courtesy: 0.6,
   }),
   champion: Object.freeze({
     label: 'Champion', name: 'Rival Champion', reaction: Object.freeze([0.19, 0.1]), think: 0.14, guard: 1.15, guardFloor: 12,
     parry: 0.4, spacing: 0.15, punish: 0.7, patience: 0.4, lead: 0.75, aimError: 0.03, dodge: 0.35, retreat: 25,
-    smartUltimate: true, edgeGale: 0.6, sprintReserve: 45, mistakes: 0, aggression: 1, chain: Object.freeze([1.9, 0.3]), yields: true,
+    smartUltimate: true, edgeGale: 0.6, sprintReserve: 45, mistakes: 0, aggression: 1, chain: Object.freeze([1.9, 0.3]), yields: 0.85,
+    bout: Object.freeze([0.2, 0.25, 0.55]), breath: Object.freeze([0.12, 0.25]), measure: 0.9, finish: 0.85, siege: 0.75, counter: 0.8,
+    timing: 0.08, chase: 0.8, footing: 0.9, learn: 0.75, courtesy: 0.3,
   }),
   spellblade: Object.freeze({
     label: 'The Spellblade', name: 'The Spellblade', reaction: Object.freeze([0.17, 0.05]), think: 0.1, guard: 1.3, guardFloor: 15,
     parry: 0.75, spacing: 0.3, punish: 0.95, patience: 0.75, lead: 1, aimError: 0.01, dodge: 0.65, retreat: 32,
-    smartUltimate: true, edgeGale: 1, sprintReserve: 45, mistakes: 0, aggression: 1, chain: Object.freeze([1.9, 0.3]), yields: true,
+    smartUltimate: true, edgeGale: 1, sprintReserve: 45, mistakes: 0, aggression: 1, chain: Object.freeze([1.9, 0.3]), yields: 1,
     activeRead: true, // only the highest difficulty recognizes visibly live hitboxes
+    bout: Object.freeze([0.2, 0.25, 0.55]), breath: Object.freeze([0.05, 0.2]), measure: 1, finish: 0.95, siege: 0.85, counter: 0.92,
+    timing: 0.075, chase: 1, footing: 1, learn: 1, courtesy: 0.15,
   }),
 });
 
 export const BOT_SKILL_IDS = Object.freeze(Object.keys(BOT_SKILLS));
-// the rival as it has always fought
+// the rival a Bot Duel brings unless it is asked for another
 export const DEFAULT_BOT_SKILL = 'knight';
 
 /** A skill's id if it is one, or the default. */

@@ -1,6 +1,7 @@
 import { SoFisticationRenderer } from './SoFisticationRenderer.mjs';
 import { BiByeLlistaRenderer } from './BiByeLlistaRenderer.mjs';
 import { FightFlightRenderer } from './FightFlightRenderer.mjs';
+import { DragOonRenderer } from './DragOonRenderer.mjs';
 import { BiByeMotion } from './biByeMotion.mjs';
 import { fleetRenderKind } from './fleetRenderKind.mjs';
 
@@ -56,7 +57,9 @@ export class MachineFleetRenderer {
         }
         let renderer = null;
         let motion = null;
-        if (type === 'flight') {
+        if (type === 'dragoon') {
+          renderer = new DragOonRenderer(this.scene);
+        } else if (type === 'flight') {
           renderer = new FightFlightRenderer(this.scene);
         } else if (type === 'ballista') {
           renderer = new BiByeLlistaRenderer(this.scene);
@@ -69,9 +72,16 @@ export class MachineFleetRenderer {
         this.fleet.set(machine.id, entry);
       }
 
-      if (type === 'flight') {
-        const proj = (snapshot.fightFlightProjectiles || []).filter(p => p.flightId === machine.id || !p.flightId);
-        const burns = (snapshot.flightBurnZones || []).filter(b => b.flightId === machine.id || !b.flightId);
+      if (type === 'dragoon') {
+        entry.renderer.update(serverNow, machine, dt, {
+          cameraPosition: options.cameraPosition,
+          snapshotTime: snapshot.serverTime ?? serverNow,
+          local: options.playingLocally ?? true,
+          frozen: options.frozen ?? false,
+        });
+      } else if (type === 'flight') {
+        const proj = (snapshot.fightFlightProjectiles || []).filter(p => p.machineId === machine.id || p.flightId === machine.id);
+        const burns = (snapshot.flightBurnZones || []).filter(b => b.id?.startsWith?.(machine.id + '-') || b.machineId === machine.id || b.flightId === machine.id);
         entry.renderer.update(
           serverNow,
           machine,
@@ -79,12 +89,13 @@ export class MachineFleetRenderer {
           snapshot.serverTime ?? serverNow,
           burns,
           options.localAim ?? null,
-          options.operators?.get?.(machine.operatorId) ?? null
+          options.operators?.get?.(machine.operatorId) ?? null,
+          { local: options.playingLocally ?? true, frozen: options.frozen ?? false, dt }
         );
       } else if (type === 'ballista') {
         const proj = (snapshot.bibyeProjectiles || []).filter(p => p.ballistaId === machine.id || !p.ballistaId);
         entry.motion.push(machine, proj, snapshot.serverTime ?? serverNow, machine.revision ?? 0);
-        const view = entry.motion.sample(serverNow, options.playingLocally ?? true, options.frozen ?? false);
+        const view = entry.motion.sample(serverNow, options.playingLocally ?? true, options.frozen ?? false, dt);
         entry.renderer.update(view.clock, view.ballista, view.projectiles);
       } else {
         entry.motion.push(machine, [], snapshot.serverTime ?? serverNow, machine.revision ?? 0);

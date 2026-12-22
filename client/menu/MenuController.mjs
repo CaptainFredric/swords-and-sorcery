@@ -131,7 +131,8 @@ export class MenuController {
 
   siegeFormat() {
     const raw = this.storage?.getItem?.('ss-siege-format');
-    return raw === 'MATCH' ? 'MATCH' : 'ENDLESS';
+    // (a match of three rounds unless endless is chosen: what Seek a Siege and a raised room start from too)
+    return raw === 'ENDLESS' ? 'ENDLESS' : 'MATCH';
   }
 
   chooseSiegeFormat(format) {
@@ -153,11 +154,11 @@ export class MenuController {
 
   siegeMachine() {
     const raw = this.storage?.getItem?.('ss-siege-machine');
-    return ['random', 'so-fist-ication', 'bi-bye-llista', 'fight-and-flight'].includes(raw) ? raw : 'random';
+    return ['random', 'so-fist-ication', 'bi-bye-llista', 'fight-and-flight', 'medescision'].includes(raw) ? raw : 'random';
   }
 
   chooseSiegeMachine(machine) {
-    const chosen = ['random', 'so-fist-ication', 'bi-bye-llista', 'fight-and-flight'].includes(machine) ? machine : 'random';
+    const chosen = ['random', 'so-fist-ication', 'bi-bye-llista', 'fight-and-flight', 'medescision'].includes(machine) ? machine : 'random';
     this.storage?.setItem?.('ss-siege-machine', chosen);
     return chosen;
   }
@@ -198,6 +199,16 @@ export class MenuController {
     return chosen;
   }
 
+  siegeExperimentalDragOon() {
+    return this.storage?.getItem?.('ss-siege-exp-dragoon') === 'true';
+  }
+
+  chooseSiegeExperimentalDragOon(enabled) {
+    const chosen = Boolean(enabled);
+    this.storage?.setItem?.('ss-siege-exp-dragoon', String(chosen));
+    return chosen;
+  }
+
   siegeBlades(rawName, options = null) {
     const format = options?.format ?? this.siegeFormat();
     const size = (options?.teamSize !== undefined ? Number(options.teamSize) : this.siegeSize());
@@ -209,6 +220,7 @@ export class MenuController {
     const matchRounds = options?.matchRounds ?? this.siegeRounds();
     const endlessRoundCap = options?.endlessRoundCap ?? this.siegeEndlessRounds();
     const clashStarts = options?.clashStarts ?? this.siegeClashStarts();
+    const experimentalDragOon = Boolean(options?.experimentalDragOon ?? this.siegeExperimentalDragOon());
 
     return this.#withName(rawName, (name) => {
       return this.socket.startSolo('SIEGE_BLADES', name, arena, skill, team, size, {
@@ -219,6 +231,7 @@ export class MenuController {
         matchRounds,
         endlessRoundCap,
         clashStarts,
+        ...(experimentalDragOon ? { experimentalDragOon: true } : {}),
       });
     });
   }

@@ -299,3 +299,205 @@
   #menu .mettle-birds { opacity: 0; }
   #menu .siege-command:active .siege-face { transform: none; }
 }
+
+/* Practice & Tutorial: the plain iron plaque, and at its right a target on an easel. Now and then something is sent at
+   it (commandArt.mjs picks what: [data-shot]); each is a single run of transforms and opacity, from the clear corner
+   under the plaque's words, never across them. The things thrown that are not drawn here are the game's own models,
+   cut out (scripts/render-menu-cutouts.mjs). */
+#menu .practice-command { isolation: isolate; }
+#menu .practice-command .command-art {
+  --eh: 38px;
+  --ew: calc(var(--eh) * 40 / 46);
+  --er: 12px;
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  max-width: none;
+  pointer-events: none;
+  border-radius: inherit;
+  /* a little warm light where the target stands */
+  background: radial-gradient(ellipse 52px 36px at calc(100% - var(--er) - var(--ew) / 2) 62%, #c99c521c, transparent 72%);
+}
+.practice-target {
+  position: absolute;
+  right: var(--er);
+  bottom: 1px;
+  width: var(--ew);
+  height: var(--eh);
+  overflow: visible;
+  transform-origin: 50% 96%;
+}
+.practice-ground { fill: #0006; }
+.practice-easel, .practice-easel-back, .practice-ledge { fill: none; stroke-linecap: round; }
+.practice-easel { stroke: #8d6136; stroke-width: 2.3; }
+.practice-easel-back { stroke: #5a3b20; stroke-width: 2; }
+.practice-ledge { stroke: #a8743f; stroke-width: 2.1; }
+.practice-boss { transform-box: fill-box; transform-origin: 50% 50%; }
+.practice-scorch { fill: #1d120b; opacity: 0; }
+.practice-shot, .practice-burst {
+  --sw: 22px;
+  --sh: 6px;
+  position: absolute;
+  right: calc(var(--er) + var(--ew) / 2);
+  bottom: calc(1px + var(--eh) * .63);
+  width: var(--sw);
+  height: var(--sh);
+  margin: 0 calc(var(--sw) / -2) calc(var(--sh) / -2) 0;
+  opacity: 0;
+  background: center / 100% 100% no-repeat;
+}
+[data-shot] .practice-shot { animation: 1.6s linear both; }
+[data-shot="arrow"] .practice-shot {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 12'%3E%3Cpath d='M5 6h33' stroke='%237a5430' stroke-width='1.7'/%3E%3Cpath d='M37 2.6 44 6l-7 3.4z' fill='%23c9ccd0' stroke='%233a3f45' stroke-width='.6'/%3E%3Cpath d='M0 1.4 9 6 0 6z' fill='%23b3352b'/%3E%3Cpath d='M0 10.6 9 6H0z' fill='%23eadcb6'/%3E%3C/svg%3E");
+  animation-name: practice-arrow;
+}
+[data-shot="sword"] .practice-shot {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 12'%3E%3Cpath d='M14 4.3h25l4.5 1.7-4.5 1.7H14z' fill='%23dde1e6' stroke='%23545c66' stroke-width='.5'/%3E%3Cpath d='M15 6h24' stroke='%239aa3ad' stroke-width='.6'/%3E%3Crect x='11.4' y='.8' width='2.8' height='10.4' rx='.8' fill='%23c99c52'/%3E%3Crect x='4.4' y='4.6' width='7.2' height='2.8' fill='%235b3a22'/%3E%3Ccircle cx='3.2' cy='6' r='2.2' fill='%23c99c52'/%3E%3C/svg%3E");
+  animation-name: practice-sword;
+}
+[data-shot="fireball"] .practice-shot {
+  --sw: 11px;
+  --sh: 11px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 60% 45%, #fff6c8 0 18%, #ffc14a 36%, #f0661f 62%, #b8240f00 74%);
+  box-shadow: 0 0 6px 2px #ff7a2a99;
+  animation-name: practice-fireball;
+}
+/* (its tail: drawn back along the way it came) */
+[data-shot="fireball"] .practice-shot::after {
+  content: "";
+  position: absolute;
+  right: 55%;
+  top: 22%;
+  width: 20px;
+  height: 56%;
+  border-radius: 50%;
+  background: linear-gradient(90deg, #f0661f00, #ff9a3a99 70%, #ffd27acc);
+  transform: rotate(-14deg);
+  transform-origin: 100% 50%;
+}
+[data-shot="fireball"] .practice-burst {
+  --sw: 26px;
+  --sh: 26px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff1b8 0 14%, #ffad3add 30%, #e8551b88 52%, #b8240f00 70%);
+  animation: practice-burst 1.6s linear both;
+}
+[data-shot="fireball"] .practice-scorch { animation: practice-scorch 1.6s linear both; }
+[data-shot="machine"] .practice-shot, [data-shot="knight"] .practice-shot { animation-duration: 2.1s; }
+[data-shot="machine"] .practice-shot {
+  --sw: 31px;
+  --sh: 19px;
+  animation-name: practice-machine;
+}
+[data-machine="medescision"] .practice-shot { --sh: 19px; background-image: url('./assets/menu-commands/thrown-medescision.webp'); }
+[data-machine="drag-oon"] .practice-shot { --sh: 18px; background-image: url('./assets/menu-commands/thrown-drag-oon.webp'); }
+[data-machine="fight-flight"] .practice-shot { --sw: 24px; --sh: 28px; background-image: url('./assets/menu-commands/thrown-fight-flight.webp'); }
+[data-shot="knight"] .practice-shot {
+  --sw: 11px;
+  --sh: 26px;
+  background-image: url('./assets/menu-commands/thrown-knight.webp');
+  animation-name: practice-knight;
+}
+/* the target answers each at the moment it lands: a jolt for the light ones, a lean for the heavy */
+[data-shot="arrow"] .practice-target, [data-shot="sword"] .practice-target, [data-shot="fireball"] .practice-target { animation: practice-jolt 1.6s linear both; }
+[data-shot="machine"] .practice-target { animation: practice-topple 2.1s linear both; }
+[data-shot="knight"] .practice-target { animation: practice-lean 2.1s linear both; }
+
+/* arrows and swords land point first and stick a moment, quivering, then fade where they are */
+@keyframes practice-arrow {
+  0% { opacity: 0; transform: translate(-58px, 17px) rotate(-22deg); animation-timing-function: cubic-bezier(.3, .2, .6, 1); }
+  4% { opacity: 1; }
+  19% { transform: translate(-9px, 1px) rotate(-12deg); }
+  22% { transform: translate(-9px, 1px) rotate(-6deg); }
+  25% { transform: translate(-9px, 1px) rotate(-15deg); }
+  29% { transform: translate(-9px, 1px) rotate(-10deg); }
+  33%, 78% { opacity: 1; transform: translate(-9px, 1px) rotate(-12deg); }
+  100% { opacity: 0; transform: translate(-9px, 1px) rotate(-12deg); }
+}
+@keyframes practice-sword {
+  0% { opacity: 0; transform: translate(-54px, 21px) rotate(-700deg); }
+  4% { opacity: 1; }
+  12% { transform: translate(-31px, 15px) rotate(-420deg); }
+  24% { transform: translate(-9px, 2px) rotate(-18deg); }
+  27% { transform: translate(-9px, 2px) rotate(-11deg); }
+  31% { transform: translate(-9px, 2px) rotate(-21deg); }
+  35%, 78% { opacity: 1; transform: translate(-9px, 2px) rotate(-16deg); }
+  100% { opacity: 0; transform: translate(-9px, 2px) rotate(-16deg); }
+}
+@keyframes practice-fireball {
+  0% { opacity: 0; transform: translate(-58px, 14px) scale(.8); }
+  4% { opacity: 1; }
+  18% { opacity: 1; transform: translate(-2px, 0) scale(1); }
+  24%, 100% { opacity: 0; transform: translate(0, 0) scale(1.7); }
+}
+@keyframes practice-burst {
+  0%, 17% { opacity: 0; transform: scale(.3); }
+  21% { opacity: 1; transform: scale(.85); }
+  42%, 100% { opacity: 0; transform: scale(1.5); }
+}
+@keyframes practice-scorch {
+  0%, 18% { opacity: 0; }
+  24% { opacity: .5; }
+  70% { opacity: .38; }
+  100% { opacity: 0; }
+}
+@keyframes practice-jolt {
+  0%, 18% { transform: none; }
+  21% { transform: translateX(1.4px) rotate(2.2deg); }
+  26% { transform: translateX(-.5px) rotate(-1.1deg); }
+  31% { transform: rotate(.5deg); }
+  36%, 100% { transform: none; }
+}
+/* a machine dropped in from above (clear of the words at any height): it strikes, the easel tips back and rocks home,
+   the machine bounces off and away */
+@keyframes practice-machine {
+  0% { opacity: 0; transform: translate(-16px, -64px) rotate(-24deg); animation-timing-function: cubic-bezier(.5, 0, .85, .55); }
+  5% { opacity: 1; }
+  26% { transform: translate(-6px, -1px) rotate(6deg); animation-timing-function: cubic-bezier(.2, .6, .4, 1); }
+  38% { transform: translate(-13px, -12px) rotate(-14deg); animation-timing-function: cubic-bezier(.5, 0, .9, .5); }
+  62% { opacity: 1; transform: translate(-21px, 36px) rotate(-70deg); }
+  64%, 100% { opacity: 0; transform: translate(-22px, 40px) rotate(-74deg); }
+}
+@keyframes practice-topple {
+  0%, 25% { transform: none; }
+  30% { transform: rotate(13deg); }
+  38% { transform: rotate(9deg); }
+  46% { transform: rotate(-5deg); }
+  54% { transform: rotate(2.5deg); }
+  61% { transform: rotate(-1deg); }
+  68%, 100% { transform: none; }
+}
+/* a Spellblade sent over end over end: flat against the target, a moment there, and down out of the picture */
+@keyframes practice-knight {
+  0% { opacity: 0; transform: translate(-52px, 32px) rotate(-330deg); }
+  5% { opacity: 1; }
+  15% { transform: translate(-23px, 13px) rotate(-180deg); }
+  27% { transform: translate(-6px, 0) rotate(-6deg); }
+  30% { transform: translate(-4px, 0) rotate(4deg); }
+  46% { transform: translate(-4px, 1px) rotate(2deg); animation-timing-function: cubic-bezier(.5, 0, .9, .6); }
+  70% { opacity: 1; transform: translate(-7px, 36px) rotate(-14deg); }
+  72%, 100% { opacity: 0; transform: translate(-7px, 40px) rotate(-14deg); }
+}
+@keyframes practice-lean {
+  0%, 26% { transform: none; }
+  31% { transform: rotate(7deg); }
+  40% { transform: rotate(5deg); }
+  50% { transform: rotate(-2.5deg); }
+  58% { transform: rotate(1deg); }
+  64%, 100% { transform: none; }
+}
+/* only while the plaque may move: the same gate as the others (and it is the gate commandArt.mjs reads) */
+#menu:not(.hidden, .withdrawn, [inert], [data-art-page-hidden], [data-art-quality="low"])
+  .practice-command[data-art-visible] {
+  --art-motion: running;
+}
+.practice-range :is(.practice-target, .practice-shot, .practice-burst, .practice-scorch) { animation-play-state: var(--art-motion, paused); }
+@container app (max-height: 500px) {
+  #menu .practice-command .command-art { --eh: 34px; --er: 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #menu .practice-range :is(.practice-target, .practice-shot, .practice-burst, .practice-scorch) { animation: none; }
+  #menu .practice-range .practice-shot, #menu .practice-range .practice-burst { opacity: 0; }
+}

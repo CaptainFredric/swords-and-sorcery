@@ -61,7 +61,7 @@ const state="(() => {const r=window.__ssRuntime,s=r?.latestSnapshot,b=s?.bibyeBa
 const observe=()=>evaluate(state);
 let proof={};
 try{
- const target=await until(async()=>{const r=await fetch('http://127.0.0.1:'+port+'/json/list');return (await r.json()).find(x=>x.type==='page');},'Chrome debugger',150);
+ const target=await until(async()=>{const r=await fetch('http://127.0.0.1:'+port+'/json/list');return (await r.json()).find(x=>x.type==='page');},'Chrome debugger',600); // (60 s: a GitHub runner can take over 15 s to open Chrome)
  ws=new WebSocket(target.webSocketDebuggerUrl);
  await new Promise((resolve,reject)=>{ws.onopen=resolve;ws.onerror=reject;});
  ws.onmessage=e=>{const data=JSON.parse(String(e.data));
@@ -106,6 +106,8 @@ try{
  await until(()=>evaluate("(() => {const r=window.__ssRuntime,p=window.__ssLink.local.room.players.get(r.localAuth?.id);return p&&Math.abs(Math.atan2(Math.sin(p.yaw-Math.PI),Math.cos(p.yaw-Math.PI)))<.01;})()"),'authoritative neutral aim directed across open Tourney Field',60);
  await evaluate("document.querySelector('#practice-siege-type').value='bi-bye-llista';document.querySelector('#practice-build-bibye').click()");
  await until(async()=>{const s=await observe();return s?.ballista?s:false;},'real ballista built',100);
+ // (the bow's own recock and reload clocks are measured here, not the Practice Yard's short ones: practiceRecast.mjs)
+ await evaluate('window.__ssLink.local.room.realSiegeLimits=true');
  const realClearance=await evaluate("(async()=>{const mod=await import('/shared/sim/biByeSweep.mjs');const room=window.__ssLink.local.room,b=room.biByeLlista;return {clear:mod.biByeSweepClearance(b,room.world),x:b.x,y:b.y,z:b.z,heading:b.heading,world:room.worldId};})()");
  console.log('[BI-BYE ACTUAL CLEARANCE]',JSON.stringify(realClearance));
  assert.equal(realClearance.clear,true,'real Practice foundry must place the bow where its full authored revolution physically clears world geometry');

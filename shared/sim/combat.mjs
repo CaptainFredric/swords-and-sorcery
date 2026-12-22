@@ -1,12 +1,16 @@
 import { queueDefeatVoice, stepDefeatVoices } from './defeatChorus.mjs';
-import { getFleetMachines, getFleetSolids, getFleetHitVolumes, raycastFleet, blastFleet, getMachineKind } from './fleetGeometry.mjs';
+import { getFleetMachines, getFleetSolids, getFleetHitVolumes, getMachineHitVolumes, raycastFleet, blastFleet, getMachineKind, damageFleetMachine } from './fleetGeometry.mjs';
+import { stepDragOon, blastDragOon } from './dragOon.mjs';
+import { stepDragOonFields, isPointSuppressedByDragOon, dragOonProjectileAttenuation, applyDragOonBarricadeResistance } from './dragOonFields.mjs';
+import { dragOonOperatorPose, dragOonPassengerStationPose, clampDragOonPassengerAim, dragOonFootprintMetrics } from './dragOonGeometry.mjs';
+import { dragOonPassengerCanCast } from './dragOonCrew.mjs';
 import {stepFightFlight,dismountFightFlight} from './fightFlight.mjs';
 import {modeCall} from './modeRuntime.mjs';
 import {withRestlessLadders,damageRestlessLadder,constrainRestlessCarry} from './restlessDayMode.mjs';
 import { playerMovementWorld,detachedRamFistSolid } from './playerMovementWorld.mjs';
 import {lostSiegeMachines} from './siegeAbyss.mjs';
 import {stepFightFlightWeapons,stepFightFlightProjectiles} from './fightFlightWeapons.mjs';
-import {stepFightFlightSkill} from './fightFlightSkill.mjs';
+import {stepFightFlightSkill, endFightFlightSkill} from './fightFlightSkill.mjs';
 import {stepFlightRun} from './fightFlightRun.mjs';
 import {stepTerminalPreparation,advanceTerminalFlight,resolveTerminalFlight,stepFlightBurnZones,terminalFlightSteps} from './fightFlightTerminal.mjs';
 import {stepFightFlightRotor} from './fightFlightRotor.mjs';
@@ -19,8 +23,9 @@ import {soFistVolumes,soFistFirstHit} from './soFistGeometry.mjs';
 import {resolveWorldImpact} from './worldImpact.mjs';
 import { biByeHitVolumes, biByeFirstHit } from './biByeComponents.mjs';
 import {
-  DAMAGE_LEVELS, GAME, HEALTH_REGEN, MAX_FORCE, MELEE_CONTACT, SWORD_CHAIN, SWORD_STRIKE_TIMES, closingImpact, guardProfile, nextChainStep,
+  CHIVALRY_CHAIN, CHIVALRY_STRIKES, DAMAGE_LEVELS, ELEMENTAL_SLASH, GAME, HEALTH_REGEN, MAX_FORCE, MELEE_CONTACT, SWORD_CHAIN, SWORD_STRIKE_TIMES, closingImpact, guardProfile, nextChainStep,
   nextChainVariant, strikeKind,
+  SPIN, STAB, strikeSpan,
   resolveSwordVsGuard, swordDamage, swordDamageFor, swordForce,
 } from '../src/combat.mjs';
 import { STAGGER, addStagger, drainStagger, freshStagger, staggerShove } from '../src/stagger.mjs';
@@ -38,7 +43,7 @@ import { ONE_HIT_FIELD, ONE_HIT_BLUSTER, ONE_HIT_STEEL, ONE_HIT_CHARGE_AURA, fie
   fireGaleShove, groundFootprintRadius, groundFootprintContains,
   directionalBlastRadius, terminalBlastRadius, terminalBlastContains, airFieldSeconds } from '../src/oneHitStatus.mjs';
 import {
-  ULTIMATES, ULTIMATE_PRESS_KEPT_SEC, chivalryParries, dizzy, stepVortexEmphasis, sundering, ultimateFor, ultimateStartup, ultimateWhirl, vortexEmphasisWanted, vortexTune, vortexing,
+  ULTIMATES, ULTIMATE_PRESS_KEPT_SEC, chivalryParries, dizzy, parryFacing, payAutomaticParry, stepVortexEmphasis, sundering, ultimateFor, ultimateStartup, ultimateWhirl, vortexEmphasisWanted, vortexTune, vortexing,
 } from '../src/ultimates.mjs';
 import { combatActionPolicy, combatBlocksSprint } from '../src/combatActionPolicy.mjs';
 import { vortexBladeGuards } from '../src/vortexGuard.mjs';
@@ -54,16 +59,18 @@ import { eliminateEdgePlayer, edgeConstrainActor, stepEdgeOfVictory } from './ed
 import { edgeHandleMountedOperators } from './edgeSiegeDismount.mjs';
 import { edgeInside, edgeLimitPoint } from '../src/edgeBoundary.mjs';
 import { oneHitAlong, oneHitWorldContact, planOneHitTeleport } from '../src/oneHitTrajectory.mjs';
+import { elementalSlash } from '../src/chivalryElements.mjs';
 import { blastDamage, blastDistance, burnFrom, chillFrom, chillScale, nominalSpellDamage, spellExposure, spellFor, strongerChill } from '../src/spells.mjs';
 import { STEEL, callSteel, steelBlunt, steelExposure, steelMitigate, steelQuality, steelStrength, steelTakes, STEEL_DAMAGE_RANGES } from '../src/steel.mjs';
 import {operatedSiegeSteelMachine,beginSiegeSteel,stepSiegeSteel} from './siegeSteel.mjs';
 import { galeBend, galeCarry, galeOnBody, galeRecoil, galeShove, galeWindOnBody } from '../src/gale.mjs';
 import { GAUNTLET, gauntletGeometry, gauntletTarget, withinGauntlet } from '../src/gauntlet.mjs';
 import { postureOf } from '../src/body.mjs';
-import { resolvePlayerWorld, segmentAabbHit, surfaceHeightAt } from '../src/collision.mjs';
-import { BLADE, aimFrame, aimQuality, bladeDirection, bladeTouches, evaluateBladeHeatmap, offAimDegrees, sweepBlade } from '../src/blade.mjs';
+import { crawlIntent, crawlWindup, crawlingProne } from '../src/disasterGags.mjs';
+import { findSwordWorldHit, resolvePlayerWorld, segmentAabbHit, surfaceHeightAt } from '../src/collision.mjs';
+import { BLADE, aimFrame, aimQuality, bladeDirection, bladeTouches, evaluateBladeHeatmap, offAimDegrees, strikeBlade, sweepBlade } from '../src/blade.mjs';
 import { stepLiveSwordTechnique, interruptSwordTechnique } from './swordTechniqueLive.mjs';
-import { techniqueInterception } from './swordTechnique.mjs';
+import { techniqueInterception, whirlWards } from './swordTechnique.mjs';
 import { SWORD_TECHNIQUE_CONTRACTS, galeWhirlLiftSpeed } from '../src/swordTechniqueContracts.mjs';
 import { MOVEMENT, SPRINT, launchBody, movePlayer, resolveSprint, shoveBody, tryStartDash } from '../src/movement.mjs';
 import { separatePlayers } from '../src/separation.mjs';
@@ -76,6 +83,10 @@ import { stepHighGrounds, availableHighGroundsSpawns } from './highGroundsMode.m
 import { stepBiByeLlista, stepBiByeProjectiles, dismountBiByeLlista, damageBiByeLlista, blastBiByeLlista } from './biByeLlista.mjs';
 import { WORLD_IDS, getWorld } from '../worlds/registry.mjs';
 import { bastionBreachForObjective } from '../worlds/bastionBreach.mjs';
+// Medescision (experimental, Practice lab only): its riders and its step; it exists only while room.medescision is set
+import { holdMedescisionRider, stepMedescision, medescisionShield, medescisionById, hasMedescision, damageMedescision, applyLeftUnspearedExertion } from './medescision.mjs';
+import { medescisionCredit, medescisionDeathFacts } from './medescisionDeath.mjs';
+import { stepMedescisionLab } from './medescisionLab.mjs';
 
 const SWORD_ARC_COS = Math.cos((110 * Math.PI / 180) / 2);
 const RESPAWN_SEC = 3;
@@ -99,6 +110,17 @@ function normalize3(v) {
   return { x: v.x / m, y: v.y / m, z: v.z / m };
 }
 
+// the machine a blade has met a part of
+function bladedMachine(room, solid) {
+  const id = String(solid.id ?? '');
+  return (solid.machineId ? room.machines?.get(solid.machineId) : null)
+    || (id.startsWith('fight-flight-') ? room.fightFlight : null)
+    || (id.startsWith('sofist-') ? room.soFistication : null)
+    || (id.startsWith('dragoon-') ? room.dragOon : null)
+    || (id.startsWith('medescision-') ? medescisionById(room, solid.machineId) ?? room.medescision : null)
+    || room.biByeLlista;
+}
+
 // A technique contact enters the same guard, parry, Stagger, Steel, death and
 // Prowess systems as a normal sword. The originating technique cannot earn
 // its own next revolutions; legitimate victim and parry rewards remain intact.
@@ -107,26 +129,11 @@ function resolveTechniqueContact(room,attacker,action,contact,nowSec){
     const solid=contact.kind==='solid'?contact.solid:null;
     const damage=action.contract.damage.clean;
     if(solid){
-      const targetMachine = (solid.machineId ? room.machines?.get(solid.machineId) : null)
-        || (String(solid.id??'').startsWith('fight-flight-') ? room.fightFlight : null)
-        || (String(solid.id??'').startsWith('sofist-') ? room.soFistication : null)
-        || (String(solid.id??'').startsWith('bibye-') ? room.biByeLlista : null);
-      if(solid.componentId && targetMachine){
-        const kind = targetMachine.class ?? targetMachine.kind;
-        if (kind === 'fight-and-flight' || kind === 'flight') {
-          damageFightFlight(room, targetMachine, damage, attacker.id, 'sword', nowSec, {
-            componentId: solid.componentId, point: contact.point, material: solid.material,
-          });
-        } else if (kind === 'so-fist-ication' || kind === 'ram') {
-          damageSoFistication(room, targetMachine, damage, attacker.id, 'sword', nowSec, {
-            componentId: solid.componentId, point: contact.point, material: solid.material,
-          });
-        } else {
-          damageBiByeLlista(room, targetMachine, damage, attacker.id, 'sword', nowSec, {
-            componentId: solid.componentId, point: contact.point, material: solid.material,
-          });
-        }
-      }
+      const targetMachine=solid.componentId?bladedMachine(room,solid):null;
+      if(targetMachine)damageFleetMachine(room,targetMachine,damage,attacker.id,'sword',nowSec,{
+        componentId:solid.componentId,point:contact.point,material:solid.material,
+        ...(action.id==='whirl_wind'?{steelMinimum:action.contract.damage.grazing}:{}),
+      });
       if(String(solid.id??'').startsWith('siege-ladder-'))
         damageRestlessLadder(room,solid.id.split('-').slice(2,4).join('-'),
           damage,attacker.id,nowSec);
@@ -134,7 +141,8 @@ function resolveTechniqueContact(room,attacker,action,contact,nowSec){
         {point:contact.point});
     }
     room.events.push({type:'swordTechniqueWorld',playerId:attacker.id,
-      id:action.id,kind:contact.kind,point:contact.point??null,at:nowSec});
+      id:action.id,kind:contact.kind,point:contact.point??null,
+      material:solid?.material??null,machine:Boolean(solid?.componentId),at:nowSec});
     return;
   }
   const defender=room.players.get(contact.id);
@@ -143,12 +151,15 @@ function resolveTechniqueContact(room,attacker,action,contact,nowSec){
   const contract=action.contract;
   const automatic=chivalryParries(defender,nowSec,{
     x:attacker.position.x-defender.position.x,z:attacker.position.z-defender.position.z});
-  if(automatic||(defender.guarding&&isInGuardCone(defender,attacker,nowSec))){
+  // (two Whirls, or a Whirl met by a Riposte: the defender's own turning blade may be in the way)
+  const warded=whirlWards(defender,attacker.position,nowSec);
+  if(automatic||warded||(defender.guarding&&isInGuardCone(defender,attacker,nowSec))){
     const guardResult=resolveSwordVsGuard({
-      guarding:true,guardAgeMs:automatic?0:(nowSec-defender.guardStartedAt)*1000,
-      stamina:defender.guardStamina,profile:guardProfile(defender.knightClass),pressure:1,
+      guarding:true,guardAgeMs:automatic?0:warded?Infinity:(nowSec-defender.guardStartedAt)*1000,
+      stamina:defender.guardStamina,profile:guardProfile(defender.knightClass),pressure:contract.weight??1,
     });
     defender.guardStamina=guardResult.staminaAfter;
+    if(automatic&&guardResult.kind==='parry')payAutomaticParry(defender,nowSec);
     defender.lastGuardDrainAt=nowSec;
     if(guardResult.kind==='parry'){
       defender.parries+=1;
@@ -157,33 +168,34 @@ function resolveTechniqueContact(room,attacker,action,contact,nowSec){
         nowSec+GAME.parryStaggerMs/1000);
       interruptSwordTechnique(attacker,nowSec,'parried');
       room.events.push({type:'parry',attackerId:attacker.id,defenderId:defender.id,
-        technique:contract.id,point:contact.point,at:nowSec});
+        technique:contract.id,...(automatic?{automatic:true}:{}),point:contact.point,at:nowSec});
       recordChallengeFact(room,{type:'parry',attackerId:attacker.id,defenderId:defender.id,at:nowSec});
       staggerBy(room,attacker,STAGGER.gain.parried,nowSec,defender.id);
     }else if(guardResult.kind==='guardBreak'){
       breakGuard(defender,GAME.guardBreakStaggerMs/1000,nowSec);
       // Technique guard breaks do not generate attacker Prowess.
       room.events.push({type:'guardBreak',attackerId:attacker.id,
-        defenderId:defender.id,technique:contract.id,point:contact.point,at:nowSec});
+        defenderId:defender.id,technique:contract.id,...(warded?{whirlBlade:true}:{}),point:contact.point,at:nowSec});
       staggerBy(room,defender,STAGGER.gain.guardBreak,nowSec,attacker.id);
     }else{
       room.events.push({type:'block',attackerId:attacker.id,
-        defenderId:defender.id,technique:contract.id,point:contact.point,at:nowSec});
-      staggerBy(room,defender,STAGGER.gain.sword*STAGGER.gain.blocked,nowSec,attacker.id);
+        defenderId:defender.id,technique:contract.id,...(warded?{whirlBlade:true}:{}),point:contact.point,at:nowSec});
+      staggerBy(room,defender,STAGGER.gain.sword*(contract.weight??1)*STAGGER.gain.blocked,nowSec,attacker.id);
     }
     return;
   }
   const torso=defender.position.y+postureOf(defender).center;
-  const clean=Math.abs(contact.point.y-torso)<.53&&contact.along>=.85;
+  const clean=!contact.edge&&Math.abs(contact.point.y-torso)<.53&&contact.along>=.85;
   const damage=clean?contract.damage.clean:contract.damage.grazing;
   if(applyDamage(room,attacker.id,defender.id,damage,'sword',nowSec,null,{
     clean,ultimate:true,rawDamage:damage,
+    ...(contract.id==='whirl_wind'?{minDamage:contract.damage.grazing}:{}),
     guardWouldSave: !defender.guarding && defender.guardStamina>0 &&
       nowSec >= (defender.guardBrokenUntil??-Infinity) && nowSec >= (defender.staggerUntil??-Infinity) &&
       nowSec >= (defender.oneHitFrozenUntil??-Infinity) && isInGuardCone(defender,attacker,nowSec),
     contactFacts:challengeContact(attacker,nowSec,{technique:contract.id}),
   })){
-    staggerBy(room,defender,STAGGER.gain.sword*(clean?1:.75),nowSec,attacker.id);
+    staggerBy(room,defender,STAGGER.gain.sword*(contract.weight??1)*(clean?1:.75),nowSec,attacker.id);
     room.events.push({type:'swordTechniqueHit',playerId:attacker.id,
       targetId:defender.id,id:contract.id,clean,damage,point:contact.point,at:nowSec});
   }
@@ -206,7 +218,19 @@ function resetAtSpawn(player, spawn, nowSec, room) {
   player.yaw = spawn.yaw ?? 0;
   player.pitch = 0;
   player.input = { forward: 0, right: 0, jump: false, yaw: player.yaw, pitch: 0 };
-  player.health = 100;
+  player.maxHealth = player.baseMaxHealth ?? GAME.maxHealth;
+  player.dragOonMaxHealthLoss = 0;
+  player.dragOonFrostInterference = null;
+  player.operatingDragOonId = null;
+  player.aboardDragOonId = null;
+  player.dragOonStation = null;
+  player.operatingMedescisionId = null;
+  player.medescisionPatientOf = null;
+  player.leftUnspeared = null;
+  player.leftUnspearedSprint = 0;
+  player.medescisionInfusion = null;
+  player.dragOonTransition = null;
+  player.health = player.maxHealth;
   player.guardStamina = guardProfile(player.knightClass).capacity;
   player.guarding = false;
   player.guardHeld = false;
@@ -227,8 +251,10 @@ function resetAtSpawn(player, spawn, nowSec, room) {
   player.gauntlet = null;
   player.gauntletReadyAt = -Infinity;
   player.crouched = false;
+  player.prone = false;
   player.burn = null;
   player.chill = null;
+  player.tailwind = null;
   player.steel = null;
   player.dashRam = null;
   interruptSwordTechnique(player,nowSec);
@@ -245,6 +271,7 @@ function resetAtSpawn(player, spawn, nowSec, room) {
   player.oneHitField = null;
   player.oneHitFrozenUntil = -Infinity;
   player.damageTakenThisLife = 0;
+  player.medescisionTrail=null; // (nor what Medescision did to the last one)
   player.killfeedPelting=null; // a repeater barrage cannot persist across lives
   player.killfeedDamageContributors=[];
   player.killfeedElementalSources=[];
@@ -253,7 +280,9 @@ function resetAtSpawn(player, spawn, nowSec, room) {
   player.spawnProtectionUntil = nowSec + SPAWN_PROTECTION_SEC;
   player.alive = true;
   player.respawnAt = 0;
+  player.deathAt = undefined;
   player.defeatedBy = null;
+  player.deathByFire = false;
   player.lastDamageAt = -Infinity;
   player.coreRegenPausedUntil = -Infinity;
   player.lastAttackerId = null;
@@ -282,7 +311,10 @@ function startSwordChain(player, nowSec) {
   player.attackChivalry = combatActionPolicy(player, nowSec).concurrent;
   // its form: the other one from the chain before (a Sundering chain is slams, and Chivalry's guarded cuts keep the
   // falling one's)
-  player.attackVariant = player.attackSlam || player.attackChivalry ? 0 : nextChainVariant(player.attackRun, nowSec);
+  // (Spells & Chivalry has a chain of its own: the long stab, the elemental slash, the spin. In a machine's seat there is
+  // no room for it: the ordinary cuts)
+  player.attackVariant = player.attackSlam ? 0 : player.attackChivalry ? (occupiedMachineId(player) ? 0 : CHIVALRY_CHAIN)
+    : nextChainVariant(player.attackRun, nowSec);
   player.attackRun = null;
   player.attackNextStrike = 0;
   player.attackCommitted = 1;
@@ -383,6 +415,7 @@ function holdFlashFrozen(player, dt, nowSec) {
 export function beginAttack(room, playerId, nowSec) {
   const player = room.players.get(playerId);
   if (room.state !== 'PLAYING' || !player || !player.alive || nowSec < player.staggerUntil || player.swordTechnique) return false;
+  if (player.operatingBallistaId || player.operatingRamId || player.operatingDragOonId || player.aboardDragOonId || player.operatingMedescisionId || player.medescisionPatientOf) return false;
   if (flashFrozen(player, nowSec)) return false;
   // a Vortex has both hands from the moment it is lit to the end of its recovery: a press then is nothing (and is
   // not kept: no swing comes of it later)
@@ -455,6 +488,7 @@ export function setGuard(room, playerId, guarding, nowSec, { auto = false } = {}
   if (!player || !player.alive) return false;
   player.guardHeld = Boolean(guarding);
   player.guardAuto = Boolean(guarding) && auto;
+  if (guarding && (player.operatingBallistaId || player.operatingRamId || player.operatingDragOonId || player.aboardDragOonId || player.operatingMedescisionId || player.medescisionPatientOf)) return false;
   if (guarding && room.state !== 'PLAYING') return false;
   if (guarding && flashFrozen(player, nowSec)) return false;
   if (guarding && (player.guardStamina <= 0 || nowSec < player.staggerUntil || nowSec < (player.guardBrokenUntil ?? -Infinity)
@@ -498,6 +532,7 @@ export function releaseButtons(player) {
 // tick back), as a held chain does; a guard comes back up as a held one, so it blocks and cannot Parry.
 function resumeHeldActions(room, player, nowSec, dt) {
   if (!player.attackButton && !player.guardButton) return;
+  if (player.operatingBallistaId || player.operatingRamId || player.operatingDragOonId || player.aboardDragOonId || player.operatingMedescisionId || player.medescisionPatientOf) return;
   if (nowSec < player.staggerUntil || player.pendingSpell || player.gauntlet) return;
   const concurrent = combatActionPolicy(player, nowSec).concurrent;
   const wanted = heldActions({ attack: player.attackButton, guard: player.guardButton,
@@ -533,6 +568,7 @@ export function tryDash(room, playerId, direction, nowSec) {
   const player = room.players.get(playerId);
   if (room.state !== 'PLAYING' || !player || !player.alive || nowSec < player.staggerUntil || ultimateStartup(player, nowSec) || vortexing(player, nowSec) ||
     (player.ultimateState?.id==='one_hit_of_wonders' && player.ultimateState.phase==='active')) return false;
+  if (player.operatingDragOonId || player.aboardDragOonId) return false;
   if (flashFrozen(player, nowSec)) return false;
   if(player.practiceMode==='ULTIMATE_KNIGHT'&&player.ultimateKnight?.behavior==='stay')return false;
   const practice = practising(room, player);
@@ -576,6 +612,13 @@ function recordSpellUse(player, spell, nowSec, practice) {
  * Gather the Spellblade's spell in the palm; it flies when the gather ends (see stepRoom). A ward carried in the
  * spell's place is called at once instead (sheatheInSteel).
  */
+function dragOonCastOrigin(room, player) {
+  if (!player?.aboardDragOonId) return null;
+  const m = room?.machines?.get?.(player.aboardDragOonId) || room?.dragOon;
+  if (!m) return null;
+  return dragOonPassengerStationPose(m, player.dragOonStation ?? 0, 'aperture');
+}
+
 export function tryCastSpell(room, playerId, direction, nowSec) {
   const player = room.players.get(playerId);
   if (room.state !== 'PLAYING' || !player || !player.alive || nowSec < player.staggerUntil) return false;
@@ -584,16 +627,26 @@ export function tryCastSpell(room, playerId, direction, nowSec) {
   const spell = spellFor(player.spell);
   // Even a direct simulation caller cannot cast arbitrary ordinary spells
   // from the operator's station; only a real mounted Steel ward is allowed.
-  const seated=Boolean(player.operatingFightFlightId||player.operatingBallistaId||player.operatingRamId);
-  if(seated&&(spell.id!=='steel'||!operatedSiegeSteelMachine(room,player)))return false;
+  const seatedOp = Boolean(player.operatingFightFlightId || player.operatingBallistaId || player.operatingRamId || player.operatingDragOonId);
+  if (seatedOp && (spell.id !== 'steel' || !operatedSiegeSteelMachine(room, player))) return false;
+  const paxDrag = player.aboardDragOonId ? (room.machines?.get(player.aboardDragOonId) || room.dragOon) : null;
+  let castDir = normalize3(direction);
+  if (paxDrag) {
+    const rawYaw = Math.atan2(-castDir.x, -castDir.z);
+    const rawPitch = Math.asin(Math.max(-0.99, Math.min(0.99, castDir.y)));
+    const portCheck = dragOonPassengerCanCast(room, paxDrag, player, spell.id, rawYaw, rawPitch);
+    if (!portCheck.allowed) return false;
+    if (portCheck.clamped?.direction) castDir = portCheck.clamped.direction;
+  }
   if (player.pendingSpell && nowSec >= player.castEndsAt && !ultimateStartup(player, nowSec)) spawnSpell(room, player, nowSec, room.world);
   if (player.pendingSpell || !spellReady(player, spell, nowSec, practice) || ultimateStartup(player, nowSec) || handsTaken(player, nowSec)) return false;
   if (spell.kind === 'ward') return sheatheInSteel(room, player, spell, nowSec);
   recordSpellUse(player, spell, nowSec, practice);
   player.castEndsAt = nowSec + spell.gatherSec;
   const policy = combatActionPolicy(player, nowSec);
-  player.pendingSpell = { spell: spell.id, direction: normalize3(direction),
-    ...(spell.id === 'line_of_conduct' ? { origin: {
+  const apertureOrigin = dragOonCastOrigin(room, player);
+  player.pendingSpell = { spell: spell.id, direction: castDir,
+    ...(spell.id === 'line_of_conduct' ? { origin: apertureOrigin ? { x: apertureOrigin.x, y: apertureOrigin.y, z: apertureOrigin.z } : {
       x: player.position.x, y: player.position.y + postureOf(player).eye - 0.1, z: player.position.z,
     } } : {}),
     ...(policy.concurrent ? { ultimate: true } : {}) };
@@ -615,8 +668,10 @@ function preparedSelectionAllowed(room, player, spellId, nowSec) {
 export function selectPreparedSpell(room, playerId, spellId, nowSec) {
   const player = room.players.get(playerId);
   if (!preparedSelectionAllowed(room, player, spellId, nowSec)) return false;
-  if((player.operatingFightFlightId||player.operatingBallistaId||player.operatingRamId)&&
-    (spellId!=='steel'||!operatedSiegeSteelMachine(room,player)))return false;
+  if ((player.operatingFightFlightId || player.operatingBallistaId || player.operatingRamId || player.operatingDragOonId) &&
+    (spellId !== 'steel' || !operatedSiegeSteelMachine(room, player))) return false;
+  const paxDrag = player.aboardDragOonId ? (room.machines?.get(player.aboardDragOonId) || room.dragOon) : null;
+  if (paxDrag?.campFire?.sealed && spellId !== 'steel') return false;
   player.spellReadyById ??= {};
   // Capture legacy state before switching, for hosts that restored an older player shape.
   player.spellReadyById[player.spell] ??= player.spellReadyAt ?? 0;
@@ -637,9 +692,9 @@ export function castPreparedSpell(room, playerId, spellId, direction, nowSec) {
 // Steel keeps its ordinary identity clock and mechanics.
 function sheatheInSteel(room, player, spell, nowSec) {
   if (player.pendingSpell) return false;
-  const seated=Boolean(player.operatingFightFlightId||player.operatingBallistaId||player.operatingRamId);
-  const operating=seated?operatedSiegeSteelMachine(room,player):null;
-  if(seated&&!operating)return false;
+  const seated = Boolean(player.operatingFightFlightId || player.operatingBallistaId || player.operatingRamId || player.operatingDragOonId || player.aboardDragOonId);
+  const operating = seated ? operatedSiegeSteelMachine(room, player) : null;
+  if (seated && !operating) return false;
   if(operating&&!beginSiegeSteel(room,operating.machine,operating.kind,player,nowSec))
     return false; // a previous ward cannot be duplicated during the training recast window
   player.steel = callSteel(nowSec);
@@ -684,8 +739,8 @@ export function tryCastOrGauntlet(room, playerId, direction, nowSec, pressedAt =
   const player = room.players.get(playerId);
   if (!player) return false;
   // A cooling mounted Steel key never becomes a free gauntlet strike.
-  if(player.operatingFightFlightId||player.operatingBallistaId||player.operatingRamId)
-    return tryCastSpell(room,playerId,direction,nowSec);
+  if (player.operatingFightFlightId || player.operatingBallistaId || player.operatingRamId || player.operatingDragOonId || player.aboardDragOonId)
+    return tryCastSpell(room, playerId, direction, nowSec);
   if (player.preparedSpellSelected || combatActionPolicy(player, nowSec).concurrent || spellReady(player, spellFor(player.spell), nowSec, practising(room, player))) return tryCastSpell(room, playerId, direction, nowSec);
   // (in the yard the key is the spell's: it comes back after a moment; the gauntlet keeps its own key)
   if (practising(room, player)) return false;
@@ -750,7 +805,8 @@ function landGauntlet(room, player, nowSec, world) {
   }
   if (!target) return miss(blow.targetId ? 'reach' : 'air');
   if (target.spawnProtectionUntil > nowSec) return miss('protected');
-  if (target.guarding && isInGuardCone(target, player, at)) {
+  const warded = whirlWards(target, player.position, at);
+  if (warded || target.guarding && isInGuardCone(target, player, at)) {
     guardChallengeContact(room, target, player, nowSec);
     // a guard facing it pays a little; one spent by it is lowered, never broken (no stagger)
     target.guardStamina = Math.max(0, target.guardStamina - GAUNTLET.guardCost);
@@ -821,7 +877,7 @@ function landRam(room, player, target, met, nowSec, world) {
   const wayZ = dash.z * 0.6 + met.normal.z * 0.4;
   const length = Math.hypot(wayX, wayZ) || 1;
   const way = { x: wayX / length, z: wayZ / length };
-  const guarded = Boolean(target.guarding) && isInGuardCone(target, player, nowSec);
+  const guarded = Boolean(target.guarding) && isInGuardCone(target, player, nowSec) || whirlWards(target, player.position, nowSec);
   const effect = ramEffect(strength, { guarded });
   const plate = steelStrength(target.steel, nowSec);
   const armour = guarded ? { amount: 0, strength: plate } : steelBlunt(target.steel, effect.damage, nowSec);
@@ -947,7 +1003,8 @@ function nextSample(window, after) {
 // (the rest of the swing is follow-through); a slam's is its whole swing, driven on down into the ground
 function strikeWindow(player, strike, slam = false) {
   const contact = player.attackStartedAt + SWORD_STRIKE_TIMES[strike];
-  return { contact, from: contact - MELEE_CONTACT.window.early, to: contact + (slam ? MELEE_CONTACT.window.late : MELEE_CONTACT.follow) };
+  const span = strikeSpan(strikeKind(player.attackVariant ?? 0, strike), slam);
+  return { contact, from: contact - span.early, to: contact + span.live };
 }
 
 // a knight's eyes and aim at a moment (lag-compensated): where the blade swings from, and where they look from
@@ -985,6 +1042,18 @@ function strikeFrame(transform, slam) {
   return aimFrame(transform.yaw, slam ? Math.min(pitch, ultimateFor('sunder').slamPitch) : pitch);
 }
 
+/** In Spells & Chivalry every swing of the sword makes the spell in hand ready again. Its id if it was cooling. */
+function refreshChivalrySpell(player, nowSec) {
+  if (!combatActionPolicy(player, nowSec).concurrent) return null;
+  const spell = spellFor(player.spell);
+  const cooling = !(nowSec + 1e-9 >= (spell.kind ? player.spellReadyAt ?? 0 : player.chivalryProjectileReadyAt ?? 0));
+  player.chivalryProjectileReadyAt = Math.min(player.chivalryProjectileReadyAt ?? 0, nowSec);
+  player.spellReadyAt = Math.min(player.spellReadyAt ?? 0, nowSec);
+  player.spellReadyById ??= {};
+  player.spellReadyById[spell.id] = player.spellReadyAt;
+  return cooling ? spell.id : null;
+}
+
 /** Begin a strike's live stretch (its swing is heard from here). */
 function openStrike(room, player, strike, nowSec) {
   player.attackOpened = strike;
@@ -995,12 +1064,16 @@ function openStrike(room, player, strike, nowSec) {
   // (which cut it is: the blade swept, the contact judged and the swing heard by the cut, not its place in the chain)
   const kind = slam ? SLAM_STRIKE : strikeKind(player.attackVariant ?? 0, strike);
   player.attackSweep = { strike, kind, sampledTo: window.from, direction: null, slam, ruptures: slam && sundering(player, nowSec), struck: null };
-  room.events.push({ type: 'swordSwing', playerId: player.id, strikeIndex: strike, kind, ...(slam ? { slam: true } : {}), at: nowSec });
+  const refreshed = refreshChivalrySpell(player, nowSec);
+  room.events.push({ type: 'swordSwing', playerId: player.id, strikeIndex: strike, kind, ...(slam ? { slam: true } : {}), ...(refreshed ? { refreshed } : {}), at: nowSec });
   // (for Seize Thy Slayer: whether a damaging spell was there to be thrown as this strike began, and what it would do)
   const spell = spellFor(player.spell);
   const castable = spell.kind !== 'ward' && !player.pendingSpell && spellReady(player, spell, nowSec, practising(room, player));
   recordChallengeFact(room, { type: 'swordSwing', playerId: player.id, chainId: player.attackChainId, strikeIndex: strike,
     spellReady: castable, spellNominal: castable ? nominalSpellDamage(spell) : 0, at: nowSec });
+  if (player.leftUnspeared && !player.swordTechnique) {
+    applyLeftUnspearedExertion(room, player, 'swing', 1, nowSec, applyDamage);
+  }
 }
 
 /**
@@ -1015,7 +1088,14 @@ function openStrike(room, player, strike, nowSec) {
 export const PILOT_GUARD = Object.freeze({ reach: 0.85, low: 0.45, high: 1.85, parts: Object.freeze(['braceL', 'braceR', 'main']) });
 
 function occupiedMachineId(player) {
-  return player?.operatingFightFlightId || player?.operatingBallistaId || player?.operatingRamId || null;
+  return player?.operatingFightFlightId || player?.operatingBallistaId || player?.operatingRamId || player?.operatingDragOonId || player?.aboardDragOonId || player?.operatingMedescisionId || player?.medescisionPatientOf || null;
+}
+
+function enclosedDragOon(room, player) {
+  const id = player?.operatingDragOonId || player?.aboardDragOonId;
+  if (!id) return null;
+  const m = room?.machines?.get?.(id) || (room?.dragOon?.id === id ? room.dragOon : null);
+  return m && !m.retired && m.health > 0 && m.mode !== 'DESTROYED' ? m : null;
 }
 
 export function pilotGuardTakes(room, attacker, met, atSec) {
@@ -1044,6 +1124,7 @@ function sweepStrike(room, player, nowSec, world) {
   // rider. The mounted knight may swing *out* through their own hardware.
   const solids = [...(world.solids ?? []), ...getFleetHitVolumes(room, occupiedMachineId(player), nowSec)];
   const blade = live.slam ? SLAM_STRIKE : live.kind ?? live.strike;
+  if (blade === SPIN) { sweepSpin(room, player, live, window, nowSec, until, solids); return; }
   while (player.attackSweep === live && live.sampledTo < until - 1e-9) {
     const at = Math.min(until, nextSample(window, live.sampledTo));
     const transform = transformFor(player, at);
@@ -1063,7 +1144,7 @@ function sweepStrike(room, player, nowSec, world) {
     // (the world stops the blade only up to its contact: past that it is swinging through, not driven)
     const driven = live.sampledTo < window.contact + MELEE_CONTACT.worldFollow - 1e-9;
     // (and a Sundering blade only where it is driven straight into something: SUNDER_SWEEP)
-    const met = sweepBlade(eye, from, to, bodies, solids, { aim: frame.forward, ground, world: driven, ...(live.ruptures ? SUNDER_SWEEP : {}) });
+    const met = sweepBlade(eye, from, to, bodies, solids, { aim: frame.forward, ground, world: driven, blade: strikeBlade(blade, at - window.contact), ...(live.ruptures ? SUNDER_SWEEP : {}) });
     const prevSampled = live.sampledTo;
     live.sampledTo = at;
     live.direction = to;
@@ -1092,25 +1173,11 @@ function sweepStrike(room, player, nowSec, world) {
       if (met.solid.componentId) {
         const quality = aimQuality(Math.acos(Math.max(-1,Math.min(1,met.direction.x*frame.forward.x+met.direction.y*frame.forward.y+met.direction.z*frame.forward.z))) * 180/Math.PI);
         const damage=swordDamage({quality,level:live.ruptures?DAMAGE_LEVELS.elevated:DAMAGE_LEVELS.normal});
-        const targetMachine = (met.solid.machineId ? room.machines?.get(met.solid.machineId) : null)
-          || (met.solid.id?.startsWith('fight-flight-') ? room.fightFlight : null)
-          || (met.solid.id?.startsWith('sofist-') ? room.soFistication : null)
-          || room.biByeLlista;
+        const targetMachine = bladedMachine(room, met.solid);
         if (targetMachine) {
-          const kind = targetMachine.class ?? targetMachine.kind;
-          if (kind === 'fight-and-flight' || kind === 'flight') {
-            damageFightFlight(room, targetMachine, damage, player.id, 'sword', nowSec, {
-              componentId: met.solid.componentId, point: met.point, material: met.solid.material,
-            });
-          } else if (kind === 'so-fist-ication' || kind === 'ram') {
-            damageSoFistication(room, targetMachine, damage, player.id, 'sword', nowSec, {
-              componentId: met.solid.componentId, point: met.point, material: met.solid.material,
-            });
-          } else {
-            damageBiByeLlista(room, targetMachine, damage, player.id, 'sword', nowSec, {
-              componentId: met.solid.componentId, point: met.point, material: met.solid.material,
-            });
-          }
+          damageFleetMachine(room, targetMachine, damage, player.id, 'sword', nowSec, {
+            componentId: met.solid.componentId, point: met.point, material: met.solid.material,
+          });
         }
       }
       if(String(met.solid.id??'').startsWith('siege-ladder-'))damageRestlessLadder(room,met.solid.id.split('-').slice(2,4).join('-'),swordDamage({level:DAMAGE_LEVELS.normal}),player.id,nowSec);
@@ -1131,6 +1198,52 @@ function sweepStrike(room, player, nowSec, world) {
     player.attackSweep = null;
     // (a slam that went through someone and found no ground beneath was no miss)
     if (!live.struck) room.events.push({ type: 'swordMiss', playerId: player.id, strikeIndex: live.strike, kind: blade, at: nowSec });
+  }
+}
+
+/**
+ * Spells & Chivalry's spin, carried on to `until`: once round, level, through everyone it reaches. Each knight is cut
+ * once, each machine and each breakable thing once; a wall never stops the turn, and still shelters whoever is behind it.
+ */
+function sweepSpin(room, player, live, window, nowSec, until, solids) {
+  live.cut ??= new Set();
+  while (player.attackSweep === live && live.sampledTo < until - 1e-9) {
+    const before = live.sampledTo, at = Math.min(until, nextSample(window, before));
+    const transform = transformFor(player, at);
+    const { eye, frame } = bladeOrigin(transform);
+    // (in the knight's own hands, from tick to tick: the turn is a quarter of a circle in a tenth of a second)
+    const from = bladeDirection(SPIN, before - window.contact, frame), to = bladeDirection(SPIN, at - window.contact, frame);
+    live.sampledTo = at;
+    live.direction = to;
+    const bodies = [];
+    for (const target of room.players.values()) {
+      if (target.id === player.id || !target.alive || live.cut.has(target.id) || areAllies(room, player.id, target.id)) continue;
+      const placed = transformFor(target, at);
+      bodies.push({ id: target.id, base: placed.position, top: postureOf(placed).crown });
+    }
+    while (bodies.length && player.attackSweep === live) {
+      const met = sweepBlade(eye, from, to, bodies, solids, { aim: frame.forward, world: false });
+      if (met?.kind !== 'body') break;
+      bodies.splice(bodies.findIndex((body) => body.id === met.id), 1);
+      live.cut.add(met.id);
+      live.struck = met.id;
+      landStrike(room, player, live.strike, room.players.get(met.id), before + (at - before) * (met.stepFraction ?? 1), nowSec, met, window.contact, SPIN);
+    }
+    for (const touch of bladeTouches(eye, to, solids)) {
+      const { solid, point } = touch;
+      const machine = solid.componentId ? bladedMachine(room, solid) : null;
+      const key = machine ? `machine:${machine.id}` : `solid:${solid.id}`;
+      if (live.cut.has(key) || (!machine && !solid.id)) continue;
+      live.cut.add(key);
+      const damage = swordDamage({ quality: 0.5 });
+      if (machine) damageFleetMachine(room, machine, damage, player.id, 'sword', nowSec, { componentId: solid.componentId, point, material: solid.material });
+      if (String(solid.id ?? '').startsWith('siege-ladder-')) damageRestlessLadder(room, solid.id.split('-').slice(2, 4).join('-'), damage, player.id, nowSec);
+      damageStructureSolid(room, solid, damage, player.id, 'sword', nowSec, { point });
+    }
+  }
+  if (player.attackSweep === live && live.sampledTo >= window.to - 1e-9) {
+    player.attackSweep = null;
+    if (!live.struck) room.events.push({ type: 'swordMiss', playerId: player.id, strikeIndex: live.strike, kind: SPIN, at: nowSec });
   }
 }
 
@@ -1171,7 +1284,7 @@ function lethalIncomingCounter(room, defender, opponent, atSec) {
     const met = sweepBlade(eye,
       bladeDirection(blade, t - win.contact, frame),
       bladeDirection(blade, next - win.contact, frame),
-      bodies, solids, { aim: frame.forward, world: t < win.contact + MELEE_CONTACT.worldFollow - 1e-9,
+      bodies, solids, { aim: frame.forward, blade: strikeBlade(blade, next - win.contact), world: blade !== SPIN && t < win.contact + MELEE_CONTACT.worldFollow - 1e-9,
         ...(active.ruptures ? SUNDER_SWEEP : {}) });
     if (!met) continue;
     // If real geometry hits a wall first, the blade cannot subsequently hit us.
@@ -1198,7 +1311,8 @@ function landStrike(room, attacker, strikeIndex, target, atSec, nowSec, met = nu
   const targetTransform = transformFor(target, atSec);
   const { view, eye, frame: viewFrame } = bladeOrigin(attackerTransform);
   // An actual sword-vs-sword collision can be a Rigid interception or the
-  // moving guard of Whirl. It is NEVER a full-sphere or frontal immunity.
+  // moving guard of Whirl, whose blade also guards the stretch of its turn it
+  // is in (whirlWards). It is NEVER a full-sphere or frontal immunity.
   if(target.swordTechnique && met?.direction){
     const dir=met.direction;
     const incoming={base:{
@@ -1211,7 +1325,8 @@ function landStrike(room, attacker, strikeIndex, target, atSec, nowSec, met = nu
       eye:{x:targetTransform.position.x,y:targetTransform.position.y+1.55,
         z:targetTransform.position.z},
     };
-    const contact=techniqueInterception(target.swordTechnique,incoming,defensivePose,room.world,atSec);
+    const contact=techniqueInterception(target.swordTechnique,incoming,defensivePose,room.world,atSec)
+      ??(whirlWards(target,attackerTransform.position,atSec,defensivePose)?met.point:null);
     if(contact){
       const technique=target.swordTechnique;
       // A Sunder slam can be guarded by this real blade, not parried.
@@ -1246,10 +1361,10 @@ function landStrike(room, attacker, strikeIndex, target, atSec, nowSec, met = nu
            !attacker.attackChivalry&&!sundering(attacker,nowSec))
           gainProwess(room,attacker,PROWESS.guardBreak);
         room.events.push({type:'guardBreak',attackerId:attacker.id,
-          defenderId:target.id,technique:technique.id,point:contact,at:nowSec});
+          defenderId:target.id,technique:technique.id,...(parryEligible?{}:{whirlBlade:true}),point:contact,at:nowSec});
       }else{
         room.events.push({type:'block',attackerId:attacker.id,
-          defenderId:target.id,technique:technique.id,point:contact,at:nowSec});
+          defenderId:target.id,technique:technique.id,kind,strikeIndex,...(parryEligible?{}:{whirlBlade:true}),point:contact,at:nowSec});
       }
       return 'block';
     }
@@ -1274,6 +1389,8 @@ function landStrike(room, attacker, strikeIndex, target, atSec, nowSec, met = nu
       along,
       point: met.point,
       direction: met.direction,
+      blade: strikeBlade(kind, 0),
+      ...(kind === STAB ? { offset: Math.hypot(dx, dz) * Math.sin(offAimDegrees(view, frame.forward, targetTransform.position, postureOf(targetTransform).crown) * Math.PI / 180) } : {}),
       eye,
       frame: viewFrame,
       targetBase: targetTransform.position,
@@ -1303,6 +1420,8 @@ function landStrike(room, attacker, strikeIndex, target, atSec, nowSec, met = nu
   const level = empowered ? DAMAGE_LEVELS.elevated : DAMAGE_LEVELS.normal;
   const force = swordForce(physical);
 
+  // (the spell an elemental slash carries: the one in hand as it lands)
+  const element = kind === ELEMENTAL_SLASH ? elementalSlash(attacker.spell) : null;
   const automaticParry=chivalryParries({...target,yaw:targetTransform.yaw},nowSec,{
     x:attackerTransform.position.x-targetTransform.position.x,
     z:attackerTransform.position.z-targetTransform.position.z,
@@ -1311,7 +1430,8 @@ function landStrike(room, attacker, strikeIndex, target, atSec, nowSec, met = nu
   if (automaticParry || target.guarding && isInGuardCone(target, attacker, atSec) || bladeGuard) {
     guardChallengeContact(room, target, attacker, nowSec);
     // a Sundering blow lands on a guard as two (the guard pays for both; it is still one blow)
-    const impacts = empowered ? ultimateFor('sunder').guardImpacts : 1;
+    // (and an elemental slash with Steel in it hammers a guard as hard)
+    const impacts = empowered ? ultimateFor('sunder').guardImpacts : element?.guardImpacts ?? 1;
     // a glancing blow bears less on the guard, a collision more.
     // Ordinary contact (quality >= 0.35) applies full baseline pressure (22 stamina, 5 blocks to break),
     // while marginal/glancing contact scales smoothly down to 0.6 pressure (13 stamina).
@@ -1331,6 +1451,7 @@ function landStrike(room, attacker, strikeIndex, target, atSec, nowSec, met = nu
         impacts,
       });
     target.guardStamina = guardResult.staminaAfter;
+    if (automaticParry && guardResult.kind === 'parry') payAutomaticParry(target, nowSec);
     if (bladeGuard)room.events.push({type:'vortexBladeGuard',attackerId:attacker.id,
       defenderId:target.id,point:met?.point??null,at:nowSec});
     if (guardResult.kind === 'parry') {
@@ -1380,7 +1501,9 @@ function landStrike(room, attacker, strikeIndex, target, atSec, nowSec, met = nu
   if (dischargeShockingConduct(room, attacker, target, nowSec, { strikeIndex, kind })) return 'backlash';
   const shove = 1.7 * (1 + MELEE_CONTACT.impactKnockback * physical.impact);
   // (the chop, and every Sundering slam, comes down heavily enough to lift)
-  const push = { x: g.direction.x * shove, y: kind === 2 || sunder ? 0.8 : 0.2, z: g.direction.z * shove };
+  // (the spin throws them outward; Gale in an elemental slash throws them back)
+  const thrown = shove + (kind === SPIN ? CHIVALRY_STRIKES[SPIN].shove : element?.shove ?? 0);
+  const push = { x: g.direction.x * thrown, y: element?.lift ?? (kind === 2 || sunder ? 0.8 : 0.2), z: g.direction.z * thrown };
   // hardened plate turns an ordinary blow toward a glancing one (never the shove); a cancelled Sunder is left alone
   const armour = cancelled ? { quality, strength: 0 } : steelQuality(target.steel, quality, nowSec);
   if (!cancelled) target.steel = steelTakes(target.steel, nowSec);
@@ -1407,6 +1530,7 @@ function landStrike(room, attacker, strikeIndex, target, atSec, nowSec, met = nu
   });
   // (a Sundering blow on the body shakes a balance by its own measure: the heaviest single contact there is)
   staggerBy(room, target, empowered ? ultimateFor('sunder').stagger : STAGGER.gain.sword * force, nowSec, attacker.id);
+  if (element) afflictElement(room, attacker, target, element, met?.point ?? null, nowSec);
   // and it ends what they were doing, there and then (whether or not their balance has broken), and leaves them reeling
   if (empowered) interruptHitActions(room, target, attacker.id, nowSec, 'sunder');
   room.events.push({
@@ -1415,6 +1539,39 @@ function landStrike(room, attacker, strikeIndex, target, atSec, nowSec, met = nu
     ...(met?.point ? { point: { x: met.point.x, y: met.point.y, z: met.point.z } } : {}), at: nowSec,
   });
   return 'hit';
+}
+
+/** What an elemental slash that has cut someone leaves on them, by the spell it carried (chivalryElements.mjs). */
+function afflictElement(room, attacker, target, element, point, nowSec) {
+  room.events.push({ type: 'elementalSlash', playerId: attacker.id, targetId: target.id, spell: element.spell, element: element.id,
+    ...(point ? { point: { x: point.x, y: point.y, z: point.z } } : {}), at: nowSec });
+  if (element.stagger) staggerBy(room, target, element.stagger, nowSec, attacker.id);
+  if (!target.alive) return;
+  if (element.burn) {
+    const burn = burnFrom(element, 1, attacker.id, nowSec);
+    // (never in place of a worse burn already on them)
+    if ((target.burn ? target.burn.perLick * target.burn.licksLeft : 0) <= element.burn.damage) target.burn = { ...burn, ultimate: true };
+  }
+  if (element.chill) {
+    const chill = chillFrom(element, 1, nowSec);
+    target.chill = strongerChill(target.chill, chill, nowSec);
+    if (target.chill === chill) room.events.push({ type: 'chilled', playerId: target.id, by: attacker.id, spell: element.spell, slow: chill.slow, until: chill.until, at: nowSec });
+  }
+  if (element.arc) {
+    // lightning goes on from them to the nearest other enemy in reach and in sight
+    const from = playerCenter(target);
+    let near = null, best = element.arc.reach;
+    for (const other of room.players.values()) {
+      if (other.id === attacker.id || other.id === target.id || !other.alive || nowSec < (other.spawnProtectionUntil ?? -Infinity) || areAllies(room, attacker.id, other.id)) continue;
+      const to = playerCenter(other), d = Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z);
+      if (d < best && !targetBlockedByWorld(transformFor(target, nowSec), transformFor(other, nowSec), room.world ?? {})) { best = d; near = other; }
+    }
+    if (near) {
+      room.events.push({ type: 'elementalArc', playerId: attacker.id, targetId: near.id, from, to: playerCenter(near), at: nowSec });
+      applyDamage(room, attacker.id, near.id, element.arc.damage, 'line_of_conduct', nowSec, null, { ultimate: true });
+      staggerBy(room, near, element.arc.stagger, nowSec, attacker.id);
+    }
+  }
 }
 
 /**
@@ -1556,7 +1713,7 @@ function challengeContact(player, nowSec, extra = {}) {
 
 const KILLFEED_DAMAGE_ELEMENT = Object.freeze({
   fireball: 'fire', burn: 'fire', coreflagration: 'fire',
-  'fight-flight-burning-ground': 'fire', ember: 'fire', vortexFire: 'fire', vortexBlaze: 'fire',
+  'fight-flight-burning-ground': 'fire', 'medescision-infucision': 'fire', ember: 'fire', vortexFire: 'fire', vortexBlaze: 'fire',
   one_hit_ground_fire: 'fire', one_hit_air_fire: 'fire', one_hit_charge_fire: 'fire',
   frostfire: 'frost', 'bibye-conditioning': 'frost', 'bibye-shockwave': 'frost',
   gale: 'gale', vortex: 'gale', one_hit_vortex: 'gale',
@@ -1583,12 +1740,32 @@ function guardChallengeContact(room, defender, attacker, nowSec) {
 
 export function applyDamage(room, attackerId, victimId, amount, source, nowSec, knockback = null, {
   steel = 0, turned = 0, clean = false, level = DAMAGE_LEVELS.normal, ultimate = false, rawDamage = amount, contactFacts = null,
-  minDamage = null, skipSteel = false, ongoing = false, infusionCastKey = null,
+  minDamage = null, skipSteel = false, ongoing = false, guarded = false, infusionCastKey = null,
   killVariant = null, guardWouldSave = false, infusionTiers = null,
+  internalHazard = false, bypassImmunity = false,
+  // (Medescision's harpoon wounds the allies it rescues, deliberately; nothing else passes this)
+  allyHarm = false,
 } = {}) {
-  if (attackerId && areAllies(room, attackerId, victimId)) return false;
+  if (!internalHazard && !allyHarm && attackerId && areAllies(room, attackerId, victimId)) return false;
   const victim = room.players.get(victimId);
-  if (!victim || !victim.alive || victim.spawnProtectionUntil > nowSec) return false;
+  if (!victim || !victim.alive || (!bypassImmunity && victim.spawnProtectionUntil > nowSec)) return false;
+  // Medescision's operator, inside the area its Spearer of Bad News barrage is attacking: guarded there, parried at its point
+  const victimCarriage = victim.operatingMedescisionId && attackerId && !internalHazard ? medescisionById(room, victim.operatingMedescisionId) : null;
+  if (victimCarriage) {
+    const shield = medescisionShield(room, attackerId, nowSec, victimCarriage);
+    if (shield === 'parry') { const a = room.players.get(attackerId); if (a) { a.attackSweep = null; staggerBy(room, a, STAGGER.gain.parried, nowSec, victimId); } room.events.push({ type: 'medescision', kind: 'parried', machineId: victimCarriage.id, attackerId, at: nowSec }); return false; }
+    if (shield === 'block') amount *= 0.3;
+    // a machine's blow (a SO-FIST's fist, a bolt, a repeater) that reaches the operator meets the carriage's frame
+    // round the seat first: the hull takes most of it, the knight the jolt. (Blades and spells still reach them.)
+    if (amount > 0 && room.getMachineForPlayer?.(attackerId)) {
+      damageMedescision(room, victimCarriage, amount * 0.85, attackerId, source, nowSec, { componentId: 'body' });
+      amount *= 0.15; rawDamage *= 0.15;
+    }
+  }
+  // Internal machine hazards must never award allied/self PvP kills to the pilot.
+  const creditAttackerId = internalHazard && attackerId && (attackerId === victimId || areAllies(room, attackerId, victimId))
+    ? null
+    : attackerId;
 
   // Sample the CURRENT authoritative field, not its next scheduled burn tick:
   // allied last-HP protection and hostile Prowess loss apply to any incoming
@@ -1599,14 +1776,14 @@ export function applyDamage(room, attackerId, victimId, amount, source, nowSec, 
   let finalTurned = turned;
 
   // Apply centralized Steel mitigation if victim is Sheathed in Steel and not already mitigated
-  if (!skipSteel && !steel && victim.steel && finalAmount > 0) {
+  if (!skipSteel && !bypassImmunity && !steel && victim.steel && finalAmount > 0) {
     const mit = steelMitigate(victim.steel, finalAmount, source, nowSec, minDamage);
+    if (mit.strength > 0.005) finalSteel = Math.max(finalSteel, mit.strength);
     if (mit.turned > 0) {
       if (source !== 'burn' && source !== 'rupture') {
         victim.steel = steelTakes(victim.steel, nowSec);
       }
       finalAmount = mit.amount;
-      finalSteel = mit.strength;
       finalTurned = mit.turned;
     }
   }
@@ -1614,16 +1791,13 @@ export function applyDamage(room, attackerId, victimId, amount, source, nowSec, 
   const healthBefore = victim.health;
   // A repeater barrage must really have hit more than once to count as
   // pelting. This is per victim, per attacker and per uninterrupted burst.
-  if(source==='fight-flight-repeater'&&attackerId&&amount>0){
+  if(source==='fight-flight-repeater'&&creditAttackerId&&amount>0){
     const trail=victim.killfeedPelting;
-    victim.killfeedPelting=trail?.attackerId===attackerId&&nowSec-trail.at<=3
-      ?{attackerId,at:nowSec,hits:trail.hits+1}:{attackerId,at:nowSec,hits:1};
+    victim.killfeedPelting=trail?.attackerId===creditAttackerId&&nowSec-trail.at<=3
+      ?{attackerId:creditAttackerId,at:nowSec,hits:trail.hits+1}:{attackerId:creditAttackerId,at:nowSec,hits:1};
   }
-  // Full Steel temporarily makes the LAST HP invulnerable. This is damage
-  // prevention, NOT a deferred debt: it never kills the knight when the
-  // Ultimate, its Gale wave, or its protection expires.
-  // Ordinary damage/mitigation, knockback and stagger still work normally.
-  const steelFloor = finalAmount > Math.max(0, victim.health - 1) &&
+  // Full Steel temporarily makes the LAST HP invulnerable (bypassed ONLY by terminal self-sacrifice).
+  const steelFloor = !bypassImmunity && finalAmount > Math.max(0, victim.health - 1) &&
     oneHitSteelFloorActive(victim, nowSec);
   if (steelFloor) {
     finalAmount = Math.max(0, victim.health - 1);
@@ -1632,28 +1806,26 @@ export function applyDamage(room, attackerId, victimId, amount, source, nowSec, 
       state.steelFloorAnnounced = true;
       // Retain the visible steel-on-impact sparks for both clients, but no
       // repeated explanatory screen text or future lethal settlement.
-      room.events.push({ type: 'oneHitLastStand', playerId: victimId, attackerId, source,
+      room.events.push({ type: 'oneHitLastStand', playerId: victimId, attackerId: creditAttackerId, source,
         until: state.until ?? null, at: nowSec });
     }
   }
-  // Valkyrie's sacrifice protects allies' LAST HP only while they are
-  // physically in its active ground fire. Existing Steel mitigation, damage
-  // events, knockback and other effects resolve normally before this floor.
-  // Feed the existing In Denial voice reaction only when the flames
-  // actually avert a lethal hit, not merely on entry or ordinary damage.
-  const inDenial=valkyrieFlames.allied&&finalAmount>0&&finalAmount>=victim.health;
-  if(valkyrieFlames.allied&&finalAmount>0)
-    finalAmount=Math.min(finalAmount,Math.max(0,victim.health-1));
+  // Valkyrie's sacrifice protects allies' LAST HP only while physically in ground fire
+  // (bypassed ONLY by terminal self-sacrifice).
+  const inDenial = !bypassImmunity && valkyrieFlames.allied && finalAmount > 0 && finalAmount >= victim.health;
+  if (!bypassImmunity && valkyrieFlames.allied && finalAmount > 0)
+    finalAmount = Math.min(finalAmount, Math.max(0, victim.health - 1));
+  // the Practice Yard's PLOT ARMOR: the blow still lands (its shove, its stagger, the guard it drains), the health does
+  // not move. (A fall into the abyss is not a blow: killPlayer, as ever.)
+  if (victim.plotArmor && room.mode === GAME_MODES.PRACTICE && !bypassImmunity) finalAmount = 0;
   const taken = Math.min(victim.health, finalAmount);
   victim.health = Math.max(0, victim.health - finalAmount);
   if (taken > 0) {
     victim.damageTakenThisLife = (victim.damageTakenThisLife || 0) + taken;
-    // True multiple-attacker finishers, including siege/Spellblade contributions.
-    // Record only actual post-mitigation HP damage and expire old contributors.
     const recent=(victim.killfeedDamageContributors??=[]).filter(
-      entry=>nowSec-entry.at<=6 && entry.id!==attackerId);
-    if(attackerId&&attackerId!==victimId&&room.players.has(attackerId))
-      recent.push({id:attackerId,at:nowSec});
+      entry=>nowSec-entry.at<=6 && entry.id!==creditAttackerId);
+    if(creditAttackerId&&creditAttackerId!==victimId&&room.players.has(creditAttackerId))
+      recent.push({id:creditAttackerId,at:nowSec});
     victim.killfeedDamageContributors=recent.slice(-12);
     const hitElements = killfeedElementsForDamage(source, infusionTiers);
     if (hitElements.length) {
@@ -1663,8 +1835,6 @@ export function applyDamage(room, attackerId, victimId, amount, source, nowSec, 
       victim.killfeedElementalSources = recentEls.slice(-10);
     }
   }
-  // HP lost inside a hostile Disaster field takes Guard stamina with it, by what is left of the field (the field a
-  // knight stands in is read once a tick, stepOneHitFields: one field, one loss, however many overlap)
   const field = taken > 0 ? victim.oneHitField : null;
   if (field && field.strength > 0 && field.ownerId !== victimId) {
     const loss = fieldGuardLoss(taken, field.strength);
@@ -1673,12 +1843,10 @@ export function applyDamage(room, attackerId, victimId, amount, source, nowSec, 
     if (victim.guardStamina <= 0 && victim.guarding) breakGuard(victim, 0.4, nowSec);
     room.events.push({ type: 'oneHitFieldGuard', playerId: victimId, fieldId: field.id, amount: Math.round(loss * 10) / 10, at: nowSec });
   }
-  // Only successfully applied ordinary elemental spell uses count. One source use
-  // counts once for each participant, regardless of AoE victims, burn or DoT ticks.
-  const element = !ultimate && !ongoing ? elementForSpell(source) : null;
+  const element = !ultimate && !ongoing && !internalHazard ? elementForSpell(source) : null;
   if (element && taken > 0) {
-    const key = infusionCastKey || `${source}:${attackerId}:${nowSec}`;
-    const caster = room.players.get(attackerId);
+    const key = infusionCastKey || `${source}:${creditAttackerId}:${nowSec}`;
+    const caster = room.players.get(creditAttackerId);
     for (const participant of [caster, victim]) {
       if (creditOneHitEncounter(participant, element, key)) {
         room.events.push({ type: 'oneHitInfusion', playerId: participant.id, element,
@@ -1686,16 +1854,11 @@ export function applyDamage(room, attackerId, victimId, amount, source, nowSec, 
       }
     }
   }
-  // Only the locally staged Tutorial Rival survives until its final fight begins.
-  // Contact, damage events, afflictions and physical response still resolve normally.
-  if (room.localTutorial && room.tutorialRival?.id === victimId && room.tutorialRival.protected) victim.health = Math.max(1, victim.health);
+  if (!bypassImmunity && room.localTutorial && room.tutorialRival?.id === victimId && room.tutorialRival.protected) victim.health = Math.max(1, victim.health);
   victim.lastDamageAt = nowSec;
-  victim.lastAttackerId = attackerId;
-  // Do not first AWARD the usual damage-taken Prowess only to subtract it:
-  // the requested net penalty is exactly the HP actually lost, not .86 HP.
-  // Attackers still earn their ordinary dealt-damage Prowess.
+  if (creditAttackerId) victim.lastAttackerId = creditAttackerId;
   const valkyriePenalty=valkyrieFlames.hostile||source==='fight-flight-terminal';
-  if (!ongoing) prowessForDamage(room,room.players.get(attackerId),victim,taken,
+  if (!ongoing && !internalHazard) prowessForDamage(room,room.players.get(creditAttackerId),victim,taken,
     {ultimate,victimGains:!valkyriePenalty});
   if(valkyriePenalty&&taken>0){
     const before=victim.prowess??0;
@@ -1710,12 +1873,14 @@ export function applyDamage(room, attackerId, victimId, amount, source, nowSec, 
     victim.lastKnockbackAt = nowSec;
     if (Math.hypot(knockback.x, knockback.y, knockback.z) > 1e-6) {
       victim.lastKnockbackSource = source;
-      victim.lastKnockbackBy = attackerId;
+      victim.lastKnockbackBy = creditAttackerId;
     }
   }
-  const event = { type: 'damage', attackerId, victimId, source, amount: finalAmount, health: victim.health, push: knockback ?? null, at: nowSec };
+  const event = { type: 'damage', attackerId: creditAttackerId, victimId, source, amount: finalAmount, health: victim.health, push: knockback ?? null, at: nowSec };
   if (inDenial) event.inDenial = true;
   if (ongoing) event.ongoing = true;
+  if (guarded) event.guarded = true; // (what a Guard let through)
+  if (internalHazard) event.internalHazard = true;
   if (finalSteel > 0.005) {
     if (source !== 'burn') event.steel = finalSteel;
     event.turned = Math.max(0, Math.round(finalTurned));
@@ -1725,11 +1890,11 @@ export function applyDamage(room, attackerId, victimId, amount, source, nowSec, 
   if (ultimate) event.ultimate = true;
   room.events.push(event);
   recordChallengeFact(room, {
-    ...contactFacts, type: 'damage', attackerId, victimId, source, amount: taken, rawDamage,
+    ...contactFacts, type: 'damage', attackerId: creditAttackerId, victimId, source, amount: taken, rawDamage,
     healthBefore, healthAfter: victim.health, steel: contactFacts?.steel ?? finalSteel, contact: source !== 'burn', at: nowSec,
   });
-  recordPerryDamage(room, attackerId, victimId, source, nowSec, taken, healthBefore);
-  if (victim.health <= 0) killPlayer(room, victimId, attackerId, source, nowSec, killVariant, {
+  recordPerryDamage(room, creditAttackerId, victimId, source, nowSec, taken, healthBefore);
+  if (victim.health <= 0) killPlayer(room, victimId, creditAttackerId, source, nowSec, killVariant, {
     excessDamage: Math.max(0, finalAmount-healthBefore),
     guardWouldSave: Boolean(guardWouldSave),
     pelted: source==='fight-flight-repeater'&&victim.killfeedPelting?.hits>=3,
@@ -1738,10 +1903,35 @@ export function applyDamage(room, attackerId, victimId, amount, source, nowSec, 
   return true;
 }
 
+/** Whatever a knight was doing stops as he goes down (his alive already false): blade, guard, spell and ultimate. */
+export function ceaseActions(room, victim, nowSec) {
+  victim.guarding = false;
+  victim.steel = null;
+  stopSustainedGale(room,victim,nowSec);
+  victim.gust = null;
+  victim.pendingSpell = null;
+  victim.castEndsAt = 0;
+  victim.gauntlet = null;
+  victim.guardHeld = false;
+  releaseButtons(victim);
+  victim.dashUntil = Math.min(victim.dashUntil ?? nowSec, nowSec);
+  victim.dashRam = null;
+  victim.chivalryProjectileReadyAt = 0;
+  stopSwordChain(victim, {}, room, nowSec);
+  // an ultimate still bracing is interrupted (its charge kept); one active is over
+  stepUltimate(room, victim, nowSec);
+}
+
+// the killing blows that are fire: a Fireball and its burn, Coreflagration and embers, burning ground and fields, the
+// Fight-Flight's and the Drag-Oon's flames and heat (and nothing that only sounds like it: Frostfire is frost)
+export const FIRE_DEATH = /^(?!.*frost).*(fire|burn|blaze|ember|flagration|raze|heat|ignition)/i;
+
 export function killPlayer(room, victimId, attackerId, source, nowSec, killVariant = null, killFacts = {}) {
   const victim = room.players.get(victimId);
   if (!victim || !victim.alive) return false;
   let credited = attackerId;
+  // a fall off Medescision's line (or out of its swing) is its operator's, as any other shove into the abyss is
+  if (!credited && source === 'abyss') credited = medescisionCredit(room, victim, nowSec);
   if (!credited && victim.lastAttackerId && nowSec - victim.lastKnockbackAt <= ABYSS_ATTRIBUTION_SEC) credited = victim.lastAttackerId;
   // (for the voice: whether their plate was still hardened as the blow that felled them landed)
   const steeled = steelStrength(victim.steel, nowSec) > 0.005;
@@ -1759,13 +1949,18 @@ export function killPlayer(room, victimId, attackerId, source, nowSec, killVaria
   victim.killfeedPreviousKiller=sameKiller?credited:null;
   // (who felled him, while he is down: a white-flag defeat turns to face them; presentation only)
   victim.defeatedBy = credited && credited !== victimId ? credited : null;
+  // (felled by fire: he burns on his feet, flapping, until his return; presentation only)
+  victim.deathByFire = FIRE_DEATH.test(String(source ?? ''));
+  const killerFlight = killer?.operatingFightFlightId ? (room.machines?.get(killer.operatingFightFlightId) || room.fightFlight) : room.fightFlight;
   const special=killVariant||
-    (source==='fight-flight-rotor'&&room.fightFlight?.operatorId===credited&&
-     room.fightFlight?.offensiveRun?'rotorDash':null)||
+    (source==='fight-flight-rotor'&&killerFlight?.operatorId===credited&&
+     killerFlight?.offensiveRun?'rotorDash':null)||
     (killer&&['sword','ram','gauntlet','fireball','burn','frostfire','gale',
        'coreflagration','line_of_conduct'].includes(source)&&
        combatActionPolicy(killer,nowSec).concurrent?'chivalry':null)||
     (source==='sword'&&killer&&sundering(killer,nowSec)?'sunder':null);
+  const medescision = medescisionDeathFacts(room, victim, credited, source, nowSec);
+  victim.medescisionTrail = null;
   recordChallengeFact(room, { type: 'death', victimId, killerId: credited, source, at: nowSec,
     displacementSource: victim.lastKnockbackSource ?? null, displacementBy: victim.lastKnockbackBy ?? null,
     displacementAt: victim.lastKnockbackAt });
@@ -1776,31 +1971,24 @@ export function killPlayer(room, victimId, attackerId, source, nowSec, killVaria
     victim.ultimateInterruptionSource = 'death';
   }
   victim.alive = false;
+  victim.deathAt = nowSec;
   interruptSwordTechnique(victim,nowSec);
   victim.health = 0;
-  if (victim.operatingBallistaId || victim.operatingFightFlightId || victim.operatingRamId) {
+  if (victim.operatingBallistaId || victim.operatingFightFlightId || victim.operatingRamId || victim.operatingDragOonId || victim.aboardDragOonId || victim.operatingMedescisionId || victim.medescisionPatientOf) {
     room.dismountPlayerFromMachines?.(victim, nowSec, false);
   }
-  victim.guarding = false;
-  victim.steel = null;
-  stopSustainedGale(room,victim,nowSec);
-  victim.gust = null;
-  victim.pendingSpell = null;
-  victim.castEndsAt = 0;
-  victim.gauntlet = null;
-  victim.guardHeld = false;
-  releaseButtons(victim);
-  victim.dashUntil = Math.min(victim.dashUntil ?? nowSec, nowSec);
-  victim.dashRam = null;
-  victim.chivalryProjectileReadyAt = 0;
-  stopSwordChain(victim, {}, room, nowSec);
-  // an ultimate still bracing is interrupted (its charge kept); one active is over
-  stepUltimate(room, victim, nowSec);
+  ceaseActions(room, victim, nowSec);
+  for (const fm of getFleetMachines(room)) {
+    if (getMachineKind(fm) === 'flight' && fm.skill?.phase === 'active' && fm.skill.id === 'narrowToOne'
+        && fm.skill.targetId === victimId && (fm.skill.lockedOnce || (credited && credited === fm.operatorId))) {
+      endFightFlightSkill(room, fm, nowSec, 'targetDown');
+    }
+  }
   // A Renown Trial has one life and finite wave enemies. Dead rivals cannot
   // respawn to make a cleared wave impossible; the player ends the run instead.
   victim.respawnAt = room.mode === GAME_MODES.RENOWN_TRIALS
     ? Infinity : nowSec + (room.policy?.respawnSec ?? RESPAWN_SEC);
-  const diver=room.fightFlight;
+  const diver=getFleetMachines(room).find(m=>m?.terminalDive&&!m.terminalDive.resolved&&m.terminalDive.operatorId===victim.id)||room.fightFlight;
   if(diver?.terminalDive&&!diver.terminalDive.resolved&&diver.terminalDive.operatorId===victim.id){
     victim.terminalRespawnDeferredFor=diver.id;
     // A finite failsafe protects reconnects and corrupted/unresolved dive state;
@@ -1853,6 +2041,8 @@ export function killPlayer(room, victimId, attackerId, source, nowSec, killVaria
     ...(killFacts.excessDamage>=GAME.maxHealth?{extremeOverkill:true}:{}),
     ...(killFacts.guardWouldSave?{guardWouldSave:true}:{}),
     ...(killFacts.pelted?{pelted:true}:{}),
+    ...(source==='sword'&&room.players.get(credited)?.swordTechnique?.cuts?.get(victimId)>=2?{whirled:true}:{}),
+    ...(medescision?{medescision}:{}),
     ...(victim.killfeedCircleChase&&nowSec-victim.killfeedCircleChase.at<=6&&
       victim.killfeedCircleChase.key===((room.mode==='HIGH_GROUNDS')
         ?victim.killfeedCircleChase.key:`${room.mode}:${room.objectiveState?.objectives?.[room.objectiveState?.index]?.id??''}`)
@@ -1883,14 +2073,17 @@ function spawnSpell(room, player, nowSec, world) {
     releaseGale(room, player, spell, nowSec, world);
     return;
   }
-  const { direction: normalized } = galeAim(player);
+  const { eye: spawnEye, direction: normalized } = galeAim(player, room);
+  const apertureOrigin = dragOonCastOrigin(room, player);
   const id = `f${++projectileCounter}`;
   const projectile = {
     id,
     ownerId: player.id,
     spell: spell.id,
-    // (from the casting hand, a little below the eyes)
-    position: { x: player.position.x + normalized.x * 0.7, y: player.position.y + postureOf(player).eye - 0.1, z: player.position.z + normalized.z * 0.7 },
+    // (from the casting hand or aperture when seated inside DRAG-OON)
+    position: apertureOrigin
+      ? { x: apertureOrigin.x + normalized.x * 0.45, y: apertureOrigin.y + normalized.y * 0.45, z: apertureOrigin.z + normalized.z * 0.45 }
+      : { x: spawnEye.x + normalized.x * 0.7, y: spawnEye.y - 0.1, z: spawnEye.z + normalized.z * 0.7 },
     velocity: { x: normalized.x * spell.speed, y: normalized.y * spell.speed, z: normalized.z * spell.speed },
     bornAt: nowSec,
     ...(pending.ultimate ? { ultimate: true } : {}),
@@ -1922,18 +2115,28 @@ function releaseGale(room, player, spell, nowSec, world) {
   player.pendingSpell = null;
   player.castEndsAt = 0;
   player.gust = { ultimate, mode, spell: spell.id, bornAt: nowSec, until: nowSec + (spell.cone.lastsSec ?? 0), caught: [] };
-  const { eye, direction } = galeAim(player);
+  const { eye, direction } = galeAim(player, room);
   const affected = blowGale(room, player, nowSec, world);
   const recoil = galeRecoil(spell, eye, direction, world);
-  if (recoil) launchBody(player, recoil, recoil.maxUp);
+  if (recoil && !player.aboardDragOonId) launchBody(player, recoil, recoil.maxUp);
   const origin = galeOrigin(eye, direction);
   room.events.push({ type: 'galeBlast', playerId: player.id, spell: spell.id, mode, origin, direction, affected, recoil, at: nowSec });
 }
 
-// where a caster's gust comes from and goes: their eyes, and where they aim
-function galeAim(player) {
-  const eye = { x: player.position.x, y: player.position.y + postureOf(player).eye, z: player.position.z };
+// where a caster's gust comes from and goes: their eyes (or Drag-oon aperture), and where they aim
+function galeAim(player, room = null) {
+  const aperture = room ? dragOonCastOrigin(room, player) : null;
+  const eye = aperture
+    ? { x: aperture.x, y: aperture.y, z: aperture.z }
+    : { x: player.position.x, y: player.position.y + postureOf(player).eye, z: player.position.z };
   const pitch = player.pitch ?? 0;
+  if (aperture && player?.aboardDragOonId) {
+    const m = room?.machines?.get?.(player.aboardDragOonId) || room?.dragOon;
+    if (m) {
+      const clamped = clampDragOonPassengerAim(m, player.dragOonStation ?? 0, player.yaw, pitch);
+      return { eye, direction: clamped.direction };
+    }
+  }
   const direction = normalize3({ x: -Math.sin(player.yaw) * Math.cos(pitch), y: Math.sin(pitch), z: -Math.cos(player.yaw) * Math.cos(pitch) });
   return { eye, direction };
 }
@@ -1966,9 +2169,9 @@ function blowGale(room, player, nowSec, world, dt = 0) {
   const affected = [];
   const doseWindow = gust.mode === 'sustained' && dt > 0 && nowSec - dt < gust.until && nowSec > gust.bornAt;
   if (strength <= 0 && !doseWindow) return affected;
-  const { direction, eye } = galeAim(player);
+  const { direction, eye } = galeAim(player, room);
   const origin = galeOrigin(eye, direction);
-  if (gust.mode === 'sustained') sustainGaleRecoil(spell, player, direction, world, dt, strength);
+  if (gust.mode === 'sustained' && !player.aboardDragOonId) sustainGaleRecoil(spell, player, direction, world, dt, strength);
   const sheltered = (at) => (world.solids ?? []).some((box) => segmentAabbHit([origin.x, origin.y, origin.z], [at.x, at.y, at.z], box));
   for (const target of room.players.values()) {
     if (target.id === player.id || !target.alive || target.spawnProtectionUntil > nowSec || areAllies(room, player.id, target.id)) continue;
@@ -2082,6 +2285,8 @@ function explodeSpell(room, projectile, point, nowSec, worldHit = false, directV
   const ultimate = Boolean(projectile.ultimate);
   for (const player of room.players.values()) {
     if (!player.alive || player.id === projectile.ownerId || areAllies(room, projectile.ownerId, player.id)) continue;
+    // Enclosed DRAG-OON steel enclosure shields seated occupants from external spell splashes.
+    if (player.id !== directVictimId && enclosedDragOon(room, player)) continue;
     const center = playerCenter(player);
     const direct = player.id === directVictimId;
     const distance = direct ? 0 : blastDistance(point, player.position, postureOf(player).crown);
@@ -2094,12 +2299,13 @@ function explodeSpell(room, projectile, point, nowSec, worldHit = false, directV
       player.steel = steelTakes(player.steel, nowSec);
       room.events.push({ type: 'steelTurn', playerId: player.id, spell: spell.id, turned: armour.turned, point, at: nowSec });
     }
-    const amount = blastDamage(spell, exposure);
+    const damageMult = projectile.dragOonDamageScale ?? 1;
+    const amount = blastDamage(spell, exposure) * damageMult;
     const away = normalize3({ x: center.x - point.x, y: Math.max(0.15, center.y - point.y), z: center.z - point.z });
     const hit = applyDamage(room, projectile.ownerId, player.id, amount, spell.id, nowSec, {
       x: away.x * 4.3 * shove, y: away.y * 2.3 * shove, z: away.z * 4.3 * shove,
-    }, { steel: armour.strength, turned: blastDamage(spell, bare) - amount, clean: exposure >= CLEAN_CONTACT.spell, ultimate,
-      rawDamage: bare > 0 ? spell.directDamage + (spell.edgeDamage - spell.directDamage) * (1 - Math.min(1, bare)) ** 2 : 0,
+    }, { steel: armour.strength, turned: blastDamage(spell, bare) * damageMult - amount, clean: exposure >= CLEAN_CONTACT.spell, ultimate,
+      rawDamage: (bare > 0 ? spell.directDamage + (spell.edgeDamage - spell.directDamage) * (1 - Math.min(1, bare)) ** 2 : 0) * damageMult,
       infusionCastKey: projectile.id,
       contactFacts: challengeContact(room.players.get(projectile.ownerId), nowSec, {
         ordinaryProjectile: !spell.conjured && !spell.kind,
@@ -2120,28 +2326,25 @@ function explodeSpell(room, projectile, point, nowSec, worldHit = false, directV
     }
   }
   const excludedMachines = [];
+  const machineDamage = spell.directDamage * (projectile.dragOonDamageScale ?? 1);
   if (directTargetMachine) {
     excludedMachines.push(directTargetMachine.id);
-    const kind = directTargetMachine.class ?? directTargetMachine.kind;
+    const kind = getMachineKind(directTargetMachine);
     const compId = directComponent || directRamComponent;
-    if (kind === 'fight-and-flight' || kind === 'flight') {
-      damageFightFlight(room, directTargetMachine, spell.directDamage, projectile.ownerId, spell.id, nowSec, { componentId: compId, point, steelMinimum: 2 });
-    } else if (kind === 'so-fist-ication' || kind === 'ram') {
-      damageSoFistication(room, directTargetMachine, spell.directDamage, projectile.ownerId, spell.id, nowSec, { componentId: compId, point });
-    } else {
-      damageBiByeLlista(room, directTargetMachine, spell.directDamage, projectile.ownerId, spell.id, nowSec, { componentId: compId, point });
-    }
+    damageFleetMachine(room, directTargetMachine, machineDamage, projectile.ownerId, spell.id, nowSec, {
+      componentId: compId, point, ...(kind === 'flight' ? { steelMinimum: 2 } : {}),
+    });
   } else {
     if (directRamComponent && room.soFistication) {
       excludedMachines.push(room.soFistication.id);
-      damageSoFistication(room, room.soFistication, spell.directDamage, projectile.ownerId, spell.id, nowSec, { componentId: directRamComponent, point });
+      damageSoFistication(room, room.soFistication, machineDamage, projectile.ownerId, spell.id, nowSec, { componentId: directRamComponent, point });
     }
     if (directComponent && room.biByeLlista) {
       excludedMachines.push(room.biByeLlista.id);
-      damageBiByeLlista(room, room.biByeLlista, spell.directDamage, projectile.ownerId, spell.id, nowSec, { componentId: directComponent, point });
+      damageBiByeLlista(room, room.biByeLlista, machineDamage, projectile.ownerId, spell.id, nowSec, { componentId: directComponent, point });
     }
   }
-  blastFleet(room, { point, radius: spell.radius, damage: spell.directDamage }, projectile.ownerId, spell.id, nowSec, excludedMachines);
+  blastFleet(room, { point, radius: spell.radius, damage: machineDamage }, projectile.ownerId, spell.id, nowSec, excludedMachines);
 
   room.events.push({
     type: 'projectileImpact', projectileId: projectile.id, ownerId: projectile.ownerId, spell: spell.id, radius: spell.radius, point, worldHit, at: nowSec,
@@ -2155,6 +2358,8 @@ function coreflagrationBurst(room, projectile, point, nowSec, damage, final = fa
   const spell = spellFor(projectile.spell);
   for (const player of room.players.values()) {
     if (!player.alive || player.id === projectile.ownerId || areAllies(room, projectile.ownerId, player.id)) continue;
+    // Enclosed DRAG-OON steel enclosure shields seated occupants from external spatial blasts.
+    if (enclosedDragOon(room, player)) continue;
     if (blastDistance(point, player.position, postureOf(player).crown) > spell.radius) continue;
     // A successful parry negates this defender's first burst on landing; the later explosion remains dangerous.
     if (!final && projectile.coreParriedDefenderId === player.id) continue;
@@ -2210,7 +2415,7 @@ function coreflagrationParry(room, projectile, defender, nowSec) {
   if ((!defender?.guarding&&!automatic) || !(defender.guardStamina > 0) || projectile.coreParried) return false;
   const age = automatic ? 0 : (nowSec - defender.guardStartedAt) * 1000;
   if (!(age >= 0 && age <= GAME.parryWindowMs)) return false;
-  const face = forwardFromYaw(defender.yaw ?? 0);
+  const face = forwardFromYaw(parryFacing(defender, { x: -projectile.velocity.x, z: -projectile.velocity.z }).yaw ?? 0);
   const speed = Math.hypot(projectile.velocity.x, projectile.velocity.z);
   if (speed < 0.001) return false;
   const incomingX = -projectile.velocity.x / speed;
@@ -2219,6 +2424,7 @@ function coreflagrationParry(room, projectile, defender, nowSec) {
   const core = spellFor(projectile.spell).core;
   projectile.coreParried = true;
   projectile.coreParriedDefenderId = defender.id;
+  if (automatic) payAutomaticParry(defender, nowSec);
   projectile.corePhase = 'knocked';
   projectile.coreKnockedAt = nowSec;
   // A lateral hop, not a change of allegiance. Ownership, kill credit and friendly-fire rules stay intact.
@@ -2277,11 +2483,20 @@ function stepProjectiles(room, dt, nowSec, world, { filterOwnerId = null } = {})
     }
     world = structureWorld(world, room.structures);
     const before = { ...projectile.position };
-    const after = {
+    const rawAfter = {
       x: before.x + projectile.velocity.x * dt,
       y: before.y + projectile.velocity.y * dt,
       z: before.z + projectile.velocity.z * dt,
     };
+    const atten = dragOonProjectileAttenuation(room, before, rawAfter, projectile, nowSec);
+    if (atten.damageScale < 1) {
+      projectile.dragOonDamageScale = Math.min(projectile.dragOonDamageScale ?? 1, atten.damageScale);
+    }
+    const after = atten.speedScale < 1 ? {
+      x: before.x + projectile.velocity.x * dt * atten.speedScale,
+      y: before.y + projectile.velocity.y * dt * atten.speedScale,
+      z: before.z + projectile.velocity.z * dt * atten.speedScale,
+    } : rawAfter;
     const hits = [];
     const a=[before.x,before.y,before.z],b=[after.x,after.y,after.z];
     for (const box of world.solids ?? []) {
@@ -2297,6 +2512,7 @@ function stepProjectiles(room, dt, nowSec, world, { filterOwnerId = null } = {})
     }
     for(const target of room.players.values()){
       if(!target.alive||target.id===projectile.ownerId||target.spawnProtectionUntil>nowSec||areAllies(room,projectile.ownerId,target.id))continue;
+      if(enclosedDragOon(room,target))continue;
       // Preserve the existing ordinary spell body shape and endpoint eligibility.
       const center=playerCenter(target),radius=Math.min(.75,postureOf(target).height/2);
       if(Math.hypot(center.x-after.x,center.y-after.y,center.z-after.z)>=radius)continue;
@@ -2312,7 +2528,7 @@ function stepProjectiles(room, dt, nowSec, world, { filterOwnerId = null } = {})
       if (projectile.spell === 'coreflagration' && hit.kind === 'player' && coreflagrationParry(room, projectile, hit.player, nowSec)) { projectile.position = { ...point }; continue; }
       if(hit.kind==='world'&&hit.box&&String(hit.box.id??'').startsWith('siege-ladder-'))damageRestlessLadder(room,hit.box.id.split('-').slice(2,4).join('-'),spellFor(projectile.spell).directDamage??30,projectile.ownerId,nowSec);
        if(hit.kind==='world'&&hit.box)damageStructureSolid(room,hit.box,projectile.spell==='coreflagration'?spellFor(projectile.spell).core.initialDamage:spellFor(projectile.spell).directDamage,projectile.ownerId,projectile.spell,nowSec,{point});
-      const isMachine = ['machine', 'ram', 'ballista', 'flight'].includes(hit.kind);
+      const isMachine = ['machine', 'ram', 'ballista', 'flight', 'dragoon'].includes(hit.kind);
       const machineComp = isMachine ? hit.box?.componentId : null;
       if (projectile.spell === 'coreflagration') armCoreflagration(room, projectile, point, nowSec, hit.kind !== 'player');
       else explodeSpell(room, projectile, point, nowSec, hit.kind !== 'player', hit.player?.id ?? null,
@@ -2570,8 +2786,7 @@ function oneHitSiegeContact(room,caster,point,radius,tiers,nowSec,yaw=null,direc
     if(machine.team&&caster.team&&machine.team===caster.team)continue;
     const key=`${caster.id}:${cast}:${machine.id}`;
     if(seen.has(key))continue;
-    const box=kind==='ram'?soFistVolumes(machine,nowSec):
-      kind==='ballista'?biByeHitVolumes(machine,nowSec):fightFlightHitVolumes(machine);
+    const box = getMachineHitVolumes(machine, nowSec);
     // World-aware extents from the real component volumes, not a fabricated
     // giant machine hurt sphere. At most one allocation per machine/cast.
     const intersects=box.some(v=>{
@@ -2592,6 +2807,8 @@ function oneHitSiegeContact(room,caster,point,radius,tiers,nowSec,yaw=null,direc
       blastSoFistication(room,machine,{point,radius:blastRadius,damage:amount},caster.id,'one_hit_of_wonders',nowSec);
     else if(kind==='ballista')
       blastBiByeLlista(room,machine,{point,radius:blastRadius,damage:amount},caster.id,'one_hit_of_wonders',nowSec);
+    else if(kind==='dragoon')
+      blastDragOon(room,machine,{point,radius:blastRadius,damage:amount},caster.id,'one_hit_of_wonders',nowSec);
     else {
       // Fight-and-Flight has exposed, independently destructible pieces.
       // Choose one actual intersecting component rather than dealing full
@@ -2707,6 +2924,7 @@ function stepOneHitFields(room,dt,nowSec,world) {
         ?closestWakePoint(field.trailPoints,oneHitChest(player))
         :field.air?field.position:{...field.position,y:field.position.y+.5};
       if(!contactOrigin||oneHitWorldContact(contactOrigin,oneHitChest(player),world))continue;
+      if(isPointSuppressedByDragOon(room,field.air?oneHitChest(player):player.position,nowSec))continue;
       const strength=fieldStrength(field,nowSec);
       if(field.trail){
         field.trailTouched??={};
@@ -2811,7 +3029,7 @@ function oneHitTeleport(room,player,state,nowSec,world=room.world) {
   const origin={...player.position};
   const vertical=state.preparedTiers?.gale===2;
   const teleportWorld=room.edgeOfVictory
-    ?playerMovementWorld(world,{ballista:room.biByeLlista,ram:room.soFistication,flight:room.fightFlight})
+    ?playerMovementWorld(world,{machines:getFleetMachines(room)})
     :world;
   const plan=planOneHitTeleport({origin,yaw:player.input?.yaw??player.yaw,pitch:player.input?.pitch??player.pitch,
     aerial:!player.grounded&&vertical,allowVertical:vertical,
@@ -3056,8 +3274,10 @@ function oneHitWaveImpact(room,caster,wave,point,contact,nowSec,world,cause=null
     hitIds:wave.hitIds,distance:wave.distance};
   const struck=oneHitTerminalContact(room,caster,rec,nowSec,world);
   const lightningEligible=air&&(wave.tiers.gale??0)>=2&&(wave.tiers.lightning??0)>=1;
+  // (from the explosion's own origin: against a wall, the raw contact point
+  // lies on its face, and the bolt's sight lines would all start in stone)
   const lightningGroundPoint=lightningEligible
-    ?oneHitLightningGroundStrike(room,caster,wave,point,nowSec,world):null;
+    ?oneHitLightningGroundStrike(room,caster,wave,origin,nowSec,world):null;
   // A visual discharge still proceeds downward over bottomless space.
   // This endpoint is purely cosmetic, deliberately BELOW the play volume;
   // never emit a fictitious ground contact or apply damage at this point.
@@ -3132,7 +3352,7 @@ function oneHitWaveImpact(room,caster,wave,point,contact,nowSec,world,cause=null
     // while only its Lightning strand continues vertically to this floor.
     ...(lightningGroundPoint?{lightningGroundPoint}:{}),
     ...(lightningVoidPoint?{lightningVoidPoint}:{}),
-    cause:cause??(contact?'terrain':'manual'),normal:contact?.normal??null,direction:wave.direction,
+    cause:cause??(contact?'terrain':'manual'),normal:contact?.normal??null,
     tiers:{...wave.tiers},form:'aerial',groundBlast,fromGround:Boolean(wave.fromGround),
     radius,yaw:null,air,direction:{...wave.direction},struck,fieldId:terminalFieldId,at:nowSec});
   resolveOneHitWave(room,caster,wave,nowSec);
@@ -3279,6 +3499,7 @@ function stepOneHitWorld(room,dt,nowSec,world) {
       }else if(Math.abs(target.position.y-zone.position.y)>1.25||
         !groundFootprintContains(zone.position,target.position,zone.radius,zone.yaw))continue;
       if(!oneHitVisible(room,caster,target,world,nowSec,origin))continue;
+      if(isPointSuppressedByDragOon(room,target.position,nowSec))continue;
       applyDamage(room,zone.ownerId,target.id,
         burnZoneLick(fieldStrength(zone,nowSec),zone.air?2:3),
         zone.air?'one_hit_air_fire':'one_hit_ground_fire',nowSec,null,
@@ -3406,6 +3627,7 @@ export function releaseOneHitCharge(room,playerId,nowSec,{cancel=false,yaw,pitch
 export function tryUltimate(room, playerId, nowSec, {held=false,released=false}={}) {
   const player = room.players.get(playerId);
   if (room.state !== 'PLAYING' || !player || !player.alive) return false;
+  if (player.operatingDragOonId || player.aboardDragOonId) return false;
   if (nowSec < player.staggerUntil || nowSec < (player.ultimateLockedUntil ?? -Infinity)) return false;
   if (flashFrozen(player, nowSec)) return false;
   if (player.ultimateState) return false;
@@ -3446,6 +3668,8 @@ export function tryUltimate(room, playerId, nowSec, {held=false,released=false}=
     ...(isDisaster&&held&&!released&&player.grounded&&!teleport&&!partialHeld?{
       groundRelease:{readyAt:commitAt,until:commitAt+ONE_HIT_RULES.groundReleaseWindowSec},
     }:{}),
+    // (rarely, this one is the crawl: disasterGags.mjs)
+    ...(isDisaster&&crawlWindup(player,{startedAt:nowSec,tiers:plannedTiers,grounded:player.grounded})?{gag:'crawl'}:{}),
   };
   // the brace: sword and guard put up, the knight gathers himself. Whatever the sword was doing is over there and
   // then: the ultimate has the knight from this moment. A button still held is still held (Sunder's first slam is its:
@@ -3503,6 +3727,8 @@ function stepUltimate(room, player, nowSec, world=room.world) {
       player.prowess = 0;
       state.phase = 'active';
       state.until = state.commitAt + ultimate.activeSec;
+      // (the strike is the same one whichever way the sword reached the ground: judged from a standing body)
+      player.prone = false;
       if (ultimate.id === 'one_hit_of_wonders') commitOneHitAttack(room,player,state,nowSec,world);
       // (a Vortex's blade starts round from where the knight faces as it commits, balanced)
       if (ultimate.spin) {
@@ -3629,12 +3855,51 @@ function stepVortex(room, player, dt, nowSec, world) {
       landVortex(room, player, room.players.get(met.id), met, nowSec);
       a = met.direction;
     }
+    vortexFleet(room, player, state, hits, eye, b, vortex, world, nowSec);
     vortexWorld(room, player, state, eye, b, world, nowSec);
   }
   // Every completed revolution emits along the current authoritative aim.
   // A large simulation step may legitimately complete several revolutions.
   for (let revolution = 0; revolution < revolutions; revolution += 1) {
     throwVortexFire(room, player, tune.fire, nowSec);
+  }
+}
+
+function vortexFleet(room, player, state, hits, eye, direction, vortex, world, nowSec) {
+  const origins = [eye, { x: eye.x, y: player.position.y + 0.9, z: eye.z }];
+  let hit = null, hitOrigin = eye;
+  for (const orig of origins) {
+    const to = { x: orig.x + direction.x * BLADE.to, y: orig.y + direction.y * BLADE.to, z: orig.z + direction.z * BLADE.to };
+    const candidate = raycastFleet(room, orig, to, { attackerId: player.id, nowSec, radius: 0.2 });
+    if (candidate?.targetMachine && (!hit || candidate.t < hit.t)) {
+      hit = candidate;
+      hitOrigin = orig;
+    }
+  }
+  if (!hit?.targetMachine) return;
+  const along = hit.t * BLADE.to;
+  if (findSwordWorldHit([hitOrigin.x, hitOrigin.y, hitOrigin.z], [direction.x, direction.y, direction.z], along, world.solids ?? [])) return;
+  const key = `machine:${hit.targetMachine.id}`;
+  if (nowSec < (hits[key] ?? -Infinity) + vortex.contact.everySec - 1e-9) return;
+  hits[key] = nowSec;
+  const contact = vortex.contact;
+  const reach = along <= contact.inner ? 1 : 1 - (1 - contact.tip) * Math.min(1, (along - contact.inner) / Math.max(0.1, BLADE.to - contact.inner));
+  const raw = contact.damage * reach;
+  damageFleetMachine(room, hit.targetMachine, raw, player.id, 'vortex', nowSec, {
+    componentId: hit.componentId,
+    point: hit.point,
+  });
+  const rules = ULTIMATES.vortex.world;
+  const seen = (state.world ??= { touching: new Set(), lastAt: -Infinity, rang: new Map() });
+  const surfKey = hit.box?.id ?? key;
+  if (nowSec >= seen.lastAt + rules.everySec - 1e-9 && nowSec >= (seen.rang.get(surfKey) ?? -Infinity) + rules.sameSec - 1e-9) {
+    seen.lastAt = nowSec;
+    seen.rang.set(surfKey, nowSec);
+    room.events.push({
+      type: 'vortexWorldContact', playerId: player.id, point: hit.point,
+      normal: { x: -direction.x, y: 0, z: -direction.z },
+      surfaceId: surfKey, material: hit.material ?? 'metal', machine: true, at: nowSec,
+    });
   }
 }
 
@@ -3668,7 +3933,8 @@ function landVortex(room, attacker, target, met, nowSec) {
   const vortex = ULTIMATES.vortex;
   const contact = vortex.contact;
   const point = met.point;
-  const bladeGuard=vortexBladeGuards(target,attacker,nowSec);
+  const warded=whirlWards(target,attacker.position,nowSec);
+  const bladeGuard=warded||vortexBladeGuards(target,attacker,nowSec);
   if ((target.guarding && isInGuardCone(target, attacker, nowSec)) || bladeGuard) {
     guardChallengeContact(room, target, attacker, nowSec);
     const result = resolveSwordVsGuard({
@@ -3678,10 +3944,10 @@ function landVortex(room, attacker, target, met, nowSec) {
     target.lastGuardDrainAt = nowSec;
     if (result.kind === 'guardBreak') {
       breakGuard(target, GAME.guardBreakStaggerMs / 1000, nowSec);
-      room.events.push({ type: 'guardBreak', attackerId: attacker.id, defenderId: target.id, impact: 0, impacts: 1, vortex: true, ...(bladeGuard?{vortexBlade:true}:{}), point, at: nowSec });
+      room.events.push({ type: 'guardBreak', attackerId: attacker.id, defenderId: target.id, impact: 0, impacts: 1, vortex: true, ...(warded?{whirlBlade:true}:bladeGuard?{vortexBlade:true}:{}), point, at: nowSec });
       staggerBy(room, target, STAGGER.gain.guardBreak, nowSec, attacker.id);
     } else {
-      room.events.push({ type: 'block', attackerId: attacker.id, defenderId: target.id, quality: 1, impact: 0, impacts: 1, vortex: true, ...(bladeGuard?{vortexBlade:true}:{}), point, at: nowSec });
+      room.events.push({ type: 'block', attackerId: attacker.id, defenderId: target.id, quality: 1, impact: 0, impacts: 1, vortex: true, ...(warded?{whirlBlade:true}:bladeGuard?{vortexBlade:true}:{}), point, at: nowSec });
       staggerBy(room, target, contact.stagger * STAGGER.gain.blocked, nowSec, attacker.id);
     }
     return;
@@ -3964,15 +4230,35 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
     if (!player.alive) continue;
     stepSteelInfusion(room, player, nowSec);
 
+    if (player.dragOonFrostInterference && nowSec >= player.dragOonFrostInterference.until) {
+      player.dragOonFrostInterference = null;
+    }
+    const frostInterference = player.dragOonFrostInterference && nowSec < player.dragOonFrostInterference.until
+      ? player.dragOonFrostInterference : null;
+    if (frostInterference && frostInterference.cooldownFactor < 1) {
+      const ext = dt * (1 - frostInterference.cooldownFactor);
+      if (Number.isFinite(player.spellReadyAt) && player.spellReadyAt > nowSec) player.spellReadyAt += ext;
+      if (player.spellReadyById) {
+        for (const k of Object.keys(player.spellReadyById)) {
+          if (Number.isFinite(player.spellReadyById[k]) && player.spellReadyById[k] > nowSec) {
+            player.spellReadyById[k] += ext;
+          }
+        }
+      }
+      if (Number.isFinite(player.dashReadyAt) && player.dashReadyAt > nowSec) player.dashReadyAt += ext;
+      if (Number.isFinite(player.swordTechniqueReadyAt) && player.swordTechniqueReadyAt > nowSec) player.swordTechniqueReadyAt += ext;
+    }
+
     const guardCapacity = guardProfile(player.knightClass).capacity;
     if (nowSec - player.lastGuardDrainAt >= GUARD_REGEN_DELAY_SEC && player.guardStamina < guardCapacity) {
-      const rate = GUARD_REGEN_PER_SEC * (player.guarding ? GUARD_REGEN_GUARDING : 1);
+      const rate = GUARD_REGEN_PER_SEC * (player.guarding ? GUARD_REGEN_GUARDING : 1) * (frostInterference?.staminaRegenFactor ?? 1);
       player.guardStamina = Math.min(guardCapacity, player.guardStamina + rate * dt);
     }
     // balance comes back once nothing has shaken it for a moment; an ultimate braces, commits and runs its course
     drainStagger(player.stagger, dt, nowSec);
     if(player.swordTechnique&&nowSec<(player.staggerUntil??-Infinity))interruptSwordTechnique(player,nowSec);
     stepUltimate(room, player, nowSec, world);
+    player.prone = crawlingProne(player, nowSec);
     stepOneHitChargeAura(room,player,nowSec,world);
     const staggered = nowSec < player.staggerUntil;
     // sprint: its own state, decided from the real stamina; it spends the guard's bar slowly and holds off regen
@@ -3987,7 +4273,7 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
       grounded: player.grounded,
       stamina: player.guardStamina,
       sprinting: player.sprinting,
-      blocked: disasterBraced || combatBlocksSprint(player, nowSec) || Boolean(player.tornGround) || Boolean(player.operatingRamId) || Boolean(player.operatingFightFlightId),
+      blocked: disasterBraced || combatBlocksSprint(player, nowSec) || Boolean(player.tornGround) || Boolean(player.operatingRamId) || Boolean(player.operatingFightFlightId) || Boolean(player.operatingDragOonId) || Boolean(player.aboardDragOonId),
       crouched: Boolean(player.crouched),
     });
     // (torn ground breaks a sprint outright: the speed it had built goes with it)
@@ -3996,11 +4282,22 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
       player.guardStamina = Math.max(0, player.guardStamina - SPRINT.staminaPerSec * dt *
         shakenSprintFactor(player.shaken,nowSec));
       player.lastGuardDrainAt = nowSec;
+      if (player.leftUnspeared) {
+        applyLeftUnspearedExertion(room, player, 'sprint', dt, nowSec, applyDamage);
+      }
+    }
+    if (player.swordTechnique && !player.swordTechnique.exertionApplied) {
+      player.swordTechnique.exertionApplied = true;
+      if (player.leftUnspeared) applyLeftUnspearedExertion(room, player, 'technique', 1, nowSec, applyDamage);
     }
     // Resolve sprint before healing, using the simulation's true sprint state (not world velocity).
-    if (!player.sprinting && nowSec - player.lastDamageAt >= HEALTH_REGEN_DELAY_SEC
-      && nowSec >= (player.coreRegenPausedUntil ?? -Infinity) && player.health < GAME.maxHealth) {
-      player.health = Math.min(GAME.maxHealth, player.health + HEALTH_REGEN_PER_SEC * dt);
+    const hasReducedMaxHp = (player.dragOonMaxHealthLoss ?? 0) > 0;
+    const maxHp = hasReducedMaxHp ? Math.max(1, player.maxHealth ?? GAME.maxHealth) : GAME.maxHealth;
+    if (hasReducedMaxHp && player.health > maxHp) player.health = maxHp;
+    // (Practice's Squire Lowe Lee holds his wounds, so a heal shows and stays: practiceAlly.mjs)
+    if (!player.sprinting && !player.practiceAlly && nowSec - player.lastDamageAt >= HEALTH_REGEN_DELAY_SEC
+      && nowSec >= (player.coreRegenPausedUntil ?? -Infinity) && player.health < maxHp) {
+      player.health = Math.min(maxHp, player.health + HEALTH_REGEN_PER_SEC * dt);
     }
 
     // (bracing into an ultimate, a knight moves only a little: the startup is exposed)
@@ -4022,6 +4319,8 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
           ? oneHitChargeIntent(player.input)
         : bracing
           ? { ...player.input, forward: (player.input?.forward ?? 0) * bracing.startupMove, right: (player.input?.right ?? 0) * bracing.startupMove, jump: false, sprint: false }
+        : player.prone
+          ? crawlIntent(player.input)
         : whirl
           ? { ...player.input, sprint: false, crouch: false }
           : player.input;
@@ -4043,6 +4342,8 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
       player.grounded=false;
     }
     const dashing = nowSec < (player.dashUntil ?? -Infinity);
+    // Medescision's operator is seated and its patient lies in the cradle: no foot movement for either
+    if ((player.operatingMedescisionId || player.medescisionPatientOf) && holdMedescisionRider(room, player, input, nowSec)) { recordTransform(player, nowSec); continue; }
     const opFlight = player.operatingFightFlightId ? (room.machines?.get(player.operatingFightFlightId) || room.fightFlight) : null;
     const aboardFlight = Boolean(opFlight && opFlight.operatorId === player.id);
     if (aboardFlight) {
@@ -4056,6 +4357,25 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
     if (opRam && opRam.operatorId === player.id) {
       if(input.jump)dismountSoFistication(room,opRam,player);
       if(player.operatingRamId){player.position=soFistOperator(opRam);player.yaw=input.yaw??player.yaw;player.pitch=input.pitch??player.pitch;player.sprinting=false;player.sprintBlend=0;continue;}
+    }
+    const opDrag = player.operatingDragOonId ? (room.machines?.get(player.operatingDragOonId) || room.dragOon) : null;
+    if (opDrag && opDrag.operatorId === player.id) {
+      player.position = dragOonOperatorPose(opDrag);
+      player.velocity = { ...(opDrag.velocity ?? { x: 0, y: 0, z: 0 }) };
+      player.grounded = Boolean(opDrag.grounded);
+      player.yaw = input.yaw ?? player.yaw; player.pitch = input.pitch ?? player.pitch;
+      player.sprinting = false; player.sprintBlend = 0; player.crouched = false;
+      continue;
+    }
+    const paxDrag = player.aboardDragOonId ? (room.machines?.get(player.aboardDragOonId) || room.dragOon) : null;
+    const aboardDragPax = Boolean(paxDrag && paxDrag.passengers?.includes(player.id));
+    if (aboardDragPax) {
+      const seatPose = dragOonPassengerStationPose(paxDrag, player.dragOonStation ?? 0, 'seat');
+      player.position = { x: seatPose.x, y: seatPose.y, z: seatPose.z };
+      player.velocity = { ...(paxDrag.velocity ?? { x: 0, y: 0, z: 0 }) };
+      player.grounded = Boolean(paxDrag.grounded);
+      player.yaw = input.yaw ?? player.yaw; player.pitch = input.pitch ?? player.pitch;
+      player.sprinting = false; player.sprintBlend = 0; player.crouched = false;
     }
     const opBallista = player.operatingBallistaId ? (room.machines?.get(player.operatingBallistaId) || room.biByeLlista) : null;
     if (opBallista && opBallista.operatorId === player.id) {
@@ -4071,6 +4391,7 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
         player.dashDir = moved.dashDir;
         player.sprintBlend = moved.sprintBlend;
         player.impulse = moved.impulse;
+        if (moved.tailwind !== undefined) player.tailwind = moved.tailwind;
         player.crouched = moved.crouched;
         player.yaw = input.yaw ?? player.yaw;
         player.pitch = input.pitch ?? player.pitch;
@@ -4092,8 +4413,26 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
         player.yaw = bl.yaw;
         player.pitch = bl.pitch;
       }
-    } else if (!aboardFlight) {
-      const moved = movePlayer(player, input, dt, nowSec, effectiveWorld);
+    } else if (!aboardFlight && !aboardDragPax) {
+      applyDragOonBarricadeResistance(room, player, dt, nowSec);
+      const pin = player.underMachinePin;
+      if (pin && nowSec > pin.until) player.underMachinePin = null;
+      let excludedIds = pin && nowSec <= pin.until ? [pin.machineId] : null;
+      for (const fm of getFleetMachines(room)) {
+        if (!fm || fm.retired || fm.health <= 0 || getMachineKind(fm) !== 'dragoon') continue;
+        const overheadFalling = !fm.grounded && (fm.velocity?.y ?? 0) < -0.5 && player.position.y < fm.y + 1.0 &&
+          dragOonFootprintMetrics(fm, player.position, MOVEMENT.playerRadius * 0.7).inside;
+        const alreadyUnderBelly = fm.grounded && player.position.y >= fm.y - 0.7 && player.position.y <= fm.y + 1.45 &&
+          dragOonFootprintMetrics(fm, player.position, 0.15).inside;
+        if (overheadFalling || alreadyUnderBelly) {
+          excludedIds ??= [];
+          if (!excludedIds.includes(fm.id)) excludedIds.push(fm.id);
+        }
+      }
+      const moveWorld = excludedIds
+        ? playerMovementWorld(world, { machines: getFleetMachines(room), excludeMachineIds: excludedIds })
+        : effectiveWorld;
+      const moved = movePlayer(player, input, dt, nowSec, moveWorld);
       player.position = moved.position;
       player.velocity = moved.velocity;
       player.grounded = moved.grounded;
@@ -4104,6 +4443,7 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
       player.dashDir = moved.dashDir;
       player.sprintBlend = moved.sprintBlend;
       player.impulse = moved.impulse;
+      if (moved.tailwind !== undefined) player.tailwind = moved.tailwind;
       player.crouched = moved.crouched;
       // (Blustered: the fighting facing turns only so fast toward the look; the look and the legs are not slowed)
       player.yaw = player.blustered ? blusteredFacing(player.yaw, input.yaw, player.blustered, dt, nowSec) : input.yaw ?? player.yaw;
@@ -4112,7 +4452,7 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
       if(player.restlessCarrying)constrainRestlessCarry(player,from,effectiveWorld,player.yaw);
       resolveWorldImpact(room,player,from,moved,nowSec);
     }
-    if (room.mode === GAME_MODES.EDGE_OF_VICTORY && !player.operatingRamId && !player.operatingFightFlightId && !player.operatingBallistaId)
+    if (room.mode === GAME_MODES.EDGE_OF_VICTORY && !player.operatingRamId && !player.operatingFightFlightId && !player.operatingBallistaId && !player.operatingDragOonId && !player.aboardDragOonId)
       edgeConstrainActor(room, player, from, nowSec, effectiveWorld);
     // a Steel dash driven into someone: it meets them, gives them its momentum, and stops there (steelRam.mjs)
     if (player.dashRam) {
@@ -4134,7 +4474,7 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
     // velocity belongs to the projectile; turning or moving the caster never steers it.
     if (player.pendingSpell && spellFor(player.pendingSpell.spell).kind !== 'cone' && nowSec >= player.castEndsAt) spawnSpell(room, player, nowSec, world);
 
-    if (player.position.y < (world.abyssY ?? -9) && !player.flight) {
+    if (player.position.y < (world.abyssY ?? -9) && !player.flight && !player.operatingDragOonId && !player.aboardDragOonId) {
       killPlayer(room, player.id, null, 'abyss', nowSec);
       continue;
     }
@@ -4147,7 +4487,7 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
       // the next committed strike goes live a moment before its contact
       const next = player.attackNextStrike;
       if (next < (player.attackCommitted ?? 0) && (player.attackOpened ?? -1) < next
-        && elapsed + 1e-9 >= SWORD_STRIKE_TIMES[next] - MELEE_CONTACT.window.early) {
+        && elapsed + 1e-9 >= SWORD_STRIKE_TIMES[next] - strikeSpan(strikeKind(player.attackVariant ?? 0, next), Boolean(player.attackSlam)).early) {
         openStrike(room, player, next, nowSec);
       }
       for (;;) {
@@ -4195,7 +4535,7 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
 
   stepRuptures(room, nowSec);
   // bodies do not share space: overlapping Spellblades are eased apart (never off a ledge or into a wall)
-  separatePlayers([...room.players.values()].filter((p) => !p.operatingBallistaId&&!p.operatingRamId&&!p.operatingFightFlightId), effectiveWorld);
+  separatePlayers([...room.players.values()].filter((p) => !p.operatingBallistaId&&!p.operatingRamId&&!p.operatingFightFlightId&&!p.operatingDragOonId&&!p.aboardDragOonId&&!p.operatingMedescisionId&&!p.medescisionPatientOf), effectiveWorld);
   const activeActorId = room.inspectionActorId ?? room.inspectionControlId ?? [...room.players.values()].find(p => p.actorKind === 'human')?.id ?? null;
   const isOthersFreeze = room.inspectionFreezeMode === 'others';
   const fleet = getFleetMachines(room);
@@ -4235,6 +4575,18 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
       stepBiByeLlista(room, ballista, dt, nowSec);
     }
   }
+  for (const drag of fleet.filter(m => getMachineKind(m) === 'dragoon')) {
+    if (!isOthersFreeze || drag.operatorId === activeActorId || (drag.passengers ?? []).includes(activeActorId)) {
+      stepDragOon(room, drag, dt, nowSec, world);
+      const op = room.players.get(drag.operatorId);
+      if (op) recordTransform(op, nowSec);
+      for (const pid of drag.passengers ?? []) {
+        const pax = room.players.get(pid);
+        if (pax) recordTransform(pax, nowSec);
+      }
+    }
+  }
+  if (hasMedescision(room) && !isOthersFreeze) { if (room.medescision) stepMedescisionLab(room, nowSec); stepMedescision(room, dt, nowSec, world, { applyDamage, killPlayer, staggerBy, breakGuard, interruptHitActions, damageFleetMachine, raycastFleet, isInGuardCone }); }
   // Run AFTER vehicle physics, BEFORE damage/projectiles/Steel. Removing a
   // machine beyond abyssY here avoids zombie Practice build/rebuild slots and
   // guarantees later systems never operate an out-of-world chassis.
@@ -4279,6 +4631,7 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
   }
   if(!room.freezeProjectiles) stepOneHitWorld(room,dt,nowSec,world);
   stepFlightBurnZones(room,nowSec);
+  if(!room.freezeProjectiles) stepDragOonFields(room, dt, nowSec, world);
   if (room.mode === GAME_MODES.EDGE_OF_VICTORY) {
     stepEdgeOfVictory(room, nowSec, world);
     edgeHandleMountedOperators(room, nowSec);

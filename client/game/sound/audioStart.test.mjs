@@ -147,3 +147,21 @@ test('what was wanted when the sound starts is what plays: the wait holds no sta
   assert.equal(quiet.running, false);
   assert.equal(hidden.state.contexts[0].resumes, 0);
 });
+
+test('a paused match holds its sound where it is: no click wakes it, and nothing asked for meanwhile is saved up', async () => {
+  const { target, doc, Context, state } = browser({ autoplay: true });
+  const engine = new SoundEngine({ target, doc, Context });
+  await settle();
+  assert.equal(engine.running, true);
+  engine.hold(true);
+  assert.equal(engine.running, false);
+  target.gesture('pointerdown');
+  engine.play({ layers: [] }, { bus: 'ui' });
+  await settle();
+  assert.equal(engine.running, false, 'the menu over a paused match is clicked without waking it');
+  assert.equal(engine.pending.length, 0);
+  engine.hold(false);
+  await settle();
+  assert.equal(engine.running, true);
+  assert.equal(state.contexts.length, 1);
+});

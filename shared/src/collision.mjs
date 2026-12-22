@@ -73,6 +73,10 @@ export function findSwordWorldHit(origin, direction, range, solids) {
 // Project only the part of an oriented solid intersecting the body's vertical slab.
 // Its convex footprint avoids the empty corners introduced by a rotated AABB.
 function orientedBodyPush(box, x, z, radius, low, high) {
+  // (a body nowhere near the box's bounding sphere cannot touch it: same answer, without the hull. This is most of
+  // them: in a Restless Day match every Spellblade's every step met every machine part and ladder rung this way)
+  const reach=Math.hypot(box.size[0],box.size[1],box.size[2])/2,dx=x-box.center[0],dz=z-box.center[2];
+  if(box.center[1]+reach<=low||box.center[1]-reach>=high||dx*dx+dz*dz>=(reach+radius)*(reach+radius))return{x,z};
   const corners=Array.from({length:8},(_,bits)=>[0,1,2].map(i=>box.center[i]+box.axes.reduce((sum,axis,j)=>sum+axis[i]*box.size[j]*((bits&(1<<j))?.5:-.5),0)));
   const ys=corners.map(p=>p[1]);
   if(Math.max(...ys)<=low||Math.min(...ys)>=high)return{x,z};
@@ -166,6 +170,20 @@ export function resolvePlayerWorld(position, radius, solids, height = 1.8) {
   return { ...position, x, z };
 }
 
+export function ladderSurfaceAt(x, z, world) {
+  let best = null;
+  for (const ramp of world.ramps ?? []) {
+    if (!ramp.ladder) continue;
+    if (x < ramp.minX || x > ramp.maxX || z < ramp.minZ || z > ramp.maxZ) continue;
+    const t = ramp.axis === 'z'
+      ? (z - ramp.minZ) / (ramp.maxZ - ramp.minZ)
+      : (x - ramp.minX) / (ramp.maxX - ramp.minX);
+    const y = ramp.startY + (ramp.endY - ramp.startY) * Math.max(0, Math.min(1, t));
+    if (best === null || y > best.y) best = { y, ramp };
+  }
+  return best;
+}
+
 export function surfaceHeightAt(x, z, currentY, world) {
   let best = null;
   for (const floor of world.floors ?? []) {
@@ -181,7 +199,8 @@ export function surfaceHeightAt(x, z, currentY, world) {
       ? (z - ramp.minZ) / (ramp.maxZ - ramp.minZ)
       : (x - ramp.minX) / (ramp.maxX - ramp.minX);
     const y = ramp.startY + (ramp.endY - ramp.startY) * Math.max(0, Math.min(1, t));
-    if (y <= currentY + 0.65 && (best === null || y > best)) best = y;
+    const tolerance = ramp.ladder ? 0.85 : 0.65;
+    if (y <= currentY + tolerance && (best === null || y > best)) best = y;
   }
   return best;
 }

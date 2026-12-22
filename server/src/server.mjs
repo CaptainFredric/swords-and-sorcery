@@ -31,7 +31,10 @@ export const SNAPSHOT_ACK_WINDOW_TICKS = Math.round(0.75 * TICK_RATE);
 // A missing/delayed ACK must not permanently starve a live match of snapshots.
 // Send just one fresh recovery probe per interval while the ACK window is full.
 export const SNAPSHOT_RECOVERY_PROBE_SEC = 2;
-/** ACK-window backpressure with bounded liveness probes. Only normal
+/** ACK-window backpressure with bounded liveness probes. The window is
+ * measured to the tick about to be sent, not the last one sent: under load the
+ * scheduler catches up without publishing every tick, and measuring from the
+ * last send let one snapshot through past the window. Only normal
  * window frames resume at 30Hz; a silent receiver gets at most one new
  * snapshot every two seconds rather than starvation or an unbounded queue. */
 export function snapshotWindowAllows(session,roomCode,tick,timeSec,{
@@ -39,7 +42,7 @@ export function snapshotWindowAllows(session,roomCode,tick,timeSec,{
 }={}){
   const sent=session.snapshotSent,ack=session.snapshotAck;
   if(!sent||!ack||sent.roomCode!==roomCode||ack.roomCode!==roomCode||
-    tick<sent.tick||sent.tick-ack.tick<windowTicks){
+    tick<sent.tick||tick-ack.tick<=windowTicks){
     session.snapshotProbeAt=null;
     return true;
   }
@@ -431,6 +434,17 @@ export function createGameServer({ port = Number(process.env.PORT || 3001), host
       }
       return;
     }
+    if (message.type === 'soloDuelReport') {
+      // (a bot duel the player fought in their own browser: ProfileStore.settleSoloDuel decides what it is worth)
+      const id = typeof message.report?.id === 'string' ? message.report.id : null;
+      try {
+        if (!session.profileToken) throw new Error('Connect your guest profile first.');
+        publishProfile(session.profileToken, profileStore.settleSoloDuel(session.profileToken, message.report), { soloReceipt: id });
+      } catch (error) {
+        send(session, { type: 'soloDuelRefused', id, message: error.code ? 'Renown storage unavailable. Please retry later.' : error.message, retry: Boolean(error.code) || !session.profileToken });
+      }
+      return;
+    }
     if (message.type === 'loadout') {
       const room = sessionRoom(session);
       applySavedLoadout(session, room, room?.players.get(session.playerId), message);
@@ -535,10 +549,11 @@ export function createGameServer({ port = Number(process.env.PORT || 3001), host
     }
     if ((message.type === 'createPublicRoom' || message.type === 'createRoom') && !session.roomCode) {
       try {
-        const settings = message.settings && typeof message.settings === 'object' && !Array.isArray(message.settings)
-          ? message.settings : {};
-        const room = roomManager.createCustomRoom({ ...settings, isPrivate: message.type === 'createRoom',
-          mode: message.mode ?? settings.mode ?? GAME_MODES.FFA }, time);
+        const rawSettings = message.settings && typeof message.settings === 'object' && !Array.isArray(message.settings)
+          ? { ...message.settings } : {};
+        const isPrivate = message.type === 'createRoom';
+        const room = roomManager.createCustomRoom({ ...rawSettings, isPrivate,
+          mode: message.mode ?? rawSettings.mode ?? GAME_MODES.FFA }, time);
         joinNew(session, room, message.name,
           room.policy.teamMode&&['ATTACKERS','DEFENDERS'].includes(message.team)?message.team:null);
       } catch (error) { send(session, { type: 'error', message: error.message }); }
@@ -850,6 +865,6 @@ if (IS_DIRECT_EXECUTION) {
   const game = createGameServer();
   game.start().then(() => {
     const address = game.address();
-    console.log(`Swords & Sorcery server listening on http://${address.host}:${address.port}`);
+    console.log(`Stabborn server listening on http://${address.host}:${address.port}`);
   });
 }

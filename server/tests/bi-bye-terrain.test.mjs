@@ -43,10 +43,10 @@ test('wheel radius climbs .15 and .25m solid curbs while a .35m riser remains an
   else assert.ok(s.b.z<0,'tall curb stops front wheels before entry');
  }
 });
-test('full walls, steep ramps, narrow rocks and unsupported drops cannot be tunneled through',()=>{
+test('full walls, steep ramps and narrow rocks block travel; unsupported drops launch into rotating fall',()=>{
  const wall=course();wall.solids=[{id:'wall',center:[0,2,1],size:[10,4,.08]}];const a=setup(wall);step(a,180);assert.ok(a.b.z<0);
  const steep=setup(course(30));step(steep,500);assert.ok(steep.b.z<5);assert.ok(steep.b.chassisPitch<rad(22.2));
- const drop={solids:[],floors:[{...floor,center:[0,-.1,-12],size:[12,.2,24]}],ramps:[]};const b=setup(drop);step(b,300);assert.ok(b.b.z<0);assert.ok(Math.abs(b.b.y)<.01);
+ const drop={solids:[],floors:[{...floor,center:[0,-.1,-12],size:[12,.2,24]}],ramps:[]};const b=setup(drop);step(b,300);assert.equal(b.b.grounded,false);assert.ok(b.b.y<-1);
  const rock=course();rock.solids=[{id:'rock',center:[.9,.65,1],size:[.5,1.3,.12]}];const c=setup(rock);step(c,180);assert.ok(c.b.z<1);
 });
 test('damage speed penalties and immobilization remain authoritative on terrain',()=>{

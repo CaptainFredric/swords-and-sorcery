@@ -187,7 +187,7 @@ test('aerial wall impact carries all four tiers, affects new exposed targets and
   assert.equal(sheltered.burn,null);
   assert.equal(sheltered.oneHitFrozenUntil,undefined);
   assert.equal(protectedKnight.burn,null);
-  assert.ok(serializeSnapshot(room,9.15).oneHitBurnZones.some(z=>z.radius===3.4&&z.bornAt<z.until));
+  assert.ok(serializeSnapshot(room,9.15).oneHitBurnZones.some(z=>z.radius===ONE_HIT_RULES.waveTerminalFireRadius&&z.bornAt<z.until));
   for(let i=6;i<170;i++)stepRoom(room,1/30,9+i/30,withWall); // (four elements: its burning ground lasts 5.2 s)
   assert.equal(sheltered.health,100);
   assert.equal(room.oneHitBurnZones.length,0);
@@ -204,8 +204,10 @@ test('aerial terrain contact and range expiry both resolve with one physical wav
   ];
   ticks(room,9,10);
   assert.deepEqual(room.events.filter(e=>e.type==='oneHitImpact').map(e=>e.impactId),['expiry','landing']);
-  assert.ok(Math.abs(room.oneHitBurnZones[0].position.y)<1e-8);
-  assert.equal(room.oneHitBurnZones.length,1,'the high expiry leaves no fire on the ground');
+  // (the high expiry's Full Fire burns briefly in the air, f78b83f1; only the landing leaves fire on the ground)
+  const ground=room.oneHitBurnZones.filter(z=>!z.air);
+  assert.ok(Math.abs(ground[0].position.y)<1e-8);
+  assert.equal(ground.length,1,'the high expiry leaves no fire on the ground');
 });
 
 test('an incoming aerial blade spends directional Guard only once and does not reapply terminal frost',()=>{

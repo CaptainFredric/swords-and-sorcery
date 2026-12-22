@@ -41,7 +41,7 @@ button, input { touch-action: manipulation; }
 .touch-btn.pressed { background: radial-gradient(circle at 50% 40%, rgba(200, 164, 95, .55), rgba(70, 55, 30, .72)); }
 
 /* Only the face compresses; the captured touch target never changes size. */
-.touch-face { position:absolute; inset:0; display:grid; place-items:center; align-content:center; gap:1px; border-radius:inherit; transition:transform .07s ease; pointer-events:none; }
+.touch-face { position:absolute; inset:0; display:grid; place-items:center; align-content:center; gap:1px; border-radius:inherit; overflow:hidden; transition:transform .07s ease; pointer-events:none; }
 .touch-btn.pressed .touch-face { transform:scale(.95); }
 .touch-status:empty { display:none; }
 .touch-status { font:800 6px/1 system-ui; letter-spacing:.02em; color:#dbc38c; }
@@ -266,9 +266,12 @@ button, input { touch-action: manipulation; }
 
 
 /* the touch HUD moves health and stamina to the top, clear of both thumbs; the buttons show their own cooldowns */
-.touch-ui .bottom-hud { top: calc(var(--safe-t) + 9px); bottom: auto; left: calc(var(--safe-l) + 104px); right: auto; display: block; }
+.touch-ui .bottom-hud { top: calc(var(--safe-t) + 9px); bottom: auto; left: var(--touch-health-left, calc(var(--safe-l) + 104px)); right: auto; display: block; }
 .touch-ui .health-block { width: 150px; }
 .touch-ui .health-label { font-size: 13px; margin-bottom: 3px; }
+.touch-ui .health-block:has(.health-armour.sheathed) .health-label { margin-bottom: 8px; }
+.touch-ui .health-armour.sheathed .armour-tag { top: -21px; right: 0; font-size: 8px; letter-spacing: .12em; }
+.touch-ui .hud:not(.flight-mounted) .bottom-hud:has(.health-armour.sheathed) .guard-block { margin-top: 10px; }
 .touch-ui .health-track { height: 10px; }
 .touch-ui .guard-track { height: 7px; }
 .touch-ui .guard-block { position: static; transform: none; width: 150px; margin-top: 6px; }
@@ -337,28 +340,28 @@ button, input { touch-action: manipulation; }
 .touch-ui .hud.flight-mounted .flight-desktop-ammo {display:none;}
 .touch-ui .hud.flight-mounted .flight-inline-warning {font-size:7px;}
 .touch-btn.denied { border-color:#f1aa7e; box-shadow:0 0 0 2px #d28b5b99,0 2px 10px #0006; }
-/* The newest kills are prepended by HUD.addFeed, so a bounded lane keeps
-   the latest events readable without obscuring RAISE or the crosshair. */
+/* The kill feed stands in the room the controls, the seat's instruments and the objective leave (ui/phoneLanes.mjs
+   measures it: --feed-*; what follows each is only the place it has before the first measure). The newest is first;
+   a death there is no room for wraps out of sight whole, never half a line of it. */
 .touch-ui .kill-feed {
-  top:var(--mobile-feed-top, calc(var(--safe-t) + 72px));
-  right:calc(var(--safe-r) + 10px);
-  width:min(215px, 28cqw);max-height:min(100px, 26cqh);
+  top:var(--feed-top, calc(var(--safe-t) + 72px));
+  right:var(--feed-right, calc(var(--safe-r) + 10px));
+  width:var(--feed-width, min(215px, 28cqw));height:var(--feed-height, 68px);
+  display:flex;flex-flow:column wrap;align-content:flex-start;
   overflow:hidden; text-align:right;font-size:10px;line-height:1.23;
 }
-.touch-ui .kill-feed .feed-line {padding:3px 5px;margin-bottom:3px;}
+.touch-ui .kill-feed .feed-line {flex:none;width:100%;padding:3px 5px;margin-bottom:3px;}
+/* (the screen less its notches and corners, for measuring) */
+.touch-safe-area {position:absolute;inset:var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l);visibility:hidden;pointer-events:none;}
 @container app (max-width:700px) {
   .touch-ui .hud-status-stack {
     top:calc(var(--safe-t) + 62px);
     left:max(calc(var(--safe-l) + 242px), 37cqw);
     width:min(208px, 32cqw);
   }
-  .touch-ui .kill-feed {top:var(--mobile-feed-top, calc(var(--safe-t) + 68px));right:calc(var(--safe-r) + 7px);width:min(170px, 27cqw);}
 }
 @container app (max-width:540px) {
-  /* Narrow portrait-turn devices cannot fit both panels side by side.
-     The feed moves BELOW the compact objective, not over it. */
   .touch-ui .hud-status-stack {left:calc(var(--safe-l) + 235px);width:min(175px, 33cqw);}
-  .touch-ui .kill-feed {top:var(--mobile-feed-top, calc(var(--safe-t) + 142px));width:min(150px, 28cqw);}
 }
 .touch-ui .hud.pointer-locked .practice-tools { display: none; }
 .touch-ui .pointer-hint { top: 62%; padding: 12px 16px; font-size: 11px; }
@@ -613,6 +616,7 @@ html.turn-typing .rotate-prompt { display: none !important; }
 .touch-siegeSkill.skill-active { border-color:#ffd875;box-shadow:0 0 12px #eed39b88; }
 
 .touch-siegeSkill { --size: 62px; right: calc(var(--safe-r) + 278px * var(--s)); bottom: calc(var(--safe-b) + 96px * var(--s)); color: #eed39b; border-color: #bca06c; }
+.touch-siegeSkill .touch-timer { display: none; }
 
 /* Fight-and-Flight mobile: compact ammo count within its genuine firing button. */
 .touch-bolt-ammo { display:none; }
@@ -651,7 +655,8 @@ html.turn-typing .rotate-prompt { display: none !important; }
 .touch-controls.touch-flight .touch-siegeSkill span { font-size:7px;letter-spacing:.03em; }
 .touch-controls.touch-flight .touch-interact { color:#e3b3a6; }
 .touch-controls.touch-flight .touch-guard.airborne-forbidden,
-.touch-controls.touch-flight .touch-dash:is(.flight-grounded,.flight-no-prowess,.flight-no-rotor) { opacity:.48; }
+.touch-controls.touch-flight .touch-dash:is(.flight-grounded,.flight-no-prowess,.flight-no-rotor),
+.touch-controls.restless-carrying :is(.touch-attack,.touch-guard,.touch-dash,.touch-jump,.touch-sprint,.touch-spell,.touch-ultimate,.touch-technique,.touch-gauntlet) { opacity:.42; }
 .touch-controls.touch-flight .touch-dash.flight-dash-active { border-color:#eae0af;box-shadow:0 0 9px #b9c9b970; }
 .touch-controls.touch-flight :is(.touch-ultimate,.touch-dash).valkyrie-prep { border-color:#f5a17a;box-shadow:0 0 10px #bf623666; }
 .touch-controls.touch-flight .touch-stick { opacity:1; border-color:#c6ae73aa; background:radial-gradient(circle,#26303555,#162126a8); }
@@ -896,13 +901,6 @@ body.touch-layout-editor-open #practice-overlay {
   right:calc(var(--safe-r) + 176px * var(--s));
   bottom:calc(var(--safe-b) + 18px * var(--s));
 }
-.touch-ui .hud.ballista-mounted .kill-feed {
-  top: calc(var(--safe-t, 0px) + var(--mobile-feed-top, 52px));
-  right: calc(var(--safe-r, 0px) + 12px);
-  width: min(240px, 44cqw);
-  max-height: 92px;
-  overflow: hidden;
-}
 .touch-controls .touch-spell.steel-ward-active {
   border-color: #79c0ff !important;
   box-shadow: inset 0 1px #ffffff40, 0 0 14px rgba(110, 184, 255, 0.75) !important;
@@ -946,6 +944,41 @@ body.touch-layout-editor-open #practice-overlay {
  font-size:6px;letter-spacing:.025em;max-width:94%;overflow-wrap:anywhere;
  text-align:center;line-height:1.15
 }
+
+/* DRAG-OON explicit role-aware visibility & state feedback: override generic .touch-mounted reset cleanly. */
+.touch-mounted.touch-dragoon.touch-dragoon-operator :is(.touch-attack,.touch-guard,.touch-jump,.touch-crouch,.touch-siegeSkill):not([hidden]) { display:grid; }
+/* Medescision: its six (Harpoon, Let Go, Leap, Brake, the Skill, and Leave in Practice) are all live while mounted;
+   the generic mounted rule above hides Guard, Jump and Sprint for the other machines */
+.touch-mounted.touch-medescision :is(.touch-guard,.touch-jump,.touch-sprint,.touch-ultimate):not([hidden]) { display:grid; }
+/* (its handbrake is a button, not the stick's sprint channel: full forward on the stick is full speed, not a slide) */
+.touch-controls.touch-mounted.touch-medescision:not(.inspection-flight) .touch-sprint:not([hidden]) { display:grid !important; }
+/* (not usable now, for a reason its label names: dimmed, still pressable; in use: lit) */
+.touch-medescision .touch-btn.med-blocked .touch-face { opacity:.5; }
+.touch-medescision .touch-btn.med-active { border-color:#e6c46a; box-shadow:0 0 14px rgba(230,196,106,.55), inset 0 1px rgba(255,255,255,.08); }
+.touch-mounted.touch-dragoon.touch-dragoon-operator .touch-ultimate:not([hidden]) { display:grid; }
+.touch-mounted.touch-dragoon.touch-dragoon-passenger :is(.touch-spell,.touch-ultimate,.touch-interact,.touch-siegeView):not([hidden]) { display:grid; }
+.touch-mounted.touch-dragoon.touch-dragoon-passenger :is(.touch-stick,.touch-motion-guide,.touch-attack,.touch-guard,.touch-jump,.touch-crouch,.touch-siegeSkill) { display:none !important; }
+.touch-controls.touch-dragoon :is(.touch-dash,.touch-sprint,.touch-gauntlet,.touch-technique,.touch-ramFlick,.touch-deploy,.touch-siegeWeapon,.touch-siegeBoth,.touch-siegeSweep) { display:none !important; }
+.touch-controls.touch-dragoon-operator .touch-spell { display:none !important; }
+.touch-controls.touch-dragoon .touch-stick { opacity:.86; border-color:#c6ae7399; background:radial-gradient(circle,#26241d55,#161510a8); }
+.touch-controls.touch-dragoon .touch-motion-guide { display:none; }
+.touch-controls.touch-dragoon .touch-btn.is-disabled { opacity:.52; }
+.touch-controls.touch-dragoon .touch-jump.charging { border-color:#ffae42; box-shadow:0 0 14px rgba(255,160,48,.65); }
+.touch-controls.touch-dragoon .touch-jump.charging::before {
+  content:''; position:absolute; inset:0; background:linear-gradient(0deg, rgba(255,156,42,.52), rgba(255,212,110,.28));
+  transform-origin:bottom; transform:scaleY(var(--charge, 0)); pointer-events:none;
+}
+.touch-controls.touch-dragoon .touch-jump.flight-rise-ready { border-color:#a8f5be; color:#d8ffe4; box-shadow:0 0 11px rgba(132,240,168,.5); }
+.touch-controls.touch-dragoon .touch-crouch.campfire-lit { border-color:#ffb048; color:#ffe6ba; background:radial-gradient(circle at 50% 42%, rgba(220,104,34,.55), rgba(62,24,14,.84)); box-shadow:0 0 12px rgba(255,120,40,.6); }
+.touch-controls.touch-dragoon .touch-crouch.campfire-out { border-color:#7d8c98; color:#c8d6e2; background:radial-gradient(circle at 50% 42%, rgba(56,64,72,.68), rgba(20,24,28,.86)); }
+.touch-controls.touch-dragoon .touch-crouch.campfire-reopening { border-color:#e2c27a; color:#fff2cc; }
+.touch-controls.touch-dragoon .touch-siegeSkill.skill-suspended { border-color:#98c8ff; color:#cfe7ff; box-shadow:0 0 9px rgba(120,180,255,.45); }
+.touch-controls.touch-dragoon .touch-spell.aperture-sealed { border-color:#8a4f43; color:#cfa89e; background:radial-gradient(circle at 50% 42%, rgba(62,32,26,.72), rgba(24,16,14,.88)); opacity:.65; }
+.touch-controls.touch-dragoon .touch-interact.evacuating { border-color:#ff9c42; color:#ffe3b8; box-shadow:0 0 12px rgba(255,140,48,.6); }
+.touch-controls.touch-dragoon .touch-ultimate.rite-committed { border-color:#ffd875; box-shadow:0 0 11px rgba(255,210,96,.55); }
+.touch-controls.touch-dragoon .touch-ultimate.rite-eligible { border-color:#ffe490; box-shadow:0 0 14px rgba(255,210,80,.75); }
+.touch-controls.touch-dragoon .touch-ultimate.rite-active { border-color:#ff8c38; color:#ffe5c2; box-shadow:0 0 16px rgba(255,128,42,.82); }
+@container app (max-height:365px) { .touch-controls.touch-dragoon { --s:calc(.9 * var(--ts,1)); } }
 
 /* Compact mobile feedback belongs to the thumb-side lower-left margin,
    not in the central sightline or over the subtitles. */
@@ -992,3 +1025,25 @@ body.touch-layout-editor-open #practice-overlay {
 
 /* The on-foot Mount control must remain on top of other touch surfaces. */
 .touch-controls:not(.touch-mounted) .touch-interact[data-mount-target] {z-index:5;}
+
+/* emotes: a small, quiet speech bubble in the left column, under Pause (under Practice's TOOLS when that shows), above
+   Crouch and clear of the stick; its four choices open beside it, toward the middle of the screen. The bubble's own
+   touch area is padded out to a thumb's size; the choices keep 44 px. */
+.touch-emotes { position: absolute; top: calc(var(--safe-t, 0px) + 54px * var(--s)); left: calc(var(--safe-l, 0px) + 13px); z-index: 3; pointer-events: auto; }
+.touch-controls:has(.touch-practiceTools:not([hidden])) .touch-emotes { top: calc(var(--safe-t, 0px) + 56px + 58px * var(--s)); }
+.touch-emote-bubble { position: relative; width: calc(32px * var(--s)); height: calc(32px * var(--s)); border-radius: 50%; border: 1px solid rgba(232, 214, 170, .28); background: rgba(18, 14, 10, .32); color: rgba(232, 214, 170, .72); display: grid; place-items: center; padding: 0; touch-action: manipulation; }
+.touch-emote-bubble::before { content: ""; position: absolute; inset: -6px; border-radius: 50%; }
+.touch-emote-bubble svg { width: 54%; height: 54%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
+.touch-emotes.open .touch-emote-bubble { background: rgba(120, 32, 24, .8); color: #f2e6c8; border-color: rgba(232, 214, 170, .55); }
+.touch-emote-choices { display: none; position: absolute; top: 0; left: calc(100% + 8px); grid-template-columns: repeat(2, calc(118px * var(--s))); gap: 6px; }
+.touch-emotes.open .touch-emote-choices { display: grid; }
+/* (lower down, under TOOLS, they open up and over instead, so the lower row stays clear of Crouch) */
+.touch-controls:has(.touch-practiceTools:not([hidden])) .touch-emote-choices { top: auto; bottom: 0; left: calc(100% + 10px); }
+.touch-emote-choices button { min-height: calc(44px * var(--s)); padding: 0 14px; border-radius: 6px; border: 1px solid rgba(232, 214, 170, .55); background: rgba(18, 14, 10, .94); color: #f2e6c8; font: 600 13px/1 Cinzel, Georgia, serif; letter-spacing: .08em; text-transform: uppercase; touch-action: manipulation; }
+.touch-emote-choices button:active { background: rgba(120, 32, 24, .9); }
+/* the choice under the finger (dragged onto, or pressed): gold, black letters */
+.touch-emote-choices button.selected { background: linear-gradient(180deg, #f0d48c, #c89a48); color: #0d0b08; border-color: #f6e2a8; box-shadow: 0 0 10px rgba(240, 200, 120, .45); }
+.touch-emotes, .touch-emotes button { touch-action: none; -webkit-user-select: none; user-select: none; }
+/* while they are open, the health and guard bars beneath step aside (the touch layer is only as solid as its setting) */
+.hud:has(.touch-emotes.open) .bottom-hud { opacity: .08; transition: opacity .12s; }
+.touch-emotes.cooling .touch-emote-bubble { opacity: .4; }

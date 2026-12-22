@@ -1,11 +1,13 @@
+import { SWORD_TECHNIQUE_CONTRACTS, WHIRL_CLIP_SECONDS } from '../../shared/src/swordTechniqueContracts.mjs';
 import { castClipPhase, concurrentPresentation } from './spellbladePose.mjs';
 import { MOVEMENT, SPRINT } from '../../shared/src/movement.mjs';
-import { GAME, MELEE_CONTACT, SWORD_CHAIN, SWORD_STRIKE_TIMES } from '../../shared/src/combat.mjs';
+import { CHIVALRY_CHAIN, GAME, MELEE_CONTACT, SWORD_CHAIN, SWORD_STRIKE_TIMES } from '../../shared/src/combat.mjs';
 import { ULTIMATES } from '../../shared/src/ultimates.mjs';
 import { disasterHolding, disasterWindupSec } from './oneHitCamera.mjs';
 import { ONE_HIT_AERIAL_DURATION } from '../../shared/src/oneHitInfusions.mjs';
 import { ONE_HIT_RULES } from '../../shared/src/oneHitOfWondersRules.mjs';
-import { chainPresentation } from './swordChainPresentation.mjs';
+import { CRAWL, crawlClipTime, lightningArrivalGag } from '../../shared/src/disasterGags.mjs';
+import { chainPresentation, movingCutLean, movingCutTurn } from './swordChainPresentation.mjs';
 import { RIPOSTE_BRACE_SEC, RIPOSTE_RECENT_GUARD_SEC, riposteBraceBlade } from './riposteBracePresentation.mjs';
 
 const SLASH_DURATIONS = Object.freeze([0.72, 0.72, 0.64]);
@@ -66,19 +68,22 @@ function attackPlan(player, serverNow, { guarded = false, localTime = serverNow 
   // a chain begun Sundering: every strike is the heavy one's slam, each timed to its own contact
   if (player?.attackSlam) {
     const slot = cycle < SLASH_DURATIONS[0] ? 0 : cycle < SLASH_DURATIONS[0] + SLASH_DURATIONS[1] ? 1 : 2;
-    return fixed('Slash_3', cycle - SWORD_STRIKE_TIMES[slot] + SLAM_CONTACT);
+    // (both boots kept on the ground: SpellbladeAnimator's plantFeet)
+    return { ...fixed('Slash_3', cycle - SWORD_STRIKE_TIMES[slot] + SLAM_CONTACT), planted: true };
   }
 
   // an ordinary chain: each strike's authored cut through its contact, linked into the next without a reset, its last
   // swing played out after the server's chain is over (swordChainPresentation.mjs). (Spells & Chivalry's guarded cuts
   // keep their own clips and clocks below.)
-  if (!guarded && !player?.attackChivalry && !player?.concurrent) {
+  if (player?.attackVariant === CHIVALRY_CHAIN || (!guarded && !player?.attackChivalry && !player?.concurrent)) {
     const shown = chainPresentation(player, serverNow);
     // (a let-go strike is handed back to the stance: the Idle on the clock the stance itself is shown on, so nothing
     // jumps as the chain's presentation ends; a bridge names the next strike's frame for a model without it)
     if (shown?.idle) return { ...fixed('Idle', idleTime(localTime), true), blend: shown.blend };
     if (shown) return { ...fixed(shown.clip, shown.time), ...(shown.blend ? { blend: shown.blend } : {}), ...(shown.blendFrom ? { blendFrom: shown.blendFrom } : {}),
-      ...(shown.fallback ? { fallback: shown.fallback, fallbackTime: shown.fallbackTime } : {}), carry: true };
+      ...(shown.fallback ? { fallback: shown.fallback, fallbackTime: shown.fallbackTime } : {}),
+      // (Spells & Chivalry's spin: the whole knight's turn, for whoever places him)
+      ...(shown.turn ? { turn: shown.turn } : {}), carry: true };
   }
   if (cycle < SLASH_DURATIONS[0]) return fixed('Slash_1', cycle);
   if (cycle < SLASH_DURATIONS[0] + SLASH_DURATIONS[1]) {
@@ -103,7 +108,9 @@ function attackPlan(player, serverNow, { guarded = false, localTime = serverNow 
 //            and vortex phases, without a separate floating-idle pose;
 //   the two charges: ONLY the genuinely held Lightning aim, on ground or in air;
 //   arrivalGag / arrivalGagBack: Gemini's faceplant and flat-on-his-back kip-up, cosmetic stand-ins for the arrival
-//            slam now and then (below), one or the other evenly.
+//            slam now and then (below), one or the other evenly;
+//   crawl:   the wounded soldier's: flat on the floor, the hilt lifted and patted down. Its own wind-up, now and then,
+//            or an arrival's. From the motion sidecar (tools/assets/build-disaster-crawl.mjs).
 // Nothing here moves a bone: the debris goes where the blade really is.
 export const DISASTER_CLIPS = Object.freeze({
   ground: Object.freeze({ clip: 'AllNatural_Ground_DualSpin_Slam', contact: 0.983, duration: 1.44 }),
@@ -114,43 +121,13 @@ export const DISASTER_CLIPS = Object.freeze({
   chargeAir: Object.freeze({ clip: 'AllNatural_Lightning_Charge_Air', duration: 0.8 }),
   arrivalGag: Object.freeze({ clip: 'AllNatural_Lightning_Faceplant_PopUp', duration: 1.35 }),
   arrivalGagBack: Object.freeze({ clip: 'AllNatural_Lightning_FlatDrop_PopUp', duration: 1.35 }),
+  crawl: Object.freeze({ clip: CRAWL.clip, contact: CRAWL.contact, duration: CRAWL.duration }),
 });
 const DISASTER_CLIP_NAMES = new Set(Object.values(DISASTER_CLIPS).map((entry) => entry.clip));
 
-// How often a Full Lightning ground arrival lands on its face instead of the slam. Purely cosmetic: the server's
-// strike, its timing and its debris are the same either way. The odds follow the aim the player held: a near-instant
-// release (a panicked blink) faceplants half the time; otherwise a short aim rarely does and a long, greedy charge
-// does more and more often. (The rates are first guesses, for playtesting.)
-export const ARRIVAL_GAG_ODDS = Object.freeze({ tapSec: 0.2, tap: 0.5, base: 0.08, longSec: 3, long: 0.5 });
-let arrivalGagOverride = null;
-/** For previews and captures: 0 never, 1 always; null returns to the held-aim odds. */
-export function setLightningArrivalGagChance(chance) {
-  arrivalGagOverride = chance === null || chance === undefined ? null : Math.max(0, Math.min(1, Number(chance) || 0));
-}
-/** The faceplant's odds for an arrival whose aim was held this long (seconds). */
-export function lightningArrivalGagOdds(heldSec) {
-  const held = Math.max(0, Number(heldSec) || 0), o = ARRIVAL_GAG_ODDS;
-  if (held < o.tapSec) return o.tap;
-  const t = Math.min(1, (held - o.tapSec) / (o.longSec - o.tapSec));
-  return o.base + (o.long - o.base) * t * t * (3 - 2 * t);
-}
-/**
- * Whether this arrival is the faceplant. Never with Full Gale (its infusion owns the landing). Decided from the
- * player, the commit time and the held aim alone, so every client draws the same knight on his face.
- */
-export function lightningArrivalGag(player, action) {
-  if (((action?.oneHit?.tiers ?? action?.preparedTiers ?? {}).gale ?? 0) >= 2) return false;
-  const commitAt = finite(action?.commitAt, 0);
-  const chance = arrivalGagOverride ?? lightningArrivalGagOdds(commitAt - finite(action?.teleportHoldAt, commitAt));
-  if (!(chance > 0)) return false;
-  const seed = `${player?.id ?? ''}:${Math.round(commitAt * 1000)}`;
-  let h = 2166136261;
-  for (let i = 0; i < seed.length; i++) h = Math.imul(h ^ seed.charCodeAt(i), 16777619);
-  const draw = (h >>> 0) / 4294967296;
-  if (!(draw < chance)) return false;
-  // which way he lands: on his face or flat on his back, evenly (the hash's low bit, independent of the odds)
-  return (h & 1) ? 'back' : 'face';
-}
+// The jokes themselves (an arrival on his face, flat on his back, or the crawl) are decided in shared/src/disasterGags.mjs:
+// the server knows the crawl too, whose knight really is down on the floor.
+export { ARRIVAL_GAG_ODDS, lightningArrivalGag, lightningArrivalGagOdds, setLightningArrivalGagChance, setCrawlGagChance } from '../../shared/src/disasterGags.mjs';
 
 // The white-flag defeat (cosmetic): decided as he falls, the knight throws his sword down at once and stays on his
 // feet, stubbornly en garde with a white flag until he respawns, already on the killfeed. He is the player's no
@@ -168,6 +145,23 @@ export const WHITE_FLAG = Object.freeze({
   // with a foe beside him: a swish, then a beat of en garde, over and over
   swishEvery: 2.2,
 });
+// Felled by fire: he does not fall. He burns on his feet, staggering again and again with his arms flapping and his
+// head shaking, until his return: the menu round's burning rival (client/menu/tour/tourFights.mjs FIREBALL), the
+// same stagger every restaggerSec and the same flap, for as long as he is down.
+export const FIRE_DANCE = Object.freeze({ restaggerSec: 0.6, flapFrom: 0.1, flapRate: 17, flap: 0.5 });
+/** The burning flap at `t` seconds (its own clock): the arms up and down out of phase, the head shaking. */
+export function fireDanceTurns(t) {
+  const flap = Math.sin(t * FIRE_DANCE.flapRate) * FIRE_DANCE.flap;
+  return [
+    { bone: 'upper_arm.L', axis: [0, 0, 1], angle: -0.9 + flap },
+    { bone: 'upper_arm.R', axis: [0, 0, 1], angle: 0.6 - flap },
+    { bone: 'head', axis: [0, 1, 0], angle: flap * 0.6 },
+  ];
+}
+function fireDancePlan(age) {
+  const t = Math.max(0, age);
+  return { ...fixed('Stagger', t % FIRE_DANCE.restaggerSec), fallback: 'Death', fallbackTime: t, fireDance: t >= FIRE_DANCE.flapFrom ? t : null };
+}
 let whiteFlagOverride = null;
 /** For previews and captures: 0 never, 1 always; null returns to WHITE_FLAG.chance. */
 export function setWhiteFlagDefeatChance(chance) {
@@ -272,6 +266,12 @@ function disasterPlan(player, serverNow) {
   const authored = (entry, time, extra = {}) => ({
     ...fixed(entry.clip, Math.min(entry.duration - 1 / 60, time)), ...extra, disaster: true,
   });
+  const crawl = airborne ? null : crawlClipTime(player, action, serverNow);
+  if (crawl !== null) {
+    const since = serverNow - finite(action.commitAt, serverNow);
+    return { ...authored(DISASTER_CLIPS.crawl, crawl, { blend: Number.isFinite(action.teleportHoldAt) ? .04 : .08 }),
+      ...provisional(SLAM_CONTACT + (since < 0 ? since : since * .75)) };
+  }
   if (action.phase === 'startup') {
     // the held Full Lightning aim: its own charge, looping, on the ground or in the air
     if (disasterHolding(action)) {
@@ -326,7 +326,7 @@ function disasterPlan(player, serverNow) {
 }
 
 // Animation clips share the action's authoritative clock. Enter is blended
-// into the EXISTING 0.22 s Rigid interception and first 0.6 s Whirl, never
+// into the EXISTING 0.22 s Rigid interception and the first turn of a Whirl, never
 // inserted as extra startup. The supplied GLBs must be shipped separately.
 const RIPOSTE_ENTER_CLIP_SEC=.1, RIPOSTE_GUARD_REJOIN_SEC=.133;
 // Where the authored brace (Enter, then Interception: seconds through the two) is, each moment of the server's
@@ -397,10 +397,25 @@ export function swordTechniqueAnimationPlan(action, serverNow, firstPerson=false
     // revolution is what is played, at the server's phase, and the knight is eased into it from wherever the
     // sword was. (The authored Enter clip winds up for 0.20 s and ends where a revolution begins: played first, it
     // put the blade a third of a turn behind the one that cuts, then threw it there in a frame.)
+    // (the revolution is authored at its own length and played through in the game's: one turn of the clip to one of
+    // the blade that cuts)
     return clip(action.galeLift?'Technique_Whirl_GaleLift':'Technique_Whirl_Revolution',
-      age,{loop:true});
+      age*WHIRL_CLIP_SECONDS/SWORD_TECHNIQUE_CONTRACTS.whirl_wind.revolutionSeconds,{loop:true});
   }
   return null;
+}
+
+// Spells & Chivalry's own chain (chivalryChain.mjs) while its ultimate lasts. Standing, the strike has the whole body,
+// feet and all; on the move, in the air or dashing, the legs keep their own and the body above them strikes. A spell
+// gathering keeps the free hand.
+function chivalryChainPlan(player, serverNow, localTime, layers) {
+  const cut = { ...attackPlan(player, serverNow, { localTime }), actionKey: player.attackStartedAt };
+  const moving = locomotionState(player), standing = moving === 'idle' && !layers.dash;
+  const locomotion = layers.dash
+    ? fixed('Dash', serverNow - (finite(player.dashUntil, serverNow) - MOVEMENT.dashDuration))
+    : standing ? cut : resolveSpellbladeAnimationPlan({ state: moving, player: { ...player, ultimateState: null }, serverNow, localTime });
+  return { ...locomotion, layers: { locomotion, posture: cut, sword: cut, sorcery: layers.cast ? castPlan(player, serverNow) : cut },
+    concurrent: layers, chivalryChain: true, ...(cut.turn ? { turn: cut.turn } : {}), ...(standing ? {} : { cutTurn: movingCutTurn(player, serverNow), cutLean: movingCutLean(player, serverNow) }) };
 }
 
 export function resolveSpellbladeAnimationPlan({ state, player = {}, serverNow = 0, localTime = 0 }) {
@@ -427,6 +442,8 @@ export function resolveSpellbladeAnimationPlan({ state, player = {}, serverNow =
   const layers = concurrentPresentation(player, serverNow, player.castPoseUntil, player.castPoseStartAt);
   if (layers.concurrent && !['dead', 'stagger'].includes(state)) {
     const still = fixed('Idle', idleTime(localTime), true);
+    const own = player.attackVariant === CHIVALRY_CHAIN ? chainPresentation(player, serverNow) : null;
+    if (own && !own.idle) return chivalryChainPlan(player, serverNow, localTime, layers);
     const guard = fixed('Guard', guardHoldTime(localTime));
     const attack = { ...attackPlan(player, serverNow, { guarded: true }), actionKey: player.attackStartedAt };
     const defensive = { ...attack, clip: attack.clip.replace('Slash_', 'GuardCut_'), fallback: attack.clip };
@@ -456,7 +473,7 @@ export function resolveSpellbladeAnimationPlan({ state, player = {}, serverNow =
     const moving = locomotionState(player);
     if (moving === 'idle') return attack;
     const locomotion = resolveSpellbladeAnimationPlan({ state: moving, player, serverNow, localTime });
-    return { ...locomotion, layers: { locomotion, posture: attack, sword: attack, sorcery: attack }, moving: true };
+    return { ...locomotion, layers: { locomotion, posture: attack, sword: attack, sorcery: attack }, moving: true, ...(attack.turn ? { turn: attack.turn } : {}), cutTurn: movingCutTurn(player, serverNow), cutLean: movingCutLean(player, serverNow) };
   }
 
   // a Blazing Vortex: the sword held out level in both hands, where the forehand's blade crosses the aim (the whole
@@ -479,7 +496,7 @@ export function resolveSpellbladeAnimationPlan({ state, player = {}, serverNow =
     const sunder = ULTIMATES.sunder;
     const share = Math.max(0, Math.min(1, 1 - (finite(brace.commitAt, serverNow) - serverNow) / sunder.startupSec));
     const eased = share * share * (3 - 2 * share);
-    return onTheMove(player, fixed('Slash_3', Math.max(0, sunder.firstSlamLead - SWORD_STRIKE_TIMES[0] + SLAM_CONTACT) * eased), serverNow, localTime);
+    return onTheMove(player, { ...fixed('Slash_3', Math.max(0, sunder.firstSlamLead - SWORD_STRIKE_TIMES[0] + SLAM_CONTACT) * eased), planted: true }, serverNow, localTime);
   }
 
   if (state === 'cast') {
@@ -498,7 +515,10 @@ export function resolveSpellbladeAnimationPlan({ state, player = {}, serverNow =
 
   if (state === 'dead') {
     // A staged corpse can remain indefinitely; its death clock must survive a missing respawn deadline.
-    const deathAt = finite(player.deathAt, finite(player.respawnAt, serverNow + RESPAWN_SEC) - RESPAWN_SEC);
+    // (the server says when he fell. Counted back from his return instead, a knight in a mode with a longer wait than
+    // RESPAWN_SEC stood about until it caught up: only a host too old to say is read that way)
+    const deathAt = finite(player.deathAt, Math.min(serverNow, finite(player.respawnAt, serverNow + RESPAWN_SEC) - RESPAWN_SEC));
+    if (player.deathByFire && !player.restlessAsleep) return fireDancePlan(serverNow - deathAt);
     if (whiteFlagDefeat(player, deathAt)) return whiteFlagPlan(player, serverNow - deathAt);
     return fixed('Death', serverNow - deathAt);
   }

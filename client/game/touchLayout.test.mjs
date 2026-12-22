@@ -57,7 +57,7 @@ test('touch layout defaults: on-foot and flight layouts contain all required con
     DEFAULT_FLIGHT_LAYOUT.attack.bottom+DEFAULT_FLIGHT_LAYOUT.attack.height+4,
     'Bolt occupies the second row directly above Sword');
   assert.equal(DEFAULT_FLIGHT_LAYOUT.jump.right,DEFAULT_FLIGHT_LAYOUT.siegeWeapon.right,
-    'Jump is directly above Bolt, reachable by a single upward thumb swipe');
+    'Jump is directly above Bolt');
   assert.ok(DEFAULT_FLIGHT_LAYOUT.jump.bottom>=
     DEFAULT_FLIGHT_LAYOUT.siegeWeapon.bottom+DEFAULT_FLIGHT_LAYOUT.siegeWeapon.height+4);
   assert.equal(DEFAULT_FLIGHT_LAYOUT.dash.bottom,DEFAULT_FLIGHT_LAYOUT.jump.bottom);
@@ -300,22 +300,25 @@ test('Bi-Bye View sits above Sweep without overlapping BOTH, and custom VIEW sta
  assert.deepEqual(mountedTouchLayout({...DEFAULT_ON_FOOT_LAYOUT,siegeView:custom},'right','biBye').siegeView,custom);
 });
 
-test('four distinct edit pages persist joystick radius and siege controls without editing one another',async()=>{
- const {DEFAULT_BALLISTA_LAYOUT,DEFAULT_RAM_LAYOUT,TOUCH_LAYOUT_PAGES,layoutForMode}=await import('./touchLayout.mjs');
- assert.deepEqual(TOUCH_LAYOUT_PAGES.map(page=>page.id),['onFoot','flight','ballista','ram']);
+test('five distinct edit pages persist joystick radius and siege controls without editing one another',async()=>{
+ const {DEFAULT_BALLISTA_LAYOUT,DEFAULT_RAM_LAYOUT,DEFAULT_DRAG_OON_LAYOUT,TOUCH_LAYOUT_PAGES,layoutForMode}=await import('./touchLayout.mjs');
+ assert.deepEqual(TOUCH_LAYOUT_PAGES.map(page=>page.id),['onFoot','flight','ballista','ram','medescision','dragOon']);
  const storage=memoryStorage(),layout=loadTouchLayout(storage);
  assert.deepEqual(layout.ballista,DEFAULT_BALLISTA_LAYOUT);
  assert.deepEqual(layout.ram,DEFAULT_RAM_LAYOUT);
+ assert.deepEqual(layout.dragOon,DEFAULT_DRAG_OON_LAYOUT);
  layout.onFoot.stick={...layout.onFoot.stick,size:140,custom:true};
  layout.flight.stick={...layout.flight.stick,size:154,custom:true};
  layout.ballista.siegeSkill={...layout.ballista.siegeSkill,right:80,size:90,custom:true};
  layout.ram.attack={...layout.ram.attack,right:25,size:103,custom:true};
+ layout.dragOon.guard={...layout.dragOon.guard,right:132,size:68,custom:true};
  saveTouchLayout(layout,storage);
  const next=loadTouchLayout(storage);
  assert.equal(layoutForMode(next,'onFoot').stick.size,140);
  assert.equal(layoutForMode(next,'flight').stick.size,154);
  assert.equal(layoutForMode(next,'ballista').siegeSkill.size,90);
  assert.equal(layoutForMode(next,'ram').attack.size,103);
+ assert.equal(layoutForMode(next,'dragOon').guard.size,68);
  assert.notEqual(next.ballista.attack.size,next.ram.attack.size);
  const style={setProperty(k,v){this[k]=v;}};
  applyLayoutItem({style},{left:85,bottom:90,size:154,type:'stick',custom:true});
@@ -594,7 +597,7 @@ test('touch objective, killfeed, drive pressure and subtitles use separate mobil
  const mobile=await readFile(new URL('../mobile.css',import.meta.url),'utf8');
  const siege=await readFile(new URL('../siege-hud.css',import.meta.url),'utf8');
  const play=await readFile(new URL('../playability.css',import.meta.url),'utf8');
- assert.match(mobile,/\.touch-ui \.kill-feed \{[\s\S]*top:var\(--mobile-feed-top, calc\(var\(--safe-t\) \+ 72px\)\)/);
+ assert.match(mobile,/\.touch-ui \.kill-feed \{[\s\S]*top:var\(--feed-top, calc\(var\(--safe-t\) \+ 72px\)\)/);
  assert.match(mobile,/\.touch-ui \.hud-status-stack \{[\s\S]*left:max\(/);
  assert.match(siege,/\.touch-ui \.drive-housing \{[\s\S]*top:calc\(var\(--safe-t,0px\) \+ 66px\)/);
  assert.match(play,/\.touch-ui \.hud\.ballista-mounted #subtitle \{[\s\S]*--siege-gauge-height, 54px\) \+ 7px/);
@@ -639,4 +642,73 @@ test('on-foot Mount uses an explicit bottom-anchored touch target, separate from
  assert.equal(mount.top,undefined);assert.ok(mount.right>view.right+view.size);
  const mirrored=mirrorLayoutHorizontal(DEFAULT_ON_FOOT_LAYOUT);
  assert.equal(mirrored.interact.left,mount.right);assert.equal(mirrored.interact.bottom,mount.bottom);
+});
+
+test('DRAG-OON has a dedicated non-overlapping layout supporting left/right handed mirroring, clamping & schema migration',async()=>{
+ const {DEFAULT_DRAG_OON_LAYOUT,mirrorLayoutHorizontal,clampPlacement,loadTouchLayout,saveTouchLayout}=await import('./touchLayout.mjs');
+ for (const vp of [{w:844,h:390},{w:640,h:360}]) {
+  const box=(name,item)=>{
+   if(!item)return null;
+   const sz=item.width??item.size??50,h=item.height??item.size??50;
+   if(item.type==='stick')return {left:item.left-sz/2,right:item.left+sz/2,bottom:item.bottom-h/2,top:item.bottom+h/2};
+   const left='left' in item?item.left:vp.w-item.right-sz;
+   const bottom='bottom' in item?item.bottom:vp.h-item.top-h;
+   return {left,right:left+sz,bottom,top:bottom+h};
+  };
+  const collide=(a,b)=>a.left<b.right&&a.right>b.left&&a.bottom<b.top&&a.top>b.bottom;
+  const names=['stick','attack','guard','jump','crouch','siegeSkill','ultimate','spell','siegeView','interact','pause','scores','practiceTools'];
+  const rects=names.map(n=>[n,box(n,DEFAULT_DRAG_OON_LAYOUT[n])]);
+  for(let i=0;i<rects.length;i++){
+   for(let j=i+1;j<rects.length;j++){
+    assert.equal(collide(rects[i][1],rects[j][1]),false,`${rects[i][0]} overlaps ${rects[j][0]} on ${vp.w}x${vp.h}`);
+   }
+  }
+  for(const [n,r] of rects){
+   if(r.bottom<64){
+    assert.ok(r.right<=160||r.left>=vp.w-180,`${n} leaves unobstructed bottom-center HUD lane on ${vp.w}x${vp.h}`);
+   }
+  }
+ }
+ const mirroredDrag=mirrorLayoutHorizontal(DEFAULT_DRAG_OON_LAYOUT);
+ assert.equal(mirroredDrag.attack.left,DEFAULT_DRAG_OON_LAYOUT.attack.right);
+ assert.equal(mirroredDrag.stick.right,DEFAULT_DRAG_OON_LAYOUT.stick.left);
+ const clamped=clampPlacement({right:-50,bottom:500,size:30},{width:640,height:360});
+ assert.ok(clamped.right>=4&&clamped.size>=40&&clamped.bottom<=360-clamped.size-4);
+
+ const storage=memoryStorage();
+ storage.setItem('ss-touch-layout',JSON.stringify({onFoot:{...DEFAULT_ON_FOOT_LAYOUT,attack:{right:42,bottom:40,size:92,custom:true}}}));
+ const migrated=loadTouchLayout(storage);
+ assert.equal(migrated.onFoot.attack.right,42);
+ assert.deepEqual(migrated.dragOon,DEFAULT_DRAG_OON_LAYOUT);
+ migrated.presets.dragOon='left';
+ migrated.dragOon=mirroredDrag;
+ saveTouchLayout(migrated,storage);
+ const reloaded=loadTouchLayout(storage);
+ assert.equal(reloaded.presets.dragOon,'left');
+ assert.equal(reloaded.dragOon.attack.left,DEFAULT_DRAG_OON_LAYOUT.attack.right);
+});
+
+test('Medescision has a page of its own: begun from the on-foot hand it was played with, then kept apart from it', async () => {
+ const {loadTouchLayout,saveTouchLayout,layoutForMode,DEFAULT_MEDESCISION_LAYOUT}=await import('./touchLayout.mjs');
+ const shelf=()=>{const held=new Map();return {getItem:k=>held.get(k)??null,setItem:(k,v)=>held.set(k,v)};};
+ const fresh=shelf();
+ assert.deepEqual(layoutForMode(loadTouchLayout(fresh),'medescision'),{...DEFAULT_MEDESCISION_LAYOUT});
+ // a save from before the page: left-handed, with the stick moved on foot
+ const old=shelf();
+ const layouts=loadTouchLayout(old);
+ layouts.handedness='left';layouts.presets.onFoot='left';
+ layouts.onFoot.stick={right:140,bottom:120,size:112,type:'stick',custom:true};
+ saveTouchLayout(layouts,old);
+ const raw=JSON.parse(old.getItem('ss-touch-layout'));
+ delete raw.overrides.medescision;delete raw.presets.medescision;
+ old.setItem('ss-touch-layout',JSON.stringify(raw));
+ const first=loadTouchLayout(old);
+ assert.equal(first.medescision.stick.right,140,'the stick where the player put it');
+ assert.equal(first.medescision.attack.left,DEFAULT_MEDESCISION_LAYOUT.attack.right,'and the buttons on their hand');
+ first.medescision.attack={...first.medescision.attack,left:60};
+ saveTouchLayout(first,old);
+ const again=loadTouchLayout(old);
+ assert.equal(again.medescision.attack.left,60);
+ assert.equal(again.medescision.stick.right,140);
+ assert.notEqual(again.onFoot.attack.left,60,'the on-foot page is untouched');
 });

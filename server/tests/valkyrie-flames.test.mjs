@@ -181,3 +181,36 @@ test('Practice tracks earned and lost Prowess without automatic refill',()=>{
  applyDamage(room,pilot.id,enemy.id,20,'fight-flight-terminal',13,null,{ultimate:true});
  assert.ok(Math.abs(enemy.prowess-21.4)<1e-8);
 });
+
+test('Practice: Squire Lowe Lee is his knight\'s ally in the fire (no burn, In Denial); a hostile Valkyrie\'s still burns him',async()=>{
+  const {spawnPracticeAlly}=await import('../../shared/sim/practiceAlly.mjs');
+  const yard=(sourceId)=>{
+    const room=new Room('YARD',{mode:'PRACTICE'});room.state='PLAYING';room.events=[];
+    room.world={floors:[{id:'floor',center:[0,-.1,0],size:[100,.2,100]}],solids:[],ramps:[],spawnPoints:[{x:0,y:0,z:0,yaw:0}],abyssY:-30};
+    const me=room.addPlayer({id:'me',token:'me',name:'me'},0);me.actorKind='human';
+    const foe=room.addPlayer({id:'crashmond',token:'c',name:'Crashmond Burn'},0);foe.actorKind='bot';
+    assert.ok(spawnPracticeAlly(room,0,me.id));
+    const squire=[...room.players.values()].find(p=>p.practiceAlly);
+    for(const p of [me,foe,squire]){p.position={x:1,y:0,z:0};p.spawnProtectionUntil=0;}
+    room.flightBurnZones=[{id:'burn',sourceId,team:null,point:{x:0,y:0,z:0},radius:5,tickDamage:4,startedAt:0,expiresAt:20,nextTickAt:1}];
+    return {room,squire};
+  };
+  {
+    const {room,squire}=yard('me');
+    const hp=squire.health;
+    stepFlightBurnZones(room,1);
+    assert.equal(squire.health,hp,'my own fire does not burn my ally');
+    squire.health=20;room.events=[];
+    applyDamage(room,'crashmond',squire.id,60,'sword',2);
+    assert.equal(squire.health,1,'left on his last point');
+    assert.equal(squire.alive,true);
+    assert.ok(room.events.some(e=>e.type==='damage'&&e.victimId===squire.id&&e.inDenial),'In Denial');
+    assert.ok(serializeSnapshot(room,2).players.find(p=>p.id===squire.id).valkyrieFlames.alliedUntil>2,'and it shows on him');
+  }
+  {
+    const {room,squire}=yard('crashmond');
+    const hp=squire.health;
+    stepFlightBurnZones(room,1);
+    assert.ok(squire.health<hp,'a hostile Valkyrie\'s fire burns him');
+  }
+});

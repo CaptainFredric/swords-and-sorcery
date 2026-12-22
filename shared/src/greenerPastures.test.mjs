@@ -357,3 +357,16 @@ test('the mill lane wants its jumps: walked, it stops at the trunk; the fence on
   assert.equal(runClear(world(), { x: gap, y: 0, z: lane.wall.z + 8 }, { x: gap, y: 0, z: lane.wall.z - 8 }), true);
   assert.equal(runClear(world(), { x: lane.centerX, y: 0, z: lane.wall.z + 4 }, { x: lane.centerX, y: 0, z: lane.exitZ - 4 }), false);
 });
+
+test('the bridge ramp is solid as it is drawn: walked into from the bank it stops a body, and it climbs as before', () => {
+  // (nothing stood under its slope: a body walking along the bank into its high side passed under it to the abyss)
+  const w = world();
+  for (const [x, toward] of [[40, 1], [24, -1]]) {
+    let s = { ...createMovementState({ x, y: 0, z: -651.5 }), grounded: true };
+    for (let i = 0; i < 60; i++) s = movePlayer(s, { forward: 1, yaw: Math.atan2(toward, 0) }, 1 / 30, i / 30, w);
+    assert.ok(s.position.y > -0.01 && s.position.x > 24.5 && s.position.x < 39.5, `stopped at its side (x ${s.position.x.toFixed(2)}, y ${s.position.y.toFixed(2)})`);
+  }
+  let s = { ...createMovementState({ x: 32, y: 0, z: -638 }), grounded: true };
+  for (let i = 0; i < 90 && s.position.z > -656; i++) s = movePlayer(s, { forward: 1, yaw: 0 }, 1 / 30, i / 30, w);
+  assert.ok(s.position.z <= -656 && Math.abs(s.position.y - 2) < 0.01, 'up the ramp onto the deck');
+});

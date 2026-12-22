@@ -2,7 +2,7 @@
 // are authoritative gameplay timing; visual channels never grant damage.
 import {biByeCondition} from './biByeComponents.mjs';
 import {authoredBiByeSweepVolumes} from './biByeSweepGeometry.mjs';
-import {skillOperator,endSiegeSkill,skillEvent,SIEGE_SKILLS} from './siegeSkills.mjs';
+import {skillOperator,endSiegeSkill,skillEvent,spendSiegeSkill,SIEGE_SKILLS} from './siegeSkills.mjs';
 import {orientedBoxHit,boxWorld} from '../src/orientedBox.mjs';
 import {surfaceHeightAt} from '../src/collision.mjs';
 import {postureOf} from '../src/body.mjs';
@@ -13,11 +13,17 @@ import {areAllies} from '../src/teams.mjs';
 import {soFistVolumes} from './soFistGeometry.mjs';
 import {damageSoFistication} from './soFistication.mjs';
 import {fightFlightHitVolumes,damageFightFlight} from './fightFlightComponents.mjs';
+import {dragOonHitVolumes} from './dragOonGeometry.mjs';
+import {getFleetMachines,getMachineKind,damageFleetMachine} from './fleetGeometry.mjs';
+import {practiceSiege,siegeReady} from '../src/practiceRecast.mjs';
 
 export const BI_BYE_SWEEP=Object.freeze({
   single:1.65,opening:1.04,loop:1.20,settleClip:2.20,
   sharedHeavyRecovery:4, // A Sharp Turn and the actual Bolt II release share this gate.
   damage:45,guardScale:.55,shove:13,stagger:62,
+  // told to fire, the bow turns on until it next comes round to the crosshair: its limbs come up over the last of the
+  // way there, never quicker than `raiseLeast`, and it is brought up dead on the mark
+  raiseSec:.25,raiseLeast:.07,
   settleRate:Math.PI*2/3,maxArcStep:Math.PI/32,
   // Clip 22: time, unwrapped Traverse_Mount yaw, cradle lowering.
   // Keyframes sourced from Bi_Bye_llista_GameReady_PBR.glb, NOT invented contact markers.
@@ -143,9 +149,9 @@ function readyToStart(b){
 function start(room,b,p,now,kind){
  if(!skillOperator(room,b,p,now))return 'Operate the ballista to use its bow sweep.';
  if(!readyToStart(b))return 'Finish the current weapon mechanism or repair the supports.';
- if(kind==='single'&&!biByeHeavySweepReady(b,now))
+ if(kind==='single'&&!biByeHeavySweepReady(b,now)&&!practiceSiege(room,p))
   return 'A Sharp Turn and Bolt II share a four-second recovery.';
- if(kind==='skill'&&(b.skill?.id!=='lookAroundAndFindOut'||b.skill.phase!=='idle'||now+1e-8<b.skill.readyAt))
+ if(kind==='skill'&&(b.skill?.id!=='lookAroundAndFindOut'||b.skill.phase!=='idle'||!siegeReady(room,b,p,b.skill.readyAt,now)))
   return 'Look Around and Find Out is not ready.';
  if(!biByeSweepClearance(b,room.world))return 'The bow does not have physical clearance for a full turn.';
  b.trackingSince=null;b.pendingVolley=null;b.coupling='INDEPENDENT';b.couplingProgress=0;
@@ -173,7 +179,12 @@ export function requestLookAroundAndFindOut(room,b,p,now){
 export function requestBiByeSweepStop(b,now,fire=true,reason=fire?'firing':'cancelled'){
  if(!b?.sweep||b.sweep.phase==='settle')return false;
  if(b.sweep.kind!=='skill'||!['opening','loop'].includes(b.sweep.phase))return false;
- b.sweep.phase='settle';b.sweep.stopAt=now;b.sweep.fireOnStop=Boolean(fire);
+ if(fire){
+  // Kept as a wish: stepBiByeSweep looses the bolts at the crosshair the next time the bow comes round to it.
+  if(b.sweep.fireWantedAt!=null)return false;
+  b.sweep.fireWantedAt=now;return true;
+ }
+ b.sweep.phase='settle';b.sweep.stopAt=now;b.sweep.fireOnStop=false;b.sweep.releaseYaw=null;
  b.sweep.stopReason=reason;
  b.sweep.settleAngle=b.sweep.angle;
  return true;
@@ -191,7 +202,7 @@ export function finishBiByeSweep(room,b,now,reason='finished'){
   // A spin may need longer than the clip's nominal .24s to settle.
   // The operator stands only after the actual physical action resolves.
   b.lastSweepEndAt=now;
-  b.skill.readyAt=Math.max(b.skill.readyAt??0,now+SIEGE_SKILLS.lookAroundAndFindOut.cooldown);
+  spendSiegeSkill(b.skill,now,SIEGE_SKILLS.lookAroundAndFindOut.cooldown);
   endSiegeSkill(b,now);
   if(room)skillEvent(room,b,now,'ended',{reason});
  }
@@ -222,25 +233,29 @@ function hitPlayer(room,b,s,player,point,normal,now,angle){
   revolution:s.revolution,sweepAngle:angle,at:now});
 }
 function hitMachines(room,b,s,oldBlades,newBlades,now,angle){
- for(const machine of [room.soFistication,room.fightFlight]){
-  if(!machine||machine.retired||machine.mode==='DESTROYED'||machine.health<=0||
+ for(const machine of getFleetMachines(room)){
+  if(!machine||machine.id===b.id||machine.retired||machine.mode==='DESTROYED'||machine.health<=0||
       machine.operatorId===s.ownerId||!biByeSweepAllowsContact(s.machines[machine.id],s.revolution,angle))continue;
   if(machine.team&&owner(room,b)?.team===machine.team&&room.mode!=='PRACTICE')continue;
-  const volumes=machine===room.soFistication?soFistVolumes(machine,now):fightFlightHitVolumes(machine);
+  const kind=getMachineKind(machine);
+  const volumes=kind==='ram'?soFistVolumes(machine,now)
+    :kind==='flight'?fightFlightHitVolumes(machine)
+    :kind==='dragoon'?dragOonHitVolumes(machine)
+    :null;
+  if(!volumes?.length)continue;
   const hit=contact(oldBlades,newBlades,volumes,.015);
   if(!hit)continue;
   s.machines[machine.id]={revolution:s.revolution,angle};
   const point={x:hit.point[0],y:hit.point[1],z:hit.point[2]};
-  const caused=machine===room.soFistication?
-   damageSoFistication(room,machine,BI_BYE_SWEEP.damage,s.ownerId,'bibye-sweep',now,{componentId:hit.target.componentId??'hull',point}):
-   damageFightFlight(room,machine,BI_BYE_SWEEP.damage,s.ownerId,'bibye-sweep',now,{componentId:hit.target.componentId??'main',point});
+  const caused=damageFleetMachine(room,machine,BI_BYE_SWEEP.damage,s.ownerId,'bibye-sweep',now,
+    {componentId:hit.target.componentId??(kind==='flight'?'main':'hull'),point});
   if(caused){
    const dx=machine.x-b.x,dz=machine.z-b.z,length=Math.hypot(dx,dz)||1;
-   if(machine===room.soFistication){
+   if(kind==='ram'){
     // Existing longitudinal recoil drive; no changes to the ram implementation.
     const projected=dx/length*(-Math.sin(machine.heading))+dz/length*(-Math.cos(machine.heading));
     machine.recoilVelocity=(machine.recoilVelocity??0)+projected*4;
-   }else if(machine.velocity){
+   }else if(kind==='flight'&&machine.velocity){
     machine.velocity.x+=dx/length*4;machine.velocity.z+=dz/length*4;
    }
    room.events?.push({type:'bibyeSweepMachineImpact',ballistaId:b.id,machineId:machine.id,componentId:hit.target.componentId,point,at:now});
@@ -270,7 +285,16 @@ function contacts(room,b,s,prevAngle,angle,previousLower,lower,now,authoredClock
  }
  return true;
 }
-export function stepBiByeSweep(room,b,dt,now,fireOrdinary){
+// The angle (unwrapped, at or past `from`) at which the turning bow next faces the crosshair, wherever that is now.
+function markAhead(b,s,from,aim){
+ const turn=((aim.yaw-s.baseYaw-from)%TAU+TAU)%TAU;
+ return from+turn;
+}
+/**
+ * weapons: how the spin's bolts are loosed (biByeLlista.mjs gives it): ready(b, now) whether any bolt can fly;
+ * aim(room, b) where the crosshair points the main bow now; loose(room, b, now) lets them go along the bows as they stand.
+ */
+export function stepBiByeSweep(room,b,dt,now,weapons={}){
  const s=b?.sweep;if(!s)return;
  if(impeded(b)||s.kind==='skill'&&!skillOperator(room,b,owner(room,b),now)){
   finishBiByeSweep(room,b,now,'interrupted');return;
@@ -305,10 +329,26 @@ export function stepBiByeSweep(room,b,dt,now,fireOrdinary){
   // without an instantaneous change in bow geometry.
   lower=(s.loopStartLower??1)+(1-(s.loopStartLower??1))*clamp(loopAge/.12,0,1);
   canHit=true;
+ }else if(s.phase==='settle'&&s.releaseYaw!=null){
+  // coming round onto the mark, at the spin's own pace, the limbs rising (and no longer cutting) as it arrives
+  const aim=weapons.aim?.(room,b)??{yaw:s.releaseYaw,pitch:s.basePitch};
+  // (the crosshair may still be moving: followed, but not once round again for a mark just slipped behind)
+  s.releaseAt=Math.max(prior,s.releaseAt+delta(aim.yaw,s.releaseYaw));s.releaseYaw=aim.yaw;s.basePitch=aim.pitch;
+  const left=s.releaseAt-prior,travel=dt*TAU/BI_BYE_SWEEP.loop;
+  next=Math.min(s.releaseAt,prior+travel);
+  lower=left<=travel+1e-9?0:Math.max(0,priorLower-priorLower*travel/left);
  }else if(s.phase==='settle'){
   const target=Math.round(prior/TAU)*TAU;
   next=prior+clamp(target-prior,-BI_BYE_SWEEP.settleRate*dt,BI_BYE_SWEEP.settleRate*dt);
   lower=Math.max(0,priorLower-dt/Math.max(.24,BI_BYE_SWEEP.settleClip*.20));
+ }
+ if(s.fireWantedAt!=null&&(s.phase==='loop'||s.phase==='opening'&&canHit)&&weapons.ready?.(b,now)){
+  const aim=weapons.aim?.(room,b)??{yaw:s.baseYaw,pitch:s.basePitch};
+  const mark=markAhead(b,s,next,aim),rate=TAU/BI_BYE_SWEEP.loop,left=(mark-next)/rate;
+  if(left<=BI_BYE_SWEEP.raiseSec&&left>=BI_BYE_SWEEP.raiseLeast){
+   s.phase='settle';s.stopAt=now;s.fireOnStop=true;s.stopReason='firing';s.settleAngle=next;
+   s.releaseAt=mark;s.releaseYaw=aim.yaw;s.basePitch=aim.pitch;
+  }
  }
  if(canHit){
   if(!contacts(room,b,s,prior,next,priorLower,lower,now,authoredClock)){
@@ -331,16 +371,17 @@ export function stepBiByeSweep(room,b,dt,now,fireOrdinary){
  b.speed=0;b.steer=0;
  if(s.phase==='single'&&age>=BI_BYE_SWEEP.single){
   b.mainYaw=s.baseYaw;b.upperYaw=s.upperBaseYaw;b.mainPitch=s.basePitch;finishBiByeSweep(room,b,now);
+ }else if(s.phase==='settle'&&s.releaseYaw!=null){
+  if(next<s.releaseAt-1e-6)return;
+  // On the mark: the spin is over (its cooldown starts) and both bows go from where they stand.
+  const pitch=s.basePitch;
+  b.mainYaw=b.yaw=s.releaseYaw;b.mainPitch=b.pitch=pitch;b.sweepReturning=true;
+  finishBiByeSweep(room,b,now,'firing');
+  weapons.loose?.(room,b,now);
  }else if(s.phase==='settle'&&Math.abs(delta(next,0))<.015&&
           now-s.stopAt>=.24){
-  const shouldFire=s.fireOnStop;
   b.mainYaw=s.baseYaw;b.upperYaw=s.upperBaseYaw;b.mainPitch=s.basePitch;
-  // Resolution starts the full Skill cooldown. The ordinary loader, physical
-  // clutch and projectile pipeline still decide whether anything can fire.
-  // Clip 24 is authored heavy-first, including a non-authoritative release.
-  // It supplies its real <=.24s mechanical settle only. The original weapon
-  // animations own the later bolt strings and must match real ammunition.
-  finishBiByeSweep(room,b,now,s.stopReason??(shouldFire?'firing':'cancelled'));
-  if(shouldFire)fireOrdinary?.(room,b,now);
+  // Resolution starts the full Skill cooldown.
+  finishBiByeSweep(room,b,now,s.stopReason??'cancelled');
  }
 }

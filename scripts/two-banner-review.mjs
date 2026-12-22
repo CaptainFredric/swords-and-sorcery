@@ -58,7 +58,7 @@ async function inspect(section,expected){
 }
 try{
   const page=await waitFor(async()=>{const res=await fetch('http://127.0.0.1:'+port+'/json/list');
-    return (await res.json()).find(p=>p.type==='page');},'Chrome debugging target',160);
+    return (await res.json()).find(p=>p.type==='page');},'Chrome debugging target',400);
   ws=new WebSocket(page.webSocketDebuggerUrl);
   await new Promise((resolve,reject)=>{ws.onopen=resolve;ws.onerror=reject;});
   ws.onmessage=event=>{const packet=JSON.parse(String(event.data));
@@ -148,11 +148,40 @@ try{
   await capture('00f-landscape-front-door');
   if(cue.visible){
     await evaluate("document.querySelector('#menu-more').click()");
-    await sleep(650);
-    assert.ok(await evaluate("document.querySelector('#menu-options').scrollTop>0"),'chevron actually scrolls');
+    // a smooth scroll: CI's slower Chrome may not have begun it in a fixed 650 ms, so wait for it (up to 4.5 s)
+    assert.ok(await waitFor(()=>evaluate("document.querySelector('#menu-options').scrollTop>0"),'chevron actually scrolls',30),'chevron actually scrolls');
     await evaluate("document.querySelector('#menu-options').scrollTop=document.querySelector('#menu-options').scrollHeight");
     await waitFor(()=>evaluate("document.querySelector('#menu-more').hidden"),'chevron disappears at end');
   }
+  // Check every visible command at multiple short landscape sizes, not just Duel.
+  for(const [width,height] of [[844,390],[667,375],[740,320],[932,430]]){
+    await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:true,screenWidth:width,screenHeight:height});
+    await sleep(350);
+    const layout=await evaluate(`(async()=>{
+      const scroll=document.querySelector('#menu-options'),cue=document.querySelector('#menu-more');
+      scroll.scrollTop=0;
+      await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+      const crown=parseFloat(getComputedStyle(scroll).paddingTop);
+      const failures=[];
+      for(const button of scroll.querySelectorAll('button')){
+        if(!button.getClientRects().length)continue;
+        button.scrollIntoView({block:'center',behavior:'instant'});
+        const b=button.getBoundingClientRect(),v=scroll.getBoundingClientRect(),c=cue.getBoundingClientRect();
+        const hit=document.elementFromPoint(b.x+b.width/2,b.y+b.height/2);
+        if(b.top<v.top-1||b.bottom>v.bottom+1||(!cue.hidden&&b.bottom>c.top+1)||!button.contains(hit))
+          failures.push(button.id||button.textContent.trim());
+      }
+      scroll.scrollTop=scroll.scrollHeight;
+      await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+      return {crown,failures,end:scroll.scrollHeight-scroll.clientHeight-scroll.scrollTop};
+    })()`);
+    assert.ok(layout.crown>=23,'crown clearance '+width+'x'+height);
+    assert.deepEqual(layout.failures,[],'all commands reachable '+width+'x'+height);
+    assert.ok(layout.end<=2,'bottom reachable');
+    evidence['main-menu-'+width+'x'+height]=layout;
+    await capture('main-menu-bottom-'+width+'x'+height);
+  }
+  await send('Emulation.setDeviceMetricsOverride',{width:844,height:390,deviceScaleFactor:1,mobile:true,screenWidth:844,screenHeight:390});
   await evaluate("document.querySelector('#menu-options').scrollTop=0;document.querySelector('#duel-button').click()");
   await sleep(300);
   await capture('00g-landscape-duel');
@@ -235,7 +264,8 @@ try{
 
   // Open inspector to verify sliding panel and layout
   await evaluate("document.querySelector('#armory-slot-sorcery').click()");
-  await sleep(150);
+  // let the opening panel settle (CI's slower Chrome was still laying it out at a fixed 150 ms): two equal widths 150 ms apart
+  {let last=-1;await waitFor(async()=>{const w=await evaluate("(()=>{const p=document.querySelector('#armory-inspector');return p.classList.contains('closed')?-1:p.clientWidth})()");const settled=w>0&&w===last;last=w;return settled;},'Armory inspector settles',30);}
   const inspectorLayout=await evaluate(`(() => {
     const panel=document.querySelector('#armory-inspector');
     const scroll=panel.querySelector('.inspector-scroll');

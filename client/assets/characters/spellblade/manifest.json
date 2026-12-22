@@ -1,14 +1,14 @@
 {
   "version": 1,
-  "sourceRevision": "1168b47b79c86425bc4827d38a23008c050029f8",
+  "sourceRevision": "811ca6c951b35f4767b2e02dac4e41e3daf0adc7",
   "thirdPerson": {
-    "url": "/client/assets/characters/spellblade/spellblade.glb?v=1168b47b79c86425bc4827d38a23008c050029f8",
-    "gzipUrl": "/client/assets/characters/spellblade/spellblade.glb.gz?v=1168b47b79c86425bc4827d38a23008c050029f8",
-    "sha256": "1168b47b79c86425bc4827d38a23008c050029f8e6cc4f6e5c8f480753710e0b",
+    "url": "/client/assets/characters/spellblade/spellblade.glb?v=811ca6c951b35f4767b2e02dac4e41e3daf0adc7",
+    "gzipUrl": "/client/assets/characters/spellblade/spellblade.glb.gz?v=811ca6c951b35f4767b2e02dac4e41e3daf0adc7",
+    "sha256": "811ca6c951b35f4767b2e02dac4e41e3daf0adc717ef89141c792fe95ad692ab",
     "motionOverrides": [],
-    "bytes": 10865252,
+    "bytes": 8997016,
     "jointCount": 84,
-    "meshCount": 19,
+    "meshCount": 20,
     "clips": [
       "Air",
       "AllNatural_Aerial_Vortex_Wave",
@@ -193,10 +193,10 @@
     ]
   },
   "firstPerson": {
-    "url": "/client/assets/characters/spellblade/spellblade-fp.glb?v=1168b47b79c86425bc4827d38a23008c050029f8&asset=19f161e8eb2b2388ef6c477f721f54fec2dd45b6",
-    "gzipUrl": "/client/assets/characters/spellblade/spellblade-fp.glb.gz?v=1168b47b79c86425bc4827d38a23008c050029f8&asset=19f161e8eb2b2388ef6c477f721f54fec2dd45b6",
-    "sha256": "19f161e8eb2b2388ef6c477f721f54fec2dd45b670d0880717d8141e15bd924f",
-    "bytes": 2764244,
+    "url": "/client/assets/characters/spellblade/spellblade-fp.glb?v=811ca6c951b35f4767b2e02dac4e41e3daf0adc7&asset=a976ea6d0a54de86c814b24f392d1f59160ffcf4",
+    "gzipUrl": "/client/assets/characters/spellblade/spellblade-fp.glb.gz?v=811ca6c951b35f4767b2e02dac4e41e3daf0adc7&asset=a976ea6d0a54de86c814b24f392d1f59160ffcf4",
+    "sha256": "a976ea6d0a54de86c814b24f392d1f59160ffcf455be2e9ef0da39479aee5505",
+    "bytes": 1257844,
     "jointCount": 41,
     "meshCount": 4,
     "clips": [

@@ -144,7 +144,7 @@ const SOLIDS = [
   // --- the Ward: a toppled wall split for final-ring cross combat, column drums, gatehouse rubble, siege scaffold
   solid('toppled-wall-west', [-2.8, -0.75], [0, 2.4], [-6.6, -6.0], { kind: 'ruin' }),
   solid('toppled-wall-east', [0.85, 1.4], [0, 2.4], [-6.6, -6.0], { kind: 'ruin' }),
-  solid('breach-ramp-core', [-9.5, -7.8], [0, 0.5], [-8.6, -7.0], { kind: 'rubble' }),
+  solid('breach-ramp-core', [-9.5, -7.8], [0, 0.42], [-8.6, -7.0], { kind: 'rubble' }),
   solid('column-drums-west', [-7.2, -5.8], [0, 0.9], [-8.4, -7.0], { kind: 'drums' }),
   // (rolled off the final ring: Edge of Victory's last circle is a duelling floor)
   solid('column-drums-east', [5.4, 6.8], [0, 0.8], [-5.8, -4.4], { kind: 'drums' }),

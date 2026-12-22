@@ -1,7 +1,7 @@
 // Authoritative repeating crossbow fitted to the v2.6 left-side muzzle.
 // Actual finite bolts: never a damage aura or a client-authored damage command.
 import {segmentAabbHit,surfaceHeightAt} from '../src/collision.mjs';
-import { raycastFleet } from './fleetGeometry.mjs';
+import { raycastFleet, getMachineKind, damageFleetMachine } from './fleetGeometry.mjs';
 import {postureOf} from '../src/body.mjs';
 import {areAllies} from '../src/teams.mjs';
 import {structureWorld,damageStructureSolid} from './structures.mjs';
@@ -9,7 +9,6 @@ import {sweptSegmentCylinderHit,damageBiByeLlista} from './biByeLlista.mjs';
 import {biByeFirstHit} from './biByeComponents.mjs';
 import {soFistFirstHit} from './soFistGeometry.mjs';
 import {damageSoFistication} from './soFistication.mjs';
-import { getMachineKind } from './fleetGeometry.mjs';
 import {damageFightFlight} from './fightFlightComponents.mjs';
 import {frostGuardFaces,frostParryContact} from './biByeFrostGuard.mjs';
 import {applyDamage,breakGuard} from './combat.mjs';
@@ -17,12 +16,15 @@ import {GAME} from '../src/combat.mjs';
 import {combatActionPolicy} from '../src/combatActionPolicy.mjs';
 import {fightFlightSkillActive,endFightFlightSkill,FIRE_AWAY,NARROW_TO_ONE,ASCENSION} from './fightFlightSkill.mjs';
 import {updateNarrowTracking,narrowCommitLock} from './fightFlightTracking.mjs';
+import {practiceSiegeOpen,practiceSiegeUse,practiceSiegeRefills} from '../src/practiceRecast.mjs';
 
 import {FLIGHT_REPEATER,flightMuzzle,flightDirection,flightRepeaterAim} from '../src/flightRepeaterAim.mjs';
 export {FLIGHT_REPEATER,flightMuzzle,flightDirection,flightRepeaterAim} from '../src/flightRepeaterAim.mjs';
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
-export function advanceFlightAmmo(m,dt){
+export function advanceFlightAmmo(m,dt,now=null){
   if(!(dt>0)||!m||m.mode==='DESTROYED')return;
+  // (the Practice Yard: still firing on an empty magazine, it stays empty until he lets go: practiceRecast.mjs)
+  if(now!=null&&!practiceSiegeRefills(m,now))return;
   // Fire Away uses charge, never ammunition production; its loaded reserve stays untouched.
   if(m.skill?.phase==='active'&&m.skill.id===FIRE_AWAY.id)return;
   // Legacy/ordinary debt is repaid before producing fresh reserve.
@@ -68,13 +70,17 @@ function release(room,m,p,now){
     if((m.flightCharge??0)+1e-8<FIRE_AWAY.boltCharge){
       m.flightCharge=0;endFightFlightSkill(room,m,now,'exhausted');return false;
     }
-  }else if(m.ammo<1)return false;
+  }
+  // (empty: in the Practice Yard the bolter keeps going, a bolt each gate, the count staying at nothing)
+  const free=!fireAway&&m.ammo<1;
+  if(free&&!practiceSiegeOpen(room,m,p,'attack',now))return false;
   const solved=tracking?.aim??flightRepeaterAim(m,{...p.input,yaw:m.terminalDive?.heading??p.input?.yaw});
   const {yaw,pitch}=solved;
   m.crossbowAimLimited=Boolean(solved.limited);
   m.crossbowReachableAim=solved.reachableAimPoint??null;
   const origin=flightMuzzle(m,{yaw,pitch}),unit=flightDirection(m,{yaw,pitch});
   if(fireAway)m.flightCharge=Math.max(0,m.flightCharge-FIRE_AWAY.boltCharge);
+  else if(free)practiceSiegeUse(m,'attack',now);
   else m.ammo--;
   const period=1/FLIGHT_REPEATER.fireRate,lastDue=m.nextShotAt??now;
   m.nextShotAt=(now-lastDue>period?now:lastDue)+period;
@@ -110,7 +116,7 @@ export function requestFightFlightFire(room,m,p,down,now){
 }
 export function stepFightFlightWeapons(room,m,dt,now){
   if(!m||m.retired||m.mode==='DESTROYED')return;
-  advanceFlightAmmo(m,dt);
+  advanceFlightAmmo(m,dt,now);
   const p=room.players.get(m.operatorId);
   if(p&&m.firingOperatorId===p.id)release(room,m,p,now);
   else m.firingOperatorId=null;
@@ -173,9 +179,7 @@ export function stepFightFlightProjectiles(room,dt,now,world=room.world,{filterO
         if(first.targetMachine){
           const tm=first.targetMachine;
           const k=getMachineKind(tm);
-          if(k==='ballista')damageBiByeLlista(room,tm,damage,q.ownerId,'fight-flight-repeater',now,{componentId:first.hit.box?.componentId,point});
-          else if(k==='ram')damageSoFistication(room,tm,damage,q.ownerId,'fight-flight-repeater',now,{componentId:first.hit.box?.componentId,point});
-          else if(k==='flight')damageFightFlight(room,tm,damage,q.ownerId,'fight-flight-repeater',now,{componentId:first.hit.box?.componentId,point,steelMinimum:2});
+          damageFleetMachine(room,tm,damage,q.ownerId,'fight-flight-repeater',now,{componentId:first.hit.box?.componentId,point,...(k==='flight'?{steelMinimum:2}:{})});
         } else {
           if(first.kind==='ballista'&&room.biByeLlista)damageBiByeLlista(room,room.biByeLlista,damage,q.ownerId,'fight-flight-repeater',now,{componentId:first.hit.box?.componentId,point});
           if(first.kind==='ram'&&room.soFistication)damageSoFistication(room,room.soFistication,damage,q.ownerId,'fight-flight-repeater',now,{componentId:first.hit.box?.componentId,point});

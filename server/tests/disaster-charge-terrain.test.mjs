@@ -166,9 +166,12 @@ test('Non-Fire terminal Gale explosion damages through its whole ground AOE and 
   assert.ok(b.oneHitFrozenUntil>9,'Flash Freeze');
   assert.equal(b.pendingSpell,null,'Steel interruption');
   assert.ok(b.spellReadyAt>9,'Full Steel resets Skill cooldown');
-  assert.equal(room.oneHitFields.length,1);
-  assert.deepEqual(room.oneHitFields[0].tiers,tiers);
-  assert.equal(room.oneHitFields[0].radius,event.radius);
+  // (Full Frost with Full Gale also leaves its own wake along the blade's path, 9eb7f06f: the explosion's field is the other)
+  const fields=room.oneHitFields.filter(f=>!f.trail);
+  assert.equal(fields.length,1);
+  assert.equal(fields[0].id,event.fieldId);
+  assert.deepEqual(fields[0].tiers,tiers);
+  assert.equal(fields[0].radius,event.radius);
   assert.equal(room.events.filter(e=>e.type==='damage'&&e.victimId===b.id&&e.source==='one_hit_of_wonders').length,1,'one guarded-or-hurt decisive contact per cast');
 });
 test('An untouched enemy entering the base field gets decaying Shaken once, without re-entry farming',()=>{
@@ -208,7 +211,8 @@ test('Gale terminal ground AOE hurts an off-line target, but Guard blocks HP whi
   const encounter=guard=>{
     const {room,a,b}=setup({gale:2,lightning:1});
     b.position={x:6.2,y:0,z:1.45};b.health=100;
-    b.guarding=guard;b.guardStartedAt=0;b.yaw=-.4;b.guardStamina=100;
+    // (facing the blast: the input's yaw too, or the next tick turns the knight back to its spawn facing)
+    b.guarding=guard;b.guardStartedAt=0;b.yaw=-.4;b.input.yaw=-.4;b.guardStamina=100;
     room.oneHitWaves=[{id:'radial-contact',ownerId:a.id,position:{x:5,y:.65,z:0},
       direction:{x:1,y:0,z:0},tiers:{gale:2,lightning:1},bornAt:9,distance:5,hitIds:[]}];
     const terrain={...world,solids:[{id:'wall',center:[7,2,0],size:[.2,6,10]}]};

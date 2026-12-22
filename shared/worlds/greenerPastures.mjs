@@ -280,6 +280,35 @@ const MILL_LANE_SOLIDS = Object.freeze([
   solid('mill-bank-east', [L.maxX + 0.2, L.brook.bed / 2 - 0.1, span(L.brook.minZ, L.brook.maxZ)[0]], [0.4, -L.brook.bed + 0.2, span(L.brook.minZ, L.brook.maxZ)[1]], 'mill-bank', 'earth'),
 ]);
 
+// The ravine's two rock faces (drawn from 0.4 m under each bank down to the stream, leaning 2 m in) are walls in the
+// world as well, in three courses that follow the lean: a body that falls short of a bank goes down its face, as it
+// looks to, and never in under the far pasture (where it once fell to the abyss outside the ravine, a fall the
+// bridge's retry never counted). Each top sits 0.65 under its bank, so a body only just short still steps up onto it.
+// Never drawn or scattered round (kind 'ravine-face'): the renderer's own rock is their look.
+const RAVINE_FACES = (() => {
+  const { minZ, maxZ } = GREENER_ROUTE.bridge.ravineBounds;
+  const lean = (y) => 2 * (-0.4 - y) / 12.1, depth = 4;
+  const courses = [[-0.65, -4.5], [-4.5, -8.5], [-8.5, -13]];
+  return courses.flatMap(([top, bottom], k) => [['far', minZ, -1], ['near', maxZ, 1]].map(([side, rim, out]) => {
+    const face = rim - out * lean(top);
+    return solid(`ravine-face-${side}-${k}`, [7.5, (top + bottom) / 2, face + out * depth / 2], [185, top - bottom, depth], 'ravine-face');
+  }));
+})();
+
+// What carries the bridge's north ramp, drawn as a solid stone wedge: stepped footings, solid as it looks, so a body
+// walking along the bank into its high side meets a wall instead of walking in under the slope (there is no ground
+// there: it fell to the abyss). Each step stops short of the slope by what a body's width gains along it, so nothing
+// touches a knight on the ramp (as High Grounds' rampFooting). Never drawn: the ramp's own sides are their look.
+const RAMP_FOOTINGS = (() => {
+  const r = { minX: 26, maxX: 38, minZ: -653, maxZ: -641, startY: 2, endY: 0 }; // (bridge-north-ramp, below)
+  const grade = Math.abs(r.endY - r.startY) / (r.maxZ - r.minZ), bottom = -12.5;
+  const height = (z) => r.startY + (r.endY - r.startY) * (z - r.minZ) / (r.maxZ - r.minZ);
+  return Array.from({ length: r.maxZ - r.minZ }, (_, i) => {
+    const z1 = r.maxZ - i, z0 = z1 - 1, top = Math.min(height(z0), height(z1)) - grade * 0.45 - 0.05;
+    return solid(`bridge-north-ramp-footing-${i}`, [(r.minX + r.maxX) / 2, (top + bottom) / 2, (z0 + z1) / 2], [r.maxX - r.minX, top - bottom, 1], 'ramp-footing');
+  });
+})();
+
 const SOLIDS = Object.freeze([
   // (the western hedgerow is broken once, for the exit's field gate)
   solid('west-hedgerow', [-85, 1.1, -559.4], [1.2, 2.2, 1131.2], 'hedge', 'hedge'),
@@ -294,6 +323,8 @@ const SOLIDS = Object.freeze([
     solid(`ravine-${side}-middle`, [-19, 0.85, z], [90, 1.7, 0.5]),
     solid(`ravine-${side}-east`, [69, 0.85, z], [62, 1.7, 0.5]),
   ]),
+  ...RAVINE_FACES,
+  ...RAMP_FOOTINGS,
   // The elevated north deck ends in a real drop. Both parapets stay beside the lane.
   solid('bridge-north-footing', [32, -5.455, -658], [12, 14.09, 10], 'bridge-footing'),
   solid('bridge-north-west-parapet', [26.3, 2.55, -658], [0.6, 1.1, 10], 'parapet'),

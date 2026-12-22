@@ -4,11 +4,15 @@
 //   tears: an edge of a rigid plate pulled long, because its vertices follow different bones (the breastplate's
 //          armpit vertices that went up with the arm; the greaves' seam at the knee);
 //   holes: lines of sight that pass clean through the body (the open-sided cuirass under a raised arm, before the
-//          core filled it).
+//          core filled it);
+//   pokes: what is worn beneath coming out through the plate over it (the undersuit through the cuirass in a cut);
+//   the helmet: closed plates, left the mirror of right, its light a thin line and not a lamp (a sculpted one was all
+//          three at fault), and held level by the clips a knight stands and walks in.
 // Cloth (the tabards, the cape) is never counted as torn (the client moves it itself) but does count as cover; the
 // props (the sword, the flag) are left out.
 import { loadGlb, localPose, worldMatrices, multiply, apply } from './glbPose.mjs';
 import { readAccessor } from './glbSkin.mjs';
+import { facingPitch, LEVELLED } from './spellbladeHeadLevel.mjs';
 import { pauldronFollow } from '../../client/game/pauldronFollow.mjs';
 
 // the game sets each pauldron itself every frame (SpellbladeAnimator #followPauldrons): its upper arm's rest turn, slerped
@@ -31,14 +35,15 @@ function gamePauldrons(model, pose) {
   return pose;
 }
 
-export const AUDIT_CLIPS = Object.freeze(['Idle', 'Run', 'Guard', 'Cast', 'Slash_1', 'Slash_2', 'Slash_3', 'GuardCut_1', 'GuardCut_2', 'GuardCut_3', 'Sunder_Strike', 'Overhead_Raise_Test']);
+export const AUDIT_CLIPS = Object.freeze(['Idle', 'Walk', 'Run', 'Sprint', 'Guard', 'Stagger', 'Cast', 'Slash_1', 'Slash_2', 'Slash_3', 'GuardCut_1', 'GuardCut_2', 'GuardCut_3', 'Sunder_Strike', 'Overhead_Raise_Test']);
 export const RIGID_MESHES = /^(Boot|Breastplate|Gauntlet|Greave|Helmet|Pauldron|Visor|InnerSkeletonCore)/;
 // an edge is torn when it grows by this much (metres) in some frame
 export const TEAR = 0.06;
 const FRAMES = 10;
 
 // what can block a line of sight: everything worn, the cloth too (not the sword, the palm's rune or the flag)
-export const COVER_MESHES = /^(Boot|Breastplate|Gauntlet|Greave|Helmet|Pauldron|Visor|InnerSkeletonCore|Tabard|Crest)/;
+// (the backplate, the cuirass's side plates and the gorget drawn with them are worn plates too)
+export const COVER_MESHES = /^(Boot|Breastplate|Backplate|Cuirass|Gauntlet|Greave|Helmet|Pauldron|Visor|InnerSkeletonCore|Undersuit|Tabard|Crest)/;
 
 function meshParts(model) {
   const { gltf } = model;
@@ -103,19 +108,101 @@ function hit(o, d, p, a, b, c) {
   return t > 0 ? t : Infinity;
 }
 
+// ---- what is worn beneath coming out through what is worn over it ----
+const PLATES = /^(Breastplate|Greave|Gauntlet)/, BENEATH = /^(Undersuit|InnerSkeletonCore)/;
+const CELL = 0.05, POKE_REACH = 0.02;
+
+/** The triangles of some posed parts in a grid of cells, for short rays: near(x, y, z, visit(p, a, b, c, tag)). */
+function triangleGrid(list) {
+  const cells = new Map(), key = (x, y, z) => (x + 512) * 1048576 + (y + 512) * 1024 + (z + 512);
+  for (const [p, index, tag] of list) for (let t = 0; t < index.length; t += 3) {
+    const [a, b, c] = [index[t] * 3, index[t + 1] * 3, index[t + 2] * 3], lo = [], hi = [];
+    for (let k = 0; k < 3; k += 1) { lo[k] = Math.floor(Math.min(p[a + k], p[b + k], p[c + k]) / CELL); hi[k] = Math.floor(Math.max(p[a + k], p[b + k], p[c + k]) / CELL); }
+    for (let x = lo[0]; x <= hi[0]; x += 1) for (let y = lo[1]; y <= hi[1]; y += 1) for (let z = lo[2]; z <= hi[2]; z += 1) {
+      const k = key(x, y, z); let cell = cells.get(k); if (!cell) cells.set(k, cell = []);
+      cell.push([p, a, b, c, tag]);
+    }
+  }
+  /** The nearest triangle's tag along o + d * t, 0 < t < reach (null: nothing). */
+  return (o, d, reach) => {
+    let best = reach, tag = null;
+    const e = o.map((v, k) => v + d[k] * reach), lo = o.map((v, k) => Math.floor(Math.min(v, e[k]) / CELL)), hi = o.map((v, k) => Math.floor(Math.max(v, e[k]) / CELL));
+    for (let x = lo[0]; x <= hi[0]; x += 1) for (let y = lo[1]; y <= hi[1]; y += 1) for (let z = lo[2]; z <= hi[2]; z += 1) {
+      for (const [p, a, b, c, name] of cells.get(key(x, y, z)) ?? []) { const t = hit(o, d, p, a, b, c); if (t < best) { best = t; tag = name; } }
+    }
+    return tag;
+  };
+}
+
+/**
+ * The area (cm2) of each plate that something worn beneath it stands in front of: { mesh: cm2 }. `outer` holds the
+ * triangles to look at, those with nothing beneath in front of them at rest (a plate's inner face always looks at the
+ * suit); called without it, it returns them.
+ */
+function pokedArea(parts, posed, outer = null) {
+  const cast = triangleGrid(parts.map((part, i) => [posed[i], part.index, BENEATH.test(part.mesh) ? 'beneath' : 'over']));
+  const out = {}, clear = parts.map(() => new Set());
+  parts.forEach((part, i) => {
+    if (!PLATES.test(part.mesh)) return;
+    const p = posed[i], { index } = part;
+    for (let t = 0; t < index.length; t += 3) {
+      if (outer && !outer[i].has(t)) continue;
+      const [a, b, c] = [index[t] * 3, index[t + 1] * 3, index[t + 2] * 3];
+      const u = [p[b] - p[a], p[b + 1] - p[a + 1], p[b + 2] - p[a + 2]], v = [p[c] - p[a], p[c + 1] - p[a + 1], p[c + 2] - p[a + 2]];
+      const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...n);
+      if (l < 1e-9) continue;
+      const d = n.map((x) => x / l), o = [0, 1, 2].map((k) => (p[a + k] + p[b + k] + p[c + k]) / 3 + d[k] * 5e-4);
+      if (cast(o, d, POKE_REACH) === 'beneath') out[part.mesh] = (out[part.mesh] ?? 0) + (l / 2) * 1e4;
+      else clear[i].add(t);
+    }
+  });
+  return outer ? out : clear;
+}
+
+const HELMET = /^(HelmetShell|HelmetJaw|Visor|Crest)$/, EVEN = 1e-3;
+
+/** The helmet as built: { open, uneven, glowCm2 }: edges with nothing on their other side, corners with no twin across
+ * the middle (a millimetre allowed), and how much light it shows from the front. */
+function helmetFaults(parts) {
+  const out = { open: 0, uneven: 0, glowCm2: 0 };
+  for (const part of parts) {
+    if (!HELMET.test(part.mesh)) continue;
+    const { pos: p, index } = part, key = (v) => [0, 1, 2].map((c) => Math.round(p[v * 3 + c] * 1e4)).join();
+    const uses = new Map();
+    for (let t = 0; t < index.length; t += 3) for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) {
+      const k = [key(index[t + a]), key(index[t + b])].sort().join('|');
+      uses.set(k, (uses.get(k) ?? 0) + 1);
+    }
+    for (const [k, n] of uses) { const [a, b] = k.split('|'); if (n % 2 && a !== b) out.open += 1; }
+    const corners = [...new Map(Array.from({ length: p.length / 3 }, (_, v) => [key(v), [p[v * 3], p[v * 3 + 1], p[v * 3 + 2]]])).values()];
+    for (const [x, y, z] of corners) if (!corners.some((q) => Math.hypot(q[0] + x, q[1] - y, q[2] - z) < EVEN)) out.uneven += 1;
+    if (part.mesh === 'Visor') for (let t = 0; t < index.length; t += 3) {
+      const [a, b, c] = [index[t] * 3, index[t + 1] * 3, index[t + 2] * 3];
+      const n = (p[b] - p[a]) * (p[c + 1] - p[a + 1]) - (p[b + 1] - p[a + 1]) * (p[c] - p[a]);     // (the knight faces -z)
+      if (n < 0) out.glowCm2 -= (n / 2) * 1e4;
+    }
+  }
+  out.glowCm2 = +out.glowCm2.toFixed(1);
+  return out;
+}
+
 /**
  * Audit a Spellblade GLB. Returns { tears: { "<mesh> <boneA>~<boneB>": { edges, worstCm, clip, time } }, holes: [{ clip,
  * time, rays, through, share }] } — tears grouped by the bones either end of the torn edge, holes as lines of sight
- * through the trunk (between the hips and the shoulders) that touch nothing.
+ * through the trunk (between the hips and the shoulders) that touch nothing; pokes: { mesh: { worstCm2, sumCm2, clip, time } };
+ * helmet (helmetFaults); headUp: { clip: degrees above the horizon, on average }. `edit(parts, names)` may spoil the
+ * model first: how the tests show that the audit sees a fault.
  */
-export function auditSpellblade(file, { clips = AUDIT_CLIPS, frames = FRAMES } = {}) {
+export function auditSpellblade(file, { clips = AUDIT_CLIPS, frames = FRAMES, edit = null } = {}) {
   const model = loadGlb(file);
   const { gltf } = model, skinDef = gltf.skins[0];
   const names = skinDef.joints.map((j) => gltf.nodes[j].name);
   const ibm = readAccessor(model, skinDef.inverseBindMatrices).data;
   const parts = meshParts(model);
+  edit?.(parts, names);
   const nodeOf = (name) => gltf.nodes.findIndex((n) => n.name === name);
-  const tears = {}, holes = [];
+  const tears = {}, holes = [], pokes = {};
+  const outer = pokedArea(parts, parts.map((part) => part.pos));
   for (const clip of clips) {
     const c = model.clips.get(clip);
     if (!c) continue;
@@ -139,6 +226,12 @@ export function auditSpellblade(file, { clips = AUDIT_CLIPS, frames = FRAMES } =
           if (grown * 100 > row.worstCm) Object.assign(row, { worstCm: +(grown * 100).toFixed(1), clip, time: +time.toFixed(2) });
         }
       });
+      // pokes: what is worn beneath, out through its plate
+      if (f % 3 === 0) for (const [mesh, cm2] of Object.entries(pokedArea(parts, posed, outer))) {
+        const row = pokes[mesh] ?? (pokes[mesh] = { worstCm2: 0, sumCm2: 0, clip, time: 0 });
+        row.sumCm2 += cm2;
+        if (cm2 > row.worstCm2) Object.assign(row, { worstCm2: cm2, clip, time: +time.toFixed(2) });
+      }
       // holes: lines of sight across the trunk, from all round, level and tilted
       const at = (name) => { const m = world[nodeOf(name)]; return [m[12], m[13], m[14]]; };
       const hips = at('pelvis'), neck = at('neck');
@@ -180,16 +273,25 @@ export function auditSpellblade(file, { clips = AUDIT_CLIPS, frames = FRAMES } =
       if (through) holes.push({ clip, time: +time.toFixed(2), rays, through, share: +(through / rays).toFixed(3), lines });
     }
   }
-  return { tears, holes };
+  for (const row of Object.values(pokes)) { row.worstCm2 = +row.worstCm2.toFixed(1); row.sumCm2 = +row.sumCm2.toFixed(0); }
+  const headUp = {};
+  for (const clip of LEVELLED) if (model.clips.has(clip)) {
+    const length = model.clips.get(clip).duration;
+    headUp[clip] = +(Array.from({ length: 8 }, (_, k) => facingPitch(model, clip, (length * k) / 8)).reduce((a, b) => a + b) / 8).toFixed(1);
+  }
+  return { tears, holes, pokes, helmet: helmetFaults(parts), headUp };
 }
 
 // the limits the shipped model is held to (client/game/spellbladeModelAudit.test.mjs): each torn seam's edges and worst
 // stretch, and how many lines of sight pass through the trunk in all, as recorded with --record
 export const AUDIT_BASELINE = new URL('../../client/game/spellbladeModelAudit.baseline.json', import.meta.url);
-export function auditBaseline({ tears, holes }) {
+export function auditBaseline({ tears, holes, pokes = {}, helmet = { open: 0, uneven: 0, glowCm2: 0 }, headUp = {} }) {
   return {
     tears: Object.fromEntries(Object.entries(tears).sort(([a], [b]) => a.localeCompare(b)).map(([k, r]) => [k, { edges: r.edges, worstCm: r.worstCm }])),
     throughTotal: holes.reduce((t, h) => t + h.through, 0),
+    pokesCm2: Object.fromEntries(Object.entries(pokes).sort(([a], [b]) => a.localeCompare(b)).map(([k, r]) => [k, r.sumCm2])),
+    helmet,
+    headUp: Math.max(0, ...Object.values(headUp)),
   };
 }
 /** What got worse against a baseline: [] when nothing did. */
@@ -202,5 +304,13 @@ export function auditRegressions(now, baseline, { edgeSlack = 0.1, cmSlack = 3 }
     else if (row.edges > was.edges * (1 + edgeSlack) + 20 || row.worstCm > was.worstCm + cmSlack) worse.push(`${key}: ${row.edges} edges, worst ${row.worstCm} cm (was ${was.edges}, ${was.worstCm} cm)`);
   }
   if (current.throughTotal > baseline.throughTotal) worse.push(`lines of sight through the trunk: ${current.throughTotal} (was ${baseline.throughTotal})`);
+  for (const [mesh, cm2] of Object.entries(current.pokesCm2)) {
+    const was = baseline.pokesCm2?.[mesh] ?? 0;
+    if (cm2 > was * 1.08 + 150) worse.push(`${mesh}: ${cm2} cm2 with what is worn beneath it standing through (was ${was})`);
+  }
+  if (current.helmet.open) worse.push(`the helmet is open: ${current.helmet.open} edges with nothing beyond them`);
+  if (current.helmet.uneven) worse.push(`the helmet is uneven: ${current.helmet.uneven} corners with no twin across the middle`);
+  if (current.helmet.glowCm2 > (baseline.helmet?.glowCm2 ?? 0) * 1.15) worse.push(`the visor shows ${current.helmet.glowCm2} cm2 of light (was ${baseline.helmet?.glowCm2 ?? 0})`);
+  if (current.headUp > (baseline.headUp ?? 0) + 2) worse.push(`the head is held ${current.headUp} degrees up (was ${baseline.headUp ?? 0})`);
   return worse;
 }

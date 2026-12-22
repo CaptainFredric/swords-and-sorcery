@@ -25,6 +25,7 @@ export function viewOptions(store) {
     particles: PARTICLE_DENSITY[store.get('display.quality')] ?? PARTICLE_DENSITY.high,
     cameraMotion: store.get('display.cameraShake') / 100,
     damageNumbers: store.get('display.damageNumbers'),
+    damageNumberScale: (store.get('display.damageNumberSize') ?? 100) / 100,
     damageFlash: store.get('display.damageFlash'),
     subtitles: store.get('audio.subtitles'),
   };

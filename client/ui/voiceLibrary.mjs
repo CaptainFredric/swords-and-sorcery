@@ -5,7 +5,7 @@
 import { VOICE_LINE_LIST, VOICE_SECTIONS, beatsOf, partText, voiceLine } from '../game/sound/voiceLines.mjs';
 
 export const CREDITS = Object.freeze({
-  title: 'SWORDS & SORCERY',
+  title: 'STABBORN',
   lines: Object.freeze([
     Object.freeze({ role: 'Created and designed by', name: 'CaptainFredric' }),
     Object.freeze({ role: 'The Spellblade: performed by', name: 'CaptainFredric' }),

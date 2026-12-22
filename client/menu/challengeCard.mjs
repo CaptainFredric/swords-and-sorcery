@@ -22,6 +22,21 @@ const SOLO_FOES = Object.freeze({
   BOT_DUEL: 'VS. YOUR RIVAL',
   RESTLESS_DAY: 'VS. SUNDOWN',
 });
+// Every other mode has a foe of its own too; the real people behind it are named underneath, small, in parentheses
+// (a bot or a dummy is never named there: the foe's title is the whole of it).
+const MODE_FOES = Object.freeze({
+  SIEGE_BLADES: 'VS. MACHINE',
+  HIGH_GROUNDS: 'VS. THE HEIGHTS',
+  DUEL: 'VS. HONOUR',
+  FFA: 'VS. EVERYONE',
+});
+const isPerson = (p) => p && (!p.actorKind || p.actorKind === 'human');
+/** '(Aldric)', '(Aldric & Bryn)', '(Aldric, Bryn +2)', or '' when no rival is a real player. */
+export function rivalNames(rivals = []) {
+  const names = rivals.filter(isPerson).map((p) => String(p.name ?? '').trim()).filter(Boolean);
+  if (!names.length) return '';
+  return '(' + (names.length <= 2 ? names.join(' & ') : `${names[0]}, ${names[1]} +${names.length - 2}`) + ')';
+}
 
 export function challengeCopy({ mode, players = [], localId = null, worldId = 'castleward', scoreToWin = 10, teamSize = 3 } = {}) {
   const world = worldName(worldId);
@@ -32,13 +47,17 @@ export function challengeCopy({ mode, players = [], localId = null, worldId = 'c
   // A team is an arrangement of supporting Squires, not a replacement for
   // the local Spellblade's name. Count the roster, never the living actors:
   // individual deaths must not make the introduction flicker.
-  const teamMode = mode === 'BREAKTHROUGH' || mode === 'HIGH_GROUNDS' ||
+  const teamMode = mode === 'BREAKTHROUGH' || mode === 'HIGH_GROUNDS' || mode === 'SIEGE_BLADES' ||
     (me?.team && !['FFA', 'DUEL', 'BOT_DUEL', 'PRACTICE'].includes(mode));
   if (teamMode && me?.team) {
     const roster = players.filter(p => p?.id != null && p.actorKind !== 'dummy');
     const allies = roster.filter(p => p.id !== localId && p.team === me.team).length;
-    const rivals = roster.filter(p => p.id !== localId && p.team !== me.team).length;
+    const rivals = roster.filter(p => p.id !== localId && p.team !== me.team);
     const defending = me.team === 'DEFENDERS';
+    const squires = allies ? '& ' + allies + ' ' + (allies === 1 ? 'SQUIRE' : 'SQUIRES') : '';
+    const size = ' (' + teamSize + 'v' + teamSize + ')';
+    if (mode === 'SIEGE_BLADES')
+      return { kicker: 'SIEGE BLADES · MACHINE AGAINST MACHINE', you: me.name || 'YOU', squires, foe: MODE_FOES.SIEGE_BLADES, foeName: rivalNames(rivals), copy: world + ' · Siege Blades' + size };
     const objective = mode === 'BREAKTHROUGH'
       ? (defending ? 'Defend' : 'Capture') + ' ' +
         (worldId === 'bastion-breach' ? 'the Outer Gate' : 'the first objective')
@@ -48,9 +67,10 @@ export function challengeCopy({ mode, players = [], localId = null, worldId = 'c
         ? (defending ? 'BREAKTHROUGH · DEFEND THE BASTION' : 'BREAKTHROUGH · SIEGE ASSAULT')
         : 'THE HIGH GROUNDS · TAKE THE HEIGHTS',
       you: me.name || 'YOU',
-      squires: allies ? '& ' + allies + ' ' + (allies === 1 ? 'SQUIRE' : 'SQUIRES') : '',
-      foe: 'VS. ' + rivals + ' ' + (rivals === 1 ? 'RIVAL' : 'RIVALS'),
-      copy: world + ' · ' + objective + ' (' + teamSize + 'v' + teamSize + ')',
+      squires,
+      foe: mode === 'BREAKTHROUGH' ? (defending ? 'VS. THE HORDE' : 'VS. THE WALLS') : (MODE_FOES[mode] ?? 'VS. ' + rivals.length + ' ' + (rivals.length === 1 ? 'RIVAL' : 'RIVALS')),
+      foeName: rivalNames(rivals),
+      copy: world + ' · ' + objective + size,
     };
   }
   const others = players.filter((p) => p.id !== localId && p.actorKind !== 'dummy');
@@ -58,15 +78,17 @@ export function challengeCopy({ mode, players = [], localId = null, worldId = 'c
     return {
       kicker: 'A WORTHY CHALLENGER',
       you,
-      foe: others[0]?.name || 'RIVAL',
+      foe: MODE_FOES.DUEL,
+      foeName: rivalNames(others),
       copy: place,
     };
   }
   return {
     kicker: 'THE MELEE BEGINS',
     you,
-    foe: `${others.length} RIVALS`,
-    copy: place,
+    foe: MODE_FOES.FFA,
+    foeName: rivalNames(others),
+    copy: `${place} · ${others.length} rivals`,
   };
 }
 

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGameServer } from '../src/server.mjs';
+import { ONE_HIT_RULES } from '../../shared/src/oneHitOfWondersRules.mjs';
 
 test('both Shared Practice sockets receive the same authoritative Disaster landing and supported Fire zone',async()=>{
   const game=createGameServer({host:'127.0.0.1',port:0});
@@ -55,7 +56,7 @@ test('both Shared Practice sockets receive the same authoritative Disaster landi
     const zones=m=>m.type==='snapshot'&&m.oneHitBurnZones?.some(z=>z.id===event.impactId+':fire');
     const [h,g]=await Promise.all([host.wait(zones),guest.wait(zones)]);
     assert.deepEqual(h.oneHitBurnZones,g.oneHitBurnZones);
-    assert.equal(h.oneHitBurnZones[0].radius,3.4,'wave-end Full Fire burns only within the smaller explosion');
+    assert.equal(h.oneHitBurnZones[0].radius,ONE_HIT_RULES.waveTerminalFireRadius,'wave-end Full Fire burns only within its own explosion');
   } finally {
     for(const ws of clients)ws.close();
     await game.stop();
@@ -99,7 +100,8 @@ test('two real sockets see the same grounded Full Disaster: one decisive hit, it
     const player=room.players.get(joined.playerId);
     const peer=room.players.get(observer.playerId);
     player.position={x:0,y:0,z:0};player.grounded=true;player.velocity={x:0,y:0,z:0};
-    peer.position={x:0,y:0,z:-1.8};peer.spawnProtectionUntil=0;player.spawnProtectionUntil=0;
+    // (just beyond the charge halo's reach, whose own small Fire contact would add to the decisive 85)
+    peer.position={x:0,y:0,z:-1.9};peer.spawnProtectionUntil=0;player.spawnProtectionUntil=0;
     peer.health=100;
     host.send({type:'practiceOneHit',action:'preset',preset:'full'});
     host.send({type:'input',yaw:0,pitch:0,forward:0,right:0});
@@ -135,12 +137,18 @@ test('two real sockets see the same grounded Full Disaster: one decisive hit, it
     // and all of it gone again, on the wire, a few seconds later
     peer.health=1000; // (kept alive through the burning ground: this is about the statuses running out)
     const after=h.oneHitFields[0].until;
-    const clear=m=>m.type==='snapshot'&&m.serverTime>after&&m.oneHitFields?.length===0&&(()=>{const p=m.players.find(x=>x.id===peer.id);return p&&!p.blustered&&!p.electricalBacklash&&!p.shaken;})();
+    // (Full Gale's wave leaves its own later fields, and a Frost-Gale wake, 9eb7f06f: statuses run out after the last of them)
+    let ended=after;
+    const clear=m=>{
+      if(m.type!=='snapshot')return false;
+      for(const f of m.oneHitFields??[])ended=Math.max(ended,f.until);
+      return m.serverTime>after&&m.oneHitFields?.length===0&&(()=>{const p=m.players.find(x=>x.id===peer.id);return p&&!p.blustered&&!p.electricalBacklash&&!p.shaken;})();
+    };
     const start=Date.now();
     let cleared=null;
     while(!cleared&&Date.now()-start<12000)cleared=await guest.wait(clear).catch(()=>null);
     assert.ok(cleared,'field and statuses decay away for the struck client');
-    assert.ok(cleared.serverTime-after<4.5,'within a few seconds of the field ending');
+    assert.ok(cleared.serverTime-ended<4.5,'within a few seconds of the last field ending');
   } finally {
     for(const ws of clients)ws.close();
     await game.stop();

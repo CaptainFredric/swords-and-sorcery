@@ -31,6 +31,7 @@ export class SoundEngine {
     this.doc = doc;
     this.ctx = null;
     this.offline = false;
+    this.held = false;
     this.levels = { ...DEFAULT_LEVELS };
     this.noise = null;
     this.buses = {};
@@ -44,7 +45,7 @@ export class SoundEngine {
     doc?.addEventListener?.('visibilitychange', () => {
       if (!this.ctx || this.offline) return;
       if (doc.hidden) this.ctx.suspend().catch(() => {});
-      else this.ctx.resume().catch(() => {});
+      else if (!this.held) this.ctx.resume().catch(() => {});
     });
     // as early as the browser allows: asked for now, with the page. Where a browser lets a page sound unasked, the
     // music begins at once; where it holds sound back for a gesture, the context waits, and the first gesture
@@ -61,6 +62,18 @@ export class SoundEngine {
   onReady(fn) {
     if (this.running) fn(this);
     else this.readyCallbacks.push(fn);
+  }
+
+  /**
+   * Everything sounding stopped where it is, and later gone on with from there: a match paused. Nothing is cut off
+   * or said twice, and nothing asked for meanwhile is saved up to sound when it goes on.
+   */
+  hold(held) {
+    if (this.held === Boolean(held)) return;
+    this.held = Boolean(held);
+    if (!this.ctx || this.offline) return;
+    if (this.held) this.ctx.suspend?.().catch?.(() => {});
+    else this.unlock();
   }
 
   /** Called with the levels whenever they change (the music starts or stops with them). */
@@ -132,7 +145,7 @@ export class SoundEngine {
     }
     if (this.ctx.state === 'running') {
       this.#flushReady();
-    } else if (!this.doc?.hidden) {
+    } else if (!this.doc?.hidden && !this.held) {
       // suspended (held back for a gesture), or interrupted (a phone took the sound away and gave it back)
       Promise.resolve(this.ctx.resume?.()).then(() => this.#flushReady()).catch(() => {});
     }
@@ -302,7 +315,7 @@ export class SoundEngine {
    */
   play(recipe, { pan = 0, gain = 1, delay = 0, bus = 'sfx', at = null } = {}) {
     const ctx = this.ctx;
-    if (!ctx || this.levels.muted || !recipe) return;
+    if (!ctx || this.levels.muted || !recipe || this.held) return;
     if (!this.running) {
       // the first click wakes the context: its own clank plays as soon as it can
       if (ctx.state === 'suspended' && bus === 'ui' && this.pending.length < 4) this.pending.push(() => this.play(recipe, { pan, gain, bus }));
@@ -388,10 +401,18 @@ export class SoundEngine {
         if (Number.isFinite(level)) amp.gain.setTargetAtTime(Math.max(0, level), Math.max(now, start), 0.06);
         if (Number.isFinite(side) && panner) panner.pan.setTargetAtTime(Math.max(-1, Math.min(1, side)), Math.max(now, start), 0.06);
       },
-      stop: (fade = 0.08) => {
+      /** A loop only: it ends by itself this many seconds from now, unless told again (nothing left to stop it plays on). */
+      keep: (seconds) => {
+        if (stopped || !loop) return;
+        const until = Math.max(ctx.currentTime, start) + seconds;
+        try { source.stop(until); } catch { return; }
+        source.onended = () => this.#release([source, out, panner, amp, ...(shaped?.nodes ?? [])], until);
+      },
+      /** Fade it out over `fade` seconds, from now or from `when` (the audio clock: a crossfade set ahead). */
+      stop: (fade = 0.08, when = null) => {
         if (stopped) return;
         stopped = true;
-        const now = ctx.currentTime;
+        const now = Math.max(ctx.currentTime, Number.isFinite(when) ? when : 0);
         amp.gain.cancelScheduledValues(now);
         amp.gain.setValueAtTime(amp.gain.value, now);
         amp.gain.linearRampToValueAtTime(0.0001, now + fade);

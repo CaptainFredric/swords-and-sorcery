@@ -49,6 +49,25 @@ test('HUD colors the authored Disaster sentence itself, with five elements and N
   clearTimeout(node.feedFadeTimer);clearTimeout(node.feedRemoveTimer);
  }finally{globalThis.document=old;}
 });
+test('a remembered name outstays the others: five newer lines push the ordinary ones out, not it, and saying it again moves nothing',()=>{
+ const old=globalThis.document;
+ globalThis.document={createElement:tag=>new FakeNode(tag)};
+ const feed=new FakeNode(),hud={feed},add=(...args)=>{
+  const node=HUD.prototype.addFeed.call(hud,...args);
+  node.remove=()=>{feed.children=feed.children.filter(n=>n!==node);};return node;};
+ const waits=[],real=globalThis.setTimeout;
+ globalThis.setTimeout=(fn,ms)=>{waits.push(ms);return 0;};
+ try{
+  const name=add('Your name will be remembered, Perry.','sword','remembered:b',[],15);
+  assert.deepEqual(waits,[15000,15700]);waits.length=0;
+  for(let i=0;i<7;i++)add('Rowan slew Basil '+i,'sword');
+  assert.deepEqual(waits.slice(0,2),[3400,4100],'everyone else keeps the usual time');
+  assert.equal(feed.children.length,5);
+  assert.ok(feed.children.includes(name));
+  assert.equal(add(name.textContent,'sword','remembered:b',[],15),name);
+  assert.equal(feed.children.length,5);
+ }finally{globalThis.document=old;globalThis.setTimeout=real;}
+});
 test('CSS exposes readable feed, colored prose and local SLAIN for every registered cause',()=>{
  const css=readFileSync(new URL('../styles.css',import.meta.url),'utf8');
  for(const tone of Object.keys(KILLFEED_TONES)){

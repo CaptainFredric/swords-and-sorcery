@@ -15,7 +15,7 @@ import { STEEL, steelStrength } from '../../shared/src/steel.mjs';
 import { STEEL_RAM, ramEffect } from '../../shared/src/steelRam.mjs';
 import { STEEL_DAMAGE_RANGES } from '../../shared/src/steel.mjs';
 import { SPELLS } from '../../shared/src/spells.mjs';
-import { ONE_HIT_FIELD, ONE_HIT_REACH, ONE_HIT_BLUSTER, fieldSeconds, fieldStrength, distinctElements } from '../../shared/src/oneHitStatus.mjs';
+import { ONE_HIT_FIELD, ONE_HIT_REACH, ONE_HIT_BLUSTER, fieldSeconds, fieldStrength, distinctElements, groundFootprintRadius } from '../../shared/src/oneHitStatus.mjs';
 import { setGuard, tryDash } from '../../shared/sim/combat.mjs';
 
 const world = {
@@ -237,11 +237,12 @@ test('two overlapping fields cost one Guard loss (the stronger), never both', ()
 // ---------------------------------------------------------------------------------------------------------------
 test('Half Fire is reach, not burn: a wider blow that also goes up; nothing burns on the knight', () => {
   // three knights: one beyond the ordinary 3.4 m, one on a deck 3 m up, one 4 m up (beyond even Fire's 3.5)
+  // (the wide one behind the caster: straight ahead, the landed footprint reaches 32% further)
   const yard = { ...world, floors: [...world.floors, { id: 'deck', center: [0, 2.9, -2], size: [2, .2, 2], y: 3 }, { id: 'tower', center: [0, 3.9, 2], size: [2, .2, 2], y: 4 }] };
   const scene = (tiers) => {
     const { room, b } = battle({ tiers });
     b.health = 1000;
-    const wide = add(room, 'wide', { x: 4.2, y: 0, z: 0 });
+    const wide = add(room, 'wide', { x: -4.2, y: 0, z: 0 });
     const high = add(room, 'high', { x: 0, y: 3, z: -2 });
     const higher = add(room, 'higher', { x: 0, y: 4, z: 2 });
     for (const k of [wide, high, higher]) k.health = 1000;
@@ -350,6 +351,8 @@ test('Half Gale: a longer shove the way the blow went, and Blustered: the fighti
 
   const { room, b } = gale;
   assert.ok(b.blustered);
+  // (well clear of the Gale field the blow leaves, which offers its own decaying Blustered, 5b3f0a01: here, the blow's own)
+  b.position = { ...b.position, z: 20 };
   b.staggerUntil = -Infinity;
   const facing = b.yaw;
   b.input = { ...b.input, yaw: facing + Math.PI }; // the look snaps right round
@@ -516,8 +519,8 @@ test('Full Lightning field: Conduct by field strength and by how much of the kni
   assert.ok(Math.abs(strengthNow - (1 - 2 / 4.3)) < 1e-9, 'one element: the field runs down over 4.3 seconds');
   assert.ok(Math.abs(deep.electricalBacklash.initial - 12 * strengthNow) < 1e-6, `12 x strength x full contact = ${deep.electricalBacklash.initial}`);
   assert.equal(deep.electricalBacklash.sourceId, 'a');
-  // another only brushes the rim at the same moment: far less
-  const brush = add(room, 'brush', { x: cx + field.radius + .2, y: 0, z: 0 }, born);
+  // another only brushes the rim at the same moment: far less (the rim straight ahead, where the footprint reaches furthest)
+  const brush = add(room, 'brush', { x: cx + groundFootprintRadius(field.radius, field.yaw, 1, 0) + .2, y: 0, z: 0 }, born);
   stepRoom(room, DT, born + 2 + DT, world);
   assert.ok(brush.electricalBacklash.initial > 0 && brush.electricalBacklash.initial < 2, `a brush: ${brush.electricalBacklash.initial}`);
   assert.equal(deep.health, 100, 'the field itself does no damage');
@@ -728,7 +731,8 @@ test('without Steel the wind-up is still broken by a stagger; a Guard pays its o
 });
 
 test('Full Fire is the guard-piercing infusion for STATUS effects, never a free HP strike',()=>{
-  const {room,b}=battle({tiers:{fire:2,frost:2,gale:1,lightning:1,steel:2}});
+  // (just beyond the charge halo's reach, so only the decisive blow meets the Guard)
+  const {room,b}=battle({tiers:{fire:2,frost:2,gale:1,lightning:1,steel:2},at:{x:1.9,y:0,z:0}});
   b.health=1000;b.guarding=true;b.guardStartedAt=0;b.spellReadyAt=0;
   const before=b.health;
   slam(room);
@@ -739,7 +743,7 @@ test('Full Fire is the guard-piercing infusion for STATUS effects, never a free 
   assert.ok(b.blustered,'Gale Blustered gets through the guard');
   assert.ok(b.spellReadyAt>9,'Full Steel status resets skills behind Guard');
   assert.equal(room.events.filter(e=>e.type==='block'&&e.oneHit).length,1);
-  const half=battle({tiers:{fire:1,frost:2,lightning:1}});
+  const half=battle({tiers:{fire:1,frost:2,lightning:1},at:{x:1.9,y:0,z:0}});
   half.b.guarding=true;half.b.guardStartedAt=0;
   const after=slam(half.room);
   assert.equal(half.b.electricalBacklash,null,'Half Fire does not pierce Guard');
@@ -899,7 +903,8 @@ test('terrain: the field lies on its own level; a knight on a platform above it,
 
 // --- the supplemental specification ----------------------------------------------------------------------------
 test('order: impact and Guard, the one decisive hit, then Shaken and the statuses, then the rupture, then the field', () => {
-  const { room, b } = battle({ tiers: { gale: 1, lightning: 1, steel: 1 } });
+  // (just beyond the charge halo's reach: the wind-up's own small contact would set statuses before the blow)
+  const { room, b } = battle({ tiers: { gale: 1, lightning: 1, steel: 1 }, at: { x: 1.9, y: 0, z: 0 } });
   b.health = 1000;
   // (watch the struck knight at the moment the damage event is written: nothing of the aftermath exists yet)
   const seen = {};
@@ -942,7 +947,7 @@ test('the Shaken field: later HP damage inside it costs Guard stamina by its str
   assert.equal(b.guardStamina, kept);
 });
 
-test('field lifetimes: four seconds and 0.3 more for each distinct element, Half or Full alike; every field decays across all of it', () => {
+test('field lifetimes: four seconds and 0.3 more for each distinct element, Half or Full alike; every field decays across all of it, but Full Steel\'s holds whole', () => {
   const sets = [{}, { gale: 1 }, { gale: 2, steel: 1 }, { fire: 2, frost: 1, steel: 2 }, { fire: 2, frost: 2, gale: 1, lightning: 1 }, { fire: 2, frost: 2, gale: 2, lightning: 1, steel: 2 }];
   sets.forEach((tiers, count) => {
     const expected = [4, 4.3, 4.6, 4.9, 5.2, 5.5][count];
@@ -955,15 +960,23 @@ test('field lifetimes: four seconds and 0.3 more for each distinct element, Half
     assert.ok(Math.abs(field.until - field.bornAt - expected) < 1e-9, `the baseline field ${JSON.stringify(tiers)}`);
     for (const zone of room.oneHitBurnZones) assert.ok(Math.abs(zone.until - zone.bornAt - expected) < 1e-9, 'Full Fire\'s ground, the same');
     assert.equal(room.oneHitBurnZones.length, tiers.fire === 2 ? 1 : 0, 'Half Fire makes no burning ground');
-    // decaying across the whole of it: half strength at half its life, still something just before the end
-    assert.ok(Math.abs(fieldStrength(field, field.bornAt + expected / 2) - .5) < 1e-9);
-    assert.ok(fieldStrength(field, field.bornAt + expected - .05) > 0 && fieldStrength(field, field.bornAt + expected - .05) < .02);
+    if (tiers.steel === 2) {
+      // Full Steel holds its field whole until it expires (2e340803): the same lifetime, no decay
+      assert.equal(fieldStrength(field, field.bornAt + expected / 2), 1);
+      assert.equal(fieldStrength(field, field.bornAt + expected - .05), 1);
+      assert.equal(fieldStrength(field, field.until), 0);
+    } else {
+      // decaying across the whole of it: half strength at half its life, still something just before the end
+      assert.ok(Math.abs(fieldStrength(field, field.bornAt + expected / 2) - .5) < 1e-9);
+      assert.ok(fieldStrength(field, field.bornAt + expected - .05) > 0 && fieldStrength(field, field.bornAt + expected - .05) < .02);
+    }
     run(room, now, expected - .2);
     assert.ok(room.oneHitFields.some(f=>f.id===field.id), 'original slam field still there just before');
     run(room, now + expected - .2, .4);
     assert.equal(room.oneHitFields.some(f=>f.id===field.id),false,
       'the original field expires on time even if Gale made a newer wave-end field');
-    assert.equal(room.oneHitFields.length,tiers.gale===2?1:0,
+    // (besides any Frost-Gale wake the wave left along its path, 9eb7f06f, which keeps its own time)
+    assert.equal(room.oneHitFields.filter(f=>!f.trail).length,tiers.gale===2?1:0,
       'only the later, independently timed Gale terminal field remains');
     // Grounded Full Gale now launches a SECOND, later-travelling wave whose
     // Full Fire terminal can leave its own (later-expiring) burning patch.
@@ -1062,8 +1075,9 @@ test('Flash Freeze holds a sword chain where it was: the blow under way lands la
 });
 
 test('Gale with Fire: the shove is by where they stood, and the struck come down in the fire; alone, Gale throws them clear', () => {
-  const rest = (tiers, distance) => {
-    const { room, b } = battle({ tiers, at: { x: distance, y: 0, z: 0 } });
+  // (side -1: behind the caster, where the landed footprint keeps its plain radius)
+  const rest = (tiers, distance, side = 1) => {
+    const { room, b } = battle({ tiers, at: { x: side * distance, y: 0, z: 0 } });
     b.health = 1000;
     const now = slam(room);
     run(room, now, 3);
@@ -1071,9 +1085,11 @@ test('Gale with Fire: the shove is by where they stood, and the struck come down
   };
   for (const gale of [1, 2]) for (const distance of [1, 2, 3, 4, 4.4]) {
     const end = rest({ fire: 2, gale }, distance).at;
-    assert.ok(end <= ONE_HIT_REACH.fire.radius + .4, `Full Fire + Gale ${gale}: struck at ${distance} m rests at ${end.toFixed(2)} m, in or on the 4.6 m fire`);
+    // (straight ahead of the caster, where the landed fire reaches furthest)
+    const fire = groundFootprintRadius(ONE_HIT_REACH.fire.radius, -Math.PI / 2, 1, 0);
+    assert.ok(end <= fire + .4, `Full Fire + Gale ${gale}: struck at ${distance} m rests at ${end.toFixed(2)} m, in or on the ${fire.toFixed(2)} m fire`);
   }
-  const heart = rest({ fire: 2, gale: 1 }, 1).travelled, edge = rest({ fire: 2, gale: 1 }, 4.2).travelled;
+  const heart = rest({ fire: 2, gale: 1 }, 1).travelled, edge = rest({ fire: 2, gale: 1 }, 4.2, -1).travelled;
   assert.ok(heart > 1.2, `still thrown from the heart: ${heart.toFixed(2)} m`);
   assert.ok(edge < heart / 3 && edge > 0, `far less at the edge: ${edge.toFixed(2)} m`);
   assert.ok(rest({ gale: 1 }, 3).at > 4.6, 'Gale alone throws a knight at 3 m well out');
@@ -1115,10 +1131,11 @@ test('aerial: Half Fire widens the wave on every side and ends it in an explosio
   const both = fly({ fire: 2 }, { x: 10.4, y: 0, z: .2 });
   assert.equal(both.hits.length, 1, 'wave and explosion share one registry');
   assert.equal(both.room.oneHitBurnZones.length, 1, 'Full Fire: burning ground where it ended on the ground');
-  // ended in mid-air by its range: nothing left burning in the air
+  // ended in mid-air by its range: nothing left burning on the ground, only Full Fire's short suspended burn (f78b83f1)
   // (a wave within 1.25 m of the ground is a ground blast, a0bb3366: this one flies well above it)
   const air = fly({ fire: 2 }, { x: 40, y: 0, z: 0 }, false, 2.4);
-  assert.equal(air.room.oneHitBurnZones.length, 0);
+  assert.equal(air.room.oneHitBurnZones.filter((z) => !z.air).length, 0);
+  assert.ok(air.room.oneHitBurnZones.every((z) => z.air && z.until - z.bornAt < 2), 'whatever burns is the brief fire in the air');
 });
 
 test('a fully infused wave: one decisive hit a victim, every status and Steel consequence once, across wave, explosion and Frost\'s longer contact', () => {
@@ -1139,10 +1156,12 @@ test('a fully infused wave: one decisive hit a victim, every status and Steel co
   }
   assert.equal(room.events.filter((e) => e.type === 'oneHitImpact').length, 1);
   assert.ok(room.events.some(e=>e.type==='rupture'), 'ground-adjacent wave endpoint splits the ground, including Full Steel');
-  assert.equal(room.oneHitFields.length, 1, 'the ground-adjacent wave explosion leaves its own small Shaken field');
-  assert.equal(room.oneHitFields[0].radius,4.0);
-  assert.equal(room.oneHitFields[0].tiers.frost,2);
-  assert.equal(room.oneHitFields[0].tiers.lightning,2);
+  // (Full Frost with Full Gale also leaves its own wake along the blade's path, 9eb7f06f)
+  const fields = room.oneHitFields.filter((f) => !f.trail);
+  assert.equal(fields.length, 1, 'the ground-adjacent wave explosion leaves its own small Shaken field');
+  assert.equal(fields[0].radius,4.0);
+  assert.equal(fields[0].tiers.frost,2);
+  assert.equal(fields[0].tiers.lightning,2);
   assert.equal(room.oneHitBurnZones.length, 1);
   assert.ok(Math.abs(room.oneHitBurnZones[0].until - room.oneHitBurnZones[0].bornAt - 5.5) < 1e-9);
 });

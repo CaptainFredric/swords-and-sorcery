@@ -63,17 +63,22 @@ function normalSoFistPose(b,now=b?.poseTime??0){
  }
  return{age,clipAge:0,offset:0,velocity:0,active:false};
 }
+// The ram's turning: the Ackermann front wheels steer to 62 degrees at full lock (55 until December
+// 2026), and the nose comes round at up to 1.75 rad/s (was 1.55); a full sideways stick asks for
+// the assisted turn on a tighter 1.7 m circle (b.steer past 1, by the ratio of the two circles).
+// Turning still requires travel: a parked ram cannot pivot.
+export const SO_FIST_TURN=Object.freeze({lock:62,maxYaw:1.75,assistRadius:1.7,assistCrawl:.51,assistAccel:8});
+export const soFistTurnRadius=()=>SO_FIST_FIT.wheelbase/Math.tan(SO_FIST_TURN.lock*Math.PI/180)+SO_FIST_FIT.frontTrack/2;
 export function soFistTurnRate(b){
- // The ram's Ackermann front wheels may steer to 55 degrees when fully
- // commanded. The reduced turning radius is still derived from the actual
- // wheelbase/track: turning requires travel and a parked ram cannot pivot.
- const radius=SO_FIST_FIT.wheelbase/Math.tan(55*Math.PI/180)+SO_FIST_FIT.frontTrack/2;
- return -(b.steer??0)*Math.sign(b.speed??0)*Math.min(1.55,Math.abs(b.speed??0)/radius);
+ const radius=soFistTurnRadius();
+ return -(b.steer??0)*Math.sign(b.speed??0)*Math.min(SO_FIST_TURN.maxYaw,Math.abs(b.speed??0)/radius);
 }
 export function soFistWheelSteering(b){
  const speed=Math.abs(b.speed??0),curvature=speed>.001?-soFistTurnRate({...b,speed})/speed:0;
- if(Math.abs(curvature)<1e-6)return [0,0,0,0];const radius=1/curvature;
- return SO_FIST_WHEELS.map((w,i)=>i<2?-Math.atan(SO_FIST_FIT.wheelbase/(radius+w.pivot[0])):0);
+ if(Math.abs(curvature)<1e-6)return [0,0,0,0];const radius=1/curvature,most=64*Math.PI/180;
+ // (the wheels show the circle being driven, up to a 64 degree lock: the assisted turn's inside
+ // wheel would point nearly sideways on its own Ackermann line)
+ return SO_FIST_WHEELS.map((w,i)=>i<2?-Math.max(-most,Math.min(most,Math.atan(SO_FIST_FIT.wheelbase/(radius+w.pivot[0])))):0);
 }
 export const soFistFrame=b=>biByeRootFrame(b);
 export function soFistVolumes(b,now=b?.poseTime??0){

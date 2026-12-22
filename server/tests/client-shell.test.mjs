@@ -26,6 +26,15 @@ test('browser and installed app icons have valid SVG or declared PNG sizes', asy
   }
 });
 
+test('Node tests load the same Three.js release the browser import map serves', async () => {
+  // The browser takes Three.js from the CDN import map; the renderer and rig tests take it from the devDependency.
+  const html = await read('client/index.html');
+  const pkg = JSON.parse(await read('package.json'));
+  const served = [...html.matchAll(/cdn\.jsdelivr\.net\/npm\/three@([^/"]+)\//g)].map((m) => m[1]);
+  assert.ok(served.length >= 1, 'the import map serves Three.js');
+  assert.deepEqual([...new Set(served)], [pkg.devDependencies.three], 'one exact release, in both places');
+});
+
 test('main menu exposes multiplayer, solo and private flows without presenting a web-dashboard card stack', async () => {
   const html = await read('client/index.html');
   assert.match(html, /id=["']quick-play["']/);
@@ -39,9 +48,15 @@ test('main menu exposes multiplayer, solo and private flows without presenting a
   assert.match(html, /id=["']menu-spellblade["']/);
 });
 
-test('front-door copy identifies Castleward instead of the retired default Keep setting', async () => {
+test('front-door branding is Stabborn while Castleward remains an arena', async () => {
   const html = await read('client/index.html');
-  assert.match(html, /CASTLEWARD/i);
+  assert.match(html, /<title>Stabborn<\/title>/);
+  assert.match(html, /<header class="game-brand">[\s\S]*?<h1>STABBORN<\/h1>/);
+  assert.match(html, /class="loading-title">STABBORN<\/p>/);
+  assert.match(html, /data-tutorial-title hidden><h1>STABBORN<\/h1>/);
+  assert.match(html, /property="og:title" content="Stabborn"/);
+  assert.match(html, /data-arena="castleward" hidden>CASTLEWARD<\/button>/);
+  assert.doesNotMatch(html, /<h1>SWORDS\s*<span>&amp;<\/span>\s*SORCERY<\/h1>/i);
   const menuSlice = html.slice(html.indexOf('id="menu"'), html.indexOf('id="hud"'));
   assert.doesNotMatch(menuSlice, /THE SHATTERED KEEP/i);
 });
@@ -51,10 +66,12 @@ test('front-door copy stays player-facing instead of exposing implementation not
   const menuSlice = html.slice(html.indexOf('id="menu"'), html.indexOf('id="lobby"')).replace(/<!--[\s\S]*?-->/g, '');
 
   assert.doesNotMatch(menuSlice, /No second tab|No second device|authoritative|CURRENT GROUND|CALL YOUR RIVALS|MUSTERING|Every route is reachable on foot/i);
+  // (the front door's own lines, as the menu reorganisation of PR #561 wrote them)
   assert.match(menuSlice, /Browse public matches/i);
-  assert.match(menuSlice, /Fight a bot or challenge another player/i);
+  assert.match(menuSlice, /Challenge another player or fight a bot/i);
+  assert.match(menuSlice, /Find or host public battles/i);
   assert.match(menuSlice, /PRACTICE &amp; TUTORIAL/i);
-  assert.match(menuSlice, /Invite friends with a room code/i);
+  assert.match(menuSlice, /Create a room or join by code/i);
 });
 
 test('front door prioritizes title, play choices and the Spellblade over secondary combat annotations', async () => {

@@ -1,8 +1,9 @@
+import { NUMBERS, damageNumberPalette, numberScale, placeNumber, popScale, withCarry } from './damageNumbers.mjs';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { appUrl } from '../appUrl.mjs';
 import { impactWorldPresentation, sampleTrailSegment, transientScale } from './effectTrail.mjs';
-import { puffTexture, windStreakTexture } from './softTextures.mjs';
+import { puffTexture, starTexture, windStreakTexture } from './softTextures.mjs';
 import {
   GALE_VOLUME, createWindConeMaterial, createWindRibbonMaterial, createWindWaveMaterial, createWindWispMaterial, galeVolumeAt, windConeGeometry,
   windRibbonGeometry, windWaveGeometry, windWispGeometry,
@@ -13,8 +14,12 @@ import { everywhere } from './viewLayers.mjs';
 import { createBlastFrontMaterial, createElementalOrb } from './elementalOrb.mjs';
 import { chillPresentation, elementalProfile, gatherEnvelope } from './elementalVfxModel.mjs';
 import { LIGHT_POOL_SIZE, LightPool } from './lightPool.mjs';
+import { createConductDischarge, updateConductAppearance } from './ConductVisuals.mjs';
+import { HealShimmers } from '../worlds/healShimmer.mjs';
+import { BodyFire, FireBurst, warmFireKit, wingsMesh } from '../worlds/fireKit.mjs';
 
 const MAX_TRANSIENTS = 260;
+const DAMAGE_NUMBER_BASE_SCALE = 1.22;
 
 // how each spell looks: fire is orange and throws embers; frost is ice-blue and throws shards
 const SPELL_LOOKS = Object.freeze({
@@ -186,6 +191,9 @@ export class Effects {
     this.gathers = new Set();
     this.chilledBodies = new Map();
     this.transients = [];
+    this.heals = new HealShimmers(scene);
+    this.bursts = []; // blasts of the fire kit under way (fireBurst)
+    this.burning = new Map(); // the fire on each burning body (afflict)
     this.basicMaterials = new Map();
 
     this.emberGeometry = new THREE.BoxGeometry(0.035, 0.035, 0.11);
@@ -282,6 +290,7 @@ export class Effects {
       return light;
     });
     this.afflictionCarry = new Map();
+    this.damageNumberScale = 1;
     this.setDensity(1);
 
   }
@@ -416,6 +425,11 @@ export class Effects {
     essential = false, // Keep actual rupture seams ahead of throwaway dust at low mobile VFX budgets.
     // floorY: the ground under it; it comes to rest there (a skip, then still) instead of falling on through
     floorY = null,
+    // fadeTail: a fade only over its last this-many seconds (whole until then); scaleBy(): a factor on its size, each frame
+    fadeTail = 0,
+    scaleBy = null,
+    // onEnd: what else to let go of as it goes
+    onEnd = null,
   } = {}) {
     parent.add(mesh);
     if (fade) {
@@ -440,11 +454,14 @@ export class Effects {
       ownGeometry,
       essential,
       floorY,
+      fadeTail,
+      scaleBy,
+      onEnd,
       baseScale: mesh.scale.clone(),
     });
     while(this.transients.length>this.maxTransients){
       const disposable=this.transients.findIndex(t=>!t.essential);
-      if(disposable<0)break; // Never discard a live ground tear just to satisfy a dust-particle cap.
+      if(disposable<0)break; // Keep live damage readouts and rupture seams ahead of cosmetic particles.
       this.#removeTransient(this.transients.splice(disposable,1)[0]);
     }
     return mesh;
@@ -452,7 +469,9 @@ export class Effects {
 
   #removeTransient(transient) {
     if (!transient) return;
+    transient.life = 0; // Evicted numbers must not absorb subsequent hits into an invisible tally.
     transient.parent?.remove(transient.mesh);
+    transient.onEnd?.();
     // fading transients own their material (cloned); textures such as damage numbers are cached and shared
     if (transient.fade || transient.own) transient.mesh.material.dispose();
     if (transient.ownGeometry) transient.mesh.geometry.dispose();
@@ -792,82 +811,43 @@ export class Effects {
     this.#flashLight(at, 0xff9a50, 2.6, 0.12, 4);
   }
 
-  /**
-   * Whirl Like the Wind visual effects:
-   * Generates expanding crescent white particle ribbons and radiant sparks.
-   * When rising with Gale Garner equipped (galeLift), adds upward-spiraling light green wind
-   * streaks and motes matching Gale Garner's color palette.
-   */
-  whirlVfx(point, yaw = 0, { galeLift = false, count = 8 } = {}) {
+  /** The upward Gale effect is separate from the sword's sampled Whirl ribbon. */
+  whirlGaleLift(point, yaw = 0) {
     if (!point) return;
-    const n = this.#many(count);
     const center = { x: point.x, y: point.y + 0.95, z: point.z };
-    // Crescent white particle effects for Whirl Like the Wind
-    for (let i = 0; i < n; i += 1) {
-      const angle = yaw + (i * Math.PI * 2) / n + (Math.random() - 0.5) * 0.4;
-      const r = 0.75 + Math.random() * 0.5;
-      const mesh = new THREE.Mesh(this.slashGeometry, this.slashMaterial);
-      mesh.position.set(center.x + Math.cos(angle) * r, center.y + (Math.random() - 0.5) * 0.25, center.z + Math.sin(angle) * r);
-      mesh.rotation.set((Math.random() - 0.5) * 0.3, -angle + Math.PI / 2, (Math.random() - 0.5) * 0.3);
-      mesh.scale.setScalar(0.75 + Math.random() * 0.45);
-      const tangentSpeed = 3.5 + Math.random() * 2.0;
-      this.#addTransient(mesh, {
-        velocity: new THREE.Vector3(-Math.sin(angle) * tangentSpeed, (Math.random() - 0.3) * 0.5, Math.cos(angle) * tangentSpeed),
-        life: 0.18 + Math.random() * 0.12,
+    const greenCount = this.#many(10);
+    for (let i = 0; i < greenCount; i += 1) {
+      const angle = yaw + (i * Math.PI * 2) / greenCount + (Math.random() - 0.5) * 0.3;
+      const r = 0.5 + Math.random() * 0.6;
+      const isLight = i % 2 === 0;
+      const mat = isLight ? this.whirlGaleLightMaterial : this.whirlGaleMaterial;
+      // Rising wind streak
+      const streak = new THREE.Mesh(this.windStreakGeometry, mat);
+      streak.position.set(center.x + Math.cos(angle) * r, center.y - 0.4 + Math.random() * 0.3, center.z + Math.sin(angle) * r);
+      streak.rotation.set((Math.random() - 0.5) * 0.4, -angle + Math.PI / 2, (Math.random() - 0.5) * 0.4);
+      streak.scale.set(0.65 + Math.random() * 0.4, 0.65 + Math.random() * 0.4, 0.8 + Math.random() * 0.5);
+      this.#addTransient(streak, {
+        velocity: new THREE.Vector3(-Math.sin(angle) * 2.8, 3.2 + Math.random() * 2.4, Math.cos(angle) * 2.8),
+        life: 0.26 + Math.random() * 0.16,
         shrink: true,
         fade: true,
-        spin: new THREE.Vector3(0, 4, 0),
+        spin: new THREE.Vector3(0, 5, 0),
       });
     }
-    // White spark particles around the perimeter
-    for (let i = 0; i < this.#many(6); i += 1) {
-      const angle = Math.random() * Math.PI * 2;
-      const mesh = new THREE.Mesh(this.sparkGeometry, this.slashMaterial);
-      mesh.position.set(center.x + Math.cos(angle) * 0.9, center.y + (Math.random() - 0.5) * 0.3, center.z + Math.sin(angle) * 0.9);
-      mesh.scale.setScalar(1.2);
-      this.#addTransient(mesh, {
-        velocity: new THREE.Vector3(Math.cos(angle) * 4.0, (Math.random() - 0.2) * 1.5, Math.sin(angle) * 4.0),
-        life: 0.22 + Math.random() * 0.15,
+    // Light green rising motes
+    for (let i = 0; i < this.#many(8); i += 1) {
+      const a = Math.random() * Math.PI * 2;
+      const r = 0.3 + Math.random() * 0.5;
+      const mote = new THREE.Mesh(this.moteGeometry, this.whirlGaleLightMaterial);
+      mote.position.set(center.x + Math.cos(a) * r, center.y - 0.2 + (Math.random() - 0.5) * 0.3, center.z + Math.sin(a) * r);
+      mote.scale.setScalar(1.6);
+      this.#addTransient(mote, {
+        velocity: new THREE.Vector3(-Math.sin(a) * 2.2, 4.0 + Math.random() * 2.8, Math.cos(a) * 2.2),
+        life: 0.3 + Math.random() * 0.2,
         shrink: true,
-        gravity: 1.5,
+        fade: true,
+        gravity: -1.2,
       });
-    }
-    // Light green Gale Garner effects when rising with Whirl
-    if (galeLift) {
-      const greenCount = this.#many(10);
-      for (let i = 0; i < greenCount; i += 1) {
-        const angle = yaw + (i * Math.PI * 2) / greenCount + (Math.random() - 0.5) * 0.3;
-        const r = 0.5 + Math.random() * 0.6;
-        const isLight = i % 2 === 0;
-        const mat = isLight ? this.whirlGaleLightMaterial : this.whirlGaleMaterial;
-        // Rising wind streak
-        const streak = new THREE.Mesh(this.windStreakGeometry, mat);
-        streak.position.set(center.x + Math.cos(angle) * r, center.y - 0.4 + Math.random() * 0.3, center.z + Math.sin(angle) * r);
-        streak.rotation.set((Math.random() - 0.5) * 0.4, -angle + Math.PI / 2, (Math.random() - 0.5) * 0.4);
-        streak.scale.set(0.65 + Math.random() * 0.4, 0.65 + Math.random() * 0.4, 0.8 + Math.random() * 0.5);
-        this.#addTransient(streak, {
-          velocity: new THREE.Vector3(-Math.sin(angle) * 2.8, 3.2 + Math.random() * 2.4, Math.cos(angle) * 2.8),
-          life: 0.26 + Math.random() * 0.16,
-          shrink: true,
-          fade: true,
-          spin: new THREE.Vector3(0, 5, 0),
-        });
-      }
-      // Light green rising motes
-      for (let i = 0; i < this.#many(8); i += 1) {
-        const a = Math.random() * Math.PI * 2;
-        const r = 0.3 + Math.random() * 0.5;
-        const mote = new THREE.Mesh(this.moteGeometry, this.whirlGaleLightMaterial);
-        mote.position.set(center.x + Math.cos(a) * r, center.y - 0.2 + (Math.random() - 0.5) * 0.3, center.z + Math.sin(a) * r);
-        mote.scale.setScalar(1.6);
-        this.#addTransient(mote, {
-          velocity: new THREE.Vector3(-Math.sin(a) * 2.2, 4.0 + Math.random() * 2.8, Math.cos(a) * 2.2),
-          life: 0.3 + Math.random() * 0.2,
-          shrink: true,
-          fade: true,
-          gravity: -1.2,
-        });
-      }
     }
   }
 
@@ -1043,7 +1023,8 @@ export class Effects {
    * it the cut's usual way is assumed); from: the attacker's chest, which side the arc curves round. A glancing blow
    * (low quality) is smaller and quicker: the blade skating off rather than biting in. No ring: the blow is the cut.
    */
-  hitBurst(point, dir, { strike = 0, heavy = false, quality = 1, travel = null, from = null } = {}) {
+  // (thrust: a stab, straight in: a ring where it went, for there is no cut's crescent)
+  hitBurst(point, dir, { strike = 0, heavy = false, quality = 1, travel = null, from = null, thrust = false } = {}) {
     const at = new THREE.Vector3(point.x, point.y, point.z);
     const push = new THREE.Vector3(dir?.x ?? 0, 0, dir?.z ?? 0);
     if (push.lengthSq() < 1e-6) push.set(0, 0, 1);
@@ -1073,7 +1054,8 @@ export class Effects {
     arc.scale.setScalar(size);
     const radial = right.clone().multiplyScalar(Math.cos(theta)).add(up.clone().multiplyScalar(Math.sin(theta)));
     arc.position.copy(at).addScaledVector(radial, -0.62 * size);
-    this.#addTransient(arc, { life: (big ? 0.2 : 0.15) * bite, expand: 1.6, fade: true });
+    if (thrust) this.#groundRing(at, 0xffdc8a, 0.5 * bite, true);
+    else this.#addTransient(arc, { life: (big ? 0.2 : 0.15) * bite, expand: 1.6, fade: true });
 
     const core = new THREE.Mesh(this.impactFlashGeometry, this.#basicMaterial(0xfff4dc));
     core.position.copy(at);
@@ -1155,6 +1137,49 @@ export class Effects {
       this.#addTransient(glint, { life: 0.09, shrink: true });
       this.#flashLight(at, 0xcfefff, 2.2, 0.08, 3.5);
     }
+  }
+
+  /**
+   * Spells & Chivalry's automatic parry: the blow struck down by the light on the guard, not by a hand that saw it
+   * coming. A gold flash where it was met and a ring of light standing across the way it came, wide enough to be seen
+   * from anywhere in the fight. `close`: my own, a sword's length from my eyes (a thinner ring, no flash to fill the view).
+   */
+  automaticParry(point, { close = false } = {}) {
+    const at = new THREE.Vector3(point.x, point.y, point.z);
+    if (!close) {
+      const flash = new THREE.Mesh(this.impactFlashGeometry, this.#basicMaterial(0xffe6a6));
+      flash.position.copy(at); flash.scale.setScalar(0.8);
+      this.#addTransient(flash, { life: 0.12, expand: 4, shrink: true, spin: new THREE.Vector3(3, 6, 5) });
+    }
+    this.#groundRing(at, 0xffd277, close ? 0.5 : 0.8, true);
+    this.#groundRing(at, 0x8bf4ff, close ? 0.3 : 0.5, true);
+    this.#flashLight(at, 0xffdf9a, 3, 0.14, 5);
+  }
+
+  /**
+   * An elemental slash's spell let into whoever it cut (`element`, shared/src/chivalryElements.mjs), going `dir` across
+   * the ground: a lick of flame, a crack of ice, a push of air, a clang of plate or a jolt.
+   */
+  elementalCut(point, dir, element, { spell = 'fireball' } = {}) {
+    const at = new THREE.Vector3(point.x, point.y, point.z);
+    if (element === 'fire') this.fireBurst(spell === 'coreflagration' ? 'vortex' : 'fireball', at, { radius: 0.75, power: 0.35 });
+    else if (element === 'frost') this.impact(at, { spell: 'frostfire', radius: 0.95 });
+    else if (element === 'steel') { this.steelGlint(at, dir, { strength: 1, scale: 1.25 }); this.#groundRing(at, 0xdfeaf4, 0.7, true); }
+    else if (element === 'lightning') { this.sparks(at, 0xffdf63, 22); this.#groundRing(at, 0xffcb32, 0.5, true); this.#flashLight(at, 0xffdf63, 6, 0.12, 5); }
+    else {
+      const way = new THREE.Vector3(dir?.x ?? 0, 0.12, dir?.z ?? 1).normalize();
+      this.#galeStreaks(at.clone().addScaledVector(way, -1.2), way, { halfAngleDeg: 18, pressureHalfAngleDeg: 30, pressureReach: 4.2 }, 12, 1.6);
+      this.#groundRing(at, 0xc5f3d8, 0.8, true);
+    }
+  }
+
+  /** The lightning an elemental slash sends on to the next one along: a bolt from one body to the other, there and gone. */
+  elementalArc(from, to) {
+    const bolt = createConductDischarge(from, to, { stout: 0.4 });
+    this.#addTransient(bolt, { life: 0.32, tick: (age) => updateConductAppearance(bolt, age),
+      onEnd: () => { for (const mesh of bolt.children) { mesh.geometry.dispose(); mesh.material.dispose(); } } });
+    this.sparks(to, 0xffdf63, 16);
+    this.#flashLight(new THREE.Vector3(to.x, to.y, to.z), 0xffdf63, 6, 0.14, 5);
   }
 
   /**
@@ -1304,6 +1329,8 @@ export class Effects {
     for (const orb of this.warmOrbs) group.add(orb);
     this.warmBlast ??= new THREE.Mesh(this.blastFrontGeometry, createBlastFrontMaterial('fireball'));
     group.add(this.warmBlast);
+    this.warmFires ??= warmFireKit();
+    group.add(this.warmFires);
     group.add(new THREE.Sprite(this.windPuffMaterial));
     group.add(new THREE.Mesh(this.windStreakGeometry, this.windMaterial));
     group.add(new THREE.Sprite(this.dustMaterials.get('earth')));
@@ -1469,6 +1496,67 @@ export class Effects {
     this.steelGlint(at, { x: -side.x, z: -side.z }, { strength, ring: false, scale: 0.3 });
   }
 
+  /** Scale floating damage numbers around the boosted default size (user setting). */
+  setDamageNumberScale(scale = 1) {
+    const n = Number(scale);
+    this.damageNumberScale = Number.isFinite(n) ? Math.max(0.5, Math.min(2.5, n)) : 1;
+  }
+
+  /** Subtle directional puncture glint + fine sparks for Spearer of Bad News thrusts. */
+  spearerHit(point, dir = null, { machine = false, steel = false } = {}) {
+    if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y) || !Number.isFinite(point.z)) return;
+    const at = new THREE.Vector3(point.x, point.y, point.z);
+    const forward = new THREE.Vector3(dir?.x ?? 0, dir?.y ?? 0, dir?.z ?? 0);
+    if (forward.lengthSq() < 1e-6) forward.set(0, 0, -1);
+    forward.normalize();
+
+    const flashColor = steel || machine ? 0xd9ebff : 0xffe4b3;
+    const sparkColors = steel || machine ? [0xdcecff, 0xffe4ad] : [0xffe7bd, 0xffb76b];
+
+    const flash = new THREE.Mesh(this.flashGeometry, this.#basicMaterial(flashColor));
+    flash.position.copy(at);
+    flash.scale.setScalar(machine ? 1.15 : 0.95);
+    this.#addTransient(flash, { life: 0.085, expand: 3.4, shrink: true, spin: new THREE.Vector3(4, 6, 3) });
+
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: flashColor,
+      transparent: true,
+      opacity: machine ? 0.56 : 0.48,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const ring = new THREE.Mesh(this.impactRingGeometry, ringMat);
+    ring.position.copy(at);
+    ring.lookAt(this.camera.getWorldPosition(new THREE.Vector3()));
+    ring.scale.setScalar(machine ? 0.34 : 0.25);
+    this.#addTransient(ring, { life: 0.13, expand: 3.8, fade: true });
+    ringMat.dispose();
+
+    // a hard four-pointed star where the point went in, gone in a blink
+    for (const [size, turn] of [[machine ? 1.5 : 1.2, 0.2], [machine ? 0.95 : 0.75, 0.98]]) {
+      const star = new THREE.Sprite(this.punctureMaterial ??= new THREE.SpriteMaterial({ map: starTexture(), color: 0xffffff, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false }));
+      star.position.copy(at); star.scale.setScalar(size); star.material.rotation = turn;
+      this.#addTransient(star, { life: 0.11, shrink: true, expand: 1.5 });
+    }
+    // and a spray thrown on through, out of the far side of it
+    const count = machine ? 9 : 7;
+    for (let i = 0, n = this.#many(count); i < n; i += 1) {
+      const spark = new THREE.Mesh(this.sparkGeometry, this.#basicMaterial(sparkColors[i % sparkColors.length]));
+      spark.position.copy(at);
+      spark.scale.setScalar(machine ? 0.95 : 0.8);
+      const velocity = forward.clone().multiplyScalar(i % 3 ? 3.2 + Math.random() * 3.4 : -(1.4 + Math.random() * 1.8))
+        .add(new THREE.Vector3((Math.random() - 0.5) * 3.2, 0.35 + Math.random() * 1.9, (Math.random() - 0.5) * 3.2));
+      spark.lookAt(at.clone().add(velocity));
+      this.#addTransient(spark, {
+        velocity,
+        life: 0.12 + Math.random() * 0.09,
+        shrink: true,
+        gravity: 6.5,
+        drag: 2.2,
+      });
+    }
+  }
+
   // a flat ring of light expanding from a point (at the feet unless upright)
   #groundRing(at, color, scale = 1, upright = false) {
     const ring = new THREE.Mesh(this.impactRingGeometry, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false }));
@@ -1480,35 +1568,91 @@ export class Effects {
     ring.material.dispose();
   }
 
-  /** A damage number that pops and rises off the body. */
-  damageNumber(point, amount, { heavy = false } = {}) {
-    const value = Math.round(amount);
-    if (!(value > 0)) return;
-    const material = new THREE.SpriteMaterial({ map: this.#numberTexture(value, heavy), transparent: true, depthTest: false, depthWrite: false });
+  /**
+   * A damage number that pops and rises off the body; or, for hits that keep coming from one source (source: what
+   * dealt it), one total that climbs where it stands (damageNumbers.mjs placeNumber).
+   */
+  damageNumber(point, amount, { heavy = false, foe = null, ongoing = false, steel = 0, source = null } = {}) {
+    // (the exact amount dealt: a total sums these and only what it says is rounded, so fractional ticks add up true)
+    const dealt = Number(amount);
+    if (!(dealt > 0)) return;
+    const steelBucket = Math.round(Math.max(0, Math.min(1, Number(steel) || 0)) * 20) / 20;
+    const now = performance.now() / 1000;
+    const column = this.numberColumns ??= new Map();
+    const carries = this.numberCarries ??= new Map();
+    const standing = (column.get(foe) ?? []).filter((n) => n.transient.life > 0 && n.transient.mesh.parent);
+    // (a tick too small to show yet, waiting for the next of its kind)
+    const carry = carries.get(foe);
+    const exact = withCarry(carry, { value: dealt, at: now, ongoing, source });
+    if (carry && (exact !== dealt || !(now - carry.at <= NUMBERS.joinSec))) carries.delete(foe);
+    const placed = placeNumber(standing, { value: exact, at: now, ongoing, source });
+    const value = placed.value;
+    if (placed.join) {
+      // (the total climbs where it stands: it stops rising, pops when what it says changes, and holds a while longer)
+      const last = standing.at(-1);
+      const rose = value !== last.value;
+      last.total = placed.total;
+      last.value = value;
+      last.at = now;
+      if (rose) {
+        last.poppedAt = now;
+        last.transient.mesh.material.map = this.#numberTexture(value, heavy || value >= 40, steelBucket);
+      }
+      last.transient.velocity.set(0, 0, 0);
+      last.transient.life = Math.max(last.transient.life, NUMBERS.holdSec + NUMBERS.fadeSec);
+      last.transient.maxLife = Math.max(last.transient.maxLife, last.transient.life);
+      return;
+    }
+    if (!(value >= 1)) {
+      // (under half a point: nothing to show yet, but kept for the next tick of the same source)
+      if (foe != null && placed.tally) carries.set(foe, { total: exact, at: now, ongoing, source });
+      return;
+    }
+    const size = numberScale(this.camera.getWorldPosition(new THREE.Vector3()).distanceTo(point))
+      * DAMAGE_NUMBER_BASE_SCALE * (this.damageNumberScale ?? 1);
+    for (const [i, number] of standing.entries()) {
+      if (i < placed.drop) number.transient.life = Math.min(number.transient.life, 0.05);
+      else {
+        number.transient.mesh.position.y += NUMBERS.step * size;
+        number.transient.life = Math.min(number.transient.life, NUMBERS.hurried);
+      }
+    }
+    const material = new THREE.SpriteMaterial({ map: this.#numberTexture(value, heavy, steelBucket), transparent: true, depthTest: false, depthWrite: false });
     const sprite = new THREE.Sprite(material);
-    sprite.position.set(point.x + (Math.random() - 0.5) * 0.3, point.y + 0.35, point.z + (Math.random() - 0.5) * 0.3);
-    sprite.scale.set(heavy ? 0.86 : 0.66, heavy ? 0.43 : 0.33, 1);
+    sprite.position.set(point.x, point.y + 0.35 * size, point.z);
+    sprite.scale.set((heavy ? 0.86 : 0.66) * size, (heavy ? 0.43 : 0.33) * size, 1);
     sprite.renderOrder = 10;
-    this.#addTransient(sprite, { velocity: new THREE.Vector3(0, 0.9, 0), life: 0.75, drag: 1.2, fade: true, expand: 0.25 });
+    // (one that may become a total barely rises and holds whole until it fades; a blow pops and rises off the body)
+    const record = { value, total: placed.total, at: now, ongoing, source, tally: placed.tally, poppedAt: -Infinity };
+    this.#addTransient(sprite, placed.tally
+      ? { velocity: new THREE.Vector3(0, 0.22 * size, 0), life: NUMBERS.holdSec + NUMBERS.fadeSec, essential: true, drag: 4, fade: true, fadeTail: NUMBERS.fadeSec, scaleBy: () => popScale(performance.now() / 1000 - record.poppedAt) }
+      : { velocity: new THREE.Vector3(0, 0.9 * size, 0), life: NUMBERS.life, essential: true, drag: 1.2, fade: true, expand: 0.25 });
+    const transient = this.transients.at(-1);
+    if (foe != null && transient?.mesh === sprite) column.set(foe, [...standing.slice(placed.drop), Object.assign(record, { transient })]);
     material.dispose();
   }
 
-  #numberTexture(value, heavy) {
-    const key = `${value}:${heavy}`;
+  #numberTexture(value, heavy, steel = 0) {
+    const key = `${value}:${heavy}:${steel}`;
     this.numberTextures ??= new Map();
     if (this.numberTextures.has(key)) return this.numberTextures.get(key);
     const canvas = document.createElement('canvas');
-    canvas.width = 128;
-    canvas.height = 64;
+    canvas.width = 160;
+    canvas.height = 80;
     const g = canvas.getContext('2d');
-    g.font = `${heavy ? 52 : 44}px "IM Fell English SC", Georgia, serif`;
+    const palette = damageNumberPalette(steel, heavy);
+    g.font = `${heavy ? 62 : 52}px "IM Fell English SC", Georgia, serif`;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.lineWidth = 7;
-    g.strokeStyle = 'rgba(40, 14, 8, 0.9)';
-    g.strokeText(String(value), 64, 34);
-    g.fillStyle = heavy ? '#ffe39a' : '#f6e2b4';
-    g.fillText(String(value), 64, 34);
+    g.lineWidth = 8;
+    g.strokeStyle = palette.stroke;
+    g.strokeText(String(value), 80, 42);
+    const grad = g.createLinearGradient(0, 18, 0, 64);
+    grad.addColorStop(0, palette.top);
+    grad.addColorStop(0.5, palette.mid);
+    grad.addColorStop(1, palette.bottom);
+    g.fillStyle = grad;
+    g.fillText(String(value), 80, 42);
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
     this.numberTextures.set(key, texture);
@@ -1594,46 +1738,81 @@ export class Effects {
     if(!point||![point.x,point.y,point.z].every(Number.isFinite))return;
     const reach=Math.max(2,Math.min(13,radius));
     const power=Math.max(0,Math.min(1,condition));
-    this.impact(point,{spell:'fireball',radius:reach,ground});
-    const center=new THREE.Vector3(point.x,point.y,point.z);
-    const hot=this.#spellMaterials('fireball');
-    this.#flashLight(point,0xffbd6a,48+30*power,.28,reach*2.6);
-    // A brilliant, brief core erupts into several overlapping, opaque lobes.
-    // Keep the fiery heart much narrower than the server's radial blast: the
-    // thin expanding pressure front above is the honest damage-radius cue.
-    for(let i=0,n=this.#many(Math.round(7+5*power));i<n;i++){
-      const a=i*Math.PI*2/n+0.3*(i%3),r=reach*(.035+.12*(i%4)/4);
-      const flame=new THREE.Mesh(this.blastGeometry,i%3?hot.billow:hot.ember);
-      flame.position.copy(center).add(new THREE.Vector3(Math.cos(a)*r,.16+reach*.025*(i%3),Math.sin(a)*r));
-      const size=reach*(.13+.055*(i%3));
-      flame.scale.set(size,size*(1.3+(i%4)*.2),size);
-      this.#addTransient(flame,{life:.32+.07*(i%4),fade:true,expand:1.8,
-        velocity:new THREE.Vector3(Math.cos(a)*(1.5+reach*.15),3.7+(i%4)*.75,Math.sin(a)*(1.5+reach*.15)),
-        spin:new THREE.Vector3(.8,1.4,.6)});
-    }
-    // Dark smoke boils upward *after* the white-hot flash. It does not leave
-    // a permanent opaque sphere hiding surviving players or their targets.
-    for(let i=0,n=this.#many(Math.round(9+7*power));i<n;i++){
-      const a=i*2.399963,r=reach*(.07+.17*(i%5)/5);
-      const where={x:point.x+Math.cos(a)*r,y:point.y+.15+(i%4)*.21,z:point.z+Math.sin(a)*r};
-      this.#dust(where,{size:2.4+reach*.16+(i%3)*.4,life:.75+(i%4)*.16,
-        color:i%4===0?0x644a37:0x342e2b,
-        velocity:new THREE.Vector3(Math.cos(a)*(1.4+reach*.16),2.4+(i%4)*.6,
-          Math.sin(a)*(1.4+reach*.16))});
-    }
-    // The rotor/chassis disintegrates in incandescent, ballistic fragments.
-    for(let i=0,n=this.#many(Math.round(12+13*power));i<n;i++){
-      const a=i*2.399963,up=.45+(.19*(i%6)),speed=reach*(.85+(i%5)*.1);
-      const spark=new THREE.Mesh(this.hotSparkGeometry,
-        this.#basicMaterial(i%4===0?0xffdf95:i%3===0?0xc64d20:0xff9a3d));
-      spark.position.copy(center).add(new THREE.Vector3(Math.cos(a)*.18,.2,Math.sin(a)*.18));
-      spark.scale.set(2+(i%3),2+(i%2),2.4+(i%4));
-      this.#addTransient(spark,{life:.42+.11*(i%5),gravity:13,shrink:true,
-        velocity:new THREE.Vector3(Math.cos(a)*speed,3.5+up*5,Math.sin(a)*speed),
-        spin:new THREE.Vector3(9,6,8)});
+    // Gold and rose billows, broad and quick, and the Valkyrie herself: a pair of wings of light thrown open over the
+    // crash, that break up into feathers. The pressure front below is the honest damage-radius cue.
+    const wings=wingsMesh(),w=wings.material.uniforms;
+    wings.position.set(point.x,point.y+.6,point.z);w.size.value=(1.6+reach*.36)*(.8+.3*power);
+    this.#addTransient(wings,{life:1.75,own:true,essential:true,velocity:new THREE.Vector3(0,.5,0),tick:(age)=>{
+      w.open.value=1-(1-Math.min(1,age/.34))**3;w.shed.value=Math.max(0,Math.min(1,(age-.62)/1.1));
+      w.fade.value=Math.min(1,age/.07)*(1-Math.max(0,(age-1.2)/.55));
+    }});
+    this.fireBurst('valkyrie',point,{radius:reach*.62,power:.55+.6*power});
+    this.#pressureFront(point,reach);
+    this.#flashLight(point,0xffcf8a,48+30*power,.28,reach*2.6);
+    this.#cameraFlash(0xffe2b0,.09,.6);
+    // The craft comes apart in dull fragments of iron and timber, tumbling: no long bright streaks.
+    for(let i=0,n=this.#many(Math.round(10+9*power));i<n;i++){
+      const a=i*2.399963,speed=reach*(.45+(i%5)*.09);
+      const chip=new THREE.Mesh(this.impactFlashGeometry,this.#basicMaterial(i%3===0?0x6b4b34:i%3===1?0x34312f:0x4b4a4c));
+      chip.position.set(point.x+Math.cos(a)*.2,point.y+.2,point.z+Math.sin(a)*.2);
+      chip.scale.set(.34+.12*(i%3),.2,.5+.1*(i%4));
+      this.#addTransient(chip,{life:.7+.12*(i%5),gravity:13,shrink:true,floorY:Number.isFinite(ground)?ground+.05:null,
+        velocity:new THREE.Vector3(Math.cos(a)*speed,4+2.6*((i*.618)%1),Math.sin(a)*speed),
+        spin:new THREE.Vector3(7,5,6)});
     }
     if(Number.isFinite(ground)&&point.y-ground<reach){
       this.groundShock({x:point.x,y:ground,z:point.z},{radius:reach});
+    }
+  }
+
+  /** One blast from the fire kit, in a look of its own (fireLooks.mjs). */
+  fireBurst(look,point,{radius=3,power=1,low=false}={}){
+    if(!point||![point.x,point.y,point.z].every(Number.isFinite))return;
+    const burst=new FireBurst(look,{radius,power,flat:low,density:Math.max(.35,Math.min(1,this.density??1))});
+    burst.group.position.set(point.x,point.y,point.z);
+    this.scene.add(burst.group);this.bursts.push(burst);
+    while(this.bursts.length>8)this.bursts.shift().dispose();
+  }
+
+  // the thin front that measures a blast's real reach
+  #pressureFront(point,radius,spell='fireball',life=.28){
+    const front=new THREE.Mesh(this.blastFrontGeometry,createBlastFrontMaterial(spell));
+    front.position.set(point.x,point.y,point.z);front.scale.setScalar(radius*.12);
+    this.#addTransient(front,{life,expand:(1/.12-1)/life,own:true,
+      tick:(age)=>{front.material.uniforms.uFade.value=Math.sin(Math.PI*Math.min(1,age/life));}});
+  }
+
+  /** A knight being mended (or not): the green shimmer round him (healShimmer.mjs). */
+  healing(id,position,on,dt,options){this.heals.show(id,position,on,dt,options);}
+
+  /** Infucision's harpoon giving up what it carried, on the one it struck: each element in its own way. */
+  infusionDelivered(point,loads=[],{ally=false,dir=null}={}){
+    if(!point||![point.x,point.y,point.z].every(Number.isFinite))return;
+    const chest={x:point.x,y:point.y+1.1,z:point.z},kinds=new Set(loads);
+    this.#flashLight(chest,ally?0x8dffb4:0xfff0c8,9,.2,5);
+    this.#contactPuff(chest,ally?0xb9f7cd:0xe6efe2,{size:.5,rise:.6,life:.45});
+    // (an enemy's Fire bursts: physicBurst; an ally's warms him)
+    if(kinds.has('fire')&&ally)this.sparks(chest,0xffb35a,8);
+    if(kinds.has('frost'))for(let i=0,n=this.#many(ally?7:14);i<n;i++){const a=i*2.399963;
+      this.#frostMote({x:chest.x+Math.cos(a)*.35,y:chest.y+.5*Math.sin(i*1.7),z:chest.z+Math.sin(a)*.35},new THREE.Vector3(Math.cos(a)*1.6,.5,Math.sin(a)*1.6),.5);}
+    if(kinds.has('gale')){this.groundShock(point,{radius:ally?1.3:2.2});for(let i=0,n=this.#many(5);i<n;i++){const a=i*Math.PI*.4;
+      this.#contactPuff({x:point.x+Math.cos(a)*.5,y:point.y+.3+i*.25,z:point.z+Math.sin(a)*.5},0xe4f2e6,{size:.4,rise:1.6,life:.5,velocity:new THREE.Vector3(-Math.sin(a)*2.4,1.2,Math.cos(a)*2.4)});}}
+    if(kinds.has('steel'))this.steelGlint(chest,dir??{x:0,z:1},{strength:.8,ring:false,scale:.8});
+    if(kinds.has('spark')){this.sparks(chest,0xb9a4ff,12);this.sparks({...chest,y:chest.y+.4},0xf0eaff,6);}
+  }
+
+  /** Infucision's Fire going off: a chemist's fire, white and green, and the glass of its vial. */
+  physicBurst(point,{radius=3,ground=null}={}){
+    if(!point||![point.x,point.y,point.z].every(Number.isFinite))return;
+    this.fireBurst('physic',point,{radius:radius*.72,power:.6});
+    this.#pressureFront(point,radius);
+    this.#flashLight(point,0xb9ff8a,24,.24,radius*2.8);
+    for(let i=0,n=this.#many(14);i<n;i++){
+      const a=i*2.399963,shard=new THREE.Mesh(this.shardGeometry,this.#basicMaterial(i%3?0xc9ffe0:0x7fe8a6));
+      shard.position.set(point.x,point.y,point.z);shard.scale.setScalar(.5+.35*((i*.618)%1));
+      const speed=radius*(1.1+.7*((i*.381)%1));
+      this.#addTransient(shard,{life:.4+.05*(i%4),gravity:11,shrink:true,floorY:Number.isFinite(ground)?ground+.03:null,
+        velocity:new THREE.Vector3(Math.cos(a)*speed,2.2+2*((i*.27)%1),Math.sin(a)*speed),spin:new THREE.Vector3(6,8,5)});
     }
   }
 
@@ -1642,15 +1821,7 @@ export class Effects {
     const at=new THREE.Vector3(point.x,point.y,point.z);
     // A ruptured stone vents upward: a brief central plume and heavy dark fragments,
     // distinct from Fireball's rounded travelling flame. Every fragment is presentation only.
-    const materials=this.#spellMaterials('fireball');
-    for(let i=0,n=this.#many(9);i<n;i++) {
-      const a=i*2.39996,spread=.2+(i%3)*.18;
-      const flame=new THREE.Mesh(this.flameGeometry,i%2?materials.shell:materials.blast);
-      flame.position.copy(at).add(new THREE.Vector3(Math.cos(a)*spread,.12,Math.sin(a)*spread));
-      flame.scale.set(3.2,5.8+(i%3),3.2);
-      this.#addTransient(flame,{life:.28+(i%3)*.045,fade:true,shrink:true,expand:2,
-        velocity:new THREE.Vector3(Math.cos(a)*1.8,3.4+(i%3)*.65,Math.sin(a)*1.8),spin:new THREE.Vector3(1,2,1)});
-    }
+    this.fireBurst('core',point,{radius:radius*.7,power:.8});
     const stone=this.#basicMaterial(0x332820);
     for(let i=0,n=this.#many(8);i<n;i++) {
       const a=i*Math.PI/4,chip=new THREE.Mesh(this.impactFlashGeometry,stone);
@@ -1700,6 +1871,9 @@ export class Effects {
         this.#addTransient(lobe, { life: profile.blastLife * (0.7 + Math.random() * 0.3), expand: 3, shrink: true, fade: true, velocity: new THREE.Vector3(Math.cos(angle), 1.1, Math.sin(angle)), spin: new THREE.Vector3(1.5, 3, 2) });
       }
     }
+
+    // (a Coreflagration's second, larger blast has its own: coreEruption; embers are too small and too many for one)
+    if (presentation.showWorldBurst && !profile.frost && !profile.isCore && profile.size >= 0.85) this.fireBurst(spell === 'fireball' ? 'fireball' : 'vortex', point, { radius: radius * 0.5, power: 0.25 });
 
     // Ground pressure clears quickly and never becomes a solid painted danger disc.
     const drop = Number.isFinite(ground) ? point.y - ground : Infinity;
@@ -1835,7 +2009,7 @@ export class Effects {
     this.#addTransient(mesh, { velocity, life: life + Math.random() * 0.15, shrink: true, gravity: 0.6, spin: new THREE.Vector3(2, 3, 2) });
   }
 
-  // a lick of flame rising off a burning body
+  // a lick of flame where a blast has caught
   #flame(point, size = 1) {
     const mesh = new THREE.Mesh(this.flameGeometry, this.emberMaterials[Math.random() < 0.6 ? 0 : 1]);
     mesh.scale.setScalar(size);
@@ -1852,7 +2026,17 @@ export class Effects {
    * What an affliction looks like on a body, called every frame: flames licking up while it burns, frost drifting off
    * it while it is chilled (chill 0..1, fading as it thaws).
    */
-  afflict(id, position, { burning = false, chill = 0 } = {}, dt = 0.016) {
+  afflict(id, position, { burning = false, chill = 0, lying = false } = {}, dt = 0.016) {
+    if (burning && position) {
+      let fire = this.burning.get(id);
+      if (!fire) {
+        fire = { body: new BodyFire('fireball', { tongues: Math.max(9, this.#many(18)), puffs: 5 }), age: 0, level: 0 };
+        this.scene.add(fire.body.group);
+        this.burning.set(id, fire);
+      }
+      Object.assign(fire, { fed: true, lying });
+      fire.body.group.position.set(position.x, position.y, position.z);
+    }
     const cold = chillPresentation(chill);
     let body = this.chilledBodies.get(id);
     if (!position || cold.opacity <= 0.002) {
@@ -1883,13 +2067,9 @@ export class Effects {
       this.afflictionCarry.delete(id);
       return;
     }
-    const carry = this.afflictionCarry.get(id) ?? { flames: 0, frost: 0, mist: 0 };
+    const carry = this.afflictionCarry.get(id) ?? { frost: 0, mist: 0 };
     const elapsed = Math.max(0, Math.min(0.1, dt));
     const around = () => ({ x: position.x + (Math.random() - 0.5) * 0.5, y: position.y + 0.35 + Math.random() * 1.3, z: position.z + (Math.random() - 0.5) * 0.5 });
-    if (burning) {
-      carry.flames += elapsed * 28;
-      while (carry.flames >= 1) { carry.flames -= 1; this.#flame(around()); }
-    }
     if (cold.opacity > 0.002) {
       carry.frost += elapsed * cold.dustRate;
       while (carry.frost >= 1) {
@@ -1964,6 +2144,15 @@ export class Effects {
       this.gustBodies[i].gust.removeFromParent();
       this.gustBodies.splice(i, 1);
     }
+    // the fire on burning bodies: it takes quickly, and dies down where they stood once they are out
+    for (const [id, fire] of this.burning) {
+      fire.age += dt;
+      fire.level = fire.fed ? Math.min(1, fire.level + dt / 0.15) : fire.level - dt / 0.35;
+      fire.fed = false;
+      if (fire.level <= 0) { fire.body.dispose(); this.burning.delete(id); continue; }
+      fire.body.update({ age: fire.age, level: fire.level, ...(fire.lying ? { height: 0.35, radius: 0.75 } : { height: 1.45, radius: 0.3 }) });
+    }
+    for (let i = this.bursts.length - 1; i >= 0; i -= 1) if (!this.bursts[i].update(dt)) this.bursts.splice(i, 1)[0].dispose();
     this.lights.update(dt);
     for (const gather of this.gathers) this.#updateGather(gather, dt);
     for (const effect of this.projectiles.values()) {
@@ -1982,12 +2171,12 @@ export class Effects {
       transient.mesh.position.addScaledVector(transient.velocity, dt);
       transient.velocity.y -= transient.gravity * dt;
       if (transient.drag) transient.velocity.multiplyScalar(Math.exp(-transient.drag * dt));
-      if (transient.fade) transient.mesh.material.opacity = transient.mesh.userData.baseOpacity * Math.max(0, transient.life / transient.maxLife);
+      if (transient.fade) transient.mesh.material.opacity = transient.mesh.userData.baseOpacity * Math.max(0, transient.fadeTail > 0 ? Math.min(1, transient.life / transient.fadeTail) : transient.life / transient.maxLife);
       transient.tick?.(transient.age);
       if (transient.floorY !== null && transient.mesh.position.y < transient.floorY) settleOnFloor(transient);
 
       const scale = transientScale(transient.age, transient.maxLife, transient.expand, transient.shrink);
-      transient.mesh.scale.copy(transient.baseScale).multiplyScalar(scale);
+      transient.mesh.scale.copy(transient.baseScale).multiplyScalar(scale * (transient.scaleBy?.() ?? 1));
 
       if (transient.spin) {
         transient.mesh.rotation.x += transient.spin.x * dt;

@@ -40,13 +40,13 @@ let seq = 0;
 const pending = new Map();
 const exceptions = [];
 
-function send(method, params = {}) {
+function send(method, params = {}, timeoutMs = 15000) {
   const id = ++seq;
   const p = new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       pending.delete(id);
       reject(new Error(`${method} timed out`));
-    }, 15000);
+    }, timeoutMs);
     pending.set(id, {
       resolve: (v) => { clearTimeout(timer); resolve(v); },
       reject: (e) => { clearTimeout(timer); reject(e); },
@@ -63,6 +63,18 @@ async function evaluate(expression) {
     throw new Error(desc);
   }
   return r.result?.value;
+}
+
+// An authored machine GLB (SO-FIST-ICATION's is 7 MB) can take longer than one 15 s
+// CDP call in CI's software-rendered Chrome: start the load, then poll for it.
+async function whenMachineLoaded(id, ms = 90000) {
+  const flag = `__workshopLoaded_${id}`;
+  await evaluate(`window.${flag}=false;window.__ssMenu?.siegeWorkshop?.whenLoaded('${id}').then(()=>{window.${flag}=true;});true`);
+  const end = Date.now() + ms;
+  while (!(await evaluate(`window.${flag}===true`))) {
+    if (Date.now() > end) throw new Error(`${id} authored GLB did not load within ${ms / 1000} s`);
+    await sleep(250);
+  }
 }
 
 async function point(x, y, touch = false) {
@@ -105,7 +117,8 @@ async function dragPreview(name, touch = false) {
 }
 
 async function screenshot(filename) {
-  const r = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
+  // a frame full of projectiles can take a software-rendered Chrome well past 15 s to draw
+  const r = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false }, 60000);
   const filePath = join(OUT_DIR, filename);
   await writeFile(filePath, Buffer.from(r.data, 'base64'));
   console.log(`[VERIFY] Captured screenshot: ${filePath}`);
@@ -131,7 +144,7 @@ try {
     const res = await fetch(`http://127.0.0.1:${CDP_PORT}/json/list`);
     const list = await res.json();
     return list.find((x) => x.type === 'page');
-  }, 'Chrome debugger target', 100);
+  }, 'Chrome debugger target', 400);
 
   ws = new WebSocket(target.webSocketDebuggerUrl);
   await new Promise((resolve, reject) => {
@@ -188,7 +201,7 @@ try {
 
   assert.match(kitState.heading, /THE SPELLBLADE'S KIT/);
   assert.equal(kitState.kitVisible, true);
-  assert.equal(kitState.technique, 'None equipped');
+  assert.equal(kitState.technique, 'Rigid Riposte', 'a fresh profile carries the default technique (loadout.technique, 49d0eb01)');
   assert.equal(kitState.inspectorClosed, true);
   console.log('[VERIFY] Default Kit State verified:', kitState);
 
@@ -381,7 +394,7 @@ try {
 
   // 1. Verify SO-FIST-ICATION authored GLB
   console.log('[VERIFY] Awaiting authored SO-FIST-ICATION GLB load...');
-  await evaluate("window.__ssMenu?.siegeWorkshop?.whenLoaded('soFist').then(() => true)");
+  await whenMachineLoaded('soFist');
   await sleep(300);
 
   const soFistStatus = await evaluate(`(() => {
@@ -394,52 +407,41 @@ try {
   assert.match(soFistStatus.childName, /Authored_soFist/);
   assert.ok(soFistStatus.bounds.size.x > 0.5 && soFistStatus.bounds.size.y > 0.5, 'soFist model has realistic dimensions');
 
-  // The first Skill is held until stopped. A second press genuinely replays it.
-  await until(()=>evaluate('Boolean(window.__ssMenu.siegeWorkshop.knight)'), 'authentic training Spellblade');
+  // Each Skill is a short performance: played once through, or begun again on a second press.
+  // Its clock runs on rendered frames, which CI's software Chrome draws slowly: wait on it, never on a fixed time.
+  const demo = 'window.__ssMenu.siegeWorkshop.performance';
+  const press = async (skill) => {
+    await evaluate(`document.querySelector("[data-siege-skill=${skill}]").click()`);
+    await until(() => evaluate(`${demo}.skill === '${skill}'`), `${skill} begins`, 240);
+  };
+  const reaches = (time, label) => until(() => evaluate(`${demo}.time > ${time}`), label, 400);
+  await until(()=>evaluate('Boolean(window.__ssMenu.siegeWorkshop.knight)'), 'the Workshop\'s Spellblade');
+  await press('longArmToTheJaw');
+  await reaches(1, 'the ram winds up');
+  assert.ok(await evaluate("window.__ssMenu.siegeWorkshop.previewLayers.playing.has('01_Ram_Strike_Full_Cycle')"), 'the authored ram strike plays');
+  assert.equal(await evaluate(`${demo}.riding`), 'soFist', 'the Workshop\'s Spellblade is in the seat');
+  const before = await evaluate(`${demo}.time`);
   await evaluate('document.querySelector("[data-siege-skill=longArmToTheJaw]").click()');
-  await sleep(800);
-  assert.equal(await evaluate('window.__ssMenu.siegeWorkshop.performance.skill'), 'longArmToTheJaw');
-  assert.ok(await evaluate('window.__ssMenu.siegeWorkshop.performance.time') > .6);
-  assert.ok(await evaluate(`(() => {
-    const ws=window.__ssMenu.siegeWorkshop;
-    return ws.previewAnimation?.layers?.has('01_Ram_Strike_Full_Cycle')
-      && !ws.previewFist;
-  })()`), 'the authored ram strike plays without double-applying manual piston travel');
-  await evaluate('document.querySelector("[data-siege-skill=longArmToTheJaw]").click()');
-  assert.ok(await evaluate('window.__ssMenu.siegeWorkshop.performance.time') < .3, 'second press restarts the shot');
+  assert.ok(await until(() => evaluate(`${demo}.active && ${demo}.time < ${before}`), 'a second press begins it again'));
   await evaluate('document.querySelector("#siege-preview-stop").click()');
-  assert.equal(await evaluate('window.__ssMenu.siegeWorkshop.performance.active'),false);
+  assert.equal(await evaluate(`${demo}.active`), false);
   assert.equal(await evaluate('window.__ssMenu.siegeWorkshop.machinePivot.position.y'),0);
-  await evaluate('document.querySelector("[data-siege-skill=beatToThePunch]").click()');
-  await sleep(1650);
-  assert.ok(await evaluate('window.__ssMenu.siegeWorkshop.machinePivot.position.z') < -1.3,
-    'Beat to the Punch visibly reverses out of the shed');
-  // The Spellblade must share the inspection turntable with the ram.
-  // Dragging can change the view, never the staged contact relationship.
-  const stagedBefore=await evaluate(`(() => {
-    const ws=window.__ssMenu.siegeWorkshop;
-    return {active:ws.performance.active,parented:ws.performance.root.parent===ws.inspectionPivot,
-      position:ws.performance.actors[0].root.getWorldPosition(new ws.machinePivot.position.constructor()).toArray(),
-      machine:ws.machinePivot.getWorldPosition(new ws.machinePivot.position.constructor()).toArray()};
-  })()`);
-  assert.ok(stagedBefore.active && stagedBefore.parented,'the attacker and training knight share one exhibition turntable');
-  const relativeBefore=await evaluate(`(() => {
-    const ws=window.__ssMenu.siegeWorkshop;
-    return ws.inspectionPivot.worldToLocal(ws.performance.actors[0].root.getWorldPosition(
-      new ws.machinePivot.position.constructor())).toArray();
-  })()`);
+  assert.equal(await evaluate(`${demo}.cast.some((actor) => actor?.holder.visible)`), false, 'the rivals go when it is over');
+  await press('beatToThePunch');
+  await until(()=>evaluate('window.__ssMenu.siegeWorkshop.machinePivot.position.z > 2.5'), 'Beat to the Punch drives out', 240);
+  await until(()=>evaluate('window.__ssMenu.siegeWorkshop.machinePivot.position.z < 1.5'), 'and reverses out of the blow', 240);
+  // The rivals share the machine's turntable: dragging changes the view, never where they stand to each other.
   await dragPreview('siege');
   await sleep(400);
-  const relativeAfter=await evaluate(`(() => {
-    const ws=window.__ssMenu.siegeWorkshop;
-    return {active:ws.performance.active,position:ws.inspectionPivot.worldToLocal(
-      ws.performance.actors[0].root.getWorldPosition(new ws.machinePivot.position.constructor())).toArray()};
+  const staged=await evaluate(`(() => {
+    const ws=window.__ssMenu.siegeWorkshop, p=ws.performance, pose=p.demo?.rivals[0](p.time), at=p.actors[0]?.holder.position;
+    return {active:p.active,parented:p.root.parent===ws.inspectionPivot,off:pose&&at?Math.hypot(at.x-pose.x,at.z-pose.z):null};
   })()`);
-  assert.equal(relativeAfter.active,true,'inspection dragging must not cancel the ram performance');
-  assert.ok(Math.hypot(...relativeAfter.position.map((n,i)=>n-relativeBefore[i]))<2.5,
-    'the trained victim remains in the ram demonstration rather than orbiting independently');
+  assert.ok(staged.active,'inspection dragging must not cancel the ram performance');
+  assert.ok(staged.parented,'the ram and its rival share one exhibition turntable');
+  assert.ok(staged.off !== null && staged.off < .2,'the rival stands where the performance has them');
   await screenshot('04a-ram-beat-to-the-punch.png');
-  await sleep(1050);
+  await reaches(3.9, 'the fist lands');
   await screenshot('04b-ram-rotated-impact.png');
   await evaluate('document.querySelector("#siege-preview-stop").click()');
   assert.equal(await evaluate('window.__ssMenu.siegeWorkshop.machinePivot.position.z'),0);
@@ -468,7 +470,7 @@ try {
   // 2. Verify BI-BYE-LLISTA authored GLB
   console.log('[VERIFY] Selecting BI-BYE-LLISTA tab...');
   await evaluate("document.querySelector('[data-siege-tab=\\'biBye\\']').click()");
-  await evaluate("window.__ssMenu?.siegeWorkshop?.whenLoaded('biBye').then(() => true)");
+  await whenMachineLoaded('biBye');
   await sleep(300);
 
   const bibyeStatus = await evaluate(`(() => {
@@ -486,27 +488,23 @@ try {
   assert.match(bibyeStatus.model.childName, /Authored_biBye/);
   assert.ok(bibyeStatus.model.bounds.size.x > 0.5, 'biBye model has non-zero authored bounds');
   assert.ok(bibyeStatus.skills.includes('boltToTheOccasion'));
-  await evaluate('document.querySelector("[data-siege-skill=coldHowTouching]").click()');
-  assert.equal(await evaluate('window.__ssMenu.siegeWorkshop.performance.projectiles[0].shot.nearMiss'),true);
-  await sleep(1200);
+  await press('coldHowTouching');
+  await reaches(1.6, 'the frost bolt lands');
   await screenshot('05a-bibye-near-miss-frost.png');
-  await evaluate('document.querySelector("[data-siege-skill=boltToTheOccasion]").click()');
-  assert.deepEqual(await evaluate('window.__ssMenu.siegeWorkshop.performance.projectiles.map(p=>p.shot.kind)'),
+  await press('boltToTheOccasion');
+  assert.deepEqual(await evaluate(`${demo}.projectiles.map(p=>p.shot.kind)`),
     ['heavy','frost'], 'mobile Bolt II is demonstrated BEFORE the conditioning bolt');
-  await sleep(1450);
+  await until(()=>evaluate(`Boolean(${demo}.projectiles[0]?.from)`), 'the heavy bolt fires', 400);
   const forwardBolt=await evaluate(`(() => {
-    const ws=window.__ssMenu.siegeWorkshop;
-    const shot=ws.performance.projectiles[0];
-    return {from:shot.from,origin:shot.object.position.toArray(),
-      target:ws.performance.actors[0].root.position.toArray(),
-      commonParent:ws.performance.root.parent===ws.machinePivot.parent};
+    const ws=window.__ssMenu.siegeWorkshop, p=ws.performance, from=p.projectiles[0].from;
+    return {from:Array.isArray(from)?from:from.toArray(),target:p.actors[0].holder.position.toArray(),commonParent:p.root.parent===ws.machinePivot.parent};
   })()`);
   assert.equal(forwardBolt.commonParent,true,'projectiles and machine use a shared rotated coordinate system');
-  assert.ok(forwardBolt.from && forwardBolt.from[2]>forwardBolt.target[2],
-    'heavy bolt starts in front of its target, never behind the carriage');
+  assert.ok(forwardBolt.from[2] > 0 && forwardBolt.from[2] < forwardBolt.target[2] - 1,
+    `the heavy bolt leaves the front of the carriage, toward its rival (${JSON.stringify(forwardBolt)})`);
   await dragPreview('siege');
   await sleep(200);
-  assert.equal(await evaluate('window.__ssMenu.siegeWorkshop.performance.active'),true,
+  assert.equal(await evaluate(`${demo}.active`),true,
     'ballista inspection must not cancel the authored shooting sequence');
   await screenshot('05b-bibye-rotated-firing.png');
   await evaluate('document.querySelector("#siege-preview-stop").click()');
@@ -517,7 +515,7 @@ try {
   // 3. Verify FIGHT-AND-FLIGHT authored GLB & all 9 lore paragraphs
   console.log('[VERIFY] Selecting FIGHT-AND-FLIGHT tab & expanding Story of Siege...');
   await evaluate("document.querySelector('[data-siege-tab=\\'fightFlight\\']').click()");
-  await evaluate("window.__ssMenu?.siegeWorkshop?.whenLoaded('fightFlight').then(() => true)");
+  await whenMachineLoaded('fightFlight');
   await sleep(300);
   await evaluate("document.querySelector('#siege-story-details').open = true");
   await sleep(300);
@@ -537,39 +535,28 @@ try {
   assert.equal(flightStatus.model.isAuthored, true, 'FIGHT-AND-FLIGHT must display authored GLB, not fallback');
   assert.match(flightStatus.model.childName, /Authored_fightFlight/);
   assert.ok(flightStatus.model.bounds.size.y > 0.5, 'fightFlight model has non-zero authored bounds');
-  await evaluate('document.querySelector("[data-siege-skill=doNotStopMyAscension]").click()');
-  await sleep(1950);
-  assert.ok(await evaluate('window.__ssMenu.siegeWorkshop.machinePivot.position.y')>1,
+  await press('doNotStopMyAscension');
+  assert.ok(await until(()=>evaluate('window.__ssMenu.siegeWorkshop.machinePivot.position.y>2'), 'the flight demonstration climbs', 400),
     'the flight demonstration really pitches and climbs');
   await screenshot('06a-flight-dash-loop.png');
-  await sleep(4550);
+  await reaches(5.6, 'the dive lands');
   const crashed=await evaluate(`(() => {
-    const ws=window.__ssMenu.siegeWorkshop;
-    return {
-      active:ws.performance.active,
-      skill:ws.performance.skill,
-      impact:ws.performance.effects.find(e=>e.type==='valkyrie')?.scorch?.material.opacity,
-      defeated:ws.performance.actors.map(a=>a.root.rotation.z),
-      wreck:ws.machinePivot.position.z
-    };
+    const ws=window.__ssMenu.siegeWorkshop, p=ws.performance;
+    return {skill:p.skill,down:p.demo?.rivals.map(r=>Boolean(r(p.time)?.death)),wreck:ws.machinePivot.position.z,height:ws.machinePivot.position.y};
   })()`);
   assert.equal(crashed.skill,'doNotStopMyAscension');
-  assert.equal(crashed.active,true,'terminal wreck holds until preview is dismissed');
-  assert.ok(crashed.impact>.7,'terminal crash leaves a visible scorch mark');
-  assert.equal(crashed.defeated.length,3);
-  assert.ok(crashed.defeated.every(angle=>angle<-.9),'all three victims remain down');
-  assert.ok(crashed.wreck < -7,'the wreck stays at the enemy formation');
+  assert.deepEqual(crashed.down,[true,true],'both rivals are down');
+  assert.ok(crashed.wreck > 5 && crashed.height < .5,'it comes down where they stood');
   await screenshot('06a2-flight-valkyrie-triple-impact.png');
-  await evaluate('document.querySelector("[data-siege-skill=narrowToOne]").click()');
-  assert.equal(await evaluate('window.__ssMenu.siegeWorkshop.performance.projectiles.length'),18);
-  await sleep(1300);
+  await press('narrowToOne');
+  assert.ok(await evaluate(`${demo}.projectiles.length`) >= 15, 'a held burst of quarrels');
+  await reaches(3, 'round to the side of the guard');
   await screenshot('06b-flight-narrow-to-one.png');
-  await evaluate('document.querySelector("[data-siege-skill=fireAwayRightHere]").click()');
-  assert.equal(await evaluate('window.__ssMenu.siegeWorkshop.performance.projectiles.length'),36);
-  assert.equal(await evaluate('window.__ssMenu.siegeWorkshop.performance.actors.length'),3);
-  await sleep(2900);
-  assert.ok(await evaluate('window.__ssMenu.siegeWorkshop.performance.actors.some(a=>a.lastHp<100)'),
-    'three visible 100-HP training targets lose HP under sustained repeater fire');
+  await press('fireAwayRightHere');
+  assert.ok(await evaluate(`${demo}.projectiles.length`) >= 20);
+  assert.equal(await evaluate(`${demo}.actors.length`),2);
+  await reaches(5, 'the burst goes across both of them');
+  assert.ok(await evaluate(`${demo}.demo.rivals.every((r)=>r(${demo}.time)?.death)`), 'both fall under sustained fire');
   await screenshot('06c-flight-fire-away-hp.png');
   await evaluate('document.querySelector("#siege-preview-stop").click()');
 
@@ -688,11 +675,11 @@ try {
     deviceScaleFactor: 2,
     mobile: true,
   });
-  await sleep(750);
-  assert.equal(await evaluate(`(() => {
+  // the re-layout after the resize settles on rendered frames: a permanent overflow still fails after the wait
+  assert.equal(await until(()=>evaluate(`(() => {
     const r=document.querySelector('.inspector-inner').getBoundingClientRect();
     return r.right<=innerWidth+1 && r.left>=0;
-  })()`),true,'the whole inspector is inside the landscape viewport');
+  })()`), 'the landscape inspector settles'),true,'the whole inspector is inside the landscape viewport');
   await screenshot('10-landscape-mobile-inspector.png');
   await evaluate(`document.querySelector('[data-equipment-info="gale"]').click()`);
   await screenshot('10b-landscape-mobile-equipment-info.png');
@@ -737,8 +724,10 @@ try {
       document.querySelector('[data-spell="' + '${spellId}' + '"]')?.click();
       document.querySelector('#armory-equip-btn')?.click();
     })()`);
-    const plaqueIcon = await evaluate("document.querySelector('#plaque-icon-sorcery')?.textContent?.trim()");
-    assert.ok(plaqueIcon && plaqueIcon.length > 0, 'Spell ' + spellId + ' has non-empty plaque icon glyph');
+    // (a drawn icon, and the same drawing on the plaque as on the detail card)
+    const [plaqueIcon, cardIcon] = await evaluate("['#plaque-icon-sorcery', '#inspector-card-mark'].map((at) => document.querySelector(at)?.querySelector('svg')?.innerHTML ?? '')");
+    assert.ok(plaqueIcon.length > 0, 'Spell ' + spellId + ' has its icon on the plaque');
+    assert.equal(plaqueIcon, cardIcon, 'Spell ' + spellId + ' wears the same icon on its plaque and its card');
   }
   await evaluate("document.querySelector('[data-spell=\"line_of_conduct\"]').click()");
   console.log('[VERIFY] All spell plaque icons verified visible!');
@@ -753,8 +742,9 @@ try {
       document.querySelector('[data-ultimate="' + '${ultId}' + '"]')?.click();
       document.querySelector('#armory-equip-btn')?.click();
     })()`);
-    const ultIcon = await evaluate("document.querySelector('#plaque-icon-masterstroke')?.textContent?.trim()");
-    assert.ok(ultIcon && ultIcon.length > 0, 'Masterstroke ' + ultId + ' has non-empty plaque icon glyph');
+    const [ultIcon, cardIcon] = await evaluate("['#plaque-icon-masterstroke', '#inspector-card-mark'].map((at) => document.querySelector(at)?.querySelector('svg')?.innerHTML ?? '')");
+    assert.ok(ultIcon.length > 0, 'Masterstroke ' + ultId + ' has its icon on the plaque');
+    assert.equal(ultIcon, cardIcon, 'Masterstroke ' + ultId + ' wears the same icon on its plaque and its card');
   }
   console.log('[VERIFY] All masterstroke plaque icons verified visible!');
 
@@ -801,8 +791,8 @@ try {
   await sleep(500);
 
   const kitPlaques = await evaluate(`(() => {
-    const sorceryIcon = document.querySelector('#plaque-icon-sorcery')?.textContent?.trim();
-    const masterstrokeIcon = document.querySelector('#plaque-icon-masterstroke')?.textContent?.trim();
+    const sorceryIcon = document.querySelector('#plaque-icon-sorcery')?.querySelector('svg')?.innerHTML ?? '';
+    const masterstrokeIcon = document.querySelector('#plaque-icon-masterstroke')?.querySelector('svg')?.innerHTML ?? '';
     const summary = document.querySelector('#armory-status-summary')?.textContent;
     return { sorceryIcon, masterstrokeIcon, summary };
   })()`);

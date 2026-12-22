@@ -206,7 +206,7 @@ test('mounted ballista Sharp Turn E shares Dash E contextually, including after 
  const store=new SettingsStore({registry,storage:memoryStorage()});
  assert.deepEqual(store.keysFor('dash'),['KeyE']);
  assert.deepEqual(store.keysFor('siegeSweep'),['KeyE']);
- assert.deepEqual(store.keysFor('siegeSkill'),['KeyU']);
+ assert.deepEqual(store.keysFor('siegeSkill'),['KeyU','Mouse1']);
  assert.equal(store.bind('siegeSweep',0,'KeyE'),null);
  assert.deepEqual(store.keysFor('dash'),['KeyE'],'customizing Sharp Turn does not unbind on-foot Dash');
  assert.equal(store.bind('dash',0,'KeyE'),null);
@@ -230,4 +230,15 @@ test('ballista Deploy X shares KeyX contextually with siegeWeapon without breaki
  assert.ok(displaced==='deploy'||displaced==='siegeWeapon');
  assert.deepEqual(store.keysFor('deploy'),[]);
  assert.deepEqual(store.keysFor('siegeWeapon'),[]);
+});
+
+test('damage number size scales smoothly and clamps between smaller and much larger display settings', () => {
+  const store = new SettingsStore({ registry, storage: memoryStorage() });
+  assert.equal(store.get('display.damageNumberSize'), 100);
+  assert.equal(viewOptions(store).damageNumberScale, 1);
+  store.set('display.damageNumberSize', 75);
+  assert.equal(viewOptions(store).damageNumberScale, 0.75);
+  store.set('display.damageNumberSize', 260);
+  assert.equal(store.get('display.damageNumberSize'), 200);
+  assert.equal(viewOptions(store).damageNumberScale, 2);
 });

@@ -1,6 +1,7 @@
 import { stableLobbyMarkup, lobbyControls, arenaOptions, syncRuleForm, ruleFormSettings } from './menu/lobbyControls.mjs';
+import { isQuietRefusal } from './ui/quietRefusals.mjs';
 import { ONE_HIT_PRESETS } from '../shared/src/oneHitInfusions.mjs';
-import {SIEGE_SKILL_OPTIONS,SIEGE_SKILL_NAMES} from '../shared/src/siegeLoadout.mjs';
+import {SIEGE_SKILL_OPTIONS,SIEGE_SKILL_NAMES,SIEGE_SLOT_BY_MACHINE,canonicalSiegeSkillId} from '../shared/src/siegeLoadout.mjs';
 import {privateRoomPreview,PRIVATE_MODE_DEFAULTS,privateMode} from './menu/privateRoomRules.mjs';
 import {normalizeRoomFilter,applyDraftToRuleForm} from './menu/roomDraft.mjs';
 import { createRepeatActivation } from './menu/repeatActivation.mjs';
@@ -34,19 +35,21 @@ import { fightPieceFor, PIECES } from './game/sound/music/score.mjs';
 import { VoiceBank } from './game/sound/VoiceBank.mjs';
 import { linesFor } from './game/sound/voiceLines.mjs';
 import { recordMatchResult } from './game/sound/matchStreak.mjs';
+import { rivalRecordText } from './progression/soloRecord.mjs';
 import { captionPlan } from './ui/voiceLibrary.mjs';
 import { MenuCaption } from './menu/menuCaption.mjs';
+import { menuLine } from './menu/menuLines.mjs';
 import { gateRecipe, uiClankRecipe, warDrumRecipe } from './game/sound/atmosphereRecipes.mjs';
 import { unsheatheRecipe } from './game/sound/soundRecipes.mjs';
 import { arenaGateCopy, challengeCopy, countdownSeconds, romanCount } from './menu/challengeCard.mjs';
 import { lobbyView, roomRows } from './menu/lobbyView.mjs';
 import { ARMORY_SUMMARIES, armoryView, preparedArmoryView, SWORD_TECHNIQUES } from './menu/armoryView.mjs';
 import {iconSvg} from './ui/icons.mjs';
-import {siegeArmoryView} from './menu/siegeArmoryView.mjs';
+import {siegeArmoryView,isExperimentalSiegeMachine,medescisionInfusionView,toggleMedescisionInfusion} from './menu/siegeArmoryView.mjs';
 import {practiceSiegeCopy,practiceSiegeParagraphs} from './menu/practiceSiegeStory.mjs';
 import { createArmorySelection } from './menu/armorySelection.mjs';
 import { loadArmoryCues, playArmorySound } from './menu/armorySound.mjs';
-import { observeCommandArt } from './menu/commandArt.mjs';
+import { observeCommandArt, startPracticeRange } from './menu/commandArt.mjs';
 import { loadArmoryLocation, saveArmoryLocation } from './menu/armoryLocation.mjs';
 import { CLOTH } from '../shared/src/cosmetics.mjs';
 import { arenasForMode } from '../shared/src/modes.mjs';
@@ -55,11 +58,12 @@ import { GAME } from '../shared/src/combat.mjs';
 import { seekView } from './menu/seekView.mjs';
 import { MenuController, shouldRouteSocketError } from './menu/MenuController.mjs';
 import { MenuScene } from './menu/MenuScene.mjs';
+import { loadDragOonAsset, loadDragOonDebrisKit } from './worlds/DragOonRenderer.mjs';
 import { MenuPresentation, PRESENTATION } from './menu/menuPresentation.mjs';
 import { HeraldPanel } from './ui/HeraldPanel.mjs';
 import { SCREEN_IDS, ScreenRouter } from './ui/ScreenRouter.mjs';
 import { isTouchPrimary } from './game/touchControlsModel.mjs';
-import { registry } from './settings/settingsRegistry.mjs';
+import { registry, keyLabel } from './settings/settingsRegistry.mjs';
 import { SettingsStore } from './settings/SettingsStore.mjs';
 import { CreditsPanel } from './ui/CreditsPanel.mjs';
 import { SettingsPanel } from './settings/SettingsPanel.mjs';
@@ -95,6 +99,7 @@ const yardWatch = $('[data-yard-watch]');
 const yardObserve = $('[data-yard-observe]');
 const yardShow = $('[data-yard-show]');
 const yardInscription = $('[data-yard-inscription]');
+const yardLine = $('[data-yard-line]');
 const menuBanner = $('#menu .banner-panel');
 const heraldTab = $('#menu .herald-tab');
 const lessMotion = () => Boolean(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
@@ -127,6 +132,7 @@ function presentYard(state, previous, cause) {
   yardInscription.classList.remove('show');
   if (observing && nowSec() - inscribedAt > 60 && !lessMotion()) {
     inscribedAt = nowSec();
+    yardLine.textContent = menuLine('yard');
     void yardInscription.offsetWidth;
     yardInscription.classList.add('show');
   }
@@ -238,10 +244,14 @@ const bannerScrolls=[];
 function updateMenuScrollCue() {
   for(const {panel,scroller,cue} of bannerScrolls){
     if(!scroller.clientHeight){cue.hidden=true;panel.classList.remove('has-scroll-cue');continue;}
-    const overflow=scroller.scrollHeight-scroller.clientHeight>14;
+    const mainBanner=panel.parentElement?.id==='menu';
+    // Measure against the unreserved viewport so the footer cannot create its own overflow.
+    const reserved=mainBanner&&panel.classList.contains('has-scroll-cue')
+      ? cue.offsetHeight+parseFloat(getComputedStyle(cue).marginBottom||'0') : 0;
+    const overflow=scroller.scrollHeight-scroller.clientHeight-reserved> (mainBanner?1:14);
     panel.classList.toggle('has-scroll-cue',overflow);
     const remaining=scroller.scrollHeight-scroller.clientHeight-scroller.scrollTop;
-    cue.hidden=!overflow||remaining<14;
+    cue.hidden=!overflow||remaining<(mainBanner?2:14);
   }
 }
 const menuScrollObserver = new ResizeObserver(updateMenuScrollCue);
@@ -273,7 +283,7 @@ const hud = new HUD();
 const sound = new SoundEngine();
 const armoryFeedback = createArmorySelection({
   // (an ultimate performed on the model brings its own sounds, in time with it, in place of the card's cue)
-  play: (id) => (menuScene?.performs(id) ? null : playArmorySound(sound, id)),
+  play: (id) => (menuScene?.soundsItself(id) ? null : playArmorySound(sound, id)),
   preview: (id) => menuScene?.previewArmory(id),
   restore: () => menuScene?.showSpell(router.current === SCREEN_IDS.ARMORY ? settings.get('loadout.spell') : null),
 });
@@ -281,6 +291,7 @@ const armoryFeedback = createArmorySelection({
 // (a phone or tablet starts on its own defaults: Balanced quality)
 const settings = new SettingsStore({ registry, device: isTouchPrimary() ? 'touch' : 'desktop' });
 const setCommandArtQuality = observeCommandArt(menu, $('#menu-options'), settings.get('display.quality'));
+startPracticeRange($('#solo-button .practice-range'));
 sound.setLevels(soundLevels(settings));
 // a phone app that holds its screen upright: the game can lie sideways on it (Settings › Display › Screen)
 screenTurn?.configure(turnOptions(settings));
@@ -317,9 +328,12 @@ const loadingCopy = $('#loading-copy');
 let veilLifted = false;
 const tutorialProgress = new TutorialProgress();
 const tutorialOffer = $('#tutorial-onboarding');
+// (the veil's words: one from each of its pools, menuLines.mjs; not the same ones as last visit)
+loadingCopy.textContent = menuLine('forging');
+let raisingLine = null;
 const stopWatchingLoad = watchSpellbladeLoading((fraction) => {
   loadingFill.style.transform = `scaleX(${Math.max(0.04, fraction).toFixed(3)})`;
-  if (fraction >= 1) loadingCopy.textContent = 'Raising the banners…';
+  if (fraction >= 1) loadingCopy.textContent = raisingLine ??= menuLine('raising');
 });
 function liftVeil() {
   if (veilLifted) return;
@@ -522,6 +536,7 @@ function route(screenId) {
   syncSoundscape();
   syncIdentityBars({ collapseIfValid: true });
   requestAnimationFrame(updateMenuScrollCue);
+  requestAnimationFrame(stageBetweenBanners);
   // in the Armory he holds the chosen spell up in his palm (and its cards' sounds are made ready for the first press)
   menuScene?.showSpell(screenId === SCREEN_IDS.ARMORY ? settings.get('loadout.spell') : null);
   if (screenId === SCREEN_IDS.ARMORY) loadArmoryCues(sound);
@@ -582,6 +597,12 @@ const challengeSquires = document.createElement('small');
 challengeSquires.id = 'challenge-squires';
 challengeSquires.hidden = true;
 $('#challenge-you').replaceChildren(challengeName, challengeSquires);
+// the foe is a title (VS. MACHINE, VS. HONOUR); the real players behind it, if any, small underneath
+const challengeFoeTitle = document.createElement('span');
+const challengeRivals = document.createElement('small');
+challengeRivals.id = 'challenge-rivals';
+challengeRivals.hidden = true;
+$('#challenge-foe').replaceChildren(challengeFoeTitle, challengeRivals);
 const arenaGate = $('#arena-gate');
 let countdownTimer = null;
 let lastCountdownValue = null;
@@ -596,7 +617,9 @@ function showChallenge(message) {
   challengeName.textContent = copy.you;
   challengeSquires.textContent = copy.squires ?? '';
   challengeSquires.hidden = !copy.squires;
-  $('#challenge-foe').textContent = copy.foe;
+  challengeFoeTitle.textContent = copy.foe;
+  challengeRivals.textContent = copy.foeName ?? '';
+  challengeRivals.hidden = !copy.foeName;
   $('#challenge-copy').textContent = copy.copy;
   challengeCard.classList.remove('hidden');
   // a worthy challenger: the drum, the low choir and the horn (the menu music gives way to it)
@@ -681,6 +704,8 @@ function ensureRuntime() {
     if (new URLSearchParams(location.search).has('debug')) globalThis.__ssRuntime = runtime;
     runtime.configure({ view: viewOptions(settings), input: inputOptions(settings) });
     runtime.getTutorialSession = () => tutorialSession;
+    // a Skill swapped from a machine's seat is the loadout's choice from then on (the Armory shows it, the next match has it)
+    runtime.onSiegeSkillChosen = ({ slot, skill }) => keepSiegeSkill(slot, skill);
     if (tutorialSession) {
       runtime.input.allowAction = (action, notify = true) => {
         if (tutorialSession?.director.state === 'running' && runtime?.weapon) {
@@ -711,6 +736,7 @@ function ensureRuntime() {
     if (touchUi) { runtime.enableTouch(); tutorialTouchControls(); }
     runtime.onPause = () => openPause();
     runtime.onPracticeTools = () => togglePracticeDrawer();
+    runtime.onLayoutEditing = () => syncSoloPause();
     runtime.onPointer = (locked) => {
       const mode = latestLobby?.mode ?? latestSnapshot?.mode;
       if (mode === 'BOT_DUEL') socket.arenaReady(locked);
@@ -746,7 +772,12 @@ let myVotes = {};
 function renderLobby() {
   const message = latestLobby;
   if (!message) return;
-  const view = lobbyView(message, { localId: socket.playerId, serverNow: socket.serverNow(), myVotes });
+  const view = lobbyView(message, { localId: socket.playerId, serverNow: socket.serverNow(), myVotes, solo: socket.playingLocally });
+  // (a match in this browser has no room: no code to read out, and nobody to send it to)
+  $('#lobby-room-title').classList.toggle('hidden', Boolean(view.title));
+  $('#lobby-solo-title').classList.toggle('hidden', !view.title);
+  $('#lobby-solo-title').textContent = view.title ?? '';
+  $('#lobby-eyebrow').textContent = view.title ? 'SOLO' : 'LOBBY';
   lobbyCode.textContent = message.roomCode ?? '----';
   lobbyWorld.textContent = view.world;
   lobbyMode.textContent = view.mode;
@@ -1006,11 +1037,11 @@ function soundTheEnd(snapshot) {
   // music/voice cannot drown out the absurdly modest last coin.
   if (snapshot.mode === 'RENOWN_TRIALS' && !won) return;
   music.stinger(won ? 'victory' : 'defeat');
-  // the defeat made official: now and then, that he never thought this day would come; if not, the protest that he
-  // is a knight (unless he just said so as he fell). A win is the stinger's (MIGHT MAKES... KNIGHT! is for force)
-  // Do not speak an ordinary defeat quip over the Renowner's solemn verdict.
-  if (won || snapshot.mode === 'RENOWN_TRIALS') return;
-  for (const say of linesFor(socket.playerId, ['matchLost'])) {
+  // Do not speak an ordinary defeat quip over the Renowner's solemn verdict or Restless Day's finale.
+  if (won || snapshot.mode === 'RENOWN_TRIALS' || snapshot.mode === 'RESTLESS_DAY') return;
+  // (the results he had promised were somebody else's: there must be some sort of error)
+  const promised = runtime?.encounters?.glory?.has(socket.playerId) ? ['gloryAnnounced'] : [];
+  for (const say of linesFor(socket.playerId, ['matchLost'], { facts: promised })) {
     const said = voice.say(say.line, { speaker: say.speaker, gain: 0.85, delay: say.delay, chanceScale: say.chanceScale, close: true });
     if (!said) continue;
     const plan = captionPlan(say.line, { beats: said.beats });
@@ -1019,8 +1050,28 @@ function soundTheEnd(snapshot) {
   }
 }
 
+// A match against bots ends with the next one a click away: the same again, a different rival, or back to where it was
+// set up (the arena, the side, the orders).
+const SOLO_SETUP = Object.freeze({
+  BOT_DUEL: ['CHANGE ARENA', () => openSoloPurpose('duel')],
+  SIEGE_BLADES: ['CHANGE ORDERS', () => openSiegeBladesMenu()],
+  BREAKTHROUGH: ['CHANGE ORDERS', () => openMettleMenu()],
+  HIGH_GROUNDS: ['CHANGE ORDERS', () => openMettleMenu()],
+  RESTLESS_DAY: ['CHANGE ORDERS', () => openMettleMenu()],
+  EDGE_OF_VICTORY: ['CHANGE ORDERS', () => openMettleMenu()],
+  RENOWN_TRIALS: ['CHANGE ORDERS', () => openMettleMenu()],
+});
+function showSoloEnd(snapshot) {
+  const setup = socket.playingLocally ? SOLO_SETUP[snapshot.mode] : null;
+  $('#end-setup').classList.toggle('hidden', !setup);
+  if (setup) $('#end-setup').textContent = setup[0];
+  $('#end-rival').classList.toggle('hidden', !(socket.playingLocally && snapshot.mode === 'BOT_DUEL'));
+  showSoloRival();
+}
+
 function updateEnd(snapshot) {
   soundTheEnd(snapshot);
+  showSoloEnd(snapshot);
   if (snapshot.mode === 'RENOWN_TRIALS') {
     const trial = snapshot.renownTrial;
     const finished = trial?.termination === 'completed';
@@ -1052,6 +1103,33 @@ function updateEnd(snapshot) {
     rematchButton.classList.remove('hidden');
     rematchButton.textContent = 'PLAY AGAIN';
     rematchCopy.textContent = 'Begin another round of Siege Blades.';
+    return;
+  }
+  if (snapshot.mode === 'RESTLESS_DAY') {
+    const me = snapshot.players.find((p) => p.id === socket.playerId);
+    const won = Boolean(me?.team && snapshot.winnerTeam === me.team);
+    const isSundown = snapshot.finishReason === 'sundown' || snapshot.modeState?.finish === 'sleep' || snapshot.modeState?.sundown;
+    winnerTitle.textContent = isSundown
+      ? (won ? 'REST ASSURED' : 'PERHAPS ANOTHER DAY...')
+      : (won ? 'VICTORY' : "IT'S NOT RIGHT WITHOUT THE RIGHTFUL RENOWNER...");
+    const outcomeSummary = isSundown
+      ? 'RESTLESS DAY · SUNDOWN — THE ATTACKERS FELL ASLEEP'
+      : 'RESTLESS DAY · THE RIGHTFUL RENOWNER FALLS — SURRENDER';
+    const roleSummary = isSundown
+      ? (won ? 'Good night. The institution sleeps soundly.' : 'You simply could not stay awake.')
+      : (won ? 'The monument shatters and the defenders yield.' : 'Defenders bow their heads and lay down their blades.');
+    const sorted = [...snapshot.players].sort((a, b) => (a.team === me?.team ? -1 : 1) - (b.team === me?.team ? -1 : 1) || b.kills - a.kills || a.deaths - b.deaths);
+    finalBoard.innerHTML = `<div class="bt-end-summary"><strong>${escapeHtml(outcomeSummary)}</strong><small>${escapeHtml(roleSummary)}</small></div>`
+      + sorted.map((player) => {
+        const sideTag = player.team === 'DEFENDERS' ? 'DEF' : 'ATT';
+        return `<div class="final-row ${player.id === socket.playerId ? 'you' : ''}"><span class="bt-side-tag ${player.team === 'DEFENDERS' ? 'def' : 'att'}">${sideTag}</span><b>${escapeHtml(player.name)}</b><strong>${player.kills} K</strong><em>${player.deaths} D</em><small>${player.parries} parries</small></div>`;
+      }).join('');
+    seekAnotherButton.classList.add('hidden');
+    rematchButton.classList.remove('hidden');
+    rematchButton.textContent = 'PLAY AGAIN';
+    rematchCopy.textContent = isSundown
+      ? 'Try again before the sun sets on the garrison.'
+      : 'Defend the Rightful Renowner—or bring it down once more.';
     return;
   }
   if (snapshot.mode === 'HIGH_GROUNDS') {
@@ -1105,7 +1183,7 @@ function updateEnd(snapshot) {
   rematchButton.classList.toggle('hidden', alone);
   if (snapshot.mode === 'BOT_DUEL') {
     rematchButton.textContent = 'FIGHT AGAIN';
-    rematchCopy.textContent = 'Start another bot duel.';
+    rematchCopy.textContent = socket.playingLocally ? 'Same arena. Choose a rival, or keep the one you have.' : 'Start another bot duel.';
   } else if (duel) {
     rematchButton.textContent = 'REMATCH';
     rematchCopy.textContent = alone
@@ -1215,6 +1293,7 @@ function currentSiegeDraft() {
     matchRounds: menuController.siegeRounds(),
     endlessRoundCap: menuController.siegeEndlessRounds(),
     clashStarts: menuController.siegeClashStarts(),
+    experimentalDragOon: menuController.siegeExperimentalDragOon(),
   };
 }
 function openSiegeBladesMenu() {
@@ -1230,9 +1309,10 @@ function openSiegeBladesMenu() {
 $('#siege-blades-button')?.addEventListener('click', () => openSiegeBladesMenu());
 $('#mettle-to-siege')?.addEventListener('click', () => openSiegeBladesMenu());
 $('#siege-back')?.addEventListener('click', () => route(SCREEN_IDS.MAIN_MENU));
-$('#breakthrough-button')?.addEventListener('click', () => {
+function openMettleMenu() {
   mettleActivation.reset(); showMenuError(''); showBreakthroughArena(); breakthroughMenu.dataset.panel='list'; route(SCREEN_IDS.BREAKTHROUGH_MENU);
-});
+}
+$('#breakthrough-button')?.addEventListener('click', () => openMettleMenu());
 $('#breakthrough-back')?.addEventListener('click', () => route(SCREEN_IDS.MAIN_MENU));
 $('#quick-play').addEventListener('click', () => openRooms('ALL', { returnTo: SCREEN_IDS.MAIN_MENU }));
 $('#rooms-back').addEventListener('click', () => route(roomsReturnScreen ?? SCREEN_IDS.MAIN_MENU));
@@ -1274,6 +1354,19 @@ $('#private-button').addEventListener('click', () => {
 // The reference uses exactly the same names, artwork and descriptions as
 // the live HUD. Ten compact buttons share one detail area instead of ten
 // permanently expanded paragraphs. Selection never steals keyboard focus.
+function updateChroniclesHoverName(name = null) {
+  const readout = $('#chronicles-affliction-hover');
+  if (!readout) return;
+  if (name) {
+    readout.textContent = name.toUpperCase();
+    readout.classList.add('is-active');
+    return;
+  }
+  const activeId = $('#chronicles-affliction-detail')?.dataset?.affliction;
+  const activeName = activeId ? AFFLICTIONS[activeId]?.name : null;
+  readout.textContent = activeName ? activeName.toUpperCase() : 'HOVER TO NAME · CLICK TO READ';
+  readout.classList.toggle('is-active', Boolean(activeName));
+}
 function selectChroniclesAffliction(id) {
   const list = $('#chronicles-affliction-list');
   const detail = $('#chronicles-affliction-detail');
@@ -1289,19 +1382,28 @@ function selectChroniclesAffliction(id) {
   if (!active) {
     detail.hidden = true;
     delete detail.dataset.affliction;
+    updateChroniclesHoverName();
     return;
   }
   detail.dataset.affliction = active;
+  const head = document.createElement('div');
+  head.className = 'chronicles-detail-head';
+  const badge = document.createElement('span');
+  badge.className = 'chronicles-detail-sigil';
+  badge.dataset.effect = active;
+  badge.innerHTML = iconSvg(effect.icon);
   const title = document.createElement('h4');
   title.textContent = effect.name;
+  head.append(badge, title);
   const description = document.createElement('p');
   description.textContent = effect.description;
   const behavior = document.createElement('small');
   behavior.textContent = effect.steady
     ? 'HOLDS UNTIL THE EFFECT ENDS'
     : 'GRADUALLY WEAKENS';
-  detail.append(title, description, behavior);
+  detail.append(head, description, behavior);
   detail.hidden = false;
+  updateChroniclesHoverName();
 }
 
 function renderChroniclesAfflictions() {
@@ -1316,6 +1418,7 @@ function renderChroniclesAfflictions() {
     button.className = 'chronicles-affliction-icon';
     button.dataset.affliction = id;
     button.dataset.effect = id; // same palette discriminator as the live affliction HUD
+    button.dataset.name = effect.name;
     button.title = effect.name;
     button.setAttribute('aria-label', effect.name);
     button.setAttribute('aria-controls', 'chronicles-affliction-detail');
@@ -1323,12 +1426,24 @@ function renderChroniclesAfflictions() {
     button.innerHTML = iconSvg(effect.icon);
     list.append(button);
   }
+  updateChroniclesHoverName();
 }
-$('#chronicles-affliction-list')?.addEventListener('click', event => {
+const chroniclesList = $('#chronicles-affliction-list');
+chroniclesList?.addEventListener('click', event => {
   const button = event.target.closest('button[data-affliction]');
   if (button && event.currentTarget.contains(button))
     selectChroniclesAffliction(button.dataset.affliction);
 });
+chroniclesList?.addEventListener('pointerover', event => {
+  const button = event.target.closest('button[data-affliction]');
+  if (button && event.currentTarget.contains(button)) updateChroniclesHoverName(button.dataset.name);
+});
+chroniclesList?.addEventListener('pointerleave', () => updateChroniclesHoverName());
+chroniclesList?.addEventListener('focusin', event => {
+  const button = event.target.closest('button[data-affliction]');
+  if (button && event.currentTarget.contains(button)) updateChroniclesHoverName(button.dataset.name);
+});
+chroniclesList?.addEventListener('focusout', () => updateChroniclesHoverName());
 $('#how-button').addEventListener('click', () => {
   renderChroniclesAfflictions();
   $('#chronicles-controls')?.removeAttribute('open');
@@ -1396,25 +1511,27 @@ showRenownArena();
 const soloRival = $('#solo-rival');
 const RIVAL_NOTES = Object.freeze({
   squire: 'Slow to react, and makes mistakes.',
-  knight: 'A steady rival.',
+  knight: 'Keeps his distance, waits for an opening, and punishes a wild swing.',
   champion: 'Times its guard, punishes openings, leads its spells.',
   spellblade: 'The Spellblade as he fights at his best. No extra health, no cheating.',
 });
 function showSoloRival() {
   const chosen = menuController.botSkill();
-  for (const chip of soloRival.querySelectorAll('[data-skill]')) {
+  for (const chip of document.querySelectorAll('#solo-rival [data-skill], #end-rival [data-skill]')) {
     const on = chip.dataset.skill === chosen;
     chip.classList.toggle('mine', on);
     chip.setAttribute('aria-checked', String(on));
   }
-  $('#solo-rival-note').textContent = RIVAL_NOTES[chosen] ?? '';
+  const record = rivalRecordText(socket.soloRecord, chosen);
+  $('#solo-rival-note').textContent = [RIVAL_NOTES[chosen], record].filter(Boolean).join(' ');
 }
-soloRival.addEventListener('click', (event) => {
+for (const row of [soloRival, $('#end-rival')]) row.addEventListener('click', (event) => {
   const chip = event.target.closest?.('[data-skill]');
   if (!chip) return;
   menuController.chooseBotSkill(chip.dataset.skill);
   showSoloRival();
 });
+socket.on('soloRecord', () => showSoloRival());
 showSoloRival();
 
 // --- Breakthrough & Siege setup controls -----------------------------------------------------------------------
@@ -1452,6 +1569,16 @@ function markChips(container, attr, predicate) {
     chip.setAttribute('aria-checked', String(on));
   }
 }
+// with two banners up he stands between them, not behind one
+function stageBetweenBanners() {
+  const screen = [...document.querySelectorAll('.side-screen')].find((el) => el.offsetWidth > 0);
+  const banners = screen ? [...screen.querySelectorAll('.banner-panel')].filter((el) => el.offsetWidth > 0)
+    .map((el) => el.getBoundingClientRect()).sort((a, b) => a.left - b.left) : [];
+  const width = innerWidth || 1;
+  const gap = banners.length === 2 ? { share: (banners[0].right + banners[1].left) / 2 / width, room: (banners[1].left - banners[0].right) / width } : null;
+  menuScene?.setStageRoom?.(gap);
+}
+addEventListener('resize', () => stageBetweenBanners());
 function renderSiegeHub() {
   if (!siegeBladesMenu) return;
   const size = menuController.siegeSize();
@@ -1482,16 +1609,26 @@ function renderSiegeHub() {
     clashEl.hidden = !(format === 'ENDLESS' && size === 1);
     markChips(clashEl, 'data-clash', (c) => (c.dataset.clash === 'on') === clash);
   }
+  const expDrag = menuController.siegeExperimentalDragOon();
+  const expBtn = $('#siege-hub-exp-dragoon');
+  if (expBtn) {
+    expBtn.classList.toggle('mine', expDrag);
+    expBtn.setAttribute('aria-pressed', String(expDrag));
+    expBtn.setAttribute('aria-checked', String(expDrag));
+    expBtn.textContent = expDrag ? 'DRAG-OON ALLOWED' : 'ALLOW DRAG-OON';
+  }
   markChips($('#siege-hub-rival'), 'data-skill', (c) => c.dataset.skill === skill);
   const noteEl = $('#siege-hub-rival-note');
-  if (noteEl) noteEl.textContent = RIVAL_NOTES[skill] ?? '';
+  if (noteEl) noteEl.textContent = [RIVAL_NOTES[skill],
+    clashEl && !clashEl.hidden && clash ? 'A clash start sets both machines down face to face.' : ''].filter(Boolean).join(' ');
   const summaryEl = $('#siege-orders-summary');
   if (summaryEl) {
     const arenaName = arena === 'outerworks' ? 'THE OUTERWORKS' : arena === 'blackbell-foundry' ? 'BLACKBELL FOUNDRY' : 'THE HIGH GROUNDS';
-    const formatText = format === 'MATCH' ? `MATCH (${rounds} ROUNDS)` : (endlessCap ? `ENDLESS (${endlessCap} CAP)` : 'ENDLESS (NO CAP)');
-    const clashText = format === 'ENDLESS' && size === 1 ? ` · ${clash ? 'CLASH ON' : 'CLASH OFF'}` : '';
+    const formatText = format === 'MATCH' ? `MATCH (${rounds} ROUNDS)` : (endlessCap ? `ENDLESS (UP TO ${endlessCap} ROUNDS)` : 'ENDLESS');
+    const clashText = format === 'ENDLESS' && size === 1 ? ` · ${clash ? 'SOME CLASH STARTS' : 'NO CLASH STARTS'}` : '';
+    const expText = expDrag ? ' · DRAG-OON' : '';
     const skillText = skill === 'spellblade' ? 'THE SPELLBLADE' : skill.toUpperCase();
-    summaryEl.textContent = `${size}V${size} · ${arenaName} · ${formatText}${clashText} · ${skillText}`;
+    summaryEl.textContent = `${size}V${size} · ${arenaName} · ${formatText}${clashText}${expText} · ${skillText}`;
   }
 }
 $('#siege-hub-size')?.addEventListener('click', (e) => {
@@ -1531,6 +1668,10 @@ $('#siege-hub-clash-wrap')?.addEventListener('click', (e) => {
   menuController.chooseSiegeClashStarts(chip.dataset.clash === 'on');
   renderSiegeHub();
 });
+$('#siege-hub-exp-dragoon')?.addEventListener('click', () => {
+  menuController.chooseSiegeExperimentalDragOon(!menuController.siegeExperimentalDragOon());
+  renderSiegeHub();
+});
 $('#siege-hub-rival')?.addEventListener('click', (e) => {
   const chip = e.target.closest?.('[data-skill]');
   if (!chip) return;
@@ -1561,6 +1702,7 @@ $('#siege-play-bots')?.addEventListener('click', () => {
     matchRounds: draft.matchRounds,
     endlessRoundCap: draft.endlessRoundCap,
     clashStarts: draft.clashStarts,
+    experimentalDragOon: draft.experimentalDragOon,
   }), SCREEN_IDS.SIEGE_BLADES_MENU);
 });
 $('#siege-browse-matches')?.addEventListener('click', () => {
@@ -1770,7 +1912,8 @@ function privateFields(){
   return {worldId:f.worldId.value,minutes:f.minutes.value,scoreToWin:f.scoreToWin.value,
     teamSize:f.teamSize.value,team:f.team.value,botSkill:f.botSkill.value,
     format:f.format.value,matchRounds:f.matchRounds.value,endlessRoundCap:f.endlessRoundCap.value,
-    clashStarts:endlessOne&&f.clashStarts?f.clashStarts.value==='on':null};
+    clashStarts:endlessOne&&f.clashStarts?f.clashStarts.value==='on':null,
+    experimentalDragOon:Boolean(privateModeSelected==='SIEGE_BLADES'&&f.experimentalDragOon?.checked)};
 }
 function renderPrivateMode({reset=true}={}){
   const mode=privateModeSelected,siege=mode==='SIEGE_BLADES',teamMode=mode==='BREAKTHROUGH'||mode==='HIGH_GROUNDS'||siege;
@@ -1796,6 +1939,7 @@ function renderPrivateMode({reset=true}={}){
       f.endlessRoundCap.value=defaults.endlessRoundCap;
       if(f.clashStarts)f.clashStarts.value='on';
     }
+    if(f.experimentalDragOon)f.experimentalDragOon.checked=false;
     if(teamMode||mode==='EDGE_OF_VICTORY'){
       if(teamMode)f.teamSize.value=defaults.teamSize;
       if(teamMode)f.team.value=defaults.team;
@@ -1815,6 +1959,8 @@ function renderPrivateMode({reset=true}={}){
   privateForm.querySelector('[data-private-cap]').hidden=!endless;
   const clashRow=privateForm.querySelector('[data-private-clash]');
   if(clashRow)clashRow.hidden=!clashShown;
+  const expRow=privateForm.querySelector('[data-private-exp-dragoon]');
+  if(expRow)expRow.hidden=!siege;
   const note=mode==='EDGE_OF_VICTORY'?'The battlefield shrinks; your knight refuses to abandon the fight. Last survivor wins.':
     mode==='RESTLESS_DAY'?'Scale two castle walls and destroy the Rightful Renowner before sundown.':
     mode==='FFA'?'Every Spellblade for themselves. First to ten.':
@@ -2189,11 +2335,27 @@ function togglePracticeDrawer() {
   }
 }
 
+// A match against bots, in this browser alone, really stops while the arena menu is open: its clock, its blows and
+// bolts, its cooldowns and its sounds. A room on the server never does (GameLink.canPause). The sound comes back while
+// the Settings are open over the menu, so a volume can be set by ear.
+function syncSoloPause() {
+  const wanted = (paused || Boolean(runtime?.touchLayoutEditor?.active)) && latestSnapshot?.roomState === 'PLAYING';
+  socket.setSoloPaused(wanted);
+  const stopped = socket.soloPaused;
+  sound.hold(stopped && !settingsPanel.isOpen);
+  $('#pause-heading').textContent = stopped ? 'PAUSED' : 'ARENA MENU';
+  $('#pause-copy').textContent = stopped ? 'The match waits for you.'
+    : 'The match continues while this menu is open.';
+}
+// (put away behind another tab or window, a match against bots waits for you)
+document.addEventListener('visibilitychange', () => { if (document.hidden && socket.canPause) openPause(); });
+
 function openPause(section = 'main') {
   if(runtime?.touchLayoutEditor?.active)return; // editing is a modal control state
   if (latestSnapshot?.roomState !== 'PLAYING' || paused) return;
   if (practiceDrawerOpen) closePracticeDrawer({ resumeArena: false });
   paused = true;
+  syncSoloPause();
   practiceDirect = false;
   protectPracticeMount(true);
   runtime?.releasePointer();
@@ -2215,6 +2377,7 @@ function openPause(section = 'main') {
 }
 function closePause({ resumeArena = true } = {}) {
   paused = false;
+  syncSoloPause();
   protectPracticeMount(false);
   practiceDirect = false;
   pauseSection = 'main';
@@ -2282,7 +2445,12 @@ function applySettings() {
   screenTurn?.configure(turnOptions(settings));
   renderSoundToggles();
 }
-const siegeSelections=()=>({biBye:settings.get('loadout.bibyeSkill'),soFist:settings.get('loadout.soFistSkill'),fightFlight:settings.get('loadout.fightFlightSkill')});
+// a Skill chosen outside the Armory (the round's machine picker, or swapped from the seat) is the loadout's choice
+const SIEGE_SKILL_SETTING = Object.freeze({ biBye: 'loadout.bibyeSkill', soFist: 'loadout.soFistSkill', fightFlight: 'loadout.fightFlightSkill', dragOon: 'loadout.dragOonSkill', medescision: 'loadout.medescisionSkill' });
+function keepSiegeSkill(slot, skill) { const key = SIEGE_SKILL_SETTING[slot]; if (key && settings.get(key) !== skill) settings.set(key, skill); }
+hud.siegeSkillSelections = () => siegeSelections();
+hud.onSiegeSkillPicked = (slot, skill) => keepSiegeSkill(slot, skill);
+const siegeSelections=()=>({biBye:settings.get('loadout.bibyeSkill'),soFist:settings.get('loadout.soFistSkill'),fightFlight:settings.get('loadout.fightFlightSkill'),dragOon:settings.get('loadout.dragOonSkill'),medescision:settings.get('loadout.medescisionSkill'),medescisionInfusions:settings.get('loadout.medescisionInfusions')});
 const transmitLoadout=()=>socket.loadout(settings.get('loadout.spell'),settings.get('loadout.ultimate'),
   settings.get('loadout.preparedSpells'),siegeSelections(),settings.get('loadout.technique'));
 // Seed the solo host from the same validated settings the Armory displays, including after reload.
@@ -2292,6 +2460,8 @@ const settingsPanel = new SettingsPanel({
   store: settings,
   registry,
   device: () => (touchUi ? 'touch' : 'desktop'),
+  onOpen: () => syncSoloPause(),
+  onClose: () => syncSoloPause(),
   onOpenTouchEditor: () => {
     // Settings sometimes opens FROM the Arena Menu. Clear its actual pause
     // state, not just the visible sheet, before previewing real controls.
@@ -2322,7 +2492,7 @@ settings.onChange((change) => {
     transmitLoadout();
     renderArmory();
   }
-  if (change.id === 'loadout.bibyeSkill' || change.id === 'loadout.soFistSkill' || change.id === 'loadout.fightFlightSkill') { transmitLoadout(); renderArmory(); }
+  if (change.id === 'loadout.bibyeSkill' || change.id === 'loadout.soFistSkill' || change.id === 'loadout.fightFlightSkill' || change.id === 'loadout.dragOonSkill' || change.id === 'loadout.medescisionSkill' || change.id === 'loadout.medescisionInfusions') { transmitLoadout(); renderArmory(); }
   if (change.id === 'audio.soundtrack') {
     syncSoundscape();
   }
@@ -2366,6 +2536,15 @@ $('#end-armory').addEventListener('click', () => {
 // --- the Armory: The Spellblade's Kit, Masterstrokes, Siege Workshop and Heraldic Chamber ---
 let armoryLocation = loadArmoryLocation();
 
+// One icon to each thing he carries, and its own colour (data-kit-icon: menu.css), the same on the plaque at the left, in
+// the list and at the head of its details.
+const kitMark = (icon) => `<span class="spell-mark" data-kit-icon="${icon}" aria-hidden="true">${iconSvg(icon)}</span>`;
+function setKitIcon(host, icon) {
+  if (host.dataset.kitIcon === icon) return;
+  host.dataset.kitIcon = icon;
+  host.innerHTML = iconSvg(icon);
+}
+
 function updatePlaques() {
   const currentSpellId = settings.get('loadout.spell');
   const currentUltId = settings.get('loadout.ultimate');
@@ -2383,22 +2562,22 @@ function updatePlaques() {
   if(shortcutTech){shortcutTech.innerHTML=techGlyph;shortcutTech.title=technique?.name??'Sword';}
   if(shortcutSpell){shortcutSpell.innerHTML=spellGlyph;shortcutSpell.title=equippedSpell.name;shortcutSpell.dataset.spell=currentSpellId;}
   const techIcon = $('#plaque-icon-technique');
-  if (techIcon) techIcon.innerHTML = techGlyph;
+  if (techIcon) setKitIcon(techIcon, technique?.icon ?? 'attack');
   const techName = $('#plaque-name-technique');
   if (techName) techName.textContent = technique?.name??'None equipped';
 
   const sorceryIcon = $('#plaque-icon-sorcery');
-  if (sorceryIcon) sorceryIcon.textContent = equippedSpell.mark;
+  if (sorceryIcon) setKitIcon(sorceryIcon, equippedSpell.icon);
   const sorceryName = $('#plaque-name-sorcery');
   if (sorceryName) sorceryName.textContent = SPELLS[currentSpellId]?.label || equippedSpell.name;
 
   const masterstrokeIcon = $('#plaque-icon-masterstroke');
-  if (masterstrokeIcon) masterstrokeIcon.textContent = equippedUlt.mark;
+  if (masterstrokeIcon) setKitIcon(masterstrokeIcon, equippedUlt.icon);
   const masterstrokeName = $('#plaque-name-masterstroke');
   if (masterstrokeName) masterstrokeName.textContent = ULTIMATES[currentUltId]?.label || equippedUlt.name;
 
   const heraldryIcon = $('#plaque-icon-heraldry');
-  if (heraldryIcon) heraldryIcon.textContent = cloth.mark || '✥';
+  if (heraldryIcon) { setKitIcon(heraldryIcon, 'heraldry'); heraldryIcon.style.color = `color-mix(in srgb, ${cloth.color} 62%, #f6ecd2)`; }
   const heraldryName = $('#plaque-name-heraldry');
   if (heraldryName) heraldryName.textContent = cloth.name;
 
@@ -2454,7 +2633,7 @@ function renderInspectorLists() {
       const unavailable=Boolean(tech.disabled);
       const isJustEquipped = isEquipped && lastEquippedCategory === 'technique' && lastEquippedItemId === tech.id;
       return compactEquipmentRow(`<button type="button" class="spell-card${isSelected ? ' selected' : ''}${isEquipped ? ' equipped' : ''}${isJustEquipped ? ' just-equipped' : ''}${unavailable ? ' disabled' : ''}" role="radio" aria-checked="${isEquipped}" data-technique="${tech.id}" ${unavailable ? 'aria-disabled="true"' : ''}>
-        <span class="spell-mark">${tech.mark}</span><span class="spell-name">${escapeHtml(tech.name)}</span>${isEquipped ? '<i>EQUIPPED</i>' : (unavailable ? '<i>UNAVAILABLE</i>' : '')}
+        ${kitMark(tech.icon)}<span class="spell-name">${escapeHtml(tech.name)}</span>${isEquipped ? '<i>EQUIPPED</i>' : (unavailable ? '<i>UNAVAILABLE</i>' : '')}
         <small>${escapeHtml(ARMORY_SUMMARIES[tech.id] ?? tech.line)}</small></button>`,tech.id,'technique',tech.name);
     }).join('');
   }
@@ -2470,7 +2649,7 @@ function renderInspectorLists() {
       const isSelected = spell.id === armoryLocation.highlightedItem && armoryLocation.category === 'sorcery';
       const isJustEquipped = spell.equipped && lastEquippedCategory === 'sorcery' && lastEquippedItemId === spell.id;
       return compactEquipmentRow(`<button type="button" class="spell-card${isSelected ? ' selected' : ''}${spell.equipped ? ' equipped' : ''}${isJustEquipped ? ' just-equipped' : ''}" role="radio" aria-checked="${spell.equipped}" data-spell="${spell.id}">
-        <span class="spell-mark">${spell.mark}</span><span class="spell-name">${escapeHtml(spell.name)}</span>${spell.equipped ? '<i>EQUIPPED</i>' : ''}
+        ${kitMark(spell.icon)}<span class="spell-name">${escapeHtml(spell.name)}</span>${spell.equipped ? '<i>EQUIPPED</i>' : ''}
         <small>${escapeHtml(ARMORY_SUMMARIES[spell.id] ?? spell.line)}</small></button>`,spell.id,'sorcery',spell.name);
     }).join('');
   }
@@ -2486,7 +2665,7 @@ function renderInspectorLists() {
       const isSelected = u.id === armoryLocation.highlightedItem && armoryLocation.category === 'masterstroke';
       const isJustEquipped = u.equipped && lastEquippedCategory === 'masterstroke' && lastEquippedItemId === u.id;
       return compactEquipmentRow(`<button type="button" class="spell-card ultimate-card${isSelected ? ' selected' : ''}${u.equipped ? ' equipped' : ''}${isJustEquipped ? ' just-equipped' : ''}" role="radio" aria-checked="${u.equipped}" data-ultimate="${u.id}">
-        <span class="spell-mark">${u.mark}</span><span class="spell-name">${escapeHtml(u.name)}</span>${u.equipped ? '<i>EQUIPPED</i>' : ''}
+        ${kitMark(u.icon)}<span class="spell-name">${escapeHtml(u.name)}</span>${u.equipped ? '<i>EQUIPPED</i>' : ''}
         <small>${escapeHtml(ARMORY_SUMMARIES[u.id] ?? u.line)}</small></button>`,u.id,'masterstroke',u.name);
     }).join('');
   }
@@ -2502,7 +2681,7 @@ function updateInspectorDetailCard() {
   if (cat === 'technique') {
     const tech = SWORD_TECHNIQUES.find((t) => t.id === id) || SWORD_TECHNIQUES[0];
     const factsText = typeof tech.facts === 'function' ? tech.facts(GAME) : tech.facts;
-    $('#inspector-card-mark').textContent = tech.mark;
+    setKitIcon($('#inspector-card-mark'), tech.icon);
     $('#inspector-card-name').textContent = tech.name;
     $('#inspector-card-desc').textContent = tech.line;
     $('#inspector-card-facts').textContent = factsText;
@@ -2525,7 +2704,7 @@ function updateInspectorDetailCard() {
   } else if (cat === 'sorcery') {
     const spell = view.spells.find((s) => s.id === id) || view.spells[0];
     const isEquipped = settings.get('loadout.spell') === spell.id;
-    $('#inspector-card-mark').textContent = spell.mark;
+    setKitIcon($('#inspector-card-mark'), spell.icon);
     $('#inspector-card-name').textContent = spell.name;
     $('#inspector-card-desc').textContent = spell.line;
     $('#inspector-card-facts').textContent = spell.facts;
@@ -2539,7 +2718,7 @@ function updateInspectorDetailCard() {
   } else if (cat === 'masterstroke') {
     const ult = view.ultimates.find((u) => u.id === id) || view.ultimates[0];
     const isEquipped = settings.get('loadout.ultimate') === ult.id;
-    $('#inspector-card-mark').textContent = ult.mark;
+    setKitIcon($('#inspector-card-mark'), ult.icon);
     $('#inspector-card-name').textContent = ult.name;
     $('#inspector-card-desc').textContent = ult.line;
     $('#inspector-card-facts').textContent = ult.facts;
@@ -2788,20 +2967,18 @@ function closeInspector() {
   if (backBtn && armoryLocation.region === 'kit') backBtn.textContent = '← MAIN MENU';
 }
 
+// the workshop demonstrates every machine's Skills but a prototype's
+const siegeHasWorkshopDemo = (machineId) => !isExperimentalSiegeMachine(machineId);
 function updateSiegePreviewUI(skillId, unavailableSkill=null) {
   const button=$('#siege-preview-stop');
   const hint=$('#siege-preview-hint');
   if(button)button.hidden=!skillId;
   if(hint) {
-    if(unavailableSkill==='hellpingHand'||unavailableSkill==='ramFingerFlick'){
-      hint.textContent=menuScene?.siegeWorkshop?.inFlight?.has('soFist')
-        ?'LOADING ARGON V26 ARTICULATED HAND FOR PREVIEW…'
-        :'ARGON ANIMATION UNAVAILABLE · VERIFY THE V26 GLB WAS DEPLOYED.';
-      return;
-    }
+    if(unavailableSkill){hint.textContent='NO DEMONSTRATION FOR THIS ONE.';return;}
     const names={
       boltToTheOccasion:'BOLT TO THE OCCASION',
       coldHowTouching:'COLD, HOW TOUCHING',
+      lookAroundAndFindOut:'LOOK AROUND AND FIND OUT',
       beatToThePunch:'BEAT TO THE PUNCH',
       hellpingHand:'HELLPING HAND',
       ramFingerFlick:'FINGER FLICK',
@@ -2809,40 +2986,60 @@ function updateSiegePreviewUI(skillId, unavailableSkill=null) {
       fireAwayRightHere:"FIRE AWAY? I'M RIGHT HERE",
       narrowToOne:'NARROW TO ONE',
       doNotStopMyAscension:'DO NOT STOP MY ASCENSION',
+      dontTakeItOut:"DON'T TAKE IT OUT!",
+      spearerOfBadNews:'SPEARER OF BAD NEWS',
+      infucision:'INFUCISION',
+      razeThePasture:'RAZE THE PASTURE',
+      flightLikeHell:'FLIGHT LIKE HELL',
+      campFire:'CAMP FIRE',
+      brimmingWithPotential:'BRIMMING WITH POTENTIAL',
     };
     hint.textContent=skillId ? `DEMONSTRATING ${names[skillId]??'SKILL'} · TAP AGAIN TO REPLAY`
-      :'SELECT A SKILL TO WATCH ITS WORKSHOP DEMONSTRATION.';
+        :'SELECT A SKILL TO WATCH ITS WORKSHOP DEMONSTRATION.';
   }
 }
 
-function prepareSiegeSkillReorder(skillId) {
+// Where each machine's Skills stand in its list, as last arranged (the same upkeep as the Armory's equipment lists).
+const siegeSkillOrder = new Map();
+const siegeSkillsInOrder = (machineId, skills) => {
+  const order = siegeSkillOrder.get(machineId);
+  if (!order) return skills;
+  const at = (skill) => { const i = order.indexOf(skill.id); return i < 0 ? order.length : i; };
+  return [...skills].sort((a, b) => at(a) - at(b));
+};
+
+// The chosen Skill takes the place nearest the middle of what the player can see, and the others make room for it. The
+// list itself is never scrolled: what they were looking at stays where it was (as in the Spellblade's Armory).
+function prepareSiegeSkillReorder(machineId, skillId) {
   const list=$('#armory-siege-machines');
   const scroll=$('#armory-siege .siege-inspector-scroll');
   if(!list||!scroll)return () => {};
-  const before=new Map([...list.querySelectorAll('[data-siege-skill]')]
-    .map(node=>[node.dataset.siegeSkill,node.getBoundingClientRect()]));
+  const rows=[...list.querySelectorAll('.siege-equipment-row')];
+  const idOf=row=>row.querySelector('[data-siege-skill]')?.dataset.siegeSkill;
+  const before=new Map(rows.map(row=>[idOf(row),row.getBoundingClientRect()]));
   const scrollTop=scroll.scrollTop;
+  const box=scroll.getBoundingClientRect();
+  const middle=(box.top+box.bottom)/2;
+  const seen=rows.filter(row=>{const r=before.get(idOf(row));return r.top>=box.top-2&&r.bottom<=box.bottom+2;});
+  const off=row=>{const r=before.get(idOf(row));return Math.abs((r.top+r.bottom)/2-middle);};
+  const place=seen.sort((a,b)=>off(a)-off(b))[0];
+  const order=rows.map(idOf);
+  const from=order.indexOf(skillId),to=place?order.indexOf(idOf(place)):-1;
+  if(from>=0&&to>=0){order.splice(from,1);order.splice(to,0,skillId);}
+  siegeSkillOrder.set(machineId,order);
+  const wasFocused=list.contains(document.activeElement);
   const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
   return () => {
     scroll.scrollTop=scrollTop;
-    const cards=[...list.querySelectorAll('[data-siege-skill]')];
-    const chosen=cards.find(card=>card.dataset.siegeSkill===skillId);
-    if(!chosen)return;
-    const rect=chosen.getBoundingClientRect();
-    const box=scroll.getBoundingClientRect();
-    const goal=Math.max(0,Math.min(scroll.scrollHeight-scroll.clientHeight,
-      scroll.scrollTop+rect.bottom-box.bottom+18));
-    if(!reduced)for(const card of cards) {
-      const first=before.get(card.dataset.siegeSkill);
-      if(!first)continue;
-      const dy=first.top-card.getBoundingClientRect().top;
-      if(Math.abs(dy)>.5)card.animate([
-        {transform:`translateY(${dy}px) scale(1)`},
-        {transform:'translateY(0) scale(1)'},
-      ],{duration:420,easing:'cubic-bezier(.2,.74,.25,1)'});
+    for(const row of list.querySelectorAll('.siege-equipment-row')) {
+      const chosen=idOf(row)===skillId;
+      if(chosen&&wasFocused)row.querySelector('[data-siege-skill]')?.focus({preventScroll:true});
+      const first=before.get(idOf(row));
+      const dy=first?first.top-row.getBoundingClientRect().top:0;
+      if(reduced||Math.abs(dy)<.5)continue;
+      row.animate([{transform:`translateY(${dy}px)`},{transform:'translateY(0)'}],
+        {duration:chosen?460:400,easing:'cubic-bezier(.2,.74,.25,1)'});
     }
-    if(Math.abs(goal-scroll.scrollTop)>1)
-      scroll.scrollTo({top:goal,behavior:reduced?'instant':'smooth'});
   };
 }
 
@@ -2859,6 +3056,17 @@ function renderSiegeDetailBody(container, item) {
 }
 
 let siegeSkillDetailId = null;
+
+/** Infucision's infusion choices: shown only inside its information panel. */
+function medescisionInfusionPickerHtml() {
+  const inf = medescisionInfusionView(settings.get('loadout.medescisionInfusions'));
+  return `<section class="medescision-infusions" aria-label="Infucision infusions">
+    <h5>${escapeHtml(inf.heading)}</h5><p>${escapeHtml(inf.note)}</p>
+    <div class="medescision-infusion-grid">${inf.options.map((o) => `<button type="button" class="medescision-infusion${o.order ? ' chosen' : ''}" data-medescision-infusion="${o.id}" aria-label="${escapeHtml(o.name)}${o.order ? `, loads ${o.order}` : ''}" aria-pressed="${Boolean(o.order)}">
+      <span class="infusion-name">${escapeHtml(o.name)}</span>${o.order ? `<b aria-label="loads ${o.order}">${o.order}</b>` : ''}
+      <small><em>Enemy</em> ${escapeHtml(o.enemy)}</small><small><em>Ally</em> ${escapeHtml(o.ally)}</small><small class="infusion-stack"><em>Stacked</em> ${escapeHtml(o.stack)}</small></button>`).join('')}</div>
+  </section>`;
+}
 let siegeSkillDetailReturnFocus = null;
 let siegeAbilityDetailId = null;
 let siegeAbilityDetailReturnFocus = null;
@@ -2888,7 +3096,7 @@ function setSiegeAbilityDetail(abilityId, machineId = armoryLocation.siegeMachin
     return;
   }
   if (siegeSkillDetailId) setSiegeSkillDetail(null);
-  const machine = siegeArmoryView(siegeSelections()).find((item) => item.id === machineId);
+  const machine = siegeArmoryView(siegeSelections(), { experimental: isExperimentalSiegeMachine(machineId) }).find((item) => item.id === machineId);
   const ability = machine?.attacks?.find((atk) => atk.id === abilityId);
   if (!ability) {
     setSiegeAbilityDetail(null);
@@ -2924,7 +3132,7 @@ function setSiegeSkillDetail(skillId, machineId = armoryLocation.siegeMachine) {
     return;
   }
   if (siegeAbilityDetailId) setSiegeAbilityDetail(null);
-  const machine = siegeArmoryView(siegeSelections()).find((item) => item.id === machineId);
+  const machine = siegeArmoryView(siegeSelections(), { experimental: isExperimentalSiegeMachine(machineId) }).find((item) => item.id === machineId);
   const skill = machine?.skills?.find((s) => s.id === skillId);
   if (!skill) {
     setSiegeSkillDetail(null);
@@ -2937,6 +3145,7 @@ function setSiegeSkillDetail(skillId, machineId = armoryLocation.siegeMachine) {
     statusEl.classList.toggle('available', !skill.equipped);
   }
   renderSiegeDetailBody($('#siege-skill-detail-desc'), skill);
+  if (machineId === 'medescision' && skill.id === 'infucision') $('#siege-skill-detail-desc').insertAdjacentHTML('beforeend', medescisionInfusionPickerHtml());
   const equipBtn = $('#siege-skill-detail-equip');
   if (equipBtn) {
     equipBtn.hidden = Boolean(skill.equipped);
@@ -2945,6 +3154,7 @@ function setSiegeSkillDetail(skillId, machineId = armoryLocation.siegeMachine) {
   }
   const demoBtn = $('#siege-skill-detail-demo');
   if (demoBtn) {
+    demoBtn.hidden = !siegeHasWorkshopDemo(machineId);
     demoBtn.dataset.siegeMachine = machineId;
     demoBtn.dataset.siegeSkill = skill.id;
   }
@@ -2961,6 +3171,20 @@ function updateSiegeWorkshopStageUI(status) {
   const statusText = $('#siege-model-status-text');
   const retryBtn = $('#siege-model-retry');
   if (!stage || !status?.id) return;
+  if (status.id === 'dragOon' || status.id === 'medescision') {
+    if (img) img.hidden = true;
+    stage.classList.remove('is-static-preview');
+    if (statusBox) {
+      // (the note goes once the machine's model stands)
+      statusBox.hidden = Boolean(status.firstFrameReady);
+      if (statusText) {
+        const name = status.id === 'medescision' ? 'Medescision' : 'DRAG-OON';
+        statusText.textContent = status.loadState === 'error' ? `${name} failed to load` : `Loading ${name}…`;
+      }
+      if (retryBtn) retryBtn.hidden = status.loadState !== 'error';
+    }
+    return;
+  }
   const previewPath = appUrl(`/client/assets/props/siege-portraits/workshop-${status.id}.webp`);
   if (img) {
     if (img.dataset.machine !== status.id) {
@@ -2998,6 +3222,9 @@ function renderSiegeWorkshop(machineId = 'soFist') {
     const isCurrent = tab.dataset.siegeTab === machineId;
     tab.classList.toggle('selected', isCurrent);
     tab.setAttribute('aria-pressed', String(isCurrent));
+    // (on a narrow screen the row of machines is swiped across: the chosen one glides to its middle)
+    const row = tab.parentElement;
+    if (isCurrent && row.scrollWidth > row.clientWidth + 1) row.scrollTo({ left: tab.offsetLeft - row.offsetLeft - (row.clientWidth - tab.offsetWidth) / 2, behavior: switched ? 'smooth' : 'instant' });
   }
 
   menuScene?.siegeWorkshop?.selectMachine(machineId);
@@ -3009,10 +3236,14 @@ function renderSiegeWorkshop(machineId = 'soFist') {
   }
 
   const selections = siegeSelections();
-  const machines = siegeArmoryView(selections);
+  const machines = siegeArmoryView(selections, { experimental: isExperimentalSiegeMachine(machineId) });
   const m = machines.find((item) => item.id === machineId) || machines[0];
 
   $('#siege-title').textContent = m.name;
+  // (Medescision's Skill is on the Dash key, E by default; the other machines' on Siege Skill, U)
+  const skillKey = keyLabel(settings.allBindings()?.[machineId === 'medescision' ? 'dash' : 'siegeSkill']?.[0] ?? (machineId === 'medescision' ? 'KeyE' : 'KeyU'));
+  const skillsHeading = $('#siege-skills-heading');
+  if (skillsHeading) skillsHeading.textContent = `SIEGE SKILLS · ${skillKey}`;
   $('#siege-subtitle').textContent = m.subtitle;
   $('#siege-overview-text').textContent = m.overview || m.preview;
   $('#siege-facts-pill').textContent = m.facts;
@@ -3031,8 +3262,7 @@ function renderSiegeWorkshop(machineId = 'soFist') {
   }
   if (siegeAbilityDetailId) setSiegeAbilityDetail(siegeAbilityDetailId, m.id);
 
-  const sortedSkills=[...m.skills.filter(skill=>!skill.equipped),
-    ...m.skills.filter(skill=>skill.equipped)];
+  const sortedSkills=siegeSkillsInOrder(m.id,m.skills);
   $('#armory-siege-machines').innerHTML = `
     <article class="siege-armory-card">
       <div class="armory-spells" role="radiogroup" aria-label="${m.name} Skills">
@@ -3147,7 +3377,7 @@ function renderPreparedArmory() {
   const change = (slot, to, way, label) => to ? `<button type="button" class="prepared-turn" data-prepared-slot="${slot.slot}" data-prepared-to="${to}" data-way="${way}" aria-label="Slot ${slot.key}: ${label} ${escapeHtml(SPELLS[to].label)}">${way === 'previous' ? '‹' : '›'}</button>` : '';
   root.innerHTML = '<p class="armory-slot">PREPARED SPELLS</p><p class="panel-copy">During Chivalry, tap Q to cast. Hold Q briefly, then press 1, 2 or 3 to choose and cast (Q can be let go first). During startup, choosing only preselects. The starting spell is marked ★.</p>'
     + '<div class="prepared-slots">' + preparedArmoryView(starting, prepared).map((slot) => `<div class="prepared-slot spell-card${slot.starting ? ' equipped' : ''}" data-spell="${slot.id}">
-      <kbd>${slot.key}</kbd><span class="spell-mark">${slot.mark}</span><span class="spell-name">${escapeHtml(slot.name)}</span>
+      <kbd>${slot.key}</kbd>${kitMark(slot.icon)}<span class="spell-name">${escapeHtml(slot.name)}</span>
       ${slot.starting ? '<i>★ STARTING</i>' : `<span class="prepared-turns">${change(slot, slot.previous, 'previous', 'change to')}${change(slot, slot.next, 'next', 'change to')}</span>`}</div>`).join('') + '</div>';
 }
 
@@ -3218,6 +3448,16 @@ $('#siege-ability-detail-demo')?.addEventListener('click', (event) => {
   updateSiegePreviewUI(started ? skill : null, started ? null : skill);
 });
 
+$('#siege-skill-detail-desc')?.addEventListener('click', (event) => {
+  const infusion = event.target.closest('[data-medescision-infusion]');
+  if (!infusion) return;
+  const id = infusion.dataset.medescisionInfusion;
+  settings.set('loadout.medescisionInfusions', toggleMedescisionInfusion(settings.get('loadout.medescisionInfusions'), id));
+  // the panel stays open; the settings change re-renders it in place, so hand focus back to the same choice
+  if (siegeSkillDetailId) setSiegeSkillDetail(siegeSkillDetailId, armoryLocation.siegeMachine);
+  $(`#siege-skill-detail-desc [data-medescision-infusion="${id}"]`)?.focus({ preventScroll: true });
+});
+
 $('#armory-siege-machines').addEventListener('click', (event) => {
   const infoBtn = event.target.closest('[data-siege-skill-info]');
   if (infoBtn) {
@@ -3230,15 +3470,18 @@ $('#armory-siege-machines').addEventListener('click', (event) => {
   if (!button || button.disabled) return;
   const setting = button.dataset.siegeMachine === 'biBye' ? 'loadout.bibyeSkill' :
     button.dataset.siegeMachine === 'soFist' ? 'loadout.soFistSkill' :
-    button.dataset.siegeMachine === 'fightFlight' ? 'loadout.fightFlightSkill' : null;
+    button.dataset.siegeMachine === 'fightFlight' ? 'loadout.fightFlightSkill' :
+    button.dataset.siegeMachine === 'dragOon' ? 'loadout.dragOonSkill' :
+    button.dataset.siegeMachine === 'medescision' ? 'loadout.medescisionSkill' : null;
   if (setting) {
-    const motion=prepareSiegeSkillReorder(button.dataset.siegeSkill);
+    const motion=prepareSiegeSkillReorder(button.dataset.siegeMachine,button.dataset.siegeSkill);
     settings.set(setting, button.dataset.siegeSkill);
     renderSiegeWorkshop(armoryLocation.siegeMachine);
     motion();
-    const started=menuScene?.siegeWorkshop?.playPreview(button.dataset.siegeSkill)===true;
+    const prototype=!siegeHasWorkshopDemo(button.dataset.siegeMachine);
+    const started=!prototype&&menuScene?.siegeWorkshop?.playPreview(button.dataset.siegeSkill)===true;
     updateSiegePreviewUI(started?button.dataset.siegeSkill:null,
-      started?null:button.dataset.siegeSkill);
+      started?null:(prototype?null:button.dataset.siegeSkill));
   }
 });
 
@@ -3252,7 +3495,7 @@ $('#siege-skill-detail-back')?.addEventListener('click', () => {
 $('#siege-skill-detail-demo')?.addEventListener('click', (event) => {
   const btn = event.currentTarget;
   const skillId = btn.dataset.siegeSkill;
-  if (!skillId) return;
+  if (!skillId || !siegeHasWorkshopDemo(armoryLocation.siegeMachine)) return;
   const started = menuScene?.siegeWorkshop?.playPreview(skillId) === true;
   updateSiegePreviewUI(started ? skillId : null, started ? null : skillId);
 });
@@ -3263,7 +3506,9 @@ $('#siege-skill-detail-equip')?.addEventListener('click', (event) => {
   const skillId = btn.dataset.siegeSkill;
   const setting = machineId === 'biBye' ? 'loadout.bibyeSkill' :
     machineId === 'soFist' ? 'loadout.soFistSkill' :
-    machineId === 'fightFlight' ? 'loadout.fightFlightSkill' : null;
+    machineId === 'fightFlight' ? 'loadout.fightFlightSkill' :
+    machineId === 'dragOon' ? 'loadout.dragOonSkill' :
+    machineId === 'medescision' ? 'loadout.medescisionSkill' : null;
   if (setting && skillId) {
     settings.set(setting, skillId);
     renderSiegeWorkshop(armoryLocation.siegeMachine);
@@ -3514,6 +3759,10 @@ rematchButton.addEventListener('click', () => {
   rematchCopy.textContent = 'Rematch vote cast. Waiting for the others…';
 });
 $('#leave').addEventListener('click', () => returnToMenu());
+$('#end-setup').addEventListener('click', () => {
+  const setup = SOLO_SETUP[latestSnapshot?.mode];
+  returnToMenu({ then: setup?.[1] ?? null });
+});
 
 let preparingSiege=false;
 // Rebuild only when MACHINE changes, never on every 30Hz room snapshot.
@@ -3559,17 +3808,117 @@ function practiceOneHitCommand(command){
   socket.practiceOneHit(command);
 }
 const HOSTILE_SKILL_SLOTS=Object.freeze({
-  'bi-bye-llista':'biBye','so-fist-ication':'soFist','fight-and-flight':'fightFlight','valkyrie':'fightFlight',
+  'bi-bye-llista':'biBye','so-fist-ication':'soFist','fight-and-flight':'fightFlight','valkyrie':'fightFlight','medescision':'medescision','drag-oon':'dragOon',
 });
 function updateHostileSkillChoices(machine,active=null){
   const select=$('#practice-hostile-skill'),slot=HOSTILE_SKILL_SLOTS[machine];
   if(!select||!slot||select.dataset.machine===machine)return;
-  const choices=machine==='valkyrie'?[['doNotStopMyAscension','DO NOT STOP MY ASCENSION!']]:[['auto','TACTICAL · AUTOMATIC'],
+  const choices=machine==='valkyrie'?[['doNotStopMyAscension','DO NOT STOP MY ASCENSION!']]:[['auto',machine==='drag-oon'?'TACTICAL · FLIGHT LIKE HELL':'TACTICAL · AUTOMATIC'],
     ...SIEGE_SKILL_OPTIONS[slot].map(id=>[id,SIEGE_SKILL_NAMES[id].toUpperCase()])];
   select.replaceChildren(...choices.map(([value,label])=>new Option(label,value)));
   select.value=active?.skill&&choices.some(([id])=>id===active.skill)?active.skill:choices[0][0];
   select.disabled=machine==='valkyrie';
   select.dataset.machine=machine;
+}
+const PRACTICE_SKILL_ICON=Object.freeze({
+  boltToTheOccasion:'boltToTheOccasion',
+  coldHowTouching:'coldHowTouching',
+  lookAroundAndFindOut:'lookAroundAndFindOut',
+  beatToThePunch:'beatToThePunch',
+  longArmToTheJaw:'longArmToTheJaw',
+  hellpingHand:'hellpingHand',
+  fireAwayRightHere:'fireAway',
+  narrowToOne:'narrowToOne',
+  doNotStopMyAscension:'doNotStopMyAscension',
+  dontTakeItOut:'dontTakeItOut',
+  spearerOfBadNews:'spearerOfBadNews',
+  infucision:'infucision',
+  razeThePasture:'razeThePasture',
+  flightLikeHell:'flightLikeHell',
+  brimmingWithPotential:'brimmingWithPotential',
+});
+const isPlayerPracticeMachine = (m) =>
+  Boolean(m && !m.retired && m.mode !== 'DESTROYED' && (m.health ?? 0) > 0 && !m.hostilePractice && !String(m.id ?? '').startsWith('hostile-'));
+
+function syncPracticeSiegeSkillChooser(machineType){
+  const list=$('#practice-siege-skill-choices');
+  const note=$('#practice-siege-skill-note');
+  if(!list)return;
+  const slot=SIEGE_SLOT_BY_MACHINE[machineType];
+  const options=slot?SIEGE_SKILL_OPTIONS[slot]??[]:[];
+  const raw=machineType==='medescision'?latestSnapshot?.medescision:
+    machineType==='drag-oon'?latestSnapshot?.dragOon:
+    machineType==='fight-and-flight'?latestSnapshot?.fightFlight:
+    machineType==='so-fist-ication'?latestSnapshot?.soFistication:
+    latestSnapshot?.bibyeBallista;
+  const live=isPlayerPracticeMachine(raw)?raw:null;
+  const liveRaw=live?(machineType==='medescision'?live.skillId:live.skill?.id):null;
+  const active=canonicalSiegeSkillId(slot,liveRaw??siegeSelections()[slot]??options[0]);
+  const armoryEntry=siegeArmoryView(siegeSelections(),{experimental:true}).find(m=>m.id===slot);
+  if(list.dataset.machine!==machineType){
+    list.dataset.machine=machineType;
+    list.replaceChildren(...options.map(id=>{
+      const skillMeta=armoryEntry?.skills?.find(s=>s.id===id);
+      const btn=document.createElement('button');
+      btn.type='button';
+      btn.className='practice-skill-choice';
+      btn.setAttribute('role','radio');
+      btn.dataset.practiceSkill=id;
+      btn.title=skillMeta?.summary??SIEGE_SKILL_NAMES[id]??id;
+      btn.innerHTML=`<span class="practice-skill-icon">${iconSvg(PRACTICE_SKILL_ICON[id]??skillMeta?.icon??'siegeSkill')}</span><span class="practice-skill-name"></span>`;
+      btn.querySelector('.practice-skill-name').textContent=SIEGE_SKILL_NAMES[id]??id;
+      return btn;
+    }));
+  }
+  for(const btn of list.querySelectorAll('[data-practice-skill]')){
+    const chosen=btn.dataset.practiceSkill===active;
+    btn.classList.toggle('chosen',chosen);
+    btn.setAttribute('aria-checked',String(chosen));
+  }
+  if(note){
+    const chosenMeta=armoryEntry?.skills?.find(s=>s.id===active);
+    note.textContent=chosenMeta?.summary??SIEGE_SKILL_NAMES[active]??'';
+  }
+}
+const pendingDragOonControls=new Map();
+function markPendingDragOon(key,val){pendingDragOonControls.set(key,{val:String(val),until:performance.now()+3500});}
+function syncPracticeDragOonPanel(drag){
+  const panel=$('#practice-dragoon-config');
+  const machineType=$('#practice-siege-type')?.value;
+  if(!panel)return;
+  const liveDrag=drag&&!drag.retired?drag:null;
+  panel.hidden=!(machineType==='drag-oon'||liveDrag);
+  if(panel.hidden)return;
+  const now=performance.now();
+  const applySelect=(id,val)=>{
+    const el=$(id);if(!el||val===undefined||val===null)return;
+    const p=pendingDragOonControls.get(id);
+    if(p&&now<p.until)return;
+    pendingDragOonControls.delete(id);
+    if(el.value!==String(val))el.value=String(val);
+  };
+  if(liveDrag){
+    applySelect('#practice-dragoon-skill',liveDrag.skill?.id);
+    applySelect('#practice-dragoon-cap',liveDrag.passengerCapacity??4);
+    for(const sel of panel.querySelectorAll('[data-dragoon-infusion]')){
+      const elName=sel.dataset.dragoonInfusion;
+      const tier=liveDrag.infusions?.tiers?.[elName]??0;
+      const key='inf:'+elName;
+      const p=pendingDragOonControls.get(key);
+      if(p&&now<p.until)continue;
+      pendingDragOonControls.delete(key);
+      if(sel.value!==String(tier))sel.value=String(tier);
+    }
+    const status=$('#practice-dragoon-status');
+    if(status){
+      const tiers=Object.entries(liveDrag.infusions?.tiers??{}).filter(([,t])=>t>0).map(([k,t])=>`${k.toUpperCase()} ${t===2?'II':'I'}`);
+      status.textContent=`HULL ${Math.ceil(liveDrag.health)}/${liveDrag.maxHealth} · FUEL ${Math.round(liveDrag.fuel??0)}/${Math.round(liveDrag.effectiveFuelMax??100)} · HEAT ${Math.round(liveDrag.heat??0)} · ${(SIEGE_SKILL_NAMES[liveDrag.skill?.id]??liveDrag.skill?.id??'NONE').toUpperCase()}${tiers.length?' · '+tiers.join(' + '):''}`;
+    }
+  }else{
+    applySelect('#practice-dragoon-skill',siegeSelections().dragOon);
+    const status=$('#practice-dragoon-status');
+    if(status)status.textContent='Build DRAG-OON above to test fuel, heat, overheat penalties, infusions, and scenarios.';
+  }
 }
 function updateInspectionControls() {
   const destinationWorld = latestSnapshot?.mode === 'PRACTICE' && !latestSnapshot.tutorial ? latestSnapshot.worldId : null;
@@ -3596,7 +3945,12 @@ function updateInspectionControls() {
   const machineType=$('#practice-siege-type').value;
   const ram=machineType==='so-fist-ication';
   const flight=machineType==='fight-and-flight';
-  const machine=Boolean(flight?latestSnapshot?.fightFlight:ram?latestSnapshot?.soFistication:latestSnapshot?.bibyeBallista);
+  const dragOon=machineType==='drag-oon';
+  const medescision=machineType==='medescision';
+  const liveDrag=isPlayerPracticeMachine(latestSnapshot?.dragOon)?latestSnapshot.dragOon:null;
+  const machine=isPlayerPracticeMachine(medescision?latestSnapshot?.medescision:dragOon?liveDrag:flight?latestSnapshot?.fightFlight:ram?latestSnapshot?.soFistication:latestSnapshot?.bibyeBallista);
+  syncPracticeDragOonPanel(liveDrag);
+  syncPracticeSiegeSkillChooser(machineType);
   const name=practiceSiegeCopy(machineType)?.name??'BI-BYE-LLISTA';
   renderPracticeSiegeStory(machineType);
   for(const action of ['build','rebuild','dismantle'])$('#practice-'+action+'-bibye').textContent=preparingSiege&&action!=='dismantle'?'PREPARING CARRIAGE…':action.toUpperCase()+(action==='build'?' A ':' ')+name;
@@ -3688,20 +4042,37 @@ function updateInspectionControls() {
     }
   }
   // Restore per-operator state *after* the generic Practice button policy.
-  const occupied=machineChoice==='bi-bye-llista'?Boolean(latestSnapshot?.bibyeBallista):
-    machineChoice==='so-fist-ication'?Boolean(latestSnapshot?.soFistication):
-    Boolean(latestSnapshot?.fightFlight);
   const frozen=socket.inspectionFrozen&&!socket.inspectionAvailable;
-  $('#practice-hostile-spawn').disabled=Boolean(hostile||occupied||frozen);
+  $('#practice-hostile-spawn').disabled=Boolean(hostile||frozen);
   $('#practice-hostile-reset').disabled=Boolean(!hostile||frozen);
   $('#practice-hostile-remove').disabled=Boolean(!hostile||frozen);
-  if(hostileStatus&&!hostile&&occupied)hostileStatus.textContent='Machine already present. Dismantle it before summoning.';
   if(shared&&latestSnapshot?.sharedPracticeHostId!==socket.playerId){
     const hostTools=['practice-passive','practice-guarding','practice-fight','practice-sorcery','practice-melee','practice-runner',
       'practice-spellblade','practice-ultimate-knight','practice-st-perry','practice-canonization','practice-remove',
       'practice-build-bibye','practice-rebuild-bibye','practice-dismantle-bibye',
       'practice-hostile-spawn','practice-hostile-reset','practice-hostile-remove'];
     for(const id of hostTools){const button=$('#'+id);if(button)button.disabled=true;}
+  }
+  // the ally's buttons: only CALL until he is here; his behaviour shown pressed
+  {
+    const squire=latestSnapshot?.players?.find(p=>p.practiceAlly);
+    const host=!shared||latestSnapshot?.sharedPracticeHostId===socket.playerId;
+    $('#practice-ally-call').textContent=squire?'ALLY · RECALL SQUIRE LOWE LEE':'ALLY · SQUIRE LOWE LEE';
+    $('#practice-ally-call').disabled=!host||frozen;
+    // (his menu shows once he is here)
+    for(const id of ['follow','stay','wound','remove']){const b=$('#practice-ally-'+id);if(b){b.hidden=!squire;b.disabled=!squire||!host||frozen;}}
+    for(const id of ['follow','stay']){const b=$('#practice-ally-'+id);b?.setAttribute('aria-pressed',String(squire?.practiceAlly?.behavior===id));b?.classList.toggle('practice-primary-btn',squire?.practiceAlly?.behavior===id);}
+  }
+  // PLOT ARMOR: the knight's own, so a Shared Practice guest may wear it too (the room's word on it shown)
+  {
+    const me=latestSnapshot?.players?.find(p=>p.id===socket.playerId);
+    const on=Boolean(me?.plotArmor),armor=$('#practice-plot-armor');
+    if(armor){
+      armor.textContent=on?'PLOT ARMOR · ON':'PLOT ARMOR · OFF';
+      armor.setAttribute('aria-pressed',String(on));
+      armor.classList.toggle('practice-primary-btn',on);
+      armor.disabled=frozen;
+    }
   }
   // The generic Practice button policy above may re-enable buttons inside
   // expandable sections. Restore Shared Practice host authority LAST, for
@@ -3767,17 +4138,60 @@ for(const action of ['spawn','reset','remove'])$('#practice-hostile-'+action)?.a
   const skill=$('#practice-hostile-skill')?.value??'auto';
   socket.send({type:'practiceSiegeOpponent',action,machine,difficulty,skill});
 });
+$('#practice-siege-skill-choices')?.addEventListener('click',event=>{
+  const btn=event.target.closest?.('[data-practice-skill]');
+  if(!btn||latestSnapshot?.mode!=='PRACTICE')return;
+  const machine=$('#practice-siege-type')?.value,slot=SIEGE_SLOT_BY_MACHINE[machine],skill=btn.dataset.practiceSkill;
+  if(!slot||!skill)return;
+  keepSiegeSkill(slot,skill);
+  if(machine==='drag-oon')markPendingDragOon('#practice-dragoon-skill',skill);
+  socket.send({type:'practiceSelectSiegeSkill',machine,skill});
+  syncPracticeSiegeSkillChooser(machine);
+});
 for(const action of ['build','rebuild','dismantle'])$('#practice-'+action+'-bibye').addEventListener('click',async()=>{
   if(preparingSiege)return;const machine=$('#practice-siege-type').value,room=latestSnapshot?.roomCode;
-  if((machine==='so-fist-ication'||machine==='fight-and-flight')&&action!=='dismantle'){
+  if((machine==='so-fist-ication'||machine==='fight-and-flight'||machine==='drag-oon')&&action!=='dismantle'){
     preparingSiege=true;updateInspectionControls();$('#practice-siege-type').disabled=true;$('#practice-siege-status').hidden=false;$('#practice-siege-status').textContent='Preparing carriage…';
-    const loaded=machine==='fight-and-flight'?await runtime.flightRenderer?.load():await runtime.world?.soFistication?.load(true);
+    const loaded=machine==='drag-oon'
+      ?await Promise.all([loadDragOonAsset('master'),loadDragOonDebrisKit()]).then(([m])=>Boolean(m))
+      :machine==='fight-and-flight'?await runtime.flightRenderer?.load():await runtime.world?.soFistication?.load(true);
     preparingSiege=false;$('#practice-siege-type').disabled=false;updateInspectionControls();
     if(latestSnapshot?.roomCode!==room||latestSnapshot?.mode!=='PRACTICE')return;
     $('#practice-siege-status').hidden=Boolean(loaded);
     if(!loaded){$('#practice-siege-status').textContent='The carriage could not load. Try Build again.';return;}
   }
   socket.send({type:'practiceSiege',action,machine});
+});
+const practiceDragOonPanel=$('#practice-dragoon-config');
+practiceDragOonPanel?.addEventListener('click',event=>{
+  const btn=event.target.closest?.('[data-dragoon-action]');
+  if(!btn||latestSnapshot?.mode!=='PRACTICE')return;
+  const action=btn.dataset.dragoonAction;
+  const val=Number(btn.dataset.dragoonVal);
+  if(action==='setFuel')socket.send({type:'practiceDragOon',action,fuel:val});
+  else if(action==='setHeat')socket.send({type:'practiceDragOon',action,heat:val});
+  else if(action==='setOverheatPenalty')socket.send({type:'practiceDragOon',action,penalty:val});
+  else if(action==='setHullHealth')socket.send({type:'practiceDragOon',action,health:val});
+  else if(action==='setFlightStage')socket.send({type:'practiceDragOon',action,stage:btn.dataset.dragoonStage});
+  else if(action==='presetScenario')socket.send({type:'practiceDragOon',action,preset:btn.dataset.dragoonPreset});
+  else socket.send({type:'practiceDragOon',action});
+});
+practiceDragOonPanel?.addEventListener('change',event=>{
+  if(latestSnapshot?.mode!=='PRACTICE')return;
+  const el=event.target;
+  if(el?.id==='practice-dragoon-skill'){
+    markPendingDragOon('#practice-dragoon-skill',el.value);
+    keepSiegeSkill('dragOon',el.value);
+    socket.send({type:'practiceDragOon',action:'setSkill',skill:el.value});
+  }else if(el?.id==='practice-dragoon-cap'){
+    markPendingDragOon('#practice-dragoon-cap',el.value);
+    socket.send({type:'practiceDragOon',action:'setPassengerCapacity',capacity:Number(el.value)});
+  }else if(el?.dataset?.dragoonInfusion){
+    markPendingDragOon('inf:'+el.dataset.dragoonInfusion,el.value);
+    socket.send({type:'practiceDragOon',action:'setInfusionTier',element:el.dataset.dragoonInfusion,tier:Number(el.value)});
+  }else if(el?.id==='practice-dragoon-hitboxes'){
+    runtime?.setDragOonDebugHitVolumes?.(Boolean(el.checked));
+  }
 });
 $('#shared-practice-copy')?.addEventListener('click',async()=>{
   const code=latestSnapshot?.sharedPractice?latestSnapshot?.roomCode:null;
@@ -3789,6 +4203,22 @@ $('#shared-practice-to-solo')?.addEventListener('click', () => {
   runMenuAction(menuController.practice(nameInput.value, latestSnapshot?.worldId), SCREEN_IDS.SOLO_MENU);
 });
 $('#practice-reset').addEventListener('click', () => socket.practiceResetPlayer());
+$('#practice-plot-armor')?.addEventListener('click', (event) => {
+  socket.send({ type: 'practicePlotArmor', on: event.currentTarget.getAttribute('aria-pressed') !== 'true' });
+});
+// The yard's folding panels keep how they were left, so a knight need not fold the same ones away every visit
+{
+  const key = 'ss-practice-panels';
+  let kept = {};
+  try { kept = JSON.parse(localStorage.getItem(key) ?? '{}') ?? {}; } catch { kept = {}; }
+  for (const panel of practiceOverlay?.querySelectorAll('details[id]') ?? []) {
+    if (typeof kept[panel.id] === 'boolean') panel.open = kept[panel.id];
+    panel.addEventListener('toggle', () => {
+      kept[panel.id] = panel.open;
+      try { localStorage.setItem(key, JSON.stringify(kept)); } catch { /* private mode: they simply reset */ }
+    });
+  }
+}
 $('#practice-move').addEventListener('click', () => {
   const destination = $('#practice-destination').value;
   if (destination) socket.send({ type: 'practiceResetPlayer', destination });
@@ -3876,6 +4306,9 @@ knightConfigPanel?.addEventListener('click',event=>{
 $('#practice-st-perry')?.addEventListener('click', () => socket.practiceSpawnDummy('ST_PERRY'));
 $('#practice-canonization')?.addEventListener('click', () => socket.practiceSpawnDummy('CANONIZATION'));
 $('#practice-remove').addEventListener('click', () => socket.practiceRemoveDummy());
+// Squire Lowe Lee, Practice's ally (shared/sim/practiceAlly.mjs): beside the drill dummy, not instead of it
+for (const [id, action] of [['call', 'spawn'], ['follow', 'follow'], ['stay', 'stay'], ['wound', 'wound'], ['remove', 'remove']])
+  $('#practice-ally-' + id)?.addEventListener('click', () => socket.send({ type: 'practiceAlly', action }));
 // Practice Ultimate is always charged by authoritative room state.
 // No Ready Ultimate button or extra activation is needed.
 const practiceOneHit=$('#practice-one-hit');
@@ -3960,7 +4393,7 @@ function updateStPerryUI(snapshot) {
     practiceCanonizationBtn?.classList.add('hidden');
     return;
   }
-  const dummy = snapshot.players?.find((p) => p.actorKind === 'dummy');
+  const dummy = snapshot.players?.find((p) => p.actorKind === 'dummy' && !p.practiceAlly);
   const isPerry = dummy?.practiceMode === 'ST_PERRY';
   const isCanonized = dummy?.practiceMode === 'CANONIZATION';
   const perryData = dummy?.stPerry;
@@ -4251,6 +4684,8 @@ socket.on('error', (message) => {
   const errorText = message.message || 'Could not enter that match.';
   if (router.current === SCREEN_IDS.LOBBY && socket.roomCode) { $('#lobby-error').textContent=errorText; return; }
   if (!shouldRouteSocketError(socket.roomCode, latestSnapshot)) {
+    // (a refusal a tile or the gauge already shows is not shouted again: quietRefusals.mjs)
+    if (isQuietRefusal(errorText)) return;
     hud.flashText(errorText.toUpperCase(), 'danger');
     return;
   }

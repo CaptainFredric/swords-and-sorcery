@@ -1,7 +1,8 @@
 import {createSiegeSkill,primeSiegeSkill,commitSiegeSkill,endSiegeSkill,skillOperator,skillEvent,SIEGE_SKILLS} from './siegeSkills.mjs';
-import { biByeCondition, biByeConstrainAim } from './biByeComponents.mjs';
+import { biByeCondition, biByeConstrainAim, biByeTraverse } from './biByeComponents.mjs';
 import {selectedSiegeSkill} from '../src/siegeLoadout.mjs';
 import {biByeHeavySweepReady,biByeHeavySweepCommit} from './biByeSweep.mjs';
+import {PRACTICE_SIEGE,practiceSiege,siegeReady} from '../src/practiceRecast.mjs';
 
 // Gameplay does not depend on an asynchronously loaded visual asset. The current
 // authored asset can load late without changing aim, ammunition or release clocks.
@@ -14,6 +15,15 @@ export const wrapBiByeAngle = angle => Math.atan2(Math.sin(angle), Math.cos(angl
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const approach=(a,b,amount)=>a+clamp(wrapBiByeAngle(b-a),-amount,amount);
 const event=(room,b,type,at,extra={})=>room.events?.push({type,ballistaId:b.id,at,...extra});
+// (the Practice Yard, a knight at the controls: Bolt I recocks and the heavy bow recovers and reloads within the yard's
+// gate, its clip retimed to it and its shading to match: practiceRecast.mjs. Anywhere else, the bow's own times)
+export function biByeCycle(room,b,operatorId=b?.operatorId){
+ return practiceSiege(room,room?.players?.get?.(operatorId))
+  ?{recock:PRACTICE_SIEGE.gateSec,recovery:.15,reload:PRACTICE_SIEGE.gateSec}
+  :{recock:BI_BYE_WEAPONS.upperRecock,recovery:BI_BYE_WEAPONS.recovery,reload:BI_BYE_WEAPONS.heavyReload};
+}
+function recockFrom(room,b,releasedAt,operatorId){const sec=biByeCycle(room,b,operatorId).recock;b.upperRecockSec=sec;return releasedAt+sec;}
+function reloadFrom(room,b,from,operatorId){const c=biByeCycle(room,b,operatorId);b.reloadStartedAt=from+c.recovery;b.reloadEndsAt=b.reloadStartedAt+c.reload;b.reloadSec=c.reload;return c;}
 const ready=(b,now)=>now+1e-8>=b.smallBoltReadyAt&&b.mobileShotPendingAt==null&&b.combinedUpperPendingAt==null;
 const supported=b=>b.mode==='DEPLOYED'&&b.deploymentSupported!==false&&biByeCondition(b).canSiege;
 const busy=b=>['ALIGNING','ENGAGING','COUPLED','FIRING','RELEASING'].includes(b.coupling);
@@ -72,7 +82,7 @@ export function requestColdHowTouching(room,b,p,now){
   !biByeCondition(b).canSiege)return 'The frost launcher is not operational.';
  if(b.skill?.id!=='coldHowTouching')return 'Cold, How Touching is not equipped.';
  if(b.skill.phase==='active')return 'Cold, How Touching is already active.';
- if(b.skill.phase!=='idle'||now+1e-8<b.skill.readyAt)
+ if(b.skill.phase!=='idle'||!siegeReady(room,b,p,b.skill.readyAt,now))
    return 'Cold, How Touching is cooling down.';
  if(b.heavySkill||b.coupling==='FIRING'||b.combinedUpperPendingAt!=null)
    return 'Finish the current Bolt II release first.';
@@ -94,7 +104,7 @@ export function requestBiByeHeavySkill(room,b,p,now,targetAim,{combined=false,co
  const s=b.skill;
  if(s?.phase==='releasing')return 'Bolt II is already releasing.';
  if(s?.phase==='primed'){
-  if(!biByeHeavySweepReady(b,now))return 'Bolt II and A Sharp Turn share a four-second recovery.';
+  if(!biByeHeavySweepReady(b,now)&&!practiceSiege(room,p))return 'Bolt II and A Sharp Turn share a four-second recovery.';
   if(combined&&(!ready(b,now)||!b.operatorId))return 'BOTH requires a ready Bolt I.';
   if(!b.mainBoltLoaded||b.state!=='LOADED')return 'Load Bolt II first.';
   if(b.mobileShotPendingAt!=null||b.pendingIndependent)return 'II PREPARING — Bolt I has not released.';
@@ -118,7 +128,10 @@ export function requestBiByeHeavySkill(room,b,p,now,targetAim,{combined=false,co
  }
  if(!b.mainBoltLoaded||b.state!=='LOADED')return 'Load Bolt II first.';
  if(b.coupling==='FIRING')return 'Finish the coupled volley first.';
- if(!primeSiegeSkill(b,now))return 'Bolt to the Occasion is cooling down.';
+ // (the Practice Yard: primed again after a moment, though its cooldown runs: practiceRecast.mjs)
+ // (its cooldown keeps running and showing; the gate only lets it prime: siegeSkills.mjs spendSiegeSkill)
+ const gated=b.skill?.phase==='idle'&&now+1e-8<b.skill.readyAt&&siegeReady(room,b,p,b.skill.readyAt,now);
+ if(!primeSiegeSkill(b,now,{gated}))return 'Bolt to the Occasion is cooling down.';
  b.pendingCoupledFromUpper=null;
  // Release an uncommitted clutch, but never start a coupled projectile.
  if(!cancelBiByeCoupling(b,now)){endSiegeSkill(b,now);return 'Finish the current mechanism first.';}
@@ -139,6 +152,9 @@ export function requestBiByeCombinedSkill(room,b,p,now,targetAim){
  if(!ready(b,now))return 'BOTH requires Bolt I ready.';
  return requestBiByeHeavySkill(room,b,p,now,targetAim,{combined:true});
 }
+/** Whether the spin has any bolt it could loose now: the main one (planted, loaded, its recovery over) or the upper. */
+export const biByeSweepLoaded=(b,now)=>Boolean(b&&!b.heavySkill&&!busy(b)&&(ready(b,now)||
+ biByeHeavySweepReady(b,now)&&supported(b)&&b.mainBoltLoaded&&b.state==='LOADED'));
 // Authored clip 24 releases the main siege bolt BEFORE the conditioning bolt.
 // Reuse the existing committed heavy/upper-string machinery; no second Skill,
 // no new projectile type, and NEVER free ammunition. The main bolt still
@@ -151,7 +167,7 @@ export function requestBiByeSweepDischarge(room,b,now) {
   const follow=ready(b,now);
   b.heavySkill={operatorId:b.operatorId,aim:{yaw:b.mainYaw,pitch:b.mainPitch},
     releaseAt:now+.04,combined:follow,fromSweep:true,
-    followThroughDelay:.50};
+    followThroughDelay:.24};
   event(room,b,'bibyeSweepDischargeCommitted',now,{order:follow?'II_TO_I':'II_ONLY',
     operatorId:b.operatorId,mainLoaded:true,upperLoaded:follow});
   return true;
@@ -229,13 +245,14 @@ export function stepBiByeWeapons(room,b,dt,now,{shotI,shotII,coupledAim,targetAi
       b.heavySkill=null;endSiegeSkill(b,now);skillEvent(room,b,now,'cancelled');
     }
     else{
-      const target=biByeConstrainAim(b,pending.aim);
+      // (a spin looses it wherever the bow has turned to, past the reach of its ordinary traverse)
+      const target=pending.fromSweep?pending.aim:biByeConstrainAim(b,pending.aim);
       b.mainYaw=approach(b.mainYaw,target.yaw,BI_BYE_WEAPONS.turnRate*dt);b.mainPitch+=clamp(target.pitch-b.mainPitch,-BI_BYE_WEAPONS.turnRate*dt,BI_BYE_WEAPONS.turnRate*dt);
       if(now+1e-8>=pending.releaseAt&&Math.abs(wrapBiByeAngle(target.yaw-b.mainYaw))<.001&&Math.abs(target.pitch-b.mainPitch)<.001){
         b.firingOperatorId=pending.operatorId;shotII?.(room,b,{yaw:b.mainYaw,pitch:b.mainPitch},now);
         biByeHeavySweepCommit(b,now);
-        b.mainBoltLoaded=false;b.mainReleasedAt=now;b.firedAt=now;b.mainSkillUntil=now+BI_BYE_WEAPONS.recovery;b.state='SPENT';
-        b.reloadStartedAt=now+BI_BYE_WEAPONS.recovery;b.reloadEndsAt=b.reloadStartedAt+BI_BYE_WEAPONS.heavyReload;
+        b.mainBoltLoaded=false;b.mainReleasedAt=now;b.firedAt=now;b.state='SPENT';
+        b.mainSkillUntil=now+reloadFrom(room,b,now,pending.operatorId).recovery;
         // The second string is a follow-through of the ONE committed action.
         // Retain it through a rider change; no unrelated input can launch it.
         if(pending.combined){
@@ -276,9 +293,16 @@ export function stepBiByeWeapons(room,b,dt,now,{shotI,shotII,coupledAim,targetAi
       }
     }
   }
+  // Loosed from a spin, the turret may be facing where it cannot ordinarily turn: it is wound back at its own pace, once
+  // its bolts are away, before it follows the sight again.
+  if(b.sweepReturning&&!b.sweep&&!b.heavySkill&&b.combinedUpperPendingAt==null&&b.mobileShotPendingAt==null){
+    const heading=b.heading??0,off=wrapBiByeAngle(b.mainYaw-heading),limit=biByeTraverse(b);
+    if(Math.abs(off)<=limit)b.sweepReturning=false;
+    else b.mainYaw=heading+Math.sign(off)*Math.max(limit,Math.abs(off)-BI_BYE_WEAPONS.turnRate*dt);
+  }
   if(!b.sweep){
   const primed=b.skill?.phase==='primed';
-  const locked=busy(b)||Boolean(b.heavySkill);
+  const locked=busy(b)||Boolean(b.heavySkill)||Boolean(b.sweepReturning&&b.mode==='DEPLOYED');
   b.aimTarget=input.siegeTarget??null;
   const aim=(kind,current)=>targetAim?.(b,kind,{yaw:input.yaw??current.yaw,pitch:input.pitch??current.pitch},b.aimTarget)??biByeConstrainAim(b,{yaw:input.yaw??current.yaw,pitch:input.pitch??current.pitch},kind==='conditioning');
   if(primed&&op?.alive){
@@ -341,13 +365,13 @@ export function stepBiByeWeapons(room,b,dt,now,{shotI,shotII,coupledAim,targetAi
     const releasedAt=b.combinedUpperPendingAt;
     shotI?.(room,b,b.combinedUpperAim,releasedAt,b.combinedOperatorId);
     b.combinedUpperPendingAt=null;b.combinedUpperAim=null;b.combinedOperatorId=null;
-    b.upperReleasedAt=releasedAt;b.smallBoltReadyAt=releasedAt+BI_BYE_WEAPONS.upperRecock;
+    b.upperReleasedAt=releasedAt;b.smallBoltReadyAt=recockFrom(room,b,releasedAt);
     event(room,b,'bibyeFired',releasedAt,{shot:'I_COMBINED'});
   }
   if(b.mobileShotPendingAt!=null&&now+1e-8>=b.mobileShotPendingAt){
     const releasedAt=b.mobileShotPendingAt;
     shotI?.(room,b,{yaw:b.upperYaw,pitch:b.upperPitch},releasedAt,b.mobileOperatorId);
-    b.mobileShotPendingAt=null;b.upperReleasedAt=releasedAt;if(b.skill?.phase==='primed')b.skill.boltIReleasedAt=releasedAt;b.smallBoltReadyAt=releasedAt+BI_BYE_WEAPONS.upperRecock;
+    b.mobileShotPendingAt=null;b.upperReleasedAt=releasedAt;if(b.skill?.phase==='primed')b.skill.boltIReleasedAt=releasedAt;b.smallBoltReadyAt=recockFrom(room,b,releasedAt,b.mobileOperatorId);
     event(room,b,'bibyeFired',releasedAt,{operatorId:b.mobileOperatorId,shot:'I_MOBILE'});
   }
   if(b.coupling==='FIRING'){
@@ -356,7 +380,7 @@ export function stepBiByeWeapons(room,b,dt,now,{shotI,shotII,coupledAim,targetAi
       const releasedAt=b.shotIPendingAt;
       shotI?.(room,b,b.committedAim,releasedAt,b.firingOperatorId);
       b.upperReleasedAt=releasedAt;b.upperFiredAt=b.firedAt;b.upperShotKind='coupled';
-      b.smallBoltReadyAt=releasedAt+BI_BYE_WEAPONS.upperRecock;b.shotIPendingAt=Infinity;
+      b.smallBoltReadyAt=recockFrom(room,b,releasedAt,b.firingOperatorId);b.shotIPendingAt=Infinity;
       // The actual string release, never target impact, trips this catch.
       b.heavyDelayTrippedAt=releasedAt;b.shotIIPendingAt=releasedAt+BI_BYE_WEAPONS.heavyDelay;
       event(room,b,'bibyeFired',releasedAt,{operatorId:b.firingOperatorId,shot:'I'});
@@ -369,8 +393,7 @@ export function stepBiByeWeapons(room,b,dt,now,{shotI,shotII,coupledAim,targetAi
       biByeHeavySweepCommit(b,releasedAt);
       finishColdHowTouching(room,b,releasedAt,'boltII');
       b.shotIIPendingAt=Infinity;
-      b.mainReleasedAt=releasedAt;b.mainBoltLoaded=false;b.state='SPENT';b.reloadStartedAt=b.firedAt+BI_BYE_WEAPONS.recovery;
-      b.reloadEndsAt=b.reloadStartedAt+BI_BYE_WEAPONS.heavyReload;
+      b.mainReleasedAt=releasedAt;b.mainBoltLoaded=false;b.state='SPENT';reloadFrom(room,b,b.firedAt,b.firingOperatorId);
       releaseClutch(b,releasedAt);b.pendingVolley=null;
       event(room,b,'bibyeFired',releasedAt,{operatorId:b.firingOperatorId,shot:'II'});
     }
@@ -382,7 +405,7 @@ export function stepBiByeWeapons(room,b,dt,now,{shotI,shotII,coupledAim,targetAi
       b.upperYaw=pending.yaw;b.upperPitch=pending.pitch;requestBiByeIndependent(room,b,now);
     }
   }
-  if(b.state==='SPENT'&&now+1e-8>=b.reloadStartedAt){b.state='RELOADING';event(room,b,'bibyeReloadStarted',now,{durationSec:BI_BYE_WEAPONS.heavyReload});}
+  if(b.state==='SPENT'&&now+1e-8>=b.reloadStartedAt){b.state='RELOADING';event(room,b,'bibyeReloadStarted',now,{durationSec:b.reloadSec??BI_BYE_WEAPONS.heavyReload});}
   if(b.state==='RELOADING'&&now+1e-8>=b.reloadEndsAt){b.state='LOADED';b.mainBoltLoaded=true;event(room,b,'bibyeReloadCompleted',now);}
   if(b.upperReleasedAt!=null&&now+1e-8>=b.smallBoltReadyAt&&b.upperReadyAnnouncedAt!==b.smallBoltReadyAt){
     b.upperReadyAnnouncedAt=b.smallBoltReadyAt;event(room,b,'bibyeUpperRecocked',b.smallBoltReadyAt);

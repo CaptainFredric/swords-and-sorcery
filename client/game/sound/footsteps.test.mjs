@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CASTLEWARD } from '../../../shared/worlds/castleward.mjs';
 import { SHATTERED_KEEP } from '../../../shared/src/map.mjs';
-import { FOOTSTEPS, footfallsCrossed, footstepPlacement, footstepRecipe, gaitFootfall, surfaceAt, variantPicker } from './footsteps.mjs';
+import { FOOTSTEPS, footfallsCrossed, footstepPlacement, footstepRecipe, gaitFootfall, inSiegeMachine, surfaceAt, variantPicker } from './footsteps.mjs';
 
 test('what is underfoot: grass on the green, earth on the road, stone in the bailey and on the ramps', () => {
   assert.equal(surfaceAt(CASTLEWARD, 0, 0, 0), 'grass');
@@ -54,4 +54,13 @@ test("another knight's steps are heard only near him", () => {
   assert.ok(footstepPlacement(me, 0, { x: 0, z: -8 }).gain < FOOTSTEPS.other / 3);
   assert.equal(footstepPlacement(me, 0, { x: 0, z: -FOOTSTEPS.far }), null);
   assert.ok(footstepPlacement(me, 0, { x: 5, z: 0 }).pan > 0.5);
+});
+
+test('no footsteps from a knight in a siege machine, whichever one, driving or riding', () => {
+  for (const seat of ['operatingBallistaId', 'operatingRamId', 'operatingFightFlightId', 'operatingDragOonId',
+    'aboardDragOonId', 'operatingMedescisionId', 'medescisionPatientOf']) {
+    assert.equal(inSiegeMachine({ alive: true, [seat]: 'm1' }), true, seat);
+  }
+  assert.equal(inSiegeMachine({ alive: true, operatingRamId: null, aboardDragOonId: null }), false, 'on foot');
+  assert.equal(inSiegeMachine(null), false);
 });

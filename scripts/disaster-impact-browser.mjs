@@ -366,7 +366,7 @@ async function agencyScenario(url,device){
 }
 
 try{
-  const target=await until(async()=> (await (await fetch('http://127.0.0.1:'+cdpPort+'/json/list')).json()).find(p=>p.type==='page'),'Chrome');
+  const target=await until(async()=> (await (await fetch('http://127.0.0.1:'+cdpPort+'/json/list')).json()).find(p=>p.type==='page'),'Chrome',60000); // (a GitHub runner can take over 15 s to open it)
   cdp=new CdpClient(target.webSocketDebuggerUrl);
   await cdp.connect();
   await cdp.send('Page.enable');await cdp.send('Runtime.enable');

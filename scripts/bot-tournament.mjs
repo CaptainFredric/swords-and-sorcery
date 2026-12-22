@@ -27,7 +27,7 @@ export function fight(a, b, { seed = 1, seconds = 120, world = 'castleward', spe
     return actor;
   });
   room.startMatch(0);
-  room.peace = null;
+  room.peace = null; room.courtesy = false;
   const damage = { [first.id]: 0, [second.id]: 0 };
   let t = 0;
   while (t < seconds && room.state === 'PLAYING') {

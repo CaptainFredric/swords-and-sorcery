@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chunkOf, splitAt } from './tourChunks.mjs';
+import { FALLS, chunkOf, chunkOfBone, pickFall, piecesFor, splitAt } from './tourChunks.mjs';
 
 test('a knight falls into whole pieces of armour, whatever bones move them (and as the glTF loader names them)', () => {
   // the bones of one piece fall together
@@ -9,7 +9,11 @@ test('a knight falls into whole pieces of armour, whatever bones move them (and 
   for (const bone of ['chest', 'spine', 'clavicle.L', 'clavicleR']) assert.equal(chunkOf(bone), 'cuirass');
   assert.equal(chunkOf('forearm.L'), 'forearmL');
   assert.equal(chunkOf('handL'), 'forearmL');
-  assert.equal(chunkOf('socket_sword'), 'forearmR');
+  for (const bone of ['elbowR', 'finger_01.R', 'thumb_02R', 'socket_sorceryR']) assert.equal(chunkOf(bone), 'forearmR', bone);
+  assert.equal(chunkOf('crest_01'), 'helm');
+  assert.equal(chunkOf('toeL'), 'bootL');
+  // (his sword is a piece of its own: it falls beside the hand that held it)
+  assert.equal(chunkOf('socket_sword'), 'sword');
   // each side its own
   assert.equal(chunkOf('upper_arm.R'), 'armR');
   assert.equal(chunkOf('upper_armL'), 'armL');
@@ -21,6 +25,27 @@ test('a knight falls into whole pieces of armour, whatever bones move them (and 
   for (const bone of ['cape.C.1', 'capeL4', 'capeR2']) assert.equal(chunkOf(bone), 'cape');
   for (const bone of ['tabard.L.1', 'tabardR3', 'tabard_root', 'tabard_front_01']) assert.equal(chunkOf(bone), 'tabard');
   assert.equal(chunkOf('pelvis'), 'hips');
+});
+
+test('a bone nobody named goes with whatever it hangs from (a new model may bring some)', () => {
+  const bone = (name, parent = null) => ({ name, parent });
+  const hand = bone('hand.L', bone('forearm.L'));
+  assert.equal(chunkOfBone(bone('strap_07', bone('buckle', hand))), 'forearmL');
+  assert.equal(chunkOfBone(bone('mystery')), 'hips');
+  assert.equal(chunkOfBone(null), 'hips');
+});
+
+test('the three ways he falls: nine or ten big pieces in a heap or on the wind, all of them apart when scattered', () => {
+  const count = (manner, random) => new Set(Object.values(piecesFor(manner, random))).size;
+  for (let i = 0; i < 200; i += 1) for (const manner of ['heap', 'blown']) {
+    const n = count(manner, Math.random);
+    assert.ok(n >= 9 && n <= 10, `${manner}: ${n} pieces`);
+  }
+  assert.equal(count('scatter', Math.random), 17);
+  const seen = {};
+  for (let i = 0; i < 1000; i += 1) { const manner = pickFall(() => i / 1000); seen[manner] = (seen[manner] ?? 0) + 1; }
+  assert.deepEqual(Object.keys(seen).sort(), ['blown', 'heap', 'scatter']);
+  assert.ok(Math.abs(Object.values(FALLS).reduce((a, b) => a + b, 0) - 1) < 1e-9);
 });
 
 test('a triangle across a cut splits along it: what is below and above it, with nothing lost or overlapping', () => {

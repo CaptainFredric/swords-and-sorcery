@@ -12,6 +12,11 @@
 //               sways out of a turn, and settles with a damped rock when it stops.
 //
 // Both fade out as it leaves the ground (take-off, a hop, a dash run, a wreck), so everything airborne is as it was.
+//
+// Seen from the visor (first person) only a share of it is laid on: the eye is held steady (FlightRigAnimation's
+// steadyWorldPosition), so the whole rock would swing the mantlets and the crossbow up and down through the sight
+// at every step (December 2026, the user: it pitches forward and back into view and blocks the sight). A quarter
+// keeps the stride and the weight there to be felt without the machine getting in the way.
 
 export const FLIGHT_CARRIAGE = Object.freeze({
   // how quickly the layer comes in on the ground and gives way to take-off (per second)
@@ -25,6 +30,8 @@ export const FLIGHT_CARRIAGE = Object.freeze({
   rollPerAccel: 0.007, rollLimit: 0.085,
   // how the machine's measured acceleration is smoothed before it is leant on (per second)
   accelSmoothing: 12,
+  // the share of all of it shown from the visor
+  firstPersonShare: 0.25,
 });
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -70,7 +77,7 @@ export class FlightGroundCarriage {
    * `authored(clip, time)` the chassis that clip authors there ({ y, q }) or null for a clip with nothing to say.
    * Returns the chassis's offset from its rest: { y (metres), q (a rotation), weight }.
    */
-  update(m, posture, dt, authored) {
+  update(m, posture, dt, authored, { firstPerson = false } = {}) {
     const T = this.tuning;
     dt = clamp(dt, 0, 0.1);
     if (this.id !== m?.id) { this.reset(); this.id = m?.id; }
@@ -117,8 +124,10 @@ export class FlightGroundCarriage {
       this.rollRate += (w * w * (wantRoll - this.roll) - c * this.rollRate) * h; this.roll += this.rollRate * h;
     }
 
-    const q = multiply(slerp(IDENTITY, this.shown.q, this.weight), lean(this.pitch * this.weight, this.roll * this.weight));
-    this.offset = { y: this.shown.y * this.weight, q, weight: this.weight, pitch: this.pitch * this.weight, roll: this.roll * this.weight };
+    // (the springs and the gait run the same either way: only what is shown is scaled, so a change of view is no jolt)
+    const shown = this.weight * (firstPerson ? T.firstPersonShare : 1);
+    const q = multiply(slerp(IDENTITY, this.shown.q, shown), lean(this.pitch * shown, this.roll * shown));
+    this.offset = { y: this.shown.y * shown, q, weight: shown, pitch: this.pitch * shown, roll: this.roll * shown };
     return this.offset;
   }
 }
