@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { SO_FIST_V26 } from '../../scripts/assemble-so-fist-v26.mjs';
 import { DRAG_OON_ASSETS } from '../worlds/DragOonRenderer.mjs';
 import { SIEGE_SKILL_OPTIONS } from '../../shared/src/siegeLoadout.mjs';
 import { SIEGE_DEMOS, demoFrame } from './siegeWorkshopPreviewPlan.mjs';
@@ -19,8 +20,7 @@ const each = Object.entries(SIEGE_DEMOS);
 
 // the names in the models the Workshop really loads (SiegeWorkshopScene's own list)
 const scene = readFileSync(new URL('./SiegeWorkshopScene.mjs', import.meta.url), 'utf8');
-const inModel = (url) => {
-  const file = readFileSync(new URL(`../..${url.split('?')[0]}`, import.meta.url));
+const inModel = (url, file = readFileSync(new URL(`../..${url.split('?')[0]}`, import.meta.url))) => {
   const json = JSON.parse(file.subarray(20, 20 + file.readUInt32LE(12)));
   return { nodes: json.nodes.map((n) => n.name), clips: (json.animations ?? []).map((a) => a.name) };
 };
@@ -29,7 +29,11 @@ const models = Object.fromEntries(Object.keys(MACHINES).map((id) => {
   assert.ok(url, `the Workshop's own model for ${id}`);
   const found = inModel(url);
   if (id === 'soFist') {
-    const hand = inModel(scene.match(/SO_FIST_ARGON_V26='([^']+)'/)[1]);
+    // (Git holds the hand in parts, and the whole file is put together when the game is served: read it from the parts)
+    const { glb } = SO_FIST_V26, url = scene.match(/SO_FIST_ARGON_V26='([^']+)'/)[1];
+    assert.equal(url.split('?')[0], `/${glb.output}`);
+    const part = (i) => readFileSync(new URL(`../../${glb.directory}/${glb.stem}.part${String(i).padStart(2, '0')}`, import.meta.url));
+    const hand = inModel(url, Buffer.concat(Array.from({ length: glb.parts }, (_, i) => part(i))));
     found.nodes.push(...hand.nodes);
     found.clips.push(...hand.clips);
   }

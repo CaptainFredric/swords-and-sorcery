@@ -59,7 +59,7 @@ try{
  await evaluate("document.querySelector('#armory-siege-tab').click()");
  const before=await evaluate("(() => ({selected:document.querySelector('#armory-siege-tab').getAttribute('aria-pressed'),section:!document.querySelector('#armory-siege').classList.contains('hidden'),names:[...document.querySelectorAll('#armory-siege .siege-machine-nav button')].map(e=>e.textContent)}))()");
  assert.equal(before.selected,'true');assert.equal(before.section,true);
- assert.deepEqual(before.names,['SO-FIST-ICATION','BI-BYE-LLISTA','FIGHT-AND-FLIGHT','MEDESCISION']);
+ assert.deepEqual(before.names,['SO-FIST-ICATION','BI-BYE-LLISTA','FIGHT-AND-FLIGHT','MEDESCISION','DRAG-OON']);
  const hellpingSummary=siegeArmoryView({}).find(m=>m.id==='soFist').skills.find(s=>s.id==='hellpingHand').summary;
  // Real browser click regression: the former undefined text and silent
  // settings validation fallback made HELLping impossible to equip.
