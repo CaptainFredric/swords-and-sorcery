@@ -14,6 +14,10 @@ export function medescisionFireControl(machine) {
   // (an ordinary harpoon in a Spellblade winds them in by itself)
   if (h.state === 'embedded' && h.retrieving) return { name: 'WIND IN', icon: 'medWinch', state: h.stalled ? 'STALLED' : 'AUTOMATIC',
     active: Boolean(h.winding), hint: 'Winding them in by itself' };
+  if (h.state === 'embedded' && h.arresting) return { name: 'WIND IN', icon: 'medWinch', state: h.arrestCaught ? 'ARRESTED' : 'CATCHING',
+    active: true, hint: 'Arrestor wire engaged — holding pulls you back' };
+  if (h.state === 'embedded' && machine?.overwind) return { name: 'OVER-WIND', icon: 'medWinch', state: 'SURGING',
+    active: true, hint: 'Over-Wind surging the winch' };
   if (h.state === 'embedded') return { name: 'WIND IN', icon: 'medWinch', state: !h.winding ? 'HOLD' : h.stalled ? 'STALLED' : 'WINDING',
     active: Boolean(h.winding), hint: 'Hold to wind in' };
   if (h.state === 'launched') return { name: 'HARPOON', icon: 'medHarpoon', state: 'IN FLIGHT', active: true, hint: 'The harpoon is in flight' };
@@ -37,8 +41,10 @@ export function medescisionReleaseControl(machine) {
 export function medescisionLeapControl(machine) {
   const h = machine?.harpoon ?? {}, wait = machine?.leapIn ?? 0, total = Math.max(0.5, machine?.leapTotal ?? 1.8);
   const flingable = h.state === 'embedded' && h.attach && h.attach.kind !== 'player';
+  const worldHook = flingable && h.attach.kind === 'world';
+  if (machine?.overwind) return { name: 'OVER-WIND', icon: 'medLeap', state: 'SURGING', active: true, hint: 'Release to end Over-Wind' };
   const name = flingable ? 'FLING' : machine?.overturned ? 'RIGHT IT' : 'LEAP';
-  const hint = flingable ? 'Fling the carriage along the rope' : machine?.overturned ? 'Heave the carriage back onto its wheels' : 'Leap: hop the carriage';
+  const hint = worldHook ? 'Tap to fling along the rope · Hold for Over-Wind' : flingable ? 'Fling the carriage along the rope' : machine?.overturned ? 'Heave the carriage back onto its wheels' : 'Leap: hop the carriage';
   if (wait > 0) return { name, icon: 'medLeap', state: wait.toFixed(1) + 's', remaining: wait, total, hint };
   if (!flingable && !machine?.overturned && machine?.grounded === false) return { name, icon: 'medLeap', state: 'AIRBORNE', blocked: true, hint };
   return { name, icon: 'medLeap', state: 'READY', active: Boolean(machine?.overturned), hint };

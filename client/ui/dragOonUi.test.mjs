@@ -135,7 +135,7 @@ test('SiegeMachinePicker, Workshop, Practice, Private rules, and fleetRenderKind
   });
   assert.equal(priv.ok, true);
   assert.equal(priv.settings.siegeBladesSettings.experimentalDragOon, true);
-  assert.match(priv.summary, /PROTOTYPES/);
+  assert.match(priv.summary, /DRAG-OON/);
 
   // Rite of Ascension HUD states & armory copy
   const riteDrag = {

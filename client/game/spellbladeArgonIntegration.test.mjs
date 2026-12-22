@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { withMotionClips } from './spellbladeClipInventory.mjs';
 import { resolveSpellbladeAnimationPlan, resolveFirstPersonAnimationPlan } from './spellbladeAnimationPlan.mjs';
+import { loadGlb } from '../../scripts/lib/glbPose.mjs';
+import { readAccessor } from '../../scripts/lib/glbSkin.mjs';
 import { authoredArmoryClip } from '../menu/armoryPreview.mjs';
 
 const base = '../assets/characters/spellblade/';
@@ -30,10 +32,25 @@ function inspect(file, expected, sha, count) {
 }
 
 test('The Spellblade ships the reviewed model pair and exact inventories', () => {
-  assert.equal(manifest.thirdPerson.sha256, '2ee5d7b23fc859909e821cf45d7922472b7086796f5fc77e0d07e86b2778ba51');
-  assert.equal(manifest.firstPerson.sha256, '19f161e8eb2b2388ef6c477f721f54fec2dd45b670d0880717d8141e15bd924f');
+  assert.equal(manifest.thirdPerson.sha256, '811ca6c951b35f4767b2e02dac4e41e3daf0adc717ef89141c792fe95ad692ab');
+  assert.equal(manifest.firstPerson.sha256, 'a976ea6d0a54de86c814b24f392d1f59160ffcf455be2e9ef0da39479aee5505');
   inspect('spellblade.glb', manifest.thirdPerson.clips, manifest.thirdPerson.sha256, 112);
   inspect('spellblade-fp.glb', manifest.firstPerson.clips, manifest.firstPerson.sha256, 25);
+});
+
+test('every face of the first-person arms wears one flat texel, as the hands do', () => {
+  // (the sculpt's painted plates, half a metre from the eye, were a grey smear behind crisp hands)
+  const model = loadGlb(new URL(base + 'spellblade-fp.glb', import.meta.url).pathname);
+  for (const name of ['Arm.L', 'Arm.R']) {
+    const [prim] = model.gltf.meshes.find((mesh) => mesh.name === name).primitives;
+    const uv = readAccessor(model, prim.attributes.TEXCOORD_0).data, index = readAccessor(model, prim.indices).data;
+    let painted = 0;
+    for (let f = 0; f < index.length; f += 3) for (const k of [0, 1]) {
+      const at = [0, 1, 2].map((c) => uv[index[f + c] * 2 + k]);
+      if (Math.max(...at) - Math.min(...at) > 1e-5) painted += 1;
+    }
+    assert.equal(painted, 0, `${name}: faces of the painted sculpt`);
+  }
 });
 
 test('the model plays its own corrected first cut: the sidecar\'s Slash_1 is not laid over it, its techniques still are', () => {

@@ -260,8 +260,21 @@ test('for the heavy strike the magic hand clasps the hilt beside the sword hand,
     const off = toyArm('L');
     solveArm(off.api, FIRST_PERSON_OFF_ARM, pose.offHand, 1);
     assert.ok(distance(off.api.position('hand.L'), pose.offHand.wrist) < 0.012, `the magic hand reaches the grip at ${t.toFixed(2)} s`);
-    assert.ok(dot(off.api.direction('hand.L', [0, 1, 0]), pose.offHand.aim) > 0.999, `its fingers wrap the grip at ${t.toFixed(2)} s`);
-    assert.ok(dot(off.api.direction('hand.L', [0, 0, 1]), normalize(pose.offHand.roll)) > 0.99, `its palm against the grip at ${t.toFixed(2)} s`);
+    // its fingers wrap the grip, its palm against it, for as long as a wrist bends that far; past that the hand follows
+    // its forearm (it is never folded away inside its own cuff)
+    const hand = off.api.direction('hand.L', [0, 1, 0]);
+    const forearm = normalize(sub(off.api.position('hand.L'), off.api.position('forearm.L')));
+    const angle = (u, v) => Math.acos(Math.max(-1, Math.min(1, dot(normalize(u), normalize(v)))));
+    const [free, most] = pose.offHand.bend;
+    const asked = angle(pose.offHand.aim, forearm);
+    assert.ok(angle(hand, forearm) < most + 1e-3, `its wrist bends no further than a wrist does at ${t.toFixed(2)} s`);
+    if (asked <= free) {
+      assert.ok(dot(hand, pose.offHand.aim) > 0.999, `its fingers wrap the grip at ${t.toFixed(2)} s`);
+      assert.ok(dot(off.api.direction('hand.L', [0, 0, 1]), normalize(pose.offHand.roll)) > 0.99, `its palm against the grip at ${t.toFixed(2)} s`);
+    } else {
+      assert.ok(angle(hand, pose.offHand.aim) < asked - free + 1e-3, `its fingers stay as near the grip as that allows at ${t.toFixed(2)} s`);
+    }
+    if (t < C3 - 0.1) assert.ok(dot(hand, pose.offHand.aim) > 0.9, `both hands wrap the hilt while it is raised, at ${t.toFixed(2)} s`);
     // the two fists side by side on the hilt: the magic hand's a fist's width off the blade's line, and no further down
     // it than a hand (below the fist, the blade's line runs up the sword arm's forearm)
     const grip = offHandOnGrip(pose.arm);

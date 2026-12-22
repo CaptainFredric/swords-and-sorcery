@@ -26,7 +26,7 @@ async function until(fn,label,attempts=150) {
 async function command(method,params={}) {
   const id=++seq;
   return new Promise((resolve,reject)=>{
-    const timer=setTimeout(()=>{pending.delete(id);reject(Error(method+' timed out'));},12000);
+    const timer=setTimeout(()=>{pending.delete(id);reject(Error(method+' timed out'));},60000); // (a GitHub runner draws in software: one answer has taken over 12 s)
     pending.set(id,{resolve:v=>{clearTimeout(timer);resolve(v);},reject:e=>{clearTimeout(timer);reject(e);}});
     ws.send(JSON.stringify({id,method,params}));
   });

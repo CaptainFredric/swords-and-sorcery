@@ -40,6 +40,22 @@ export function windStreakTexture() {
   });
 }
 
+// light along a shaft (v: 0 where it leaves, 1 its far end), soft to either side: `shaft` tapering away to nothing at
+// its end, `sheath` even all along (light lying on a blade)
+export function shaftTexture(kind = 'shaft') {
+  return drawn(kind, 48, 128, (g, w, h) => {
+    const image = g.createImageData(w, h);
+    for (let y = 0; y < h; y += 1) for (let x = 0; x < w; x += 1) {
+      const v = 1 - (y + 0.5) / h, u = Math.abs((x + 0.5) / w * 2 - 1);
+      const wide = kind === 'shaft' ? 0.62 * Math.min(1, 0.35 + v * 5) * (1 - v) ** 0.75 : 0.62 * Math.min(1, (1 - v) * 5);
+      const ends = kind === 'shaft' ? Math.min(1, v / 0.05) * (1 - v) ** 0.35 : Math.min(1, v / 0.75) ** 1.4 * Math.min(1, (1 - v) / 0.04);
+      const a = Math.max(0, Math.exp(-((u / Math.max(0.03, wide)) ** 2) * 2.2) - Math.exp(-2.2 / Math.max(0.03, wide) ** 2)) * ends;
+      image.data.set([255, 255, 255, Math.round(255 * Math.min(1, a))], (y * w + x) * 4);
+    }
+    g.putImageData(image, 0, 0);
+  });
+}
+
 // a four-pointed star (a twinkle): a hot middle and four thin rays, the upright pair the longer
 export function starTexture() {
   return drawn('star', 128, 128, (g, w) => {

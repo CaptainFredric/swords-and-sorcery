@@ -1,114 +1,126 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  SIEGE_PREVIEW_LENGTH,SIEGE_PREVIEW_MACHINE,workshopPreviewPose,
-  workshopPreviewShots,workshopPreviewTargets,workshopPreviewTargetPose,
-  workshopPreviewDone,workshopPreviewImpacts,
-} from './siegeWorkshopPreviewPlan.mjs';
+import { readFileSync } from 'node:fs';
+import { SO_FIST_V26 } from '../../scripts/assemble-so-fist-v26.mjs';
+import { DRAG_OON_ASSETS } from '../worlds/DragOonRenderer.mjs';
+import { SIEGE_SKILL_OPTIONS } from '../../shared/src/siegeLoadout.mjs';
+import { SIEGE_DEMOS, demoFrame } from './siegeWorkshopPreviewPlan.mjs';
 
-const SKILLS=[
-  'longArmToTheJaw','beatToThePunch','hellpingHand','ramFingerFlick',
-  'coldHowTouching','boltToTheOccasion',
-  'doNotStopMyAscension','narrowToOne','fireAwayRightHere',
-];
+const MACHINES = {
+  soFist: ['longArmToTheJaw', 'beatToThePunch', 'hellpingHand', 'ramFingerFlick'],
+  biBye: ['coldHowTouching', 'boltToTheOccasion', 'lookAroundAndFindOut'],
+  fightFlight: ['doNotStopMyAscension', 'narrowToOne', 'fireAwayRightHere'],
+  medescision: ['dontTakeItOut', 'spearerOfBadNews', 'infucision'],
+  dragOon: ['razeThePasture', 'flightLikeHell', 'campFire', 'brimmingWithPotential'],
+};
+// the hull of each machine, as it rests: how far it reaches forward of its middle, less the arm it strikes with
+const NOSE = { soFist: 1.5, biBye: 2.6, medescision: 1.9, dragOon: 3.4 };
+const every = (demo, look, step = 1 / 30) => { for (let t = 0; t < demo.seconds; t += step) look(t); };
+const each = Object.entries(SIEGE_DEMOS);
 
-test('every siege Skill and independently previewable Finger Flick has an exhibition',()=>{
-  assert.deepEqual(Object.keys(SIEGE_PREVIEW_LENGTH).sort(),SKILLS.slice().sort());
-  assert.deepEqual(Object.keys(SIEGE_PREVIEW_MACHINE).sort(),SKILLS.slice().sort());
-  for(const skill of SKILLS){
-    const p=workshopPreviewPose(skill,0);
-    assert.equal(p.x,0);
-    assert.equal(p.y,0);
-    assert.ok(Math.abs(p.z)<1e-10);
-    assert.ok(SIEGE_PREVIEW_LENGTH[skill]>3);
+// the names in the models the Workshop really loads (SiegeWorkshopScene's own list)
+const scene = readFileSync(new URL('./SiegeWorkshopScene.mjs', import.meta.url), 'utf8');
+const inModel = (url, file = readFileSync(new URL(`../..${url.split('?')[0]}`, import.meta.url))) => {
+  const json = JSON.parse(file.subarray(20, 20 + file.readUInt32LE(12)));
+  return { nodes: json.nodes.map((n) => n.name), clips: (json.animations ?? []).map((a) => a.name) };
+};
+const models = Object.fromEntries(Object.keys(MACHINES).map((id) => {
+  const url = id === 'dragOon' ? DRAG_OON_ASSETS.master : scene.match(new RegExp(`\\b${id}: '(/client/assets[^']+\\.glb[^']*)'`))?.[1];
+  assert.ok(url, `the Workshop's own model for ${id}`);
+  const found = inModel(url);
+  if (id === 'soFist') {
+    // (Git holds the hand in parts, and the whole file is put together when the game is served: read it from the parts)
+    const { glb } = SO_FIST_V26, url = scene.match(/SO_FIST_ARGON_V26='([^']+)'/)[1];
+    assert.equal(url.split('?')[0], `/${glb.output}`);
+    const part = (i) => readFileSync(new URL(`../../${glb.directory}/${glb.stem}.part${String(i).padStart(2, '0')}`, import.meta.url));
+    const hand = inModel(url, Buffer.concat(Array.from({ length: glb.parts }, (_, i) => part(i))));
+    found.nodes.push(...hand.nodes);
+    found.clips.push(...hand.clips);
   }
-  assert.equal(workshopPreviewDone('longArmToTheJaw',100),false,
-    'the detached ram fist holds until stopped or replayed');
-});
+  return [id, found];
+}));
 
-test('Long Arm extends and stays out; Beat to the Punch shudders, reverses, hits and resets',()=>{
-  assert.equal(workshopPreviewPose('longArmToTheJaw',0).fist,0);
-  assert.equal(workshopPreviewPose('longArmToTheJaw',1.5).fist,1);
-  assert.equal(workshopPreviewPose('longArmToTheJaw',20).fist,1);
-  assert.ok(workshopPreviewPose('beatToThePunch',.4).shudder>0);
-  assert.ok(workshopPreviewPose('beatToThePunch',1.9).z< -2);
-  assert.ok(workshopPreviewPose('beatToThePunch',2.7).fist>.9);
-  assert.ok(workshopPreviewTargetPose('beatToThePunch',3.3,0).z>1);
-  assert.ok(Math.abs(workshopPreviewPose('beatToThePunch',5.4).z)<.01);
-});
-
-test('Argon HELLping and Finger Flick are distinct actual visual sequences, not placeholder attacks',()=>{
- assert.equal(SIEGE_PREVIEW_MACHINE.hellpingHand,'soFist');
- assert.equal(SIEGE_PREVIEW_MACHINE.ramFingerFlick,'soFist');
- assert.equal(workshopPreviewTargets('hellpingHand').length,2);
- assert.equal(workshopPreviewTargets('ramFingerFlick').length,1);
- assert.equal(workshopPreviewDone('hellpingHand',12),false);
- assert.equal(workshopPreviewDone('hellpingHand',15.3),true);
- assert.equal(workshopPreviewDone('ramFingerFlick',4),true);
- assert.ok(workshopPreviewTargetPose('ramFingerFlick',1.2,0).fall>.9);
- assert.ok(workshopPreviewTargetPose('hellpingHand',5.5,0).fall>.9);
-});
-test('ballista frost burst is a near miss and mobile Bolt II demonstrably fires before Bolt I',()=>{
-  const frost=workshopPreviewShots('coldHowTouching');
-  assert.equal(frost.length,1);
-  assert.equal(frost[0].kind,'frost');
-  assert.equal(frost[0].nearMiss,true);
-  const shots=workshopPreviewShots('boltToTheOccasion');
-  assert.deepEqual(shots.map(s=>s.kind),['heavy','frost']);
-  assert.ok(shots[0].at<shots[1].at);
-  assert.ok(workshopPreviewPose('boltToTheOccasion',.8).z>0);
-  assert.equal(workshopPreviewTargets('boltToTheOccasion').length,2);
-});
-
-test('Do Not Stop My Ascension loops, crashes into a trio and stays defeated; Narrow circles a guarding rival',()=>{
-  const mid=workshopPreviewPose('doNotStopMyAscension',2.2);
-  assert.ok(mid.y>1);
-  assert.ok(mid.pitch>Math.PI*.2 && mid.pitch<Math.PI*2);
-  const dive=workshopPreviewPose('doNotStopMyAscension',5.4);
-  assert.ok(dive.z < -7, 'the machine dives into the formation after looping');
-  assert.equal(workshopPreviewTargets('doNotStopMyAscension').length,3);
-  for(let i=0;i<3;i++) {
-    assert.equal(workshopPreviewTargetPose('doNotStopMyAscension',6.4,i).fall,1);
-    assert.equal(workshopPreviewTargetPose('doNotStopMyAscension',200,i).fall,1);
+test('every Siege Skill of every machine has its own demonstration', () => {
+  assert.deepEqual(Object.keys(SIEGE_DEMOS).sort(), Object.values(MACHINES).flat().sort());
+  // (the game's own list: a Skill added there needs one here)
+  for (const [machine, skills] of Object.entries(SIEGE_SKILL_OPTIONS)) for (const skill of skills) assert.ok(MACHINES[machine]?.includes(skill), `${skill} is never shown`);
+  for (const [machine, skills] of Object.entries(MACHINES)) for (const skill of skills) assert.equal(SIEGE_DEMOS[skill].machine, machine);
+  for (const [skill, demo] of each) {
+    assert.ok(demo.seconds > 3 && demo.seconds < 12, `${skill} is over in good time`);
+    assert.ok(demo.moment > 0 && demo.moment < demo.seconds, `${skill} has a moment that says it`);
   }
-  assert.equal(workshopPreviewDone('doNotStopMyAscension',200),false,
-    'the crash persists until the exhibition is closed or replayed');
-  const circle=workshopPreviewPose('narrowToOne',2.5);
-  assert.ok(Math.hypot(circle.x,circle.z)>1);
-  assert.ok(workshopPreviewTargetPose('narrowToOne',2.1,0).guard);
-  assert.ok(!workshopPreviewTargetPose('narrowToOne',5.3,0).guard);
-  const shots=workshopPreviewShots('narrowToOne');
-  assert.equal(shots.length,18);
-  assert.ok(shots.some(shot=>shot.lowShot));
 });
 
-test('workshop impact presentation matches the actual authored skill sequences',()=>{
-  assert.equal(workshopPreviewImpacts('longArmToTheJaw').length,0,
-    'Long Arm holds its fist out rather than faking an unrelated impact');
-  assert.equal(workshopPreviewImpacts('beatToThePunch')[0].type,'ram');
-  assert.equal(workshopPreviewImpacts('coldHowTouching')[0].type,'frost');
-  const ballista=workshopPreviewImpacts('boltToTheOccasion');
-  assert.deepEqual(ballista.map(cue=>cue.type),['bolt','frost']);
-  const shots=workshopPreviewShots('boltToTheOccasion');
-  assert.ok(ballista[0].at>shots[0].at);
-  assert.ok(ballista[1].at>shots[1].at);
-  assert.equal(workshopPreviewImpacts('doNotStopMyAscension')[0].at,5.55);
-  assert.equal(workshopPreviewImpacts('narrowToOne').length,1);
-  assert.equal(workshopPreviewImpacts('fireAwayRightHere').length,3);
+test('a demonstration plays only clips, and works only parts, its machine has', () => {
+  for (const [skill, demo] of each) {
+    const { nodes, clips } = models[demo.machine];
+    const asked = new Set();
+    every(demo, (t) => demo.clips(t).forEach((layer) => asked.add(layer.name)));
+    for (const name of asked) assert.ok(clips.includes(name), `${skill}: ${demo.machine} has no clip ${name}`);
+    for (const part of [...demo.cues.map((c) => c.part), ...(demo.shots ?? []).map((s) => s.from)].filter(Boolean)) {
+      assert.ok(nodes.includes(part), `${skill}: ${demo.machine} has no part ${part}`);
+    }
+  }
 });
 
-test('Fire Away spends charge through two airborne volleys, pauses at altitude, then descends',()=>{
-  const shots=workshopPreviewShots('fireAwayRightHere');
-  assert.equal(shots.length,36);
-  assert.deepEqual([...new Set(shots.map(s=>s.target))],[0,1,2]);
-  assert.equal(workshopPreviewTargets('fireAwayRightHere').length,3);
-  assert.ok(shots.at(-1).at-shots[0].at>5.5);
-  assert.ok(workshopPreviewPose('fireAwayRightHere',1.4).y>4.5);
-  assert.ok(workshopPreviewPose('fireAwayRightHere',4.8).y>4.5,
-    'the craft must hold altitude between bursts');
-  assert.ok(workshopPreviewPose('fireAwayRightHere',6.5).y>4.5,
-    'the second volley must also be airborne');
-  assert.ok(shots[19].at-shots[18].at>.65,'pause between strings is visible');
-  assert.ok(workshopPreviewPose('fireAwayRightHere',9.15).y<.1);
-  for(let i=0;i<3;i++)assert.equal(workshopPreviewTargetPose('fireAwayRightHere',9.1,i).fall,1);
+test('nobody stands inside a machine, and nobody is there before or after', () => {
+  for (const [skill, demo] of each) {
+    let met = 0;
+    every(demo, (t) => {
+      const machine = demo.pose(t);
+      for (const rival of demo.rivals.filter(Boolean)) {
+        const pose = rival(t);
+        if (!pose) continue;
+        met += 1;
+        for (const key of ['x', 'z', 'lift', 'heading', 'tumble']) assert.ok(Number.isFinite(pose[key]), `${skill}: ${key} at ${t}`);
+        assert.ok(pose.plan?.clip, `${skill}: a rival with nothing to do at ${t}`);
+        // (over his head is fine, and so is being held in the hand)
+        const nose = NOSE[demo.machine];
+        if (nose && machine.y < 1 && pose.lift < 0.3) assert.ok(pose.z > machine.z + nose + 0.35 || Math.abs(pose.x - machine.x) > 2.4, `${skill}: a rival inside the machine at ${t.toFixed(2)} (${pose.z.toFixed(2)})`);
+      }
+    });
+    assert.ok(met > 0, `${skill} is done to somebody`);
+  }
+});
+
+test('nothing goes off by itself: every blast, blow and cut lands on somebody or says what made it', () => {
+  // (what a cue does to the machine alone, or to the ground it stands on)
+  const own = new Set(['steam', 'dust', 'land', 'leap', 'slam', 'loaded', 'clang', 'snuffed', 'lit']);
+  for (const [skill, demo] of each) for (const cue of demo.cues) {
+    assert.ok(cue.at >= 0 && cue.at < demo.seconds, `${skill}: ${cue.type} is within it`);
+    assert.ok(cue.part || cue.point?.every(Number.isFinite), `${skill}: ${cue.type} is somewhere`);
+    if (own.has(cue.type)) continue;
+    const near = Math.min(...demo.rivals.filter(Boolean).map((rival) => {
+      const pose = rival(cue.at) ?? rival(cue.at + 0.02);
+      return pose ? Math.hypot(pose.x - cue.point[0], pose.z - cue.point[2]) : Infinity;
+    }));
+    assert.ok(near < (cue.radius ?? 0) + 1.6, `${skill}: ${cue.type} at ${cue.at.toFixed(2)} is ${near.toFixed(1)} m from anybody`);
+  }
+});
+
+test('the camera is told where to look, and the machine and everyone in it are there', () => {
+  for (const [skill, demo] of each) every(demo, (t) => {
+    const [x0, y0, z0, x1, y1, z1] = demoFrame(demo, t);
+    assert.ok(x1 > x0 && y1 > y0 && z1 > z0);
+    const { x, y, z } = demo.pose(t);
+    assert.ok([x, y, z].every(Number.isFinite), `${skill}: the machine at ${t}`);
+    assert.ok(x > x0 - 0.6 && x < x1 + 0.6 && y < y1 && z > z0 - 0.6 && z < z1 + 0.6, `${skill}: the machine is out of the picture at ${t.toFixed(2)}`);
+  }, 1 / 10);
+});
+
+test('Bolt to the Occasion fires the heavy bolt before the frost one; Narrow to One waits out a Guard', () => {
+  assert.deepEqual(SIEGE_DEMOS.boltToTheOccasion.shots.map((s) => s.kind), ['heavy', 'frost']);
+  assert.ok(SIEGE_DEMOS.boltToTheOccasion.shots[0].at < SIEGE_DEMOS.boltToTheOccasion.shots[1].at);
+  const shots = SIEGE_DEMOS.narrowToOne.shots.map((s) => s.at);
+  assert.ok(Math.max(...shots.slice(1).map((at, i) => at - shots[i])) > 0.8, 'it stops while they guard');
+});
+
+test('Beat to the Punch backs off before it goes in; the Long Arm leaves its fist down the range and fetches it', () => {
+  const beat = SIEGE_DEMOS.beatToThePunch, long = SIEGE_DEMOS.longArmToTheJaw;
+  let most = -Infinity, back = 0, away = 0, end = null;
+  every(beat, (t) => { const { z } = beat.pose(t); most = Math.max(most, z); back = Math.max(back, most - z); });
+  every(long, (t) => { end = long.fist(t); if (end) away = Math.max(away, end.z); });
+  assert.ok(back > 1, 'it reverses');
+  assert.ok(away > 4, 'the fist flies');
+  assert.equal(end, null, 'and is back on the ram');
 });

@@ -49,13 +49,23 @@ for (const world of WORLDS) {
           {id:'ladder-b',state:'deployed',wall:1,position:{x:6,y:0,z:14}},
         ]}):world;
     const graph = navGraph(walkable);
-    const seen = new Set([0]);
-    const queue = [0];
-    while (queue.length) {
-      for (const { to } of graph.links[queue.shift()]) if (!seen.has(to)) { seen.add(to); queue.push(to); }
+    const joined = (start) => {
+      const seen = new Set([start]);
+      const queue = [start];
+      while (queue.length) {
+        for (const { to } of graph.links[queue.shift()]) if (!seen.has(to)) { seen.add(to); queue.push(to); }
+      }
+      return seen;
+    };
+    // (an island the world declares is meant to be out of a run's reach: joined up within itself, and to nothing else)
+    const islands = world.navigation.islands ?? [];
+    for (const ids of islands) {
+      const start = graph.nodes.findIndex((node) => node.id === ids[0]);
+      assert.deepEqual([...joined(start)].map((i) => graph.nodes[i].id).sort(), [...ids].sort(), 'a declared island');
     }
+    const seen = joined(0);
     const cut = graph.nodes.filter((_, i) => !seen.has(i)).map((node) => node.id);
-    assert.deepEqual(cut, [], 'waypoints cut off from the rest');
+    assert.deepEqual(cut.sort(), islands.flat().sort(), 'waypoints cut off from the rest');
     for (const spawn of world.spawnPoints) {
       assert.ok(graph.nodes.some((node) => runClear(walkable, spawn, node)), `spawn (${spawn.x}, ${spawn.z}) is off the way`);
       for (const other of world.spawnPoints) {

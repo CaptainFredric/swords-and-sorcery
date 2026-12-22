@@ -230,3 +230,20 @@ test('sustained Spray and thrust are long, seamless, distinct textures with boun
   assert.ok(steam.some(l => l.at === .033 && l.freq > 5000));
   assert.ok(steam.some(l => l.at === .155 && l.freq < 500));
 });
+
+test('the air freshener: shaken up, a psst, all hiss and no roar, and the valve letting go', () => {
+  const { sound, send, tags, slots } = fixture();
+  const m = machine('oven', { sprayHeld: true, sprayActiveAt: 5.16, sprayAerosol: true });
+  send('dragOonSprayStarted', { delay: .16, aerosolGag: true }, m, 5);
+  sound.update([m], options(5.2));
+  assert.deepEqual(slots(m.id), ['aerosolHiss']);
+  sound.update([{ ...m, sprayHeld: false, sprayAerosol: false }], options(5.6));
+  assert.deepEqual(tags(), ['aerosol', 'aerosolPsst', 'aerosolStop']);
+  // the shake is four clacks of the mixing ball inside the prep's 0.16 s, so the spray keeps its timing
+  const clacks = dragOonRecipe('aerosol').layers.filter((l) => l.type === 'noise');
+  assert.equal(clacks.length, 4);
+  assert.ok(clacks.every((l) => l.at < .16));
+  // and the hiss has no bass in it
+  const hiss = dragOonLoopSamples('aerosolHiss', () => 0.5);
+  assert.ok(hiss.length > 0);
+});

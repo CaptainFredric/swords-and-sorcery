@@ -72,6 +72,10 @@ test('walking into Entry tent swaps Spellblade out of Exit tent with full item/s
   assert.equal(swaps[0].magical, false, 'gag is played straight — zero portal magic');
   assert.equal(swaps[0].fromTentId, entry.id);
   assert.equal(swaps[0].toTentId, exit.id);
+  assert.equal(swaps[0].entryFacing, entry.facing);
+  assert.deepEqual(swaps[0].entryTentPos, { x: entry.x, y: entry.y ?? 0, z: entry.z });
+  assert.equal(swaps[0].exitFacing, exit.facing);
+  assert.deepEqual(swaps[0].exitTentPos, { x: exit.x, y: exit.y ?? 0, z: exit.z });
   assert.equal(p.health, 73);
   assert.equal(p.stamina, 42);
   assert.equal(p.prowess, 66);
@@ -80,6 +84,18 @@ test('walking into Entry tent swaps Spellblade out of Exit tent with full item/s
   assert.ok(Math.hypot(p.position.x - exit.x, p.position.z - exit.z) < 3.5);
   assert.ok(p.standbyTentCooldownUntil > 10 + STANDBY_TENT_COOLDOWN_SEC * 0.9);
   assert.equal(p.standbyTentSwapCount, 1);
+
+  // Recurrence: re-entering after cooldown triggers a second swap cleanly.
+  const t2 = p.standbyTentCooldownUntil + 0.1;
+  p.position = { x: inside[0], y: inside[1], z: inside[2] };
+  stepStandbyTents(r, t2, CASTLEWARD);
+  assert.ok(p.standbyTentTransition, 'second entry starts a fresh dark-interior beat');
+  const swaps2 = stepStandbyTents(r, t2 + STANDBY_TENT_DARK_BEAT_SEC + 0.01, CASTLEWARD);
+  assert.equal(swaps2.length, 1);
+  assert.equal(swaps2[0].exitFacing, exit.facing);
+  assert.equal(p.standbyTentSwapCount, 2);
+  assert.equal(p.selectedSpell, 'frost');
+  assert.equal(r.events.length, 2);
 });
 
 test('mounted players do not trigger Standby Tent and occupied exits nudge emerging actor forward', () => {
@@ -110,18 +126,33 @@ test('mounted players do not trigger Standby Tent and occupied exits nudge emerg
     'emerging Spellblade steps clear of an occupied EXIT threshold');
 });
 
-test('standbyFlyover arcs briskly over rooftops from Entry tent to Exit tent and completes cleanly', () => {
+test('standbyFlyover performs a brisk 3-beat third-person flyover, preserves prior view mode, and clears the tent ridge', () => {
   const ev = {
     entryPos: { x: -11.9, y: 0, z: -4.8 },
-    exitPos: { x: 12.2, y: 0, z: -16.0 },
+    entryTentPos: { x: -11.9, y: 0, z: -4.8 },
+    entryFacing: -Math.PI / 2,
+    exitPos: { x: 12.2, y: 0, z: -15.75 },
+    exitTentPos: { x: 12.2, y: 0, z: -18.2 },
+    exitFacing: Math.PI,
   };
-  const fly = createStandbyFlyover(ev, 1000);
-  assert.ok(fly);
-  const start = sampleStandbyFlyover(fly, 1000);
-  const mid = sampleStandbyFlyover(fly, 1000 + fly.durationMs * 0.5);
-  const end = sampleStandbyFlyover(fly, 1000 + fly.durationMs + 1);
-  assert.ok(start && mid);
-  assert.equal(end, null, 'fly-over returns control once elapsed');
-  assert.ok(mid.pos.y > start.pos.y + 4, 'camera arcs above the rooftops mid-flight');
-  assert.ok(Math.abs(mid.pos.x - (fly.from.x + fly.to.x) / 2) < 1e-3);
+  const fly1p = createStandbyFlyover(ev, 1000, { priorThirdPerson: false });
+  const fly3p = createStandbyFlyover(ev, 1000, { priorThirdPerson: true });
+  assert.ok(fly1p && fly3p);
+  assert.equal(fly1p.priorThirdPerson, false);
+  assert.equal(fly3p.priorThirdPerson, true);
+  assert.ok(fly1p.durationMs >= 1500 && fly1p.durationMs <= 2200, `brisk duration expected, got ${fly1p.durationMs}ms`);
+
+  const entrySample = sampleStandbyFlyover(fly1p, 1000 + fly1p.durationMs * 0.05);
+  const arcSample = sampleStandbyFlyover(fly1p, 1000 + fly1p.durationMs * 0.41);
+  const revealSample = sampleStandbyFlyover(fly1p, 1000 + fly1p.durationMs * 0.72);
+  const settleSample = sampleStandbyFlyover(fly1p, 1000 + fly1p.durationMs * 0.99);
+  const endSample = sampleStandbyFlyover(fly1p, 1000 + fly1p.durationMs + 1);
+
+  assert.equal(entrySample.phase, 'entry');
+  assert.equal(arcSample.phase, 'flyover');
+  assert.equal(revealSample.phase, 'reveal');
+  assert.equal(settleSample.phase, 'settle');
+  assert.equal(endSample, null, 'fly-over returns control once elapsed');
+  assert.ok(arcSample.pos.y > entrySample.pos.y + 4, 'camera arcs above rooftops mid-flight');
+  assert.ok(settleSample.pos.y > 2.6, 'settle shot clears the Exit tent ridge without clipping canvas');
 });

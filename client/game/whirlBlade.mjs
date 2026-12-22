@@ -41,7 +41,8 @@ function whirlRibbonTexture() {
 
 export function createWhirlBlade(
   instance,
-  { blade = VORTEX_BLADES.thirdPerson, trailParent = null, fadeSeconds = DEFAULT_FADE_SEC } = {},
+  // (line: { foot, tip } in the grip's own frame, where the blade is drawn, if not simply along its aim)
+  { blade = VORTEX_BLADES.thirdPerson, trailParent = null, fadeSeconds = DEFAULT_FADE_SEC, line = null } = {},
 ) {
   const socket = instance?.sockets?.sword ?? instance?.root?.getObjectByName?.('HeroSword') ?? null;
   const parent = trailParent ?? instance?.root ?? null;
@@ -49,6 +50,8 @@ export function createWhirlBlade(
   const length = blade?.length ?? 0.94;
   const baseLocal = new THREE.Vector3(aim[0] * 0.10, aim[1] * 0.10, aim[2] * 0.10);
   const tipLocal = new THREE.Vector3(aim[0] * length, aim[1] * length, aim[2] * length);
+
+  if (line) { baseLocal.copy(line.foot); tipLocal.copy(line.tip); }
 
   const positions = new Float32Array(MAX_SAMPLES * 2 * 3);
   const colors = new Float32Array(MAX_SAMPLES * 2 * 4);
@@ -105,6 +108,7 @@ export function createWhirlBlade(
   const tmpColor = new THREE.Color();
   const pivotEstimate = new THREE.Vector3();
 
+  const tipLight = TIP_COLOR.clone(), baseLight = BASE_COLOR.clone(), wakeLight = WAKE_COLOR.clone();
   let lastTime = null;
   let wasActive = false;
   // a blow turned aside by the blade: the whole ribbon lights, and dies back
@@ -212,13 +216,13 @@ export function createWhirlBlade(
       const ci = i * 8;
       const tailTaper = Math.pow(life, 1.2);
       // Hilt/base vertex gets cool teal wake; tip vertex gets crisp celadon-white leading edge
-      tmpColor.copy(BASE_COLOR).lerp(WAKE_COLOR, 1 - life);
+      tmpColor.copy(baseLight).lerp(wakeLight, 1 - life);
       colors[ci] = tmpColor.r;
       colors[ci + 1] = tmpColor.g;
       colors[ci + 2] = tmpColor.b;
       colors[ci + 3] = tailTaper * (0.52 + 0.4 * lit);
 
-      tmpColor.copy(TIP_COLOR).lerp(BASE_COLOR, (1 - life) * 0.55 * (1 - lit)).lerp(FLARE_COLOR, lit * 0.8);
+      tmpColor.copy(tipLight).lerp(baseLight, (1 - life) * 0.55 * (1 - lit)).lerp(FLARE_COLOR, lit * 0.8);
       colors[ci + 4] = tmpColor.r;
       colors[ci + 5] = tmpColor.g;
       colors[ci + 6] = tmpColor.b;
@@ -240,6 +244,8 @@ export function createWhirlBlade(
     mesh,
     set,
     flare() { lit = 1; },
+    /** Another light than the wind's (Spells & Chivalry's ribbons): { tip, base, wake } colours. */
+    tint({ tip, base, wake }) { material.toneMapped = false; tipLight.setHex(tip); baseLight.setHex(base); wakeLight.setHex(wake); },
     reset,
     dispose,
     get segmentCount() {

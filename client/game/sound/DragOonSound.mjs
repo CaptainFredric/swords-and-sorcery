@@ -91,7 +91,7 @@ function loopPlan(m, now, spray, surface) {
     const c = clamp01(m.leap.charge ?? 0);
     main = ['charge', .19 + .49 * c, .77 + .56 * c + .04 * heat];
   } else if (spray) {
-    main = ['spray', .41 + .10 * heat, .97 + .14 * heat];
+    main = m.sprayAerosol ? ['aerosolHiss', .30, 1] : ['spray', .41 + .10 * heat, .97 + .14 * heat];
   } else if (m.raze) {
     const expansion = clamp01((m.raze.radius ?? 0) / DRAG_OON_TUNING.raze.maxRadius);
     main = ['raze', .24 + .21 * expansion, .82 + .39 * expansion];
@@ -266,17 +266,18 @@ export class DragOonSound {
       const spray = burningSpray(m, now);
       const camp = m.campFire?.active ? m.campFire : null;
       if (voice) {
-        if (spray && !voice.spray) this.#play('sprayIgnite', m, options, at, .68);
-        if (!spray && voice.spray) this.#play('sprayOff', m, options, at, .40);
+        if (spray && !voice.spray) this.#play(m.sprayAerosol ? 'aerosolPsst' : 'sprayIgnite', m, options, at, .68);
+        if (!spray && voice.spray) this.#play(voice.aerosol ? 'aerosolStop' : 'sprayOff', m, options, at, .40);
         if (camp?.settled && voice.camp && !voice.camp.settled && camp.startedAt === voice.camp.startedAt) {
           this.#play('campLatch', m, options, at, .72);
         }
       } else {
         voice = { loops: [null, null], nextOcclusionAt: -Infinity, occluded: false };
         this.voices.set(m.id, voice);
-        if (spray && now - m.sprayActiveAt < .27) this.#play('sprayIgnite', m, options, at, .68);
+        if (spray && now - m.sprayActiveAt < .27) this.#play(m.sprayAerosol ? 'aerosolPsst' : 'sprayIgnite', m, options, at, .68);
       }
       voice.spray = spray;
+      voice.aerosol = Boolean(spray && m.sprayAerosol);
       voice.camp = camp ? { startedAt: camp.startedAt, settled: camp.settled } : null;
       const place = this.#placement(at, m, options, voice);
       const surface = voice.surfaceAt == null || now >= voice.surfaceAt

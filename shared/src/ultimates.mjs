@@ -8,6 +8,8 @@
 // spent however it ends. Each ultimate says what its startup allows and how exposed it leaves the knight
 // (`startupStagger`: stagger from blows during it goes up by this much). Current tuning (provisional).
 
+import { SPIN, automaticParryCost, guardProfile } from './combat.mjs';
+
 export const ULTIMATES = Object.freeze({
   // Sunder All That Rusts: for a while, every blow the Spellblade lands is the most forceful it could be. The sword
   // strikes at an elevated level, with the greatest physical force (the shove, the weight on a guard, the stagger),
@@ -237,7 +239,19 @@ export function vortexWindup(state, nowSec, vortex = ULTIMATES.vortex) {
   return 2 * Math.PI * share ** (vortex.balanced.revPerSec * vortex.startupSec);
 }
 
-/** Active Chivalry can meet an eligible physical contact from the front.
+/** Whether a knight is going round in Spells & Chivalry's spin now (server state: its sweep is live). */
+export const chivalrySpinning = (player) => Boolean(player?.alive && player.attackChivalry && player.attackSweep?.kind === SPIN);
+/** The knight as an automatic parry finds them: facing whatever comes, all the way through the spin. */
+export function parryFacing(player, incoming) {
+  return chivalrySpinning(player) ? { ...player, yaw: Math.atan2(-(incoming?.x ?? 0), -(incoming?.z ?? 0)) } : player;
+}
+/** An automatic parry is paid for out of the guard it is made with (half a block: a group can wear it down). */
+export function payAutomaticParry(player, nowSec) {
+  player.guardStamina = Math.max(0, player.guardStamina - automaticParryCost(guardProfile(player.knightClass)));
+  player.lastGuardDrainAt = nowSec;
+}
+
+/** Active Chivalry can meet an eligible physical contact from the front (from anywhere, through its spin).
  * Callers still validate the actual blade/projectile and ordinary Guard volume.
  * This never raises a global guard, refreshes its age, or catches area damage. */
 export function chivalryParries(player, nowSec, incoming) {
@@ -246,6 +260,7 @@ export function chivalryParries(player, nowSec, incoming) {
     nowSec<(player.staggerUntil??-Infinity)||nowSec<(player.guardBrokenUntil??-Infinity))return false;
   const length=Math.hypot(incoming?.x??0,incoming?.z??0);
   if(length<1e-8)return false;
+  if(chivalrySpinning(player))return true;
   const dot=(-Math.sin(player.yaw??0)*incoming.x-Math.cos(player.yaw??0)*incoming.z)/length;
   return dot>=Math.cos(active.autoParryArcDeg*Math.PI/360)-1e-9;
 }

@@ -31,7 +31,8 @@ test('a stone barrier stops the stroke surface and protects a victim behind it',
 });
 test('full stepRoom contact preserves external launch, contact separation and source credit',()=>{
  const s=setup(-20);s.v.history=[];s.p.input={forward:0,right:0,sprint:true,yaw:0,pitch:0};
- for(let i=1;i<=96;i++)stepRoom(s.room,1/30,i/30);const hits=s.room.events.filter(e=>e.type==='damage'&&e.victimId===s.v.id);assert.equal(hits.length,1);assert.equal(hits[0].attackerId,s.p.id);assert.ok(s.v.position.z< -22);assert.ok(s.v.impulse.z< -5);
+ // (looked at a fifth of a second after the contact, whenever the charge gets there)
+ for(let i=1,after=0;i<=150&&after<6;i++){stepRoom(s.room,1/30,i/30);if(s.v.impulse?.z<0)after++;}const hits=s.room.events.filter(e=>e.type==='damage'&&e.victimId===s.v.id);assert.equal(hits.length,1);assert.equal(hits[0].attackerId,s.p.id);assert.ok(s.v.position.z< -22);assert.ok(s.v.impulse.z< -5);
 });
 test('a target sprinting across the future nose can escape; a crossing during actual contact is caught',()=>{
  for(const [x,speed,expectHit]of [[-2.2,8,false],[-.6,4,true]]){
@@ -47,12 +48,14 @@ test('wall material matches real Castleward masonry and reset self clears pendin
 test('ordinary run, actual Sprint and a real lateral Dash can evade an anticipated charge',()=>{
  for(const action of ['run','sprint','dash']){
   const s=setup(-20);s.v.health=100;s.v.history=[];s.p.input={forward:0,right:0,sprint:true,yaw:0,pitch:0};
+  // (he answers the ram at six metres, whatever it takes to get there)
+  let answered=false;
   for(let i=1;i<=120;i++){
-   const now=i/30;if(i===78){if(action==='dash')tryDash(s.room,s.v.id,{x:1,z:0},now);else s.v.input=action==='sprint'?{forward:1,right:0,sprint:true,yaw:-Math.PI/2,pitch:0}:{forward:0,right:1,yaw:0,pitch:0};}
+   const now=i/30;if(!answered&&s.b.z-s.v.position.z<=6.3){answered=true;if(action==='dash')tryDash(s.room,s.v.id,{x:1,z:0},now);else s.v.input=action==='sprint'?{forward:1,right:0,sprint:true,yaw:-Math.PI/2,pitch:0}:{forward:0,right:1,yaw:0,pitch:0};}
    stepRoom(s.room,1/30,now);
   }
   assert.equal(s.v.health,100,action+' evades the committed forward approach');assert.ok(Math.abs(s.v.position.x)>2);
-  if(action==='sprint')assert.ok(s.v.guardStamina<100,'ordinary shared Sprint stamina is used');if(action==='dash')assert.ok(s.v.dashReadyAt>3);
+  if(action==='sprint')assert.ok(s.v.guardStamina<100,'ordinary shared Sprint stamina is used');if(action==='dash')assert.ok(s.v.dashReadyAt>2);
  }
 });
 test('Guard uses its existing facing cone while a sword parry cannot reverse the piston',()=>{

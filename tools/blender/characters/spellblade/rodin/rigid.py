@@ -32,6 +32,7 @@ import math
 import bpy
 import numpy as np
 from mathutils import Quaternion
+from mathutils.bvhtree import BVHTree
 from mathutils.kdtree import KDTree
 
 # each elbow's, knee's and ankle's cop: (upper limb, lower limb, cop)
@@ -41,6 +42,7 @@ JOINTS = [joint for s in "LR" for joint in ((f"upper_arm.{s}", f"forearm.{s}", f
 COP_SHARE = 0.5           # how far a cop turns with the limb below it (client/game/SpellbladeAnimator.mjs: the same)
 PAULDRON_REACH = 0.30     # metres from the shoulder joint: nothing further is pauldron
 PAULDRON_INNER = -0.12    # metres back along the arm from the shoulder joint (toward the neck): the plate's inner limit
+PAULDRON_FOLD = 0.82      # cosine of the fold between it and the arm's plate under it (35 degrees)
 PAULDRON_EDGE = 0.12      # metres from the pauldron's edge with the body over which it eases onto the body's weights
 UPPER_ARM_EDGE = 0.06     # below the rim the upper arm becomes wholly the arm's over this much
 MIN_WEIGHT = 0.02
@@ -138,6 +140,56 @@ def add_pauldron_bones(rig) -> list[str]:
         made.append(bone.name)
     bpy.ops.object.mode_set(mode="OBJECT")
     return made
+
+
+def pauldron_shell(rig, side: str, co: np.ndarray, face_verts: np.ndarray, plate: list[int]) -> list[int]:
+    """Of the faces above a pauldron's rim, the pauldron's own. The arm's plate runs up under it, so a cut at the rim's height
+    took the top of that plate too, in teeth. The two meet in a fold: what faces out from the arm and is covered from
+    outside is the arm's, and so is whatever hangs from the pauldron only across a fold that sharp."""
+    plate = np.array(plate)
+    head, direction = _joint(rig, f"upper_arm.{side}")
+    weld = np.unique(np.round(co / 1e-5).astype(np.int64), axis=0, return_inverse=True)[1].ravel()
+    tri = co[face_verts[plate]]
+    centre = tri.mean(1)
+    normal = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+    normal /= np.linalg.norm(normal, axis=1)[:, None] + 1e-12
+    rel = centre - head
+    out = rel - (rel @ direction)[:, None] * direction
+    out /= np.linalg.norm(out, axis=1)[:, None] + 1e-12
+    tree = BVHTree.FromPolygons([tuple(c) for c in tri.reshape(-1, 3)], [(3 * i, 3 * i + 1, 3 * i + 2) for i in range(len(tri))])
+    under = np.array([(normal[i] @ out[i]) > 0.2 and tree.ray_cast(tuple(centre[i] + normal[i] * 0.004), tuple(normal[i]), 0.12)[0] is not None
+                      for i in range(len(tri))])
+    edges: dict = {}
+    for i, f in enumerate(plate):
+        v = weld[face_verts[f]]
+        for a, b in ((0, 1), (1, 2), (2, 0)):
+            edges.setdefault(tuple(sorted((v[a], v[b]))), []).append(i)
+    parent = list(range(len(plate)))
+
+    def root(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+    for pair in edges.values():
+        for i, j in zip(pair, pair[1:]):
+            if under[i] != under[j]:
+                continue
+            fold = (centre[j] - centre[i]) @ normal[i] > 0 and normal[i] @ normal[j] < PAULDRON_FOLD
+            if not fold:
+                parent[root(i)] = root(j)
+    roots = np.array([root(i) for i in range(len(plate))])
+    area = np.linalg.norm(np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]), axis=1)
+    own = max(set(roots[~under]), key=lambda r: area[roots == r].sum())
+    # (a face of the arm's shut in by the pauldron's, a dent in its paint, is the pauldron's after all)
+    mine = roots == own
+    for _ in range(4):
+        votes, seen = np.zeros(len(plate)), np.zeros(len(plate))
+        for pair in edges.values():
+            for i, j in zip(pair, pair[1:]):
+                votes[i] += mine[j]; votes[j] += mine[i]; seen[i] += 1; seen[j] += 1
+        mine = np.where((seen >= 2) & (votes >= 2), True, np.where((seen >= 2) & (votes == 0), False, mine))
+    return [int(f) for f in plate[mine]]
 
 
 def pauldron_weights(rig, co: np.ndarray, face_verts: np.ndarray, part: np.ndarray,

@@ -216,7 +216,11 @@ export function stepStandbyTents(room, nowSec, world = room?.world) {
         fromTentId: active.fromId,
         toTentId: exitTent.id,
         entryPos: active.entryPos,
+        entryFacing: active.entryFacing,
+        entryTentPos: active.entryTentPos,
         exitPos: { ...exitPos },
+        exitFacing: exitTent.facing ?? 0,
+        exitTentPos: { x: exitTent.x, y: exitTent.y ?? 0, z: exitTent.z },
         // Explicitly non-magical: no arcane portal VFX/audio!
         magical: false,
         at: nowSec,
@@ -242,6 +246,8 @@ export function stepStandbyTents(room, nowSec, world = room?.world) {
         entersAt: nowSec,
         exitsAt: nowSec + STANDBY_TENT_DARK_BEAT_SEC,
         entryPos: { x: player.position.x, y: player.position.y, z: player.position.z },
+        entryFacing: tent.facing ?? 0,
+        entryTentPos: { x: tent.x, y: tent.y ?? 0, z: tent.z },
         entrySpeed: Math.hypot(vx, vz),
       };
       break;

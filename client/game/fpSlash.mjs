@@ -248,7 +248,9 @@ export const COMBO_END = C3 + 0.55;
 // authored, in view; out through every follow-through. The heavy strike's keys are not pre-aimed: its drive keeps the
 // authored arc, so it stays the hardest of the three)
 export const LOCK = Object.freeze({ ramps: Object.freeze([Object.freeze({ inFrom: 0.12, inTo: 0.035 }), Object.freeze({ inFrom: 0.12, inTo: 0.035 }),
-  Object.freeze({ inFrom: 0.1, inTo: 0.03, preAim: false })]), outFrom: 0.06, outTo: 0.24, near: 0.6, far: 2.2, reach: 1.1 });
+  Object.freeze({ inFrom: 0.1, inTo: 0.03, preAim: false }),
+  // (Spells & Chivalry's stab and slash: fpChivalry.mjs. Its spin is aimed by its own turn)
+  Object.freeze({ inFrom: 0.12, inTo: 0.035, preAim: false }), Object.freeze({ inFrom: 0.12, inTo: 0.035 })]), outFrom: 0.06, outTo: 0.24, near: 0.6, far: 2.2, reach: 1.1 });
 const VIEW_AIM = aimFrame(0, 0);
 /** The ordinary chain's strikes as the server swings them: each one's contact and which cut it is. */
 export const COMBO_STRIKE_KINDS = Object.freeze(SWORD_STRIKE_TIMES.map((contact, kind) => Object.freeze({ contact, kind })));
@@ -595,7 +597,11 @@ const OFF_SHOULDER = Object.freeze([0.22, 0.05, -0.18]);
 // along the edge. It clasps the sword hand's fist from beside, both fists on the hilt: in this view the blade runs within
 // a quarter turn of the sword arm's forearm, so a hand on the grip below the fist sat inside that forearm, and with plate
 // on both arms the two forearms met (they now come in from either side, as a V)
-export const LOWER_GRIP = Object.freeze({ below: 0.065, aside: 0.192, back: 0.04 });
+export const LOWER_GRIP = Object.freeze({ below: 0.065, aside: 0.14, back: 0.04 });
+
+// how far the magic hand's wrist bends on the hilt: freely to the first, never past the second (radians). A slam brings
+// the blade down across the forearms, and the hand that lies along the blade was folded 120 degrees back on its own arm
+const OFF_WRIST_BEND = Object.freeze([40 * DEG, 65 * DEG]);
 
 // where the sword hand's fist closes on the grip, from the wrist and the blade's frame (measured from the rig)
 function gripPoint(wrist, blade, edge) {
@@ -616,7 +622,7 @@ export function offHandOnGrip({ wrist, blade, edge }, place = LOWER_GRIP) {
   const fingers = normalize(add(add(scale(b, 0.851), scale(e, -0.477)), scale(flat, 0.219)));
   const palm = normalize(add(add(scale(b, 0.227), scale(e, -0.041)), scale(flat, -0.973)));
   const hold = add(add(sub(gripPoint(wrist, b, e), scale(b, place.below)), scale(flat, -place.aside)), scale(e, -place.back));
-  return { wrist: sub(hold, scale(fingers, 0.094)), aim: fingers, roll: palm, shoulder: OFF_SHOULDER };
+  return { wrist: sub(hold, scale(fingers, 0.094)), aim: fingers, roll: palm, shoulder: OFF_SHOULDER, bend: OFF_WRIST_BEND };
 }
 
 // the pose from a chain's keys at `time`

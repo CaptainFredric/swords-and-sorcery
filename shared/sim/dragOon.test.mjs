@@ -6,7 +6,7 @@ import { TEAMS } from '../src/teams.mjs';
 import { DRAG_OON_ID, DRAG_OON_TUNING } from '../src/dragOonConfig.mjs';
 import { SIEGE_SKILL_OPTIONS, normalizeSiegeLoadout } from '../src/siegeLoadout.mjs';
 import { stepRoom, applyDamage, tryCastSpell } from './combat.mjs';
-import { serializeSnapshot, applyRoomCommand } from './wire.mjs';
+import { serializeSnapshot, applyRoomCommand, serializeDragOon } from './wire.mjs';
 import { createDragOon, damageDragOon, triggerAllAbortDestruction } from './dragOon.mjs';
 import { dragOonCannonRays } from './dragOonGeometry.mjs';
 import { resolveDragOonLandingImpact } from './dragOonAbilities.mjs';
@@ -303,7 +303,11 @@ test('Desolation Spray prep delay removed by Lightning 2 + aerosol gag cosmetic 
   assert.equal(evNormal.aerosolGag, true);
   assert.ok(evNormal.delay > 0.1);
   assert.equal(m.sprayActiveAt, 2.0 + evNormal.delay);
+  // the whole spray is the air freshener, its segments too, and every client sees it so (cosmetic only)
+  assert.equal(m.sprayAerosol, true);
+  assert.equal(serializeDragOon(m, 2.0).sprayAerosol, true);
   applyRoomCommand(room, driver, { type: 'attack', down: false }, 2.05);
+  assert.equal(serializeDragOon(m, 2.05).sprayAerosol, false);
 
   // Two distinct Lightning passengers activate Tier 2 -> prep delay becomes 0!
   const l1 = addActor(room, 'l1', { team: TEAMS.ATTACKERS, spell: 'line_of_conduct' }, 1);

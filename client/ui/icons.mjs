@@ -39,29 +39,37 @@ export const ICONS = Object.freeze({
   afflictionRupture: '<path d="M12 2.4 19.6 5.2v5.8c0 4.8-3.8 6.8-7.6 9.5-3.8-2.7-7.6-4.7-7.6-9.5V5.2z" fill="currentColor" fill-opacity=".28" stroke-width="1.55"/><path d="M6.8 6.2c1.7-.7 3.4-1.2 5.2-1.7" stroke="#fff4e0" stroke-opacity=".45" stroke-width=".9"/><ellipse cx="12" cy="18.6" rx="9.8" ry="3.2" stroke-dasharray="3 2" fill="none" stroke-width="1.45"/><path d="m13.2 3.2-3.8 6.6 4.7 1.9-2.8 7.6" fill="none" stroke="#18120e" stroke-width="1.85"/><path d="m13.2 3.2-3.8 6.6 4.7 1.9-2.8 7.6" fill="none" stroke-width="1.1"/>',
   // Two split flagstones with a chasm between them: no sprinting over fissures.
   afflictionTornGround: '<path d="M2.2 7.2 10 4.4 8 11l3 2.8-3 6.8-5.8-3.8zM14 4.4l7.8 2.8v9.8l-8.8 3.8 3-7.6-3.8-2.9z" fill="currentColor" fill-opacity=".3" stroke-width="1.5"/><path d="m4.4 7.8 3.4-1.3M15.4 6.3l4.2 1.5" stroke="#fff7e2" stroke-opacity=".4" stroke-width=".9"/><path d="m4.4 11 2.8 1.9m12.4-1.9-2.8 1.9M12 1.6v2m0 17.8v1.4" fill="none" stroke-width="1.45"/>',
-  // Lightning in a narrow conducting wire; a broken zigzag, not a Fireball.
-  line_of_conduct: '<path d="m4 4 6 3-3 4 9 4-4 5M3 12l4-1M16 15l5-2M11 2l-1 5" stroke-width="1.7" fill="none"/>',
-  // One ordinary-sized sword spins down into fractured stone; orbiting stars
-  // hint at optional infusions, not a permanently four-element explosion.
-  one_hit_of_wonders: '<path d="m11 3 2-1 1 11-2 4-2-4 1-10z" fill="currentColor" stroke="none"/><path d="M7 6h10M3 17l4-2 4 3 4-2 6 2M2 10c2-5 17-6 20 1M20 8l2 3-4 1M5 3l.8 2M19 4l-.8 2" fill="none"/>',
+  // Line of Conduct: one bolt laid straight across, spitting to either side of its line
+  line_of_conduct: '<path d="M2.6 20.4 10.3 9.2l2 3.4 9.1-9.1-7.4 11.7-2.2-3.3z" fill="currentColor" stroke-width="1.1"/><path d="m4.6 11.2 2.1 1.1M8.6 5.4l1.2 2M17.4 13l2.3.9M12.6 18.2l1 2.3" stroke-width="1.6" fill="none"/>',
+  // All-Natural Disaster: the sword driven down, and the five elements come down with it
+  one_hit_of_wonders: '<path d="M10.5 7.4h3v7.8L12 18.2l-1.5-3z" fill="currentColor" stroke-width=".8"/><path d="M8.2 7.2h7.6M12 7V4.6" stroke-width="1.7" fill="none"/><path d="M12 .7 13.5 2.6 12 4.5l-1.5-1.9zM5.4 3.6l1.7 2.1-1.7 2.1-1.7-2.1zM18.6 3.6l1.7 2.1-1.7 2.1-1.7-2.1zM3.6 9.9l1.7 2.1-1.7 2.1L1.9 12zM20.4 9.9l1.7 2.1-1.7 2.1-1.7-2.1z" fill="currentColor" stroke="none"/><path d="M12 20.4v2.4M8.8 18.9l-3.4 3M15.2 18.9l3.4 3M7.4 16.9l-5 1.1M16.6 16.9l5 1.1" stroke-width="1.6" fill="none"/>',
   attack: '<path d="m19 2 2 2-10 12-3-3z" fill="currentColor" stroke="none"/><path d="m6 12 6 6M8 16l-4 5-2-2 5-4"/>',
   guard: '<path d="m12 2 8 3-1 9-7 8-7-8-1-9z"/><path d="M12 5v12M7 7l1 6 4 4"/>',
-  fireball: '<path d="M12 2.8c.9 3.7 5 5.3 5 10a5 5 0 0 1-10 0c0-2.4 1.3-4 2.6-5.3.3 1.7 1 2.7 2.1 3.2-.5-3 .1-5.5.3-7.9z"/>',
-  // A heavy fissured stone with flames breaking its upper edge.
-  coreflagration: '<path d="M7 8 11 5l5 2 3 5-2 7-7 1-5-5z"/><path d="m11 5 1-3 2 3M8 11l4 3 4-2M12 14l-1 5"/>',
-  frostfire: '<path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9M9.5 4.5 12 7l2.5-2.5M9.5 19.5 12 17l2.5 2.5"/>',
-  // three lines of wind, curling at their ends
-  gale: '<path d="M3 8h11a3 3 0 1 0-3-3M3 12h15a3 3 0 1 1-3 3M3 16h8"/>',
-  // Sheathe in Steel: a riveted plate, banded across (armour, not the Guard's plain shield)
-  steel: '<path d="m7 3 5 2 5-2 4 6-3 11H6L3 9z"/><path d="m7 3 2 8h6l2-8M9 11l-1 6h8l-1-6M6 8h.01M18 8h.01"/>',
+  // Fireball: a ball of it in flight, its fire streaming behind
+  fireball: '<circle cx="8.9" cy="15.1" r="5.6" fill="currentColor" fill-opacity=".34" stroke-width="1.6"/><circle cx="8.2" cy="15.8" r="2.3" fill="currentColor" stroke="none"/><path d="M8.6 9.4c.6-2.6 2.6-5 6-6.6-.8 2-.9 3.4-.4 4.8M12.6 10.8c1.7-3.6 4.6-6.4 8.8-8.2-1.4 2.4-1.9 4.3-1.9 6.2M14.5 15.2c2.9-.5 5.2-1.8 6.9-4-.2 3.6-2.2 6.4-6.1 8" fill="none" stroke-width="1.6"/>',
+  // Coreflagration: a stone split by what is burning inside it
+  coreflagration: '<path d="M4.6 14 8.2 9.4l6.8-.8 4.8 4.6-1.4 6-6.6 3-6-3.2z" fill="currentColor" fill-opacity=".22" stroke-width="1.5"/><path d="m12.6 8.8-1.7 3.4 2.6 2.2-2.2 2.6.7 4.6-3-5 1.2-2.2-2.6-1.6zM13.6 14.4l5.6-1-4 2.6z" fill="currentColor" stroke-width=".7"/><path d="M12.4 1.4c.3 1.8 1.9 2.4 1.7 4.1a1.9 1.9 0 0 1-3.7-.2c0-1.4 1.5-2 2-3.9zM6.4 3.8c.1 1.2 1.1 1.6 1 2.7a1.3 1.3 0 0 1-2.5-.1c0-1 1.1-1.3 1.5-2.6zM18.6 3.6c.1 1.2 1.1 1.6 1 2.7a1.3 1.3 0 0 1-2.5-.1c0-1 1.1-1.3 1.5-2.6z" fill="currentColor" stroke="none"/>',
+  // Frostfire: a flame, and what is burning in it is ice
+  frostfire: '<path d="M12.3 1.6c.7 4.6 6.7 6.7 6.7 12.9a7 7 0 0 1-14 0c0-3.2 1.7-5.3 3.5-7 .3 1.6.9 2.5 1.9 3-.3-3.3.8-6 1.9-8.9z" fill="currentColor" fill-opacity=".2" stroke-width="1.6"/><path d="M12 10.8v8M8.5 12.8l7 4M15.5 12.8l-7 4" stroke-width="1.5" fill="none"/>',
+  // Gale: three lines of wind, curling at their ends
+  gale: '<path d="M2.4 8.6h11.4a3.1 3.1 0 1 0-3-3.9" stroke-width="2" fill="none"/><path d="M4.4 12.4h14a3.2 3.2 0 1 1-3 4.2" stroke-width="2" fill="none"/><path d="M2.4 16.2h7.4a2.5 2.5 0 1 1-2.3 3.4" stroke-width="1.7" fill="none"/>',
+  // Sheathe in Steel: the breastplate, ridged and riveted (armour, not the Guard's plain shield)
+  steel: '<path d="M7 2.4c.9 2.3 2.7 3.4 5 3.4s4.1-1.1 5-3.4l4.4 2.4-1.2 5-1.8.7.5 4.3-1.5 5.8c-3.4 1.3-7.4 1.3-10.8 0l-1.5-5.8.5-4.3-1.8-.7-1.2-5z" fill="currentColor" fill-opacity=".26" stroke-width="1.6"/><path d="M12 6.2v7.6M5.4 14.4c4.2-1.5 9-1.5 13.2 0M6.2 17.7c3.8-1.2 7.8-1.2 11.6 0" stroke-width="1.5" fill="none"/>',
   // the gauntlet: a closed armoured fist driving forward, a line of speed behind it
   gauntlet: '<path d="M8.5 6.5h8a4 4 0 0 1 4 4v3a4 4 0 0 1-4 4H11a2.5 2.5 0 0 1-2.5-2.5z"/><path d="M12.5 6.5v4M16.5 6.5v4M8.5 13h5"/><path d="M8.5 8.5h-3v7h3"/><path d="M1.5 9.5h2M1 14.5h2.5"/>',
   dash: '<path d="M4 8h6M3 12h8M4 16h6M13 6l6 6-6 6"/>',
-  // Sunder All That Rusts: a sword driven point down into the ground, the ground split either side of it
-  sunder: '<path d="M10 4h4v11l-2 3-2-3z" fill="currentColor" stroke="none"/><path d="M12 1v3M7 6h10M2 19l4-2 3 3 3-2 3 2 3-3 4 2M6 12l-3 2M18 12l3 2"/>',
-  // Blazing Vortex: a turning spiral, and the spark it starts from
-  vortex: '<path d="M6 7C1 11 5 20 13 20c6 0 9-5 7-10M5 7l1-4 3 3M19 10l3-1-1-3"/><path d="m16 4 3 3-9 9-3-3z" fill="currentColor" stroke="none"/><path d="m5 12 6 6M3 19l4-4M12 3l-2 3 1 2"/>',
-  chivalry: '<path d="m7 3 2 2-3 10-3-1zM14 10l4-4 4 5-4 4z" fill="currentColor" stroke="none"/><path d="m2 13 7 2M5 16l-1 5M18 2v3M13 6l2 2M23 6l-2 2M12 20l2-4 4 3 3-2"/>',
+  // Sunder All That Rusts: a sword driven point down into the ground, and the ground thrown up either side of it
+  sunder: '<path d="M10 7h4v8.4l-2 3.5-2-3.5z" fill="currentColor" stroke-width=".8"/><path d="M7 6.6h10M12 6.4V2.6" stroke-width="2" fill="none"/><path d="M1.6 18.6h4.8l2.4 3.2M22.4 18.6h-4.8l-2.4 3.2" stroke-width="1.8" fill="none"/><path d="m6.4 16.4-3.6-.9 1.7-3.1zM17.6 16.4l3.6-.9-1.7-3.1z" fill="currentColor" stroke="none"/>',
+  // Blazing Vortex: three tongues of fire going round after each other
+  vortex: '<path d="M12.6 10.6C11.4 6.6 13.6 2.4 18.4 1.6c-1.2 1.7-1.4 3.2-.7 4.7 1.2-.1 2.2-.6 3-1.5.2 4.6-3.4 7.3-8.1 5.8z" fill="currentColor" stroke="none"/><path d="M12.6 10.6C11.4 6.6 13.6 2.4 18.4 1.6c-1.2 1.7-1.4 3.2-.7 4.7 1.2-.1 2.2-.6 3-1.5.2 4.6-3.4 7.3-8.1 5.8z" fill="currentColor" stroke="none" transform="rotate(120 12 12.4)"/><path d="M12.6 10.6C11.4 6.6 13.6 2.4 18.4 1.6c-1.2 1.7-1.4 3.2-.7 4.7 1.2-.1 2.2-.6 3-1.5.2 4.6-3.4 7.3-8.1 5.8z" fill="currentColor" stroke="none" transform="rotate(240 12 12.4)"/>',
+  // Rigid Riposte: a sword that is an arrow: its hilt the fletching, its point the head
+  rigid_riposte: '<g transform="rotate(-45 12 12)"><path d="M15.2 6.6 25 12l-9.8 5.4 1.8-4.1H6.6v-2.6H17z" fill="currentColor" stroke-width=".9"/><path d="M5.6 7.4v9.2" stroke-width="2.4"/><path d="M5.2 12H1.4" stroke-width="2"/><circle cx="-.4" cy="12" r="1.7" fill="currentColor" stroke="none"/></g>',
+  // Cutting Corners: the sword out at arm's length, and the whole circle it cuts
+  whirl_wind: '<path d="M14.6 21.2A9.5 9.5 0 1 1 21.4 13" stroke-width="1.8" fill="none"/><path d="m18.2 13.4 3.4 4.4 2.2-5.2z" fill="currentColor" stroke="none"/><path d="M11 11.6 16.6 6l2.2-.8-.8 2.2-5.6 5.6z" fill="currentColor" stroke-width=".9"/><path d="m8.6 10.6 4.8 4.8M10.6 13.4l-3 3" stroke-width="1.9" fill="none"/>',
+  // Heraldry: his banner, charged
+  heraldry: '<path d="M5 3.4h14v12.4l-7 5.4-7-5.4z" fill="currentColor" fill-opacity=".3" stroke-width="1.6"/><path d="M3 3.4h18" stroke-width="2"/><path d="m12 6.6 1.3 3 3.1.3-2.3 2.1.6 3.1-2.7-1.6-2.7 1.6.6-3.1-2.3-2.1 3.1-.3z" fill="currentColor" stroke="none"/>',
+  // Spells & Chivalry: a knight's shield, his sword upright on it, and a spell either side of the blade
+  chivalry: '<path d="M12 1.8 20 4.6v6.6c0 5.2-3.8 8.6-8 11-4.2-2.4-8-5.8-8-11V4.6z" fill="currentColor" fill-opacity=".18" stroke-width="1.6"/><path d="M11 6.4 12 4.8l1 1.6v7.8h-2z" fill="currentColor" stroke-width=".6"/><path d="M8.9 14.6h6.2M12 14.8v3.4" stroke-width="1.7" fill="none"/><path d="m7.3 6.9.8 1.9 1.7.7-1.7.7-.8 1.9-.8-1.9-1.6-.7 1.6-.7zM16.7 6.9l.8 1.9 1.6.7-1.6.7-.8 1.9-.8-1.9-1.7-.7 1.7-.7z" fill="currentColor" stroke="none"/>',
   jump: '<path d="M12 18V6M6.5 11.5 12 6l5.5 5.5M6 21h12"/>',
   sprint: '<path d="M6 12.5 12 7l6 5.5M6 18.5 12 13l6 5.5"/>',
   // a chevron pressed down to a line

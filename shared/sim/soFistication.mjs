@@ -44,13 +44,15 @@ export const soFistReverseChargeAvailable=b=>Boolean(b&&!b.retired&&b.health>0&&
 function stepRamElevation(room,b,dt,now,world){
  const p=room.players.get(b.operatorId);
  const input=p?.alive&&p.operatingRamId===b.id?p.input??{}:{};
- if(!b.ramLiftY&&!(input.ramRaise||input.ramLower||input.crouch||input.ramPitchUp||input.ramPitchDown)&&
+ // HELLping's captive is hoisted clear of the ground by the ram's own hydraulics, at their own rate
+ const hoist=b.hellping?.phase==='grasp'&&now-b.hellping.at>=HELLPING.drawSeconds&&(b.ramLiftY??0)<HELLPING.hoist;
+ if(!hoist&&!b.ramLiftY&&!(input.ramRaise||input.ramLower||input.crouch||input.ramPitchUp||input.ramPitchDown)&&
    !b.ramElevPitch)return;
  const startLift=clamp(b.ramLiftY??0,0,SO_FIST_LIFT.maxRise);
  const startPitch=clamp(b.ramElevPitch??0,0,SO_FIST_LIFT.maxPitch);
  const lowering=Boolean(input.ramLower||input.crouch);
   let nextLift=clamp(startLift+
-   ((input.ramRaise&&!lowering)?SO_FIST_LIFT.riseRate*dt:
+   ((hoist||input.ramRaise&&!lowering)?SO_FIST_LIFT.riseRate*dt:
      lowering?-SO_FIST_LIFT.lowerRate*dt:0),
   0,SO_FIST_LIFT.maxRise);
  // Camera pitch is only the operator's LOOK. Hydraulic pitch is an explicit
@@ -69,7 +71,8 @@ function stepRamElevation(room,b,dt,now,world){
  if(Math.abs(deltaLift)+Math.abs(deltaPitch)<1e-9)return;
  const machineSolids=getFleetHitVolumes(room, b.id, now);
  const actors=[...room.players.values()].filter(other=>
-   other.alive&&other.id!==b.operatorId).map(other=>{
+   // (nor whoever the hand itself is holding: he goes up with it)
+   other.alive&&other.id!==b.operatorId&&other.id!==b.hellping?.targetId).map(other=>{
     const height=postureOf(other).height;
     return {center:[other.position.x,other.position.y+height/2,other.position.z],
       size:[.9,height,.9]};
@@ -378,8 +381,8 @@ const p=room.players.get(b.operatorId);
  if(!chargeHeld)b.chargeSpent=false;
  if(chargeHeld&&!b.chargeSpent&&b.pressure>=25)b.charging=true;
  if(!chargeHeld){b.charging=false;b.chargeDirection=0;}
- if(b.charging){b.pressure=Math.max(0,b.pressure-(4+.07*b.speed*b.speed)*(1+failed.length*.18+(b.components.Drive.health<=0?.5:0))*dt);if(b.pressure<=0){b.charging=false;b.chargeSpent=true;}}
- else b.pressure=Math.min(100,b.pressure+(Math.abs(b.speed)>6?5:13)*(b.components.Drive.health<=0?.5:1)*dt);
+ if(b.charging){b.pressure=Math.max(0,b.pressure-(3.6+.066*b.speed*b.speed)*(1+failed.length*.18+(b.components.Drive.health<=0?.5:0))*dt);if(b.pressure<=0){b.charging=false;b.chargeSpent=true;}}
+ else b.pressure=Math.min(100,b.pressure+(Math.abs(b.speed)>6?8:19)*(b.components.Drive.health<=0?.5:1)*dt);
  if(reverseSkill&&b.charging){const debt=SIEGE_SKILLS.beatToThePunch.reverseDebt*dt;b.skill.debt+=debt;}
  const affliction=siegeDisasterImpairment(b,now);
  const elevatedDrive=1-.40*clamp((b.ramLiftY??0)/SO_FIST_LIFT.maxRise,0,1);
@@ -417,7 +420,7 @@ const p=room.players.get(b.operatorId);
  const steepCoast=(Math.abs(driveForward)<.05||steepStall===0)&&!b.charging&&!shunting&&Math.abs(b.chassisPitch)>.16;
  const target=(steepCoast?-Math.sin(b.chassisPitch)*2.8:rawTarget)*slippage;
  const reversing=!steepCoast&&target*b.speed<0;
- const accel=(b.charging?(reverseSkill?SIEGE_IMPACT.ramReverseChargeAcceleration:4):steepCoast?2.2:sidewaysTurn?SO_FIST_TURN.assistAccel:(reversing||Math.abs(target)<Math.abs(b.speed)?5.8:3.8)*modeMobility)*slippage;
+ const accel=(b.charging?(reverseSkill?SIEGE_IMPACT.ramReverseChargeAcceleration:6.4):steepCoast?2.2:sidewaysTurn?SO_FIST_TURN.assistAccel:(reversing||Math.abs(target)<Math.abs(b.speed)?5.8:3.8)*modeMobility)*slippage;
  b.speed+=clamp(target-b.speed,-accel*dt,accel*dt);
  if(Math.abs(b.speed)<.001)b.speed=0;
   // Actual momentum sign, not the newly requested direction during braking.

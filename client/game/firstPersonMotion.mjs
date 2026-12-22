@@ -136,11 +136,11 @@ export class FirstPersonMotion {
   }
 
   /** My parry lands: a sharp outward deflection that snaps back. */
-  parry() {
-    this.impact.ry.impulse(-3.5);
-    this.impact.x.impulse(0.9);
-    this.impact.rz.impulse(1.8);
-    this.camera.roll.impulse(0.25);
+  parry(share = 1) {
+    this.impact.ry.impulse(-3.5 * share);
+    this.impact.x.impulse(0.9 * share);
+    this.impact.rz.impulse(1.8 * share);
+    this.camera.roll.impulse(0.25 * share);
   }
 
   /**

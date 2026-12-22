@@ -11,6 +11,7 @@ import {earliestFrostProximity} from './biByeProximity.mjs';
 import {SIEGE_IMPACT} from './siegeImpact.mjs';
 import {mitigateSiegeSteel,endSiegeSteel} from './siegeSteel.mjs';
 import {frostGuardFaces,frostParryContact} from './biByeFrostGuard.mjs';
+import {chivalryParries,payAutomaticParry} from '../src/ultimates.mjs';
 import { structureWorld, damageStructureSolid } from './structures.mjs';
 import {soFistFirstHit,soFistSolids} from './soFistGeometry.mjs';
 import {stepSiegeWheelContacts} from './siegeWheelContacts.mjs';
@@ -18,7 +19,7 @@ import {damageSoFistication,blastSoFistication} from './soFistication.mjs';
 import { postureOf } from '../src/body.mjs';
 import { sampleTransform } from './history.mjs';
 import { BI_BYE_TERRAIN, biByeTerrainContext, biByeTerrainPose, biByeTerrainClear, biByeDeploymentSupport } from './biByeTerrain.mjs';
-import { biByeWeaponState, requestBiByeIndependent, requestBiByeVolley, requestBiByeSweepDischarge, stepBiByeWeapons, cancelBiByeCoupling, interruptBiByeSupport } from './biByeWeapons.mjs';
+import { biByeWeaponState, requestBiByeIndependent, requestBiByeVolley, requestBiByeSweepDischarge, biByeSweepLoaded, stepBiByeWeapons, cancelBiByeCoupling, interruptBiByeSupport } from './biByeWeapons.mjs';
 import { biByeCondition, createBiByeComponents, biByeDeployProgress, biByeAimPose, biByeFrames, biByeHitVolumes, biByeFirstHit, biByeBlastAllocations, biByeWheelTravel, biByeWheelSteering, biByeConstrainAim, BI_BYE_TURN } from './biByeComponents.mjs';
 import { boxWorld } from '../src/orientedBox.mjs';
 import {fightFlightFirstHit,damageFightFlight,fightFlightHitVolumes} from './fightFlightComponents.mjs';
@@ -681,6 +682,30 @@ export function biByeTargetAim(b,kind,aim,target){
  }
  return {...aim,limited};
 }
+// Where the main bow must face to put a bolt on the operator's crosshair, whichever way that is: a spinning bow is not
+// held to its ordinary traverse (its pitch still is).
+function sweepAim(room,b){
+ const input=room.players?.get(b.operatorId)?.input??{};
+ let aim={yaw:input.yaw??b.sweep?.baseYaw??b.mainYaw,pitch:clamp(input.pitch??0,-.15,.35)};
+ const target=input.siegeTarget;
+ if(!target||!['x','y','z'].every(k=>Number.isFinite(target[k]))||Math.hypot(target.x-b.x,target.y-b.y,target.z-b.z)>210)return aim;
+ for(let i=0;i<5;i++){
+  const p=getBiByeMuzzlePosition(b,'siege',aim),x=target.x-p.x,y=target.y-p.y,z=target.z-p.z;
+  aim={yaw:Math.atan2(-x,-z),pitch:clamp(Math.atan2(y,Math.hypot(x,z)),-.15,.35)};
+ }
+ return aim;
+}
+const SWEEP_WEAPONS=Object.freeze({
+ // (called through: these modules import one another)
+ ready:(b,now)=>biByeSweepLoaded(b,now),aim:sweepAim,
+ loose(room,b,now){
+  // the upper bow is laid on the same mark before either string goes
+  const input=room.players?.get(b.operatorId)?.input??{};
+  const upper=biByeTargetAim(b,'conditioning',{yaw:input.yaw??b.mainYaw,pitch:input.pitch??b.mainPitch},input.siegeTarget??null);
+  b.upperYaw=upper.yaw;b.upperPitch=upper.pitch;
+  requestBiByeSweepDischarge(room,b,now);
+ },
+});
 export function getBiByeMuzzlePosition(ballista, subKind, aim = null) {
   const copy = biByeAimedCopy(ballista, subKind, aim);
   const frames = biByeFrames(copy);
@@ -1000,8 +1025,7 @@ export function stepBiByeLlista(room, ballista, dt, nowSec, world = room.world) 
   ballista.wheelRolls = ballista.wheelRolls.map((v,i)=>v + (ballista.components[Object.keys(ballista.components)[i]].health > 0 ? roll[i] : 0));
 
   stepBiByeWeapons(room, ballista, dt, nowSec, {shotI:spawnShotI,shotII:spawnShotII,coupledAim:biByeCoupledAim,targetAim:biByeTargetAim});
-  stepBiByeSweep(room,ballista,dt,nowSec,(r,b,at)=>
-    requestBiByeSweepDischarge(r,b,at));
+  stepBiByeSweep(room,ballista,dt,nowSec,SWEEP_WEAPONS);
 
 }
 
@@ -1445,7 +1469,9 @@ function detonateFrostBlast(room, projectile, point, nowSec, directVictimId = nu
     const contact={type:'bibyeFrostContact',ballistaId:projectile.ballistaId,projectileId:projectile.id,attackerId:projectile.ownerId,defenderId:victim.id,point,direct:Boolean(isDirect),exposure,at:nowSec};
     if(isDirect&&directParry){
       victim.parries=(victim.parries??0)+1;
-      room.events?.push({...contact,outcome:'parry',damage:0,staminaDrain:0});
+      const automatic=chivalryParries(victim,nowSec,{x:-projectile.velocity.x,z:-projectile.velocity.z});
+      if(automatic)payAutomaticParry(victim,nowSec);
+      room.events?.push({...contact,...(automatic?{automatic:true}:{}),outcome:'parry',damage:0,staminaDrain:0});
       continue;
     }
     if (guarded) {

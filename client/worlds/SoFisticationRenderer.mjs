@@ -228,7 +228,8 @@ export class SoFisticationRenderer {
        b.strikeAt>=hand.at&&now-b.strikeAt>=0&&now-b.strikeAt<1.2){
        // A real passenger-protected punch wins over a still-opening hatch.
        clip='16_HELLping_Hand_Ally_Protected_Punch';time=now-b.strikeAt;loop=false;
-     }else if(hand.phase==='transport'&&handAge<1.4){
+     }else if(hand.phase==='transport'){
+       // (it ends with the ally shut inside, and stays so: the open palm's loop after it left him standing in mid-air)
        clip='15_HELLping_Hand_Ally_Hatch_Open_Enter';time=handAge;loop=false;
      }else if(hand.phase==='vault'){
        clip=hand.direction<0?'18_HELLping_Hand_Vault_AltA_TwoFinger_9Stages':
@@ -237,7 +238,17 @@ export class SoFisticationRenderer {
        // 1.05-second authoritative impulse instead of leaving it half-open.
        time=handAge*(1.5/1.05);loop=false;
      }else if(hand.phase==='release'){
-       clip='14_HELLping_Hand_Release_Or_Fist_Destroyed';time=handAge;loop=false;
+       const fistIntact=b.fistMounted!==false&&(b.components?.Fist?.health??0)>0;
+       if(fistIntact){
+         // Reverse the authored 1.0s opening clip so the hand smoothly folds shut back into the fist.
+         clip='11_HELLping_Hand_Open_Wide';
+         time=Math.max(0,1-Math.min(1,handAge));
+         loop=false;
+       }else{
+         clip='14_HELLping_Hand_Release_Or_Fist_Destroyed';
+         time=handAge;
+         loop=false;
+       }
      }
      this.animation.sample({clip,time,loop},handTrack);
      restrainHellpingThumb(this.hellpingThumbParts);

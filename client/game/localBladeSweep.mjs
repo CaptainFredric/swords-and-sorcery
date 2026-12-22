@@ -6,8 +6,8 @@
 // can still stop it (MELEE_CONTACT.worldFollow). A Sundering slam is left to the server (the ground it splits is the
 // server's to say). Pure but for its memory, so it is tested.
 
-import { MELEE_CONTACT, SWORD_STRIKE_TIMES, strikeKind } from '../../shared/src/combat.mjs';
-import { aimFrame, bladeDirection, sweepBlade } from '../../shared/src/blade.mjs';
+import { MELEE_CONTACT, SPIN, SWORD_STRIKE_TIMES, strikeKind, strikeSpan } from '../../shared/src/combat.mjs';
+import { aimFrame, bladeDirection, strikeBlade, sweepBlade } from '../../shared/src/blade.mjs';
 import { POSTURES, postureOf } from '../../shared/src/body.mjs';
 
 const STEP = 1 / 60;
@@ -42,7 +42,7 @@ export class LocalBladeSweep {
       const from = live.direction ?? bladeDirection(live.kind, live.sampledTo - live.contact, frame);
       const to = bladeDirection(live.kind, next - live.contact, frame);
       const driven = live.sampledTo < live.contact + MELEE_CONTACT.worldFollow - 1e-9;
-      const met = sweepBlade(eye, from, to, others, solids, { aim: frame.forward, world: driven });
+      const met = sweepBlade(eye, from, to, others, solids, { aim: frame.forward, world: driven, blade: strikeBlade(live.kind, next - live.contact) });
       live.sampledTo = next;
       live.direction = to;
       if (met) {
@@ -59,11 +59,14 @@ export class LocalBladeSweep {
   #strikeAt(chain, now) {
     for (let strike = 0; strike < Math.min(chain.committed, SWORD_STRIKE_TIMES.length); strike += 1) {
       const contact = chain.startedAt + SWORD_STRIKE_TIMES[strike];
-      const from = contact - MELEE_CONTACT.window.early;
+      const kind = strikeKind(chain.variant ?? 0, strike);
+      // (Spells & Chivalry's spin goes round past everything: no wall stops it, and nothing rings)
+      if (kind === SPIN) continue;
+      const from = contact - strikeSpan(kind).early;
       const to = contact + MELEE_CONTACT.worldFollow + STEP;
       const key = `${chain.startedAt}:${strike}`;
       // (swept as the cut it is: the rising chain opens with the backhand)
-      if (now >= from && now < to + 0.25 && key !== this.done) return { key, strike, kind: strikeKind(chain.variant ?? 0, strike), contact, to, sampledTo: from, direction: null };
+      if (now >= from && now < to + 0.25 && key !== this.done) return { key, strike, kind, contact, to, sampledTo: from, direction: null };
     }
     return null;
   }
