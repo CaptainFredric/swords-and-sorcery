@@ -36,7 +36,8 @@ export function canPresentLocalAction(action, auth, localState, nowSec, { practi
 
   if (action === 'guard') return (auth.guardStamina ?? 0) > 0;
   if (action === 'dash') return Boolean(localState) && recastReady({ dashReadyAt: localState.dashReadyAt ?? Infinity, practiceGate: gates('dash') }, 'dash', nowSec, practice);
-  if (action === 'attack') return true;
+  // (a Technique under way has the sword: the host keeps the press for after it, or takes none)
+  if (action === 'attack') return !auth.swordTechnique || auth.swordTechnique.phase === 'interrupted';
   // the spell answers the moment it is ready again (the server keeps the true cooldown)
   if (action === 'cast' && combatActionPolicy(auth, nowSec).concurrent) {
     const selected = spellFor(spell);

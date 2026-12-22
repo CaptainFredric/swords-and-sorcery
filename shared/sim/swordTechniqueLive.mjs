@@ -4,6 +4,7 @@ import { sampleTransform } from './history.mjs';
 import { postureOf } from '../src/body.mjs';
 import { areAllies } from '../src/teams.mjs';
 import { GAME_MODES } from '../src/modes.mjs';
+import { combatActionPolicy } from '../src/combatActionPolicy.mjs';
 
 // Shared by authoritative rooms and the local offline host. No separate player
 // health, terrain, combat, or network model is introduced here.
@@ -16,8 +17,13 @@ export function requestSwordTechnique(room, playerId, down, nowSec, options = {}
      nowSec<(player.oneHitFrozenUntil??-Infinity))return false;
   const contract=SWORD_TECHNIQUE_CONTRACTS[player.technique];
   const aerial=!player.grounded;
-  const action=beginSwordTechnique(player,contract,nowSec,{practice:practiceWhirl(room,player)});
+  // Spells & Chivalry: the Technique cuts straight in, mid-stroke or from behind his Guard (which stays up, as it does
+  // through his cuts). The chain it breaks off ends there (options.cutIn: its strikes already made stand), and the spell in
+  // his other hand goes on gathering.
+  const free=combatActionPolicy(player,nowSec).concurrent;
+  const action=beginSwordTechnique(player,contract,nowSec,{practice:practiceWhirl(room,player),free});
   if(!action)return false;
+  if(free)options.cutIn?.(player);
   action.lungeYaw=player.yaw;
   action.aerial=aerial;
   // The first active frame may follow a sprint. A Whirl always uses the

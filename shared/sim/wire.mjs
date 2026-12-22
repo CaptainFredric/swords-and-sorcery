@@ -43,7 +43,7 @@ import { readyPracticeUltimate, configurePracticeOneHit, configurePracticeDragOo
 // Spellblades and does with what they send. The same shapes either way, so the client cannot tell who is hosting
 // except by asking.
 
-import { tryCastSpell, castPreparedSpell, selectPreparedSpell, beginAttack, endAttack, pressButton, setGuard, tryCastOrGauntlet, tryDash, tryGauntletStrike, tryUltimate, releaseOneHitCharge, detonateOneHitWave, fireOneHitWave, applyDamage, killPlayer } from './combat.mjs';
+import { tryCastSpell, castPreparedSpell, selectPreparedSpell, beginAttack, cancelAttack, endAttack, pressButton, setGuard, tryCastOrGauntlet, tryDash, tryGauntletStrike, tryUltimate, releaseOneHitCharge, detonateOneHitWave, fireOneHitWave, applyDamage, killPlayer } from './combat.mjs';
 // Medescision (the Practice lab carriage, medescision; a match keeps its own in medescisions)
 import { serializeMedescision, serializeMedescisions, medescisionAction, medescisionById, medescisionOperate, hasMedescision, mountMedescision, medescisionsOf, applyLeftUnspearedExertion } from './medescision.mjs';
 import { medescisionCommand } from './medescisionLab.mjs';
@@ -467,6 +467,7 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
       ...(p.tailwind ? { tailwind: { at: p.tailwind.at, uses: p.tailwind.uses, active: p.tailwind.active ? { ...p.tailwind.active } : null } } : {}),
       dashReadyAt: p.dashReadyAt,
       dashUntil: p.dashUntil,
+      ...(p.dashFlip ? { dashFlip: true } : {}),
       // the Practice Yard's recast gates (practiceRecast.mjs): the real cooldowns above are shown as they are
       practiceGate: p.practiceGate ?? null,
       staggerUntil: p.staggerUntil,
@@ -638,7 +639,13 @@ export function applyRoomCommand(room, player, message, time) {
   ].includes(message.type))return {};
   // A committed sword technique owns both hands. A release remains legal so
   // losing focus cannot leave any held input stuck.
+  // (Spells & Chivalry: the spell and the dash are still his while the sword is about it, and an Attack or a Guard
+  // pressed now and held comes the moment the Technique is done.)
+  const freeHands=player?.swordTechnique&&combatActionPolicy(player,time).concurrent;
+  if(freeHands&&message.down&&(message.type==='attack'||message.type==='guard'))
+    pressButton(room,player.id,message.type,true,compensatedInputTime(message.clientTime,time));
   if(player?.swordTechnique&&message.down!==false&&
+     !(freeHands&&['cast','castPreparedSlot','castPreparedSpell','castCurrentSpell','dash'].includes(message.type))&&
      ['attack','guard','cast','castPreparedSlot','castPreparedSpell','castCurrentSpell',
       'dash','gauntlet','ultimate','oneHitRelease','technique'].includes(message.type) &&
       message.type!=='technique')return {};
@@ -666,6 +673,7 @@ export function applyRoomCommand(room, player, message, time) {
       // accepted, even following an unexpected mount/connection transition.
       if(mounted&&message.down!==false)return {};
       requestSwordTechnique(room,player.id,Boolean(message.down),time,{
+        cutIn:p=>cancelAttack(room,p.id,time),
         onActivated:(p,action)=>{
           action.exertionApplied=true;
           applyLeftUnspearedExertion(room,p,'technique',1,time,applyDamage);

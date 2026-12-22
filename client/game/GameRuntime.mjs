@@ -52,6 +52,7 @@ import { bastionBreachForObjective } from '../../shared/worlds/bastionBreach.mjs
 import { computeRivalWaypoint } from '../tutorial/rivalWaypoint.mjs';
 import { projectToScreen } from '../ui/screenProjection.mjs';
 import {flightTargetMarkerView} from '../ui/flightTargetMarkerView.mjs';
+import { dashFlips } from '../../shared/src/dashFlip.mjs';
 import { MOVEMENT, createMovementState, launchBody, movePlayer, resolveSprint, shoveBody, tryStartDash } from '../../shared/src/movement.mjs';
 import { separateLocal } from '../../shared/src/separation.mjs';
 import { shouldPredictSeparation, separationTickKey } from './separationCadence.mjs';
@@ -780,7 +781,7 @@ export class GameRuntime {
       // (as the host does it: the dash itself as ever, its real cooldown as the yard's rule has it)
       const running = this.localState.dashReadyAt;
       this.localState.dashReadyAt = -Infinity;
-      const dashed = tryStartDash(this.localState, dir, now);
+      const dashed = tryStartDash(this.localState, dir, now, { flip: dashFlips(this.localAuth, now, { crouched: this.localState.crouched }) });
       this.localState.dashReadyAt = running;
       if (!dashed) return;
       // Sheathed in Steel (or just called, the host's word still on its way), the dash is a ram as strong as the plate
@@ -1755,6 +1756,7 @@ export class GameRuntime {
       const dashUntil = auth.dashUntil ?? this.localState.dashUntil;
       const rammedAt = this.localRam?.at;
       this.localState.dashUntil = Number.isFinite(rammedAt) && dashUntil > rammedAt && dashUntil - rammedAt < MOVEMENT.dashDuration + 0.3 ? rammedAt : dashUntil;
+      this.localState.dashFlip = Boolean(auth.dashFlip);
     }
     this.#applyWeaponRelease(localWeaponReleaseForSnapshot(auth, this.socket.serverNow()));
     // Guard follows authority, including its single automatic raise and later interruptions.
@@ -1762,7 +1764,9 @@ export class GameRuntime {
     const concurrent = !nonFlightRider && combatActionPolicy(auth, this.socket.serverNow()).concurrent && auth.alive;
     if (concurrent && (auth.staggerUntil ?? 0) <= this.socket.serverNow()) {
       this.weapon.setGuard(Boolean(auth.guarding) && auth.guardStamina > 0);
-      if (this.input.attackHeld) this.weapon.setAttack(true);
+      // (a Technique cuts straight in: the chain it broke off is over in my arms too, and a held Attack waits for it)
+      if (auth.swordTechnique && auth.swordTechnique.phase !== 'interrupted') { if (this.weapon.attackHeld) this.weapon.cancelAttack(); }
+      else if (this.input.attackHeld) this.weapon.setAttack(true);
     } else if (this.wasConcurrent && !concurrent && !nonFlightRider) {
       // the ultimate over, its automatic raise goes with it: my guard is whatever my own hand is doing
       this.weapon.setGuard(this.input.guardHeld && auth.alive && auth.guardStamina > 0);
@@ -3869,6 +3873,7 @@ export class GameRuntime {
   #emoted(event) {
     const emote = emoteOf(event.intent);
     if (!emote || !event.playerId) return;
+    this.remotePlayers.emote(event.playerId, event.intent, event.at);
     const [say] = linesFor(event.playerId, [emote.tag], { rand: () => eventDeterministicRoll({ victimId: event.playerId, at: event.at }, `emote:${emote.id}`) });
     const said = say ? this.#say(say.line, event.playerId, { force: true, highPriority: true }) : false;
     // (mine, unheard: sound off, or not yet begun: at least I know it went)
@@ -6048,6 +6053,8 @@ export class GameRuntime {
         this.standbyFlyover = null;
       }
     }
+    // (from outside the helm there is the knight's own streak off his own sword: the arms' would hang across the screen)
+    if (this.weapon.hung) this.weapon.hung.visible = this.weapon.group.visible;
     camera.layers.set(0);
     const ballista=this.world?.biByeLlista;
     const clear=Boolean(firstPerson&&this.localAuth?.alive&&this.localAuth?.operatingBallistaId&&(this.siegeView==='clear'||this.clearBlend>.02));

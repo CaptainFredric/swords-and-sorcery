@@ -84,10 +84,12 @@ export function sweepTechniqueTrack(track, from, to, transformAt, bodiesAt, worl
   return contacts;
 }
 
-export function beginSwordTechnique(player, contract, nowSec, { practice = false } = {}) {
+// free: he may do everything at once (Spells & Chivalry): a cut under way, a raised Guard or a gathering spell does not
+// hold his Technique back (what it breaks off is the caller's: swordTechniqueLive.mjs)
+export function beginSwordTechnique(player, contract, nowSec, { practice = false, free = false } = {}) {
   if(!contract || !player.alive || player.swordTechnique || !recastReady(player,'technique',nowSec,practice) ||
-     nowSec<(player.staggerUntil??0) || player.ultimateState || player.attackActive || player.attackSweep || player.pendingSpell ||
-     player.guarding || player.operatingBallistaId || player.operatingRamId || player.operatingFightFlightId) return null;
+     nowSec<(player.staggerUntil??0) || (!free && (player.ultimateState || player.attackActive || player.attackSweep ||
+     player.pendingSpell || player.guarding)) || player.operatingBallistaId || player.operatingRamId || player.operatingFightFlightId) return null;
   if(!player.grounded){
     if(contract.kind==='riposte') {
       if(!recastReady(player,'dash',nowSec,practice))return null;

@@ -37,6 +37,8 @@ export const THUMP_REST = 6;           // seconds after a thump before another (
 export const THUMP_JOIN = 0.2;         // a thump seen late (latency) joins up to this far in, still on the piston's beat
 export const BRUSH_CHANCE = 0.26;      // a wounded knight occasionally treats the impact as dust on his cuirass
 export const BRUSH_REST = 12;          // a burst of projectile hits is one opportunity, not repeated lottery rolls
+// how long an emote waits for his body to be free of a stroke, a spell or a Guard before it is only said (seconds)
+const EMOTE_WAIT = 1.2;
 // the brush's path in the chest's frame (metres from the chest bone, the knight's axes: +x his right, +y up, -z ahead):
 // each stroke from `from` to `to` over the plate, the palm's centre `palm` off it, lifted `lift` between strokes (and
 // `touch` of that at each stroke's ends); `strokes`: each stroke's start and end (seconds into the gesture)
@@ -47,6 +49,7 @@ export const BRUSH = Object.freeze({ from: [0.08, 0.0], to: [-0.13, -0.1], palm:
 export const breastplateFront = (x) => -0.278 + 1.2 * x * x;
 
 import { soFistTiming } from '../../shared/sim/soFistGeometry.mjs';
+import { EMOTE_GESTURES, emotePose } from './spellbladeEmotes.mjs';
 
 const DEG = Math.PI / 180;
 
@@ -156,6 +159,8 @@ export const GESTURES = Object.freeze({
   brush: Object.freeze({ seconds: 1.85, needs: ['armL'], likes: ['head', 'torso'], reaction: true }),
   appraise: Object.freeze({ seconds: 2.7, needs: ['head'], likes: ['torso'], reaction: true }),
   thump: Object.freeze({ seconds: 1.2, needs: ['armR'], likes: ['head', 'torso'], reaction: true }),
+  // and what he does with the things he says on purpose (spellbladeEmotes.mjs)
+  ...EMOTE_GESTURES,
 });
 
 /** The chance that a slot holds a gesture. */
@@ -304,6 +309,7 @@ export function thumpBeats(release) {
  */
 export function gesturePose(g) {
   const { kind, age, seconds, side = 1, variant = 0, data = null } = g;
+  if (EMOTE_GESTURES[kind]) return emotePose(g, (gag, at) => gesturePose({ kind: gag, age: Math.max(0, at), seconds: GESTURES[gag].seconds }));
   const w = envelope(age, seconds);
   const p = Math.max(0, Math.min(1, age / seconds));
   const turns = [];
@@ -513,6 +519,17 @@ export class GestureLayer {
     return this.#react({ kind: 'nod', at, until: at + NOD_WAIT, side: 1 });
   }
 
+  /** He says something on purpose (shared/sim/emotes.mjs) and acts it, once his body is free of what it is doing. */
+  emote(intent, at, key) {
+    const kind = `emote:${intent}`;
+    if (!EMOTE_GESTURES[kind] || !Number.isFinite(at) || this.seen.has(`${kind}:${at}`)) return false;
+    this.#remember(`${kind}:${at}`);
+    // (the last thing he said gives way to this one)
+    this.pending = this.pending.filter((r) => !EMOTE_GESTURES[r.kind]);
+    for (const a of this.active) if (EMOTE_GESTURES[a.kind] && !a.fading) a.fading = { at };
+    return this.#react({ kind, at, until: at + EMOTE_WAIT, side: 1, variant: drawn(`${kind}:${key ?? at}`) });
+  }
+
   /** The first projectile impact in a burst may provoke two deliberately casual breastplate brushes. */
   brush(at, key) {
     if (!Number.isFinite(at) || this.seen.has(`brush:${key}`)) return false;
@@ -636,6 +653,13 @@ export class GestureLayer {
       if (weight <= 1e-3) continue;
       const share = (region) => (spec.needs.includes(region) ? 1 : a.regions[region] ?? 0);
       pose.turns = pose.turns.map((t) => ({ ...t, angle: t.angle * share(regionOf(t.bone)) })).filter((t) => Math.abs(t.angle) > 1e-5);
+      // (a hand he would like, but which something else has, is not placed)
+      if (pose.hands) pose.hands = pose.hands.map((h) => ({ ...h, share: (h.share ?? 1) * share(h.side === 'L' ? 'armL' : 'armR') })).filter((h) => h.share > 1e-3);
+      if (pose.body) {
+        // (broken off part way over, he finishes the turn he is nearest to finishing)
+        const { turn = 0 } = pose.body, home = turn > Math.PI ? 2 * Math.PI : 0;
+        pose.body = { ...pose.body, y: (pose.body.y ?? 0) * fade, turn: home + (turn - home) * fade };
+      }
       pose.weight = weight;
       pose.kind = a.kind;
       poses.push(pose);
