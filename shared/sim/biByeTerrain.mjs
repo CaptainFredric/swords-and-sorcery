@@ -69,10 +69,17 @@ export function biByeTerrainPose(b,ctx){
    for(const lane of [-.13,0,.13]){const q=p.map((n,k)=>n+root.axes[0][k]*lane);y=Math.max(y,circleSupport(ctx,q,u,v,p[1]+.35)-root.axes[0][1]*lane);}
    return Number.isFinite(y)?[def.pivot[0],def.pivot[2],y]:null;
   });
-  if(contacts.some(p=>!p))return null;
-  const plane=planeFit(contacts),pitch=Math.asin(clamp(plane.c,-1,1)),roll=Math.asin(clamp(plane.a/Math.cos(pitch),-1,1));
+  const valid=contacts.filter(Boolean);
+  if(valid.length<4)return null;
+  const plane=planeFit(valid),pitch=Math.asin(clamp(plane.c,-1,1)),roll=Math.asin(clamp(plane.a/Math.cos(pitch),-1,1));
   const grade=Math.acos(clamp(Math.cos(pitch)*Math.cos(roll),-1,1));
   if(grade>BI_BYE_TERRAIN.mobileGrade+.002)return null;
+  // Extrapolate up to 2 overhanging wheels cleanly so diagonal bridge exits never hit an invisible wall.
+  contacts=contacts.map((c,i)=>{
+   if(c)return c;
+   const def=wheelDefs[i];
+   return [def.pivot[0],def.pivot[2],plane.a*def.pivot[0]+plane.c*def.pivot[2]+plane.d];
+  });
   pose={...pose,chassisPitch:Math.abs(pitch)<1e-10?0:pitch,chassisRoll:Math.abs(roll)<1e-10?0:roll,y:plane.d-R*Math.cos(pitch)*Math.cos(roll)};
  }
  const root=biByeRootFrame(pose),up=root.axes[1][1];

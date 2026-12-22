@@ -64,6 +64,21 @@ export const STRIKE_HEATMAPS = Object.freeze([
     yawSigmaDeg: 11.0,
     pitchSigmaDeg: 14.0,
   }),
+  // Strike 3: Chivalry's long stab: earned by the point held on them, at any distance it reaches
+  Object.freeze({
+    id: 'stab', optimalDt: -0.02, dtSigma: 0.12, optimalReach: 0.62, reachSigmaIn: 0.5, reachSigmaOut: 0.5,
+    epicenterYawDeg: 0, epicenterPitchDeg: 0, yawSigmaDeg: 11, pitchSigmaDeg: 14, offsetSigma: 0.24,
+  }),
+  // Strike 4: Chivalry's elemental slash: the backhand's own field, true a little further round (it is live all the way)
+  Object.freeze({
+    id: 'elemental', optimalDt: -0.004, dtSigma: 0.045, optimalReach: 0.70, reachSigmaIn: 0.22, reachSigmaOut: 0.11,
+    epicenterYawDeg: -2.0, epicenterPitchDeg: 4.0, yawSigmaDeg: 22, pitchSigmaDeg: 16,
+  }),
+  // Strike 5: Chivalry's spin: whoever stands about the knight, by how far out along the blade alone; never the cleanest
+  Object.freeze({
+    id: 'spin', optimalDt: 0, dtSigma: Infinity, optimalReach: 0.68, reachSigmaIn: 0.4, reachSigmaOut: 0.25,
+    epicenterYawDeg: 0, epicenterPitchDeg: 0, yawSigmaDeg: Infinity, pitchSigmaDeg: Infinity, most: 0.5,
+  }),
 ]);
 
 /**
@@ -76,6 +91,7 @@ export const STRIKE_HEATMAPS = Object.freeze([
  * @param {object} [contact.direction] Blade unit direction at contact
  * @param {object} [contact.frame] Attacker aimFrame ({ forward, right, up })
  * @param {object} [contact.blade] Blade physical configuration
+ * @param {number} [contact.offset] How far off the body's middle a thrust's line passes (metres)
  * @returns {object} Detailed quality breakdown and evaluated damage
  */
 export function evaluateBladeHeatmap(strikeIndex, {
@@ -84,6 +100,7 @@ export function evaluateBladeHeatmap(strikeIndex, {
   direction = null,
   frame = null,
   blade = BLADE,
+  offset = 0,
 } = {}) {
   const map = STRIKE_HEATMAPS[strikeIndex] ?? STRIKE_HEATMAPS[0];
 
@@ -111,10 +128,13 @@ export function evaluateBladeHeatmap(strikeIndex, {
   const qAngle = Math.exp(-(dyaw * dyaw) / (2 * map.yawSigmaDeg * map.yawSigmaDeg)
                          -(dpitch * dpitch) / (2 * map.pitchSigmaDeg * map.pitchSigmaDeg));
 
+  // (a thrust is judged by how far off their middle its line passes, in metres: the blade itself never leaves the aim)
+  const qOffset = map.offsetSigma ? Math.exp(-(offset * offset) / (2 * map.offsetSigma * map.offsetSigma)) : 1;
+
   // Multiplicative combination: physical reach bounds cutting effectiveness;
   // phase and cut angle define the curved epicenter.
-  const qRaw = qReach * Math.pow(qPhase, 0.6) * Math.pow(qAngle, 0.7);
-  const quality = clamp01(qRaw);
+  const qRaw = qReach * Math.pow(qPhase, 0.6) * Math.pow(qAngle, 0.7) * qOffset;
+  const quality = Math.min(map.most ?? 1, clamp01(qRaw));
   const damage = swordDamageFor(quality);
 
   let category = 'ordinary';

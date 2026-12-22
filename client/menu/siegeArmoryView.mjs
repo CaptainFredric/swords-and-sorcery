@@ -168,7 +168,7 @@ const DRAG_OON_MACHINE = Object.freeze({
   name: 'DRAG-OON',
   mark: 'FLAME',
   icon: 'desolationSpray',
-  experimental: true,
+  experimental: false,
   subtitle: 'LEFT THE STOVE ON, ON PURPOSE.',
   overview: 'A heavy, eight-wheeled armored fortress with two flame cannons and four sheltered casting stations for allied crew.',
   preview: 'A heavy, eight-wheeled armored fortress with two flame cannons and four sheltered casting stations for allied crew.',
@@ -311,7 +311,7 @@ Consent forms are being drafted.`,
       icon: 'medHarpoon',
       summary: 'Fire a harpoon that holds fast in Spellblades, siege machines and terrain. Hold Attack to reel it in.',
       facts: '22 m reach · Guard lets go',
-      line: 'Press Attack to fire where the ring on the ground shows. The harpoon holds in the first thing it meets: a Spellblade, a siege machine or terrain. Hold Attack to reel in. The rope only pulls, so whatever is on the end can still swing on it. Of the two ends, the lighter one is pulled more strongly toward the other: a Spellblade comes to you, a heavy machine barely moves and drags you to it instead, and terrain never moves at all. Held under strain for too long, the rope snaps. Press Guard to let go.',
+      line: 'Press Attack to fire where the ring on the ground shows. The harpoon holds in the first thing it meets: a Spellblade, a siege machine or terrain. Hold Attack to reel in. The rope only pulls, so whatever is on the end can still swing on it. Of the two ends, the lighter one is pulled more strongly toward the other: a Spellblade comes to you, a heavy machine barely moves and drags you to it instead, and terrain never moves at all. Fired into the ground while airborne, holding Attack catches your momentum like an arresting line, steadies your spin, and hauls you back toward the hook instead of snapping loose. Held under strain for too long otherwise, the rope snaps. Press Guard to let go.',
     },
     {
       id: 'cradle',
@@ -335,7 +335,7 @@ Consent forms are being drafted.`,
       icon: 'medLeap',
       summary: 'Spring the carriage off the ground, or fling it along a taut rope.',
       facts: 'Jump · Handbrake + direction in the air: flips and rolls · rights it when overturned',
-      line: 'Press Jump to hop on the springs. Hooked onto something that holds, the Leap flings the carriage along the rope instead, and spins it as it goes. In the air, press and hold the Handbrake and steer: forward or back flips it end over end, left or right rolls it onto its side and over. Release the Handbrake and it levels out. A carriage that lands on its side or roof can Leap to right itself, and rights itself after a few seconds if left alone.',
+      line: 'Press Jump to hop on the springs. Hooked onto something that holds, a quick tap of Jump flings the carriage along the rope and spins it as it goes; hooked onto terrain, holding Jump engages Over-Wind, draining Charge to surge the winch and vault higher walls. In the air, press and hold the Handbrake and steer: forward or back flips it end over end, left or right rolls it onto its side and over. Release the Handbrake and it levels out. A carriage that lands on its side or roof can Leap to right itself, and rights itself after a few seconds if left alone.',
     },
     {
       id: 'leftUnspeared',
@@ -362,7 +362,7 @@ const EXPLANATIONS={
  brimmingWithPotential:'Push furnace pressure past normal limits to amplify flame and steam damage up to +65% while drawing heavier heat and risking internal burn trauma to crew above 110 heat.',
  boltToTheOccasion:'Prime independent heavy aiming while Deployed, then fire Bolt II on a second Skill press (or Right Click). You may keep firing Bolt I in between (after a 0.2s safety catch). Cancelling before Bolt II spends no cooldown; firing starts a 24s cooldown.',
  coldHowTouching:'Give Bolt I projectiles proximity frost detonation on near misses until you fire Bolt II. Adds no homing or bonus damage; enters a 24s cooldown once Bolt II ends the effect.',
- lookAroundAndFindOut:'Sustain A Sharp Turn as a continuous 360° sweep. Fire to stop and settle the bow, unleashing only the bolts currently loaded, or press Skill again to cancel. Bolt II coupling stays locked during rotation, and the 24s cooldown begins when the action finishes.',
+ lookAroundAndFindOut:'Sustain A Sharp Turn as a continuous 360° sweep. Fire, and the loaded bolts fly at your crosshair, whichever way it points, as soon as the bow next comes round to it; or press Skill again to cancel. Bolt II coupling stays locked during rotation, and the 24s cooldown begins when the action finishes.',
  beatToThePunch:'Overload the ram engine to unlock backwards charging up to 11.5 m/s and prime an automatic strike. Automatically punches when an enemy enters reach, when the hull takes a total of 35 damage while primed, or when the engine becomes too unstable. Cooldown: 24 seconds, plus 1.5 seconds for every second spent reverse charging.',
  longArmToTheJaw:'Launch the armored fist downrange at 23 m/s (125 close to 55 far physical damage) while the exposed hydraulic piston keeps punching. Drive beside the grounded fist with clear sightlines and press Skill to retrieve it (24s cooldown); if lost into an abyss, return to your deployment site and dismount for locked 24s restoration at its previous HP. If the hull is destroyed while the fist is attached (including if shattered on the fatal blow), it attempts to aim within ±15° yaw and -22° to +21° pitch at a reachable enemy—prioritizing the attacker responsible—or launches along its default trajectory if no clear target exists (full damage if intact; 85 base damage if shattered). Already detached or missing fists cannot fire.',
  hellpingHand:'Unfold your armored fist into an articulated hand for grabbing foes, carrying allies, braced aiming, or hand-assisted hops.',
@@ -439,7 +439,7 @@ const SKILL_SUMMARIES={
  beatToThePunch:'Overload your engine to charge backwards and punch approaching foes automatically. Damage or instability may trigger the punch prematurely.',
  boltToTheOccasion:'Prime an independent heavy Bolt II shot while continuing to fire Bolt I until release.',
  coldHowTouching:'Give Bolt I a frost detonation on near misses until Bolt II is fired.',
- lookAroundAndFindOut:'Sustain a sweeping rotation. Stop and unleash your loaded bolts when opportunity strikes.',
+ lookAroundAndFindOut:'Sustain a sweeping rotation. Fire, and your loaded bolts fly at your crosshair as the bow next comes round to it.',
  fireAwayRightHere:'Rain bolts using flight charge instead of ammunition. Cease fire to conserve power while hovering.',
  narrowToOne:'Scan and hard-lock a visible target so the repeating crossbow tracks them while you look elsewhere.',
  doNotStopMyAscension:'Fuel rotor Dashes with flight charge until you fire. With Spells & Chivalry, commit to a Valkyrie Dive.',
@@ -466,13 +466,16 @@ export function medescisionArmoryEntry(choice) {
   const selected = normalizeSiegeLoadout(choice);
   return { ...MEDESCISION_MACHINE, skills: formatSkills('medescision', selected) };
 }
-// The prototype machines, in the order the Armory's prototype button walks them (Medescision graduated, 10 December).
-export const EXPERIMENTAL_SIEGE_MACHINES = Object.freeze(['dragOon']);
+// All five siege machines are now graduated regular machines (Medescision Dec 10; DRAG-OON graduated).
+export const EXPERIMENTAL_SIEGE_MACHINES = Object.freeze([]);
 export const isExperimentalSiegeMachine = (id) => EXPERIMENTAL_SIEGE_MACHINES.includes(id);
-export function siegeArmoryView(choice, { experimental = false } = {}) {
+export function siegeArmoryView(choice, _options = {}) {
   const selected = normalizeSiegeLoadout(choice);
-  const base = [...MACHINES.map(machine => ({ ...machine, skills: formatSkills(machine.id, selected) })), medescisionArmoryEntry(selected)];
-  return experimental ? [...base, dragOonArmoryEntry(selected)] : base;
+  return [
+    ...MACHINES.map(machine => ({ ...machine, skills: formatSkills(machine.id, selected) })),
+    medescisionArmoryEntry(selected),
+    dragOonArmoryEntry(selected),
+  ];
 }
 
 /**

@@ -681,8 +681,8 @@ export class DragOonRenderer {
         local: options.local ?? true,
         frozen: options.frozen ?? false,
         dt,
-        fields: ['chassisPitch', 'chassisRoll', 'cannonPitch', 'speed', 'heat'],
-        angleFields: ['heading', 'cannonYaw'],
+        fields: ['cannonPitch', 'speed', 'heat'],
+        angleFields: ['heading', 'cannonYaw', 'chassisPitch', 'chassisRoll'],
         arrayFields: ['wheelRolls'],
       });
       if (sampled.pose) {

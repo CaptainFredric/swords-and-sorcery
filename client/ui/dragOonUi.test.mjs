@@ -95,22 +95,18 @@ test('machineGaugeView and mountedSiegeSkillTile report DRAG-OON furnace heat, f
   }
 });
 
-test('SiegeMachinePicker, Workshop, Practice, Private rules, and fleetRenderKind keep DRAG-OON experimental-gated', () => {
-  // The regular draft: four machines (Medescision graduated on 10 December), DRAG-OON not among them
-  assert.equal(siegePickerCards().length, 4);
-  assert.equal(siegeArmoryView().length, 4);
-  assert.match(siegePickerStatus(null), /1–4/);
-  assert.equal(siegePickerCards().some((c) => c.id === 'drag-oon'), false);
+test('SiegeMachinePicker, Workshop, Practice, Private rules, and fleetRenderKind include DRAG-OON as a regular machine', () => {
+  // All five machines are now regular machines in both draft and Armory.
+  assert.equal(siegePickerCards().length, 5);
+  assert.equal(siegeArmoryView().length, 5);
+  assert.match(siegePickerStatus(null), /1–5/);
+  assert.equal(siegePickerCards().some((c) => c.id === 'drag-oon'), true);
+  assert.doesNotMatch(siegePickerMarkup(), /DRAG-OON \[EXP\]/);
 
-  // Experimental mode surfaces DRAG-OON in picker, workshop view, Practice copy, Private preview, and renderer routing
-  assert.equal(siegePickerCards({ experimentalDragOon: true }).length, 5, 'the four, and DRAG-OON');
-  assert.match(siegePickerStatus(null, { experimentalDragOon: true }), /1–5/);
-  assert.match(siegePickerMarkup({ experimentalDragOon: true }), /DRAG-OON \[EXP\]/);
-
-  const expView = siegeArmoryView({ dragOon: 'flightLikeHell' }, { experimental: true });
+  const expView = siegeArmoryView({ dragOon: 'flightLikeHell' });
   assert.equal(expView.length, 5);
   const dragEntry = expView.find((m) => m.id === 'dragOon');
-  assert.ok(dragEntry?.experimental);
+  assert.equal(Boolean(dragEntry?.experimental), false);
   const leap = dragEntry.attacks.find((a) => a.id === 'firesTheLimit');
   assert.equal(leap.name, "FUEL'S THE LIMIT");
   assert.equal(
@@ -139,7 +135,7 @@ test('SiegeMachinePicker, Workshop, Practice, Private rules, and fleetRenderKind
   });
   assert.equal(priv.ok, true);
   assert.equal(priv.settings.siegeBladesSettings.experimentalDragOon, true);
-  assert.match(priv.summary, /PROTOTYPES/);
+  assert.match(priv.summary, /DRAG-OON/);
 
   // Rite of Ascension HUD states & armory copy
   const riteDrag = {

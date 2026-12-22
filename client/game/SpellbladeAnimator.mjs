@@ -755,6 +755,7 @@ export class SpellbladeAnimator {
       this.composition.apply(layers, step);
       this.#syncInertia(step);
       this.#applyProcedural(plan.motion);
+      this.#plantFeet(false, step);
       // (a machine's own pose applies it after its own, on the machine's path)
       if (!plan.ramMounted && !plan.flightMounted && !plan.mounted) this.#applyCharacter();
       this.#easeTuck(GAIT_CLIPS.has(layers.sword?.clip), step);
@@ -897,6 +898,7 @@ export class SpellbladeAnimator {
     this.composition.blendOut(step);
     this.#inertialize(step);
     this.#applyProcedural(plan.motion);
+    this.#plantFeet(Boolean(plan.planted), step);
     // A machine's own pose applies its character layer after mounting.
     if (!plan.ramMounted && !plan.flightMounted && !plan.mounted) this.#applyCharacter();
     if (plan.braceBlade) {
@@ -1064,6 +1066,59 @@ export class SpellbladeAnimator {
     _q.setFromAxisAngle(_axis.normalize(), angle);
     bone.quaternion.multiply(_q);
     bone.updateMatrixWorld(true);
+  }
+
+  // Where the stance (the Idle) has each ankle and how it holds the foot, in root space: measured from the clip once.
+  #stance() {
+    if (this.stanceFeet !== undefined) return this.stanceFeet;
+    this.stanceFeet = null;
+    const idle = this.actions.get('Idle')?.getClip();
+    if (!idle) return null;
+    const mixer = new THREE.AnimationMixer(this.root);
+    mixer.clipAction(idle).play();
+    mixer.update(1 / 30);
+    this.root.updateMatrixWorld(true);
+    const inverse = new THREE.Matrix4().copy(this.root.matrixWorld).invert();
+    const feet = ['L', 'R'].map((side) => {
+      const foot = this.bone(`foot.${side}`);
+      if (!foot) return null;
+      const at = new THREE.Vector3(), turn = new THREE.Quaternion();
+      new THREE.Matrix4().multiplyMatrices(inverse, foot.matrixWorld).decompose(at, turn, new THREE.Vector3());
+      return { side, at, turn };
+    });
+    // (this puts every bone back where it was)
+    mixer.stopAllAction();
+    mixer.uncacheRoot(this.root);
+    this.root.updateMatrixWorld(true);
+    if (feet.every(Boolean)) this.stanceFeet = feet;
+    return this.stanceFeet;
+  }
+
+  // A plan that asks for it (`planted`: a standing slam) keeps both boots where the stance has them: the heavy strike
+  // is authored with a step, and held at the top of its raise, or with the blade in the ground, that step left him
+  // standing on one leg. The legs are solved to it, knees bending the way they already bend.
+  #plantFeet(wanted, dt) {
+    const before = this.planted ?? 0;
+    const eased = before + ((wanted ? 1 : 0) - before) * (1 - Math.exp(-Math.max(0, dt) * 18));
+    this.planted = eased < 0.004 ? 0 : eased > 0.996 ? 1 : eased;
+    if (!this.planted) return;
+    const feet = this.#stance();
+    if (!feet) return;
+    this.root.updateMatrixWorld(true);
+    const rootTurn = this.root.getWorldQuaternion(new THREE.Quaternion());
+    for (const { side, at, turn } of feet) {
+      const [thigh, shin, foot] = [`thigh.${side}`, `shin.${side}`, `foot.${side}`].map((name) => this.bone(name));
+      if (!thigh || !shin || !foot) continue;
+      for (const bone of [thigh, shin, foot]) this.#touch(bone, this.touched);
+      const hip = thigh.getWorldPosition(new THREE.Vector3());
+      const ankle = foot.getWorldPosition(new THREE.Vector3());
+      const held = foot.getWorldQuaternion(new THREE.Quaternion()).slerp(rootTurn.clone().multiply(turn), this.planted);
+      const end = ankle.clone().lerp(at.clone().applyMatrix4(this.root.matrixWorld), this.planted);
+      const knee = shin.getWorldPosition(new THREE.Vector3()).sub(hip.clone().add(ankle).multiplyScalar(0.5));
+      this.flightRider.legs.leg(side, end, knee);
+      foot.quaternion.copy(foot.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(held));
+      foot.updateMatrixWorld(true);
+    }
   }
 
   #applyProcedural(motion) {

@@ -1,4 +1,4 @@
-// The Armory's three ultimates, performed. Chosen in the Armory, Sunder All That Rusts, the Blazing Vortex and Spells &
+// The Armory's first three ultimates, performed (the rest of the kit: kitSheets.mjs). Chosen in the Armory, Sunder All That Rusts, the Blazing Vortex and Spells &
 // Chivalry are each shown as they are in a fight, for a few seconds: the same clips at the same timing, the same
 // effects and the same sounds, staged on the green where he stands. Written like the round's fight sheets
 // (tour/tourFights.mjs): pure, time in, poses and cues out; ArmoryShowcase.mjs makes them real. Nothing is simulated:
@@ -12,21 +12,24 @@
 // gesture (or null: the Armory's own arm gestures, armoryPreview.mjs, laid over the plan), crouch, rotations,
 // reactions (a flinch or a guard taking a blow, at its moment), turn, lift, steel: { strength, ripple } (Sheathe in
 // Steel: how hard the plate is, seconds since it was called), sunder (the blade's heat), vortex: { share, spinning,
-// lit } (the burning blade), palm: { spell, amount } (a prepared spell held up in the palm), dizzy (0..1) }.
+// lit } (the burning blade), whirl (the Technique's turning blade), sparking (a hand full of lightning), disaster:
+// { phase, startedAt, commitAt, tiers, field } (One Hit of Wonders), empty (what he held in his palm is thrown), x and z
+// (where he has gone to), palm: { spell, amount } (a prepared spell held up in the palm), dizzy (0..1) }.
 //
 // `level`: how much louder its sounds are played than another knight's at that distance, so that each sits beside
 // the card cues (armorySound.mjs) at the loudness they do (measured offline through the engine: the loudest 400 ms
 // of each within 1.5 dB of its card's cue).
 //
 // A rival's pose: { hidden } or { x, z, lift, heading, tumble (leaning back off his feet, radians), plan, death,
-// reactions }.
+// reactions, burning, chill }.
 
-import { SWORD_CHAIN, SWORD_STRIKE_TIMES } from '../../shared/src/combat.mjs';
+import { CHIVALRY_CHAIN, CHIVALRY_STRIKES, SPIN, SWORD_CHAIN, SWORD_STRIKE_TIMES } from '../../shared/src/combat.mjs';
 import { MOVEMENT } from '../../shared/src/movement.mjs';
 import { SPELLS } from '../../shared/src/spells.mjs';
 import { ULTIMATES, vortexWindup } from '../../shared/src/ultimates.mjs';
 import { resolveSpellbladeAnimationPlan } from '../game/spellbladeAnimationPlan.mjs';
 import { armoryPose } from './armoryPreview.mjs';
+import { KIT_SHEETS } from './kitSheets.mjs';
 import { clipAt, keyed } from './tour/tourFights.mjs';
 
 const clamp01 = (t) => Math.max(0, Math.min(1, t));
@@ -74,7 +77,7 @@ const SUNDER = Object.freeze({
     else if (t < b.contact) time = SLAM_RAISED + (SLAM_GROUND - SLAM_RAISED) * ((t - b.drive) / (b.contact - b.drive)) ** 1.3;
     else if (t < b.rise) time = SLAM_GROUND;
     else time = SLAM_GROUND + (t - b.rise) * 0.3;
-    const plan = t < b.rest ? { clip: 'Slash_3', time, loop: false } : { clip: 'Idle', time: t, loop: true };
+    const plan = t < b.rest ? { clip: 'Slash_3', time, loop: false, planted: true } : { clip: 'Idle', time: t, loop: true };
     // the weight: coiled at the top, then down into the blow, and up again
     const crouch = keyed([[0, 0], [b.commit, 0.12], [b.drive, 0.16], [b.contact, 0.2], [b.contact + 0.08, 0.36], [b.rise, 0.28], [b.rest, 0.04], [b.rest + 0.35, 0]], t);
     const turn = keyed([[0, 0], [0.45, SUNDER_TURN], [b.rest, SUNDER_TURN], [b.duration - 0.15, 0]], t);
@@ -188,8 +191,10 @@ const VORTEX_SHOWCASE = Object.freeze({
 
 // --- Spells & Chivalry -----------------------------------------------------------------------------------------------
 // Six beats. 1: the fist to the chest, and Sheathe in Steel takes the plate. 2: the guard raised, and held from then
-// on. 3: a knight comes at him from his left; his blow lands on the guard (a clash, no harm), while the Spellblade's
-// own guarded cuts go on through it: two, and the knight is thrown down. 4: another from his right, met with a Gale.
+// on. 3: the ultimate's own chain (chivalryChain.mjs), a strike at a time. A knight comes at him from his left and his
+// blow is parried without his lifting a finger; he reels back, out of any sword's reach, and the long stab reaches him;
+// he comes on again, and the slash, carrying the Fireball in hand, burns him down. A second swings at the Spellblade's
+// back, and the spin turns the blow aside and cuts him in passing. 4: that one is met with a Gale.
 // 5: a Fireball and a Frostfire, out past the camera on either side. 6: the guard held, the palm turning through the
 // prepared spells. His body is posed by the game's own Chivalry composition (the guard and the cut, or the guard and
 // the cast, at once: spellbladeAnimationPlan.mjs), from a knight's state written down for each moment.
@@ -198,26 +203,33 @@ const A_FROM = [-4.8, -1.0];
 const A_AT = [-1.75, -0.35];
 // (the second comes from behind him on his right: in front of him on that side is the market stall; and the Gale
 // throws him on away into the green, not across toward the Armory's panel)
+// (reeling from the parry: further off than a sword's cut goes, and nearer than the stab does)
+const A_BACK = [-3.0, -0.6];
+const A_AGAIN = [-1.95, -0.38];
 const B_FROM = [3.6, 3.6];
 const B_AT = [1.6, 1.25];
 const CHIVALRY_BEATS = Object.freeze({
   steel: 0.06,
   guard: GUARD_AT,
-  aRun: 1.3, aArrive: 2.05,
-  aSwing: 2.05,
-  cut: 2.2,                                                     // his guarded chain: two strikes
-  bRun: 3.35, bArrive: 4.3,
-  gale: 4.05,
-  fireball: 5.6,
-  frostfire: 6.5,
-  mastery: 7.3,
-  steelFades: 8.6,
-  duration: 10.6,
+  aRun: 1.15, aArrive: 1.9,
+  aSwing: 1.9,
+  cut: 2.2,                                                     // his chain: the stab, the slash, the spin
+  bRun: 2.65, bArrive: 3.55,
+  gale: 4.35,
+  fireball: 5.9,
+  frostfire: 6.8,
+  mastery: 7.6,
+  steelFades: 8.8,
+  duration: 10.9,
 });
 const B = CHIVALRY_BEATS;
 const A_CLASH = B.aSwing + (SWORD_STRIKE_TIMES[1] - SWORD_CHAIN.starts[1]);
 const CUTS = Object.freeze([B.cut + SWORD_STRIKE_TIMES[0], B.cut + SWORD_STRIKE_TIMES[1]]);
-const CUT_ENDS = B.cut + SWORD_CHAIN.starts[2];
+const CUT_ENDS = B.cut + SWORD_STRIKE_TIMES[2] + SWORD_CHAIN.restart;
+// the spin's blade comes round to the second knight (spinHeading, from where the Spellblade faces the first), his own
+// blow having met it a moment before
+const B_CUT = B.cut + SWORD_STRIKE_TIMES[2] - (360 - (((facing([0, 0], A_AT) - facing([0, 0], B_AT)) * 180 / Math.PI) + 360) % 360) * CHIVALRY_STRIKES[SPIN].turnSec / 360;
+const B_CLASH = B_CUT - 0.1;
 const GALE_RELEASE = B.gale + SPELLS.gale.gatherSec;
 const FIREBALL_RELEASE = B.fireball + SPELLS.fireball.gatherSec;
 const FROSTFIRE_RELEASE = B.frostfire + SPELLS.frostfire.gatherSec;
@@ -248,14 +260,18 @@ function chivalryKnight(t) {
     ultimateState: { id: 'chivalry', phase: 'active', commitAt: 0, until: B.duration + 1 },
     guarding: t >= GUARD_AT,
     attackActive: t >= B.cut && t < CUT_ENDS,
-    attackStartedAt: B.cut,
+    attackStartedAt: B.cut, attackVariant: CHIVALRY_CHAIN, attackCommitted: 3,
+    attackLanded: t >= CUT_ENDS ? 3 : 0, attackEnd: t >= CUT_ENDS ? 'done' : null,
+    spell: 'fireball',
     castPoseStartAt: cast ? cast[0] : undefined,
     castPoseUntil: cast ? cast[0] + cast[1] + 0.35 : undefined,
     velocity: { x: 0, y: 0, z: 0 },
   };
 }
 
+// ...and the Fireball in it while the chain is struck: what the slash carries
 function palmAt(t) {
+  if (t > B.cut && t < CUTS[1] + 0.3) return { spell: 'fireball', amount: smooth((t - B.cut) / 0.25) * (1 - smooth((t - CUTS[1]) / 0.3)) };
   if (t < B.mastery) return null;
   const age = t - B.mastery;
   const index = Math.floor(age / PALM_EACH);
@@ -267,6 +283,8 @@ function palmAt(t) {
 
 const CHIVALRY = Object.freeze({
   id: 'chivalry',
+  // (its card's cue is the salute this opens with, the fist to the breastplate)
+  keepsCue: true,
   duration: B.duration,
   palmLight: { color: 0x8fd3ff, intensity: 0.8 },
   level: 1.45,
@@ -283,13 +301,12 @@ const CHIVALRY = Object.freeze({
       ? { clip: 'Idle', time: t, loop: true }
       : resolveSpellbladeAnimationPlan({ state: 'guard', player: chivalryKnight(t), serverNow: t, localTime: t });
     const turn = keyed([
-      [1.45, 0], [1.95, towardA], [CUTS[1] + 0.25, towardA], [B.gale - 0.1, towardB], [GALE_RELEASE + 0.45, towardB],
+      [1.3, 0], [1.8, towardA], [CUT_ENDS - 0.05, towardA], [B.gale + 0.2, towardB], [GALE_RELEASE + 0.45, towardB],
       [B.fireball - 0.05, CHIVALRY_SHOTS.fireball.yaw], [FIREBALL_RELEASE + 0.3, CHIVALRY_SHOTS.fireball.yaw],
       [B.frostfire - 0.05, CHIVALRY_SHOTS.frostfire.yaw], [FROSTFIRE_RELEASE + 0.3, CHIVALRY_SHOTS.frostfire.yaw], [B.mastery + 0.3, 0],
     ], t);
-    // his guard taking the first knight's blow: the block's flinch, pushed from that knight's side
-    const push = { x: -A_AT[0], z: -A_AT[1] };
-    const reactions = t >= A_CLASH ? [{ kind: 'block', at: A_CLASH, push, strength: 1 }] : [];
+    // the two blows turned aside: a jolt through the guard, pushed from that knight's side, and the sword carries on
+    const reactions = [[A_CLASH, A_AT], [B_CLASH, B_AT]].filter(([at]) => t >= at).map(([at, from]) => ({ kind: 'parry', at, push: { x: -from[0], z: -from[1] }, strength: 0.35 }));
     const steelAge = t - B.steel;
     const strength = steelAge < 0 ? 0 : smooth(steelAge / 0.1) * (1 - between(t, B.steelFades, B.steelFades + 1.2));
     return {
@@ -299,29 +316,32 @@ const CHIVALRY = Object.freeze({
     };
   },
   rivals: [
-    // the first: runs in from his left, swings into his guard, is cut twice and thrown down
+    // the first: runs in from his left, is parried and reels back, is run through at full stretch, comes on, is burned down
     (t) => {
       if (t < B.aRun - 0.05 || t > B.duration - 0.05) return { hidden: true };
       const arrive = between(t, B.aRun, B.aArrive);
       const knocked = between(t, CUTS[1], CUTS[1] + 0.5);
       const run = t < B.aArrive;
       const out = 1 - (1 - knocked) ** 2;
-      const x = run ? A_FROM[0] + (A_AT[0] - A_FROM[0]) * arrive : A_AT[0] + (A_DOWN[0] - A_AT[0]) * out;
-      const z = run ? A_FROM[1] + (A_AT[1] - A_FROM[1]) * arrive : A_AT[1] + (A_DOWN[1] - A_AT[1]) * out;
+      const stood = [0, 1].map((i) => keyed([[A_CLASH, A_AT[i]], [CUTS[0] - 0.02, A_BACK[i]], [CUTS[0] + 0.12, A_BACK[i] * 1.05], [CUTS[1] - 0.06, A_AGAIN[i]]], t));
+      const x = run ? A_FROM[0] + (A_AT[0] - A_FROM[0]) * arrive : stood[0] + (A_DOWN[0] - stood[0]) * out;
+      const z = run ? A_FROM[1] + (A_AT[1] - A_FROM[1]) * arrive : stood[1] + (A_DOWN[1] - stood[1]) * out;
       const plan = clipAt([
         [-99, 'Run', { loop: true }],
         [B.aSwing, 'Slash_2'],
-        [CUTS[0], 'Stagger'],
+        [A_CLASH, 'Stagger'],
+        [CUTS[0] + 0.42, 'Slash_2'],
         [CUTS[1], 'Death'],
       ], t);
       const blow = (at, strike) => ({ kind: 'hit', at, push: { x: A_AT[0], z: A_AT[1] }, strength: 1, strike });
       return {
         x, z, lift: Math.sin(Math.PI * knocked) * 0.28, heading: facing(A_AT, [0, 0]), plan,
+        burning: t >= CUTS[1],
         death: t >= CUTS[1] ? { age: t - CUTS[1], push: { x: -1, z: 0 } } : null,
         reactions: CUTS.filter((at) => t >= at).map((at, i) => blow(at, i)),
       };
     },
-    // the second: comes in from his right, raising his sword, and is blown away by the Gale
+    // the second: comes at his back, his blow met by the spin and himself cut by it, and is blown away by the Gale
     (t) => {
       if (t < B.bRun - 0.05 || t > B.duration - 0.05) return { hidden: true };
       const arrive = between(t, B.bRun, B.bArrive);
@@ -332,7 +352,8 @@ const CHIVALRY = Object.freeze({
       const z = before ? B_FROM[1] + (B_AT[1] - B_FROM[1]) * arrive : B_AT[1] + (B_BLOWN[1] - B_AT[1]) * out;
       const plan = clipAt([
         [-99, 'Run', { loop: true }],
-        [B.bArrive - 0.25, 'Slash_1', { rate: 0.6 }],
+        [B_CLASH - SWORD_STRIKE_TIMES[0], 'Slash_1'],
+        [B_CLASH, 'Stagger'],
         [B_HIT, 'Air'],
         [B_HIT + 0.78, 'Death'],
       ], t);
@@ -341,42 +362,47 @@ const CHIVALRY = Object.freeze({
       return {
         x, z, lift: Math.sin(Math.PI * flung) * 1.0, tumble, heading: facing(B_AT, [0, 0]), plan,
         death: t >= B_HIT + 0.78 ? { age: t - (B_HIT + 0.78), push: { x: 1, z: 0 } } : null,
-        reactions: t >= B_HIT ? [{ kind: 'hit', at: B_HIT, push: { x: B_AT[0], z: B_AT[1] }, strength: 1.2 }] : [],
+        reactions: [[B_CUT, 0.8], [B_HIT, 1.2]].filter(([at]) => t >= at).map(([at, strength]) => ({ kind: 'hit', at, push: { x: B_AT[0], z: B_AT[1] }, strength })),
       };
     },
   ],
   cues: [
     { at: B.steel, type: 'steel' },
     { at: B.aSwing, type: 'swing', by: 0 },
-    { at: B.cut, type: 'swing', by: 'hero' },
-    { at: A_CLASH, type: 'clash', rival: 0 },
-    { at: CUTS[0], type: 'hit', rival: 0 },
-    { at: B.cut + SWORD_CHAIN.starts[1], type: 'swing', by: 'hero' },
-    { at: CUTS[1], type: 'hit', rival: 0, heavy: true },
+    { at: A_CLASH, type: 'turned', rival: 0 },
+    { at: CUTS[0] - 0.1, type: 'chivalry', strike: 'stab' },
+    { at: CUTS[0], type: 'hit', rival: 0, thrust: true },
+    { at: CUTS[1] - 0.12, type: 'chivalry', strike: 'slash', element: 'fire' },
+    { at: CUTS[1], type: 'hit', rival: 0, heavy: true, element: 'fire' },
+    { at: B_CLASH - SWORD_STRIKE_TIMES[0], type: 'swing', by: 1 },
+    { at: B.cut + SWORD_CHAIN.starts[2] + 0.04, type: 'chivalry', strike: 'spin' },
+    { at: B_CLASH, type: 'turned', rival: 1 },
+    { at: B_CUT, type: 'hit', rival: 1 },
     { at: CUTS[1] + 0.5, type: 'fall', rival: 0 },
-    { at: B.gale, type: 'gather', spell: 'gale' },
+    { at: B.gale, type: 'gather', spell: 'gale', loud: true },
     { at: GALE_RELEASE, type: 'gale', rival: 1 },
     { at: B_HIT + 0.78, type: 'fall', rival: 1 },
-    { at: B.fireball, type: 'gather', spell: 'fireball' },
+    { at: B.fireball, type: 'gather', spell: 'fireball', loud: true },
     { at: FIREBALL_RELEASE, type: 'cast', spell: 'fireball', ...CHIVALRY_SHOTS.fireball },
-    { at: B.frostfire, type: 'gather', spell: 'frostfire' },
+    { at: B.frostfire, type: 'gather', spell: 'frostfire', loud: true },
     { at: FROSTFIRE_RELEASE, type: 'cast', spell: 'frostfire', ...CHIVALRY_SHOTS.frostfire },
   ].sort((a, b) => a.at - b.at),
   // him and the first knight, then across to him and the second, then him alone as he throws his spells; for the
   // last beat it comes back in on him and his palm
   framing: {
     shots: [
-      { at: 0, points: [[0, 0, 0.7], [A_AT[0], A_AT[1], 0.6]] },
-      { at: B.bRun + 0.3, points: [[0, 0, 0.7], [B_AT[0], B_AT[1], 0.6], [(B_AT[0] + B_BLOWN[0]) / 2, (B_AT[1] + B_BLOWN[1]) / 2, 0.5]] },
+      { at: 0, points: [[0, 0, 0.7], [A_BACK[0], A_BACK[1], 0.6]] },
+      { at: CUTS[1] - 0.35, points: [[0, 0, 0.7], [A_DOWN[0], A_DOWN[1], 0.7], [B_AT[0], B_AT[1], 0.6]] },
+      { at: B.gale + 0.1, points: [[0, 0, 0.7], [B_AT[0], B_AT[1], 0.6], [(B_AT[0] + B_BLOWN[0]) / 2, (B_AT[1] + B_BLOWN[1]) / 2, 0.5]] },
       { at: B.fireball - 0.2, points: [[0, 0, 1.2]] },
     ],
     weight: [[0, 0], [1.3, 1], [B.mastery - 0.1, 1], [B.mastery + 1.0, 0]],
   },
 });
 
-export const ARMORY_SHOWCASES = Object.freeze({ sunder: SUNDER, vortex: VORTEX_SHOWCASE, chivalry: CHIVALRY });
+export const ARMORY_SHOWCASES = Object.freeze({ sunder: SUNDER, vortex: VORTEX_SHOWCASE, chivalry: CHIVALRY, ...KIT_SHEETS });
 
-/** Whether `id` is performed as a showcase (an ultimate) rather than a short gesture. */
+/** Whether `id` is performed as a showcase rather than a short gesture. */
 export function hasShowcase(id) {
   return Object.hasOwn(ARMORY_SHOWCASES, id);
 }
@@ -445,5 +471,47 @@ export function showcaseShot(points, look, { aspect = 4 / 3, clear = [0.45, 0.97
   };
 }
 
+// How far round the camera may go to see past what stands on the green (the market well, mostly), in radians: the least
+// that does it, either way.
+const SWINGS = Object.freeze([0, ...Array.from({ length: 12 }, (_, i) => [(i + 1) * 0.08, -(i + 1) * 0.08]).flat()]);
+// (as wide as a well's roof is past its wall, and what is lower than this is seen over)
+const SIGHT = Object.freeze({ margin: 0.45, over: 1.0 });
+
+// does the level line a-b pass over a solid's footprint?
+function crosses([ax, az], [bx, bz], { center, size }) {
+  let near = 0, far = 1;
+  for (const [from, to, at, half] of [[ax, bx, center[0], size[0] / 2 + SIGHT.margin], [az, bz, center[2], size[2] / 2 + SIGHT.margin]]) {
+    const run = to - from;
+    if (Math.abs(run) < 1e-6) {
+      if (Math.abs(from - at) > half) return false;
+      continue;
+    }
+    const s = (at - half - from) / run, e = (at + half - from) / run;
+    near = Math.max(near, Math.min(s, e));
+    far = Math.min(far, Math.max(s, e));
+    if (near > far) return false;
+  }
+  return true;
+}
+
+/** showcaseShot, gone round as little as it must for every point of it to be in plain sight past `solids`. */
+export function clearShowcaseShot(points, look, options = {}, solids = []) {
+  const tall = solids.filter(({ center, size }) => center[1] + size[1] / 2 > SIGHT.over && center[1] - size[1] / 2 < 2.2);
+  let best = null;
+  for (const swing of SWINGS) {
+    const cos = Math.cos(swing), sin = Math.sin(swing);
+    const shot = showcaseShot(points, [look[0] * cos - look[1] * sin, look[0] * sin + look[1] * cos], options);
+    const eye = [shot.camera[0], shot.camera[2]];
+    // (short of the point itself: what he stands beside does not hide him)
+    const hidden = points.reduce((sum, [x, z]) => {
+      const end = [eye[0] + (x - eye[0]) * 0.94, eye[1] + (z - eye[1]) * 0.94];
+      return sum + tall.filter((solid) => crosses(eye, end, solid)).length;
+    }, 0);
+    if (!hidden) return shot;
+    if (!best || hidden < best.hidden) best = { hidden, shot };
+  }
+  return best.shot;
+}
+
 // (the game's own moments the sheets are written against, for the tests)
-export const SHOWCASE_TIMING = Object.freeze({ SHOT_EASE, SLAM_CONTACT, SLAM_RAISED, SLAM_GROUND, VORTEX_RATE, A_CLASH, CUTS, GALE_RELEASE, B_HIT, turnAt });
+export const SHOWCASE_TIMING = Object.freeze({ SHOT_EASE, SLAM_CONTACT, SLAM_RAISED, SLAM_GROUND, VORTEX_RATE, A_CLASH, B_CLASH, B_CUT, CUTS, GALE_RELEASE, B_HIT, turnAt });

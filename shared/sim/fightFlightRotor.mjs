@@ -1,6 +1,6 @@
 // Actual rotor blade crossings. Angular substeps detect an entire blade passage at 30Hz,
 // not a fixed hit aura. An episode ends only when the blade physically leaves a body.
-import {chivalryParries} from '../src/ultimates.mjs';
+import {chivalryParries,parryFacing,payAutomaticParry} from '../src/ultimates.mjs';
 import {flightTransform} from '../src/flightRepeaterAim.mjs';
 import {postureOf} from '../src/body.mjs';
 import {segmentAabbHit} from '../src/collision.mjs';
@@ -69,11 +69,12 @@ function hit(room,m,p,part,contact,now,phase){
   const damage=Math.max(0,Math.round((ROTOR_CONTACT.baseDamage+22*clean)*rpm*Math.sqrt(available)*Math.min(1,quality*1.6)));
   let result='graze',appliedDamage=0;
   const automatic=chivalryParries(p,now,{x:m.x-p.position.x,z:m.z-p.position.z});
-  const blocked=defended(p,contact.contact,m,automatic);
+  const blocked=defended(automatic?parryFacing(p,{x:m.x-p.position.x,z:m.z-p.position.z}):p,contact.contact,m,automatic);
   if(blocked){
     const time=(now-(p.guardStartedAt??-Infinity))*1000;
     const parry=automatic||time>=0&&time<=GAME.parryWindowMs;
     if(parry){
+      if(automatic)payAutomaticParry(p,now);
       // Eight base rotor damage before the rotor's finite component Steel.
       const outcome=damageFightFlight(room,m,ROTOR_CONTACT.parryRotorDamage,p.id,
         'fight-flight-rotor-parry',now,{componentId:'rotor',point:contact.contact,steelMinimum:1});
@@ -82,7 +83,7 @@ function hit(room,m,p,part,contact,now,phase){
       m.rotorAngularVelocity*=.55;
       staggerBy(room,p,ROTOR_CONTACT.parryStagger,now,m.operatorId);
       result='parry';
-      room.events.push({type:'fightFlightRotorParried',machineId:m.id,defenderId:p.id,
+      room.events.push({type:'fightFlightRotorParried',machineId:m.id,defenderId:p.id,...(automatic?{automatic:true}:{}),
         point:contact.contact,rotorDamage:outcome?.damage??0,at:now});
     }else{
       p.guardStamina=Math.max(0,p.guardStamina-ROTOR_CONTACT.guardDrain);

@@ -14,6 +14,7 @@ import {endFightFlightSkill,fightFlightBarrageFiring,fightFlightChargeCostDt,equ
 import {updateNarrowTracking} from './fightFlightTracking.mjs';
 import {VALKYRIE_RUN,practiceFlightRun} from './fightFlightRun.mjs';
 import {stepSiegeWreck} from './siegeWreck.mjs';
+import {initSiegeEdgeFall,stepSiegeAirRotation,clearSiegeAirRotation} from './siegeFall.mjs';
 import {flightSupportAt} from './flightSupport.mjs';
 import {flightRepeaterAim,FLIGHT_REPEATER} from '../src/flightRepeaterAim.mjs';
 
@@ -536,6 +537,7 @@ export function stepFightFlight(room,m,dt,now,world=room.world){
       const arrivedFromAir=!m.grounded;
       if(arrivedFromAir)m.landingAt=now;
       candidate.y=floor;m.velocity.y=0;m.grounded=true;m.mode='GROUNDED';
+      m.chassisPitch=0;m.chassisRoll=0;clearSiegeAirRotation(m);
       // Ordinary support contact is not a landing! Cancelling on every
       // grounded tick previously erased a freshly requested rotor spin-up.
       if(arrivedFromAir||m.runGroundPhase!=='SPINUP'){
@@ -545,7 +547,9 @@ export function stepFightFlight(room,m,dt,now,world=room.world){
     }
     else if(floor===null||candidate.y>floor+.05){
       // Losing support at a cliff is a real transition to falling, not hovering at its rim.
+      const wasGrounded=m.grounded;
       m.grounded=false;m.mode=intact&&now-(m.takeoffAt??-Infinity)<1.1?'TAKEOFF':intact?'AIRBORNE':'FALLING';
+      if(wasGrounded&&(!intact||(!m.rotorPowered&&(m.flightCharge??0)<=0)))initSiegeEdgeFall(m,{vx:m.velocity.x,vz:m.velocity.z,heading:m.heading,pitchScale:.9,rollScale:.8});
     }
     // Sample horizontal AND vertical extent. A ceiling contact kills upward
     // movement rather than phasing the 2.6m-high chassis into masonry.
@@ -634,6 +638,12 @@ export function stepFightFlight(room,m,dt,now,world=room.world){
   if(m.terminalDive)m.mode='TERMINAL';
   if(!m.grounded&&m.mode==='AIRBORNE'&&m.velocity.y<-.9)m.mode='LANDING';
   if(m.mode==='GROUNDED'&&now-m.landingAt<.55)m.mode='LANDING';
+  const unpoweredFall=!intact||(!m.rotorPowered&&(m.flightCharge??0)<=0&&m.velocity.y<-1.0);
+  if(!m.grounded&&unpoweredFall&&!m.terminalDive){
+    stepSiegeAirRotation(m,dt,{vx:m.velocity.x,vz:m.velocity.z,vy:m.velocity.y,heading:m.heading,gravityTip:1.35,pitchDamp:.32});
+  }else if(m.grounded||(intact&&m.rotorPowered)){
+    m.chassisPitch=0;m.chassisRoll=0;clearSiegeAirRotation(m);
+  }
   m.position={x:m.x,y:m.y,z:m.z};
   if(m.offensiveRun&&m.runLastPosition){
     m.runTravel=(m.runTravel??0)+Math.hypot(m.x-m.runLastPosition.x,

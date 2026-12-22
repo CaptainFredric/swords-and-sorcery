@@ -255,7 +255,7 @@ export const DRAG_OON_TUNING = Object.freeze({
     frostRecoveryDurationSec: 2.2,
     frostCooldownScale: 0.45,
     frostStaminaRegenScale: 0.35,
-    rareAerosolProbability: 0.008, // Rare gag (<1%), timing/damage/fuel invariant
+    rareAerosolProbability: 0.03, // Rare gag (3% of sprays: an air freshener), timing/damage/fuel invariant
     radiantBurnIntervalSec: 0.5,
   }),
 

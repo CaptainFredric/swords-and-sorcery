@@ -1010,13 +1010,15 @@ function patrol(actor, ai, nowSec, random, world) {
 function selectTeamGoal(room, actor, ai, nowSec) {
   if(room.mode==='RESTLESS_DAY'){
     const goalPos=modeCall(room,'botGoal',actor);
-    const enemy=foesOf(room,actor,['human','bot']).filter(p=>distance2d(actor,p)<6.5)
+    const enemy=foesOf(room,actor,['human','bot'])
+      .filter(p=>distance2d(actor,p)<6.5&&Math.abs((p.position?.y??0)-(actor.position?.y??0))<=2.6)
       .sort((a,b)=>distance2d(actor,a)-distance2d(actor,b))[0]??null;
     return {target:enemy,goalPos,holdRing:false};
   }
   if (room.mode === 'HIGH_GROUNDS') {
     const goalPos = highGroundsBotGoal(room, actor);
-    const enemy = foesOf(room, actor).filter(p => distance2d(actor, p) < 9)
+    const enemy = foesOf(room, actor)
+      .filter(p => distance2d(actor, p) < 9 && Math.abs((p.position?.y ?? 0) - (actor.position?.y ?? 0)) <= 3.5)
       .sort((a,b) => distance2d(actor,a) - distance2d(actor,b))[0] ?? null;
     return { target: enemy, goalPos, holdRing: Boolean(goalPos) };
   }
@@ -1213,7 +1215,7 @@ export function stepBotControllers(
     // Machine AI owns mounted pilots and their ordinary foot navigation
     // back to an intact, unoccupied machine. Regular foot combat resumes
     // when their assigned machine is destroyed or unavailable.
-    if ((actor.operatingBallistaId || actor.operatingRamId || actor.operatingFightFlightId || actor.operatingMedescisionId) ||
+    if ((actor.operatingBallistaId || actor.operatingRamId || actor.operatingFightFlightId || actor.operatingMedescisionId || actor.operatingDragOonId || actor.aboardDragOonId) ||
         (actor.practiceSiegeOperator && actor.siegeAi?.phase === 'remount') ||
         actor.practiceSiegeOperator?.machine === 'valkyrie') continue;
     const skill = botSkill(actor);
@@ -1350,7 +1352,12 @@ export function stepBotControllers(
           ? Math.hypot(actor.position.x-teamGoal.goalPos.x,
               actor.position.y-teamGoal.goalPos.y,actor.position.z-teamGoal.goalPos.z)
           : distance2d(actor, { position: teamGoal.goalPos });
-        const closeEnough = teamGoal.holdRing ? dist <= 2.2 : dist <= 1.2;
+        const ladder = room.mode==='RESTLESS_DAY'
+          ?room.restlessDay?.ladders?.find(l=>l.state==='deployed'&&
+            Math.abs(actor.position.x-l.position.x)<2.5&&
+            Math.abs(actor.position.z-l.position.z)<12) : null;
+        const closeEnough = teamGoal.holdRing ? dist <= 2.2
+          : (ladder && actor.team === TEAMS.ATTACKERS && actor.position.y < 1) ? dist <= 0.45 : dist <= 1.2;
         if (!closeEnough) {
           if (!ai.goalProgressAt || nowSec - ai.goalProgressAt >= 0.9) {
             if (ai.goalProgressPos && Math.hypot(actor.position.x - ai.goalProgressPos.x, actor.position.z - ai.goalProgressPos.z) < 0.35 && dist > 2.2) {
@@ -1363,10 +1370,6 @@ export function stepBotControllers(
           }
           // Once at a deployed ladder, take its actual incline directly: planar
           // navigation otherwise treats the solid wall as a route to avoid.
-          const ladder = room.mode==='RESTLESS_DAY'
-            ?room.restlessDay?.ladders?.find(l=>l.state==='deployed'&&
-              Math.abs(actor.position.x-l.position.x)<2.5&&
-              Math.abs(actor.position.z-l.position.z)<12) : null;
           const way = ladder&&actor.team===TEAMS.ATTACKERS&&actor.position.z<teamGoal.goalPos.z
             ?teamGoal.goalPos:wayToward(world, actor, { position: teamGoal.goalPos }, ai, nowSec);
           const aimAt = way ?? teamGoal.goalPos;

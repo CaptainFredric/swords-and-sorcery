@@ -128,6 +128,6 @@ test('Flight instruments are in the health stack; no central status panel or dup
  assert.match(mobile,/touch-flight \.touch-siegeSweep \{display:none!important;\}/);
  assert.match(controls,/this\.buttons\.siegeSweep\.hidden=!ballista/);
  // (the Skill's shade drains over its real cooldown, from the same view as the desktop tile: mountedSiegeSkillTile)
- assert.match(controls,/setMountedRecovery\(this\.buttons\.siegeSkill,skillShade\.remaining,skillShade\.total\)/);
+ assert.match(controls,/setMountedRecovery\(this\.buttons\.siegeSkill,skillShade\.remaining,skillShade\.total(?:,\{showTimer:false\})?\)/);
  assert.match(controls,/touch-bolt-ammo/);
 });
