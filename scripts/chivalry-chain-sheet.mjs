@@ -3,7 +3,7 @@
 // (output/chivalry-chain). --view first: my own arms instead, the yellow dot where the server's blade is (the blade
 // drawn should lie over it). Also says how far the sword shown is from that blade, in degrees, through each strike.
 //
-//   node scripts/chivalry-chain-sheet.mjs [--case standing|running|guarded|letgo|twice|twicerun|twiceguard|all] [--camera side,front,top] [--spell fireball]
+//   node scripts/chivalry-chain-sheet.mjs [--case standing|running|guarded|letgo|lettwo|twice|twicerun|twiceguard|all] [--camera side,front,top] [--spell fireball]
 //                                         [--view first] [--from 0] [--to 2.4] [--frames 24] [--film dir] [--fps 30] [--slow 1]
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -49,7 +49,7 @@ try {
       if (/guard/.test(mode)) C.setGuard(room, 'k', true, now);
       while (now < START) step();
       C.beginAttack(room, 'k', now); const began = now, shell = body.rigs.get('k'), shots = [], off = [], motion = [], bones = {}, m = new THREE.Vector3(); let was = null;
-      const hold = mode === 'letgo' ? 0.1 : /twice/.test(mode) ? 3.8 : 1.7, cam = new THREE.PerspectiveCamera(38, 4 / 3, 0.05, 60), tip = new THREE.Vector3(), grip = new THREE.Vector3();
+      const hold = mode === 'letgo' ? 0.1 : mode === 'lettwo' ? 0.9 : /twice/.test(mode) ? 3.8 : 1.7, cam = new THREE.PerspectiveCamera(38, 4 / 3, 0.05, 60), tip = new THREE.Vector3(), grip = new THREE.Vector3();
       const at = (i) => from + (to - from) * i / Math.max(1, frames - 1); let next = 0;
       while (next < frames && now < began + 6) {
         if (k.attackHeld && now > began + hold) C.endAttack(room, 'k', now);
@@ -105,7 +105,7 @@ try {
       if (/guard/.test(mode)) weapon.setGuard(true);
       for (let i = 0; i < 90; i += 1) step();
       weapon.setAttack(true); const began = now, off = [], shots = [], jumps = []; let next = 0, last = null;
-      const hold = mode === 'letgo' ? 0.1 : /twice/.test(mode) ? 3.8 : 1.7, at = (i) => from + (to - from) * i / Math.max(1, frames - 1), grip = new THREE.Vector3(), tip = new THREE.Vector3();
+      const hold = mode === 'letgo' ? 0.1 : mode === 'lettwo' ? 0.9 : /twice/.test(mode) ? 3.8 : 1.7, at = (i) => from + (to - from) * i / Math.max(1, frames - 1), grip = new THREE.Vector3(), tip = new THREE.Vector3();
       while (next < frames && now < began + 6) {
         if (weapon.attackButton && now > began + hold) weapon.setAttack(false);
         step(); scene.updateMatrixWorld(true);
@@ -136,7 +136,7 @@ try {
     window.chainFrame = (i) => window.chainShots[i][1][0].toDataURL('image/jpeg', 0.92).split(',')[1];
   })()`);
   const film = option('--film', null), from = Number(option('--from', 0)), to = Number(option('--to', 2.4));
-  for (const mode of ['standing', 'running', 'guarded', 'letgo', 'twice', 'twicerun', 'twiceguard']) {
+  for (const mode of ['standing', 'running', 'guarded', 'letgo', 'lettwo', 'twice', 'twicerun', 'twiceguard']) {
     if (wanted !== 'all' && !wanted.split(',').includes(mode)) continue;
     const frames = film ? Math.round((to - from) * Number(option('--fps', 30)) * Number(option('--slow', 1))) : Number(option('--frames', 24));
     const first = option('--view', 'third') === 'first'; if (first) cameras.length = 1;

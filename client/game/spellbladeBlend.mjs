@@ -32,6 +32,11 @@ export function blendSeconds(fromClip, toClip) {
   // thrown. A Whirl is spun up into (its blade is already going round); out of a raised Guard the sword has the
   // furthest to come (0.08 s threw the point at some 90 m/s, faster than any cut).
   if (technique(toClip)) return /Whirl/.test(toClip) ? 0.14 : fromClip === 'Guard' ? 0.12 : 0.08;
+  // Spells & Chivalry's chain: the Guard is up through the whole ultimate, and its raised sword is as far from the
+  // stab's coil, and from the end of a strike let go, as from any cut's. (Its two clips meet frame for frame.)
+  const chivalry = (clip) => typeof clip === 'string' && clip.startsWith('Chivalry_');
+  if (chivalry(fromClip) && !chivalry(toClip) && /^(Guard|Idle)$/.test(toClip)) return 0.36;
+  if (chivalry(toClip) && !chivalry(fromClip) && /^(Guard|Idle)$/.test(fromClip)) return 0.22;
   // slashes chained inside one attack already meet at matching poses
   if (COMBO_CLIPS.has(fromClip) && COMBO_CLIPS.has(toClip)) return 0.06;
   // a cut broken off into the guard swings round into it (the guard's own authored entry arcs out through the right):

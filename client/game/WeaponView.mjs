@@ -1243,7 +1243,7 @@ export class WeaponView {
     if (chain?.variant !== CHIVALRY_CHAIN && !this.chivalryArms.swing) return null;
     // (a blow caught on a guard is shown where it was thrown back to)
     const shownAt = chain && this.caught && this.caught.at >= chain.startedAt ? Math.max(chain.startedAt, hitstopShownAt(timeSec, this.caught)) : timeSec;
-    const pose = this.chivalryArms.step(timeSec, { chain, shownAt, guard: this.concurrentGuardBlend, broken: this.comboBroken, before: this.comboShown });
+    const pose = this.chivalryArms.step(timeSec, { chain, shownAt, guard: this.concurrentGuardBlend, held: this.swordChain.held || this.swordChain.queued, broken: this.comboBroken, before: this.comboShown });
     if (chain) this.comboBroken = false;
     if (pose) { this.#comboDone(); this.comboShown = pose; this.guardedCutAt = undefined; }
     else if (!chain) this.comboShown = null;

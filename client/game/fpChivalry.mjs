@@ -9,7 +9,7 @@
 // Two of each: from rest and back to it, and from the angled Guard and back to that. Between, they are the same.
 // View space: +x right, +y up, -z ahead. Pure.
 import { CHIVALRY_CHAIN, ELEMENTAL_SLASH, MELEE_CONTACT, STAB, SWORD_STRIKE_TIMES } from '../../shared/src/combat.mjs';
-import { chivalryTurnDegrees } from './chivalryChain.mjs';
+import { CHIVALRY_CYCLE, SPIN_TURN_ARMS, chivalryTurnDegrees } from './chivalryChain.mjs';
 import { REST_ARM, blendPoses, createSwordPath } from './fpSlash.mjs';
 import { FP_RIPOSTE } from './fpTechniques.mjs';
 import { GUARD_BRACE } from './fpGuardedSlash.mjs';
@@ -65,48 +65,79 @@ const PATHS = Object.freeze({
   rest: from(REST, [k(C3 + 0.27, [0.47, -0.33, -0.58], right(40, 22), [0.6, 0.4, 0.6], { shoulder: [0.015, 0, -0.01], look: [0.2, 0.8, 0.9], counter: [-0.02, -0.04, -0.04] })]),
   brace: from(BRACE, [k(C3 + 0.27, [0.41, -0.27, -0.58], right(20, 34), [0.7, 0.5, 0.4], { shoulder: [0.012, 0.012, -0.01], look: [0.2, 0.8, 0.9], counter: [-0.02, -0.04, -0.04] })]),
 });
+// The button held on into the next chain: from the spin's follow-through on the right the hand is drawn straight back to
+// the hip, the point coming round onto the aim, without going home between (home and out again, the sword wandered up,
+// down and back in a quarter of a second). On the next chain's clock, begun `AGAIN_LEAD` early.
+const AGAIN_LEAD = CHIVALRY_CYCLE - 1.44;
+const AGAIN = createSwordPath([
+  ...strikes.filter(({ t }) => t >= 1.44).map((key) => ({ ...key, t: key.t - 1.44 })),
+  k(AGAIN_LEAD - 0.05, [0.5, -0.29, -0.46], right(66, 3), [0.42, 0.12, 0.9], { shoulder: [0.03, 0.01, 0], body: [0.02, -0.008, 0.02], look: [0.2, 1.1, 1.3], counter: [-0.02, -0.08, -0.05] }),
+  k(AGAIN_LEAD + 0.09, [0.4, -0.3, -0.44], right(26, 9), [0.82, 0.14, 0.5], { shoulder: [0.032, -0.005, 0.015], body: [0.008, -0.012, 0.032], look: [0.25, 0.7, 0.9], counter: [-0.04, -0.1, -0.02] }),
+  ...strikes.filter(({ t }) => t < 1.44).map((key) => ({ ...key, t: key.t + AGAIN_LEAD })),
+], { strikes: LOCKED.map(({ contact, kind }) => ({ contact: contact + AGAIN_LEAD, kind })) });
 const withTurn = (pose, degrees) => (pose ? { ...pose, turn: -degrees * DEG } : null);
 
-/** The chain `time` seconds in; guard (0..1): how much of it is out of, and back to, the angled Guard. */
-export function chivalryPose(time, guard = 0) {
+/** When a chain held on from the last (before the first), or on into the next (after the second), is the same as any other. */
+export const AGAIN_FROM = C3 - 0.02, AGAIN_TO = C1 + 0.02;
+
+/**
+ * The chain `time` seconds in; guard (0..1): how much of it is out of, and back to, the angled Guard; again (0..1): how
+ * much of it is held on, out of the last chain's spin at its beginning and into the next one's stab at its end.
+ */
+export function chivalryPose(time, guard = 0, again = 0) {
+  const on = again > 0 && Number.isFinite(time) ? (time < AGAIN_TO ? time : time > AGAIN_FROM ? time - CHIVALRY_CYCLE : null) : null;
+  if (on !== null) {
+    const pose = { ...withTurn(AGAIN.sample(on + AGAIN_LEAD), chivalryTurnDegrees(time, SPIN_TURN_ARMS)), strike: time < AGAIN_TO ? 0 : 2 };
+    return again >= 1 ? pose : { ...blendPoses(chivalryPose(time, guard), pose, again), turn: pose.turn };
+  }
   const t = Math.max(0, Math.min(FP_CHIVALRY_END, time));
   const pose = guard <= 0 ? PATHS.rest.sample(t) : guard >= 1 ? PATHS.brace.sample(t) : blendPoses(PATHS.rest.sample(t), PATHS.brace.sample(t), guard);
-  return withTurn(pose, chivalryTurnDegrees(t));
+  return withTurn(pose, chivalryTurnDegrees(t, SPIN_TURN_ARMS));
 }
 /** The arms on their way home, the chain having ended `since` seconds in, `elapsed` ago; null once they are there. */
-export function chivalryRecovery(since, elapsed, guard = 0, { quick = false } = {}) {
-  if (!quick && since >= C3 - 1e-6) return since + elapsed >= FP_CHIVALRY_END ? null : chivalryPose(since + elapsed, guard);
+export function chivalryRecovery(since, elapsed, guard = 0, { quick = false, again = 0 } = {}) {
+  if (!quick && since >= C3 - 1e-6) return since + elapsed >= FP_CHIVALRY_END ? null : chivalryPose(since + elapsed, guard, again);
   const seconds = quick ? 0.28 : 0.4;
   if (elapsed >= seconds) return null;
   const home = (path) => path.recover(since, elapsed, seconds);
   const pose = guard <= 0 ? home(PATHS.rest) : guard >= 1 ? home(PATHS.brace) : blendPoses(home(PATHS.rest), home(PATHS.brace), guard);
   // (broken off part way round: the arms come on round the short way as they come home)
-  const w = elapsed / seconds, turned = ((chivalryTurnDegrees(since) + 180) % 360) - 180;
+  const w = elapsed / seconds, turned = ((chivalryTurnDegrees(since, SPIN_TURN_ARMS) + 180) % 360) - 180;
   return withTurn(pose, turned * (1 - w * w * (3 - 2 * w)));
 }
 
 /** The arms through one chain after another: what is shown now, or null when the chain has let go of them. */
 export class ChivalryArms {
-  constructor() { this.shown = null; this.swing = null; this.last = null; this.handover = null; }
+  constructor() { this.shown = null; this.swing = null; this.last = null; this.handover = null; this.again = 0; this.now = null; }
 
   /**
    * now: the arms' clock. chain: the local chain under way, or null; shownAt: the moment of it to show (a blow held on a
-   * guard is shown late). guard: 0..1. broken: it was broken off, not let go. before: the pose the arms were in, if some
-   * other path had them.
+   * guard is shown late). guard: 0..1. held: the button is held on. broken: it was broken off,
+   * not let go. before: the pose the arms were in, if some other path had them.
    */
-  step(now, { chain = null, shownAt = now, guard = 0, broken = false, before = null } = {}) {
+  step(now, { chain = null, shownAt = now, guard = 0, held = false, broken = false, before = null } = {}) {
+    const dt = this.now === null ? 0 : Math.max(0, now - this.now); this.now = now;
     const mine = chain?.variant === CHIVALRY_CHAIN;
     if (mine) {
       if (this.swing?.startedAt !== chain.startedAt) {
         const previous = this.swing ? this.#at(now, guard) : before;
-        this.handover = previous ? { at: now, swing: this.swing, pose: previous } : null;
+        // (straight on from the last chain's spin: one path through both, and nothing to hand over)
+        const on = this.again > 0.98 && this.swing?.endedAt === null && Math.abs(chain.startedAt - this.swing.startedAt - CHIVALRY_CYCLE) < 0.05;
+        this.handover = previous && !on ? { at: now, swing: this.swing, pose: previous } : null;
+        this.again = on ? 1 : 0;
         this.swing = { startedAt: chain.startedAt, endedAt: null, since: 0, fadeIn: !previous };
       }
       this.swing.since = Math.max(0, shownAt - chain.startedAt);
+      // (whether the spin goes on into another stab: as the button is, known at the contact and eased over if it changes)
+      const { since } = this.swing, want = held ? 1 : 0;
+      if (since > AGAIN_TO && since <= AGAIN_FROM + 0.03) this.again = since > AGAIN_FROM ? want : 0;
+      else if (since > AGAIN_FROM) this.again += Math.max(-dt / 0.14, Math.min(dt / 0.14, want - this.again));
     } else if (this.swing && this.swing.endedAt === null) {
       if (chain) { const shown = this.shown; this.reset(); this.shown = shown; return null; }
-      this.swing.endedAt = now; this.swing.quick = broken;
+      // (on from where they would be now, not from the frame last shown: that one was shown twice)
+      this.swing.endedAt = now; this.swing.quick = broken; this.swing.since += Math.min(dt, 0.05);
     }
+    if (!mine) this.again = Math.max(0, this.again - dt / 0.14);
     let pose = this.#at(now, guard);
     if (!pose) { this.reset(); return null; }
     if (this.handover) {
@@ -122,9 +153,9 @@ export class ChivalryArms {
     // (at rest the arms are the idle clip's, a little apart from the path's own rest: taken up from it and let down onto
     // it; the angled Guard is this path's own)
     const { startedAt, endedAt, since, quick, fadeIn } = this.swing, soft = (x) => { const u = Math.max(0, Math.min(1, x)); return u * u * (3 - 2 * u); };
-    const left = endedAt === null ? FP_CHIVALRY_END - since : !quick && since >= C3 - 1e-6 ? FP_CHIVALRY_END - since - (now - endedAt) : (quick ? 0.28 : 0.4) - (now - endedAt);
-    const held = Math.min(fadeIn ? soft((now - startedAt) / 0.16) : 1, soft(left / 0.24));
-    this.shown = { ...pose, weight: Math.max(held, Math.min(1, guard)) };
+    const left = endedAt === null ? (this.again > 0 ? Infinity : FP_CHIVALRY_END - since) : !quick && since >= C3 - 1e-6 ? FP_CHIVALRY_END - since - (now - endedAt) : (quick ? 0.28 : 0.4) - (now - endedAt);
+    const firm = Math.min(fadeIn ? soft((now - startedAt) / 0.16) : 1, soft(left / 0.24));
+    this.shown = { ...pose, weight: Math.max(firm, Math.min(1, guard)) };
     return this.shown;
   }
 
@@ -136,9 +167,9 @@ export class ChivalryArms {
 
   #at(now, guard) { return this.swing ? this.#of(this.swing, now, guard) : null; }
   #of(swing, now, guard) {
-    if (swing.endedAt === null) return chivalryPose(swing === this.swing ? swing.since : swing.since + (now - this.handover.at), guard);
-    return chivalryRecovery(swing.since, now - swing.endedAt, guard, { quick: swing.quick });
+    if (swing.endedAt === null) return chivalryPose(swing === this.swing ? swing.since : swing.since + (now - this.handover.at), guard, swing === this.swing ? this.again : 0);
+    return chivalryRecovery(swing.since, now - swing.endedAt, guard, { quick: swing.quick, again: swing === this.swing ? this.again : 0 });
   }
 
-  reset() { this.shown = null; this.swing = null; this.handover = null; }
+  reset() { this.shown = null; this.swing = null; this.handover = null; this.again = 0; }
 }

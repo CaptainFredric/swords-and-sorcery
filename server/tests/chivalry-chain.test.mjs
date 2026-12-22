@@ -6,6 +6,7 @@ import * as combat from '../../shared/sim/combat.mjs';
 import { CHIVALRY_CHAIN, SWORD_STRIKE_TIMES, automaticParryCost, nextChainVariant } from '../../shared/src/combat.mjs';
 import { payAutomaticParry } from '../../shared/src/ultimates.mjs';
 import { bladeDirection, aimFrame } from '../../shared/src/blade.mjs';
+import { serializeSnapshot } from '../../shared/sim/wire.mjs';
 
 const floor = { center: [0, -0.1, 0], size: [60, 0.2, 60], y: 0 };
 const flat = { floors: [floor], ramps: [], solids: [], abyssY: -9, spawnPoints: [{ x: 0, y: 0, z: 0, yaw: 0 }, { x: 0, y: 0, z: -2, yaw: Math.PI }] };
@@ -49,6 +50,22 @@ test('Spells & Chivalry swings its own three strikes on the ordinary clock, and 
   assert.equal(nextChainVariant({ variant: CHIVALRY_CHAIN }, 0), 0);
   const plain = yard([[0, -20]], { chivalry: false });
   assert.deepEqual(chain(plain).filter((e) => e.type === 'swordSwing').slice(0, 3).map((e) => e.kind), [0, 1, 2]);
+});
+
+test('the word of a chain held on is sent, and only of one: another follows, and this one followed', () => {
+  const seen = (held) => {
+    const s = yard([[0, -20]]), said = [];
+    chain(s, { until: 2.6, held, each: (now) => {
+      const me = serializeSnapshot(s.room, now, 'a').players.find((p) => p.id === 'a');
+      said.push([+(now - START).toFixed(3), Boolean(me.attackActive), Boolean(me.attackNext), Boolean(me.attackFollows)]);
+    } });
+    return said;
+  };
+  const on = seen(Infinity), off = seen(1.6);
+  assert.ok(on.filter(([t]) => t < 1.8).every(([, , next, follows]) => !next && !follows), 'nothing said of the first chain');
+  assert.ok(on.filter(([t]) => t > 1.84 && t < 2.06).every(([, active, next]) => !active && next), 'another follows');
+  assert.ok(on.filter(([t]) => t > 2.12).every(([, active, next, follows]) => active && follows && !next), 'and is said to have followed');
+  assert.ok(off.every(([, , next, follows]) => !next && !follows), 'let go, nothing follows');
 });
 
 test('the stab reaches a knight backing away whom no cut reaches, and misses one who has stepped aside', () => {

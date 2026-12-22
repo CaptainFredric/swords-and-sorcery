@@ -65,7 +65,12 @@ export class SpellbladeComposition {
       let channel = this.channels.get(owner);
       if (!channel || channel.signature !== signature) {
         const outgoing = channel;
-        channel = { signature, clip: plan.clip, duration: Number.isFinite(plan.blend) && outgoing && (!plan.blendFrom || plan.blendFrom === outgoing.clip) ? plan.blend : ownershipBlendSeconds(outgoing?.clip, plan.clip), elapsed: 0,
+        if (outgoing) outgoing.leaving = null;
+        // (a clip that carries on the performance of the one before says where that one would be now, plan.meets: the two
+        // are compared at the same moment, not with the frame last shown, or a body going round is held back one and
+        // then hurries after itself)
+        const meets = outgoing && plan.meets && (outgoing.actionKey === plan.actionKey || plan.follows) ? plan.meets[outgoing.clip] : null;
+        channel = { signature, clip: own ? plan.clip : plan.fallback, actionKey: plan.actionKey, leaving: Number.isFinite(meets) ? { channel: outgoing, clip: this.clips.get(outgoing.clip), time: meets } : null, duration: Number.isFinite(plan.blend) && outgoing && (!plan.blendFrom || plan.blendFrom === outgoing.clip) ? plan.blend : ownershipBlendSeconds(outgoing?.clip, plan.clip), elapsed: 0,
           corrections: new Map(), history: new Map(), incomingVelocity: outgoing?.history ?? new Map() };
         this.channels.set(owner, channel);
       }
@@ -89,11 +94,18 @@ export class SpellbladeComposition {
           }
         }
         if (!channel.corrections.has(key)) {
-          const from = valueOf(track.bone, track.property);
+          let from = valueOf(track.bone, track.property), carried = null;
+          const leaving = channel.leaving, before = leaving?.clip?.tracks.find((other) => other.bone === track.bone && other.property === track.property);
+          if (before) {
+            from = valueOf(track.bone, track.property).fromArray(before.sample.evaluate(clipTime(leaving.clip, { time: leaving.time })));
+            const left = leaving.channel.corrections.get(key);
+            if (left) corrected(from, track.property, new THREE.Vector3(...['x', 'y', 'z'].map((axis) => transitionResidual(left.offset[axis], left.velocity[axis], leaving.channel.elapsed + step, leaving.channel.duration))));
+            carried = new THREE.Vector3();
+          }
           const future = valueOf(track.bone, track.property).fromArray(track.sample.evaluate(clipTime(clip, plan, 1 / 240)));
           const incoming = difference(future, target, track.property).multiplyScalar(240);
           const outgoing = channel.incomingVelocity.get(key)?.velocity ?? new THREE.Vector3();
-          const velocity = outgoing.clone().sub(incoming);
+          const velocity = carried ?? outgoing.clone().sub(incoming);
           velocity.clampLength(0, track.property === 'quaternion' ? 18 : 3);
           channel.corrections.set(key, { offset: difference(from, target, track.property), velocity });
         }

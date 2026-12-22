@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "sha256": "eb178291f60e3c67f1c8fa3e50e58a309dd8724f505d52936caafe0e643dc66a",
-  "bytes": 1193884,
+  "sha256": "fc29bbb90a74c2ad2950a962f8c98285e90e2dce7edb9f160f044a835335bd39",
+  "bytes": 1228592,
   "canonicalSha256": "b43e5c3fb0c60a0a722577e0fad266efb3eef0f260fd88698e81192f41d10e80",
   "candidateSha256": "9dae42a815f4108afab4fdab95673293422283b677ea97f06ac0375ba50516a1",
   "fps": 30,
@@ -102,6 +102,12 @@
       "name": "Chivalry_Chain",
       "durationSec": 2.4,
       "frames": 145,
+      "source": "authored by tools/assets/build-chivalry-chain.mjs"
+    },
+    {
+      "name": "Chivalry_Again",
+      "durationSec": 0.7000000000000001,
+      "frames": 44,
       "source": "authored by tools/assets/build-chivalry-chain.mjs"
     }
   ],

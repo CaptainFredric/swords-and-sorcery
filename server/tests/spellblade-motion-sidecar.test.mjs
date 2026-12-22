@@ -10,6 +10,7 @@ import { skinnedHeights, skinnedMeshes } from '../../scripts/lib/glbSkin.mjs';
 import { SWORD_TECHNIQUE_CONTRACTS, WHIRL_CLIP_SECONDS } from '../../shared/src/swordTechniqueContracts.mjs';
 import { riposteBraceClipTime, swordTechniqueAnimationPlan } from '../../client/game/spellbladeAnimationPlan.mjs';
 import { STRIKE_CLIPS } from '../../client/game/swordChainPresentation.mjs';
+import { CHIVALRY_AGAIN, CHIVALRY_CLIP, CHIVALRY_CYCLE } from '../../client/game/chivalryChain.mjs';
 
 const dir = new URL('../../client/assets/characters/spellblade/', import.meta.url);
 const sha = (name) => createHash('sha256').update(readFileSync(new URL(name, dir))).digest('hex');
@@ -221,4 +222,11 @@ test('the first-person technique clips begin and end on Idle, meet end to end, a
     }
     for (const channel of clip.channels) assert.ok(model.parent[channel.node] >= 0 || channel.path === 'rotation', `${name} moves a root`);
   }
+});
+
+test('a Spells & Chivalry chain held on leaves the first clip and comes back to it frame for frame', () => {
+  const model = withMotion(), at = (clip, time) => worldMatrices(model, localPose(model, [{ clip, time, weight: 1 }]));
+  const apart = (a, b) => Math.max(...['pelvis', 'head', 'hand.R', 'hand.L', 'foot.L', 'foot.R', 'socket_sword'].map((name) => Math.hypot(...[12, 13, 14].map((i) => a[model.byName.get(name)][i] - b[model.byName.get(name)][i]))));
+  assert.ok(apart(at(CHIVALRY_AGAIN.clip, 0), at(CHIVALRY_CLIP, CHIVALRY_CYCLE + CHIVALRY_AGAIN.from)) < 0.005);
+  assert.ok(apart(at(CHIVALRY_AGAIN.clip, CHIVALRY_AGAIN.to - CHIVALRY_AGAIN.from), at(CHIVALRY_CLIP, CHIVALRY_AGAIN.to)) < 0.005);
 });
