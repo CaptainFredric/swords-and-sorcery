@@ -236,13 +236,13 @@ export function createSleepZPool(THREE, scene, count = 24) {
           continue;
         }
         sp.visible = true;
-        const driftX = Math.sin(phase * Math.PI * 2 + localIdx * 1.9) * 0.28 + (localIdx % 2 ? 0.16 : -0.16);
-        const driftZ = Math.cos(phase * Math.PI * 2 + localIdx * 1.1) * 0.2;
-        const riseY = 1.05 + phase * 1.65;
+        const driftX = Math.sin(phase * Math.PI * 2 + localIdx * 1.9) * 0.34 + (localIdx % 2 ? 0.22 : -0.22);
+        const driftZ = Math.cos(phase * Math.PI * 2 + localIdx * 1.1) * 0.24;
+        const riseY = 1.15 + phase * 2.15;
         sp.position.set(host.x + driftX, (host.y ?? 0) + riseY, host.z + driftZ);
-        const size = 0.26 + phase * 0.3;
+        const size = 0.46 + phase * 0.44;
         sp.scale.set(size, size, 1);
-        sp.material.opacity = Math.sin(phase * Math.PI) * 0.92;
+        sp.material.opacity = Math.sin(phase * Math.PI) * 0.96;
       }
     },
     dispose() {

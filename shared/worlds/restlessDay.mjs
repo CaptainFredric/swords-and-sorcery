@@ -11,7 +11,7 @@ const walls=Object.freeze([
 ]);
 const floors=[
   floor('field',0,-65,56,82),floor('outer-yard',0,-1,56,46),
-  floor('inner-yard',0,46,56,52),floor('final-court',0,74,56,44),
+  floor('inner-yard',0,37,56,30),floor('final-court',0,74,56,44),
   floor('outer-rampart',0,-24,48,3.6,6),
   floor('inner-rampart',0,22,46,4.2,7),
   floor('renowner-dais',0,56,14,14,.75),
