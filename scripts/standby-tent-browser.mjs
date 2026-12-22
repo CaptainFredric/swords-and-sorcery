@@ -76,6 +76,10 @@ async function picture(name, { shot = null, third = false, hud = false, frames =
   await poll(() => evaluate(`window.__tent.drawn >= ${frames}`), 'frames for ' + name, 90000);
   const r = await cdp.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
   await writeFile(join(out, name + '.png'), Buffer.from(r.data, 'base64'));
+  if (process.env.STANDBY_TENT_PRINT) { // TEMPORARY: the pictures in the log, for a reviewer who can't fetch the artifact
+    const j = (await cdp.send('Page.captureScreenshot', { format: 'jpeg', quality: 82 })).data;
+    for (let i = 0; i < j.length; i += 4000) console.log(`[PIC ${name}] ${j.slice(i, i + 4000)}`);
+  }
   await evaluate("window.__tent.shot = null");
 }
 async function focus() {
@@ -128,8 +132,8 @@ async function throughTheTent(mode, place) {
 async function againstTheCanvas(place) {
   const w = TENT.width / 2, d = TENT.depth / 2;
   for (const tent of [entry, exit]) for (const [name, from, to] of [
-    ['side', [w + 1, 0, 0.2], [0, 0, 0.2]], ['other side', [-w - 1, 0, 0.2], [0, 0, 0.2]],
-    ['rear', [0, 0, -d - 1], [0, 0, 0]], ['beside the door', [w - 0.3, 0, d + 1.2], [w - 0.3, 0, 0]],
+    ['side', [w + 0.6, 0, 0.2], [0, 0, 0.2]], ['other side', [-w - 0.6, 0, 0.2], [0, 0, 0.2]], // (walls and bales stand close by)
+    ['rear', [0, 0, -d - 0.6], [0, 0, 0]], ['beside the door', [w - 0.3, 0, d + 1.2], [w - 0.3, 0, 0]],
   ]) {
     await focus();
     await stand(place, tentLocalToWorld(tent, ...from), tentLocalToWorld(tent, ...to));
@@ -138,7 +142,7 @@ async function againstTheCanvas(place) {
     const at = local(tent, await where());
     const moved = Math.hypot(at.right - from[0], at.out - from[2]);
     evidence.collisions.push({ tent: tent.id, name, at, moved });
-    assert.ok(moved > 0.2, `${tent.id} ${name}: walked at it (${moved.toFixed(2)} m)`);
+    assert.ok(moved > 0.05, `${tent.id} ${name}: walked at it (${moved.toFixed(2)} m)`);
     assert.ok(Math.abs(at.right) > w + 0.4 || Math.abs(at.out) > d + 0.4, `${tent.id} ${name}: the canvas held (${JSON.stringify(at)})`);
   }
   console.log('[TENT CANVAS]', JSON.stringify(evidence.collisions));
