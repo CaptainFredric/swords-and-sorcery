@@ -391,7 +391,7 @@ const segments = [
     ],
   },
   {
-    id: 'fireball', chapter: 'fireball', permissions: FIREBALL, presentation: 'reactive', branches: ['first-fireball-miss', 'scratch', 'rival-constitution'],
+    id: 'fireball', chapter: 'fireball', permissions: FIREBALL, presentation: 'reactive', branches: ['first-fireball-miss', 'scratch', 'singeing', 'rival-constitution'],
     entryCondition: 'rival-escaping', completionCue: 'fireball-hit', objective: PURSUIT_OBJECTIVE, checkpoint: true,
     scene: { enter: 'rival-escape', checkpoint: 'fireball', gates: ['fireball-hit'] },
     beats: [
@@ -399,13 +399,16 @@ const segments = [
       { id: 'why-spellblade', skipWhen: 'fireball-hit', speaker: 'narrator', line: 'Why are you called the Spellblade?' },
       { id: 'spell-blade', speaker: 'spellblade', line: 'Because I can spell ‘blade’!' },
       { id: 'impressive', speaker: 'narrator', line: 'Impressive.' },
-      { id: 'magic-disposal', skipWhen: 'fireball-hit', speaker: 'narrator', line: 'But also, you have magic at your disposal' },
-      { id: 'waiting-reminder', skipWhen: 'fireball-hit', speaker: 'spellblade', line: 'I knew that! I had just been waiting for you to remind me!' },
+      { id: 'magic-disposal', skipWhen: ['fireball-hit', 'fireball-early'], speaker: 'narrator', line: 'But also, you have magic at your disposal' },
+      { id: 'waiting-reminder', skipWhen: ['fireball-hit', 'fireball-early'], speaker: 'spellblade', line: 'I knew that! I had just been waiting for you to remind me!' },
       // His last fleeing line lands immediately before he abruptly orders the pursuer to stop.
       { id: 'almost-there', skipWhen: 'fireball-hit', speaker: 'rival', line: 'I am almost there!' },
       // The line itself owns the physical halt: he does not stop early merely because he reached an invisible clearing edge.
       { id: 'halt-order', speaker: 'rival', line: 'Halt! I tell you to halt!' },
       { id: 'tell-on-me', speaker: 'spellblade', line: 'I tell you to not tell on me!' },
+      // The sword first: he turns it away and says so ("You cannot even scratch me"), which is what makes the Fireball the
+      // answer. One who casts instead, or only stands there, is not kept waiting for it.
+      { id: 'sword-prompt', kind: 'prompt', speaker: 'instruction', line: 'ATTACK', advanceOn: 'standoff-parried', skipWhen: 'fireball-hit', advanceAfterSec: 14, mechanic: 'attack' },
       { id: 'fireball-prompt', kind: 'prompt', speaker: 'instruction', line: 'CAST FIREBALL', advanceOn: 'fireball-hit', mechanic: 'fireball' },
       { id: 'rival-cold', reactionFor: 'fireball-hit', speaker: 'rival', line: 'That was cold of you, ow!' },
       { id: 'warm-feelings', reactionFor: 'fireball-hit', speaker: 'spellblade', line: 'I am developing warm feelings about this!' },
@@ -430,7 +433,7 @@ const segments = [
     // The sheepfold's low wall: Rival vaults it and calls it the end of the story; the Spellblade's own leap answers.
     id: 'dead-end', chapter: 'fireball', permissions: FIREBALL, presentation: 'reactive',
     entryCondition: 'fireball-hit', completionCue: 'continue', objective: PURSUIT_OBJECTIVE,
-    branches: ['rival-constitution', 'permission-to-stop'],
+    branches: ['rival-constitution', 'singeing', 'permission-to-stop'],
     scene: { checkpoint: 'fireball', gates: ['dead-end-rival-over', 'dead-end-crossed'] },
     beats: [
       // (skipped only if the Spellblade was over first: one leaping after him still hears the gloat, and answers it)
@@ -447,7 +450,7 @@ const segments = [
   {
     id: 'bridge-dash', chapter: 'bridge', permissions: FIREBALL, checkpoint: true, presentation: 'reactive',
     entryCondition: 'fireball-hit', completionCue: 'bridge-crossed', objective: PURSUIT_OBJECTIVE, standingPrompt: BROOK_STANDING,
-    branches: ['rival-constitution', 'bridge-growth', 'permission-to-stop'],
+    branches: ['rival-constitution', 'singeing', 'bridge-growth', 'permission-to-stop'],
     scene: { enter: 'rival-bridge', checkpoint: 'bridge', gates: ['bridge-reached', 'dash-used', 'bridge-crossed'] },
     beats: [
       { id: 'bridge-arrival', place: 'bridge', kind: 'stage', advanceOn: 'bridge-reached',
@@ -468,7 +471,7 @@ const segments = [
     // while it comes back. Nothing has to be said for it: only asides are had up there. A fall is a walk back up a ramp.
     id: 'steading-run', chapter: 'bridge', permissions: DASH, checkpoint: true, presentation: 'reactive',
     entryCondition: 'bridge-crossed', completionCue: 'steading-crossed', objective: PURSUIT_OBJECTIVE, standingPrompt: ROOFS_STANDING,
-    branches: ['rival-constitution', 'permission-to-stop'],
+    branches: ['rival-constitution', 'singeing', 'permission-to-stop'],
     scene: { enter: 'rival-pursuit', checkpoint: 'steading', gates: ['steading-near', 'steading-crossed'] },
     beats: [
       { id: 'steading-crossing', place: 'steading-crossing', kind: 'stage', advanceOn: 'steading-crossed',
@@ -476,13 +479,12 @@ const segments = [
     ],
   },
   {
-    id: 'counterfire', chapter: 'counterfire', permissions: DASH, presentation: 'reactive', branches: ['burned', 'rival-constitution', 'permission-to-stop'],
+    id: 'counterfire', chapter: 'counterfire', permissions: DASH, presentation: 'reactive', branches: ['burned', 'singeing', 'rival-constitution', 'permission-to-stop'],
     entryCondition: 'bridge-crossed', completionCue: 'counterfire-complete', objective: PURSUIT_OBJECTIVE,
     scene: { enter: 'rival-pursuit', checkpoint: 'counterfire', gates: ['subsequent-fireball-hit', 'counterfire-pressure', 'rival-counterfire-started', 'counterfire-complete'] },
     beats: [
       { id: 'counterfire-hit', kind: 'stage', advanceOn: 'subsequent-fireball-hit', skipWhen: 'counterfire-pressure',
         direction: 'Observe another genuine Fireball hit while the chase continues.' },
-      { id: 'cease-singeing', skipWhen: 'counterfire-pressure', reactionFor: 'subsequent-fireball-hit', speaker: 'rival', line: 'Cease this singeing, I insist' },
       { id: 'counterfire-response', kind: 'stage', advanceOn: 'rival-counterfire-started', stageCue: 'rival-counterfire',
         direction: 'Rival answers with ordinary Fireball while continuing to flee.' },
       { id: 'follow-footsteps', speaker: 'narrator', line: 'I recommend following in his footsteps.' },
@@ -493,7 +495,7 @@ const segments = [
   {
     id: 'complaint-approach', chapter: 'final-guard', permissions: DASH, presentation: 'reactive', checkpoint: true,
     entryCondition: 'counterfire-complete', completionCue: 'complaint-approached', objective: PURSUIT_OBJECTIVE,
-    branches: ['rival-constitution', 'permission-to-stop'],
+    branches: ['rival-constitution', 'singeing', 'permission-to-stop'],
     scene: { enter: 'rival-complaint-approach', checkpoint: 'counterfire', gates: [
       { cue: 'complaint-approached', kind: 'near-entrance', actor: 'rival', distance: 100 },
     ] },
@@ -695,6 +697,12 @@ const branchDeclarations = {
       { id: 'scratch-truth', exchange: 'scratch', speaker: 'spellblade', line: 'And yes, you are correct. I never leave a scratch.' },
       { id: 'scratch-predicted', exchange: 'scratch', speaker: 'rival', line: 'Hahaha! I predicted as such!' },
     ],
+  },
+  // Any Fireball that finds him in the chase but the lesson's own (which has its reactions): the first of them, once
+  singeing: {
+    segment: 'counterfire', chapter: 'counterfire', triggerCue: 'rival-singed', until: 'rival-turned',
+    dialogueType: 'reaction',
+    beats: [{ id: 'cease-singeing', speaker: 'rival', line: 'Cease this singeing, I insist' }],
   },
   'mutual-clash': {
     segment: 'real-duel', chapter: 'duel', triggerCue: 'mutual-clash', until: 'duel-damage-threshold',

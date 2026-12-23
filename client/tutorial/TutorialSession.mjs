@@ -235,6 +235,11 @@ export class TutorialSession {
     }
     return null;
   }
+  /** Whether the Fireball lesson has come: his "Halt!" has begun (an earlier hit is only an earlier hit). */
+  get fireballDue() {
+    const halt = this.director.beats.findIndex(beat => beat.id === 'halt-order');
+    return halt < 0 || this.director.index >= halt || this.rival.fireballHalted;
+  }
   /** Whether a main line has been had (the director is past it). */
   said(id) {
     const index = this.director.beats.findIndex(beat => beat.id === id);
@@ -501,7 +506,7 @@ export class TutorialSession {
           if (this.rival.mode === 'final-opening') {
             this.finalPhase = 'guard'; this.director.fact('final-first-parry');
           } else if (this.rival.standingConfrontation && !this.firstFireballHit) {
-            this.director.offerBranch('scratch');
+            this.director.offerBranch('scratch'); this.director.fact('standoff-parried');
           }
         } else if (event.defenderId === this.host.player.id && event.attackerId === this.rivalId) {
           if (this.rival.standingConfrontation && !this.firstFireballHit) {
@@ -538,9 +543,12 @@ export class TutorialSession {
         if (event.source === 'fireball') {
           // (the first hit is the Fireball lesson's, its reactions with it; later ones are the pursuit's, or the final
           // duel's own aside: never the first lesson's reactions again)
-          if (!this.firstFireballHit) { this.firstFireballHit = true; this.director.fact('fireball-hit'); }
+          // (one that finds him before his "Halt!" hurts, and is complained of; the lesson, and his stand, are still to come)
+          if (!this.firstFireballHit && !this.fireballDue) { this.director.offerBranch('singeing'); this.director.fact('fireball-early'); }
+          else if (!this.firstFireballHit) { this.firstFireballHit = true; this.director.fact('fireball-hit'); }
           else if (['counter-pursuit','counterfire','complaint'].includes(this.rival.mode)) {
             this.subsequentHit = true;
+            if (this.director.progress.segment?.branches?.includes('singeing')) this.director.offerBranch('singeing');
             if (!this.director.facts.has('counterfire-pressure')) this.director.fact('subsequent-fireball-hit');
           }
         }

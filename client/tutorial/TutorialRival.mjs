@@ -21,9 +21,12 @@ const TERMS = Object.freeze({ breath: 2.1, spare: 80 });
 // his later strokes in the Guard lesson: this far apart, and only into a Guard with the stamina for them
 const GUARD_AGAIN = Object.freeze({ everySec: 2.6, stamina: 78 });
 const CHASE_MODES = new Set(['escape', 'jump', 'counter-pursuit', 'counterfire', 'complaint']);
-// Where the Spellblade's sword may land on him: his lesson, the duel, the downed moment after it, the chase, and the
-// final fight. Anywhere else a strike is premature and he turns it away with a real Parry (the final Guard is its own).
-const HITTABLE = new Set(['target', 'duel', 'recover', ...CHASE_MODES, 'final-fight', 'final-guard']);
+// Where the Spellblade's sword may land on him: his lesson, the duel, the downed moment after it, and the final fight.
+// Anywhere else he turns it away with a real Parry (the final Guard is its own): all through the chase only magic
+// reaches him, as he says himself ("You cannot even scratch me, can you?").
+const HITTABLE = new Set(['target', 'duel', 'recover', 'final-fight', 'final-guard']);
+// "Halt!", up to the Fireball that ends it: he stands, turned to the Spellblade
+const STANDOFF = new Set(['halt-order', 'tell-on-me', 'sword-prompt', 'fireball-prompt']);
 // how near a strike must be swung for him to answer it
 const PARRY_REACH = 3.6;
 // he stays down at most this long (a failsafe: the line he says while down ends it, then he gets up)
@@ -141,7 +144,7 @@ export class TutorialRival {
       this.actor.ai = null; this.parryRaisedAt = null; this.counterAt = null;
       if (next === 'escape') {
         this.sprintWanted = true;
-        if (!this.session.firstFireballHit && !['halt-order', 'tell-on-me', 'fireball-prompt'].includes(this.session.director.current?.id)) this.fireballHalted = false;
+        if (!this.session.firstFireballHit && !STANDOFF.has(this.session.director.current?.id)) this.fireballHalted = false;
       }
       if (next === 'pride') this.prideAt = null;
       // (the final Guard is raised by his own hand at his post: an ordinary held Guard, its time its own)
@@ -325,10 +328,14 @@ export class TutorialRival {
     }
     return false;
   }
+  // mid-leap, or on the narrow ways where a stop to parry is a fall: there he only runs
+  get traversing() {
+    const { actor } = this;
+    return CHASE_MODES.has(this.mode) && !this.standingConfrontation
+      && (!actor.grounded || this.bridgePrepared || this.bridgeInFlight || inMillLane(actor.position) || inSteadingRun(actor.position));
+  }
   get standingConfrontation() {
-    const currentId = this.session.director.current?.id;
-    const confrontationBeats = new Set(['halt-order', 'tell-on-me', 'fireball-prompt']);
-    return !this.session.firstFireballHit && (this.fireballHalted || confrontationBeats.has(currentId));
+    return !this.session.firstFireballHit && (this.fireballHalted || STANDOFF.has(this.session.director.current?.id));
   }
   linger(now, apart) {
     if (this.parry(now)) return;
@@ -558,7 +565,7 @@ export class TutorialRival {
     this.lastStepAt = now;
     if (!actor || !player?.alive || !actor.alive) return;
     const apart = distance(actor.position, player.position);
-    if (!this.session.firstFireballHit && ['halt-order', 'tell-on-me', 'fireball-prompt'].includes(this.session.director.current?.id)) this.fireballHalted = true;
+    if (!this.session.firstFireballHit && STANDOFF.has(this.session.director.current?.id)) this.fireballHalted = true;
     if (this.mode === 'recover') {
       this.inputToward(player.position,0);
       const recovery = actor.presentationRecovery;
@@ -573,7 +580,7 @@ export class TutorialRival {
       return;
     }
     const riposte = ['guard-lesson', 'postscript'].includes(this.mode) && this.parryRaisedAt !== null && now < player.staggerUntil;
-    if ((!HITTABLE.has(this.mode) || this.fireballLesson) && !riposte && this.parry(now)) return;
+    if (!HITTABLE.has(this.mode) && !this.traversing && !riposte && this.parry(now)) return;
     if (this.mode === 'duel' || this.mode === 'final-fight') { this.combat(now, this.mode === 'final-fight'); return; }
     if (this.mode === 'final-opening') { this.finalOpening(now); return; }
     if (this.mode === 'final-guard') { this.finalGuard(now); return; }

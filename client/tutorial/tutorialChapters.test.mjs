@@ -52,7 +52,6 @@ test('creator wording retains intentional punctuation and revised stable recordi
     'spell-blade': 'Because I can spell ‘blade’!',
     'rival-cold': 'That was cold of you, ow!',
     'grow-maturity': 'You have grown, maturity awaits you after all, Spellblade.',
-    'cease-singeing': 'Cease this singeing, I insist',
     'true-master': 'If I see ANYONE else who dares to resemble me, as you did... I shall correct their ignorance... and show who is the true master of',
     'closing-hope': 'Let us hope there are not many like him.',
   };
@@ -126,7 +125,7 @@ test('only the first line waits on Continue; gameplay captions carry presentatio
 });
 
 test('optional exchanges stay outside progression, are attached to segments, and play once', () => {
-  assert.deepEqual(Object.keys(TUTORIAL_BRANCHES), ['frolic', 'rival-constitution', 'first-fireball-miss', 'scratch', 'mutual-clash', 'bridge-growth', 'permission-to-stop', 'burned', 'final-loss-1', 'final-loss-2', 'final-feelings']);
+  assert.deepEqual(Object.keys(TUTORIAL_BRANCHES), ['frolic', 'rival-constitution', 'first-fireball-miss', 'scratch', 'singeing', 'mutual-clash', 'bridge-growth', 'permission-to-stop', 'burned', 'final-loss-1', 'final-loss-2', 'final-feelings']);
   const plan = tutorialRecordingPlan();
   for (const [id, branch] of Object.entries(TUTORIAL_BRANCHES)) {
     const metadata = TUTORIAL_BRANCH_METADATA[id];
