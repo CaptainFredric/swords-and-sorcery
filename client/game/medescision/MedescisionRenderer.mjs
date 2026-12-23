@@ -3,7 +3,7 @@
 // its tether drawn between the muzzle and where it is, and the Spearer of Bad News' thrusts. Its authored clips can
 // be played one at a time for inspection (playClip); while one plays, the procedural drive is held off.
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { SteadyGltfLoader } from '../../worlds/steadyGltfLoader.mjs';
 import { appUrl } from '../../appUrl.mjs';
 import { everywhere } from '../viewLayers.mjs';
 import { ramHitMaterial } from '../../worlds/ramHitFlash.mjs';
@@ -79,7 +79,7 @@ export class MedescisionRenderer {
   #load(name, lod = false) {
     const url = (lod ? LODS : MODELS)[name] ?? MODELS['v2.1'];
     this.loading = `${name}${lod ? ':lod' : ''}`;
-    new GLTFLoader().load(appUrl(url), (gltf) => { if (this.loading === `${name}${lod ? ':lod' : ''}`) { this.#adopt(gltf); this.loaded = this.loading; } },
+    new SteadyGltfLoader().load(appUrl(url), (gltf) => { if (this.loading === `${name}${lod ? ':lod' : ''}`) { this.#adopt(gltf); this.loaded = this.loading; } },
       undefined, (error) => console.warn('Medescision model failed to load', error));
   }
   /** Shows the LOD of the room's model instead of its master (inspection only; the room's geometry is the same). */

@@ -1,7 +1,7 @@
 import { FlightEmbers } from '../worlds/flightEmbers.mjs';
 import * as THREE from 'three';
 import {graftArticulatedFist} from '../worlds/soFistArticulatedHand.mjs';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { SteadyGltfLoader } from '../worlds/steadyGltfLoader.mjs';
 import { appUrl } from '../appUrl.mjs';
 import { createSpellbladeAsset } from '../game/SpellbladeAssets.mjs';
 import { SO_FIST_SCALE } from '../../shared/sim/soFistGeometry.mjs';
@@ -112,7 +112,7 @@ export class SiegeWorkshopScene {
     this.previewLayers = null;
     this.wanted = null;
     this.previewClipWarnings = new Set();
-    this.loader = new GLTFLoader();
+    this.loader = new SteadyGltfLoader(undefined, { waits: [400, 1200, 3000] }); // then the Retry button
     this.performance = new SiegeWorkshopPerformance(this, { effects, camera });
 
     this.#buildEnvironment();

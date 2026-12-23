@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {SteadyGltfLoader} from './steadyGltfLoader.mjs';
 import {MachineAnimationComposition} from './MachineAnimationComposition.mjs';
 import {graftArticulatedFist} from './soFistArticulatedHand.mjs';
 import {createFlickThumbRestraint,restrainFlickThumb,createHellpingThumbRestraint,restrainHellpingThumb} from './soFistThumbRestraint.mjs';
@@ -55,7 +55,7 @@ export class SoFisticationRenderer {
   if(this.loadingPromise)return this.loadingPromise;
   if(this.disposed||this.error)return Promise.resolve(false);this.loading=true;
   this.loadingPromise=new Promise(resolve=>{
-  const loader=new GLTFLoader();
+  const loader=new SteadyGltfLoader();
   const latest=appUrl('/client/assets/props/so-fist-ication/so-fist-ication-elevating-ram.glb?v=bab81d9861a80e83');
   const fallback=appUrl('/client/assets/props/so-fist-ication/so-fist-ication-v2_7.glb?v=21219a43541c7892');
   const failed=error=>{this.error=true;this.loading=false;resolve(false);
@@ -158,7 +158,7 @@ export class SoFisticationRenderer {
   // Separate standalone asset: the launcher and pickup share one authored
   // COM/cuff frame. A legacy fist clone remains a visual fallback until the
   // binary handoff is installed alongside the upgraded main machine.
-  new GLTFLoader().load(appUrl('/client/assets/props/so-fist-ication/so-fist-ication-detached-fist.glb?v=5e7802eacdb8ff25'),gltf=>{
+  new SteadyGltfLoader().load(appUrl('/client/assets/props/so-fist-ication/so-fist-ication-detached-fist.glb?v=5e7802eacdb8ff25'),gltf=>{
    this.detachedLoading=false;
    if(this.disposed){this.destroyMeshes(gltf.scene);return;}
    const fistIssues=authoredHierarchyIssues(gltf.scene,FIST_REQUIRED_PARENTS);
