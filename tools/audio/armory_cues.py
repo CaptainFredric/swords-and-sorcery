@@ -305,6 +305,50 @@ def steel(rng):
     return finish(room(out, rng, 0.1), low_cut=120, loud_db=-13.5)
 
 
+def boards(rng, f0, seconds, gain=1.0):
+    """Planks struck: a few low, quickly damped wooden modes and the knock that woke them. No ring at all."""
+    n = frames(seconds)
+    partials = [(f0 * r * rng.uniform(0.97, 1.03), g, d) for r, g, d in
+                [(1, 0.7, 0.13), (1.62, 0.5, 0.1), (2.35, 0.42, 0.075), (3.7, 0.3, 0.05), (5.3, 0.16, 0.035)]]
+    out = modes(n, partials, rng)
+    m = frames(0.05)
+    place(out, svf(rng.standard_normal(m), 'band', f0 * 4.2, 1.1) * env(m, 0.0008, 0.03), 0.0, 0.8)
+    return out * gain
+
+
+def heater(rng):
+    """creak -> TOK. The strap drawn tight on the arm (a stick-slip creak of leather), then the sword's flat knocked
+    twice on the boards, the second harder, their steel rim ringing short over it."""
+    n = frames(0.62)
+    out = np.zeros(n)
+    for i in range(15):
+        at = 0.008 + i * 0.0085 * (1 + 0.35 * i / 15) + rng.uniform(-0.001, 0.001)
+        place(out, grain(rng, 0.004, 620 + 26 * i + rng.uniform(-40, 40), 6), at, 0.16 + 0.012 * i)
+    for at, gain in ((0.19, 0.6), (0.34, 1.0)):
+        place(out, impact(rng, 700, 5000, 0.0018), at, 1.3 * gain)
+        place(out, boards(rng, 215, 0.26, gain), at + 0.0003)
+        place(out, struck_plate(frames(0.24), 910, rng, decay=0.13, gain=0.24 * gain, extra=2, roll=0.72), at + 0.0006)
+    return finish(room(out, rng, 0.1), low_cut=90)
+
+
+def pavise(rng):
+    """hff -> DUMM. A door of a shield swung round (the air pushed out of its way) and set down: its iron foot on
+    stone, the whole board booming behind it, grit shifting under the edge."""
+    n = frames(0.72)
+    out = np.zeros(n)
+    m = frames(0.22)
+    place(out, svf(rng.standard_normal(m), 'band', sweep(m, 340, 900), 1.3) * np.sin(np.linspace(0, np.pi, m)) ** 2, 0.0, 0.3)
+    hit = 0.24
+    place(out, impact(rng, 500, 4000, 0.0022), hit, 1.6)
+    place(out, boards(rng, 118, 0.4, 1.25), hit + 0.0004)
+    place(out, dense_plate(frames(0.22), 480, rng, count=10, decay=0.11, gain=0.3, roll=0.86), hit + 0.0004)
+    m = frames(0.16)
+    place(out, svf(rng.standard_normal(m), 'low', sweep(m, 210, 85), 1.4) * env(m, 0.002, 0.12), hit, 1.6)
+    for i in range(9):
+        place(out, grain(rng, rng.uniform(0.002, 0.006), rng.uniform(900, 2800), rng.uniform(2, 4)), hit + 0.03 + 0.2 * (i / 9) ** 1.3 + rng.uniform(0, 0.01), 0.2 * (1 - i / 11))
+    return finish(room(out, rng, 0.1), low_cut=70)
+
+
 def sunder(rng):
     """grrk -> THUD -> gng. Grit and stone shifting as the sword goes up, one heavy blow as it comes down (0.42 s: a
     crack, then a deep thud with the stone giving under it), and straight after it an ugly, beating ring of iron on
@@ -527,6 +571,8 @@ CUES = {
     'rigid_riposte': (rigid_riposte, 20),
     'whirl_wind': (whirl_wind, 21),
     'one_hit_of_wonders': (one_hit_of_wonders, 22),
+    'heater': (heater, 23),
+    'pavise': (pavise, 24),
 }
 
 

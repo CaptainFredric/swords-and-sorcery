@@ -1464,7 +1464,7 @@ export class WeaponView {
   syncPalmLight() {
     let shown = true;
     for (let node = this.magicLight; node; node = node.parent) if (!node.visible) { shown = false; break; }
-    this.palmLight.intensity = shown ? this.magicLight.intensity : 0;
+    this.palmLight.intensity = shown ? this.magicLight.intensity * (this.shieldUp ? 0.12 : 1) : 0; // (closed on a shield, it is not lit)
     this.palmLight.color.copy(this.magicLight.color);
     if (!shown) return;
     this.magicLight.getWorldPosition(this.palmLight.position);

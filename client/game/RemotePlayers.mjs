@@ -1,5 +1,5 @@
-import { HeldShield, SHIELD_RIDE, rideTurns } from './shieldView.mjs';
-import { shieldInHand } from '../../shared/src/shield.mjs';
+import { HeldShield, SHIELD_RIDE, bashTurns, rideTurns, throwPose } from './shieldView.mjs';
+import { shieldInHand, shieldStance } from '../../shared/src/shield.mjs';
 import { whirlRevolution } from './techniqueMotion.mjs';
 import { aimFrame } from '../../shared/src/blade.mjs';
 import { flinchScale, landsLike, hitstopSeconds, hitstopShownAt, reboundStop } from './hitFeel.mjs';
@@ -984,7 +984,10 @@ export class RemotePlayers {
     if (finale) pb = atRest(pb, d.finaleWalk);
     // with a shield on his arm it is the shield that is his Guard: the sword stays ready at his side (shieldView.mjs
     // reads him as he is). Riding it, he is not running: his feet are on it
-    const carried = pb;
+    // (his shield as it is now, not as it was when the pose drawn was sent: once let go it is drawn where it has gone
+    // (LooseShields), and would be on his arm as well for a moment)
+    const nowHeld = pb.shield ? this.latestSnapshot?.players?.find((p) => p.id === pb.id)?.shield : null;
+    const carried = nowHeld ? { ...pb, shield: nowHeld } : pb;
     if (shieldInHand(pb) && (pb.guarding || pb.slide)) pb = { ...pb, guarding: false, ...(pb.slide ? { velocity: { x: 0, y: pb.velocity?.y ?? 0, z: 0 }, sprinting: false } : {}) };
     const sleepOffset = finale?.kind === 'sundown' ? (finale.sleepOffsets?.get(actorId) ?? 0) : 0;
     const staggeredAsleep = Boolean(pb.restlessAsleep) && (finale?.kind !== 'sundown' || finaleElapsed >= sleepOffset);
@@ -1225,13 +1228,22 @@ export class RemotePlayers {
       shell.root.rotation.y -= SHIELD_RIDE.side * d.riding;
       plan.motion.extra = [...plan.motion.extra, ...rideTurns(d.riding, nowMs / 1000)];
     }
+    // a bash goes in behind the shoulder; a throw is slung out after the shield 
+    const bashing = shieldInHand(carried) && state === 'dash' && shieldStance(carried, serverNow) === 'bash' ? 1 : 0;
+    d.bashing = (d.bashing ?? 0) + (bashing - (d.bashing ?? 0)) * (1 - Math.exp(-dt * (bashing ? 34 : 14)));
+    if (d.bashing > 0.01) plan.motion.extra = [...plan.motion.extra, ...bashTurns(d.bashing)];
+    // (from when it was seen to leave him, and only out of his hand: not one lying there already as he came into view)
+    const away = carried.shield?.state === 'thrown' ? carried.shield.body?.id ?? null : null;
+    if (away !== d.shieldAway) { if (away !== null && shell.heldShield?.body) d.shieldThrownMs = nowMs; d.shieldAway = away; }
+    const thrown = free && away !== null && !pb.attackActive ? throwPose((nowMs - (d.shieldThrownMs ?? -Infinity)) / 1000) : null;
+    if (thrown) plan.motion.extra = [...plan.motion.extra, ...thrown.turns];
     shell.visualInstance?.animator?.setCharacter?.(character);
     // the shield on his arm, where the rules have it (shieldView.mjs), and the magic arm brought to it
     if (pb.shield || shell.heldShield) {
       const held = shell.visualInstance?.animator?.root ?? null;
       if (shell.heldShield && shell.heldShield.parent !== held) { shell.heldShield.clear(); shell.heldShield = null; }
       if (held) shell.heldShield ??= new HeldShield(held);
-      const arm = shell.heldShield?.update(inHand || state === 'restless-sleep' ? { ...carried, shield: null } : carried, serverNow, dt, { pitch: shell.root.userData.pitch ?? 0, crouch: d.crouchAmount, turned: SHIELD_RIDE.side * d.riding }) ?? null;
+      const arm = shell.heldShield?.update(inHand || state === 'restless-sleep' ? { ...carried, shield: null } : carried, serverNow, dt, { pitch: shell.root.userData.pitch ?? 0, crouch: d.crouchAmount, turned: SHIELD_RIDE.side * d.riding }) ?? thrown?.arm ?? null;
       shell.visualInstance?.animator?.setShieldArm?.(arm);
     }
     setRemoteVisualPlan(shell, plan, dt);

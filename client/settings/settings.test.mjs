@@ -242,3 +242,8 @@ test('damage number size scales smoothly and clamps between smaller and much lar
   assert.equal(store.get('display.damageNumberSize'), 200);
   assert.equal(viewOptions(store).damageNumberScale, 2);
 });
+
+test('whatever the Armory offers for the spell\'s place can be chosen and kept', async () => {
+  const { SPELLS } = await import('../../shared/src/spells.mjs');
+  for (const id of Object.keys(SPELLS)) assert.equal(registry.validate('loadout.spell', id), id, `${id} is among the setting's options`);
+});

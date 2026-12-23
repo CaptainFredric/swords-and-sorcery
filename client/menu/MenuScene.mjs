@@ -18,6 +18,7 @@ import { THIRD_PERSON_SPELL_ARM, THIRD_PERSON_SWORD_ARM, solveArm } from '../gam
 import { screenTurn } from '../ui/screenTurn.mjs';
 import { createGaleOrb } from '../game/galeOrb.mjs';
 import { Effects } from '../game/Effects.mjs';
+import { isShield } from '../../shared/src/shield.mjs';
 import { ArmoryShowcase, armoryGestureMotion } from './ArmoryShowcase.mjs';
 import { ARMORY_SHOWCASES, hasShowcase } from './showcaseSheets.mjs';
 import { MenuCaption } from './menuCaption.mjs';
@@ -519,6 +520,8 @@ export class MenuScene {
         }
         armoryEffect={id,elapsed,strength:gesture.strength};
       }
+      // (a shield chosen in the Armory is on his arm there)
+      this.showcase?.carry(this.armoryActive && isShield(this.shownSpell) ? this.shownSpell : null, this.clock, dt);
       this.assetInstance.animator.apply(plan, dt);
       if(armoryEffect){this.assetInstance.root.updateMatrixWorld(true);this.#previewParticles(armoryEffect.id,armoryEffect.elapsed,armoryEffect.strength);}
     } else if (this.fallbackVisual) {
@@ -900,12 +903,13 @@ export class MenuScene {
     this.armorySteel?.set(0, null);
     if (this.spellOrbGlow) this.spellOrbGlow.rotation.z = 0;
     this.shownSpell = spell;
+    if (!isShield(spell)) this.showcase?.carry(null);
     const look = SPELL_PREVIEW[spell];
     if (!look) {
       if (this.spellOrb) this.spellOrb.visible = false;
       if (this.galeOrb) this.galeOrb.visible = false;
       this.magicLight.color.setHex(0x55d9ff);
-      this.magicLight.intensity = 1.1;
+      this.magicLight.intensity = isShield(spell) ? 0.25 : 1.1;
       return;
     }
     const socket = this.assetInstance?.sockets?.sorcery;

@@ -4,6 +4,8 @@ import { Room } from '../../shared/sim/Room.mjs';
 import { beginAttack, endAttack, setGuard, stepRoom, tryCastOrGauntlet, tryCastSpell, tryDash, tryGauntletStrike } from '../../shared/sim/combat.mjs';
 import { SHIELDS, SHIELD_BASH, SHIELD_THROW, blastOpen, plateCrossed, shieldHold, shieldPlate } from '../../shared/src/shield.mjs';
 import { normalizePreparedSpells } from '../../shared/src/preparedSpells.mjs';
+import { createEdgeOfVictoryState, edgeCollectSpells } from '../../shared/sim/edgeOfVictory.mjs';
+import { STANDING_GROUND } from '../../shared/worlds/standingGround.mjs';
 import { MOVEMENT } from '../../shared/src/movement.mjs';
 
 const TICK = 1 / 30;
@@ -180,4 +182,30 @@ test('no shield is ever among the three prepared spells', () => {
   assert.deepEqual(normalizePreparedSpells('heater', ['pavise', 'gale']), normalizePreparedSpells('fireball', ['gale']));
   assert.equal(MOVEMENT.dashDistance, 5);
   assert.equal(plateCrossed(null, {}, {}), null);
+});
+
+test('Edge of Victory: both lie about on the great field; taken whole, kept over a spell, and a bot leaves the pavise', () => {
+  const room = new Room({ code: 'EDGE', mode: 'EDGE_OF_VICTORY', nowSec: 0, worldId: 'standing-ground' });
+  room.addPlayer({ id: 'k', token: 'k', name: 'Knight', spell: 'fireball' }, 0);
+  room.addPlayer({ id: 'o', token: 'o', name: 'Other', spell: 'fireball' }, 0);
+  room.state = 'PLAYING';
+  const state = createEdgeOfVictoryState(STANDING_GROUND, 0);
+  room.edgeOfVictory = state;
+  const of = (spell) => state.pickups.find((p) => p.available && p.spell === spell);
+  assert.ok(of('heater') && of('pavise'));
+  const k = room.players.get('k'), o = room.players.get('o');
+  o.position = { x: 500, y: 0, z: 500 };
+  const stand = (p, spell) => { const at = of(spell); p.position = { ...at.position }; edgeCollectSpells(room, 1); return at; };
+  stand(k, 'heater');
+  assert.equal(k.spell, 'heater');
+  stepRoom(room, TICK, 1.1, room.world);
+  assert.equal(k.shield.health, SHIELDS.heater.health);
+  assert.ok(stand(k, 'gale').available, 'an unbroken shield is kept');
+  k.shield.state = 'broken';
+  assert.ok(!stand(k, 'gale').available);
+  assert.equal(k.spell, 'gale');
+  stepRoom(room, TICK, 1.2, room.world);
+  assert.equal(k.shield, null, 'and with it goes the broken one');
+  k.actorKind = 'bot';
+  assert.ok(stand(k, 'pavise').available);
 });

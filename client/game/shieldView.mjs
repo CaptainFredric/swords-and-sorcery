@@ -88,7 +88,7 @@ export class ShieldBody {
     this.material.color.copy(WORN).lerp(WHITE, Math.min(1, 0.25 + health * 0.85)).lerp(STEEL_TINT, steel * 0.55);
     const flash = struck !== null && struck >= 0 && struck < 0.16 ? 1 - struck / 0.16 : 0;
     this.material.emissive?.copy(STEEL_TINT);
-    this.material.emissiveIntensity = 0.32 * steel + 0.4 * flash;
+    this.material.emissiveIntensity = 0.14 * steel + 0.1 * flash;
   }
 
   dispose() {
@@ -110,6 +110,28 @@ export function rideTurns(amount, t) {
     { bone: 'upper_arm.R', axis: [0, 0, 1], angle: (0.55 - sway) * amount },
     { bone: 'upper_arm.L', axis: [0, 0, 1], angle: -(0.75 + sway) * amount },
   ];
+}
+
+/** Bone turns for a bash (`amount` 0..1): the left shoulder put behind the plate, chin down, the sword kept back. */
+export function bashTurns(amount) {
+  return [
+    { bone: 'spine', axis: [0, 1, 0], angle: -0.5 * amount },
+    { bone: 'chest', axis: [-1, 0, 0], angle: 0.2 * amount },
+    { bone: 'head', axis: [0, 1, 0], angle: 0.42 * amount },
+    { bone: 'upper_arm.R', axis: [0, 0, 1], angle: 0.3 * amount },
+  ];
+}
+
+// a throw: the arm slung round backhanded, across his chest and out to his left, after the shield it has let go
+const THROW_SEC = 0.4;
+/** The arm (as HeldShield.update gives it) and the bones' turns for a throw `age` seconds old, or null. */
+export function throwPose(age) {
+  if (!(age >= 0 && age < THROW_SEC)) return null;
+  const out = 1 - (1 - Math.min(1, age / 0.16)) ** 3, home = Math.max(0, (age - 0.2) / (THROW_SEC - 0.2)), weight = 1 - home * home * (3 - 2 * home);
+  return {
+    arm: { wrist: [-0.1 - 0.52 * out, 1.18 + 0.2 * out, -0.42 - 0.2 * Math.sin(Math.PI * Math.min(1, 0.3 + out * 0.5))], aim: [-0.35 - 0.5 * out, 0.15, -0.9 + 0.35 * out], roll: [0, 0.4, -1], weight },
+    turns: [{ bone: 'spine', axis: [0, 1, 0], angle: (-0.4 + 0.85 * out) * weight }, { bone: 'head', axis: [0, 1, 0], angle: (0.35 - 0.75 * out) * weight }],
+  };
 }
 
 const mix = (a, b, t) => a + (b - a) * t;

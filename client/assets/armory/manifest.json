@@ -59,6 +59,16 @@
       "file": "one_hit_of_wonders",
       "seconds": 0.9,
       "channels": 2
+    },
+    "heater": {
+      "file": "heater",
+      "seconds": 0.62,
+      "channels": 1
+    },
+    "pavise": {
+      "file": "pavise",
+      "seconds": 0.72,
+      "channels": 1
     }
   }
 }

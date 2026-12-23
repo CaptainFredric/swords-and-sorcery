@@ -643,3 +643,9 @@ body:has(#subtitle.show) .pointer-hint { top: 56%; }
 
 /* Leave the actual Prowess number readable beside the Practice marker. */
 .ability.ultimate.practice-meter::before {content:"\221E";left:6px;right:auto;bottom:4px;font-size:11px;letter-spacing:0;}
+/* a shield in the spell's place, nearly worn through */
+.ability.shield-low { border-color: #c4553c; }
+.ability.shield-low strong { color: #f0a28c; }
+.touch-action.shield-low, button.shield-low { border-color: #c4553c; }
+.ability[data-spell="heater"] strong, .ability[data-spell="pavise"] strong { white-space: nowrap; }
+.ability[data-spell="heater"]:not(.fist) .ability-icon, .ability[data-spell="pavise"]:not(.fist) .ability-icon { color: #e2c387; }

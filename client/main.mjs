@@ -3045,7 +3045,7 @@ function openInspector(category, itemId = null) {
 
   const titles = {
     technique: { cat: 'TECHNIQUE', title: 'SWORD TECHNIQUES', sub: 'Equip a sword technique for battle. Your Castleward longsword remains your weapon.' },
-    sorcery: { cat: 'SORCERY', title: 'CHOOSE SPELL OR WARD', sub: 'The Spellblade ordinarily equips one spell or ward for battle.' },
+    sorcery: { cat: 'SORCERY', title: 'SPELL, WARD OR SHIELD', sub: 'The Spellblade ordinarily carries one of these into battle.' },
     masterstroke: { cat: 'MASTERSTROKE', title: 'CHOOSE MASTERSTROKE', sub: 'Fill your Prowess meter to use your chosen Masterstroke.' },
   };
   const t = titles[category] || titles.sorcery;

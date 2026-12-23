@@ -3366,8 +3366,8 @@ export class GameRuntime {
       }
       case 'shieldThrown':
         if (mine && Math.abs((this.shieldThrownAt ?? -Infinity) - event.at) < 0.5) return;
-        if (!mine) this.remotePlayers.jab(event.playerId, event.at);
-        else { this.weapon.jab(); this.weapon.shieldGone(); }
+        // (another knight's arm is slung after it by RemotePlayers.mjs, from the shield itself)
+        if (mine) { this.weapon.jab(); this.weapon.shieldGone(); }
         this.#play(shieldThrowRecipe(), from, 0.85);
         return;
       case 'shieldStruck':

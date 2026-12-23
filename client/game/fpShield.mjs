@@ -7,7 +7,7 @@ export const FP_SHIELD_HOLDS = Object.freeze({
   heater: Object.freeze({
     low: hold(-0.56, -0.56, 0.6, 42, 8),
     swing: hold(-0.68, -0.6, 0.52, 58, 6),
-    raised: hold(-0.12, -0.5, 0.66, 5, 5),
+    raised: hold(-0.12, -0.44, 0.66, 5, 5),
     bash: hold(-0.02, -0.36, 0.98, 0, -4),
     slide: hold(0, -0.98, 0.78, 0, -80),
   }),
