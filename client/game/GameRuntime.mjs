@@ -2543,6 +2543,7 @@ export class GameRuntime {
         }
       }
       if (event.type === 'swordHit') this.#swordHit(event);
+      if (event.type === 'rusted') this.#rusted(event);
       if (event.type === 'elementalSlash' || event.type === 'elementalArc') this.#elementalCut(event);
       // (Spells & Chivalry turning aside what is not a sword: a bolt, a core, a rotor)
       if (event.automatic && event.type !== 'parry') this.#automaticParry(event);
@@ -4457,7 +4458,7 @@ export class GameRuntime {
     const me = this.localAuth;
     if (!me) return;
     const sunder = me.ultimateState?.id === 'sunder' && me.ultimateState.phase === 'active' && serverNow < (me.ultimateState.until ?? 0);
-    const level = (me.stagger?.level ?? 0) / STAGGER.max;
+    const level = (me.stagger?.level ?? 0) / (me.stagger?.max ?? STAGGER.max);
     // (dizzy for a moment after a Vortex: strongest as it ends, gone by the end of it)
     const dizzy = me.alive ? Math.max(0, Math.min(1, ((me.dizzyUntil ?? -Infinity) - serverNow) / ULTIMATES.vortex.dizzySec)) : 0;
     this.weapon.setCondition({ sunder, unsteady: Math.max(0, (level - 0.4) / 0.6), dizzy });
@@ -4506,6 +4507,13 @@ export class GameRuntime {
   }
 
   // a sword biting into a body: burst, flash, sound and (for the attacker) hit-stop and kick
+  /** Sunder has rusted someone (shared/src/rust.mjs): it comes off them in flakes; and I am told, the first time in a life, what it does. */
+  #rusted(event) {
+    const body = this.#bodyPosition(event.playerId), mine = event.playerId === this.playerId;
+    if (body && !mine) this.effects.rustFlakes(body, Math.min(1, (event.health + event.guard) / 45));
+    if (mine && (this.localAuth?.rust?.skills ?? 0) <= event.skills + 0.01) this.hud.flashText('RUSTED', 'sunder', 1300, 'LESS HEALTH, GUARD AND BALANCE · SLOWER SKILLS');
+  }
+
   #swordHit(event) {
     const me = this.playerId;
     // (which cut it was: the burst follows the blade's way through)

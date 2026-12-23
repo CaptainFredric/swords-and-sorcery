@@ -21,6 +21,7 @@ import { firstMet, worldMet } from './shields.mjs';
 import { riposteShelters, whirlWards } from './swordTechnique.mjs';
 import { interruptSwordTechnique } from './swordTechniqueLive.mjs';
 import { applyDamage, bruiseThroughBracers, interruptHitActions, isInGuardCone, staggerBy } from './combat.mjs';
+import { rustedCooldown } from '../src/rust.mjs';
 
 const chest = (player) => ({ x: player.position.x, y: player.position.y + postureOf(player).center, z: player.position.z });
 const unit = (v) => { const n = Math.hypot(v.x, v.y, v.z) || 1; return { x: v.x / n, y: v.y / n, z: v.z / n }; };
@@ -73,7 +74,7 @@ export function takeSword(room, player, nowSec, how = {}) {
   if (swordInHand(player)) return false;
   const { cooldown } = SWORD_TECHNIQUE_CONTRACTS.to_the_point;
   player.looseSword = null;
-  player.swordTechniqueReadyAt = Math.max(player.swordTechniqueReadyAt ?? 0, nowSec + cooldown);
+  player.swordTechniqueReadyAt = Math.max(player.swordTechniqueReadyAt ?? 0, nowSec + cooldown * rustedCooldown(player));
   player.attackRestartAt = Math.max(player.attackRestartAt ?? -Infinity, nowSec + 0.12);
   room.events.push({ type: 'swordTaken', playerId: player.id, ...how, at: nowSec });
   return true;

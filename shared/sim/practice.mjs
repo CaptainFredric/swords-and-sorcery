@@ -10,6 +10,7 @@ import { PROWESS } from '../src/prowess.mjs';
 import { resolvePlayerWorld, surfaceHeightAt } from '../src/collision.mjs';
 import { emptyInfusions, normalizeInfusions, ONE_HIT_PRESETS } from '../src/oneHitInfusions.mjs';
 import { freshStagger } from '../src/stagger.mjs';
+import { cleanRust } from '../src/rust.mjs';
 import { setupUltimateKnight, stepUltimateKnight } from './UltimateKnight.mjs';
 import { setupStPerry, stepStPerry, cleanupStPerry, isCanonizationUnlocked } from './StPerry.mjs';
 import { dismountBiByeLlista } from './biByeLlista.mjs';
@@ -89,6 +90,7 @@ function resetActorAtSpawn(player, spawn, nowSec) {
   player.input = { forward: 0, right: 0, jump: false, yaw: player.yaw, pitch: 0 };
   player.maxHealth = player.baseMaxHealth ?? 100;
   player.dragOonMaxHealthLoss = 0;
+  cleanRust(player);
   player.dragOonFrostInterference = null;
   player.operatingDragOonId = null;
   player.aboardDragOonId = null;

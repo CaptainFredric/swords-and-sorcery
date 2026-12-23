@@ -29,6 +29,7 @@ import {
   resolveSwordVsGuard, swordDamage, swordDamageFor, swordForce,
 } from '../src/combat.mjs';
 import { STAGGER, addStagger, drainStagger, freshStagger, staggerShove } from '../src/stagger.mjs';
+import { cleanRust, guardCapacity as rustedGuardCapacity, rust } from '../src/rust.mjs';
 import { PROWESS, gainProwess, prowessForDamage } from '../src/prowess.mjs';
 import {valkyrieFlameExposure} from './valkyrieFlames.mjs';
 import { lineOfConductDamage, lineOfConductReach, lineOfConductAffliction, ONE_HIT_RULES } from '../src/oneHitOfWondersRules.mjs';
@@ -241,6 +242,7 @@ function resetAtSpawn(player, spawn, nowSec, room) {
   player.input = { forward: 0, right: 0, jump: false, yaw: player.yaw, pitch: 0 };
   player.maxHealth = player.baseMaxHealth ?? GAME.maxHealth;
   player.dragOonMaxHealthLoss = 0;
+  cleanRust(player);
   player.dragOonFrostInterference = null;
   player.operatingDragOonId = null;
   player.aboardDragOonId = null;
@@ -1588,7 +1590,9 @@ function landStrike(room, attacker, strikeIndex, target, atSec, nowSec, met = nu
         pressure,
         impacts,
       });
+    const guardPaid = target.guardStamina - guardResult.staminaAfter;
     target.guardStamina = guardResult.staminaAfter;
+    if (empowered) rustKnight(room, target, attacker.id, { paid: guardPaid, part: 'caught' }, nowSec);
     if (automaticParry && guardResult.kind === 'parry') payAutomaticParry(target, nowSec);
     if (bladeGuard)room.events.push({type:'vortexBladeGuard',attackerId:attacker.id,
       defenderId:target.id,point:met?.point??null,at:nowSec});
@@ -1648,6 +1652,7 @@ function landStrike(room, attacker, strikeIndex, target, atSec, nowSec, met = nu
   if (!cancelled) target.steel = steelTakes(target.steel, nowSec);
   const damage = swordDamage({ quality: armour.quality, level });
   const lethalCounter = damage >= target.health && lethalIncomingCounter(room, attacker, target, atSec);
+  const healthWas = target.health;
   applyDamage(room, attacker.id, target.id, damage, 'sword', nowSec, push, {
     steel: armour.strength,
     turned: level === DAMAGE_LEVELS.normal ? swordDamageFor(quality) - damage : 0,
@@ -1673,6 +1678,8 @@ function landStrike(room, attacker, strikeIndex, target, atSec, nowSec, met = nu
   if (weathered) attacker.weatheredBlade = { ...attacker.weatheredBlade, spent: attacker.weatheredBlade.spent + 1 };
   // and it ends what they were doing, there and then (whether or not their balance has broken), and leaves them reeling
   if (empowered) interruptHitActions(room, target, attacker.id, nowSec, 'sunder');
+  // (and what it bites into rusts: rust.mjs)
+  if (empowered) rustKnight(room, target, attacker.id, { taken: healthWas - target.health, part: 'slam' }, nowSec);
   room.events.push({
     type: 'swordHit', playerId: attacker.id, targetId: target.id, strikeIndex, kind, ...(heat ? { heat, judged: quality } : {}), quality: armour.quality, impact: physical.impact, steel: armour.strength,
     ...(level !== DAMAGE_LEVELS.normal ? { level } : {}), ...(cancelled ? { sunderMet: true } : {}),
@@ -1810,6 +1817,14 @@ function interruptOrdinaryActions(room, player, nowSec) {
   player.slide = null;
   player.dashUntil = Math.min(player.dashUntil ?? nowSec, nowSec);
   stopSwordChain(player, {}, room, nowSec);
+}
+
+/** Sunder's rust on `target` (rust.mjs), and word of it for those who see it. */
+function rustKnight(room, target, by, blow, nowSec) {
+  const lost = rust(target, blow, { guardWhole: guardProfile(target.knightClass).capacity });
+  if (!lost) return;
+  const cut = (value) => Math.round(value * 10) / 10;
+  room.events.push({ type: 'rusted', playerId: target.id, by, part: blow.part, health: cut(lost.health), guard: cut(lost.guard), balance: cut(lost.balance), skills: cut(lost.skills), at: nowSec });
 }
 
 /**
@@ -4458,11 +4473,13 @@ function stepRuptures(room, nowSec) {
       }
       if (!hit) continue;
       rupture.caught.push(target.id);
-      const core = hit === 'core';
+      const core = hit === 'core', healthWas = target.health;
       applyDamage(room, rupture.ownerId, target.id, core ? RUPTURE.damage : RUPTURE.trailDamage, 'rupture', nowSec,
         { x: 0, y: core ? RUPTURE.jolt : RUPTURE.trailJolt, z: 0 },
         { ultimate: true, infusionTiers:rupture.oneHit?.tiers??null });
       staggerBy(room, target, core ? RUPTURE.stagger : RUPTURE.trailStagger, nowSec, rupture.ownerId);
+      // (Sunder's own torn ground rusts whom it catches; a Disaster's does not, and hardened plate keeps it off)
+      if (!rupture.oneHit && steelStrength(target.steel, nowSec) <= 0.005) rustKnight(room, target, rupture.ownerId, { taken: healthWas - target.health, part: core ? 'core' : 'trail' }, nowSec);
       // (a Steel-infused Disaster's radial fracture: whoever an arm catches is Shaken; the rupture's own small hurt
       // above is all the HP it takes, never the decisive hit again)
       if (rupture.oneHit?.steel && target.alive) {
@@ -4676,7 +4693,7 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
       if (Number.isFinite(player.swordTechniqueReadyAt) && player.swordTechniqueReadyAt > nowSec) player.swordTechniqueReadyAt += ext;
     }
 
-    const guardCapacity = guardProfile(player.knightClass).capacity;
+    const guardCapacity = rustedGuardCapacity(player, guardProfile(player.knightClass).capacity);
     if (nowSec - player.lastGuardDrainAt >= GUARD_REGEN_DELAY_SEC && player.guardStamina < guardCapacity) {
       const rate = GUARD_REGEN_PER_SEC * (player.guarding ? GUARD_REGEN_GUARDING : 1) * (frostInterference?.staminaRegenFactor ?? 1);
       player.guardStamina = Math.min(guardCapacity, player.guardStamina + rate * dt);
@@ -4718,7 +4735,7 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
       if (player.leftUnspeared) applyLeftUnspearedExertion(room, player, 'technique', 1, nowSec, applyDamage);
     }
     // Resolve sprint before healing, using the simulation's true sprint state (not world velocity).
-    const hasReducedMaxHp = (player.dragOonMaxHealthLoss ?? 0) > 0;
+    const hasReducedMaxHp = (player.dragOonMaxHealthLoss ?? 0) > 0 || (player.rust?.health ?? 0) > 0;
     const maxHp = hasReducedMaxHp ? Math.max(1, player.maxHealth ?? GAME.maxHealth) : GAME.maxHealth;
     if (hasReducedMaxHp && player.health > maxHp) player.health = maxHp;
     // (Practice's Squire Lowe Lee holds his wounds, so a heal shows and stays: practiceAlly.mjs)

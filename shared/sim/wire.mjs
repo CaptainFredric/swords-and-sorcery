@@ -487,7 +487,9 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
       practiceGate: p.practiceGate ?? null,
       staggerUntil: p.staggerUntil,
       // balance lost (for the view's unsteadiness and the warning near its break), prowess earned, the ultimate
-      stagger: p.stagger ? { level: p.stagger.level, recoverUntil: p.stagger.recoverUntil } : null,
+      stagger: p.stagger ? { level: p.stagger.level, recoverUntil: p.stagger.recoverUntil, ...(p.stagger.max ? { max: p.stagger.max } : {}) } : null,
+      // what Sunder has rusted off them for this life (rust.mjs)
+      ...(p.rust ? { rust: { health: p.rust.health, guard: p.rust.guard, balance: p.rust.balance, skills: p.rust.skills } } : {}),
       prowess: p.prowess ?? 0,
       valkyrieFlames: valkyrieVisualExposure(room,p,nowSec),
       oneHitInfusions: { fire:0,frost:0,gale:0,lightning:0,steel:0, ...(p.oneHitInfusions ?? {}) },

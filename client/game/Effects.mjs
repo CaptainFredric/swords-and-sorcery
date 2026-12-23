@@ -682,6 +682,22 @@ export class Effects {
   }
 
   /**
+   * Rust coming off a knight Sunder has bitten into: brown and orange scales lifting off the plate all round him and
+   * turning over as they fall to the ground, in a breath of red dust. `much`: 0..1, how much came away.
+   */
+  rustFlakes(body, much = 1) {
+    const tones = [0x7a3a16, 0xb5622a, 0x4c2410, 0xd08a48].map((tone) => this.#basicMaterial(tone));
+    for (let i = 0, n = this.#many(Math.round(7 + 15 * much)); i < n; i += 1) {
+      const a = Math.random() * Math.PI * 2, scale = new THREE.Mesh(this.chipGeometry, tones[i % 4]);
+      scale.position.set(body.x + Math.sin(a) * 0.36, body.y + 0.5 + Math.random() * 1.15, body.z + Math.cos(a) * 0.36);
+      scale.scale.set(1 + Math.random() * 1.3, 0.25, 0.8 + Math.random());
+      scale.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
+      this.#addTransient(scale, { velocity: new THREE.Vector3(Math.sin(a) * (0.6 + Math.random()), 0.5 + Math.random() * 1.1, Math.cos(a) * (0.6 + Math.random())), life: 0.8 + Math.random() * 0.6, gravity: 5.5, drag: 1.4, spin: new THREE.Vector3(6 + Math.random() * 6, 5, 7), floorY: body.y });
+    }
+    for (let i = 0, n = this.#many(3); i < n; i += 1) this.#contactPuff({ x: body.x, y: body.y + 0.7 + i * 0.35, z: body.z }, 0x9a4f22, { size: 0.42, rise: 0.12, life: 0.7 });
+  }
+
+  /**
    * Timber struck: long pale slivers torn out of it (and a breath of sawdust). floorY: the ground under the blow, where
    * they come to rest; away: the way out of the struck face (toward whoever struck it), if known.
    */

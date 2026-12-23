@@ -1167,3 +1167,35 @@ test('on the Ruined Keep, a slam is not stopped by the low things it comes down 
   // a standing wall a step ahead is still in the way
   assert.equal(slam({ x: -0.7, y: 0, z: -5.0 }, face(0, -1)), 'stopped', 'the toppled wall');
 });
+
+test('what a Sundering blow bites into rusts for the rest of that life: most health, guard, balance and skills', () => {
+  const { room, a, b } = duel();
+  sunder(room, a);
+  const now = 9 + ULTIMATES.sunder.startupSec + 0.02;
+  assert.ok(beginAttack(room, 'a', now)); run(room, now, now + 1.1); endAttack(room, 'a');
+  assert.ok(b.alive);
+  const lost = 100 - b.maxHealth, took = b.damageTakenThisLife;
+  assert.ok(lost > 25 && Math.abs(lost - took) < 1e-6, 'the most he can have falls by what was taken: slam and torn ground alike');
+  assert.ok(b.rust.guard > 0 && b.rust.balance > 0 && b.rust.skills >= 1);
+  assert.ok(room.events.some((e) => e.type === 'rusted' && e.playerId === 'b' && e.by === 'a'));
+  // he mends only as far as is left to him
+  a.position.x = -25; run(room, now + 1.2, now + 40, openWorld, 0.05);
+  assert.ok(b.health <= b.maxHealth + 1e-6 && b.health > b.maxHealth - 1, `${b.health} of ${b.maxHealth}`);
+  assert.ok(b.guardStamina < 100);
+  const seen = serializeSnapshot(room, now + 40).players.find((p) => p.id === 'b');
+  assert.ok(seen.rust.skills >= 1 && seen.stagger.max < STAGGER.max);
+  // and a new life is a clean one
+  applyDamage(room, 'a', 'b', 500, 'sword', now + 41); run(room, now + 41, now + 50, openWorld, 0.05);
+  assert.ok(b.alive); assert.equal(b.maxHealth, 100); assert.equal(b.rust, null);
+});
+
+test('hardened plate keeps the rust off, and an ordinary blow never rusts anyone', () => {
+  for (const [plated, sundering] of [[true, true], [false, false]]) {
+    const { room, a, b } = duel();
+    if (sundering) sunder(room, a); else run(room, 9, 9.6);
+    if (plated) b.steel = { calledAt: 9, hits: 0, until: 60 };
+    if (plated && !(steelStrength(b.steel, 9.7) > 0.05)) continue;
+    assert.ok(beginAttack(room, 'a', 9.7)); run(room, 9.7, 10.6); endAttack(room, 'a');
+    assert.ok(b.health < 100); assert.equal(b.maxHealth ?? 100, 100); assert.ok(!b.rust);
+  }
+});

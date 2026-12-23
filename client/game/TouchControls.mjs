@@ -38,6 +38,8 @@ import { VALKYRIE_RITUAL_POINTS,VALKYRIE_RITUAL_PATH,
   advanceValkyrieRitual,ritualDistanceFraction }
   from './terminalDiveGesture.mjs';
 import { siegePracticeMarks } from '../ui/siegePracticeMarks.mjs';
+import { rustTile } from '../ui/rustView.mjs';
+import { rustCracks } from '../../shared/src/rust.mjs';
 
 // On-screen controls for phones and tablets. They drive the same InputController actions as the mouse and
 // keyboard, so the server, prediction and animation see no difference between the two.
@@ -813,6 +815,7 @@ export class TouchControls {
       element.style.setProperty('--cooldown', String(Math.min(1, remaining / seconds)));
       timer.textContent = ready ? '' : remaining.toFixed(remaining < 1 ? 1 : 0);
     }
+    for (const { element } of this.cooldowns) rustTile(element, mounted ? 0 : rustCracks(local));
     this.buttons.sprint.classList.toggle('sprinting', Boolean(local.sprinting));
     this.buttons.crouch?.classList.toggle('crouched', !drag && Boolean(local.crouched));
     // its word says what it is doing: CROUCH to go down, DOWN while it holds the knight low

@@ -27,6 +27,7 @@ import { practiceOverride } from '../../shared/src/practiceRecast.mjs';
 import { ultimateFor } from '../../shared/src/ultimates.mjs';
 import { WEATHERED_BLADE, weatherLeft } from '../../shared/src/weatheredBlade.mjs';
 import { oneHitSteelFloorActive } from '../../shared/src/oneHitInfusions.mjs';
+import { showRust } from './rustView.mjs';
 import { biByeHudView, biByeDesktopInstruments } from './biByeHudView.mjs';
 import { AfflictionPanel } from './AfflictionPanel.mjs';
 import { SiegeMachinePicker } from './SiegeMachinePicker.mjs';
@@ -618,10 +619,11 @@ export class HUD {
           : guard < SPRINT.restartStamina ? 'GUARD · WINDED' : 'GUARD · STAMINA');
     // balance lost: a thin bar under the stamina, filling toward the break (red and pulsing near it)
     const stagger = Math.max(0, Math.min(1, (local.stagger?.level ?? 0) / STAGGER.max));
+    const breaks = stagger * STAGGER.max / (local.stagger?.max ?? STAGGER.max);
     if (this.staggerFill) {
       this.staggerFill.style.width = `${(stagger * 100).toFixed(1)}%`;
       this.staggerTrack.classList.toggle('shown', stagger > 0.01);
-      this.staggerTrack.classList.toggle('warn', stagger >= 0.72);
+      this.staggerTrack.classList.toggle('warn', breaks >= 0.72);
       this.staggerTrack.classList.toggle('recovering', (local.stagger?.recoverUntil ?? -Infinity) > serverNow);
     }
     const inFlight = Boolean(local.alive && local.operatingFightFlightId);
@@ -683,6 +685,7 @@ export class HUD {
     this.spell.classList.toggle('practice', practiceOverride(local, 'spell', serverNow, practice));
     this.dash.classList.toggle('practice', !inFlight&&practiceOverride(local, 'dash', serverNow, practice));
     this.#ultimate(local, serverNow, practice);
+    showRust(local, { tiles: [this.spell, inFlight ? null : this.dash], guard: this.guardTrack ??= document.querySelector('.guard-track'), balance: this.staggerTrack, health: this.armour });
     this.#weather(local, serverNow);
     this.#armour(steelStrength(local.steel, serverNow), local.steel?.calledAt);
     say(this.matchInfo, matchInfoText(snapshot, serverNow));
