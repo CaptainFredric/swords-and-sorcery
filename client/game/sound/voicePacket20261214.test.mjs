@@ -167,9 +167,13 @@ test('it was too much for him: earned by that foe dying of it, at the end of the
   barrage(retry, 10, 13);
   const retryFall = retry.encounters.death({ victimId: 'foe', killerId: 'doc', source: 'medescision-thrust', at: 13 });
   assert.equal(retryFall.victor, true);
-  for (let at = 13; at < 15.0; at += 1 / 60) { retry.world.now = at; retry.encounters.step(at, field()); }
+  for (let at = 13; at < 16.0; at += 1 / 60) { retry.world.now = at; retry.encounters.step(at, field()); }
   const askEntries = retry.log.filter((entry) => entry.line === 'didYouGetIt');
   assert.deepEqual(askEntries.map((e) => e.part), [0, 1, 0], 'asks once more (part 0 only) after kill');
+  const hushed = retry.log.find((entry) => entry.cut === 'doc');
+  assert.ok(hushed && hushed.at - 13 < 0.6, 'the round stops where the payoff would have come');
+  const gap = askEntries.at(-1).at - hushed.at;
+  assert.ok(Math.abs(gap - 1) < 0.05, `then a full second of nothing before he asks (${gap})`);
   assert.equal(retry.log.some((entry) => entry.line === 'tooMuchForHim'), false);
   assert.ok(voiceLine('didYouGetIt').rarity < 0.6 && voiceLine('didYouGetIt').cooldown >= 60, 'lowered trigger rate and longer cooldown');
 });
