@@ -15,7 +15,7 @@ export const AIR = Object.freeze({
   in: 11, out: 17,                 // how fast it comes on, and gives way to the ground or to something he does
   lean: 0.4, trail: 30 * DEG,
   thrown: Object.freeze({ from: 4, all: 12, up: 9.5, lean: 1.25, gather: 0.7, over: 11, caught: 7 }),
-  leap: Object.freeze({ metres: 3, faster: 55, seconds: 0.95, speed: 19 }),
+  leap: Object.freeze({ metres: 3, faster: 55, arrives: 0.12, seconds: 0.95, speed: 19 }),
   spin: Object.freeze({ seconds: 0.85 }),
   pivot: 1,                        // (metres up) what he leans about
 });
@@ -51,11 +51,14 @@ export class AirMotion {
     for (const k of ['x', 'z']) this.vel[k] = toward(this.vel[k], v[k] + on * (this.leapt?.[k] ?? 0), 20, step);
     this.vy = toward(this.vy, v.y, 22, step);
     // a blow, a gust, a flick: far faster than he was, all at once, and none of it his doing
+    // (the instant he arrives by lightning is no blow; one that finds him after it is, and ends the lightning's way)
+    const arriving = this.leapt && this.leapt.age < AIR.leap.arrives;
+    if (arriving) this.lag = { ...v };
     const kx = v.x - this.lag.x, kz = v.z - this.lag.z, across = Math.hypot(kx, kz), speed = Math.hypot(v.x, v.z), T = AIR.thrown;
     const harder = speed > Math.hypot(this.lag.x, this.lag.z);
-    const hard = own || this.leapt || turning ? 0 : Math.max(harder ? (across - T.from) / (T.all - T.from) : 0, v.y > T.up ? 0.35 + (v.y - T.up) / 14 : 0);
+    const hard = own || arriving || turning ? 0 : Math.max(harder ? (across - T.from) / (T.all - T.from) : 0, v.y > T.up ? 0.35 + (v.y - T.up) / 14 : 0);
     for (const k of ['x', 'z']) this.lag[k] = toward(this.lag[k], v[k], 5, step);
-    if (hard > 0.05 && hard > this.thrown) { this.thrown = toward(this.thrown, clamp(hard), 24, step); if (across > 1) this.push = { x: kx / across, z: kz / across }; }
+    if (hard > 0.05 && hard > this.thrown) { this.leapt = null; this.thrown = toward(this.thrown, clamp(hard), 24, step); if (across > 1) this.push = { x: kx / across, z: kz / across }; }
     // (he gathers himself in the air; on his feet, into something else, or stopped by a wall, it is over sooner)
     const stopped = !harder && across > 6;
     this.thrown *= Math.exp(-step * (pose < 1 ? T.over : stopped || !aloft ? T.caught : T.gather));

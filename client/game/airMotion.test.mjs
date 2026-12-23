@@ -49,4 +49,6 @@ test('a spin left in the air comes round once more and stops at his front; a tel
   fly(jump, DT, () => ({ velocity: { x: 0, y: 0, z: 0 }, jump: { z: -12 } }));
   const out = fly(jump, 0.15, () => ({ velocity: { x: 0, y: 0, z: 0 } })).out;
   assert.ok(out.tip.axis[0] < -0.9 && out.tip.angle > 0.05 && out.thrown === 0);
+  // (struck a moment after he arrives, he is thrown like anyone)
+  assert.ok(fly(jump, 0.2, () => ({ velocity: { x: 0, y: 4, z: 22 } })).out.thrown > 0.5);
 });
