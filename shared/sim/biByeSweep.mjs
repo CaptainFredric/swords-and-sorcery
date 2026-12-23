@@ -15,7 +15,7 @@ import {damageSoFistication} from './soFistication.mjs';
 import {fightFlightHitVolumes,damageFightFlight} from './fightFlightComponents.mjs';
 import {dragOonHitVolumes} from './dragOonGeometry.mjs';
 import {getFleetMachines,getMachineKind,damageFleetMachine} from './fleetGeometry.mjs';
-import {practiceSiege,siegeReady} from '../src/practiceRecast.mjs';
+import {PRACTICE_SIEGE,practiceSiege,siegeReady} from '../src/practiceRecast.mjs';
 
 export const BI_BYE_SWEEP=Object.freeze({
   single:1.65,opening:1.04,loop:1.20,settleClip:2.20,
@@ -57,8 +57,9 @@ const phaseAt=t=>{
 // One gate for the innate one-turn defensive attack and Bolt II. Bolt I
 // recocks separately; the 24s sustained Spin Skill has its own availability.
 export const biByeHeavySweepReady=(b,now)=>Boolean(b&&now+1e-8>=(b.sweepHeavyReadyAt??0));
-export function biByeHeavySweepCommit(b,now){
- b.sweepHeavyReadyAt=Math.max(b.sweepHeavyReadyAt??0,now+BI_BYE_SWEEP.sharedHeavyRecovery);
+// (seconds: the Practice Yard's own short one: biByeWeapons.mjs biByeCycle)
+export function biByeHeavySweepCommit(b,now,seconds=BI_BYE_SWEEP.sharedHeavyRecovery){
+ b.sweepHeavyReadyAt=Math.max(b.sweepHeavyReadyAt??0,now+seconds);
 }
 export function biByeSweepActive(b){return Boolean(inside(b?.sweep));}
 export function biByeSweepFireLocked(b){return Boolean(b?.sweep?.phase==='opening'||b?.sweep?.phase==='loop'||b?.sweep?.phase==='single'||b?.sweep?.phase==='settle');}
@@ -161,7 +162,7 @@ function start(room,b,p,now,kind){
    angle:0,lower:0,revolution:0,victims:{},machines:{},ownerId:p.id};
  // Charge the ordinary melee immediately on a valid commitment. It cannot
  // be spammed by alternating presses, interruption or client-side prediction.
- if(kind==='single')biByeHeavySweepCommit(b,now);
+ if(kind==='single')biByeHeavySweepCommit(b,now,practiceSiege(room,p)?PRACTICE_SIEGE.gateSec:undefined);
  if(kind==='skill'){
   b.skill.phase='active';b.skill.ownerId=p.id;b.skill.primedAt=now;
   skillEvent(room,b,now,'activated');

@@ -31,8 +31,8 @@ test('changing operator and rewinding room clock clear old sound handles',()=>{
  audio.update({...machine,operatorId:'other'},opt);assert.ok(handles.every(h=>!active.has(h)));
  audio.update(null,opt);assert.equal(active.size,0);
 });
-test('mechanical recipes remain bounded and differentiated with separate wood, metal and failure sounds',()=>{
- for(const name of ['shotI','shotII','deploy','retract','settle','catch','wood','metal','wheel','stabilizer','failure','wreck','creak','frost','siegeImpact','steamRelease']){
+test('mechanical recipes remain bounded and differentiated with separate wood and metal sounds',()=>{
+ for(const name of ['shotI','shotII','deploy','retract','settle','catch','wood','metal','wheel','stabilizer','creak','frost','siegeImpact','steamRelease']){
   const r=biByeRecipe(name,()=>.5);assert.ok(r.layers.length>0,name);assert.equal(r.tag,name);
   for(const layer of r.layers){assert.ok((layer.at??0)<1);if(layer.type!=='ring')assert.ok(layer.freq>20&&layer.freq<12000);}
  }

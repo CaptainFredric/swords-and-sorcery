@@ -103,6 +103,7 @@ function freshCombatState(spawn, nowSec = 0) {
     shaken: null,
     electricalBacklash: null,
     oneHitFrostSlow: null,
+    oneHitTrailHold: null,
     blustered: null,
     oneHitField: null,
     ultimateLockedUntil: -Infinity,

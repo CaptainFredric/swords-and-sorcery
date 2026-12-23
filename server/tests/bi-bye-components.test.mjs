@@ -24,7 +24,7 @@ const breakPart=(room,b,id,at=1)=>damageBiByeLlista(room,b,1000,'enemy','sword',
 
 test('separate canonical durability pools and fresh per instance components',()=>{
  const {b}=setup(), c=createBiByeLlista();
- assert.equal(b.maxHealth,650);assert.equal(b.health,650);
+ assert.equal(b.maxHealth,700);assert.equal(b.health,700);
  assert.equal(Object.keys(b.components).length,10);
  for(const def of parts.BI_BYE_COMPONENTS){assert.equal(b.components[def.id].health,def.kind==='wheel'?120:150);assert.notEqual(b.components[def.id],c.components[def.id]);}
 });
@@ -34,7 +34,7 @@ test('one wheel impairs, two on same side or three overall immobilize',()=>{
  breakPart(room,b,'Wheel_FR');assert.equal(parts.biByeCondition(b).canDrive,true);
  breakPart(room,b,'Wheel_ML');assert.equal(parts.biByeCondition(b).canDrive,false);
  const other=setup();breakPart(other.room,other.b,'Wheel_FL');breakPart(other.room,other.b,'Wheel_RL');assert.equal(parts.biByeCondition(other.b).canDrive,false);
- assert.equal(b.health,650);
+ assert.equal(b.health,700);
 });
 test('immobile carriage can swivel, deploy, fire both bolts and remain stationary',()=>{
  const {b,p,room}=setup();breakPart(room,b,'Wheel_FL');breakPart(room,b,'Wheel_RL');
@@ -70,13 +70,13 @@ test('support loss between committed releases cancels only the unreleased siege 
 });
 test('failed components reject further damage and emit failure exactly once',()=>{
  const {b,room}=setup();breakPart(room,b,'Wheel_FL');const count=room.events.length;
- assert.equal(b.components.Wheel_FL.health,0);assert.equal(b.health,650);
+ assert.equal(b.components.Wheel_FL.health,0);assert.equal(b.health,700);
  assert.equal(damageBiByeLlista(room,b,50,'enemy','sword',2,{componentId:'Wheel_FL'}),false);
  assert.equal(room.events.length,count);assert.equal(room.events.filter(e=>e.type==='bibyeComponentFailed').length,1);
  assert.equal(damageBiByeLlista(room,b,50,'enemy','sword',2,{componentId:'missing'}),false);
 });
 test('hull death clears ownership and leaves a solid persistent wreck',()=>{
- const {b,p,room}=setup();damageBiByeLlista(room,b,650,'enemy','sword',1);
+ const {b,p,room}=setup();damageBiByeLlista(room,b,700,'enemy','sword',1);
  assert.equal(b.mode,'DESTROYED');assert.equal(b.operatorId,null);assert.equal(p.operatingBallistaId,null);
  assert.ok(getBiByeSolids(b).length>0);assert.equal(fireBiByeLlista(room,b,2),false);
 });
@@ -122,7 +122,7 @@ test('ordinary sword sweeps damage one real wheel without draining hull or neigh
  applyRoomCommand(room,p,{type:'attack',down:true},1);
  for(let i=0;i<18;i++)stepRoom(room,1/30,1+i/30);
  const hit=Object.entries(b.components).filter(([,c])=>c.health<c.maxHealth);
- assert.equal(hit.length,1);assert.equal(hit[0][0],'Wheel_FL');assert.equal(b.health,650);
+ assert.equal(hit.length,1);assert.equal(hit[0][0],'Wheel_FL');assert.equal(b.health,700);
 });
 
 test('ordinary projectile stops at the first localized part and respects intervening world cover',()=>{
@@ -134,7 +134,7 @@ test('ordinary projectile stops at the first localized part and respects interve
   room.projectiles.set('test',{id:'test',ownerId:p.id,spell:'fireball',bornAt:1,position:{x:b.x+1.2,y:.55,z:b.z+3},velocity:{x:0,y:0,z:-20}});
   for(let i=0;i<5;i++)stepRoom(room,1/30,1+i/30);
   assert.equal(room.projectiles.size,0);
-  assert.equal(b.components.Wheel_FL.health,covered?120:102);assert.equal(b.health,650);
+  assert.equal(b.components.Wheel_FL.health,covered?120:102);assert.equal(b.health,700);
  }
 });
 
@@ -181,5 +181,5 @@ test('siege projectiles meet localized components before a victim behind the car
   position:{x:1.075,y:.55,z:4},velocity:{x:0,y:0,z:-60},radius:.1,directDamage:85,pierceMaxTargets:2,piercedVictimIds:[],pierceCount:0}]]);
  stepBiByeProjectiles(room,.1,1.1);
  assert.equal(room.bibyeProjectiles.size,0);assert.equal(p.health,100);
- assert.ok(Object.values(b.components).some(c=>c.health<c.maxHealth));assert.equal(b.health,650);
+ assert.ok(Object.values(b.components).some(c=>c.health<c.maxHealth));assert.equal(b.health,700);
 });

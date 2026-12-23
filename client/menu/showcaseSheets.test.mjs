@@ -81,7 +81,10 @@ test('the Vortex: lit as the game lights one, spun at its pace, its fire thrown 
   assert.ok(Math.abs(wrapped(vortexTurn(stop))) < 1e-6);
   // the blade lit and spinning while it goes round; the body plan the game's own (the blade held out level)
   assert.ok(sheet.hero(vortex.startupSec + 0.3).vortex.spinning);
-  assert.equal(sheet.hero(vortex.startupSec + 0.3).plan.clip, 'Slash_1');
+  // while his feet go round under him
+  const spin = sheet.hero(vortex.startupSec + 0.3).plan;
+  assert.equal(spin.layers.sword.clip, 'Slash_1');
+  assert.equal(spin.layers.locomotion.clip, 'Run');
   // its fire leaves on completed turns, now and then (not every turn), each into the background behind him, each
   // somewhere else
   const launches = cuesOf('vortex', 'launch');

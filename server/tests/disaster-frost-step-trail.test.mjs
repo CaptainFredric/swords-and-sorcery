@@ -4,8 +4,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Room} from '../../shared/sim/Room.mjs';
 import {stepRoom,tryUltimate,releaseOneHitCharge} from '../../shared/sim/combat.mjs';
-import {airFieldSeconds,fieldSeconds} from '../../shared/src/oneHitStatus.mjs';
-import {ONE_HIT_WAKE,frostStepTrailEnabled} from '../../shared/src/oneHitTrail.mjs';
+import {trailSeconds,fieldSeconds} from '../../shared/src/oneHitStatus.mjs';
+import {ONE_HIT_WAKE,stepTrailEnabled,trailWall} from '../../shared/src/oneHitTrail.mjs';
 import {serializeSnapshot} from '../../shared/sim/wire.mjs';
 import {PROWESS} from '../../shared/src/prowess.mjs';
 
@@ -31,11 +31,32 @@ function step(tiers,{at={x:40,y:0,z:40},terrain=world,hold=.7}={}){
   return {room,a,b,went,run,now:()=>t,trail:()=>room.oneHitFields?.find(f=>f.trail)};
 }
 
-test('it takes both, and both full',()=>{
-  assert.equal(frostStepTrailEnabled({lightning:2,frost:2}),true);
-  for(const tiers of [{lightning:2,frost:1},{lightning:2},{frost:2,gale:2}])assert.equal(frostStepTrailEnabled(tiers),false);
-  assert.equal(step({lightning:2,frost:1}).trail(),undefined);
-  assert.equal(step({lightning:2}).trail(),undefined);
+test('it takes Full Lightning and any other element, Half or Full',()=>{
+  for(const e of ['fire','frost','gale','steel'])assert.ok(step({lightning:2,[e]:1}).trail(),e);
+  assert.equal(step({lightning:2}).trail(),undefined,'lightning alone leaves none');
+  assert.equal(stepTrailEnabled({lightning:1,frost:2}),false,'and no step, no trail');
+});
+
+test('each element does its own thing on the way: Fire burns and widens, Gale turns, and only Frost freezes',()=>{
+  const on=(tiers,ticks=20)=>{const s=step(tiers,{at:{x:3,y:0,z:0}});s.run(s.now()+DT*ticks);return s;};
+  const fire=on({lightning:2,fire:2});
+  assert.ok(fire.b.health<1000&&fire.b.health>980,'licked, not struck');
+  assert.equal(fire.trail().radius,ONE_HIT_WAKE.fireRadius);
+  assert.ok(!(fire.b.oneHitFrozenUntil>0)&&!fire.b.oneHitTrailHold);
+  assert.ok(on({lightning:2,gale:1},3).b.blustered);
+});
+
+test('Frost with Steel sets it hard: enemies wade, hostile spells crawl, its own knight and their spells do not',()=>{
+  const tiers={lightning:2,frost:2,steel:2},wall=trailWall(tiers);
+  assert.ok(wall.pace<trailWall({frost:1,steel:1}).pace);
+  assert.equal(trailWall({frost:2}),null);
+  const s=step(tiers,{at:{x:3,y:0,z:0}});s.run(s.now()+DT*3);
+  assert.ok(s.b.oneHitTrailHold&&s.b.speedScale<=wall.pace+1e-9);
+  s.b.position={x:3,y:0,z:6};s.run(s.now()+DT*8);
+  assert.equal(s.b.oneHitTrailHold,null,'and it lets go of them outside it');
+  const fly=(ownerId)=>{const f=step(tiers),p={id:'p',ownerId,spell:'fireball',position:{x:4,y:1,z:.4},velocity:{x:0,y:0,z:-9},bornAt:f.now()};
+    f.b.position={x:4,y:0,z:30};f.room.projectiles.set('p',p);f.run(f.now()+DT*2);return .4-p.position.z;};
+  assert.ok(fly('b')<fly('a')*.4);
 });
 
 test('the trail runs from where the knight was to where they are now, at the height of their chest, and is gone in its time',()=>{
@@ -43,7 +64,7 @@ test('the trail runs from where the knight was to where they are now, at the hei
   assert.ok(went.to.x>4,'the knight really went somewhere');
   assert.deepEqual(field.trailPoints,[{...went.from,y:went.from.y+1},{...went.to,y:went.to.y+1}]);
   assert.equal(field.radius,ONE_HIT_WAKE.baseRadius);
-  assert.ok(Math.abs(field.until-now()-airFieldSeconds(field.tiers))<1e-6);
+  assert.ok(Math.abs(field.until-now()-trailSeconds(field.tiers))<1e-6);
   assert.equal(serializeSnapshot(room,now(),'b').oneHitFields.find(f=>f.trail).trailPoints.length,2,'both sides see it');
   run(field.until+.1);
   assert.equal(trail(),undefined);

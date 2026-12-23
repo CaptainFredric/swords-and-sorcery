@@ -34,7 +34,7 @@ test('createWhirlBlade follows changing blade pitch/yaw continuously across revo
   }
 
   assert.equal(whirl.mesh.visible, true);
-  assert.ok(whirl.segmentCount >= 6 && whirl.segmentCount < 54, `expected bounded active segments, got ${whirl.segmentCount}`);
+  assert.ok(whirl.segmentCount >= 6 && whirl.segmentCount < 150, `expected bounded active segments, got ${whirl.segmentCount}`);
 
   // Verify leading tip vertex tracks latest sword tip transform
   const posAttr = whirl.mesh.geometry.getAttribute('position');

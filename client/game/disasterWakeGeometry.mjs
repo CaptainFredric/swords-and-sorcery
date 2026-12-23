@@ -2,7 +2,7 @@
 // All rendering is cosmetic: the authoritative 3D path and affliction radius
 // are supplied by the simulation and are never expanded by these particles.
 import * as THREE from 'three';
-import {galeFrostWakeRadius} from '../../shared/src/oneHitTrail.mjs';
+import {galeFrostWakeRadius,trailWall} from '../../shared/src/oneHitTrail.mjs';
 import {LAID_OVER, NOISE, raw} from '../worlds/fireKit.mjs';
 import {crystalGeometry, crystalMaterial} from './elementKit.mjs';
 import {wakePathFrames,wakeSamplePath,wakeTubeVertices} from './disasterWakeGeometryData.mjs';
@@ -121,25 +121,26 @@ function makeIce(){
   ice.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   return ice;
 }
-function stepIce(ice,path,radius,time,weight){
+// (set hard by Steel, they are thick blocks that crowd the whole width of it)
+function stepIce(ice,path,radius,time,weight,wall){
   for(let i=0;i<HUNG;i++){
-    const frame=wakeSamplePath(path,(i+.2+.6*random(i,71))/HUNG),long=(.2+.4*random(i,72)**2)*Math.min(1,weight*1.6);
+    const frame=wakeSamplePath(path,(i+.2+.6*random(i,71))/HUNG),long=(wall?.5+.55*random(i,72):.2+.4*random(i,72)**2)*Math.min(1,weight*1.6),wide=wall?.62:.4;
     if(!frame)continue;
     const at=[0,0,0];put(at,0,frame,random(i,73)*TAU+time*.25,radius*(.2+.62*random(i,74)));
     hung.position.set(at[0],at[1],at[2]);
     hung.rotation.set(random(i,75)*TAU+time*.6,random(i,76)*TAU,time*(random(i,77)-.5));
-    hung.scale.set(long*.4,Math.max(1e-4,long),long*.4);hung.updateMatrix();
+    hung.scale.set(long*wide,Math.max(1e-4,long),long*wide);hung.updateMatrix();
     ice.setMatrixAt(i,hung.matrix);
   }
   ice.instanceMatrix.needsUpdate=true;ice.visible=weight>.005;
 }
 export function makeWakeVisual(tiers={}){
   const root=new THREE.Group();
-  root.name='suspended elemental trail (Gale + Frost wave, or Lightning + Frost step)';
+  root.name='suspended elemental trail (Full Gale wave, or Full Lightning step)';
   const elements=['gale','frost','fire','lightning','steel']
-    .filter(e=>e==='frost'||(tiers[e]??0)>=1);
+    .filter(e=>(tiers[e]??0)>=1);
   // (however many there are, it is one trail: each gives way a little, or five of them together are only white)
-  const share=1/(1+.75*(elements.length-2));
+  const share=1/(1+.75*Math.max(0,elements.length-2));
   const layers=[];
   for(const element of elements){
     const mesh=new THREE.Mesh(new THREE.BufferGeometry(),shellMaterial(element));
@@ -152,13 +153,14 @@ export function makeWakeVisual(tiers={}){
     if(arcs)root.add(arcs);
     layers.push({element,mesh,motes,arcs});
   }
-  root.userData.ice=makeIce();
-  root.add(root.userData.ice);
+  root.userData.ice=(tiers.frost??0)>=1?makeIce():null;
+  if(root.userData.ice)root.add(root.userData.ice);
   root.userData.wakeLayers=layers;
   root.userData.wakeTrack=[];
   root.userData.wakeRadius=NaN;
   root.userData.wakePath=null;
   root.userData.steel=(tiers.steel??0)>=1;
+  root.userData.wall=Boolean(trailWall(tiers));
   return root;
 }
 const samePath=(a,b)=>a.length===b.length&&a.every((p,i)=>
@@ -234,8 +236,9 @@ export function updateWakeVisual(root,field,strength,time=0){
     }
   }
   const path=root.userData.wakePath;
-  if(valid&&path?.frames.length>1)stepIce(root.userData.ice,path,radius,time,weight);
-  else root.userData.ice.visible=false;
+  const ice=root.userData.ice;
+  if(ice&&valid&&path?.frames.length>1)stepIce(ice,path,radius,time,weight,root.userData.wall);
+  else if(ice)ice.visible=false;
   for(const layer of root.userData.wakeLayers){
     const {mesh}=layer;
     mesh.material.uniforms.uTime.value=time;

@@ -29,7 +29,7 @@ test('Incoming front sword can reach the exposed pilot instead of stopping at a 
  stepRoom(room,.01,10.4,world);
  assert.ok(room.events.some(e=>e.type==='swordHit'&&e.targetId===pilot.id), 'real sword reaches pilot through open frontal gap');
  assert.ok(pilot.health<100);
- assert.equal(m.health,250,'do not double-apply exposed pilot damage to hull');
+ assert.equal(m.health,300,'do not double-apply exposed pilot damage to hull');
  assert.equal(room.events.filter(e=>e.type==='fightFlightComponentHit').length,0,'open corridor must not hit phantom armor');
 });
 test('A mounted pilot can still swing outward: own machine does not interrupt their attack',()=>{
@@ -47,7 +47,7 @@ test('a sword genuinely strikes the surviving left strut before reaching the rid
  assert.equal(hits.length,1);
  assert.equal(hits[0].component,'braceL');
  assert.ok(m.braceLHP<80);
- assert.equal(m.health,250);
+ assert.equal(m.health,300);
  assert.equal(pilot.health,100,'a physically intercepted sword must not also hit the rider');
 });
 test('destroying the left strut removes its real sweep interception',()=>{
@@ -67,7 +67,7 @@ test('open-corridor sword damages the personally steeled rider, not machine ward
  const body=room.events.find(e=>e.type==='swordHit'&&e.targetId===pilot.id);
  assert.ok(body,'an unarmored frontal lane really hits the human rider');
  assert.ok(pilot.health<100);
- assert.equal(m.health,250);
+ assert.equal(m.health,300);
  assert.equal(m.siegeSteel.bonusPrevented,0,'pilot damage is protected only by personal Steel');
 });
 test('sword contacting real brace routes mitigation to machine Steel, not rider Steel',()=>{

@@ -44,7 +44,7 @@ const SLAM_CONTACT = SWORD_STRIKE_TIMES[2] - SWORD_CHAIN.starts[2];
 
 // a Blazing Vortex's held poses: Slash_3 with the sword raised (as it is lit), Slash_1 at its contact (the blade level
 // along the aim); it comes down level this long before the spin takes hold
-const VORTEX_HELD = Object.freeze({ raised: Math.max(0, SLAM_CONTACT - 0.16), level: SWORD_STRIKE_TIMES[0], levelBefore: 0.5 });
+const VORTEX_HELD = Object.freeze({ raised: Math.max(0, SLAM_CONTACT - 0.16), level: SWORD_STRIKE_TIMES[0], levelBefore: 0.55, drawnBy: 0.12, blend: 0.24, stepRate: 1.9 });
 
 // An alternate chain loads a little later into each cut and relaxes sooner.
 // The offset and its slope go to zero at each contact window and chain seam.
@@ -484,7 +484,18 @@ export function resolveSpellbladeAnimationPlan({ state, player = {}, serverNow =
   if (state === 'vortex') {
     const vortex = player.ultimateState ?? {};
     const lighting = vortex.phase === 'startup' && serverNow < finite(vortex.commitAt, serverNow) - VORTEX_HELD.levelBefore;
-    return lighting ? fixed('Slash_3', VORTEX_HELD.raised) : fixed('Slash_1', VORTEX_HELD.level);
+    // (it goes on being drawn up while it is lit, and comes down into the turn rather than being put there)
+    if (lighting) {
+      const left = Math.max(0, finite(vortex.commitAt, serverNow) - VORTEX_HELD.levelBefore - serverNow) / Math.max(0.05, ULTIMATES.vortex.startupSec - VORTEX_HELD.levelBefore);
+      return { ...fixed('Slash_3', VORTEX_HELD.raised - VORTEX_HELD.drawnBy * left), blend: 0.16 };
+    }
+    const level = { ...fixed('Slash_1', VORTEX_HELD.level), blend: VORTEX_HELD.blend };
+    if (serverNow < finite(vortex.commitAt, -Infinity) - 0.12) return level;
+    // his feet go round under him: quick steps on the ground, and off it, drawn up as in any fall
+    const airborne = player.grounded === false;
+    const step = airborne ? resolveSpellbladeAnimationPlan({ state: 'air', player: { ...player, ultimateState: null }, serverNow, localTime })
+      : { ...fixed('Run', localTime, true), rate: VORTEX_HELD.stepRate };
+    return { ...step, layers: { locomotion: step, posture: level, sword: level, sorcery: level }, spinning: true };
   }
 
   // All-Natural Disaster: Argon's authored Disaster clips, each placed on the host's own clock so that the frame in

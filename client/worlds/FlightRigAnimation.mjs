@@ -78,12 +78,12 @@ export class FlightRigAnimation{
    if(now-this.lastSword.at>3)this.lastSword=null;
   }
   for(const side of ['L','R']){
-   const owner='brace'+side,hp=m[owner+'HP']??80;
-   this.weights[owner]+=(clamp(1-hp/80)-this.weights[owner])*(1-Math.exp(-dt*9));
+   const owner='brace'+side,hp=m[owner+'HP']??100;
+   this.weights[owner]+=(clamp(1-hp/100)-this.weights[owner])*(1-Math.exp(-dt*9));
    if(hp<=0)p.sample({clip:`Damage_Comp_Brace_${side}_Broken_ZeroHP`,time:now-(m.componentFailedAt?.[owner]??m.builtAt??0)},own(owner));
    else p.sample({clip:`Damage_Comp_Brace_${side}_Looseness_And_Flex`,time:now,loop:true},own(owner),{weight:this.weights[owner],additive:true});
   }
-  this.weights.chassis+=(clamp(1-m.health/250)-this.weights.chassis)*(1-Math.exp(-dt*9));
+  this.weights.chassis+=(clamp(1-m.health/(m.maxHealth||300))-this.weights.chassis)*(1-Math.exp(-dt*9));
   p.sample({clip:'Damage_Comp_Chassis_Buckle_And_Compression',time:now,loop:true},k=>k.startsWith('Main_Apparatus_Chassis.')||flightChannelOwner(k)==='chassis',{
    weight:this.weights.chassis,additive:true,remap:t=>t.node.name==='Main_Apparatus_Chassis'?this.chassisShell:null});
   if(m.rotorHP<=0){

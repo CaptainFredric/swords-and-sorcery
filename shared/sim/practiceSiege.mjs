@@ -27,6 +27,18 @@ const otherFleetObstacles=(room,excludeId=null)=>{
 };
 
 const actorBoxes=(room,ignore)=>[...room.players.values()].filter(p=>p.alive&&p.id!==ignore).map(p=>({id:'actor-'+p.id,center:[p.position.x,p.position.y+.9,p.position.z],size:[.9,1.8,.9]}));
+// Whoever builds from a Fight and Flight builds on the ground under it, as if they stood there; its own frame is not in
+// their way. `far`: a machine this much further off than the ground beside them is rebuilt beside them instead.
+const BUILD_FAR=12;
+function siegeBuilder(room,player){
+ const flight=player?.operatingFightFlightId?getFleetMachines(room).find(m=>m?.id===player.operatingFightFlightId):null;
+ if(!flight)return {who:player,flight:null};
+ const at=player.position,y=surfaceHeightAt(at.x,at.z,at.y+1.5,room.world);
+ return {who:{...player,position:{x:at.x,y:y??at.y,z:at.z}},flight};
+}
+const outOfReach=(builder,old)=>Boolean(builder.flight&&old&&Math.hypot(old.x-builder.who.position.x,old.z-builder.who.position.z)>BUILD_FAR);
+const sightBlocked=(room,player,eye,target,other)=>{const own=player.operatingFightFlightId;
+ return [...(room.world.solids??[]),...(own?otherFleetObstacles(room,own):other)].some(s=>segmentAabbHit(eye,target,s));};
 // Pure validation. No fallback coordinates and no mutation before a complete plan exists.
 export function practiceBiByeExit(room,b,player,extraSolids=[]){
  const forward=[-Math.sin(b.heading),-Math.cos(b.heading)],right=[Math.cos(b.heading),-Math.sin(b.heading)];
@@ -49,7 +61,7 @@ function candidate(room,player,x,z,heading,old,ram=false,excludeId=old?.id??null
  if(ram?!soFistClear({...b,operatorId:player.id},room.world,[...actors,...other])||Math.hypot(b.chassisPitch,b.chassisRoll)>8*Math.PI/180:!biByeTerrainClear(b,ctx)||!biByeDeploymentSupport(b,room.world).ok)return null;
  if(!old){
   const eye=[player.position.x,player.position.y+1.35,player.position.z],target=[x,b.y+1.3,z];
-  if([...(room.world.solids??[]),...other].some(s=>segmentAabbHit(eye,target,s)))return null;
+  if(sightBlocked(room,player,eye,target,other))return null;
  }
  if(!(ram?soFistExit(room,b,player,other):practiceBiByeExit(room,b,player)))return null;
  const exit=old?.operatorId?(ram?soFistExit(room,old,player,[...soFistSolids(b),...other]):practiceBiByeExit(room,old,player,getBiByeSolids(b))):null;
@@ -149,7 +161,7 @@ function dragOonCandidate(room, player, x, z, heading, old, excludeId = old?.id 
   if (!old) {
     const eye = [player.position.x, player.position.y + 1.35, player.position.z];
     const target = [x, b.y + 1.4, z];
-    if ([...(room.world.solids ?? []), ...other].some(s => segmentAabbHit(eye, target, s))) return null;
+    if (sightBlocked(room, player, eye, target, other)) return null;
   }
   if (!dragOonExit(room, b, player, other)) return null;
   const exits = {};
@@ -192,15 +204,16 @@ function practiceDragOon(room, player, action, now) {
       exits[pid] = ex;
     }
   } else {
-    const placementOld = old && (action === 'rebuild' || oldAlive) ? old : null;
+    const builder = siegeBuilder(room, player), mine = old && (action === 'rebuild' || oldAlive) ? old : null;
+    const placementOld = outOfReach(builder, mine) ? null : mine, who = placementOld && builder.flight ? { ...builder.who, position: { ...builder.who.position, y: placementOld.y } } : builder.who;
     const heading = placementOld?.heading ?? player.yaw ?? 0;
     if (placementOld) {
-      plan = dragOonCandidate(room, player, placementOld.x, placementOld.z, heading, placementOld, old.id);
+      plan = dragOonCandidate(room, who, placementOld.x, placementOld.z, heading, placementOld, old.id);
       if (!plan) {
         for (const radius of [2, 4, 6]) {
           for (let n = 0; n < 8 && !plan; n++) {
             const a = n * Math.PI / 4;
-            plan = dragOonCandidate(room, player, placementOld.x + Math.cos(a) * radius, placementOld.z + Math.sin(a) * radius, heading, placementOld, old.id);
+            plan = dragOonCandidate(room, who, placementOld.x + Math.cos(a) * radius, placementOld.z + Math.sin(a) * radius, heading, placementOld, old.id);
           }
           if (plan) break;
         }
@@ -209,7 +222,7 @@ function practiceDragOon(room, player, action, now) {
       for (const distance of [7.5, 6.5, 9, 10.5]) {
         for (const offset of [0, 0.35, -0.35, 0.7, -0.7]) {
           const a = heading + offset;
-          plan = dragOonCandidate(room, player, player.position.x - Math.sin(a) * distance, player.position.z - Math.cos(a) * distance, heading, null, old?.id ?? null);
+          plan = dragOonCandidate(room, who, who.position.x - Math.sin(a) * distance, who.position.z - Math.cos(a) * distance, heading, null, old?.id ?? null);
           if (plan) break;
         }
         if (plan) break;
@@ -256,7 +269,7 @@ export function practiceSiegeCommand(room,player,action,machine,now){
  // Medescision: built nearby on clear ground like the other Practice siege machines (never auto-seated)
  if(machine==='medescision'){
   if(!['build','rebuild','dismantle'].includes(action))return {rejected:'Unknown siege action or machine.'};
-  return medescisionCommand(room,player,{action:action==='dismantle'?'despawn':'spawn'},now);
+  return medescisionCommand(room,player,{action:action==='dismantle'?'despawn':'spawn'},now,{builder:siegeBuilder(room,player).who});
  }
  if(!['build','rebuild','dismantle'].includes(action)||!['bi-bye-llista','so-fist-ication'].includes(machine))return {rejected:'Unknown siege action or machine.'};
  const ram=machine==='so-fist-ication',field=ram?'soFistication':'biByeLlista',revision=ram?'soFistRevision':'biByeRevision';
@@ -270,8 +283,9 @@ export function practiceSiegeCommand(room,player,action,machine,now){
  if(action==='dismantle'){
   if(old.operatorId){exit=ram?soFistExit(room,old,player,otherFleetObstacles(room,old.id)):practiceBiByeExit(room,old,player);if(!exit)return {rejected:'No safe place to dismount. Move the machine onto open ground.'};}
  }else{
-  const placementOld=old&&(action==='rebuild'||oldAlive)?old:null;
-  plan=placement(room,player,placementOld,ram,old?.id??null);if(!plan)return {rejected:'No clear, supported ground with safe access. Try a more open area.'};exit=plan.exit;
+  const placementOld=old&&(action==='rebuild'||oldAlive)?old:null,builder=siegeBuilder(room,player);
+  plan=outOfReach(builder,placementOld)?placement(room,builder.who,null,ram,old.id):null;
+  plan??=placement(room,placementOld?{...builder.who,position:{...builder.who.position,y:builder.flight?placementOld.y:builder.who.position.y}}:builder.who,placementOld,ram,old?.id??null);if(!plan)return {rejected:'No clear, supported ground with safe access. Try a more open area.'};exit=plan.exit;
  }
  // All validation has succeeded. Removal/replacement is a single synchronous commit.
  if(old)retire(room,old,player,exit,ram);

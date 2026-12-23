@@ -1,12 +1,16 @@
 import {biByeConstrainAim} from '../../shared/sim/biByeComponents.mjs';
 import {getBiByeMuzzlePosition,getBiByeMuzzleDirection} from '../../shared/sim/biByeLlista.mjs';
-const RAD=Math.PI/180,ratio=Math.tan(24*RAD)/Math.tan(39*RAD);
+const RAD=Math.PI/180;
+// the clear sight's two powers: how many times nearer things look
+export const SIGHT_POWERS=Object.freeze([2.2,4.6]);
 const dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0);
-export function clearOptics(blend,baseFov,active,dt){
- const target=active?1:0;
+// blend: 0 the ordinary view, 1 the first power, 2 the second; it slides between them, and the aim's gain with it, so a
+// given turn of the hand always moves the sight as far across what is seen.
+export function clearOptics(blend,baseFov,active,dt,power=1){
+ const target=active?power:0;
  blend=target+(blend-target)*Math.exp(-14*Math.max(0,dt));
  if(Math.abs(blend-target)<.0001)blend=target;
- const gain=1+(ratio-1)*blend;
+ const near=1/SIGHT_POWERS[0],gain=blend<=1?1+(near-1)*blend:near*(SIGHT_POWERS[0]/SIGHT_POWERS[1])**(blend-1);
  return {blend,gain,fov:2*Math.atan(Math.tan(baseFov*RAD/2)*gain)/RAD};
 }
 // Intersect a straight physical muzzle ray with the plane through the current

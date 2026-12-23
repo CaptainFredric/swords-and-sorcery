@@ -5,13 +5,15 @@
 // the legitimate repair pool while sealed, without creating unlimited repair or free resets.
 import { GAME } from '../src/combat.mjs';
 import { STEEL, STEEL_DAMAGE_RANGES, callSteel, steelMitigate, steelStrength, steelTakes } from '../src/steel.mjs';
-import { SO_FIST_PISTON } from '../src/soFistPiston.mjs';
 
+// The armoured machines' repair is its own figure. (It was once read off the SO-FIST-ICATION's piston: a harder fist is
+// not a longer mend.)
+const ARMOURED_REPAIR = Object.freeze({ minimum: 90, maximum: 120 });
 export const SIEGE_STEEL_REFERENCES = Object.freeze({
   flight: Object.freeze({ minimum: GAME.swordGlance, maximum: GAME.swordDamage }),
   bibye: Object.freeze({ minimum: STEEL_DAMAGE_RANGES['bibye-siege'].min, maximum: STEEL_DAMAGE_RANGES['bibye-siege'].max }),
-  ram: Object.freeze({ minimum: SO_FIST_PISTON.minimum, maximum: SO_FIST_PISTON.maximum }),
-  dragoon: Object.freeze({ minimum: SO_FIST_PISTON.minimum, maximum: SO_FIST_PISTON.maximum * 1.4 }),
+  ram: ARMOURED_REPAIR,
+  dragoon: Object.freeze({ minimum: ARMOURED_REPAIR.minimum, maximum: ARMOURED_REPAIR.maximum * 1.4 }),
 });
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 const EPS = 1e-7;
@@ -41,12 +43,12 @@ export function operatedSiegeSteelMachine(room, p) {
 function parts(m, kind) {
   const all = [];
   if (kind === 'flight') {
-    all.push({ id: 'main', owner: m, key: 'health', maximum: m.maxHealth ?? 250, rank: 6 });
+    all.push({ id: 'main', owner: m, key: 'health', maximum: m.maxHealth ?? 300, rank: 6 });
     all.push({ id: 'rotor', owner: m, key: 'rotorHP', maximum: 100, rank: 0 });
-    all.push({ id: 'braceL', owner: m, key: 'braceLHP', maximum: 80, rank: 4 });
-    all.push({ id: 'braceR', owner: m, key: 'braceRHP', maximum: 80, rank: 4 });
+    all.push({ id: 'braceL', owner: m, key: 'braceLHP', maximum: 100, rank: 4 });
+    all.push({ id: 'braceR', owner: m, key: 'braceRHP', maximum: 100, rank: 4 });
   } else {
-    all.push({ id: 'hull', owner: m, key: 'health', maximum: m.maxHealth ?? (kind === 'bibye' ? 650 : kind === 'dragoon' ? 2200 : 1400), rank: 6 });
+    all.push({ id: 'hull', owner: m, key: 'health', maximum: m.maxHealth ?? (kind === 'bibye' ? 700 : kind === 'dragoon' ? 2200 : 1400), rank: 6 });
     for (const [id, c] of Object.entries(m.components ?? {})) {
       if (kind === 'ram' && id === 'Fist' && m.fistMounted === false) continue;
       const rank = /drive/i.test(id) ? 0 : (/fist|cannons/i.test(id) ? 1 : /stabilizer/i.test(id) ? 2 : /wheel/i.test(id) ? 3 : 4);

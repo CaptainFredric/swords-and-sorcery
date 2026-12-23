@@ -352,6 +352,7 @@ export class InputController {
 
     this.#listen(document, 'wheel', event => {
       if (!event.deltaY || event.target?.closest?.('input, select, textarea, [role=dialog]')) return;
+      if (this.enabled && this.onSiegeWheel?.(event.deltaY < 0)) { event.preventDefault(); return; }
       if (this.selectGaleMode(event.deltaY < 0 ? 'burst' : 'sustained')) event.preventDefault();
     }, { passive: false });
 

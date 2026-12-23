@@ -29,10 +29,10 @@ const healthFraction=(hp,max)=>clamp((Number.isFinite(hp)?hp:0)/max,0,1);
  * trades continuing pressure for a weaker eventual area blast. */
 export function terminalBlastProfile(m){
  const condition=clamp(
-   .46*healthFraction(m?.health,m?.maxHealth||250)
+   .46*healthFraction(m?.health,m?.maxHealth||300)
    +.23*healthFraction(m?.rotorHP,100)
-   +.105*healthFraction(m?.braceLHP,80)
-   +.105*healthFraction(m?.braceRHP,80)
+   +.105*healthFraction(m?.braceLHP,100)
+   +.105*healthFraction(m?.braceRHP,100)
    +.10*healthFraction(m?.flightCharge,m?.maxFlightCharge||100),0,1);
  const lerp=(a,b)=>a+(b-a)*condition;
  return {

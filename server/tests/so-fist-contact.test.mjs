@@ -73,7 +73,7 @@ test('the powered fist and shorter exposed shaft can each strike other siege mac
  const {createBiByeLlista}=await import('../../shared/sim/biByeLlista.mjs');
  for(const armored of [true,false]){
   const s=setup(-20);s.room.biByeLlista=createBiByeLlista({x:0,z:armored?-5.5:-4.5,baseYaw:0});if(!armored)s.b.components.Fist.health=0;fireSoFistication(s.room,s.b,0);run(s,2.6);
-  const hits=s.room.events.filter(e=>e.type==='bibyeDamaged'&&e.source==='so-fist');assert.equal(hits.length,1);assert.ok(hits[0].amount>0&&hits[0].amount<=(armored?110:90));
+  const hits=s.room.events.filter(e=>e.type==='bibyeDamaged'&&e.source==='so-fist');assert.equal(hits.length,1);assert.ok(hits[0].amount>0&&hits[0].amount<=(armored?150:90));
  }
 });
 

@@ -1,4 +1,5 @@
 import { NUMBERS, damageNumberPalette, numberScale, placeNumber, popScale, withCarry } from './damageNumbers.mjs';
+import { Trenches } from './brokenGround.mjs';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { appUrl } from '../appUrl.mjs';
@@ -17,6 +18,7 @@ import { LIGHT_POOL_SIZE, LightPool } from './lightPool.mjs';
 import { createConductDischarge, updateConductAppearance } from './ConductVisuals.mjs';
 import { HealShimmers } from '../worlds/healShimmer.mjs';
 import { BodyFire, FireBurst, warmFireKit, wingsMesh } from '../worlds/fireKit.mjs';
+import { warmVortexTrail } from './vortexBlade.mjs';
 
 const MAX_TRANSIENTS = 260;
 const DAMAGE_NUMBER_BASE_SCALE = 1.22;
@@ -612,18 +614,16 @@ export class Effects {
 
   /**
    * A Sundering blade driven into the ground: broken stone thrown up and a burst of dust where it struck; then each
-   * fissure runs out along the ground at `speed`, drawn as it goes, and the split ground lingers a moment before it
-   * fades. Each is drawn as it hurts: its core (the first `core` metres) a wide dark split, hot down its middle, in a
-   * glow as wide as it catches (`width`), heavy dust and a spit of embers at its head; beyond, the trailing crack a cold
-   * hairline, its glow faint and as narrow as it catches (`trailWidth`), a little dust. fissures: [{ dir: {x, z}, length, core }]
-   * (as the host planned them; without a core, the whole of it is core).
+   * fissure runs out along the ground at `speed` as a trench torn open behind its head (brokenGround.mjs), and stays torn
+   * a while before it closes. Each is drawn as it hurts: its core (the first `core` metres) a wide cut between heaved
+   * lips of turf, hot at the bottom, in a glow as wide as it catches (`width`); beyond, the trailing crack a hairline as
+   * narrow as it catches (`trailWidth`). steel: a Steel-infused Disaster's (1 Half, 2 Full: white heat, held to the end).
+   * fissures: [{ dir: {x, z}, length, core }] (as the host planned them; without a core, the whole of it is core).
    */
-  rupture(origin, fissures, { speed = 8.5, lastsSec = 2.5, width = 0.55, trailWidth = 0.4 } = {}) {
+  rupture(origin, fissures, { speed = 8.5, lastsSec = 2.5, width = 0.55, trailWidth = 0.4, steel = 0 } = {}) {
     // the ground stays torn (no sprinting over it for anyone but whoever split it) until every fissure has stopped and
     // `lastsSec` more has passed: for that long the crack is seen to be live (a dull ember light in it, the torn
     // strip either side of it); then it settles and fades, and is only ground again
-    const activeSec = Math.max(...fissures.map((fissure) => fissure.length), 0) / speed + lastsSec;
-    const settleSec = 0.7;
     const at = { x: origin.x, y: origin.y, z: origin.z };
     const stones = [this.#basicMaterial(0x6d655a), this.#basicMaterial(0x8e8574), this.#basicMaterial(0x4f4a43)];
     for (let i = 0, n = this.#many(16); i < n; i += 1) {
@@ -635,11 +635,6 @@ export class Effects {
     }
     for (let i = 0, n = this.#many(6); i < n; i += 1) this.#dust(at, { size: 1.6, rise: 1.1, life: 0.9 });
     this.#flashLight({ x: at.x, y: at.y + 0.3, z: at.z }, 0xffb070, 3, 0.18, 5);
-    // (the core's split dark and deep; the trailing crack only a line scratched in the turf)
-    const splitMaterial = new THREE.MeshBasicMaterial({ color: 0x160e09, transparent: true, opacity: 0.9, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, side: THREE.DoubleSide });
-    // (the glow is brightest on the crack's line and dies away to nothing at the edge of the ground it catches)
-    const glowMaterial = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, side: THREE.DoubleSide });
-    const EMBER = [1, 0.48, 0.16];
     // a rupture opened on ground another is still glowing on takes its light over (the cracks stay; the light does not
     // pile up into a blaze under a held Sunder)
     const here = { x: at.x, z: at.z, superseded: false };
@@ -648,138 +643,28 @@ export class Effects {
       return !other.superseded && !other.done;
     });
     this.ruptureGlows.push(here);
-    const handedOver = (mesh, age) => {
-      if (!here.superseded) return 1;
-      mesh.userData.handedOverAt ??= age;
-      return Math.max(0, 1 - (age - mesh.userData.handedOverAt) / 0.3);
-    };
-    const STEP = 0.3;
-    for (const [index, fissure] of fissures.entries()) {
-      const core = Math.min(fissure.length, fissure.core ?? fissure.length);
-      const across = { x: -fissure.dir.z, z: fissure.dir.x };
-      const segments = Math.max(2, Math.round(fissure.length / STEP));
-      // its one jagged path (the core and the crack beyond it are one split), and how wide it is split along it. Each
-      // arm's jag is its own and the same every time (a slam on the same ground opens the same crack again, rather
-      // than smearing a new one beside it)
-      const path = [];
-      let wander = 0;
-      let seed = 0x9e3779b9 ^ (index * 0x85ebca6b);
-      const jag = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 0x100000000; };
-      for (let k = 0; k <= segments; k += 1) {
-        if (k) wander = Math.max(-0.2, Math.min(0.2, wander + (jag() - 0.5) * 0.16));
-        const d = (k / segments) * fissure.length;
-        path.push({ d, x: at.x + fissure.dir.x * d + across.x * wander, z: at.z + fissure.dir.z * d + across.z * wander });
-      }
-      const halfWidth = (d) => {
-        if (d <= core) return 0.11 - 0.03 * (d / Math.max(core, 1e-6));
-        // (the split pinches to a hairline over half a metre past the core)
-        const pinch = Math.min(1, (d - core) / 0.5);
-        const thin = 0.028 - 0.016 * ((d - core) / Math.max(fissure.length - core, 1e-6));
-        return 0.08 + (thin - 0.08) * pinch;
-      };
-      const ribbon = (y, half) => {
-        const positions = new Float32Array(segments * 18);
-        for (let k = 1; k <= segments; k += 1) {
-          const a = path[k - 1], b = path[k], wa = half(a.d), wb = half(b.d);
-          [[a, -wa], [b, -wb], [b, wb], [a, -wa], [b, wb], [a, wa]]
-            .forEach(([p, w], j) => positions.set([p.x + across.x * w, y, p.z + across.z * w], ((k - 1) * 6 + j) * 3));
+    const trenches = new Trenches(at, fissures, { speed, lastsSec, width, trailWidth, steel: steel >= 1, held: steel >= 2, density: this.#many(20) / 20 });
+    const crowd = fissures.length > 6 ? 0.5 : 1;
+    let handedOverAt = null, dustAt = 0, sparkAt = 0;
+    this.#addTransient(trenches.group, {
+      life: trenches.life, essential: true, onEnd: () => { here.done = true; trenches.dispose(); },
+      tick: (age) => {
+        if (here.superseded) handedOverAt ??= age;
+        trenches.update(age, handedOverAt === null ? 1 : Math.max(0, 1 - (age - handedOverAt) / 0.3));
+        if (age >= trenches.activeSec) here.done = true;
+        // at each running head: in the core, heavy dust and a spit of embers; out on the trailing crack, a little dust
+        const d = age * speed, dust = age >= dustAt, spark = age >= sparkAt;
+        if (d > trenches.longest || !(dust || spark)) return;
+        if (dust) dustAt = age + 0.07;
+        if (spark) sparkAt = age + 0.13;
+        for (const fissure of fissures) {
+          if (d > fissure.length || Math.random() > crowd) continue;
+          const head = { x: at.x + fissure.dir.x * d, y: at.y, z: at.z + fissure.dir.z * d }, inCore = d <= (fissure.core ?? fissure.length);
+          if (dust && (inCore || Math.random() < 0.5)) this.#dust(head, inCore ? { size: 1.25, rise: 1.0, life: 0.6 } : { size: 0.55, rise: 0.45, life: 0.4 });
+          if (spark && inCore) this.sparks({ x: head.x, y: head.y + 0.05, z: head.z }, steel ? 0xe8f2ff : 0xff9a40, 3);
         }
-        const geometry = new THREE.BufferGeometry();
-        geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-        geometry.setDrawRange(0, 0);
-        return geometry;
-      };
-      // a band either side of the path, its light at the line and none at its edges (12 vertices a segment)
-      const glowRibbon = (y, half) => {
-        const positions = new Float32Array(segments * 36);
-        const colors = new Float32Array(segments * 36);
-        for (let k = 1; k <= segments; k += 1) {
-          const a = path[k - 1], b = path[k], wa = half(a.d), wb = half(b.d);
-          const corners = [[a, -wa, 0], [b, -wb, 0], [b, 0, 1], [a, -wa, 0], [b, 0, 1], [a, 0, 1],
-            [a, 0, 1], [b, 0, 1], [b, wb, 0], [a, 0, 1], [b, wb, 0], [a, wa, 0]];
-          corners.forEach(([p, w, lit], j) => {
-            positions.set([p.x + across.x * w, y, p.z + across.z * w], ((k - 1) * 12 + j) * 3);
-            colors.set(EMBER.map((c) => c * lit), ((k - 1) * 12 + j) * 3);
-          });
-        }
-        const geometry = new THREE.BufferGeometry();
-        geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-        geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-        geometry.setDrawRange(0, 0);
-        return geometry;
-      };
-      const runSec = fissure.length / speed;
-      const coreSegments = Math.round((core / fissure.length) * segments);
-      const shown = (age) => Math.ceil(Math.min(1, age / runSec) * segments);
-      // (no glow where the arms all meet at the blow: there it would only pile up; the blow has its own flash)
-      const glowFrom = Math.min(coreSegments, Math.ceil(0.5 / (fissure.length / segments)));
-      // the glow: over the core as wide as the core catches, bright; over the trailing crack as narrow as it catches,
-      // and faint (the strength of the light is the strength of the bite)
-      const glowGeometry = glowRibbon(at.y + 0.012, () => width);
-      const glow = new THREE.Mesh(glowGeometry, glowMaterial.clone());
-      glow.renderOrder = 1;
-      const trailGlowGeometry = glowRibbon(at.y + 0.012, () => trailWidth);
-      const trailGlow = new THREE.Mesh(trailGlowGeometry, glowMaterial.clone());
-      trailGlow.renderOrder = 1;
-      const splitGeometry = ribbon(at.y + 0.015, halfWidth);
-      const split = new THREE.Mesh(splitGeometry, splitMaterial.clone());
-      split.renderOrder = 2;
-      // the core's seam: the split is hot down its middle (only the core: the trailing crack is cold), cooling as it lies
-      const seamGeometry = glowRibbon(at.y + 0.018, (d) => halfWidth(d) * 0.5);
-      const seam = new THREE.Mesh(seamGeometry, glowMaterial.clone());
-      seam.renderOrder = 3;
-      const phase = Math.random() * 6;
-      const live = (age) => (age < activeSec ? 1 : Math.max(0, 1 - (age - activeSec) / (settleSec * 0.5)));
-      this.#addTransient(glow, {
-        life: activeSec + settleSec, own: true, ownGeometry: true,
-        tick: (age) => {
-          glowGeometry.setDrawRange(glowFrom * 12, Math.max(0, Math.min(shown(age), coreSegments) - glowFrom) * 12);
-          glow.material.opacity = (0.32 + 0.08 * Math.sin(age * 5.2 + phase)) * live(age) * handedOver(glow, age);
-          if (age >= activeSec + settleSec * 0.5) here.done = true;
-        },
-      });
-      this.#addTransient(trailGlow, {
-        life: activeSec + settleSec, own: true, ownGeometry: true,
-        tick: (age) => {
-          const n = shown(age);
-          trailGlowGeometry.setDrawRange(coreSegments * 12, Math.max(0, n - coreSegments) * 12);
-          trailGlow.material.opacity = (0.1 + 0.03 * Math.sin(age * 5.2 + phase)) * live(age) * handedOver(trailGlow, age);
-        },
-      });
-      this.#addTransient(seam, {
-        life: activeSec + settleSec, own: true, ownGeometry: true,
-        tick: (age) => {
-          seamGeometry.setDrawRange(0, Math.min(shown(age), coreSegments) * 12);
-          const cooling = 1 - 0.55 * Math.min(1, age / activeSec);
-          seam.material.opacity = (0.85 + 0.15 * Math.sin(age * 7.1 + phase)) * cooling * live(age) * handedOver(seam, age);
-        },
-      });
-      let dustAt = 0, sparkAt = 0;
-      this.#addTransient(split, {
-        life: activeSec + settleSec, own: true, ownGeometry: true, essential: true,
-        tick: (age) => {
-          const reached = Math.min(1, age / runSec);
-          splitGeometry.setDrawRange(0, shown(age) * 6);
-          // live: the split dark and whole; settled: it closes over and fades
-          split.material.opacity = 0.9 * (age < activeSec ? 1 : Math.max(0, 1 - (age - activeSec) / settleSec));
-          if (reached >= 1) return;
-          // at the running head: in the core, heavy dust and a spit of embers; out on the trailing crack, a little dust
-          const d = reached * fissure.length;
-          const head = { x: at.x + fissure.dir.x * d, y: at.y, z: at.z + fissure.dir.z * d };
-          const inCore = d <= core;
-          if (age >= dustAt) {
-            dustAt = age + (inCore ? 0.06 : 0.12);
-            this.#dust(head, inCore ? { size: 1.25, rise: 1.0, life: 0.6 } : { size: 0.55, rise: 0.45, life: 0.4 });
-          }
-          if (inCore && age >= sparkAt) {
-            sparkAt = age + 0.13;
-            this.sparks({ x: head.x, y: head.y + 0.05, z: head.z }, 0xff9a40, 3);
-          }
-        },
-      });
-    }
-    splitMaterial.dispose();
-    glowMaterial.dispose();
+      },
+    });
   }
 
   /**
@@ -1332,6 +1217,8 @@ export class Effects {
     group.add(this.warmBlast);
     this.warmFires ??= warmFireKit();
     group.add(this.warmFires);
+    this.warmVortex ??= warmVortexTrail();
+    group.add(this.warmVortex);
     group.add(new THREE.Sprite(this.windPuffMaterial));
     group.add(new THREE.Mesh(this.windStreakGeometry, this.windMaterial));
     group.add(new THREE.Sprite(this.dustMaterials.get('earth')));
@@ -1959,10 +1846,8 @@ export class Effects {
     const at = new THREE.Vector3(point.x, point.y, point.z);
     this.#flashLight(point, 0xff9a44, 36, 0.3, 9);
     if (mine) this.#cameraFlash(0xffb768, 0.12, 1.1);
-    const glow = new THREE.Mesh(this.blastGeometry, this.#spellMaterials('fireball').blast);
-    glow.position.copy(at);
-    glow.scale.setScalar(0.5);
-    this.#addTransient(glow, { life: 0.18, expand: 16, fade: true });
+    // (a low roll of flame off his feet, thrown out under the blade)
+    this.fireBurst('vortex', { x: point.x, y: point.y - 1, z: point.z }, { radius: 1.7, power: 0.3, low: true });
     for (let i = 0, n = this.#many(26); i < n; i += 1) {
       const angle = (i / 26) * Math.PI * 2 + Math.random() * 0.2;
       const spark = new THREE.Mesh(this.hotSparkGeometry, this.#basicMaterial(i % 3 ? 0xffb347 : 0xfff0c4));

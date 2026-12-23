@@ -7,7 +7,7 @@ function setup(mode='PRACTICE'){const room=new RoomManager().createSoloRoom(mode
 function existing(s){s.room.biByeLlista=createBiByeLlista({id:'old',x:0,z:-6,baseYaw:0});return s.room.biByeLlista;}
 test('Practice begins empty; build is validated once ahead of the player with fresh systems',()=>{
  const s=setup();assert.equal(s.room.biByeLlista,null);assert.deepEqual(s.command('practiceBuildBiBye'),{});const b=s.room.biByeLlista;
- assert.ok(b&&b.z<=-5&&b.z>=-7);assert.ok(Math.abs(b.x)<1);assert.equal(b.health,650);assert.equal(b.mainBoltLoaded,true);assert.equal(b.coupling,'INDEPENDENT');assert.equal(b.weaponFocus,'UPPER');assert.equal(b.speed,0);assert.ok(b.smallBoltReadyAt<=1);
+ assert.ok(b&&b.z<=-5&&b.z>=-7);assert.ok(Math.abs(b.x)<1);assert.equal(b.health,700);assert.equal(b.mainBoltLoaded,true);assert.equal(b.coupling,'INDEPENDENT');assert.equal(b.weaponFocus,'UPPER');assert.equal(b.speed,0);assert.ok(b.smallBoltReadyAt<=1);
  assert.ok(s.command('practiceBuildBiBye').rejected);assert.equal(s.room.biByeLlista,b);assert.equal(s.room.events.filter(e=>e.type==='bibyeConstructed').length,1);
 });
 test('invalid terrain, foreign player and multiplayer construction leave state untouched',()=>{
@@ -19,7 +19,7 @@ test('rebuild replaces one instance atomically and preserves unrelated Practice 
  const s=setup(),old=existing(s);old.health=15;old.components.Wheel_FL.health=0;s.p.health=37;s.p.spell='frostfire';s.p.prowess=80;
  s.room.projectiles.set('ordinary',{id:'ordinary'});s.room.bibyeProjectiles.set('old-bolt',{ballistaId:old.id});
  assert.deepEqual(s.command('practiceRebuildBiBye',3),{});const b=s.room.biByeLlista;
- assert.notEqual(b.id,old.id);assert.equal(b.x,old.x);assert.equal(b.z,old.z);assert.equal(b.health,650);assert.equal(b.components.Wheel_FL.health,120);assert.equal(s.p.health,37);assert.equal(s.p.spell,'frostfire');assert.equal(s.p.prowess,80);assert.ok(s.room.projectiles.has('ordinary'));assert.equal(s.room.bibyeProjectiles.size,0);
+ assert.notEqual(b.id,old.id);assert.equal(b.x,old.x);assert.equal(b.z,old.z);assert.equal(b.health,700);assert.equal(b.components.Wheel_FL.health,120);assert.equal(s.p.health,37);assert.equal(s.p.spell,'frostfire');assert.equal(s.p.prowess,80);assert.ok(s.room.projectiles.has('ordinary'));assert.equal(s.room.bibyeProjectiles.size,0);
 });
 test('dismantling after Shot I cancels administrative pending release and restores safe personal control',()=>{
  const s=setup(),old=existing(s);s.p.position={x:0,y:0,z:-4};mountBiByeLlista(old,s.p,1);Object.assign(old,{mode:'DEPLOYED',coupling:'FIRING',state:'FIRING',firedAt:1,firingOperatorId:s.p.id,upperReleasedAt:1.45,mainReleasedAt:null,mainBoltLoaded:true});
@@ -36,7 +36,7 @@ test('occupied vehicle administration rejects another human and rejects unsafe d
  assert.ok(s.command('practiceRebuildBiBye').rejected);assert.equal(s.room.biByeLlista,old);
 });
 test('blocked rebuild preserves the old wreck and no hidden colliders survive dismantling',()=>{
- const s=setup(),old=existing(s);damageBiByeLlista(s.room,old,650,'enemy','sword',1);s.room.world.floors=[];
+ const s=setup(),old=existing(s);damageBiByeLlista(s.room,old,700,'enemy','sword',1);s.room.world.floors=[];
  assert.ok(s.command('practiceRebuildBiBye').rejected);assert.equal(s.room.biByeLlista,old);assert.equal(old.mode,'DESTROYED');
  assert.deepEqual(s.command('practiceDismantleBiBye'),{});assert.equal(serializeSnapshot(s.room,2).bibyeBallista,null);
 });

@@ -4,7 +4,7 @@ import {Room} from '../../shared/sim/Room.mjs';
 import {stepRoom} from '../../shared/sim/combat.mjs';
 import {fieldContact,fieldStrength,fieldSeconds,airFieldSeconds}
  from '../../shared/src/oneHitStatus.mjs';
-import {galeFrostWakeEnabled,galeFrostWakeRadius,closestWakePoint}
+import {waveTrailEnabled,galeFrostWakeRadius,closestWakePoint}
  from '../../shared/src/oneHitTrail.mjs';
 import {serializeSnapshot} from '../../shared/sim/wire.mjs';
 const DT=1/30;
@@ -91,7 +91,8 @@ test('the lingering wake is genuinely volumetric; Fire widens it but not infinit
  assert.equal(fieldContact(widened,{x:7,y:15,z:0}),0,'high/low spaces are safe when outside the 3D capsule');
  const near=closestWakePoint(widened.trailPoints,{x:5,y:8,z:0});
  assert.equal(near.y,1);
- assert.equal(galeFrostWakeEnabled({gale:2,frost:0}),false);
- assert.equal(galeFrostWakeEnabled({gale:1,frost:2}),false);
- assert.equal(galeFrostWakeEnabled({gale:2,frost:1}),true);
+ assert.equal(waveTrailEnabled({gale:2,frost:0}),false);
+ for(const e of ['fire','lightning','steel'])assert.equal(waveTrailEnabled({gale:2,[e]:1}),true,e+' leaves a trail of its own');
+ assert.equal(waveTrailEnabled({gale:1,frost:2}),false);
+ assert.equal(waveTrailEnabled({gale:2,frost:1}),true);
 });

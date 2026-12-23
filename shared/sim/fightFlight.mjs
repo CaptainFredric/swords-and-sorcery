@@ -20,7 +20,7 @@ import {flightRepeaterAim,FLIGHT_REPEATER} from '../src/flightRepeaterAim.mjs';
 
 export const FIGHT_FLIGHT = Object.freeze({
   radius:.88,height:2.65,crouchHeight:2.15,rotorRadius:1.32,
-  chargeMax:100,energyMax:100,mainHP:250,rotorHP:100,braceHP:80,
+  chargeMax:100,energyMax:100,mainHP:300,rotorHP:100,braceHP:100,
   hoverCost:8,climbCost:15,descentRecharge:5,groundSpeed:5.5,sprintSpeed:9.3,
   neutralStabilizeSec:1.05,neutralDescentSpeed:1.2,
   neutralBobMetres:.20,neutralBobHz:.80,bobVelocity:.56,verticalResponse:5.8,
@@ -48,8 +48,8 @@ export function createFightFlight({x=0,y=0,z=0,heading=0,id=null,lifecycleId=nul
   return {id:id??'fight-flight-1',lifecycleId:lifecycleId??id??'fight-flight-1',
     class:'fight-and-flight',kind:'flight',type:'fight-and-flight',
     operatorId:null,team,x,y,z,heading,position:{x,y,z},velocity:{x:0,y:0,z:0},
-    mode:'GROUNDED',crouched:false,grounded:true,health:250,maxHealth:250,
-    rotorHP:100,braceLHP:80,braceRHP:80,rotorAngle:0,rotorAngularVelocity:0,rotorEpisodes:{},lastRotorDelta:0,
+    mode:'GROUNDED',crouched:false,grounded:true,health:FIGHT_FLIGHT.mainHP,maxHealth:FIGHT_FLIGHT.mainHP,
+    rotorHP:FIGHT_FLIGHT.rotorHP,braceLHP:FIGHT_FLIGHT.braceHP,braceRHP:FIGHT_FLIGHT.braceHP,rotorAngle:0,rotorAngularVelocity:0,rotorEpisodes:{},lastRotorDelta:0,
     rotorEnergy:100,flightCharge:100,maxFlightCharge:100,
     rotorPowered:false,rotorBrakeHeld:false,rotorTargetRPM:0,rotorRPM:0,
     rotorSpinupAcceleration:90,rotorSpindownAcceleration:65,rotorLiftAuthority:0,

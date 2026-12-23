@@ -499,6 +499,7 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
       ultimateKnight: p.ultimateKnight ? {selection:p.ultimateKnight.selection,
         behavior:p.ultimateKnight.behavior,stages:{...p.ultimateKnight.stages}}:null,
       oneHitFrostSlow: p.oneHitFrostSlow ? { ...p.oneHitFrostSlow } : null,
+      ...(p.oneHitTrailHold ? { oneHitTrailHold: { ...p.oneHitTrailHold } } : {}),
       oneHitFrozenUntil: p.oneHitFrozenUntil ?? -Infinity,
       ultimate: p.ultimate ?? null,
       ...(disasterWaves.has(p.id)?{oneHitWaveId:disasterWaves.get(p.id)}:{}),
@@ -591,7 +592,7 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
     })),
     dragOonSuppressionZones: (room.dragOonSuppressionZones ?? []).map(z => ({
       id: z.id, machineId: z.machineId, ownerId: z.ownerId, team: z.team ?? null,
-      center: z.center, radius: z.radius, bornAt: z.bornAt, expiresAt: z.expiresAt, intensity: z.intensity ?? 1, touchedAt: z.touchedAt ?? z.bornAt,
+      center: z.center, radius: z.radius, bornAt: z.bornAt, expiresAt: z.expiresAt, intensity: z.intensity ?? 1, layers: z.layers ?? 1, touchedAt: z.touchedAt ?? z.bornAt,
     })),
     dragOonEmbers: (room.dragOonEmbers ?? []).map(e => ({
       id: e.id, center: e.center, fromY: e.fromY, radius: e.radius, bornAt: e.bornAt, landsAt: e.landsAt, expiresAt: e.expiresAt,

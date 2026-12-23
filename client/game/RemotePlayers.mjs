@@ -29,6 +29,7 @@ import { STEEL_RIPPLE, createSteelSheen } from './steelSheen.mjs';
 import { joinPlates } from './knightDraws.mjs';
 import { createSunderBlade } from './sunderBlade.mjs';
 import { VORTEX_BLADES, createVortexBlade } from './vortexBlade.mjs';
+import { VORTEX_BODY, unwound, vortexLean, vortexUnwind } from './vortexBody.mjs';
 import { createWhirlBlade } from './whirlBlade.mjs';
 import { createChivalryBlade } from './chivalryBlade.mjs';
 import { createCutTrail, cutDrawn } from './cutTrail.mjs';
@@ -993,15 +994,19 @@ export class RemotePlayers {
     const staggeredAsleep = Boolean(pb.restlessAsleep) && (finale?.kind !== 'sundown' || finaleElapsed >= sleepOffset);
     if (staggeredAsleep && !Number.isFinite(d.restlessSleepAt)) d.restlessSleepAt = serverNow;
     if (!staggeredAsleep) d.restlessSleepAt = null;
-    const state = staggeredAsleep ? 'restless-sleep' : resolveSpellbladeState(pb, serverNow, d.castPoseUntil, d.castPoseStartAt);
+    let state = staggeredAsleep ? 'restless-sleep' : resolveSpellbladeState(pb, serverNow, d.castPoseUntil, d.castPoseStartAt);
     // a Blazing Vortex turns the whole knight: one gathering turn as it is lit, then round with its blade
     const spin = pb.alive && pb.ultimateState?.id === 'vortex' ? pb.ultimateState : null;
     const spinning = spin && serverNow >= spin.commitAt && Number.isFinite(spin.angle);
     // (turned so that the sword seen is the blade that cuts: by where the held sword points in the knight's own frame)
     const held = d.vortexBladeYaw ?? 0;
+    let winding = null;
+    d.vortexLeanShare = Math.max(0, Math.min(1, (d.vortexLeanShare ?? 0) + (spinning ? dt / 0.4 : -dt / 0.3)));
     if (spinning) {
       const angle = vortexAngle(spin, serverNow);
       shell.root.rotation.y = angle - held;
+      d.vortexSpun = { yaw: shell.root.rotation.y, at: serverNow, rate: spin.rate };
+      d.vortexUnwind = null;
       // (its beat, once a turn)
       const turn = Math.floor(angle / (2 * Math.PI));
       if (turn !== d.vortexTurn) {
@@ -1013,7 +1018,15 @@ export class RemotePlayers {
       const levelled = Math.max(0, Math.min(1, (share - VORTEX_LEVEL_FROM) / (1 - VORTEX_LEVEL_FROM)));
       shell.root.rotation.y = d.yaw + vortexWindup(spin, serverNow) - held * levelled * levelled * (3 - 2 * levelled);
       d.vortexTurn = null;
+      d.vortexSpun = d.vortexUnwind = null;
     } else {
+      // the spin run out: he comes on round to face his aim, slowing (unless he was struck out of it, or is at
+      // something else already)
+      if (d.vortexSpun && serverNow - d.vortexSpun.at < 0.3 && pb.alive) d.vortexUnwind = vortexUnwind(d.vortexSpun.yaw + d.vortexSpun.rate * Math.max(0, serverNow - d.vortexSpun.at), d.vortexSpun.rate, d.yaw, serverNow);
+      d.vortexSpun = null;
+      winding = pb.alive && ['idle', 'run', 'sprint', 'air', 'vortex'].includes(state) ? unwound(d.vortexUnwind, serverNow) : null;
+      if (!winding) d.vortexUnwind = null;
+      else shell.root.rotation.y = winding.yaw + (d.yaw - (d.vortexUnwind.aim ??= d.yaw)) * winding.share;
       // The Disaster's full-body turn ends at 2π, facing precisely where
       // the authoritative strike is aimed. The camera never inherits it.
       // (Argon's authored Disaster clips turn the body themselves, twice, about its own feet: the procedural turn is
@@ -1022,6 +1035,8 @@ export class RemotePlayers {
         shell.root.rotation.y = d.yaw + disasterBodyTurn(pb.ultimateState, serverNow);
       d.vortexTurn = null;
     }
+
+    if (winding && winding.share < VORTEX_BODY.levelFor) state = 'vortex';
 
     // The white-flag defeat: a fallen knight still on his feet faces the enemy beside him and "fights" it.
     let flagFoe = null;
@@ -1281,7 +1296,7 @@ export class RemotePlayers {
       }
       // a Vortex: the blade lit (the star at its point first), and the arc of fire it draws as it goes round
       const share = spin ? 1 - (spin.commitAt - serverNow) / ULTIMATES.vortex.startupSec : 0;
-      const lit = Boolean(spin) && (spinning || share >= VORTEX_LIT_FROM);
+      const lit = Boolean(spin) && (spinning || share >= VORTEX_LIT_FROM) || Boolean(winding && winding.share < 0.3);
       if (spin || shell.vortexBlade) {
         if (shell.vortexBladeOf !== shell.visualInstance) {
           shell.vortexBlade?.dispose();
@@ -1300,7 +1315,7 @@ export class RemotePlayers {
         if (spinning && !d.vortexSpinning) shell.vortexBlade.flash(nowMs / 1000);
         d.vortexSpinning = Boolean(spinning);
         shell.vortexBlade.set(d.vortexFire, nowMs / 1000, {
-          swinging: Boolean(spinning) || share >= VORTEX_TRAIL_FROM,
+          swinging: Boolean(spinning) || share >= VORTEX_TRAIL_FROM || Boolean(winding && winding.share < VORTEX_BODY.levelFor),
           gather: spin && !lit ? Math.max(0, Math.min(1, share / VORTEX_LIT_FROM)) : 0,
           spinning: Boolean(spinning),
         });
@@ -1351,7 +1366,8 @@ export class RemotePlayers {
       const phase = (d.swayPhase ??= Math.random() * 6);
       const rock = (unsteady > 0 ? Math.sin(nowMs / 1000 * 5.3 + phase) * 0.06 * unsteady : 0)
         + (dizzy > 0 ? Math.sin(nowMs / 1000 * 6.6 + phase) * 0.11 * dizzy : 0);
-      turnOver(shell.visualInstance.root, d.body, d.leaning, { x: dizzy > 0 ? Math.cos(nowMs / 1000 * 4.9 + phase) * 0.05 * dizzy : 0, z: rock });
+      const top = d.vortexLeanShare > 0 && pb.alive ? vortexLean(nowMs / 1000, pb.velocity, shell.root.rotation.y, d.vortexLeanShare) : null;
+      turnOver(shell.visualInstance.root, d.body, d.leaning, { x: (dizzy > 0 ? Math.cos(nowMs / 1000 * 4.9 + phase) * 0.05 * dizzy : 0) + (top?.x ?? 0), z: rock + (top?.z ?? 0) });
     }
 
     const glowAge = (nowMs - (shell.hitGlowAt ?? -Infinity)) / 1000;

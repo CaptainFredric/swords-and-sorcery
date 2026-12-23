@@ -32,7 +32,7 @@ test('a guarding grounded pilot blocks the blade that would have struck the brac
  swing(room,attacker);
  assert.ok(room.events.some(e=>e.type==='block'&&e.defenderId===pilot.id),'the pilot\'s guard meets the blow');
  assert.equal(componentHits(room).length,0,'the brace is not struck through a guard that met the blade');
- assert.equal(m.braceLHP,80);
+ assert.equal(m.braceLHP,100);
  assert.equal(pilot.health,100);
  assert.ok(pilot.guardStamina<stamina,'the guard pays its ordinary cost');
 });
@@ -55,7 +55,7 @@ test('a spent pilot guard breaks as any guard does, and still spares the machine
  swing(room,attacker);
  assert.ok(room.events.some(e=>e.type==='guardBreak'&&e.defenderId===pilot.id));
  assert.equal(pilot.guarding,false);
- assert.equal(m.braceLHP,80);
+ assert.equal(m.braceLHP,100);
 });
 
 test('without a guard the brace takes the blow, as before',()=>{

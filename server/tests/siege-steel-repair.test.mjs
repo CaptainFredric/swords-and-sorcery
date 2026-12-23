@@ -5,7 +5,6 @@ import {createFightFlight} from '../../shared/sim/fightFlight.mjs';
 import {damageFightFlight} from '../../shared/sim/fightFlightComponents.mjs';
 import {createBiByeLlista,damageBiByeLlista,BI_BYE_LLISTA_CONFIG} from '../../shared/sim/biByeLlista.mjs';
 import {createSoFistication,damageSoFistication,SO_FIST} from '../../shared/sim/soFistication.mjs';
-import {SO_FIST_PISTON} from '../../shared/src/soFistPiston.mjs';
 import {STEEL_DAMAGE_RANGES,steelStrength,STEEL} from '../../shared/src/steel.mjs';
 import {tryCastSpell,tryCastOrGauntlet,castPreparedSpell,stepRoom} from '../../shared/sim/combat.mjs';
 import {applyRoomCommand,serializeSnapshot} from '../../shared/sim/wire.mjs';
@@ -84,10 +83,10 @@ test('damaged eligible components share one budget with critically damaged rotor
  assert.equal(x.m.braceLHP,18,'no second full budget on brace');
 });
 test('zero-health rotor and braces stay broken; healthy components never overheal',()=>{
- const x=setup();x.m.health=249;x.m.rotorHP=0;x.m.braceLHP=0;x.m.braceRHP=80;
+ const x=setup();x.m.health=299;x.m.rotorHP=0;x.m.braceLHP=0;x.m.braceRHP=100;
  cast(x);heal(x);
- assert.equal(x.m.health,250);
- assert.equal(x.m.rotorHP,0);assert.equal(x.m.braceLHP,0);assert.equal(x.m.braceRHP,80);
+ assert.equal(x.m.health,300);
+ assert.equal(x.m.rotorHP,0);assert.equal(x.m.braceLHP,0);assert.equal(x.m.braceRHP,100);
  assert.ok(x.m.siegeSteel.healed<=1.0000001);
  const y=setup();cast(y);heal(y);
  assert.equal(y.m.siegeSteel.healed,0);
@@ -97,18 +96,18 @@ test('Bi-Bye-llista uses actual heavy bolt 55–85 and includes wheels and stabi
  assert.equal(SIEGE_STEEL_REFERENCES.bibye.minimum,STEEL_DAMAGE_RANGES['bibye-siege'].min);
  assert.equal(SIEGE_STEEL_REFERENCES.bibye.maximum,BI_BYE_LLISTA_CONFIG.shotII.directDamage);
  const all=machineSteelParts(x.m,'bibye');
- assert.equal(all.find(c=>c.id==='hull').maxHealth,650);
+ assert.equal(all.find(c=>c.id==='hull').maxHealth,700);
  assert.ok(all.some(c=>c.id.toLowerCase().includes('wheel')));
  assert.ok(all.some(c=>c.id.toLowerCase().includes('stabilizer')));
  cast(x);heal(x);
  assert.ok(Math.abs(x.m.health-435)<1e-6);
  assert.ok(Math.abs(x.m.siegeSteel.healed-85)<1e-6);
 });
-test('SO-FIST-ICATION repairs 90–120 from its armored piston, not a nine-point gauntlet',()=>{
+test('SO-FIST-ICATION repairs 90–120, however hard its fist has come to hit',()=>{
  const x=setup('ram');x.m.health=950;
- assert.equal(SIEGE_STEEL_REFERENCES.ram.minimum,SO_FIST_PISTON.minimum);
- assert.equal(SIEGE_STEEL_REFERENCES.ram.maximum,SO_FIST_PISTON.maximum);
- assert.equal(SO_FIST.piston.maximum,120);
+ assert.equal(SIEGE_STEEL_REFERENCES.ram.minimum,90);
+ assert.equal(SIEGE_STEEL_REFERENCES.ram.maximum,120);
+ assert.equal(SO_FIST.piston.maximum,150);
  assert.equal(machineSteelParts(x.m,'ram').find(p=>p.id==='hull').maxHealth,1400);
  assert.equal(machineSteelParts(x.m,'ram').find(p=>p.id==='Fist').maxHealth,500);
  assert.equal(machineSteelParts(x.m,'ram').find(p=>p.id==='Drive').maxHealth,250);
@@ -266,8 +265,8 @@ test('post-expiry damage never retroactively unlocks the forfeited bonus',()=>{
  const x=setup();cast(x);stepSiegeSteel(x.room,x.m,6);
  damageFightFlight(x.room,x.m,30,null,'sword',11.01,{componentId:'main'});
  assert.equal(x.m.siegeSteel.bonusHealed,0);
- assert.equal(x.m.health,220);
- stepSiegeSteel(x.room,x.m,20);assert.equal(x.m.health,220);
+ assert.equal(x.m.health,270);
+ stepSiegeSteel(x.room,x.m,20);assert.equal(x.m.health,270);
 });
 test('reserved bonus restores a damaged rotor at expiry and does not multiply per component',()=>{
  const x=setup();x.m.health=210;x.m.rotorHP=15;x.m.braceLHP=42;

@@ -14,8 +14,6 @@ export function biByeRecipe(kind,rand=Math.random){
   settle:[noise(230,.25,.2),thud(100,.22,.25),...ticks(3,.07,950,.08)],
   catch:[noise(2150,.04,.3),thud(180,.11,.35),ring(rand,420,{decay:.23,gain:.07,partials:3})],
   wood,metal,wheel:[...wood,...ticks(3,.05,750,.10)],stabilizer:[...metal,noise(340,.22,.3)],
-  failure:[...wood,noise(1200,.18,.28),...ticks(5,.07,1700,.16),thud(70,.45,.55,.06)],
-  wreck:[noise(380,.65,.62),noise(1700,.3,.3),thud(58,.8,.8),...ticks(7,.09,1300,.18)],
   creak:[noise(260,.28,.13,0,'bandpass',5),noise(380,.21,.10,.06,'bandpass',7)],
   latch:[noise(2200,.025,.21),thud(240,.08,.25)],
   delay:[noise(2800,.02,.13),ring(rand,580,{decay:.15,gain:.035,partials:2}),...ticks(3,.06,2500,.055)],
@@ -27,7 +25,7 @@ export function biByeRecipe(kind,rand=Math.random){
   sharpTurn:bibyeSharpTurnRecipe(rand).layers,
   siegeImpact:[...wood,noise(2200,.09,.38),thud(72,.35,.55)],
  };
- return {tag:kind,layers:recipes[kind]??wood,reverb:kind==='shotII'?.32:kind==='wreck'?.4:.16};
+ return {tag:kind,layers:recipes[kind]??wood,reverb:kind==='shotII'?.32:.16};
 }
 // Two seconds of wood rumble and irregular metal contact, with no engine tone.
 // The closed seam and bounded sample amplitude permit quiet continuous looping.
@@ -124,11 +122,11 @@ export class BiByeSound {
   if(event.type==='bibyeSweepImpact')kind='metal';
   if(event.type==='bibyeSweepMachineImpact')kind='siegeImpact';
   if(event.type==='bibyeDamaged'&&event.source!=='sword')kind=event.componentId?.startsWith('Wheel')?'wheel':event.componentId?.startsWith('Stabilizer')?'stabilizer':event.material==='metal'?'metal':'wood';
-  if(event.type==='bibyeComponentFailed')kind='failure';
-  if(event.type==='bibyeDestroyed'){this.stop();this.active=Boolean(this.options?.active);kind='wreck';}
+  // (what a part or the whole of it breaking sounds like: siegeBreak.mjs)
+  if(event.type==='bibyeDestroyed'){this.stop();this.active=Boolean(this.options?.active);}
   if(event.type==='bibyeBoltImpact')kind=event.subKind==='conditioning'?'frost':'siegeImpact';
    if(event.type==='siegeImpact'&&event.strength>.12)kind='siegeImpact';
-  if(kind)this.#play(kind,event.point?{...b,position:event.point}:b,kind==='wreck'?.8:1);
+  if(kind)this.#play(kind,event.point?{...b,position:event.point}:b,1);
  }
  stop(){this.active=false;for(const h of this.loops.values())h.stop(.06);this.loops.clear();for(const h of this.ones)h.stop?.(.06);this.ones=[];this.settleAt=null;}
  dispose(){this.stop();this.active=false;this.seen.clear();this.buffers.clear();}

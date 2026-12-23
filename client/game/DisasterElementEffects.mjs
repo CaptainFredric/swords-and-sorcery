@@ -3,6 +3,7 @@ import { windbladeSpeed, windbladeTrailSpan, windbladeSurfacePoint } from './dis
 import { oneHitBacklashRemaining, shakenSprintFactor } from '../../shared/src/oneHitInfusions.mjs';
 import { blusterSeverity, fieldStrength, groundFootprintRadius, groundFootprintWarp,
   directionalBlastRadius } from '../../shared/src/oneHitStatus.mjs';
+import { BrokenPlates, warmBrokenGround } from './brokenGround.mjs';
 import { crackedFrostPattern, frostPatternHash } from './disasterFrostGeometry.mjs';
 import { frostSuspensionProfile } from './frostSuspensionPlan.mjs';
 import { GroundFire, raw } from '../worlds/fireKit.mjs';
@@ -217,6 +218,9 @@ export class DisasterElementEffects {
     // the element kit's shaders, and the standing ice's, built (and drawn once, unseen) now: the first blow costs none
     this.warmKit = warmElementKit();
     this.root.add(this.warmKit);
+    this.warmGround = warmBrokenGround();
+    this.warmGround.group.position.y = -1e4;
+    this.root.add(this.warmGround.group);
     this.iceMaterial = crystalMaterial();
     this.warmIce = new IceGarden({ radius: 0.001, count: 1, tall: 0.001, material: this.iceMaterial });
     this.warmIce.mesh.position.y = -1e4;
@@ -244,7 +248,7 @@ export class DisasterElementEffects {
     this.warmPatch.frustumCulled = false;
     this.root.add(this.warmPatch);
     this.earthMaterial = new THREE.MeshBasicMaterial({
-      color:0x51463c,transparent:true,opacity:.25,depthWrite:false,
+      color:0x2b2119,transparent:true,opacity:.25,depthWrite:false,
       side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,
     });
     this.faultMaterial = new THREE.MeshBasicMaterial({
@@ -854,26 +858,9 @@ export class DisasterElementEffects {
   fracture(event) {
     if (!event.radial||!event.fissures?.length) return;
     const fissures=event.fissures.map(f=>({dir:{...f.dir},length:f.length}));
-    // A distinct, persistent lightweight ribbon per real fissure. The old
-    // 240-stone rolling pool evicted early Full Steel arms when twelve long
-    // ruptures each spawned hundreds of rocks. One 12-arm 72-vertex batch
-    // makes EVERY planned arm visible independently of that particle cap.
-    const geometry=new THREE.BufferGeometry();
-    geometry.setAttribute('position',new THREE.BufferAttribute(
-      new Float32Array(fissures.length*18),3));
-    geometry.setDrawRange(0,fissures.length*6);
-    const material=new THREE.MeshBasicMaterial({
-      // A dark torn seam of earth, never a pale artificial indicator.
-      color:0x242019,
-      transparent:true,opacity:event.steel===2?.96:.83,
-      side:THREE.DoubleSide,depthWrite:false,
-    });
-    const lines=new THREE.Mesh(geometry,material);
-    lines.name='One Hit authoritative radial rupture head ribbons';
-    lines.frustumCulled=false;
-    this.root.add(lines);
+    // (the trenches themselves are drawn with every other rupture's: brokenGround.mjs)
     this.fractures.push({origin:{...event.origin},fissures,
-      speed:event.speed??8.5,steel:event.steel??0,age:0,reached:0,lines});
+      speed:event.speed??8.5,steel:event.steel??0,age:0,reached:0});
   }
   #stepFractures(dt) {
     for (let i = this.fractures.length - 1; i >= 0; i -= 1) {
@@ -882,25 +869,6 @@ export class DisasterElementEffects {
       const head = f.age * f.speed;
       const longest = Math.max(...f.fissures.map((arm) => arm.length));
       const floor = f.origin.y + 0.02;
-      // Each strip grows at the same 8.5m/s as its server-owned rupture
-      // head. It is one tiny geometry allocation per rupture, not a heavy
-      // mesh every tick; later stone emissions cannot erase previous arms.
-      const positions=f.lines.geometry.getAttribute('position');
-      for(let arm=0;arm<f.fissures.length;arm++){
-        const fissure=f.fissures[arm];
-        const length=Math.min(head,fissure.length);
-        const width=f.steel===2?.18:f.steel===1?.135:.10;
-        const x=f.origin.x,z=f.origin.z,y=floor+.115;
-        const dx=fissure.dir.x,dz=fissure.dir.z,nx=-dz*width,nz=dx*width;
-        const ex=x+dx*length,ez=z+dz*length,j=arm*6;
-        for(const [k,px,pz] of [
-          [0,x+nx,z+nz],[1,x-nx,z-nz],[2,ex+nx,ez+nz],
-          [3,x-nx,z-nz],[4,ex-nx,ez-nz],[5,ex+nx,ez+nz]
-        ])positions.setXYZ(j+k,px,y,pz);
-      }
-      positions.needsUpdate=true;
-      f.lines.material.opacity=(f.steel===2?.96:.82)*
-        (head<longest?1:Math.max(0,(longest+.5-head)/.5));
       // (stone thrown every third of a metre of ground each arm splits)
       while (f.reached < Math.min(head, longest)) {
         f.reached += 0.34;
@@ -924,8 +892,6 @@ export class DisasterElementEffects {
         }
       }
       if (head >= longest + 0.5) {
-        f.lines.removeFromParent();
-        f.lines.geometry.dispose();f.lines.material.dispose();
         this.fractures.splice(i,1);
       }
     }
@@ -1097,6 +1063,7 @@ export class DisasterElementEffects {
     floorGeo.computeVertexNormals();
     const floor=new THREE.Mesh(floorGeo,this.earthMaterial.clone());
     floor.name='shaken-broken-ground-surface';
+    floor.renderOrder=-2; // (under the plates: what is seen between them)
     floor.frustumCulled=false;
     rock.add(floor);
 
@@ -1108,28 +1075,21 @@ export class DisasterElementEffects {
       fissures.push(a.x,.046,a.z,b.x,.046,b.z,c.x,.046,c.z,
         a.x,.046,a.z,c.x,.046,c.z,d.x,.046,d.z);
     };
-    // Steel leaves its characteristic eight- or twelve-armed fracture
-    // visible in the grounded endpoint's hazard footprint. These are
-    // presentation, not an extra set of damaging Sunder hits.
-    const arms=field.tiers?.steel===2?12:field.tiers?.steel===1?8:7;
-    for(let arm=0;arm<arms;arm++){
-      const theta=(arm+randRock()*.4)/arms*TAU;
-      const target=radius*(.79+.19*randRock());
-      let last={x:Math.cos(theta)*.16,z:Math.sin(theta)*.16};
-      const pieces=4+Math.floor(randRock()*3);
-      for(let j=1;j<=pieces;j++){
-        const distance=target*j/pieces;
-        const angle=theta+(randRock()-.5)*.19;
-        const next={x:Math.cos(angle)*distance,z:Math.sin(angle)*distance};
-        cut(last.x,last.z,next.x,next.z,.009+randRock()*.012);
-        if(j>1&&j<pieces&&randRock()>.43){
-          const side=theta+(randRock()>.5?1:-1)*(.32+.32*randRock());
-          const branch=Math.min(radius*.96,distance+radius*(.10+.14*randRock()));
-          cut(next.x,next.z,Math.cos(side)*branch,Math.sin(side)*branch,.007+randRock()*.008);
-        }
+    // Hairlines run a little way out past the rim as it breaks, and close again: the ground round about felt it, but
+    // only the patch itself is broken (its rim is where the room says it ends).
+    for(let i=0;i<13;i++){
+      const theta=(i+randRock()*.7)/13*TAU,far=1.16+.22*randRock();
+      let last={x:Math.cos(theta)*radius*.93,z:Math.sin(theta)*radius*.93};
+      for(let j=1;j<=3;j++){
+        const angle=theta+(randRock()-.5)*.13,at=radius*(.93+(far-.93)*j/3);
+        const next={x:Math.cos(angle)*at,z:Math.sin(angle)*at};
+        cut(last.x,last.z,next.x,next.z,.026-.007*j);
         last=next;
       }
     }
+    // (Full Frost lays its own plates of ice over all of it)
+    const plates=field.tiers?.frost===2?null:new BrokenPlates({radius,id:field.id,count:this.#n(46),warp});
+    if(plates)rock.add(plates.mesh);
     const crackGeo=new THREE.BufferGeometry();
     crackGeo.setAttribute('position',new THREE.Float32BufferAttribute(fissures,3));
     crackGeo.computeVertexNormals();
@@ -1155,7 +1115,7 @@ export class DisasterElementEffects {
     }
     bits.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     rock.add(bits);
-    rock.userData.shaken={floor,cracks,bits,pebbles,poseAt:-Infinity};
+    rock.userData.shaken={floor,cracks,bits,pebbles,plates,poseAt:-Infinity};
     this.root.add(rock);
     this.#poseRockField(rock,field,1,field.bornAt);
     return rock;
@@ -1167,8 +1127,10 @@ export class DisasterElementEffects {
     // its Shaken suppression and Guard drain wane. Frost can cover the rock
     // without making its original broken earth abruptly disappear.
     const ice=field.tiers?.frost===2;
-    data.floor.material.opacity=(ice?0.2:0.36)*strength;
-    data.cracks.material.opacity=(ice?0.42:0.82)*strength;
+    const age=Math.max(0,now-field.bornAt);
+    data.plates?.update(age,strength);
+    data.floor.material.opacity=ice?.2*strength:.8*Math.min(1,strength*2.2);
+    data.cracks.material.opacity=.7*Math.min(1,age/.08)*Math.max(0,1-Math.max(0,age-.5)/.9);
     data.bits.material.opacity=0.93*strength;
     if(now-data.poseAt<.11)return;
     data.poseAt=now;
@@ -1637,6 +1599,7 @@ export class DisasterElementEffects {
     this.fields.clear();
     this.glow.dispose(); this.chips.dispose(); this.rock.dispose(); this.smoke.dispose();
     this.warmBolt.geometry.dispose();
+    this.warmGround.dispose();
     this.warmIce.dispose();
     this.warmPatch.geometry.dispose();
     this.earthMaterial.dispose();

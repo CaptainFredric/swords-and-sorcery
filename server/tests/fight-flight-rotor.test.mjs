@@ -83,14 +83,14 @@ test('The authored left brace intercepts a genuine ray; destroying it exposes th
  const before=fightFlightFirstHit(m,start,end);
  assert.equal(before.componentId,'braceL');
  const result=damageFightFlight(room,m,200,null,'bibye-siege',10,{componentId:'braceL',point:{x:-.4,y:1.28,z:-.05}});
- assert.equal(result.destroyed,true);assert.equal(m.braceLHP,0);assert.equal(m.braceRHP,80);
+ assert.equal(result.destroyed,true);assert.equal(m.braceLHP,0);assert.equal(m.braceRHP,100);
  const after=fightFlightFirstHit(m,start,end);
  assert.notEqual(after?.componentId,'braceL','destroyed brace no longer shields the operator corridor');
 });
 test('Rotor destruction leaves machine intact and removes lift; main destruction ends operation',()=>{
  const {room,m,owner}=setup();
  assert.ok(damageFightFlight(room,m,200,null,'bibye-siege',10,{componentId:'rotor'}).destroyed);
- assert.equal(m.rotorHP,0);assert.equal(m.health,250);
+ assert.equal(m.rotorHP,0);assert.equal(m.health,300);
  m.grounded=false;m.mode='FALLING';m.y=5;m.position={x:0,y:5,z:0};
  owner.position={x:0,y:5,z:0};
  for(let i=0;i<45;i++)stepFightFlight(room,m,1/30,10+i/30);
