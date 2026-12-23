@@ -46,6 +46,7 @@ import { airLegs, dashLean, dashWay, FLIP, flipBegun, flipBody } from './aerialB
 import { tuckTurns } from './spellbladeEmotes.mjs';
 import { drawn, GestureLayer, isBrushImpact } from './spellbladeGestures.mjs';
 import { ReversedGrip } from './looseSword.mjs';
+import { HIT_FLASH, HitFlash } from './hitFlash.mjs';
 import { SecondaryMotion, recoilTurns } from './spellbladeSecondary.mjs';
 import { RIPOSTE_BRACE_SEC, RIPOSTE_RECENT_GUARD_SEC, riposteBraceBlade } from './riposteBracePresentation.mjs';
 
@@ -97,10 +98,9 @@ function heldBladeYaw(shell) {
 
 // how long an opponent may stay hidden while its production model loads before the fallback stands in
 const FALLBACK_GRACE_MS = 4000;
-// a struck body glows hot for a moment: a warm tint over its own shading (its own materials; never a white
-// silhouette that erases the knight: on today's darker plate 0.42 did exactly that), strongest at the blow and gone
-// in a tenth of a second
-const HIT_GLOW = Object.freeze({ color: new THREE.Color(0xffc98f), peak: 0.05, seconds: 0.1 });
+// a struck body flushes red for a moment (hitFlash.mjs): a tint over its own shading (its own materials), strongest at
+// the blow; never so strong that it erases the knight
+const HIT_COLOR = new THREE.Color(HIT_FLASH.color);
 
 function setHitGlow(shell, amount) {
   if (shell.visualKind !== 'glb' || !shell.visual) return;
@@ -112,7 +112,7 @@ function setHitGlow(shell, amount) {
     for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
       if (!material?.emissive) continue;
       material.userData.restEmissive ??= material.emissive.clone();
-      material.emissive.copy(material.userData.restEmissive).lerp(HIT_GLOW.color, level * HIT_GLOW.peak);
+      material.emissive.copy(material.userData.restEmissive).lerp(HIT_COLOR, level * HIT_FLASH.peak);
     }
   });
 }
@@ -729,7 +729,7 @@ export class RemotePlayers {
   // a struck opponent glows hot for a moment (the game runtime calls this when a blow lands)
   flashHit(id) {
     const shell = this.rigs.get(id);
-    if (shell) shell.hitGlowAt = this.now();
+    if (shell) (shell.hitFlash ??= new HitFlash()).strike(this.now() / 1000);
   }
 
   // World effects on a remote Riposte defender share its pose clock. Local control feedback can respond immediately.
@@ -1412,8 +1412,9 @@ export class RemotePlayers {
       turnOver(shell.visualInstance.root, d.body, d.leaning, { x: (dizzy > 0 ? Math.cos(nowMs / 1000 * 4.9 + phase) * 0.05 * dizzy : 0) + (top?.x ?? 0), z: rock + (top?.z ?? 0) });
     }
 
-    const glowAge = (nowMs - (shell.hitGlowAt ?? -Infinity)) / 1000;
-    setHitGlow(shell, glowAge < HIT_GLOW.seconds ? 1 - glowAge / HIT_GLOW.seconds : 0);
+    const flash = shell.hitFlash ??= new HitFlash();
+    flash.health(pb.health, nowMs / 1000, pb.alive);
+    setHitGlow(shell, flash.step(nowMs / 1000, dt));
 
     if (pb.ultimateState?.id === 'chivalry' || shell.chivalryLink) {
       shell.chivalryLink ??= createChivalryLink(shell.root, () => shell.visualInstance?.sockets ?? {
