@@ -16,9 +16,10 @@ test('a trench runs its own fissure, end to end, and the same way every time', (
 test('torn ground stays torn for as long as the room says, and closes soon after; Steel lets go at once', () => {
   for (const steel of [false, true]) {
     const t = new Trenches({ x: 0, y: 0, z: 0 }, arms, { lastsSec: 6, steel, held: steel });
-    assert.notEqual(t.update(1), false);
-    assert.notEqual(t.update(5.9), false);
-    assert.equal(Boolean(t.update(6 + CLOSING[steel ? 'steel' : 'ember'] + .05)), false, 'gone');
+    const left = (age) => { t.update(age); return t.cut.material.uniforms.left.value; };
+    assert.equal(left(1), 1); assert.equal(left(t.activeSec - .05), 1);
+    assert.ok(t.activeSec >= 6 - 1e-9 && t.activeSec < 7, `open for ${t.activeSec}`);
+    assert.equal(left(t.activeSec + CLOSING[steel ? 'steel' : 'ember'] + .01), 0, 'gone');
     t.dispose();
   }
   assert.ok(CLOSING.steel < CLOSING.ember);
