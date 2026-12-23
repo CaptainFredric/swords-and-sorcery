@@ -30,7 +30,7 @@ const between = (t, a, b) => clamp01((t - a) / (b - a));
 const TAU = Math.PI * 2;
 // a knight's own running pace: a path walked faster or slower strides to match
 const RUN_PACE = 5.6;
-const WALK_PACE = 1.7;
+export const WALK_PACE = 1.7;
 // how far into his fall a thrown knight is as he lands
 const THROWN_FALL = 0.5;
 

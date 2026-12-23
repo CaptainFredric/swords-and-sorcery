@@ -2,6 +2,8 @@
 // presents his blade, raises his guard or kindles sorcery in his palm. Built from the authored clips plus small
 // procedural bone turns, so no new animation data is needed. Pure (no three.js): a function of time.
 
+import { GESTURES } from '../game/spellbladeGestures.mjs';
+
 export const MOMENT_EVERY = 9;         // seconds between the starts of two moments
 // bone turns (radians) at the full salute and the full rally, found by eye on the production rig: shoulders in the
 // character's root space, elbow and wrist about their own joints
@@ -152,12 +154,32 @@ export function idlePose(moment) {
   }
 }
 
-// A short inspection loop leaves a clear pause between blade presentations.
-export function armoryIdleMoment(seconds) {
-  const phase = Math.max(0, seconds) % 8;
-  const elapsed = phase - 2.1;
-  const duration = MOMENTS.present;
-  if (elapsed < 0 || elapsed >= duration) return null;
-  const t = elapsed / duration;
-  return { kind: 'present', t, elapsed, duration, weight: envelope(t) * .55 };
+// What he does with himself in the Armory while nothing is being chosen: the blade inspected, and between inspections
+// his own gestures (spellbladeGestures.mjs), one after another in a fixed order, with a pause before each. `arm`: it
+// takes the arm a shield is on, so he keeps it for when that arm is his own.
+const ARMORY_REST = 2.1, ARMORY_PAUSE = 2.6;
+const ARMORY_ACTS = Object.freeze([
+  { kind: 'present' }, { kind: 'palm', arm: true }, { kind: 'toss' }, { kind: 'look' }, { kind: 'leaf', arm: true }, { kind: 'neck' },
+  { kind: 'scratch' }, { kind: 'present' }, { kind: 'yawn', arm: true }, { kind: 'shakeout', arm: true }, { kind: 'glance' },
+].map((act) => Object.freeze({ ...act, seconds: act.kind === 'present' ? MOMENTS.present : GESTURES[act.kind].seconds })));
+const armoryRound = (shield) => {
+  let at = ARMORY_REST;
+  const acts = ARMORY_ACTS.filter((act) => !(shield && act.arm)).map((act) => { const from = at; at += act.seconds + ARMORY_PAUSE; return { ...act, from }; });
+  return Object.freeze({ acts, seconds: at - ARMORY_REST });
+};
+const ARMORY_ROUND = armoryRound(false), ARMORY_ROUND_SHIELDED = armoryRound(true);
+
+/**
+ * What he is doing `seconds` after the Armory was opened, or after the last thing chosen in it was shown: { moment }
+ * (idlePose) or { gesture: { kind, age, seconds, variant } } (gesturePose), or null while he only breathes.
+ */
+export function armoryIdleAct(seconds, { shield = false } = {}) {
+  const round = shield ? ARMORY_ROUND_SHIELDED : ARMORY_ROUND;
+  const since = Math.max(0, Number.isFinite(seconds) ? seconds : 0), lap = Math.floor(since / round.seconds), at = since - lap * round.seconds;
+  const act = round.acts.find(({ from, seconds: lasts }) => at >= from && at < from + lasts);
+  if (!act) return null;
+  const elapsed = at - act.from, t = elapsed / act.seconds;
+  if (act.kind === 'present') return { moment: { kind: 'present', t, elapsed, duration: act.seconds, weight: envelope(t) * 0.55 } };
+  // (another variant of each, the next time round)
+  return { gesture: { kind: act.kind, age: elapsed, seconds: act.seconds, variant: (0.37 + lap * 0.41) % 1 } };
 }

@@ -1497,8 +1497,12 @@ function selectChroniclesAffliction(id) {
     detail.hidden = true;
     delete detail.dataset.affliction;
     updateChroniclesHoverName();
+    menuScene?.showAffliction(null);
     return;
   }
+  // and he suffers it for you, in what the page leaves of the screen
+  const page = list.closest('.side-screen-inner'), edge = page ? (page.offsetLeft + page.offsetWidth) / (page.offsetParent?.clientWidth || 1) : 0;
+  menuScene?.showAffliction(active, edge > 0.62 ? [0.06, 0.94] : [Math.max(0.06, edge + 0.02), 0.97]);
   detail.dataset.affliction = active;
   const head = document.createElement('div');
   head.className = 'chronicles-detail-head';
@@ -1526,6 +1530,7 @@ function renderChroniclesAfflictions() {
   list.replaceChildren();
   const detail = $('#chronicles-affliction-detail');
   if (detail) { detail.hidden = true; detail.replaceChildren(); delete detail.dataset.affliction; }
+  menuScene?.showAffliction(null);
   for (const [id, effect] of Object.entries(AFFLICTIONS)) {
     const button = document.createElement('button');
     button.type = 'button';
