@@ -430,9 +430,14 @@ export const DRAG_OON_TUNING = Object.freeze({
     overheatCapPenaltyPerSec: 12,
     maxHealthReductionShare: 0.42, // Reversible server-authoritative max HP reduction fraction of damage dealt
     maxHealthFloor: 25, // Provisional prototype floor; cleared on respawn/round reset
-    scorchRadius: 5.2,
-    scorchDurationSec: 8.0,
-    maxScorchZonesPerMachine: 12,
+    // The ground it burns, by how high it flies: low, a narrow track burnt deep, that lasts; high, a wide one, soon cold.
+    // Every pass over the same ground (or every so long held above it) is one more layer, and each keeps it burnt longer.
+    scorch: Object.freeze({ low: 2, lowRadius: 2.3, lowSec: 16, high: 14, highRadius: 7, highSec: 5,
+      layerGain: 0.5, layersPerSec: 0.5, relayerSec: 0.9, maxSec: 30 }),
+    maxScorchZonesPerMachine: 36,
+    // Too high for the fire itself to reach the ground: what is left of it drifts down as embers, slow enough to see
+    // coming and walk out from under.
+    embers: Object.freeze({ everySec: 0.5, fallSpeed: 6.5, radius: 6, lastSec: 1.2, tickSec: 0.4, damage: 2.5, scorchSec: 2.5, maxHeight: 60 }),
   }),
 
   // Innate Fortify: Camp Fire (grounded crouch/fortify toggle; 3 physical states without auto-expiry)

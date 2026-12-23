@@ -90,7 +90,6 @@
 .drive-housing[data-kind="dragoon"] .drive-housing-fill { background: linear-gradient(#ffb057, #d6551f); }
 .drive-housing[data-kind="dragoon"].overheated { border-color: #ef633c; box-shadow: inset 0 1px #ffb499, 0 0 10px rgba(239, 99, 60, .45); }
 .drive-housing[data-kind="dragoon"].overheated .drive-housing-fill { background: linear-gradient(#ffe08a, #e2381c); }
-.health-block.max-hp-reduced .health-value { color: #ffd4a6; }
 .hud.ram-mounted .bottom-hud { position: absolute; inset: 16px auto auto 22px; width: 250px; display: block; }
 .hud.ram-mounted .bottom-hud .health-block { width: 100%; }
 .hud.ram-mounted .guard-block { display: block !important; position: static; margin-top: 7px; width: 100%; transform: none; opacity: 1 !important; }
