@@ -55,6 +55,7 @@ function freshCombatState(spawn, nowSec = 0) {
     swordTechniqueExit:null,
     swordTechniqueHeld:false,
     swordTechniqueReadyAt:0,
+    looseSword:null, // (thrown, and not yet had back: thrownSword.mjs)
     guardStamina: guardProfile().capacity,
     guarding: false,
     guardHeld: false,

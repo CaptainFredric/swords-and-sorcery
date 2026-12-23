@@ -1,4 +1,4 @@
-// The knight's emotes, acted: what his body does with each of the six things he can say on purpose
+// The knight's emotes, acted: what his body does with each of the seven things he can say on purpose
 // (shared/sim/emotes.mjs). They run in the gesture layer (spellbladeGestures.mjs) under its one rule: nothing here ever
 // holds up the fight. A stroke, a spell, a Guard or a blow takes the body straight back, and nothing resumes.
 //
@@ -28,6 +28,7 @@ export const EMOTE_GESTURES = Object.freeze({
   'emote:challenge': emote(2.8, ['armL', 'head'], ['torso', 'legs']),
   'emote:thanks': emote(3.4, ['armL', 'head', 'torso'], ['armR', 'legs']),
   'emote:laugh': emote(2.8, ['armL', 'head'], ['torso']),
+  'emote:refuse': emote(2.7, ['armL', 'head'], ['torso']),
 });
 /** How often an emote ends in its idle gag. */
 export const GAG_SHARE = 0.34;
@@ -161,6 +162,16 @@ export function emotePose({ kind, age: t, seconds, variant = 0 }, gag) {
       trunk(-24 * DEG * over + 9 * DEG * back + 2.5 * DEG * s);
       return { turns, hands: [{ side: 'L', frame: 'chest', at: [0.02, -0.24, -0.3], aim: [0.95, -0.1, 0.1], palm: [0, 0, 1], open: true }],
         body: { crouch: 0.35 * over }, weight };
+    }
+    case 'emote:refuse': {
+      // The idle's "No." (spellbladeGestures.mjs refuse), said on purpose: the arm right out, palm to whoever it is, and
+      // the helmet shaken three times, slowly enough that nobody can claim to have missed it.
+      const out = seg(t, 0.05, 0.42) * (1 - seg(t, 2.15, 2.6));
+      const shake = hump(t, 0.42, 2.15) ** 0.6, s = Math.sin((t - 0.42) * Math.PI * 2 * 1.75);
+      head(-3 * DEG * out, 31 * DEG * s * shake);
+      trunk(-4 * DEG * out, -9 * DEG * out - 3 * DEG * s * shake);
+      const press = hump(t, 0.36, 0.62);
+      return { turns, hands: [{ side: 'L', at: [-0.2 - 0.02 * s * shake, -0.2, -0.36 - 0.27 * out - 0.05 * press], aim: [0.06, 1, -0.12], palm: [0.04, 0.05, -1], open: true }], weight };
     }
     default: return { turns, weight: 0 };
   }

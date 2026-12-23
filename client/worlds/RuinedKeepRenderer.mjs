@@ -1,9 +1,11 @@
 import * as THREE from 'three';
+import { cloudBank, paintedRange } from './kit/horizon.mjs';
 import { RUINED_KEEP } from '../../shared/worlds/ruinedKeep.mjs';
 import { buildCastlewardTerrainSkirts } from './castlewardTerrain.mjs';
 import { KIT_PALETTE as P, facetMesh, kitMaterials, seededRandom, shadeColor, valueNoise } from './kit/facetKit.mjs';
 import { banner, brazier, createBatch, masonry, sconce, tree } from './kit/kitPieces.mjs';
 import { floorTile, outerTerrain, scatterGroundDetail } from './kit/kitTerrain.mjs';
+import { ivy, weeds } from './kit/greenery.mjs';
 import { barrel, crate, sacks, weaponRack, woodpile } from './kit/kitProps.mjs';
 import { everywhere } from '../game/viewLayers.mjs';
 
@@ -25,6 +27,7 @@ const STONE = Object.freeze({ light: 0xa29c8f, mid: 0x898376, dark: 0x625d55, de
 
 // the crag the keep stands on, and the valley below
 const CRAG = Object.freeze({ half: 14.2, shelf: 3.2, valley: -30 });
+const MOSS = new THREE.Color(0x66703f);
 const SCORCH = Object.freeze([[-9.5, -6.5, 3.4], [0, -12.4, 3], [-8.4, 3, 2.6], [7.6, 5.6, 2.2]]);
 
 function box(center, size) {
@@ -67,7 +70,7 @@ export class RuinedKeepRenderer {
         minX: other.center[0] - other.size[0] / 2, maxX: other.center[0] + other.size[0] / 2,
         minZ: other.center[2] - other.size[2] / 2, maxZ: other.center[2] + other.size[2] / 2,
       }));
-      floorTile(batch, floor, [], rand, covers, (x, z) => this.#groundShade(x, z, floor.y));
+      floorTile(batch, floor, [], rand, covers, (x, z) => this.#groundShade(x, z, floor.y), { tint: (x, z, color) => this.#moss(x, z, color) });
     });
     scatterGroundDetail(batch, { floors: world.floors, solids: world.solids, seed: 9191 });
     this.#debris(batch);
@@ -81,6 +84,7 @@ export class RuinedKeepRenderer {
     this.#skirts(batch, rand);
     this.#landscape(batch, rand);
     this.#dressing(batch, rand);
+    this.#overgrowth(batch);
     this.#props(batch, rand);
     this.#sky();
 
@@ -109,6 +113,12 @@ export class RuinedKeepRenderer {
       if (d < 1) factor *= 1 - 0.32 * (1 - d * d) * (0.7 + 0.3 * valueNoise(x * 0.9, z * 0.9, 61));
     }
     return factor;
+  }
+
+  // moss in the damp corners: a green bloom over the paving, thickest along the walls' feet
+  #moss(x, z, color) {
+    const edge = Math.max(0, 1 - Math.min(9.6 - Math.abs(x - 0.4), 13.4 - Math.abs(z)) / 3.2), patch = valueNoise(x * 0.32, z * 0.32, 29);
+    color.lerp(MOSS, Math.max(0, Math.min(0.62, (patch - 0.5) * 1.6 + edge * 0.42)));
   }
 
   // chips of stone and slate over the paving by the ruins: flat to the ground, never in anyone's way
@@ -559,6 +569,34 @@ export class RuinedKeepRenderer {
     batch.stone.lump({ cx: 1.2, cy: 0.75, cz: -12.6, rx: 0.4, ry: 0.36, rz: 0.4, color: P.stoneDeep, rand, squash: 0.08 });
   }
 
+  // the years since the siege: ivy up the walls and the standing pillars, weeds along their feet and in the paving's
+  // joints, young trees where the walls are down (the keep was one tan from end to end, and nothing lived in it)
+  #overgrowth(batch) {
+    const rand = seededRandom(4409);
+    for (const at of [
+      { x: -6.7, z: -13.29, facing: 0, width: 3.2, height: 3.6 }, { x: 2.4, z: -13.29, facing: 0, width: 2.6, height: 3.2 },
+      { x: -9.19, z: 6.2, facing: Math.PI / 2, width: 2.8, height: 5 }, { x: -9.19, z: -0.9, facing: Math.PI / 2, width: 3, height: 3 },
+      { x: -9.19, z: -11.2, facing: Math.PI / 2, width: 2.4, height: 3 },
+      { x: -7.7, z: 13.29, facing: Math.PI, width: 2.4, height: 5.4 }, { x: 7.8, z: 13.29, facing: Math.PI, width: 2.8, height: 4.6 },
+      { x: 10.19, z: 2.4, facing: -Math.PI / 2, width: 2.6, height: 2.35 }, { x: 10.19, z: 8.8, facing: -Math.PI / 2, width: 3, height: 2.35 },
+      { x: 13.34, y: 2.6, z: -4, facing: -Math.PI / 2, width: 3, height: 1.2 }, { x: 13.34, y: 2.6, z: 6, facing: -Math.PI / 2, width: 3.4, height: 1.2 },
+      { x: 5.8, z: 3.09, facing: Math.PI, width: 1.1, height: 4.6 }, { x: -5.8, z: 7.09, facing: Math.PI, width: 1.1, height: 3.8 }, { x: -5.8, z: 3.09, facing: Math.PI, width: 1, height: 1.8 },
+      { x: -4.6, z: 0.89, facing: Math.PI, width: 2, height: 1.7 }, { x: 6.4, z: 0.89, facing: Math.PI, width: 2.2, height: 1.4 },
+      { x: -1.9, z: -6.61, facing: Math.PI, width: 1.6, height: 2 },
+      { x: 5, y: 6.7, z: 13.98, facing: Math.PI, width: 3.4, height: 5.4 },
+    ]) ivy(batch, rand, at);
+    for (const [from, to, count] of [
+      [[-9, -13.1], [9, -13.1], 34], [[-9, -13], [-9, -10], 9], [[-9, -3], [-9, 6], 20], [[10, 1], [10, 13], 24], [[-9, 13.1], [-6, 13.1], 8], [[6, 13.1], [10, 13.1], 10],
+      [[-7.8, 0.8], [-3.6, 0.8], 12], [[3, 0.8], [8.2, 0.8], 14], [[-2.8, -6.7], [1.4, -6.7], 10], [[5.2, 3], [6.4, 3], 6], [[-6.4, 7], [-5.2, 7], 6],
+      // (the paving's joints: they run every 0.9 m)
+      [[-7.2, -9], [-7.2, 0], 12], [[-2.7, -5], [6.3, -5], 12], [[3.6, -12], [3.6, -2], 14], [[-5.4, 2.7], [4.5, 2.7], 12], [[0.9, -4], [0.9, 7], 12], [[-1.8, -11], [-1.8, -7.4], 6],
+    ]) weeds(batch, rand, from, to, { count, spread: 0.2 });
+    // (outside the breach and over the east wall's foot, on the crag's own shelf)
+    for (const [x, z, scale, kind] of [[16.2, -6, 1.5, 'pine'], [16.6, 3.4, 1.8, 'oak'], [16, 10.6, 1.4, 'pine'], [-4, -16.2, 1.5, 'oak'], [7, -16.4, 1.7, 'pine']]) {
+      tree(batch, rand, { x, y: this.heightAt(x, z) - 0.1, z, scale, kind });
+    }
+  }
+
   #props(batch, rand) {
     for (const prop of RUINED_KEEP.props) {
       if (prop.kind === 'barrel') barrel(batch, rand, prop);
@@ -613,6 +651,9 @@ export class RuinedKeepRenderer {
     const sky = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }));
     sky.name = 'ruined-keep-sky';
     sky.renderOrder = -1;
+    // the mountains and the clouds go with the sky (kit/horizon.mjs)
+    const painted = { sky: RUINED_KEEP_LIGHTING.sky, sun: RUINED_KEEP_LIGHTING.sun.position, radius: 140 };
+    sky.add(paintedRange({ ...painted, seed: 9, color: 0x6b6a70, height: 34, haze: 0.5 }), cloudBank({ ...painted, seed: 8, cover: 26, warm: 0.35, dark: 0.72 }));
     this.sky = sky;
     this.group.add(sky);
   }

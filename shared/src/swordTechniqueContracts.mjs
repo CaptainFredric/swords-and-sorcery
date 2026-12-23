@@ -1,3 +1,4 @@
+import { SWORD_THROW } from './thrownSword.mjs';
 // Argon contact manifest: sampled TP socket trajectory in metres, local +X right/+Y up/-Z forward.
 // The animation files must be committed and validated against these same authored samples
 // before visual/authority parity can be considered verified. These samples are NOT circular hit volumes.
@@ -13,7 +14,7 @@ const WHIRL_SECONDS = .45;
 const track = (samples, pace = 1) => Object.freeze(samples.map(([time,x,y,z,tx,ty,tz]) =>
   Object.freeze({time:time*pace,base:Object.freeze({x,y,z}),tip:Object.freeze({x:tx,y:ty,z:tz})})));
 
-export const TECHNIQUE_IDS = Object.freeze(['rigid_riposte','whirl_wind']);
+export const TECHNIQUE_IDS = Object.freeze(['rigid_riposte','whirl_wind','to_the_point']);
 export function normalizeSwordTechnique(id) {
   return TECHNIQUE_IDS.includes(id) ? id : 'rigid_riposte';
 }
@@ -22,6 +23,10 @@ export const SWORD_TECHNIQUE_CONTRACTS = Object.freeze({
     id:'rigid_riposte',kind:'riposte',damage:{clean:24,grazing:20},cooldown:10,
     braceFrom:0,braceUntil:.22,activeFrom:.22,activeUntil:.48,recovery:.35,
     lungeDistance:5.7,bodyContactRadius:.18,interceptRadius:.16,track:track(RIPOSTE_SAMPLES),
+    // From the moment it begins until the thrust is nearly spent, a melee blow from in front of him is turned and its
+    // striker sent reeling, whether or not it would have met the steel itself: so many of them in one use. Degrees to
+    // either side of the way he goes. His back and flanks are his own affair, and so is anything thrown by a palm.
+    shelter:Object.freeze({until:.42,halfDeg:62,catches:3}),
   }),
   whirl_wind: Object.freeze({
     id:'whirl_wind',kind:'whirl',damage:{clean:18,grazing:14},cooldown:10,
@@ -38,6 +43,12 @@ export const SWORD_TECHNIQUE_CONTRACTS = Object.freeze({
     // ahead of the blade (the way it turns) and behind it; a third of the circle in all, and it moves.
     ward:Object.freeze({ahead:75,behind:45,reach:3.4,vertical:1.35}),
     track:track(WHIRL_SAMPLES,WHIRL_SECONDS/WHIRL_CLIP_SECONDS),
+  }),
+  // To the Point: the sword is thrown, and has to be had back (thrownSword.mjs). It cuts nothing on its way out of the
+  // hand (no track), and its cooldown runs from when the sword is his again.
+  to_the_point: Object.freeze({
+    id:'to_the_point',kind:'throw',damage:{clean:SWORD_THROW.damage[1],grazing:SWORD_THROW.damage[0]},cooldown:7,
+    activeFrom:SWORD_THROW.startup,activeUntil:SWORD_THROW.startup,recovery:SWORD_THROW.recovery,track:Object.freeze([]),
   }),
 });
 

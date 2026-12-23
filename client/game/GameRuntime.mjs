@@ -58,6 +58,8 @@ import {flightTargetMarkerView} from '../ui/flightTargetMarkerView.mjs';
 import { dashPlan } from '../../shared/src/dashFlip.mjs';
 import { SHIELDS, SHIELD_BASH, isShield, shieldGait, shieldInHand, standingShields } from '../../shared/src/shield.mjs';
 import { LooseShields } from './shieldView.mjs';
+import { LooseSwords } from './thrownSwordView.mjs';
+import { swordAwayView } from '../../shared/src/thrownSword.mjs';
 import { MOVEMENT, createMovementState, launchBody, movePlayer, resolveSprint, shoveBody, tryStartDash } from '../../shared/src/movement.mjs';
 import { separateLocal } from '../../shared/src/separation.mjs';
 import { shouldPredictSeparation, separationTickKey } from './separationCadence.mjs';
@@ -91,7 +93,7 @@ import {
   groundSlamRecipe, ruptureRunRecipe, swordDrawRecipe, palmRevealRecipe, sunderRingRecipe, staggerBreakRecipe, staggerStrainRecipe, sunderDongRecipe, sunderDropRecipe, sunderForceRecipe,
   ultimateFizzleRecipe, ultimateReadyRecipe,
   emberImpactRecipe, emberRecipe, vortexCatchRecipe, vortexCutRecipe, vortexEndRecipe, vortexIgniteRecipe, vortexScrapeRecipe, vortexStarRecipe, vortexWhooshRecipe,
-  shieldBashRecipe, shieldBreakRecipe, shieldHitRecipe, shieldSlideRecipe, shieldTakenRecipe, shieldThrowRecipe,
+  shieldBashRecipe, shieldBreakRecipe, shieldHitRecipe, shieldSlideRecipe, shieldTakenRecipe, shieldThrowRecipe, swordThrowRecipe,
   whirlSpinRecipe, riposteTwinkleRecipe, riposteThrustRecipe, rigidRiposteParryRecipe,
 } from './sound/soundRecipes.mjs';
 import { bellTollRecipe, gateRecipe, warDrumRecipe } from './sound/atmosphereRecipes.mjs';
@@ -426,6 +428,7 @@ export class GameRuntime {
     this.effects = new Effects(this.scene, this.camera);
     // the shields thrown, lying, set down and broken (the ones on an arm are their knight's: RemotePlayers, WeaponView)
     this.looseShields = new LooseShields(this.scene);
+    this.looseSwords = new LooseSwords(this.scene);
     this.effects.setDamageNumberScale(this.view.damageNumberScale ?? 1);
     this.oneHitEffects = new OneHitLiveEffects(this.scene,this.remotePlayers,this.weapon);
     this.oneHitEffects.elements.viewer = this.camera.position;
@@ -658,7 +661,7 @@ export class GameRuntime {
         return;
       }
       const now = this.socket.serverNow();
-      if (canPresentLocalAction('attack', this.localAuth, this.localState, now)) this.weapon.setAttack(true);
+      if (canPresentLocalAction('attack', this.localAuth, this.localState, now)) this.#attackShown(now);
     };
     this.input.onGuardLocal = (held) => {
       if (this.trialControlsLocked) { this.weapon.setGuard(false); return; }
@@ -1796,7 +1799,7 @@ export class GameRuntime {
       this.weapon.setGuard(Boolean(auth.guarding) && auth.guardStamina > 0);
       // (a Technique cuts straight in: the chain it broke off is over in my arms too, and a held Attack waits for it)
       if (auth.swordTechnique && auth.swordTechnique.phase !== 'interrupted') { if (this.weapon.attackHeld) this.weapon.cancelAttack(); }
-      else if (this.input.attackHeld) this.weapon.setAttack(true);
+      else if (this.input.attackHeld && !auth.looseSword) this.weapon.setAttack(true);
     } else if (this.wasConcurrent && !concurrent && !nonFlightRider) {
       // the ultimate over, its automatic raise goes with it: my guard is whatever my own hand is doing
       this.weapon.setGuard(this.input.guardHeld && auth.alive && auth.guardStamina > 0);
@@ -2283,6 +2286,7 @@ export class GameRuntime {
       if (event.type === 'gauntletHit') this.#gauntletHit(event);
       if (event.type === 'steelRam') this.#steelRam(event);
       if (/^shield|^siegeChocked$/.test(event.type)) this.#shieldEvent(event);
+      if (/^sword(Thrown|Struck|Rang|Stood|Shaken|Lost|Earned|Taken|Away)$/.test(event.type)) this.#swordEvent(event);
       // a blow or a blast that shoved me: my own steps carry the shove at once (the server's already do)
       if (event.type === 'damage' && event.victimId === me && event.push && this.localState) shoveBody(this.localState, event.push);
       if (event.type === 'damage') {
@@ -3356,6 +3360,71 @@ export class GameRuntime {
     return shield ? shield.health / SHIELDS[shield.kind].health : 1;
   }
 
+  // the thrown sword's own doings, seen and heard (shared/sim/thrownSword.mjs)
+  #swordEvent(event) {
+    const me = this.playerId, mine = event.playerId === me;
+    const body = this.#bodyPosition(event.playerId);
+    const at = event.point ?? (body ? { x: body.x, y: body.y + 1.1, z: body.z } : null);
+    switch (event.type) {
+      case 'swordThrown':
+        this.#play(swordThrowRecipe(Math.random, { draw: event.draw }), mine ? null : at, mine ? 0.95 : 0.85);
+        if (mine) { this.weapon.cancelAttack(); this.cameraKick = Math.max(this.cameraKick, 0.03 + 0.04 * (event.draw ?? 0)); }
+        this.#sayMoment(event.playerId, ['swordThrown']);
+        return;
+      case 'swordStruck': {
+        const onMe = event.targetId === me, from = mine || onMe ? null : at;
+        if (event.turned) {
+          this.#play(event.turned === 'shield' ? shieldHitRecipe(Math.random, { heavy: true }) : event.turned === 'parry' ? parryRecipe() : blockRecipe(), from, 0.95);
+          this.effects.sparks(event.point, 0xffd9a0, 14);
+          if (onMe) { if (event.turned === 'shield') this.weapon.shieldStruck(); else if (event.turned === 'parry') this.weapon.parry(); else this.weapon.block(true); }
+          if (mine) this.hud.hit(event.turned === 'parry' ? 'parry' : 'block');
+          return;
+        }
+        this.#play(swordHitRecipe(Math.random, { strike: 2 }), from, 1);
+        this.effects.sparks(event.point, 0xffe7c4, 16);
+        if (mine) this.hud.hit('hit');
+        if (onMe) { this.cameraKick = Math.max(this.cameraKick, 0.12); if (event.lodged) this.hud.flashText('THERE IS A SWORD IN YOU', 'danger', 1200); }
+        return;
+      }
+      case 'swordRang':
+        this.#play(wallClangRecipe(), at, 0.8);
+        this.effects.sparks(at, 0xffe2b0, 9);
+        return;
+      case 'swordStood':
+        this.#play(/wood|timber|thatch|hay|earth|grass|mud|sand/.test(event.material) ? woodThunkRecipe() : wallClangRecipe(), at, 0.75);
+        this.effects.sparks(at, 0xe8dcc0, 6);
+        return;
+      case 'swordShaken':
+        this.#play(shieldTakenRecipe(Math.random, { down: true }), at, 0.5);
+        return;
+      case 'swordLost':
+        if (mine) { this.#play(deniedRecipe(), null, 0.7); this.hud.flashText('SWORD LOST', 'danger', 1400); }
+        return;
+      case 'swordEarned':
+        if (mine) this.hud.flashText('A SWORD, EARNED', 'steel', 1500);
+        return;
+      case 'swordTaken':
+        this.#play(swordDrawRecipe(Math.random, { clearSec: 0.09 }), mine ? null : at, 0.9);
+        return;
+      case 'swordAway':
+        if (mine) { this.#play(deniedRecipe(), null, 0.5); this.hud.flashText(event.lost ? 'NO SWORD' : 'FETCH YOUR SWORD', 'danger', 800); }
+        return;
+      default:
+    }
+  }
+
+  // where my sword is, for the marker that points at it (null: in my hand, or in plain sight close by)
+  #swordMarker() {
+    const player = this.localAuth, sword = player?.looseSword;
+    if (!sword || !player.alive || !this.localState?.position) return null;
+    const view = swordAwayView({ looseSword: sword, position: this.localState.position }, this.socket.serverNow());
+    if (!sword.body) return { x: 0.5, y: 0.86, clamped: false, lost: true, word: `SWORD LOST · ${view.seconds}s` };
+    if (sword.body.mode === 'flying' || sword.body.mode === 'homeward') return null;
+    const host = sword.body.hostId ? this.#bodyPosition(sword.body.hostId) : null;
+    const shown = projectToScreen(host ?? sword.body.position, this.camera, { heightOffset: host ? 2.4 : 1.35, THREE });
+    return shown ? { ...shown, word: view.word, dist: view.metres } : null;
+  }
+
   // a shield's own doings, seen and heard (shared/sim/shields.mjs)
   #shieldEvent(event) {
     const me = this.playerId, mine = event.playerId === me, by = event.by === me;
@@ -3443,19 +3512,25 @@ export class GameRuntime {
     if (!wanted.attack && !wanted.guard) return;
     if ((auth.castEndsAt ?? 0) > now || this.weapon.handsBusy()) return;
     if (wanted.attack && !this.weapon.attackButton && (concurrent || !this.weapon.guard)
-      && canPresentLocalAction('attack', auth, this.localState, now)) this.weapon.setAttack(true);
+      && canPresentLocalAction('attack', auth, this.localState, now)) this.#attackShown(now);
     if (wanted.guard && !this.weapon.guard && (concurrent || !this.weapon.attackHeld)
       && canPresentLocalAction('guard', auth, this.localState, now)) this.weapon.setGuard(true);
+  }
+
+  // my Attack in my arms at once: the sword's, or with it out of my hand a fist's
+  #attackShown(now) {
+    if (this.localAuth?.looseSword) this.#tryLocalJab(now);
+    else this.weapon.setAttack(true);
   }
 
   #tryLocalJab(now) {
     const auth = this.localAuth;
     if (!this.localState || (auth.staggerUntil ?? -Infinity) > now || auth.pendingSpell || handsTaken(auth, now)) return false;
     // (his shield off his arm, the hand under it fights: three blows, and beside the sword in Spells & Chivalry)
-    const bare = isShield(auth.spell), beside = bare && combatActionPolicy(auth, now).concurrent;
+    const bare = isShield(auth.spell) || Boolean(auth.looseSword), beside = bare && combatActionPolicy(auth, now).concurrent;
     if (!this.weapon.canJab(undefined, { beside })) return false;
     const blow = this.weapon.jab({ bare, beside });
-    if (bare) this.remotePlayers.jab(this.playerId, now, { id: blow.id, startup: blow.startup });
+    if (bare) this.remotePlayers.jab(this.playerId, now, { id: blow.id, startup: blow.startup, hand: blow.hand });
     this.#play(gauntletSwingRecipe(), null, 0.8);
     this.#sayMoment(this.playerId, ['gauntletThrow']);
     this.localJabAt = now;
@@ -3472,7 +3547,7 @@ export class GameRuntime {
       }
       return;
     }
-    this.remotePlayers.jab(event.playerId, event.at, event.blow ? { id: event.blow, startup: event.landAt - event.at } : null);
+    this.remotePlayers.jab(event.playerId, event.at, event.blow ? { id: event.blow, startup: event.landAt - event.at, hand: event.hand } : null);
     this.#play(gauntletSwingRecipe(), this.#bodyPosition(event.playerId), 0.6);
     this.#sayMoment(event.playerId, ['gauntletThrow']);
   }
@@ -5985,6 +6060,8 @@ export class GameRuntime {
     this.#followGusts();
     this.effects.update(dt);
     this.looseShields.update(this.latestSnapshot?.players, this.latestSnapshot?.serverTime ?? 0, this.socket.serverNow(), dt);
+    this.looseSwords.update(this.latestSnapshot?.players, this.latestSnapshot?.serverTime ?? 0, this.socket.serverNow(), dt,
+      { body: (id) => this.remotePlayers.modelOf(id), me: this.playerId, inside: !this.onFootThirdPerson });
     this.dragOonEffects?.update(this.latestSnapshot, this.socket.serverNow(), dt, (machineId, nodeName) =>
       this.fleetRenderer?.getRenderer(machineId)?.getNodeWorldPosition?.(nodeName) ?? null, this.activeWorld);
     const disasterCharge=this.localAuth?.ultimateState;
@@ -6060,6 +6137,7 @@ export class GameRuntime {
       } else {
         this.hud.updateObjectiveWaypoint?.(null, null, null);
       }
+      this.hud.updateSwordWaypoint?.(this.#swordMarker());
       if (this.latestSnapshot.tutorial) {
         this.hud.updateRivalWaypoint?.(this.#calculateRivalWaypoint());
       } else {
@@ -6319,6 +6397,7 @@ export class GameRuntime {
   dispose() {
     this.disposed = true;
     this.looseShields.dispose();
+    this.looseSwords.dispose();
     if (this.pendingEffectTimers) {
       for (const timer of this.pendingEffectTimers) clearTimeout(timer);
       this.pendingEffectTimers.clear();

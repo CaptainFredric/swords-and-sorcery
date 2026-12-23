@@ -206,7 +206,7 @@ export class OuterworksRenderer {
     this.furnishingFire = new FlameSet(this.group, { flames, glows });
     // the land round the fortress: its plateau, the valley, the hills and the dusk sky
     this.backdrop = buildBackdrop(this.group, {
-      footprint: [-27.5, 27, -60, 62], floorY: 0, sky: OUTERWORKS_LIGHTING.sky, mood: BACKDROP_MOODS.dusk,
+      footprint: [-27.5, 27, -60, 62], floorY: 0, sky: OUTERWORKS_LIGHTING.sky, sun: OUTERWORKS_LIGHTING.sun.position, mood: BACKDROP_MOODS.dusk,
       seed: 26, radius: OUTERWORKS_BACKDROP_RADIUS, materials: this.kit,
       // (the land falls away lower here: at full height one smooth round hill rose like a dome over the inner gate and
       // stood over every view down the fortress's length; lowered, the far peaks make the horizon)

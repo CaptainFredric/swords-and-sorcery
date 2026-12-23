@@ -231,7 +231,7 @@ registry
   })
   .defineSetting({
     id: 'loadout.technique', section: 'loadout', label: 'Sword Technique', type: 'choice', default: 'rigid_riposte',
-    options: [{value:'rigid_riposte',label:'Rigid Riposte'}, {value:'whirl_wind',label:'Cutting Corners'}]
+    options: [{value:'rigid_riposte',label:'Rigid Riposte'}, {value:'whirl_wind',label:'Cutting Corners'}, {value:'to_the_point',label:'To the Point'}]
   })
   .defineSetting({
     id: 'loadout.bibyeSkill', section: 'loadout', label: 'Bi-Bye-llista Skill', type: 'choice', default: SIEGE_LOADOUT_DEFAULT.biBye,
@@ -294,4 +294,5 @@ registry
   .defineAction({ id: emoteAction('laugh'), label: 'Emote: Laugh', group: 'Emotes', keys: [EMOTES[3].key] })
   .defineAction({ id: emoteAction('pardon'), label: 'Emote: Pardon', group: 'Emotes', keys: [EMOTES[4].key] })
   .defineAction({ id: emoteAction('rally'), label: 'Emote: Rally', group: 'Emotes', keys: [EMOTES[5].key] })
+  .defineAction({ id: emoteAction('refuse'), label: 'Emote: Refuse', group: 'Emotes', keys: [EMOTES[6].key] })
   .defineAction({ id: 'cycleSoundtrack', label: 'Cycle soundtrack', group: 'Interface', keys: [] });

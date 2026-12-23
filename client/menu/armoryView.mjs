@@ -6,6 +6,7 @@ import { GAME } from '../../shared/src/combat.mjs';
 import { SPELLS, isCast } from '../../shared/src/spells.mjs';
 import { SHIELDS, SHIELD_BASH, SHIELD_THROW } from '../../shared/src/shield.mjs';
 import { STEEL } from '../../shared/src/steel.mjs';
+import { SWORD_THROW } from '../../shared/src/thrownSword.mjs';
 import { STEEL_RAM } from '../../shared/src/steelRam.mjs';
 import { ULTIMATES } from '../../shared/src/ultimates.mjs';
 import { normalizePreparedSpells } from '../../shared/src/preparedSpells.mjs';
@@ -18,8 +19,11 @@ export const SWORD_TECHNIQUES = Object.freeze([
     id: 'rigid_riposte',
     name: 'Rigid Riposte',
     icon: 'rigid_riposte',
-    line: 'A committed forward sword thrust that intercepts and parries incoming attacks along its startup path.',
-    facts: () => '24 clean / 20 grazing · 5.7 m thrust · 10s cooldown · aerial use consumes Dash',
+    line: 'A committed forward sword thrust. From the moment it begins until it is nearly spent, it parries melee attacks from ahead.',
+    facts: () => {
+      const { damage, lungeDistance, cooldown, shelter } = SWORD_TECHNIQUE_CONTRACTS.rigid_riposte;
+      return `${damage.clean} clean / ${damage.grazing} grazing · ${lungeDistance} m thrust · parries blows from ahead for ${shelter.until}s · ${cooldown}s cooldown · aerial use consumes Dash`;
+    },
     lore: 'A blade held exactly where the opponent would prefer it not to be.',
     status: 'AVAILABLE',
     disabled: false,
@@ -34,6 +38,19 @@ export const SWORD_TECHNIQUES = Object.freeze([
       return `${damage.clean} clean / ${damage.grazing} grazing each turn · ${revolutionSeconds}s a turn · ${extraRevolutionCost} Prowess for each extra turn · ${cooldown}s cooldown`;
     },
     lore: 'More sword, less stopping to discuss it.',
+    status: 'AVAILABLE',
+    disabled: false,
+  },
+  {
+    id: 'to_the_point',
+    name: 'To the Point',
+    icon: 'to_the_point',
+    line: 'Throw your sword. Tap to throw it where you aim, or hold to throw it harder. It staggers whoever it hits and, up close, interrupts them. Then you have to get it back; until you do, you fight with your fists.',
+    facts: () => {
+      const { damage, cooldown } = SWORD_TECHNIQUE_CONTRACTS.to_the_point;
+      return `${damage.grazing} damage, ${damage.clean} fully drawn · interrupts within ${SWORD_THROW.close} m · ${cooldown}s cooldown once you have it back · over an edge: lost for ${SWORD_THROW.lostSec}s, until your next life, or until you defeat someone by hand`;
+    },
+    lore: 'He would like to hit you, but you are over there.',
     status: 'AVAILABLE',
     disabled: false,
   },
@@ -112,6 +129,7 @@ const ULTIMATE_WORDS = Object.freeze({
 // Quick equipment summaries are deliberately separate from the complete rules.
 export const ARMORY_SUMMARIES = Object.freeze({
   rigid_riposte:'Thrust through an incoming attack; parry on the way in.',
+  to_the_point:'Throw your sword. Then fetch it. Until then: fists.',
   whirl_wind:'Cut all around you. The blade guards as it turns. Hold to spend Prowess.',
   fireball:'Hurl an explosive fireball that leaves foes burning.',
   coreflagration:'Throw a fiery core that bursts twice. Parry it aside.',

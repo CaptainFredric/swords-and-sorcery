@@ -89,7 +89,7 @@ export function sweepTechniqueTrack(track, from, to, transformAt, bodiesAt, worl
 export function beginSwordTechnique(player, contract, nowSec, { practice = false, free = false } = {}) {
   if(!contract || !player.alive || player.swordTechnique || !recastReady(player,'technique',nowSec,practice) ||
      nowSec<(player.staggerUntil??0) || (!free && (player.ultimateState || player.attackActive || player.attackSweep ||
-     player.pendingSpell || player.guarding)) || player.operatingBallistaId || player.operatingRamId || player.operatingFightFlightId) return null;
+     player.pendingSpell || (player.guarding && contract.kind!=='throw'))) || player.operatingBallistaId || player.operatingRamId || player.operatingFightFlightId) return null;
   if(!player.grounded){
     if(contract.kind==='riposte') {
       if(!recastReady(player,'dash',nowSec,practice))return null;
@@ -97,6 +97,7 @@ export function beginSwordTechnique(player, contract, nowSec, { practice = false
       recordUse(player,'dash',nowSec,MOVEMENT.dashCooldown,practice);
     } else if(contract.kind==='whirl'&&player.spell!=='gale')return null;
   }
+  if(contract.kind==='throw'&&!free)player.guarding=false;
   player.swordTechniqueHeld=true;
   player.swordTechniqueExit=null;
   return player.swordTechnique={
@@ -154,6 +155,21 @@ export function whirlWards(player, from, atSec, pose = player) {
   const toward=Math.atan2(dx*right.x+dz*right.z,dx*forward.x+dz*forward.z);
   const off=wrap(toward-blade)*way*180/Math.PI;
   return off<=ward.ahead&&off>=-ward.behind;
+}
+
+/**
+ * Whether a Rigid Riposte turns a melee blow that comes from `from` at `atSec` (contract.shelter): from in front of him,
+ * while it shelters him and has not yet turned as many as it can. Asking takes one of them. pose: { position, yaw }.
+ */
+export function riposteShelters(player, from, atSec, pose = player) {
+  const action=player?.swordTechnique,shelter=action?.contract?.shelter;
+  if(!shelter||!player.alive||!from||atSec<(player.staggerUntil??-Infinity))return false;
+  const age=atSec-action.startedAt;
+  if(age<-1e-6||age>=shelter.until||(action.turned??0)>=shelter.catches)return false;
+  const {forward}=aimFrame(pose.yaw),dx=from.x-pose.position.x,dz=from.z-pose.position.z,apart=Math.hypot(dx,dz);
+  if(apart>.2&&(dx*forward.x+dz*forward.z)/apart<Math.cos(shelter.halfDeg*Math.PI/180))return false;
+  action.turned=(action.turned??0)+1;
+  return true;
 }
 
 // Incoming candidates must be already eligible physical sword or projectile

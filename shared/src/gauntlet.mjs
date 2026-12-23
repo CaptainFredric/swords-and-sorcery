@@ -37,12 +37,14 @@ export const FISTS = Object.freeze({
     Object.freeze({ id: 'upper', startup: 0.2, recovery: 0.46, damage: 15, reach: 1.65, arcHalfDeg: 40, shove: 2.6, lift: 2.4, stagger: 2 }),
   ]),
   chivalry: Object.freeze({ pace: 0.74, harder: 1.4, further: 0.4 }),
+  // with his sword gone and a shield on his arm, the second of the three is the shield itself, swung edge on
+  shield: Object.freeze({ id: 'shield', startup: 0.2, recovery: 0.28, damage: 13, reach: 1.85, arcHalfDeg: 60, shove: 2.6, lift: 0.2, stagger: 1.8 }),
 });
 
 /** The blow a fist thrown now is: the lone jab, or the next of the series (`step`) for a knight whose shield is off his arm. */
-export function fistBlow({ bare = false, step = 0, chivalry = false } = {}) {
+export function fistBlow({ bare = false, step = 0, chivalry = false, hand = 'L' } = {}) {
   if (!bare) return LONE;
-  const blow = FISTS.blows[step % FISTS.blows.length], up = FISTS.chivalry;
+  const blow = hand === 'shield' ? FISTS.shield : FISTS.blows[step % FISTS.blows.length], up = FISTS.chivalry;
   if (!chivalry) return blow;
   return { ...blow, startup: blow.startup * up.pace, recovery: blow.recovery * up.pace, damage: Math.round(blow.damage * up.harder), reach: blow.reach + up.further };
 }

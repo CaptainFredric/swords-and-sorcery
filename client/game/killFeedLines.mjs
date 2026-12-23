@@ -88,7 +88,7 @@ const rule = (id, spec, lines = []) => Object.freeze({
 
 // What a sword and the ordinary spells do becomes a show of mastery while Spells & Chivalry is active. Machines and
 // other ultimates keep their own identity.
-const HAND_WEAPONS = ['sword', 'ram', 'gauntlet', 'shield_bash', 'shield_throw', 'shield_slide', 'fireball', 'burn', 'frostfire', 'gale', 'coreflagration', 'line_of_conduct'];
+const HAND_WEAPONS = ['sword', 'sword_throw', 'ram', 'gauntlet', 'shield_bash', 'shield_throw', 'shield_slide', 'fireball', 'burn', 'frostfire', 'gale', 'coreflagration', 'line_of_conduct'];
 
 /** Lines with their own odds, tried before the overkill and losing-streak jokes. `needs`: a condition; `odds`: 0..1. */
 export const ASIDES = Object.freeze([
@@ -279,6 +279,8 @@ export const RULES = Object.freeze([
     ['away', '{k} blew {v} away'], ['winded', '{v} became winded after {k\'s} antics'], ['proportion', '{k} blew that way out of proportion']]),
   rule('abyss.credited', { sources: ['abyss'], kind: 'abyss', shelf: 'misadventure/abyss', when: 'Knocked, blown or thrown into the abyss by somebody.' }, [
     ['sent', '{k} sent {v} into the abyss'], ['courtesy', '{v} attained a grounded perspective, courtesy of {k}.'], ['grounded', '{k} grounded {v}.'], ['kingdom', 'And {v} ran off to King-don\'t-come-back']]),
+  rule('sword.throw', { sources: ['sword_throw'], shelf: 'sword/blade', when: 'Struck by a thrown sword.' }, [
+    ['point', '{k} got to the point with {v}'], ['caught', '{v} caught {k\'s} sword'], ['back', '{k} will be needing that back, {v}'], ['far', '{v} thought that was far enough from {k}']]),
   rule('shield.bash', { sources: ['shield_bash'], shelf: 'sword/shield', when: 'Bashed with a shield.' }, [
     ['door', '{k} shut the door on {v}'], ['defended', '{k} defended themselves at {v}'], ['offence', '{v} learned that the best offence is a good shield']]),
   rule('shield.throw', { sources: ['shield_throw'], shelf: 'sword/shield', when: 'Struck by a thrown shield.' }, [

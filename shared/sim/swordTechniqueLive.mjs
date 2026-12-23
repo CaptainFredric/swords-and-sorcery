@@ -1,4 +1,6 @@
 import { SWORD_TECHNIQUE_CONTRACTS } from '../src/swordTechniqueContracts.mjs';
+import { swordInHand } from '../src/thrownSword.mjs';
+import { stepSwordThrow } from './thrownSword.mjs';
 import { beginSwordTechnique, stepSwordTechnique, interruptSwordTechnique } from './swordTechnique.mjs';
 import { sampleTransform } from './history.mjs';
 import { postureOf } from '../src/body.mjs';
@@ -16,6 +18,11 @@ export function requestSwordTechnique(room, playerId, down, nowSec, options = {}
      player.inspectionFrozen||nowSec<(player.staggerUntil??-Infinity)||
      nowSec<(player.oneHitFrozenUntil??-Infinity))return false;
   const contract=SWORD_TECHNIQUE_CONTRACTS[player.technique];
+  // (no Technique without a sword to do it with)
+  if(!swordInHand(player)){
+    room.events.push({type:'swordAway',playerId,at:nowSec});
+    return false;
+  }
   const aerial=!player.grounded;
   // Spells & Chivalry: the Technique cuts straight in, mid-stroke or from behind his Guard (which stays up, as it does
   // through his cuts). The chain it breaks off ends there (options.cutIn: its strikes already made stand), and the spell in
@@ -26,6 +33,7 @@ export function requestSwordTechnique(room, playerId, down, nowSec, options = {}
   if(free)options.cutIn?.(player);
   action.lungeYaw=player.yaw;
   action.aerial=aerial;
+  // (a throw is drawn back with the Guard let down: beginSwordTechnique has the rest of what stops one)
   // The first active frame may follow a sprint. A Whirl always uses the
   // ordinary run envelope instead of inheriting residual sprint acceleration.
   player.sprinting=false;
@@ -47,6 +55,7 @@ export function practiceWhirl(room, player) {
 export function stepLiveSwordTechnique(room, player, nowSec, world, onContact) {
   if(!player.swordTechnique)return;
   const action=player.swordTechnique;
+  if(action.contract.kind==='throw')return stepSwordThrow(room,player,nowSec,world);
   const eligible=[...room.players.values()].filter(other=>other.id!==player.id&&
     other.alive&&!areAllies(room,player.id,other.id)&&other.spawnProtectionUntil<=nowSec);
   const contacts=stepSwordTechnique(player,nowSec,{

@@ -158,6 +158,7 @@ export const VOICE_TAGS = Object.freeze({
   rebuttalOpening: { rank: 40, delay: 0.25, about: 'the gauntlet landing on a foe who has just spoken and is nearly beaten' },
   gauntletHit: { rank: 20, delay: 0.3, about: 'the gauntlet landing' },
   gauntletThrow: { rank: 5, about: 'the gauntlet thrown' },
+  swordThrown: { rank: 24, delay: 0.1, about: 'his own sword, thrown at somebody' },
   // --- the ultimate
   sunderInvoked: { rank: 100, delay: 0.05, cry: true, about: 'Sunder All That Rusts invoked: its cry' },
   chivalryInvoked: { rank: 100, delay: 0.05, cry: true, about: 'Spells & Chivalry invoked: its cry' },
@@ -220,6 +221,7 @@ export const VOICE_TAGS = Object.freeze({
   emoteBoast: { rank: 45, cry: true, about: 'an emote: a boast' },
   emoteThanks: { rank: 45, cry: true, about: 'an emote: thanks, after his fashion' },
   emoteLaugh: { rank: 45, cry: true, about: 'an emote: a laugh' },
+  emoteRefuse: { rank: 45, cry: true, about: 'an emote: a refusal, with the hand out (no; no closer)' },
   emotePardon: { rank: 45, cry: true, about: 'an emote: pardon, after his fashion (after you; excuse you)' },
   emoteRally: { rank: 45, cry: true, about: 'an emote: a rally, follow me' },
   slushEnd: { rank: 20, about: 'the menu round\'s Slush: the slush he made of a rival, scooped up and drunk (the take is the drinking)' },
@@ -1081,7 +1083,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
     id: 'distanceAdvice',
     text: 'Do not get too close! Do not get too far!',
     // (beside the Vortex's own noise, never in its place: one or the other, about as often)
-    trigger: 'vortexSpin', order: 1,
+    trigger: { vortexSpin: 1, emoteRefuse: 3 }, order: 1,
     priority: 'normal', rarity: 0.3, cooldown: 60,
     section: 'Battle & Abilities',
     credits: { title: 'Distance Advice', description: 'Occasionally as Blazing Vortex reaches full speed.', note: 'A compliant distance has not been supplied.' },
@@ -1797,7 +1799,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'notRightNow',
     text: 'Not right now. Thank you.',
-    trigger: { kill: 1, emotePardon: 1 },
+    trigger: { emoteRefuse: 1, kill: 1, emotePardon: 1 },
     boost: { victimSpoke: 5.0 },
     priority: 'high', rarity: 0.03, cooldown: 240,
     section: 'Kills & Triumphs',
@@ -1947,7 +1949,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'dontTouchBlades',
     text: 'Do not touch my blades.',
-    trigger: 'flightRotorHit',
+    trigger: { flightRotorHit: 1, emoteRefuse: 1 },
     priority: 'normal', rarity: 0.2, cooldown: 90,
     section: 'Battle & Abilities',
     credits: { title: 'Do Not Touch My Blades', description: 'Occasionally when an opponent makes contact with the spinning Fight-and-Flight rotor.', note: 'Personal property boundaries apply to spinning steel.' },
@@ -2535,13 +2537,13 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'hitYouOverThere',
     text: "I would like to hit you, but you're over there!",
-    trigger: { displacedBeyondReach: 1, galeVictimDisplacement: 1, galeInfusedDisasterRange: 1, standoff: 0.35, emoteChallenge: 1 },
+    trigger: { displacedBeyondReach: 1, galeVictimDisplacement: 1, galeInfusedDisasterRange: 1, swordThrown: 1, standoff: 0.35, emoteChallenge: 1 },
     boost: { selfDisplaced: 4.5 },
     priority: 'normal', rarity: 0.15, cooldown: 150,
     section: 'Battle & Abilities',
     credits: {
       title: "You're Over There!",
-      description: 'After displacing a foe beyond melee reach, being blown out of reach himself, or preparing a ranged attack against a distant opponent.',
+      description: 'After displacing a foe beyond melee reach, being blown out of reach himself, throwing his sword, or preparing a ranged attack against a distant opponent.',
       note: 'Distance proved an obstacle to swordplay.',
     },
     voice: { drive: 1.8, rmsDb: -16 }, file: 'IWouldLikeToHitYouBut.mp3',
@@ -3144,7 +3146,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
     id: 'attackEffortGrunt', kind: 'exertion',
     text: '(a clipped grunt, behind the blow)',
     family: 'attackEffort', gain: 0.75,
-    trigger: { heavySwing: 1, exchangeEffort2: 1, jump: 0.5 },
+    trigger: { heavySwing: 1, swordThrown: 1, exchangeEffort2: 1, jump: 0.5 },
     priority: 'low', rarity: 0.16, cooldown: 6,
     section: 'Exertions',
     credits: {
@@ -3172,7 +3174,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
     id: 'attackEffortHa', kind: 'exertion',
     text: '(a short, forceful "ha!")',
     family: 'attackEffort', gain: 0.7,
-    trigger: { heavySwing: 1, lightSwing: 0.35, exchangeEffort4: 1, jump: 0.5 },
+    trigger: { heavySwing: 1, swordThrown: 1, lightSwing: 0.35, exchangeEffort4: 1, jump: 0.5 },
     priority: 'low', rarity: 0.16, cooldown: 6,
     section: 'Exertions',
     credits: {

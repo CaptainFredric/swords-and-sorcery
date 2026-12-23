@@ -1421,6 +1421,20 @@ export function shieldBashRecipe(rand = Math.random, { kind = 'body' } = {}) {
   };
 }
 
+/** The sword thrown: the arm's heave, and a thin whistle going away from him. draw: how far back it was, 0..1. */
+export function swordThrowRecipe(rand = Math.random, { draw = 0 } = {}) {
+  const k = 0.75 + 0.4 * draw;
+  return {
+    layers: [
+      { type: 'noise', filter: 'bandpass', freq: 420 * jitter(rand, 0.08), q: 1, sweepTo: 2300, attack: 0.012, decay: 0.13, gain: 0.55 * k },
+      { type: 'noise', filter: 'lowpass', freq: 260, q: 0.7, attack: 0.008, decay: 0.12, gain: 0.35 * k },
+      { type: 'noise', filter: 'bandpass', freq: 3900 * jitter(rand, 0.05), q: 9, sweepTo: 2100, attack: 0.04, decay: 0.34, gain: 0.16 * k, at: 0.05 },
+      { ...ring(rand, 1850 * jitter(rand, 0.03), { decay: 0.4, gain: 0.05, partials: 3, bright: 1.2 }), at: 0.03 },
+    ],
+    reverb: 0.14,
+  };
+}
+
 /** A shield thrown: a heavy thing let go, then the air chopped by its turning. */
 export function shieldThrowRecipe(rand = Math.random) {
   return {

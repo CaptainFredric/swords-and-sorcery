@@ -170,7 +170,7 @@ export function cottage(batch, rand, solid, { roof = 'thatch', door = '-z' } = {
   batch.stone.block({ cx, cy: bottom, cz, sx, sy: 0.45, sz, chamfer: 0.04, jitter: 0.01, color: P.stoneDark, rand });
   batch.stone.block({ cx, cy: bottom + 0.45, cz, sx: sx - 0.04, sy: sy - 0.45, sz: sz - 0.04, chamfer: 0.02, jitter: 0, color: P.plaster, rand, shade: 0.05 });
   // timber frame proud of the plaster on the two long faces. Each kind of piece stands out its own distance (posts 5 cm,
-  // rails 5.5, windows 6, the door 6.5): with their faces in one plane they flickered through each other.
+  // rails 5.5, windows 6 to 7.6, the door 6.5): with their faces in one plane they flickered through each other.
   const frame = (face) => {
     const zf = face * (sz / 2 + 0.01);
     batch.wood.block({ cx, cy: bottom + 0.45, cz: cz + zf, sx: sx + 0.06, sy: 0.14, sz: 0.09, chamfer: 0.01, jitter: 0, color: P.timberDark, rand });
@@ -201,7 +201,13 @@ export function cottage(batch, rand, solid, { roof = 'thatch', door = '-z' } = {
   batch.wood.block({ cx: cx + doorX, cy: bottom + 0.45, cz: front(0.035), sx: 0.95, sy: 1.75, sz: 0.06, chamfer: 0.01, jitter: 0, color: P.timber, rand });
   // (one window beside the door, not on it, and one toward the far corner)
   for (const wx of [doorX + 0.95, Math.min(sx * 0.26 + 0.6, sx / 2 - 0.45)]) {
-    batch.wood.block({ cx: cx + wx, cy: bottom + 1.35, cz: front(0.03), sx: 0.62, sy: 0.55, sz: 0.06, chamfer: 0.01, jitter: 0, color: 0x2a211b, rand });
+    // a leaded casement in its frame, a shutter thrown open either side (it was one dark slab: from close by, a hole)
+    const x = cx + wx, y = bottom + 1.35, piece = (dx, dy, w, h, out, color) => batch.wood.block({ cx: x + dx, cy: y + dy, cz: front(out), sx: w, sy: h, sz: 0.06, chamfer: 0.008, jitter: 0, color, rand: () => 0.5 });
+    // (each kind on its own plane, all of them proud of the wall's posts and rails: see cottage.test.mjs)
+    piece(0, 0.02, 0.5, 0.52, 0.03, 0xd9a253);
+    for (const dx of [-0.26, 0, 0.26]) piece(dx, 0, dx ? 0.07 : 0.035, 0.56, dx ? 0.042 : 0.034, P.timberDark);
+    for (const dy of [-0.03, 0.265, 0.53]) piece(0, dy, 0.6, dy === 0.265 ? 0.035 : 0.07, dy === 0.265 ? 0.037 : 0.046, P.timberDark);
+    for (const side of [-1, 1]) piece(side * 0.36, 0.01, 0.125, 0.55, 0.038, 0x4d6257);
   }
   const ridgeAlongX = sx >= sz;
   const roofHeight = Math.min(sx, sz) * 0.62;

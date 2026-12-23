@@ -209,7 +209,7 @@ export class RestlessDayRenderer {
     }
     this.fire = new FlameSet(this.group, { flames, glows: props.glows });
     this.backdrop = buildBackdrop(this.group, {
-      footprint: [-29.5, 29.5, -107.5, 84], floorY: 0, sky: RESTLESS_DAY_LIGHTING.sky, mood: BACKDROP_MOODS.dusk,
+      footprint: [-29.5, 29.5, -107.5, 84], floorY: 0, sky: RESTLESS_DAY_LIGHTING.sky, sun: RESTLESS_DAY_LIGHTING.sun.position, mood: BACKDROP_MOODS.dusk,
       seed: 47, radius: BACKDROP_RADIUS, depth: 22, materials: this.kit,
     });
     this.#buildSun();

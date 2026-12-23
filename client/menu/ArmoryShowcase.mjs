@@ -28,6 +28,9 @@ import { surfaceAt } from '../game/sound/footsteps.mjs';
 import { SPELLS, spellFor } from '../../shared/src/spells.mjs';
 import { ULTIMATES } from '../../shared/src/ultimates.mjs';
 import { freshShield } from '../../shared/src/shield.mjs';
+import { LooseSwords, rightFist, throwPosture } from '../game/thrownSwordView.mjs';
+import { fistTurns } from '../game/gauntletJab.mjs';
+import { gauntletHitRecipe, gauntletSwingRecipe, swordDrawRecipe, swordThrowRecipe } from '../game/sound/soundRecipes.mjs';
 import { HeldShield, LooseShields, bashTurns, throwPose } from '../game/shieldView.mjs';
 import { medescisionRecipe } from '../game/sound/MedescisionSound.mjs';
 import { ValkyrieKnightAuras } from '../worlds/valkyrieFireVisual.mjs';
@@ -155,6 +158,7 @@ export class ArmoryShowcase {
     if (!this.sheet) return;
     this.sheet = null;
     this.looseShield?.update([], this.time, this.time, 0);
+    this.#thrownSword({}, this.time, 0);
     this.bash = 0;
     const root = this.instance.root;
     root.position.set(0, 0, 0);
@@ -219,7 +223,7 @@ export class ArmoryShowcase {
       root.rotation.x = Math.cos(t * 4.9) * 0.05 * pose.dizzy;
     }
     const gesture = pose.gesture ? armoryGestureMotion(pose.gesture) : null;
-    const carried = this.#shield(pose, t, dt);
+    const carried = [...this.#shield(pose, t, dt), ...this.#thrownSword(pose, t, dt)];
     const plan = { ...pose.plan };
     plan.motion = {
       crouch: (pose.crouch ?? 0) + (gesture?.crouch ?? 0),
@@ -276,6 +280,29 @@ export class ArmoryShowcase {
     const bashing = !loose && stance === 'bash' ? 1 : 0;
     this.bash = (this.bash ?? 0) + (bashing - (this.bash ?? 0)) * (1 - Math.exp(-dt * (bashing ? 34 : 14)));
     return [...(this.bash > 0.01 ? bashTurns(this.bash) : []), ...(thrown?.turns ?? [])];
+  }
+
+  // a sheet's thrown sword (kitSheets.mjs To the Point): in his hand, on its way, or in somebody; returns his body's part
+  #thrownSword(pose, t, dt) {
+    const sword = pose.sword;
+    if (!sword && !this.looseSwords) return [];
+    const { animator } = this.instance;
+    this.looseSwords ??= new LooseSwords(this.scene);
+    animator.swordHold?.away(Boolean(sword?.gone));
+    let loose = null;
+    if (sword?.loose) {
+      const at = this.#world(...sword.loose.position), way = this.#world(...sword.loose.position.map((v, i) => v + sword.loose.way[i])).sub(at);
+      const host = this.rivals[sword.loose.in];
+      const offset = host ? at.clone().sub(host.instance.root.getWorldPosition(new THREE.Vector3())) : null;
+      loose = { id: 1, mode: sword.loose.mode, position: at, way, velocity: way.clone().multiplyScalar(sword.loose.mode === 'flying' ? 40 : 0), hostId: host ? 'rival' : null, offset };
+    }
+    this.looseSwords.update(loose ? [{ id: 'armory', looseSword: { body: loose } }] : [], t, t, dt,
+      { body: (id) => (id === 'rival' ? this.rivals[sword.loose.in]?.instance.root : this.instance.root) });
+    const slung = sword ? throwPosture(sword.action, t, sword.since) : null;
+    const fist = sword?.fist ? rightFist(sword.fist.id, sword.fist.age, sword.fist.startup, 'third') : null;
+    animator.setFreeArm(fist ?? slung?.right ?? null);
+    if (slung?.left || this.pointing) { animator.setShieldArm(slung?.left ?? null); this.pointing = Boolean(slung?.left); }
+    return [...(slung?.turns ?? []), ...(fist ? fistTurns(fist) : [])];
   }
 
   /** What this moment brings, now that he is posed: the cues, his blade and plate, the rivals, the fire in flight. */
@@ -577,6 +604,18 @@ export class ArmoryShowcase {
         effects.steelRam(met.point, met.way, { strength: 1, feet: this.rivals[cue.rival].holder.getWorldPosition(new THREE.Vector3()) });
         this.#play(steelRamRecipe(Math.random, { strength: 1 }), met.point, 0.95);
         this.shake = SLAM_SHAKE.size * 0.4;
+        break;
+      }
+      case 'swordThrow':
+        this.#play(swordThrowRecipe(Math.random, { draw: 1 }), chest, 0.9);
+        break;
+      case 'fist':
+        this.#play(gauntletSwingRecipe(), chest, 0.8);
+        break;
+      case 'swordTaken': {
+        const met = this.#between(cue.rival, 0.8);
+        if (met) { effects.hitBurst(met.point, met.way, { strike: 1 }); this.#play(gauntletHitRecipe(), met.point, 0.9); }
+        this.#play(swordDrawRecipe(Math.random, { clearSec: 0.09 }), chest, 0.9);
         break;
       }
       // --- the shields

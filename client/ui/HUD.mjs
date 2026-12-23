@@ -1880,6 +1880,28 @@ export class HUD {
         : `${dist}m`;
   }
 
+  /** Where my thrown sword is (GameRuntime's #swordMarker), or null. */
+  updateSwordWaypoint(marker) {
+    if (!marker && !this.swordWaypoint) return;
+    if (!this.swordWaypoint) {
+      this.swordWaypoint = document.createElement('div');
+      this.swordWaypoint.id = 'sword-waypoint';
+      this.swordWaypoint.className = 'rival-waypoint sword-waypoint hidden';
+      this.swordWaypoint.innerHTML = '<i class="rival-wp-pointer"></i><b></b><span></span>';
+      this.root?.append?.(this.swordWaypoint);
+    }
+    const el = this.swordWaypoint;
+    el.classList.toggle('hidden', !marker);
+    if (!marker) return;
+    el.style.left = `${(marker.x * 100).toFixed(1)}%`;
+    el.style.top = `${(marker.y * 100).toFixed(1)}%`;
+    el.dataset.clamped = marker.clamped ? 'true' : 'false';
+    el.dataset.lost = marker.lost ? 'true' : 'false';
+    if (Number.isFinite(marker.angle)) el.style.setProperty('--wp-angle', `${marker.angle.toFixed(1)}deg`);
+    el.children[1].textContent = marker.lost ? marker.word : `SWORD · ${marker.word}`;
+    el.children[2].textContent = Number.isFinite(marker.dist) ? `${marker.dist} m` : '';
+  }
+
   updateRivalWaypoint(marker) {
     if (!this.rivalWaypoint) return;
     if (!marker) {

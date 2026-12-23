@@ -128,6 +128,9 @@ export class SwordHold {
     this.bone.position.addScaledVector(this.aim, 0.16 * Math.sin(Math.PI * k));
   }
 
+  /** Out of his hand altogether (thrown: thrownSwordView.mjs has it), or in it. */
+  away(gone) { this.bone?.scale.setScalar(gone ? 1e-4 : 1); }
+
   /** Back in the hand (each frame, before any gesture has it elsewhere). */
   reset() { this.#rest(); if (this.page) this.page.visible = false; }
 

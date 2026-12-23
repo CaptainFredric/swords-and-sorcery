@@ -2,7 +2,11 @@ import * as THREE from 'three';
 import { RenownerModel } from './RenownerModel.mjs';
 import { COURT_OF_MERIT } from '../../shared/worlds/courtOfMerit.mjs';
 import { facetMesh, kitMaterials, seededRandom, shadeColor, KIT_PALETTE as K } from './kit/facetKit.mjs';
-import { createBatch, masonry, banner } from './kit/kitPieces.mjs';
+import { createBatch, masonry, banner, sconce } from './kit/kitPieces.mjs';
+import { standard } from './kit/worldProps.mjs';
+import { FlameSet } from './kit/flames.mjs';
+import { bunting } from './kit/bunting.mjs';
+import { createWind } from './kit/wind.mjs';
 import { drawnFloors, flagstoneTexture } from './kit/surfaceTextures.mjs';
 import { BACKDROP_MOODS, backdropLighting, buildBackdrop } from './kit/backdrop.mjs';
 
@@ -205,14 +209,62 @@ export class CourtOfMeritRenderer {
     hang({ x: -8, y: 4.9, z: -23.45, width: 1.4, height: 2.6, facing: 0 });
     hang({ x: 8, y: 4.9, z: -23.45, width: 1.4, height: 2.6, facing: 0 });
 
+    this.#festival(batch, rand);
+
     for (const [name, builder] of Object.entries(batch)) {
       if (!builder.triangleCount) continue;
       this.group.add(facetMesh(builder, this.kit[name], { castShadow: name !== 'ground', receiveShadow: true, name: `court-${name}` }));
     }
     this.backdrop = buildBackdrop(this.group, {
-      footprint: [-25, 25, -25, 19], floorY: 0, sky: COURT_OF_MERIT_LIGHTING.sky, mood: BACKDROP_MOODS.dusk,
+      footprint: [-25, 25, -25, 19], floorY: 0, sky: COURT_OF_MERIT_LIGHTING.sky, sun: COURT_OF_MERIT_LIGHTING.sun.position, mood: BACKDROP_MOODS.dusk,
       seed: 61, radius: COURT_BACKDROP_RADIUS, depth: 16, materials: this.kit,
     });
+  }
+
+  /**
+   * The court dressed for a trial day: torches on its walls, standards above the stands against the sky, lines of
+   * pennants from column to column and out to the walls, and a dark inlay between the compass's rings. All of it
+   * overhead, on the walls or flat in the floor.
+   */
+  #festival(batch, rand) {
+    const flames = [];
+    const torch = (x, y, z, facing) => flames.push({ position: sconce(batch, rand, { x, y, z, facing }), scale: 1.35 });
+    for (const x of [-16.4, -11.25, -6.75, 6.75, 11.25, 16.4]) torch(x, 4.3, 17.46, Math.PI);
+    for (const side of [-1, 1]) {
+      for (const z of [-4, 4]) torch(side * 17.86, 3.1, z, side * -Math.PI / 2);
+      torch(side * 4, 3.4, -17.86, 0);
+    }
+    this.torches = new FlameSet(this.group, { flames });
+    const [crimson, azure] = [{ main: PALETTE.crimson, alt: K.cream, dark: K.crimsonDark }, { main: 0x274a7a, alt: K.cream, dark: 0x18304f }];
+    [-18.5, -11, 8, 15].forEach((z, i) => {
+      standard(batch, rand, { x: -22.9, y: 4.2, z, facing: Math.PI / 2, colors: i % 2 ? azure : crimson });
+      standard(batch, rand, { x: 22.9, y: 4.2, z, facing: Math.PI / 2, colors: i % 2 ? crimson : azure });
+    });
+    for (const x of [-15, -8.4, 8.4, 15]) standard(batch, rand, { x, y: 4.2, z: -22.9, facing: 0, colors: Math.abs(x) > 10 ? crimson : azure });
+    this.wind = createWind({ strength: 1.1 });
+    const cloth = [PALETTE.crimson, K.cream, 0x274a7a, K.cream], y = 5.35, line = (from, to, sag) => ({ from, to, sag, colors: cloth });
+    this.group.add(bunting([
+      line([-10.5, y, 6], [10.5, y, 6], 1.0), line([-10.5, y, -10], [10.5, y, -10], 1.0),
+      line([-10.5, y, -10], [-10.5, y, 6], 0.8), line([10.5, y, -10], [10.5, y, 6], 0.8),
+      line([-10.5, y, 6], [-9, 6.1, 17.4], 0.6), line([10.5, y, 6], [9, 6.1, 17.4], 0.6),
+      line([-10.5, y, 6], [-22.9, 7.4, 8], 0.8), line([10.5, y, 6], [22.9, 7.4, 8], 0.8),
+      line([-10.5, y, -10], [-22.9, 7.4, -11], 0.8), line([10.5, y, -10], [22.9, 7.4, -11], 0.8),
+      line([-10.5, y, -10], [-8.4, 7.4, -22.9], 0.8), line([10.5, y, -10], [8.4, 7.4, -22.9], 0.8),
+    ], this.wind));
+    // the inlay: polished dark stone (never red: red on the floor is a warning in this game)
+    const inlay = (inner, outer, color) => {
+      const geometry = new THREE.RingGeometry(inner, outer, 64);
+      const ring = new THREE.Mesh(geometry, this.#registerMat(new THREE.MeshStandardMaterial({ color, roughness: 0.45, metalness: 0.05, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 })));
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.006;
+      ring.receiveShadow = true;
+      this.geometries.push(geometry);
+      this.group.add(ring);
+    };
+    inlay(7.05, 7.92, 0x4d4a50);
+    inlay(11.9, 12.45, 0x4d4a50);
+    inlay(3.35, 3.94, 0x3c4757);
+    inlay(0, 1.15, 0x3c4757);
   }
 
   /** A flight of steps filling its ramp (each tread's top at the slope's height there, and solid to the ground). */
@@ -367,6 +419,8 @@ export class CourtOfMeritRenderer {
     }
     this.lastFrameTimeSec = timeSec;
 
+    this.torches?.update(serverNow);
+    this.wind?.update(serverNow);
     // Dynamic brazier flame flicker
     for (let i = 0; i < this.braziers.length; i++) {
       const b = this.braziers[i];
@@ -377,7 +431,8 @@ export class CourtOfMeritRenderer {
     // Cloth stir on ceremonial banners
     for (let i = 0; i < this.banners.length; i++) {
       const ban = this.banners[i];
-      ban.rotation.x = Math.sin(serverNow * 1.5 + i * 1.2) * 0.06;
+      // (out from the wall and back, never into it: swung both ways, half of each banner went through the stone)
+      ban.rotation.x = -0.04 * (0.5 + 0.5 * Math.sin(serverNow * 1.5 + i * 1.2));
     }
 
     const ceremony = this.lastTrialState?.ceremony;
@@ -431,6 +486,7 @@ export class CourtOfMeritRenderer {
 
   dispose() {
     this.renowner?.dispose();
+    this.torches?.dispose();
     this.scene.remove(this.group);
     for (const m of Object.values(this.kit ?? {})) { m.map?.dispose?.(); m.dispose?.(); }
     for (const c of this.coinVisuals) {

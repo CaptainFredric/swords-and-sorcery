@@ -915,7 +915,7 @@ html[data-turn] .turn-only { display: block !important; }
 [data-kit-icon="gale"] { --kit: #b9e2b2; }
 [data-kit-icon="steel"] { --kit: #d3dde7; }
 [data-kit-icon="line_of_conduct"] { --kit: #ffe27a; }
-[data-kit-icon="rigid_riposte"], [data-kit-icon="whirl_wind"] { --kit: #dfe4e2; }
+[data-kit-icon="rigid_riposte"], [data-kit-icon="whirl_wind"], [data-kit-icon="to_the_point"] { --kit: #dfe4e2; }
 [data-kit-icon="sunder"] { --kit: #f0a36a; }
 [data-kit-icon="vortex"] { --kit: #ffb03a; }
 [data-kit-icon="chivalry"] { --kit: #a9cdf5; }

@@ -69,7 +69,7 @@ export class StandingGroundRenderer {
     this.fire = new FlameSet(this.group, { flames, glows });
     this.smoke = chimneySmoke(this.group, chimneys.slice(0, 3));
     const H = STANDING_GROUND_HALF;
-    this.backdrop = buildBackdrop(this.group, { footprint: [-H, H, -H, H], floorY: 0, sky: STANDING_GROUND_LIGHTING.sky, mood: BACKDROP_MOODS.dusk,
+    this.backdrop = buildBackdrop(this.group, { footprint: [-H, H, -H, H], floorY: 0, sky: STANDING_GROUND_LIGHTING.sky, sun: STANDING_GROUND_LIGHTING.sun.position, mood: BACKDROP_MOODS.dusk,
       seed: 91, radius: RADIUS, depth: 5, materials: this.kit, hills: 1.15 });
   }
 

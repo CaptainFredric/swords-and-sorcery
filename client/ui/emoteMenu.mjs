@@ -2,7 +2,7 @@
 // of the mode's banner). Pressed, the emotes open beside it at once, toward the middle of the screen, big enough for a
 // thumb: drag onto one (it lights gold) and let go to say it; let go on nothing, or back on the bubble, and nothing is
 // said. A plain tap leaves them open, and a choice tapped then lights as it is pressed and is said (the menu closes, as
-// it does on a second tap of the bubble, or left alone a few seconds). Keys 1-6 do the same on a desktop
+// it does on a second tap of the bubble, or left alone a few seconds). Keys 1-6 and 0 do the same on a desktop
 // (settingsRegistry). It lives in the touch controls' layer, so it shows exactly when they do; its touches are its own
 // and never turn the view or swing.
 import { EMOTES } from '../../shared/sim/emotes.mjs';

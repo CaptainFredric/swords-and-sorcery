@@ -40,11 +40,13 @@ import { DISASTER_CLIPS, fireDanceTurns, whiteFlagDefeat, whiteFlagFoe } from '.
 import { steelStrength } from '../../shared/src/steel.mjs';
 import { POSTURES } from '../../shared/src/body.mjs';
 import { fistPose, fistTurns, jabTurns } from './gauntletJab.mjs';
+import { bracers, rightFist, throwPosture } from './thrownSwordView.mjs';
 import { easeSpellHand, spellHandTurns } from './spellHand.mjs';
 import { airLegs, dashLean, dashWay, FLIP, flipBegun, flipBody } from './aerialBody.mjs';
 import { tuckTurns } from './spellbladeEmotes.mjs';
 import { drawn, GestureLayer, isBrushImpact } from './spellbladeGestures.mjs';
 import { ReversedGrip } from './looseSword.mjs';
+import { HIT_FLASH, HitFlash } from './hitFlash.mjs';
 import { SecondaryMotion, recoilTurns } from './spellbladeSecondary.mjs';
 import { RIPOSTE_BRACE_SEC, RIPOSTE_RECENT_GUARD_SEC, riposteBraceBlade } from './riposteBracePresentation.mjs';
 
@@ -96,10 +98,9 @@ function heldBladeYaw(shell) {
 
 // how long an opponent may stay hidden while its production model loads before the fallback stands in
 const FALLBACK_GRACE_MS = 4000;
-// a struck body glows hot for a moment: a warm tint over its own shading (its own materials; never a white
-// silhouette that erases the knight: on today's darker plate 0.42 did exactly that), strongest at the blow and gone
-// in a tenth of a second
-const HIT_GLOW = Object.freeze({ color: new THREE.Color(0xffc98f), peak: 0.05, seconds: 0.1 });
+// a struck body flushes red for a moment (hitFlash.mjs): a tint over its own shading (its own materials), strongest at
+// the blow; never so strong that it erases the knight
+const HIT_COLOR = new THREE.Color(HIT_FLASH.color);
 
 function setHitGlow(shell, amount) {
   if (shell.visualKind !== 'glb' || !shell.visual) return;
@@ -111,7 +112,7 @@ function setHitGlow(shell, amount) {
     for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
       if (!material?.emissive) continue;
       material.userData.restEmissive ??= material.emissive.clone();
-      material.emissive.copy(material.userData.restEmissive).lerp(HIT_GLOW.color, level * HIT_GLOW.peak);
+      material.emissive.copy(material.userData.restEmissive).lerp(HIT_COLOR, level * HIT_FLASH.peak);
     }
   });
 }
@@ -630,6 +631,9 @@ export class RemotePlayers {
     }
   }
 
+  /** A knight's model as it is drawn (or null), for what is stuck in him. */
+  modelOf(id) { return this.#shellOf(id)?.visualInstance?.root ?? null; }
+
   /** Another knight throws the gauntlet (pressed at server time `at`): the left arm drives out, on their own clock. */
   jab(id, at, blow = null) {
     const d = this.#shellOf(id)?.root.userData;
@@ -725,7 +729,7 @@ export class RemotePlayers {
   // a struck opponent glows hot for a moment (the game runtime calls this when a blow lands)
   flashHit(id) {
     const shell = this.rigs.get(id);
-    if (shell) shell.hitGlowAt = this.now();
+    if (shell) (shell.hitFlash ??= new HitFlash()).strike(this.now() / 1000);
   }
 
   // World effects on a remote Riposte defender share its pose clock. Local control feedback can respond immediately.
@@ -952,7 +956,7 @@ export class RemotePlayers {
       ramRelease: m?.release ?? null,
       firedAt: m?.firedAt ?? null,
       shield: Boolean(pb.shield),
-      unarmed: pb.tutorialSwordDrawn === false,
+      unarmed: pb.tutorialSwordDrawn === false || Boolean(pb.looseSword),
     };
   }
 
@@ -1271,23 +1275,35 @@ export class RemotePlayers {
     shell.visualInstance?.poseSorcery?.(character.gestures.find((g) => g.crystal)?.crystal ?? null);
     // (now and then he has his sword by the blade, the book out in front, and fights on with it so)
     d.grip ??= new ReversedGrip(drawn);
-    shell.visualInstance?.animator?.swordHold?.reverse(d.grip.update(pb, serverNow, { hands: this.#gripsFreely(pb) }));
+    shell.visualInstance?.animator?.swordHold?.reverse(d.grip.update(pb, serverNow, { hands: !pb.looseSword && this.#gripsFreely(pb) }));
     // the shield on his arm, where the rules have it (shieldView.mjs), and the magic arm brought to it
     shell.visualInstance?.showSorcery?.(!pb.shield);
-    if (pb.shield || shell.heldShield) {
+    // his sword out of his hand (thrownSwordView.mjs): the throw itself, then two fists, and forearms for a Guard
+    const animator = shell.visualInstance?.animator, gone = Boolean(pb.looseSword);
+    if (gone !== Boolean(d.swordGone)) { d.swordGone = gone; d.swordGoneMs = gone && pb.swordTechnique?.id === 'to_the_point' ? nowMs : -Infinity; }
+    animator?.swordHold?.away?.(gone);
+    const slung = free ? throwPosture(pb.swordTechnique, serverNow, gone ? (nowMs - (d.swordGoneMs ?? -Infinity)) / 1000 : null, shell.root.userData.pitch ?? 0) : null;
+    if (slung) plan.motion.extra = [...plan.motion.extra, ...slung.turns];
+    const braced = gone && free && d.guardAmount > 0.01 ? bracers(d.guardAmount) : null;
+    let freeArm = slung?.right ?? braced?.right ?? null;
+    if (pb.shield || shell.heldShield || gone || slung || d.fist || d.fists?.length) {
       const held = shell.visualInstance?.animator?.root ?? null;
       if (shell.heldShield && shell.heldShield.parent !== held) { shell.heldShield.clear(); shell.heldShield = null; }
       if (held) shell.heldShield ??= new HeldShield(held);
-      const arm = shell.heldShield?.update(inHand || state === 'restless-sleep' ? { ...carried, shield: null } : carried, serverNow, dt, { pitch: shell.root.userData.pitch ?? 0, crouch: d.crouchAmount, turned: SHIELD_RIDE.side * d.riding }) ?? thrown?.arm ?? null;
-      while (d.fists?.length && serverNow >= d.fists[0].at) d.fist = { ...d.fists.shift(), from: d.fist?.shown ?? null };
-      const fist = d.fist && free ? fistPose(d.fist.id, serverNow - d.fist.at, d.fist.startup, 'third', d.fist.from) : null;
+      const arm = shell.heldShield?.update(inHand || state === 'restless-sleep' ? { ...carried, shield: null } : carried, serverNow, dt, { pitch: shell.root.userData.pitch ?? 0, crouch: d.crouchAmount, turned: SHIELD_RIDE.side * d.riding, stance: d.fist?.hand === 'shield' && d.fist.shown && serverNow < d.fist.at + d.fist.startup + 0.06 ? 'bash' : null }) ?? thrown?.arm ?? null;
+      while (d.fists?.length && serverNow >= d.fists[0].at) d.fist = { ...d.fists.shift(), from: d.fist?.shown ?? null, fromHand: d.fist?.hand };
+      const right = d.fist?.hand === 'R', from = d.fist?.from && (d.fist.fromHand === d.fist.hand) ? d.fist.from : null;
+      const fist = d.fist && free ? fistPose(d.fist.id === 'shield' ? 'hook' : d.fist.id, serverNow - d.fist.at, d.fist.startup, 'third', from) : null;
       if (d.fist) d.fist.shown = fist;
       if (fist) {
-        plan.motion.extra = [...plan.motion.extra, ...fistTurns(fist)];
+        plan.motion.extra = [...plan.motion.extra, ...fistTurns(right ? { ...fist, turn: -fist.turn } : fist)];
         plan.motion.crouch = Math.min(1, (plan.motion.crouch ?? 0) + fist.sink * 0.35 * fist.weight);
       }
-      shell.visualInstance?.animator?.setShieldArm?.(arm ?? fist);
-    }
+      // (the right hand's blow is the left's, mirrored; a shield swung at somebody is swung by the arm it is on)
+      if (fist && right) freeArm = rightFist(d.fist.id, serverNow - d.fist.at, d.fist.startup, 'third', from);
+      animator?.setShieldArm?.(arm ?? (right ? null : fist) ?? slung?.left ?? braced?.left ?? null);
+    } else animator?.setShieldArm?.(null);
+    animator?.setFreeArm?.(freeArm);
     setRemoteVisualPlan(shell, plan, dt);
     // a foot comes down where the gait clip puts it (its rate follows the knight's speed): whenever a gait carries his
     // legs, a cut, a guard or a cast on the move included (those ran on in silence)
@@ -1396,8 +1412,9 @@ export class RemotePlayers {
       turnOver(shell.visualInstance.root, d.body, d.leaning, { x: (dizzy > 0 ? Math.cos(nowMs / 1000 * 4.9 + phase) * 0.05 * dizzy : 0) + (top?.x ?? 0), z: rock + (top?.z ?? 0) });
     }
 
-    const glowAge = (nowMs - (shell.hitGlowAt ?? -Infinity)) / 1000;
-    setHitGlow(shell, glowAge < HIT_GLOW.seconds ? 1 - glowAge / HIT_GLOW.seconds : 0);
+    const flash = shell.hitFlash ??= new HitFlash();
+    flash.health(pb.health, nowMs / 1000, pb.alive);
+    setHitGlow(shell, flash.step(nowMs / 1000, dt));
 
     if (pb.ultimateState?.id === 'chivalry' || shell.chivalryLink) {
       shell.chivalryLink ??= createChivalryLink(shell.root, () => shell.visualInstance?.sockets ?? {

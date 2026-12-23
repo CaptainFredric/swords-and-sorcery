@@ -43,6 +43,10 @@ import { readyPracticeUltimate, configurePracticeOneHit, configurePracticeDragOo
 // Spellblades and does with what they send. The same shapes either way, so the client cannot tell who is hosting
 // except by asking.
 
+// a sword out of its knight's hand (shared/src/thrownSword.mjs)
+const looseSwordView = ({ state, backAt, body }) => ({ state, ...(backAt ? { backAt } : {}),
+  ...(body ? { body: { id: body.id, mode: body.mode, position: { ...body.position }, way: { ...body.way }, ...(body.velocity ? { velocity: { ...body.velocity } } : {}),
+    ...(body.hostId ? { hostId: body.hostId, offset: { ...body.offset } } : {}), ...(body.earned ? { earned: true } : {}) } } : {}) });
 const shieldView = ({ kind, health, state, readyAt, steel, body, brokenAt }) => ({ kind, health, state, readyAt,
   ...(steel ? { steel: { calledAt: steel.calledAt, fullUntil: steel.fullUntil, struck: Boolean(steel.struck) } } : {}),
   ...(brokenAt && state === 'broken' ? { brokenAt } : {}),
@@ -476,6 +480,7 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
       ...(p.dashBash ? { dashBash: true, dashCarry: p.dashCarry ?? 1 } : {}),
       // the shield in the spell's place, wherever it is (shared/src/shield.mjs), and riding it
       ...(p.shield ? { shield: shieldView(p.shield), shieldSteelReadyAt: p.shieldSteelReadyAt ?? 0 } : {}),
+      ...(p.looseSword ? { looseSword: looseSwordView(p.looseSword) } : {}),
       ...(p.slide ? { slide: { ...p.slide } } : {}),
       // the Practice Yard's recast gates (practiceRecast.mjs): the real cooldowns above are shown as they are
       practiceGate: p.practiceGate ?? null,

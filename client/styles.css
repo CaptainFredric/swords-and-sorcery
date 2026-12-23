@@ -644,6 +644,10 @@ body.took-steel::after{content:"";position:fixed;inset:0;z-index:50;pointer-even
   font: 700 8.5px/1.1 Georgia, serif; letter-spacing: .12em;
   color: #f4ead2; white-space: nowrap;
 }
+.sword-waypoint { border-color: rgba(168, 205, 236, .7); }
+.sword-waypoint .rival-wp-pointer { background: #bfe0ff; }
+.sword-waypoint[data-clamped="true"] .rival-wp-pointer { background: transparent; border-bottom-color: #bfe0ff; }
+.sword-waypoint[data-lost="true"] .rival-wp-pointer { display: none; }
 .rival-waypoint span {
   font: 800 8.5px/1 ui-sans-serif, system-ui, sans-serif;
   color: #d5b76f; font-variant-numeric: tabular-nums; white-space: nowrap;

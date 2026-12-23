@@ -6,7 +6,7 @@ import { appUrl } from '../appUrl.mjs';
 export const ARMORY_CUE_BASE = 'client/assets/armory/';
 export const ARMORY_CUE_IDS = Object.freeze([
   'fireball', 'frostfire', 'gale', 'steel', 'sunder', 'vortex', 'chivalry',
-  'coreflagration', 'line_of_conduct', 'rigid_riposte', 'whirl_wind', 'one_hit_of_wonders',
+  'coreflagration', 'line_of_conduct', 'rigid_riposte', 'whirl_wind', 'to_the_point', 'one_hit_of_wonders',
   'heater', 'pavise',
 ]);
 export const armoryCueFor = (id) => (ARMORY_CUE_IDS.includes(id) ? id : null);

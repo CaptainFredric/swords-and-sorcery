@@ -60,13 +60,13 @@ test('each emote is one recorded line by share; every client hears the same one 
   assert.equal(pick(), pick());
 });
 
-test('keys 1 to 6 on a desktop (rebindable); the phone\'s menu holds the same six', () => {
+test('keys 1 to 6 and 0 on a desktop (rebindable); the phone\'s menu holds the same seven', () => {
   const bindings = registry.defaultBindings();
-  assert.deepEqual(EMOTES.map((emote) => bindings[emoteAction(emote.id)]), [['Digit1'], ['Digit2'], ['Digit3'], ['Digit4'], ['Digit5'], ['Digit6']]);
+  assert.deepEqual(EMOTES.map((emote) => bindings[emoteAction(emote.id)]), [['Digit1'], ['Digit2'], ['Digit3'], ['Digit4'], ['Digit5'], ['Digit6'], ['Digit0']]);
   for (const emote of EMOTES) assert.equal(emoteOfAction(emoteAction(emote.id)), emote);
   // (no other default action claims those keys)
-  const claimed = Object.entries(bindings).filter(([action, keys]) => !emoteOfAction(action) && keys.some((key) => /^Digit[1-6]$/.test(key)));
+  const claimed = Object.entries(bindings).filter(([action, keys]) => !emoteOfAction(action) && keys.some((key) => /^Digit[0-6]$/.test(key)));
   assert.deepEqual(claimed, []);
-  assert.deepEqual(emoteMenuModel(true).choices.map((choice) => choice.label), ['Challenge', 'Boast', 'Thanks', 'Laugh', 'Pardon', 'Rally']);
+  assert.deepEqual(emoteMenuModel(true).choices.map((choice) => choice.label), ['Challenge', 'Boast', 'Thanks', 'Laugh', 'Pardon', 'Rally', 'Refuse']);
   assert.equal(emoteMenuModel(false).open, false);
 });

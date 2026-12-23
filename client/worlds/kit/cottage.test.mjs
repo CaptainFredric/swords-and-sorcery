@@ -20,7 +20,7 @@ test('a cottage\'s door, windows and timbers never share a face where they overl
         if (Math.sign(a[out]) === face && out === 'cz') assert.ok(gap > 0.003, `${size} ${door}: ${(gap * 1000).toFixed(1)} mm apart`);
       }
     }
-    const opening = wood.find((b) => b.sy === 1.75), windows = wood.filter((b) => b.sy === 0.55);
+    const opening = wood.find((b) => b.sy === 1.75), windows = wood.filter((b) => b.color === 0xd9a253).map((b) => ({ ...b, sx: 0.845 })); // (its glass, out to its shutters)
     assert.equal(windows.length, 2);
     for (const w of [windows[0], windows[1]]) {
       assert.ok(!over(span(w, 'cx', 'sx'), span(opening, 'cx', 'sx')), `${size}: a window on the door`);
