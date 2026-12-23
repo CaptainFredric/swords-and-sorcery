@@ -1046,9 +1046,9 @@ export class RemotePlayers {
     }
     d.reactions = pruneReactions(d.reactions, serverNow);
 
-    // crouched: the body is lower at once (the server's word); the pose eases down to it in a moment
-    d.crouchAmount = (d.crouchAmount ?? 0) + ((state !== 'dead' && (pb.crouched || (pb.grounded && disasterHolding(pb.ultimateState))) ? 1 : 0) - (d.crouchAmount ?? 0)) * (1 - Math.exp(-dt * 14));
-    const crouch = crouchPose(d.crouchAmount, state === 'run' || state === 'sprint');
+    // low (crouched, or on his belly) and going backward, his gait runs backward; crawling any other way, he turns to it
+    const travel = Math.hypot(pb.velocity?.x ?? 0, pb.velocity?.z ?? 0) > 0.3 ? Math.atan2(-(pb.velocity?.x ?? 0), -(pb.velocity?.z ?? 0)) - (d.yaw ?? shell.root.rotation.y) : 0;
+    const crawlBack = Math.cos(travel) < -0.35;
     d.guardAmount = (d.guardAmount ?? 0) + ((pb.guarding && state !== 'stagger' && state !== 'dead' ? 1 : 0) - (d.guardAmount ?? 0)) * (1 - Math.exp(-dt * 14));
 
     d.spellHand = easeSpellHand(d.spellHand, {
@@ -1060,7 +1060,7 @@ export class RemotePlayers {
     if (pb.guarding) d.guardSeenAt = serverNow;
     // The chosen collapse is stable per actor; it does not affect the authority's sleep state.
     const restlessVariant = [...String(pb.id ?? id ?? '')].reduce((sum, c) => sum * 31 + c.charCodeAt(0), 0) & 1;
-    const animationPlayer = { ...pb, restlessAsleep: staggeredAsleep, castPoseStartAt: d.castPoseStartAt, castPoseReleaseAt: d.castPoseReleaseAt, castPoseUntil: d.castPoseUntil,
+    const animationPlayer = { ...pb, crawlBack, restlessAsleep: staggeredAsleep, castPoseStartAt: d.castPoseStartAt, castPoseReleaseAt: d.castPoseReleaseAt, castPoseUntil: d.castPoseUntil,
       guardSeenAt: d.guardSeenAt, restlessSleepAt: d.restlessSleepAt, restlessVariant, flagFoe };
     const drawing = Number.isFinite(pb.tutorialDrawAt) && serverNow - pb.tutorialDrawAt >= 0 && serverNow - pb.tutorialDrawAt < .7;
     const recovering = pb.alive && pb.presentationRecovery && serverNow >= pb.presentationRecovery.at && serverNow < pb.presentationRecovery.at + pb.presentationRecovery.duration;
@@ -1068,6 +1068,17 @@ export class RemotePlayers {
     const attackNow = state === 'attack' ? hitstopShownAt(serverNow, d.hitstop) : serverNow;
     const plan = resolveSpellbladeAnimationPlan({ state: drawing ? 'guard' : state, player: drawing ? {...animationPlayer,guarding:true} : animationPlayer, serverNow: attackNow, localTime });
     if (recovering) Object.assign(plan, {clip:'Idle',time:localTime,loop:true,concurrent:null,turn:0});
+    const legsClip = plan.layers?.locomotion?.clip ?? plan.clip, lowLegs = legsClip === 'Low_Crouch' || legsClip === 'Low_Creep';
+    // crouched: his own stance and step (Low_Crouch, Low_Creep) have him down already; anything else is bent to it
+    d.crouchAmount = (d.crouchAmount ?? 0) + ((state !== 'dead' && !plan.crawling && ((pb.crouched && !lowLegs) || (pb.grounded && disasterHolding(pb.ultimateState))) ? 1 : 0) - (d.crouchAmount ?? 0)) * (1 - Math.exp(-dt * 14));
+    const crouch = crouchPose(d.crouchAmount, state === 'run' || state === 'sprint');
+    // (a cut, a guard or a cast above bent legs: the back straightens over them and the head comes up)
+    d.overLow = (d.overLow ?? 0) + ((lowLegs && plan.layers ? 1 : 0) - (d.overLow ?? 0)) * (1 - Math.exp(-dt * 14));
+    if (d.overLow > 0.01) crouch.turns = [...crouch.turns, { bone: 'spine', axis: [1, 0, 0], angle: 0.52 * d.overLow }, { bone: 'head', axis: [1, 0, 0], angle: 0.08 * d.overLow }, { bone: 'upper_arm.R', axis: [1, 0, 0], angle: 0.34 * d.overLow }];
+    // (crawling, he lies along the way he goes)
+    const lie = plan.crawling ? Math.atan2(Math.sin(crawlBack ? travel + Math.PI : travel), Math.cos(crawlBack ? travel + Math.PI : travel)) : 0;
+    d.crawlTurn = (d.crawlTurn ?? 0) + (lie - (d.crawlTurn ?? 0)) * (1 - Math.exp(-dt * 9));
+    if (Math.abs(d.crawlTurn) > 1e-3) shell.root.rotation.y += d.crawlTurn;
     // Spells & Chivalry's spin: the whole knight goes round under his sword (chivalryChain.mjs); his aim does not
     // (nor does what his body makes of being turned: SecondaryMotion hears of his heading, not of the spin)
     if (plan.turn) shell.root.rotation.y += plan.turn;

@@ -67,7 +67,7 @@ import {operatedSiegeSteelMachine,beginSiegeSteel,stepSiegeSteel} from './siegeS
 import { galeBend, galeCarry, galeOnBody, galeRecoil, galeShove, galeWindOnBody } from '../src/gale.mjs';
 import { GAUNTLET, gauntletGeometry, gauntletTarget, withinGauntlet } from '../src/gauntlet.mjs';
 import { postureOf } from '../src/body.mjs';
-import { crawlIntent, crawlWindup, crawlingProne } from '../src/disasterGags.mjs';
+import { CRAWL, crawlIntent, crawlWindup, crawlingOnly, crawlingProne } from '../src/disasterGags.mjs';
 import { findSwordWorldHit, resolvePlayerWorld, segmentAabbHit, surfaceHeightAt } from '../src/collision.mjs';
 import { BLADE, aimFrame, aimQuality, bladeDirection, bladeTouches, evaluateBladeHeatmap, offAimDegrees, strikeBlade, sweepBlade } from '../src/blade.mjs';
 import { stepLiveSwordTechnique, interruptSwordTechnique } from './swordTechniqueLive.mjs';
@@ -3675,7 +3675,7 @@ export function tryUltimate(room, playerId, nowSec, {held=false,released=false}=
       groundRelease:{readyAt:commitAt,until:commitAt+ONE_HIT_RULES.groundReleaseWindowSec},
     }:{}),
     // (rarely, this one is the crawl: disasterGags.mjs)
-    ...(isDisaster&&crawlWindup(player,{startedAt:nowSec,tiers:plannedTiers,grounded:player.grounded})?{gag:'crawl'}:{}),
+    ...(isDisaster&&crawlWindup(player,{startedAt:nowSec,tiers:plannedTiers,grounded:player.grounded,crouched:Boolean(player.crouched||player.input?.crouch)})?{gag:'crawl'}:{}),
   };
   // the brace: sword and guard put up, the knight gathers himself. Whatever the sword was doing is over there and
   // then: the ultimate has the knight from this moment. A button still held is still held (Sunder's first slam is its:
@@ -3719,6 +3719,11 @@ function stepUltimate(room, player, nowSec, world=room.world) {
       interruptUltimate(room, player, nowSec);
       return;
     }
+    // (down he goes, if he crouches as it begins: disasterGags.mjs)
+    if (state.id === 'one_hit_of_wonders' && !state.gag && !state.crouched && player.input?.crouch && nowSec - state.startedAt <= CRAWL.crouchWithin) {
+      state.crouched = true;
+      if (crawlWindup(player, { startedAt: state.startedAt, tiers: state.preparedTiers, grounded: player.grounded, crouched: true })) state.gag = 'crawl';
+    }
     if(state.id==='one_hit_of_wonders'&&(state.groundRelease||Number.isFinite(state.teleportHoldAt))&&
        (player.operatingBallistaId||player.operatingRamId||player.operatingFightFlightId||player.restlessCarrying)){
       interruptUltimate(room,player,nowSec);
@@ -3735,6 +3740,7 @@ function stepUltimate(room, player, nowSec, world=room.world) {
       state.until = state.commitAt + ultimate.activeSec;
       // (the strike is the same one whichever way the sword reached the ground: judged from a standing body)
       player.prone = false;
+      if (ultimate.id === 'one_hit_of_wonders' && Number.isFinite(state.teleportHoldAt)) state.crouched = Boolean(player.crouched || player.input?.crouch);
       if (ultimate.id === 'one_hit_of_wonders') commitOneHitAttack(room,player,state,nowSec,world);
       // (a Vortex's blade starts round from where the knight faces as it commits, balanced)
       if (ultimate.spin) {
@@ -4329,7 +4335,7 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
           ? oneHitChargeIntent(player.input)
         : bracing
           ? { ...player.input, forward: (player.input?.forward ?? 0) * bracing.startupMove, right: (player.input?.right ?? 0) * bracing.startupMove, jump: false, sprint: false }
-        : player.prone
+        : player.prone || crawlingOnly(player, nowSec)
           ? crawlIntent(player.input)
         : whirl
           ? { ...player.input, sprint: false, crouch: false }

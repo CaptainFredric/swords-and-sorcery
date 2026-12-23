@@ -4,6 +4,8 @@ import { MOVEMENT, SPRINT } from '../../shared/src/movement.mjs';
 import { CHIVALRY_CHAIN, GAME, MELEE_CONTACT, SWORD_CHAIN, SWORD_STRIKE_TIMES } from '../../shared/src/combat.mjs';
 import { ULTIMATES } from '../../shared/src/ultimates.mjs';
 import { disasterHolding, disasterWindupSec } from './oneHitCamera.mjs';
+import { DISASTER_CLIPS, disasterLanded } from './disasterShown.mjs';
+import { LOW_GAITS } from './spellbladeMotion.mjs';
 import { ONE_HIT_AERIAL_DURATION } from '../../shared/src/oneHitInfusions.mjs';
 import { ONE_HIT_RULES } from '../../shared/src/oneHitOfWondersRules.mjs';
 import { CRAWL, crawlClipTime, lightningArrivalGag } from '../../shared/src/disasterGags.mjs';
@@ -112,17 +114,7 @@ function attackPlan(player, serverNow, { guarded = false, localTime = serverNow 
 //   crawl:   the wounded soldier's: flat on the floor, the hilt lifted and patted down. Its own wind-up, now and then,
 //            or an arrival's. From the motion sidecar (tools/assets/build-disaster-crawl.mjs).
 // Nothing here moves a bone: the debris goes where the blade really is.
-export const DISASTER_CLIPS = Object.freeze({
-  ground: Object.freeze({ clip: 'AllNatural_Ground_DualSpin_Slam', contact: 0.983, duration: 1.44 }),
-  fast: Object.freeze({ clip: 'AllNatural_FastLightning_DualSpin_Slam', contact: 0.6, duration: 0.92 }),
-  arrival: Object.freeze({ clip: 'AllNatural_Lightning_Arrival_Slam', contact: 0.19, duration: 0.85 }),
-  aerial: Object.freeze({ clip: 'AllNatural_Aerial_Vortex_Wave', contact: 1.1, duration: 1.25 }),
-  chargeGround: Object.freeze({ clip: 'AllNatural_Lightning_Charge_Ground', duration: 0.8 }),
-  chargeAir: Object.freeze({ clip: 'AllNatural_Lightning_Charge_Air', duration: 0.8 }),
-  arrivalGag: Object.freeze({ clip: 'AllNatural_Lightning_Faceplant_PopUp', duration: 1.35 }),
-  arrivalGagBack: Object.freeze({ clip: 'AllNatural_Lightning_FlatDrop_PopUp', duration: 1.35 }),
-  crawl: Object.freeze({ clip: CRAWL.clip, contact: CRAWL.contact, duration: CRAWL.duration }),
-});
+export { DISASTER_CLIPS } from './disasterShown.mjs';
 const DISASTER_CLIP_NAMES = new Set(Object.values(DISASTER_CLIPS).map((entry) => entry.clip));
 
 // The jokes themselves (an arrival on his face, flat on his back, or the crawl) are decided in shared/src/disasterGags.mjs:
@@ -255,7 +247,7 @@ export function disasterAerialWindupTime(action, nowSec, { teleported = false } 
 /** Whether a plan is one of the authored Disaster clips (their turns are in the clip: nothing else turns the body). */
 export const disasterAuthored = (clip) => DISASTER_CLIP_NAMES.has(clip);
 
-function disasterPlan(player, serverNow) {
+function disasterPlan(player, serverNow, localTime = 0) {
   const action = player.ultimateState ?? {};
   const windup = disasterWindupSec(action);
   const tiers = action.oneHit?.tiers ?? action.preparedTiers ?? {};
@@ -267,8 +259,15 @@ function disasterPlan(player, serverNow) {
     ...fixed(entry.clip, Math.min(entry.duration - 1 / 60, time)), ...extra, disaster: true,
   });
   const crawl = airborne ? null : crawlClipTime(player, action, serverNow);
+  const speed = Math.hypot(finite(player.velocity?.x), finite(player.velocity?.z));
+  // (on his belly and going somewhere: an elbow and a knee at a time, whatever his sword arm is about)
+  const crawling = { ...fixed(CRAWL.loop, 0, true), rate: (player.crawlBack ? -1 : 1) * Math.max(0.35, Math.min(1.3, speed / LOW_GAITS[CRAWL.loop].speed)), fallback: DISASTER_CLIPS.crawl.clip, fallbackTime: Math.max(0, crawl ?? 0) };
   if (crawl !== null) {
     const since = serverNow - finite(action.commitAt, serverNow);
+    if (speed > 0.3 && crawl >= CRAWL.downFrom && crawl < CRAWL.downUntil) {
+      const pat = authored(DISASTER_CLIPS.crawl, crawl), patting = crawl >= CRAWL.patFrom && crawl < CRAWL.patUntil;
+      return { ...crawling, layers: { locomotion: crawling, posture: crawling, sword: patting ? pat : crawling, sorcery: crawling }, disaster: true, crawling: true };
+    }
     return { ...authored(DISASTER_CLIPS.crawl, crawl, { blend: Number.isFinite(action.teleportHoldAt) ? .04 : .08 }),
       ...provisional(SLAM_CONTACT + (since < 0 ? since : since * .75)) };
   }
@@ -299,6 +298,9 @@ function disasterPlan(player, serverNow) {
     const entry=tiers.lightning>=1?DISASTER_CLIPS.fast:DISASTER_CLIPS.ground;
     return { ...authored(entry,Math.max(0,entry.contact-1/30)), ...provisional(SLAM_CONTACT-1/30) };
   }
+  // the blade is down: standing, he comes up out of the slam as authored; going anywhere, his legs are his own at once
+  // and only the body above them is still coming up
+  const landing = (plan) => (disasterLanded(player, serverNow) ? { ...onTheMove({ ...player, ultimateState: null }, plan, serverNow, localTime), disaster: true } : plan);
   const teleported = Number.isFinite(action.teleportHoldAt);
   if (airborne) {
     // Stay in the SAME aerial cut through the commit. On a teleport arrival
@@ -318,11 +320,12 @@ function disasterPlan(player, serverNow) {
   if (teleported) {
     // (the gag plays from its own first frame: the fall IS its landing; the slam is joined where its blade lands)
     const gag = lightningArrivalGag(player, action);
+    if (gag === 'face' && speed > 0.3 && elapsed > 0.22) return { ...crawling, layers: { locomotion: crawling, posture: crawling, sword: crawling, sorcery: crawling }, disaster: true, crawling: true };
     if (gag) return { ...authored(gag === 'back' ? DISASTER_CLIPS.arrivalGagBack : DISASTER_CLIPS.arrivalGag, elapsed, { blend: .04 }), ...follow };
-    return { ...authored(DISASTER_CLIPS.arrival, DISASTER_CLIPS.arrival.contact + elapsed, { blend: .04 }), ...follow };
+    return landing({ ...authored(DISASTER_CLIPS.arrival, DISASTER_CLIPS.arrival.contact + elapsed, { blend: .04 }), ...follow });
   }
   const entry = tiers.lightning >= 1 ? DISASTER_CLIPS.fast : DISASTER_CLIPS.ground;
-  return { ...authored(entry, entry.contact + elapsed), ...follow };
+  return landing({ ...authored(entry, entry.contact + elapsed), ...follow });
 }
 
 // Animation clips share the action's authoritative clock. Enter is blended
@@ -471,7 +474,7 @@ export function resolveSpellbladeAnimationPlan({ state, player = {}, serverNow =
     // planted its feet while the knight ran on (every planted frame skated). Sunder's slams too: they planted his feet
     // and skated them through every Sundering run. Standing, the strike has the whole body.
     const moving = locomotionState(player);
-    if (moving === 'idle') return attack;
+    if (moving === 'idle' && !isLow(player)) return attack;
     const locomotion = resolveSpellbladeAnimationPlan({ state: moving, player, serverNow, localTime });
     return { ...locomotion, layers: { locomotion, posture: attack, sword: attack, sorcery: attack }, moving: true, ...(attack.turn ? { turn: attack.turn } : {}), cutTurn: movingCutTurn(player, serverNow), cutLean: movingCutLean(player, serverNow) };
   }
@@ -486,7 +489,7 @@ export function resolveSpellbladeAnimationPlan({ state, player = {}, serverNow =
 
   // All-Natural Disaster: Argon's authored Disaster clips, each placed on the host's own clock so that the frame in
   // which the blade meets the ground (or leaves the sword as a wave) is shown at the authoritative moment it does.
-  if (state === 'one-hit') return disasterPlan(player, serverNow);
+  if (state === 'one-hit') return disasterPlan(player, serverNow, localTime);
 
   // the brace into Sunder: the opening of the slam's own swing (the sword taken up overhead), played through the
   // startup so that the first slam drives down out of it as the brace ends (the host begins that slam's chain
@@ -528,7 +531,9 @@ export function resolveSpellbladeAnimationPlan({ state, player = {}, serverNow =
   // the air pose follows the jump: take-off at the start of the clip, falling toward its end
   if (state === 'air') return { ...fixed('Air', airPhase(player.velocity?.y)), normalized: true };
   if (state === 'sprint') return { ...fixed('Sprint', localTime, true), fallback: 'Run', rate: strideRate(player, SPRINT.speed) };
+  if (isLow(player) && state === 'idle') return { ...fixed('Low_Crouch', localTime, true), fallback: 'Idle' };
   if (state === 'run') {
+    if (isLow(player)) return { ...fixed('Low_Creep', localTime, true), fallback: 'Run', rate: (player.crawlBack ? -1 : 1) * strideRate(player, LOW_GAITS.Low_Creep.speed) };
     const speed = Math.hypot(finite(player.velocity?.x), finite(player.velocity?.z));
     if (player.grounded !== false && !player.crouched && speed > 0.8 && speed <= WALK_REFERENCE_SPEED * 1.2) {
       return { ...fixed('Walk', localTime, true), fallback: 'Run', rate: strideRate(player, WALK_REFERENCE_SPEED) };
@@ -538,12 +543,15 @@ export function resolveSpellbladeAnimationPlan({ state, player = {}, serverNow =
   return fixed('Idle', idleTime(localTime), true);
 }
 
+// Crouched, he has his own stance and his own step (tools/assets/build-low-gaits.mjs), whatever his arms are doing.
+const isLow = (player) => Boolean(player.crouched) && player.grounded !== false;
+
 // A Guard or a cast on the move: the legs keep their gait (or the air's pose) under it, as a moving strike's do. The
 // whole-body clip has its feet planted, and a guarding knight moves at the full running pace: played whole, those
 // planted feet skated along under him. Standing, the clip keeps the whole body.
 function onTheMove(player, upper, serverNow, localTime) {
   const moving = locomotionState(player);
-  if (moving === 'idle') return upper;
+  if (moving === 'idle' && !isLow(player)) return upper;
   const locomotion = resolveSpellbladeAnimationPlan({ state: moving, player, serverNow, localTime });
   return { ...locomotion, layers: { locomotion, posture: upper, sword: upper, sorcery: upper }, moving: true };
 }

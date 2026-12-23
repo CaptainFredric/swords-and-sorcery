@@ -26,6 +26,12 @@ export const CRAWL = Object.freeze({
   arrivalLead: 0.08,
   // how much of a run he manages down there (the wind-up's own slowness, kept until he is up)
   move: 0.35,
+  // going anywhere down there he crawls (tools/assets/build-low-gaits.mjs), his sword arm his own only for the pat
+  loop: 'AllNatural_Crawl_Loop', patFrom: 0.5, patUntil: 1.16,
+  // asked for: crouching as it begins (or this soon after), or as he arrives, he nearly always does it this way
+  crouched: 0.9, crouchWithin: 0.2,
+  // an arrival on his face or his back: how long he is down there before his legs are any use to him
+  arrivalDownSec: 0.75,
 });
 
 const finite = (value, fallback) => (Number.isFinite(value) ? value : fallback);
@@ -56,18 +62,20 @@ function hash(text) {
 export function lightningArrivalGag(player, action) {
   if (((action?.oneHit?.tiers ?? action?.preparedTiers ?? {}).gale ?? 0) >= 2) return false;
   const commitAt = finite(action?.commitAt, 0);
+  const h = hash(`${player?.id ?? ''}:${Math.round(commitAt * 1000)}`);
+  // (crouching as he arrived: the host's word, with the action)
+  if (action?.crouched && arrivalOverride === null && h / 4294967296 < CRAWL.crouched) return 'crawl';
   const chance = arrivalOverride ?? lightningArrivalGagOdds(commitAt - finite(action?.teleportHoldAt, commitAt));
   if (!(chance > 0)) return false;
-  const h = hash(`${player?.id ?? ''}:${Math.round(commitAt * 1000)}`);
   if (!(h / 4294967296 < chance)) return false;
   // which way he lands: evenly between the three (the hash's low end, independent of the odds)
   return ['face', 'back', 'crawl'][h % 3];
 }
 
 /** The server's roll as an ordinary ground wind-up begins: whether it is the crawl. */
-export function crawlWindup(player, { startedAt, tiers = {}, grounded = true } = {}) {
+export function crawlWindup(player, { startedAt, tiers = {}, grounded = true, crouched = false } = {}) {
   if (!grounded || (tiers.gale ?? 0) >= 2 || (tiers.lightning ?? 0) >= 1) return false;
-  const chance = crawlOverride ?? CRAWL.chance;
+  const chance = crawlOverride ?? (crouched ? CRAWL.crouched : CRAWL.chance);
   return chance > 0 && hash(`crawl:${player?.id ?? ''}:${Math.round(finite(startedAt, 0) * 1000)}`) / 4294967296 < chance;
 }
 
@@ -89,6 +97,14 @@ export function crawlClipTime(player, action, nowSec) {
 /** What he can do about it down there: crawl. (The server's movement and my own prediction read the same intent.) */
 export function crawlIntent(input = {}) {
   return { ...input, forward: (input.forward ?? 0) * CRAWL.move, right: (input.right ?? 0) * CRAWL.move, sprint: false, jump: false, dash: false, crouch: false };
+}
+
+/** Whether he can only crawl just now: down on the floor, or just landed on his face or his back. */
+export function crawlingOnly(player, nowSec) {
+  if (crawlingProne(player, nowSec)) return true;
+  const action = player?.ultimateState;
+  return Boolean(player?.alive) && action?.id === 'one_hit_of_wonders' && action.phase === 'active' && action.oneHit?.form === 'ground' && Number.isFinite(action.teleportHoldAt)
+    && nowSec - action.commitAt < CRAWL.arrivalDownSec && ['face', 'back'].includes(lightningArrivalGag(player, action));
 }
 
 /** Whether the knight is down on the floor just now (the server's body, and my own as I predict it). */

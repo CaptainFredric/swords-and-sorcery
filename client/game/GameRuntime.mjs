@@ -101,7 +101,7 @@ import { galeRecoil } from '../../shared/src/gale.mjs';
 import { CHIVALRY_STRIKES, GAME, SPIN, STAB, strikeKind, swordDamageFor } from '../../shared/src/combat.mjs';
 import { elementalSlash } from '../../shared/src/chivalryElements.mjs';
 import { CROUCH, POSTURES, postureOf } from '../../shared/src/body.mjs';
-import { crawlIntent, crawlingProne } from '../../shared/src/disasterGags.mjs';
+import { crawlIntent, crawlingOnly, crawlingProne } from '../../shared/src/disasterGags.mjs';
 import { steelStrength } from '../../shared/src/steel.mjs';
 import { STEEL_RAM, chargeTarget, ramContact, ramStrength } from '../../shared/src/steelRam.mjs';
 import { STEEL_RIPPLE } from './steelSheen.mjs';
@@ -5133,7 +5133,7 @@ export class GameRuntime {
           ? oneHitChargeIntent(wanted)
         : bracing
           ? { ...wanted, forward: wanted.forward * bracing.startupMove, right: wanted.right * bracing.startupMove, jump: false, sprint: false }
-          : crawlingProne(this.localAuth, serverNow) ? crawlIntent(wanted)
+          : crawlingOnly(this.localAuth, serverNow) ? crawlIntent(wanted)
           : whirl ? { ...wanted, sprint: false, crouch: false } : wanted;
       // ground an enemy's Sunder has torn, under my feet: no sprint while I stand on it (the host's word for it)
       const torn = Boolean(this.localAuth.tornGround);
