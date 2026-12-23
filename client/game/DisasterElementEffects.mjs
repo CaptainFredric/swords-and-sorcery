@@ -1017,12 +1017,12 @@ export class DisasterElementEffects {
       whirl.update({time:age*1.2,level:.75*strength*Math.min(1,age/.12),foot:r*.4,top:r*.95,height:r*1.6,bulge:.9,lean:.06});
       return;
     }
-    entry.skins??=Object.fromEntries([['frost',tiers.frost===2],['gale',tiers.gale>=1],['lightning',tiers.lightning===2]].filter(([,on])=>on).map(([look],i)=>[look,
-      this.#add(new GroundSkin(look,{radius:field.radius,seed:(frostPatternHash(field.id)%977)/97,lift:.068+.012*i,
+    entry.skins??=Object.fromEntries([['fire',tiers.fire===2],['frost',tiers.frost===2],['gale',tiers.gale>=1],['lightning',tiers.lightning===2]].filter(([,on])=>on).map(([look],i)=>[look,
+      this.#add(new GroundSkin(look,{radius:field.radius,seed:(frostPatternHash(field.id)%977)/97,lift:look==='fire'?.034:.068+.012*i,
         warp:(x,z)=>groundFootprintWarp(x,z,field.radius,field.yaw)}),'mesh')]));
     for(const [look,skin] of Object.entries(entry.skins)){
       skin.mesh.position.set(field.position.x,field.position.y,field.position.z);
-      skin.update({time:this.clock,left:(look==='gale'?(tiers.gale===2?1:.75):1)*(.25+.75*strength),spread:Math.min(1,age/(look==='frost'?.42:.22))});
+      skin.update({time:this.clock,left:(look==='gale'?(tiers.gale===2?1:.75):1)*(.25+.75*strength),spread:Math.min(1,age/(look==='frost'?.42:look==='fire'?.3:.22))});
     }
     if(tiers.frost===2){
       entry.garden??=this.#add(new IceGarden({radius:field.radius,count:this.#n(34),tall:1.15,seed:frostPatternHash(field.id)%977,material:this.iceMaterial,
@@ -1128,7 +1128,7 @@ export class DisasterElementEffects {
     // without making its original broken earth abruptly disappear.
     const ice=field.tiers?.frost===2;
     const age=Math.max(0,now-field.bornAt);
-    data.plates?.update(age,strength);
+    data.plates?.update(age,strength,field.tiers?.fire===2?Math.min(1,age/.25)*Math.sqrt(strength):0);
     data.floor.material.opacity=ice?.2*strength:.8*Math.min(1,strength*2.2);
     data.cracks.material.opacity=.7*Math.min(1,age/.08)*Math.max(0,1-Math.max(0,age-.5)/.9);
     data.bits.material.opacity=0.93*strength;
@@ -1250,7 +1250,7 @@ export class DisasterElementEffects {
       };
       // (on the ground, tongues of fire over the whole of its real footprint; hung in the air, flecks of it)
       if(!zone.air){
-        if(!entry.fire){entry.fire=new GroundFire('disaster',{density:this.density,scorch:false});this.root.add(entry.fire.group);}
+        if(!entry.fire){entry.fire=new GroundFire('disaster',{density:this.density,scorch:false,wall:.42});this.root.add(entry.fire.group);}
         entry.age=(entry.age??0)+dt;
         entry.fire.group.position.set(p.x,floor,p.z);
         entry.lit={radius:zone.radius,left:strength,spread:Math.min(1,.35+entry.age*3),

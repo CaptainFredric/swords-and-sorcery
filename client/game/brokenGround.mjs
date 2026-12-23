@@ -150,25 +150,31 @@ export class Trenches {
  */
 export class BrokenPlates {
   constructor({ radius, id = 'ground', count = 46, warp = (x, z) => ({ x, z }) }) {
-    const { plates } = crackedFrostPattern(radius, id, count), at = [], paint = [], hub = [], kick = [], tones = [0x8b7a63, 0x7b6a54, 0x94836c, 0x6d5d49, 0x827159], tone = new THREE.Color();
+    const { plates } = crackedFrostPattern(radius, id, count), at = [], paint = [], hub = [], kick = [], heat = [], tones = [0x8b7a63, 0x7b6a54, 0x94836c, 0x6d5d49, 0x827159], tone = new THREE.Color();
     const seed0 = frostPatternHash(id) % 977;
     plates.forEach((plate, n) => {
       const middle = warp(plate.center.x, plate.center.z), rim = plate.vertices.map((v) => warp(v.x, v.z)), seed = hash(n + seed0), out = plate.radial;
-      const put = (p, y, dark) => { tone.setHex(tones[plate.tint % 5]).multiplyScalar(dark); at.push(p.x, y, p.z); paint.push(tone.r, tone.g, tone.b); hub.push(middle.x, middle.z); kick.push(seed, out); };
+      const put = (p, y, dark, hot) => { heat.push(hot); tone.setHex(tones[plate.tint % 5]).multiplyScalar(dark); at.push(p.x, y, p.z); paint.push(tone.r, tone.g, tone.b); hub.push(middle.x, middle.z); kick.push(seed, out); };
       rim.forEach((a, i) => {
         const b = rim[(i + 1) % rim.length];
-        put(a, -0.11, 0.3); put(b, -0.11, 0.3); put(b, 0, 0.42); put(a, -0.11, 0.3); put(b, 0, 0.42); put(a, 0, 0.42);
+        put(a, -0.11, 0.3, 1); put(b, -0.11, 0.3, 1); put(b, 0, 0.42, 0.62); put(a, -0.11, 0.3, 1); put(b, 0, 0.42, 0.62); put(a, 0, 0.42, 0.62);
       });
-      rim.forEach((a, i) => { const b = rim[(i + 1) % rim.length]; put(middle, 0, 1); put(b, 0, 0.94); put(a, 0, 0.94); });
+      rim.forEach((a, i) => { const b = rim[(i + 1) % rim.length]; put(middle, 0, 1, 0); put(b, 0, 0.94, 0.42); put(a, 0, 0.94, 0.42); });
     });
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(paint, 3));
-    g.setAttribute('aHub', new THREE.Float32BufferAttribute(hub, 2)); g.setAttribute('aKick', new THREE.Float32BufferAttribute(kick, 2)); g.computeVertexNormals();
-    this.uniforms = { uTime: { value: 0 }, uShake: { value: 1 }, uHeave: { value: 0 } };
+    g.setAttribute('aHub', new THREE.Float32BufferAttribute(hub, 2)); g.setAttribute('aKick', new THREE.Float32BufferAttribute(kick, 2)); g.setAttribute('aHeat', new THREE.Float32BufferAttribute(heat, 1)); g.computeVertexNormals();
+    this.uniforms = { uTime: { value: 0 }, uShake: { value: 1 }, uHeave: { value: 0 }, uHeat: { value: 0 } };
     const material = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1, metalness: 0, transparent: true, depthWrite: false, side: THREE.DoubleSide });
     material.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, this.uniforms);
-      shader.vertexShader = `attribute vec2 aHub,aKick; uniform float uTime,uShake,uHeave;\n${shader.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
+      // (on fire: charred on top, and lit from under, its broken edges the hottest)
+      shader.fragmentShader = `uniform float uHeat,uTime; varying float vHeat; varying vec3 vSpot; ${NOISE}\n${shader.fragmentShader}`.replace('#include <color_fragment>', `#include <color_fragment>
+        diffuseColor.rgb*=mix(1.,.3+.3*vn(vSpot.xz*3.),min(1.,uHeat*1.6));`).replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        { float ember=smoothstep(.5,.75,vn(vSpot.xz*2.3+7.))*smoothstep(.66,.86,vn(vSpot.xz*17.)*.55+vn(vSpot.xz*31.)*.45)*.55, h=clamp(vHeat*vHeat*1.15+ember*(1.-vHeat),0.,1.)*uHeat*(.78+.22*sin(uTime*3.1+vSpot.x*2.3+vSpot.z*1.7));
+          totalEmissiveRadiance+=mix(vec3(.8,.05,.005),vec3(1.,.27,.02),h)*h*1.7; }`);
+      shader.vertexShader = `attribute vec2 aHub,aKick; attribute float aHeat; varying float vHeat; varying vec3 vSpot; uniform float uTime,uShake,uHeave;\n${shader.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
+        vHeat=aHeat; vSpot=position;
         { vec2 off=position.xz-aHub, away=normalize(aHub+vec2(1e-4)); float s=aKick.x*6.2832, rim=aKick.y*aKick.y*aKick.y;
           // each leans its own way, the outer ones up and back from the blow; and none of them is quite still
           vec2 lean=vec2(cos(s*3.),sin(s*3.))*.07-away*rim*(.16+.42*aKick.x);
@@ -178,9 +184,9 @@ export class BrokenPlates {
     material.customProgramCacheKey = () => 'broken-plates';
     this.mesh = new THREE.Mesh(g, material); this.mesh.name = 'shaken-ground-plates'; this.mesh.frustumCulled = false; this.mesh.renderOrder = -1;
   }
-  /** age: seconds since the blow; strength: what is left of the patch (the room's own figure). */
-  update(age, strength) {
-    this.uniforms.uTime.value = age; this.uniforms.uHeave.value = smooth(age / 0.1) * (1 + 0.8 * Math.exp(-age * 6) * Math.cos(age * 20)) * Math.sqrt(strength);
+  /** age: seconds since the blow; strength: what is left of the patch (the room's own figure); heat: how hot the fire under it is, 0..1. */
+  update(age, strength, heat = 0) {
+    this.uniforms.uHeat.value = heat; this.uniforms.uTime.value = age; this.uniforms.uHeave.value = smooth(age / 0.1) * (1 + 0.8 * Math.exp(-age * 6) * Math.cos(age * 20)) * Math.sqrt(strength);
     // shaking hard from the blow, then in tremors that come and go and weaken with the patch
     this.uniforms.uShake.value = strength * (0.35 + 0.9 * Math.exp(-age * 2.4) + 0.4 * Math.max(0, Math.sin(age * 5.1)) ** 3);
     this.mesh.material.opacity = 0.86 * Math.min(1, strength * 2.2);

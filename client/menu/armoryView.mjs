@@ -1,6 +1,7 @@
 // What the Armory shows: the Spellblade's kit, slot by slot. The spell cards come from the shared spell table, so a
 // spell added there appears here with its own words. Pure, so the wording can be tested.
 
+import { WEATHERED_BLADE } from '../../shared/src/weatheredBlade.mjs';
 import { SWORD_TECHNIQUE_CONTRACTS } from '../../shared/src/swordTechniqueContracts.mjs';
 import { GAME } from '../../shared/src/combat.mjs';
 import { SPELLS, isCast } from '../../shared/src/spells.mjs';
@@ -45,7 +46,7 @@ export const SWORD_TECHNIQUES = Object.freeze([
     id: 'to_the_point',
     name: 'To the Point',
     icon: 'to_the_point',
-    line: 'Throw your sword. Tap to throw it where you aim, or hold to throw it harder. It staggers whoever it hits and, up close, interrupts them. Then you have to get it back; until you do, you fight with your fists.',
+    line: 'Throw your sword. Tap to throw it where you aim, or hold to throw it harder. It staggers whoever it hits and, up close, interrupts them. Then you have to get it back; until you do, you fight with your fists, and Guard with them: a quarter of a blow still gets through.',
     facts: () => {
       const { damage, cooldown } = SWORD_TECHNIQUE_CONTRACTS.to_the_point;
       return `${damage.grazing} damage, ${damage.clean} fully drawn · interrupts within ${SWORD_THROW.close} m · ${cooldown}s cooldown once you have it back · over an edge: lost for ${SWORD_THROW.lostSec}s, until your next life, or until you defeat someone by hand`;
@@ -106,7 +107,7 @@ const ULTIMATE_WORDS = Object.freeze({
   one_hit_of_wonders: {
     // (main's words and its figures-from-the-rules form, with the fifth infusion and what each element now does)
     line: 'A committed sword slam that fractures the ground. Earn Fire, Frost, Gale and Lightning infusions through separate spell encounters, and Steel by wearing Sheathe in Steel through unbroken.',
-    facts: () => `${ONE_HIT_BASE_DAMAGE} PHYSICAL · +${ONE_HIT_FIRST_INFUSION_DAMAGE.fire} FIRE · +${ONE_HIT_FIRST_INFUSION_DAMAGE.frost} FROST · +${ONE_HIT_FIRST_INFUSION_DAMAGE.gale} GALE · +${ONE_HIT_FIRST_INFUSION_DAMAGE.lightning} LIGHTNING · +${ONE_HIT_FIRST_INFUSION_DAMAGE.steel} STEEL · FIRE: WIDER BLAST · FROST: SLOW · GALE: SHOVE · LIGHTNING: SHOCK · STEEL: INTERRUPT · FULL FIRE: BURNING GROUND · FULL FROST: FREEZE · FULL GALE: GROUND/AIR WAVE · FULL LIGHTNING: BLINK (3D WITH GALE) · FULL STEEL: 1 HP GUARD`,
+    facts: () => `${ONE_HIT_BASE_DAMAGE} PHYSICAL · +${ONE_HIT_FIRST_INFUSION_DAMAGE.fire} FIRE · +${ONE_HIT_FIRST_INFUSION_DAMAGE.frost} FROST · +${ONE_HIT_FIRST_INFUSION_DAMAGE.gale} GALE · +${ONE_HIT_FIRST_INFUSION_DAMAGE.lightning} LIGHTNING · +${ONE_HIT_FIRST_INFUSION_DAMAGE.steel} STEEL · FIRE: WIDER BLAST · FROST: SLOW · GALE: SHOVE · LIGHTNING: SHOCK · STEEL: INTERRUPT · FULL FIRE: BURNING GROUND · FULL FROST: FREEZE · FULL GALE: GROUND/AIR WAVE · FULL LIGHTNING: BLINK (3D WITH GALE) · FULL STEEL: 1 HP GUARD · STEEL WITH FULL LIGHTNING: RAMS WHOEVER YOU BLINK THROUGH · STEEL IN THE WAVE: KNOCKS BACK · ALL FIVE: YOUR NEXT ${WEATHERED_BLADE.order.length} CUTS EACH CARRY ONE`,
     lore: 'Simple Sunder evidently did not account for the elements. The oversight has been corrected at considerable expense to the surrounding ground.',
   },
   sunder: {

@@ -1,7 +1,7 @@
 // Authored Fight-and-Flight v3.0 presentation. No replacement helicopter or baked-in Spellblade.
 import { FlightEmbers } from './flightEmbers.mjs';
 import * as THREE from 'three';
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {SteadyGltfLoader} from './steadyGltfLoader.mjs';
 import {appUrl} from '../appUrl.mjs';
 import {everywhere} from '../game/viewLayers.mjs';
 import {FlightRigAnimation} from './FlightRigAnimation.mjs';
@@ -81,7 +81,7 @@ export class FightFlightRenderer{
   }
   load(){
     if(this.pending||this.disposed)return this.pending??Promise.resolve(false);
-    this.pending=new Promise(resolve=>new GLTFLoader().load(appUrl(ASSET),gltf=>{
+    this.pending=new Promise(resolve=>new SteadyGltfLoader().load(appUrl(ASSET),gltf=>{
       if(this.disposed){resolve(false);return;}
       this.model=gltf.scene;this.group.add(this.model);
       this.animation=new FlightRigAnimation(this.model,gltf.animations);
@@ -116,7 +116,7 @@ export class FightFlightRenderer{
       this.setFailureParts();resolve(true);
       // A GLB quarrel points along its authored local +Z (tip at +0.415 m).
       // Failure leaves the legacy cylinder fallback, never changes ballistics.
-      new GLTFLoader().load(appUrl(QUARREL),bolt=>{
+      new SteadyGltfLoader().load(appUrl(QUARREL),bolt=>{
         if(this.disposed)return;
         this.quarrelPrototype=bolt.scene;
       },undefined,e=>console.warn('Quarrel GLB unavailable; keeping fallback',e));

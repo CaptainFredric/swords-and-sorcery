@@ -2,7 +2,7 @@
 // thermal materials, 4-layer Comp_* animation composition, procedural wheel/cannon articulation, and node queries).
 // Procedural geometry is retained strictly as a temporary loading / dev-failure fallback.
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { SteadyGltfLoader } from './steadyGltfLoader.mjs';
 import { appUrl } from '../appUrl.mjs';
 import { everywhere } from '../game/viewLayers.mjs';
 import { MachineAnimationComposition } from './MachineAnimationComposition.mjs';
@@ -18,6 +18,8 @@ export const DRAG_OON_ASSETS = Object.freeze({
   debrisKit: '/client/assets/props/drag-oon/drag-oon-v4.2-debris-kit.glb?v=6aa8116ce52c611b',
 });
 
+// While only the stand-in shows, the model is asked for again this often (the loader's own retries come first).
+const ASK_AGAIN_SEC = 8;
 const LOD_SWITCH_OUT_DIST = 36;
 const LOD_SWITCH_IN_DIST = 30;
 
@@ -46,11 +48,11 @@ const ASSET_CACHE = new Map();
 export function loadDragOonAsset(variant = 'master') {
   const key = DRAG_OON_ASSETS[variant] ? variant : 'master';
   if (!ASSET_CACHE.has(key)) {
-    const loader = new GLTFLoader();
+    const loader = new SteadyGltfLoader();
     const promise = loader.loadAsync(appUrl(DRAG_OON_ASSETS[key]))
       .then((gltf) => ({ variant: key, scene: gltf.scene, animations: gltf.animations ?? [] }))
       .catch((err) => {
-        console.warn(`DRAG-OON V4.2 ${key} GLB failed to load; keeping fallback`, err);
+        console.warn(`DRAG-OON V5.1 ${key} GLB failed to load; keeping fallback`, err);
         ASSET_CACHE.delete(key);
         return null;
       });
@@ -59,9 +61,14 @@ export function loadDragOonAsset(variant = 'master') {
   return ASSET_CACHE.get(key);
 }
 
+/** Fetches what a DRAG-OON needs before one is on the field, so it is never first seen as its stand-in. */
+export function warmDragOon() {
+  return loadDragOonAsset('master').then((asset) => asset && Promise.all([loadDragOonAsset('wreck'), loadDragOonDebrisKit()]));
+}
+
 export function loadDragOonDebrisKit() {
   if (!ASSET_CACHE.has('debrisKit')) {
-    const loader = new GLTFLoader();
+    const loader = new SteadyGltfLoader();
     const promise = loader.loadAsync(appUrl(DRAG_OON_ASSETS.debrisKit))
       .then((gltf) => {
         const prefabs = new Map();
@@ -156,9 +163,18 @@ export class DragOonRenderer {
     this._matrixDirty = true;
     this._flipYQuat = new THREE.Quaternion(0, 1, 0, 0);
 
-    this.#ensureVariantLoaded('master').then((inst) => inst && loadDragOonAsset('wreck').then((asset) => {
-      if (!this.disposed) this.ruin.adopt(asset, inst.materialsByName, this.chassisPivot);
-    }));
+    this.askAgainAt = 0;
+    this.#requestModel();
+  }
+
+  #requestModel() {
+    this.asking = this.#ensureVariantLoaded('master').then((inst) => {
+      this.asking = null;
+      if (!inst) return null;
+      return loadDragOonAsset('wreck').then((asset) => {
+        if (asset && !this.disposed) this.ruin.adopt(asset, inst.materialsByName, this.chassisPivot);
+      });
+    });
     if (!this.preferMaster) this.#ensureVariantLoaded('lod');
   }
 
@@ -746,6 +762,9 @@ export class DragOonRenderer {
       this.#updateMaterials(inst, serverNow, m, destroyed);
     } else {
       // Explicit fallback presentation while GLB loads
+      const at = performance.now() / 1000;
+      if (this.asking) this.askAgainAt = at + ASK_AGAIN_SEC;
+      else if (at >= this.askAgainAt) this.#requestModel();
       this.chassisPivot.position.y = m.campFire?.settled ? DRAG_OON_GEOMETRY.campFireSettleY : 0;
       for (let i = 0; i < this.fallbackWheels.length; i++) {
         const w = this.fallbackWheels[i];

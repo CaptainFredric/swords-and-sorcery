@@ -86,6 +86,7 @@ export function killFeedTone(event){
  if(source==='one_hit_of_wonders'){
    const context=event?.killContext;
    if(context==='disaster-windblade')return 'gale';
+   if(context==='disaster-step-ram')return 'steel';
    if(context==='disaster-terminal-fire')return 'fire';
    if(context==='lightning-teleport-slam')return 'lightning';
    if(context==='nearly-full-disaster')return 'mixed';

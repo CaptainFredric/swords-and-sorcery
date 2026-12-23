@@ -1,7 +1,7 @@
 import { BI_BYE_COMPONENTS, BI_BYE_STABILIZER, biByeComponentPose, biByeAimPose, biByeDeployProgress } from '../../shared/sim/biByeComponents.mjs';
 import * as THREE from 'three';
 import {siegeRock} from '../../shared/sim/siegeImpact.mjs';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { SteadyGltfLoader } from './steadyGltfLoader.mjs';
 import { appUrl } from '../appUrl.mjs';
 import { everywhere } from '../game/viewLayers.mjs';
 import { BI_BYE_LLISTA_CONFIG, BI_BYE_STATES, BI_BYE_MODES, getBiByeMuzzlePosition, getBiByeMuzzleDirection } from '../../shared/sim/biByeLlista.mjs';
@@ -102,7 +102,7 @@ export class BiByeLlistaRenderer {
   }
 
   #loadAuthoredModel() {
-    const loader = new GLTFLoader();
+    const loader = new SteadyGltfLoader();
     const candidates = [appUrl(AUTHORED_26_PATH),appUrl(ASSET_PATH)];
     let candidate=0;
     const loadCandidate=()=>loader.load(

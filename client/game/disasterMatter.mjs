@@ -1,0 +1,210 @@
+// What each element is made of on the Disaster's wave and in its trails, so that they are told apart by their matter and
+// not by a tint: Fire is a mane of flame off the wave's edge and hanging fire along the trail, Frost is teeth of ice,
+// Lightning a bolt struck over and over from end to end, Steel a forged crescent and a drift of blades. Presentation
+// only: where the wave is, what it reaches and how long a trail stays are the room's.
+import * as THREE from 'three';
+import { FIRE_LOOKS, LAID_OVER, NOISE, Pieces, raw } from '../worlds/fireKit.mjs';
+import { ELEMENT_LOOKS, boltMaterial, boltStrips, crystalGeometry, shyOfEye } from './elementKit.mjs';
+import { windbladeSurfacePoint } from './disasterWavePresentation.mjs';
+import { wakeSamplePath } from './disasterWakeGeometryData.mjs';
+
+const TAU = Math.PI * 2;
+const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
+const place = new THREE.Object3D(), along = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), AHEAD = new THREE.Vector3(0, 0, 1);
+
+const steelMaterial = () => new THREE.MeshStandardMaterial({ color: 0xdde4ec, metalness: 0.42, roughness: 0.3, emissive: 0x4d5a68, emissiveIntensity: 0.55, flatShading: true, side: THREE.DoubleSide });
+
+// --- on the wave (its own frame: +Z the way it goes, as windbladeSurfacePoint has it) -------------------------------
+/** Steel: the leading edge forged, thin before and behind with a ridge down the middle, running out to two points. */
+function crescentGeometry() {
+  const at = [], n = 26, row = (i) => {
+    const t = i / n, swell = Math.sin(Math.PI * t) ** 0.6, lead = windbladeSurfacePoint(t, 0, 0), deep = 0.36 * swell;
+    return [[lead.x, 0, lead.z + 0.05], [lead.x * 0.985, 0.075 * swell, lead.z - deep * 0.42], [lead.x * 0.96, 0, lead.z - deep], [lead.x * 0.985, -0.075 * swell, lead.z - deep * 0.42]];
+  };
+  for (let i = 1; i <= n; i += 1) {
+    const a = row(i - 1), b = row(i);
+    for (let k = 0; k < 4; k += 1) { const j = (k + 1) % 4; at.push(...a[k], ...a[j], ...b[k], ...a[j], ...b[j], ...b[k]); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3)); g.computeVertexNormals();
+  return g;
+}
+
+/** Fire: a mane of it, streaming back and up off the whole edge, and a shorter one beneath. */
+function maneGeometry(sheets = [[0.62, 1.35], [0.3, 1.05], [-0.26, 0.85]]) {
+  const at = [], uv = [], index = [], across = 40, back = 8;
+  for (const [rise, reach] of sheets) {
+    const from = at.length / 3;
+    for (let i = 0; i <= across; i += 1) for (let j = 0; j <= back; j += 1) {
+      const t = i / across, v = j / back, span = Math.sin(Math.PI * t) ** 0.7, lead = windbladeSurfacePoint(t, 0.02, 0);
+      at.push(lead.x * (1 - 0.12 * v), rise * span * v ** 1.25, lead.z - v * reach * (0.45 + 0.55 * span)); uv.push(t, v);
+      if (i && j) { const r = back + 1, a = from + (i - 1) * r + j - 1, b = from + i * r + j - 1; index.push(a, a + 1, b, a + 1, b + 1, b); }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(index);
+  return g;
+}
+function maneMaterial() {
+  const l = FIRE_LOOKS.disaster;
+  return new THREE.ShaderMaterial({ ...LAID_OVER, uniforms: { time: { value: 0 }, cCore: { value: raw(l.core) }, cMid: { value: raw(l.mid) }, cEdge: { value: raw(l.edge) } },
+    vertexShader: 'varying vec2 vAt; varying float vNear; void main(){ vAt=uv; vec4 p=modelViewMatrix*vec4(position,1.); vNear=smoothstep(.4,1.6,-p.z); gl_Position=projectionMatrix*p; }',
+    fragmentShader: `varying vec2 vAt; varying float vNear; uniform float time; uniform vec3 cCore,cMid,cEdge; ${NOISE}
+      void main(){
+        float v=vAt.y, n=fbm(vec2(vAt.x*6.,v*1.9-time*6.5)), fingers=vn(vec2(vAt.x*17.+n*1.6,v*1.1-time*4.6));
+        float f=1.12-v*1.2+(n-.5)*1.15-(1.-fingers)*v*1.35; f*=smoothstep(0.,.1,vAt.x)*smoothstep(1.,.9,vAt.x);
+        float body=smoothstep(.12,.36,f)*vNear; if(body<.01) discard;
+        vec3 c=mix(cEdge,cMid,smoothstep(.15,.55,f)); c=mix(c,cCore,smoothstep(.72,1.1,f));
+        gl_FragColor=vec4(c*body,body*.62);
+      }` });
+}
+
+/** Gale: its slipstream, ribbons of wind drawn out behind the edge, longer than anything else on it. */
+function slipstreamMaterial() {
+  const l = ELEMENT_LOOKS.gale;
+  return new THREE.ShaderMaterial({ ...LAID_OVER, uniforms: { time: { value: 0 }, share: { value: 1 }, cLight: { value: raw(l.light) }, cBody: { value: raw(l.body) }, cDeep: { value: raw(l.deep) } },
+    vertexShader: 'varying vec2 vAt; varying float vNear; void main(){ vAt=uv; vec4 p=modelViewMatrix*vec4(position,1.); vNear=smoothstep(.4,2.,-p.z); gl_Position=projectionMatrix*p; }',
+    fragmentShader: `varying vec2 vAt; varying float vNear; uniform float time,share; uniform vec3 cLight,cBody,cDeep; ${NOISE}
+      void main(){
+        float v=vAt.y, x=vAt.x*15.+(vn(vec2(vAt.x*4.,v*2.-time*3.))-.5)*2.4*v, line=vn(vec2(x,v*1.1-time*5.)), fine=vn(vec2(x*2.7+9.,v*2.-time*8.));
+        float s=smoothstep(.5,.86,line)+.55*smoothstep(.62,.9,fine);
+        float a=clamp(s,0.,1.)*pow(1.-v,1.15)*smoothstep(0.,.08,v)*smoothstep(0.,.12,vAt.x)*smoothstep(1.,.88,vAt.x)*vNear*share; if(a<.008) discard;
+        gl_FragColor=vec4(mix(cBody,cLight,smoothstep(.55,.95,s)*(1.-v*.6))*a,a*.55);
+      }` });
+}
+
+/** Frost: teeth of ice along the edge, the longest in the middle, all pointing the way it cuts. */
+function iceTeeth(material) {
+  const n = 17, teeth = new THREE.InstancedMesh(crystalGeometry(), material, n);
+  for (let i = 0; i < n; i += 1) {
+    const t = 0.06 + 0.88 * i / (n - 1), p = windbladeSurfacePoint(t, 0.16, 0), before = windbladeSurfacePoint(t - 0.04, 0, 0), after = windbladeSurfacePoint(t + 0.04, 0, 0);
+    along.set(-(after.z - before.z), 0, after.x - before.x).normalize(); along.y = (hash(i) - 0.5) * 0.5; along.normalize();
+    const long = (0.3 + 0.34 * Math.sin(Math.PI * t)) * (i % 2 ? 0.68 : 1) * (0.85 + 0.3 * hash(i + 4)), wide = long * (0.3 + 0.1 * hash(i + 9));
+    place.position.set(p.x, p.y, p.z); place.quaternion.setFromUnitVectors(UP, along); place.rotateY(hash(i + 2) * TAU); place.scale.set(wide, long, wide); place.updateMatrix(); teeth.setMatrixAt(i, place.matrix);
+  }
+  return teeth;
+}
+
+/** The threads of a bolt from end to end of the wave's edge. */
+function edgeThreads(tick) {
+  const threads = [];
+  for (let k = 0; k < 2; k += 1) {
+    const points = [];
+    for (let i = 0; i <= 9; i += 1) {
+      const t = i / 9, p = windbladeSurfacePoint(t, 0.03 + 0.3 * k * hash(tick * 3.7 + i), 0), jag = i % 9 ? 0.1 : 0;
+      points.push(new THREE.Vector3(p.x + (hash(tick + i * 7.1 + k * 31) - 0.5) * jag, (hash(tick * 1.7 + i * 3.3 + k * 17) - 0.5) * jag * 1.5, p.z + (hash(tick * 2.3 + i * 5.9 + k * 11) - 0.5) * jag * 1.4));
+    }
+    threads.push({ points, width: k ? 0.007 : 0.017 });
+  }
+  // (and forks off it, thrown back the way it came)
+  for (let k = 0; k < 4; k += 1) {
+    const from = threads[0].points[1 + Math.floor(hash(tick * 1.9 + k * 23) * 8)], points = [from.clone()];
+    for (let i = 1; i <= 4; i += 1) points.push(new THREE.Vector3(from.x + (hash(tick + i * 3 + k * 41) - 0.5) * 0.34 * i * 0.6, from.y + (hash(tick * 3 + i * 7 + k * 13) - 0.3) * 0.2 * i * 0.6, from.z - 0.3 * i));
+    threads.push({ points, width: 0.008 });
+  }
+  return threads;
+}
+
+/** Everything the wave's infusions put on it: { group, update(clock) }. ice: the Disaster's own crystal material. */
+export function dressWave(tiers = {}, ice = null) {
+  const group = new THREE.Group(), steps = []; group.name = "the wave's elements";
+  const add = (mesh, name, order) => { mesh.name = name; mesh.renderOrder = order; mesh.frustumCulled = false; group.add(mesh); return mesh; };
+  const has = (element) => (tiers[element] ?? 0) >= 1, full = (element) => (tiers[element] ?? 0) >= 2;
+  if (has('gale')) {
+    const stream = add(new THREE.Mesh(maneGeometry([[0.5, 2.7], [0.12, 3.1], [-0.3, 2.5]]), slipstreamMaterial()), 'slipstream', 1);
+    stream.material.uniforms.share.value = (full('gale') ? 1 : 0.7) * (has('fire') ? 0.35 : has('frost') || has('steel') || has('lightning') ? 0.7 : 1);
+    steps.push((clock) => { stream.material.uniforms.time.value = clock; });
+  }
+  if (has('steel')) { const m = add(new THREE.Mesh(crescentGeometry(), steelMaterial()), 'forged crescent', 2); m.scale.set(1, full('steel') ? 1.25 : 0.8, full('steel') ? 1 : 0.72); }
+  if (has('frost')) { const teeth = add(iceTeeth(ice), 'teeth of ice', 2); const k = (full('frost') ? 1 : 0.86); teeth.scale.set(k, k * (has('fire') ? 0.5 : 1), k); if (has('fire')) teeth.position.z = 0.1; if (has('steel')) teeth.position.z = -0.02; }
+  if (has('fire')) {
+    const mane = add(new THREE.Mesh(maneGeometry(), maneMaterial()), 'mane of fire', 3);
+    mane.scale.set(1, full('fire') ? 1 : 0.7, full('fire') ? 1 : 0.7);
+    steps.push((clock) => { mane.material.uniforms.time.value = clock; });
+  }
+  if (has('lightning')) {
+    const bolt = add(new THREE.Mesh(boltStrips(edgeThreads(0)), boltMaterial()), 'bolt along the edge', 4); let struck = 0;
+    steps.push((clock) => {
+      const tick = Math.floor(clock * 17); bolt.material.uniforms.glow.value = 0.7 + 0.5 * hash(tick);
+      if (tick === struck) return; struck = tick; bolt.geometry.dispose(); bolt.geometry = boltStrips(edgeThreads(tick));
+    });
+  }
+  return { group, update: (clock) => { for (const step of steps) step(clock); } };
+}
+
+// --- in a trail -----------------------------------------------------------------------------------------------------
+let sliver = null;
+const sliverGeometry = () => (sliver ??= new THREE.OctahedronGeometry(1, 0).scale(0.075, 0.018, 0.5));
+const lengthOf = (points) => points.reduce((sum, p, i) => (i ? sum + Math.hypot(p.x - points[i - 1].x, p.y - points[i - 1].y, p.z - points[i - 1].z) : 0), 0);
+const MOST = 96;
+
+/**
+ * A trail's matter, laid along its path. Everything has its place by its distance from where the trail began, so a trail
+ * still being drawn adds to its end and moves nothing. update(path, points, radius, time, weight 0..1).
+ */
+export class TrailMatter {
+  constructor(tiers = {}, { share = 1 } = {}) {
+    this.group = new THREE.Group(); this.group.name = "the trail's elements"; this.share = share; this.struck = -1;
+    const has = (element) => (tiers[element] ?? 0) >= 1;
+    this.many = ['fire', 'frost', 'gale', 'lightning', 'steel'].filter(has).length > 3;
+    if (has('fire')) {
+      this.flames = new Pieces(MOST, FIRE_LOOKS.disaster, 'tongue'); this.smoke = new Pieces(26, FIRE_LOOKS.disaster, 'smoke');
+      this.group.add(this.flames.mesh, this.smoke.mesh);
+    }
+    if (has('steel')) {
+      this.blades = new THREE.InstancedMesh(sliverGeometry().clone(), shyOfEye(steelMaterial()), MOST); this.blades.name = 'blades hanging in the trail';
+      this.blades.frustumCulled = false; this.blades.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.group.add(this.blades);
+    }
+    if (has('lightning')) {
+      this.bolt = new THREE.Mesh(new THREE.BufferGeometry(), boltMaterial()); this.bolt.name = 'lightning along the trail'; this.bolt.frustumCulled = false; this.bolt.renderOrder = 4; this.group.add(this.bolt);
+    }
+  }
+  update(path, points, radius, time, weight) {
+    const long = lengthOf(points); this.group.visible = weight > 0.005 && long > 0.05;
+    if (!this.group.visible) return;
+    const spot = (d, angle, r) => {
+      const f = wakeSamplePath(path, Math.min(1, d / long)); if (!f) return null;
+      const c = Math.cos(angle) * r, s = Math.sin(angle) * r;
+      return { x: f.point.x + f.side.x * c + f.above.x * s, y: f.point.y + f.side.y * c + f.above.y * s, z: f.point.z + f.side.z * c + f.above.z * s, frame: f };
+    };
+    if (this.flames) {
+      const f = this.flames, s = this.smoke, size = (0.55 + 0.45 * weight) * (this.many ? 0.8 : 1), step = Math.max(0.17, long / MOST); f.begin(time); s.begin(time);
+      for (let i = 0, d = step * 0.4; d < long && i < MOST; i += 1, d += step) {
+        // (rooted low in it and to either side, some of them always dying as others catch)
+        const at = spot(d, 0, 0), k = hash(i + 3), life = 0.72 + 0.28 * Math.sin(time * (4 + 3 * k) + i * 1.9), off = (hash(i * 1.7) - 0.5) * radius * 1.15; if (!at) continue;
+        const { side } = at.frame, h = (0.85 + 0.95 * k) * size * life;
+        f.put(at.x + side.x * off, at.y - radius * (0.42 + 0.12 * hash(i + 8)), at.z + side.z * off, h * 0.72, h, hash(i * 3.1), Math.min(1, weight * 2.2) * (0.72 + 0.28 * life));
+      }
+      for (let i = 0; i < s.capacity; i += 1) {
+        const u = (time * 0.55 + hash(i)) % 1, at = spot(long * hash(i * 5.3 + Math.floor(time * 0.55 + hash(i))), 0, 0); if (!at) continue;
+        const big = 0.5 + 0.9 * u; s.put(at.x, at.y + 0.3 + u * 1.5, at.z, big, big, hash(i + 21), 0.34 * weight * Math.min(1, u / 0.2) * (1 - u));
+      }
+      f.end(); s.end();
+    }
+    if (this.blades) {
+      const step = Math.max(0.2, long / MOST); let n = 0;
+      for (let i = 0, d = step * 0.5; d < long && n < MOST; i += 1, d += step) {
+        const at = spot(d, i * 2.399963 + time * 0.12, radius * (0.22 + 0.66 * hash(i + 5))); if (!at) continue;
+        const t = at.frame.tangent; along.set(t.x + (hash(i + 1) - 0.5) * 0.5, t.y + (hash(i + 2) - 0.5) * 0.5, t.z + (hash(i + 3) - 0.5) * 0.5).normalize();
+        const size = (0.55 + 0.75 * hash(i + 11)) * Math.min(1, weight * 1.7) * (this.many ? 0.8 : 1);
+        place.position.set(at.x, at.y, at.z); place.quaternion.setFromUnitVectors(AHEAD, along); place.rotateZ(i * 1.3 + Math.sin(time * 2.2 + i) * 0.35); place.scale.setScalar(Math.max(1e-4, size)); place.updateMatrix();
+        this.blades.setMatrixAt(n, place.matrix); n += 1;
+      }
+      this.blades.count = n; this.blades.instanceMatrix.needsUpdate = true;
+    }
+    if (this.bolt) {
+      const tick = Math.floor(time * 12); this.bolt.material.uniforms.glow.value = Math.min(1, weight * 1.5) * (0.5 + 0.6 * hash(tick)) * (this.many ? 0.8 : 1);
+      if (tick !== this.struck) {
+        this.struck = tick; const threads = [], count = Math.max(3, Math.min(30, Math.round(long / 0.55)));
+        for (let k = 0; k < 2; k += 1) {
+          const points_ = [];
+          for (let i = 0; i <= count; i += 1) {
+            const at = spot(long * i / count, hash(tick * 1.3 + i * 4.7 + k * 19) * TAU, i % count ? radius * 0.5 * hash(tick * 2.1 + i * 3.3 + k * 7) : 0); if (at) points_.push(new THREE.Vector3(at.x, at.y, at.z));
+          }
+          if (points_.length > 1) threads.push({ points: points_, width: k ? 0.014 : 0.03 });
+        }
+        this.bolt.geometry.dispose(); this.bolt.geometry = boltStrips(threads);
+      }
+    }
+  }
+}

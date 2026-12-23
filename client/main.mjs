@@ -60,7 +60,7 @@ import { seekView } from './menu/seekView.mjs';
 import { battleOrders, marchAfter, marchNote, nextBattle, readMarch, saveMarch } from './menu/march.mjs';
 import { MenuController, shouldRouteSocketError } from './menu/MenuController.mjs';
 import { MenuScene } from './menu/MenuScene.mjs';
-import { loadDragOonAsset, loadDragOonDebrisKit } from './worlds/DragOonRenderer.mjs';
+import { loadDragOonAsset, loadDragOonDebrisKit, warmDragOon } from './worlds/DragOonRenderer.mjs';
 import { MenuPresentation, PRESENTATION } from './menu/menuPresentation.mjs';
 import { HeraldPanel } from './ui/HeraldPanel.mjs';
 import { SCREEN_IDS, ScreenRouter } from './ui/ScreenRouter.mjs';
@@ -1413,6 +1413,7 @@ function currentSiegeDraft() {
 function openSiegeBladesMenu() {
   showMenuError('');
   preloadSiegePortraits();
+  void warmDragOon();
   renderSiegeHub?.();
   siegeBladesMenu.dataset.panel = 'list';
   const scroller = siegeBladesMenu?.querySelector?.('.side-screen-inner .banner-scroll');

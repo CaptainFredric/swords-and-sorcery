@@ -50,6 +50,8 @@ import { dashPlan } from '../src/dashFlip.mjs';
 import { SHIELD_BASH, blastOpen, bodyPoint, isShield, plateCrossed, platePlaced, shieldGait, shieldInHand } from '../src/shield.mjs';
 import { hurtShield } from './shieldHealth.mjs';
 import { SWORD_THROW, fistHand, swordInHand } from '../src/thrownSword.mjs';
+import { stepRamEffect, stepRamStrength, stepRammed } from '../src/stepRam.mjs';
+import { carriesAllFive, weatherBlade, weatheredCut } from '../src/weatheredBlade.mjs';
 import { earnSword, pullSword, stepThrownSwords, takeSword } from './thrownSword.mjs';
 import { platesUp, sheatheShield, shieldedWorld, stepShields, syncShield, useShield } from './shields.mjs';
 import { vortexBladeGuards } from '../src/vortexGuard.mjs';
@@ -187,12 +189,14 @@ function resolveTechniqueContact(room,attacker,action,contact,nowSec){
       recordChallengeFact(room,{type:'parry',attackerId:attacker.id,defenderId:defender.id,at:nowSec});
       staggerBy(room,attacker,STAGGER.gain.parried,nowSec,defender.id);
     }else if(guardResult.kind==='guardBreak'){
+      bruiseThroughBracers(room,attacker.id,defender,contract.damage.clean,'sword',nowSec,{ultimate:true});
       breakGuard(defender,GAME.guardBreakStaggerMs/1000,nowSec);
       // Technique guard breaks do not generate attacker Prowess.
       room.events.push({type:'guardBreak',attackerId:attacker.id,
         defenderId:defender.id,technique:contract.id,...(warded?{whirlBlade:true}:{}),point:contact.point,at:nowSec});
       staggerBy(room,defender,STAGGER.gain.guardBreak,nowSec,attacker.id);
     }else{
+      if(!warded)bruiseThroughBracers(room,attacker.id,defender,contract.damage.clean,'sword',nowSec,{ultimate:true});
       room.events.push({type:'block',attackerId:attacker.id,
         defenderId:defender.id,technique:contract.id,...(warded?{whirlBlade:true}:{}),point:contact.point,at:nowSec});
       staggerBy(room,defender,STAGGER.gain.sword*(contract.weight??1)*STAGGER.gain.blocked,nowSec,attacker.id);
@@ -273,6 +277,7 @@ function resetAtSpawn(player, spawn, nowSec, room) {
   player.steel = null;
   // a new life, a new shield, and his sword again
   player.looseSword = null;
+  player.weatheredBlade = null;
   player.fists = null;
   player.shield = null;
   player.slide = null;
@@ -890,6 +895,7 @@ function landGauntlet(room, player, nowSec, world) {
     target.guardStamina = Math.max(0, target.guardStamina - GAUNTLET.guardCost);
     target.lastGuardDrainAt = nowSec;
     if (target.guardStamina <= 0) target.guarding = false;
+    if (!warded) bruiseThroughBracers(room, player.id, target, kind.damage, 'gauntlet', nowSec);
     room.events.push({ type: 'gauntletHit', playerId: player.id, targetId: target.id, guarded: true, ...said, at: nowSec });
     return;
   }
@@ -973,6 +979,7 @@ function landRam(room, player, target, met, nowSec, world) {
     target.guardStamina = Math.max(0, target.guardStamina - effect.guardStamina);
     target.lastGuardDrainAt = nowSec;
     guardBroken = target.guardStamina <= 0;
+    bruiseThroughBracers(room, player.id, target, rules.damage * strength, source, nowSec);
   }
   const scale = staggerShove(target.stagger);
   const push = { x: way.x * effect.shove * scale, y: effect.lift, z: way.z * effect.shove * scale };
@@ -1037,6 +1044,14 @@ const middleOf = (transform) => ({ x: transform.position.x, y: transform.positio
 // his sword's own guard, facing `from`: a knight with a shield up has the shield there instead, not the blade
 // (with no blade in it, a guard is two bracers: each blow costs it more)
 const guardWear = (defender) => (swordInHand(defender) || shieldInHand(defender) ? 1 : SWORD_THROW.bracers);
+/** What comes through that guard of a blow it has stopped: a bruise, never his last health. A blade or a shield lets none. */
+export function bruiseThroughBracers(room, attackerId, target, blow, source, nowSec, { ultimate = false } = {}) {
+  if (swordInHand(target) || shieldInHand(target) || !target.alive) return 0;
+  const amount = Math.min(Math.round(steelBlunt(target.steel, blow * SWORD_THROW.bruise, nowSec).amount), Math.ceil(target.health) - 1);
+  if (amount < 1) return 0;
+  applyDamage(room, attackerId, target.id, amount, source, nowSec, null, { guarded: true, skipSteel: true, ultimate, rawDamage: amount });
+  return amount;
+}
 const swordGuards = (defender, from, atSec) => Boolean(defender.guarding) && !shieldInHand(defender) && isInGuardCone(defender, from, atSec);
 
 /**
@@ -1525,7 +1540,9 @@ function landStrike(room, attacker, strikeIndex, target, atSec, nowSec, met = nu
   const force = swordForce(physical);
 
   // (the spell an elemental slash carries: the one in hand as it lands)
-  const element = kind === ELEMENTAL_SLASH ? elementalSlash(attacker.spell) : null;
+  // (or what a Disaster of all five has left on the blade, one of them to a cut)
+  const weathered = kind === ELEMENTAL_SLASH ? null : weatheredCut(attacker.weatheredBlade, nowSec);
+  const element = kind === ELEMENTAL_SLASH ? elementalSlash(attacker.spell) : weathered;
   const automaticParry=chivalryParries({...target,yaw:targetTransform.yaw},nowSec,{
     x:attackerTransform.position.x-targetTransform.position.x,
     z:attackerTransform.position.z-targetTransform.position.z,
@@ -1590,6 +1607,7 @@ function landStrike(room, attacker, strikeIndex, target, atSec, nowSec, met = nu
       return 'parry';
     }
     target.lastGuardDrainAt = nowSec;
+    if (!bladeGuard) bruiseThroughBracers(room, attacker.id, target, swordDamage({ quality: physical.quality, level }), 'sword', nowSec, { ultimate: sunder || Boolean(attacker.attackChivalry) });
     if (guardResult.kind === 'guardBreak') {
       breakGuard(target, (GAME.guardBreakStaggerMs / 1000) * (1 + MELEE_CONTACT.impactBreakStagger * physical.impact), nowSec);
       if (!combatActionPolicy(attacker, nowSec).concurrent && !attacker.attackChivalry) gainProwess(room, attacker, PROWESS.guardBreak);
@@ -1646,6 +1664,7 @@ function landStrike(room, attacker, strikeIndex, target, atSec, nowSec, met = nu
   // (a Sundering blow on the body shakes a balance by its own measure: the heaviest single contact there is)
   staggerBy(room, target, empowered ? ultimateFor('sunder').stagger : STAGGER.gain.sword * force, nowSec, attacker.id);
   if (element) afflictElement(room, attacker, target, element, met?.point ?? null, nowSec);
+  if (weathered) attacker.weatheredBlade = { ...attacker.weatheredBlade, spent: attacker.weatheredBlade.spent + 1 };
   // and it ends what they were doing, there and then (whether or not their balance has broken), and leaves them reeling
   if (empowered) interruptHitActions(room, target, attacker.id, nowSec, 'sunder');
   room.events.push({
@@ -2797,6 +2816,8 @@ function stepOneHitChargeAura(room,caster,nowSec,world) {
   }
 }
 
+// (none, Half Steel, Full Steel: times the wave's own shove; and how high it lifts them)
+const ONE_HIT_WAVE_STEEL=Object.freeze({shove:Object.freeze([1,1.4,1.8]),lift:Object.freeze([.6,1.6,2.6])});
 function oneHitGuard(room,caster,target,origin,nowSec,tiers={},wakeId=null) {
   // (a shield in its way stops it once: it takes a Disaster's whole weight, and few shields have that much left)
   const onShield=shieldMet(target,target,{x:origin.x,y:origin.y??target.position.y+1,z:origin.z},middleOf(target),nowSec);
@@ -2808,6 +2829,7 @@ function oneHitGuard(room,caster,target,origin,nowSec,tiers={},wakeId=null) {
   if(!swordGuards(target,{position:origin},nowSec))return false;
   // (40 for a guarded Disaster, whatever it carries: no infusion bears harder on a Guard)
   target.guardStamina=Math.max(0,target.guardStamina-40);
+  bruiseThroughBracers(room,caster.id,target,ONE_HIT_BASE_DAMAGE,'one_hit_of_wonders',nowSec,{ultimate:true});
   target.lastGuardDrainAt=nowSec;
   if(target.guardStamina<=0)breakGuard(target,.4,nowSec);
   // Full Fire turns the opposing Guard into an elemental conductor.
@@ -2821,7 +2843,7 @@ function oneHitGuard(room,caster,target,origin,nowSec,tiers={},wakeId=null) {
   if((tiers.gale??0)>=1){
     const dx=target.position.x-origin.x,dz=target.position.z-origin.z;
     const mag=Math.hypot(dx,dz)||1;
-    const scale=staggerShove(target.stagger);
+    const scale=staggerShove(target.stagger)*(wakeId&&tiers.gale>=2?ONE_HIT_WAVE_STEEL.shove[tiers.steel??0]:1);
     shoveBody(target,{x:dx/mag*2.6*scale,y:.18,z:dz/mag*2.6*scale});
     target.lastKnockbackAt=nowSec;
     target.lastKnockbackBy=caster.id;
@@ -2913,10 +2935,12 @@ function oneHitTouch(room,caster,target,tiers,nowSec,world,{
   // Fire and Gale together (`blast`: how far from the heart of a blast of what radius they stood): thrown the whole
   // way from its heart, less and less toward its edge, so the fire's ground is where they tend to come down
   const shove=3.4*(tiers.gale>=1?ONE_HIT_BLUSTER.knockback*1.18:1)*
-    (blast&&tiers.gale>=1&&tiers.fire>=1?fireGaleShove(blast.distance,blast.radius):1);
+    (blast&&tiers.gale>=1&&tiers.fire>=1?fireGaleShove(blast.distance,blast.radius):1)*
+    // Steel in the Gale wave: it is the weight behind the wind, and it carries them off with it
+    (aerial&&tiers.gale>=2?ONE_HIT_WAVE_STEEL.shove[tiers.steel??0]:1);
   const stages=Object.values(tiers).reduce((sum,n)=>sum+(Number(n)||0),0);
   if(!applyDamage(room,caster.id,target.id,damage,'one_hit_of_wonders',nowSec,
-    {x:dx/d*shove,y:.6,z:dz/d*shove},{
+    {x:dx/d*shove,y:aerial&&tiers.gale>=2?ONE_HIT_WAVE_STEEL.lift[tiers.steel??0]:.6,z:dz/d*shove},{
       ultimate:true,rawDamage:damage,infusionTiers:tiers,
       // A source cannot tell whether this was the actual ground impact,
       // the travelling sword-pressure front, or its terminal Fire blast.
@@ -3257,6 +3281,11 @@ function commitOneHitAttack(room,player,state,nowSec,world=room.world) {
   if(form==='ground'){
     state.oneHit.hitIds=oneHitSlam(room,player,tiers,nowSec,world);
     state.oneHit.hit=true;
+  }
+  if(state.teleportPath)stepRamThrough(room,player,tiers,state.teleportPath,state.oneHit.hitIds,nowSec,world);
+  if(carriesAllFive(tiers)){
+    player.weatheredBlade=weatherBlade(nowSec);
+    room.events.push({type:'bladeWeathered',playerId:player.id,until:player.weatheredBlade.until,at:nowSec});
   }
   if(state.teleportPath)oneHitStepTrail(room,player,tiers,state.teleportPath,state.oneHit.hitIds,nowSec);
   room.events.push({type:'oneHitCommitted',playerId:player.id,tiers:{...tiers},form,at:nowSec});
@@ -3611,6 +3640,52 @@ function trailHasMet(field,hitIds){
     field.trailTouched[hitId]=true;
     field.shakenContact[hitId]=1;
     field.conducted[hitId]=1;
+  }
+}
+// Full Lightning with Steel in it: everyone the way led through is rammed in passing (stepRam.mjs), but for those the
+// slam it ended in has already caught.
+function stepRamThrough(room,player,tiers,{from,to},hitIds,nowSec,world){
+  const strength=stepRamStrength(tiers);
+  if(!strength)return;
+  for(const met of stepRammed(from,to,rammable(room,player,nowSec).filter(body=>!hitIds.includes(body.id)))){
+    const target=room.players.get(met.id);
+    if(!oneHitVisible(room,player,target,world,nowSec,{x:met.at.x,y:met.at.y+1,z:met.at.z}))continue;
+    // (he comes at them from where he began)
+    const back={x:met.at.x-(to.x-from.x)*.001-met.push.x*.4,y:met.at.y+1.15,z:met.at.z-(to.z-from.z)*.001-met.push.z*.4};
+    const onShield=shieldMet(target,target,{x:from.x,y:from.y+1.15,z:from.z},middleOf(target),nowSec,.15);
+    const guarded=Boolean(onShield)||swordGuards(target,{position:from,history:[]},nowSec);
+    const effect=stepRamEffect(strength,guarded),blow=stepRamEffect(strength).damage;
+    const point={x:(back.x+target.position.x)/2,y:Math.max(met.at.y,target.position.y)+1.15,z:(back.z+target.position.z)/2};
+    const push={x:met.push.x*effect.shove,y:effect.lift,z:met.push.z*effect.shove};
+    let guardBroken=false,plate=0;
+    if(onShield)hurtShield(room,target,blow,{by:player.id,source:'one_hit_of_wonders',point:onShield,nowSec,ultimate:true});
+    else if(guarded){
+      target.guardStamina=Math.max(0,target.guardStamina-effect.guardStamina);
+      target.lastGuardDrainAt=nowSec;
+      guardBroken=target.guardStamina<=0;
+      bruiseThroughBracers(room,player.id,target,blow,'one_hit_of_wonders',nowSec,{ultimate:true});
+    }
+    if(guarded){
+      const scale=staggerShove(target.stagger);
+      shoveBody(target,{x:push.x*scale,y:push.y,z:push.z*scale});
+      target.lastAttackerId=player.id;target.lastKnockbackAt=nowSec;
+      target.lastKnockbackBy=player.id;target.lastKnockbackSource='one_hit_of_wonders';
+      if(guardBroken){
+        breakGuard(target,GAME.guardBreakStaggerMs/1000,nowSec);
+        room.events.push({type:'guardBreak',attackerId:player.id,defenderId:target.id,ram:true,at:nowSec});
+      }
+    }else{
+      const armour=steelBlunt(target.steel,blow,nowSec);
+      plate=armour.strength;
+      target.steel=steelTakes(target.steel,nowSec);
+      applyDamage(room,player.id,target.id,armour.amount,'one_hit_of_wonders',nowSec,push,{
+        steel:armour.strength,turned:blow-armour.amount,rawDamage:blow,ultimate:true,
+        killVariant:'disaster-step-ram',infusionTiers:tiers});
+    }
+    staggerBy(room,target,effect.stagger,nowSec,player.id);
+    room.events.push({type:'stepRam',playerId:player.id,targetId:target.id,point,direction:met.push,
+      way:met.t,strength,guarded,...(onShield?{shield:true}:{}),...(guardBroken?{guardBroken:true}:{}),
+      ...(plate>.02?{steel:round2(plate)}:{}),at:nowSec});
   }
 }
 // Full Lightning with any other element: the same trail, left between where the knight was and where they are now.
@@ -4159,6 +4234,7 @@ function landVortex(room, attacker, target, met, nowSec) {
     });
     target.guardStamina = result.staminaAfter;
     target.lastGuardDrainAt = nowSec;
+    if (!bladeGuard) bruiseThroughBracers(room, attacker.id, target, contact.damage, 'vortex', nowSec, { ultimate: true });
     if (result.kind === 'guardBreak') {
       breakGuard(target, GAME.guardBreakStaggerMs / 1000, nowSec);
       room.events.push({ type: 'guardBreak', attackerId: attacker.id, defenderId: target.id, impact: 0, impacts: 1, vortex: true, ...(warded?{whirlBlade:true}:bladeGuard?{vortexBlade:true}:{}), point, at: nowSec });

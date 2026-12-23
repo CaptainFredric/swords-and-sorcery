@@ -54,6 +54,7 @@ import { everywhere, onViewLayer } from './viewLayers.mjs';
 import { createSunderBlade } from './sunderBlade.mjs';
 import { VORTEX_BLADES, createVortexBlade } from './vortexBlade.mjs';
 import { createWhirlBlade } from './whirlBlade.mjs';
+import { nextWeather } from '../../shared/src/weatheredBlade.mjs';
 import { createChivalryBlade } from './chivalryBlade.mjs';
 import { createCutTrail, cutDrawn } from './cutTrail.mjs';
 import { FP_VORTEX, vortexSpinPose, vortexStartupPose } from './fpVortex.mjs';
@@ -1239,14 +1240,15 @@ export class WeaponView {
       // Spells & Chivalry's strikes lit (chivalryBlade.mjs), left hanging in the view: the arms go round under them. The
       // lance is out in the world, so whoever and whatever it meets hides the rest of it
       const chivalryAt = this.chivalryArms.swing && !this.chivalryArms.swing.quick && this.combatPlayer?.alive !== false ? this.chivalryArms.elapsed(timeSec) : null;
-      if (chivalryAt !== null || this.chivalryBlade) {
+      const weather = this.combatPlayer?.alive && !this.combatPlayer.looseSword ? nextWeather(this.combatPlayer.weatheredBlade, this.combatServerNow + (this.now() - this.combatLocalNow)) : null;
+      if (chivalryAt !== null || weather || this.chivalryBlade) {
         if (this.chivalryBladeOf !== this.productionInstance) {
           this.chivalryBlade?.dispose();
           this.chivalryBlade = createChivalryBlade(this.productionInstance, { blade: VORTEX_BLADES.firstPerson, trailParent: this.hung, over: true, end: (v, reach) => this.hung.localToWorld(v.set(0, 0, -reach)) });
           this.chivalryBladeOf = this.productionInstance;
           for (const mesh of [this.chivalryBlade.ribbon, this.chivalryBlade.charge]) onViewLayer(mesh);
         }
-        this.chivalryBlade.set(chivalryAt, this.combatPlayer?.spell, timeSec, { dt, strikes: this.chivalryArms.struck });
+        this.chivalryBlade.set(chivalryAt, this.combatPlayer?.spell, timeSec, { dt, strikes: this.chivalryArms.struck, weather });
       }
       // an ordinary cut: the streak its blade leaves across the view, hanging in it as the arms carry on
       const cutting = combo && this.comboSource?.chainAt !== undefined && this.comboLast && this.combatPlayer?.alive !== false

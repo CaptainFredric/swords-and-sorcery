@@ -649,3 +649,10 @@ body:has(#subtitle.show) .pointer-hint { top: 56%; }
 .touch-action.shield-low, button.shield-low { border-color: #c4553c; }
 .ability[data-spell="heater"] strong, .ability[data-spell="pavise"] strong { white-space: nowrap; }
 .ability[data-spell="heater"]:not(.fist) .ability-icon, .ability[data-spell="pavise"]:not(.fist) .ability-icon { color: #e2c387; }
+
+/* what a Disaster of all five has left on the sword: a pip a cut, the next one first */
+.blade-weather { position: absolute; right: 0; bottom: calc(100% + 7px); display: flex; align-items: center; gap: 6px; pointer-events: none; }
+.blade-weather:empty { display: none; }
+.blade-weather i { width: 8px; height: 8px; transform: rotate(45deg); background: var(--pip); box-shadow: 0 0 6px var(--pip), 0 0 0 1px rgba(16, 13, 9, .75); opacity: .75; }
+.blade-weather i:first-child { width: 12px; height: 12px; margin-right: 4px; opacity: 1; }
+.blade-weather .fire { --pip: #ff7a2a; } .blade-weather .frost { --pip: #7fd4ff; } .blade-weather .lightning { --pip: #ffd84a; } .blade-weather .steel { --pip: #e6eef6; } .blade-weather .gale { --pip: #9fe8a0; }

@@ -216,6 +216,13 @@ export class Blast {
 
 // --- the ground an element holds ------------------------------------------------------------------------------------
 const SKINS = {
+  // molten: what is under the plates of ground that a Full Fire has broken, seen between them; it cools as it goes
+  fire: `
+    float n=fbm(q*3.4+seed+vec2(time*.05,-time*.04)), vein=vn(q*10.+seed*2.+vec2(-time*.22,time*.17));
+    float hot=clamp(smoothstep(.28,.72,n*.72+vein*.36)*(.12+.88*smoothstep(.32,.8,left))+running_(r),0.,1.);
+    float rag=smoothstep(0.,.05,.985-.075*fbm(q*9.+seed)-r)*smoothstep(0.,.08,spread*1.12-r);
+    vec3 c=mix(vec3(.07,.03,.02),cDeep,smoothstep(0.,.3,hot)); c=mix(c,cBody,smoothstep(.25,.68,hot)); c=mix(c,cLight,smoothstep(.72,1.,hot)*.85);
+    float a=rag*min(1.,left*2.4); gl_FragColor=vec4(c*a,a);`,
   // rime: feathers of ice running out from the blow to the edge, glinting as the eye moves over it
   frost: `
     float grow=smoothstep(0.,.12,spread*1.12-r-(fbm(q*7.+seed)-.5)*.22);
@@ -276,8 +283,9 @@ export class GroundSkin {
       fragmentShader: `varying vec2 q; uniform float time,left,spread,seed; uniform vec3 cLight,cBody,cDeep; ${NOISE}
         // a crooked line where the noise crosses its middle, one width however steep the noise is there
         float crack(vec2 p,float w){ float n=vn(p), gx=vn(p+vec2(.06,0.))-n, gy=vn(p+vec2(0.,.06))-n; return 1.-smoothstep(0.,w,abs(n-.5)/max(length(vec2(gx,gy))/.06,.55)); }
+        float running_(float r){ return spread<1.?smoothstep(.14,0.,abs(r-spread))*.6:0.; }
         void main(){ float r=length(q); if(r>1.) discard; ${SKINS[look]} }` }));
-    this.mesh.frustumCulled = false; this.mesh.renderOrder = 2;
+    this.mesh.frustumCulled = false; this.mesh.renderOrder = look === 'fire' ? -1.5 : 2; // (molten lies under the broken plates)
   }
   update({ time, left, spread }) { const u = this.mesh.material.uniforms; u.time.value = time; u.left.value = left; u.spread.value = spread; }
   dispose() { this.mesh.removeFromParent(); this.mesh.geometry.dispose(); this.mesh.material.dispose(); }
@@ -303,6 +311,18 @@ export function crystalGeometry() {
   return crystal;
 }
 export const crystalMaterial = () => new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, emissive: 0x2b79ad, emissiveIntensity: 0.42, roughness: 0.22, metalness: 0.02, transparent: true, opacity: 0.93 });
+
+/** Instances of this material draw in as the eye comes close to them: a shard at arm's length would fill the view. */
+export function shyOfEye(material, from = 1.6, to = 4.4) {
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      #ifdef USE_INSTANCING
+        transformed*=smoothstep(${from.toFixed(2)},${to.toFixed(2)},length((modelViewMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xyz));
+      #endif`);
+  };
+  material.customProgramCacheKey = () => `shy-of-eye:${from}:${to}`;
+  return material;
+}
 
 const turner = new THREE.Object3D(), leaning = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 /** Crystals driven up round a blow, leaning out from it. They stand tall for a moment, then settle low, and last only

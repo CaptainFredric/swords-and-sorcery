@@ -31,6 +31,7 @@ import { createSunderBlade } from './sunderBlade.mjs';
 import { VORTEX_BLADES, createVortexBlade } from './vortexBlade.mjs';
 import { VORTEX_BODY, unwound, vortexLean, vortexUnwind } from './vortexBody.mjs';
 import { createWhirlBlade } from './whirlBlade.mjs';
+import { nextWeather } from '../../shared/src/weatheredBlade.mjs';
 import { createChivalryBlade } from './chivalryBlade.mjs';
 import { createCutTrail, cutDrawn } from './cutTrail.mjs';
 import { ULTIMATES, vortexAngle, vortexWindup } from '../../shared/src/ultimates.mjs';
@@ -521,6 +522,13 @@ export class RemotePlayers {
 
   // queue a short procedural reaction on the body that took the blow, played on the interpolated clock
   #react(event, snapshot) {
+    // rammed by a Disaster passing through on Lightning (stepRam.mjs): thrown the way he is thrown, or braced against it
+    if (event?.type === 'stepRam' && Number.isFinite(event.at)) {
+      const way = { x: event.direction?.x ?? 0, z: event.direction?.z ?? 1 }, victim = this.rigs.get(event.targetId)?.root.userData;
+      if (victim && !event.guardBroken) victim.reactions = [...pruneReactions(victim.reactions, event.at).filter((r) => !(r.kind === 'hit' && r.at === event.at)), { kind: event.guarded ? 'block' : 'hit', at: event.at, push: way, strength: event.guarded ? 1.25 : 1 + 0.5 * event.strength }];
+      if (victim) { victim.lastPush = way; if (event.steel > 0.02) victim.steelFlashAt = event.at; }
+      return;
+    }
     // a Steel dash ram (its blow, when it landed, came a moment before in the same tick): the one rammed is thrown
     // through it harder, or braces into a guard; the rammer jolts to a stop; hardened plate on either flashes with it
     if (event?.type === 'steelRam' && Number.isFinite(event.at)) {
@@ -1382,14 +1390,16 @@ export class RemotePlayers {
       }
       // Spells & Chivalry's strikes lit: the stab's lance, the slash's element, the spin's ribbon (chivalryBlade.mjs)
       const chivalryAt = plan.chivalryChain && pb.alive && !inDragOon && !mountedOther ? plan.layers.sword.at ?? plan.layers.sword.time : null;
-      if (chivalryAt !== null || shell.chivalryBlade) {
+      // (and a Disaster of all five leaves the next of them on it: weatheredBlade.mjs)
+      const weather = pb.alive && !pb.looseSword && !inDragOon && !mountedOther ? nextWeather(pb.weatheredBlade, serverNow) : null;
+      if (chivalryAt !== null || weather || shell.chivalryBlade) {
         if (shell.chivalryBladeOf !== shell.visualInstance) {
           shell.chivalryBlade?.dispose();
           shell.chivalryBlade = createChivalryBlade(shell.visualInstance, { blade: VORTEX_BLADES.thirdPerson, trailParent: this.scene,
             end: (v, reach) => stabEnd(v, reach, shell) });
           shell.chivalryBladeOf = shell.visualInstance;
         }
-        shell.chivalryBlade.set(chivalryAt, pb.spell, nowMs / 1000, { dt });
+        shell.chivalryBlade.set(chivalryAt, pb.spell, nowMs / 1000, { dt, weather });
       }
       // an ordinary cut: the streak its blade leaves in the air
       const cut = pb.alive && !inDragOon && !mountedOther && /^(Slash|Chop)_/.test(plan.layers?.sword?.clip ?? plan.clip ?? '')

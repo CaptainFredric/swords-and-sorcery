@@ -1,7 +1,8 @@
 // The sword, thrown (the Technique To the Point) and gone from the hand until its knight has it back.
 //
 // A tap throws it at the crosshair; held, he draws it back first, and it goes harder, faster and flatter. It is one
-// sword: until he has it again Attack is his fists, his Guard is two bracers (they tire half as fast again), and the
+// sword: until he has it again Attack is his fists, his Guard is two bracers (they tire half as fast again, and a
+// share of the blow comes through them), and the
 // Technique cannot be used. There are five ways to have it back:
 //   - walk to it, where it lies or stands;
 //   - it lodged in somebody: hit him with a fist and take it (or wait: he shakes it loose, or falls);
@@ -32,6 +33,7 @@ export const SWORD_THROW = Object.freeze({
   practiceLostSec: 4,
   home: 30, homeSec: 3, catch: 1.1,
   bracers: 1.5,        // what a guard with no blade in it costs, times a sword's
+  bruise: 0.25,        // and how much of a blow it stops still reaches him (never his last health; a parry lets none)
   chivalry: Object.freeze({ range: 26, hits: 5 }),
 });
 

@@ -251,6 +251,11 @@ test('real multi-victim and multi-attacker events produce appropriate named grou
  assert.equal(groupHeroFeed('Rowan',['Perry']),null);
 });
 
+test('a Disaster that blinks through someone with Steel in it knocks them down, or surprises them',()=>{
+ const seen=new Set(Array.from({length:180},(_,i)=>killFeedDeath(death('one_hit_of_wonders','disaster-step-ram',i/30),'Rowan','Perry').text));
+ assert.deepEqual([...seen].map(line=>/knocked Perry down|forgot the element of surprise/.test(line)),[true,true]);
+});
+
 test('Existing author-written phrases follow the actual lethal Disaster contact',()=>{
  const scenarios=[
   ['disaster-ground-slam',['knocked Perry down','lay down arms'],'sword'],

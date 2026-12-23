@@ -2285,6 +2285,8 @@ export class GameRuntime {
       if (event.type === 'gauntletStrike') this.#gauntletStrike(event);
       if (event.type === 'gauntletHit') this.#gauntletHit(event);
       if (event.type === 'steelRam') this.#steelRam(event);
+      if (event.type === 'stepRam') this.#stepRammed(event);
+      if (event.type === 'bladeWeathered' && event.playerId === me) this.hud.flashText('FIVE ELEMENTS ON YOUR BLADE', 'metal', 1500);
       if (/^shield|^siegeChocked$/.test(event.type)) this.#shieldEvent(event);
       if (/^sword(Thrown|Struck|Rang|Stood|Shaken|Lost|Earned|Taken|Away)$/.test(event.type)) this.#swordEvent(event);
       // a blow or a blast that shoved me: my own steps carry the shove at once (the server's already do)
@@ -3187,6 +3189,11 @@ export class GameRuntime {
     if (!this.sound) return;
     this.stepVariant ??= variantPicker();
     const surface = surfaceAt(this.activeWorld, position.x, position.z, position.y ?? 0);
+    // (come down hard on stone in full plate: the sabatons strike sparks off it, and ring)
+    if (gain === FOOTSTEPS.landing && heavy >= 0.6 && surface === 'stone') {
+      this.effects.sparks({ x: position.x, y: (position.y ?? 0) + 0.06, z: position.z }, 0xffd48a, Math.round(5 + 7 * heavy));
+      this.#play(steelTickRecipe(Math.random, { strength: 0.7 }), from ? position : null, 0.6);
+    }
     const recipe = footstepRecipe(Math.random, { surface, heavy, variant: this.stepVariant(from ?? 'me') });
     if (!from) {
       this.sound.play(recipe, { gain });
@@ -3654,6 +3661,27 @@ export class GameRuntime {
     if (!paired && blow.amount >= 8 && blow.health > 0) this.#sayMoment(blow.victimId, hurt);
   }
 
+  // gone through by a Disaster stepping on Lightning with Steel in it (stepRam.mjs): each knight on the way rings like
+  // plate struck by a cart, one after another as he passes, with sparks thrown the way they are
+  #stepRammed(event) {
+    const me = this.playerId, mine = event.playerId === me, onMe = event.targetId === me;
+    const kind = event.guarded ? 'guard' : 'steel', after = 0.09 * (event.way ?? 0), at = event.point ?? this.#bodyPosition(event.targetId);
+    this.#play(steelRamRecipe(Math.random, { strength: event.strength, kind, broken: event.guardBroken, heard: mine ? 'rammer' : onMe ? 'victim' : 'near' }), mine || onMe ? null : at, 1, after);
+    this.#play(steelClangRecipe(Math.random, { strength: 0.6 + 0.4 * event.strength, local: mine || onMe }), mine || onMe ? null : at, 0.8, after);
+    if (at && !onMe) {
+      this.effects.steelRam(at, event.direction, { strength: event.strength, feet: null, steel: true });
+      this.effects.blockBurst(at, { x: -event.direction.x, z: -event.direction.z }, { heavy: event.strength >= 1 });
+    }
+    if (mine) {
+      this.effects.steelSparksInView(event.direction, event.strength);
+      this.cameraKick = Math.max(this.cameraKick, 0.05 + 0.05 * event.strength);
+      if (event.guarded) this.hud.hit('glance');
+    }
+    if (!onMe) return;
+    if (event.guarded) this.weapon.block(Boolean(event.guardBroken));
+    if (this.localState && event.guarded && event.direction) shoveBody(this.localState, { x: event.direction.x * 2, z: event.direction.z * 2 });
+    this.effects.steelSparksInView({ x: -event.direction.x, z: -event.direction.z }, event.strength);
+  }
   #rammed({ mine, onMe = false, event = null, bash = false, strength, kind, broken = false, point, direction, targetPosition }) {
     const heard = mine ? 'rammer' : onMe ? 'victim' : 'near';
     this.#play(bash ? shieldBashRecipe(Math.random, { kind }) : steelRamRecipe(Math.random, { strength, kind, broken, heard }), mine || onMe ? null : point, mine || onMe ? 1 : 0.95);
@@ -4441,6 +4469,16 @@ export class GameRuntime {
     const impact = Number.isFinite(event.impact) ? event.impact : 0;
     const attacker = this.#bodyPosition(event.playerId);
     const victim = this.#bodyPosition(event.targetId);
+    // two knights who cut each other at once: their blades met on the way, and say so, once
+    const cuts = this.lastCuts ??= new Map(), theirs = cuts.get(event.targetId);
+    cuts.set(event.playerId, { on: event.targetId, at: event.at });
+    if (theirs?.on === event.playerId && event.at - theirs.at < 0.16 && attacker && victim) {
+      cuts.delete(event.playerId); cuts.delete(event.targetId);
+      const between = { x: (attacker.x + victim.x) / 2, y: (attacker.y + victim.y) / 2 + 1.25, z: (attacker.z + victim.z) / 2 }, own = event.playerId === me || event.targetId === me;
+      this.#play(steelClangRecipe(Math.random, { strength: 0.8, local: own }), own ? null : between, 0.85);
+      this.effects.steelGlint(between, blowDirection(victim, attacker), { strength: 0.8, ring: false, scale: own ? 0.6 : 1 });
+      this.effects.sparks(between, 0xffd48a, own ? 9 : 14);
+    }
     const point = event.point ? { x: event.point.x, y: event.point.y, z: event.point.z } : impactPoint(victim, attacker);
     if (event.targetId !== me) {
       // (the way the attacker's blade was going as it met: his aim and the cut, as the server swept it)
@@ -4551,6 +4589,10 @@ export class GameRuntime {
     const isRiposteParry = parry && (event.technique === 'rigid_riposte' || this.latestSnapshot?.players?.find((p) => p.id === event.defenderId)?.swordTechnique?.id === 'rigid_riposte');
     if (parry && event.automatic) this.#automaticParry(event);
     const recipe = isRiposteParry ? rigidRiposteParryRecipe() : event.shield ? shieldHitRecipe(Math.random, { share: this.#shieldShare(event.defenderId), heavy: (event.impacts ?? 1) > 1 }) : parry ? parryRecipe() : heavy ? guardBreakRecipe() : blockRecipe();
+    // (on my own guard: sparks off the steel in front of me, across the foot of the view)
+    if (event.defenderId === me && !event.whirlBlade && !event.ram && attacker && defender) {
+      this.effects.steelSparksInView({ x: attacker.x - defender.x, z: attacker.z - defender.z }, parry || heavy ? 1 : 0.6);
+    }
     const involved = event.attackerId === me || event.defenderId === me;
     if (!event.ram) this.#play(recipe, involved ? null : point, involved ? 1 : 0.8);
     // a Sundering blow lands on a guard as two: CLANG-CLANG, the weight of it under both
