@@ -7,6 +7,8 @@ import { createBatch, masonry, palisade } from './kit/kitPieces.mjs';
 import { FacetBuilder, facetMesh, kitMaterials, seededRandom } from './kit/facetKit.mjs';
 import { drawWorldProps, ingotStack, ironwork } from './kit/worldProps.mjs';
 import { FlameSet } from './kit/flames.mjs';
+import { MoltenMetal } from './kit/moltenMetal.mjs';
+import { chimneySmoke } from './kit/chimneySmoke.mjs';
 import { BACKDROP_MOODS, backdropLighting, buildBackdrop } from './kit/backdrop.mjs';
 import { PLANK_TILE_METRES, drawnFloors, flagstoneTexture, plankTexture } from './kit/surfaceTextures.mjs';
 
@@ -16,12 +18,12 @@ const BLACKBELL_BACKDROP_RADIUS = 300;
 export const BLACKBELL_FOUNDRY_LIGHTING = backdropLighting({
   background: 0x181515,
   fog: Object.freeze({ color: 0x221a18, density: 0.012 }),
-  hemisphere: Object.freeze({ skyColor: 0xb89580, groundColor: 0x33221a, intensity: 1.6 }),
-  sun: Object.freeze({ color: 0xff8c42, intensity: 2.4, position: Object.freeze([-20, 24, -12]) }),
-  sky: Object.freeze({ zenith: 0x2e2528, horizon: 0xba683a, below: 0x161312 }),
+  hemisphere: Object.freeze({ skyColor: 0xc9ada0, groundColor: 0x4a3226, intensity: 2.15 }),
+  sun: Object.freeze({ color: 0xffb888, intensity: 2.5, position: Object.freeze([-20, 24, -12]) }),
+  sky: Object.freeze({ zenith: 0x2c2c3a, horizon: 0xc97440, below: 0x161312 }),
 }, { radius: BLACKBELL_BACKDROP_RADIUS, density: 0.0034 });
 // soot-darkened brick for the hall and the boundary, a paler dressed stone for the low partitions
-const SOOT_BRICK = 0x6e4f42;
+const SOOT_BRICK = 0x6c5a52;
 const DRESSED_STONE = 0x7b736a;
 
 function box(parent, size, material, position, rotation = [0, 0, 0], shadows = true) {
@@ -111,7 +113,7 @@ export class BlackbellFoundryRenderer {
     // --- Floors: laid flagstones, the gantry's planks (drawn, tiled in world space) ---
     this.kit = kitMaterials();
     const timberFloor = (floor) => floor.material === 'timber';
-    this.kit.paving = new THREE.MeshStandardMaterial({ map: flagstoneTexture(0x6a625a, 59), roughness: 0.9, metalness: 0.03 });
+    this.kit.paving = new THREE.MeshStandardMaterial({ map: flagstoneTexture(0x7d7772, 59), roughness: 0.9, metalness: 0.03 });
     this.kit.planks = new THREE.MeshStandardMaterial({ map: plankTexture(0x6a4c36, 61), roughness: 0.9, metalness: 0.02 });
     this.group.add(drawnFloors(BLACKBELL_FOUNDRY.floors, this.kit.paving, { name: 'blackbell-paving', draw: (floor) => !timberFloor(floor) }));
     this.group.add(drawnFloors(BLACKBELL_FOUNDRY.floors, this.kit.planks, { name: 'blackbell-planks', metres: PLANK_TILE_METRES, draw: timberFloor }));
@@ -157,6 +159,7 @@ export class BlackbellFoundryRenderer {
         batch.wood.block({ cx: side * 7.5, cy: 6.95, cz: z, sx: 15.6, sy: 0.22, sz: 0.24, rotY: 0, chamfer: 0.02, jitter: 0.01, color: 0x4a3526, rand });
       }
     }
+    this.#castingYard(batch, rand);
     const { flames, glows } = drawWorldProps(batch, rand, BLACKBELL_FOUNDRY.props);
     for (const [name, builder] of Object.entries(batch)) {
       if (!builder.triangleCount) continue;
@@ -165,7 +168,7 @@ export class BlackbellFoundryRenderer {
     this.furnishingFire = new FlameSet(this.group, { flames, glows });
     // the crag and the iron country round it
     this.backdrop = buildBackdrop(this.group, {
-      footprint: [-17.5, 17.5, -39, 38], floorY: 0, sky: BLACKBELL_FOUNDRY_LIGHTING.sky, mood: BACKDROP_MOODS.forge,
+      footprint: [-17.5, 17.5, -39, 38], floorY: 0, sky: BLACKBELL_FOUNDRY_LIGHTING.sky, sun: BLACKBELL_FOUNDRY_LIGHTING.sun.position, mood: BACKDROP_MOODS.forge,
       seed: 19, radius: BLACKBELL_BACKDROP_RADIUS, depth: 24, materials: this.kit,
     });
     this.horizonFires = new FlameSet(this.group, { flames: this.backdrop.glows.map((position) => ({ position, scale: 9 })) });
@@ -271,6 +274,40 @@ export class BlackbellFoundryRenderer {
     this.#addFurnaceLight([-4.0, 2.5, -2.0], 0xff8844, 1.8, 12);
     this.#addFurnaceLight([4.0, 2.5, -2.0], 0xff8844, 1.8, 12);
     this.#addFurnaceLight([0, 3.2, 11], 0xff7733, 2.0, 14);
+  }
+
+  /**
+   * The foundry at work: a furnace mouth either side of the portal pouring into a barred runnel down each side of the
+   * yard, and great stacks beyond the walls, fire at their tops, trailing smoke. (The runnels are flush with the floor
+   * under iron bars: to be walked over, and never hot to anyone.)
+   */
+  #castingYard(batch, rand) {
+    const mouthZ = 7.98, runnels = [], falls = [], sparks = [];
+    for (const [x, z0] of [[-7.45, -18.4], [7.75, -21]]) {
+      // the mouth: a stone arch round a dark recess, its lip an iron spout
+      for (const side of [-1, 1]) batch.stone.block({ cx: x + side * 0.6, cy: 0, cz: mouthZ - 0.12, sx: 0.36, sy: 2.7, sz: 0.3, chamfer: 0.04, jitter: 0.01, color: DRESSED_STONE, rand });
+      batch.stone.block({ cx: x, cy: 2.7, cz: mouthZ - 0.12, sx: 1.7, sy: 0.42, sz: 0.36, chamfer: 0.05, jitter: 0.01, color: DRESSED_STONE, rand });
+      batch.iron.block({ cx: x, cy: 0.02, cz: mouthZ - 0.02, sx: 0.84, sy: 2.68, sz: 0.05, chamfer: 0, jitter: 0, color: 0x1d1512, rand });
+      batch.iron.block({ cx: x, cy: 2.02, cz: mouthZ - 0.17, sx: 0.54, sy: 0.1, sz: 0.34, chamfer: 0.02, jitter: 0, color: 0x3d3b3b, rand });
+      falls.push({ x, y0: 0.01, y1: 2.16, z: mouthZ - 0.36 });
+      runnels.push({ x, z0: mouthZ - 0.2, z1: z0 });
+      sparks.push([x, 0.1, mouthZ - 0.4], [x, 2.1, mouthZ - 0.3]);
+      for (const side of [-1, 1]) batch.iron.block({ cx: x + side * 0.27, cy: 0.002, cz: (mouthZ + z0) / 2, sx: 0.12, sy: 0.022, sz: mouthZ - z0, chamfer: 0, jitter: 0, color: 0x3a3634, rand });
+      for (let z = z0; z < mouthZ - 0.7; z += 0.62) batch.iron.block({ cx: x, cy: 0.018, cz: z, sx: 0.62, sy: 0.016, sz: 0.09, chamfer: 0, jitter: 0, color: 0x35312f, rand });
+      batch.iron.block({ cx: x, cy: 0.002, cz: z0 - 0.3, sx: 0.8, sy: 0.026, sz: 0.62, chamfer: 0.01, jitter: 0, color: 0x35312f, rand });
+    }
+    this.molten = new MoltenMetal(this.group, { runnels, falls, sparks });
+    // the stacks, on the crag outside
+    const tops = [];
+    for (const [x, z, h, r] of [[-21.5, 14, 17, 1.5], [21.5, 20, 21, 1.7], [-22, 31, 23, 1.8], [21.8, -2, 15, 1.4], [6, 42.5, 19, 1.6]]) {
+      batch.stone.prism({ cx: x, cy: -12, cz: z, radiusBottom: r * 1.5, radiusTop: r * 1.18, height: 12, sides: 8, color: 0x4f443f, rand });
+      batch.stone.prism({ cx: x, cy: 0, cz: z, radiusBottom: r * 1.18, radiusTop: r * 0.8, height: h, sides: 8, color: 0x5c4d46, rand });
+      batch.stone.prism({ cx: x, cy: h - 0.1, cz: z, radiusBottom: r * 1.02, radiusTop: r * 1.02, height: 0.7, sides: 8, color: 0x463b36, rand });
+      for (const at of [0.35, 0.68]) batch.iron.prism({ cx: x, cy: h * at, cz: z, radiusBottom: r * (1.21 - at * 0.38), radiusTop: r * (1.19 - at * 0.38), height: 0.3, sides: 8, color: 0x3a3634, rand });
+      tops.push([x, h + 0.6, z]);
+    }
+    this.stackFires = new FlameSet(this.group, { flames: tops.map((position) => ({ position, scale: 6 })) });
+    this.stackSmoke = chimneySmoke(this.group, tops.map(([x, y, z]) => [x, y + 0.8, z]), { color: 0x4c4040, opacity: 0.5, rise: 15, size: 6, period: 17, wind: [0.9, -0.3] });
   }
 
   #buildChainWinch() {
@@ -531,6 +568,9 @@ export class BlackbellFoundryRenderer {
   update(timeSec, camera = null) {
     this.furnishingFire?.update(timeSec);
     this.horizonFires?.update(timeSec);
+    this.stackFires?.update(timeSec);
+    this.stackSmoke?.update(timeSec);
+    this.molten?.update(timeSec);
     // Pulse glowing furnace fires and forge embers
     for (const fl of this.furnaceLights) {
       fl.light.intensity = fl.baseIntensity
@@ -619,6 +659,8 @@ export class BlackbellFoundryRenderer {
   dispose() {
     this.furnishingFire?.dispose();
     this.horizonFires?.dispose();
+    this.stackFires?.dispose();
+    this.stackSmoke?.dispose();
     this.scene.remove(this.group);
     this.group.traverse((object) => {
       object.geometry?.dispose?.();

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { KIT_PALETTE as P, facetMesh, seededRandom, shadeColor, valueNoise } from './facetKit.mjs';
 import { createBatch, tree } from './kitPieces.mjs';
 import { outerTerrain } from './kitTerrain.mjs';
+import { cloudBank, mountainRange } from './horizon.mjs';
 
 // The land a fortress stands in, for the arenas that stood in a void: the fortress on a plateau of rock, a valley of
 // fields and woods below it rising to hills, a ring of far mountains, and a sky over it (its zenith, its horizon, what
@@ -15,13 +16,13 @@ const smooth = (t) => { const c = Math.max(0, Math.min(1, t)); return c * c * (3
 export const BACKDROP_MOODS = Object.freeze({
   // a green march at dusk: fields and copses, a warm horizon
   dusk: Object.freeze({
-    grass: [0x56693a, 0x6c7a40, 0x4a5a33], earth: 0x7a6247, rock: [0x6d655a, 0x5a544b], far: 0x6f7480,
-    trees: Object.freeze(['oak', 'oak', 'pine']), treeCount: 150, rocks: 40, farms: true,
+    grass: [0x56693a, 0x6c7a40, 0x4a5a33], earth: 0x7a6247, rock: [0x6d655a, 0x5a544b], far: 0x6f7480, snow: 0xd9dade,
+    trees: Object.freeze(['oak', 'oak', 'pine']), treeCount: 150, rocks: 40, farms: true, clouds: { cover: 24 },
   }),
   // an iron country: slag and ash, bare stone, dark pines, the glow of other furnaces on the horizon
   forge: Object.freeze({
     grass: [0x4a4436, 0x3d3a32, 0x55503f], earth: 0x3b332c, rock: [0x4c4540, 0x3a3532], far: 0x5a4a44,
-    trees: Object.freeze(['pine', 'pine', 'dead']), treeCount: 90, rocks: 70, farms: false, chimneys: true,
+    trees: Object.freeze(['pine', 'pine', 'dead']), treeCount: 90, rocks: 70, farms: false, chimneys: true, clouds: { cover: 30, warm: 0.12, dark: 0.62 },
   }),
 });
 
@@ -75,39 +76,11 @@ function deadTree(batch, rand, { x, y, z, scale = 1 }) {
 }
 
 /**
- * One far mountain: a massif rather than a cone. A main summit with lesser ones along its ridge, its flanks broken into
- * spurs and gullies, rooted well under the valley so no hill's edge ever shows daylight beneath it.
- */
-function mountain(builder, { x, z, foot, top, broad, along, color, rand }) {
-  const sides = 14, rings = 5, height = top - foot;
-  const spurs = Array.from({ length: sides }, (_, i) => (i % 2 ? 0.8 : 1.08) * (0.9 + rand() * 0.24));
-  const summits = [[0, 1], [0.42 + rand() * 0.16, 0.66 + rand() * 0.18], [-0.4 - rand() * 0.2, 0.55 + rand() * 0.22]];
-  const [ux, uz] = [Math.cos(along), Math.sin(along)];
-  for (const [shift, share] of summits) {
-    const cx = x + ux * shift * broad * 1.5, cz = z + uz * shift * broad * 1.5, wide = broad * (0.55 + share * 0.45);
-    const at = (r, i) => {
-      if (r === rings) return [cx, foot + height * share, cz];
-      const t = r / rings, a = (i / sides) * Math.PI * 2;
-      // (concave flanks: broad at the foot, steepening to the summit)
-      const reach = wide * (1 - t) ** 1.06 * spurs[i % sides] * (1 + (rand() - 0.5) * 0.1);
-      return [cx + Math.cos(a) * reach, foot + height * share * (t + (rand() - 0.5) * 0.05), cz + Math.sin(a) * reach];
-    };
-    const ring = Array.from({ length: rings }, (_, r) => Array.from({ length: sides }, (_, i) => at(r, i)));
-    const peak = at(rings, 0);
-    for (let r = 0; r < rings; r += 1) for (let i = 0; i < sides; i += 1) {
-      const j = (i + 1) % sides, tone = shadeColor(color, 0.9 + rand() * 0.16 + (r / rings) * 0.12);
-      if (r === rings - 1) builder.tri(ring[r][i], peak, ring[r][j], tone);
-      else builder.quad(ring[r][i], ring[r + 1][i], ring[r + 1][j], ring[r][j], tone);
-    }
-  }
-}
-
-/**
  * Build the land round a fortress. footprint: [minX, maxX, minZ, maxZ] of everything playable (its walls included);
  * floorY: the arena's ground level. Returns the meshes added (for disposal) and the sky.
  */
 export function buildBackdrop(group, {
-  footprint, floorY = 0, sky, mood = BACKDROP_MOODS.dusk, seed = 1, radius = 330, depth = 18, materials, hills: hillScale = 1,
+  footprint, floorY = 0, sky, sun = [20, 30, -20], mood = BACKDROP_MOODS.dusk, seed = 1, radius = 330, depth = 18, materials, hills: hillScale = 1,
 }) {
   const rand = seededRandom(seed);
   const batch = createBatch();
@@ -201,14 +174,14 @@ export function buildBackdrop(group, {
     const s = 0.8 + rand() * 2.6;
     batch.stone.lump({ cx: x, cy: heightAt(x, z) + s * 0.35, cz: z, rx: s, ry: s * 0.7, rz: s * (0.8 + rand() * 0.4), color: shadeColor(mood.rock[n % 2], 0.85 + rand() * 0.3), rand, squash: 0.2 });
   }
-  // the far mountains: a ring of broad faceted peaks, paled by distance
-  for (let n = 0; n < 16; n += 1) {
-    const a = (n / 16) * Math.PI * 2 + rand() * 0.3;
-    const r = radius * (0.92 + rand() * 0.2);
-    const [x, z] = [cx + Math.cos(a) * r, cz + Math.sin(a) * r];
-    const h = 60 + rand() * 70;
-    mountain(batch.stone, { x, z, foot: valleyY - 30, top: heightAt(x, z) + h * 0.8, broad: 78 + rand() * 60, along: a + Math.PI / 2, color: shadeColor(mood.far, 0.85 + rand() * 0.25), rand });
-  }
+  // the far mountains: a ridge folded all the way round, paled by distance, the highest of it in snow
+  mountainRange({
+    cx, cz, radius: radius * 0.9, thickness: radius * 0.32, foot: valleyY - 12, height: 150 + 26 * hillScale + depth, seed: seed + 29,
+    emit: ([p, q, w], share, grain) => {
+      const snowy = mood.snow && share > 0.56 + grain * 0.12;
+      batch.stone.tri(p, q, w, shadeColor(snowy ? mood.snow : mood.far, 0.86 + grain * 0.2 + share * 0.15));
+    },
+  });
   // other forges on the horizon: chimneys with a glow at their tops (the forge country only)
   const glows = [];
   if (mood.chimneys) {
@@ -237,6 +210,15 @@ export function buildBackdrop(group, {
   const dome = skyDome(sky, radius * 1.35);
   group.add(dome);
   added.push(dome);
+  // (the clouds go with whoever looks, as the sky does, and take whatever tint a world puts over its sky as the day goes)
+  const clouds = cloudBank({ sky, sun, radius: radius * 1.35, seed: seed + 5, ...mood.clouds });
+  clouds.onBeforeRender = (_renderer, _scene, camera) => {
+    clouds.matrixWorld.setPosition(camera.matrixWorld.elements[12], camera.matrixWorld.elements[13], camera.matrixWorld.elements[14]);
+    clouds.material.color.copy(dome.material.color);
+  };
+  clouds.geometry.addEventListener('dispose', () => clouds.material.dispose());
+  group.add(clouds);
+  added.push(clouds);
   return { meshes: added, sky: dome, glows, heightAt };
 }
 

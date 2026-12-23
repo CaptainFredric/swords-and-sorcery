@@ -237,7 +237,7 @@ function blade(builder, [x, y, z], angle, lean, height, width, base, tip) {
 }
 
 // a tuft of grass: a few blades from one spot, taller and greener in the lush ground
-function tuft(builder, rand, x, y, z, lie) {
+export function tuft(builder, rand, x, y, z, lie) {
   const blades = 3 + Math.floor(rand() * 3);
   const tall = 0.2 + rand() * 0.18 - lie * 0.05;
   const green = lie > 0.3 && rand() < 0.5 ? DRY_GRASS : rand() < 0.5 ? shadeColor(P.grass, 1) : shadeColor(P.grassLight, 1);

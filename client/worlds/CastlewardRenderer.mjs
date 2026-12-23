@@ -1,5 +1,6 @@
 import { BiByeMotion } from './biByeMotion.mjs';
 import * as THREE from 'three';
+import { cloudBank, paintedRange } from './kit/horizon.mjs';
 import { CASTLEWARD } from '../../shared/worlds/castleward.mjs';
 import { BiByeLlistaRenderer } from './BiByeLlistaRenderer.mjs';
 import { buildCastlewardDecorPlan, insideCastlewardFootprint } from './castlewardDecor.mjs';
@@ -22,7 +23,7 @@ export const CASTLEWARD_LIGHTING = Object.freeze({
   // a warm fill: the armour kit's colours are calibrated under a warm key, and a cool sky turns steel violet
   hemisphere: Object.freeze({ skyColor: 0xe8dcc2, groundColor: 0x6d5c46, intensity: 1.8 }),
   sun: Object.freeze({ color: 0xffd6a0, intensity: 2.9, position: Object.freeze([-22, 19, -13]) }),
-  sky: Object.freeze({ zenith: 0x7d96ab, horizon: 0xeed4aa, below: 0xa39b86 }),
+  sky: Object.freeze({ zenith: 0x6a93bd, horizon: 0xeed4aa, below: 0xa39b86 }),
 });
 
 const RAVINE = Object.freeze({ north: -24.3, south: -37.8, depth: -16 });
@@ -614,6 +615,9 @@ export class CastlewardRenderer {
     const sky = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }));
     sky.name = 'castleward-sky';
     sky.renderOrder = -1;
+    // the mountains and the clouds go with the sky (kit/horizon.mjs)
+    const painted = { sky: CASTLEWARD_LIGHTING.sky, sun: CASTLEWARD_LIGHTING.sun.position, radius: 140 };
+    sky.add(paintedRange({ ...painted, seed: 5, color: 0x77818c, height: 26, haze: 0.62 }), cloudBank({ ...painted, seed: 3, cover: 22 }));
     this.sky = sky;
     this.group.add(sky);
   }

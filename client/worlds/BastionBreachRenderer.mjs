@@ -194,7 +194,7 @@ export class BastionBreachRenderer {
     }
     this.furnishingFire = new FlameSet(this.group, { flames, glows });
     this.backdrop = buildBackdrop(this.group, {
-      footprint: [-17, 17, -39, 37.5], floorY: 0, sky: BASTION_BREACH_LIGHTING.sky, mood: BACKDROP_MOODS.dusk,
+      footprint: [-17, 17, -39, 37.5], floorY: 0, sky: BASTION_BREACH_LIGHTING.sky, sun: BASTION_BREACH_LIGHTING.sun.position, mood: BACKDROP_MOODS.dusk,
       seed: 33, radius: BASTION_BACKDROP_RADIUS, depth: 20, materials: this.kit,
     });
 
