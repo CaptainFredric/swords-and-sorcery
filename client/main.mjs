@@ -331,12 +331,12 @@ const loadingCopy = $('#loading-copy');
 let veilLifted = false;
 const tutorialProgress = new TutorialProgress();
 const tutorialOffer = $('#tutorial-onboarding');
-// (the veil's words: one from each of its pools, menuLines.mjs; not the same ones as last visit)
-loadingCopy.textContent = menuLine('forging');
+// (the veil's words: menuLines.mjs; not the same ones as last visit)
+loadingCopy.textContent = menuLine('loading');
 let raisingLine = null;
 const stopWatchingLoad = watchSpellbladeLoading((fraction) => {
   loadingFill.style.transform = `scaleX(${Math.max(0.04, fraction).toFixed(3)})`;
-  if (fraction >= 1) loadingCopy.textContent = raisingLine ??= menuLine('raising');
+  if (fraction >= 1) loadingCopy.textContent = raisingLine ??= menuLine('loading');
 });
 function liftVeil() {
   if (veilLifted) return;
@@ -361,6 +361,7 @@ let menuScene = null;
 let renown = null;
 try {
   menuScene = new MenuScene(menuSpellblade, { onReady: () => setTimeout(liftVeil, 250), sound, voice, banner: $('#menu .banner-panel'), armoryScreen: $('#armory-menu') });
+  menuScene.equippedSpell = () => settings.get('loadout.spell');
   menuScene.setTourAllowed(tourAllowed());
   menuScene.siegeWorkshop.onPreviewChange=skill=>updateSiegePreviewUI(skill);
   menuScene.siegeWorkshop.onStateChange=status=>updateSiegeWorkshopStageUI(status);

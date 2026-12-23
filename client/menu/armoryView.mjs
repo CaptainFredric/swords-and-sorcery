@@ -80,7 +80,7 @@ const SPELL_WORDS = Object.freeze({
   pavise: {
     line: 'A shield the size of a door, carried on your back. Guard brings it round to cover nearly all of you. The spell key sets it down as cover for anyone, and takes it up again. Too heavy to Sprint with.',
     facts: () => `${SHIELDS.pavise.health} health · covers allies when set down · gauntlet key Sheathes it in Steel · no Sprint`,
-    lore: 'Most knights leave the wall behind when they leave the castle.',
+    lore: 'Despite being shown the door many times, it had never occurred to the Spellblade to just take it.',
   },
 });
 

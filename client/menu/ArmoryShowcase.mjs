@@ -211,12 +211,12 @@ export class ArmoryShowcase {
     return plan;
   }
 
-  /** The shield chosen in the Armory, on his arm (or his back) while he stands there; null: none. */
-  carry(kind, now, dt) {
+  /** The shield he goes about with, on his arm (or his back); null: none. stance: 'low' | 'raised' | 'slung' (shieldView.mjs). */
+  carry(kind, now, dt, stance = 'low') {
     const animator = this.instance?.animator;
     if (!kind) { this.heldShield?.clear(); animator?.setShieldArm?.(null); return; }
     this.heldShield ??= new HeldShield(animator.root ?? this.instance.root);
-    animator.setShieldArm(this.heldShield.update({ alive: true, shield: freshShield(kind) }, now, dt, { stance: 'low' }));
+    animator.setShieldArm(this.heldShield.update({ alive: true, shield: freshShield(kind) }, now, dt, { stance }));
   }
 
   // a sheet's shield: on his arm as he holds it, or out where it has gone; returns what his body adds to it

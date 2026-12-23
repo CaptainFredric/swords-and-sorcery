@@ -2221,7 +2221,8 @@ export class GameRuntime {
         const duration = castVisualDuration(event, me, this.socket.serverNow());
         if (duration !== null) {
           this.weapon.cast({ gatherSec: Math.max(0, duration - 0.06), spell: spell.id, accepted: true });
-          this.effects.castFlash(spell.id);
+          // (at the hand I see before me: seen from outside, it would hang in the air at the camera)
+          if (!this.#ownBodySeen) this.effects.castFlash(spell.id);
         }
         const release = Math.max(0, (event.castEndsAt ?? event.at + spell.gatherSec) - this.socket.serverNow());
         // Line of Conduct has a separate rising electric charge; never put
@@ -2236,7 +2237,7 @@ export class GameRuntime {
             if (Number.isFinite(event.castEndsAt)) this.localGale.at = event.castEndsAt;
             this.localGale.confirmed = true;
           }
-          const body = event.playerId === me ? null : this.#bodyPosition(event.playerId);
+          const body = event.playerId === me && !this.#ownBodySeen ? null : this.#bodyPosition(event.playerId);
           if (body) this.effects.galeGather(() => {
             const current = this.remotePlayers.bodyAim?.(event.playerId);
             if (!current) return null;
@@ -2245,7 +2246,7 @@ export class GameRuntime {
             return { origin: palm ?? { x: current.x, y: current.y + 1.3, z: current.z }, direction };
           }, { gatherSec: release });
         }
-        if (event.playerId !== me && (spell.id === 'fireball' || spell.id === 'frostfire') && release > 0) {
+        if ((event.playerId !== me || this.#ownBodySeen) && (spell.id === 'fireball' || spell.id === 'frostfire') && release > 0) {
           this.effects.spellGather(spell.id, () => {
             const body = this.remotePlayers.bodyAim?.(event.playerId);
             if (!body) return null;
@@ -3621,7 +3622,8 @@ export class GameRuntime {
     if (!this.localState || !gale.spell.cone) return;
     const d = this.input.lookDirection();
     const eye = { x: this.localState.position.x, y: this.localState.position.y + postureOf(this.localState).eye, z: this.localState.position.z };
-    const view = this.effects.galeBlast(this.#gustOrigin(null, eye, d), d, gale.spell.cone, this.#groundUnder());
+    // (from behind my own knight I look straight down the gust: thinner air, so what it is blowing at is seen)
+    const view = this.effects.galeBlast(this.#gustOrigin(null, eye, d), d, gale.spell.cone, { ...this.#groundUnder(), thin: this.#ownBodySeen ? 0.5 : 1 });
     (this.gustViews ??= []).push({ view, ownerId: this.playerId });
     this.#play(galeReleaseRecipe(), null, 1);
     const recoil = galeRecoil(gale.spell, eye, d, this.activeWorld);
@@ -3631,10 +3633,14 @@ export class GameRuntime {
   // where a gust leaves a knight: my own from the magic hand's palm as the view draws it; another's a little in front
   // of their eyes along their aim
   #gustOrigin(id, eye, direction) {
-    const palm = id === null ? this.weapon.palmPosition?.() : null;
+    // (seen from outside, my hand is my own knight's: the one the camera carries would blow it in my face)
+    const palm = id === null ? this.#ownBodySeen ? this.remotePlayers.palmPosition(this.playerId) : this.weapon.palmPosition?.() : null;
     if (palm) return { x: palm.x + direction.x * 0.15, y: palm.y + direction.y * 0.15, z: palm.z + direction.z * 0.15 };
     return { x: eye.x + direction.x * 0.35, y: eye.y + direction.y * 0.35, z: eye.z + direction.z * 0.35 };
   }
+
+  /** I see my own knight (third person), not my own hands. */
+  get #ownBodySeen() { return (this.chase ?? 0) > 0.5 && Boolean(this.remotePlayers.self?.root.visible); }
 
   // the gusts still blowing stay at their casters' hands and turn with their aim
   #followGusts() {

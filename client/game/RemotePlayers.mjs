@@ -606,7 +606,7 @@ export class RemotePlayers {
 
   /** Current animated sorcery socket, including the interpolated cast pose. */
   palmPosition(id, target = new THREE.Vector3()) {
-    const palm = this.rigs.get(id)?.visualInstance?.sockets?.sorcery;
+    const palm = this.#shellOf(id)?.visualInstance?.sockets?.sorcery;
     return palm ? palm.getWorldPosition(target) : null;
   }
 
@@ -752,7 +752,7 @@ export class RemotePlayers {
 
   // where an opponent is drawn right now and where they aim: { x, y, z, yaw, pitch, crouched }
   bodyAim(id) {
-    const shell = this.rigs.get(id);
+    const shell = this.#shellOf(id);
     if (!shell) return null;
     const { x, y, z } = shell.root.position;
     return { x, y, z, yaw: shell.root.userData.yaw ?? shell.root.rotation.y, pitch: shell.root.userData.pitch ?? 0, crouched: Boolean(shell.root.userData.crouched) };

@@ -549,6 +549,7 @@ export class TourDirector {
     // the turn is eased (a knight turns in a moment, never snaps), except in a spin, which is all turn
     root.rotation.y = this.heroYaw === undefined || snap ? yaw : angleLerp(this.heroYaw, yaw, Math.min(1, dt * 12));
     this.heroYaw = root.rotation.y;
+    if (this.traveller.kind === HERO) this.onHeroPlan?.(plan, dt);
     instance.animator.apply(plan, dt);
     if (!this.flying) this.#footfall('hero', instance, root.position, plan.clip);
     const vessel = moment.phase === 'fight' ? this.fights[moment.fight].hero(moment.fightTimes[moment.fight]).vessel : null;
@@ -600,8 +601,8 @@ export class TourDirector {
 
   // an animator plan from a fight pose: its clip, and the procedural layer (bends, crouch, the arms by the solver)
   #plan(pose) {
-    const plan = { clip: pose.clip, loop: pose.loop, time: pose.time, rate: pose.rate };
     const { sword, spell } = pose;
+    const plan = { clip: pose.clip, loop: pose.loop, time: pose.time, rate: pose.rate, spellHand: Boolean(spell?.weight > 0.02) };
     plan.motion = {
       extra: pose.rotations ?? [],
       crouch: pose.crouch ?? 0,
@@ -619,7 +620,7 @@ export class TourDirector {
     const performance = performanceAt(kind, elapsed);
     if (!performance) return base;
     return {
-      clip: 'Idle', loop: true, time: this.time,
+      clip: 'Idle', loop: true, time: this.time, spellHand: Boolean(performance.spell),
       motion: {
         extra: performance.rotations,
         crouch: performance.crouch,
