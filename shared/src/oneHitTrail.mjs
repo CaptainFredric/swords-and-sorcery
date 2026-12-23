@@ -6,6 +6,9 @@ export const ONE_HIT_WAKE=Object.freeze({
   burnLick:2,burnInterval:.3,
 });
 export const galeFrostWakeEnabled=tiers=>(tiers?.gale??0)>=2&&(tiers?.frost??0)>=1;
+// Full Lightning + Full Frost: the knight goes from one place to the other as lightning does, and the air between
+// freezes behind them. It is the very same trail the Gale + Frost wave leaves (radius, statuses, once per enemy).
+export const frostStepTrailEnabled=tiers=>(tiers?.lightning??0)>=2&&(tiers?.frost??0)>=2;
 export const galeFrostWakeRadius=tiers=>
   (tiers?.fire??0)>=1?ONE_HIT_WAKE.fireRadius:ONE_HIT_WAKE.baseRadius;
 const finite=p=>p&&[p.x,p.y,p.z].every(Number.isFinite);

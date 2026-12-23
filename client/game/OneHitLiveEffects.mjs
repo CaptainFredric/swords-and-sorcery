@@ -4,6 +4,7 @@ import { DisasterElementEffects } from './DisasterElementEffects.mjs';
 import { windbladePosition, windbladeSurfacePoint, windbladeLevelBasis } from './disasterWavePresentation.mjs';
 import { groundFootprintWarp, fieldStrength } from '../../shared/src/oneHitStatus.mjs';
 import {makeWakeVisual, updateWakeVisual, disposeWakeVisual} from './disasterWakeGeometry.mjs';
+import {crystalGeometry, crystalMaterial, sheetMaterial} from './elementKit.mjs';
 import {fullSteelWakeExitOpacity} from './disasterWakeGeometryData.mjs';
 
 // Live Castleward presentation. Purely cosmetic: damage, Steel, infusions and
@@ -21,7 +22,7 @@ const EMBER=new THREE.OctahedronGeometry(1);
 const SMOKE=new THREE.IcosahedronGeometry(1,0);
 const FIRE_FOOTPRINT=new THREE.RingGeometry(.965,1,48);
 const SWEEP=new THREE.TorusGeometry(1,.07,5,28,Math.PI*.87);
-const SHARED=new Set([SHARD,STONE_SHAPE,EMBER,SMOKE,FIRE_FOOTPRINT,SWEEP]);
+const SHARED=new Set([crystalGeometry(),SHARD,STONE_SHAPE,EMBER,SMOKE,FIRE_FOOTPRINT,SWEEP]);
 const matrix=new THREE.Object3D();
 const M=(color,opacity=.84)=>new THREE.MeshBasicMaterial({color,transparent:true,
   opacity,depthWrite:false,side:THREE.DoubleSide});
@@ -48,7 +49,7 @@ function windbladeTint(tiers,t,u,edge=false){
   return c;
 }
 function pressureWake(tiers={}){
-  const positions=[],colors=[],index=[];
+  const positions=[],colors=[],index=[],place=[];
   const gale=Number(tiers.gale??0);
   const presence=gale===2?1:gale===1?.82:.62;
   for(const side of [1,-1]){
@@ -58,9 +59,10 @@ function pressureWake(tiers={}){
       const span=Math.sin(Math.PI*t);
       for(let j=0;j<=WAVE_SLICES;j++){
         const u=j/WAVE_SLICES,point=windbladeSurfacePoint(t,u,side);
-        positions.push(point.x,point.y,point.z);
-        const color=windbladeTint(tiers,t,u);
-        const alpha=presence*.46*Math.pow(1-u,1.35)*(.20+.8*span);
+        positions.push(point.x,point.y,point.z);place.push(t,u);
+        // (the sheet's shader writes its colour as it is: no conversion after it)
+        const color=windbladeTint(tiers,t,u).convertLinearToSRGB();
+        const alpha=presence*.62*Math.pow(1-u,1.35)*(.20+.8*span);
         colors.push(color.r,color.g,color.b,alpha);
         if(i&&j){
           const row=WAVE_SLICES+1;
@@ -73,6 +75,7 @@ function pressureWake(tiers={}){
   const geometry=new THREE.BufferGeometry();
   geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
   geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,4));
+  geometry.setAttribute('uv',new THREE.Float32BufferAttribute(place,2));
   geometry.setIndex(index);
   return geometry;
 }
@@ -101,10 +104,7 @@ function pressureEdge(tiers={}){
 }
 export function swordWave(tiers={}){
   const group=new THREE.Group(),body=new THREE.Group();
-  const wake=new THREE.Mesh(pressureWake(tiers),new THREE.MeshBasicMaterial({
-    vertexColors:true,transparent:true,depthWrite:false,
-    side:THREE.DoubleSide,opacity:1,
-  }));
+  const wake=new THREE.Mesh(pressureWake(tiers),sheetMaterial());
   wake.name='Windblade continuous pressure wake';
   wake.renderOrder=1;
   const edge=new THREE.Mesh(pressureEdge(tiers),new THREE.MeshBasicMaterial({
@@ -117,7 +117,7 @@ export function swordWave(tiers={}){
   body.scale.setScalar((tiers.fire??0)>=1?1.85/.9:1);
   group.add(body);
   group.userData.breathe=clock=>{
-    wake.material.opacity=.90+.1*Math.sin(clock*7);
+    wake.material.uniforms.time.value=clock;
   };
   return group;
 }
@@ -165,6 +165,16 @@ export class OneHitLiveEffects {
     this.density=1;
     // gathering, eruption, fields and statuses: the elements themselves
     this.elements=new DisasterElementEffects(this.root,remotePlayers);
+    this.frozenIce=crystalMaterial();this.frozenIce.userData.kept=true;
+    // (the ice, the Windblade and the trail once each, unseen: the first of them in a fight builds no shader)
+    this.warm=new THREE.Group();
+    this.warm.name='Disaster shaders (kept warm, never seen)';
+    this.warm.scale.setScalar(1e-5);this.warm.position.y=-1e4;
+    const trail=makeWakeVisual({lightning:1});
+    updateWakeVisual(trail,{trailPoints:[{x:0,y:0,z:0},{x:1,y:0,z:0}],radius:.1,tiers:{}},1);
+    this.warm.add(swordWave({}),trail,new THREE.Mesh(crystalGeometry(),this.frozenIce));
+    this.warm.traverse(node=>{node.frustumCulled=false;});
+    this.root.add(this.warm);
   }
   setDensity(density) { this.density=clamp(Number(density)||.45,.45,1);this.elements.setDensity(this.density); }
   #detail(count) { return Math.max(2,Math.round(count*this.density)); }
@@ -181,7 +191,7 @@ export class OneHitLiveEffects {
     mesh.traverse?.(node=>{
       if(node.geometry&&!SHARED.has(node.geometry))node.geometry.dispose();
       if(Array.isArray(node.material))node.material.forEach(m=>m.dispose());
-      else node.material?.dispose?.();
+      else if(!node.material?.userData.kept)node.material?.dispose?.();
     });
   }
   #particle(geometry,color,position,scale,ttl,{velocity=null,gravity=0,spin=0,grow=0,opacity=.85}={}) {
@@ -336,10 +346,12 @@ export class OneHitLiveEffects {
       let entry=this.statuses.get(player.id);
       if(!entry){
         const root=new THREE.Group(),ice=new THREE.Group();
-        for(let i=0;i<7;i++){
-          const a=i*TAU/7,mesh=new THREE.Mesh(SHARD,M(i%3===0?0xe7fbff:0x83cafa,.66));
-          mesh.position.set(Math.cos(a)*.38,.67+(i%3)*.19,Math.sin(a)*.38);
-          mesh.scale.set(.22,1.32+(i%3)*.24,.21);mesh.rotation.set(.32*Math.sin(a),a,-.33*Math.cos(a));
+        // real ice, driven up round their legs and leaning in on them: nobody can miss who is held
+        for(let i=0;i<13;i++){
+          const a=i*TAU/13*2+(i%3)*.2,low=i%2,mesh=new THREE.Mesh(crystalGeometry(),this.frozenIce);
+          mesh.position.set(Math.cos(a)*(low?.46:.36),0,Math.sin(a)*(low?.46:.36));
+          mesh.scale.set(low?.2:.3,low?.55+(i%4)*.12:1.05+(i%5)*.17,low?.2:.3);
+          mesh.rotation.set((low?.5:-.14)*Math.sin(a),a,(low?-.5:.14)*Math.cos(a));
           ice.add(mesh);
         }
         root.add(ice);this.root.add(root);
@@ -516,6 +528,7 @@ export class OneHitLiveEffects {
     this.#discard(this.reticle);this.#discard(this.teleportTarget);this.zones.clear();this.statuses.clear();
     for(const entry of this.conductHands.values())entry.effect.dispose();
     this.transients=[];this.waves.clear();this.wakeTrails.clear();this.resolvedWaves.clear();this.auras.clear();this.conductHands.clear();
+    this.#discard(this.warm);this.frozenIce.dispose();
     this.elements.dispose();
     this.root.parent?.remove(this.root);
   }

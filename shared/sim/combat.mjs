@@ -32,7 +32,7 @@ import { STAGGER, addStagger, drainStagger, freshStagger, staggerShove } from '.
 import { PROWESS, gainProwess, prowessForDamage } from '../src/prowess.mjs';
 import {valkyrieFlameExposure} from './valkyrieFlames.mjs';
 import { lineOfConductDamage, lineOfConductReach, lineOfConductAffliction, ONE_HIT_RULES } from '../src/oneHitOfWondersRules.mjs';
-import { ONE_HIT_WAKE, galeFrostWakeEnabled, galeFrostWakeRadius, closestWakePoint } from '../src/oneHitTrail.mjs';
+import { ONE_HIT_WAKE, galeFrostWakeEnabled, frostStepTrailEnabled, galeFrostWakeRadius, closestWakePoint } from '../src/oneHitTrail.mjs';
 import { ONE_HIT_BASE_DAMAGE, ONE_HIT_GROUND_RADIUS, ONE_HIT_AERIAL_DURATION,
   oneHitDamage, oneHitForm, oneHitCommit, oneHitBacklashRemaining, applyOneHitShaken,
   shakenSprintFactor, creditOneHitEncounter, elementForSpell, normalizeInfusions,
@@ -3181,6 +3181,7 @@ function oneHitTeleport(room,player,state,nowSec,world=room.world) {
   state.teleportSucceeded=true;
   room.events.push({type:'oneHitTeleport',playerId:player.id,from:origin,to:{...plan.end},
     grounded:player.grounded,tiers:{...state.preparedTiers},at:nowSec});
+  state.teleportPath={from:origin,to:{...plan.end}};
   return true;
 }
 function commitOneHitAttack(room,player,state,nowSec,world=room.world) {
@@ -3221,6 +3222,7 @@ function commitOneHitAttack(room,player,state,nowSec,world=room.world) {
     state.oneHit.hitIds=oneHitSlam(room,player,tiers,nowSec,world);
     state.oneHit.hit=true;
   }
+  if(state.teleportPath)oneHitStepTrail(room,player,tiers,state.teleportPath,state.oneHit.hitIds,nowSec);
   room.events.push({type:'oneHitCommitted',playerId:player.id,tiers:{...tiers},form,at:nowSec});
 }
 function oneHitLaunchWave(room,player,tiers,nowSec,action) {
@@ -3548,21 +3550,40 @@ function oneHitMachineWaveContact(room,caster,from,to,nowSec) {
   return { t: hit.t, point: { x: from.x + (to.x - from.x) * hit.t, y: from.y + (to.y - from.y) * hit.t, z: from.z + (to.z - from.z) * hit.t } };
 }
 
+const trailSeconds=tiers=>tiers.steel===2?fieldSeconds(tiers):airFieldSeconds(tiers);
+function oneHitLayTrail(room,id,{ownerId,tiers,direction},from,nowSec){
+  const field={id,ownerId,trail:true,air:true,
+    position:{...from},direction:{...direction},radius:galeFrostWakeRadius(tiers),
+    trailPoints:[{...from}],bornAt:nowSec,activeAt:nowSec,
+    until:nowSec+trailSeconds(tiers),tiers:{...tiers},
+    trailTouched:{},trailBurnNext:{},conducted:{},shakenContact:{}};
+  (room.oneHitFields??=[]).push(field);
+  return field;
+}
+// whoever the blow itself struck already carries everything the trail would give them
+function trailHasMet(field,hitIds){
+  for(const hitId of hitIds??[]){
+    field.trailTouched[hitId]=true;
+    field.shakenContact[hitId]=1;
+    field.conducted[hitId]=1;
+  }
+}
+// Full Lightning + Full Frost: the same trail, left between where the knight was and where they are now.
+function oneHitStepTrail(room,player,tiers,{from,to},hitIds,nowSec){
+  const chest=p=>({x:p.x,y:p.y+1,z:p.z}),a=chest(from),b=chest(to);
+  const length=Math.hypot(b.x-a.x,b.y-a.y,b.z-a.z);
+  if(!frostStepTrailEnabled(tiers)||length<.5)return;
+  const field=oneHitLayTrail(room,'oh-step:'+player.id+':'+nowSec+':wake',{ownerId:player.id,tiers,
+    direction:{x:(b.x-a.x)/length,y:(b.y-a.y)/length,z:(b.z-a.z)/length}},a,nowSec);
+  field.trailPoints.push(b);
+  trailHasMet(field,hitIds);
+}
 function oneHitWakeAppend(room,wave,from,to,nowSec){
   if(!galeFrostWakeEnabled(wave.tiers))return;
   const id=wave.id+':wake';
   let field=room.oneHitFields?.find(f=>f.id===id);
-  const duration=wave.tiers.steel===2
-    ?fieldSeconds(wave.tiers):airFieldSeconds(wave.tiers);
-  if(!field){
-    field={id,ownerId:wave.ownerId,trail:true,air:true,
-      position:{...from},direction:{...wave.direction},
-      radius:galeFrostWakeRadius(wave.tiers),
-      trailPoints:[{...from}],bornAt:nowSec,activeAt:nowSec,
-      until:nowSec+duration,tiers:{...wave.tiers},
-      trailTouched:{},trailBurnNext:{},conducted:{},shakenContact:{}};
-    (room.oneHitFields??=[]).push(field);
-  }
+  const duration=trailSeconds(wave.tiers);
+  if(!field)field=oneHitLayTrail(room,id,wave,from,nowSec);
   const last=field.trailPoints.at(-1);
   if(Math.hypot(last.x-to.x,last.y-to.y,last.z-to.z)>.015)
     field.trailPoints.push({...to});
@@ -3570,11 +3591,7 @@ function oneHitWakeAppend(room,wave,from,to,nowSec){
   // extending while it moves cannot accumulate an infinite hazard.
   field.activeAt=nowSec;
   field.until=nowSec+duration;
-  for(const hitId of wave.hitIds??[]){
-    field.trailTouched[hitId]=true;
-    field.shakenContact[hitId]=1;
-    field.conducted[hitId]=1;
-  }
+  trailHasMet(field,wave.hitIds);
 }
 function stepOneHitWorld(room,dt,nowSec,world) {
   for(const wave of room.oneHitWaves??[]) {

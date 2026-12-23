@@ -5,7 +5,8 @@ import { blusterSeverity, fieldStrength, groundFootprintRadius, groundFootprintW
   directionalBlastRadius } from '../../shared/src/oneHitStatus.mjs';
 import { crackedFrostPattern, frostPatternHash } from './disasterFrostGeometry.mjs';
 import { frostSuspensionProfile } from './frostSuspensionPlan.mjs';
-import { GroundFire } from '../worlds/fireKit.mjs';
+import { GroundFire, raw } from '../worlds/fireKit.mjs';
+import { Blast, GroundSkin, IceGarden, Motes, Puffs, Whirl, boltMaterial, boltStrips, crystalGeometry, crystalMaterial, warmElementKit } from './elementKit.mjs';
 import { lightningImpactPath } from './lightningBoltPresentation.mjs';
 
 // All-Natural Disaster's elements, as they are seen. Presentation only: who was hit, how hard, where a field lies and
@@ -14,8 +15,8 @@ import { lightningImpactPath } from './lightningBoltPresentation.mjs';
 // along the fissures the room planned, a field's motes and arcs thin out with the strength the room reports, and a
 // status plays on the knight who carries it for as long as they do.
 //
-// No rings and no bloom: three instanced pools (glowing motes, lit stone, smoke), and lightning built as thick
-// branching ribbons. No lights (a light added mid-fight rebuilds every lit shader: effectsBudget.test.mjs).
+// No bloom: four instanced pools (streaks of light, lit stone, lit ice, smoke), glowing threads for lightning, and the
+// element kit's wind, ground and crystals (elementKit.mjs). No lights (a light added mid-fight rebuilds every lit shader: effectsBudget.test.mjs).
 
 const TAU = Math.PI * 2;
 const UP = new THREE.Vector3(0, 1, 0);
@@ -49,34 +50,24 @@ function insideAirBlast(volume,share=1){
 }
 
 
-// One instanced pool of particles: a ring buffer, so a burst can never grow the scene.
+// A pool of particles: a ring buffer, so a burst can never grow the scene. How each kind is drawn is its own.
 class ParticlePool {
-  constructor(parent, geometry, material, capacity, { additive = false } = {}) {
-    this.mesh = new THREE.InstancedMesh(geometry, material, capacity);
-    this.mesh.frustumCulled = false;
-    this.mesh.count = 1;
-    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    this.mesh.setColorAt(0, tmpColor.set(0xffffff));
-    this.mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
-    this.capacity = capacity;
-    this.items = [];
-    this.additive = additive;
-    parent.add(this.mesh);
-  }
+  constructor(capacity) { this.capacity = capacity; this.items = []; }
   spawn(p) {
     if (this.items.length >= this.capacity) this.items.shift();
-    const color = tmpColor.set(p.color ?? 0xffffff);
+    const color = this.tint(p.color ?? 0xffffff);
     this.items.push({
       x: p.x, y: p.y, z: p.z, vx: p.vx ?? 0, vy: p.vy ?? 0, vz: p.vz ?? 0,
       sx: p.sx ?? 0.1, sy: p.sy ?? p.sx ?? 0.1, sz: p.sz ?? p.sx ?? 0.1,
       r: color.r, g: color.g, b: color.b, ttl: p.ttl ?? 0.6, life: p.ttl ?? 0.6,
       gravity: p.gravity ?? 0, drag: p.drag ?? 0, grow: p.grow ?? 0, align: Boolean(p.align), floor: p.floor ?? null,
       home: p.home ?? null, pull: p.pull ?? 0, swirl: p.swirl ?? 0, spin: p.spin ?? 0, angle: rand(TAU), tilt: rand(TAU),
-      fadeIn: p.fadeIn ?? 0, rest: false,
+      fadeIn: p.fadeIn ?? 0, rest: false, thick: p.thick,
     });
   }
   // clear: a point (the viewer's eye) that this pool's particles thin away from, so nothing is drawn across the lens
   update(dt, clear = null) {
+    this.begin();
     const items = this.items;
     let n = 0;
     for (let i = 0; i < items.length; i += 1) {
@@ -107,34 +98,68 @@ class ParticlePool {
       }
       const age = 1 - p.life / p.ttl;
       const fade = Math.min(1, p.life / (p.ttl * 0.35)) * (p.fadeIn ? Math.min(1, (p.ttl - p.life) / p.fadeIn) : 1);
-      const k = 1 + p.grow * age;
-      tmpObject.position.set(p.x, p.y, p.z);
-      if (p.align) {
-        tmpDir.set(p.vx, p.vy, p.vz);
-        if (tmpDir.lengthSq() > 1e-8) tmpObject.quaternion.setFromUnitVectors(UP, tmpDir.normalize());
-      } else tmpObject.rotation.set(p.tilt, p.angle, p.tilt * 0.5);
-      // glowing motes dim out (additive: black is nothing); stone and smoke shrink away at the end
-      const near = clear ? Math.max(0, Math.min(1, (Math.hypot(p.x - clear.x, p.y - clear.y, p.z - clear.z) - 1.1) / 1.4)) : 1;
-      const shrink = (this.additive ? 1 : Math.min(1, p.life / (p.ttl * 0.2))) * near;
-      tmpObject.scale.set(p.sx * k * shrink, p.sy * k * shrink, p.sz * k * shrink);
-      tmpObject.updateMatrix();
-      this.mesh.setMatrixAt(n, tmpObject.matrix);
-      const glow = this.additive ? fade : 1;
-      this.mesh.setColorAt(n, tmpColor.setRGB(p.r * glow, p.g * glow, p.b * glow));
+      const near = clear ? clamp01((Math.hypot(p.x - clear.x, p.y - clear.y, p.z - clear.z) - 1.1) / 1.4) : 1;
+      this.draw(n, p, 1 + p.grow * age, fade, near);
       n += 1;
     }
     items.length = n;
+    this.end(n);
+  }
+}
+// lit pieces (stone, ice): they turn as they fly, and shrink away at the end
+class SolidPool extends ParticlePool {
+  constructor(parent, geometry, material, capacity) {
+    super(capacity);
+    this.mesh = new THREE.InstancedMesh(geometry, material, capacity);
+    this.mesh.frustumCulled = false;
+    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.mesh.setColorAt(0, tmpColor.set(0xffffff));
+    this.mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
+    parent.add(this.mesh);
+  }
+  tint(hex) { return tmpColor.set(hex); }
+  begin() {}
+  draw(n, p, grown, fade, near) {
+    const k = grown * near * Math.min(1, p.life / (p.ttl * 0.2));
+    tmpObject.position.set(p.x, p.y, p.z);
+    if (p.align) { tmpDir.set(p.vx, p.vy, p.vz); if (tmpDir.lengthSq() > 1e-8) tmpObject.quaternion.setFromUnitVectors(UP, tmpDir.normalize()); }
+    else tmpObject.rotation.set(p.tilt, p.angle, p.tilt * 0.5);
+    tmpObject.scale.set(p.sx * k, p.sy * k, p.sz * k);
+    tmpObject.updateMatrix();
+    this.mesh.setMatrixAt(n, tmpObject.matrix);
+    this.mesh.setColorAt(n, tmpColor.setRGB(p.r, p.g, p.b));
+  }
+  end(n) {
     // (never empty: one unseen instance keeps the pool drawn, so its shader is built before the first blow, not on it)
     if (n === 0) { tmpObject.position.set(0, -1e4, 0); tmpObject.scale.setScalar(1e-6); tmpObject.updateMatrix(); this.mesh.setMatrixAt(0, tmpObject.matrix); }
     this.mesh.count = Math.max(1, n);
     this.mesh.instanceMatrix.needsUpdate = true;
-    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+    this.mesh.instanceColor.needsUpdate = true;
   }
-  dispose() {
-    this.mesh.parent?.remove(this.mesh);
-    this.mesh.geometry.dispose();
-    this.mesh.material.dispose();
+  dispose() { this.mesh.removeFromParent(); this.mesh.geometry.dispose(); this.mesh.material.dispose(); }
+}
+const unseen = new THREE.Vector3(0, -1e4, 0), hair = new THREE.Vector3(0, 1e-5, 0);
+// light: soft streaks along the way each goes (a still one is a point)
+class LightPool extends ParticlePool {
+  constructor(parent, capacity) { super(capacity); this.pieces = new Motes(capacity); parent.add(this.pieces.mesh); }
+  tint(hex) { return raw(hex); }
+  begin() { this.pieces.begin(); }
+  draw(n, p, grown, fade, near) {
+    tmpDir.set(p.vx, p.vy, p.vz);
+    if (p.align && tmpDir.lengthSq() > 1e-8) tmpDir.normalize().multiplyScalar(p.sy * grown); else tmpDir.set(0, Math.max(p.sy, p.sx) * grown, 0);
+    this.pieces.put(p, tmpDir, p.sx * 1.2 * grown, fade * near, p.r, p.g, p.b);
   }
+  end(n) { if (n === 0) this.pieces.put(unseen, hair, 1e-6, 0.02, 1, 1, 1); this.pieces.end(); }
+  dispose() { this.pieces.dispose(); }
+}
+// smoke, dust and fog
+class SmokePool extends ParticlePool {
+  constructor(parent, capacity) { super(capacity); this.pieces = new Puffs(capacity); this.time = 0; parent.add(this.pieces.mesh); }
+  tint(hex) { return raw(hex); }
+  begin() { this.pieces.begin(this.time); }
+  draw(n, p, grown, fade, near) { this.pieces.put(p, p.sx * 1.7 * grown, (p.thick ?? 0.34) * fade * near, p.tilt / TAU, p.r, p.g, p.b); }
+  end(n) { if (n === 0) this.pieces.put(unseen, 1e-6, 0.02, 0, 1, 1, 1); this.pieces.end(); }
+  dispose() { this.pieces.dispose(); }
 }
 
 // A jagged path from a to b with forks off it, as points and child branches.
@@ -162,40 +187,15 @@ function boltPath(a, b, { jag = 0.22, steps = 7, forks = 2, depth = 0, maxSway =
   return { points, branches, depth };
 }
 
-// Thick ribbons along a bolt's path: a white-yellow core and a wider, dimmer yellow sheath, each as two crossed strips
-// so it has width from any side.
+// A bolt's path and everything that forks off it, as threads for the element kit.
 function boltGeometry(path, width) {
-  const positions = [], colors = [], index = [];
-  const core = new THREE.Color(0xfffbe0), sheath = new THREE.Color(0xffd53a);
-  const strip = (points, half, color, gain, basis) => {
-    const start = positions.length / 3;
-    for (let i = 0; i < points.length; i += 1) {
-      const p = points[i];
-      const next = points[Math.min(points.length - 1, i + 1)], prev = points[Math.max(0, i - 1)];
-      tmpDir.copy(next).sub(prev).normalize();
-      tmpVec.crossVectors(tmpDir, basis);
-      if (tmpVec.lengthSq() < 1e-6) tmpVec.set(1, 0, 0);
-      tmpVec.normalize();
-      const taper = half * (i === points.length - 1 ? 0.15 : 1);
-      positions.push(p.x + tmpVec.x * taper, p.y + tmpVec.y * taper, p.z + tmpVec.z * taper, p.x - tmpVec.x * taper, p.y - tmpVec.y * taper, p.z - tmpVec.z * taper);
-      colors.push(color.r * gain, color.g * gain, color.b * gain, color.r * gain, color.g * gain, color.b * gain);
-      if (i) { const k = start + (i - 1) * 2; index.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
-    }
-  };
+  const threads = [];
   const walk = (node) => {
-    const w = width * (node.depth === 0 ? 1 : node.depth === 1 ? 0.55 : 0.32);
-    for (const basis of [UP, new THREE.Vector3(1, 0, 0.35).normalize()]) {
-      strip(node.points, w * 2.6, sheath, 0.34, basis);
-      strip(node.points, w, core, 1, basis);
-    }
+    threads.push({ points: node.points, width: width * (node.depth === 0 ? 1 : node.depth === 1 ? 0.55 : 0.32) });
     node.branches.forEach(walk);
   };
   walk(path);
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  geometry.setIndex(index);
-  return geometry;
+  return boltStrips(threads);
 }
 
 export class DisasterElementEffects {
@@ -204,26 +204,24 @@ export class DisasterElementEffects {
     this.root = new THREE.Group();
     this.root.name = 'All-Natural Disaster elements (presentation only)';
     parent.add(this.root);
-    this.glow = new ParticlePool(this.root, new THREE.OctahedronGeometry(1, 0),
-      new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), 900, { additive: true });
-    this.rock = new ParticlePool(this.root, new THREE.DodecahedronGeometry(1, 0),
-      new THREE.MeshStandardMaterial({ roughness: 0.92, metalness: 0.02, flatShading: true }), 240);
-    this.smoke = new ParticlePool(this.root, new THREE.IcosahedronGeometry(1, 1),
-      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.17, depthWrite: false }), 110);
-    this.boltMaterial = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    this.glow = new LightPool(this.root, 900);
+    this.rock = new SolidPool(this.root, new THREE.DodecahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ roughness: 0.92, metalness: 0.02, flatShading: true }), 240);
+    this.chips = new SolidPool(this.root, crystalGeometry().clone(), crystalMaterial(), 150);
+    this.smoke = new SmokePool(this.root, 110);
+    this.boltMaterial = boltMaterial();
     this.bolts = [];
     // (one unseen bolt, always drawn: every later bolt's material is this program, already built)
     this.warmBolt = new THREE.Mesh(boltGeometry(boltPath(new THREE.Vector3(0, -1e4, 0), new THREE.Vector3(0, -1e4 + 0.01, 0), { forks: 0, steps: 2 }), 1e-5), this.boltMaterial);
     this.warmBolt.frustumCulled = false;
     this.root.add(this.warmBolt);
-    // Full Frost's standing ice: its material built (and drawn once, unseen) now, so the first field costs no shader
-    this.iceMaterial = new THREE.MeshStandardMaterial({ color: 0xbfe9ff, emissive: 0x2a6f9c, emissiveIntensity: 0.55, roughness: 0.25, metalness: 0.05,
-      transparent: true, opacity: 0.86, flatShading: true });
-    this.warmIce = new THREE.InstancedMesh(new THREE.ConeGeometry(1, 1, 5), this.iceMaterial, 1);
-    tmpObject.position.set(0, -1e4, 0); tmpObject.scale.setScalar(1e-6); tmpObject.updateMatrix();
-    this.warmIce.setMatrixAt(0, tmpObject.matrix);
-    this.warmIce.frustumCulled = false;
-    this.root.add(this.warmIce);
+    // the element kit's shaders, and the standing ice's, built (and drawn once, unseen) now: the first blow costs none
+    this.warmKit = warmElementKit();
+    this.root.add(this.warmKit);
+    this.iceMaterial = crystalMaterial();
+    this.warmIce = new IceGarden({ radius: 0.001, count: 1, tall: 0.001, material: this.iceMaterial });
+    this.warmIce.mesh.position.y = -1e4;
+    this.root.add(this.warmIce.mesh);
+    this.passing = [];           // wind, blasts and ice that a blow leaves for a moment: { step(dt) -> still there, dispose }
     // Build the cracked-surface shaders before the first freeze. Every field
     // subsequently clones these materials; no new shader type arrives midfight.
     this.frostPlateMaterial = new THREE.MeshStandardMaterial({
@@ -269,6 +267,35 @@ export class DisasterElementEffects {
   }
   setDensity(density) { this.density = Math.max(0.45, Math.min(1, Number(density) || 0.45)); }
   #n(count) { return Math.max(1, Math.round(count * this.density)); }
+  #shells() { return this.density < 0.7 ? 2 : 3; }
+  /** One push of air (or cold), thrown out to `radius`. */
+  #blast(look, at, options) {
+    const blast = new Blast(look, options);
+    blast.mesh.position.set(at.x, at.y, at.z);
+    this.root.add(blast.mesh);
+    this.passing.push({ step: (dt) => blast.update(dt), dispose: () => blast.dispose() });
+  }
+  /** A funnel that stands where the blow fell, widens and is gone. */
+  #funnel(at, { radius, height, life = 0.75, strength = 1 }) {
+    const whirl = new Whirl('gale', { shells: this.#shells() }), seed = rand(9);
+    let age = 0;
+    whirl.group.position.set(at.x, at.y, at.z);
+    this.root.add(whirl.group);
+    this.passing.push({ dispose: () => whirl.dispose(), step: (dt) => {
+      age += dt;
+      const u = Math.min(1, age / life), out = 1 - (1 - u) ** 2.4;
+      whirl.update({ time: age * 1.5 + seed, level: strength * Math.min(1, u * 9) * (1 - u) ** 1.3, foot: radius * (0.18 + 0.5 * out), top: radius * (0.3 + 0.85 * out), height: height * (0.35 + 0.75 * out), lean: 0.12 });
+      return u < 1;
+    } });
+  }
+  /** Crystals driven up for a moment, with no field to keep them. */
+  #ice(at, { radius, reach, count, tall, life = 0.95 }) {
+    const garden = new IceGarden({ radius, reach, count: this.#n(count), tall, hold: 0.3, low: 0.55, seed: rand(90), material: this.iceMaterial });
+    let age = 0;
+    garden.mesh.position.set(at.x, at.y, at.z);
+    this.root.add(garden.mesh);
+    this.passing.push({ dispose: () => garden.dispose(), step: (dt) => { age += dt; garden.update(age, clamp01((life - age) / 0.3)); return age < life; } });
+  }
 
   // --- where the knight really is ---------------------------------------------------------------------------------
   #shell(id) {
@@ -324,6 +351,14 @@ export class DisasterElementEffects {
   #dust(at, velocity, size = 0.3, ttl = 0.9, color = pick(COLOR.dust)) {
     this.smoke.spawn({ x: at.x, y: at.y, z: at.z, vx: velocity.x, vy: velocity.y, vz: velocity.z, sx: size, ttl, color, grow: 1.5, drag: 2.2, fadeIn: 0.05 });
   }
+  /** Cold air: pale, low, slow to go. */
+  #fog(at, velocity, size, ttl, thick = 0.3) {
+    this.smoke.spawn({ x: at.x, y: at.y, z: at.z, vx: velocity.x, vy: velocity.y, vz: velocity.z, sx: size, ttl, color: Math.random() < 0.5 ? 0xe6f7ff : 0xb9dff2, grow: 0.9, drag: 2.4, fadeIn: 0.12, thick });
+  }
+  /** A splinter of real ice, that falls and skips. */
+  #chip(at, velocity, size, floor, ttl = 1.1) {
+    this.chips.spawn({ x: at.x, y: at.y, z: at.z, vx: velocity.x, vy: velocity.y, vz: velocity.z, sx: size * 0.42, sy: size, sz: size * 0.42, gravity: 12, ttl, floor, spin: rand(-9, 9) });
+  }
   #mote(element, at, velocity, { size = 0.05, ttl = 0.5, gravity = 0, align = true, stretch = 3, drag = 0, home = null, pull = 0, swirl = 0 } = {}) {
     this.glow.spawn({ x: at.x, y: at.y, z: at.z, vx: velocity.x, vy: velocity.y, vz: velocity.z, sx: size, sy: size * (align ? stretch : 1), sz: size,
       color: pick(COLOR[element]), ttl, gravity, align, drag, home, pull, swirl });
@@ -352,15 +387,15 @@ export class DisasterElementEffects {
       // Eruption is fast for its first few frames; drag nearly suspends
       // fragments, then weak gravity makes them settle without raining down.
       const release = rand(2.35, 3.25);
-      this.glow.spawn({
+      this.chips.spawn({
         x: point.x + Math.cos(angle) * rand(.04, .23),
         y: point.y + rand(.12, .35),
         z: point.z + Math.sin(angle) * rand(.04, .23),
         vx: Math.cos(angle) * reach * release,
         vy: rise * release,
         vz: Math.sin(angle) * reach * release,
-        sx: size, sy: size * rand(2.4, 4.3), sz: size * .8,
-        color: i % 4 === 0 ? 0xf3feff : i % 3 === 0 ? 0x8dd2f4 : 0xbdefff,
+        sx: size * .75, sy: size * rand(2, 3.2), sz: size * .75,
+        color: i % 4 === 0 ? 0xffffff : i % 3 === 0 ? 0xb9e4f7 : 0xdcf4ff,
         ttl: life, drag: 3.1, gravity: rand(.3, .85),
         align: false, spin: rand(-1.8, 1.8),
       });
@@ -447,7 +482,9 @@ export class DisasterElementEffects {
   // #fireExplosion at the same real terminal radius; other elements color
   // this shared pressure burst. No new collision or damage is introduced.
   #waveExplosion(point,radius,ground,tiers,yaw=null,direction=null){
-    const n=this.#n(62);
+    this.#blast('gale',point,{radius,ground,life:.46,strength:1.1});
+    if(tiers.frost)this.#blast('frost',point,{radius:radius*.9,ground,life:.62,strength:.8});
+    const n=this.#n(34);
     for(let i=0;i<n;i++){
       const a=rand(TAU),lift=ground?rand(.06,.88):rand(-.85,.85);
       const flat=Math.sqrt(Math.max(0,1-lift*lift));
@@ -464,7 +501,7 @@ export class DisasterElementEffects {
     // A legible expanding blast front: a brief 3D pressure shell composed
     // entirely of the already-warmed particle pool. It pushes farther in
     // the wave's actual direction and remains airy, never a solid orb.
-    const count=this.#n(76);
+    const count=this.#n(40);
     for(let i=0;i<count;i++){
       const angle=(i+.35)*TAU/count,vertical=ground?rand(.06,.78):rand(-.94,.94);
       const flat=Math.sqrt(Math.max(0,1-vertical*vertical));
@@ -491,10 +528,13 @@ export class DisasterElementEffects {
     }
   }
 
+  #add(piece, part) { this.root.add(piece[part]); return piece; }
+  #letGo(entry) { for (const piece of [entry.whirl, entry.rime, entry.charge, entry.skin, entry.garden]) piece?.dispose(); entry.whirl = entry.rime = entry.charge = entry.skin = entry.garden = null; }
+
   // --- the gathering: each element is drawn out of the ground round the knight and into the blade -----------------
   #gather(player, tiers, dt, now) {
     let entry = this.gather.get(player.id);
-    if (!entry) this.gather.set(player.id, entry = { acc: {}, boltAt: 0, scoreAt: 0 });
+    if (!entry) this.gather.set(player.id, entry = { acc: {}, boltAt: 0, scoreAt: 0, age: 0 });
     const feet = this.#feet(player);
     const blade = this.#blade(player);
     const heart = blade ? blade.grip.clone().lerp(blade.tip, 0.55) : new THREE.Vector3(feet.x, feet.y + 1.2, feet.z);
@@ -510,6 +550,27 @@ export class DisasterElementEffects {
     };
     const rim = (radius) => { const a = rand(TAU); return new THREE.Vector3(feet.x + Math.cos(a) * radius, floor, feet.z + Math.sin(a) * radius); };
     const home = { x: heart.x, y: heart.y, z: heart.z };
+    entry.age += dt;
+    const settled = Math.min(1, entry.age / 0.25);
+    if (tiers.gale) {
+      // the wind is already turning round the knight before a blow is struck, and climbs as it gathers
+      const whirl = entry.whirl ??= this.#add(new Whirl('gale', { shells: this.#shells() }), 'group');
+      const full = tiers.gale === 2 ? 1 : 0.7;
+      whirl.group.position.set(feet.x, floor, feet.z);
+      whirl.update({ time: entry.age * (0.8 + 0.7 * progress), level: settled * (0.3 + 0.45 * progress) * full, foot: 0.75 + 0.25 * progress, top: 1.15 + 0.5 * progress * full, height: 1.1 + 1.3 * progress * full, lean: 0.08 });
+    }
+    if (tiers.frost && player.grounded) {
+      // the ground whitens under them, and cold air pours in along it
+      const skin = entry.rime ??= this.#add(new GroundSkin('frost', { radius: 1.5, seed: rand(9) }), 'mesh');
+      skin.mesh.position.set(feet.x, feet.y, feet.z);
+      skin.update({ time: this.clock, left: settled * (0.35 + 0.4 * progress), spread: 0.25 + 0.75 * progress });
+      emit('fog', tiers.frost === 2 ? 11 : 7, () => { const at = rim(rand(0.9, 1.7)); this.#fog({ ...at, y: floor + 0.12 }, { x: (feet.x - at.x) * 1.1, y: 0.1, z: (feet.z - at.z) * 1.1 }, rand(0.24, 0.4), rand(0.7, 1), 0.26); });
+    }
+    if (tiers.lightning && player.grounded) {
+      const skin = entry.charge ??= this.#add(new GroundSkin('lightning', { radius: 1.6, seed: rand(9) }), 'mesh');
+      skin.mesh.position.set(feet.x, feet.y, feet.z);
+      skin.update({ time: this.clock, left: settled * (0.35 + 0.5 * progress), spread: 0.2 + 0.8 * progress });
+    }
     // The five infusions form a SMALL, readable combat aura near the
     // caster as well as gathering into the weapon. During indefinitely
     // held Full Lightning, this remains visual even after each opponent
@@ -601,9 +662,17 @@ export class DisasterElementEffects {
   // --- the aerial form's own vortex: wind wound round the knight as the blade turns -------------------------------
   #vortex(player, tiers, dt) {
     let entry = this.gather.get(player.id);
-    if (!entry) this.gather.set(player.id, entry = { acc: {}, boltAt: 0, scoreAt: 0 });
+    if (!entry) this.gather.set(player.id, entry = { acc: {}, boltAt: 0, scoreAt: 0, age: 0 });
     const feet = this.#feet(player);
-    entry.acc.vortex = (entry.acc.vortex ?? 0) + 90 * this.density * dt;
+    // one ball of turning air, as wide as the blade sweeps, with the knight in the middle of it
+    entry.age += dt; entry.turning = (entry.turning ?? 0) + dt;
+    entry.rime?.dispose(); entry.charge?.dispose(); entry.rime = entry.charge = null;
+    const whirl = entry.whirl ??= this.#add(new Whirl('gale', { shells: this.#shells() }), 'group');
+    if (!entry.tinted) { entry.tinted = true; if (tiers.fire) whirl.tint('fire', 0.45); if (tiers.frost) whirl.tint('frost', 0.5); }
+    const wide = Math.min(1, entry.turning / 0.3);
+    whirl.group.position.set(feet.x, feet.y - 0.7, feet.z);
+    whirl.update({ time: entry.age * 1.9, level: 0.5 + 0.5 * wide, foot: 1.1, top: 1.5 + 0.9 * wide, height: 3.2, bulge: 0.75 * wide, lean: 0.05 });
+    entry.acc.vortex = (entry.acc.vortex ?? 0) + 46 * this.density * dt;
     while (entry.acc.vortex >= 1) {
       entry.acc.vortex -= 1;
       const a = rand(TAU), r = rand(0.9, 2.3), y = feet.y + rand(-0.2, 2.3);
@@ -693,7 +762,7 @@ export class DisasterElementEffects {
     if (tiers.frost) {
       // formation: frost racing outward over the ground, and a burst of splinters where it started
       const full = tiers.frost === 2;
-      for (let i = 0; i < this.#n(full ? 68 : 42); i += 1) {
+      for (let i = 0; i < this.#n(full ? 34 : 22); i += 1) {
         const a = rand(TAU), speed = rand(2.5, full ? 8 : 5);
         this.#mote('frost', { x: p.x, y: floor + 0.05, z: p.z }, { x: Math.cos(a) * speed, y: rand(0.1, 0.6), z: Math.sin(a) * speed }, { size: rand(0.03, 0.06), ttl: rand(0.4, 0.7), drag: 2.4, stretch: 7 });
       }
@@ -706,6 +775,8 @@ export class DisasterElementEffects {
       // rather than implying that a handful of fast splinters is the attack.
       // Full Frost retains its separately authored standing ice field.
       this.#frostSuspendedDome({ x: p.x, y: floor, z: p.z }, radius, full, ground, yaw);
+      this.#blast('frost', p, { radius: radius * (full ? 1 : 0.85), ground, life: 0.55, strength: full ? 1 : 0.75 });
+      for (let i = 0; i < this.#n(full ? 26 : 14); i += 1) { const a = rand(TAU), out = rand(1.5, 5); this.#chip({ x: p.x + Math.cos(a) * 0.3, y: floor + 0.2, z: p.z + Math.sin(a) * 0.3 }, { x: Math.cos(a) * out, y: rand(3, 7), z: Math.sin(a) * out }, rand(0.12, 0.26), ground ? floor : null, rand(0.8, 1.3)); }
       // A cold compression front rolls outward at ankle height, then
       // separates into slow vapour and bright ice splinters. The persistent
       // Full Frost plates remain the gameplay indicator, not this mist.
@@ -717,11 +788,13 @@ export class DisasterElementEffects {
             z:Math.sin(a)*reach*rand(1.4,2.5)},
           rand(.15,.29),rand(.42,.78),i%3?0xc5ebf5:0xf1fcff);
       }
-      if (!full || !ground || !event.fieldId) this.#iceCrown(p, full ? 1.4 : 1.8, full ? 12 : 18, 0.85);
+      if (!full || !ground || !event.fieldId) this.#iceCrown(p, full ? 1.4 : radius * 0.8, full ? 12 : 16, 0.85);
     }
     if (tiers.gale) {
       // pressure: the air thrown outward in long level streaks, and wound upward round the blow
       const full = tiers.gale === 2;
+      if (!event.impactId) this.#blast('gale', p, { radius: radius * (full ? 1.12 : 1), ground, life: full ? 0.55 : 0.48, strength: full ? 1.25 : 0.95 });
+      if (ground) this.#funnel({ x: p.x, y: floor, z: p.z }, { radius: radius * (full ? 0.72 : 0.5), height: full ? 4.6 : 3, life: full ? 0.95 : 0.7, strength: full ? 1 : 0.8 });
       for (let i = 0; i < this.#n(full ? 54 : 30); i += 1) {
         const a = rand(TAU), speed = rand(9, 16);
         this.#mote('gale', { x: p.x + Math.cos(a) * 0.6, y: floor + rand(0.1, 1.6), z: p.z + Math.sin(a) * 0.6 }, { x: Math.cos(a) * speed, y: rand(-0.2, 0.8), z: Math.sin(a) * speed },
@@ -750,6 +823,8 @@ export class DisasterElementEffects {
         maxSway:trace?.descends ? .8 : Infinity,
         maxForkReach:trace?.descends ? 2.5 : Infinity,
       });
+      // (the flash of it: a soft burst of light where it struck, gone in a tenth of a second)
+      for (let i = 0; i < 3; i += 1) this.glow.spawn({ x: p.x + rand(-0.2, 0.2), y: floor + 0.3 + i * 0.35, z: p.z + rand(-0.2, 0.2), sx: rand(0.5, 0.8), sy: rand(0.8, 1.3), color: i ? 0xffdc4a : 0xfffdf0, ttl: rand(0.1, 0.18), grow: 0.6 });
       const forks = this.#n(full ? 11 : 7);
       for (let i = 0; i < forks; i += 1) {
         const a = i / forks * TAU + rand(0.4), reach = rand(0.6, 1) * rim(a) * (full ? 1.15 : 0.8);
@@ -772,10 +847,7 @@ export class DisasterElementEffects {
 
   // ice thrown up out of the ground in a rough crown (a splash's frost, with no field to keep it)
   #iceCrown(p, radius, count, ttl) {
-    for (let i = 0; i < this.#n(count); i += 1) {
-      const a = i / count * TAU + rand(0.3), r = radius * rand(0.5, 1);
-      this.glow.spawn({ x: p.x + Math.cos(a) * r, y: p.y + 0.25, z: p.z + Math.sin(a) * r, sx: 0.07, sy: rand(0.4, 0.8), sz: 0.07, color: pick(COLOR.frost), ttl, vy: 0.4 });
-    }
+    this.#ice(p, { radius, count: Math.round(count * 1.6), tall: 0.95, life: ttl });
   }
 
   // A Steel-infused blow's radial fracture, as the room planned it: each arm throws stone where its head is now.
@@ -877,6 +949,7 @@ export class DisasterElementEffects {
         this.fields.set(field.id, entry);
       }
       if(entry.rock)this.#poseRockField(entry.rock,field,strength,now);
+      this.#skins(entry,field,strength,now);
       const p = field.position, floor = p.y + 0.03;
       const emit = (key, perSec, fn) => {
         entry.acc[key] = (entry.acc[key] ?? 0) + perSec * this.density * dt * strength;
@@ -919,7 +992,7 @@ export class DisasterElementEffects {
         // or a swirl already stuck on a Blustered knight. Pale-white and
         // lime wisps fill the exact directional footprint and gradually
         // thin with the authoritative Shaken field's remaining strength.
-        emit('galeField',field.tiers.gale===2?100:67,()=>{
+        emit('galeField',field.tiers.gale===2?46:30,()=>{
           const at=inside(.96),dx=at.x-p.x,dz=at.z-p.z;
           const span=Math.max(.3,Math.hypot(dx,dz));
           const drift=rand(1.1,2.7)*(field.air?1:.8);
@@ -940,10 +1013,9 @@ export class DisasterElementEffects {
           this.#mote('frost',field.air?at:{...at,y:floor+rand(.05,.3)},
             {x:rand(-.4,.4),y:rand(.3,.9),z:rand(-.4,.4)},
             {size:rand(.02,.04),ttl:rand(.35,field.air?.7:1),stretch:2.5,drag:.8});});
-        emit('mist',field.air?14:3,()=>{const at=inside();
-          this.#dust(field.air?at:{...at,y:floor+.1},
-            {x:rand(-.5,.5),y:.15,z:rand(-.5,.5)},
-            .26,field.air?.6:1.4,0xd4edf8);});
+        emit('mist',field.air?14:9,()=>{const at=inside(.9);
+          this.#fog(field.air?at:{...at,y:floor+.14},{x:rand(-.5,.5),y:.1,z:rand(-.5,.5)},
+            rand(.3,.5),field.air?.6:rand(1.2,1.7),.24);});
         if (entry.ice) this.#poseIce(entry.ice, field, strength, now);
       }
       if (field.tiers?.lightning === 2 && this.clock >= entry.arcAt) {
@@ -952,7 +1024,7 @@ export class DisasterElementEffects {
         const a = inside(), b = inside();
         this.#bolt(new THREE.Vector3(a.x,field.air?a.y:floor+.08,a.z),
           new THREE.Vector3(b.x,field.air?b.y:floor+rand(.1,.9*strength+.15),b.z),
-          {width:.016+.03*strength,ttl:.12,jag:.2,forks:strength>.5?2:1});
+          {width:.012+.02*strength,ttl:.12,jag:.13,steps:11,forks:strength>.5?2:1});
         for(let i=0;i<3;i++)this.#mote('lightning',
           field.air?b:{...b,y:floor+.1},
           {x:rand(-2,2),y:rand(1,3.5),z:rand(-2,2)},
@@ -960,9 +1032,37 @@ export class DisasterElementEffects {
       }
     }
     for (const [id, entry] of this.fields) if (!seen.has(id)) {
+      this.#letGo(entry);
+      for (const skin of Object.values(entry.skins ?? {})) skin.dispose();
       if (entry.ice) this.#disposeIce(entry.ice);
       if (entry.rock) this.#disposeIce(entry.rock);
       this.fields.delete(id);
+    }
+  }
+  // What each element does to the ground (or the air) it holds, over exactly the footprint the room gives it.
+  #skins(entry,field,strength,now) {
+    const tiers=field.tiers??{},age=Math.max(0,now-field.bornAt);
+    if(field.air){
+      if(!(tiers.gale>=1))return;
+      const whirl=entry.whirl??=this.#add(new Whirl('gale',{shells:this.#shells()}),'group');
+      if(!entry.tinted){entry.tinted=true;if(tiers.frost)whirl.tint('frost',.5);if(tiers.fire)whirl.tint('fire',.4);}
+      const r=field.radius;
+      whirl.group.position.set(field.position.x,field.position.y-r*.8,field.position.z);
+      whirl.update({time:age*1.2,level:.75*strength*Math.min(1,age/.12),foot:r*.4,top:r*.95,height:r*1.6,bulge:.9,lean:.06});
+      return;
+    }
+    entry.skins??=Object.fromEntries([['frost',tiers.frost===2],['gale',tiers.gale>=1],['lightning',tiers.lightning===2]].filter(([,on])=>on).map(([look],i)=>[look,
+      this.#add(new GroundSkin(look,{radius:field.radius,seed:(frostPatternHash(field.id)%977)/97,lift:.068+.012*i,
+        warp:(x,z)=>groundFootprintWarp(x,z,field.radius,field.yaw)}),'mesh')]));
+    for(const [look,skin] of Object.entries(entry.skins)){
+      skin.mesh.position.set(field.position.x,field.position.y,field.position.z);
+      skin.update({time:this.clock,left:(look==='gale'?(tiers.gale===2?1:.75):1)*(.25+.75*strength),spread:Math.min(1,age/(look==='frost'?.42:.22))});
+    }
+    if(tiers.frost===2){
+      entry.garden??=this.#add(new IceGarden({radius:field.radius,count:this.#n(34),tall:1.15,seed:frostPatternHash(field.id)%977,material:this.iceMaterial,
+        reach:(a)=>groundFootprintRadius(field.radius,field.yaw,Math.cos(a),Math.sin(a))}),'mesh');
+      entry.garden.mesh.position.set(field.position.x,field.position.y+.03,field.position.z);
+      entry.garden.update(age,strength);
     }
   }
   // Every grounded Disaster has a real, persistent Shaken field. The broken
@@ -1140,17 +1240,7 @@ export class DisasterElementEffects {
     ridge.name='frost-crack-edges';
     ice.add(ridge);
 
-    const count=Math.max(5,Math.round(12*this.density));
-    const crystals=new THREE.InstancedMesh(new THREE.ConeGeometry(1,1,5),this.iceMaterial.clone(),count);
-    crystals.frustumCulled=false;
-    crystals.name='frost-shattered-small-crystals';
-    const shards=Array.from({length:count},(_,i)=>{
-      const plate=pattern.plates[Math.floor((i+.35)*pattern.plates.length/count)]??{center:{x:0,z:0}};
-      return {...warp(plate.center.x,plate.center.z),height:rand(.12,.4),width:rand(.035,.08),
-        lean:rand(-.4,.4),turn:rand(TAU),delay:Math.hypot(plate.center.x,plate.center.z)/field.radius*.25};
-    });
-    ice.add(crystals);
-    ice.userData.frost={surface,underlay,ridge,crystals,shards,ends};
+    ice.userData.frost={surface,underlay,ridge,ends};
     this.root.add(ice);
     this.#poseIce(ice,field,1,field.bornAt);
     return ice;
@@ -1161,19 +1251,8 @@ export class DisasterElementEffects {
     const visible=Math.ceil(formed*data.ends.length);
     data.surface.geometry.setDrawRange(0,visible?data.ends[visible-1]:0);
     data.surface.material.opacity=(0.18+0.67*strength)*Math.min(1,formed*5);
-    data.underlay.material.opacity=(0.06+0.30*strength)*Math.min(1,formed*5);
-    data.ridge.material.opacity=(0.06+0.28*strength)*Math.min(1,formed*5);
-    for(let i=0;i<data.shards.length;i++){
-      const s=data.shards[i],grown=clamp01((age-s.delay)/.18);
-      const h=s.height*grown*(0.15+0.85*strength);
-      tmpObject.position.set(s.x,h/2+.05,s.z);
-      tmpObject.rotation.set(s.lean,s.turn,s.lean*.6);
-      tmpObject.scale.set(s.width*(.3+.7*strength),Math.max(.001,h),s.width*(.3+.7*strength));
-      tmpObject.updateMatrix();
-      data.crystals.setMatrixAt(i,tmpObject.matrix);
-    }
-    data.crystals.instanceMatrix.needsUpdate=true;
-    data.crystals.material.opacity=.15+.58*strength;
+    data.underlay.material.opacity=(0.06+0.30*strength)*formed*formed;
+    data.ridge.material.opacity=(0.06+0.28*strength)*formed*formed*formed;
   }
   #disposeIce(ice){
     ice.removeFromParent();
@@ -1290,7 +1369,7 @@ export class DisasterElementEffects {
       acc[key]=(acc[key]??0)+perSec*this.density*dt;
       while(acc[key]>=1){acc[key]-=1;fn();}
     };
-    stream('air',tiers.gale?86:70,()=>{
+    stream('air',tiers.gale?40:34,()=>{
       this.#mote(tiers.steel&&!tiers.gale?'steel':'gale',
         onArc(along(),trailing(),rand(.1,.95),Math.random()<.5?1:-1),back(rand(4,7)),
         {size:tiers.steel&&!tiers.gale?.019:.013,stretch:rand(11,19),
@@ -1363,7 +1442,8 @@ export class DisasterElementEffects {
       if (conduct <= 0.05 && bluster <= 0.02 && shaken <= 0 && chilled <= 0) continue;
       seen.add(player.id);
       let entry = this.status.get(player.id);
-      if (!entry) this.status.set(player.id, entry = { arcAt: 0, acc: 0, grit: 0 });
+      if (!entry) this.status.set(player.id, entry = { arcAt: 0, acc: 0, grit: 0, age: 0 });
+      entry.age += dt;
       const feet = this.#feet(player);
       if (conduct > 0.05 && this.clock >= entry.arcAt) {
         // Shocking Conduct: the charge they carry crawling over the plate; livelier the more of it is left
@@ -1377,19 +1457,23 @@ export class DisasterElementEffects {
       }
       if (bluster > 0.02) {
         // Blustered: wind still wound round them, the way their facing is held; it thins as it lets them go
-        entry.acc += 34 * bluster * this.density * dt;
+        const whirl = entry.whirl ??= this.#add(new Whirl('gale', { shells: 2 }), 'group');
+        whirl.group.position.set(feet.x, feet.y + 0.05, feet.z);
+        whirl.update({ time: entry.age * 1.3, level: 0.15 + 0.6 * bluster, foot: 0.5, top: 0.85, height: 2, lean: 0.12 });
+        entry.acc += 16 * bluster * this.density * dt;
         while (entry.acc >= 1) {
           entry.acc -= 1;
           const a = rand(TAU), r = rand(0.55, 0.85), y = feet.y + rand(0.3, 1.7), speed = rand(4, 6);
           this.#mote('gale', { x: feet.x + Math.cos(a) * r, y, z: feet.z + Math.sin(a) * r }, { x: -Math.sin(a) * speed, y: rand(-0.2, 0.3), z: Math.cos(a) * speed },
             { size: 0.013, stretch: rand(12, 20), ttl: rand(0.25, 0.4), home: { x: feet.x, y, z: feet.z }, pull: speed * speed / r });
         }
-      }
+      } else if (entry.whirl) { entry.whirl.dispose(); entry.whirl = null; }
       if (chilled > 0) {
         // slowed by frost: rime creeping up the legs, as deep as the slow is
-        entry.rime = (entry.rime ?? 0) + 30 * chilled * this.density * dt;
-        while (entry.rime >= 1) {
-          entry.rime -= 1;
+        entry.cold = (entry.cold ?? 0) + 18 * chilled * this.density * dt;
+        while (entry.cold >= 1) {
+          entry.cold -= 1;
+          if (Math.random() < 0.35) this.#fog({ x: feet.x + rand(-0.3, 0.3), y: feet.y + rand(0.1, 0.9), z: feet.z + rand(-0.3, 0.3) }, { x: rand(-0.3, 0.3), y: -0.25, z: rand(-0.3, 0.3) }, rand(0.16, 0.26), rand(0.5, 0.8), 0.24);
           const a = rand(TAU);
           this.#mote('frost', { x: feet.x + Math.cos(a) * 0.32, y: feet.y + rand(0.02, 0.2), z: feet.z + Math.sin(a) * 0.32 }, { x: 0, y: rand(0.5, 1.4), z: 0 }, { size: rand(0.02, 0.035), ttl: rand(0.4, 0.7), stretch: 3 });
         }
@@ -1404,7 +1488,7 @@ export class DisasterElementEffects {
         }
       }
     }
-    for (const id of this.status.keys()) if (!seen.has(id)) this.status.delete(id);
+    for (const id of this.status.keys()) if (!seen.has(id)) { this.#letGo(this.status.get(id)); this.status.delete(id); }
   }
 
   // Shocking Conduct discharged into the knight who swung: everything they carried, at once
@@ -1504,7 +1588,7 @@ export class DisasterElementEffects {
       if (state.phase === 'startup') { active.add(player.id); this.#gather(player, tiers, frame, now); }
       else if (state.oneHit?.form === 'aerial' && !state.oneHit.hit) { active.add(player.id); this.#vortex(player, tiers, frame); }
     }
-    for (const id of this.gather.keys()) if (!active.has(id)) this.gather.delete(id);
+    for (const id of this.gather.keys()) if (!active.has(id)) { this.#letGo(this.gather.get(id)); this.gather.delete(id); }
     this.#stepFractures(frame);
     this.#stepFields(snapshot, now, frame);
     this.#stepFire(snapshot, now, frame);
@@ -1512,6 +1596,9 @@ export class DisasterElementEffects {
     this.#stepStatuses(snapshot, now, frame);
     this.glow.update(frame, this.viewer);
     this.rock.update(frame);
+    this.chips.update(frame, this.viewer);
+    this.smoke.time = this.clock;
+    for (let i = this.passing.length - 1; i >= 0; i -= 1) if (!this.passing[i].step(frame)) { this.passing[i].dispose(); this.passing.splice(i, 1); }
     // (smoke and dust thin out round the eye that is looking: standing in my own blow, I am not blinded by it)
     this.smoke.update(frame, this.viewer);
     for (let i = this.bolts.length - 1; i >= 0; i -= 1) {
@@ -1520,13 +1607,13 @@ export class DisasterElementEffects {
       if (bolt.life <= 0) { this.#dropBolt(i); continue; }
       // (a bolt flickers rather than fades: bright, a dip, bright, gone)
       const t = bolt.life / bolt.ttl;
-      bolt.mesh.material.opacity = t > 0.7 ? 1 : t > 0.5 ? 0.35 : t > 0.25 ? 0.85 : t * 3;
+      bolt.mesh.material.uniforms.glow.value = t > 0.7 ? 1 : t > 0.5 ? 0.35 : t > 0.25 ? 0.85 : t * 3;
     }
   }
 
   /** What is on screen now, for tests and captures: live counts by kind. */
   census() {
-    return { glow: this.glow.items.length, rock: this.rock.items.length, smoke: this.smoke.items.length, bolts: this.bolts.length,
+    return { glow: this.glow.items.length, rock: this.rock.items.length, smoke: this.smoke.items.length, bolts: this.bolts.length, chips: this.chips.items.length, passing: this.passing.length,
       fields: this.fields.size, fractures: this.fractures.length, ice: [...this.fields.values()].filter((f) => f.ice).length };
   }
 
@@ -1543,10 +1630,14 @@ export class DisasterElementEffects {
       if (entry.ice) this.#disposeIce(entry.ice);
       if (entry.rock) this.#disposeIce(entry.rock);
     }
+    for (const entry of [...this.fields.values(), ...this.gather.values(), ...this.status.values()]) { this.#letGo(entry); for (const skin of Object.values(entry.skins ?? {})) skin.dispose(); }
+    for (const passing of this.passing) passing.dispose();
+    this.passing.length = 0;
+    this.warmKit.traverse((o) => { if (o.userData.scale === undefined && o.geometry?.type === 'BufferGeometry') o.geometry.dispose(); o.material?.dispose?.(); });
     this.fields.clear();
-    this.glow.dispose(); this.rock.dispose(); this.smoke.dispose();
+    this.glow.dispose(); this.chips.dispose(); this.rock.dispose(); this.smoke.dispose();
     this.warmBolt.geometry.dispose();
-    this.warmIce.geometry.dispose();
+    this.warmIce.dispose();
     this.warmPatch.geometry.dispose();
     this.earthMaterial.dispose();
     this.faultMaterial.dispose();
