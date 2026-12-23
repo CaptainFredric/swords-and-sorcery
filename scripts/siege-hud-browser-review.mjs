@@ -168,12 +168,12 @@ try {
   }
   await render('ballista');
   result.ballista=await evaluate(probe);
-  assert.equal(result.ballista.machine,'321/650');
+  assert.equal(result.ballista.machine,'321/700');
   assert.equal(result.ballista.kind,'ballista');
   await capture('ballista');
   await render('flight');
   result.flight=await evaluate(probe);
-  assert.equal(result.flight.machine,'180/250');
+  assert.equal(result.flight.machine,'180/300');
   assert.equal(result.flight.part,'44/100');
   console.log('[SIEGE HUD DESKTOP CHARGE GEOMETRY]',JSON.stringify(result.flight.flightChargeGeometry));
   assert.equal(result.flight.flightChargeClipped,false,'desktop Flight charge number must stay inside its metal frame');

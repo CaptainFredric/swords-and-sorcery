@@ -95,6 +95,9 @@ try {
   // 1. press, drag onto Boast, release: said
   await touch('touchStart', bubble.x, bubble.y); await wait(120);
   log.push(['pressed', await look()]); await shot('1-pressed-open');
+  // every choice is wholly on the screen (a row too many once put the first two above its top)
+  const placed = await evaluate("[...document.querySelectorAll('.touch-emote-choices button')].map((b) => { const r = b.getBoundingClientRect(); return { id: b.dataset.emote, on: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight }; })");
+  assert.ok(placed.length >= 7 && placed.every((b) => b.on), `choices off the screen: ${placed.filter((b) => !b.on).map((b) => b.id)}`);
   const boast = await rectOf('[data-emote=boast]');
   for (let i = 1; i <= 6; i++) { await touch('touchMove', bubble.x + (boast.x - bubble.x) * i / 6, bubble.y + (boast.y - bubble.y) * i / 6); await wait(30); }
   await wait(120); log.push(['on Boast', await look()]); await shot('2-dragged-onto-boast');
