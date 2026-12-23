@@ -3038,6 +3038,7 @@ function openInspector(category, itemId = null) {
   const inspector = $('#armory-inspector');
   inspector.classList.remove('closed');
   inspector.inert = false;
+  const wasOpen = $('#armory-kit').classList.contains('inspecting');
   $('#armory-kit').classList.add('inspecting');
   for (const button of document.querySelectorAll('[data-inspector-category]')) {
     button.setAttribute('aria-pressed', String(button.dataset.inspectorCategory === category));
@@ -3060,6 +3061,19 @@ function openInspector(category, itemId = null) {
   renderInspectorLists();
   updateInspectorDetailCard();
   $('#armory-inspector .inspector-scroll').scrollTop=0;
+  // what is equipped is seen as the banner opens, however long the list: in its lowest visible place, where a choice
+  // made from the banner is put as well. (Measured as it will stand once open, not while it is still unrolling.)
+  const kit=$('#armory-kit'),opening=kit.style.transition;
+  kit.style.transition='none';
+  const equippedCard=document.querySelector('#inspector-list-'+category+' .spell-card.equipped');
+  const equippedId=equippedCard?.dataset.spell??equippedCard?.dataset.ultimate;
+  if(equippedId&&equippedCard.getBoundingClientRect().bottom>$('#armory-inspector .inspector-scroll').getBoundingClientRect().bottom){
+    animateCardReorder(category,equippedId);
+    renderInspectorLists();
+  }
+  if(!wasOpen){kit.classList.remove('inspecting');kit.getBoundingClientRect();}
+  kit.style.transition=opening;
+  kit.classList.add('inspecting');
 
   if (category === 'sorcery') {
     menuScene?.showSpell(itemId);
