@@ -255,7 +255,7 @@ export class SpellbladeAnimator {
     this.root.updateMatrixWorld(true);
     _rootInv.copy(this.root.matrixWorld).invert();
     this.root.getWorldQuaternion(_rootQuatInv).invert();
-    solveArm(this.characterApi, { ...GESTURE_ARMS.L, pole: SHIELD_ARM_POLE }, target, target.weight);
+    solveArm(this.characterApi, { ...GESTURE_ARMS.L, pole: target.pole ?? SHIELD_ARM_POLE }, target, target.weight);
   }
 
   #restoreCharacter() {

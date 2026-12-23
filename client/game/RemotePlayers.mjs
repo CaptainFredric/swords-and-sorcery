@@ -39,7 +39,7 @@ import { disasterBodyTurn, disasterHolding } from './oneHitCamera.mjs';
 import { DISASTER_CLIPS, fireDanceTurns, whiteFlagDefeat, whiteFlagFoe } from './spellbladeAnimationPlan.mjs';
 import { steelStrength } from '../../shared/src/steel.mjs';
 import { POSTURES } from '../../shared/src/body.mjs';
-import { jabTurns } from './gauntletJab.mjs';
+import { fistPose, fistTurns, jabTurns } from './gauntletJab.mjs';
 import { easeSpellHand, spellHandTurns } from './spellHand.mjs';
 import { airLegs, dashLean, dashWay, FLIP, flipBegun, flipBody } from './aerialBody.mjs';
 import { tuckTurns } from './spellbladeEmotes.mjs';
@@ -631,9 +631,14 @@ export class RemotePlayers {
   }
 
   /** Another knight throws the gauntlet (pressed at server time `at`): the left arm drives out, on their own clock. */
-  jab(id, at) {
-    const d = this.rigs.get(id)?.root.userData;
-    if (d && Number.isFinite(at)) d.jabAt = at;
+  jab(id, at, blow = null) {
+    const d = this.#shellOf(id)?.root.userData;
+    if (!d || !Number.isFinite(at)) return;
+    // (one of the shieldless knight's three: each goes on from wherever the last left the hand;
+    // it is heard of a moment before it is shown: the last one runs on until then)
+    if (blow) { (d.fists ??= []).push({ ...blow, at }); d.jabAt = -Infinity; return; }
+    d.jabAt = at;
+    d.fist = null;
   }
 
   pushSnapshot(snapshot, receivedAtMs) {
@@ -1096,7 +1101,7 @@ export class RemotePlayers {
     d.spellHand = easeSpellHand(d.spellHand, {
       open: state === 'cast' || state === 'stagger' ? 1 : 0,
       // (and closed on a machine's controls)
-      fist: ['sprint', 'dash', 'sunder', 'vortex'].includes(state) || shieldInHand(pb) || (pb.alive && (pb.operatingFightFlightId || pb.operatingRamId)) ? 1 : 0,
+      fist: ['sprint', 'dash', 'sunder', 'vortex'].includes(state) || shieldInHand(pb) || d.fist?.shown || (pb.alive && (pb.operatingFightFlightId || pb.operatingRamId)) ? 1 : 0,
     }, dt);
     // (when he was last seen in his Guard: a chain begun straight out of it starts from the raised sword)
     if (pb.guarding) d.guardSeenAt = serverNow;
@@ -1274,7 +1279,14 @@ export class RemotePlayers {
       if (shell.heldShield && shell.heldShield.parent !== held) { shell.heldShield.clear(); shell.heldShield = null; }
       if (held) shell.heldShield ??= new HeldShield(held);
       const arm = shell.heldShield?.update(inHand || state === 'restless-sleep' ? { ...carried, shield: null } : carried, serverNow, dt, { pitch: shell.root.userData.pitch ?? 0, crouch: d.crouchAmount, turned: SHIELD_RIDE.side * d.riding }) ?? thrown?.arm ?? null;
-      shell.visualInstance?.animator?.setShieldArm?.(arm);
+      while (d.fists?.length && serverNow >= d.fists[0].at) d.fist = { ...d.fists.shift(), from: d.fist?.shown ?? null };
+      const fist = d.fist && free ? fistPose(d.fist.id, serverNow - d.fist.at, d.fist.startup, 'third', d.fist.from) : null;
+      if (d.fist) d.fist.shown = fist;
+      if (fist) {
+        plan.motion.extra = [...plan.motion.extra, ...fistTurns(fist)];
+        plan.motion.crouch = Math.min(1, (plan.motion.crouch ?? 0) + fist.sink * 0.35 * fist.weight);
+      }
+      shell.visualInstance?.animator?.setShieldArm?.(arm ?? fist);
     }
     setRemoteVisualPlan(shell, plan, dt);
     // a foot comes down where the gait clip puts it (its rate follows the knight's speed): whenever a gait carries his

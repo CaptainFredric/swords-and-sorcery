@@ -23,7 +23,31 @@ export const GAUNTLET = Object.freeze({
   landSlack: 0.3,
 });
 
-const ARC_HALF = GAUNTLET.arcHalfDeg * Math.PI / 180;
+/**
+ * With the shield off his arm (thrown and not yet picked up, set down out of reach, or broken) the hand under it fights:
+ * the shield's key throws a proper series, jab, hook and uppercut, one press each. Shorter and lighter than the sword,
+ * quicker than the lone jab. In Spells & Chivalry the fists come faster, harder and a little further, and alongside the
+ * sword rather than instead of it. Tuning.
+ */
+export const FISTS = Object.freeze({
+  again: 0.6,          // this long after one is ready to follow, the series starts over
+  blows: Object.freeze([
+    Object.freeze({ id: 'jab', startup: 0.13, recovery: 0.2, damage: 8, reach: 1.75, arcHalfDeg: 42, shove: 1.1, lift: 0.1, stagger: 1 }),
+    Object.freeze({ id: 'hook', startup: 0.16, recovery: 0.24, damage: 10, reach: 1.7, arcHalfDeg: 62, shove: 1.5, lift: 0.1, stagger: 1.2 }),
+    Object.freeze({ id: 'upper', startup: 0.2, recovery: 0.46, damage: 15, reach: 1.65, arcHalfDeg: 40, shove: 2.6, lift: 2.4, stagger: 2 }),
+  ]),
+  chivalry: Object.freeze({ pace: 0.74, harder: 1.4, further: 0.4 }),
+});
+
+/** The blow a fist thrown now is: the lone jab, or the next of the series (`step`) for a knight whose shield is off his arm. */
+export function fistBlow({ bare = false, step = 0, chivalry = false } = {}) {
+  if (!bare) return LONE;
+  const blow = FISTS.blows[step % FISTS.blows.length], up = FISTS.chivalry;
+  if (!chivalry) return blow;
+  return { ...blow, startup: blow.startup * up.pace, recovery: blow.recovery * up.pace, damage: Math.round(blow.damage * up.harder), reach: blow.reach + up.further };
+}
+const LONE = Object.freeze({ id: 'palm', startup: GAUNTLET.startup, recovery: GAUNTLET.recovery, damage: GAUNTLET.damage, reach: GAUNTLET.reach,
+  arcHalfDeg: GAUNTLET.arcHalfDeg, shove: GAUNTLET.shove, lift: 0.1, stagger: 1 });
 
 /**
  * Where a foe at `to` ({ x, z }) stands for a fist thrown from `from` facing `yaw` (three.js: forward is (-sin,
@@ -44,20 +68,20 @@ export function gauntletGeometry(from, yaw, to) {
   };
 }
 
-/** Whether a foe placed so ({ distance, angle }) is within the fist's reach (`slack`: extra allowance). */
-export function withinGauntlet({ distance, angle }, slack = 0) {
-  return distance <= GAUNTLET.reach + slack && Math.abs(angle) <= ARC_HALF;
+/** Whether a foe placed so ({ distance, angle }) is within the fist's reach (`slack`: extra allowance; `blow`: fistBlow). */
+export function withinGauntlet({ distance, angle }, slack = 0, blow = GAUNTLET) {
+  return distance <= blow.reach + slack && Math.abs(angle) <= blow.arcHalfDeg * Math.PI / 180;
 }
 
 /**
  * The foe the fist would meet: the nearest of `foes` ([{ id, position }]) within reach of a knight at `from` facing
  * `yaw`, or null.
  */
-export function gauntletTarget(from, yaw, foes) {
+export function gauntletTarget(from, yaw, foes, blow = GAUNTLET) {
   let best = null;
   for (const foe of foes) {
     const g = gauntletGeometry(from, yaw, foe.position);
-    if (!withinGauntlet(g)) continue;
+    if (!withinGauntlet(g, 0, blow)) continue;
     if (!best || g.distance < best.g.distance) best = { foe, g };
   }
   return best;

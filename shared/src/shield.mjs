@@ -80,6 +80,17 @@ export const SHIELD_SLIDE = Object.freeze({
   damage: 6, shove: 5.5, lift: 2.6, stagger: 22, keeps: 0.85,
 });
 
+/**
+ * Set down in a siege machine's way, a pavise is a chock: the machine stops dead on it, its running gear fouled for a
+ * while after (and on through the pieces, once the pavise gives way). It costs the pavise the crash, and then the grind.
+ */
+export const SHIELD_CHOCK = Object.freeze({
+  near: 0.28,
+  crash: Object.freeze({ from: 1.5, each: 7, most: 80, again: 0.8 }),   // by the speed it was met at (m/s)
+  grind: 26,                                                            // a second, while it is driven on against it
+  fouled: Object.freeze({ sec: 2.6, speed: 0.4, steering: 0.35 }),
+});
+
 /** Sheathed in Steel, the plate gives up this much less of itself to a blow. */
 export const SHIELD_STEEL = 0.6;
 /** In the Practice Yard a broken shield is replaced after this long (elsewhere, only by the next life). */

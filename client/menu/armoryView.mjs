@@ -119,7 +119,7 @@ export const ARMORY_SUMMARIES = Object.freeze({
   gale:'Shove foes, bend projectiles, or launch yourself with wind.',
   steel:'Harden your armor and turn your Dash into a battering ram.',
   line_of_conduct:'Strike with lightning; leave a conductive line in its wake.',
-  heater:'Raise it, bash with it, throw it, ride it. It breaks before you do.',
+  heater:'Raise it, bash with it, throw it, ride it. Thrown, it wants picking up; until then you have your fists.',
   pavise:'Carry a wall. Set it down and stand behind it.',
   sunder:'Turn sword strikes into earth-shattering slams that break through Guard.',
   vortex:'Become a whirling storm of steel and flame. Favor either as you fight.',

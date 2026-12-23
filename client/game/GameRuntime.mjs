@@ -56,7 +56,7 @@ import { computeRivalWaypoint } from '../tutorial/rivalWaypoint.mjs';
 import { projectToScreen } from '../ui/screenProjection.mjs';
 import {flightTargetMarkerView} from '../ui/flightTargetMarkerView.mjs';
 import { dashPlan } from '../../shared/src/dashFlip.mjs';
-import { SHIELDS, SHIELD_BASH, shieldGait, shieldInHand, standingShields } from '../../shared/src/shield.mjs';
+import { SHIELDS, SHIELD_BASH, isShield, shieldGait, shieldInHand, standingShields } from '../../shared/src/shield.mjs';
 import { LooseShields } from './shieldView.mjs';
 import { MOVEMENT, createMovementState, launchBody, movePlayer, resolveSprint, shoveBody, tryStartDash } from '../../shared/src/movement.mjs';
 import { separateLocal } from '../../shared/src/separation.mjs';
@@ -2282,7 +2282,7 @@ export class GameRuntime {
       if (event.type === 'gauntletStrike') this.#gauntletStrike(event);
       if (event.type === 'gauntletHit') this.#gauntletHit(event);
       if (event.type === 'steelRam') this.#steelRam(event);
-      if (/^shield/.test(event.type)) this.#shieldEvent(event);
+      if (/^shield|^siegeChocked$/.test(event.type)) this.#shieldEvent(event);
       // a blow or a blast that shoved me: my own steps carry the shove at once (the server's already do)
       if (event.type === 'damage' && event.victimId === me && event.push && this.localState) shoveBody(this.localState, event.push);
       if (event.type === 'damage') {
@@ -3333,7 +3333,14 @@ export class GameRuntime {
       const at = shield.body?.position, plant = SHIELDS[shield.kind].plant;
       if (at && Math.hypot(at.x - this.localState.position.x, at.z - this.localState.position.z) <= plant.reach) return;
     }
-    if (!shieldInHand(auth)) { if (!this.#tryLocalJab(now)) this.#play(deniedRecipe(), null, 0.5); return; }
+    if (!shieldInHand(auth)) {
+      if (this.#tryLocalJab(now)) return;
+      // (pressed a moment before the last blow was home: the next goes out as it is)
+      const left = this.weapon.jabReadyAt - this.weapon.now();
+      if (left > 0 && left < 0.3) this.fistWantedAt = now + left;
+      else this.#play(deniedRecipe(), null, 0.5);
+      return;
+    }
     if (now < (shield.readyAt ?? 0) || now < (this.localState?.dashUntil ?? -Infinity)) return;
     if (SHIELDS[shield.kind].plant) return; // (it is set down on the host's word: he knows the ground)
     if (!this.weapon.castReleased) return;
@@ -3381,6 +3388,15 @@ export class GameRuntime {
         }
         if (mine) { this.hud.flashText(event.source === 'abyss' ? 'SHIELD LOST' : 'SHIELD BROKEN', 'danger', 1100); this.cameraKick = Math.max(this.cameraKick, 0.1); }
         if (by) this.hud.hit('break');
+        return;
+      }
+      // a siege machine brought up short on a pavise: wood and iron, and a word to the one at its controls
+      case 'siegeChocked': {
+        this.#play(shieldHitRecipe(Math.random, { share: 0.6, heavy: true }), event.point, 1);
+        this.#play(woodThunkRecipe(), event.point, 1);
+        this.effects.splinters({ ...event.point, y: event.point.y + 0.5 }, 10);
+        if (event.operatorId === me) { this.hud.flashText('WHEELS FOULED', 'danger', 1100); this.cameraKick = Math.max(this.cameraKick, 0.12); }
+        else if (mine) this.hud.flashText('PAVISE HOLDS', 'steel', 900);
         return;
       }
       case 'shieldThrown':
@@ -3435,8 +3451,11 @@ export class GameRuntime {
   #tryLocalJab(now) {
     const auth = this.localAuth;
     if (!this.localState || (auth.staggerUntil ?? -Infinity) > now || auth.pendingSpell || handsTaken(auth, now)) return false;
-    if (!this.weapon.canJab()) return false;
-    this.weapon.jab();
+    // (his shield off his arm, the hand under it fights: three blows, and beside the sword in Spells & Chivalry)
+    const bare = isShield(auth.spell), beside = bare && combatActionPolicy(auth, now).concurrent;
+    if (!this.weapon.canJab(undefined, { beside })) return false;
+    const blow = this.weapon.jab({ bare, beside });
+    if (bare) this.remotePlayers.jab(this.playerId, now, { id: blow.id, startup: blow.startup });
     this.#play(gauntletSwingRecipe(), null, 0.8);
     this.#sayMoment(this.playerId, ['gauntletThrow']);
     this.localJabAt = now;
@@ -3448,12 +3467,12 @@ export class GameRuntime {
     const me = this.playerId;
     if (event.playerId === me) {
       if (!(Math.abs((this.localJabAt ?? -Infinity) - event.at) < 0.5)) {
-        this.weapon.jab();
+        this.weapon.jab({ bare: Boolean(event.blow), beside: Boolean(event.chivalry) });
         this.#play(gauntletSwingRecipe(), null, 0.8);
       }
       return;
     }
-    this.remotePlayers.jab(event.playerId, event.at);
+    this.remotePlayers.jab(event.playerId, event.at, event.blow ? { id: event.blow, startup: event.landAt - event.at } : null);
     this.#play(gauntletSwingRecipe(), this.#bodyPosition(event.playerId), 0.6);
     this.#sayMoment(event.playerId, ['gauntletThrow']);
   }
@@ -3596,7 +3615,13 @@ export class GameRuntime {
     if (!(event.targetId === me && event.steel >= 0.02)) {
       this.#play(gauntletHitRecipe(Math.random, { guarded: event.guarded }), involved ? null : body, involved ? 0.95 : 0.7);
     }
-    if (event.targetId === me && !event.guarded) this.cameraKick = Math.max(this.cameraKick, 0.05);
+    if (event.targetId === me && !event.guarded) this.cameraKick = Math.max(this.cameraKick, event.blow === 'upper' ? 0.11 : 0.05);
+    // the last of the three, and every one of them in Spells & Chivalry, lands with something to show for it
+    if (event.blow && body && (event.blow === 'upper' || event.chivalry)) {
+      const at = { x: body.x, y: body.y + (event.blow === 'upper' ? 1.6 : 1.35), z: body.z };
+      this.effects.sparks(at, event.chivalry ? 0xffc65a : 0xffe2b0, event.chivalry ? 16 : 10);
+      if (event.playerId === me && event.blow === 'upper') this.cameraKick = Math.max(this.cameraKick, 0.045);
+    }
     if (event.guarded) return;
     const foe = this.latestSnapshot?.players.find((p) => p.id === event.targetId);
     const foeSpokeAgo = this.voice?.director?.sentenceAgo?.(event.targetId, this.voice.engine.now) ?? Infinity;
@@ -5424,6 +5449,10 @@ export class GameRuntime {
       // my Gale lets go when its breath is drawn; one the server never took is let go of quietly
       // while the spell cools, whether its key would throw the gauntlet now (the hand free of the sword)
       const cooling = serverNow < (this.localAuth.spellReadyAt ?? 0) && !this.#inPractice();
+      if (this.fistWantedAt && serverNow >= this.fistWantedAt) {
+        const late = serverNow - this.fistWantedAt > 0.25;
+        if (late || this.weapon.canJab(undefined, { beside: combatActionPolicy(this.localAuth, serverNow).concurrent })) { this.fistWantedAt = null; if (!late && this.localAuth.alive && !shieldInHand(this.localAuth)) this.input.cast(); }
+      }
       const fistReady = cooling && !combatActionPolicy(this.localAuth, serverNow).concurrent && this.weapon.canJab();
       this.hud.setFistReady?.(fistReady);
       this.touch?.setFistReady(fistReady);

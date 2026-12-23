@@ -7,6 +7,8 @@ import { normalizePreparedSpells } from '../../shared/src/preparedSpells.mjs';
 import { createEdgeOfVictoryState, edgeCollectSpells } from '../../shared/sim/edgeOfVictory.mjs';
 import { STANDING_GROUND } from '../../shared/worlds/standingGround.mjs';
 import { MOVEMENT } from '../../shared/src/movement.mjs';
+import { createSoFistication, mountSoFistication, soFistEntry } from '../../shared/sim/soFistication.mjs';
+import { createBiByeLlista, mountBiByeLlista } from '../../shared/sim/biByeLlista.mjs';
 
 const TICK = 1 / 30;
 const WORLD = { id: 'bare', spawnPoints: [{ x: 0, y: 0, z: 0, yaw: 0 }], solids: [], floors: [{ id: 'f', center: [0, -0.05, 0], size: [200, 0.1, 200], y: 0 }], hazards: [], abyssY: -9 };
@@ -29,6 +31,11 @@ function duel({ spell = 'heater', d = 1.9, foe = 'fireball', side = 0, mode = 'F
   run(0.2);
   return { room, a, b, at, run, log, count: (type) => log.filter((e) => e.type === type).length };
 }
+const mountFleet = (room, driver, m, now) => {
+  const beside = m.class === 'so-fist-ication' ? { ...soFistEntry(m, room.world), y: 0 } : { x: m.x + 1.6, y: 0, z: m.z - 1.2 };
+  driver.position = { ...beside }; driver.grounded = true;
+  return m.class === 'so-fist-ication' ? mountSoFistication(room, m, driver, now) : mountBiByeLlista(m, driver, now);
+};
 const swing = (d, sec = 0.6) => { beginAttack(d.room, 'a', d.at.now); d.run(0.1); endAttack(d.room, 'a', d.at.now, d.at.now); d.run(sec); };
 
 test('a raised shield takes a blow from ahead whole, and its knight none of it', () => {
@@ -208,4 +215,68 @@ test('Edge of Victory: both lie about on the great field; taken whole, kept over
   assert.equal(k.shield, null, 'and with it goes the broken one');
   k.actorKind = 'bot';
   assert.ok(stand(k, 'pavise').available);
+});
+
+test('his shield gone, the hand under it fights: jab, hook, uppercut, short of the sword\'s worth; faster and harder in Spells & Chivalry, beside the sword', () => {
+  const series = (chivalry) => {
+    const d = duel({ d: 1.4 });
+    d.b.shield.state = 'broken'; d.a.health = 1000;
+    if (chivalry) d.b.ultimateState = { id: 'chivalry', phase: 'active', until: 1e6, at: d.at.now };
+    d.room.world = WORLD;
+    const blows = [];
+    const from = d.at.now;
+    while (blows.length < 3 && d.at.now < from + 4) {
+      d.a.position = { x: 0, y: 0, z: -1.4 }; d.a.velocity = { x: 0, y: 0, z: 0 }; d.a.impulse = { x: 0, z: 0 };
+      const n = d.log.length;
+      tryCastOrGauntlet(d.room, 'b', { x: 0, y: 0, z: -1 }, d.at.now);
+      d.run(TICK);
+      blows.push(...d.log.slice(n).filter((e) => e.type === 'gauntletHit').map((e) => e.blow));
+    }
+    return { blows, sec: d.b.gauntletReadyAt - from, hurt: 1000 - d.a.health, d };
+  };
+  const plain = series(false), knightly = series(true);
+  assert.deepEqual(plain.blows, ['jab', 'hook', 'upper']);
+  assert.deepEqual(knightly.blows, ['jab', 'hook', 'upper']);
+  assert.ok(knightly.sec < plain.sec && knightly.hurt > plain.hurt, `${plain.hurt} in ${plain.sec.toFixed(2)} s, ${knightly.hurt} in ${knightly.sec.toFixed(2)} s`);
+  // (the sword's own rate, held: about thirty-five a second)
+  assert.ok(plain.hurt / plain.sec < 28, `${plain.hurt / plain.sec}`);
+  // too long between, and it starts over
+  const d = plain.d; d.run(2);
+  tryCastOrGauntlet(d.room, 'b', { x: 0, y: 0, z: -1 }, d.at.now);
+  assert.equal(d.b.gauntlet.step, 0);
+});
+
+test('with the pavise set down and out of reach, its key is a fist, not another ward on it', () => {
+  const d = duel({ spell: 'pavise', d: 12 });
+  tryCastOrGauntlet(d.room, 'b', { x: 0, y: 0, z: -1 }, d.at.now); d.run(0.5);
+  assert.equal(d.b.shield.state, 'planted');
+  d.b.position = { x: 0, y: 0, z: 6 };
+  tryCastOrGauntlet(d.room, 'b', { x: 0, y: 0, z: -1 }, d.at.now);
+  assert.ok(d.b.gauntlet?.bare);
+  assert.equal(d.b.shield.steel, null);
+});
+
+test('a pavise set down in a siege machine\'s way stops it, fouls its wheels, and gives way in the end; its own side\'s is no harm to it', () => {
+  const crush = (kind, make, mine = false) => {
+    const d = duel({ spell: 'pavise', d: 40 });
+    tryCastOrGauntlet(d.room, 'b', { x: 0, y: 0, z: -1 }, d.at.now); d.run(0.4);
+    d.b.position = { x: 8, y: 0, z: 8 };
+    const m = make({ id: 'm', x: 0, y: 0, z: -14, heading: Math.PI, baseYaw: Math.PI });
+    d.room.machines = new Map([['m', m]]);
+    const driver = d.room.players.get(mine ? 'b' : 'a');
+    assert.ok(mountFleet(d.room, driver, m, d.at.now), `${kind} is boarded`);
+    const plateZ = d.b.shield.body.position.z;
+    let furthest = -Infinity;
+    for (let i = 0; i < 30 * 20; i += 1) { driver.input = { forward: 1, right: 0, yaw: Math.PI, pitch: 0 }; d.run(TICK); if (d.b.shield.state === 'planted') furthest = Math.max(furthest, m.z); }
+    return { d, m, plateZ, furthest };
+  };
+  for (const [kind, make] of [['ram', createSoFistication], ['ballista', createBiByeLlista]]) {
+    const { d, m, plateZ, furthest } = crush(kind, make);
+    assert.ok(d.count('siegeChocked') >= 1, `${kind} is chocked`);
+    assert.equal(d.b.shield.state, 'broken', `${kind} breaks it in the end`);
+    assert.ok(furthest < plateZ, `${kind} does not pass it while it stands`);
+    assert.ok(m.chock.until > 0);
+  }
+  const own = crush('ram', createSoFistication, true);
+  assert.equal(own.d.b.shield.health, 220);
 });

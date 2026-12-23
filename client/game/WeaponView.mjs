@@ -60,8 +60,8 @@ import { FP_VORTEX, vortexSpinPose, vortexStartupPose } from './fpVortex.mjs';
 import { ULTIMATES } from '../../shared/src/ultimates.mjs';
 import { LocalSwordChain } from './localSwordChain.mjs';
 import { CHIVALRY_CHAIN, MELEE_CONTACT, SWORD_STRIKE_TIMES, strikeKind, strikeSpan } from '../../shared/src/combat.mjs';
-import { GAUNTLET } from '../../shared/src/gauntlet.mjs';
-import { jabKick, jabTarget } from './gauntletJab.mjs';
+import { FISTS, fistBlow, GAUNTLET } from '../../shared/src/gauntlet.mjs';
+import { fistPose, jabKick, jabTarget } from './gauntletJab.mjs';
 import { createSteelSheen } from './steelSheen.mjs';
 import { easeSpellHand, spellHandTurns } from './spellHand.mjs';
 import { createGaleOrb } from './galeOrb.mjs';
@@ -692,26 +692,33 @@ export class WeaponView {
   /** Whether a spell gathering or the fist going out has the hands (a held Attack or Guard waits for them, as on the
    * server: heldActions.mjs). */
   handsBusy(now = this.now()) {
-    return !this.castReleased || now < this.jabAt + GAUNTLET.startup;
+    return !this.castReleased || now < this.jabAt + (this.fist?.startup ?? GAUNTLET.startup);
   }
 
   /** Whether the magic hand is free for the gauntlet: the sword does not have it, and the last blow is over. */
-  canJab(now = this.now()) {
-    return !this.swordChain.busy(now) && now >= this.jabReadyAt && this.castReleased;
+  canJab(now = this.now(), { beside = false } = {}) {
+    return (beside || !this.swordChain.busy(now)) && now >= this.jabReadyAt && this.castReleased;
   }
 
   /**
    * The gauntlet strike (gauntletJab.mjs): the magic hand driven out. It ends a chain it is thrown from, and, as on
    * the server, nothing attacks again before its recovery is over.
    */
-  jab() {
+  jab({ bare = false, beside = false } = {}) {
     this.revealHand({ quick: true });
     const now = this.now();
-    if (this.swordChain.active) this.cancelAttack();
+    const step = bare && now < (this.fists?.until ?? -Infinity) ? this.fists.step : 0;
+    const blow = fistBlow({ bare, step, chivalry: beside });
+    if (this.swordChain.active && !beside) this.cancelAttack();
+    this.fistFrom = bare && this.fist ? fistPose(this.fist.id, now - this.jabAt, this.fist.startup, 'first', this.fistFrom) : null;
+    this.fist = bare ? blow : null;
     this.jabAt = now;
-    this.jabReadyAt = now + GAUNTLET.startup + GAUNTLET.recovery;
+    this.jabReadyAt = now + blow.startup + blow.recovery;
+    if (bare) this.fists = { step: (step + 1) % FISTS.blows.length, until: this.jabReadyAt + FISTS.again };
+    if (beside) return blow;
     this.swordChain.restartAt = Math.max(this.swordChain.restartAt, this.jabReadyAt);
     this.guard = false;
+    return blow;
   }
 
   /** Where the magic hand's palm is in the world (null until the arms have loaded). */
@@ -1068,7 +1075,7 @@ export class WeaponView {
       this.productionInstance.showSorcery?.(!this.shieldState?.player?.shield);
       const swordOffhand = (1 - this.sorceryFreedom) * (1 - (onShield?.weight ?? 0));
       // or drives the gauntlet out (gauntletJab.mjs), the view nudged as it lands
-      const jab = jabTarget(timeSec - this.jabAt);
+      const jab = this.fist ? fistPose(this.fist.id, timeSec - this.jabAt, this.fist.startup, 'first', this.fistFrom) : jabTarget(timeSec - this.jabAt);
       const jabbed = jabKick(timeSec - this.jabAt);
       if (jabbed > 0) motion.camera.pitch -= 0.012 * jabbed;
       // the spell hand's fingers: drawn in as the spell gathers, flung open to throw it, a fist to clench, and closed
@@ -1076,7 +1083,7 @@ export class WeaponView {
       const onGrip = combo ? (combo.offHand?.weight ?? 0) * combo.weight * swordOffhand : 0;
       this.spellHand = easeSpellHand(this.spellHand, {
         open: gesture.thrust,
-        fist: Math.max(onShield ? 1 : 0, onGrip, clenchPulse(timeSec - this.clenchAt), 0.4 * gesture.draw),
+        fist: Math.max(onShield || (this.fist && jab) ? 1 : 0, onGrip, clenchPulse(timeSec - this.clenchAt), 0.4 * gesture.draw),
       }, dt);
       if (!this.castReleased && timeSec >= this.castStartedAt + this.castGather) {
         this.castReleased = true;

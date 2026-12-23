@@ -6,6 +6,7 @@
 import { GAME } from '../src/combat.mjs';
 import { STEEL, STEEL_DAMAGE_RANGES, steelMitigate } from '../src/steel.mjs';
 import { areAllies } from '../src/teams.mjs';
+import { SHIELD_CHOCK } from '../src/shield.mjs';
 import { RUPTURE, planRupture } from '../src/rupture.mjs';
 import { DRAG_OON_GEOMETRY, DRAG_OON_ID, DRAG_OON_KIND, DRAG_OON_TUNING } from '../src/dragOonConfig.mjs';
 import { selectedSiegeSkill } from '../src/siegeLoadout.mjs';
@@ -192,7 +193,7 @@ export function stepDragOon(room, m, dt, now, world = room.world) {
     const wheelsFailed = DRAG_OON_GEOMETRY.wheels.filter(w => (m.components?.[w.id]?.health ?? 1) <= 0).length;
     const driveAlive = (m.components?.Drive?.health ?? 1) > 0;
     const immobilised = wheelsFailed >= 6 || m.campFire?.active || m.raze?.phase === 'holding';
-    const driveScale = immobilised ? 0 : clamp((1 - wheelsFailed * 0.1) * (driveAlive ? 1 : 0.45), 0.35, 1);
+    const driveScale = immobilised ? 0 : clamp((1 - wheelsFailed * 0.1) * (driveAlive ? 1 : 0.45), 0.35, 1) * (now < (m.chock?.until ?? -Infinity) ? SHIELD_CHOCK.fouled.speed : 1);
 
     const forwardIn = pilot?.alive ? clamp(input.forward ?? 0, -1, 1) : 0;
     const rightIn = pilot?.alive ? clamp(input.right ?? 0, -1, 1) : 0;
