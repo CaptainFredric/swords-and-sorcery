@@ -54,7 +54,7 @@ test('Rotor destruction removes lift but leaves the apparatus and rider intact f
   m.rotorHP=0;
   step(room,m,3,75,{jump:true});
   assert.ok(m.y<altitude,'fall starts from physical height');
-  assert.equal(m.health,250);
+  assert.equal(m.health,300);
   assert.equal(operator.alive,true);
   assert.equal(m.rotorAngularVelocity>=0,true);
 });

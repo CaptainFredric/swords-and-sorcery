@@ -151,10 +151,10 @@ test('Bi-Bye-llista: its Skill goes again through the gate, but the real cooldow
  press();press();// prime, fire: a real use, a real cooldown
  const cooled=b.skill.readyAt;
  assert.ok(Math.abs(cooled-(1+24))<.05,'the ordinary 24 s');
- press();assert.equal(b.skill.phase,'primed','primed again through the gate');
+ assert.equal(b.skill.phase,'primed','the yard keeps it ready: primed again through the gate once the bow is drawn');
  assert.equal(b.skill.readyAt,cooled,'priming through the gate leaves the cooldown showing');
  press();assert.equal(b.skill.readyAt,cooled,'nor does firing through the gate start it over');
- wait(cooled-t+.5);press();press();
+ wait(cooled-t+.5);press();
  assert.ok(Math.abs(b.skill.readyAt-(t-1+24))<.05,'a use once it has run out starts a fresh one');
 });
 
@@ -173,4 +173,25 @@ test('Drag-oon: Steam the Team goes again through the gate in the yard, its real
    assert.equal(siegePracticeMarks({alive:true,operatingDragOonId:m.id},{mode:'PRACTICE',dragOon:m},2).steam,true,'the ∞ says so');
   }else assert.match(again.rejected,/cooling down/,'a bot keeps the real cooldown');
  }
+});
+
+test('the heavy bow answers as fast as the frost bow in the yard, bolt after bolt; under the real limits it does not',()=>{
+ const shots=(real)=>{
+  const room=new Room('P',{mode:'PRACTICE'});room.realSiegeLimits=real;
+  room.world={floors:[{id:'g',y:0,center:[0,-.1,0],size:[120,.2,120]}],solids:[],ramps:[],abyssY:-20};room.state='PLAYING';
+  const p=room.addPlayer({id:'op',token:'o',name:'op',siegeLoadout:{biBye:'boltToTheOccasion'}},0);
+  p.position={x:0,y:0,z:0};p.spawnProtectionUntil=0;
+  const b=room.biByeLlista=createBiByeLlista({id:'bow',x:0,y:0,z:0,baseYaw:0});
+  assert.ok(mountBiByeLlista(b,p,0));b.mode='DEPLOYED';b.deploymentSupported=true;
+  let t=0,fired=0;const step=()=>{t+=1/30;stepBiByeLlista(room,b,1/30,t);fired+=room.events.filter(e=>e.type==='siegeSkill'&&e.action==='released').length;room.events.length=0;};
+  applyRoomCommand(room,p,{type:'siegeSkill'},t);step();
+  for(let i=0;i<30*8;i++){
+   if(b.skill.phase==='primed')applyRoomCommand(room,p,{type:'siegeSkill'},t);
+   step();
+  }
+  return fired;
+ };
+ const yard=shots(false),match=shots(true);
+ assert.ok(match<=1,`a match: ${match} in eight seconds`);
+ assert.ok(yard>=5,`the yard: ${yard} in eight seconds`);
 });

@@ -412,7 +412,7 @@ test('Late committed Valkyrie deteriorates in BOTH turning and upward thrust',()
   assert.ok(earlyTurn>late.m.runTurnSpeed*4,'late yaw is much slower, not locked');
   assert.ok(late.m.runTurnSpeed>0&&late.m.runTurnSpeed<=.18+1e-6);
   assert.ok(earlyClimb>5&&late.m.velocity.y<0,'overheated rotor can no longer sustain a climb');
-  assert.ok(late.m.health<250,'dangerous deterioration still burns remaining hull');
+  assert.ok(late.m.health<300,'dangerous deterioration still burns remaining hull');
   assert.equal(late.m.terminalDive.resolved,false,'no artificial timed explosion');
 });
 test('Committed Valkyrie ascends on initial ground activation with matching pitch rules',()=>{

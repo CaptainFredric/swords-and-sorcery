@@ -55,8 +55,14 @@ export function biByeDamageFlash(b,id,now){
  if(!Number.isFinite(at)||now<at||now-at>=.22)return 0;
  return (1-(now-at)/.22)**2;
 }
+// The clear sight has two powers. 'zoom' (Shift and the view key, a swipe up) goes into it, then between them; the wheel
+// goes 'closer' and 'wider' a step at a time, and out of it again. A tap leaves it for the view it was entered from.
 export function biByeViewAction(state,action){
- if(action==='zoom')return state.view==='clear'?state:{view:'clear',returnView:state.view};
+ const clear=state.view==='clear',power=state.power??1;
+ if(['zoom','closer'].includes(action)&&!clear)return {view:'clear',returnView:state.view,power:1};
+ if(action==='zoom')return {...state,power:power>1?1:2};
+ if(action==='closer')return {...state,power:2};
+ if(action==='wider'&&(!clear||power>1))return clear?{...state,power:1}:state;
  return {view:state.view==='clear'?(state.returnView??'third'):state.view==='third'?'sight':'third'};
 }
 

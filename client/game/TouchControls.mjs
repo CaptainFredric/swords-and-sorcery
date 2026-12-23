@@ -1177,7 +1177,7 @@ export class TouchControls {
           this.buttons.siegeView.setAttribute('aria-label',onFoot
             ? `Spellblade view: ${onFootThirdPerson?'third person':'first person'}. Tap to switch.`
             : ram?'Change ram view':flight?'Change flying machine view':med?'Switch between third-person and gunner view'
-            :'Tap to change ballista view. Swipe up to zoom ahead of the bow. Tap again to return.');
+            :'Tap to change ballista view. Swipe up to zoom, and again to zoom closer. Tap to return.');
           if(!local.alive)this.viewGesture=null;
         }
         if (this.buttons.siegeWeapon) {

@@ -1,18 +1,19 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {clearOptics,sightPlanePoint,sightLimits,sightWeaponRay} from './biByeSight.mjs';
+import {SIGHT_POWERS,clearOptics,sightPlanePoint,sightLimits,sightWeaponRay} from './biByeSight.mjs';
 import {createBiByeLlista,getBiByeMuzzleDirection,getBiByeMuzzlePosition} from '../../shared/sim/biByeLlista.mjs';
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-6,`${a} vs ${b}`);
 test('CLEAR has consistent perspective magnification and blends both zoom and angular gain',()=>{
  for(const base of [65,78,100]){
   let v={blend:0};for(let i=0;i<60;i++)v=clearOptics(v.blend,base,true,1/60);
-  if(base===78)near(v.fov,48);
   near(Math.tan(v.fov*Math.PI/360)/Math.tan(base*Math.PI/360),v.gain);
-  assert.ok(v.fov<base&&v.gain>.45&&v.gain<.65);
+  assert.ok(v.fov<base&&Math.abs(v.gain-1/SIGHT_POWERS[0])<1e-9);
+  let c=v;for(let i=0;i<60;i++)c=clearOptics(c.blend,base,true,1/60,2);near(c.gain,1/SIGHT_POWERS[1]);assert.ok(c.fov<v.fov/1.9);
+  near(Math.tan(c.fov*Math.PI/360)/Math.tan(base*Math.PI/360),c.gain);
   const leaving=clearOptics(v.blend,base,false,1/60);assert.ok(leaving.fov>v.fov&&leaving.fov<base);
   for(let i=0;i<60;i++)v=clearOptics(v.blend,base,false,1/60);
   near(v.fov,base);near(v.gain,1);
  }
- const first=clearOptics(0,78,true,1/60);assert.ok(first.fov>65&&first.fov<78);
+ const first=clearOptics(0,78,true,1/60);assert.ok(first.fov>60&&first.fov<78);
 });
 test('straight muzzle ray projects against the actual camera aim plane without changing direction',()=>{
  const muzzle=[1,2,0],direction=[0,0,-1];

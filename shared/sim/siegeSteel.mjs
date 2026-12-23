@@ -41,12 +41,12 @@ export function operatedSiegeSteelMachine(room, p) {
 function parts(m, kind) {
   const all = [];
   if (kind === 'flight') {
-    all.push({ id: 'main', owner: m, key: 'health', maximum: m.maxHealth ?? 250, rank: 6 });
+    all.push({ id: 'main', owner: m, key: 'health', maximum: m.maxHealth ?? 300, rank: 6 });
     all.push({ id: 'rotor', owner: m, key: 'rotorHP', maximum: 100, rank: 0 });
-    all.push({ id: 'braceL', owner: m, key: 'braceLHP', maximum: 80, rank: 4 });
-    all.push({ id: 'braceR', owner: m, key: 'braceRHP', maximum: 80, rank: 4 });
+    all.push({ id: 'braceL', owner: m, key: 'braceLHP', maximum: 100, rank: 4 });
+    all.push({ id: 'braceR', owner: m, key: 'braceRHP', maximum: 100, rank: 4 });
   } else {
-    all.push({ id: 'hull', owner: m, key: 'health', maximum: m.maxHealth ?? (kind === 'bibye' ? 650 : kind === 'dragoon' ? 2200 : 1400), rank: 6 });
+    all.push({ id: 'hull', owner: m, key: 'health', maximum: m.maxHealth ?? (kind === 'bibye' ? 700 : kind === 'dragoon' ? 2200 : 1400), rank: 6 });
     for (const [id, c] of Object.entries(m.components ?? {})) {
       if (kind === 'ram' && id === 'Fist' && m.fistMounted === false) continue;
       const rank = /drive/i.test(id) ? 0 : (/fist|cannons/i.test(id) ? 1 : /stabilizer/i.test(id) ? 2 : /wheel/i.test(id) ? 3 : 4);

@@ -9,9 +9,9 @@ import {mitigateSiegeSteel,endSiegeSteel} from './siegeSteel.mjs';
 import {beginSiegeWreck} from './siegeWreck.mjs';
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const COMPONENTS={rotor:{hp:'rotorHP',max:100,steel:true},
-  braceL:{hp:'braceLHP',max:80,steel:true},
-  braceR:{hp:'braceRHP',max:80,steel:true},
-  main:{hp:'health',max:250,steel:false}};
+  braceL:{hp:'braceLHP',max:100,steel:true},
+  braceR:{hp:'braceRHP',max:100,steel:true},
+  main:{hp:'health',max:300,steel:false}};
 export const FIGHT_FLIGHT_COMPONENTS=Object.freeze(COMPONENTS);
 const rot=m=>({s:Math.sin(m.heading??0),c:Math.cos(m.heading??0)});
 function box(m,component,local,size,spin=0,material=component==='main'?'timber':'metal'){

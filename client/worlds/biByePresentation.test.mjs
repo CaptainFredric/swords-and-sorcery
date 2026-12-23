@@ -78,6 +78,10 @@ test('clear sight returns to the exact preceding view on the next tap',async()=>
   assert.equal(change(change(zoom,'zoom'),'tap').view,view);
  }
  assert.equal(change({view:'third'},'tap').view,'sight');
+ // two powers: the wheel steps in and out of them, the zoom key goes between them
+ let s={view:'third'};const seen=[];for(const step of ['closer','closer','closer','wider','wider','wider']){s=change(s,step);seen.push(s.view+(s.view==='clear'?s.power:''));}
+ assert.deepEqual(seen,['clear1','clear2','clear2','clear1','third','third']);
+ s=change(change({view:'sight'},'zoom'),'zoom');assert.equal(s.power,2);assert.equal(change(s,'zoom').power,1);assert.equal(change(s,'tap').view,'sight');
 });
 
 test('CLEAR hides only the loaded bolt for one local render and always restores authored state', async()=>{

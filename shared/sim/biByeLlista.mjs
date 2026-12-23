@@ -53,7 +53,7 @@ export const BI_BYE_LLISTA_CONFIG = Object.freeze({
   }),
 
   durability: Object.freeze({
-    maxHealth: 650,
+    maxHealth: 700,
     radius: 1.6,
     bounds: Object.freeze({ width: 2.46, height: 1.66, depth: 4.022 }),
     deployedBounds: Object.freeze({ width: 3.669, height: 1.66, depth: 4.022 }),

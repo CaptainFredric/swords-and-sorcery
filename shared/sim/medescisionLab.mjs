@@ -20,7 +20,7 @@ export function medescisionCommand(room, player, message, nowSec, deps = {}) {
   switch (message.action) {
     case 'spawn': {
       if (m) clearRiders(room, m, nowSec);
-      const spot = clearSpot(room, player);
+      const spot = clearSpot(room, deps.builder ?? player);
       if (!spot) return { rejected: 'No clear ground ahead for Medescision. Face open ground and try again.' };
       // (keep the selected model on rebuild while carrying the player's equipped Skill and infusions)
       const skill = message.skill ?? selectedSiegeSkill(player, 'medescision');

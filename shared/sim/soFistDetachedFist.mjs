@@ -22,7 +22,7 @@ import {skillOperator} from './siegeSkills.mjs';
 // against obstacles and actual bottom height against the ground.
 export const RAM_FIST=Object.freeze({speed:23,gravity:17,radius:.971,
   groundRadius:.6734,
-  falloffStart:12,falloffEnd:36,closeDamage:125,farDamage:55,
+  falloffStart:12,falloffEnd:36,closeDamage:140,farDamage:55,
   // Massive gauntlet: a blocked attack costs momentum, not the entire shot.
   actorRetention:.84,machineRetention:.72,wallSlide:.72,
   rollDrag:1.08,rollStop:.38,rollMinSpeed:1.1,groundBounce:.17,

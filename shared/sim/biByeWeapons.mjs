@@ -19,7 +19,7 @@ const event=(room,b,type,at,extra={})=>room.events?.push({type,ballistaId:b.id,a
 // gate, its clip retimed to it and its shading to match: practiceRecast.mjs. Anywhere else, the bow's own times)
 export function biByeCycle(room,b,operatorId=b?.operatorId){
  return practiceSiege(room,room?.players?.get?.(operatorId))
-  ?{recock:PRACTICE_SIEGE.gateSec,recovery:.15,reload:PRACTICE_SIEGE.gateSec}
+  ?{recock:PRACTICE_SIEGE.gateSec,recovery:.15,reload:PRACTICE_SIEGE.gateSec,shared:PRACTICE_SIEGE.gateSec}
   :{recock:BI_BYE_WEAPONS.upperRecock,recovery:BI_BYE_WEAPONS.recovery,reload:BI_BYE_WEAPONS.heavyReload};
 }
 function recockFrom(room,b,releasedAt,operatorId){const sec=biByeCycle(room,b,operatorId).recock;b.upperRecockSec=sec;return releasedAt+sec;}
@@ -226,6 +226,10 @@ export function interruptBiByeSupport(b,now=b.poseTime??0) {
 export function stepBiByeWeapons(room,b,dt,now,{shotI,shotII,coupledAim,targetAim}={}) {
   if(b.mode==='DESTROYED')return;
   if(b.sweep){b.pendingCoupledFromUpper=null;b.pendingVolley=null;}
+  if(b.primeAgainFor&&b.state==='LOADED'&&b.mainBoltLoaded&&!b.heavySkill){
+    const who=b.primeAgainFor;b.primeAgainFor=null;
+    if(b.operatorId===who&&!b.sweep&&!busy(b)&&b.skill?.id==='boltToTheOccasion'&&primeSiegeSkill(b,now,{gated:true}))skillEvent(room,b,now,'primed',{again:true});
+  }
   if(b.combinedUpperPendingAt!=null&&b.combinedUpperAim){b.upperYaw=b.combinedUpperAim.yaw;b.upperPitch=b.combinedUpperAim.pitch;}
   const op=room.players?.get(b.operatorId),input=op?.alive?op.input??{}:{};
   if(b.mode!=='DEPLOYED'&&b.weaponFocus!=='UPPER'){
@@ -250,7 +254,7 @@ export function stepBiByeWeapons(room,b,dt,now,{shotI,shotII,coupledAim,targetAi
       b.mainYaw=approach(b.mainYaw,target.yaw,BI_BYE_WEAPONS.turnRate*dt);b.mainPitch+=clamp(target.pitch-b.mainPitch,-BI_BYE_WEAPONS.turnRate*dt,BI_BYE_WEAPONS.turnRate*dt);
       if(now+1e-8>=pending.releaseAt&&Math.abs(wrapBiByeAngle(target.yaw-b.mainYaw))<.001&&Math.abs(target.pitch-b.mainPitch)<.001){
         b.firingOperatorId=pending.operatorId;shotII?.(room,b,{yaw:b.mainYaw,pitch:b.mainPitch},now);
-        biByeHeavySweepCommit(b,now);
+        biByeHeavySweepCommit(b,now,biByeCycle(room,b,pending.operatorId).shared);
         b.mainBoltLoaded=false;b.mainReleasedAt=now;b.firedAt=now;b.state='SPENT';
         b.mainSkillUntil=now+reloadFrom(room,b,now,pending.operatorId).recovery;
         // The second string is a follow-through of the ONE committed action.
@@ -264,6 +268,8 @@ export function stepBiByeWeapons(room,b,dt,now,{shotI,shotII,coupledAim,targetAi
           event(room,b,'bibyeCombinedCommitted',now,{operatorId:pending.operatorId,upperReleaseAt:b.combinedUpperPendingAt});
         }
         b.heavySkill=null;
+        // (the Practice Yard: Bolt to the Occasion stays ready, so the heavy bow goes on firing bolt after bolt)
+        b.primeAgainFor=!pending.fromSweep&&practiceSiege(room,room.players.get(pending.operatorId))?pending.operatorId:null;
         if(!pending.fromSweep)endSiegeSkill(b,now); // Spin cooldown already began at settle.
         // Selection of the current rider was deferred until the first
         // operator's irrevocable release finished. No cooldown reset.
@@ -390,7 +396,7 @@ export function stepBiByeWeapons(room,b,dt,now,{shotI,shotII,coupledAim,targetAi
     else if(b.upperReleasedAt!=null&&now+1e-8>=b.shotIIPendingAt){
       const releasedAt=b.shotIIPendingAt;
       shotII?.(room,b,b.committedAim,releasedAt);
-      biByeHeavySweepCommit(b,releasedAt);
+      biByeHeavySweepCommit(b,releasedAt,biByeCycle(room,b,b.firingOperatorId).shared);
       finishColdHowTouching(room,b,releasedAt,'boltII');
       b.shotIIPendingAt=Infinity;
       b.mainReleasedAt=releasedAt;b.mainBoltLoaded=false;b.state='SPENT';reloadFrom(room,b,b.firedAt,b.firingOperatorId);

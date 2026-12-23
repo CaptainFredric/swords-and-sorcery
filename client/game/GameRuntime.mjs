@@ -35,7 +35,7 @@ import { DRAG_OON_VERIFIED_SEAT_OFFSETS } from './dragOonCrewPoses.mjs';
 import {soFistOperator} from '../../shared/sim/soFistication.mjs';
 import { gestureMachines } from './spellbladeGestures.mjs';
 import { boxWorld } from '../../shared/src/orientedBox.mjs';
-import {clearOptics,sightPlanePoint,sightLimits,sightWeaponRay,sightScreenPoint} from './biByeSight.mjs';
+import {SIGHT_POWERS,clearOptics,sightPlanePoint,sightLimits,sightWeaponRay,sightScreenPoint} from './biByeSight.mjs';
 import { biByeViewAction } from '../worlds/biByePresentation.mjs';
 import { biByeConstrainAim, biByeRootFrame } from '../../shared/sim/biByeComponents.mjs';
 import { BiByeSound } from './sound/BiByeSound.mjs';
@@ -624,9 +624,13 @@ export class GameRuntime {
           return;
         }
         if(this.localAuth?.operatingRamId||this.localAuth?.operatingFightFlightId||this.localAuth?.aboardDragOonId){if(action==='siegeView')this.siegeView=this.siegeView==='third'?'sight':'third';return;}
-        const next=biByeViewAction({view:this.siegeView,returnView:this.siegeReturnView},action==='siegeZoom'?'zoom':'tap');
-        this.siegeView=next.view;this.siegeReturnView=next.returnView;
+        this.#siegeSight(action==='siegeZoom'?'zoom':'tap');
       }
+    };
+    // (the wheel at a ballista: closer, or back out)
+    this.input.onSiegeWheel=(closer)=>{
+      if(!this.localAuth?.alive||!this.localAuth?.operatingBallistaId||this.inspectionFree)return false;
+      this.#siegeSight(closer?'closer':'wider');return true;
     };
     this.input.onAimCancelled=()=>{
       if(this.siegeView==='clear'){this.siegeView=this.siegeReturnView??'third';this.siegeReturnView=undefined;}
@@ -4981,7 +4985,7 @@ export class GameRuntime {
       b = bRenderer?.presentationData ?? this.#siegeMachine(this.localAuth?.operatingBallistaId);
     }
     const mounted = this.localAuth?.alive && (this.localAuth?.operatingBallistaId||this.localAuth?.operatingRamId||this.localAuth?.operatingFightFlightId||drag) && b && b.mode !== 'DESTROYED';
-    const optics=clearOptics(this.clearBlend??0,this.view.fov,Boolean(mounted&&!ram&&!drag&&this.siegeView==='clear'&&this.input.enabled),dt);
+    const optics=clearOptics(this.clearBlend??0,this.view.fov,Boolean(mounted&&!ram&&!drag&&this.siegeView==='clear'&&this.input.enabled),dt,this.siegePower??1);
     this.clearBlend=optics.blend;
     this.input.aimGain=mounted&&!ram&&!drag&&this.input.enabled?optics.gain:1;
     if(optics.blend>0)this.#setFov(optics.fov);
@@ -5085,6 +5089,14 @@ export class GameRuntime {
     if (!mounted && this.siegeCamera.position.distanceTo(target) < .02 && this.siegeCamera.quaternion.angleTo(rotation) < .01) this.siegeCamera = null;
   }
 
+  // the ballista's view changed: its clear sight entered, stepped closer or wider, or left (biByePresentation.mjs)
+  #siegeSight(action) {
+    const was = { view: this.siegeView, power: this.siegePower ?? 1 };
+    const next = biByeViewAction({ view: this.siegeView, returnView: this.siegeReturnView, power: this.siegePower ?? 1 }, action);
+    this.siegeView = next.view; this.siegeReturnView = next.returnView; this.siegePower = next.power ?? 1;
+    if (next.view === 'clear' && (was.view !== 'clear' || was.power !== this.siegePower)) this.hud.flashText?.(`SIGHT ×${SIGHT_POWERS[this.siegePower - 1]}`, '', 500);
+  }
+
   #showBiByeSight(b){
     const upper=b.mode!=='DEPLOYED'||b.weaponFocus!=='MAIN',camera=this.camera;
     camera.updateMatrixWorld();
@@ -5103,7 +5115,7 @@ export class GameRuntime {
     const primary=project(upper?'conditioning':'siege');
     const secondary=!upper&&b.mainBoltLoaded!==false&&(b.coupling==='FIRING'||b.trackingSince!=null)?project('conditioning'):null;
     const limits=sightLimits({...b,...b.position},{yaw:this.input.yaw,pitch:this.input.pitch},upper);
-    this.hud.setBiByeSight({weapon:upper?'UPPER':'MAIN',primary,secondary,limits,limited:b.aimLimited,blend:this.clearBlend});
+    this.hud.setBiByeSight({weapon:upper?'UPPER':'MAIN',primary,secondary,limits,limited:b.aimLimited,blend:Math.min(1,this.clearBlend)});
   }
 
   #frame(nowMs) {

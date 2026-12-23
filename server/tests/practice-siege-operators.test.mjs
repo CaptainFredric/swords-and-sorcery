@@ -130,7 +130,7 @@ test('Competence settings change real decision cadence and aiming, not equipment
   times.push(a.siegeAi.nextThinkAt);
   assert.equal(f.maxFlightCharge,100);
   assert.ok(f.ammo>=0&&f.ammo<=18,'a skilled pilot uses finite ammunition');
-  assert.equal(f.health,250);
+  assert.equal(f.health,300);
  }
  assert.ok(times[0]>times[1]&&times[1]>times[2]);
 });

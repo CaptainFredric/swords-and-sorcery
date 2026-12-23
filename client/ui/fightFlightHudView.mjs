@@ -64,8 +64,8 @@ export function fightFlightHudView(player,snapshot,now,{bindings={},touch=false,
   else if (!supported && charge < 15) warning = 'LOW FLIGHT CHARGE';
   else if (m.crossbowAimLimited) warning = 'AIM OUTSIDE CROSSBOW ARC · MUZZLE PATH DIFFERS';
 
-  const hull = Math.max(0, Math.ceil(m.health ?? 250));
-  const maxHull = m.maxHealth ?? 250;
+  const hull = Math.max(0, Math.ceil(m.health ?? 300));
+  const maxHull = m.maxHealth ?? 300;
   const playerHealth = Math.max(0, Math.min(100, Math.ceil(player.health ?? 100)));
   const playerGuard = Math.max(0, Math.min(100, Math.ceil(player.guardStamina ?? 100)));
 

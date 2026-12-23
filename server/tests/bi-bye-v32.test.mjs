@@ -55,7 +55,7 @@ test('an ordinary Fireball directly collides with the visible cockpit backrest',
   p.spawnProtectionUntil = 0;
   applyRoomCommand(room, p, { type: 'cast', direction: { x: 1, y: 0, z: 0 } }, 1);
   for (let i = 0; i < 60; i++) stepRoom(room, 1 / 30, 1 + i / 30);
-  assert.ok(room.biByeLlista.health < 650, `Fireball passed through machine: ${room.biByeLlista.health}`);
+  assert.ok(room.biByeLlista.health < 700, `Fireball passed through machine: ${room.biByeLlista.health}`);
 });
 
 test('Practice reset cancels an unlaunched shot and clears the previous firing clock', () => {
