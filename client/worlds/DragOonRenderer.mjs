@@ -1,4 +1,4 @@
-// Production V4.2 renderer for DRAG-OON (master & LOD GLBs, debris kit preloader, isolated per-instance
+// Production V5.1 renderer for DRAG-OON (master, LOD & wreck GLBs, debris kit preloader, isolated per-instance
 // thermal materials, 4-layer Comp_* animation composition, procedural wheel/cannon articulation, and node queries).
 // Procedural geometry is retained strictly as a temporary loading / dev-failure fallback.
 import * as THREE from 'three';
@@ -9,10 +9,12 @@ import { MachineAnimationComposition } from './MachineAnimationComposition.mjs';
 import { DRAG_OON_GEOMETRY, DRAG_OON_TUNING } from '../../shared/src/dragOonConfig.mjs';
 import { dragOonCannonAngles } from '../../shared/sim/dragOonGeometry.mjs';
 import { SiegePoseMotion, lerp, lerpAngle } from './siegePoseMotion.mjs';
+import { DragOonRuin } from './dragOonRuin.mjs';
 
 export const DRAG_OON_ASSETS = Object.freeze({
-  master: '/client/assets/props/drag-oon/drag-oon-v4.2-master.glb?v=8c7c4dbbf08e4f86',
-  lod: '/client/assets/props/drag-oon/drag-oon-v4.2-lod.glb?v=6e810d89c94cac8e',
+  master: '/client/assets/props/drag-oon/drag-oon-v5.1-master.glb?v=0ef88e99f605fd27',
+  lod: '/client/assets/props/drag-oon/drag-oon-v5.1-lod.glb?v=66541d76c0fd7c58',
+  wreck: '/client/assets/props/drag-oon/drag-oon-v5.1-wreck.glb?v=0cc7dc75645ed425',
   debrisKit: '/client/assets/props/drag-oon/drag-oon-v4.2-debris-kit.glb?v=6aa8116ce52c611b',
 });
 
@@ -42,7 +44,7 @@ const ARMOR_MATERIALS = Object.freeze([
 const ASSET_CACHE = new Map();
 
 export function loadDragOonAsset(variant = 'master') {
-  const key = variant === 'lod' ? 'lod' : 'master';
+  const key = DRAG_OON_ASSETS[variant] ? variant : 'master';
   if (!ASSET_CACHE.has(key)) {
     const loader = new GLTFLoader();
     const promise = loader.loadAsync(appUrl(DRAG_OON_ASSETS[key]))
@@ -140,6 +142,7 @@ export class DragOonRenderer {
     this.hitFlashUntil = 0;
     this.steamBurstAt = -Infinity;
     this.motion = new SiegePoseMotion();
+    this.ruin = new DragOonRuin();
     this.presentationData = null;
     this.lastSteamSeqSeen = null;
     this.campBlend = 0;
@@ -153,7 +156,9 @@ export class DragOonRenderer {
     this._matrixDirty = true;
     this._flipYQuat = new THREE.Quaternion(0, 1, 0, 0);
 
-    this.#ensureVariantLoaded('master');
+    this.#ensureVariantLoaded('master').then((inst) => inst && loadDragOonAsset('wreck').then((asset) => {
+      if (!this.disposed) this.ruin.adopt(asset, inst.materialsByName, this.chassisPivot);
+    }));
     if (!this.preferMaster) this.#ensureVariantLoaded('lod');
   }
 
@@ -241,7 +246,7 @@ export class DragOonRenderer {
   #buildProductionInstance(asset) {
     // Rotate GLB +Z forward into Castleward's -Z forward vehicle local frame.
     const wrapper = everywhere(new THREE.Group());
-    wrapper.name = `DragOonV42_${asset.variant}`;
+    wrapper.name = `DragOonV51_${asset.variant}`;
     const model = asset.scene.clone(true);
     model.rotation.y = Math.PI;
     wrapper.add(model);
@@ -275,7 +280,7 @@ export class DragOonRenderer {
     });
 
     const comp = new MachineAnimationComposition(model, asset.animations);
-    const wheels = DRAG_OON_GEOMETRY.wheels.map(w => ({ id: w.id, node: nodes.get(w.id) ?? null }));
+    const wheels = DRAG_OON_GEOMETRY.wheels.map(w => ({ id: w.id, node: nodes.get(w.id) ?? null, rest: nodes.get(w.id)?.position.clone() ?? null }));
     const cannonMounts = {
       left: nodes.get('CannonMount_L') ?? null,
       right: nodes.get('CannonMount_R') ?? null,
@@ -618,8 +623,9 @@ export class DragOonRenderer {
     for (let i = 0; i < inst.wheels.length; i++) {
       const w = inst.wheels[i];
       if (!w.node) continue;
-      const hp = m.components?.[w.id]?.health ?? 1;
-      w.node.visible = hp > 0;
+      w.node.position.copy(w.rest);
+      // (a broken wheel is stuck where it buckled: dragOonRuin.mjs)
+      if (this.ruin.isBroken(w.id)) continue;
       // Inside math.PI Y-rotated GLB (+Z fwd, +X left), forward roll (-m.wheelRolls) rotates top forward (-Z -> -X?):
       // Positive X rotation moves +Y toward +Z (GLB forward), so +wheelRolls matches forward travel along -Z sim!
       w.node.rotation.x += m.wheelRolls?.[i] ?? 0;
@@ -655,6 +661,11 @@ export class DragOonRenderer {
       );
     }
 
+    // Landings and breakages, and the lean onto the wheels it has lost
+    const overpressure = brimming ? clamp((heat - DRAG_OON_TUNING.heatMax) / Math.max(1, DRAG_OON_TUNING.overpressureHeatMax - DRAG_OON_TUNING.heatMax), 0.2, 1) : 0;
+    const lean = this.ruin.layers(comp, inst.wheels, this.ruin.now, { overpressure });
+    if (inst.bodyNode && lean) inst.bodyNode.rotation.z -= clamp(lean, -3, 3) * 0.018;
+
     // Spec requirement: clamp grounded Suspension Body Y >= restY - 0.195 so additive vibration never breaks ground floor!
     if (inst.bodyNode && m.leap?.phase === 'charging' && !this.campBlend) {
       inst.bodyNode.position.y -= clamp(m.leap.charge ?? 0, 0, 1) * 0.095;
@@ -663,6 +674,7 @@ export class DragOonRenderer {
       inst.bodyNode.position.y = Math.max(inst.bodyRestY + DRAG_OON_GEOMETRY.campFireSettleY, inst.bodyNode.position.y);
     }
 
+    if (destroyed) comp.sample({ clip: 'Anim_AllAbort_Catastrophic_Rupture', time: (this.ruin.now - this.ruin.wreckAt) * 3 }, () => true, { weight: 1 });
     comp.end();
   }
 
@@ -714,7 +726,10 @@ export class DragOonRenderer {
     this.root.rotation.set(m.chassisPitch ?? 0, m.heading ?? 0, m.chassisRoll ?? 0);
 
     const destroyed = m.mode === 'DESTROYED' || m.health <= 0;
-    this.chassisPivot.rotation.z = destroyed ? 0.12 : 0;
+    this.ruin.follow(poseClock, m, dt, destroyed);
+    const wrecked = this.ruin.showWreck(poseClock);
+    // (no wreck to show yet: the hull heels over where it stands)
+    this.chassisPivot.rotation.z = destroyed && !this.ruin.wreck ? 0.12 : 0;
 
     // Select master vs LOD cleanly by camera distance & ensure requested variant loads async once
     const desired = this.#selectDesiredVariant(options.cameraPosition, m);
@@ -723,6 +738,7 @@ export class DragOonRenderer {
       this.#ensureVariantLoaded(desired);
     }
     const inst = this.#syncActiveVariant();
+    if (inst && wrecked) inst.wrapper.visible = false;
 
     if (inst) {
       this.chassisPivot.position.y = 0; // Suspension lowering owned cleanly by Comp_CampFire_Suspension_Stance
@@ -772,6 +788,7 @@ export class DragOonRenderer {
 
   dispose() {
     this.disposed = true;
+    this.ruin.dispose();
     this.root.removeFromParent();
     for (const inst of this.variantInstances.values()) {
       inst.wrapper.removeFromParent();

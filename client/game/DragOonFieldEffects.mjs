@@ -498,6 +498,26 @@ export class DragOonFieldEffects {
     this._pendingEvents.push(event);
   }
 
+  // a wreck smokes, and burns a while where its roof was
+  #smoulder(m, now, scale) {
+    this.wrecks ??= new Map();
+    if (!this.wrecks.has(m.id) || now < this.wrecks.get(m.id)) this.wrecks.set(m.id, now);
+    const left = 1 - (now - this.wrecks.get(m.id)) / 12;
+    if (left <= 0 || scale <= 0.01) return;
+    const c = Math.cos(m.heading ?? 0), s = Math.sin(m.heading ?? 0);
+    const at = (x, z) => ({ x: (m.x ?? 0) + x * c + z * s, z: (m.z ?? 0) - x * s + z * c });
+    if (Math.random() < 0.3 * scale * (0.35 + left)) {
+      const p = at(this.#jitter(0.8), this.#jitter(1.4));
+      this.smokePool.spawn({ ...p, y: (m.y ?? 0) + 2.1, vx: 0.35 + this.#jitter(0.2), vy: 1.5 + Math.random() * 0.8, vz: this.#jitter(0.25), life: 1.9 + Math.random() * 0.8, age: 0,
+        size0: 0.7, size1: 2.6, color0: ELEMENT_COLORS.smokeWarm, color1: ELEMENT_COLORS.smokeDark, brightness: 0.42, fadeIn: true });
+    }
+    if (left > 0.4 && Math.random() < 0.4 * scale) {
+      const p = at(this.#jitter(0.7), this.#jitter(1.2));
+      this.glowPool.spawn({ ...p, y: (m.y ?? 0) + 1.75, vx: this.#jitter(0.2), vy: 1.3 + Math.random(), vz: this.#jitter(0.2), life: 0.34 + Math.random() * 0.2, age: 0,
+        size0: 0.55, size1: 0.16, color0: ELEMENT_COLORS.fireHot, color1: ELEMENT_COLORS.fireDeep, brightness: 0.8 });
+    }
+  }
+
   #spawnDebrisKit(prefabName, opts) {
     const pool = this.debrisKitPools.get(prefabName);
     if (pool) {
@@ -1325,9 +1345,11 @@ export class DragOonFieldEffects {
       activeMachineIds.clear();
 
       for (const m of snapshot.machines ?? []) {
+        if (m?.kind === 'dragoon' && !m.retired && m.mode === 'DESTROYED') this.#smoulder(m, serverNow, this.#distScale(m, camPos) * budget);
         if (!m || m.kind !== 'dragoon' || m.retired || m.health <= 0 || m.mode === 'DESTROYED') continue;
         activeMachineIds.add(m.id);
         const st = this.#stateFor(m.id);
+        this.wrecks?.delete(m.id);
         const scale = this.#distScale(m, camPos) * budget;
         if (scale <= 0.01) continue;
 

@@ -4282,7 +4282,7 @@ for(const action of ['build','rebuild','dismantle'])$('#practice-'+action+'-biby
   if((machine==='so-fist-ication'||machine==='fight-and-flight'||machine==='drag-oon')&&action!=='dismantle'){
     preparingSiege=true;updateInspectionControls();$('#practice-siege-type').disabled=true;$('#practice-siege-status').hidden=false;$('#practice-siege-status').textContent='Preparing carriage…';
     const loaded=machine==='drag-oon'
-      ?await Promise.all([loadDragOonAsset('master'),loadDragOonDebrisKit()]).then(([m])=>Boolean(m))
+      ?await Promise.all([loadDragOonAsset('master'),loadDragOonDebrisKit(),loadDragOonAsset('wreck')]).then(([m])=>Boolean(m))
       :machine==='fight-and-flight'?await runtime.flightRenderer?.load():await runtime.world?.soFistication?.load(true);
     preparingSiege=false;$('#practice-siege-type').disabled=false;updateInspectionControls();
     if(latestSnapshot?.roomCode!==room||latestSnapshot?.mode!=='PRACTICE')return;
