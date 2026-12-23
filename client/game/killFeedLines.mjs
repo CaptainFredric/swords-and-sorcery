@@ -211,6 +211,7 @@ export const RULES = Object.freeze([
   rule('disaster.windblade', { sources: ['one_hit_of_wonders'], context: ['disaster-windblade'], kind: 'gale', shelf: 'disasters/disaster', when: 'Killed by a Disaster’s windblade.' }, ['@gale.away', '@gale.winded', '@gale.proportion']),
   rule('disaster.terminalFire', { sources: ['one_hit_of_wonders'], context: ['disaster-terminal-fire'], kind: 'fire', shelf: 'disasters/disaster', when: 'Killed by the last fire of a Disaster.' }, ['@fire.roasted', '@burn.down']),
   rule('disaster.groundFire', { sources: ['one_hit_ground_fire'], kind: 'fire', shelf: 'disasters/disaster', when: 'Burned by the ground a Disaster set alight.' }, ['@burn.down', '@dragoon.ruptured.oven']),
+  rule('disaster.delivery', { sources: ['one_hit_delivery'], kind: 'steel', shelf: 'disasters/disaster', when: 'Carried off on a Disaster’s wave to the explosion at the end of it.' }, ['@gale.away', '@steel.knocked']),
   rule('disaster.vortex', { sources: ['one_hit_vortex'], kind: 'gale', shelf: 'disasters/disaster', when: 'Killed by the wind of a Disaster.' }, ['@gale.winded']),
   rule('circle', { test: (e) => Boolean(e.abandonedCaptureCircle), example: { source: 'sword', abandonedCaptureCircle: true }, circleAside: true, shelf: 'remarkable/judgement', when: 'Leaving a capture circle to chase somebody, and being killed for it.', asks: 'Killed within about six seconds of leaving it.' },
     [['line', '{v} doesn\'t know how to stand in a circle']]),

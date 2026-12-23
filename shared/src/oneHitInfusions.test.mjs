@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {emptyInfusions,creditOneHitEncounter,oneHitCommit,oneHitForm,oneHitDamage,
   applyOneHitShaken,shakenSprintFactor,oneHitBacklashRemaining,oneHitTeleportDistance,normalizeInfusions,
-  ONE_HIT_PRESETS,oneHitSteelFloorActive,oneHitChargeIntent,oneHitGlide,oneHitChargingLightning} from './oneHitInfusions.mjs';
+  ONE_HIT_PRESETS,oneHitSteelFloorActive, oneHitWardLeft, ONE_HIT_WARD,oneHitChargeIntent,oneHitGlide,oneHitChargingLightning} from './oneHitInfusions.mjs';
 import { GAME } from './combat.mjs';
 import { RUPTURE } from './rupture.mjs';
 
@@ -93,17 +93,13 @@ test('Full Steel last-HP floor is exact, time-limited, shared by combat and HUD'
   assert.equal(oneHitSteelFloorActive(p,11),false);
 });
 
-test('Full Steel + Full Lightning gets one ordinary-duration HP floor while aiming, then loses it the instant it attacks',()=>{
+test('Steel in a Lightning charge is a ward and never a floor, held or released',()=>{
   const p={alive:true,ultimateState:{id:'one_hit_of_wonders',phase:'startup',
     preparedTiers:{steel:2,lightning:2,gale:2},startedAt:9,teleportHoldAt:9,commitAt:3600009}};
-  assert.equal(oneHitSteelFloorActive(p,9.7),true);
-  assert.equal(oneHitSteelFloorActive(p,10.5),true,
-    'Full Steel lasts beyond the initial brace when held Full Lightning is aiming');
-  assert.equal(oneHitSteelFloorActive(p,11.569),true,
-    'normal Full Steel 0.92s preparation + 1.65s active duration is preserved');
-  assert.equal(oneHitSteelFloorActive(p,11.57),false,
-    'Lightning cannot make 1-HP immunity outlast the ordinary 2.57-second clock');
-  assert.equal(oneHitSteelFloorActive(p,45),false,'charging for minutes never refreshes the Steel floor');
+  for(const at of [9.7,11.5,45])assert.equal(oneHitSteelFloorActive(p,at),false);
+  assert.equal(oneHitWardLeft(p),ONE_HIT_WARD.share[2],'whole for as long as nothing has struck it');
+  assert.equal(oneHitWardLeft({...p,ultimateState:{...p.ultimateState,wardSpentAt:12}}),0);
+  assert.equal(oneHitWardLeft({...p,ultimateState:{...p.ultimateState,preparedTiers:{steel:2}}}),0,'without Lightning it is the brace and the floor as ever');
   p.ultimateState.teleportReleased=true;p.ultimateState.commitAt=10.1;
   assert.equal(oneHitSteelFloorActive(p,10.1),false,
     'the moment Lightning is released, the charge-phase floor disappears');
@@ -121,7 +117,8 @@ test('A held Half Lightning aim cannot extend the Full Steel 1-HP floor indefini
   const p={alive:true,ultimateState:{id:'one_hit_of_wonders',phase:'startup',
     preparedTiers:{steel:2,lightning:1},startedAt:9,commitAt:10.75,
     partialLightningHoldAt:9,partialLightningReadyAt:9.36}};
-  assert.equal(oneHitSteelFloorActive(p,9.5),true,'finite early bracing is protected');
+  assert.equal(oneHitSteelFloorActive(p,9.5),false,'a ward, not a floor');
+  assert.equal(oneHitWardLeft(p),ONE_HIT_WARD.share[2]);
   assert.equal(oneHitSteelFloorActive(p,10),false,'holding longer does not extend Steel protection');
   p.ultimateState.partialLightningReleased=true;
   p.ultimateState.commitAt=10.2;
@@ -131,13 +128,13 @@ test('A held Half Lightning aim cannot extend the Full Steel 1-HP floor indefini
   assert.equal(oneHitSteelFloorActive(p,10.3),true,'the actual committed attack restores its intended protection');
 });
 
-test('held Lightning charges suppress Sprint and Jump without locking 360-degree aim',()=>{
+test('held Lightning charges suppress Sprint, not Jump, without locking 360-degree aim',()=>{
   const player={grounded:false,ultimateState:{id:'one_hit_of_wonders',phase:'startup',
     preparedTiers:{lightning:2,gale:2},teleportHoldAt:9,commitAt:3600009}};
   assert.equal(oneHitChargingLightning(player,10),true);
   const intent=oneHitChargeIntent({forward:1,right:1,sprint:true,jump:true,dash:true,yaw:4.5,pitch:-1.2});
   assert.equal(intent.sprint,false);
-  assert.equal(intent.jump,false);
+  assert.equal(intent.jump,true);
   assert.equal(intent.dash,false);
   assert.equal(intent.yaw,4.5);
   assert.equal(intent.pitch,-1.2);

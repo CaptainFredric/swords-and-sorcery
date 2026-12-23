@@ -127,7 +127,7 @@ export const ULTIMATES = Object.freeze({
   one_hit_of_wonders: Object.freeze({
     id: 'one_hit_of_wonders', label: 'All-Natural Disaster', short: 'Disaster',
     startupSec: 0.92, activeSec: 1.65, lockoutSec: 2.5,
-    startupMove: 0.35, startupStagger: 1.5,
+    startupMove: 0.35, startupStagger: 1.5, startupJump: true,
     recoverSec: 0.35, spin: false,
   }),
 

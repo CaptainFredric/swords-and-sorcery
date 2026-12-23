@@ -100,6 +100,7 @@ import { bellTollRecipe, gateRecipe, warDrumRecipe } from './sound/atmosphereRec
 import { DisasterSoundscape } from './sound/DisasterSoundscape.mjs';
 import { ULTIMATES, ultimateFor, ultimateStartup, ultimateWhirl, vortexAngle, vortexWindup } from '../../shared/src/ultimates.mjs';
 import { PROWESS } from '../../shared/src/prowess.mjs';
+import { carriedNow } from '../../shared/src/disasterCarry.mjs';
 import { oneHitGlide,oneHitChargingLightning,oneHitChargeIntent } from '../../shared/src/oneHitInfusions.mjs';
 import { frostSlowScale } from '../../shared/src/oneHitStatus.mjs';
 import { trailHoldScale } from '../../shared/src/oneHitTrail.mjs';
@@ -5474,7 +5475,7 @@ export class GameRuntime {
         : freelyCharging
           ? oneHitChargeIntent(wanted)
         : bracing
-          ? { ...wanted, forward: wanted.forward * bracing.startupMove, right: wanted.right * bracing.startupMove, jump: false, sprint: false }
+          ? { ...wanted, forward: wanted.forward * bracing.startupMove, right: wanted.right * bracing.startupMove, jump: Boolean(bracing.startupJump && wanted.jump), sprint: false }
           : crawlingOnly(this.localAuth, serverNow) ? crawlIntent(wanted)
           : whirl ? { ...wanted, sprint: false, crouch: false } : wanted;
       // ground an enemy's Sunder has torn, under my feet: no sprint while I stand on it (the host's word for it)
@@ -5536,6 +5537,11 @@ export class GameRuntime {
         if (this.localAuth.position) {
           this.localState.position = { ...this.localAuth.position };
         }
+      } else if (carriedNow(this.localAuth.waveCarry, serverNow)) {
+        // (on the edge of a Disaster's wave: where it has me, on with it between the host's words)
+        this.predictionHistory = [];
+        this.localState.position = carriedNow(this.localAuth.waveCarry, serverNow);
+        Object.assign(this.localState, { velocity: { x: 0, y: 0, z: 0 }, impulse: { x: 0, z: 0 }, sprinting: false, grounded: false });
       } else if (this.trialControlsLocked || this.localAuth?.hellpingCapturedBy || this.localAuth?.hellpingCarriedBy) {
         // (nor can a knight held in HELLping's hand walk his own view out of it)
         // Ceremonial pose belongs entirely to the server. Prediction cannot

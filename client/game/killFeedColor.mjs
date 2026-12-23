@@ -64,7 +64,7 @@ export const KILLFEED_SOURCE_TONES=Object.freeze({
   vortex:'gale',ember:'fire',vortexFire:'fire',vortexBlaze:'fire',
   'one_hit_of_wonders':'sword','one_hit_ground_fire':'fire',
   'one_hit_air_fire':'fire','one_hit_charge_fire':'fire',
-  'one_hit_lightning_ground':'lightning','one_hit_vortex':'gale',
+  'one_hit_lightning_ground':'lightning','one_hit_vortex':'gale','one_hit_delivery':'steel',
 });
 const hasOwn=(obj,key)=>Object.prototype.hasOwnProperty.call(obj,key);
 const isDisasterSource=(source,tiers)=>source==='one_hit_of_wonders'||

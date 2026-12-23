@@ -507,6 +507,7 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
         behavior:p.ultimateKnight.behavior,stages:{...p.ultimateKnight.stages}}:null,
       oneHitFrostSlow: p.oneHitFrostSlow ? { ...p.oneHitFrostSlow } : null,
       ...(p.oneHitTrailHold ? { oneHitTrailHold: { ...p.oneHitTrailHold } } : {}),
+      ...(p.waveCarry ? { waveCarry: { ...p.waveCarry } } : {}),
       oneHitFrozenUntil: p.oneHitFrozenUntil ?? -Infinity,
       ultimate: p.ultimate ?? null,
       ...(disasterWaves.has(p.id)?{oneHitWaveId:disasterWaves.get(p.id)}:{}),
@@ -516,6 +517,9 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
         ...(p.ultimateState.crouched ? { crouched: true } : {}),
         ...(p.ultimateState.oneHit ? { oneHit: { ...p.ultimateState.oneHit, tiers: { ...p.ultimateState.oneHit.tiers } } } : {}),
         ...(Number.isFinite(p.ultimateState.teleportHoldAt) ? { teleportHoldAt: p.ultimateState.teleportHoldAt } : {}),
+        ...(p.ultimateState.teleportReleased ? { teleportReleased: true } : {}),
+        ...(Number.isFinite(p.ultimateState.partialLightningHoldAt) ? { partialLightningHoldAt: p.ultimateState.partialLightningHoldAt, partialLightningReleased: Boolean(p.ultimateState.partialLightningReleased) } : {}),
+        ...(Number.isFinite(p.ultimateState.wardSpentAt) ? { wardSpentAt: p.ultimateState.wardSpentAt } : {}),
         ...(p.ultimateState.groundRelease ? { groundRelease: {...p.ultimateState.groundRelease} } : {}),
         ...(p.ultimateState.preparedTiers ? { preparedTiers:{...p.ultimateState.preparedTiers} } : {}),
         // (a Vortex: where its blade is, how fast it turns, and what the knight has steered it to)

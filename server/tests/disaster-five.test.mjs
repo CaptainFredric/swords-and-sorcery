@@ -44,14 +44,18 @@ test('it takes Full Lightning and Steel, and Half Steel rams half as hard', () =
   assert.equal(step({ lightning: 2 }, { b: { x: 3, z: 0 } }).of('b').health, 1000);
   const half = step({ lightning: 2, steel: 1 }, { b: { x: 3, z: 0 } }), full = step({ lightning: 2, steel: 2 }, { b: { x: 3, z: 0 } });
   assert.equal(1000 - half.of('b').health, STEP_RAM.damage / 2);
-  assert.equal(1000 - full.of('b').health, STEP_RAM.damage);
+  // (Full Steel brings them along instead, and it is the slam that has them)
+  assert.equal(full.said('stepRam').length, 0);
+  assert.deepEqual(full.said('oneHitCarried').map((e) => [e.targetId, e.by]), [['b', 'step']]);
+  assert.ok(1000 - full.of('b').health > 40);
+  assert.ok(full.of('b').position.x > 8, 'set down where he came out');
 });
 
 test('he goes through every one of them, once each, and throws them off the way to the side they stood on', () => {
-  const y = step({ lightning: 2, steel: 2 }, { b: { x: 2, z: .4 }, c: { x: 3.5, z: -.4 }, d: { x: 3, z: 3 } });
+  const y = step({ lightning: 2, steel: 1 }, { b: { x: 2, z: .4 }, c: { x: 3.5, z: -.4 }, d: { x: 3, z: 3 } });
   assert.deepEqual(y.said('stepRam').map((e) => e.targetId), ['b', 'c'], 'in the order he came to them');
   assert.ok(y.a.position.x > 8, 'and nobody stopped him');
-  assert.ok(y.of('b').impulse.z > 2 && y.of('c').impulse.z < -2, 'thrown apart');
+  assert.ok(y.of('b').impulse.z > 1 && y.of('c').impulse.z < -1, 'thrown apart');
   assert.equal(y.of('d').health, 1000);
   y.run(.5);
   assert.equal(y.said('stepRam').length, 2);
@@ -70,10 +74,46 @@ test('a Guard toward where he came from braces against it; a back does not; a wa
   assert.equal(met.said('stepRam')[0].guarded, true);
   assert.equal(met.of('b').health, 1000);
   assert.ok(met.of('b').guardStamina < 100);
-  assert.equal(step({ lightning: 2, steel: 2 }, { b: { x: 3, z: 0 } }, guard(-Math.PI / 2)).said('stepRam')[0].guarded, false);
+  assert.equal(step({ lightning: 2, steel: 1 }, { b: { x: 3, z: 0 } }, guard(-Math.PI / 2)).said('stepRam')[0].guarded, false);
   const wall = { ...world, solids: [{ id: 'w', center: [3, 1.5, .6], size: [2, 3, .1] }] };
-  assert.equal(step({ lightning: 2, steel: 2 }, { b: { x: 3, z: .95 } }).said('stepRam').length, 1);
-  assert.equal(step({ lightning: 2, steel: 2 }, { b: { x: 3, z: .95 } }, { terrain: wall }).said('stepRam').length, 0);
+  assert.equal(step({ lightning: 2, steel: 1 }, { b: { x: 3, z: .95 } }).said('stepRam').length, 1);
+  for (const steel of [1, 2]) {
+    const hidden = step({ lightning: 2, steel }, { b: { x: 3, z: .95 } }, { terrain: wall });
+    assert.equal(hidden.said('stepRam').length + hidden.said('oneHitCarried').length, 0);
+  }
+});
+
+test('Full Steel in the Gale wave takes whoever it strikes along to where it ends; a Guard is left behind', () => {
+  const y = yard({ gale: 2, steel: 2 }, { b: { x: 8, z: 0 }, c: { x: 12, z: .5 }, d: { x: 10, z: -.6 } });
+  Object.assign(y.of('d'), { yaw: Math.PI / 2, guarding: true, guardStartedAt: 0, input: { ...y.of('d').input, yaw: Math.PI / 2, guard: true } });
+  tryUltimate(y.room, 'a', y.now(), { held: true }); releaseOneHitCharge(y.room, 'a', y.now());
+  const seen = [];
+  for (let i = 0; i < 120 && !y.said('oneHitImpact').some((e) => e.form === 'aerial'); i += 1) {
+    y.run(DT);
+    const wave = y.room.oneHitWaves?.[0], b = y.of('b');
+    if (wave?.carried?.includes('b')) { seen.push(Math.hypot(b.position.x - wave.position.x, b.position.z - wave.position.z)); assert.ok(b.waveCarry); }
+  }
+  const end = y.said('oneHitImpact').find((e) => e.form === 'aerial').point;
+  assert.deepEqual(y.said('oneHitCarried').map((e) => e.targetId).sort(), ['b', 'c']);
+  assert.ok(seen.length > 5 && Math.max(...seen) < 1.6, 'on its edge all the way');
+  for (const id of ['b', 'c']) {
+    assert.ok(Math.hypot(y.of(id).position.x - end.x, y.of(id).position.z - end.z) < 2, id + ' was brought to it');
+    assert.equal(y.room.events.filter((e) => e.type === 'damage' && e.victimId === id && e.source === 'one_hit_of_wonders').length, 1);
+    assert.equal(y.room.events.filter((e) => e.type === 'damage' && e.victimId === id && e.source === 'one_hit_delivery').length, 1);
+    assert.equal(y.of(id).waveCarry, null);
+  }
+  assert.ok(y.of('d').position.x < 14, 'the one who guarded is shoved, not carried');
+  y.run(.4); assert.ok(y.of('b').position.x > end.x, 'and thrown on by it');
+});
+
+test('charging, he can leave the ground', () => {
+  for (const tiers of [{}, { lightning: 2 }, { gale: 2 }]) {
+    const y = yard(tiers, { b: { x: 40, z: 0 } });
+    tryUltimate(y.room, 'a', y.now(), { held: true }); y.run(.1);
+    y.a.input = { ...y.a.input, jump: true }; y.run(.2);
+    assert.ok(y.a.position.y > .5, JSON.stringify(tiers) + ' ' + y.a.position.y);
+    assert.equal(y.a.ultimateState.phase, 'startup');
+  }
 });
 
 test('Steel in the Gale wave carries off whoever it strikes, the harder for more of it', () => {

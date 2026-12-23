@@ -101,7 +101,7 @@ test('two real sockets see the same grounded Full Disaster: one decisive hit, it
     const peer=room.players.get(observer.playerId);
     player.position={x:0,y:0,z:0};player.grounded=true;player.velocity={x:0,y:0,z:0};
     // (just beyond the charge halo's reach, whose own small Fire contact would add to the decisive 85)
-    peer.position={x:0,y:0,z:-1.9};peer.spawnProtectionUntil=0;player.spawnProtectionUntil=0;
+    peer.position={x:0,y:0,z:-2.3};peer.spawnProtectionUntil=0;player.spawnProtectionUntil=0;
     peer.health=100;
     host.send({type:'practiceOneHit',action:'preset',preset:'full'});
     host.send({type:'input',yaw:0,pitch:0,forward:0,right:0});
