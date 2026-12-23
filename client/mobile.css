@@ -1051,6 +1051,7 @@ body.touch-layout-editor-open #practice-overlay {
 /* (lower down, under TOOLS, they open up and over instead, so the lower row stays clear of Crouch) */
 .touch-controls:has(.touch-practiceTools:not([hidden])) .touch-emote-choices { top: auto; bottom: 0; left: calc(100% + 10px); }
 .touch-emote-choices button { min-height: calc(44px * var(--s)); padding: 0 14px; border-radius: 6px; border: 1px solid rgba(232, 214, 170, .55); background: rgba(18, 14, 10, .94); color: #f2e6c8; font: 600 13px/1 Cinzel, Georgia, serif; letter-spacing: .08em; text-transform: uppercase; touch-action: manipulation; }
+.touch-emote-choices button:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .touch-emote-choices button:active { background: rgba(120, 32, 24, .9); }
 /* the choice under the finger (dragged onto, or pressed): gold, black letters */
 .touch-emote-choices button.selected { background: linear-gradient(180deg, #f0d48c, #c89a48); color: #0d0b08; border-color: #f6e2a8; box-shadow: 0 0 10px rgba(240, 200, 120, .45); }

@@ -221,6 +221,7 @@ export const VOICE_TAGS = Object.freeze({
   emoteBoast: { rank: 45, cry: true, about: 'an emote: a boast' },
   emoteThanks: { rank: 45, cry: true, about: 'an emote: thanks, after his fashion' },
   emoteLaugh: { rank: 45, cry: true, about: 'an emote: a laugh' },
+  emoteRefuse: { rank: 45, cry: true, about: 'an emote: a refusal, with the hand out (no; no closer)' },
   emotePardon: { rank: 45, cry: true, about: 'an emote: pardon, after his fashion (after you; excuse you)' },
   emoteRally: { rank: 45, cry: true, about: 'an emote: a rally, follow me' },
   slushEnd: { rank: 20, about: 'the menu round\'s Slush: the slush he made of a rival, scooped up and drunk (the take is the drinking)' },
@@ -1082,7 +1083,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
     id: 'distanceAdvice',
     text: 'Do not get too close! Do not get too far!',
     // (beside the Vortex's own noise, never in its place: one or the other, about as often)
-    trigger: 'vortexSpin', order: 1,
+    trigger: { vortexSpin: 1, emoteRefuse: 3 }, order: 1,
     priority: 'normal', rarity: 0.3, cooldown: 60,
     section: 'Battle & Abilities',
     credits: { title: 'Distance Advice', description: 'Occasionally as Blazing Vortex reaches full speed.', note: 'A compliant distance has not been supplied.' },
@@ -1798,7 +1799,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'notRightNow',
     text: 'Not right now. Thank you.',
-    trigger: { kill: 1, emotePardon: 1 },
+    trigger: { emoteRefuse: 1, kill: 1, emotePardon: 1 },
     boost: { victimSpoke: 5.0 },
     priority: 'high', rarity: 0.03, cooldown: 240,
     section: 'Kills & Triumphs',
@@ -1948,7 +1949,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'dontTouchBlades',
     text: 'Do not touch my blades.',
-    trigger: 'flightRotorHit',
+    trigger: { flightRotorHit: 1, emoteRefuse: 1 },
     priority: 'normal', rarity: 0.2, cooldown: 90,
     section: 'Battle & Abilities',
     credits: { title: 'Do Not Touch My Blades', description: 'Occasionally when an opponent makes contact with the spinning Fight-and-Flight rotor.', note: 'Personal property boundaries apply to spinning steel.' },

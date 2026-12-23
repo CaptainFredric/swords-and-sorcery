@@ -294,4 +294,5 @@ registry
   .defineAction({ id: emoteAction('laugh'), label: 'Emote: Laugh', group: 'Emotes', keys: [EMOTES[3].key] })
   .defineAction({ id: emoteAction('pardon'), label: 'Emote: Pardon', group: 'Emotes', keys: [EMOTES[4].key] })
   .defineAction({ id: emoteAction('rally'), label: 'Emote: Rally', group: 'Emotes', keys: [EMOTES[5].key] })
+  .defineAction({ id: emoteAction('refuse'), label: 'Emote: Refuse', group: 'Emotes', keys: [EMOTES[6].key] })
   .defineAction({ id: 'cycleSoundtrack', label: 'Cycle soundtrack', group: 'Interface', keys: [] });

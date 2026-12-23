@@ -36,4 +36,5 @@ export const EMOTE_REPLIES = Object.freeze({
   thanks: { branch: 'emoted-thanks', kind: 'emote:boast' },
   pardon: { branch: 'emoted-pardon', kind: 'refuse' },
   rally: { branch: 'emoted-rally', kind: 'yawn' },
+  refuse: { branch: 'emoted-refuse', kind: 'emote:challenge' },
 });

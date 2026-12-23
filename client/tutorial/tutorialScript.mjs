@@ -137,7 +137,7 @@ const segments = [
     // "You resemble me." is not left as something said: from "Likewise." on he is the Spellblade's reflection (step left
     // and he steps with you, turn your back and he turns his), and despises it. The exchange is had over that, on the move.
     id: 'introductions', chapter: 'introductions', permissions: SPRINT, checkpoint: true, presentation: 'flowing',
-    branches: ['emoted-laugh', 'emoted-boast', 'emoted-challenge', 'emoted-thanks', 'emoted-pardon', 'emoted-rally'],
+    branches: ['emoted-laugh', 'emoted-boast', 'emoted-challenge', 'emoted-thanks', 'emoted-pardon', 'emoted-rally', 'emoted-refuse'],
     entryCondition: 'rival-reached', completionCue: 'continue',
     scene: { enter: 'rival-idle', checkpoint: 'introductions', gates: ['rival-mirrored'] },
     beats: [
@@ -767,6 +767,7 @@ const branchDeclarations = {
     ['thanks', 'rival', 'Thank you for noticing!!', 'thank-noticing'],
     ['pardon', 'rival', 'That was not part of the terms', 'not-part-terms'],
     ['rally', 'rival', 'I give you permission to stop', 'permission-stop'],
+    ['refuse', 'rival', 'Halt! I tell you to halt!', 'halt-order'],
   ].map(([intent, speaker, line, take]) => [`emoted-${intent}`, {
     segment: 'introductions', chapter: 'introductions', triggerCue: `emoted-${intent}`, dialogueType: 'reaction',
     beats: [{ id: `emoted-${intent}`, speaker, line, recordingKey: `tutorial.${take}`, again: true }],
