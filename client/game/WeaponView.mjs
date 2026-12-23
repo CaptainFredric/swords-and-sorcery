@@ -1062,6 +1062,7 @@ export class WeaponView {
       this.sorceryFreedom = approach(this.sorceryFreedom ?? 0, !gesture.done || clenchPulse(timeSec - this.clenchAt) > 0 ? 1 : 0, dt / 0.1);
       // my shield (fpShield.mjs): the magic hand is on it, whatever the sword or a spell would have had it do
       const onShield = this.#shieldPose(timeSec, dt, Boolean(chain));
+      this.productionInstance.showSorcery?.(!this.shieldState?.player?.shield);
       const swordOffhand = (1 - this.sorceryFreedom) * (1 - (onShield?.weight ?? 0));
       // or drives the gauntlet out (gauntletJab.mjs), the view nudged as it lands
       const jab = jabTarget(timeSec - this.jabAt);

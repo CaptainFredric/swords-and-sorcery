@@ -1239,6 +1239,7 @@ export class RemotePlayers {
     if (thrown) plan.motion.extra = [...plan.motion.extra, ...thrown.turns];
     shell.visualInstance?.animator?.setCharacter?.(character);
     // the shield on his arm, where the rules have it (shieldView.mjs), and the magic arm brought to it
+    shell.visualInstance?.showSorcery?.(!pb.shield);
     if (pb.shield || shell.heldShield) {
       const held = shell.visualInstance?.animator?.root ?? null;
       if (shell.heldShield && shell.heldShield.parent !== held) { shell.heldShield.clear(); shell.heldShield = null; }
