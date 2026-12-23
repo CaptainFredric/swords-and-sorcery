@@ -444,7 +444,9 @@ export class TouchControls {
       if(action!=='practiceTools'&&Number.isFinite(btn.offsetTop)&&Number.isFinite(btn.offsetLeft)&&Number.isFinite(btn.offsetWidth)&&
          btn.offsetTop<64&&btn.offsetLeft<180)topLeftRight=Math.max(topLeftRight,btn.offsetLeft+btn.offsetWidth);
     }
-    hudEl.style.setProperty('--touch-health-left',Math.max(104,topLeftRight>0?Math.ceil(topLeftRight+10):104)+'px');
+    // (in a lesson there is no Scores button: the bars take its room)
+    const least=globalThis.getComputedStyle?.(this.buttons.scores)?.display==='none'?58:104;
+    hudEl.style.setProperty('--touch-health-left',Math.max(least,topLeftRight>0?Math.ceil(topLeftRight+10):least)+'px');
     if(!hudEl.ownerDocument||!this.safeArea?.getBoundingClientRect)return;
     this.lanes=layPhoneLanes({hud:hudEl,inset:this.safeArea,last:this.lanes??null,
       controls:[...shown.map(([,btn])=>btn),this.stickBase,this.flightRail]});

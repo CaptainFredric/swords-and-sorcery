@@ -134,31 +134,44 @@
 .tutorial-brand { margin: 10px 0; }
 .tutorial-brand h1 { color: #f1dfae; font-size: clamp(28px, 5.2cqw, 66px); line-height: 1.05; text-shadow: 0 2px 0 #3a120e, 0 6px 22px #000; }
 
-/* On touch, the conversation and the instruction are one column at the top centre (over the mode's label), as wide
-   as the room between the bars on the left and the options on the right; the thumbs' controls below stay clear. */
-.tutorial-lesson.tutorial-touch { --tutorial-stack-w: max(260px, min(420px, calc(100cqw - 2 * (var(--safe-l, 0px) + 264px)))); }
+/* On touch, everything said or asked is one column between the bars on the left and one small button on the right:
+   the objective, a slim line; the conversation; the instruction. The thumbs' controls below stay clear. */
+.tutorial-lesson.tutorial-touch { --tutorial-stack-w: min(470px, 100%); }
 .tutorial-lesson.tutorial-touch:not([hidden]):not(.tutorial-title):not(.tutorial-end) {
-  display: flex; flex-direction: column; align-items: center; gap: 6px; box-sizing: border-box;
-  padding-top: calc(var(--safe-t, 0px) + 6px);
+  display: flex; flex-direction: column; align-items: center; gap: 5px; box-sizing: border-box;
+  padding: calc(var(--safe-t, 0px) + 6px) calc(var(--safe-r, 0px) + 114px) 0 calc(var(--safe-l, 0px) + 222px);
 }
 .tutorial-touch:not(.tutorial-title):not(.tutorial-end) .tutorial-caption,
 .tutorial-touch:not(.tutorial-title):not(.tutorial-end) .tutorial-instruction {
   position: relative; left: auto; right: auto; top: auto; bottom: auto; transform: none;
   width: var(--tutorial-stack-w); min-width: 0;
 }
-.tutorial-touch .tutorial-transcript-open { min-height: 44px; font-size: 11px; padding: 10px 12px; }
+/* (nothing to score in a lesson: its button goes, and the bars move into its room) */
+.touch-ui:has(.tutorial-lesson.tutorial-touch:not([hidden])) .touch-scores { display: none; }
+.touch-ui:has(.tutorial-lesson.tutorial-touch:not([hidden])) .bottom-hud { left: var(--touch-health-left, calc(var(--safe-l) + 58px)); }
+.tutorial-touch-only { display: none; }
+.tutorial-touch .tutorial-transcript-open { display: none; }
 /* (the column covers the mode's label: it is not seen through the card, and is back when nothing is there) */
-.touch-ui:has(.tutorial-lesson.tutorial-touch:not([hidden]) :is([data-tutorial-caption], [data-tutorial-instruction]):not([hidden])) .match-info { visibility: hidden; }
-/* On touch, upper left bars and lower corner controls stay clear of gameplay captions. */
-/* (on touch it sits under the health and stamina bars, right of the left thumb's Sprint and Crouch) */
-.tutorial-touch .tutorial-objective { top: calc(var(--safe-t, 0px) + 82px); left: calc(var(--safe-l, 0px) + 104px); max-width: min(220px, 32cqw); padding: 5px 8px; }
-/* (beside the centre column, never under it) */
-.tutorial-touch:not(.tutorial-title):not(.tutorial-end) .tutorial-objective {
-  max-width: max(110px, min(220px, calc(50cqw - var(--tutorial-stack-w) / 2 - var(--safe-l, 0px) - 112px)));
+.touch-ui:has(.tutorial-lesson.tutorial-touch:not([hidden]) :is([data-tutorial-caption], [data-tutorial-instruction], [data-tutorial-objective]):not([hidden])) .match-info { visibility: hidden; }
+.tutorial-touch .tutorial-objective {
+  position: relative; top: auto; left: auto; max-width: 100%; box-sizing: border-box; padding: 3px 12px; border: 0;
+  background: linear-gradient(90deg, rgba(23, 20, 14, 0), rgba(23, 20, 14, .72) 12% 88%, rgba(23, 20, 14, 0)); text-align: center;
 }
-.tutorial-touch .tutorial-objective strong { font-size: 10px; }
-.tutorial-touch .tutorial-objective.tutorial-objective-compact { top: calc(var(--safe-t, 0px) + 80px); padding: 3px 7px; }
-.tutorial-touch .tutorial-options summary span { display: none; }
+.tutorial-touch .tutorial-objective small { display: none; }
+.tutorial-touch .tutorial-objective strong { margin: 0; font-size: 10.5px; line-height: 1.3; letter-spacing: .05em; color: #f0dcaa; }
+.tutorial-touch .tutorial-objective strong::before { content: "◆ "; color: #d9ab55; }
+/* one round button, the size of Pause's across the screen; its choices two by two under it */
+.tutorial-touch .tutorial-options, .tutorial-touch .tutorial-options[open] { width: auto; max-height: none; overflow: visible; border: 0; background: none; }
+.tutorial-touch .tutorial-top-controls { right: calc(var(--safe-r, 0px) + 64px); }
+.tutorial-touch .tutorial-options summary { position: relative; width: 40px; height: 40px; min-height: 0; padding: 0; border: 1px solid rgba(232, 214, 170, .4); border-radius: 50%; background: rgba(18, 14, 10, .62); }
+.tutorial-touch .tutorial-options summary::before { content: ""; position: absolute; inset: -6px; }
+.tutorial-touch .tutorial-options[open] summary { border: 1px solid #ac884d; background: rgba(120, 32, 24, .85); }
+.tutorial-touch .tutorial-options summary :is(span, i) { display: none; }
+.tutorial-touch .tutorial-options summary svg { display: block; width: 21px; height: 21px; fill: none; stroke: #f2e6c8; stroke-width: 1.7; stroke-linejoin: round; }
+.tutorial-touch .tutorial-options .tutorial-touch-only { display: block; }
+.tutorial-touch .tutorial-lesson-actions { position: absolute; right: -52px; top: 48px; width: min(236px, 34cqw); grid-template-columns: 1fr 1fr; padding: 6px; border: 1px solid #ac884d; background: rgba(36, 28, 23, .96); }
+.tutorial-touch .tutorial-lesson-actions button { min-height: 44px; padding: 4px 6px; font-size: 10.5px; line-height: 1.2; }
+.tutorial-options summary i { font-style: normal; }
 .tutorial-touch .tutorial-instruction { top: calc(var(--safe-t, 0px) + 90px); width: min(350px, calc(100cqw - 448px)); min-width: 180px; }
 .tutorial-touch .tutorial-instruction p { font-size: 12px; }
 .tutorial-touch.tutorial-reactive .tutorial-caption {
@@ -191,8 +204,9 @@
     width: auto; min-width: 0; max-height: calc(35cqh - 24px);
   }
   /* (upright: the column under the bars, the screen's width) */
-  .tutorial-lesson.tutorial-touch { --tutorial-stack-w: calc(100cqw - 32px); }
-  .tutorial-lesson.tutorial-touch:not([hidden]):not(.tutorial-title):not(.tutorial-end) { padding-top: 104px; }
+  .tutorial-lesson.tutorial-touch { --tutorial-stack-w: 100%; }
+  .tutorial-lesson.tutorial-touch:not([hidden]):not(.tutorial-title):not(.tutorial-end) { padding: 104px 16px 0; }
+  .tutorial-touch .tutorial-lesson-actions { width: 236px; }
   .tutorial-touch:not(.tutorial-title):not(.tutorial-end) .tutorial-caption { top: auto; }
   .tutorial-title .tutorial-caption { width: calc(100cqw - 32px); }
   .tutorial-end .tutorial-caption { top: 35%; }

@@ -53,6 +53,8 @@ export class TutorialView {
     this.continue.addEventListener('click', onContinue);
     this.back?.addEventListener('click', () => onBack());
     this.transcriptOpen?.addEventListener('click', () => this.openTranscript());
+    // (a phone has one small button for all of it: the transcript is the first thing in the options)
+    select('[data-tutorial-transcript-menu]')?.addEventListener('click', () => { this.options.open = false; this.openTranscript(); });
     select('[data-tutorial-transcript-close]')?.addEventListener('click', () => this.closeTranscript());
     this.optionalContinue.addEventListener('click', onOptionalContinue);
     this.practice.addEventListener('click', onPractice);
