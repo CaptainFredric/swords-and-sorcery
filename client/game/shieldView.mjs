@@ -2,8 +2,7 @@
 // broken). On the arm they stand where shared/src/shield.mjs puts them, the plate the rules ask about; the magic arm is
 // brought to the grip, not the other way about.
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { appUrl } from '../appUrl.mjs';
+import { forgeShield, shieldMaterial } from './shieldForge.mjs';
 import { SHIELDS, isShield, shieldHold, shieldInHand, shieldStance } from '../../shared/src/shield.mjs';
 import { steelStrength } from '../../shared/src/steel.mjs';
 
@@ -14,18 +13,11 @@ const FRAGMENTS = 9;
 const STEEL_TINT = new THREE.Color(0xb9cbe0), WHITE = new THREE.Color(0xffffff), WORN = new THREE.Color(0x8d8078);
 
 const models = new Map();
-/** The shield's model, once: { geometry, material, fragments: [{ geometry, at }] }, or null if it will not load. */
+/** The shield's model, made once: { geometry, material, fragments: [{ geometry, at }] }. */
 export function shieldModel(kind) {
   if (!models.has(kind)) {
-    models.set(kind, new Promise((resolve) => new GLTFLoader().load(appUrl(`/client/assets/props/shields/${kind}.glb`), (gltf) => {
-      let mesh = null;
-      gltf.scene.updateMatrixWorld(true);
-      gltf.scene.traverse((o) => { if (o.isMesh && !mesh) mesh = o; });
-      if (!mesh) return resolve(null);
-      const geometry = mesh.geometry.clone().applyMatrix4(mesh.matrixWorld);
-      geometry.computeBoundingSphere();
-      resolve({ geometry, material: mesh.material, fragments: fragmentsOf(geometry, SHIELDS[kind].height) });
-    }, undefined, () => resolve(null))));
+    const geometry = forgeShield(kind);
+    models.set(kind, Promise.resolve({ geometry, material: shieldMaterial(), fragments: fragmentsOf(geometry, SHIELDS[kind].height) }));
   }
   return models.get(kind);
 }
