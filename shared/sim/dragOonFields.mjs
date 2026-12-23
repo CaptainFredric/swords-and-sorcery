@@ -71,24 +71,36 @@ export function isPointSuppressedByDragOon(room, point, nowSec) {
   return false;
 }
 
-export function addSuppressionZone(room, m, center, nowSec, { radius = DRAG_OON_TUNING.flightLikeHell.scorchRadius, durationSec = DRAG_OON_TUNING.flightLikeHell.scorchDurationSec } = {}) {
-  room.dragOonSuppressionZones ??= [];
-  // Merge/refresh nearby zones from same machine to keep zone count strictly bounded.
-  const maxZones = DRAG_OON_TUNING.flightLikeHell.maxScorchZonesPerMachine;
-  const existing = room.dragOonSuppressionZones.find(
-    z => z.machineId === m.id && Math.hypot(z.center.x - center.x, z.center.z - center.z) < radius * 0.55 && Math.abs(z.center.y - center.y) < 1.8
-  );
-  if (existing) {
-    existing.bornAt = nowSec;
-    existing.expiresAt = Math.max(existing.expiresAt, nowSec + durationSec);
-    existing.radius = Math.max(existing.radius, radius);
-    return existing;
+/** What Flight Like Hell leaves on the ground from `height` metres up: { radius, seconds, intensity (1 low .. 0 high) }. */
+export function hellScorchFrom(height) {
+  const s = DRAG_OON_TUNING.flightLikeHell.scorch;
+  const up = clamp((height - s.low) / (s.high - s.low), 0, 1);
+  return { radius: s.lowRadius + (s.highRadius - s.lowRadius) * up, seconds: s.lowSec + (s.highSec - s.lowSec) * up, intensity: 1 - up };
+}
+
+/** Burns the ground at `center`. Nothing else's fire takes on it while it lasts (isPointSuppressedByDragOon). */
+export function addSuppressionZone(room, m, center, nowSec, { radius, seconds, intensity } = hellScorchFrom(0)) {
+  const zones = (room.dragOonSuppressionZones ??= []);
+  const { layerGain, layersPerSec, relayerSec, maxSec } = DRAG_OON_TUNING.flightLikeHell.scorch;
+  const lasting = (layers) => Math.min(maxSec, seconds * (1 + layerGain * (layers - 1)));
+  // Ground it has already burnt, at about this breadth, is burnt again: another layer for a fresh pass, or bit by bit
+  // while it stays. (A wide thin burn over a narrow deep one stays its own: the deep one outlasts it.)
+  let taken = null;
+  for (const z of zones) {
+    if (z.machineId !== m.id || Math.abs(z.center.y - center.y) > 1.8 || Math.abs(z.radius - radius) > 1.1) continue;
+    if (Math.hypot(z.center.x - center.x, z.center.z - center.z) > Math.min(z.radius, radius) * 0.6) continue;
+    const since = nowSec - z.touchedAt;
+    z.layers += since > relayerSec ? 1 : since * layersPerSec;
+    z.touchedAt = nowSec;
+    z.radius = Math.max(z.radius, radius);
+    z.intensity = Math.max(z.intensity, intensity);
+    z.expiresAt = Math.max(z.expiresAt, nowSec + lasting(z.layers));
+    taken ??= z;
   }
-  const sameMachineZones = room.dragOonSuppressionZones.filter(z => z.machineId === m.id);
-  if (sameMachineZones.length >= maxZones) {
-    const oldest = sameMachineZones[0];
-    const idx = room.dragOonSuppressionZones.indexOf(oldest);
-    if (idx >= 0) room.dragOonSuppressionZones.splice(idx, 1);
+  if (taken) return taken;
+  const own = zones.filter(z => z.machineId === m.id);
+  if (own.length >= DRAG_OON_TUNING.flightLikeHell.maxScorchZonesPerMachine) {
+    zones.splice(zones.indexOf(own.reduce((a, b) => (b.expiresAt < a.expiresAt ? b : a))), 1);
   }
   const zone = {
     id: `scorch:${m.id}:${++m.fieldSeq}`,
@@ -96,15 +108,47 @@ export function addSuppressionZone(room, m, center, nowSec, { radius = DRAG_OON_
     ownerId: m.operatorId ?? null,
     team: m.team ?? null,
     center: { x: center.x, y: center.y, z: center.z },
-    radius,
+    radius, intensity, layers: 1,
     bottomY: center.y - 1.5,
     topY: center.y + 2.8,
-    bornAt: nowSec,
-    expiresAt: nowSec + durationSec,
+    bornAt: nowSec, touchedAt: nowSec,
+    expiresAt: nowSec + lasting(1),
   };
-  room.dragOonSuppressionZones.push(zone);
+  zones.push(zone);
   room.events?.push({ type: 'dragOonScorchZone', machineId: m.id, zoneId: zone.id, center: zone.center, radius, expiresAt: zone.expiresAt, at: nowSec });
   return zone;
+}
+
+/** Embers let go from `from`, too high for the fire to reach the ground at `center`: they land in their own time. */
+export function dropHellEmbers(room, m, from, center, nowSec) {
+  const t = DRAG_OON_TUNING.flightLikeHell.embers, landsAt = nowSec + (from.y - center.y) / t.fallSpeed;
+  (room.dragOonEmbers ??= []).push({
+    id: `embers:${m.id}:${++m.fieldSeq}`, machineId: m.id, ownerId: m.operatorId ?? null, team: m.team ?? null,
+    center: { ...center }, fromY: from.y, radius: t.radius, bornAt: nowSec, landsAt, expiresAt: landsAt + t.lastSec, hitAt: {},
+    tiers: { ...(m.infusions?.tiers ?? {}) },
+  });
+}
+
+function stepHellEmbers(room, nowSec, machinesById) {
+  const t = DRAG_OON_TUNING.flightLikeHell.embers;
+  // (one fall of embers at a time on anyone, however many patches they stand in)
+  const stung = (room.dragOonEmberStingAt ??= {});
+  for (const e of room.dragOonEmbers) {
+    if (nowSec < e.landsAt) continue;
+    if (!e.landed) {
+      e.landed = true;
+      const m = machinesById.get(e.machineId);
+      if (m) addSuppressionZone(room, m, e.center, nowSec, { radius: e.radius, seconds: t.scorchSec, intensity: 0 });
+    }
+    for (const target of room.players.values()) {
+      if (!target.alive || target.operatingDragOonId === e.machineId || target.aboardDragOonId === e.machineId || sameTeam(room, e.ownerId, e.team, target)) continue;
+      if (Math.hypot(target.position.x - e.center.x, target.position.z - e.center.z) > e.radius || Math.abs(target.position.y - e.center.y) > 2) continue;
+      if (nowSec - (stung[target.id] ?? -Infinity) < t.tickSec - 1e-6) continue;
+      stung[target.id] = nowSec;
+      applyDamage(room, e.ownerId, target.id, t.damage, 'dragoon-flight-like-hell', nowSec, null, { ongoing: true, infusionTiers: e.tiers });
+    }
+  }
+  room.dragOonEmbers = room.dragOonEmbers.filter(e => nowSec < e.expiresAt);
 }
 
 /** Evaluates incoming projectile attenuation through Steel flames, Steel+Gale barricades, or Steel steam. */
@@ -304,6 +348,8 @@ export function stepDragOonFields(room, dt, nowSec, world = room.world) {
   if (room.dragOonRazeFields?.length) {
     room.dragOonRazeFields = room.dragOonRazeFields.filter(f => nowSec < f.expiresAt);
   }
+
+  if (room.dragOonEmbers?.length) stepHellEmbers(room, nowSec, machinesById);
 
   // 2. Advance & resolve Desolation Spray segments with travel/linger separation & spatial coalesce.
   if (room.dragOonFlames?.length) {

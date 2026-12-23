@@ -41,7 +41,7 @@ test('only a knight in the Practice Yard gets it: not a bot, not a match, not th
  assert.equal(practiceSiege({mode:'PRACTICE',realSiegeLimits:true},human),false);
 });
 
-test('Fight and Flight: an empty magazine keeps firing a bolt each gate, the count stays at 0, and refills once he lets go',()=>{
+test('Fight and Flight: an empty magazine keeps firing at the full rate, the count stays at 0, and refills once he lets go',()=>{
  const {room,p,m}=flightRig();
  m.ammo=0;m.ammoDebt=0;
  assert.equal(requestFightFlightFire(room,m,p,true,1),true);
@@ -49,8 +49,8 @@ test('Fight and Flight: an empty magazine keeps firing a bolt each gate, the cou
  assert.equal(shots(),1,'the first press fires on an empty magazine');
  let t=1;
  for(let i=1;i<=60;i++){t=1+i/30;stepFightFlightWeapons(room,m,1/30,t);assert.equal(m.ammo,0,'the count stays at nothing while he keeps firing');}
- // two seconds held: one bolt each 0.3 s gate (the repeater's own 7/s is faster), never more
- assert.ok(shots()>=6&&shots()<=8,`a bolt each gate through two seconds, not ${shots()}`);
+ // two seconds held: 7 a second, just as from a full magazine
+ assert.ok(shots()>=14&&shots()<=16,`the repeater's own rate through two seconds, not ${shots()}`);
  requestFightFlightFire(room,m,p,false,t);
  const stopped=shots();
  for(let i=1;i<=12;i++)stepFightFlightWeapons(room,m,1/30,t+i/30);

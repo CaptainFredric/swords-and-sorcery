@@ -41,7 +41,7 @@ export function recordUse(player, ability, nowSec, cooldownSec, practice, { read
 
 // The yard's siege machines (Bi-Bye-llista, Fight and Flight, Medescision, Drag-oon; So-fist-ication keeps its own
 // rhythm): an empty magazine, a reload or a Skill's cooldown never stops a knight practising with them. Its attack and
-// Skill go again through the same short gate, the real cooldowns still running and shown; ammunition and other stores
+// Skill go again through the same short gate (Fight and Flight's bolter at its own faster rate, never slowed), the real cooldowns still running and shown; ammunition and other stores
 // spent through the gate stay at nothing, and only begin to refill once he has stopped (refillAfterSec after the last
 // such use). A human operator in the Practice Yard only: a bot operator keeps real cooldowns, and a match never sees it.
 export const PRACTICE_SIEGE = Object.freeze({ gateSec: PRACTICE_RECAST.gateSec, refillAfterSec: 0.5 });

@@ -4,12 +4,13 @@
 import * as THREE from 'three';
 import { DRAG_OON_GEOMETRY, DRAG_OON_TUNING } from '../../shared/src/dragOonConfig.mjs';
 import { dragOonCannonRays } from '../../shared/sim/dragOonGeometry.mjs';
-import { ringRadiusAt } from '../../shared/sim/dragOonFields.mjs';
+import { hellScorchFrom, ringRadiusAt } from '../../shared/sim/dragOonFields.mjs';
 import { findSwordWorldHit, surfaceHeightAt } from '../../shared/src/collision.mjs';
 import { puffTexture, windStreakTexture, starTexture } from './softTextures.mjs';
 import { groundContactAt } from './groundContact.mjs';
 import { createScorchTrailTexture, interpolateScorchPoints, sampleExhaustSurfaceContact, SCORCH_MATERIAL_STYLES } from './dragOonScorch.mjs';
-import { Exhaust, FireBurst, GroundFire, fuelMesh } from '../worlds/fireKit.mjs';
+import { HellScorchGround } from './HellScorchGround.mjs';
+import { Exhaust, FireBurst, GroundFire, barrenGround, fuelMesh, setBarrenGround } from '../worlds/fireKit.mjs';
 import { loadDragOonDebrisKit } from '../worlds/DragOonRenderer.mjs';
 import { DragOonImpactEffects } from './dragOonImpactEffects.mjs';
 
@@ -410,6 +411,12 @@ export class DragOonFieldEffects {
       polygonOffsetUnits: -2,
     });
     this.scorchDecalPool = new InstancedParticlePool(this.group, this.scorchPlaneGeo, this.scorchDecalMat, 220);
+    // The ground Flight Like Hell and the Rite burn (walls and roofs they only mark), and the embers from high up
+    this.hellScorch = new HellScorchGround(this.group);
+    this.barren = (x, y, z) => this.hellScorch.barren(x, y, z, this._now);
+    setBarrenGround(this.barren);
+    this.emberPool = new InstancedParticlePool(this.group, this.quadGeo, this.sparkMat, 320);
+    this._embersSeen = new Set();
 
     // Crisp restrained aiming indicators for active Raze preparation ONLY (always readable while aiming)
     this.razeAimRingGeo = new THREE.RingGeometry(0.95, 1.0, 48);
@@ -984,8 +991,8 @@ export class DragOonFieldEffects {
         this.flights.delete(id);
         continue;
       }
-      // (as wide on the ground as it burns there: the host's cone, to its half-angle)
-      const splash = clamp(Math.tan(DRAG_OON_TUNING.flightLikeHell.coneHalfAngleDeg * Math.PI / 180) * f.reach, 1.5, 4.2);
+      // (as wide on the ground as it burns there: narrow from low down, wide from high up)
+      const splash = clamp(hellScorchFrom(f.reach).radius * 0.95, 1.5, 6);
       f.main.update({ age: f.age, level: f.level, from: f.from, way: f.way, reach: f.reach, lands: Boolean(f.contact), splash });
       const kick = f.level * Math.max(0, 1 - (serverNow - f.since) / FLIGHT_KICK);
       f.guns.forEach((gun, i) => {
@@ -1076,6 +1083,7 @@ export class DragOonFieldEffects {
         prev.decal.brightness = Math.max(0.35, prev.decal.brightness - 0.035);
         continue;
       }
+      if (contact.kind === 'floor' && this._hostScorch) { st.prevScorchHits[s] = null; continue; }
       const stamps = interpolateScorchPoints(dwell ? null : prev, contact, world, { spacing: 0.46, maxSteps: 8 });
       const baseSize = isRite ? 0.92 : 1.5; // (Flight Like Hell burns one broad track, from under the hull)
       for (const stamp of stamps) {
@@ -1108,6 +1116,27 @@ export class DragOonFieldEffects {
         st.prevScorchHits[s] = contact;
       }
     }
+  }
+
+  // Embers let go from too high for the fire to reach: each falls the whole way at the host's own pace, so where they
+  // are coming down is seen long before they land.
+  #dropEmbers(falls, now) {
+    for (const e of falls ?? []) {
+      if (this._embersSeen.has(e.id)) continue;
+      this._embersSeen.add(e.id);
+      const floor = (e.center.y ?? 0) + 0.08, speed = (e.fromY - floor) / Math.max(0.1, e.landsAt - e.bornAt), fallen = Math.max(0, now - e.bornAt) * speed;
+      for (let i = Math.round(30 * this.density); i > 0; i--) {
+        const a = Math.random() * TAU, r = Math.sqrt(Math.random()) * e.radius, y = e.fromY - fallen - Math.random() * speed * 0.5;
+        if (y <= floor) continue;
+        const life = (y - floor) / speed + 0.25 + Math.random() * 0.7, wide = 0.35 + 0.65 * (1 - (y - floor) / Math.max(1, e.fromY - floor));
+        this.emberPool.spawn({
+          x: e.center.x + Math.cos(a) * r * wide, y, z: e.center.z + Math.sin(a) * r * wide,
+          vx: Math.cos(a) * r * (1 - wide) / life + this.#jitter(0.5), vy: -speed, vz: Math.sin(a) * r * (1 - wide) / life + this.#jitter(0.5), swirl: this.#jitter(0.9), floorY: floor,
+          life, age: 0, size0: 0.34 + Math.random() * 0.2, size1: 0.16, fadePow: 7, color0: ELEMENT_COLORS.fireHot, color1: ELEMENT_COLORS.fire, brightness: 1.35,
+        });
+      }
+    }
+    if (this._embersSeen.size > 400) this._embersSeen = new Set((falls ?? []).map(e => e.id));
   }
 
   #syncRazeFires(fields, now, camPos) {
@@ -1273,6 +1302,8 @@ export class DragOonFieldEffects {
 
   update(snapshot, serverNow, dt = 1 / 60, resolveOrigin = null, world = null) {
     this._activeWorld = world;
+    this._now = serverNow;
+    this._hostScorch = Array.isArray(snapshot?.dragOonSuppressionZones);
     const safeDt = Math.max(0, Math.min(0.1, dt || 1 / 60));
     this._dt = safeDt;
     const camPos = this.camera?.position ?? null;
@@ -1553,12 +1584,23 @@ export class DragOonFieldEffects {
 
       // I. Severe Flight / Rite suppression scars (subtle ash wisps complementing nozzle-ray continuous scorch trails)
       const scorches = snapshot.dragOonSuppressionZones;
+      this.hellScorch.update(scorches, serverNow, world);
+      this.#dropEmbers(snapshot.dragOonEmbers, serverNow);
       if (scorches?.length) for (let i = 0; i < scorches.length; i++) {
         const sz = scorches[i];
         if (serverNow >= sz.expiresAt) continue;
         const sc = this.#distScale(sz.center, camPos) * budget;
         if (sc <= 0.01) continue;
         const rad = sz.radius ?? 5.2;
+        // (sparks off the melt while it is hot)
+        if (Math.random() < 0.05 * rad * sc * clamp((sz.expiresAt - serverNow) / 9, 0, 1)) {
+          const a = Math.random() * TAU, r = Math.sqrt(Math.random()) * rad * 0.8;
+          this.sparkPool.spawn({
+            x: sz.center.x + Math.cos(a) * r, y: (sz.center.y ?? 0) + 0.1, z: sz.center.z + Math.sin(a) * r,
+            vx: this.#jitter(0.5), vy: 0.9 + Math.random() * 1.1, vz: this.#jitter(0.5), swirl: this.#jitter(4), drag: 0.5,
+            life: 0.8 + Math.random() * 0.6, age: 0, size0: 0.13, size1: 0.03, color0: ELEMENT_COLORS.fireHot, color1: ELEMENT_COLORS.fireDeep, brightness: 1,
+          });
+        }
         if (Math.random() < 0.18 * sc) {
           const ang = Math.random() * Math.PI * 2;
           const dist = Math.sqrt(Math.random()) * rad * 0.75;
@@ -1583,6 +1625,7 @@ export class DragOonFieldEffects {
     this.glowPool.step(safeDt, camQuat);
     this.streakPool.step(safeDt, camQuat);
     this.sparkPool.step(safeDt, camQuat);
+    this.emberPool.step(safeDt, camQuat);
     this.debrisPool.step(safeDt, camQuat);
     this.scorchDecalPool.step(safeDt, camQuat);
     for (const pool of this.debrisKitPools.values()) pool.step(safeDt, camQuat);
@@ -1601,6 +1644,8 @@ export class DragOonFieldEffects {
     this.crossedStreakGeo.dispose();
     this.debrisGeo.dispose();
     this.scorchPlaneGeo.dispose();
+    this.hellScorch.dispose();
+    if (barrenGround() === this.barren) setBarrenGround(null);
     this.razeAimRingGeo.dispose();
     for (const fire of this.razeFires.values()) fire.dispose();
     for (const pool of this.razeFuel.values()) pool.material.dispose();
