@@ -32,6 +32,13 @@ export const FIRST_PERSON_OFF_ARM = Object.freeze({
   pole: Object.freeze([-0.55, -0.83, 0.05]), exactRoll: true,
 });
 
+// and the right hand with no sword in it (thrownSwordView.mjs), aimed as that hand is: by its fingers and its palm
+export const FIRST_PERSON_FREE_ARM = Object.freeze({
+  shoulder: 'upper_arm.R', elbow: 'forearm.R', elbowCap: 'elbow.R', wrist: 'hand.R', grip: 'hand.R',
+  aim: Object.freeze([0, 1, 0]), roll: Object.freeze([0, 0, 1]),
+  pole: Object.freeze([0.55, -0.83, 0.05]), exactRoll: true, alignForearmTwist: true, restWristTwist: 1.925315,
+});
+
 // the third-person Spellblade (menu flourishes): its blade (0.94 m) in the grip socket, the elbows out and down
 export const THIRD_PERSON_SWORD_ARM = Object.freeze({
   shoulder: 'upper_arm.R', elbow: 'forearm.R', wrist: 'hand.R', grip: 'socket_sword',

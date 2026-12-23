@@ -104,9 +104,10 @@ test('Armory facts derive All-Natural Disaster and Line of Conduct values from t
   assert.match(gale.facts, /shove to 11m/);
 });
 
-test('the longsword is the weapon and both Sword Techniques are equippable', () => {
+test('the longsword is the weapon and every Sword Technique is equippable', () => {
   const view = armoryView('fireball', 'sunder', 'rigid_riposte');
-  assert.equal(view.techniques.length, 2);
+  assert.deepEqual(view.techniques.map((t) => t.id), ['rigid_riposte', 'whirl_wind', 'to_the_point']);
+  assert.ok(view.techniques.every((t) => t.status === 'AVAILABLE' && !t.disabled));
   assert.match(view.blade.name, /longsword/i);
   assert.match(view.blade.facts, /Three-strike combo/);
 

@@ -162,3 +162,12 @@ test('it hurts a siege machine and glances off; a new life has a new sword; ever
   killPlayer(g.room, 'a', 'b', 'fireball', g.at.now); g.run(3.5);
   assert.equal(g.a.alive, true); assert.equal(swordInHand(g.a), true);
 });
+
+test('Spells & Chivalry without the sword is fists too, faster and harder: a press kept through its brace is no cut', () => {
+  const g = duel({ d: 1.6 }); g.a.looseSword = { state: 'lost', backAt: 1e9, body: null }; g.a.ultimate = 'chivalry'; g.a.prowess = 100;
+  tryUltimate(g.room, 'a', g.at.now); g.run(0.1);
+  pressButton(g.room, 'a', 'attack', true, g.at.now); beginAttack(g.room, 'a', g.at.now);
+  g.run(2.2, () => { g.b.position = { x: 0, y: 0, z: -1.6 }; g.b.health = 100; assert.equal(g.a.attackActive, false); });
+  const blows = g.log.filter((e) => e.type === 'gauntletStrike');
+  assert.ok(blows.length >= 3 && blows.every((e) => e.chivalry), `${blows.length}`);
+});

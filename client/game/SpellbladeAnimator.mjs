@@ -249,13 +249,19 @@ export class SpellbladeAnimator {
     this.shieldArm = target ?? null;
   }
 
+  /** The right arm the same way: the one that throws his sword, and what it does without it (thrownSwordView.mjs). */
+  setFreeArm(target) {
+    this.freeArm = target ?? null;
+  }
+
   #holdShield() {
-    const target = this.shieldArm;
-    if (!target) return;
+    const target = this.shieldArm, free = this.freeArm;
+    if (!target && !free) return;
     this.root.updateMatrixWorld(true);
     _rootInv.copy(this.root.matrixWorld).invert();
     this.root.getWorldQuaternion(_rootQuatInv).invert();
-    solveArm(this.characterApi, { ...GESTURE_ARMS.L, pole: target.pole ?? SHIELD_ARM_POLE }, target, target.weight);
+    if (target) solveArm(this.characterApi, { ...GESTURE_ARMS.L, pole: target.pole ?? SHIELD_ARM_POLE }, target, target.weight);
+    if (free) solveArm(this.characterApi, { ...GESTURE_ARMS.R, pole: free.pole ?? GESTURE_ARMS.R.pole }, free, free.weight);
   }
 
   #restoreCharacter() {

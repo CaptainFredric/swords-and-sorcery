@@ -22,7 +22,7 @@ import { resolveFirstPersonAnimationPlan, swordPresentationTime } from './spellb
 import { FIRST_PERSON_WEAPON_SCALE, resolveWeaponPose } from './weaponPose.mjs';
 import { FP_MOTION, FirstPersonMotion } from './firstPersonMotion.mjs';
 import { DRAW_END, REST_EDGE_TURN, blendPoses, comboPose, counterRotations, drawPose, poseThirdCutForearm, recoveryPose, slamAgainPose, slamPose, swordRecoveryDuration } from './fpSlash.mjs';
-import { FIRST_PERSON_OFF_ARM, FIRST_PERSON_SWORD_ARM, solveArm, solveSwordArm } from './swordArmIK.mjs';
+import { FIRST_PERSON_FREE_ARM, FIRST_PERSON_OFF_ARM, FIRST_PERSON_SWORD_ARM, solveArm, solveSwordArm } from './swordArmIK.mjs';
 import { guardTargets } from './fpGuardPose.mjs';
 import { riposteView, whirlView } from './techniqueMotion.mjs';
 import { mixSwordArm, riposteFirstPersonPose, steadyRiposteForearm } from './fpTechniques.mjs';
@@ -62,6 +62,8 @@ import { LocalSwordChain } from './localSwordChain.mjs';
 import { CHIVALRY_CHAIN, MELEE_CONTACT, SWORD_STRIKE_TIMES, strikeKind, strikeSpan } from '../../shared/src/combat.mjs';
 import { FISTS, fistBlow, GAUNTLET } from '../../shared/src/gauntlet.mjs';
 import { fistPose, jabKick, jabTarget } from './gauntletJab.mjs';
+import { drawArm, emptyHand, emptyOffHand, rightFist } from './thrownSwordView.mjs';
+import { fistHand, throwDraw } from '../../shared/src/thrownSword.mjs';
 import { createSteelSheen } from './steelSheen.mjs';
 import { easeSpellHand, spellHandTurns } from './spellHand.mjs';
 import { createGaleOrb } from './galeOrb.mjs';
@@ -616,6 +618,33 @@ export class WeaponView {
   /** My sword by its blade, the hilt out in front (looseSword.mjs), 0..1. */
   setReversed(share) { this.productionInstance?.animator?.swordHold?.reverse(share); }
 
+  // To the Point (thrownSwordView.mjs): the sword over my shoulder while the throw is drawn, gone once it is thrown, and
+  // what my right hand does until I have it again. { arm (the sword's), hand (the empty hand's), off, weight } or null
+  #thrownPose(timeSec, dt) {
+    const player = this.combatPlayer, held = this.thrown ??= { weight: 0, guard: 0, gone: false, at: -Infinity };
+    const gone = Boolean(player?.alive !== false && player?.looseSword);
+    if (gone && !held.gone) { held.at = player.swordTechnique?.id === 'to_the_point' ? timeSec : -Infinity; this.cancelAttack(); }
+    if (!gone && held.gone && player?.alive !== false) {
+      // (had back: it comes up from the hip, or straight to the hand if there is something to do with it)
+      Object.assign(this.equipment, { sword: 'drawing', swordAt: timeSec, swordQuick: true });
+      held.weight = 0;
+    }
+    held.gone = gone;
+    this.productionInstance?.animator?.swordHold?.away(gone);
+    const action = player?.alive !== false && player?.swordTechnique?.id === 'to_the_point' && player.swordTechnique.phase === 'aim' ? player.swordTechnique : null;
+    const authority = (this.combatServerNow ?? timeSec) + Math.max(0, timeSec - (this.combatLocalNow ?? timeSec));
+    held.drawn = action ? throwDraw(authority - action.startedAt) : gone ? held.drawn : 0;
+    held.weight = gone ? 1 : approach(held.weight, action ? 1 : 0, dt / (action ? 0.11 : 0.2));
+    held.guard = approach(held.guard, gone && this.guard && !this.shieldUp ? 1 : 0, dt / 0.13);
+    if (held.weight <= 0) return null;
+    const weight = held.weight * held.weight * (3 - 2 * held.weight);
+    if (!gone) return { arm: drawArm(held.drawn ?? 0, held.drawn >= 1 ? Math.sin(timeSec * 31) : 0), weight };
+    return { hand: emptyHand(timeSec - held.at, held.guard), off: held.guard > 0.01 ? emptyOffHand(held.guard) : null, weight: 1 };
+  }
+
+  /** How far back my throw is drawn, 0..1, or null when there is none. */
+  get throwDrawn() { return this.thrown?.weight > 0 && !this.thrown.gone ? this.thrown.drawn : null; }
+
   /** My shield has left my hand (thrown, or set down) on my own key, before the host has said so. */
   shieldGone() { this.shieldAwayUntil = this.now() + 0.5; }
 
@@ -632,7 +661,7 @@ export class WeaponView {
     const { player, bashing, riding } = this.shieldState ?? {};
     if (!this.shieldUp || !this.productionInstance) { this.heldShield?.clear(); return null; }
     this.heldShield ??= new HeldShield(this.productionOffset, { holds: FP_SHIELD_HOLDS });
-    const stance = riding ? 'slide' : bashing ? 'bash' : swinging ? 'swing' : this.guard ? 'raised' : 'low';
+    const stance = riding ? 'slide' : bashing || (this.fistHand === 'shield' && timeSec < this.jabAt + (this.fist?.startup ?? 0) + 0.06) ? 'bash' : swinging ? 'swing' : this.guard ? 'raised' : 'low';
     // (the shield's clock is the host's; its flash is the view's own)
     this.heldShield.struck((this.combatServerNow ?? timeSec) - (timeSec - (this.shieldStruckAt ?? -Infinity)));
     const arm = this.heldShield.update(player, this.combatServerNow ?? timeSec, dt, { stance });
@@ -708,17 +737,20 @@ export class WeaponView {
     this.revealHand({ quick: true });
     const now = this.now();
     const step = bare && now < (this.fists?.until ?? -Infinity) ? this.fists.step : 0;
-    const blow = fistBlow({ bare, step, chivalry: beside });
+    // (with the sword gone both hands take their turns, or the shield does: thrownSword.mjs)
+    const hand = bare ? fistHand(step, { swordAway: Boolean(this.combatPlayer?.looseSword), shieldHeld: this.shieldUp }) : 'L';
+    const blow = fistBlow({ bare, step, chivalry: beside, hand });
     if (this.swordChain.active && !beside) this.cancelAttack();
-    this.fistFrom = bare && this.fist ? fistPose(this.fist.id, now - this.jabAt, this.fist.startup, 'first', this.fistFrom) : null;
+    this.fistFrom = bare && this.fist && this.fistHand === hand && hand !== 'shield' ? fistPose(this.fist.id, now - this.jabAt, this.fist.startup, 'first', this.fistFrom) : null;
+    this.fistHand = hand;
     this.fist = bare ? blow : null;
     this.jabAt = now;
     this.jabReadyAt = now + blow.startup + blow.recovery;
     if (bare) this.fists = { step: (step + 1) % FISTS.blows.length, until: this.jabReadyAt + FISTS.again };
-    if (beside) return blow;
+    if (beside) return { ...blow, hand };
     this.swordChain.restartAt = Math.max(this.swordChain.restartAt, this.jabReadyAt);
     this.guard = false;
-    return blow;
+    return { ...blow, hand };
   }
 
   /** Where the magic hand's palm is in the world (null until the arms have loaded). */
@@ -1056,7 +1088,7 @@ export class WeaponView {
       // not the generic action spring, releases the raised wrist during its preparation.
       const gripNeutral = combo?.raisedGrip && chain ? 1 : motion.neutral;
       const relaxedGrip = mounted || this.flightCockpit ? 0 : gripNeutral *
-        (1 - Math.max(guardArm, combo?.weight ?? 0, away.sword?.weight ?? 0));
+        (1 - Math.max(guardArm, combo?.weight ?? 0, away.sword?.weight ?? 0, this.thrown?.weight ?? 0));
       const gripRoll = FP_MOTION.swordGripRoll * relaxedGrip;
       const gripTilt = FP_MOTION.swordGripTilt * relaxedGrip;
       // (in the flight cockpit: how much of its resting carriage the sword arm keeps, none while a strike or the guard
@@ -1075,7 +1107,10 @@ export class WeaponView {
       this.productionInstance.showSorcery?.(!this.shieldState?.player?.shield);
       const swordOffhand = (1 - this.sorceryFreedom) * (1 - (onShield?.weight ?? 0));
       // or drives the gauntlet out (gauntletJab.mjs), the view nudged as it lands
-      const jab = this.fist ? fistPose(this.fist.id, timeSec - this.jabAt, this.fist.startup, 'first', this.fistFrom) : jabTarget(timeSec - this.jabAt);
+      const rightJab = this.fist && this.fistHand === 'R' ? rightFist(this.fist.id, timeSec - this.jabAt, this.fist.startup, 'first', this.fistFrom) : null;
+      const jab = this.fist ? this.fistHand === 'L' ? fistPose(this.fist.id, timeSec - this.jabAt, this.fist.startup, 'first', this.fistFrom) : null : jabTarget(timeSec - this.jabAt);
+      // (kept up through a chain too: the sword may come back in the middle of one)
+      const slung = this.#thrownPose(timeSec, dt), thrown = combo ? null : slung;
       const jabbed = jabKick(timeSec - this.jabAt);
       if (jabbed > 0) motion.camera.pitch -= 0.012 * jabbed;
       // the spell hand's fingers: drawn in as the spell gathers, flung open to throw it, a fist to clench, and closed
@@ -1126,7 +1161,7 @@ export class WeaponView {
             { bone: 'forearm.R', axis: [0, 1, 0], angle: 0.25 * Math.min(1, Math.max(0, (this.parryUntil - timeSec) / 0.3)), space: 'local' },
           ] : []),
         ],
-        solve: onShield || combo || jab || away.sword || away.hand || guardArm > 1e-3 ? (bones) => {
+        solve: onShield || combo || jab || thrown || rightJab || away.sword || away.hand || guardArm > 1e-3 ? (bones) => {
           // the held Guard: the sword low on the right and raised across toward the space above the magic hand,
           // which comes up in front, open and ready (fpGuardPose.mjs); a strike or the gauntlet takes the arms back
           if (guardArm > 1e-3) {
@@ -1144,6 +1179,11 @@ export class WeaponView {
           // the gauntlet strike has the magic hand
           if (jab) solveArm(bones, FIRST_PERSON_OFF_ARM, jab, jab.weight);
           if (away.sword) solveSwordArm(bones, away.sword.pose.arm, away.sword.weight);
+          // the throw, and the empty hand after it
+          if (thrown?.arm) solveSwordArm(bones, thrown.arm, thrown.weight);
+          if (thrown?.hand) solveArm(bones, FIRST_PERSON_FREE_ARM, thrown.hand, 1);
+          if (thrown?.off && !jab) solveArm(bones, FIRST_PERSON_OFF_ARM, thrown.off, thrown.off.weight);
+          if (rightJab) solveArm(bones, FIRST_PERSON_FREE_ARM, rightJab, rightJab.weight);
           if (away.hand) solveArm(bones, FIRST_PERSON_OFF_ARM, away.hand.target, away.hand.weight);
           if (onShield) solveArm(bones, SHIELD_ARM, onShield, onShield.weight);
         } : undefined,

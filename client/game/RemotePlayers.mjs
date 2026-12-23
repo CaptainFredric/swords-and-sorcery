@@ -40,6 +40,7 @@ import { DISASTER_CLIPS, fireDanceTurns, whiteFlagDefeat, whiteFlagFoe } from '.
 import { steelStrength } from '../../shared/src/steel.mjs';
 import { POSTURES } from '../../shared/src/body.mjs';
 import { fistPose, fistTurns, jabTurns } from './gauntletJab.mjs';
+import { bracers, rightFist, throwPosture } from './thrownSwordView.mjs';
 import { easeSpellHand, spellHandTurns } from './spellHand.mjs';
 import { airLegs, dashLean, dashWay, FLIP, flipBegun, flipBody } from './aerialBody.mjs';
 import { tuckTurns } from './spellbladeEmotes.mjs';
@@ -630,6 +631,9 @@ export class RemotePlayers {
     }
   }
 
+  /** A knight's model as it is drawn (or null), for what is stuck in him. */
+  modelOf(id) { return this.#shellOf(id)?.visualInstance?.root ?? null; }
+
   /** Another knight throws the gauntlet (pressed at server time `at`): the left arm drives out, on their own clock. */
   jab(id, at, blow = null) {
     const d = this.#shellOf(id)?.root.userData;
@@ -952,7 +956,7 @@ export class RemotePlayers {
       ramRelease: m?.release ?? null,
       firedAt: m?.firedAt ?? null,
       shield: Boolean(pb.shield),
-      unarmed: pb.tutorialSwordDrawn === false,
+      unarmed: pb.tutorialSwordDrawn === false || Boolean(pb.looseSword),
     };
   }
 
@@ -1271,23 +1275,35 @@ export class RemotePlayers {
     shell.visualInstance?.poseSorcery?.(character.gestures.find((g) => g.crystal)?.crystal ?? null);
     // (now and then he has his sword by the blade, the book out in front, and fights on with it so)
     d.grip ??= new ReversedGrip(drawn);
-    shell.visualInstance?.animator?.swordHold?.reverse(d.grip.update(pb, serverNow, { hands: this.#gripsFreely(pb) }));
+    shell.visualInstance?.animator?.swordHold?.reverse(d.grip.update(pb, serverNow, { hands: !pb.looseSword && this.#gripsFreely(pb) }));
     // the shield on his arm, where the rules have it (shieldView.mjs), and the magic arm brought to it
     shell.visualInstance?.showSorcery?.(!pb.shield);
-    if (pb.shield || shell.heldShield) {
+    // his sword out of his hand (thrownSwordView.mjs): the throw itself, then two fists, and forearms for a Guard
+    const animator = shell.visualInstance?.animator, gone = Boolean(pb.looseSword);
+    if (gone !== Boolean(d.swordGone)) { d.swordGone = gone; d.swordGoneMs = gone && pb.swordTechnique?.id === 'to_the_point' ? nowMs : -Infinity; }
+    animator?.swordHold?.away?.(gone);
+    const slung = free ? throwPosture(pb.swordTechnique, serverNow, gone ? (nowMs - (d.swordGoneMs ?? -Infinity)) / 1000 : null, shell.root.userData.pitch ?? 0) : null;
+    if (slung) plan.motion.extra = [...plan.motion.extra, ...slung.turns];
+    const braced = gone && free && d.guardAmount > 0.01 ? bracers(d.guardAmount) : null;
+    let freeArm = slung?.right ?? braced?.right ?? null;
+    if (pb.shield || shell.heldShield || gone || slung || d.fist || d.fists?.length) {
       const held = shell.visualInstance?.animator?.root ?? null;
       if (shell.heldShield && shell.heldShield.parent !== held) { shell.heldShield.clear(); shell.heldShield = null; }
       if (held) shell.heldShield ??= new HeldShield(held);
-      const arm = shell.heldShield?.update(inHand || state === 'restless-sleep' ? { ...carried, shield: null } : carried, serverNow, dt, { pitch: shell.root.userData.pitch ?? 0, crouch: d.crouchAmount, turned: SHIELD_RIDE.side * d.riding }) ?? thrown?.arm ?? null;
-      while (d.fists?.length && serverNow >= d.fists[0].at) d.fist = { ...d.fists.shift(), from: d.fist?.shown ?? null };
-      const fist = d.fist && free ? fistPose(d.fist.id, serverNow - d.fist.at, d.fist.startup, 'third', d.fist.from) : null;
+      const arm = shell.heldShield?.update(inHand || state === 'restless-sleep' ? { ...carried, shield: null } : carried, serverNow, dt, { pitch: shell.root.userData.pitch ?? 0, crouch: d.crouchAmount, turned: SHIELD_RIDE.side * d.riding, stance: d.fist?.hand === 'shield' && d.fist.shown && serverNow < d.fist.at + d.fist.startup + 0.06 ? 'bash' : null }) ?? thrown?.arm ?? null;
+      while (d.fists?.length && serverNow >= d.fists[0].at) d.fist = { ...d.fists.shift(), from: d.fist?.shown ?? null, fromHand: d.fist?.hand };
+      const right = d.fist?.hand === 'R', from = d.fist?.from && (d.fist.fromHand === d.fist.hand) ? d.fist.from : null;
+      const fist = d.fist && free ? fistPose(d.fist.id === 'shield' ? 'hook' : d.fist.id, serverNow - d.fist.at, d.fist.startup, 'third', from) : null;
       if (d.fist) d.fist.shown = fist;
       if (fist) {
-        plan.motion.extra = [...plan.motion.extra, ...fistTurns(fist)];
+        plan.motion.extra = [...plan.motion.extra, ...fistTurns(right ? { ...fist, turn: -fist.turn } : fist)];
         plan.motion.crouch = Math.min(1, (plan.motion.crouch ?? 0) + fist.sink * 0.35 * fist.weight);
       }
-      shell.visualInstance?.animator?.setShieldArm?.(arm ?? fist);
-    }
+      // (the right hand's blow is the left's, mirrored; a shield swung at somebody is swung by the arm it is on)
+      if (fist && right) freeArm = rightFist(d.fist.id, serverNow - d.fist.at, d.fist.startup, 'third', from);
+      animator?.setShieldArm?.(arm ?? (right ? null : fist) ?? slung?.left ?? braced?.left ?? null);
+    } else animator?.setShieldArm?.(null);
+    animator?.setFreeArm?.(freeArm);
     setRemoteVisualPlan(shell, plan, dt);
     // a foot comes down where the gait clip puts it (its rate follows the knight's speed): whenever a gait carries his
     // legs, a cut, a guard or a cast on the move included (those ran on in silence)

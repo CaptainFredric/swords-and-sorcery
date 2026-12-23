@@ -4719,6 +4719,9 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
       continue;
     }
 
+    // (a press kept for the sword, while an ultimate took hold, is nothing with the sword out of his hand: held on, it
+    // is his fists')
+    if (!player.attackActive && !swordInHand(player)) { player.attackHeld = false; player.attackQueued = false; }
     if(!player.swordTechnique)resumeHeldActions(room, player, nowSec, dt);
     if (player.attackActive && nowSec >= player.staggerUntil) {
       // the chain in time order: committed strikes land; as each next swing would begin, it is committed if the

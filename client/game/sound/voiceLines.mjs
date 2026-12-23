@@ -158,6 +158,7 @@ export const VOICE_TAGS = Object.freeze({
   rebuttalOpening: { rank: 40, delay: 0.25, about: 'the gauntlet landing on a foe who has just spoken and is nearly beaten' },
   gauntletHit: { rank: 20, delay: 0.3, about: 'the gauntlet landing' },
   gauntletThrow: { rank: 5, about: 'the gauntlet thrown' },
+  swordThrown: { rank: 24, delay: 0.1, about: 'his own sword, thrown at somebody' },
   // --- the ultimate
   sunderInvoked: { rank: 100, delay: 0.05, cry: true, about: 'Sunder All That Rusts invoked: its cry' },
   chivalryInvoked: { rank: 100, delay: 0.05, cry: true, about: 'Spells & Chivalry invoked: its cry' },
@@ -2535,13 +2536,13 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'hitYouOverThere',
     text: "I would like to hit you, but you're over there!",
-    trigger: { displacedBeyondReach: 1, galeVictimDisplacement: 1, galeInfusedDisasterRange: 1, standoff: 0.35, emoteChallenge: 1 },
+    trigger: { displacedBeyondReach: 1, galeVictimDisplacement: 1, galeInfusedDisasterRange: 1, swordThrown: 1, standoff: 0.35, emoteChallenge: 1 },
     boost: { selfDisplaced: 4.5 },
     priority: 'normal', rarity: 0.15, cooldown: 150,
     section: 'Battle & Abilities',
     credits: {
       title: "You're Over There!",
-      description: 'After displacing a foe beyond melee reach, being blown out of reach himself, or preparing a ranged attack against a distant opponent.',
+      description: 'After displacing a foe beyond melee reach, being blown out of reach himself, throwing his sword, or preparing a ranged attack against a distant opponent.',
       note: 'Distance proved an obstacle to swordplay.',
     },
     voice: { drive: 1.8, rmsDb: -16 }, file: 'IWouldLikeToHitYouBut.mp3',
@@ -3144,7 +3145,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
     id: 'attackEffortGrunt', kind: 'exertion',
     text: '(a clipped grunt, behind the blow)',
     family: 'attackEffort', gain: 0.75,
-    trigger: { heavySwing: 1, exchangeEffort2: 1, jump: 0.5 },
+    trigger: { heavySwing: 1, swordThrown: 1, exchangeEffort2: 1, jump: 0.5 },
     priority: 'low', rarity: 0.16, cooldown: 6,
     section: 'Exertions',
     credits: {
@@ -3172,7 +3173,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
     id: 'attackEffortHa', kind: 'exertion',
     text: '(a short, forceful "ha!")',
     family: 'attackEffort', gain: 0.7,
-    trigger: { heavySwing: 1, lightSwing: 0.35, exchangeEffort4: 1, jump: 0.5 },
+    trigger: { heavySwing: 1, swordThrown: 1, lightSwing: 0.35, exchangeEffort4: 1, jump: 0.5 },
     priority: 'low', rarity: 0.16, cooldown: 6,
     section: 'Exertions',
     credits: {

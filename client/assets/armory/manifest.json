@@ -55,6 +55,11 @@
       "seconds": 0.88,
       "channels": 2
     },
+    "to_the_point": {
+      "file": "to_the_point",
+      "seconds": 0.9,
+      "channels": 1
+    },
     "one_hit_of_wonders": {
       "file": "one_hit_of_wonders",
       "seconds": 0.9,

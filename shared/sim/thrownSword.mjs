@@ -194,10 +194,17 @@ function stepSword(room, player, body, dt, nowSec, world) {
 }
 
 // point first into the ground, a wall, a beam: it stands there
+const STANDS = 0.82; // (how steeply it stands in level ground)
 function stand(room, player, body, met, nowSec, world) {
   const ground = surfaceHeightAt(met.point.x + met.normal.x * 0.3, met.point.z + met.normal.z * 0.3, met.point.y + 0.1, world);
   const high = met.kind === 'solid' && met.normal.y < 0.5 && (ground === null || met.point.y - ground > SWORD_THROW.highest);
-  Object.assign(body, { mode: 'standing', position: { ...met.point }, velocity: { x: 0, y: 0, z: 0 }, stoodAt: nowSec, high, normal: { ...met.normal } });
+  // (it digs in and stands: a flat throw does not leave it lying on the grass)
+  const way = { ...body.way }, flat = Math.hypot(way.x, way.z);
+  if (met.normal.y > 0.7 && way.y > -STANDS && flat > 0) {
+    const share = Math.sqrt(1 - STANDS * STANDS) / flat;
+    Object.assign(way, { x: way.x * share, y: -STANDS, z: way.z * share });
+  }
+  Object.assign(body, { mode: 'standing', way, position: { ...met.point }, velocity: { x: 0, y: 0, z: 0 }, stoodAt: nowSec, high, normal: { ...met.normal } });
   room.events.push({ type: 'swordStood', playerId: player.id, point: { ...met.point }, material: met.box?.material ?? (met.kind === 'ground' ? 'earth' : 'stone'), at: nowSec });
 }
 

@@ -523,6 +523,29 @@ def whirl_wind(rng):
     return finish(room(out, rng, 0.12), low_cut=120)
 
 
+def to_the_point(rng):
+    """thrown -> there. The arm's heave and a thin whistle going away, a held breath, and the point arriving in wood:
+    one dry knock, and the blade standing there shivering."""
+    n = frames(0.9)
+    out = np.zeros(n)
+    m = frames(0.3)
+    t = np.arange(m) / SR
+    heave = svf(rng.standard_normal(m), 'band', 380 + 2300 * np.clip(t / 0.12, 0, 1), 1.0) * env(m, 0.012, 0.075, 0.02)
+    place(out, heave, 0.0, 1.5)
+    whistle = svf(rng.standard_normal(m), 'band', 3900 - 5200 * t, 11.0) * env(m, 0.03, 0.14)
+    place(out, whistle, 0.03, 1.0)
+    hit = 0.335
+    place(out, impact(rng, 500, 7000, 0.0024), hit, 2.8)
+    place(out, boards(rng, 205, 0.16), hit, 1.0)
+    place(out, catch(frames(0.1), 190, 92, 0.0012, 0.07), hit, 0.95)
+    # the shiver: the blade beating against itself, dying away
+    m = frames(0.5)
+    t = np.arange(m) / SR
+    beat = 0.5 + 0.5 * np.cos(2 * np.pi * 23 * t)
+    place(out, modes(m, [(622, 0.34, 0.3), (1715, 0.26, 0.24), (3360, 0.12, 0.14)], rng, attack=0.0006) * (0.3 + 0.7 * beat), hit + 0.004, 0.55)
+    return finish(room(out, rng, 0.12), low_cut=90)
+
+
 def one_hit_of_wonders(rng):
     """five elements caught, one after another and faster -> the fist closed on them. Flame, ice, wind, lightning and
     steel, each a single quick stroke across the field, then all of it shut in. The Disaster itself is the card's
@@ -570,6 +593,7 @@ CUES = {
     'line_of_conduct': (line_of_conduct, 19),
     'rigid_riposte': (rigid_riposte, 20),
     'whirl_wind': (whirl_wind, 21),
+    'to_the_point': (to_the_point, 25),
     'one_hit_of_wonders': (one_hit_of_wonders, 22),
     'heater': (heater, 23),
     'pavise': (pavise, 24),

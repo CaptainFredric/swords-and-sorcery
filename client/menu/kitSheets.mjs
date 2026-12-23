@@ -12,6 +12,7 @@
 import { SWORD_STRIKE_TIMES } from '../../shared/src/combat.mjs';
 import { SPELLS } from '../../shared/src/spells.mjs';
 import { SHIELD_THROW } from '../../shared/src/shield.mjs';
+import { SWORD_THROW } from '../../shared/src/thrownSword.mjs';
 import { SWORD_TECHNIQUE_CONTRACTS } from '../../shared/src/swordTechniqueContracts.mjs';
 import { DISASTER_CLIPS, resolveSpellbladeAnimationPlan, swordTechniqueAnimationPlan } from '../game/spellbladeAnimationPlan.mjs';
 import { armoryPose } from './armoryPreview.mjs';
@@ -342,6 +343,43 @@ const disaster = Object.freeze({
   framing: framing(DIS.seconds, [[-0.4, 1.2], [5.8, 1.2]], { rise: 1.7, aim: 1.2 }),
 });
 
+// To the Point: the sword put through the air and into a rival; and then he has to go and ask for it back, with his
+// fist. (`throwing`: the throw's own action and how long since it left him; `gone`: it is not in his hand; `loose`: where
+// it is; `in`: which rival has it; `fist`: the blow he asks with.)
+const TTP = Object.freeze({ aim: 0.75, off: 1.5, reach: 2.95, fist: 3.0, taken: 3.2, back: 3.75, home: 5.05, seconds: 5.6 });
+const TTP_AT = 5.4, TTP_STOOD = TTP_AT - 1.5, TTP_FIST = 0.2;
+const TTP_HIT = TTP.off + (TTP_AT - 0.9) / SWORD_THROW.speed[1];
+const pointed = Object.freeze({
+  id: 'to_the_point', keepsCue: true, duration: TTP.seconds, palmLight: { color: 0x8fd3ff, intensity: 0.5 }, level: 1.45, beats: { ...TTP, hit: TTP_HIT },
+  hero(t) {
+    const gone = t >= TTP.off && t < TTP.taken, flying = gone && t < TTP_HIT;
+    const [x, z] = onLine(flying ? 0.6 + (t - TTP.off) * SWORD_THROW.speed[1] : TTP_AT), [wx, wz] = onLine(1);
+    const sword = {
+      action: t >= TTP.aim && t < TTP.off ? { id: 'to_the_point', phase: 'aim', startedAt: TTP.aim } : null, since: t >= TTP.off ? t - TTP.off : null, gone,
+      loose: gone ? { mode: flying ? 'flying' : 'lodged', position: [x, 1.32, z], way: [wx, 0, wz], in: flying ? null : 0 } : null,
+      fist: t >= TTP.fist ? { id: 'hook', age: t - TTP.fist, startup: TTP_FIST } : null,
+    };
+    if (t >= TTP.back) return hero({ ...walkBack(t, TTP.back, TTP.home, TTP_STOOD), sword });
+    const walking = t > TTP_HIT + 0.25 && t < TTP.reach;
+    return hero({
+      plan: walking ? { clip: 'Run', time: t, loop: true } : idle(t), turn: turning(t, 98, 99), sword,
+      ...stood(TTP_STOOD * between(t, TTP_HIT + 0.25, TTP.reach)),
+    });
+  },
+  rivals: [rival({
+    path: [[0.05, 0, 7.6], [TTP_HIT - 0.05, 0, TTP_AT]], blows: [TTP_HIT, TTP.taken], dies: TTP.taken,
+    clips: [[0, 'Idle', { loop: true }], [TTP_HIT, 'Stagger', { rate: 0.55 }]],
+    thrown: { at: TTP.taken, over: 0.5, x: 0.1, z: TTP_AT + 1.3, lift: 0.25, lean: 0.7 },
+  })],
+  cues: [
+    { at: TTP.off, type: 'swordThrow' },
+    { at: TTP_HIT, type: 'pierce', rival: 0 },
+    { at: TTP.fist, type: 'fist' },
+    { at: TTP.taken, type: 'swordTaken', rival: 0 },
+  ],
+  framing: framing(TTP.seconds, [[0, 0.8], [6.3, 0.8]]),
+});
+
 // --- the shields -----------------------------------------------------------------------------------------------------
 // The heater: thrown at the first, taken up again where it fell, raised against the second's cut and then put through
 // him. (`shield`: on his arm, how he holds it; `loose`: out in the world, where it is and how fast it is going.)
@@ -434,5 +472,5 @@ const pavise = Object.freeze({
 
 export const KIT_SHEETS = Object.freeze({
   heater, pavise,
-  rigid_riposte: riposte, whirl_wind: corners, fireball, frostfire, gale, steel, coreflagration, line_of_conduct: conduct, one_hit_of_wonders: disaster,
+  rigid_riposte: riposte, whirl_wind: corners, to_the_point: pointed, fireball, frostfire, gale, steel, coreflagration, line_of_conduct: conduct, one_hit_of_wonders: disaster,
 });
