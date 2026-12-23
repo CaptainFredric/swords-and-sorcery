@@ -25,6 +25,7 @@ import { ultimateView } from './ultimateView.mjs';
 import { STAGGER } from '../../shared/src/stagger.mjs';
 import { practiceOverride } from '../../shared/src/practiceRecast.mjs';
 import { ultimateFor } from '../../shared/src/ultimates.mjs';
+import { WEATHERED_BLADE, weatherLeft } from '../../shared/src/weatheredBlade.mjs';
 import { oneHitSteelFloorActive } from '../../shared/src/oneHitInfusions.mjs';
 import { biByeHudView, biByeDesktopInstruments } from './biByeHudView.mjs';
 import { AfflictionPanel } from './AfflictionPanel.mjs';
@@ -682,6 +683,7 @@ export class HUD {
     this.spell.classList.toggle('practice', practiceOverride(local, 'spell', serverNow, practice));
     this.dash.classList.toggle('practice', !inFlight&&practiceOverride(local, 'dash', serverNow, practice));
     this.#ultimate(local, serverNow, practice);
+    this.#weather(local, serverNow);
     this.#armour(steelStrength(local.steel, serverNow), local.steel?.calledAt);
     say(this.matchInfo, matchInfoText(snapshot, serverNow));
     this.fieldMap?.update(snapshot, local, serverNow, this.viewYaw ?? local.yaw ?? 0);
@@ -1330,6 +1332,21 @@ export class HUD {
     const ready = view.state === 'ready';
     if (ready && !this.ultimateReady) this.onUltimateReady?.();
     this.ultimateReady = ready;
+  }
+
+  // what a Disaster of all five has left on my sword (weatheredBlade.mjs): a pip for each cut to come, in its element's
+  // colour, the next one first and largest
+  #weather(local, serverNow) {
+    if (!this.ultimate) return;
+    const blade = local?.alive ? local.weatheredBlade : null, left = weatherLeft(blade, serverNow), shown = left ? WEATHERED_BLADE.order.slice(-left).join(' ') : '';
+    this.weatherShown ??= '';
+    if (shown === this.weatherShown) return;
+    this.weatherShown = shown;
+    let row = this.weatherRow;
+    // (beside the tiles, not in one: a tile is dimmed while its meter fills, and clips what stands over it)
+    if (!row) { row = this.weatherRow = document.createElement('div'); row.className = 'blade-weather'; this.ultimate.parentElement?.append(row); }
+    row.setAttribute('aria-label', shown ? `On the next cuts: ${shown.replaceAll(' ', ', ')}` : '');
+    row.replaceChildren(...(shown ? shown.split(' ') : []).map((element) => Object.assign(document.createElement('i'), { className: element })));
   }
 
   #ability(element, remaining, cooldownSec = 5) {

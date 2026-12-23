@@ -141,8 +141,8 @@ export const barrenGround = () => barren;
 
 /** A patch of ground on fire. update() each frame; the host's own radius and time left drive it. */
 export class GroundFire {
-  constructor(look = 'valkyrie', { density = 1, seed = 0, scorch = true } = {}) {
-    const l = this.look = FIRE_LOOKS[look]; this.seed = seed;
+  constructor(look = 'valkyrie', { density = 1, seed = 0, scorch = true, wall = 0 } = {}) {
+    const l = this.look = FIRE_LOOKS[look]; this.seed = seed; this.wall = wall;
     this.group = new THREE.Group();
     this.ground = new THREE.Mesh(lying(), new THREE.ShaderMaterial({ ...LAID_OVER, vertexShader: FLAT_VERTEX, fragmentShader: GROUND_FRAGMENT,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
@@ -154,7 +154,8 @@ export class GroundFire {
     if (scorch) this.group.add(this.ground);
     this.group.add(this.flames.mesh, this.smoke.mesh);
   }
-  /** reach: how far it burns each way, (x, z) => metres, where it is no circle.
+  /** wall (given to the constructor): the share of the tongues that stand shoulder to shoulder along the rim; the rest
+   *  then gather into bonfires. reach: how far it burns each way, (x, z) => metres, where it is no circle.
    *  age: seconds burning; left: 1 (just lit) to 0 (out); spread: how far the fire has run (0..1); pulse: a tick due. */
   update({ radius, age, left = 1, spread = 1, pulse = 0, reach = null }) {
     const l = this.look, out = smooth(left / 0.16), strength = 0.45 + 0.55 * left, u = this.ground.material.uniforms;
@@ -163,12 +164,15 @@ export class GroundFire {
     const f = this.flames, n = f.capacity, o = this.group.position; f.begin(age);
     for (let i = 0; i < n; i++) {
       // (thicker toward the rim, where there is still something to burn; the heart of it burns down first)
-      const share = Math.sqrt((i + 0.5) / n), r = share * 0.9;
+      const standing = Math.round(n * this.wall), inWall = i < standing, clump = this.wall && !inWall ? Math.floor((i - standing) / 6) : -1;
+      const share = inWall ? 1 : Math.sqrt((i - standing + 0.5) / (n - standing)), r = inWall ? 0.95 - 0.05 * hash(i * 2.3) : share * (this.wall ? 0.82 : 0.9);
       const lit = smooth((spread - r) / 0.12 + (spread >= 1 ? 1 : 0));
       const alive = clamp01((left * 1.25 - (1 - share) * 0.75) * 2.2);
       const flick = 0.78 + 0.22 * Math.sin(age * (5 + (i % 5)) + i * 1.7);
-      const size = (0.7 + 0.6 * hash(i + this.seed)) * lit * (0.45 + 0.55 * alive);
-      const a = i * GOLDEN + this.seed;
+      // (a bonfire: six tongues close about one spot, the first of them the tallest)
+      const first = clump >= 0 && (i - standing) % 6 === 0;
+      const size = (inWall ? 0.5 + 0.38 * hash(i + this.seed) : clump >= 0 ? (first ? 1.25 : 0.5) + 0.4 * hash(i + this.seed) : 0.7 + 0.6 * hash(i + this.seed)) * lit * (0.45 + 0.55 * alive);
+      const a = inWall ? (i + 0.6 * hash(i)) / standing * TAU : clump >= 0 ? clump * GOLDEN + (first ? 0 : (hash(i * 7.7) - 0.5) * 0.42) + this.seed : i * GOLDEN + this.seed;
       const R = reach ? reach(Math.sin(a), Math.cos(a)) : radius;
       if (barren?.(o.x + Math.sin(a) * r * R, o.y, o.z + Math.cos(a) * r * R)) continue;
       f.put(Math.sin(a) * r * R, -0.04, Math.cos(a) * r * R, l.width * size * (1 + 0.12 * Math.sin(age * 4 + i)), l.height * size * flick * (1 + 0.35 * pulse), hash(i * 3.1 + this.seed), out * (0.35 + 0.65 * alive) * lit);

@@ -19,9 +19,10 @@ export const FIRE_LOOKS = Object.freeze({
   // DRAG-OON's Flight Like Hell: a furnace vented straight down, blue-white where it leaves the hull, orange where it tears
   exhaust: Object.freeze({ core: 0xdcebff, mid: 0xffa347, edge: 0xe8591a, char: 0x16100c, smoke: [0x3a332e, 0x7a7067], cover: 0.5,
     tongues: 40, width: 1, height: 1.6, puffs: 10, puff: 1.6, smokiness: 0.42, rise: 1.4 }),
-  // All-Natural Disaster's burning ground: red gold, knee-high, so the ice, stone and lightning in it still show
+  // All-Natural Disaster's burning ground: red gold: a wall of it round the rim, where the burning ends, and bonfires
+  // standing here and there within, so the ice, stone and lightning in it still show
   disaster: Object.freeze({ core: 0xffefb0, mid: 0xff6a14, edge: 0xc01f1a, char: 0x17100b, smoke: [0x2a221e, 0x6b5a50], cover: 0.5,
-    tongues: 72, width: 0.7, height: 1.05, puffs: 9, puff: 1.4, smokiness: 0.3, rise: 1.2 }),
+    tongues: 124, width: 0.95, height: 1.45, puffs: 14, puff: 1.7, smokiness: 0.36, rise: 1.2 }),
   // Coreflagration: molten rock, deep red and heavy
   core: Object.freeze({ core: 0xffd873, mid: 0xf2470f, edge: 0x5e0d08, char: 0x120b08, smoke: [0x181210, 0x4a3b34], cover: 0.9,
     tongues: 40, width: 1, height: 1, puffs: 12, puff: 1.6, smokiness: 0.6, rise: 0.8 }),

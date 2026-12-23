@@ -207,6 +207,7 @@ export const RULES = Object.freeze([
   rule('disaster.aftershocks', { sources: ['one_hit_of_wonders'], context: ['nearly-full-disaster'], kind: 'frost', shelf: 'disasters/disaster', when: 'Killed by a nearly complete Disaster.', asks: 'Almost every infusion charged, Frost and Lightning among them.' },
     [['line', '{k} was so cool that {v} experienced aftershocks']]),
   rule('disaster.slam', { sources: ['one_hit_of_wonders'], context: ['disaster-ground-slam'], shelf: 'disasters/disaster', when: 'Killed by a Disaster’s ground slam.' }, ['@steel.knocked', '@sword.arms']),
+  rule('disaster.stepRam', { sources: ['one_hit_of_wonders'], context: ['disaster-step-ram'], kind: 'steel', shelf: 'disasters/disaster', when: 'Killed by a Disaster with Steel in it that blinked straight through them.' }, ['@steel.knocked', '@disaster.surprise.line']),
   rule('disaster.windblade', { sources: ['one_hit_of_wonders'], context: ['disaster-windblade'], kind: 'gale', shelf: 'disasters/disaster', when: 'Killed by a Disaster’s windblade.' }, ['@gale.away', '@gale.winded', '@gale.proportion']),
   rule('disaster.terminalFire', { sources: ['one_hit_of_wonders'], context: ['disaster-terminal-fire'], kind: 'fire', shelf: 'disasters/disaster', when: 'Killed by the last fire of a Disaster.' }, ['@fire.roasted', '@burn.down']),
   rule('disaster.groundFire', { sources: ['one_hit_ground_fire'], kind: 'fire', shelf: 'disasters/disaster', when: 'Burned by the ground a Disaster set alight.' }, ['@burn.down', '@dragoon.ruptured.oven']),

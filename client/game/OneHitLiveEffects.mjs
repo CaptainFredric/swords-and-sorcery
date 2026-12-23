@@ -2,9 +2,10 @@ import * as THREE from 'three';
 import { createConductDischarge, updateConductAppearance, ConductHandEffects } from './ConductVisuals.mjs';
 import { DisasterElementEffects } from './DisasterElementEffects.mjs';
 import { windbladePosition, windbladeSurfacePoint, windbladeLevelBasis } from './disasterWavePresentation.mjs';
-import { groundFootprintWarp, fieldStrength } from '../../shared/src/oneHitStatus.mjs';
+import { fieldStrength } from '../../shared/src/oneHitStatus.mjs';
 import {makeWakeVisual, updateWakeVisual, disposeWakeVisual} from './disasterWakeGeometry.mjs';
 import {crystalGeometry, crystalMaterial, sheetMaterial} from './elementKit.mjs';
+import {dressWave} from './disasterMatter.mjs';
 import {fullSteelWakeExitOpacity} from './disasterWakeGeometryData.mjs';
 
 // Live Castleward presentation. Purely cosmetic: damage, Steel, infusions and
@@ -20,9 +21,8 @@ const SHARD=new THREE.ConeGeometry(1,1,5);
 const STONE_SHAPE=new THREE.DodecahedronGeometry(1,0);
 const EMBER=new THREE.OctahedronGeometry(1);
 const SMOKE=new THREE.IcosahedronGeometry(1,0);
-const FIRE_FOOTPRINT=new THREE.RingGeometry(.965,1,48);
 const SWEEP=new THREE.TorusGeometry(1,.07,5,28,Math.PI*.87);
-const SHARED=new Set([crystalGeometry(),SHARD,STONE_SHAPE,EMBER,SMOKE,FIRE_FOOTPRINT,SWEEP]);
+const SHARED=new Set([crystalGeometry(),SHARD,STONE_SHAPE,EMBER,SMOKE,SWEEP]);
 const matrix=new THREE.Object3D();
 const M=(color,opacity=.84)=>new THREE.MeshBasicMaterial({color,transparent:true,
   opacity,depthWrite:false,side:THREE.DoubleSide});
@@ -85,7 +85,7 @@ function pressureEdge(tiers={}){
     const t=i/steps;
     const p=windbladeSurfacePoint(t,0,0);
     const back=windbladeSurfacePoint(t,.105,0);
-    const thickness=(.025+.055*Math.sin(Math.PI*t));
+    const thickness=(.008+.022*Math.sin(Math.PI*t));
     for(const [point,dy,edge] of [[p,thickness,0],[p,-thickness,0],[back,0,1]]){
       positions.push(point.x,point.y+dy,point.z);
       const color=windbladeTint(tiers,t,edge?.15:0,true);
@@ -102,22 +102,27 @@ function pressureEdge(tiers={}){
   geometry.setIndex(index);
   return geometry;
 }
-export function swordWave(tiers={}){
+export function swordWave(tiers={},ice=null){
   const group=new THREE.Group(),body=new THREE.Group();
   const wake=new THREE.Mesh(pressureWake(tiers),sheetMaterial());
   wake.name='Windblade continuous pressure wake';
   wake.renderOrder=1;
   const edge=new THREE.Mesh(pressureEdge(tiers),new THREE.MeshBasicMaterial({
-    vertexColors:true,transparent:true,opacity:tiers.steel?.87:.76,
-    depthWrite:false,side:THREE.DoubleSide,
+    vertexColors:true,transparent:true,opacity:tiers.steel?0:tiers.fire?.22:.7,
+    depthWrite:false,toneMapped:false,side:THREE.DoubleSide,
   }));
   edge.name='Windblade leading pressure front';
   edge.renderOrder=2;
   body.add(wake,edge);
   body.scale.setScalar((tiers.fire??0)>=1?1.85/.9:1);
   group.add(body);
+  // (what each element puts on it is its own matter, beside the one sheet of air)
+  const dress=dressWave(tiers,ice);
+  dress.group.scale.copy(body.scale);
+  group.add(dress.group);
   group.userData.breathe=clock=>{
     wake.material.uniforms.time.value=clock;
+    dress.update(clock);
   };
   return group;
 }
@@ -135,7 +140,6 @@ export class OneHitLiveEffects {
     this.wakeTrails=new Map();
     this.resolvedWaves=new Map();
     this.auras=new Map();
-    this.zones=new Map();
     this.statuses=new Map();
     this.reticle=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3(),new THREE.Vector3(),new THREE.Vector3()]),
       new THREE.LineBasicMaterial({color:0xffd65d,transparent:true,opacity:.86,depthWrite:false}));
@@ -170,9 +174,9 @@ export class OneHitLiveEffects {
     this.warm=new THREE.Group();
     this.warm.name='Disaster shaders (kept warm, never seen)';
     this.warm.scale.setScalar(1e-5);this.warm.position.y=-1e4;
-    const trail=makeWakeVisual({lightning:1});
+    const all={fire:2,frost:2,gale:2,lightning:2,steel:2},trail=makeWakeVisual(all);
     updateWakeVisual(trail,{trailPoints:[{x:0,y:0,z:0},{x:1,y:0,z:0}],radius:.1,tiers:{}},1);
-    this.warm.add(swordWave({}),trail,new THREE.Mesh(crystalGeometry(),this.frozenIce));
+    this.warm.add(swordWave(all,this.frozenIce),trail,new THREE.Mesh(crystalGeometry(),this.frozenIce));
     this.warm.traverse(node=>{node.frustumCulled=false;});
     this.root.add(this.warm);
   }
@@ -290,51 +294,6 @@ export class OneHitLiveEffects {
       disposeWakeVisual(mesh);
       this.wakeTrails.delete(id);
     }
-  }
-  #stepZones(snapshot,now) {
-    const seen=new Set();
-    for(const zone of snapshot?.oneHitBurnZones??[]){
-      if(zone.until<=now||zone.air)continue;
-      // Mid-air Fire has only suspended flames: never draw a floating
-      // scorch disc. Ground scorch matches its server-owned directional
-      // footprint, including the forward-extended Fire infusion.
-      seen.add(zone.id);
-      let obj=this.zones.get(zone.id);
-      if(!obj){
-        obj=new THREE.Group();obj.position.copy(v(zone.position));
-        // The old dark CircleGeometry barely read as a burning patch and
-        // hid the 32% forward extension under scattered Fire particles.
-        // Both a faint heated interior and a glowing perimeter are now
-        // warped to the SAME real 4.6m + directional game collision rim.
-        const warpGround=(geometry)=>{
-          const positions=geometry.getAttribute('position');
-          for(let i=0;i<positions.count;i++){
-            const warp=groundFootprintWarp(positions.getX(i),-positions.getY(i),
-              zone.radius,zone.yaw);
-            positions.setXY(i,warp.x,-warp.z);
-          }
-          positions.needsUpdate=true;
-          geometry.computeBoundingSphere();
-          return geometry;
-        };
-        const coals=new THREE.Mesh(
-          warpGround(new THREE.CircleGeometry(zone.radius,64)),
-          M(0x70402a,.37));
-        coals.rotation.x=-Math.PI/2;coals.position.y=.042;
-        coals.name='Full Fire elongated heated ground';
-        const rim=new THREE.Mesh(
-          warpGround(new THREE.RingGeometry(zone.radius*.79,zone.radius,64)),
-          M(0xff742b,.29));
-        rim.rotation.x=-Math.PI/2;rim.position.y=.053;
-        rim.name='Full Fire true outer burn boundary';
-        obj.add(coals,rim);
-        this.root.add(obj);this.zones.set(zone.id,obj);
-      }
-      const left=clamp((zone.until-now)/Math.max(.01,zone.until-zone.bornAt),0,1);
-      obj.children[0].material.opacity=.19+.18*left;
-      obj.children[1].material.opacity=.07+.29*left;
-    }
-    for(const [id,obj] of this.zones)if(!seen.has(id)){this.#discard(obj);this.zones.delete(id);}
   }
   #stepStatuses(snapshot,now) {
     const seen=new Set();
@@ -458,7 +417,7 @@ export class OneHitLiveEffects {
       tracked.add(wave.id);
       let mesh=this.waves.get(wave.id);
       if(!mesh){
-        mesh=swordWave(wave.tiers);
+        mesh=swordWave(wave.tiers,this.frozenIce);
         this.root.add(mesh);this.waves.set(wave.id,mesh);
       }
       const rendered=windbladePosition(wave,snapshot?.serverTime,now);
@@ -478,7 +437,6 @@ export class OneHitLiveEffects {
       this.elements.waveBody(wave,mesh,frame);
     }
     this.#stepWakeTrails(snapshot,now);
-    this.#stepZones(snapshot,now);
     this.#stepStatuses(snapshot,now);
     for(const [id,mesh] of this.waves)if(!tracked.has(id)){
       this.#discard(mesh);this.waves.delete(id);
@@ -523,9 +481,8 @@ export class OneHitLiveEffects {
     for(const g of this.waves.values())this.#discard(g);
     for(const g of this.wakeTrails.values())disposeWakeVisual(g);
     for(const g of this.auras.values())this.#discard(g);
-    for(const g of this.zones.values())this.#discard(g);
     for(const e of this.statuses.values())this.#discard(e.root);
-    this.#discard(this.reticle);this.#discard(this.teleportTarget);this.zones.clear();this.statuses.clear();
+    this.#discard(this.reticle);this.#discard(this.teleportTarget);this.statuses.clear();
     for(const entry of this.conductHands.values())entry.effect.dispose();
     this.transients=[];this.waves.clear();this.wakeTrails.clear();this.resolvedWaves.clear();this.auras.clear();this.conductHands.clear();
     this.#discard(this.warm);this.frozenIce.dispose();

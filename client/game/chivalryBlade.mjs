@@ -132,17 +132,19 @@ export function createChivalryBlade(instance, { blade = VORTEX_BLADES.thirdPerso
 
   return {
     ribbon: ribbon.mesh, lance, charge,
-    /** time: seconds into the chain (null: no chain), spell: the one in hand; strikes: how many were struck, once let go. */
-    set(time, spell, timeSec, { dt = null, strikes = Infinity } = {}) {
+    /** time: seconds into the chain (null: no chain), spell: the one in hand; strikes: how many were struck, once let go;
+     *  weather: the element a Disaster of all five has left for the next cut (weatheredBlade.mjs), lit on the steel. */
+    set(time, spell, timeSec, { dt = null, strikes = Infinity, weather = null } = {}) {
       const now = chivalryLights(time ?? NaN, strikes), element = ELEMENT_LIGHT[elementalSlash(spell).id];
       if (now.ribbon && now.ribbon !== shown) { ribbon.reset(); ribbon.tint(now.ribbon === 'slash' ? element : now.ribbon === 'stab' ? PROWESS_LIGHT : CHIVALRY_GOLD); }
       if (now.ribbon) shown = now.ribbon;
       ribbon.set(Boolean(now.ribbon), timeSec, { dt, interrupted: time === null });
-      charge.visible = now.charge > 0.01;
-      charge.scale.set(1, sheathed * (0.3 + 0.7 * now.gathered), 1);
-      const lit = now.prowess ? PROWESS_LIGHT : element;
+      const waiting = weather && now.charge < 0.6 ? ELEMENT_LIGHT[weather] : null, lift = waiting ? 0.6 + 0.12 * Math.sin(timeSec * 5) : now.charge;
+      charge.visible = lift > 0.01;
+      charge.scale.set(1, sheathed * (waiting ? 1 : 0.3 + 0.7 * now.gathered), 1);
+      const lit = waiting ?? (now.prowess ? PROWESS_LIGHT : element);
       sheath.material.color.setHex(lit.base); heart.material.color.setHex(lit.tip);
-      sheath.material.opacity = 0.9 * now.charge; heart.material.opacity = 0.8 * now.charge * (0.8 + 0.2 * Math.sin(timeSec * 31));
+      sheath.material.opacity = 0.9 * lift; heart.material.opacity = 0.8 * lift * (0.8 + 0.2 * Math.sin(timeSec * 31));
       lance.visible = Boolean(socket && lance.parent) && now.lanceLight > 0.01;
       if (!lance.visible) return;
       socket.localToWorld(_grip.copy(line.foot)); socket.localToWorld(_tip.copy(line.tip));

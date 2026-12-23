@@ -4,7 +4,8 @@
 import * as THREE from 'three';
 import {galeFrostWakeRadius,trailWall} from '../../shared/src/oneHitTrail.mjs';
 import {LAID_OVER, NOISE, raw} from '../worlds/fireKit.mjs';
-import {crystalGeometry, crystalMaterial} from './elementKit.mjs';
+import {crystalGeometry, crystalMaterial, shyOfEye} from './elementKit.mjs';
+import {TrailMatter} from './disasterMatter.mjs';
 import {wakePathFrames,wakeSamplePath,wakeTubeVertices} from './disasterWakeGeometryData.mjs';
 
 const TAU=Math.PI*2;
@@ -14,7 +15,9 @@ const COUNT={gale:82,frost:65,fire:50,lightning:34,steel:42};
 const SIZE={gale:.11,frost:.14,fire:.20,lightning:.13,steel:.10};
 const SPEED={gale:.14,frost:.045,fire:.08,lightning:.22,steel:.015};
 const SHELL={gale:.86,frost:.72,fire:.70,lightning:.58,steel:.52};
-const OPACITY={gale:.14,frost:.11,fire:.09,lightning:.045,steel:.15};
+// (Fire, Lightning and Steel are their own matter in the trail, disasterMatter.mjs: of them the air shows only a trace)
+const OPACITY={gale:.14,frost:.11,fire:.035,lightning:.03,steel:.075};
+const TWIST={gale:7,frost:7,fire:3,lightning:9,steel:.5};
 const clamp01=x=>Math.max(0,Math.min(1,Number(x)||0));
 const fract=x=>x-Math.floor(x);
 const random=(a,b)=>fract(Math.sin((a+1)*127.1+(b+1)*311.7)*43758.5453);
@@ -43,14 +46,15 @@ function shellMaterial(element){
     uniforms:{uTime:{value:0},uStrength:{value:1},
       uColor:{value:raw(COLORS[element])},
       uOpacity:{value:OPACITY[element]*(element==='frost'?6.5:4.6)},
+      uTwist:{value:TWIST[element]},
       uFlow:{value:element==='steel'?.45:element==='frost'?.8:1.25}},
     vertexShader:'varying vec2 vWake; varying vec3 vEye,vOut; void main(){vWake=uv;vOut=normalMatrix*normal;vec4 v=modelViewMatrix*vec4(position,1.0);vEye=v.xyz;gl_Position=projectionMatrix*v;}',
     fragmentShader:`
-      uniform float uTime,uStrength,uOpacity,uFlow; uniform vec3 uColor; varying vec2 vWake; varying vec3 vEye,vOut;
+      uniform float uTime,uStrength,uOpacity,uFlow,uTwist; uniform vec3 uColor; varying vec2 vWake; varying vec3 vEye,vOut;
       ${NOISE}
       void main(){
         float rim=1.-abs(dot(normalize(vOut),normalize(vEye)));
-        float turn=vWake.y*${TAU.toFixed(5)}+vWake.x*7.-uTime*uFlow; vec2 round_=vec2(cos(turn),sin(turn));
+        float turn=vWake.y*${TAU.toFixed(5)}+vWake.x*uTwist-uTime*uFlow; vec2 round_=vec2(cos(turn),sin(turn));
         float streak=smoothstep(.45,.85,vn(vec2(round_.x*3.2,round_.y*3.2+vWake.x*9.-uTime*uFlow*2.2)));
         float torn=fbm(round_*1.6+vec2(vWake.x*13.-uTime*uFlow*1.4,0.));
         float ends=smoothstep(0.,.07,vWake.x)*(1.-smoothstep(.93,1.,vWake.x))*(1.-smoothstep(.34,.69,rim));
@@ -116,7 +120,7 @@ function makeArcs(){
 // Splinters of ice left hanging along it, turning slowly, that shrink as the trail does.
 const HUNG=36,hung=new THREE.Object3D();
 function makeIce(){
-  const ice=new THREE.InstancedMesh(crystalGeometry().clone(),crystalMaterial(),HUNG);
+  const ice=new THREE.InstancedMesh(crystalGeometry().clone(),shyOfEye(crystalMaterial()),HUNG);
   ice.name='ice hanging in the trail';ice.frustumCulled=false;
   ice.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   return ice;
@@ -155,6 +159,8 @@ export function makeWakeVisual(tiers={}){
   }
   root.userData.ice=(tiers.frost??0)>=1?makeIce():null;
   if(root.userData.ice)root.add(root.userData.ice);
+  root.userData.matter=new TrailMatter(tiers,{share});
+  root.add(root.userData.matter.group);
   root.userData.wakeLayers=layers;
   root.userData.wakeTrack=[];
   root.userData.wakeRadius=NaN;
@@ -236,7 +242,9 @@ export function updateWakeVisual(root,field,strength,time=0){
     }
   }
   const path=root.userData.wakePath;
-  const ice=root.userData.ice;
+  const ice=root.userData.ice,matter=root.userData.matter;
+  if(valid&&path?.frames.length>1)matter.update(path,points,radius,time,weight);
+  else matter.group.visible=false;
   if(ice&&valid&&path?.frames.length>1)stepIce(ice,path,radius,time,weight,root.userData.wall);
   else if(ice)ice.visible=false;
   for(const layer of root.userData.wakeLayers){
