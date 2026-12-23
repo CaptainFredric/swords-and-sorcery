@@ -101,17 +101,6 @@ export function flightRecipe(kind, rand=Math.random){
       ring(rand, 620, { decay: .45, gain: .28, partials: 5 }),
       ...wood
     ],
-    rotorFailure: [
-      noise(1200, .35, .45),
-      thud(60, .55, .72),
-      ...ticks(6, .06, 1800, .22),
-      ...wood
-    ],
-    braceDestroyed: [
-      noise(650, .42, .55),
-      thud(72, .48, .68),
-      ...ticks(7, .05, 1400, .24)
-    ],
     offensiveRun: [
       // Layered cloth-cutting air rather than a vocal-like sustained tone:
       // immediate high rush, lower follow-through and the drivetrain catching.
@@ -326,10 +315,7 @@ export class FlightSound {
       if (event.component === 'rotor') kind = 'impactRotor';
       else if (String(event.component).startsWith('brace')) kind = 'impactBrace';
       else kind = 'impactBrace';
-    } else if (event.type === 'fightFlightRotorDestroyed') {
-      kind = 'rotorFailure';
-    } else if (event.type === 'fightFlightBraceDestroyed') {
-      kind = 'braceDestroyed';
+    // (the rotor, a brace or the whole of it breaking: siegeBreak.mjs)
     } else if (event.type === 'fightFlightRotorWorldImpact' || event.type === 'fightFlightRotorContact') {
       kind = 'rotorCollision';
     } else if (event.type === 'fightFlightOffensiveRun' && event.action === 'started') {

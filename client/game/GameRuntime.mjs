@@ -35,6 +35,8 @@ import { DRAG_OON_VERIFIED_SEAT_OFFSETS } from './dragOonCrewPoses.mjs';
 import {soFistOperator} from '../../shared/sim/soFistication.mjs';
 import { gestureMachines } from './spellbladeGestures.mjs';
 import { boxWorld } from '../../shared/src/orientedBox.mjs';
+import {LINGERING,SlippedAway,inView} from './slippedAway.mjs';
+import {siegeBreakOf,siegeBreakRecipe} from './sound/siegeBreak.mjs';
 import {SIGHT_POWERS,clearOptics,sightPlanePoint,sightLimits,sightWeaponRay,sightScreenPoint} from './biByeSight.mjs';
 import { biByeViewAction } from '../worlds/biByePresentation.mjs';
 import { biByeConstrainAim, biByeRootFrame } from '../../shared/sim/biByeComponents.mjs';
@@ -343,6 +345,7 @@ export class GameRuntime {
     };
     // the moments he has a line for, remembered a little while (voiceMoments.mjs)
     this.moments = new VoiceMoments();
+    this.slipped = new SlippedAway();
     // and his longer scenes, each part said when the game has earned it (voiceScenes.mjs)
     // (a line a scene weighs once is weighed when he could say it: his mouth free, nobody else's sentence being heard)
     this.scenes = new VoiceScenes({
@@ -1900,6 +1903,13 @@ export class GameRuntime {
       }
       if(event.type==='medescision')this.encounters.medescision(event,{
         carriage:this.#medescisionStates().find(m=>m.id===event.machineId)??null,positionOf:id=>this.#bodyPosition(id)});
+      // a siege machine, or a part of it, giving way (sound/siegeBreak.mjs), from where it happens
+      const breaking=siegeBreakOf(event);
+      if(breaking){
+        const machine=breaking.machine==='medescision'?this.#medescisionStates().find(m=>m.id===breaking.id):this.#siegeMachine(breaking.id);
+        const at=event.point??(machine?{x:machine.x,y:(machine.y??0)+1,z:machine.z}:null);
+        if(at)this.#play(siegeBreakRecipe(breaking.machine,breaking.stage,Math.random,{part:breaking.part,fist:!machine?.wreckFistMissing,airborne:machine?.grounded===false}),at,breaking.stage==='part'?.8:1);
+      }
       // a machine wrecked by the knight who had said what man has over it
       const wrecked=['bibyeDestroyed','soFistDestroyed','fightFlightDestroyed','dragOonDestroyed'].includes(event.type)||(event.type==='medescision'&&event.kind==='wrecked');
       if(wrecked)this.encounters.machineDestroyed(event.machineId??event.ballistaId,event.attackerId??event.killerId??null);
@@ -2287,6 +2297,7 @@ export class GameRuntime {
         this.lecture.struck(event, { practice: this.#inPractice() || Boolean(this.latestSnapshot?.tutorial), dummy: this.latestSnapshot?.players.find((p) => p.id === event.attackerId)?.actorKind === 'dummy' });
         if(this.pendingCloseMultikill&&!event.ongoing&&[event.attackerId,event.victimId].includes(this.pendingCloseMultikill.killerId))this.pendingCloseMultikill.busyAt=event.at;
         this.watch.damage(event);
+        if (event.attackerId !== event.victimId && (event.attackerId === me || event.victimId === me) && !LINGERING.has(event.source)) this.slipped.fought(event.attackerId === me ? event.victimId : event.attackerId, event.at);
         if (!event.ongoing) this.#sayMoments(this.moments.damage(event, this.#voiceWorld()), event.at);
         else this.#sayMoments(this.moments.fireHazardDamage(event), event.at);
       }
@@ -2808,6 +2819,7 @@ export class GameRuntime {
         this.campfireFeeds?.clear();
         this.doorAsides?.clear();
         this.killRuns?.clear();
+        this.slipped.clear();
         this.rememberedKnight=null;
         this.moments.reset();
         if (this.latestSnapshot?.mode === 'BREAKTHROUGH') {
@@ -4003,6 +4015,20 @@ export class GameRuntime {
     return this.#sayMoments([this.moments.lines(speaker, tags, options)], this.socket.serverNow());
   }
 
+  // which of the foes I fought lately my own camera has in view (slippedAway.mjs), four times a second
+  #lookForFoes(players) {
+    const now = this.socket.serverNow();
+    if (now < (this.lookedAt ?? -Infinity) + 0.25 && now > (this.lookedAt ?? 0) - 1) return;
+    this.lookedAt = now;
+    let forward = null;
+    for (const id of [...this.slipped.watched(now)]) {
+      const at = players.find((p) => p.id === id)?.alive ? this.#bodyPosition(id) : null;
+      if (!at) continue;
+      forward ??= this.camera.getWorldDirection(new THREE.Vector3());
+      if (inView(this.camera.position, forward, at, (from, to) => (this.activeWorld?.solids ?? []).some((box) => segmentAabbHit(from, to, box)))) this.slipped.saw(id, now);
+    }
+  }
+
   // each group of lines: the first that is said is the only one (a squire's question asked opens its window)
   #sayMoments(groups, at) {
     let anySaid = false;
@@ -4133,6 +4159,8 @@ export class GameRuntime {
       }
       const tiers = event.preparedTiers ?? (me ? this.localAuth?.ultimateState?.preparedTiers : this.latestSnapshot?.players.find((p) => p.id === event.playerId)?.ultimateState?.preparedTiers) ?? {};
       const total = (tiers.fire ?? 0) + (tiers.frost ?? 0) + (tiers.gale ?? 0) + (tiers.lightning ?? 0);
+      // (Full Lightning: he stands there choosing where to arrive, which is time enough to go over the plan)
+      if ((tiers.lightning ?? 0) >= 2 && this.#sayMoment(event.playerId, ['lightningCharge'], { facts: ['lightningCharge'] })) return;
       if (Math.random() < 0.35 && this.#sayMoment(event.playerId, ['disasterInvocation'])) return;
       const named = this.#sayMoment(event.playerId, [total > 0 ? 'allNaturalDisasterInfused' : 'allNaturalDisasterBase']);
       if (!named && this.#committedAt(event.playerId, 2.5)) this.#sayMoment(event.playerId, ['grandCommit']);
@@ -4589,6 +4617,7 @@ export class GameRuntime {
         victimRun,victimSpell:victim?.spell??null,
         whiteFlag:Boolean(victim)&&whiteFlagDefeat(victim,event.at),
         mayRemember:!this.rememberedKnight,
+        slippedAway:this.slipped.gone(event.victimId,event.at),
       });
     if(copy?.id==='remarkable.remembered.line'){
       this.#remember(this.rememberedKnight={id:event.victimId,text:copy.text,tone:appearance.tone,infusions:appearance.infusions});
@@ -5950,6 +5979,7 @@ export class GameRuntime {
       this.#checkPendingCloseMultikill(this.socket.serverNow());
       if (this.playing && !this.latestSnapshot.tutorial) this.encounters.step(this.socket.serverNow(), this.latestSnapshot, (id) => this.#bodyPosition(id));
       const players = this.latestSnapshot.players.map((p) => (p.id === this.playerId && this.localState ? { ...p, crouched: Boolean(this.localState.crouched) } : p));
+      this.#lookForFoes(players);
       this.#sayWatched(this.watch.step(this.socket.serverNow(), players, {
         self: this.playerId,
         world: this.activeWorld,

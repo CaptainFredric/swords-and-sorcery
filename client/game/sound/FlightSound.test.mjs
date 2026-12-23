@@ -105,8 +105,8 @@ test('all flight sound recipes and sample buffers produce valid finite waveforms
   const tags = [
     'targetPreview', 'targetLock', 'boltRelease', 'impactPlayer', 'impactGuard', 'impactParry', 'impactBrace',
     'impactRotor', 'impactWall', 'impactGround', 'impactSiege', 'takeoff',
-    'landingLight', 'landingHeavy', 'rotorCollision', 'rotorFailure',
-    'braceDestroyed', 'offensiveRun', 'valkyriePrep', 'valkyrieCommit', 'valkyrieExplosion'
+    'landingLight', 'landingHeavy', 'rotorCollision',
+    'offensiveRun', 'valkyriePrep', 'valkyrieCommit', 'valkyrieExplosion'
   ];
 
   for (const tag of tags) {

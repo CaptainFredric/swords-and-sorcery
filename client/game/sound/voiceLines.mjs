@@ -278,6 +278,7 @@ export const VOICE_TAGS = Object.freeze({
   allyHazardApproach: { rank: 26, delay: 0.3, about: 'an ally approaching a hostile live persistent elemental field' },
   burialPursuit: { rank: 25, delay: 0.2, about: 'pursuing, being pursued, or leading a foe toward unfavorable terrain' },
   persistentHazardCreated: { rank: 22, delay: 0.2, about: 'creating a persistent elemental field or securing an objective' },
+  lightningCharge: { rank: 101, delay: 0.1, about: 'holding All-Natural Disaster with Full Lightning, picking where to arrive' },
   displacedBeyondReach: { rank: 44, delay: 0.15, about: 'a foe he himself just displaced beyond melee reach' },
   galeInfusedDisasterRange: { rank: 24, delay: 0.2, about: 'preparing a ranged attack against a distant foe, especially Gale-infused Disaster' },
   lightningSlamArrival: { rank: 28, delay: 0.15, about: 'Lightning arrival slam or dramatic impact' },
@@ -330,7 +331,7 @@ export const VOICE_TAGS = Object.freeze({
 });
 
 // Facts of a moment that never raise a line by themselves, only make one likelier (a line's `boost`)
-export const VOICE_FACTS = Object.freeze(['interrupted', 'overkill', 'decisive', 'highSwing', 'planFailed', 'victimSpoke', 'constitutionBoasted', 'selfDisplaced', 'flatBack', 'inDenial', 'minorUnhurt', 'midLaugh', 'challengeLost', 'gloryAnnounced', 'losing']);
+export const VOICE_FACTS = Object.freeze(['interrupted', 'overkill', 'decisive', 'highSwing', 'planFailed', 'victimSpoke', 'constitutionBoasted', 'selfDisplaced', 'flatBack', 'inDenial', 'minorUnhurt', 'midLaugh', 'challengeLost', 'gloryAnnounced', 'losing', 'lightningCharge']);
 
 export const VOICE_LINE_DECLARATIONS = Object.freeze([
   // --- the breath of things: exertions (heard often, each on its own short cooldown; they never cut anything)
@@ -786,10 +787,11 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'thePlan',
     text: 'If I charge in, defeat everyone, and ignore getting stabbed, I shall achieve victory.',
-    trigger: { charge: 1, emoteRally: 1 }, order: 2,
+    trigger: { charge: 1, emoteRally: 1, lightningCharge: 1 }, order: 2,
+    boost: { lightningCharge: 4 },
     priority: 'normal', rarity: 0.09, cooldown: 180, perLife: 1,
     section: 'Battle & Abilities',
-    credits: { title: 'The Plan', description: 'Rarely when charging aggressively into a fight.', note: 'Injury has been removed from the plan by omission.' },
+    credits: { title: 'The Plan', description: 'Rarely when charging aggressively into a fight, or while choosing where Full Lightning shall put him down.', note: 'Injury has been removed from the plan by omission.' },
     voice: { drive: 2.0, rmsDb: -17 }, file: 'AchieveVictoryViaCharge.mp3',
   },
   {
@@ -1805,10 +1807,10 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'retreatObservation',
     text: 'Oh, you’ve moved quite far away.',
-    trigger: 'pursuit',
+    trigger: { pursuit: 1, galeVictimDisplacement: 1 },
     priority: 'normal', rarity: 0.15, cooldown: 150,
     section: 'Challenges & Pursuit',
-    credits: { title: 'Quite Far Away', description: 'Occasionally when a foe retreats or disengages rapidly.', note: 'Distance has been measured and noted.' },
+    credits: { title: 'Quite Far Away', description: 'Occasionally when a foe retreats or disengages rapidly, or when a gust has carried him off himself.', note: 'Distance has been measured and noted.' },
     file: 'OhYouHaveMovedQuiteFarAway.mp3',
   },
   {
@@ -2533,13 +2535,13 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'hitYouOverThere',
     text: "I would like to hit you, but you're over there!",
-    trigger: { displacedBeyondReach: 1, galeInfusedDisasterRange: 1, standoff: 0.35, emoteChallenge: 1 },
+    trigger: { displacedBeyondReach: 1, galeVictimDisplacement: 1, galeInfusedDisasterRange: 1, standoff: 0.35, emoteChallenge: 1 },
     boost: { selfDisplaced: 4.5 },
     priority: 'normal', rarity: 0.15, cooldown: 150,
     section: 'Battle & Abilities',
     credits: {
       title: "You're Over There!",
-      description: 'After displacing a foe beyond melee reach, or preparing a ranged attack against a distant opponent.',
+      description: 'After displacing a foe beyond melee reach, being blown out of reach himself, or preparing a ranged attack against a distant opponent.',
       note: 'Distance proved an obstacle to swordplay.',
     },
     voice: { drive: 1.8, rmsDb: -16 }, file: 'IWouldLikeToHitYouBut.mp3',

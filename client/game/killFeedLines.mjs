@@ -21,6 +21,8 @@
 // The ASIDES are separate. Each has its own odds and its own roll, taken before the overkill and losing-streak jokes,
 // so adding one never changes how often those appear relative to each other.
 
+import { diedByCircumstance } from './slippedAway.mjs';
+
 /** What a line may require, the same test for the feed and the book. `says` is what the book tells the reader. */
 export const CONDITIONS = Object.freeze({
   overkill: { test: (e) => Boolean(e.extremeOverkill), says: 'The last blow did at least a full knight’s health more than it needed to.', facts: { extremeOverkill: true } },
@@ -42,6 +44,7 @@ export const CONDITIONS = Object.freeze({
   fellowConductor: { test: (e, c) => c.victimSpell === 'line_of_conduct', says: 'The fallen carries Line of Conduct too.', context: { victimSpell: 'line_of_conduct' } },
   flagged: { test: (e, c) => Boolean(c.whiteFlag), says: 'Their body is about to get up and wave a white flag.', context: { whiteFlag: true } },
   nobodyRemembered: { test: (e, c) => Boolean(c.mayRemember), says: 'One knight a match. The line stays longer than the others, and comes back each time they fall.', context: { mayRemember: true } },
+  slippedAway: { test: (e, c) => Boolean(c.slippedAway) && diedByCircumstance(e), says: 'You fought them within the last minute, had not seen them for five seconds or more, and it was circumstance or something lingering that finished them.', context: { slippedAway: true }, facts: { source: 'burn' } },
   crowd: { test: (e) => e.damageContributors?.length >= 3, says: 'At least three opponents hurt them within six seconds.', facts: { damageContributors: ['a', 'b', 'c'] } },
   notTheirPatient: { test: (e) => !e.medescision?.facts?.includes('harmed'), says: 'Never said of an ally.' },
   // Medescision: proven by the simulation (shared/sim/medescisionDeath.mjs) and sent with the death
@@ -160,6 +163,7 @@ export const ASIDES = Object.freeze([
   rule('sword.blender', { needs: 'whirled', odds: 0.4, sources: ['sword'], shelf: 'sword/blade', when: 'Caught by one turn after another of Cutting Corners.' }, ['@vortex.blade.blender']),
   rule('lightning.conductor', { needs: 'fellowConductor', odds: 0.4, sources: ['line_of_conduct'], kind: 'fire', shelf: 'elements/lightning', when: 'Killed by Line of Conduct.' },
     [['line', '{k} is the conductor now.']]),
+  rule('remarkable.playDead', { needs: 'slippedAway', odds: 0.5, sources: ['burn', '*'], shelf: 'misadventure/self', when: 'Dying out of your sight, of something that needed nobody there, after you had fought them.' }, ['@abyss.alone.dead']),
   rule('remarkable.look', { needs: 'flagged', odds: 0.35, sources: ['sword', '*'], shelf: 'remarkable/judgement', when: 'A defeat that does not stay lying down.' },
     [['line', '{k} just wanted to see how {v} would look after dying. Kind of cool.']]),
   rule('remarkable.remembered', { needs: 'nobodyRemembered', odds: 1 / 80, sources: ['sword', '*'], shelf: 'remarkable/repeat', when: 'Very rarely, any death at all.' },
