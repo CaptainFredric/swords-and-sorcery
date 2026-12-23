@@ -9,6 +9,8 @@
 
 import * as THREE from 'three';
 import { puffTexture, starTexture } from './softTextures.mjs';
+import { alongArc } from './bladeArc.mjs';
+import { LAID_OVER, NOISE, raw } from '../worlds/fireKit.mjs';
 import { FIRST_PERSON_SWORD_ARM, THIRD_PERSON_SWORD_ARM } from './swordArmIK.mjs';
 
 // the blade in each rig's grip socket: which way it points, and how long it is (m)
@@ -26,9 +28,38 @@ export const VORTEX_FIRE = Object.freeze({
   sparks: Object.freeze({ count: 10, seconds: 0.32, litPerSec: 26, spinPerSec: 9, speed: 1.3, size: 0.07 }),
   // the flare as the spin takes hold
   flare: Object.freeze({ seconds: 0.2, size: 1.5 }),
-  // the trail: this many moments of where the blade was, each kept this long
-  trail: Object.freeze({ points: 16, seconds: 0.12, glow: 0.62 }),
+  // the trail: this many moments of where the blade was, each kept this long, drawn as the round arc through them
+  trail: Object.freeze({ samples: 24, points: 120, seconds: 0.2 }),
 });
+
+const trailMaterial = () => new THREE.ShaderMaterial({
+  ...LAID_OVER,
+  uniforms: { core: { value: raw(0xfff0c4) }, mid: { value: raw(0xff9a34) }, edge: { value: raw(0xc2330c) } },
+  vertexShader: `attribute vec4 flame; varying vec4 vF; void main(){ vF=flame; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+  fragmentShader: `
+    varying vec4 vF; uniform vec3 core, mid, edge; ${NOISE}
+    void main(){
+      float fresh=vF.x, across=vF.y, old=1.-fresh;
+      // tongues: long along the way it went, torn apart as they are left behind
+      float n=fbm(vec2(vF.z*1.5,across*5.)), lick=fbm(vec2(vF.z*3.2+9.,across*2.2+3.));
+      float rim=1.-old*.42*lick*1.6-.1; // (its outer edge draws in and frays)
+      float body=smoothstep(0.,.42,across-old*.3)*(1.-smoothstep(rim-.2,rim,across));
+      float f=body*(1.15-old*1.25+(n-.5)*(.3+1.5*old));
+      float a=smoothstep(.03,.5,f)*smoothstep(0.,.16,fresh)*vF.w;
+      if(a<.01) discard;
+      float heat=clamp(f*1.05+.25*fresh*fresh-.12,0.,1.);
+      vec3 c=mix(edge,mid,smoothstep(.1,.55,heat)); c=mix(c,core,smoothstep(.72,1.05,heat)*.85);
+      gl_FragColor=vec4(c*a*.86,a*.5);
+    }`,
+});
+
+/** One of its trail, never seen, kept so that its shader is built before the first knight spins. */
+export function warmVortexTrail() {
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3));
+  geometry.setAttribute('flame', new THREE.BufferAttribute(new Float32Array(12), 4));
+  return new THREE.Mesh(geometry, trailMaterial());
+}
 
 const FLAME_COLORS = [0xffd9a0, 0xff9a3c, 0xff6a1c];
 
@@ -96,17 +127,19 @@ export function createVortexBlade(instance, { blade = VORTEX_BLADES.thirdPerson,
   socket?.add(flare);
   let flareAt = -Infinity;
 
-  // the trail: a ribbon from the blade's foot to its point, through where they have just been
+  // the trail: a ribbon of flame from the blade's foot to just past its point, along the round path they have taken:
+  // white-hot at the steel, tongues lagging behind it off its outer edge, gone to embers at its tail
   const count = VORTEX_FIRE.trail.points;
   const positions = new Float32Array(count * 2 * 3);
-  const colors = new Float32Array(count * 2 * 3);
+  const flame = new Float32Array(count * 2 * 4); // (how fresh, foot 0 or point 1, how far along in metres, how strong)
   const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3).setUsage(THREE.DynamicDrawUsage));
+  geometry.setAttribute('flame', new THREE.BufferAttribute(flame, 4).setUsage(THREE.DynamicDrawUsage));
   const index = [];
   for (let i = 0; i < count - 1; i += 1) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
   geometry.setIndex(index);
-  const trail = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+  geometry.setDrawRange(0, 0);
+  const trail = new THREE.Mesh(geometry, trailMaterial());
   trail.name = 'vortex-blade-trail';
   trail.frustumCulled = false;
   trail.visible = false;
@@ -114,32 +147,40 @@ export function createVortexBlade(instance, { blade = VORTEX_BLADES.thirdPerson,
   const history = [];
   const foot = new THREE.Vector3();
   const point = new THREE.Vector3();
-  const hot = new THREE.Color(0xff9a44);
-  const ember = new THREE.Color(0xd8420c);
+  let travelled = 0;
 
   const drawTrail = (timeSec, level) => {
     if (!socket || !trailParent) return;
     if (level > 0.05) {
       socket.updateWorldMatrix(true, false);
-      socket.localToWorld(along(0.38, foot));
-      socket.localToWorld(along(1, point));
+      socket.localToWorld(along(0.34, foot));
+      socket.localToWorld(along(1.14, point));
       trailParent.worldToLocal(foot);
       trailParent.worldToLocal(point);
-      history.unshift({ foot: foot.clone(), point: point.clone(), at: timeSec, level });
+      const last = history.at(-1);
+      const went = last ? Math.hypot(point.x - last.tx, point.y - last.ty, point.z - last.tz) : 0;
+      if (went > 3) history.length = 0; // (somewhere else altogether: a new life, another view)
+      else travelled += went;
+      if (!last || timeSec > last.at) history.push({ bx: foot.x, by: foot.y, bz: foot.z, tx: point.x, ty: point.y, tz: point.z, at: timeSec, age: 0, run: travelled, level });
     }
-    while (history.length && (history.length > count || timeSec - history[history.length - 1].at > VORTEX_FIRE.trail.seconds)) history.pop();
+    while (history.length && (history.length > VORTEX_FIRE.trail.samples || timeSec - history[0].at > VORTEX_FIRE.trail.seconds)) history.shift();
     trail.visible = history.length >= 2;
     if (!trail.visible) return;
-    for (let i = 0; i < count; i += 1) {
-      const sample = history[Math.min(i, history.length - 1)];
-      const fresh = i < history.length ? Math.max(0, 1 - (timeSec - sample.at) / VORTEX_FIRE.trail.seconds) : 0;
-      const glow = fresh * fresh * sample.level * VORTEX_FIRE.trail.glow;
-      positions.set([sample.foot.x, sample.foot.y, sample.foot.z, sample.point.x, sample.point.y, sample.point.z], i * 6);
-      // (dim and red at the blade's foot, hot at its point; all of it cooling as it ages)
-      colors.set([ember.r * glow * 0.3, ember.g * glow * 0.3, ember.b * glow * 0.3, hot.r * glow, hot.g * glow, hot.b * glow], i * 6);
-    }
+    for (const sample of history) sample.age = timeSec - sample.at;
+    const newest = history.at(-1);
+    let run = 0, was = null;
+    const drawn = alongArc(history, count, (m, i) => {
+      if (was) run += Math.hypot(m.tx - was[0], m.ty - was[1], m.tz - was[2]);
+      was = [m.tx, m.ty, m.tz];
+      positions.set([m.bx, m.by, m.bz, m.tx, m.ty, m.tz], i * 6);
+      const fresh = Math.max(0, 1 - m.age / VORTEX_FIRE.trail.seconds);
+      flame.set([fresh, 0, run, newest.level, fresh, 1, run, newest.level], i * 8);
+    });
+    // (measured back from the blade, so the tongues stay where they were left while it goes on)
+    for (let i = 0; i < drawn; i += 1) for (const k of [2, 6]) flame[i * 8 + k] += travelled - run;
+    geometry.setDrawRange(0, (drawn - 1) * 6);
     geometry.attributes.position.needsUpdate = true;
-    geometry.attributes.color.needsUpdate = true;
+    geometry.attributes.flame.needsUpdate = true;
   };
 
   return {

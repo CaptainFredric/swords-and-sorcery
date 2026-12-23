@@ -104,9 +104,14 @@ test('a knight in a Blazing Vortex is the spin (lit or spinning), unless felled 
   const level = resolveSpellbladeAnimationPlan({ state: 'vortex', player: spinning, serverNow: 11 });
   const levelLater = resolveSpellbladeAnimationPlan({ state: 'vortex', player: spinning, serverNow: 12.7 });
   assert.equal(raised.clip, 'Slash_3');
-  assert.equal(level.clip, 'Slash_1');
-  assert.deepEqual(level, levelLater, 'held: the same frame all the way through');
-  assert.equal(resolveSpellbladeAnimationPlan({ state: 'vortex', player: lit, serverNow: 10.8 }).clip, 'Slash_1', 'level before the spin takes hold');
+  assert.equal(level.layers.sword.clip, 'Slash_1');
+  assert.deepEqual(level.layers.sword, levelLater.layers.sword, 'the blade held out: the same frame all the way through');
+  assert.equal(level.layers.posture.clip, 'Slash_1');
+  // his feet are his own: they step round under him on the ground, and are drawn up off it
+  const feet = (grounded) => resolveSpellbladeAnimationPlan({ state: 'vortex', player: { ...spinning, grounded }, serverNow: 11 }).layers.locomotion.clip;
+  assert.equal(feet(true), 'Run');
+  assert.equal(feet(false), 'Air');
+  assert.equal(resolveSpellbladeAnimationPlan({ state: 'vortex', player: lit, serverNow: 10.7 }).clip, 'Slash_1', 'level before the spin takes hold');
 });
 
 test('All-Natural Disaster is a visible one-hit sword action, prioritized over ordinary locomotion',()=>{

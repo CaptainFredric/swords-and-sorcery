@@ -18,6 +18,7 @@ import { LIGHT_POOL_SIZE, LightPool } from './lightPool.mjs';
 import { createConductDischarge, updateConductAppearance } from './ConductVisuals.mjs';
 import { HealShimmers } from '../worlds/healShimmer.mjs';
 import { BodyFire, FireBurst, warmFireKit, wingsMesh } from '../worlds/fireKit.mjs';
+import { warmVortexTrail } from './vortexBlade.mjs';
 
 const MAX_TRANSIENTS = 260;
 const DAMAGE_NUMBER_BASE_SCALE = 1.22;
@@ -1216,6 +1217,8 @@ export class Effects {
     group.add(this.warmBlast);
     this.warmFires ??= warmFireKit();
     group.add(this.warmFires);
+    this.warmVortex ??= warmVortexTrail();
+    group.add(this.warmVortex);
     group.add(new THREE.Sprite(this.windPuffMaterial));
     group.add(new THREE.Mesh(this.windStreakGeometry, this.windMaterial));
     group.add(new THREE.Sprite(this.dustMaterials.get('earth')));
@@ -1843,10 +1846,8 @@ export class Effects {
     const at = new THREE.Vector3(point.x, point.y, point.z);
     this.#flashLight(point, 0xff9a44, 36, 0.3, 9);
     if (mine) this.#cameraFlash(0xffb768, 0.12, 1.1);
-    const glow = new THREE.Mesh(this.blastGeometry, this.#spellMaterials('fireball').blast);
-    glow.position.copy(at);
-    glow.scale.setScalar(0.5);
-    this.#addTransient(glow, { life: 0.18, expand: 16, fade: true });
+    // (a low roll of flame off his feet, thrown out under the blade)
+    this.fireBurst('vortex', { x: point.x, y: point.y - 1, z: point.z }, { radius: 1.7, power: 0.3, low: true });
     for (let i = 0, n = this.#many(26); i < n; i += 1) {
       const angle = (i / 26) * Math.PI * 2 + Math.random() * 0.2;
       const spark = new THREE.Mesh(this.hotSparkGeometry, this.#basicMaterial(i % 3 ? 0xffb347 : 0xfff0c4));

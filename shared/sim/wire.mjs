@@ -592,7 +592,7 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
     })),
     dragOonSuppressionZones: (room.dragOonSuppressionZones ?? []).map(z => ({
       id: z.id, machineId: z.machineId, ownerId: z.ownerId, team: z.team ?? null,
-      center: z.center, radius: z.radius, bornAt: z.bornAt, expiresAt: z.expiresAt, intensity: z.intensity ?? 1, touchedAt: z.touchedAt ?? z.bornAt,
+      center: z.center, radius: z.radius, bornAt: z.bornAt, expiresAt: z.expiresAt, intensity: z.intensity ?? 1, layers: z.layers ?? 1, touchedAt: z.touchedAt ?? z.bornAt,
     })),
     dragOonEmbers: (room.dragOonEmbers ?? []).map(e => ({
       id: e.id, center: e.center, fromY: e.fromY, radius: e.radius, bornAt: e.bornAt, landsAt: e.landsAt, expiresAt: e.expiresAt,

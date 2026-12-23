@@ -3,8 +3,10 @@
 // the authored spin direction and mechanics cleanly while fading/terminating on stop.
 import * as THREE from 'three';
 import { VORTEX_BLADES } from './vortexBlade.mjs';
+import { alongArc } from './bladeArc.mjs';
 
-const MAX_SAMPLES = 54;
+const MAX_SAMPLES = 54; // moments remembered
+const MAX_POINTS = 150; // points drawn along the curve through them
 const DEFAULT_FADE_SEC = 0.34;
 const FLARE_SEC = 0.22;
 const FLARE_COLOR = new THREE.Color(0xfff0c8);
@@ -53,18 +55,18 @@ export function createWhirlBlade(
 
   if (line) { baseLocal.copy(line.foot); tipLocal.copy(line.tip); }
 
-  const positions = new Float32Array(MAX_SAMPLES * 2 * 3);
-  const colors = new Float32Array(MAX_SAMPLES * 2 * 4);
-  const uvs = new Float32Array(MAX_SAMPLES * 2 * 2);
+  const positions = new Float32Array(MAX_POINTS * 2 * 3);
+  const colors = new Float32Array(MAX_POINTS * 2 * 4);
+  const uvs = new Float32Array(MAX_POINTS * 2 * 2);
   const indices = [];
-  for (let i = 0; i < MAX_SAMPLES - 1; i++) {
+  for (let i = 0; i < MAX_POINTS - 1; i++) {
     const a = i * 2;
     const b = a + 1;
     const c = a + 2;
     const d = a + 3;
     indices.push(a, c, b, b, c, d);
   }
-  for (let i = 0; i < MAX_SAMPLES; i++) {
+  for (let i = 0; i < MAX_POINTS; i++) {
     uvs[i * 4] = 0;
     uvs[i * 4 + 1] = 0.5;
     uvs[i * 4 + 2] = 1;
@@ -104,15 +106,13 @@ export function createWhirlBlade(
   const tmpBase = new THREE.Vector3();
   const tmpTip = new THREE.Vector3();
   const tmpMidBase = new THREE.Vector3();
-  const tmpMidTip = new THREE.Vector3();
   const tmpColor = new THREE.Color();
-  const pivotEstimate = new THREE.Vector3();
 
   const tipLight = TIP_COLOR.clone(), baseLight = BASE_COLOR.clone(), wakeLight = WAKE_COLOR.clone();
   let lastTime = null;
   let wasActive = false;
   // a blow turned aside by the blade: the whole ribbon lights, and dies back
-  let lit = 0;
+  let lit = 0, segments = 0;
 
   const sampleBladeEndPoints = (outBase, outTip) => {
     if (!socket || !parent) return false;
@@ -125,8 +125,8 @@ export function createWhirlBlade(
     return Number.isFinite(outTip.x) && Number.isFinite(outBase.x);
   };
 
-  const pushSample = (bx, by, bz, tx, ty, tz, age = 0) => {
-    samples.push({ bx, by, bz, tx, ty, tz, age });
+  const pushSample = (bx, by, bz, tx, ty, tz) => {
+    samples.push({ bx, by, bz, tx, ty, tz, age: 0 });
     if (samples.length > MAX_SAMPLES) samples.shift();
   };
 
@@ -171,20 +171,7 @@ export function createWhirlBlade(
           const tipDy = tmpTip.y - prev.ty;
           const tipDz = tmpTip.z - prev.tz;
           const tipMove = Math.hypot(tipDx, tipDy, tipDz);
-          // Insert smooth arc-bridged midpoint when spinning swiftly (> 0.24 m per frame)
-          if (tipMove > 0.24 && tipMove < length * 1.9) {
-            tmpMidBase.set((prev.bx + tmpBase.x) * 0.5, (prev.by + tmpBase.y) * 0.5, (prev.bz + tmpBase.z) * 0.5);
-            pivotEstimate.copy(tmpMidBase);
-            tmpMidTip.set((prev.tx + tmpTip.x) * 0.5, (prev.ty + tmpTip.y) * 0.5, (prev.tz + tmpTip.z) * 0.5);
-            const curRadius = tmpTip.distanceTo(tmpBase);
-            tmpMidTip.sub(pivotEstimate);
-            if (tmpMidTip.lengthSq() > 1e-4 && curRadius > 0.1) {
-              tmpMidTip.normalize().multiplyScalar(curRadius).add(pivotEstimate);
-            } else {
-              tmpMidTip.set((prev.tx + tmpTip.x) * 0.5, (prev.ty + tmpTip.y) * 0.5, (prev.tz + tmpTip.z) * 0.5);
-            }
-            pushSample(tmpMidBase.x, tmpMidBase.y, tmpMidBase.z, tmpMidTip.x, tmpMidTip.y, tmpMidTip.z, prev.age * 0.5);
-          } else if (tipMove >= length * 1.9 && tmpBase.distanceToSquared(tmpMidBase.set(prev.bx, prev.by, prev.bz)) > 1) {
+          if (tipMove >= length * 1.9 && tmpBase.distanceToSquared(tmpMidBase.set(prev.bx, prev.by, prev.bz)) > 1) {
             // A view change or respawn can relocate the hand between frames.
             samples.length = 0;
           }
@@ -202,8 +189,7 @@ export function createWhirlBlade(
     }
 
     mesh.visible = true;
-    for (let i = 0; i < samples.length; i++) {
-      const s = samples[i];
+    const drawn = alongArc(samples, MAX_POINTS, (s, i) => {
       const pi = i * 6;
       positions[pi] = s.bx;
       positions[pi + 1] = s.by;
@@ -227,11 +213,12 @@ export function createWhirlBlade(
       colors[ci + 5] = tmpColor.g;
       colors[ci + 6] = tmpColor.b;
       colors[ci + 7] = tailTaper + (1 - tailTaper) * 0.7 * lit;
-    }
+    });
+    segments = drawn - 1;
 
     posAttr.needsUpdate = true;
     colAttr.needsUpdate = true;
-    geometry.setDrawRange(0, (samples.length - 1) * 6);
+    geometry.setDrawRange(0, segments * 6);
   };
 
   const dispose = () => {
@@ -249,7 +236,7 @@ export function createWhirlBlade(
     reset,
     dispose,
     get segmentCount() {
-      return Math.max(0, samples.length - 1);
+      return mesh.visible ? segments : 0;
     },
   };
 }
