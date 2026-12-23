@@ -1392,7 +1392,7 @@ export class RemotePlayers {
         shell.vortexBlade.set(d.vortexFire, nowMs / 1000, {
           swinging: Boolean(spinning) || share >= VORTEX_TRAIL_FROM || Boolean(winding && winding.share < VORTEX_BODY.levelFor),
           gather: spin && !lit ? Math.max(0, Math.min(1, share / VORTEX_LIT_FROM)) : 0,
-          spinning: Boolean(spinning),
+          spinning: Boolean(spinning), element: spin?.element,
         });
         // where the sword, held out level, points in the knight's own frame (settling as the pose does)
         if (spin && share >= VORTEX_LEVEL_FROM) {

@@ -528,6 +528,8 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
         ...(p.ultimateState.angle !== undefined ? {
           angle: p.ultimateState.angle, angleAt: p.ultimateState.angleAt, rate: p.ultimateState.rate, emphasis: p.ultimateState.emphasis ?? 0,
         } : {}),
+        // (a Ballet: which element it is in, and what lift a Gale's has left)
+        ...(p.ultimateState.element ? { element: p.ultimateState.element, liftLeft: p.ultimateState.liftLeft ?? null } : {}),
       } : null,
       // dizzy from a Vortex just ended (only seen)
       dizzyUntil: p.dizzyUntil ?? -Infinity,
@@ -557,6 +559,8 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
       id:w.id, ownerId:w.ownerId, position:{...w.position}, direction:{...w.direction},
       bornAt:w.bornAt, tiers:{...w.tiers},
     })),
+    ...(room.balletStorms?.length ? { balletStorms: room.balletStorms.map((s) => ({ id: s.id, ownerId: s.ownerId, position: { ...s.position }, direction: { ...s.direction },
+      speed: s.speed, radius: s.radius, height: s.height, power: s.power, bornAt: s.bornAt })) } : {}),
     oneHitBurnZones: (room.oneHitBurnZones ?? []).map(z => ({
       id:z.id, ownerId:z.ownerId, position:{...z.position}, radius:z.radius, yaw:z.yaw??null,
       air:Boolean(z.air),direction:z.direction?{...z.direction}:null,

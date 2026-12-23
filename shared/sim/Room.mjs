@@ -312,6 +312,7 @@ export class Room {
     this.oneHitFields = [];
     this.lineConductWires = [];
     this.ruptures = [];
+    this.balletStorms = [];
   }
 
   constructor(code, { isPrivate = true, mode = GAME_MODES.FFA, worldId = WORLD_IDS.SHATTERED_KEEP, teamSize = null, ...settings } = {}) {

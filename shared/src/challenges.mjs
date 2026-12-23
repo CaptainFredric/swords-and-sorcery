@@ -25,7 +25,7 @@ export const CHALLENGES = Object.freeze({
       emblem: 'st_perry_the_plain',
     }
   ),
-  well_balanced:feat('well_balanced','oddities','WELL BALANCED','Be defeated shortly after initiating Blazing Vortex without damaging anybody.',15,{hint:'Spinning is not the same as winning.',flavor:'A blazing commitment, cut abruptly short.'}),
+  well_balanced:feat('well_balanced','oddities','WELL BALANCED','Be defeated shortly after initiating Blister Ballet without damaging anybody.',15,{hint:'Spinning is not the same as winning.',flavor:'A blazing commitment, cut abruptly short.'}),
 });
 
 // Visible authoring previews stay outside the authoritative award catalog.

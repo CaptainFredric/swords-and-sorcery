@@ -36,7 +36,7 @@ export const burstOf = (n) => { const w = infusionWorth(Math.max(1, n)); return 
 
 // What the world gives the hook (Infucision only; one load of each element a flight, free: the world paid for it).
 /** The element a spell in flight carries (a Gale is no projectile: its gust is caught as it blows, galeOn). */
-export const SPELL_ELEMENT = Object.freeze({ fireball: 'fire', coreflagration: 'fire', ember: 'fire', vortexFire: 'fire', vortexBlaze: 'fire', frostfire: 'frost' });
+export const SPELL_ELEMENT = Object.freeze({ fireball: 'fire', coreflagration: 'fire', ember: 'fire', vortexFire: 'fire', vortexBlaze: 'fire', frostfire: 'frost', frostMote: 'frost', sleet: 'frost', hailstone: 'frost' });
 /** A Natural Disaster field's tiers, as the infusions they give. */
 export const FIELD_ELEMENT = Object.freeze({ fire: 'fire', frost: 'frost', gale: 'gale', lightning: 'spark', steel: 'steel' });
 /** The elements an enemy carries, wound in to the carriage: Burn, Chill, Shocking Conduct, Steel, a Tailwind. */

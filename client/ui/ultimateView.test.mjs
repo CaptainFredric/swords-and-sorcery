@@ -20,7 +20,7 @@ test('the ultimate tile: filling, ready, bracing, running (seconds left), and a 
 
 test('the tile is the ultimate carried: a Vortex is lit, not braced into, and says so', () => {
   const lit = ultimateView({ ultimate: 'vortex', prowess: PROWESS.full, ultimateState: { id: 'vortex', phase: 'startup', commitAt: 10.9 } }, 10);
-  assert.deepEqual([lit.state, lit.label, lit.ultimate.id, lit.ultimate.short], ['bracing', 'IGNITE', 'vortex', 'Vortex']);
+  assert.deepEqual([lit.state, lit.label, lit.ultimate.id, lit.ultimate.short], ['bracing', 'IGNITE', 'vortex', 'Ballet']);
   assert.equal(ultimateView({ ultimate: 'sunder', prowess: PROWESS.full, ultimateState: { id: 'sunder', phase: 'startup', commitAt: 10.6 } }, 10).label, 'BRACE');
   assert.equal(ultimateView({ prowess: 0 }, 10).ultimate.id, 'sunder', 'nothing said: Sunder');
 });
@@ -35,7 +35,7 @@ test('while a Vortex runs the tile says how long is left and what it has been st
   assert.equal(balanced.left, ULTIMATES.vortex.activeSec - 4, 'the seconds left');
   assert.equal(balanced.label, (ULTIMATES.vortex.activeSec - 4).toFixed(1));
   assert.equal(balanced.charge, 0.5, 'and the share of its stretch (for the ring round the tile)');
-  assert.deepEqual([balanced.emphasis, balanced.word], ['balanced', 'VORTEX']);
+  assert.deepEqual([balanced.emphasis, balanced.word], ['balanced', 'BALLET']);
   assert.deepEqual([spinning(1).emphasis, spinning(1).word], ['blade', 'BLADE']);
   assert.deepEqual([spinning(-1).emphasis, spinning(-1).word], ['fire', 'FIRE']);
   // on its way from one to the other it is balanced until it is well over (it does not flicker with a tap)
@@ -63,6 +63,8 @@ test('the line under a Vortex\'s name says how it is steered, by the buttons the
   assert.equal(vortexHint({ bindings: { attack: ['Mouse0'], guard: ['Mouse2'] } }), 'LEFT CLICK - FIRE   ·   RIGHT CLICK - BLADE');
   assert.equal(vortexHint({ bindings: { attack: ['KeyJ'], guard: ['KeyK'] } }), 'J - FIRE   ·   K - BLADE', 'rebound: their own keys');
   assert.equal(vortexHint({ touch: true, bindings: { attack: ['Mouse0'], guard: ['Mouse2'] } }), 'ATTACK - FIRE   ·   GUARD - BLADE', 'on a touch screen: the buttons\' names');
+  assert.equal(vortexHint({ bindings: {}, element: 'frost' }), 'ATTACK - ICE   ·   GUARD - BLADE');
+  assert.match(vortexHint({ bindings: {}, element: 'gale' }), /^ATTACK - TORNADO .* GUARD - DRAW IN .* \+ JUMP - RISE$/);
   assert.equal(vortexHint({ bindings: {} }), 'ATTACK - FIRE   ·   GUARD - BLADE');
 });
 

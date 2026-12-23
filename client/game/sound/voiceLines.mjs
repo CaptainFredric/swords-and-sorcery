@@ -20,7 +20,7 @@
 //     section: 'Defeat & Death',               // where it stands in the Credits (VOICE_SECTIONS), authored here
 //     credits: { title, description, note },   // the Credits' voice library: when he says it, and the dry word on it
 //     // optional: kind: 'exertion' (a grunt, a breath: no subtitle, never counted as a sentence); gain; perLife: 1;
-//     // order (within a moment: higher is tried sooner, the wildcard and the grunt last); coming: 'Blazing Vortex'
+//     // order (within a moment: higher is tried sooner, the wildcard and the grunt last); coming: 'Blister Ballet'
 //     // (recorded or declared ahead of what it belongs to: never said until that exists); file: 'GoingToBeLate.mp3'
 //     // (its recording's name in the inbox, if not its id); aliases; voice: { drive, rmsDb, expandBelowDb } (how its
 //     // take is processed: the grit, the level, an eased expander for a line with a soft tail, and for a line that
@@ -72,7 +72,7 @@ export const VOICE_TAGS = Object.freeze({
   matchLost: { rank: 70, delay: 0.4, about: 'the match is lost (heard by the one who lost it)' },
   minorLethal: { rank: 60, about: 'felled by a very small blow: no overkill, no ultimate, no fall' },
   chivalryDeath: { rank: 56, about: 'felled during Spells & Chivalry' },
-  vortexDeath: { rank: 55, about: 'felled during Blazing Vortex, or still dizzy from it' },
+  vortexDeath: { rank: 55, about: 'felled during Blister Ballet, or still dizzy from it' },
   fairLoss: { rank: 45, about: 'felled by a sword after a real exchange of blows with the one who felled him' },
   appeal: { rank: 5, about: 'felled, and nothing else said of it: his case made late, until he returns (the runtime times it)' },
   magicDeath: { rank: 50, about: 'felled by a spell or the burn it left' },
@@ -166,7 +166,7 @@ export const VOICE_TAGS = Object.freeze({
   allNaturalDisasterInfused: { rank: 100, delay: 0.05, about: 'All-Natural Disaster invoked with elemental infusion' },
   ultimateActive: { rank: 5, delay: 1.1, about: 'an ultimate taking hold' },
   sunderSentence: { rank: 30, about: 'the first slam of a Sunder driven into the ground (the sentence, a word to a slam, may begin)' },
-  vortexSpin: { rank: 20, delay: 0.3, about: 'Blazing Vortex at full spin (once, as it takes hold)' },
+  vortexSpin: { rank: 20, delay: 0.3, about: 'Blister Ballet at full spin (once, as it takes hold)' },
   sunderHeavy: { rank: 22, about: 'a Sundering slam swung once its cry is over (once a Sunder, and only if the sentence has not begun)' },
   chivalryShown: { rank: 22, about: 'during Spells & Chivalry, once that activation has seen both a spell cast and a sword swung (once an activation)' },
   riposteOvershoot: { rank: 20, future: true, about: 'a Riposte or lunge carrying him over an edge' },
@@ -285,7 +285,7 @@ export const VOICE_TAGS = Object.freeze({
   galeInfusedDisasterRange: { rank: 24, delay: 0.2, about: 'preparing a ranged attack against a distant foe, especially Gale-infused Disaster' },
   lightningSlamArrival: { rank: 28, delay: 0.15, about: 'Lightning arrival slam or dramatic impact' },
   drawnOutSwordWin: { rank: 74, delay: 0.5, about: 'defeating a durable opponent after several successful sword hits' },
-  vortexCatch: { rank: 25, delay: 0.2, about: 'an opponent caught in Blazing Vortex or rotational combat' },
+  vortexCatch: { rank: 25, delay: 0.2, about: 'an opponent caught in Blister Ballet or rotational combat' },
   galeContestedClear: { rank: 26, delay: 0.3, about: 'clearing or defending a contested area, particularly with Gale' },
   stubToePain: { rank: 30, delay: 0.1, about: 'disproportionate reaction to a minor or sudden painful impact' },
   disasterDisplacement: { rank: 23, delay: 0.2, about: 'completing significant Lightning displacement or dramatic landing' },
@@ -766,14 +766,14 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
     credits: { title: 'Deftly Dodge', description: 'Occasionally after narrowly avoiding an attack.', note: 'A factual assessment of his own movement.' },
     voice: { drive: 2.3, rmsDb: -16 }, file: 'DeftlyDodge.mp3', aliases: ['deftlydodge', 'deftly'],
   },
-  // --- Blazing Vortex
+  // --- Blister Ballet
   {
     id: 'vortexUse',
     text: 'Bleublurblurblur blurburrrbluuurrr!!',
     trigger: 'vortexSpin',
     priority: 'normal', rarity: 0.4, cooldown: 60,
     section: 'Battle & Abilities',
-    credits: { title: 'Blazing Vortex', description: 'Occasionally, as Blazing Vortex reaches full speed.', note: 'Speech has become impractical.' },
+    credits: { title: 'Blister Ballet', description: 'Occasionally, as Blister Ballet reaches full speed.', note: 'Speech has become impractical.' },
     voice: { drive: 2.3, rmsDb: -16 }, aliases: ['vortex'],
   },
   {
@@ -1086,7 +1086,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
     trigger: { vortexSpin: 1, emoteRefuse: 3 }, order: 1,
     priority: 'normal', rarity: 0.3, cooldown: 60,
     section: 'Battle & Abilities',
-    credits: { title: 'Distance Advice', description: 'Occasionally as Blazing Vortex reaches full speed.', note: 'A compliant distance has not been supplied.' },
+    credits: { title: 'Distance Advice', description: 'Occasionally as Blister Ballet reaches full speed.', note: 'A compliant distance has not been supplied.' },
     voice: { drive: 2.2, rmsDb: -16 }, file: 'DoNotGetCloseFar.mp3',
   },
   {
@@ -2596,7 +2596,7 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
     section: 'Battle & Abilities',
     credits: {
       title: 'Round and Round You Go',
-      description: 'When an opponent is caught in Blazing Vortex or affected by rotational combat.',
+      description: 'When an opponent is caught in Blister Ballet or affected by rotational combat.',
       note: 'Centrifugal forces observed.',
     },
     voice: { drive: 2.0, rmsDb: -15.5 }, file: 'RoundandRoundYouGo.mp3',

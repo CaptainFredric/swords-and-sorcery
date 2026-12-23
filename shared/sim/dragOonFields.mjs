@@ -261,6 +261,11 @@ export function extinguishWithSteamRing(room, ring, nowSec) {
     if (Math.abs(pos.y - ring.origin.y) > ring.height) return false;
     return !lineBlocked(room.world, origin, { x: pos.x, y: pos.y + 0.5, z: pos.z });
   };
+  douseFires(room, inRing, nowSec, { machineId: ring.machineId });
+}
+
+/** Put out every fire burning where `inRing(position)` says (steam's ring, or a Ballet's great wind passing). */
+export function douseFires(room, inRing, nowSec, { machineId = null } = {}) {
 
   // Extinguish active flame segments & lingering flames
   if (room.dragOonFlames?.length) {
@@ -275,7 +280,7 @@ export function extinguishWithSteamRing(room, ring, nowSec) {
     if (getMachineKind(m) === 'dragoon' && m.campFire?.flamesActive && inRing({ x: m.x, y: m.y, z: m.z })) {
       m.campFire.flamesActive = false;
       m.campFire.extinguishedAt = nowSec;
-      room.events?.push({ type: 'dragOonCampFireExtinguished', machineId: m.id, byMachineId: ring.machineId, reason: 'extinguished', at: nowSec });
+      room.events?.push({ type: 'dragOonCampFireExtinguished', machineId: m.id, byMachineId: machineId, reason: 'extinguished', at: nowSec });
     }
   }
   // Extinguish active burning zones (Valkyrie + Disaster fire fields) where ring reaches cleanly

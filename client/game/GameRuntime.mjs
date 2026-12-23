@@ -162,6 +162,8 @@ import { disasterCameraWanted, disasterHolding, disasterTeleportAiming, stepDisa
 import { planOneHitTeleport } from '../../shared/src/oneHitTrajectory.mjs';
 import { ONE_HIT_RULES } from '../../shared/src/oneHitOfWondersRules.mjs';
 import { vortexHint } from '../ui/ultimateView.mjs';
+import { BalletWinds } from './balletWinds.mjs';
+import { balletElement } from '../../shared/src/ballet.mjs';
 
 // the mounted Fight-and-Flight sight's near clip (metres). The rider's helmet, pauldrons, body and sword arm are hidden
 // from his own eyes (setCockpitHeadHidden; first person draws its own sword arm); what is left near the lens is his left
@@ -287,6 +289,7 @@ export class GameRuntime {
     this.flightRenderer=new FightFlightRenderer(this.scene);
     this.valkyrieAuras=new ValkyrieKnightAuras(this.scene);
     this.whirlFunnels = new WhirlFunnels(this.scene);
+    this.balletWinds = new BalletWinds(this.scene);
     this.fleetRenderer = new MachineFleetRenderer(this.scene);
     this.scene.background = new THREE.Color(SCENE_PRESENTATION.background);
     this.scene.fog = new THREE.FogExp2(SCENE_PRESENTATION.fogColor, SCENE_PRESENTATION.fogDensity);
@@ -2393,7 +2396,7 @@ export class GameRuntime {
         this.#play(vortexCatchRecipe(), event.playerId === me ? null : this.#bodyPosition(event.playerId), event.playerId === me ? 0.9 : 0.7);
         // (and is seen to: one short punch of light and sparks about the knight, gone at once)
         const body = this.#bodyPosition(event.playerId);
-        if (body) this.effects.vortexIgnite({ x: body.x, y: body.y + 1.2, z: body.z }, { mine: event.playerId === me });
+        if (body) this.effects.vortexIgnite({ x: body.x, y: body.y + 1.2, z: body.z }, { mine: event.playerId === me, element: this.#danced(event.playerId) });
         this.#sayUltimate(event.playerId, ['vortexSpin']);
       } else if (event.type === 'ultimateActive' && event.ultimate === 'chivalry') {
         this.#play(ultimateReadyRecipe(), event.playerId === me ? null : this.#bodyPosition(event.playerId), event.playerId === me ? 0.8 : 0.7);
@@ -2406,6 +2409,16 @@ export class GameRuntime {
       if (event.type === 'ultimateEnded' && event.ultimate === 'vortex') {
         this.#play(vortexEndRecipe(), event.playerId === me ? null : this.#bodyPosition(event.playerId), event.playerId === me ? 0.8 : 0.6);
       }
+      // a Gale Ballet let go: its tornado leaves the blade, takes whom it can, and goes out
+      if (event.type === 'balletTornado') {
+        this.#play(galeReleaseRecipe(), event.playerId === me ? null : event.position, 0.9);
+        if (event.playerId === me) this.cameraKick = Math.max(this.cameraKick, 0.06 + 0.06 * event.power);
+      }
+      if (event.type === 'balletBurst') {
+        this.balletWinds.burst(event);
+        this.#play(galeReleaseRecipe(), event.point, 1);
+        this.#play(galeReleaseRecipe(), event.point, 0.7);
+      }
       if (event.type === 'vortexHit') this.#vortexHit(event);
       // an ember leaving the spin: a small spit of fire
       if (event.type === 'projectileSpawned' && spellFor(event.projectile?.spell).conjured && event.projectile.spell === spellFor(event.projectile.spell).id) {
@@ -2413,7 +2426,7 @@ export class GameRuntime {
         const mine = event.projectile.ownerId === me;
         const size = spellFor(event.projectile.spell).size ?? 0.5;
         this.#play(emberRecipe(Math.random, { size }), mine ? null : event.projectile.position, (mine ? 0.5 : 0.45) + 0.4 * size);
-        this.effects.fireLaunch(event.projectile.position, event.projectile.velocity, size);
+        this.effects.fireLaunch(event.projectile.position, event.projectile.velocity, size, { frost: Boolean(spellFor(event.projectile.spell).chill) });
       }
       // what a Vortex's blade clips of the world: it rings and sparks, and the spin goes on
       if (event.type === 'vortexWorldContact') this.#vortexWorld(event);
@@ -4360,7 +4373,7 @@ export class GameRuntime {
           this.localState.grounded = false;
         }
         // its name, and under it (for this once) how it is steered; after that the tile says what it is doing
-        this.hud.flashText('BLAZING VORTEX', 'vortex', 650, vortexHint({ touch: Boolean(this.touch), bindings: this.input.bindings }));
+        this.hud.flashText('BLISTER BALLET', 'vortex', 650, vortexHint({ element: this.#danced(event.playerId),  touch: Boolean(this.touch), bindings: this.input.bindings }));
       }
       return;
     }
@@ -4390,7 +4403,13 @@ export class GameRuntime {
     }
   }
 
-  // my own Blazing Vortex in my arms, each frame (fpVortex.mjs): the startup, then the blade going round as the host's
+  // the element a knight's Ballet is in: as the host has it, or (as it is only now beginning) of the spell in hand
+  #danced(id) {
+    const p = id === this.playerId ? this.localAuth : this.latestSnapshot?.players?.find((one) => one.id === id);
+    return p?.ultimateState?.element ?? balletElement(p?.spell);
+  }
+
+  // my own Blister Ballet in my arms, each frame (fpVortex.mjs): the startup, then the blade going round as the host's
   // goes round; and the beat of it, once a turn, as the blade comes in on my right
   #spin(serverNow) {
     const me = this.localAuth;
@@ -4416,7 +4435,7 @@ export class GameRuntime {
       this.spinFrom = null;
       this.spinTurn = null;
     }
-    this.weapon.setVortex(view);
+    this.weapon.setVortex(view && { ...view, element: state.element });
   }
 
   // a Vortex's blade biting a knight as it comes round: sparks and fire where it met them, and the cut heard
@@ -4427,7 +4446,7 @@ export class GameRuntime {
     const point = event.point ?? impactPoint(victim, attacker);
     if (event.targetId !== me && point) {
       this.effects.hitBurst(point, blowDirection(victim, attacker), { strike: 0, quality: 1 });
-      this.effects.sparks(point, 0xffa040, 8);
+      this.effects.sparks(point, { fire: 0xffa040, frost: 0xbfeaff, gale: 0xe4f4e2 }[this.#danced(event.playerId)], 8);
       this.remotePlayers.flashHit(event.targetId);
     }
     if (event.playerId === me) {
@@ -5777,6 +5796,10 @@ export class GameRuntime {
     this.#showAfflictions(dt);
     // (the sword's ribbon follows the blade; the Gale's funnel, the menu's own, stands round whoever spins in it)
     this.whirlFunnels.update(dt, this.latestSnapshot?.players, (id) => this.#bodyPosition(id));
+    this.balletWinds.update(dt, this.latestSnapshot?.players, (id) => this.#bodyPosition(id), this.latestSnapshot?.balletStorms, { at: this.latestSnapshot?.serverTime ?? 0, now: this.socket.serverNow() });
+    // (each is heard going round, wherever it is)
+    this.stormBeat = (this.stormBeat ?? 0) + dt;
+    if (this.stormBeat > 0.38) { this.stormBeat = 0; for (const at of this.balletWinds.heard()) this.#play(whirlSpinRecipe(Math.random, { revolution: 2, gale: true }), at, 0.9); }
     this.world?.setObjectiveState?.(this.latestSnapshot?.objective ?? null, this.localAuth?.team ?? null, this.socket.serverNow());
     this.world?.setHighGroundsState?.(this.latestSnapshot?.highGrounds ?? null);
     this.world?.setTrialState?.(this.latestSnapshot, this.socket.serverNow());
@@ -6496,7 +6519,7 @@ export class GameRuntime {
     clearInterval(this.networkInputTimer);
     this.socket.setInputSampler?.(null);
     this.#clearRestlessFinale();
-    this.siegeSound.dispose();this.ramSound.dispose();this.flightSound.dispose();this.dragOonSound.dispose();this.medescisionSound.dispose();this.ramRenderer.dispose();this.flightRenderer.dispose();this.valkyrieAuras.dispose();this.whirlFunnels.dispose();this.fleetRenderer?.dispose();this.dragOonEffects?.dispose();
+    this.siegeSound.dispose();this.ramSound.dispose();this.flightSound.dispose();this.dragOonSound.dispose();this.medescisionSound.dispose();this.ramRenderer.dispose();this.flightRenderer.dispose();this.valkyrieAuras.dispose();this.whirlFunnels.dispose();this.balletWinds.dispose();this.fleetRenderer?.dispose();this.dragOonEffects?.dispose();
     clearTimeout(this.appealCut);
     this.lecture.reset();
     if (this.voice?.onSpoken === this.subtitleHook) this.voice.onSpoken = null;

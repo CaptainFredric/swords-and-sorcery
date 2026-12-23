@@ -67,6 +67,8 @@ import { renownTrialCombatOpen } from './renownTrials.mjs';
 import { eliminateEdgePlayer, edgeConstrainActor, stepEdgeOfVictory } from './edgeOfVictory.mjs';
 import { edgeHandleMountedOperators } from './edgeSiegeDismount.mjs';
 import { edgeInside, edgeLimitPoint } from '../src/edgeBoundary.mjs';
+import { BALLET, balletElement } from '../src/ballet.mjs';
+import { balletShotPace, loseTornado, stepBalletWind, stepTornadoes } from './balletGale.mjs';
 import { DISASTER_CARRY, carriedPlace, stepCarries, sweptPlace, waveCarries } from '../src/disasterCarry.mjs';
 import { oneHitAlong, oneHitWorldContact, planOneHitTeleport } from '../src/oneHitTrajectory.mjs';
 import { elementalSlash } from '../src/chivalryElements.mjs';
@@ -1064,7 +1066,7 @@ const swordGuards = (defender, from, atSec) => Boolean(defender.guarding) && !sh
  * Where a blow from `from` meets the target's shield on its way to `to` (a point on or in his body), or null: nothing
  * of the shield is in its way. transform: where he stood at `atSec`.
  */
-function shieldMet(target, transform, from, to, atSec, grow = 0) {
+export function shieldMet(target, transform, from, to, atSec, grow = 0) {
   const plate = platePlaced(target, transform, atSec);
   return plate ? plateCrossed(plate, from, bodyPoint(to, transform.position, postureOf(transform).crown), grow)?.point ?? null : null;
 }
@@ -1869,7 +1871,7 @@ function challengeContact(player, nowSec, extra = {}) {
 
 const KILLFEED_DAMAGE_ELEMENT = Object.freeze({
   fireball: 'fire', burn: 'fire', coreflagration: 'fire',
-  'fight-flight-burning-ground': 'fire', 'medescision-infucision': 'fire', ember: 'fire', vortexFire: 'fire', vortexBlaze: 'fire',
+  'fight-flight-burning-ground': 'fire', 'medescision-infucision': 'fire', ember: 'fire', vortexFire: 'fire', vortexBlaze: 'fire', frostMote: 'frost', sleet: 'frost', hailstone: 'frost', ballet_wind: 'gale', ballet_tornado: 'gale',
   one_hit_ground_fire: 'fire', one_hit_air_fire: 'fire', one_hit_charge_fire: 'fire',
   frostfire: 'frost', 'bibye-conditioning': 'frost', 'bibye-shockwave': 'frost',
   gale: 'gale', vortex: 'gale', one_hit_vortex: 'gale',
@@ -2220,7 +2222,7 @@ export function killPlayer(room, victimId, attackerId, source, nowSec, killVaria
         ?{damageContributors:[...new Set(victim.killfeedDamageContributors
           .filter(entry=>nowSec-entry.at<=6&&room.players.has(entry.id)&&
             !areAllies(room,entry.id,victimId)).map(entry=>entry.id))]}:{}), ...(decisive ? { decisive: true } : {}), ...(steeled ? { steeled: true } : {}), ...(spun ? { dizzy: true } : {}), respawnAt: victim.respawnAt, at: nowSec };
-  const vortex = spun || Boolean(room.players.get(credited) && vortexing(room.players.get(credited), nowSec)) || ['ember','vortexFire','vortexBlaze'].includes(source);
+  const vortex = spun || Boolean(room.players.get(credited) && vortexing(room.players.get(credited), nowSec)) || ['ember','vortexFire','vortexBlaze','frostMote','sleet','hailstone','ballet_wind','ballet_tornado'].includes(source);
   const voicePending = playing && queueDefeatVoice(room, death, victim.position, {vortex});
   room.events.push({...death, ...(voicePending ? {voicePending:true} : {})});
   earnSword(room, credited, victim, source, nowSec, room.world);
@@ -2702,7 +2704,7 @@ function stepProjectiles(room, dt, nowSec, world, { filterOwnerId = null } = {})
     if (atten.damageScale < 1) {
       projectile.dragOonDamageScale = Math.min(projectile.dragOonDamageScale ?? 1, atten.damageScale);
     }
-    const pace = Math.min(atten.speedScale, trailSpellPace(room, projectile, before, rawAfter, nowSec));
+    const pace = Math.min(atten.speedScale, trailSpellPace(room, projectile, before, rawAfter, nowSec), balletShotPace(room, projectile, nowSec));
     const after = pace < 1 ? {
       x: before.x + projectile.velocity.x * dt * pace,
       y: before.y + projectile.velocity.y * dt * pace,
@@ -4074,6 +4076,8 @@ export function tryUltimate(room, playerId, nowSec, {held=false,released=false}=
   player.ultimateState = { id: ultimate.id, phase: 'startup', startedAt: nowSec, commitAt,
     until: null,
     ...(isDisaster?{preparedTiers:plannedTiers}:{}),
+    // (the Ballet is danced in the element of the spell in hand)
+    ...(ultimate.spin?{element:balletElement(player.spell),...(player.spell==='gale'?{liftLeft:BALLET.gale.lift.seconds}:{})}:{}),
     ...(teleport?{teleportHoldAt:nowSec}:{}),
     ...(partialHeld?{
       partialLightningHoldAt:nowSec,
@@ -4243,7 +4247,7 @@ function stepVortex(room, player, dt, nowSec, world) {
   const vortex = vortexing(player, nowSec);
   const state = player.ultimateState;
   if (!vortex || !state) return;
-  const tune = vortexTune(state.emphasis, vortex);
+  const tune = vortexTune(state.emphasis, vortex, state.element);
   // the blade turns on, at the pace its emphasis gives it
   const from = state.angle;
   state.rate = 2 * Math.PI * tune.revPerSec;
@@ -4256,6 +4260,19 @@ function stepVortex(room, player, dt, nowSec, world) {
   state.travel += turned;
   const revolutions = Math.floor(state.travel / (2 * Math.PI)) - Math.floor(previousTravel / (2 * Math.PI));
   if (nowSec < player.staggerUntil || !(turned > 0)) return;
+  if (state.element === 'gale') {
+    // (what bears him up is spent as it does, and comes back to him on the ground)
+    const L = BALLET.gale.lift;
+    if (player.whirl?.rise) state.liftLeft = Math.max(0, (state.liftLeft ?? L.seconds) - dt);
+    else if (player.grounded) state.liftLeft = Math.min(L.seconds, (state.liftLeft ?? L.seconds) + L.back * dt);
+    // the attack held all the way over: everything that is left of it goes off the blade as one tornado, and he is done
+    if (state.emphasis <= -1 + 1e-6) {
+      loseTornado(room, player, (state.until - nowSec) / vortex.activeSec, nowSec);
+      state.until = nowSec;
+      return;
+    }
+    stepBalletWind(room, player, state, dt, nowSec, world);
+  }
   const eye = { x: player.position.x, y: player.position.y + postureOf(player).eye, z: player.position.z };
   const hits = (state.hits ??= {});
   // (a few degrees at a time, so the sweep between two moments is the way the blade really went)
@@ -4280,7 +4297,7 @@ function stepVortex(room, player, dt, nowSec, world) {
   }
   // Every completed revolution emits along the current authoritative aim.
   // A large simulation step may legitimately complete several revolutions.
-  for (let revolution = 0; revolution < revolutions; revolution += 1) {
+  for (let revolution = 0; tune.fire && revolution < revolutions; revolution += 1) {
     throwVortexFire(room, player, tune.fire, nowSec);
   }
 }
@@ -4390,14 +4407,21 @@ function landVortex(room, attacker, target, met, nowSec) {
   const apart = Math.hypot(dx, dz);
   const f = forwardFromYaw(attacker.yaw);
   const away = apart > 1e-6 ? { x: dx / apart, z: dz / apart } : { x: f.x, z: f.z };
-  applyDamage(room, attacker.id, target.id, armour.amount, 'vortex', nowSec, { x: away.x * contact.shove, y: contact.lift, z: away.z * contact.shove }, {
+  const danced = attacker.ultimateState?.element ?? 'fire', shove = danced === 'gale' ? BALLET.gale.contactShove : contact.shove;
+  applyDamage(room, attacker.id, target.id, armour.amount, 'vortex', nowSec, { x: away.x * shove, y: contact.lift, z: away.z * shove }, {
     steel: armour.strength, turned: Math.round(raw) - armour.amount, ultimate: true, rawDamage: raw,
   });
   // the scorch a burning blade leaves: begun again by each cut, never two at once (and never in place of a worse burn
   // already on them); hardened plate takes fewer licks of it
   const scorch = vortex.scorch;
   const licks = Math.round(scorch.licks * (1 - armour.strength));
-  if (target.alive && licks >= 1) {
+  // (in ice the cut chills instead; in wind it only throws)
+  if (danced === 'frost' && target.alive && armour.strength < 0.95) {
+    const chill = { slow: BALLET.frost.chill.slow * (1 - armour.strength), startedAt: nowSec, until: nowSec + BALLET.frost.chill.seconds };
+    target.chill = strongerChill(target.chill, chill, nowSec);
+    if (target.chill === chill) room.events.push({ type: 'chilled', playerId: target.id, by: attacker.id, spell: 'sleet', slow: chill.slow, until: chill.until, at: nowSec });
+  }
+  if (danced === 'fire' && target.alive && licks >= 1) {
     const interval = scorch.seconds / scorch.licks;
     const perLick = scorch.damage / scorch.licks;
     const left = target.burn ? target.burn.perLick * target.burn.licksLeft : 0;
@@ -5088,6 +5112,7 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
     }
   }
   if(!room.freezeProjectiles) stepOneHitWorld(room,dt,nowSec,world);
+  if(!room.freezeProjectiles) stepTornadoes(room,dt,nowSec,world);
   stepFlightBurnZones(room,nowSec);
   if(!room.freezeProjectiles) stepDragOonFields(room, dt, nowSec, world);
   if (room.mode === GAME_MODES.EDGE_OF_VICTORY) {

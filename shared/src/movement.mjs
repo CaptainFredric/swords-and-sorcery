@@ -318,6 +318,8 @@ export function movePlayer(previous, input, dt, nowSec, world) {
     const whirl = state.whirl ?? null;
     state.velocity.y -= MOVEMENT.gravity * (whirl && state.velocity.y <= 0 ? whirl.fallGravity : 1) * dt;
     if (whirl) state.velocity.y = Math.max(state.velocity.y, -whirl.maxFall);
+    // (a Gale Ballet drawn in close, with Jump held: its wind bears him up for as long as there is lift in it)
+    if (whirl?.rise) state.velocity.y = Math.max(state.velocity.y, Math.min(whirl.rise.speed, state.velocity.y + (MOVEMENT.gravity + whirl.rise.accel) * dt));
     // (a Tailwind's fall: gentle, and no faster than its own limit; the gravity already taken is given partly back)
     else if (tw?.fall && state.velocity.y <= 0) {
       state.velocity.y += MOVEMENT.gravity * (1 - tw.fall.gravity) * dt;

@@ -15,7 +15,7 @@ export const emptyInfusions = () => ({ fire: 0, frost: 0, gale: 0, lightning: 0,
 export const normalizeInfusions = (stages = {}) => Object.fromEntries(
   ONE_HIT_ELEMENTS.map(element => [element, Math.max(0, Math.min(2, Math.trunc(Number(stages?.[element]) || 0)))]));
 export const elementForSpell = spell => ({
-  fireball: 'fire', coreflagration: 'fire', vortexFire: 'fire', vortexBlaze: 'fire',
+  fireball: 'fire', coreflagration: 'fire', vortexFire: 'fire', vortexBlaze: 'fire', frostMote: 'frost', sleet: 'frost', hailstone: 'frost',
   frostfire: 'frost', gale: 'gale', line_of_conduct: 'lightning',
 })[spell] ?? null;
 

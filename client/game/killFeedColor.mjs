@@ -61,7 +61,7 @@ export const KILLFEED_SOURCE_TONES=Object.freeze({
   'medescision-infucision':'fire',
   'bibye-sweep':'siege','wall-impact':'sword',
   rupture:'steel',
-  vortex:'gale',ember:'fire',vortexFire:'fire',vortexBlaze:'fire',
+  vortex:'gale',ember:'fire',vortexFire:'fire',vortexBlaze:'fire',frostMote:'frost',sleet:'frost',hailstone:'frost',ballet_wind:'gale',ballet_tornado:'gale',
   'one_hit_of_wonders':'sword','one_hit_ground_fire':'fire',
   'one_hit_air_fire':'fire','one_hit_charge_fire':'fire',
   'one_hit_lightning_ground':'lightning','one_hit_vortex':'gale','one_hit_delivery':'steel',

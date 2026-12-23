@@ -1224,7 +1224,7 @@ export class WeaponView {
         this.vortexBladeOf = this.productionInstance;
       }
       const fire = this.vortexHeld?.fire ?? 0;
-      this.vortexBlade.set(fire, timeSec, { swinging: Boolean(this.vortexHeld?.swinging), gather: this.vortexHeld?.gather ?? 0, spinning: Boolean(this.vortexHeld?.spinning) });
+      this.vortexBlade.set(fire, timeSec, { swinging: Boolean(this.vortexHeld?.swinging), gather: this.vortexHeld?.gather ?? 0, spinning: Boolean(this.vortexHeld?.spinning), element: this.vortex?.element });
       const whirlTech = this.combatPlayer?.alive !== false && this.combatPlayer?.swordTechnique?.id === 'whirl_wind'
         ? this.combatPlayer.swordTechnique : null;
       const whirlActive = Boolean(!pose?.mounted && whirlTech?.phase === 'active');

@@ -9,7 +9,12 @@ import { keyLabel } from '../settings/settingsRegistry.mjs';
 // While it runs: `left` (seconds), `charge` (the share of its stretch left), and for a Blazing Vortex its `emphasis`
 // ('balanced', 'blade' or 'fire': what the knight has steered it to, as the host has it) with a word for it (`word`).
 // Practice: readiness is independent of charge; show the measured percentage when usable.
-const EMPHASIS_WORDS = Object.freeze({ balanced: 'VORTEX', blade: 'BLADE', fire: 'FIRE' });
+// A Ballet's words are its element's (shared/src/ballet.mjs): what the attack gives it, and Guard.
+const EMPHASIS_WORDS = Object.freeze({
+  fire: Object.freeze({ balanced: 'BALLET', blade: 'BLADE', fire: 'FIRE' }),
+  frost: Object.freeze({ balanced: 'BALLET', blade: 'BLADE', fire: 'ICE' }),
+  gale: Object.freeze({ balanced: 'WIND', blade: 'DRAWN IN', fire: 'TORNADO' }),
+});
 
 export function ultimateView(local, serverNow, { practice = false } = {}) {
   const ultimate = ultimateFor(local?.ultimate);
@@ -42,7 +47,7 @@ export function ultimateView(local, serverNow, { practice = false } = {}) {
     const emphasis = state.id === 'vortex' ? vortexTune(state.emphasis).kind : null;
     return {
       state: 'active', charge: Math.max(0, Math.min(1, left / ultimate.activeSec)), label: left.toFixed(1), left, ultimate,
-      ...(emphasis ? { emphasis, word: EMPHASIS_WORDS[emphasis] } : {}),
+      ...(emphasis ? { emphasis, element: state.element ?? 'fire', word: (EMPHASIS_WORDS[state.element] ?? EMPHASIS_WORDS.fire)[emphasis] } : {}),
     };
   }
   // (its startup: a Sunder is braced into; a Vortex has no brace, it is lit)
@@ -61,10 +66,11 @@ const HELD_WORDS = Object.freeze({ Mouse0: 'LEFT CLICK', Mouse2: 'RIGHT CLICK', 
  * The line under a Vortex's name as it is lit: how it is steered. Hold the attack for the fire, the guard for the
  * blade: said by the buttons the player has (their own bindings; on a touch screen, the buttons' names).
  */
-export function vortexHint({ touch = false, bindings = {} } = {}) {
+export function vortexHint({ touch = false, bindings = {}, element = 'fire' } = {}) {
   const word = (action, fallback) => {
     const code = touch ? null : bindings[action]?.[0];
     return code ? HELD_WORDS[code] ?? keyLabel(code).toUpperCase() : fallback;
   };
-  return `${word('attack', 'ATTACK')} - FIRE   ·   ${word('guard', 'GUARD')} - BLADE`;
+  if (element === 'gale') return `${word('attack', 'ATTACK')} - TORNADO   ·   ${word('guard', 'GUARD')} - DRAW IN   ·   + ${word('jump', 'JUMP')} - RISE`;
+  return `${word('attack', 'ATTACK')} - ${element === 'frost' ? 'ICE' : 'FIRE'}   ·   ${word('guard', 'GUARD')} - BLADE`;
 }

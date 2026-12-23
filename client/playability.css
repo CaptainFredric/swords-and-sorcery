@@ -364,6 +364,10 @@
 .ability.ultimate.active[data-emphasis="blade"] .ability-icon, .ability.ultimate.active[data-emphasis="blade"] em { color: #fff1d6; }
 .ability.ultimate.active[data-emphasis="fire"] { --ring: #ff5a1e; --beat: 1.15s; border-color: #d2481a; }
 .ability.ultimate.active[data-emphasis="fire"] .ability-icon, .ability.ultimate.active[data-emphasis="fire"] em { color: #ff8a4a; }
+.ability.ultimate.active[data-danced="frost"] { --ring: #8fdcff; border-color: #4d9cc9; }
+.ability.ultimate.active[data-danced="frost"] :is(.ability-icon, em, strong) { color: #c9efff; }
+.ability.ultimate.active[data-danced="gale"] { --ring: #d2ead2; border-color: #86ad90; }
+.ability.ultimate.active[data-danced="gale"] :is(.ability-icon, em, strong) { color: #e8f6e6; }
 @keyframes ultimate-active { 0%, 100% { box-shadow: 0 0 8px color-mix(in srgb, var(--ring) 35%, transparent), inset 0 0 6px color-mix(in srgb, var(--ring) 14%, transparent); } 50% { box-shadow: 0 0 16px color-mix(in srgb, var(--ring) 62%, transparent), inset 0 0 11px color-mix(in srgb, var(--ring) 28%, transparent); } }
 @media (prefers-reduced-motion: reduce) { .ability.ultimate.active { animation: none; box-shadow: 0 0 12px color-mix(in srgb, var(--ring) 50%, transparent); } }
 /* a Vortex's name as it is lit, and (that once) how it is steered, small, under it */

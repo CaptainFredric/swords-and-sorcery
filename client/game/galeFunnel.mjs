@@ -71,7 +71,9 @@ export function galeFunnel(scene, { height = 3.1, spread = 0.42, thick = 1 } = {
 
 /** How much of the funnel a knight turning in Cutting Corners has round him: all of it as he goes up, some on the ground. */
 export function whirlWind(player) {
-  const spin = player?.swordTechnique;
+  const spin = player?.swordTechnique, ballet = player?.ultimateState;
+  // (a Blister Ballet in the Gale has it too: closest and strongest as it is drawn in)
+  if (player?.alive && ballet?.id === 'vortex' && ballet.element === 'gale' && ballet.phase === 'active') return 0.62 + 0.38 * Math.max(0, ballet.emphasis ?? 0);
   if (!player?.alive || spin?.id !== 'whirl_wind' || spin.phase !== 'active' || (!spin.galeLift && player.spell !== 'gale')) return 0;
   return spin.galeLift || player.grounded === false ? 1 : 0.5;
 }

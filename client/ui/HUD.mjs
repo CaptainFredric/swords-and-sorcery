@@ -1309,6 +1309,7 @@ export class HUD {
       ? 'Detonate the flying Gale wave':(view.ultimate.short ?? view.ultimate.label).toUpperCase());
     const emphasis = view.emphasis ?? '';
     if ((tile.dataset.emphasis ?? '') !== emphasis) tile.dataset.emphasis = emphasis;
+    if ((tile.dataset.danced ?? '') !== (view.element ?? '')) tile.dataset.danced = view.element ?? '';
     // (while it runs: how much of its stretch is left, as a ring drawn round the tile)
     tile.style.setProperty('--left', view.state === 'active' ? view.charge.toFixed(3) : '0');
     tile.classList.toggle('ready', view.state === 'ready');
