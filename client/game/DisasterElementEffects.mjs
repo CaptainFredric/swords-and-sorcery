@@ -8,6 +8,7 @@ import { crackedFrostPattern, frostPatternHash } from './disasterFrostGeometry.m
 import { frostSuspensionProfile } from './frostSuspensionPlan.mjs';
 import { GroundFire, raw } from '../worlds/fireKit.mjs';
 import { Blast, GroundSkin, IceGarden, Motes, Puffs, Whirl, boltMaterial, boltStrips, crystalGeometry, crystalMaterial, warmElementKit } from './elementKit.mjs';
+import { AURA_PLACES, ChargeAura } from './disasterMatter.mjs';
 import { lightningImpactPath } from './lightningBoltPresentation.mjs';
 
 // All-Natural Disaster's elements, as they are seen. Presentation only: who was hit, how hard, where a field lies and
@@ -533,7 +534,7 @@ export class DisasterElementEffects {
   }
 
   #add(piece, part) { this.root.add(piece[part]); return piece; }
-  #letGo(entry) { for (const piece of [entry.whirl, entry.rime, entry.charge, entry.skin, entry.garden]) piece?.dispose(); entry.whirl = entry.rime = entry.charge = entry.skin = entry.garden = null; }
+  #letGo(entry) { for (const piece of [entry.whirl, entry.rime, entry.charge, entry.skin, entry.garden, entry.aura]) piece?.dispose(); entry.aura = entry.whirl = entry.rime = entry.charge = entry.skin = entry.garden = null; }
 
   // --- the gathering: each element is drawn out of the ground round the knight and into the blade -----------------
   #gather(player, tiers, dt, now) {
@@ -556,65 +557,34 @@ export class DisasterElementEffects {
     const home = { x: heart.x, y: heart.y, z: heart.z };
     entry.age += dt;
     const settled = Math.min(1, entry.age / 0.25);
+    // (what is laid over everything, the wind and the light on the ground, gives way to the others: he is to be seen in it)
+    const others = ['fire', 'frost', 'lightning', 'steel'].filter((element) => tiers[element]).length, veil = 1 / (1 + 0.42 * Math.max(0, others - 1));
     if (tiers.gale) {
       // the wind is already turning round the knight before a blow is struck, and climbs as it gathers
       const whirl = entry.whirl ??= this.#add(new Whirl('gale', { shells: this.#shells() }), 'group');
       const full = tiers.gale === 2 ? 1 : 0.7;
       whirl.group.position.set(feet.x, floor, feet.z);
-      whirl.update({ time: entry.age * (0.8 + 0.7 * progress), level: settled * (0.3 + 0.45 * progress) * full, foot: 0.75 + 0.25 * progress, top: 1.15 + 0.5 * progress * full, height: 1.1 + 1.3 * progress * full, lean: 0.08 });
+      whirl.update({ time: entry.age * (0.8 + 0.7 * progress), level: settled * (0.3 + 0.45 * progress) * full * veil, foot: 0.75 + (others ? 0.75 : 0.25) * progress, top: 1.15 + (others ? 0.85 : 0.5) * progress * full, height: 1.1 + 1.3 * progress * full, lean: 0.08 });
     }
-    if (tiers.frost && player.grounded) {
+    // (what is on the ground is left there, and goes, while he is off it)
+    entry.stood = clamp01((entry.stood ?? 1) + (player.grounded ? dt : -dt) / 0.18);
+    if (tiers.frost) {
       // the ground whitens under them, and cold air pours in along it
       const skin = entry.rime ??= this.#add(new GroundSkin('frost', { radius: 1.5, seed: rand(9) }), 'mesh');
-      skin.mesh.position.set(feet.x, feet.y, feet.z);
-      skin.update({ time: this.clock, left: settled * (0.35 + 0.4 * progress), spread: 0.25 + 0.75 * progress });
+      if (player.grounded) skin.mesh.position.set(feet.x, feet.y, feet.z);
+      skin.update({ time: this.clock, left: settled * (0.35 + 0.4 * progress) * veil * entry.stood, spread: 0.25 + 0.75 * progress });
       emit('fog', tiers.frost === 2 ? 11 : 7, () => { const at = rim(rand(0.9, 1.7)); this.#fog({ ...at, y: floor + 0.12 }, { x: (feet.x - at.x) * 1.1, y: 0.1, z: (feet.z - at.z) * 1.1 }, rand(0.24, 0.4), rand(0.7, 1), 0.26); });
     }
-    if (tiers.lightning && player.grounded) {
+    if (tiers.lightning) {
       const skin = entry.charge ??= this.#add(new GroundSkin('lightning', { radius: 1.6, seed: rand(9) }), 'mesh');
-      skin.mesh.position.set(feet.x, feet.y, feet.z);
-      skin.update({ time: this.clock, left: settled * (0.35 + 0.5 * progress), spread: 0.2 + 0.8 * progress });
+      if (player.grounded) skin.mesh.position.set(feet.x, feet.y, feet.z);
+      skin.update({ time: this.clock, left: settled * (0.35 + 0.5 * progress) * veil * entry.stood, spread: 0.2 + 0.8 * progress });
     }
-    // The five infusions form a SMALL, readable combat aura near the
-    // caster as well as gathering into the weapon. During indefinitely
-    // held Full Lightning, this remains visual even after each opponent
-    // has received the single allowed preparation contact.
-    const haloPoint=()=>{
-      const angle=rand(TAU),distance=rand(.55,1.42);
-      return {x:feet.x+Math.cos(angle)*distance,
-        y:feet.y+rand(.08,player.grounded?.55:1.25),
-        z:feet.z+Math.sin(angle)*distance};
-    };
-    if(tiers.fire>=1)emit('fireHalo',tiers.fire===2?28:18,()=>{
-      this.#mote('fire',haloPoint(),
-        {x:rand(-.8,.8),y:rand(.55,1.65),z:rand(-.8,.8)},
-        {size:rand(.025,.052),ttl:rand(.22,.47),stretch:2.7,drag:1.1});
-    });
-    if(tiers.frost>=1)emit('frostHalo',tiers.frost===2?27:17,()=>{
-      this.#mote('frost',haloPoint(),
-        {x:rand(-.5,.5),y:rand(.06,.5),z:rand(-.5,.5)},
-        {size:rand(.023,.046),ttl:rand(.27,.55),stretch:3,drag:1.5});
-    });
-    if(tiers.gale>=1)emit('galeHalo',tiers.gale===2?28:19,()=>{
-      const a=rand(TAU),r=rand(.65,1.43),speed=rand(2.5,4.7);
-      this.#mote('gale',{x:feet.x+Math.cos(a)*r,
-        y:feet.y+rand(.16,1.35),z:feet.z+Math.sin(a)*r},
-        {x:-Math.sin(a)*speed,y:rand(-.3,.6),z:Math.cos(a)*speed},
-        {size:.012,ttl:rand(.2,.38),stretch:rand(10,17),drag:.8});
-    });
-    if(tiers.steel>=1)emit('steelHalo',tiers.steel===2?19:12,()=>{
-      this.#mote('steel',haloPoint(),
-        {x:rand(-.3,.3),y:rand(.5,1.7),z:rand(-.3,.3)},
-        {size:rand(.014,.027),ttl:rand(.28,.5),stretch:4,drag:2});
-    });
-    if(tiers.lightning>=1&&this.clock>=(entry.auraBoltAt??0)){
-      entry.auraBoltAt=this.clock+(tiers.lightning===2?.18:.28)/this.density;
-      const a=rand(TAU),b=a+rand(.45,1.35),r=rand(.65,1.4);
-      const from=new THREE.Vector3(feet.x+Math.cos(a)*r,
-        feet.y+rand(.2,1.1),feet.z+Math.sin(a)*r);
-      const to=new THREE.Vector3(feet.x+Math.cos(b)*r,
-        feet.y+rand(.2,1.1),feet.z+Math.sin(b)*r);
-      this.#bolt(from,to,{width:.015,ttl:.11,jag:.1,forks:0,steps:5});
+    // Each infusion has a place of its own round him, and with all five they close up into one thing (disasterMatter.mjs):
+    // it is as wide as what it does to whoever comes near, and it does it for as long as it is there.
+    if (['fire', 'frost', 'lightning', 'steel'].some((element) => tiers[element])) {
+      const aura = entry.aura ??= this.#add(new ChargeAura(tiers, this.iceMaterial), 'group'), spent = Number.isFinite(state.wardSpentAt);
+      aura.update({ at: feet, time: this.clock, level: settled, progress, ward: spent ? 0 : 1, blade });
     }
     // every Disaster: grit lifted off the ground toward the blade (the simple one is only this)
     emit('dust', 16, () => {
@@ -622,15 +592,15 @@ export class DisasterElementEffects {
       this.rock.spawn({ x: at.x, y: at.y, z: at.z, vx: 0, vy: rand(1.2, 2.6), vz: 0, sx: rand(0.025, 0.06), color: pick(STONE_TINTS), ttl: rand(0.35, 0.6),
         gravity: -2, home, pull: 16, swirl: 9, spin: 9 });
     });
-    if (tiers.fire) emit('fire', tiers.fire === 2 ? 46 : 26, () => {
+    if (tiers.fire) emit('fire', tiers.fire === 2 ? 34 : 20, () => {
       const at = rim(rand(0.5, 1.9));
       this.#mote('fire', at, { x: 0, y: rand(1.5, 3), z: 0 }, { size: rand(0.03, 0.06), ttl: rand(0.4, 0.7), home, pull: 20, swirl: 12, stretch: 2.4 });
     });
-    if (tiers.frost) emit('frost', tiers.frost === 2 ? 34 : 20, () => {
+    if (tiers.frost) emit('frost', tiers.frost === 2 ? 26 : 16, () => {
       const at = rim(rand(0.7, 2.1));
       this.#mote('frost', at, { x: 0, y: rand(0.4, 1.2), z: 0 }, { size: rand(0.03, 0.055), ttl: rand(0.5, 0.8), home, pull: 13, swirl: -7, stretch: 4 });
     });
-    if (tiers.gale) emit('gale', tiers.gale === 2 ? 44 : 26, () => {
+    if (tiers.gale) emit('gale', (tiers.gale === 2 ? 44 : 26) * veil, () => {
       // wind: long streaks circling in, level, at every height of the body
       const a = rand(TAU), r = rand(1.2, 2.4), y = feet.y + rand(0.2, 2);
       const at = new THREE.Vector3(feet.x + Math.cos(a) * r, y, feet.z + Math.sin(a) * r);
@@ -670,7 +640,7 @@ export class DisasterElementEffects {
     const feet = this.#feet(player);
     // one ball of turning air, as wide as the blade sweeps, with the knight in the middle of it
     entry.age += dt; entry.turning = (entry.turning ?? 0) + dt;
-    entry.rime?.dispose(); entry.charge?.dispose(); entry.rime = entry.charge = null;
+    entry.rime?.dispose(); entry.charge?.dispose(); entry.aura?.dispose(); entry.rime = entry.charge = entry.aura = null;
     const whirl = entry.whirl ??= this.#add(new Whirl('gale', { shells: this.#shells() }), 'group');
     if (!entry.tinted) { entry.tinted = true; if (tiers.fire) whirl.tint('fire', 0.45); if (tiers.frost) whirl.tint('frost', 0.5); }
     const wide = Math.min(1, entry.turning / 0.3);
@@ -1518,6 +1488,28 @@ export class DisasterElementEffects {
       this.#mote('steel', { x: feet.x + Math.cos(a) * 0.4, y, z: feet.z + Math.sin(a) * 0.4 }, { x: Math.cos(a) * rand(3, 9), y: rand(-1, 5), z: Math.sin(a) * rand(3, 9) }, { size: 0.018, ttl: rand(0.25, 0.5), gravity: 14, stretch: 7 });
     }
   }
+  // Full Steel in Full Lightning's step: whoever was in the way of it dragged along to where it ends
+  swept({ from, to }) {
+    const long = Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z); if (long < 0.3) return;
+    const way = { x: (to.x - from.x) / long, y: (to.y - from.y) / long, z: (to.z - from.z) / long };
+    for (let i = 0, n = this.#n(Math.min(46, 10 + long * 4)); i < n; i += 1) {
+      const u = rand(1), speed = rand(8, 16);
+      this.#mote(i % 3 ? 'steel' : 'lightning', { x: from.x + (to.x - from.x) * u + rand(-0.4, 0.4), y: from.y + (to.y - from.y) * u + rand(0.1, 1.7), z: from.z + (to.z - from.z) * u + rand(-0.4, 0.4) },
+        { x: way.x * speed, y: way.y * speed, z: way.z * speed }, { size: 0.018, stretch: rand(12, 22), ttl: rand(0.16, 0.32), drag: 2 });
+    }
+  }
+  // the ward taking the first blow: its blades broken off him, outward, all round
+  wardSpent(event, snapshot) {
+    const player = snapshot?.players?.find((p) => p.id === event.playerId);
+    if (!player) return;
+    const feet = this.#feet(player), { out, up } = AURA_PLACES.steel;
+    this.#blast('steel', { x: feet.x, y: feet.y + up, z: feet.z }, { radius: event.full ? 2 : 1.6, ground: false, height: 0.9, life: 0.32, strength: 0.7 });
+    for (let i = 0, n = this.#n(event.full ? 34 : 22); i < n; i += 1) {
+      const a = TAU * i / n + rand(-0.1, 0.1), speed = rand(5, 10), at = { x: feet.x + Math.cos(a) * out, y: feet.y + up + rand(-0.4, 0.4), z: feet.z + Math.sin(a) * out };
+      this.chips.spawn({ ...at, vx: Math.cos(a) * speed, vy: rand(0.5, 4), vz: Math.sin(a) * speed, sx: rand(0.04, 0.07), sy: rand(0.12, 0.26), sz: 0.02, color: pick(COLOR.steel), ttl: rand(0.4, 0.7), gravity: 13, drag: 1, align: false, spin: rand(-14, 14) });
+      this.#mote('steel', at, { x: Math.cos(a) * speed * 1.3, y: rand(-1, 3), z: Math.sin(a) * speed * 1.3 }, { size: 0.02, ttl: rand(0.18, 0.34), gravity: 9, stretch: 7 });
+    }
+  }
   // Full Steel: a struck knight's Skills knocked back to the start of their cooldowns (filings shaken off their hands)
   cooldowns(event, snapshot) {
     const player = snapshot?.players?.find((p) => p.id === event.playerId);
@@ -1551,6 +1543,8 @@ export class DisasterElementEffects {
     else if (event.type === 'oneHitConduct') this.conduct(event, snapshot);
     else if (event.type === 'oneHitDeflect') this.deflect(event);
     else if (event.type === 'oneHitLastStand') this.lastStand(event, snapshot);
+    else if (event.type === 'oneHitWardSpent') this.wardSpent(event, snapshot);
+    else if (event.type === 'oneHitCarried' && event.to) this.swept(event);
     else if (event.type === 'oneHitCooldownsRestarted') this.cooldowns(event, snapshot);
   }
 

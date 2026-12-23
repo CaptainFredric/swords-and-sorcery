@@ -215,7 +215,8 @@ function disasterPlan(player, serverNow, localTime = 0) {
   if (action.phase === 'startup') {
     // the held Full Lightning aim: its own charge, looping, on the ground or in the air
     if (disasterHolding(action)) {
-      const entry = airborne ? DISASTER_CLIPS.chargeAir : DISASTER_CLIPS.chargeGround;
+      // (jumping with it, he is as he would be in the air, whether or not there is Gale in it to keep him there)
+      const entry = player.grounded === false ? DISASTER_CLIPS.chargeAir : DISASTER_CLIPS.chargeGround;
       const held = Math.max(0, serverNow - finite(action.teleportHoldAt, serverNow));
       return { ...fixed(entry.clip, held % entry.duration, true), disaster: true, ...provisional(SLAM_CONTACT * .18) };
     }

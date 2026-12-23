@@ -1889,6 +1889,13 @@ export class GameRuntime {
       }
       if(event.type==='oneHitConduct')this.#play(conductShockRecipe(Math.random,{share:(event.initial??12)/12}),
         event.playerId===this.playerId?null:this.#bodyPosition(event.playerId),.6);
+      if(event.type==='oneHitWardSpent'){
+        // (the ward's blades broken off him: the blow rings on them instead of on him)
+        const mine=event.playerId===this.playerId;
+        this.#play(steelClangRecipe(Math.random,{strength:event.full?1.1:.85,local:mine}),mine?null:this.#bodyPosition(event.playerId),1);
+        if(mine)this.hud.flashText(event.full?'THE WARD TOOK MOST OF IT':'THE WARD TOOK HALF OF IT','sunder',1100);
+      }
+      if(event.type==='oneHitDelivered')this.#play(steelClangRecipe(Math.random,{strength:1.2}),event.point??this.#bodyPosition(event.targetId??event.victimId),1);
       if(event.type==='oneHitInfusion' && event.playerId===this.playerId){
         const earned=event.tier===2?'FULL':'PARTIAL';
         this.hud.flashText(`${String(event.element).toUpperCase()} INFUSION · ${earned}`,
