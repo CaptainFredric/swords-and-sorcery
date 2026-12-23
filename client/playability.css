@@ -351,7 +351,7 @@
 .ability.ultimate.active .ability-icon { color: #f0a36a; }
 .ability.ultimate.active strong { color: #f3c49a; }
 /* while it runs: an instrument in use. A ring round the tile runs down with what is left of it, its edge beats like
-   something alive, and for a Blazing Vortex it takes on what the knight has steered it to: the blade (hot white steel,
+   something alive, and for a Blister Ballet it takes on what the knight has steered it to: the blade (hot white steel,
    a quick beat), the fire (deep orange, a slow one). Never garish: the numbers stay plain to read */
 .ability.ultimate.active { --ring: #f0a36a; --beat: .8s; animation: ultimate-active var(--beat) ease-in-out infinite; }
 .ability.ultimate.active::before {
@@ -364,6 +364,10 @@
 .ability.ultimate.active[data-emphasis="blade"] .ability-icon, .ability.ultimate.active[data-emphasis="blade"] em { color: #fff1d6; }
 .ability.ultimate.active[data-emphasis="fire"] { --ring: #ff5a1e; --beat: 1.15s; border-color: #d2481a; }
 .ability.ultimate.active[data-emphasis="fire"] .ability-icon, .ability.ultimate.active[data-emphasis="fire"] em { color: #ff8a4a; }
+.ability.ultimate.active[data-danced="frost"] { --ring: #8fdcff; border-color: #4d9cc9; }
+.ability.ultimate.active[data-danced="frost"] :is(.ability-icon, em, strong) { color: #c9efff; }
+.ability.ultimate.active[data-danced="gale"] { --ring: #d2ead2; border-color: #86ad90; }
+.ability.ultimate.active[data-danced="gale"] :is(.ability-icon, em, strong) { color: #e8f6e6; }
 @keyframes ultimate-active { 0%, 100% { box-shadow: 0 0 8px color-mix(in srgb, var(--ring) 35%, transparent), inset 0 0 6px color-mix(in srgb, var(--ring) 14%, transparent); } 50% { box-shadow: 0 0 16px color-mix(in srgb, var(--ring) 62%, transparent), inset 0 0 11px color-mix(in srgb, var(--ring) 28%, transparent); } }
 @media (prefers-reduced-motion: reduce) { .ability.ultimate.active { animation: none; box-shadow: 0 0 12px color-mix(in srgb, var(--ring) 50%, transparent); } }
 /* a Vortex's name as it is lit, and (that once) how it is steered, small, under it */
@@ -656,3 +660,47 @@ body:has(#subtitle.show) .pointer-hint { top: 56%; }
 .blade-weather i { width: 8px; height: 8px; transform: rotate(45deg); background: var(--pip); box-shadow: 0 0 6px var(--pip), 0 0 0 1px rgba(16, 13, 9, .75); opacity: .75; }
 .blade-weather i:first-child { width: 12px; height: 12px; margin-right: 4px; opacity: 1; }
 .blade-weather .fire { --pip: #ff7a2a; } .blade-weather .frost { --pip: #7fd4ff; } .blade-weather .lightning { --pip: #ffd84a; } .blade-weather .steel { --pip: #e6eef6; } .blade-weather .gale { --pip: #9fe8a0; }
+
+/* (scale: ragged patches, lighter and darker, never the same height twice) */
+:root { --rust-scale: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 14'%3E%3Cg fill='%23341506' fill-opacity='.75'%3E%3Cpath d='M0 9L5 7L9 10L7 14H0ZM18 0L25 1L23 5L17 4ZM33 8L40 6L44 9L42 13L35 12ZM52 0H60V4L55 5Z'/%3E%3C/g%3E%3Cg fill='%23a85a26' fill-opacity='.7'%3E%3Cpath d='M8 1L13 2L12 5L7 4ZM24 9L30 8L31 12L25 13ZM43 1L49 2L48 6L42 5ZM51 9L57 8L60 11L54 13Z'/%3E%3C/g%3E%3Cpath fill='none' stroke='%23180903' stroke-width='.8' d='M13 14L15 9L20 7L22 2M38 0L37 4L46 8L49 14'/%3E%3C/svg%3E"); }
+
+/* Rusted (Sunder All That Rusts): a skill's tile eaten in from its corners, a crack at a time, flakes coming off it as
+   each opens; and the far end of each bar gone brown and pitted, holding nothing. */
+.rust-wear { position: absolute; inset: 0; z-index: 3; border-radius: inherit; pointer-events: none; overflow: visible; }
+.ability[data-rust] > :is(em, strong, b, .ability-icon) { position: relative; z-index: 4; }
+.touch-btn[data-rust] > .touch-face { z-index: 4; }
+.rust-wear::before, .rust-wear::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.rust-wear::before {
+  mix-blend-mode: hard-light; opacity: calc(.38 + .2 * var(--worn, 1));
+  background:
+    radial-gradient(ellipse 46% 60% at 100% 100%, #8a4318, rgba(122, 56, 20, .75) 45%, transparent 78%),
+    radial-gradient(ellipse 34% 48% at 0 0, #7c3a16, rgba(110, 52, 20, .6) 50%, transparent 80%),
+    radial-gradient(ellipse 30% 40% at 88% 0, rgba(150, 76, 28, .8), transparent 75%),
+    radial-gradient(circle at 24% 88%, rgba(140, 66, 24, .75), transparent 26%);
+}
+.rust-wear::after {
+  background: center / 100% 100% no-repeat;
+  filter: drop-shadow(0 1px 0 rgba(255, 196, 130, .35));
+}
+[data-rust="1"] { --worn: 0; } [data-rust="2"] { --worn: 1; } [data-rust="3"] { --worn: 2; }
+[data-rust="1"] > .rust-wear::after { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 104 62' preserveAspectRatio='none' fill='none' stroke='%23120804' stroke-width='1.5' stroke-linejoin='bevel'%3E%3Cpath d='M104 40L90 43L83 37L72 46L66 44M83 37L80 27M90 43L88 54'/%3E%3C/svg%3E"); }
+[data-rust="2"] > .rust-wear::after { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 104 62' preserveAspectRatio='none' fill='none' stroke='%23120804' stroke-width='1.6' stroke-linejoin='bevel'%3E%3Cpath d='M104 40L90 43L83 37L72 46L57 41L50 50L44 62M83 37L80 27L86 14M90 43L88 54M72 46L70 57M0 12L12 16L18 10L28 18M12 16L10 28'/%3E%3C/svg%3E"); }
+[data-rust="3"] > .rust-wear::after { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 104 62' preserveAspectRatio='none' fill='none' stroke='%23100603' stroke-width='1.7' stroke-linejoin='bevel'%3E%3Cpath d='M104 40L90 43L83 37L72 46L57 41L50 50L44 62M83 37L80 27L86 14L82 0M90 43L88 54L94 62M72 46L70 57M57 41L52 30L40 26L28 18L18 10L12 16L0 12M12 16L10 28L16 38L8 48L0 50M40 26L36 38L42 46L50 50M80 27L66 22L52 30M66 22L64 8'/%3E%3Cpath fill='%23100603' stroke='none' d='M104 62H92L97 55L104 52ZM0 62V55L6 57L9 62ZM104 0V7L98 5L95 0Z'/%3E%3C/svg%3E"); }
+.rust-wear > b {
+  position: absolute; left: var(--x); top: var(--y); width: 6px; height: 4px; opacity: 0;
+  background: linear-gradient(135deg, #c8732e, #6d3312); clip-path: polygon(0 30%, 45% 0, 100% 25%, 80% 100%, 20% 85%);
+  animation: rust-flake .95s ease-in var(--late) 1 both;
+}
+@keyframes rust-flake { 0% { opacity: 0; transform: none; } 12% { opacity: 1; transform: translateY(-3px); } 80% { opacity: 1; } 100% { opacity: 0; transform: translate(6px, 46px) rotate(var(--turn)); } }
+[data-rusted]::before {
+  content: ""; position: absolute; top: 0; bottom: 0; right: 0; width: var(--rusted, 0%); z-index: 1; pointer-events: none;
+  background: var(--rust-scale) 0 0 / 60px 14px, linear-gradient(180deg, #7c3f1a, #4d2410);
+  box-shadow: inset 2px 0 2px rgba(10, 5, 2, .8);
+}
+.stagger-track { position: relative; }
+.stagger-track[data-rusted] { opacity: 1; }
+.health-armour.corroded .health-burning { display: none; }
+.health-armour.corroded .health-scorched { background: linear-gradient(180deg, #7c3f1a, #4d2410 60%, #331708); box-shadow: inset 2px 0 3px rgba(8, 4, 2, .85), inset 3px 0 0 #a4602c; }
+.health-armour.corroded .health-scorched::before { filter: grayscale(1) brightness(.35) contrast(1.4); animation: none; opacity: .8; }
+.health-armour.corroded .health-scorched::after { background: var(--rust-scale) 0 0 / 60px 14px; }
+@media (prefers-reduced-motion: reduce) { .rust-wear > b { display: none; } }

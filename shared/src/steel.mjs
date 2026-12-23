@@ -41,6 +41,9 @@ export const STEEL_DAMAGE_RANGES = Object.freeze({
   'medescision-harpoon': Object.freeze({ min: 9, max: 14 }),                 // 9 - 14 direct harpoon strike
   vortexFire: Object.freeze({ min: 4, max: 7 }),                          // 4 - 7
   vortexBlaze: Object.freeze({ min: 9, max: 15 }),                        // 9 - 15
+  frostMote: Object.freeze({ min: 2, max: 3 }),
+  sleet: Object.freeze({ min: 3, max: 6 }),
+  hailstone: Object.freeze({ min: 7, max: 12 }),
   'dragoon-flame': Object.freeze({ min: 2, max: 8 }),                     // continuous spray tick
   'dragoon-flame-dot': Object.freeze({ min: 2, max: 6 }),                 // spray flame tick
   'dragoon-steel-sweep': Object.freeze({ min: 9, max: 14 }),              // steel spray sweep

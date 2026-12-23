@@ -8,6 +8,7 @@
 // spent however it ends. Each ultimate says what its startup allows and how exposed it leaves the knight
 // (`startupStagger`: stagger from blows during it goes up by this much). Current tuning (provisional).
 
+import { balletLift, balletShot } from './ballet.mjs';
 import { SPIN, automaticParryCost, guardProfile } from './combat.mjs';
 
 export const ULTIMATES = Object.freeze({
@@ -56,7 +57,9 @@ export const ULTIMATES = Object.freeze({
     // lands this soon after the commit
     firstSlamLead: 0.2,
   }),
-  // Blazing Vortex: for some seconds the Spellblade is a spinning, burning sword, steered. A small hop (from the
+  // Blister Ballet (once Blazing Vortex; its id is still 'vortex'). What follows is it in fire; the spell in hand as
+  // it is begun may make it ice or wind instead (shared/src/ballet.mjs). For some seconds the Spellblade is a spinning,
+  // burning sword, steered. A small hop (from the
   // ground), the sword taken in both hands and lit, a turn that gathers speed (the startup, as exposed as any); then
   // the spin: the blade goes round and round as a real blade (shared/src/blade.mjs), level with a little droop,
   // leaning the way the knight looks, and cuts whoever it passes through, each of them once a turn at most, leaving a
@@ -79,8 +82,8 @@ export const ULTIMATES = Object.freeze({
   // Current tuning (provisional).
   vortex: Object.freeze({
     id: 'vortex',
-    label: 'Blazing Vortex',
-    short: 'Vortex',
+    label: 'Blister Ballet',
+    short: 'Ballet',
     startupSec: 0.9,       // the hop, the sword lit, the turn gathering
     activeSec: 8,
     lockoutSec: 2.5,
@@ -127,7 +130,7 @@ export const ULTIMATES = Object.freeze({
   one_hit_of_wonders: Object.freeze({
     id: 'one_hit_of_wonders', label: 'All-Natural Disaster', short: 'Disaster',
     startupSec: 0.92, activeSec: 1.65, lockoutSec: 2.5,
-    startupMove: 0.35, startupStagger: 1.5,
+    startupMove: 0.35, startupStagger: 1.5, startupJump: true,
     recoverSec: 0.35, spin: false,
   }),
 
@@ -166,7 +169,7 @@ export function sundering(player, nowSec) {
   return activeUltimate(player, nowSec)?.id === 'sunder';
 }
 
-/** The Blazing Vortex a knight is spinning in now (its data), or null. */
+/** The Blister Ballet a knight is spinning in now (its data), or null. */
 export function vortexing(player, nowSec) {
   const ultimate = activeUltimate(player, nowSec);
   return ultimate?.id === 'vortex' ? ultimate : null;
@@ -195,7 +198,7 @@ export function stepVortexEmphasis(emphasis, wanted, dt, vortex = ULTIMATES.vort
  * What a Vortex is at an emphasis (-1..1): { revPerSec, fallGravity, maxFall } eased between balanced
  * and that end's own, and `fire` (which fire it throws) and `kind` ('balanced', 'blade', 'fire').
  */
-export function vortexTune(emphasis = 0, vortex = ULTIMATES.vortex) {
+export function vortexTune(emphasis = 0, vortex = ULTIMATES.vortex, element = 'fire') {
   const e = Math.max(-1, Math.min(1, Number.isFinite(emphasis) ? emphasis : 0));
   const end = e >= 0 ? vortex.blade : vortex.fire;
   const share = Math.abs(e);
@@ -205,7 +208,7 @@ export function vortexTune(emphasis = 0, vortex = ULTIMATES.vortex) {
     revPerSec: mix('revPerSec'),
     fallGravity: mix('fallGravity'),
     maxFall: mix('maxFall'),
-    fire: vortex[kind].fire,
+    fire: balletShot(element, kind, vortex[kind].fire),
     kind,
   };
 }
@@ -214,11 +217,12 @@ export function vortexTune(emphasis = 0, vortex = ULTIMATES.vortex) {
  * How a spinning knight moves (movement.mjs `whirl`): the Vortex's own pace, and the slow fall of its emphasis, while
  * it is active; else null. The server and a player's own prediction ask the same question.
  */
-export function ultimateWhirl(player, nowSec) {
+export function ultimateWhirl(player, nowSec, input = player?.input) {
   const vortex = vortexing(player, nowSec);
   if (!vortex) return null;
   const tune = vortexTune(player.ultimateState?.emphasis, vortex);
-  return { speed: vortex.speed, fallGravity: tune.fallGravity, maxFall: tune.maxFall };
+  const rise = balletLift(player.ultimateState, input);
+  return { speed: vortex.speed, fallGravity: tune.fallGravity, maxFall: tune.maxFall, ...(rise ? { rise } : {}) };
 }
 
 /**

@@ -6,6 +6,8 @@
 // cooldown has actually run out starts a fresh one. Outside the Practice Yard the gate is never set nor read: a match
 // keeps its ordinary cooldowns exactly. Current tuning (provisional).
 
+import { rustedCooldown } from './rust.mjs';
+
 export const PRACTICE_RECAST = Object.freeze({
   gateSec: 0.3,
   // Spell slot, Dash and sword technique; the field holds the real cooldown.
@@ -35,7 +37,7 @@ export function practiceOverride(player, ability, nowSec, practice) {
 export function recordUse(player, ability, nowSec, cooldownSec, practice, { readyAt = nowSec } = {}) {
   const field = PRACTICE_RECAST.keys[ability];
   if (!player || !field) return;
-  if (!practice || nowSec >= (player[field] ?? 0)) player[field] = nowSec + cooldownSec;
+  if (!practice || nowSec >= (player[field] ?? 0)) player[field] = nowSec + cooldownSec * rustedCooldown(player);
   if (practice) player.practiceGate = { ...(player.practiceGate ?? {}), [ability]: Math.max(readyAt, nowSec + PRACTICE_RECAST.gateSec) };
 }
 

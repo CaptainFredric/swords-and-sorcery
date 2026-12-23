@@ -90,7 +90,7 @@ test('a sprinting Spellblade on the move is in the sprint state; airborne or sto
   assert.equal(resolveSpellbladeState({ ...base, sprinting: true, guarding: true, velocity: { x: 0, y: 0, z: -3 } }, 10), 'guard');
 });
 
-test('a knight in a Blazing Vortex is the spin (lit or spinning), unless felled or staggered', async () => {
+test('a knight in a Blister Ballet is the spin (lit or spinning), unless felled or staggered', async () => {
   const { resolveSpellbladeAnimationPlan } = await import('./spellbladeAnimationPlan.mjs');
   const lit = { ...base, ultimateState: { id: 'vortex', phase: 'startup', commitAt: 10.9 } };
   const spinning = { ...base, guarding: false, velocity: { x: 6, y: -3, z: 0 }, ultimateState: { id: 'vortex', phase: 'active', commitAt: 10, until: 14.5, spinFrom: 0 } };

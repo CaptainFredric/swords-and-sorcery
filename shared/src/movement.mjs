@@ -82,7 +82,7 @@ export function createMovementState(position = { x: 0, y: 0, z: 0 }) {
     sprintBlend: 0,
     // multiplier for future slows and hastes; 1 = unmodified
     speedScale: 1,
-    // spinning in a Blazing Vortex: { speed, fallGravity, maxFall } (shared/src/ultimates.mjs ultimateWhirl), else null
+    // spinning in a Blister Ballet: { speed, fallGravity, maxFall } (shared/src/ultimates.mjs ultimateWhirl), else null
     whirl: null,
     // shoves from outside, dying away (IMPULSE)
     impulse: { x: 0, z: 0 },
@@ -118,7 +118,7 @@ export function locomotionSpeed(state) {
   const recovery = Math.min(1, elapsed / 3);
   const shakenFactor = shaken ? Math.max(0, Math.min(1, 1 - (shaken.severity ?? 1) * (1 - recovery))) : 1;
   const eased = (1 - (1 - blend) * (1 - blend)) * shakenFactor;
-  // (spinning in a Blazing Vortex, the pace is the spin's own: state.whirl, shared/src/ultimates.mjs)
+  // (spinning in a Blister Ballet, the pace is the spin's own: state.whirl, shared/src/ultimates.mjs)
   const base = state.whirl ? state.whirl.speed : MOVEMENT.runSpeed + (SPRINT.speed - MOVEMENT.runSpeed) * eased;
   const scale = Number.isFinite(state.speedScale) ? Math.max(0, state.speedScale) : 1;
   return base * scale;
@@ -318,6 +318,8 @@ export function movePlayer(previous, input, dt, nowSec, world) {
     const whirl = state.whirl ?? null;
     state.velocity.y -= MOVEMENT.gravity * (whirl && state.velocity.y <= 0 ? whirl.fallGravity : 1) * dt;
     if (whirl) state.velocity.y = Math.max(state.velocity.y, -whirl.maxFall);
+    // (a Gale Ballet drawn in close, with Jump held: its wind bears him up for as long as there is lift in it)
+    if (whirl?.rise) state.velocity.y = Math.max(state.velocity.y, Math.min(whirl.rise.speed, state.velocity.y + (MOVEMENT.gravity + whirl.rise.accel) * dt));
     // (a Tailwind's fall: gentle, and no faster than its own limit; the gravity already taken is given partly back)
     else if (tw?.fall && state.velocity.y <= 0) {
       state.velocity.y += MOVEMENT.gravity * (1 - tw.fall.gravity) * dt;

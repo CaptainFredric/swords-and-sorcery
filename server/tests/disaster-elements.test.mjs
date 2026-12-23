@@ -496,7 +496,7 @@ test('the three-dimensional teleport never arrives over the void: an aim past th
 });
 
 // ---------------------------------------------------------------------------------------------------------------
-test('Full Lightning field: Conduct by field strength and by how much of the knight is in it; never stronger-overwritten, never topped up', () => {
+test('Full Lightning field: Conduct by field strength and by how much of the knight is in it; never stronger-overwritten, and kept up for as long as they stand in it', () => {
   const { room, a, b } = battle({ tiers: { lightning: 2 } });
   assert.equal(tryUltimate(room, 'a', 9, { held: true }), true);
   stepRoom(room, DT, 9 + DT, world);
@@ -506,10 +506,10 @@ test('Full Lightning field: Conduct by field strength and by how much of the kni
   assert.equal(field.tiers.lightning, 2);
   assert.equal(b.electricalBacklash.initial, 12, 'the direct hit: the whole potential');
 
-  // the struck knight stands in the field: its weaker contact never replaces the stronger status
+  // the struck knight stands in the field: they are kept at whatever it still has, and told of it only the once
   run(room, born + DT, 1);
-  assert.equal(b.electricalBacklash.initial, 12);
-  assert.equal(b.electricalBacklash.fieldId, undefined);
+  assert.ok(Math.abs(oneHitBacklashRemaining(b.electricalBacklash, born + 1) - 12 * fieldStrength(field, born + 1)) < .6);
+  assert.equal(room.events.filter((e) => e.type === 'oneHitConduct' && e.playerId === 'b' && e.at >= born).length, 1);
 
   // a fresh knight steps wholly in at half strength: half the potential
   const cx = field.position.x;
@@ -525,17 +525,14 @@ test('Full Lightning field: Conduct by field strength and by how much of the kni
   assert.ok(brush.electricalBacklash.initial > 0 && brush.electricalBacklash.initial < 2, `a brush: ${brush.electricalBacklash.initial}`);
   assert.equal(deep.health, 100, 'the field itself does no damage');
 
-  // leaving and coming back, and simply standing there, never tops it up
-  const given = { ...deep.electricalBacklash };
+  // it is live ground: discharged, they are charged again, by the less that is left of it
   deep.position = { x: 30, y: 0, z: 0 };
   run(room, born + 2 + 2 * DT, .3);
   deep.position = { x: cx + 1, y: 0, z: 0 };
-  run(room, born + 2.3 + 2 * DT, .5);
-  assert.deepEqual(deep.electricalBacklash, given, 're-entering the same field changes nothing');
-  // even once it has been discharged
   deep.electricalBacklash = null;
-  run(room, born + 2.8 + 2 * DT, .3);
-  assert.equal(deep.electricalBacklash, null, 'a field pays a knight once for a contact');
+  run(room, born + 2.8, .3);
+  const again = oneHitBacklashRemaining(deep.electricalBacklash, born + 3.1);
+  assert.ok(again > 1 && again < 12 * strengthNow, `weaker than it was: ${again}`);
   // the brusher who then steps right in is in deeper than before: that is worth what the field still has
   brush.position = { x: cx + 1, y: 0, z: 0 };
   const was = oneHitBacklashRemaining(brush.electricalBacklash, born + 3.2);
@@ -732,7 +729,7 @@ test('without Steel the wind-up is still broken by a stagger; a Guard pays its o
 
 test('Full Fire is the guard-piercing infusion for STATUS effects, never a free HP strike',()=>{
   // (just beyond the charge halo's reach, so only the decisive blow meets the Guard)
-  const {room,b}=battle({tiers:{fire:2,frost:2,gale:1,lightning:1,steel:2},at:{x:1.9,y:0,z:0}});
+  const {room,b}=battle({tiers:{fire:2,frost:2,gale:1,lightning:1,steel:2},at:{x:2.3,y:0,z:0}});
   b.health=1000;b.guarding=true;b.guardStartedAt=0;b.spellReadyAt=0;
   const before=b.health;
   slam(room);
@@ -743,7 +740,7 @@ test('Full Fire is the guard-piercing infusion for STATUS effects, never a free 
   assert.ok(b.blustered,'Gale Blustered gets through the guard');
   assert.ok(b.spellReadyAt>9,'Full Steel status resets skills behind Guard');
   assert.equal(room.events.filter(e=>e.type==='block'&&e.oneHit).length,1);
-  const half=battle({tiers:{fire:1,frost:2,lightning:1},at:{x:1.9,y:0,z:0}});
+  const half=battle({tiers:{fire:1,frost:2,lightning:1},at:{x:2.3,y:0,z:0}});
   half.b.guarding=true;half.b.guardStartedAt=0;
   const after=slam(half.room);
   assert.equal(half.b.electricalBacklash,null,'Half Fire does not pierce Guard');
@@ -809,7 +806,7 @@ test('Full Steel: the last 1 HP is truly protected, without lethal debt after th
   assert.equal(room.events.find((e) => e.type === 'death' && e.victimId === 'a')?.killerId, 'b');
 });
 
-test('Full Steel + Full Lightning protects a single ordinary-duration hold, then ends on release without lethal debt', () => {
+test('Steel in a held Lightning charge is a ward: it takes the first blow, licks aside, and there is no floor behind it', () => {
   { // unmodified Steel still takes real, nonlethal damage
     const { room, a } = battle({ tiers: { steel: 2 }, at: { x: 30, y: 0, z: 0 } });
     tryUltimate(room, 'a', 9); run(room, 9, .3);
@@ -825,29 +822,24 @@ test('Full Steel + Full Lightning protects a single ordinary-duration hold, then
     applyDamage(room, 'b', 'a', 200, 'sword', 9.3);
     assert.equal(a.alive, false);
   }
-  { // True server-owned damage at 2.4 s cannot kill: normal 2.57 s budget.
-    const { room, a } = battle({ tiers: { steel: 2, lightning: 2 }, at: { x: 30, y: 0, z: 0 } });
+  for (const [steel, left] of [[1, 80], [2, 94]]) { // (40 of damage: half of it, or most of it, is the plates')
+    const { room, a } = battle({ tiers: { steel, lightning: 2 }, at: { x: 30, y: 0, z: 0 } });
     assert.equal(tryUltimate(room, 'a', 9, { held: true }), true);
-    run(room, 9, 2.4);
-    a.health=20;
-    applyDamage(room, 'b', 'a', 200, 'sword', 11.4);
-    assert.equal(a.health,1);
-    assert.equal(a.alive,true);
-    assert.equal(room.events.filter(e=>e.type==='oneHitLastStand').length,1);
-    // A cast immediately cancels the remainder, even with a Gale wave.
-    assert.equal(releaseOneHitCharge(room, 'a', 11.43),true);
-    assert.equal(a.ultimateState.phase, 'active');
-    assert.equal(a.ultimateState.deferredLethal,undefined);
-    applyDamage(room,'b','a',5,'sword',11.44);
-    assert.equal(a.alive,false,'committing Lightning immediately removes the 1-HP floor');
-  }
-  { // A held teleport outlasting the normal ultimate cannot stay invincible.
-    const { room, a } = battle({ tiers: { steel: 2, lightning: 2 }, at: { x: 30, y: 0, z: 0 } });
-    tryUltimate(room,'a',9,{held:true});run(room,9,2.7);
-    assert.equal(a.ultimateState.phase,'startup');
-    a.health=20;
-    applyDamage(room,'b','a',200,'sword',11.7);
-    assert.equal(a.alive,false,'late held aim never extends the normal Steel duration');
+    run(room, 9, 4);
+    applyDamage(room, 'b', 'a', 2, 'burn', 13, null, { ongoing: true });
+    assert.equal(a.health, 98, 'a lick is not a blow');
+    a.health = 100; a.lastDamageAt = 13;
+    applyDamage(room, 'b', 'a', 40, 'sword', 13);
+    assert.ok(Math.abs(a.health - left) < 1e-9, String(a.health));
+    assert.equal(staggerBy(room, a, 200, 13, 'b'), false, 'nor is he shaken by that one');
+    assert.equal(a.ultimateState?.phase, 'startup');
+    run(room, 13, .2);
+    applyDamage(room, 'b', 'a', 40, 'sword', 13.3);
+    assert.ok(a.health < left - 39, 'the next lands whole');
+    assert.equal(staggerBy(room, a, 200, 13.3, 'b'), true, 'and shakes him');
+    assert.equal(room.events.filter((e) => e.type === 'oneHitWardSpent').length, 1);
+    a.health = 20; applyDamage(room, 'b', 'a', 200, 'sword', 13.4);
+    assert.equal(a.alive, false);
   }
   { // There is no fresh floor if Lightning was held a very long time.
     const { room, a } = battle({ tiers: { steel: 2, lightning: 2 }, at: { x: 30, y: 0, z: 0 } });
@@ -904,7 +896,7 @@ test('terrain: the field lies on its own level; a knight on a platform above it,
 // --- the supplemental specification ----------------------------------------------------------------------------
 test('order: impact and Guard, the one decisive hit, then Shaken and the statuses, then the rupture, then the field', () => {
   // (just beyond the charge halo's reach: the wind-up's own small contact would set statuses before the blow)
-  const { room, b } = battle({ tiers: { gale: 1, lightning: 1, steel: 1 }, at: { x: 1.9, y: 0, z: 0 } });
+  const { room, b } = battle({ tiers: { gale: 1, lightning: 1, steel: 1 }, at: { x: 2.3, y: 0, z: 0 } });
   b.health = 1000;
   // (watch the struck knight at the moment the damage event is written: nothing of the aftermath exists yet)
   const seen = {};
@@ -1151,7 +1143,7 @@ test('a fully infused wave: one decisive hit a victim, every status and Steel co
   run(room, now + .1, 1.2, w);
   for (const id of ['onLine', 'inBlast', 'late']) {
     assert.equal(decisive(room, id).length, 1, `${id}: one decisive hit`);
-    for (const type of ['oneHitConduct', 'oneHitBlustered', 'oneHitCooldownsRestarted', 'actionInterrupted'])
+    for (const type of ['oneHitBlustered', 'oneHitCooldownsRestarted', 'actionInterrupted'])
       assert.equal(room.events.filter((e) => e.type === type && e.playerId === id).length, 1, `${id}: ${type} once`);
   }
   assert.equal(room.events.filter((e) => e.type === 'oneHitImpact').length, 1);

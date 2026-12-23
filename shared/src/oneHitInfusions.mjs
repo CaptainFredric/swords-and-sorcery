@@ -15,7 +15,7 @@ export const emptyInfusions = () => ({ fire: 0, frost: 0, gale: 0, lightning: 0,
 export const normalizeInfusions = (stages = {}) => Object.fromEntries(
   ONE_HIT_ELEMENTS.map(element => [element, Math.max(0, Math.min(2, Math.trunc(Number(stages?.[element]) || 0)))]));
 export const elementForSpell = spell => ({
-  fireball: 'fire', coreflagration: 'fire', vortexFire: 'fire', vortexBlaze: 'fire',
+  fireball: 'fire', coreflagration: 'fire', vortexFire: 'fire', vortexBlaze: 'fire', frostMote: 'frost', sleet: 'frost', hailstone: 'frost',
   frostfire: 'frost', gale: 'gale', line_of_conduct: 'lightning',
 })[spell] ?? null;
 
@@ -95,7 +95,8 @@ export function oneHitChargingLightning(player,nowSec){
 
 /** Held Lightning owns the caster's stance but never their view. This
  * intent is shared by authoritative movement and prediction. Digital movement
- * remains possible, just at deliberate aiming pace; no Sprint, Dash or Jump. */
+ * remains possible, just at deliberate aiming pace; no Sprint or Dash. Jump is
+ * allowed: he may leave the ground with it gathered round him. */
 export function oneHitChargeIntent(input = {}) {
   const forward=Math.max(-1,Math.min(1,Number(input.forward)||0));
   const right=Math.max(-1,Math.min(1,Number(input.right)||0));
@@ -105,7 +106,7 @@ export function oneHitChargeIntent(input = {}) {
   return { ...input,
     forward:forward/normal*.56,
     right:right/normal*.56,
-    sprint:false, jump:false, dash:false, crouch:false };
+    sprint:false, dash:false, crouch:false };
 }
 
 /** A bounded Gale suspension, shared by server movement and prediction.
@@ -132,12 +133,9 @@ export function oneHitGlide(player,speed=7.5){
 }
 
 /** Full Steel's temporary 1-HP floor. Never store prevented lethal damage.
- * Full Lightning changes the ATTACK TIMING, not the amount of protection:
- * its charge can last arbitrarily long, but a Full Steel + Full Lightning
- * caster gets at most the normal cast's startup + active duration from their
- * ORIGINAL press (0.92 + 1.65 seconds), with no timer refresh or banking.
- * Releasing Lightning commits the attack and IMMEDIATELY ends that protection.
- * Without Full Lightning the old ground/air protection windows are unchanged.
+ * A Lightning charge can be held as long as one likes, so it is not given a
+ * floor at all: there Steel is a ward, spent on the first blow (oneHitWardLeft).
+ * Without Lightning the ground/air protection windows are unchanged.
  * Both authoritative damage and the health-bar sliver read this same check.
  */
 export function oneHitSteelFloorActive(player, nowSec) {
@@ -146,13 +144,7 @@ export function oneHitSteelFloorActive(player, nowSec) {
   if(state?.id!=='one_hit_of_wonders')return false;
   const tiers=state.oneHit?.tiers??state.preparedTiers;
   if((tiers?.steel??0)<2)return false;
-  if((tiers.lightning??0)>=2){
-    const normal=ULTIMATES.one_hit_of_wonders;
-    return state.phase==='startup'&&!state.teleportReleased &&
-      Number.isFinite(state.startedAt)&&Number.isFinite(state.commitAt)&&
-      nowSec<state.commitAt+1e-9 &&
-      nowSec<state.startedAt+normal.startupSec+normal.activeSec;
-  }
+  if((tiers.lightning??0)>=2||((tiers.lightning??0)>=1&&state.phase==='startup'))return false;
   if(state.phase==='startup') {
     // Half Lightning retains the ordinary finite bracing limit. Neither
     // a delayed Half Lightning release nor a held Full tier can renew it.
@@ -165,6 +157,15 @@ export function oneHitSteelFloorActive(player, nowSec) {
     return Number.isFinite(state.until)&&nowSec<state.until &&
       !(state.oneHit?.awaitingWave&&state.oneHit.waveResolved);
   return false;
+}
+
+/** Steel in a held Lightning charge: plates about him that take the first blow for him, and are gone with it. How much
+ * of it each stage takes (0: none, or it has been spent). */
+export const ONE_HIT_WARD=Object.freeze({share:Object.freeze([0,.5,.85])});
+export function oneHitWardLeft(player){
+  const state=player?.ultimateState;
+  if(!player?.alive||state?.id!=='one_hit_of_wonders'||state.phase!=='startup'||Number.isFinite(state.wardSpentAt))return 0;
+  return (state.preparedTiers?.lightning??0)>=1?ONE_HIT_WARD.share[Math.min(2,state.preparedTiers.steel??0)]:0;
 }
 
 export const ONE_HIT_PRESETS = Object.freeze({

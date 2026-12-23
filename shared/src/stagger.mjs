@@ -45,9 +45,11 @@ export function freshStagger() {
 export function addStagger(stagger, amount, nowSec, rules = STAGGER) {
   if (!stagger || !(amount > 0)) return false;
   const recovering = nowSec < stagger.recoverUntil;
-  stagger.level = Math.min(rules.max, stagger.level + amount * (recovering ? rules.recoverGain : 1));
+  // (a rusted knight's breaks sooner: rust.mjs)
+  const most = stagger.max ?? rules.max;
+  stagger.level = Math.min(most, stagger.level + amount * (recovering ? rules.recoverGain : 1));
   stagger.shakenAt = nowSec;
-  if (recovering || stagger.level < rules.max) return false;
+  if (recovering || stagger.level < most) return false;
   stagger.level = rules.afterBreak;
   stagger.recoverUntil = nowSec + rules.breakSec + rules.recoverSec;
   return true;
@@ -63,5 +65,5 @@ export function drainStagger(stagger, dt, nowSec, rules = STAGGER) {
 
 /** How much further a shove carries a knight this unsteady. */
 export function staggerShove(stagger, rules = STAGGER) {
-  return 1 + rules.knockback * Math.max(0, Math.min(1, (stagger?.level ?? 0) / rules.max));
+  return 1 + rules.knockback * Math.max(0, Math.min(1, (stagger?.level ?? 0) / (stagger?.max ?? rules.max)));
 }

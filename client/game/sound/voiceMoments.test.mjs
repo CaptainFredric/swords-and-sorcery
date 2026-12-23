@@ -204,7 +204,7 @@ test('the Tin Man line is for a foe felled with their plate still hardened, neve
   assert.deepEqual(lines(linesFor('k', ['riposteOvershoot'])), [], 'the Riposte line is recorded, and still cannot be said');
 });
 
-test('the Blazing Vortex: no cry as it is lit, its noise once as it takes hold, and its excuse for whoever falls spinning or dizzy', async () => {
+test('the Blister Ballet: no cry as it is lit, its noise once as it takes hold, and its excuse for whoever falls spinning or dizzy', async () => {
   const { cryMoment, deathMoment } = await import('./voiceRules.mjs');
   const { linesFor } = await import('./voiceLines.mjs');
   assert.equal(cryMoment('vortex'), null, 'lit without a word (never Sunder\'s cry)');

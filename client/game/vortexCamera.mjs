@@ -1,4 +1,4 @@
-// The Blazing Vortex, seen from outside. While it is lit the view stays in the helm (the sword raised, the star, the
+// The Blister Ballet, seen from outside. While it is lit the view stays in the helm (the sword raised, the star, the
 // blade catching); as it commits the view eases out behind and above the knight, so the one spinning can see
 // themselves do it, and eases back in as it ends. Only the knight's body turns with the spin. The view is the
 // player's own the whole time: it looks where they look (the same yaw and pitch as ever), and it is never turned by

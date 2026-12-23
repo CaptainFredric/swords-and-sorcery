@@ -68,7 +68,7 @@ export const ICONS = Object.freeze({
   dash: '<path d="M4 8h6M3 12h8M4 16h6M13 6l6 6-6 6"/>',
   // Sunder All That Rusts: a sword driven point down into the ground, and the ground thrown up either side of it
   sunder: '<path d="M10 7h4v8.4l-2 3.5-2-3.5z" fill="currentColor" stroke-width=".8"/><path d="M7 6.6h10M12 6.4V2.6" stroke-width="2" fill="none"/><path d="M1.6 18.6h4.8l2.4 3.2M22.4 18.6h-4.8l-2.4 3.2" stroke-width="1.8" fill="none"/><path d="m6.4 16.4-3.6-.9 1.7-3.1zM17.6 16.4l3.6-.9-1.7-3.1z" fill="currentColor" stroke="none"/>',
-  // Blazing Vortex: three tongues of fire going round after each other
+  // Blister Ballet: three tongues of fire going round after each other
   vortex: '<path d="M12.6 10.6C11.4 6.6 13.6 2.4 18.4 1.6c-1.2 1.7-1.4 3.2-.7 4.7 1.2-.1 2.2-.6 3-1.5.2 4.6-3.4 7.3-8.1 5.8z" fill="currentColor" stroke="none"/><path d="M12.6 10.6C11.4 6.6 13.6 2.4 18.4 1.6c-1.2 1.7-1.4 3.2-.7 4.7 1.2-.1 2.2-.6 3-1.5.2 4.6-3.4 7.3-8.1 5.8z" fill="currentColor" stroke="none" transform="rotate(120 12 12.4)"/><path d="M12.6 10.6C11.4 6.6 13.6 2.4 18.4 1.6c-1.2 1.7-1.4 3.2-.7 4.7 1.2-.1 2.2-.6 3-1.5.2 4.6-3.4 7.3-8.1 5.8z" fill="currentColor" stroke="none" transform="rotate(240 12 12.4)"/>',
   // Rigid Riposte: a sword that is an arrow: its hilt the fletching, its point the head
   rigid_riposte: '<g transform="rotate(-45 12 12)"><path d="M15.2 6.6 25 12l-9.8 5.4 1.8-4.1H6.6v-2.6H17z" fill="currentColor" stroke-width=".9"/><path d="M5.6 7.4v9.2" stroke-width="2.4"/><path d="M5.2 12H1.4" stroke-width="2"/><circle cx="-.4" cy="12" r="1.7" fill="currentColor" stroke="none"/></g>',

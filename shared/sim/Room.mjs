@@ -17,6 +17,7 @@ import { DEFAULT_SPELL, SPELLS, isSpell } from '../src/spells.mjs';
 import { recordChallengeFact, resetChallengeTracking } from './challenges.mjs';
 import { normalizePreparedSpells } from '../src/preparedSpells.mjs';
 import { freshStagger } from '../src/stagger.mjs';
+import { cleanRust } from '../src/rust.mjs';
 import { DEFAULT_ULTIMATE, ULTIMATES, isUltimate } from '../src/ultimates.mjs';
 import { BOT_SKILLS, botSkillId } from './botSkill.mjs';
 import { worldSpawnPoints } from './spawns.mjs';
@@ -287,6 +288,7 @@ export class Room {
       this.dismountPlayerFromMachines(p, nowSec, false);
       if (p.baseMaxHealth && p.maxHealth !== p.baseMaxHealth) p.maxHealth = p.baseMaxHealth;
       p.dragOonMaxHealthLoss = 0;
+      cleanRust(p);
       p.dragOonFrostInterference = null;
     }
     this.machines.clear();
@@ -310,6 +312,7 @@ export class Room {
     this.oneHitFields = [];
     this.lineConductWires = [];
     this.ruptures = [];
+    this.balletStorms = [];
   }
 
   constructor(code, { isPrivate = true, mode = GAME_MODES.FFA, worldId = WORLD_IDS.SHATTERED_KEEP, teamSize = null, ...settings } = {}) {
@@ -368,6 +371,7 @@ export class Room {
     this.oneHitFields = [];
     this.lineConductWires = [];
     this.ruptures = [];
+    this.balletStorms = [];
     this.events = [];
     this.countdownEndsAt = null;
     this.matchStartedAt = null;
@@ -1309,6 +1313,7 @@ export class Room {
     }
     this.projectiles.clear();
     this.ruptures = [];
+    this.balletStorms = [];
     this.edgeOfVictory = this.mode === GAME_MODES.EDGE_OF_VICTORY ? createEdgeOfVictoryState(this.world, nowSec, null, edgeSeed(this.code, this.roundGeneration)) : null;
     if (this.edgeOfVictory) updateEdgeSurvivors(this, nowSec);
     for (const player of this.players.values()) player.lobbyReady = false;

@@ -11,7 +11,7 @@ import { readyPracticeUltimate } from '../../shared/sim/practice.mjs';
 import { serializeSnapshot } from '../../shared/sim/wire.mjs';
 import { vortexBladeGuards } from '../../shared/src/vortexGuard.mjs';
 
-// Blazing Vortex: the second ultimate. A steered, spinning, burning sword with aimed fire, on the same course as any
+// Blister Ballet: the second ultimate. A steered, spinning, burning sword with aimed fire, on the same course as any
 // ultimate (a full meter, an exposed startup, a commit that spends the charge, a stretch, an end). These are
 // behaviours; the tuning numbers are read from the modules, not restated.
 

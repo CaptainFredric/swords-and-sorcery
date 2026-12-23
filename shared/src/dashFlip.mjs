@@ -1,6 +1,7 @@
 import { guardProfile } from './combat.mjs';
 import { combatActionPolicy } from './combatActionPolicy.mjs';
 import { shieldDash, shieldInHand } from './shield.mjs';
+import { guardCapacity } from './rust.mjs';
 
 /**
  * Whether a dash begun now is thrown as a flip: on a full bar of stamina, or always in Spells & Chivalry. It carries a
@@ -14,7 +15,7 @@ export function dashFlips(player, nowSec, { crouched = player?.crouched, stamina
 
 /** A dash thrown while fresh: on a full bar, or in Spells & Chivalry. */
 function dashFresh(player, nowSec, stamina = player?.guardStamina) {
-  return combatActionPolicy(player, nowSec).concurrent || (stamina ?? 0) >= guardProfile(player.knightClass).capacity - 0.5;
+  return combatActionPolicy(player, nowSec).concurrent || (stamina ?? 0) >= guardCapacity(player, guardProfile(player.knightClass).capacity) - 0.5;
 }
 
 /** How a dash begun now goes: { flip, carry, bash }. With a shield on the arm it is a bash if thrown ahead (shield.mjs). */

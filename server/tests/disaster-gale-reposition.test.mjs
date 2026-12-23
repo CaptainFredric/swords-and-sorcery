@@ -252,7 +252,7 @@ test('distinct Disaster finishing phases do not overwrite near-full or Lightning
  for(const death of deaths)assert.ok([
   'lightning-teleport-slam','nearly-full-disaster','disaster-ground-slam',
   'disaster-windblade','disaster-terminal-fire','disaster-step-ram'
- ].includes(death.killContext));
+ ].includes(death.killContext)||death.source==='one_hit_charge_fire',death.killContext+' '+death.source);
 });
 
 

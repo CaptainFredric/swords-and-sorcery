@@ -64,7 +64,7 @@ test('DRAG-OON crew cannot start or resume a personal weapon pose from a held co
   assert.equal(canPresentLocalAction('attack', { ...onFoot, operatingFightFlightId: 'flight' }, null, 11), true);
 });
 
-test('a Blazing Vortex has both hands from the moment it is lit to the end of its recovery: nothing else is shown in them', async () => {
+test('a Blister Ballet has both hands from the moment it is lit to the end of its recovery: nothing else is shown in them', async () => {
   const { handsTaken } = await import('./localActionPresentation.mjs');
   const ready = { alive: true, staggerUntil: 0, guardStamina: 100, spellReadyAt: 0 };
   const state = { position: { x: 0, y: 0, z: 0 }, dashReadyAt: 0 };

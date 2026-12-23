@@ -71,6 +71,7 @@ import {feedVoicePreference,feedWitnessPreference} from './sound/killFeedVoice.m
 import {killFeedAppearance} from './killFeedColor.mjs';
 import { sendMovementInput } from './movementInput.mjs';
 import { recordPredictedPose, predictedPoseAt } from './predictedPoseHistory.mjs';
+import { WhirlFunnels } from './galeFunnel.mjs';
 import { advancePredictedMovement, galeLiftPrediction } from './predictMovement.mjs';
 import { renownTrialControlsLocked } from './trialControlPolicy.mjs';
 import { movementIntentDuringRenderStall } from './renderStallSafety.mjs';
@@ -100,6 +101,7 @@ import { bellTollRecipe, gateRecipe, warDrumRecipe } from './sound/atmosphereRec
 import { DisasterSoundscape } from './sound/DisasterSoundscape.mjs';
 import { ULTIMATES, ultimateFor, ultimateStartup, ultimateWhirl, vortexAngle, vortexWindup } from '../../shared/src/ultimates.mjs';
 import { PROWESS } from '../../shared/src/prowess.mjs';
+import { carriedNow } from '../../shared/src/disasterCarry.mjs';
 import { oneHitGlide,oneHitChargingLightning,oneHitChargeIntent } from '../../shared/src/oneHitInfusions.mjs';
 import { frostSlowScale } from '../../shared/src/oneHitStatus.mjs';
 import { trailHoldScale } from '../../shared/src/oneHitTrail.mjs';
@@ -160,6 +162,8 @@ import { disasterCameraWanted, disasterHolding, disasterTeleportAiming, stepDisa
 import { planOneHitTeleport } from '../../shared/src/oneHitTrajectory.mjs';
 import { ONE_HIT_RULES } from '../../shared/src/oneHitOfWondersRules.mjs';
 import { vortexHint } from '../ui/ultimateView.mjs';
+import { BalletWinds } from './balletWinds.mjs';
+import { balletElement } from '../../shared/src/ballet.mjs';
 
 // the mounted Fight-and-Flight sight's near clip (metres). The rider's helmet, pauldrons, body and sword arm are hidden
 // from his own eyes (setCockpitHeadHidden; first person draws its own sword arm); what is left near the lens is his left
@@ -284,6 +288,8 @@ export class GameRuntime {
     this.ramRenderer=new SoFisticationRenderer(this.scene);this.ramMotion=new BiByeMotion();
     this.flightRenderer=new FightFlightRenderer(this.scene);
     this.valkyrieAuras=new ValkyrieKnightAuras(this.scene);
+    this.whirlFunnels = new WhirlFunnels(this.scene);
+    this.balletWinds = new BalletWinds(this.scene);
     this.fleetRenderer = new MachineFleetRenderer(this.scene);
     this.scene.background = new THREE.Color(SCENE_PRESENTATION.background);
     this.scene.fog = new THREE.FogExp2(SCENE_PRESENTATION.fogColor, SCENE_PRESENTATION.fogDensity);
@@ -336,7 +342,7 @@ export class GameRuntime {
     this.remotePlayers.onLanding = (id, position, strength) => this.#groundLanding(position, strength);
     // now and then a knight grunts as he jumps (an exertion: never over his other lines)
     this.remotePlayers.onJump = (id) => this.#sayMoment(id, ['jump']);
-    // another knight's Blazing Vortex: the star's ting as it is lit, and the beat of the blade, once a turn
+    // another knight's Blister Ballet: the star's ting as it is lit, and the beat of the blade, once a turn
     this.remotePlayers.onVortexSpark = (id) => this.#play(vortexStarRecipe(), this.#bodyPosition(id), 0.7);
     this.remotePlayers.onVortexTurn = (id, rate) => this.#play(vortexWhooshRecipe(Math.random, { rate }), this.#bodyPosition(id), 0.6);
     this.remotePlayers.onWhirlTurn = (id, revolution) => {
@@ -1886,6 +1892,13 @@ export class GameRuntime {
       }
       if(event.type==='oneHitConduct')this.#play(conductShockRecipe(Math.random,{share:(event.initial??12)/12}),
         event.playerId===this.playerId?null:this.#bodyPosition(event.playerId),.6);
+      if(event.type==='oneHitWardSpent'){
+        // (the ward's blades broken off him: the blow rings on them instead of on him)
+        const mine=event.playerId===this.playerId;
+        this.#play(steelClangRecipe(Math.random,{strength:event.full?1.1:.85,local:mine}),mine?null:this.#bodyPosition(event.playerId),1);
+        if(mine)this.hud.flashText(event.full?'THE WARD TOOK MOST OF IT':'THE WARD TOOK HALF OF IT','sunder',1100);
+      }
+      if(event.type==='oneHitDelivered')this.#play(steelClangRecipe(Math.random,{strength:1.2}),event.point??this.#bodyPosition(event.targetId??event.victimId),1);
       if(event.type==='oneHitInfusion' && event.playerId===this.playerId){
         const earned=event.tier===2?'FULL':'PARTIAL';
         this.hud.flashText(`${String(event.element).toUpperCase()} INFUSION · ${earned}`,
@@ -2383,7 +2396,7 @@ export class GameRuntime {
         this.#play(vortexCatchRecipe(), event.playerId === me ? null : this.#bodyPosition(event.playerId), event.playerId === me ? 0.9 : 0.7);
         // (and is seen to: one short punch of light and sparks about the knight, gone at once)
         const body = this.#bodyPosition(event.playerId);
-        if (body) this.effects.vortexIgnite({ x: body.x, y: body.y + 1.2, z: body.z }, { mine: event.playerId === me });
+        if (body) this.effects.vortexIgnite({ x: body.x, y: body.y + 1.2, z: body.z }, { mine: event.playerId === me, element: this.#danced(event.playerId) });
         this.#sayUltimate(event.playerId, ['vortexSpin']);
       } else if (event.type === 'ultimateActive' && event.ultimate === 'chivalry') {
         this.#play(ultimateReadyRecipe(), event.playerId === me ? null : this.#bodyPosition(event.playerId), event.playerId === me ? 0.8 : 0.7);
@@ -2396,6 +2409,16 @@ export class GameRuntime {
       if (event.type === 'ultimateEnded' && event.ultimate === 'vortex') {
         this.#play(vortexEndRecipe(), event.playerId === me ? null : this.#bodyPosition(event.playerId), event.playerId === me ? 0.8 : 0.6);
       }
+      // a Gale Ballet let go: its tornado leaves the blade, takes whom it can, and goes out
+      if (event.type === 'balletTornado') {
+        this.#play(galeReleaseRecipe(), event.playerId === me ? null : event.position, 0.9);
+        if (event.playerId === me) this.cameraKick = Math.max(this.cameraKick, 0.06 + 0.06 * event.power);
+      }
+      if (event.type === 'balletBurst') {
+        this.balletWinds.burst(event);
+        this.#play(galeReleaseRecipe(), event.point, 1);
+        this.#play(galeReleaseRecipe(), event.point, 0.7);
+      }
       if (event.type === 'vortexHit') this.#vortexHit(event);
       // an ember leaving the spin: a small spit of fire
       if (event.type === 'projectileSpawned' && spellFor(event.projectile?.spell).conjured && event.projectile.spell === spellFor(event.projectile.spell).id) {
@@ -2403,7 +2426,7 @@ export class GameRuntime {
         const mine = event.projectile.ownerId === me;
         const size = spellFor(event.projectile.spell).size ?? 0.5;
         this.#play(emberRecipe(Math.random, { size }), mine ? null : event.projectile.position, (mine ? 0.5 : 0.45) + 0.4 * size);
-        this.effects.fireLaunch(event.projectile.position, event.projectile.velocity, size);
+        this.effects.fireLaunch(event.projectile.position, event.projectile.velocity, size, { frost: Boolean(spellFor(event.projectile.spell).chill) });
       }
       // what a Vortex's blade clips of the world: it rings and sparks, and the spin goes on
       if (event.type === 'vortexWorldContact') this.#vortexWorld(event);
@@ -2527,14 +2550,13 @@ export class GameRuntime {
         } else if (event.id === 'whirl_wind') {
           const player = this.latestSnapshot?.players?.find((p) => p.id === event.playerId);
           const gale = Boolean(player?.spell === 'gale');
-          const lift = Boolean(player?.swordTechnique?.galeLift || (gale && player?.grounded === false));
           this.#play(whirlSpinRecipe(Math.random, { revolution: 0, gale }), mine ? null : at, mine ? 1 : 0.85);
-          if (at && lift) this.effects.whirlGaleLift(at, player?.yaw ?? 0);
           const about = this.encounters.whirlBegan(event.playerId, this.#foesAbout(event.playerId).map((foe) => foe.distance));
           this.#sayMoments(this.moments.whirlStarted(event.playerId, about), event.at);
         }
       }
       if (event.type === 'swordHit') this.#swordHit(event);
+      if (event.type === 'rusted') this.#rusted(event);
       if (event.type === 'elementalSlash' || event.type === 'elementalArc') this.#elementalCut(event);
       // (Spells & Chivalry turning aside what is not a sword: a bolt, a core, a rotor)
       if (event.automatic && event.type !== 'parry') this.#automaticParry(event);
@@ -4341,7 +4363,7 @@ export class GameRuntime {
     }
     // (a fresh use: its one line, whichever of his ultimate's lines has the turn)
     const voice = this.ultimateLines.begin(event.playerId, event.ultimate);
-    // a Blazing Vortex is lit, not braced into: the breath drawn up into flame through its startup, and no cry
+    // a Blister Ballet is lit, not braced into: the breath drawn up into flame through its startup, and no cry
     if (event.ultimate === 'vortex') {
       this.#play(vortexIgniteRecipe(Math.random, { seconds: ULTIMATES.vortex.startupSec }), me ? null : this.#bodyPosition(event.playerId), me ? 0.9 : 0.7);
       if (me) {
@@ -4351,7 +4373,7 @@ export class GameRuntime {
           this.localState.grounded = false;
         }
         // its name, and under it (for this once) how it is steered; after that the tile says what it is doing
-        this.hud.flashText('BLAZING VORTEX', 'vortex', 650, vortexHint({ touch: Boolean(this.touch), bindings: this.input.bindings }));
+        this.hud.flashText('BLISTER BALLET', 'vortex', 650, vortexHint({ element: this.#danced(event.playerId),  touch: Boolean(this.touch), bindings: this.input.bindings }));
       }
       return;
     }
@@ -4381,7 +4403,13 @@ export class GameRuntime {
     }
   }
 
-  // my own Blazing Vortex in my arms, each frame (fpVortex.mjs): the startup, then the blade going round as the host's
+  // the element a knight's Ballet is in: as the host has it, or (as it is only now beginning) of the spell in hand
+  #danced(id) {
+    const p = id === this.playerId ? this.localAuth : this.latestSnapshot?.players?.find((one) => one.id === id);
+    return p?.ultimateState?.element ?? balletElement(p?.spell);
+  }
+
+  // my own Blister Ballet in my arms, each frame (fpVortex.mjs): the startup, then the blade going round as the host's
   // goes round; and the beat of it, once a turn, as the blade comes in on my right
   #spin(serverNow) {
     const me = this.localAuth;
@@ -4407,7 +4435,7 @@ export class GameRuntime {
       this.spinFrom = null;
       this.spinTurn = null;
     }
-    this.weapon.setVortex(view);
+    this.weapon.setVortex(view && { ...view, element: state.element });
   }
 
   // a Vortex's blade biting a knight as it comes round: sparks and fire where it met them, and the cut heard
@@ -4418,7 +4446,7 @@ export class GameRuntime {
     const point = event.point ?? impactPoint(victim, attacker);
     if (event.targetId !== me && point) {
       this.effects.hitBurst(point, blowDirection(victim, attacker), { strike: 0, quality: 1 });
-      this.effects.sparks(point, 0xffa040, 8);
+      this.effects.sparks(point, { fire: 0xffa040, frost: 0xbfeaff, gale: 0xe4f4e2 }[this.#danced(event.playerId)], 8);
       this.remotePlayers.flashHit(event.targetId);
     }
     if (event.playerId === me) {
@@ -4449,7 +4477,7 @@ export class GameRuntime {
     const me = this.localAuth;
     if (!me) return;
     const sunder = me.ultimateState?.id === 'sunder' && me.ultimateState.phase === 'active' && serverNow < (me.ultimateState.until ?? 0);
-    const level = (me.stagger?.level ?? 0) / STAGGER.max;
+    const level = (me.stagger?.level ?? 0) / (me.stagger?.max ?? STAGGER.max);
     // (dizzy for a moment after a Vortex: strongest as it ends, gone by the end of it)
     const dizzy = me.alive ? Math.max(0, Math.min(1, ((me.dizzyUntil ?? -Infinity) - serverNow) / ULTIMATES.vortex.dizzySec)) : 0;
     this.weapon.setCondition({ sunder, unsteady: Math.max(0, (level - 0.4) / 0.6), dizzy });
@@ -4498,6 +4526,13 @@ export class GameRuntime {
   }
 
   // a sword biting into a body: burst, flash, sound and (for the attacker) hit-stop and kick
+  /** Sunder has rusted someone (shared/src/rust.mjs): it comes off them in flakes; and I am told, the first time in a life, what it does. */
+  #rusted(event) {
+    const body = this.#bodyPosition(event.playerId), mine = event.playerId === this.playerId;
+    if (body && !mine) this.effects.rustFlakes(body, Math.min(1, (event.health + event.guard) / 45));
+    if (mine && (this.localAuth?.rust?.skills ?? 0) <= event.skills + 0.01) this.hud.flashText('RUSTED', 'sunder', 1300, 'LESS HEALTH, GUARD AND BALANCE · SLOWER SKILLS');
+  }
+
   #swordHit(event) {
     const me = this.playerId;
     // (which cut it was: the burst follows the blade's way through)
@@ -5474,7 +5509,7 @@ export class GameRuntime {
         : freelyCharging
           ? oneHitChargeIntent(wanted)
         : bracing
-          ? { ...wanted, forward: wanted.forward * bracing.startupMove, right: wanted.right * bracing.startupMove, jump: false, sprint: false }
+          ? { ...wanted, forward: wanted.forward * bracing.startupMove, right: wanted.right * bracing.startupMove, jump: Boolean(bracing.startupJump && wanted.jump), sprint: false }
           : crawlingOnly(this.localAuth, serverNow) ? crawlIntent(wanted)
           : whirl ? { ...wanted, sprint: false, crouch: false } : wanted;
       // ground an enemy's Sunder has torn, under my feet: no sprint while I stand on it (the host's word for it)
@@ -5536,6 +5571,11 @@ export class GameRuntime {
         if (this.localAuth.position) {
           this.localState.position = { ...this.localAuth.position };
         }
+      } else if (carriedNow(this.localAuth.waveCarry, serverNow)) {
+        // (on the edge of a Disaster's wave: where it has me, on with it between the host's words)
+        this.predictionHistory = [];
+        this.localState.position = carriedNow(this.localAuth.waveCarry, serverNow);
+        Object.assign(this.localState, { velocity: { x: 0, y: 0, z: 0 }, impulse: { x: 0, z: 0 }, sprinting: false, grounded: false });
       } else if (this.trialControlsLocked || this.localAuth?.hellpingCapturedBy || this.localAuth?.hellpingCarriedBy) {
         // (nor can a knight held in HELLping's hand walk his own view out of it)
         // Ceremonial pose belongs entirely to the server. Prediction cannot
@@ -5650,7 +5690,7 @@ export class GameRuntime {
       this.#foretellClang(timeSec);
       // camera motion (a comfort setting) scales the sway, bob, kicks and the widening of the view when sprinting
       const motion = this.view.cameraMotion;
-      // A Blazing Vortex holds the chase camera through its spin. All-Natural
+      // A Blister Ballet holds the chase camera through its spin. All-Natural
       // Disaster uses that same collision-checked shot only for its sword
       // turn, decisive impact, and (for Full Gale) the delayed aerial wave.
       // Full Lightning holds this collision-checked view while the player aims.
@@ -5754,21 +5794,12 @@ export class GameRuntime {
     }
     this.ownWhirlTurn = ownTurn;
     this.#showAfflictions(dt);
-    // The sword ribbon follows the blade. Keep Gale ascent as a separate effect.
-    const whirlPlayers = this.latestSnapshot?.players ?? [];
-    for (const p of whirlPlayers) {
-      if (p.swordTechnique?.id === 'whirl_wind' && p.swordTechnique.phase === 'active') {
-        const lift = p.swordTechnique.galeLift || (p.spell === 'gale' && p.grounded === false);
-        if (!lift) continue;
-        const at = this.#bodyPosition(p.id);
-        const key = `whirl:${p.id}`;
-        const last = this.lastWhirlVfxAt?.get(key) ?? 0;
-        if (timeSec - last >= 0.15) {
-          (this.lastWhirlVfxAt ??= new Map()).set(key, timeSec);
-          if (at) this.effects.whirlGaleLift(at, p.yaw ?? 0);
-        }
-      }
-    }
+    // (the sword's ribbon follows the blade; the Gale's funnel, the menu's own, stands round whoever spins in it)
+    this.whirlFunnels.update(dt, this.latestSnapshot?.players, (id) => this.#bodyPosition(id));
+    this.balletWinds.update(dt, this.latestSnapshot?.players, (id) => this.#bodyPosition(id), this.latestSnapshot?.balletStorms, { at: this.latestSnapshot?.serverTime ?? 0, now: this.socket.serverNow() });
+    // (each is heard going round, wherever it is)
+    this.stormBeat = (this.stormBeat ?? 0) + dt;
+    if (this.stormBeat > 0.38) { this.stormBeat = 0; for (const at of this.balletWinds.heard()) this.#play(whirlSpinRecipe(Math.random, { revolution: 2, gale: true }), at, 0.9); }
     this.world?.setObjectiveState?.(this.latestSnapshot?.objective ?? null, this.localAuth?.team ?? null, this.socket.serverNow());
     this.world?.setHighGroundsState?.(this.latestSnapshot?.highGrounds ?? null);
     this.world?.setTrialState?.(this.latestSnapshot, this.socket.serverNow());
@@ -6488,7 +6519,7 @@ export class GameRuntime {
     clearInterval(this.networkInputTimer);
     this.socket.setInputSampler?.(null);
     this.#clearRestlessFinale();
-    this.siegeSound.dispose();this.ramSound.dispose();this.flightSound.dispose();this.dragOonSound.dispose();this.medescisionSound.dispose();this.ramRenderer.dispose();this.flightRenderer.dispose();this.valkyrieAuras.dispose();this.fleetRenderer?.dispose();this.dragOonEffects?.dispose();
+    this.siegeSound.dispose();this.ramSound.dispose();this.flightSound.dispose();this.dragOonSound.dispose();this.medescisionSound.dispose();this.ramRenderer.dispose();this.flightRenderer.dispose();this.valkyrieAuras.dispose();this.whirlFunnels.dispose();this.balletWinds.dispose();this.fleetRenderer?.dispose();this.dragOonEffects?.dispose();
     clearTimeout(this.appealCut);
     this.lecture.reset();
     if (this.voice?.onSpoken === this.subtitleHook) this.voice.onSpoken = null;

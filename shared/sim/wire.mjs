@@ -487,7 +487,9 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
       practiceGate: p.practiceGate ?? null,
       staggerUntil: p.staggerUntil,
       // balance lost (for the view's unsteadiness and the warning near its break), prowess earned, the ultimate
-      stagger: p.stagger ? { level: p.stagger.level, recoverUntil: p.stagger.recoverUntil } : null,
+      stagger: p.stagger ? { level: p.stagger.level, recoverUntil: p.stagger.recoverUntil, ...(p.stagger.max ? { max: p.stagger.max } : {}) } : null,
+      // what Sunder has rusted off them for this life (rust.mjs)
+      ...(p.rust ? { rust: { health: p.rust.health, guard: p.rust.guard, balance: p.rust.balance, skills: p.rust.skills } } : {}),
       prowess: p.prowess ?? 0,
       valkyrieFlames: valkyrieVisualExposure(room,p,nowSec),
       oneHitInfusions: { fire:0,frost:0,gale:0,lightning:0,steel:0, ...(p.oneHitInfusions ?? {}) },
@@ -507,6 +509,7 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
         behavior:p.ultimateKnight.behavior,stages:{...p.ultimateKnight.stages}}:null,
       oneHitFrostSlow: p.oneHitFrostSlow ? { ...p.oneHitFrostSlow } : null,
       ...(p.oneHitTrailHold ? { oneHitTrailHold: { ...p.oneHitTrailHold } } : {}),
+      ...(p.waveCarry ? { waveCarry: { ...p.waveCarry } } : {}),
       oneHitFrozenUntil: p.oneHitFrozenUntil ?? -Infinity,
       ultimate: p.ultimate ?? null,
       ...(disasterWaves.has(p.id)?{oneHitWaveId:disasterWaves.get(p.id)}:{}),
@@ -516,12 +519,17 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
         ...(p.ultimateState.crouched ? { crouched: true } : {}),
         ...(p.ultimateState.oneHit ? { oneHit: { ...p.ultimateState.oneHit, tiers: { ...p.ultimateState.oneHit.tiers } } } : {}),
         ...(Number.isFinite(p.ultimateState.teleportHoldAt) ? { teleportHoldAt: p.ultimateState.teleportHoldAt } : {}),
+        ...(p.ultimateState.teleportReleased ? { teleportReleased: true } : {}),
+        ...(Number.isFinite(p.ultimateState.partialLightningHoldAt) ? { partialLightningHoldAt: p.ultimateState.partialLightningHoldAt, partialLightningReleased: Boolean(p.ultimateState.partialLightningReleased) } : {}),
+        ...(Number.isFinite(p.ultimateState.wardSpentAt) ? { wardSpentAt: p.ultimateState.wardSpentAt } : {}),
         ...(p.ultimateState.groundRelease ? { groundRelease: {...p.ultimateState.groundRelease} } : {}),
         ...(p.ultimateState.preparedTiers ? { preparedTiers:{...p.ultimateState.preparedTiers} } : {}),
         // (a Vortex: where its blade is, how fast it turns, and what the knight has steered it to)
         ...(p.ultimateState.angle !== undefined ? {
           angle: p.ultimateState.angle, angleAt: p.ultimateState.angleAt, rate: p.ultimateState.rate, emphasis: p.ultimateState.emphasis ?? 0,
         } : {}),
+        // (a Ballet: which element it is in, and what lift a Gale's has left)
+        ...(p.ultimateState.element ? { element: p.ultimateState.element, liftLeft: p.ultimateState.liftLeft ?? null } : {}),
       } : null,
       // dizzy from a Vortex just ended (only seen)
       dizzyUntil: p.dizzyUntil ?? -Infinity,
@@ -551,6 +559,8 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
       id:w.id, ownerId:w.ownerId, position:{...w.position}, direction:{...w.direction},
       bornAt:w.bornAt, tiers:{...w.tiers},
     })),
+    ...(room.balletStorms?.length ? { balletStorms: room.balletStorms.map((s) => ({ id: s.id, ownerId: s.ownerId, position: { ...s.position }, direction: { ...s.direction },
+      speed: s.speed, radius: s.radius, height: s.height, power: s.power, bornAt: s.bornAt })) } : {}),
     oneHitBurnZones: (room.oneHitBurnZones ?? []).map(z => ({
       id:z.id, ownerId:z.ownerId, position:{...z.position}, radius:z.radius, yaw:z.yaw??null,
       air:Boolean(z.air),direction:z.direction?{...z.direction}:null,

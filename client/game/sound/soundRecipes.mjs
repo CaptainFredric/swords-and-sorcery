@@ -1077,7 +1077,7 @@ export function ultimateFizzleRecipe(rand = Math.random) {
   };
 }
 
-// --- Blazing Vortex ------------------------------------------------------------------------------------------------
+// --- Blister Ballet ------------------------------------------------------------------------------------------------
 
 /**
  * The Vortex lit: a breath drawn up into flame (a rush of air rising with the turn as it gathers, a low note climbing

@@ -593,14 +593,12 @@ test('All Abort!: incomplete disembarkers take trauma, one atomic destruction, s
   // Part B: Standard public Siege Blades now includes DRAG-OON alongside the other four siege machines
   const stdRoom = makeRoom(GAME_MODES.SIEGE_BLADES, makeFlatWorld(), { isPrivate: false });
   stdRoom.siegeBlades = createSiegeBladesState(stdRoom, {});
-  assert.equal(stdRoom.siegeBlades.experimentalDragOon, true);
   const hpStd = addActor(stdRoom, 'h1', { team: TEAMS.ATTACKERS }, 1);
   beginSiegeBladesSelection(stdRoom, 2.0);
   assert.equal(selectSiegeBladesMachine(stdRoom, hpStd, DRAG_OON_ID, 2.5), true);
 
   const expRoom = makeRoom(GAME_MODES.SIEGE_BLADES, makeFlatWorld(), { isPrivate: true });
-  expRoom.siegeBlades = createSiegeBladesState(expRoom, { experimentalDragOon: true, teamSize: 1 });
-  assert.equal(expRoom.siegeBlades.experimentalDragOon, true);
+  expRoom.siegeBlades = createSiegeBladesState(expRoom, { teamSize: 1 });
   const hpExp = addActor(expRoom, 'h2', { team: TEAMS.ATTACKERS }, 1);
   beginSiegeBladesSelection(expRoom, 2.0);
   assert.equal(selectSiegeBladesMachine(expRoom, hpExp, DRAG_OON_ID, 2.5), true);
@@ -609,7 +607,6 @@ test('All Abort!: incomplete disembarkers take trauma, one atomic destruction, s
 
   // Snapshot serialization cleanly includes dragOon state
   const snap = serializeSnapshot(expRoom, 8.2, hpExp.id);
-  assert.equal(snap.siegeBlades.experimentalDragOon, true);
   assert.ok(snap.machines.some(x => x.kind === 'dragoon'));
 });
 
@@ -645,7 +642,7 @@ test('9. Simultaneous DRAG-OON fleet instances remain isolated and Siege Blades 
 
   // Part B: Experimental Siege Blades bot selection + AI controller stepDragOonBot
   const botRoom = makeRoom(GAME_MODES.SIEGE_BLADES, makeFlatWorld(), { isPrivate: true, teamSize: 1 });
-  botRoom.siegeBlades = createSiegeBladesState(botRoom, { experimentalDragOon: true, teamSize: 1 });
+  botRoom.siegeBlades = createSiegeBladesState(botRoom, { teamSize: 1 });
   const botA = botRoom.addServerActor({ id: 'bot-a', name: 'BotAlpha', actorKind: 'bot', team: TEAMS.ATTACKERS, spell: 'fireball' }, 1);
   const foeB = botRoom.addServerActor({ id: 'bot-b', name: 'BotBravo', actorKind: 'bot', team: TEAMS.DEFENDERS, spell: 'frostfire' }, 1);
   botA.position = { x: -12, y: 0, z: 0 };

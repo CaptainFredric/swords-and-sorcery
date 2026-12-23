@@ -66,7 +66,7 @@ export const CONDITIONS = Object.freeze({
 /** The book's shelves, in order. Each holds groups; Siege Machinery's are the machines. `icon`: icons.mjs. */
 export const SHELVES = Object.freeze([
   { id: 'sword', title: 'Death by the Sword', icon: 'attack', groups: [['blade', 'The Sword'], ['remarks', 'Rare Remarks'], ['gauntlet', 'The Gauntlet'], ['shield', 'The Shield'], ['sunder', 'Sunder All That Rusts'], ['chivalry', 'Spells & Chivalry']] },
-  { id: 'elements', title: 'Death by the Elements', icon: 'fireball', groups: [['fire', 'Fire'], ['frost', 'Frost'], ['gale', 'Gale'], ['steel', 'Steel'], ['lightning', 'Lightning'], ['vortex', 'Blazing Vortex']] },
+  { id: 'elements', title: 'Death by the Elements', icon: 'fireball', groups: [['fire', 'Fire'], ['frost', 'Frost'], ['gale', 'Gale'], ['steel', 'Steel'], ['lightning', 'Lightning'], ['vortex', 'Blister Ballet']] },
   { id: 'disasters', title: 'All-Natural Disasters', icon: 'one_hit_of_wonders', groups: [['natural', 'Natural Causes'], ['disaster', 'All-Natural Disaster']] },
   { id: 'siege', title: 'Death by Siege Machinery', icon: 'siegeSkill', nested: true, groups: [['fist', 'SO-FIST-ICATION', 'ram'], ['bibye', 'BI-BYE-LLISTA', 'heavyBolt'], ['flight', 'FIGHT-AND-FLIGHT', 'flightDash'], ['medescision', 'MEDESCISION', 'medHarpoon'], ['dragoon', 'DRAG-OON', 'desolationSpray']] },
   { id: 'misadventure', title: 'Death by Misadventure', icon: 'lower', groups: [['abyss', 'The Abyss'], ['self', 'Entirely Their Own Doing']] },
@@ -94,7 +94,7 @@ const HAND_WEAPONS = ['sword', 'sword_throw', 'ram', 'gauntlet', 'shield_bash', 
 export const ASIDES = Object.freeze([
   rule('dragoon.conspiracyFire', { odds: 1 / 24, sources: ['dragoon-leap-ignition', 'dragoon-leap-slam', 'dragoon-flight-like-hell', 'dragoon-rite-exhaust', 'dragoon-rite-of-ascension'], kind: 'fire', shelf: 'siege/dragoon', when: 'Killed by DRAG-OON’s aerial flames or ascent.' }, [['line', "{v} died so {k's} flying tank conspiracy could live."]]),
   rule('dragoon.conspiracyLanding', { odds: 1 / 24, sources: ['dragoon-landing-slam', 'dragoon-landing-crush'], kind: 'siege', shelf: 'siege/dragoon', when: 'Killed by DRAG-OON’s landing.' }, ['@dragoon.conspiracyFire.line']),
-  rule('vortex.excessive', { odds: 1 / 256, sources: ['vortexFire', 'ember', 'vortexBlaze'], kind: 'fire', shelf: 'elements/vortex', when: 'Exceptionally rare death by fire thrown off Blazing Vortex.' },
+  rule('vortex.excessive', { odds: 1 / 256, sources: ['vortexFire', 'ember', 'vortexBlaze'], kind: 'fire', shelf: 'elements/vortex', when: 'Exceptionally rare death by fire thrown off Blister Ballet.' },
     [['line', "{k's} blisteringly blazing balls blasted from the blade brutally bashed, battered, bludgeoned, blistered, baked, broiled, barbecued, blackened, blemished, bruised, burned, befuddled, bewildered, bamboozled, belittled, berated, bothered, bored and overall just beat {v} bare beyond belief. Grade: B."]]),
   // --- Medescision. Each belongs to a circumstance the simulation has proven
   rule('med.iatrogenics', { needs: 'med_harmed', odds: 0.45, sources: ['medescision-drag', 'medescision-slam', 'medescision-harpoon'], kind: 'siege', shelf: 'siege/medescision', when: 'Killed by the rescue itself.' },
@@ -211,6 +211,7 @@ export const RULES = Object.freeze([
   rule('disaster.windblade', { sources: ['one_hit_of_wonders'], context: ['disaster-windblade'], kind: 'gale', shelf: 'disasters/disaster', when: 'Killed by a Disaster’s windblade.' }, ['@gale.away', '@gale.winded', '@gale.proportion']),
   rule('disaster.terminalFire', { sources: ['one_hit_of_wonders'], context: ['disaster-terminal-fire'], kind: 'fire', shelf: 'disasters/disaster', when: 'Killed by the last fire of a Disaster.' }, ['@fire.roasted', '@burn.down']),
   rule('disaster.groundFire', { sources: ['one_hit_ground_fire'], kind: 'fire', shelf: 'disasters/disaster', when: 'Burned by the ground a Disaster set alight.' }, ['@burn.down', '@dragoon.ruptured.oven']),
+  rule('disaster.delivery', { sources: ['one_hit_delivery'], kind: 'steel', shelf: 'disasters/disaster', when: 'Carried off on a Disaster’s wave to the explosion at the end of it.' }, ['@gale.away', '@steel.knocked']),
   rule('disaster.vortex', { sources: ['one_hit_vortex'], kind: 'gale', shelf: 'disasters/disaster', when: 'Killed by the wind of a Disaster.' }, ['@gale.winded']),
   rule('circle', { test: (e) => Boolean(e.abandonedCaptureCircle), example: { source: 'sword', abandonedCaptureCircle: true }, circleAside: true, shelf: 'remarkable/judgement', when: 'Leaving a capture circle to chase somebody, and being killed for it.', asks: 'Killed within about six seconds of leaving it.' },
     [['line', '{v} doesn\'t know how to stand in a circle']]),
@@ -269,10 +270,16 @@ export const RULES = Object.freeze([
   rule('flight.flames', { sources: ['fight-flight-burning-ground'], kind: 'fire', shelf: 'siege/flight', when: 'Burned by the ground Flight to the Valkyrie set alight.' }, ['@core.final.stay', '@burn.down', '@dragoon.ruptured.oven']),
   rule('sunder', { test: (e) => e.source === 'rupture' || e.killContext === 'sunder', example: { source: 'rupture' }, shelf: 'sword/sunder', when: 'Killed by a Sundering blow, or the ground it tears open.' }, [
     ['withstand', '{v} couldn\'t withstand {k} anymore'], ['stand', '{k} left {v} nothing to stand on'], ['ruptured', '{k} totally ruptured {v}'], ['staggering', '{v} witnessed a staggering display from {k}']]),
-  rule('vortex.blade', { sources: ['vortex'], kind: 'fire', streak: 'vortex', shelf: 'elements/vortex', when: 'Cut down by the turning blade of Blazing Vortex.' }, [
+  rule('vortex.blade', { sources: ['vortex'], kind: 'fire', streak: 'vortex', shelf: 'elements/vortex', when: 'Cut down by the turning blade of Blister Ballet.' }, [
     ['close', '{v} thought standing close to {k} was a good idea'], ['spun', '{k} spun through {v}'], ['hotter', '{k} is hotter than {v}'], ['blender', '{v} fell for the classic blender!']]),
-  rule('vortex.fire', { sources: ['vortexFire', 'ember', 'vortexBlaze'], kind: 'fire', streak: 'vortex', shelf: 'elements/vortex', when: 'Killed by the fire thrown off Blazing Vortex.' }, [
+  rule('vortex.fire', { sources: ['vortexFire', 'ember', 'vortexBlaze'], kind: 'fire', streak: 'vortex', shelf: 'elements/vortex', when: 'Killed by the fire thrown off Blister Ballet.' }, [
     ['balls', '{k\'s} blazing balls from the blade battered {v}'], '@vortex.blade.hotter']),
+  rule('vortex.frost', { sources: ['frostMote', 'sleet', 'hailstone'], kind: 'frost', shelf: 'elements/vortex', when: 'Killed by the ice thrown off Blister Ballet.' }, [
+    ['hail', '{v} was caught out in {k\'s} hail'], ['cold', '{k} danced. {v} went cold.']]),
+  rule('vortex.wind', { sources: ['ballet_wind'], kind: 'gale', shelf: 'elements/vortex', when: 'Worn down by the wind of Blister Ballet.' }, [
+    ['weathered', '{v} did not weather {k}'], '@vortex.blade.close']),
+  rule('vortex.tornado', { sources: ['ballet_tornado'], kind: 'gale', shelf: 'elements/vortex', when: 'Killed by the tornado of Blister Ballet, or what it did at the end.' }, [
+    ['round', '{v} went round and round, thanks to {k}'], ['forecast', '{v} did not check the forecast. {k} was on it.']]),
   rule('fire', { sources: ['fireball'], kind: 'fire', shelf: 'elements/fire', when: 'Killed by a Fireball.' }, [['incinerated', '{k} incinerated {v} pretty well.'], ['roasted', '{k} roasted {v} over a fire.']]),
   rule('burn', { sources: ['burn'], kind: 'fire', shelf: 'elements/fire', when: 'Finished by Burn.' }, [['down', '{k} burned {v} a lot.', { often: 2 }], ['stopped', '{v} stopped, dropped... and that\'s it.']]),
   rule('frost', { sources: ['frostfire'], kind: 'frost', shelf: 'elements/frost', when: 'Killed by Frostfire.' }, [['shattered', '{k} shattered {v}. Carefully.'], ['chilled', '{v} chilled with {k}.']]),
@@ -294,7 +301,7 @@ export const RULES = Object.freeze([
     ['insulate', '{v\'s} armor didn\'t insulate properly.', { if: 'steeled' }], ['enough', '{v} couldn\'t get enough of {k\'s} power']]),
   rule('sword', { sources: ['sword'], shelf: 'sword/blade', when: 'Killed by the sword: an ordinary cut, or a sword technique.' }, [
     ['slew', '{k} slew {v}', { often: 2 }], ['bowed', '{v} bowed down out of sudden respect for {k}', { often: 2 }], ['misremembered', '{v} misremembered how sharp {k\'s} blades were', { often: 2 }],
-    ['weapon', '{v} was defeated by {k\'s} not-so-secret weapon', { often: 2 }], ['arms', '{k} caused {v} to lay down arms', { often: 2 }], ['renowned', '{k} ren-OWNED {v}'],
+    ['close', '{v} thought that was close enough', { often: 2 }], ['weapon', '{v} was defeated by {k\'s} not-so-secret weapon', { often: 2 }], ['arms', '{k} caused {v} to lay down arms', { often: 2 }], ['renowned', '{k} ren-OWNED {v}'],
     ['putDown', '{v} was put to the sword, then promptly put down.']]),
 
   // --- Medescision's ordinary blows: lines already in the feed, chosen by what actually struck
@@ -338,7 +345,7 @@ export const COLLECTIVES = Object.freeze({
     ['cheating', '{and} think that {k} must be cheating'], ['grave', '{first} is going to have a grave time along with {rest}']]),
   steam: rule('group.steam', { fewest: 2, kind: 'steel', example: { source: 'dragoon-steam' }, evolves: true, shelf: 'siege/dragoon', when: 'Two or more opponents killed by the same operator’s Steam the Team within a quarter second.' }, [['heat', "{and} took the heat for {k} instead."]]),
   campfire: rule('group.campfire', { fewest: 2, kind: 'fire', example: { source: 'dragoon-camp-fire' }, evolves: true, shelf: 'siege/dragoon', when: 'One Camp Fire killing several opponents, a name at a time.', asks: 'Each within five seconds of the last.' }, [['invited', '{and} weren\'t invited to {k\'s} campfire']]),
-  vortex: rule('group.vortex', { fewest: 2, kind: 'fire', example: { source: 'vortexFire' }, evolves: true, shelf: 'elements/vortex', when: 'One Blazing Vortex felling several opponents, a name at a time.', asks: 'Each within five seconds of the last.' }, [['hotter', '{k} is hotter than {list}']]),
+  vortex: rule('group.vortex', { fewest: 2, kind: 'fire', example: { source: 'vortexFire' }, evolves: true, shelf: 'elements/vortex', when: 'One Blister Ballet felling several opponents, a name at a time.', asks: 'Each within five seconds of the last.' }, [['hotter', '{k} is hotter than {list}']]),
 });
 
 /** Every declared line by its id, with the rule that declares it. */

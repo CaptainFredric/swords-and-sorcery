@@ -1,4 +1,4 @@
-// The sword in a Blazing Vortex: lit. As it is raised a faint light gathers along it; then a star catches at its
+// The sword in a Blister Ballet: lit. As it is raised a faint light gathers along it; then a star catches at its
 // point (the ignition: a bright twinkle, there and gone), the flame takes at the hilt and runs up the blade, sparks
 // peeling off it; as the spin takes hold there is one short flare; and while it is swung it leaves a short hot trail
 // where it has just been: seen from outside, the arc of fire the spin draws; from inside, a streak across the view.
@@ -32,6 +32,13 @@ export const VORTEX_FIRE = Object.freeze({
   trail: Object.freeze({ samples: 24, points: 120, seconds: 0.2 }),
 });
 
+// what the blade is alight with, by the Ballet's element: how the steel glows, its flames, sparks and flare, its trail
+export const BALLET_BLADES = Object.freeze({
+  fire: { heat: 0xff6a14, flames: [0xffd9a0, 0xff9a3c, 0xff6a1c], spark: 0xffc070, flare: 0xffd9a0, star: 0xfff3d0, core: 0xfff0c4, mid: 0xff9a34, edge: 0xc2330c },
+  frost: { heat: 0x2f8fd8, flames: [0xe6fbff, 0x9fdcff, 0x58b4f0], spark: 0xd6f7ff, flare: 0xc8f0ff, star: 0xf3feff, core: 0xf6feff, mid: 0x8fdcff, edge: 0x1f6fc0 },
+  gale: { heat: 0x4c7a60, flames: [0xf4fbf0, 0xcfe8d2, 0xa9d0b4], spark: 0xf2fbef, flare: 0xe4f4e2, star: 0xffffff, core: 0xfbfff8, mid: 0xd2ead2, edge: 0x7fae90 },
+});
+
 const trailMaterial = () => new THREE.ShaderMaterial({
   ...LAID_OVER,
   uniforms: { core: { value: raw(0xfff0c4) }, mid: { value: raw(0xff9a34) }, edge: { value: raw(0xc2330c) } },
@@ -61,7 +68,7 @@ export function warmVortexTrail() {
   return new THREE.Mesh(geometry, trailMaterial());
 }
 
-const FLAME_COLORS = [0xffd9a0, 0xff9a3c, 0xff6a1c];
+const FLAME_COLORS = BALLET_BLADES.fire.flames;
 
 /**
  * instance: the knight's rig (its root and its sword socket); blade: VORTEX_BLADES.*; trailParent: what the trail is
@@ -79,10 +86,21 @@ export function createVortexBlade(instance, { blade = VORTEX_BLADES.thirdPerson,
     if (!material?.isMeshStandardMaterial) return material;
     if (!heated.has(material)) {
       const copy = material.clone();
-      copy.emissive.setHex(VORTEX_FIRE.heat);
+      copy.emissive.setHex(BALLET_BLADES[element].heat);
       heated.set(material, copy);
     }
     return heated.get(material);
+  };
+
+  let element = 'fire';
+  const paint = (next) => {
+    element = next;
+    const look = BALLET_BLADES[next];
+    for (const copy of heated.values()) copy.emissive.setHex(look.heat);
+    flames.forEach((flame, i) => flame.sprite.material.color.setHex(look.flames[i % 3]));
+    for (const spark of sparks) spark.sprite.material.color.setHex(look.spark);
+    starMaterial.color.setHex(look.star); flareMaterial.color.setHex(look.flare);
+    for (const part of ['core', 'mid', 'edge']) trail.material.uniforms[part].value.copy(raw(look[part]));
   };
 
   const along = (share, target = new THREE.Vector3()) => target.set(blade.aim[0], blade.aim[1], blade.aim[2]).multiplyScalar(blade.length * share);
@@ -195,9 +213,10 @@ export function createVortexBlade(instance, { blade = VORTEX_BLADES.thirdPerson,
     /**
      * How alight the blade is (0..1) at `timeSec`; `swinging`: whether it leaves its trail now; `gather` (0..1): before
      * it is lit, how far the light has gathered along it; `spinning`: the spin has taken hold (fewer sparks than while
-     * it is being lit).
+     * it is being lit); `element`: what it is alight with (BALLET_BLADES; as it was, when not said).
      */
-    set(level, timeSec = 0, { swinging = true, gather = 0, spinning = false } = {}) {
+    set(level, timeSec = 0, { swinging = true, gather = 0, spinning = false, element: next = element } = {}) {
+      if (next !== element && BALLET_BLADES[next]) paint(next);
       const on = level > 0.01;
       const dt = lastTime === null ? 0 : Math.max(0, Math.min(0.1, timeSec - lastTime));
       lastTime = timeSec;

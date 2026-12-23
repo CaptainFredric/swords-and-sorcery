@@ -43,7 +43,7 @@ function castPlan(player, now) {
 // the heavy strike's contact, this far into Slash_3 (its slot begins at the chain's third start)
 const SLAM_CONTACT = SWORD_STRIKE_TIMES[2] - SWORD_CHAIN.starts[2];
 
-// a Blazing Vortex's held poses: Slash_3 with the sword raised (as it is lit), Slash_1 at its contact (the blade level
+// a Blister Ballet's held poses: Slash_3 with the sword raised (as it is lit), Slash_1 at its contact (the blade level
 // along the aim); it comes down level this long before the spin takes hold
 const VORTEX_HELD = Object.freeze({ raised: Math.max(0, SLAM_CONTACT - 0.16), level: SWORD_STRIKE_TIMES[0], levelBefore: 0.55, drawnBy: 0.12, blend: 0.24, stepRate: 1.9 });
 
@@ -215,7 +215,8 @@ function disasterPlan(player, serverNow, localTime = 0) {
   if (action.phase === 'startup') {
     // the held Full Lightning aim: its own charge, looping, on the ground or in the air
     if (disasterHolding(action)) {
-      const entry = airborne ? DISASTER_CLIPS.chargeAir : DISASTER_CLIPS.chargeGround;
+      // (jumping with it, he is as he would be in the air, whether or not there is Gale in it to keep him there)
+      const entry = player.grounded === false ? DISASTER_CLIPS.chargeAir : DISASTER_CLIPS.chargeGround;
       const held = Math.max(0, serverNow - finite(action.teleportHoldAt, serverNow));
       return { ...fixed(entry.clip, held % entry.duration, true), disaster: true, ...provisional(SLAM_CONTACT * .18) };
     }
@@ -420,7 +421,7 @@ export function resolveSpellbladeAnimationPlan({ state, player = {}, serverNow =
     return { ...locomotion, layers: { locomotion, posture: attack, sword: attack, sorcery: attack }, moving: true, ...(attack.turn ? { turn: attack.turn } : {}), cutTurn: movingCutTurn(player, serverNow), cutLean: movingCutLean(player, serverNow) };
   }
 
-  // a Blazing Vortex: the sword held out level in both hands, where the forehand's blade crosses the aim (the whole
+  // a Blister Ballet: the sword held out level in both hands, where the forehand's blade crosses the aim (the whole
   // knight is turned round by the spin: RemotePlayers); as it is lit, raised first (the heavy strike's raise)
   if (state === 'vortex') {
     const vortex = player.ultimateState ?? {};

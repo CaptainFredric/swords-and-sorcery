@@ -137,7 +137,7 @@ export const SPELLS = Object.freeze({
 // world, bursts and is bent by a gust by the same rules). `size`: how big it is seen, beside a Fireball; `shove`: how
 // hard its burst throws a body, as a share of a Fireball's. None of them leaves a burn.
 export const CONJURED = Object.freeze({
-  // a Blazing Vortex's fire (shared/src/ultimates.mjs), by its emphasis. On the blade: a weak ember
+  // a Blister Ballet's fire (shared/src/ultimates.mjs), by its emphasis. On the blade: a weak ember
   ember: Object.freeze({
     id: 'ember', label: 'Ember', conjured: true, speed: 26, windResist: 0.8,
     directDamage: 4, edgeDamage: 2, radius: 1.2, shove: 0.3, size: 0.45,
@@ -151,6 +151,22 @@ export const CONJURED = Object.freeze({
   vortexBlaze: Object.freeze({
     id: 'vortexBlaze', label: 'Vortex blaze', conjured: true, speed: 26, windResist: 1,
     directDamage: 15, edgeDamage: 9, radius: 2.2, shove: 0.85, size: 1.08,
+  }),
+  // the same three in ice (Frost's Ballet, shared/src/ballet.mjs): a little less harm each, and every one of them slows
+  frostMote: Object.freeze({
+    id: 'frostMote', label: 'Frost mote', conjured: true, speed: 26, windResist: 0.8,
+    directDamage: 3, edgeDamage: 2, radius: 1.2, shove: 0.2, size: 0.45,
+    chill: Object.freeze({ slow: 0.16, seconds: 0.9 }),
+  }),
+  sleet: Object.freeze({
+    id: 'sleet', label: 'Sleet', conjured: true, speed: 28, windResist: 1,
+    directDamage: 6, edgeDamage: 3, radius: 1.8, shove: 0.35, size: 0.68,
+    chill: Object.freeze({ slow: 0.26, seconds: 1.3 }),
+  }),
+  hailstone: Object.freeze({
+    id: 'hailstone', label: 'Hailstone', conjured: true, speed: 27, windResist: 1.2,
+    directDamage: 12, edgeDamage: 7, radius: 2.2, shove: 0.5, size: 1.08,
+    chill: Object.freeze({ slow: 0.4, seconds: 1.9 }),
   }),
 
 });

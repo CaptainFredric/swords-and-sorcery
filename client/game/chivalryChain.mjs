@@ -4,7 +4,7 @@
 // from it. Pure (no three.js): the third-person body, the first-person arms and the clip's builder all ask it.
 //
 // The spin's turn is not in the clip. The clip has the knight's body as it is in its own frame, and the whole knight is
-// turned by `chivalryTurn` (as a Blazing Vortex turns him), so standing or running, seen from outside or from within the
+// turned by `chivalryTurn` (as a Blister Ballet turns him), so standing or running, seen from outside or from within the
 // helm, it is one turn.
 import { CHIVALRY_CHAIN, CHIVALRY_STRIKES, SPIN, SWORD_CHAIN, SWORD_STRIKE_TIMES } from '../../shared/src/combat.mjs';
 

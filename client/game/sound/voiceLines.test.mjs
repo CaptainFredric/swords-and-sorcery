@@ -98,7 +98,7 @@ test('a moment gives its lines in order: the most particular moment first, the w
   assert.deepEqual(said(['noSuchMoment']), []);
   // a line waiting on what it belongs to is never offered, even if its moment were raised
   assert.deepEqual(said(['riposteOvershoot']), []);
-  // the Blazing Vortex's own: its noise as it takes hold, and its excuse for whoever falls spinning (ahead of an
+  // the Blister Ballet's own: its noise as it takes hold, and its excuse for whoever falls spinning (ahead of an
   // ordinary defeat)
   // (and, beside its noise and never in its place, his advice on how near to stand)
   assert.deepEqual(said(['vortexSpin']), ['distanceAdvice', 'vortexUse']);

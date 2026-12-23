@@ -29,7 +29,7 @@ test('what the library says of each recording follows from what is recorded', ()
   // a line recorded ahead of what it belongs to waits for it, and has no rule: it cannot be said yet
   const waiting = listed.get('misaddressed');
   assert.equal(libraryStatus(waiting, true), 'coming');
-  // (the Blazing Vortex's lines are in the game now)
+  // (the Blister Ballet's lines are in the game now)
   assert.equal(libraryStatus(listed.get('vortexDefeat'), true), 'live');
   assert.equal(statusLabel(listed.get('misaddressed'), true), 'WITH THE RIPOSTE');
   assert.equal(statusLabel(listed.get('misaddressed'), false), 'RIPOSTE · NO RECORDING');

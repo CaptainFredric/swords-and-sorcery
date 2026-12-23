@@ -1,6 +1,6 @@
 // Server/client shared 3D geometry for the Disaster's elemental trail. Two things leave one: Full Gale's wave, along its
-// flight, and Full Lightning's step, between the two places. It is made of whatever else the blow was infused with, and
-// alone neither leaves any.
+// flight if there is Frost in it to hold it, and Full Lightning's step, between the two places, with any other element. It is
+// made of whatever else the blow was infused with, and alone neither leaves any.
 // A thin line, unlike an AoE sphere, has no ground projection and cannot
 // reach enemies on the floor when the wave passes high above them.
 export const ONE_HIT_WAKE=Object.freeze({
@@ -9,7 +9,8 @@ export const ONE_HIT_WAKE=Object.freeze({
 });
 const withAnother=(tiers,carrier)=>(tiers?.[carrier]??0)>=2&&
   ['fire','frost','gale','lightning','steel'].some(e=>e!==carrier&&(tiers[e]??0)>=1);
-export const waveTrailEnabled=tiers=>withAnother(tiers,'gale');
+// (Gale's is air frozen where the wave passed: it takes Frost, Half at the least, and then carries whatever else there is)
+export const waveTrailEnabled=tiers=>(tiers?.gale??0)>=2&&(tiers?.frost??0)>=1;
 export const stepTrailEnabled=tiers=>withAnother(tiers,'lightning');
 // Frost and Steel together set the trail hard: an enemy wades through it and a hostile spell all but stops in it. It is
 // never solid (nobody is shut in, and a dash still breaks through). How much of their pace each keeps, by the infusions

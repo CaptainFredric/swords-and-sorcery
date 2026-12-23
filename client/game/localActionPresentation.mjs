@@ -50,7 +50,7 @@ export function canPresentLocalAction(action, auth, localState, nowSec, { practi
   return false;
 }
 
-/** Whether a Blazing Vortex has a knight's hands now: lighting it, spinning, or in the moment after it ends. */
+/** Whether a Blister Ballet has a knight's hands now: lighting it, spinning, or in the moment after it ends. */
 export function handsTaken(auth, nowSec) {
   return auth?.ultimateState?.id === 'vortex' || (auth?.ultimateState?.id === 'chivalry' && auth.ultimateState.phase === 'startup') || (auth?.recoverUntil ?? -Infinity) > nowSec;
 }

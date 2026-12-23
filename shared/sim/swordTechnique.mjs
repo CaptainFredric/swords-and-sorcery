@@ -4,6 +4,7 @@ import { BLADE, aimFrame, occluded, segmentDistance, sweepBlade } from '../src/b
 import { MOVEMENT } from '../src/movement.mjs';
 import { recastReady, recordUse } from '../src/practiceRecast.mjs';
 import { whirlGoesOn } from '../src/swordTechniqueContracts.mjs';
+import { rustedCooldown } from '../src/rust.mjs';
 
 const MAX_SAMPLE_TRAVEL = .035;
 const difference = (a, b) => ({ x: a.x-b.x, y: a.y-b.y, z: a.z-b.z });
@@ -126,7 +127,7 @@ export function interruptSwordTechnique(player, nowSec, reason='interrupted') {
     };
   }else player.swordTechniqueExit=null;
   if(action.practice)recordUse(player,'technique',nowSec,action.contract.cooldown,true);
-  else player.swordTechniqueReadyAt=Math.max(player.swordTechniqueReadyAt??0,nowSec+action.contract.cooldown);
+  else player.swordTechniqueReadyAt=Math.max(player.swordTechniqueReadyAt??0,nowSec+action.contract.cooldown*rustedCooldown(player));
   return true;
 }
 

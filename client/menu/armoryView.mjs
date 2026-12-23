@@ -121,9 +121,9 @@ const ULTIMATE_WORDS = Object.freeze({
     lore: 'The Spellblade sees no reason to choose between swordplay, sorcery and self-preservation. The schedule is someone else’s concern.',
   },
   vortex: {
-    line: 'Spin through enemies with your blade and aimed fire. Move faster and fall slowly. Hold Attack for stronger fire or Guard for faster cuts.',
-    facts: (u) => `${u.contact.damage} contact damage · Guard unavailable · ${u.activeSec}s duration`,
-    lore: 'The sword goes round, the fire goes forward, and the Spellblade remains certain this counts as a plan.',
+    line: 'Spin through enemies with your blade, moving faster and falling slowly. The spell in hand decides the dance. Frostfire makes it ice, which slows whoever it strikes. Gale makes it wind: a storm that follows you, slows enemies and drags at their shots. Anything else is fire. Hold Attack for stronger fire or ice, and Guard for faster cuts. In wind, Guard draws the storm in to throw shots back, Guard and Jump carry you up, and Attack lets it all go as one tornado: the sooner, the greater.',
+    facts: (u) => `${u.contact.damage} contact damage · fire, ice or wind by the spell in hand · Guard unavailable · ${u.activeSec}s duration`,
+    lore: 'The sword goes round, everything else goes outward, and the Spellblade remains certain this counts as a plan.',
   },
 });
 
@@ -141,7 +141,7 @@ export const ARMORY_SUMMARIES = Object.freeze({
   heater:'Raise it, bash with it, ride it, throw it. Then fetch it. Until then: fists.',
   pavise:'Carry a wall. Set it down and stand behind it.',
   sunder:'Turn sword strikes into earth-shattering slams that break through Guard.',
-  vortex:'Become a whirling storm of steel and flame. Favor either as you fight.',
+  vortex:'Become a whirling storm of steel, and of the spell you hold: fire, ice or wind.',
   chivalry:'Combine swordplay and sorcery without restraint. Wield three spells.',
   one_hit_of_wonders:'Gather the elements through combat. Bring them crashing down together.',
 });

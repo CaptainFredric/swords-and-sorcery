@@ -1,4 +1,4 @@
-// How a knight carries himself through a Blazing Vortex, seen from outside: he leans into where he is going and his
+// How a knight carries himself through a Blister Ballet, seen from outside: he leans into where he is going and his
 // axis wanders a little, as a top's does; and when it runs out he does not stop dead, but comes round to face his aim
 // again, slowing. Presentation only: where the blade that cuts is belongs to the host (shared/src/ultimates.mjs).
 const TAU = Math.PI * 2;

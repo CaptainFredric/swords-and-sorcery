@@ -44,6 +44,8 @@ import { fistPose, fistTurns, jabTurns } from './gauntletJab.mjs';
 import { bracers, rightFist, throwPosture } from './thrownSwordView.mjs';
 import { WhiteFlagView } from './whiteFlagView.mjs';
 import { easeSpellHand, spellHandTurns } from './spellHand.mjs';
+import { AIR, AirMotion } from './airMotion.mjs';
+import { SWORD_TECHNIQUE_CONTRACTS } from '../../shared/src/swordTechniqueContracts.mjs';
 import { airLegs, dashLean, dashWay, FLIP, flipBegun, flipBody } from './aerialBody.mjs';
 import { tuckTurns } from './spellbladeEmotes.mjs';
 import { drawn, GestureLayer, isBrushImpact } from './spellbladeGestures.mjs';
@@ -448,10 +450,15 @@ const _over = new THREE.Quaternion(), _axis = new THREE.Vector3(), _middle = new
 // `sway`: { x, z }, how he rocks on his feet. The body is stood straight again first, all three ways, every frame: the
 // lean and the flip are laid over it, and the heading they left behind (reset two ways only) stayed, so after a flip
 // aside or on the diagonal, or one with a dash's lean over it, he faced and cut away from where he aimed until he died.
-export function turnOver(root, body, leaning = null, sway = null) {
+export function turnOver(root, body, leaning = null, sway = null, tip = null) {
   root.position.set(0, 0, 0);
   root.rotation.set(sway?.x ?? 0, 0, sway?.z ?? 0);
   if (leaning) root.quaternion.premultiply(_over.setFromAxisAngle(_axis.set(...leaning.axis).normalize(), leaning.lean));
+  // (in the air he leans about his middle, not his feet: airMotion.mjs)
+  if (tip) {
+    root.quaternion.premultiply(_over.setFromAxisAngle(_axis.set(...tip.axis), tip.angle));
+    root.position.set(0, AIR.pivot, 0).sub(_middle.set(0, AIR.pivot, 0).applyQuaternion(_over));
+  }
   if (!body) return;
   if (body.turn) {
     const [x, y, z] = body.axis ?? [-1, 0, 0];
@@ -848,7 +855,7 @@ export class RemotePlayers {
   }
 
   /**
-   * My own body, for when the view is outside it (a Blazing Vortex seen from behind): drawn where I am now (my own
+   * My own body, for when the view is outside it (a Blister Ballet seen from behind): drawn where I am now (my own
    * steps, not the host's word a moment old), posed as any knight is. `player`: my snapshot; `at`: { position, velocity,
    * yaw, pitch } as I have them; visible: whether it is drawn (kept ready, hidden, the rest of the time).
    */
@@ -947,6 +954,31 @@ export class RemotePlayers {
     return !inSiegeMachine(pb) && !this.latestSnapshot?.tutorial && !pb.restlessCarrying && !pb.restlessAsleep;
   }
 
+  // what flight makes of him, over the pose he is in: how he is going, what threw him, what a move gave him
+  // (airMotion.mjs). Whatever else he does has his arms at once; his legs and weight still go with him.
+  #throughTheAir(pb, shell, d, state, plan, serverNow, { body, held }) {
+    const since = Number.isFinite(d.airAt) ? serverNow - d.airAt : Infinity;
+    d.airAt = serverNow;
+    const carried = pb.waveCarry && serverNow < pb.waveCarry.until + 0.1 ? pb.waveCarry.velocity : null;
+    const technique = pb.swordTechnique, whirl = technique?.id === 'whirl_wind' && technique.phase === 'active';
+    const out = held || !pb.alive || inSiegeMachine(pb) || pb.oneHitWaveId;
+    // (the top of a jump is the air still: for a moment there he neither rises nor falls)
+    const aloft = !out && (pb.grounded === false || state === 'air');
+    const pose = state === 'air' || state === 'stagger' ? (technique ? 0.35 : 1) : ['attack', 'guard', 'cast'].includes(state) ? 0.4
+      // (a teleport set him down in the Disaster's own pose: his legs and weight arrive a moment after him)
+      : state === 'one-hit' && (d.air?.leapt || d.air?.thrown > 0.1) ? 0.85 : 0;
+    const air = (d.air ??= new AirMotion()).step(since, { position: shell.root.position, velocity: carried ?? pb.velocity, yaw: d.yaw ?? shell.root.rotation.y, aloft,
+      pose, busy: pose < 1 && !technique, body: Boolean(body), turning: whirl ? 2 * Math.PI / SWORD_TECHNIQUE_CONTRACTS.whirl_wind.revolutionSeconds : 0,
+      own: state === 'dash' || Boolean(technique) || Boolean(pb.ultimateState) || Boolean(pb.slide) || (pb.spell === 'gale' && serverNow - (d.galeOwnAt ?? -Infinity) < 0.35) });
+    if (state === 'cast' && pb.spell === 'gale') d.galeOwnAt = serverNow;
+    d.airTip = out ? null : air.tip;
+    if (out) return;
+    if (air.turns.length) plan.motion.extra = [...plan.motion.extra, ...air.turns];
+    if (air.turn) { shell.root.rotation.y += air.turn; d.spinTurn = (d.spinTurn ?? 0) + air.turn; }
+    // (reeling in the air there is no ground to reel on: he is thrown, not standing)
+    if (state === 'stagger' && aloft && air.thrown > 0.2 && !plan.layers) Object.assign(plan, { clip: 'Air', time: 0.55, normalized: true, loop: false });
+  }
+
   // what a knight is doing, as his gestures need to know it (spellbladeGestures.mjs: bodyClaims)
   #gestureContext(pb, d, state, serverNow, recovering) {
     const machine = pb.operatingFightFlightId ? 'flight' : pb.operatingBallistaId ? 'ballista' : pb.operatingRamId ? 'ram' : null;
@@ -1038,7 +1070,7 @@ export class RemotePlayers {
     if (staggeredAsleep && !Number.isFinite(d.restlessSleepAt)) d.restlessSleepAt = serverNow;
     if (!staggeredAsleep) d.restlessSleepAt = null;
     let state = staggeredAsleep ? 'restless-sleep' : resolveSpellbladeState(pb, serverNow, d.castPoseUntil, d.castPoseStartAt);
-    // a Blazing Vortex turns the whole knight: one gathering turn as it is lit, then round with its blade
+    // a Blister Ballet turns the whole knight: one gathering turn as it is lit, then round with its blade
     const spin = pb.alive && pb.ultimateState?.id === 'vortex' ? pb.ultimateState : null;
     const spinning = spin && serverNow >= spin.commitAt && Number.isFinite(spin.angle);
     // (turned so that the sword seen is the blade that cuts: by where the held sword points in the knight's own frame)
@@ -1080,6 +1112,8 @@ export class RemotePlayers {
     }
 
     if (winding && winding.share < VORTEX_BODY.levelFor) state = 'vortex';
+    // (over the top of a jump he hardly moves up or down: he is in the air for all that, not standing or running)
+    if (d.airborne && pb.grounded === false && ['idle', 'run', 'sprint'].includes(state)) state = 'air';
 
     // The white-flag defeat: a fallen knight still on his feet faces the enemy beside him and "fights" it.
     let flagFoe = null;
@@ -1260,6 +1294,7 @@ export class RemotePlayers {
     d.flip = free ? flipBegun(pb, serverNow, d.yaw, d.flip) : null;
     const acted = character.gestures.find((g) => g.body)?.body ?? null;
     const body = d.body = free ? flipBody(d.flip, serverNow, pb.grounded !== false) ?? acted : null;
+    this.#throughTheAir(pb, shell, d, state, plan, serverNow, { body, held: Boolean(inHand) });
     if (body?.tuck) plan.motion.extra = [...plan.motion.extra, ...tuckTurns(body.tuck)];
     if (body?.crouch) plan.motion.crouch = Math.min(1, (plan.motion.crouch ?? 0) + body.crouch);
     // (a plain dash back or aside is thrown that way, not run on the spot)
@@ -1392,7 +1427,7 @@ export class RemotePlayers {
         shell.vortexBlade.set(d.vortexFire, nowMs / 1000, {
           swinging: Boolean(spinning) || share >= VORTEX_TRAIL_FROM || Boolean(winding && winding.share < VORTEX_BODY.levelFor),
           gather: spin && !lit ? Math.max(0, Math.min(1, share / VORTEX_LIT_FROM)) : 0,
-          spinning: Boolean(spinning),
+          spinning: Boolean(spinning), element: spin?.element,
         });
         // where the sword, held out level, points in the knight's own frame (settling as the pose does)
         if (spin && share >= VORTEX_LEVEL_FROM) {
@@ -1444,7 +1479,7 @@ export class RemotePlayers {
       const rock = (unsteady > 0 ? Math.sin(nowMs / 1000 * 5.3 + phase) * 0.06 * unsteady : 0)
         + (dizzy > 0 ? Math.sin(nowMs / 1000 * 6.6 + phase) * 0.11 * dizzy : 0);
       const top = d.vortexLeanShare > 0 && pb.alive ? vortexLean(nowMs / 1000, pb.velocity, shell.root.rotation.y, d.vortexLeanShare) : null;
-      turnOver(shell.visualInstance.root, d.body, d.leaning, { x: (dizzy > 0 ? Math.cos(nowMs / 1000 * 4.9 + phase) * 0.05 * dizzy : 0) + (top?.x ?? 0), z: rock + (top?.z ?? 0) });
+      turnOver(shell.visualInstance.root, d.body, d.leaning, { x: (dizzy > 0 ? Math.cos(nowMs / 1000 * 4.9 + phase) * 0.05 * dizzy : 0) + (top?.x ?? 0), z: rock + (top?.z ?? 0) }, d.airTip);
     }
 
     const flash = shell.hitFlash ??= new HitFlash();

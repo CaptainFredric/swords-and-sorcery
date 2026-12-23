@@ -25,6 +25,15 @@ export function activeHitboxThreat(room,actor,foe,nowSec){
     const side=Math.sign(off)||1;
     return {kind:'wave',x:uz*side,z:-ux*side};
   }
+  // a tornado coming his way: out of its road
+  for(const storm of room?.balletStorms??[]){
+    if(storm.ownerId!==foe.id)continue;
+    const d=storm.direction,rx=actor.position.x-storm.position.x,rz=actor.position.z-storm.position.z;
+    const along=rx*d.x+rz*d.z,off=rx*d.z-rz*d.x;
+    if(along<-storm.radius||along>storm.speed*1.1||Math.abs(off)>storm.radius+.7)continue;
+    const side=Math.sign(off)||1;
+    return {kind:'tornado',x:d.z*side,z:-d.x*side};
+  }
   // A visibly advancing Sunder fissure has a real narrow, moving contact
   // volume. Only its approaching head threatens NEW damage; the crack left
   // behind does not repeatedly injure somebody standing there.

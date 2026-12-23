@@ -61,7 +61,7 @@ export const VOICE_LINES = Object.freeze(Object.fromEntries(VOICE_LINE_LIST.filt
 
 /**
  * The cry for invoking ultimate `id`: one of its lines, by share (voiceLines.mjs: the `sunderInvoked` moment), or null
- * for an ultimate with no cry of its own (a Blazing Vortex is lit without a word).
+ * for an ultimate with no cry of its own (a Blister Ballet is lit without a word).
  */
 export function ultimateCry(id, rand = Math.random) {
   const moment = cryMoment(id);
@@ -122,7 +122,7 @@ export function voicePlacement(listener, yaw, source, hearing = VOICE_HEARING) {
 }
 
 // the killing blows that count as magic (a knight burned down by a Fireball was still killed by sorcery)
-export const MAGIC_SOURCES = Object.freeze(['fireball', 'frostfire', 'burn', 'ember', 'vortexFire', 'vortexBlaze']);
+export const MAGIC_SOURCES = Object.freeze(['fireball', 'frostfire', 'burn', 'ember', 'vortexFire', 'vortexBlaze', 'frostMote', 'sleet', 'hailstone']);
 
 // (how much likelier some lines are at their fitting moment is theirs to say: voiceLines.mjs)
 export { DEFEAT_ON_LOSS, GALE_KILL, KNIGHT_FALLEN_OVERKILL };
@@ -191,7 +191,7 @@ export function deathLines(fall, rand = Math.random) {
  */
 export function deathMoment({ victimId, killerId, source, overkill = false, minor = false, interrupted = false, decisive = false, dizzy = false, planFailed = false, chivalry = false, fair = false, committed = false, pose = null, doomCut = false, nap = false, victimWasSpeaking = false, moment = {} }) {
   return {
-    // (dizzy: felled spinning in a Blazing Vortex, or in the moment after it)
+    // (dizzy: felled spinning in a Blister Ballet, or in the moment after it)
     // (chivalry: felled during Spells & Chivalry; fair: by the sword, after a real exchange of blows with the victor)
     // (decisive: the blow that won the match against him; committed: felled mid-attack, dashing, or charging a foe;
     // pose: how he lies (deathPose in voiceMoments.mjs); doomCut: felled while spelling a threat; nap: his return is to

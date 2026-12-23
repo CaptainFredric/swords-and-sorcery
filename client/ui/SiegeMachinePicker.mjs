@@ -49,26 +49,26 @@ export function preloadSiegePortraits(){
 export function siegePickerSeconds(selectionEndsAt,serverNow){
   return Number.isFinite(selectionEndsAt) ? Math.max(0,Math.ceil(selectionEndsAt-serverNow)) : 0;
 }
-export function siegePickerCards(_options={}){
+export function siegePickerCards(){
   return SIEGE_MACHINE_CARDS;
 }
-export function siegePickerStatus(choice,{experimentalDragOon=false}={}){
-  const cards=siegePickerCards({experimentalDragOon});
+export function siegePickerStatus(choice){
+  const cards=siegePickerCards();
   const machine=cards.find(c=>c.id===choice);
   const range=`1–${cards.length}`;
   return machine
     ?`Selected: ${machine.name} · Press ${range} or click/tap to change before deployment`
     :`Choose your contraption · Press ${range} or click/tap (auto-assigned if unpicked)`;
 }
-export function siegePickerMarkup({experimentalDragOon=false}={}){
-  const cards=siegePickerCards({experimentalDragOon});
+export function siegePickerMarkup(){
+  const cards=siegePickerCards();
   return `<div class="sb-draft-backdrop" aria-hidden="true"></div>
     <div class="sb-draft-content">
       <header class="sb-draft-head">
         <div class="sb-draft-title">
           <p class="sb-draft-eyebrow"><span data-sb-draft-arena>SIEGE BLADES</span> · ROUND <span data-sb-draft-round>1</span></p>
           <h2>Choose your machine</h2>
-          <p class="sb-draft-status" data-sb-draft-status aria-live="polite">${siegePickerStatus(null,{experimentalDragOon})}</p>
+          <p class="sb-draft-status" data-sb-draft-status aria-live="polite">${siegePickerStatus(null)}</p>
         </div>
         <div class="sb-draft-clock" role="timer" aria-label="Deploying in"><b data-sb-draft-seconds>6</b><small>DEPLOY</small></div>
       </header>
@@ -99,7 +99,6 @@ export class SiegeMachinePicker {
     this.element.setAttribute('aria-label','Choose your siege machine');
     this.element.tabIndex=-1;
     this.element.innerHTML=siegePickerMarkup();
-    this.experimentalDragOon=false;
     const choose=machine=>{
       if(!this.active)return;
       this.localChoice=machine;
@@ -122,7 +121,7 @@ export class SiegeMachinePicker {
     });
     this.element.addEventListener?.('keydown',event=>{
       if(event.repeat||!this.active)return;
-      const cards=siegePickerCards({experimentalDragOon:this.experimentalDragOon});
+      const cards=siegePickerCards();
       const count=cards.length,current=cards.findIndex(c=>c.id===this.localChoice);
       // (up and down step through the chosen machine's Skills)
       if((event.key==='ArrowUp'||event.key==='ArrowDown')&&this.localChoice){
@@ -161,18 +160,12 @@ export class SiegeMachinePicker {
       card.setAttribute('aria-checked',String(selected));
       card.tabIndex=selected||(!choice&&index===0)?0:-1;
     }
-    this.element.querySelector('[data-sb-draft-status]').textContent=siegePickerStatus(choice,{experimentalDragOon:this.experimentalDragOon});
+    this.element.querySelector('[data-sb-draft-status]').textContent=siegePickerStatus(choice);
     this.renderSkills();
   }
   update(snapshot,playerId,serverNow){
     const state=snapshot?.mode==='SIEGE_BLADES'&&snapshot.roomState==='PLAYING'?snapshot.siegeBlades:null;
     if(!state||!Number.isFinite(state.selectionEndsAt)){this.hide();return false;}
-    const expDrag=Boolean(state.experimentalDragOon);
-    if(this.experimentalDragOon!==expDrag){
-      this.experimentalDragOon=expDrag;
-      this.element.innerHTML=siegePickerMarkup({experimentalDragOon:expDrag});
-      this.round=null;
-    }
     if(this.round!==state.roundNumber){
       this.round=state.roundNumber;
       this.localChoice=null;this.localSkills={};

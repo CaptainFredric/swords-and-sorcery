@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { VORTEX_CAMERA, aimVector, chaseAim, chaseCamera, chaseLimit, chaseWanted, reticleDistance, stepChase, whirlCameraWanted } from './vortexCamera.mjs';
 import { ULTIMATES } from '../../shared/src/ultimates.mjs';
 
-// The Blazing Vortex seen from outside: the view goes out behind the knight only once it has committed, comes back
+// The Blister Ballet seen from outside: the view goes out behind the knight only once it has committed, comes back
 // as it ends, is never turned by the spinning body, and keeps out of walls and the ground.
 
 const vortex = ULTIMATES.vortex;

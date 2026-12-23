@@ -252,7 +252,7 @@ test('no two pauses over a body are quite alike: how long it looks, how it first
   assert.ok(seen.confirms.size >= 3, 'looks for different lengths of time');
 });
 
-test('a bot carrying the Blazing Vortex calls it in a fight, then goes at its foe and aims at them while it spins', async () => {
+test('a bot carrying the Blister Ballet calls it in a fight, then goes at its foe and aims at them while it spins', async () => {
   const { ULTIMATES } = await import('../../shared/src/ultimates.mjs');
   const { PROWESS } = await import('../../shared/src/prowess.mjs');
   const { room, bot, human } = makeBotDuel();

@@ -4,7 +4,7 @@ import { FP_VORTEX, vortexBladeInFront, vortexSpinPose, vortexStartupPose } from
 import { REST_ARM } from './fpSlash.mjs';
 import { ULTIMATES, vortexWindup } from '../../shared/src/ultimates.mjs';
 
-// The Blazing Vortex in my own arms: the view never turns with the spin; the sword goes round as one thing, seen
+// The Blister Ballet in my own arms: the view never turns with the spin; the sword goes round as one thing, seen
 // crossing the view from right to left each time the real blade passes in front, and carried round out of sight.
 
 const DEG = Math.PI / 180;

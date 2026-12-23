@@ -19,13 +19,18 @@ test('each element puts its own matter on the wave, and only when it is in it', 
 });
 
 test('a trail still being drawn adds to its end and moves nothing already in it', () => {
-  const matter = new TrailMatter({ steel: 2, fire: 2, lightning: 2 }), at = (n) => [...matter.blades.instanceMatrix.array.slice(n * 16 + 12, n * 16 + 15)];
+  const matter = new TrailMatter({ steel: 2, fire: 2, lightning: 2 }), all = () => Array.from({ length: matter.blades.count }, (_, n) => [...matter.blades.instanceMatrix.array.slice(n * 16 + 12, n * 16 + 15)]);
   const short = [{ x: 0, y: 1, z: 0 }, { x: 6, y: 1, z: 0 }], long = [...short, { x: 12, y: 1, z: 0 }];
   matter.update(wakePathFrames(short), short, 0.9, 1, 1);
-  const count = matter.blades.count, before = [0, 5, 12].map(at);
+  const before = all();
   matter.update(wakePathFrames(long), long, 0.9, 1, 1);
-  assert.ok(matter.blades.count > count);
-  [0, 5, 12].forEach((n, i) => at(n).forEach((v, k) => assert.ok(Math.abs(v - before[i][k]) < 1e-4)));
+  const after = all();
+  assert.ok(before.length > 10 && after.length > before.length);
+  for (const was of before) assert.ok(after.some((is) => is.every((v, k) => Math.abs(v - was[k]) < 1e-4)));
+  // and all of it runs the way the blow went
+  matter.update(wakePathFrames(long), long, 0.9, 1.05, 1);
+  const on = all().map(([x]) => x).filter((x) => x > 2 && x < 10), then = after.map(([x]) => x).filter((x) => x > 1.5 && x < 9.5);
+  assert.ok(on.every((x) => then.some((from) => x - from > 0.3 && x - from < 0.7)));
   assert.ok(matter.flames.count > 20 && matter.flames.count <= matter.flames.capacity);
   matter.update(wakePathFrames(long), long, 0.9, 1, 0);
   assert.equal(matter.group.visible, false);

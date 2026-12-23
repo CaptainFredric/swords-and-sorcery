@@ -6,18 +6,17 @@ import {galeFrostWakeRadius,trailWall} from '../../shared/src/oneHitTrail.mjs';
 import {LAID_OVER, NOISE, raw} from '../worlds/fireKit.mjs';
 import {crystalGeometry, crystalMaterial, shyOfEye} from './elementKit.mjs';
 import {TrailMatter} from './disasterMatter.mjs';
-import {wakePathFrames,wakeSamplePath,wakeTubeVertices} from './disasterWakeGeometryData.mjs';
+import {STRAND,STRANDS,strandAngle,strandPiece,wakePathFrames,wakeSamplePath,wakeTubeVertices} from './disasterWakeGeometryData.mjs';
 
 const TAU=Math.PI*2;
 const COLORS={gale:0xc4f7b0,frost:0xa8e5ff,fire:0xff853e,lightning:0xffe478,steel:0xcbd3da};
 const KINDS={gale:0,frost:1,fire:2,lightning:3,steel:4};
-const COUNT={gale:82,frost:65,fire:50,lightning:34,steel:42};
-const SIZE={gale:.11,frost:.14,fire:.20,lightning:.13,steel:.10};
-const SPEED={gale:.14,frost:.045,fire:.08,lightning:.22,steel:.015};
-const SHELL={gale:.86,frost:.72,fire:.70,lightning:.58,steel:.52};
-// (Fire, Lightning and Steel are their own matter in the trail, disasterMatter.mjs: of them the air shows only a trace)
-const OPACITY={gale:.14,frost:.11,fire:.035,lightning:.03,steel:.075};
-const TWIST={gale:7,frost:7,fire:3,lightning:9,steel:.5};
+const COUNT={gale:82,frost:58,fire:74,lightning:52,steel:56};
+const SIZE={gale:.11,frost:.12,fire:.20,lightning:.15,steel:.11};
+// (metres a second along the trail: every one of them the way the blow went)
+const SPEED={gale:11,frost:5.2,fire:7,lightning:17,steel:9};
+const SHELL={gale:.92,frost:.8,fire:.76,lightning:.66,steel:.7};
+const OPACITY={gale:.62,frost:.5,fire:.95,lightning:.72,steel:.62};
 const clamp01=x=>Math.max(0,Math.min(1,Number(x)||0));
 const fract=x=>x-Math.floor(x);
 const random=(a,b)=>fract(Math.sin((a+1)*127.1+(b+1)*311.7)*43758.5453);
@@ -40,27 +39,30 @@ export function wakeTubeGeometry(points,radius,sides=10){
   }
   return geometry;
 }
-function shellMaterial(element){
-  // Air running along the curved surface itself: long torn streaks, thickest where the tube turns away from the eye.
+function shellMaterial(element,slot,n){
+  // The element's own strand of the tube: long torn streaks running the way the blow went, thickest where the tube turns
+  // away from the eye, and nothing of it in its neighbours' share of the way round.
   return new THREE.ShaderMaterial({ ...LAID_OVER,
-    uniforms:{uTime:{value:0},uStrength:{value:1},
-      uColor:{value:raw(COLORS[element])},
-      uOpacity:{value:OPACITY[element]*(element==='frost'?6.5:4.6)},
-      uTwist:{value:TWIST[element]},
-      uFlow:{value:element==='steel'?.45:element==='frost'?.8:1.25}},
+    uniforms:{uTime:{value:0},uStrength:{value:1},uLong:{value:1},
+      uColor:{value:raw(COLORS[element])},uDeep:{value:raw({gale:0x7fd06f,frost:0x4fa9e6,fire:0xc42a06,lightning:0xffa928,steel:0x6f7f90}[element])},
+      uLight:{value:raw({gale:0xf4ffee,frost:0xeefaff,fire:0xffe28a,lightning:0xfffbe0,steel:0xffffff}[element])},
+      uOpacity:{value:OPACITY[element]},uSlot:{value:slot/n},uShare:{value:1/n},
+      uRun:{value:SPEED[element]}},
     vertexShader:'varying vec2 vWake; varying vec3 vEye,vOut; void main(){vWake=uv;vOut=normalMatrix*normal;vec4 v=modelViewMatrix*vec4(position,1.0);vEye=v.xyz;gl_Position=projectionMatrix*v;}',
     fragmentShader:`
-      uniform float uTime,uStrength,uOpacity,uFlow,uTwist; uniform vec3 uColor; varying vec2 vWake; varying vec3 vEye,vOut;
+      uniform float uTime,uStrength,uOpacity,uLong,uSlot,uShare,uRun; uniform vec3 uColor,uDeep,uLight; varying vec2 vWake; varying vec3 vEye,vOut;
       ${NOISE}
       void main(){
-        float rim=1.-abs(dot(normalize(vOut),normalize(vEye)));
-        float turn=vWake.y*${TAU.toFixed(5)}+vWake.x*uTwist-uTime*uFlow; vec2 round_=vec2(cos(turn),sin(turn));
-        float streak=smoothstep(.45,.85,vn(vec2(round_.x*3.2,round_.y*3.2+vWake.x*9.-uTime*uFlow*2.2)));
-        float torn=fbm(round_*1.6+vec2(vWake.x*13.-uTime*uFlow*1.4,0.));
-        float ends=smoothstep(0.,.07,vWake.x)*(1.-smoothstep(.93,1.,vWake.x))*(1.-smoothstep(.34,.69,rim));
-        float a=uOpacity*uStrength*ends*(streak*.9+torn*torn*.8)*smoothstep(.4,1.6,length(vEye));
+        float d=vWake.x*uLong, on=d-uTime*uRun, turn=vWake.y*${TAU.toFixed(5)}, rim=1.-abs(dot(normalize(vOut),normalize(vEye)));
+        vec2 round_=vec2(cos(turn),sin(turn));
+        float torn=fbm(round_*2.1+vec2(on*.55,uSlot*7.)), off=abs(fract(vWake.y-uSlot-(d-uTime*${STRAND.run.toFixed(2)})/${STRAND.pitch.toFixed(2)}+.5)-.5);
+        float strand=uShare>.99?1.:1.-smoothstep(uShare*.3,uShare*.68,off+(torn-.5)*uShare*.5);
+        float streak=smoothstep(.42,.86,vn(vec2(round_.x*6.5+on*.3,round_.y*6.5-on*.18+uSlot*5.)));
+        float ends=smoothstep(0.,.9,d)*(1.-smoothstep(uLong-.7,uLong,d))*(1.-smoothstep(.42,.78,rim));
+        float a=uOpacity*uStrength*ends*strand*(streak*.85+torn*torn*1.1)*smoothstep(.4,1.6,length(vEye));
         if(a<.005) discard;
-        gl_FragColor=vec4(mix(uColor,vec3(1.),streak*.3)*a,a*.75);
+        vec3 c=mix(uDeep,uColor,smoothstep(.2,.55,torn)); c=mix(c,uLight,clamp(streak*torn*1.5-.12,0.,1.));
+        gl_FragColor=vec4(c*a,a*.8);
       }`,
   });
 }
@@ -117,51 +119,50 @@ function makeArcs(){
   arcs.frustumCulled=false;
   return arcs;
 }
-// Splinters of ice left hanging along it, turning slowly, that shrink as the trail does.
-const HUNG=36,hung=new THREE.Object3D();
+// Splinters of ice carried along in it, points foremost, that shrink as the trail does.
+const HUNG=40,hung=new THREE.Object3D(),ahead=new THREE.Vector3(),TIP=new THREE.Vector3(0,1,0);
 function makeIce(){
   const ice=new THREE.InstancedMesh(crystalGeometry().clone(),shyOfEye(crystalMaterial()),HUNG);
-  ice.name='ice hanging in the trail';ice.frustumCulled=false;
+  ice.name='ice carried in the trail';ice.frustumCulled=false;
   ice.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   return ice;
 }
-// (set hard by Steel, they are thick blocks that crowd the whole width of it)
-function stepIce(ice,path,radius,time,weight,wall){
+// (set hard by Steel, they are thick blocks that crowd their share of it)
+function stepIce(ice,path,radius,time,weight,wall,slot,n){
+  let put_=0;
   for(let i=0;i<HUNG;i++){
-    const frame=wakeSamplePath(path,(i+.2+.6*random(i,71))/HUNG),long=(wall?.5+.55*random(i,72):.2+.4*random(i,72)**2)*Math.min(1,weight*1.6),wide=wall?.62:.4;
-    if(!frame)continue;
-    const at=[0,0,0];put(at,0,frame,random(i,73)*TAU+time*.25,radius*(.2+.62*random(i,74)));
+    const piece=strandPiece(i,HUNG,SPEED.frost*.8,path.length,time,random(i,71)*.8);if(!piece)continue;
+    const frame=wakeSamplePath(path,piece.d/path.length);if(!frame)continue;
+    const long=(wall?.42+.42*random(i,72):.2+.38*random(i,72)**2)*Math.min(1,weight*1.6)*piece.grown,wide=wall?.6:.36;
+    const at=[0,0,0];put(at,0,frame,strandAngle(slot,n,piece.d,time)+(random(i,73)-.5)*TAU/n*.9,radius*(.3+.6*random(i,74)));
     hung.position.set(at[0],at[1],at[2]);
-    hung.rotation.set(random(i,75)*TAU+time*.6,random(i,76)*TAU,time*(random(i,77)-.5));
-    hung.scale.set(long*wide,Math.max(1e-4,long),long*wide);hung.updateMatrix();
-    ice.setMatrixAt(i,hung.matrix);
+    ahead.set(frame.tangent.x+(random(i,75)-.5)*.5,frame.tangent.y+(random(i,76)-.5)*.5,frame.tangent.z+(random(i,77)-.5)*.5).normalize();
+    hung.quaternion.setFromUnitVectors(TIP,ahead);hung.rotateY(random(i,78)*TAU+time*1.4);
+    hung.scale.set(Math.max(1e-4,long*wide),Math.max(1e-4,long),Math.max(1e-4,long*wide));hung.updateMatrix();
+    ice.setMatrixAt(put_++,hung.matrix);
   }
-  ice.instanceMatrix.needsUpdate=true;ice.visible=weight>.005;
+  ice.count=put_;ice.instanceMatrix.needsUpdate=true;ice.visible=weight>.005&&put_>0;
 }
 export function makeWakeVisual(tiers={}){
   const root=new THREE.Group();
   root.name='suspended elemental trail (Full Gale wave, or Full Lightning step)';
-  const elements=['gale','frost','fire','lightning','steel']
-    .filter(e=>(tiers[e]??0)>=1);
-  // (however many there are, it is one trail: each gives way a little, or five of them together are only white)
-  const share=1/(1+.75*Math.max(0,elements.length-2));
+  const elements=STRANDS.filter(e=>(tiers[e]??0)>=1),n=elements.length;
   const layers=[];
-  for(const element of elements){
-    const mesh=new THREE.Mesh(new THREE.BufferGeometry(),shellMaterial(element));
+  for(const [slot,element] of elements.entries()){
+    const mesh=new THREE.Mesh(new THREE.BufferGeometry(),shellMaterial(element,slot,n));
     mesh.name=element+' curved wake core';
     mesh.frustumCulled=false;
     const motes=makeMotes(element),arcs=element==='lightning'?makeArcs():null;
-    mesh.material.uniforms.uOpacity.value*=share;
-    motes.material.uniforms.uColor.value.multiplyScalar(share);
     root.add(mesh,motes);
     if(arcs)root.add(arcs);
-    layers.push({element,mesh,motes,arcs});
+    layers.push({element,mesh,motes,arcs,slot});
   }
   root.userData.ice=(tiers.frost??0)>=1?makeIce():null;
   if(root.userData.ice)root.add(root.userData.ice);
-  root.userData.matter=new TrailMatter(tiers,{share});
+  root.userData.matter=new TrailMatter(tiers,elements);
   root.add(root.userData.matter.group);
   root.userData.wakeLayers=layers;
+  root.userData.strands=n;root.userData.iceSlot=elements.indexOf('frost');
   root.userData.wakeTrack=[];
   root.userData.wakeRadius=NaN;
   root.userData.wakePath=null;
@@ -177,20 +178,16 @@ function put(array,index,frame,angle,radius){
   array[index+1]=frame.point.y+radius*(frame.side.y*cos+frame.above.y*sin);
   array[index+2]=frame.point.z+radius*(frame.side.z*cos+frame.above.z*sin);
 }
-function stepMotes(layer,path,radius,time,weight,concentrated){
-  const {element,motes}=layer,count=COUNT[element],kind=KINDS[element];
+function stepMotes(layer,path,radius,time,weight,n){
+  const {element,motes,slot}=layer,count=COUNT[element],kind=KINDS[element];
   const attribute=motes.geometry.getAttribute('position'),positions=attribute.array;
   for(let i=0;i<count;i++){
-    const trail=fract(random(i,kind+2)+time*SPEED[element]);
-    const frame=wakeSamplePath(path,trail);
-    if(!frame)continue;
+    const piece=strandPiece(i,count,SPEED[element]*(.8+.4*random(i,kind+9)),path.length,time,random(i,kind+2));
+    const frame=piece?wakeSamplePath(path,piece.d/path.length):null;
+    if(!frame){positions[i*3]=positions[i*3+2]=0;positions[i*3+1]=-1e4;continue;}
     const outward=i%11===0;
-    const orbit=random(i,kind+24)*TAU+time*
-      (element==='steel'?.15:element==='frost'?.32:1.05)+trail*TAU*2.5;
-    const spread=element==='steel'?.38:.73;
-    const rad=radius*(outward?1.06:spread*(concentrated?.72:1))*
-      (.30+.70*Math.sqrt(random(i,kind+51)));
-    put(positions,i*3,frame,orbit,rad);
+    put(positions,i*3,frame,strandAngle(slot,n,piece.d,time)+(random(i,kind+24)-.5)*TAU/n*(outward?1.5:1),
+      radius*(outward?1.06:.3+.66*Math.sqrt(random(i,kind+51))));
   }
   attribute.needsUpdate=true;
   motes.geometry.setDrawRange(0,count);
@@ -245,11 +242,12 @@ export function updateWakeVisual(root,field,strength,time=0){
   const ice=root.userData.ice,matter=root.userData.matter;
   if(valid&&path?.frames.length>1)matter.update(path,points,radius,time,weight);
   else matter.group.visible=false;
-  if(ice&&valid&&path?.frames.length>1)stepIce(ice,path,radius,time,weight,root.userData.wall);
+  if(ice&&valid&&path?.frames.length>1)stepIce(ice,path,radius,time,weight,root.userData.wall,root.userData.iceSlot,root.userData.strands);
   else if(ice)ice.visible=false;
   for(const layer of root.userData.wakeLayers){
     const {mesh}=layer;
     mesh.material.uniforms.uTime.value=time;
+    mesh.material.uniforms.uLong.value=Math.max(.1,path?.length??0);
     mesh.material.uniforms.uStrength.value=weight;
     mesh.visible=!!(valid&&path?.frames.length>1&&weight>.005);
     if(!mesh.visible){
@@ -257,7 +255,7 @@ export function updateWakeVisual(root,field,strength,time=0){
       if(layer.arcs)layer.arcs.visible=false;
       continue;
     }
-    stepMotes(layer,path,radius,time,weight,root.userData.steel);
+    stepMotes(layer,path,radius,time,weight,root.userData.strands);
     if(layer.arcs)stepArcs(layer,path,radius,time,weight);
   }
 }

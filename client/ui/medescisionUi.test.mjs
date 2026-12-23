@@ -11,7 +11,7 @@ import { iconSvg } from './icons.mjs';
 
 test('the picker offers Medescision and DRAG-OON as regular cards, under the ids the server accepts', () => {
   assert.deepEqual(siegePickerCards().slice(-2).map((c) => c.id), [MEDESCISION_ID, 'drag-oon']);
-  const cards = siegePickerCards({ experimentalDragOon: true });
+  const cards = siegePickerCards();
   assert.deepEqual(cards.slice(-2).map((c) => c.id), [MEDESCISION_ID, 'drag-oon']);
   assert.match(siegePickerMarkup(), /MEDESCISION</);
   assert.doesNotMatch(siegePickerMarkup(), /MEDESCISION \[EXP\]/);

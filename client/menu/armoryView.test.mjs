@@ -36,8 +36,8 @@ test('the Armory offers the original ultimates and All-Natural Disaster with its
   assert.doesNotMatch(disaster.facts, /\+8 GALE|40 PHYSICAL/);
   assert.match(disaster.line, /Steel/);
   const vortex = view.ultimates.find((u) => u.id === 'vortex');
-  assert.equal(vortex.name, 'BLAZING VORTEX');
-  assert.match(vortex.line, /^Spin through enemies with your blade and aimed fire\./);
+  assert.equal(vortex.name, 'BLISTER BALLET');
+  assert.match(vortex.line, /^Spin through enemies with your blade, moving faster/);
   assert.match(vortex.facts, new RegExp(`${ULTIMATES.vortex.contact.damage} contact damage.*Guard unavailable.*${ULTIMATES.vortex.activeSec}s`));
   // with nothing said, Sunder is the one carried
   assert.deepEqual(armoryView('fireball').ultimates.filter((u) => u.equipped).map((u) => u.id), ['sunder']);

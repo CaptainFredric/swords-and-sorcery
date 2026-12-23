@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { FIRE_LOOKS, LAID_OVER, NOISE, Pieces, raw } from '../worlds/fireKit.mjs';
 import { ELEMENT_LOOKS, boltMaterial, boltStrips, crystalGeometry, shyOfEye } from './elementKit.mjs';
 import { windbladeSurfacePoint } from './disasterWavePresentation.mjs';
-import { wakeSamplePath } from './disasterWakeGeometryData.mjs';
+import { STRANDS, strandAngle, strandPiece, wakeSamplePath } from './disasterWakeGeometryData.mjs';
 
 const TAU = Math.PI * 2;
 const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
@@ -139,20 +139,21 @@ const lengthOf = (points) => points.reduce((sum, p, i) => (i ? sum + Math.hypot(
 const MOST = 96;
 
 /**
- * A trail's matter, laid along its path. Everything has its place by its distance from where the trail began, so a trail
- * still being drawn adds to its end and moves nothing. update(path, points, radius, time, weight 0..1).
+ * A trail's matter, each element's in its own strand (disasterWakeGeometryData.mjs) and all of it running the way the blow
+ * went: tongues of fire low and streaming, blades in a shoal, a bolt down the middle with others leaping along it.
+ * update(path, points, radius, time, weight 0..1).
  */
 export class TrailMatter {
-  constructor(tiers = {}, { share = 1 } = {}) {
-    this.group = new THREE.Group(); this.group.name = "the trail's elements"; this.share = share; this.struck = -1;
-    const has = (element) => (tiers[element] ?? 0) >= 1;
-    this.many = ['fire', 'frost', 'gale', 'lightning', 'steel'].filter(has).length > 3;
+  constructor(tiers = {}, elements = STRANDS.filter((e) => (tiers[e] ?? 0) >= 1)) {
+    this.group = new THREE.Group(); this.group.name = "the trail's elements"; this.struck = -1; this.n = elements.length;
+    this.slot = Object.fromEntries(elements.map((e, i) => [e, i]));
+    const has = (element) => element in this.slot;
     if (has('fire')) {
-      this.flames = new Pieces(MOST, FIRE_LOOKS.disaster, 'tongue'); this.smoke = new Pieces(26, FIRE_LOOKS.disaster, 'smoke');
+      this.flames = new Pieces(MOST, FIRE_LOOKS.disaster, 'tongue'); this.smoke = new Pieces(20, FIRE_LOOKS.disaster, 'smoke');
       this.group.add(this.flames.mesh, this.smoke.mesh);
     }
     if (has('steel')) {
-      this.blades = new THREE.InstancedMesh(sliverGeometry().clone(), shyOfEye(steelMaterial()), MOST); this.blades.name = 'blades hanging in the trail';
+      this.blades = new THREE.InstancedMesh(sliverGeometry().clone(), shyOfEye(steelMaterial()), MOST); this.blades.name = 'blades flying in the trail';
       this.blades.frustumCulled = false; this.blades.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.group.add(this.blades);
     }
     if (has('lightning')) {
@@ -160,7 +161,7 @@ export class TrailMatter {
     }
   }
   update(path, points, radius, time, weight) {
-    const long = lengthOf(points); this.group.visible = weight > 0.005 && long > 0.05;
+    const long = lengthOf(points), n = this.n, slice = TAU / n; this.group.visible = weight > 0.005 && long > 0.05;
     if (!this.group.visible) return;
     const spot = (d, angle, r) => {
       const f = wakeSamplePath(path, Math.min(1, d / long)); if (!f) return null;
@@ -168,43 +169,130 @@ export class TrailMatter {
       return { x: f.point.x + f.side.x * c + f.above.x * s, y: f.point.y + f.side.y * c + f.above.y * s, z: f.point.z + f.side.z * c + f.above.z * s, frame: f };
     };
     if (this.flames) {
-      const f = this.flames, s = this.smoke, size = (0.55 + 0.45 * weight) * (this.many ? 0.8 : 1), step = Math.max(0.17, long / MOST); f.begin(time); s.begin(time);
-      for (let i = 0, d = step * 0.4; d < long && i < MOST; i += 1, d += step) {
-        // (rooted low in it and to either side, some of them always dying as others catch)
-        const at = spot(d, 0, 0), k = hash(i + 3), life = 0.72 + 0.28 * Math.sin(time * (4 + 3 * k) + i * 1.9), off = (hash(i * 1.7) - 0.5) * radius * 1.15; if (!at) continue;
-        const { side } = at.frame, h = (0.85 + 0.95 * k) * size * life;
-        f.put(at.x + side.x * off, at.y - radius * (0.42 + 0.12 * hash(i + 8)), at.z + side.z * off, h * 0.72, h, hash(i * 3.1), Math.min(1, weight * 2.2) * (0.72 + 0.28 * life));
+      const f = this.flames, s = this.smoke, size = 0.6 + 0.4 * weight; f.begin(time); s.begin(time);
+      for (let i = 0; i < MOST; i += 1) {
+        const piece = strandPiece(i, MOST, 6.4 * (0.85 + 0.3 * hash(i + 31)), long, time, hash(i + 17)); if (!piece) continue;
+        const k = hash(i + 3), life = 0.72 + 0.28 * Math.sin(time * (5 + 3 * k) + i * 1.9);
+        const at = spot(piece.d, strandAngle(this.slot.fire, n, piece.d, time) + (hash(i * 1.7) - 0.5) * slice * 0.8, radius * (0.35 + 0.45 * hash(i + 8))); if (!at) continue;
+        const h = (0.62 + 0.72 * k) * size * life * piece.grown;
+        f.put(at.x, at.y - h * 0.3, at.z, h * 0.8, h, hash(i * 3.1), Math.min(1, weight * 2.2) * (0.75 + 0.25 * life) * piece.grown);
       }
       for (let i = 0; i < s.capacity; i += 1) {
-        const u = (time * 0.55 + hash(i)) % 1, at = spot(long * hash(i * 5.3 + Math.floor(time * 0.55 + hash(i))), 0, 0); if (!at) continue;
-        const big = 0.5 + 0.9 * u; s.put(at.x, at.y + 0.3 + u * 1.5, at.z, big, big, hash(i + 21), 0.34 * weight * Math.min(1, u / 0.2) * (1 - u));
+        const piece = strandPiece(i, s.capacity, 4, long, time, hash(i + 40)); if (!piece) continue;
+        const u = (time * 0.6 + hash(i)) % 1, at = spot(piece.d, 0, 0); if (!at) continue;
+        const big = 0.4 + 0.7 * u; s.put(at.x, at.y + 0.35 + u * 1.3, at.z, big, big, hash(i + 21), 0.26 * weight * Math.min(1, u / 0.2) * (1 - u) * piece.grown);
       }
       f.end(); s.end();
     }
     if (this.blades) {
-      const step = Math.max(0.2, long / MOST); let n = 0;
-      for (let i = 0, d = step * 0.5; d < long && n < MOST; i += 1, d += step) {
-        const at = spot(d, i * 2.399963 + time * 0.12, radius * (0.22 + 0.66 * hash(i + 5))); if (!at) continue;
-        const t = at.frame.tangent; along.set(t.x + (hash(i + 1) - 0.5) * 0.5, t.y + (hash(i + 2) - 0.5) * 0.5, t.z + (hash(i + 3) - 0.5) * 0.5).normalize();
-        const size = (0.55 + 0.75 * hash(i + 11)) * Math.min(1, weight * 1.7) * (this.many ? 0.8 : 1);
-        place.position.set(at.x, at.y, at.z); place.quaternion.setFromUnitVectors(AHEAD, along); place.rotateZ(i * 1.3 + Math.sin(time * 2.2 + i) * 0.35); place.scale.setScalar(Math.max(1e-4, size)); place.updateMatrix();
-        this.blades.setMatrixAt(n, place.matrix); n += 1;
+      let put = 0;
+      for (let i = 0; i < MOST; i += 1) {
+        const piece = strandPiece(i, MOST, 9 * (0.9 + 0.2 * hash(i + 41)), long, time, hash(i + 13)); if (!piece) continue;
+        const at = spot(piece.d, strandAngle(this.slot.steel, n, piece.d, time) + (hash(i + 5) - 0.5) * slice * 0.95, radius * (0.28 + 0.66 * hash(i + 6))); if (!at) continue;
+        const t = at.frame.tangent; along.set(t.x + (hash(i + 1) - 0.5) * 0.3, t.y + (hash(i + 2) - 0.5) * 0.3, t.z + (hash(i + 3) - 0.5) * 0.3).normalize();
+        place.position.set(at.x, at.y, at.z); place.quaternion.setFromUnitVectors(AHEAD, along); place.rotateZ(i * 1.3 + time * (3 + 3 * hash(i + 7)));
+        place.scale.setScalar(Math.max(1e-4, (0.62 + 0.7 * hash(i + 11)) * Math.min(1, weight * 1.7) * piece.grown)); place.updateMatrix();
+        this.blades.setMatrixAt(put, place.matrix); put += 1;
       }
-      this.blades.count = n; this.blades.instanceMatrix.needsUpdate = true;
+      this.blades.count = put; this.blades.instanceMatrix.needsUpdate = true;
     }
     if (this.bolt) {
-      const tick = Math.floor(time * 12); this.bolt.material.uniforms.glow.value = Math.min(1, weight * 1.5) * (0.5 + 0.6 * hash(tick)) * (this.many ? 0.8 : 1);
+      const tick = Math.floor(time * 20); this.bolt.material.uniforms.glow.value = Math.min(1, weight * 1.5) * (0.75 + 0.5 * hash(tick));
       if (tick !== this.struck) {
-        this.struck = tick; const threads = [], count = Math.max(3, Math.min(30, Math.round(long / 0.55)));
-        for (let k = 0; k < 2; k += 1) {
-          const points_ = [];
+        this.struck = tick; const threads = [];
+        // (one down the middle of it, end to end, and brighter ones leaping along their own strand, each on from the last)
+        const thread = (from, to, width, lane) => {
+          const count = Math.max(3, Math.min(30, Math.round((to - from) / (lane ? 0.26 : 0.5)))), line = [];
           for (let i = 0; i <= count; i += 1) {
-            const at = spot(long * i / count, hash(tick * 1.3 + i * 4.7 + k * 19) * TAU, i % count ? radius * 0.5 * hash(tick * 2.1 + i * 3.3 + k * 7) : 0); if (at) points_.push(new THREE.Vector3(at.x, at.y, at.z));
+            const d = from + (to - from) * i / count, k = threads.length * 23 + i, jag = i % count ? 1 : 0.3;
+            const at = lane ? spot(d, strandAngle(this.slot.lightning, n, d, time) + (hash(tick * 1.3 + k * 4.7) - 0.5) * slice * 0.55 * jag, radius * (0.5 + 0.3 * hash(tick * 2.1 + k * 3.3)))
+              : spot(d, hash(tick * 1.3 + k * 4.7) * TAU, radius * 0.3 * jag * hash(tick * 2.1 + k * 3.3));
+            if (at) line.push(new THREE.Vector3(at.x, at.y, at.z));
           }
-          if (points_.length > 1) threads.push({ points: points_, width: k ? 0.014 : 0.03 });
+          if (line.length > 1) threads.push({ points: line, width });
+        };
+        thread(0, long, 0.016, false);
+        for (let i = 0; i < 5; i += 1) { const piece = strandPiece(i, 5, 21, long, time, hash(i + 60)); if (piece) thread(Math.max(0, piece.d - 2.6), piece.d, 0.034, true); }
+        this.bolt.geometry.dispose(); this.bolt.geometry = boltStrips(threads);
+      }
+    }
+  }
+}
+
+// --- round a knight charging it -------------------------------------------------------------------------------------
+/** Where each element stands round him, so that five of them fit together: metres out, and up from his feet. */
+export const AURA_PLACES = Object.freeze({
+  frost: Object.freeze({ out: 1.72, up: 0.1 }), fire: Object.freeze({ out: 1.36, up: 0.02 }), steel: Object.freeze({ out: 0.98, up: 0.98 }), lightning: Object.freeze({ out: 1.2, up: 0.62 }),
+});
+const FLAMES = 30, SPIKES = 20, WARDS = Object.freeze([0, 7, 12]);
+/**
+ * The charge's own matter, one ring of it for each element and each in its own place: ice low at the rim turning one way,
+ * a crown of fire inside it turning the other, a hoop of lightning at the knee thrown up to the blade, and blades stood on
+ * end round the body, which are Steel's ward: they are there while it is. (The wind round it all is the Whirl's.)
+ * update({ at, time, level 0..1, progress 0..1, ward 0..1, blade, ground }).
+ */
+export class ChargeAura {
+  constructor(tiers = {}, ice = null) {
+    this.group = new THREE.Group(); this.group.name = "the charge's elements"; this.tiers = tiers; this.struck = -1;
+    const has = (element) => (tiers[element] ?? 0) >= 1;
+    if (has('frost')) { this.spikes = new THREE.InstancedMesh(crystalGeometry().clone(), ice ?? shyOfEye(new THREE.MeshStandardMaterial()), SPIKES); this.spikes.name = 'ring of ice'; }
+    if (has('steel')) { this.wards = new THREE.InstancedMesh(sliverGeometry().clone(), shyOfEye(steelMaterial(), 0.7, 1.4), WARDS[tiers.steel]); this.wards.name = 'blades of the ward'; }
+    for (const mesh of [this.spikes, this.wards]) if (mesh) { mesh.frustumCulled = false; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.group.add(mesh); }
+    if (has('fire')) { this.flames = new Pieces(FLAMES, FIRE_LOOKS.disaster, 'tongue'); this.group.add(this.flames.mesh); }
+    if (has('lightning')) { this.bolt = new THREE.Mesh(new THREE.BufferGeometry(), boltMaterial()); this.bolt.name = 'hoop of lightning'; this.bolt.frustumCulled = false; this.bolt.renderOrder = 4; this.group.add(this.bolt); }
+  }
+  update({ at, time, level = 1, progress = 1, ward = 1, blade = null }) {
+    const full = (element) => (this.tiers[element] >= 2 ? 1 : 0.76), breath = 1 + 0.05 * Math.sin(time * 4.2);
+    if (this.spikes) {
+      const { out, up } = AURA_PLACES.frost;
+      for (let i = 0; i < SPIKES; i += 1) {
+        const a = TAU * (i + 0.3 * hash(i)) / SPIKES - time * 0.55, long = (0.24 + 0.3 * hash(i + 3)) * full('frost') * level * (0.45 + 0.55 * progress), r = out * (0.94 + 0.1 * hash(i + 6));
+        place.position.set(at.x + Math.cos(a) * r, at.y + up + 0.05 * Math.sin(time * 2.1 + i), at.z + Math.sin(a) * r);
+        along.set(Math.cos(a), 0.75 + 0.6 * hash(i + 8), Math.sin(a)).normalize(); place.quaternion.setFromUnitVectors(UP, along); place.rotateY(hash(i + 2) * TAU);
+        place.scale.set(Math.max(1e-4, long * 0.4), Math.max(1e-4, long), Math.max(1e-4, long * 0.4)); place.updateMatrix(); this.spikes.setMatrixAt(i, place.matrix);
+      }
+      this.spikes.instanceMatrix.needsUpdate = true;
+    }
+    if (this.wards) {
+      const { out, up } = AURA_PLACES.steel, n = this.wards.count;
+      for (let i = 0; i < n; i += 1) {
+        const a = TAU * i / n + time * 1.5, r = out * (1.5 - 0.5 * Math.min(1, level * (0.4 + 0.6 * progress))) * breath, size = Math.max(1e-4, 0.92 * level * ward);
+        place.position.set(at.x + Math.cos(a) * r, at.y + up + 0.06 * Math.sin(time * 3 + i * 2.4), at.z + Math.sin(a) * r);
+        // (stood on end, edge outward, leaning a little into the turn)
+        along.set(-Math.sin(a) * 0.32, 1, Math.cos(a) * 0.32).normalize(); place.quaternion.setFromUnitVectors(AHEAD, along); place.rotateZ(-a);
+        place.scale.set(size * 1.7, size * 1.4, size); place.updateMatrix(); this.wards.setMatrixAt(i, place.matrix);
+      }
+      this.wards.instanceMatrix.needsUpdate = true; this.wards.visible = ward > 0.01;
+    }
+    if (this.flames) {
+      const { out, up } = AURA_PLACES.fire, f = this.flames; f.begin(time);
+      for (let i = 0; i < FLAMES; i += 1) {
+        const a = TAU * (i + 0.6 * hash(i + 1)) / FLAMES + time * 1.1, life = 0.7 + 0.3 * Math.sin(time * (6 + 3 * hash(i)) + i * 2.3), h = (0.42 + 0.4 * hash(i + 5)) * full('fire') * (0.5 + 0.5 * progress) * level * life, r = out * (0.93 + 0.14 * hash(i + 7));
+        f.put(at.x + Math.cos(a) * r, at.y + up, at.z + Math.sin(a) * r, h * 0.78, h, hash(i * 2.7), level * (0.7 + 0.3 * life));
+      }
+      f.end();
+    }
+    if (this.bolt) {
+      const tick = Math.floor(time * 18); this.bolt.material.uniforms.glow.value = level * (0.55 + 0.4 * progress) * (0.7 + 0.5 * hash(tick));
+      if (tick !== this.struck) {
+        this.struck = tick; const { out, up } = AURA_PLACES.lightning, threads = [], arcs = this.tiers.lightning >= 2 ? 3 : 2;
+        const ring = (a, k) => new THREE.Vector3(at.x + Math.cos(a) * out * (0.94 + 0.12 * hash(tick + k * 3.1)), at.y + up + (hash(tick * 1.7 + k * 5.3) - 0.5) * 0.26, at.z + Math.sin(a) * out * (0.94 + 0.12 * hash(tick * 2.3 + k * 7.7)));
+        for (let k = 0; k < arcs; k += 1) {
+          const from = TAU * (k / arcs + hash(tick + k * 11) * 0.12) + time * 2.4, count = 9;
+          threads.push({ width: 0.016, points: Array.from({ length: count + 1 }, (_, i) => ring(from + TAU / arcs * 0.86 * i / count, k * 20 + i)) });
+        }
+        // (and now and then a stroke of it thrown up from the hoop into the blade)
+        if (blade && tick % 3 === 0) {
+          const from = ring(hash(tick * 1.1) * TAU, 90), to = blade.grip.clone().lerp(blade.tip, 0.3 + 0.7 * hash(tick)), points = [from];
+          for (let i = 1; i < 6; i += 1) points.push(from.clone().lerp(to, i / 6).add(new THREE.Vector3(hash(tick + i) - 0.5, hash(tick + i * 3) - 0.5, hash(tick + i * 7) - 0.5).multiplyScalar(0.24)));
+          points.push(to); threads.push({ width: 0.024, points });
         }
         this.bolt.geometry.dispose(); this.bolt.geometry = boltStrips(threads);
       }
     }
+  }
+  dispose() {
+    this.group.removeFromParent(); this.flames?.dispose(); this.bolt?.geometry.dispose(); this.bolt?.material.dispose();
+    this.spikes?.geometry.dispose(); this.wards?.geometry.dispose(); this.wards?.material.dispose();
   }
 }

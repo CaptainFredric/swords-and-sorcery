@@ -58,5 +58,5 @@ test('Dedicated Siege Blades hub uses cohesive panoramic artwork and Modes of Me
  assert.ok(mettle.includes('id="mettle-to-siege"'));
  const solo=section('solo-menu');
  assert.ok(solo.includes('TRAINING OPTIONS'));
- assert.ok(solo.indexOf('id="advanced-practice-tools"')<solo.indexOf('id="inspection-mode"'));
+ assert.ok(solo.indexOf('id="tutorial-mode"')<solo.indexOf('id="inspection-mode"'));
 });

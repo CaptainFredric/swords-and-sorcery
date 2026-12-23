@@ -63,10 +63,10 @@ test('a remote enemy entering the AIR wake gets ALL normal afflictions once, not
  assert.equal(b.pendingSpell,null,'Steel interrupts once');
  assert.ok(b.spellReadyAt>9.4,'Full Steel resets cooldowns once');
  assert.equal(room.events.filter(e=>e.type==='damage'&&e.source==='one_hit_of_wonders').length,0);
- const restarted=b.spellReadyAt,conduct=b.electricalBacklash;
+ const restarted=b.spellReadyAt;
  for(let i=1;i<14;i++)stepRoom(room,DT,9.4+i*DT,world);
  assert.equal(b.spellReadyAt,restarted,'staying in the wake does not repeatedly reset skills');
- assert.deepEqual(b.electricalBacklash,conduct,'no repeat Conduct from same wake');
+ assert.equal(room.events.filter(e=>e.type==='oneHitConduct').length,1,'kept charged for as long as they stand in it, announced once');
  assert.ok(b.health<1000,'Full Fire produces its established small burning licks while inside');
  assert.ok(room.events.some(e=>e.type==='damage'&&e.source==='one_hit_air_fire'));
  b.position.z=8;stepRoom(room,DT,9.86,world);
@@ -92,7 +92,7 @@ test('the lingering wake is genuinely volumetric; Fire widens it but not infinit
  const near=closestWakePoint(widened.trailPoints,{x:5,y:8,z:0});
  assert.equal(near.y,1);
  assert.equal(waveTrailEnabled({gale:2,frost:0}),false);
- for(const e of ['fire','lightning','steel'])assert.equal(waveTrailEnabled({gale:2,[e]:1}),true,e+' leaves a trail of its own');
+ for(const e of ['fire','lightning','steel'])assert.equal(waveTrailEnabled({gale:2,[e]:2}),false,e+' without Frost leaves none');
  assert.equal(waveTrailEnabled({gale:1,frost:2}),false);
  assert.equal(waveTrailEnabled({gale:2,frost:1}),true);
 });

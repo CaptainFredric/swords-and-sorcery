@@ -4,7 +4,8 @@ import {Room} from '../../shared/sim/Room.mjs';
 import {tryUltimate,stepRoom,interruptHitActions} from '../../shared/sim/combat.mjs';
 import {ONE_HIT_RULES} from '../../shared/src/oneHitOfWondersRules.mjs';
 import {serializeSnapshot} from '../../shared/sim/wire.mjs';
-import {fieldStrength,fieldSeconds,ONE_HIT_CHARGE_AURA} from '../../shared/src/oneHitStatus.mjs';
+import {blusterSeverity,fieldStrength,fieldSeconds,ONE_HIT_CHARGE_AURA} from '../../shared/src/oneHitStatus.mjs';
+import {oneHitBacklashRemaining} from '../../shared/src/oneHitInfusions.mjs';
 
 const DT=1/30;
 const world={floors:[{id:'wide-ground',center:[0,-.1,0],size:[240,.2,240],y:0}],
@@ -87,7 +88,7 @@ test('free-air Gale terminal explosion never creates a hanging or ground-project
  assert.equal(room.ruptures.length,0);
 });
 
-test('an indefinitely held Full Lightning charge pays each target only once at the small aura radius',()=>{
+test('a held charge is at work on whoever stands in it, weakly, and only while they do',()=>{
  const {room,caster,target,later}=setup({fire:1,frost:1,gale:1,lightning:2,steel:1});
  target.position={x:1.2,y:0,z:0};
  later.position={x:8,y:0,z:8};
@@ -104,20 +105,24 @@ test('an indefinitely held Full Lightning charge pays each target only once at t
  assert.ok(target.blustered?.severity>0,'Gale limits rotation');
  assert.ok(target.electricalBacklash?.initial>0,'Lightning provides Conduct');
  const hp=target.health;
- // A genuinely indefinite hold remains live, but cannot repeatedly pay
- // this same actor another burn, slow or Conduct for standing nearby.
- for(let i=0;i<130;i++)tick(room,9.10+i*DT);
+ for(let i=0;i<130;i++){target.position={x:1.2,y:0,z:0};target.velocity={x:0,y:0,z:0};tick(room,9.10+i*DT);}
  assert.equal(caster.ultimateState?.phase,'startup');
- assert.equal(room.events.filter(e=>e.type==='oneHitChargeAura'&&e.targetId===target.id).length,1);
- assert.equal(target.health,hp,'no recurring Fire HP farm in held Lightning');
+ assert.equal(room.events.filter(e=>e.type==='oneHitChargeAura'&&e.targetId===target.id).length,1,'announced as they come into it');
+ const burned=hp-target.health;
+ assert.ok(burned>=5&&burned<=9,'about a point and a half a second at Half Fire: '+burned);
+ assert.ok(blusterSeverity(target.blustered,13.43)>.3&&oneHitBacklashRemaining(target.electricalBacklash,13.43)>3&&target.oneHitFrostSlow.until>13.4,'all of it still upon them');
+ assert.ok(target.oneHitFrostSlow.depth<.35&&target.blustered.severity<1&&target.electricalBacklash.initial<12,'and none of it what the blow itself leaves');
+ target.position={x:9,y:0,z:0};
+ for(let i=0;i<30;i++)tick(room,13.44+i*DT);
+ assert.equal(target.oneHitFrostSlow,null,'out of it, it passes');
  later.position={x:-1.2,y:0,z:0};
  later.velocity={x:0,y:0,z:0};later.spawnProtectionUntil=0;
- tick(room,13.6);
+ tick(room,14.5);
  assert.equal(room.events.filter(e=>e.type==='oneHitChargeAura'&&e.targetId===later.id).length,1,
    'a new approaching opponent can still enter the live charge aura');
 });
 
-test('Steel blocks real action cancellation during finite bracing, not as perpetual uninterruptibility',()=>{
+test('Steel in a Lightning charge resists being broken off the once, not for as long as it is held',()=>{
  const {room,caster}=setup({steel:1,lightning:2});
  assert.equal(tryUltimate(room,'caster',9,{held:true}),true);
  interruptHitActions(room,caster,'target',9.18,'sunder');
@@ -127,7 +132,7 @@ test('Steel blocks real action cancellation during finite bracing, not as perpet
  assert.equal(caster.ultimateState?.phase,'startup','Full Lightning still permits holding');
  interruptHitActions(room,caster,'target',10.32,'sunder');
  assert.equal(caster.ultimateState,null,
-   'after the finite genuine wind-up the caster is not permanently immune to interruption');
+   'the ward is spent: he is not permanently immune to interruption');
 });
 
 test('actual Full Steel ground slam transmits nondecaying Fire, Frost and Gale fields',()=>{

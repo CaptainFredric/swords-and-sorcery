@@ -29,6 +29,7 @@ import {
   resolveSwordVsGuard, swordDamage, swordDamageFor, swordForce,
 } from '../src/combat.mjs';
 import { STAGGER, addStagger, drainStagger, freshStagger, staggerShove } from '../src/stagger.mjs';
+import { cleanRust, guardCapacity as rustedGuardCapacity, rust } from '../src/rust.mjs';
 import { PROWESS, gainProwess, prowessForDamage } from '../src/prowess.mjs';
 import {valkyrieFlameExposure} from './valkyrieFlames.mjs';
 import { lineOfConductDamage, lineOfConductReach, lineOfConductAffliction, ONE_HIT_RULES } from '../src/oneHitOfWondersRules.mjs';
@@ -36,7 +37,7 @@ import { ONE_HIT_WAKE, waveTrailEnabled, stepTrailEnabled, trailWall, trailHoldS
 import { ONE_HIT_BASE_DAMAGE, ONE_HIT_GROUND_RADIUS, ONE_HIT_AERIAL_DURATION,
   oneHitDamage, oneHitForm, oneHitCommit, oneHitBacklashRemaining, applyOneHitShaken,
   shakenSprintFactor, creditOneHitEncounter, elementForSpell, normalizeInfusions,
-  oneHitGlide, oneHitChargingLightning, oneHitChargeIntent, oneHitSteelFloorActive, emptyInfusions, ONE_HIT_STATUS_SECONDS } from '../src/oneHitInfusions.mjs';
+  ONE_HIT_WARD, oneHitWardLeft, oneHitGlide, oneHitChargingLightning, oneHitChargeIntent, oneHitSteelFloorActive, emptyInfusions, ONE_HIT_STATUS_SECONDS } from '../src/oneHitInfusions.mjs';
 import { ONE_HIT_FIELD, ONE_HIT_BLUSTER, ONE_HIT_STEEL, ONE_HIT_CHARGE_AURA, fieldStrength, fieldContact, shakenHeldBack, fieldGuardLoss,
   burnZoneLick, fieldFrostDepth, mergeFrostSlow, frostSlowScale, directConduct, mergeConduct, fieldConduct,
   blusterSeverity, blusteredFacing, gustBluster, galeFieldBluster, steelFractureRules, ONE_HIT_REACH, ONE_HIT_FROST_LINGER_SEC, fieldSeconds, groundReach,
@@ -66,6 +67,9 @@ import { renownTrialCombatOpen } from './renownTrials.mjs';
 import { eliminateEdgePlayer, edgeConstrainActor, stepEdgeOfVictory } from './edgeOfVictory.mjs';
 import { edgeHandleMountedOperators } from './edgeSiegeDismount.mjs';
 import { edgeInside, edgeLimitPoint } from '../src/edgeBoundary.mjs';
+import { BALLET, balletElement } from '../src/ballet.mjs';
+import { balletShotPace, loseTornado, stepBalletWind, stepTornadoes } from './balletGale.mjs';
+import { DISASTER_CARRY, carriedPlace, stepCarries, sweptPlace, waveCarries } from '../src/disasterCarry.mjs';
 import { oneHitAlong, oneHitWorldContact, planOneHitTeleport } from '../src/oneHitTrajectory.mjs';
 import { elementalSlash } from '../src/chivalryElements.mjs';
 import { blastDamage, blastDistance, burnFrom, chillFrom, chillScale, nominalSpellDamage, spellExposure, spellFor, strongerChill } from '../src/spells.mjs';
@@ -240,6 +244,7 @@ function resetAtSpawn(player, spawn, nowSec, room) {
   player.input = { forward: 0, right: 0, jump: false, yaw: player.yaw, pitch: 0 };
   player.maxHealth = player.baseMaxHealth ?? GAME.maxHealth;
   player.dragOonMaxHealthLoss = 0;
+  cleanRust(player);
   player.dragOonFrostInterference = null;
   player.operatingDragOonId = null;
   player.aboardDragOonId = null;
@@ -297,6 +302,7 @@ function resetAtSpawn(player, spawn, nowSec, room) {
   player.electricalBacklash = null;
   player.oneHitFrostSlow = null;
   player.oneHitTrailHold = null;
+  player.waveCarry = null;
   player.blustered = null;
   player.oneHitField = null;
   player.oneHitFrozenUntil = -Infinity;
@@ -1060,7 +1066,7 @@ const swordGuards = (defender, from, atSec) => Boolean(defender.guarding) && !sh
  * Where a blow from `from` meets the target's shield on its way to `to` (a point on or in his body), or null: nothing
  * of the shield is in its way. transform: where he stood at `atSec`.
  */
-function shieldMet(target, transform, from, to, atSec, grow = 0) {
+export function shieldMet(target, transform, from, to, atSec, grow = 0) {
   const plate = platePlaced(target, transform, atSec);
   return plate ? plateCrossed(plate, from, bodyPoint(to, transform.position, postureOf(transform).crown), grow)?.point ?? null : null;
 }
@@ -1586,7 +1592,9 @@ function landStrike(room, attacker, strikeIndex, target, atSec, nowSec, met = nu
         pressure,
         impacts,
       });
+    const guardPaid = target.guardStamina - guardResult.staminaAfter;
     target.guardStamina = guardResult.staminaAfter;
+    if (empowered) rustKnight(room, target, attacker.id, { paid: guardPaid, part: 'caught' }, nowSec);
     if (automaticParry && guardResult.kind === 'parry') payAutomaticParry(target, nowSec);
     if (bladeGuard)room.events.push({type:'vortexBladeGuard',attackerId:attacker.id,
       defenderId:target.id,point:met?.point??null,at:nowSec});
@@ -1646,6 +1654,7 @@ function landStrike(room, attacker, strikeIndex, target, atSec, nowSec, met = nu
   if (!cancelled) target.steel = steelTakes(target.steel, nowSec);
   const damage = swordDamage({ quality: armour.quality, level });
   const lethalCounter = damage >= target.health && lethalIncomingCounter(room, attacker, target, atSec);
+  const healthWas = target.health;
   applyDamage(room, attacker.id, target.id, damage, 'sword', nowSec, push, {
     steel: armour.strength,
     turned: level === DAMAGE_LEVELS.normal ? swordDamageFor(quality) - damage : 0,
@@ -1671,6 +1680,8 @@ function landStrike(room, attacker, strikeIndex, target, atSec, nowSec, met = nu
   if (weathered) attacker.weatheredBlade = { ...attacker.weatheredBlade, spent: attacker.weatheredBlade.spent + 1 };
   // and it ends what they were doing, there and then (whether or not their balance has broken), and leaves them reeling
   if (empowered) interruptHitActions(room, target, attacker.id, nowSec, 'sunder');
+  // (and what it bites into rusts: rust.mjs)
+  if (empowered) rustKnight(room, target, attacker.id, { taken: healthWas - target.health, part: 'slam' }, nowSec);
   room.events.push({
     type: 'swordHit', playerId: attacker.id, targetId: target.id, strikeIndex, kind, ...(heat ? { heat, judged: quality } : {}), quality: armour.quality, impact: physical.impact, steel: armour.strength,
     ...(level !== DAMAGE_LEVELS.normal ? { level } : {}), ...(cancelled ? { sunderMet: true } : {}),
@@ -1810,6 +1821,14 @@ function interruptOrdinaryActions(room, player, nowSec) {
   stopSwordChain(player, {}, room, nowSec);
 }
 
+/** Sunder's rust on `target` (rust.mjs), and word of it for those who see it. */
+function rustKnight(room, target, by, blow, nowSec) {
+  const lost = rust(target, blow, { guardWhole: guardProfile(target.knightClass).capacity });
+  if (!lost) return;
+  const cut = (value) => Math.round(value * 10) / 10;
+  room.events.push({ type: 'rusted', playerId: target.id, by, part: blow.part, health: cut(lost.health), guard: cut(lost.guard), balance: cut(lost.balance), skills: cut(lost.skills), at: nowSec });
+}
+
 /**
  * Shake a knight's balance by `amount` (shared/src/stagger.mjs), `by` whoever did it; more while they brace into an
  * ultimate. When it breaks, they are staggered: the sword stops, the guard drops, a gathering spell is lost, a
@@ -1852,7 +1871,7 @@ function challengeContact(player, nowSec, extra = {}) {
 
 const KILLFEED_DAMAGE_ELEMENT = Object.freeze({
   fireball: 'fire', burn: 'fire', coreflagration: 'fire',
-  'fight-flight-burning-ground': 'fire', 'medescision-infucision': 'fire', ember: 'fire', vortexFire: 'fire', vortexBlaze: 'fire',
+  'fight-flight-burning-ground': 'fire', 'medescision-infucision': 'fire', ember: 'fire', vortexFire: 'fire', vortexBlaze: 'fire', frostMote: 'frost', sleet: 'frost', hailstone: 'frost', ballet_wind: 'gale', ballet_tornado: 'gale',
   one_hit_ground_fire: 'fire', one_hit_air_fire: 'fire', one_hit_charge_fire: 'fire',
   frostfire: 'frost', 'bibye-conditioning': 'frost', 'bibye-shockwave': 'frost',
   gale: 'gale', vortex: 'gale', one_hit_vortex: 'gale',
@@ -1925,6 +1944,15 @@ export function applyDamage(room, attackerId, victimId, amount, source, nowSec, 
       finalAmount = mit.amount;
       finalTurned = mit.turned;
     }
+  }
+
+  // Steel about a knight charging Lightning takes the first blow for him (never a lick, a tick or a fall)
+  const ward = !bypassImmunity && !ongoing && !internalHazard && finalAmount > 0 && attackerId && attackerId !== victimId ? oneHitWardLeft(victim) : 0;
+  if (ward > 0) {
+    const taken = finalAmount * ward;
+    finalAmount -= taken;
+    victim.ultimateState.wardSpentAt = nowSec;
+    room.events.push({ type: 'oneHitWardSpent', playerId: victimId, attackerId: creditAttackerId, source, prevented: Math.round(taken), full: ward >= ONE_HIT_WARD.share[2], at: nowSec });
   }
 
   const healthBefore = victim.health;
@@ -2194,7 +2222,7 @@ export function killPlayer(room, victimId, attackerId, source, nowSec, killVaria
         ?{damageContributors:[...new Set(victim.killfeedDamageContributors
           .filter(entry=>nowSec-entry.at<=6&&room.players.has(entry.id)&&
             !areAllies(room,entry.id,victimId)).map(entry=>entry.id))]}:{}), ...(decisive ? { decisive: true } : {}), ...(steeled ? { steeled: true } : {}), ...(spun ? { dizzy: true } : {}), respawnAt: victim.respawnAt, at: nowSec };
-  const vortex = spun || Boolean(room.players.get(credited) && vortexing(room.players.get(credited), nowSec)) || ['ember','vortexFire','vortexBlaze'].includes(source);
+  const vortex = spun || Boolean(room.players.get(credited) && vortexing(room.players.get(credited), nowSec)) || ['ember','vortexFire','vortexBlaze','frostMote','sleet','hailstone','ballet_wind','ballet_tornado'].includes(source);
   const voicePending = playing && queueDefeatVoice(room, death, victim.position, {vortex});
   room.events.push({...death, ...(voicePending ? {voicePending:true} : {})});
   earnSword(room, credited, victim, source, nowSec, room.world);
@@ -2629,6 +2657,7 @@ function stepAfflictions(room, player, nowSec) {
   if (player.chill && nowSec >= player.chill.until) player.chill = null;
   if (player.oneHitFrostSlow && nowSec >= player.oneHitFrostSlow.until) player.oneHitFrostSlow = null;
   if (player.oneHitTrailHold && nowSec >= player.oneHitTrailHold.until) player.oneHitTrailHold = null;
+  if (player.waveCarry && nowSec >= player.waveCarry.until) player.waveCarry = null;
   if (player.shaken && nowSec >= player.shaken.at + 3) player.shaken = null;
   if (player.electricalBacklash && oneHitBacklashRemaining(player.electricalBacklash, nowSec) <= 0)
     player.electricalBacklash = null;
@@ -2675,7 +2704,7 @@ function stepProjectiles(room, dt, nowSec, world, { filterOwnerId = null } = {})
     if (atten.damageScale < 1) {
       projectile.dragOonDamageScale = Math.min(projectile.dragOonDamageScale ?? 1, atten.damageScale);
     }
-    const pace = Math.min(atten.speedScale, trailSpellPace(room, projectile, before, rawAfter, nowSec));
+    const pace = Math.min(atten.speedScale, trailSpellPace(room, projectile, before, rawAfter, nowSec), balletShotPace(room, projectile, nowSec));
     const after = pace < 1 ? {
       x: before.x + projectile.velocity.x * dt * pace,
       y: before.y + projectile.velocity.y * dt * pace,
@@ -2765,27 +2794,30 @@ function oneHitPrepTiers(player,nowSec) {
   return state.preparedTiers??null;
 }
 // Half Steel: ordinary blows do not stagger a knight out of the wind-up.
+// (charging Lightning it is the ward instead: whatever the first blow would have done to his balance goes with it)
 function oneHitSteelBraced(player,nowSec) {
-  return (oneHitPrepTiers(player,nowSec)?.steel??0)>=1;
+  const tiers=oneHitPrepTiers(player,nowSec);
+  if((player?.ultimateState?.preparedTiers?.lightning??0)>=1)
+{
+    if(oneHitWardLeft(player)>0)player.ultimateState.wardSpentAt=nowSec;
+    return nowSec-(player.ultimateState.wardSpentAt??-Infinity)<.08;
+  }
+  return (tiers?.steel??0)>=1;
 }
 // Full Steel's HP floor is provided by oneHitSteelFloorActive, shared with
 // the HUD. A blocked killing blow is never saved as future damage.
 
-/** The small charging halo is a distinct, bounded preparation contact, NOT
- * the actual decisive attack or a miniature persistent damage field. Each
- * opponent can be caught only ONCE per cast, even through hours of held Full
- * Lightning aim. A newly approaching knight can still encounter the halo.
- * Steel itself is defensive: its ordinary finite wind-up brace is handled by
- * oneHitSteelBraced and does not grant perpetual immunity while aiming. */
+/** What gathers round him works on whoever stands in it for as long as they do (ONE_HIT_CHARGE_AURA): Fire licks them,
+ * Frost slows them, Gale keeps them Blustered, Lightning keeps them charged. Steel is his own: the brace, or the ward. */
 function stepOneHitChargeAura(room,caster,nowSec,world) {
   const state=caster.ultimateState;
   if(state?.id!=='one_hit_of_wonders'||state.phase!=='startup')return;
   const tiers=state.preparedTiers??{};
   if(!['fire','frost','gale','lightning'].some(e=>(tiers[e]??0)>0))return;
-  const seen=state.chargeAuraContacted??=[];
+  const met=state.chargeAuraMet??={},A=ONE_HIT_CHARGE_AURA,stage=e=>Math.min(2,tiers[e]??0);
   const center=oneHitChest(caster),radius=ONE_HIT_CHARGE_AURA.radius;
   for(const target of room.players.values()){
-    if(seen.includes(target.id)||!oneHitVisible(room,caster,target,world,nowSec,center))
+    if(!oneHitVisible(room,caster,target,world,nowSec,center))
       continue;
     const dx=target.position.x-caster.position.x;
     const dz=target.position.z-caster.position.z;
@@ -2797,36 +2829,36 @@ function stepOneHitChargeAura(room,caster,nowSec,world) {
     const contact=Math.min(1,Math.max(0,
       (radius+ONE_HIT_CHARGE_AURA.bodyRadius-distance)/(2*ONE_HIT_CHARGE_AURA.bodyRadius)));
     if(contact<=0)continue;
-    seen.push(target.id);
-    // Each elemental offering is intentionally weaker than its committed
-    // counterpart and cannot set a fake full-Frost freeze.
+    const known=met[target.id],entered=!known||nowSec-known.at>.5;
+    const here=met[target.id]=known??{lickAt:nowSec};
+    here.at=nowSec;
     const affected=[];
     if(tiers.fire>=1){
-      const damage=Math.max(1,Math.round(ONE_HIT_CHARGE_AURA.fireDamage*contact));
-      applyDamage(room,caster.id,target.id,damage,'one_hit_charge_fire',
-        nowSec,null,{ultimate:true,ongoing:true,infusionTiers:tiers});
+      if(nowSec>=here.lickAt-1e-8){
+        here.lickAt=nowSec+A.everySec;
+        applyDamage(room,caster.id,target.id,Math.max(1,Math.round(A.fire[stage('fire')]*contact)),'one_hit_charge_fire',
+          nowSec,null,{ultimate:true,ongoing:true,infusionTiers:tiers});
+      }
       affected.push('fire');
     }
     if(tiers.frost>=1&&target.alive){
       target.oneHitFrostSlow=mergeFrostSlow(target.oneHitFrostSlow,
-        {until:nowSec+ONE_HIT_CHARGE_AURA.frostSeconds,
-         depth:ONE_HIT_CHARGE_AURA.frostDepth*contact},nowSec);
+        {until:nowSec+A.frostSeconds,depth:A.frostDepth[stage('frost')]*contact},nowSec);
       affected.push('frost');
     }
     if(tiers.gale>=1&&target.alive){
-      const offered={at:nowSec,severity:ONE_HIT_CHARGE_AURA.galeSeverity*contact,
+      const offered={at:nowSec,severity:A.galeSeverity[stage('gale')]*contact,
         sourceId:caster.id};
-      if(blusterSeverity(offered,nowSec)>blusterSeverity(target.blustered,nowSec))
+      if(blusterSeverity(offered,nowSec)>blusterSeverity(target.blustered,nowSec)+.012)
         target.blustered=offered;
       affected.push('gale');
     }
     if(tiers.lightning>=1&&target.alive){
-      oneHitConduct(room,target,{at:nowSec,
-        initial:ONE_HIT_CHARGE_AURA.conductPotential*contact,
-        sourceId:caster.id},nowSec);
+      oneHitConduct(room,target,{at:nowSec,initial:A.conductPotential[stage('lightning')]*contact,
+        sourceId:caster.id,fieldId:'charge:'+caster.id},nowSec);
       affected.push('lightning');
     }
-    room.events.push({type:'oneHitChargeAura',playerId:caster.id,
+    if(entered)room.events.push({type:'oneHitChargeAura',playerId:caster.id,
       targetId:target.id,elements:affected,at:nowSec});
   }
 }
@@ -2870,8 +2902,10 @@ function oneHitGuard(room,caster,target,origin,nowSec,tiers={},wakeId=null) {
 
 function oneHitConduct(room,target,offered,nowSec) {
   const merged=mergeConduct(target.electricalBacklash,offered,nowSec);
-  if(merged===target.electricalBacklash)return false;
+  const had=target.electricalBacklash;
+  if(merged===had)return false;
   target.electricalBacklash=merged;
+  if(merged.fieldId&&had?.sourceId===merged.sourceId&&oneHitBacklashRemaining(had,nowSec)>0)return true;
   room.events.push({type:'oneHitConduct',playerId:target.id,sourceId:merged.sourceId,
     initial:Math.round(merged.initial*10)/10,...(merged.fieldId?{fieldId:merged.fieldId}:{}),at:nowSec});
   return true;
@@ -3134,6 +3168,9 @@ function stepOneHitFields(room,dt,nowSec,world) {
         ?closestWakePoint(field.trailPoints,oneHitChest(player))
         :field.air?field.position:{...field.position,y:field.position.y+.5};
       if(!contactOrigin||oneHitWorldContact(contactOrigin,oneHitChest(player),world))continue;
+      // (a trail is behind its wave: whoever the edge has still to reach meets the edge first, with their guard as they have it)
+      if(field.trail&&contactOrigin.segment>=field.trailPoints.length-2&&contactOrigin.fraction>=.999&&
+        room.oneHitWaves?.some(w=>w.id+':wake'===field.id&&!w.hitIds.includes(player.id)))continue;
       if(isPointSuppressedByDragOon(room,field.air?oneHitChest(player):player.position,nowSec))continue;
       const strength=fieldStrength(field,nowSec);
       if(field.trail){
@@ -3192,9 +3229,7 @@ function stepOneHitFields(room,dt,nowSec,world) {
       }
       if(field.tiers.frost===2)player.oneHitFrostSlow=mergeFrostSlow(player.oneHitFrostSlow,
         {until:nowSec+ONE_HIT_FIELD.frostLingerSec,depth:fieldFrostDepth(strength,contact)},nowSec);
-      if(field.tiers.lightning===2&&!field.trail){
-        // Trail Conduct was applied once when entering its actual 3D path.
-        // Ordinary fields still use deeper-contact scaling as before.
+      if(field.tiers.lightning===2){
         const offered=fieldConduct(field,player.id,contact,nowSec);
         if(offered)oneHitConduct(room,player,offered,nowSec);
       }
@@ -3293,11 +3328,17 @@ function commitOneHitAttack(room,player,state,nowSec,world=room.world) {
       groundWave?nowSec+ONE_HIT_RULES.groundedGaleWaveDelaySec:null,
     vortexLastAt:nowSec,vortexTicks:{},hitIds:[],
   };
+  const swept=state.teleportPath?stepSweep(room,player,tiers,state.teleportPath,nowSec,world):[];
   if(form==='ground'){
     state.oneHit.hitIds=oneHitSlam(room,player,tiers,nowSec,world);
     state.oneHit.hit=true;
   }
   if(state.teleportPath)stepRamThrough(room,player,tiers,state.teleportPath,state.oneHit.hitIds,nowSec,world);
+  // (come out into the air with him: hung up there before him for as long as he takes to aim)
+  if(form!=='ground')for(const id of swept){
+    const target=room.players.get(id);
+    if(target?.alive){target.impulse={x:0,z:0};target.velocity={x:0,y:DISASTER_CARRY.sweep.lift,z:0};target.grounded=false;}
+  }
   if(carriesAllFive(tiers)){
     player.weatheredBlade=weatherBlade(nowSec);
     room.events.push({type:'bladeWeathered',playerId:player.id,until:player.weatheredBlade.until,at:nowSec});
@@ -3494,6 +3535,7 @@ function oneHitWaveImpact(room,caster,wave,point,contact,nowSec,world,cause=null
     direction:null,tiers:{...wave.tiers},radius,yaw:null,air,wakeId:wave.id,
     hitIds:wave.hitIds,distance:wave.distance};
   const struck=oneHitTerminalContact(room,caster,rec,nowSec,world);
+  deliverCarried(room,caster,wave,nowSec);
   const lightningEligible=air&&(wave.tiers.gale??0)>=2&&(wave.tiers.lightning??0)>=1;
   // (from the explosion's own origin: against a wall, the raw contact point
   // lies on its face, and the bolt's sight lines would all start in stone)
@@ -3703,6 +3745,82 @@ function stepRamThrough(room,player,tiers,{from,to},hitIds,nowSec,world){
       ...(plate>.02?{steel:round2(plate)}:{}),at:nowSec});
   }
 }
+// (seated in a machine, carried by one, or held by something else: not to be carried off by a Disaster)
+const heldElsewhere=(p)=>Boolean(p.operatingBallistaId||p.operatingRamId||p.operatingFightFlightId||p.operatingDragOonId||
+  p.aboardDragOonId||p.operatingMedescisionId||p.medescisionPatientOf||p.hellpingCapturedBy||p.hellpingCarriedBy);
+// Full Steel in the step: everyone it passes through comes with him, and is set down before him where the slam falls.
+function stepSweep(room,player,tiers,{from,to},nowSec,world){
+  if(!stepCarries(tiers))return [];
+  const swept=[];
+  for(const met of stepRammed(from,to,rammable(room,player,nowSec))){
+    const target=room.players.get(met.id);
+    if(heldElsewhere(target)||swept.length>=DISASTER_CARRY.most||
+      !oneHitVisible(room,player,target,world,nowSec,{x:met.at.x,y:met.at.y+1,z:met.at.z}))continue;
+    if(shieldMet(target,target,{x:from.x,y:from.y+1.15,z:from.z},middleOf(target),nowSec,.15)||
+      swordGuards(target,{position:from,history:[]},nowSec))continue;
+    const was={...target.position},chest={x:to.x,y:to.y+1,z:to.z};
+    let at=sweptPlace(from,to,swept.length);
+    const wall=oneHitWorldContact(chest,{x:at.x,y:at.y+1,z:at.z},world);
+    if(wall){const t=Math.max(0,wall.t-.35);at={x:to.x+(at.x-to.x)*t,y:to.y,z:to.z+(at.z-to.z)*t};}
+    const floor=surfaceHeightAt(at.x,at.z,at.y+.6,world);
+    if(floor!==null&&at.y<floor+.6&&at.y>floor-.6)at.y=floor;
+    else if(floor===null&&player.grounded)at={x:to.x-(at.x-to.x)*.4,y:to.y,z:to.z-(at.z-to.z)*.4};
+    target.position=at;target.velocity={x:0,y:0,z:0};target.impulse={x:0,z:0};
+    target.grounded=player.grounded;target.dashUntil=Math.min(target.dashUntil??nowSec,nowSec);
+    stopSustainedGale(room,target,nowSec);
+    target.staggerUntil=Math.max(target.staggerUntil??-Infinity,nowSec+DISASTER_CARRY.sweep.reelSec);
+    swept.push(target.id);
+    room.events.push({type:'oneHitCarried',playerId:player.id,targetId:target.id,by:'step',from:was,to:{...at},at:nowSec});
+  }
+  return swept;
+}
+// Full Steel in the wave: whoever it struck (and whoever the slam before it struck, if they are in its way) rides its edge
+// to the end of it. They are moved by it alone; a wall that stops it stops them short of the wall.
+function stepWaveCarry(room,caster,wave,moved,dt,nowSec,world){
+  if(!waveCarries(wave.tiers))return;
+  const carried=wave.carried??=[];
+  for(const target of room.players.values()){
+    if(carried.includes(target.id)||carried.length>=DISASTER_CARRY.most||!wave.hitIds.includes(target.id)||!target.alive||
+      wave.guarded?.includes(target.id)||heldElsewhere(target)||areAllies(room,caster.id,target.id))continue;
+    const c=oneHitChest(target),near=closestWakePoint([moved.from,moved.to],c);
+    if(!near||near.distance>DISASTER_CARRY.reach+((wave.tiers.fire??0)>=1?.6:0)||swordGuards(target,{position:moved.from},nowSec))continue;
+    carried.push(target.id);
+    stopSustainedGale(room,target,nowSec);
+    room.events.push({type:'oneHitCarried',playerId:caster.id,targetId:target.id,by:'wave',waveId:wave.id,from:{...target.position},at:nowSec});
+  }
+  for(let i=0;i<carried.length;i++){
+    const target=room.players.get(carried[i]);
+    if(!target?.alive||heldElsewhere(target))continue;
+    const was={...target.position},to=carriedPlace(wave.position,wave.direction,i);
+    const wall=oneHitWorldContact(wave.position,{x:to.x,y:to.y+1,z:to.z},world);
+    if(wall||moved.stopped){to.x=wave.position.x-wave.direction.x*DISASTER_CARRY.wall;to.z=wave.position.z-wave.direction.z*DISASTER_CARRY.wall;to.y=wave.position.y-1;}
+    const floor=surfaceHeightAt(to.x,to.z,to.y+1.2,world);
+    if(floor!==null&&to.y<floor)to.y=floor;
+    target.position=to;target.grounded=floor!==null&&to.y<=floor+1e-3;
+    target.velocity={x:0,y:0,z:0};target.impulse={x:0,z:0};
+    target.staggerUntil=Math.max(target.staggerUntil??-Infinity,nowSec+DISASTER_CARRY.reelSec);
+    target.lastKnockbackAt=nowSec;target.lastKnockbackBy=caster.id;target.lastKnockbackSource='one_hit_of_wonders';
+    target.waveCarry={at:nowSec,until:nowSec+.16,position:{...to},
+      velocity:{x:(to.x-was.x)/dt,y:(to.y-was.y)/dt,z:(to.z-was.z)/dt}};
+    // (taken up this tick: from where they stood to the wave's edge is not a speed)
+    if(Math.hypot(target.waveCarry.velocity.x,target.waveCarry.velocity.y,target.waveCarry.velocity.z)>60)
+      target.waveCarry.velocity={x:wave.direction.x*28,y:wave.direction.y*28,z:wave.direction.z*28};
+  }
+}
+// and there it lets go of them, in the middle of the explosion
+function deliverCarried(room,caster,wave,nowSec){
+  for(const id of wave.carried??[]){
+    const target=room.players.get(id);
+    if(!target)continue;
+    target.waveCarry=null;
+    if(!target.alive)continue;
+    const flat=Math.hypot(wave.direction.x,wave.direction.z)||1,C=DISASTER_CARRY;
+    shoveBody(target,{x:wave.direction.x/flat*C.shove,y:C.lift,z:wave.direction.z/flat*C.shove});
+    applyDamage(room,caster.id,id,C.damage,'one_hit_delivery',nowSec,null,{ultimate:true,rawDamage:C.damage,
+      infusionTiers:wave.tiers,killVariant:(wave.tiers.fire??0)>=1?'disaster-terminal-fire':'disaster-windblade'});
+    room.events.push({type:'oneHitDelivered',playerId:caster.id,targetId:id,waveId:wave.id,point:{...target.position},at:nowSec});
+  }
+}
 // Full Lightning with any other element: the same trail, left between where the knight was and where they are now.
 function oneHitStepTrail(room,player,tiers,{from,to},hitIds,nowSec){
   const chest=p=>({x:p.x,y:p.y+1,z:p.z}),a=chest(from),b=chest(to);
@@ -3749,8 +3867,9 @@ function stepOneHitWorld(room,dt,nowSec,world) {
       // Guard is a successful personal defense, not a world collision.
       // oneHitTouch still spends 40 Guard stamina, blocks direct HP damage
       // and puts the target in hitIds; the same pressure front continues.
-      oneHitTouch(room,caster,target,wave.tiers,nowSec,world,{aerial:true,origin,direction:wave.direction,
-        distance:wave.distance+step*frac,processed:wave.hitIds,wakeId:wave.id});
+      if(!oneHitTouch(room,caster,target,wave.tiers,nowSec,world,{aerial:true,origin,direction:wave.direction,
+        distance:wave.distance+step*frac,processed:wave.hitIds,wakeId:wave.id})&&wave.hitIds.includes(target.id))
+        (wave.guarded??=[]).push(target.id);
     }
     const machineContact=oneHitMachineWaveContact(room,caster,old,next,nowSec);
     // Physical siege hardware and terrain still stop the travelling wave.
@@ -3759,6 +3878,7 @@ function stepOneHitWorld(room,dt,nowSec,world) {
       wave.position=machineContact.point;
       oneHitWakeAppend(room,wave,old,wave.position,nowSec);
       wave.distance+=step*machineContact.t;
+      stepWaveCarry(room,caster,wave,{from:old,to:wave.position,stopped:true},dt,nowSec,world);
       oneHitWaveImpact(room,caster,wave,wave.position,null,nowSec,world,'machine');
       wave.distance=ONE_HIT_RULES.waveMaxReach;
       continue;
@@ -3766,6 +3886,7 @@ function stepOneHitWorld(room,dt,nowSec,world) {
     wave.position=oneHitAlong(old,next,stop);
     oneHitWakeAppend(room,wave,old,wave.position,nowSec);
     wave.distance+=step*stop;
+    stepWaveCarry(room,caster,wave,{from:old,to:wave.position,stopped:Boolean(contact)},dt,nowSec,world);
     if(contact){
       oneHitWaveImpact(room,caster,wave,wave.position,contact,nowSec,world);
       wave.distance=ONE_HIT_RULES.waveMaxReach;
@@ -3955,6 +4076,8 @@ export function tryUltimate(room, playerId, nowSec, {held=false,released=false}=
   player.ultimateState = { id: ultimate.id, phase: 'startup', startedAt: nowSec, commitAt,
     until: null,
     ...(isDisaster?{preparedTiers:plannedTiers}:{}),
+    // (the Ballet is danced in the element of the spell in hand)
+    ...(ultimate.spin?{element:balletElement(player.spell),...(player.spell==='gale'?{liftLeft:BALLET.gale.lift.seconds}:{})}:{}),
     ...(teleport?{teleportHoldAt:nowSec}:{}),
     ...(partialHeld?{
       partialLightningHoldAt:nowSec,
@@ -4092,7 +4215,7 @@ function interruptUltimate(room, player, nowSec, by = null, source = null) {
   return true;
 }
 
-// --- Blazing Vortex (shared/src/ultimates.mjs) ------------------------------------------------------------------
+// --- Blister Ballet (shared/src/ultimates.mjs) ------------------------------------------------------------------
 // While it spins, the blade is a real one going round the knight (blade.mjs), swept from where it was to where it is
 // each tick: whoever it passes through is cut, each knight no more often than the Vortex's own cadence, a wall
 // between them and the knight's eyes sparing them. What it clips of the world on the way rings (an event, for the
@@ -4124,7 +4247,7 @@ function stepVortex(room, player, dt, nowSec, world) {
   const vortex = vortexing(player, nowSec);
   const state = player.ultimateState;
   if (!vortex || !state) return;
-  const tune = vortexTune(state.emphasis, vortex);
+  const tune = vortexTune(state.emphasis, vortex, state.element);
   // the blade turns on, at the pace its emphasis gives it
   const from = state.angle;
   state.rate = 2 * Math.PI * tune.revPerSec;
@@ -4137,6 +4260,19 @@ function stepVortex(room, player, dt, nowSec, world) {
   state.travel += turned;
   const revolutions = Math.floor(state.travel / (2 * Math.PI)) - Math.floor(previousTravel / (2 * Math.PI));
   if (nowSec < player.staggerUntil || !(turned > 0)) return;
+  if (state.element === 'gale') {
+    // (what bears him up is spent as it does, and comes back to him on the ground)
+    const L = BALLET.gale.lift;
+    if (player.whirl?.rise) state.liftLeft = Math.max(0, (state.liftLeft ?? L.seconds) - dt);
+    else if (player.grounded) state.liftLeft = Math.min(L.seconds, (state.liftLeft ?? L.seconds) + L.back * dt);
+    // the attack held all the way over: everything that is left of it goes off the blade as one tornado, and he is done
+    if (state.emphasis <= -1 + 1e-6) {
+      loseTornado(room, player, (state.until - nowSec) / vortex.activeSec, nowSec);
+      state.until = nowSec;
+      return;
+    }
+    stepBalletWind(room, player, state, dt, nowSec, world);
+  }
   const eye = { x: player.position.x, y: player.position.y + postureOf(player).eye, z: player.position.z };
   const hits = (state.hits ??= {});
   // (a few degrees at a time, so the sweep between two moments is the way the blade really went)
@@ -4161,7 +4297,7 @@ function stepVortex(room, player, dt, nowSec, world) {
   }
   // Every completed revolution emits along the current authoritative aim.
   // A large simulation step may legitimately complete several revolutions.
-  for (let revolution = 0; revolution < revolutions; revolution += 1) {
+  for (let revolution = 0; tune.fire && revolution < revolutions; revolution += 1) {
     throwVortexFire(room, player, tune.fire, nowSec);
   }
 }
@@ -4271,14 +4407,21 @@ function landVortex(room, attacker, target, met, nowSec) {
   const apart = Math.hypot(dx, dz);
   const f = forwardFromYaw(attacker.yaw);
   const away = apart > 1e-6 ? { x: dx / apart, z: dz / apart } : { x: f.x, z: f.z };
-  applyDamage(room, attacker.id, target.id, armour.amount, 'vortex', nowSec, { x: away.x * contact.shove, y: contact.lift, z: away.z * contact.shove }, {
+  const danced = attacker.ultimateState?.element ?? 'fire', shove = danced === 'gale' ? BALLET.gale.contactShove : contact.shove;
+  applyDamage(room, attacker.id, target.id, armour.amount, 'vortex', nowSec, { x: away.x * shove, y: contact.lift, z: away.z * shove }, {
     steel: armour.strength, turned: Math.round(raw) - armour.amount, ultimate: true, rawDamage: raw,
   });
   // the scorch a burning blade leaves: begun again by each cut, never two at once (and never in place of a worse burn
   // already on them); hardened plate takes fewer licks of it
   const scorch = vortex.scorch;
   const licks = Math.round(scorch.licks * (1 - armour.strength));
-  if (target.alive && licks >= 1) {
+  // (in ice the cut chills instead; in wind it only throws)
+  if (danced === 'frost' && target.alive && armour.strength < 0.95) {
+    const chill = { slow: BALLET.frost.chill.slow * (1 - armour.strength), startedAt: nowSec, until: nowSec + BALLET.frost.chill.seconds };
+    target.chill = strongerChill(target.chill, chill, nowSec);
+    if (target.chill === chill) room.events.push({ type: 'chilled', playerId: target.id, by: attacker.id, spell: 'sleet', slow: chill.slow, until: chill.until, at: nowSec });
+  }
+  if (danced === 'fire' && target.alive && licks >= 1) {
     const interval = scorch.seconds / scorch.licks;
     const perLick = scorch.damage / scorch.licks;
     const left = target.burn ? target.burn.perLick * target.burn.licksLeft : 0;
@@ -4354,11 +4497,13 @@ function stepRuptures(room, nowSec) {
       }
       if (!hit) continue;
       rupture.caught.push(target.id);
-      const core = hit === 'core';
+      const core = hit === 'core', healthWas = target.health;
       applyDamage(room, rupture.ownerId, target.id, core ? RUPTURE.damage : RUPTURE.trailDamage, 'rupture', nowSec,
         { x: 0, y: core ? RUPTURE.jolt : RUPTURE.trailJolt, z: 0 },
         { ultimate: true, infusionTiers:rupture.oneHit?.tiers??null });
       staggerBy(room, target, core ? RUPTURE.stagger : RUPTURE.trailStagger, nowSec, rupture.ownerId);
+      // (Sunder's own torn ground rusts whom it catches; a Disaster's does not, and hardened plate keeps it off)
+      if (!rupture.oneHit && steelStrength(target.steel, nowSec) <= 0.005) rustKnight(room, target, rupture.ownerId, { taken: healthWas - target.health, part: core ? 'core' : 'trail' }, nowSec);
       // (a Steel-infused Disaster's radial fracture: whoever an arm catches is Shaken; the rupture's own small hurt
       // above is all the HP it takes, never the decisive hit again)
       if (rupture.oneHit?.steel && target.alive) {
@@ -4572,7 +4717,7 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
       if (Number.isFinite(player.swordTechniqueReadyAt) && player.swordTechniqueReadyAt > nowSec) player.swordTechniqueReadyAt += ext;
     }
 
-    const guardCapacity = guardProfile(player.knightClass).capacity;
+    const guardCapacity = rustedGuardCapacity(player, guardProfile(player.knightClass).capacity);
     if (nowSec - player.lastGuardDrainAt >= GUARD_REGEN_DELAY_SEC && player.guardStamina < guardCapacity) {
       const rate = GUARD_REGEN_PER_SEC * (player.guarding ? GUARD_REGEN_GUARDING : 1) * (frostInterference?.staminaRegenFactor ?? 1);
       player.guardStamina = Math.min(guardCapacity, player.guardStamina + rate * dt);
@@ -4614,7 +4759,7 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
       if (player.leftUnspeared) applyLeftUnspearedExertion(room, player, 'technique', 1, nowSec, applyDamage);
     }
     // Resolve sprint before healing, using the simulation's true sprint state (not world velocity).
-    const hasReducedMaxHp = (player.dragOonMaxHealthLoss ?? 0) > 0;
+    const hasReducedMaxHp = (player.dragOonMaxHealthLoss ?? 0) > 0 || (player.rust?.health ?? 0) > 0;
     const maxHp = hasReducedMaxHp ? Math.max(1, player.maxHealth ?? GAME.maxHealth) : GAME.maxHealth;
     if (hasReducedMaxHp && player.health > maxHp) player.health = maxHp;
     // (Practice's Squire Lowe Lee holds his wounds, so a heal shows and stays: practiceAlly.mjs)
@@ -4641,7 +4786,7 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
         : freelyCharging
           ? oneHitChargeIntent(player.input)
         : bracing
-          ? { ...player.input, forward: (player.input?.forward ?? 0) * bracing.startupMove, right: (player.input?.right ?? 0) * bracing.startupMove, jump: false, sprint: false }
+          ? { ...player.input, forward: (player.input?.forward ?? 0) * bracing.startupMove, right: (player.input?.right ?? 0) * bracing.startupMove, jump: Boolean(bracing.startupJump && player.input?.jump), sprint: false }
         : player.prone || crawlingOnly(player, nowSec)
           ? crawlIntent(player.input)
         : whirl
@@ -4967,6 +5112,7 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
     }
   }
   if(!room.freezeProjectiles) stepOneHitWorld(room,dt,nowSec,world);
+  if(!room.freezeProjectiles) stepTornadoes(room,dt,nowSec,world);
   stepFlightBurnZones(room,nowSec);
   if(!room.freezeProjectiles) stepDragOonFields(room, dt, nowSec, world);
   if (room.mode === GAME_MODES.EDGE_OF_VICTORY) {

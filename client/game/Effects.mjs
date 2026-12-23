@@ -18,6 +18,7 @@ import { LIGHT_POOL_SIZE, LightPool } from './lightPool.mjs';
 import { createConductDischarge, updateConductAppearance } from './ConductVisuals.mjs';
 import { HealShimmers } from '../worlds/healShimmer.mjs';
 import { BodyFire, FireBurst, warmFireKit, wingsMesh } from '../worlds/fireKit.mjs';
+import { CONJURED } from '../../shared/src/spells.mjs';
 import { warmVortexTrail } from './vortexBlade.mjs';
 
 const MAX_TRANSIENTS = 260;
@@ -31,7 +32,9 @@ const SPELL_LOOKS = Object.freeze({
   // wind: white air with the faintest sage in it, never an elemental green
   gale: { core: 0xf4f7f2, emissive: 0xdfe8dc, shell: 0xe8efe6, heart: 0xffffff, light: 0xe2ebe0, bits: [0xf2f5ef, 0xd8e2d4], flash: 0xe8f0e6, burst: 0xf5f8f3, ring: 0xdbe5d8, cloud: 0xe9eee6 },
 });
-const lookFor = (spell) => SPELL_LOOKS[spell] ?? SPELL_LOOKS.fireball;
+// (what a Ballet throws in ice is drawn as Frostfire, at its own size)
+const drawnAs = (spell) => CONJURED[spell]?.chill ? 'frostfire' : spell;
+const lookFor = (spell) => SPELL_LOOKS[drawnAs(spell)] ?? SPELL_LOOKS.fireball;
 
 // A crescent ribbon in the XY plane, centred on the origin: width swells to its middle and tapers to both points;
 // vertex brightness is hottest on the outer (cutting) edge and fades toward the tips.
@@ -267,21 +270,6 @@ export class Effects {
     this.scorchGeometry = new THREE.CircleGeometry(1, 24);
     this.shardGeometry = new THREE.BoxGeometry(0.04, 0.04, 0.2);
     this.moteGeometry = new THREE.BoxGeometry(0.03, 0.03, 0.03);
-    this.whirlGaleMaterial = new THREE.MeshBasicMaterial({
-      color: 0x91e86e,
-      transparent: true,
-      opacity: 0.65,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-    });
-    this.whirlGaleLightMaterial = new THREE.MeshBasicMaterial({
-      color: 0xcfff87,
-      transparent: true,
-      opacity: 0.8,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
     this.flameGeometry = new THREE.OctahedronGeometry(0.1, 0);
     this.spellMaterials = new Map();
     this.elementalMistMaterials = new Map();
@@ -298,7 +286,8 @@ export class Effects {
   }
 
   // a spell's own materials, made once (projectile core and shell, blast, rings, cloud)
-  #spellMaterials(spell) {
+  #spellMaterials(as) {
+    const spell = drawnAs(as);
     if (this.spellMaterials.has(spell)) return this.spellMaterials.get(spell);
     const look = lookFor(spell);
     const glow = (color, opacity) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false });
@@ -696,44 +685,20 @@ export class Effects {
     this.#flashLight(at, 0xff9a50, 2.6, 0.12, 4);
   }
 
-  /** The upward Gale effect is separate from the sword's sampled Whirl ribbon. */
-  whirlGaleLift(point, yaw = 0) {
-    if (!point) return;
-    const center = { x: point.x, y: point.y + 0.95, z: point.z };
-    const greenCount = this.#many(10);
-    for (let i = 0; i < greenCount; i += 1) {
-      const angle = yaw + (i * Math.PI * 2) / greenCount + (Math.random() - 0.5) * 0.3;
-      const r = 0.5 + Math.random() * 0.6;
-      const isLight = i % 2 === 0;
-      const mat = isLight ? this.whirlGaleLightMaterial : this.whirlGaleMaterial;
-      // Rising wind streak
-      const streak = new THREE.Mesh(this.windStreakGeometry, mat);
-      streak.position.set(center.x + Math.cos(angle) * r, center.y - 0.4 + Math.random() * 0.3, center.z + Math.sin(angle) * r);
-      streak.rotation.set((Math.random() - 0.5) * 0.4, -angle + Math.PI / 2, (Math.random() - 0.5) * 0.4);
-      streak.scale.set(0.65 + Math.random() * 0.4, 0.65 + Math.random() * 0.4, 0.8 + Math.random() * 0.5);
-      this.#addTransient(streak, {
-        velocity: new THREE.Vector3(-Math.sin(angle) * 2.8, 3.2 + Math.random() * 2.4, Math.cos(angle) * 2.8),
-        life: 0.26 + Math.random() * 0.16,
-        shrink: true,
-        fade: true,
-        spin: new THREE.Vector3(0, 5, 0),
-      });
+  /**
+   * Rust coming off a knight Sunder has bitten into: brown and orange scales lifting off the plate all round him and
+   * turning over as they fall to the ground, in a breath of red dust. `much`: 0..1, how much came away.
+   */
+  rustFlakes(body, much = 1) {
+    const tones = [0x7a3a16, 0xb5622a, 0x4c2410, 0xd08a48].map((tone) => this.#basicMaterial(tone));
+    for (let i = 0, n = this.#many(Math.round(7 + 15 * much)); i < n; i += 1) {
+      const a = Math.random() * Math.PI * 2, scale = new THREE.Mesh(this.chipGeometry, tones[i % 4]);
+      scale.position.set(body.x + Math.sin(a) * 0.36, body.y + 0.5 + Math.random() * 1.15, body.z + Math.cos(a) * 0.36);
+      scale.scale.set(1 + Math.random() * 1.3, 0.25, 0.8 + Math.random());
+      scale.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
+      this.#addTransient(scale, { velocity: new THREE.Vector3(Math.sin(a) * (0.6 + Math.random()), 0.5 + Math.random() * 1.1, Math.cos(a) * (0.6 + Math.random())), life: 0.8 + Math.random() * 0.6, gravity: 5.5, drag: 1.4, spin: new THREE.Vector3(6 + Math.random() * 6, 5, 7), floorY: body.y });
     }
-    // Light green rising motes
-    for (let i = 0; i < this.#many(8); i += 1) {
-      const a = Math.random() * Math.PI * 2;
-      const r = 0.3 + Math.random() * 0.5;
-      const mote = new THREE.Mesh(this.moteGeometry, this.whirlGaleLightMaterial);
-      mote.position.set(center.x + Math.cos(a) * r, center.y - 0.2 + (Math.random() - 0.5) * 0.3, center.z + Math.sin(a) * r);
-      mote.scale.setScalar(1.6);
-      this.#addTransient(mote, {
-        velocity: new THREE.Vector3(-Math.sin(a) * 2.2, 4.0 + Math.random() * 2.8, Math.cos(a) * 2.2),
-        life: 0.3 + Math.random() * 0.2,
-        shrink: true,
-        fade: true,
-        gravity: -1.2,
-      });
-    }
+    for (let i = 0, n = this.#many(3); i < n; i += 1) this.#contactPuff({ x: body.x, y: body.y + 0.7 + i * 0.35, z: body.z }, 0x9a4f22, { size: 0.42, rise: 0.12, life: 0.7 });
   }
 
   /**
@@ -1209,7 +1174,7 @@ export class Effects {
     this.warmGaleOrb ??= createGaleOrb();
     group.add(this.warmGaleOrb);
     // (and so with a thrown spell's orb and the blast of its breaking: each is made and let go one by one, and three.js
-    // lets a shader go with the last thing that used it, so a Blazing Vortex's ember a revolution built them again
+    // lets a shader go with the last thing that used it, so a Blister Ballet's ember a revolution built them again
     // every time; one of each kept here, they are never let go)
     this.warmOrbs ??= ['fireball', 'frostfire'].map((spell) => createElementalOrb(spell));
     for (const orb of this.warmOrbs) group.add(orb);
@@ -1820,17 +1785,17 @@ export class Effects {
    * A Vortex's fire leaving the spin (at `point`, going `velocity`): a quick flare where it left and a few sparks
    * thrown on ahead, bigger for the fire's own than for an ember.
    */
-  fireLaunch(point, velocity, size = 0.5) {
+  fireLaunch(point, velocity, size = 0.5, { frost = false } = {}) {
     const at = new THREE.Vector3(point.x, point.y, point.z);
-    const flare = new THREE.Mesh(this.impactFlashGeometry, this.#basicMaterial(0xffd28a));
+    const flare = new THREE.Mesh(this.impactFlashGeometry, this.#basicMaterial(frost ? 0xe6fbff : 0xffd28a));
     flare.position.copy(at);
     flare.scale.setScalar(0.25 + 0.5 * size);
     this.#addTransient(flare, { life: 0.07 + 0.05 * size, expand: 5, shrink: true, spin: new THREE.Vector3(4, 6, 3) });
-    this.#flashLight(point, 0xff8a3c, 4 + 12 * size, 0.14, 4);
+    this.#flashLight(point, frost ? 0x7fd0ff : 0xff8a3c, 4 + 12 * size, 0.14, 4);
     const way = new THREE.Vector3(velocity?.x ?? 0, velocity?.y ?? 0, velocity?.z ?? 0);
     if (way.lengthSq() > 1e-6) way.normalize();
     for (let i = 0; i < Math.round(2 + 6 * size); i += 1) {
-      const spark = new THREE.Mesh(this.sparkGeometry, this.#basicMaterial(i % 2 ? 0xffb347 : 0xff7a2a));
+      const spark = new THREE.Mesh(this.sparkGeometry, this.#basicMaterial(frost ? (i % 2 ? 0xd9f6ff : 0x8fd6ff) : i % 2 ? 0xffb347 : 0xff7a2a));
       spark.position.copy(at);
       const fling = way.clone().multiplyScalar(3 + Math.random() * 4).add(new THREE.Vector3((Math.random() - 0.5) * 3, Math.random() * 2, (Math.random() - 0.5) * 3));
       this.#addTransient(spark, { velocity: fling, life: 0.16 + Math.random() * 0.14, shrink: true, gravity: 6, spin: new THREE.Vector3(5, 7, 4) });
@@ -1838,19 +1803,20 @@ export class Effects {
   }
 
   /**
-   * A Blazing Vortex taking hold, about the knight at `point`: one short punch of light, a ring of sparks thrown
+   * A Blister Ballet taking hold, about the knight at `point`: one short punch of light, a ring of sparks thrown
    * outward and a breath of glow that is gone in a moment (never a cloud: whoever stands near is still plain to see).
    * mine: my own (the view flashes with it).
    */
-  vortexIgnite(point, { mine = false } = {}) {
+  vortexIgnite(point, { mine = false, element = 'fire' } = {}) {
+    const [light, flash, hot, pale] = { fire: [0xff9a44, 0xffb768, 0xffb347, 0xfff0c4], frost: [0x7fd0ff, 0xbfeaff, 0x9fdcff, 0xf3feff], gale: [0xd8f2e4, 0xe8f6e8, 0xcfe8d2, 0xfbfff8] }[element];
     const at = new THREE.Vector3(point.x, point.y, point.z);
-    this.#flashLight(point, 0xff9a44, 36, 0.3, 9);
-    if (mine) this.#cameraFlash(0xffb768, 0.12, 1.1);
+    this.#flashLight(point, light, element === 'fire' ? 36 : 20, 0.3, 9);
+    if (mine) this.#cameraFlash(flash, 0.12, 1.1);
     // (a low roll of flame off his feet, thrown out under the blade)
-    this.fireBurst('vortex', { x: point.x, y: point.y - 1, z: point.z }, { radius: 1.7, power: 0.3, low: true });
+    if (element === 'fire') this.fireBurst('vortex', { x: point.x, y: point.y - 1, z: point.z }, { radius: 1.7, power: 0.3, low: true });
     for (let i = 0, n = this.#many(26); i < n; i += 1) {
       const angle = (i / 26) * Math.PI * 2 + Math.random() * 0.2;
-      const spark = new THREE.Mesh(this.hotSparkGeometry, this.#basicMaterial(i % 3 ? 0xffb347 : 0xfff0c4));
+      const spark = new THREE.Mesh(this.hotSparkGeometry, this.#basicMaterial(i % 3 ? hot : pale));
       spark.position.copy(at);
       const velocity = new THREE.Vector3(Math.cos(angle) * (5 + Math.random() * 3), 0.6 + Math.random() * 2.2, Math.sin(angle) * (5 + Math.random() * 3));
       spark.lookAt(at.clone().add(velocity));
@@ -1865,7 +1831,7 @@ export class Effects {
     const light = this.lights.hold(lookFor(spell).light, 5 * profile.size);
     group.scale.setScalar(profile.size);
     this.scene.add(group);
-    return { spell, group, light, profile, phase: Math.random() * Math.PI * 2, lastPosition: null, trailCarry: 0 };
+    return { spell: drawnAs(spell), group, light, profile, phase: Math.random() * Math.PI * 2, lastPosition: null, trailCarry: 0 };
   }
 
   #elementalTrail(point, velocity, profile) {

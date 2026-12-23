@@ -24,7 +24,6 @@ export const ONE_HIT_FIELD = Object.freeze({
   bodyRadius: 0.4,         // a knight's own breadth, for how much of them is inside
   frostDepth: 0.35,        // the slow at the heart of a fresh Frost field (the direct hit's own)
   frostLingerSec: 0.6,     // a chill picked up in the field lasts this long after the last contact
-  conductStep: 0.15,       // a field passes on more Conduct only for this much deeper a contact than before
   shakenStep: 0.15,        // similarly, a newly entering knight gets only deeper Shaken, never infinite reapplications
   airSeconds: 1.15,       // a midair termination loses pressure much faster than broken ground
   trailSeconds: 2.4,      // a trail in the air, counted from when the last of it is laid
@@ -32,14 +31,15 @@ export const ONE_HIT_FIELD = Object.freeze({
   airPerElementSec: 0.08, // still brief when fully infused: at most 1.55 seconds
 });
 
-// The charge is NOT a miniature committed Ultimate. A small, close-range
-// contact pays each hostile actor ONCE per preparation, even if Full Lightning
-// is held indefinitely. This preserves the tactical approach deterrent
-// without letting a player farm damage/Conduct by never releasing the attack.
+// What is gathering round him as he charges is at work the whole time on whoever stands in it, each element by its own
+// means, and every one of them well under what the Disaster itself leaves (by stage: none, Half, Full). It is close to him
+// and gone as they step out of it: held for ever it is a place not to stand, not a way to win.
 export const ONE_HIT_CHARGE_AURA = Object.freeze({
-  radius:1.5,bodyRadius:.35,vertical:1.6,
-  fireDamage:2,frostDepth:.16,frostSeconds:1.3,
-  galeSeverity:.38,conductPotential:4,
+  radius:1.9,bodyRadius:.35,vertical:1.6,
+  fire:Object.freeze([0,1,2]),everySec:.6,          // a lick this often (the burning ground: 3 every half second)
+  frostDepth:Object.freeze([0,.16,.24]),frostSeconds:.6,
+  galeSeverity:Object.freeze([0,.38,.55]),
+  conductPotential:Object.freeze([0,4,6]),
 });
 
 export const ONE_HIT_CONDUCT = Object.freeze({
@@ -273,18 +273,14 @@ export function mergeConduct(existing, offered, nowSec) {
 
 /**
  * A Full Lightning field touching a knight: the Conduct it would pass on (or null). By what is left of the field and
- * how much of the knight is in it. `field.conducted` remembers the deepest contact it has already paid each knight
- * for, so standing in it, or leaving and coming back, never tops the status up; only a clearly deeper contact than
- * before is worth more.
+ * how much of the knight is in it. It is live ground: for as long as they stand in it they are kept charged to what is
+ * left of it, and if they discharge it into themselves it charges them again.
  */
-export function fieldConduct(field, targetId, contact, nowSec, rules = ONE_HIT_FIELD) {
+export function fieldConduct(field, targetId, contact, nowSec) {
   const strength = fieldStrength(field, nowSec);
   const share = clamp01(contact);
   if (!(strength > 0) || !(share > 0)) return null;
-  field.conducted ??= {};
-  const paid = field.conducted[targetId];
-  if (paid !== undefined && share < paid + rules.conductStep) return null;
-  field.conducted[targetId] = share;
+  (field.conducted ??= {})[targetId] = Math.max(share, field.conducted[targetId] ?? 0);
   return { at: nowSec, initial: ONE_HIT_CONDUCT.potential * strength * share, sourceId: field.ownerId, fieldId: field.id };
 }
 

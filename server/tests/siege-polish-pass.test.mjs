@@ -246,7 +246,7 @@ test('5. Cutting Corners lowest damage is 14 and Sheathed in Steel reduces clean
   assert.equal(steelDmg, 14, `Expected Sheathed-in-Steel Cutting Corners hit to mitigate down to 14, dealt ${steelDmg}`);
 });
 
-test('6. Blazing Vortex spinning blade damages enemy siege machines', () => {
+test('6. Blister Ballet spinning blade damages enemy siege machines', () => {
   const { room, a, step, now } = makeRoom('FFA');
   a.team = 'blue';
   a.position = { x: 0, y: 0, z: 0 };
@@ -265,9 +265,9 @@ test('6. Blazing Vortex spinning blade damages enemy siege machines', () => {
   const h0 = { ram: totalHp(ram), bal: totalHp(bal), med: totalHp(med) };
   assert.equal(tryUltimate(room, a.id, now()), true);
   step(1.2, () => { a.input = { forward: 0, right: 0, yaw: 0, pitch: 0 }; });
-  assert.ok(totalHp(ram) < h0.ram, `Blazing Vortex damaged ram (${h0.ram} -> ${totalHp(ram)})`);
-  assert.ok(totalHp(bal) < h0.bal, `Blazing Vortex damaged ballista (${h0.bal} -> ${totalHp(bal)})`);
-  assert.ok(totalHp(med) < h0.med, `Blazing Vortex damaged Medescision (${h0.med} -> ${totalHp(med)})`);
+  assert.ok(totalHp(ram) < h0.ram, `Blister Ballet damaged ram (${h0.ram} -> ${totalHp(ram)})`);
+  assert.ok(totalHp(bal) < h0.bal, `Blister Ballet damaged ballista (${h0.bal} -> ${totalHp(bal)})`);
+  assert.ok(totalHp(med) < h0.med, `Blister Ballet damaged Medescision (${h0.med} -> ${totalHp(med)})`);
 });
 
 test('7. SO-FIST-ICATION fist damages Medescision (Mauler) & DRAG-OON and delivers forceful machine knockback', () => {

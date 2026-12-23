@@ -13,7 +13,7 @@ export const FIRE_LOOKS = Object.freeze({
   // Fireball: the plain one, clear orange and gone at once
   fireball: Object.freeze({ core: 0xfff0b4, mid: 0xff8424, edge: 0xb8300c, char: 0x17100b, smoke: [0x2e2925, 0x756d67], cover: 0.66,
     tongues: 40, width: 1, height: 1.2, puffs: 8, puff: 1.2, smokiness: 0.38, rise: 1.2 }),
-  // Blazing Vortex: white gold, thin and fast, hardly any smoke
+  // Blister Ballet: white gold, thin and fast, hardly any smoke
   vortex: Object.freeze({ core: 0xffffe8, mid: 0xffd45c, edge: 0xe07a1c, char: 0x1a140c, smoke: [0x4a4238, 0xa89a86], cover: 0.45,
     tongues: 40, width: 0.8, height: 1.4, puffs: 6, puff: 1, smokiness: 0.2, rise: 1.6 }),
   // DRAG-OON's Flight Like Hell: a furnace vented straight down, blue-white where it leaves the hull, orange where it tears
