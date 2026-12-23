@@ -5,13 +5,15 @@
 // the legitimate repair pool while sealed, without creating unlimited repair or free resets.
 import { GAME } from '../src/combat.mjs';
 import { STEEL, STEEL_DAMAGE_RANGES, callSteel, steelMitigate, steelStrength, steelTakes } from '../src/steel.mjs';
-import { SO_FIST_PISTON } from '../src/soFistPiston.mjs';
 
+// The armoured machines' repair is its own figure. (It was once read off the SO-FIST-ICATION's piston: a harder fist is
+// not a longer mend.)
+const ARMOURED_REPAIR = Object.freeze({ minimum: 90, maximum: 120 });
 export const SIEGE_STEEL_REFERENCES = Object.freeze({
   flight: Object.freeze({ minimum: GAME.swordGlance, maximum: GAME.swordDamage }),
   bibye: Object.freeze({ minimum: STEEL_DAMAGE_RANGES['bibye-siege'].min, maximum: STEEL_DAMAGE_RANGES['bibye-siege'].max }),
-  ram: Object.freeze({ minimum: SO_FIST_PISTON.minimum, maximum: SO_FIST_PISTON.maximum }),
-  dragoon: Object.freeze({ minimum: SO_FIST_PISTON.minimum, maximum: SO_FIST_PISTON.maximum * 1.4 }),
+  ram: ARMOURED_REPAIR,
+  dragoon: Object.freeze({ minimum: ARMOURED_REPAIR.minimum, maximum: ARMOURED_REPAIR.maximum * 1.4 }),
 });
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 const EPS = 1e-7;

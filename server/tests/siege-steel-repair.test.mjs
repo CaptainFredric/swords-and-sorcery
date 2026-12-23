@@ -5,7 +5,6 @@ import {createFightFlight} from '../../shared/sim/fightFlight.mjs';
 import {damageFightFlight} from '../../shared/sim/fightFlightComponents.mjs';
 import {createBiByeLlista,damageBiByeLlista,BI_BYE_LLISTA_CONFIG} from '../../shared/sim/biByeLlista.mjs';
 import {createSoFistication,damageSoFistication,SO_FIST} from '../../shared/sim/soFistication.mjs';
-import {SO_FIST_PISTON} from '../../shared/src/soFistPiston.mjs';
 import {STEEL_DAMAGE_RANGES,steelStrength,STEEL} from '../../shared/src/steel.mjs';
 import {tryCastSpell,tryCastOrGauntlet,castPreparedSpell,stepRoom} from '../../shared/sim/combat.mjs';
 import {applyRoomCommand,serializeSnapshot} from '../../shared/sim/wire.mjs';
@@ -104,18 +103,18 @@ test('Bi-Bye-llista uses actual heavy bolt 55–85 and includes wheels and stabi
  assert.ok(Math.abs(x.m.health-435)<1e-6);
  assert.ok(Math.abs(x.m.siegeSteel.healed-85)<1e-6);
 });
-test('SO-FIST-ICATION repairs 90–150 from its armored piston, not a nine-point gauntlet',()=>{
+test('SO-FIST-ICATION repairs 90–120, however hard its fist has come to hit',()=>{
  const x=setup('ram');x.m.health=950;
- assert.equal(SIEGE_STEEL_REFERENCES.ram.minimum,SO_FIST_PISTON.minimum);
- assert.equal(SIEGE_STEEL_REFERENCES.ram.maximum,SO_FIST_PISTON.maximum);
+ assert.equal(SIEGE_STEEL_REFERENCES.ram.minimum,90);
+ assert.equal(SIEGE_STEEL_REFERENCES.ram.maximum,120);
  assert.equal(SO_FIST.piston.maximum,150);
  assert.equal(machineSteelParts(x.m,'ram').find(p=>p.id==='hull').maxHealth,1400);
  assert.equal(machineSteelParts(x.m,'ram').find(p=>p.id==='Fist').maxHealth,500);
  assert.equal(machineSteelParts(x.m,'ram').find(p=>p.id==='Drive').maxHealth,250);
  assert.equal(machineSteelParts(x.m,'ram').filter(p=>/^Wheel/i.test(p.id)).length,4);
  cast(x);heal(x);
- assert.equal(x.m.siegeSteel.healed,150);
- assert.equal(x.m.health,1100);
+ assert.equal(x.m.siegeSteel.healed,120);
+ assert.equal(x.m.health,1070);
 });
 test('ram Fist material mitigation is applied before temporary ward accounting',()=>{
  const x=setup('ram');x.m.components.Fist.health=400;cast(x);
