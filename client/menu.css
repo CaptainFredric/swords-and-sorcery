@@ -327,6 +327,8 @@ body.siege-drafting .arena-gate { display: none; }
 .vote-chip.mine .tally { background: #2a1c10; color: #f1dfae; }
 /* the solo arena choice: the vote chips, one lit */
 .solo-arena { margin: 2px 0 12px; }
+/* (its heading on a line of its own, and the choices under it in one column of edges) */
+.solo-companion .solo-arena > span { flex-basis: 100%; }
 .solo-rival-note { margin: -6px 0 12px; min-height: 1.3em; }
 .vote-chip:hover { border-color: var(--heraldry-brass-light); }
 
@@ -548,12 +550,6 @@ html[data-turn] .turn-only { display: block !important; }
 .siege-model-status[hidden] { display: none; }
 #armory-siege.is-static-preview .armory-preview { cursor: default; }
 #armory-siege.is-static-preview .siege-viewport-controls { opacity: .45; pointer-events: none; }
-.private-exp-toggle {
-  display: flex !important; align-items: center; gap: 8px; padding: 6px 8px;
-  border: 1px dashed rgba(224, 152, 74, .55); border-radius: 3px; background: rgba(56, 26, 16, .45);
-  color: #f5d89e; cursor: pointer;
-}
-.private-exp-toggle input { width: 15px; height: 15px; accent-color: #ef9b45; flex: 0 0 auto; }
 #game-shell:has(#armory-menu:not(.hidden)) #menu-world > .turn-hint { display: none; }
 .armory-turn-hint { color: #f5e8b8; font: 700 10px/1.15 var(--font-script); letter-spacing: .08em; }
 .armory-preview:active { cursor: grabbing; }
@@ -2047,17 +2043,6 @@ body.observing .herald-toast { left: 50cqw; max-width: calc(100cqw - 40px); }
 .mettle-siege-crossref:hover,.mettle-siege-crossref:focus-visible {
   border-color:var(--heraldry-brass-light);color:#fff2d6;background:rgba(48,37,28,.7);
 }
-.advanced-practice-tools {
-  margin:4px 0 8px;border:1px solid rgba(201,156,82,.28);border-radius:3px;
-  background:rgba(20,16,13,.38);padding:4px 8px;
-}
-.advanced-practice-tools > summary {
-  cursor:pointer;padding:6px 2px;color:#d6c096;
-  font:700 10px/1.2 var(--font-script);letter-spacing:.12em;list-style:none;
-}
-.advanced-practice-tools > summary::before { content:"▸ ";display:inline-block;margin-right:4px; }
-.advanced-practice-tools[open] > summary::before { content:"▾ "; }
-.advanced-practice-tools[open] > .mode-choice { margin:6px 0 4px; }
 
 @container app (max-width: 550px) and (min-height: 430px) {
   .armory-stage-header { padding-inline: 6px; }

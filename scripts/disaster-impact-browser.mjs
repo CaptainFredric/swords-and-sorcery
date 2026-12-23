@@ -338,7 +338,7 @@ async function agencyScenario(url,device){
   await until(async()=>!knight.ultimateState&&game.now()>knight.recoverUntil,'ground recovery finished');
 
   events.length=0;sent.length=0;
-  await click('[data-one-hit-preset=gale]');
+  await click('[data-one-hit-preset=simple]');
   await click('[data-one-hit-action=aerial]');
   await until(async()=>knight.practiceOneHit?.stages?.gale===2&&!knight.grounded,'aerial setup applied');
   const origin={...knight.position,y:knight.position.y-.7};

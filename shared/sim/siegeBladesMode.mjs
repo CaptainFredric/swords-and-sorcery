@@ -128,7 +128,6 @@ export function createSiegeBladesState(room, options = {}) {
   const botDifficulty = settings.botDifficulty ?? (room.botSkill ?? 'knight');
   const machineSelection = settings.machineSelection ?? 'random';
   const clashStarts = settings.clashStarts ?? null;
-  const experimentalDragOon = true;
 
   const initialRadius = room.worldId === 'outerworks' ? 24.0 : room.worldId === 'blackbell-foundry' ? 26.0 : room.worldId === 'high-grounds' ? 28.0 : 26.0;
   return {
@@ -139,7 +138,6 @@ export function createSiegeBladesState(room, options = {}) {
     botDifficulty,
     machineSelection,
     clashStarts,
-    experimentalDragOon,
 
     roundNumber: 1,
     roundStartedAt: 0,
@@ -1329,7 +1327,6 @@ export const SIEGE_BLADES_HANDLER = Object.freeze({
       scores: { ...s.scores },
       selectionEndsAt: s.selectionEndsAt,
       selectionChoices: s.selectionEndsAt !== null ? Object.fromEntries(s.selectionChoices) : null,
-      experimentalDragOon: Boolean(s.experimentalDragOon),
       roundWinner: s.roundWinner,
       roundResetCountdown: s.roundResetCountdown != null ? Math.max(0, s.roundResetCountdown) : null,
       overtimeActive: s.overtimeActive,

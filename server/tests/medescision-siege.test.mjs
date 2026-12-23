@@ -31,7 +31,7 @@ function run(r, seconds, t, input = null) {
 }
 function siegeWith(choices) {
   const r = room();
-  r.siegeBlades = createSiegeBladesState(r, { experimentalDragOon: true, teamSize: 1 });
+  r.siegeBlades = createSiegeBladesState(r, { teamSize: 1 });
   const players = choices.map(([id, team]) => human(r, id, team));
   beginSiegeBladesSelection(r, 1);
   choices.forEach(([, , machine], i) => assert.equal(selectSiegeBladesMachine(r, players[i], machine, 1.5), true, `${machine} selectable`));
@@ -42,7 +42,7 @@ function siegeWith(choices) {
 
 test('Siege Blades: Medescision is a regular machine: chosen in any room, spawned, seated and drawn', () => {
   const pub = room(GAME_MODES.SIEGE_BLADES, { isPrivate: false });
-  pub.siegeBlades = createSiegeBladesState(pub, { experimentalDragOon: true });
+  pub.siegeBlades = createSiegeBladesState(pub, {});
   const a = human(pub, 'a', TEAMS.ATTACKERS);
   beginSiegeBladesSelection(pub, 1);
   assert.equal(selectSiegeBladesMachine(pub, a, MEDESCISION_ID, 1.5), true, 'a public room offers it');
@@ -62,7 +62,7 @@ test('Siege Blades: Medescision is a regular machine: chosen in any room, spawne
 
 test('Siege Blades: a bot takes a Medescision with the prototypes on, and drives it: harpoons the enemy machine, closes on it along the rope and works its flank with the Spearer', () => {
   const r = room();
-  r.siegeBlades = createSiegeBladesState(r, { experimentalDragOon: true, teamSize: 1, botDifficulty: 'knight' });
+  r.siegeBlades = createSiegeBladesState(r, { teamSize: 1, botDifficulty: 'knight' });
   const foe = human(r, 'foe', TEAMS.ATTACKERS);
   const bot = r.addServerActor({ id: 'bot', name: 'Bot', actorKind: 'bot', team: TEAMS.DEFENDERS, spell: 'fireball' }, 1);
   beginSiegeBladesSelection(r, 1);

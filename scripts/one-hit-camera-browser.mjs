@@ -75,7 +75,7 @@ async function play(name,{preset='simple',aerial=false,hold=false,lightning=fals
     const rt=${rt}, host=rt.socket.local.player;
     // The preceding teleport can leave us away from the supported test yard.
     document.querySelector('#practice-reset').click();
-    document.querySelector('[data-one-hit-preset=${preset}]').click();
+    rt.socket.practiceOneHit({action:'preset',preset:'${preset}'});
     if(${aerial}){
       // Stage in the real key event so CDP delays before dispatch cannot
       // spend the entire fall. The game still processes the key normally.

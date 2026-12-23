@@ -1041,7 +1041,7 @@ function marchOn(battle = nextBattle(readMarch(localStorage))) {
   const name = nameInput.value;
   const started = mode === 'BOT_DUEL' ? menuController.botDuel(name, { worldId, botSkill })
     : mode === 'EDGE_OF_VICTORY' ? menuController.edgeOfVictory(name, botSkill, worldId)
-    : mode === 'SIEGE_BLADES' ? menuController.siegeBlades(name, { format: 'MATCH', matchRounds: 3, teamSize: 2, worldId, botSkill, team: 'AUTO', machine: 'random', experimentalDragOon: false })
+    : mode === 'SIEGE_BLADES' ? menuController.siegeBlades(name, { format: 'MATCH', matchRounds: 3, teamSize: 2, worldId, botSkill, team: 'AUTO', machine: 'random' })
     : menuController.breakthrough(name, { team: 'AUTO', teamSize: 3, worldId, botSkill });
   if (!runMenuAction(started, SCREEN_IDS.MAIN_MENU)) return;
   marching = true;
@@ -1407,7 +1407,6 @@ function currentSiegeDraft() {
     matchRounds: menuController.siegeRounds(),
     endlessRoundCap: menuController.siegeEndlessRounds(),
     clashStarts: menuController.siegeClashStarts(),
-    experimentalDragOon: menuController.siegeExperimentalDragOon(),
   };
 }
 function openSiegeBladesMenu() {
@@ -1449,8 +1448,6 @@ function openSoloPurpose(purpose) {
   $('#solo-heading').textContent=duel?'CHOOSE YOUR RIVAL':'PRACTICE & TUTORIAL';
   $('#solo-intro').textContent=duel?'One on one. Fight a bot now or seek another player.':'Train at your own pace, alone or with friends.';
   $('#solo-list-return').textContent=duel?'← DUEL OPTIONS':'← ACTIVITIES';
-  const advTools = $('#advanced-practice-tools');
-  if (advTools) advTools.open = false;
   chooseSoloActivity(duel?'bot-duel':'practice-mode');
   soloMenu.dataset.panel='list';
   soloMenu.querySelector('.side-screen-inner .banner-scroll').scrollTop=0;
@@ -1729,14 +1726,6 @@ function renderSiegeHub() {
     clashEl.hidden = !(format === 'ENDLESS' && size === 1);
     markChips(clashEl, 'data-clash', (c) => (c.dataset.clash === 'on') === clash);
   }
-  const expDrag = menuController.siegeExperimentalDragOon();
-  const expBtn = $('#siege-hub-exp-dragoon');
-  if (expBtn) {
-    expBtn.classList.toggle('mine', expDrag);
-    expBtn.setAttribute('aria-pressed', String(expDrag));
-    expBtn.setAttribute('aria-checked', String(expDrag));
-    expBtn.textContent = expDrag ? 'DRAG-OON ALLOWED' : 'ALLOW DRAG-OON';
-  }
   markChips($('#siege-hub-rival'), 'data-skill', (c) => c.dataset.skill === skill);
   const noteEl = $('#siege-hub-rival-note');
   if (noteEl) noteEl.textContent = [RIVAL_NOTES[skill],
@@ -1746,9 +1735,8 @@ function renderSiegeHub() {
     const arenaName = arena === 'outerworks' ? 'THE OUTERWORKS' : arena === 'blackbell-foundry' ? 'BLACKBELL FOUNDRY' : 'THE HIGH GROUNDS';
     const formatText = format === 'MATCH' ? `MATCH (${rounds} ROUNDS)` : (endlessCap ? `ENDLESS (UP TO ${endlessCap} ROUNDS)` : 'ENDLESS');
     const clashText = format === 'ENDLESS' && size === 1 ? ` · ${clash ? 'SOME CLASH STARTS' : 'NO CLASH STARTS'}` : '';
-    const expText = expDrag ? ' · DRAG-OON' : '';
     const skillText = skill === 'spellblade' ? 'THE SPELLBLADE' : skill.toUpperCase();
-    summaryEl.textContent = `${size}V${size} · ${arenaName} · ${formatText}${clashText}${expText} · ${skillText}`;
+    summaryEl.textContent = `${size}V${size} · ${arenaName} · ${formatText}${clashText} · ${skillText}`;
   }
 }
 $('#siege-hub-size')?.addEventListener('click', (e) => {
@@ -1788,10 +1776,6 @@ $('#siege-hub-clash-wrap')?.addEventListener('click', (e) => {
   menuController.chooseSiegeClashStarts(chip.dataset.clash === 'on');
   renderSiegeHub();
 });
-$('#siege-hub-exp-dragoon')?.addEventListener('click', () => {
-  menuController.chooseSiegeExperimentalDragOon(!menuController.siegeExperimentalDragOon());
-  renderSiegeHub();
-});
 $('#siege-hub-rival')?.addEventListener('click', (e) => {
   const chip = e.target.closest?.('[data-skill]');
   if (!chip) return;
@@ -1822,7 +1806,6 @@ $('#siege-play-bots')?.addEventListener('click', () => {
     matchRounds: draft.matchRounds,
     endlessRoundCap: draft.endlessRoundCap,
     clashStarts: draft.clashStarts,
-    experimentalDragOon: draft.experimentalDragOon,
   }), SCREEN_IDS.SIEGE_BLADES_MENU);
 });
 $('#siege-browse-matches')?.addEventListener('click', () => {
@@ -2034,8 +2017,7 @@ function privateFields(){
   return {worldId:f.worldId.value,minutes:f.minutes.value,scoreToWin:f.scoreToWin.value,
     teamSize:f.teamSize.value,team:f.team.value,botSkill:f.botSkill.value,
     format:f.format.value,matchRounds:f.matchRounds.value,endlessRoundCap:f.endlessRoundCap.value,
-    clashStarts:endlessOne&&f.clashStarts?f.clashStarts.value==='on':null,
-    experimentalDragOon:Boolean(privateModeSelected==='SIEGE_BLADES'&&f.experimentalDragOon?.checked)};
+    clashStarts:endlessOne&&f.clashStarts?f.clashStarts.value==='on':null};
 }
 function renderPrivateMode({reset=true}={}){
   const mode=privateModeSelected,siege=mode==='SIEGE_BLADES',teamMode=mode==='BREAKTHROUGH'||mode==='HIGH_GROUNDS'||siege;
@@ -2061,7 +2043,6 @@ function renderPrivateMode({reset=true}={}){
       f.endlessRoundCap.value=defaults.endlessRoundCap;
       if(f.clashStarts)f.clashStarts.value='on';
     }
-    if(f.experimentalDragOon)f.experimentalDragOon.checked=false;
     if(teamMode||mode==='EDGE_OF_VICTORY'){
       if(teamMode)f.teamSize.value=defaults.teamSize;
       if(teamMode)f.team.value=defaults.team;
@@ -2081,13 +2062,11 @@ function renderPrivateMode({reset=true}={}){
   privateForm.querySelector('[data-private-cap]').hidden=!endless;
   const clashRow=privateForm.querySelector('[data-private-clash]');
   if(clashRow)clashRow.hidden=!clashShown;
-  const expRow=privateForm.querySelector('[data-private-exp-dragoon]');
-  if(expRow)expRow.hidden=!siege;
   const note=mode==='EDGE_OF_VICTORY'?'The battlefield shrinks; your knight refuses to abandon the fight. Last survivor wins.':
     mode==='RESTLESS_DAY'?'Scale two castle walls and destroy the Rightful Renowner before sundown.':
     mode==='FFA'?'Every Spellblade for themselves. First to ten.':
     mode==='BREAKTHROUGH'?'Attack or defend successive fortress objectives.':
-    siege?'Team battles in siege machines. Each round, choose the ram, the ballista or the flying repeater.':
+    siege?'Team battles in siege machines. Each round, choose one of the five.':
     'Both armies attack and recapture outposts high above the abyss.';
   $('#private-mode-copy').textContent=note;
   const result=privateRoomPreview(mode,privateFields());
@@ -4022,22 +4001,13 @@ const pendingDragOonControls=new Map();
 function markPendingDragOon(key,val){pendingDragOonControls.set(key,{val:String(val),until:performance.now()+3500});}
 function syncPracticeDragOonPanel(drag){
   const panel=$('#practice-dragoon-config');
-  const machineType=$('#practice-siege-type')?.value;
   if(!panel)return;
+  // (it has a condition to set only once there is one)
   const liveDrag=drag&&!drag.retired?drag:null;
-  panel.hidden=!(machineType==='drag-oon'||liveDrag);
+  panel.hidden=!liveDrag||$('#practice-siege-type')?.value!=='drag-oon';
   if(panel.hidden)return;
   const now=performance.now();
-  const applySelect=(id,val)=>{
-    const el=$(id);if(!el||val===undefined||val===null)return;
-    const p=pendingDragOonControls.get(id);
-    if(p&&now<p.until)return;
-    pendingDragOonControls.delete(id);
-    if(el.value!==String(val))el.value=String(val);
-  };
   if(liveDrag){
-    applySelect('#practice-dragoon-skill',liveDrag.skill?.id);
-    applySelect('#practice-dragoon-cap',liveDrag.passengerCapacity??4);
     for(const sel of panel.querySelectorAll('[data-dragoon-infusion]')){
       const elName=sel.dataset.dragoonInfusion;
       const tier=liveDrag.infusions?.tiers?.[elName]??0;
@@ -4052,10 +4022,6 @@ function syncPracticeDragOonPanel(drag){
       const tiers=Object.entries(liveDrag.infusions?.tiers??{}).filter(([,t])=>t>0).map(([k,t])=>`${k.toUpperCase()} ${t===2?'II':'I'}`);
       status.textContent=`HULL ${Math.ceil(liveDrag.health)}/${liveDrag.maxHealth} · FUEL ${Math.round(liveDrag.fuel??0)}/${Math.round(liveDrag.effectiveFuelMax??100)} · HEAT ${Math.round(liveDrag.heat??0)} · ${(SIEGE_SKILL_NAMES[liveDrag.skill?.id]??liveDrag.skill?.id??'NONE').toUpperCase()}${tiers.length?' · '+tiers.join(' + '):''}`;
     }
-  }else{
-    applySelect('#practice-dragoon-skill',siegeSelections().dragOon);
-    const status=$('#practice-dragoon-status');
-    if(status)status.textContent='Build DRAG-OON above to test fuel, heat, overheat penalties, infusions, and scenarios.';
   }
 }
 function updateInspectionControls() {
@@ -4137,9 +4103,9 @@ function updateInspectionControls() {
       status.dataset.pending=String(pending);
       status.textContent=pending?'APPLYING PRACTICE INFUSIONS…':
         self?.practiceOneHit?self.practiceOneHit.enabled?
-          'APPLIED · selected infusion tiers persist across casts.':
-          'APPLIED · selected infusion tiers apply to the next cast only.':
-          'NATURAL · real elemental spell hits determine infusion tiers.';
+          'Every cast has these.':
+          'The next cast has these.':
+          'Hit with a spell to infuse its element.';
     }
   }
   const knight=latestSnapshot?.players?.find(p=>p.actorKind==='dummy'&&
@@ -4195,7 +4161,10 @@ function updateInspectionControls() {
   {
     const squire=latestSnapshot?.players?.find(p=>p.practiceAlly);
     const host=!shared||latestSnapshot?.sharedPracticeHostId===socket.playerId;
-    $('#practice-ally-call').textContent=squire?'ALLY · RECALL SQUIRE LOWE LEE':'ALLY · SQUIRE LOWE LEE';
+    $('#practice-ally-call').textContent=squire?'RECALL SQUIRE LOWE LEE':'ALLY · SQUIRE LOWE LEE';
+    $('#practice-ally-note').hidden=!squire;
+    // (nobody to send away, no button for it)
+    $('#practice-remove').hidden=!latestSnapshot?.players?.some(p=>p.actorKind==='dummy'&&!p.practiceAlly&&!p.practiceSiegeOperator);
     $('#practice-ally-call').disabled=!host||frozen;
     // (his menu shows once he is here)
     for(const id of ['follow','stay','wound','remove']){const b=$('#practice-ally-'+id);if(b){b.hidden=!squire;b.disabled=!squire||!host||frozen;}}
@@ -4282,7 +4251,6 @@ $('#practice-siege-skill-choices')?.addEventListener('click',event=>{
   const machine=$('#practice-siege-type')?.value,slot=SIEGE_SLOT_BY_MACHINE[machine],skill=btn.dataset.practiceSkill;
   if(!slot||!skill)return;
   keepSiegeSkill(slot,skill);
-  if(machine==='drag-oon')markPendingDragOon('#practice-dragoon-skill',skill);
   socket.send({type:'practiceSelectSiegeSkill',machine,skill});
   syncPracticeSiegeSkillChooser(machine);
 });
@@ -4308,7 +4276,6 @@ practiceDragOonPanel?.addEventListener('click',event=>{
   const val=Number(btn.dataset.dragoonVal);
   if(action==='setFuel')socket.send({type:'practiceDragOon',action,fuel:val});
   else if(action==='setHeat')socket.send({type:'practiceDragOon',action,heat:val});
-  else if(action==='setOverheatPenalty')socket.send({type:'practiceDragOon',action,penalty:val});
   else if(action==='setHullHealth')socket.send({type:'practiceDragOon',action,health:val});
   else if(action==='setFlightStage')socket.send({type:'practiceDragOon',action,stage:btn.dataset.dragoonStage});
   else if(action==='presetScenario')socket.send({type:'practiceDragOon',action,preset:btn.dataset.dragoonPreset});
@@ -4317,14 +4284,7 @@ practiceDragOonPanel?.addEventListener('click',event=>{
 practiceDragOonPanel?.addEventListener('change',event=>{
   if(latestSnapshot?.mode!=='PRACTICE')return;
   const el=event.target;
-  if(el?.id==='practice-dragoon-skill'){
-    markPendingDragOon('#practice-dragoon-skill',el.value);
-    keepSiegeSkill('dragOon',el.value);
-    socket.send({type:'practiceDragOon',action:'setSkill',skill:el.value});
-  }else if(el?.id==='practice-dragoon-cap'){
-    markPendingDragOon('#practice-dragoon-cap',el.value);
-    socket.send({type:'practiceDragOon',action:'setPassengerCapacity',capacity:Number(el.value)});
-  }else if(el?.dataset?.dragoonInfusion){
+  if(el?.dataset?.dragoonInfusion){
     markPendingDragOon('inf:'+el.dataset.dragoonInfusion,el.value);
     socket.send({type:'practiceDragOon',action:'setInfusionTier',element:el.dataset.dragoonInfusion,tier:Number(el.value)});
   }else if(el?.id==='practice-dragoon-hitboxes'){

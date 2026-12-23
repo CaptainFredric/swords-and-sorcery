@@ -31,7 +31,7 @@ export const HERALD_NOTICES = Object.freeze({
       image: '/client/assets/herald/drag-oon-cutout.webp',
       alt: 'The DRAG-OON: an armoured furnace on eight wheels, plated in dark iron and red, a dragon on its side',
       width: 576, height: 330, pin: [42, 13],
-      text: 'Also new, and still a prototype: a furnace on wheels. It spews wide flame, launches itself skyward and vents steam. On trial in Practice and private rooms. The engineers recommend standing behind it.',
+      text: 'A furnace on wheels. It spews wide flame, launches itself skyward and vents steam. It seats four besides the driver. The engineers recommend standing behind it.',
     }),
   ]),
   changes: Object.freeze([

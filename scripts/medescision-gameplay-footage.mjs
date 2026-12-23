@@ -81,7 +81,7 @@ try {
   // the Armory loadout (as a player would equip it): Spearer of Bad News on U
   await evaluate(`__ssSettings.settings.set('loadout.medescisionSkill', 'spearerOfBadNews'); true`);
   recording = true; say('Siege Blades vs a bot · prototype machines on (bots & private rooms)');
-  await evaluate(`__ssLink.startSolo('SIEGE_BLADES','Rowan','high-grounds','knight','ATTACKERS',1,{format:'MATCH',teamSize:1,botDifficulty:'knight',machineSelection:'random',matchRounds:3,experimentalDragOon:true}); true`);
+  await evaluate(`__ssLink.startSolo('SIEGE_BLADES','Rowan','high-grounds','knight','ATTACKERS',1,{format:'MATCH',teamSize:1,botDifficulty:'knight',machineSelection:'random',matchRounds:3}); true`);
   await waitFor(`Boolean(document.querySelector('[data-siege-pick="medescision"]') && !document.querySelector('.sb-machine-picker').hidden)`, 30000, 'the machine picker');
   await sleep(900);
   const card = await evaluate(`(() => { const r = document.querySelector('[data-siege-pick="medescision"]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);

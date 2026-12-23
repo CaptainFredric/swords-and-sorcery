@@ -259,9 +259,6 @@ export function configurePracticeDragOon(room, player, message, nowSec = 0) {
     clampDragOonFuel(m);
   } else if (action === 'setHullHealth') {
     m.health = Math.max(1, Math.min(m.maxHealth, Math.round(Number(message.health ?? m.maxHealth))));
-  } else if (action === 'setPassengerCapacity') {
-    m.passengerCapacity = Math.max(1, Math.min(DRAG_OON_TUNING.crew.maxPassengerCapacity, Math.trunc(Number(message.capacity) || 4)));
-    computeDragOonInfusions(room, m);
   } else if (action === 'setInfusionTier') {
     const el = String(message.element || '');
     if (!DRAG_OON_ELEMENTS.includes(el)) return { rejected: 'Unknown DRAG-OON element.' };
