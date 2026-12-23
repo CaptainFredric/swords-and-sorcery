@@ -30,11 +30,11 @@ test('Tutorial uses real cooldowns and session Fireball while ordinary Practice 
  assert.equal(tryDash(host.room,host.player.id,{x:0,z:-1},now()),true);tick(15);
  assert.equal(tryDash(host.room,host.player.id,{x:0,z:-1},now()),true);host.close();
 });
-test('real Guard stops the lesson swing, waits for voluntary release, and postscript uses ordinary sword damage',()=>{
+test('real Guard meets the lesson swings, waits for voluntary release, and postscript uses ordinary sword damage',()=>{
  const {host,session,goto,tick,face,rival}=fixture();face();tick(40);goto('guard-attack-start');host.guard(true);tick(50);
- assert.equal(session.combat.guarded,true);assert.equal(session.rival.mode,'idle');
+ assert.equal(session.combat.guarded,true);assert.equal(session.rival.mode,'guard-lesson','he strikes again while they argue over it');
  while(session.director.current.kind==='dialogue') session.director.completeDialogue(session.director.cue);
- tick(10);assert.equal(session.director.current.id,'lower-guard');
+ tick(10);assert.equal(session.director.current.id,'lower-guard');assert.equal(session.rival.mode,'idle');
  host.guard(false);tick();assert.equal(session.director.current.id,'postscript-hit');
  tick(100);assert.ok(host.player.health<100);assert.ok(session.director.facts.has('player-damaged'));
  assert.equal(host.player.ultimateState,null);assert.equal(rival().ultimateState,null);host.close();
@@ -75,9 +75,9 @@ test('postscript stops after its ordinary hit while the player reads the ensuing
  while(session.director.current.kind==='dialogue')session.director.completeDialogue(session.director.cue);
  host.guard(false);tick(35);
  assert.ok(host.player.health<100);assert.equal(session.rival.mode,'idle');
- const contactAt=host.player.lastDamageAt;tick(240);
+ const contactAt=host.player.lastDamageAt;tick(90);
  assert.equal(host.player.alive,true);assert.equal(host.player.lastDamageAt,contactAt);
- assert.equal(session.director.current.id,'extra');host.close();
+ assert.ok(['extra','hint','need-a-moment'].includes(session.director.current.id));host.close();
 });
 
 test('Rival follows the authored route forward and gathers backward without reversing travel',()=>{

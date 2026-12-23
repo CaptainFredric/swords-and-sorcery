@@ -399,8 +399,9 @@
     "fileBase": "narrator/tutorial.say-hello-1",
     "chapter": "introductions",
     "segment": "introductions",
-    "presentation": "blocking",
-    "optionalBranch": null
+    "presentation": "flowing",
+    "optionalBranch": null,
+    "rehearsalSec": 1.5
   },
   {
     "key": "tutorial.admire-me",
@@ -411,8 +412,9 @@
     "fileBase": "spellblade/tutorial.admire-me-1",
     "chapter": "introductions",
     "segment": "introductions",
-    "presentation": "blocking",
-    "optionalBranch": null
+    "presentation": "flowing",
+    "optionalBranch": null,
+    "rehearsalSec": 1.5
   },
   {
     "key": "tutorial.one-job",
@@ -423,8 +425,9 @@
     "fileBase": "narrator/tutorial.one-job-1",
     "chapter": "introductions",
     "segment": "introductions",
-    "presentation": "blocking",
-    "optionalBranch": null
+    "presentation": "flowing",
+    "optionalBranch": null,
+    "rehearsalSec": 1.5
   },
   {
     "key": "tutorial.resemblance",
@@ -435,8 +438,9 @@
     "fileBase": "rival/tutorial.resemblance-1",
     "chapter": "introductions",
     "segment": "introductions",
-    "presentation": "blocking",
-    "optionalBranch": null
+    "presentation": "flowing",
+    "optionalBranch": null,
+    "rehearsalSec": 1.5
   },
   {
     "key": "tutorial.likewise",
@@ -447,8 +451,9 @@
     "fileBase": "spellblade/tutorial.likewise-1",
     "chapter": "introductions",
     "segment": "introductions",
-    "presentation": "blocking",
-    "optionalBranch": null
+    "presentation": "flowing",
+    "optionalBranch": null,
+    "rehearsalSec": 1.5
   },
   {
     "key": "tutorial.despise-this",
@@ -459,8 +464,9 @@
     "fileBase": "rival/tutorial.despise-this-1",
     "chapter": "introductions",
     "segment": "introductions",
-    "presentation": "blocking",
-    "optionalBranch": null
+    "presentation": "flowing",
+    "optionalBranch": null,
+    "rehearsalSec": 1.5
   },
   {
     "key": "tutorial.worth-speaking",
@@ -471,8 +477,9 @@
     "fileBase": "spellblade/tutorial.worth-speaking-1",
     "chapter": "introductions",
     "segment": "introductions",
-    "presentation": "blocking",
-    "optionalBranch": null
+    "presentation": "flowing",
+    "optionalBranch": null,
+    "rehearsalSec": 3
   },
   {
     "key": "tutorial.seem-certain",
@@ -483,8 +490,9 @@
     "fileBase": "rival/tutorial.seem-certain-1",
     "chapter": "introductions",
     "segment": "introductions",
-    "presentation": "blocking",
-    "optionalBranch": null
+    "presentation": "flowing",
+    "optionalBranch": null,
+    "rehearsalSec": 3
   },
   {
     "key": "tutorial.name-matters",
@@ -495,8 +503,9 @@
     "fileBase": "spellblade/tutorial.name-matters-1",
     "chapter": "introductions",
     "segment": "introductions",
-    "presentation": "blocking",
-    "optionalBranch": null
+    "presentation": "flowing",
+    "optionalBranch": null,
+    "rehearsalSec": 2
   },
   {
     "key": "tutorial.properly-defeat",
@@ -507,8 +516,9 @@
     "fileBase": "rival/tutorial.properly-defeat-1",
     "chapter": "introductions",
     "segment": "introductions",
-    "presentation": "blocking",
-    "optionalBranch": null
+    "presentation": "flowing",
+    "optionalBranch": null,
+    "rehearsalSec": 3.67
   },
   {
     "key": "tutorial.remain-strangers",
@@ -519,8 +529,9 @@
     "fileBase": "spellblade/tutorial.remain-strangers-1",
     "chapter": "introductions",
     "segment": "introductions",
-    "presentation": "blocking",
-    "optionalBranch": null
+    "presentation": "flowing",
+    "optionalBranch": null,
+    "rehearsalSec": 2.33
   },
   {
     "key": "tutorial.negotiations",
@@ -531,8 +542,9 @@
     "fileBase": "narrator/tutorial.negotiations-1",
     "chapter": "negotiations",
     "segment": "first-attack",
-    "presentation": "blocking",
-    "optionalBranch": null
+    "presentation": "reactive",
+    "optionalBranch": null,
+    "rehearsalSec": 2.33
   },
   {
     "key": "tutorial.placate",
@@ -543,8 +555,9 @@
     "fileBase": "narrator/tutorial.placate-1",
     "chapter": "negotiations",
     "segment": "first-attack",
-    "presentation": "blocking",
-    "optionalBranch": null
+    "presentation": "reactive",
+    "optionalBranch": null,
+    "rehearsalSec": 1.5
   },
   {
     "key": "tutorial.stand-down",
@@ -555,8 +568,9 @@
     "fileBase": "spellblade/tutorial.stand-down-1",
     "chapter": "negotiations",
     "segment": "first-attack",
-    "presentation": "blocking",
-    "optionalBranch": null
+    "presentation": "reactive",
+    "optionalBranch": null,
+    "rehearsalSec": 2
   },
   {
     "key": "tutorial.sword-pen",
@@ -567,8 +581,9 @@
     "fileBase": "rival/tutorial.sword-pen-1",
     "chapter": "negotiations",
     "segment": "first-attack",
-    "presentation": "blocking",
-    "optionalBranch": null
+    "presentation": "reactive",
+    "optionalBranch": null,
+    "rehearsalSec": 2.33
   },
   {
     "key": "tutorial.own-pen",
@@ -579,8 +594,9 @@
     "fileBase": "narrator/tutorial.own-pen-1",
     "chapter": "negotiations",
     "segment": "first-attack",
-    "presentation": "blocking",
-    "optionalBranch": null
+    "presentation": "reactive",
+    "optionalBranch": null,
+    "rehearsalSec": 3
   },
   {
     "key": "tutorial.teach-you",
@@ -591,8 +607,9 @@
     "fileBase": "spellblade/tutorial.teach-you-1",
     "chapter": "negotiations",
     "segment": "first-attack",
-    "presentation": "blocking",
-    "optionalBranch": null
+    "presentation": "reactive",
+    "optionalBranch": null,
+    "rehearsalSec": 1.5
   },
   {
     "key": "tutorial.harsh-lesson",
@@ -603,8 +620,9 @@
     "fileBase": "narrator/tutorial.harsh-lesson-1",
     "chapter": "negotiations",
     "segment": "first-attack",
-    "presentation": "blocking",
-    "optionalBranch": null
+    "presentation": "reactive",
+    "optionalBranch": null,
+    "rehearsalSec": 1.5
   },
   {
     "key": "tutorial.opinion",
@@ -615,8 +633,9 @@
     "fileBase": "rival/tutorial.opinion-1",
     "chapter": "negotiations",
     "segment": "first-attack",
-    "presentation": "blocking",
-    "optionalBranch": null
+    "presentation": "reactive",
+    "optionalBranch": null,
+    "rehearsalSec": 5
   },
   {
     "key": "tutorial.revise",
@@ -627,8 +646,9 @@
     "fileBase": "rival/tutorial.revise-1",
     "chapter": "negotiations",
     "segment": "first-attack",
-    "presentation": "blocking",
-    "optionalBranch": null
+    "presentation": "reactive",
+    "optionalBranch": null,
+    "rehearsalSec": 2.67
   },
   {
     "key": "tutorial.good-health",
@@ -639,8 +659,9 @@
     "fileBase": "rival/tutorial.good-health-1",
     "chapter": "correspondence",
     "segment": "first-guard",
-    "presentation": "blocking",
-    "optionalBranch": null
+    "presentation": "reactive",
+    "optionalBranch": null,
+    "rehearsalSec": 2.67
   },
   {
     "key": "tutorial.mixed-message",
@@ -651,8 +672,9 @@
     "fileBase": "narrator/tutorial.mixed-message-1",
     "chapter": "correspondence",
     "segment": "first-guard",
-    "presentation": "blocking",
-    "optionalBranch": null
+    "presentation": "reactive",
+    "optionalBranch": null,
+    "rehearsalSec": 2.67
   },
   {
     "key": "tutorial.disallow",
@@ -663,8 +685,9 @@
     "fileBase": "narrator/tutorial.disallow-1",
     "chapter": "correspondence",
     "segment": "first-guard",
-    "presentation": "blocking",
-    "optionalBranch": null
+    "presentation": "reactive",
+    "optionalBranch": null,
+    "rehearsalSec": 1.5
   },
   {
     "key": "tutorial.interception",
@@ -675,8 +698,9 @@
     "fileBase": "spellblade/tutorial.interception-1",
     "chapter": "correspondence",
     "segment": "first-guard",
-    "presentation": "blocking",
-    "optionalBranch": null
+    "presentation": "reactive",
+    "optionalBranch": null,
+    "rehearsalSec": 1.5
   },
   {
     "key": "tutorial.blocked-message",
@@ -687,8 +711,9 @@
     "fileBase": "rival/tutorial.blocked-message-1",
     "chapter": "correspondence",
     "segment": "first-guard",
-    "presentation": "blocking",
-    "optionalBranch": null
+    "presentation": "reactive",
+    "optionalBranch": null,
+    "rehearsalSec": 1.5
   },
   {
     "key": "tutorial.guarded",
@@ -699,8 +724,9 @@
     "fileBase": "spellblade/tutorial.guarded-1",
     "chapter": "correspondence",
     "segment": "first-guard",
-    "presentation": "blocking",
-    "optionalBranch": null
+    "presentation": "reactive",
+    "optionalBranch": null,
+    "rehearsalSec": 1.5
   },
   {
     "key": "tutorial.technically-correct",
@@ -711,8 +737,9 @@
     "fileBase": "narrator/tutorial.technically-correct-1",
     "chapter": "correspondence",
     "segment": "first-guard",
-    "presentation": "blocking",
-    "optionalBranch": null
+    "presentation": "reactive",
+    "optionalBranch": null,
+    "rehearsalSec": 1.5
   },
   {
     "key": "tutorial.extra",
@@ -723,8 +750,9 @@
     "fileBase": "rival/tutorial.extra-1",
     "chapter": "correspondence",
     "segment": "first-guard",
-    "presentation": "blocking",
-    "optionalBranch": null
+    "presentation": "reactive",
+    "optionalBranch": null,
+    "rehearsalSec": 1.5
   },
   {
     "key": "tutorial.hint",
@@ -735,8 +763,9 @@
     "fileBase": "rival/tutorial.hint-1",
     "chapter": "correspondence",
     "segment": "first-guard",
-    "presentation": "blocking",
-    "optionalBranch": null
+    "presentation": "reactive",
+    "optionalBranch": null,
+    "rehearsalSec": 1.67
   },
   {
     "key": "tutorial.need-a-moment",
@@ -747,8 +776,9 @@
     "fileBase": "spellblade/tutorial.need-a-moment-1",
     "chapter": "correspondence",
     "segment": "health-regen",
-    "presentation": "blocking",
-    "optionalBranch": null
+    "presentation": "reactive",
+    "optionalBranch": null,
+    "rehearsalSec": 1.5
   },
   {
     "key": "tutorial.no-hints",
@@ -759,8 +789,9 @@
     "fileBase": "spellblade/tutorial.no-hints-1",
     "chapter": "correspondence",
     "segment": "health-regen",
-    "presentation": "blocking",
-    "optionalBranch": null
+    "presentation": "reactive",
+    "optionalBranch": null,
+    "rehearsalSec": 1.67
   },
   {
     "key": "tutorial.imminent-demise",
@@ -771,8 +802,9 @@
     "fileBase": "rival/tutorial.imminent-demise-1",
     "chapter": "correspondence",
     "segment": "health-regen",
-    "presentation": "blocking",
-    "optionalBranch": null
+    "presentation": "reactive",
+    "optionalBranch": null,
+    "rehearsalSec": 1.5
   },
   {
     "key": "tutorial.not-my-plan",
@@ -783,8 +815,9 @@
     "fileBase": "spellblade/tutorial.not-my-plan-1",
     "chapter": "correspondence",
     "segment": "health-regen",
-    "presentation": "blocking",
-    "optionalBranch": null
+    "presentation": "reactive",
+    "optionalBranch": null,
+    "rehearsalSec": 2.67
   },
   {
     "key": "tutorial.well",

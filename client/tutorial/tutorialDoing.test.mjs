@@ -1,0 +1,118 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { LocalHost } from '../network/LocalHost.mjs';
+import { TutorialSession } from './TutorialSession.mjs';
+import { computeRivalWaypoint } from './rivalWaypoint.mjs';
+import { rivalGuidance } from './tutorialGuidance.mjs';
+import { GREENER_ROUTE } from '../../shared/worlds/greenerPastures.mjs';
+
+// What the player is doing while they are being talked to.
+function fixture() {
+  let now = 10, seq = 0;
+  const host = new LocalHost({ now: () => now, every: () => 1, cancel: () => {}, later: () => {} });
+  host.startTutorial('You');
+  const session = new TutorialSession(host, { random: () => .25 }); session.start();
+  const rival = () => host.room.players.get(session.rivalId);
+  const toward = () => Math.atan2(-(rival().position.x - host.player.position.x), -(rival().position.z - host.player.position.z));
+  const tick = (n = 1, input = {}) => { for (let i = 0; i < n; i += 1) {
+    now += 1 / 30; host.input({ seq: ++seq, forward: 0, right: 0, yaw: host.player.yaw, pitch: 0, jump: false, sprint: false, ...(typeof input === 'function' ? input(i) : input) }); host.tick(); } };
+  const apart = () => Math.hypot(rival().position.x - host.player.position.x, rival().position.z - host.player.position.z);
+  return { host, session, tick, rival, toward, apart, now: () => now };
+}
+
+test('introduced, Rival is the Spellblade\'s reflection: he steps with them, turns his back with theirs, and it is noticed', () => {
+  const { host, session, tick, rival, toward, apart } = fixture();
+  session.stage('introductions'); session.director.resumeAt('mirror-prompt'); tick(20, () => ({ yaw: toward() }));
+  assert.equal(session.rival.mode, 'mirror');
+  const yaw = toward(), across = { x: Math.cos(yaw), z: -Math.sin(yaw) };
+  const side = (body, from) => (body.x - from.x) * across.x + (body.z - from.z) * across.z;
+  const me = { ...host.player.position }, him = { ...rival().position };
+  assert.equal(session.director.facts.has('rival-mirrored'), false);
+  tick(18, { yaw, right: 1 });
+  const mine = side(host.player.position, me), his = side(rival().position, him);
+  assert.ok(mine > 3, `stepped ${mine.toFixed(1)} m`);
+  assert.ok(Math.abs(mine - his) < 0.9, `and he with them (${his.toFixed(1)} m)`);
+  tick(18, { yaw, right: -1 });
+  assert.equal(session.director.facts.has('rival-mirrored'), true);
+  // face to face, then back to back
+  const facing = () => Math.cos(rival().yaw - host.player.yaw);
+  tick(20, { yaw }); assert.ok(facing() < -0.98, 'face to face');
+  tick(20, { yaw: yaw + Math.PI }); assert.ok(facing() < -0.98, 'back to back');
+  // walked off from, he walks off too, and is never lost
+  tick(90, { yaw: yaw + Math.PI, forward: 1 });
+  assert.ok(apart() > 5 && apart() < 9.5, `${apart().toFixed(1)} m`);
+  assert.ok(host.player.health === 100 && !rival().attackActive);
+  host.close();
+});
+
+test('the first swings are walked in: he keeps his feet moving, but can be walked down', () => {
+  const { host, session, tick, rival, toward, apart } = fixture();
+  session.stage('first-attack'); session.director.resumeAt('placate'); tick(5, () => ({ yaw: toward() }));
+  const from = { ...rival().position };
+  let moved = 0, last = { ...from };
+  tick(90, () => { moved += Math.hypot(rival().position.x - last.x, rival().position.z - last.z); last = { ...rival().position }; return { yaw: toward() }; });
+  assert.ok(moved > 2.5, `${moved.toFixed(1)} m of footwork in three seconds`);
+  assert.ok(Math.hypot(rival().position.x - from.x, rival().position.z - from.z) < 14);
+  tick(60, () => ({ yaw: toward(), forward: apart() > 1.7 ? 1 : 0 }));
+  assert.ok(apart() < 2.4, 'caught up with');
+  host.close();
+});
+
+test('the terms are read out between blows, he spares the hurt, and is back at his door for the last of them', () => {
+  const { host, session, tick, rival, toward, apart } = fixture();
+  session.stage('duel-terms'); session.director.resumeAt('terms-begin');
+  const post = GREENER_ROUTE.finalDefense;
+  host.player.position = { x: post.x, y: 0, z: post.z + 2.4 };
+  let strokes = 0, swinging = false;
+  tick(30 * 9, () => {
+    if (rival().attackActive && !swinging) strokes += 1;
+    swinging = Boolean(rival().attackActive);
+    // (its lines held, so that the scene is looked at and not the clock)
+    if (session.director.current.id !== 'if-i-win-tell') session.director.resumeAt('if-i-win-tell');
+    return { yaw: toward(), forward: apart() > 2.2 ? .6 : 0 };
+  });
+  assert.ok(strokes >= 1 && strokes <= 5, `${strokes} strokes in nine seconds`);
+  assert.ok(host.player.health >= 45 && host.player.alive, `never to a finish (${host.player.health.toFixed(0)})`);
+  session.director.resumeAt('terms-end'); tick(40, () => ({ yaw: toward() }));
+  assert.equal(session.rival.mode, 'ready');
+  assert.ok(Math.hypot(rival().position.x - post.x, rival().position.z - post.z) < 1.5);
+  host.close();
+});
+
+test('told to leave, it is the way out that is marked, not the Rival being left', () => {
+  const { host, session, tick } = fixture();
+  session.stage('escape-head-start'); session.director.resumeAt('successful-expulsion'); tick();
+  Object.assign(session.host.room.players.get(session.rivalId).position, { x: 5, z: -60 });
+  const look = () => computeRivalWaypoint({ session, local: host.player, snapshot: { tutorial: true, players: [] }, camera: { position: { x: 0, y: 1.7, z: 0 }, yaw: 0, pitch: 0, fov: 75, aspect: 16 / 9 } });
+  assert.equal(look()?.name, 'RIVAL', 'watched off first');
+  session.director.resumeAt('overstayed-welcome'); tick();
+  assert.equal(look()?.name, 'WAY OUT');
+  session.stage('false-exit'); session.director.resumeAt('leave-prompt'); tick();
+  assert.equal(look()?.name, 'WAY OUT');
+  session.stage('rival-escape'); session.director.resumeAt('hardly-wellbeing'); tick();
+  Object.assign(session.host.room.players.get(session.rivalId).position, { x: 5, z: -60 });
+  assert.equal(look()?.name, 'RIVAL');
+  host.close();
+});
+
+test('Rival takes the farmyard by its roofs, waits past its wall, and the yard points a fallen Spellblade to a ramp', () => {
+  const { host, session, tick, rival } = fixture();
+  session.stage('steading-run'); session.director.resumeAt('steading-crossing');
+  const yard = GREENER_ROUTE.steading;
+  let highest = 0, dashes = 0;
+  host.on('events', batch => { dashes += batch.events.filter(e => e.type === 'dash' && e.playerId === session.rivalId).length; });
+  tick(30 * 24, () => { highest = Math.max(highest, rival().position.y); return {}; });
+  assert.ok(highest >= 3 && dashes === 2, `over the roofs (${highest.toFixed(1)} m, ${dashes} Dashes)`);
+  assert.ok(rival().position.z < yard.exitZ && rival().position.z > yard.exitZ - 26, `waiting past the wall (${rival().position.z.toFixed(0)})`);
+  assert.equal(session.standing()?.line ?? null, null, 'nothing is explained before the yard');
+  host.player.position = { x: 32, y: 0, z: yard.entryZ + 4 }; tick();
+  assert.equal(session.standing().line, 'JUMP, THEN DASH');
+  assert.equal(session.director.facts.has('steading-crossed'), false);
+  const ramp = yard.ramps[1], hint = rivalGuidance({ x: -6, y: 0, z: -757 }, rival().position);
+  assert.equal(hint.kind, 'roofs');
+  assert.ok(hint.target.x > ramp.minX && hint.target.x < ramp.maxX);
+  host.player.position = { x: -6, y: 0, z: yard.exitZ - 1 }; tick(3);
+  assert.equal(session.director.facts.has('steading-crossed'), true);
+  assert.equal(session.director.current.id, 'counterfire-hit');
+  host.close();
+});

@@ -28,7 +28,8 @@ try {
 
   const ready = await game.evaluate(`(async () => {
     const { GREENER_ROUTE, greenerOpeningProgress } = await import('/shared/worlds/greenerPastures.mjs');
-    const { inMillLane, millLaneStep } = await import('/shared/worlds/greenerParkour.mjs');
+    const { inMillLane, millLaneStep, inSteadingRun, steadingStep } = await import('/shared/worlds/greenerParkour.mjs');
+    const { toldToLeave } = await import('/client/tutorial/tutorialScript.mjs');
     const { SWORD_STRIKE_TIMES } = await import('/shared/src/combat.mjs');
     const session = window.__ssTutorial, host = window.__ssLink.local, runtime = window.__ssRuntime;
 
@@ -65,7 +66,7 @@ try {
       beatAt: 0, lastEnter: -10, presses: [], began: host.now(), walkAt: null, lookAt: null,
       lastAttack: -10,
       lastCast: -10,
-      laneMind: {},
+      laneMind: {}, yardMind: {},
       facts: new Set(),
       log: [],
       milestones: {},
@@ -155,9 +156,14 @@ try {
         yaw = Math.atan2(-dx, -dz);
         forward = dist > 2.5 ? 1 : 0;
         sprint = beat.segment === 'stamina' && !['recover-prompt', 'reach-rival'].includes(beat.id);
+        // (there before he is winded: he runs rings round Rival, as anyone asked to go on sprinting would)
+        if (sprint && dist < 9) { yaw += Math.PI / 2 * (dist < 6 ? 1.15 : 0.9); forward = 1; }
         if (beat.id === 'recover-prompt' || !session.allows('move', false) || (freshBeat && beat.id === 'walk-prompt')) {
           forward = 0;
         }
+      } else if (beat.id === 'mirror-prompt') {
+        yaw = Math.atan2(-dx, -dz);
+        right = Math.floor((now - state.beatAt) / 0.8) % 2 ? -1 : 1;
       } else if (['first-attack', 'first-guard', 'health-regen', 'real-duel', 'duel-arrangement'].includes(beat.segment)) {
         yaw = Math.atan2(-dx, -dz);
         forward = dist > 1.8 ? 0.6 : 0;
@@ -169,6 +175,11 @@ try {
           setTimeout(() => attack(false), 80);
           state.lastAttack = now;
         }
+      } else if (toldToLeave(beat)) {
+        const exit = GREENER_ROUTE.exit;
+        dx = exit.x - p.position.x; dz = exit.z - p.position.z;
+        yaw = Math.atan2(-dx, -dz);
+        forward = Math.hypot(dx, dz) > 3 ? 1 : 0;
       } else if (['duel-constitution', 'duel-knockdown', 'escape-head-start'].includes(beat.segment) || (beat.segment === 'tattle-threat' && beat.id !== 'pursuit-release')) {
         guard(false);
         attack(false);
@@ -218,6 +229,13 @@ try {
             yaw = s.yaw; forward = s.forward; sprint = s.sprint; jump = s.jump;
           }
         }
+        if (inSteadingRun(p.position)) {
+          const s = steadingStep(p, state.yardMind, now);
+          if (!s.done) {
+            yaw = s.yaw; forward = s.forward; sprint = s.sprint; jump = s.jump; right = 0;
+            if (s.dash) { look(yaw, pitch); tapAction('dash'); }
+          }
+        }
         if (p.position.z <= bridge.dashStart.z + 1 && p.position.z > bridge.gapBounds.minZ) {
           yaw = 0; sprint = true;
           if (session.allows('dash', false)) {
@@ -229,7 +247,7 @@ try {
             forward = 0;
           }
         }
-        if (['fireball', 'counterfire'].includes(beat.segment) && now - state.lastCast > 4.1) {
+        if (['fireball', 'counterfire'].includes(beat.segment) && !inSteadingRun(p.position) && now - state.lastCast > 4.1) {
           yaw = Math.atan2(-(r.position.x - p.position.x), -(r.position.z - p.position.z));
           pitch = -0.04;
           look(yaw, pitch);
@@ -272,8 +290,8 @@ try {
   assert.equal(ready, true);
 
   // a picture of each lesson, taken as it comes
-  const PICTURES = ['look-prompt', 'another-like-you', 'quite-a-distance', 'sprint-prompt', 'reach-rival', 'say-hello', 'attack-prompt', 'guard-prompt',
-    'jump-prompt', 'fireball-prompt', 'dash-prompt', 'final-opening', 'defeat-rival'];
+  const PICTURES = ['look-prompt', 'another-like-you', 'quite-a-distance', 'sprint-prompt', 'reach-rival', 'say-hello', 'mirror-prompt', 'attack-prompt', 'guard-prompt',
+    'overstayed-welcome', 'jump-prompt', 'fireball-prompt', 'dash-prompt', 'steading-crossing', 'counterfire-hit', 'if-i-win-tell', 'final-opening', 'defeat-rival'];
   const taken = new Set();
   const from = Date.now();
   let status, lastTold = 0, stuckOn = null, stuckSince = 0, toldRetries = 0;
@@ -303,8 +321,8 @@ try {
     return { state: s.director.state, facts: [...new Set([...a.facts, ...s.director.facts])], presses: a.presses, walkAt: a.walkAt, lookAt: a.lookAt, retries: a.retries,
       ending: document.querySelector('[data-tutorial-line]').textContent };
   })()`);
-  const OBJECTIVES = ['player-looked', 'approach-progress', 'sprint-started', 'stamina-recovered', 'sword-contact', 'successful-guard', 'health-regenerated',
-    'rival-downed', 'jump-crossed', 'fireball-hit', 'bridge-crossed', 'rival-guard-broken', 'rival-defeated', 'departure-complete'];
+  const OBJECTIVES = ['player-looked', 'approach-progress', 'sprint-started', 'stamina-recovered', 'sword-contact', 'successful-guard', 'health-regenerated', 'rival-mirrored',
+    'rival-downed', 'jump-crossed', 'fireball-hit', 'bridge-crossed', 'steading-crossed', 'rival-guard-broken', 'rival-defeated', 'departure-complete'];
   const missing = OBJECTIVES.filter((fact) => !done.facts.includes(fact));
   const early = done.presses.filter((id) => ['greeting', 'exemplary', 'you-did', 'greener-pastures', 'much-to-do', 'need-look-around', 'nothing-of-value', 'truly-look-around',
     'look-ah', 'still-nothing', 'another-like-you', 'introduce-yourself', 'he-may-introduce', 'also-walk', 'quite-a-distance', 'run-faster', 'reminding-me', 'think-more'].includes(id));

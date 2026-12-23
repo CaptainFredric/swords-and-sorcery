@@ -10,8 +10,9 @@ import { TUTORIAL_BEATS, TUTORIAL_CHAPTERS } from './tutorialScript.mjs';
 const speak = d => d.completeDialogue(d.cue);
 
 test('Back goes to the line before in a conversation, and Continue goes on from it again', () => {
-  // (the introductions: a conversation of lines that wait on Continue)
-  const lines = TUTORIAL_BEATS.filter(b => b.segment === 'introductions');
+  // (the introductions, up to the prompt: a conversation, and nothing the player has to do in it)
+  const scene = TUTORIAL_BEATS.filter(b => b.segment === 'introductions');
+  const lines = scene.slice(0, scene.findIndex(b => b.kind === 'prompt'));
   assert.ok(lines.length >= 4 && lines.every(b => b.kind === 'dialogue' && b.presentation !== 'reactive'));
   const d = new TutorialDirector(); d.start(); d.resumeAt(lines[0].id);
   assert.equal(d.previousLine(), null, 'the first line of its conversation has none before it');
@@ -26,9 +27,10 @@ test('Back goes to the line before in a conversation, and Continue goes on from 
 });
 
 test('Back never crosses something that happened: a prompt, a stage, another scene; and never in a moving line', () => {
-  const d = new TutorialDirector(); d.start(); d.resumeAt('negotiations');
-  speak(d); assert.equal(d.current.id, 'placate');
-  assert.equal(d.previousLine(), TUTORIAL_BEATS.findIndex(b => b.id === 'negotiations'));
+  const d = new TutorialDirector(); d.start(); d.resumeAt('despise-this');
+  assert.equal(d.previousLine(), null, 'the prompt before it was done, not said');
+  speak(d); assert.equal(d.current.id, 'worth-speaking');
+  assert.equal(d.previousLine(), TUTORIAL_BEATS.findIndex(b => b.id === 'despise-this'));
   // after the Attack prompt: the line before it is behind something the player did
   d.resumeAt('teach-you');
   assert.equal(d.current.presentation === 'reactive' || d.previousLine() === null, true);

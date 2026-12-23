@@ -1,10 +1,11 @@
 import { rivalGuidance } from './tutorialGuidance.mjs';
 import { projectToScreen } from '../ui/screenProjection.mjs';
+import { toldToLeave } from './tutorialScript.mjs';
 import { isTitle, isBlocking } from './TutorialView.mjs';
 
 const PROXIMITY_SUPPRESS_DIST = 5.5;
 const COMBAT_CLOSE_DIST = 3.5;
-const COMBAT_MODES = new Set(['duel', 'guard-lesson', 'final-fight', 'final-guard']);
+const COMBAT_MODES = new Set(['duel', 'guard-lesson', 'target', 'terms', 'mirror', 'final-fight', 'final-guard']);
 
 /**
  * Calculates screen projection and metadata for the Rival / Passage objective marker.
@@ -49,7 +50,7 @@ export function computeRivalWaypoint({ session, local, snapshot, camera, THREE }
 
   const playerPos = local.position;
   // him, or the next way through whatever stands between them
-  const { kind, name, target: targetPos, distance: dist } = rivalGuidance(playerPos, rivalPos);
+  const { kind, name, target: targetPos, distance: dist } = rivalGuidance(playerPos, rivalPos, { leaving: toldToLeave(session?.director?.progress) });
   const isPassage = kind !== 'rival', passageKind = isPassage ? kind : null;
   const heightOffset = isPassage ? 1.6 : 2.3;
   const rivalDist = Math.hypot(rivalPos.x - playerPos.x, rivalPos.z - playerPos.z);
