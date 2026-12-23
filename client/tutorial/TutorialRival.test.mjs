@@ -147,11 +147,11 @@ test('counterfire leads a moving player while Rival keeps fleeing',()=>{
   session.stage('counterfire');
   session.firstFireballHit=true;
   session.rival.enter('rival-counterfire',now());
-  actor().position={x:32,y:0,z:-720};
+  actor().position={x:0,y:0,z:-805};
   actor().spell='fireball';
   actor().spellReadyAt=0;
   actor().pendingSpell=null;
-  host.player.position={x:32,y:0,z:-700};
+  host.player.position={x:0,y:0,z:-785};
   host.player.velocity={x:6,y:0,z:0};
   session.rival.waypoint=GREENER_ROUTE.chaseWaypoints.findIndex(p=>p.id==='counterfire');
 

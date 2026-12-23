@@ -1,7 +1,7 @@
 import { wayToward } from '../../shared/sim/botNav.mjs';
 import { NONLETHAL_RECOVERY } from '../game/spellbladeMotion.mjs';
 import { GREENER_ROUTE } from '../../shared/worlds/greenerPastures.mjs';
-import { inMillLane, millLaneStep } from '../../shared/worlds/greenerParkour.mjs';
+import { inMillLane, millLaneStep, inSteadingRun, steadingStep } from '../../shared/worlds/greenerParkour.mjs';
 import { beginAttack, cancelAttack, endAttack, setGuard, tryCastSpell, tryDash } from '../../shared/sim/combat.mjs';
 import { stepBotControllers } from '../../shared/sim/BotController.mjs';
 import { BOT_SKILLS } from '../../shared/sim/botSkill.mjs';
@@ -13,6 +13,13 @@ import { SPELLS } from '../../shared/src/spells.mjs';
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const yawTo = (a, b) => Math.atan2(-(b.x - a.x), -(b.z - a.z));
 const angle = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
+// the reflection (introductions): how near and how far the glass stands from the Spellblade, how quickly he turns with
+// them (radians a step), and how much sidestepping makes the point (metres)
+const MIRROR = Object.freeze({ near: 1.15, far: 3.6, turn: .3, travel: 4 });
+// the terms, between blows: seconds from one stroke to the next, and the health he leaves the Spellblade
+const TERMS = Object.freeze({ breath: 2.1, spare: 80 });
+// his later strokes in the Guard lesson: this far apart, and only into a Guard with the stamina for them
+const GUARD_AGAIN = Object.freeze({ everySec: 2.6, stamina: 78 });
 const CHASE_MODES = new Set(['escape', 'jump', 'counter-pursuit', 'counterfire', 'complaint']);
 // Where the Spellblade's sword may land on him: his lesson, the duel, the downed moment after it, the chase, and the
 // final fight. Anywhere else a strike is premature and he turns it away with a real Parry (the final Guard is its own).
@@ -41,6 +48,8 @@ const STORY_HOLDS = Object.freeze([
   Object.freeze({ place: 'bridge', until: 'passed', z: GREENER_ROUTE.bridge.waitPoint.z, slip: 0 }),
   // on the far bank, until the Spellblade is over
   Object.freeze({ place: 'bridge-crossing', until: 'passed', z: GREENER_ROUTE.waypointById['far-bank'].z, slip: 0 }),
+  // past the farmyard and its wall, until the Spellblade is over it too
+  Object.freeze({ place: 'steading-crossing', until: 'passed', z: GREENER_ROUTE.steading.exitZ - 16, slip: 0 }),
   // short of the office's hundred metres, until the counterfire is over
   Object.freeze({ place: 'complaint', until: 'reached', z: GREENER_ROUTE.entrance.z + 106, slip: 8 }),
 ]);
@@ -88,6 +97,7 @@ export const TUTORIAL_RIVAL_POLICIES = Object.freeze({
 
 const MODES = Object.freeze({
   'first-attack': 'target', 'rival-draw-sword': 'draw', 'rival-guard-lesson': 'guard-lesson',
+  'rival-mirror': 'mirror', 'rival-terms': 'terms', 'observe-guard-lowered': 'idle',
   'rival-postscript': 'postscript', 'rival-give-space': 'rest', 'rival-idle': 'idle',
   'rival-attack': 'duel', 'rival-real-duel': 'duel', 'rival-depart': 'depart', 'rival-hold-afar': 'hold-afar',
   'pursuit-release': 'escape', 'rival-escape': 'escape', 'rival-jump': 'jump',
@@ -116,7 +126,8 @@ export class TutorialRival {
     this.routeMind = {strafeDirection:1};
     this.bridgeInFlight = false;
     this.bridgePrepared = false;
-    this.laneMind = null;
+    this.laneMind = null; this.yardMind = null;
+    this.mirrorPlane = null; this.mirrorTravel = 0; this.mirrorAt = null; this.circle = 1;
     this.fireballHalted = false;
   }
   enter(cue, now) {
@@ -353,6 +364,18 @@ export class TutorialRival {
         return;
       }
     }
+    // the farmyard: up the bales, over its roofs, a Dash at each wide gap (greenerParkour.mjs)
+    if (inSteadingRun(actor.position)) {
+      this.yardMind ??= {};
+      const step = steadingStep(actor, this.yardMind, now);
+      if (!step.done) {
+        actor.yaw = step.yaw; actor.pitch = 0;
+        actor.input = { forward: step.forward, right: 0, yaw: step.yaw, pitch: 0, sprint: step.sprint, jump: step.jump, crouch: false };
+        if (step.dash) tryDash(room, actor.id, { x: -Math.sin(step.yaw), z: -Math.cos(step.yaw) }, now);
+        this.waypoint = Math.max(this.waypoint, GREENER_ROUTE.chaseWaypoints.findIndex(point => point.id === 'steading-exit'));
+        return;
+      }
+    }
     // making for the lane: in by its mouth (the running graph knows only the long way round, by the wall's far end)
     const lane = GREENER_ROUTE.millLane;
     if (GREENER_ROUTE.chaseWaypoints[this.waypoint]?.id === 'mill-lane-exit' && actor.position.z > lane.entryZ - 0.5) {
@@ -454,6 +477,67 @@ export class TutorialRival {
     const travel = wayToward(room.world,actor,{position:target},this.routeMind,now) ?? target;
     this.inputToward(travel, scale, this.sprintWanted, lookingBack ? player.position : travel, pitch);
   }
+  // The Spellblade's reflection, in a mirror standing between them: he steps as they step, turns as they turn, at their
+  // pace, on his own legs. The glass is kept between arm's length and a few metres off (walk away and it comes along).
+  mirror() {
+    const { actor, player } = this;
+    const p = player.position, a = actor.position;
+    if (!this.mirrorPlane) {
+      const dx = a.x - p.x, dz = a.z - p.z, length = Math.hypot(dx, dz) || 1;
+      this.mirrorPlane = { nx: dx / length, nz: dz / length, x: (a.x + p.x) / 2, z: (a.z + p.z) / 2 };
+      this.mirrorAt = { x: p.x, z: p.z };
+    }
+    const glass = this.mirrorPlane;
+    const depth = (p.x - glass.x) * glass.nx + (p.z - glass.z) * glass.nz; // (negative: the Spellblade's own side)
+    const kept = Math.max(-MIRROR.far, Math.min(-MIRROR.near, depth));
+    glass.x += glass.nx * (depth - kept); glass.z += glass.nz * (depth - kept);
+    const target = { x: p.x - 2 * kept * glass.nx, z: p.z - 2 * kept * glass.nz };
+    const flip = (x, z) => { const d = x * glass.nx + z * glass.nz; return [x - 2 * d * glass.nx, z - 2 * d * glass.nz]; };
+    const input = player.input ?? {};
+    const sin = Math.sin(player.yaw), cos = Math.cos(player.yaw), forward = input.forward ?? 0, right = input.right ?? 0;
+    let [stepX, stepZ] = flip(-sin * forward + cos * right, -cos * forward - sin * right);
+    // (at the end of the glass's reach he keeps his distance rather than his step)
+    if (kept !== depth) { const d = stepX * glass.nx + stepZ * glass.nz; stepX -= d * glass.nx; stepZ -= d * glass.nz; }
+    const [faceX, faceZ] = flip(-sin, -cos);
+    const wanted = Math.atan2(-faceX, -faceZ), turn = angle(actor.yaw, wanted);
+    const yaw = actor.yaw + Math.max(-MIRROR.turn, Math.min(MIRROR.turn, turn));
+    // (his own steps, and what it takes to stay where the glass has him)
+    let x = stepX + (target.x - a.x) * .7, z = stepZ + (target.z - a.z) * .7;
+    const length = Math.hypot(x, z);
+    if (length > 1) { x /= length; z /= length; } else if (length < .06) x = z = 0;
+    actor.yaw = yaw; actor.pitch = player.pitch ?? 0;
+    actor.input = { forward: -Math.sin(yaw) * x - Math.cos(yaw) * z, right: Math.cos(yaw) * x - Math.sin(yaw) * z,
+      yaw, pitch: actor.pitch, sprint: Boolean(player.sprinting), jump: false, crouch: false };
+    // seen for what it is once the Spellblade has stepped about sideways before him
+    const side = Math.abs((p.x - this.mirrorAt.x) * -glass.nz + (p.z - this.mirrorAt.z) * glass.nx);
+    this.mirrorAt = { x: p.x, z: p.z };
+    if (side < 2) this.mirrorTravel += side;
+    if (this.mirrorTravel >= MIRROR.travel) this.session.director.fact('rival-mirrored');
+  }
+  // On his feet while he is argued with: round the Spellblade at a slow sidestep, giving a little ground to one who
+  // comes close (never faster than they can walk him down), and kept to the meeting ground.
+  sidestep(now, keep, home = GREENER_ROUTE.rivalMeeting) {
+    const { actor, player } = this;
+    const a = actor.position, p = player.position, yard = home === GREENER_ROUTE.rivalMeeting ? 9 : 3.5;
+    const dx = a.x - p.x, dz = a.z - p.z, apart = Math.hypot(dx, dz) || 1;
+    const tangent = { x: -dz / apart * this.circle, z: dx / apart * this.circle };
+    if (distance(a, home) > yard && tangent.x * (a.x - home.x) + tangent.z * (a.z - home.z) > 0) {
+      this.circle *= -1; tangent.x *= -1; tangent.z *= -1;
+    }
+    const back = distance(a, home) > yard * 1.5 ? 0 : Math.max(-.3, Math.min(.5, (keep - apart) * .5));
+    const x = tangent.x * .22 + dx / apart * back, z = tangent.z * .22 + dz / apart * back;
+    this.inputToward({ x: a.x + x, z: a.z + z }, Math.min(.55, Math.hypot(x, z)), false, p);
+  }
+  // The terms, read out between blows: one stroke at a time, a breath between them, none to a Spellblade already hurt.
+  terms(now) {
+    const { actor, player } = this;
+    const post = GREENER_ROUTE.finalDefense, apart = distance(actor.position, player.position);
+    if (distance(player.position, post) > 9) { this.holdPost(now, false); return; }
+    const spare = player.health <= TERMS.spare;
+    if (spare || now - this.lastStrike < TERMS.breath) { this.sidestep(now, 2.6, post); return; }
+    this.inputToward(player.position, apart > 1.95 ? .75 : 0);
+    if (apart < 2.3) this.strike(now);
+  }
   pride(now, dt) {
     const { actor, player } = this;
     this.prideAt ??= now;
@@ -496,6 +580,9 @@ export class TutorialRival {
     if (this.mode === 'depart') { this.depart(now); return; }
     if (this.mode === 'hold-afar') { this.holdAfar(now); return; }
     if (this.mode === 'ready') { this.holdPost(now, false); return; }
+    if (this.mode === 'terms') { this.terms(now); return; }
+    if (this.mode === 'mirror') { this.mirror(); return; }
+    if (this.mode === 'target') { this.sidestep(now, this.session.director.facts.has('sword-contact') ? 3.4 : 2); return; }
     if (['guard-lesson', 'postscript'].includes(this.mode)) {
       // a strike of the Spellblade's turned away, he answers it at once, into the reel: the lesson is Guard, and a
       // player who only swings still meets his sword
@@ -505,6 +592,8 @@ export class TutorialRival {
         return;
       }
       this.inputToward(player.position, apart > 1.95 ? .65 : 0);
+      const again = this.mode === 'guard-lesson' && this.session.director.facts.has('successful-guard');
+      if (again && (now - this.lastStrike < GUARD_AGAIN.everySec || !player.guarding || player.guardStamina < GUARD_AGAIN.stamina)) return;
       if (apart < 2.4) this.strike(now);
       return;
     }

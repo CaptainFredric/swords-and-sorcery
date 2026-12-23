@@ -43,6 +43,7 @@ function placeReach(place, player, rival) {
     case 'dead-end-crossing': return along(player, reuse.obstacleBounds.minZ);
     case 'bridge': return Math.max(along(player, route.waypointById['bridge-approach'].z), along(rival, route.waypointById['bridge-approach'].z + 5));
     case 'bridge-crossing': return along(player, bridge.gapBounds.minZ);
+    case 'steading-crossing': return along(player, route.steading.exitZ);
     case 'complaint': return toward(rival, route.entrance, 100);
     case 'pride': return toward(rival, route.finalStand);
     default: return Infinity;
@@ -55,6 +56,11 @@ export function tutorialPrompt(beat, { touch = false, bindings = {} } = {}) {
   switch (beat?.mechanic) {
     case 'look': return touch ? 'Drag the look area to scan the field.' : 'Move the mouse to scan the field. Click the arena to capture the pointer.';
     case 'move': return touch ? 'Use the left stick to approach Rival.' : `Approach Rival: ${['forward','back','left','right'].map(keys).filter(Boolean).join(' · ')}`;
+    case 'strafe': return touch ? 'Push the left stick to one side, then the other. Keep facing him.'
+      : `Step sideways without turning: ${['left','right'].map(keys).filter(Boolean).join(' · ')}`;
+    case 'roofs': return touch
+      ? 'Up the bales, and over the roofs. At a wide gap: Sprint, Jump, then Dash in the air. Fell off? There is a ramp back up.'
+      : `Up the bales, and over the roofs. At a wide gap: Sprint, ${use('jump')}, then ${use('dash')} in the air. Fell off? There is a ramp back up.`;
     case 'sprint': return touch ? 'Push the stick fully forward to Sprint, or tap Sprint while moving. Watch Guard stamina.' : `Move forward and hold ${keys('sprint')} to Sprint. Watch Guard stamina.`;
     case 'recover': return touch ? 'Release the movement stick to stop Sprinting. Let stamina recover.' : `Stop Sprinting and lower Guard to recover stamina. Release ${keys('sprint')}.`;
     case 'attack': return `Strike Rival with your sword: ${use('attack')}. Move closer if your swing misses.`;
@@ -154,7 +160,7 @@ export class TutorialSession {
     // (a rematch puts the Spellblade back down the lane, to walk up to Rival at his door again)
     const at = rematch ? GREENER_ROUTE.checkpointPositions.rematch : GREENER_ROUTE.checkpointPositions[key];
     const rivalAt = ({pursuit:GREENER_ROUTE.waypointById.escape,jump:GREENER_ROUTE.jump?.waitPoint,fireball:GREENER_ROUTE.waypointById.fireball,
-      bridge:GREENER_ROUTE.bridge.dashLanding,counterfire:GREENER_ROUTE.waypointById.counterfire,
+      bridge:GREENER_ROUTE.bridge.dashLanding,steading:GREENER_ROUTE.waypointById['steading-entry'],counterfire:GREENER_ROUTE.waypointById.counterfire,
       complaint:GREENER_ROUTE.waypointById.pride,final:GREENER_ROUTE.finalStand})[key] ?? GREENER_ROUTE.rivalMeeting;
     this.host.player.position = {x:at.x,y:at.y,z:at.z};
     this.host.player.yaw = at.yaw; this.host.player.pitch = 0;
@@ -171,7 +177,7 @@ export class TutorialSession {
     this.duelDamage = 0; this.duelCounting = false; this.termsDamage = 0; this.during = null;
     this.duelClashOccurred = false;
     this.finalBroken = false; this.damageBaseline = null; this.departureStart = null;
-    this.firstFireballHit = ['bridge','counterfire','complaint','final'].includes(key);
+    this.firstFireballHit = ['bridge','steading','counterfire','complaint','final'].includes(key);
     this.subsequentHit = ['complaint','final'].includes(key); this.burnSeen = false;
     this.learnerProjectiles = new Set(); this.jumpAttempt = null; this.bridgeDash = false;
     this.rivalFell = false;
@@ -375,6 +381,12 @@ export class TutorialSession {
       if (me.position.z < lane.fence.minZ && me.position.z > lane.brook.minZ) this.director.fact('mill-brook-near');
       if (me.grounded && me.position.y > -0.1 && me.position.z < lane.brook.minZ - 0.3 && me.position.z > lane.exitZ - 8) this.director.fact('mill-brook-crossed');
     }
+    // the farmyard past the bridge: before it, its roofs are explained; past its wall (over it or round it), done
+    const yard = GREENER_ROUTE.steading;
+    if (yard && this.director.facts.has('bridge-crossed') || yard && this.director.progress.segment?.id === 'steading-run') {
+      if (me.position.z < yard.entryZ + 8) this.director.fact('steading-near');
+      if (me.grounded && me.position.z < yard.exitZ + 0.6) this.director.fact('steading-crossed');
+    }
     const jump = GREENER_ROUTE.jump;
     if (jump && this.rival.jumpWaiting) this.director.fact('jump-reached');
     // the stile's immediate approach, at the Spellblade's own pace: "Jump." is called (jumpCallDistance)
@@ -475,7 +487,8 @@ export class TutorialSession {
       if (event.type==='projectileSpawned' && event.projectile.ownerId===this.host.player.id && FINAL_MODES.has(this.rival.mode)) this.rival.lastPlayerCastAt = this.host.now();
       if (event.type==='projectileImpact') this.learnerProjectiles.delete(event.projectileId);
       if (['block','parry'].includes(event.type) && event.defenderId===this.host.player.id && event.attackerId===this.rivalId && this.rival.mode==='guard-lesson') {
-        this.rival.enter('rival-idle',this.host.now());
+        // (he does not leave it at one: he strikes again, a breath apart, until the Guard is lowered)
+        this.rival.lastStrike = this.host.now();
       }
       if (event.type === 'damage' && event.victimId === this.host.player.id && event.source === 'sword') {
         this.damageBaseline = event.health;

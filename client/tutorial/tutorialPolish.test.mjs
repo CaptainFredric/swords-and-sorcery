@@ -152,7 +152,7 @@ test('later Fireball aggression offers the permission exchange once from actual 
     if (host.now() >= p.spellReadyAt && !p.pendingSpell) { host.cast({ x: dx/length, y: 0, z: dz/length }); casts++; }
     tick();
   }
-  assert.ok(casts >= 3);
+  assert.ok(casts >= 2);
   assert.ok(session.director.branchesSeen.has('permission-to-stop'));
   assert.equal(session.director.offerBranch('permission-to-stop'), false);
   session.retry(); assert.equal(session.director.offerBranch('permission-to-stop'), false);

@@ -49,6 +49,33 @@ const MILL_LANE = Object.freeze({
   ford: Object.freeze({ minX: 29.4, maxX: 33 }),
 });
 
+// The steading, on the far bank: the bridge teaches Dash, and this is where it is used. A farmyard one crosses by its
+// roofs. Bales go up like stairs to the long byre's roof; from there a Dash to the barn; three hops westward (a loaded
+// wain, the granary on its staddle stones, the hay loft) while the Dash comes back (5 s); and a second Dash over the yard
+// wall to the gatehouse. The two wide gaps are 10.6 m: a Sprint-Jump carries 10.0 m from the very edge, a Sprint, Jump and
+// Dash from up to 2.4 m short of it; the hops are 4.5 m, a running Jump from up to 2.2 m short. Nothing under them but the
+// yard: whoever falls walks back up a ramp beside the roof they fell from. The yard's wall is too tall to be jumped, and
+// open at its far western end: the long way round, at a run, as every obstacle here has one.
+// Each pad: { id, minX, maxX, minZ, maxZ, y } (y: its roof, the floor one stands on).
+const pad = (id, minX, maxX, minZ, maxZ, y) => Object.freeze({ id, minX, maxX, minZ, maxZ, y });
+const STEADING = Object.freeze({
+  entryZ: -706, exitZ: -774,
+  pads: Object.freeze([
+    pad('bales-low', 28.5, 35.5, -712, -708, 1), pad('bales-high', 28.5, 35.5, -716, -712, 2),
+    pad('byre', 28, 36, -731, -716, 3), pad('barn', 24, 38, -752, -741.6, 2.6),
+    pad('wain', 14.5, 19.5, -749.4, -744, 2.4), pad('granary', 5, 10, -749.4, -744, 2.9),
+    pad('loft', -13, 0.5, -752, -741.6, 2.6), pad('gatehouse', -14, 0, -773, -762.6, 2.2),
+  ]),
+  ramps: Object.freeze([
+    Object.freeze({ id: 'steading-byre-ramp', minX: 24.5, maxX: 28, minZ: -730, maxZ: -718, axis: 'z', startY: 0, endY: 3, material: 'earth' }),
+    Object.freeze({ id: 'steading-loft-ramp', minX: -16.5, maxX: -13, minZ: -756, maxZ: -744, axis: 'z', startY: 0, endY: 2.6, material: 'earth' }),
+  ]),
+  wall: Object.freeze({ z: -770, height: 1.9, thickness: 0.7, gapMinX: -84.4, gapMaxX: -62 }),
+});
+export function inSteading(x, z, margin = 0) {
+  return x > -17 - margin && x < 38 + margin && z < STEADING.entryZ + margin && z > STEADING.exitZ - margin;
+}
+
 // The apparent way out: a closed field gate in the western hedgerow under a sign, LEAVE GREENER PASTURES.
 const EXIT = point('exit', -80, 10, -Math.PI / 2);
 const CHASE = Object.freeze([
@@ -68,6 +95,7 @@ const CHASE = Object.freeze([
   BRIDGE_TAKEOFF,
   BRIDGE_LANDING,
   point('far-bank', 32, -693),
+  point('steading-entry', 32, STEADING.entryZ + 1), point('steading-exit', -6, STEADING.exitZ - 3),
   point('counterfire', -12, -830),
   point('complaint-approach', 32, -998),
   point('pride', 36, -1060),
@@ -117,6 +145,7 @@ export const GREENER_ROUTE = Object.freeze({
     detour: point('dead-end-side-gate',26,-520),
   }),
   millLane: MILL_LANE,
+  steading: STEADING,
   bridge: Object.freeze({
     centerX: 32,
     width: 12,
@@ -165,7 +194,8 @@ export const GREENER_ROUTE = Object.freeze({
     jump: JUMP_APPROACH,
     fireball: point('fireball-checkpoint', -44, -312),
     bridge: point('bridge-checkpoint', 32, -586),
-    counterfire: point('counterfire-checkpoint', 30, -698),
+    steading: point('steading-checkpoint', 32, -697),
+    counterfire: point('counterfire-checkpoint', -6, -782),
     complaint: point('complaint-checkpoint', 32, -990),
     final: point('final-checkpoint', 36, -1061),
     // after a final defeat: far enough back to walk up to Rival again, never nose to nose
@@ -222,6 +252,7 @@ const FLOORS = Object.freeze([
   // stone, and a substantial detour from the chase rather than a hidden walkable floor through the broken span.
   floor('old-footbridge', -72, -64, -679, -661, 'stone'),
   floor('far-pasture', -85, 100, -805, -679),
+  ...STEADING.pads.map(item => floor(`steading-${item.id}`, item.minX, item.maxX, item.minZ, item.maxZ, item.id === 'wain' || item.id === 'granary' ? 'wood' : 'thatch', item.y)),
   floor('counterfire-meadow', -85, 100, -920, -805),
   floor('complaint-approach-meadow', -85, 100, -1050, -920),
   floor('final-meadow', -85, 100, -1072, -1050),
@@ -236,6 +267,7 @@ const RAMPS = Object.freeze([
   // the cattle ford: up out of the mill brook, back to its near bank
   Object.freeze({ id: 'mill-ford', minX: MILL_LANE.ford.minX, maxX: MILL_LANE.ford.maxX, minZ: MILL_LANE.brook.minZ, maxZ: MILL_LANE.brook.maxZ,
     axis: 'z', startY: MILL_LANE.brook.bed, endY: 0, material: 'earth' }),
+  ...STEADING.ramps,
 ]);
 
 // One staggered field boundary across the opening, west to east at about z, leaving one gateway [gate0, gate1]:
@@ -299,15 +331,26 @@ const RAVINE_FACES = (() => {
 // walking along the bank into its high side meets a wall instead of walking in under the slope (there is no ground
 // there: it fell to the abyss). Each step stops short of the slope by what a body's width gains along it, so nothing
 // touches a knight on the ramp (as High Grounds' rampFooting). Never drawn: the ramp's own sides are their look.
-const RAMP_FOOTINGS = (() => {
-  const r = { minX: 26, maxX: 38, minZ: -653, maxZ: -641, startY: 2, endY: 0 }; // (bridge-north-ramp, below)
-  const grade = Math.abs(r.endY - r.startY) / (r.maxZ - r.minZ), bottom = -12.5;
+function rampFootings(id, r, bottom) {
+  const grade = Math.abs(r.endY - r.startY) / (r.maxZ - r.minZ);
   const height = (z) => r.startY + (r.endY - r.startY) * (z - r.minZ) / (r.maxZ - r.minZ);
   return Array.from({ length: r.maxZ - r.minZ }, (_, i) => {
     const z1 = r.maxZ - i, z0 = z1 - 1, top = Math.min(height(z0), height(z1)) - grade * 0.45 - 0.05;
-    return solid(`bridge-north-ramp-footing-${i}`, [(r.minX + r.maxX) / 2, (top + bottom) / 2, (z0 + z1) / 2], [r.maxX - r.minX, top - bottom, 1], 'ramp-footing');
-  });
-})();
+    return top - bottom < 0.05 ? null : solid(`${id}-footing-${i}`, [(r.minX + r.maxX) / 2, (top + bottom) / 2, (z0 + z1) / 2], [r.maxX - r.minX, top - bottom, 1], 'ramp-footing');
+  }).filter(Boolean);
+}
+const RAMP_FOOTINGS = rampFootings('bridge-north-ramp', { minX: 26, maxX: 38, minZ: -653, maxZ: -641, startY: 2, endY: 0 }, -12.5); // (bridge-north-ramp, above)
+
+// The steading's buildings: solid from the ground to 0.65 under each roof (a body only just short of one still steps up
+// onto it), the yard wall running to the gatehouse from both sides, and what carries its two ramps. The renderer draws
+// them itself (kind 'steading-…').
+const STEADING_SOLIDS = Object.freeze([
+  ...STEADING.pads.map(item => solid(`steading-${item.id}`, [(item.minX + item.maxX) / 2, (item.y - 0.65) / 2, (item.minZ + item.maxZ) / 2],
+    [item.maxX - item.minX, item.y - 0.65, item.maxZ - item.minZ], `steading-${item.id}`, item.id.startsWith('bales') ? 'thatch' : 'timber')),
+  ...[['west', STEADING.wall.gapMaxX, -14], ['east', 0, 99.4]].map(([side, x0, x1]) => solid(`steading-wall-${side}`,
+    [(x0 + x1) / 2, STEADING.wall.height / 2, STEADING.wall.z], [x1 - x0, STEADING.wall.height, STEADING.wall.thickness])),
+  ...STEADING.ramps.flatMap(ramp => rampFootings(ramp.id, ramp, 0)),
+]);
 
 const SOLIDS = Object.freeze([
   // (the western hedgerow is broken once, for the exit's field gate)
@@ -359,6 +402,7 @@ const SOLIDS = Object.freeze([
   solid('sheepfold-gate-east', [-15, 0.55, -467], [8, 1.1, 0.7]),
   solid('far-field-wall', [-53, 0.85, -332], [28, 1.7, 0.7]),
   ...MILL_LANE_SOLIDS,
+  ...STEADING_SOLIDS,
   solid('counterfire-west-hedge', [-56, 1.1, -859], [1.1, 2.2, 84], 'hedge', 'hedge'),
   solid('counterfire-east-wall', [60, 0.85, -853], [0.7, 1.7, 66]),
   solid('complaint-field-wall', [-30, 0.85, -940], [36, 1.7, 0.7]),
@@ -381,8 +425,10 @@ const SOLIDS = Object.freeze([
   solid('complaint-bench-east', [44.5, 0.25, -1085.2], [4.4, 0.5, 1], 'complaint-bench', 'timber'),
   solid('complaint-shelf', [36, 1.4, -1090.3], [9, 2.8, 0.6], 'complaint-shelf', 'timber'),
   solid('complaint-desk', [45.4, 0.39, -1089.1], [2.4, 0.78, 1.1], 'complaint-desk', 'timber'),
-  // the notice board out front, on its two posts, clear of where the final fight is had
-  solid('complaint-notice-board', [55, 1.15, -1074.5], [2.6, 2.3, 0.35], 'complaint-notice', 'timber'),
+  // two boards beside the road up to it, and a bin against its front wall: all clear of where the final fight is had
+  solid('complaint-wayside-west', [25.6, 1.45, -1041], [4.4, 2.9, 0.35], 'complaint-wayside', 'timber'),
+  solid('complaint-wayside-east', [44.4, 1.45, -1022], [4.4, 2.9, 0.35], 'complaint-wayside', 'timber'),
+  solid('complaint-bin', [43.56, 0.5, -1076.5], [0.9, 1, 0.9], 'complaint-bin', 'timber'),
   // the way out, closed: a tall field gate in the western hedgerow's one gap, its posts, and the arch carrying its sign
   solid('exit-gate', [-85, 0.85, 10], [0.35, 1.7, 6.7], 'exit-gate', 'timber'),
   solid('exit-post-north', [-85, 4.3, 6.2], [0.95, 8.6, 0.95], 'exit-post', 'timber'),
@@ -418,7 +464,7 @@ for (let z = 232; z > GREENER_ROUTE.bounds.minZ + 5; z -= 16) {
       && Math.abs(x - item.center[0]) < item.size[0] / 2 + 0.65
       && Math.abs(z - item.center[2]) < item.size[2] / 2 + 0.65);
     const inLane = x > MILL_LANE.minX - 1 && x < MILL_LANE.maxX + 1 && z < MILL_LANE.wall.z + 1 && z > MILL_LANE.brook.minZ - 1;
-    if (!obstructed && !inLane) NODES.push(point(`field-${x}-${z}`, x, z, 0, y));
+    if (!obstructed && !inLane && !inSteading(x, z, 1)) NODES.push(point(`field-${x}-${z}`, x, z, 0, y));
   }
 }
 // the opening's gateways: through each, and a few metres either side of it (the field grid misses the western one)

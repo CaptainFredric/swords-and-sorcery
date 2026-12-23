@@ -7,9 +7,9 @@ const segment = id => TUTORIAL_SEGMENTS.find(item => item.id === id);
 const beat = id => TUTORIAL_BEATS.find(item => item.id === id);
 const permissions = id => beat(id).permissions ?? segment(beat(id).segment).permissions;
 
-test('looking is given as the field is named, walking as Rival is pointed out, sprinting as it is spoken of', () => {
+test('looking is given as the greeting is answered, walking as Rival is pointed out, sprinting as it is spoken of', () => {
   assert.deepEqual(permissions('greeting'), []);
-  assert.deepEqual(permissions('you-did'), []);
+  assert.deepEqual(permissions('you-did'), ['look']);
   assert.deepEqual(permissions('greener-pastures'), ['look']);
   assert.deepEqual(permissions('truly-look-around'), ['look']);
   assert.deepEqual(permissions('look-prompt'), ['look']);

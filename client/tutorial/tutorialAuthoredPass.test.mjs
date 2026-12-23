@@ -466,8 +466,8 @@ test('counterfire: second Fireball path works and retains singeing line', () => 
   session.stage('counterfire');
   session.director.resumeAt('counterfire-hit');
   session.rival.enter('rival-pursuit', host.now());
-  host.player.position = { x: 30, y: 0, z: -700 };
-  rival().position = { x: 30, y: 0, z: -740 };
+  host.player.position = { x: 10, y: 0, z: -785 };
+  rival().position = { x: 10, y: 0, z: -825 };
   faceOff(t); tick();
 
   assert.equal(session.director.current.id, 'counterfire-hit');
