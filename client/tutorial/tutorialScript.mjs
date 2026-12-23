@@ -39,6 +39,10 @@ const FIREBALL = [...JUMP, 'spell'];
 const DASH = [...FIREBALL, 'dash'];
 const PURSUIT_OBJECTIVE = Object.freeze({ title: 'OBJECTIVE', text: 'STOP THE RIVAL FROM TELLING ON YOU' });
 const EXIT_OBJECTIVE = Object.freeze({ title: 'OBJECTIVE', text: 'LEAVE GREENER PASTURES' });
+/** Whether the Spellblade is being told to leave (the way out is what is marked, not Rival). */
+export function toldToLeave(progress) {
+  return (progress?.current?.objective ?? progress?.segment?.objective) === EXIT_OBJECTIVE;
+}
 const FINAL_OBJECTIVE = Object.freeze({ title: 'OBJECTIVE', text: 'Defeat The Rival', compact: true });
 // health regenerates: shown from the hit itself, under the lines that follow it, until health is back and settled
 const HEALTH_STANDING = Object.freeze({ from: 'player-damaged', until: 'health-settled', line: 'HEALTH REGENERATES', mechanic: 'health-regen' });
@@ -52,19 +56,21 @@ const BROOK_STANDING = Object.freeze({ from: 'mill-brook-near', until: 'mill-bro
 export function jumpCallDistance(speed) {
   return Math.max(2.5, Math.min(11, speed - 1));
 }
+// the steading's roofs (past the bridge): how they are crossed, from the yard's near side until the Spellblade is over it
+const ROOFS_STANDING = Object.freeze({ from: 'steading-near', until: 'steading-crossed', line: 'JUMP, THEN DASH', mechanic: 'roofs' });
 // the stile's JUMP prompt stays up from the call until the Spellblade is over (a failed attempt keeps it)
 const STILE_STANDING = Object.freeze({ from: 'jump-approach-ready', until: 'jump-crossed', line: 'JUMP', mechanic: 'jump' });
 
 const segments = [
   {
-    // (the first line waits on the player; the rest flow. The field is his to look over from the moment it is named)
+    // (the first line waits on the player; the rest flow, and he may look about him from the moment he answers it)
     id: 'greener-introduction', chapter: 'spellblade', permissions: LOCKED, presentation: 'flowing',
     entryCondition: 'tutorial-started', completionCue: 'continue',
     scene: { enter: 'rival-idle', checkpoint: 'opening', gates: [] },
     beats: [
       { id: 'greeting', presentation: 'blocking', speaker: 'narrator', line: 'Greetings, Spellblade. You are a knight. And a mage. A master of swords and... wizardry.' },
-      { id: 'exemplary', speaker: 'spellblade', line: 'That is quite exemplary of me! If I do say so myself.' },
-      { id: 'you-did', speaker: 'narrator', line: 'You did.' },
+      { id: 'exemplary', speaker: 'spellblade', line: 'That is quite exemplary of me! If I do say so myself.', permissions: LOOK },
+      { id: 'you-did', speaker: 'narrator', line: 'You did.', permissions: LOOK },
       { id: 'greener-pastures', speaker: 'narrator', line: 'This is Greener Pastures, a land fertile of hope and opportunity.', permissions: LOOK },
       { id: 'much-to-do', speaker: 'spellblade', line: 'Yes... there is...much to do here..', permissions: LOOK },
       { id: 'need-look-around', speaker: 'narrator', line: 'You need to look around', permissions: LOOK },
@@ -128,15 +134,18 @@ const segments = [
     ],
   },
   {
-    id: 'introductions', chapter: 'introductions', permissions: SPRINT, checkpoint: true,
+    // "You resemble me." is not left as something said: from "Likewise." on he is the Spellblade's reflection (step left
+    // and he steps with you, turn your back and he turns his), and despises it. The exchange is had over that, on the move.
+    id: 'introductions', chapter: 'introductions', permissions: SPRINT, checkpoint: true, presentation: 'flowing',
     entryCondition: 'rival-reached', completionCue: 'continue',
-    scene: { enter: 'rival-idle', checkpoint: 'introductions', gates: [] },
+    scene: { enter: 'rival-idle', checkpoint: 'introductions', gates: ['rival-mirrored'] },
     beats: [
       { id: 'say-hello', speaker: 'narrator', line: 'Say hello.' },
       { id: 'admire-me', speaker: 'spellblade', line: 'Admire me.' },
       { id: 'one-job', speaker: 'narrator', line: 'You had one job.' },
       { id: 'resemblance', speaker: 'rival', line: 'You resemble me.' },
       { id: 'likewise', speaker: 'spellblade', line: 'Likewise.' },
+      { id: 'mirror-prompt', kind: 'prompt', speaker: 'instruction', line: 'STEP LEFT. STEP RIGHT.', advanceOn: 'rival-mirrored', mechanic: 'strafe', stageCue: 'rival-mirror' },
       { id: 'despise-this', speaker: 'rival', line: 'I despise this.' },
       { id: 'worth-speaking', speaker: 'spellblade', line: 'When am I to find someone worth speaking to?' },
       { id: 'seem-certain', speaker: 'rival', line: 'You seem certain that you will be able to' },
@@ -146,7 +155,8 @@ const segments = [
     ],
   },
   {
-    id: 'first-attack', chapter: 'negotiations', permissions: ATTACK,
+    // (he keeps his feet moving, and gives ground: the first swings are aimed and walked in, never dealt to a post)
+    id: 'first-attack', chapter: 'negotiations', permissions: ATTACK, presentation: 'reactive',
     entryCondition: 'introductions', completionCue: 'sword-contact',
     scene: { enter: 'first-attack', checkpoint: 'introductions', gates: ['sword-contact', 'rival-sword-drawn'] },
     beats: [
@@ -154,7 +164,7 @@ const segments = [
       { id: 'placate', speaker: 'narrator', line: 'Try placating him.', permissions: ATTACK },
       { id: 'stand-down', speaker: 'spellblade', line: 'Stand down where you belong. Please?' },
       { id: 'sword-pen', speaker: 'rival', line: 'The sword is mightier than the pen!' },
-      { id: 'own-pen', speaker: 'narrator', line: 'Oh brother. Tell him off. With your own ‘pen’...' },
+      { id: 'own-pen', skipWhen: 'sword-contact', speaker: 'narrator', line: 'Oh brother. Tell him off. With your own ‘pen’...' },
       { id: 'attack-prompt', kind: 'prompt', speaker: 'instruction', line: 'ATTACK', advanceOn: 'sword-contact', mechanic: 'attack' },
       { id: 'teach-you', speaker: 'spellblade', line: 'That should teach you.' },
       { id: 'harsh-lesson', speaker: 'narrator', line: 'Rather harsh lesson.' },
@@ -165,7 +175,8 @@ const segments = [
     ],
   },
   {
-    id: 'first-guard', chapter: 'correspondence', permissions: GUARD,
+    // (his correspondence keeps arriving: he strikes again while they argue over whether he was blocked or guarded)
+    id: 'first-guard', chapter: 'correspondence', permissions: GUARD, presentation: 'reactive',
     entryCondition: 'sword-contact', completionCue: 'player-damaged', standingPrompt: HEALTH_STANDING,
     scene: { enter: 'rival-idle', checkpoint: 'introductions', gates: ['guard-attack-started', 'successful-guard', 'guard-lowered', 'player-damaged'] },
     beats: [
@@ -188,7 +199,7 @@ const segments = [
     ],
   },
   {
-    id: 'health-regen', chapter: 'correspondence', permissions: GUARD,
+    id: 'health-regen', chapter: 'correspondence', permissions: GUARD, presentation: 'reactive',
     entryCondition: 'player-damaged', completionCue: 'health-settled', standingPrompt: HEALTH_STANDING,
     requiresSegments: ['first-guard'],
     scene: { enter: 'rival-give-space', checkpoint: 'introductions', gates: ['health-regenerated', 'health-settled'] },
@@ -271,6 +282,8 @@ const segments = [
   },
   {
     // The narration starts as Rival starts to walk away: it narrates the departure, never a sprint already under way.
+    // He is watched off for the first two lines; from "I believe I have overstayed my welcome!" the way out is the
+    // Spellblade's to walk to, so the rest is had on the way and nobody waits about for an order to leave.
     id: 'escape-head-start', chapter: 'pursuit', permissions: GUARD, checkpoint: true, presentation: 'reactive',
     entryCondition: 'rival-recovered', completionCue: 'rival-departed',
     captionRehearsal: Object.freeze({ scale: 0.45, minSec: 0.8 }),
@@ -280,9 +293,9 @@ const segments = [
         direction: 'Rival begins walking away toward the far wall.' },
       { id: 'successful-expulsion', speaker: 'narrator', line: 'And thus the Spellblade had successfully convinced the meddlesome miscommunication Rival to return to sender' },
       { id: 'not-admired', speaker: 'spellblade', line: 'He did not admire me.' },
-      { id: 'overstayed-welcome', speaker: 'rival', line: 'I believe I have overstayed my welcome!' },
-      { id: 'never-welcome', speaker: 'spellblade', line: 'You were never welcome!' },
-      { id: 'say-hello-reminder', speaker: 'narrator', line: 'I told you to say hello...' },
+      { id: 'overstayed-welcome', objective: EXIT_OBJECTIVE, speaker: 'rival', line: 'I believe I have overstayed my welcome!' },
+      { id: 'never-welcome', objective: EXIT_OBJECTIVE, speaker: 'spellblade', line: 'You were never welcome!' },
+      { id: 'say-hello-reminder', objective: EXIT_OBJECTIVE, speaker: 'narrator', line: 'I told you to say hello...' },
     ],
   },
   {
@@ -451,13 +464,25 @@ const segments = [
     ],
   },
   {
+    // The farmyard past the bridge, crossed by its roofs: Dash, just learned, is wanted twice, with three hops between
+    // while it comes back. Nothing has to be said for it: only asides are had up there. A fall is a walk back up a ramp.
+    id: 'steading-run', chapter: 'bridge', permissions: DASH, checkpoint: true, presentation: 'reactive',
+    entryCondition: 'bridge-crossed', completionCue: 'steading-crossed', objective: PURSUIT_OBJECTIVE, standingPrompt: ROOFS_STANDING,
+    branches: ['rival-constitution', 'permission-to-stop'],
+    scene: { enter: 'rival-pursuit', checkpoint: 'steading', gates: ['steading-near', 'steading-crossed'] },
+    beats: [
+      { id: 'steading-crossing', place: 'steading-crossing', kind: 'stage', advanceOn: 'steading-crossed',
+        direction: 'Rival takes the farmyard by its roofs and waits past its wall; the Spellblade follows over them, or the long way round.' },
+    ],
+  },
+  {
     id: 'counterfire', chapter: 'counterfire', permissions: DASH, presentation: 'reactive', branches: ['burned', 'rival-constitution', 'permission-to-stop'],
     entryCondition: 'bridge-crossed', completionCue: 'counterfire-complete', objective: PURSUIT_OBJECTIVE,
     scene: { enter: 'rival-pursuit', checkpoint: 'counterfire', gates: ['subsequent-fireball-hit', 'counterfire-pressure', 'rival-counterfire-started', 'counterfire-complete'] },
     beats: [
       { id: 'counterfire-hit', kind: 'stage', advanceOn: 'subsequent-fireball-hit', skipWhen: 'counterfire-pressure',
         direction: 'Observe another genuine Fireball hit while the chase continues.' },
-      { id: 'cease-singeing', skipWhen: 'counterfire-pressure', speaker: 'rival', line: 'Cease this singeing, I insist' },
+      { id: 'cease-singeing', skipWhen: 'counterfire-pressure', reactionFor: 'subsequent-fireball-hit', speaker: 'rival', line: 'Cease this singeing, I insist' },
       { id: 'counterfire-response', kind: 'stage', advanceOn: 'rival-counterfire-started', stageCue: 'rival-counterfire',
         direction: 'Rival answers with ordinary Fireball while continuing to flee.' },
       { id: 'follow-footsteps', speaker: 'narrator', line: 'I recommend following in his footsteps.' },
@@ -490,17 +515,23 @@ const segments = [
     ],
   },
   {
+    // The duel begins as he says it does: the terms are read out between blows. He comes at the Spellblade a stroke at
+    // a time (turning away whatever is thrown at him), never to a finish, and steps back to his door for the last line.
     id: 'duel-terms', chapter: 'final-guard', permissions: DASH, presentation: 'reactive',
     entryCondition: 'rival-turned', completionCue: 'continue', objective: PURSUIT_OBJECTIVE,
     scene: { enter: 'rival-ready', checkpoint: 'final', gates: [] },
     beats: [
       { id: 'blast-not-considered', speaker: 'rival', line: "Blast! I hadn't considered that!" },
       { id: 'fine-we-duel', speaker: 'rival', line: 'Fine then, we duel!' },
+      { id: 'terms-begin', kind: 'stage', advanceOn: 'terms-begun', advanceAfterSec: 0, stageCue: 'rival-terms',
+        direction: 'Rival opens the duel as he declares it: a stroke at a time, never to a finish.' },
       { id: 'if-i-win-tell', speaker: 'rival', line: 'If I win! I tell on you!' },
       { id: 'if-you-lose-told', speaker: 'rival', line: 'If you lose, you lie on the ground and wait to be told on!' },
       { id: 'when-i-win', speaker: 'spellblade', line: 'And when I win?' },
       { id: 'not-part-terms', speaker: 'rival', line: 'That was not part of the terms' },
       { id: 'scripted-against-you', speaker: 'narrator', line: 'This seems scripted against you.' },
+      { id: 'terms-end', kind: 'stage', advanceOn: 'terms-put', advanceAfterSec: 0, stageCue: 'rival-ready',
+        direction: 'Rival steps back to his door and waits.' },
       { id: 'come-prove-it', speaker: 'rival', line: 'Come here and prove it!' },
     ],
   },

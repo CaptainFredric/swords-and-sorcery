@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import { surfaceHeightAt } from '../../shared/src/collision.mjs';
 import { edgeNextRing, edgePresentedRing } from '../../shared/src/edgeBoundary.mjs';
 import { ResolveWall } from './ResolveWall.mjs';
+import { isShield } from '../../shared/src/shield.mjs';
+import { ShieldBody } from '../game/shieldView.mjs';
 
 const SEGMENTS = 160, TAU = Math.PI * 2;
 // a ribbon of two triangles per segment, and eight heraldic shields of six triangles each (plus their charge)
@@ -15,6 +17,8 @@ const SPELL_COLOURS = Object.freeze({
   frostfire: 0x8bcddf,
   steel: 0xc8c9c4,
   gale: 0x80c7ad,
+  heater: 0xb99a5b,
+  pavise: 0x9b7a4c,
 });
 
 // The boundary is inlaid in the ground: a flat brass band that follows the floor (a hand's breadth wide, never
@@ -151,7 +155,12 @@ function makePickup(spell) {
   const coreGeo = new THREE.OctahedronGeometry(0.22, 0);
   geometries.push(coreGeo);
   const core = new THREE.Mesh(coreGeo, gemMat);
-  orb.add(core);
+  if (isShield(spell)) {
+    // a shield is there itself, stood in the ring and turning with it
+    group.userData.shield = new ShieldBody(spell, orb);
+    group.userData.shield.group.scale.setScalar(spell === 'pavise' ? 0.62 : 0.8);
+    group.userData.shield.group.position.y = 0.12;
+  } else orb.add(core);
 
   const tickGeo = new THREE.BoxGeometry(0.075, 0.025, 0.04);
   geometries.push(tickGeo);
@@ -234,6 +243,7 @@ export class EdgeBoundaryRenderer {
     }
     for(const [id,obj] of this.pickups)if(!seen.has(id)){
       this.group.remove(obj);
+      obj.userData.shield?.dispose();
       for(const g of obj.userData.geometries??[])g.dispose();
       for(const m of obj.userData.materials??[])m.dispose();
       this.pickups.delete(id);
@@ -244,6 +254,7 @@ export class EdgeBoundaryRenderer {
     this.wall.dispose();
     for(const object of [this.active,this.next]){object.geometry.dispose();object.material.dispose();}
     for(const view of this.pickups.values()){
+      view.userData.shield?.dispose();
       for(const g of view.userData.geometries??[])g.dispose();
       for(const m of view.userData.materials??[])m.dispose();
     }

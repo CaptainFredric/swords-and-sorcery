@@ -52,7 +52,9 @@ import { bastionBreachForObjective } from '../../shared/worlds/bastionBreach.mjs
 import { computeRivalWaypoint } from '../tutorial/rivalWaypoint.mjs';
 import { projectToScreen } from '../ui/screenProjection.mjs';
 import {flightTargetMarkerView} from '../ui/flightTargetMarkerView.mjs';
-import { dashFlips } from '../../shared/src/dashFlip.mjs';
+import { dashPlan } from '../../shared/src/dashFlip.mjs';
+import { SHIELDS, SHIELD_BASH, shieldGait, shieldInHand, standingShields } from '../../shared/src/shield.mjs';
+import { LooseShields } from './shieldView.mjs';
 import { MOVEMENT, createMovementState, launchBody, movePlayer, resolveSprint, shoveBody, tryStartDash } from '../../shared/src/movement.mjs';
 import { separateLocal } from '../../shared/src/separation.mjs';
 import { shouldPredictSeparation, separationTickKey } from './separationCadence.mjs';
@@ -86,6 +88,7 @@ import {
   groundSlamRecipe, ruptureRunRecipe, swordDrawRecipe, palmRevealRecipe, sunderRingRecipe, staggerBreakRecipe, staggerStrainRecipe, sunderDongRecipe, sunderDropRecipe, sunderForceRecipe,
   ultimateFizzleRecipe, ultimateReadyRecipe,
   emberImpactRecipe, emberRecipe, vortexCatchRecipe, vortexCutRecipe, vortexEndRecipe, vortexIgniteRecipe, vortexScrapeRecipe, vortexStarRecipe, vortexWhooshRecipe,
+  shieldBashRecipe, shieldBreakRecipe, shieldHitRecipe, shieldSlideRecipe, shieldTakenRecipe, shieldThrowRecipe,
   whirlSpinRecipe, riposteTwinkleRecipe, riposteThrustRecipe, rigidRiposteParryRecipe,
 } from './sound/soundRecipes.mjs';
 import { bellTollRecipe, gateRecipe, warDrumRecipe } from './sound/atmosphereRecipes.mjs';
@@ -101,7 +104,7 @@ import { galeRecoil } from '../../shared/src/gale.mjs';
 import { CHIVALRY_STRIKES, GAME, SPIN, STAB, strikeKind, swordDamageFor } from '../../shared/src/combat.mjs';
 import { elementalSlash } from '../../shared/src/chivalryElements.mjs';
 import { CROUCH, POSTURES, postureOf } from '../../shared/src/body.mjs';
-import { crawlIntent, crawlingProne } from '../../shared/src/disasterGags.mjs';
+import { crawlIntent, crawlingOnly, crawlingProne } from '../../shared/src/disasterGags.mjs';
 import { steelStrength } from '../../shared/src/steel.mjs';
 import { STEEL_RAM, chargeTarget, ramContact, ramStrength } from '../../shared/src/steelRam.mjs';
 import { STEEL_RIPPLE } from './steelSheen.mjs';
@@ -416,6 +419,8 @@ export class GameRuntime {
       this.#sayWatched(this.watch.begin({ playerId: me, strikeIndex: strike, at: this.socket.serverNow() }, knights));
     };
     this.effects = new Effects(this.scene, this.camera);
+    // the shields thrown, lying, set down and broken (the ones on an arm are their knight's: RemotePlayers, WeaponView)
+    this.looseShields = new LooseShields(this.scene);
     this.effects.setDamageNumberScale(this.view.damageNumberScale ?? 1);
     this.oneHitEffects = new OneHitLiveEffects(this.scene,this.remotePlayers,this.weapon);
     this.oneHitEffects.elements.viewer = this.camera.position;
@@ -676,7 +681,7 @@ export class GameRuntime {
       const now = this.socket.serverNow();
       const practice = this.#inPractice();
       const policy = combatActionPolicy(this.localAuth, now);
-      if (!canPresentLocalAction('cast', this.localAuth, this.localState, now, { practice, gate: this.localGate, spell: intendedSpell })) {
+      if (spellFor(intendedSpell).kind !== 'shield' && !canPresentLocalAction('cast', this.localAuth, this.localState, now, { practice, gate: this.localGate, spell: intendedSpell })) {
         if (mounted || metadata.spellOnly || this.localAuth?.preparedSpellSelected || policy.concurrent || handsTaken(this.localAuth, now)) {
           this.hud.denied?.('spell');
           this.#play(deniedRecipe(), null, 0.6);
@@ -694,6 +699,7 @@ export class GameRuntime {
         return;
       }
       const spell = spellFor(intendedSpell);
+      if (spell.kind === 'shield') { this.#useShieldLocal(now); return; }
       this.weapon.setCombatPolicy(policy, this.localAuth, now);
       if (policy.concurrent) {
         this.localGate = { ...(this.localGate ?? {}),
@@ -733,6 +739,12 @@ export class GameRuntime {
       if (isNonFlightSiegeRider(this.localAuth) || this.localAuth?.operatingFightFlightId) return;
       if (this.socket.inspectionFrozen) return;
       const now = this.socket.serverNow();
+      // (that hand has a shield on it, or one stands before me: the key Sheathes the shield in Steel)
+      if (shieldInHand(this.localAuth) || this.localAuth?.shield?.state === 'planted') {
+        if (now < (this.localAuth.shieldSteelReadyAt ?? 0)) { this.#play(deniedRecipe(), null, 0.5); return; }
+        this.#play(steelCallRecipe(), null, 0.9);
+        return;
+      }
       if (this.localAuth?.alive && !this.#tryLocalJab(now)) this.#play(deniedRecipe(), null, 0.5);
     };
     // the ultimate's key: the host decides; with the meter short (or it already running), the quiet no
@@ -781,7 +793,8 @@ export class GameRuntime {
       // (as the host does it: the dash itself as ever, its real cooldown as the yard's rule has it)
       const running = this.localState.dashReadyAt;
       this.localState.dashReadyAt = -Infinity;
-      const dashed = tryStartDash(this.localState, dir, now, { flip: dashFlips(this.localAuth, now, { crouched: this.localState.crouched }) });
+      const dashing = dashPlan(this.localAuth, dir, this.input.yaw, now, { crouched: this.localState.crouched });
+      const dashed = tryStartDash(this.localState, dir, now, dashing);
       this.localState.dashReadyAt = running;
       if (!dashed) return;
       // Sheathed in Steel (or just called, the host's word still on its way), the dash is a ram as strong as the plate
@@ -789,6 +802,9 @@ export class GameRuntime {
       const called = Number.isFinite(this.localSteelAt) && now - this.localSteelAt < 0.6 && !this.localAuth?.steel;
       const ram = called ? 1 : ramStrength(this.localAuth?.steel, now);
       this.localRam = ram > 0 ? { strength: ram, armed: true, at: null } : null;
+      // (with a shield on my arm, a dash ahead is a bash with it)
+      this.localBashUntil = dashing.bash ? this.localState.dashUntil : -Infinity;
+      if (dashing.bash) { this.localRam = { strength: 1 + (SHIELD_BASH.hardened - 1) * steelStrength(this.localAuth.shield.steel, now), armed: true, at: null, bash: true }; this.localState.slide = null; }
       recordUse(this.localState, 'dash', now, MOVEMENT.dashCooldown, practice);
       if (practice) this.localGate = { ...(this.localGate ?? {}), dash: now + PRACTICE_RECAST.gateSec };
       this.weapon.dash();
@@ -1757,6 +1773,11 @@ export class GameRuntime {
       const rammedAt = this.localRam?.at;
       this.localState.dashUntil = Number.isFinite(rammedAt) && dashUntil > rammedAt && dashUntil - rammedAt < MOVEMENT.dashDuration + 0.3 ? rammedAt : dashUntil;
       this.localState.dashFlip = Boolean(auth.dashFlip);
+      if (auth.dashCarry || !(this.localState.dashUntil > this.socket.serverNow())) this.localState.dashCarry = auth.dashCarry ?? 1;
+      // (riding my shield: begun on my own key before the host has heard; over when he says so)
+      const sliding = this.localState.slide;
+      if (auth.slide && !sliding && this.socket.serverNow() >= (this.localState.slideReadyAt ?? -Infinity)) this.localState.slide = { ...auth.slide };
+      else if (!auth.slide && sliding && this.socket.serverNow() - sliding.at > 0.3) this.localState.slide = null;
     }
     this.#applyWeaponRelease(localWeaponReleaseForSnapshot(auth, this.socket.serverNow()));
     // Guard follows authority, including its single automatic raise and later interruptions.
@@ -2244,6 +2265,7 @@ export class GameRuntime {
       if (event.type === 'gauntletStrike') this.#gauntletStrike(event);
       if (event.type === 'gauntletHit') this.#gauntletHit(event);
       if (event.type === 'steelRam') this.#steelRam(event);
+      if (/^shield/.test(event.type)) this.#shieldEvent(event);
       // a blow or a blast that shoved me: my own steps carry the shove at once (the server's already do)
       if (event.type === 'damage' && event.victimId === me && event.push && this.localState) shoveBody(this.localState, event.push);
       if (event.type === 'damage') {
@@ -3283,6 +3305,96 @@ export class GameRuntime {
     return true;
   }
 
+  // the spell's key with a shield for a loadout: thrown (or set down, or taken up again), as the hand shows at once;
+  // with none in hand it is the gauntlet's (shared/sim/shields.mjs has the last word)
+  #useShieldLocal(now) {
+    const auth = this.localAuth, shield = auth?.shield;
+    if (!auth?.alive || !canPresentLocalAction('dash', auth, { dashReadyAt: -Infinity }, now)) return;
+    if (shield?.state === 'planted') {
+      const at = shield.body?.position, plant = SHIELDS[shield.kind].plant;
+      if (at && Math.hypot(at.x - this.localState.position.x, at.z - this.localState.position.z) <= plant.reach) return;
+    }
+    if (!shieldInHand(auth)) { if (!this.#tryLocalJab(now)) this.#play(deniedRecipe(), null, 0.5); return; }
+    if (now < (shield.readyAt ?? 0) || now < (this.localState?.dashUntil ?? -Infinity)) return;
+    if (SHIELDS[shield.kind].plant) return; // (it is set down on the host's word: he knows the ground)
+    if (!this.weapon.castReleased) return;
+    this.weapon.jab();
+    this.weapon.shieldGone();
+    this.#play(shieldThrowRecipe(), null, 0.9);
+    this.shieldThrownAt = now;
+  }
+
+  // how much of a knight's shield is left (0..1), as last heard
+  #shieldShare(id) {
+    const shield = this.latestSnapshot?.players.find((p) => p.id === id)?.shield;
+    return shield ? shield.health / SHIELDS[shield.kind].health : 1;
+  }
+
+  // a shield's own doings, seen and heard (shared/sim/shields.mjs)
+  #shieldEvent(event) {
+    const me = this.playerId, mine = event.playerId === me, by = event.by === me;
+    const body = this.#bodyPosition(event.playerId);
+    const at = event.point ?? (body ? { x: body.x, y: body.y + 1.1, z: body.z } : null);
+    const from = mine || by ? null : at;
+    switch (event.type) {
+      case 'shieldHit': {
+        if (mine) this.weapon.shieldStruck();
+        this.remotePlayers.shieldStruck(event.playerId, event.at);
+        this.looseShields.struck(event.playerId, event.at);
+        if (!event.amount && by) return;
+        // (a sword, a fist, a ram and another shield say so themselves)
+        const spoken = event.state === 'held' && ['sword', 'vortex', 'gauntlet', 'ram', 'shield_bash', 'shield_throw', 'one_hit_of_wonders'].includes(event.source);
+        if (!spoken) {
+          this.#play(shieldHitRecipe(Math.random, { share: event.health / 100, heavy: event.amount >= 25 }), from, from ? 0.8 : 0.95);
+          if (at && !mine) this.effects.sparks(at, 0xffd9a0, 8);
+          if (by) this.hud.hit('block');
+        }
+        if (mine) this.cameraKick = Math.max(this.cameraKick, 0.03 + Math.min(0.06, event.amount * 0.0018));
+        return;
+      }
+      case 'shieldBroken': {
+        this.#play(event.source === 'abyss' ? deniedRecipe() : shieldBreakRecipe(), from, 1);
+        if (event.source !== 'abyss' && at) {
+          const ground = this.activeWorld ? surfaceHeightAt(at.x, at.z, at.y + 0.3, this.activeWorld) : null;
+          const breaker = this.#bodyPosition(event.by);
+          this.looseShields.shatter(event.kind, at, this.latestSnapshot?.players.find((p) => p.id === event.playerId)?.yaw ?? 0, { ground, away: breaker ? blowDirection(body ?? at, breaker) : null });
+          this.effects.splinters(at, 14);
+        }
+        if (mine) { this.hud.flashText(event.source === 'abyss' ? 'SHIELD LOST' : 'SHIELD BROKEN', 'danger', 1100); this.cameraKick = Math.max(this.cameraKick, 0.1); }
+        if (by) this.hud.hit('break');
+        return;
+      }
+      case 'shieldThrown':
+        if (mine && Math.abs((this.shieldThrownAt ?? -Infinity) - event.at) < 0.5) return;
+        // (another knight's arm is slung after it by RemotePlayers.mjs, from the shield itself)
+        if (mine) { this.weapon.jab(); this.weapon.shieldGone(); }
+        this.#play(shieldThrowRecipe(), from, 0.85);
+        return;
+      case 'shieldStruck':
+        this.#play(event.turned ? shieldHitRecipe(Math.random, { heavy: true }) : shieldBashRecipe(), mine || event.targetId === me ? null : at, 0.95);
+        if (event.targetId !== me && at) this.effects.sparks(at, 0xffd9a0, event.turned ? 12 : 8);
+        if (mine) this.hud.hit(event.turned ? 'block' : 'hit');
+        return;
+      case 'shieldRide':
+        this.#play(shieldBashRecipe(), mine || event.targetId === me ? null : at, 0.9);
+        if (mine) { this.hud.hit('hit'); this.cameraKick = Math.max(this.cameraKick, 0.06); }
+        return;
+      case 'shieldRang':
+        this.#play(shieldHitRecipe(), at, 0.8);
+        if (at) this.effects.sparks(at, 0xffe2b0, 7);
+        return;
+      case 'shieldLanded': this.#play(shieldTakenRecipe(Math.random, { down: true }), at, 0.55); return;
+      case 'shieldPlanted': this.#play(shieldTakenRecipe(Math.random, { down: true }), from, 0.95); return;
+      case 'shieldTaken': this.#play(shieldTakenRecipe(), from, 0.8); if (mine) this.weapon.shieldAwayUntil = -Infinity; return;
+      case 'shieldSteel': if (!mine) this.#play(steelCallRecipe(), at, 0.7); return;
+      case 'shieldSlide': if (!mine) this.#play(shieldSlideRecipe(), at, 0.7); return;
+      case 'shieldDenied':
+        if (mine) { this.#play(deniedRecipe(), null, 0.5); this.hud.flashText(event.reason === 'ground' ? 'NO GROUND TO STAND IT ON' : 'NO ROOM', 'danger', 700); }
+        return;
+      default:
+    }
+  }
+
   // the gauntlet, thrown from my own hand on command (the local rule: the sword does not have the hand): the magic
   // hand drives out at once, with a grunt, whether or not anyone is there to meet it
   // a held Attack or Guard, broken off, taken up again by itself the moment it may be (heldActions.mjs): the arms show
@@ -3339,7 +3451,8 @@ export class GameRuntime {
   #foretellRam(from, serverNow) {
     const players = this.latestSnapshot?.players ?? [];
     const bodies = this.#chargeable(serverNow);
-    const met = ramContact(from, this.localState.position, bodies);
+    const rules = this.localRam.bash ? SHIELD_BASH : STEEL_RAM;
+    const met = ramContact(from, this.localState.position, bodies, rules);
     if (!met) return;
     const target = bodies.find((body) => body.id === met.id);
     const start = [met.at.x, met.at.y + POSTURES.standing.center, met.at.z];
@@ -3350,9 +3463,9 @@ export class GameRuntime {
     this.localState.dashUntil = serverNow;
     this.localState.velocity.x = 0;
     this.localState.velocity.z = 0;
-    shoveBody(this.localState, { x: -dash.x * STEEL_RAM.setback, z: -dash.z * STEEL_RAM.setback });
-    const { strength } = this.localRam;
-    this.localRam = { strength, armed: false, at: serverNow, targetId: met.id };
+    shoveBody(this.localState, { x: -dash.x * rules.setback, z: -dash.z * rules.setback });
+    const { strength, bash } = this.localRam;
+    this.localRam = { strength, bash, armed: false, at: serverNow, targetId: met.id };
     // what it met, as I can see it: a guard turned to me, or hardened plate
     const foe = players.find((p) => p.id === met.id);
     const toMeX = met.at.x - target.position.x;
@@ -3360,7 +3473,7 @@ export class GameRuntime {
     const facing = Number.isFinite(foe?.yaw) && (-Math.sin(foe.yaw) * toMeX - Math.cos(foe.yaw) * toMeZ) / (Math.hypot(toMeX, toMeZ) || 1) >= Math.cos((115 * Math.PI / 180) / 2);
     const kind = foe?.guarding && facing ? 'guard' : steelStrength(foe?.steel, serverNow) >= 0.15 ? 'steel' : 'body';
     const point = { x: met.at.x + met.normal.x * STEEL_RAM.reach * 0.5, y: Math.max(met.at.y, target.position.y) + 1.15, z: met.at.z + met.normal.z * STEEL_RAM.reach * 0.5 };
-    this.#rammed({ mine: true, strength, kind, point, direction: dash, targetPosition: target.position });
+    this.#rammed({ mine: true, bash, strength, kind, point, direction: dash, targetPosition: target.position });
   }
 
   // the knights a Steel dash of mine could meet, where I see them: the living, none just risen (as the host has it)
@@ -3389,7 +3502,7 @@ export class GameRuntime {
           this.localState.dashUntil = Math.min(this.localState.dashUntil ?? -Infinity, this.socket.serverNow());
           shoveBody(this.localState, { x: -event.direction.x * STEEL_RAM.setback, z: -event.direction.z * STEEL_RAM.setback });
         }
-        this.#rammed({ mine: true, strength: event.strength, kind, broken: event.guardBroken, point: event.point, direction: event.direction, targetPosition: this.#bodyPosition(event.targetId) });
+        this.#rammed({ mine: true, bash: event.bash, strength: event.strength, kind, broken: event.guardBroken, point: event.point, direction: event.direction, targetPosition: this.#bodyPosition(event.targetId) });
       }
       this.localRam = null;
       // (a guard braced against it: the reticle says it met, more dully than a blow; a blow says so itself)
@@ -3397,7 +3510,7 @@ export class GameRuntime {
       return;
     }
     this.#rammed({
-      mine: false, onMe: event.targetId === me, event, strength: event.strength, kind, broken: event.guardBroken,
+      mine: false, bash: event.bash, onMe: event.targetId === me, event, strength: event.strength, kind, broken: event.guardBroken,
       point: event.point, direction: event.direction, targetPosition: this.#bodyPosition(event.targetId),
     });
   }
@@ -3428,9 +3541,9 @@ export class GameRuntime {
     if (!paired && blow.amount >= 8 && blow.health > 0) this.#sayMoment(blow.victimId, hurt);
   }
 
-  #rammed({ mine, onMe = false, event = null, strength, kind, broken = false, point, direction, targetPosition }) {
+  #rammed({ mine, onMe = false, event = null, bash = false, strength, kind, broken = false, point, direction, targetPosition }) {
     const heard = mine ? 'rammer' : onMe ? 'victim' : 'near';
-    this.#play(steelRamRecipe(Math.random, { strength, kind, broken, heard }), mine || onMe ? null : point, mine || onMe ? 1 : 0.95);
+    this.#play(bash ? shieldBashRecipe(Math.random, { kind }) : steelRamRecipe(Math.random, { strength, kind, broken, heard }), mine || onMe ? null : point, mine || onMe ? 1 : 0.95);
     // the dust kicked from under them: only with their feet on the ground
     const ground = targetPosition && this.activeWorld ? surfaceHeightAt(targetPosition.x, targetPosition.z, targetPosition.y + 0.3, this.activeWorld) : null;
     const feet = targetPosition && ground !== null && Math.abs(targetPosition.y - ground) < 0.08 ? { x: targetPosition.x, y: ground, z: targetPosition.z } : null;
@@ -3441,7 +3554,7 @@ export class GameRuntime {
       this.weapon.hitstop(0.06, 0.85);
       this.cameraKick = Math.max(this.cameraKick, 0.06 + 0.06 * strength);
       this.effects.steelSparksInView(direction, strength);
-      this.steelFlashAt = this.socket.serverNow();
+      if (bash) this.weapon.shieldStruck(); else this.steelFlashAt = this.socket.serverNow();
       return;
     }
     if (!onMe) return;
@@ -4297,7 +4410,7 @@ export class GameRuntime {
     }
     const isRiposteParry = parry && (event.technique === 'rigid_riposte' || this.latestSnapshot?.players?.find((p) => p.id === event.defenderId)?.swordTechnique?.id === 'rigid_riposte');
     if (parry && event.automatic) this.#automaticParry(event);
-    const recipe = isRiposteParry ? rigidRiposteParryRecipe() : parry ? parryRecipe() : heavy ? guardBreakRecipe() : blockRecipe();
+    const recipe = isRiposteParry ? rigidRiposteParryRecipe() : event.shield ? shieldHitRecipe(Math.random, { share: this.#shieldShare(event.defenderId), heavy: (event.impacts ?? 1) > 1 }) : parry ? parryRecipe() : heavy ? guardBreakRecipe() : blockRecipe();
     const involved = event.attackerId === me || event.defenderId === me;
     if (!event.ram) this.#play(recipe, involved ? null : point, involved ? 1 : 0.8);
     // a Sundering blow lands on a guard as two: CLANG-CLANG, the weight of it under both
@@ -5133,7 +5246,7 @@ export class GameRuntime {
           ? oneHitChargeIntent(wanted)
         : bracing
           ? { ...wanted, forward: wanted.forward * bracing.startupMove, right: wanted.right * bracing.startupMove, jump: false, sprint: false }
-          : crawlingProne(this.localAuth, serverNow) ? crawlIntent(wanted)
+          : crawlingOnly(this.localAuth, serverNow) ? crawlIntent(wanted)
           : whirl ? { ...wanted, sprint: false, crouch: false } : wanted;
       // ground an enemy's Sunder has torn, under my feet: no sprint while I stand on it (the host's word for it)
       const torn = Boolean(this.localAuth.tornGround);
@@ -5157,7 +5270,7 @@ export class GameRuntime {
         grounded: this.localState.grounded,
         stamina: this.localAuth.guardStamina,
         sprinting: this.localState.sprinting,
-        blocked: freelyCharging || Boolean(this.localAuth?.operatingRamId) || reeling || torn || combatBlocksSprint(this.localAuth, serverNow, {
+        blocked: freelyCharging || shieldGait(this.localAuth).noSprint || Boolean(this.localAuth?.operatingRamId) || reeling || torn || combatBlocksSprint(this.localAuth, serverNow, {
           guarding: this.input.guardHeld || this.weapon.guard,
           attacking: this.input.attackHeld || this.weapon.attackHeld,
           casting: this.weapon.castUntil > timeSec || this.localAuth.castEndsAt > serverNow,
@@ -5170,7 +5283,7 @@ export class GameRuntime {
       const fallSpeed = -this.localState.velocity.y;
       // a chill slows my own steps exactly as the server slows them (it thaws on the same clock)
       this.localState.speedScale = (this.localAuth?.restlessCarrying?.length?0.65:1)*chillScale(this.localAuth.chill, serverNow)
-        *frostSlowScale(this.localAuth.oneHitFrostSlow, serverNow); // (a Disaster's frost, as deep as the room says it is)
+        *frostSlowScale(this.localAuth.oneHitFrostSlow, serverNow)*shieldGait({ ...this.localAuth, guarding: this.weapon.guard }).pace; // (a Disaster's frost, as deep as the room says it is)
       // (a Steel dash under way: where it sets off from this step, to see whom it meets)
       const ramFrom = this.localRam?.armed && serverNow < (this.localState.dashUntil ?? -Infinity) ? { ...this.localState.position } : null;
       if (this.latestSnapshot?.objective) {
@@ -5182,6 +5295,10 @@ export class GameRuntime {
             : this.activeWorld;
         this.activeWorld = structureWorld(phase, this.latestSnapshot.structures);
       }
+      // (every pavise set down is a wall here too, as the host has it)
+      if (this.activeWorld) this.activeWorld = standingShields(this, this.activeWorld, this.latestSnapshot?.players ?? []);
+      this.localState.canSlide = shieldGait(this.localAuth).canSlide;
+      const wasSliding = Boolean(this.localState.slide);
       if ((this.localAuth?.operatingBallistaId||this.localAuth?.operatingRamId||this.localAuth?.operatingFightFlightId)) {
         this.localState.velocity = this.localAuth?.operatingRamId?{...this.localAuth.velocity}:{ x: 0, y: 0, z: 0 };
         this.localState.sprinting = false;
@@ -5214,6 +5331,7 @@ export class GameRuntime {
         if(this.localState.restlessCarrying)
           constrainRestlessCarry(this.localState,beforeCarry,this.movementWorld,this.input.yaw);
       }
+      if (this.localState.slide && !wasSliding) { this.weapon.setGuard(false); this.#play(shieldSlideRecipe(), null, 0.8); }
       if (ramFrom) this.#foretellRam(ramFrom, serverNow);
       if (this.localRam?.armed && serverNow >= (this.localState.dashUntil ?? -Infinity)) this.localRam = null;
       // Separation uses the host's *current* bodies, not the deliberately delayed visual shells.
@@ -5247,6 +5365,7 @@ export class GameRuntime {
       const calledAt = Math.max(steel?.calledAt ?? -Infinity, pressed ?? -Infinity);
       // (its glint runs again as a ram of mine lands, or one lands on my hardened plate: it flashes with the blow)
       const flashed = Number.isFinite(this.steelFlashAt) && serverNow - this.steelFlashAt < STEEL_RIPPLE.seconds ? serverNow - this.steelFlashAt : null;
+      this.weapon.setShield(this.localAuth, { bashing: serverNow < (this.localBashUntil ?? -Infinity), riding: Boolean(this.localState.slide) });
       this.weapon.setSteel(
         Math.max(steelStrength(steel, serverNow), pressed !== null && !steel ? 1 : 0),
         flashed ?? (Number.isFinite(calledAt) ? serverNow - calledAt : null),
@@ -5785,6 +5904,7 @@ export class GameRuntime {
     this.#mountedView(dt);
     this.#followGusts();
     this.effects.update(dt);
+    this.looseShields.update(this.latestSnapshot?.players, this.latestSnapshot?.serverTime ?? 0, this.socket.serverNow(), dt);
     this.dragOonEffects?.update(this.latestSnapshot, this.socket.serverNow(), dt, (machineId, nodeName) =>
       this.fleetRenderer?.getRenderer(machineId)?.getNodeWorldPosition?.(nodeName) ?? null, this.activeWorld);
     const disasterCharge=this.localAuth?.ultimateState;
@@ -6117,6 +6237,7 @@ export class GameRuntime {
 
   dispose() {
     this.disposed = true;
+    this.looseShields.dispose();
     if (this.pendingEffectTimers) {
       for (const timer of this.pendingEffectTimers) clearTimeout(timer);
       this.pendingEffectTimers.clear();

@@ -45,7 +45,7 @@ Ordinary arena choices are Castleward and The Ruined Keep. Greener Pastures is a
 | C | Crouch |
 | Left mouse | Sword attack / combo |
 | Right mouse / G | Guard and timed parry |
-| Q | Equipped spell or ward; ordinary cooldown gauntlet behavior is explained in How to Play |
+| Q | Equipped spell or ward, or what a carried shield does (throw it, set it down); ordinary cooldown gauntlet behavior is explained in How to Play |
 | E | Dash |
 | R | Charged ultimate |
 | Tab | Scoreboard |

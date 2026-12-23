@@ -18,7 +18,7 @@ test('the complete declared route preserves chapter identifiers and reaches the 
     'first-attack', 'first-guard', 'health-regen', 'real-duel', 'duel-constitution', 'duel-arrangement', 'duel-knockdown',
     'escape-head-start', 'false-exit', 'tattle-threat',
     'rival-escape', 'jump-obstacle', 'pursuit-banter', 'fireball', 'tattle-reveal', 'dead-end',
-    'bridge-dash', 'counterfire', 'complaint-approach', 'pride-stop', 'duel-terms',
+    'bridge-dash', 'steading-run', 'counterfire', 'complaint-approach', 'pride-stop', 'duel-terms',
     'rival-defeat', 'title-ending',
   ]);
   assert.deepEqual(TUTORIAL_BEATS, TUTORIAL_CHAPTERS.flatMap(item => item.beats));
@@ -103,7 +103,7 @@ test('gameplay phases declare genuine gates and progressively available actions'
   assert.equal(beat('well').stageCue, undefined);
 });
 
-test('only stationary rehearsal blocks; gameplay captions carry presentation timing separately', () => {
+test('only the first line waits on Continue; gameplay captions carry presentation timing separately', () => {
   const duelIndex = TUTORIAL_BEATS.findIndex(item => item.segment === 'real-duel');
   const stamina = TUTORIAL_SEGMENTS.find(item => item.id === 'stamina');
   const reactive = [...stamina.beats, ...TUTORIAL_BEATS.slice(duelIndex), ...Object.values(TUTORIAL_BRANCHES).flat()]
@@ -114,7 +114,9 @@ test('only stationary rehearsal blocks; gameplay captions carry presentation tim
     assert.equal(item.advanceOn, 'continue', item.id);
   }
   assert.equal(beat('greeting').presentation, 'blocking');
-  assert.equal(beat('say-hello').presentation, 'blocking');
+  // (nobody is made to stand and press Continue: the introductions flow, the first lessons are had on the move)
+  assert.equal(beat('say-hello').presentation, 'flowing');
+  assert.deepEqual(TUTORIAL_BEATS.filter(item => item.presentation === 'blocking').map(item => item.id), ['greeting']);
   assert.equal(beat('greeting').rehearsalSec, undefined);
   assert.equal(beat('well').rehearsalSec, 1.5);
   assert.equal(beat('true-master').rehearsalSec, 6);
@@ -190,7 +192,7 @@ test('complaint, pride and pursuit banter preserve the exact new authored arc', 
 });
 
 test('scene actions and checkpoint destinations are explicit data separate from spoken sentences', () => {
-  const allowedCheckpoints = new Set(['opening', 'introductions', 'duel', 'pursuit', 'jump', 'fireball', 'bridge', 'counterfire', 'final']);
+  const allowedCheckpoints = new Set(['opening', 'introductions', 'duel', 'pursuit', 'jump', 'fireball', 'bridge', 'steading', 'counterfire', 'final']);
   for (const segment of TUTORIAL_SEGMENTS) {
     assert.equal(segment.enabled, true);
     assert.ok(allowedCheckpoints.has(segment.scene.checkpoint), segment.id);

@@ -98,9 +98,12 @@ export function buildGreenerPasturesDecor(seed = 5713) {
         .slice(0, GREENER_ROUTE.chaseWaypoints.findIndex(point => point.id === 'bridge-takeoff') + 1)
         .map(point => [point.x, point.z])],
       [...GREENER_ROUTE.chaseWaypoints
-        .slice(GREENER_ROUTE.chaseWaypoints.findIndex(point => point.id === 'bridge-landing'))
+        .slice(GREENER_ROUTE.chaseWaypoints.findIndex(point => point.id === 'steading-exit'))
         .map(point => [point.x, point.z]), [GREENER_ROUTE.entrance.x, GREENER_ROUTE.entrance.z]],
-      [[32, -637], [-30, -637], [-68, -651], [-68, -670], [-68, -689], [-30, -701], [32, -701]],
+      // from the bridge to the farmyard's bales, and the long way round its wall
+      [[GREENER_ROUTE.waypointById['bridge-landing'].x, GREENER_ROUTE.waypointById['bridge-landing'].z], [32, GREENER_ROUTE.bridge.ravineBounds.minZ], [32, -693], [32, -705], [32, -712]],
+      [[-30, -699], [-66, -738], [-73, -770], [-62, -798], [-12, -830]],
+      [[32, -637], [-30, -637], [-68, -651], [-68, -670], [-68, -679], [-68, -689], [-30, -699], [32, -699]],
       [[-8, -191], [-22, -215], [-22, -281], [0, -290]],
       [[0, -400], [68, -298], [68, -318]],
       // the track to the apparent way out

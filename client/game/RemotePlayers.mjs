@@ -1,3 +1,5 @@
+import { HeldShield, SHIELD_RIDE, bashTurns, rideTurns, throwPose } from './shieldView.mjs';
+import { shieldInHand, shieldStance } from '../../shared/src/shield.mjs';
 import { whirlRevolution } from './techniqueMotion.mjs';
 import { aimFrame } from '../../shared/src/blade.mjs';
 import { flinchScale, landsLike, hitstopSeconds, hitstopShownAt, reboundStop } from './hitFeel.mjs';
@@ -695,7 +697,8 @@ export class RemotePlayers {
       if (!seen.has(id)) {
         this.scene.remove(shell.root);
         shell.steelSheen?.dispose();
-        shell.sunderBlade?.dispose();
+        shell.heldShield?.clear();
+      shell.sunderBlade?.dispose();
         shell.vortexBlade?.dispose();
         shell.whirlBlade?.dispose();
         shell.chivalryBlade?.dispose();
@@ -735,6 +738,9 @@ export class RemotePlayers {
   }
 
   // where an opponent is drawn right now
+  /** A knight's shield struck (seconds on the server's clock): it flashes. */
+  shieldStruck(id, at) { this.#shellOf(id)?.heldShield?.struck(at); }
+
   bodyPosition(id) {
     const shell = this.rigs.get(id);
     if (!shell) return null;
@@ -976,6 +982,13 @@ export class RemotePlayers {
     // The match is over and its last moment is what the snapshot holds: a knight caught mid-stride or mid-swing would
     // mourn, or sleep, at a run. The ending is played by bodies at rest, walking only where the scene walks them.
     if (finale) pb = atRest(pb, d.finaleWalk);
+    // with a shield on his arm it is the shield that is his Guard: the sword stays ready at his side (shieldView.mjs
+    // reads him as he is). Riding it, he is not running: his feet are on it
+    // (his shield as it is now, not as it was when the pose drawn was sent: once let go it is drawn where it has gone
+    // (LooseShields), and would be on his arm as well for a moment)
+    const nowHeld = pb.shield ? this.latestSnapshot?.players?.find((p) => p.id === pb.id)?.shield : null;
+    const carried = nowHeld ? { ...pb, shield: nowHeld } : pb;
+    if (shieldInHand(pb) && (pb.guarding || pb.slide)) pb = { ...pb, guarding: false, ...(pb.slide ? { velocity: { x: 0, y: pb.velocity?.y ?? 0, z: 0 }, sprinting: false } : {}) };
     const sleepOffset = finale?.kind === 'sundown' ? (finale.sleepOffsets?.get(actorId) ?? 0) : 0;
     const staggeredAsleep = Boolean(pb.restlessAsleep) && (finale?.kind !== 'sundown' || finaleElapsed >= sleepOffset);
     if (staggeredAsleep && !Number.isFinite(d.restlessSleepAt)) d.restlessSleepAt = serverNow;
@@ -1050,21 +1063,21 @@ export class RemotePlayers {
     }
     d.reactions = pruneReactions(d.reactions, serverNow);
 
-    // crouched: the body is lower at once (the server's word); the pose eases down to it in a moment
-    d.crouchAmount = (d.crouchAmount ?? 0) + ((state !== 'dead' && (pb.crouched || (pb.grounded && disasterHolding(pb.ultimateState))) ? 1 : 0) - (d.crouchAmount ?? 0)) * (1 - Math.exp(-dt * 14));
-    const crouch = crouchPose(d.crouchAmount, state === 'run' || state === 'sprint');
+    // low (crouched, or on his belly) and going backward, his gait runs backward; crawling any other way, he turns to it
+    const travel = Math.hypot(pb.velocity?.x ?? 0, pb.velocity?.z ?? 0) > 0.3 ? Math.atan2(-(pb.velocity?.x ?? 0), -(pb.velocity?.z ?? 0)) - (d.yaw ?? shell.root.rotation.y) : 0;
+    const crawlBack = Math.cos(travel) < -0.35;
     d.guardAmount = (d.guardAmount ?? 0) + ((pb.guarding && state !== 'stagger' && state !== 'dead' ? 1 : 0) - (d.guardAmount ?? 0)) * (1 - Math.exp(-dt * 14));
 
     d.spellHand = easeSpellHand(d.spellHand, {
       open: state === 'cast' || state === 'stagger' ? 1 : 0,
       // (and closed on a machine's controls)
-      fist: ['sprint', 'dash', 'sunder', 'vortex'].includes(state) || (pb.alive && (pb.operatingFightFlightId || pb.operatingRamId)) ? 1 : 0,
+      fist: ['sprint', 'dash', 'sunder', 'vortex'].includes(state) || shieldInHand(pb) || (pb.alive && (pb.operatingFightFlightId || pb.operatingRamId)) ? 1 : 0,
     }, dt);
     // (when he was last seen in his Guard: a chain begun straight out of it starts from the raised sword)
     if (pb.guarding) d.guardSeenAt = serverNow;
     // The chosen collapse is stable per actor; it does not affect the authority's sleep state.
     const restlessVariant = [...String(pb.id ?? id ?? '')].reduce((sum, c) => sum * 31 + c.charCodeAt(0), 0) & 1;
-    const animationPlayer = { ...pb, restlessAsleep: staggeredAsleep, castPoseStartAt: d.castPoseStartAt, castPoseReleaseAt: d.castPoseReleaseAt, castPoseUntil: d.castPoseUntil,
+    const animationPlayer = { ...pb, crawlBack, restlessAsleep: staggeredAsleep, castPoseStartAt: d.castPoseStartAt, castPoseReleaseAt: d.castPoseReleaseAt, castPoseUntil: d.castPoseUntil,
       guardSeenAt: d.guardSeenAt, restlessSleepAt: d.restlessSleepAt, restlessVariant, flagFoe };
     const drawing = Number.isFinite(pb.tutorialDrawAt) && serverNow - pb.tutorialDrawAt >= 0 && serverNow - pb.tutorialDrawAt < .7;
     const recovering = pb.alive && pb.presentationRecovery && serverNow >= pb.presentationRecovery.at && serverNow < pb.presentationRecovery.at + pb.presentationRecovery.duration;
@@ -1072,6 +1085,17 @@ export class RemotePlayers {
     const attackNow = state === 'attack' ? hitstopShownAt(serverNow, d.hitstop) : serverNow;
     const plan = resolveSpellbladeAnimationPlan({ state: drawing ? 'guard' : state, player: drawing ? {...animationPlayer,guarding:true} : animationPlayer, serverNow: attackNow, localTime });
     if (recovering) Object.assign(plan, {clip:'Idle',time:localTime,loop:true,concurrent:null,turn:0});
+    const legsClip = plan.layers?.locomotion?.clip ?? plan.clip, lowLegs = legsClip === 'Low_Crouch' || legsClip === 'Low_Creep';
+    // crouched: his own stance and step (Low_Crouch, Low_Creep) have him down already; anything else is bent to it
+    d.crouchAmount = (d.crouchAmount ?? 0) + ((state !== 'dead' && !plan.crawling && ((pb.crouched && !lowLegs) || (pb.grounded && disasterHolding(pb.ultimateState))) ? 1 : 0) - (d.crouchAmount ?? 0)) * (1 - Math.exp(-dt * 14));
+    const crouch = crouchPose(d.crouchAmount, state === 'run' || state === 'sprint');
+    // (a cut, a guard or a cast above bent legs: the back straightens over them and the head comes up)
+    d.overLow = (d.overLow ?? 0) + ((lowLegs && plan.layers ? 1 : 0) - (d.overLow ?? 0)) * (1 - Math.exp(-dt * 14));
+    if (d.overLow > 0.01) crouch.turns = [...crouch.turns, { bone: 'spine', axis: [1, 0, 0], angle: 0.52 * d.overLow }, { bone: 'head', axis: [1, 0, 0], angle: 0.08 * d.overLow }, { bone: 'upper_arm.R', axis: [1, 0, 0], angle: 0.34 * d.overLow }];
+    // (crawling, he lies along the way he goes)
+    const lie = plan.crawling ? Math.atan2(Math.sin(crawlBack ? travel + Math.PI : travel), Math.cos(crawlBack ? travel + Math.PI : travel)) : 0;
+    d.crawlTurn = (d.crawlTurn ?? 0) + (lie - (d.crawlTurn ?? 0)) * (1 - Math.exp(-dt * 9));
+    if (Math.abs(d.crawlTurn) > 1e-3) shell.root.rotation.y += d.crawlTurn;
     // Spells & Chivalry's spin: the whole knight goes round under his sword (chivalryChain.mjs); his aim does not
     // (nor does what his body makes of being turned: SecondaryMotion hears of his heading, not of the spin)
     if (plan.turn) shell.root.rotation.y += plan.turn;
@@ -1198,7 +1222,31 @@ export class RemotePlayers {
     d.airSpread = (d.airSpread ?? 0) + ((cutting ? 1 : 0) - (d.airSpread ?? 0)) * (cutting ? drift : 1 - Math.exp(-dt * 16));
     d.airLead = (d.airLead ?? 0) + ((d.airLeads ?? 1) - (d.airLead ?? 0)) * drift;
     if (d.airSpread > 0.01) plan.motion.extra = [...plan.motion.extra, ...airLegs(d.airSpread, d.airLead, d.airLoose ?? 0.5)];
+    // riding his shield: side on to the way he goes, low, the sword arm out for balance, his eyes ahead
+    d.riding = (d.riding ?? 0) + ((carried.slide && state !== 'dead' ? 1 : 0) - (d.riding ?? 0)) * (1 - Math.exp(-dt * 13));
+    if (d.riding > 0.01) {
+      shell.root.rotation.y -= SHIELD_RIDE.side * d.riding;
+      plan.motion.extra = [...plan.motion.extra, ...rideTurns(d.riding, nowMs / 1000)];
+    }
+    // a bash goes in behind the shoulder; a throw is slung out after the shield 
+    const bashing = shieldInHand(carried) && state === 'dash' && shieldStance(carried, serverNow) === 'bash' ? 1 : 0;
+    d.bashing = (d.bashing ?? 0) + (bashing - (d.bashing ?? 0)) * (1 - Math.exp(-dt * (bashing ? 34 : 14)));
+    if (d.bashing > 0.01) plan.motion.extra = [...plan.motion.extra, ...bashTurns(d.bashing)];
+    // (from when it was seen to leave him, and only out of his hand: not one lying there already as he came into view)
+    const away = carried.shield?.state === 'thrown' ? carried.shield.body?.id ?? null : null;
+    if (away !== d.shieldAway) { if (away !== null && shell.heldShield?.body) d.shieldThrownMs = nowMs; d.shieldAway = away; }
+    const thrown = free && away !== null && !pb.attackActive ? throwPose((nowMs - (d.shieldThrownMs ?? -Infinity)) / 1000) : null;
+    if (thrown) plan.motion.extra = [...plan.motion.extra, ...thrown.turns];
     shell.visualInstance?.animator?.setCharacter?.(character);
+    // the shield on his arm, where the rules have it (shieldView.mjs), and the magic arm brought to it
+    shell.visualInstance?.showSorcery?.(!pb.shield);
+    if (pb.shield || shell.heldShield) {
+      const held = shell.visualInstance?.animator?.root ?? null;
+      if (shell.heldShield && shell.heldShield.parent !== held) { shell.heldShield.clear(); shell.heldShield = null; }
+      if (held) shell.heldShield ??= new HeldShield(held);
+      const arm = shell.heldShield?.update(inHand || state === 'restless-sleep' ? { ...carried, shield: null } : carried, serverNow, dt, { pitch: shell.root.userData.pitch ?? 0, crouch: d.crouchAmount, turned: SHIELD_RIDE.side * d.riding }) ?? thrown?.arm ?? null;
+      shell.visualInstance?.animator?.setShieldArm?.(arm);
+    }
     setRemoteVisualPlan(shell, plan, dt);
     // a foot comes down where the gait clip puts it (its rate follows the knight's speed): whenever a gait carries his
     // legs, a cut, a guard or a cast on the move included (those ran on in silence)
@@ -1391,6 +1439,7 @@ export class RemotePlayers {
         shell.teamBadge = null;
       }
       shell.steelSheen?.dispose();
+      shell.heldShield?.clear();
       shell.sunderBlade?.dispose();
       shell.vortexBlade?.dispose();
       shell.chivalryBlade?.dispose();

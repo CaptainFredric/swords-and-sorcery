@@ -221,6 +221,7 @@ export async function createSpellbladeAsset({ kind = 'thirdPerson', manifestUrl 
     animator,
     sockets,
     sorceryLevel: () => sorcery.level(),
+    showSorcery: (on) => sorcery.show(on),
     materials: mutableMaterials.byName,
     sourceRevision: manifest.sourceRevision,
     motionSha256: motion?.sha256 ?? null,

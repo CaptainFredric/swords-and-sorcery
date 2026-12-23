@@ -1,4 +1,5 @@
 import { modeCall } from './modeRuntime.mjs';
+import { hurtShieldSolid } from './shieldHealth.mjs';
 // Map contract: structures name existing solidIds, a material profile and owning team.
 // Health belongs to the room. Failed collider IDs are removed from every world consumer.
 export const STRUCTURE_PROFILES = Object.freeze({
@@ -117,6 +118,8 @@ export function damageStructure(room, id, amount, attackerId, source, now, { poi
   return true;
 }
 export function damageStructureSolid(room, solid, amount, attackerId, source, now, options) {
+  // (a shield set down stands in the world like anything else: shields.mjs)
+  if (hurtShieldSolid(room, solid, amount, attackerId, source, now, options?.point)) return false;
   const def = structureForSolid(room.world, solid);
   return def ? damageStructure(room, def.id, amount, attackerId, source, now, options) : false;
 }

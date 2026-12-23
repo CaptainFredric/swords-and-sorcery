@@ -13,15 +13,15 @@ const smooth = (v) => { const t = clamp01(v); return t * t * (3 - 2 * t); };
 const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
 
 // (colours as they are meant to reach the screen: these shaders write it directly, as the game's other effects do)
-const raw = (hex) => new THREE.Color().setHex(hex, THREE.LinearSRGBColorSpace);
-const NOISE = `
+export const raw = (hex) => new THREE.Color().setHex(hex, THREE.LinearSRGBColorSpace);
+export const NOISE = `
   float h21(vec2 p){ p=fract(p*vec2(123.34,345.45)); p+=dot(p,p+34.345); return fract(p.x*p.y); }
   float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
     return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y); }
   float fbm(vec2 p){ return .6*vn(p)+.28*vn(p*2.1+7.)+.12*vn(p*4.3+13.); }
 `;
 // what is drawn covers what is behind it by `cover` (0: pure light, 1: solid), so fire reads against a bright sky
-const LAID_OVER = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, side: THREE.DoubleSide };
+export const LAID_OVER = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, side: THREE.DoubleSide };
 
 // Pieces of fire or smoke, each turned to the eye. iAt: where; iForm: width, height, seed, heat (1 fresh, 0 gone).
 const PIECE_VERTEX = `

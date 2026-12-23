@@ -3,7 +3,7 @@
 import { LANDMARKS, RING_ROAD, ROAD_LINES, STANDING_GROUND, STANDING_GROUND_HALF } from '../../shared/worlds/standingGround.mjs';
 import { edgeNextRing, edgePresentedRing } from '../../shared/src/edgeBoundary.mjs';
 
-const SIZE = 148, SPELLS = { fireball: '#e08a45', frostfire: '#8fd3e8', steel: '#d5d8d6', gale: '#86d2b3' };
+const SIZE = 148, SPELLS = { fireball: '#e08a45', frostfire: '#8fd3e8', steel: '#d5d8d6', gale: '#86d2b3', heater: '#c9a45c', pavise: '#a9824e' };
 
 /** Where a place on the ground falls on the map, 0..1 each way (north, -z, at the top). */
 export function onMap(x, z, half = STANDING_GROUND_HALF - 14) { return [0.5 + x / half / 2, 0.5 + z / half / 2]; }

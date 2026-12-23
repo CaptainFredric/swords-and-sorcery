@@ -18,6 +18,7 @@ import { preparedSpellView } from '../game/preparedSpellSelector.mjs';
 import { SPRINT } from '../../shared/src/movement.mjs';
 import { compactCombatStatusDurationMs } from '../game/combatFeedbackTiming.mjs';
 import { spellFor } from '../../shared/src/spells.mjs';
+import { shieldTileView } from './shieldTileView.mjs';
 import { steelStrength } from '../../shared/src/steel.mjs';
 import { iconSvg } from './icons.mjs';
 import { ultimateView } from './ultimateView.mjs';
@@ -637,8 +638,16 @@ export class HUD {
     const currentPrepared = prepared.spells.find((entry) => entry.current);
     const cooling = !prepared.visible && !local.preparedSpellSelected && (local.spellReadyAt ?? 0) - serverNow > 0.01 && !practice;
     this.#preparedSpells(prepared);
-    const face = `${spell.id}:${cooling ? 'fist' : 'spell'}`;
-    if (this.spell.dataset.face !== face) {
+    const shield = shieldTileView(local);
+    const face = shield ? `${spell.id}:${shield.label}` : `${spell.id}:${cooling ? 'fist' : 'spell'}`;
+    if (shield && this.spell.dataset.face !== face) {
+      this.spell.dataset.face = face;
+      this.spell.dataset.spell = spell.id;
+      this.spell.classList.toggle('fist', shield.fist);
+      say(this.spellLabel, shield.label);
+      this.spellIcon.innerHTML = iconSvg(shield.icon);
+      if (this.spellBadge) this.spellBadge.innerHTML = shield.badge ? iconSvg(shield.badge) : '';
+    } else if (this.spell.dataset.face !== face) {
       this.spell.dataset.face = face;
       this.spell.dataset.spell = spell.id;
       this.spell.classList.toggle('fist', cooling);
@@ -647,6 +656,13 @@ export class HUD {
       if (this.spellBadge) this.spellBadge.innerHTML = cooling ? iconSvg(spell.id) : '';
     }
     this.#ability(this.spell, prepared.visible ? currentPrepared?.remaining ?? 0 : Math.max(0, (local.spellReadyAt ?? 0) - serverNow), spell.cooldownSec);
+    if (shield) {
+      // (no cooldown: the tile empties as the shield is worn away)
+      say(this.spell.querySelector('strong'), shield.status);
+      this.spell.style.setProperty('--cooldown', String(1 - shield.share));
+      this.spell.classList.toggle('ready', !shield.fist);
+    }
+    this.spell.classList.toggle('shield-low', Boolean(shield && !shield.fist && shield.share < 0.35));
     this.spell.classList.toggle('prepared-current', prepared.visible);
     this.spell.classList.toggle('preselect', prepared.phase === 'startup');
     // Flight to the Valkyrie uses the very same configurable E binding, not
@@ -1889,6 +1905,7 @@ export class HUD {
       if (marker.name === 'PASSAGE') {
         if (marker.passageKind === 'bridge') label = 'BRIDGE CROSSING';
         else if (marker.passageKind === 'lane') label = 'MILL LANE';
+        else if (marker.passageKind === 'roofs') label = 'UP TO THE ROOFS';
         else label = 'GATEWAY TO RIVAL';
       }
       nameEl.textContent = label;

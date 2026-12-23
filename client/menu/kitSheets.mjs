@@ -11,6 +11,7 @@
 
 import { SWORD_STRIKE_TIMES } from '../../shared/src/combat.mjs';
 import { SPELLS } from '../../shared/src/spells.mjs';
+import { SHIELD_THROW } from '../../shared/src/shield.mjs';
 import { SWORD_TECHNIQUE_CONTRACTS } from '../../shared/src/swordTechniqueContracts.mjs';
 import { DISASTER_CLIPS, resolveSpellbladeAnimationPlan, swordTechniqueAnimationPlan } from '../game/spellbladeAnimationPlan.mjs';
 import { armoryPose } from './armoryPreview.mjs';
@@ -340,6 +341,97 @@ const disaster = Object.freeze({
   framing: framing(DIS.seconds, [[-0.4, 1.2], [5.8, 1.2]], { rise: 1.7, aim: 1.2 }),
 });
 
+// --- the shields -----------------------------------------------------------------------------------------------------
+// The heater: thrown at the first, taken up again where it fell, raised against the second's cut and then put through
+// him. (`shield`: on his arm, how he holds it; `loose`: out in the world, where it is and how fast it is going.)
+const HTR = Object.freeze({ toss: 0.62, land: 1.42, taken: 1.95, raise: 2.1, blow: 2.72, dash: 3.2, ram: 3.31, back: 3.95, home: 5.35, seconds: 5.95 });
+const HTR_MET = 5.0, HTR_FELL = 2.6, HTR_STOOD = 1.6, HTR_OUT = 2.75;
+const HTR_HIT = HTR.toss + (HTR_MET - 0.5) / SHIELD_THROW.speed;
+const guarded = (since) => (t) => resolveSpellbladeAnimationPlan({ state: 'guard', player: { alive: true, guarding: true, guardStartedAt: since, velocity: { x: 0, y: 0, z: 0 }, grounded: true }, serverNow: t, localTime: t });
+const heaterGuard = guarded(HTR.raise);
+function heaterLoose(t) {
+  if (t < HTR.toss || t >= HTR.taken) return null;
+  const body = (mode, along, y, on, up) => { const [x, z] = onLine(along), [vx, vz] = onLine(on); return { mode, position: [x, y, z], velocity: [vx, up, vz] }; };
+  if (t < HTR_HIT) return body('flying', 0.5 + (t - HTR.toss) * SHIELD_THROW.speed, 1.5 - 0.3 * between(t, HTR.toss, HTR_HIT), SHIELD_THROW.speed, 0);
+  if (t >= HTR.land) return body('resting', HTR_FELL, 0, 0, 0);
+  // it comes back off him end over end, and drops
+  const over = HTR.land - HTR_HIT, u = (t - HTR_HIT) / over, rise = 2.6;
+  const g = (2 * (1.2 + rise * over)) / (over * over);
+  return body('falling', HTR_MET + (HTR_FELL - HTR_MET) * u, Math.max(0, 1.2 + rise * over * u - 0.5 * g * (over * u) ** 2), (HTR_FELL - HTR_MET) / over, rise - g * over * u);
+}
+const heater = Object.freeze({
+  id: 'heater', duration: HTR.seconds, palmLight: { color: 0x8fd3ff, intensity: 0.35 }, level: 1.45, beats: HTR,
+  hero(t) {
+    const loose = heaterLoose(t), stance = t >= HTR.dash && t < HTR.dash + 0.45 ? 'bash' : t >= HTR.raise && t < HTR.back - 0.15 ? 'raised' : 'low';
+    const shield = { kind: 'heater', stance, loose, thrownAt: HTR.toss };
+    if (t >= HTR.back) return hero({ ...walkBack(t, HTR.back, HTR.home, HTR_OUT), shield });
+    const going = t > HTR.land - 0.3 && t < HTR.taken;
+    const at = keyed([[HTR.land - 0.3, 0], [HTR.taken, HTR_STOOD], [HTR.dash, HTR_STOOD], [HTR.dash + 0.24, HTR_OUT]], t);
+    return hero({
+      plan: going ? { clip: 'Walk', time: t - HTR.land, loop: true, rate: 1.2 } : stance === 'bash' ? { clip: 'Dash', time: t - HTR.dash, loop: false } : stance === 'raised' ? heaterGuard(t) : idle(t),
+      turn: turning(t, 98, 99), shield, ...stood(at),
+      // (down to it, as it is taken up)
+      crouch: 0.34 * keyed([[HTR.taken - 0.3, 0], [HTR.taken, 1], [HTR.taken + 0.3, 0]], t),
+      reactions: t >= HTR.blow && t < HTR.dash ? [{ kind: 'block', at: HTR.blow, push: { x: -LINE[0], z: -LINE[1] }, strength: 0.6 }] : [],
+    });
+  },
+  rivals: [
+    rival({
+      path: [[0.1, 0, 7.4], [HTR_HIT, 0.1, 5.4]], blows: [HTR_HIT], dies: HTR_HIT,
+      thrown: { at: HTR_HIT, over: 0.6, x: 0.9, z: 7.0, lift: 0.6 },
+    }),
+    rival({
+      from: 1.0, path: [[1.0, -0.5, 8.4], [HTR.blow - SWORD_STRIKE_TIMES[0], 0, HTR_STOOD + 1.75]],
+      clips: [[0, 'Idle', { loop: true }], [HTR.blow - SWORD_STRIKE_TIMES[0], 'Slash_1'], [HTR.blow + 0.02, 'Stagger', { rate: 0.8 }]],
+      blows: [HTR.ram], dies: HTR.ram, thrown: { at: HTR.ram, over: 0.7, x: -0.3, z: 6.6, lift: 0.9 },
+    }),
+  ],
+  cues: [
+    { at: 0, type: 'shieldTaken' },
+    { at: HTR.toss, type: 'shieldThrow' },
+    { at: HTR_HIT, type: 'shieldStruck', rival: 0 },
+    { at: HTR.land, type: 'shieldTaken', down: true },
+    { at: HTR.taken, type: 'shieldTaken' },
+    { at: HTR.blow - 0.2, type: 'swing', by: 1 },
+    { at: HTR.blow, type: 'shieldHit', rival: 1 },
+    { at: HTR.dash, type: 'dash' },
+    { at: HTR.ram, type: 'shieldStruck', rival: 1, bash: true },
+  ],
+  framing: framing(HTR.seconds, [[0, 0.8], [6.3, 0.8]]),
+});
+
+// The pavise: brought round from his back against one Fireball; set down, and the next met from behind it with his
+// hands free; then taken up again.
+const PAV = Object.freeze({ raise: 0.75, first: 1.75, plant: 2.35, second: 3.35, taken: 4.05, home: 4.75, seconds: 5.2 });
+const PAV_FAR = 5.6, PAV_PLACE = 0.95;
+const pavFlight = (PAV_FAR - 0.6 - PAV_PLACE) / SPELLS.fireball.speed;
+const paviseGuard = guarded(PAV.raise);
+const pavise = Object.freeze({
+  id: 'pavise', duration: PAV.seconds, palmLight: { color: 0x8fd3ff, intensity: 0.35 }, level: 1.45, beats: PAV,
+  hero(t) {
+    const standing = t >= PAV.plant && t < PAV.taken, [x, z] = onLine(PAV_PLACE);
+    const raised = t >= PAV.raise && t < PAV.plant || t >= PAV.taken && t < PAV.taken + 0.3;
+    return hero({
+      plan: raised && t < PAV.plant ? paviseGuard(t) : idle(t), turn: turning(t, PAV.home - 0.35, PAV.home + 0.35),
+      crouch: 0.5 * keyed([[PAV.plant, 0], [PAV.plant + 0.35, 1], [PAV.taken - 0.25, 1], [PAV.taken + 0.2, 0]], t),
+      shield: { kind: 'pavise', stance: raised ? 'raised' : 'low', loose: standing ? { mode: 'planted', position: [x, 0, z], velocity: [0, 0, 0] } : null, thrownAt: null },
+      reactions: t >= PAV.first && t < PAV.plant ? [{ kind: 'block', at: PAV.first, push: { x: -LINE[0], z: -LINE[1] }, strength: 0.7 }] : [],
+    });
+  },
+  rivals: [throwing(rival({ path: [[0.1, 0, 7.4], [0.9, 0, PAV_FAR]] }), [[PAV.first - pavFlight, SPELLS.fireball.gatherSec], [PAV.second - pavFlight, SPELLS.fireball.gatherSec]])],
+  cues: [
+    { at: 0, type: 'shieldTaken' },
+    { at: PAV.first - pavFlight, type: 'shoot', spell: 'fireball', by: 0, to: point(PAV_PLACE + 0.1, 1.05) },
+    { at: PAV.first, type: 'shieldHit', rival: 0, heavy: true },
+    { at: PAV.plant, type: 'shieldTaken', down: true },
+    { at: PAV.second - pavFlight, type: 'shoot', spell: 'fireball', by: 0, to: point(PAV_PLACE + 0.15, 0.95) },
+    { at: PAV.second, type: 'shieldHit', rival: 0, heavy: true },
+    { at: PAV.taken, type: 'shieldTaken' },
+  ],
+  framing: framing(PAV.seconds, [[0, 0.9], [5.8, 0.8]]),
+});
+
 export const KIT_SHEETS = Object.freeze({
+  heater, pavise,
   rigid_riposte: riposte, whirl_wind: corners, fireball, frostfire, gale, steel, coreflagration, line_of_conduct: conduct, one_hit_of_wonders: disaster,
 });

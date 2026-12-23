@@ -8,7 +8,7 @@ export const SORCERY_LIFT = Object.freeze(new THREE.Vector3(0, 0.075, 0.012));
 
 // Palm-local shards are presentation only. They never enter the character GLB.
 export function createSorceryVolume(socket) {
-  if (!socket) return { update() {}, level: () => 0, dispose() {} };
+  if (!socket) return { update() {}, show() {}, level: () => 0, dispose() {} };
   const root = new THREE.Group();
   root.name = 'SpellbladePalmSorcery';
   root.position.copy(SORCERY_LIFT);
@@ -59,6 +59,8 @@ export function createSorceryVolume(socket) {
       });
     },
     level: () => level,
+    /** on: whether this hand has a spell in it at all (one that took a shield instead has none: no shards in its fist). */
+    show(on) { root.visible = on; },
     dispose() {
       root.removeFromParent();
       geometry.dispose();

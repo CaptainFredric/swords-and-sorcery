@@ -1,5 +1,6 @@
 import { combatActionPolicy } from '../../shared/src/combatActionPolicy.mjs';
 import { spellFor } from '../../shared/src/spells.mjs';
+import { disasterOver } from './disasterShown.mjs';
 import { chainPresentation } from './swordChainPresentation.mjs';
 
 export const CAST_RELEASE_PHASE = 0.6;
@@ -10,7 +11,7 @@ export function resolveSpellbladeState(player, serverNow, castPoseUntil = 0, cas
   // a Blazing Vortex (lit, or spinning): the knight is the spin
   if (player.ultimateState?.id === 'vortex') return 'vortex';
   // The elemental Disaster is a single committed sword stroke, not idle locomotion.
-  if (player.ultimateState?.id === 'one_hit_of_wonders') return 'one-hit';
+  if (player.ultimateState?.id === 'one_hit_of_wonders' && !disasterOver(player, serverNow)) return 'one-hit';
   // bracing into Sunder: the sword going up overhead, from the moment its key is pressed
   if (player.ultimateState?.id === 'sunder' && player.ultimateState.phase === 'startup' && serverNow < (player.ultimateState.commitAt ?? -Infinity)) return 'brace';
   if (combatActionPolicy(player, serverNow).concurrent && player.attackActive) return 'attack';

@@ -3,7 +3,8 @@
 
 import { SWORD_TECHNIQUE_CONTRACTS } from '../../shared/src/swordTechniqueContracts.mjs';
 import { GAME } from '../../shared/src/combat.mjs';
-import { SPELLS } from '../../shared/src/spells.mjs';
+import { SPELLS, isCast } from '../../shared/src/spells.mjs';
+import { SHIELDS, SHIELD_BASH, SHIELD_THROW } from '../../shared/src/shield.mjs';
 import { STEEL } from '../../shared/src/steel.mjs';
 import { STEEL_RAM } from '../../shared/src/steelRam.mjs';
 import { ULTIMATES } from '../../shared/src/ultimates.mjs';
@@ -70,6 +71,17 @@ const SPELL_WORDS = Object.freeze({
     facts: (s) => `${STEEL_RAM.damage} ram damage · heavy shove & Balance · ${STEEL.fullSec}s full strength · ${STEEL.fadeSec}s fade · ${s.cooldownSec}s cooldown`,
     lore: 'Hardened plate has made the Spellblade unusually confident about running into people.',
   },
+  // the shields: no spell, but carried in the spell's place (shared/src/shield.mjs)
+  heater: {
+    line: 'A shield on your sorcery arm. Whatever strikes it does not strike you. Guard raises it in front; Dash bashes with it; the spell key throws it. Crouch out of a Sprint to ride it along the ground. Broken, it is gone until your next life.',
+    facts: () => `${SHIELDS.heater.health} health · ${SHIELD_BASH.damage} bash · ${SHIELD_THROW.damage} throw · gauntlet key Sheathes it in Steel · no attacking while it is raised`,
+    lore: 'The Spellblade has discovered an object that can be hit on their behalf.',
+  },
+  pavise: {
+    line: 'A shield the size of a door, carried on your back. Guard brings it round to cover nearly all of you. The spell key sets it down as cover for anyone, and takes it up again. Too heavy to Sprint with.',
+    facts: () => `${SHIELDS.pavise.health} health · covers allies when set down · gauntlet key Sheathes it in Steel · no Sprint`,
+    lore: 'Most knights leave the wall behind when they leave the castle.',
+  },
 });
 
 // and each ultimate (player-facing category: MASTERSTROKE)
@@ -107,6 +119,8 @@ export const ARMORY_SUMMARIES = Object.freeze({
   gale:'Shove foes, bend projectiles, or launch yourself with wind.',
   steel:'Harden your armor and turn your Dash into a battering ram.',
   line_of_conduct:'Strike with lightning; leave a conductive line in its wake.',
+  heater:'Raise it, bash with it, throw it, ride it. It breaks before you do.',
+  pavise:'Carry a wall. Set it down and stand behind it.',
   sunder:'Turn sword strikes into earth-shattering slams that break through Guard.',
   vortex:'Become a whirling storm of steel and flame. Favor either as you fight.',
   chivalry:'Combine swordplay and sorcery without restraint. Wield three spells.',
@@ -166,7 +180,7 @@ export function preparedArmoryView(starting, ids) {
   const prepared = normalizePreparedSpells(starting, ids);
   return prepared.map((id, slot) => {
     const others = prepared.filter((_, i) => i !== slot);
-    const choices = Object.keys(SPELLS).filter((spell) => spell === id || !others.includes(spell));
+    const choices = Object.keys(SPELLS).filter((spell) => isCast(spell) && (spell === id || !others.includes(spell)));
     const at = choices.indexOf(id);
     const fixed = id === starting || choices.length < 2;
     return {

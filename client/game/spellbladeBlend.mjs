@@ -20,6 +20,9 @@ const BLEND_IN_SECONDS = Object.freeze({
   Run: 0.22,
   Sprint: 0.2,
   Idle: 0.24,
+  Low_Crouch: 0.2,
+  Low_Creep: 0.2,
+  AllNatural_Crawl_Loop: 0.12,
 });
 
 export function blendSeconds(fromClip, toClip) {

@@ -43,6 +43,10 @@ import { readyPracticeUltimate, configurePracticeOneHit, configurePracticeDragOo
 // Spellblades and does with what they send. The same shapes either way, so the client cannot tell who is hosting
 // except by asking.
 
+const shieldView = ({ kind, health, state, readyAt, steel, body, brokenAt }) => ({ kind, health, state, readyAt,
+  ...(steel ? { steel: { calledAt: steel.calledAt, fullUntil: steel.fullUntil, struck: Boolean(steel.struck) } } : {}),
+  ...(brokenAt && state === 'broken' ? { brokenAt } : {}),
+  ...(body ? { body: { id: body.id, mode: body.mode, position: { ...body.position }, yaw: body.yaw, ...(body.velocity ? { velocity: { ...body.velocity } } : {}) } } : {}) });
 import { tryCastSpell, castPreparedSpell, selectPreparedSpell, beginAttack, cancelAttack, endAttack, pressButton, setGuard, tryCastOrGauntlet, tryDash, tryGauntletStrike, tryUltimate, releaseOneHitCharge, detonateOneHitWave, fireOneHitWave, applyDamage, killPlayer } from './combat.mjs';
 // Medescision (the Practice lab carriage, medescision; a match keeps its own in medescisions)
 import { serializeMedescision, serializeMedescisions, medescisionAction, medescisionById, medescisionOperate, hasMedescision, mountMedescision, medescisionsOf, applyLeftUnspearedExertion } from './medescision.mjs';
@@ -468,6 +472,10 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
       dashReadyAt: p.dashReadyAt,
       dashUntil: p.dashUntil,
       ...(p.dashFlip ? { dashFlip: true } : {}),
+      ...(p.dashBash ? { dashBash: true, dashCarry: p.dashCarry ?? 1 } : {}),
+      // the shield in the spell's place, wherever it is (shared/src/shield.mjs), and riding it
+      ...(p.shield ? { shield: shieldView(p.shield), shieldSteelReadyAt: p.shieldSteelReadyAt ?? 0 } : {}),
+      ...(p.slide ? { slide: { ...p.slide } } : {}),
       // the Practice Yard's recast gates (practiceRecast.mjs): the real cooldowns above are shown as they are
       practiceGate: p.practiceGate ?? null,
       staggerUntil: p.staggerUntil,
@@ -497,6 +505,7 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
       ultimateState: p.ultimateState ? {
         id: p.ultimateState.id, phase: p.ultimateState.phase, commitAt: p.ultimateState.commitAt, until: p.ultimateState.until,
         ...(p.ultimateState.gag ? { gag: p.ultimateState.gag } : {}),
+        ...(p.ultimateState.crouched ? { crouched: true } : {}),
         ...(p.ultimateState.oneHit ? { oneHit: { ...p.ultimateState.oneHit, tiers: { ...p.ultimateState.oneHit.tiers } } } : {}),
         ...(Number.isFinite(p.ultimateState.teleportHoldAt) ? { teleportHoldAt: p.ultimateState.teleportHoldAt } : {}),
         ...(p.ultimateState.groundRelease ? { groundRelease: {...p.ultimateState.groundRelease} } : {}),

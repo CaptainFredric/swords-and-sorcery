@@ -62,7 +62,7 @@ export const CONDITIONS = Object.freeze({
 
 /** The book's shelves, in order. Each holds groups; Siege Machinery's are the machines. `icon`: icons.mjs. */
 export const SHELVES = Object.freeze([
-  { id: 'sword', title: 'Death by the Sword', icon: 'attack', groups: [['blade', 'The Sword'], ['remarks', 'Rare Remarks'], ['gauntlet', 'The Gauntlet'], ['sunder', 'Sunder All That Rusts'], ['chivalry', 'Spells & Chivalry']] },
+  { id: 'sword', title: 'Death by the Sword', icon: 'attack', groups: [['blade', 'The Sword'], ['remarks', 'Rare Remarks'], ['gauntlet', 'The Gauntlet'], ['shield', 'The Shield'], ['sunder', 'Sunder All That Rusts'], ['chivalry', 'Spells & Chivalry']] },
   { id: 'elements', title: 'Death by the Elements', icon: 'fireball', groups: [['fire', 'Fire'], ['frost', 'Frost'], ['gale', 'Gale'], ['steel', 'Steel'], ['lightning', 'Lightning'], ['vortex', 'Blazing Vortex']] },
   { id: 'disasters', title: 'All-Natural Disasters', icon: 'one_hit_of_wonders', groups: [['natural', 'Natural Causes'], ['disaster', 'All-Natural Disaster']] },
   { id: 'siege', title: 'Death by Siege Machinery', icon: 'siegeSkill', nested: true, groups: [['fist', 'SO-FIST-ICATION', 'ram'], ['bibye', 'BI-BYE-LLISTA', 'heavyBolt'], ['flight', 'FIGHT-AND-FLIGHT', 'flightDash'], ['medescision', 'MEDESCISION', 'medHarpoon'], ['dragoon', 'DRAG-OON', 'desolationSpray']] },
@@ -85,7 +85,7 @@ const rule = (id, spec, lines = []) => Object.freeze({
 
 // What a sword and the ordinary spells do becomes a show of mastery while Spells & Chivalry is active. Machines and
 // other ultimates keep their own identity.
-const HAND_WEAPONS = ['sword', 'ram', 'gauntlet', 'fireball', 'burn', 'frostfire', 'gale', 'coreflagration', 'line_of_conduct'];
+const HAND_WEAPONS = ['sword', 'ram', 'gauntlet', 'shield_bash', 'shield_throw', 'shield_slide', 'fireball', 'burn', 'frostfire', 'gale', 'coreflagration', 'line_of_conduct'];
 
 /** Lines with their own odds, tried before the overkill and losing-streak jokes. `needs`: a condition; `odds`: 0..1. */
 export const ASIDES = Object.freeze([
@@ -275,6 +275,12 @@ export const RULES = Object.freeze([
     ['away', '{k} blew {v} away'], ['winded', '{v} became winded after {k\'s} antics'], ['proportion', '{k} blew that way out of proportion']]),
   rule('abyss.credited', { sources: ['abyss'], kind: 'abyss', shelf: 'misadventure/abyss', when: 'Knocked, blown or thrown into the abyss by somebody.' }, [
     ['sent', '{k} sent {v} into the abyss'], ['courtesy', '{v} attained a grounded perspective, courtesy of {k}.'], ['grounded', '{k} grounded {v}.'], ['kingdom', 'And {v} ran off to King-don\'t-come-back']]),
+  rule('shield.bash', { sources: ['shield_bash'], shelf: 'sword/shield', when: 'Bashed with a shield.' }, [
+    ['door', '{k} shut the door on {v}'], ['defended', '{k} defended themselves at {v}'], ['offence', '{v} learned that the best offence is a good shield']]),
+  rule('shield.throw', { sources: ['shield_throw'], shelf: 'sword/shield', when: 'Struck by a thrown shield.' }, [
+    ['caught', '{v} caught {k\'s} shield'], ['disarmed', '{k} disarmed themselves at {v}'], ['delivered', '{k} had a shield delivered to {v}']]),
+  rule('shield.slide', { sources: ['shield_slide'], shelf: 'sword/shield', when: 'Run down by a knight riding a shield.' }, [
+    ['sledge', '{k} went sledging through {v}'], ['way', '{v} did not get out of {k\'s} way']]),
   rule('gauntlet', { sources: ['gauntlet'], shelf: 'sword/gauntlet', when: 'Killed with the gauntlet.' }, [['low', '{k} laid {v} low with a gauntlet']]),
   rule('lightning', { sources: ['line_of_conduct'], kind: 'fire', shelf: 'elements/lightning', when: 'Killed by Line of Conduct.' }, [
     ['conducted', '{k} conducted {v} out of the battle'], ['stunned', '{v} saw a stunning display.'], ['fork', '{v} stuck a fork in the wrong place.'], ['shocking', '{v} displayed shocking conduct'],

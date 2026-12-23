@@ -67,7 +67,9 @@ test('the extended landscape and destination follow the shared route contract', 
   assert.ok(decor.destination.sign.width >= 12);
   const toPathPoint = ({ x, z }) => [x, z];
   assert.deepEqual(decor.paths[0].at(-1), toPathPoint(GREENER_ROUTE.bridge.dashStart));
-  assert.deepEqual(decor.paths[1][0], toPathPoint(GREENER_ROUTE.bridge.dashLanding));
+  // (the road out of the farmyard begins past its wall; the one into it, at the bridge's landing)
+  assert.deepEqual(decor.paths[1][0], toPathPoint(GREENER_ROUTE.waypointById['steading-exit']));
+  assert.ok(decor.paths.some(path => String(path[0]) === String(toPathPoint(GREENER_ROUTE.bridge.dashLanding)) && String(path.at(-2)) === String(toPathPoint(GREENER_ROUTE.waypointById['steading-entry']))));
   assert.deepEqual(decor.paths[1].at(-2), toPathPoint(GREENER_ROUTE.finalStand));
   assert.deepEqual(decor.paths[1].at(-1), toPathPoint(GREENER_ROUTE.entrance));
   assert.ok(decor.forest.some(tree => tree.z < GREENER_ROUTE.finalStand.z));

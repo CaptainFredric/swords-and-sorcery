@@ -135,3 +135,18 @@ test('the clip does what it says on the shipped knight: nothing through the floo
   for (const t of [0, CRAWL.duration]) { const pose = localPose(model, [{ clip: CRAWL.clip, time: t, weight: 1 }]);
     for (const b of ['pelvis', 'chest', 'hand.R', 'hand.L', 'foot.L', 'foot.R']) { const i = model.byName.get(b); assert.ok(Math.abs(pose[i].r.reduce((s, v, c) => s + v * idle[i].r[c], 0)) > 0.9999, `${b} at ${t}`); } }
 });
+
+test('crouching as it begins, or a moment after, he nearly always goes down for it; and as he arrives by Lightning', () => {
+  let down = 0, late = 0, tooLate = 0; const n = 60;
+  for (let i = 0; i < n; i++) {
+    const at = 9 + i * 0.137, one = fixture(); one.caster.input.crouch = true;
+    tryUltimate(one.room, 'caster', at); down += one.caster.ultimateState.gag === 'crawl';
+    const two = fixture(); tryUltimate(two.room, 'caster', at); const first = two.caster.ultimateState.gag;
+    steps(two.room, at, at + 0.1); two.caster.input.crouch = true; steps(two.room, at + 0.1, at + 0.19); late += two.caster.ultimateState.gag === 'crawl';
+    if (!first) { const three = fixture(); tryUltimate(three.room, 'caster', at); steps(three.room, at, at + 0.4); three.caster.input.crouch = true; steps(three.room, at + 0.4, at + 0.6); tooLate += three.caster.ultimateState.gag === 'crawl'; }
+  }
+  assert.ok(down / n > 0.75 && down < n + 1, `${down} of ${n}`); assert.equal(late, down); assert.equal(tooLate, 0);
+  const arrive = (i, crouched) => lightningArrivalGag({ id: `p${i}` }, { commitAt: 20 + i, teleportHoldAt: 19 + i, preparedTiers: { lightning: 2 }, crouched });
+  assert.ok(Array.from({ length: 100 }, (_, i) => arrive(i, true)).filter((g) => g === 'crawl').length > 75);
+  assert.ok(Array.from({ length: 100 }, (_, i) => arrive(i, false)).filter(Boolean).length < 40);
+});

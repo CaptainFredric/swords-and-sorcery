@@ -266,7 +266,12 @@ export function sorceryLevel(clip, time, duration) {
   return 1 - t * t * (3 - 2 * t);             // settles back to the ember
 }
 
-export const GAIT_CLIPS = Object.freeze(new Set(['Walk', 'Run', 'Sprint']));
+export const GAIT_CLIPS = Object.freeze(new Set(['Walk', 'Run', 'Sprint', 'Low_Creep', 'AllNatural_Crawl_Loop']));
+
+// The low gaits (tools/assets/build-low-gaits.mjs): how long a cycle is, and how far what is on the ground goes back
+// under him in each half of it. So each is authored for `speed`, and played faster or slower as he goes.
+const lowGait = (duration, stride) => Object.freeze({ duration, stride, speed: stride / (duration / 2) });
+export const LOW_GAITS = Object.freeze({ Low_Creep: lowGait(0.52, 0.96), AllNatural_Crawl_Loop: lowGait(0.5, 0.62) });
 
 // A crouched knight (third person): the knees bent deep (the animator keeps the feet planted), the back leaning in, the
 // head up to look ahead, and both arms carried forward so the sword stays clear of the ground. `amount` 0..1 eases in

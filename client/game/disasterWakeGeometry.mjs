@@ -3,6 +3,8 @@
 // are supplied by the simulation and are never expanded by these particles.
 import * as THREE from 'three';
 import {galeFrostWakeRadius} from '../../shared/src/oneHitTrail.mjs';
+import {LAID_OVER, NOISE, raw} from '../worlds/fireKit.mjs';
+import {crystalGeometry, crystalMaterial} from './elementKit.mjs';
 import {wakePathFrames,wakeSamplePath,wakeTubeVertices} from './disasterWakeGeometryData.mjs';
 
 const TAU=Math.PI*2;
@@ -23,31 +25,39 @@ export function wakeTubeGeometry(points,radius,sides=10){
   if(coords.length){
     geometry.setAttribute('position',new THREE.Float32BufferAttribute(coords,3));
     geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));
+    // (which way is out, from the middle of each ring: the shader softens the outline by it)
+    const out=new Float32Array(coords.length),ring=sides+1;
+    for(let i=0;i<coords.length/3;i+=ring){
+      const middle=[0,1,2].map(k=>{let sum=0;for(let j=0;j<sides;j++)sum+=coords[(i+j)*3+k];return sum/sides;});
+      for(let j=0;j<ring;j++)for(let k=0;k<3;k++)out[(i+j)*3+k]=(coords[(i+j)*3+k]-middle[k])/radius;
+    }
+    geometry.setAttribute('normal',new THREE.BufferAttribute(out,3));
     geometry.setIndex(faces);
     geometry.computeBoundingSphere();
   }
   return geometry;
 }
 function shellMaterial(element){
-  // Longitudinal turbulence runs over the curved surface itself.
-  return new THREE.ShaderMaterial({
+  // Air running along the curved surface itself: long torn streaks, thickest where the tube turns away from the eye.
+  return new THREE.ShaderMaterial({ ...LAID_OVER,
     uniforms:{uTime:{value:0},uStrength:{value:1},
-      uColor:{value:new THREE.Color(COLORS[element])},
-      uOpacity:{value:OPACITY[element]},
+      uColor:{value:raw(COLORS[element])},
+      uOpacity:{value:OPACITY[element]*(element==='frost'?6.5:4.6)},
       uFlow:{value:element==='steel'?.45:element==='frost'?.8:1.25}},
-    vertexShader:'varying vec2 vWake; void main(){vWake=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
-    fragmentShader:[
-      'uniform float uTime,uStrength,uOpacity,uFlow;',
-      'uniform vec3 uColor; varying vec2 vWake;',
-      'void main(){',
-      'float eddy=sin(vWake.x*47.0-uTime*uFlow*3.2+sin(vWake.y*18.85+uTime*uFlow)*1.7);',
-      'float striation=pow(max(0.0,sin(vWake.x*96.0-uTime*uFlow*5.0+vWake.y*25.13)),4.0);',
-      'float breath=0.52+0.18*eddy+0.30*striation;',
-      'gl_FragColor=vec4(uColor,uOpacity*uStrength*breath);',
-      '}'
-    ].join('\n'),
-    transparent:true,side:THREE.DoubleSide,depthWrite:false,
-    blending:THREE.AdditiveBlending,
+    vertexShader:'varying vec2 vWake; varying vec3 vEye,vOut; void main(){vWake=uv;vOut=normalMatrix*normal;vec4 v=modelViewMatrix*vec4(position,1.0);vEye=v.xyz;gl_Position=projectionMatrix*v;}',
+    fragmentShader:`
+      uniform float uTime,uStrength,uOpacity,uFlow; uniform vec3 uColor; varying vec2 vWake; varying vec3 vEye,vOut;
+      ${NOISE}
+      void main(){
+        float rim=1.-abs(dot(normalize(vOut),normalize(vEye)));
+        float turn=vWake.y*${TAU.toFixed(5)}+vWake.x*7.-uTime*uFlow; vec2 round_=vec2(cos(turn),sin(turn));
+        float streak=smoothstep(.45,.85,vn(vec2(round_.x*3.2,round_.y*3.2+vWake.x*9.-uTime*uFlow*2.2)));
+        float torn=fbm(round_*1.6+vec2(vWake.x*13.-uTime*uFlow*1.4,0.));
+        float ends=smoothstep(0.,.07,vWake.x)*(1.-smoothstep(.93,1.,vWake.x))*(1.-smoothstep(.34,.69,rim));
+        float a=uOpacity*uStrength*ends*(streak*.9+torn*torn*.8)*smoothstep(.4,1.6,length(vEye));
+        if(a<.005) discard;
+        gl_FragColor=vec4(mix(uColor,vec3(1.),streak*.3)*a,a*.75);
+      }`,
   });
 }
 function moteMaterial(element){
@@ -103,21 +113,47 @@ function makeArcs(){
   arcs.frustumCulled=false;
   return arcs;
 }
+// Splinters of ice left hanging along it, turning slowly, that shrink as the trail does.
+const HUNG=36,hung=new THREE.Object3D();
+function makeIce(){
+  const ice=new THREE.InstancedMesh(crystalGeometry().clone(),crystalMaterial(),HUNG);
+  ice.name='ice hanging in the trail';ice.frustumCulled=false;
+  ice.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  return ice;
+}
+function stepIce(ice,path,radius,time,weight){
+  for(let i=0;i<HUNG;i++){
+    const frame=wakeSamplePath(path,(i+.2+.6*random(i,71))/HUNG),long=(.2+.4*random(i,72)**2)*Math.min(1,weight*1.6);
+    if(!frame)continue;
+    const at=[0,0,0];put(at,0,frame,random(i,73)*TAU+time*.25,radius*(.2+.62*random(i,74)));
+    hung.position.set(at[0],at[1],at[2]);
+    hung.rotation.set(random(i,75)*TAU+time*.6,random(i,76)*TAU,time*(random(i,77)-.5));
+    hung.scale.set(long*.4,Math.max(1e-4,long),long*.4);hung.updateMatrix();
+    ice.setMatrixAt(i,hung.matrix);
+  }
+  ice.instanceMatrix.needsUpdate=true;ice.visible=weight>.005;
+}
 export function makeWakeVisual(tiers={}){
   const root=new THREE.Group();
-  root.name='Full Gale + Frost suspended elemental corridor';
+  root.name='suspended elemental trail (Gale + Frost wave, or Lightning + Frost step)';
   const elements=['gale','frost','fire','lightning','steel']
-    .filter(e=>e==='gale'||e==='frost'||(tiers[e]??0)>=1);
+    .filter(e=>e==='frost'||(tiers[e]??0)>=1);
+  // (however many there are, it is one trail: each gives way a little, or five of them together are only white)
+  const share=1/(1+.75*(elements.length-2));
   const layers=[];
   for(const element of elements){
     const mesh=new THREE.Mesh(new THREE.BufferGeometry(),shellMaterial(element));
     mesh.name=element+' curved wake core';
     mesh.frustumCulled=false;
     const motes=makeMotes(element),arcs=element==='lightning'?makeArcs():null;
+    mesh.material.uniforms.uOpacity.value*=share;
+    motes.material.uniforms.uColor.value.multiplyScalar(share);
     root.add(mesh,motes);
     if(arcs)root.add(arcs);
     layers.push({element,mesh,motes,arcs});
   }
+  root.userData.ice=makeIce();
+  root.add(root.userData.ice);
   root.userData.wakeLayers=layers;
   root.userData.wakeTrack=[];
   root.userData.wakeRadius=NaN;
@@ -198,6 +234,8 @@ export function updateWakeVisual(root,field,strength,time=0){
     }
   }
   const path=root.userData.wakePath;
+  if(valid&&path?.frames.length>1)stepIce(root.userData.ice,path,radius,time,weight);
+  else root.userData.ice.visible=false;
   for(const layer of root.userData.wakeLayers){
     const {mesh}=layer;
     mesh.material.uniforms.uTime.value=time;
