@@ -3763,6 +3763,8 @@ const SOUNDTRACK_CHOICES = [
   { value: 'battle', label: 'Steel at the Gate' },
   { value: 'march', label: 'The Keep Holds' },
   { value: 'vigil', label: "Sunderer's Vigil" },
+  { value: 'drums', label: 'Drums of Iron' },
+  { value: 'siege', label: 'Iron Against Stone' },
   { value: 'hall', label: 'Castleward Hall' },
 ];
 

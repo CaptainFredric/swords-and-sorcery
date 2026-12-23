@@ -11,13 +11,24 @@ function envelope(param, start, end, { attack, release, level }) {
   param.linearRampToValueAtTime(0.0001, Math.max(hold + 0.01, end));
 }
 
-function handle(ctx, sources, amp, end) {
+function handle(ctx, sources, amp, end, nodes = []) {
+  let freed = false;
+  const disconnect = () => {
+    if (freed) return;
+    freed = true;
+    for (const s of sources) { try { s.disconnect(); } catch { /* already gone */ } }
+    for (const n of nodes) { try { n.disconnect(); } catch { /* already gone */ } }
+    try { amp.disconnect(); } catch { /* already gone */ }
+  };
+  const sentinel = sources[sources.length - 1];
+  if (sentinel) sentinel.onended = disconnect;
   return {
     end,
     stop(at = ctx.currentTime) {
-      amp.gain.cancelScheduledValues(at);
-      amp.gain.setTargetAtTime(0.0001, at, 0.25);
-      for (const source of sources) { try { source.stop(at + 1.2); } catch { /* already stopped */ } }
+      const t = Math.max(ctx.currentTime, at);
+      amp.gain.cancelScheduledValues(t);
+      amp.gain.setTargetAtTime(0.0001, t, 0.25);
+      for (const source of sources) { try { source.stop(t + 1.2); } catch { /* already stopped */ } }
     },
   };
 }
@@ -56,7 +67,7 @@ export function drone(ctx, dest, { freq, start, duration, gain = 0.1, bright = 1
     sources.push(osc);
   }
   tone.connect(amp).connect(dest);
-  return handle(ctx, sources, amp, end);
+  return handle(ctx, sources, amp, end, [tone]);
 }
 
 // the mouth shape of the choir: an open "ah" rounding toward "oh"
@@ -79,19 +90,29 @@ export function choir(ctx, dest, { freqs, start, duration, gain = 0.06, attack =
   }
   amp.connect(dest);
   const sources = [];
+  const lfo = ctx.createOscillator();
+  lfo.frequency.value = 4.9 + Math.random() * 0.7;
+  const vibrato = ctx.createGain();
+  vibrato.gain.setValueAtTime(0, start);
+  vibrato.gain.linearRampToValueAtTime(6, start + 1.0);
+  lfo.connect(vibrato);
+  lfo.start(start);
+  lfo.stop(end + 0.05);
+  sources.push(lfo);
+  const extra = [mouth, vibrato];
   for (const freq of freqs) {
     for (const detune of [-7, 0, 7]) {
       const osc = ctx.createOscillator();
       osc.type = 'sawtooth';
       osc.frequency.value = freq * cents(detune);
-      sources.push(wander(ctx, osc.detune, { rate: 4.6 + Math.random() * 1.2, depth: 6, start, end, delay: 0.6 }));
+      vibrato.connect(osc.detune);
       osc.connect(mouth);
       osc.start(start);
       osc.stop(end + 0.05);
       sources.push(osc);
     }
   }
-  return handle(ctx, sources, amp, end);
+  return handle(ctx, sources, amp, end, extra);
 }
 
 /** A wooden flute: a soft hollow tone with breath at the front of each note and a late vibrato. */
@@ -103,6 +124,7 @@ export function flute(ctx, dest, { freq, start, duration, gain = 0.12, noise }) 
   tone.type = 'lowpass';
   tone.frequency.value = Math.min(9000, freq * 4);
   const sources = [];
+  const extra = [tone];
   for (const [type, ratio, level] of [['triangle', 1, 1], ['sine', 2, 0.18]]) {
     const osc = ctx.createOscillator();
     osc.type = type;
@@ -115,6 +137,7 @@ export function flute(ctx, dest, { freq, start, duration, gain = 0.12, noise }) 
     osc.start(start);
     osc.stop(end + 0.05);
     sources.push(osc);
+    extra.push(partial);
   }
   if (noise) {
     const breath = ctx.createBufferSource();
@@ -134,9 +157,10 @@ export function flute(ctx, dest, { freq, start, duration, gain = 0.12, noise }) 
     breath.start(start, Math.random() * 0.5);
     breath.stop(end + 0.05);
     sources.push(breath);
+    extra.push(band, puff);
   }
   tone.connect(amp).connect(dest);
-  return handle(ctx, sources, amp, end);
+  return handle(ctx, sources, amp, end, extra);
 }
 
 /** A horn: brassy sawtooths whose filter opens on the attack, with a scoop up into the note. */
@@ -163,7 +187,7 @@ export function horn(ctx, dest, { freq, start, duration, gain = 0.09 }) {
     sources.push(osc);
   }
   tone.connect(amp).connect(dest);
-  return handle(ctx, sources, amp, end);
+  return handle(ctx, sources, amp, end, [tone]);
 }
 
 /**
@@ -194,12 +218,27 @@ export function strings(ctx, dest, { freqs, start, duration, gain = 0.03, swell 
   floor.type = 'highpass';
   floor.frequency.value = 90;
   const sources = [];
+  const lfos = [5.1, 5.8].map((base) => {
+    const lfo = ctx.createOscillator();
+    lfo.frequency.value = base + Math.random() * 0.35;
+    const depth = ctx.createGain();
+    depth.gain.setValueAtTime(0, start);
+    depth.gain.linearRampToValueAtTime(7, start + 0.65);
+    lfo.connect(depth);
+    lfo.start(start);
+    lfo.stop(end + 0.05);
+    sources.push(lfo);
+    return depth;
+  });
+  const extra = [body, floor, ...lfos];
+  let idx = 0;
   for (const freq of [].concat(freqs)) {
-    for (const [detune, rate] of [[-9, 5.1], [2, 5.6], [11, 6.0]]) {
+    for (const detune of [-9, 2, 11]) {
       const osc = ctx.createOscillator();
       osc.type = 'sawtooth';
       osc.frequency.value = freq * cents(detune);
-      sources.push(wander(ctx, osc.detune, { rate: rate + Math.random() * 0.3, depth: 7, start, end, delay: 0.25 }));
+      lfos[idx % lfos.length].connect(osc.detune);
+      idx += 1;
       osc.connect(body);
       osc.start(start);
       osc.stop(end + 0.05);
@@ -222,7 +261,8 @@ export function strings(ctx, dest, { freqs, start, duration, gain = 0.03, swell 
     rosin.start(start, Math.random() * 0.5);
     rosin.stop(start + 0.4);
     sources.push(rosin);
+    extra.push(band, bite);
   }
   body.connect(floor).connect(amp).connect(dest);
-  return handle(ctx, sources, amp, end);
+  return handle(ctx, sources, amp, end, extra);
 }

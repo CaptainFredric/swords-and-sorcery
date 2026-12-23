@@ -495,7 +495,7 @@ function* drumsSection(section, { melody = null, choir = false, stringsOn = fals
       events.push(...lineEvents(line[i], 'horn', { vel: 0.86, layer: section === 'B' ? 2 : 1, pan: 0.12 }));
       if (section === 'B') events.push(...lineEvents(line[i], 'horn', { vel: 0.55, layer: 2, octave: -1, pan: -0.22 }));
     }
-    if (choir) events.push({ inst: 'choir', midi: CHORDS[chord].choir, beat: 0, beats: DRUMS.beatsPerBar + 0.5, vel: 1.05, layer: 2, pan: 0 });
+    if (choir) events.push({ inst: 'choir', midi: CHORDS[chord].choir, beat: 0, beats: DRUMS.beatsPerBar + 0.5, vel: 1.05, layer: 2, pan: 0, attack: 0.45, release: 0.7 });
     if (stringsOn) events.push({ inst: 'strings', midi: CHORDS[chord].choir, beat: 0, beats: 3.9, vel: 0.7, layer: 2, swell: 0.5, release: 0.55, from: 0.2, pan: 0.1 });
     yield { piece: 'drums', section, index: i, chord, events };
   }
@@ -549,7 +549,7 @@ function* siegeSection(section, { melody = null, fluteOn = false, choir = false,
       events.push(...lineEvents(line[i], 'horn', { vel: 0.86, layer: 1, octave: -1, pan: -0.15 }));
       if (fluteOn) events.push(...lineEvents(line[i], 'flute', { vel: 0.8, layer: 1, pan: 0.22 }));
     }
-    if (choir) events.push({ inst: 'choir', midi: CHORDS[chord].choir, beat: 0, beats: SIEGE.beatsPerBar + 0.5, vel: 1.05, layer: 2, pan: 0 });
+    if (choir) events.push({ inst: 'choir', midi: CHORDS[chord].choir, beat: 0, beats: SIEGE.beatsPerBar + 0.5, vel: 1.05, layer: 2, pan: 0, attack: 0.45, release: 0.7 });
     if (stringsOn) events.push({ inst: 'strings', midi: CHORDS[chord].choir, beat: 0, beats: 3.9, vel: 0.78, layer: 2, swell: 0.45, release: 0.55, from: 0.22, pan: 0.12 });
     yield { piece: 'siege', section, index: i, chord, events };
   }

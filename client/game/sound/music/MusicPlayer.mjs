@@ -6,7 +6,7 @@ import { anvilHit, frameDrum, jingles, kettleDrum, pluck, warDrum } from './inst
 import { midiToFreq, PIECES, STINGERS } from './score.mjs';
 import { choir, drone, flute, horn, strings } from './voices.mjs';
 
-const LOOKAHEAD = 0.6;
+const LOOKAHEAD = 1.2;
 const TICK_MS = 100;
 
 // how loud each instrument sits in the mix (the music bus is the overall level)
@@ -78,7 +78,9 @@ export class MusicPlayer {
       const note = this.#note(bus, event, start + event.beat * beat, event.beats * beat, []);
       end = Math.max(end, note ?? start);
     }
-    setTimeout(() => { try { bus.disconnect(); } catch { /* gone */ } }, (end - ctx.currentTime + 5) * 1000);
+    if (!this.engine.offline) {
+      setTimeout(() => this.#disconnectBus(bus), Math.max(0, (end - ctx.currentTime + 5) * 1000));
+    }
   }
 
   #bus(hallSend, name = 'music') {
@@ -88,7 +90,16 @@ export class MusicPlayer {
     const send = ctx.createGain();
     send.gain.value = hallSend;
     bus.connect(send).connect(this.engine.hall);
+    bus._panners = new Map();
+    bus._send = send;
     return bus;
+  }
+
+  #disconnectBus(bus) {
+    try { bus._panners?.forEach((p) => { try { p.disconnect(); } catch { /* gone */ } }); } catch { /* gone */ }
+    bus._panners?.clear?.();
+    try { bus._send?.disconnect(); } catch { /* gone */ }
+    try { bus.disconnect(); } catch { /* gone */ }
   }
 
   #sync() {
@@ -99,6 +110,9 @@ export class MusicPlayer {
     this.cue = want ? this.#start(want) : null;
     if (this.cue && !this.timer && !this.engine.offline) {
       this.timer = setInterval(() => this.scheduleUntil(this.engine.now + LOOKAHEAD), TICK_MS);
+    } else if (!this.cue && this.timer) {
+      clearInterval(this.timer);
+      this.timer = null;
     }
   }
 
@@ -118,14 +132,20 @@ export class MusicPlayer {
     cue.bus.gain.setTargetAtTime(0.0001, now, seconds / 4);
     for (const voice of cue.voices) voice.stop(now + seconds);
     cue.bars = null;
-    if (!this.engine.offline) setTimeout(() => { try { cue.bus.disconnect(); } catch { /* gone */ } }, (seconds + 2) * 1000);
+    if (!this.engine.offline) setTimeout(() => this.#disconnectBus(cue.bus), (seconds + 2) * 1000);
   }
 
   /** Put every bar that starts before `time` on the clock (the timer calls this; so does a demo render). */
   scheduleUntil(time) {
     const cue = this.cue;
-    if (!cue?.bars) return;
+    if (!cue?.bars || !this.engine.running) return;
     const beat = 60 / cue.piece.bpm;
+    const barSec = cue.piece.beatsPerBar * beat;
+    // After a stall, hidden tab, or slow sample warm-up, jump cleanly onto the clock
+    // instead of dumping multiple stale bars on top of each other at currentTime.
+    if (!this.engine.offline && cue.nextBarAt < this.engine.now - barSec) {
+      cue.nextBarAt = this.engine.now + 0.05;
+    }
     while (cue.nextBarAt < time) {
       this.intensity = this.pendingIntensity;
       const bar = cue.bars.next().value;
@@ -135,7 +155,7 @@ export class MusicPlayer {
         const human = DRUMS.has(event.inst) || PLUCKED.has(event.inst) ? (this.rand() - 0.5) * 0.012 : 0;
         this.#note(cue.bus, event, cue.nextBarAt + event.beat * beat + human, event.beats * beat, cue.voices);
       }
-      cue.nextBarAt += cue.piece.beatsPerBar * beat;
+      cue.nextBarAt += barSec;
       // forget voices that have finished
       cue.voices = cue.voices.filter((voice) => voice.end > this.engine.now);
     }
@@ -148,6 +168,7 @@ export class MusicPlayer {
     const level = (this.levels[event.inst] ?? 0) * (event.vel ?? 1);
     const humanVel = PLUCKED.has(event.inst) || DRUMS.has(event.inst) ? 0.92 + this.rand() * 0.16 : 1;
     if (!(level > 0)) return start;
+    const safeStart = Math.max(ctx.currentTime, start);
     const panned = this.#panner(dest, event.pan ?? 0);
     if (PLUCKED.has(event.inst) || DRUMS.has(event.inst)) {
       const buffer = this.#sample(event.inst, event.midi);
@@ -158,32 +179,42 @@ export class MusicPlayer {
       const amp = ctx.createGain();
       amp.gain.value = level * humanVel;
       source.connect(amp).connect(panned);
-      source.start(Math.max(ctx.currentTime, start));
-      return start + (Number.isFinite(buffer?.duration) ? buffer.duration : 0);
+      source.onended = () => {
+        try { source.disconnect(); } catch { /* gone */ }
+        try { amp.disconnect(); } catch { /* gone */ }
+      };
+      source.start(safeStart);
+      return safeStart + (Number.isFinite(buffer?.duration) ? buffer.duration : 0);
     }
     const freq = Array.isArray(event.midi) ? event.midi.map(midiToFreq) : midiToFreq(event.midi);
     let voice = null;
-    if (event.inst === 'drone') voice = drone(ctx, panned, { freq, start, duration, gain: level, attack: event.attack ?? 2.5, release: event.release ?? 3 });
-    else if (event.inst === 'choir') voice = choir(ctx, panned, { freqs: [].concat(freq), start, duration, gain: level, attack: event.attack ?? 1.4, release: event.release ?? 1.8 });
-    else if (event.inst === 'flute') voice = flute(ctx, panned, { freq, start, duration, gain: level, noise: engine.noise });
-    else if (event.inst === 'horn') voice = horn(ctx, panned, { freq, start, duration, gain: level });
-    else if (event.inst === 'strings') voice = strings(ctx, panned, { freqs: [].concat(freq), start, duration, gain: level,
+    if (event.inst === 'drone') voice = drone(ctx, panned, { freq, start: safeStart, duration, gain: level, attack: event.attack ?? 2.5, release: event.release ?? 3 });
+    else if (event.inst === 'choir') voice = choir(ctx, panned, { freqs: [].concat(freq), start: safeStart, duration, gain: level, attack: event.attack ?? 1.4, release: event.release ?? 1.8 });
+    else if (event.inst === 'flute') voice = flute(ctx, panned, { freq, start: safeStart, duration, gain: level, noise: engine.noise });
+    else if (event.inst === 'horn') voice = horn(ctx, panned, { freq, start: safeStart, duration, gain: level });
+    else if (event.inst === 'strings') voice = strings(ctx, panned, { freqs: [].concat(freq), start: safeStart, duration, gain: level,
       swell: event.swell ?? 0.8, release: event.release ?? 0.8, from: event.from ?? 0.04, noise: engine.noise });
     if (voice) voices.push(voice);
-    return voice?.end ?? start;
+    return voice?.end ?? safeStart;
   }
 
   #panner(dest, pan) {
     const ctx = this.engine.ctx;
     if (!pan || !ctx.createStereoPanner) return dest;
+    // Pool panners per bus (quantized to 0.05) instead of leaking one StereoPannerNode per note forever.
+    const key = Math.round(Math.max(-1, Math.min(1, pan)) * 20) / 20;
+    if (key === 0) return dest;
+    const pool = dest._panners;
+    if (pool?.has(key)) return pool.get(key);
     const panner = ctx.createStereoPanner();
-    panner.pan.value = pan;
+    panner.pan.value = key;
     panner.connect(dest);
+    pool?.set(key, panner);
     return panner;
   }
 
-  // plucked notes (one take each) and drum hits (a few takes) are rendered once and reused. At 24 kHz: nothing in them
-  // sits above 12 kHz, and it halves the memory and the work (the jingles keep the full rate for their shimmer)
+  // plucked notes (one take each) and drum hits (a couple takes) are rendered once and reused. At 24 kHz: nothing in them
+  // sits above 12 kHz, and it halves the memory and the work (only the jingles keep the full rate for their shimmer)
   #sample(inst, midi) {
     const key = (PLUCKED.has(inst) || PITCHED_DRUMS.has(inst)) ? `${inst}:${midi}` : inst;
     let takes = this.samples.get(key);
@@ -191,9 +222,9 @@ export class MusicPlayer {
       takes = [];
       this.samples.set(key, takes);
     }
-    const wanted = (PLUCKED.has(inst) || PITCHED_DRUMS.has(inst)) ? 1 : 3;
+    const wanted = (PLUCKED.has(inst) || PITCHED_DRUMS.has(inst) || inst === 'anvil') ? 1 : 2;
     if (takes.length < wanted) {
-      const sampleRate = (inst === 'jingle' || inst === 'anvil') ? this.engine.ctx.sampleRate : Math.min(this.engine.ctx.sampleRate, 24000);
+      const sampleRate = inst === 'jingle' ? this.engine.ctx.sampleRate : Math.min(this.engine.ctx.sampleRate, 24000);
       let data;
       if (PLUCKED.has(inst)) data = pluck(midiToFreq(midi), { sampleRate, instrument: inst, rand: this.rand });
       else if (inst === 'war') data = warDrum({ sampleRate, rand: this.rand });
