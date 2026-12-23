@@ -481,6 +481,7 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
       // the shield in the spell's place, wherever it is (shared/src/shield.mjs), and riding it
       ...(p.shield ? { shield: shieldView(p.shield), shieldSteelReadyAt: p.shieldSteelReadyAt ?? 0 } : {}),
       ...(p.looseSword ? { looseSword: looseSwordView(p.looseSword) } : {}),
+      ...(p.weatheredBlade && p.weatheredBlade.spent < 5 ? { weatheredBlade: { until: p.weatheredBlade.until, spent: p.weatheredBlade.spent } } : {}),
       ...(p.slide ? { slide: { ...p.slide } } : {}),
       // the Practice Yard's recast gates (practiceRecast.mjs): the real cooldowns above are shown as they are
       practiceGate: p.practiceGate ?? null,

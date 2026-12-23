@@ -171,3 +171,21 @@ test('Spells & Chivalry without the sword is fists too, faster and harder: a pre
   const blows = g.log.filter((e) => e.type === 'gauntletStrike');
   assert.ok(blows.length >= 3 && blows.every((e) => e.chivalry), `${blows.length}`);
 });
+
+test('a Guard with no blade in it stops a blow, and some of it comes through; a parry, a sword or a shield lets none', () => {
+  const met = ({ bare = true, held = true, foeSpell = 'fireball', health = 100 } = {}) => {
+    const g = duel({ d: 1.9, spell: foeSpell });
+    if (bare) g.a.looseSword = { state: 'lost', backAt: 1e9, body: null };
+    g.a.health = health;
+    if (held) { setGuard(g.room, 'a', true, g.at.now); g.run(0.6); }
+    beginAttack(g.room, 'b', g.at.now);
+    g.run(1.2, () => { if (!held && !g.a.guarding && g.room.players.get('b').attackActive) setGuard(g.room, 'a', true, g.at.now); });
+    return g;
+  };
+  const bruised = met(), lost = 100 - bruised.a.health, blows = bruised.count('block');
+  assert.ok(blows >= 1 && lost >= 5 * blows && lost <= 8 * blows, `${lost} over ${blows}`);
+  assert.equal(bruised.find('damage').guarded, true);
+  assert.equal(met({ bare: false }).a.health, 100);
+  assert.equal(met({ foeSpell: 'heater' }).a.health, 100);
+  assert.equal(Math.round(met({ health: 3 }).a.health), 1, 'never his last');
+});

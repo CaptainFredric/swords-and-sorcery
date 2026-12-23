@@ -20,7 +20,7 @@ import { hurtShield } from './shieldHealth.mjs';
 import { firstMet, worldMet } from './shields.mjs';
 import { riposteShelters, whirlWards } from './swordTechnique.mjs';
 import { interruptSwordTechnique } from './swordTechniqueLive.mjs';
-import { applyDamage, interruptHitActions, isInGuardCone, staggerBy } from './combat.mjs';
+import { applyDamage, bruiseThroughBracers, interruptHitActions, isInGuardCone, staggerBy } from './combat.mjs';
 
 const chest = (player) => ({ x: player.position.x, y: player.position.y + postureOf(player).center, z: player.position.z });
 const unit = (v) => { const n = Math.hypot(v.x, v.y, v.z) || 1; return { x: v.x / n, y: v.y / n, z: v.z / n }; };
@@ -242,6 +242,7 @@ function strike(room, player, body, met, nowSec) {
     else target.guardStamina = Math.max(0, target.guardStamina - force.guardStamina);
     target.lastGuardDrainAt = nowSec;
     if (target.guardStamina <= 0) target.guarding = false;
+    if (!parried && !warded) bruiseThroughBracers(room, player.id, target, force.damage, 'sword_throw', nowSec, { ultimate });
     if (!parried) { shoveBody(target, { x: way.x / flat * 1.2, z: way.z / flat * 1.2 }); staggerBy(room, target, heavy * STAGGER.gain.blocked, nowSec, player.id); }
     say(parried ? 'parry' : 'guard');
     return void glance(room, player, body, met, nowSec, 'metal');
