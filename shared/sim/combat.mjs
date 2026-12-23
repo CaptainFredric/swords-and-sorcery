@@ -49,6 +49,8 @@ import { combatActionPolicy, combatBlocksSprint } from '../src/combatActionPolic
 import { dashPlan } from '../src/dashFlip.mjs';
 import { SHIELD_BASH, blastOpen, bodyPoint, isShield, plateCrossed, platePlaced, shieldGait, shieldInHand } from '../src/shield.mjs';
 import { hurtShield } from './shieldHealth.mjs';
+import { SWORD_THROW, fistHand, swordInHand } from '../src/thrownSword.mjs';
+import { earnSword, pullSword, stepThrownSwords, takeSword } from './thrownSword.mjs';
 import { platesUp, sheatheShield, shieldedWorld, stepShields, syncShield, useShield } from './shields.mjs';
 import { vortexBladeGuards } from '../src/vortexGuard.mjs';
 import { heldActions } from '../src/heldActions.mjs';
@@ -74,7 +76,7 @@ import { CRAWL, crawlIntent, crawlWindup, crawlingOnly, crawlingProne } from '..
 import { findSwordWorldHit, resolvePlayerWorld, segmentAabbHit, surfaceHeightAt } from '../src/collision.mjs';
 import { BLADE, aimFrame, aimQuality, bladeDirection, bladeTouches, evaluateBladeHeatmap, offAimDegrees, strikeBlade, sweepBlade } from '../src/blade.mjs';
 import { stepLiveSwordTechnique, interruptSwordTechnique } from './swordTechniqueLive.mjs';
-import { techniqueInterception, whirlWards } from './swordTechnique.mjs';
+import { riposteShelters, techniqueInterception, whirlWards } from './swordTechnique.mjs';
 import { SWORD_TECHNIQUE_CONTRACTS, galeWhirlLiftSpeed } from '../src/swordTechniqueContracts.mjs';
 import { MOVEMENT, SPRINT, launchBody, movePlayer, resolveSprint, shoveBody, tryStartDash } from '../src/movement.mjs';
 import { separatePlayers } from '../src/separation.mjs';
@@ -157,7 +159,8 @@ function resolveTechniqueContact(room,attacker,action,contact,nowSec){
     x:attacker.position.x-defender.position.x,z:attacker.position.z-defender.position.z});
   // (two Whirls, or a Whirl met by a Riposte: the defender's own turning blade may be in the way)
   const warded=whirlWards(defender,attacker.position,nowSec);
-  const onShield=automatic?null:shieldMet(defender,defender,
+  const sheltered=!automatic&&!warded&&riposteShelters(defender,attacker.position,nowSec);
+  const onShield=automatic||sheltered?null:shieldMet(defender,defender,
     {x:attacker.position.x,y:attacker.position.y+postureOf(attacker).eye,z:attacker.position.z},contact.point,nowSec,BLADE.radius);
   if(onShield){
     hurtShield(room,defender,contract.damage.clean*(contract.weight??1),{by:attacker.id,source:'sword',point:onShield,nowSec,ultimate:true});
@@ -165,17 +168,17 @@ function resolveTechniqueContact(room,attacker,action,contact,nowSec){
     staggerBy(room,defender,STAGGER.gain.sword*(contract.weight??1)*STAGGER.gain.blocked,nowSec,attacker.id);
     return;
   }
-  if(automatic||warded||swordGuards(defender,attacker,nowSec)){
+  if(automatic||warded||sheltered||swordGuards(defender,attacker,nowSec)){
     const guardResult=resolveSwordVsGuard({
-      guarding:true,guardAgeMs:automatic?0:warded?Infinity:(nowSec-defender.guardStartedAt)*1000,
-      stamina:defender.guardStamina,profile:guardProfile(defender.knightClass),pressure:contract.weight??1,
+      guarding:true,guardAgeMs:automatic||sheltered?0:warded?Infinity:(nowSec-defender.guardStartedAt)*1000,
+      stamina:defender.guardStamina,profile:guardProfile(defender.knightClass),pressure:(contract.weight??1)*guardWear(defender),
     });
     defender.guardStamina=guardResult.staminaAfter;
     if(automatic&&guardResult.kind==='parry')payAutomaticParry(defender,nowSec);
     defender.lastGuardDrainAt=nowSec;
     if(guardResult.kind==='parry'){
       defender.parries+=1;
-      gainProwess(room,defender,PROWESS.parry);
+      if(!sheltered)gainProwess(room,defender,PROWESS.parry);
       attacker.staggerUntil=Math.max(attacker.staggerUntil??-Infinity,
         nowSec+GAME.parryStaggerMs/1000);
       interruptSwordTechnique(attacker,nowSec,'parried');
@@ -268,7 +271,9 @@ function resetAtSpawn(player, spawn, nowSec, room) {
   player.chill = null;
   player.tailwind = null;
   player.steel = null;
-  // a new life, a new shield
+  // a new life, a new shield, and his sword again
+  player.looseSword = null;
+  player.fists = null;
   player.shield = null;
   player.slide = null;
   player.slideFrom = null;
@@ -446,6 +451,8 @@ export function beginAttack(room, playerId, nowSec) {
     player.attackHeld = true;
     return false;
   }
+  // with his sword out of his hand he fights with what is left: his fists, one blow after another while it is held
+  if (!swordInHand(player)) return tryGauntletStrike(room, playerId, nowSec, nowSec, { bare: true });
   player.attackHeld = true;
   // a fresh press: a chain begins, or (mid-chain, or still recovering from one) its next strike is asked for; one
   // made before a let-go chain ended carries that chain on
@@ -516,6 +523,12 @@ export function setGuard(room, playerId, guarding, nowSec, { auto = false } = {}
     || ultimateStartup(player, nowSec) || vortexing(player, nowSec) ||
       (player.ultimateState?.id==='one_hit_of_wonders' && player.ultimateState.phase==='active'))) return false;
   if (player.guarding === Boolean(guarding)) return true;
+  // (thought better of: a throw still being drawn back is put down for the Guard, and costs nothing)
+  if (guarding && player.swordTechnique?.contract?.kind === 'throw' && player.swordTechnique.phase !== 'recovery' && !combatActionPolicy(player, nowSec).concurrent) {
+    player.swordTechnique = null;
+    player.swordTechniqueHeld = false;
+    room.events.push({ type: 'swordTechniqueEnded', playerId, id: 'to_the_point', cancelled: true, at: nowSec });
+  }
   if (guarding && player.slide) return false;
   player.guarding = Boolean(guarding);
   if (guarding) {
@@ -808,7 +821,8 @@ export function tryGauntletStrike(room, playerId, nowSec, pressedAt = nowSec, { 
   // (the shield's own key with it out of his hand is a fist, whatever stands set down over there)
   const sheathed = bare ? null : sheatheShield(room, player, nowSec);
   if (sheathed !== null) return sheathed;
-  bare ||= isShield(player.spell);
+  const swordAway = !swordInHand(player);
+  bare ||= isShield(player.spell) || swordAway;
   if (nowSec < (player.gauntletReadyAt ?? -Infinity)) return false;
   // (in Spells & Chivalry the fists fight beside the sword)
   const beside = bare && combatActionPolicy(player, nowSec).concurrent;
@@ -821,7 +835,8 @@ export function tryGauntletStrike(room, playerId, nowSec, pressedAt = nowSec, { 
     foes.push({ id: other.id, position: transformFor(other, at).position });
   }
   const step = bare && nowSec < (player.fists?.until ?? -Infinity) ? player.fists.step : 0;
-  const kind = fistBlow({ bare, step, chivalry: beside });
+  const hand = fistHand(step, { swordAway, shieldHeld: shieldInHand(player) });
+  const kind = fistBlow({ bare, step, chivalry: beside, hand });
   const best = gauntletTarget(from.position, from.yaw, foes, kind);
   const aimed = best && !targetBlockedByWorld(from, transformFor(room.players.get(best.foe.id), at), room.world ?? {}) ? best.foe.id : null;
   if (player.attackActive && !beside) {
@@ -830,12 +845,12 @@ export function tryGauntletStrike(room, playerId, nowSec, pressedAt = nowSec, { 
   }
   if (!beside) player.guarding = false;
   const landAt = at + kind.startup;
-  player.gauntlet = { targetId: aimed, landAt, ...(bare ? { step, chivalry: beside, bare } : {}) };
+  player.gauntlet = { targetId: aimed, landAt, ...(bare ? { step, chivalry: beside, bare, hand } : {}) };
   player.gauntletReadyAt = landAt + kind.recovery;
   if (bare) player.fists = { step: (step + 1) % FISTS.blows.length, until: player.gauntletReadyAt + FISTS.again };
   if (!beside) player.attackRestartAt = Math.max(player.attackRestartAt ?? -Infinity, player.gauntletReadyAt);
   player.spawnProtectionUntil = Math.min(player.spawnProtectionUntil, nowSec);
-  room.events.push({ type: 'gauntletStrike', playerId, targetId: aimed, at: nowSec, landAt, ...(bare ? { blow: kind.id, ...(beside ? { chivalry: true } : {}) } : {}) });
+  room.events.push({ type: 'gauntletStrike', playerId, targetId: aimed, at: nowSec, landAt, ...(bare ? { blow: kind.id, hand, ...(beside ? { chivalry: true } : {}) } : {}) });
   return true;
 }
 
@@ -862,7 +877,7 @@ function landGauntlet(room, player, nowSec, world) {
   }
   if (!target) return miss(blow.targetId ? 'reach' : 'air');
   if (target.spawnProtectionUntil > nowSec) return miss('protected');
-  const warded = whirlWards(target, player.position, at);
+  const warded = whirlWards(target, player.position, at) || riposteShelters(target, player.position, at);
   const onShield = shieldMet(target, transformFor(target, at), { ...middleOf(from), y: from.position.y + 1.2 }, middleOf(transformFor(target, at)), at, 0.05);
   if (onShield) {
     hurtShield(room, target, kind.damage, { by: player.id, source: 'gauntlet', point: onShield, nowSec });
@@ -888,6 +903,8 @@ function landGauntlet(room, player, nowSec, world) {
     steel: armour.strength, turned: kind.damage - armour.amount, rawDamage: kind.damage,
   });
   staggerBy(room, target, STAGGER.gain.gauntlet * kind.stagger, nowSec, player.id);
+  // (his own sword is in this one: he has hold of it)
+  pullSword(room, player, target.id, nowSec);
   room.events.push({ type: 'gauntletHit', playerId: player.id, targetId: target.id, guarded: false, ...said, steel: armour.strength, at: nowSec });
 }
 
@@ -1018,6 +1035,8 @@ export function isInGuardCone(defender, attacker, atSec) {
 
 const middleOf = (transform) => ({ x: transform.position.x, y: transform.position.y + postureOf(transform).center, z: transform.position.z });
 // his sword's own guard, facing `from`: a knight with a shield up has the shield there instead, not the blade
+// (with no blade in it, a guard is two bracers: each blow costs it more)
+const guardWear = (defender) => (swordInHand(defender) || shieldInHand(defender) ? 1 : SWORD_THROW.bracers);
 const swordGuards = (defender, from, atSec) => Boolean(defender.guarding) && !shieldInHand(defender) && isInGuardCone(defender, from, atSec);
 
 /**
@@ -1410,7 +1429,8 @@ function landStrike(room, attacker, strikeIndex, target, atSec, nowSec, met = nu
         z:targetTransform.position.z},
     };
     const contact=techniqueInterception(target.swordTechnique,incoming,defensivePose,room.world,atSec)
-      ??(whirlWards(target,attackerTransform.position,atSec,defensivePose)?met.point:null);
+      ??(whirlWards(target,attackerTransform.position,atSec,defensivePose)
+        ||riposteShelters(target,attackerTransform.position,atSec,defensivePose)?met.point:null);
     if(contact){
       const technique=target.swordTechnique;
       // A Sunder slam can be guarded by this real blade, not parried.
@@ -1531,7 +1551,7 @@ function landStrike(room, attacker, strikeIndex, target, atSec, nowSec, met = nu
     // Ordinary contact (quality >= 0.35) applies full baseline pressure (22 stamina, 5 blocks to break),
     // while marginal/glancing contact scales smoothly down to 0.6 pressure (13 stamina).
     const guardQuality = Math.min(1, physical.quality / 0.35);
-    const pressure = (0.6 + 0.4 * guardQuality) * (1 + MELEE_CONTACT.impactGuard * physical.impact);
+    const pressure = (0.6 + 0.4 * guardQuality) * (1 + MELEE_CONTACT.impactGuard * physical.impact) * guardWear(target);
       const guardResult = resolveSwordVsGuard({
         guarding: true,
         // Sunder simply cannot be perfect-parried, even with Chivalry's
@@ -2052,7 +2072,7 @@ export function killPlayer(room, victimId, attackerId, source, nowSec, killVaria
   const special=killVariant||
     (source==='fight-flight-rotor'&&killerFlight?.operatorId===credited&&
      killerFlight?.offensiveRun?'rotorDash':null)||
-    (killer&&['sword','ram','gauntlet','fireball','burn','frostfire','gale',
+    (killer&&['sword','sword_throw','ram','gauntlet','fireball','burn','frostfire','gale',
        'coreflagration','line_of_conduct'].includes(source)&&
        combatActionPolicy(killer,nowSec).concurrent?'chivalry':null)||
     (source==='sword'&&killer&&sundering(killer,nowSec)?'sunder':null);
@@ -2154,6 +2174,7 @@ export function killPlayer(room, victimId, attackerId, source, nowSec, killVaria
   const vortex = spun || Boolean(room.players.get(credited) && vortexing(room.players.get(credited), nowSec)) || ['ember','vortexFire','vortexBlaze'].includes(source);
   const voicePending = playing && queueDefeatVoice(room, death, victim.position, {vortex});
   room.events.push({...death, ...(voicePending ? {voicePending:true} : {})});
+  earnSword(room, credited, victim, source, nowSec, room.world);
   return true;
 }
 
@@ -3835,6 +3856,8 @@ export function tryUltimate(room, playerId, nowSec, {held=false,released=false}=
   player.ultimateInterruptionAt = null;
   player.ultimateInterruptionSource = null;
   const isDisaster=ultimate.id==='one_hit_of_wonders';
+  // (Spells & Chivalry can be had with bare hands; the rest are done with a sword, and it comes when it is called)
+  if(ultimate.id!=='chivalry')takeSword(room,player,nowSec,{called:true});
   const teleport=isDisaster&&plannedTiers.lightning===2;
   const partialHeld=isDisaster&&plannedTiers.lightning===1&&held&&!released;
   const commitAt=nowSec+(teleport?3600000:partialHeld?ONE_HIT_RULES.halfLightningHoldMaxSec:
@@ -4132,7 +4155,7 @@ function landVortex(room, attacker, target, met, nowSec) {
   if (swordGuards(target, attacker, nowSec) || bladeGuard) {
     guardChallengeContact(room, target, attacker, nowSec);
     const result = resolveSwordVsGuard({
-      guarding: true, guardAgeMs: Infinity, stamina: target.guardStamina, profile: guardProfile(target.knightClass), pressure: contact.guardPressure,
+      guarding: true, guardAgeMs: Infinity, stamina: target.guardStamina, profile: guardProfile(target.knightClass), pressure: contact.guardPressure * guardWear(target),
     });
     target.guardStamina = result.staminaAfter;
     target.lastGuardDrainAt = nowSec;
@@ -4830,6 +4853,7 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
     const projectileWorld = detachedSolids.length ? { ...world, solids: [...(world.solids ?? []), ...detachedSolids] } : world;
     stepProjectiles(room, dt, nowSec, projectileWorld, { filterOwnerId });
     stepShields(room, dt, nowSec, world);
+    stepThrownSwords(room, dt, nowSec, world);
     stepFightFlightProjectiles(room,dt,nowSec,projectileWorld,{filterOwnerId});
     if ((room.bibyeProjectiles && room.bibyeProjectiles.size > 0) || room.biByeLlista) {
       stepBiByeProjectiles(room, dt, nowSec, projectileWorld, { filterOwnerId });

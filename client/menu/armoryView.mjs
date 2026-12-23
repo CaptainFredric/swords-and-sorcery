@@ -18,8 +18,11 @@ export const SWORD_TECHNIQUES = Object.freeze([
     id: 'rigid_riposte',
     name: 'Rigid Riposte',
     icon: 'rigid_riposte',
-    line: 'A committed forward sword thrust that intercepts and parries incoming attacks along its startup path.',
-    facts: () => '24 clean / 20 grazing · 5.7 m thrust · 10s cooldown · aerial use consumes Dash',
+    line: 'A committed forward sword thrust. From the moment it begins until it is nearly spent, it parries melee attacks from ahead.',
+    facts: () => {
+      const { damage, lungeDistance, cooldown, shelter } = SWORD_TECHNIQUE_CONTRACTS.rigid_riposte;
+      return `${damage.clean} clean / ${damage.grazing} grazing · ${lungeDistance} m thrust · parries blows from ahead for ${shelter.until}s · ${cooldown}s cooldown · aerial use consumes Dash`;
+    },
     lore: 'A blade held exactly where the opponent would prefer it not to be.',
     status: 'AVAILABLE',
     disabled: false,

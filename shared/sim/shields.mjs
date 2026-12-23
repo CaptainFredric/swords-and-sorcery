@@ -258,7 +258,7 @@ function land(room, player, body, point, nowSec) {
   room.events.push({ type: 'shieldLanded', playerId: player.id, point: { ...point }, at: nowSec });
 }
 
-function worldMet(before, after, world) {
+export function worldMet(before, after, world) {
   let best = null;
   for (const box of world.solids ?? []) {
     const hit = segmentAabbHit(list(before), list(after), box);
@@ -271,18 +271,19 @@ function worldMet(before, after, world) {
   }
   return best;
 }
-function firstMet(room, player, before, after, world, nowSec) {
+// radius, struck: the thing thrown's own width, and whom it has already met (the sword goes by the same way)
+export function firstMet(room, player, before, after, world, nowSec, { radius = SHIELD_THROW.radius, struck = player.shield.body.struck } = {}) {
   let best = worldMet(before, after, world);
   const machine = raycastFleet(room, before, after, { attackerId: player.id, nowSec });
   if (machine && (!best || machine.t < best.t)) best = { kind: 'machine', t: machine.t, hit: machine, normal: unit({ x: before.x - after.x, y: 0, z: before.z - after.z }), point: { ...machine.point } };
   const d = { x: after.x - before.x, y: after.y - before.y, z: after.z - before.z }, length = d.x * d.x + d.y * d.y + d.z * d.z || 1;
   for (const target of room.players.values()) {
-    if (target.id === player.id || !target.alive || target.spawnProtectionUntil > nowSec || player.shield.body.struck.includes(target.id) || areAllies(room, player.id, target.id)) continue;
+    if (target.id === player.id || !target.alive || target.spawnProtectionUntil > nowSec || struck.includes(target.id) || areAllies(room, player.id, target.id)) continue;
     const c = chest(target);
     const t = Math.max(0, Math.min(1, ((c.x - before.x) * d.x + (c.y - before.y) * d.y + (c.z - before.z) * d.z) / length));
     const at = { x: before.x + d.x * t, y: before.y + d.y * t, z: before.z + d.z * t };
     const across = Math.hypot(at.x - c.x, at.z - c.z), up = Math.abs(at.y - c.y);
-    if (across > SHIELD_THROW.radius + 0.4 || up > postureOf(target).height / 2 + SHIELD_THROW.radius) continue;
+    if (across > radius + 0.4 || up > postureOf(target).height / 2 + radius) continue;
     if (!best || t < best.t) best = { kind: 'knight', t, target, point: at, normal: unit({ x: at.x - c.x, y: 0.2, z: at.z - c.z }) };
   }
   return best;
