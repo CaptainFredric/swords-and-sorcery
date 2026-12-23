@@ -31,6 +31,7 @@ import { createWhirlBlade } from './whirlBlade.mjs';
 import { createChivalryBlade } from './chivalryBlade.mjs';
 import { createCutTrail, cutDrawn } from './cutTrail.mjs';
 import { ULTIMATES, vortexAngle, vortexWindup } from '../../shared/src/ultimates.mjs';
+import { handOnly } from './cockpitHand.mjs';
 import { disasterBodyTurn, disasterHolding } from './oneHitCamera.mjs';
 import { DISASTER_CLIPS, fireDanceTurns, whiteFlagDefeat, whiteFlagFoe } from './spellbladeAnimationPlan.mjs';
 import { steelStrength } from '../../shared/src/steel.mjs';
@@ -344,14 +345,23 @@ function createRemoteShell(index, player, pendingCast, nowMs) {
     if (shell.fallbackRig?.legs) shell.fallbackRig.legs.visible = !want;
     // (a piece can only be hidden once the plate is in pieces again)
     if (want) shell.plate?.split();
-    // (and the sword arm and its sword: from the rider's own eyes first person draws its own, in its own pass, as on
-    // foot; the third-person forearm and gauntlet, far thicker, filled the sight in every cut. The left gauntlet stays:
-    // it holds the repeater's grip, and first person keeps its magic hand away in the cockpit)
-    shell.root.traverse((n) => {
-      if (['head', 'HelmetJaw', 'HelmetShell', 'Visor', 'Crest', 'Breastplate', 'Pauldron', 'TabardFront', 'TabardBack', 'Greave', 'Boot', 'GauntletR', 'HeroSword'].some(k => n.name?.includes(k))) {
-        n.visible = !want;
-      }
-    });
+    // From the rider's own eyes first person draws its own sword arm, in its own pass, as on foot. Of his third-person
+    // body only the left hand stays (cockpitHand.mjs; it holds the repeater's grip, and first person keeps its magic hand away in the
+    // cockpit). Everything else is hidden, whatever it is called: a list of what to hide once missed the undersuit and
+    // the core of a rebuilt body, and he looked out through the inside of his own chest.
+    const left = shell.root.getObjectByName('hand.L') ?? shell.root.getObjectByName('handL');
+    const stays = (n) => { if (n.name?.includes('GauntletL')) return true; for (let p = n; p; p = p.parent) if (p === left) return true; return false; };
+    if (want) {
+      shell.cockpitHidden ??= [];
+      shell.root.traverse((n) => {
+        if ((n.isMesh || n.isSprite || n.isPoints || n.isLine) && n.visible && !stays(n)) { n.visible = false; shell.cockpitHidden.push(n); }
+        else if (n.isSkinnedMesh && n.visible && !n.userData.wholeArm) { n.userData.wholeArm = n.geometry; n.geometry = handOnly(n); shell.cockpitHand = n; }
+      });
+    } else {
+      for (const n of shell.cockpitHidden ?? []) n.visible = true;
+      shell.cockpitHidden = null;
+      if (shell.cockpitHand) { shell.cockpitHand.geometry = shell.cockpitHand.userData.wholeArm; delete shell.cockpitHand.userData.wholeArm; shell.cockpitHand = null; }
+    }
   };
   reportSpellbladeAssetStatus('remote');
 

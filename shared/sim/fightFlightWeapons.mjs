@@ -16,7 +16,7 @@ import {GAME} from '../src/combat.mjs';
 import {combatActionPolicy} from '../src/combatActionPolicy.mjs';
 import {fightFlightSkillActive,endFightFlightSkill,FIRE_AWAY,NARROW_TO_ONE,ASCENSION} from './fightFlightSkill.mjs';
 import {updateNarrowTracking,narrowCommitLock} from './fightFlightTracking.mjs';
-import {practiceSiegeOpen,practiceSiegeUse,practiceSiegeRefills} from '../src/practiceRecast.mjs';
+import {practiceSiege,practiceSiegeUse,practiceSiegeRefills} from '../src/practiceRecast.mjs';
 
 import {FLIGHT_REPEATER,flightMuzzle,flightDirection,flightRepeaterAim} from '../src/flightRepeaterAim.mjs';
 export {FLIGHT_REPEATER,flightMuzzle,flightDirection,flightRepeaterAim} from '../src/flightRepeaterAim.mjs';
@@ -71,9 +71,9 @@ function release(room,m,p,now){
       m.flightCharge=0;endFightFlightSkill(room,m,now,'exhausted');return false;
     }
   }
-  // (empty: in the Practice Yard the bolter keeps going, a bolt each gate, the count staying at nothing)
+  // (empty: in the Practice Yard the bolter keeps going at its own full rate, the count staying at nothing)
   const free=!fireAway&&m.ammo<1;
-  if(free&&!practiceSiegeOpen(room,m,p,'attack',now))return false;
+  if(free&&!practiceSiege(room,p))return false;
   const solved=tracking?.aim??flightRepeaterAim(m,{...p.input,yaw:m.terminalDive?.heading??p.input?.yaw});
   const {yaw,pitch}=solved;
   m.crossbowAimLimited=Boolean(solved.limited);

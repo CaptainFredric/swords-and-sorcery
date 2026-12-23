@@ -5367,7 +5367,11 @@ export class GameRuntime {
         const isFirstPersonDragOp = Boolean(this.localAuth?.operatingDragOonId && this.siegeView === 'sight');
         this.remotePlayers.self.setCockpitHeadHidden(isFpFlight || isFirstPersonDragOp);
       }
-      this.flightRenderer?.setFirstPerson?.(isFpFlight);
+      // (the machine he is flying, of all there are: told to the first one only, any other kept its rear drive and banner
+      // in his face)
+      const flown = isFpFlight ? this.fleetRenderer?.getRenderer(this.localAuth.operatingFightFlightId) ?? this.flightRenderer : null;
+      if (this.cockpitOf !== flown) { this.cockpitOf?.setFirstPerson?.(false); this.cockpitOf = flown; }
+      flown?.setFirstPerson?.(true);
       this.#setFov(this.view.fov + (view.fov - FP_MOTION.baseFov) * motion);
     } else if (this.localAuth && this.localState && this.deathCam && this.localAuth.alive === false) {
       this.#viewInHelm(nowMs, dt);
