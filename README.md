@@ -75,7 +75,7 @@ The [Stabborn 3D asset roadmap](docs/art/castleward-3d-asset-roadmap.md) tracks 
 | Priority | Model | Production status / next work |
 | :--- | :--- | :--- |
 | Existing candidate | **Spellblade armored-fist battering ram** | Already modeled, with an external Argon animation-ready revision reported; **review and integrate**, not redesign from scratch. Independent forward-fired fist. |
-| Finish first | **Standby / Travel Tent** | Existing source concept; verify actual doorway, interior and signage (`STANDBY, SPELLBLADE` / `ENTER` at entry; `EXIT` on destination doorway). |
+| In review | **Standby / Travel Tent** | In Castleward: walkable doorway, dark interior, solid canvas and signage (`STANDBY, SPELLBLADE` / `ENTER` at entry; `EXIT` on destination doorway). The swap runs in Practice. |
 | Next | **Wardstone / Renown Dispenser** | Build an in-world ceremonial reward apparatus. |
 | Next | **Outer Gate / gatehouse objective set** | Construct a believable gate with readable stage-transition/breach states and matching collision. |
 | Next | **Bi-Bye-llista** (*Two-Bolt Ballista*) | A tiny enchanted conditioning bolt fires immediately **while the enormous finisher makes its final draw**, then the heavy bolt fires almost at once. Marketed with complete sincerity as a weapon that “fires TWO shots instead of one.” |

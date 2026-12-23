@@ -1,5 +1,5 @@
 import { propSolids } from './props.mjs';
-import { CASTLEWARD_STANDBY_TENTS } from '../sim/standbyTents.mjs';
+import { CASTLEWARD_STANDBY_TENTS, standbyTentSolids } from '../sim/standbyTents.mjs';
 
 function yawToward(x, z, targetX = 0, targetZ = 0) {
   // Movement forward is (-sin(yaw), -cos(yaw)).
@@ -205,6 +205,8 @@ export const CASTLEWARD = Object.freeze({
     { id: 'market-stall-post-sw', center: [3.46, 1.125, 5.0], size: [0.12, 2.25, 0.12], material: 'timber' },
     // the furnishings that stand in the way (above)
     ...propSolids(PROPS),
+    // the canvas of the two Standby Tents: hollow, with a doorway to walk through
+    ...standbyTentSolids(CASTLEWARD_STANDBY_TENTS),
   ],
   props: PROPS,
   spawnPoints: [
@@ -235,14 +237,14 @@ export const CASTLEWARD = Object.freeze({
       nav('west-walk-foot', -7, 2.625, 17.75), nav('west-walk', -7.4, 4, 22.5),
       nav('east-walk-foot', 7, 2.625, 17.75), nav('east-walk', 7.4, 4, 22.5),
       // the west village
-      nav('village', -12, 0, 0), nav('village-west', -18.5, 0, 0.5), nav('village-south', -12.5, 0, -5.5), nav('village-north', -12, 0, 8.5),
+      nav('village', -12, 0, 0), nav('village-west', -18.5, 0, 0.5), nav('village-south', -9, 0, -6.6), nav('village-north', -12, 0, 8.5),
       // the east meadow and the chapel
       nav('meadow', 12, 0, 0), nav('meadow-east', 18.5, 0, 1.5), nav('chapel', 18, 0, 5), nav('meadow-north', 12, 0, 9.5),
       // the south road and the bridge
       nav('road', 0, 0, -11), nav('road-south', 0, 0, -18.5), nav('south-gate', 0, 0, -22.6), nav('bridge', 0, 0, -25.5),
       // the tourney field, through its gate
       nav('tourney-gate-north', 13.8, 0, -5.5), nav('tourney-gate-south', 13.8, 0, -10), nav('tourney', 13.5, 0, -15),
-      nav('tourney-west', 7.5, 0, -14), nav('tourney-southwest', 7.5, 0, -20.5), nav('tourney-east', 21, 0, -12.5),
+      nav('tourney-west', 7.5, 0, -14), nav('tourney-southwest', 7.2, 0, -17.2), nav('tourney-east', 21, 0, -12.5),
       nav('tourney-south', 14, 0, -20.5),
       // Far Watch across the ravine (an island: see below)
       nav('far-watch', 0, 0, -39.5), nav('far-watch-west', -5.5, 0, -38.5), nav('far-watch-east', 5.5, 0, -38.5),
