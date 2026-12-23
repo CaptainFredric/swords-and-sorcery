@@ -211,6 +211,8 @@ try {
   console.log('[VERIFY] Opening Sorcery Inspector...');
   await evaluate("document.querySelector('#armory-slot-sorcery').click()");
   await sleep(600);
+  // (a slow host draws about a frame a second: the banner is measured once it has finished opening)
+  for (let i = 0; i < 100 && await evaluate("document.querySelector('#armory-kit').getAnimations().length > 0"); i += 1) await sleep(200);
 
   const sorceryInspectorOpen = await evaluate(`(() => {
     const equipped = document.querySelector('#armory-spells .spell-card.equipped')?.getBoundingClientRect();
