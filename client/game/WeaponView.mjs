@@ -1,3 +1,7 @@
+import { HeldShield } from './shieldView.mjs';
+import { SHIELD_ARM_POLE } from './shieldArm.mjs';
+import { FP_SHIELD_HOLDS } from './fpShield.mjs';
+import { shieldInHand } from '../../shared/src/shield.mjs';
 import { hitstopShownAt, landsLike, reboundStop } from './hitFeel.mjs';
 import { guardedSwordPose } from './chivalryMotion.mjs';
 import { ChivalryArms } from './fpChivalry.mjs';
@@ -38,6 +42,7 @@ const HAND_AWAY = Object.freeze({ wrist: [-0.36, -1.0, -0.22], aim: [0.1, -0.5, 
 const HAND_SHOWN = Object.freeze({ wrist: [-0.35, -0.29, -0.62], aim: [0.2, 0.45, -0.87], roll: [0.3, 0.92, 0.25] });
 const HAND_REST = Object.freeze({ wrist: [-0.399, -0.38, -0.667], aim: [0.153, 0.308, -0.939], roll: [0.387, 0.856, 0.344] });
 // the reveal: up into view by RISE, held showing the palm, handed back to rest from HOLD to END (seconds)
+const SHIELD_ARM = Object.freeze({ ...FIRST_PERSON_OFF_ARM, pole: SHIELD_ARM_POLE });
 export const HAND_REVEAL = Object.freeze({ rise: 0.7, hold: 1.6, end: 2.5 });
 const easeInOut = (t) => { const x = Math.max(0, Math.min(1, t)); return x * x * (3 - 2 * x); };
 const mixVec = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
@@ -600,6 +605,50 @@ export class WeaponView {
     return this.swordChain?.currentStrike ?? 0;
   }
 
+  /**
+   * My shield as it is now (the host's word on it, and my own keys ahead of that word): player: my snapshot;
+   * bashing, riding: whether I am.
+   */
+  setShield(player, { bashing = false, riding = false } = {}) {
+    this.shieldState = { player, bashing, riding };
+  }
+
+  /** My shield has left my hand (thrown, or set down) on my own key, before the host has said so. */
+  shieldGone() { this.shieldAwayUntil = this.now() + 0.5; }
+
+  /** Something struck my shield: it flashes and the arm gives. */
+  shieldStruck() { this.shieldStruckAt = this.now(); }
+
+  get shieldUp() { return this.now() >= (this.shieldAwayUntil ?? -Infinity) && Boolean(shieldInHand(this.shieldState?.player)); }
+
+  /** Whether my Guard is the sword's (with a shield on my arm, it is the shield's). */
+  get swordGuard() { return this.guard && !this.shieldUp; }
+
+  // where my shield is in the view this frame, and what the magic arm does about it (in the arm rig's own space)
+  #shieldPose(timeSec, dt, swinging) {
+    const { player, bashing, riding } = this.shieldState ?? {};
+    if (!this.shieldUp || !this.productionInstance) { this.heldShield?.clear(); return null; }
+    this.heldShield ??= new HeldShield(this.productionOffset, { holds: FP_SHIELD_HOLDS });
+    const stance = riding ? 'slide' : bashing ? 'bash' : swinging ? 'swing' : this.guard ? 'raised' : 'low';
+    // (the shield's clock is the host's; its flash is the view's own)
+    this.heldShield.struck((this.combatServerNow ?? timeSec) - (timeSec - (this.shieldStruckAt ?? -Infinity)));
+    const arm = this.heldShield.update(player, this.combatServerNow ?? timeSec, dt, { stance });
+    const body = this.heldShield.body?.group;
+    // (a blow on it drives it back a little)
+    const age = timeSec - (this.shieldStruckAt ?? -Infinity);
+    if (body && age < 0.3) body.position.z += 0.07 * Math.sin(Math.PI * Math.min(1, age / 0.3)) ** 2;
+    if (!arm) return null;
+    const root = this.productionInstance.root;
+    root.updateMatrix();
+    const into = root.matrix.clone().invert();
+    return {
+      wrist: new THREE.Vector3(...arm.wrist).applyMatrix4(into).toArray(),
+      aim: new THREE.Vector3(...arm.aim).transformDirection(into).toArray(),
+      roll: new THREE.Vector3(...arm.roll).transformDirection(into).toArray(),
+      weight: arm.weight,
+    };
+  }
+
   setGuard(guard) {
     if (guard) this.drawSword({ quick: true });
     this.guard = guard;
@@ -886,7 +935,7 @@ export class WeaponView {
       attackHeld: Boolean(chain),
       attackStartedAt: this.attackStartedAt,
       attackSlam: Boolean(this.comboSource?.slam ?? this.sunderActive),
-      guard: this.guard,
+      guard: this.swordGuard,
       recoilUntil: this.recoilUntil,
       parryUntil: this.parryUntil,
       castStartedAt: this.castStartedAt,
@@ -944,7 +993,7 @@ export class WeaponView {
       const techniquePose = vortexPose ? null : this.#techniquePose(timeSec, dt);
       // (and the brace into Sunder has them through its startup, handing over to the first slam's chain)
       const raisedGrip = !mounted && !this.flightCockpit && !this.concurrent;
-      this.concurrentGuardBlend = approach(this.concurrentGuardBlend ?? 0, this.concurrent && this.guard && !technique ? 1 : 0, dt / 0.18);
+      this.concurrentGuardBlend = approach(this.concurrentGuardBlend ?? 0, this.concurrent && this.swordGuard && !technique ? 1 : 0, dt / 0.18);
       const ownChain = vortexPose || techniquePose ? null : this.#chivalryChain(chain, timeSec);
       const sourceCombo = vortexPose ?? techniquePose ?? this.#bracePose(timeSec) ?? ownChain ??
         this.#combo(chain ? 'attack' : pose.state, timeSec, stateBefore, raisedGrip);
@@ -953,7 +1002,7 @@ export class WeaponView {
       let defended = guardedBracePose();
       if (chain) {
         defended = guardedComboPose(timeSec - this.attackStartedAt);
-        if (this.concurrent && this.guard) {
+        if (this.concurrent && this.swordGuard) {
           this.guardedCutFrom = timeSec - this.attackStartedAt;
           this.guardedCutAt = timeSec;
         }
@@ -985,7 +1034,7 @@ export class WeaponView {
       // the guard brings the sword in toward the middle, a little lower, the blade across the body
       const guardRate = raisedGrip ? 7 : FP_MOTION.guardBlendRate;
       // (and a Technique that cuts in through Spells & Chivalry's raised Guard has them too)
-      this.guardBlend = approach(this.guardBlend ?? 0, (this.concurrent ? this.guard && !technique : pose.state === 'guard') ? 1 : 0, guardRate * dt);
+      this.guardBlend = approach(this.guardBlend ?? 0, (this.concurrent ? this.swordGuard && !technique : pose.state === 'guard') ? 1 : 0, guardRate * dt);
       // (a strike has the arms; as it lets go of them, the guard takes them in step: gated on the strike's being there
       // at all, a guard raised during a cut's way home snapped on, 23 cm in a frame, the moment the cut was gone)
       const guardWeight = raisedGrip ? this.guardBlend ** 2 * (3 - 2 * this.guardBlend) : this.guardBlend;
@@ -1011,7 +1060,9 @@ export class WeaponView {
       // the magic arm draws the spell in close, then throws it (see castGesture.mjs)
       const gesture = castGesture(timeSec - this.castStartedAt, this.castGather);
       this.sorceryFreedom = approach(this.sorceryFreedom ?? 0, !gesture.done || clenchPulse(timeSec - this.clenchAt) > 0 ? 1 : 0, dt / 0.1);
-      const swordOffhand = 1 - this.sorceryFreedom;
+      // my shield (fpShield.mjs): the magic hand is on it, whatever the sword or a spell would have had it do
+      const onShield = this.#shieldPose(timeSec, dt, Boolean(chain));
+      const swordOffhand = (1 - this.sorceryFreedom) * (1 - (onShield?.weight ?? 0));
       // or drives the gauntlet out (gauntletJab.mjs), the view nudged as it lands
       const jab = jabTarget(timeSec - this.jabAt);
       const jabbed = jabKick(timeSec - this.jabAt);
@@ -1021,7 +1072,7 @@ export class WeaponView {
       const onGrip = combo ? (combo.offHand?.weight ?? 0) * combo.weight * swordOffhand : 0;
       this.spellHand = easeSpellHand(this.spellHand, {
         open: gesture.thrust,
-        fist: Math.max(onGrip, clenchPulse(timeSec - this.clenchAt), 0.4 * gesture.draw),
+        fist: Math.max(onShield ? 1 : 0, onGrip, clenchPulse(timeSec - this.clenchAt), 0.4 * gesture.draw),
       }, dt);
       if (!this.castReleased && timeSec >= this.castStartedAt + this.castGather) {
         this.castReleased = true;
@@ -1064,7 +1115,7 @@ export class WeaponView {
             { bone: 'forearm.R', axis: [0, 1, 0], angle: 0.25 * Math.min(1, Math.max(0, (this.parryUntil - timeSec) / 0.3)), space: 'local' },
           ] : []),
         ],
-        solve: combo || jab || away.sword || away.hand || guardArm > 1e-3 ? (bones) => {
+        solve: onShield || combo || jab || away.sword || away.hand || guardArm > 1e-3 ? (bones) => {
           // the held Guard: the sword low on the right and raised across toward the space above the magic hand,
           // which comes up in front, open and ready (fpGuardPose.mjs); a strike or the gauntlet takes the arms back
           if (guardArm > 1e-3) {
@@ -1083,6 +1134,7 @@ export class WeaponView {
           if (jab) solveArm(bones, FIRST_PERSON_OFF_ARM, jab, jab.weight);
           if (away.sword) solveSwordArm(bones, away.sword.pose.arm, away.sword.weight);
           if (away.hand) solveArm(bones, FIRST_PERSON_OFF_ARM, away.hand.target, away.hand.weight);
+          if (onShield) solveArm(bones, SHIELD_ARM, onShield, onShield.weight);
         } : undefined,
       };
       const shown = frozen && this.lastPlan ? this.lastPlan : plan;
@@ -1421,6 +1473,7 @@ export class WeaponView {
 
   dispose() {
     this.disposed = true;
+    this.heldShield?.clear();
     this.conductHand?.dispose();
     this.palmLight.removeFromParent();
     this.chivalryLink?.dispose();

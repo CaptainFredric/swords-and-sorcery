@@ -2,6 +2,7 @@ import { ceilingAbove, ladderSurfaceAt, resolvePlayerWorld, surfaceHeightAt, seg
 import { CROUCH, postureOf, roomToStand } from './body.mjs';
 import { edgeLimitPoint, edgeResolve } from './edgeBoundary.mjs';
 import { tailwindStep } from './tailwind.mjs';
+import { SHIELD_SLIDE } from './shield.mjs';
 
 export const MOVEMENT = Object.freeze({
   runSpeed: 7.5,
@@ -131,12 +132,14 @@ export function stepSprintBlend(blend, sprinting, moving, dt) {
   return Math.max(0, current - dt / SPRINT.decelSec);
 }
 
-export function tryStartDash(state, direction, nowSec, { flip = false } = {}) {
+export function tryStartDash(state, direction, nowSec, { flip = false, carry = 1 } = {}) {
   if (nowSec < state.dashReadyAt) return false;
   const mag = Math.hypot(direction.x, direction.z) || 1;
   state.dashDir = { x: direction.x / mag, z: direction.z / mag };
   state.dashUntil = nowSec + MOVEMENT.dashDuration;
   state.dashFlip = Boolean(flip);
+  // (a shield bash on a full bar carries further: shield.mjs)
+  state.dashCarry = carry;
   state.dashReadyAt = nowSec + MOVEMENT.dashCooldown;
   return true;
 }
@@ -202,11 +205,23 @@ export function movePlayer(previous, input, dt, nowSec, world) {
   // the posture: down at once when asked (feet on the ground), up only when asked and there is room over the head
   const machinePinned = Boolean(previous.underMachinePin && nowSec <= previous.underMachinePin.until);
   const wantsCrouch = Boolean(input.crouch) || machinePinned;
-  if (wantsCrouch && !state.crouched && (state.grounded || machinePinned)) state.crouched = true;
+  if (wantsCrouch && !state.crouched && (state.grounded || machinePinned)) {
+    state.crouched = true;
+    // out of a sprint with a shield on the arm (state.canSlide), he goes down onto it and rides it (shield.mjs)
+    if (state.canSlide && state.sprinting && !machinePinned && (state.sprintBlend ?? 0) >= SHIELD_SLIDE.minBlend
+      && nowSec >= (state.slideReadyAt ?? -Infinity)) {
+      const way = Math.hypot(state.velocity.x, state.velocity.z) || 1;
+      state.slide = { at: nowSec, speed: SHIELD_SLIDE.speed, x: state.velocity.x / way, z: state.velocity.z / way };
+    }
+  }
   else if (!wantsCrouch && state.crouched && roomToStand(state.position, MOVEMENT.playerRadius, world)) state.crouched = false;
   if (state.crouched) state.sprinting = false;
 
   const inDash = nowSec < state.dashUntil;
+  if (state.slide && (inDash || !state.crouched || !state.canSlide || state.slide.speed < SHIELD_SLIDE.ends)) {
+    state.slide = null;
+    state.slideReadyAt = nowSec + SHIELD_SLIDE.again;
+  }
   // Tailwind (a Gale infusion from an ally's carriage): the next jump or dash carries further, then a slow fall
   const tw = previous.tailwind ? tailwindStep(previous.tailwind, {
     jumpPressed: Boolean(input.jump) && !state.jumpHeld && state.grounded && !state.crouched,
@@ -230,9 +245,21 @@ export function movePlayer(previous, input, dt, nowSec, world) {
     state.velocity.z = -Math.cos(yaw) * speed + state.impulse.z;
     state.sprintBlend = 0;
   } else if (inDash) {
-    const dashSpeed = MOVEMENT.dashDistance / MOVEMENT.dashDuration * (tw?.dash ?? 1) * (state.dashFlip ? MOVEMENT.flipCarry : 1);
+    const dashSpeed = MOVEMENT.dashDistance / MOVEMENT.dashDuration * (tw?.dash ?? 1) * (state.dashFlip ? MOVEMENT.flipCarry : state.dashCarry ?? 1);
     state.velocity.x = state.dashDir.x * dashSpeed;
     state.velocity.z = state.dashDir.z * dashSpeed;
+  } else if (state.slide) {
+    // riding the shield: it runs on the way it was going, the look bending it round a little, slower all the while
+    const wantX = -Math.sin(input.yaw ?? 0), wantZ = -Math.cos(input.yaw ?? 0);
+    const now = Math.atan2(state.slide.x, state.slide.z), want = Math.atan2(wantX, wantZ);
+    const off = Math.atan2(Math.sin(want - now), Math.cos(want - now));
+    const turned = now + Math.max(-SHIELD_SLIDE.turn * dt, Math.min(SHIELD_SLIDE.turn * dt, off));
+    const speed = Math.max(0, state.slide.speed - (state.grounded ? SHIELD_SLIDE.drag * dt : 0));
+    state.slide = { ...state.slide, x: Math.sin(turned), z: Math.cos(turned), speed };
+    state.sprintBlend = 0;
+    const pace = speed * (Number.isFinite(state.speedScale) ? Math.max(0, state.speedScale) : 1);
+    state.velocity.x = state.slide.x * pace + state.impulse.x;
+    state.velocity.z = state.slide.z * pace + state.impulse.z;
   } else {
     const f = Math.max(-1, Math.min(1, input.forward ?? 0));
     const r = Math.max(-1, Math.min(1, input.right ?? 0));
@@ -281,7 +308,8 @@ export function movePlayer(previous, input, dt, nowSec, world) {
   const jumpPressed = Boolean(input.jump) && !state.jumpHeld;
   state.jumpHeld = Boolean(input.jump);
   // (crouched, there is no jump: the knight stands first)
-  if (jumpPressed && state.grounded && !state.crouched) {
+  // (riding a shield, he can: it comes up with him)
+  if (jumpPressed && state.grounded && (!state.crouched || state.slide)) {
     state.velocity.y = MOVEMENT.jumpImpulse * (tw?.jump ?? 1);
     state.grounded = false;
   }
@@ -377,6 +405,13 @@ export function movePlayer(previous, input, dt, nowSec, world) {
     if (!caughtLadder && (ground === null || state.position.y > ground + 0.001)) {
       state.grounded = false;
     }
+  }
+
+  if (state.slide) {
+    // downhill gives it speed; a wall takes it
+    const went = Math.hypot(state.position.x - startX, state.position.z - startZ);
+    if (Math.hypot(travelX, travelZ) > 1e-6 && went < Math.hypot(travelX, travelZ) * 0.5) state.slide.speed = 0;
+    else if (state.grounded && previous.grounded) state.slide.speed = Math.min(SHIELD_SLIDE.most, state.slide.speed + Math.max(0, beforeY - state.position.y) * SHIELD_SLIDE.downhill);
   }
 
   return state;

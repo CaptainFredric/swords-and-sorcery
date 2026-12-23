@@ -123,6 +123,10 @@ export const SPELLS = Object.freeze({
     kind: 'line', cooldownSec: 6, gatherSec: 0.45,
     directDamage: 20, edgeDamage: 12, windResist: 99,
   }),
+  // The shields (shared/src/shield.mjs): no spell at all, but a thing carried in the spell's place. The spell's key
+  // throws the one and sets down the other.
+  heater: Object.freeze({ id: 'heater', label: 'Heater Shield', short: 'Shield', kind: 'shield', cooldownSec: 0, gatherSec: 0 }),
+  pavise: Object.freeze({ id: 'pavise', label: 'Pavise', short: 'Pavise', kind: 'shield', cooldownSec: 0, gatherSec: 0 }),
 });
 
 // Spells no knight carries: thrown by something else, and from there a spell like any other (it flies, meets the
@@ -155,12 +159,17 @@ export function spellFor(id) {
 
 /** A spell's listed damage, as its Armory card states it: a direct hit's (and all of its burn), a gust's heart; a ward's 0. */
 export function nominalSpellDamage(spell) {
-  if (!spell || spell.kind === 'ward') return 0;
+  if (!spell || spell.kind === 'ward' || spell.kind === 'shield') return 0;
   return (spell.directDamage ?? spell.cone?.damage ?? 0) + (spell.core?.initialDamage ?? 0) + (spell.burn?.damage ?? 0);
 }
 
 export function isSpell(id) {
   return Object.hasOwn(SPELLS, id);
+}
+
+/** Whether it is something cast (a spell or the ward), not a shield: what Spells & Chivalry can prepare. */
+export function isCast(id) {
+  return isSpell(id) && SPELLS[id].kind !== 'shield';
 }
 
 // a Spellblade's body, for blasts: an upright column this wide from the feet to the crown (body.mjs: lower when

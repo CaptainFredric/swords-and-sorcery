@@ -89,6 +89,9 @@ function freshCombatState(spawn, nowSec = 0) {
     burn: null,
     chill: null,
     steel: null,
+    shield: null,
+    slide: null,
+    shieldSteelReadyAt: 0,
     speedScale: 1,
     // balance, prowess and the ultimate start each match fresh (prowess is kept through a death, not past a match)
     stagger: freshStagger(),
@@ -526,7 +529,7 @@ export class Room {
     const assigned = this.policy.teamMode ? assignTeam(this, team) : null;
     const spawn = this.initialSpawnFor({ team: assigned }, this.players.size, nowSec);
     // (a bot brings a spell it throws, never a ward)
-    const spells = Object.values(SPELLS).filter((s) => s.kind !== 'ward').map((s) => s.id);
+    const spells = Object.values(SPELLS).filter((s) => s.kind !== 'ward' && s.kind !== 'shield').map((s) => s.id);
     const ultimates = Object.keys(ULTIMATES);
     const actor = {
       id,

@@ -10,6 +10,9 @@ const ELEMENTS = Object.freeze({
   gale: Object.freeze({ id: 'gale', shove: 8, lift: 3 }),
   // as heavy on a guard as two blows, and on a knight's balance
   steel: Object.freeze({ id: 'steel', guardImpacts: 2, stagger: 24 }),
+  // (a shield's knight has only his Steel)
+  heater: Object.freeze({ id: 'steel', guardImpacts: 2, stagger: 24 }),
+  pavise: Object.freeze({ id: 'steel', guardImpacts: 2, stagger: 24 }),
   // a jolt, which goes on to the nearest other enemy
   line_of_conduct: Object.freeze({ id: 'lightning', stagger: 16, arc: Object.freeze({ reach: 4.5, damage: 8, stagger: 14 }) }),
 });
