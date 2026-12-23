@@ -1,3 +1,5 @@
+import { HeldShield, SHIELD_RIDE, bashTurns, rideTurns, throwPose } from './shieldView.mjs';
+import { shieldInHand, shieldStance } from '../../shared/src/shield.mjs';
 import { whirlRevolution } from './techniqueMotion.mjs';
 import { aimFrame } from '../../shared/src/blade.mjs';
 import { flinchScale, landsLike, hitstopSeconds, hitstopShownAt, reboundStop } from './hitFeel.mjs';
@@ -438,8 +440,12 @@ const atRest = (player, walk) => ({
 
 // the drawn body off the ground and turned over about its own middle (a flip or a hop), or back where it belongs
 const _over = new THREE.Quaternion(), _axis = new THREE.Vector3(), _middle = new THREE.Vector3();
-function turnOver(root, body, leaning = null) {
+// `sway`: { x, z }, how he rocks on his feet. The body is stood straight again first, all three ways, every frame: the
+// lean and the flip are laid over it, and the heading they left behind (reset two ways only) stayed, so after a flip
+// aside or on the diagonal, or one with a dash's lean over it, he faced and cut away from where he aimed until he died.
+export function turnOver(root, body, leaning = null, sway = null) {
   root.position.set(0, 0, 0);
+  root.rotation.set(sway?.x ?? 0, 0, sway?.z ?? 0);
   if (leaning) root.quaternion.premultiply(_over.setFromAxisAngle(_axis.set(...leaning.axis).normalize(), leaning.lean));
   if (!body) return;
   if (body.turn) {
@@ -691,7 +697,8 @@ export class RemotePlayers {
       if (!seen.has(id)) {
         this.scene.remove(shell.root);
         shell.steelSheen?.dispose();
-        shell.sunderBlade?.dispose();
+        shell.heldShield?.clear();
+      shell.sunderBlade?.dispose();
         shell.vortexBlade?.dispose();
         shell.whirlBlade?.dispose();
         shell.chivalryBlade?.dispose();
@@ -731,6 +738,9 @@ export class RemotePlayers {
   }
 
   // where an opponent is drawn right now
+  /** A knight's shield struck (seconds on the server's clock): it flashes. */
+  shieldStruck(id, at) { this.#shellOf(id)?.heldShield?.struck(at); }
+
   bodyPosition(id) {
     const shell = this.rigs.get(id);
     if (!shell) return null;
@@ -972,6 +982,13 @@ export class RemotePlayers {
     // The match is over and its last moment is what the snapshot holds: a knight caught mid-stride or mid-swing would
     // mourn, or sleep, at a run. The ending is played by bodies at rest, walking only where the scene walks them.
     if (finale) pb = atRest(pb, d.finaleWalk);
+    // with a shield on his arm it is the shield that is his Guard: the sword stays ready at his side (shieldView.mjs
+    // reads him as he is). Riding it, he is not running: his feet are on it
+    // (his shield as it is now, not as it was when the pose drawn was sent: once let go it is drawn where it has gone
+    // (LooseShields), and would be on his arm as well for a moment)
+    const nowHeld = pb.shield ? this.latestSnapshot?.players?.find((p) => p.id === pb.id)?.shield : null;
+    const carried = nowHeld ? { ...pb, shield: nowHeld } : pb;
+    if (shieldInHand(pb) && (pb.guarding || pb.slide)) pb = { ...pb, guarding: false, ...(pb.slide ? { velocity: { x: 0, y: pb.velocity?.y ?? 0, z: 0 }, sprinting: false } : {}) };
     const sleepOffset = finale?.kind === 'sundown' ? (finale.sleepOffsets?.get(actorId) ?? 0) : 0;
     const staggeredAsleep = Boolean(pb.restlessAsleep) && (finale?.kind !== 'sundown' || finaleElapsed >= sleepOffset);
     if (staggeredAsleep && !Number.isFinite(d.restlessSleepAt)) d.restlessSleepAt = serverNow;
@@ -1054,7 +1071,7 @@ export class RemotePlayers {
     d.spellHand = easeSpellHand(d.spellHand, {
       open: state === 'cast' || state === 'stagger' ? 1 : 0,
       // (and closed on a machine's controls)
-      fist: ['sprint', 'dash', 'sunder', 'vortex'].includes(state) || (pb.alive && (pb.operatingFightFlightId || pb.operatingRamId)) ? 1 : 0,
+      fist: ['sprint', 'dash', 'sunder', 'vortex'].includes(state) || shieldInHand(pb) || (pb.alive && (pb.operatingFightFlightId || pb.operatingRamId)) ? 1 : 0,
     }, dt);
     // (when he was last seen in his Guard: a chain begun straight out of it starts from the raised sword)
     if (pb.guarding) d.guardSeenAt = serverNow;
@@ -1205,7 +1222,30 @@ export class RemotePlayers {
     d.airSpread = (d.airSpread ?? 0) + ((cutting ? 1 : 0) - (d.airSpread ?? 0)) * (cutting ? drift : 1 - Math.exp(-dt * 16));
     d.airLead = (d.airLead ?? 0) + ((d.airLeads ?? 1) - (d.airLead ?? 0)) * drift;
     if (d.airSpread > 0.01) plan.motion.extra = [...plan.motion.extra, ...airLegs(d.airSpread, d.airLead, d.airLoose ?? 0.5)];
+    // riding his shield: side on to the way he goes, low, the sword arm out for balance, his eyes ahead
+    d.riding = (d.riding ?? 0) + ((carried.slide && state !== 'dead' ? 1 : 0) - (d.riding ?? 0)) * (1 - Math.exp(-dt * 13));
+    if (d.riding > 0.01) {
+      shell.root.rotation.y -= SHIELD_RIDE.side * d.riding;
+      plan.motion.extra = [...plan.motion.extra, ...rideTurns(d.riding, nowMs / 1000)];
+    }
+    // a bash goes in behind the shoulder; a throw is slung out after the shield 
+    const bashing = shieldInHand(carried) && state === 'dash' && shieldStance(carried, serverNow) === 'bash' ? 1 : 0;
+    d.bashing = (d.bashing ?? 0) + (bashing - (d.bashing ?? 0)) * (1 - Math.exp(-dt * (bashing ? 34 : 14)));
+    if (d.bashing > 0.01) plan.motion.extra = [...plan.motion.extra, ...bashTurns(d.bashing)];
+    // (from when it was seen to leave him, and only out of his hand: not one lying there already as he came into view)
+    const away = carried.shield?.state === 'thrown' ? carried.shield.body?.id ?? null : null;
+    if (away !== d.shieldAway) { if (away !== null && shell.heldShield?.body) d.shieldThrownMs = nowMs; d.shieldAway = away; }
+    const thrown = free && away !== null && !pb.attackActive ? throwPose((nowMs - (d.shieldThrownMs ?? -Infinity)) / 1000) : null;
+    if (thrown) plan.motion.extra = [...plan.motion.extra, ...thrown.turns];
     shell.visualInstance?.animator?.setCharacter?.(character);
+    // the shield on his arm, where the rules have it (shieldView.mjs), and the magic arm brought to it
+    if (pb.shield || shell.heldShield) {
+      const held = shell.visualInstance?.animator?.root ?? null;
+      if (shell.heldShield && shell.heldShield.parent !== held) { shell.heldShield.clear(); shell.heldShield = null; }
+      if (held) shell.heldShield ??= new HeldShield(held);
+      const arm = shell.heldShield?.update(inHand || state === 'restless-sleep' ? { ...carried, shield: null } : carried, serverNow, dt, { pitch: shell.root.userData.pitch ?? 0, crouch: d.crouchAmount, turned: SHIELD_RIDE.side * d.riding }) ?? thrown?.arm ?? null;
+      shell.visualInstance?.animator?.setShieldArm?.(arm);
+    }
     setRemoteVisualPlan(shell, plan, dt);
     // a foot comes down where the gait clip puts it (its rate follows the knight's speed): whenever a gait carries his
     // legs, a cut, a guard or a cast on the move included (those ran on in silence)
@@ -1308,10 +1348,9 @@ export class RemotePlayers {
       const unsteady = inDragOon ? 0 : Math.max(0, ((pb.stagger?.level ?? 0) - 45) / 55);
       const dizzy = inDragOon || !pb.alive ? 0 : Math.max(0, Math.min(1, ((pb.dizzyUntil ?? -Infinity) - serverNow) / ULTIMATES.vortex.dizzySec));
       const phase = (d.swayPhase ??= Math.random() * 6);
-      shell.visualInstance.root.rotation.z = (unsteady > 0 ? Math.sin(nowMs / 1000 * 5.3 + phase) * 0.06 * unsteady : 0)
+      const rock = (unsteady > 0 ? Math.sin(nowMs / 1000 * 5.3 + phase) * 0.06 * unsteady : 0)
         + (dizzy > 0 ? Math.sin(nowMs / 1000 * 6.6 + phase) * 0.11 * dizzy : 0);
-      shell.visualInstance.root.rotation.x = dizzy > 0 ? Math.cos(nowMs / 1000 * 4.9 + phase) * 0.05 * dizzy : 0;
-      turnOver(shell.visualInstance.root, d.body, d.leaning);
+      turnOver(shell.visualInstance.root, d.body, d.leaning, { x: dizzy > 0 ? Math.cos(nowMs / 1000 * 4.9 + phase) * 0.05 * dizzy : 0, z: rock });
     }
 
     const glowAge = (nowMs - (shell.hitGlowAt ?? -Infinity)) / 1000;
@@ -1399,6 +1438,7 @@ export class RemotePlayers {
         shell.teamBadge = null;
       }
       shell.steelSheen?.dispose();
+      shell.heldShield?.clear();
       shell.sunderBlade?.dispose();
       shell.vortexBlade?.dispose();
       shell.chivalryBlade?.dispose();

@@ -1,5 +1,6 @@
 // Edge of Victory: an authoritative battle-royale rule, not a damaging storm.
 // All balance numbers below are provisional, intentionally confined to one place.
+import { wantsFound } from '../src/shield.mjs';
 import { resolvePlayerWorld, surfaceHeightAt, segmentAabbHit } from '../src/collision.mjs';
 import { getBiByeSolids } from './biByeLlista.mjs';
 import { soFistSolids } from './soFistGeometry.mjs';
@@ -139,7 +140,8 @@ export function createEdgeOfVictoryState(world, nowSec, rules = null, seed = 0) 
   // Use established, playable places: no random points inside rubble or an abyss.
   const spots = config.pickups ?? [world?.spawnPoints?.[2], world?.spawnPoints?.[7], world?.spawnPoints?.[8], world?.spawnPoints?.[4]]
     .filter(Boolean);
-  const spells = ['gale', 'frostfire', 'steel', 'fireball'];
+  // (where there is room for more than the four, the shields are among them)
+  const spells = ['gale', 'frostfire', 'steel', 'fireball', ...(spots.length > 4 ? ['heater', 'pavise'] : [])];
   return {
     phase: 'CONTRACTING',
     startedAt: nowSec,
@@ -216,7 +218,9 @@ export function edgeCollectSpells(room, nowSec) {
       if ((room.world?.solids??[]).some(box=>segmentAabbHit(
         [player.position.x,player.position.y+.8,player.position.z],
         [pickup.position.x,pickup.position.y+.8,pickup.position.z],box)))continue;
+      if (!wantsFound(player, pickup.spell)) continue;
       pickup.available = false; pickup.collectedBy = player.id;
+      if (player.shield) player.shield = null; // (shields.mjs gives him the new one, whole)
       player.spell = pickup.spell;
       // The collected spell becomes the selected spell in the existing three-slot system.
       player.preparedSpells = normalizePreparedSpells(pickup.spell, player.preparedSpells);

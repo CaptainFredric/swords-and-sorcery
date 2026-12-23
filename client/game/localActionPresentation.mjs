@@ -1,5 +1,6 @@
 import { combatActionPolicy } from '../../shared/src/combatActionPolicy.mjs';
 import { spellFor } from '../../shared/src/spells.mjs';
+import { shieldInHand } from '../../shared/src/shield.mjs';
 import { recastReady } from '../../shared/src/practiceRecast.mjs';
 
 export function isDragOonCrew(auth) {
@@ -34,7 +35,7 @@ export function canPresentLocalAction(action, auth, localState, nowSec, { practi
   if (auth.ultimateState?.phase === 'startup' && action !== 'attack') return false;
   const gates = (ability) => ({ [ability]: Math.max(auth.practiceGate?.[ability] ?? -Infinity, gate?.[ability] ?? -Infinity) });
 
-  if (action === 'guard') return (auth.guardStamina ?? 0) > 0;
+  if (action === 'guard') return (auth.guardStamina ?? 0) > 0 || Boolean(shieldInHand(auth));
   if (action === 'dash') return Boolean(localState) && recastReady({ dashReadyAt: localState.dashReadyAt ?? Infinity, practiceGate: gates('dash') }, 'dash', nowSec, practice);
   // (a Technique under way has the sword: the host keeps the press for after it, or takes none)
   if (action === 'attack') return !auth.swordTechnique || auth.swordTechnique.phase === 'interrupted';
@@ -81,6 +82,8 @@ export function localWeaponReleaseForSnapshot(auth, nowSec) {
   if (!auth || !Number.isFinite(nowSec)) return null;
   if (!auth.alive || (auth.staggerUntil ?? -Infinity) > nowSec || handsTaken(auth, nowSec)) return { attack: true, guard: true, cast: true };
   if (isNonFlightSiegeRider(auth)) return { attack: true, guard: true };
-  if ((auth.guardStamina ?? 0) <= 0 || (combatActionPolicy(auth, nowSec).concurrent && !auth.guarding)) return { attack: false, guard: true };
+  // (riding his shield there is no raising it; an arm with one on it does not tire of holding it up)
+  if (auth.slide) return { attack: false, guard: true };
+  if (((auth.guardStamina ?? 0) <= 0 && !shieldInHand(auth)) || (combatActionPolicy(auth, nowSec).concurrent && !auth.guarding)) return { attack: false, guard: true };
   return null;
 }

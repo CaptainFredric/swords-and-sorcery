@@ -211,15 +211,21 @@ try {
   console.log('[VERIFY] Opening Sorcery Inspector...');
   await evaluate("document.querySelector('#armory-slot-sorcery').click()");
   await sleep(600);
+  // (a slow host draws about a frame a second: the banner is measured once it has finished opening)
+  for (let i = 0; i < 100 && await evaluate("document.querySelector('#armory-kit').getAnimations().length > 0"); i += 1) await sleep(200);
 
   const sorceryInspectorOpen = await evaluate(`(() => {
+    const equipped = document.querySelector('#armory-spells .spell-card.equipped')?.getBoundingClientRect();
+    const view = document.querySelector('#armory-inspector .inspector-scroll').getBoundingClientRect();
+    const equippedSeen = Boolean(equipped) && equipped.top >= view.top - 2 && equipped.bottom <= view.bottom + 2;
     const closed = document.querySelector('#armory-inspector')?.classList.contains('closed');
     const title = document.querySelector('#inspector-title')?.textContent;
     const spellsCount = document.querySelectorAll('#armory-spells [data-spell]').length;
-    return { closed, title, spellsCount };
+    return { closed, title, spellsCount, equippedSeen };
   })()`);
   assert.equal(sorceryInspectorOpen.closed, false);
-  assert.match(sorceryInspectorOpen.title, /CHOOSE SPELL OR WARD/);
+  assert.equal(sorceryInspectorOpen.equippedSeen, true, 'what is equipped is in view as the banner opens');
+  assert.match(sorceryInspectorOpen.title, /SPELL, WARD OR SHIELD/);
   assert.ok(sorceryInspectorOpen.spellsCount >= 4);
 
   // Highlight Gale Garner from a genuinely visible card; scripted clicks on
@@ -303,7 +309,8 @@ try {
     scroll.scrollTop=scroll.scrollHeight;
   })()`);
   await sleep(100);
-  await evaluate(`document.querySelector('#armory-inspector .inspector-scroll').scrollTop=0`);
+  // (the list is longer than its window: Fireball is scrolled to, as a player would)
+  await evaluate(`document.querySelector('#armory-spells [data-spell="fireball"]').scrollIntoView({block:'nearest',behavior:'instant'})`);
   await sleep(120);
   const fireballBefore=await evaluate(`(() => {
     const scroller=document.querySelector('#armory-inspector .inspector-scroll');
@@ -311,7 +318,7 @@ try {
     const v=scroller.getBoundingClientRect(),r=el.getBoundingClientRect();
     return {scroll:scroller.scrollTop,visible:r.top>=v.top-2&&r.bottom<=v.bottom+2};
   })()`);
-  assert.equal(fireballBefore.visible,true,'Fireball is visible at the top of Sorcery');
+  assert.equal(fireballBefore.visible,true,'Fireball can be scrolled to in Sorcery');
   await evaluate(`document.querySelector('#armory-spells [data-spell="fireball"]').click()`);
   await sleep(600);
   const fireballAfter=await evaluate(`(() => {

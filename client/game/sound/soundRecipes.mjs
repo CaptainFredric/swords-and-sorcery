@@ -1370,3 +1370,88 @@ export function riposteHitRecipe(rand = Math.random, { clean = true } = {}) {
   if (!clean) layers.push({ type: 'noise', filter: 'bandpass', freq: 3000 * jitter(rand, 0.1), q: 2, sweepTo: 1600, attack: 0.004, decay: 0.12, gain: 0.2 });
   return { layers, reverb: 0.26 };
 }
+
+/**
+ * A blow the shield takes: the board's knock and the low boom behind it, its steel face ringing short over them. Lower
+ * and rounder than a sword's Guard (blockRecipe), so a knight hears which of the two it was. share: how near it is to
+ * giving way (1 fresh, 0 gone): a worn one cracks.
+ */
+export function shieldHitRecipe(rand = Math.random, { share = 1, heavy = false } = {}) {
+  const worn = 1 - Math.max(0, Math.min(1, share));
+  return {
+    layers: [
+      { type: 'noise', filter: 'bandpass', freq: 1500 * jitter(rand, 0.1), q: 1.1, attack: 0.001, decay: 0.035, gain: 0.5 },
+      { type: 'tone', wave: 'triangle', freq: 205 * jitter(rand, 0.07), slideTo: 105, attack: 0.001, decay: 0.14, gain: 0.55 },
+      { type: 'tone', wave: 'sine', freq: (heavy ? 88 : 112) * jitter(rand, 0.06), slideTo: 44, attack: 0.002, decay: heavy ? 0.26 : 0.18, gain: 0.6 },
+      ring(rand, 470 * jitter(rand, 0.06), { decay: 0.26, gain: 0.15, partials: 5, bright: 0.95 }),
+      ...(worn > 0.45 ? [
+        { type: 'noise', filter: 'bandpass', freq: 2300 * jitter(rand, 0.15), q: 2.4, attack: 0.001, decay: 0.03, gain: 0.5 * worn, at: 0.03 + rand() * 0.02 },
+        { type: 'noise', filter: 'bandpass', freq: 1700 * jitter(rand, 0.15), q: 2.4, attack: 0.001, decay: 0.045, gain: 0.4 * worn, at: 0.075 + rand() * 0.03 },
+      ] : []),
+    ],
+    reverb: 0.28,
+  };
+}
+
+/** A shield giving way: the boards splitting one after another, its steel tearing, the pieces coming down. */
+export function shieldBreakRecipe(rand = Math.random) {
+  const cracks = [0, 0.028, 0.07, 0.13].map((at, i) => ({ type: 'noise', filter: 'bandpass', freq: (2100 - i * 320) * jitter(rand, 0.12), q: 1.7, attack: 0.001, decay: 0.05 + i * 0.012, gain: 0.75 - i * 0.1, at }));
+  const falling = [0.34, 0.46, 0.55, 0.71].map((at) => ({ ...ring(rand, 620 * jitter(rand, 0.35), { decay: 0.13, gain: 0.07, partials: 3 }), at: at + rand() * 0.05 }));
+  return {
+    layers: [
+      ...cracks, ...falling,
+      { type: 'tone', wave: 'sine', freq: 92, slideTo: 38, attack: 0.002, decay: 0.32, gain: 0.7 },
+      { ...ring(rand, 290 * jitter(rand, 0.05), { decay: 0.6, gain: 0.2, partials: 6, bright: 1 }), at: 0.01 },
+      { type: 'noise', filter: 'lowpass', freq: 700, q: 0.6, attack: 0.004, decay: 0.26, gain: 0.45, at: 0.02 },
+    ],
+    reverb: 0.4,
+  };
+}
+
+/** A shield driven into somebody: a door shut on him. kind: 'body', 'guard' or 'steel', what it met. */
+export function shieldBashRecipe(rand = Math.random, { kind = 'body' } = {}) {
+  return {
+    layers: [
+      { type: 'noise', filter: 'bandpass', freq: 980 * jitter(rand, 0.08), q: 0.9, attack: 0.001, decay: 0.06, gain: 0.7 },
+      { type: 'tone', wave: 'sine', freq: 118 * jitter(rand, 0.05), slideTo: 42, attack: 0.002, decay: 0.24, gain: 0.85 },
+      { type: 'tone', wave: 'triangle', freq: 240 * jitter(rand, 0.05), slideTo: 120, attack: 0.001, decay: 0.1, gain: 0.45 },
+      { ...ring(rand, 540 * jitter(rand, 0.05), { decay: kind === 'body' ? 0.4 : 0.6, gain: kind === 'body' ? 0.17 : 0.26, partials: 6, bright: 1.05 }), at: 0.003 },
+    ],
+    reverb: 0.3,
+  };
+}
+
+/** A shield thrown: a heavy thing let go, then the air chopped by its turning. */
+export function shieldThrowRecipe(rand = Math.random) {
+  return {
+    layers: [
+      { type: 'noise', filter: 'bandpass', freq: 520 * jitter(rand, 0.1), q: 0.9, sweepTo: 1500, attack: 0.02, decay: 0.16, gain: 0.5 },
+      ...[0.1, 0.23, 0.36, 0.49].map((at, i) => ({ type: 'noise', filter: 'bandpass', freq: 760 * jitter(rand, 0.06), q: 2.2, sweepTo: 1100, attack: 0.03, decay: 0.07, gain: 0.3 - i * 0.06, at })),
+    ],
+    reverb: 0.12,
+  };
+}
+
+/** A shield come back to the hand, or set down on the ground (`down`): leather and wood, or a heavy foot of iron. */
+export function shieldTakenRecipe(rand = Math.random, { down = false } = {}) {
+  return {
+    layers: [
+      { type: 'tone', wave: 'triangle', freq: (down ? 120 : 210) * jitter(rand, 0.06), slideTo: down ? 58 : 130, attack: 0.001, decay: down ? 0.18 : 0.09, gain: 0.6 },
+      { type: 'noise', filter: 'lowpass', freq: down ? 460 : 1200, q: 0.7, attack: 0.002, decay: down ? 0.12 : 0.06, gain: 0.5 },
+      { ...ring(rand, (down ? 340 : 760) * jitter(rand, 0.05), { decay: down ? 0.3 : 0.14, gain: 0.08, partials: 4 }), at: 0.006 },
+    ],
+    reverb: down ? 0.3 : 0.14,
+  };
+}
+
+/** Riding one: it comes down under him and grinds away over the stones, slower and slower. */
+export function shieldSlideRecipe(rand = Math.random) {
+  return {
+    layers: [
+      { type: 'tone', wave: 'triangle', freq: 170 * jitter(rand, 0.06), slideTo: 90, attack: 0.001, decay: 0.12, gain: 0.5 },
+      { type: 'noise', filter: 'bandpass', freq: 2100 * jitter(rand, 0.06), q: 0.8, sweepTo: 640, attack: 0.05, decay: 1.25, gain: 0.34, at: 0.03 },
+      { type: 'noise', filter: 'bandpass', freq: 420, q: 0.8, sweepTo: 190, attack: 0.04, decay: 1.15, gain: 0.32, at: 0.03 },
+    ],
+    reverb: 0.16,
+  };
+}

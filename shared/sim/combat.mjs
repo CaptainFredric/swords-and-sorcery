@@ -46,7 +46,10 @@ import {
   ULTIMATES, ULTIMATE_PRESS_KEPT_SEC, chivalryParries, dizzy, parryFacing, payAutomaticParry, stepVortexEmphasis, sundering, ultimateFor, ultimateStartup, ultimateWhirl, vortexEmphasisWanted, vortexTune, vortexing,
 } from '../src/ultimates.mjs';
 import { combatActionPolicy, combatBlocksSprint } from '../src/combatActionPolicy.mjs';
-import { dashFlips } from '../src/dashFlip.mjs';
+import { dashPlan } from '../src/dashFlip.mjs';
+import { SHIELD_BASH, blastOpen, bodyPoint, plateCrossed, platePlaced, shieldGait, shieldInHand } from '../src/shield.mjs';
+import { hurtShield } from './shieldHealth.mjs';
+import { platesUp, sheatheShield, shieldedWorld, stepShields, syncShield, useShield } from './shields.mjs';
 import { vortexBladeGuards } from '../src/vortexGuard.mjs';
 import { heldActions } from '../src/heldActions.mjs';
 import { recordChallengeFact } from './challenges.mjs';
@@ -154,7 +157,15 @@ function resolveTechniqueContact(room,attacker,action,contact,nowSec){
     x:attacker.position.x-defender.position.x,z:attacker.position.z-defender.position.z});
   // (two Whirls, or a Whirl met by a Riposte: the defender's own turning blade may be in the way)
   const warded=whirlWards(defender,attacker.position,nowSec);
-  if(automatic||warded||(defender.guarding&&isInGuardCone(defender,attacker,nowSec))){
+  const onShield=automatic?null:shieldMet(defender,defender,
+    {x:attacker.position.x,y:attacker.position.y+postureOf(attacker).eye,z:attacker.position.z},contact.point,nowSec,BLADE.radius);
+  if(onShield){
+    hurtShield(room,defender,contract.damage.clean*(contract.weight??1),{by:attacker.id,source:'sword',point:onShield,nowSec,ultimate:true});
+    room.events.push({type:'block',attackerId:attacker.id,defenderId:defender.id,technique:contract.id,shield:true,point:onShield,at:nowSec});
+    staggerBy(room,defender,STAGGER.gain.sword*(contract.weight??1)*STAGGER.gain.blocked,nowSec,attacker.id);
+    return;
+  }
+  if(automatic||warded||swordGuards(defender,attacker,nowSec)){
     const guardResult=resolveSwordVsGuard({
       guarding:true,guardAgeMs:automatic?0:warded?Infinity:(nowSec-defender.guardStartedAt)*1000,
       stamina:defender.guardStamina,profile:guardProfile(defender.knightClass),pressure:contract.weight??1,
@@ -257,6 +268,12 @@ function resetAtSpawn(player, spawn, nowSec, room) {
   player.chill = null;
   player.tailwind = null;
   player.steel = null;
+  // a new life, a new shield
+  player.shield = null;
+  player.slide = null;
+  player.slideFrom = null;
+  syncShield(player);
+  player.dashBash = false;
   player.dashRam = null;
   interruptSwordTechnique(player,nowSec);
   player.swordTechniqueExit=null;
@@ -494,10 +511,11 @@ export function setGuard(room, playerId, guarding, nowSec, { auto = false } = {}
   if (guarding && (player.operatingBallistaId || player.operatingRamId || player.operatingDragOonId || player.aboardDragOonId || player.operatingMedescisionId || player.medescisionPatientOf)) return false;
   if (guarding && room.state !== 'PLAYING') return false;
   if (guarding && flashFrozen(player, nowSec)) return false;
-  if (guarding && (player.guardStamina <= 0 || nowSec < player.staggerUntil || nowSec < (player.guardBrokenUntil ?? -Infinity)
+  if (guarding && ((player.guardStamina <= 0 && !shieldInHand(player)) || nowSec < player.staggerUntil || nowSec < (player.guardBrokenUntil ?? -Infinity)
     || ultimateStartup(player, nowSec) || vortexing(player, nowSec) ||
       (player.ultimateState?.id==='one_hit_of_wonders' && player.ultimateState.phase==='active'))) return false;
   if (player.guarding === Boolean(guarding)) return true;
+  if (guarding && player.slide) return false;
   player.guarding = Boolean(guarding);
   if (guarding) {
     player.guardStartedAt = nowSec;
@@ -579,7 +597,8 @@ export function tryDash(room, playerId, direction, nowSec) {
   // (the dash itself as ever; its real cooldown as the yard's rule has it)
   const running = player.dashReadyAt;
   player.dashReadyAt = -Infinity;
-  const ok = tryStartDash(player, direction, nowSec, { flip: dashFlips(player, nowSec) });
+  const plan = dashPlan(player, direction, player.yaw, nowSec);
+  const ok = tryStartDash(player, direction, nowSec, plan);
   player.dashReadyAt = running;
   if (!ok) return false;
   player.dashStartedAt = nowSec;
@@ -587,9 +606,12 @@ export function tryDash(room, playerId, direction, nowSec) {
   // Sheathed in Steel, the dash is a ram, as strong as the plate is now and for all of it (steelRam.mjs); whom it was
   // begun at goes with it (for the voice)
   const ram = ramStrength(player.steel, nowSec);
-  player.dashRam = ram > 0 ? { strength: ram } : null;
+  // (and with a shield on the arm, a dash ahead is a bash with it, Steel or none: shield.mjs)
+  player.dashBash = plan.bash;
+  player.dashRam = plan.bash ? { strength: 1 + (SHIELD_BASH.hardened - 1) * steelStrength(player.shield.steel, nowSec), bash: true } : ram > 0 ? { strength: ram } : null;
+  if (plan.bash) player.slide = null;
   const toward = ram > 0 ? chargeTarget(player.position, player.dashDir, rammable(room, player, nowSec)) : null;
-  room.events.push({ type: 'dash', playerId, direction, ...(player.dashFlip ? { flip: true } : {}), ...(ram > 0 ? { ram: round2(ram) } : {}), ...(toward ? { toward } : {}), at: nowSec });
+  room.events.push({ type: 'dash', playerId, direction, ...(player.dashFlip ? { flip: true } : {}), ...(ram > 0 ? { ram: round2(ram) } : {}), ...(plan.bash ? { bash: true } : {}), ...(toward ? { toward } : {}), at: nowSec });
   return true;
 }
 
@@ -628,6 +650,7 @@ export function tryCastSpell(room, playerId, direction, nowSec) {
   if (flashFrozen(player, nowSec)) return false;
   const practice = practising(room, player);
   const spell = spellFor(player.spell);
+  if (spell.kind === 'shield') return shieldKey(room, player, castDirection(direction), nowSec, nowSec);
   // Even a direct simulation caller cannot cast arbitrary ordinary spells
   // from the operator's station; only a real mounted Steel ward is allowed.
   const seatedOp = Boolean(player.operatingFightFlightId || player.operatingBallistaId || player.operatingRamId || player.operatingDragOonId);
@@ -662,7 +685,25 @@ export function tryCastSpell(room, playerId, direction, nowSec) {
   return true;
 }
 
+const castDirection = (direction) => normalize3(direction ?? { x: 0, y: 0, z: -1 });
+
+// the spell's key with a shield in the spell's place (shields.mjs): thrown, set down, taken up; the fist when it is gone
+function shieldKey(room, player, direction, nowSec, pressedAt) {
+  if (room.state !== 'PLAYING' || !player.alive || nowSec < player.staggerUntil || flashFrozen(player, nowSec)) return false;
+  if (ultimateStartup(player, nowSec) || handsTaken(player, nowSec) || player.gauntlet) return false;
+  syncShield(player);
+  const used = useShield(room, player, direction, nowSec);
+  if (used === null) return tryGauntletStrike(room, player.id, nowSec, pressedAt);
+  if (used && !combatActionPolicy(player, nowSec).concurrent) {
+    player.guarding = false;
+    stopSwordChain(player, {}, room, nowSec);
+  }
+  return used;
+}
+
 function preparedSelectionAllowed(room, player, spellId, nowSec) {
+  // (a knight with a shield has it, and not three spells)
+  if (player?.shield) return false;
   return room.state === 'PLAYING' && player?.alive && preparedSpellMember(player, spellId)
     && (ultimateStartup(player, nowSec)?.id === 'chivalry' || combatActionPolicy(player, nowSec).concurrent);
 }
@@ -741,6 +782,7 @@ function stepSteelInfusion(room, player, nowSec) {
 export function tryCastOrGauntlet(room, playerId, direction, nowSec, pressedAt = nowSec) {
   const player = room.players.get(playerId);
   if (!player) return false;
+  if (spellFor(player.spell).kind === 'shield') return shieldKey(room, player, castDirection(direction), nowSec, pressedAt);
   // A cooling mounted Steel key never becomes a free gauntlet strike.
   if (player.operatingFightFlightId || player.operatingBallistaId || player.operatingRamId || player.operatingDragOonId || player.aboardDragOonId)
     return tryCastSpell(room, playerId, direction, nowSec);
@@ -761,6 +803,9 @@ export function tryGauntletStrike(room, playerId, nowSec, pressedAt = nowSec) {
   if (room.state !== 'PLAYING' || !player || !player.alive) return false;
   if (nowSec < player.staggerUntil || player.pendingSpell || player.gauntlet || ultimateStartup(player, nowSec) || handsTaken(player, nowSec)) return false;
   if (flashFrozen(player, nowSec)) return false;
+  // (that hand has a shield on it: the key hardens the shield)
+  const sheathed = sheatheShield(room, player, nowSec);
+  if (sheathed !== null) return sheathed;
   if (nowSec < (player.gauntletReadyAt ?? -Infinity)) return false;
   if (player.attackSweep || (player.attackActive && player.attackNextStrike < player.attackCommitted)) return false;
   const at = Math.min(nowSec, pressedAt);
@@ -809,7 +854,13 @@ function landGauntlet(room, player, nowSec, world) {
   if (!target) return miss(blow.targetId ? 'reach' : 'air');
   if (target.spawnProtectionUntil > nowSec) return miss('protected');
   const warded = whirlWards(target, player.position, at);
-  if (warded || target.guarding && isInGuardCone(target, player, at)) {
+  const onShield = shieldMet(target, transformFor(target, at), { ...middleOf(from), y: from.position.y + 1.2 }, middleOf(transformFor(target, at)), at, 0.05);
+  if (onShield) {
+    hurtShield(room, target, GAUNTLET.damage, { by: player.id, source: 'gauntlet', point: onShield, nowSec });
+    room.events.push({ type: 'gauntletHit', playerId: player.id, targetId: target.id, guarded: true, shield: true, at: nowSec });
+    return;
+  }
+  if (warded || swordGuards(target, player, at)) {
     guardChallengeContact(room, target, player, nowSec);
     // a guard facing it pays a little; one spent by it is lowered, never broken (no stagger)
     target.guardStamina = Math.max(0, target.guardStamina - GAUNTLET.guardCost);
@@ -845,7 +896,7 @@ function rammable(room, player, nowSec) {
 
 // a Steel dash carried from `from` to where it is now: the first knight it met is rammed (never one through a wall)
 function ramThrough(room, player, from, nowSec, world) {
-  const met = ramContact(from, player.position, rammable(room, player, nowSec));
+  const met = ramContact(from, player.position, rammable(room, player, nowSec), player.dashRam.bash ? SHIELD_BASH : STEEL_RAM);
   if (!met) return;
   const target = room.players.get(met.id);
   const start = [met.at.x, met.at.y + postureOf(player).center, met.at.z];
@@ -859,7 +910,9 @@ function ramThrough(room, player, from, nowSec, world) {
  * (a light blow, the shove, a part of their balance), or braces against it with a guard facing it.
  */
 function landRam(room, player, target, met, nowSec, world) {
-  const { strength } = player.dashRam;
+  const { strength, bash = false } = player.dashRam;
+  const rules = bash ? SHIELD_BASH : STEEL_RAM;
+  const source = bash ? 'shield_bash' : 'ram';
   const dash = { ...player.dashDir };
   // the rammer: stopped dead where they met, set back a little (the momentum is theirs now)
   player.position = resolvePlayerWorld({ ...met.at }, MOVEMENT.playerRadius, world.solids ?? [], postureOf(player).height);
@@ -867,7 +920,7 @@ function landRam(room, player, target, met, nowSec, world) {
   player.dashRam = null;
   player.velocity.x = 0;
   player.velocity.z = 0;
-  shoveBody(player, { x: -dash.x * STEEL_RAM.setback, z: -dash.z * STEEL_RAM.setback });
+  shoveBody(player, { x: -dash.x * rules.setback, z: -dash.z * rules.setback });
   // (a ram is an attack: a just-risen knight's protection ends with it, as with any other)
   player.spawnProtectionUntil = Math.min(player.spawnProtectionUntil, nowSec);
   // the one met: a dash of their own ends there, and nothing else does (unless their balance breaks)
@@ -880,12 +933,16 @@ function landRam(room, player, target, met, nowSec, world) {
   const wayZ = dash.z * 0.6 + met.normal.z * 0.4;
   const length = Math.hypot(wayX, wayZ) || 1;
   const way = { x: wayX / length, z: wayZ / length };
-  const guarded = Boolean(target.guarding) && isInGuardCone(target, player, nowSec) || whirlWards(target, player.position, nowSec);
-  const effect = ramEffect(strength, { guarded });
+  // (a shield of his own in the way takes it as his guard would, and pays in its own health)
+  const onShield = shieldMet(target, target, { x: met.at.x, y: met.at.y + 1.15, z: met.at.z }, middleOf(target), nowSec, 0.15);
+  const guarded = Boolean(onShield) || swordGuards(target, player, nowSec) || whirlWards(target, player.position, nowSec);
+  const effect = ramEffect(strength, { guarded }, rules);
   const plate = steelStrength(target.steel, nowSec);
   const armour = guarded ? { amount: 0, strength: plate } : steelBlunt(target.steel, effect.damage, nowSec);
   let guardBroken = false;
-  if (guarded) {
+  if (onShield) {
+    hurtShield(room, target, rules.damage * strength, { by: player.id, source, point: onShield, nowSec, ultimate: combatActionPolicy(player, nowSec).concurrent });
+  } else if (guarded) {
     guardChallengeContact(room, target, player, nowSec);
     target.guardStamina = Math.max(0, target.guardStamina - effect.guardStamina);
     target.lastGuardDrainAt = nowSec;
@@ -895,20 +952,20 @@ function landRam(room, player, target, met, nowSec, world) {
   const push = { x: way.x * effect.shove * scale, y: effect.lift, z: way.z * effect.shove * scale };
   // where the two met: between them, chest high
   const point = {
-    x: met.at.x + met.normal.x * STEEL_RAM.reach * 0.5,
+    x: met.at.x + met.normal.x * rules.reach * 0.5,
     y: Math.max(met.at.y, target.position.y) + 1.15,
-    z: met.at.z + met.normal.z * STEEL_RAM.reach * 0.5,
+    z: met.at.z + met.normal.z * rules.reach * 0.5,
   };
   // (said after what it did: a blow's damage comes first, as a sword's does before its swordHit)
   const rammed = {
-    type: 'steelRam', playerId: player.id, targetId: target.id, point, direction: way, strength: round2(strength), guarded,
+    type: 'steelRam', playerId: player.id, targetId: target.id, point, direction: way, strength: round2(strength), guarded, ...(bash ? { bash: true } : {}), ...(onShield ? { shield: true } : {}),
     ...(guardBroken ? { guardBroken: true } : {}), steel: round2(plate), amount: armour.amount, push, at: nowSec,
   };
   if (guarded) {
     shoveBody(target, push);
     target.lastAttackerId = player.id;
     target.lastKnockbackAt = nowSec;
-    target.lastKnockbackSource = 'ram';
+    target.lastKnockbackSource = source;
     target.lastKnockbackBy = player.id;
     if (guardBroken) {
       // a guard spent by it breaks, as any guard does
@@ -924,7 +981,7 @@ function landRam(room, player, target, met, nowSec, world) {
   }
   // hardened plate on them takes from the hurt only: the shove and the balance are the ram's
   target.steel = steelTakes(target.steel, nowSec);
-  applyDamage(room, player.id, target.id, armour.amount, 'ram', nowSec, { x: way.x * effect.shove, y: effect.lift, z: way.z * effect.shove }, {
+  applyDamage(room, player.id, target.id, armour.amount, source, nowSec, { x: way.x * effect.shove, y: effect.lift, z: way.z * effect.shove }, {
     steel: armour.strength, turned: effect.damage - armour.amount, rawDamage: effect.damage,
     ultimate: combatActionPolicy(player, nowSec).concurrent,
     contactFacts: challengeContact(player, nowSec, { ram: round2(strength) }),
@@ -940,12 +997,27 @@ function transformFor(player, atSec) {
 export function isInGuardCone(defender, attacker, atSec) {
   const d = transformFor(defender, atSec);
   const a = transformFor(attacker, atSec);
+  // (with a shield on the arm it is the plate that guards, and only where it stands: shield.mjs)
+  if (shieldInHand(defender)) return Boolean(plateCrossed(platePlaced(defender, d, atSec), { x: a.position.x, y: a.position.y + 1.2, z: a.position.z }, middleOf(d)));
   const toAttackerX = a.position.x - d.position.x;
   const toAttackerZ = a.position.z - d.position.z;
   const mag = Math.hypot(toAttackerX, toAttackerZ) || 1;
   const f = forwardFromYaw(d.yaw);
   const dot = f.x * (toAttackerX / mag) + f.z * (toAttackerZ / mag);
   return dot >= Math.cos((115 * Math.PI / 180) / 2);
+}
+
+const middleOf = (transform) => ({ x: transform.position.x, y: transform.position.y + postureOf(transform).center, z: transform.position.z });
+// his sword's own guard, facing `from`: a knight with a shield up has the shield there instead, not the blade
+const swordGuards = (defender, from, atSec) => Boolean(defender.guarding) && !shieldInHand(defender) && isInGuardCone(defender, from, atSec);
+
+/**
+ * Where a blow from `from` meets the target's shield on its way to `to` (a point on or in his body), or null: nothing
+ * of the shield is in its way. transform: where he stood at `atSec`.
+ */
+function shieldMet(target, transform, from, to, atSec, grow = 0) {
+  const plate = platePlaced(target, transform, atSec);
+  return plate ? plateCrossed(plate, from, bodyPoint(to, transform.position, postureOf(transform).crown), grow)?.point ?? null : null;
 }
 
 function targetBlockedByWorld(attackerTransform, targetTransform, world) {
@@ -1430,7 +1502,18 @@ function landStrike(room, attacker, strikeIndex, target, atSec, nowSec, met = nu
     z:attackerTransform.position.z-targetTransform.position.z,
   });
   const bladeGuard=vortexBladeGuards(target,attacker,nowSec);
-  if (automaticParry || target.guarding && isInGuardCone(target, attacker, atSec) || bladeGuard) {
+  // his shield, where it stands between the attacker and where the blade came down: it takes the blow, whole
+  const onShield = automaticParry ? null : shieldMet(target, targetTransform, eye, met?.point ?? middleOf(targetTransform), atSec, BLADE.radius);
+  if (onShield) {
+    const impacts = sunder ? ultimateFor('sunder').guardImpacts : element?.guardImpacts ?? 1;
+    hurtShield(room, target, swordDamage({ quality: physical.quality, level: sunder ? DAMAGE_LEVELS.elevated : DAMAGE_LEVELS.normal }) * (sunder ? 1.4 : element?.guardImpacts ? 1.3 : 1), {
+      by: attacker.id, source: 'sword', point: onShield, nowSec, ultimate: sunder || Boolean(attacker.attackChivalry) || combatActionPolicy(attacker, nowSec).concurrent });
+    room.events.push({ type: 'block', attackerId: attacker.id, defenderId: target.id, kind, strikeIndex, ...(heat ? { heat } : {}), quality, impact: physical.impact, impacts,
+      shield: true, ...(sunder ? { sunder: true } : {}), point: onShield, at: nowSec });
+    staggerBy(room, target, STAGGER.gain.sword * force * STAGGER.gain.blocked * impacts, nowSec, attacker.id);
+    return 'block';
+  }
+  if (automaticParry || swordGuards(target, attacker, atSec) || bladeGuard) {
     guardChallengeContact(room, target, attacker, nowSec);
     // a Sundering blow lands on a guard as two (the guard pays for both; it is still one blow)
     // (and an elemental slash with Steel in it hammers a guard as hard)
@@ -1670,6 +1753,7 @@ function interruptOrdinaryActions(room, player, nowSec) {
   player.pendingSpell = null;
   player.castEndsAt = 0;
   player.gauntlet = null;
+  player.slide = null;
   player.dashUntil = Math.min(player.dashUntil ?? nowSec, nowSec);
   stopSwordChain(player, {}, room, nowSec);
 }
@@ -1919,6 +2003,7 @@ export function ceaseActions(room, victim, nowSec) {
   releaseButtons(victim);
   victim.dashUntil = Math.min(victim.dashUntil ?? nowSec, nowSec);
   victim.dashRam = null;
+  victim.slide = null;
   victim.chivalryProjectileReadyAt = 0;
   stopSwordChain(victim, {}, room, nowSec);
   // an ultimate still bracing is interrupted (its charge kept); one active is over
@@ -2183,7 +2268,8 @@ function blowGale(room, player, nowSec, world, dt = 0) {
     const blown = galeWindOnBody(spell, origin, direction, target.position, postureOf(target).crown);
     const wind = blown.wind * strength;
     if (pressure <= 0.01 && wind <= 0.01 && !(doseWindow && caught.exposure > 0)) continue;
-    const guarded = target.guarding && isInGuardCone(target, player, nowSec);
+    const onShield = shieldMet(target, target, origin, caught.point, nowSec);
+    const guarded = Boolean(onShield) || swordGuards(target, player, nowSec);
     // the wind carries them on for as long as they stand in it (and a fall it carries them into is its doing)
     if (dt > 0 && wind > 0.01 && !sheltered(blown.point)) {
       target.impulse = galeCarry(spell, target.impulse, origin, direction, blown.point, wind, dt, { guarded });
@@ -2215,9 +2301,10 @@ function blowGale(room, player, nowSec, world, dt = 0) {
       guardChallengeContact(room, target, player, nowSec);
       // it holds its ground behind the guard, and the guard pays for it like a blow (its breath waits again)
       shove = { x: shove.x * spell.cone.guarded, y: shove.y * spell.cone.guarded, z: shove.z * spell.cone.guarded };
-      target.guardStamina = Math.max(0, target.guardStamina - spell.cone.guardCost * pressure);
+      if (onShield) hurtShield(room, target, spell.cone.damage * caught.exposure * strength, { by: player.id, source: spell.id, point: onShield, nowSec, ultimate: Boolean(gust.ultimate) });
+      else target.guardStamina = Math.max(0, target.guardStamina - spell.cone.guardCost * pressure);
       target.lastGuardDrainAt = nowSec;
-      if (target.guardStamina <= 1e-9) {
+      if (!onShield && target.guardStamina <= 1e-9) {
         breakGuard(target, GAME.guardBreakStaggerMs / 1000, nowSec);
         room.events.push({ type: 'guardBreak', attackerId: player.id, defenderId: target.id, at: nowSec });
         if (!gust.ultimate) gainProwess(room, player, PROWESS.guardBreak);
@@ -2286,6 +2373,7 @@ function explodeSpell(room, projectile, point, nowSec, worldHit = false, directV
   const shove = spell.shove ?? (spell.chill ? 0.5 : 1);
   // (an ultimate's own fire earns its thrower no prowess)
   const ultimate = Boolean(projectile.ultimate);
+  const cover = shieldsAgainst(room, projectile, point, spell.radius, nowSec, (exposure) => blastDamage(spell, exposure) * (projectile.dragOonDamageScale ?? 1));
   for (const player of room.players.values()) {
     if (!player.alive || player.id === projectile.ownerId || areAllies(room, projectile.ownerId, player.id)) continue;
     // Enclosed DRAG-OON steel enclosure shields seated occupants from external spell splashes.
@@ -2295,18 +2383,21 @@ function explodeSpell(room, projectile, point, nowSec, worldHit = false, directV
     const distance = direct ? 0 : blastDistance(point, player.position, postureOf(player).crown);
     if (distance > spell.radius) continue;
     // how directly it caught them decides everything it leaves (hardened armour turns some of it aside)
-    const bare = spellExposure(spell, distance);
+    // (and whatever shield stands between keeps its share of it off them: the lines it crosses, and no more)
+    const open = direct ? 1 : blastOpen(cover, point, player.position, postureOf(player).crown);
+    if (open <= 0) continue;
+    const bare = spellExposure(spell, distance) * open;
     const armour = steelExposure(player.steel, bare, nowSec);
     const exposure = armour.exposure;
     if (armour.turned > 0.02) {
       player.steel = steelTakes(player.steel, nowSec);
       room.events.push({ type: 'steelTurn', playerId: player.id, spell: spell.id, turned: armour.turned, point, at: nowSec });
     }
-    const damageMult = projectile.dragOonDamageScale ?? 1;
+    const damageMult = (projectile.dragOonDamageScale ?? 1) * open;
     const amount = blastDamage(spell, exposure) * damageMult;
     const away = normalize3({ x: center.x - point.x, y: Math.max(0.15, center.y - point.y), z: center.z - point.z });
     const hit = applyDamage(room, projectile.ownerId, player.id, amount, spell.id, nowSec, {
-      x: away.x * 4.3 * shove, y: away.y * 2.3 * shove, z: away.z * 4.3 * shove,
+      x: away.x * 4.3 * shove * open, y: away.y * 2.3 * shove * open, z: away.z * 4.3 * shove * open,
     }, { steel: armour.strength, turned: blastDamage(spell, bare) * damageMult - amount, clean: exposure >= CLEAN_CONTACT.spell, ultimate,
       rawDamage: (bare > 0 ? spell.directDamage + (spell.edgeDamage - spell.directDamage) * (1 - Math.min(1, bare)) ** 2 : 0) * damageMult,
       infusionCastKey: projectile.id,
@@ -2355,10 +2446,29 @@ function explodeSpell(room, projectile, point, nowSec, worldHit = false, directV
 }
 
 
+/**
+ * The plates a burst at `point` has to get past ([plate]), each charged for what it kept off whoever is behind it:
+ * the blast's harm where it stood, by how square to it it was. `harm(exposure)`: the burst's damage.
+ */
+function shieldsAgainst(room, projectile, point, radius, nowSec, harm) {
+  const up = platesUp(room, nowSec);
+  for (const { owner, plate } of up) {
+    const c = plate.center, off = { x: point.x - c.x, y: point.y - c.y, z: point.z - c.z };
+    const far = Math.hypot(off.x, off.y, off.z);
+    const near = Math.max(0, far - 0.45);
+    if (near > radius) continue;
+    const square = Math.min(1, 0.35 + Math.abs(off.x * plate.normal.x + off.y * plate.normal.y + off.z * plate.normal.z) / (far || 1));
+    hurtShield(room, owner, harm(1 - near / radius) * square, { by: projectile.ownerId, source: projectile.spell, nowSec, ultimate: Boolean(projectile.ultimate),
+      point: { x: c.x + off.x / (far || 1) * 0.1, y: c.y + off.y / (far || 1) * 0.1, z: c.z + off.z / (far || 1) * 0.1 } });
+  }
+  return up.map(({ plate }) => plate);
+}
+
 // Coreflagration belongs to this real projectile simulation, rather than a second standalone combat engine.
 // Its first burst is deliberately weak; the armed core occupies the same projectile map until the final blast.
 function coreflagrationBurst(room, projectile, point, nowSec, damage, final = false) {
   const spell = spellFor(projectile.spell);
+  const cover = shieldsAgainst(room, projectile, point, spell.radius, nowSec, () => damage);
   for (const player of room.players.values()) {
     if (!player.alive || player.id === projectile.ownerId || areAllies(room, projectile.ownerId, player.id)) continue;
     // Enclosed DRAG-OON steel enclosure shields seated occupants from external spatial blasts.
@@ -2366,8 +2476,10 @@ function coreflagrationBurst(room, projectile, point, nowSec, damage, final = fa
     if (blastDistance(point, player.position, postureOf(player).crown) > spell.radius) continue;
     // A successful parry negates this defender's first burst on landing; the later explosion remains dangerous.
     if (!final && projectile.coreParriedDefenderId === player.id) continue;
+    const open = blastOpen(cover, point, player.position, postureOf(player).crown);
+    if (open <= 0) continue;
     // No falloff anywhere in the body-intersection radius. Sheathe in Steel and spawn protection still apply.
-    const hit = applyDamage(room, projectile.ownerId, player.id, damage, spell.id, nowSec, null, {
+    const hit = applyDamage(room, projectile.ownerId, player.id, damage * open, spell.id, nowSec, null, {
       killVariant:final?'coreflagration-final':'coreflagration-first',
       contactFacts: challengeContact(room.players.get(projectile.ownerId), nowSec, {
         ordinaryProjectile: true, prepared: preparedSpellMember(room.players.get(projectile.ownerId), spell.id),
@@ -2375,7 +2487,7 @@ function coreflagrationBurst(room, projectile, point, nowSec, damage, final = fa
       }),
       infusionCastKey: projectile.id,
     });
-    if (hit && final && player.alive) {
+    if (hit && final && player.alive && open > 0.5) {
       player.burn = {
         attackerId: projectile.ownerId,
         perLick: spell.burn.damage / spell.burn.licks,
@@ -2415,7 +2527,7 @@ function detonateCoreflagration(room, projectile, nowSec) {
 
 function coreflagrationParry(room, projectile, defender, nowSec) {
   const automatic=chivalryParries(defender,nowSec,{x:-projectile.velocity.x,z:-projectile.velocity.z});
-  if ((!defender?.guarding&&!automatic) || !(defender.guardStamina > 0) || projectile.coreParried) return false;
+  if ((!defender?.guarding&&!automatic) || (!automatic&&shieldInHand(defender)) || !(defender.guardStamina > 0) || projectile.coreParried) return false;
   const age = automatic ? 0 : (nowSec - defender.guardStartedAt) * 1000;
   if (!(age >= 0 && age <= GAME.parryWindowMs)) return false;
   const face = forwardFromYaw(parryFacing(defender, { x: -projectile.velocity.x, z: -projectile.velocity.z }).yaw ?? 0);
@@ -2459,7 +2571,7 @@ function stepAfflictions(room, player, nowSec) {
   // (a Restless Day siege ladder on the shoulder slows its carrier too: the scale is composed here, every tick, so
   // the carry rule must be part of it or it is lost: client prediction already applies it)
   player.speedScale = chillScale(player.chill, nowSec) * frostSlowScale(player.oneHitFrostSlow, nowSec)
-    * (player.restlessCarrying ? RESTLESS_DAY_RULES.carrySpeed : 1);
+    * (player.restlessCarrying ? RESTLESS_DAY_RULES.carrySpeed : 1) * shieldGait(player).pace;
 }
 
 function stepProjectiles(room, dt, nowSec, world, { filterOwnerId = null } = {}) {
@@ -2519,6 +2631,20 @@ function stepProjectiles(room, dt, nowSec, world, { filterOwnerId = null } = {})
     for(const target of room.players.values()){
       if(!target.alive||target.id===projectile.ownerId||target.spawnProtectionUntil>nowSec||areAllies(room,projectile.ownerId,target.id))continue;
       if(enclosedDragOon(room,target))continue;
+      // his shield first: met on its way, or in the last stretch before it would have reached him
+      const plate=platePlaced(target,target,nowSec);
+      if(plate){
+        const go={x:after.x-before.x,y:after.y-before.y,z:after.z-before.z},far=Math.hypot(go.x,go.y,go.z)||1;
+        const c=playerCenter(target),reach=Math.max(far,Math.min(far+1.3,((c.x-before.x)*go.x+(c.y-before.y)*go.y+(c.z-before.z)*go.z)/far));
+        const near=Math.hypot(c.x-after.x,c.y-after.y,c.z-after.z)<Math.min(.75,postureOf(target).height/2);
+        const run=near?reach:far;
+        const hit=plateCrossed(plate,before,{x:before.x+go.x/far*run,y:before.y+go.y/far*run,z:before.z+go.z/far*run},.1);
+        if(hit){
+          // (it bursts on the face of it, not in it)
+          hits.push({t:Math.min(1,hit.t*run/far),kind:'shield',point:[hit.point.x-go.x/far*.12,hit.point.y-go.y/far*.12,hit.point.z-go.z/far*.12]});
+          continue;
+        }
+      }
       // Preserve the existing ordinary spell body shape and endpoint eligibility.
       const center=playerCenter(target),radius=Math.min(.75,postureOf(target).height/2);
       if(Math.hypot(center.x-after.x,center.y-after.y,center.z-after.z)>=radius)continue;
@@ -2640,7 +2766,14 @@ function stepOneHitChargeAura(room,caster,nowSec,world) {
 }
 
 function oneHitGuard(room,caster,target,origin,nowSec,tiers={},wakeId=null) {
-  if(!target.guarding || !isInGuardCone(target,{position:origin},nowSec))return false;
+  // (a shield in its way stops it once: it takes a Disaster's whole weight, and few shields have that much left)
+  const onShield=shieldMet(target,target,{x:origin.x,y:origin.y??target.position.y+1,z:origin.z},middleOf(target),nowSec);
+  if(onShield){
+    hurtShield(room,target,ONE_HIT_BASE_DAMAGE,{by:caster.id,source:'one_hit_of_wonders',point:onShield,nowSec,ultimate:true});
+    room.events.push({type:'block',attackerId:caster.id,defenderId:target.id,oneHit:true,shield:true,point:onShield,at:nowSec});
+    return true;
+  }
+  if(!swordGuards(target,{position:origin},nowSec))return false;
   // (40 for a guarded Disaster, whatever it carries: no infusion bears harder on a Guard)
   target.guardStamina=Math.max(0,target.guardStamina-40);
   target.lastGuardDrainAt=nowSec;
@@ -3584,6 +3717,8 @@ function dischargeLineOfConduct(room,player,pending,nowSec,world) {
     if(Math.hypot(center.x-near.x,center.y-near.y,center.z-near.z)>.7)continue;
     wire.affected.add(target.id);
     const dist=t*Math.sqrt(lenSq);
+    const onShield=shieldMet(target,target,origin,near,nowSec,.05);
+    if(onShield){hurtShield(room,target,lineOfConductDamage(dist),{by:player.id,source:'line_of_conduct',point:onShield,nowSec});continue;}
     const hit=applyDamage(room,player.id,target.id,lineOfConductDamage(dist),'line_of_conduct',nowSec,
       null,{infusionCastKey:wire.id});
     if(hit&&target.alive)
@@ -3947,7 +4082,13 @@ function landVortex(room, attacker, target, met, nowSec) {
   const point = met.point;
   const warded=whirlWards(target,attacker.position,nowSec);
   const bladeGuard=warded||vortexBladeGuards(target,attacker,nowSec);
-  if ((target.guarding && isInGuardCone(target, attacker, nowSec)) || bladeGuard) {
+  const onShield = shieldMet(target, target, { x: attacker.position.x, y: attacker.position.y + postureOf(attacker).eye, z: attacker.position.z }, point, nowSec, BLADE.radius);
+  if (onShield) {
+    hurtShield(room, target, contact.damage, { by: attacker.id, source: 'vortex', point: onShield, nowSec, ultimate: true });
+    room.events.push({ type: 'block', attackerId: attacker.id, defenderId: target.id, quality: 1, impact: 0, impacts: 1, vortex: true, shield: true, point: onShield, at: nowSec });
+    return;
+  }
+  if (swordGuards(target, attacker, nowSec) || bladeGuard) {
     guardChallengeContact(room, target, attacker, nowSec);
     const result = resolveSwordVsGuard({
       guarding: true, guardAgeMs: Infinity, stamina: target.guardStamina, profile: guardProfile(target.knightClass), pressure: contact.guardPressure,
@@ -4113,6 +4254,9 @@ function respawnPlayer(room, player, nowSec, world) {
 
 export function stepRoom(room, dt, nowSec, world = room.world) {
   if (!world) throw new Error(`Room ${room.code ?? 'unknown'} has no world`);
+  // (last tick's shields are not this tick's walls)
+  world = world.unshielded ?? world;
+  if (room.world?.unshielded) room.world = room.world.unshielded;
   stepDefeatVoices(room, nowSec);
   room.tick(nowSec);
   if (room.state !== 'PLAYING') return room.events;
@@ -4159,6 +4303,10 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
   }
   room.world = world;
   markTornGround(room);
+  for (const player of room.players.values()) syncShield(player);
+  // (every pavise set down stands in the world: feet, blades and bolts meet it as they would a wall)
+  world = shieldedWorld(room, world);
+  room.world = world;
   const effectiveWorld = playerMovementWorld(world, {machines: getFleetMachines(room)});
 
   for (const player of room.players.values()) {
@@ -4289,7 +4437,7 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
       grounded: player.grounded,
       stamina: player.guardStamina,
       sprinting: player.sprinting,
-      blocked: disasterBraced || combatBlocksSprint(player, nowSec) || Boolean(player.tornGround) || Boolean(player.operatingRamId) || Boolean(player.operatingFightFlightId) || Boolean(player.operatingDragOonId) || Boolean(player.aboardDragOonId),
+      blocked: disasterBraced || shieldGait(player).noSprint || combatBlocksSprint(player, nowSec) || Boolean(player.tornGround) || Boolean(player.operatingRamId) || Boolean(player.operatingFightFlightId) || Boolean(player.operatingDragOonId) || Boolean(player.aboardDragOonId),
       crouched: Boolean(player.crouched),
     });
     // (torn ground breaks a sprint outright: the speed it had built goes with it)
@@ -4448,7 +4596,14 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
       const moveWorld = excludedIds
         ? playerMovementWorld(world, { machines: getFleetMachines(room), excludeMachineIds: excludedIds })
         : effectiveWorld;
+      player.canSlide = shieldGait(player).canSlide;
       const moved = movePlayer(player, input, dt, nowSec, moveWorld);
+      if (moved.slide && !player.slide) {
+        player.guarding = false;
+        room.events.push({ type: 'shieldSlide', playerId: player.id, at: nowSec });
+      }
+      player.slide = moved.slide ?? null;
+      player.slideReadyAt = moved.slideReadyAt;
       player.position = moved.position;
       player.velocity = moved.velocity;
       player.grounded = moved.grounded;
@@ -4629,6 +4784,7 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
     }
     const projectileWorld = detachedSolids.length ? { ...world, solids: [...(world.solids ?? []), ...detachedSolids] } : world;
     stepProjectiles(room, dt, nowSec, projectileWorld, { filterOwnerId });
+    stepShields(room, dt, nowSec, world);
     stepFightFlightProjectiles(room,dt,nowSec,projectileWorld,{filterOwnerId});
     if ((room.bibyeProjectiles && room.bibyeProjectiles.size > 0) || room.biByeLlista) {
       stepBiByeProjectiles(room, dt, nowSec, projectileWorld, { filterOwnerId });

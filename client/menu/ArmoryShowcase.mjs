@@ -20,11 +20,14 @@ import {
   ruptureRunRecipe, spatialize, steelCallRecipe, sunderDongRecipe, sunderDropRecipe, sunderForceRecipe, swingRecipe, swordHitRecipe,
   vortexCatchRecipe, vortexEndRecipe, vortexIgniteRecipe, vortexStarRecipe, vortexWhooshRecipe, wallClangRecipe,
   conductShockRecipe, coreflagrationImpactRecipe, dashRecipe, disasterAnvilRecipe, fireballImpactRecipe, frostImpactRecipe, riposteHitRecipe,
+  shieldBashRecipe, shieldHitRecipe, shieldTakenRecipe, shieldThrowRecipe,
   riposteThrustRecipe, riposteTwinkleRecipe, rigidRiposteParryRecipe, chivalryStrikeRecipe, parryRecipe, steelClangRecipe, steelRamRecipe, whirlSpinRecipe,
 } from '../game/sound/soundRecipes.mjs';
 import { surfaceAt } from '../game/sound/footsteps.mjs';
 import { SPELLS, spellFor } from '../../shared/src/spells.mjs';
 import { ULTIMATES } from '../../shared/src/ultimates.mjs';
+import { freshShield } from '../../shared/src/shield.mjs';
+import { HeldShield, LooseShields, bashTurns, throwPose } from '../game/shieldView.mjs';
 import { groundReach } from '../../shared/src/oneHitStatus.mjs';
 import { RUPTURE, planRupture } from '../../shared/src/rupture.mjs';
 import { findSwordWorldHit, surfaceHeightAt } from '../../shared/src/collision.mjs';
@@ -137,6 +140,8 @@ export class ArmoryShowcase {
     this.voices.length = 0;
     if (!this.sheet) return;
     this.sheet = null;
+    this.looseShield?.update([], this.time, this.time, 0);
+    this.bash = 0;
     const root = this.instance.root;
     root.position.set(0, 0, 0);
     root.rotation.set(0, 0, 0);
@@ -189,10 +194,11 @@ export class ArmoryShowcase {
       root.rotation.x = Math.cos(t * 4.9) * 0.05 * pose.dizzy;
     }
     const gesture = pose.gesture ? armoryGestureMotion(pose.gesture) : null;
+    const carried = this.#shield(pose, t, dt);
     const plan = { ...pose.plan };
     plan.motion = {
       crouch: (pose.crouch ?? 0) + (gesture?.crouch ?? 0),
-      extra: [...(pose.rotations ?? []), ...(gesture?.extra ?? [])],
+      extra: [...(pose.rotations ?? []), ...(gesture?.extra ?? []), ...carried],
       solve: gesture?.solve,
       reactions: pose.reactions,
       now: t,
@@ -203,6 +209,36 @@ export class ArmoryShowcase {
       this.clenched = Boolean(pose.gesture);
     }
     return plan;
+  }
+
+  /** The shield chosen in the Armory, on his arm (or his back) while he stands there; null: none. */
+  carry(kind, now, dt) {
+    const animator = this.instance?.animator;
+    if (!kind) { this.heldShield?.clear(); animator?.setShieldArm?.(null); return; }
+    this.heldShield ??= new HeldShield(animator.root ?? this.instance.root);
+    animator.setShieldArm(this.heldShield.update({ alive: true, shield: freshShield(kind) }, now, dt, { stance: 'low' }));
+  }
+
+  // a sheet's shield: on his arm as he holds it, or out where it has gone; returns what his body adds to it
+  #shield(pose, t, dt) {
+    const shield = pose.shield;
+    if (!shield) { if (this.heldShield) this.carry(null); return []; }
+    const { kind, stance, loose } = shield, animator = this.instance.animator;
+    this.heldShield ??= new HeldShield(animator.root ?? this.instance.root);
+    const thrown = loose && shield.thrownAt !== null ? throwPose(t - shield.thrownAt) : null;
+    const arm = this.heldShield.update({ alive: true, shield: loose ? null : freshShield(kind) }, t, dt, { stance, crouch: pose.crouch ?? 0 });
+    animator.setShieldArm(arm ?? thrown?.arm ?? null);
+    this.looseShield ??= new LooseShields(this.scene);
+    let body = null;
+    if (loose) {
+      const at = this.#world(...loose.position), on = this.#world(...loose.position.map((v, i) => v + loose.velocity[i])).sub(at);
+      const facing = this.#facing();
+      body = { id: loose.mode === 'planted' ? 'planted' : 'thrown', mode: loose.mode, position: at, velocity: on, yaw: Math.atan2(-facing.x, -facing.z) };
+    }
+    this.looseShield.update(body ? [{ id: 'armory', shield: { ...freshShield(kind), state: loose.mode === 'planted' ? 'planted' : 'thrown', body } }] : [], t, t, dt);
+    const bashing = !loose && stance === 'bash' ? 1 : 0;
+    this.bash = (this.bash ?? 0) + (bashing - (this.bash ?? 0)) * (1 - Math.exp(-dt * (bashing ? 34 : 14)));
+    return [...(this.bash > 0.01 ? bashTurns(this.bash) : []), ...(thrown?.turns ?? [])];
   }
 
   /** What this moment brings, now that he is posed: the cues, his blade and plate, the rivals, the fire in flight. */
@@ -450,6 +486,30 @@ export class ArmoryShowcase {
         effects.steelRam(met.point, met.way, { strength: 1, feet: this.rivals[cue.rival].holder.getWorldPosition(new THREE.Vector3()) });
         this.#play(steelRamRecipe(Math.random, { strength: 1 }), met.point, 0.95);
         this.shake = SLAM_SHAKE.size * 0.4;
+        break;
+      }
+      // --- the shields
+      case 'shieldTaken':
+        this.#play(shieldTakenRecipe(Math.random, { down: Boolean(cue.down) }), chest, 0.8);
+        break;
+      case 'shieldThrow':
+        this.#play(shieldThrowRecipe(), chest, 0.85);
+        break;
+      case 'shieldHit': {
+        const met = this.#between(cue.rival, 0.3);
+        if (!met) break;
+        this.heldShield?.struck(this.time);
+        this.looseShield?.struck('armory', this.time);
+        effects.sparks(met.point, 0xffd9a0, 10);
+        this.#play(shieldHitRecipe(Math.random, { heavy: Boolean(cue.heavy) }), chest, 0.9);
+        break;
+      }
+      case 'shieldStruck': {
+        const met = this.#between(cue.rival, cue.bash ? 0.6 : 1);
+        if (!met) break;
+        effects.sparks(met.point, 0xffd9a0, 12);
+        this.#play(shieldBashRecipe(), met.point, 0.95);
+        if (cue.bash) this.shake = SLAM_SHAKE.size * 0.35;
         break;
       }
       case 'conduct': {

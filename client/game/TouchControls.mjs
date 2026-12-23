@@ -11,6 +11,7 @@ import { MOVEMENT } from '../../shared/src/movement.mjs';
 import { combatActionPolicy } from '../../shared/src/combatActionPolicy.mjs';
 import {ascensionValkyrieReady} from '../../shared/src/flightTerminalPolicy.mjs';
 import { spellFor } from '../../shared/src/spells.mjs';
+import { shieldTileView } from '../ui/shieldTileView.mjs';
 import { isDeliberateTap, lookDelta, stickVector, touchLayerPoint, TOUCH } from './touchControlsModel.mjs';
 import { screenTurn } from '../ui/screenTurn.mjs';
 import { layPhoneLanes } from '../ui/phoneLanes.mjs';
@@ -778,7 +779,7 @@ export class TouchControls {
     } else {
       this.buttons.spell.hidden = false;
       this.buttons.spell.classList.remove('steel-ward-active');
-      this.#showSpell(spellFor(local.spell), !this.prepared.visible && !local.preparedSpellSelected && (local.spellReadyAt ?? 0) - serverNow > 0.01 && !practice);
+      this.#showSpell(spellFor(local.spell), !this.prepared.visible && !local.preparedSpellSelected && (local.spellReadyAt ?? 0) - serverNow > 0.01 && !practice, shieldTileView(local));
     }
     if (this.preparedTouch) this.#showPreparedTouch();
     // the Practice Yard: the real cooldown shown, and a mark while the button works anyway
@@ -1568,11 +1569,17 @@ export class TouchControls {
   }
 
   // the spell button wears the carried spell, or, while that cools, the gauntlet
-  #showSpell(spell, cooling) {
+  #showSpell(spell, cooling, shield = null) {
     const button = this.buttons.spell;
     if (!button) return;
     button.hidden = false;
-    const face = `${spell.id}:${cooling ? 'fist' : 'spell'}`;
+    button.classList.toggle('shield-low', Boolean(shield && !shield.fist && shield.share < 0.35));
+    if (shield) {
+      // (a shield in the spell's place: what the key does with it, and how much of it is left)
+      button.style?.setProperty?.('--cooldown', String(1 - shield.share));
+      button.setAttribute('aria-label', shield.words.toUpperCase());
+    }
+    const face = shield ? `${spell.id}:${shield.label}` : `${spell.id}:${cooling ? 'fist' : 'spell'}`;
     if (button.dataset.face === face) return;
     button.dataset.face = face;
     button.dataset.spell = spell.id;
@@ -1580,18 +1587,18 @@ export class TouchControls {
     button.classList.toggle('gale', spell.id === 'gale');
     button.classList.toggle('steel', spell.id === 'steel');
     button.classList.toggle('coreflagration', spell.id === 'coreflagration');
-    button.classList.toggle('fist', Boolean(cooling));
-    button.setAttribute('aria-label', cooling ? `GAUNTLET (${spell.label.toUpperCase()} RECHARGING)` : spell.label.toUpperCase());
+    button.classList.toggle('fist', Boolean(shield ? shield.fist : cooling));
+    if (!shield) button.setAttribute('aria-label', cooling ? `GAUNTLET (${spell.label.toUpperCase()} RECHARGING)` : spell.label.toUpperCase());
     button.setAttribute('aria-disabled', 'false');
-    button.querySelector('span').textContent = cooling ? 'FIST' : (spell.short ?? spell.label).toUpperCase();
-    button.querySelector('svg').innerHTML = ICONS[cooling ? 'gauntlet' : spell.id] ?? ICONS.fireball;
+    button.querySelector('span').textContent = shield ? shield.short : cooling ? 'FIST' : (spell.short ?? spell.label).toUpperCase();
+    button.querySelector('svg').innerHTML = ICONS[shield ? shield.icon : cooling ? 'gauntlet' : spell.id] ?? ICONS.fireball;
     let badge = button.querySelector('.touch-badge');
     if (!badge) {
       badge = document.createElement('i');
       badge.className = 'touch-badge';
       button.append(badge);
     }
-    badge.innerHTML = cooling ? iconSvg(spell.id) : '';
+    badge.innerHTML = shield?.badge ? iconSvg(shield.badge) : !shield && cooling ? iconSvg(spell.id) : '';
     const cooldown = this.cooldowns.find((entry) => entry.element === button);
     if (cooldown) cooldown.seconds = spell.cooldownSec;
   }

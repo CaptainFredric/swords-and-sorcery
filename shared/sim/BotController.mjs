@@ -6,6 +6,7 @@ import { boutHold, boutOf, distanceIn, lesson, nextContactAt, observe, readOf, s
 import { PROWESS } from '../src/prowess.mjs';
 import { ultimateStartup, vortexing } from '../src/ultimates.mjs';
 import { spellFor } from '../src/spells.mjs';
+import { SHIELD_THROW, wantsFound } from '../src/shield.mjs';
 import { postureOf } from '../src/body.mjs';
 import { steelStrength } from '../src/steel.mjs';
 import { botProfile, nextCycledSpell } from './botBehavior.mjs';
@@ -485,7 +486,7 @@ function chooseCombatIntent(room, actor, target, distance, ai, nowSec, random, a
       // Physical bolts travel at different speeds, and are led accordingly.
       const payload=spellFor(spell);
       const aimed=payload.kind==='line'?aimDirection(actor,target):
-        spellAim(actor,target,skill,random,payload.speed??24);
+        spellAim(actor,target,skill,random,payload.speed??(payload.kind==='shield'?SHIELD_THROW.speed:24));
       if (tryCastSpell(room, actor.id, aimed, nowSec)) {
         ai.lastSpell = spell;
         // and has it back sooner than a knight would
@@ -1197,7 +1198,7 @@ export function edgeBotGoal(room, actor, targetKinds = ['human','bot'], nowSec =
       purpose:'inward'};
   }
   const pickups=(edge.pickups??[]).filter(p=>p.available&&p.kind==='spell'&&
-    !actor.preparedSpells?.includes(p.spell) &&
+    !actor.preparedSpells?.includes(p.spell) && wantsFound(actor, p.spell) &&
     edgeInside(p.position,center,radius,1) &&
     (rules.sight || Math.abs(p.position.y-actor.position.y)<1.2));
   pickups.sort((a,b)=>Math.hypot(a.position.x-actor.position.x,a.position.z-actor.position.z)-

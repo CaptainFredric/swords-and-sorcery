@@ -217,6 +217,8 @@ registry
       { value: 'gale', label: 'Gale Garner' },
       { value: 'steel', label: 'Sheathe in Steel' },
       { value: 'line_of_conduct', label: 'Line of Conduct' },
+      { value: 'heater', label: 'Heater Shield' },
+      { value: 'pavise', label: 'Pavise' },
     ],
   })
   .defineSetting({

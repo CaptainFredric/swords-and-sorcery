@@ -55,6 +55,10 @@ export const ICONS = Object.freeze({
   gale: '<path d="M2.4 8.6h11.4a3.1 3.1 0 1 0-3-3.9" stroke-width="2" fill="none"/><path d="M4.4 12.4h14a3.2 3.2 0 1 1-3 4.2" stroke-width="2" fill="none"/><path d="M2.4 16.2h7.4a2.5 2.5 0 1 1-2.3 3.4" stroke-width="1.7" fill="none"/>',
   // Sheathe in Steel: the breastplate, ridged and riveted (armour, not the Guard's plain shield)
   steel: '<path d="M7 2.4c.9 2.3 2.7 3.4 5 3.4s4.1-1.1 5-3.4l4.4 2.4-1.2 5-1.8.7.5 4.3-1.5 5.8c-3.4 1.3-7.4 1.3-10.8 0l-1.5-5.8.5-4.3-1.8-.7-1.2-5z" fill="currentColor" fill-opacity=".26" stroke-width="1.6"/><path d="M12 6.2v7.6M5.4 14.4c4.2-1.5 9-1.5 13.2 0M6.2 17.7c3.8-1.2 7.8-1.2 11.6 0" stroke-width="1.5" fill="none"/>',
+  // the heater: a knight's shield, broad at the brow and pointed at the foot, its cross and its boss
+  heater: '<path d="M4 3.6c5.2 1.2 10.8 1.2 16 0 .6 7.8-1.8 13.8-8 17.8C5.800 17.400 3.400 11.400 4 3.600z" fill="currentColor" fill-opacity=".28" stroke-width="1.7"/><path d="M12 4.600v16M4.200 10.200h15.600" stroke-width="1.5" fill="none"/><circle cx="12" cy="10.200" r="2" fill="currentColor" stroke="none"/>',
+  // the pavise: a door of a shield, set on the ground, its rib down the middle
+  pavise: '<path d="M5.400 4.400C7.600 2.400 16.400 2.400 18.600 4.400V20H5.400z" fill="currentColor" fill-opacity=".28" stroke-width="1.7"/><path d="M10 3.100v16.900M14 3.100v16.900" stroke-width="1.400" fill="none"/><path d="M2.600 21.600h18.800" stroke-width="1.700"/>',
   // the gauntlet: a closed armoured fist driving forward, a line of speed behind it
   gauntlet: '<path d="M8.5 6.5h8a4 4 0 0 1 4 4v3a4 4 0 0 1-4 4H11a2.5 2.5 0 0 1-2.5-2.5z"/><path d="M12.5 6.5v4M16.5 6.5v4M8.5 13h5"/><path d="M8.5 8.5h-3v7h3"/><path d="M1.5 9.5h2M1 14.5h2.5"/>',
   dash: '<path d="M4 8h6M3 12h8M4 16h6M13 6l6 6-6 6"/>',

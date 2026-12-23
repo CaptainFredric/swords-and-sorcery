@@ -97,3 +97,25 @@ test('the camera goes round whatever stands between it and them, at any screen\'
   assert.deepEqual(clearShowcaseShot(open, look, {}, []), showcaseShot(open, look));
   assert.ok(Math.abs(Math.hypot(...onLine(3)) - 3) < 1e-9 && RANGE_TURN > Math.PI / 2);
 });
+
+test('the shields: where one is thrown, falls and is taken up is one unbroken way, and what is aimed at him meets it', () => {
+  const { hero, rivals, beats, cues } = KIT_SHEETS.heater;
+  let last = null;
+  for (let t = beats.toss; t < beats.taken; t += 1 / 120) {
+    const { loose } = hero(t).shield;
+    assert.ok(loose, 'off his arm from the throw until he has it back');
+    if (last) assert.ok(Math.hypot(...loose.position.map((v, i) => v - last[i])) < 0.3, `it jumps at ${t.toFixed(2)}`);
+    last = loose.position;
+  }
+  const picking = hero(beats.taken);
+  assert.ok(Math.hypot(picking.x - last[0], picking.z - last[2]) < 1.35, 'near enough to take it up, as the game has it');
+  assert.equal(picking.shield.loose, null);
+  assert.equal(hero(beats.blow).shield.stance, 'raised');
+  assert.equal(hero(beats.ram).shield.stance, 'bash');
+  assert.ok(rivals[1](beats.ram + 0.02).reactions.length, 'and the bash lands');
+  assert.ok(cues.every((c, i) => !i || c.at >= cues[i - 1].at));
+  const wall = KIT_SHEETS.pavise;
+  assert.equal(wall.hero(wall.beats.first).shield.stance, 'raised');
+  assert.equal(wall.hero(wall.beats.second).shield.loose.mode, 'planted');
+  assert.ok(wall.hero(wall.beats.second).crouch > 0.4, 'behind it');
+});
