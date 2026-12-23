@@ -12,7 +12,7 @@ import { surfaceHeightAt, segmentAabbHit } from '../src/collision.mjs';
 import { applyDamage } from './combat.mjs';
 import { getFleetMachines, getFleetSolids, damageFleetMachine } from './fleetGeometry.mjs';
 import { addDragOonHeat, addDragOonOverheatPenalty, dragOonCrewHeatDps, spendDragOonFuel } from './dragOonThermal.mjs';
-import { addSuppressionZone, createRazeField } from './dragOonFields.mjs';
+import { addSuppressionZone, createRazeField, dropHellEmbers, hellScorchFrom } from './dragOonFields.mjs';
 import { dragOonCannonRays, dragOonFootprintMetrics } from './dragOonGeometry.mjs';
 import { dragOonOccupantIds, cancelCrewTransitionsForPlayer } from './dragOonCrew.mjs';
 import { practiceSiege, siegeReady } from '../src/practiceRecast.mjs';
@@ -78,6 +78,7 @@ export function stepDragOonInfernoCone(room, m, tracker, now, world = room?.worl
   source = 'dragoon-flight-like-hell',
   tiers = m?.infusions?.tiers ?? {},
   suppressGround = true,
+  embers = null, // what drifts down from too high for the fire itself (config: flightLikeHell.embers)
 } = {}) {
   if (!m || !tracker || m.retired || m.health <= 0 || m.mode === 'DESTROYED') return null;
 
@@ -100,17 +101,20 @@ export function stepDragOonInfernoCone(room, m, tracker, now, world = room?.worl
   ].filter(s => !String(s.id ?? '').startsWith(ownPrefix));
 
   if (suppressGround && coneDir.y < -0.15) {
-    const reachT = Math.min(coneLength, Math.max(0.5, (m.y + 0.55) / Math.max(0.25, -coneDir.y)));
-    const probeX = apex.x + coneDir.x * Math.min(reachT, 5.0);
-    const probeZ = apex.z + coneDir.z * Math.min(reachT, 5.0);
-    const floorY = surfaceHeightAt(probeX, probeZ, m.y + 0.6, world);
-    if (floorY != null && m.y - floorY <= coneLength) {
-      const hitDist = Math.min(coneLength, Math.max(0.5, (apex.y - floorY) / Math.max(0.25, -coneDir.y)));
-      const scorchCenter = { x: apex.x + coneDir.x * hitDist, y: floorY, z: apex.z + coneDir.z * hitDist };
-      const blockedToGround = obstructionSolids.some(s =>
-        segmentAabbHit([apex.x, apex.y, apex.z], [scorchCenter.x, scorchCenter.y + 0.2, scorchCenter.z], s)
-      );
-      if (!blockedToGround) addSuppressionZone(room, m, scorchCenter, now);
+    // where the middle of the fire meets the ground: aimed at the floor beneath, then set on the floor it finds there
+    const reach = embers ? embers.maxHeight : coneLength;
+    const under = surfaceHeightAt(m.x, m.z, m.y + 0.6, world);
+    const slant = under == null ? 0 : Math.max(0, apex.y - under) / -coneDir.y;
+    const x = apex.x + coneDir.x * slant, z = apex.z + coneDir.z * slant;
+    const floorY = under == null ? null : surfaceHeightAt(x, z, m.y + 0.6, world);
+    const height = floorY == null ? Infinity : m.y - floorY;
+    if (height <= reach && !obstructionSolids.some(s => segmentAabbHit([apex.x, apex.y, apex.z], [x, floorY + 0.2, z], s))) {
+      const center = { x, y: floorY, z };
+      if (height <= coneLength) addSuppressionZone(room, m, center, now, hellScorchFrom(height));
+      else if (now >= (tracker.nextEmbersAt ?? 0)) {
+        tracker.nextEmbersAt = now + embers.everySec;
+        dropHellEmbers(room, m, apex, center, now);
+      }
     }
   }
 
@@ -506,6 +510,7 @@ export function stepDragOonSkills(room, m, dt, now, world = room.world) {
         coneLength: t.coneLength,
         coneHalfAngleDeg: t.coneHalfAngleDeg,
         maxHealthShare: t.maxHealthReductionShare,
+        embers: t.embers,
         source: 'dragoon-flight-like-hell',
         tiers,
       });

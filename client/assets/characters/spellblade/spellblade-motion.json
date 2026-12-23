@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "sha256": "74fa647465bad3d99e6bc931481a0d8cc843d3bc734907c175f9d7af3429c7e8",
-  "bytes": 1344200,
+  "sha256": "f07621503124baaa02373e82d7d60b0c91edc6e6b3cf15c3882efdd3c51357fd",
+  "bytes": 1436072,
   "canonicalSha256": "b43e5c3fb0c60a0a722577e0fad266efb3eef0f260fd88698e81192f41d10e80",
   "candidateSha256": "9dae42a815f4108afab4fdab95673293422283b677ea97f06ac0375ba50516a1",
   "fps": 30,
@@ -121,6 +121,24 @@
       "durationSec": 0.64,
       "frames": 41,
       "source": "authored by tools/assets/build-heavy-cut.mjs"
+    },
+    {
+      "name": "Low_Crouch",
+      "durationSec": 2.4,
+      "frames": 73,
+      "source": "authored by tools/assets/build-low-gaits.mjs"
+    },
+    {
+      "name": "Low_Creep",
+      "durationSec": 0.52,
+      "frames": 17,
+      "source": "authored by tools/assets/build-low-gaits.mjs"
+    },
+    {
+      "name": "AllNatural_Crawl_Loop",
+      "durationSec": 0.5,
+      "frames": 16,
+      "source": "authored by tools/assets/build-low-gaits.mjs"
     }
   ],
   "predecessorMotionSha256": "fd67e1f2be80fe1f901b177522841e6a6f55c095bf2f5964c71e5d4b49a2a687",

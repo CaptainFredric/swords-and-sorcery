@@ -219,6 +219,12 @@ function say(element, words) {
   if (element.textContent !== text) element.textContent = text;
 }
 
+/** How much of a knight's health is gone past healing, as a share of the bar (0..100). */
+export function scorchedShare(player) {
+  const most = player?.maxHealth;
+  return player?.alive !== false && Number.isFinite(most) && most < 99.5 ? Math.min(100, 100 - Math.max(0, most)) : 0;
+}
+
 export class HUD {
   constructor() {
     this.root = document.querySelector('#hud');
@@ -283,6 +289,7 @@ export class HUD {
     this.staggerTrack = document.querySelector('#stagger-track');
     this.staggerFill = document.querySelector('#stagger-fill');
     this.armour = document.querySelector('#health-armour');
+    this.healthScorched = document.querySelector('#health-scorched');
     this.armourPlates = [...(this.armour?.querySelectorAll('.armour-plate') ?? [])];
     this.armourShown = -1;
     this.matchInfo = document.querySelector('#match-info');
@@ -573,12 +580,19 @@ export class HUD {
     globalThis.document?.body?.classList.toggle('siege-drafting', choosing);
     this.afflictionPanel.update(local, serverNow);
     const hp = Math.max(0, Math.min(100, local.health));
-    const drag = (local.operatingDragOonId || local.aboardDragOonId) ? ' · DRAG-OON THERMAL' : '';
-    const maxCap = Number.isFinite(local.maxHealth) && local.maxHealth < 100 ? ` [MAX ${Math.ceil(local.maxHealth)}]` : '';
-    say(this.healthValue, `${Math.ceil(hp)}${maxCap}`);
+    say(this.healthValue, String(Math.ceil(hp)));
     this.healthFill.style.width = `${hp}%`;
-    this.armour?.classList.toggle('max-hp-reduced', Number.isFinite(local.maxHealth) && local.maxHealth < 99.5);
-    this.armour?.setAttribute('data-max-hp-title', drag);
+    // Health that cannot come back in this life, whatever took it: that much of the bar itself is burnt out, cracked
+    // and molten (as the ground is that Flight Like Hell has flown over), and it flares as more of it goes.
+    const lost = scorchedShare(local);
+    if (this.healthScorched && lost !== this.lostHealth) {
+      this.armour.classList.toggle('scorched', lost > 0);
+      this.armour.style.setProperty('--lost', `${lost.toFixed(1)}%`);
+      if (lost > (this.lostHealth ?? 0)) {
+        this.armour.classList.remove('scorching'); void this.armour.offsetWidth; this.armour.classList.add('scorching');
+      }
+      this.lostHealth = lost;
+    }
     // The invulnerable 1-HP segment is a real part of the health bar, not
     // an on-screen warning. Its state is the same pure rule as the host's.
     this.armour?.classList.toggle('steel-floor',oneHitSteelFloorActive(local,serverNow));

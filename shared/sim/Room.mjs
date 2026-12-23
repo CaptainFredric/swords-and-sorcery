@@ -301,6 +301,7 @@ export class Room {
     this.dragOonSteamRings = [];
     this.dragOonRazeFields = [];
     this.dragOonSuppressionZones = [];
+    this.dragOonEmbers = [];
     this.oneHitWaves = [];
     this.oneHitBurnZones = [];
     this.oneHitFields = [];
@@ -341,6 +342,7 @@ export class Room {
     this.dragOonSteamRings = [];
     this.dragOonRazeFields = [];
     this.dragOonSuppressionZones = [];
+    this.dragOonEmbers = [];
     if (this.world.ballistaEmplacement) {
       this.biByeLlista = createBiByeLlista(this.world.ballistaEmplacement);
       this.biByeRevision = 0;
@@ -753,7 +755,7 @@ export class Room {
     this.fightFlight=null;this.fightFlightRevision++;this.fightFlightProjectiles=new Map();
     this.flightBurnZones=[];
     this._legacyDragOon=null;this.dragOonRevision=(this.dragOonRevision??0)+1;
-    this.dragOonFlames=[];this.dragOonSteamRings=[];this.dragOonRazeFields=[];this.dragOonSuppressionZones=[];
+    this.dragOonFlames=[];this.dragOonSteamRings=[];this.dragOonRazeFields=[];this.dragOonSuppressionZones=[];this.dragOonEmbers=[];
     this.biByeLlista=world.ballistaEmplacement?createBiByeLlista(world.ballistaEmplacement):null;
     this.biByeRevision=(this.biByeRevision??0)+1;this.bibyeProjectiles=new Map();
     modeCall(this,'init');
@@ -964,7 +966,7 @@ export class Room {
         this.biByeLlista = this.world.ballistaEmplacement ? createBiByeLlista(this.world.ballistaEmplacement) : null;
         this.fightFlight=null;this.fightFlightRevision++;this.fightFlightProjectiles=new Map();this.flightBurnZones=[];
     this._legacyDragOon=null;this.dragOonRevision=(this.dragOonRevision??0)+1;
-    this.dragOonFlames=[];this.dragOonSteamRings=[];this.dragOonRazeFields=[];this.dragOonSuppressionZones=[];
+    this.dragOonFlames=[];this.dragOonSteamRings=[];this.dragOonRazeFields=[];this.dragOonSuppressionZones=[];this.dragOonEmbers=[];
         this.biByeRevision = (this.biByeRevision ?? 0) + 1;
         this.bibyeProjectiles = new Map();
       } catch { /* unknown world: keep the current one */ }
@@ -1240,7 +1242,7 @@ export class Room {
     this.soFistRevision++;
     this.fightFlight=null;this.fightFlightRevision++;this.fightFlightProjectiles=new Map();this.flightBurnZones=[];
     this._legacyDragOon=null;this.dragOonRevision=(this.dragOonRevision??0)+1;
-    this.dragOonFlames=[];this.dragOonSteamRings=[];this.dragOonRazeFields=[];this.dragOonSuppressionZones=[];
+    this.dragOonFlames=[];this.dragOonSteamRings=[];this.dragOonRazeFields=[];this.dragOonSuppressionZones=[];this.dragOonEmbers=[];
     if (this.policy.teamMode) {
       for (const emplacement of baseWorld.siegeEmplacements ?? []) {
         if (!this.objectiveState && this.mode !== GAME_MODES.RESTLESS_DAY) continue;

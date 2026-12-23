@@ -505,6 +505,7 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
       ultimateState: p.ultimateState ? {
         id: p.ultimateState.id, phase: p.ultimateState.phase, commitAt: p.ultimateState.commitAt, until: p.ultimateState.until,
         ...(p.ultimateState.gag ? { gag: p.ultimateState.gag } : {}),
+        ...(p.ultimateState.crouched ? { crouched: true } : {}),
         ...(p.ultimateState.oneHit ? { oneHit: { ...p.ultimateState.oneHit, tiers: { ...p.ultimateState.oneHit.tiers } } } : {}),
         ...(Number.isFinite(p.ultimateState.teleportHoldAt) ? { teleportHoldAt: p.ultimateState.teleportHoldAt } : {}),
         ...(p.ultimateState.groundRelease ? { groundRelease: {...p.ultimateState.groundRelease} } : {}),
@@ -590,7 +591,10 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
     })),
     dragOonSuppressionZones: (room.dragOonSuppressionZones ?? []).map(z => ({
       id: z.id, machineId: z.machineId, ownerId: z.ownerId, team: z.team ?? null,
-      center: z.center, radius: z.radius, bornAt: z.bornAt, expiresAt: z.expiresAt,
+      center: z.center, radius: z.radius, bornAt: z.bornAt, expiresAt: z.expiresAt, intensity: z.intensity ?? 1, touchedAt: z.touchedAt ?? z.bornAt,
+    })),
+    dragOonEmbers: (room.dragOonEmbers ?? []).map(e => ({
+      id: e.id, center: e.center, fromY: e.fromY, radius: e.radius, bornAt: e.bornAt, landsAt: e.landsAt, expiresAt: e.expiresAt,
     })),
     soFistRevision:room.soFistRevision??0,
     soFistication: serializeSoFistication(room.soFistication),

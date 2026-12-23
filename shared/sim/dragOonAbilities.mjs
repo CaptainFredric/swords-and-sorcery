@@ -15,7 +15,7 @@ import { dragOonCannonRays, dragOonUndersideOrigin, dragOonTerrainPose, dragOonC
 import { addDragOonHeat, spendDragOonFuel, ventDragOonHeat } from './dragOonThermal.mjs';
 import { siegeReady } from '../src/practiceRecast.mjs';
 import { practiceSiege } from '../src/practiceRecast.mjs';
-import { addSuppressionZone, isPointSuppressedByDragOon } from './dragOonFields.mjs';
+import { isPointSuppressedByDragOon } from './dragOonFields.mjs';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
@@ -690,9 +690,6 @@ export function stepFiresTheLimit(room, m, dt, now, world = room.world) {
       });
     } else {
       m.y = nextY;
-      if (flightActive && floor != null && m.y - floor <= DRAG_OON_TUNING.flightLikeHell.coneLength) {
-        addSuppressionZone(room, m, { x: m.x, y: floor, z: m.z }, now);
-      }
     }
     return true;
   }

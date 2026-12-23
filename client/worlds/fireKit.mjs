@@ -134,6 +134,11 @@ const FLAT_VERTEX = 'varying vec2 vUv; void main(){vUv=uv;gl_Position=projection
 let flat = null;
 const lying = () => (flat ??= new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2));
 
+// Ground with nothing left on it to burn: (x, y, z) => true there, and no flame of any ground fire stands on it.
+let barren = null;
+export const setBarrenGround = (fn) => { barren = fn; };
+export const barrenGround = () => barren;
+
 /** A patch of ground on fire. update() each frame; the host's own radius and time left drive it. */
 export class GroundFire {
   constructor(look = 'valkyrie', { density = 1, seed = 0, scorch = true } = {}) {
@@ -155,7 +160,7 @@ export class GroundFire {
     const l = this.look, out = smooth(left / 0.16), strength = 0.45 + 0.55 * left, u = this.ground.material.uniforms;
     this.ground.scale.set(radius, 1, radius);
     u.time.value = age; u.fade.value = out; u.heat.value = strength; u.spread.value = spread; u.pulse.value = pulse;
-    const f = this.flames, n = f.capacity; f.begin(age);
+    const f = this.flames, n = f.capacity, o = this.group.position; f.begin(age);
     for (let i = 0; i < n; i++) {
       // (thicker toward the rim, where there is still something to burn; the heart of it burns down first)
       const share = Math.sqrt((i + 0.5) / n), r = share * 0.9;
@@ -165,6 +170,7 @@ export class GroundFire {
       const size = (0.7 + 0.6 * hash(i + this.seed)) * lit * (0.45 + 0.55 * alive);
       const a = i * GOLDEN + this.seed;
       const R = reach ? reach(Math.sin(a), Math.cos(a)) : radius;
+      if (barren?.(o.x + Math.sin(a) * r * R, o.y, o.z + Math.cos(a) * r * R)) continue;
       f.put(Math.sin(a) * r * R, -0.04, Math.cos(a) * r * R, l.width * size * (1 + 0.12 * Math.sin(age * 4 + i)), l.height * size * flick * (1 + 0.35 * pulse), hash(i * 3.1 + this.seed), out * (0.35 + 0.65 * alive) * lit);
     }
     f.end();

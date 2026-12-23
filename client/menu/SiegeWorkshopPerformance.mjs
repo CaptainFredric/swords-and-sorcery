@@ -4,6 +4,7 @@ import { clearAffliction, presentAffliction } from './rivalPresentation.mjs';
 import { dressRival } from './tour/tourProps.mjs';
 import { RIVAL_DRESS } from './tour/TourDirector.mjs';
 import { landingPlan } from '../game/groundContact.mjs';
+import { hellScorchFrom } from '../../shared/sim/dragOonFields.mjs';
 import { createSpellbladeAsset } from '../game/SpellbladeAssets.mjs';
 
 // The Siege Skills performed in the Workshop (the sheets: siegeWorkshopPreviewPlan.mjs). It puts the Workshop's own
@@ -571,8 +572,18 @@ export class SiegeWorkshopPerformance {
       campFire: { active: Boolean(camp), flamesActive: camp === 'lit', reopeningAt: camp === 'opening' ? now + 1 : 0 },
       raze: raze ? { ...raze, center: place(raze.center) } : null,
     };
+    // (what its flight has burnt so far: begun again each time round)
+    if (!this.scorched || t < this.scorchedTo) this.scorched = [];
+    this.scorchedTo = t;
+    if (down) {
+      const under = place([this.current.x ?? 0, 0, this.current.z ?? 0]), last = this.scorched.at(-1), burn = hellScorchFrom(this.current.y);
+      const zone = last && Math.hypot(last.center.x - under.x, last.center.z - under.z) < burn.radius * 0.4 ? last : { id: `workshop-${this.scorched.length}`, center: under, bornAt: t };
+      if (zone !== last) this.scorched.push(zone);
+      Object.assign(zone, { radius: burn.radius, intensity: burn.intensity, touchedAt: t, expiresAt: t + burn.seconds });
+    }
     this.fire.update({
       machines: [machine], dragOon: machine,
+      dragOonSuppressionZones: this.scorched.map((z) => ({ ...z, bornAt: later(z.bornAt), touchedAt: later(z.touchedAt), expiresAt: later(z.expiresAt) })),
       dragOonRazeFields: fields.map((field) => ({ ...field, center: place(field.center), bornAt: later(field.bornAt), expiresAt: later(field.expiresAt) })),
     }, now, dt, (_, name) => {
       const node = this.#node(name);

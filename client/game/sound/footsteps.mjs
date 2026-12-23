@@ -95,7 +95,7 @@ export function footfallsCrossed(from, to) {
 // The gait clips (Walk, Run, Sprint) each put a sole down at 0 and at 0.5 of their cycle, one foot then the other:
 // measured on the shipped boots (footstepContacts.test.mjs), and each clip's planted sole slides back at the pace it is
 // played for (1.95, 7.66 and 11.0 m/s against 1.9, 7.5 and 11), so a step heard there is a foot seen landing.
-const GAITS = new Set(['Walk', 'Run', 'Sprint']);
+const GAITS = new Set(['Walk', 'Run', 'Sprint', 'Low_Creep']);
 
 /**
  * The gait clip carrying a plan's legs ('Walk' | 'Run' | 'Sprint'), or null. A knight cutting, guarding or casting on

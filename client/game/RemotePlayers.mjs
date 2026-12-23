@@ -33,6 +33,7 @@ import { createWhirlBlade } from './whirlBlade.mjs';
 import { createChivalryBlade } from './chivalryBlade.mjs';
 import { createCutTrail, cutDrawn } from './cutTrail.mjs';
 import { ULTIMATES, vortexAngle, vortexWindup } from '../../shared/src/ultimates.mjs';
+import { handOnly } from './cockpitHand.mjs';
 import { disasterBodyTurn, disasterHolding } from './oneHitCamera.mjs';
 import { DISASTER_CLIPS, fireDanceTurns, whiteFlagDefeat, whiteFlagFoe } from './spellbladeAnimationPlan.mjs';
 import { steelStrength } from '../../shared/src/steel.mjs';
@@ -346,14 +347,23 @@ function createRemoteShell(index, player, pendingCast, nowMs) {
     if (shell.fallbackRig?.legs) shell.fallbackRig.legs.visible = !want;
     // (a piece can only be hidden once the plate is in pieces again)
     if (want) shell.plate?.split();
-    // (and the sword arm and its sword: from the rider's own eyes first person draws its own, in its own pass, as on
-    // foot; the third-person forearm and gauntlet, far thicker, filled the sight in every cut. The left gauntlet stays:
-    // it holds the repeater's grip, and first person keeps its magic hand away in the cockpit)
-    shell.root.traverse((n) => {
-      if (['head', 'HelmetJaw', 'HelmetShell', 'Visor', 'Crest', 'Breastplate', 'Pauldron', 'TabardFront', 'TabardBack', 'Greave', 'Boot', 'GauntletR', 'HeroSword'].some(k => n.name?.includes(k))) {
-        n.visible = !want;
-      }
-    });
+    // From the rider's own eyes first person draws its own sword arm, in its own pass, as on foot. Of his third-person
+    // body only the left hand stays (cockpitHand.mjs; it holds the repeater's grip, and first person keeps its magic hand away in the
+    // cockpit). Everything else is hidden, whatever it is called: a list of what to hide once missed the undersuit and
+    // the core of a rebuilt body, and he looked out through the inside of his own chest.
+    const left = shell.root.getObjectByName('hand.L') ?? shell.root.getObjectByName('handL');
+    const stays = (n) => { if (n.name?.includes('GauntletL')) return true; for (let p = n; p; p = p.parent) if (p === left) return true; return false; };
+    if (want) {
+      shell.cockpitHidden ??= [];
+      shell.root.traverse((n) => {
+        if ((n.isMesh || n.isSprite || n.isPoints || n.isLine) && n.visible && !stays(n)) { n.visible = false; shell.cockpitHidden.push(n); }
+        else if (n.isSkinnedMesh && n.visible && !n.userData.wholeArm) { n.userData.wholeArm = n.geometry; n.geometry = handOnly(n); shell.cockpitHand = n; }
+      });
+    } else {
+      for (const n of shell.cockpitHidden ?? []) n.visible = true;
+      shell.cockpitHidden = null;
+      if (shell.cockpitHand) { shell.cockpitHand.geometry = shell.cockpitHand.userData.wholeArm; delete shell.cockpitHand.userData.wholeArm; shell.cockpitHand = null; }
+    }
   };
   reportSpellbladeAssetStatus('remote');
 
@@ -1046,9 +1056,9 @@ export class RemotePlayers {
     }
     d.reactions = pruneReactions(d.reactions, serverNow);
 
-    // crouched: the body is lower at once (the server's word); the pose eases down to it in a moment
-    d.crouchAmount = (d.crouchAmount ?? 0) + ((state !== 'dead' && (pb.crouched || (pb.grounded && disasterHolding(pb.ultimateState))) ? 1 : 0) - (d.crouchAmount ?? 0)) * (1 - Math.exp(-dt * 14));
-    const crouch = crouchPose(d.crouchAmount, state === 'run' || state === 'sprint');
+    // low (crouched, or on his belly) and going backward, his gait runs backward; crawling any other way, he turns to it
+    const travel = Math.hypot(pb.velocity?.x ?? 0, pb.velocity?.z ?? 0) > 0.3 ? Math.atan2(-(pb.velocity?.x ?? 0), -(pb.velocity?.z ?? 0)) - (d.yaw ?? shell.root.rotation.y) : 0;
+    const crawlBack = Math.cos(travel) < -0.35;
     d.guardAmount = (d.guardAmount ?? 0) + ((pb.guarding && state !== 'stagger' && state !== 'dead' ? 1 : 0) - (d.guardAmount ?? 0)) * (1 - Math.exp(-dt * 14));
 
     d.spellHand = easeSpellHand(d.spellHand, {
@@ -1060,7 +1070,7 @@ export class RemotePlayers {
     if (pb.guarding) d.guardSeenAt = serverNow;
     // The chosen collapse is stable per actor; it does not affect the authority's sleep state.
     const restlessVariant = [...String(pb.id ?? id ?? '')].reduce((sum, c) => sum * 31 + c.charCodeAt(0), 0) & 1;
-    const animationPlayer = { ...pb, restlessAsleep: staggeredAsleep, castPoseStartAt: d.castPoseStartAt, castPoseReleaseAt: d.castPoseReleaseAt, castPoseUntil: d.castPoseUntil,
+    const animationPlayer = { ...pb, crawlBack, restlessAsleep: staggeredAsleep, castPoseStartAt: d.castPoseStartAt, castPoseReleaseAt: d.castPoseReleaseAt, castPoseUntil: d.castPoseUntil,
       guardSeenAt: d.guardSeenAt, restlessSleepAt: d.restlessSleepAt, restlessVariant, flagFoe };
     const drawing = Number.isFinite(pb.tutorialDrawAt) && serverNow - pb.tutorialDrawAt >= 0 && serverNow - pb.tutorialDrawAt < .7;
     const recovering = pb.alive && pb.presentationRecovery && serverNow >= pb.presentationRecovery.at && serverNow < pb.presentationRecovery.at + pb.presentationRecovery.duration;
@@ -1068,6 +1078,17 @@ export class RemotePlayers {
     const attackNow = state === 'attack' ? hitstopShownAt(serverNow, d.hitstop) : serverNow;
     const plan = resolveSpellbladeAnimationPlan({ state: drawing ? 'guard' : state, player: drawing ? {...animationPlayer,guarding:true} : animationPlayer, serverNow: attackNow, localTime });
     if (recovering) Object.assign(plan, {clip:'Idle',time:localTime,loop:true,concurrent:null,turn:0});
+    const legsClip = plan.layers?.locomotion?.clip ?? plan.clip, lowLegs = legsClip === 'Low_Crouch' || legsClip === 'Low_Creep';
+    // crouched: his own stance and step (Low_Crouch, Low_Creep) have him down already; anything else is bent to it
+    d.crouchAmount = (d.crouchAmount ?? 0) + ((state !== 'dead' && !plan.crawling && ((pb.crouched && !lowLegs) || (pb.grounded && disasterHolding(pb.ultimateState))) ? 1 : 0) - (d.crouchAmount ?? 0)) * (1 - Math.exp(-dt * 14));
+    const crouch = crouchPose(d.crouchAmount, state === 'run' || state === 'sprint');
+    // (a cut, a guard or a cast above bent legs: the back straightens over them and the head comes up)
+    d.overLow = (d.overLow ?? 0) + ((lowLegs && plan.layers ? 1 : 0) - (d.overLow ?? 0)) * (1 - Math.exp(-dt * 14));
+    if (d.overLow > 0.01) crouch.turns = [...crouch.turns, { bone: 'spine', axis: [1, 0, 0], angle: 0.52 * d.overLow }, { bone: 'head', axis: [1, 0, 0], angle: 0.08 * d.overLow }, { bone: 'upper_arm.R', axis: [1, 0, 0], angle: 0.34 * d.overLow }];
+    // (crawling, he lies along the way he goes)
+    const lie = plan.crawling ? Math.atan2(Math.sin(crawlBack ? travel + Math.PI : travel), Math.cos(crawlBack ? travel + Math.PI : travel)) : 0;
+    d.crawlTurn = (d.crawlTurn ?? 0) + (lie - (d.crawlTurn ?? 0)) * (1 - Math.exp(-dt * 9));
+    if (Math.abs(d.crawlTurn) > 1e-3) shell.root.rotation.y += d.crawlTurn;
     // Spells & Chivalry's spin: the whole knight goes round under his sword (chivalryChain.mjs); his aim does not
     // (nor does what his body makes of being turned: SecondaryMotion hears of his heading, not of the spin)
     if (plan.turn) shell.root.rotation.y += plan.turn;

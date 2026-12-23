@@ -56,7 +56,7 @@ export function removeLifeRemovalService(room, a, now) {
     m.retired = true; m.mode = 'DESTROYED';
     room.machines.delete(id);
   }
-  for (const key of ['dragOonFlames','dragOonSteamRings','dragOonRazeFields','dragOonSuppressionZones'])
+  for (const key of ['dragOonFlames','dragOonSteamRings','dragOonRazeFields','dragOonSuppressionZones','dragOonEmbers'])
     room[key] = (room[key] ?? []).filter(f => f.machineId !== id);
   for (const [pid,p] of room.projectiles ?? []) if (p.ownerId === a.id) room.projectiles.delete(pid);
   room.players.delete(a.id);
