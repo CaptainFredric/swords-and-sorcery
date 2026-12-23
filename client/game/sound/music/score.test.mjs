@@ -197,6 +197,60 @@ test('Drums of Iron and Iron Against Stone fill their bars, stay in D minor, use
   assert.ok(MODE_FIGHT_MUSIC.RESTLESS_DAY.includes('drums') && MODE_FIGHT_MUSIC.RESTLESS_DAY.includes('siege'));
 });
 
+test('MusicPlayer reuses pooled panners, disconnects finished sources, resyncs after stalls, and stops its timer on silence', async () => {
+  const { MusicPlayer } = await import('./MusicPlayer.mjs');
+  const { SoundEngine } = await import('../SoundEngine.mjs');
+  let panners = 0;
+  let disconnected = 0;
+  const ended = [];
+  const mkParam = () => ({ value: 0, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {}, setTargetAtTime() {}, cancelScheduledValues() {} });
+  const mkNode = (isPanner = false) => {
+    if (isPanner) panners += 1;
+    const node = {
+      gain: mkParam(), pan: mkParam(), frequency: mkParam(), detune: mkParam(), Q: mkParam(),
+      threshold: mkParam(), knee: mkParam(), ratio: mkParam(), attack: mkParam(), release: mkParam(),
+      connect(x) { return x; },
+      disconnect() { disconnected += 1; },
+      start() {},
+      stop() {},
+      set onended(fn) { ended.push(fn); },
+    };
+    return node;
+  };
+  const ctx = {
+    sampleRate: 48000, currentTime: 0, state: 'running', destination: {},
+    createGain: () => mkNode(),
+    createOscillator: () => mkNode(),
+    createBufferSource: () => mkNode(),
+    createStereoPanner: () => mkNode(true),
+    createBiquadFilter: () => mkNode(),
+    createConvolver: () => mkNode(),
+    createDynamicsCompressor: () => mkNode(),
+    createDelay: () => ({ delayTime: mkParam(), connect(x) { return x; } }),
+    createBuffer: (_c, l, sr) => ({ duration: l / sr, getChannelData: () => new Float32Array(l), copyToChannel() {} }),
+  };
+  const eng = new SoundEngine({ listen: false }).useContext(ctx);
+  eng.offline = false;
+  const player = new MusicPlayer(eng);
+  player.setIntensity(2);
+  player.play('siege');
+  for (let t = 0; t <= 40; t += 0.25) {
+    ctx.currentTime = t;
+    player.scheduleUntil(t + 1.2);
+    while (ended.length) ended.pop()();
+  }
+  assert.ok(panners <= 25, `expected pooled panners <= 25 over 40s of siege, got ${panners}`);
+  assert.ok(disconnected > 100, `expected finished voices/sources to disconnect, got ${disconnected}`);
+  // Simulate a 30-second hitch: scheduler must jump cleanly to currentTime instead of dumping 15 stale bars.
+  const beforeBar = player.cue.nextBarAt;
+  ctx.currentTime = 80;
+  player.scheduleUntil(81.2);
+  assert.ok(player.cue.nextBarAt >= 80 && player.cue.nextBarAt > beforeBar + 30, 'resyncs onto clock after stall');
+  assert.ok(player.timer !== null, 'timer runs while playing');
+  player.play(null);
+  assert.equal(player.timer, null, 'timer clears when silenced');
+});
+
 test('Spells & Chivalry taken up: strings swell from B-flat into D major on the cry\'s "...of SWORDS", the horn on "SORCERY"', () => {
   const swell = STINGERS.chivalry;
   assert.equal(swell.bpm, 60);
