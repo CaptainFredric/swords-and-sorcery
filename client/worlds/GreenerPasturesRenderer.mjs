@@ -1,7 +1,7 @@
 import { GREENER_FARM_PROPS } from '../../shared/worlds/greenerFarm.mjs';
 import { farmPiece } from './kit/farmPieces.mjs';
 import { drawSteading } from './greenerSteading.mjs';
-import { GREENER_SIGNS, letterSign } from './greenerSigns.mjs';
+import { FIELD_SIGNS, GREENER_SIGNS, letterSign } from './greenerSigns.mjs';
 import * as THREE from 'three';
 import { GREENER_PASTURES, GREENER_ROUTE, greenerBridgeRetryFloor } from '../../shared/worlds/greenerPastures.mjs';
 import { GREENER_PRESENTATION, buildGreenerPasturesDecor, greenerBackdropHeight, greenerBackdropMeshHeight } from './greenerPasturesDecor.mjs';
@@ -200,7 +200,7 @@ export class GreenerPasturesRenderer {
     });
     for (const solid of GREENER_PASTURES.solids) {
       if (solid.kind.startsWith('farm-') || solid.kind === 'tree' || solid.kind.startsWith('complaint-') || solid.kind.startsWith('exit-')
-        || solid.kind.startsWith('mill-') || solid.kind.startsWith('steading-') || solid.kind === 'ravine-face' || solid.kind === 'ramp-footing') continue; // (drawn by #ravine and #ramp)
+        || solid.kind === 'dead-end-board' || solid.kind.startsWith('mill-') || solid.kind.startsWith('steading-') || solid.kind === 'ravine-face' || solid.kind === 'ramp-footing') continue; // (drawn by #ravine and #ramp)
       if (solid.kind === 'hedge') pastureHedge(batch, random, solid);
       else if (solid.kind === 'opening-fence') farmPiece(batch, random, { kind: 'fence', center: solid.center, size: solid.size });
       else if (solid.kind === 'gatepost') gatepost(batch, random, solid);
@@ -245,6 +245,8 @@ export class GreenerPasturesRenderer {
     this.#distantCastle(batch, random);
     this.#complaintOffice(batch, random);
     this.#exitGate(batch, random);
+    this.#greenerGrass(batch, seededRandom(1066));
+    this.#deadEndBoard(batch, seededRandom(1067));
     this.triangleCount = 0;
     for (const [name, builder] of Object.entries(batch)) {
       if (!builder.triangleCount) continue;
@@ -938,6 +940,87 @@ export class GreenerPasturesRenderer {
     this.group.add(sign);
   }
 
+  // The other side of it, where (as ever) the grass is greener: a small bright patch just past the bars, a stake beside the
+  // gate to say so, and the gatepost labelled for what it is.
+  #greenerGrass(batch, random) {
+    const gate = GREENER_PASTURES.solids.find(solid => solid.kind === 'exit-gate'), post = GREENER_PASTURES.solids.find(solid => solid.id === 'exit-post-north');
+    const [x, , z] = gate.center, far = x - 0.7, deep = 4.6, half = 2.7, n = 7;
+    const ground = (px, pz) => Math.max(0, greenerBackdropMeshHeight(px, pz)) + 0.05;
+    const inside = (u, v) => Math.hypot((u - 0.5) * 2, (v - 0.5) * 2) < 1.02;
+    for (let i = 0; i < n; i += 1) for (let j = 0; j < n; j += 1) {
+      if (!inside((i + 0.5) / n, (j + 0.5) / n)) continue;
+      const at = (a, b) => { const px = far - deep * a / n, pz = z - half + 2 * half * b / n; return [px, ground(px, pz), pz]; };
+      batch.ground.quad(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1), shadeColor(0x43b22a, 0.92 + random() * 0.16));
+    }
+    for (let k = 0; k < 260; k += 1) {
+      const u = random(), v = random();
+      if (!inside(u, v)) continue;
+      const px = far - deep * u, pz = z - half + 2 * half * v, y = ground(px, pz) - 0.03, tall = 0.24 + random() * 0.26, turn = random() * Math.PI;
+      const color = shadeColor([0x4cc52f, 0x3aa826, 0x67d63f][k % 3], 0.95 + random() * 0.14), dx = Math.cos(turn) * 0.045, dz = Math.sin(turn) * 0.045;
+      const tip = [px + (random() - 0.5) * 0.16, y + tall, pz + (random() - 0.5) * 0.16];
+      batch.ground.tri([px - dx, y, pz - dz], [px + dx, y, pz + dz], tip, color);
+      batch.ground.tri([px + dx, y, pz + dz], [px - dx, y, pz - dz], tip, color);
+    }
+    const box = (builder, o) => batch[builder].block({ chamfer: 0.012, jitter: 0, shade: 0.06, rand: random, ...o });
+    const board = (id, bx, by, bz) => {
+      const sign = FIELD_SIGNS[id];
+      box('wood', { cx: bx, cy: by - sign.height / 2 - 0.05, cz: bz, sx: 0.05, sy: sign.height + 0.1, sz: sign.width + 0.1, color: P.timberDark, bottom: true });
+      const face = paintedPanel(`greener-pastures-${id}`, sign.width, sign.height, (g, w, h) => letterSign(g, w, h, sign, lettering), { lit: true });
+      face.position.set(bx + 0.034, by, bz);
+      face.rotation.y = Math.PI / 2;
+      this.group.add(face);
+    };
+    // (a stake to the left of the gate, as one comes up to it: its arrow points past the post and through the bars)
+    const stake = { x: x + 1.7, z: z + 5.15 };
+    box('wood', { cx: stake.x - 0.06, cy: 0, cz: stake.z, sx: 0.09, sy: 1.2, sz: 0.1, color: P.timber });
+    board('greener', stake.x, 1.36, stake.z);
+    board('otherSide', post.center[0] + post.size[0] / 2 + 0.04, 1.75, post.center[2]);
+  }
+
+  // Beyond the sheepfold's wall: the last page, and how the dead-end is keeping. Both stand as Rival would have them
+  // until the Spellblade is over the wall; then the page turns, and the slat comes round.
+  #deadEndBoard(batch, random) {
+    const { center: [x, , z], size: [width, height] } = GREENER_PASTURES.solids.find(solid => solid.kind === 'dead-end-board');
+    const box = (o) => batch.wood.block({ chamfer: 0.02, jitter: 0, shade: 0.06, rand: random, color: P.timberDark, ...o });
+    for (const dx of [-width / 2 + 0.07, 0, width / 2 - 0.07]) box({ cx: x + dx, cy: 0, cz: z, sx: 0.14, sy: height, sz: 0.16, color: P.timber });
+    for (const y of [0.72, height - 0.12]) box({ cx: x, cy: y, cz: z, sx: width, sy: 0.12, sz: 0.12, bottom: true });
+    const panel = (id) => { const sign = FIELD_SIGNS[id]; return paintedPanel(`greener-pastures-${id}`, sign.width, sign.height, (g, w, h) => letterSign(g, w, h, sign, lettering), { lit: true }); };
+    const left = x - width / 4, right = x + width / 4, middle = 1.96;
+    const under = panel('morePages');
+    under.position.set(left, middle, z + 0.09);
+    box({ cx: left, cy: middle - 1.13, cz: z + 0.03, sx: 2.06, sy: 2.26, sz: 0.08, bottom: true });
+    // the page: hinged down its left edge, its back as blank as a page's
+    const page = new THREE.Group(), blank = new THREE.Mesh(new THREE.PlaneGeometry(2, 2.2), new THREE.MeshStandardMaterial({ color: 0xe4d9b8, roughness: 0.95 }));
+    const end = panel('theEnd');
+    end.position.set(1, 0, 0.008); blank.position.set(1, 0, 0); blank.rotation.y = Math.PI;
+    page.add(end, blank);
+    page.position.set(left - 1, middle, z + 0.12);
+    const head = panel('deadEnd');
+    head.position.set(right, 2.49, z + 0.09);
+    box({ cx: right, cy: 1.89, cz: z + 0.03, sx: 2.06, sy: 1.2, sz: 0.08, bottom: true });
+    // the slat: one word on each face, on a spindle
+    const slat = new THREE.Group(), core = new THREE.Mesh(new THREE.BoxGeometry(2.06, 0.76, 0.04), new THREE.MeshStandardMaterial({ color: P.timberDark, roughness: 0.9 }));
+    const dead = panel('deceased'), alive = panel('alive');
+    dead.position.z = 0.024; alive.position.z = -0.024; alive.rotation.x = Math.PI;
+    slat.add(core, dead, alive);
+    slat.position.set(right, 1.33, z + 0.12);
+    this.group.add(under, page, head, slat);
+    this.deadEnd = { page, slat, open: false, turned: 0 };
+  }
+
+  setDeadEnd(open) { if (this.deadEnd) this.deadEnd.open = Boolean(open); }
+
+  #turnDeadEnd(dt) {
+    const it = this.deadEnd, to = it?.open ? 1 : 0;
+    if (!it || it.turned === to) return;
+    it.turned = THREE.MathUtils.clamp(it.turned + Math.sign(to - it.turned) * dt / 1.25, 0, 1);
+    const ease = (k) => { const t = THREE.MathUtils.clamp(k, 0, 1); return t * t * (3 - 2 * t); };
+    // (the page first; the slat goes round after it, past its mark and back)
+    it.page.rotation.y = -2.75 * ease(it.turned / 0.62);
+    const k = THREE.MathUtils.clamp((it.turned - 0.34) / 0.66, 0, 1), over = Math.sin(k * Math.PI * 3) * (1 - k) * 0.35 * (k > 0.33 ? 1 : 0);
+    it.slat.rotation.x = Math.PI * ease(k / 0.7) + over;
+  }
+
   #sky(random) {
     const radius = 650;
     const geometry = new THREE.SphereGeometry(radius, 24, 12);
@@ -966,7 +1049,8 @@ export class GreenerPasturesRenderer {
     this.group.add(cloudMesh);
   }
 
-  update(timeSec, camera = null) {
+  update(timeSec, camera = null, dt = 1 / 60) {
+    this.#turnDeadEnd(dt);
     if (camera) this.sky.position.copy(camera.position);
   }
 

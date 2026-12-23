@@ -368,43 +368,7 @@ export function mendSword(instance, stub) {
   instance.root.traverse((object) => { if (object.isMesh && /^HeroSword/i.test(object.name)) object.visible = true; });
 }
 
-/**
- * A white flag on a stick, held in a knight's sword hand (along the blade's line from the grip). update(time) lets it
- * wave. Remove it with dispose().
- */
-export function whiteFlag(instance, { aim }) {
-  const socket = instance.animator.bone('socket_sword');
-  const flag = new THREE.Group();
-  const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.02, 1.15, 6), new THREE.MeshStandardMaterial({ color: 0x6b4a2e, roughness: 0.9 }));
-  stick.position.y = 0.45;
-  const cloth = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.42, 12, 6), new THREE.MeshStandardMaterial({ color: 0xf4f1e8, roughness: 0.95, side: THREE.DoubleSide }));
-  cloth.geometry.translate(0.31, 0, 0);
-  cloth.position.set(0.012, 0.8, 0);
-  cloth.castShadow = true;
-  const rest = Float32Array.from(cloth.geometry.attributes.position.array);
-  flag.add(stick, cloth);
-  // the stick lies along the blade's line in the socket's frame
-  flag.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(...aim).normalize());
-  socket.add(flag);
-  return {
-    group: flag,
-    update(time) {
-      const position = cloth.geometry.attributes.position;
-      for (let i = 0; i < position.count; i += 1) {
-        const x = rest[i * 3];
-        const y = rest[i * 3 + 1];
-        position.setZ(i, Math.sin(time * 9 - x * 9 + y * 2) * 0.07 * (x / 0.62));
-        position.setY(i, y - (x / 0.62) * 0.05);
-      }
-      position.needsUpdate = true;
-      cloth.geometry.computeVertexNormals();
-    },
-    dispose() {
-      socket.remove(flag);
-      flag.traverse((object) => { object.geometry?.dispose?.(); object.material?.dispose?.(); });
-    },
-  };
-}
+export { whiteFlag } from '../../game/whiteFlagView.mjs';
 
 /**
  * Little stars circling a dizzy knight's head (the round is a cartoon, and so is he for a moment). Returns

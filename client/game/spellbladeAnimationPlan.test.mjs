@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { SWORD_STRIKE_TIMES } from '../../shared/src/combat.mjs';
 import { CHOP, STRIKE_CLIPS } from './swordChainPresentation.mjs';
 import assert from 'node:assert/strict';
 import {
@@ -494,26 +495,25 @@ test('the white-flag defeat: decided as he falls, sword thrown down at once, the
     setWhiteFlagDefeatChance(0);
     assert.equal(plan(fallen(), 10.5).clip, 'Death', 'otherwise the ordinary death');
     setWhiteFlagDefeatChance(1);
-    // the draw at double speed: the authored sword set-down (0.55 s) is on the ground about a quarter second in
+    // the sword let go and the flag got out, on his feet
     const drawing = plan(fallen(), 10.25);
-    assert.equal(drawing.clip, WHITE_FLAG.draw.clip);
-    assert.ok(Math.abs(drawing.time - 0.5) < 1e-9);
-    assert.equal(drawing.fallback, 'Death', 'a model without the clips keeps the ordinary death');
-    const drawn = WHITE_FLAG.draw.duration / WHITE_FLAG.draw.rate;
-    // nobody beside him: the bouncing en garde, looped
-    const alone = plan(fallen(), 10 + drawn + 0.3);
-    assert.equal(alone.clip, WHITE_FLAG.idle.clip);
-    assert.equal(alone.loop, true);
-    // an enemy beside him: he swishes at it, then a beat of en garde
+    assert.deepEqual([drawing.clip, drawing.whiteFlag.act], ['Idle', 'draw']);
+    assert.equal(drawing.fallback, 'Death');
+    const up = 10 + WHITE_FLAG.up, act = (player, now) => plan(player, now).whiteFlag.act;
+    // nobody beside him: he waves it
+    assert.equal(act(fallen(), up + 0.3), 'wave');
+    // an enemy beside him: he cuts at them with it, by one side and then the other, waving between
     const foe = { id: 'e', distance: 1.5, near: true, yaw: 0, attackAge: null };
-    assert.equal(plan(fallen({ flagFoe: foe }), 10 + drawn + 0.2).clip, WHITE_FLAG.swish.clip);
-    assert.equal(plan(fallen({ flagFoe: foe }), 10 + drawn + WHITE_FLAG.swish.duration + 0.3).clip, WHITE_FLAG.idle.clip);
-    // and its swing is met with the flag's parry, in step with the swing
-    const parry = plan(fallen({ flagFoe: { ...foe, attackAge: 0.2 } }), 10 + drawn + 1.5);
-    assert.equal(parry.clip, WHITE_FLAG.parry.clip);
-    assert.ok(Math.abs(parry.time - 0.2) < 1e-9);
-    // the one who felled him, faced from out of reach: he holds en garde at them rather than swishing at the air
-    assert.equal(plan(fallen({ flagFoe: { ...foe, distance: 8, near: false, attackAge: 0.2 } }), 10 + drawn + 0.2).clip, WHITE_FLAG.idle.clip);
+    const first = up + WHITE_FLAG.firstSwing + 0.2;
+    assert.equal(plan(fallen({ flagFoe: foe }), first).clip, 'Slash_1');
+    assert.equal(act(fallen({ flagFoe: foe }), first + 0.8), 'wave');
+    assert.equal(plan(fallen({ flagFoe: foe }), first + WHITE_FLAG.swingEvery).clip, 'Slash_2');
+    // about every other cut of theirs is met with the flag held up; one that lands reels him
+    const met = Array.from({ length: 200 }, (_, n) => act(fallen({ flagFoe: { ...foe, startedAt: n * 0.37, attackAge: SWORD_STRIKE_TIMES[0], committed: 1 } }), up + 1.1) === 'parry').filter(Boolean).length;
+    assert.ok(met > 70 && met < 130, `${met} of 200`);
+    assert.equal(plan(fallen({ flagFoe: foe, flagStruckAt: up + 1 }), up + 1.1).clip, 'Stagger');
+    // the one who felled him, faced from out of reach: he waves at them rather than cutting at the air
+    assert.equal(act(fallen({ flagFoe: { ...foe, distance: 8, near: false } }), first), 'wave');
     // the same fall draws the same way everywhere; a different fall may not
     setWhiteFlagDefeatChance(0.2);
     let flags = 0;

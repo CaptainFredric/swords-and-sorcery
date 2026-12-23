@@ -297,7 +297,7 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
     type: 'snapshot',
     tick: room.tickNumber,
     tutorial: Boolean(room.localTutorial),
-    ...(room.localTutorial ? { tutorialBridgeFailures: room.tutorialBridgeFailures ?? 0 } : {}),
+    ...(room.localTutorial ? { tutorialBridgeFailures: room.tutorialBridgeFailures ?? 0, tutorialDeadEndOpen: Boolean(room.tutorialDeadEndOpen) } : {}),
     serverTime: nowSec,
     roomCode: room.code,
     hostId: room.hostId(),
@@ -534,6 +534,7 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
       // (when he fell: the fall is timed from it. The wait to return differs by mode, and there may be none, so it cannot
       // be counted back from respawnAt)
       ...(!p.alive && Number.isFinite(p.deathAt) ? { deathAt: p.deathAt } : {}),
+      ...(!p.alive && Number.isFinite(p.flagStruckAt) ? { flagStruckAt: p.flagStruckAt } : {}),
       lastInputSeq: p.lastInputSeq,
       operatingBallistaId: p.operatingBallistaId ?? null,
       operatingRamId: p.operatingRamId ?? null,

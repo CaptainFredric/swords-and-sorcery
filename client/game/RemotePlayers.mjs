@@ -37,11 +37,12 @@ import { createCutTrail, cutDrawn } from './cutTrail.mjs';
 import { ULTIMATES, vortexAngle, vortexWindup } from '../../shared/src/ultimates.mjs';
 import { handOnly } from './cockpitHand.mjs';
 import { disasterBodyTurn, disasterHolding } from './oneHitCamera.mjs';
-import { DISASTER_CLIPS, fireDanceTurns, whiteFlagDefeat, whiteFlagFoe } from './spellbladeAnimationPlan.mjs';
+import { DISASTER_CLIPS, WHITE_FLAG, fireDanceTurns, whiteFlagDefeat, whiteFlagFoe } from './spellbladeAnimationPlan.mjs';
 import { steelStrength } from '../../shared/src/steel.mjs';
 import { POSTURES } from '../../shared/src/body.mjs';
 import { fistPose, fistTurns, jabTurns } from './gauntletJab.mjs';
 import { bracers, rightFist, throwPosture } from './thrownSwordView.mjs';
+import { WhiteFlagView } from './whiteFlagView.mjs';
 import { easeSpellHand, spellHandTurns } from './spellHand.mjs';
 import { airLegs, dashLean, dashWay, FLIP, flipBegun, flipBody } from './aerialBody.mjs';
 import { tuckTurns } from './spellbladeEmotes.mjs';
@@ -595,6 +596,8 @@ export class RemotePlayers {
     }
     // a blow turned aside by a Whirl's blade: the blade shows it, and the knight spins on (no braced guard over the spin)
     if (event?.type === 'block' && event.whirlBlade) { this.#shellOf(event.defenderId)?.whirlBlade?.flare(); return; }
+    // (a parry over his shoulder on the run is its own gesture: he does not brace for it)
+    if (event?.type === 'parry' && event.behind) return;
     const spec = REACTION_EVENTS[event?.type];
     if (!spec || !Number.isFinite(event.at)) return;
     if (event.type === 'damage' && (event.source === 'abyss' || !(event.amount > 0))) return;
@@ -613,11 +616,23 @@ export class RemotePlayers {
     if (event.type === 'damage') d.lastPush = push;
   }
 
+  /** A blow of the surrendered's fight, either way (GameRuntime #flagHit): whoever it met takes it in his body. */
+  flagHit(event) {
+    const shell = this.#shellOf(event.targetId), from = this.#shellOf(event.playerId)?.root.position;
+    if (!shell) return;
+    const at = shell.root.position, d = shell.root.userData;
+    d.reactions = [...pruneReactions(d.reactions, event.at), { kind: event.outcome === 'parried' ? 'parry' : event.outcome === 'guarded' ? 'block' : 'hit',
+      at: event.at, push: from ? { x: at.x - from.x, z: at.z - from.z } : null, strength: event.outcome === 'struck' ? 0.9 : 0.4 }];
+  }
+
   /** Current animated sorcery socket, including the interpolated cast pose. */
   palmPosition(id, target = new THREE.Vector3()) {
     const palm = this.#shellOf(id)?.visualInstance?.sockets?.sorcery;
     return palm ? palm.getWorldPosition(target) : null;
   }
+
+  /** The bone of a knight's head as he is drawn now (null while only a stand-in is). */
+  headOf(id) { return this.#shellOf(id)?.visualInstance?.animator?.bones?.get('head') ?? null; }
 
   /** A gust of wind across a knight (a Gale): their cloth is flung the way it blows. */
   gust(id, wind) {
@@ -720,6 +735,7 @@ export class RemotePlayers {
       shell.sunderBlade?.dispose();
         shell.vortexBlade?.dispose();
         shell.whirlBlade?.dispose();
+        shell.root.userData.whiteFlag?.dispose();
         shell.chivalryBlade?.dispose();
         shell.cutTrail?.dispose();
         shell.chivalryLink?.dispose();
@@ -1069,14 +1085,15 @@ export class RemotePlayers {
     let flagFoe = null;
     if (state === 'dead') {
       const deathAt = Number.isFinite(pb.deathAt) ? pb.deathAt : Number.isFinite(pb.respawnAt) ? pb.respawnAt - 3 : null;
-      if (deathAt !== null && whiteFlagDefeat(pb, deathAt)) {
+      if (deathAt !== null && !pb.deathByFire && whiteFlagDefeat(pb, deathAt)) {
         flagFoe = whiteFlagFoe(pb, this.latestSnapshot?.players, serverNow);
         // (turned smoothly, from wherever he faced as he fell, along the shorter way round)
         // (on the server's clock, like the rest of his pose: a stepped or slowed yard turns him at the same rate)
         if (!Number.isFinite(d.flagYaw)) { d.flagYaw = shell.root.rotation.y; d.flagYawAt = serverNow; }
         const step = Math.max(0, Math.min(0.25, serverNow - d.flagYawAt));
         d.flagYawAt = serverNow;
-        if (flagFoe) d.flagYaw += Math.atan2(Math.sin(flagFoe.yaw - d.flagYaw), Math.cos(flagFoe.yaw - d.flagYaw)) * (1 - Math.exp(-step * 8));
+        // (once the sword is out of his hand: it falls from where he had it)
+        if (flagFoe && serverNow - deathAt > WHITE_FLAG.drop) d.flagYaw += Math.atan2(Math.sin(flagFoe.yaw - d.flagYaw), Math.cos(flagFoe.yaw - d.flagYaw)) * (1 - Math.exp(-step * 8));
         shell.root.rotation.y = d.flagYaw;
       }
     }
@@ -1289,7 +1306,15 @@ export class RemotePlayers {
     // his sword out of his hand (thrownSwordView.mjs): the throw itself, then two fists, and forearms for a Guard
     const animator = shell.visualInstance?.animator, gone = Boolean(pb.looseSword);
     if (gone !== Boolean(d.swordGone)) { d.swordGone = gone; d.swordGoneMs = gone && pb.swordTechnique?.id === 'to_the_point' ? nowMs : -Infinity; }
-    animator?.swordHold?.away?.(gone);
+    // surrendered (whiteFlagView.mjs): the flag in his hand, the sword where he dropped it
+    let dropped = false;
+    if (plan.whiteFlag && !gone) {
+      d.whiteFlag ??= new WhiteFlagView(this.scene);
+      const age = plan.fallbackTime, waved = d.whiteFlag.update(shell.visualInstance, plan.whiteFlag, age, serverNow, shell.root.position.y);
+      if (waved) character.gestures = [...character.gestures, waved];
+      dropped = Boolean(d.whiteFlag.sword);
+    } else if (d.whiteFlag) { d.whiteFlag.dispose(); d.whiteFlag = null; }
+    animator?.swordHold?.away?.(gone || dropped);
     const slung = free ? throwPosture(pb.swordTechnique, serverNow, gone ? (nowMs - (d.swordGoneMs ?? -Infinity)) / 1000 : null, shell.root.userData.pitch ?? 0) : null;
     if (slung) plan.motion.extra = [...plan.motion.extra, ...slung.turns];
     const braced = gone && free && d.guardAmount > 0.01 ? bracers(d.guardAmount) : null;
@@ -1514,6 +1539,7 @@ export class RemotePlayers {
       shell.chivalryBlade?.dispose();
       shell.cutTrail?.dispose();
       shell.whirlBlade?.dispose();
+      shell.root.userData.whiteFlag?.dispose();
       shell.chivalryLink?.dispose();
       disposeRemoteVisualShell(shell);
     }

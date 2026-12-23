@@ -16,7 +16,7 @@ import {stepTerminalPreparation,advanceTerminalFlight,resolveTerminalFlight,step
 import {stepFightFlightRotor} from './fightFlightRotor.mjs';
 import {fightFlightHitVolumes,fightFlightFirstHit,damageFightFlight} from './fightFlightComponents.mjs';
 import { galeDose } from '../src/galeDamage.mjs';
-import { galeProfile, galeLift, sustainGaleRecoil } from '../src/galeModes.mjs';
+import { galeProfile, galeLift, sustainGaleRecoil, galeThrow } from '../src/galeModes.mjs';
 import { structureWorld, damageStructure, damageStructureSolid } from './structures.mjs';
 import {stepSoFistication,dismountSoFistication,soFistOperator,damageSoFistication,blastSoFistication} from './soFistication.mjs';
 import {soFistVolumes,soFistFirstHit} from './soFistGeometry.mjs';
@@ -39,7 +39,7 @@ import { ONE_HIT_BASE_DAMAGE, ONE_HIT_GROUND_RADIUS, ONE_HIT_AERIAL_DURATION,
   oneHitGlide, oneHitChargingLightning, oneHitChargeIntent, oneHitSteelFloorActive, emptyInfusions, ONE_HIT_STATUS_SECONDS } from '../src/oneHitInfusions.mjs';
 import { ONE_HIT_FIELD, ONE_HIT_BLUSTER, ONE_HIT_STEEL, ONE_HIT_CHARGE_AURA, fieldStrength, fieldContact, shakenHeldBack, fieldGuardLoss,
   burnZoneLick, fieldFrostDepth, mergeFrostSlow, frostSlowScale, directConduct, mergeConduct, fieldConduct,
-  blusterSeverity, blusteredFacing, galeFieldBluster, steelFractureRules, ONE_HIT_REACH, ONE_HIT_FROST_LINGER_SEC, fieldSeconds, groundReach,
+  blusterSeverity, blusteredFacing, gustBluster, galeFieldBluster, steelFractureRules, ONE_HIT_REACH, ONE_HIT_FROST_LINGER_SEC, fieldSeconds, groundReach,
   fireGaleShove, groundFootprintRadius, groundFootprintContains,
   directionalBlastRadius, terminalBlastRadius, terminalBlastContains, airFieldSeconds, trailSeconds } from '../src/oneHitStatus.mjs';
 import {
@@ -71,7 +71,7 @@ import { elementalSlash } from '../src/chivalryElements.mjs';
 import { blastDamage, blastDistance, burnFrom, chillFrom, chillScale, nominalSpellDamage, spellExposure, spellFor, strongerChill } from '../src/spells.mjs';
 import { STEEL, callSteel, steelBlunt, steelExposure, steelMitigate, steelQuality, steelStrength, steelTakes, STEEL_DAMAGE_RANGES } from '../src/steel.mjs';
 import {operatedSiegeSteelMachine,beginSiegeSteel,stepSiegeSteel} from './siegeSteel.mjs';
-import { galeBend, galeCarry, galeOnBody, galeRecoil, galeShove, galeWindOnBody } from '../src/gale.mjs';
+import { galeBend, galeCarry, galeOnBody, galeShove, galeWindOnBody } from '../src/gale.mjs';
 import { FISTS, GAUNTLET, fistBlow, gauntletGeometry, gauntletTarget, withinGauntlet } from '../src/gauntlet.mjs';
 import { postureOf } from '../src/body.mjs';
 import { CRAWL, crawlIntent, crawlWindup, crawlingOnly, crawlingProne } from '../src/disasterGags.mjs';
@@ -95,6 +95,7 @@ import { bastionBreachForObjective } from '../worlds/bastionBreach.mjs';
 import { holdMedescisionRider, stepMedescision, medescisionShield, medescisionById, hasMedescision, damageMedescision, applyLeftUnspearedExertion } from './medescision.mjs';
 import { medescisionCredit, medescisionDeathFacts } from './medescisionDeath.mjs';
 import { stepMedescisionLab } from './medescisionLab.mjs';
+import { stepWhiteFlags } from './whiteFlagFight.mjs';
 
 const SWORD_ARC_COS = Math.cos((110 * Math.PI / 180) / 2);
 const RESPAWN_SEC = 3;
@@ -310,6 +311,7 @@ function resetAtSpawn(player, spawn, nowSec, room) {
   player.alive = true;
   player.respawnAt = 0;
   player.deathAt = undefined;
+  player.flagStruckAt = undefined;
   player.defeatedBy = null;
   player.deathByFire = false;
   player.lastDamageAt = -Infinity;
@@ -1548,6 +1550,8 @@ function landStrike(room, attacker, strikeIndex, target, atSec, nowSec, met = nu
     z:attackerTransform.position.z-targetTransform.position.z,
   });
   const bladeGuard=vortexBladeGuards(target,attacker,nowSec);
+  // (the tutorial's Rival, running: a parry over his shoulder as he goes, TutorialRival.mjs)
+  const overShoulder=Boolean(target.behindParry)&&atSec>=target.behindParry.from&&atSec<=target.behindParry.until;
   // his shield, where it stands between the attacker and where the blade came down: it takes the blow, whole
   const onShield = automaticParry ? null : shieldMet(target, targetTransform, eye, met?.point ?? middleOf(targetTransform), atSec, BLADE.radius);
   if (onShield) {
@@ -1559,7 +1563,7 @@ function landStrike(room, attacker, strikeIndex, target, atSec, nowSec, met = nu
     staggerBy(room, target, STAGGER.gain.sword * force * STAGGER.gain.blocked * impacts, nowSec, attacker.id);
     return 'block';
   }
-  if (automaticParry || swordGuards(target, attacker, atSec) || bladeGuard) {
+  if (automaticParry || overShoulder || swordGuards(target, attacker, atSec) || bladeGuard) {
     guardChallengeContact(room, target, attacker, nowSec);
     // a Sundering blow lands on a guard as two (the guard pays for both; it is still one blow)
     // (and an elemental slash with Steel in it hammers a guard as hard)
@@ -1576,7 +1580,7 @@ function landStrike(room, attacker, strikeIndex, target, atSec, nowSec, met = nu
         // two-impact Guard block it would have been if held normally.
         // Vortex's moving sword also guards, but is never a perfect parry.
         guardAgeMs: empowered || bladeGuard ? Infinity :
-          automaticParry ? 0 : (nowSec - target.guardStartedAt) * 1000,
+          automaticParry || overShoulder ? 0 : (nowSec - target.guardStartedAt) * 1000,
         stamina: target.guardStamina,
         profile: guardProfile(target.knightClass),
         pressure,
@@ -1598,7 +1602,7 @@ function landStrike(room, attacker, strikeIndex, target, atSec, nowSec, met = nu
       gainProwess(room, target, PROWESS.parry);
       room.events.push({
         type: 'parry', attackerId: attacker.id, defenderId: target.id, kind, strikeIndex, ...(heat ? { heat } : {}), suppressParryReel,
-        ...(automaticParry?{automatic:true}:{}),
+        ...(automaticParry?{automatic:true}:{}), ...(overShoulder?{behind:true}:{}),
         ...(met?.point ? { point: { x: met.point.x, y: met.point.y, z: met.point.z } } : {}), at: nowSec,
       });
       recordChallengeFact(room, { type: 'parry', attackerId: attacker.id, defenderId: target.id, at: nowSec });
@@ -2235,9 +2239,9 @@ function spawnSpell(room, player, nowSec, world) {
 // where the hand then points). The gust blows briefly (cone.lastsSec), from the caster's hand along their aim,
 // following both, dying away at its very end: every body it reaches is caught once, as hard as the gust still is, and
 // then carried on by its wind for as long as it stands in it. Caught, a body is shoved (its heart also stings a
-// little); a raised guard facing it keeps most of its footing but pays for it like a blow; hardened steel turns the
+// little) and Blustered; a raised guard facing it keeps most of its footing but pays for it like a blow; hardened steel turns the
 // sting, not the shove; walls stop it. A spell flying through it is bent off its line. Driven into the ground close by,
-// the gust throws its caster back off it (once, as it leaves the hand).
+// the gust throws its caster back off it (once, whenever in its life it meets the ground: galeThrow).
 function stopSustainedGale(room,player,nowSec) {
   if(player.gust?.mode!=='sustained') return false;
   player.gust=null;
@@ -2254,8 +2258,9 @@ function releaseGale(room, player, spell, nowSec, world) {
   player.gust = { ultimate, mode, spell: spell.id, bornAt: nowSec, until: nowSec + (spell.cone.lastsSec ?? 0), caught: [] };
   const { eye, direction } = galeAim(player, room);
   const affected = blowGale(room, player, nowSec, world);
-  const recoil = galeRecoil(spell, eye, direction, world);
-  if (recoil && !player.aboardDragOonId) launchBody(player, recoil, recoil.maxUp);
+  player.gust.thrown = {};
+  const recoil = player.aboardDragOonId ? null : galeThrow(player.gust.thrown, spell, player, direction, world);
+  if (recoil) launchBody(player, recoil, recoil.maxUp);
   const origin = galeOrigin(eye, direction);
   room.events.push({ type: 'galeBlast', playerId: player.id, spell: spell.id, mode, origin, direction, affected, recoil, at: nowSec });
 }
@@ -2309,6 +2314,13 @@ function blowGale(room, player, nowSec, world, dt = 0) {
   const { direction, eye } = galeAim(player, room);
   const origin = galeOrigin(eye, direction);
   if (gust.mode === 'sustained' && !player.aboardDragOonId) sustainGaleRecoil(spell, player, direction, world, dt, strength);
+  if (dt > 0 && gust.thrown && !gust.thrown.done && !player.aboardDragOonId) {
+    const recoil = galeThrow(gust.thrown, spell, player, direction, world, nowSec + dt >= gust.until);
+    if (recoil) {
+      launchBody(player, recoil, recoil.maxUp);
+      room.events.push({ type: 'galeThrow', playerId: player.id, recoil, at: nowSec });
+    }
+  }
   const sheltered = (at) => (world.solids ?? []).some((box) => segmentAabbHit([origin.x, origin.y, origin.z], [at.x, at.y, at.z], box));
   for (const target of room.players.values()) {
     if (target.id === player.id || !target.alive || target.spawnProtectionUntil > nowSec || areAllies(room, player.id, target.id)) continue;
@@ -2326,6 +2338,8 @@ function blowGale(room, player, nowSec, world, dt = 0) {
       target.lastAttackerId = player.id;
       target.lastKnockbackAt = nowSec;
       target.lastKnockbackSource = 'gale'; target.lastKnockbackBy = player.id;
+      // the wind has hold of their sword too, for as long as they stand in it and a little after
+      if (!guarded) target.blustered = gustBluster(target.blustered, spell.bluster, wind, player.id, nowSec);
     }
     const at = caught.point;
     if (doseWindow && !sheltered(at)) {
@@ -2341,6 +2355,7 @@ function blowGale(room, player, nowSec, world, dt = 0) {
     }
     if (pressure <= 0.01 || sheltered(at) || gust.caught.includes(target.id)) continue;
     gust.caught.push(target.id);
+    if (!guarded) target.blustered = gustBluster(target.blustered, spell.bluster, wind, player.id, nowSec);
     if (creditOneHitEncounter(player, 'gale', `gale:${player.id}:${gust.bornAt}`))
       room.events.push({type:'oneHitInfusion',playerId:player.id,element:'gale',tier:player.oneHitInfusions.gale,at:nowSec});
     if (creditOneHitEncounter(target, 'gale', `gale:${player.id}:${gust.bornAt}`))
@@ -4915,6 +4930,7 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
   for (const m of fleet) {
     stepSiegeSteel(room, m, nowSec);
   }
+  if (!isOthersFreeze) stepWhiteFlags(room, nowSec, dt, (knight, from, at) => Boolean(knight.guarding) && isInGuardCone(knight, from, at));
   if (!room.freezeProjectiles) {
     const filterOwnerId = isOthersFreeze ? activeActorId : null;
     // (a spell loosed this very tick from close by is inside a Disaster's wind before it has moved at all: the wind

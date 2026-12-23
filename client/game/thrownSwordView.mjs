@@ -95,7 +95,7 @@ const IN_HIM = 0.42;     // or in whomever
 const _a = new THREE.Vector3(), _w = new THREE.Vector3(), _c = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4();
 
 // the sword of a loaded knight as a thing of its own: its point at the origin, its hilt behind it (+z)
-function swordFrom(root) {
+export function swordFrom(root) {
   const bone = root?.getObjectByName(LOOSE_BONE), shape = bone?.userData.sword;
   if (!shape) return null;
   const parts = [];

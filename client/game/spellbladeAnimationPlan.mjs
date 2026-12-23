@@ -10,6 +10,7 @@ import { ONE_HIT_AERIAL_DURATION } from '../../shared/src/oneHitInfusions.mjs';
 import { ONE_HIT_RULES } from '../../shared/src/oneHitOfWondersRules.mjs';
 import { CRAWL, crawlClipTime, lightningArrivalGag } from '../../shared/src/disasterGags.mjs';
 import { chainPresentation, movingCutLean, movingCutTurn } from './swordChainPresentation.mjs';
+import { WHITE_FLAG, whiteFlagAct, whiteFlagDefeat } from '../../shared/src/whiteFlag.mjs';
 import { RIPOSTE_BRACE_SEC, RIPOSTE_RECENT_GUARD_SEC, riposteBraceBlade } from './riposteBracePresentation.mjs';
 
 const SLASH_DURATIONS = Object.freeze([0.72, 0.72, 0.64]);
@@ -121,22 +122,10 @@ const DISASTER_CLIP_NAMES = new Set(Object.values(DISASTER_CLIPS).map((entry) =>
 // the server knows the crawl too, whose knight really is down on the floor.
 export { ARRIVAL_GAG_ODDS, lightningArrivalGag, lightningArrivalGagOdds, setLightningArrivalGagChance, setCrawlGagChance } from '../../shared/src/disasterGags.mjs';
 
-// The white-flag defeat (cosmetic): decided as he falls, the knight throws his sword down at once and stays on his
-// feet, stubbornly en garde with a white flag until he respawns, already on the killfeed. He is the player's no
-// longer: he faces and "fights" whichever enemy is next to him (RemotePlayers finds it: player.flagFoe), parrying
-// its swings and swishing back. The flag deals nothing and blocks nothing; the server has no body for him at all.
-// The odds are a first guess, for playtesting.
-export const WHITE_FLAG = Object.freeze({
-  chance: 0.2,
-  // the authored draw (sword down at 0.55 s, flag up by 1.6 s) played at double speed: the sword hits the ground
-  // about a quarter of a second after the blow, the flag is up well inside the usual three-second respawn
-  draw: Object.freeze({ clip: 'Death_WhiteFlag_Combat', duration: 1.6, rate: 2 }),
-  idle: Object.freeze({ clip: 'Death_WhiteFlag_Idle_Loop', duration: 1.2 }),
-  parry: Object.freeze({ clip: 'Death_WhiteFlag_Guard_Parry', duration: 1.0 }),
-  swish: Object.freeze({ clip: 'Death_WhiteFlag_Slash_Gag', duration: 1.1 }),
-  // with a foe beside him: a swish, then a beat of en garde, over and over
-  swishEvery: 2.2,
-});
+// The white-flag defeat (shared/src/whiteFlag.mjs): the knight throws his sword down at once and stays on his feet with a
+// white flag until he respawns, fighting whichever enemy is next to him (RemotePlayers finds it: player.flagFoe). His
+// body is his ordinary one, with the flag for a sword; the waving is drawn over it (whiteFlagView.mjs).
+export { WHITE_FLAG, setWhiteFlagDefeatChance, whiteFlagDefeat, whiteFlagFoe } from '../../shared/src/whiteFlag.mjs';
 // Felled by fire: he does not fall. He burns on his feet, staggering again and again with his arms flapping and his
 // head shaking, until his return: the menu round's burning rival (client/menu/tour/tourFights.mjs FIREBALL), the
 // same stagger every restaggerSec and the same flap, for as long as he is down.
@@ -154,61 +143,13 @@ function fireDancePlan(age) {
   const t = Math.max(0, age);
   return { ...fixed('Stagger', t % FIRE_DANCE.restaggerSec), fallback: 'Death', fallbackTime: t, fireDance: t >= FIRE_DANCE.flapFrom ? t : null };
 }
-let whiteFlagOverride = null;
-/** For previews and captures: 0 never, 1 always; null returns to WHITE_FLAG.chance. */
-export function setWhiteFlagDefeatChance(chance) {
-  whiteFlagOverride = chance === null || chance === undefined ? null : Math.max(0, Math.min(1, Number(chance) || 0));
-}
-/** Whether this defeat is the white flag: from the knight and the moment he fell, so every client agrees. */
-export function whiteFlagDefeat(player, deathAt) {
-  const chance = whiteFlagOverride ?? WHITE_FLAG.chance;
-  if (!(chance > 0) || player?.restlessAsleep) return false;
-  const seed = `flag:${player?.id ?? ''}:${Math.round(finite(deathAt, 0) * 1000)}`;
-  let h = 2166136261;
-  for (let i = 0; i < seed.length; i++) h = Math.imul(h ^ seed.charCodeAt(i), 16777619);
-  return ((h >>> 0) / 4294967296) < chance;
-}
-// the white-flag defeat's foe: the knight who felled him (player.defeatedBy) while still standing and in sight,
-// else the nearest living enemy within reach (any other knight in a free-for-all; never his own team). He faces it
-// either way; he only swishes and parries one within reach. Cosmetic only.
-const WHITE_FLAG_REACH = 4, WHITE_FLAG_SIGHT = 12;
-export function whiteFlagFoe(knight, players, serverNow) {
-  const at = knight?.position;
-  if (!at || !Array.isArray(players)) return null;
-  const sized = (p) => {
-    const dx = p.position.x - at.x, dz = p.position.z - at.z, distance = Math.hypot(dx, dz);
-    const swingAt = p.attackActive && Number.isFinite(p.attackStartedAt) ? p.attackStartedAt
-      : Number.isFinite(p.swordTechnique?.startedAt) ? p.swordTechnique.startedAt : null;
-    // facing it: the knight's forward is (-sin yaw, -cos yaw)
-    return { id: p.id, distance, near: distance <= WHITE_FLAG_REACH, yaw: Math.atan2(-dx, -dz),
-      attackAge: swingAt === null ? null : serverNow - swingAt };
-  };
-  const live = (p) => p && p.id !== knight.id && p.alive && p.position;
-  const victor = knight.defeatedBy ? players.find((p) => live(p) && p.id === knight.defeatedBy) : null;
-  if (victor) { const f = sized(victor); if (f.distance <= WHITE_FLAG_SIGHT) return { ...f, victor: true }; }
-  let best = null;
-  for (const p of players) {
-    if (!live(p) || (knight.team && p.team && p.team === knight.team)) continue;
-    const f = sized(p);
-    if (f.near && (!best || f.distance < best.distance)) best = f;
-  }
-  return best;
-}
-function whiteFlagPlan(player, age) {
-  const fallback = { fallback: 'Death', fallbackTime: Math.max(0, age) };
-  const { draw, idle, parry, swish } = WHITE_FLAG;
-  const drawn = draw.duration / draw.rate;
-  if (age < drawn) return { ...fixed(draw.clip, Math.max(0, age) * draw.rate), ...fallback, whiteFlag: 'draw' };
-  const since = age - drawn, foe = player?.flagFoe;
-  // a foe's swing under way within reach: the flag comes up to meet it
-  const engaged = foe && foe.near !== false;
-  if (engaged && Number.isFinite(foe.attackAge) && foe.attackAge >= 0 && foe.attackAge < parry.duration)
-    return { ...fixed(parry.clip, foe.attackAge), ...fallback, whiteFlag: 'parry' };
-  if (engaged) {
-    const beat = since % WHITE_FLAG.swishEvery;
-    if (beat < swish.duration) return { ...fixed(swish.clip, beat), ...fallback, whiteFlag: 'swish' };
-  }
-  return { ...fixed(idle.clip, since % idle.duration, true), ...fallback, whiteFlag: 'idle' };
+function whiteFlagPlan(player, deathAt, now) {
+  const doing = whiteFlagAct(player, deathAt, now, player.flagFoe ?? null), age = Math.max(0, now - deathAt);
+  const shown = { fallback: 'Death', fallbackTime: age, whiteFlag: doing };
+  if (doing.act === 'swing') return { ...fixed(WHITE_FLAG.swings[doing.n].clip, doing.t), ...shown };
+  if (doing.act === 'parry') return { ...fixed('Guard', GUARD_HOLD_START + doing.t), ...shown };
+  if (doing.act === 'struck') return { ...fixed('Stagger', doing.t), ...shown };
+  return { ...fixed('Idle', idleTime(age), true), ...shown };
 }
 
 /**
@@ -533,7 +474,7 @@ export function resolveSpellbladeAnimationPlan({ state, player = {}, serverNow =
     // RESPAWN_SEC stood about until it caught up: only a host too old to say is read that way)
     const deathAt = finite(player.deathAt, Math.min(serverNow, finite(player.respawnAt, serverNow + RESPAWN_SEC) - RESPAWN_SEC));
     if (player.deathByFire && !player.restlessAsleep) return fireDancePlan(serverNow - deathAt);
-    if (whiteFlagDefeat(player, deathAt)) return whiteFlagPlan(player, serverNow - deathAt);
+    if (whiteFlagDefeat(player, deathAt)) return whiteFlagPlan(player, deathAt, serverNow);
     return fixed('Death', serverNow - deathAt);
   }
 

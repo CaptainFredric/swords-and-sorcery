@@ -359,7 +359,7 @@ export class ArmoryShowcase {
     effects.healing('armory', bed ? bed.setY(bed.y - 0.35) : at, Boolean(status.healing), dt, bed ? ON_THE_BED : undefined);
     if (status.valkyrieFlames || this.auras) {
       this.auras ??= new ValkyrieKnightAuras(this.scene);
-      this.auras.update(t, [{ id: 'armory', alive: true, position: at, health: 100, ...status }], () => at, null);
+      this.auras.update(t, [{ id: 'armory', alive: true, position: at, health: 100, ...status }], () => at, null, () => this.instance.animator?.bones?.get('head'));
     }
     // (kept up once begun, so that the last of the ice, the wind and the ground is seen out)
     if (this.elements || pose.fields || status.oneHitFrozenUntil || status.electricalBacklash || status.charged || status.blustered || status.shaken || status.oneHitFrostSlow) this.#elements(pose, dt);

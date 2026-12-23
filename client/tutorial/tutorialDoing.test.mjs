@@ -147,3 +147,68 @@ test('Rival takes the farmyard by its roofs, waits past its wall, and the yard p
   assert.equal(session.director.current.id, 'counterfire-hit');
   host.close();
 });
+
+test('struck at from behind as he runs, he parries over his shoulder: he neither stops nor turns', () => {
+  const { host, session, tick, rival } = fixture();
+  session.stage('counterfire'); session.director.resumeAt('counterfire-hit'); session.rival.enter('rival-pursuit', host.now());
+  const beside = () => { const a = rival(); host.player.position = { x: a.position.x + Math.sin(a.yaw) * 2, y: a.position.y, z: a.position.z + Math.cos(a.yaw) * 2 }; };
+  host.player.position = { ...rival().position, z: rival().position.z + 12 };
+  tick(40); beside();
+  const parries = [], acted = new Set(); host.on('events', (batch) => parries.push(...batch.events.filter((e) => e.type === 'parry')));
+  let slowest = Infinity, turned = 0, last = rival().yaw;
+  host.attack(true);
+  for (let i = 0; i < 75; i += 1) {
+    beside(); tick(1, { yaw: rival().yaw, attack: true }); acted.add(rival().tutorialGesture?.kind);
+    slowest = Math.min(slowest, Math.hypot(rival().velocity.x, rival().velocity.z));
+    turned = Math.max(turned, Math.abs(Math.atan2(Math.sin(rival().yaw - last), Math.cos(rival().yaw - last)))); last = rival().yaw;
+  }
+  assert.ok(acted.has('behindParry'));
+  assert.equal(rival().health, 100, 'nothing got through');
+  assert.ok(slowest > 3, `slowest ${slowest.toFixed(1)} m/s`);
+  assert.ok(turned < 0.35, `turned ${turned.toFixed(2)} in a tick`);
+  assert.ok(parries.every((event) => event.behind));
+  host.close();
+});
+
+test('gained on, he looks back over the shoulder nearer to where the Spellblade will be', () => {
+  for (const side of [-1, 1]) {
+    const { host, session, tick, rival } = fixture();
+    session.stage('pursuit'); session.rival.enter('rival-escape', host.now()); session.rival.mode = 'escape';
+    const seen = new Set();
+    for (let i = 0; i < 150; i += 1) {
+      const a = rival(), back = [Math.sin(a.yaw), Math.cos(a.yaw)], right = [Math.cos(a.yaw), -Math.sin(a.yaw)];
+      host.player.position = { x: a.position.x + back[0] * 9 + right[0] * side * 4, y: 0, z: a.position.z + back[1] * 9 + right[1] * side * 4 };
+      host.player.velocity = { x: 0, y: 0, z: 0 };
+      tick(1); seen.add(rival().tutorialGesture?.kind);
+    }
+    assert.ok(seen.has(side > 0 ? 'lookBackR' : 'lookBackL'), `${side}: ${[...seen]}`);
+    host.close();
+  }
+});
+
+test('laughed at again and again, he goes round what he has to say: his script has one line of it, once', () => {
+  const { host, session, tick, rival, toward } = fixture();
+  session.stage('introductions'); session.director.resumeAt('mirror-prompt'); tick(10, () => ({ yaw: toward() }));
+  const said = []; host.on('events', (batch) => said.push(...batch.events.filter((e) => e.type === 'rivalRemark' && e.playerId === rival().id).map((e) => e.line)));
+  for (let n = 0; n < 4; n += 1) {
+    session.rival.noticed = null; session.rival.busyUntil = -Infinity; session.director.branchQueue.length = 0;
+    while (session.director.current?.kind === 'dialogue') session.director.advance?.();
+    session.rival.noticed = { intent: 'laugh', at: host.now() - 1 };
+    session.rival.answerEmote(host.now()); tick(2, () => ({ yaw: toward() }));
+    if (session.director.optionalCue) session.director.completeOptionalDialogue(session.director.optionalCue);
+  }
+  assert.deepEqual(said, ['haveYouNoShame', 'badDay', 'haveYouNoShame']);
+  host.close();
+});
+
+test('having felled the Spellblade, he has a word on feelings: oftener once they have been in to see where those are kept', () => {
+  const lose = (inside) => {
+    const { host, session, tick } = fixture();
+    session.stage('rival-defeat'); session.director.resumeAt('defeat-rival'); session.rival.enter('rival-final-fight', host.now());
+    if (inside) { host.player.position = { ...GREENER_ROUTE.entrance, z: GREENER_ROUTE.entrance.z - 8 }; tick(2); assert.equal(session.beenInside, true); }
+    session.host.player.alive = false; session.loseFinal();
+    const branch = session.finalLoss?.branch; host.close(); return branch;
+  };
+  assert.equal(lose(false), 'final-loss-1');
+  assert.equal(lose(true), 'final-loss-feelings');
+});

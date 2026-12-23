@@ -160,6 +160,11 @@ export const GESTURES = Object.freeze({
   brush: Object.freeze({ seconds: 1.85, needs: ['armL'], likes: ['head', 'torso'], reaction: true }),
   appraise: Object.freeze({ seconds: 2.7, needs: ['head'], likes: ['torso'], reaction: true }),
   thump: Object.freeze({ seconds: 1.2, needs: ['armR'], likes: ['head', 'torso'], reaction: true }),
+  // running from somebody (the tutorial's Rival): the sword thrown up over his shoulder and hung down his back to meet a
+  // blow from behind, and a look back over one shoulder or the other; his legs run on through both
+  behindParry: Object.freeze({ seconds: 0.85, needs: ['armR'], likes: ['head', 'torso'], reaction: true }),
+  lookBackL: Object.freeze({ seconds: 1.25, needs: ['head'], likes: ['torso'], reaction: true }),
+  lookBackR: Object.freeze({ seconds: 1.25, needs: ['head'], likes: ['torso'], reaction: true }),
   // and what he does with the things he says on purpose (spellbladeEmotes.mjs)
   ...EMOTE_GESTURES,
   // the longer jokes (spellbladeGags.mjs), for a knight standing about
@@ -340,6 +345,21 @@ export function gesturePose(g) {
       const a = Math.sin(p * Math.PI);
       head(-26 * DEG * a, side * 14 * DEG * a);
       return { turns, weight: w };
+    }
+    case 'lookBackL': case 'lookBackR': {
+      const over = kind === 'lookBackL' ? 1 : -1, a = envelope(age, seconds, 0.24, 0.3);
+      head(-3 * DEG * a, over * 50 * DEG * a, over * -5 * DEG * a);
+      turns.push({ bone: 'spine', axis: [0, 1, 0], angle: over * 18 * DEG * a }, { bone: 'chest', axis: [0, 1, 0], angle: over * 30 * DEG * a });
+      return { turns, weight: Math.min(1, a * 4) };
+    }
+    case 'behindParry': {
+      const up = smooth(age / 0.16) * (1 - smooth((age - 0.55) / 0.3)), met = hump(age, 0.24, 0.42);
+      head(-4 * DEG * up, 50 * DEG * up);
+      turns.push({ bone: 'spine', axis: [0, 1, 0], angle: 14 * DEG * up }, { bone: 'chest', axis: [0, 1, 0], angle: 24 * DEG * up },
+        { bone: 'chest', axis: [1, 0, 0], angle: -9 * DEG * met });
+      const mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k), k = smooth((age - 0.04) / 0.14) * (1 - smooth((age - 0.52) / 0.24));
+      return { turns, weight: up, hands: [{ side: 'R', at: mix([0.44, 0.1, -0.14], [0.36, 0.36 - 0.05 * met, 0.1 - 0.05 * met], k),
+        aim: mix([0.1, 1, 0.1], [-0.8, -0.62, 0.62], k), palm: [-0.3, 0, 1], pole: [0.85, 0.1, -0.5] }] };
     }
     case 'nod': {
       // two short dips of the helmet, the second smaller, and the chest lifting: a knight pleased with his work

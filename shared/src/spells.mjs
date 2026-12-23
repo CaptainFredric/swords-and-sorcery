@@ -89,9 +89,13 @@ export const SPELLS = Object.freeze({
       // spell (its windResist); in all, no more than the strongest the gust met it with (galeDeflection)
       deflect: Object.freeze({ heart: 30, pressure: 12 }),
     }),
+    // what its wind leaves on whoever it catches (Blustered, oneHitStatus.mjs: the sword is slow to follow the look):
+    // how much of it squarely in the gust, and for how long after; a raised guard facing it spares them
+    bluster: Object.freeze({ severity: 0.7, seconds: 2.5 }),
     // driven into the ground (or a wall), the gust throws its caster off it: at full strength up to `full` metres
-    // from the eyes, fading out to `reach`; `maxUp`: the most upward speed a throw leaves (m/s)
-    recoil: Object.freeze({ reach: 4.5, full: 2.4, push: 11.5, maxUp: 10.5 }),
+    // from the eyes, fading out to `reach`; `maxUp`: the most upward speed a throw leaves (m/s). Once a gust, at any
+    // moment of it: let go too high, it throws them when the ground comes within reach (galeModes.mjs galeThrow)
+    recoil: Object.freeze({ reach: 5.2, full: 3.2, push: 11.5, maxUp: 10.5 }),
   }),
   // Sheathe in Steel: not thrown but called, at once, on the spell's key (shared/src/steel.mjs)
   steel: Object.freeze({

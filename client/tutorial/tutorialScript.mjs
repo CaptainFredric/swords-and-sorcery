@@ -542,7 +542,7 @@ const segments = [
     // The final Rival has learned something: he turns the first strike away with a real Parry, holds his Guard,
     // and only once it is genuinely broken does the fight become an ordinary one to the end.
     id: 'rival-defeat', chapter: 'final-guard', permissions: DASH, presentation: 'reactive',
-    branches: ['final-feelings', 'final-loss-1', 'final-loss-2'],
+    branches: ['final-feelings', 'final-loss-1', 'final-loss-2', 'final-loss-feelings'],
     entryCondition: 'rival-turned', completionCue: 'rival-defeated', objective: FINAL_OBJECTIVE,
     scene: { enter: 'rival-final-opening', checkpoint: 'final', gates: ['final-first-parry', 'rival-guard-broken', 'rival-defeated'] },
     beats: [
@@ -752,6 +752,12 @@ const branchDeclarations = {
     segment: 'rival-defeat', chapter: 'final-guard', triggerCue: 'player-defeated-final',
     dialogueType: 'reaction',
     beats: [{ id: 'already-told', speaker: 'rival', line: 'Perhaps I won’t tell on you. You have already done so for me.' }],
+  },
+  // (the likelier for a Spellblade who has been in to see where feelings are lodged: TutorialSession.loseFinal)
+  'final-loss-feelings': {
+    segment: 'rival-defeat', chapter: 'final-guard', triggerCue: 'player-defeated-final',
+    dialogueType: 'reaction',
+    beats: [{ id: 'feelings-over-you', speaker: 'rival', line: 'Your feelings shall not affect my health.', recordingKey: 'tutorial.feelings-health', again: true }],
   },
   // A Fireball in the final duel ("I am developing warm feelings about this!" earlier)
   'final-feelings': {

@@ -125,7 +125,7 @@ test('only the first line waits on Continue; gameplay captions carry presentatio
 });
 
 test('optional exchanges stay outside progression, are attached to segments, and play once', () => {
-  assert.deepEqual(Object.keys(TUTORIAL_BRANCHES), ['frolic', 'rival-constitution', 'first-fireball-miss', 'scratch', 'singeing', 'mutual-clash', 'bridge-growth', 'permission-to-stop', 'burned', 'final-loss-1', 'final-loss-2', 'final-feelings',
+  assert.deepEqual(Object.keys(TUTORIAL_BRANCHES), ['frolic', 'rival-constitution', 'first-fireball-miss', 'scratch', 'singeing', 'mutual-clash', 'bridge-growth', 'permission-to-stop', 'burned', 'final-loss-1', 'final-loss-2', 'final-loss-feelings', 'final-feelings',
     'emoted-laugh', 'emoted-boast', 'emoted-challenge', 'emoted-thanks', 'emoted-pardon', 'emoted-rally', 'emoted-refuse']);
   const plan = tutorialRecordingPlan();
   for (const [id, branch] of Object.entries(TUTORIAL_BRANCHES)) {

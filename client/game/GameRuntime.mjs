@@ -1,5 +1,5 @@
 import { SIEGE_SKILL_NAMES } from '../../shared/src/siegeLoadout.mjs';
-import { galeProfile, galeModeId, sustainGaleRecoil } from '../../shared/src/galeModes.mjs';
+import { galeProfile, galeModeId, galeThrow, sustainGaleRecoil } from '../../shared/src/galeModes.mjs';
 import { flyStep, inspectionSpawn, inspectionViews, levelCamera, focusOnSubject, createBookmark } from './inspectionCamera.mjs';
 import { InspectionCameraTools } from './InspectionCameraTools.mjs';
 import { ZipArchive } from './zipWriter.mjs';
@@ -106,7 +106,6 @@ import { trailHoldScale } from '../../shared/src/oneHitTrail.mjs';
 import { PRACTICE_RECAST, recordUse } from '../../shared/src/practiceRecast.mjs';
 import { STAGGER } from '../../shared/src/stagger.mjs';
 import { RUPTURE } from '../../shared/src/rupture.mjs';
-import { galeRecoil } from '../../shared/src/gale.mjs';
 import { CHIVALRY_STRIKES, GAME, SPIN, STAB, strikeKind, swordDamageFor } from '../../shared/src/combat.mjs';
 import { elementalSlash } from '../../shared/src/chivalryElements.mjs';
 import { CROUCH, POSTURES, postureOf } from '../../shared/src/body.mjs';
@@ -1549,6 +1548,7 @@ export class GameRuntime {
     if(snapshot.roomCode===this.latestSnapshot?.roomCode&&(snapshot.bibyeRevision??0)<(this.latestSnapshot?.bibyeRevision??0))return;
     if (!this.#ensureWorld(snapshot.worldId)) return;
     if (snapshot.tutorial && snapshot.worldId === 'greener-pastures') {
+      this.world.setDeadEnd?.(snapshot.tutorialDeadEndOpen);
       const failures = snapshot.tutorialBridgeFailures ?? 0;
       if (this.world.setBridgeRetries(failures)) this.activeWorld = greenerPasturesWithBridgeRetries(failures);
     }
@@ -2275,6 +2275,10 @@ export class GameRuntime {
       // his Frostfire leaving a living foe properly chilled
       if (event.type === 'chilled' && event.by && event.by !== event.playerId && event.slow >= MOMENTS.chill.slow) this.#sayMoment(event.by, ['frostChill']);
 
+      if (event.type === 'galeThrow' && event.playerId === me && this.localState && this.localGaleThrow?.done !== true) {
+        if (this.localGaleThrow) this.localGaleThrow.done = true;
+        launchBody(this.localState, event.recoil, event.recoil.maxUp);
+      }
       if (event.type === 'galeEnded' || event.type === 'death') {
         const owner=event.playerId??event.victimId;
         for(const entry of this.gustViews??[]) if(entry.ownerId===owner) entry.view.cancel?.();
@@ -2486,6 +2490,9 @@ export class GameRuntime {
       // my own swings whoosh from the local swing (no network delay); others' from the server's strike
       // an emote: the line its moment gives, the same on every client (the event's roll), said whatever else is going on
       if (event.type === 'emote') this.#emoted(event);
+      if (event.type === 'flagHit') this.#flagHit(event);
+      // (the tutorial's Rival, answering an emote with something any knight might say)
+      if (event.type === 'rivalRemark') this.#say(event.line, event.playerId, { force: true, earned: true });
       if (event.type === 'swordSwing' && event.playerId !== me) {
         const heavy = event.slam || event.strikeIndex >= 2;
         const own = event.slam ? null : this.#chivalrySwing(event.kind, this.latestSnapshot?.players.find((p) => p.id === event.playerId)?.spell);
@@ -3261,6 +3268,7 @@ export class GameRuntime {
       (this.gustViews ??= []).push({ view, ownerId: event.playerId });
       this.#play(galeReleaseRecipe(), mine ? null : event.origin, mine ? 1 : 0.9);
       if (mine && event.recoil && this.localState) launchBody(this.localState, event.recoil, event.recoil.maxUp);
+      if (mine) this.localGaleThrow = { spell, until: event.at + spell.cone.lastsSec, done: Boolean(event.recoil), share: 0 };
     }
     this.#galeCaught(event);
   }
@@ -3754,7 +3762,19 @@ export class GameRuntime {
     const view = this.effects.galeBlast(this.#gustOrigin(null, eye, d), d, gale.spell.cone, { ...this.#groundUnder(), thin: this.#ownBodySeen ? 0.5 : 1 });
     (this.gustViews ??= []).push({ view, ownerId: this.playerId });
     this.#play(galeReleaseRecipe(), null, 1);
-    const recoil = galeRecoil(gale.spell, eye, d, this.activeWorld);
+    this.localGaleThrow = { spell: gale.spell, until: serverNow + gale.spell.cone.lastsSec };
+    const recoil = galeThrow(this.localGaleThrow, gale.spell, this.localState, d, this.activeWorld);
+    if (recoil) launchBody(this.localState, recoil, recoil.maxUp);
+  }
+
+  // let go too high to throw me, my gust throws me when the ground comes to meet it (the host does the same, and says
+  // so: whichever of us sees it first, once)
+  #lateGaleThrow(serverNow, dt) {
+    const late = this.localGaleThrow;
+    if (!late) return;
+    if (late.done || serverNow >= late.until || !this.localAuth?.alive || !this.localState) { if (!late.done && serverNow >= late.until + 0.3 || !this.localAuth?.alive) this.localGaleThrow = null; return; }
+    if (this.socket.playingLocally) return;
+    const recoil = galeThrow(late, late.spell, this.localState, this.input.lookDirection(), this.activeWorld, serverNow + dt >= late.until);
     if (recoil) launchBody(this.localState, recoil, recoil.maxUp);
   }
 
@@ -4133,6 +4153,24 @@ export class GameRuntime {
     this.emoteMenu?.cooling(EMOTE_RULE.gapSec);
     this.socket.emote?.(intent);
     return true;
+  }
+
+  // A blow in the fight a surrendered knight goes on having (whiteFlagFight.mjs): seen, heard and felt as a blow, for
+  // nothing off anybody. The flag is a stick with a cloth on it, and sounds it.
+  #flagHit(event) {
+    const me = this.playerId, mine = event.playerId === me, onMe = event.targetId === me;
+    const from = this.#bodyPosition(event.playerId), to = this.#bodyPosition(event.targetId);
+    if (!from || !to) return;
+    const point = impactPoint(to, from), stopped = event.outcome === 'parried' || event.outcome === 'guarded', near = mine || onMe;
+    this.remotePlayers.flagHit(event);
+    this.#play(stopped ? woodThunkRecipe() : softStrikeRecipe(), near ? null : point, near ? 0.95 : 0.7);
+    if (event.outcome === 'struck') {
+      this.#play(swordHitRecipe(Math.random, { strike: 0, quality: 0.3 }), near ? null : point, near ? 0.6 : 0.4);
+      this.effects.hitBurst(point, blowDirection(to, from), { strike: 0, quality: 0.3 });
+      this.remotePlayers.flashHit(event.targetId);
+    }
+    if (mine) this.hud.hit(stopped ? 'block' : 'hit');
+    if (onMe) this.cameraKick = Math.max(this.cameraKick, stopped ? 0.03 : 0.05);
   }
 
   #emoted(event) {
@@ -5580,6 +5618,7 @@ export class GameRuntime {
       if (this.localGaleWind && this.localAuth.alive && !this.localAuth.operatingBallistaId && !this.localAuth.operatingRamId && serverNow < this.localGaleWind.until) {
         if (!this.socket.playingLocally) sustainGaleRecoil(this.localGaleWind.spell, this.localState, this.input.lookDirection(), this.activeWorld, dt);
       } else this.localGaleWind = null;
+      this.#lateGaleThrow(serverNow, dt);
       // Third person already uses the host's slow Blustered fighting yaw.
       // In first person, the hands must follow that same body rather than
       // snapping along with the freely rotating camera and crosshair.
@@ -5705,7 +5744,8 @@ export class GameRuntime {
     // (and whether they were in the last view drawn, a cape's reach round them and all: one out of it needs less)
     this.remotePlayers.update(nowMs, dt, { sees: this.lastView ? (p) => this.lastView.intersectsSphere(_seen.set(_seenAt.set(p.x, p.y + 1, p.z), 2.6)) : null, from: this.camera.position, zoom: Math.tan(FP_MOTION.baseFov * Math.PI / 360) / Math.tan(this.camera.fov * Math.PI / 360) });
     this.valkyrieAuras.update(this.socket.serverNow(),this.latestSnapshot?.players,
-      id=>this.#bodyPosition(id),this.remotePlayers.self?.root?.visible?null:this.playerId);
+      id=>this.#bodyPosition(id),this.remotePlayers.self?.root?.visible?null:this.playerId,
+      id=>this.remotePlayers.headOf(id));
     // my own Whirl's revolutions, heard as each begins (another knight's are RemotePlayers' onWhirlTurn)
     const ownTurn = whirlRevolution(this.localAuth?.swordTechnique, this.socket.serverNow());
     if (ownTurn > 0 && ownTurn !== this.ownWhirlTurn) {
