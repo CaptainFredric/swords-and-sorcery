@@ -6,14 +6,24 @@
 
 export const STANDBY_TENT_DARK_BEAT_SEC = 0.22;
 export const STANDBY_TENT_COOLDOWN_SEC = 1.5;
+// The doorway is a true rectangle a Spellblade (1.8 m tall, 0.9 m across) walks through upright, so the roof has to
+// stand higher than `doorHeight` at the doorway's own edges, not only at the ridge.
 export const STANDBY_TENT_DIMENSIONS = Object.freeze({
-  width: 2.8,   // across doorway
-  depth: 3.1,   // from doorway (+localZ) to rear wall (-localZ)
-  height: 2.45, // ridge peak height
-  doorWidth: 1.55,
+  width: 3.0,   // across doorway
+  depth: 3.3,   // from doorway (+localZ) to rear wall (-localZ)
+  height: 2.9,  // ridge peak height
+  eave: 1.45,   // where the upright side walls meet the roof
+  doorWidth: 1.44,
   doorHeight: 2.1,
   wallThickness: 0.16,
+  darkness: 0.7, // local z of the black the interior fades into: whoever passes it is out of sight from outside
 });
+
+/** Height of the tent's roof canvas at `right` metres from its middle. */
+export function standbyTentRoofAt(right) {
+  const { width, height, eave } = STANDBY_TENT_DIMENSIONS;
+  return height - (height - eave) * Math.min(1, Math.abs(right) / (width * 0.5));
+}
 
 // Movement forward in Castleward is (-sin(yaw), -cos(yaw)).
 // A tent's `facing` is the world yaw that points straight OUT through its doorway.
@@ -62,7 +72,10 @@ export function standbyTentSignage(tent) {
   });
 }
 
-/** Return solid collision wall boxes for the hollow wedge tent, leaving a real open doorway. */
+// The roof's collision steps down from the ridge, by their edges: two over the doorway's width, three beyond it.
+const ROOF_EDGES = Object.freeze([0, 0.36, 0.72, 0.98, 1.24, 1.5]);
+
+/** Return solid collision boxes for the hollow wedge tent, leaving a real open doorway. */
 export function standbyTentSolids(tents = []) {
   const out = [];
   const d = STANDBY_TENT_DIMENSIONS;
@@ -79,24 +92,43 @@ export function standbyTentSolids(tents = []) {
       material: 'cloth',
       kind: 'tent-wall',
     });
-    // Left & right sloped lower walls (keeps interior genuinely walkable)
-    out.push(boxAt('left', -hw + t * 0.5, 1.05, 0, t, 2.1, d.depth));
-    out.push(boxAt('right', hw - t * 0.5, 1.05, 0, t, 2.1, d.depth));
-    // Rear closed canvas wall
-    out.push(boxAt('rear', 0, 1.15, -hd + t * 0.5, d.width, 2.3, t));
-    // Front doorway jambs flanking the open doorway
-    const jambW = (d.width - d.doorWidth) * 0.5;
-    if (jambW > 0.08) {
-      out.push(boxAt('jamb-l', -hw + jambW * 0.5, 1.05, hd - t * 0.5, jambW, 2.1, t));
-      out.push(boxAt('jamb-r', hw - jambW * 0.5, 1.05, hd - t * 0.5, jambW, 2.1, t));
+    const last = ROOF_EDGES.length - 2;
+    const step = (i) => standbyTentRoofAt((ROOF_EDGES[i] + ROOF_EDGES[i + 1]) / 2); // the top of the i-th roof step
+    const slab = (suffix, lr, y0, y1, lo, w, dep) => out.push(boxAt(suffix, lr, (y0 + y1) / 2, lo, w, y1 - y0, dep));
+    // Upright side walls and the closed rear, no taller than the canvas that is drawn there
+    slab('left', -hw + t * 0.5, 0, d.eave, 0, t, d.depth);
+    slab('right', hw - t * 0.5, 0, d.eave, 0, t, d.depth);
+    slab('rear', 0, 0, d.eave, -hd + t * 0.5, d.width, t);
+    slab('rear-gable', 0, d.eave, step(1), -hd + t * 0.5, d.doorWidth, t);
+    // Front wall either side of the open doorway, and the canvas over it (doorHeight stays clear)
+    const jambW = hw - d.doorWidth * 0.5;
+    slab('jamb-l', -hw + jambW * 0.5, 0, step(last), hd - t * 0.5, jambW, t);
+    slab('jamb-r', hw - jambW * 0.5, 0, step(last), hd - t * 0.5, jambW, t);
+    slab('lintel', 0, d.doorHeight, step(1), hd - t * 0.5, d.doorWidth, t);
+    // The sloping roof as shallow steps, each within a hand's breadth of the canvas, so arrows, blades and falling
+    // bodies meet it where it is seen
+    for (let i = 0; i <= last; i++) {
+      const inner = ROOF_EDGES[i], w = ROOF_EDGES[i + 1] - inner;
+      const overDoor = inner < d.doorWidth * 0.5;
+      const top = overDoor ? step(i) : Math.min(step(i) + 0.03, d.doorHeight);
+      const bottom = i === last ? d.eave - 0.1 : overDoor ? Math.max(step(i + 1), d.doorHeight) : step(i + 1);
+      slab(`roof-l${i}`, -(inner + w / 2), bottom, top, 0, w, d.depth);
+      slab(`roof-r${i}`, inner + w / 2, bottom, top, 0, w, d.depth);
     }
-    // Overhead doorway lintel (leaves doorHeight = 2.1m clear!)
-    out.push(boxAt('lintel', 0, d.doorHeight + 0.18, hd - t * 0.5, d.doorWidth, 0.36, t));
   }
   return out;
 }
 
-/** Pair of prototype Standby / Travel Tents placed cleanly in Castleward (West Village -> Tourney Field). */
+/** The ground each tent covers, doorway mat and all (never solid: it keeps grass and pebbles from growing inside). */
+export function standbyTentFootprints(tents = []) {
+  const { width, depth } = STANDBY_TENT_DIMENSIONS;
+  return tents.map((tent) => {
+    const turned = Math.abs(Math.round((tent.facing ?? 0) / (Math.PI / 2))) % 2 === 1;
+    return { center: tentLocalToWorld(tent, 0, 0.5, 0.25), size: [turned ? depth + 0.5 : width, 1, turned ? width : depth + 0.5] };
+  });
+}
+
+/** The pair of Standby / Travel Tents in Castleward (West Village -> Tourney Field). */
 export const CASTLEWARD_STANDBY_TENTS = Object.freeze([
   Object.freeze({
     id: 'west-village-entry',
@@ -112,11 +144,13 @@ export const CASTLEWARD_STANDBY_TENTS = Object.freeze([
     id: 'tourney-exit',
     role: 'exit',
     pairId: 'west-village-entry',
-    x: 12.2,
+    // The Tourney Field's south-west corner, between the straw bales and the field wall: clear of the gateway, the
+    // spawns and the menu tour's round (which ran through the prototype's guy ropes).
+    x: 8.4,
     y: 0,
-    z: -18.2,
-    // Doorway faces +Z (toward Tourney Field gate)
-    facing: Math.PI,
+    z: -20.23,
+    // Doorway faces +X (across the open field)
+    facing: -Math.PI / 2,
   }),
 ]);
 
@@ -139,7 +173,8 @@ function insideEntryPocket(tent, player) {
     Math.abs(local.right) <= d.doorWidth * 0.55 &&
     local.up >= -0.4 &&
     local.up <= d.doorHeight + 0.25 &&
-    local.out <= d.depth * 0.35 &&
+    // (wholly behind the interior's darkness, so nobody outside sees them go)
+    local.out <= d.darkness - 0.35 &&
     local.out >= -d.depth * 0.55
   );
 }
@@ -147,8 +182,10 @@ function insideEntryPocket(tent, player) {
 function pickClearExitPosition(room, player, exitTent) {
   const d = STANDBY_TENT_DIMENSIONS;
   const { fx, fz } = tentBasis(exitTent.facing ?? 0);
-  // Step forward cleanly outside the EXIT doorway flap if another actor occupies the threshold.
-  const baseOut = d.depth * 0.5 + 0.9;
+  // Appear on the EXIT doorway's own mat, between its posts, already walking out: just clear of the canvas over the
+  // door, which a third-person view (it sits back from a point over the head) would otherwise look into. Step further
+  // forward if another actor occupies the threshold.
+  const baseOut = d.depth * 0.5 + 0.25;
   for (let step = 0; step < 5; step++) {
     const out = baseOut + step * 1.1;
     const x = exitTent.x + fx * out;

@@ -1,0 +1,42 @@
+name: Standby Tent browser acceptance
+on:
+  pull_request:
+    paths:
+      - 'client/worlds/kit/standbyTent.mjs'
+      - 'client/worlds/kit/standbyTent.test.mjs'
+      - 'client/worlds/kit/standbyFlyover.mjs'
+      - 'shared/sim/standbyTents.mjs'
+      - 'scripts/standby-tent-browser.mjs'
+      - '.github/workflows/standby-tent-browser.yml'
+permissions:
+  contents: read
+jobs:
+  chrome-tent:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Check the model's own geometry (npm test does not reach client/worlds/kit)
+        run: node --test client/worlds/kit/standbyTent.test.mjs
+      - name: Locate Chrome
+        id: chrome
+        shell: bash
+        run: |
+          CHROME="$(command -v google-chrome || command -v chromium-browser || command -v chromium || true)"
+          test -n "$CHROME"
+          echo "path=$CHROME" >> "$GITHUB_OUTPUT"
+      - name: Walk in at ENTER, out at EXIT and into the canvas
+        env:
+          CHROME_BIN: ${{ steps.chrome.outputs.path }}
+        run: node scripts/standby-tent-browser.mjs
+      - name: Keep the pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: standby-tent
+          path: output/playwright/standby-tent/
+          retention-days: 14
