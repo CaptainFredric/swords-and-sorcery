@@ -67,22 +67,23 @@ export function tutorialPrompt(beat, { touch = false, bindings = {} } = {}) {
       : `Up the bales, and over the roofs. At a wide gap: Sprint, ${use('jump')}, then ${use('dash')} in the air. Fell off? There is a ramp back up.`;
     case 'sprint': return touch ? 'Push the stick fully forward to Sprint, or tap Sprint while moving. Watch Guard stamina.' : `Move forward and hold ${keys('sprint')} to Sprint. Watch Guard stamina.`;
     case 'recover': return touch ? 'Release the movement stick to stop Sprinting. Let stamina recover.' : `Stop Sprinting and lower Guard to recover stamina. Release ${keys('sprint')}.`;
-    case 'attack': return `Strike Rival with your sword: ${use('attack')}. Move closer if your swing misses.`;
-    case 'guard': return `Face Rival and Guard against his sword: ${use('guard')}.`;
+    case 'attack': return touch ? 'Strike Rival with your sword. Move closer if your swing misses.' : `Strike Rival with your sword (${use('attack')}). Move closer if your swing misses.`;
+    case 'guard': return touch ? 'Face Rival and Guard against his sword.' : `Face Rival and Guard against his sword (${use('guard')}).`;
     case 'lower-guard': return touch ? 'Release Guard when ready.' : `Release ${keys('guard')} to lower Guard.`;
     case 'health-regen': return `Health regenerates after ${HEALTH_REGEN.delaySec} seconds without damage.`;
-    case 'fireball': return `Aim at Rival and cast Fireball: ${use('spell')}. Missed? Wait for the real cooldown and try again.`;
-    case 'jump': return `Jump over the low stone wall: ${use('jump')}. Keep moving toward Rival.`;
-    case 'dash': return `Sprint and Jump from the high broken deck. Dash toward the lower bank while airborne: ${use('dash')}. (Jump first, then Dash mid-air!)`;
+    case 'fireball': return touch ? 'Aim at Rival and cast Fireball. Missed? Wait for the cooldown and try again.' : `Aim at Rival and cast Fireball (${use('spell')}). Missed? Wait for the cooldown and try again.`;
+    case 'jump': return touch ? 'Jump over the low stone wall. Keep moving toward Rival.' : `Jump over the low stone wall (${use('jump')}). Keep moving toward Rival.`;
+    case 'dash': return touch ? 'Sprint and Jump from the high broken deck, then Dash toward the lower bank while airborne. (Jump first, then Dash mid-air!)' : `Sprint and Jump from the high broken deck, then Dash toward the lower bank while airborne (${use('dash')}). (Jump first, then Dash mid-air!)`;
     case 'sprint-jump': return touch
       ? 'A running Jump falls short of the brook. Push the stick fully forward to Sprint, then tap Jump at the edge. Fell in? Wade up the ford on the right.'
-      : `A running Jump falls short of the brook. Hold ${keys('sprint')} and Jump at the edge: ${use('jump')}. Fell in? Wade up the ford on the right.`;
-    case 'guard-break': return `Keep striking Rival's Guard with ${use('attack')}. Fireball passes through Guard; sword pressure breaks it.`;
+      : `A running Jump falls short of the brook. Hold ${keys('sprint')} and Jump at the edge (${use('jump')}). Fell in? Wade up the ford on the right.`;
+    case 'guard-break': return touch ? "Keep striking Rival's Guard. Fireball passes through Guard; sword pressure breaks it." : `Keep striking Rival's Guard (${use('attack')}). Fireball passes through Guard; sword pressure breaks it.`;
     case 'exit': return 'The gate is in the west hedge.';
     default: return ({'duel-first-knockdown':'Fight Rival. Attack, Guard and move.', 'duel-damage-threshold':'Fight Rival. Attack, Guard and move.', 'rival-escaping':'Chase Rival.',
-      'final-first-parry':`Strike Rival: ${use('attack')}.`,
-      'bridge-reached':'Follow Rival to the broken stone bridge.', 'bridge-crossed':`Cross to the far bank. Dash: ${use('dash')}.`,
-      'subsequent-fireball-hit':`Aim at Rival and cast Fireball again: ${use('spell')}.`,
+      'final-first-parry': touch ? 'Strike Rival.' : `Strike Rival (${use('attack')}).`,
+      'bridge-reached':'Follow Rival to the broken stone bridge.',
+      'bridge-crossed': touch ? 'Cross to the far bank with Dash.' : `Cross to the far bank with Dash (${use('dash')}).`,
+      'subsequent-fireball-hit': touch ? 'Aim at Rival and cast Fireball again.' : `Aim at Rival and cast Fireball again (${use('spell')}).`,
       'counterfire-complete':'Keep chasing. Evade his Fireballs and return fire.', 'rival-final-stand':'Close the distance to Rival.',
       'departure-complete':'Leave the clearing. Move forward.'})[beat?.advanceOn] ?? '';
   }
@@ -389,6 +390,14 @@ export class TutorialSession {
       if (me.grounded && me.position.z < wall.minZ - .3 && me.position.z > reuse.exit.z - 40) {
         if (!this.rival.deadEndCrossed) this.director.fact('dead-end-first');
         this.director.fact('dead-end-crossed');
+      }
+      // Say "The dead-end is a LIE-ve!" when the player approaches the dead-end sign, or skip if way past it.
+      if (this.director.facts.has('dead-end-crossed') && !this.director.facts.has('dead-end-sign-near')) {
+        if (Math.hypot(me.position.x - 9.8, me.position.z + 528) <= 8.5) {
+          this.director.fact('dead-end-sign-near');
+        } else if (me.position.z < -550 || this.director.facts.has('bridge-reached') || this.director.facts.has('bridge-crossed')) {
+          this.director.fact('dead-end-past');
+        }
       }
     }
     // the mill lane's brook: over the wain's fence, a Sprint-Jump is wanted (in it, still wanted); over it, done

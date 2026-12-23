@@ -14,7 +14,7 @@ export const NUMBERS = Object.freeze({
   standing: 2,
   // the column's step, metres (at the size drawn), and how much of its life a number pushed up has left
   step: 0.34,
-  hurried: 0.26,
+  hurried: 0.65,
   // the next hit of the same source joins the total standing if it comes within this of the last
   joinSec: 0.9,
   // a hit this small, or a tick of something ongoing, may join a total (anything heavier is a blow of its own)

@@ -215,16 +215,19 @@ export function stepUltimateKnight(room, actor, nowSec, world = room.world, { ra
     // The occasional sword is permitted only against a reachable live body:
     // its physical hit can hurt, drain Guard, or trigger the caster's own
     // Shocking Conduct. Never swing at empty space simply to animate.
+    // Sunder All That Rusts enhances the knight's own blade, so it swings freely while active.
+    const sunderActive = actor.ultimateState?.id === 'sunder' && actor.ultimateState?.phase === 'active';
+    const canSwingUltimate = !actor.ultimateState || sunderActive;
     if(demo.swordReleaseAt!=null&&nowSec>=demo.swordReleaseAt){
       endAttack(room,actor.id,nowSec);demo.swordReleaseAt=null;
     }
-    if(target&&distance<2.55&&!actor.ultimateState&&
+    if(target&&distance<2.55&&canSwingUltimate&&
       target.spawnProtectionUntil<=nowSec&&
       nowSec>=(demo.nextSwordAt??Infinity)&&
       nowSec>=(actor.staggerUntil??-Infinity)&&!actor.attackActive){
       if(beginAttack(room,actor.id,nowSec)){
         demo.swordReleaseAt=nowSec+.3;
-        demo.nextSwordAt=nowSec+7.5;
+        demo.nextSwordAt=nowSec+(sunderActive?1.8:7.5);
       }
     }
     if(demo.behavior==='stay'){

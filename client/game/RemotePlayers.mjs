@@ -114,8 +114,10 @@ function setHitGlow(shell, amount) {
   shell.visual.traverse((object) => {
     if (!object.isMesh) return;
     for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
-      if (!material?.emissive) continue;
-      material.userData.restEmissive ??= material.emissive.clone();
+      if (!material?.emissive || material.userData?.preserveEmissive) continue;
+      if (!material.userData?.restEmissive?.isColor) {
+        material.userData = { ...material.userData, restEmissive: material.emissive.clone() };
+      }
       material.emissive.copy(material.userData.restEmissive).lerp(HIT_COLOR, level * HIT_FLASH.peak);
     }
   });

@@ -435,7 +435,7 @@ const segments = [
     id: 'dead-end', chapter: 'fireball', permissions: FIREBALL, presentation: 'reactive',
     entryCondition: 'fireball-hit', completionCue: 'continue', objective: PURSUIT_OBJECTIVE,
     branches: ['rival-constitution', 'singeing', 'permission-to-stop'],
-    scene: { checkpoint: 'fireball', gates: ['dead-end-rival-over', 'dead-end-crossed'] },
+    scene: { checkpoint: 'fireball', gates: ['dead-end-rival-over', 'dead-end-crossed', 'dead-end-sign-near', 'dead-end-past'] },
     beats: [
       // (skipped only if the Spellblade was over first: one leaping after him still hears the gloat, and answers it)
       { id: 'dead-end-arrival', place: 'dead-end', kind: 'stage', advanceOn: 'dead-end-rival-over', skipWhen: 'dead-end-first',
@@ -444,8 +444,10 @@ const segments = [
       { id: 'more-pages', skipWhen: 'dead-end-crossed', speaker: 'narrator', line: 'You have more pages, Spellblade.' },
       { id: 'dead-end-crossing', place: 'dead-end-crossing', kind: 'stage', advanceOn: 'dead-end-crossed',
         direction: 'The Spellblade leaps the wall (or takes the side gate).' },
+      { id: 'dead-end-sign', kind: 'stage', advanceOn: 'dead-end-sign-near', skipWhen: 'dead-end-past',
+        direction: 'Approach the dead-end board after crossing the wall.' },
       // (a phonetic joke: "a LIE!" for a moment, then the last /v/ makes it "alive": nothing may clip its pause)
-      { id: 'dead-end-alive', speaker: 'spellblade', line: 'The dead-end is a LIE-ve!' },
+      { id: 'dead-end-alive', skipWhen: 'dead-end-past', speaker: 'spellblade', line: 'The dead-end is a LIE-ve!' },
     ],
   },
   {

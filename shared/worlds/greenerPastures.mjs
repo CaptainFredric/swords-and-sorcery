@@ -429,6 +429,11 @@ const SOLIDS = Object.freeze([
   solid('complaint-wayside-west', [25.6, 1.45, -1041], [4.4, 2.9, 0.35], 'complaint-wayside', 'timber'),
   solid('complaint-wayside-east', [44.4, 1.45, -1022], [4.4, 2.9, 0.35], 'complaint-wayside', 'timber'),
   solid('complaint-bin', [43.56, 0.5, -1076.5], [0.9, 1, 0.9], 'complaint-bin', 'timber'),
+  // Behind the TATTLE ON YOU office: a tiny dilapidated Friendship Recovery Clinic shack (easter egg).
+  solid('clinic-shack-west', [33.1, 1.5, -1108], [0.4, 3.0, 4.6], 'clinic-shack', 'timber'),
+  solid('clinic-shack-east', [38.9, 1.5, -1108], [0.4, 3.0, 4.6], 'clinic-shack', 'timber'),
+  solid('clinic-shack-rear', [36, 1.5, -1110.2], [6.2, 3.0, 0.4], 'clinic-shack', 'timber'),
+  solid('clinic-shack-roof', [36, 3.15, -1108], [6.8, 0.35, 5.2], 'clinic-shack', 'timber'),
   // the way out, closed: a tall field gate in the western hedgerow's one gap, its posts, and the arch carrying its sign
   solid('exit-gate', [-85, 0.85, 10], [0.35, 1.7, 6.7], 'exit-gate', 'timber'),
   solid('exit-post-north', [-85, 4.3, 6.2], [0.95, 8.6, 0.95], 'exit-post', 'timber'),

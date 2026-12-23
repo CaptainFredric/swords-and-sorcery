@@ -199,7 +199,7 @@ export class GreenerPasturesRenderer {
       density: { tufts: 0.010, flowers: 0.0015, pebbles: 0.003, clearOfPaths: 1.4, clearOfSolids: 0.5, clearOfEdges: 0.6 },
     });
     for (const solid of GREENER_PASTURES.solids) {
-      if (solid.kind.startsWith('farm-') || solid.kind === 'tree' || solid.kind.startsWith('complaint-') || solid.kind.startsWith('exit-')
+      if (solid.kind.startsWith('farm-') || solid.kind === 'tree' || solid.kind.startsWith('complaint-') || solid.kind.startsWith('clinic-') || solid.kind.startsWith('exit-')
         || solid.kind === 'dead-end-board' || solid.kind.startsWith('mill-') || solid.kind.startsWith('steading-') || solid.kind === 'ravine-face' || solid.kind === 'ramp-footing') continue; // (drawn by #ravine and #ramp)
       if (solid.kind === 'hedge') pastureHedge(batch, random, solid);
       else if (solid.kind === 'opening-fence') farmPiece(batch, random, { kind: 'fence', center: solid.center, size: solid.size });
@@ -244,6 +244,7 @@ export class GreenerPasturesRenderer {
     }
     this.#distantCastle(batch, random);
     this.#complaintOffice(batch, random);
+    this.#friendshipClinic(batch, seededRandom(1999));
     this.#exitGate(batch, random);
     this.#greenerGrass(batch, seededRandom(1066));
     this.#deadEndBoard(batch, seededRandom(1067));
@@ -885,6 +886,206 @@ export class GreenerPasturesRenderer {
   }
 
   // The way out, plainly marked: two tall posts, a beam, the sign hung beneath it, and a five-bar gate, shut.
+  #friendshipClinic(batch, random) {
+    // Behind the TATTLE ON YOU office: a tiny, sad, crooked wooden shack labeled FRIENDSHIP RECOVERY CLINIC.
+    // Its entrance sign hangs askew by two failing nails and falls off with a bounce & dust puff when approached.
+    const cx = 36, cz = -1108, w = 6.2, d = 4.6, h = 2.95;
+    const rotW = 0x5c4a38, rotLight = 0x73604a, rotDark = 0x413326, tarp = 0x5a6152, shingle = 0x4d433b, rust = 0x6f3c26;
+    const box = (builder, o) => batch[builder].block({ chamfer: 0, jitter: 0.015, shade: 0.14, rand: random, ...o });
+    const lean = new THREE.Group();
+    lean.name = 'friendship-recovery-clinic';
+    lean.position.set(cx, 0, cz);
+    // Slightly sagging foundation slabs
+    box('stone', { cx: cx - 2.3, cy: 0, cz: cz + 1.9, sx: 1.5, sy: 0.18, sz: 0.9, color: 0x6a675c });
+    box('stone', { cx: cx + 2.1, cy: 0, cz: cz + 1.85, sx: 1.6, sy: 0.14, sz: 0.95, color: 0x5f5c52 });
+    box('stone', { cx, cy: 0, cz: cz - 2.1, sx: w + 0.3, sy: 0.16, sz: 0.8, color: 0x5d5b50 });
+    // Mismatched crooked plank walls (front leaves a cramped 1.6 m doorway)
+    const woodMat = new THREE.MeshStandardMaterial({ color: rotW, roughness: 0.96, flatShading: true });
+    const lightMat = new THREE.MeshStandardMaterial({ color: rotLight, roughness: 0.95, flatShading: true });
+    const darkMat = new THREE.MeshStandardMaterial({ color: rotDark, roughness: 0.97, flatShading: true });
+    const roofMat = new THREE.MeshStandardMaterial({ color: shingle, roughness: 0.94, flatShading: true });
+    const patchMat = new THREE.MeshStandardMaterial({ color: tarp, roughness: 0.92, flatShading: true });
+    const rustMat = new THREE.MeshStandardMaterial({ color: rust, roughness: 0.85, metalness: 0.4 });
+    const addBox = (parent, sx, sy, sz, x, y, z, mat, rx = 0, ry = 0, rz = 0) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mat);
+      m.position.set(x, y, z); m.rotation.set(rx, ry, rz);
+      m.castShadow = true; m.receiveShadow = true;
+      parent.add(m);
+      return m;
+    };
+    const pick = () => { const r = random(); return r < 0.4 ? woodMat : r < 0.72 ? lightMat : darkMat; };
+    // Side and rear vertical planks with subtle warp & gaps
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 10; i += 1) {
+        const pz = -d / 2 + 0.23 + i * (d / 10);
+        const ph = h - (i === 5 ? 0.14 : random() * 0.09);
+        addBox(lean, 0.24, ph, 0.41, side * (w / 2 - 0.14), ph / 2, pz, pick(), (random() - 0.5) * 0.03, 0, (random() - 0.5) * 0.045);
+      }
+      // Boarded-up crooked window
+      addBox(lean, 0.12, 0.78, 0.96, side * (w / 2 - 0.04), 1.65, 0.2, darkMat);
+      addBox(lean, 0.08, 0.14, 1.16, side * (w / 2 + 0.05), 1.82, 0.22, lightMat, 0.16, 0, 0);
+      addBox(lean, 0.08, 0.13, 1.12, side * (w / 2 + 0.05), 1.48, 0.18, woodMat, -0.2, 0, 0);
+    }
+    for (let i = 0; i < 12; i += 1) {
+      const px = -w / 2 + 0.26 + i * (w / 12);
+      const ph = h - random() * 0.12;
+      addBox(lean, 0.48, ph, 0.24, px, ph / 2, -d / 2 + 0.12, pick(), (random() - 0.5) * 0.035, 0, (random() - 0.5) * 0.04);
+    }
+    // Front facade (+Z, facing rear of TATTLE ON YOU) with narrow doorway (-0.85..0.85)
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 4; i += 1) {
+        const px = side * (1.05 + i * 0.52);
+        const ph = h - random() * 0.1;
+        addBox(lean, 0.48, ph, 0.24, px, ph / 2, d / 2 - 0.12, pick(), 0, 0, (random() - 0.5) * 0.035);
+      }
+    }
+    // Header planks over doorway
+    addBox(lean, 1.85, 0.72, 0.24, 0, 2.58, d / 2 - 0.12, woodMat, 0, 0, -0.02);
+    // Dark cramped interior + half-open sagging door off its lower hinge
+    addBox(lean, 1.75, 2.25, 0.12, 0, 1.12, d / 2 - 0.55, darkMat);
+    const door = addBox(lean, 0.88, 2.1, 0.08, -0.68, 1.04, d / 2 + 0.24, lightMat, 0.06, -0.95, 0.08);
+    addBox(door, 0.28, 0.05, 0.1, -0.32, 0.55, 0, rustMat);
+    addBox(door, 0.26, 0.05, 0.1, -0.32, -0.62, 0, rustMat, 0, 0, -0.22);
+    // Front boarded-up window with crooked planks
+    addBox(lean, 0.92, 0.72, 0.1, 2.0, 1.62, d / 2 - 0.02, darkMat);
+    addBox(lean, 1.12, 0.13, 0.08, 1.98, 1.74, d / 2 + 0.05, lightMat, 0, 0, 0.24);
+    addBox(lean, 1.08, 0.13, 0.08, 2.03, 1.48, d / 2 + 0.05, woodMat, 0, 0, -0.19);
+    // Cracked faded cross emblem (ironic medical motif)
+    addBox(lean, 0.14, 0.56, 0.06, -2.0, 1.8, d / 2 + 0.04, new THREE.MeshStandardMaterial({ color: 0x8d453b, roughness: 0.9 }), 0, 0, 0.14);
+    addBox(lean, 0.54, 0.14, 0.06, -2.0, 1.8, d / 2 + 0.04, new THREE.MeshStandardMaterial({ color: 0x8d453b, roughness: 0.9 }), 0, 0, 0.04);
+    // Sagging corrugated roof with a sagging tarp patch & bent stovepipe
+    addBox(lean, w + 0.7, 0.18, d / 2 + 0.45, -0.05, h + 0.22, 1.15, roofMat, 0.24, 0, -0.045);
+    addBox(lean, w + 0.75, 0.18, d / 2 + 0.45, 0.05, h + 0.26, -1.15, roofMat, -0.2, 0, 0.035);
+    addBox(lean, 2.1, 0.06, 1.7, 1.1, h + 0.36, 1.25, patchMat, 0.25, 0.1, -0.06);
+    addBox(lean, 0.28, 1.15, 0.28, -1.6, h + 0.85, -0.9, rustMat, 0.12, 0.2, -0.2);
+    // Tipped crate & stray plank outside
+    addBox(lean, 0.68, 0.52, 0.62, -2.6, 0.25, d / 2 + 0.85, lightMat, 0.18, 0.42, 0.26);
+    addBox(lean, 1.55, 0.08, 0.22, 2.35, 0.05, d / 2 + 0.95, woodMat, 0.03, -0.35, 0);
+    // Hanging painted entrance sign: FRIENDSHIP RECOVERY CLINIC
+    const signCanvas = document.createElement('canvas');
+    signCanvas.width = 512; signCanvas.height = 144;
+    const g = signCanvas.getContext('2d');
+    if (g) {
+      g.fillStyle = '#5a4532'; g.fillRect(0, 0, 512, 144);
+      // Weathered plank grain & grime stains
+      for (let i = 0; i < 6; i += 1) {
+        g.fillStyle = i % 2 ? 'rgba(30,20,12,0.18)' : 'rgba(130,104,76,0.12)';
+        g.fillRect(0, i * 24, 512, 24);
+      }
+      g.strokeStyle = '#332418'; g.lineWidth = 10; g.strokeRect(5, 5, 502, 134);
+      g.fillStyle = '#2d1f14'; g.beginPath(); g.arc(28, 22, 6, 0, Math.PI * 2); g.arc(484, 22, 6, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#dfd4b8'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.font = 'bold 42px Georgia, serif';
+      g.fillText('FRIENDSHIP', 256, 48);
+      g.font = 'bold 34px Georgia, serif';
+      g.fillText('RECOVERY CLINIC', 256, 98);
+      // Faint diagonal scuff & faded crack
+      g.strokeStyle = 'rgba(28,18,10,0.45)'; g.lineWidth = 4;
+      g.beginPath(); g.moveTo(338, 12); g.lineTo(316, 62); g.lineTo(332, 108); g.stroke();
+    }
+    const signTex = new THREE.CanvasTexture(signCanvas);
+    signTex.colorSpace = THREE.SRGBColorSpace;
+    const signFrontMat = new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.94 });
+    const sign = new THREE.Group();
+    sign.name = 'clinic-entrance-sign';
+    const board = new THREE.Mesh(
+      new THREE.BoxGeometry(2.6, 0.72, 0.08),
+      [darkMat, darkMat, darkMat, darkMat, signFrontMat, darkMat],
+    );
+    board.castShadow = true; board.receiveShadow = true;
+    sign.add(board);
+    sign.position.set(0, 2.52, d / 2 + 0.14);
+    sign.rotation.z = -0.055; // already hanging slightly askew
+    lean.add(sign);
+    // Two rusted nail pegs above the sign
+    addBox(lean, 0.05, 0.05, 0.12, -1.16, 2.82, d / 2 + 0.08, rustMat);
+    addBox(lean, 0.05, 0.05, 0.12, 1.16, 2.75, d / 2 + 0.08, rustMat);
+    // Small dust puff pool triggered when the sign hits the ground
+    const dust = [];
+    for (let i = 0; i < 6; i += 1) {
+      const m = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(0.18 + (i % 3) * 0.06, 0),
+        new THREE.MeshBasicMaterial({ color: 0xb7ab92, transparent: true, opacity: 0, depthWrite: false }),
+      );
+      m.visible = false;
+      lean.add(m);
+      dust.push({ mesh: m, vx: Math.cos(i * 1.05) * 1.25, vy: 0.55 + (i % 2) * 0.45, vz: 0.35 + Math.sin(i * 1.1) * 0.7 });
+    }
+    this.group.add(lean);
+    this.clinicSign = {
+      group: sign,
+      doorWorld: new THREE.Vector3(cx, 1.4, cz + d / 2 + 0.2),
+      state: 'hanging', // 'hanging' | 'wobble' | 'falling' | 'fallen'
+      timer: 0,
+      vy: 0,
+      vRotZ: -0.95,
+      vRotX: -1.45,
+      vz: 0.95,
+      dust,
+      dustAge: 0,
+      dusting: false,
+    };
+  }
+
+  #stepClinicSign(dt, camera) {
+    const it = this.clinicSign;
+    if (!it) return;
+    if (it.state === 'hanging' && camera) {
+      const dist = camera.position.distanceTo(it.doorWorld);
+      if (dist <= 6.5) { it.state = 'wobble'; it.timer = 0; }
+    }
+    if (it.state === 'wobble') {
+      it.timer += dt;
+      it.group.rotation.z = -0.055 - Math.sin(it.timer * 24) * 0.14 - it.timer * 0.45;
+      if (it.timer >= 0.38) { it.state = 'falling'; it.vy = 0.2; }
+    } else if (it.state === 'falling') {
+      it.vy -= 14 * dt;
+      it.group.position.y += it.vy * dt;
+      it.group.position.z += it.vz * dt;
+      it.group.rotation.z += it.vRotZ * dt;
+      it.group.rotation.x += it.vRotX * dt;
+      if (it.group.position.y <= 0.14) {
+        it.group.position.y = 0.14;
+        if (Math.abs(it.vy) > 1.8) {
+          it.vy = -it.vy * 0.28;
+          it.vz *= 0.45;
+          it.vRotZ *= 0.35;
+          it.vRotX *= 0.35;
+          if (!it.dusting) {
+            it.dusting = true; it.dustAge = 0;
+            for (const p of it.dust) {
+              p.mesh.visible = true;
+              p.mesh.position.set(it.group.position.x, 0.12, it.group.position.z);
+              p.mesh.scale.setScalar(0.6);
+            }
+          }
+        } else {
+          it.state = 'fallen';
+          it.group.position.y = 0.06;
+          it.group.rotation.x = -Math.PI / 2 + 0.08;
+          it.group.rotation.z = -0.22;
+        }
+      }
+    }
+    if (it.dusting) {
+      it.dustAge += dt;
+      const life = 0.9;
+      if (it.dustAge >= life) {
+        it.dusting = false;
+        for (const p of it.dust) p.mesh.visible = false;
+      } else {
+        const k = it.dustAge / life;
+        for (const p of it.dust) {
+          p.mesh.position.x += p.vx * dt * (1 - k);
+          p.mesh.position.y += p.vy * dt * (1 - k);
+          p.mesh.position.z += p.vz * dt * (1 - k);
+          p.mesh.scale.setScalar(0.6 + k * 1.45);
+          p.mesh.material.opacity = (1 - k) * 0.55;
+        }
+      }
+    }
+  }
+
   #exitGate(batch, random) {
     const box = (builder, o) => batch[builder].block({ chamfer: 0, jitter: 0, shade: 0.06, rand: random, ...o });
     const gate = GREENER_PASTURES.solids.find(solid => solid.kind === 'exit-gate');
@@ -1051,6 +1252,7 @@ export class GreenerPasturesRenderer {
 
   update(timeSec, camera = null, dt = 1 / 60) {
     this.#turnDeadEnd(dt);
+    this.#stepClinicSign(dt, camera);
     if (camera) this.sky.position.copy(camera.position);
   }
 

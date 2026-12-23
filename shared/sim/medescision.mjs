@@ -1748,7 +1748,7 @@ function machineIsEnemy(room, m, machine) {
   return Boolean(crew && crew !== m.operatorId && !medescisionAllies(room, m.operatorId, crew));
 }
 const enemiesNearOf = (room, m) => (point, radius) => [...room.players.values()].filter(o => o.alive && o.id !== m.operatorId
-  && !medescisionAllies(room, m.operatorId, o.id) && len3(sub3(o.position, point)) <= radius);
+  && !medescisionAllies(room, m.operatorId, o.id) && len3(sub3({ x: o.position.x, y: o.position.y + 0.9, z: o.position.z }, point)) <= radius);
 // Fire aboard a harpoon that met no Spellblade: on an enemy machine, or landing within its burst of an enemy, it goes
 // off there (the bigger and harder for each load of it); spent, it leaves the other loads aboard
 function landedFire(room, m, hit, machine, nowSec, deps) {

@@ -3,7 +3,7 @@
 // beat. Only that knight's sword: its meshes wear a copy of the steel with the heat in it (the finished steel is one
 // material shared by every sword) while it lasts, and the shared steel again after.
 
-const HEAT = Object.freeze({ color: 0x7e300c, base: 0.3, breath: 0.26, rate: 3.1 });
+const HEAT = Object.freeze({ color: 0xc44812, base: 0.44, breath: 0.32, rate: 3.1 });
 
 export function createSunderBlade(root) {
   const meshes = [];
@@ -17,6 +17,8 @@ export function createSunderBlade(root) {
       const copy = material.clone();
       copy.emissive.setHex(HEAT.color);
       copy.emissiveIntensity = HEAT.base;
+      // Material.clone() JSON-serializes userData, turning any cloned THREE.Color restEmissive into 0 (NaN on copy/lerp -> black).
+      copy.userData = { ...copy.userData, restEmissive: copy.emissive.clone(), preserveEmissive: true };
       heated.set(material, copy);
     }
     return heated.get(material);

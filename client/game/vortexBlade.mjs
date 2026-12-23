@@ -87,6 +87,7 @@ export function createVortexBlade(instance, { blade = VORTEX_BLADES.thirdPerson,
     if (!heated.has(material)) {
       const copy = material.clone();
       copy.emissive.setHex(BALLET_BLADES[element].heat);
+      copy.userData = { ...copy.userData, restEmissive: copy.emissive.clone(), preserveEmissive: true };
       heated.set(material, copy);
     }
     return heated.get(material);
@@ -96,7 +97,10 @@ export function createVortexBlade(instance, { blade = VORTEX_BLADES.thirdPerson,
   const paint = (next) => {
     element = next;
     const look = BALLET_BLADES[next];
-    for (const copy of heated.values()) copy.emissive.setHex(look.heat);
+    for (const copy of heated.values()) {
+      copy.emissive.setHex(look.heat);
+      copy.userData.restEmissive = copy.emissive.clone();
+    }
     flames.forEach((flame, i) => flame.sprite.material.color.setHex(look.flames[i % 3]));
     for (const spark of sparks) spark.sprite.material.color.setHex(look.spark);
     starMaterial.color.setHex(look.star); flareMaterial.color.setHex(look.flare);

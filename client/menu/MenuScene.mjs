@@ -25,6 +25,7 @@ import { ARMORY_SHOWCASES, hasShowcase } from './showcaseSheets.mjs';
 import { MenuCaption } from './menuCaption.mjs';
 import { captionPlan } from '../ui/voiceLibrary.mjs';
 import { SiegeWorkshopScene } from './SiegeWorkshopScene.mjs';
+import { MenuBackgroundGag } from './MenuBackgroundGag.mjs';
 
 // a drag in the game's own frame (the game may be lying sideways on a screen that stays upright)
 // where an element sits across the page in layout pixels (transforms, like a quarter turn of the shell, ignored)
@@ -158,6 +159,7 @@ export class MenuScene {
     this.sun = sun;
     // the worlds the round moves on to (tourMaps.mjs), Castleward's among them
     this.tourWorlds = new TourWorlds({ scene: this.scene, camera: this.camera, castleward: this.world, hemisphere: this.hemisphere, sun, renderer: this.renderer });
+    this.backgroundGag = new MenuBackgroundGag(this.scene);
 
     // the stage faces the camera's side of the forecourt, so the showcase yaw below reads as before: pi faces us
     this.stage = new THREE.Group();
@@ -580,6 +582,9 @@ export class MenuScene {
     }
     // the menu's effects (the round's fights and the showcases alike: the round leaves them to the menu)
     this.effects?.update(dt);
+    this.backgroundGag?.update(dt, {
+      allowed: !this.#reducedMotion() && !this.touring && !this.armoryActive && !this.siegeActive && !this.heraldryActive && !this.previewFrame && this.shotTo === MENU_SHOTS.main,
+    });
 
     this.tourWorlds.update(t, this.camera, dt);
     this.renderer.render(this.scene, this.camera);
@@ -1143,6 +1148,7 @@ export class MenuScene {
     this.previewBitMaterial?.dispose();
     this.armorySteel?.dispose();
     this.siegeWorkshop?.dispose();
+    this.backgroundGag?.dispose();
     this.armoryElemental?.removeFromParent();
     this.armoryElemental?.userData.dispose?.();
     this.armoryElemental = null;

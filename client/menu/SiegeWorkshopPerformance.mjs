@@ -107,7 +107,7 @@ export class SiegeWorkshopPerformance {
     const demo = SIEGE_DEMOS[skill];
     if (demo?.machine !== this.workshop.activeMachineId) return false;
     this.stop();
-    if (this.scorched) {
+    if (this.fireDirty || this.scorched?.length) {
       this.clearFire();
       this.prepare(demo.machine);
     }
@@ -189,7 +189,8 @@ export class SiegeWorkshopPerformance {
   clearFire() {
     this.fire?.dispose();
     this.fire = null;
-    this.scorched = false;
+    this.fireDirty = false;
+    this.scorched = [];
   }
 
   /** The fire goes on burning out after its demonstration is over. */
@@ -556,7 +557,7 @@ export class SiegeWorkshopPerformance {
   // DRAG-OON's fire, as a match draws it: the machine as its state would have it, where it really is
   #fire(t, dt) {
     if (!this.fire) return;
-    this.scorched = true;
+    this.fireDirty = true;
     this.fireClock += dt;
     const now = this.fireClock, later = (at) => now + (at - t);
     const { raze, fields = [], leap = null, down = false, spray = false, camp = null, heat = 60, brimming = false } = this.demo.fire(t);
@@ -573,7 +574,7 @@ export class SiegeWorkshopPerformance {
       raze: raze ? { ...raze, center: place(raze.center) } : null,
     };
     // (what its flight has burnt so far: begun again each time round)
-    if (!this.scorched || t < this.scorchedTo) this.scorched = [];
+    if (!Array.isArray(this.scorched) || t < this.scorchedTo) this.scorched = [];
     this.scorchedTo = t;
     if (down) {
       const under = place([this.current.x ?? 0, 0, this.current.z ?? 0]), last = this.scorched.at(-1), burn = hellScorchFrom(this.current.y);

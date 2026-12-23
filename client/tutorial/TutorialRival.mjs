@@ -62,9 +62,9 @@ const STORY_HOLDS = Object.freeze([
   // on the far bank, until the Spellblade is over
   Object.freeze({ place: 'bridge-crossing', until: 'passed', z: GREENER_ROUTE.waypointById['far-bank'].z, slip: 0 }),
   // past the farmyard and its wall, until the Spellblade is over it too
-  Object.freeze({ place: 'steading-crossing', until: 'passed', z: GREENER_ROUTE.steading.exitZ - 16, slip: 0 }),
+  Object.freeze({ place: 'steading-crossing', until: 'passed', z: GREENER_ROUTE.steading.exitZ - 10, slip: 0 }),
   // short of the office's hundred metres, until the counterfire is over
-  Object.freeze({ place: 'complaint', until: 'reached', z: GREENER_ROUTE.entrance.z + 106, slip: 8 }),
+  Object.freeze({ place: 'complaint', until: 'reached', z: GREENER_ROUTE.entrance.z + 106, slip: 0 }),
 ]);
 
 /** The player's next committed strike, if one is coming: when its contact is due (absolute seconds). */
@@ -444,6 +444,26 @@ export class TutorialRival {
     if (now - this.enteredAt < 1.4 && this.mode === 'escape') this.sprintWanted = true;
     // He still yields enough ground for an unfamiliar player, but no longer jogs at half speed simply because he has a lead.
     let scale = apart > 45 ? .72 : apart > 30 ? .84 : apart < 10 ? 1 : .94;
+    // After the farmyard parkour, keep Rival within Fireball range while waiting for the subsequent hit (or counterfire pressure)
+    // so he never sprints out of reach down to the TATTLE ON YOU entrance before the prompt is answered.
+    const waitingCounterfireShot = this.mode === 'counter-pursuit'
+      && this.session.director.facts.has('steading-crossed')
+      && !this.session.subsequentHit
+      && !this.session.director.facts.has('counterfire-pressure');
+    if (waitingCounterfireShot) {
+      if (apart > 32) {
+        this.sprintWanted = false;
+        this.inputToward(player.position, 0, false, player.position);
+        return;
+      }
+      if (apart > 22) { this.sprintWanted = false; scale = Math.min(scale, 0.45); }
+    }
+    // Keep Rival clear of the TATTLE ON YOU doorway facade during pursuit/counterfire until the final pride turn takes over.
+    if (['counter-pursuit', 'counterfire', 'complaint'].includes(this.mode) && actor.position.z <= GREENER_ROUTE.entrance.z + 20) {
+      this.sprintWanted = false;
+      this.inputToward(player.position, 0, false, player.position);
+      return;
+    }
     const jump = GREENER_ROUTE.jump;
     // Before the stile he makes sure of his lead, so that he is over it and gloating while the Spellblade is still
     // on his way (his own Sprint and stamina, nothing more).
