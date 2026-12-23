@@ -54,6 +54,17 @@ Spatial gates support `near-entrance`, `near-landmark` and `past-landmark`, with
 
 An entirely new mechanic or AI policy still needs an adapter implementation. Adding dialogue, replacing a spatial threshold or inserting an exchange does not.
 
+## Give the player something to do while they are spoken to
+
+Before the Dash lesson was given a second use, a player at the recordings' real lengths stood still for about 41% of the route (196 of 475 seconds), nearly all of it in the first duel's field. A new exchange should answer one question first: what is the Spellblade doing during it? The pieces there are:
+
+- `presentation: 'flowing'` goes on by itself (Continue, Space or a tap skips ahead) and leaves the player free to move; `'reactive'` has no Continue at all. Only the opening line is `'blocking'`, and `tutorialChapters.test.mjs` holds it to that.
+- Rival's modes that ask for something: `rival-mirror` (he is the Spellblade's reflection, until `rival-mirrored`), the moving target of the first swings, `guard-lesson` (he strikes again every few seconds), `rival-terms` (a stroke at a time between the terms; he will not take the last of anyone's health) and `rival-ready` (back at his door).
+- `toldToLeave(progress)`: from the line that sends the player off, the marker and the objective are the way out, not the Rival.
+- The farmyard past the bridge (`GREENER_ROUTE.steading`, `steadingStep`): two gaps only a Dash clears, three hops between while it comes back, and a ramp up from any fall. Only asides are heard up there.
+
+The office's boards are in `client/worlds/greenerSigns.mjs`: words, lettering and size. Where each hangs is in `GreenerPasturesRenderer.mjs`.
+
 ## Disable or reorder a segment
 
 Set `enabled: false`, remove the segment, or pass `omitSegments` to TutorialSession. `required: false` marks an optional scene, which can also be excluded with `includeOptional: false` when compiling the route.

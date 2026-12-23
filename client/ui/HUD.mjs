@@ -1889,6 +1889,7 @@ export class HUD {
       if (marker.name === 'PASSAGE') {
         if (marker.passageKind === 'bridge') label = 'BRIDGE CROSSING';
         else if (marker.passageKind === 'lane') label = 'MILL LANE';
+        else if (marker.passageKind === 'roofs') label = 'UP TO THE ROOFS';
         else label = 'GATEWAY TO RIVAL';
       }
       nameEl.textContent = label;

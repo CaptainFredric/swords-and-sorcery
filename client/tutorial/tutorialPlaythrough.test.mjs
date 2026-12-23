@@ -2,13 +2,14 @@ import { LocalHost } from '../network/LocalHost.mjs';
 import { TutorialSession } from './TutorialSession.mjs';
 import { GREENER_ROUTE, greenerOpeningProgress } from '../../shared/worlds/greenerPastures.mjs';
 import { SWORD_STRIKE_TIMES } from '../../shared/src/combat.mjs';
-import { inMillLane, millLaneStep } from '../../shared/worlds/greenerParkour.mjs';
+import { inMillLane, millLaneStep, inSteadingRun, steadingStep } from '../../shared/worlds/greenerParkour.mjs';
+import { toldToLeave } from './tutorialScript.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
 export function playthrough({ missFirst = false, omitSegments = [] } = {}) {
   let now = 10, seq = 0, lastBeat = '', lastAttack = -10, lastCast = -10, missed = false, missUntil = -Infinity;
-  const laneMind = {};
+  const laneMind = {}, yardMind = {};
   const host = new LocalHost({ now: () => now, every: () => 1, cancel: () => {}, later: () => {} });
   host.startTutorial('You');
   let seed = 123456;
@@ -31,6 +32,7 @@ export function playthrough({ missFirst = false, omitSegments = [] } = {}) {
     let target = r.position, dx = target.x - p.position.x, dz = target.z - p.position.z, dist = Math.hypot(dx, dz);
     if (beat.kind === 'dialogue' && beat.presentation !== 'reactive') { session.director.completeDialogue(session.director.cue); }
     if (beat.id === 'look-prompt') yaw += .03;
+    else if (beat.id === 'mirror-prompt') { yaw = Math.atan2(-dx, -dz); right = Math.sin(now * 1.5) > 0 ? 1 : -1; }
     else if (['approach', 'stamina'].includes(beat.segment)) {
       const gate = path.find((point, k) => k > 0 && k < path.length - 1 && along[k] > greenerOpeningProgress(p.position) + 2.5);
       if (gate) { dx = gate.x - p.position.x; dz = gate.z - p.position.z; }
@@ -41,10 +43,10 @@ export function playthrough({ missFirst = false, omitSegments = [] } = {}) {
       yaw = Math.atan2(-dx, -dz); forward = dist > 1.8 ? .6 : 0;
       if (session.rival.mode !== 'duel') guard(['guard-attack-start', 'guard-prompt'].includes(beat.id));
       if (beat.id === 'attack-prompt' && now - lastAttack > 1.5) { attack(true); attack(false); lastAttack = now; }
-    } else if (['duel-constitution', 'duel-knockdown', 'escape-head-start'].includes(beat.segment) || beat.segment === 'tattle-threat' && beat.id !== 'pursuit-release') {
+    } else if (['duel-constitution', 'duel-knockdown', 'escape-head-start'].includes(beat.segment) && !toldToLeave(session.director.progress) || beat.segment === 'tattle-threat' && beat.id !== 'pursuit-release') {
       // he is downed (and up again, the first time), gets up and walks off; then the threat: watch, and stand
       guard(false); attack(false); yaw = Math.atan2(-dx, -dz);
-    } else if (beat.segment === 'false-exit') {
+    } else if (beat.segment === 'false-exit' || toldToLeave(session.director.progress)) {
       guard(false); attack(false);
       const exit = GREENER_ROUTE.exit; dx = exit.x - p.position.x; dz = exit.z - p.position.z;
       yaw = Math.atan2(-dx, -dz); forward = Math.hypot(dx, dz) > 3 ? 1 : 0;
@@ -69,6 +71,11 @@ export function playthrough({ missFirst = false, omitSegments = [] } = {}) {
       if (['counterfire', 'complaint'].includes(session.rival.mode)) right = Math.cos(now * 2.8) * .8;
       // the mill lane: its line, as a player who has learned Jump takes it (a Sprint-Jump for the brook)
       if (inMillLane(p.position)) { const step = millLaneStep(p, laneMind); if (!step.done) ({ yaw, forward, sprint, jump } = step); }
+      // the farmyard's roofs, as Rival takes them: up the bales, a Dash at each wide gap, three hops between
+      if (inSteadingRun(p.position)) {
+        const step = steadingStep(p, yardMind, now);
+        if (!step.done) { ({ yaw, forward, sprint, jump } = step); right = 0; if (step.dash) host.dash({ x: -Math.sin(yaw), z: -Math.cos(yaw) }); }
+      }
       if (p.position.z <= bridge.dashStart.z + 1 && p.position.z > bridge.gapBounds.minZ) {
         yaw = 0; sprint = true;
         if (session.allows('dash',false)) {
@@ -125,7 +132,7 @@ test('the complete continuous route uses ordinary movement and combat through an
     'health-regenerated', 'health-settled', 'duel-first-knockdown', 'rival-first-downed', 'rival-first-recovered',
     'duel-damage-threshold', 'rival-downed', 'rival-recovered', 'rival-departing',
     'exit-walk-started', 'exit-near', 'player-halted', 'rival-jumped', 'jump-crossed', 'fireball-hit', 'dead-end-crossed',
-    'dash-used', 'bridge-crossed', 'subsequent-fireball-hit', 'complaint-approached', 'rival-turned', 'final-first-parry',
+    'rival-mirrored', 'dash-used', 'bridge-crossed', 'steading-crossed', 'subsequent-fireball-hit', 'complaint-approached', 'rival-turned', 'final-first-parry',
     'rival-guard-broken', 'rival-defeated', 'departure-complete']) assert.ok(facts.has(gate), gate);
   const at = id => log.find(x => x[1] === id)?.[0];
   assert.ok(at('winded-prompt') < at('cannot-sprint'));

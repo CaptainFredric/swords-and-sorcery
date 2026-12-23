@@ -1,5 +1,7 @@
 import { GREENER_FARM_PROPS } from '../../shared/worlds/greenerFarm.mjs';
 import { farmPiece } from './kit/farmPieces.mjs';
+import { drawSteading } from './greenerSteading.mjs';
+import { GREENER_SIGNS, letterSign } from './greenerSigns.mjs';
 import * as THREE from 'three';
 import { GREENER_PASTURES, GREENER_ROUTE, greenerBridgeRetryFloor } from '../../shared/worlds/greenerPastures.mjs';
 import { GREENER_PRESENTATION, buildGreenerPasturesDecor, greenerBackdropHeight, greenerBackdropMeshHeight } from './greenerPasturesDecor.mjs';
@@ -141,6 +143,9 @@ function gatepost(batch, random, solid) {
   batch.wood.block({ cx, cy: bottom + sy + 0.81, cz, sx: sx * 0.6, sy: 0.12, sz: sz * 0.6, color: 0xba8a46, rand: random, chamfer: 0.02 });
 }
 
+// floors that are the tops of things (a wain's bed, the farmyard's roofs): drawn with the things, not as ground
+const raised = (floor) => floor.id === 'mill-wain-bed' || floor.id.startsWith('steading-');
+
 export class GreenerPasturesRenderer {
   constructor(scene) {
     this.scene = scene;
@@ -179,7 +184,7 @@ export class GreenerPasturesRenderer {
     const random = seededRandom(5713);
     const batch = { ...createBatch(), interior: new FacetBuilder(), lamp: new FacetBuilder() };
     for (const floor of GREENER_PASTURES.floors) {
-      if (floor.id === 'mill-wain-bed') continue;
+      if (raised(floor)) continue;
       if (floor.id === 'complaint-court') floorTile(batch, floor, this.decor.paths, random, officeFootprint());
       else if (floor.material === 'stone') floorTile(batch, floor, this.decor.paths, random);
       else meadowSurface(batch, floor, this.decor.paths, random);
@@ -187,7 +192,7 @@ export class GreenerPasturesRenderer {
     this.#fieldPatches(batch, random);
     for (const ramp of GREENER_PASTURES.ramps) if (ramp.id !== 'mill-ford') this.#ramp(batch, ramp, random);
     this.groundDetail = scatterGroundDetail(batch, {
-      floors: GREENER_PASTURES.floors.filter((floor) => floor.id !== 'mill-wain-bed'),
+      floors: GREENER_PASTURES.floors.filter((floor) => !raised(floor)),
       paths: this.decor.paths,
       solids: GREENER_PASTURES.solids.filter((solid) => solid.kind !== 'ravine-face' && solid.kind !== 'ramp-footing'),
       seed: 108,
@@ -195,7 +200,7 @@ export class GreenerPasturesRenderer {
     });
     for (const solid of GREENER_PASTURES.solids) {
       if (solid.kind.startsWith('farm-') || solid.kind === 'tree' || solid.kind.startsWith('complaint-') || solid.kind.startsWith('exit-')
-        || solid.kind.startsWith('mill-') || solid.kind === 'ravine-face' || solid.kind === 'ramp-footing') continue; // (drawn by #ravine and #ramp)
+        || solid.kind.startsWith('mill-') || solid.kind.startsWith('steading-') || solid.kind === 'ravine-face' || solid.kind === 'ramp-footing') continue; // (drawn by #ravine and #ramp)
       if (solid.kind === 'hedge') pastureHedge(batch, random, solid);
       else if (solid.kind === 'opening-fence') farmPiece(batch, random, { kind: 'fence', center: solid.center, size: solid.size });
       else if (solid.kind === 'gatepost') gatepost(batch, random, solid);
@@ -218,6 +223,7 @@ export class GreenerPasturesRenderer {
     for (const item of this.decor.trees) tree(batch, random, item);
     this.#ravine(batch, random);
     this.#millLane(batch, random);
+    drawSteading(batch, random);
     this.#landscape(batch, random);
     for (const item of this.decor.forest) tree(batch, random, { ...item, y: greenerBackdropMeshHeight(item.x, item.z) });
     for (const house of this.decor.houses) {
@@ -255,7 +261,7 @@ export class GreenerPasturesRenderer {
       if(!length)continue;
       const nx=-(bz-az)/length,nz=(bx-ax)/length;
       // Never draw earth across a missing ravine floor or over the elevated deck.
-      if(Math.min(az,bz)<-637 && Math.max(az,bz)>-695)continue;
+      if(Math.min(az,bz)<-637 && Math.max(az,bz)>-679)continue;
       const strip=(offset,width,color)=>{
         const a=offset-width/2,b=offset+width/2;
         const y = offset ? .023 : .018;
@@ -463,9 +469,10 @@ export class GreenerPasturesRenderer {
   }
 
   // TATTLE ON YOU: a small, proud civic office. Outside, stone quoins, a string course and cornice, framed
-  // windows, a quoined doorway with its doors folded back, lanterns, a paved entry and a notice board; inside,
+  // windows, a quoined doorway with its doors folded back, lanterns, a paved entry and a bin; inside,
   // through the passage, one lamp-lit room: waiting benches, a counter with its grille and bell, files, a desk.
-  // Three notices, no more: the joke is that the place exists, and that it is sincere.
+  // Its boards (greenerSigns.mjs) are where they are passed: two beside the road, two at the door, the rest inside or by
+  // the bin. The joke is that the place exists, and that it is sincere.
   #complaintOffice(batch, random) {
     const solids = new Map(GREENER_PASTURES.solids.filter(solid => solid.kind.startsWith('complaint-')).map(solid => [solid.id, solid]));
     const box = (builder, o) => batch[builder].block({ chamfer: 0, jitter: 0, shade: 0.06, rand: random, ...o });
@@ -600,21 +607,26 @@ export class GreenerPasturesRenderer {
       }
     }
 
-    // ---- the notice board out front ----
+    // ---- the boards beside the road up to it, and the bin by the wall ----
+    for (const id of ['complaint-wayside-west', 'complaint-wayside-east']) {
+      const [cx, , cz] = solids.get(id).center;
+      const [sx, sy] = solids.get(id).size;
+      for (const side of [-1, 1]) {
+        box('wood', { cx: cx + side * (sx / 2 - 0.12), cy: 0, cz, sx: 0.2, sy: sy + 0.06, sz: 0.2, color: P.timberDark });
+        box('stone', { cx: cx + side * (sx / 2 - 0.12), cy: 0, cz, sx: 0.42, sy: 0.24, sz: 0.42, color: P.stone });
+      }
+      box('wood', { cx, cy: sy - 2.08, cz, sx: sx - 0.1, sy: 2.04, sz: 0.12, color: P.timberDark, bottom: true });
+      batch.wood.roof({ cx, cy: sy, cz, sx, sz: 0.3, height: 0.3, overhang: 0.18, ridge: sx * 0.44, color: P.timber, rand: random });
+    }
     {
-      const board = solids.get('complaint-notice-board');
-      const [cx, , cz] = board.center;
-      const [sx, sy] = board.size;
-      for (const side of [-1, 1]) box('wood', { cx: cx + side * (sx / 2 - 0.1), cy: 0, cz, sx: 0.16, sy: sy + 0.1, sz: 0.16, color: P.timberDark });
-      box('wood', { cx, cy: 0.88, cz, sx, sy: 1.38, sz: 0.1, color: P.timberDark, bottom: true });
-      box('wood', { cx, cy: 0.93, cz: cz + 0.05, sx: sx - 0.14, sy: 1.28, sz: 0.02, color: 0x8b6f4c });
-      batch.wood.roof({ cx, cy: sy + 0.02, cz, sx, sz: 0.3, height: 0.32, overhang: 0.16, ridge: sx * 0.42, color: P.timber, rand: random });
-      // two plain notices beside the poster; nothing written that matters
-      for (const [dx, y, w, h, tilt, tone] of [[-0.88, 1.66, 0.46, 0.6, 0.05, 0xeee6cf], [0.9, 1.5, 0.44, 0.56, -0.04, 0xe8dcab]]) {
-        const c = Math.cos(tilt), s = Math.sin(tilt);
-        const at = (u, v) => [cx + dx + u * c - v * s, y + u * s + v * c, cz + 0.068];
-        batch.cloth.quad(at(-w / 2, -h / 2), at(w / 2, -h / 2), at(w / 2, h / 2), at(-w / 2, h / 2), tone);
-        box('metal', { cx: at(0, h / 2 - 0.04)[0], cy: at(0, h / 2 - 0.04)[1], cz: cz + 0.07, sx: 0.03, sy: 0.03, sz: 0.02, color: P.brass });
+      const [cx, , cz] = solids.get('complaint-bin').center;
+      const [sx, sy] = solids.get('complaint-bin').size;
+      batch.wood.prism({ cx, cy: 0, cz, radiusBottom: sx * 0.42, radiusTop: sx * 0.5, height: sy, sides: 10, color: P.timber, rand: random });
+      batch.wood.prism({ cx, cy: sy - 0.02, cz, radiusBottom: sx * 0.44, radiusTop: sx * 0.44, height: 0.03, sides: 10, color: 0x2a2019, rand: random });
+      for (const y of [0.18, sy - 0.24]) batch.metal.prism({ cx, cy: y, cz, radiusBottom: sx * (0.44 + 0.07 * y / sy), radiusTop: sx * (0.445 + 0.07 * (y + 0.07) / sy), height: 0.07, sides: 10, color: P.iron, rand: random });
+      // the hides, rolled up and handed in
+      for (const [dx, dz, turn, tall, tone] of [[-0.15, 0.1, 0.4, 0.44, 0x7a4e2e], [0.15, 0.08, 1.5, 0.34, 0x5f3d27], [0.02, -0.15, 2.6, 0.54, 0x8a6240]]) {
+        batch.cloth.prism({ cx: cx + dx, cy: sy - 0.12, cz: cz + dz, radiusBottom: 0.1, radiusTop: 0.13, height: tall, sides: 7, rotY: turn, color: tone, rand: random });
       }
     }
 
@@ -751,8 +763,8 @@ export class GreenerPasturesRenderer {
       for (const y of [seat + 0.18, seat + 0.42]) room.block({ cx, cy: y, cz: cz + 0.2, sx, sy: 0.1, sz: 0.04, chamfer: 0.01, jitter: 0, color: 0x7a5a3f, rand: random, bottom: true });
     }
 
-    // ---- three pendant lamps, a clock over the files, a few notices pinned above the desk ----
-    for (const x of [inLeft + 4.4, middle, inRight - 4.4]) {
+    // ---- two pendant lamps (the counter's board hangs between them), a clock over the files, a few notices pinned above the desk ----
+    for (const x of [inLeft + 4.4, inRight - 4.4]) {
       const z = (back + rearInner) / 2 + 0.6;
       box('metal', { cx: x, cy: 4.9, cz: z, sx: 0.03, sy: ceiling - 4.9, sz: 0.03, color: P.iron });
       batch.metal.prism({ cx: x, cy: 4.75, cz: z, radiusBottom: 0.34, radiusTop: 0.07, height: 0.2, sides: 8, color: P.iron, rand: random });
@@ -785,7 +797,6 @@ export class GreenerPasturesRenderer {
     }
 
     // ---- the painted boards ----
-    const ink = '#2f2216';
     const serif = 'Georgia, "Times New Roman", serif';
     const posters = [];
     const add = (mesh, position, rotationY = 0) => {
@@ -805,40 +816,34 @@ export class GreenerPasturesRenderer {
       lettering(g, destination.text, w / 2, h / 2 + h * 0.02, h * 0.62, { color: '#322217', family: serif, maxWidth: w - h * 0.4 });
       return destination.text;
     }), [destination.center[0], destination.center[1], destination.center[2] + 0.12]);
-    {
-      const jamb = solids.get('complaint-east-wing');
-      const x = jamb.center[0] - jamb.size[0] / 2 + 0.47;
-      box('metal', { cx: x, cy: 1.42, cz: front + 0.12, sx: 0.84, sy: 0.74, sz: 0.03, color: P.brassDark });
-      add(paintedPanel('greener-pastures-walk-in', 0.78, 0.68, (g, w, h) => {
-        g.fillStyle = '#24453a';
-        g.fillRect(0, 0, w, h);
-        g.strokeStyle = '#e9ddbd';
-        g.lineWidth = h * 0.025;
-        g.strokeRect(h * 0.07, h * 0.07, w - h * 0.14, h - h * 0.14);
-        lettering(g, 'WALK IN', w / 2, h * 0.33, h * 0.24, { color: '#efe4c4', family: serif, maxWidth: w * 0.84 });
-        g.fillStyle = '#e9ddbd';
-        g.fillRect(w * 0.3, h * 0.5, w * 0.4, h * 0.012);
-        lettering(g, 'APPOINTMENTS', w / 2, h * 0.63, h * 0.13, { color: '#efe4c4', family: serif, maxWidth: w * 0.84 });
-        lettering(g, 'ONLY', w / 2, h * 0.79, h * 0.13, { color: '#efe4c4', family: serif, maxWidth: w * 0.84 });
-        return 'WALK IN / APPOINTMENTS ONLY';
-      }), [x, 1.79, front + 0.137]);
+    const signs = GREENER_SIGNS;
+    // (a board: its backing, and its words on it, on a face that looks up the road)
+    const hang = (id, x, y, z, { back: tone = P.timberDark, frame = 0.05, builder = 'wood' } = {}) => {
+      const sign = signs[id];
+      if (tone !== null) box(builder, { cx: x, cy: y - sign.height / 2 - frame, cz: z, sx: sign.width + frame * 2, sy: sign.height + frame * 2, sz: 0.05, color: tone, bottom: true });
+      return add(paintedPanel(`greener-pastures-${id}`, sign.width, sign.height, (g, w, h) => letterSign(g, w, h, sign, lettering), { lit: sign.lit }), [x, y, z + 0.034]);
+    };
+    // at the door, a board either side of it: who it is for, and how they are seen
+    hang('dependent', doorWest - 0.86, 2.02, front + 0.125);
+    hang('walkIn', doorEast + 0.8, 1.98, front + 0.125, { back: P.brassDark, builder: 'metal' });
+    // beside the road, read on the way in
+    for (const [id, board] of [['challenged', 'complaint-wayside-west'], ['tell', 'complaint-wayside-east']]) {
+      const { center, size } = solids.get(board);
+      hang(id, center[0], size[1] - 1.06, center[2] + 0.05, { back: null });
     }
+    // over the bin
     {
-      const board = solids.get('complaint-notice-board');
-      add(paintedPanel('greener-pastures-dependent', 0.82, 1.1, (g, w, h) => {
-        g.fillStyle = '#efe7cf';
-        g.fillRect(0, 0, w, h);
-        g.fillStyle = '#7d2b24';
-        g.fillRect(0, 0, w, h * 0.05);
-        lettering(g, 'DEPENDENT?', w / 2, h * 0.23, h * 0.13, { color: '#7d2b24', family: serif, maxWidth: w * 0.9 });
-        g.fillStyle = '#9a8a66';
-        g.fillRect(w * 0.2, h * 0.36, w * 0.6, h * 0.008);
-        lettering(g, 'WE ARE', w / 2, h * 0.49, h * 0.11, { color: ink, family: serif, maxWidth: w * 0.88 });
-        lettering(g, 'HERE TO', w / 2, h * 0.62, h * 0.11, { color: ink, family: serif, maxWidth: w * 0.88 });
-        lettering(g, 'HELP', w / 2, h * 0.75, h * 0.11, { color: ink, family: serif, maxWidth: w * 0.88 });
-        lettering(g, 'Enquiries within', w / 2, h * 0.9, h * 0.045, { weight: 'italic', color: '#5c4b36', family: serif, maxWidth: w * 0.86 });
-        return 'DEPENDENT? WE ARE HERE TO HELP';
-      }), [board.center[0], 1.6, board.center[2] + 0.064]);
+      const bin = solids.get('complaint-bin').center[0];
+      hang('thinSkins', bin, 2.72, front + 0.03);
+      hang('thickSkins', bin, 1.72, front + 0.03);
+    }
+    // inside: over the counter, on two rods from the beams; and by the files
+    {
+      const z = solids.get('complaint-counter').center[2] + 0.3;
+      hang('behalf', middle, 5.35, z);
+      for (const side of [-1, 1]) box('metal', { cx: middle + side * signs.behalf.width * 0.42, cy: 5.88, cz: z, sx: 0.04, sy: ceiling - 5.88, sz: 0.04, color: P.iron });
+      const shelf = solids.get('complaint-shelf');
+      hang('letGo', (inRight + shelf.center[0] + shelf.size[0] / 2) / 2 - 2.1, 2.47, rearInner + 0.02);
     }
     {
       const shelf = solids.get('complaint-shelf');

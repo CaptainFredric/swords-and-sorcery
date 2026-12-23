@@ -13,8 +13,10 @@ import { SHIELD_ARM_POLE } from './shieldArm.mjs';
 import { WRIST_RATE, WRIST_SHARE, WRIST_TWIST_ARMS, forearmRoll, spreadWristRoll, wristRoll } from './wristTwist.mjs';
 import { alignRiposteBraceBlade } from './riposteBracePresentation.mjs';
 import { Inertializer } from './inertialize.mjs';
+import { KneeGuard } from './kneeGuard.mjs';
 
 const CLOTH_BONE_RE = /^(tabard|cloth|cape)/i;
+const SPLAYED = /^AllNatural_Crawl_|^Death_(Helicopter|Armor)/;
 const SAME_CLIP_RESTART = /^(Stagger|Block_Impact)$/;
 const INERTIAL_POS_BONES = ['pelvis'];
 
@@ -140,6 +142,8 @@ export class SpellbladeAnimator {
       const arm = this.bones.get(`upper_arm${side}`);
       if (plate && arm) this.pauldrons.push({ plate, arm, rest: plate.quaternion.clone() });
     }
+    // knees bend forward, whatever the clips say (kneeGuard.mjs)
+    this.knees = new KneeGuard(root, (name) => this.bone(name));
     // the hands' roll carried partly by the forearms (wristTwist.mjs), each from its bind turn read as the model loads
     this.wristTwist = [];
     if (wristTwist) {
@@ -919,6 +923,10 @@ export class SpellbladeAnimator {
     this.#inertialize(step);
     this.#applyProcedural(plan.motion);
     this.#plantFeet(Boolean(plan.planted), step);
+    // (down on his belly his legs are splayed to crawl, and are meant to be)
+    const kneesTo = this.kneesGuarded === false || SPLAYED.test((plan.layers?.locomotion ?? plan).clip) ? 0 : 1;
+    this.kneesHeld = step > 0 ? (this.kneesHeld ?? kneesTo) + (kneesTo - (this.kneesHeld ?? kneesTo)) * (1 - Math.exp(-step * 20)) : kneesTo;
+    if (this.kneesHeld > 0.01) { this.root.updateMatrixWorld(true); this.knees.apply((bone) => this.#touch(bone), this.kneesHeld); }
     // A machine's own pose applies its character layer after mounting.
     if (!plan.ramMounted && !plan.flightMounted && !plan.mounted) this.#applyCharacter();
     this.#holdShield();

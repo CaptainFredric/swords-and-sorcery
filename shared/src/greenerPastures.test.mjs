@@ -5,7 +5,7 @@ import { ARENAS, VOTE_OPTIONS, arenaOrDefault } from './modes.mjs';
 import { findSwordWorldHit, resolvePlayerWorld, surfaceHeightAt } from './collision.mjs';
 import { MOVEMENT, createMovementState, movePlayer, tryStartDash } from './movement.mjs';
 import { navGraph, routeBetween, runClear } from '../sim/botNav.mjs';
-import { millLaneStep } from '../worlds/greenerParkour.mjs';
+import { millLaneStep, steadingStep } from '../worlds/greenerParkour.mjs';
 
 const WORLD_ID = 'greener-pastures';
 const world = () => getWorld(WORLD_ID);
@@ -13,7 +13,7 @@ const route = async () => (await import('../worlds/greenerPastures.mjs')).GREENE
 
 test('the authored chase gives every event physical distance and a stable named route position', async () => {
   const { chaseWaypoints, waypointById, routeDistances, totalChaseDistance, bridge, finalStand, entrance } = await route();
-  assert.deepEqual(chaseWaypoints.map(point => point.id), ['meeting', 'escape', 'cart-gap', 'wall-gap-west', 'wall-gap-east', 'byre-lane', 'jump-approach', 'jump-takeoff', 'jump-landing', 'jump-exit', 'orchard-gap', 'fireball', 'tattle-reveal', 'sheepfold', 'dead-end-approach', 'dead-end-takeoff', 'dead-end-landing', 'dead-end-exit', 'mill-lane-entry', 'mill-lane-exit', 'bridge-approach', 'bridge-takeoff', 'bridge-landing', 'far-bank', 'counterfire', 'complaint-approach', 'pride', 'final']);
+  assert.deepEqual(chaseWaypoints.map(point => point.id), ['meeting', 'escape', 'cart-gap', 'wall-gap-west', 'wall-gap-east', 'byre-lane', 'jump-approach', 'jump-takeoff', 'jump-landing', 'jump-exit', 'orchard-gap', 'fireball', 'tattle-reveal', 'sheepfold', 'dead-end-approach', 'dead-end-takeoff', 'dead-end-landing', 'dead-end-exit', 'mill-lane-entry', 'mill-lane-exit', 'bridge-approach', 'bridge-takeoff', 'bridge-landing', 'far-bank', 'steading-entry', 'steading-exit', 'counterfire', 'complaint-approach', 'pride', 'final']);
   assert.ok(totalChaseDistance > 900, 'the continuous chase has enough physical breathing room');
   assert.ok(routeDistances['bridge-takeoff'] > 500, 'the prebridge chase gives the moving Fireball dialogue time to finish');
   assert.ok(routeDistances['bridge-takeoff'] - routeDistances.fireball > 250);
@@ -249,6 +249,8 @@ test('the chase waypoints are runnable on either side and the final clearing has
     if ((from.id === 'bridge-takeoff' && to.id === 'bridge-landing') || (from.id.endsWith('takeoff') && to.id.endsWith('landing'))) continue;
     // (the mill lane is jumped through: its own test below)
     if (from.id === 'mill-lane-entry' && to.id === 'mill-lane-exit') continue;
+    // (and the farmyard is crossed by its roofs: likewise)
+    if (from.id === 'steading-entry' && to.id === 'steading-exit') continue;
     assert.equal(runClear(world(), from, to), true, `${from.id} to ${to.id}`);
   }
   assert.ok(chaseWaypoints.some((point) => point.x === bridge.centerX));
@@ -289,6 +291,22 @@ test('ordinary locomotion traverses the full chase through the real Jump and air
           assert.ok(elapsed < 600, 'the lane is got through');
         }
         assert.equal(mind.retry ?? false, false);
+      }
+      if (target.id === 'steading-exit') {
+        // over the farmyard's roofs on their line: two Dashes, three hops between them, and never a foot in the yard
+        const mind = {};
+        let dashes = 0, onRoofs = false;
+        for (let step = steadingStep(state, mind, elapsed); !step.done; step = steadingStep(state, mind, elapsed)) {
+          state.sprinting = step.sprint;
+          if (step.dash && tryStartDash(state, { x: -Math.sin(step.yaw), z: -Math.cos(step.yaw) }, elapsed)) dashes += 1;
+          state = movePlayer(state, step, dt, elapsed, world());
+          elapsed += dt; ticks += 1;
+          onRoofs ||= state.position.y >= 3;
+          assert.equal(mind.fallen, false, `the roofs are crossed without a fall at ${hz} Hz`);
+          assert.ok(elapsed < 600, 'the farmyard is got through');
+        }
+        assert.equal(dashes, 2);
+        assert.ok(onRoofs);
       }
       for (;;) {
         const distance = Math.hypot(target.x - state.position.x, target.z - state.position.z);
@@ -369,4 +387,45 @@ test('the bridge ramp is solid as it is drawn: walked into from the bank it stop
   let s = { ...createMovementState({ x: 32, y: 0, z: -638 }), grounded: true };
   for (let i = 0; i < 90 && s.position.z > -656; i++) s = movePlayer(s, { forward: 1, yaw: 0 }, 1 / 30, i / 30, w);
   assert.ok(s.position.z <= -656 && Math.abs(s.position.y - 2) < 0.01, 'up the ramp onto the deck');
+});
+
+test('the farmyard past the bridge wants its Dash: a Sprint-Jump falls short, a fall walks back up a ramp, and there is a long way round', async () => {
+  const { steading: yard } = await route();
+  const hz = 60, dt = 1 / hz, pad = id => yard.pads.find(item => item.id === id);
+  const [byre, barn, loft, gatehouse] = ['byre', 'barn', 'loft', 'gatehouse'].map(pad);
+  const leap = (from, x, dash, lateBy = 0.15) => {
+    let state = createMovementState({ x, y: from.y, z: from.minZ + 8 }), jumped = false, dashed = false;
+    state.dashReadyAt = 0;
+    for (let i = 0; i < hz * 3; i += 1) {
+      const jump = !jumped && state.position.z <= from.minZ + lateBy; jumped ||= jump;
+      state.sprinting = true;
+      if (dash && jumped && !dashed && state.velocity.y < 0) dashed = tryStartDash(state, { x: 0, z: -1 }, i * dt);
+      state = movePlayer(state, { forward: 1, yaw: 0, sprint: true, jump }, dt, i * dt, world());
+      if (jumped && state.grounded && state.position.z < from.minZ - 0.5) break;
+    }
+    return state.position;
+  };
+  for (const [from, to, x] of [[byre, barn, 32], [loft, gatehouse, -6]]) {
+    assert.ok(leap(from, x, false).y < 0.1, `${from.id}: a Sprint-Jump from its very edge comes down in the yard`);
+    assert.equal(leap(from, x, true).y, to.y, `${from.id}: with a Dash in the air, on the ${to.id}`);
+    assert.equal(leap(from, x, true, 2).y, to.y, `${from.id}: and with two metres to spare`);
+  }
+  // the first Dash wasted, or the second: down in the yard, up the nearest ramp, and over all the same
+  for (const wasted of [1, 2]) {
+    let state = createMovementState({ x: 32, y: 0, z: yard.entryZ + 6 }), asked = 0, fell = false, done = false;
+    const mind = {};
+    for (let i = 0; i < hz * 40 && !done; i += 1) {
+      const now = 100 + i * dt, step = steadingStep(state, mind, now);
+      done = step.done ?? false; fell ||= Boolean(mind.fallen); state.sprinting = step.sprint;
+      if (step.dash && ++asked !== wasted) tryStartDash(state, { x: -Math.sin(step.yaw), z: -Math.cos(step.yaw) }, now);
+      state = movePlayer(state, step, dt, now, world());
+    }
+    assert.ok(fell && done, `Dash ${wasted} wasted: fallen, and over in the end`);
+  }
+  // the yard wall is not to be jumped, and is open at its far western end
+  let wall = createMovementState({ x: 20, y: 0, z: yard.wall.z + 5 });
+  for (let i = 0; i < hz * 3; i += 1) wall = movePlayer(wall, { forward: 1, yaw: 0, jump: wall.grounded }, dt, i * dt, world());
+  assert.ok(wall.position.z > yard.wall.z, 'too tall to be jumped');
+  const gap = (yard.wall.gapMinX + yard.wall.gapMaxX) / 2;
+  assert.equal(runClear(world(), { x: gap, y: 0, z: yard.wall.z + 8 }, { x: gap, y: 0, z: yard.wall.z - 8 }), true);
 });
