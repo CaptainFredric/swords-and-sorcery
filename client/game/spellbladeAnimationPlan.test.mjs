@@ -359,7 +359,8 @@ test('All-Natural Disaster plays its authored clips, each with the blade in the 
     ...vortex.ultimateState.oneHit,waveLaunched:true,waveLaunchedAt:11.77,
   }}};
   close(plan(launched,11.77).time,DISASTER_CLIPS.aerial.contact);
-  assert.ok(plan(launched,11.95).time>DISASTER_CLIPS.aerial.contact,'release continues into follow-through');
+  assert.ok(plan(launched,11.88).time>DISASTER_CLIPS.aerial.contact,'release continues into follow-through');
+  assert.notEqual(plan(launched,11.95).clip,DISASTER_CLIPS.aerial.clip,'and then the body is his again');
   assert.notEqual(plan(air,10.4).clip,DISASTER_CLIPS.chargeAir.clip,'no static airborne charge before vortex');
 });
 
