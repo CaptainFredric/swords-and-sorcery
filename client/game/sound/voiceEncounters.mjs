@@ -33,6 +33,7 @@ export const ENCOUNTERS = Object.freeze({
     overwhelming: 12,      // without the question: this many thrusts landed in one barrage, and dead of it
     remembersSec: 1.6,     // said and only just over, a death still answers it
     askAgainOnKill: 0.35,  // sometimes ask "Did you get it?" once more after defeating the foe
+    askAgainBeatSec: 1,    // ...after this long of silence, where the payoff would have gone
   }),
   harpoon: Object.freeze({
     hauled: 2.5,           // metres nearer the carriage than where it caught them
@@ -198,7 +199,11 @@ export class VoiceEncounters {
     for (const [operator, barrage] of [...this.barrages]) {
       if (barrage.answer) {
         // (until then he is still asking)
-        if (now < barrage.answer.at) { this.sustain(operator, rule.line); continue; }
+        if (now < barrage.answer.at) {
+          if (now < barrage.answer.cutAt) this.sustain(operator, rule.line);
+          else if (this.speaking(operator) === rule.line) this.cut(operator);
+          continue;
+        }
         const answer = barrage.answer;
         this.barrages.delete(operator);
         if (byId.get(operator)?.alive === false) continue;
@@ -419,8 +424,10 @@ export class VoiceEncounters {
         const mark = round ? at + 0.05 + (round.beats.find((beat) => beat >= into) ?? round.beats[0] + round.seconds) - into
           : at < asked.until ? asked.until : at + 0.3;
         const askAgain = this.rand() < ENCOUNTERS.news.askAgainOnKill;
+        const cutAt = Math.min(mark, at + 1.2);
         barrage.answer = {
-          at: Math.min(mark, at + 1.2),
+          cutAt,
+          at: cutAt + (askAgain ? ENCOUNTERS.news.askAgainBeatSec : 0),
           line: askAgain ? ENCOUNTERS.news.line : ENCOUNTERS.news.payoff,
           part: askAgain ? 0 : null,
         };
