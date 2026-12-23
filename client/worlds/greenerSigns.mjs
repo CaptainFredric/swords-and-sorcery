@@ -26,6 +26,23 @@ export const GREENER_SIGNS = Object.freeze({
     lines: [["‘THAT’S NOT OKAY’", 0.42, 0.17, { color: RED }], ['IS OKAY.', 0.7, 0.2]] },
 });
 
+// And what is written elsewhere in the fields: at the way out, where the grass is; and over the sheepfold's wall, how the
+// dead-end is doing (its page turns, and its slat with it, once somebody is over: GreenerPasturesRenderer.setDeadEnd).
+export const FIELD_SIGNS = Object.freeze({
+  greener: { width: 1.5, height: 0.94, ground: PAPER, border: '#3f6a2c', pointer: '#3f6a2c', color: '#2f5320', text: 'GRASS IS GREENER HERE',
+    lines: [['GRASS IS', 0.24, 0.2], ['GREENER HERE', 0.47, 0.2]] },
+  otherSide: { width: 0.88, height: 0.62, ground: '#e3d6ab', border: '#5b3925', text: 'OTHER SIDE',
+    lines: [['OTHER', 0.34, 0.27], ['SIDE', 0.67, 0.27]] },
+  theEnd: { width: 2, height: 2.2, ground: PAPER, border: INK, text: 'THE END',
+    lines: [['THE', 0.36, 0.17, { weight: 'italic' }], ['END', 0.6, 0.28]] },
+  morePages: { width: 2, height: 2.2, ground: PAPER, border: '#3f6a2c', color: '#2f5320', text: 'TO BE CONTINUED',
+    lines: [['TO BE', 0.36, 0.17, { weight: 'italic' }], ['CONTINUED', 0.58, 0.2]] },
+  deadEnd: { width: 2, height: 1.15, ground: GREEN, border: '#e9ddbd', color: CREAM, text: 'DEAD-END STATUS',
+    lines: [['DEAD-END', 0.36, 0.3], ['STATUS:', 0.71, 0.2, { weight: 'italic' }]] },
+  deceased: { width: 2, height: 0.72, ground: PAPER, border: RED, color: RED, text: 'DECEASED', lines: [['DECEASED', 0.52, 0.46]] },
+  alive: { width: 2, height: 0.72, ground: PAPER, border: '#3f6a2c', color: '#2f7a26', text: 'ALIVE', lines: [['ALIVE', 0.52, 0.52]] },
+});
+
 export function letterSign(g, w, h, sign, lettering) {
   g.fillStyle = sign.ground;
   g.fillRect(0, 0, w, h);
@@ -41,6 +58,11 @@ export function letterSign(g, w, h, sign, lettering) {
     g.fillStyle = sign.arrow;
     g.fillRect(w * 0.47, h * 0.6, w * 0.06, h * 0.17);
     g.beginPath(); g.moveTo(w * 0.4, h * 0.74); g.lineTo(w * 0.6, h * 0.74); g.lineTo(w * 0.5, h * 0.91); g.closePath(); g.fill();
+  }
+  if (sign.pointer) {
+    g.fillStyle = sign.pointer;
+    g.fillRect(w * 0.24, h * 0.72, w * 0.36, h * 0.09);
+    g.beginPath(); g.moveTo(w * 0.58, h * 0.64); g.lineTo(w * 0.78, h * 0.765); g.lineTo(w * 0.58, h * 0.89); g.closePath(); g.fill();
   }
   if (sign.hill) {
     // a hill, and somebody still holding their boulder at the top of it

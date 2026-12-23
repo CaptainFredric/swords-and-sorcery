@@ -291,7 +291,18 @@ export function fieldConduct(field, targetId, contact, nowSec, rules = ONE_HIT_F
 /** How much of Blustered is left (1 as it lands, 0 when the wind has left them). */
 export function blusterSeverity(status, nowSec, rules = ONE_HIT_BLUSTER) {
   if (!status) return 0;
-  return clamp01(status.severity ?? 1) * clamp01(1 - (nowSec - status.at) / rules.seconds);
+  return clamp01(status.severity ?? 1) * clamp01(1 - (nowSec - status.at) / (status.seconds ?? rules.seconds));
+}
+
+/**
+ * What a gust of Gale Garner leaves on whoever stands in it (`bluster`: its { severity, seconds }; `wind`: how much of
+ * it reaches them, 0..1): kept up for as long as they stand in it, running down once they are out. Never in place of a
+ * worse one.
+ */
+export function gustBluster(status, bluster, wind, sourceId, nowSec) {
+  const severity = clamp01(bluster?.severity ?? 0) * clamp01(wind);
+  if (!(severity > ONE_HIT_BLUSTER.free) || severity <= blusterSeverity(status, nowSec) + 1e-6) return status ?? null;
+  return { at: nowSec, severity, seconds: bluster.seconds, sourceId };
 }
 
 /**

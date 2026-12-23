@@ -12,6 +12,7 @@ import { SPELLS } from '../../shared/src/spells.mjs';
 import { GAG_GESTURES } from '../game/spellbladeGags.mjs';
 import { EMOTE_NOTICE, EMOTE_REPLIES, LINE_GESTURES } from './rivalActing.mjs';
 
+const RUNNING_GESTURES = new Set(['behindParry', 'lookBackL', 'lookBackR']);
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const yawTo = (a, b) => Math.atan2(-(b.x - a.x), -(b.z - a.z));
 const angle = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
@@ -31,6 +32,13 @@ const HITTABLE = new Set(['target', 'duel', 'recover', 'final-fight', 'final-gua
 const STANDOFF = new Set(['halt-order', 'tell-on-me', 'sword-prompt', 'fireball-prompt']);
 // how near a strike must be swung for him to answer it
 const PARRY_REACH = 3.6;
+// On the run he answers one without stopping or turning: the sword over his shoulder, this long before it lands
+const RUNNING_PARRY = Object.freeze({ reach: 4.6, lead: .26, pace: 2.2 });
+// and he keeps an eye on whoever is behind him: over the shoulder nearer to where they will be in a moment, oftener as
+// they gain on him, and never in place of something he is acting out
+const LOOK_BACK = Object.freeze({ reach: 26, ahead: .7, every: [1.7, 3.4], rest: 3 });
+// (this near, he runs rather than turn about to throw a Fireball: but for the two his lesson is made of)
+const TOO_NEAR_TO_CAST = 7, LESSON_SHOTS = 2;
 // he stays down at most this long (a failsafe: the line he says while down ends it, then he gets up)
 const DOWNED_HOLD_MAX = 30;
 // the final Rival keeps to his post before the door: this far from it at most, and never back toward the building
@@ -133,6 +141,7 @@ export class TutorialRival {
     this.bridgePrepared = false;
     this.laneMind = null; this.yardMind = null;
     this.busyUntil = -Infinity; this.noticed = null;
+    this.actingUntil = -Infinity; this.parryingUntil = -Infinity; this.lookedBackAt = -Infinity; this.answeredStrike = null; this.replies = {};
     this.mirrorPlane = null; this.mirrorTravel = 0; this.mirrorAt = null; this.circle = 1;
     this.fireballHalted = false;
   }
@@ -196,6 +205,35 @@ export class TutorialRival {
       return true;
     }
     return strike.contact - now < .5;
+  }
+  /** Whether he is getting away on his own feet: running, or on a way where a stop is a fall. */
+  get fleeing() {
+    const { actor } = this;
+    if (!CHASE_MODES.has(this.mode) || this.standingConfrontation) return false;
+    return this.traversing || Math.hypot(actor.velocity.x, actor.velocity.z) > RUNNING_PARRY.pace;
+  }
+  // A strike at him as he runs: the same Parry, over his shoulder. His feet, his course and his back stay as they were.
+  runningParry(now) {
+    const { actor, player } = this;
+    if (this.parryRaisedAt !== null) { setGuard(this.room, actor.id, false, now); this.parryRaisedAt = null; }
+    const strike = incomingStrike(player, now);
+    if (!strike || strike.contact === this.answeredStrike || strike.contact - now > RUNNING_PARRY.lead
+      || distance(actor.position, player.position) > RUNNING_PARRY.reach) return;
+    this.answeredStrike = strike.contact;
+    actor.behindParry = { from: now, until: strike.contact + MELEE_CONTACT.follow + .08 };
+    this.parryingUntil = strike.contact + 1.1;
+    if (!actor.pendingSpell) this.act({ kind: 'behindParry' }, now);
+  }
+  // Over his shoulder, at where the Spellblade is about to be.
+  lookBack(now) {
+    const { actor, player } = this, a = actor.position, p = player.position, apart = distance(a, p);
+    const [soon, late] = LOOK_BACK.every, near = Math.min(1, apart / LOOK_BACK.reach);
+    if (apart > LOOK_BACK.reach || now < this.actingUntil || now < this.parryingUntil || now - this.lookedBackAt < soon + (late - soon) * near || !actor.grounded || actor.pendingSpell) return;
+    const at = { x: p.x + (player.velocity?.x ?? 0) * LOOK_BACK.ahead, z: p.z + (player.velocity?.z ?? 0) * LOOK_BACK.ahead };
+    const bearing = angle(actor.yaw, yawTo(a, at));
+    if (Math.abs(bearing) < .5) return;
+    this.lookedBackAt = now;
+    this.act({ kind: bearing > 0 ? 'lookBackL' : 'lookBackR' }, now);
   }
   inputToward(point, scale = 1, sprint = false, face = point, pitch = 0) {
     const actor = this.actor;
@@ -478,7 +516,7 @@ export class TutorialRival {
       }
       this.dashReactionAt = null;
     }
-    if (['counterfire', 'complaint'].includes(this.mode) && apart < 55 && apart > 1 && now >= actor.spellReadyAt && !actor.pendingSpell) {
+    if (['counterfire', 'complaint'].includes(this.mode) && apart < 55 && apart > (this.counterShots < LESSON_SHOTS ? 1 : TOO_NEAR_TO_CAST) && now >= actor.spellReadyAt && !actor.pendingSpell) {
       if (tryCastSpell(room, actor.id, runningFireballAim(actor, player), now)) this.counterShots += 1;
     }
     const lookingBack = actor.pendingSpell || now < actor.castEndsAt + .15;
@@ -491,10 +529,11 @@ export class TutorialRival {
   act({ kind, after = 0 }, now) {
     if (!this.actor?.alive || this.mode === 'recover') return;
     this.actor.tutorialGesture = { kind, at: now + after };
+    if (!RUNNING_GESTURES.has(kind)) this.actingUntil = now + after + LOOK_BACK.rest;
     if (kind === 'flick') this.busyUntil = now + after + GAG_GESTURES.flick.seconds;
   }
   /** A line has begun: his, or one said to him that he has something to do during. */
-  speakTo(beatId, now) { const gesture = LINE_GESTURES[beatId]; if (gesture) this.act(gesture, now); }
+  speakTo(beatId, now) { for (const gesture of [LINE_GESTURES[beatId] ?? []].flat()) this.act(gesture, now); }
   /** The Spellblade has emoted: at him, if he is near and on his feet. */
   emotedAt(intent, now) {
     const { actor, player } = this;
@@ -504,10 +543,17 @@ export class TutorialRival {
   /** What was said to him has been said: he answers, aloud if nobody is speaking (the first time), and with a gesture. */
   answerEmote(now) {
     if (!this.noticed || now < this.noticed.at) return;
-    const { branch, kind } = EMOTE_REPLIES[this.noticed.intent], director = this.session.director;
+    const { intent } = this.noticed, { branch, kind, says } = EMOTE_REPLIES[intent], director = this.session.director;
     this.noticed = null;
     if (this.mode === 'recover' || now < this.busyUntil) return;
-    if (director.current?.kind !== 'dialogue' && !director.branchQueue.length) director.offerBranch(branch);
+    if (director.current?.kind !== 'dialogue' && !director.branchQueue.length && !director.optionalActive) {
+      // (his script's own word is said once a run: the next time round it is passed over)
+      for (let tries = 0; tries < says.length; tries += 1) {
+        const said = says[(this.replies[intent] = (this.replies[intent] ?? -1) + 1) % says.length];
+        if (said !== 'script') { this.room.events.push({ type: 'rivalRemark', playerId: this.actor.id, line: said, at: now }); break; }
+        if (director.offerBranch(branch)) break;
+      }
+    }
     this.act({ kind }, now);
   }
   // The Spellblade's reflection, in a mirror standing between them: he steps as they step, turns as they turn, at their
@@ -606,7 +652,8 @@ export class TutorialRival {
       return;
     }
     const riposte = ['guard-lesson', 'postscript'].includes(this.mode) && this.parryRaisedAt !== null && now < player.staggerUntil;
-    if (!HITTABLE.has(this.mode) && !this.traversing && !riposte && this.parry(now)) return;
+    if (this.fleeing) { this.runningParry(now); this.lookBack(now); }
+    else if (!HITTABLE.has(this.mode) && !this.traversing && !riposte && this.parry(now)) return;
     if (this.mode === 'duel' || this.mode === 'final-fight') { this.combat(now, this.mode === 'final-fight'); return; }
     if (this.mode === 'final-opening') { this.finalOpening(now); return; }
     if (this.mode === 'final-guard') { this.finalGuard(now); return; }

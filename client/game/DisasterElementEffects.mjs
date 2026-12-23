@@ -1421,7 +1421,7 @@ export class DisasterElementEffects {
         // Blustered: wind still wound round them, the way their facing is held; it thins as it lets them go
         const whirl = entry.whirl ??= this.#add(new Whirl('gale', { shells: 2 }), 'group');
         whirl.group.position.set(feet.x, feet.y + 0.05, feet.z);
-        whirl.update({ time: entry.age * 1.3, level: 0.15 + 0.6 * bluster, foot: 0.5, top: 0.85, height: 2, lean: 0.12 });
+        whirl.update({ time: entry.age * 1.3, level: 0.1 + 0.34 * bluster, foot: 0.5, top: 0.85, height: 2, lean: 0.12 });
         entry.acc += 16 * bluster * this.density * dt;
         while (entry.acc >= 1) {
           entry.acc -= 1;

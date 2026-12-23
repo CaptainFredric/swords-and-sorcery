@@ -433,6 +433,8 @@ const SOLIDS = Object.freeze([
   solid('exit-gate', [-85, 0.85, 10], [0.35, 1.7, 6.7], 'exit-gate', 'timber'),
   solid('exit-post-north', [-85, 4.3, 6.2], [0.95, 8.6, 0.95], 'exit-post', 'timber'),
   solid('exit-post-south', [-85, 4.3, 13.8], [0.95, 8.6, 0.95], 'exit-post', 'timber'),
+  // the board beyond the sheepfold's wall, clear of the leap and of the way on to the mill lane
+  solid('dead-end-board', [9.8, 1.6, -528], [4.6, 3.2, 0.3], 'dead-end-board', 'timber'),
   solid('complaint-sign', DESTINATION.sign.center, [DESTINATION.sign.width, DESTINATION.sign.height, 0.22], 'complaint-sign', 'timber'),
   ...GREENER_FARM_SOLIDS,
   ...GREENER_TREES.map((tree) => solid(tree.id, [tree.x, 1.05 * tree.scale, tree.z], [0.52 * tree.scale, 2.1 * tree.scale, 0.52 * tree.scale], 'tree', 'timber')),

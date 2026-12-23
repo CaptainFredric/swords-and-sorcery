@@ -26,6 +26,10 @@ export const DUEL_DAMAGE = Object.freeze({ midway: 40, first: 70, second: 60 });
 // After a final defeat, the taunt (if there is one this time) has this long at most before the rematch.
 const FINAL_LOSS_MAX_SEC = 6.5;
 const FINAL_LOSS_QUIET_SEC = 2.4;
+// how often he puts it as "Your feelings shall not affect my health.": before and after the Spellblade has been in
+// past the door he guards
+const FEELINGS_ODDS = Object.freeze({ outside: .2, inside: .75 });
+const insideOffice = ({ x, y, z }) => z < GREENER_ROUTE.entrance.z - 2.5 && z > GREENER_ROUTE.entrance.z - 26 && Math.abs(x - GREENER_ROUTE.entrance.x) < 13 && y < 5;
 const FINAL_MODES = new Set(['final-opening','final-guard','final-fight']);
 // a prompt not yet answered: the moment it gives a short aside (seconds; the miss's two lines, the bridge's growth)
 const PROMPT_ROOM_SEC = 6;
@@ -105,7 +109,7 @@ export class TutorialSession {
     this.bridgeFailures = 0;
     this.bridgeFall = false;
     this.laterFireballs = 0;
-    this.finalLosses = 0;
+    this.finalLosses = 0; this.beenInside = false;
     this.duelClashOccurred = false;
     this.gateMemory = new Map();
   }
@@ -362,6 +366,8 @@ export class TutorialSession {
       this.blockedHeld.delete('move'); this.blockedHeld.delete('sprint'); this.onResumeMovement();
       this.onChange(this.present());
     }
+    this.host.room.tutorialDeadEndOpen = this.director.facts.has('dead-end-crossed');
+    if (!this.beenInside && insideOffice(me.position)) this.beenInside = true;
     this.stageDuring(now);
     this.rival.beforeStep(now);
     this.rival.answerEmote(now);
@@ -628,7 +634,10 @@ export class TutorialSession {
     if (this.finalLoss) return true;
     if (!FINAL_MODES.has(this.rival?.mode) || this.host.player.alive) return false;
     this.finalLosses += 1;
-    const branch = this.finalLosses === 1 ? 'final-loss-1' : this.finalLosses === 2 ? 'final-loss-2' : null;
+    // (or, now and then, the last word on feelings: mostly to a Spellblade who has been inside the building with theirs)
+    const feelings = this.random() < (this.beenInside ? FEELINGS_ODDS.inside : FEELINGS_ODDS.outside);
+    const branch = feelings ? 'final-loss-feelings' : this.finalLosses === 1 ? 'final-loss-1' : this.finalLosses === 2 ? 'final-loss-2' : null;
+    if (feelings) this.director.branchesSeen.delete(branch);
     this.finalLoss = { at: this.host.now(), branch, heard: false };
     this.host.player.respawnAt = Infinity;
     cancelAttack(this.host.room,this.rivalId,this.host.now());
@@ -665,7 +674,7 @@ export class TutorialSession {
     const segment = this.route.find(x => x.chapter === chapter);
     if (!this.active || !segment) return false;
     if (segment === this.route[0]) { this.restart(); return true; }
-    this.bridgeFailures = 0; this.bridgeFall = false; this.laterFireballs = 0; this.finalLosses = 0;
+    this.bridgeFailures = 0; this.bridgeFall = false; this.laterFireballs = 0; this.finalLosses = 0; this.beenInside = false;
     this.abyssFallAt = null; this.closePursuitDuration = 0;
     this.host.room.world = greenerPasturesWithBridgeRetries(); this.host.room.tutorialBridgeFailures = 0;
     this.checkpoint = segment.id;
@@ -675,7 +684,7 @@ export class TutorialSession {
   }
   restart() {
     if (!this.active) return;
-    this.bridgeFailures = 0; this.bridgeFall = false; this.laterFireballs = 0; this.finalLosses = 0;
+    this.bridgeFailures = 0; this.bridgeFall = false; this.laterFireballs = 0; this.finalLosses = 0; this.beenInside = false;
     this.abyssFallAt = null; this.closePursuitDuration = 0;
     this.host.room.world = greenerPasturesWithBridgeRetries(); this.host.room.tutorialBridgeFailures = 0;
     this.checkpoint = this.route[0].id; this.stage(); this.director.start(); this.onRestore(this.host.player);

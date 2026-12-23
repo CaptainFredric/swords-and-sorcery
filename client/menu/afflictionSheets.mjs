@@ -204,31 +204,49 @@ const conduct = sheet({
   cues: [{ at: CONDUCT.swings + 0.2, type: 'swing' }, { at: CONDUCT.meets, type: 'backlash' }],
 });
 
-// Blustered: his eyes go where he likes. The rest of him is informed later.
-const BLUSTER = Object.freeze({ blown: 0.7, walks: 1.35, there: 4.0, seconds: 6.4, reach: 2.3 });
-const roundAt = (t) => RANGE_TURN - 2.95 * seg(t, BLUSTER.walks, BLUSTER.there);
+// Blustered: his rival runs rings round him, and every cut arrives where the rival was. Then the wind lets go of him,
+// with the rival still coming round.
+const TAU = Math.PI * 2;
+const BLUSTER = Object.freeze({ blown: 0.7, runs: 1.25, freed: 4.72, meets: 5.12, laps: 3, reach: 1.95, seconds: 7.7 });
+// how far round he has run (radians), three times about and not slowing; and how far the hero has turned after him,
+// once about in the same time, most of it in the last half second
+const roundAt = (t) => keyed([[BLUSTER.runs, 0], [BLUSTER.runs + 0.35, -0.35], [BLUSTER.meets, -TAU * BLUSTER.laps]], t);
+const turnedAt = (t) => keyed([[BLUSTER.runs, 0], [2.4, -1.15], [3.6, -2.7], [BLUSTER.freed, -4.1], [BLUSTER.meets + 0.04, -TAU]], t);
+const LATE_CUTS = [[1.75, 'Slash_1'], [2.75, 'Slash_2'], [3.75, 'Slash_1']];
+const blusteredFlight = rival({
+  path: [[0, 0, BLUSTER.reach]], blows: [BLUSTER.meets], dies: BLUSTER.meets,
+  thrown: { at: BLUSTER.meets, over: 0.95, x: 0.5, z: 4.7, lift: 1.7, lean: 1.5 },
+});
 const blustered = sheet({
-  id: 'blustered', seconds: BLUSTER.seconds, points: [[0, 1.0], [2.2, 0.6], [-1.5, 0.6, -0.9]],
+  id: 'blustered', seconds: BLUSTER.seconds, points: [[-1.8, 0.5], [4.7, 0.6]],
   hero(t) {
-    const body = roundAt(t - 1.25) * (1 - seg(t, 5.7, 6.3)) + RANGE_TURN * seg(t, 5.7, 6.3), wind = 1 - seg(t, 4.2, 5.4);
-    const eyes = Math.max(-74 * DEG, Math.min(74 * DEG, (roundAt(t) - body) * (1 - seg(t, 5.4, 5.9))));
+    const body = turnedAt(t), wind = 1 - seg(t, 3.6, BLUSTER.freed + 0.05), about = roundAt(t) - body;
+    const running = t > BLUSTER.runs && t < BLUSTER.meets, cut = LATE_CUTS.findLast(([from]) => t >= from && t < from + 0.8);
+    // (he looks for him over one shoulder, and then the other)
+    const eyes = running ? 72 * DEG * Math.sin(about) : 0;
+    const last = t >= BLUSTER.freed && t < BLUSTER.freed + 1.05;
     return {
-      turn: body, plan: idle(t), rotations: [...helm(-3 * DEG, eyes), ...trunk(0, eyes * 0.2, 2.5 * DEG * Math.sin(t * 7) * wind)],
+      turn: RANGE_TURN + body, plan: last ? clip('Slash_2', t - BLUSTER.freed) : cut ? clip(cut[1], t - cut[0]) : idle(t),
+      rotations: [...helm(-3 * DEG, eyes), ...trunk(0, eyes * 0.15, 2.5 * DEG * Math.sin(t * 7) * wind * (t > BLUSTER.blown ? 1 : 0))],
+      gestures: gesture('emote:boast', t, 6.0),
       reactions: struck(t, BLUSTER.blown),
       status: t >= BLUSTER.blown && wind > 0.02 ? { blustered: { at: t, severity: wind } } : null,
     };
   },
-  // he goes round him at his leisure, to where the sword is not pointing
   rivals: [(t) => {
-    const a = roundAt(t), walking = t > BLUSTER.walks && t < BLUSTER.there, cast = t > 0.35 && t < 1.25;
-    const leaves = seg(t, 5.5, 6.2);
+    if (t >= BLUSTER.meets) return t > BLUSTER.seconds - 0.15 ? { hidden: true } : blusteredFlight(t);
+    const a = RANGE_TURN + roundAt(t), running = t > BLUSTER.runs, casting = t > 0.3 && t < 1.2;
     return {
-      hidden: t > 6.25, x: -Math.sin(a) * (BLUSTER.reach + leaves * 0.6), z: -Math.cos(a) * (BLUSTER.reach + leaves * 0.6), heading: walking ? a + Math.PI / 2 + 0.35 : a + Math.PI,
-      plan: cast ? clip('Cast', t - 0.35) : walking ? { clip: 'Walk', time: t * 1.35, loop: true, rate: 1.35 } : idle(t),
-      reactions: [], death: null, gestures: gesture('emote:laugh', t, BLUSTER.there + 0.1, { until: 5.9 }),
+      x: -Math.sin(a) * BLUSTER.reach, z: -Math.cos(a) * BLUSTER.reach, heading: running ? a - Math.PI / 2 : a + Math.PI,
+      plan: casting ? clip('Cast', t - 0.35) : running ? { clip: 'Run', time: (t - BLUSTER.runs) * 1.3, loop: true, rate: 1.3 } : idle(t),
+      reactions: [], death: null, gestures: gesture('emote:laugh', t, 3.1, { until: BLUSTER.meets }),
     };
   }],
-  cues: [{ at: BLUSTER.blown, type: 'gale', by: 0 }],
+  cues: [
+    { at: BLUSTER.blown, type: 'gale', by: 0 },
+    ...LATE_CUTS.map(([from]) => ({ at: from + 0.2, type: 'swing' })),
+    { at: BLUSTER.freed + 0.2, type: 'swing' }, { at: BLUSTER.meets, type: 'hit', rival: 0, heavy: true },
+  ],
 });
 
 // Shaken: he sets off at a sprint. His legs have not been consulted.
