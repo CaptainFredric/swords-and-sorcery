@@ -112,6 +112,7 @@ function beginWave(room, state, nowSec) {
   // Remove leftover attacks so an earlier wave cannot strike a newly spawned opponent.
   room.projectiles.clear();
   room.ruptures = [];
+  room.balletStorms = [];
   const index = state.waveIndex + 1;
   const plan = trialWavePlan(index);
   state.waveIndex = index;

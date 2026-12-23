@@ -1662,7 +1662,7 @@ export class HUD {
   }
 
   addFeed(text, kind = '', key = null, infusions = [], staySec = 3.4) {
-    // Keyed updates let an ongoing Blazing Vortex add each new fallen name
+    // Keyed updates let an ongoing Blister Ballet add each new fallen name
     // to ONE living feed entry. Other deaths still receive independent lines.
     // Cause and elemental accents are authored as DOM text nodes, never HTML.
     // Server player names and arbitrary killfeed prose cannot inject markup.

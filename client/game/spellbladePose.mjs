@@ -8,7 +8,7 @@ const CAST_RECOVERY_SECONDS = 0.26;
 export function resolveSpellbladeState(player, serverNow, castPoseUntil = 0, castPoseStartAt = -Infinity) {
   if (!player?.alive) return 'dead';
   if ((player.staggerUntil ?? 0) > serverNow) return 'stagger';
-  // a Blazing Vortex (lit, or spinning): the knight is the spin
+  // a Blister Ballet (lit, or spinning): the knight is the spin
   if (player.ultimateState?.id === 'vortex') return 'vortex';
   // The elemental Disaster is a single committed sword stroke, not idle locomotion.
   if (player.ultimateState?.id === 'one_hit_of_wonders' && !disasterOver(player, serverNow)) return 'one-hit';

@@ -4215,7 +4215,7 @@ function interruptUltimate(room, player, nowSec, by = null, source = null) {
   return true;
 }
 
-// --- Blazing Vortex (shared/src/ultimates.mjs) ------------------------------------------------------------------
+// --- Blister Ballet (shared/src/ultimates.mjs) ------------------------------------------------------------------
 // While it spins, the blade is a real one going round the knight (blade.mjs), swept from where it was to where it is
 // each tick: whoever it passes through is cut, each knight no more often than the Vortex's own cadence, a wall
 // between them and the knight's eyes sparing them. What it clips of the world on the way rings (an event, for the

@@ -1,4 +1,4 @@
-// The Blazing Vortex in my own arms. The view never turns with the spin (the aim stays where I put it); the spin is
+// The Blister Ballet in my own arms. The view never turns with the spin (the aim stays where I put it); the spin is
 // implied by the sword: both hands on the grip, the blade going round as the server's blade goes round
 // (shared/src/ultimates.mjs vortexAngle), so each time the real blade passes in front of me I see it cross the view
 // from right to left, at the moment it can cut whoever stands there, and then it is carried on round out of sight

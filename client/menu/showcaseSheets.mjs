@@ -1,4 +1,4 @@
-// The Armory's first three ultimates, performed (the rest of the kit: kitSheets.mjs). Chosen in the Armory, Sunder All That Rusts, the Blazing Vortex and Spells &
+// The Armory's first three ultimates, performed (the rest of the kit: kitSheets.mjs). Chosen in the Armory, Sunder All That Rusts, the Blister Ballet and Spells &
 // Chivalry are each shown as they are in a fight, for a few seconds: the same clips at the same timing, the same
 // effects and the same sounds, staged on the green where he stands. Written like the round's fight sheets
 // (tour/tourFights.mjs): pure, time in, poses and cues out; ArmoryShowcase.mjs makes them real. Nothing is simulated:
@@ -98,7 +98,7 @@ const SUNDER = Object.freeze({
   },
 });
 
-// --- Blazing Vortex --------------------------------------------------------------------------------------------------
+// --- Blister Ballet --------------------------------------------------------------------------------------------------
 // As a knight lights one (RemotePlayers.mjs): a hop, the sword raised and lit, a turn gathering through the startup
 // to the spin's own pace (vortexWindup), the blade held out level and the whole knight going round at 3.25 turns a
 // second, a ball of the Vortex's fire leaving it on a completed turn. In a fight it goes for eight seconds; here for

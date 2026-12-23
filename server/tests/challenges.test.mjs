@@ -202,7 +202,7 @@ test('malformed raw contact data and nondamaging contact claims cannot progress 
   }
 });
 
-test('Well Balanced requires dying shortly after initiating Blazing Vortex without damaging anybody',()=>{
+test('Well Balanced requires dying shortly after initiating Blister Ballet without damaging anybody',()=>{
   for(const [delta,damageDealt,ultimate,yes] of [
     [1.5, false, 'vortex', true],
     [5.0, false, 'vortex', true],
@@ -218,7 +218,7 @@ test('Well Balanced requires dying shortly after initiating Blazing Vortex witho
   }
 });
 
-test('actual Blazing Vortex startup defeat awards Well Balanced to the fallen knight',()=>{
+test('actual Blister Ballet startup defeat awards Well Balanced to the fallen knight',()=>{
   const r=roomFor();const b=r.players.get('b');b.ultimate='vortex';b.prowess=100;
   tryUltimate(r,'b',10);
   assert.equal(b.ultimateState?.id,'vortex');

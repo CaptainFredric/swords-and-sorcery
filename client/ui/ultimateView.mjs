@@ -6,7 +6,7 @@ import { keyLabel } from '../settings/settingsRegistry.mjs';
 // words for the tile. Pure, so it is tested.
 //   charging: the meter filling (its share); ready: full, the key will start it; bracing: its startup; active: running
 //   (the seconds left); locked: interrupted a moment ago, or just ended (the seconds until it can be tried again).
-// While it runs: `left` (seconds), `charge` (the share of its stretch left), and for a Blazing Vortex its `emphasis`
+// While it runs: `left` (seconds), `charge` (the share of its stretch left), and for a Blister Ballet its `emphasis`
 // ('balanced', 'blade' or 'fire': what the knight has steered it to, as the host has it) with a word for it (`word`).
 // Practice: readiness is independent of charge; show the measured percentage when usable.
 // A Ballet's words are its element's (shared/src/ballet.mjs): what the attack gives it, and Guard.

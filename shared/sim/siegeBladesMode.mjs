@@ -631,6 +631,7 @@ export function resetSiegeBladesRound(room, nowSec) {
   // next round or hurt someone while they are choosing a fresh machine.
   room.projectiles?.clear();
   room.ruptures = [];
+  room.balletStorms = [];
   room.oneHitBurnZones = [];
   room.oneHitFields = [];
   room.oneHitWaves = [];

@@ -887,7 +887,7 @@ export class InputController {
       // server's rule (it cannot stand up under something)
       crouch: !this.mountedRam && (this.held('crouch') || Boolean(touch?.crouch)) &&
         this.allowAction?.('crouch', false) !== false,
-      // what is held, beside the presses themselves (a Blazing Vortex is steered by it: the attack for its fire, the
+      // what is held, beside the presses themselves (a Blister Ballet is steered by it: the attack for its fire, the
       // guard for its blade; on a touch screen, the same two buttons)
       attack: this.gateHeldAction('attack', this.attackHeld, 'logical', false),
       guard: this.gateHeldAction('guard', this.guardHeld, 'logical', false),

@@ -351,7 +351,7 @@
 .ability.ultimate.active .ability-icon { color: #f0a36a; }
 .ability.ultimate.active strong { color: #f3c49a; }
 /* while it runs: an instrument in use. A ring round the tile runs down with what is left of it, its edge beats like
-   something alive, and for a Blazing Vortex it takes on what the knight has steered it to: the blade (hot white steel,
+   something alive, and for a Blister Ballet it takes on what the knight has steered it to: the blade (hot white steel,
    a quick beat), the fire (deep orange, a slow one). Never garish: the numbers stay plain to read */
 .ability.ultimate.active { --ring: #f0a36a; --beat: .8s; animation: ultimate-active var(--beat) ease-in-out infinite; }
 .ability.ultimate.active::before {

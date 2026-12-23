@@ -371,6 +371,7 @@ export class Room {
     this.oneHitFields = [];
     this.lineConductWires = [];
     this.ruptures = [];
+    this.balletStorms = [];
     this.events = [];
     this.countdownEndsAt = null;
     this.matchStartedAt = null;
@@ -1312,6 +1313,7 @@ export class Room {
     }
     this.projectiles.clear();
     this.ruptures = [];
+    this.balletStorms = [];
     this.edgeOfVictory = this.mode === GAME_MODES.EDGE_OF_VICTORY ? createEdgeOfVictoryState(this.world, nowSec, null, edgeSeed(this.code, this.roundGeneration)) : null;
     if (this.edgeOfVictory) updateEdgeSurvivors(this, nowSec);
     for (const player of this.players.values()) player.lobbyReady = false;

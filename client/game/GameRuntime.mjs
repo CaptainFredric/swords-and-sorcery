@@ -342,7 +342,7 @@ export class GameRuntime {
     this.remotePlayers.onLanding = (id, position, strength) => this.#groundLanding(position, strength);
     // now and then a knight grunts as he jumps (an exertion: never over his other lines)
     this.remotePlayers.onJump = (id) => this.#sayMoment(id, ['jump']);
-    // another knight's Blazing Vortex: the star's ting as it is lit, and the beat of the blade, once a turn
+    // another knight's Blister Ballet: the star's ting as it is lit, and the beat of the blade, once a turn
     this.remotePlayers.onVortexSpark = (id) => this.#play(vortexStarRecipe(), this.#bodyPosition(id), 0.7);
     this.remotePlayers.onVortexTurn = (id, rate) => this.#play(vortexWhooshRecipe(Math.random, { rate }), this.#bodyPosition(id), 0.6);
     this.remotePlayers.onWhirlTurn = (id, revolution) => {
@@ -4363,7 +4363,7 @@ export class GameRuntime {
     }
     // (a fresh use: its one line, whichever of his ultimate's lines has the turn)
     const voice = this.ultimateLines.begin(event.playerId, event.ultimate);
-    // a Blazing Vortex is lit, not braced into: the breath drawn up into flame through its startup, and no cry
+    // a Blister Ballet is lit, not braced into: the breath drawn up into flame through its startup, and no cry
     if (event.ultimate === 'vortex') {
       this.#play(vortexIgniteRecipe(Math.random, { seconds: ULTIMATES.vortex.startupSec }), me ? null : this.#bodyPosition(event.playerId), me ? 0.9 : 0.7);
       if (me) {
@@ -5690,7 +5690,7 @@ export class GameRuntime {
       this.#foretellClang(timeSec);
       // camera motion (a comfort setting) scales the sway, bob, kicks and the widening of the view when sprinting
       const motion = this.view.cameraMotion;
-      // A Blazing Vortex holds the chase camera through its spin. All-Natural
+      // A Blister Ballet holds the chase camera through its spin. All-Natural
       // Disaster uses that same collision-checked shot only for its sword
       // turn, decisive impact, and (for Full Gale) the delayed aerial wave.
       // Full Lightning holds this collision-checked view while the player aims.

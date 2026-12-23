@@ -169,7 +169,7 @@ export function sundering(player, nowSec) {
   return activeUltimate(player, nowSec)?.id === 'sunder';
 }
 
-/** The Blazing Vortex a knight is spinning in now (its data), or null. */
+/** The Blister Ballet a knight is spinning in now (its data), or null. */
 export function vortexing(player, nowSec) {
   const ultimate = activeUltimate(player, nowSec);
   return ultimate?.id === 'vortex' ? ultimate : null;

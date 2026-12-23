@@ -137,7 +137,7 @@ export const SPELLS = Object.freeze({
 // world, bursts and is bent by a gust by the same rules). `size`: how big it is seen, beside a Fireball; `shove`: how
 // hard its burst throws a body, as a share of a Fireball's. None of them leaves a burn.
 export const CONJURED = Object.freeze({
-  // a Blazing Vortex's fire (shared/src/ultimates.mjs), by its emphasis. On the blade: a weak ember
+  // a Blister Ballet's fire (shared/src/ultimates.mjs), by its emphasis. On the blade: a weak ember
   ember: Object.freeze({
     id: 'ember', label: 'Ember', conjured: true, speed: 26, windResist: 0.8,
     directDamage: 4, edgeDamage: 2, radius: 1.2, shove: 0.3, size: 0.45,

@@ -1,4 +1,4 @@
-// The sword in a Blazing Vortex: lit. As it is raised a faint light gathers along it; then a star catches at its
+// The sword in a Blister Ballet: lit. As it is raised a faint light gathers along it; then a star catches at its
 // point (the ignition: a bright twinkle, there and gone), the flame takes at the hilt and runs up the blade, sparks
 // peeling off it; as the spin takes hold there is one short flare; and while it is swung it leaves a short hot trail
 // where it has just been: seen from outside, the arc of fire the spin draws; from inside, a streak across the view.

@@ -1174,7 +1174,7 @@ export class Effects {
     this.warmGaleOrb ??= createGaleOrb();
     group.add(this.warmGaleOrb);
     // (and so with a thrown spell's orb and the blast of its breaking: each is made and let go one by one, and three.js
-    // lets a shader go with the last thing that used it, so a Blazing Vortex's ember a revolution built them again
+    // lets a shader go with the last thing that used it, so a Blister Ballet's ember a revolution built them again
     // every time; one of each kept here, they are never let go)
     this.warmOrbs ??= ['fireball', 'frostfire'].map((spell) => createElementalOrb(spell));
     for (const orb of this.warmOrbs) group.add(orb);
@@ -1803,7 +1803,7 @@ export class Effects {
   }
 
   /**
-   * A Blazing Vortex taking hold, about the knight at `point`: one short punch of light, a ring of sparks thrown
+   * A Blister Ballet taking hold, about the knight at `point`: one short punch of light, a ring of sparks thrown
    * outward and a breath of glow that is gone in a moment (never a cloud: whoever stands near is still plain to see).
    * mine: my own (the view flashes with it).
    */

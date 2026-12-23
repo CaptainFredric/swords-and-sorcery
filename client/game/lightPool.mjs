@@ -1,7 +1,7 @@
 // The fight's brief lights (a spell breaking, a projectile's glow, a palm gathering, a slam's flare) come from a fixed
 // few point lights, made once, always in the scene, lit and let die in place. In three.js the number of lights is part
 // of every lit material's shader: a light added or taken away rebuilds them all (a hitch of a tenth of a second on a
-// desktop, much worse on a phone). A Blazing Vortex, a light to each ember it throws, did that a few times a second.
+// desktop, much worse on a phone). A Blister Ballet, a light to each ember it throws, did that a few times a second.
 // With the count fixed, nothing is rebuilt mid-fight. A light is only ever cosmetic, so when every one is busy, the
 // faintest gives way (or a held one simply goes unlit).
 //
