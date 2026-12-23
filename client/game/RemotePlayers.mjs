@@ -44,6 +44,7 @@ import { easeSpellHand, spellHandTurns } from './spellHand.mjs';
 import { airLegs, dashLean, dashWay, FLIP, flipBegun, flipBody } from './aerialBody.mjs';
 import { tuckTurns } from './spellbladeEmotes.mjs';
 import { drawn, GestureLayer, isBrushImpact } from './spellbladeGestures.mjs';
+import { ReversedGrip } from './looseSword.mjs';
 import { SecondaryMotion, recoilTurns } from './spellbladeSecondary.mjs';
 import { RIPOSTE_BRACE_SEC, RIPOSTE_RECENT_GUARD_SEC, riposteBraceBlade } from './riposteBracePresentation.mjs';
 
@@ -908,6 +909,11 @@ export class RemotePlayers {
     (d.gestures ??= new GestureLayer()).appraise(at + this.machineLag.ballista, key, bearing);
   }
 
+  // may he hold his sword the wrong way about (looseSword.mjs)? Not at a machine's controls, nor in a lesson
+  #gripsFreely(pb) {
+    return !inSiegeMachine(pb) && !this.latestSnapshot?.tutorial && !pb.restlessCarrying && !pb.restlessAsleep;
+  }
+
   // what a knight is doing, as his gestures need to know it (spellbladeGestures.mjs: bodyClaims)
   #gestureContext(pb, d, state, serverNow, recovering) {
     const machine = pb.operatingFightFlightId ? 'flight' : pb.operatingBallistaId ? 'ballista' : pb.operatingRamId ? 'ram' : null;
@@ -940,6 +946,8 @@ export class RemotePlayers {
       ramStrikeKey: m?.key ?? null,
       ramRelease: m?.release ?? null,
       firedAt: m?.firedAt ?? null,
+      shield: Boolean(pb.shield),
+      unarmed: pb.tutorialSwordDrawn === false,
     };
   }
 
@@ -965,6 +973,8 @@ export class RemotePlayers {
     if (context.machine === 'ballista' && Number.isFinite(context.firedAt) && !still) {
       turns.push(...recoilTurns(serverNow - context.machineLag - context.firedAt));
     }
+    // (told to make one: the tutorial's Rival)
+    if (pb.tutorialGesture) d.gestures.perform(pb.tutorialGesture.kind, pb.tutorialGesture.at);
     const gestures = pb.id ? d.gestures.update(pb.id, serverNow, context) : [];
     // (a gesture that shows his sorcery brightens the palm's runes)
     d.gestureGlow = gestures.reduce((m, g) => Math.max(m, (g.glow ?? 0) * g.weight), 0);
@@ -1253,6 +1263,10 @@ export class RemotePlayers {
     const thrown = free && away !== null && !pb.attackActive ? throwPose((nowMs - (d.shieldThrownMs ?? -Infinity)) / 1000) : null;
     if (thrown) plan.motion.extra = [...plan.motion.extra, ...thrown.turns];
     shell.visualInstance?.animator?.setCharacter?.(character);
+    shell.visualInstance?.poseSorcery?.(character.gestures.find((g) => g.crystal)?.crystal ?? null);
+    // (now and then he has his sword by the blade, the book out in front, and fights on with it so)
+    d.grip ??= new ReversedGrip(drawn);
+    shell.visualInstance?.animator?.swordHold?.reverse(d.grip.update(pb, serverNow, { hands: this.#gripsFreely(pb) }));
     // the shield on his arm, where the rules have it (shieldView.mjs), and the magic arm brought to it
     shell.visualInstance?.showSorcery?.(!pb.shield);
     if (pb.shield || shell.heldShield) {

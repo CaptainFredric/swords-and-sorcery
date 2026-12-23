@@ -613,6 +613,9 @@ export class WeaponView {
     this.shieldState = { player, bashing, riding };
   }
 
+  /** My sword by its blade, the hilt out in front (looseSword.mjs), 0..1. */
+  setReversed(share) { this.productionInstance?.animator?.swordHold?.reverse(share); }
+
   /** My shield has left my hand (thrown, or set down) on my own key, before the host has said so. */
   shieldGone() { this.shieldAwayUntil = this.now() + 0.5; }
 

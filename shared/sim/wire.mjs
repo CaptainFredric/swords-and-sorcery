@@ -397,6 +397,7 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
       ...(room.inspectionEnabled && p.inspectionFrozen ? { inspectionFrozen: true } : {}),
       ...(room.localTutorial && p.id === room.tutorialRival?.id ? {
         tutorialSwordDrawn:Boolean(p.tutorialSwordDrawn), tutorialDrawAt:p.tutorialDrawAt ?? null,
+        ...(p.tutorialGesture ? { tutorialGesture: {...p.tutorialGesture} } : {}),
         ...(Number.isFinite(p.deathAt) ? {deathAt:p.deathAt} : {}),
       } : {}),
       ...(p.presentationRecovery ? { presentationRecovery: {...p.presentationRecovery} } : {}),

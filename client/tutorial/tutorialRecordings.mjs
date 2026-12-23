@@ -23,7 +23,8 @@ export function tutorialCueForDevice(cue, { touch = false } = {}) {
 }
 
 export function tutorialRecordingPlan(beats = [...TUTORIAL_BEATS, ...Object.values(TUTORIAL_BRANCHES).flat()]) {
-  return beats.filter(beat => beat.recordingKey).flatMap(beat => {
+  // (again: a take another beat has already asked for)
+  return beats.filter(beat => beat.recordingKey && !beat.again).flatMap(beat => {
     const base = recordingTake(beat, beat.touchLine ? { device: 'desktop' } : {});
     if (!beat.touchLine || !beat.touchRecordingKey) return [base];
     return [base, recordingTake(beat, { key: beat.touchRecordingKey, text: beat.touchLine, beatId: beat.touchBeatId ?? beat.id, device: 'touch' })];

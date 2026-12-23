@@ -34,14 +34,45 @@ test('introduced, Rival is the Spellblade\'s reflection: he steps with them, tur
   assert.ok(Math.abs(mine - his) < 0.9, `and he with them (${his.toFixed(1)} m)`);
   tick(18, { yaw, right: -1 });
   assert.equal(session.director.facts.has('rival-mirrored'), true);
-  // face to face, then back to back
+  // he will have none of it (his palm, his head); then his crystal, for which he stands still
   const facing = () => Math.cos(rival().yaw - host.player.yaw);
+  const acted = [];
+  for (let i = 0; i < 300 && acted.at(-1) !== 'flick'; i += 1) { tick(1, { yaw }); const kind = rival().tutorialGesture?.kind; if (kind && kind !== acted.at(-1)) acted.push(kind); }
+  assert.deepEqual(acted, ['refuse', 'flick']);
+  tick(24, { yaw });
+  const stood = { ...rival().position };
+  tick(20, { yaw, right: 1 });
+  assert.ok(Math.hypot(rival().position.x - stood.x, rival().position.z - stood.z) < 0.3, 'taken up with his crystal');
+  while (session.rival.busyUntil > host.now()) tick(1, () => ({ yaw: toward() }));
+  // face to face, then back to back
   tick(20, { yaw }); assert.ok(facing() < -0.98, 'face to face');
   tick(20, { yaw: yaw + Math.PI }); assert.ok(facing() < -0.98, 'back to back');
   // walked off from, he walks off too, and is never lost
   tick(90, { yaw: yaw + Math.PI, forward: 1 });
   assert.ok(apart() > 5 && apart() < 9.5, `${apart().toFixed(1)} m`);
   assert.ok(host.player.health === 100 && !rival().attackActive);
+  host.close();
+});
+
+test('emoted at, he answers when it has been said: a word the first time, where nobody is speaking; a gesture every time', () => {
+  const { host, session, tick, rival, toward } = fixture();
+  session.stage('introductions'); session.director.resumeAt('mirror-prompt'); tick(10, () => ({ yaw: toward() }));
+  const emote = (intent) => { host.room.emote(host.player.id, intent, host.now()); };
+  emote('thanks'); tick(60, () => ({ yaw: toward() }));
+  assert.equal(session.director.optionalCue, null, 'not over his own line');
+  tick(24, () => ({ yaw: toward() }));
+  assert.equal(session.director.optionalCue?.recordingKey, 'tutorial.thank-noticing');
+  assert.equal(rival().tutorialGesture.kind, 'emote:boast');
+  const at = rival().tutorialGesture.at;
+  session.director.completeOptionalDialogue(session.director.optionalCue);
+  tick(20, () => ({ yaw: toward() })); emote('thanks'); tick(90, () => ({ yaw: toward() }));
+  assert.equal(session.director.optionalCue, null, 'once');
+  assert.ok(rival().tutorialGesture.at > at, 'but acted again');
+  // out of earshot of a gesture, nothing
+  const last = rival().tutorialGesture.at;
+  session.rival.emotedAt('laugh', host.now()); assert.ok(session.rival.noticed);
+  session.rival.noticed = null; host.player.position.x += 40; session.rival.emotedAt('laugh', host.now());
+  assert.equal(session.rival.noticed, null); assert.equal(rival().tutorialGesture.at, last);
   host.close();
 });
 

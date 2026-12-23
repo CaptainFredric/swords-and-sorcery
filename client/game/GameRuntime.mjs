@@ -33,7 +33,8 @@ import { dragOonCameraTarget } from './dragOonCamera.mjs';
 import { dragOonPassengerStationPose } from '../../shared/sim/dragOonGeometry.mjs';
 import { DRAG_OON_VERIFIED_SEAT_OFFSETS } from './dragOonCrewPoses.mjs';
 import {soFistOperator} from '../../shared/sim/soFistication.mjs';
-import { gestureMachines } from './spellbladeGestures.mjs';
+import { drawn, gestureMachines } from './spellbladeGestures.mjs';
+import { ReversedGrip } from './looseSword.mjs';
 import { boxWorld } from '../../shared/src/orientedBox.mjs';
 import {LINGERING,SlippedAway,inView} from './slippedAway.mjs';
 import {siegeBreakOf,siegeBreakRecipe} from './sound/siegeBreak.mjs';
@@ -5407,6 +5408,8 @@ export class GameRuntime {
       const calledAt = Math.max(steel?.calledAt ?? -Infinity, pressed ?? -Infinity);
       // (its glint runs again as a ram of mine lands, or one lands on my hardened plate: it flashes with the blow)
       const flashed = Number.isFinite(this.steelFlashAt) && serverNow - this.steelFlashAt < STEEL_RIPPLE.seconds ? serverNow - this.steelFlashAt : null;
+      this.reversedGrip ??= new ReversedGrip(drawn);
+      this.weapon.setReversed(this.reversedGrip.update(this.localAuth, serverNow, { hands: !inSiegeMachine(this.localAuth) && !this.latestSnapshot?.tutorial && !this.localAuth?.restlessCarrying && !this.localAuth?.restlessAsleep }));
       this.weapon.setShield(this.localAuth, { bashing: serverNow < (this.localBashUntil ?? -Infinity), riding: Boolean(this.localState.slide) });
       this.weapon.setSteel(
         Math.max(steelStrength(steel, serverNow), pressed !== null && !steel ? 1 : 0),

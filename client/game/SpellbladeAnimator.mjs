@@ -9,6 +9,7 @@ import { COPS, COP_SHARE, pauldronFollow } from './pauldronFollow.mjs';
 import { MountedSwordArm } from './mountedSwordArm.mjs';
 import { GESTURE_ARMS, PALM_REACH } from './spellbladeGestures.mjs';
 import { solveArm } from './swordArmIK.mjs';
+import { LOOSE_BONE, SwordHold } from './looseSword.mjs';
 import { SHIELD_ARM_POLE } from './shieldArm.mjs';
 import { WRIST_RATE, WRIST_SHARE, WRIST_TWIST_ARMS, forearmRoll, spreadWristRoll, wristRoll } from './wristTwist.mjs';
 import { alignRiposteBraceBlade } from './riposteBracePresentation.mjs';
@@ -180,7 +181,7 @@ export class SpellbladeAnimator {
     this.mountedKind = null;
     this.dismountPending = false;
     this.lastActiveTime = 0;
-    const followerBones = new Set(['pauldronL', 'pauldronR', ...COPS.map(([cop]) => cop)]);
+    const followerBones = new Set([LOOSE_BONE, 'pauldronL', 'pauldronR', ...COPS.map(([cop]) => cop)]);
     this.inertialBones = [...this.bones.values()].filter((b) => !CLOTH_BONE_RE.test(b.name) && !followerBones.has(b.name));
     this.inertia = this.inertialEnabled && this.inertialBones.length > 0 ? new Inertializer(this.inertialBones.length, { mode: inertialMode }) : null;
     // Cache the rigid boots in their foot bones' space once. Contact checks then use cheap transforms,
@@ -222,6 +223,7 @@ export class SpellbladeAnimator {
     // the character layer (spellbladeSecondary + spellbladeGestures): set for each frame by setCharacter, applied over
     // whatever pose ran last (on foot, or a machine's), its own changes undone at the start of the next frame
     this.character = null;
+    this.swordHold = new SwordHold(root);
     this.characterSaved = new Map();
     this.characterApi = {
       ...this.boneApi,
@@ -293,6 +295,7 @@ export class SpellbladeAnimator {
    */
   #applyCharacter({ pinned = false, casing = null } = {}) {
     const layer = this.character;
+    this.swordHold.reset();
     const gestures = (layer?.gestures ?? []).filter((g) => g && g.weight > 1e-3);
     const turns = layer?.turns ?? [];
     if (!turns.length && !gestures.length) return false;
@@ -327,8 +330,9 @@ export class SpellbladeAnimator {
         const origin = api.position(fromChest ? 'chest' : 'head');
         const centre = [origin[0] + at[0], origin[1] + at[1], origin[2] + at[2]];
         const wrist = centre.map((v, i) => v - fingers[i] * PALM_REACH);
-        solveArm(api, pins?.[side] ? { ...GESTURE_ARMS[side], pole: pins[side].pole } : GESTURE_ARMS[side], { wrist, aim: fingers, roll: palm }, w);
-        if (hand.open) this.#flattenHand(side, w);
+        solveArm(api, pins?.[side] ? { ...GESTURE_ARMS[side], pole: pins[side].pole } : hand.pole ? { ...GESTURE_ARMS[side], pole: unit(hand.pole) } : GESTURE_ARMS[side], { wrist, aim: fingers, roll: palm }, w);
+        if (hand.open) this.#layFingers(side, w, SPELL_HAND.open);
+        else if (hand.fist) this.#layFingers(side, w, SPELL_HAND.fist);
       }
       if (g.strike && casing) {
         // the fist off what it holds, up, and down onto the machine's casing: its heel (the little finger's side) on
@@ -356,6 +360,8 @@ export class SpellbladeAnimator {
         }
       }
     }
+    // the sword wherever a gesture has it, the hands being where they will be
+    for (const g of gestures) if (g.sword) this.swordHold.place(g.sword, api.position('head'));
     // (the pauldrons, cops and wrists follow once a frame, after everything that turns the arms: the caller's own
     // #followPauldrons; the wrists' sharing is not one to run twice)
     return true;
@@ -421,9 +427,9 @@ export class SpellbladeAnimator {
     return _q.multiply(_bq.copy(this.chestRest).invert()).clone();
   }
 
-  // a hand's fingers straightened out of whatever curl they hold (each lame's own x turn is its curl: rodin/hands.py),
-  // toward SPELL_HAND.open, by `w`
-  #flattenHand(side, w) {
+  // a hand's fingers taken out of whatever curl they hold (each lame's own x turn is its curl: rodin/hands.py) toward
+  // another (SPELL_HAND.open, .fist), by `w`
+  #layFingers(side, w, shape) {
     const joints = [...SPELL_HAND.fingers.map((f) => [`finger_${f}_`, 'finger']), ['thumb_', 'thumb']];
     for (const [prefix, kind] of joints) {
       for (let k = 0; k < 3; k += 1) {
@@ -434,7 +440,7 @@ export class SpellbladeAnimator {
         if (!rest) continue;
         _q.copy(rest).invert().multiply(bone.quaternion);
         const curl = 2 * Math.atan2(_q.x, _q.w);
-        const want = SPELL_HAND.open[kind][k];
+        const want = shape[kind][k];
         this.#rotateLocal(bone, [1, 0, 0], (want - curl) * w, this.characterSaved);
       }
     }

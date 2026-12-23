@@ -9,6 +9,8 @@ import { SPRINT } from '../../shared/src/movement.mjs';
 import { MELEE_CONTACT, SWORD_STRIKE_TIMES } from '../../shared/src/combat.mjs';
 import { combatBlocksSprint } from '../../shared/src/combatActionPolicy.mjs';
 import { SPELLS } from '../../shared/src/spells.mjs';
+import { GAG_GESTURES } from '../game/spellbladeGags.mjs';
+import { EMOTE_NOTICE, EMOTE_REPLIES, LINE_GESTURES } from './rivalActing.mjs';
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const yawTo = (a, b) => Math.atan2(-(b.x - a.x), -(b.z - a.z));
@@ -130,6 +132,7 @@ export class TutorialRival {
     this.bridgeInFlight = false;
     this.bridgePrepared = false;
     this.laneMind = null; this.yardMind = null;
+    this.busyUntil = -Infinity; this.noticed = null;
     this.mirrorPlane = null; this.mirrorTravel = 0; this.mirrorAt = null; this.circle = 1;
     this.fireballHalted = false;
   }
@@ -484,6 +487,29 @@ export class TutorialRival {
     const travel = wayToward(room.world,actor,{position:target},this.routeMind,now) ?? target;
     this.inputToward(travel, scale, this.sprintWanted, lookingBack ? player.position : travel, pitch);
   }
+  /** A gesture of his (rivalActing.mjs), `after` seconds from now: every client plays it from his snapshot. */
+  act({ kind, after = 0 }, now) {
+    if (!this.actor?.alive || this.mode === 'recover') return;
+    this.actor.tutorialGesture = { kind, at: now + after };
+    if (kind === 'flick') this.busyUntil = now + after + GAG_GESTURES.flick.seconds;
+  }
+  /** A line has begun: his, or one said to him that he has something to do during. */
+  speakTo(beatId, now) { const gesture = LINE_GESTURES[beatId]; if (gesture) this.act(gesture, now); }
+  /** The Spellblade has emoted: at him, if he is near and on his feet. */
+  emotedAt(intent, now) {
+    const { actor, player } = this;
+    if (!EMOTE_REPLIES[intent] || !actor?.alive || this.mode === 'recover' || distance(actor.position, player.position) > EMOTE_NOTICE.reach) return;
+    this.noticed = { intent, at: now + EMOTE_NOTICE.after };
+  }
+  /** What was said to him has been said: he answers, aloud if nobody is speaking (the first time), and with a gesture. */
+  answerEmote(now) {
+    if (!this.noticed || now < this.noticed.at) return;
+    const { branch, kind } = EMOTE_REPLIES[this.noticed.intent], director = this.session.director;
+    this.noticed = null;
+    if (this.mode === 'recover' || now < this.busyUntil) return;
+    if (director.current?.kind !== 'dialogue' && !director.branchQueue.length) director.offerBranch(branch);
+    this.act({ kind }, now);
+  }
   // The Spellblade's reflection, in a mirror standing between them: he steps as they step, turns as they turn, at their
   // pace, on his own legs. The glass is kept between arm's length and a few metres off (walk away and it comes along).
   mirror() {
@@ -588,7 +614,8 @@ export class TutorialRival {
     if (this.mode === 'hold-afar') { this.holdAfar(now); return; }
     if (this.mode === 'ready') { this.holdPost(now, false); return; }
     if (this.mode === 'terms') { this.terms(now); return; }
-    if (this.mode === 'mirror') { this.mirror(); return; }
+    // (taken up with his crystal, he forgets to be a reflection)
+    if (this.mode === 'mirror') { if (now < this.busyUntil) this.inputToward(player.position, 0); else this.mirror(); return; }
     if (this.mode === 'target') { this.sidestep(now, this.session.director.facts.has('sword-contact') ? 3.4 : 2); return; }
     if (['guard-lesson', 'postscript'].includes(this.mode)) {
       // a strike of the Spellblade's turned away, he answers it at once, into the reel: the lesson is Guard, and a

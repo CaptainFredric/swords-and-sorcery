@@ -207,6 +207,7 @@ export class TutorialSession {
         this.rival?.enter(segment?.scene?.enter,this.host.now());
       }
       this.rival?.enter(beat.stageCue,this.host.now());
+      if (beat.kind === 'dialogue') this.rival?.speakTo(beat.id,this.host.now());
       // (halt() states its fact at once, which moves the director on and shows the next beat itself)
       if (beat.stageCue === 'player-halt') { this.halt(); return; }
       // (the first duel's punishment counts from its first swing: what lands while he says "Things do not always go
@@ -219,6 +220,9 @@ export class TutorialSession {
       if (beat.stageCue === 'player-departure') this.departureStart = {...this.host.player.position};
       if (beat.stageCue === 'tutorial-complete') { this.director.fact('title-ended'); return; }
     }
+    const aside = this.director.optionalCue?.id ?? null;
+    if (aside && aside !== this.lastAside) this.rival?.speakTo(aside,this.host.now());
+    this.lastAside = aside;
     this.onChange(this.present(progress));
   }
   /** What the view is given: the director's progress, and what is allowed, taught, standing and where Rival is. */
@@ -360,6 +364,7 @@ export class TutorialSession {
     }
     this.stageDuring(now);
     this.rival.beforeStep(now);
+    this.rival.answerEmote(now);
     // the blow has him down (buckled and braced): the lines had there may begin
     if (this.rival.mode === 'recover' && now - this.rival.recoveryAt >= .45) this.director.fact(this.rival.knockdowns > 1 ? 'rival-downed' : 'rival-first-downed');
     if (this.rival.mode === 'draw' && now - actor.tutorialDrawAt >= .85) this.director.fact('rival-sword-drawn');
@@ -469,6 +474,7 @@ export class TutorialSession {
     this.combat.accept(events);
     const hits = events.some(e=>e.type==='damage' && e.attackerId===this.host.player.id && e.victimId===this.rivalId && e.source==='fireball' && e.amount>0);
     for (const event of events) {
+      if (event.type === 'emote' && event.playerId === this.host.player.id) this.rival.emotedAt(event.intent, this.host.now());
       if (event.type === 'death' && event.victimId === this.host.player.id && event.source === 'abyss') {
         const p = this.host.player.position, b = GREENER_ROUTE.bridge;
         const inCorridor = b.failureCorridor
