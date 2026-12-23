@@ -899,13 +899,20 @@ export class DisasterElementEffects {
 
   // --- the field it leaves: thinning with the strength the room reports -------------------------------------------
   #stepFields(snapshot, now, dt) {
-    const seen = new Set();
-    for (const field of snapshot?.oneHitFields ?? []) {
+    const seen = new Set(), given = new Set((snapshot?.oneHitFields ?? []).map((field) => field.id));
+    // (one that Full Steel held at its full to the very end lets go all at once: a moment more, running out and thinning)
+    const going = [];
+    for (const [id, entry] of this.fields) {
+      if (given.has(id) || !entry.last || !(entry.left > 0.08)) continue;
+      const u = (this.clock - (entry.goingAt ??= this.clock)) / 0.42;
+      if (u < 1) going.push({ ...entry.last, radius: entry.last.radius * (1 + (entry.last.air ? 0.34 : 0.04) * u), left: entry.left * (1 - u) ** 1.6 });
+    }
+    for (const field of [...snapshot?.oneHitFields ?? [], ...going]) {
       // A Frost+Gale wake is a connected 3D ribbon, drawn separately by
       // OneHitLiveEffects from the authoritative polyline. Never turn it
       // into a floating sphere at the wave's original launch point.
       if(field.trail)continue;
-      const strength = fieldStrength(field, now);
+      const strength = field.left ?? fieldStrength(field, now);
       if (strength <= 0) continue;
       seen.add(field.id);
       let entry = this.fields.get(field.id);
@@ -914,6 +921,7 @@ export class DisasterElementEffects {
         if (!field.air&&field.tiers?.frost===2) entry.ice=this.#iceField(field);
         this.fields.set(field.id, entry);
       }
+      if (field.left === undefined) Object.assign(entry, { last: field, left: strength, goingAt: null });
       if(entry.rock)this.#poseRockField(entry.rock,field,strength,now);
       this.#skins(entry,field,strength,now);
       const p = field.position, floor = p.y + 0.03;
@@ -1014,7 +1022,9 @@ export class DisasterElementEffects {
       if(!entry.tinted){entry.tinted=true;if(tiers.frost)whirl.tint('frost',.5);if(tiers.fire)whirl.tint('fire',.4);}
       const r=field.radius;
       whirl.group.position.set(field.position.x,field.position.y-r*.8,field.position.z);
-      whirl.update({time:age*1.2,level:.75*strength*Math.min(1,age/.12),foot:r*.4,top:r*.95,height:r*1.6,bulge:.9,lean:.06});
+      // (as it wears off it opens out and slows, as a burst of air does)
+      const spent=1-strength;
+      whirl.update({time:age*1.2,level:.8*Math.sqrt(strength)*Math.min(1,age/.12),foot:r*(.4+.25*spent),top:r*(.95+.2*spent),height:r*1.6,bulge:.9,lean:.06+.1*spent});
       return;
     }
     entry.skins??=Object.fromEntries([['fire',tiers.fire===2],['frost',tiers.frost===2],['gale',tiers.gale>=1],['lightning',tiers.lightning===2]].filter(([,on])=>on).map(([look],i)=>[look,
@@ -1228,11 +1238,16 @@ export class DisasterElementEffects {
   // Full Fire's burning ground (the room's burn zones): flame standing on it, embers going up, smoke over it, all of
   // it dying down with what is left of the fire
   #stepFire(snapshot, now, dt) {
-    for (const zone of snapshot?.oneHitBurnZones ?? []) {
-      const strength = fieldStrength(zone, now);
+    const zones = snapshot?.oneHitBurnZones ?? [], burning = new Set(zones.map((zone) => zone.id));
+    // (fire in the air that was held at its full to the end goes out over a moment too)
+    const dying = Object.entries(this.fireAcc).filter(([id, entry]) => !burning.has(id) && entry.zone?.air && this.clock - entry.litAt < 0.4)
+      .map(([, entry]) => ({ ...entry.zone, left: entry.strength * (1 - (this.clock - entry.litAt) / 0.4) ** 1.4 }));
+    for (const zone of [...zones, ...dying]) {
+      const strength = zone.left ?? fieldStrength(zone, now);
       if (strength <= 0) continue;
       const entry = this.fireAcc[zone.id] ??= { flame: 0, ember: 0, smoke: 0, seen: 0 };
       entry.seen = this.clock;
+      if (zone.left === undefined) Object.assign(entry, { zone, strength, litAt: this.clock });
       const p = zone.position, floor = p.y + 0.03;
       const inside=()=>{
         if(zone.air)return insideAirBlast(zone);
@@ -1281,7 +1296,7 @@ export class DisasterElementEffects {
       const entry = this.fireAcc[id], gone = this.clock - entry.seen;
       // (put out before its time, it dies down rather than vanishing)
       if (gone > 0 && entry.fire) {
-        if (gone < 0.4) entry.fire.update({ age: entry.age += dt, ...entry.lit, left: Math.min(entry.lit.left, 0.16) * (1 - gone / 0.4) });
+        if (gone < 0.4) entry.fire.update({ age: entry.age += dt, ...entry.lit, left: Math.min(entry.lit.left, (entry.zone?.tiers?.steel ?? 0) >= 2 ? 1 : 0.16) * (1 - gone / 0.4) });
         else { entry.fire.dispose(); entry.fire = null; }
       }
       if (gone > 1) delete this.fireAcc[id];

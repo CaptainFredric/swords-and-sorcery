@@ -92,7 +92,7 @@ test('the lingering wake is genuinely volumetric; Fire widens it but not infinit
  const near=closestWakePoint(widened.trailPoints,{x:5,y:8,z:0});
  assert.equal(near.y,1);
  assert.equal(waveTrailEnabled({gale:2,frost:0}),false);
- for(const e of ['fire','lightning','steel'])assert.equal(waveTrailEnabled({gale:2,[e]:1}),true,e+' leaves a trail of its own');
+ for(const e of ['fire','lightning','steel'])assert.equal(waveTrailEnabled({gale:2,[e]:2}),false,e+' without Frost leaves none');
  assert.equal(waveTrailEnabled({gale:1,frost:2}),false);
  assert.equal(waveTrailEnabled({gale:2,frost:1}),true);
 });

@@ -82,3 +82,19 @@ export function fullSteelWakeExitOpacity(elapsed){
   const remain=Math.max(0,1-Math.max(0,elapsed)/FULL_STEEL_WAKE_EXIT_FADE_SEC);
   return remain*remain; // swift but not an abrupt single-frame disappearance
 }
+
+/** The elements of a trail are strands of one rope: each has its own share of the way round, they wind about each other as
+ * they go, and the whole of it runs on the way the blow went. `slot` of `n`; d: metres along. The angle is the tube's own
+ * (its V, in turns), so what is laid by it and what the tube's shader draws keep to the same strand. */
+export const STRAND=Object.freeze({pitch:5.4,run:4.6});
+export const STRANDS=Object.freeze(['gale','fire','frost','lightning','steel']);
+export const strandAngle=(slot,n,d,time)=>TAU*(slot/n+d/STRAND.pitch-time*STRAND.run/STRAND.pitch);
+/** One of `count` pieces of a strand running along it at `speed`: how far along it is now and how grown (0 at both ends,
+ * where it is taken up and where it runs out), or null while the trail does not reach so far. The room it runs round in is
+ * of a fixed length, so a trail still being drawn moves nothing that is already in it. */
+export function strandPiece(i,count,speed,long,time,jitter=0){
+  const span=24*Math.max(1,Math.ceil((long-.01)/24));
+  const d=((((i+jitter)/count*span+time*speed)%span)+span)%span;
+  if(d>=long)return null;
+  return {d,grown:Math.min(1,d/1.1)*Math.min(1,(long-d)/.7)};
+}

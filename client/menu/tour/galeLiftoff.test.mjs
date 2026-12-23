@@ -47,7 +47,7 @@ test('the spin: from standing, slowly, then faster, and faster still in the air;
   assert.equal(galeWind(G.liftoff), 1);
   assert.equal(galeWind(G.handover), 0, 'gone with him');
   // the Gale's own air and the Whirlwind's arms: the funnel is made of the Gale's wind (galeVolume.mjs)
-  assert.match(source('./tourProps.mjs'), /export function galeFunnel[\s\S]*windConeGeometry\(spread\)[\s\S]*createWindRibbonMaterial\(\)/);
+  assert.match(source('../../game/galeFunnel.mjs'), /export function galeFunnel[\s\S]*windConeGeometry\(spread\)[\s\S]*createWindRibbonMaterial\(\)/);
   assert.match(director, /this\.funnel \?\?= galeFunnel\(this\.scene\);/);
   assert.match(director, /this\.effects\.galeGather\(/);
 });
