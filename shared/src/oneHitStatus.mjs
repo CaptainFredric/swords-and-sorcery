@@ -27,6 +27,8 @@ export const ONE_HIT_FIELD = Object.freeze({
   conductStep: 0.15,       // a field passes on more Conduct only for this much deeper a contact than before
   shakenStep: 0.15,        // similarly, a newly entering knight gets only deeper Shaken, never infinite reapplications
   airSeconds: 1.15,       // a midair termination loses pressure much faster than broken ground
+  trailSeconds: 2.4,      // a trail in the air, counted from when the last of it is laid
+  trailPerElementSec: 0.25,
   airPerElementSec: 0.08, // still brief when fully infused: at most 1.55 seconds
 });
 
@@ -89,6 +91,11 @@ export function fieldSeconds(tiers = {}, rules = ONE_HIT_FIELD) {
 /** Short, free-floating residual pressure, never as long as damaged ground. */
 export function airFieldSeconds(tiers = {}, rules = ONE_HIT_FIELD) {
   return rules.airSeconds + rules.airPerElementSec * distinctElements(tiers);
+}
+
+/** The trail left in the air behind a wave or a lightning step: longer than a gust, shorter than broken ground. */
+export function trailSeconds(tiers = {}, rules = ONE_HIT_FIELD) {
+  return tiers.steel === 2 ? fieldSeconds(tiers) : rules.trailSeconds + rules.trailPerElementSec * distinctElements(tiers);
 }
 
 /** The grounded blow's reach for these stages: { radius, up, down } about where it landed. */

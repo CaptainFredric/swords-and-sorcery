@@ -875,10 +875,10 @@ test('aerial Steel: wave interrupts and resets cooldowns, with ground-only ruptu
   const terminal = room.events.find(e => e.type === 'oneHitImpact' && e.impactId === 'w');
   assert.equal(room.events.some(e=>e.type==='rupture'),Boolean(terminal.groundBlast),
     'only a ground detonation fractures real terrain');
-  assert.equal(room.oneHitFields.length, terminal.groundBlast ? 1 : 0, 'grounded endpoint alone makes a smaller Shaken field');
+  assert.equal(room.oneHitFields.filter(f=>!f.trail).length, terminal.groundBlast ? 1 : 0, 'grounded endpoint alone makes a smaller Shaken field');
   if(terminal.groundBlast){
     assert.equal(terminal.radius, 2.2);
-    assert.equal(room.oneHitFields[0].radius, terminal.radius);
+    assert.equal(room.oneHitFields.find(f=>!f.trail).radius, terminal.radius);
   }
 });
 

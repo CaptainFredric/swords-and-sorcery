@@ -1,14 +1,23 @@
-// Server/client shared 3D geometry for Full Gale + Frost's elemental wake.
+// Server/client shared 3D geometry for the Disaster's elemental trail. Two things leave one: Full Gale's wave, along its
+// flight, and Full Lightning's step, between the two places. It is made of whatever else the blow was infused with, and
+// alone neither leaves any.
 // A thin line, unlike an AoE sphere, has no ground projection and cannot
 // reach enemies on the floor when the wave passes high above them.
 export const ONE_HIT_WAKE=Object.freeze({
   baseRadius:.9,fireRadius:1.85,bodyRadius:.4,
   burnLick:2,burnInterval:.3,
 });
-export const galeFrostWakeEnabled=tiers=>(tiers?.gale??0)>=2&&(tiers?.frost??0)>=1;
-// Full Lightning + Full Frost: the knight goes from one place to the other as lightning does, and the air between
-// freezes behind them. It is the very same trail the Gale + Frost wave leaves (radius, statuses, once per enemy).
-export const frostStepTrailEnabled=tiers=>(tiers?.lightning??0)>=2&&(tiers?.frost??0)>=2;
+const withAnother=(tiers,carrier)=>(tiers?.[carrier]??0)>=2&&
+  ['fire','frost','gale','lightning','steel'].some(e=>e!==carrier&&(tiers[e]??0)>=1);
+export const waveTrailEnabled=tiers=>withAnother(tiers,'gale');
+export const stepTrailEnabled=tiers=>withAnother(tiers,'lightning');
+// Frost and Steel together set the trail hard: an enemy wades through it and a hostile spell all but stops in it. It is
+// never solid (nobody is shut in, and a dash still breaks through). How much of their pace each keeps, by the infusions
+// that went into it (2: both Half; 4: both Full).
+const WALL=Object.freeze({2:{pace:.5,spell:.5},3:{pace:.36,spell:.36},4:{pace:.22,spell:.22}});
+export const trailWall=tiers=>(tiers?.frost??0)>=1&&(tiers?.steel??0)>=1?WALL[Math.min(4,tiers.frost+tiers.steel)]:null;
+/** The pace a trail set hard leaves a knight wading in it (1: none has hold of them). */
+export const trailHoldScale=(hold,nowSec)=>hold&&nowSec<hold.until?hold.pace:1;
 export const galeFrostWakeRadius=tiers=>
   (tiers?.fire??0)>=1?ONE_HIT_WAKE.fireRadius:ONE_HIT_WAKE.baseRadius;
 const finite=p=>p&&[p.x,p.y,p.z].every(Number.isFinite);

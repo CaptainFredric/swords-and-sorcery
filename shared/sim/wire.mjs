@@ -499,6 +499,7 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
       ultimateKnight: p.ultimateKnight ? {selection:p.ultimateKnight.selection,
         behavior:p.ultimateKnight.behavior,stages:{...p.ultimateKnight.stages}}:null,
       oneHitFrostSlow: p.oneHitFrostSlow ? { ...p.oneHitFrostSlow } : null,
+      ...(p.oneHitTrailHold ? { oneHitTrailHold: { ...p.oneHitTrailHold } } : {}),
       oneHitFrozenUntil: p.oneHitFrozenUntil ?? -Infinity,
       ultimate: p.ultimate ?? null,
       ...(disasterWaves.has(p.id)?{oneHitWaveId:disasterWaves.get(p.id)}:{}),

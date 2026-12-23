@@ -1,0 +1,197 @@
+// Ground that has been struck hard: trenches torn along a rupture's fissures, and the shaken plates of a Disaster's own
+// patch. Presentation only. Which way each arm runs, how far, how fast and how long the ground stays torn are the room's
+// (shared/src/rupture.mjs, shared/src/oneHitStatus.mjs), and what is drawn lies where it says and goes when it says.
+import * as THREE from 'three';
+import { LAID_OVER, NOISE, raw } from '../worlds/fireKit.mjs';
+import { crackedFrostPattern, frostPatternHash } from './disasterFrostGeometry.mjs';
+
+const clamp01 = (v) => Math.max(0, Math.min(1, v));
+const smooth = (v) => { const t = clamp01(v); return t * t * (3 - 2 * t); };
+const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
+
+const STEP = 0.3;
+/** What burns at the bottom of a trench: a Sunder's embers, or the white heat Steel holds in the ground. */
+const HEAT = Object.freeze({ ember: { hot: 0xffd79a, glow: 0xff7a26 }, steel: { hot: 0xffffff, glow: 0xa9c6de } });
+/** How long torn ground takes to close once its time is up: at once when Steel was holding it open. */
+export const CLOSING = Object.freeze({ ember: 0.7, steel: 0.35 });
+
+// one arm's jagged way over the ground. Its jag is its own and the same every time: a slam on the same ground opens the
+// same crack again rather than smearing a new one beside it
+export function trenchPath(origin, fissure, index = 0) {
+  const across = { x: -fissure.dir.z, z: fissure.dir.x }, segments = Math.max(2, Math.round(fissure.length / STEP)), path = [];
+  let wander = 0, seed = 0x9e3779b9 ^ (index * 0x85ebca6b);
+  const jag = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 0x100000000; };
+  for (let k = 0; k <= segments; k += 1) {
+    if (k) wander = Math.max(-0.2, Math.min(0.2, wander + (jag() - 0.5) * 0.16));
+    const d = (k / segments) * fissure.length;
+    path.push({ d, x: origin.x + fissure.dir.x * d + across.x * wander, z: origin.z + fissure.dir.z * d + across.z * wander });
+  }
+  return { path, across };
+}
+// half the width of the split `d` metres along it: wide through the core, pinched to a hairline past it
+function halfSplit(d, core, length) {
+  if (d <= core) return 0.17 - 0.05 * (d / Math.max(core, 1e-6));
+  const thin = 0.034 - 0.018 * ((d - core) / Math.max(length - core, 1e-6));
+  return 0.12 + (thin - 0.12) * Math.min(1, (d - core) / 0.5);
+}
+
+let turf = null;
+// a flap of turf torn up along a trench: its hinge on the far side (x=1), its broken edge standing over the cut (x=0)
+function turfGeometry() {
+  if (turf) return turf;
+  const top = new THREE.Color(0x8a7860), cut = new THREE.Color(0x4a3a2a), at = [], paint = [];
+  const p = [[0, 1, -0.42], [0.12, 0.78, 0.5], [1, 0, 0.36], [1, 0, -0.5], [0.05, -0.15, -0.5], [0, -0.15, 0.46]];
+  for (const [a, b, c, colour] of [[0, 1, 2, top], [0, 2, 3, top], [0, 4, 5, cut], [0, 5, 1, cut], [0, 3, 4, cut], [1, 5, 2, cut]])
+    for (const i of [a, b, c]) { at.push(...p[i]); paint.push(colour.r, colour.g, colour.b); }
+  turf = new THREE.BufferGeometry();
+  turf.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+  turf.setAttribute('color', new THREE.Float32BufferAttribute(paint, 3));
+  turf.computeVertexNormals();
+  return turf;
+}
+const turfMaterial = () => new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.95, metalness: 0, side: THREE.DoubleSide });
+const place = new THREE.Object3D();
+
+function trenchMaterial(steel) {
+  const heat = HEAT[steel ? 'steel' : 'ember'];
+  return new THREE.ShaderMaterial({ ...LAID_OVER, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
+    uniforms: { head: { value: 0 }, time: { value: 0 }, left: { value: 1 }, warm: { value: 1 }, light: { value: 1 }, cHot: { value: raw(heat.hot) }, cGlow: { value: raw(heat.glow) } },
+    vertexShader: 'attribute vec4 aRun; attribute float aSide,aSeed; varying vec4 run; varying float side,seed; void main(){ run=aRun; side=aSide; seed=aSeed; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+    // run: metres along, half the split there, how far to each side it catches, 1 in the core and 0 beyond it
+    fragmentShader: `varying vec4 run; varying float side,seed; uniform float head,time,left,warm,light; uniform vec3 cHot,cGlow; ${NOISE}
+      void main(){
+        float d=run.x, open=smoothstep(0.,.55,head-d)*smoothstep(0.,.5,left); if(open<=0.) discard;
+        float a=abs(side), bank=side<0.?3.:11.;
+        float w=run.y*open*(.55+.9*vn(vec2(d*4.6,seed+bank)));
+        // earth turned out over the ground either side, in clods, thinning away unevenly
+        float reach=w+(.09+.30*vn(vec2(d*1.9,seed+bank+5.)))*mix(.35,1.,run.w)*open;
+        float clods=vn(vec2(d*7.,side*9.+seed)), soil=(1.-smoothstep(reach*.45,reach,a+.10*(clods-.5)))*.9;
+        vec3 earth=mix(vec3(.17,.12,.08),vec3(.36,.28,.20),clods);
+        // the cut: the far wall catches a little light, the bottom none
+        float pit=1.-smoothstep(w*.86,w,a), deep=1.-smoothstep(w*.25,w*.95,a);
+        vec3 wall=mix(side<0.?vec3(.30,.22,.15):vec3(.12,.085,.06),vec3(.02,.013,.01),deep);
+        float cover=max(soil,pit)*min(1.,left*1.6);
+        vec3 c=mix(earth,wall,pit)*cover;
+        // a pulse runs out along the bottom of it, over and over, for as long as it is held open
+        float beat=pow(.5+.5*cos(d*1.7-time*6.2+seed*.3),5.), lit=(.38+.95*beat)*warm*light*open*left;
+        float seam=exp(-a*a/max(w*w*.16,1e-5))*mix(.12,1.,run.w);
+        float spill=pow(max(0.,1.-a/run.z),2.2)*(.05+.17*beat)*mix(.35,1.,run.w)*warm*light*open*left*smoothstep(.2,.9,d);
+        c+=mix(cGlow,cHot,seam*seam*.8)*seam*lit+cGlow*spill;
+        gl_FragColor=vec4(c,cover); if(gl_FragColor.a<.004&&dot(c,c)<1e-5) discard;
+      }`,
+  });
+}
+
+/**
+ * A rupture's fissures, as one drawing: every arm a trench that opens behind its running head. fissures: [{ dir, length,
+ * core }]; lastsSec: how long they stay torn once the last has stopped; steel: Steel's heat in them rather than embers,
+ * held (at full until the end, then shut quickly) when `held`.
+ */
+export class Trenches {
+  constructor(origin, fissures, { speed = 8.5, lastsSec = 2.5, width = 0.55, trailWidth = 0.4, steel = false, held = false, density = 1 } = {}) {
+    this.group = new THREE.Group(); this.group.name = 'trenches torn along a rupture';
+    this.speed = speed; this.held = held; this.longest = Math.max(...fissures.map((f) => f.length), 0);
+    this.activeSec = this.longest / speed + lastsSec; this.closing = CLOSING[steel ? 'steel' : 'ember']; this.life = this.activeSec + this.closing;
+    const at = [], run = [], side = [], seeds = [], index = [], lips = [];
+    fissures.forEach((fissure, n) => {
+      const core = Math.min(fissure.length, fissure.core ?? fissure.length), { path, across } = trenchPath(origin, fissure, n), first = at.length / 3;
+      path.forEach((p, k) => {
+        const half = halfSplit(p.d, core, fissure.length), inCore = clamp01(1 - (p.d - core) / 0.6), catches = width * inCore + trailWidth * (1 - inCore);
+        for (const s of [-1, 0, 1]) {
+          const w = s * Math.max(catches, half + 0.42);
+          at.push(p.x + across.x * w, origin.y + 0.02 + 0.0015 * n, p.z + across.z * w);
+          run.push(p.d, half, catches, inCore); side.push(w); seeds.push(n * 7.3 + 1);
+        }
+        if (!k) return;
+        const b = first + k * 3, a = b - 3;
+        for (const j of [0, 1]) index.push(a + j, b + j, b + j + 1, a + j, b + j + 1, a + j + 1);
+      });
+      // turf standing along both lips: close and tall through the core, a few scraps along the crack beyond it
+      for (let d = 0.55, i = 0; d < fissure.length - 0.1; i += 1) {
+        const inCore = d < core, k = n * 131 + i, p = path[Math.min(path.length - 1, Math.round(d / fissure.length * (path.length - 1)))];
+        for (const s of [-1, 1]) {
+          const r = hash(k * 2 + s); if (r > (inCore ? 0.86 : 0.5) * density) continue;
+          const off = halfSplit(d, core, fissure.length) * (0.8 + 0.3 * hash(k + 5 * s));
+          lips.push({ d, x: p.x + across.x * off * s, z: p.z + across.z * off * s, yaw: Math.atan2(-across.z * s, across.x * s) + (hash(k + s) - 0.5) * 0.7,
+            out: (inCore ? 0.3 : 0.14) * (0.7 + 0.7 * hash(k + 9 * s)), tall: (inCore ? 0.19 : 0.07) * (0.5 + 0.9 * hash(k + 13 * s)), long: (inCore ? 0.42 : 0.26) * (0.7 + 0.6 * hash(k + 17 * s)) });
+        }
+        d += inCore ? 0.32 : 0.55;
+      }
+    });
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3)); g.setAttribute('aRun', new THREE.Float32BufferAttribute(run, 4));
+    g.setAttribute('aSide', new THREE.Float32BufferAttribute(side, 1)); g.setAttribute('aSeed', new THREE.Float32BufferAttribute(seeds, 1)); g.setIndex(index);
+    this.cut = new THREE.Mesh(g, trenchMaterial(steel)); this.cut.name = 'the cut and the earth turned out of it'; this.cut.renderOrder = 2; this.cut.frustumCulled = false;
+    this.lips = lips; this.y = origin.y; this.turf = new THREE.InstancedMesh(turfGeometry(), turfMaterial(), Math.max(1, lips.length));
+    this.turf.name = 'turf heaved up along it'; this.turf.frustumCulled = false; this.turf.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.group.add(this.cut, this.turf); this.update(0);
+  }
+  /** age: seconds since the ground was struck; light: how much of its glow it keeps (another rupture may take it over). */
+  update(age, light = 1) {
+    const left = clamp01(1 - (age - this.activeSec) / this.closing), head = age * this.speed, u = this.cut.material.uniforms;
+    u.head.value = head; u.time.value = age; u.left.value = left; u.light.value = light;
+    u.warm.value = this.held ? 1 : 1 - 0.55 * clamp01(age / this.activeSec);
+    this.lips.forEach((lip, i) => {
+      // up with a jolt as the head goes by, then settled, shaken a little by every pulse, and down as it closes
+      const since = age - lip.d / this.speed, up = since <= 0 ? 0 : smooth(since / 0.09) * (1 + 0.7 * Math.exp(-since * 7) * Math.sin(since * 26));
+      const beat = Math.pow(0.5 + 0.5 * Math.cos(lip.d * 1.7 - age * 6.2), 5) * (this.held ? 0.3 : 0.14), rise = Math.max(0, up) * (1 + beat) * smooth(left);
+      place.position.set(lip.x, this.y, lip.z); place.rotation.set(0, lip.yaw, 0);
+      place.scale.set(lip.out, Math.max(1e-4, lip.tall * rise), rise > 0 ? lip.long : 1e-4); place.updateMatrix(); this.turf.setMatrixAt(i, place.matrix);
+    });
+    this.turf.instanceMatrix.needsUpdate = true;
+  }
+  dispose() { this.group.removeFromParent(); this.cut.geometry.dispose(); this.cut.material.dispose(); this.turf.material.dispose(); this.turf.dispose(); }
+}
+
+/**
+ * The patch a Disaster leaves: the ground broken into plates that rock and shiver on nothing, dished toward the blow and
+ * heaved up in a ragged rim exactly where the patch ends. It is still level to stand on: only the look of it moves.
+ * warp(x, z): the round patch bent to the room's own footprint.
+ */
+export class BrokenPlates {
+  constructor({ radius, id = 'ground', count = 46, warp = (x, z) => ({ x, z }) }) {
+    const { plates } = crackedFrostPattern(radius, id, count), at = [], paint = [], hub = [], kick = [], tones = [0x8b7a63, 0x7b6a54, 0x94836c, 0x6d5d49, 0x827159], tone = new THREE.Color();
+    const seed0 = frostPatternHash(id) % 977;
+    plates.forEach((plate, n) => {
+      const middle = warp(plate.center.x, plate.center.z), rim = plate.vertices.map((v) => warp(v.x, v.z)), seed = hash(n + seed0), out = plate.radial;
+      const put = (p, y, dark) => { tone.setHex(tones[plate.tint % 5]).multiplyScalar(dark); at.push(p.x, y, p.z); paint.push(tone.r, tone.g, tone.b); hub.push(middle.x, middle.z); kick.push(seed, out); };
+      rim.forEach((a, i) => {
+        const b = rim[(i + 1) % rim.length];
+        put(a, -0.11, 0.3); put(b, -0.11, 0.3); put(b, 0, 0.42); put(a, -0.11, 0.3); put(b, 0, 0.42); put(a, 0, 0.42);
+      });
+      rim.forEach((a, i) => { const b = rim[(i + 1) % rim.length]; put(middle, 0, 1); put(b, 0, 0.94); put(a, 0, 0.94); });
+    });
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(paint, 3));
+    g.setAttribute('aHub', new THREE.Float32BufferAttribute(hub, 2)); g.setAttribute('aKick', new THREE.Float32BufferAttribute(kick, 2)); g.computeVertexNormals();
+    this.uniforms = { uTime: { value: 0 }, uShake: { value: 1 }, uHeave: { value: 0 } };
+    const material = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1, metalness: 0, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    material.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, this.uniforms);
+      shader.vertexShader = `attribute vec2 aHub,aKick; uniform float uTime,uShake,uHeave;\n${shader.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
+        { vec2 off=position.xz-aHub, away=normalize(aHub+vec2(1e-4)); float s=aKick.x*6.2832, rim=aKick.y*aKick.y*aKick.y;
+          // each leans its own way, the outer ones up and back from the blow; and none of them is quite still
+          vec2 lean=vec2(cos(s*3.),sin(s*3.))*.07-away*rim*(.16+.42*aKick.x);
+          lean+=vec2(sin(uTime*(17.+5.*aKick.x)+s),cos(uTime*(21.-6.*aKick.x)+s*2.))*.055*uShake;
+          transformed.y+=.045+uHeave*(rim*(.08+.17*aKick.x)-dot(off,lean)+(.012+.03*aKick.x)*uShake*sin(uTime*(13.+9.*aKick.x)+s*4.)); }`);
+    };
+    material.customProgramCacheKey = () => 'broken-plates';
+    this.mesh = new THREE.Mesh(g, material); this.mesh.name = 'shaken-ground-plates'; this.mesh.frustumCulled = false; this.mesh.renderOrder = -1;
+  }
+  /** age: seconds since the blow; strength: what is left of the patch (the room's own figure). */
+  update(age, strength) {
+    this.uniforms.uTime.value = age; this.uniforms.uHeave.value = smooth(age / 0.1) * (1 + 0.8 * Math.exp(-age * 6) * Math.cos(age * 20)) * Math.sqrt(strength);
+    // shaking hard from the blow, then in tremors that come and go and weaken with the patch
+    this.uniforms.uShake.value = strength * (0.35 + 0.9 * Math.exp(-age * 2.4) + 0.4 * Math.max(0, Math.sin(age * 5.1)) ** 3);
+    this.mesh.material.opacity = 0.86 * Math.min(1, strength * 2.2);
+  }
+  dispose() { this.mesh.removeFromParent(); this.mesh.geometry.dispose(); this.mesh.material.dispose(); }
+}
+
+/** One of each, never seen, so the first blow of a match does not stop to build their shaders. */
+export function warmBrokenGround() {
+  const group = new THREE.Group(), arm = [{ dir: { x: 1, z: 0 }, length: 1, core: 0.7 }];
+  const parts = [new Trenches({ x: 0, y: 0, z: 0 }, arm), new BrokenPlates({ radius: 1, count: 12 })];
+  group.add(parts[0].group, parts[1].mesh);
+  return { group, dispose: () => { for (const part of parts) part.dispose(); } };
+}

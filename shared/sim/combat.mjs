@@ -32,7 +32,7 @@ import { STAGGER, addStagger, drainStagger, freshStagger, staggerShove } from '.
 import { PROWESS, gainProwess, prowessForDamage } from '../src/prowess.mjs';
 import {valkyrieFlameExposure} from './valkyrieFlames.mjs';
 import { lineOfConductDamage, lineOfConductReach, lineOfConductAffliction, ONE_HIT_RULES } from '../src/oneHitOfWondersRules.mjs';
-import { ONE_HIT_WAKE, galeFrostWakeEnabled, frostStepTrailEnabled, galeFrostWakeRadius, closestWakePoint } from '../src/oneHitTrail.mjs';
+import { ONE_HIT_WAKE, waveTrailEnabled, stepTrailEnabled, trailWall, trailHoldScale, galeFrostWakeRadius, closestWakePoint } from '../src/oneHitTrail.mjs';
 import { ONE_HIT_BASE_DAMAGE, ONE_HIT_GROUND_RADIUS, ONE_HIT_AERIAL_DURATION,
   oneHitDamage, oneHitForm, oneHitCommit, oneHitBacklashRemaining, applyOneHitShaken,
   shakenSprintFactor, creditOneHitEncounter, elementForSpell, normalizeInfusions,
@@ -41,7 +41,7 @@ import { ONE_HIT_FIELD, ONE_HIT_BLUSTER, ONE_HIT_STEEL, ONE_HIT_CHARGE_AURA, fie
   burnZoneLick, fieldFrostDepth, mergeFrostSlow, frostSlowScale, directConduct, mergeConduct, fieldConduct,
   blusterSeverity, blusteredFacing, galeFieldBluster, steelFractureRules, ONE_HIT_REACH, ONE_HIT_FROST_LINGER_SEC, fieldSeconds, groundReach,
   fireGaleShove, groundFootprintRadius, groundFootprintContains,
-  directionalBlastRadius, terminalBlastRadius, terminalBlastContains, airFieldSeconds } from '../src/oneHitStatus.mjs';
+  directionalBlastRadius, terminalBlastRadius, terminalBlastContains, airFieldSeconds, trailSeconds } from '../src/oneHitStatus.mjs';
 import {
   ULTIMATES, ULTIMATE_PRESS_KEPT_SEC, chivalryParries, dizzy, parryFacing, payAutomaticParry, stepVortexEmphasis, sundering, ultimateFor, ultimateStartup, ultimateWhirl, vortexEmphasisWanted, vortexTune, vortexing,
 } from '../src/ultimates.mjs';
@@ -285,6 +285,7 @@ function resetAtSpawn(player, spawn, nowSec, room) {
   player.shaken = null;
   player.electricalBacklash = null;
   player.oneHitFrostSlow = null;
+  player.oneHitTrailHold = null;
   player.blustered = null;
   player.oneHitField = null;
   player.oneHitFrozenUntil = -Infinity;
@@ -2564,13 +2565,14 @@ function stepAfflictions(room, player, nowSec) {
   }
   if (player.chill && nowSec >= player.chill.until) player.chill = null;
   if (player.oneHitFrostSlow && nowSec >= player.oneHitFrostSlow.until) player.oneHitFrostSlow = null;
+  if (player.oneHitTrailHold && nowSec >= player.oneHitTrailHold.until) player.oneHitTrailHold = null;
   if (player.shaken && nowSec >= player.shaken.at + 3) player.shaken = null;
   if (player.electricalBacklash && oneHitBacklashRemaining(player.electricalBacklash, nowSec) <= 0)
     player.electricalBacklash = null;
   if (player.blustered && blusterSeverity(player.blustered, nowSec) <= 0) player.blustered = null;
   // (a Restless Day siege ladder on the shoulder slows its carrier too: the scale is composed here, every tick, so
   // the carry rule must be part of it or it is lost: client prediction already applies it)
-  player.speedScale = chillScale(player.chill, nowSec) * frostSlowScale(player.oneHitFrostSlow, nowSec)
+  player.speedScale = chillScale(player.chill, nowSec) * frostSlowScale(player.oneHitFrostSlow, nowSec) * trailHoldScale(player.oneHitTrailHold, nowSec)
     * (player.restlessCarrying ? RESTLESS_DAY_RULES.carrySpeed : 1) * shieldGait(player).pace;
 }
 
@@ -2610,10 +2612,11 @@ function stepProjectiles(room, dt, nowSec, world, { filterOwnerId = null } = {})
     if (atten.damageScale < 1) {
       projectile.dragOonDamageScale = Math.min(projectile.dragOonDamageScale ?? 1, atten.damageScale);
     }
-    const after = atten.speedScale < 1 ? {
-      x: before.x + projectile.velocity.x * dt * atten.speedScale,
-      y: before.y + projectile.velocity.y * dt * atten.speedScale,
-      z: before.z + projectile.velocity.z * dt * atten.speedScale,
+    const pace = Math.min(atten.speedScale, trailSpellPace(room, projectile, before, rawAfter, nowSec));
+    const after = pace < 1 ? {
+      x: before.x + projectile.velocity.x * dt * pace,
+      y: before.y + projectile.velocity.y * dt * pace,
+      z: before.z + projectile.velocity.z * dt * pace,
     } : rawAfter;
     const hits = [];
     const a=[before.x,before.y,before.z],b=[after.x,after.y,after.z];
@@ -3076,6 +3079,8 @@ function stepOneHitFields(room,dt,nowSec,world) {
           oneHitAfflict(room,owner,player,field.tiers,nowSec,{
             shaken:Math.max(.4,strength*contact),direct:true});
         }
+        const wall=trailWall(field.tiers);
+        if(wall&&!(player.oneHitTrailHold?.pace<wall.pace))player.oneHitTrailHold={until:nowSec+TRAIL_HOLD_SEC,pace:wall.pace};
         if(field.tiers.fire===2){
           field.trailBurnNext??={};
           const next=field.trailBurnNext[player.id]??nowSec+ONE_HIT_WAKE.burnInterval;
@@ -3134,6 +3139,8 @@ function stepOneHitFields(room,dt,nowSec,world) {
 // Half Gale's defensive wind: while the attack is being prepared (and through an aerial form's own vortex), a
 // hostile spell flying in at the knight is turned off its line, once, by this wind. It stays its caster's spell and
 // flies on; the wind is over when the preparation is. Nothing is turned during a held Full Lightning aim's long wait.
+// (how long a trail set hard keeps its hold after the last touch of it: a tick or two, or its edge would flicker)
+const TRAIL_HOLD_SEC=.12;
 const ONE_HIT_WIND={radius:2.6,outward:.45};
 function oneHitDefensiveWind(room,player,nowSec) {
   const state=player.ultimateState;
@@ -3550,7 +3557,6 @@ function oneHitMachineWaveContact(room,caster,from,to,nowSec) {
   return { t: hit.t, point: { x: from.x + (to.x - from.x) * hit.t, y: from.y + (to.y - from.y) * hit.t, z: from.z + (to.z - from.z) * hit.t } };
 }
 
-const trailSeconds=tiers=>tiers.steel===2?fieldSeconds(tiers):airFieldSeconds(tiers);
 function oneHitLayTrail(room,id,{ownerId,tiers,direction},from,nowSec){
   const field={id,ownerId,trail:true,air:true,
     position:{...from},direction:{...direction},radius:galeFrostWakeRadius(tiers),
@@ -3561,6 +3567,16 @@ function oneHitLayTrail(room,id,{ownerId,tiers,direction},from,nowSec){
   return field;
 }
 // whoever the blow itself struck already carries everything the trail would give them
+// How much of its speed a hostile spell keeps on its way through a trail set hard by Frost and Steel (1: none in its way).
+function trailSpellPace(room,projectile,from,to,nowSec){
+  let pace=1;
+  for(const field of room.oneHitFields??[]){
+    const wall=field.trail&&nowSec<field.until?trailWall(field.tiers):null;
+    if(!wall||projectile.ownerId===field.ownerId||areAllies(room,projectile.ownerId,field.ownerId))continue;
+    if([from,oneHitAlong(from,to,.5),to].some(p=>closestWakePoint(field.trailPoints,p)?.distance<=field.radius))pace=Math.min(pace,wall.spell);
+  }
+  return pace;
+}
 function trailHasMet(field,hitIds){
   for(const hitId of hitIds??[]){
     field.trailTouched[hitId]=true;
@@ -3568,18 +3584,18 @@ function trailHasMet(field,hitIds){
     field.conducted[hitId]=1;
   }
 }
-// Full Lightning + Full Frost: the same trail, left between where the knight was and where they are now.
+// Full Lightning with any other element: the same trail, left between where the knight was and where they are now.
 function oneHitStepTrail(room,player,tiers,{from,to},hitIds,nowSec){
   const chest=p=>({x:p.x,y:p.y+1,z:p.z}),a=chest(from),b=chest(to);
   const length=Math.hypot(b.x-a.x,b.y-a.y,b.z-a.z);
-  if(!frostStepTrailEnabled(tiers)||length<.5)return;
+  if(!stepTrailEnabled(tiers)||length<.5)return;
   const field=oneHitLayTrail(room,'oh-step:'+player.id+':'+nowSec+':wake',{ownerId:player.id,tiers,
     direction:{x:(b.x-a.x)/length,y:(b.y-a.y)/length,z:(b.z-a.z)/length}},a,nowSec);
   field.trailPoints.push(b);
   trailHasMet(field,hitIds);
 }
 function oneHitWakeAppend(room,wave,from,to,nowSec){
-  if(!galeFrostWakeEnabled(wave.tiers))return;
+  if(!waveTrailEnabled(wave.tiers))return;
   const id=wave.id+':wake';
   let field=room.oneHitFields?.find(f=>f.id===id);
   const duration=trailSeconds(wave.tiers);
@@ -4181,10 +4197,14 @@ function groundStrike(room, player, strikeIndex, met, nowSec, world, { through =
   const fissures = planRupture(world, point, { x: f.x, z: f.z }, rules);
   room.events.push({ type: 'groundStrike', playerId: player.id, strikeIndex, point, ...(through ? { through } : {}), ...(oneHit ? { oneHit } : {}), at: nowSec });
   if (!fissures.length) return;
-  const rupture = { id: `r${++ruptureCounter}`, ownerId: player.id, origin: point, fissures, bornAt: nowSec, reached: 0, caught: [], ...(through ? { through } : {}), ...(oneHit ? { oneHit } : {}) };
+  // (Full Steel holds the ground open exactly as long as it holds the field it broke)
+  const running = Math.max(...fissures.map((fissure) => fissure.length)) / RUPTURE.speed;
+  const lastsSec = oneHit?.steel === 2 ? Math.max(RUPTURE.lastsSec, fieldSeconds(oneHit.tiers) - running) : RUPTURE.lastsSec;
+  const rupture = { lastsSec, id: `r${++ruptureCounter}`, ownerId: player.id, origin: point, fissures, bornAt: nowSec, reached: 0, caught: [], ...(through ? { through } : {}), ...(oneHit ? { oneHit } : {}) };
   (room.ruptures ??= []).push(rupture);
   room.events.push({
     type: 'rupture', id: rupture.id, ownerId: player.id, origin: point, speed: RUPTURE.speed,
+    ...(lastsSec === RUPTURE.lastsSec ? {} : { lastsSec }),
     fissures: fissures.map((fissure) => ({ dir: fissure.dir, length: fissure.length, core: fissure.core })),
     ...(oneHit?.steel||oneHit?.terminalGale ?
       { radial:true,steel:oneHit.steel??0,
@@ -4228,7 +4248,7 @@ function stepRuptures(room, nowSec) {
     rupture.reached = reached;
     // its fissures have stopped: the ground stays torn a while (markTornGround), then it is only ground again
     if (reached >= longest - 1e-9) rupture.stoppedAt ??= nowSec;
-    if (rupture.stoppedAt !== undefined && nowSec >= rupture.stoppedAt + RUPTURE.lastsSec) room.ruptures.splice(room.ruptures.indexOf(rupture), 1);
+    if (rupture.stoppedAt !== undefined && nowSec >= rupture.stoppedAt + (rupture.lastsSec ?? RUPTURE.lastsSec)) room.ruptures.splice(room.ruptures.indexOf(rupture), 1);
   }
 }
 

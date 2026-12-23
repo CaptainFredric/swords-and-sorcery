@@ -618,6 +618,7 @@ export function resetSiegeBladesRound(room, nowSec) {
     player.shaken = null;
     player.electricalBacklash = null;
     player.oneHitFrostSlow = null;
+    player.oneHitTrailHold = null;
     player.blustered = null;
     player.oneHitField = null;
     player.oneHitInfusions = { fire: 0, frost: 0, gale: 0, lightning: 0, steel: 0 };

@@ -97,6 +97,7 @@ import { ULTIMATES, ultimateFor, ultimateStartup, ultimateWhirl, vortexAngle, vo
 import { PROWESS } from '../../shared/src/prowess.mjs';
 import { oneHitGlide,oneHitChargingLightning,oneHitChargeIntent } from '../../shared/src/oneHitInfusions.mjs';
 import { frostSlowScale } from '../../shared/src/oneHitStatus.mjs';
+import { trailHoldScale } from '../../shared/src/oneHitTrail.mjs';
 import { PRACTICE_RECAST, recordUse } from '../../shared/src/practiceRecast.mjs';
 import { STAGGER } from '../../shared/src/stagger.mjs';
 import { RUPTURE } from '../../shared/src/rupture.mjs';
@@ -2453,7 +2454,7 @@ export class GameRuntime {
         }
       }
       if (event.type === 'rupture') {
-        this.effects.rupture(event.origin, event.fissures, { speed: event.speed, lastsSec: RUPTURE.lastsSec, width: RUPTURE.width, trailWidth: RUPTURE.trailWidth });
+        this.effects.rupture(event.origin, event.fissures, { speed: event.speed, lastsSec: event.lastsSec ?? RUPTURE.lastsSec, width: RUPTURE.width, trailWidth: RUPTURE.trailWidth, steel: event.steel ?? 0 });
         const runs = Math.max(...event.fissures.map((fissure) => fissure.length)) / event.speed;
         const cores = Math.max(...event.fissures.map((fissure) => fissure.core ?? fissure.length)) / event.speed;
         this.#play(ruptureRunRecipe(Math.random, { seconds: runs, coreSeconds: cores }), event.origin, 0.85);
@@ -5283,7 +5284,7 @@ export class GameRuntime {
       const fallSpeed = -this.localState.velocity.y;
       // a chill slows my own steps exactly as the server slows them (it thaws on the same clock)
       this.localState.speedScale = (this.localAuth?.restlessCarrying?.length?0.65:1)*chillScale(this.localAuth.chill, serverNow)
-        *frostSlowScale(this.localAuth.oneHitFrostSlow, serverNow)*shieldGait({ ...this.localAuth, guarding: this.weapon.guard }).pace; // (a Disaster's frost, as deep as the room says it is)
+        *frostSlowScale(this.localAuth.oneHitFrostSlow, serverNow)*trailHoldScale(this.localAuth.oneHitTrailHold, serverNow)*shieldGait({ ...this.localAuth, guarding: this.weapon.guard }).pace; // (a Disaster's frost, as deep as the room says it is)
       // (a Steel dash under way: where it sets off from this step, to see whom it meets)
       const ramFrom = this.localRam?.armed && serverNow < (this.localState.dashUntil ?? -Infinity) ? { ...this.localState.position } : null;
       if (this.latestSnapshot?.objective) {
