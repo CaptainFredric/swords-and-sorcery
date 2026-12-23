@@ -97,7 +97,10 @@ test('1. Castle Chronicles: all 13 affliction descriptions match approved wordin
     tornGround: 'The ground beneath you has been torn asunder. You cannot sprint until you find firmer footing.',
     rupture: 'Every wound you suffer here also diminishes your Guard Stamina. The ruptured ground affords you little respite, delaying your recovery from Shaken.',
   };
-  assert.deepEqual(Object.keys(AFFLICTIONS).sort(), Object.keys(expected).sort());
+  // Medescision's two healing entries came later (Dec 23) and are held to being there, not to a wording
+  const healing = ['medicine', 'underTreatment'];
+  assert.deepEqual(Object.keys(AFFLICTIONS).sort(), [...Object.keys(expected), ...healing].sort());
+  for (const id of healing) assert.ok(AFFLICTIONS[id].description?.length > 20, `${id} is described`);
   for (const [id, text] of Object.entries(expected)) {
     assert.equal(AFFLICTIONS[id].description, text, `${id} description must match approved wording`);
   }

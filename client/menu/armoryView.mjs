@@ -80,7 +80,7 @@ const SPELL_WORDS = Object.freeze({
   pavise: {
     line: 'A shield the size of a door, carried on your back. Guard brings it round to cover nearly all of you. The spell key sets it down as cover for anyone, and takes it up again. Too heavy to Sprint with.',
     facts: () => `${SHIELDS.pavise.health} health · covers allies when set down · gauntlet key Sheathes it in Steel · no Sprint`,
-    lore: 'Most knights leave the wall behind when they leave the castle.',
+    lore: 'Despite being shown the door many times, it had never occurred to the Spellblade to just take it.',
   },
 });
 
@@ -119,7 +119,7 @@ export const ARMORY_SUMMARIES = Object.freeze({
   gale:'Shove foes, bend projectiles, or launch yourself with wind.',
   steel:'Harden your armor and turn your Dash into a battering ram.',
   line_of_conduct:'Strike with lightning; leave a conductive line in its wake.',
-  heater:'Raise it, bash with it, throw it, ride it. It breaks before you do.',
+  heater:'Raise it, bash with it, ride it, throw it. Then fetch it. Until then: fists.',
   pavise:'Carry a wall. Set it down and stand behind it.',
   sunder:'Turn sword strikes into earth-shattering slams that break through Guard.',
   vortex:'Become a whirling storm of steel and flame. Favor either as you fight.',

@@ -46,7 +46,7 @@ test('all established recording keys survive the full route and generated plan m
     'frolic-fields', 'remembering-move', 'constitution-strange', 'not-strange', 'not-fallen',
     'thank-noticing',
     'rival-over-there', 'scorch-mark',
-    'scratch-taunt', 'scratch-forget', 'scratch-yes', 'scratch-truth', 'scratch-predicted',
+    'scratch-taunt', 'scratch-forget', 'scratch-yes', 'scratch-truth', 'scratch-predicted', 'cease-singeing',
     'clash-simultaneous', 'clash-peculiar', 'clash-agreed',
     'bridge-senses-failure', 'hence-i-crossed', 'permission-stop', 'no-longer-ruin', 'permission-no', 'then-no',
     'burn-subsided', 'reforged', 'not-too-many', 'fight-yourself', 'already-told', 'feelings-health',

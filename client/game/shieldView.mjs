@@ -128,6 +128,8 @@ export function throwPose(age) {
 
 const mix = (a, b, t) => a + (b - a) * t;
 const FIELDS = ['right', 'up', 'ahead', 'left', 'back'];
+// slung on his back, his hand wanted elsewhere (menus only: in a fight the hand has the shield or a spell, never both)
+const SLUNG = Object.freeze({ right: 0, up: 1.08, ahead: -0.42, left: 180, back: 4 });
 
 /**
  * A knight's own shield, held. Its placement eases from one hold to the next; `holds` (first person) puts it where the
@@ -158,19 +160,20 @@ export class HeldShield {
     this.hold ??= { ...want };
     for (const f of FIELDS) this.hold[f] = mix(this.hold[f], want[f], k);
     // the pavise comes round his left side from his back, never through him
-    const round = SHIELDS[shield.kind].heavy && !this.holds ? Math.sin(Math.min(180, Math.max(0, this.hold.left)) * DEG) : 0;
+    const round = (SHIELDS[shield.kind].heavy || this.hold.left > 60) && !this.holds ? Math.sin(Math.min(180, Math.max(0, this.hold.left)) * DEG) : 0;
     const g = this.body.group;
     g.position.set(this.hold.right - 0.62 * round, this.hold.up, -this.hold.ahead);
     // (underfoot it points the way it is going, whichever way he is turned on it)
     g.rotation.set(this.hold.back * DEG, this.hold.left * DEG + turned, 0, 'YXZ');
     g.updateMatrix();
     this.body.look({ health: shield.health / SHIELDS[shield.kind].health, steel: steelStrength(shield.steel, now), struck: Number.isFinite(this.struckAt) ? now - this.struckAt : null });
-    const arm = SHIELDS[shield.kind].heavy ? Math.max(0, 1 - this.hold.left / 90) : how === 'slide' ? 0 : 1;
+    const arm = SHIELDS[shield.kind].heavy || how === 'slung' ? Math.max(0, 1 - this.hold.left / 90) : how === 'slide' ? 0 : 1;
     this.arm = mix(this.arm ?? arm, arm, dt > 0 ? 1 - Math.exp(-dt * 18) : 1);
     return this.arm * reachReady > 0.01 ? this.grip(this.arm * reachReady) : null;
   }
 
   #want(kind, stance, crouched, pitch) {
+    if (stance === 'slung' && !SHIELDS[kind].heavy) return SLUNG;
     const own = this.holds?.[kind];
     return own ? own[stance] ?? own.low : shieldHold(kind, stance, { crouched, pitch });
   }

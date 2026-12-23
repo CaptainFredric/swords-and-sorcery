@@ -31,7 +31,7 @@ const between = (t, a, b) => clamp01((t - a) / (b - a));
 const idle = (t) => ({ clip: 'Idle', time: t, loop: true });
 
 // a knight of the range, stood in the showcase's frame. behind: he comes from the other end of the line.
-function rival(sheet, { behind = false } = {}) {
+export function rival(sheet, { behind = false } = {}) {
   const spin = RANGE_TURN + (behind ? 0 : Math.PI);
   const turned = ({ x, z }) => ({ x: x * Math.cos(spin) + z * Math.sin(spin), z: -x * Math.sin(spin) + z * Math.cos(spin) });
   const play = knight(sheet);
@@ -42,6 +42,7 @@ function rival(sheet, { behind = false } = {}) {
       ...pose, ...turned(pose), heading: pose.heading + spin,
       death: pose.death ? { ...pose.death, push: turned(pose.death.push) } : null,
       reactions: pose.reactions.map((r) => ({ ...r, push: turned(r.push) })),
+      ...(sheet.gestures ? { gestures: sheet.gestures(t) } : {}),
     };
   };
 }

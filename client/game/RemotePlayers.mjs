@@ -39,11 +39,12 @@ import { disasterBodyTurn, disasterHolding } from './oneHitCamera.mjs';
 import { DISASTER_CLIPS, fireDanceTurns, whiteFlagDefeat, whiteFlagFoe } from './spellbladeAnimationPlan.mjs';
 import { steelStrength } from '../../shared/src/steel.mjs';
 import { POSTURES } from '../../shared/src/body.mjs';
-import { jabTurns } from './gauntletJab.mjs';
+import { fistPose, fistTurns, jabTurns } from './gauntletJab.mjs';
 import { easeSpellHand, spellHandTurns } from './spellHand.mjs';
 import { airLegs, dashLean, dashWay, FLIP, flipBegun, flipBody } from './aerialBody.mjs';
 import { tuckTurns } from './spellbladeEmotes.mjs';
 import { drawn, GestureLayer, isBrushImpact } from './spellbladeGestures.mjs';
+import { ReversedGrip } from './looseSword.mjs';
 import { SecondaryMotion, recoilTurns } from './spellbladeSecondary.mjs';
 import { RIPOSTE_BRACE_SEC, RIPOSTE_RECENT_GUARD_SEC, riposteBraceBlade } from './riposteBracePresentation.mjs';
 
@@ -605,7 +606,7 @@ export class RemotePlayers {
 
   /** Current animated sorcery socket, including the interpolated cast pose. */
   palmPosition(id, target = new THREE.Vector3()) {
-    const palm = this.rigs.get(id)?.visualInstance?.sockets?.sorcery;
+    const palm = this.#shellOf(id)?.visualInstance?.sockets?.sorcery;
     return palm ? palm.getWorldPosition(target) : null;
   }
 
@@ -630,9 +631,14 @@ export class RemotePlayers {
   }
 
   /** Another knight throws the gauntlet (pressed at server time `at`): the left arm drives out, on their own clock. */
-  jab(id, at) {
-    const d = this.rigs.get(id)?.root.userData;
-    if (d && Number.isFinite(at)) d.jabAt = at;
+  jab(id, at, blow = null) {
+    const d = this.#shellOf(id)?.root.userData;
+    if (!d || !Number.isFinite(at)) return;
+    // (one of the shieldless knight's three: each goes on from wherever the last left the hand;
+    // it is heard of a moment before it is shown: the last one runs on until then)
+    if (blow) { (d.fists ??= []).push({ ...blow, at }); d.jabAt = -Infinity; return; }
+    d.jabAt = at;
+    d.fist = null;
   }
 
   pushSnapshot(snapshot, receivedAtMs) {
@@ -751,7 +757,7 @@ export class RemotePlayers {
 
   // where an opponent is drawn right now and where they aim: { x, y, z, yaw, pitch, crouched }
   bodyAim(id) {
-    const shell = this.rigs.get(id);
+    const shell = this.#shellOf(id);
     if (!shell) return null;
     const { x, y, z } = shell.root.position;
     return { x, y, z, yaw: shell.root.userData.yaw ?? shell.root.rotation.y, pitch: shell.root.userData.pitch ?? 0, crouched: Boolean(shell.root.userData.crouched) };
@@ -908,6 +914,11 @@ export class RemotePlayers {
     (d.gestures ??= new GestureLayer()).appraise(at + this.machineLag.ballista, key, bearing);
   }
 
+  // may he hold his sword the wrong way about (looseSword.mjs)? Not at a machine's controls, nor in a lesson
+  #gripsFreely(pb) {
+    return !inSiegeMachine(pb) && !this.latestSnapshot?.tutorial && !pb.restlessCarrying && !pb.restlessAsleep;
+  }
+
   // what a knight is doing, as his gestures need to know it (spellbladeGestures.mjs: bodyClaims)
   #gestureContext(pb, d, state, serverNow, recovering) {
     const machine = pb.operatingFightFlightId ? 'flight' : pb.operatingBallistaId ? 'ballista' : pb.operatingRamId ? 'ram' : null;
@@ -940,6 +951,8 @@ export class RemotePlayers {
       ramStrikeKey: m?.key ?? null,
       ramRelease: m?.release ?? null,
       firedAt: m?.firedAt ?? null,
+      shield: Boolean(pb.shield),
+      unarmed: pb.tutorialSwordDrawn === false,
     };
   }
 
@@ -965,6 +978,8 @@ export class RemotePlayers {
     if (context.machine === 'ballista' && Number.isFinite(context.firedAt) && !still) {
       turns.push(...recoilTurns(serverNow - context.machineLag - context.firedAt));
     }
+    // (told to make one: the tutorial's Rival)
+    if (pb.tutorialGesture) d.gestures.perform(pb.tutorialGesture.kind, pb.tutorialGesture.at);
     const gestures = pb.id ? d.gestures.update(pb.id, serverNow, context) : [];
     // (a gesture that shows his sorcery brightens the palm's runes)
     d.gestureGlow = gestures.reduce((m, g) => Math.max(m, (g.glow ?? 0) * g.weight), 0);
@@ -1086,7 +1101,7 @@ export class RemotePlayers {
     d.spellHand = easeSpellHand(d.spellHand, {
       open: state === 'cast' || state === 'stagger' ? 1 : 0,
       // (and closed on a machine's controls)
-      fist: ['sprint', 'dash', 'sunder', 'vortex'].includes(state) || shieldInHand(pb) || (pb.alive && (pb.operatingFightFlightId || pb.operatingRamId)) ? 1 : 0,
+      fist: ['sprint', 'dash', 'sunder', 'vortex'].includes(state) || shieldInHand(pb) || d.fist?.shown || (pb.alive && (pb.operatingFightFlightId || pb.operatingRamId)) ? 1 : 0,
     }, dt);
     // (when he was last seen in his Guard: a chain begun straight out of it starts from the raised sword)
     if (pb.guarding) d.guardSeenAt = serverNow;
@@ -1253,6 +1268,10 @@ export class RemotePlayers {
     const thrown = free && away !== null && !pb.attackActive ? throwPose((nowMs - (d.shieldThrownMs ?? -Infinity)) / 1000) : null;
     if (thrown) plan.motion.extra = [...plan.motion.extra, ...thrown.turns];
     shell.visualInstance?.animator?.setCharacter?.(character);
+    shell.visualInstance?.poseSorcery?.(character.gestures.find((g) => g.crystal)?.crystal ?? null);
+    // (now and then he has his sword by the blade, the book out in front, and fights on with it so)
+    d.grip ??= new ReversedGrip(drawn);
+    shell.visualInstance?.animator?.swordHold?.reverse(d.grip.update(pb, serverNow, { hands: this.#gripsFreely(pb) }));
     // the shield on his arm, where the rules have it (shieldView.mjs), and the magic arm brought to it
     shell.visualInstance?.showSorcery?.(!pb.shield);
     if (pb.shield || shell.heldShield) {
@@ -1260,7 +1279,14 @@ export class RemotePlayers {
       if (shell.heldShield && shell.heldShield.parent !== held) { shell.heldShield.clear(); shell.heldShield = null; }
       if (held) shell.heldShield ??= new HeldShield(held);
       const arm = shell.heldShield?.update(inHand || state === 'restless-sleep' ? { ...carried, shield: null } : carried, serverNow, dt, { pitch: shell.root.userData.pitch ?? 0, crouch: d.crouchAmount, turned: SHIELD_RIDE.side * d.riding }) ?? thrown?.arm ?? null;
-      shell.visualInstance?.animator?.setShieldArm?.(arm);
+      while (d.fists?.length && serverNow >= d.fists[0].at) d.fist = { ...d.fists.shift(), from: d.fist?.shown ?? null };
+      const fist = d.fist && free ? fistPose(d.fist.id, serverNow - d.fist.at, d.fist.startup, 'third', d.fist.from) : null;
+      if (d.fist) d.fist.shown = fist;
+      if (fist) {
+        plan.motion.extra = [...plan.motion.extra, ...fistTurns(fist)];
+        plan.motion.crouch = Math.min(1, (plan.motion.crouch ?? 0) + fist.sink * 0.35 * fist.weight);
+      }
+      shell.visualInstance?.animator?.setShieldArm?.(arm ?? fist);
     }
     setRemoteVisualPlan(shell, plan, dt);
     // a foot comes down where the gait clip puts it (its rate follows the knight's speed): whenever a gait carries his

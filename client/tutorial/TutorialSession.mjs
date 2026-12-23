@@ -207,6 +207,7 @@ export class TutorialSession {
         this.rival?.enter(segment?.scene?.enter,this.host.now());
       }
       this.rival?.enter(beat.stageCue,this.host.now());
+      if (beat.kind === 'dialogue') this.rival?.speakTo(beat.id,this.host.now());
       // (halt() states its fact at once, which moves the director on and shows the next beat itself)
       if (beat.stageCue === 'player-halt') { this.halt(); return; }
       // (the first duel's punishment counts from its first swing: what lands while he says "Things do not always go
@@ -219,6 +220,9 @@ export class TutorialSession {
       if (beat.stageCue === 'player-departure') this.departureStart = {...this.host.player.position};
       if (beat.stageCue === 'tutorial-complete') { this.director.fact('title-ended'); return; }
     }
+    const aside = this.director.optionalCue?.id ?? null;
+    if (aside && aside !== this.lastAside) this.rival?.speakTo(aside,this.host.now());
+    this.lastAside = aside;
     this.onChange(this.present(progress));
   }
   /** What the view is given: the director's progress, and what is allowed, taught, standing and where Rival is. */
@@ -234,6 +238,11 @@ export class TutorialSession {
       if (standing && facts.has(standing.from) && !facts.has(standing.until)) return standing;
     }
     return null;
+  }
+  /** Whether the Fireball lesson has come: his "Halt!" has begun (an earlier hit is only an earlier hit). */
+  get fireballDue() {
+    const halt = this.director.beats.findIndex(beat => beat.id === 'halt-order');
+    return halt < 0 || this.director.index >= halt || this.rival.fireballHalted;
   }
   /** Whether a main line has been had (the director is past it). */
   said(id) {
@@ -355,6 +364,7 @@ export class TutorialSession {
     }
     this.stageDuring(now);
     this.rival.beforeStep(now);
+    this.rival.answerEmote(now);
     // the blow has him down (buckled and braced): the lines had there may begin
     if (this.rival.mode === 'recover' && now - this.rival.recoveryAt >= .45) this.director.fact(this.rival.knockdowns > 1 ? 'rival-downed' : 'rival-first-downed');
     if (this.rival.mode === 'draw' && now - actor.tutorialDrawAt >= .85) this.director.fact('rival-sword-drawn');
@@ -464,6 +474,7 @@ export class TutorialSession {
     this.combat.accept(events);
     const hits = events.some(e=>e.type==='damage' && e.attackerId===this.host.player.id && e.victimId===this.rivalId && e.source==='fireball' && e.amount>0);
     for (const event of events) {
+      if (event.type === 'emote' && event.playerId === this.host.player.id) this.rival.emotedAt(event.intent, this.host.now());
       if (event.type === 'death' && event.victimId === this.host.player.id && event.source === 'abyss') {
         const p = this.host.player.position, b = GREENER_ROUTE.bridge;
         const inCorridor = b.failureCorridor
@@ -501,7 +512,7 @@ export class TutorialSession {
           if (this.rival.mode === 'final-opening') {
             this.finalPhase = 'guard'; this.director.fact('final-first-parry');
           } else if (this.rival.standingConfrontation && !this.firstFireballHit) {
-            this.director.offerBranch('scratch');
+            this.director.offerBranch('scratch'); this.director.fact('standoff-parried');
           }
         } else if (event.defenderId === this.host.player.id && event.attackerId === this.rivalId) {
           if (this.rival.standingConfrontation && !this.firstFireballHit) {
@@ -538,9 +549,12 @@ export class TutorialSession {
         if (event.source === 'fireball') {
           // (the first hit is the Fireball lesson's, its reactions with it; later ones are the pursuit's, or the final
           // duel's own aside: never the first lesson's reactions again)
-          if (!this.firstFireballHit) { this.firstFireballHit = true; this.director.fact('fireball-hit'); }
+          // (one that finds him before his "Halt!" hurts, and is complained of; the lesson, and his stand, are still to come)
+          if (!this.firstFireballHit && !this.fireballDue) { this.director.offerBranch('singeing'); this.director.fact('fireball-early'); }
+          else if (!this.firstFireballHit) { this.firstFireballHit = true; this.director.fact('fireball-hit'); }
           else if (['counter-pursuit','counterfire','complaint'].includes(this.rival.mode)) {
             this.subsequentHit = true;
+            if (this.director.progress.segment?.branches?.includes('singeing')) this.director.offerBranch('singeing');
             if (!this.director.facts.has('counterfire-pressure')) this.director.fact('subsequent-fireball-hit');
           }
         }

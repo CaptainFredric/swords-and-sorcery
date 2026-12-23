@@ -47,7 +47,7 @@ import {
 } from '../src/ultimates.mjs';
 import { combatActionPolicy, combatBlocksSprint } from '../src/combatActionPolicy.mjs';
 import { dashPlan } from '../src/dashFlip.mjs';
-import { SHIELD_BASH, blastOpen, bodyPoint, plateCrossed, platePlaced, shieldGait, shieldInHand } from '../src/shield.mjs';
+import { SHIELD_BASH, blastOpen, bodyPoint, isShield, plateCrossed, platePlaced, shieldGait, shieldInHand } from '../src/shield.mjs';
 import { hurtShield } from './shieldHealth.mjs';
 import { platesUp, sheatheShield, shieldedWorld, stepShields, syncShield, useShield } from './shields.mjs';
 import { vortexBladeGuards } from '../src/vortexGuard.mjs';
@@ -68,7 +68,7 @@ import { blastDamage, blastDistance, burnFrom, chillFrom, chillScale, nominalSpe
 import { STEEL, callSteel, steelBlunt, steelExposure, steelMitigate, steelQuality, steelStrength, steelTakes, STEEL_DAMAGE_RANGES } from '../src/steel.mjs';
 import {operatedSiegeSteelMachine,beginSiegeSteel,stepSiegeSteel} from './siegeSteel.mjs';
 import { galeBend, galeCarry, galeOnBody, galeRecoil, galeShove, galeWindOnBody } from '../src/gale.mjs';
-import { GAUNTLET, gauntletGeometry, gauntletTarget, withinGauntlet } from '../src/gauntlet.mjs';
+import { FISTS, GAUNTLET, fistBlow, gauntletGeometry, gauntletTarget, withinGauntlet } from '../src/gauntlet.mjs';
 import { postureOf } from '../src/body.mjs';
 import { CRAWL, crawlIntent, crawlWindup, crawlingOnly, crawlingProne } from '../src/disasterGags.mjs';
 import { findSwordWorldHit, resolvePlayerWorld, segmentAabbHit, surfaceHeightAt } from '../src/collision.mjs';
@@ -694,7 +694,7 @@ function shieldKey(room, player, direction, nowSec, pressedAt) {
   if (ultimateStartup(player, nowSec) || handsTaken(player, nowSec) || player.gauntlet) return false;
   syncShield(player);
   const used = useShield(room, player, direction, nowSec);
-  if (used === null) return tryGauntletStrike(room, player.id, nowSec, pressedAt);
+  if (used === null) return tryGauntletStrike(room, player.id, nowSec, pressedAt, { bare: true });
   if (used && !combatActionPolicy(player, nowSec).concurrent) {
     player.guarding = false;
     stopSwordChain(player, {}, room, nowSec);
@@ -799,16 +799,20 @@ export function tryCastOrGauntlet(room, playerId, direction, nowSec, pressedAt =
  * yet to land, nor while a blade is live. Thrown in a chain's recovery, it ends the chain; and nothing attacks again
  * before its own recovery is over.
  */
-export function tryGauntletStrike(room, playerId, nowSec, pressedAt = nowSec) {
+export function tryGauntletStrike(room, playerId, nowSec, pressedAt = nowSec, { bare = false } = {}) {
   const player = room.players.get(playerId);
   if (room.state !== 'PLAYING' || !player || !player.alive) return false;
   if (nowSec < player.staggerUntil || player.pendingSpell || player.gauntlet || ultimateStartup(player, nowSec) || handsTaken(player, nowSec)) return false;
   if (flashFrozen(player, nowSec)) return false;
   // (that hand has a shield on it: the key hardens the shield)
-  const sheathed = sheatheShield(room, player, nowSec);
+  // (the shield's own key with it out of his hand is a fist, whatever stands set down over there)
+  const sheathed = bare ? null : sheatheShield(room, player, nowSec);
   if (sheathed !== null) return sheathed;
+  bare ||= isShield(player.spell);
   if (nowSec < (player.gauntletReadyAt ?? -Infinity)) return false;
-  if (player.attackSweep || (player.attackActive && player.attackNextStrike < player.attackCommitted)) return false;
+  // (in Spells & Chivalry the fists fight beside the sword)
+  const beside = bare && combatActionPolicy(player, nowSec).concurrent;
+  if (beside) {} else if (player.attackSweep || (player.attackActive && player.attackNextStrike < player.attackCommitted)) return false;
   const at = Math.min(nowSec, pressedAt);
   const from = transformFor(player, at);
   const foes = [];
@@ -816,26 +820,30 @@ export function tryGauntletStrike(room, playerId, nowSec, pressedAt = nowSec) {
     if (other.id === player.id || !other.alive) continue;
     foes.push({ id: other.id, position: transformFor(other, at).position });
   }
-  const best = gauntletTarget(from.position, from.yaw, foes);
+  const step = bare && nowSec < (player.fists?.until ?? -Infinity) ? player.fists.step : 0;
+  const kind = fistBlow({ bare, step, chivalry: beside });
+  const best = gauntletTarget(from.position, from.yaw, foes, kind);
   const aimed = best && !targetBlockedByWorld(from, transformFor(room.players.get(best.foe.id), at), room.world ?? {}) ? best.foe.id : null;
-  if (player.attackActive) {
+  if (player.attackActive && !beside) {
     stopSwordChain(player, {}, room, nowSec);
     room.events.push({ type: 'attackEnded', playerId, at: nowSec });
   }
-  player.guarding = false;
-  const landAt = at + GAUNTLET.startup;
-  player.gauntlet = { targetId: aimed, landAt };
-  player.gauntletReadyAt = landAt + GAUNTLET.recovery;
-  player.attackRestartAt = Math.max(player.attackRestartAt ?? -Infinity, player.gauntletReadyAt);
+  if (!beside) player.guarding = false;
+  const landAt = at + kind.startup;
+  player.gauntlet = { targetId: aimed, landAt, ...(bare ? { step, chivalry: beside, bare } : {}) };
+  player.gauntletReadyAt = landAt + kind.recovery;
+  if (bare) player.fists = { step: (step + 1) % FISTS.blows.length, until: player.gauntletReadyAt + FISTS.again };
+  if (!beside) player.attackRestartAt = Math.max(player.attackRestartAt ?? -Infinity, player.gauntletReadyAt);
   player.spawnProtectionUntil = Math.min(player.spawnProtectionUntil, nowSec);
-  room.events.push({ type: 'gauntletStrike', playerId, targetId: aimed, at: nowSec, landAt });
+  room.events.push({ type: 'gauntletStrike', playerId, targetId: aimed, at: nowSec, landAt, ...(bare ? { blow: kind.id, ...(beside ? { chivalry: true } : {}) } : {}) });
   return true;
 }
 
 // the fist lands: on the foe it was thrown at if they are still within reach (it follows through a little), else on
 // whoever is nearest within reach now, on a guard facing it, or on nothing (the air)
 function landGauntlet(room, player, nowSec, world) {
-  const blow = player.gauntlet;
+  const blow = player.gauntlet, kind = fistBlow(blow);
+  const said = blow.bare ? { blow: kind.id, ...(blow.chivalry ? { chivalry: true } : {}) } : {};
   player.gauntlet = null;
   const miss = (reason) => room.events.push({ type: 'gauntletMiss', playerId: player.id, targetId: blow.targetId, reason, at: nowSec });
   if (!player.alive) return miss('gone');
@@ -847,7 +855,7 @@ function landGauntlet(room, player, nowSec, world) {
     if (other.id === player.id || !other.alive || areAllies(room, player.id, other.id)) continue;
     const to = transformFor(other, at);
     const placed = gauntletGeometry(from.position, from.yaw, to.position);
-    if (!withinGauntlet(placed, GAUNTLET.landSlack) || targetBlockedByWorld(from, to, world)) continue;
+    if (!withinGauntlet(placed, GAUNTLET.landSlack, kind) || targetBlockedByWorld(from, to, world)) continue;
     // the one it was thrown at first; otherwise the nearest
     const better = !target || other.id === blow.targetId || (target.id !== blow.targetId && placed.distance < g.distance);
     if (better) { target = other; g = placed; }
@@ -857,8 +865,8 @@ function landGauntlet(room, player, nowSec, world) {
   const warded = whirlWards(target, player.position, at);
   const onShield = shieldMet(target, transformFor(target, at), { ...middleOf(from), y: from.position.y + 1.2 }, middleOf(transformFor(target, at)), at, 0.05);
   if (onShield) {
-    hurtShield(room, target, GAUNTLET.damage, { by: player.id, source: 'gauntlet', point: onShield, nowSec });
-    room.events.push({ type: 'gauntletHit', playerId: player.id, targetId: target.id, guarded: true, shield: true, at: nowSec });
+    hurtShield(room, target, kind.damage, { by: player.id, source: 'gauntlet', point: onShield, nowSec });
+    room.events.push({ type: 'gauntletHit', playerId: player.id, targetId: target.id, guarded: true, shield: true, ...said, at: nowSec });
     return;
   }
   if (warded || swordGuards(target, player, at)) {
@@ -867,20 +875,20 @@ function landGauntlet(room, player, nowSec, world) {
     target.guardStamina = Math.max(0, target.guardStamina - GAUNTLET.guardCost);
     target.lastGuardDrainAt = nowSec;
     if (target.guardStamina <= 0) target.guarding = false;
-    room.events.push({ type: 'gauntletHit', playerId: player.id, targetId: target.id, guarded: true, at: nowSec });
+    room.events.push({ type: 'gauntletHit', playerId: player.id, targetId: target.id, guarded: true, ...said, at: nowSec });
     return;
   }
   // (a fist is a melee blow too: a shocked knight's lands on themselves)
   if (dischargeShockingConduct(room, player, target, nowSec, { gauntlet: true })) return;
   // hardened plate blunts it as it would a sword's clean blow
-  const armour = steelBlunt(target.steel, GAUNTLET.damage, nowSec);
+  const armour = steelBlunt(target.steel, kind.damage, nowSec);
   target.steel = steelTakes(target.steel, nowSec);
-  const push = { x: g.direction.x * GAUNTLET.shove, y: 0.1, z: g.direction.z * GAUNTLET.shove };
+  const push = { x: g.direction.x * kind.shove, y: kind.lift, z: g.direction.z * kind.shove };
   applyDamage(room, player.id, target.id, armour.amount, 'gauntlet', nowSec, push, {
-    steel: armour.strength, turned: GAUNTLET.damage - armour.amount, rawDamage: GAUNTLET.damage,
+    steel: armour.strength, turned: kind.damage - armour.amount, rawDamage: kind.damage,
   });
-  staggerBy(room, target, STAGGER.gain.gauntlet, nowSec, player.id);
-  room.events.push({ type: 'gauntletHit', playerId: player.id, targetId: target.id, guarded: false, steel: armour.strength, at: nowSec });
+  staggerBy(room, target, STAGGER.gain.gauntlet * kind.stagger, nowSec, player.id);
+  room.events.push({ type: 'gauntletHit', playerId: player.id, targetId: target.id, guarded: false, ...said, steel: armour.strength, at: nowSec });
 }
 
 // --- the Steel dash ram (steelRam.mjs) -------------------------------------------------------------------------------
@@ -1337,9 +1345,9 @@ function lethalIncomingCounter(room, defender, opponent, atSec) {
     const from = transformFor(opponent, gauntlet.landAt);
     const to = transformFor(defender, gauntlet.landAt);
     const placed = gauntletGeometry(from.position, from.yaw, to.position);
-    if (withinGauntlet(placed, GAUNTLET.landSlack)
+    if (withinGauntlet(placed, GAUNTLET.landSlack, fistBlow(gauntlet))
       && !targetBlockedByWorld(from, to, room.world ?? {})
-      && steelBlunt(defender.steel, GAUNTLET.damage, gauntlet.landAt).amount >= defender.health) return true;
+      && steelBlunt(defender.steel, fistBlow(gauntlet).damage, gauntlet.landAt).amount >= defender.health) return true;
   }
   const active = opponent.attackSweep;
   if (!active || active.struck || !opponent.attackActive) return false;

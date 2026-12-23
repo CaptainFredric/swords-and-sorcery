@@ -17,11 +17,8 @@ test('the front door\'s small print: short, plain, no duplicates, the veil\'s li
     assert.equal(new Set(lines).size, lines.length, `${pool}: no line twice`);
     for (const line of lines) assert.ok(line.length > 6 && line.length <= 52, line);
   }
-  for (const line of [...MENU_LINES.forging, ...MENU_LINES.raising]) assert.match(line, /…$/);
+  for (const line of MENU_LINES.loading) assert.match(line, /…$/);
   for (const line of MENU_LINES.yard) assert.match(line, /\.$/);
-  // (the first lines are the ones there were: still in the pools)
-  assert.ok(MENU_LINES.forging.includes('Forging the Spellblade…'));
-  assert.ok(MENU_LINES.raising.includes('Raising the banners…'));
 });
 
 test('a line seen lately waits its turn, and the memory lasts between visits', () => {
@@ -49,8 +46,8 @@ test('a line seen lately waits its turn, and the memory lasts between visits', (
 test('the veil and the yard sign draw from the pools', () => {
   const main = source('../main.mjs');
   const html = source('../index.html');
-  assert.match(main, /loadingCopy\.textContent = menuLine\('forging'\);/);
-  assert.match(main, /raisingLine \?\?= menuLine\('raising'\)/);
+  assert.match(main, /loadingCopy\.textContent = menuLine\('loading'\);/);
+  assert.match(main, /raisingLine \?\?= menuLine\('loading'\)/);
   assert.match(main, /yardLine\.textContent = menuLine\('yard'\);/);
   assert.match(html, /CASTLEWARD <span>·<\/span> THE YARD<small data-yard-line><\/small>/);
 });

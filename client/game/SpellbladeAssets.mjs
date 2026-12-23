@@ -12,6 +12,7 @@ import { sorceryLevel } from './spellbladeMotion.mjs';
 import { SpellbladeAnimator } from './SpellbladeAnimator.mjs';
 import { appUrl } from '../appUrl.mjs';
 import { finishSword } from './swordFinish.mjs';
+import { loosenSword } from './looseSword.mjs';
 
 const DEFAULT_MANIFEST_URL = '/client/assets/characters/spellblade/manifest.json';
 const SHA40 = /^[0-9a-f]{40}$/;
@@ -102,6 +103,7 @@ function loadGltf(url) {
       reportProgress(url, done?.total || 1, done?.total || 1);
       // the sword as a sword (polished steel, a gilt guard), once, before any knight is made from it
       finishSword(gltf.scene);
+      loosenSword(gltf.scene);
       return gltf;
     }));
   }
@@ -222,6 +224,7 @@ export async function createSpellbladeAsset({ kind = 'thirdPerson', manifestUrl 
     sockets,
     sorceryLevel: () => sorcery.level(),
     showSorcery: (on) => sorcery.show(on),
+    poseSorcery: (pose) => sorcery.pose(pose),
     materials: mutableMaterials.byName,
     sourceRevision: manifest.sourceRevision,
     motionSha256: motion?.sha256 ?? null,

@@ -2,7 +2,7 @@
 // ridden, Sheathed in Steel, lost and taken up again. What lands on one is combat.mjs's to ask and shieldHealth.mjs's
 // to charge.
 import {
-  SHIELDS, SHIELD_PRACTICE_SEC, SHIELD_SLIDE, SHIELD_THROW, bodyPoint, freshShield, isShield, plantSpot, plantedPlate,
+  SHIELDS, SHIELD_CHOCK, SHIELD_PRACTICE_SEC, SHIELD_SLIDE, SHIELD_THROW, bodyPoint, freshShield, isShield, plantSpot, plantedPlate, plantedSolid,
   plateCrossed, platePlaced, shieldInHand, standingShields,
 } from '../src/shield.mjs';
 import { areAllies } from '../src/teams.mjs';
@@ -14,7 +14,8 @@ import { STAGGER } from '../src/stagger.mjs';
 import { GAME } from '../src/combat.mjs';
 import { combatActionPolicy } from '../src/combatActionPolicy.mjs';
 import { ramContact } from '../src/steelRam.mjs';
-import { damageFleetMachine, raycastFleet } from './fleetGeometry.mjs';
+import { damageFleetMachine, getAllSiegeMachines, getMachineHitVolumes, machineIsAllyOf, raycastFleet } from './fleetGeometry.mjs';
+import { machineryOverlap } from './soFistGeometry.mjs';
 import { damageStructureSolid } from './structures.mjs';
 import { hurtShield } from './shieldHealth.mjs';
 import { applyDamage, isInGuardCone, staggerBy } from './combat.mjs';
@@ -104,7 +105,52 @@ export function sheatheShield(room, player, nowSec) {
   return true;
 }
 
+// how fast each machine was going as of the last look (one just stopped by a pavise is no longer moving)
+const PACES = new WeakMap();
+
+/** Every pavise set down, and the siege machines driven up against it (SHIELD_CHOCK). */
+function stepChocks(room, dt, nowSec) {
+  const machines = getAllSiegeMachines(room);
+  if (!machines.length) return;
+  const paces = new Map();
+  for (const m of machines) {
+    const last = PACES.get(m), at = { x: m.x ?? 0, z: m.z ?? 0 };
+    const pace = last ? Math.min(30, Math.hypot(at.x - last.x, at.z - last.z) / Math.max(dt, 1e-3)) : 0;
+    // (the quickest of the last few looks: the crash itself is over in one)
+    paces.set(m, Math.max(pace, (last?.pace ?? 0) * 0.8));
+    PACES.set(m, { ...at, pace: paces.get(m) });
+  }
+  for (const owner of room.players.values()) {
+    if (owner.shield?.state !== 'planted') continue;
+    const plate = plantedSolid(owner.shield, owner.id), wide = SHIELD_CHOCK.near * 2;
+    const reach = { ...plate, size: [plate.size[0] + wide, plate.size[1], plate.size[2] + wide] };
+    for (const m of machines) {
+      if (owner.shield?.state !== 'planted') break;
+      if (m.retired || m.mode === 'DESTROYED' || !(m.health > 0) || m.grounded === false) continue;
+      if (Math.hypot((m.x ?? 0) - plate.center[0], (m.z ?? 0) - plate.center[2]) > 9 || machineIsAllyOf(room, owner.id, m)) continue;
+      if (!getMachineHitVolumes(m, nowSec).some((v) => v.axes && machineryOverlap(v, reach))) continue;
+      const { crash, grind, fouled } = SHIELD_CHOCK, pace = paces.get(m);
+      const met = !(nowSec - (m.chock?.metAt ?? -Infinity) < crash.again);
+      const driver = room.players.get(m.operatorId), drive = driver?.input?.forward ?? 0;
+      const ahead = -Math.sin(m.heading ?? 0) * (plate.center[0] - m.x) - Math.cos(m.heading ?? 0) * (plate.center[2] - m.z);
+      const driven = Math.abs(drive) > 0.1 && Math.sign(drive) === Math.sign(ahead || 1);
+      const struck = met && pace > crash.from ? Math.min(crash.most, (pace - crash.from) * crash.each) : 0;
+      if (!struck && !driven) continue;
+      if (struck) {
+        room.events.push({ type: 'siegeChocked', playerId: owner.id, machineId: m.id, operatorId: m.operatorId ?? null, point: { ...owner.shield.body.position }, speed: pace, at: nowSec });
+        PACES.set(m, { ...PACES.get(m), pace: 0 });
+      }
+      m.chock = { metAt: struck ? nowSec : m.chock?.metAt ?? -Infinity, until: nowSec + fouled.sec, worn: (m.chock?.worn ?? 0) + (driven ? grind * dt : 0) };
+      // (worn down in whole bites, a few a second, not a hit on every tick)
+      const wear = struck + (m.chock.worn >= 9 ? m.chock.worn : 0);
+      if (m.chock.worn >= 9) m.chock.worn = 0;
+      if (wear) hurtShield(room, owner, wear, { by: m.operatorId, source: 'siege_crush', point: owner.shield.body.position, nowSec });
+    }
+  }
+}
+
 export function stepShields(room, dt, nowSec, world) {
+  stepChocks(room, dt, nowSec);
   for (const player of room.players.values()) {
     syncShield(player);
     const shield = player.shield;

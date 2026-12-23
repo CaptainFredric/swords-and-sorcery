@@ -8,7 +8,7 @@ export const SORCERY_LIFT = Object.freeze(new THREE.Vector3(0, 0.075, 0.012));
 
 // Palm-local shards are presentation only. They never enter the character GLB.
 export function createSorceryVolume(socket) {
-  if (!socket) return { update() {}, show() {}, level: () => 0, dispose() {} };
+  if (!socket) return { update() {}, show() {}, pose() {}, level: () => 0, dispose() {} };
   const root = new THREE.Group();
   root.name = 'SpellbladePalmSorcery';
   root.position.copy(SORCERY_LIFT);
@@ -35,6 +35,18 @@ export function createSorceryVolume(socket) {
     root.add(mesh);
     return mesh;
   });
+  // the crystal broken (a flick of the finger, spellbladeGags.mjs): its pieces, thrown about the palm
+  const pieces = Array.from({ length: 14 }, (_, i) => {
+    const mesh = new THREE.Mesh(i % 3 ? moteGeometry : geometry, material);
+    const a = i * 2.39996, up = 0.25 + 0.75 * ((i * 0.618) % 1), out = Math.sqrt(1 - Math.min(0.9, up * up));
+    mesh.name = 'PalmSorceryPiece';
+    mesh.userData.way = [Math.cos(a) * out, up, Math.sin(a) * out];
+    mesh.userData.size = 0.013 + 0.016 * ((i * 0.414) % 1);
+    mesh.visible = false;
+    root.add(mesh);
+    return mesh;
+  });
+  let held = null;
   let level = 0;
   let lastAt = null;
   return {
@@ -55,10 +67,26 @@ export function createSorceryVolume(socket) {
       shards.forEach((shard, i) => {
         shard.rotation.set(t * (0.6 + i * 0.11), t * (0.8 - i * 0.07), i * 0.7);
         shard.position.z = specs[i][2] + Math.sin(t * 2.9 + i) * 0.012 * (0.3 + level);
-        shard.visible = i < 2 || level > 0.25;
+        shard.visible = (i < 2 || level > 0.25) && (held?.size ?? 1) > 0.02;
+        if (held) shard.scale.set(...specs[i].slice(3)).multiplyScalar(Math.max(0.001, held.size ?? 1));
       });
+      const age = held?.burst ?? -1;
+      pieces.forEach((piece, i) => {
+        piece.visible = age >= 0 && age < 0.95;
+        if (!piece.visible) return;
+        const [x, y, z] = piece.userData.way, far = (0.3 + 0.55 * ((i * 0.733) % 1)) * (1 - Math.exp(-age * 4.2));
+        piece.position.set(x * far + 0.16 * far, y * far - 1.5 * age * age, z * far);
+        piece.scale.setScalar(piece.userData.size * (1 - (age / 0.95) ** 2) / 0.42);
+        piece.rotation.set(age * (7 + i), age * (5 + i * 0.7), i);
+      });
+      if (age >= 0 && age < 0.2) material.emissiveIntensity += 3 * (1 - age / 0.2);
     },
     level: () => level,
+    /** The crystal played with: { size: 0..1 of its own, burst: seconds since it was broken, or null }, or null. */
+    pose(next) {
+      if (held && !next) shards.forEach((shard, i) => shard.scale.set(...specs[i].slice(3)));
+      held = next ?? null;
+    },
     /** on: whether this hand has a spell in it at all (one that took a shield instead has none: no shards in its fist). */
     show(on) { root.visible = on; },
     dispose() {

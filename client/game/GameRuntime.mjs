@@ -33,7 +33,8 @@ import { dragOonCameraTarget } from './dragOonCamera.mjs';
 import { dragOonPassengerStationPose } from '../../shared/sim/dragOonGeometry.mjs';
 import { DRAG_OON_VERIFIED_SEAT_OFFSETS } from './dragOonCrewPoses.mjs';
 import {soFistOperator} from '../../shared/sim/soFistication.mjs';
-import { gestureMachines } from './spellbladeGestures.mjs';
+import { drawn, gestureMachines } from './spellbladeGestures.mjs';
+import { ReversedGrip } from './looseSword.mjs';
 import { boxWorld } from '../../shared/src/orientedBox.mjs';
 import {LINGERING,SlippedAway,inView} from './slippedAway.mjs';
 import {siegeBreakOf,siegeBreakRecipe} from './sound/siegeBreak.mjs';
@@ -55,7 +56,7 @@ import { computeRivalWaypoint } from '../tutorial/rivalWaypoint.mjs';
 import { projectToScreen } from '../ui/screenProjection.mjs';
 import {flightTargetMarkerView} from '../ui/flightTargetMarkerView.mjs';
 import { dashPlan } from '../../shared/src/dashFlip.mjs';
-import { SHIELDS, SHIELD_BASH, shieldGait, shieldInHand, standingShields } from '../../shared/src/shield.mjs';
+import { SHIELDS, SHIELD_BASH, isShield, shieldGait, shieldInHand, standingShields } from '../../shared/src/shield.mjs';
 import { LooseShields } from './shieldView.mjs';
 import { MOVEMENT, createMovementState, launchBody, movePlayer, resolveSprint, shoveBody, tryStartDash } from '../../shared/src/movement.mjs';
 import { separateLocal } from '../../shared/src/separation.mjs';
@@ -2220,7 +2221,8 @@ export class GameRuntime {
         const duration = castVisualDuration(event, me, this.socket.serverNow());
         if (duration !== null) {
           this.weapon.cast({ gatherSec: Math.max(0, duration - 0.06), spell: spell.id, accepted: true });
-          this.effects.castFlash(spell.id);
+          // (at the hand I see before me: seen from outside, it would hang in the air at the camera)
+          if (!this.#ownBodySeen) this.effects.castFlash(spell.id);
         }
         const release = Math.max(0, (event.castEndsAt ?? event.at + spell.gatherSec) - this.socket.serverNow());
         // Line of Conduct has a separate rising electric charge; never put
@@ -2235,7 +2237,7 @@ export class GameRuntime {
             if (Number.isFinite(event.castEndsAt)) this.localGale.at = event.castEndsAt;
             this.localGale.confirmed = true;
           }
-          const body = event.playerId === me ? null : this.#bodyPosition(event.playerId);
+          const body = event.playerId === me && !this.#ownBodySeen ? null : this.#bodyPosition(event.playerId);
           if (body) this.effects.galeGather(() => {
             const current = this.remotePlayers.bodyAim?.(event.playerId);
             if (!current) return null;
@@ -2244,7 +2246,7 @@ export class GameRuntime {
             return { origin: palm ?? { x: current.x, y: current.y + 1.3, z: current.z }, direction };
           }, { gatherSec: release });
         }
-        if (event.playerId !== me && (spell.id === 'fireball' || spell.id === 'frostfire') && release > 0) {
+        if ((event.playerId !== me || this.#ownBodySeen) && (spell.id === 'fireball' || spell.id === 'frostfire') && release > 0) {
           this.effects.spellGather(spell.id, () => {
             const body = this.remotePlayers.bodyAim?.(event.playerId);
             if (!body) return null;
@@ -2280,7 +2282,7 @@ export class GameRuntime {
       if (event.type === 'gauntletStrike') this.#gauntletStrike(event);
       if (event.type === 'gauntletHit') this.#gauntletHit(event);
       if (event.type === 'steelRam') this.#steelRam(event);
-      if (/^shield/.test(event.type)) this.#shieldEvent(event);
+      if (/^shield|^siegeChocked$/.test(event.type)) this.#shieldEvent(event);
       // a blow or a blast that shoved me: my own steps carry the shove at once (the server's already do)
       if (event.type === 'damage' && event.victimId === me && event.push && this.localState) shoveBody(this.localState, event.push);
       if (event.type === 'damage') {
@@ -3331,7 +3333,14 @@ export class GameRuntime {
       const at = shield.body?.position, plant = SHIELDS[shield.kind].plant;
       if (at && Math.hypot(at.x - this.localState.position.x, at.z - this.localState.position.z) <= plant.reach) return;
     }
-    if (!shieldInHand(auth)) { if (!this.#tryLocalJab(now)) this.#play(deniedRecipe(), null, 0.5); return; }
+    if (!shieldInHand(auth)) {
+      if (this.#tryLocalJab(now)) return;
+      // (pressed a moment before the last blow was home: the next goes out as it is)
+      const left = this.weapon.jabReadyAt - this.weapon.now();
+      if (left > 0 && left < 0.3) this.fistWantedAt = now + left;
+      else this.#play(deniedRecipe(), null, 0.5);
+      return;
+    }
     if (now < (shield.readyAt ?? 0) || now < (this.localState?.dashUntil ?? -Infinity)) return;
     if (SHIELDS[shield.kind].plant) return; // (it is set down on the host's word: he knows the ground)
     if (!this.weapon.castReleased) return;
@@ -3379,6 +3388,15 @@ export class GameRuntime {
         }
         if (mine) { this.hud.flashText(event.source === 'abyss' ? 'SHIELD LOST' : 'SHIELD BROKEN', 'danger', 1100); this.cameraKick = Math.max(this.cameraKick, 0.1); }
         if (by) this.hud.hit('break');
+        return;
+      }
+      // a siege machine brought up short on a pavise: wood and iron, and a word to the one at its controls
+      case 'siegeChocked': {
+        this.#play(shieldHitRecipe(Math.random, { share: 0.6, heavy: true }), event.point, 1);
+        this.#play(woodThunkRecipe(), event.point, 1);
+        this.effects.splinters({ ...event.point, y: event.point.y + 0.5 }, 10);
+        if (event.operatorId === me) { this.hud.flashText('WHEELS FOULED', 'danger', 1100); this.cameraKick = Math.max(this.cameraKick, 0.12); }
+        else if (mine) this.hud.flashText('PAVISE HOLDS', 'steel', 900);
         return;
       }
       case 'shieldThrown':
@@ -3433,8 +3451,11 @@ export class GameRuntime {
   #tryLocalJab(now) {
     const auth = this.localAuth;
     if (!this.localState || (auth.staggerUntil ?? -Infinity) > now || auth.pendingSpell || handsTaken(auth, now)) return false;
-    if (!this.weapon.canJab()) return false;
-    this.weapon.jab();
+    // (his shield off his arm, the hand under it fights: three blows, and beside the sword in Spells & Chivalry)
+    const bare = isShield(auth.spell), beside = bare && combatActionPolicy(auth, now).concurrent;
+    if (!this.weapon.canJab(undefined, { beside })) return false;
+    const blow = this.weapon.jab({ bare, beside });
+    if (bare) this.remotePlayers.jab(this.playerId, now, { id: blow.id, startup: blow.startup });
     this.#play(gauntletSwingRecipe(), null, 0.8);
     this.#sayMoment(this.playerId, ['gauntletThrow']);
     this.localJabAt = now;
@@ -3446,12 +3467,12 @@ export class GameRuntime {
     const me = this.playerId;
     if (event.playerId === me) {
       if (!(Math.abs((this.localJabAt ?? -Infinity) - event.at) < 0.5)) {
-        this.weapon.jab();
+        this.weapon.jab({ bare: Boolean(event.blow), beside: Boolean(event.chivalry) });
         this.#play(gauntletSwingRecipe(), null, 0.8);
       }
       return;
     }
-    this.remotePlayers.jab(event.playerId, event.at);
+    this.remotePlayers.jab(event.playerId, event.at, event.blow ? { id: event.blow, startup: event.landAt - event.at } : null);
     this.#play(gauntletSwingRecipe(), this.#bodyPosition(event.playerId), 0.6);
     this.#sayMoment(event.playerId, ['gauntletThrow']);
   }
@@ -3594,7 +3615,13 @@ export class GameRuntime {
     if (!(event.targetId === me && event.steel >= 0.02)) {
       this.#play(gauntletHitRecipe(Math.random, { guarded: event.guarded }), involved ? null : body, involved ? 0.95 : 0.7);
     }
-    if (event.targetId === me && !event.guarded) this.cameraKick = Math.max(this.cameraKick, 0.05);
+    if (event.targetId === me && !event.guarded) this.cameraKick = Math.max(this.cameraKick, event.blow === 'upper' ? 0.11 : 0.05);
+    // the last of the three, and every one of them in Spells & Chivalry, lands with something to show for it
+    if (event.blow && body && (event.blow === 'upper' || event.chivalry)) {
+      const at = { x: body.x, y: body.y + (event.blow === 'upper' ? 1.6 : 1.35), z: body.z };
+      this.effects.sparks(at, event.chivalry ? 0xffc65a : 0xffe2b0, event.chivalry ? 16 : 10);
+      if (event.playerId === me && event.blow === 'upper') this.cameraKick = Math.max(this.cameraKick, 0.045);
+    }
     if (event.guarded) return;
     const foe = this.latestSnapshot?.players.find((p) => p.id === event.targetId);
     const foeSpokeAgo = this.voice?.director?.sentenceAgo?.(event.targetId, this.voice.engine.now) ?? Infinity;
@@ -3620,7 +3647,8 @@ export class GameRuntime {
     if (!this.localState || !gale.spell.cone) return;
     const d = this.input.lookDirection();
     const eye = { x: this.localState.position.x, y: this.localState.position.y + postureOf(this.localState).eye, z: this.localState.position.z };
-    const view = this.effects.galeBlast(this.#gustOrigin(null, eye, d), d, gale.spell.cone, this.#groundUnder());
+    // (from behind my own knight I look straight down the gust: thinner air, so what it is blowing at is seen)
+    const view = this.effects.galeBlast(this.#gustOrigin(null, eye, d), d, gale.spell.cone, { ...this.#groundUnder(), thin: this.#ownBodySeen ? 0.5 : 1 });
     (this.gustViews ??= []).push({ view, ownerId: this.playerId });
     this.#play(galeReleaseRecipe(), null, 1);
     const recoil = galeRecoil(gale.spell, eye, d, this.activeWorld);
@@ -3630,10 +3658,14 @@ export class GameRuntime {
   // where a gust leaves a knight: my own from the magic hand's palm as the view draws it; another's a little in front
   // of their eyes along their aim
   #gustOrigin(id, eye, direction) {
-    const palm = id === null ? this.weapon.palmPosition?.() : null;
+    // (seen from outside, my hand is my own knight's: the one the camera carries would blow it in my face)
+    const palm = id === null ? this.#ownBodySeen ? this.remotePlayers.palmPosition(this.playerId) : this.weapon.palmPosition?.() : null;
     if (palm) return { x: palm.x + direction.x * 0.15, y: palm.y + direction.y * 0.15, z: palm.z + direction.z * 0.15 };
     return { x: eye.x + direction.x * 0.35, y: eye.y + direction.y * 0.35, z: eye.z + direction.z * 0.35 };
   }
+
+  /** I see my own knight (third person), not my own hands. */
+  get #ownBodySeen() { return (this.chase ?? 0) > 0.5 && Boolean(this.remotePlayers.self?.root.visible); }
 
   // the gusts still blowing stay at their casters' hands and turn with their aim
   #followGusts() {
@@ -5407,6 +5439,8 @@ export class GameRuntime {
       const calledAt = Math.max(steel?.calledAt ?? -Infinity, pressed ?? -Infinity);
       // (its glint runs again as a ram of mine lands, or one lands on my hardened plate: it flashes with the blow)
       const flashed = Number.isFinite(this.steelFlashAt) && serverNow - this.steelFlashAt < STEEL_RIPPLE.seconds ? serverNow - this.steelFlashAt : null;
+      this.reversedGrip ??= new ReversedGrip(drawn);
+      this.weapon.setReversed(this.reversedGrip.update(this.localAuth, serverNow, { hands: !inSiegeMachine(this.localAuth) && !this.latestSnapshot?.tutorial && !this.localAuth?.restlessCarrying && !this.localAuth?.restlessAsleep }));
       this.weapon.setShield(this.localAuth, { bashing: serverNow < (this.localBashUntil ?? -Infinity), riding: Boolean(this.localState.slide) });
       this.weapon.setSteel(
         Math.max(steelStrength(steel, serverNow), pressed !== null && !steel ? 1 : 0),
@@ -5415,6 +5449,10 @@ export class GameRuntime {
       // my Gale lets go when its breath is drawn; one the server never took is let go of quietly
       // while the spell cools, whether its key would throw the gauntlet now (the hand free of the sword)
       const cooling = serverNow < (this.localAuth.spellReadyAt ?? 0) && !this.#inPractice();
+      if (this.fistWantedAt && serverNow >= this.fistWantedAt) {
+        const late = serverNow - this.fistWantedAt > 0.25;
+        if (late || this.weapon.canJab(undefined, { beside: combatActionPolicy(this.localAuth, serverNow).concurrent })) { this.fistWantedAt = null; if (!late && this.localAuth.alive && !shieldInHand(this.localAuth)) this.input.cast(); }
+      }
       const fistReady = cooling && !combatActionPolicy(this.localAuth, serverNow).concurrent && this.weapon.canJab();
       this.hud.setFistReady?.(fistReady);
       this.touch?.setFistReady(fistReady);

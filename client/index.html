@@ -921,7 +921,7 @@
               <h3 id="chronicles-afflictions-heading" class="controls-group">AFFLICTIONS</h3>
               <span id="chronicles-affliction-hover" class="chronicles-hover-name" aria-hidden="true">Hover for name · Click for details</span>
             </div>
-            <p class="chronicles-brief">Hover an engraved sigil to see its name; click to read its effect.</p>
+            <p class="chronicles-brief">Hover an engraved sigil to see its name; click to read its effect, and to see The Spellblade suffer it.</p>
             <div id="chronicles-affliction-list" class="chronicles-affliction-list" role="group" aria-label="Affliction icons"></div>
             <article id="chronicles-affliction-detail" class="chronicles-affliction-detail" role="region" aria-live="polite" aria-label="Selected affliction" hidden></article>
           </section>
@@ -1006,7 +1006,7 @@
         <img class="crest grimoirelee-crest" src="client/assets/heraldry/grimoirelee.svg" alt="" width="64" height="86" decoding="async" />
         <p class="loading-title">STABBORN</p>
         <div class="loading-bar"><i id="loading-fill"></i></div>
-        <p id="loading-copy" class="loading-copy">Forging the Spellblade…</p>
+        <p id="loading-copy" class="loading-copy">Demonstrating knighthood…</p>
       </div>
     </div>
 
@@ -1449,8 +1449,9 @@
       <div class="tutorial-top-controls">
         <button class="tutorial-transcript-open" data-tutorial-transcript-open type="button" aria-haspopup="dialog">TRANSCRIPT</button>
         <details class="tutorial-options" data-tutorial-options>
-          <summary><span>TUTORIAL </span>OPTIONS</summary>
+          <summary aria-label="Tutorial options"><span>TUTORIAL </span><i>OPTIONS</i><svg class="tutorial-touch-only" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.2C9.8 4.7 7 4.2 3.8 4.4v13.4c3.2-.2 6 .3 8.2 1.8 2.2-1.5 5-2 8.2-1.8V4.4C17 4.2 14.2 4.7 12 6.2zm0 0v13.2"/></svg></summary>
           <div class="tutorial-lesson-actions">
+            <button class="tutorial-touch-only" data-tutorial-transcript-menu type="button" aria-haspopup="dialog">TRANSCRIPT</button>
             <button data-tutorial-practice type="button" hidden>CONTINUE IN PRACTICE</button>
             <button data-tutorial-restart type="button">RESTART TUTORIAL</button>
             <button data-tutorial-skip type="button">SKIP TUTORIAL</button>

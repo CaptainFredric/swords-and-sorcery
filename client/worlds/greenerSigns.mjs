@@ -20,8 +20,10 @@ export const GREENER_SIGNS = Object.freeze({
     lines: [['THICK SKINS', 0.22, 0.2], ['GO HERE', 0.45, 0.2]] },
   behalf: { width: 5.4, height: 1.06, ground: GREEN, border: '#e9ddbd', color: CREAM, lit: true, text: 'GRIEVANCES TAKEN ON BEHALF OF OTHERS. The others need not be informed.',
     lines: [['GRIEVANCES TAKEN ON BEHALF OF OTHERS', 0.4, 0.26], ['The others need not be informed.', 0.73, 0.18, { weight: 'italic' }]] },
-  letGo: { width: 1.1, height: 1.5, ground: '#e6d3a8', border: '#8a5a2c', hill: true, lit: true, text: "DON'T GIVE UP. DON'T LET IT GO.",
-    lines: [["DON'T", 0.47, 0.1], ['GIVE UP.', 0.58, 0.1], ["DON'T LET", 0.75, 0.105, { color: RED }], ['IT GO.', 0.87, 0.105, { color: RED }]] },
+  letGo: { width: 1.1, height: 1.5, ground: '#e6d3a8', border: '#8a5a2c', hill: true, lit: true, text: "DON'T GIVE UP. NEVER MOVE ON.",
+    lines: [["DON'T", 0.47, 0.1], ['GIVE UP.', 0.58, 0.1], ['NEVER', 0.75, 0.105, { color: RED }], ['MOVE ON.', 0.87, 0.105, { color: RED }]] },
+  notOkay: { width: 1.5, height: 0.9, ground: PAPER, band: GREEN, lit: true, text: "'THAT'S NOT OKAY' IS OKAY.",
+    lines: [["‘THAT’S NOT OKAY’", 0.42, 0.17, { color: RED }], ['IS OKAY.', 0.7, 0.2]] },
 });
 
 export function letterSign(g, w, h, sign, lettering) {

@@ -2208,6 +2208,10 @@ body.observing .herald-toast { left: 50cqw; max-width: calc(100cqw - 40px); }
 .chronicles-detail-sigil[data-effect="burning"] { color: #ffae72; }
 #chronicles-affliction-list .chronicles-affliction-icon[data-effect="tornGround"],
 .chronicles-detail-sigil[data-effect="tornGround"] { color: #c0b8a8; }
+#chronicles-affliction-list .chronicles-affliction-icon[data-effect="underTreatment"],
+#chronicles-affliction-list .chronicles-affliction-icon[data-effect="medicine"],
+.chronicles-detail-sigil[data-effect="underTreatment"],
+.chronicles-detail-sigil[data-effect="medicine"] { color: #a9e0a6; }
 
 #chronicles-affliction-list .chronicles-affliction-icon:hover {
   transform: translateY(-1px);

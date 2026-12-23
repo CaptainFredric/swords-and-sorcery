@@ -460,6 +460,43 @@ test('attack and magic(fireball) controls appear when the sword and magic hand a
   host.close();
 });
 
+test('an early Fireball hurts and is complained of, but the standoff, its parries and its taunt still come', () => {
+  const t = fixture();
+  const { host, session, tick, rival, events } = t;
+  session.stage('fireball'); session.director.resumeAt('spell-blade'); session.rival.enter('rival-escape', host.now());
+  rival().position = { x: 24, y: 0, z: -360 }; host.player.position = { x: 24, y: 0, z: -350 }; tick();
+  const health = rival().health;
+  applyDamage(host.room, host.player.id, session.rivalId, 20, 'fireball', host.now()); tick();
+  assert.ok(rival().health < health);
+  assert.equal(session.director.facts.has('fireball-hit'), false, 'the lesson is still to come');
+  assert.ok(session.director.branchesSeen.has('singeing'));
+  session.director.branchQueue = []; session.director.optionalActive = false;
+
+  // at "Halt!" he stands all the same, and the sword is asked for, turned away, and taunted
+  session.director.index = session.director.beats.findIndex(beat => beat.id === 'sword-prompt');
+  rival().position = { x: 24, y: 0, z: -386 }; host.player.position = { x: 24, y: 0, z: -384 };
+  faceOff(t); tick();
+  assert.equal(session.rival.standingConfrontation, true);
+  events.length = 0;
+  host.attack(true); host.attack(false);
+  tick(Math.round(30 * (SWORD_STRIKE_TIMES[0] + .3)));
+  assert.ok(events.some(e => e.type === 'parry' && e.defenderId === session.rivalId));
+  assert.equal(events.some(e => e.type === 'damage' && e.victimId === session.rivalId && e.source === 'sword'), false);
+  assert.ok(session.director.branchesSeen.has('scratch'));
+  assert.equal(session.director.current.id, 'fireball-prompt', 'and now the Fireball');
+  host.close();
+});
+
+test('a player who never swings at "Halt!" is not kept waiting for it', () => {
+  const t = fixture();
+  const { host, session, tick, rival } = t;
+  session.stage('fireball'); session.director.resumeAt('sword-prompt'); session.rival.enter('rival-escape', host.now());
+  rival().position = { x: 24, y: 0, z: -386 }; host.player.position = { x: 24, y: 0, z: -376 };
+  tick(30 * 15);
+  assert.equal(session.director.current.id, 'fireball-prompt');
+  host.close();
+});
+
 test('counterfire: second Fireball path works and retains singeing line', () => {
   const t = fixture();
   const { host, session, tick, rival } = t;
@@ -477,16 +514,15 @@ test('counterfire: second Fireball path works and retains singeing line', () => 
   tick();
   assert.ok(session.director.facts.has('subsequent-fireball-hit'), 'subsequent fireball hit recorded');
   assert.equal(session.director.facts.has('counterfire-pressure'), false, 'pressure not emitted on fireball path');
-  assert.equal(session.director.current.id, 'cease-singeing', 'retains cease-singeing beat');
-  assert.equal(session.director.current.line, 'Cease this singeing, I insist');
-
-  // Let dialogue finish: advances to counterfire-response
-  session.director.completeDialogue(session.director.cue);
+  // he complains of it as an aside: the chase never waits on it
+  assert.equal(session.director.optionalCue?.line, 'Cease this singeing, I insist');
   assert.equal(session.director.current.id, 'counterfire-response');
 
   // Next tick Rival enters counterfire, casts, and advances to follow-footsteps
   tick();
   assert.equal(session.rival.mode, 'counterfire', 'rival enters counterfire mode');
+  session.director.completeOptionalDialogue(session.director.optionalCue);
+  for (let i = 0; i < 30 && session.director.optionalCue; i += 1) tick();
   assert.equal(session.director.current.id, 'follow-footsteps');
 
   host.close();

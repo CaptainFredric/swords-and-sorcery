@@ -63,6 +63,8 @@
 .affliction-icon[data-effect="leftUnspeared"] { color: #e88374; }
 .affliction-icon[data-effect="burning"] { color: #ffae72; }
 .affliction-icon[data-effect="tornGround"] { color: #c0b8a8; }
+.affliction-icon[data-effect="underTreatment"],
+.affliction-icon[data-effect="medicine"] { color: #a9e0a6; }
 .affliction-icon.selected { background: #423c31; border-color: #f0d195; box-shadow: 0 0 0 1px #dcb97477; }
 .affliction-icon:focus-visible, .affliction-dismiss:focus-visible {
   outline: 2px solid #f7d58a;

@@ -844,6 +844,7 @@ export class GreenerPasturesRenderer {
       for (const side of [-1, 1]) box('metal', { cx: middle + side * signs.behalf.width * 0.42, cy: 5.88, cz: z, sx: 0.04, sy: ceiling - 5.88, sz: 0.04, color: P.iron });
       const shelf = solids.get('complaint-shelf');
       hang('letGo', (inRight + shelf.center[0] + shelf.size[0] / 2) / 2 - 2.1, 2.47, rearInner + 0.02);
+      hang('notOkay', solids.get('complaint-desk').center[0], 3.05, rearInner + 0.02);
     }
     {
       const shelf = solids.get('complaint-shelf');

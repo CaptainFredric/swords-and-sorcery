@@ -1703,19 +1703,6 @@
     "rehearsalSec": 1.67
   },
   {
-    "key": "tutorial.cease-singeing",
-    "beatId": "cease-singeing",
-    "speaker": "rival",
-    "text": "Cease this singeing, I insist",
-    "sourceFile": "tutorial.cease-singeing.wav",
-    "fileBase": "rival/tutorial.cease-singeing-1",
-    "chapter": "counterfire",
-    "segment": "counterfire",
-    "presentation": "reactive",
-    "optionalBranch": null,
-    "rehearsalSec": 1.67
-  },
-  {
     "key": "tutorial.follow-footsteps",
     "beatId": "follow-footsteps",
     "speaker": "narrator",
@@ -2130,6 +2117,19 @@
     "segment": "fireball",
     "presentation": "reactive",
     "optionalBranch": "scratch",
+    "rehearsalSec": 1.67
+  },
+  {
+    "key": "tutorial.cease-singeing",
+    "beatId": "cease-singeing",
+    "speaker": "rival",
+    "text": "Cease this singeing, I insist",
+    "sourceFile": "tutorial.cease-singeing.wav",
+    "fileBase": "rival/tutorial.cease-singeing-1",
+    "chapter": "counterfire",
+    "segment": "counterfire",
+    "presentation": "reactive",
+    "optionalBranch": "singeing",
     "rehearsalSec": 1.67
   },
   {

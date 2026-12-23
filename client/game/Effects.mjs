@@ -1077,7 +1077,7 @@ export class Effects {
    * (shared/src/spells.mjs), so what is seen is where it pushes. ground: { groundAt(x, z, y) → the floor's height there
    * or null, surfaceAt(x, z, y) → 'stone' | 'grass' | 'earth' }; without it, no dust.
    */
-  galeBlast(origin, direction, cone, { groundAt = null, surfaceAt = null } = {}) {
+  galeBlast(origin, direction, cone, { groundAt = null, surfaceAt = null, thin = 1 } = {}) {
     const from = new THREE.Vector3(origin.x, origin.y, origin.z);
     const dir = new THREE.Vector3(direction.x, direction.y, direction.z).normalize();
     const spread = (cone.pressureHalfAngleDeg * Math.PI) / 180;
@@ -1100,7 +1100,7 @@ export class Effects {
       mesh.scale.setScalar(length);
       mesh.frustumCulled = false;
       const u = mesh.material.uniforms;
-      u.uOpacity.value = opacity;
+      u.uOpacity.value = opacity * thin;
       if (swirl !== null) u.uSwirl.value = swirl;
       if (near !== null) u.uNear.value = near;
       if (haze !== null) u.uHaze.value = haze;

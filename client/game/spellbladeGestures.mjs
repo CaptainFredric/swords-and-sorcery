@@ -50,6 +50,7 @@ export const breastplateFront = (x) => -0.278 + 1.2 * x * x;
 
 import { soFistTiming } from '../../shared/sim/soFistGeometry.mjs';
 import { EMOTE_GESTURES, emotePose } from './spellbladeEmotes.mjs';
+import { GAG_GESTURES, gagPose } from './spellbladeGags.mjs';
 
 const DEG = Math.PI / 180;
 
@@ -130,7 +131,7 @@ export function bodyClaims(c) {
 // each gesture's share of a slot's draw. Within a pool the draw ignores what he is doing that moment; whether it shows
 // is then the body's affair (bodyClaims) and `when` (also from authoritative state).
 export const POOLS = Object.freeze({
-  foot: Object.freeze({ look: 3, yawn: 1.2, refuse: 0.75, palm: 1.1, neck: 0.9 }),
+  foot: Object.freeze({ look: 3, yawn: 1.2, refuse: 0.75, palm: 1.1, neck: 0.9, toss: 0.8, scratch: 0.7, shakeout: 0.7, leaf: 0.8 }),
   ballista: Object.freeze({ look: 2, glance: 2, shade: 1.6, frustration: 1, yawn: 0.5 }),
   ram: Object.freeze({ look: 2, glance: 2, frustration: 1.2, yawn: 0.4 }),
   flight: Object.freeze({ look: 2, glance: 1.4, lsit: 1.6 }),
@@ -161,6 +162,8 @@ export const GESTURES = Object.freeze({
   thump: Object.freeze({ seconds: 1.2, needs: ['armR'], likes: ['head', 'torso'], reaction: true }),
   // and what he does with the things he says on purpose (spellbladeEmotes.mjs)
   ...EMOTE_GESTURES,
+  // the longer jokes (spellbladeGags.mjs), for a knight standing about
+  ...GAG_GESTURES,
 });
 
 /** The chance that a slot holds a gesture. */
@@ -310,6 +313,7 @@ export function thumpBeats(release) {
 export function gesturePose(g) {
   const { kind, age, seconds, side = 1, variant = 0, data = null } = g;
   if (EMOTE_GESTURES[kind]) return emotePose(g, (gag, at) => gesturePose({ kind: gag, age: Math.max(0, at), seconds: GESTURES[gag].seconds }));
+  if (GAG_GESTURES[kind]) return gagPose(g);
   const w = envelope(age, seconds);
   const p = Math.max(0, Math.min(1, age / seconds));
   const turns = [];
@@ -530,6 +534,14 @@ export class GestureLayer {
     return this.#react({ kind, at, until: at + EMOTE_WAIT, side: 1, variant: drawn(`${kind}:${key ?? at}`) });
   }
 
+  /** A gesture he is told to make (the tutorial's Rival, a menu's knight), once for each time it is told. */
+  perform(kind, at, wait = EMOTE_WAIT) {
+    if (!GESTURES[kind] || !Number.isFinite(at) || this.seen.has(`told:${kind}:${at}`)) return false;
+    this.#remember(`told:${kind}:${at}`);
+    for (const a of this.active) if (!a.fading) a.fading = { at };
+    return this.#react({ kind, at, until: at + wait, side: 1, variant: drawn(`told:${kind}:${at}`) });
+  }
+
   /** The first projectile impact in a burst may provoke two deliberately casual breastplate brushes. */
   brush(at, key) {
     if (!Number.isFinite(at) || this.seen.has(`brush:${key}`)) return false;
@@ -660,6 +672,9 @@ export class GestureLayer {
         const { turn = 0 } = pose.body, home = turn > Math.PI ? 2 * Math.PI : 0;
         pose.body = { ...pose.body, y: (pose.body.y ?? 0) * fade, turn: home + (turn - home) * fade };
       }
+      // (broken off, the sword is back in his hand and the page down, at once)
+      if (pose.sword) pose.sword = { ...pose.sword, k: (pose.sword.k ?? 0) * fade, page: (pose.sword.page ?? 0) * fade };
+      if (pose.crystal && fade < 1) pose.crystal = null;
       pose.weight = weight;
       pose.kind = a.kind;
       poses.push(pose);

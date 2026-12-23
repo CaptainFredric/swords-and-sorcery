@@ -61,6 +61,15 @@ export const AFFLICTIONS = Object.freeze({
     name: 'On Ruptured Ground', icon: 'afflictionRupture', steady: false,
     description: 'Every wound you suffer here also diminishes your Guard Stamina. The ruptured ground affords you little respite, delaying your recovery from Shaken.',
   }),
+  // and the two he may be glad of: Medescision's bed, and its harpoon with an ally on the end of it
+  underTreatment: Object.freeze({
+    name: 'Under Treatment', icon: 'afflictionUnderTreatment', steady: true,
+    description: 'You have been laid in Medescision\'s bed, where your health returns for as long as its Supply lasts. Any wound interrupts the treatment.',
+  }),
+  medicine: Object.freeze({
+    name: 'Taking Your Medicine', icon: 'afflictionMedicine', steady: true,
+    description: 'Medescision has delivered its Infucision into you, by harpoon. It was meant kindly. You regain health for a short while.',
+  }),
 });
 
 const push = (output, id, strength) => {
@@ -104,5 +113,8 @@ export function afflictionView(player, nowSec) {
   if (player.tornGround) push(effects, 'tornGround', 1);
   const field = player.oneHitField;
   if (field && field.ownerId !== player.id) push(effects, 'rupture', field.strength);
+  // (last: nothing to be done about them)
+  if (player.medescisionPatientOf) push(effects, 'underTreatment', 1);
+  if (player.medescisionInfusion) push(effects, 'medicine', 1);
   return effects;
 }

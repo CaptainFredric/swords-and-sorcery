@@ -34,7 +34,7 @@ function buildRealSpellbladeRig() {
 }
 
 function loadDragOonV42Nodes() {
-  const buf = fs.readFileSync('client/assets/props/drag-oon/drag-oon-v4.2-master.glb');
+  const buf = fs.readFileSync('client/assets/props/drag-oon/drag-oon-v5.1-master.glb');
   const gltf = JSON.parse(buf.toString('utf8', 20, 20 + buf.readUInt32LE(12)));
   const nodes = gltf.nodes.map((n, i) => {
     const o = new THREE.Object3D();
@@ -231,7 +231,7 @@ function readGlbAccessor(gltf, bin, idx) {
 
 test('Full 66-joint skinned vertex enclosure (Crest, Pauldrons, Boots, Tabards, Gauntlets) & shutter-retraction timing', () => {
   const sb = parseGlbSync('client/assets/characters/spellblade/spellblade.glb');
-  const dr = parseGlbSync('client/assets/props/drag-oon/drag-oon-v4.2-master.glb');
+  const dr = parseGlbSync('client/assets/props/drag-oon/drag-oon-v5.1-master.glb');
   const dragNodes = dr.gltf.nodes.map((n, i) => {
     const o = new THREE.Object3D();
     o.name = n.name || `d_${i}`;
@@ -344,8 +344,8 @@ test('Full 66-joint skinned vertex enclosure (Crest, Pauldrons, Boots, Tabards, 
 });
 
 test('Master & LOD GLBs preserve identical crew seat nodes, clips, and airborne transform parity', () => {
-  const m = parseGlbSync('client/assets/props/drag-oon/drag-oon-v4.2-master.glb');
-  const l = parseGlbSync('client/assets/props/drag-oon/drag-oon-v4.2-lod.glb');
+  const m = parseGlbSync('client/assets/props/drag-oon/drag-oon-v5.1-master.glb');
+  const l = parseGlbSync('client/assets/props/drag-oon/drag-oon-v5.1-lod.glb');
   const reqNodes = [
     'Chassis_Suspension_Body', 'seat_operator',
     'seat_passenger_L1', 'seat_passenger_R1', 'seat_passenger_L2', 'seat_passenger_R2',

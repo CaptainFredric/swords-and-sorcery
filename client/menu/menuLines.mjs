@@ -1,34 +1,23 @@
 // The front door's small print: the words its own animations show that are not anyone speaking (what he says is a
-// voice caption, and follows the recording). The loading veil's two moments and the sign over the opened yard each
+// voice caption, and follows the recording). The loading veil and the sign over the opened yard each
 // draw from a pool, one line at a time, and a line seen lately waits its turn: the last few seen are kept between
 // visits (localStorage), so coming back is not the same words again. Plain data; one line is one entry.
 
 export const MENU_LINES = Object.freeze({
-  // the veil while the Spellblade downloads
-  forging: Object.freeze([
-    'Forging the Spellblade…',
-    'Polishing the visor from the inside…',
-    'Counting the arrows. Recounting the arrows…',
-    'Oiling the drawbridge…',
-    'Folding the banners the correct way…',
-    'Sharpening the sword. Then the other edge…',
-    'Tightening every buckle twice…',
-    'Raking the yard…',
-    'Checking the siege machines for passengers…',
-    'Asking the catapult to wait…',
-    'Waking the guards. Gently…',
-    'Straightening the training dummies…',
-    'Rehearsing the bow…',
-    'Finding the other gauntlet…',
-  ]),
-  // the veil once he is down and standing
-  raising: Object.freeze([
-    'Raising the banners…',
-    'Opening the gates…',
-    'Lowering the drawbridge…',
-    'Lighting the braziers…',
-    'Sounding the horn…',
-    'Unbarring the door…',
+  // the veil while the Spellblade downloads, and once more as he comes down and stands
+  loading: Object.freeze([
+    'Demonstrating knighthood…',
+    'Thinking before speaking…',
+    'Revealing magic tricks…',
+    'Becoming siege machines…',
+    'Disproving magic…',
+    'Learning rocket science…',
+    'Swinging swords sideways…',
+    'Insulting practice dummies…',
+    'Injecting humor…',
+    'Turning up volume…',
+    'Writing killfeed lines…',
+    'Losing to Rival…',
   ]),
   // under CASTLEWARD · THE YARD, when the banner is drawn aside
   yard: Object.freeze([

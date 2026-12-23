@@ -9,7 +9,8 @@ import { createSpellbladeAsset, reportSpellbladeAssetStatus } from '../game/Spel
 import { CASTLEWARD_LIGHTING, CastlewardRenderer } from '../worlds/CastlewardRenderer.mjs';
 import { MENU_SHOTS, aimAt, standIn, easeShot, lerpShot, menuShotFor, shotSettled, menuTransition, fitMenuSubject } from './menuShots.mjs';
 import { FIGHT_SHOT, mixClear } from './tour/tourCamera.mjs';
-import { REACTIONS, idleMoment, idlePose, reactionMoment, armoryIdleMoment } from './menuIdle.mjs';
+import { REACTIONS, idleMoment, idlePose, reactionMoment, armoryIdleAct } from './menuIdle.mjs';
+import { gesturePose } from '../game/spellbladeGestures.mjs';
 import { TourDirector } from './tour/TourDirector.mjs';
 import { TourWorlds } from './tour/tourWorlds.mjs';
 import { TOUR_MAP_IDS } from './tour/tourMaps.mjs';
@@ -239,6 +240,7 @@ export class MenuScene {
       // his rivals and his round (not on the Smooth quality, nor for anyone who asked the web for less motion)
       if (this.tourAllowed !== false) {
         this.tour = new TourDirector({ scene: this.scene, camera: this.camera, hero: { root: this.characterRoot, instance }, sound: this.sound, voice: this.voice, effects: this.#effects(), worlds: this.tourWorlds, maps: tourMaps() });
+        this.tour.onHeroPlan = (plan, dt) => this.#wearShield(plan.spellHand || /Cast|Death|Vortex|Mounted/.test(plan.clip ?? '') || plan.mounted ? 'slung' : plan.clip === 'Guard' ? 'raised' : 'low', dt);
         // (beat by beat as he says it: never a word before it is said)
         this.tour.onCaption = ({ line, delay, seconds, beats }) => {
           const plan = captionPlan(line, { beats });
@@ -413,6 +415,11 @@ export class MenuScene {
       this.characterRoot.rotation.y += (this.targetYaw - this.characterRoot.rotation.y) * turn;
       this.characterRoot.rotation.x += (this.targetPitch - this.characterRoot.rotation.x) * turn;
     }
+    // (shown, it is over: he goes back to standing about)
+    if (this.armoryPreview && this.clock - this.armoryPreview.started > ARMORY_PREVIEW_SEC + 0.05) {
+      this.armoryPreview = null;
+      this.armoryHand?.set(0);
+    }
     // A deliberate Armory choice briefly flares its identity on the live model.
     if (this.armoryPreview) {
       const age = Math.max(0, this.clock - this.armoryPreview.started);
@@ -442,6 +449,7 @@ export class MenuScene {
     }
     const round = this.touring ? this.tour.update(dt) : null;
     if (this.touring) {
+      if (this.idleGesture) this.#idleGesture(null, dt);
       // the round moves him, or whoever has it (and the sun, so the shadows around them stay crisp), in the light of
       // whichever world it is in; and between maps, the dark
       const at = round?.focus ?? this.characterRoot.position;
@@ -451,6 +459,8 @@ export class MenuScene {
       this.tourFade.style.opacity = String(round?.fade ?? 0);
     } else if (this.showcase?.active && this.assetInstance) {
       // a card chosen in the Armory, performed (ArmoryShowcase.mjs): posed, then what the moment brings
+      this.idleGesture = null;
+      this.armoryIdleAt = this.clock;
       const plan = this.showcase.pose(dt);
       if (plan) {
         this.assetInstance.animator.apply(plan, dt);
@@ -466,8 +476,15 @@ export class MenuScene {
       const performance = reaction ? performanceAt(reaction.kind, reaction.elapsed) : null;
       const armory = this.armoryActive || this.heraldryActive;
       const quiet = armory && this.#reducedMotion();
-      const moment = quiet ? null : armory ? armoryIdleMoment(this.clock - this.armoryIdleAt) : reaction ?? (this.ready ? idleMoment(this.clock) : null);
+      // (nothing of his own while he is showing what was chosen, nor for a little while after)
+      if (armory && (this.armoryPreview || isRepositioning)) this.armoryIdleAt = this.clock;
+      const act = armory && !quiet ? armoryIdleAct(this.clock - this.armoryIdleAt, { shield: Boolean(this.#shieldWorn()) }) : null;
+      this.#idleGesture(act?.gesture ?? null, dt);
+      const moment = quiet ? null : armory ? act?.moment ?? null : reaction ?? (this.ready ? idleMoment(this.clock) : null);
       let plan = resolveSpellbladeAnimationPlan({ state: isRepositioning ? 'run' : 'idle', localTime: quiet ? 0 : t });
+      // (with a shield he has that to raise instead: his Guard is the shield, and there is no spell in that hand)
+      const shield = this.#shieldWorn();
+      let shieldUp = false;
       if(isRepositioning&&(this.armoryActive||this.armoryReturning))
         plan={...plan,rate:this.armoryActive?-.55:.55}; // retreat gait in reverse, forward on return
       if (performance && !armory) {
@@ -483,8 +500,9 @@ export class MenuScene {
       } else {
         const pose = idlePose(moment);
         // raise the guard, then breathe in its hold
-        if (!isRepositioning && pose.clip === 'Guard') plan = { clip: 'Guard', loop: false, time: Math.min(moment.elapsed, 1.8) };
-        if (!isRepositioning && pose.clip === 'Cast') plan = { clip: 'Cast', loop: false, time: moment.elapsed };
+        if (shield && ['Guard', 'Cast'].includes(pose.clip)) shieldUp = !isRepositioning;
+        else if (!isRepositioning && pose.clip === 'Guard') plan = { clip: 'Guard', loop: false, time: Math.min(moment.elapsed, 1.8) };
+        else if (!isRepositioning && pose.clip === 'Cast') plan = { clip: 'Cast', loop: false, time: moment.elapsed };
         plan.motion = { extra: pose.rotations };
       }
       let armoryEffect=null;
@@ -520,8 +538,7 @@ export class MenuScene {
         }
         armoryEffect={id,elapsed,strength:gesture.strength};
       }
-      // (a shield chosen in the Armory is on his arm there)
-      this.showcase?.carry(this.armoryActive && isShield(this.shownSpell) ? this.shownSpell : null, this.clock, dt);
+      this.#wearShield(shieldUp ? 'raised' : performance?.spell || this.armoryPreview ? 'slung' : 'low', dt);
       this.assetInstance.animator.apply(plan, dt);
       if(armoryEffect){this.assetInstance.root.updateMatrixWorld(true);this.#previewParticles(armoryEffect.id,armoryEffect.elapsed,armoryEffect.strength);}
     } else if (this.fallbackVisual) {
@@ -903,7 +920,6 @@ export class MenuScene {
     this.armorySteel?.set(0, null);
     if (this.spellOrbGlow) this.spellOrbGlow.rotation.z = 0;
     this.shownSpell = spell;
-    if (!isShield(spell)) this.showcase?.carry(null);
     const look = SPELL_PREVIEW[spell];
     if (!look) {
       if (this.spellOrb) this.spellOrb.visible = false;
@@ -948,6 +964,34 @@ export class MenuScene {
     this.magicLight.intensity = look.light ?? 2.4;
   }
 
+  // the shield he is equipped with, or null: in the Armory the one being looked at, everywhere else the loadout's own
+  #shieldWorn() {
+    const spell = this.armoryActive ? this.shownSpell : this.equippedSpell?.() ?? null;
+    return isShield(spell) ? spell : null;
+  }
+  // one of his own gestures, as a match plays it; cut short (something is chosen, or he is called away) it is let go of
+  // from where it was, not dropped
+  #idleGesture(gesture, dt) {
+    const animator = this.assetInstance.animator, last = this.idleGesture;
+    if (gesture) this.idleGesture = { ...gesture, share: 1 };
+    else if (last) {
+      const age = last.age + dt, share = age < last.seconds ? last.share - dt / 0.22 : 0;
+      this.idleGesture = share > 0 ? { ...last, age, share } : null;
+    } else return;
+    const pose = this.idleGesture && gesturePose(this.idleGesture);
+    if (pose) pose.weight *= this.idleGesture.share;
+    animator.setCharacter(pose ? { gestures: [pose] } : null);
+    this.assetInstance.poseSorcery?.(pose?.crystal ?? null);
+  }
+
+  // it is on him wherever the menu has him: on his arm, or slung while that hand is wanted for something else
+  #wearShield(stance, dt) {
+    const kind = this.#shieldWorn();
+    this.showcase?.carry(kind, this.clock, dt, stance);
+    this.assetInstance?.showSorcery?.(!kind);
+    if (!this.shownSpell || isShield(this.shownSpell)) this.magicLight.intensity = kind ? 0.25 : 1.1;
+  }
+
   previewArmory(id, { lean = Math.random() < ARMORY_LEAN_SHARE } = {}) {
     this.showSpell(id);
     this.reaction=null;
@@ -957,6 +1001,28 @@ export class MenuScene {
       return;
     }
     this.armoryPreview = { id, started: this.clock, lean, from:this.clock-(this.lastArmoryPoseAt??-10)<.1 ? this.lastArmoryPose : null };
+  }
+
+  /**
+   * Castle Chronicles: he suffers the affliction `id` beside its page (afflictionSheets.mjs), over and over, until
+   * another is chosen, or none (null). clear: how much of the screen's width the page leaves, [from, to].
+   */
+  showAffliction(id, clear = [0.06, 0.94]) {
+    if (!this.showcase) return;
+    if (!id) {
+      if (!this.showcase.sheet?.loops) return;
+      this.showcase.stop();
+    } else {
+      if (this.visualKind !== 'production' || this.touring || this.#reducedMotion()) return;
+      this.reaction = null;
+      this.targetYaw = Math.PI - 0.22;
+      this.targetPitch = 0;
+      this.characterRoot.rotation.set(0, this.targetYaw, 0);
+      const { camera, target, fov } = menuShotFor('armoryCenter'), canvas = this.renderer.domElement;
+      this.showcase.start(id, { look: [target[0] - camera[0], target[2] - camera[2]], aspect: canvas.clientWidth / canvas.clientHeight, clear, fov });
+    }
+    // (the camera goes from wherever it was)
+    if (this.presentedShot) this.cameraRelease = { from: this.presentedShot, age: 0 };
   }
 
   /**

@@ -44,16 +44,17 @@ test('gestures are occasional: roughly one every 20 to 50 seconds, on foot or on
   }
 });
 
-test('each place has its own gestures: on foot a look, a yawn, a refusal, the palm or a neck roll; the L-sit only from the flying machine, aloft', () => {
+test('each place has its own gestures: on foot a look, a yawn, a refusal, the palm, a neck roll or one of the longer jokes; the L-sit only from the flying machine, aloft', () => {
   const kinds = (c) => {
     const seen = new Set();
     for (const id of ids) for (let s = 0; s < 3000; s += 1) { const g = slotGesture(id, s, c); if (g) seen.add(g.kind); }
     return [...seen].sort();
   };
-  assert.deepEqual(kinds(idle), ['look', 'neck', 'palm', 'refuse', 'yawn']);
+  assert.deepEqual(kinds(idle), ['leaf', 'look', 'neck', 'palm', 'refuse', 'scratch', 'shakeout', 'toss', 'yawn']);
   assert.deepEqual(kinds({ machine: 'ballista' }), ['frustration', 'glance', 'look', 'shade', 'yawn']);
   assert.deepEqual(kinds({ machine: 'ram' }), ['frustration', 'glance', 'look', 'yawn']);
   assert.deepEqual(kinds({ machine: 'flight' }), ['glance', 'look', 'lsit']);
+  for (const kind of ['toss', 'scratch', 'shakeout', 'leaf']) for (const busy of [{ moving: true }, { shield: true }, { unarmed: true }, { airborne: true }]) assert.equal(canStart(kind, { ...idle, ...busy }), false, `${kind} ${Object.keys(busy)}`);
   assert.equal(canStart('yawn', { ...idle, moving: true, sprinting: true }), false);
   assert.equal(canStart('palm', { ...idle, moving: true, sprinting: true }), false);
   assert.equal(canStart('palm', { machine: 'flight' }), false);

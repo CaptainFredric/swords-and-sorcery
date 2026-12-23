@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MENU_SHOTS, standIn, easeShot, lerpShot, menuShotFor, shotSettled, menuMoveSeconds, menuTransition, fitMenuSubject } from './menuShots.mjs';
-import { MOMENTS, MOMENT_EVERY, REACTIONS, idleMoment, idlePose, reactionMoment } from './menuIdle.mjs';
+import { MOMENTS, MOMENT_EVERY, REACTIONS, armoryIdleAct, idleMoment, idlePose, reactionMoment } from './menuIdle.mjs';
 
 const STAGE = { x: -1.0, z: 5.5 };
 
@@ -149,4 +149,16 @@ test('with two banners up he stands in the gap between them, whole, the camera s
     assert.ok(Math.abs(across(narrow) - 0.55) < 1e-6, name);
     assert.ok(far(narrow) >= far(wide) - 1e-9 && far(narrow) <= far(shot) * 1.8 + 1e-9, name);
   }
+});
+
+test('left to himself in the Armory he does one thing after another, with a pause between, and starts again', () => {
+  const kinds = (options) => { const seen = []; let was = null; for (let t = 0; t < 120; t += 0.05) { const act = armoryIdleAct(t, options), kind = act?.gesture?.kind ?? act?.moment?.kind ?? null; if (kind && kind !== was) seen.push(kind); was = kind; } return seen; };
+  assert.equal(armoryIdleAct(0), null);
+  assert.equal(armoryIdleAct(2), null, 'he settles first');
+  const free = kinds({}), shielded = kinds({ shield: true });
+  for (const kind of ['present', 'palm', 'toss', 'leaf', 'scratch', 'yawn', 'shakeout']) assert.ok(free.includes(kind), kind);
+  free.slice(1).forEach((kind, i) => assert.notEqual(kind, free[i], 'never the same twice running'));
+  // the arm with a shield on it is spoken for
+  for (const kind of ['palm', 'leaf', 'yawn', 'shakeout']) assert.ok(!shielded.includes(kind), kind);
+  assert.ok(shielded.includes('toss'));
 });

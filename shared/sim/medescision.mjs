@@ -17,6 +17,7 @@ import { galeWindAt } from '../src/gale.mjs';
 import { callSteel, permanentSteel, steelMitigate, steelStrength, steelTakes } from '../src/steel.mjs';
 import { GAME } from '../src/combat.mjs';
 import { STAGGER } from '../src/stagger.mjs';
+import { SHIELD_CHOCK } from '../src/shield.mjs';
 import { areAllies, isPracticeAllyOf } from '../src/teams.mjs';
 import { getBiByeSolids } from './biByeLlista.mjs';
 import { soFistSolids } from './soFistGeometry.mjs';
@@ -560,7 +561,7 @@ function stepOneMedescision(room, m, dt, nowSec, world, deps) {
   // Spearer of Bad News: thrusting while its Skill is held (or Attack, as any weapon), intercepting otherwise
   if (sp.active) spearerMode(sp, operator && (m.controls.fireHeld || (sp.pressedAt != null && nowSec - sp.pressedAt >= MEDESCISION.spearer.holdSec - 1e-9)) ? 'thrust' : 'intercept', nowSec);
   sp.posture = Boolean(sp.active && sp.mode === 'intercept' && nowSec - sp.modeSince >= MEDESCISION.spearer.posture.prepSec);
-  const powerCap = sp.posture ? MEDESCISION.spearer.posture.powerCap : 1;
+  const powerCap = (sp.posture ? MEDESCISION.spearer.posture.powerCap : 1) * (nowSec < (m.chock?.until ?? -Infinity) ? SHIELD_CHOCK.fouled.speed : 1);
   // Build fleet target solids once per tick instead of rebuilding on every physics substep and hook check.
   const allTargets = machineTargets(room);
   const targetById = new Map();
