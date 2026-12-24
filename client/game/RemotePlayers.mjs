@@ -26,6 +26,8 @@ import { heldInHand, heldPlace, heldPose } from './hellpingHold.mjs';
 import { airborneLegFlex, crouchPose, guardTurns, landingStrength, lookTurns, pruneReactions } from './spellbladeMotion.mjs';
 import { gaitFootfall, inSiegeMachine, plannedGait } from './sound/footsteps.mjs';
 import { STEEL_RIPPLE, createSteelSheen } from './steelSheen.mjs';
+import { KnightIntegrity } from './rustWear.mjs';
+import { lackingIntegrity } from '../../shared/src/rust.mjs';
 import { joinPlates } from './knightDraws.mjs';
 import { createSunderBlade } from './sunderBlade.mjs';
 import { VORTEX_BLADES, createVortexBlade } from './vortexBlade.mjs';
@@ -1401,7 +1403,10 @@ export class RemotePlayers {
       }
       // (the right hand's blow is the left's, mirrored; a shield swung at somebody is swung by the arm it is on)
       if (fist && right) freeArm = rightFist(d.fist.id, serverNow - d.fist.at, d.fist.startup, 'third', from);
-      animator?.setShieldArm?.(arm ?? (right ? null : fist) ?? slung?.left ?? braced?.left ?? null);
+      // (a clip that takes his body round takes the shield with it: SpellbladeAnimator.mjs)
+      const tall = carried.shield?.kind === 'pavise', turning = state !== 'dead' && Boolean(techniqueAction || state === 'vortex' || (tall && (state === 'attack' || pb.attackActive || state === 'stagger')));
+      d.shieldCarry = (d.shieldCarry ?? 0) + ((turning ? 1 : 0) - (d.shieldCarry ?? 0)) * (1 - Math.exp(-dt * (turning ? 30 : 12)));
+      animator?.setShieldArm?.(arm ?? (right ? null : fist) ?? slung?.left ?? braced?.left ?? null, arm || tall ? { group: shell.heldShield?.body?.group, weight: d.shieldCarry < 0.004 ? 0 : d.shieldCarry } : null);
     } else animator?.setShieldArm?.(null);
     animator?.setFreeArm?.(freeArm);
     setRemoteVisualPlan(shell, plan, dt);
@@ -1422,10 +1427,14 @@ export class RemotePlayers {
         // readied with the knight: its plate's shader is built as it first appears, not when its steel is called
         shell.steelSheen = createSteelSheen(shell.visualInstance, { ready: true });
         shell.steelSheenOf = shell.visualInstance;
+        shell.integrity?.dispose();
+        shell.integrity = new KnightIntegrity(shell.visualInstance.root, shell.steelSheen);
       }
       // (its glint runs from the gauntlet as it is called, and again as a ram lands: the plate flashing with the blow)
       const flashed = Number.isFinite(d.steelFlashAt) && serverNow - d.steelFlashAt < STEEL_RIPPLE.seconds ? serverNow - d.steelFlashAt : null;
       shell.steelSheen.set(steel, flashed ?? (pb.steel ? serverNow - pb.steel.calledAt : null));
+      // rusted by Sunder: cracked and flaking, plate and blade
+      shell.integrity.set(lackingIntegrity(pb), dt);
       // Sundering: the ember heat in that knight's steel (sunderBlade.mjs)
       const sunder = pb.ultimateState?.id === 'sunder' && pb.ultimateState.phase === 'active' && serverNow < (pb.ultimateState.until ?? 0);
       if (sunder || shell.sunderBlade) {

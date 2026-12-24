@@ -81,7 +81,7 @@ function setupRiposteRoom({ offset = 0, z = -6.0, walkRight = 0, dashOut = false
   };
 }
 
-test('1. Castle Chronicles: all 13 affliction descriptions match approved wording exactly', () => {
+test('1. Castle Chronicles: all 14 affliction descriptions match approved wording exactly', () => {
   const expected = {
     inDenial: 'You have been slain. This may be disputed for as long as you remain within the flames of one who has transcended the whims of war.',
     inDisgrace: 'What glory you have attained shall go up in flames. For every wound you suffer within the flames, you lose Prowess rather than gain it.',
@@ -96,6 +96,7 @@ test('1. Castle Chronicles: all 13 affliction descriptions match approved wordin
     frostbound: 'The frost of All-Natural Disaster impedes your movement. So long as you linger upon its frozen ground, the cold may yet retain its hold on you.',
     tornGround: 'The ground beneath you has been torn asunder. You cannot sprint until you find firmer footing.',
     rupture: 'Every wound you suffer here also diminishes your Guard Stamina. The ruptured ground affords you little respite, delaying your recovery from Shaken.',
+    lackingIntegrity: 'Your quality of life has certainly degraded. You are lacking integrity in all fields of knighthood: Health, Guard, balance and skill. Should it worsen, something may well fall off. A new life restores it.',
   };
   // Medescision's two healing entries came later (Dec 23) and are held to being there, not to a wording
   const healing = ['medicine', 'underTreatment'];

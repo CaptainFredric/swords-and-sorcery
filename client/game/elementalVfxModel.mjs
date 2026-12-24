@@ -2,7 +2,7 @@ import { CONJURED } from '../../shared/src/spells.mjs';
 
 // Presentation budgets only. Gameplay reach and force remain in the shared spells.
 export function elementalProfile(spell = 'fireball') {
-  const frost = spell === 'frostfire' || Boolean(CONJURED[spell]?.chill); // (a Ballet's ice is Frost's)
+  const frost = spell === 'frostfire' || Boolean(CONJURED[spell]?.cold); // (a Ballet's ice is Frost's)
   const core = spell === 'coreflagration';
   const conjured = CONJURED[spell];
   const size = conjured?.size ?? (core ? 1.15 : 1);

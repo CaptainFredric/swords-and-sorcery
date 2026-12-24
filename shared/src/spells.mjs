@@ -152,21 +152,22 @@ export const CONJURED = Object.freeze({
     id: 'vortexBlaze', label: 'Vortex blaze', conjured: true, speed: 26, windResist: 1,
     directDamage: 15, edgeDamage: 9, radius: 2.2, shove: 0.85, size: 1.08,
   }),
-  // the same three in ice (Frost's Ballet, shared/src/ballet.mjs): a little less harm each, and every one of them slows
+  // the same three in ice (Frost's Ballet, shared/src/ballet.mjs): a little less harm each. None of them
+  // is a chill of its own: each leaves cold for the next to add to, by its size (moreCold, below)
   frostMote: Object.freeze({
     id: 'frostMote', label: 'Frost mote', conjured: true, speed: 26, windResist: 0.8,
     directDamage: 3, edgeDamage: 2, radius: 1.2, shove: 0.2, size: 0.45,
-    chill: Object.freeze({ slow: 0.16, seconds: 0.9 }),
+    cold: true,
   }),
   sleet: Object.freeze({
     id: 'sleet', label: 'Sleet', conjured: true, speed: 28, windResist: 1,
     directDamage: 6, edgeDamage: 3, radius: 1.8, shove: 0.35, size: 0.68,
-    chill: Object.freeze({ slow: 0.26, seconds: 1.3 }),
+    cold: true,
   }),
   hailstone: Object.freeze({
     id: 'hailstone', label: 'Hailstone', conjured: true, speed: 27, windResist: 1.2,
     directDamage: 12, edgeDamage: 7, radius: 2.2, shove: 0.5, size: 1.08,
-    chill: Object.freeze({ slow: 0.4, seconds: 1.9 }),
+    cold: true,
   }),
 
 });
@@ -237,6 +238,21 @@ export function chillScale(chill, nowSec) {
 /** A new chill takes over only if it leaves the body colder than the one it already carries. */
 export function strongerChill(current, next, nowSec) {
   return chillScale(next, nowSec) < chillScale(current, nowSec) ? next : current;
+}
+
+/**
+ * Cold that gathers, hit upon hit (a Ballet's ice): what a ball leaves is added to whatever cold is still on the body,
+ * and the whole of it thaws as Frostfire's does. So one ball is a nip, and only a body that keeps being hit grows as cold
+ * as a direct Frostfire would leave it (never colder). The bigger the ball and the closer its heart, the more it adds.
+ * Returns the chill the body carries now.
+ */
+export const COLD_FILLS = 2.5; // balls of Frostfire's own size, landed at the heart, that make a full Frostfire
+export function moreCold(current, ball, exposure, nowSec) {
+  const full = SPELLS.frostfire.chill;
+  const carried = 1 - chillScale(current, nowSec);
+  if (!ball?.cold || !(exposure > 0) || carried >= full.slow) return current ?? null;
+  const slow = Math.min(full.slow, carried + full.slow * (ball.size / COLD_FILLS) * Math.min(1, exposure));
+  return { slow, startedAt: nowSec, until: nowSec + full.seconds * (slow / full.slow) };
 }
 
 /**

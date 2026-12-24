@@ -7,6 +7,7 @@ import { createSpellbladeAsset } from '../game/SpellbladeAssets.mjs';
 import { SO_FIST_SCALE } from '../../shared/sim/soFistGeometry.mjs';
 import {createFlickThumbRestraint,restrainFlickThumb,createHellpingThumbRestraint,restrainHellpingThumb} from '../worlds/soFistThumbRestraint.mjs';
 import { SiegeWorkshopPerformance } from './SiegeWorkshopPerformance.mjs';
+import { buildSiegeYard } from './siegeYard.mjs';
 import { SIEGE_DEMOS } from './siegeWorkshopPreviewPlan.mjs';
 import { DragOonRenderer, DRAG_OON_ASSETS } from '../worlds/DragOonRenderer.mjs';
 
@@ -149,191 +150,10 @@ export class SiegeWorkshopScene {
   }
 
   #buildEnvironment() {
-    const env = new THREE.Group();
-    env.name = 'WorkshopDecor';
-
-    // Materials matching Castleward's stone and timber palette
-    const stoneMat = new THREE.MeshStandardMaterial({ color: 0x5a544c, roughness: 0.88, metalness: 0.1 });
-    const stoneDarkMat = new THREE.MeshStandardMaterial({ color: 0x3d3732, roughness: 0.92 });
-    const timberMat = new THREE.MeshStandardMaterial({ color: 0x513a26, roughness: 0.82 });
-    const timberDarkMat = new THREE.MeshStandardMaterial({ color: 0x382618, roughness: 0.85 });
-    const ironMat = new THREE.MeshStandardMaterial({ color: 0x2e3338, roughness: 0.5, metalness: 0.75 });
-    const brassMat = new THREE.MeshStandardMaterial({ color: 0xb59b58, roughness: 0.4, metalness: 0.8 });
-    const emberMat = new THREE.MeshBasicMaterial({ color: 0xff6622 });
-
-    // 1. Ground apron (paved stone flagstones for the workshop)
-    // Extended demonstration apron: reverse drives and aerial runs need
-    // genuine clearance beyond the small resting machine shelter.
-    const apronGeo = new THREE.BoxGeometry(13, 0.15, 18);
-    const apron = new THREE.Mesh(apronGeo, stoneMat);
-    apron.position.set(0, -0.075, -2.5);
-    apron.receiveShadow = true;
-    env.add(apron);
-
-    // Flagstone grid accents
-    for (let x = -3; x <= 3; x += 2) {
-      const lineGeo = new THREE.BoxGeometry(0.04, 0.16, 7.6);
-      const line = new THREE.Mesh(lineGeo, stoneDarkMat);
-      line.position.set(x, -0.07, 0);
-      env.add(line);
-    }
-
-    // 2. Back stone wall
-    const backWallGeo = new THREE.BoxGeometry(8.4, 4.2, 0.6);
-    const backWall = new THREE.Mesh(backWallGeo, stoneMat);
-    backWall.position.set(0, 2.1, 4.0);
-    backWall.castShadow = true;
-    backWall.receiveShadow = true;
-    env.add(backWall);
-
-    // Left flank stone wall
-    const flankWallGeo = new THREE.BoxGeometry(0.6, 3.8, 5.0);
-    const flankWall = new THREE.Mesh(flankWallGeo, stoneMat);
-    flankWall.position.set(-4.0, 1.9, 1.5);
-    flankWall.castShadow = true;
-    flankWall.receiveShadow = true;
-    env.add(flankWall);
-
-    // 3. Timber workshop shelter: heavy timber posts and lintels
-    const postGeo = new THREE.BoxGeometry(0.3, 3.6, 0.3);
-    const posts = [
-      [-3.6, 1.8, 3.6],
-      [3.6, 1.8, 3.6],
-    ];
-    for (const [px, py, pz] of posts) {
-      const post = new THREE.Mesh(postGeo, timberMat);
-      post.position.set(px, py, pz);
-      post.castShadow = true;
-      post.receiveShadow = true;
-      env.add(post);
-
-      // Iron bracket caps
-      const bracketGeo = new THREE.BoxGeometry(0.34, 0.1, 0.34);
-      const bracket = new THREE.Mesh(bracketGeo, ironMat);
-      bracket.position.set(px, 3.4, pz);
-      env.add(bracket);
-    }
-
-    // Crossbeams
-    const beamBackGeo = new THREE.BoxGeometry(7.5, 0.28, 0.28);
-    const beamBack = new THREE.Mesh(beamBackGeo, timberDarkMat);
-    beamBack.position.set(0, 3.5, 3.6);
-    beamBack.castShadow = true;
-    env.add(beamBack);
-
-    // Rafters sloping slightly
-    for (let rx = -3; rx <= 3; rx += 1.5) {
-      const rafterGeo = new THREE.BoxGeometry(0.18, 0.18, 2.6);
-      const rafter = new THREE.Mesh(rafterGeo, timberMat);
-      rafter.position.set(rx, 3.65, 2.3);
-      rafter.castShadow = true;
-      env.add(rafter);
-    }
-
-    // 4. Engineering workbench & tools (left side)
-    const benchTopGeo = new THREE.BoxGeometry(1.6, 0.12, 0.8);
-    const benchTop = new THREE.Mesh(benchTopGeo, timberMat);
-    benchTop.position.set(-3.0, 0.85, 2.2);
-    benchTop.castShadow = true;
-    benchTop.receiveShadow = true;
-    env.add(benchTop);
-
-    const benchLegGeo = new THREE.BoxGeometry(0.12, 0.85, 0.12);
-    for (const [lx, lz] of [[-3.6, 1.9], [-2.4, 1.9], [-3.6, 2.5], [-2.4, 2.5]]) {
-      const leg = new THREE.Mesh(benchLegGeo, timberDarkMat);
-      leg.position.set(lx, 0.425, lz);
-      leg.castShadow = true;
-      env.add(leg);
-    }
-
-    // Brass calipers / drafting instruments on the bench
-    const caliperGeo = new THREE.BoxGeometry(0.35, 0.03, 0.15);
-    const caliper = new THREE.Mesh(caliperGeo, brassMat);
-    caliper.position.set(-3.1, 0.93, 2.2);
-    env.add(caliper);
-
-    // 5. Forging anvil & hearth (left-rear)
-    const anvilBaseGeo = new THREE.CylinderGeometry(0.24, 0.28, 0.55, 8);
-    const anvilBase = new THREE.Mesh(anvilBaseGeo, timberDarkMat);
-    anvilBase.position.set(-3.2, 0.275, 0.4);
-    anvilBase.castShadow = true;
-    env.add(anvilBase);
-
-    const anvilTopGeo = new THREE.BoxGeometry(0.55, 0.22, 0.26);
-    const anvilTop = new THREE.Mesh(anvilTopGeo, ironMat);
-    anvilTop.position.set(-3.2, 0.65, 0.4);
-    anvilTop.castShadow = true;
-    env.add(anvilTop);
-
-    // Small forge furnace with embers
-    const forgeHearthGeo = new THREE.BoxGeometry(1.1, 0.75, 0.9);
-    const forgeHearth = new THREE.Mesh(forgeHearthGeo, stoneDarkMat);
-    forgeHearth.position.set(-3.3, 0.375, -1.5);
-    forgeHearth.castShadow = true;
-    forgeHearth.receiveShadow = true;
-    env.add(forgeHearth);
-
-    const embersGeo = new THREE.BoxGeometry(0.65, 0.08, 0.5);
-    const embers = new THREE.Mesh(embersGeo, emberMat);
-    embers.position.set(-3.3, 0.78, -1.5);
-    env.add(embers);
-
-    // Warm forge point light
-    const forgeLight = new THREE.PointLight(0xff6622, 1.4, 5.5);
-    forgeLight.position.set(-3.3, 1.1, -1.5);
-    env.add(forgeLight);
-
-    // 6. Stacked ammunition crates tucked cleanly against the back-left corner
-    const crateGeo = new THREE.BoxGeometry(0.68, 0.68, 0.68);
-    const crate1 = new THREE.Mesh(crateGeo, timberDarkMat);
-    crate1.position.set(2.9, 0.34, 3.2);
-    crate1.castShadow = true;
-    env.add(crate1);
-
-    const crate2 = new THREE.Mesh(crateGeo, timberDarkMat);
-    crate2.position.set(2.1, 0.34, 3.25);
-    crate2.castShadow = true;
-    env.add(crate2);
-
-    const crate3 = new THREE.Mesh(crateGeo, timberDarkMat);
-    crate3.position.set(2.5, 1.02, 3.22);
-    crate3.castShadow = true;
-    env.add(crate3);
-
-    // Spare carriage wheel leaning against post
-    const wheelTireGeo = new THREE.TorusGeometry(0.52, 0.06, 8, 20);
-    const wheelHubGeo = new THREE.CylinderGeometry(0.12, 0.12, 0.16, 8);
-    const spareWheel = new THREE.Group();
-    spareWheel.add(new THREE.Mesh(wheelTireGeo, ironMat));
-    spareWheel.add(new THREE.Mesh(wheelHubGeo, brassMat));
-    spareWheel.rotation.x = .16;
-    spareWheel.rotation.y = 0.25;
-    spareWheel.position.set(-3.4, 0.57, 3.4);
-    spareWheel.castShadow = true;
-    env.add(spareWheel);
-
-    // Leaning iron axle
-    const axleGeo = new THREE.CylinderGeometry(0.04, 0.04, 1.8, 8);
-    const axle = new THREE.Mesh(axleGeo, ironMat);
-    axle.rotation.z = 0.28;
-    axle.position.set(-3.6, 0.85, 2.95);
-    axle.castShadow = true;
-    env.add(axle);
-
-    // Hanging lantern
-    const lanternGeo = new THREE.BoxGeometry(0.2, 0.3, 0.2);
-    const lantern = new THREE.Mesh(lanternGeo, brassMat);
-    lantern.position.set(-2.8, 3.2, 2.3);
-    env.add(lantern);
-
-    const lanternLight = new THREE.PointLight(0xffdd88, 1.1, 6.0);
-    lanternLight.position.set(0, 3.0, -3.4);
-    env.add(lanternLight);
-    const openYardLight = new THREE.DirectionalLight(0xffebd3, 1.05);
-    openYardLight.position.set(6, 5, -5);
-    env.add(openYardLight, openYardLight.target);
-
-    this.root.add(env);
+    this.yard = buildSiegeYard();
+    this.root.add(this.yard.group);
+    // (the table goes round with the machine on it)
+    this.inspectionPivot.add(this.yard.table);
   }
 
   #initFallbacks() {
@@ -594,7 +414,9 @@ export class SiegeWorkshopScene {
   }
 
   presentationBounds() {
-    const points = this.performance.frame();
+    // (framed as it stands in the yard, never as it is turned: the model goes round and the camera keeps still. Turned
+    // by hand, a demonstration is given the room it needs whichever way it faces, once, and the camera stays there)
+    const points = this.performance.frame(this.root, DEMO_YAW, this.turned ?? 0);
     if (points) {
       const box = new THREE.Box3().setFromPoints(points.map((p) => new THREE.Vector3(...p)));
       return { min: box.min.toArray(), max: box.max.toArray(), points, ...DEMO_VIEW };
@@ -801,13 +623,15 @@ export class SiegeWorkshopScene {
   }
 
   rotate(deltaYaw) {
-    // Inspection changes the viewer's yaw, never ends a running demonstration.
+    // Inspection turns the model, never the camera, and never ends a running demonstration.
     this.targetYaw+=deltaYaw;
+    if (this.performance.active) this.turnedByHand = true;
   }
 
   resetRotation() {
     // Reset the inspection angle without restarting the demonstration.
-    this.targetYaw=REST_YAW[this.activeMachineId];
+    this.targetYaw=this.performance.active?DEMO_YAW:REST_YAW[this.activeMachineId];
+    this.turnedByHand=false;
     this.targetPitch=0;
     this.currentPitch=0;
   }
@@ -838,6 +662,7 @@ export class SiegeWorkshopScene {
     if (!this.isDisplayingAuthored() || (!this.knight && !this.knightResolved) || !this.performance.prepare(this.activeMachineId)) return;
     this.wanted = null;
     this.targetYaw = DEMO_YAW;
+    this.turnedByHand = false;
     this.performance.play(skill);
   }
 
@@ -946,7 +771,10 @@ export class SiegeWorkshopScene {
     this.currentYaw += (this.targetYaw - this.currentYaw) * weight;
     this.currentPitch = 0;
     this.inspectionPivot.rotation.y = this.currentYaw;
+    const wide = this.turnedByHand && this.performance.active ? 1 : 0;
+    this.turned = reducedMotion ? wide : (this.turned ?? 0) + (wide - (this.turned ?? 0)) * (1 - Math.exp(-dt * 3.5));
     if (!reducedMotion) this.clock += dt;
+    this.yard.update(dt, reducedMotion);
     this.#restoreAim();
     const wasActive = this.performance.active;
     const pose = this.performance.pose(dt, reducedMotion);

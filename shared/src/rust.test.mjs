@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { RUST, balanceCapacity, cleanRust, guardCapacity, rust, rustCracks, rustedCooldown } from './rust.mjs';
+import { RUST, brokenOff, lackingIntegrity, balanceCapacity, cleanRust, guardCapacity, rust, rustCracks, rustedCooldown } from './rust.mjs';
 import { STAGGER, addStagger, freshStagger } from './stagger.mjs';
 import { recordUse } from './practiceRecast.mjs';
 
@@ -26,6 +26,13 @@ test('however often he is struck, every part keeps its floor', () => {
   assert.equal(balanceCapacity(k), STAGGER.max * RUST.balance.floor);
   assert.equal(rustCracks(k), 3);
   assert.ok(rustedCooldown(k) < 1.5);
+});
+
+test('struck too often and still standing, the Dash button breaks off, once, until a new life', () => {
+  const k = knight(), broke = []; for (let i = 0; i < 6; i += 1) broke.push(rust(k, { paid: 20, taken: 5, part: 'slam' }).broke ?? null);
+  assert.deepEqual(broke.filter(Boolean), ['dash']); assert.equal(broke.indexOf('dash'), 3);
+  assert.ok(brokenOff(k, 'dash') && !brokenOff(k, 'spell') && lackingIntegrity(k) === 1);
+  cleanRust(k); assert.ok(!brokenOff(k, 'dash') && lackingIntegrity(k) === 0);
 });
 
 test('a rusted balance breaks sooner, and rusted skills come back later', () => {

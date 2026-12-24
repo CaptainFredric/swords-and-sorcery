@@ -1064,3 +1064,8 @@ body.touch-layout-editor-open #practice-overlay {
 .touch-ui .field-map { left: max(10px, env(safe-area-inset-left)); top: 10px; width: 92px; gap: 3px; }
 .touch-ui .field-map canvas { width: 92px; height: 92px; }
 .touch-ui .field-map small { padding: 2px 6px; font-size: 7px; }
+/* a Blister Ballet's element on its button */
+.touch-ultimate[data-danced="frost"] { color: #a9e2ff; }
+.touch-ultimate[data-danced="gale"] { color: #c3e8bd; }
+.touch-ultimate.active[data-danced="frost"] { --ring: #8fdcff; color: #c9efff; border-color: #4d9cc9; }
+.touch-ultimate.active[data-danced="gale"] { --ring: #d2ead2; color: #e8f6e6; border-color: #86ad90; }

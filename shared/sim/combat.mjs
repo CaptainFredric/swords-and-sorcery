@@ -29,7 +29,7 @@ import {
   resolveSwordVsGuard, swordDamage, swordDamageFor, swordForce,
 } from '../src/combat.mjs';
 import { STAGGER, addStagger, drainStagger, freshStagger, staggerShove } from '../src/stagger.mjs';
-import { cleanRust, guardCapacity as rustedGuardCapacity, rust } from '../src/rust.mjs';
+import { brokenOff, cleanRust, guardCapacity as rustedGuardCapacity, rust } from '../src/rust.mjs';
 import { PROWESS, gainProwess, prowessForDamage } from '../src/prowess.mjs';
 import {valkyrieFlameExposure} from './valkyrieFlames.mjs';
 import { lineOfConductDamage, lineOfConductReach, lineOfConductAffliction, ONE_HIT_RULES } from '../src/oneHitOfWondersRules.mjs';
@@ -72,7 +72,7 @@ import { balletShotPace, loseTornado, stepBalletWind, stepTornadoes } from './ba
 import { DISASTER_CARRY, carriedPlace, stepCarries, sweptPlace, waveCarries } from '../src/disasterCarry.mjs';
 import { oneHitAlong, oneHitWorldContact, planOneHitTeleport } from '../src/oneHitTrajectory.mjs';
 import { elementalSlash } from '../src/chivalryElements.mjs';
-import { blastDamage, blastDistance, burnFrom, chillFrom, chillScale, nominalSpellDamage, spellExposure, spellFor, strongerChill } from '../src/spells.mjs';
+import { blastDamage, blastDistance, burnFrom, chillFrom, chillScale, moreCold, nominalSpellDamage, spellExposure, spellFor, strongerChill } from '../src/spells.mjs';
 import { STEEL, callSteel, steelBlunt, steelExposure, steelMitigate, steelQuality, steelStrength, steelTakes, STEEL_DAMAGE_RANGES } from '../src/steel.mjs';
 import {operatedSiegeSteelMachine,beginSiegeSteel,stepSiegeSteel} from './siegeSteel.mjs';
 import { galeBend, galeCarry, galeOnBody, galeShove, galeWindOnBody } from '../src/gale.mjs';
@@ -302,7 +302,7 @@ function resetAtSpawn(player, spawn, nowSec, room) {
   player.electricalBacklash = null;
   player.oneHitFrostSlow = null;
   player.oneHitTrailHold = null;
-  player.waveCarry = null;
+  player.waveCarry = null; player.tornadoGrip = null;
   player.blustered = null;
   player.oneHitField = null;
   player.oneHitFrozenUntil = -Infinity;
@@ -617,7 +617,7 @@ export function tryDash(room, playerId, direction, nowSec) {
   if (room.state !== 'PLAYING' || !player || !player.alive || nowSec < player.staggerUntil || ultimateStartup(player, nowSec) || vortexing(player, nowSec) ||
     (player.ultimateState?.id==='one_hit_of_wonders' && player.ultimateState.phase==='active')) return false;
   if (player.operatingDragOonId || player.aboardDragOonId) return false;
-  if (flashFrozen(player, nowSec)) return false;
+  if (flashFrozen(player, nowSec) || brokenOff(player, 'dash')) return false;
   if(player.practiceMode==='ULTIMATE_KNIGHT'&&player.ultimateKnight?.behavior==='stay')return false;
   const practice = practising(room, player);
   if (!recastReady(player, 'dash', nowSec, practice)) return false;
@@ -1826,7 +1826,7 @@ function rustKnight(room, target, by, blow, nowSec) {
   const lost = rust(target, blow, { guardWhole: guardProfile(target.knightClass).capacity });
   if (!lost) return;
   const cut = (value) => Math.round(value * 10) / 10;
-  room.events.push({ type: 'rusted', playerId: target.id, by, part: blow.part, health: cut(lost.health), guard: cut(lost.guard), balance: cut(lost.balance), skills: cut(lost.skills), at: nowSec });
+  room.events.push({ type: 'rusted', playerId: target.id, by, part: blow.part, health: cut(lost.health), guard: cut(lost.guard), balance: cut(lost.balance), skills: cut(lost.skills), ...(lost.broke ? { broke: lost.broke } : {}), at: nowSec });
 }
 
 /**
@@ -2457,6 +2457,14 @@ function blowGale(room, player, nowSec, world, dt = 0) {
   return affected;
 }
 
+// a Ballet's ice: this much more cold on top of what they still carry
+function gatherCold(room, target, by, ball, exposure, nowSec) {
+  const chill = moreCold(target.chill, ball, exposure, nowSec);
+  if (!chill || chill === target.chill) return;
+  target.chill = chill;
+  room.events.push({ type: 'chilled', playerId: target.id, by, spell: ball.id, slow: chill.slow, until: chill.until, at: nowSec });
+}
+
 // the blast: damage by distance, a shove away from its heart, then what the spell leaves behind (a burn, a chill)
 function explodeSpell(room, projectile, point, nowSec, worldHit = false, directVictimId = null, directComponent = null, directRamComponent = null, directTargetMachine = null) {
   room.projectiles.delete(projectile.id);
@@ -2504,6 +2512,7 @@ function explodeSpell(room, projectile, point, nowSec, worldHit = false, directV
     // a fresh burn replaces one already licking (it never stacks); a blast too far out to catch leaves any burn be
     const burn = burnFrom(spell, exposure, projectile.ownerId, nowSec);
     if (burn) player.burn = ultimate ? { ...burn, ultimate: true } : burn;
+    if (spell.cold) gatherCold(room, player, projectile.ownerId, spell, exposure, nowSec);
     const chill = chillFrom(spell, exposure, nowSec);
     if (chill) {
       player.chill = strongerChill(player.chill, chill, nowSec);
@@ -4077,7 +4086,7 @@ export function tryUltimate(room, playerId, nowSec, {held=false,released=false}=
     until: null,
     ...(isDisaster?{preparedTiers:plannedTiers}:{}),
     // (the Ballet is danced in the element of the spell in hand)
-    ...(ultimate.spin?{element:balletElement(player.spell),...(player.spell==='gale'?{liftLeft:BALLET.gale.lift.seconds}:{})}:{}),
+    ...(ultimate.spin?{element:balletElement(player.spell)}:{}),
     ...(teleport?{teleportHoldAt:nowSec}:{}),
     ...(partialHeld?{
       partialLightningHoldAt:nowSec,
@@ -4261,13 +4270,9 @@ function stepVortex(room, player, dt, nowSec, world) {
   const revolutions = Math.floor(state.travel / (2 * Math.PI)) - Math.floor(previousTravel / (2 * Math.PI));
   if (nowSec < player.staggerUntil || !(turned > 0)) return;
   if (state.element === 'gale') {
-    // (what bears him up is spent as it does, and comes back to him on the ground)
-    const L = BALLET.gale.lift;
-    if (player.whirl?.rise) state.liftLeft = Math.max(0, (state.liftLeft ?? L.seconds) - dt);
-    else if (player.grounded) state.liftLeft = Math.min(L.seconds, (state.liftLeft ?? L.seconds) + L.back * dt);
     // the attack held all the way over: everything that is left of it goes off the blade as one tornado, and he is done
     if (state.emphasis <= -1 + 1e-6) {
-      loseTornado(room, player, (state.until - nowSec) / vortex.activeSec, nowSec);
+      loseTornado(room, player, (state.until - nowSec) / vortex.activeSec, nowSec, world);
       state.until = nowSec;
       return;
     }
@@ -4415,12 +4420,8 @@ function landVortex(room, attacker, target, met, nowSec) {
   // already on them); hardened plate takes fewer licks of it
   const scorch = vortex.scorch;
   const licks = Math.round(scorch.licks * (1 - armour.strength));
-  // (in ice the cut chills instead; in wind it only throws)
-  if (danced === 'frost' && target.alive && armour.strength < 0.95) {
-    const chill = { slow: BALLET.frost.chill.slow * (1 - armour.strength), startedAt: nowSec, until: nowSec + BALLET.frost.chill.seconds };
-    target.chill = strongerChill(target.chill, chill, nowSec);
-    if (target.chill === chill) room.events.push({ type: 'chilled', playerId: target.id, by: attacker.id, spell: 'sleet', slow: chill.slow, until: chill.until, at: nowSec });
-  }
+  // (in ice the cut adds its cold instead; in wind it only throws)
+  if (danced === 'frost' && target.alive) gatherCold(room, target, attacker.id, spellFor(BALLET.frost.cut), 1 - armour.strength, nowSec);
   if (danced === 'fire' && target.alive && licks >= 1) {
     const interval = scorch.seconds / scorch.licks;
     const perLick = scorch.damage / scorch.licks;

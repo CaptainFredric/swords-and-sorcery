@@ -2177,6 +2177,8 @@ body.observing .herald-toast { left: 50cqw; max-width: calc(100cqw - 40px); }
 .chronicles-detail-sigil[data-effect="conduct"] { color: #e7d599; }
 #chronicles-affliction-list .chronicles-affliction-icon[data-effect="blustered"],
 .chronicles-detail-sigil[data-effect="blustered"] { color: #c3dacc; }
+#chronicles-affliction-list .chronicles-affliction-icon[data-effect="lackingIntegrity"],
+.chronicles-detail-sigil[data-effect="lackingIntegrity"] { color: #e0874a; }
 #chronicles-affliction-list .chronicles-affliction-icon[data-effect="shaken"],
 #chronicles-affliction-list .chronicles-affliction-icon[data-effect="rupture"],
 .chronicles-detail-sigil[data-effect="shaken"],
@@ -2482,3 +2484,15 @@ body.observing .herald-toast { left: 50cqw; max-width: calc(100cqw - 40px); }
 .final-scoreboard:has(> .final-row:nth-child(9)) .final-row b { font-size: 15px; }
 .ending-skip { position: absolute; left: 0; right: 0; bottom: max(22px, env(safe-area-inset-bottom)); z-index: 19; margin: 0; text-align: center; pointer-events: none; color: rgba(240, 228, 196, .85); font: 800 11px/1 var(--font-script); letter-spacing: .22em; text-shadow: 0 1px 3px #000; animation: ending-skip 2.2s ease-out both; }
 @keyframes ending-skip { 0%, 55% { opacity: 0; } 100% { opacity: 1; } }
+
+/* the Blister Ballet's element, chosen on its own card: the three dances side by side */
+[data-kit-icon="vortex_frost"] { --kit: #8fdcff; }
+[data-kit-icon="vortex_gale"] { --kit: #b9e2b2; }
+.ballet-dances { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 2px 0 10px; }
+.ballet-dances small { grid-column: 1 / -1; color: rgba(234, 220, 182, .78); font: 500 12px/1.35 var(--font-script); }
+.ballet-dance { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 4px 6px; color: var(--heraldry-cream); background: #171511b3; border: 1px solid #c99c5255; border-radius: 4px; cursor: pointer; }
+.ballet-dance b { font: 400 16px/1 var(--font-inscription); letter-spacing: .06em; }
+.ballet-dance:hover { border-color: #e2c27a; }
+.ballet-dance.chosen[data-dance="fire"] { border-color: #ff9a4a; background: #4a210f; box-shadow: 0 0 12px #ff7a2a55; }
+.ballet-dance.chosen[data-dance="frost"] { border-color: #8fdcff; background: #12384a; box-shadow: 0 0 12px #6fc8ff55; }
+.ballet-dance.chosen[data-dance="gale"] { border-color: #b9e2b2; background: #1f3d2a; box-shadow: 0 0 12px #9fd6a055; }

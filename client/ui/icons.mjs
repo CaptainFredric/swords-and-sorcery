@@ -1,3 +1,5 @@
+import { balletElement } from '../../shared/src/ballet.mjs';
+
 // The game's icons: one line-drawn set (24-unit square, stroked in the current colour, round ends) shared by the
 // desktop HUD's tiles and the touch buttons, so a spell or an action looks the same wherever it shows. Pure strings,
 // so they can be tested and dropped into any markup.
@@ -40,6 +42,7 @@ export const ICONS = Object.freeze({
   // Armoured boot slowed by upward-growing ice, not fully encased.
   afflictionFrostbound: '<path d="M7 2.4h6.8v8.4l5.8 2.8v3.9H7L4.2 13.8V3.6z" fill="currentColor" fill-opacity=".28" stroke-width="1.5"/><path d="M6.4 7.4h7.2M9.2 4.2v4.8" stroke="#ffffff" stroke-opacity=".42" stroke-width=".9"/><path d="M7 18.2 3.4 21l-1-6.5 4.7 3.7 2.9-5.8 3 6.5 3.7-3.8 3.9 6.6H3.2z" fill="currentColor" fill-opacity=".38" stroke-width="1.45"/>',
   // A damaged shield at the heart of a pressure field: Guard and recovery.
+  afflictionLackingIntegrity: '<path d="M12 2.4 19.6 5.2v5.8c0 4.8-3.8 6.8-7.6 9.5-3.8-2.7-7.6-4.700-7.600-9.500V5.200z" fill="currentColor" fill-opacity=".22" stroke-width="1.6"/><path d="M10.800 2.800 13.200 7l-3.200 3.300 3.600 2.900-2.300 6.800M13.200 7l5.900 1.700M10 10.300l-5.300 1.500M13.600 13.200l4 2.600" fill="none" stroke-width="1.5"/><path d="m17.200 17.600 3.500-.8.7 2.700-2.500 1.900zM2.700 15.600l2.300-.5.4 2.300-2 .7z" fill="currentColor" stroke="none"/>',
   afflictionRupture: '<path d="M12 2.4 19.6 5.2v5.8c0 4.8-3.8 6.8-7.6 9.5-3.8-2.7-7.6-4.7-7.6-9.5V5.2z" fill="currentColor" fill-opacity=".28" stroke-width="1.55"/><path d="M6.8 6.2c1.7-.7 3.4-1.2 5.2-1.7" stroke="#fff4e0" stroke-opacity=".45" stroke-width=".9"/><ellipse cx="12" cy="18.6" rx="9.8" ry="3.2" stroke-dasharray="3 2" fill="none" stroke-width="1.45"/><path d="m13.2 3.2-3.8 6.6 4.7 1.9-2.8 7.6" fill="none" stroke="#18120e" stroke-width="1.85"/><path d="m13.2 3.2-3.8 6.6 4.7 1.9-2.8 7.6" fill="none" stroke-width="1.1"/>',
   // Two split flagstones with a chasm between them: no sprinting over fissures.
   afflictionTornGround: '<path d="M2.2 7.2 10 4.4 8 11l3 2.8-3 6.8-5.8-3.8zM14 4.4l7.8 2.8v9.8l-8.8 3.8 3-7.6-3.8-2.9z" fill="currentColor" fill-opacity=".3" stroke-width="1.5"/><path d="m4.4 7.8 3.4-1.3M15.4 6.3l4.2 1.5" stroke="#fff7e2" stroke-opacity=".4" stroke-width=".9"/><path d="m4.4 11 2.8 1.9m12.4-1.9-2.8 1.9M12 1.6v2m0 17.8v1.4" fill="none" stroke-width="1.45"/>',
@@ -70,6 +73,9 @@ export const ICONS = Object.freeze({
   sunder: '<path d="M10 7h4v8.4l-2 3.5-2-3.5z" fill="currentColor" stroke-width=".8"/><path d="M7 6.6h10M12 6.4V2.6" stroke-width="2" fill="none"/><path d="M1.6 18.6h4.8l2.4 3.2M22.4 18.6h-4.8l-2.4 3.2" stroke-width="1.8" fill="none"/><path d="m6.4 16.4-3.6-.9 1.7-3.1zM17.6 16.4l3.6-.9-1.7-3.1z" fill="currentColor" stroke="none"/>',
   // Blister Ballet: three tongues of fire going round after each other
   vortex: '<path d="M12.6 10.6C11.4 6.6 13.6 2.4 18.4 1.6c-1.2 1.7-1.4 3.2-.7 4.7 1.2-.1 2.2-.6 3-1.5.2 4.6-3.4 7.3-8.1 5.8z" fill="currentColor" stroke="none"/><path d="M12.6 10.6C11.4 6.6 13.6 2.4 18.4 1.6c-1.2 1.7-1.4 3.2-.7 4.7 1.2-.1 2.2-.6 3-1.5.2 4.6-3.4 7.3-8.1 5.8z" fill="currentColor" stroke="none" transform="rotate(120 12 12.4)"/><path d="M12.6 10.6C11.4 6.6 13.6 2.4 18.4 1.6c-1.2 1.7-1.4 3.2-.7 4.7 1.2-.1 2.2-.6 3-1.5.2 4.6-3.4 7.3-8.1 5.8z" fill="currentColor" stroke="none" transform="rotate(240 12 12.4)"/>',
+  // and in the other two elements it can be danced in: three shards of ice going round; the storm it becomes in Gale
+  vortex_frost: '<g><path d="M12.4 10.4 10.9 6.400 13.300 1.200 15.900 5.600 14.200 9.400z" fill="currentColor" stroke="none"/><path d="M16.800 9.600 17 6.900 19.300 5.200 19.100 8.300z" fill="currentColor" stroke="none"/></g><g transform="rotate(120 12 12.4)"><path d="M12.4 10.4 10.9 6.400 13.300 1.200 15.900 5.600 14.200 9.400z" fill="currentColor" stroke="none" transform="rotate(120 12 12.4)"/><path d="M16.800 9.600 17 6.900 19.300 5.200 19.100 8.300z" fill="currentColor" stroke="none"/></g><g transform="rotate(240 12 12.4)"><path d="M12.4 10.4 10.9 6.400 13.300 1.200 15.900 5.600 14.200 9.400z" fill="currentColor" stroke="none" transform="rotate(240 12 12.4)"/><path d="M16.800 9.600 17 6.900 19.300 5.200 19.100 8.300z" fill="currentColor" stroke="none"/></g><circle cx="12" cy="12.400" r="1.300" fill="currentColor" stroke="none"/>',
+  vortex_gale: '<path d="M4.200 4.200c3.800 2.200 11.800 2.200 15.600 0M5.600 8.300c3.200 1.800 9.600 1.800 12.800 0M7.500 12.300c2.300 1.300 6.700 1.300 9 0M9.300 16.100c1.400.8 4 .8 5.400 0" stroke-width="2" fill="none"/><path d="M11.300 19.200c.9.500 1.900.500 2.700 0-.2 1.500-1.200 2.700-2.900 3.300.4-1.100.5-2.200.2-3.300z" fill="currentColor" stroke="none"/><path d="M2.200 7.400C1.300 5.500 1.900 3.100 4 2.200M21.800 7.400c.9-1.900.3-4.300-1.800-5.200" stroke-width="1.500" fill="none"/>',
   // Rigid Riposte: a sword that is an arrow: its hilt the fletching, its point the head
   rigid_riposte: '<g transform="rotate(-45 12 12)"><path d="M15.2 6.6 25 12l-9.8 5.4 1.8-4.1H6.6v-2.6H17z" fill="currentColor" stroke-width=".9"/><path d="M5.6 7.4v9.2" stroke-width="2.4"/><path d="M5.2 12H1.4" stroke-width="2"/><circle cx="-.4" cy="12" r="1.7" fill="currentColor" stroke="none"/></g>',
   // To the Point: a sword on its way, and an empty hand's worth of air behind it
@@ -148,6 +154,12 @@ export const ICONS = Object.freeze({
   infucision: '<path d="M3 21 13 11" stroke-width="1.8"/><path d="m13 11 2-6 6-2-2 6z" fill="currentColor" fill-opacity=".3"/><path d="M7 8c0-2 2-4 2-4s2 2 2 4a2 2 0 0 1-4 0z" fill="currentColor" fill-opacity=".45"/>',
   riteOfAscension: '<path d="M8 14 12 3l4 11z" fill="currentColor" fill-opacity=".3"/><path d="M6 14h12l-2 4H8zM9 18l-2 4m5-4v5m3-5 2 4" stroke-width="1.6"/><circle cx="12" cy="9" r="1.4" fill="currentColor" stroke="none"/>',
 });
+
+/** The mark of an ultimate for a knight carrying `spell`: a Blister Ballet's is its element's (shared/src/ballet.mjs). */
+export function ultimateIcon(id, spell) {
+  const element = id === 'vortex' ? balletElement(spell) : 'fire';
+  return element === 'fire' ? id : `vortex_${element}`;
+}
 
 /** An icon as inline SVG markup (a missing name falls back to `fallback`). */
 export function iconSvg(name, fallback = 'fireball') {

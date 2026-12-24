@@ -489,7 +489,7 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
       // balance lost (for the view's unsteadiness and the warning near its break), prowess earned, the ultimate
       stagger: p.stagger ? { level: p.stagger.level, recoverUntil: p.stagger.recoverUntil, ...(p.stagger.max ? { max: p.stagger.max } : {}) } : null,
       // what Sunder has rusted off them for this life (rust.mjs)
-      ...(p.rust ? { rust: { health: p.rust.health, guard: p.rust.guard, balance: p.rust.balance, skills: p.rust.skills } } : {}),
+      ...(p.rust ? { rust: { health: p.rust.health, guard: p.rust.guard, balance: p.rust.balance, skills: p.rust.skills, worn: p.rust.worn ?? p.rust.skills, broken: Boolean(p.rust.broken) } } : {}),
       prowess: p.prowess ?? 0,
       valkyrieFlames: valkyrieVisualExposure(room,p,nowSec),
       oneHitInfusions: { fire:0,frost:0,gale:0,lightning:0,steel:0, ...(p.oneHitInfusions ?? {}) },
@@ -506,9 +506,11 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
       oneHitField: p.oneHitField ? { ...p.oneHitField } : null,
       practiceOneHit: p.id === recipientId || !recipientId ? (p.practiceOneHit ? { enabled: Boolean(p.practiceOneHit.enabled), stages: { ...p.practiceOneHit.stages } } : null) : null,
       ultimateKnight: p.ultimateKnight ? {selection:p.ultimateKnight.selection,
-        behavior:p.ultimateKnight.behavior,stages:{...p.ultimateKnight.stages}}:null,
+        behavior:p.ultimateKnight.behavior,dance:p.ultimateKnight.dance??'each',stages:{...p.ultimateKnight.stages}}:null,
       oneHitFrostSlow: p.oneHitFrostSlow ? { ...p.oneHitFrostSlow } : null,
       ...(p.oneHitTrailHold ? { oneHitTrailHold: { ...p.oneHitTrailHold } } : {}),
+      // (in a tornado's grip: how much of it is left to fight off, 0 to 1)
+      ...(p.tornadoGrip && nowSec < p.tornadoGrip.until ? { tornadoGrip: p.tornadoGrip.share } : {}),
       ...(p.waveCarry ? { waveCarry: { ...p.waveCarry } } : {}),
       oneHitFrozenUntil: p.oneHitFrozenUntil ?? -Infinity,
       ultimate: p.ultimate ?? null,
@@ -529,7 +531,7 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
           angle: p.ultimateState.angle, angleAt: p.ultimateState.angleAt, rate: p.ultimateState.rate, emphasis: p.ultimateState.emphasis ?? 0,
         } : {}),
         // (a Ballet: which element it is in, and what lift a Gale's has left)
-        ...(p.ultimateState.element ? { element: p.ultimateState.element, liftLeft: p.ultimateState.liftLeft ?? null } : {}),
+        ...(p.ultimateState.element ? { element: p.ultimateState.element } : {}),
       } : null,
       // dizzy from a Vortex just ended (only seen)
       dizzyUntil: p.dizzyUntil ?? -Infinity,

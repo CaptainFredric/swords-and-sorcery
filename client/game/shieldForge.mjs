@@ -243,7 +243,10 @@ function pavise() {
   // the leg it stands on, and the bar the leg hangs from
   for (const side of [-1, 1]) anvil.bar([0, 0, -0.045], [0.33 * side, 0, 0.012], 0.024, PAINT.steel);
   anvil.bar([0, 0.0, 0], [0, -0.7, 0.26], 0.024, PAINT.steel, PAINT.steelEdge);
-  anvil.block([0, -0.715, 0.265], [0.12, 0.035, 0.1], PAINT.dark);
+  // (its foot is a wheel chock: a stepped wedge under an iron cap, which is what stops a siege machine on it)
+  anvil.block([0, -0.705, 0.262], [0.25, 0.055, 0.15], PAINT.dark);
+  anvil.block([0, -0.655, 0.245], [0.23, 0.05, 0.09], PAINT.dark);
+  for (const side of [-1, 1]) anvil.block([0.085 * side, -0.678, 0.255], [0.032, 0.108, 0.158], PAINT.steel);
   return anvil.done();
 }
 

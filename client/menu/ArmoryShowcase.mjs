@@ -11,6 +11,9 @@ import { OneHitLiveEffects } from '../game/OneHitLiveEffects.mjs';
 import { createWhirlBlade } from '../game/whirlBlade.mjs';
 import { createChivalryBlade } from '../game/chivalryBlade.mjs';
 import { createSunderBlade } from '../game/sunderBlade.mjs';
+import { KnightIntegrity } from '../game/rustWear.mjs';
+import { BalletWinds } from '../game/balletWinds.mjs';
+import { balletShot, balletTornado, tornadoSize } from '../../shared/src/ballet.mjs';
 import { VORTEX_BLADES, createVortexBlade } from '../game/vortexBlade.mjs';
 import { VORTEX_LIT_FROM, VORTEX_TRAIL_FROM } from '../game/RemotePlayers.mjs';
 import { createElementalOrb } from '../game/elementalOrb.mjs';
@@ -102,12 +105,13 @@ export class ArmoryShowcase {
    * Begin the showcase `id`. view: how the Armory's camera is looking, so the shot that keeps the showcase in view can
    * be worked out: { look ([x, z]), aspect, clear ([from, to] shares of the screen's width clear of the panel), fov }.
    */
-  start(id, view) {
+  start(id, view, { element = 'fire' } = {}) {
     this.stop();
     const sheet = ARMORY_SHOWCASES[id] ?? AFFLICTION_SHEETS[id];
     if (!sheet) return false;
     this.sheet = sheet;
     this.view = view;
+    this.element = id === 'vortex' ? element : 'fire';
     this.again = false;
     this.time = 0;
     this.fired = -Infinity;
@@ -116,7 +120,7 @@ export class ArmoryShowcase {
     this.vortexSpinning = false;
     // the palm's light as the showcase has it (the fire and the steel are lit by the effects themselves)
     if (this.palmLight && sheet.palmLight) {
-      this.palmLight.color.setHex(sheet.palmLight.color);
+      this.palmLight.color.setHex({ frost: PALM_GLOW.frostfire, gale: PALM_GLOW.gale }[this.element] ?? sheet.palmLight.color);
       this.palmLight.intensity = sheet.palmLight.intensity;
     }
     if (sheet.rivals.length) this.#ensureRivals();
@@ -184,6 +188,7 @@ export class ArmoryShowcase {
     this.steeled = false;
     this.clenched = false;
     for (const orb of Object.values(this.palmOrbs ?? {})) orb.visible = false;
+    this.storm = null;
     this.projectiles = [];
     this.fieldAt = null;
     this.fieldYaw = undefined;
@@ -361,11 +366,13 @@ export class ArmoryShowcase {
       this.auras ??= new ValkyrieKnightAuras(this.scene);
       this.auras.update(t, [{ id: 'armory', alive: true, position: at, health: 100, ...status }], () => at, null, () => this.instance.animator?.bones?.get('head'));
     }
+    if (status.lacking || this.integrity) (this.integrity ??= new KnightIntegrity(this.instance.root, this.steel())).set(status.lacking ?? 0, dt);
     // (kept up once begun, so that the last of the ice, the wind and the ground is seen out)
     if (this.elements || pose.fields || status.oneHitFrozenUntil || status.electricalBacklash || status.charged || status.blustered || status.shaken || status.oneHitFrostSlow) this.#elements(pose, dt);
   }
 
   #clearStatus(again = false) {
+    this.integrity?.set(0);
     this.auras?.update(this.time, [], () => null, null);
     this.effects().afflict('armory', null);
     this.effects().healing('armory', null, false, 0);
@@ -452,12 +459,18 @@ export class ArmoryShowcase {
       case 'slam':
         this.#slam();
         break;
+      case 'rust': {
+        const at = this.instance.root.getWorldPosition(new THREE.Vector3());
+        effects.rustFlakes(at, cue.much);
+        this.#play(blockRecipe(Math.random, { heavy: true }), at, 0.7);
+        break;
+      }
       case 'ignite':
         this.#play(vortexIgniteRecipe(Math.random, { seconds: ULTIMATES.vortex.startupSec }), chest, 0.9);
         break;
       case 'catch':
         this.#play(vortexCatchRecipe(), chest, 0.9);
-        effects.vortexIgnite(chest);
+        effects.vortexIgnite(chest, { element: this.element });
         break;
       case 'whoosh':
         this.#play(vortexWhooshRecipe(), chest, 0.8);
@@ -875,6 +888,10 @@ export class ArmoryShowcase {
   // a ball of the Vortex's fire leaving the blade for somewhere in the background: it flies as the fire does, and
   // bursts where it meets the town (or, meeting nothing, at the end of its flight)
   #launch(cue) {
+    // (in ice, a ball of that; in wind, nothing is thrown until the tornado, the last of them)
+    const kind = this.sheet.id === 'vortex' ? balletShot(this.element, 'balanced', cue.spell) : cue.spell;
+    if (!kind) { if (cue.last) this.#loose(); return; }
+    cue = { ...cue, spell: kind };
     const from = this.#swordTip();
     const to = this.#world(...cue.to);
     const way = to.clone().sub(from).normalize();
@@ -886,6 +903,25 @@ export class ArmoryShowcase {
     this.projectiles.push({ id: `showcase-${cue.at}`, spell: cue.spell, from, velocity: way.multiplyScalar(spell.speed), age: 0, life: distance / spell.speed, burst });
     this.effects().fireLaunch(from, this.projectiles.at(-1).velocity, spell.size);
     this.#play(emberRecipe(Math.random, { size: spell.size }), from, 0.45 + 0.4 * spell.size);
+  }
+
+  // the tornado let go, off behind him into the yard; and the wind that goes round with him before it
+  #loose() {
+    const at = this.#world(0, 0, 1.6), to = this.#world(-3, 0, 14).sub(at).setY(0).normalize();
+    this.storm = { ...balletTornado(0.55), id: 'armory', position: { x: at.x, y: at.y, z: at.z }, direction: { x: to.x, z: to.z }, travelled: 0 };
+  }
+
+  #winds(spinning, dt) {
+    if (!this.winds && this.element !== 'gale') return;
+    this.winds ??= new BalletWinds(this.scene);
+    const s = this.storm;
+    if (s) {
+      const step = s.speed * 0.8 * dt, grown = tornadoSize(s, s.travelled += step);
+      s.position.x += s.direction.x * step; s.position.z += s.direction.z * step; Object.assign(s, grown);
+      if (s.travelled > 11) { this.winds.burst({ ...s, id: s.id, point: s.position }); this.storm = null; }
+    }
+    const at = this.instance.root.getWorldPosition(new THREE.Vector3());
+    this.winds.update(dt, spinning && this.element === 'gale' && !s ? [{ id: 'armory', alive: true, ultimateState: { id: 'vortex', phase: 'active', element: 'gale', emphasis: 0.7 } }] : [], () => at, s ? [s] : [], {});
   }
 
   #stepProjectiles(dt) {
@@ -945,8 +981,9 @@ export class ArmoryShowcase {
     this.vortexBlade.set(this.fire, t, {
       swinging: spinning || (lit && share >= VORTEX_TRAIL_FROM),
       gather: state && !lit ? Math.max(0, Math.min(1, share / VORTEX_LIT_FROM)) : 0,
-      spinning,
+      spinning, element: this.element,
     });
+    this.#winds(spinning, dt);
   }
 
   // a prepared spell held up in the palm: its orb (as the Armory shows a spell: MenuScene showSpell) and its light
@@ -1039,6 +1076,7 @@ export class ArmoryShowcase {
     this.auras?.root.removeFromParent();
     this.sunderBlade?.dispose();
     this.vortexBlade?.dispose();
+    this.winds?.dispose();
     this.whirlBlade?.dispose();
     this.chivalryBlade?.dispose();
     for (const orb of Object.values(this.palmOrbs ?? {})) {

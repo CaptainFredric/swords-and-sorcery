@@ -685,7 +685,7 @@ export class HUD {
     this.spell.classList.toggle('practice', practiceOverride(local, 'spell', serverNow, practice));
     this.dash.classList.toggle('practice', !inFlight&&practiceOverride(local, 'dash', serverNow, practice));
     this.#ultimate(local, serverNow, practice);
-    showRust(local, { tiles: [this.spell, inFlight ? null : this.dash], guard: this.guardTrack ??= document.querySelector('.guard-track'), balance: this.staggerTrack, health: this.armour });
+    showRust(local, { tiles: [this.spell, inFlight ? null : this.dash], dash: this.dash, guard: this.guardTrack ??= document.querySelector('.guard-track'), balance: this.staggerTrack, health: this.armour });
     this.#weather(local, serverNow);
     this.#armour(steelStrength(local.steel, serverNow), local.steel?.calledAt);
     say(this.matchInfo, matchInfoText(snapshot, serverNow));
@@ -1295,10 +1295,11 @@ export class HUD {
     const view = ultimateView(local, serverNow, { practice });
     const tile = this.ultimate;
     // (the tile is the ultimate carried: its own mark and name)
-    if (this.ultimateShown !== view.ultimate.id) {
-      this.ultimateShown = view.ultimate.id;
+    const mark = view.icon ?? view.ultimate.id;
+    if (this.ultimateShown !== mark) {
+      this.ultimateShown = mark;
       tile.dataset.ultimate = view.ultimate.id;
-      tile.querySelector('.ability-icon').innerHTML = iconSvg(view.ultimate.id, 'sunder');
+      tile.querySelector('.ability-icon').innerHTML = iconSvg(mark, 'sunder');
     }
     // its name; while a Vortex runs, what it has been steered to (BLADE, FIRE), and the tile takes that on
     const word = view.word ?? (view.ultimate.short ?? view.ultimate.label).toUpperCase();

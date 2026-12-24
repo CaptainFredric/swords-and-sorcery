@@ -175,6 +175,7 @@ export class MenuBackgroundGag {
       runnerX: actual === 'chase' ? START_X + 3.8 : START_X,
       cartX: START_X - 0.5,
       fallenAt: null,
+      fallX: this.fallX ?? FALL_X,
       hookedAt: null,
       hookX: HOOK_FROM_X,
       yankSpeed: 0,
@@ -232,17 +233,19 @@ export class MenuBackgroundGag {
     }
   }
 
-  update(dt, { allowed = true } = {}) {
+  /** allowed: the view it belongs to is up; begins: a new one may start; fallX: where the one who drops, drops. */
+  update(dt, { allowed = true, begins = true, fallX = FALL_X } = {}) {
     if (this.disposed) return;
     if (!allowed) {
       if (this.run) this.#end();
       return;
     }
-    this.clock += dt;
+    this.fallX = fallX;
+    if (begins || this.run) this.clock += dt;
     this.#stepParticles(dt);
 
     if (!this.run) {
-      if (this.clock >= this.nextAt) {
+      if (begins && this.clock >= this.nextAt) {
         if (!this.assetsReady) this.#ensureAssets();
         else this.#begin(this.#nextVariant());
       }
@@ -285,9 +288,9 @@ export class MenuBackgroundGag {
         this.spawnCarry -= 0.045;
         this.#emitFire(r.runnerX, 1.05, LANE_Z, 1);
       }
-      if (r.runnerX <= FALL_X) {
+      if (r.runnerX <= r.fallX) {
         r.fallenAt = r.t;
-        r.runnerX = FALL_X;
+        r.runnerX = r.fallX;
       }
       return;
     }

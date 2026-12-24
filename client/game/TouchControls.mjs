@@ -39,7 +39,7 @@ import { VALKYRIE_RITUAL_POINTS,VALKYRIE_RITUAL_PATH,
   from './terminalDiveGesture.mjs';
 import { siegePracticeMarks } from '../ui/siegePracticeMarks.mjs';
 import { rustTile } from '../ui/rustView.mjs';
-import { rustCracks } from '../../shared/src/rust.mjs';
+import { brokenOff, rustCracks } from '../../shared/src/rust.mjs';
 
 // On-screen controls for phones and tablets. They drive the same InputController actions as the mouse and
 // keyboard, so the server, prediction and animation see no difference between the two.
@@ -815,7 +815,7 @@ export class TouchControls {
       element.style.setProperty('--cooldown', String(Math.min(1, remaining / seconds)));
       timer.textContent = ready ? '' : remaining.toFixed(remaining < 1 ? 1 : 0);
     }
-    for (const { element } of this.cooldowns) rustTile(element, mounted ? 0 : rustCracks(local));
+    for (const { element } of this.cooldowns) rustTile(element, mounted ? 0 : rustCracks(local), !mounted && element === this.buttons.dash && brokenOff(local, 'dash'));
     this.buttons.sprint.classList.toggle('sprinting', Boolean(local.sprinting));
     this.buttons.crouch?.classList.toggle('crouched', !drag && Boolean(local.crouched));
     // its word says what it is doing: CROUCH to go down, DOWN while it holds the knight low
@@ -1502,12 +1502,14 @@ export class TouchControls {
     if (!button) return;
     const view = ultimateView(local, serverNow, { practice });
     // (the button is the ultimate carried: its own mark and name)
-    if (button.dataset.ultimate !== view.ultimate.id) {
+    const mark = view.icon ?? view.ultimate.id;
+    if ((button.dataset.danced ?? '') !== (view.element ?? '')) button.dataset.danced = view.element ?? '';
+    if (button.dataset.icon !== mark || button.dataset.ultimate !== view.ultimate.id) {
       button.dataset.ultimate = view.ultimate.id;
-      button.dataset.icon = view.ultimate.id;
+      button.dataset.icon = mark;
       const name = (view.ultimate.short ?? view.ultimate.label).toUpperCase();
       button.setAttribute('aria-label', name);
-      button.querySelector('svg')?.replaceWith(document.createRange().createContextualFragment(iconSvg(view.ultimate.id, 'sunder')));
+      button.querySelector('svg')?.replaceWith(document.createRange().createContextualFragment(iconSvg(mark, 'sunder')));
     }
     // All Full Lightning charges have free thumb-look. The label clarifies
     // that only a simultaneous Full Gale permits AIRBORNE teleport movement.

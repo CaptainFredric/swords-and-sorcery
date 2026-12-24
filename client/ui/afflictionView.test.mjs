@@ -108,6 +108,6 @@ test('each Affliction has distinct, registered artwork shared with Castle Chroni
     assert.ok(iconSvg(e.icon).includes(ICONS[e.icon]));
     return ICONS[e.icon];
   });
-  assert.equal(glyphs.length,15); // (the last two mend him: Medescision's bed, and its Infucision)
+  assert.equal(glyphs.length,16); // (the last two mend him: Medescision's bed, and its Infucision)
   assert.equal(new Set(glyphs).size,glyphs.length);
 });

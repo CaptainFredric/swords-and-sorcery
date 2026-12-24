@@ -704,3 +704,16 @@ body:has(#subtitle.show) .pointer-hint { top: 56%; }
 .health-armour.corroded .health-scorched::before { filter: grayscale(1) brightness(.35) contrast(1.4); animation: none; opacity: .8; }
 .health-armour.corroded .health-scorched::after { background: var(--rust-scale) 0 0 / 60px 14px; }
 @media (prefers-reduced-motion: reduce) { .rust-wear > b { display: none; } }
+/* a Blister Ballet's element, seen before it is begun as well as while it runs */
+.ability.ultimate[data-danced="fire"]:not(.active) .ability-icon { color: #ffb03a; }
+.ability.ultimate[data-danced="frost"]:not(.active) :is(.ability-icon, em) { color: #a9e2ff; }
+.ability.ultimate[data-danced="gale"]:not(.active) :is(.ability-icon, em) { color: #c3e8bd; }
+.ability.ultimate.ready[data-danced="frost"] { border-color: #7cc6ea; }
+.ability.ultimate.ready[data-danced="gale"] { border-color: #9cc99a; }
+/* a button Sunder has broken clean off: the tile falls, and leaves the bare place it was fixed to, with its two rivets */
+.ability.broken-off, .touch-btn.broken-off { border-style: dashed; border-color: #6d3312aa; box-shadow: none; background: radial-gradient(circle at 14% 18%, #a4602c 0 2px, transparent 3px), radial-gradient(circle at 86% 82%, #a4602c 0 2px, transparent 3px), #140c0799; }
+.ability.broken-off > *, .touch-btn.broken-off > * { opacity: 0 !important; }
+.ability.broken-off::after, .touch-btn.broken-off::after { content: "BROKEN"; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 11px; letter-spacing: .08em; color: #d28a58; opacity: 1; background: none; border: 0; animation: none; }
+.fallen-tile { position: fixed !important; z-index: 60; margin: 0 !important; pointer-events: none; transform-origin: 12% 0; animation: tile-falls 1.4s cubic-bezier(.5, 0, .9, .6) forwards; }
+@keyframes tile-falls { 0% { transform: none; } 18% { transform: rotate(16deg); } 30% { transform: rotate(9deg); } 42% { transform: rotate(14deg); opacity: 1; } 100% { transform: translate(18px, 60vh) rotate(150deg); opacity: .2; } }
+@media (prefers-reduced-motion: reduce) { .fallen-tile { display: none; } }

@@ -1,13 +1,17 @@
 // Blister Ballet (the ultimate whose id is 'vortex'): the spinning sword takes the element of the spell in hand as it is
 // begun. Fire is the first of them (shared/src/ultimates.mjs). Here is what the other two do differently.
 //
-//   Frost: the same dance in ice. Each ball strikes a little lighter than the fire's, and slows; a cut chills instead
-//          of scorching.
+//   Frost: the same dance in ice. Each ball strikes a little lighter than the fire's. The cold gathers on whoever keeps being
+//          hit, by each ball's size, and thaws in between (moreCold, shared/src/spells.mjs); a cut adds to it too, and
+//          never scorches.
 //   Gale:  no missiles at all. A wind turns about the knight and goes where he goes:
 //            nothing held: wide. It slows and Blusters whoever stands in it, wears at them, and drags at what is shot in;
-//            Guard: drawn in close and fast. Shots are thrown back out of it, and with Jump held too it bears him up;
+//            Guard: drawn in close and fast. Shots are thrown back out of it, and with Jump held too it bears him up for
+//                   as long as it lasts;
 //            attack: all of it let go at once, off the blade, as one great tornado the way he faces. What is left of the
-//                    ultimate is what it is made of: loosed at once it is huge, at the very end it is modest.
+//                    ultimate is what it is made of: loosed at once it is huge, at the very end it is modest. It sets out
+//                    small and grows with every metre it goes, takes up whom it can, and bursts where it ends. Let go in
+//                    the air, it reaches from the ground to him and over, and is the thinner for it.
 // Pure rules and measures; shared/sim/balletGale.mjs runs them. Current tuning (provisional).
 
 const mix = (a, b, t) => a + (b - a) * t;
@@ -16,26 +20,34 @@ const clamp01 = (v) => Math.max(0, Math.min(1, Number.isFinite(v) ? v : 0));
 export const BALLET = Object.freeze({
   frost: Object.freeze({
     shots: Object.freeze({ balanced: 'sleet', blade: 'frostMote', fire: 'hailstone' }),
-    chill: Object.freeze({ slow: 0.38, seconds: 1.6 }), // left by a cut
+    cut: 'sleet', // a cut leaves the cold of this ball, landed square
   }),
   gale: Object.freeze({
     radius: 4.6, tight: 2.5, height: 3.2,          // metres about the knight: at ease, and drawn in by Guard
-    damagePerSec: 7, tightDamagePerSec: 10, tickSec: 0.25, edge: 0.45, // (this share of it at the rim)
+    damagePerSec: 9, tightDamagePerSec: 11, tickSec: 0.25, edge: 0.55, // (this share of it at the rim)
+    linger: Object.freeze({ seconds: 3, damage: 1.7, bluster: 1.6, forgets: 1.5 }), // the longer he stays in it: up to this many times as much
     pace: 0.66, guardedPace: 0.85, holdSec: 0.15,  // how fast an enemy in it can move
-    bluster: Object.freeze({ severity: 0.75, seconds: 1.2 }),
+    bluster: Object.freeze({ severity: 0.62, seconds: 1.4 }),
     shots: 0.45,                                   // the speed of an enemy's shot inside it
     repel: Object.freeze({ reach: 1.7, push: 95, gone: 0.85 }), // Guard: from this many times its radius out they are pushed; inside this share of it they are blown apart
-    lift: Object.freeze({ speed: 4.6, accel: 38, seconds: 1.7, back: 1.4 }), // Guard and Jump; earned back on the ground
+    lift: Object.freeze({ speed: 4.6, accel: 38 }), // Guard and Jump
     contactShove: 2.4,
   }),
   // the tornado, from the least it can be to the most
   tornado: Object.freeze({
     radius: Object.freeze([1.5, 3.2]), height: Object.freeze([4.4, 9.5]), speed: Object.freeze([9, 12]), reach: Object.freeze([13, 36]),
-    damagePerSec: Object.freeze([10, 19]), tickSec: 0.25,
+    damagePerSec: Object.freeze([11, 18]), tickSec: 0.25,
+    grows: Object.freeze({ from: 0.66, to: 1.4, over: 36 }),   // its size as it sets out, and after this many metres
+    linger: Object.freeze({ seconds: 2, damage: 1.4 }),       // the longer it has hold of a knight, up to this many times as much
+    aloft: Object.freeze({ most: 30, thins: 0.4, over: 16 }),  // let go in the air: how far down it reaches, and how much of its width that costs
+    draws: Object.freeze({ reach: 1.9, accel: 34, most: 7.5 }), // its windbox: from this many radii out they are dragged in, to at most this pace
+    bluster: Object.freeze({ severity: 1, seconds: 2.2 }),
+    guarded: Object.freeze({ damage: 0.4, pull: 0.45 }),       // what of it still gets past a guard
+    struggle: Object.freeze({ costPerSec: 42, needs: Object.freeze([16, 44]), out: 8, up: 4.5 }), // Jump held in its grip: stamina spent, and how much of it frees him
     burst: Object.freeze({ radius: Object.freeze([2.6, 5.4]), damage: Object.freeze([12, 27]), shove: Object.freeze([6, 11]), lift: Object.freeze([3.5, 7]), edge: 0.45 }),
-    picksUp: 0.3, holdSec: 1.5, reelSec: 0.2, turn: 5.2, climb: 0.42,   // power from which it lifts a knight; for how long, how fast round, how high (of its height)
+    picksUp: 1.35, holdSec: 2.3, reelSec: 0.2, turn: 6.4, climb: 0.5, climbsMost: 7,   // the radius from which it lifts a knight; for how long, how fast round, how high (of its height, and in metres)
     push: 9,                                       // (one it does not lift, and one behind a guard, is only pushed)
-    guardCostPerSec: 34,
+    guardCostPerSec: 46,
     machine: Object.freeze({ damage: 1.6, accel: 15 }),
     douses: 0.5,                                   // power from which it puts fires out along its way
     wall: 0.45,
@@ -59,9 +71,9 @@ export function balletWind(emphasis = 0, rules = BALLET.gale) {
   return { tight, radius: mix(rules.radius, rules.tight, tight), damagePerSec: mix(rules.damagePerSec, rules.tightDamagePerSec, tight), shots: rules.shots };
 }
 
-/** Whether Guard and Jump are bearing him up now: only while there is lift left in it. */
+/** Whether Guard and Jump are bearing him up now. */
 export function balletLift(state, input, rules = BALLET.gale.lift) {
-  return state?.element === 'gale' && Boolean(input?.guard && input?.jump) && !input?.attack && (state.liftLeft ?? rules.seconds) > 0
+  return state?.element === 'gale' && Boolean(input?.guard && input?.jump) && !input?.attack
     ? { speed: rules.speed, accel: rules.accel } : null;
 }
 
@@ -72,10 +84,28 @@ export function balletTornado(share, rules = BALLET.tornado) {
     burst: { radius: at(rules.burst.radius), damage: at(rules.burst.damage), shove: at(rules.burst.shove), lift: at(rules.burst.lift) } };
 }
 
+/** The size it is now, having gone `travelled` metres (it sets out small, and grows): { radius, height, burst }. */
+export function tornadoSize(storm, travelled = 0, rules = BALLET.tornado) {
+  const g = rules.grows, scale = mix(g.from, g.to, clamp01(travelled / g.over)) * (storm.thin ?? 1), made = balletTornado(storm.power, rules);
+  return { radius: made.radius * scale, height: made.height * mix(0.8, 1.2, clamp01(travelled / g.over)) + (storm.aloft ?? 0),
+    burst: { ...made.burst, radius: made.burst.radius * scale / (storm.thin ?? 1), damage: made.burst.damage * mix(0.8, 1.2, clamp01(travelled / g.over)) } };
+}
+
+/** Let go `up` metres over the ground: how much taller it is for it, and how much of its width it keeps. */
+export function tornadoAloft(up, rules = BALLET.tornado.aloft) {
+  const aloft = Math.max(0, Math.min(rules.most, up < 0.6 ? 0 : up));
+  return { aloft, thin: 1 - rules.thins * clamp01(aloft / rules.over) };
+}
+
+/** How many times as much it does to someone who has been in it `seconds`. */
+export function lingering(seconds, rules, key = 'damage') {
+  return mix(1, rules[key], clamp01(seconds / rules.seconds));
+}
+
 /** Where a knight it has picked up is: round and round its middle, and climbing. age: since it took them. */
 export function tornadoSeat(storm, seat, age, rules = BALLET.tornado) {
   const a = seat.angle + rules.turn * age, out = storm.radius * 0.5, climb = 1 - (1 - clamp01(age / rules.holdSec)) ** 2;
-  return { x: storm.position.x + Math.sin(a) * out, y: storm.position.y + mix(seat.from, storm.height * rules.climb, climb), z: storm.position.z + Math.cos(a) * out };
+  return { x: storm.position.x + Math.sin(a) * out, y: storm.position.y + mix(seat.from, Math.max(seat.from, Math.min(rules.climbsMost, storm.height * rules.climb)), climb), z: storm.position.z + Math.cos(a) * out };
 }
 
 /** Whether a point is in a standing column of wind (a little wider toward the top, as it is drawn). */

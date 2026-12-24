@@ -10,6 +10,7 @@ import { STEEL } from '../../shared/src/steel.mjs';
 import { SWORD_THROW } from '../../shared/src/thrownSword.mjs';
 import { STEEL_RAM } from '../../shared/src/steelRam.mjs';
 import { ULTIMATES } from '../../shared/src/ultimates.mjs';
+import { ultimateIcon } from '../ui/icons.mjs';
 import { normalizePreparedSpells } from '../../shared/src/preparedSpells.mjs';
 import { ONE_HIT_BASE_DAMAGE } from '../../shared/src/oneHitInfusions.mjs';
 import { ONE_HIT_FIRST_INFUSION_DAMAGE, ONE_HIT_RULES } from '../../shared/src/oneHitOfWondersRules.mjs';
@@ -96,8 +97,8 @@ const SPELL_WORDS = Object.freeze({
     lore: 'The Spellblade has discovered an object that can be hit on their behalf.',
   },
   pavise: {
-    line: 'A shield the size of a door, carried on your back. Guard brings it round to cover nearly all of you. The spell key sets it down as cover for anyone, and takes it up again. Too heavy to Sprint with.',
-    facts: () => `${SHIELDS.pavise.health} health · covers allies when set down · gauntlet key Sheathes it in Steel · no Sprint`,
+    line: 'A shield the size of a door, carried on your back. Guard brings it round to cover nearly all of you. The spell key sets it down as cover for anyone, and takes it up again. It is also a wheel chock: set down in the path of a siege machine, it stops the machine dead and fouls its wheels until the shield breaks. Too heavy to Sprint with.',
+    facts: () => `${SHIELDS.pavise.health} health · STOPS SIEGE MACHINES when set down · covers allies · gauntlet key Sheathes it in Steel · no Sprint`,
     lore: 'Despite being shown the door many times, it had never occurred to the Spellblade to just take it.',
   },
 });
@@ -121,11 +122,18 @@ const ULTIMATE_WORDS = Object.freeze({
     lore: 'The Spellblade sees no reason to choose between swordplay, sorcery and self-preservation. The schedule is someone else’s concern.',
   },
   vortex: {
-    line: 'Spin through enemies with your blade, moving faster and falling slowly. The spell in hand decides the dance. Frostfire makes it ice, which slows whoever it strikes. Gale makes it wind: a storm that follows you, slows enemies and drags at their shots. Anything else is fire. Hold Attack for stronger fire or ice, and Guard for faster cuts. In wind, Guard draws the storm in to throw shots back, Guard and Jump carry you up, and Attack lets it all go as one tornado: the sooner, the greater.',
+    line: 'Spin through enemies with your blade, moving faster and falling slowly. The spell in hand decides the dance. Fire burns. Frostfire makes it ice: a little less damage, and whoever it strikes is slowed. Gale makes it wind: a wide storm that follows you, wears enemies down, Blusters them more the longer they stay, and drags at their shots. Hold Attack for stronger fire or ice, and Guard for faster cuts. In wind, Guard draws the storm in to throw shots back, Guard and Jump carry you up for as long as it lasts, and Attack lets it all go as one tornado. The tornado picks enemies up, grows as it travels and bursts at the end. Sooner is greater; from the air, it is taller.',
     facts: (u) => `${u.contact.damage} contact damage · fire, ice or wind by the spell in hand · Guard unavailable · ${u.activeSec}s duration`,
     lore: 'The sword goes round, everything else goes outward, and the Spellblade remains certain this counts as a plan.',
   },
 });
+
+/** The Blister Ballet's three dances, and the spell each is danced with (choosing one takes up its spell). */
+export const BALLET_DANCES = Object.freeze([
+  Object.freeze({ element: 'fire', spell: 'fireball', icon: 'vortex', label: 'Fire', word: 'Burns whoever it strikes' }),
+  Object.freeze({ element: 'frost', spell: 'frostfire', icon: 'vortex_frost', label: 'Frost', word: 'Each hit leaves them colder' }),
+  Object.freeze({ element: 'gale', spell: 'gale', icon: 'vortex_gale', label: 'Gale', word: 'A storm, and a tornado' }),
+]);
 
 // Quick equipment summaries are deliberately separate from the complete rules.
 export const ARMORY_SUMMARIES = Object.freeze({
@@ -139,9 +147,9 @@ export const ARMORY_SUMMARIES = Object.freeze({
   steel:'Harden your armor and turn your Dash into a battering ram.',
   line_of_conduct:'Strike with lightning; leave a conductive line in its wake.',
   heater:'Raise it, bash with it, ride it, throw it. Then fetch it. Until then: fists.',
-  pavise:'Carry a wall. Set it down and stand behind it.',
+  pavise:'Carry a wall. Set it down for cover, or under a siege machine to stop it dead.',
   sunder:'Turn sword strikes into earth-shattering slams that break through Guard.',
-  vortex:'Become a whirling storm of steel, and of the spell you hold: fire, ice or wind.',
+  vortex:'Become a whirling storm of steel. Dance it in fire, frost or gale.',
   chivalry:'Combine swordplay and sorcery without restraint. Wield three spells.',
   one_hit_of_wonders:'Gather the elements through combat. Bring them crashing down together.',
 });
@@ -180,7 +188,7 @@ export function armoryView(equipped, ultimate = 'sunder', technique = 'rigid_rip
       return {
         id: u.id,
         name: u.label.toUpperCase(),
-        icon: u.id,
+        icon: ultimateIcon(u.id, equipped),
         line: words.line,
         facts: words.facts(u),
         lore: words.lore ?? '',

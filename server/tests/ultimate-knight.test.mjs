@@ -287,3 +287,26 @@ test('Full Lightning + Gale Stay shows short real teleport and the actual projec
  assert.ok(Math.hypot(knight.position.x-post.x,knight.position.z-post.z)<5.2,
    'the teaching opponent remains around its marked drill post');
 });
+
+test('Sundering, he strikes the ground at range, often, and its cracks reach whoever stands off; near, he uses the sword too', () => {
+  for (const [away, need] of [[-5.5, 'rusted'], [-2, 'rusted']]) {
+    const f = fixture(); configureUltimateKnight(f.room, f.human.id, { selection: 'sunder' }, 0);
+    let swings = 0, torn = 0, hurt = 0;
+    for (let i = 0; i < 330; i++) {
+      const now = i / 30;
+      for (const [actor, z] of [[f.human, away], [f.knight, 0]]) { Object.assign(actor.position, { x: 0, y: 0, z }); actor.velocity = { x: 0, y: 0, z: 0 }; actor.impulse = { x: 0, z: 0 }; actor.grounded = true; actor.health = 100; actor.spawnProtectionUntil = 0; }
+      f.room.events.length = 0; stepPracticeActors(f.room, now, world, { random: () => 0.5 }); stepRoom(f.room, 1 / 30, now, world);
+      for (const e of f.room.events) { if (e.type === 'attackStarted' && e.playerId === f.knight.id) swings += 1; if (/rupture/i.test(e.type)) torn += 1; if (e.type === need && e.playerId === f.human.id) hurt += 1; }
+    }
+    assert.ok(swings >= 5 && torn >= 1 && hurt >= 2, `${away}: ${swings} swings, ${torn} torn, ${hurt} hurt`);
+  }
+});
+
+test('he dances the Ballet in each element, and steers it: the Gale one ends in its tornado', () => {
+  const f = fixture(); configureUltimateKnight(f.room, f.human.id, { selection: 'vortex' }, 0);
+  const danced = [], seen = new Set();
+  for (let i = 0; i < 1500; i++) for (const e of frame(f, i / 30)) { seen.add(e.type); if (e.type === 'ultimateActive') danced.push(f.knight.ultimateState?.element); }
+  assert.deepEqual(danced.slice(0, 3), ['fire', 'frost', 'gale']); assert.ok(seen.has('balletTornado') && seen.has('balletBurst'));
+  assert.equal(configureUltimateKnight(f.room, f.human.id, { dance: 'frost' }, 60), true); assert.equal(configureUltimateKnight(f.room, f.human.id, { dance: 'tar' }, 60), false);
+  assert.equal(serializeSnapshot(f.room, 60, f.human.id).players.find((p) => p.id === f.knight.id).ultimateKnight.dance, 'frost');
+});

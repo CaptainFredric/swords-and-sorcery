@@ -411,7 +411,29 @@ const medicine = sheet({
   cues: [{ at: DOSE.fires, type: 'thump' }, { at: DOSE.meets, type: 'dose' }],
 });
 
+// Lacking Integrity: three Sundering blows, each opening him further. He waves it away, nothing being
+// the matter, and that is what the last of it falls off to.
+const LACKING = Object.freeze({ blows: [0.75, 1.85, 2.95], waves: 4.1, falls: 5.0, seconds: 7.4 });
+const lackingIntegrity = sheet({
+  id: 'lackingIntegrity', seconds: LACKING.seconds, points: [[-0.5, 1.1], [2.0, 1.0]],
+  hero(t) {
+    const [a, b, c] = LACKING.blows, mended = 1 - seg(t, LACKING.seconds - 0.5, LACKING.seconds - 0.05);
+    const looks = seg(t, LACKING.falls + 0.15, LACKING.falls + 0.4) * (1 - seg(t, 6.5, 6.9));
+    return {
+      turn: RANGE_TURN, plan: t >= c && t < c + 0.9 ? clip('Stagger', t - c) : idle(t),
+      rotations: [...helm(-24 * DEG * looks, 14 * DEG * looks), ...trunk(-5 * DEG * looks)],
+      reactions: struck(t, a, b), gestures: gesture('emote:refuse', t, LACKING.waves, { until: LACKING.falls + 0.1 }),
+      status: { lacking: (0.3 * seg(t, a, a + 0.12) + 0.32 * seg(t, b, b + 0.12) + 0.26 * seg(t, c, c + 0.12) + 0.12 * seg(t, LACKING.falls, LACKING.falls + 0.1)) * mended },
+    };
+  },
+  rivals: [(t) => {
+    const cut = LACKING.blows.findLastIndex((at) => t >= at - 0.42), since = cut >= 0 ? t - LACKING.blows[cut] + 0.42 : 9;
+    return { ...at(1.75), heading: RANGE_TURN + Math.PI, plan: since < 0.95 ? clip(cut === 1 ? 'Slash_2' : 'Slash_1', since) : idle(t), reactions: [], death: null, sunder: t < 4, gestures: gesture('emote:laugh', t, LACKING.falls + 0.3) };
+  }],
+  cues: [...LACKING.blows.map((at, i) => ({ at, type: 'rust', much: 0.5 + 0.25 * i })), { at: LACKING.falls, type: 'rust', much: 1 }],
+});
+
 export const AFFLICTION_SHEETS = Object.freeze({
-  inDisgrace, inDenial, leftUnspeared, frozen, staggered, conduct, blustered, shaken, burning, chilled, frostbound, tornGround, rupture,
+  inDisgrace, inDenial, leftUnspeared, frozen, staggered, conduct, blustered, shaken, burning, chilled, frostbound, tornGround, rupture, lackingIntegrity,
   underTreatment, medicine,
 });
