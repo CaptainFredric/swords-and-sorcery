@@ -68,12 +68,12 @@ export const AFFLICTIONS = Object.freeze({
   }),
   // and the two he may be glad of: Medescision's bed, and its harpoon with an ally on the end of it
   underTreatment: Object.freeze({
-    name: 'Under Treatment', icon: 'afflictionUnderTreatment', steady: true,
-    description: 'You have been laid in Medescision\'s bed, where your health returns for as long as its Supply lasts. Any wound interrupts the treatment.',
+    name: 'Over Treatment', icon: 'afflictionUnderTreatment', steady: true,
+    description: 'You lie down in bed. This heals you. When the supplies stuffing the bed run out, the bed becomes less comfortable. Uncomfortable beds no longer heal. Taking damage is also Uncomfortable.',
   }),
   medicine: Object.freeze({
-    name: 'Taking Your Medicine', icon: 'afflictionMedicine', steady: true,
-    description: 'Medescision has delivered its Infucision into you, by harpoon. It was meant kindly. You regain health for a short while.',
+    name: 'Harpoon-ful of Comfort', icon: 'afflictionMedicine', steady: true,
+    description: 'You have been stabbed... but in a good way. After the initial discomfort, you start feeling better because the harpoon has good im-bedding material, healing you. If it picked up anything along the way, you get that too.',
   }),
 });
 
