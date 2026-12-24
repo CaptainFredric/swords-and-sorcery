@@ -52,9 +52,6 @@ SHOULDER = (0.17, 0.23, 0.16)  # metres from the middle: inside the first a shou
 #                                inside the second too where it is darker than the third (its plate's rim starts at 0.19)
 COLLAR_CENTRE = (0.0, -0.02, 1.50)   # metres, before the rest lift: the base of the neck
 COLLAR_SIZE = (0.25, 0.20, 0.12)     # the filling's furthest reach across, fore and aft, and up
-CORE_CENTRE = (0.0, -0.02, 1.36)     # and of the chest, behind the armholes
-CORE_SIZE = (0.22, 0.17, 0.18)
-FLANK = ((0.130, 0.015, 1.420), (0.045, 0.055, 0.130))    # the ribs' dark filling beside each arm: middle (right side), size (m); any wider and the lowered arm goes into it
 NECK = ((-0.075, 0.098), (-0.035, 0.092), (-0.030, 0.086), (0.010, 0.089), (0.015, 0.083), (0.055, 0.086), (0.060, 0.080), (0.105, 0.078))   # from the neck's joint up: height, radius (m), a padded band at a time
 ELBOW_BALL, ELBOW_CLEAR = 0.075, 0.10   # the elbow's dark ball (radius, m), and how far round it the suit's torn sleeve is dropped
 SKIP_BONES = ("tabard", "cape", "finger_", "thumb_")
@@ -971,14 +968,6 @@ def build_plates(rig, objects: dict, padding_uv, cuffs: dict) -> dict:
     report["trunk"] = bind_trunk(objects["Breastplate"])
     report["stains"] = {name: clean_stains(objects[name], padding_uv) for name in PLATE_PARTS if not name.startswith(("Greave", "Boot"))}
     report["scraps"] = {name: drop_scraps(objects[name]) for name in PLATE_PARTS}
-    shells = [objects[n] for n in ("Breastplate", "Pauldron.L", "Pauldron.R")]
-    report["collar"] = filling(suit, shells, padding_uv, COLLAR_CENTRE, COLLAR_SIZE)
-    report["core"] = filling(suit, shells, padding_uv, CORE_CENTRE, CORE_SIZE)
-    report["elbows"] = {side: elbow_joint(suit, rig, objects[f"Gauntlet.{side}"], padding_uv, side) for side in "LR"}
-    # (the arm drawn across the chest opened the armpit, with daylight through it)
-    report["flanks"] = {side: filling(suit, [objects["Breastplate"]], padding_uv, (FLANK[0][0] * (1 if side == "R" else -1), *FLANK[0][1:]), FLANK[1], "chest")
-                        for side in "LR"}
-    report["neck"] = neck(suit, rig, nearest_texels(armour, {"padding": (62, 60, 73)})["padding"])
     for name in PLATE_PARTS:
         report[name] = rigidify(objects[name])
     report["armpits"] = {side: bind_armpit(objects[f"Gauntlet.{side}"], rig, side) for side in "LR"}
@@ -987,4 +976,6 @@ def build_plates(rig, objects: dict, padding_uv, cuffs: dict) -> dict:
     report["tabard"] = clear_for_tabard(objects["Breastplate"], suit, [objects["Greave.L"], objects["Greave.R"]],
                                         nearest_texels(armour, {"cloth": (118, 20, 30)})["cloth"])
     report["sanded"] = {name: sand_edges(objects[name]) for name in PLATE_PARTS if name.startswith("Gauntlet")}
+    from tools.blender.characters.spellblade.rodin.shoulders import finish_shoulders      # (shoulders uses this module)
+    report["shoulders"] = finish_shoulders(rig, objects, suit, nearest_texels(armour, {"dark": (40, 40, 50)})["dark"])
     return report

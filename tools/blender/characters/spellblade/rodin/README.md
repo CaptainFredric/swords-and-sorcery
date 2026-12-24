@@ -39,7 +39,9 @@ first-person arms: the same gauntlets, cuffs and wrists, and from there to the s
 same colours (`scripts/lib/spellbladeFpArmPlates.mjs`; the sculpt's painted ones are a smear half a metre from the eye),
 on their own rig, clips, sword and rune. `helmet.py` forges the helmet from closed, bevelled, exactly mirrored plates to the concept's shape (the light a line round
 steel cheeks); `plates.py` also mirrors the sword vambrace's whole half over its torn one and gives the ribs beside each arm
-to the trunk; `scripts/lib/spellbladeCloth.mjs` cleans the production cape and tabard, and `spellbladeHeadLevel.mjs` holds the
+to the trunk; `shoulders.py` builds what the sculpt never had under a raised arm (whole quilted sleeves with a ball at the
+shoulder, a closed padded trunk, the left flank mirrored from the right) and clears the torn cloth off the arms, ribs and
+pauldrons; `scripts/lib/spellbladeCloth.mjs` cleans the production cape and tabard, and `spellbladeHeadLevel.mjs` holds the
 head level in the clips he stands and walks in; all their
 numbers are read off this sculpt. Without `--install` nothing tracked is written. After it: look
 at a full set of poses (the audit passed a body with half its plates missing), then
