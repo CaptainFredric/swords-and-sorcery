@@ -45,6 +45,7 @@ import { bracers, rightFist, throwPosture } from './thrownSwordView.mjs';
 import { WhiteFlagView } from './whiteFlagView.mjs';
 import { easeSpellHand, spellHandTurns } from './spellHand.mjs';
 import { AIR, AirMotion } from './airMotion.mjs';
+import { HURL, hurlLoosed, hurlWinding } from './galeHurl.mjs';
 import { SWORD_TECHNIQUE_CONTRACTS } from '../../shared/src/swordTechniqueContracts.mjs';
 import { airLegs, dashLean, dashWay, FLIP, flipBegun, flipBody } from './aerialBody.mjs';
 import { tuckTurns } from './spellbladeEmotes.mjs';
@@ -461,6 +462,12 @@ export function turnOver(root, body, leaning = null, sway = null, tip = null) {
   if (tip) {
     root.quaternion.premultiply(_over.setFromAxisAngle(_axis.set(...tip.axis), tip.angle));
     root.position.set(0, AIR.pivot, 0).sub(_middle.set(0, AIR.pivot, 0).applyQuaternion(_over));
+    // (and thrown hard enough, over and over about it)
+    if (tip.flip) {
+      root.quaternion.premultiply(_over.setFromAxisAngle(_axis.set(...tip.flip.axis), tip.flip.angle));
+      root.position.sub(_middle.set(0, AIR.pivot, 0)).applyQuaternion(_over).add(_middle);
+      root.position.y += tip.flip.lift;
+    }
   }
   if (!body) return;
   if (body.turn) {
@@ -486,6 +493,8 @@ export class RemotePlayers {
     this.onFootstep = null;
     // told when a knight comes down hard: (id, position, strength 0..1)
     this.onLanding = null;
+    // the floor under a place, (x, z, y) => height or null (GameRuntime sets it): how far a knight thrown has to fall
+    this.groundAt = null;
     this.rigs = new Map();
     this.samples = new Map();
     this.playbackClock = null;
@@ -963,21 +972,30 @@ export class RemotePlayers {
     const since = Number.isFinite(d.airAt) ? serverNow - d.airAt : Infinity;
     d.airAt = serverNow;
     const carried = pb.waveCarry && serverNow < pb.waveCarry.until + 0.1 ? pb.waveCarry.velocity : null;
+    // (winding up a Gale off the ground, he goes round with it into the throw: galeHurl.mjs)
+    const action = pb.ultimateState, loosed = hurlLoosed(action), hurling = state === 'one-hit' && pb.grounded === false;
     const technique = pb.swordTechnique, whirl = technique?.id === 'whirl_wind' && technique.phase === 'active';
-    const out = held || !pb.alive || inSiegeMachine(pb) || pb.oneHitWaveId;
+    const out = held || !pb.alive || inSiegeMachine(pb);
     // (the top of a jump is the air still: for a moment there he neither rises nor falls)
     const aloft = !out && (pb.grounded === false || state === 'air');
     const pose = state === 'air' || state === 'stagger' ? (technique ? 0.35 : 1) : ['attack', 'guard', 'cast'].includes(state) ? 0.4
       // (a teleport set him down in the Disaster's own pose: his legs and weight arrive a moment after him)
-      : state === 'one-hit' && (d.air?.leapt || d.air?.thrown > 0.1) ? 0.85 : 0;
+      : state === 'one-hit' && (loosed || d.air?.leapt || d.air?.thrown > 0.1) ? 0.85 : 0;
     const air = (d.air ??= new AirMotion()).step(since, { position: shell.root.position, velocity: carried ?? pb.velocity, yaw: d.yaw ?? shell.root.rotation.y, aloft,
-      pose, busy: pose < 1 && !technique, body: Boolean(body), turning: whirl ? 2 * Math.PI / SWORD_TECHNIQUE_CONTRACTS.whirl_wind.revolutionSeconds : 0,
-      own: state === 'dash' || Boolean(technique) || Boolean(pb.ultimateState) || Boolean(pb.slide) || (pb.spell === 'gale' && serverNow - (d.galeOwnAt ?? -Infinity) < 0.35) });
+      pose, busy: pose < 1 && !technique && !(hurling && loosed), body: Boolean(body), turning: whirl ? 2 * Math.PI / SWORD_TECHNIQUE_CONTRACTS.whirl_wind.revolutionSeconds : 0,
+      own: state === 'dash' || Boolean(technique) || (Boolean(action) && !loosed && !['sunder', 'chivalry'].includes(action.id)) || Boolean(pb.slide) || (pb.spell === 'gale' && serverNow - (d.galeOwnAt ?? -Infinity) < 0.35),
+      loosed: loosed && hurling ? { ...loosed, age: serverNow - loosed.at } : null, groundAt: this.groundAt,
+      // (let out of a machine, or set down by a wave that had him, he has its speed: nobody struck him)
+      tumbles: !carried && serverNow - (d.seatedAt ?? -Infinity) > 0.3 });
+    if (out && pb.alive) d.seatedAt = serverNow;
     if (state === 'cast' && pb.spell === 'gale') d.galeOwnAt = serverNow;
-    d.airTip = out ? null : air.tip;
+    // (killed going over, he is not stood up straight to fall)
+    d.airTip = !out ? air.tip : !pb.alive && !held && air.tip?.flip ? { ...air.tip, angle: 0 } : null;
     if (out) return;
     if (air.turns.length) plan.motion.extra = [...plan.motion.extra, ...air.turns];
-    if (air.turn) { shell.root.rotation.y += air.turn; d.spinTurn = (d.spinTurn ?? 0) + air.turn; }
+    const wound = hurling && !loosed ? hurlWinding(action, serverNow) : 0, turn = air.turn + wound;
+    if (turn) { shell.root.rotation.y += turn; d.spinTurn = (d.spinTurn ?? 0) + turn; }
+    if (state === 'air' && Number.isFinite(d.hurledAt) && serverNow - d.hurledAt < HURL.blend * 2) plan.blend = HURL.blend;
     // (reeling in the air there is no ground to reel on: he is thrown, not standing)
     if (state === 'stagger' && aloft && air.thrown > 0.2 && !plan.layers) Object.assign(plan, { clip: 'Air', time: 0.55, normalized: true, loop: false });
   }
@@ -1116,7 +1134,11 @@ export class RemotePlayers {
 
     if (winding && winding.share < VORTEX_BODY.levelFor) state = 'vortex';
     // (over the top of a jump he hardly moves up or down: he is in the air for all that, not standing or running)
-    if (d.airborne && pb.grounded === false && ['idle', 'run', 'sprint'].includes(state)) state = 'air';
+    // (nor does he stand to attention on nothing, having hurled a Gale, or done reeling from what threw him)
+    const loosed = pb.alive && pb.grounded === false ? hurlLoosed(pb.ultimateState) : null;
+    if (loosed) d.hurledAt = loosed.at;
+    if (pb.grounded !== false) { d.hurledAt = null; d.reeledAloft = false; } else if (state === 'stagger') d.reeledAloft = true;
+    if ((d.airborne || d.reeledAloft || Number.isFinite(d.hurledAt)) && pb.grounded === false && ['idle', 'run', 'sprint'].includes(state)) state = 'air';
 
     // The white-flag defeat: a fallen knight still on his feet faces the enemy beside him and "fights" it.
     let flagFoe = null;

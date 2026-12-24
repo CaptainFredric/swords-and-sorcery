@@ -3324,7 +3324,7 @@ function commitOneHitAttack(room,player,state,nowSec,world=room.world) {
     // Ordinary aerial Gale spends its existing startup spinning: release at
     // about one second from first activation rather than adding another .85s.
     // Teleport arrivals instead spin for a new one-second aerial vortex.
-    waveAt:aerial?(aimUntil??Math.max(nowSec+.1,state.startedAt+1.0)):
+    waveAt:aerial?(aimUntil??Math.max(nowSec+ONE_HIT_RULES.aerialWaveLeastSec,state.startedAt+ONE_HIT_RULES.aerialWaveSec)):
       groundWave?nowSec+ONE_HIT_RULES.groundedGaleWaveDelaySec:null,
     vortexLastAt:nowSec,vortexTicks:{},hitIds:[],
   };

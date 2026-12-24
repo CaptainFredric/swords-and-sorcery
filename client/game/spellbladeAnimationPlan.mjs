@@ -6,7 +6,7 @@ import { ULTIMATES } from '../../shared/src/ultimates.mjs';
 import { disasterHolding, disasterWindupSec } from './oneHitCamera.mjs';
 import { DISASTER_CLIPS, disasterLanded } from './disasterShown.mjs';
 import { LOW_GAITS } from './spellbladeMotion.mjs';
-import { ONE_HIT_AERIAL_DURATION } from '../../shared/src/oneHitInfusions.mjs';
+import { HURL, hurlAt } from './galeHurl.mjs';
 import { ONE_HIT_RULES } from '../../shared/src/oneHitOfWondersRules.mjs';
 import { CRAWL, crawlClipTime, lightningArrivalGag } from '../../shared/src/disasterGags.mjs';
 import { chainPresentation, movingCutLean, movingCutTurn } from './swordChainPresentation.mjs';
@@ -168,7 +168,7 @@ export function disasterAerialWindupTime(action, nowSec, { teleported = false } 
   const contact = DISASTER_CLIPS.aerial.contact;
   const commitAt = finite(action?.commitAt, nowSec);
   const launchAt = Math.max(commitAt + 1 / 60,
-    finite(action?.oneHit?.waveAt, commitAt + (teleported ? ONE_HIT_RULES.postTeleportAimSec : ONE_HIT_AERIAL_DURATION)));
+    teleported ? finite(action?.oneHit?.waveAt, commitAt + ONE_HIT_RULES.postTeleportAimSec) : hurlAt({ ...action, commitAt }));
   let frame;
   if (teleported) {
     const window = launchAt - commitAt;
@@ -255,8 +255,9 @@ function disasterPlan(player, serverNow, localTime = 0) {
       ...follow,
     };
     const sinceLaunch=Math.max(0,serverNow-finite(action.oneHit?.waveLaunchedAt,serverNow));
+    // (his arm stays out after it, where it threw from, and the turn takes him on: galeHurl.mjs)
     return { ...authored(DISASTER_CLIPS.aerial,
-      DISASTER_CLIPS.aerial.contact+sinceLaunch,
+      DISASTER_CLIPS.aerial.contact+Math.min(HURL.hold,sinceLaunch),
       teleported?{blend:.05}:{}), ...follow };
   }
   if (teleported) {

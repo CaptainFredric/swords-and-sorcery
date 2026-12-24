@@ -343,9 +343,9 @@ test('All-Natural Disaster plays its authored clips, each with the blade in the 
   assert.ok(earlyAir.time>0&&lateAir.time>earlyAir.time);
   const vortex={...base,grounded:false,ultimateState:{
     id:'one_hit_of_wonders',phase:'active',startedAt:10,commitAt:10.92,
-    until:12.57,oneHit:{form:'aerial',tiers:{gale:2},waveAt:11.77},
+    until:12.57,oneHit:{form:'aerial',tiers:{gale:2},waveAt:11.02},
   }};
-  const atCommit=plan(vortex,10.92),afterCommit=plan(vortex,11.2);
+  const atCommit=plan(vortex,10.92),afterCommit=plan(vortex,11);
   // Wire snapshots do not transmit ultimateState.startedAt: the planner
   // must reconstruct it from the authoritative commit and wind-up rule.
   const wireAir={...air,ultimateState:{...air.ultimateState,startedAt:undefined}};
@@ -355,13 +355,13 @@ test('All-Natural Disaster plays its authored clips, each with the blade in the 
   assert.equal(atCommit.clip,firstAir.clip);
   assert.ok(Math.abs(atCommit.time - lateAir.time)<.03,'no pose reset at commit');
   assert.ok(afterCommit.time>atCommit.time,'winding continues after commit');
-  assert.ok(plan(vortex,11.76).time<DISASTER_CLIPS.aerial.contact,'never fires ahead of the host');
+  assert.ok(plan(vortex,11.01).time<DISASTER_CLIPS.aerial.contact,'never fires ahead of the host');
   const launched={...vortex,ultimateState:{...vortex.ultimateState,oneHit:{
-    ...vortex.ultimateState.oneHit,waveLaunched:true,waveLaunchedAt:11.77,
+    ...vortex.ultimateState.oneHit,waveLaunched:true,waveLaunchedAt:11.02,
   }}};
-  close(plan(launched,11.77).time,DISASTER_CLIPS.aerial.contact);
-  assert.ok(plan(launched,11.88).time>DISASTER_CLIPS.aerial.contact,'release continues into follow-through');
-  assert.notEqual(plan(launched,11.95).clip,DISASTER_CLIPS.aerial.clip,'and then the body is his again');
+  close(plan(launched,11.02).time,DISASTER_CLIPS.aerial.contact);
+  assert.ok(plan(launched,11.13).time>DISASTER_CLIPS.aerial.contact,'release continues into follow-through');
+  assert.notEqual(plan(launched,11.2).clip,DISASTER_CLIPS.aerial.clip,'and then the body is his again');
   assert.notEqual(plan(air,10.4).clip,DISASTER_CLIPS.chargeAir.clip,'no static airborne charge before vortex');
 });
 
