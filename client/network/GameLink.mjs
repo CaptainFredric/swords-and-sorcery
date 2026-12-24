@@ -8,6 +8,7 @@
 
 import { GameSocket } from './GameSocket.mjs';
 import { LocalHost } from './LocalHost.mjs';
+import { clearExpiredSession } from './sessionState.mjs';
 
 export const LINK_TIMING = Object.freeze({
   wakeAfterMs: 2500,
@@ -180,6 +181,12 @@ export class GameLink {
     this.retries = 0;
     this.timers.clearTimeout(this.retryTimer);
     return this.ensureConnected();
+  }
+
+  /** Come for another room (an invite link): the match this browser last played online is not to be resumed. The link
+   * only reads its host's session, so it is forgotten there. */
+  forgetSession() {
+    clearExpiredSession(this.remote, this.remote.storage);
   }
 
   disconnect() {
