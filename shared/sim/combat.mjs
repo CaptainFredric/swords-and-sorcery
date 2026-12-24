@@ -72,7 +72,7 @@ import { balletShotPace, loseTornado, stepBalletWind, stepTornadoes } from './ba
 import { DISASTER_CARRY, carriedPlace, stepCarries, sweptPlace, waveCarries } from '../src/disasterCarry.mjs';
 import { oneHitAlong, oneHitWorldContact, planOneHitTeleport } from '../src/oneHitTrajectory.mjs';
 import { elementalSlash } from '../src/chivalryElements.mjs';
-import { blastDamage, blastDistance, burnFrom, chillFrom, chillScale, nominalSpellDamage, spellExposure, spellFor, strongerChill } from '../src/spells.mjs';
+import { blastDamage, blastDistance, burnFrom, chillFrom, chillScale, moreCold, nominalSpellDamage, spellExposure, spellFor, strongerChill } from '../src/spells.mjs';
 import { STEEL, callSteel, steelBlunt, steelExposure, steelMitigate, steelQuality, steelStrength, steelTakes, STEEL_DAMAGE_RANGES } from '../src/steel.mjs';
 import {operatedSiegeSteelMachine,beginSiegeSteel,stepSiegeSteel} from './siegeSteel.mjs';
 import { galeBend, galeCarry, galeOnBody, galeShove, galeWindOnBody } from '../src/gale.mjs';
@@ -2457,6 +2457,14 @@ function blowGale(room, player, nowSec, world, dt = 0) {
   return affected;
 }
 
+// a Ballet's ice: this much more cold on top of what they still carry
+function gatherCold(room, target, by, ball, exposure, nowSec) {
+  const chill = moreCold(target.chill, ball, exposure, nowSec);
+  if (!chill || chill === target.chill) return;
+  target.chill = chill;
+  room.events.push({ type: 'chilled', playerId: target.id, by, spell: ball.id, slow: chill.slow, until: chill.until, at: nowSec });
+}
+
 // the blast: damage by distance, a shove away from its heart, then what the spell leaves behind (a burn, a chill)
 function explodeSpell(room, projectile, point, nowSec, worldHit = false, directVictimId = null, directComponent = null, directRamComponent = null, directTargetMachine = null) {
   room.projectiles.delete(projectile.id);
@@ -2504,6 +2512,7 @@ function explodeSpell(room, projectile, point, nowSec, worldHit = false, directV
     // a fresh burn replaces one already licking (it never stacks); a blast too far out to catch leaves any burn be
     const burn = burnFrom(spell, exposure, projectile.ownerId, nowSec);
     if (burn) player.burn = ultimate ? { ...burn, ultimate: true } : burn;
+    if (spell.cold) gatherCold(room, player, projectile.ownerId, spell, exposure, nowSec);
     const chill = chillFrom(spell, exposure, nowSec);
     if (chill) {
       player.chill = strongerChill(player.chill, chill, nowSec);
@@ -4411,12 +4420,8 @@ function landVortex(room, attacker, target, met, nowSec) {
   // already on them); hardened plate takes fewer licks of it
   const scorch = vortex.scorch;
   const licks = Math.round(scorch.licks * (1 - armour.strength));
-  // (in ice the cut chills instead; in wind it only throws)
-  if (danced === 'frost' && target.alive && armour.strength < 0.95) {
-    const chill = { slow: BALLET.frost.chill.slow * (1 - armour.strength), startedAt: nowSec, until: nowSec + BALLET.frost.chill.seconds };
-    target.chill = strongerChill(target.chill, chill, nowSec);
-    if (target.chill === chill) room.events.push({ type: 'chilled', playerId: target.id, by: attacker.id, spell: 'sleet', slow: chill.slow, until: chill.until, at: nowSec });
-  }
+  // (in ice the cut adds its cold instead; in wind it only throws)
+  if (danced === 'frost' && target.alive) gatherCold(room, target, attacker.id, spellFor(BALLET.frost.cut), 1 - armour.strength, nowSec);
   if (danced === 'fire' && target.alive && licks >= 1) {
     const interval = scorch.seconds / scorch.licks;
     const perLick = scorch.damage / scorch.licks;

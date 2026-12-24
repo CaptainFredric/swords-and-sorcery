@@ -4,7 +4,7 @@ import { Room } from '../../shared/sim/Room.mjs';
 import { stepRoom, tryUltimate } from '../../shared/sim/combat.mjs';
 import { serializeSnapshot } from '../../shared/sim/wire.mjs';
 import { BALLET, balletTornado, balletWind, tornadoSize } from '../../shared/src/ballet.mjs';
-import { CONJURED } from '../../shared/src/spells.mjs';
+import { CONJURED, SPELLS, chillScale, moreCold } from '../../shared/src/spells.mjs';
 import { PROWESS } from '../../shared/src/prowess.mjs';
 import { ULTIMATES } from '../../shared/src/ultimates.mjs';
 import { blusterSeverity } from '../../shared/src/oneHitStatus.mjs';
@@ -34,15 +34,28 @@ test('the spell in hand as it is begun is what it is danced in, and everyone is 
   }
 });
 
-test('in ice its balls strike a little lighter than fire, and slow; its cuts chill and never scorch', () => {
+test('in ice its balls strike a little lighter than fire, and leave cold; its cuts chill and never scorch', () => {
   const { room, b, run } = dance('frostfire', [0, -7]); run(9, commit + 1.5);
   const shots = new Set(room.events.filter((e) => e.type === 'projectileSpawned').map((e) => e.projectile.spell));
   assert.deepEqual([...shots], ['sleet']);
   assert.ok(b.health < 100 && b.chill && b.speedScale < 1 && !b.burn);
-  for (const [ice, fire] of [['frostMote', 'ember'], ['sleet', 'vortexFire'], ['hailstone', 'vortexBlaze']]) assert.ok(CONJURED[ice].directDamage < CONJURED[fire].directDamage && CONJURED[ice].chill.slow > 0);
+  for (const [ice, fire] of [['frostMote', 'ember'], ['sleet', 'vortexFire'], ['hailstone', 'vortexBlaze']]) assert.ok(CONJURED[ice].directDamage < CONJURED[fire].directDamage && CONJURED[ice].cold);
   const near = dance('frostfire', [1.5, 0]); let chilled = false;
   near.run(9, commit + 0.5, () => { Object.assign(near.b.position, { x: 1.5, y: 0, z: 0 }); chilled ||= Boolean(near.b.chill); });
   assert.ok(chilled && !near.b.burn);
+});
+
+test('its cold gathers hit upon hit, by the size of the ball and how near it landed, and thaws in between', () => {
+  const { frostMote, sleet, hailstone } = CONJURED, full = SPELLS.frostfire.chill, cold = (c, at) => 1 - chillScale(c, at);
+  const one = [frostMote, sleet, hailstone].map((ball) => cold(moreCold(null, ball, 1, 0), 0));
+  assert.ok(one[0] > 0 && one[0] < one[1] && one[1] < one[2] && one[2] < full.slow / 2, 'one ball is only a nip, the bigger the colder');
+  assert.ok(cold(moreCold(null, sleet, 0.3, 0), 0) < one[1], 'less, further from its heart');
+  let kept = null; for (let i = 0; i < 12; i += 1) kept = moreCold(kept, sleet, 1, i * 0.3);
+  assert.ok(Math.abs(cold(kept, 3.3) - full.slow) < 1e-9, 'kept up, it is as cold as Frostfire and no colder');
+  assert.ok(Math.abs(kept.until - 3.3 - full.seconds) < 1e-9 && cold(kept, kept.until) === 0, 'and thaws as Frostfire does');
+  let spaced = null; for (let i = 0; i < 12; i += 1) spaced = moreCold(spaced, sleet, 1, i * 2);
+  assert.ok(Math.abs(cold(spaced, 22) - one[1]) < 1e-9, 'hits too far apart never gather');
+  const worse = { slow: 0.8, startedAt: 0, until: 5 }; assert.equal(moreCold(worse, hailstone, 1, 0), worse, 'nor do they warm a colder body');
 });
 
 test('in wind it throws nothing: what stands near is slowed, Blustered and worn at for as long as it is there, and it goes where he goes', () => {

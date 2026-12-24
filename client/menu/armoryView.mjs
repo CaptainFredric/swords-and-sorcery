@@ -131,7 +131,7 @@ const ULTIMATE_WORDS = Object.freeze({
 /** The Blister Ballet's three dances, and the spell each is danced with (choosing one takes up its spell). */
 export const BALLET_DANCES = Object.freeze([
   Object.freeze({ element: 'fire', spell: 'fireball', icon: 'vortex', label: 'Fire', word: 'Burns whoever it strikes' }),
-  Object.freeze({ element: 'frost', spell: 'frostfire', icon: 'vortex_frost', label: 'Frost', word: 'Slows whoever it strikes' }),
+  Object.freeze({ element: 'frost', spell: 'frostfire', icon: 'vortex_frost', label: 'Frost', word: 'Each hit leaves them colder' }),
   Object.freeze({ element: 'gale', spell: 'gale', icon: 'vortex_gale', label: 'Gale', word: 'A storm, and a tornado' }),
 ]);
 

@@ -1,8 +1,9 @@
 // Blister Ballet (the ultimate whose id is 'vortex'): the spinning sword takes the element of the spell in hand as it is
 // begun. Fire is the first of them (shared/src/ultimates.mjs). Here is what the other two do differently.
 //
-//   Frost: the same dance in ice. Each ball strikes a little lighter than the fire's, and slows; a cut chills instead
-//          of scorching.
+//   Frost: the same dance in ice. Each ball strikes a little lighter than the fire's. The cold gathers on whoever keeps being
+//          hit, by each ball's size, and thaws in between (moreCold, shared/src/spells.mjs); a cut adds to it too, and
+//          never scorches.
 //   Gale:  no missiles at all. A wind turns about the knight and goes where he goes:
 //            nothing held: wide. It slows and Blusters whoever stands in it, wears at them, and drags at what is shot in;
 //            Guard: drawn in close and fast. Shots are thrown back out of it, and with Jump held too it bears him up for
@@ -19,7 +20,7 @@ const clamp01 = (v) => Math.max(0, Math.min(1, Number.isFinite(v) ? v : 0));
 export const BALLET = Object.freeze({
   frost: Object.freeze({
     shots: Object.freeze({ balanced: 'sleet', blade: 'frostMote', fire: 'hailstone' }),
-    chill: Object.freeze({ slow: 0.38, seconds: 1.6 }), // left by a cut
+    cut: 'sleet', // a cut leaves the cold of this ball, landed square
   }),
   gale: Object.freeze({
     radius: 4.6, tight: 2.5, height: 3.2,          // metres about the knight: at ease, and drawn in by Guard
