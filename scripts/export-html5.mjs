@@ -10,6 +10,8 @@ export const DEFAULT_GAME_SERVER = 'wss://swords-and-sorcery.onrender.com/ws';
 // JSON is left out (per-line voice data, audit baselines) except what the game fetches:
 // manifests, and the characters' motion sidecars (SpellbladeAssets loads `${file}.json` beside its GLB).
 const RUNTIME_JSON = /^client\/assets\/characters\/.+\.json$/;
+// Three.js and the fonts ship with the game (client/vendor), with their licences, so it runs with no internet.
+const VENDOR_FILE = /^client\/vendor\/.+\.(js|txt)$/;
 const ASSET_FILE = /\.(html|css|json|webmanifest|svg|png|jpe?g|webp|glb|ogg|mp3|m4a|wav|woff2?|ttf)$/i;
 
 export function configuredHtml(html, server) {
@@ -83,7 +85,7 @@ export async function exportHtml5({ root = path.resolve(import.meta.dirname, '..
         if (redundantFallback(entry.name, names)) continue;
         const relative = `${directory}/${entry.name}`;
         if (entry.isDirectory()) await copy(relative);
-        else if (entry.isFile() && ASSET_FILE.test(entry.name) && !/\.(test|spec|browser)\./.test(entry.name)
+        else if (entry.isFile() && (ASSET_FILE.test(entry.name) || VENDOR_FILE.test(relative)) && !/\.(test|spec|browser)\./.test(entry.name)
           && (!entry.name.endsWith('.json') || entry.name === 'manifest.json' || RUNTIME_JSON.test(relative)) && relative !== 'client/index.html') {
           await mkdir(path.dirname(path.join(staging, relative)), { recursive: true });
           await copyFile(path.join(root, relative), path.join(staging, relative));

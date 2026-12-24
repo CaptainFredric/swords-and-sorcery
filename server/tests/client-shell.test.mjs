@@ -27,12 +27,26 @@ test('browser and installed app icons have valid SVG or declared PNG sizes', asy
 });
 
 test('Node tests load the same Three.js release the browser import map serves', async () => {
-  // The browser takes Three.js from the CDN import map; the renderer and rig tests take it from the devDependency.
+  // The browser takes Three.js from the copy in client/vendor; the renderer and rig tests take it from the devDependency.
   const html = await read('client/index.html');
   const pkg = JSON.parse(await read('package.json'));
-  const served = [...html.matchAll(/cdn\.jsdelivr\.net\/npm\/three@([^/"]+)\//g)].map((m) => m[1]);
-  assert.ok(served.length >= 1, 'the import map serves Three.js');
-  assert.deepEqual([...new Set(served)], [pkg.devDependencies.three], 'one exact release, in both places');
+  const { imports } = JSON.parse(html.match(/<script type="importmap">([\s\S]*?)<\/script>/)[1]);
+  const revision = (await read(imports.three)).match(/"(\d+)"/)?.[1];
+  assert.equal(`0.${revision}.0`, pkg.devDependencies.three, 'one exact release, in both places');
+});
+
+test('the page loads nothing from another website, so solo play needs no internet', async () => {
+  const html = await read('client/index.html');
+  const { imports } = JSON.parse(html.match(/<script type="importmap">([\s\S]*?)<\/script>/)[1]);
+  const sheets = [...html.matchAll(/<link\b[^>]*rel="stylesheet"[^>]*href="([^"]+)"/g)].map((m) => m[1]);
+  const scripts = [...html.matchAll(/<script\b[^>]*src="([^"]+)"/g)].map((m) => m[1]);
+  assert.ok(sheets.length && scripts.length);
+  for (const file of [...Object.values(imports), ...sheets, ...scripts]) {
+    assert.doesNotMatch(file, /^(https?:)?\/\//, file);
+    await read(file);
+  }
+  const fonts = await read('client/vendor/fonts/fonts.css');
+  for (const [, file] of fonts.matchAll(/url\(\.\/([^)]+)\)/g)) await read(`client/vendor/fonts/${file}`);
 });
 
 test('main menu exposes multiplayer, solo and private flows without presenting a web-dashboard card stack', async () => {
