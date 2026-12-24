@@ -40,6 +40,14 @@ export function isLaughingEntry(entry, now) {
   return Boolean(entry && now < entry.until && LAUGHTER_LINES.has(entry.line) && (entry.line !== 'regenTrick' || entry.part === 1));
 }
 
+// lines too like one another for one knight to say both in a short while (a declaration's `apartFrom`, both ways)
+export const APART_SEC = 100;
+const APART = new Map();
+for (const line of VOICE_LINE_LIST) for (const other of line.apartFrom ?? []) {
+  APART.set(line.id, new Set([...(APART.get(line.id) ?? []), other]));
+  APART.set(other, new Set([...(APART.get(other) ?? []), line.id]));
+}
+
 export const VOICE_LINES = Object.freeze(Object.fromEntries(VOICE_LINE_LIST.filter((line) => !line.coming).map((line) => {
   const priority = priorityRank(line.priority);
   const family = line.family ?? line.id.match(/^([a-zA-Z]+)V\d+$/)?.[1];
@@ -56,6 +64,7 @@ export const VOICE_LINES = Object.freeze(Object.fromEntries(VOICE_LINE_LIST.filt
     ...(line.parts ? { parts: line.parts.length } : {}),
     ...(line.parts?.some((part) => part?.loop) ? { loops: Object.freeze(line.parts.map((part) => part?.loop ?? null)) } : {}),
     ...(line.lecture ? { lecture: true } : {}),
+    ...(APART.has(line.id) ? { apart: Object.freeze([...APART.get(line.id)]) } : {}),
   })];
 })));
 
@@ -465,6 +474,7 @@ export class VoiceDirector {
     const familyKey = rule.family ? `${speaker}:family:${rule.family}` : null;
     if (!force && now < (this.readyAt.get(key) ?? -Infinity)) return null;
     if (!force && familyKey && now < (this.readyAt.get(familyKey) ?? -Infinity)) return null;
+    if (!force && rule.apart?.some((like) => now - (this.lastLine.get(`${speaker}:${like}`) ?? -Infinity) < APART_SEC)) return null;
     if (!force && rule.perLife && (this.thisLife.get(key) ?? 0) >= rule.perLife) return null;
     // never over one's own line, unless this one matters more
     const own = this.speaking.get(speaker);

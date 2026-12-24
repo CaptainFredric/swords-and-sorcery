@@ -53,6 +53,7 @@ export const ENCOUNTERS = Object.freeze({
     foeNear: 22,           // and somebody about to have missed with it
   }),
   magic: Object.freeze({ tries: 3, withinSec: 3 }),
+  feast: Object.freeze({ line: 'aboveYou', beatSec: 0.45, lateSec: 1.5, near: 26, odds: 0.75 }),   // "Feast your eyes..." and the foe who answers it
   boastSec: 45,
   burialSec: 35,
   addressedSec: 9,
@@ -143,16 +144,33 @@ export class VoiceEncounters {
     this.whirls = new Map();     // knight -> { caught, groaned }
     this.concluded = new Set();  // knights the match's end has been raised for
     this.glory = new Set();      // knights who have promised glorious results
+    this.feasts = new Map();     // knight -> when a foe may answer his "Feast your eyes"
   }
 
   // ------------------------------------------------------------------------------------------- what they say themselves
 
-  /** A sentence was said by `speaker` (`foe`: whom he has lately been at; position: where he stood). */
-  spoken(line, speaker, at, { foe = null, position = null } = {}) {
+  /** A sentence was said by `speaker` (`foe`: whom he has lately been at; position: where he stood; seconds: until it is over). */
+  spoken(line, speaker, at, { foe = null, position = null, seconds = 0 } = {}) {
     this.spoke.set(speaker, { at, position: spot(position) });
     if (BOASTS.includes(line)) this.boasts.set(speaker, at);
     if (BURIAL_OFFERS.includes(line) && foe) this.burials.set(speaker, { foe, until: at + ENCOUNTERS.burialSec });
     if (line === 'gloriousResults') this.glory.add(speaker);
+    if (line === ENCOUNTERS.feast.line && this.rand() < ENCOUNTERS.feast.odds) this.feasts.set(speaker, at + seconds + ENCOUNTERS.feast.beatSec);
+  }
+
+  // "Feast your eyes on someone who has always been above you." Heard out, the nearest foe on hand answers it
+  #feasted(now, living, speakerIs) {
+    const rule = ENCOUNTERS.feast;
+    for (const [speaker, at] of [...this.feasts]) {
+      if (now < at) continue;
+      const boaster = living.find((p) => p.id === speaker);
+      if (!boaster || now > at + rule.lateSec) { this.feasts.delete(speaker); continue; }
+      if (speakerIs(speaker)) continue;
+      const foes = living.filter((p) => p.actorKind !== 'dummy' && enemies(p, boaster) && flat(p.position, boaster.position) <= rule.near)
+        .sort((a, b) => flat(a.position, boaster.position) - flat(b.position, boaster.position));
+      // (whether he answers was settled as the boast was made: from here he only waits for his turn to speak)
+      if (!foes.length || this.raise(foes[0].id, ['feastAnswer'])) this.feasts.delete(speaker);
+    }
   }
 
   // ------------------------------------------------------------------------------------------------------------ the news
@@ -492,6 +510,7 @@ export class VoiceEncounters {
     const living = players.filter((p) => p.alive !== false).map((p) => ({ ...p, position: positionOf(p.id) ?? p.position })).filter((p) => p.position);
     const carriages = snapshot?.medescisions?.length ? snapshot.medescisions : [snapshot?.medescision].filter(Boolean);
     this.#news(now, byId, carriages);
+    this.#feasted(now, living, (id) => this.speaking(id) === ENCOUNTERS.feast.line);
     this.#judged(now);
     this.#tethers(byId, carriages, positionOf);
     this.#challengers(now, living, machinesOf(snapshot));

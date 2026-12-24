@@ -34,6 +34,7 @@
 //     // reply: true (an ordinary remark fit to be said back at a foe who has just spoken: the final duel's answer);
 //     // (a part may be { words, beats, loop }: loop, the seconds it goes round in without a pause, while it is kept up:
 //     // VoiceBank.sustain)
+//     // apartFrom: ['killTaunt'] (lines too like this one: neither is said by the same knight soon after the other);
 //     // cumulative: true (a line in parts subtitled as far as it has got, the Sunder sentence's way: otherwise each part
 //     // is subtitled on its own);
 //     // beats: [{ words: 'The Abyss calls me...' }, { at: 2.9, words: 'hello?' }] (a line with a pause that carries the
@@ -268,6 +269,7 @@ export const VOICE_TAGS = Object.freeze({
   withdrawingUnderPressure: { rank: 14, delay: 0.2, about: 'withdrawing under attack while denying retreat' },
   shameOpening: { rank: 29, delay: 0.3, opens: 'shame', about: 'first knight opens a rare shame dialogue scene in a fresh encounter' },
   shameAnswer: { rank: 35, delay: 0.2, about: 'second knight answers the shame inquiry' },
+  feastAnswer: { rank: 35, about: 'a foe nearby has just told him to feast his eyes: he takes it at its word' },
   shamePayoff: { rank: 36, delay: 0.25, about: 'first knight concludes the shame dialogue' },
   pursuitThreat: { rank: 11, delay: 0.2, about: 'pursuing a foe or escaping pursuit' },
   ramCharging: { rank: 25, delay: 0.1, about: 'committing to a SO-FIST-ICATION ram charge' },
@@ -2286,21 +2288,84 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
     section: 'Battle & Abilities',
     credits: { title: 'Unleash', description: 'When letting go of, or throwing, another knight from Medescision at speed.', note: 'No names are given.' },
   },
+  // --- the recordings of 23 December 2026: the four said at the edge of Edge of Victory, and four for elsewhere
   {
-    id: 'shallNotLeave',
-    text: 'I shall not leave. To retreat is to not fight for today.',
+    id: 'cantFightAnymore',
+    text: "But, but then I can't fight anymore!",
     trigger: 'edgeRefusal',
     priority: 'normal', rarity: 0.5, cooldown: 90,
     section: 'Battle & Abilities',
-    credits: { title: 'I Shall Not Leave', description: 'When reaching the boundary in Edge of Victory and finding he cannot cross it.', note: 'Nothing is in the way.' },
+    credits: { title: 'But Then', description: 'When reaching the boundary in Edge of Victory and finding he cannot cross it.', note: 'He has thought it through.' },
+    file: 'ButButThen.mp3',
   },
   {
-    id: 'mustGetCloser',
-    text: 'No, I must get closer. I will not leave this place.',
+    id: 'lastThingIDo',
+    text: 'Leaving shall be the last thing I do here.',
     trigger: 'edgeRefusal',
     priority: 'normal', rarity: 0.5, cooldown: 90,
     section: 'Battle & Abilities',
-    credits: { title: 'I Must Get Closer', description: 'When reaching the boundary in Edge of Victory and turning back to the fight.', note: 'The place in question gets smaller.' },
+    credits: { title: 'The Last Thing I Do', description: 'When reaching the boundary in Edge of Victory and turning back to the fight.', note: 'In that order.' },
+    file: 'LeavingShallbeLadt.mp3',
+  },
+  {
+    id: 'outAlive',
+    text: 'I will leave only if I make it out alive.',
+    trigger: 'edgeRefusal',
+    priority: 'normal', rarity: 0.5, cooldown: 90,
+    section: 'Battle & Abilities',
+    credits: { title: 'Out Alive', description: 'When reaching the boundary in Edge of Victory and staying inside it.', note: 'His terms are reasonable.' },
+    file: 'IWillOnlyLeave.mp3',
+  },
+  {
+    id: 'sheerMagnitude',
+    text: 'My sheer magnitude of resolve is stopping me from reconsidering my decisions.',
+    trigger: 'edgeRefusal',
+    priority: 'normal', rarity: 0.5, cooldown: 120,
+    section: 'Battle & Abilities',
+    credits: { title: 'Sheer Magnitude', description: 'When reaching the boundary in Edge of Victory and being stopped by it.', note: 'Something is stopping him.' },
+    file: 'MySheerMagnitude.mp3',
+  },
+  {
+    id: 'restInPieces',
+    text: "I don't want to rest in peace. I want the rest to be in pieces!",
+    beats: [{ words: "I don't want to rest in peace." }, { at: 2.26, words: 'I want the rest to be in pieces!' }],
+    trigger: 'death', order: -2,
+    priority: 'high', rarity: 0.08, cooldown: 240,
+    section: 'Defeat & Death',
+    credits: { title: 'Rest in Pieces', description: 'Rarely upon death.', note: 'The rest have not been consulted.' },
+    file: 'IDontWantToRestInPeace.mp3',
+  },
+  {
+    id: 'commonMistake',
+    text: 'I believe you meant to stab yourself, good sir. A common mistake.',
+    beats: [{ words: 'I believe you meant to stab yourself, good sir.' }, { at: 2.58, words: 'A common mistake.' }],
+    trigger: 'counterHit', order: 1,
+    priority: 'normal', rarity: 0.3, cooldown: 150,
+    section: 'Challenges & Pursuit',
+    credits: { title: 'A Common Mistake', description: "Occasionally after a clean sword blow landed through an opponent's own swing.", note: 'He is only trying to help.' },
+    file: 'IBelieveYouMeant.mp3',
+  },
+  {
+    // (never soon after "Good knight? That will not be you.": one of them at a time)
+    id: 'goodKnight',
+    text: 'Good knight.',
+    trigger: 'kill', apartFrom: ['killTaunt'],
+    priority: 'normal', rarity: 0.2, cooldown: 90,
+    section: 'Kills & Triumphs',
+    credits: { title: 'Good Knight.', description: 'Now and then, over a fallen foe.', note: 'It is also their bedtime.' },
+    file: 'GoodKNight.mp3',
+  },
+  {
+    // (only ever an answer: another knight's, to "Feast your eyes on someone who has always been above you."
+    // voiceEncounters.mjs times it)
+    id: 'doNotFeast',
+    text: "Do not feast upon your eyes. Believe me, they do not taste good. I've tried it before.",
+    beats: [{ words: 'Do not feast upon your eyes.' }, { at: 1.80, words: "Believe me, they do not taste good. I've tried it before." }],
+    trigger: 'feastAnswer',
+    priority: 'normal', rarity: 1, cooldown: 60,
+    section: 'Challenges & Pursuit',
+    credits: { title: 'Do Not Feast', description: 'Often, when a nearby opponent has just told him to feast his eyes.', note: 'He speaks from experience.' },
+    file: 'DoNotFeastUponEyes.mp3',
   },
   {
     id: 'theOnlyRetreat',

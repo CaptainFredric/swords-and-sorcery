@@ -222,6 +222,12 @@
         "seconds": 4.05
       }
     ],
+    "cantFightAnymore": [
+      {
+        "file": "cant-fight-anymore-1",
+        "seconds": 2.6
+      }
+    ],
     "certainlyAWay": [
       {
         "file": "certainly-a-way-1",
@@ -270,6 +276,16 @@
       {
         "file": "comeback-2",
         "seconds": 0.83
+      }
+    ],
+    "commonMistake": [
+      {
+        "file": "common-mistake-1",
+        "seconds": 3.38,
+        "beats": [
+          0.0,
+          2.32
+        ]
       }
     ],
     "constitution": [
@@ -436,6 +452,16 @@
       {
         "file": "distance-advice-1",
         "seconds": 3.42
+      }
+    ],
+    "doNotFeast": [
+      {
+        "file": "do-not-feast-1",
+        "seconds": 3.88,
+        "beats": [
+          0.0,
+          1.7
+        ]
       }
     ],
     "doNotStandInThat": [
@@ -660,6 +686,12 @@
         "seconds": 2.33
       }
     ],
+    "goodKnight": [
+      {
+        "file": "good-knight-1",
+        "seconds": 0.82
+      }
+    ],
     "goodLuckForgettingMe": [
       {
         "file": "good-luck-forgetting-me-1",
@@ -874,6 +906,12 @@
       {
         "file": "laid-back-1",
         "seconds": 3.49
+      }
+    ],
+    "lastThingIDo": [
+      {
+        "file": "last-thing-i-do-1",
+        "seconds": 2.69
       }
     ],
     "lastWarning": [
@@ -1147,6 +1185,12 @@
         "seconds": 2.55
       }
     ],
+    "outAlive": [
+      {
+        "file": "out-alive-1",
+        "seconds": 2.54
+      }
+    ],
     "outOfTime": [
       {
         "file": "out-of-time-1",
@@ -1279,6 +1323,16 @@
         "seconds": 3.08
       }
     ],
+    "restInPieces": [
+      {
+        "file": "rest-in-pieces-1",
+        "seconds": 3.9,
+        "beats": [
+          0.0,
+          1.83
+        ]
+      }
+    ],
     "retreatObservation": [
       {
         "file": "retreat-observation-1",
@@ -1347,6 +1401,12 @@
       {
         "file": "scorch-mark-1",
         "seconds": 2.32
+      }
+    ],
+    "sheerMagnitude": [
+      {
+        "file": "sheer-magnitude-1",
+        "seconds": 4.2
       }
     ],
     "silentTreatment": [
@@ -2236,6 +2296,14 @@
     "attackEffortHuff": "2026-12-14",
     "attackEffortGrunt": "2026-12-14",
     "attackEffortBark": "2026-12-14",
-    "attackEffortHa": "2026-12-14"
+    "attackEffortHa": "2026-12-14",
+    "cantFightAnymore": "2026-12-24",
+    "doNotFeast": "2026-12-24",
+    "goodKnight": "2026-12-24",
+    "commonMistake": "2026-12-24",
+    "restInPieces": "2026-12-24",
+    "outAlive": "2026-12-24",
+    "lastThingIDo": "2026-12-24",
+    "sheerMagnitude": "2026-12-24"
   }
 }
