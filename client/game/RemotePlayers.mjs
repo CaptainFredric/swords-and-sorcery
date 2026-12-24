@@ -52,6 +52,7 @@ import { drawn, GestureLayer, isBrushImpact } from './spellbladeGestures.mjs';
 import { ReversedGrip } from './looseSword.mjs';
 import { HIT_FLASH, HitFlash } from './hitFlash.mjs';
 import { SecondaryMotion, recoilTurns } from './spellbladeSecondary.mjs';
+import { StrideWay } from './strideWay.mjs';
 import { RIPOSTE_BRACE_SEC, RIPOSTE_RECENT_GUARD_SEC, riposteBraceBlade } from './riposteBracePresentation.mjs';
 
 // which body reacts to which combat event, and how
@@ -1172,7 +1173,9 @@ export class RemotePlayers {
     if (pb.guarding) d.guardSeenAt = serverNow;
     // The chosen collapse is stable per actor; it does not affect the authority's sleep state.
     const restlessVariant = [...String(pb.id ?? id ?? '')].reduce((sum, c) => sum * 31 + c.charCodeAt(0), 0) & 1;
-    const animationPlayer = { ...pb, crawlBack, restlessAsleep: staggeredAsleep, castPoseStartAt: d.castPoseStartAt, castPoseReleaseAt: d.castPoseReleaseAt, castPoseUntil: d.castPoseUntil,
+    // (on his feet his stride goes the way he does: strideWay.mjs)
+    const strideWay = (d.strideWay ??= new StrideWay()).step(dt, { velocity: pb.velocity, yaw: d.yaw ?? shell.root.rotation.y });
+    const animationPlayer = { ...pb, crawlBack, stepBack: strideWay.back, restlessAsleep: staggeredAsleep, castPoseStartAt: d.castPoseStartAt, castPoseReleaseAt: d.castPoseReleaseAt, castPoseUntil: d.castPoseUntil,
       guardSeenAt: d.guardSeenAt, restlessSleepAt: d.restlessSleepAt, restlessVariant, flagFoe };
     const drawing = Number.isFinite(pb.tutorialDrawAt) && serverNow - pb.tutorialDrawAt >= 0 && serverNow - pb.tutorialDrawAt < .7;
     const recovering = pb.alive && pb.presentationRecovery && serverNow >= pb.presentationRecovery.at && serverNow < pb.presentationRecovery.at + pb.presentationRecovery.duration;
@@ -1297,6 +1300,11 @@ export class RemotePlayers {
     const acted = character.gestures.find((g) => g.body)?.body ?? null;
     const body = d.body = free ? flipBody(d.flip, serverNow, pb.grounded !== false) ?? acted : null;
     this.#throughTheAir(pb, shell, d, state, plan, serverNow, { body, held: Boolean(inHand) });
+    const gaitClip = plannedGait(plan);
+    const stride = strideWay.turns(dt, { striding: free && !body && pb.grounded !== false && !pb.slide && !plan.crawling && !plan.turn && Boolean(gaitClip) && gaitClip !== 'AllNatural_Crawl_Loop',
+      busy: Boolean(plan.layers) || Boolean(pb.shield),
+      standing: free && !body && pb.grounded !== false && !plan.layers && !plan.turn && !pb.ultimateState && !pb.swordTechnique && !recovering && !drawing && ['Idle', 'Guard', 'Low_Crouch'].includes(plan.clip) && (state === 'idle' || state === 'guard') });
+    if (stride.length) plan.motion.extra = [...plan.motion.extra, ...stride];
     if (body?.tuck) plan.motion.extra = [...plan.motion.extra, ...tuckTurns(body.tuck)];
     if (body?.crouch) plan.motion.crouch = Math.min(1, (plan.motion.crouch ?? 0) + body.crouch);
     // (a plain dash back or aside is thrown that way, not run on the spot)
@@ -1379,7 +1387,7 @@ export class RemotePlayers {
     // legs, a cut, a guard or a cast on the move included (those ran on in silence)
     const gait = shell.visualInstance?.animator?.gaitPhase;
     const legs = !inSiegeMachine(pb) ? plannedGait(plan) : null;
-    if (legs && Number.isFinite(gait) && Number.isFinite(d.lastGait) && gaitFootfall(d.lastGait, gait)) {
+    if (legs && Number.isFinite(gait) && Number.isFinite(d.lastGait) && gaitFootfall(d.lastGait, gait, strideWay.back)) {
       if (id) this.onFootstep?.(id, shell.root.position, legs === 'Sprint' ? 1 : 0, Boolean(pb.crouched));
     }
     d.lastGait = gait;

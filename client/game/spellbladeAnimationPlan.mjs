@@ -486,7 +486,7 @@ export function resolveSpellbladeAnimationPlan({ state, player = {}, serverNow =
   if (state === 'sprint') return { ...fixed('Sprint', localTime, true), fallback: 'Run', rate: strideRate(player, SPRINT.speed) };
   if (isLow(player) && state === 'idle') return { ...fixed('Low_Crouch', localTime, true), fallback: 'Idle' };
   if (state === 'run') {
-    if (isLow(player)) return { ...fixed('Low_Creep', localTime, true), fallback: 'Run', rate: (player.crawlBack ? -1 : 1) * strideRate(player, LOW_GAITS.Low_Creep.speed) };
+    if (isLow(player)) return { ...fixed('Low_Creep', localTime, true), fallback: 'Run', rate: strideRate(player, LOW_GAITS.Low_Creep.speed) };
     const speed = Math.hypot(finite(player.velocity?.x), finite(player.velocity?.z));
     if (player.grounded !== false && !player.crouched && speed > 0.8 && speed <= WALK_REFERENCE_SPEED * 1.2) {
       return { ...fixed('Walk', localTime, true), fallback: 'Run', rate: strideRate(player, WALK_REFERENCE_SPEED) };
@@ -515,7 +515,8 @@ function strideRate(player, clipSpeed) {
   if (!velocity) return 1;
   const speed = Math.hypot(finite(velocity.x), finite(velocity.z));
   // (down to a walk: a bot easing off, a chilled knight)
-  return Math.max(0.4, Math.min(1.2, speed / clipSpeed));
+  // (going backward, he steps backward)
+  return (player.stepBack ? -1 : 1) * Math.max(0.4, Math.min(1.2, speed / clipSpeed));
 }
 
 function airPhase(verticalVelocity) {

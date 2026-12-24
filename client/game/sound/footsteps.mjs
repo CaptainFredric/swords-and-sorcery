@@ -118,8 +118,10 @@ export function inSiegeMachine(body) {
     || body.operatingDragOonId || body.aboardDragOonId || body.operatingMedescisionId || body.medescisionPatientOf));
 }
 
-/** Whether a gait clip's phase (0..1 over two steps, starting on a contact) passed a footfall from `from` to `to`. */
-export function gaitFootfall(from, to) {
+/** Whether a gait clip's phase (0..1 over two steps, starting on a contact) passed a footfall from `from` to `to`.
+ * back: the clip is being stepped in reverse (he goes backward). */
+export function gaitFootfall(from, to, back = false) {
+  if (back) return gaitFootfall(-from, -to);
   if (!Number.isFinite(from) || !Number.isFinite(to)) return false;
   const moved = ((to - from) % 1 + 1) % 1;
   if (moved <= 0 || moved > 0.5) return false;
