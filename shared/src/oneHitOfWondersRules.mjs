@@ -20,6 +20,9 @@ export const ONE_HIT_RULES = Object.freeze({
   // A one-second authored vortex after an airborne teleport lets the player
   // retarget the sword independently from the travel direction.
   postTeleportAimSec: 1.0,
+  // Wound up in the air, the wave leaves this long after the key is pressed (and no sooner than this after the commit).
+  aerialWaveSec: 1.0,
+  aerialWaveLeastSec: 0.1,
   groundedGaleWaveDelaySec: 0.14,
   waveMaxReach: 22,
   waveTerminalRadius: 2.2,

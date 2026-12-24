@@ -5434,6 +5434,7 @@ export class GameRuntime {
     // (what each machine's operator is doing, for his gestures: spellbladeGestures.mjs)
     if (this.remotePlayers) {
       const serverNow = this.socket.serverNow();
+      this.remotePlayers.groundAt = this.activeWorld ? (x, z, y) => surfaceHeightAt(x, z, y, this.activeWorld) : null;
       this.gestureMemory ??= new Map();
       this.remotePlayers.machineContext = gestureMachines(this.latestSnapshot, serverNow, this.gestureMemory);
       // (how far behind the server's clock each machine was drawn last frame: a reaction keyed to its moment lands on
