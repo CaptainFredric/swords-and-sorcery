@@ -5,8 +5,10 @@
 //   guard, balance: each can hold less. A blow caught on the guard rusts the guard most; one on the body, both.
 //   skills: spell, Dash and Technique come back more slowly, a crack at a time (the HUD's own tiles crack and flake).
 //
+//   Dash: struck this often and somehow still standing, its button breaks off, and there is no more of it in this life.
+//
 // Every part has a floor, so a rusted knight is a worse knight and never a helpless one: an ordinary blow is still
-// survived, a guard still stops a blow, and no key ever stops working. Hardened Steel turns Sunder's edge, and with it
+// survived, a guard still stops a blow, and it is only ever the one button that goes. Hardened Steel turns Sunder's edge, and with it
 // the rust. Current tuning (provisional).
 import { STAGGER } from './stagger.mjs';
 
@@ -15,6 +17,7 @@ export const RUST = Object.freeze({
   guard: Object.freeze({ caught: 0.4, struck: 0.35, floor: 0.4 }),   // of the stamina paid; of the health taken
   balance: Object.freeze({ caught: 0.15, struck: 0.4, floor: 0.5 }),
   skills: Object.freeze({ caught: 0.5, slam: 1, core: 0.5, trail: 0.25, most: 3, slower: 0.15 }), // cracks; slower: a crack
+  breaks: Object.freeze({ ability: 'dash', at: 3.5 }),  // cracks counted past the most: the button that breaks off, and when
 });
 
 /** The most stamina a knight's guard holds, rusted or not. */
@@ -30,6 +33,16 @@ export function balanceCapacity(player) {
 /** How many times as long their skills take to come back. */
 export function rustedCooldown(player) {
   return 1 + RUST.skills.slower * Math.max(0, Math.min(RUST.skills.most, player?.rust?.skills ?? 0));
+}
+
+/** Whether `ability`'s button has broken off this knight. */
+export const brokenOff = (player, ability) => ability === RUST.breaks.ability && Boolean(player?.rust?.broken);
+
+/** How much of his integrity a knight is lacking, 0 (whole) to 1: what is drawn on him, and told him. */
+export function lackingIntegrity(player) {
+  const r = player?.rust;
+  if (!r) return 0;
+  return Math.min(1, Math.max((r.worn ?? r.skills ?? 0) / RUST.breaks.at, (r.health ?? 0) / 75, (r.guard ?? 0) / 90));
 }
 
 /** How far gone a knight's skills are, in whole cracks to draw (0 to 3). */
@@ -54,11 +67,13 @@ export function rust(player, { taken = 0, paid = 0, part = 'slam' } = {}, { guar
     guard: Math.min(guardWhole * (1 - RUST.guard.floor), was.guard + on(RUST.guard, guardWhole)),
     balance: Math.min(STAGGER.max * (1 - RUST.balance.floor), was.balance + on(RUST.balance, STAGGER.max)),
     skills: Math.min(RUST.skills.most, was.skills + (RUST.skills[part] ?? 0)),
+    worn: (was.worn ?? was.skills) + (RUST.skills[part] ?? 0),
   };
+  next.broken = Boolean(was.broken) || next.worn >= RUST.breaks.at - 1e-9;
   player.rust = next;
   if (player.guardStamina !== undefined) player.guardStamina = Math.min(player.guardStamina, guardCapacity(player, guardWhole));
   if (player.stagger) player.stagger.max = balanceCapacity(player);
-  return { health, guard: next.guard - was.guard, balance: next.balance - was.balance, skills: next.skills - was.skills };
+  return { health, guard: next.guard - was.guard, balance: next.balance - was.balance, skills: next.skills - was.skills, ...(next.broken && !was.broken ? { broke: RUST.breaks.ability } : {}) };
 }
 
 /** All of it off again (a new life, a new round). */

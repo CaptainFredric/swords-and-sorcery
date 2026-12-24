@@ -29,7 +29,7 @@ import {
   resolveSwordVsGuard, swordDamage, swordDamageFor, swordForce,
 } from '../src/combat.mjs';
 import { STAGGER, addStagger, drainStagger, freshStagger, staggerShove } from '../src/stagger.mjs';
-import { cleanRust, guardCapacity as rustedGuardCapacity, rust } from '../src/rust.mjs';
+import { brokenOff, cleanRust, guardCapacity as rustedGuardCapacity, rust } from '../src/rust.mjs';
 import { PROWESS, gainProwess, prowessForDamage } from '../src/prowess.mjs';
 import {valkyrieFlameExposure} from './valkyrieFlames.mjs';
 import { lineOfConductDamage, lineOfConductReach, lineOfConductAffliction, ONE_HIT_RULES } from '../src/oneHitOfWondersRules.mjs';
@@ -302,7 +302,7 @@ function resetAtSpawn(player, spawn, nowSec, room) {
   player.electricalBacklash = null;
   player.oneHitFrostSlow = null;
   player.oneHitTrailHold = null;
-  player.waveCarry = null;
+  player.waveCarry = null; player.tornadoGrip = null;
   player.blustered = null;
   player.oneHitField = null;
   player.oneHitFrozenUntil = -Infinity;
@@ -617,7 +617,7 @@ export function tryDash(room, playerId, direction, nowSec) {
   if (room.state !== 'PLAYING' || !player || !player.alive || nowSec < player.staggerUntil || ultimateStartup(player, nowSec) || vortexing(player, nowSec) ||
     (player.ultimateState?.id==='one_hit_of_wonders' && player.ultimateState.phase==='active')) return false;
   if (player.operatingDragOonId || player.aboardDragOonId) return false;
-  if (flashFrozen(player, nowSec)) return false;
+  if (flashFrozen(player, nowSec) || brokenOff(player, 'dash')) return false;
   if(player.practiceMode==='ULTIMATE_KNIGHT'&&player.ultimateKnight?.behavior==='stay')return false;
   const practice = practising(room, player);
   if (!recastReady(player, 'dash', nowSec, practice)) return false;
@@ -1826,7 +1826,7 @@ function rustKnight(room, target, by, blow, nowSec) {
   const lost = rust(target, blow, { guardWhole: guardProfile(target.knightClass).capacity });
   if (!lost) return;
   const cut = (value) => Math.round(value * 10) / 10;
-  room.events.push({ type: 'rusted', playerId: target.id, by, part: blow.part, health: cut(lost.health), guard: cut(lost.guard), balance: cut(lost.balance), skills: cut(lost.skills), at: nowSec });
+  room.events.push({ type: 'rusted', playerId: target.id, by, part: blow.part, health: cut(lost.health), guard: cut(lost.guard), balance: cut(lost.balance), skills: cut(lost.skills), ...(lost.broke ? { broke: lost.broke } : {}), at: nowSec });
 }
 
 /**
@@ -4077,7 +4077,7 @@ export function tryUltimate(room, playerId, nowSec, {held=false,released=false}=
     until: null,
     ...(isDisaster?{preparedTiers:plannedTiers}:{}),
     // (the Ballet is danced in the element of the spell in hand)
-    ...(ultimate.spin?{element:balletElement(player.spell),...(player.spell==='gale'?{liftLeft:BALLET.gale.lift.seconds}:{})}:{}),
+    ...(ultimate.spin?{element:balletElement(player.spell)}:{}),
     ...(teleport?{teleportHoldAt:nowSec}:{}),
     ...(partialHeld?{
       partialLightningHoldAt:nowSec,
@@ -4261,13 +4261,9 @@ function stepVortex(room, player, dt, nowSec, world) {
   const revolutions = Math.floor(state.travel / (2 * Math.PI)) - Math.floor(previousTravel / (2 * Math.PI));
   if (nowSec < player.staggerUntil || !(turned > 0)) return;
   if (state.element === 'gale') {
-    // (what bears him up is spent as it does, and comes back to him on the ground)
-    const L = BALLET.gale.lift;
-    if (player.whirl?.rise) state.liftLeft = Math.max(0, (state.liftLeft ?? L.seconds) - dt);
-    else if (player.grounded) state.liftLeft = Math.min(L.seconds, (state.liftLeft ?? L.seconds) + L.back * dt);
     // the attack held all the way over: everything that is left of it goes off the blade as one tornado, and he is done
     if (state.emphasis <= -1 + 1e-6) {
-      loseTornado(room, player, (state.until - nowSec) / vortex.activeSec, nowSec);
+      loseTornado(room, player, (state.until - nowSec) / vortex.activeSec, nowSec, world);
       state.until = nowSec;
       return;
     }

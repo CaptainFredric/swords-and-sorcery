@@ -72,6 +72,7 @@ function windRound(scene) {
   };
 }
 
+const STILL = Object.freeze({ x: 0, z: 0 });
 const LEAVES = 60;
 function tornado(scene) {
   const { tube, bit } = shared(), group = new THREE.Group();
@@ -81,9 +82,9 @@ function tornado(scene) {
   torn.frustumCulled = false; group.add(inner, outer, torn); scene.add(group);
   const skirt = windRound(scene), at = new THREE.Object3D(); let time = 0;
   return {
-    set({ x, y, z, radius, height, way, fade, dt }) {
+    set({ x, y, z, radius, height, way, fade, dt, stood = fade }) {
       group.visible = fade > 0.01; time += dt; group.position.set(x, y, z);
-      for (const m of [outer, inner]) { const u = m.material.uniforms; u.uTall.value = height * (0.35 + 0.65 * fade); u.uWide.value = radius; u.uLean.value.set(way.x, way.z).multiplyScalar(-0.6); spinTo(m, dt * 1.15, fade); }
+      for (const m of [outer, inner]) { const u = m.material.uniforms; u.uTall.value = height * (0.35 + 0.65 * stood); u.uWide.value = radius; u.uLean.value.set(way.x, way.z).multiplyScalar(-0.6); spinTo(m, dt * 1.15, fade); }
       for (let i = 0; i < LEAVES; i += 1) {
         const k = i / LEAVES, up = (k * 7.3 + time * (0.16 + 0.12 * ((i * 5) % 7) / 7)) % 1, a = i * 2.4 + time * (6.5 - 2.6 * up), r = radius * (0.5 + 0.8 * up ** 1.5) * (0.85 + 0.3 * ((i * 3) % 5) / 5);
         at.position.set(Math.sin(a) * r, up * height * 0.85, Math.cos(a) * r); at.rotation.set(time * 5 + i, a, time * 7 + i * 2); at.scale.setScalar(fade * (0.6 + radius * 0.22) * Math.min(1, 8 * up, 5 * (1 - up)));
@@ -126,20 +127,26 @@ export class BalletWinds {
       e.fade += (1 - e.fade) * (1 - Math.exp(-dt * 6)); e.last = s;
       e.air.set({ ...e.at, radius: s.radius, height: s.height, way: s.direction, fade: e.fade, dt });
     }
-    // (gone, it opens out and thins away: never simply not there)
+    // (gone, it bursts: the whole height of it thrown open at once, thinning as it goes; or, with nothing said of a
+    // burst, it opens out and thins away: never simply not there)
     for (const [id, e] of this.storms) if (!seen.has(id)) {
       e.gone = (e.gone ?? 0) + dt / 0.75; const g = Math.min(1, e.gone), s = e.last;
       if (g >= 1) { e.air.dispose(); this.storms.delete(id); continue; }
-      e.air.set({ ...e.at, radius: s.radius * (1 + 1.1 * g ** 0.6), height: s.height * (1 - 0.35 * g), way: s.direction, fade: e.fade * (1 - g) ** 1.4, dt });
+      e.air.set({ ...e.at, radius: s.radius * (1 + 1.1 * g ** 0.6), height: s.height * (e.burst ? 1 + 0.08 * g : 1 - 0.35 * g), way: s.direction, fade: e.fade * (1 - g) ** 1.4, stood: e.burst ? 1 : undefined, dt });
     }
     for (const b of [...this.bursts]) {
-      b.age += dt; const t = b.age / 0.6;
+      b.age += dt; const t = b.age / 0.7;
       if (t >= 1) { b.air.dispose(); this.bursts.splice(this.bursts.indexOf(b), 1); continue; }
-      b.air.set({ ...b.at, radius: b.radius * (0.35 + 0.8 * (1 - (1 - t) ** 3)), height: 1.4 + b.height * 0.25 * (1 - t), fade: (1 - t) ** 1.2, level: 1.4, dt: dt * 2.2 });
+      const out = 1 - (1 - t) ** 3;
+      b.air.set({ ...b.at, radius: b.core + (b.radius - b.core) * out, height: b.height * (1 + 0.1 * out), way: STILL, fade: Math.min(1, 1.5 * (1 - t)), stood: 1, dt: dt * 2.4 });
     }
   }
-  /** One going out: a ring of wind thrown to where it reaches. */
-  burst({ point, radius, height }) { this.bursts.push({ air: windRound(this.scene), at: { ...point }, radius, height, age: 0 }); }
+  /** One going out: a second funnel, as tall as it was, thrown outward to where the burst reaches. */
+  burst({ id = null, point, radius, core = radius * 0.5, height }) {
+    const e = this.storms.get(id); if (e) e.burst = true;
+    // (a funnel's rim is wider than its foot: the reach is met about halfway up)
+    this.bursts.push({ air: tornado(this.scene), at: { ...point }, radius: radius / 0.85, core: core * 0.8, height, age: 0 });
+  }
   /** Where each of them is, for what is heard of it. */
   heard() { return [...this.storms.values()].filter((e) => !e.gone).map((e) => e.at); }
   dispose() { for (const e of [...this.fields.values(), ...this.storms.values(), ...this.bursts]) e.air.dispose(); this.fields.clear(); this.storms.clear(); this.bursts.length = 0; }

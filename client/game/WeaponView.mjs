@@ -66,6 +66,7 @@ import { fistPose, jabKick, jabTarget } from './gauntletJab.mjs';
 import { drawArm, emptyHand, emptyOffHand, rightFist } from './thrownSwordView.mjs';
 import { fistHand, throwDraw } from '../../shared/src/thrownSword.mjs';
 import { createSteelSheen } from './steelSheen.mjs';
+import { KnightIntegrity } from './rustWear.mjs';
 import { easeSpellHand, spellHandTurns } from './spellHand.mjs';
 import { createGaleOrb } from './galeOrb.mjs';
 
@@ -330,6 +331,7 @@ export class WeaponView {
     // Sheathe in Steel: the magic hand's clench (a quick pulse), and the plate's sheen while the armour is hard
     this.clenchAt = -Infinity;
     this.steel = { strength: 0, rippleAge: null };
+    this.rusted = 0; this.integrity = null;
     this.steelSheen = null;
     // told when each stroke of the combo begins its cut (the swing sound plays from here, without network delay)
     this.onSwing = () => {};
@@ -385,6 +387,8 @@ export class WeaponView {
       // the plate's steel readied with the arms (its shader built now, not the first time it is called)
       this.steelSheen?.dispose();
       this.steelSheen = createSteelSheen(instance, { ready: true });
+      this.integrity?.dispose();
+      this.integrity = new KnightIntegrity(instance.root, this.steelSheen);
       this.productionOffset.add(instance.root);
       // the arms are always in view, and a swung blade leaves the bounds the skinned meshes were measured at rest
       instance.root.traverse((object) => { if (object.isMesh) object.frustumCulled = false; });
@@ -766,8 +770,9 @@ export class WeaponView {
   }
 
   /** The armour's hardening on my arms: strength 0..1, and seconds since it was called (for the glint), or null. */
-  setSteel(strength = 0, rippleAge = null) {
+  setSteel(strength = 0, rippleAge = null, rusted = 0) {
     this.steel = { strength, rippleAge };
+    this.rusted = rusted;
   }
 
   dash() {
@@ -1297,6 +1302,7 @@ export class WeaponView {
         this.magicLight.color.setHex(0xcfdbe8);
         this.magicLight.intensity += 1.1 * clench;
       }
+      this.integrity?.set(this.rusted, dt);
       // the steel on my own arms
       if (this.steel.strength > 0.001 || this.steelSheen || Number.isFinite(this.steel.rippleAge)) {
         this.steelSheen ??= createSteelSheen(this.productionInstance);

@@ -115,6 +115,8 @@ import { crawlIntent, crawlingOnly, crawlingProne } from '../../shared/src/disas
 import { steelStrength } from '../../shared/src/steel.mjs';
 import { STEEL_RAM, chargeTarget, ramContact, ramStrength } from '../../shared/src/steelRam.mjs';
 import { STEEL_RIPPLE } from './steelSheen.mjs';
+import { lackingIntegrity } from '../../shared/src/rust.mjs';
+import { keyLabel } from '../settings/settingsRegistry.mjs';
 import { chillScale, spellFor } from '../../shared/src/spells.mjs';
 import { UltimateLines, VOICE_LINES, cryMoment, gauntletMoment, hearingFor, isLaughingEntry, voicePlacement, voiceRate } from './sound/voiceRules.mjs';
 import { lightningArrivalGag, whiteFlagDefeat } from './spellbladeAnimationPlan.mjs';
@@ -2414,6 +2416,8 @@ export class GameRuntime {
         this.#play(galeReleaseRecipe(), event.playerId === me ? null : event.position, 0.9);
         if (event.playerId === me) this.cameraKick = Math.max(this.cameraKick, 0.06 + 0.06 * event.power);
       }
+      if (event.type === 'balletCaught' && event.targetId === me) this.hud.flashText('CAUGHT IN THE TORNADO', 'danger', 1500, this.touch ? 'HOLD JUMP TO BREAK FREE · COSTS STAMINA' : `HOLD ${keyLabel(this.input.bindings?.jump?.[0] ?? 'Space').toUpperCase()} TO BREAK FREE · COSTS STAMINA`);
+      if (event.type === 'balletFreed' && event.playerId === me) this.hud.flashText('BROKE FREE', 'steel', 800);
       if (event.type === 'balletBurst') {
         this.balletWinds.burst(event);
         this.#play(galeReleaseRecipe(), event.point, 1);
@@ -3529,7 +3533,11 @@ export class GameRuntime {
         if (at) this.effects.sparks(at, 0xffe2b0, 7);
         return;
       case 'shieldLanded': this.#play(shieldTakenRecipe(Math.random, { down: true }), at, 0.55); return;
-      case 'shieldPlanted': this.#play(shieldTakenRecipe(Math.random, { down: true }), from, 0.95); return;
+      case 'shieldPlanted':
+        this.#play(shieldTakenRecipe(Math.random, { down: true }), from, 0.95);
+        // (the first few times he sets it down, what it is for)
+        if (mine && (this.pavisesSet = (this.pavisesSet ?? 0) + 1) <= 3) this.hud.flashText('PAVISE SET', 'steel', 1500, 'COVER FOR ANYONE · STOPS SIEGE MACHINES DEAD');
+        return;
       case 'shieldTaken': this.#play(shieldTakenRecipe(), from, 0.8); if (mine) this.weapon.shieldAwayUntil = -Infinity; return;
       case 'shieldSteel': if (!mine) this.#play(steelCallRecipe(), at, 0.7); return;
       case 'shieldSlide': if (!mine) this.#play(shieldSlideRecipe(), at, 0.7); return;
@@ -4534,7 +4542,9 @@ export class GameRuntime {
   #rusted(event) {
     const body = this.#bodyPosition(event.playerId), mine = event.playerId === this.playerId;
     if (body && !mine) this.effects.rustFlakes(body, Math.min(1, (event.health + event.guard) / 45));
-    if (mine && (this.localAuth?.rust?.skills ?? 0) <= event.skills + 0.01) this.hud.flashText('RUSTED', 'sunder', 1300, 'LESS HEALTH, GUARD AND BALANCE · SLOWER SKILLS');
+    if (event.broke && body && !mine) this.effects.rustFlakes(body, 1);
+    if (mine && event.broke) this.hud.flashText('DASH BROKE OFF', 'danger', 2200, 'YOU ARE LACKING INTEGRITY · A NEW LIFE RESTORES IT');
+    else if (mine && (this.localAuth?.rust?.skills ?? 0) <= event.skills + 0.01) this.hud.flashText('LACKING INTEGRITY', 'sunder', 1500, 'LESS HEALTH, GUARD AND BALANCE · SLOWER SKILLS');
   }
 
   #swordHit(event) {
@@ -5645,6 +5655,7 @@ export class GameRuntime {
       this.weapon.setSteel(
         Math.max(steelStrength(steel, serverNow), pressed !== null && !steel ? 1 : 0),
         flashed ?? (Number.isFinite(calledAt) ? serverNow - calledAt : null),
+        this.localAuth.alive === false ? 0 : lackingIntegrity(this.localAuth),
       );
       // my Gale lets go when its breath is drawn; one the server never took is let go of quietly
       // while the spell cools, whether its key would throw the gauntlet now (the hand free of the sword)

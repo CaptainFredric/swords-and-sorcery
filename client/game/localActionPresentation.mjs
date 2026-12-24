@@ -1,6 +1,7 @@
 import { combatActionPolicy } from '../../shared/src/combatActionPolicy.mjs';
 import { spellFor } from '../../shared/src/spells.mjs';
 import { shieldInHand } from '../../shared/src/shield.mjs';
+import { brokenOff } from '../../shared/src/rust.mjs';
 import { recastReady } from '../../shared/src/practiceRecast.mjs';
 
 export function isDragOonCrew(auth) {
@@ -36,6 +37,7 @@ export function canPresentLocalAction(action, auth, localState, nowSec, { practi
   const gates = (ability) => ({ [ability]: Math.max(auth.practiceGate?.[ability] ?? -Infinity, gate?.[ability] ?? -Infinity) });
 
   if (action === 'guard') return (auth.guardStamina ?? 0) > 0 || Boolean(shieldInHand(auth));
+  if (action === 'dash' && brokenOff(auth, 'dash')) return false;
   if (action === 'dash') return Boolean(localState) && recastReady({ dashReadyAt: localState.dashReadyAt ?? Infinity, practiceGate: gates('dash') }, 'dash', nowSec, practice);
   // (a Technique under way has the sword: the host keeps the press for after it, or takes none)
   if (action === 'attack') return !auth.swordTechnique || auth.swordTechnique.phase === 'interrupted';

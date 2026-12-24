@@ -18,6 +18,7 @@ import { tutorialVoiceOptions } from './tutorial/tutorialRecordings.mjs';
 import { TUTORIAL_BEATS } from './tutorial/tutorialScript.mjs';
 import { ChallengesController } from './menu/ChallengesController.mjs';
 import { normalizePreparedSpells, replacePreparedSpell } from '../shared/src/preparedSpells.mjs';
+import { balletElement } from '../shared/src/ballet.mjs';
 import { SPELLS } from '../shared/src/spells.mjs';
 import { ULTIMATES } from '../shared/src/ultimates.mjs';
 import { RenownController } from './menu/RenownController.mjs';
@@ -44,7 +45,7 @@ import { gateRecipe, uiClankRecipe, warDrumRecipe } from './game/sound/atmospher
 import { unsheatheRecipe } from './game/sound/soundRecipes.mjs';
 import { arenaGateCopy, challengeCopy, countdownSeconds, romanCount } from './menu/challengeCard.mjs';
 import { lobbyView, modeLabel, roomRows, worldLabel } from './menu/lobbyView.mjs';
-import { ARMORY_SUMMARIES, armoryView, preparedArmoryView, SWORD_TECHNIQUES } from './menu/armoryView.mjs';
+import { ARMORY_SUMMARIES, BALLET_DANCES, armoryView, preparedArmoryView, SWORD_TECHNIQUES } from './menu/armoryView.mjs';
 import {iconSvg} from './ui/icons.mjs';
 import {siegeArmoryView,isExperimentalSiegeMachine,medescisionInfusionView,toggleMedescisionInfusion} from './menu/siegeArmoryView.mjs';
 import {practiceSiegeCopy,practiceSiegeParagraphs} from './menu/practiceSiegeStory.mjs';
@@ -362,6 +363,7 @@ let renown = null;
 try {
   menuScene = new MenuScene(menuSpellblade, { onReady: () => setTimeout(liftVeil, 250), sound, voice, banner: $('#menu .banner-panel'), armoryScreen: $('#armory-menu') });
   menuScene.equippedSpell = () => settings.get('loadout.spell');
+  menuScene.armoryChosen = () => Boolean(armoryLocation.inspectorOpen);
   menuScene.setTourAllowed(tourAllowed());
   menuScene.siegeWorkshop.onPreviewChange=skill=>updateSiegePreviewUI(skill);
   menuScene.siegeWorkshop.onStateChange=status=>updateSiegeWorkshopStageUI(status);
@@ -1514,7 +1516,7 @@ function selectChroniclesAffliction(id) {
   const description = document.createElement('p');
   description.textContent = effect.description;
   const behavior = document.createElement('small');
-  behavior.textContent = effect.steady
+  behavior.textContent = effect.lasting ? 'LASTS UNTIL A NEW LIFE' : effect.steady
     ? 'HOLDS UNTIL THE EFFECT ENDS'
     : 'GRADUALLY WEAKENS';
   detail.append(head, description, behavior);
@@ -2675,7 +2677,7 @@ function updatePlaques() {
   const masterstrokeIcon = $('#plaque-icon-masterstroke');
   if (masterstrokeIcon) setKitIcon(masterstrokeIcon, equippedUlt.icon);
   const masterstrokeName = $('#plaque-name-masterstroke');
-  if (masterstrokeName) masterstrokeName.textContent = ULTIMATES[currentUltId]?.label || equippedUlt.name;
+  if (masterstrokeName) masterstrokeName.textContent = (ULTIMATES[currentUltId]?.label || equippedUlt.name) + (currentUltId === 'vortex' ? ` · ${danceNow().label}` : '');
 
   const heraldryIcon = $('#plaque-icon-heraldry');
   if (heraldryIcon) { setKitIcon(heraldryIcon, 'heraldry'); heraldryIcon.style.color = `color-mix(in srgb, ${cloth.color} 62%, #f6ecd2)`; }
@@ -2711,6 +2713,22 @@ function bannerOrdered(items, category, key) {
     .sort((a, b) => (positions.get(key(a.item)) ?? (order.length + a.originalIndex))
       - (positions.get(key(b.item)) ?? (order.length + b.originalIndex)))
     .map(entry => entry.item);
+}
+
+// the Blister Ballet's element is the spell in hand's: chosen here, the spell goes with it
+const danceNow = () => BALLET_DANCES.find((d) => d.element === balletElement(settings.get('loadout.spell')));
+function danceRow() {
+  const now = danceNow(), spell = SPELLS[settings.get('loadout.spell')]?.label ?? '';
+  return `<div class="ballet-dances" role="radiogroup" aria-label="The Ballet's element">${BALLET_DANCES.map((d) => `<button type="button" role="radio" aria-checked="${d === now}" class="ballet-dance${d === now ? ' chosen' : ''}" data-dance="${d.element}" title="${d.word}">${kitMark(d.icon)}<b>${d.label}</b></button>`).join('')}<small>${now.word}. Your spell: ${escapeHtml(spell)}.</small></div>`;
+}
+function chooseDance(element) {
+  const dance = BALLET_DANCES.find((d) => d.element === element);
+  if (!dance) return;
+  if (danceNow() !== dance) settings.set('loadout.spell', dance.spell);
+  playArmorySound(sound, dance.spell);
+  menuScene?.previewArmory('vortex');
+  renderArmory();
+  document.querySelector(`.ballet-dance[data-dance="${element}"]`)?.focus({ preventScroll: true });
 }
 
 // Separate sibling buttons: touching Info never selects or previews the equipment.
@@ -2767,7 +2785,7 @@ function renderInspectorLists() {
       const isJustEquipped = u.equipped && lastEquippedCategory === 'masterstroke' && lastEquippedItemId === u.id;
       return compactEquipmentRow(`<button type="button" class="spell-card ultimate-card${isSelected ? ' selected' : ''}${u.equipped ? ' equipped' : ''}${isJustEquipped ? ' just-equipped' : ''}" role="radio" aria-checked="${u.equipped}" data-ultimate="${u.id}">
         ${kitMark(u.icon)}<span class="spell-name">${escapeHtml(u.name)}</span>${u.equipped ? '<i>EQUIPPED</i>' : ''}
-        <small>${escapeHtml(ARMORY_SUMMARIES[u.id] ?? u.line)}</small></button>`,u.id,'masterstroke',u.name);
+        <small>${escapeHtml(ARMORY_SUMMARIES[u.id] ?? u.line)}</small></button>`,u.id,'masterstroke',u.name) + (u.id === 'vortex' && u.equipped ? danceRow() : '');
     }).join('');
   }
 }
@@ -3524,10 +3542,14 @@ $('#armory-spells').addEventListener('click', (event) => {
 });
 
 $('#armory-ultimates').addEventListener('click', (event) => {
+  const dance = event.target.closest('[data-dance]');
+  if (dance) { chooseDance(dance.dataset.dance); return; }
   const card = event.target.closest('[data-ultimate]');
   if (!card) return;
   const ultId = card.dataset.ultimate;
   equipInspectorItem('masterstroke', ultId);
+  // (once its card has settled at the foot of the banner, the row under it is brought into the window too)
+  if (ultId === 'vortex') setTimeout(() => document.querySelector('.ballet-dances')?.scrollIntoView({ block: 'nearest', behavior: lessMotion() ? 'auto' : 'smooth' }), 420);
 });
 
 $('#armory-prepared').addEventListener('click', (event) => {
@@ -4118,6 +4140,8 @@ function updateInspectionControls() {
       const selection=knightPanel.querySelector('#practice-knight-ultimate');
       const behavior=knightPanel.querySelector('#practice-knight-behavior');
       if(selection&&!selection.matches(':focus'))selection.value=config.selection??'cycle';
+      const dance=knightPanel.querySelector('#practice-knight-dance');
+      if(dance&&!dance.matches(':focus'))dance.value=config.dance??'each';
       if(behavior&&!behavior.matches(':focus'))behavior.value=config.behavior??'follow';
       for(const select of knightPanel.querySelectorAll('[data-knight-element]')){
         if(!select.matches(':focus'))select.value=String(config.stages?.[select.dataset.knightElement]??0);
@@ -4334,7 +4358,7 @@ $('#practice-spellblade').addEventListener('click', () => socket.practiceSpawnDu
 const KNIGHT_DRILL_KEY='ss-practice-ultimate-knight-drill-v1';
 const knightElements=['fire','frost','gale','lightning','steel'];
 const knightConfigPanel=$('#practice-ultimate-knight-config');
-const knightDrillDefaults=()=>({selection:'cycle',behavior:'stay',behaviorExplicit:false,
+const knightDrillDefaults=()=>({selection:'cycle',dance:'each',behavior:'stay',behaviorExplicit:false,
   stages:Object.fromEntries(knightElements.map(id=>[id,0]))});
 function readSavedKnightDrill(){
   let raw=null;
@@ -4342,6 +4366,7 @@ function readSavedKnightDrill(){
   const result=knightDrillDefaults();
   if(['cycle','sunder','vortex','chivalry','one_hit_of_wonders'].includes(raw?.selection))
     result.selection=raw.selection;
+  if(['fire','frost','gale'].includes(raw?.dance))result.dance=raw.dance;
   // Old v1 saves carried Follow as an implicit default even when the
   // user never selected it. Migrate that implicit state to the new Stay
   // default, but preserve any explicit Follow choice made after the update.
@@ -4362,12 +4387,14 @@ function showKnightDrill(next){
   if(!knightConfigPanel)return;
   knightConfigPanel.querySelector('#practice-knight-ultimate').value=next.selection;
   knightConfigPanel.querySelector('#practice-knight-behavior').value=next.behavior;
+  knightConfigPanel.querySelector('#practice-knight-dance').value=next.dance;
   for(const select of knightConfigPanel.querySelectorAll('[data-knight-element]'))
     select.value=String(next.stages[select.dataset.knightElement]??0);
 }
 function transmitKnightDrill(next){
   socket.send({type:'practiceUltimateKnightConfig',selection:next.selection});
   socket.send({type:'practiceUltimateKnightConfig',behavior:next.behavior});
+  socket.send({type:'practiceUltimateKnightConfig',dance:next.dance});
   for(const element of knightElements)
     socket.send({type:'practiceUltimateKnightConfig',element,tier:next.stages[element]});
 }
@@ -4383,6 +4410,9 @@ knightConfigPanel?.addEventListener('change',event=>{
   if(field?.id==='practice-knight-ultimate'){
     saveKnightDrill({...savedKnightDrill,selection:field.value});
     socket.send({type:'practiceUltimateKnightConfig',selection:field.value});
+  }else if(field?.id==='practice-knight-dance'){
+    saveKnightDrill({...savedKnightDrill,dance:field.value});
+    socket.send({type:'practiceUltimateKnightConfig',dance:field.value});
   }else if(field?.id==='practice-knight-behavior'){
     saveKnightDrill({...savedKnightDrill,behavior:field.value,behaviorExplicit:true});
     socket.send({type:'practiceUltimateKnightConfig',behavior:field.value});

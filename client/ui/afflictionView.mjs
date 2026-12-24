@@ -3,6 +3,7 @@
 // weakening of conditions which actually end at full strength.
 import { SPELLS, chillScale } from '../../shared/src/spells.mjs';
 import { shakenSprintFactor, oneHitBacklashRemaining } from '../../shared/src/oneHitInfusions.mjs';
+import { lackingIntegrity } from '../../shared/src/rust.mjs';
 import { blusterSeverity, ONE_HIT_BLUSTER, ONE_HIT_CONDUCT, ONE_HIT_FIELD } from '../../shared/src/oneHitStatus.mjs';
 
 const clamp = value => Math.max(0, Math.min(1, Number.isFinite(value) ? value : 0));
@@ -61,6 +62,10 @@ export const AFFLICTIONS = Object.freeze({
     name: 'On Ruptured Ground', icon: 'afflictionRupture', steady: false,
     description: 'Every wound you suffer here also diminishes your Guard Stamina. The ruptured ground affords you little respite, delaying your recovery from Shaken.',
   }),
+  lackingIntegrity: Object.freeze({
+    name: 'Lacking Integrity', icon: 'afflictionLackingIntegrity', lasting: true, steady: false,
+    description: 'Your quality of life has certainly degraded. You are lacking integrity in all fields of knighthood: Health, Guard, balance and skill. Should it worsen, something may well fall off. A new life restores it.',
+  }),
   // and the two he may be glad of: Medescision's bed, and its harpoon with an ally on the end of it
   underTreatment: Object.freeze({
     name: 'Under Treatment', icon: 'afflictionUnderTreatment', steady: true,
@@ -113,6 +118,7 @@ export function afflictionView(player, nowSec) {
   if (player.tornGround) push(effects, 'tornGround', 1);
   const field = player.oneHitField;
   if (field && field.ownerId !== player.id) push(effects, 'rupture', field.strength);
+  push(effects, 'lackingIntegrity', lackingIntegrity(player));
   // (last: nothing to be done about them)
   if (player.medescisionPatientOf) push(effects, 'underTreatment', 1);
   if (player.medescisionInfusion) push(effects, 'medicine', 1);

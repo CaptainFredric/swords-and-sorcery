@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Room } from '../../shared/sim/Room.mjs';
 import { stepRoom, tryUltimate } from '../../shared/sim/combat.mjs';
 import { serializeSnapshot } from '../../shared/sim/wire.mjs';
-import { BALLET, balletTornado, balletWind } from '../../shared/src/ballet.mjs';
+import { BALLET, balletTornado, balletWind, tornadoSize } from '../../shared/src/ballet.mjs';
 import { CONJURED } from '../../shared/src/spells.mjs';
 import { PROWESS } from '../../shared/src/prowess.mjs';
 import { ULTIMATES } from '../../shared/src/ultimates.mjs';
@@ -50,7 +50,7 @@ test('in wind it throws nothing: what stands near is slowed, Blustered and worn 
   run(9, commit + 2, () => { Object.assign(b.position, { x: a.position.x + 3.5, z: a.position.z }); slowest = Math.min(slowest, b.speedScale); });
   assert.equal(room.events.some((e) => e.type === 'projectileSpawned'), false);
   assert.ok(slowest < 0.7 && blusterSeverity(b.blustered, commit + 2) > 0.3);
-  const lost = 100 - b.health; assert.ok(lost > 6 && lost < 14, `${lost}`);
+  const lost = 100 - b.health; assert.ok(lost > 12 && lost < 24, `${lost}`);
   a.position.x += 20; const was = b.health; run(commit + 2.02, commit + 2.6, () => { Object.assign(b.position, { x: 3.5, z: 0 }); });
   assert.ok(b.health >= was - 1e-6, 'and out of it he is out of it');
 });
@@ -64,10 +64,10 @@ test('a shot is slowed in the wind; drawn in by Guard, it is thrown back or blow
   assert.equal(close.a.health, 100); assert.ok(!close.room.projectiles.has(shot.id) || shot.velocity.z < 22);
 });
 
-test('Guard and Jump together bear him up a little way, and no further', () => {
-  const { a, run } = dance('gale', [40, 0], { guard: true, jump: true }); let highest = 0;
-  run(9, commit + 7, () => { highest = Math.max(highest, a.position.y); });
-  assert.ok(highest > 5 && highest < 12, `${highest}`);
+test('Guard and Jump together bear him up for as long as it lasts, with no height he levels off at', () => {
+  const { a, run } = dance('gale', [40, 0], { guard: true, jump: true }); let was = 0, half = 0;
+  run(9, commit + 7, (t) => { if (Math.abs(t - commit - 3.5) < 0.011) half = a.position.y; was = a.position.y; });
+  assert.ok(half > 12 && was > half + 12, `${half} then ${was}`);
   const fire = dance('fireball', [40, 0], { guard: true, jump: true }); let low = 0;
   fire.run(9, commit + 4, () => { low = Math.max(low, fire.a.position.y); }); assert.ok(low < 3, `${low}`);
 });
@@ -79,16 +79,16 @@ test('the attack lets all of it go as one tornado: as great as what was left of 
   assert.ok(cast.power > 0.9 && cast.direction.z < -0.99 && out);
   assert.ok(out.point.z < -30 && out.point.z > -40, `${out.point.z}`);
   assert.ok(room.events.some((e) => e.type === 'balletCaught' && e.targetId === 'b'));
-  assert.ok(highest > 2.5, `${highest}`); assert.ok(b.health < 85 && b.health > 20, `${b.health}`);
+  assert.ok(highest > 2.5, `${highest}`); assert.ok(b.health < 60 && b.health > 5, `${b.health}`);
   assert.equal(a.ultimateState, null); assert.equal(room.balletStorms.length, 0);
   const late = dance('gale', [40, 0]); late.run(9, commit + V.activeSec - 0.6); late.a.input.attack = true; late.run(commit + V.activeSec - 0.58, commit + V.activeSec + 3);
   const weak = late.room.events.find((e) => e.type === 'balletTornado'); assert.ok(weak.power < 0.1 && balletTornado(weak.power).radius < 1.8);
 });
 
-test('a guard facing it is pushed and pays, but is not carried; and a wall ends it there', () => {
+test('a guard facing it is not lifted while it holds, but is dragged, Blustered, and hurt a little; and a wall ends it there', () => {
   const g = dance('gale', [0, -8], { attack: true }); g.b.yaw = g.b.input.yaw = Math.PI; g.b.input.guard = true; let up = 0;
   g.run(9, commit + 1.4, () => { g.b.guarding = g.b.guardStamina > 0; up = Math.max(up, g.b.position.y); });
-  assert.ok(up < 1.2, `${up}`); assert.ok(g.b.guardStamina < 100 && g.b.position.z < -8.2);
+  assert.ok(up < 1.2, `${up}`); assert.ok(g.b.guardStamina < 100 && g.b.health < 100 && g.b.health > 60, `${g.b.health}`); assert.ok(blusterSeverity(g.b.blustered, commit + 1.4) > 0.3);
   const w = dance('gale', [40, 0], { attack: true });
   const walled = { ...field, solids: [{ id: 'wall', center: [0, 3, -10], size: [20, 6, 1] }] };
   for (let t = 9; t < commit + 3; t += 0.02) stepRoom(w.room, 0.02, t, walled);
@@ -98,4 +98,37 @@ test('a guard facing it is pushed and pays, but is not carried; and a wall ends 
 test('the wind drawn in is smaller and worse to stand in', () => {
   assert.ok(balletWind(1).radius < balletWind(0).radius && balletWind(1).damagePerSec > balletWind(0).damagePerSec);
   assert.equal(balletWind(-1).radius, BALLET.gale.radius);
+});
+
+test('the wind is the worse for him the longer he stands in it', () => {
+  const { a, b, run } = dance('gale'); const sway = [], drops = []; let was = 100;
+  run(9, commit + 3.6, (t) => { Object.assign(b.position, { x: a.position.x + 3.6, y: 0, z: a.position.z }); for (const [i, s] of [0.6, 1.6, 2.6, 3.6].entries()) if (Math.abs(t - commit - s) < 0.011) sway[i] = blusterSeverity(b.blustered, t); if (b.health < was - 1e-9) drops.push(was - b.health); was = b.health; });
+  assert.ok(drops.at(-1) > drops[0] * 1.3, drops.join()); assert.ok(sway[3] > sway[0], sway.join());
+});
+
+test('a tornado sets out smaller than it was and ends greater, however strong; let go in the air it reaches the ground, taller and thinner', () => {
+  const T = BALLET.tornado, whole = { power: 1 };
+  assert.ok(tornadoSize(whole, 0).radius < T.radius[1] && tornadoSize(whole, 36).radius > T.radius[1] * 1.2);
+  assert.ok(tornadoSize(whole, 36).burst.radius > tornadoSize(whole, 5).burst.radius);
+  const { room, a, run } = dance('gale', [40, 0]); run(9, commit); a.position.y = 14; a.velocity = { x: 0, y: 0, z: 0 }; a.grounded = false; a.input.attack = true;
+  let s = null; run(commit + 0.02, commit + 1, () => { s ??= room.balletStorms[0] ? { ...room.balletStorms[0], position: { ...room.balletStorms[0].position } } : null; });
+  assert.ok(Math.abs(s.position.y) < 0.4, `${s.position.y}`); assert.ok(s.height > 14 && s.aloft > 8);
+  assert.ok(s.radius < tornadoSize({ power: s.power }, 1).radius * 0.85);
+});
+
+test('caught, he goes round and round; Jump held spends his stamina and gets him out, sooner and less hurt', () => {
+  const caught = (jump) => { const d = dance('gale', [0, -9], { attack: true }); let turned = 0, last = null, held = 0;
+    d.b.input.jump = jump;
+    d.run(9, commit + 4, () => { const s = d.room.balletStorms[0]; if (!s?.held.b || s.held.b.done) return; held += 0.02; const a = Math.atan2(d.b.position.x - s.position.x, d.b.position.z - s.position.z); if (last !== null) turned += Math.abs(Math.atan2(Math.sin(a - last), Math.cos(a - last))); last = a; });
+    return { ...d, turned, held }; };
+  const limp = caught(false), fought = caught(true);
+  assert.ok(limp.turned > 4 * Math.PI, `${limp.turned}`);
+  assert.ok(fought.held < limp.held * 0.6 && fought.b.health > limp.b.health + 15, `${fought.held}/${limp.held} ${fought.b.health}/${limp.b.health}`);
+  assert.ok(fought.room.events.some((e) => e.type === 'balletFreed' && e.playerId === 'b'));
+});
+
+test('whoever is near a tornado is dragged in after it', () => {
+  const { room, b, run } = dance('gale', [4.6, -14], { attack: true }); let nearest = Infinity;
+  run(9, commit + 2.2, () => { nearest = Math.min(nearest, Math.abs(b.position.x)); });
+  assert.ok(nearest < 3.6, `${nearest}`); assert.ok(room.events.some((e) => e.type === 'balletTornado'));
 });

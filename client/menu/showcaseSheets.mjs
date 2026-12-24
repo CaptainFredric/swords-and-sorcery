@@ -180,7 +180,7 @@ const VORTEX_SHOWCASE = Object.freeze({
     { at: 0, type: 'ignite' },
     { at: VORTEX_BEATS.commit, type: 'catch' },
     ...Array.from({ length: VORTEX_TURNS - 1 }, (_, i) => ({ at: turnAt(i + 2) - 0.12, type: 'whoosh' })),
-    ...VORTEX_THROWS.map((fire) => ({ at: turnAt(fire.turn), type: 'launch', to: fire.to, spell: VORTEX.balanced.fire })),
+    ...VORTEX_THROWS.map((fire, i) => ({ at: turnAt(fire.turn), type: 'launch', to: fire.to, spell: VORTEX.balanced.fire, last: i === VORTEX_THROWS.length - 1 })),
     { at: VORTEX_BEATS.slow, type: 'windDown' },
   ].sort((a, b) => a.at - b.at),
   framing: {

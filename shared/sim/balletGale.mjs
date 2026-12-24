@@ -1,6 +1,6 @@
 // The Gale of a Blister Ballet as the room runs it (rules and measures: shared/src/ballet.mjs): the wind that goes with
 // the knight, and the tornado he can let it all go as.
-import { BALLET, balletTornado, balletWind, inColumn, tornadoSeat } from '../src/ballet.mjs';
+import { BALLET, balletTornado, balletWind, inColumn, lingering, tornadoAloft, tornadoSeat, tornadoSize } from '../src/ballet.mjs';
 import { areAllies } from '../src/teams.mjs';
 import { postureOf } from '../src/body.mjs';
 import { surfaceHeightAt } from '../src/collision.mjs';
@@ -35,6 +35,9 @@ export function stepBalletWind(room, player, state, dt, nowSec, world) {
   const wind = balletWind(state.emphasis), at = player.position, from = { x: at.x, y: at.y + 1, z: at.z };
   const tick = nowSec >= (state.windTickAt ?? -Infinity);
   if (tick) state.windTickAt = nowSec + G.tickSec;
+  // (how long each of them has been in it: it is the worse for them the longer they stay)
+  const stood = (state.stood ??= {});
+  for (const id of Object.keys(stood)) stood[id] = Math.max(0, stood[id] - dt * G.linger.forgets);
   for (const target of foes(room, player.id, nowSec)) {
     if (seated(target)) continue;
     const c = middle(target), far = Math.hypot(c.x - at.x, c.z - at.z);
@@ -43,9 +46,11 @@ export function stepBalletWind(room, player, state, dt, nowSec, world) {
     const pace = guarded ? G.guardedPace : G.pace;
     if (!(target.oneHitTrailHold?.until > nowSec && target.oneHitTrailHold.pace < pace)) target.oneHitTrailHold = { until: nowSec + G.holdSec, pace };
     if (guarded) continue;
-    target.blustered = gustBluster(target.blustered, G.bluster, 0.6 + 0.4 * depth, player.id, nowSec);
+    stood[target.id] = Math.min(G.linger.seconds, (stood[target.id] ?? 0) + dt * (1 + G.linger.forgets));
+    const long = stood[target.id];
+    target.blustered = gustBluster(target.blustered, { ...G.bluster, severity: Math.min(1, G.bluster.severity * lingering(long, G.linger, 'bluster')) }, 0.75 + 0.25 * depth, player.id, nowSec);
     const plate = steelStrength(target.steel, nowSec);
-    if (tick) applyDamage(room, player.id, target.id, wind.damagePerSec * G.tickSec * depth * (1 - 0.8 * plate), 'ballet_wind', nowSec, null, { ultimate: true, ongoing: true, skipSteel: true });
+    if (tick) applyDamage(room, player.id, target.id, wind.damagePerSec * lingering(long, G.linger) * G.tickSec * depth * (1 - 0.8 * plate), 'ballet_wind', nowSec, null, { ultimate: true, ongoing: true, skipSteel: true });
   }
   // drawn in, it throws shots back where they came from, and tears apart what still gets close
   if (wind.tight > 0.4) for (const projectile of [...room.projectiles.values()]) {
@@ -70,10 +75,16 @@ export function balletShotPace(room, projectile, nowSec) {
 }
 
 /** All of it let go as a tornado, the way he faces. `share`: how much of the ultimate was left. */
-export function loseTornado(room, player, share, nowSec) {
+export function loseTornado(room, player, share, nowSec, world) {
   const made = balletTornado(share), way = { x: -Math.sin(player.yaw), z: -Math.cos(player.yaw) };
-  const storm = { id: `storm${++stormCounter}`, ownerId: player.id, ...made, direction: way, bornAt: nowSec, travelled: 0, held: {}, braced: {}, tickAt: nowSec,
-    position: { x: player.position.x + way.x * 1.2, y: player.position.y, z: player.position.z + way.z * 1.2 } };
+  const at = { x: player.position.x + way.x * 1.2, z: player.position.z + way.z * 1.2 };
+  // (from the air it stands on the ground under him, and reaches up to him and past him)
+  const ground = world ? surfaceHeightAt(at.x, at.z, player.position.y + 0.6, world) ?? surfaceHeightAt(player.position.x, player.position.z, player.position.y + 0.6, world) : null;
+  const { aloft, thin } = tornadoAloft(ground === null || ground === undefined ? 0 : player.position.y - ground);
+  const foot = player.position.y - aloft;
+  const storm = { id: `storm${++stormCounter}`, ownerId: player.id, ...made, direction: way, bornAt: nowSec, travelled: 0, held: {}, braced: {}, stood: {}, aloft, thin, tickAt: nowSec,
+    position: { x: at.x, y: foot, z: at.z } };
+  Object.assign(storm, tornadoSize(storm, 0));
   (room.balletStorms ??= []).push(storm);
   room.events.push({ type: 'balletTornado', playerId: player.id, id: storm.id, power: made.power, position: { ...storm.position }, direction: way, at: nowSec });
 }
@@ -91,6 +102,7 @@ export function stepTornadoes(room, dt, nowSec, world) {
     const ground = surfaceHeightAt(storm.position.x, storm.position.z, was.y + 1.1, world);
     if (ground !== null && ground !== undefined) storm.position.y += Math.max(-7 * dt, Math.min(9 * dt, ground - was.y));
     storm.travelled += step;
+    Object.assign(storm, tornadoSize(storm, storm.travelled));
     blow(room, storm, dt, nowSec, world);
     if (wall || storm.travelled >= storm.reach - 1e-6) { burst(room, storm, nowSec, world, wall); room.balletStorms.splice(room.balletStorms.indexOf(storm), 1); }
   }
@@ -102,13 +114,17 @@ function blow(room, storm, dt, nowSec, world) {
   for (const target of foes(room, storm.ownerId, nowSec)) {
     if (seated(target)) continue;
     const held = storm.held[target.id], inside = inColumn(middle(target), storm.position, storm.radius + 0.3, storm.height);
-    if (!inside && !(held && !held.done)) continue;
+    if (!inside && !held) { draw(room, storm, target, dt, nowSec, world, heart); continue; }
+    if (!inside && held?.done) continue;
     if (!held && oneHitWorldContact(heart, middle(target), world)) continue;
     const plate = steelStrength(target.steel, nowSec), braced = storm.braced[target.id] && target.guarding && target.guardStamina > 0,
       guarded = !(held && !held.done) && (braced || holdsUp(target, heart, nowSec));
     // (a guard that met it holds until it has gone by, though by then it is behind him)
     if (guarded) storm.braced[target.id] = true;
-    if (tick && !guarded) applyDamage(room, storm.ownerId, target.id, storm.damagePerSec * T.tickSec * (1 - 0.8 * plate), 'ballet_tornado', nowSec, null, { ultimate: true, ongoing: true, skipSteel: true });
+    // (a guard keeps the worst of it off, and no more than that)
+    const long = storm.stood[target.id] = (storm.stood[target.id] ?? 0) + dt;
+    target.blustered = gustBluster(target.blustered, T.bluster, guarded ? 0.6 : 1, storm.ownerId, nowSec);
+    if (tick) applyDamage(room, storm.ownerId, target.id, storm.damagePerSec * lingering(long, T.linger) * T.tickSec * (guarded ? T.guarded.damage : 1) * (1 - 0.8 * plate), 'ballet_tornado', nowSec, null, { ultimate: true, ongoing: true, skipSteel: true });
     if (!target.alive) continue;
     target.lastKnockbackAt = nowSec; target.lastKnockbackBy = storm.ownerId; target.lastKnockbackSource = 'ballet_tornado'; target.lastAttackerId = storm.ownerId;
     if (guarded) {
@@ -116,13 +132,13 @@ function blow(room, storm, dt, nowSec, world) {
       target.guardStamina = Math.max(0, target.guardStamina - cost); target.lastGuardDrainAt = nowSec;
       if (target.guardStamina <= 0) staggerBy(room, target, guardProfile(target.knightClass).capacity * 0.3, nowSec, storm.ownerId);
     }
-    if (guarded || plate > 0.35 || storm.power < T.picksUp || held?.done) {
+    if (guarded || plate > 0.35 || storm.radius < T.picksUp || held?.done) {
       const push = T.push * dt * (guarded ? 1.2 : 2.2) * (held?.done ? 0.3 : 1);
       target.impulse = { x: (target.impulse?.x ?? 0) + storm.direction.x * push, z: (target.impulse?.z ?? 0) + storm.direction.z * push };
       continue;
     }
     if (!held) {
-      storm.held[target.id] = { at: nowSec, angle: Math.atan2(target.position.x - storm.position.x, target.position.z - storm.position.z), from: Math.max(0, target.position.y - storm.position.y) };
+      storm.held[target.id] = { at: nowSec, fought: 0, angle: Math.atan2(target.position.x - storm.position.x, target.position.z - storm.position.z), from: Math.max(0, target.position.y - storm.position.y) };
       room.events.push({ type: 'balletCaught', playerId: storm.ownerId, targetId: target.id, id: storm.id, at: nowSec });
     }
     carry(room, storm, target, storm.held[target.id], dt, nowSec, world);
@@ -141,11 +157,40 @@ function blow(room, storm, dt, nowSec, world) {
   if (tick && storm.power >= T.douses) douseFires(room, (at) => inColumn(at, storm.position, storm.radius + 0.4, storm.height), nowSec);
 }
 
+// the wind it draws in after it: whoever is near is dragged toward its middle, the harder the bigger it is
+function draw(room, storm, target, dt, nowSec, world, heart) {
+  const D = T.draws, reach = storm.radius * D.reach, c = middle(target), dx = storm.position.x - c.x, dz = storm.position.z - c.z, far = Math.hypot(dx, dz);
+  if (far > reach || far < 0.05 || c.y < storm.position.y - 1 || c.y > storm.position.y + storm.height || oneHitWorldContact(heart, c, world)) return;
+  const near = 1 - 0.6 * Math.max(0, (far - storm.radius) / Math.max(0.1, reach - storm.radius)), size = Math.min(1.25, storm.radius / 2.6);
+  const share = near * size * (holdsUp(target, heart, nowSec) ? T.guarded.pull : 1) * (1 - 0.6 * steelStrength(target.steel, nowSec));
+  const ix = target.impulse?.x ?? 0, iz = target.impulse?.z ?? 0, inward = (ix * dx + iz * dz) / far, give = Math.max(0, Math.min(D.accel * share * dt, D.most * share - inward));
+  target.impulse = { x: ix + dx / far * give, z: iz + dz / far * give };
+  target.lastKnockbackAt = nowSec; target.lastKnockbackBy = storm.ownerId; target.lastKnockbackSource = 'ballet_tornado';
+}
+
+// caught, he can fight it: Jump held spends his stamina, and enough of it throws him clear (a bot does it unasked)
+function fights(room, storm, target, seat, dt, nowSec) {
+  const S = T.struggle, wants = target.actorKind === 'bot' ? nowSec - seat.at > 0.7 : Boolean(target.input?.jump);
+  if (!wants || !(target.guardStamina > 0)) return false;
+  const spent = Math.min(target.guardStamina, S.costPerSec * dt);
+  target.guardStamina -= spent; target.lastGuardDrainAt = nowSec; seat.fought += spent;
+  target.tornadoGrip = { until: nowSec + 0.2, share: Math.max(0, 1 - seat.fought / gripOf(storm)) };
+  if (seat.fought < gripOf(storm)) return false;
+  seat.done = true; target.waveCarry = null; target.tornadoGrip = null; target.staggerUntil = nowSec;
+  const dx = target.position.x - storm.position.x, dz = target.position.z - storm.position.z, far = Math.hypot(dx, dz) || 1;
+  shoveBody(target, { x: dx / far * S.out - storm.direction.x * 2, y: S.up, z: dz / far * S.out - storm.direction.z * 2 });
+  room.events.push({ type: 'balletFreed', playerId: target.id, by: storm.ownerId, id: storm.id, at: nowSec });
+  return true;
+}
+const gripOf = (storm) => { const [least, most] = T.struggle.needs; return least + (most - least) * Math.min(1, storm.radius / (T.radius[1] * T.grows.to)); };
+
 // (moved by it alone, round and up, and let go before the end if it has had them long enough)
 function carry(room, storm, target, seat, dt, nowSec, world) {
+  if (fights(room, storm, target, seat, dt, nowSec)) return;
   const age = nowSec - seat.at, was = { ...target.position };
+  target.tornadoGrip = { until: nowSec + 0.2, share: Math.max(0, 1 - seat.fought / gripOf(storm)) };
   if (age > T.holdSec) {
-    seat.done = true; target.waveCarry = null;
+    seat.done = true; target.waveCarry = null; target.tornadoGrip = null;
     const a = seat.angle + T.turn * age;
     shoveBody(target, { x: Math.cos(a) * 4 + storm.direction.x * 3, y: 3.2, z: -Math.sin(a) * 4 + storm.direction.z * 3 });
     return;
@@ -168,12 +213,12 @@ function burst(room, storm, nowSec, world, wall) {
     target.waveCarry = target.waveCarry?.storm === storm.id ? null : target.waveCarry;
     if (seated(target)) continue;
     const c = middle(target), dx = c.x - heart.x, dz = c.z - heart.z, far = Math.hypot(dx, dz), held = storm.held[target.id] && !storm.held[target.id].done;
-    if (!held && (far > B.radius + 0.3 || c.y - heart.y > storm.height || c.y - heart.y < -2 || oneHitWorldContact(heart, c, world))) continue;
+    if (!held && (!inColumn(c, { ...storm.position, y: storm.position.y - 1 }, B.radius + 0.3, storm.height + 1.5) || oneHitWorldContact(heart, c, world))) continue;
     const guarded = !held && holdsUp(target, heart, nowSec), near = held ? 1 : 1 - (1 - T.burst.edge) * Math.min(1, far / B.radius), plate = steelStrength(target.steel, nowSec);
     const out = far > 0.05 ? { x: dx / far, z: dz / far } : { x: storm.direction.x, z: storm.direction.z }, hard = near * (guarded ? 0.35 : 1);
     const push = { x: out.x * B.shove * hard, y: B.lift * hard, z: out.z * B.shove * hard };
-    if (guarded) { target.guardStamina = Math.max(0, target.guardStamina - B.damage); target.lastGuardDrainAt = nowSec; shoveBody(target, push); }
-    else applyDamage(room, storm.ownerId, target.id, B.damage * near * (1 - 0.6 * plate), 'ballet_tornado', nowSec, push, { ultimate: true, skipSteel: true, killVariant: 'ballet-burst' });
+    if (guarded) { target.guardStamina = Math.max(0, target.guardStamina - B.damage); target.lastGuardDrainAt = nowSec; }
+    applyDamage(room, storm.ownerId, target.id, B.damage * near * (guarded ? T.guarded.damage : 1) * (1 - 0.6 * plate), 'ballet_tornado', nowSec, push, { ultimate: true, skipSteel: true, killVariant: 'ballet-burst' });
   }
   for (const m of getFleetMachines(room)) {
     if (m.retired || !(m.health > 0) || m.operatorId === storm.ownerId || (m.operatorId && areAllies(room, storm.ownerId, m.operatorId))) continue;
@@ -185,5 +230,5 @@ function burst(room, storm, nowSec, world, wall) {
   for (const projectile of [...room.projectiles.values()])
     if (blows(room, storm.ownerId, projectile) && inColumn(projectile.position, storm.position, B.radius, storm.height)) blownApart(room, projectile, nowSec);
   if (storm.power >= T.douses) douseFires(room, (at) => inColumn(at, storm.position, B.radius, storm.height), nowSec);
-  room.events.push({ type: 'balletBurst', playerId: storm.ownerId, id: storm.id, point: { ...storm.position }, radius: B.radius, height: storm.height, power: storm.power, wall: Boolean(wall), at: nowSec });
+  room.events.push({ type: 'balletBurst', playerId: storm.ownerId, id: storm.id, point: { ...storm.position }, radius: B.radius, core: storm.radius, height: storm.height, power: storm.power, wall: Boolean(wall), at: nowSec });
 }

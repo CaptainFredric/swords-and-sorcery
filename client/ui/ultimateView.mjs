@@ -1,5 +1,6 @@
 import { PROWESS } from '../../shared/src/prowess.mjs';
 import { ultimateFor, vortexTune } from '../../shared/src/ultimates.mjs';
+import { balletElement } from '../../shared/src/ballet.mjs';
 import { keyLabel } from '../settings/settingsRegistry.mjs';
 
 // What the ultimate's tile and button show, from a knight's snapshot: its state, how full the meter is (0..1), and the
@@ -16,7 +17,15 @@ const EMPHASIS_WORDS = Object.freeze({
   gale: Object.freeze({ balanced: 'WIND', blade: 'DRAWN IN', fire: 'TORNADO' }),
 });
 
-export function ultimateView(local, serverNow, { practice = false } = {}) {
+/** (a Ballet not yet begun already shows the element it would be danced in: the spell in hand's) */
+export function ultimateView(local, serverNow, options = {}) {
+  const view = viewOf(local, serverNow, options);
+  if (view.ultimate.id !== 'vortex') return view;
+  const element = view.element ?? (local?.ultimateState?.id === 'vortex' ? local.ultimateState.element : null) ?? balletElement(local?.spell);
+  return { ...view, element, icon: element === 'fire' ? 'vortex' : `vortex_${element}` };
+}
+
+function viewOf(local, serverNow, { practice = false } = {}) {
   const ultimate = ultimateFor(local?.ultimate);
   const charge = Math.max(0, Math.min(1, (local?.prowess ?? 0) / PROWESS.full));
   const state = local?.ultimateState;

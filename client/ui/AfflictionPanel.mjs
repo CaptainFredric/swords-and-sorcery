@@ -3,7 +3,8 @@
 import { afflictionView } from './afflictionView.mjs';
 import { iconSvg } from './icons.mjs';
 
-const strengthWord = entry => entry.steady ? 'Holding' :
+// (one that is never shaken off is not 'fading': it has only gone so far)
+const strengthWord = entry => entry.lasting ? (entry.strength >= 0.99 ? 'Fallen Apart' : entry.strength >= 0.5 ? 'Cracked' : 'Chipped') : entry.steady ? 'Holding' :
   entry.strength >= 0.7 ? 'Strong' : entry.strength >= 0.35 ? 'Weakening' : 'Fading';
 
 export class AfflictionPanel {

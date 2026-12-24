@@ -31,6 +31,8 @@ const PRONG_OPEN = -0.906;
 const ROPE_SEGMENTS = 14;
 const UP = Object.freeze({ x: 0, y: 1, z: 0 });
 const PLAIN = Object.freeze({ tint: [1, 1, 1], visor: 0x8fd3ff });
+// the most room a demonstration is given all round when it is turned by hand (metres from the middle of the table)
+const TURNED_REACH = 3.9;
 const AWAY = new THREE.Vector3(0, 0, 1);
 
 // a part's copy, centred on `centre` (its own middle unless given), at the size it is drawn on the machine
@@ -201,11 +203,22 @@ export class SiegeWorkshopPerformance {
   }
 
   /** What the camera keeps in view: the eight corners of the demonstration's own frame, in the world. */
-  frame() {
+  /**
+   * The corners of what a demonstration needs in view, in the yard (`yard`) with the turntable at `yaw`, whichever way
+   * it is really turned. turned (0..1): how far that gives way to the room it needs at every turn of the table.
+   */
+  frame(yard, yaw = 0, turned = 0) {
     if (!this.demo) return null;
     const [x0, y0, z0, x1, y1, z1] = demoFrame(this.demo, this.time);
-    const points = [];
-    for (const x of [x0, x1]) for (const y of [y0, y1]) for (const z of [z0, z1]) points.push(this.root.localToWorld(new THREE.Vector3(x, y, z)).toArray());
+    const points = [], reach = Math.min(TURNED_REACH, Math.max(...[x0, x1].flatMap((x) => [z0, z1].map((z) => Math.hypot(x, z)))));
+    if (this.reachOf !== this.demo) { this.reachOf = this.demo; this.reach = 0; }
+    // (never smaller again while it runs, or the camera would breathe with it)
+    this.reach = Math.max(this.reach, reach);
+    for (const [i, [x, z]] of [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].entries()) for (const y of [y0, y1]) {
+      const at = new THREE.Vector3(x, y, z).applyAxisAngle(_yAxis, yaw), a = i * Math.PI / 2 + Math.PI / 4;
+      if (turned > 0) at.lerp(_w.set(Math.sin(a) * this.reach, y, Math.cos(a) * this.reach), turned);
+      points.push(yard.localToWorld(at).toArray());
+    }
     return points;
   }
 

@@ -38,6 +38,7 @@ function sanitize(name) {
 
 const LEG_CHAINS = [['thigh.L', 'shin.L', 'foot.L'], ['thigh.R', 'shin.R', 'foot.R']];
 const _q = new THREE.Quaternion();
+const _carry = new THREE.Matrix4(), _carryRest = new THREE.Matrix4(), _carryAt = new THREE.Vector3(), _carrySize = new THREE.Vector3(), _carryTurn = new THREE.Quaternion(), _carryNone = new THREE.Quaternion();
 const _qp = new THREE.Quaternion();
 const _qpInv = new THREE.Quaternion();
 const _axis = new THREE.Vector3();
@@ -170,6 +171,7 @@ export class SpellbladeAnimator {
     this.headRest = this.bone('head') ? this.bone('head').getWorldQuaternion(new THREE.Quaternion()).premultiply(root.getWorldQuaternion(new THREE.Quaternion()).invert()) : null;
     // (and the chest's: a hand placed from the chest, brushing the breastplate, stays on it however he leans)
     this.chestRest = this.bone('chest') ? this.bone('chest').getWorldQuaternion(new THREE.Quaternion()).premultiply(root.getWorldQuaternion(new THREE.Quaternion()).invert()) : null;
+    this.chestAtBind = this.bone('chest') ? root.matrixWorld.clone().invert().multiply(this.bone('chest').matrixWorld) : new THREE.Matrix4();
     // bone transforms the procedural layer changed last frame (restored before the next pose)
     this.touched = new Map();
     // Narrowed inertialization switches: main's cross-fades remain the default; inertialization bridges only
@@ -245,8 +247,32 @@ export class SpellbladeAnimator {
    * The magic arm on a shield this frame (shieldView.mjs), in root space: { wrist, aim, roll, weight }, or null. It has
    * the arm over the clip and any gesture: the plate is where it is, and the hand is on it.
    */
-  setShieldArm(target) {
+  setShieldArm(target, carried = null) {
     this.shieldArm = target ?? null;
+    this.shieldCarried = carried;
+  }
+
+  /**
+   * A shield is where the rules have it, in front of the way he faces. When his own clip takes his body round (a
+   * technique's spin, a cut with the tall one on his back), it goes with his trunk instead: carried is { group, weight }.
+   */
+  #carryShield() {
+    const chest = this.bone('chest'), { group, weight } = this.shieldCarried ?? {};
+    if (!chest) return;
+    if (!group || !(weight > 0.001)) {
+      // (how his trunk stands when he is only standing: what the carrying is measured from)
+      if (this.activeClip === 'Idle' && !this.composing && !this.fading.length) { this.root.updateMatrixWorld(true); (this.chestAtRest ??= new THREE.Matrix4()).copy(this.root.matrixWorld).invert().multiply(chest.matrixWorld); }
+      return;
+    }
+    this.root.updateMatrixWorld(true);
+    const now = _carry.copy(this.root.matrixWorld).invert().multiply(chest.matrixWorld);
+    now.multiply(_carryRest.copy(this.chestAtRest ?? this.chestAtBind).invert());
+    now.decompose(_carryAt, _carryTurn, _carrySize);
+    _carryAt.multiplyScalar(weight); _carryTurn.slerp(_carryNone, 1 - weight);
+    group.position.applyQuaternion(_carryTurn).add(_carryAt); group.quaternion.premultiply(_carryTurn); group.updateMatrix();
+    if (!this.shieldArm?.wrist) return;
+    const turned = (v, move) => { const p = _carrySize.fromArray(v).applyQuaternion(_carryTurn); if (move) p.add(_carryAt); return p.toArray(); };
+    this.shieldArm = { ...this.shieldArm, wrist: turned(this.shieldArm.wrist, true), aim: turned(this.shieldArm.aim), roll: turned(this.shieldArm.roll), pole: turned(this.shieldArm.pole ?? SHIELD_ARM_POLE) };
   }
 
   /** The right arm the same way: the one that throws his sword, and what it does without it (thrownSwordView.mjs). */
@@ -255,6 +281,7 @@ export class SpellbladeAnimator {
   }
 
   #holdShield() {
+    this.#carryShield();
     const target = this.shieldArm, free = this.freeArm;
     if (!target && !free) return;
     this.root.updateMatrixWorld(true);

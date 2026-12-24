@@ -20,6 +20,7 @@ import { screenTurn } from '../ui/screenTurn.mjs';
 import { createGaleOrb } from '../game/galeOrb.mjs';
 import { Effects } from '../game/Effects.mjs';
 import { isShield } from '../../shared/src/shield.mjs';
+import { balletElement } from '../../shared/src/ballet.mjs';
 import { ArmoryShowcase, armoryGestureMotion } from './ArmoryShowcase.mjs';
 import { ARMORY_SHOWCASES, hasShowcase } from './showcaseSheets.mjs';
 import { MenuCaption } from './menuCaption.mjs';
@@ -50,7 +51,9 @@ function disposeObject(root) {
 const STAGE = Object.freeze({ x: -1.0, z: 5.5 });
 const CAMERA_FROM = Object.freeze({ x: MENU_SHOTS.main.camera[0], z: MENU_SHOTS.main.camera[2] });
 // a showcase cut short (another card, another screen): how long the camera takes to come away from it
-const SHOWCASE_RELEASE_SEC = 0.6;
+// where the runner of the background's gag drops in the Armory's view: beyond the Spellblade, on his far side
+const ARMORY_FALL_X = -1.9;
+const SHOWCASE_RELEASE_SEC = 0.95;
 // the share of a turn the menu knight's cloth feels (the game's is 0.3: there he turns to fight, here to be shown)
 export const MENU_CLOTH_INERTIA = Object.freeze({ turn: 0.8 });
 // The front door's presentation (menuPresentation.mjs): how long the camera takes to recompose when the banner is drawn
@@ -582,8 +585,14 @@ export class MenuScene {
     }
     // the menu's effects (the round's fights and the showcases alike: the round leaves them to the menu)
     this.effects?.update(dt);
+    // the goings-on behind him: at the front door, and in the Armory while nothing there is being looked at (one already
+    // under way when something is chosen runs on out of the picture; none begins)
+    const calm = !this.#reducedMotion() && !this.touring && !this.siegeActive && !this.heraldryActive;
+    const inArmory = calm && this.armoryActive && this.shotTo === MENU_SHOTS.armoryCenter;
     this.backgroundGag?.update(dt, {
-      allowed: !this.#reducedMotion() && !this.touring && !this.armoryActive && !this.siegeActive && !this.heraldryActive && !this.previewFrame && this.shotTo === MENU_SHOTS.main,
+      allowed: inArmory || (calm && !this.armoryActive && !this.previewFrame && this.shotTo === MENU_SHOTS.main),
+      begins: !inArmory || !(this.armoryChosen?.() || this.showcase?.active || this.armoryPreview),
+      fallX: inArmory ? ARMORY_FALL_X : undefined,
     });
 
     this.tourWorlds.update(t, this.camera, dt);
@@ -629,9 +638,14 @@ export class MenuScene {
     }
     // Authored showcase shots already use the preview's aspect. Fit the
     // standing pose first, then blend into the wider action framing.
-    if (this.showcase?.active && this.showcase.framed > 0) {
-      goal = lerpShot(goal, this.showcase.shot, easeShot(this.showcase.framed));
-    }
+    if (this.showcase?.active) {
+      const own = easeShot(this.showcase.framed), past = this.showcase.time > (this.showcase.sheet?.duration ?? 0) * 0.45;
+      // (what is carried over is handed on as soon as this one frames itself as closely; failing that, let go in good time)
+      if (own >= (this.showcaseCarry ?? 0)) this.showcaseCarry = 0;
+      else if (past) this.showcaseCarry = Math.max(0, this.showcaseCarry - dt / 0.9);
+      const share = Math.max(own, this.showcaseCarry ?? 0);
+      if (share > 0) goal = lerpShot(goal, this.showcase.shot, share);
+    } else this.showcaseCarry = 0;
     if (this.cameraRelease) {
       this.cameraRelease.age += dt;
       const share = this.cameraRelease.age / SHOWCASE_RELEASE_SEC;
@@ -918,6 +932,8 @@ export class MenuScene {
     this.armoryPreview = null;
     if (this.showcase?.active) {
       if (this.presentedShot) this.cameraRelease = { from: this.presentedShot, age: 0 };
+      // (one straight after another: the camera goes from this one's view to the next one's, not home between them)
+      this.showcaseCarry = easeShot(this.showcase.framed);
       this.showcase.stop();
     }
     this.armoryHand?.set(0);
@@ -997,12 +1013,12 @@ export class MenuScene {
     if (!this.shownSpell || isShield(this.shownSpell)) this.magicLight.intensity = kind ? 0.25 : 1.1;
   }
 
-  previewArmory(id, { lean = Math.random() < ARMORY_LEAN_SHARE } = {}) {
+  previewArmory(id, { lean = Math.random() < ARMORY_LEAN_SHARE} = {}) {
     this.showSpell(id);
     this.reaction=null;
     if (this.performs(id)) {
       this.lastArmoryPoseAt = null;
-      this.showcase.start(id, this.#showcaseView());
+      this.showcase.start(id, this.#showcaseView(), { element: balletElement(this.equippedSpell?.()) });
       return;
     }
     this.armoryPreview = { id, started: this.clock, lean, from:this.clock-(this.lastArmoryPoseAt??-10)<.1 ? this.lastArmoryPose : null };

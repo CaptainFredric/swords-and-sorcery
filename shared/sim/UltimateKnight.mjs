@@ -9,7 +9,13 @@ export const KNIGHT_ULTIMATES = Object.freeze(['cycle','sunder','vortex','chival
 export const KNIGHT_BEHAVIORS = Object.freeze(['follow','stay']);
 const CYCLE = Object.freeze(['sunder', 'vortex', 'chivalry']);
 const PREPARED = Object.freeze(['fireball', 'frostfire', 'gale']);
+// the Ballet's three elements, each danced with its own spell in hand; 'each' takes them in turn
+export const KNIGHT_DANCES = Object.freeze({ fire: 'fireball', frost: 'frostfire', gale: 'gale' });
+const DANCE_TURN = Object.freeze(Object.keys(KNIGHT_DANCES));
 const REFILL_SEC = 3;
+// Sunder, as it is used: a swing about this often, at the knight before him or, out of the sword's reach, at the ground,
+// whose cracks run on to whoever stands within `reach` (every third close blow too, so that both are seen)
+const SUNDERING = Object.freeze({ every: 1.25, sword: 2.5, reach: 7.4, down: -1.02 });
 
 /** Only this dummy's own lesson controls can update it. Ordinary combat
  * still validates every real Ultimate and every actual infusion. */
@@ -19,6 +25,7 @@ export function setupUltimateKnight(actor,nowSec,previous=null){
   const choice=KNIGHT_ULTIMATES.includes(previous?.selection)?previous.selection:'cycle';
   const behavior=KNIGHT_BEHAVIORS.includes(previous?.behavior)?previous.behavior:'stay';
   const stages=normalizeInfusions(previous?.stages??emptyInfusions());
+  const dance=previous?.dance in KNIGHT_DANCES?previous.dance:'each';
   actor.ultimate=actor.startingUltimate=choice==='cycle'?CYCLE[0]:choice;
   actor.spell=actor.startingSpell=PREPARED[0];
   actor.preparedSpells=[...PREPARED];
@@ -28,7 +35,7 @@ export function setupUltimateKnight(actor,nowSec,previous=null){
     demonstration:null,castSlot:-1,dashSlot:-1,spellIndex:0,navigation:{},
     nextSwordAt:nowSec+6,swordReleaseAt:null,
     nextTurnAt:nowSec,
-    selection:choice,behavior,stages,anchor:{...actor.position}};
+    selection:choice,behavior,stages,dance,danced:previous?.danced??0,anchor:{...actor.position}};
   actor.practiceOneHit={enabled:true,stages:{...stages}};
 }
 /** Apply independent Ult selection, Stay/Follow, five infusion sliders or
@@ -52,6 +59,10 @@ export function configureUltimateKnight(room,requesterId,message,nowSec){
     demo.behavior=message.behavior;
     actor.ai=null;
   }
+  if(message.dance!==undefined){
+    if(message.dance!=='each'&&!Object.hasOwn(KNIGHT_DANCES,message.dance))return false;
+    demo.dance=message.dance;
+  }
   if(message.preset!==undefined){
     if(message.preset==='reset')demo.stages=emptyInfusions();
     else if(Object.hasOwn(ONE_HIT_PRESETS,message.preset))
@@ -72,7 +83,7 @@ export function configureUltimateKnight(room,requesterId,message,nowSec){
     actor.prowess=PROWESS.full;
   }
   room.events.push({type:'practiceUltimateKnightConfigured',playerId:actor.id,
-    selection:demo.selection,behavior:demo.behavior,stages:{...demo.stages},at:nowSec});
+    selection:demo.selection,behavior:demo.behavior,dance:demo.dance,stages:{...demo.stages},at:nowSec});
   return true;
 }
 
@@ -82,6 +93,7 @@ function reconcile(actor, nowSec) {
   const tracked = demo.tracked;
   if (tracked?.phase === 'active' && demo.committed !== tracked) {
     demo.committed = tracked;
+    if(tracked.id==='vortex')demo.danced=((demo.danced??0)+1)%DANCE_TURN.length;
     if(demo.selection==='cycle')demo.cycle=(demo.cycle+1)%CYCLE.length;
   }
   if (tracked && actor.ultimateState !== tracked) {
@@ -144,6 +156,20 @@ function demonstrateChivalry(room, actor, nowSec, world) {
   }
 }
 
+/** The Ballet as a knight would dance it: what he holds now ({ attack, guard, jump }), by its element, its age and the distance. */
+export function danceSteps(state,nowSec,distance){
+  const age=nowSec-state.commitAt,left=state.until-nowSec;
+  if(state.element==='gale'){
+    // the wide wind; then drawn in, and borne up on it; then all of it let go at him (in good time: sooner is greater)
+    if(age<2.2)return {attack:false,guard:false,jump:false};
+    if(age<3.7)return {attack:false,guard:true,jump:age>2.7};
+    return {attack:true,guard:false,jump:false};
+  }
+  // far off, the stronger fire or ice; near, the faster cuts; and now and then neither
+  if(age%3<0.8||left<0.4)return {attack:false,guard:false,jump:false};
+  return {attack:distance>3.6,guard:distance<=3.6,jump:false};
+}
+
 export function stepUltimateKnight(room, actor, nowSec, world = room.world, { random = Math.random } = {}) {
   if (room.mode !== 'PRACTICE' || room.state !== 'PLAYING' || actor.practiceMode !== 'ULTIMATE_KNIGHT') return;
   if (!actor.ultimateKnight) setupUltimateKnight(actor, nowSec);
@@ -153,6 +179,9 @@ export function stepUltimateKnight(room, actor, nowSec, world = room.world, { ra
   if (!actor.ultimateState) {
     actor.ultimate=demo.selection==='cycle'?CYCLE[demo.cycle]:demo.selection;
     if(nowSec>=demo.refillAt)actor.prowess=PROWESS.full;
+    // (the Ballet is danced in the element of the spell in hand)
+    if(actor.ultimate==='vortex')
+      actor.spell=KNIGHT_DANCES[demo.dance]??KNIGHT_DANCES[DANCE_TURN[(demo.danced??0)%DANCE_TURN.length]];
     if(actor.ultimate==='one_hit_of_wonders')
       actor.practiceOneHit={enabled:true,stages:{...demo.stages}};
   }
@@ -207,6 +236,8 @@ export function stepUltimateKnight(room, actor, nowSec, world = room.world, { ra
       actor.input={...actor.input,yaw:aimYaw,pitch:aimPitch,
         forward:advance*Math.cos(relative),right:-advance*Math.sin(relative),
         sprint:false,jump:false,guard:false,attack:false};
+      const dancing=actor.ultimateState?.id==='vortex'&&actor.ultimateState.phase==='active';
+      if(dancing)Object.assign(actor.input,danceSteps(actor.ultimateState,nowSec,distance));
       if(demo.behavior==='follow'&&distance<16&&!actor.ultimateState&&
         actor.prowess>=PROWESS.full&&nowSec>=demo.refillAt)
         tryUltimate(room,actor.id,nowSec,{held:true});
@@ -221,13 +252,21 @@ export function stepUltimateKnight(room, actor, nowSec, world = room.world, { ra
     if(demo.swordReleaseAt!=null&&nowSec>=demo.swordReleaseAt){
       endAttack(room,actor.id,nowSec);demo.swordReleaseAt=null;
     }
-    if(target&&distance<2.55&&canSwingUltimate&&
+    // Sundering, he need not be near enough to touch: the ground he strikes runs on to his opponent.
+    const swordReaches=distance<2.55;
+    const atGround=sunderActive&&distance<SUNDERING.reach&&Boolean(target?.grounded)&&
+      (!swordReaches||(demo.sundered??0)%3===2);
+    if(atGround&&(actor.attackActive||actor.attackHeld||nowSec>=(demo.nextSwordAt??Infinity)-.3))
+      actor.input.pitch=SUNDERING.down;
+    if(sunderActive&&(demo.nextSwordAt??Infinity)>nowSec+SUNDERING.every)demo.nextSwordAt=nowSec+.35;
+    if(target&&(swordReaches||atGround)&&canSwingUltimate&&
       target.spawnProtectionUntil<=nowSec&&
       nowSec>=(demo.nextSwordAt??Infinity)&&
       nowSec>=(actor.staggerUntil??-Infinity)&&!actor.attackActive){
       if(beginAttack(room,actor.id,nowSec)){
         demo.swordReleaseAt=nowSec+.3;
-        demo.nextSwordAt=nowSec+(sunderActive?1.8:7.5);
+        demo.nextSwordAt=nowSec+(sunderActive?SUNDERING.every:7.5);
+        if(sunderActive)demo.sundered=(demo.sundered??0)+1;
       }
     }
     if(demo.behavior==='stay'){
@@ -244,7 +283,8 @@ export function stepUltimateKnight(room, actor, nowSec, world = room.world, { ra
         actor.input={...actor.input,forward:.6,right:0,yaw,pitch:0,
           sprint:false,jump:false};
       }else{
-        actor.input={...actor.input,forward:0,right:0,sprint:false,jump:false};
+        actor.input={...actor.input,forward:0,right:0,sprint:false,
+          jump:Boolean(actor.ultimateState?.element==='gale'&&actor.input.jump)};
       }
     }
     // Defend in actual, readable windows when the drill is idle and an
@@ -254,9 +294,10 @@ export function stepUltimateKnight(room, actor, nowSec, world = room.world, { ra
     const near=Boolean(target&&distance<4.2&&actor.guardStamina>12);
     const defend=near&&!actor.ultimateState&&!actor.pendingSpell&&
       (Math.floor(nowSec/1.2)%3===0);
+    const dancing=actor.ultimateState?.id==='vortex'&&actor.ultimateState.phase==='active';
     if(defend!==Boolean(actor.guardHeld||actor.guarding))
       setGuard(room,actor.id,defend,nowSec);
-    actor.input.guard=defend;
+    if(!dancing)actor.input.guard=defend;
   }
   reconcile(actor, nowSec);
 }

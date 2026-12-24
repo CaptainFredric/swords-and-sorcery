@@ -55,6 +55,7 @@
 .affliction-icon[data-effect="frostbound"] { color: #b5e4f1; }
 .affliction-icon[data-effect="conduct"] { color: #e7d599; }
 .affliction-icon[data-effect="blustered"] { color: #c3dacc; }
+.affliction-icon[data-effect="lackingIntegrity"] { color: #e0874a; }
 .affliction-icon[data-effect="shaken"],
 .affliction-icon[data-effect="rupture"] { color: #d9b99a; }
 .affliction-icon[data-effect="staggered"] { color: #e9afa1; }
