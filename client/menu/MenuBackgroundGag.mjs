@@ -12,6 +12,7 @@ const START_X = 10.5;   // comfortably off screen-LEFT
 const END_X = -10.5;    // comfortably off screen-RIGHT
 const FALL_X = 1.2;     // where variant 'yank' runs out of HP and collapses
 const HOOK_FROM_X = -13.5;
+const HOOK_REACH = 1.0; // he lies with his boots at his own mark and his body beyond it: the harpoon takes him by the middle
 const RUN_SPEED = 5.4;
 const CART_SPEED = 6.2;
 const MEDESCISION_GLB = '/client/assets/props/medescision/medescision-v3.2-master.glb';
@@ -90,15 +91,16 @@ export class MenuBackgroundGag {
     this.nextParticle = 0;
 
     // Harpoon head + taut winch line for the off-screen yank variant
-    this.ropePositions = new Float32Array(6);
-    const ropeGeo = new THREE.BufferGeometry();
-    ropeGeo.setAttribute('position', new THREE.BufferAttribute(this.ropePositions, 3));
-    this.rope = new THREE.Line(ropeGeo, new THREE.LineBasicMaterial({ color: 0xc2b294, transparent: true, opacity: 0.9 }));
+    // (a real cord, a unit long and stretched to where it reaches: a line's bounds, worked out while it was still off
+    // screen, kept it hidden for good, and a line is a hair thick at this distance)
+    const ropeGeo = new THREE.CylinderGeometry(0.022, 0.022, 1, 5, 1);
+    ropeGeo.rotateX(Math.PI / 2);
+    this.rope = new THREE.Mesh(ropeGeo, new THREE.MeshStandardMaterial({ color: 0xc2b294, roughness: 0.9 }));
     this.rope.visible = false;
     this.root.add(this.rope);
 
     const headGeo = new THREE.ConeGeometry(0.11, 0.48, 5);
-    headGeo.rotateZ(Math.PI / 2); // tip toward +x (incoming from right to left)
+    headGeo.rotateZ(-Math.PI / 2); // tip toward +x (incoming from right to left)
     this.harpoonHead = new THREE.Mesh(headGeo, new THREE.MeshStandardMaterial({ color: 0x8f9aa6, metalness: 0.75, roughness: 0.35 }));
     this.harpoonHead.visible = false;
     this.root.add(this.harpoonHead);
@@ -312,12 +314,12 @@ export class MenuBackgroundGag {
     if (r.t >= hookLaunchAt && r.hookedAt === null) {
       r.hookX += 30 * dt; // fast shot incoming from off-screen RIGHT (-x -> +x)
       this.harpoonHead.visible = true;
-      this.harpoonHead.position.set(Math.min(r.runnerX, r.hookX), 0.36, LANE_Z);
-      this.#updateRope(HOOK_FROM_X, 0.95, LANE_Z - 0.1, Math.min(r.runnerX, r.hookX), 0.36, LANE_Z);
-      if (r.hookX >= r.runnerX) {
+      const into = r.runnerX - HOOK_REACH;
+      this.#placeHook(Math.min(into, r.hookX));
+      if (r.hookX >= into) {
         r.hookedAt = r.t;
-        r.hookX = r.runnerX;
-        for (let i = 0; i < 4; i += 1) this.#emitFire(r.runnerX, 0.4, LANE_Z, 0.7);
+        r.hookX = into;
+        for (let i = 0; i < 4; i += 1) this.#emitFire(into, 0.4, LANE_Z, 0.7);
       }
       return;
     }
@@ -326,14 +328,13 @@ export class MenuBackgroundGag {
       const sinceHook = r.t - r.hookedAt;
       if (sinceHook < 0.25) {
         // Brief taut yank anticipation!
-        this.#updateRope(HOOK_FROM_X, 0.95, LANE_Z - 0.1, r.runnerX, 0.36, LANE_Z);
+        this.#placeHook(r.runnerX - HOOK_REACH);
         return;
       }
       r.yankSpeed = Math.min(22, r.yankSpeed + 55 * dt);
       r.runnerX -= r.yankSpeed * dt;
       this.runnerHolder.position.set(r.runnerX, 0, LANE_Z);
-      this.harpoonHead.position.set(r.runnerX - 0.1, 0.36, LANE_Z);
-      this.#updateRope(HOOK_FROM_X, 0.95, LANE_Z - 0.1, r.runnerX - 0.1, 0.36, LANE_Z);
+      this.#placeHook(r.runnerX - HOOK_REACH);
       if (r.runnerX < END_X - 1.5) this.#end();
     }
   }
@@ -345,12 +346,14 @@ export class MenuBackgroundGag {
     this.runner.animator.apply(plan, dt);
   }
 
-  #updateRope(x0, y0, z0, x1, y1, z1) {
-    const a = this.ropePositions;
-    a[0] = x0; a[1] = y0; a[2] = z0;
-    a[3] = x1; a[4] = y1; a[5] = z1;
-    this.rope.geometry.attributes.position.needsUpdate = true;
-    this.rope.visible = true;
+  // the harpoon at `x` along the lane, and its cord back to the carriage nobody sees
+  #placeHook(x) {
+    this.harpoonHead.position.set(x, 0.4, LANE_Z - 0.12);
+    const dx = x - HOOK_FROM_X, dy = 0.4 - 0.95;
+    this.rope.position.set(HOOK_FROM_X + dx / 2, 0.95 + dy / 2, LANE_Z - 0.12);
+    this.rope.scale.set(1, 1, Math.max(0.01, Math.hypot(dx, dy)));
+    this.rope.lookAt(x, 0.4, LANE_Z - 0.12);
+    this.rope.visible = dx > 0.05;
   }
 
   dispose() {

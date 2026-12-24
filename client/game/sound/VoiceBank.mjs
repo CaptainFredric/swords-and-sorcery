@@ -33,6 +33,9 @@ export function loopTurn(channels, sampleRate, seconds) {
   });
 }
 
+// how many lines are fetched and decoded at a time
+const LINES_AT_ONCE = 8;
+
 export class VoiceBank {
   constructor(engine, { base = BASE, director = new VoiceDirector(), timbre = OTHER_KNIGHTS } = {}) {
     this.engine = engine;
@@ -80,16 +83,21 @@ export class VoiceBank {
       this.resolveReady();
       return;
     }
-    for (const [name, takes] of Object.entries(manifest.lines ?? {})) {
-      for (const take of takes) {
-        const buffer = await this.#decode(take.file);
-        if (!buffer) continue;
-        if (!this.takes.has(name)) this.takes.set(name, []);
-        this.takes.get(name).push(buffer);
-        if (!this.takeBeats.has(name)) this.takeBeats.set(name, []);
-        this.takeBeats.get(name).push(Array.isArray(take.beats) ? take.beats : null);
+    // several lines at once: one after another, a few hundred round trips left the last of them unsayable for the first
+    // half minute and more. A line is there once all its takes are, in the order they are listed (its parts, for some)
+    const waiting = Object.entries(manifest.lines ?? {});
+    const fetchLines = async () => {
+      for (let next = waiting.shift(); next; next = waiting.shift()) {
+        const [name, takes] = next;
+        const buffers = [];
+        for (const take of takes) buffers.push(await this.#decode(take.file));
+        const kept = takes.map((take, i) => ({ take, buffer: buffers[i] })).filter(({ buffer }) => buffer);
+        if (!kept.length) continue;
+        this.takes.set(name, kept.map(({ buffer }) => buffer));
+        this.takeBeats.set(name, kept.map(({ take }) => (Array.isArray(take.beats) ? take.beats : null)));
       }
-    }
+    };
+    await Promise.all(Array.from({ length: LINES_AT_ONCE }, fetchLines));
     // (the takes a last stand may turn between, read now rather than at the fall)
     for (const line of [LAST_EFFORT.from, LAST_EFFORT.into]) for (const take of this.takes.get(line) ?? []) this.#track(take);
     this.resolveReady();

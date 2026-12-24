@@ -3047,10 +3047,11 @@ export class GameRuntime {
   }
 
   // something was said: what it was, by whom and to whom, for whatever later answers it
-  #heard({ line, speaker }) {
+  #heard({ line, speaker, delay = 0, seconds = 0 }) {
     if (VOICE_LINES[line]?.kind !== 'sentence') return;
     this.encounters?.spoken(line, speaker, this.socket.serverNow(), {
       foe: this.moments?.lastTarget(speaker) ?? this.#foesAbout(speaker)[0]?.id ?? null, position: this.#bodyPosition(speaker),
+      seconds: delay + seconds,
     });
   }
 
