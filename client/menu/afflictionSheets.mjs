@@ -368,7 +368,7 @@ const rupture = sheet({
   cues: [{ at: RUPTURED.lands, type: 'field' }, ...RUPTURED.blows.flatMap((b) => [{ at: b - 0.15, type: 'swing', by: 0 }, { at: b, type: 'clash', rival: 0 }])],
 });
 
-// Under Treatment: laid up in Medescision's bed, mending. The physician has a second instrument, and it is pointed at him.
+// Over Treatment: laid up in Medescision's bed, mending. The physician has a second instrument, and it is pointed at him.
 const TREAT = Object.freeze({ turns: 1.7, sees: 2.6, away: 4.3, seconds: 7.0 });
 const underTreatment = sheet({
   id: 'underTreatment', seconds: TREAT.seconds, points: [[-1.7, 0.5], [1.8, 0.5]], carriage: true, shot: { aim: 1.05, rise: 3.5, fov: 44 },
@@ -387,7 +387,7 @@ const underTreatment = sheet({
   cues: [{ at: TREAT.turns, type: 'creak' }, { at: TREAT.away, type: 'creak' }],
 });
 
-// Taking His Medicine: delivered at some distance, and at some speed. He is, he finds, much better.
+// Harpoon-ful of Comfort: delivered at some distance, and at some speed. He is, he finds, much better.
 const DOSE = Object.freeze({ fires: 1.1, meets: 1.28, better: 2.2, thanks: 3.1, leaves: 4.15, seconds: 7.0 });
 const medicine = sheet({
   id: 'medicine', seconds: DOSE.seconds, points: [[-0.9, 0.7], [5.0, 1.5]], carriage: true,
