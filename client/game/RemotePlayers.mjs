@@ -29,6 +29,7 @@ import { STEEL_RIPPLE, createSteelSheen } from './steelSheen.mjs';
 import { KnightIntegrity } from './rustWear.mjs';
 import { lackingIntegrity } from '../../shared/src/rust.mjs';
 import { joinPlates } from './knightDraws.mjs';
+import { PLUNGE } from '../../shared/src/plunge.mjs';
 import { createSunderBlade } from './sunderBlade.mjs';
 import { VORTEX_BLADES, createVortexBlade } from './vortexBlade.mjs';
 import { VORTEX_BODY, unwound, vortexLean, vortexUnwind } from './vortexBody.mjs';
@@ -655,6 +656,9 @@ export class RemotePlayers {
   /** The bone of a knight's head as he is drawn now (null while only a stand-in is). */
   headOf(id) { return this.#shellOf(id)?.visualInstance?.animator?.bones?.get('head') ?? null; }
 
+  /** His Sundering blade met something: the iron on it starts (sunderBlade.mjs). */
+  sunderStruck(id, force) { this.#shellOf(id)?.sunderBlade?.kick(force); }
+
   /** A gust of wind across a knight (a Gale): their cloth is flung the way it blows. */
   gust(id, wind) {
     this.rigs.get(id)?.visualInstance?.animator?.cloth?.gust(wind);
@@ -1092,6 +1096,7 @@ export class RemotePlayers {
     const staggeredAsleep = Boolean(pb.restlessAsleep) && (finale?.kind !== 'sundown' || finaleElapsed >= sleepOffset);
     if (staggeredAsleep && !Number.isFinite(d.restlessSleepAt)) d.restlessSleepAt = serverNow;
     if (!staggeredAsleep) d.restlessSleepAt = null;
+    if (pb.plunge) { const ground = this.groundAt?.(pb.position.x, pb.position.z, pb.position.y); if (Number.isFinite(ground)) pb = { ...pb, plungeDue: (pb.position.y - ground) / PLUNGE.fall }; }
     let state = staggeredAsleep ? 'restless-sleep' : resolveSpellbladeState(pb, serverNow, d.castPoseUntil, d.castPoseStartAt);
     // a Blister Ballet turns the whole knight: one gathering turn as it is lit, then round with its blade
     const spin = pb.alive && pb.ultimateState?.id === 'vortex' ? pb.ultimateState : null;
@@ -1166,7 +1171,7 @@ export class RemotePlayers {
 
     // landing: remember the fastest fall while airborne and absorb it on touch-down
     const verticalVelocity = pb.velocity?.y ?? 0;
-    if (state === 'air') {
+    if (state === 'air' || pb.plunge) {
       d.airborne = true;
       d.fastestFall = Math.max(d.fastestFall, -verticalVelocity);
     } else if (d.airborne) {

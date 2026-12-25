@@ -456,6 +456,13 @@ export function resolveSpellbladeAnimationPlan({ state, player = {}, serverNow =
     return onTheMove(player, { ...fixed('Slash_3', Math.max(0, sunder.firstSlamLead - SWORD_STRIKE_TIMES[0] + SLAM_CONTACT) * eased), planted: true }, serverNow, localTime);
   }
 
+  // the Plunge: the heavy strike's own swing, held overhead all the way down and brought to its contact as he meets the
+  // ground (plungeDue: how long until then); then the rest of it, both boots planted
+  if (state === 'plunge') {
+    if (!player.plunge) return { ...fixed('Slash_3', SLAM_CONTACT + nonNegative(serverNow - finite(player.plungeDown?.at, serverNow))), planted: true, blend: 0.05 };
+    return { ...fixed('Slash_3', SLAM_CONTACT - Math.max(0.02, Math.min(0.2, finite(player.plungeDue, 1)))), blend: 0.09 };
+  }
+
   if (state === 'cast') {
     return onTheMove(player, castPlan(player, serverNow), serverNow, localTime);
   }

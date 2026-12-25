@@ -1,0 +1,31 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { TILE_PIECES } from './rustView.mjs';
+import { resolveSpellbladeState } from '../game/spellbladePose.mjs';
+import { resolveSpellbladeAnimationPlan } from '../game/spellbladeAnimationPlan.mjs';
+import { canPresentLocalAction } from '../game/localActionPresentation.mjs';
+
+test('a broken tile\'s pieces are the whole of it, with no gap and nothing twice', () => {
+  const area = (outline) => Math.abs(outline.reduce((sum, [x, y], i) => { const [nx, ny] = outline[(i + 1) % outline.length]; return sum + x * ny - nx * y; }, 0)) / 2;
+  assert.ok(Math.abs(TILE_PIECES.reduce((sum, outline) => sum + area(outline), 0) - 10000) < 1e-6);
+});
+
+const base = { alive: true, position: { x: 0, y: 4, z: 0 }, velocity: { x: 0, y: -25, z: 0 }, grounded: false, dashUntil: 0, guardStamina: 100, dashReadyAt: 0 };
+test('a plunging knight holds his sword overhead until he is nearly down, and strikes as he lands', () => {
+  const player = { ...base, plunge: { at: 10, from: 4 } }, time = (extra, at = 10.2) => {
+    const p = { ...player, ...extra }; assert.equal(resolveSpellbladeState(p, at), 'plunge');
+    return resolveSpellbladeAnimationPlan({ state: 'plunge', player: p, serverNow: at }).time;
+  };
+  assert.equal(time({ plungeDue: 0.5 }), time({ plungeDue: 0.25 }));
+  assert.ok(time({ plungeDue: 0.05 }) > time({ plungeDue: 0.25 }));
+  assert.ok(time({ plunge: null, plungeDown: { at: 10.2, power: 1 } }) >= time({ plungeDue: 0 }));
+  assert.notEqual(resolveSpellbladeState({ ...base, grounded: true, velocity: { x: 0, y: 0, z: 0 }, plungeDown: { at: 10, power: 1 } }, 11), 'plunge');
+});
+
+test('coming down on my sword, only a Dash is mine to begin', () => {
+  const auth = { ...base, plunge: { at: 10, from: 4 } }, local = { dashReadyAt: 0, plunge: auth.plunge };
+  assert.equal(canPresentLocalAction('attack', auth, local, 10.1), false);
+  assert.equal(canPresentLocalAction('guard', auth, local, 10.1), false);
+  assert.equal(canPresentLocalAction('dash', auth, local, 10.1), true);
+  assert.equal(canPresentLocalAction('attack', base, { dashReadyAt: 0, plungeHandsUntil: 10.4 }, 10.3), false);
+});

@@ -32,6 +32,9 @@ export function canPresentLocalAction(action, auth, localState, nowSec, { practi
   if ((auth.staggerUntil ?? -Infinity) > nowSec) return false;
   // both hands are the Vortex's from its startup to the end of its recovery: nothing else is shown in them
   if (handsTaken(auth, nowSec)) return false;
+  // (coming down on my sword, and getting it up again: only a dash breaks out of the one, nothing out of the other)
+  if (action !== 'dash' && (auth.plunge || localState?.plunge)) return false;
+  if (nowSec < (localState?.plungeHandsUntil ?? -Infinity)) return false;
   // bracing into any ultimate, the host takes no guard, spell or dash: none is shown (the attack is: its press is kept)
   if (auth.ultimateState?.phase === 'startup' && action !== 'attack') return false;
   const gates = (ability) => ({ [ability]: Math.max(auth.practiceGate?.[ability] ?? -Infinity, gate?.[ability] ?? -Infinity) });

@@ -6,11 +6,11 @@ import { areAllies } from '../src/teams.mjs';
 import { postureOf } from '../src/body.mjs';
 import { surfaceHeightAt } from '../src/collision.mjs';
 import { shoveBody } from '../src/movement.mjs';
-import { steelBlunt, steelTakes } from '../src/steel.mjs';
+import { steelBlunt, steelStrength, steelTakes } from '../src/steel.mjs';
 import { STAGGER } from '../src/stagger.mjs';
 import { GAME } from '../src/combat.mjs';
 import { PROWESS, gainProwess } from '../src/prowess.mjs';
-import { chivalryParries } from '../src/ultimates.mjs';
+import { chivalryParries, sundering } from '../src/ultimates.mjs';
 import { vortexBladeGuards } from '../src/vortexGuard.mjs';
 import { SWORD_TECHNIQUE_CONTRACTS } from '../src/swordTechniqueContracts.mjs';
 import { combatActionPolicy } from '../src/combatActionPolicy.mjs';
@@ -20,7 +20,8 @@ import { hurtShield } from './shieldHealth.mjs';
 import { firstMet, worldMet } from './shields.mjs';
 import { riposteShelters, whirlWards } from './swordTechnique.mjs';
 import { interruptSwordTechnique } from './swordTechniqueLive.mjs';
-import { applyDamage, bruiseThroughBracers, interruptHitActions, isInGuardCone, staggerBy } from './combat.mjs';
+import { applyDamage, bruiseThroughBracers, interruptHitActions, isInGuardCone, staggerBy, groundStrike, rustKnight } from './combat.mjs';
+import { RUPTURE_ROUND } from '../src/rupture.mjs';
 import { rustedCooldown } from '../src/rust.mjs';
 
 const chest = (player) => ({ x: player.position.x, y: player.position.y + postureOf(player).center, z: player.position.z });
@@ -42,6 +43,7 @@ export function stepSwordThrow(room, player, nowSec, world) {
   if (age < SWORD_THROW.startup) return;
   letGo(room, player, throwDraw((action.heldTo ?? action.startedAt) - action.startedAt), nowSec, world);
   action.phase = 'recovery';
+  if (sundering(player, nowSec)) action.cooldown = SWORD_THROW.sunder.again;
   action.endsAt = nowSec + SWORD_THROW.recovery;
 }
 
@@ -55,7 +57,7 @@ function letGo(room, player, draw, nowSec, world) {
   const way = throwWay(look, far, force);
   player.looseSword = { state: 'out', body: {
     id: nowSec, mode: 'flying', position: from, velocity: { x: way.x * force.speed, y: way.y * force.speed, z: way.z * force.speed },
-    way, from: { ...eye }, bornAt: nowSec, struck: [], force, draw, ...(free ? { homing: true } : {}),
+    way, from: { ...eye }, bornAt: nowSec, struck: [], force, draw, ...(free ? { homing: true } : {}), ...(sundering(player, nowSec) ? { sunder: true } : {}),
   } };
   player.fists = null;
   player.spawnProtectionUntil = Math.min(player.spawnProtectionUntil, nowSec);
@@ -72,7 +74,8 @@ function lookedAt(room, player, eye, look, world, nowSec) {
 /** Back in the hand; the Technique's cooldown runs from here. how: { pulled, earned, called, fresh }. */
 export function takeSword(room, player, nowSec, how = {}) {
   if (swordInHand(player)) return false;
-  const { cooldown } = SWORD_TECHNIQUE_CONTRACTS.to_the_point;
+  // (Sundering, he may throw it again before Sunder is out)
+  const cooldown = sundering(player, nowSec) ? SWORD_THROW.sunder.again : SWORD_TECHNIQUE_CONTRACTS.to_the_point.cooldown;
   player.looseSword = null;
   player.swordTechniqueReadyAt = Math.max(player.swordTechniqueReadyAt ?? 0, nowSec + cooldown * rustedCooldown(player));
   player.attackRestartAt = Math.max(player.attackRestartAt ?? -Infinity, nowSec + 0.12);
@@ -146,7 +149,7 @@ function stepSword(room, player, body, dt, nowSec, world) {
       body.position = { x: body.position.x + x * 0.3, y: body.position.y, z: body.position.z + z * 0.3 };
       return void drop(body, { x: x * 0.6, y: 0, z: z * 0.6 });
     }
-    if (player.alive && nowSec - body.stoodAt >= SWORD_THROW.recallSec) goHome(body, nowSec);
+    if (player.alive && nowSec - body.stoodAt >= (body.sunder ? SWORD_THROW.sunder.standsSec : SWORD_THROW.recallSec)) goHome(body, nowSec);
     return;
   }
   if (body.mode === 'homeward') {
@@ -168,7 +171,7 @@ function stepSword(room, player, body, dt, nowSec, world) {
   if (flying) body.way = unit(body.velocity);
   if (met) {
     body.position = { ...met.point };
-    if (met.kind === 'knight') return void strike(room, player, body, met, nowSec);
+    if (met.kind === 'knight') return void strike(room, player, body, met, nowSec, world);
     if (met.kind === 'machine') {
       damageFleetMachine(room, met.hit.targetMachine, body.force.damage, player.id, 'sword', nowSec, { componentId: met.hit.componentId, point: met.point });
       return void glance(room, player, body, met, nowSec, 'metal');
@@ -205,8 +208,19 @@ function stand(room, player, body, met, nowSec, world) {
     const share = Math.sqrt(1 - STANDS * STANDS) / flat;
     Object.assign(way, { x: way.x * share, y: -STANDS, z: way.z * share });
   }
+  if (body.sunder) splitRound(room, player, body, met.point, nowSec, world);
   Object.assign(body, { mode: 'standing', way, position: { ...met.point }, velocity: { x: 0, y: 0, z: 0 }, stoodAt: nowSec, high, normal: { ...met.normal } });
   room.events.push({ type: 'swordStood', playerId: player.id, point: { ...met.point }, material: met.box?.material ?? (met.kind === 'ground' ? 'earth' : 'stone'), at: nowSec });
+}
+
+// a Sundering sword come to rest: the ground is torn open all the way round where it went in (once a throw), or round the
+// foot of the wall it is standing in
+function splitRound(room, player, body, point, nowSec, world, through = null) {
+  if (body.split) return;
+  const floor = surfaceHeightAt(point.x + (body.normal?.x ?? 0) * 0.3, point.z + (body.normal?.z ?? 0) * 0.3, point.y + 0.3, world);
+  if (floor === null || point.y - floor > SWORD_THROW.sunder.over) return;
+  body.split = true;
+  groundStrike(room, player, 2, { point, floor: { y: floor } }, nowSec, world, { rules: RUPTURE_ROUND, rusts: true, through });
 }
 
 // turned aside: up and back, end over end, and down
@@ -217,8 +231,11 @@ function glance(room, player, body, met, nowSec, material) {
   return drop(body, { x: v.x * -0.1 + met.normal.x * 1.2, y: 4.2, z: v.z * -0.1 + met.normal.z * 1.2 });
 }
 
-function strike(room, player, body, met, nowSec) {
-  const { target } = met, { force } = body, way = body.way, flat = Math.hypot(way.x, way.z) || 1;
+function strike(room, player, body, met, nowSec, world) {
+  // (Sundering, it is the elevated blow, and is only ever caught, never turned; hardened Steel makes it an ordinary one)
+  const { target } = met, empowered = Boolean(body.sunder) && steelStrength(met.target.steel, nowSec) <= 0.005;
+  const force = empowered ? { ...body.force, damage: GAME.swordElevated, stagger: SWORD_THROW.sunder.stagger, guardStamina: body.force.guardStamina * 2 } : body.force;
+  const way = body.way, flat = Math.hypot(way.x, way.z) || 1;
   body.struck.push(target.id);
   const back = { x: met.point.x - way.x * 1.4, y: met.point.y - way.y * 1.4, z: met.point.z - way.z * 1.4 };
   const ultimate = Boolean(body.homing);
@@ -238,24 +255,35 @@ function strike(room, player, body, met, nowSec) {
   const warded = whirlWards(target, back, nowSec) || vortexBladeGuards(target, player, nowSec);
   const guarding = target.guarding && target.guardStamina > 0 && !shieldInHand(target) && isInGuardCone(target, from, nowSec);
   if (riposte || automatic || warded || guarding) {
-    const parried = riposte || automatic || (guarding && !warded && nowSec - target.guardStartedAt <= GAME.parryWindowMs / 1000);
+    const parried = !empowered && (riposte || automatic || (guarding && !warded && nowSec - target.guardStartedAt <= GAME.parryWindowMs / 1000));
     if (parried) { target.parries += 1; if (!riposte && !automatic) gainProwess(room, target, PROWESS.parry); }
     else target.guardStamina = Math.max(0, target.guardStamina - force.guardStamina);
     target.lastGuardDrainAt = nowSec;
     if (target.guardStamina <= 0) target.guarding = false;
     if (!parried && !warded) bruiseThroughBracers(room, player.id, target, force.damage, 'sword_throw', nowSec, { ultimate });
     if (!parried) { shoveBody(target, { x: way.x / flat * 1.2, z: way.z / flat * 1.2 }); staggerBy(room, target, heavy * STAGGER.gain.blocked, nowSec, player.id); }
+    if (empowered) rustKnight(room, target, player.id, { paid: force.guardStamina, part: 'caught' }, nowSec);
     say(parried ? 'parry' : 'guard');
     return void glance(room, player, body, met, nowSec, 'metal');
   }
   const armour = steelBlunt(target.steel, force.damage, nowSec);
   target.steel = steelTakes(target.steel, nowSec);
+  const healthWas = target.health;
   const near = Math.hypot(target.position.x - body.from.x, target.position.z - body.from.z) <= SWORD_THROW.close;
   applyDamage(room, player.id, target.id, armour.amount, 'sword_throw', nowSec, { x: way.x / flat * SWORD_THROW.shove, y: SWORD_THROW.lift, z: way.z / flat * SWORD_THROW.shove },
     { steel: armour.strength, turned: Math.max(0, force.damage - armour.amount), rawDamage: force.damage, ultimate });
   if (target.alive && near) interruptHitActions(room, target, player.id, nowSec, 'sword_throw');
   staggerBy(room, target, heavy, nowSec, player.id);
   room.events.push({ type: 'swordStruck', playerId: player.id, targetId: target.id, point: { ...met.point }, damage: force.damage, turned: null, close: near, lodged: !body.homing && target.alive, at: nowSec });
+  if (empowered) rustKnight(room, target, player.id, { taken: healthWas - target.health, part: 'slam' }, nowSec);
+  if (body.sunder) { // (through him and into the ground under him: it splits, and the sword stands there)
+    const floor = surfaceHeightAt(met.point.x, met.point.z, target.position.y + 0.3, world);
+    if (floor !== null && target.position.y - floor < 1) {
+      splitRound(room, player, body, { x: met.point.x, y: floor, z: met.point.z }, nowSec, world, target.id);
+      return stand(room, player, body, { kind: 'ground', normal: { x: 0, y: 1, z: 0 }, point: { x: met.point.x, y: floor, z: met.point.z } }, nowSec, world);
+    }
+    return void drop(body, { x: 0, y: 1.6, z: 0 });
+  }
   if (body.homing) { if (body.struck.length >= SWORD_THROW.chivalry.hits) goHome(body, nowSec); return; }
   if (!target.alive) return void drop(body, { x: 0, y: 1.6, z: 0 });
   Object.assign(body, { mode: 'lodged', hostId: target.id, lodgedAt: nowSec, velocity: { x: 0, y: 0, z: 0 }, hostYaw: target.yaw,

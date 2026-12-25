@@ -39,6 +39,7 @@ import { VALKYRIE_RITUAL_POINTS,VALKYRIE_RITUAL_PATH,
   from './terminalDiveGesture.mjs';
 import { siegePracticeMarks } from '../ui/siegePracticeMarks.mjs';
 import { rustTile } from '../ui/rustView.mjs';
+import { mayPlunge } from '../../shared/src/plunge.mjs';
 import { brokenOff, rustCracks } from '../../shared/src/rust.mjs';
 
 // On-screen controls for phones and tablets. They drive the same InputController actions as the mouse and
@@ -633,10 +634,16 @@ export class TouchControls {
         : Boolean(moveAllowed && (this.stickState.sprint || this.#gateHeld('sprint', this.sprintLatched && moving, 'touch-latch', false))),
       crouch: this.inspectionFlight ? Boolean(this.flightCrouchHeld) :
         this.flightMounted || this.dragMounted || this.ramMounted ? false :
-        Boolean(this.crouchLatched),
+        Boolean(this.crouchLatched) || this.#plungePulse(),
     };
     this.#showTouchDebug(result);
     return result;
+  }
+
+  // the Crouch button pressed in the air: let up for a moment, whatever it was, and down for long enough to be heard
+  #plungePulse() {
+    const since = performance.now() - (this.plungePulseAt ?? Infinity);
+    return since >= 0 && since < 140;
   }
 
   #showTouchDebug(result) {
@@ -820,7 +827,10 @@ export class TouchControls {
     this.buttons.crouch?.classList.toggle('crouched', !drag && Boolean(local.crouched));
     // its word says what it is doing: CROUCH to go down, DOWN while it holds the knight low
     if (!drag) {
-      const crouchWord = this.crouchLatched ? 'DOWN' : 'CROUCH';
+      this.plungeOffered = local.grounded === false && !local.slide && mayPlunge(local, serverNow);
+      this.buttons.crouch?.classList.toggle('plunge', this.plungeOffered);
+      const crouchWord = this.plungeOffered || local.plunge ? 'PLUNGE' : this.crouchLatched ? 'DOWN' : 'CROUCH';
+      this.crouchWord = crouchWord;
       const crouchLabel = this.buttons.crouch?.querySelector('span');
       if (crouchLabel && crouchLabel.textContent !== crouchWord) crouchLabel.textContent = crouchWord;
     }
@@ -1014,7 +1024,7 @@ export class TouchControls {
         const grd=this.buttons.guard?.querySelector('span');if(grd&&grd.textContent!=='GUARD')grd.textContent='GUARD';
         if(!mounted){this.buttons.guard?.setAttribute('aria-label','Guard');this.buttons.guard?.setAttribute('aria-disabled','false');}
         if(!med)this.buttons.jump.querySelector('span').textContent=ram?(liftUp?'LIFT UP':'RAISE'):'JUMP'; // (Medescision's: LEAP / FLING / RIGHT IT, below)
-        this.buttons.crouch.querySelector('span').textContent=ram?(liftDown?'LIFT DOWN':'LOWER'):'CROUCH';
+        this.buttons.crouch.querySelector('span').textContent=ram?(liftDown?'LIFT DOWN':'LOWER'):this.crouchWord??'CROUCH';
         this.buttons.jump.setAttribute('aria-label',liftUp?'Raising entire hydraulic assembly':
           ram?'Hold to tilt front upward; swipe upward while held to lift upper assembly':med?'Leap':'Jump');
         this.buttons.crouch.setAttribute('aria-label',liftDown?'Lowering entire hydraulic assembly':
@@ -2253,6 +2263,8 @@ export class TouchControls {
     if (action === 'crouch'&&this.ramMounted){this.ramLowerHeld=true;return;}
     if (action === 'crouch') {
       const point = gamePoint(event, this.layer);
+      // (in the air it is the Plunge, there and then: a press, never a latch)
+      if (this.plungeOffered) { this.crouchLatched = false; this.buttons.crouch.classList.remove('on'); this.plungePulseAt = performance.now() + 45; return; }
       this.crouchTap = { id: event.pointerId, at: performance.now(), x: point.x, y: point.y };
     }
     if (action === 'scores') this.input.scoreboardHeld = !this.input.scoreboardHeld;

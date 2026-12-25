@@ -3,6 +3,7 @@ import { SHIELD_STEEL } from '../src/shield.mjs';
 import { steelStrength, steelTakes } from '../src/steel.mjs';
 import { areAllies } from '../src/teams.mjs';
 import { PROWESS, gainProwess } from '../src/prowess.mjs';
+import { rustedBlow } from '../src/rust.mjs';
 
 /**
  * A blow the shield of `owner` took in its knight's place (or standing by itself). Returns what it took off it. Its
@@ -13,6 +14,7 @@ export function hurtShield(room, owner, amount, { by = null, source = 'sword', p
   if (!shield || shield.state === 'broken' || !(amount > 0)) return 0;
   const friendly = by && (by === owner.id || areAllies(room, by, owner.id));
   const steel = steelStrength(shield.steel, nowSec);
+  if (by) amount *= rustedBlow(room.players.get(by), source); // (lacking integrity, his blows are feebler on this too)
   const taken = friendly ? 0 : Math.min(shield.health, Math.max(1, Math.round(amount * (1 - SHIELD_STEEL * steel))));
   shield.steel = steelTakes(shield.steel, nowSec);
   shield.health -= taken;

@@ -928,7 +928,7 @@ export function sunderForceRecipe(rand = Math.random) {
  * crunch, then rubble crumbling and stones skittering down, thinning out, and the low grumble of it settling). No
  * ring: the iron rings only on a knight (sunderRingRecipe).
  */
-export function groundSlamRecipe(rand = Math.random) {
+export function groundSlamRecipe(rand = Math.random, { weight = 1 } = {}) {
   const layers = [
     { type: 'noise', filter: 'highpass', freq: 2200, q: 0.7, attack: 0.0004, decay: 0.03, gain: 0.7 },
     { type: 'tone', wave: 'sine', freq: 92 * jitter(rand, 0.05), slideTo: 34, attack: 0.002, decay: 0.55, gain: 0.95 },
@@ -939,14 +939,16 @@ export function groundSlamRecipe(rand = Math.random) {
     // a gravelly bed under the falling stones
     { type: 'noise', filter: 'bandpass', freq: 1600, q: 0.9, sweepTo: 700, attack: 0.03, decay: 0.7, gain: 0.16, at: 0.05 },
   ];
-  const stones = 24;
+  // (a lighter blow, a Plunge's, breaks less of it: fewer stones, and the rumble under them smaller)
+  if (weight < 1) for (const layer of layers.slice(1)) { layer.gain *= weight; layer.decay *= 0.6 + 0.4 * weight; }
+  const stones = Math.round(24 * weight);
   for (let i = 0; i < stones; i += 1) {
     layers.push({
       type: 'noise', filter: 'bandpass', freq: 500 + rand() * 2600, q: 2 + rand() * 3, attack: 0.001, decay: 0.03 + rand() * 0.07,
       gain: (0.55 - i * 0.017) * (0.6 + rand() * 0.4), at: 0.05 + Math.pow(i / stones, 1.5) * 0.9 + rand() * 0.03,
     });
   }
-  return { layers, reverb: 0.45, hall: 0.25 };
+  return { layers, reverb: 0.45 * weight, hall: 0.25 * weight };
 }
 
 // the inharmonic modes of a struck bar of iron (an anvil's clang)

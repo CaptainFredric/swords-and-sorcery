@@ -92,7 +92,7 @@ const SPELL_WORDS = Object.freeze({
   },
   // the shields: no spell, but carried in the spell's place (shared/src/shield.mjs)
   heater: {
-    line: 'A shield on your sorcery arm. Whatever strikes it does not strike you. Guard raises it in front; Dash bashes with it; the spell key throws it. Crouch out of a Sprint to ride it along the ground. Broken, it is gone until your next life.',
+    line: 'A shield on your sorcery arm. Whatever strikes it does not strike you. Guard raises it in front; Dash bashes with it; the spell key throws it. Keep Jump held as you leap from a Sprint and you land riding it. Broken, it is gone until your next life.',
     facts: () => `${SHIELDS.heater.health} health · ${SHIELD_BASH.damage} bash · ${SHIELD_THROW.damage} throw · gauntlet key Sheathes it in Steel · no attacking while it is raised`,
     lore: 'The Spellblade has discovered an object that can be hit on their behalf.',
   },
@@ -112,7 +112,7 @@ const ULTIMATE_WORDS = Object.freeze({
     lore: 'Simple Sunder evidently did not account for the elements. The oversight has been corrected at considerable expense to the surrounding ground.',
   },
   sunder: {
-    line: 'Every sword strike becomes a crushing downward blow. Hits interrupt actions, split the ground, and hammer through Guard.',
+    line: 'Every sword strike becomes a crushing downward blow. Hits interrupt actions, split the ground, and hammer through Guard. Plunge onto the ground, or throw your sword into it with To the Point, and it splits all the way round.',
     facts: (u) => `${GAME.swordElevated} sword damage · double Guard impact · ${u.activeSec}s duration`,
     lore: 'Every strike is a verdict delivered from above. Guard takes the weight of two blows; hardened Steel is less impressed.',
   },

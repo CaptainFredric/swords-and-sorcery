@@ -5,6 +5,8 @@
 //   guard, balance: each can hold less. A blow caught on the guard rusts the guard most; one on the body, both.
 //   skills: spell, Dash and Technique come back more slowly, a crack at a time (the HUD's own tiles crack and flake).
 //
+//   blows: what he does with his own hands and the sword in them comes down more feebly, the more of him has gone.
+//
 //   Dash: struck this often and somehow still standing, its button breaks off, and there is no more of it in this life.
 //
 // Every part has a floor, so a rusted knight is a worse knight and never a helpless one: an ordinary blow is still
@@ -17,6 +19,7 @@ export const RUST = Object.freeze({
   guard: Object.freeze({ caught: 0.4, struck: 0.35, floor: 0.4 }),   // of the stamina paid; of the health taken
   balance: Object.freeze({ caught: 0.15, struck: 0.4, floor: 0.5 }),
   skills: Object.freeze({ caught: 0.5, slam: 1, core: 0.5, trail: 0.25, most: 3, slower: 0.15 }), // cracks; slower: a crack
+  blows: 0.35,             // the most of a blow's hurt that is lost, lacking all of it
   breaks: Object.freeze({ ability: 'dash', at: 3.5 }),  // cracks counted past the most: the button that breaks off, and when
 });
 
@@ -43,6 +46,14 @@ export function lackingIntegrity(player) {
   const r = player?.rust;
   if (!r) return 0;
   return Math.min(1, Math.max((r.worn ?? r.skills ?? 0) / RUST.breaks.at, (r.health ?? 0) / 75, (r.guard ?? 0) / 90));
+}
+
+// what is dealt with the hands and what is in them, rather than by a spell, a machine or the broken ground
+const HAND_BLOWS = new Set(['sword', 'sword_throw', 'plunge', 'gauntlet', 'shield_bash', 'shield_throw', 'shield_slide']);
+
+/** How much of its hurt a blow of this knight's still does: 1 whole, less the more integrity he is lacking. */
+export function rustedBlow(player, source = 'sword') {
+  return HAND_BLOWS.has(source) ? 1 - RUST.blows * lackingIntegrity(player) : 1;
 }
 
 /** How far gone a knight's skills are, in whole cracks to draw (0 to 3). */

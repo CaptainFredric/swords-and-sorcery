@@ -710,10 +710,10 @@ body:has(#subtitle.show) .pointer-hint { top: 56%; }
 .ability.ultimate[data-danced="gale"]:not(.active) :is(.ability-icon, em) { color: #c3e8bd; }
 .ability.ultimate.ready[data-danced="frost"] { border-color: #7cc6ea; }
 .ability.ultimate.ready[data-danced="gale"] { border-color: #9cc99a; }
-/* a button Sunder has broken clean off: the tile falls, and leaves the bare place it was fixed to, with its two rivets */
-.ability.broken-off, .touch-btn.broken-off { border-style: dashed; border-color: #6d3312aa; box-shadow: none; background: radial-gradient(circle at 14% 18%, #a4602c 0 2px, transparent 3px), radial-gradient(circle at 86% 82%, #a4602c 0 2px, transparent 3px), #140c0799; }
-.ability.broken-off > *, .touch-btn.broken-off > * { opacity: 0 !important; }
-.ability.broken-off::after, .touch-btn.broken-off::after { content: "BROKEN"; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 11px; letter-spacing: .08em; color: #d28a58; opacity: 1; background: none; border: 0; animation: none; }
-.fallen-tile { position: fixed !important; z-index: 60; margin: 0 !important; pointer-events: none; transform-origin: 12% 0; animation: tile-falls 1.4s cubic-bezier(.5, 0, .9, .6) forwards; }
-@keyframes tile-falls { 0% { transform: none; } 18% { transform: rotate(16deg); } 30% { transform: rotate(9deg); } 42% { transform: rotate(14deg); opacity: 1; } 100% { transform: translate(18px, 60vh) rotate(150deg); opacity: .2; } }
+/* a button Sunder has broken clean off: it cracks through and falls away in pieces, and there is no button any more */
+.abilities .ability.broken-off { visibility: hidden; min-width: 0; width: 0; padding-inline: 0; border-width: 0; margin-inline-end: -9px; overflow: hidden; transition: width .32s cubic-bezier(.4, 0, .2, 1) .75s, padding .32s .75s, margin .32s .75s; }
+.touch-btn.broken-off { visibility: hidden; pointer-events: none; }
+.fallen-tile { position: fixed !important; z-index: 60; margin: 0 !important; visibility: visible !important; pointer-events: none; transition: none !important; filter: drop-shadow(0 0 1px #ffb27a) drop-shadow(0 1px 1px #000); animation: tile-cracks .22s steps(3) both, tile-falls .95s cubic-bezier(.45, 0, .9, .55) var(--late) forwards; }
+@keyframes tile-cracks { 0% { transform: none; } 40% { transform: translate(calc(var(--off) * -.4), 1px); } 100% { transform: translate(var(--off), var(--drop)); } }
+@keyframes tile-falls { from { transform: translate(var(--off), var(--drop)); opacity: 1; } 75% { opacity: 1; } to { transform: translate(var(--way), 62vh) rotate(var(--turn)); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .fallen-tile { display: none; } }
