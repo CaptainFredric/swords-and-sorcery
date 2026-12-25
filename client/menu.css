@@ -1028,9 +1028,19 @@ html[data-turn] .turn-only { display: block !important; }
 }
 .credits-card { margin: 10px 0 6px; padding: 16px 14px 12px; text-align: center; border: 1px solid rgba(201, 156, 82, .35); background: radial-gradient(ellipse at 50% 0%, rgba(138, 41, 34, .28), transparent 70%), rgba(20, 17, 14, .5); }
 .credits-title { margin: 0 0 10px; font: 400 22px/1 var(--font-inscription); letter-spacing: .12em; color: #f1dfae; }
-.credits-line { margin: 6px 0; display: grid; gap: 2px; }
-.credits-line small { color: rgba(234, 220, 182, .55); font: 600 10px/1.2 var(--font-script); letter-spacing: .2em; text-transform: uppercase; }
-.credits-line b { color: var(--heraldry-brass-light); font: 400 19px/1.1 var(--font-inscription); letter-spacing: .06em; }
+/* (what was done to the left of the middle, who did it to the right: the names stand in a column, one under another) */
+.credits-line { margin: 7px 0; display: grid; grid-template-columns: 1fr 1fr; align-items: baseline; gap: 14px; }
+.credits-line small { text-align: right; font: 600 11px/1.3 var(--font-script); letter-spacing: .1em; text-transform: uppercase; }
+.credits-line b { text-align: left; color: var(--heraldry-brass-light); font: 400 19px/1.1 var(--font-inscription); letter-spacing: .06em; }
+/* (the last line's own margin is the card's foot) */
+.credits-card > .credits-line:last-child { margin-bottom: 3px; }
+@container app (max-width: 480px) {
+  .credits-line { grid-template-columns: 1fr; justify-items: center; gap: 2px; }
+}
+@container app (max-height: 500px) {
+  .credits-body .credits-card { margin-top: 10px; padding: 10px 14px 7px; }
+  .credits-line { margin: 4px 0; }
+}
 .credits-note { margin: 10px auto 0; max-width: 42ch; color: rgba(234, 220, 182, .6); font: italic 500 12px/1.4 var(--font-script); }
 .voice-entry { padding: 10px 0 11px; border-bottom: 1px solid rgba(201, 156, 82, .12); }
 .voice-entry header { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
@@ -1448,18 +1458,19 @@ body.observing .herald-toast { left: 50cqw; max-width: calc(100cqw - 40px); }
 .book-asks { color: #c1b59b; font-style: italic; }
 .book-also { margin-top: 3px; color: #b9ac91; font-size: 12px; }
 .book-also b { color: #c99c52; font-weight: 700; }
-.credits-support { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto 1fr; column-gap: 14px; margin: 12px 0; padding: 10px 12px; border: 1px solid #655038; background: rgba(78, 28, 26, .18); }
+.credits-support { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 14px; margin: 12px 0; padding: 11px 12px; border: 1px solid #655038; background: rgba(78, 28, 26, .18); }
 .credits-support h3 { grid-column: 1; margin: 0 0 4px; color: #e7c47c; font: 600 12px/1.3 var(--font-script); letter-spacing: .1em; }
-.credits-support p { grid-column: 1; align-self: start; margin: 0; color: #e6d7b2; font: 500 14px/1.4 var(--font-script); }
-.credits-support-links { grid-column: 2; grid-row: 1 / span 2; align-self: center; display: grid; gap: 8px; }
-.credits-support a { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 8px 12px; border: 1px solid #8f7348; color: #f1dfae; text-decoration: none; font: 600 14px/1.3 var(--font-script); }
+.credits-support p { grid-column: 1; margin: 0; color: #e6d7b2; font: 500 14px/1.4 var(--font-script); }
+.credits-support-links { grid-column: 2; grid-row: 1 / span 3; display: flex; gap: 8px; }
+.credits-support a { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 8px 12px; border: 1px solid #8f7348; color: #f1dfae; text-decoration: none; font: 600 14px/1.3 var(--font-script); white-space: nowrap; }
 .credits-support a:hover { background: rgba(201, 156, 82, .12); border-color: #c99c52; }
 .credits-support a:focus-visible { outline: 2px solid #e7c47c; outline-offset: 3px; }
-.credits-support small { grid-column: 1 / -1; margin-top: 6px; color: #c1b59b; font: 500 12px/1.5 var(--font-script); }
-@container app (max-width: 480px) {
-  .credits-support { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; gap: 6px; }
+.credits-support small { grid-column: 1; margin-top: 3px; color: #c1b59b; font: 500 12px/1.5 var(--font-script); }
+/* (too narrow for words and links abreast: the links under them, sharing the width) */
+@container app (max-width: 640px) {
+  .credits-support { grid-template-columns: minmax(0, 1fr); gap: 6px; }
   .credits-support h3 { margin: 0; }
-  .credits-support-links { grid-column: 1; grid-row: auto; display: flex; flex-wrap: wrap; }
+  .credits-support-links { grid-column: 1; grid-row: auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(136px, 1fr)); margin: 2px 0; }
   .credits-support small { margin: 0; }
 }
 .voice-play:focus-visible, .credits-section summary:focus-visible, .herald-archive summary:focus-visible { outline: 2px solid #e7c47c; outline-offset: 2px; }
@@ -2448,16 +2459,43 @@ body.observing .herald-toast { left: 50cqw; max-width: calc(100cqw - 40px); }
 .yard-button .yard-eye {grid-column:1;grid-row:1 / span 2;width:19px;height:19px;fill:none;stroke:#d5b574;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;}
 .yard-button span {grid-column:2;grid-row:1;}
 .yard-button small {grid-column:2;grid-row:2;}
-/* (the follow plaque beside it is a link out, in the same iron and brass) */
-.yard-follow {text-decoration:none;}
-/* (a phone either way up: both plaques side by side, clear of the banner, so neither carries spare width) */
+/* FOLLOW is a way out of the game, not one of the yard's controls: a pennant in the banner's cloth, flown over the iron
+   plaque from its right-hand edge. Above it, not beside it: the Spellblade stands to the left, and keeps his feet. */
+.yard-controls {flex-direction:column;}
+.yard-follow {isolation:isolate;grid-template-columns:auto;gap:3px;padding:7px 18px 7px 34px;border:0;background:none;box-shadow:none;color:#f6e8c4;text-decoration:none;filter:drop-shadow(0 2px 5px #0008);}
+.yard-follow::before,.yard-follow::after {content:"";display:block;position:absolute;inset:0;width:auto;height:auto;z-index:-1;transform:none;clip-path:polygon(0 0,100% 0,100% 100%,0 100%,14px 50%);}
+.yard-follow::before {background:#c99c52;transition:background .12s ease;}
+.yard-follow::after {inset:1px 1px 1px 2px;background:linear-gradient(90deg,#6d1f1b,#8d2a24 60%,#7a231e);}
+.yard-follow:hover {background:none;}
+.yard-follow:hover::before {background:#f3d794;}
+.yard-follow:hover::after {background:linear-gradient(90deg,#7d2620,#a1332b 60%,#8b2a24);}
+.yard-follow span,.yard-follow small {grid-column:1;}
+.yard-follow small {grid-row:2;color:#f0dcb4;}
+.yard-follow i {font:600 12px/1 var(--font-script);letter-spacing:0;color:#e7c47c;}
+/* (a phone either way up: a word each, and no spare width) */
 @container app (max-width:760px) or (max-height:500px) {
   .yard-button {grid-template-columns:19px auto;gap:0 6px;padding:6px 10px;}
   .yard-button .yard-eye {grid-row:1;}
   .yard-button span {letter-spacing:.08em;}
+  .yard-follow {grid-template-columns:auto;padding:6px 14px 6px 26px;}
+  .yard-observe .yard-button {grid-template-columns:auto;padding:6px 14px;}
+  .yard-observe .yard-button span {grid-column:1;}
+}
+/* (held upright there is one row under the banner: the two share its width) */
+@container app (max-width:760px) and (min-height:501px) {
+  .yard-controls {flex-direction:row;}
+}
+@container app (max-width:520px) and (min-height:501px) {
+  .yard-controls {left:12px;right:12px;justify-content:flex-end;}
+  .yard-controls > .yard-button {flex:1 1 auto;justify-content:center;}
 }
 @container app (max-width:350px) {
-  .yard-follow {display:none;}
+  .yard-controls {gap:6px;}
+  .yard-button span {letter-spacing:.03em;}
+  .yard-button.yard-follow {padding:6px 10px 6px 22px;}
+  .yard-button:not(.yard-follow) {grid-template-columns:auto;}
+  .yard-button:not(.yard-follow) .yard-eye {display:none;}
+  .yard-button:not(.yard-follow) span {grid-column:1;}
 }
 
 @container app (max-width:699px) {
