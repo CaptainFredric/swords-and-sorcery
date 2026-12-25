@@ -8,8 +8,9 @@ import { arenasForMode } from '../../shared/src/modes.mjs';
 import { BOT_SKILLS } from '../../shared/sim/botSkill.mjs';
 
 const KEY = 'ss-march';
-// (the first time through, in the order they are easiest to learn in; after that, whatever has not been seen lately)
-export const MARCH_BATTLES = Object.freeze(['BOT_DUEL', 'BREAKTHROUGH', 'SIEGE_BLADES', 'HIGH_GROUNDS', 'EDGE_OF_VICTORY', 'RESTLESS_DAY']);
+// (the first time through, a duel to learn the sword and then the machines, which nobody should have to wait for; after
+// that, whatever has not been seen lately)
+export const MARCH_BATTLES = Object.freeze(['BOT_DUEL', 'SIEGE_BLADES', 'BREAKTHROUGH', 'HIGH_GROUNDS', 'EDGE_OF_VICTORY', 'RESTLESS_DAY']);
 const REMEMBERED = 3; // battles that must pass before one kind comes round again
 const RUNGS = Object.freeze(['squire', 'knight', 'champion', 'spellblade']);
 const RISE_AFTER = 2; // won in a row at a rung
@@ -40,7 +41,9 @@ const pick = (list, random) => list[Math.min(list.length - 1, Math.floor(random(
 /** The battle that comes next: { mode, worldId, botSkill }. */
 export function nextBattle(march, random = Math.random) {
   const modes = MARCH_BATTLES.filter((mode) => !march.recent.includes(mode));
-  const mode = march.fought < MARCH_BATTLES.length ? MARCH_BATTLES[march.fought] : pick(modes, random);
+  const first = MARCH_BATTLES[march.fought];
+  // (a march begun before the order last changed may have fought that one already)
+  const mode = !first ? pick(modes, random) : march.recent.includes(first) ? modes[0] : first;
   const worlds = arenasForMode(mode);
   const elsewhere = worlds.filter((world) => world !== march.lastWorld);
   return { mode, worldId: pick(elsewhere.length ? elsewhere : worlds, random), botSkill: RUNGS[march.rung] };
