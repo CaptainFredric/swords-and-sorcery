@@ -1,5 +1,6 @@
 import { clearExpiredSession } from './sessionState.mjs';
 import { ServerClock } from './serverClock.mjs';
+import { SnapshotUnpacker } from '../../shared/src/snapshotPacking.mjs';
 
 // The game server: the page's own host (the Render server serves the client and runs the game), unless the page
 // names another. A static copy of the client (GitHub Pages) names the game server with <meta name="ss-game-server">.
@@ -10,9 +11,18 @@ export function gameServerUrl(doc = globalThis.document, loc = globalThis.locati
   return `${scheme}//${loc.host}/ws`;
 }
 
-// The server sends every snapshot as JSON that opens with its type, and each
-// one carries the whole room. One-off news (hits, mounts, kills) travels in
-// separate messages that are never skipped.
+// The same address, asking for packed snapshots (server/src/websocket.mjs). A server that knows nothing of it ignores
+// the question and sends them plain.
+function packedUrl(address) {
+  const url = new URL(address);
+  url.searchParams.set('pack', '1');
+  return url.href;
+}
+
+// The server sends every snapshot as JSON that opens with its type (packed, it
+// is the only binary message there is), and each one carries the whole room.
+// One-off news (hits, mounts, kills) travels in separate messages that are
+// never skipped.
 const SNAPSHOT_PREFIX = '{"type":"snapshot"';
 
 // Run `run` as its own task, after the messages already queued for the page.
@@ -43,6 +53,8 @@ export class GameSocket {
     this.snapshotReceivedAt = 0;
     // Snapshots the page was too busy to handle before a newer one arrived.
     this.staleSnapshotsSkipped = 0;
+    // Whether to ask for packed snapshots: until one cannot be read, and then plain ones do for the rest of the visit.
+    this.packing = true;
     this.serverClock = new ServerClock();
     this.pingMs = 0;
     this.intentionalClose = false;
@@ -66,7 +78,9 @@ export class GameSocket {
     if (this.ws?.readyState === WebSocket.OPEN) return;
     if (this.connectPromise) return this.connectPromise;
     this.intentionalClose = false;
-    const ws = new WebSocket(gameServerUrl());
+    const ws = new WebSocket(this.packing ? packedUrl(gameServerUrl()) : gameServerUrl());
+    ws.binaryType = 'arraybuffer';
+    const unpacker = new SnapshotUnpacker();
     this.ws = ws;
     this.connectPromise = (async () => {
       let timer = null;
@@ -86,7 +100,7 @@ export class GameSocket {
           try { ws.close(); } catch {}
           return;
         }
-        ws.addEventListener('message', (event) => this.#message(event));
+        ws.addEventListener('message', (event) => this.#message(event, ws, unpacker));
         ws.addEventListener('close', () => this.#closed());
         this.profileReady = false;
         let guestToken = null;
@@ -107,11 +121,23 @@ export class GameSocket {
   // frame) would otherwise work through each old snapshot in turn, and the
   // lag grows for as long as it stays behind: 44 s in one CI run. Keep only
   // the newest snapshot and handle it once the queued messages are read.
-  #message(event) {
+  // (a packed one is unpacked at once all the same, as the next is told as its
+  // difference from it: about a hundredth of the work of handling it)
+  #message(event, ws, unpacker) {
     const receivedAt = performance.now();
-    if (typeof event.data === 'string' && event.data.startsWith(SNAPSHOT_PREFIX)) {
+    let data = event.data;
+    const packed = typeof data !== 'string';
+    if (packed) {
+      try { data = unpacker.unpack(data); } catch (error) {
+        console.warn('A packed snapshot could not be read; asking for plain ones.', error);
+        this.packing = false;
+        ws.close(); // (closed like a dropped connection: the match is resumed)
+        return;
+      }
+    }
+    if (packed || data.startsWith(SNAPSHOT_PREFIX)) {
       if (this.#pendingSnapshot) this.staleSnapshotsSkipped++;
-      this.#pendingSnapshot = { data: event.data, receivedAt };
+      this.#pendingSnapshot = { data, receivedAt };
       if (!this.#snapshotFlushQueued) {
         this.#snapshotFlushQueued = true;
         (this.#postSnapshotFlush ??= taskPoster(() => {
@@ -123,14 +149,14 @@ export class GameSocket {
     }
     // Everything else keeps its place after the snapshots sent before it.
     this.#flushSnapshot();
-    this.#handle(event.data, receivedAt);
+    this.#handle(data, receivedAt);
   }
 
   #flushSnapshot() {
     const pending = this.#pendingSnapshot;
     if (!pending) return;
     this.#pendingSnapshot = null;
-    this.#handle(pending.data, pending.receivedAt);
+    this.#handle(typeof pending.data === 'string' ? pending.data : new TextDecoder().decode(pending.data), pending.receivedAt);
   }
 
   #handle(data, receivedAt) {

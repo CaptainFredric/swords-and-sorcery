@@ -69,24 +69,29 @@ slowest thing a phone does, and Smooth halves the draw calls, but only a real de
 
 ## Online
 
-The server sends a snapshot 30 times a second. Until December 24 it went as plain JSON; now browsers that offer the
-standard WebSocket compression (all current ones) get it compressed against the snapshot before it
-(`server/src/websocket.mjs`, `SnapshotStream`), made once a tick for the whole room. The client is unchanged.
+The server sends a snapshot 30 times a second. Until December 24 it went as plain JSON; now a client that connects with
+`/ws?pack=1` gets each as its difference from the one before (`server/src/websocket.mjs`, `SnapshotStream`), made once
+a tick for the whole room, and unpacks it itself (`shared/src/snapshotPacking.mjs`, used by
+`client/network/GameSocket.mjs`). A client that does not ask, such as an older itch.io build, gets plain JSON as before.
+If a page ever fails to read one, it reconnects and asks for plain ones.
+
+The standard WebSocket compression came first and worked locally, but Render's proxy strips
+`Sec-WebSocket-Extensions` from the connection, so nothing was compressed there. A binary message is left alone.
 
 Measured on a real local server, December 24, per person playing:
 
-| Match | Plain | Compressed | Less by |
-| --- | --- | --- | --- |
-| Duel, two people | 160 KB/s | 6 KB/s | 96% |
-| Siege Blades 1v1 | 373 KB/s | 12 KB/s | 97% |
-| High Grounds, one person and five bots | 498 KB/s | 17 KB/s | 97% |
-| Siege Blades 3v3, one person and five bots | 1,205 KB/s | 104 KB/s | 91% |
+| Match | Plain | Packed | Less by | Unpacking a snapshot |
+| --- | --- | --- | --- | --- |
+| Duel, two people | 160 KB/s | 6 KB/s | 96% | 0.05 ms |
+| Siege Blades 1v1 | 374 KB/s | 13 KB/s | 96% | 0.09 ms |
+| High Grounds, one person and five bots | 500 KB/s | 17 KB/s | 97% | 0.12 ms |
+| Siege Blades 3v3, one person and five bots | 1,229 KB/s | 63 KB/s | 95% | 0.24 ms |
 
-A Siege Blades 3v3 snapshot is about 40 KB, and deflate looks back only 32, so it shrinks by less than the others.
-Under 32 KB it would shrink like them. A duel's server work rises by about a fifth (5.6% to 6.8% of one core here).
+Deflate looks back only 32 KB and a Siege Blades 3v3 snapshot is about 40, so a snapshot is packed in pieces of 16 KB,
+each against the same place in the one before. Packing took about 2% of one core here (High Grounds: 7.7% to 9.9%).
 
-`/health` shows what the snapshots would have cost and what they did (`traffic`), and how many connections agreed to
-compression. `WS_COMPRESSION=off` in the server's environment turns it off.
+`/health` shows what the snapshots would have cost and what they did (`traffic`), and how many connections take them
+packed. `SNAPSHOT_PACKING=off` in the server's environment turns it off.
 
 A Vortex adds about sixteen events a second; if it feels late only online, it is latency (the host's word arriving).
 

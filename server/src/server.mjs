@@ -145,7 +145,7 @@ export function createGameServer({ port = Number(process.env.PORT || 3001), host
         // (since the server started: what the snapshots would have cost as plain text, and what they did)
         snapshotRawBytes: sum(session => session.peer.snapshotRawBytes) + departed.rawBytes,
         snapshotSentBytes: sum(session => session.peer.snapshotSentBytes) + departed.sentBytes,
-        connections: sessions.size, compressedConnections: sum(session => session.peer.deflate ? 1 : 0),
+        connections: sessions.size, compressedConnections: sum(session => session.peer.packs ? 1 : 0),
       } }));
       return;
     }
@@ -668,7 +668,7 @@ export function createGameServer({ port = Number(process.env.PORT || 3001), host
   server.on('upgrade', (req, socket) => {
     const url = new URL(req.url || '/', 'http://localhost');
     if (url.pathname !== '/ws') { socket.destroy(); return; }
-    const peer = acceptWebSocket(req, socket);
+    const peer = acceptWebSocket(req, socket, { packs: url.searchParams.get('pack') === '1' && process.env.SNAPSHOT_PACKING !== 'off' });
     if (!peer) return;
     const session = { id: crypto.randomUUID(), peer, roomCode: null, playerId: null, spell: DEFAULT_SPELL, technique:'rigid_riposte', messageWindowStartedAt: now(), messageCount: 0 };
     sessions.add(session);
