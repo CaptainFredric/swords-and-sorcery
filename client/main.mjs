@@ -95,7 +95,7 @@ const howPanel = $('#how-panel');
 const endScreen = $('#end-screen');
 // what he says of a lost match, written out on the defeat screen itself (the arena's HUD, and its subtitle, are put away
 // as the screen comes up): beat by beat as he says it, never a word before it is said (Settings: Subtitles)
-const endCaption = new MenuCaption(endScreen.querySelector('.end-standard') ?? endScreen, { place: 'end-caption' });
+const endCaption = new MenuCaption($('#end-screen .end-standard'), { place: 'end-caption' });
 
 // --- the front door's two forms (menuPresentation.mjs): the banner up, or drawn aside so the yard has the screen ---
 // (only ever a way of showing the same front door: the Spellblade's round goes on exactly as it was either way)
