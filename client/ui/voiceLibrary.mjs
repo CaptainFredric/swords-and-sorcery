@@ -8,6 +8,8 @@ export const CREDITS = Object.freeze({
   title: 'STABBORN',
   lines: Object.freeze([
     Object.freeze({ role: 'Created and designed by', name: 'CaptainFredric' }),
+    Object.freeze({ role: 'Dialogue and stories by', name: 'CaptainFredric' }),
+    Object.freeze({ role: 'Kill feed by', name: 'CaptainFredric' }),
     Object.freeze({ role: 'The Spellblade: performed by', name: 'CaptainFredric' }),
   ]),
 });

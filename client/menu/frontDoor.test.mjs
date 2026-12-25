@@ -82,6 +82,10 @@ test('the yard\'s controls: WATCH THE YARD on the front door, SHOW MENU in the y
   // (an eye glyph may lead the label, hidden from assistive technology)
   assert.match(menu, /data-yard-watch[^>]*>(?:<svg class="yard-eye"[^>]*aria-hidden="true">[\s\S]*?<\/svg>)?<span>WATCH THE YARD<\/span>/);
   assert.match(menu, /<div class="yard-observe" data-yard-observe hidden>/);
+  // the follow pennant comes before it (over it, or on an upright phone to its left) and goes with it when the banner is drawn aside
+  assert.match(menu, /<a class="yard-button yard-follow" data-yard-follow href="https:\/\/captainfredric\.itch\.io\/swords-and-sorcery" target="_blank" rel="noopener noreferrer"/);
+  assert.ok(menu.indexOf('data-yard-follow') < menu.indexOf('data-yard-watch'));
+  assert.match(main, /yardWatch\.hidden = observing;\n\s+yardFollow\.hidden = observing;/);
   assert.match(menu, /data-yard-show><span>SHOW MENU<\/span>/);
   // the yard's sound and subtitles are the Settings' own switches, not a sound of its own
   assert.match(menu, /data-toggle-sound/);
