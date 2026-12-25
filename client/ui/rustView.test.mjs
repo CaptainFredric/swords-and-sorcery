@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TILE_PIECES } from './rustView.mjs';
+import { TILE_PIECES, cracksOn, glassCracks } from './rustView.mjs';
 import { resolveSpellbladeState } from '../game/spellbladePose.mjs';
 import { resolveSpellbladeAnimationPlan } from '../game/spellbladeAnimationPlan.mjs';
 import { canPresentLocalAction } from '../game/localActionPresentation.mjs';
@@ -28,4 +28,23 @@ test('coming down on my sword, only a Dash is mine to begin', () => {
   assert.equal(canPresentLocalAction('guard', auth, local, 10.1), false);
   assert.equal(canPresentLocalAction('dash', auth, local, 10.1), true);
   assert.equal(canPresentLocalAction('attack', base, { dashReadyAt: 0, plungeHandsUntil: 10.4 }, 10.3), false);
+});
+
+test('the glass cracks in from its edges a little at a time, and never as far as where he is looking', () => {
+  const cracks = glassCracks();
+  assert.ok(cracks.length >= 6);
+  for (let i = 1; i < cracks.length; i += 1) assert.ok(cracks[i].at > cracks[i - 1].at);
+  for (const { lines, shards } of cracks) {
+    assert.ok(shards.length > 4 && shards.some((s) => s.gone));
+    for (const [x, y] of lines.flat()) assert.ok(((x - 800) / 420) ** 2 + ((y - 440) / 230) ** 2 > 1, `${x},${y} is in the middle of the view`);
+  }
+  assert.deepEqual(cracks, glassCracks(), 'the same glass every time');
+});
+
+test('the Technique\'s tile hangs by a thread once it is next to go', () => {
+  const player = (worn) => ({ rust: { health: 0, guard: 0, balance: 0, skills: Math.min(3, worn), worn } });
+  assert.equal(cracksOn(player(2), 'technique'), 2);
+  assert.equal(cracksOn(player(4), 'technique'), 3);
+  assert.equal(cracksOn(player(5.5), 'technique'), 4);
+  assert.equal(cracksOn(player(5.5), 'spell'), 3);
 });

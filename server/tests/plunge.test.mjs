@@ -92,7 +92,7 @@ test('lacking integrity, his own blows are the feebler for it, and his spells ar
   const d = duel({ up: 0 }); const hit = (source) => { d.b.health = 100; applyDamage(d.room, 'a', 'b', 30, source, d.now()); return 100 - d.b.health; };
   assert.equal(hit('sword'), 30); rust(d.a, { taken: 20, part: 'slam' }); const once = hit('sword'); assert.ok(once < 30 && once > 22);
   for (let i = 0; i < 6; i += 1) rust(d.a, { taken: 20, part: 'slam' });
-  assert.equal(lackingIntegrity(d.a), 1); assert.equal(hit('sword'), Math.round(30 * rustedBlow(d.a))); assert.ok(hit('sword') >= 19); assert.ok(hit('gauntlet') < 30); assert.equal(hit('fireball'), 30);
+  assert.equal(lackingIntegrity(d.a), 1); assert.equal(hit('sword'), Math.round(30 * rustedBlow(d.a))); assert.ok(hit('sword') >= 12); assert.ok(hit('gauntlet') < 30); assert.equal(hit('fireball'), 30);
 });
 
 // the slide, off a held Jump (movement.mjs)

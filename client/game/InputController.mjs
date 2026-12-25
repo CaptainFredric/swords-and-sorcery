@@ -480,7 +480,8 @@ export class InputController {
   turn(yawDelta, pitchDelta) {
     if (!this.enabled) return;
     if (this.allowAction?.('look', false) === false) { this.mouseLookBlocked = true; return; }
-    const gain=(this.mountedRam?this.look.ram:1)*this.aimGain;
+    // (lacking integrity, he comes round more slowly: rust.mjs)
+    const gain=(this.mountedRam?this.look.ram:1)*this.aimGain/(this.heavy??1);
     this.yaw += yawDelta*gain;
     // Full Lightning grants free LOOK (including directly overhead) with
     // or without Gale. Only Gale makes the TELEPORT itself vertical. During

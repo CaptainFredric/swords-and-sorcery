@@ -10,6 +10,9 @@ import { MELEE_CONTACT, SWORD_CHAIN, SWORD_STRIKE_TIMES, nextChainStep, nextChai
 // the heavy third strike lands, and a new chain may start this much later (fpSlash COMBO_CYCLE: 1.8 + 0.28)
 export const CHAIN_CYCLE = SWORD_STRIKE_TIMES[SWORD_STRIKE_TIMES.length - 1] + SWORD_CHAIN.restart;
 
+/** How far into its own clock (SWORD_STRIKE_TIMES) a chain is at `now`: a slower one is less far on. */
+export const chainAge = (chain, now) => (now - chain.startedAt) / (chain.pace ?? 1);
+
 export class LocalSwordChain {
   constructor() {
     this.held = false;
@@ -22,6 +25,8 @@ export class LocalSwordChain {
     // the chain before ({ variant, restartAt }), however it ended: the next takes the other form (SWORD_CHAINS), by the
     // server's own rule (nextChainVariant)
     this.run = null;
+    // how many times as long a chain takes him (lacking integrity: rust.mjs), settled as each begins
+    this.pace = 1;
   }
 
   /** Whether a chain is under way (the arms are in the combo). */
@@ -67,7 +72,7 @@ export class LocalSwordChain {
     if (!chain) return false;
     if (chain.landed < chain.committed) return true;
     const last = chain.landed - 1;
-    return last >= 0 && now - chain.startedAt < SWORD_STRIKE_TIMES[last] + MELEE_CONTACT.follow;
+    return last >= 0 && chainAge(chain, now) < SWORD_STRIKE_TIMES[last] + MELEE_CONTACT.follow;
   }
 
   /**
@@ -91,7 +96,7 @@ export class LocalSwordChain {
     }
     const chain = this.chain;
     if (!chain) return null;
-    const elapsed = now - chain.startedAt;
+    const elapsed = chainAge(chain, now);
     for (;;) {
       const next = nextChainStep(chain, elapsed);
       if (!next) break;
@@ -103,7 +108,7 @@ export class LocalSwordChain {
       } else {
         // let go: the swing under way has played out (and the next could not have begun sooner than now)
         this.chain = null;
-        this.restartAt = Math.max(this.restartAt, chain.startedAt + next.at);
+        this.restartAt = Math.max(this.restartAt, chain.startedAt + chain.pace * next.at);
         this.run = { variant: chain.variant, restartAt: this.restartAt };
         return null;
       }
@@ -111,7 +116,7 @@ export class LocalSwordChain {
     if (chain.landed >= SWORD_STRIKE_TIMES.length && elapsed >= CHAIN_CYCLE) {
       // the heavy strike's recovery is over: straight on into the next chain, or back to rest
       this.chain = null;
-      this.restartAt = chain.startedAt + CHAIN_CYCLE;
+      this.restartAt = chain.startedAt + chain.pace * CHAIN_CYCLE;
       this.run = { variant: chain.variant, restartAt: this.restartAt };
       if (this.held || this.queued) {
         this.#start(this.restartAt);
@@ -123,7 +128,7 @@ export class LocalSwordChain {
   }
 
   #start(at) {
-    this.chain = { startedAt: at, committed: 1, landed: 0, variant: this.form ?? (this.plain ? 0 : nextChainVariant(this.run, at)) };
+    this.chain = { startedAt: at, pace: this.pace, committed: 1, landed: 0, variant: this.form ?? (this.plain ? 0 : nextChainVariant(this.run, at)) };
     this.run = null;
     this.queued = false;
   }
@@ -136,12 +141,12 @@ export class LocalSwordChain {
 
 // when a chain broken off at `now` would have begun its next strike (-Infinity if none of its strikes went live)
 function nextStrikeDue(chain, now) {
-  const elapsed = now - chain.startedAt;
+  const elapsed = chainAge(chain, now);
   let spent = chain.landed;
   for (let i = chain.landed; i < chain.committed; i += 1) {
     if (elapsed >= SWORD_STRIKE_TIMES[i] - strikeSpan(strikeKind(chain.variant ?? 0, i)).early) spent = i + 1;
   }
   if (spent <= 0) return -Infinity;
   const begin = SWORD_CHAIN.starts[spent];
-  return chain.startedAt + (Number.isFinite(begin) ? begin : CHAIN_CYCLE);
+  return chain.startedAt + (chain.pace ?? 1) * (Number.isFinite(begin) ? begin : CHAIN_CYCLE);
 }

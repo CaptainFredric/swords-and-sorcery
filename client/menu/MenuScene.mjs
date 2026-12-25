@@ -1018,7 +1018,7 @@ export class MenuScene {
     this.reaction=null;
     if (this.performs(id)) {
       this.lastArmoryPoseAt = null;
-      this.showcase.start(id, this.#showcaseView(), { element: balletElement(this.equippedSpell?.()) });
+      this.showcase.start(id, this.#showcaseView(), { element: this.equippedDance?.() ?? balletElement(this.equippedSpell?.()) });
       return;
     }
     this.armoryPreview = { id, started: this.clock, lean, from:this.clock-(this.lastArmoryPoseAt??-10)<.1 ? this.lastArmoryPose : null };

@@ -11,6 +11,7 @@ import { RoomManager } from '../../shared/sim/RoomManager.mjs';
 import { applyRoomCommand, serializeLobby, serializeSnapshot } from '../../shared/sim/wire.mjs';
 import { DEFAULT_SPELL, isSpell } from '../../shared/src/spells.mjs';
 import { GAME_MODES, arenaForMode } from '../../shared/src/modes.mjs';
+import { normalizeBallet } from '../../shared/src/ballet.mjs';
 import { normalizePreparedSpells, DEFAULT_PREPARED_SPELLS } from '../../shared/src/preparedSpells.mjs';
 import { DEFAULT_ULTIMATE, isUltimate } from '../../shared/src/ultimates.mjs';
 import { clothChoice } from '../../shared/src/cosmetics.mjs';
@@ -87,6 +88,7 @@ export class LocalHost {
     this.spell = DEFAULT_SPELL;
     // (not `technique`: that is the command below, and an own field of that name would hide it)
     this.techniqueId = 'rigid_riposte';
+    this.ballet = 'spell';
     this.preparedSpells = [...DEFAULT_PREPARED_SPELLS];
     // (the ultimate carried: named apart from ultimate(), the key's command)
     this.ultimateId = DEFAULT_ULTIMATE;
@@ -210,7 +212,7 @@ export class LocalHost {
         if (cached) this.setProfile({ ...cached, ...(worn?.equipped && { equipped: worn.equipped }), ...(worn?.emblem && { emblem: worn.emblem }) });
       } catch {}
     }
-    const player = room.addPlayer({ id: randomId(), token: randomId(), name: String(name || 'Spellblade').slice(0, 18), spell: this.spell, ultimate: this.ultimateId, technique: this.techniqueId, preparedSpells: this.preparedSpells, siegeLoadout:this.siegeLoadout, team }, time);
+    const player = room.addPlayer({ id: randomId(), token: randomId(), name: String(name || 'Spellblade').slice(0, 18), spell: this.spell, ultimate: this.ultimateId, technique: this.techniqueId, ballet: this.ballet, preparedSpells: this.preparedSpells, siegeLoadout:this.siegeLoadout, team }, time);
     player.cloth = this.cloth;
     player.emblem = this.emblem || this.profile?.emblem || DEFAULT_EMBLEM;
     player.emblems = this.emblems?.length ? [...this.emblems] : (this.profile?.emblems ? [...this.profile.emblems] : []);
@@ -874,9 +876,10 @@ export class LocalHost {
     this.#deliver({ type: 'left' });
   }
 
-  loadout(spell, ultimate = this.ultimateId, preparedSpells = this.preparedSpells, siegeLoadout = this.siegeLoadout, technique = this.techniqueId) {
+  loadout(spell, ultimate = this.ultimateId, preparedSpells = this.preparedSpells, siegeLoadout = this.siegeLoadout, technique = this.techniqueId, ballet = this.ballet) {
     this.spell = isSpell(spell) ? spell : DEFAULT_SPELL;
     this.techniqueId = normalizeSwordTechnique(technique);
+    this.ballet = normalizeBallet(ballet);
     this.ultimateId = isUltimate(ultimate) ? ultimate : DEFAULT_ULTIMATE;
     this.preparedSpells = normalizePreparedSpells(this.spell, preparedSpells);
     this.siegeLoadout=normalizeSiegeLoadout(siegeLoadout);
@@ -888,11 +891,13 @@ export class LocalHost {
     if (!player) return;
     player.startingSpell = this.spell;
     player.startingTechnique = this.techniqueId;
+    player.startingBallet = this.ballet;
     player.startingPreparedSpells = [...this.preparedSpells];
     player.startingUltimate = this.ultimateId;
     if (this.room?.state !== 'PLAYING') {
       player.spell = this.spell;
       player.technique = this.techniqueId;
+      player.ballet = this.ballet;
       player.preparedSpells = [...this.preparedSpells];
       player.ultimate = this.ultimateId;
       player.spellReadyAt = player.spellReadyById?.[this.spell] ?? -Infinity;

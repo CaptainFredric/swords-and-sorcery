@@ -3,7 +3,8 @@
 // it is near the eye, so whoever is fighting in it stays plain to see.
 import * as THREE from 'three';
 import { LAID_OVER, raw } from '../worlds/fireKit.mjs';
-import { BALLET, balletWind } from '../../shared/src/ballet.mjs';
+import { BALLET, balletWind, tornadoPower } from '../../shared/src/ballet.mjs';
+import { ULTIMATES } from '../../shared/src/ultimates.mjs';
 import { Blast, Motes } from './elementKit.mjs';
 
 
@@ -128,7 +129,7 @@ export class BalletWinds {
       const spot = where(p.id); if (!spot) continue;
       let f = this.fields.get(p.id);
       if (!f) this.fields.set(p.id, f = { air: windRound(this.scene), fade: 0, radius: 1, turned: 0, wound: 0, at: { ...spot } });
-      f.want = 1; f.goal = balletWind(s.emphasis).radius; f.at = { x: spot.x, y: spot.y, z: spot.z };
+      f.full = tornadoPower(ULTIMATES.vortex.activeSec - (s.until - now), ULTIMATES.vortex.activeSec); f.want = 1; f.goal = balletWind(s.emphasis).radius; f.at = { x: spot.x, y: spot.y, z: spot.z };
     }
     for (const [id, f] of this.fields) {
       f.fade += (f.want - f.fade) * (1 - Math.exp(-dt * (f.want ? 7 : 5))); f.radius += (f.goal - f.radius) * (1 - Math.exp(-dt * 9));
@@ -136,7 +137,7 @@ export class BalletWinds {
       const drawnIn = 1 - (f.radius - BALLET.gale.tight) / (BALLET.gale.radius - BALLET.gale.tight);
       f.drawnIn = drawnIn; f.wound = drawnIn > 0.9 ? Math.min(BALLET.gale.spring.windSec, f.wound + dt) : drawnIn < 0.6 ? 0 : f.wound; f.turned += dt * (1 + drawnIn);
       const wound = f.wound / BALLET.gale.spring.windSec;
-      f.air.set({ ...f.at, radius: f.radius, height: 1.5 + 1.1 * drawnIn + 0.5 * wound, fade: f.fade, level: 0.85 + 0.45 * drawnIn + 0.5 * wound, dt: dt * (1 + drawnIn + 0.8 * wound) });
+      f.air.set({ ...f.at, radius: f.radius, height: (1.5 + 1.1 * drawnIn + 0.5 * wound) * (0.4 + 0.9 * f.full), fade: f.fade, level: (0.85 + 0.45 * drawnIn + 0.5 * wound) * (0.55 + 0.6 * f.full), dt: dt * (0.6 + 0.7 * f.full) * (1 + drawnIn + 0.8 * wound) });
       streaks(this.motes, f, this.time, this.eye);
     }
     this.motes.end(); this.motes.mesh.visible = this.motes.count > 0;

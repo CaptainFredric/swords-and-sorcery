@@ -9,6 +9,7 @@
 // Two of each: from rest and back to it, and from the angled Guard and back to that. Between, they are the same.
 // View space: +x right, +y up, -z ahead. Pure.
 import { CHIVALRY_CHAIN, ELEMENTAL_SLASH, MELEE_CONTACT, STAB, SWORD_STRIKE_TIMES } from '../../shared/src/combat.mjs';
+import { chainAge } from './localSwordChain.mjs';
 import { CHIVALRY_CYCLE, SPIN_TURN_ARMS, chivalryTurnDegrees } from './chivalryChain.mjs';
 import { REST_ARM, blendPoses, createSwordPath } from './fpSlash.mjs';
 import { FP_RIPOSTE } from './fpTechniques.mjs';
@@ -122,12 +123,12 @@ export class ChivalryArms {
       if (this.swing?.startedAt !== chain.startedAt) {
         const previous = this.swing ? this.#at(now, guard) : before;
         // (straight on from the last chain's spin: one path through both, and nothing to hand over)
-        const on = this.again > 0.98 && this.swing?.endedAt === null && Math.abs(chain.startedAt - this.swing.startedAt - CHIVALRY_CYCLE) < 0.05;
+        const on = this.again > 0.98 && this.swing?.endedAt === null && Math.abs(chain.startedAt - this.swing.startedAt - (chain.pace ?? 1) * CHIVALRY_CYCLE) < 0.05;
         this.handover = previous && !on ? { at: now, swing: this.swing, pose: previous } : null;
         this.again = on ? 1 : 0;
         this.swing = { startedAt: chain.startedAt, endedAt: null, since: 0, fadeIn: !previous };
       }
-      this.swing.since = Math.max(0, shownAt - chain.startedAt);
+      this.swing.since = Math.max(0, chainAge(chain, shownAt));
       // (whether the spin goes on into another stab: as the button is, known at the contact and eased over if it changes)
       const { since } = this.swing, want = held ? 1 : 0;
       if (since > AGAIN_TO && since <= AGAIN_FROM + 0.03) this.again = since > AGAIN_FROM ? want : 0;

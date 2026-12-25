@@ -27,6 +27,7 @@ import { airborneLegFlex, crouchPose, guardTurns, landingStrength, lookTurns, pr
 import { gaitFootfall, inSiegeMachine, plannedGait } from './sound/footsteps.mjs';
 import { STEEL_RIPPLE, createSteelSheen } from './steelSheen.mjs';
 import { KnightIntegrity } from './rustWear.mjs';
+import { RustedToDust } from './rustedToDust.mjs';
 import { lackingIntegrity } from '../../shared/src/rust.mjs';
 import { joinPlates } from './knightDraws.mjs';
 import { PLUNGE } from '../../shared/src/plunge.mjs';
@@ -656,7 +657,7 @@ export class RemotePlayers {
   /** The bone of a knight's head as he is drawn now (null while only a stand-in is). */
   headOf(id) { return this.#shellOf(id)?.visualInstance?.animator?.bones?.get('head') ?? null; }
 
-  /** His Sundering blade met something: the iron on it starts (sunderBlade.mjs). */
+  /** His Sundering blade met something: it rings with it (sunderBlade.mjs). */
   sunderStruck(id, force) { this.#shellOf(id)?.sunderBlade?.kick(force); }
 
   /** A gust of wind across a knight (a Gale): their cloth is flung the way it blows. */
@@ -903,6 +904,7 @@ export class RemotePlayers {
         shell.whirlBlade?.reset();
         shell.chivalryBlade?.reset();
         shell.cutTrail?.reset();
+        shell.integrity?.tidy(); shell.dust?.clear();
       }
       shell.root.visible = false;
       return;
@@ -924,6 +926,19 @@ export class RemotePlayers {
     seatInMachine(shell, player);
     this.#pose(null, shell, { ...player, position: at.position, velocity: at.velocity ?? player.velocity, yaw: at.yaw ?? player.yaw }, serverNow, nowMs, dt);
     shell.root.visible = true;
+  }
+
+  // rusted through and blown away (rustedToDust.mjs): the wind goes the way the blow that did it was going
+  #dust(shell, age, pb) {
+    if (shell.dustOf !== shell.visualInstance) { shell.dust?.dispose(); shell.dust = new RustedToDust(shell.visualInstance.root, shell.steelSheen.dust, shell.integrity.sword); shell.dustOf = shell.visualInstance; }
+    if (age === null) { if (shell.integrity.shown > 0.004) { if (shell.dust.active) shell.dust.clear(); shell.dust.ready(); } else shell.dust.clear(); return; }
+    let wind = null;
+    if (!shell.dust.active) {
+      const by = pb.defeatedBy && (this.latestSnapshot?.players ?? []).find((p) => p.id === pb.defeatedBy)?.position;
+      wind = by ? { x: pb.position.x - by.x, z: pb.position.z - by.z } : { x: 0.8, z: 0.6 };
+      this.onDust?.(shell.root.position, wind);
+    }
+    shell.dust.set(age, { wind, scene: this.scene });
   }
 
   // a knight's shell by id (my own body under my id too)
@@ -1096,6 +1111,8 @@ export class RemotePlayers {
     const staggeredAsleep = Boolean(pb.restlessAsleep) && (finale?.kind !== 'sundown' || finaleElapsed >= sleepOffset);
     if (staggeredAsleep && !Number.isFinite(d.restlessSleepAt)) d.restlessSleepAt = serverNow;
     if (!staggeredAsleep) d.restlessSleepAt = null;
+    // lacking integrity, his chain is slower: it is shown by its own clock (and known by when it truly began)
+    if (pb.attackPace > 1 && Number.isFinite(pb.attackStartedAt)) pb = { ...pb, attackKey: pb.attackStartedAt, attackStartedAt: serverNow - (serverNow - pb.attackStartedAt) / pb.attackPace };
     if (pb.plunge) { const ground = this.groundAt?.(pb.position.x, pb.position.z, pb.position.y); if (Number.isFinite(ground)) pb = { ...pb, plungeDue: (pb.position.y - ground) / PLUNGE.fall }; }
     let state = staggeredAsleep ? 'restless-sleep' : resolveSpellbladeState(pb, serverNow, d.castPoseUntil, d.castPoseStartAt);
     // a Blister Ballet turns the whole knight: one gathering turn as it is lit, then round with its blade
@@ -1151,7 +1168,7 @@ export class RemotePlayers {
     let flagFoe = null;
     if (state === 'dead') {
       const deathAt = Number.isFinite(pb.deathAt) ? pb.deathAt : Number.isFinite(pb.respawnAt) ? pb.respawnAt - 3 : null;
-      if (deathAt !== null && !pb.deathByFire && whiteFlagDefeat(pb, deathAt)) {
+      if (deathAt !== null && !pb.deathByFire && !pb.deathByRust && whiteFlagDefeat(pb, deathAt)) {
         flagFoe = whiteFlagFoe(pb, this.latestSnapshot?.players, serverNow);
         // (turned smoothly, from wherever he faced as he fell, along the shorter way round)
         // (on the server's clock, like the rest of his pose: a stepped or slowed yard turns him at the same rate)
@@ -1347,7 +1364,7 @@ export class RemotePlayers {
     const cutting = free && !body?.tuck && pb.grounded === false && (state === 'attack' || Boolean(pb.attackActive));
     if (cutting) {
       // (which leg leads goes over with each cut, and how far apart is this cut's own)
-      const strike = Math.max(1, pb.attackCommitted ?? 1), draw = drawn(`air:${pb.id}:${pb.attackStartedAt}:${strike}`);
+      const strike = Math.max(1, pb.attackCommitted ?? 1), draw = drawn(`air:${pb.id}:${pb.attackKey ?? pb.attackStartedAt}:${strike}`);
       d.airLeads = ((strike + (pb.attackVariant ?? 0)) % 2 ? 1 : -1);
       d.airLoose = draw;
     }
@@ -1433,14 +1450,15 @@ export class RemotePlayers {
         shell.steelSheen = createSteelSheen(shell.visualInstance, { ready: true });
         shell.steelSheenOf = shell.visualInstance;
         shell.integrity?.dispose();
-        shell.integrity = new KnightIntegrity(shell.visualInstance.root, shell.steelSheen);
+        shell.integrity = new KnightIntegrity(shell.visualInstance.root, shell.steelSheen, { falls: true, floorAt: (x, z, y) => this.groundAt?.(x, z, y) });
       }
       // (its glint runs from the gauntlet as it is called, and again as a ram lands: the plate flashing with the blow)
       const flashed = Number.isFinite(d.steelFlashAt) && serverNow - d.steelFlashAt < STEEL_RIPPLE.seconds ? serverNow - d.steelFlashAt : null;
       shell.steelSheen.set(steel, flashed ?? (pb.steel ? serverNow - pb.steel.calledAt : null));
       // rusted by Sunder: cracked and flaking, plate and blade
       shell.integrity.set(lackingIntegrity(pb), dt);
-      // Sundering: the ember heat in that knight's steel (sunderBlade.mjs)
+      this.#dust(shell, state === 'dead' && pb.deathByRust ? serverNow - pb.deathAt : null, pb);
+      // Sundering: the weight in that knight's sword (sunderBlade.mjs)
       const sunder = pb.ultimateState?.id === 'sunder' && pb.ultimateState.phase === 'active' && serverNow < (pb.ultimateState.until ?? 0);
       if (sunder || shell.sunderBlade) {
         if (shell.sunderBladeOf !== shell.visualInstance) {

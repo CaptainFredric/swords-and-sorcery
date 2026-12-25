@@ -365,6 +365,7 @@ let renown = null;
 try {
   menuScene = new MenuScene(menuSpellblade, { onReady: () => setTimeout(liftVeil, 250), sound, voice, banner: $('#menu .banner-panel'), armoryScreen: $('#armory-menu') });
   menuScene.equippedSpell = () => settings.get('loadout.spell');
+  menuScene.equippedDance = () => danceNow().element;
   menuScene.armoryChosen = () => Boolean(armoryLocation.inspectorOpen);
   menuScene.setTourAllowed(tourAllowed());
   menuScene.siegeWorkshop.onPreviewChange=skill=>updateSiegePreviewUI(skill);
@@ -2570,7 +2571,7 @@ hud.siegeSkillSelections = () => siegeSelections();
 hud.onSiegeSkillPicked = (slot, skill) => keepSiegeSkill(slot, skill);
 const siegeSelections=()=>({biBye:settings.get('loadout.bibyeSkill'),soFist:settings.get('loadout.soFistSkill'),fightFlight:settings.get('loadout.fightFlightSkill'),dragOon:settings.get('loadout.dragOonSkill'),medescision:settings.get('loadout.medescisionSkill'),medescisionInfusions:settings.get('loadout.medescisionInfusions')});
 const transmitLoadout=()=>socket.loadout(settings.get('loadout.spell'),settings.get('loadout.ultimate'),
-  settings.get('loadout.preparedSpells'),siegeSelections(),settings.get('loadout.technique'));
+  settings.get('loadout.preparedSpells'),siegeSelections(),settings.get('loadout.technique'),settings.get('loadout.ballet'));
 // Seed the solo host from the same validated settings the Armory displays, including after reload.
 transmitLoadout();
 const settingsPanel = new SettingsPanel({
@@ -2605,7 +2606,7 @@ settings.onChange((change) => {
     renderArmory();
     if (router.current === SCREEN_IDS.ARMORY) menuScene?.showSpell(change.value);
   }
-  if(change.id==='loadout.technique'){transmitLoadout();renderArmory();}
+  if(change.id==='loadout.technique'||change.id==='loadout.ballet'){transmitLoadout();renderArmory();}
   if (change.id === 'loadout.preparedSpells') {
     transmitLoadout();
     renderArmory();
@@ -2668,7 +2669,7 @@ function updatePlaques() {
   const currentUltId = settings.get('loadout.ultimate');
   const currentClothId = settings.get('cosmetics.cloth') || 'crimson';
   const cloth = CLOTH[currentClothId] || CLOTH.crimson;
-  const view = armoryView(currentSpellId, currentUltId, settings.get('loadout.technique'));
+  const view = armoryView(currentSpellId, currentUltId, settings.get('loadout.technique'), settings.get('loadout.ballet'));
 
   const equippedSpell = view.spells.find((s) => s.id === currentSpellId) || view.spells[0];
   const equippedUlt = view.ultimates.find((u) => u.id === currentUltId) || view.ultimates[0];
@@ -2730,16 +2731,19 @@ function bannerOrdered(items, category, key) {
     .map(entry => entry.item);
 }
 
-// the Blister Ballet's element is the spell in hand's: chosen here, the spell goes with it
-const danceNow = () => BALLET_DANCES.find((d) => d.element === balletElement(settings.get('loadout.spell')));
+// the Blister Ballet's element: fire with any spell; frost and gale each need theirs in hand, and choosing one takes it up
+const danceNow = () => BALLET_DANCES.find((d) => d.element === balletElement(settings.get('loadout.spell'), settings.get('loadout.ballet')));
 function danceRow() {
   const now = danceNow(), spell = SPELLS[settings.get('loadout.spell')]?.label ?? '';
-  return `<div class="ballet-dances" role="radiogroup" aria-label="The Ballet's element">${BALLET_DANCES.map((d) => `<button type="button" role="radio" aria-checked="${d === now}" class="ballet-dance${d === now ? ' chosen' : ''}" data-dance="${d.element}" title="${d.word}">${kitMark(d.icon)}<b>${d.label}</b></button>`).join('')}<small>${now.word}. Your spell: ${escapeHtml(spell)}.</small></div>`;
+  return `<div class="ballet-dances" role="radiogroup" aria-label="The Ballet's element">${BALLET_DANCES.map((d) => `<button type="button" role="radio" aria-checked="${d === now}" class="ballet-dance${d === now ? ' chosen' : ''}" data-dance="${d.element}" title="${d.word}">${kitMark(d.icon)}<b>${d.label}</b></button>`).join('')}<small>${now.word}. Your spell: ${escapeHtml(spell)}. Fire goes with any spell; Frost takes up Frostfire, and Gale takes up Gale Garner.</small></div>`;
 }
 function chooseDance(element) {
   const dance = BALLET_DANCES.find((d) => d.element === element);
   if (!dance) return;
-  if (danceNow() !== dance) settings.set('loadout.spell', dance.spell);
+  if (danceNow() !== dance) {
+    settings.set('loadout.ballet', element === 'fire' ? 'fire' : 'spell');
+    if (danceNow() !== dance) settings.set('loadout.spell', dance.spell);
+  }
   playArmorySound(sound, dance.spell);
   menuScene?.previewArmory('vortex');
   renderArmory();
@@ -2774,7 +2778,7 @@ function renderInspectorLists() {
 
   const spellsContainer = $('#armory-spells');
   if (spellsContainer) {
-    const view = armoryView(currentSpell, currentUlt, settings.get('loadout.technique'));
+    const view = armoryView(currentSpell, currentUlt, settings.get('loadout.technique'), settings.get('loadout.ballet'));
     const unequipped = view.spells.filter((s) => !s.equipped);
     const equipped = view.spells.find((s) => s.equipped);
     const sortedSpells = bannerOrdered(equipped ? [...unequipped, equipped] : view.spells, 'sorcery', item => item.id);
@@ -2790,7 +2794,7 @@ function renderInspectorLists() {
 
   const ultimatesContainer = $('#armory-ultimates');
   if (ultimatesContainer) {
-    const view = armoryView(currentSpell, currentUlt, settings.get('loadout.technique'));
+    const view = armoryView(currentSpell, currentUlt, settings.get('loadout.technique'), settings.get('loadout.ballet'));
     const unequipped = view.ultimates.filter((u) => !u.equipped);
     const equipped = view.ultimates.find((u) => u.equipped);
     const sortedUlts = bannerOrdered(equipped ? [...unequipped, equipped] : view.ultimates, 'masterstroke', item => item.id);
@@ -2810,7 +2814,7 @@ function updateInspectorDetailCard() {
   const id = armoryLocation.highlightedItem;
   const equipBtn = $('#armory-equip-btn');
   const preparedRoot = $('#armory-prepared');
-  const view = armoryView(settings.get('loadout.spell'), settings.get('loadout.ultimate'), settings.get('loadout.technique'));
+  const view = armoryView(settings.get('loadout.spell'), settings.get('loadout.ultimate'), settings.get('loadout.technique'), settings.get('loadout.ballet'));
 
   if (cat === 'technique') {
     const tech = SWORD_TECHNIQUES.find((t) => t.id === id) || SWORD_TECHNIQUES[0];

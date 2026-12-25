@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { RUST, brokenOff, lackingIntegrity, balanceCapacity, cleanRust, guardCapacity, rust, rustCracks, rustedCooldown } from './rust.mjs';
+import { RUST, brokenOff, lackingFor, lackingIntegrity, balanceCapacity, cleanRust, guardCapacity, rust, rustCracks, rustedBlow, rustedCooldown, rustedSwing, rustedTurn, wornDown } from './rust.mjs';
 import { STAGGER, addStagger, freshStagger } from './stagger.mjs';
 import { recordUse } from './practiceRecast.mjs';
 
@@ -19,18 +19,26 @@ test('caught on the guard, it is the guard that rusts, and no health is lost for
   assert.equal(k.maxHealth, 100); assert.ok(guardCapacity(k) < 85);
 });
 
-test('however often he is struck, every part keeps its floor', () => {
-  const k = knight(); for (let i = 0; i < 30; i += 1) { k.health = 40; rust(k, { taken: 34, paid: 44, part: 'slam' }); }
-  assert.equal(k.maxHealth, 100 * RUST.healthFloor);
-  assert.equal(guardCapacity(k), 100 * RUST.guard.floor);
-  assert.equal(balanceCapacity(k), STAGGER.max * RUST.balance.floor);
-  assert.equal(rustCracks(k), 3);
-  assert.ok(rustedCooldown(k) < 1.5);
+test('it has no floor: every blow wears him further, by less and less, and never to nothing', () => {
+  const k = knight(), of = () => [k.maxHealth, guardCapacity(k), balanceCapacity(k), rustedBlow(k), 1 / rustedCooldown(k), 1 / rustedSwing(k), 1 / rustedTurn(k)];
+  let was = of(), lost = null;
+  for (let i = 0; i < 14; i += 1) {
+    rust(k, { taken: 12, paid: 12, part: 'slam' });
+    const now = of(), cost = now.map((v, j) => was[j] - v);
+    now.forEach((v, j) => { assert.ok(v > 0 && v < was[j], `blow ${i}, part ${j}: ${v} < ${was[j]}`); if (lost && i > 7) assert.ok(cost[j] < lost[j] + 1e-9, `blow ${i}, part ${j} costs less than the last`); });
+    was = now; lost = cost;
+  }
+  assert.ok(k.maxHealth < 25 && guardCapacity(k) < 40, 'well under where it used to stop');
+  assert.ok(rustedSwing(k) < 1.3 && rustedTurn(k) < 1.4, 'the sword and the turn, only a little');
+  assert.equal(rustCracks(k), 3); assert.equal(lackingIntegrity(k), 1); assert.ok(lackingFor(k) > 3);
+  assert.equal(wornDown(100, 20, 100, 0.35), 80);
 });
 
 test('struck too often and still standing, the Dash button breaks off, once, until a new life', () => {
   const k = knight(), broke = []; for (let i = 0; i < 6; i += 1) broke.push(rust(k, { paid: 20, taken: 5, part: 'slam' }).broke ?? null);
   assert.deepEqual(broke.filter(Boolean), ['dash']); assert.equal(broke.indexOf('dash'), 3);
+  assert.ok(!brokenOff(k, 'technique'));
+  assert.equal(rust(k, { taken: 5, part: 'slam' }).broke, 'technique', 'and, far further on, the Technique'); assert.ok(brokenOff(k, 'technique'));
   assert.ok(brokenOff(k, 'dash') && !brokenOff(k, 'spell') && lackingIntegrity(k) === 1);
   cleanRust(k); assert.ok(!brokenOff(k, 'dash') && lackingIntegrity(k) === 0);
 });

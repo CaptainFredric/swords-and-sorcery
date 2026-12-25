@@ -35,6 +35,7 @@
   <link rel="stylesheet" href="client/siege-hud.css" />
   <link rel="stylesheet" href="client/ui/afflictions.css" />
   <link rel="stylesheet" href="client/hud.css" />
+  <link rel="stylesheet" href="client/integrity.css" />
   <link rel="stylesheet" href="client/battle.css" />
   <script type="importmap">
     {
@@ -1373,7 +1374,13 @@
           </div>
         </div>
       </section>
-      <div id="death-card" class="death-card hidden"><div><small id="death-kicker">SLAIN BY</small><strong id="death-killer">THE FALL</strong><b id="death-left" hidden></b></div><div class="death-card-how"><em id="death-how"></em><span id="death-timer">3.0</span></div></div>
+      <div id="death-card" class="death-card hidden">
+        <span id="death-mark" class="death-mark" aria-hidden="true"></span>
+        <div class="death-who"><small id="death-kicker">SLAIN BY</small><strong id="death-killer">THE FALL</strong><em id="death-how"></em></div>
+        <div class="death-left"><i id="death-share" aria-hidden="true"></i><b id="death-left" hidden></b></div>
+        <span id="death-timer" class="death-timer">3.0</span>
+        <p id="death-note" class="death-note" hidden></p>
+      </div>
       <div id="debug" class="debug hidden"></div>
       <div id="scoreboard" class="scoreboard hidden"></div>
       <div id="pointer-hint" class="pointer-hint">CLICK TO ENTER THE ARENA</div>

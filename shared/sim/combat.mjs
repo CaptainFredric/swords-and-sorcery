@@ -29,7 +29,7 @@ import {
   resolveSwordVsGuard, swordDamage, swordDamageFor, swordForce,
 } from '../src/combat.mjs';
 import { STAGGER, addStagger, drainStagger, freshStagger, staggerShove } from '../src/stagger.mjs';
-import { brokenOff, cleanRust, guardCapacity as rustedGuardCapacity, rust, rustedBlow } from '../src/rust.mjs';
+import { brokenOff, cleanRust, guardCapacity as rustedGuardCapacity, lackingFor, rust, rustedBlow, rustedSwing } from '../src/rust.mjs';
 import { PROWESS, gainProwess, prowessForDamage } from '../src/prowess.mjs';
 import {valkyrieFlameExposure} from './valkyrieFlames.mjs';
 import { lineOfConductDamage, lineOfConductReach, lineOfConductAffliction, ONE_HIT_RULES } from '../src/oneHitOfWondersRules.mjs';
@@ -69,7 +69,7 @@ import { renownTrialCombatOpen } from './renownTrials.mjs';
 import { eliminateEdgePlayer, edgeConstrainActor, stepEdgeOfVictory } from './edgeOfVictory.mjs';
 import { edgeHandleMountedOperators } from './edgeSiegeDismount.mjs';
 import { edgeInside, edgeLimitPoint } from '../src/edgeBoundary.mjs';
-import { BALLET, balletElement } from '../src/ballet.mjs';
+import { BALLET, balletElement, tornadoPower } from '../src/ballet.mjs';
 import { balletShotPace, loseTornado, stepBalletWind, stepTornadoes } from './balletGale.mjs';
 import { DISASTER_CARRY, carriedPlace, stepCarries, sweptPlace, waveCarries } from '../src/disasterCarry.mjs';
 import { oneHitAlong, oneHitWorldContact, planOneHitTeleport } from '../src/oneHitTrajectory.mjs';
@@ -324,6 +324,7 @@ function resetAtSpawn(player, spawn, nowSec, room) {
   player.flagStruckAt = undefined;
   player.defeatedBy = null;
   player.deathByFire = false;
+  player.deathByRust = false;
   player.lastDamageAt = -Infinity;
   player.coreRegenPausedUntil = -Infinity;
   player.lastAttackerId = null;
@@ -347,6 +348,8 @@ function startSwordChain(player, nowSec) {
   player.attackChainSerial = (player.attackChainSerial ?? 0) + 1;
   player.attackChainId = `${player.id}:${player.attackChainSerial}`;
   player.attackStartedAt = nowSec;
+  // (lacking integrity, the whole of it is that much slower: settled as it begins, so nothing in it moves under way)
+  player.attackPace = rustedSwing(player);
   // a chain begun Sundering is swung as slams to its end (the ground splits under them only while Sundering)
   player.attackSlam = sundering(player, nowSec);
   player.attackChivalry = combatActionPolicy(player, nowSec).concurrent;
@@ -379,7 +382,7 @@ function nextStrikeDue(player) {
   if (spent <= 0) return -Infinity;
   const begin = SWORD_CHAIN.starts[spent];
   const cycle = SWORD_STRIKE_TIMES[SWORD_STRIKE_TIMES.length - 1] + SWORD_CHAIN.restart;
-  return player.attackStartedAt + (Number.isFinite(begin) ? begin : cycle);
+  return player.attackStartedAt + (player.attackPace ?? 1) * (Number.isFinite(begin) ? begin : cycle);
 }
 
 // keepSweep: the chain has simply run its course, and its last strike's blade is still going through its sweep.
@@ -398,7 +401,7 @@ export function stopSwordChain(player, { keepSweep = false, letGo = false, done 
   // swing out; one broken off gives way at once to whatever broke it)
   if (player.attackActive) player.attackEnd = done ? 'done' : letGo ? 'letGo' : 'broken';
   // (whatever ended it, the next chain takes the other form: nextChainVariant)
-  if (player.attackActive) player.attackRun = { variant: player.attackVariant ?? 0, restartAt: player.attackStartedAt + SWORD_STRIKE_TIMES[SWORD_STRIKE_TIMES.length - 1] + SWORD_CHAIN.restart };
+  if (player.attackActive) player.attackRun = { variant: player.attackVariant ?? 0, restartAt: player.attackStartedAt + (player.attackPace ?? 1) * (SWORD_STRIKE_TIMES[SWORD_STRIKE_TIMES.length - 1] + SWORD_CHAIN.restart) };
   player.attackActive = false;
   player.attackHeld = false;
   player.attackQueued = false;
@@ -505,7 +508,7 @@ export function endAttack(room, playerId, nowSec, releasedAt = nowSec) {
     return;
   }
   const committed = player.attackCommitted ?? 0;
-  const began = player.attackStartedAt + (SWORD_CHAIN.starts[committed - 1] ?? Infinity);
+  const began = player.attackStartedAt + (player.attackPace ?? 1) * (SWORD_CHAIN.starts[committed - 1] ?? Infinity);
   if (player.attackActive && committed > 1 && player.attackCommitBy === 'held' && player.attackNextStrike < committed && releasedAt < began - 1e-9) {
     player.attackCommitted = committed - 1;
     // the swing before it has landed, so the chain is over (where the next would have begun)
@@ -1136,9 +1139,9 @@ function nextSample(window, after) {
 // where a strike's live stretch lies (absolute seconds): from where its swing begins to `follow` past its contact
 // (the rest of the swing is follow-through); a slam's is its whole swing, driven on down into the ground
 function strikeWindow(player, strike, slam = false) {
-  const contact = player.attackStartedAt + SWORD_STRIKE_TIMES[strike];
+  const pace = player.attackPace ?? 1, contact = player.attackStartedAt + pace * SWORD_STRIKE_TIMES[strike];
   const span = strikeSpan(strikeKind(player.attackVariant ?? 0, strike), slam);
-  return { contact, from: contact - span.early, to: contact + span.live };
+  return { contact, pace, from: contact - pace * span.early, to: contact + pace * span.live };
 }
 
 // a knight's eyes and aim at a moment (lag-compensated): where the blade swings from, and where they look from
@@ -1265,8 +1268,8 @@ function sweepStrike(room, player, nowSec, world) {
     const { eye } = bladeOrigin(transform);
     const frame = strikeFrame(transform, live.slam);
     // (the blade is carried round with the knight as they turn: where it was is where it was in their hands)
-    const from = live.direction ?? bladeDirection(blade, live.sampledTo - window.contact, frame);
-    const to = bladeDirection(blade, at - window.contact, frame);
+    const from = live.direction ?? bladeDirection(blade, (live.sampledTo - window.contact) / window.pace, frame);
+    const to = bladeDirection(blade, (at - window.contact) / window.pace, frame);
     const bodies = [];
     for (const target of live.struck ? [] : room.players.values()) {
       if (target.id === player.id || !target.alive || areAllies(room, player.id, target.id)) continue;
@@ -1278,7 +1281,7 @@ function sweepStrike(room, player, nowSec, world) {
     // (the world stops the blade only up to its contact: past that it is swinging through, not driven)
     const driven = live.sampledTo < window.contact + MELEE_CONTACT.worldFollow - 1e-9;
     // (and a Sundering blade only where it is driven straight into something: SUNDER_SWEEP)
-    const met = sweepBlade(eye, from, to, bodies, solids, { aim: frame.forward, ground, world: driven, blade: strikeBlade(blade, at - window.contact), ...(live.ruptures ? SUNDER_SWEEP : {}) });
+    const met = sweepBlade(eye, from, to, bodies, solids, { aim: frame.forward, ground, world: driven, blade: strikeBlade(blade, (at - window.contact) / window.pace), ...(live.ruptures ? SUNDER_SWEEP : {}) });
     const prevSampled = live.sampledTo;
     live.sampledTo = at;
     live.direction = to;
@@ -1346,7 +1349,7 @@ function sweepSpin(room, player, live, window, nowSec, until, solids) {
     const transform = transformFor(player, at);
     const { eye, frame } = bladeOrigin(transform);
     // (in the knight's own hands, from tick to tick: the turn is a quarter of a circle in a tenth of a second)
-    const from = bladeDirection(SPIN, before - window.contact, frame), to = bladeDirection(SPIN, at - window.contact, frame);
+    const from = bladeDirection(SPIN, (before - window.contact) / window.pace, frame), to = bladeDirection(SPIN, (at - window.contact) / window.pace, frame);
     live.sampledTo = at;
     live.direction = to;
     const bodies = [];
@@ -2131,6 +2134,9 @@ export function killPlayer(room, victimId, attackerId, source, nowSec, killVaria
   victim.defeatedBy = credited && credited !== victimId ? credited : null;
   // (felled by fire: he burns on his feet, flapping, until his return; presentation only)
   victim.deathByFire = FIRE_DEATH.test(String(source ?? ''));
+  // (felled lacking integrity, or by a blow that takes it: he rusts where he stands and goes to dust; presentation only)
+  victim.deathByRust = !victim.deathByFire && source !== 'abyss' && Boolean(lackingFor(victim) > 0 || source === 'rupture' ||
+    (['sword', 'plunge', 'sword_throw'].includes(source) && killer && sundering(killer, nowSec)));
   const killerFlight = killer?.operatingFightFlightId ? (room.machines?.get(killer.operatingFightFlightId) || room.fightFlight) : room.fightFlight;
   const special=killVariant||
     (source==='fight-flight-rotor'&&killerFlight?.operatorId===credited&&
@@ -2233,7 +2239,7 @@ export function killPlayer(room, victimId, attackerId, source, nowSec, killVaria
       .filter((id,i,ids)=>ids.indexOf(id)===i).length>=2
         ?{damageContributors:[...new Set(victim.killfeedDamageContributors
           .filter(entry=>nowSec-entry.at<=6&&room.players.has(entry.id)&&
-            !areAllies(room,entry.id,victimId)).map(entry=>entry.id))]}:{}), ...(decisive ? { decisive: true } : {}), ...(steeled ? { steeled: true } : {}), ...(spun ? { dizzy: true } : {}), respawnAt: victim.respawnAt, at: nowSec };
+            !areAllies(room,entry.id,victimId)).map(entry=>entry.id))]}:{}), ...(decisive ? { decisive: true } : {}), ...(steeled ? { steeled: true } : {}), ...(victim.deathByRust ? { rusted: true } : {}), ...(spun ? { dizzy: true } : {}), respawnAt: victim.respawnAt, at: nowSec };
   const vortex = spun || Boolean(room.players.get(credited) && vortexing(room.players.get(credited), nowSec)) || ['ember','vortexFire','vortexBlaze','frostMote','sleet','hailstone','ballet_wind','ballet_tornado'].includes(source);
   const voicePending = playing && queueDefeatVoice(room, death, victim.position, {vortex});
   room.events.push({...death, ...(voicePending ? {voicePending:true} : {})});
@@ -4097,8 +4103,8 @@ export function tryUltimate(room, playerId, nowSec, {held=false,released=false}=
   player.ultimateState = { id: ultimate.id, phase: 'startup', startedAt: nowSec, commitAt,
     until: null,
     ...(isDisaster?{preparedTiers:plannedTiers}:{}),
-    // (the Ballet is danced in the element of the spell in hand)
-    ...(ultimate.spin?{element:balletElement(player.spell)}:{}),
+    // (the Ballet is danced in the element of the spell in hand, or in fire by choice)
+    ...(ultimate.spin?{element:balletElement(player.spell,player.ballet)}:{}),
     ...(teleport?{teleportHoldAt:nowSec}:{}),
     ...(partialHeld?{
       partialLightningHoldAt:nowSec,
@@ -4284,7 +4290,7 @@ function stepVortex(room, player, dt, nowSec, world) {
   if (state.element === 'gale') {
     // the attack held all the way over: everything that is left of it goes off the blade as one tornado, and he is done
     if (state.emphasis <= -1 + 1e-6) {
-      loseTornado(room, player, (state.until - nowSec) / vortex.activeSec, nowSec, world);
+      loseTornado(room, player, tornadoPower(vortex.activeSec - (state.until - nowSec), vortex.activeSec), nowSec, world);
       state.until = nowSec;
       return;
     }
@@ -4981,7 +4987,7 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
     if (player.attackActive && nowSec >= player.staggerUntil) {
       // the chain in time order: committed strikes land; as each next swing would begin, it is committed if the
       // button is still held (or was pressed again), or the chain ends there, the swing before it having landed
-      const elapsed = nowSec - player.attackStartedAt;
+      const elapsed = (nowSec - player.attackStartedAt) / (player.attackPace ?? 1);
       // the next committed strike goes live a moment before its contact
       const next = player.attackNextStrike;
       if (next < (player.attackCommitted ?? 0) && (player.attackOpened ?? -1) < next

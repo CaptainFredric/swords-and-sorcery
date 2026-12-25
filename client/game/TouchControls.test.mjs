@@ -1,3 +1,4 @@
+import { ICONS } from '../ui/icons.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TouchControls } from './TouchControls.mjs';
@@ -2191,7 +2192,7 @@ test('DRAG-OON Operator touch controls cover Spray, Steam, Leap charge + Rise, C
  db.skill = { id: 'flightLikeHell', phase: 'idle', readyAt: 0 };
  controls.update(p, 13.2, { snapshot: { machines: [db] } });
  assert.equal(controls.buttons.ultimate.dataset.icon, 'riteOfAscension');
- assert.ok(controls.buttons.ultimate.querySelector('svg')?.innerHTML?.includes('M8 14 12 3l4 11z'), 'Reboarding restores actual riteOfAscension SVG paths');
+ assert.ok(controls.buttons.ultimate.querySelector('svg')?.innerHTML?.includes(ICONS.riteOfAscension.slice(0, 60)), 'Reboarding restores actual riteOfAscension SVG paths');
  controls.dispose();
 });
 

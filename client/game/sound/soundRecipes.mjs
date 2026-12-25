@@ -1410,6 +1410,33 @@ export function shieldBreakRecipe(rand = Math.random) {
   };
 }
 
+/** A knight rusting through where he stands (rustedToDust.mjs): it creeps up him, ticking and groaning, is still, and a stiff wind takes him. */
+export function rustThroughRecipe(rand = Math.random) {
+  const ticks = Array.from({ length: 11 }, (_, i) => ({ type: 'noise', filter: 'bandpass', freq: (1500 + 1900 * rand()), q: 3.2, attack: 0.001, decay: 0.022 + rand() * 0.03, gain: 0.16 + 0.03 * i, at: 0.05 + 0.8 * (i / 11) ** 0.8 + rand() * 0.03 }));
+  return {
+    layers: [
+      ...ticks,
+      { type: 'tone', wave: 'sawtooth', freq: 74 * jitter(rand, 0.06), slideTo: 118, attack: 0.18, decay: 0.55, gain: 0.07, at: 0.12 },
+      { type: 'noise', filter: 'bandpass', freq: 380, q: 0.8, sweepTo: 1500, attack: 0.3, decay: 0.75, gain: 0.5, at: 1.02 },
+      { type: 'noise', filter: 'highpass', freq: 3600, q: 0.6, attack: 0.25, decay: 0.7, gain: 0.13, at: 1.14 },
+    ],
+    reverb: 0.3,
+  };
+}
+
+/** The glass and everything on it coming down with me (ui/rustView.mjs shatterHud). */
+export function glassFallsRecipe(rand = Math.random) {
+  const bits = Array.from({ length: 13 }, (_, i) => ({ type: 'tone', wave: 'sine', freq: 2300 + 3600 * rand(), attack: 0.001, decay: 0.05 + rand() * 0.13, gain: 0.05 + rand() * 0.05, at: 0.2 + 0.95 * (i / 13) + rand() * 0.06 }));
+  return {
+    layers: [
+      { type: 'noise', filter: 'highpass', freq: 3100, q: 0.7, attack: 0.001, decay: 0.16, gain: 0.55 },
+      { type: 'noise', filter: 'bandpass', freq: 1900 * jitter(rand, 0.1), q: 1.6, attack: 0.001, decay: 0.07, gain: 0.5, at: 0.015 },
+      { type: 'tone', wave: 'sine', freq: 130, slideTo: 48, attack: 0.002, decay: 0.2, gain: 0.4 }, ...bits,
+    ],
+    reverb: 0.3,
+  };
+}
+
 /** A shield driven into somebody: a door shut on him. kind: 'body', 'guard' or 'steel', what it met. */
 export function shieldBashRecipe(rand = Math.random, { kind = 'body' } = {}) {
   return {

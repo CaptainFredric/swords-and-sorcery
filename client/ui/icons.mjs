@@ -1,4 +1,5 @@
 import { balletElement } from '../../shared/src/ballet.mjs';
+import { siegeSkillIcons } from './siegeSkillIcons.mjs';
 
 // The game's icons: one line-drawn set (24-unit square, stroked in the current colour, round ends) shared by the
 // desktop HUD's tiles and the touch buttons, so a spell or an action looks the same wherever it shows. Pure strings,
@@ -97,31 +98,19 @@ export const ICONS = Object.freeze({
   interact: '<path d="M12 4v12M8 8l4-4 4 4M4 20h16"/>',
   rise: '<path d="M12 19V5M5 12l7-7 7 7"/>',
   lower: '<path d="M12 5v14M19 12l-7 7-7-7"/>',
-  fireAway: '<path d="M3 5h10M10 2l4 3-4 3M6 12h14M17 9l4 3-4 3M2 19h11M10 16l4 3-4 3"/>',
-  // Three trajectories converge on one exposed target. The right-side arrow
-  // is deliberately counter-directed to make the three approaches distinct.
-  narrowToOne: '<circle cx="17.5" cy="12.5" r="3.2"/><circle cx="17.5" cy="12.5" r=".7" fill="currentColor" stroke="none"/><path d="M2 21 13.9 14.3m-4.4-.1 4.4.1-2.3 3.5M21 2l-3 7.2m-1.3-4.2 1.3 4.2 3-2.7M23 12.5h-2.1m1.8-2-1.8 2 1.8 2"/>',
-  // A saintly halo encircles the crossed sword-propeller, with swept arcs
-  // suggesting rotation rather than a static heraldic pair.
-  doNotStopMyAscension: '<ellipse cx="12" cy="12" rx="10" ry="9"/><path d="M3.4 7.3A9.6 8.6 0 0 1 18 4.8m2.6 12A9.6 8.6 0 0 1 6 19.2M18 2.9l.1 3-2.8-.8M6 21.1l-.1-3 2.8.8"/><path d="m6.2 6.1 9.7 9.7m-2.1 1.9 3.9-3.9m-2.2 2.2 2.7 2.7-1.4 1.4-2.7-2.7M17.8 6.1 8.1 15.8m2.1 1.9-3.9-3.9m2.2 2.2-2.7 2.7 1.4 1.4 2.7-2.7"/><circle cx="12" cy="12" r="1.3" fill="currentColor" stroke="none"/>',
   repeater: '<path d="M4 12h15M15 8l6 4-6 4M2 8l4 4-4 4"/>',
   flightDash: '<path d="M12 3 6 12l4-1v10h4V11l4 1z" fill="currentColor" stroke="none"/><path d="M3 8v5M21 8v5M6 17v4M18 17v4"/>',
   eject: '<path d="M12 15V2m-4 4 4-4 4 4M5 13v7h14v-7M3 17h4M17 17h4"/>',
-  siegeSweep: '<path d="M5 7c3-6 12-6 15 1M20 8l-1-5M20 8l-5-2M19 17c-4 5-12 5-15-1M4 16l1 5M4 16l5 2"/><path d="M4 12h16M12 8v8"/>',
   boltI: BOLT_I,
   boltII: BOLT_II,
   boltBoth: '<g transform="translate(0 3) scale(.5 .82)">' + BOLT_I + '</g><g transform="translate(12 0) scale(.5 1)">' + BOLT_II + '</g>',
   ballistaWheel: CARRIAGE_WHEEL,
   boltToTheOccasion: '<g opacity=".78">' + CARRIAGE_WHEEL + '</g><g>' + BOLT_II + '</g>',
   heavyBolt: BOLT_II,
-  frostBolt: '<path d="M12 2v20M9 5l3-3 3 3M5 8l14 8M5 16l14-8M6 6l1 3-3 1M18 6l-1 3 3 1M6 18l1-3-3-1M18 18l-1-3 3-1"/>',
   ram: RAM_GAUNTLET,
+  ...siegeSkillIcons({ gauntlet: RAM_GAUNTLET, bolt: BOLT_I }),
   // A pale clock face and dark hands remain visible above the fist; the
   // lower rim breaks around its raised knuckles.
-  // Detachable armored fist accelerating away from its exposed steel piston.
-  // Articulated open palm with a separate thumb and four raised fingers.
-  hellpingHand: '<path d="M7 19 5 14 3 11c-1-2 1-3 2-2l3 3V5a1.2 1.2 0 0 1 2.4 0v5V3a1.2 1.2 0 0 1 2.4 0v7V4a1.2 1.2 0 0 1 2.4 0v7l.2-4a1.2 1.2 0 0 1 2.4 0l-.5 9-3 5H8z" fill="none" stroke="currentColor" stroke-width="1.35"/><path d="m9 19 8-1M10 12v3M13 10v5M16 11v4" fill="none" stroke="currentColor" stroke-width="1.1"/>',
-  longArmToTheJaw: '<path d="M2 12h6M3 8h5M4 16h4" stroke="currentColor" fill="none" stroke-width="1.8"/><path d="m7 8 2 4-2 4" fill="none" stroke="currentColor" stroke-width="1.1"/><g transform="translate(8 2) scale(.66)">' + RAM_GAUNTLET + '</g>',
   beatToThePunch: '<g stroke-width="1.15" stroke-linejoin="round"><path d="M7 13a8 8 0 1 1 13 1l-2 .5-1-2-2 3-2-1-2 1z" fill="#e8d7ac" stroke="currentColor"/><path d="M14 2v2M21 9h-2M7 9h2M14 5v4l3-2M18.5 3.5l-1 1M9.5 3.5l1 1" fill="none" stroke="#343b3d" stroke-linecap="square"/><circle cx="14" cy="9" r=".7" fill="#343b3d" stroke="none"/><path d="m20 16 2-1 .5 2-2 1z" fill="#e8d7ac" stroke="none"/></g><g transform="translate(0 8) scale(.68)"><g transform="rotate(25 12 12)">' + RAM_GAUNTLET + '</g></g>',
   siegeBoth: '<g transform="translate(0 3) scale(.5 .82)">' + BOLT_I + '</g><g transform="translate(12 0) scale(.5 1)">' + BOLT_II + '</g>',
   siegeSkill: '<path d="M12 2v20M9 5l3-3 3 3M2 11l4-3h12l4 3-10 5zM9 20h6"/>',
@@ -129,15 +118,6 @@ export const ICONS = Object.freeze({
   siegeView: '<path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   deploy: '<path d="M4 12h16M12 4v16M7 7l10 10M17 7l-10 10"/>',
   // DRAG-OON machine-specific iconography
-  desolationSpray: '<path d="M3 9h5v6H3z" fill="currentColor" fill-opacity=".28"/><path d="M8 10h2v4H8zM10 11l10-5c1.5 2 2 5 2 6s-.5 4-2 6l-10-5z" fill="currentColor" fill-opacity=".22"/><path d="M10 11.5 21 7M10 12h12M10 12.5 21 17" stroke-width="1.5"/>',
-  fuelsTheLimit: '<path d="M5 12h14l-2 4H7z" fill="currentColor" fill-opacity=".25"/><path d="m12 3 5 5H7z" fill="currentColor" stroke="none"/><path d="M8 16l-2 5m6-5v6m4-6 2 5" stroke-width="1.7"/>',
-  steamTheTeam: '<circle cx="12" cy="12" r="3.2" fill="currentColor" fill-opacity=".3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4M5 5l3 3m8 8 3 3M19 5l-3 3m-8 8-3 3" stroke-width="1.6"/><circle cx="12" cy="12" r="8.5" stroke-dasharray="3 2" fill="none"/>',
-  burningBrotherhood: '<rect x="5" y="4" width="14" height="16" rx="2" fill="currentColor" fill-opacity=".2"/><circle cx="12" cy="8.5" r="2"/><circle cx="7.5" cy="12.5" r="1.5"/><circle cx="16.5" cy="12.5" r="1.5"/><circle cx="7.5" cy="17" r="1.5"/><circle cx="16.5" cy="17" r="1.5"/>',
-  allAbort: '<path d="m7 4 5 3 5-3 3 6-2 8-6 3-6-3-2-8z" fill="currentColor" fill-opacity=".2"/><path d="m12 7-2 5 4 2-2 5M3 5l3 2m15-2-3 2M3 19l3-2m15 2-3-2" stroke-width="1.6"/>',
-  razeThePasture: '<ellipse cx="12" cy="17.5" rx="9" ry="3.5" fill="currentColor" fill-opacity=".18"/><path d="M8 16c0-3 2.5-4.5 2-7.5 2 1.2 3 3 2.5 5 1.2-1 2-2.5 2-4.5 2.5 2 3.5 4.5 2.5 7" stroke-width="1.5"/><path d="M3 17.5a9 3.5 0 0 0 18 0" stroke-dasharray="3 2"/>',
-  flightLikeHell: '<path d="M5 6h14l-1.5 4h-11z" fill="currentColor" fill-opacity=".26"/><path d="M7 10 5 20m4-10-1 11m6-11 1 11m2-11 2 10" stroke-width="1.6"/><path d="M3 21h18" stroke-width="1.5"/>',
-  campFire: '<path d="M4 16V9l8-5 8 5v7z" fill="currentColor" fill-opacity=".24"/><path d="M6 16h12M9 12h6M7 20l1-2m4 2v-2m4 2-1-2m-8 2h10" stroke-width="1.5"/>',
-  brimmingWithPotential: '<path d="M5 17a7 7 0 1 1 14 0" fill="none" stroke-width="1.8"/><path d="M12 15l4.8-5.2" stroke-width="2"/><circle cx="12" cy="15.5" r="1.6" fill="currentColor" stroke="none"/><path d="M17 4l2 2m1 4h2M12 2v2" stroke-width="1.5"/>',
   // Medescision iconography: the harpoon, its rope, the cradle and the three Skills
   medHarpoon: '<path d="M3 20 15 8" stroke-width="1.8"/><path d="m15 8 1-5 5-1-1 5z" fill="currentColor" fill-opacity=".35"/><path d="m14 6-3 1m6 3-1 3" stroke-width="1.5"/><path d="M3 20c-1 1 1 2 2 1" fill="none"/>',
   medWinch: '<circle cx="7" cy="14" r="4.5" fill="currentColor" fill-opacity=".22"/><circle cx="7" cy="14" r="1.4" fill="currentColor" stroke="none"/><path d="M11.5 12.5 21 6m0 0-3 .3M21 6l-.8 2.9" stroke-width="1.6"/><path d="M3.5 11c1-1 2.5-1.6 3.5-1.6" fill="none"/>',
@@ -149,15 +129,11 @@ export const ICONS = Object.freeze({
   medLetGo: '<path d="M3 20 8.4 14.6" stroke-width="1.8"/><path d="M11.6 11.4 15 8" stroke-width="1.8"/><path d="m15 8 1-5 5-1-1 5z" fill="currentColor" fill-opacity=".35"/><path d="m7.2 12.4 1.6-1.1M12.6 16.8l1.1-1.6M8.9 9.6l.4-1.9M14.4 15.1l1.9.4" stroke-width="1.3"/>',
   // Handbrake: a locked wheel, its shoe clamped on, skidding
   medBrake: '<circle cx="9" cy="11" r="6" fill="currentColor" fill-opacity=".2"/><circle cx="9" cy="11" r="1.5" fill="currentColor" stroke="none"/><path d="M4.4 6.4a6.6 6.6 0 0 1 9.2 0" fill="none" stroke-width="2.6"/><path d="M2 19.5h12M15 14.5h6.5M16.5 17.5h5" stroke-width="1.4"/>',
-  dontTakeItOut: '<path d="M12 2v9" stroke-width="1.8"/><path d="m12 11-5 6m5-6 5 6m-5-6v10" stroke-width="1.7"/><path d="m7 17-1 3m11-3 1 3" stroke-width="1.4"/><circle cx="12" cy="11" r="1.6" fill="currentColor" stroke="none"/>',
-  spearerOfBadNews: '<path d="M3 12h6" stroke-width="2"/><path d="M9 12 21 12M9 11.5 20 6M9 12.5 20 18M9 11.8 21 8.8M9 12.2 21 15.2" stroke-width="1.2"/><path d="M3 9.5v5" stroke-width="1.6"/>',
-  infucision: '<path d="M3 21 13 11" stroke-width="1.8"/><path d="m13 11 2-6 6-2-2 6z" fill="currentColor" fill-opacity=".3"/><path d="M7 8c0-2 2-4 2-4s2 2 2 4a2 2 0 0 1-4 0z" fill="currentColor" fill-opacity=".45"/>',
-  riteOfAscension: '<path d="M8 14 12 3l4 11z" fill="currentColor" fill-opacity=".3"/><path d="M6 14h12l-2 4H8zM9 18l-2 4m5-4v5m3-5 2 4" stroke-width="1.6"/><circle cx="12" cy="9" r="1.4" fill="currentColor" stroke="none"/>',
 });
 
 /** The mark of an ultimate for a knight carrying `spell`: a Blister Ballet's is its element's (shared/src/ballet.mjs). */
-export function ultimateIcon(id, spell) {
-  const element = id === 'vortex' ? balletElement(spell) : 'fire';
+export function ultimateIcon(id, spell, ballet) {
+  const element = id === 'vortex' ? balletElement(spell, ballet) : 'fire';
   return element === 'fire' ? id : `vortex_${element}`;
 }
 

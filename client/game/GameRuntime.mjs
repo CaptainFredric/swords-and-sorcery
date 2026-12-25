@@ -96,6 +96,7 @@ import {
   emberImpactRecipe, emberRecipe, vortexCatchRecipe, vortexCutRecipe, vortexEndRecipe, vortexIgniteRecipe, vortexScrapeRecipe, vortexStarRecipe, vortexWhooshRecipe,
   shieldBashRecipe, shieldBreakRecipe, shieldHitRecipe, shieldSlideRecipe, shieldTakenRecipe, shieldThrowRecipe, swordThrowRecipe,
   whirlSpinRecipe, riposteTwinkleRecipe, riposteThrustRecipe, rigidRiposteParryRecipe,
+  glassFallsRecipe, rustThroughRecipe,
 } from './sound/soundRecipes.mjs';
 import { bellTollRecipe, gateRecipe, warDrumRecipe } from './sound/atmosphereRecipes.mjs';
 import { DisasterSoundscape } from './sound/DisasterSoundscape.mjs';
@@ -116,7 +117,7 @@ import { crawlIntent, crawlingOnly, crawlingProne } from '../../shared/src/disas
 import { steelStrength } from '../../shared/src/steel.mjs';
 import { STEEL_RAM, chargeTarget, ramContact, ramStrength } from '../../shared/src/steelRam.mjs';
 import { STEEL_RIPPLE } from './steelSheen.mjs';
-import { lackingIntegrity } from '../../shared/src/rust.mjs';
+import { lackingIntegrity, rustedSwing, rustedTurn } from '../../shared/src/rust.mjs';
 import { keyLabel } from '../settings/settingsRegistry.mjs';
 import { chillScale, spellFor } from '../../shared/src/spells.mjs';
 import { UltimateLines, VOICE_LINES, cryMoment, gauntletMoment, hearingFor, isLaughingEntry, voicePlacement, voiceRate } from './sound/voiceRules.mjs';
@@ -136,6 +137,7 @@ import { FOOTSTEPS, footfallsCrossed, footstepPlacement, footstepRecipe, inSiege
 import { getWinStreak } from './sound/matchStreak.mjs';
 import { CombatHeat, matchClosing, nearestFoe } from './sound/combatHeat.mjs';
 import { FP_MOTION } from './firstPersonMotion.mjs';
+import { DeathTally, deathCardView } from '../ui/deathCard.mjs';
 import { ALLY_CAM, allyCamera, allyToWatch, blendViews, deathCamera, deathCardText, glimpseOver, killerCamPolicy, knightToWatch, clip } from './deathCam.mjs';
 import { createWorldRenderer, rendererKeyForWorld } from '../worlds/WorldRendererFactory.mjs';
 import { CastlewardRenderer } from '../worlds/CastlewardRenderer.mjs';
@@ -342,6 +344,7 @@ export class GameRuntime {
     // (a crouched knight's steps are soft and light)
     this.remotePlayers.onFootstep = (id, position, heavy, crouched) => this.#footstep(id, position, crouched ? 0 : heavy, FOOTSTEPS.other * (crouched ? 0.55 : 1));
     // another knight coming down hard: the ground answers round his feet
+    this.remotePlayers.onDust = (position) => { this.#play(rustThroughRecipe(), position, 0.9); };
     this.remotePlayers.onLanding = (id, position, strength) => { this.plungesDue?.get(id)?.(); this.#groundLanding(position, strength); };
     // now and then a knight grunts as he jumps (an exertion: never over his other lines)
     this.remotePlayers.onJump = (id) => this.#sayMoment(id, ['jump']);
@@ -4491,7 +4494,7 @@ export class GameRuntime {
   // the element a knight's Ballet is in: as the host has it, or (as it is only now beginning) of the spell in hand
   #danced(id) {
     const p = id === this.playerId ? this.localAuth : this.latestSnapshot?.players?.find((one) => one.id === id);
-    return p?.ultimateState?.element ?? balletElement(p?.spell);
+    return p?.ultimateState?.element ?? balletElement(p?.spell, p?.ballet);
   }
 
   // my own Blister Ballet in my arms, each frame (fpVortex.mjs): the startup, then the blade going round as the host's
@@ -4616,7 +4619,9 @@ export class GameRuntime {
     const body = this.#bodyPosition(event.playerId), mine = event.playerId === this.playerId;
     if (body && !mine) this.effects.rustFlakes(body, Math.min(1, (event.health + event.guard) / 45));
     if (event.broke && body && !mine) this.effects.rustFlakes(body, 1);
-    if (mine && event.broke) this.hud.flashText('DASH BROKE OFF', 'danger', 2200, 'YOU ARE LACKING INTEGRITY · A NEW LIFE RESTORES IT');
+    // (felled now, I would be seen going to dust: my own body is made ready while there is time)
+    if (mine && !this.remotePlayers.self && this.localAuth) this.remotePlayers.showSelf(this.localAuth, null, this.socket.serverNow(), performance.now(), 1 / 60, false);
+    if (mine && event.broke) this.hud.flashText(event.broke === 'technique' ? 'TECHNIQUE BROKE OFF' : 'DASH BROKE OFF', 'danger', 2200, 'YOU ARE LACKING INTEGRITY · A NEW LIFE RESTORES IT');
     else if (mine && (this.localAuth?.rust?.skills ?? 0) <= event.skills + 0.01) this.hud.flashText('LACKING INTEGRITY', 'sunder', 1500, 'LESS HEALTH, GUARD AND BALANCE · SLOWER SKILLS · WEAKER BLOWS');
   }
 
@@ -4871,7 +4876,8 @@ export class GameRuntime {
   #deathEvent(event) {
     const killer = this.latestSnapshot?.players.find((p) => p.id === event.killerId);
     const victim = this.latestSnapshot?.players.find((p) => p.id === event.victimId);
-    if (event.victimId === this.playerId) this.#dying(event, killer);
+    const between = (this.deathTally ??= new DeathTally()).note(event, this.playerId);
+    if (event.victimId === this.playerId) this.#dying(event, killer, between);
     const appearance=killFeedAppearance(event);
     if (event.killerId === this.playerId) {
       this.hud.flashText('SLAIN  +1', 'kill tone-'+appearance.tone);
@@ -5030,10 +5036,12 @@ export class GameRuntime {
   }
 
   // I fell: the card says who and how close it was, and the view plays out the death (deathCam.mjs)
-  #dying(event, killer) {
+  #dying(event, killer, between = {}) {
     const me = this.playerId;
     const felledBy = event.source === 'dragoon-rite-crew' ? null : (killer && killer.id !== me ? killer : null);
-    this.hud.setDeath(deathCardText({ killerName: felledBy?.name ?? null, source: event.source, killerHealth: felledBy?.health }));
+    const rusted = Boolean(event.rusted), text = deathCardText({ killerName: felledBy?.name ?? null, source: event.source, killerHealth: felledBy?.health });
+    this.hud.setDeath({ ...deathCardView({ text, event, killer: felledBy, rusted, ...between }) }, { rusted });
+    if (rusted) this.#play(glassFallsRecipe(), null, 0.6);
     this.hud.setWatching?.(null);
     const body = this.localState?.position ?? this.localAuth?.position;
     if (!body) return;
@@ -5048,6 +5056,8 @@ export class GameRuntime {
         pitch: this.input.pitch,
         push: from ? [body.x - from.x, body.z - from.z] : null,
         ground: body.y,
+        feet: [body.x, body.y, body.z],
+        rusted,
       },
     };
   }
@@ -5063,7 +5073,7 @@ export class GameRuntime {
   };
 
   // the camera while I am down, and my arms falling out of view
-  #deathView(timeSec) {
+  #deathView(timeSec, dt = 1 / 60) {
     const dying = this.deathCam;
     dying.down = true;
     const age = timeSec - dying.at;
@@ -5077,6 +5087,11 @@ export class GameRuntime {
     this.camera.position.set(...view.position);
     this.camera.rotation.order = 'YXZ';
     this.camera.rotation.set(view.pitch, view.yaw, view.roll);
+    // (going to dust, I am there to be seen, once the view is far enough out of me)
+    if (dying.death.rusted) {
+      const { feet, yaw } = dying.death, off = Math.hypot(view.position[0] - feet[0], view.position[2] - feet[2]);
+      this.remotePlayers.showSelf(this.localAuth, { position: { x: feet[0], y: feet[1], z: feet[2] }, velocity: { x: 0, y: 0, z: 0 }, yaw, pitch: 0 }, this.socket.serverNow(), performance.now(), dt, off > 1.5);
+    }
     this.weapon.group.visible = view.arms > 0.02;
     this.weapon.group.position.y = -0.35 * (1 - view.arms);
   }
@@ -5733,6 +5748,9 @@ export class GameRuntime {
         flashed ?? (Number.isFinite(calledAt) ? serverNow - calledAt : null),
         this.localAuth.alive === false ? 0 : lackingIntegrity(this.localAuth),
       );
+      // (and what lacking it costs him in the hand: a slower sword, and a slower turn on his own feet)
+      this.weapon.swordChain.pace = this.localAuth.alive === false ? 1 : rustedSwing(this.localAuth);
+      this.input.heavy = this.localAuth.alive === false || inSiegeMachine(this.localAuth) ? 1 : rustedTurn(this.localAuth);
       // my Gale lets go when its breath is drawn; one the server never took is let go of quietly
       // while the spell cools, whether its key would throw the gauntlet now (the hand free of the sword)
       const cooling = serverNow < (this.localAuth.spellReadyAt ?? 0) && !this.#inPractice();
@@ -5861,8 +5879,9 @@ export class GameRuntime {
       flown?.setFirstPerson?.(true);
       this.#setFov(this.view.fov + (view.fov - FP_MOTION.baseFov) * motion);
     } else if (this.localAuth && this.localState && this.deathCam && this.localAuth.alive === false) {
-      this.#viewInHelm(nowMs, dt);
-      this.#deathView(timeSec);
+      // (going to dust, my own body stays drawn from one frame to the next: the death's view has it)
+      if (this.deathCam.death.rusted && this.deathCam.down) this.chase = 0; else this.#viewInHelm(nowMs, dt);
+      this.#deathView(timeSec, dt);
       this.#setFov(this.view.fov + (this.weapon.update(timeSec, dt).fov - FP_MOTION.baseFov) * this.view.cameraMotion);
     } else if (this.localAuth && this.localState) {
       this.#viewInHelm(nowMs, dt);
@@ -5887,7 +5906,7 @@ export class GameRuntime {
     this.ownWhirlTurn = ownTurn;
     this.#showAfflictions(dt);
     // (the sword's ribbon follows the blade; the Gale's funnel, the menu's own, stands round whoever spins in it)
-    this.whirlFunnels.update(dt, this.latestSnapshot?.players, (id) => this.#bodyPosition(id));
+    this.whirlFunnels.update(dt, this.latestSnapshot?.players, (id) => this.#bodyPosition(id), this.socket.serverNow());
     this.balletWinds.update(dt, this.latestSnapshot?.players, (id) => this.#bodyPosition(id), this.latestSnapshot?.balletStorms, { at: this.latestSnapshot?.serverTime ?? 0, now: this.socket.serverNow(), camera: this.camera });
     // (each is heard going round, wherever it is)
     this.stormBeat = (this.stormBeat ?? 0) + dt;

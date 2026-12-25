@@ -60,7 +60,7 @@ import { createCutTrail, cutDrawn } from './cutTrail.mjs';
 import { FP_VORTEX, vortexSpinPose, vortexStartupPose } from './fpVortex.mjs';
 import { ULTIMATES } from '../../shared/src/ultimates.mjs';
 import { PLUNGE } from '../../shared/src/plunge.mjs';
-import { LocalSwordChain } from './localSwordChain.mjs';
+import { LocalSwordChain, chainAge } from './localSwordChain.mjs';
 import { CHIVALRY_CHAIN, MELEE_CONTACT, SWORD_STRIKE_TIMES, strikeKind, strikeSpan } from '../../shared/src/combat.mjs';
 import { FISTS, fistBlow, GAUNTLET } from '../../shared/src/gauntlet.mjs';
 import { fistPose, jabKick, jabTarget } from './gauntletJab.mjs';
@@ -549,7 +549,7 @@ export class WeaponView {
     this.sunderBlade?.kick(1.5);
   }
 
-  /** My blade met something while Sundering: the iron on it is knocked about (sunderBlade.mjs). */
+  /** My blade met something while Sundering: it rings with it (sunderBlade.mjs). */
   sunderStruck(force = 1) { this.sunderBlade?.kick(force); }
 
   /** The brace is broken off (interrupted, or the host never took the key): the arms come back to rest. */
@@ -583,7 +583,7 @@ export class WeaponView {
     }
     const startedAt = brace.commitAt - brace.lead;
     this.swordChain.begin(startedAt);
-    this.comboSource = { chainAt: startedAt, fadeIn: false, slam: true, pose: (t) => slamPose(t - startedAt) };
+    this.comboSource = { chainAt: startedAt, fadeIn: false, slam: true, pose: (t) => slamPose((t - startedAt) / this.swordChain.pace) };
     this.comboHandover = null;
     this.comboLetGo = null;
     this.comboBroken = false;
@@ -1004,11 +1004,13 @@ export class WeaponView {
     this.swordChain.form = this.concurrent && !this.sunderActive && !this.flightCockpit && !mounted ? CHIVALRY_CHAIN : null;
     const chain = this.swordChain.step(timeSec);
     if (chain) this.attackStartedAt = chain.startedAt;
+    // (a knight lacking integrity swings more slowly: his chain's own clock, for whatever is posed by it)
+    const swung = chain ? chainAge(chain, timeSec) : timeSec - this.attackStartedAt;
     const pose = resolveWeaponPose({
       timeSec,
       movingAmount,
       attackHeld: Boolean(chain),
-      attackStartedAt: this.attackStartedAt,
+      attackStartedAt: timeSec - swung,
       attackSlam: Boolean(this.comboSource?.slam ?? this.sunderActive),
       guard: this.swordGuard,
       recoilUntil: this.recoilUntil,
@@ -1044,7 +1046,7 @@ export class WeaponView {
         this.lastBegunKey = { startedAt: chain.startedAt, strike };
         this.onBegin(strike);
       }
-      const since = timeSec - chain.startedAt;
+      const since = swung;
       const heard = this.lastSwingKey?.startedAt === chain.startedAt ? this.lastSwingKey.strike : -1;
       for (let strike = heard + 1; strike < chain.committed; strike += 1) {
         if (since < SWORD_STRIKE_TIMES[strike] - strikeSpan(strikeKind(chain.variant ?? 0, strike)).early) break;
@@ -1076,9 +1078,9 @@ export class WeaponView {
       // The ordinary chain keeps its own handover bookkeeping and remains unchanged outside Chivalry.
       let defended = guardedBracePose();
       if (chain) {
-        defended = guardedComboPose(timeSec - this.attackStartedAt);
+        defended = guardedComboPose(swung);
         if (this.concurrent && this.swordGuard) {
-          this.guardedCutFrom = timeSec - this.attackStartedAt;
+          this.guardedCutFrom = swung;
           this.guardedCutAt = timeSec;
         }
       } else if (Number.isFinite(this.guardedCutAt)) {
@@ -1249,6 +1251,9 @@ export class WeaponView {
         this.sunderBladeOf = this.productionInstance;
       }
       this.sunderBlade.set(Boolean(this.sunderActive), timeSec);
+      // (it is felt in the arms that hold it: a tremor, hard for a moment after a blow)
+      const tremor = this.sunderBlade.shiver;
+      if (tremor > 0) { this.productionOffset.position.y += Math.sin(timeSec * 131) * tremor * 0.32 - 0.006; this.productionOffset.position.x += Math.sin(timeSec * 97 + 1) * tremor * 0.22; this.productionOffset.rotation.z += Math.sin(timeSec * 113) * tremor * 0.3; }
       // a Vortex: the blade lit, the star at its point, the hot trail it leaves across the view
       if (this.vortexBladeOf !== this.productionInstance) {
         this.vortexBlade?.dispose();
@@ -1391,7 +1396,7 @@ export class WeaponView {
     if (this.comboSource?.chainAt === chain.startedAt && !this.comboSource.slam) {
       const previous = this.comboSource;
       this.comboHandover = { from: previous, at: this.now() };
-      this.comboSource = { ...previous, variant, pose: (t) => comboPose(t - chain.startedAt, variant) };
+      this.comboSource = { ...previous, variant, pose: (t) => comboPose(chainAge(chain, t), variant) };
     }
   }
 
@@ -1426,16 +1431,16 @@ export class WeaponView {
         const fadeIn = !previous && (relaxed || stateBefore !== 'idle' || this.flightCockpit);
         // (its form, the falling chain or the rising one, is the local chain's: decided as it starts, by the server's
         // own rule, and never changed under way unless the server says otherwise: adoptVariant)
-        const variant = slam ? 0 : this.swordChain.chain?.variant ?? 0;
+        const variant = slam ? 0 : this.swordChain.chain?.variant ?? 0, pace = this.swordChain.chain?.pace ?? 1;
         const chain = slam === 'again' ? slamAgainPose : slam ? slamPose : (t) => comboPose(t, variant);
-        this.comboSource = { chainAt: startedAt, fadeIn, raisedGrip: relaxed, slam, variant, pose: (t) => chain(t - startedAt) };
+        this.comboSource = { chainAt: startedAt, fadeIn, raisedGrip: relaxed, slam, variant, pose: (t) => chain((t - startedAt) / pace) };
         this.comboLetGo = null;
         this.comboBroken = false;
       }
       const source = this.comboSource;
       // (a cut caught on a guard is shown where it was thrown back to: if the chain ends there, home from there)
       const shownAt = this.caught && this.caught.at >= startedAt && !source.slam ? Math.max(startedAt, hitstopShownAt(timeSec, this.caught)) : timeSec;
-      this.comboLast = { since: shownAt - startedAt, at: timeSec, variant: source.variant };
+      this.comboLast = { since: (shownAt - startedAt) / (this.swordChain.chain?.pace ?? 1), at: timeSec, variant: source.variant };
       // (in the cockpit, over the time its carriage takes to give way, so the two hand over as one movement)
       const fadeFor = source.raisedGrip ? RAISED_GRIP_HANDOFF : this.flightCockpit ? COCKPIT_REST_EASE : 0.1;
       const weight = source.fadeIn ? ease(Math.min(1, Math.max(0, timeSec - startedAt) / fadeFor)) : 1;

@@ -122,13 +122,13 @@ const ULTIMATE_WORDS = Object.freeze({
     lore: 'The Spellblade sees no reason to choose between swordplay, sorcery and self-preservation. The schedule is someone else’s concern.',
   },
   vortex: {
-    line: 'Spin through enemies with your blade, moving faster and falling slowly. The spell in hand decides the dance. Fire burns. Frostfire makes it ice: a little less damage, and whoever it strikes is slowed. Gale makes it wind: a wide storm that follows you, draws enemies toward your blade, wears them down, Blusters them more the longer they stay, and drags at their shots. Hold Attack for stronger fire or ice, and Guard for faster cuts. In wind, Guard winds the storm in tight and throws shots back; let go, and it bursts outward. Guard and Jump carry you up for as long as it lasts, and Attack lets it all go as one tornado. The tornado picks enemies up, guard or no guard, grows as it travels and bursts at the end. Sooner is greater; from the air, it is taller.',
-    facts: (u) => `${u.contact.damage} contact damage · fire, ice or wind by the spell in hand · Guard unavailable · ${u.activeSec}s duration`,
+    line: 'Spin through enemies with your blade, moving faster and falling slowly. The spell in hand decides the dance, or keep to fire with any spell. Fire burns. Frostfire makes it ice: a little less damage, and whoever it strikes is slowed. Gale makes it wind: a wide storm that follows you, draws enemies toward your blade, wears them down, Blusters them more the longer they stay, and drags at their shots. Hold Attack for stronger fire or ice, and Guard for faster cuts. In wind, Guard winds the storm in tight and throws shots back; let go, and it bursts outward. Guard and Jump carry you up for as long as it lasts, and Attack lets it all go as one tornado. The tornado picks enemies up, guard or no guard, grows as it travels and bursts at the end. It gathers strength over your first two seconds, then fades as the ultimate runs out; from the air, it is taller.',
+    facts: (u) => `${u.contact.damage} contact damage · fire with any spell, ice with Frostfire, wind with Gale · Guard unavailable · ${u.activeSec}s duration`,
     lore: 'The sword goes round, everything else goes outward, and the Spellblade remains certain this counts as a plan.',
   },
 });
 
-/** The Blister Ballet's three dances, and the spell each is danced with (choosing one takes up its spell). */
+/** The Blister Ballet's three dances, and the spell each is danced with (fire goes with any; choosing another takes up its spell). */
 export const BALLET_DANCES = Object.freeze([
   Object.freeze({ element: 'fire', spell: 'fireball', icon: 'vortex', label: 'Fire', word: 'Burns whoever it strikes' }),
   Object.freeze({ element: 'frost', spell: 'frostfire', icon: 'vortex_frost', label: 'Frost', word: 'Each hit leaves them colder' }),
@@ -154,7 +154,7 @@ export const ARMORY_SUMMARIES = Object.freeze({
   one_hit_of_wonders:'Gather the elements through combat. Bring them crashing down together.',
 });
 
-export function armoryView(equipped, ultimate = 'sunder', technique = 'rigid_riposte') {
+export function armoryView(equipped, ultimate = 'sunder', technique = 'rigid_riposte', ballet = 'spell') {
   return {
     blade: {
       name: 'Castleward longsword',
@@ -188,7 +188,7 @@ export function armoryView(equipped, ultimate = 'sunder', technique = 'rigid_rip
       return {
         id: u.id,
         name: u.label.toUpperCase(),
-        icon: ultimateIcon(u.id, equipped),
+        icon: ultimateIcon(u.id, equipped, ballet),
         line: words.line,
         facts: words.facts(u),
         lore: words.lore ?? '',

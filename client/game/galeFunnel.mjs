@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { tornadoPower } from '../../shared/src/ballet.mjs';
+import { ULTIMATES } from '../../shared/src/ultimates.mjs';
 import { createWindConeMaterial, createWindRibbonMaterial, windConeGeometry, windRibbonGeometry } from './galeVolume.mjs';
 
 /**
@@ -70,10 +72,13 @@ export function galeFunnel(scene, { height = 3.1, spread = 0.42, thick = 1 } = {
 }
 
 /** How much of the funnel a knight turning in Cutting Corners has round him: all of it as he goes up, some on the ground. */
-export function whirlWind(player) {
+export function whirlWind(player, now = null) {
   const spin = player?.swordTechnique, ballet = player?.ultimateState;
-  // (a Blister Ballet in the Gale has it too: closest and strongest as it is drawn in)
-  if (player?.alive && ballet?.id === 'vortex' && ballet.element === 'gale' && ballet.phase === 'active') return 0.62 + 0.38 * Math.max(0, ballet.emphasis ?? 0);
+  // (a Blister Ballet in the Gale has it too, as great as the tornado he could let go now; drawn in, it is closest and strongest)
+  if (player?.alive && ballet?.id === 'vortex' && ballet.element === 'gale' && ballet.phase === 'active') {
+    const active = ULTIMATES.vortex.activeSec, gathered = Number.isFinite(now) && Number.isFinite(ballet.until) ? tornadoPower(active - (ballet.until - now), active) : 0.6;
+    return Math.max(0.16 + 0.84 * gathered ** 1.4, Math.max(0, ballet.emphasis ?? 0));
+  }
   if (!player?.alive || spin?.id !== 'whirl_wind' || spin.phase !== 'active' || (!spin.galeLift && player.spell !== 'gale')) return 0;
   return spin.galeLift || player.grounded === false ? 1 : 0.5;
 }
@@ -81,10 +86,11 @@ export function whirlWind(player) {
 /** The funnels of whoever is spinning in the Gale: each stands up round him, rises with him, and is let go as he stops. */
 export class WhirlFunnels {
   constructor(scene) { this.scene = scene; this.of = new Map(); this.spare = []; }
-  update(dt, players, where) {
+  /** now: the host's time, to know how far a Ballet's wind has gathered. */
+  update(dt, players, where, now = null) {
     const seen = new Set();
     for (const player of players ?? []) {
-      const want = whirlWind(player), at = want > 0 ? where(player.id) : null;
+      const want = whirlWind(player, now), at = want > 0 ? where(player.id) : null;
       if (!at) continue;
       seen.add(player.id);
       let entry = this.of.get(player.id);
