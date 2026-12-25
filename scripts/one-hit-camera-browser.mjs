@@ -88,7 +88,7 @@ async function play(name,{preset='simple',aerial=false,hold=false,lightning=fals
       document.addEventListener('keydown',stage,true);
     }
     rt.input.pitch=${castPitch};
-    window.__disasterRun={name:${JSON.stringify(name)},frames:[],events:[],keys:[]};
+    window.__disasterRun={name:${JSON.stringify(name)},frames:[],events:[],keys:[],steps:[]};
   })()`);
   await poll(()=>evaluate(`${rt}.localAuth?.grounded`),name+' supported reset');
   console.log('[DISASTER INPUT READY]',name,JSON.stringify(await evaluate(control)));
@@ -125,10 +125,13 @@ async function play(name,{preset='simple',aerial=false,hold=false,lightning=fals
         console.log('[DISASTER TAP LATE]',name,JSON.stringify({start:start.at,release,latest:start.commitAt}));
         return play(name,{preset,aerial,hold,lightning,interrupt,tries:tries-1});
       }
-      const stall=Math.max(0,...run.frames.slice(1).map((f,i)=>f.now-run.frames[i].now).filter(Number.isFinite));
       assert.ok(commit.at<start.commitAt-.01,name+' a tap must not wait out the whole hold');
-      assert.ok(commit.at-Math.max(start.at+.36,release)<=Math.max(.3,stall+.1),
-        name+' lands as soon as it is let go: '+JSON.stringify({start:start.at,release,commit:commit.at,stall}));
+      // Counted in the match's own steps, since a machine with no GPU can go a second between two of them: once it is
+      // due, a step may already be under way and the next one takes it.
+      const due=Math.max(start.at+.36,release),passed=run.steps.filter(t=>t>due+1e-6&&t<commit.at-1e-6);
+      assert.ok(run.steps.length>0&&commit.at>=due-1e-6,name+' steps seen, and not early');
+      assert.ok(passed.length<=2||commit.at-due<=.3,
+        name+' lands as soon as it is let go: '+JSON.stringify({start:start.at,release,commit:commit.at,passed}));
     }else{
       assert.ok(Math.abs(start.commitAt-start.at-.92)<1e-6);
       assert.ok(commit.at>=start.commitAt-1e-6);
@@ -218,6 +221,8 @@ try{
     for(const type of ['keydown','keyup'])document.addEventListener(type,event=>{
       if(event.code==='KeyR')window.__disasterRun?.keys.push({type,repeat:event.repeat,...${control}});
     });
+    const local=rt.socket.local,tick=local.tick;
+    local.tick=function(...args){window.__disasterRun?.steps.push(rt.socket.serverNow());return tick.apply(this,args);};
     rt.socket.on('events',batch=>{
       const run=window.__disasterRun;
       if(run)run.events.push(...batch.events.filter(e=>e.playerId===rt.playerId&&
