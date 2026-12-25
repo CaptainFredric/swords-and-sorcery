@@ -303,6 +303,7 @@ const carriedView = (p) => {
   if (p.looseSword) view.looseSword = looseSwordView(p.looseSword);
   if (p.weatheredBlade && p.weatheredBlade.spent < 5) view.weatheredBlade = { until: p.weatheredBlade.until, spent: p.weatheredBlade.spent };
   if (p.slide) view.slide = { ...p.slide };
+  if (p.edgeLeft) view.edgeLeft = p.edgeLeft.way ? { way: { ...p.edgeLeft.way } } : {};
   if (p.resting) view.resting = { startedAt: p.resting.startedAt, until: p.resting.until };
   if (p.plunge) view.plunge = { ...p.plunge };
   if (p.plungeDown) view.plungeDown = { ...p.plungeDown };

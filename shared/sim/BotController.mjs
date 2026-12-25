@@ -1,5 +1,6 @@
 import { edgeInside, edgeLimitPoint, edgeNextRing } from '../src/edgeBoundary.mjs';
 import { takeFind } from './edgeFinds.mjs';
+import { machinesAbout } from './edgeOfVictory.mjs';
 import { findSwordWorldHit, surfaceHeightAt } from '../src/collision.mjs';
 import { beginAttack, endAttack, setGuard, tryCastSpell, tryDash, tryUltimate } from './combat.mjs';
 import { SWORD_CHAIN, SWORD_STRIKE_TIMES } from '../src/combat.mjs';
@@ -1257,9 +1258,10 @@ export function stepBotControllers(
     if (room.edgeOfVictory) {
       const goal=edgeBotGoal(room,actor,targetKinds,nowSec);
       if(goal){
-        const waypoint=wayToward(world,actor,{position:goal},ai,nowSec)??goal;
+        const waypoint=wayToward(world,actor,{position:goal},ai,nowSec,undefined,machinesAbout(room,actor))??goal;
         const edge=room.edgeOfVictory;
-        const legal=edgeLimitPoint(waypoint,edge.center,edge.radius,1.1);
+        // (held inside the ring only once he is in it: from outside, the way in goes by doors that are outside too)
+        const legal=edgeInside(actor.position,edge.center,edge.radius,1.1)?edgeLimitPoint(waypoint,edge.center,edge.radius,1.1):waypoint;
         const distance=Math.hypot(actor.position.x-goal.x,actor.position.z-goal.z);
         if(distance>.85){
           actor.input.yaw=yawToward(actor,{position:legal});

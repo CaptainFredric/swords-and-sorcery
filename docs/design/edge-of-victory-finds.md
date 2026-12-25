@@ -20,6 +20,9 @@ where it was.
 - One of each kind is carried. Walking over a find takes it if there is nothing in its place. Otherwise Interact swaps,
   and what was carried is left lying there. An ultimate that has been spent and put down is not ready again.
 - Whoever falls drops what they carried.
+- **The ring and a wall.** The ring lets nobody step outward. A knight it has pinned against a wall it lets go of: the
+  way out of a house may start by going away from it. The HUD says `FIND THE DOOR`. After six seconds, and the time the
+  run takes, the knight's own feet do it (`EDGE_LEFT`), so nobody sits a match out in a house.
 - **Old machines.** Ballistas are always on the map: anybody can see a ballista. The rest is hearsay, a question mark a
   knight half remembers: a few are true (a SO-FIST-ICATION that still goes), the others are not, and each knight has
   heard different ones. An old machine wears out by itself as it is used, and one being driven shows on everyone's map.

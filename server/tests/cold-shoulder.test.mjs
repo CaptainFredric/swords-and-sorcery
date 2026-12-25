@@ -61,3 +61,40 @@ test('ten knights fight it out to one', { timeout: 60000 }, () => {
   }
   assert.equal(room.finishReason, 'last-knight-standing');
 });
+
+// the last ground at the far side of the map, and a knight still in the inn, whose doors both face away from it
+const leftInTheInn = (code, play, ring = { x: -20, z: -64 }) => {
+  const room = match(code), edge = room.edgeOfVictory;
+  edge.config = { ...edge.config, stages: [{ second: 0, radius: 7, center: ring }] };
+  for (const p of room.players.values()) if (p.id !== 'me' && p.id !== `edge-bot-${code}-1`) p.alive = false;
+  Object.assign(room.players.get(`edge-bot-${code}-1`).position, { x: ring.x, y: 0, z: ring.z });
+  const me = room.players.get('me');
+  Object.assign(me.position, { x: 57.82, y: 0, z: -1.16 });
+  play(me);
+  const seen = { t: 0, led: null, steps: 0 };
+  const far = () => Math.hypot(me.position.x - ring.x, me.position.z - ring.z);
+  for (; seen.t < 60 && far() > 7 && room.state === 'PLAYING'; seen.t += 1 / 30) {
+    if (me.actorKind === 'bot') stepBotControllers(room, seen.t, room.world, { targetKinds: ['human', 'bot'] });
+    const was = { ...me.position };
+    stepRoom(room, 1 / 30, seen.t, room.world);
+    if (me.edgeLeft?.way) seen.led ??= seen.t;
+    seen.steps = Math.max(seen.steps, Math.hypot(me.position.x - was.x, me.position.z - was.z));
+    room.events.length = 0;
+  }
+  return { ...seen, far: far(), at: `${me.position.x.toFixed(1)}, ${me.position.z.toFixed(1)}` };
+};
+
+test('the ring lets go of a knight it has pinned in the inn, who finds the door', () => {
+  const out = leftInTheInn('COLD8', (me) => Object.assign(me, { actorKind: 'bot', botSkill: 'knight', rivalIndex: 0 }));
+  assert.ok(out.far <= 7, `still ${out.far.toFixed(0)} m off, at ${out.at}`);
+  assert.equal(out.led, null, 'and on his own feet');
+});
+
+test('one who stays in there is walked out in the end, never through a wall or in one stride', () => {
+  const out = leftInTheInn('COLD9', () => {});
+  assert.ok(out.led > 15 && out.far <= 7, `led from ${out.led}, ${out.far.toFixed(0)} m off, at ${out.at}`);
+  assert.ok(out.steps < .5, `${out.steps.toFixed(2)} m in one step`);
+  // (and round the old ballista in the yard, which the map's own waypoints know nothing of)
+  const round = leftInTheInn('COLD6', (me) => Object.assign(me.position, { x: 64, z: 0 }), { x: 0, z: 0 });
+  assert.ok(round.far <= 7, `still ${round.far.toFixed(0)} m off, at ${round.at}`);
+});

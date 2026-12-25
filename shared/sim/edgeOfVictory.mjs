@@ -8,7 +8,10 @@ import { getBiByeSolids } from './biByeLlista.mjs';
 import { soFistSolids } from './soFistGeometry.mjs';
 import { fightFlightSolids } from './fightFlight.mjs';
 import { MOVEMENT } from '../src/movement.mjs';
-import { edgeCenterAt, edgeInside, edgeLimitPoint, edgeRadiusAt, edgeNextStage } from '../src/edgeBoundary.mjs';
+import { standingNear, wayToward } from './botNav.mjs';
+import { getFleetMachines } from './fleetGeometry.mjs';
+import { playerMovementWorld } from './playerMovementWorld.mjs';
+import { EDGE_LEFT, edgeCenterAt, edgeInside, edgeLimitPoint, edgeRadiusAt, edgeNextStage } from '../src/edgeBoundary.mjs';
 export { edgeCenterAt, edgeInside, edgeLimitPoint, edgeNextRing, edgeRadiusAt, edgeNextStage } from '../src/edgeBoundary.mjs';
 
 export const EDGE_CONFIG = Object.freeze({
@@ -225,8 +228,10 @@ export function edgeConstrainActor(room, actor, oldPosition, nowSec, world = roo
     room.events.push({ type: 'edgeRefusal', playerId: actor.id,
       x: actor.position.x, y: actor.position.y, z: actor.position.z, at: nowSec });
   }
-  if (edgeInside(actor.position, center, radius, clearance)) return false;
+  if (edgeInside(actor.position, center, radius, clearance)) { actor.edgePinnedAt = actor.edgeLeft = null; return false; }
+  if (actor.edgeLeft) return false;
   const spot = edgeSafeFootPoint(room, actor, actor.position, world, {stepLimit: .38});
+  if (spot) actor.edgePinnedAt = null; else actor.edgePinnedAt ??= nowSec;
   if (!spot) {
     // Never choose an unverified fallback through architecture or an abyss.
     // Remain alive and try again on the next tick, including after contraction.
@@ -247,6 +252,30 @@ export function edgeConstrainActor(room, actor, oldPosition, nowSec, world = roo
   return true;
 }
 
+/** What stands near a knight that the map knows nothing of: the old machines, for whoever has to walk round them. */
+export const machinesAbout = (room, actor) => () => {
+  const near = getFleetMachines(room).filter((m) => Math.hypot(m.x - actor.position.x, m.z - actor.position.z) < 24);
+  return near.length ? playerMovementWorld({ solids: [] }, { machines: near }).solids : [];
+};
+
+/** A wall between a knight and the ring that has passed him: let go of, to find the door, and in the end walked out. */
+function stepLeftBehind(room, actor, nowSec, world) {
+  if (!actor.edgeLeft) {
+    if (!(nowSec - actor.edgePinnedAt > EDGE_LEFT.pinnedSec) || !Number.isFinite(actor.edgePinnedAt)) return;
+    // (where there are no waypoints there is no way round to lead him: the ring keeps hold, as it always has)
+    if (!world?.navigation?.nodes?.length) return;
+    const { center } = room.edgeOfVictory;
+    const far = Math.hypot(actor.position.x - center.x, actor.position.z - center.z);
+    actor.edgeLeft = { way: null, ledAt: nowSec + EDGE_LEFT.afterSec + far / EDGE_LEFT.runSpeed, ai: { steady: true } };
+  }
+  const left = actor.edgeLeft;
+  if (nowSec < left.ledAt) return;
+  const goal = standingNear(world, room.edgeOfVictory.center);
+  const to = wayToward(world, actor, { position: goal }, left.ai, nowSec, undefined, machinesAbout(room, actor)) ?? goal;
+  const x = to.x - actor.position.x, z = to.z - actor.position.z, length = Math.hypot(x, z);
+  left.way = length > .05 ? { x: x / length, z: z / length } : null;
+}
+
 export function stepEdgeOfVictory(room, nowSec, world = room.world, dt = 1 / 30) {
   const state = room.edgeOfVictory;
   if (!state || room.state !== 'PLAYING') return;
@@ -256,8 +285,10 @@ export function stepEdgeOfVictory(room, nowSec, world = room.world, dt = 1 / 30)
   state.radius = newRadius;
   state.center = edgeCenterAt(elapsed, state.config.stages, state.center);
   state.nextStageAt = next === null ? null : state.startedAt + next;
-  for (const player of edgeAlive(room)) if (!player.operatingRamId && !player.operatingBallistaId && !player.operatingFightFlightId)
+  for (const player of edgeAlive(room)) if (!player.operatingRamId && !player.operatingBallistaId && !player.operatingFightFlightId) {
     edgeConstrainActor(room, player, player.position, nowSec, world);
+    stepLeftBehind(room, player, nowSec, world);
+  }
   stepEdgeFinds(room, nowSec, dt);
   if (dt > 0) stepOldMachines(room, nowSec, dt);
   updateEdgeSurvivors(room, nowSec);

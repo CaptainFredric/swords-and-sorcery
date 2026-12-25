@@ -5744,6 +5744,7 @@ export class GameRuntime {
         });
         const beforeCarry={...this.localState.position};
         this.localState.restlessCarrying=this.localAuth?.restlessCarrying??null;
+        this.localState.edgeLeft=this.localAuth?.edgeLeft??null;
         if(this.localState.restlessCarrying){moveInput.jump=false;moveInput.sprint=false;}
         this.localState = advancePredictedMovement(this.localState, moveInput, elapsed, serverNow, this.movementWorld, this.#galeLift(serverNow));
         if(this.localState.restlessCarrying)

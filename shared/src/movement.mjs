@@ -1,6 +1,6 @@
 import { ceilingAbove, ladderSurfaceAt, resolvePlayerWorld, surfaceHeightAt, segmentAabbHit } from './collision.mjs';
 import { CROUCH, postureOf, roomToStand } from './body.mjs';
-import { edgeLimitPoint, edgeResolve } from './edgeBoundary.mjs';
+import { EDGE_LEFT, edgeLimitPoint, edgeResolve } from './edgeBoundary.mjs';
 import { tailwindStep } from './tailwind.mjs';
 import { SHIELD_SLIDE } from './shield.mjs';
 import { PLUNGE } from './plunge.mjs';
@@ -147,7 +147,8 @@ export function tryStartDash(state, direction, nowSec, { flip = false, carry = 1
 
 /** Shared prediction/authority: a boundary projection may never put the
  * knight inside a castle wall after the ordinary collision pass. */
-function edgeSafeProjectedPosition(prior, proposed, world, height) {
+function edgeSafeProjectedPosition(prior, proposed, world, height, left = null) {
+  if (left) return proposed;
   if (!world?.edgeBoundary) return proposed;
   const legal=edgeLimitPoint(proposed,world.edgeBoundary.center,
     world.edgeBoundary.radius,MOVEMENT.playerRadius);
@@ -200,7 +201,7 @@ export function movePlayer(previous, input, dt, nowSec, world) {
     state.position.y += state.velocity.y * dt;
     state.position.z += state.velocity.z * dt;
     if(world.edgeBoundary)state.position=edgeSafeProjectedPosition(prior,state.position,
-      world,postureOf(state).height);
+      world,postureOf(state).height,previous.edgeLeft);
     state.grounded = false;
     return state;
   }
@@ -301,7 +302,11 @@ export function movePlayer(previous, input, dt, nowSec, world) {
     // its own steps, and whatever shoved it on top
     let stepX = (fx * nf + rx * nr) * speed;
     let stepZ = (fz * nf + rz * nr) * speed;
-    if (world?.edgeBoundary) {
+    if (world?.edgeBoundary && previous.edgeLeft) {
+      // (left outside too long: his feet take him, by the door)
+      const way = previous.edgeLeft.way;
+      if (way) { stepX = way.x * EDGE_LEFT.ledSpeed; stepZ = way.z * EDGE_LEFT.ledSpeed; }
+    } else if (world?.edgeBoundary) {
       // Edge of Victory: toward the ring his own stride fails him. Only the part of it that would take him out.
       const ex = state.position.x - world.edgeBoundary.center.x, ez = state.position.z - world.edgeBoundary.center.z;
       const far = Math.hypot(ex, ez) || 1, outward = (stepX * ex + stepZ * ez) / far;
@@ -366,7 +371,7 @@ export function movePlayer(previous, input, dt, nowSec, world) {
     // Constrain *each* collision sweep subdivision. A fast dash cannot step outside
     // the legal disk and skip across its edge before the authoritative correction.
     if (world.edgeBoundary) state.position = edgeSafeProjectedPosition(prior,state.position,
-      world,postureOf(state).height);
+      world,postureOf(state).height,previous.edgeLeft);
     if(previous.worldImpact){
       const dx=state.position.x-wanted.x,dz=state.position.z-wanted.z,length=Math.hypot(dx,dz);
       if(length>1e-5){

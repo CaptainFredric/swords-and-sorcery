@@ -24,6 +24,9 @@ export const NAV = Object.freeze({
   rethinkSec: 0.4,                      // how often a bot looks again at its way
 });
 
+// (or, while the next waypoint cannot be run to from here, this near; kept out of NAV, whose links do not depend on it)
+const ON_IT = 0.3;
+
 const lerp = (a, b, t) => a + (b - a) * t;
 
 /**
@@ -95,6 +98,8 @@ const GRAPHS = new WeakMap();
 /** A world's waypoints and the links between them (worked out once): { nodes, links: [[{ to, cost }]] }. */
 export function navGraph(world, nav = NAV) {
   if (!world?.navigation?.nodes?.length) return null;
+  // (a world with things stood about in it, wayToward: the same waypoints and links)
+  world = world.navOf ?? world;
   let graph = GRAPHS.get(world);
   if (graph) return graph;
   const nodes = world.navigation.nodes;
@@ -128,6 +133,7 @@ export function routeBetween(world, from, to, nav = NAV) {
   const graph = navGraph(world, nav);
   if (!graph) return null;
   const { nodes, links } = graph;
+  const blocked = world.about ? { solids: world.about } : null;
   // a route starts at a waypoint the bot can run to, and ends at one from which the target can be run to (in that
   // direction: a ledge a bot could drop from is no start for a bot below it)
   const near = (point, outward) => nodes.map((node, i) => ({ i, cost: Math.hypot(node.x - point.x, node.z - point.z) }))
@@ -156,6 +162,8 @@ export function routeBetween(world, from, to, nav = NAV) {
     if (best && cost[current] > best.total) break;
     for (const { to: next, cost: c } of links[current]) {
       if (cost[current] + c < cost[next]) {
+        // (a way with something stood across it is no way today)
+        if (blocked && !runClear(blocked, nodes[current], nodes[next], nav)) continue;
         cost[next] = cost[current] + c;
         previous[next] = current;
       }
@@ -191,15 +199,18 @@ export function sidestepToward(world, from, to, side = 1, nav = NAV) {
 /**
  * Where a bot should head for its foe: straight at them when it can run there straight, otherwise a step aside or the
  * next waypoint on the way round (null: straight, or no way known). Kept on the bot's own mind (ai.route: points),
- * looked at again now and then.
+ * looked at again now and then. `stoodAbout`: what the map does not know of, solids to walk round (old machines).
  */
-export function wayToward(world, actor, target, ai, nowSec, nav = NAV) {
+export function wayToward(world, actor, target, ai, nowSec, nav = NAV, stoodAbout = null) {
   if (!world?.navigation?.nodes?.length) return null;
   if (!(nowSec < (ai.routeCheckAt ?? -Infinity))) {
     ai.routeCheckAt = nowSec + nav.rethinkSec;
     ai.route = null;
+    const about = stoodAbout?.();
+    if (about?.length) world = { ...world, solids: [...(world.solids ?? []), ...about], navOf: world, about };
     if (!runClear(world, actor.position, target.position, nav)) {
-      const aside = sidestepToward(world, actor.position, target.position, ai.strafeDirection || 1, nav);
+      // (one being led by the way round, and not dodging about: ai.steady)
+      const aside = ai.steady ? null : sidestepToward(world, actor.position, target.position, ai.strafeDirection || 1, nav);
       const nodes = aside ? null : routeBetween(world, actor.position, target.position, nav);
       ai.route = aside ? [aside] : nodes?.map((i) => navGraph(world, nav).nodes[i]) ?? null;
     }
@@ -209,7 +220,10 @@ export function wayToward(world, actor, target, ai, nowSec, nav = NAV) {
   // past the points already reached
   while (route.length) {
     const point = route[0];
-    if (Math.hypot(point.x - actor.position.x, point.z - actor.position.z) > nav.arrived) break;
+    const left = Math.hypot(point.x - actor.position.x, point.z - actor.position.z);
+    if (left > nav.arrived) break;
+    // (into a doorway before turning in it: from a step short of one, the next point may be behind its frame)
+    if (left > ON_IT && route[1] && !runClear(world, actor.position, route[1], nav)) break;
     route.shift();
   }
   if (!route.length) {

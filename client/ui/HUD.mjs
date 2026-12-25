@@ -166,11 +166,12 @@ export function edgeOutText(snapshot, local, watching = null) {
   return `YOU FELL ${ordinal(place)} OF ${snapshot?.players?.length ?? 0}${watching ? ` · WATCHING ${String(watching).toUpperCase()}` : ''}`;
 }
 
-export function matchInfoText(snapshot, serverNow) {
+export function matchInfoText(snapshot, serverNow, local = null) {
   if (snapshot?.tutorial) return 'GREENER PASTURES  ·  TUTORIAL';
   if (snapshot?.mode === 'PRACTICE') return 'PRACTICE YARD  ·  UNTIMED';
   if (snapshot?.mode === 'EDGE_OF_VICTORY') {
     const edge=snapshot.edgeOfVictory;
+    if (local?.alive && local.edgeLeft) return 'THE BOUNDARY HAS PASSED YOU · FIND THE DOOR';
     const elapsed=serverNow-(edge?.startedAt??serverNow),next=edge?.stages?edgeNextRing(elapsed,edge.stages,edge.center):null;
     const wait=next?Math.ceil(next.closesAt-elapsed):0;
     return (edge?.playersRemaining??snapshot.players?.filter(p=>p.alive).length??0)+' KNIGHTS STANDING · '+
@@ -676,7 +677,7 @@ export class HUD {
     showRust(local, { tiles: { technique: this.technique, spell: this.spell, dash: inFlight ? null : this.dash }, glass: this.glass ??= new CrackedGlass(this.root), guard: this.guardTrack ??= document.querySelector('.guard-track'), balance: this.staggerTrack, health: this.armour });
     this.#weather(local, serverNow);
     this.#armour(steelStrength(local.steel, serverNow), local.steel?.calledAt);
-    say(this.matchInfo, matchInfoText(snapshot, serverNow));
+    say(this.matchInfo, matchInfoText(snapshot, serverNow, local));
     this.fieldMap?.update(snapshot, local, serverNow, this.viewYaw ?? local.yaw ?? 0);
     const siege = dragOonHudView(local,snapshot,serverNow,this.ballistaControls)??fightFlightHudView(local,snapshot,serverNow,this.ballistaControls)??soFistHudView(local,snapshot,serverNow,this.ballistaControls)??biByeHudView(local, snapshot, serverNow, this.ballistaControls);
     const inDragOon=Boolean(local?.alive&&(local.operatingDragOonId||local.aboardDragOonId));

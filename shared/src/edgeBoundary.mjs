@@ -127,6 +127,10 @@ export function edgeResolve(position, edge) {
 }
 export const EDGE_RESOLVE = Object.freeze({ reach: 3.4, held: .5, least: .16 });
 
+/** A knight the ring has passed while a wall held him there. It lets go of him: his feet are his own until he is in
+ * again, out by whatever door there is. Past `afterSec` and the time the run takes, they take him. */
+export const EDGE_LEFT = Object.freeze({ pinnedSec: .4, afterSec: 6, runSpeed: 5, ledSpeed: 6 });
+
 /** The ring as it is shown and predicted right now: { center, radius }. */
 export function edgePresentedRing(edge, serverNow, receivedAt = serverNow) {
   if (!edge) return null;
