@@ -62,6 +62,7 @@ import { configureUltimateKnight } from './UltimateKnight.mjs';
 import { mountBiByeLlista, dismountBiByeLlista, fireBiByeLlista, toggleBiByeDeploy, biByeTargetAim, BI_BYE_LLISTA_CONFIG } from './biByeLlista.mjs';
 import { answerPerryDialogue, dismissPerryDialogue, getPlayerPerryDialogue, isCanonizationUnlocked } from './StPerry.mjs';
 import { spellFor } from '../src/spells.mjs';
+import { handsInfused } from '../src/prowessTheft.mjs';
 import {preparedSpellMember} from '../src/preparedSpells.mjs';
 import {operatedSiegeSteelMachine} from './siegeSteel.mjs';
 import { GAME_MODES } from '../src/modes.mjs';
@@ -507,6 +508,8 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
       // what Sunder has rusted off them for this life (rust.mjs)
       ...(p.rust ? { rust: { health: p.rust.health, guard: p.rust.guard, balance: p.rust.balance, skills: p.rust.skills, worn: p.rust.worn ?? p.rust.skills } } : {}),
       prowess: p.prowess ?? 0,
+      // (More Prowess to You, waiting on the hands: everybody sees the blade lit with it)
+      ...(handsInfused(p, nowSec) ? { prowessTheft: { calledAt: p.prowessTheft.calledAt, until: p.prowessTheft.until } } : {}),
       valkyrieFlames: valkyrieVisualExposure(room,p,nowSec),
       oneHitInfusions: { fire:0,frost:0,gale:0,lightning:0,steel:0, ...(p.oneHitInfusions ?? {}) },
       shaken: p.shaken ? { ...p.shaken } : null,

@@ -580,6 +580,7 @@ export function resetSiegeBladesRound(room, nowSec) {
     player.burn = null;
     player.chill = null;
     player.steel = null;
+    player.prowessTheft = null;
     player.attackActive = false;
     player.attackHeld = false;
     player.attackRestartAt = 0;

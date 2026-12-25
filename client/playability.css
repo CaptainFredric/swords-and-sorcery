@@ -310,6 +310,7 @@
   .health-armour .armour-plate.armour-fragment, .armour-spark, .armour-turned { animation-duration: .01s; }
 }
 .ability[data-spell="gale"] .ability-icon { color: #bfe8c4; }
+.ability[data-spell="more_prowess"] .ability-icon, .ability[data-spell="more_prowess"] .ability-badge { color: #ffc766; }
 .ability[data-spell="steel"] .ability-icon { color: #d8e1ea; }
 /* the spell tile says no with a small shake when its key can do nothing */
 .ability.denied { animation: ability-denied .3s ease-out; }

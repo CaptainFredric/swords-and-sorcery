@@ -36,6 +36,7 @@ import { VORTEX_BLADES, createVortexBlade } from './vortexBlade.mjs';
 import { VORTEX_BODY, unwound, vortexLean, vortexUnwind } from './vortexBody.mjs';
 import { createWhirlBlade } from './whirlBlade.mjs';
 import { nextWeather } from '../../shared/src/weatheredBlade.mjs';
+import { handsInfused } from '../../shared/src/prowessTheft.mjs';
 import { createChivalryBlade } from './chivalryBlade.mjs';
 import { createCutTrail, cutDrawn } from './cutTrail.mjs';
 import { ULTIMATES, vortexAngle, vortexWindup } from '../../shared/src/ultimates.mjs';
@@ -1529,7 +1530,7 @@ export class RemotePlayers {
       // Spells & Chivalry's strikes lit: the stab's lance, the slash's element, the spin's ribbon (chivalryBlade.mjs)
       const chivalryAt = plan.chivalryChain && pb.alive && !inDragOon && !mountedOther ? plan.layers.sword.at ?? plan.layers.sword.time : null;
       // (and a Disaster of all five leaves the next of them on it: weatheredBlade.mjs)
-      const weather = pb.alive && !pb.looseSword && !inDragOon && !mountedOther ? nextWeather(pb.weatheredBlade, serverNow) : null;
+      const weather = pb.alive && !pb.looseSword && !inDragOon && !mountedOther ? nextWeather(pb.weatheredBlade, serverNow) ?? (handsInfused(pb, serverNow) ? 'prowess' : null) : null;
       if (chivalryAt !== null || weather || shell.chivalryBlade) {
         if (shell.chivalryBladeOf !== shell.visualInstance) {
           shell.chivalryBlade?.dispose();

@@ -13,7 +13,7 @@ import { GAME_MODES, VOTE_OPTIONS, getModePolicy } from '../src/modes.mjs';
 import { beginRenownTrial, stepRenownTrial } from './renownTrials.mjs';
 import { WORLD_IDS, getWorld } from '../worlds/registry.mjs';
 import { bastionBreachForObjective } from '../worlds/bastionBreach.mjs';
-import { DEFAULT_SPELL, SPELLS, isSpell } from '../src/spells.mjs';
+import { DEFAULT_SPELL, SPELLS, calledAtOnce, isSpell } from '../src/spells.mjs';
 import { recordChallengeFact, resetChallengeTracking } from './challenges.mjs';
 import { normalizePreparedSpells } from '../src/preparedSpells.mjs';
 import { normalizeBallet } from '../src/ballet.mjs';
@@ -95,6 +95,7 @@ function freshCombatState(spawn, nowSec = 0) {
     burn: null,
     chill: null,
     steel: null,
+    prowessTheft: null,
     shield: null,
     slide: null,
     shieldSteelReadyAt: 0,
@@ -542,7 +543,7 @@ export class Room {
     const assigned = this.policy.teamMode ? assignTeam(this, team) : null;
     const spawn = this.initialSpawnFor({ team: assigned }, this.players.size, nowSec);
     // (a bot brings a spell it throws, never a ward)
-    const spells = Object.values(SPELLS).filter((s) => s.kind !== 'ward' && s.kind !== 'shield').map((s) => s.id);
+    const spells = Object.values(SPELLS).filter((s) => !calledAtOnce(s) && s.kind !== 'shield').map((s) => s.id);
     const ultimates = Object.keys(ULTIMATES);
     const actor = {
       id,

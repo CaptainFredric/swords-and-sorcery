@@ -1021,6 +1021,28 @@ export class Effects {
     }
   }
 
+  /**
+   * More Prowess to You: what was theirs, drawn out of them in sparks and gone, one after another, into the one who
+   * struck (`into`: () => a point, followed as they move). Gold, as the meter is.
+   */
+  prowessTaken(from, into, { amount = 20 } = {}) {
+    const start = new THREE.Vector3(from.x, from.y, from.z), count = this.#many(Math.round(8 + Math.min(40, amount) * 0.5));
+    this.#groundRing(start, 0xffb03a, 0.7, true);
+    this.#flashLight(start, 0xffb03a, 4, 0.18, 4.5);
+    for (let i = 0; i < count; i += 1) {
+      const mote = new THREE.Mesh(this.impactFlashGeometry, this.#basicMaterial(i % 3 ? 0xffb03a : 0xffe3a0));
+      const a = i / count * Math.PI * 2, out = new THREE.Vector3(Math.cos(a) * 0.7, 0.35 + (i % 4) * 0.22, Math.sin(a) * 0.7), size = 0.05 + (i % 3) * 0.018;
+      const goal = new THREE.Vector3(), wait = i / count * 0.22, over = 0.42, at = start.clone();
+      mote.position.copy(start); mote.scale.setScalar(size);
+      this.#addTransient(mote, { life: wait + over, tick: (age) => {
+        const u = Math.max(0, Math.min(1, (age - wait) / over)), end = into?.() ?? null;
+        at.copy(start).addScaledVector(out, Math.sin(Math.min(1, u * 1.25) * Math.PI) * (1 - u * 0.4));
+        if (end) at.lerp(goal.set(end.x, end.y, end.z), u * u * (3 - 2 * u));
+        mote.position.copy(at); mote.scale.setScalar(size * (0.4 + 0.6 * Math.min(1, u * 5)) * (1 - Math.max(0, u - 0.8) * 4));
+      } });
+    }
+  }
+
   /** The lightning an elemental slash sends on to the next one along: a bolt from one body to the other, there and gone. */
   elementalArc(from, to) {
     const bolt = createConductDischarge(from, to, { stout: 0.4 });

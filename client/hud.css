@@ -58,6 +58,7 @@ body:not(.touch-ui) .abilities #technique-ability .ability-icon { color: #e6ddc8
 body:not(.touch-ui) .abilities #dash-ability .ability-icon { color: #7fdcf2; }
 body:not(.touch-ui) .abilities .ability[data-spell="frostfire"]:not(.fist) .ability-icon { color: #8fdcff; }
 body:not(.touch-ui) .abilities .ability[data-spell="gale"]:not(.fist) .ability-icon { color: #bfe8c4; }
+body:not(.touch-ui) .abilities .ability[data-spell="more_prowess"]:not(.fist) .ability-icon { color: #ffc766; }
 body:not(.touch-ui) .abilities .ability[data-spell="steel"]:not(.fist) .ability-icon { color: #dfe8f1; }
 body:not(.touch-ui) .abilities .siege-skill-ability .ability-icon { color: #f1cb82; }
 body:not(.touch-ui) .abilities .ability.fist .ability-icon svg { opacity: 1; }

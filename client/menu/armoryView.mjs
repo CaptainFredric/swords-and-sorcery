@@ -7,6 +7,7 @@ import { GAME } from '../../shared/src/combat.mjs';
 import { SPELLS, isCast } from '../../shared/src/spells.mjs';
 import { SHIELDS, SHIELD_BASH, SHIELD_THROW } from '../../shared/src/shield.mjs';
 import { STEEL } from '../../shared/src/steel.mjs';
+import { PROWESS_THEFT } from '../../shared/src/prowessTheft.mjs';
 import { SWORD_THROW } from '../../shared/src/thrownSword.mjs';
 import { STEEL_RAM } from '../../shared/src/steelRam.mjs';
 import { ULTIMATES } from '../../shared/src/ultimates.mjs';
@@ -90,6 +91,11 @@ const SPELL_WORDS = Object.freeze({
     facts: (s) => `${STEEL_RAM.damage} ram damage · heavy shove & Balance · ${STEEL.fullSec}s full strength · ${STEEL.fadeSec}s fade · ${s.cooldownSec}s cooldown`,
     lore: 'Hardened plate has made the Spellblade unusually confident about running into people.',
   },
+  more_prowess: {
+    line: 'Lay it on your hands, then land a blow. Whatever that blow takes off an enemy in health, it takes in Prowess too, and the Prowess is yours. If they have earned none yet, it waits for somebody who has.',
+    facts: (s) => `takes as much Prowess as the blow does damage · waits ${PROWESS_THEFT.holdsSec}s for its blow · any blow will do · ${s.cooldownSec}s cooldown`,
+    lore: 'It is said warmly, and meant literally.',
+  },
   // the shields: no spell, but carried in the spell's place (shared/src/shield.mjs)
   heater: {
     line: 'A shield on your sorcery arm. Whatever strikes it does not strike you. Guard raises it in front; Dash bashes with it; the spell key throws it. Keep Jump held as you leap from a Sprint and you land riding it. Broken, it is gone until your next life.',
@@ -146,6 +152,7 @@ export const ARMORY_SUMMARIES = Object.freeze({
   gale:'Shove foes, bend projectiles, or launch yourself with wind.',
   steel:'Harden your armor and turn your Dash into a battering ram.',
   line_of_conduct:'Strike with lightning; leave a conductive line in its wake.',
+  more_prowess:'Your next blow takes their Prowess, and gives it to you.',
   heater:'Raise it, bash with it, ride it, throw it. Then fetch it. Until then: fists.',
   pavise:'Carry a wall. Set it down for cover, or under a siege machine to stop it dead.',
   sunder:'Turn sword strikes into earth-shattering slams that break through Guard.',

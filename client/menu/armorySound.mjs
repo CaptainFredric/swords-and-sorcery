@@ -7,7 +7,7 @@ export const ARMORY_CUE_BASE = 'client/assets/armory/';
 export const ARMORY_CUE_IDS = Object.freeze([
   'fireball', 'frostfire', 'gale', 'steel', 'sunder', 'vortex', 'chivalry',
   'coreflagration', 'line_of_conduct', 'rigid_riposte', 'whirl_wind', 'to_the_point', 'one_hit_of_wonders',
-  'heater', 'pavise',
+  'heater', 'pavise', 'more_prowess',
 ]);
 export const armoryCueFor = (id) => (ARMORY_CUE_IDS.includes(id) ? id : null);
 // how loud they sit on the UI bus, beside the menu music (the files themselves are all at one loudness)

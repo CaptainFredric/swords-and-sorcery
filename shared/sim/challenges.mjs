@@ -1,6 +1,6 @@
 import { CHALLENGES } from '../src/challenges.mjs';
 import { GAME_MODES } from '../src/modes.mjs';
-import { SPELLS } from '../src/spells.mjs';
+import { SPELLS, calledAtOnce } from '../src/spells.mjs';
 import { GAME } from '../src/combat.mjs';
 
 const MODES = new Set([GAME_MODES.FFA, GAME_MODES.DUEL, GAME_MODES.BOT_DUEL]);
@@ -115,7 +115,7 @@ function observeDamage(room, f) {
   if (f.contact === true && f.source === 'sword' && f.ordinary === true && f.chivalry === true && f.dashing === true) advance(attacker, 'passing_remark');
   if (f.contact === true && f.chivalry === true) {
     if (f.source === 'sword' && f.ordinary === true) mixedContact(attacker, f.victimId, { at: f.at, kind: 'sword', guarding: f.guarding === true });
-    else if (f.prepared === true && Object.hasOwn(SPELLS, f.source) && SPELLS[f.source].kind !== 'ward') {
+    else if (f.prepared === true && Object.hasOwn(SPELLS, f.source) && !calledAtOnce(SPELLS[f.source])) {
       mixedContact(attacker, f.victimId, { at: f.at, kind: 'spell', guarding: f.guarding === true });
     }
   }

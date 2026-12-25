@@ -687,6 +687,30 @@ export function steelCallRecipe(rand = Math.random) {
   };
 }
 
+/** More Prowess to You, laid on the hands: a palm drawn down the flat of the blade, and it answers low and warm. */
+export function prowessCallRecipe(rand = Math.random) {
+  return {
+    layers: [
+      { type: 'noise', filter: 'bandpass', freq: 2100 * jitter(rand, 0.08), q: 2.2, attack: 0.05, decay: 0.16, gain: 0.09 },
+      { ...ring(rand, 392 * jitter(rand, 0.01), { decay: 0.5, gain: 0.1, partials: 4, bright: 0.7 }), at: 0.07 },
+      { ...ring(rand, 588 * jitter(rand, 0.01), { decay: 0.55, gain: 0.08, partials: 3, bright: 0.7 }), at: 0.13 },
+    ],
+    reverb: 0.16,
+  };
+}
+
+/** ...and what it takes. mine: into my own hands (three notes climbing); lost: out of them (the same three, going down). */
+export function prowessTakenRecipe(rand = Math.random, { lost = false } = {}) {
+  const notes = lost ? [588, 466, 349] : [392, 588, 784];
+  return {
+    layers: [
+      { type: 'noise', filter: 'bandpass', freq: 1500 * jitter(rand, 0.1), q: 1.4, attack: 0.02, decay: 0.2, gain: 0.1 },
+      ...notes.map((note, i) => ({ ...ring(rand, note * jitter(rand, 0.008), { decay: 0.32 + i * 0.08, gain: 0.1, partials: 3, bright: lost ? 0.5 : 0.95 }), at: 0.04 + i * 0.075 })),
+    ],
+    reverb: 0.16,
+  };
+}
+
 /**
  * A blow landing on Sheathed in Steel, as hard as the plate still is (`strength` 0..1, sliding evenly between):
  * fresh, a bright ringing KLANG; half worn, a shorter TANG with the edge scraping off; nearly gone, a dull clunk, more

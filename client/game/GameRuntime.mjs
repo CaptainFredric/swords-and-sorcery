@@ -90,7 +90,7 @@ import { whirlRevolution } from './techniqueMotion.mjs';
 import { blowDirection, cutTravel, glancing, hitKick, hitstopSeconds, impactPoint, landsLike, steelHitFeel } from './hitFeel.mjs';
 import {
   blockRecipe, burnLickRecipe, castRecipe, dashRecipe, fireballImpactRecipe, frostImpactRecipe, guardBreakRecipe, hurtRecipe, killRecipe,
-  deniedRecipe, galeReleaseRecipe, preciseRecipe, softStrikeRecipe, strikeSurface, woodThunkRecipe, gauntletHitRecipe, gauntletSwingRecipe, parryRecipe, spatialize, steelCallRecipe, steelClangRecipe, steelRamRecipe, steelTickRecipe,
+  deniedRecipe, galeReleaseRecipe, preciseRecipe, softStrikeRecipe, strikeSurface, woodThunkRecipe, gauntletHitRecipe, gauntletSwingRecipe, parryRecipe, prowessCallRecipe, prowessTakenRecipe, spatialize, steelCallRecipe, steelClangRecipe, steelRamRecipe, steelTickRecipe,
   chivalryStrikeRecipe, swingRecipe, swordHitRecipe, wallClangRecipe, conductShockRecipe, attackWindupRecipe, riposteHitRecipe,
   groundSlamRecipe, ruptureRunRecipe, swordDrawRecipe, palmRevealRecipe, sunderRingRecipe, staggerBreakRecipe, staggerStrainRecipe, sunderDongRecipe, sunderDropRecipe, sunderForceRecipe,
   ultimateFizzleRecipe, ultimateReadyRecipe,
@@ -748,6 +748,12 @@ export class GameRuntime {
         this.weapon.clench();
         this.localSteelAt = now;
         this.#play(steelCallRecipe(), null, 0.9);
+        return;
+      }
+      // More Prowess to You: laid on the hands, and nothing thrown
+      if (spell.kind === 'infusion') {
+        this.weapon.clench();
+        this.#play(prowessCallRecipe(), null, 0.9);
         return;
       }
       this.weapon.cast({ gatherSec: spell.gatherSec, spell: spell.id });
@@ -2396,6 +2402,9 @@ export class GameRuntime {
         return Boolean(p?.operatingFightFlightId || p?.operatingBallistaId || p?.operatingRamId);
       };
       if (event.type === 'steelOn' && event.playerId !== me && !isMountedKnight(event.playerId)) this.#play(steelCallRecipe(), this.#bodyPosition(event.playerId), 0.7);
+      if (event.type === 'prowessInfused' && event.playerId !== me) this.#play(prowessCallRecipe(), this.#bodyPosition(event.playerId), 0.6);
+      if (event.type === 'prowessTaken') this.#prowessTaken(event, me);
+      if (event.type === 'prowessNone' && event.playerId === me) this.hud.flashText('NOTHING TO TAKE', 'gold', 1300, `${this.#nameOf(event.victimId).toUpperCase()} HAS EARNED NO PROWESS YET`);
       // now and then a word as it hardens
       if (event.type === 'steelOn') this.#sayMoment(event.playerId, ['steelCalled']);
       // a spell turned aside by it: now and then a word of pride (its clang and sparks come with the blow's damage)
@@ -5144,6 +5153,20 @@ export class GameRuntime {
     else if (event.type === 'edgeRestRefused') { this.#play(deniedRecipe(), null, 0.5); this.hud.flashText('NOT TIRED', '', 1100); }
     else if (event.type === 'edgeRumour') this.hud.flashText(event.real ? 'THE RUMOUR WAS TRUE' : 'NOTHING HERE', event.real ? 'ready' : '', 2400, event.real ? 'An old SO-FIST-ICATION. It will not last long.' : 'Perhaps it was another field.');
     else if (event.type === 'edgeOldMachine') this.hud.flashText(event.phase === 'groans' ? 'IT WILL NOT LAST MUCH LONGER' : 'IT HAS FALLEN APART', '', 1900);
+  }
+
+  #nameOf(id) { return this.latestSnapshot?.players.find((p) => p.id === id)?.name ?? 'A Spellblade'; }
+
+  // More Prowess to You has found its blow: the gold goes from the one to the other, and each is told which they are
+  #prowessTaken(event, me) {
+    const from = this.#bodyPosition(event.victimId), mine = event.playerId === me, lost = event.victimId === me, amount = Math.max(1, Math.round(event.amount));
+    if (from) this.effects.prowessTaken({ x: from.x, y: from.y + 1.1, z: from.z }, () => {
+      const to = mine && !this.#ownBodySeen ? this.weapon.palmPosition() : null, body = to ? null : this.#bodyPosition(event.playerId);
+      return to ?? (body ? { x: body.x, y: body.y + 1.2, z: body.z } : null);
+    }, { amount });
+    this.#play(prowessTakenRecipe(Math.random, { lost }), mine || lost ? null : from, mine || lost ? 0.9 : 0.5);
+    if (mine) this.hud.flashText('MORE PROWESS TO YOU', 'gold', 1500, `${amount} FROM ${this.#nameOf(event.victimId).toUpperCase()}`);
+    else if (lost) this.hud.flashText('PROWERLESS', 'danger', 1700, `${this.#nameOf(event.playerId).toUpperCase()} TOOK ${amount} OF YOUR PROWESS`);
   }
 
   // Edge of Victory's country shows itself to a knight as he comes to it: the whole field and its ring, then his road

@@ -546,6 +546,24 @@ def to_the_point(rng):
     return finish(room(out, rng, 0.12), low_cut=90)
 
 
+def more_prowess(rng):
+    """a palm drawn down the flat of a blade -> warm steel answering, three notes climbing into the hand, and it shut.
+    Low and rounded: a compliment, taken."""
+    n = frames(0.78)
+    out = np.zeros((2, n))
+    m = frames(0.2)
+    place(out, svf(rng.standard_normal(m), 'band', sweep(m, 1500, 3400), 1.6) * np.hanning(m), 0.0, 0.7, pan=np.linspace(-0.5, 0.2, m))
+    for i, note in enumerate((196.0, 293.7, 392.0)):
+        at = 0.1 + i * 0.085
+        place(out, modes(frames(0.5), [(note, 0.5, 0.34), (note * 2.003, 0.22, 0.26), (note * 2.76, 0.08, 0.14)], rng, attack=0.006), at, 0.62 + 0.1 * i, pan=0.35 - 0.3 * i)
+        place(out, impact(rng, 1800, 7000, 0.0012), at, 0.35, pan=0.35 - 0.3 * i)
+    shut = 0.4
+    place(out, impact(rng, 350, 3000, 0.004), shut, 1.5, pan=0.0)
+    place(out, catch(frames(0.26), 150, 74, 0.003, 0.2), shut, 1.0, pan=0.0)
+    place(out, dense_plate(frames(0.16), 420, rng, count=8, decay=0.08, gain=0.35, roll=0.8), shut, 0.8, pan=0.0)
+    return finish(room(out, rng, 0.14), low_cut=90)
+
+
 def one_hit_of_wonders(rng):
     """five elements caught, one after another and faster -> the fist closed on them. Flame, ice, wind, lightning and
     steel, each a single quick stroke across the field, then all of it shut in. The Disaster itself is the card's
@@ -597,6 +615,7 @@ CUES = {
     'one_hit_of_wonders': (one_hit_of_wonders, 22),
     'heater': (heater, 23),
     'pavise': (pavise, 24),
+    'more_prowess': (more_prowess, 26),
 }
 
 

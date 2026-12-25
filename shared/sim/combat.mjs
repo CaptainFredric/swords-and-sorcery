@@ -31,6 +31,7 @@ import {
 import { STAGGER, addStagger, drainStagger, freshStagger, staggerShove } from '../src/stagger.mjs';
 import { brokenOff, cleanRust, guardCapacity as rustedGuardCapacity, lackingFor, rust, rustedBlow, rustedSwing } from '../src/rust.mjs';
 import { PROWESS, gainProwess, prowessForDamage } from '../src/prowess.mjs';
+import { handsInfused, infuseHands, prowessTaken } from '../src/prowessTheft.mjs';
 import {valkyrieFlameExposure} from './valkyrieFlames.mjs';
 import { lineOfConductDamage, lineOfConductReach, lineOfConductAffliction, ONE_HIT_RULES } from '../src/oneHitOfWondersRules.mjs';
 import { ONE_HIT_WAKE, waveTrailEnabled, stepTrailEnabled, trailWall, trailHoldScale, galeFrostWakeRadius, closestWakePoint } from '../src/oneHitTrail.mjs';
@@ -76,7 +77,7 @@ import { balletShotPace, loseTornado, stepBalletWind, stepTornadoes } from './ba
 import { DISASTER_CARRY, carriedPlace, stepCarries, sweptPlace, waveCarries } from '../src/disasterCarry.mjs';
 import { oneHitAlong, oneHitWorldContact, planOneHitTeleport } from '../src/oneHitTrajectory.mjs';
 import { elementalSlash } from '../src/chivalryElements.mjs';
-import { blastDamage, blastDistance, burnFrom, chillFrom, chillScale, moreCold, nominalSpellDamage, spellExposure, spellFor, strongerChill } from '../src/spells.mjs';
+import { blastDamage, blastDistance, burnFrom, calledAtOnce, chillFrom, chillScale, moreCold, nominalSpellDamage, spellExposure, spellFor, strongerChill } from '../src/spells.mjs';
 import { STEEL, callSteel, steelBlunt, steelExposure, steelMitigate, steelQuality, steelStrength, steelTakes, STEEL_DAMAGE_RANGES } from '../src/steel.mjs';
 import {operatedSiegeSteelMachine,beginSiegeSteel,stepSiegeSteel} from './siegeSteel.mjs';
 import { galeBend, galeCarry, galeOnBody, galeShove, galeWindOnBody } from '../src/gale.mjs';
@@ -285,6 +286,7 @@ function resetAtSpawn(player, spawn, nowSec, room) {
   player.chill = null;
   player.tailwind = null;
   player.steel = null;
+  player.prowessTheft = null;
   // a new life, a new shield, and his sword again
   player.looseSword = null;
   player.weatheredBlade = null;
@@ -709,6 +711,7 @@ export function tryCastSpell(room, playerId, direction, nowSec) {
   if (player.pendingSpell && nowSec >= player.castEndsAt && !ultimateStartup(player, nowSec)) spawnSpell(room, player, nowSec, room.world);
   if (player.pendingSpell || !spellReady(player, spell, nowSec, practice) || ultimateStartup(player, nowSec) || handsTaken(player, nowSec)) return false;
   if (spell.kind === 'ward') return sheatheInSteel(room, player, spell, nowSec);
+  if (spell.kind === 'infusion') return moreProwess(room, player, spell, nowSec);
   recordSpellUse(player, spell, nowSec, practice);
   player.castEndsAt = nowSec + spell.gatherSec;
   const policy = combatActionPolicy(player, nowSec);
@@ -773,6 +776,31 @@ export function castPreparedSpell(room, playerId, spellId, direction, nowSec) {
   const player = room.players.get(playerId);
   if (!combatActionPolicy(player, nowSec).concurrent) return false;
   return tryCastSpell(room, playerId, direction, nowSec);
+}
+
+// More Prowess to You: laid on the hands at once; the sword may be mid-chain and stays so
+function moreProwess(room, player, spell, nowSec) {
+  player.prowessTheft = infuseHands(nowSec);
+  recordSpellUse(player, spell, nowSec, practising(room, player));
+  player.spawnProtectionUntil = Math.min(player.spawnProtectionUntil, nowSec);
+  room.events.push({ type: 'prowessInfused', playerId: player.id, at: nowSec, until: player.prowessTheft.until, readyAt: player.spellReadyAt });
+  return true;
+}
+
+// ...and spent on the first blow to take health off an enemy who has any Prowess to give
+function takeProwess(room, attacker, victim, taken, had, nowSec) {
+  if (!attacker || attacker === victim || !(taken > 0) || !handsInfused(attacker, nowSec)) return;
+  // (the Practice Yard's knights have earned nothing, and are generous about it)
+  const amount = prowessTaken(taken, room.mode === GAME_MODES.PRACTICE ? Math.max(had, taken) : had);
+  if (!amount) {
+    if (!attacker.prowessTheft.refused) room.events.push({ type: 'prowessNone', playerId: attacker.id, victimId: victim.id, at: nowSec });
+    attacker.prowessTheft.refused = true;
+    return;
+  }
+  attacker.prowessTheft = null;
+  victim.prowess = Math.max(0, (victim.prowess ?? 0) - amount);
+  gainProwess(room, attacker, amount);
+  room.events.push({ type: 'prowessTaken', playerId: attacker.id, victimId: victim.id, amount, at: nowSec });
 }
 
 // Steel keeps its ordinary identity clock and mechanics.
@@ -1211,7 +1239,7 @@ function openStrike(room, player, strike, nowSec) {
   room.events.push({ type: 'swordSwing', playerId: player.id, strikeIndex: strike, kind, ...(slam ? { slam: true } : {}), ...(refreshed ? { refreshed } : {}), at: nowSec });
   // (for Seize Thy Slayer: whether a damaging spell was there to be thrown as this strike began, and what it would do)
   const spell = spellFor(player.spell);
-  const castable = player.spell !== null && spell.kind !== 'ward' && !player.pendingSpell && spellReady(player, spell, nowSec, practising(room, player));
+  const castable = player.spell !== null && !calledAtOnce(spell) && !player.pendingSpell && spellReady(player, spell, nowSec, practising(room, player));
   recordChallengeFact(room, { type: 'swordSwing', playerId: player.id, chainId: player.attackChainId, strikeIndex: strike,
     spellReady: castable, spellNominal: castable ? nominalSpellDamage(spell) : 0, at: nowSec });
   if (player.leftUnspeared && !player.swordTechnique) {
@@ -2045,8 +2073,10 @@ export function applyDamage(room, attackerId, victimId, amount, source, nowSec, 
   victim.lastDamageAt = nowSec;
   if (creditAttackerId) victim.lastAttackerId = creditAttackerId;
   const valkyriePenalty=valkyrieFlames.hostile||source==='fight-flight-terminal';
+  const hadProwess = victim.prowess ?? 0;
   if (!ongoing && !internalHazard) prowessForDamage(room,room.players.get(creditAttackerId),victim,taken,
     {ultimate,victimGains:!valkyriePenalty});
+  if (!ongoing && !internalHazard) takeProwess(room, room.players.get(creditAttackerId), victim, taken, hadProwess, nowSec);
   if(valkyriePenalty&&taken>0){
     const before=victim.prowess??0;
     victim.prowess=Math.max(0,before-taken);
@@ -2094,6 +2124,7 @@ export function applyDamage(room, attackerId, victimId, amount, source, nowSec, 
 export function ceaseActions(room, victim, nowSec) {
   victim.guarding = false;
   victim.steel = null;
+  victim.prowessTheft = null;
   stopSustainedGale(room,victim,nowSec);
   victim.gust = null;
   victim.pendingSpell = null;

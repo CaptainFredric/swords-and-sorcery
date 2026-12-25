@@ -24,6 +24,7 @@ export const ELEMENT_LIGHT = Object.freeze({
   gale: Object.freeze({ tip: 0xe4ffef, base: 0x8fe0b2, wake: 0x55a07d }),
   steel: Object.freeze({ tip: 0xffffff, base: 0xcfe0ee, wake: 0x6d869c }),
   lightning: Object.freeze({ tip: 0xfff08a, base: 0xffc414, wake: 0xa06a0a }),
+  prowess: PROWESS_LIGHT, // (More Prowess to You, waiting for its blow)
 });
 
 const smooth = (x) => { const t = Math.max(0, Math.min(1, x)); return t * t * (3 - 2 * t); };

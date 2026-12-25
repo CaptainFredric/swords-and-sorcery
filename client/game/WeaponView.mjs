@@ -55,6 +55,7 @@ import { createSunderBlade } from './sunderBlade.mjs';
 import { VORTEX_BLADES, createVortexBlade } from './vortexBlade.mjs';
 import { createWhirlBlade } from './whirlBlade.mjs';
 import { nextWeather } from '../../shared/src/weatheredBlade.mjs';
+import { handsInfused } from '../../shared/src/prowessTheft.mjs';
 import { createChivalryBlade } from './chivalryBlade.mjs';
 import { createCutTrail, cutDrawn } from './cutTrail.mjs';
 import { FP_VORTEX, vortexSpinPose, vortexStartupPose } from './fpVortex.mjs';
@@ -186,9 +187,9 @@ function addMagicWisp(parent, material, name, position, size, rotation) {
 
 
 // what a spell looks like gathering in the palm
-const SPELL_GLOW = Object.freeze({ fireball: 0xff7a2a, coreflagration: 0xff7a2a, frostfire: 0x7fd6ff, gale: 0xe4ece2 });
+const SPELL_GLOW = Object.freeze({ fireball: 0xff7a2a, coreflagration: 0xff7a2a, frostfire: 0x7fd6ff, gale: 0xe4ece2, more_prowess: 0xffb03a });
 // the light the palm throws on the arms while a spell gathers (air is pale, but lights them only a little)
-const SPELL_LIGHT = Object.freeze({ fireball: 0xff7a2a, coreflagration: 0xff7a2a, frostfire: 0x7fd6ff, gale: 0x7d9282 });
+const SPELL_LIGHT = Object.freeze({ fireball: 0xff7a2a, coreflagration: 0xff7a2a, frostfire: 0x7fd6ff, gale: 0x7d9282, more_prowess: 0xffa02e });
 
 // a value moved toward a target by at most `step`
 function approach(value, target, step) {
@@ -1277,7 +1278,8 @@ export class WeaponView {
       // Spells & Chivalry's strikes lit (chivalryBlade.mjs), left hanging in the view: the arms go round under them. The
       // lance is out in the world, so whoever and whatever it meets hides the rest of it
       const chivalryAt = this.chivalryArms.swing && !this.chivalryArms.swing.quick && this.combatPlayer?.alive !== false ? this.chivalryArms.elapsed(timeSec) : null;
-      const weather = this.combatPlayer?.alive && !this.combatPlayer.looseSword ? nextWeather(this.combatPlayer.weatheredBlade, this.combatServerNow + (this.now() - this.combatLocalNow)) : null;
+      const swordNow = this.combatServerNow + (this.now() - this.combatLocalNow);
+      const weather = this.combatPlayer?.alive && !this.combatPlayer.looseSword ? nextWeather(this.combatPlayer.weatheredBlade, swordNow) ?? (handsInfused(this.combatPlayer, swordNow) ? 'prowess' : null) : null;
       if (chivalryAt !== null || weather || this.chivalryBlade) {
         if (this.chivalryBladeOf !== this.productionInstance) {
           this.chivalryBlade?.dispose();

@@ -25,7 +25,7 @@ import {
   vortexCatchRecipe, vortexEndRecipe, vortexIgniteRecipe, vortexStarRecipe, vortexWhooshRecipe, wallClangRecipe,
   conductShockRecipe, coreflagrationImpactRecipe, dashRecipe, disasterAnvilRecipe, fireballImpactRecipe, frostImpactRecipe, riposteHitRecipe,
   shieldBashRecipe, shieldHitRecipe, shieldTakenRecipe, shieldThrowRecipe,
-  riposteThrustRecipe, riposteTwinkleRecipe, rigidRiposteParryRecipe, chivalryStrikeRecipe, parryRecipe, steelClangRecipe, steelRamRecipe, whirlSpinRecipe,
+  riposteThrustRecipe, riposteTwinkleRecipe, rigidRiposteParryRecipe, chivalryStrikeRecipe, parryRecipe, steelClangRecipe, steelRamRecipe, whirlSpinRecipe, prowessTakenRecipe,
 } from '../game/sound/soundRecipes.mjs';
 import { surfaceAt } from '../game/sound/footsteps.mjs';
 import { SPELLS, spellFor } from '../../shared/src/spells.mjs';
@@ -332,12 +332,12 @@ export class ArmoryShowcase {
       this.whirlBlade ??= createWhirlBlade(this.instance, { blade: VORTEX_BLADES.thirdPerson, trailParent: this.scene });
       this.whirlBlade.set(Boolean(pose.whirl), t, { dt });
     }
-    if (pose.plan.chivalryChain || this.chivalryBlade) {
+    if (pose.plan.chivalryChain || pose.infused || this.chivalryBlade) {
       this.chivalryBlade ??= createChivalryBlade(this.instance, { trailParent: this.scene, end: (v, reach) => {
         const turn = this.current.turn;
         return this.#world(-Math.sin(turn) * reach, 1.62, -Math.cos(turn) * reach, v);
       } });
-      this.chivalryBlade.set(pose.plan.chivalryChain ? pose.plan.layers.sword.time : null, 'fireball', t, { dt });
+      this.chivalryBlade.set(pose.plan.chivalryChain ? pose.plan.layers.sword.time : null, 'fireball', t, { dt, weather: pose.infused ? 'prowess' : null });
     }
     if (this.sheet.loops) this.#suffer(pose, t, dt);
     else if (pose.disaster || pose.sparking) this.#elements(pose, dt);
@@ -596,6 +596,14 @@ export class ArmoryShowcase {
         effects.killBurst(met.point);
         this.#play(riposteHitRecipe(Math.random, { clean: true }), met.point, 0.85);
         this.#play(killRecipe(), met.point, 0.45);
+        break;
+      }
+      case 'prowess': {
+        // (More Prowess to You: what was the rival's, into his hand)
+        const rival = this.rivals[cue.rival];
+        if (!rival) break;
+        effects.prowessTaken(this.#chest(rival.holder), () => this.#socket(hero, 'sorcery'), { amount: 30 });
+        this.#play(prowessTakenRecipe(), chest, 0.9);
         break;
       }
       case 'whirl':
