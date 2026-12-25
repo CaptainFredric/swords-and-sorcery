@@ -1068,13 +1068,14 @@ body.touch-layout-editor-open #practice-overlay {
 .touch-ui .find-label.full strong { font-size: 14px; }
 .touch-ui .find-label strong { font-size: 11px; }
 .touch-ui .find-label em { display: none; }
-.touch-ui .arrival-notice { top: 13%; padding: 9px 26px 10px; }
+.touch-ui .arrival-notice { top: 64px; padding: 9px 26px 10px; }
 .touch-ui .arrival-notice strong { font-size: 18px; }
 .touch-ui .arrival-notice span { font-size: 13px; }
-.touch-ui .touch-button.not-carried { display: none; }
-.touch-ui .field-map { left: max(10px, env(safe-area-inset-left)); top: 10px; width: 92px; gap: 3px; }
-.touch-ui .field-map canvas { width: 92px; height: 92px; }
-.touch-ui .field-map small { padding: 2px 6px; font-size: 7px; }
+.touch-ui .touch-btn.not-carried { display: none; }
+/* (under Pause, Scores and chat, and over the stick; the banner at the top says when the boundary closes) */
+.touch-ui .field-map { left: calc(var(--safe-l, 0px) + 10px); top: 90px; width: 84px; }
+.touch-ui .field-map canvas { width: 84px; height: 84px; }
+.touch-ui .field-map small { display: none; }
 /* a Blister Ballet's element on its button */
 .touch-ultimate[data-danced="frost"] { color: #a9e2ff; }
 .touch-ultimate[data-danced="gale"] { color: #c3e8bd; }

@@ -84,10 +84,10 @@ function book(kit, what, root) {
     whirl_wind: (t) => { spin.rotation.y = t * 1.5 + Math.sin(t * 1.5) * 0.7; },
     steel: () => { spin.position.y = -0.36; spin.rotation.set(-0.12, 0, 0); },
     gale: (t) => { front.rotation.y = -0.35 - 0.3 * Math.abs(Math.sin(t * 2.3)) - 0.12 * Math.sin(t * 9); spin.rotation.y = 0.45 * Math.sin(t * 0.7); spin.rotation.z = 0.1 * Math.sin(t * 1.3); },
-    coreflagration: (t) => { spin.rotation.y = t * 0.6; spin.scale.setScalar(1 + 0.05 * Math.max(0, Math.sin(t * 2.4)) ** 3); },
+    coreflagration: (t) => { spin.rotation.y = 0.6 * Math.sin(t * 0.6); spin.scale.setScalar(1 + 0.05 * Math.max(0, Math.sin(t * 2.4)) ** 3); },
     more_prowess: (t) => { const u = (t % 3.4) / 3.4; spin.rotation.y = 0.5 * Math.sin(t * 0.5); spin.rotation.x = u < 0.35 ? -Math.sin(u / 0.35 * Math.PI) * 0.4 : 0; }, // (it bows)
     line_of_conduct: (t) => { const jolt = (t % 2.3) < 0.14 ? Math.sin(t * 95) * 0.09 : 0; spin.rotation.y = 0.7 * Math.sin(t * 0.6); spin.rotation.z = jolt; spin.position.y = Math.abs(jolt) * 0.6; } }[what];
-  return settle ?? ((t) => { spin.rotation.y = t * 0.7; });
+  return settle ?? ((t) => { spin.rotation.y = 0.65 * Math.sin(t * 0.7); });
 }
 
 function candle(kit, root) {
@@ -230,5 +230,8 @@ export function makeFind(kit, what) {
     const ring = mesh(kit.geometry('ring', () => new THREE.TorusGeometry(0.2, 0.018, 5, 24).rotateX(Math.PI / 2)), kit.picture(`ring:${what}`, () => null, { color: FIND_TINTS[what], emissive: new THREE.Color(FIND_TINTS[what]), emissiveIntensity: 0.7, map: null }), group, [0, 0.165, 0]);
     ring.castShadow = false;
   }
-  return { group, what, top: { book: 1.45, shield: 1.6, candle: 1.62, scales: 1.55, painting: 1.85, chalkboard: 1.62, pillow: 0.55 }[found.form], update: settle, dispose() { shield?.dispose(); } };
+  return { group, what, top: { book: 1.45, shield: 1.6, candle: 1.62, scales: 1.55, painting: 1.85, chalkboard: 1.62, pillow: 0.55 }[found.form], update: settle,
+    legged: ['scales', 'painting', 'chalkboard'].includes(found.form),
+    /** Whoever is reading it is `way` off (a yaw): a book keeps its cover to them, since the title is the best part. */
+    face: found.form === 'book' ? (way, dt) => { const off = way - body.rotation.y; body.rotation.y += Math.atan2(Math.sin(off), Math.cos(off)) * Math.min(1, dt * 4); } : null, dispose() { shield?.dispose(); } };
 }

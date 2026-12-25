@@ -724,6 +724,8 @@ export class TouchControls {
     this.tutorialActive = inTutorial;
     const mounted = Boolean(local.alive && (local.operatingBallistaId || local.operatingRamId || local.operatingFightFlightId || drag));
     this.buttons.technique.hidden=mounted||inTutorial||local.technique===null;
+    // (and none in Edge of Victory until one is found, whatever else shows or hides the buttons of the moment)
+    this.buttons.technique.classList.toggle('not-carried',local.technique===null);
     const label=this.buttons.technique.querySelector('span');
     if(label)label.textContent=local.technique==='whirl_wind'?'CUT':local.technique==='to_the_point'?local.looseSword?'NO SWORD':'THROW':'RIPOSTE';
     const machine = drag ? db : flight ? fb : ram ? rb : bl;

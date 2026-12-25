@@ -135,7 +135,16 @@ export class EdgeBoundaryRenderer {
       }
       const near = !eye || Math.hypot(eye.x - pickup.position.x, eye.z - pickup.position.z) < FIND_SIGHT;
       view.group.visible = near;
-      if (near) view.update(serverNow + view.phase);
+      if (near) {
+        view.update(serverNow + view.phase);
+        if (eye) {
+          const way = Math.atan2(eye.x - pickup.position.x, eye.z - pickup.position.z);
+          // (a book turns with its reader; what stands on legs was simply put down facing the way they came)
+          if (view.face) view.face(way, view.faced === undefined ? 1 : Math.min(0.1, Math.max(0, serverNow - view.faced)));
+          else if (view.faced === undefined && view.legged) view.group.rotation.y = way;
+          view.faced = serverNow;
+        }
+      }
     }
     for (const [id, view] of this.pickups) if (!seen.has(id)) { this.group.remove(view.group); view.dispose(); this.pickups.delete(id); }
   }
