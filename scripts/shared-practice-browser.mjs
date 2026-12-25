@@ -315,9 +315,10 @@ try{
    run=await waitFor(()=>guest.evaluate("(() => {const trace=window.__flightMotionTrace??[];return trace.find(s=>s.run&&Math.abs(s.pitch)>.08&&s.speed>4)??null;})()"),
     'guest sees a moving offensive flight run, attempt '+attempt,attempt<6?30:140);
    // (let go on the way home, not wherever the guest happened to see it: the machine coasts some 15 m from a dash, and
-   // one let go at the outer edge of its turn went on over the side of the island, pilot and all)
+   // one let go at the outer edge of its turn went on over the side of the island, pilot and all. Over home itself will
+   // do: there is that much ground every way)
    await waitFor(()=>host.evaluate("(() => {const m=window.__ssRuntime?.latestSnapshot?.fightFlight;if(!m)return false;if(!m.offensiveRun)return true;"
-     +"const x=9-m.x,z=-4-m.z,d=Math.hypot(x,z),v=m.velocity??{x:0,z:0},s=Math.hypot(v.x,v.z);return d>4&&d<18&&s>4&&(v.x*x+v.z*z)/(d*s)>.8;})()"),
+     +"const x=9-m.x,z=-4-m.z,d=Math.hypot(x,z),v=m.velocity??{x:0,z:0},s=Math.hypot(v.x,v.z);return d<=4||d<18&&s>4&&(v.x*x+v.z*z)/(d*s)>.8;})()"),
     'host machine heading home before Dash is let go',60).catch(()=>console.log('[SHARED DASH] let go without a heading home'));
   }catch(error){if(attempt>=6)throw error;}
   finally{await host.key('E','keyUp');}
@@ -358,12 +359,13 @@ try{
  assert.equal(ejected.id,beforeEject.id);
  assert.ok(ejected.ammo>=beforeEject.ammo&&ejected.ammo<=18,'passive 2/s replenishment is allowed, reset is not');
  assert.ok(ejected.debt<=beforeEject.debt,'ammo debt can only be repaid, not cleared by eject');
+ // (on whatever is under him: the green has steps and kerbs, and one 0.4 m up once waited out the clock)
  await waitFor(async()=>{
   await host.evaluate("new Promise(r=>requestAnimationFrame(r))");
   await guest.evaluate("new Promise(r=>requestAnimationFrame(r))");
   const p=await guest.evaluate("(() => window.__ssRuntime?.latestSnapshot?.players?.find(p=>p.id==='"+hostRoom.id+"'))()");
   const hostGrounded=await host.evaluate("Boolean(window.__ssRuntime?.localState?.grounded)");
-  return Boolean(hostGrounded&&p&&p.position?.y<.3&&p.operatingFightFlightId==null);
+  return Boolean(hostGrounded&&p&&p.alive!==false&&p.position?.y>-1&&p.position.y<3&&p.operatingFightFlightId==null);
  },'ejected Spellblade physically lands in shared room',180);
  await host.evaluate("clearInterval(window.__circling);true");
  await drawing(host,true);
