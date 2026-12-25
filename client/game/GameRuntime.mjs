@@ -2475,8 +2475,10 @@ export class GameRuntime {
       if (event.type === 'swordSwing' && event.slam) this.scenes.slamSwung(event.playerId, event.at);
       if (event.type === 'groundStrike') this.scenes.groundSlam(event.playerId, event.at);
       if (event.type === 'groundStrike') {
-        if (event.playerId === me) this.weapon.sunderStruck(1.2); else this.remotePlayers.sunderStruck(event.playerId, 1.2);
-        this.#play(groundSlamRecipe(), event.playerId === me ? null : event.point, 1);
+        this.#asHeLands(event.playerId, event.at, () => {
+          if (event.playerId === me) this.weapon.sunderStruck(1.2); else this.remotePlayers.sunderStruck(event.playerId, 1.2);
+          this.#play(groundSlamRecipe(), event.playerId === me ? null : event.point, 1);
+        });
         // Terminal Gale ruptures reuse groundStrike for real fissures, but
         // must not inherit the caster's heavy melee-slam camera jolt.
         if (event.playerId === me && !event.oneHit?.terminalGale)
@@ -2521,10 +2523,13 @@ export class GameRuntime {
         }
       }
       if (event.type === 'rupture') {
-        this.effects.rupture(event.origin, event.fissures, { speed: event.speed, lastsSec: event.lastsSec ?? RUPTURE.lastsSec, width: RUPTURE.width, trailWidth: RUPTURE.trailWidth, steel: event.steel ?? 0 });
-        const runs = Math.max(...event.fissures.map((fissure) => fissure.length)) / event.speed;
-        const cores = Math.max(...event.fissures.map((fissure) => fissure.core ?? fissure.length)) / event.speed;
-        this.#play(ruptureRunRecipe(Math.random, { seconds: runs, coreSeconds: cores }), event.origin, 0.85);
+        const longest = Math.max(...event.fissures.map((fissure) => fissure.length)), heart = Math.max(...event.fissures.map((fissure) => fissure.core ?? fissure.length));
+        this.#asHeLands(event.ownerId, event.at, (late) => {
+          // (begun late, it runs the faster, and is at its end when the host's is)
+          const speed = longest / Math.max(longest / event.speed - late, longest / event.speed * 0.5);
+          this.effects.rupture(event.origin, event.fissures, { speed, lastsSec: event.lastsSec ?? RUPTURE.lastsSec, width: RUPTURE.width, trailWidth: RUPTURE.trailWidth, steel: event.steel ?? 0 });
+          this.#play(ruptureRunRecipe(Math.random, { seconds: longest / speed, coreSeconds: heart / speed }), event.origin, 0.85);
+        });
       }
 
       // my own swings whoosh from the local swing (no network delay); others' from the server's strike
@@ -3455,9 +3460,22 @@ export class GameRuntime {
     this.#swingEffort(event.playerId, true, event.at);
     if (mine) { if (Math.abs(event.at - (this.plungeShownAt ?? -Infinity)) > 0.8) this.#plungeBlow(event.point, event, true); return; }
     // (another knight is drawn a moment behind the host: the ground answers as he is seen to meet it)
-    const meet = () => { if (this.plungesDue?.get(event.playerId) !== meet) return; this.plungesDue.delete(event.playerId); this.#plungeBlow(event.point, event, false); };
+    const heardAt = performance.now();
+    const meet = () => {
+      if (this.plungesDue?.get(event.playerId) !== meet) return;
+      this.plungesDue.delete(event.playerId);
+      this.#plungeBlow(event.point, event, false);
+      for (const show of meet.with) show((performance.now() - heardAt) / 1000);
+    };
+    Object.assign(meet, { at: event.at, with: [] });
     (this.plungesDue ??= new Map()).set(event.playerId, meet);
     setTimeout(meet, 260);
+  }
+
+  // what another knight's plunge does to the ground waits with it, until he is seen to land; anything else is shown at once
+  #asHeLands(playerId, at, show) {
+    const due = this.plungesDue?.get(playerId);
+    if (due && Math.abs(due.at - at) < 0.001) due.with.push(show); else show(0);
   }
 
   // the thrown sword's own doings, seen and heard (shared/sim/thrownSword.mjs)
