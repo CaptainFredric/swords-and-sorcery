@@ -34,6 +34,8 @@
   <link rel="stylesheet" href="client/chivalry.css" />
   <link rel="stylesheet" href="client/siege-hud.css" />
   <link rel="stylesheet" href="client/ui/afflictions.css" />
+  <link rel="stylesheet" href="client/hud.css" />
+  <link rel="stylesheet" href="client/battle.css" />
   <script type="importmap">
     {
       "imports": {
@@ -674,20 +676,19 @@
           <div class="mettle-mode-group">
             <span class="mettle-group-label">INDIVIDUAL PURSUITS</span>
             <div class="mode-filters">
-              <button type="button" data-mettle-mode="RENOWN_TRIALS">RAMPAGE TO RENOWN</button>
-              <button type="button" data-mettle-mode="EDGE_OF_VICTORY">EDGE OF VICTORY</button>
-              <button type="button" data-mettle-mode="FFA">FREE-FOR-ALL</button>
+              <button type="button" data-mettle-mode="RENOWN_TRIALS" data-heraldry="RENOWN_TRIALS"><i class="mode-emblem" aria-hidden="true"></i><b>RAMPAGE TO RENOWN</b><small>Alone · wave after wave</small></button>
+              <button type="button" data-mettle-mode="EDGE_OF_VICTORY" data-heraldry="EDGE_OF_VICTORY"><i class="mode-emblem" aria-hidden="true"></i><b>EDGE OF VICTORY</b><small>One life · last knight standing</small></button>
+              <button type="button" data-mettle-mode="FFA" data-heraldry="FFA"><i class="mode-emblem" aria-hidden="true"></i><b>FREE-FOR-ALL</b><small>First to ten · no friends</small></button>
             </div>
           </div>
           <div class="mettle-mode-group">
             <span class="mettle-group-label">TEAM BATTLES</span>
             <div class="mode-filters">
-              <button type="button" data-mettle-mode="BREAKTHROUGH" class="selected">BREAKTHROUGH</button>
-              <button type="button" data-mettle-mode="HIGH_GROUNDS">HIGH GROUNDS</button>
-              <button type="button" data-mettle-mode="RESTLESS_DAY">RESTLESS DAY</button>
+              <button type="button" data-mettle-mode="BREAKTHROUGH" data-heraldry="BREAKTHROUGH" class="selected"><i class="mode-emblem" aria-hidden="true"></i><b>BREAKTHROUGH</b><small>Teams · take the gate or hold it</small></button>
+              <button type="button" data-mettle-mode="HIGH_GROUNDS" data-heraldry="HIGH_GROUNDS"><i class="mode-emblem" aria-hidden="true"></i><b>HIGH GROUNDS</b><small>Teams · five footholds to hold</small></button>
+              <button type="button" data-mettle-mode="RESTLESS_DAY" data-heraldry="RESTLESS_DAY"><i class="mode-emblem" aria-hidden="true"></i><b>RESTLESS DAY</b><small>Five a side · before sundown</small></button>
             </div>
           </div>
-          <button type="button" id="mettle-to-siege" class="mettle-siege-crossref"><span>MECHANIZED WARFARE · <strong>SIEGE BLADES</strong></span><i aria-hidden="true">→</i></button>
         </div>
         <p class="scenario-subtitle" id="breakthrough-scenario-subtitle">BASTION BREACH</p>
         <p class="error-copy" data-menu-error aria-live="polite"></p>
@@ -711,6 +712,7 @@
         <button id="breakthrough-create-private" class="mode-choice" type="button">
           <span>CREATE PRIVATE TEAM MATCH</span><small>Open a room by code for your friends</small>
         </button>
+        <button type="button" id="mettle-to-siege" class="mettle-siege-crossref"><span>MECHANIZED WARFARE · <strong>SIEGE BLADES</strong></span><i aria-hidden="true">→</i></button>
       </div></div>
       <div class="banner-panel companion-banner mettle-companion"><div class="banner-scroll">
         <button id="mettle-list-return" class="back-button companion-return" type="button">← MODES OF METTLE</button>
@@ -976,6 +978,7 @@
 
     <section id="challenge-card" class="challenge-card hidden" aria-live="polite">
       <div class="challenge-inner">
+        <div id="challenge-emblem" class="battle-emblem" aria-hidden="true"></div>
         <p id="challenge-kicker" class="eyebrow">A WORTHY CHALLENGER</p>
         <div class="challenge-names">
           <b id="challenge-you">YOU</b>
@@ -988,6 +991,8 @@
     </section>
 
     <div id="arena-gate" class="arena-gate hidden" aria-hidden="true">
+      <i class="gate-leaf"></i><i class="gate-leaf"></i>
+      <div id="arena-gate-emblem" class="battle-emblem"></div>
       <p id="arena-gate-title">CASTLEWARD</p>
       <small id="arena-gate-sub">FIRST TO 10</small>
       <small id="arena-gate-orders" class="arena-gate-orders"></small>
@@ -1074,6 +1079,7 @@
           <div id="stagger-track" class="stagger-track" aria-hidden="true"><div id="stagger-fill" class="stagger-fill"></div></div>
         </div>
         <div class="abilities">
+          <div id="technique-ability" class="ability ready"><span class="ability-icon"></span><b>X</b><em>RIGID RIPOSTE</em><strong>READY</strong></div>
           <div id="spell-ability" class="ability ready" data-spell="fireball"><span class="ability-icon"></span><b>Q</b><em>FIREBALL</em><strong>READY</strong><i class="ability-badge"></i></div>
           <div id="dash-ability" class="ability ready"><span class="ability-icon"></span><b>E</b><em>DASH</em><strong>READY</strong></div>
           <!-- the ultimate: its shade drains as prowess is earned; full, it is ready -->
@@ -1439,30 +1445,36 @@
 
     <p id="ending-skip" class="ending-skip hidden">PRESS ANY KEY TO CONTINUE</p>
     <section id="end-screen" class="end-screen hidden">
-      <div class="end-medallion">⚔</div>
-      <p class="eyebrow">MATCH COMPLETE</p>
-      <h2 id="winner-title">VICTORY</h2>
-      <p id="renown-reward" role="status"></p>
-      <p id="challenges-reward" hidden role="status" aria-live="polite"></p>
-      <div id="final-scoreboard" class="final-scoreboard"></div>
-      <div id="end-rival" class="vote-row end-rival hidden" role="radiogroup" aria-label="Rival for the next duel">
-        <span>NEXT RIVAL</span>
-        <button type="button" class="vote-chip" role="radio" data-skill="squire">SQUIRE</button>
-        <button type="button" class="vote-chip" role="radio" data-skill="knight">KNIGHT</button>
-        <button type="button" class="vote-chip" role="radio" data-skill="champion">CHAMPION</button>
-        <button type="button" class="vote-chip" role="radio" data-skill="spellblade">THE SPELLBLADE</button>
+      <!-- the standard of the mode just fought, hung for a win or torn for a loss; and beside it who did what -->
+      <div class="end-standard">
+        <div id="end-emblem" class="end-medallion battle-emblem" aria-hidden="true"></div>
+        <p id="end-mode" class="eyebrow">MATCH COMPLETE</p>
+        <h2 id="winner-title">VICTORY</h2>
+        <dl id="end-figures" class="end-figures"></dl>
+        <p id="renown-reward" role="status"></p>
+        <p id="challenges-reward" hidden role="status" aria-live="polite"></p>
+        <p id="march-note" class="march-note hidden" role="status"></p>
       </div>
-      <p id="march-note" class="march-note hidden" role="status"></p>
-      <div class="end-actions">
-        <button id="end-next" class="wide-button primary-command hidden"><span>NEXT BATTLE</span><small id="end-next-copy"></small></button>
-        <button id="seek-another" class="wide-button primary-command hidden">SEEK ANOTHER</button>
-        <button id="rematch" class="wide-button primary-command">PLAY AGAIN</button>
-        <button id="end-setup" class="wide-button hidden">CHANGE ARENA</button>
-        <button id="end-armory" class="wide-button">VISIT ARMORY</button>
-        <button id="leave" class="wide-button">RETURN TO MENU</button>
+      <div class="end-ledger">
+        <div id="final-scoreboard" class="final-scoreboard"></div>
+        <div id="end-rival" class="vote-row end-rival hidden" role="radiogroup" aria-label="Rival for the next duel">
+          <span>NEXT RIVAL</span>
+          <button type="button" class="vote-chip" role="radio" data-skill="squire">SQUIRE</button>
+          <button type="button" class="vote-chip" role="radio" data-skill="knight">KNIGHT</button>
+          <button type="button" class="vote-chip" role="radio" data-skill="champion">CHAMPION</button>
+          <button type="button" class="vote-chip" role="radio" data-skill="spellblade">THE SPELLBLADE</button>
+        </div>
+        <div class="end-actions">
+          <button id="end-next" class="wide-button primary-command hidden"><span>NEXT BATTLE</span><small id="end-next-copy"></small></button>
+          <button id="seek-another" class="wide-button primary-command hidden">SEEK ANOTHER</button>
+          <button id="rematch" class="wide-button primary-command">PLAY AGAIN</button>
+          <button id="end-setup" class="wide-button hidden">CHANGE ARENA</button>
+          <button id="end-armory" class="wide-button">VISIT ARMORY</button>
+          <button id="leave" class="wide-button">RETURN TO MENU</button>
+        </div>
+        <p id="rematch-copy" class="small-copy">All remaining players vote to rematch.</p>
+        <a id="end-follow" class="end-follow" href="https://captainfredric.itch.io/swords-and-sorcery" target="_blank" rel="noopener noreferrer" aria-label="Follow Stabborn on itch.io, opens in a new tab">Follow on itch.io <span aria-hidden="true">↗</span></a>
       </div>
-      <p id="rematch-copy" class="small-copy">All remaining players vote to rematch.</p>
-      <a id="end-follow" class="end-follow" href="https://captainfredric.itch.io/swords-and-sorcery" target="_blank" rel="noopener noreferrer" aria-label="Follow Stabborn on itch.io, opens in a new tab">Follow on itch.io <span aria-hidden="true">↗</span></a>
     </section>
     <section id="rotate-prompt" class="rotate-prompt" role="dialog" aria-label="Rotate your device">
       <div class="rotate-card">

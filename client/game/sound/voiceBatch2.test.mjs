@@ -362,7 +362,7 @@ test('10. some sort of error: the defeat screen\'s, never an ordinary fall; neve
   assert.match(main, /if \(won \|\| snapshot\.mode === 'RENOWN_TRIALS' \|\| snapshot\.mode === 'RESTLESS_DAY'\) return;[\s\S]{0,260}for \(const say of linesFor\(socket\.playerId, \['matchLost'\](?:, \{ facts: promised \})?\)\) \{\n\s+const said = voice\.say\(/);
   assert.match(main, /if \(snapshot\.mode === 'RENOWN_TRIALS' && !won\) return;/);
   // (written out on the defeat screen itself, beat by beat: the arena's HUD, with its subtitle, is put away with the match)
-  assert.match(main, /const endCaption = new MenuCaption\(endScreen, \{ place: 'end-caption' \}\);/);
+  assert.match(main, /const endCaption = new MenuCaption\(\$\('#end-screen \.end-standard'\), \{ place: 'end-caption' \}\);/);
   assert.match(main, /const plan = captionPlan\(say\.line, \{ beats: said\.beats \}\);\n\s+if \(plan\) endCaption\.show\(\{ text: plan\.text, delay: said\.delay \+ plan\.after/);
   assert.match(main, /endCaption\.setEnabled\(view\.subtitles\);/);
   assert.match(main, /hud\.hide\(\);\n\s+setPracticeVisible\(false\);\n(?:\s+if \(endingPlays\(snapshot\)\) [^\n]+\n)?\s+updateEnd\(snapshot\);/, 'the HUD is put away before the screen speaks');

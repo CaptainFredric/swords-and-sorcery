@@ -110,7 +110,6 @@
   box-shadow: inset 0 1px #cfaa5a88, 0 3px 10px #000b; pointer-events: auto;
 }
 .dragoon-deck[hidden] { display: none !important; }
-.dragoon-deck[data-role="passenger"] .dragoon-deck-actions .dragoon-act:not(.is-rite):not(.is-pax) { display: none; }
 .dragoon-deck.is-heat-danger { border-color: #ef633c; box-shadow: inset 0 1px #ffab8c88, 0 0 12px rgba(239, 99, 60, .4); }
 .dragoon-deck.is-rite-eligible { border-color: #ffd36a; box-shadow: inset 0 1px #fff1b8, 0 0 14px rgba(255, 198, 72, .45); }
 .dragoon-crew-pod { display: flex; flex-direction: column; align-items: center; gap: 2px; }
@@ -167,29 +166,6 @@
 .dragoon-fill.is-heat { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, #e09a43, #e65922); transition: width .1s linear; }
 .dragoon-fill.is-heat-over { position: absolute; left: 64%; top: 0; bottom: 0; background: linear-gradient(90deg, #ff7a33, #ff2e18); box-shadow: 0 0 6px #ff3e1c; transition: width .1s linear; }
 .dragoon-heat-danger-tick { position: absolute; top: 0; bottom: 0; width: 2px; background: #ffd47a; opacity: .85; }
-.dragoon-deck-actions { display: flex; gap: 3px; align-items: center; }
-.dragoon-act {
-  position: relative; min-width: 30px; width: 30px; height: 31px; border: 1px solid #7f6841; background: rgba(20, 19, 15, .92);
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; overflow: hidden;
-}
-.dragoon-act.is-skill { width: auto; min-width: 34px; padding-inline: 3px; }
-.dragoon-act::before {
-  content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 100%; background: rgba(255, 166, 48, .34);
-  transform-origin: bottom; transform: scaleY(var(--charge, 0)); pointer-events: none; z-index: 0;
-}
-.dragoon-act::after {
-  content: ''; position: absolute; inset: 0; background: rgba(8, 8, 8, .72); transform-origin: bottom;
-  transform: scaleY(var(--cd, 0)); pointer-events: none;
-}
-.dragoon-act em { width: 13px; height: 13px; display: flex; color: #e8d39f; z-index: 1; }
-.dragoon-act em svg { width: 100%; height: 100%; stroke: currentColor; fill: none; stroke-width: 1.8; }
-.dragoon-act b { position: absolute; top: 1px; left: 2px; font: 900 6px/1 'Alegreya Sans', sans-serif; color: #c7b488; z-index: 1; }
-.dragoon-act small { font: 800 6.5px/1 'Alegreya Sans', sans-serif; color: #dfd4b8; z-index: 1; letter-spacing: .02em; }
-.dragoon-act.is-active { border-color: #ffd368; box-shadow: inset 0 0 6px rgba(255, 194, 72, .45); }
-.dragoon-act.is-charging { border-color: #ffae42; box-shadow: 0 0 8px rgba(255, 150, 46, .55); }
-.dragoon-act.is-extinguished { border-color: #6b7d8c; background: rgba(24, 30, 36, .92); }
-.dragoon-act.is-rite.is-active { border-color: #ff9c42; box-shadow: 0 0 8px rgba(255, 132, 46, .65); }
-.dragoon-act.is-unready { opacity: .44; filter: saturate(.65); border-color: #554832; }
 .touch-ui .machine-gauge[data-kind="dragoon"] .machine-health-assembly,
 .machine-gauge[data-kind="dragoon"] .machine-pitch,
 .machine-gauge[data-kind="dragoon"] .machine-piston,
@@ -206,7 +182,6 @@
 .dg-comp-bar.st-destroyed, .dg-comp-dot.st-destroyed { background: #3b2622; border-color: #8f473c; opacity: .7; }
 /* Mobile reduced instrumentation: strictly 230-250px wide x 50-60px tall in bottom-center lane, no action dock */
 .touch-ui .hud.dragoon-mounted .abilities { display: none !important; }
-.touch-ui .dragoon-deck-actions { display: none !important; }
 .touch-ui .hud.dragoon-mounted .machine-gauge {
   width: clamp(224px, 38cqw, 248px); max-width: calc(100% - 208px);
   left: 50%; right: auto; transform: translateX(-50%); bottom: var(--safe-b, 0px);
@@ -365,28 +340,6 @@
 .bibye-part.part-hit rect {fill:#ffe4b0;stroke:#fff;filter:drop-shadow(0 0 3px #ff9a4a);}
 
 /* Compact lower-right desktop keycap/instrument cluster beside Skill + Sharp Turn */
-.ballista-desktop-instruments {
-  display:none;align-items:stretch;gap:5px;flex-wrap:wrap;justify-content:flex-end;
-  max-width:290px;pointer-events:none;
-}
-.ballista-mounted:not(.flight-mounted) .ballista-desktop-instruments:not([hidden]) {display:flex;}
-.touch-ui .ballista-desktop-instruments {display:none !important;}
-.bi-inst-chip {
-  position:relative;display:flex;align-items:center;gap:5px;overflow:hidden;
-  min-height:27px;padding:3px 7px;border:1px solid #585648;
-  background:rgba(21,22,18,.88);font-family:'Alegreya Sans',sans-serif;
-}
-.bi-inst-chip b {
-  display:grid;place-items:center;min-width:18px;padding:1px 4px;border:1px solid #8a734a;
-  background:#151611;color:#f1cf88;font-size:9px;font-weight:900;letter-spacing:.04em;
-}
-.bi-inst-chip span {color:#dfd7c6;font-size:9px;font-weight:800;letter-spacing:.07em;white-space:nowrap;}
-.bi-inst-chip i[data-bi-cd] {
-  position:absolute;inset:0;background:rgba(10,11,8,.55);pointer-events:none;
-  transform:translateY(calc((1 - var(--cd,0)) * 100%));
-}
-.bi-inst-chip.is-disabled {opacity:.5;}
-.bi-inst-chip[data-state="busy"] {border-color:#e8c579;box-shadow:0 0 8px #e8c57933;}
 @container app (max-width:540px) {
   .machine-gauge[data-kind="ballista"] .bibye-parts:not([hidden]) {flex-basis:54px;padding:1px 3px;}
   .bibye-schematic-svg {width:46px;height:28px;}

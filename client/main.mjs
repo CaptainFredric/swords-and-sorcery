@@ -1,3 +1,4 @@
+import { endLook, wearHeraldry } from './menu/modeHeraldry.mjs';
 import { edgePlace, ordinal } from '../shared/src/edgePlaces.mjs';
 import { stableLobbyMarkup, lobbyControls, arenaOptions, syncRuleForm, ruleFormSettings } from './menu/lobbyControls.mjs';
 import { isQuietRefusal } from './ui/quietRefusals.mjs';
@@ -94,7 +95,7 @@ const howPanel = $('#how-panel');
 const endScreen = $('#end-screen');
 // what he says of a lost match, written out on the defeat screen itself (the arena's HUD, and its subtitle, are put away
 // as the screen comes up): beat by beat as he says it, never a word before it is said (Settings: Subtitles)
-const endCaption = new MenuCaption(endScreen, { place: 'end-caption' });
+const endCaption = new MenuCaption($('#end-screen .end-standard'), { place: 'end-caption' });
 
 // --- the front door's two forms (menuPresentation.mjs): the banner up, or drawn aside so the yard has the screen ---
 // (only ever a way of showing the same front door: the Spellblade's round goes on exactly as it was either way)
@@ -618,6 +619,8 @@ let currentRoomState = null;
 function showChallenge(message) {
   const appearing = challengeCard.classList.contains('hidden');
   const copy = challengeCopy({ mode: message.mode, players: message.players ?? [], localId: socket.playerId, worldId: message.worldId, scoreToWin: message.scoreToWin, teamSize: message.teamSize ?? 3 });
+  wearHeraldry(challengeCard, message.mode, $('#challenge-emblem'));
+  challengeCard.dataset.side = (message.players ?? []).find((p) => p.id === socket.playerId)?.team ?? '';
   $('#challenge-kicker').textContent = copy.kicker;
   challengeName.textContent = copy.you;
   challengeSquires.textContent = copy.squires ?? '';
@@ -671,6 +674,7 @@ function openArenaGate(info, force = false) {
   const myTeam = (info.players ?? latestSnapshot?.players ?? latestLobby?.players ?? []).find((p) => p.id === socket.playerId)?.team ?? null;
   const copy = tutorialSession ? { title: 'GREENER PASTURES', sub: 'TUTORIAL 1' }
     : arenaGateCopy({ mode: info.mode, worldId: info.worldId, scoreToWin: info.scoreToWin, team: myTeam, teamSize: info.teamSize ?? 3 });
+  wearHeraldry(arenaGate, tutorialSession ? 'DUEL' : info.mode, $('#arena-gate-emblem'));
   $('#arena-gate-title').textContent = copy.title;
   $('#arena-gate-sub').textContent = copy.sub;
   // (against bots there was no lobby to read the rules in: what the battle is for, in a line, as the gate opens)
@@ -779,6 +783,7 @@ function runMenuAction(result, failureScreen) {
 // --- lobby: rendered from the pure lobby view (ready check, auto-start, votes) ---
 let myVotes = {};
 function renderLobby() {
+  wearHeraldry($('#lobby'), latestLobby?.mode);
   const message = latestLobby;
   if (!message) return;
   const view = lobbyView(message, { localId: socket.playerId, serverNow: socket.serverNow(), myVotes, solo: socket.playingLocally });
@@ -1123,8 +1128,19 @@ function showSoloEnd(snapshot) {
   showSoloRival();
 }
 
+/** The end screen in the colours of the mode just fought, whole for a win and torn for a loss, with my own figures. */
+function dressTheEnd(snapshot) {
+  const look = endLook(snapshot, socket.playerId), world = worldLabel(snapshot.worldId);
+  wearHeraldry(endScreen, snapshot.mode, $('#end-emblem'));
+  endScreen.dataset.result = look.result;
+  endScreen.dataset.finish = look.finish;
+  $('#end-mode').textContent = world.includes(look.name) ? world : world ? `${look.name}\n${world}` : look.name;
+  $('#end-figures').innerHTML = look.figures.map(([value, word]) => `<div><dd>${Number(value)}</dd><dt>${word}</dt></div>`).join('');
+}
+
 function updateEnd(snapshot) {
   soundTheEnd(snapshot);
+  dressTheEnd(snapshot);
   showSoloEnd(snapshot);
   showMarch(snapshot);
   if (snapshot.mode === 'RENOWN_TRIALS') {
@@ -1135,7 +1151,7 @@ function updateEnd(snapshot) {
     const settled = entries.reduce((sum, item) => sum + (item.status === 'SETTLED' ? item.reward ?? 0 : 0), 0);
     const pending = entries.reduce((sum, item) => sum + (['PENDING','UNSETTLED'].includes(item.status) ? item.reward ?? 0 : 0), 0);
     const unavailable = entries.reduce((sum, item) => sum + (item.status === 'UNAVAILABLE' ? item.reward ?? 0 : 0), 0);
-    finalBoard.innerHTML = `<div class="bt-end-summary"><strong>RAMPAGE TO RENOWN · ${trial?.waveIndex ?? 0} WAVES</strong><small>${finished ? 'Every wave endured.' : 'The Rightful Renowner has spoken.'}</small></div>`
+    finalBoard.innerHTML = `<div class="bt-end-summary"><strong>RAMPAGE TO RENOWN · ${trial?.waveIndex ?? 0} ${trial?.waveIndex === 1 ? 'WAVE' : 'WAVES'}</strong><small>${finished ? 'Every wave endured.' : 'The Rightful Renowner has spoken.'}</small></div>`
       + (trial?.rehearsal ? [] : entries).map(entry => `<div class="final-row trial-ledger-row"><b>WAVE ${Number(entry.wave)}</b><strong>${Number(entry.reward)} RENOWN</strong><em>${escapeHtml(entry.verdict)} · ${escapeHtml((entry.status ?? 'UNSETTLED').replaceAll('_', ' '))}</em></div>`).join('')
       + (trial?.rehearsal ? '<p class="panel-copy">Offline rehearsal. No account Renown awarded.</p>'
         : `<p class="panel-copy">SETTLED TO PROFILE: ${settled} · PENDING: ${pending} · UNAVAILABLE: ${unavailable}</p>`);
@@ -1858,6 +1874,8 @@ function showBreakthroughArena() {
   const chosen = ffa ? menuController.ffaArena() : edge ? menuController.edgeArena() : menuController.breakthroughArena();
 
   breakthroughMenu.dataset.soloMode = renown ? 'true' : 'false';
+  // (the whole standard takes the colours of the mode chosen)
+  wearHeraldry(breakthroughMenu, mode);
   breakthroughMenu.querySelector('.mettle-companion').hidden = renown;
   $('#mettle-options').hidden = renown;
   $('#mettle-renown-arena').hidden = !renown;
@@ -1950,6 +1968,7 @@ breakthroughArena?.addEventListener('click', (event) => {
   showBreakthroughArena();
   renderSiegeHub();
 });
+for (const card of document.querySelectorAll('[data-mettle-mode]')) wearHeraldry(card, card.dataset.mettleMode, card.querySelector('.mode-emblem'));
 showBreakthroughArena();
 
 const breakthroughTeam = $('#breakthrough-team');

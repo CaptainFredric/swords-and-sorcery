@@ -8,7 +8,9 @@ import {restlessDayHudView, restlessContextPrompt} from './restlessDayHudView.mj
 import {soFistHudView} from './soFistHudView.mjs';
 import {dragOonHudView} from './dragOonHudView.mjs';
 import {mountedSiegeSkillTile} from './mountedSiegeSkillTile.mjs';
-import {medescisionControlTiles} from './medescisionControlTiles.mjs';
+import {siegeControlTiles, SIEGE_TILE_SLOTS} from './siegeControlTiles.mjs';
+import {techniqueTileView, tileSays} from './abilityTile.mjs';
+import {keyLabel} from '../settings/settingsRegistry.mjs';
 import {hellpingContextPrompt} from './hellpingContextPrompt.mjs';
 import {biByeSweepCooldownView} from './biByeControlView.mjs';
 import {BI_BYE_COMPONENTS} from '../../shared/sim/biByeComponents.mjs';
@@ -24,11 +26,12 @@ import { iconSvg } from './icons.mjs';
 import { ultimateView } from './ultimateView.mjs';
 import { STAGGER } from '../../shared/src/stagger.mjs';
 import { practiceOverride } from '../../shared/src/practiceRecast.mjs';
+import { SWORD_TECHNIQUE_CONTRACTS } from '../../shared/src/swordTechniqueContracts.mjs';
 import { ultimateFor } from '../../shared/src/ultimates.mjs';
 import { WEATHERED_BLADE, weatherLeft } from '../../shared/src/weatheredBlade.mjs';
 import { oneHitSteelFloorActive } from '../../shared/src/oneHitInfusions.mjs';
 import { showRust } from './rustView.mjs';
-import { biByeHudView, biByeDesktopInstruments } from './biByeHudView.mjs';
+import { biByeHudView } from './biByeHudView.mjs';
 import { AfflictionPanel } from './AfflictionPanel.mjs';
 import { SiegeMachinePicker } from './SiegeMachinePicker.mjs';
 import {killFeedSpans} from '../game/killFeedColor.mjs';
@@ -248,6 +251,7 @@ export class HUD {
     this.lowHealth = document.querySelector('#low-health');
     this.chillEdge = document.querySelector('#afflict-chill');
     this.healEdge = document.querySelector('#afflict-heal');
+    this.technique = document.querySelector('#technique-ability');
     this.dash = document.querySelector('#dash-ability');
     const dashIcon = this.dash?.querySelector('.ability-icon');
     if (dashIcon) dashIcon.innerHTML = iconSvg('dash');
@@ -259,14 +263,13 @@ export class HUD {
     // The same standard cooldown tile follows the operator between all
     // three siege machines; it never replaces the Spellblade's own abilities.
     this.flightSkillTile=document.createElement('div');
-    this.flightSkillTile.className='ability siege-skill-ability ready';
+    this.flightSkillTile.className='ability siege-skill-ability siege-machine-skill ready';
     this.flightSkillTile.hidden=true;
     this.flightSkillTile.innerHTML='<span class="ability-icon"></span><b>U</b><em>FIRE AWAY</em><strong>READY</strong>';
-    // Medescision's harpoon, let go and Leap, on the same tiles, before its Skill (desktop; touch has its buttons)
-    this.medescisionTiles=['fire','release','leap'].map((slot)=>{
+    // What the hands do at any machine, on the same tiles, before its Skill (desktop; touch has its buttons)
+    this.siegeTiles=Array.from({length:SIEGE_TILE_SLOTS},()=>{
       const tile=document.createElement('div');
-      tile.className='ability siege-skill-ability med-control-ability ready';
-      tile.dataset.medControl=slot;
+      tile.className='ability siege-skill-ability siege-control-ability ready';
       tile.hidden=true;
       tile.innerHTML='<span class="ability-icon"></span><b></b><em></em><strong></strong>';
       this.spell.parentElement?.append(tile);
@@ -279,16 +282,6 @@ export class HUD {
     this.ballistaSweepTile.innerHTML='<span class="ability-icon"></span><b>E</b><em>SHARP TURN</em><strong>READY</strong>';
     this.ballistaSweepTile.querySelector('.ability-icon').innerHTML=iconSvg('siegeSweep');
     this.flightSkillTile.parentElement?.append(this.ballistaSweepTile);
-    this.ballistaInstruments=document.createElement('div');
-    this.ballistaInstruments.className='ballista-desktop-instruments';
-    this.ballistaInstruments.hidden=true;
-    this.ballistaInstruments.innerHTML=
-      '<div class="bi-inst-chip" data-bi-inst="primary"><b>LMB</b><span data-bi-label>BOLT I</span><i data-bi-cd></i></div>'+
-      '<div class="bi-inst-chip" data-bi-inst="deploy"><b>X</b><span data-bi-label>DEPLOY</span></div>'+
-      '<div class="bi-inst-chip" data-bi-inst="secondary"><b>RMB</b><span data-bi-label>BOLT II</span></div>'+
-      '<div class="bi-inst-chip" data-bi-inst="focus" hidden><b>B</b><span data-bi-label>MAIN</span></div>'+
-      '<div class="bi-inst-chip" data-bi-inst="view"><b>Z</b><span data-bi-label>VIEW</span></div>';
-    this.flightSkillTile.parentElement?.append(this.ballistaInstruments);
     this.staggerTrack = document.querySelector('#stagger-track');
     this.staggerFill = document.querySelector('#stagger-fill');
     this.armour = document.querySelector('#health-armour');
@@ -499,15 +492,6 @@ export class HUD {
           '<div class="dragoon-bar-row"><div class="dragoon-bar-head"><span>FURNACE</span><output data-dg-heat-val></output></div><div class="dragoon-track is-heat"><div class="dragoon-heat-overzone" data-dg-heat-overzone></div><div class="dragoon-fill is-heat" data-dg-heat-fill></div><div class="dragoon-fill is-heat-over" data-dg-heat-overfill></div><i class="dragoon-heat-danger-tick" data-dg-heat-tick></i></div></div>' +
           '<div class="dragoon-comp-strip" data-dragoon-comps></div>' +
         '</div>' +
-        '<div class="dragoon-deck-actions" data-dragoon-actions>' +
-          '<div class="dragoon-act" data-dg-act="spray"><em></em><b>LMB</b><small></small></div>' +
-          '<div class="dragoon-act" data-dg-act="leap"><em></em><b>SPC</b><small></small></div>' +
-          '<div class="dragoon-act" data-dg-act="steam"><em></em><b>RMB</b><small></small></div>' +
-          '<div class="dragoon-act" data-dg-act="campFire"><em></em><b>C</b><small></small></div>' +
-          '<div class="dragoon-act is-skill" data-dg-act="skill"><em></em><b>U</b><small></small></div>' +
-          '<div class="dragoon-act is-rite" data-dg-act="rite" hidden><em></em><b>R</b><small></small></div>' +
-          '<div class="dragoon-act is-pax" data-dg-act="leave" hidden><em></em><b>T</b><small>EVAC</small></div>' +
-        '</div>' +
       '</div>';
     this.machineGauge.innerHTML =
       '<div class="machine-pitch"><i class="machine-pitch-line"></i><output data-ram-pitch>0°</output></div>'+ 
@@ -658,10 +642,9 @@ export class HUD {
       this.spellIcon.innerHTML = iconSvg(cooling ? 'gauntlet' : spell.id);
       if (this.spellBadge) this.spellBadge.innerHTML = cooling ? iconSvg(spell.id) : '';
     }
-    this.#ability(this.spell, prepared.visible ? currentPrepared?.remaining ?? 0 : Math.max(0, (local.spellReadyAt ?? 0) - serverNow), spell.cooldownSec);
+    this.#ability(this.spell, shield ? 0 : prepared.visible ? currentPrepared?.remaining ?? 0 : Math.max(0, (local.spellReadyAt ?? 0) - serverNow), spell.cooldownSec, shield?.status);
     if (shield) {
       // (no cooldown: the tile empties as the shield is worn away)
-      say(this.spell.querySelector('strong'), shield.status);
       this.spell.style.setProperty('--cooldown', String(1 - shield.share));
       this.spell.classList.toggle('ready', !shield.fist);
     }
@@ -680,12 +663,14 @@ export class HUD {
     this.#ability(this.dash,inFlight?0:Math.max(0,local.dashReadyAt-serverNow));
     const flightDashActive=Boolean(inFlight&&flightMachine?.offensiveRun);
     this.dash.classList.toggle('active',flightDashActive);
-    if(inFlight)say(this.dash.querySelector('strong'), flightDashActive?'DASHING':flightMachine?.runGroundPhase==='SPINUP'?'SPINNING':'READY');
+    if(inFlight)tileSays(this.dash, flightDashActive?'DASHING':flightMachine?.runGroundPhase==='SPINUP'?'SPINNING':'READY');
     // the real cooldown counts down as in a match; the yard's mark says why the key works anyway
     this.spell.classList.toggle('practice', practiceOverride(local, 'spell', serverNow, practice));
     this.dash.classList.toggle('practice', !inFlight&&practiceOverride(local, 'dash', serverNow, practice));
+    this.#technique(local, snapshot, serverNow, practice);
+    this.#keys(inFlight);
     this.#ultimate(local, serverNow, practice);
-    showRust(local, { tiles: [this.spell, inFlight ? null : this.dash], dash: this.dash, guard: this.guardTrack ??= document.querySelector('.guard-track'), balance: this.staggerTrack, health: this.armour });
+    showRust(local, { tiles: [this.technique, this.spell, inFlight ? null : this.dash], dash: this.dash, guard: this.guardTrack ??= document.querySelector('.guard-track'), balance: this.staggerTrack, health: this.armour });
     this.#weather(local, serverNow);
     this.#armour(steelStrength(local.steel, serverNow), local.steel?.calledAt);
     say(this.matchInfo, matchInfoText(snapshot, serverNow));
@@ -807,25 +792,23 @@ export class HUD {
       }
     }
     const isFlight = Boolean(siege?.isFlight);
-    const medMine=local?.alive&&local.operatingMedescisionId&&!this.ballistaControls?.touch
-      ?(snapshot?.medescisions?.find((m)=>m.id===local.operatingMedescisionId)
-        ??(snapshot?.medescision?.id===local.operatingMedescisionId?snapshot.medescision:null)):null;
-    const medTiles=medescisionControlTiles(medMine,this.ballistaControls?.bindings);
-    this.medescisionTiles.forEach((tile,i)=>{
-      const view=medTiles?.[i];
+    const controls=this.ballistaControls?.touch?null:siegeControlTiles(local,snapshot,serverNow,this.ballistaControls??{});
+    this.siegeTiles.forEach((tile,i)=>{
+      const view=controls?.[i];
       tile.hidden=!view;
       if(!view)return;
+      if(tile.dataset.slot!==view.slot)tile.dataset.slot=view.slot;
       if(tile.dataset.icon!==view.icon){tile.dataset.icon=view.icon;tile.querySelector('.ability-icon').innerHTML=iconSvg(view.icon);}
       say(tile.querySelector('b'), view.key);
       say(tile.querySelector('em'), view.name);
-      this.#ability(tile,view.remaining,view.total);
-      say(tile.querySelector('strong'), view.state);
-      tile.classList.toggle('active',view.active);
-      tile.classList.toggle('blocked',view.blocked);
-      tile.title=view.hint;
+      this.#ability(tile,view.remaining,view.total,view.state);
+      tile.classList.toggle('active',Boolean(view.active));
+      tile.classList.toggle('blocked',Boolean(view.blocked));
+      tile.style.setProperty('--charge',String(view.charge??0));
+      if(tile.title!==view.hint)tile.title=view.hint;
     });
     const mountedSkill=mountedSiegeSkillTile(local,snapshot,serverNow);
-    this.flightSkillTile.hidden=!mountedSkill || gauge?.kind === 'dragoon';
+    this.flightSkillTile.hidden=!mountedSkill;
     if(mountedSkill){
       const tile=this.flightSkillTile;
       const glyph=isFlight&&siege.skillIcon?siege.skillIcon:mountedSkill.icon;
@@ -836,14 +819,14 @@ export class HUD {
       say(tile.querySelector('em'), mountedSkill.name);
       // (Medescision's Skill is on its Dash key, E, as well: that is the one shown)
       const binds=this.ballistaControls?.bindings;
-      const bound=mountedSkill.kind==='medescision'?(binds?.dash?.[0]??'KeyE'):binds?.siegeSkill?.[0];
-      say(tile.querySelector('b'), bound?bound.replace(/^Key/,'').replace(/^Digit/,''):'U');
-      this.#ability(tile,mountedSkill.active?0:mountedSkill.remaining,mountedSkill.total);
+      // (and the ballista's second bolt is on the right mouse button)
+      const bound=mountedSkill.kind==='medescision'?(binds?.dash?.[0]??'KeyE')
+        :mountedSkill.kind==='ballista'&&mountedSkill.name==='BOLT II'?'Mouse2':binds?.siegeSkill?.[0];
+      say(tile.querySelector('b'), keyLabel(bound??'KeyU'));
+      const waiting=mountedSkill.state==='COOLDOWN';
+      this.#ability(tile,mountedSkill.active?0:mountedSkill.remaining,mountedSkill.total,waiting?null:mountedSkill.state);
       tile.classList.toggle('active',mountedSkill.active);
       tile.classList.toggle('blocked',Boolean(mountedSkill.blocked));
-      tile.classList.toggle('wide-name',mountedSkill.kind==='medescision');
-      say(tile.querySelector('strong'), mountedSkill.state==='COOLDOWN'
-        ?'COOLING':mountedSkill.state);
       tile.title=mountedSkill.hint;
     }
     // Mounted players already have HP/parts, U Skill and E Sharp Turn tiles.
@@ -865,56 +848,18 @@ export class HUD {
     this.ballistaSweepTile.hidden=!bow;
     if(bow){
       const sweep=biByeSweepCooldownView(bow,serverNow);
-      this.#ability(this.ballistaSweepTile,sweep.remaining,sweep.total);
-      const key=this.ballistaControls?.bindings?.siegeSweep?.[0];
-      say(this.ballistaSweepTile.querySelector('b'), key
-        ?key.replace(/^Key/,'').replace(/^Digit/,''):'E');
       const active=Boolean(bow.sweep);
+      this.#ability(this.ballistaSweepTile,active?0:sweep.remaining,sweep.total,active?(bow.sweep.phase==='settle'?'SETTLING':'TURNING'):null);
+      say(this.ballistaSweepTile.querySelector('b'), keyLabel(this.ballistaControls?.bindings?.siegeSweep?.[0]??'KeyE'));
       this.ballistaSweepTile.classList.toggle('active',active);
-      say(this.ballistaSweepTile.querySelector('strong'), active?(bow.sweep.phase==='settle'?'SETTLING':'TURNING'):
-        sweep.remaining>.01?sweep.remaining.toFixed(1)+'s':'READY');
       this.ballistaSweepTile.title='A Sharp Turn · shares Bolt II recovery';
-    }
-    const inst=bow?biByeDesktopInstruments(bow,serverNow,this.ballistaControls):null;
-    this.ballistaInstruments.hidden=!inst||Boolean(this.ballistaControls?.touch);
-    if(inst&&!this.ballistaControls?.touch){
-      const setChip=(name,keyTxt,labelTxt,{cd=0,disabled=false,hidden=false,state=''}={})=>{
-        const chip=this.ballistaInstruments.querySelector(`[data-bi-inst="${name}"]`);
-        if(!chip)return;
-        chip.hidden=hidden;
-        if(hidden)return;
-        say(chip.querySelector('b'), keyTxt);
-        say(chip.querySelector('[data-bi-label]'), labelTxt);
-        chip.classList.toggle('is-disabled',Boolean(disabled));
-        chip.dataset.state=state;
-        const bar=chip.querySelector('[data-bi-cd]');
-        if(bar)bar.style.setProperty('--cd',String(Math.max(0,Math.min(1,cd))));
-      };
-      setChip('primary',inst.primary.key,inst.primary.label,{
-        cd:inst.primary.total>0?inst.primary.remaining/inst.primary.total:0,
-        state:inst.primary.busy?'busy':inst.primary.remaining>.01?'cooling':'ready',
-      });
-      setChip('deploy',inst.deploy.key,inst.deploy.label,{
-        disabled:inst.deploy.disabled,state:inst.deploy.state.toLowerCase(),
-      });
-      setChip('secondary',inst.secondary.key,inst.secondary.label,{
-        state:inst.secondary.remaining>.01?'cooling':'ready',
-      });
-      setChip('focus',inst.secondary.focusKey,inst.secondary.focusTarget+' FOCUS',{
-        hidden:!inst.secondary.focusAvailable,
-      });
-      setChip('view',inst.view.key,inst.view.label);
     }
     // the Practice Yard: a machine's attack and Skill go on regardless; the brass ∞ says so (siegePracticeMarks.mjs)
     const yard=siegePracticeMarks(local,snapshot,serverNow);
-    this.medescisionTiles[0]?.classList.toggle('practice',yard.attack);
+    // (the first tile is always what its attack does)
+    this.siegeTiles.forEach((tile,i)=>tile.classList.toggle('practice',!tile.hidden&&(i===0?yard.attack:tile.dataset.slot==='steam'&&Boolean(yard.steam))));
     this.flightSkillTile.classList.toggle('practice',yard.skill&&!this.flightSkillTile.hidden);
-    this.ballistaInstruments.querySelector('[data-bi-inst="primary"]')?.classList.toggle('siege-practice',yard.attack);
-    this.ballistaInstruments.querySelector('[data-bi-inst="secondary"]')?.classList.toggle('siege-practice',yard.skill);
     this.flightChargeRail?.querySelector('.flight-desktop-ammo')?.classList.toggle('siege-practice',yard.attack&&isFlight);
-    this.root.querySelector('[data-dg-act="spray"]')?.classList.toggle('siege-practice',yard.attack);
-    this.root.querySelector('[data-dg-act="skill"]')?.classList.toggle('siege-practice',yard.skill);
-    this.root.querySelector('[data-dg-act="steam"]')?.classList.toggle('siege-practice',Boolean(yard.steam));
     const rowWidthNow=this.abilityRow?.offsetWidth??0;
     if(rowWidthNow!==this.lastAbilityRowWidth){
       this.lastAbilityRowWidth=rowWidthNow;
@@ -1332,8 +1277,7 @@ export class HUD {
       tile.classList.add('practice-refill');
     }
     this.lastProwess = prowess;
-    const value = tile.querySelector('strong');
-    if (value.textContent !== view.label) value.textContent = view.label;
+    tileSays(tile, view.label);
     const ready = view.state === 'ready';
     if (ready && !this.ultimateReady) this.onUltimateReady?.();
     this.ultimateReady = ready;
@@ -1354,13 +1298,41 @@ export class HUD {
     row.replaceChildren(...(shown ? shown.split(' ') : []).map((element) => Object.assign(document.createElement('i'), { className: element })));
   }
 
-  #ability(element, remaining, cooldownSec = 5) {
-    const value = element.querySelector('strong');
+  /** A tile's readiness: its shade, and what it says (`word` in place of READY or the seconds left). */
+  #ability(element, remaining, cooldownSec = 5, word = null) {
     const ready = remaining <= 0.01;
     element.classList.toggle('ready', ready);
     element.classList.toggle('cooling', !ready);
-    say(value, ready ? 'READY' : `${remaining.toFixed(1)}s`);
+    tileSays(element, word ?? (ready ? 'READY' : `${remaining.toFixed(1)}s`));
     element.style.setProperty('--cooldown', String(Math.min(1, remaining / cooldownSec)));
+  }
+
+  // the sword's Technique: on foot only, and never in the tutorial, which does not teach it
+  #technique(local, snapshot, serverNow, practice) {
+    const tile = this.technique;
+    if (!tile) return;
+    const absent = Boolean(snapshot?.tutorial);
+    if (tile.hidden !== absent) tile.hidden = absent;
+    if (absent) return;
+    const view = techniqueTileView(local, serverNow, this.ballistaControls?.bindings);
+    if (tile.dataset.icon !== view.icon) { tile.dataset.icon = view.icon; tile.querySelector('.ability-icon').innerHTML = iconSvg(view.icon); }
+    say(tile.querySelector('em'), view.name);
+    say(tile.querySelector('b'), view.key);
+    this.#ability(tile, view.remaining, SWORD_TECHNIQUE_CONTRACTS[view.id].cooldown, view.state);
+    tile.classList.toggle('active', view.active);
+    tile.classList.toggle('blocked', view.blocked);
+    tile.classList.toggle('practice', !view.active && !view.blocked && practiceOverride(local, 'technique', serverNow, practice));
+  }
+
+  // each tile names the key the player has bound to it, not the one it shipped with
+  #keys(inFlight) {
+    const bindings = this.ballistaControls?.bindings;
+    if (!bindings || (this.keysShown === bindings && this.keysFlight === inFlight)) return;
+    this.keysShown = bindings; this.keysFlight = inFlight;
+    for (const [tile, action, shipped] of [[this.spell, 'spell', 'KeyQ'], [this.dash, 'dash', 'KeyE'], [this.ultimate, 'ultimate', 'KeyR']]) {
+      const key = tile?.querySelector('b');
+      if (key) say(key, keyLabel(bindings[action]?.[0] ?? shipped));
+    }
   }
 
   /** My own afflictions at the edges of the view: burning (on or off), chill 0..1 (fading as it thaws). */
@@ -1783,73 +1755,6 @@ export class HUD {
           `<span class="dg-comp-grp is-wheels" title="Wheels ${c.wheelsAlive}/${c.wheelsTotal}"><b>WHL</b><span class="dg-wheel-dots">${wheelDots}</span></span>`;
       }
     }
-
-    if (this.ballistaControls?.touch) return;
-
-    // Compact ability & skill dock (desktop only)
-    const setAct = (name, icon, keyTxt, statusTxt, { cdPct = 0, chargePct = 0, charging = false, extinguished = false, active = false, hidden = false, ready = true } = {}) => {
-      const box = deckEl.querySelector(`[data-dg-act="${name}"]`);
-      if (!box) return;
-      box.hidden = Boolean(hidden);
-      if (hidden) return;
-      const em = box.querySelector('em');
-      if (em.dataset.icon !== icon) { em.dataset.icon = icon; em.innerHTML = iconSvg(icon); }
-      box.querySelector('b').textContent = keyTxt;
-      box.querySelector('small').textContent = statusTxt;
-      box.classList.toggle('is-active', Boolean(active));
-      box.classList.toggle('is-charging', Boolean(charging));
-      box.classList.toggle('is-extinguished', Boolean(extinguished));
-      box.classList.toggle('is-cooling', cdPct > 0.01);
-      box.classList.toggle('is-unready', !ready);
-      box.style.setProperty('--cd', String(Math.max(0, Math.min(1, cdPct))));
-      box.style.setProperty('--charge', String(Math.max(0, Math.min(1, chargePct))));
-    };
-
-    const isPax = d.role === 'passenger';
-    const ab = d.abilities;
-    setAct('spray', ab.spray.icon, ab.spray.key, ab.spray.active ? 'ON' : 'SPRAY', { active: ab.spray.active, ready: !ab.spray.disabled, hidden: isPax });
-    const leapTxt = ab.leap.charging ? `${Math.round((ab.leap.charge ?? 0) * 100)}%`
-      : ab.leap.remaining > 0.05 ? `${ab.leap.remaining.toFixed(0)}s` : 'LEAP';
-    setAct('leap', ab.leap.icon, ab.leap.key, leapTxt, {
-      cdPct: ab.leap.remaining / ab.leap.total,
-      chargePct: ab.leap.charge ?? 0,
-      charging: ab.leap.charging,
-      active: ab.leap.active,
-      ready: !ab.leap.airLocked && ab.leap.remaining <= 0.05 && !d.sealed && !d.rite?.active,
-      hidden: isPax,
-    });
-    setAct('steam', ab.steam.icon, ab.steam.key, ab.steam.remaining > 0.05 ? `${ab.steam.remaining.toFixed(0)}s` : 'STEAM', {
-      cdPct: ab.steam.remaining / ab.steam.total, ready: !ab.steam.disabled && ab.steam.remaining <= 0.05, hidden: isPax,
-    });
-    const campTxt = ab.campFire.active
-      ? (ab.campFire.flamesActive ? 'LIT' : 'OUT')
-      : ab.campFire.remaining > 0.05 ? `${ab.campFire.remaining.toFixed(0)}s` : 'CAMP';
-    setAct('campFire', ab.campFire.icon, ab.campFire.key, campTxt, {
-      cdPct: ab.campFire.remaining / Math.max(0.1, ab.campFire.total),
-      active: ab.campFire.active && ab.campFire.flamesActive,
-      extinguished: ab.campFire.extinguished,
-      ready: !ab.campFire.airLocked && !d.rite?.active && (ab.campFire.active || ab.campFire.remaining <= 0.05),
-      hidden: isPax,
-    });
-    const skName = ab.skill.shortName ?? 'SKILL';
-    const skTxt = ab.skill.active ? `${skName}`
-      : ab.skill.remaining > 0.05 ? `${ab.skill.remaining.toFixed(0)}s` : skName;
-    setAct('skill', ab.skill.icon, ab.skill.key, skTxt, {
-      cdPct: ab.skill.remaining / ab.skill.total, active: ab.skill.active, ready: !ab.skill.airLocked && !d.rite?.active && (ab.skill.active || ab.skill.remaining <= 0.05), hidden: isPax,
-    });
-    const riteStateText = d.rite.active ? `${d.rite.remaining.toFixed(1)}s`
-      : d.rite.eligible ? (isPax ? 'READY' : 'ASCEND')
-      : d.rite.committed ? 'OPT-IN'
-      : `${d.rite.committedCount}/${d.rite.participantCount}`;
-    setAct('rite', 'riteOfAscension', d.rite.key, riteStateText, {
-      hidden: !d.riteRelevant,
-      active: d.rite.active || d.rite.eligible,
-      ready: d.rite.eligible || d.rite.committed || d.rite.active,
-    });
-    setAct('leave', 'eject', d.leaveKey, d.transition ? `${d.transition.remaining.toFixed(1)}s` : 'LEAVE', {
-      hidden: !isPax && !d.transition,
-      active: Boolean(d.transition),
-    });
   }
 
   /** Who felled me, how, and how close it was (deathCam.deathCardText). */

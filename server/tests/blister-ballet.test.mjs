@@ -120,6 +120,7 @@ test('a guard does not stand against it: he is taken up all the same, hurt less 
 test('the wind drawn in is smaller and worse to stand in', () => {
   assert.ok(balletWind(1).radius < balletWind(0).radius && balletWind(1).damagePerSec > balletWind(0).damagePerSec);
   assert.equal(balletWind(-1).radius, BALLET.gale.radius);
+  assert.ok(balletWind(1).tickSec < balletWind(0).tickSec, 'and it strikes faster');
 });
 
 test('the wind is the worse for him the longer he stands in it', () => {

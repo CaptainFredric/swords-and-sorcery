@@ -1,0 +1,169 @@
+/* The battle's own screens: the card of modes, the countdown, the gate and the ending. Each mode has its cloth and its
+   metal here and its emblem in menu/modeHeraldry.mjs; whatever wears data-heraldry takes them on. */
+[data-heraldry] { --cloth: #8a2922; --cloth-deep: #4b1410; --cloth-light: #a93a30; --metal: #c99c52; --metal-light: #f0d08a; }
+[data-heraldry="RENOWN_TRIALS"] { --cloth: #5d3277; --cloth-deep: #2a1239; --cloth-light: #7d4b9b; --metal: #d3a545; --metal-light: #ffe08a; }
+[data-heraldry="EDGE_OF_VICTORY"] { --cloth: #1d5561; --cloth-deep: #0b252d; --cloth-light: #2f7785; --metal: #7fb9bd; --metal-light: #c6f3f0; }
+[data-heraldry="FFA"] { --cloth: #8a6719; --cloth-deep: #3b2606; --cloth-light: #b08a2c; --metal: #d9bd6a; --metal-light: #ffedb0; }
+[data-heraldry="HIGH_GROUNDS"] { --cloth: #40663a; --cloth-deep: #19301a; --cloth-light: #5a8650; --metal: #c5b06a; --metal-light: #f0e3a4; }
+[data-heraldry="RESTLESS_DAY"] { --cloth: #a4512a; --cloth-deep: #2f2350; --cloth-light: #d98035; --metal: #e0a355; --metal-light: #ffd691; }
+[data-heraldry="SIEGE_BLADES"] { --cloth: #4b5157; --cloth-deep: #1f2327; --cloth-light: #697179; --metal: #c08a4c; --metal-light: #f1c890; }
+.battle-emblem svg, .mode-emblem svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
+
+/* --- Modes of METTLE: six standards to choose from ------------------------------------------------------------- */
+:is(#breakthrough-menu, #lobby[data-heraldry]) .banner-panel {
+  background:
+    linear-gradient(90deg, rgba(0, 0, 0, .28), transparent 9%, transparent 91%, rgba(0, 0, 0, .3)),
+    repeating-linear-gradient(0deg, rgba(0, 0, 0, .05) 0 1px, transparent 1px 4px),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, .025) 0 1px, transparent 1px 5px),
+    linear-gradient(180deg, color-mix(in srgb, var(--cloth) 82%, #000), var(--cloth) 38%, color-mix(in srgb, var(--cloth) 45%, var(--cloth-deep)));
+}
+#breakthrough-menu .mode-filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+#breakthrough-menu .mode-filters [data-mettle-mode] {
+  position: relative; display: grid; grid-template-rows: 34px auto 1fr; justify-items: center; align-items: center; gap: 3px; min-width: 0; padding: 6px 4px 7px; overflow: hidden; border-radius: 3px;
+  border: 1px solid color-mix(in srgb, var(--metal) 70%, #000); color: var(--heraldry-cream); text-align: center; text-shadow: 0 1px 2px rgba(0, 0, 0, .75);
+  background: linear-gradient(180deg, var(--cloth-light), var(--cloth) 45%, var(--cloth-deep)); box-shadow: 0 0 0 1px rgba(15, 9, 7, .85), 0 3px 7px rgba(0, 0, 0, .4), inset 0 1px 0 rgba(255, 255, 255, .16);
+  transition: transform .14s ease, box-shadow .14s ease;
+}
+#breakthrough-menu .mode-emblem { width: 34px; height: 34px; color: var(--metal-light); filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .55)); }
+#breakthrough-menu .mode-filters b { font: 400 13.5px/1.02 var(--font-inscription); letter-spacing: .02em; color: #fff0cd; text-wrap: balance; }
+#breakthrough-menu .mode-filters small { font: 600 10.5px/1.15 var(--font-script); letter-spacing: 0; text-transform: none; color: rgba(255, 240, 208, .88); text-wrap: balance; align-self: start; }
+#breakthrough-menu .mode-filters [data-mettle-mode]:is(:hover, :focus-visible) { transform: translateY(-2px); border-color: var(--metal-light); }
+#breakthrough-menu .mode-filters [data-mettle-mode].selected { border-color: var(--metal-light); box-shadow: 0 0 0 1px #150d0a, 0 0 0 3px var(--metal-light), 0 6px 14px rgba(0, 0, 0, .5), inset 0 0 22px color-mix(in srgb, var(--metal-light) 32%, transparent); }
+
+#breakthrough-menu .mettle-mode-catalog { gap: 8px; margin: 2px 0 12px; }
+#breakthrough-menu .error-copy:empty { display: none; }
+#breakthrough-menu .scenario-subtitle { margin: 0 0 4px; font-size: 13px; letter-spacing: .14em; }
+#breakthrough-menu #breakthrough-panel-copy { margin: 0 0 12px; font-size: 14px; }
+#breakthrough-menu .mettle-siege-crossref { margin-top: 4px; }
+
+/* --- the countdown: the mode's cloth hung down the middle, the two sides named on an iron bar across it --------- */
+.challenge-card { background: radial-gradient(ellipse at center, rgba(12, 8, 6, .35), rgba(8, 5, 3, .86) 75%); }
+.challenge-inner { position: relative; }
+.challenge-inner::before {
+  content: ""; position: absolute; z-index: -1; left: 50%; top: -60cqh; bottom: -74px; width: clamp(250px, 27cqw, 390px); transform: translateX(-50%);
+  background: linear-gradient(90deg, rgba(0, 0, 0, .34), transparent 14% 86%, rgba(0, 0, 0, .34)), repeating-linear-gradient(0deg, rgba(0, 0, 0, .06) 0 1px, transparent 1px 4px),
+    linear-gradient(90deg, transparent 10px, var(--metal) 10px 12px, transparent 12px calc(100% - 12px), var(--metal) calc(100% - 12px) calc(100% - 10px), transparent calc(100% - 10px)), linear-gradient(180deg, var(--cloth-deep), var(--cloth) 55%, var(--cloth-light));
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 46px), 50% 100%, 0 calc(100% - 46px)); animation: standard-drop .5s cubic-bezier(.2, .9, .25, 1) both;
+}
+@keyframes standard-drop { from { clip-path: polygon(0 0, 100% 0, 100% 0, 50% 0, 0 0); } }
+.challenge-inner .battle-emblem { width: clamp(56px, 7cqw, 92px); aspect-ratio: 1; margin: 0 auto 10px; color: var(--metal-light); filter: drop-shadow(0 3px 4px rgba(0, 0, 0, .6)); }
+.challenge-card .eyebrow { color: var(--metal-light); text-shadow: 0 1px 3px #000; }
+.challenge-card .challenge-names { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); width: min(940px, 92cqw); box-sizing: border-box; padding: 14px clamp(18px, 3cqw, 44px); }
+.challenge-card .challenge-names #challenge-you { justify-self: end; max-width: 100%; }
+.challenge-card .challenge-names #challenge-foe { justify-self: start; max-width: 100%; }
+.challenge-card .challenge-names b { font-size: clamp(22px, 3cqw, 42px); }
+.challenge-card .challenge-names::before { content: ""; position: absolute; inset: 0; z-index: -1; border: 1px solid var(--metal); border-width: 1px 0; background: linear-gradient(90deg, transparent, rgba(29, 24, 20, .96) 12% 88%, transparent); box-shadow: 0 6px 18px rgba(0, 0, 0, .35); mask: linear-gradient(90deg, transparent, #000 14% 86%, transparent); }
+.challenge-swords { stroke: var(--metal-light); }
+.challenge-count { color: #fff2d2; text-shadow: 0 3px 5px rgba(0, 0, 0, .6), 0 0 26px color-mix(in srgb, var(--metal-light) 55%, transparent); }
+.challenge-card .challenge-copy { color: #fff0d0; text-shadow: 0 1px 3px #000; }
+
+/* --- the gate: two leaves drawn apart on the arena, the mode's emblem where they met ----------------------------- */
+.arena-gate { background: none; overflow: hidden; justify-items: center; }
+.arena-gate .gate-leaf { position: absolute; top: 0; bottom: 0; width: 50.5%; background: linear-gradient(180deg, rgba(0, 0, 0, .5), transparent 30% 60%, rgba(0, 0, 0, .55)), repeating-linear-gradient(90deg, rgba(0, 0, 0, .5) 0 2px, transparent 2px 9cqw), linear-gradient(180deg, #33271d, #1a130e); }
+.arena-gate .gate-leaf:nth-of-type(1) { left: 0; animation: gate-left 1.25s cubic-bezier(.6, 0, .75, .4) both; }
+.arena-gate .gate-leaf:nth-of-type(2) { right: 0; animation: gate-right 1.25s cubic-bezier(.6, 0, .75, .4) both; }
+.arena-gate .gate-leaf::after { content: ""; position: absolute; top: 0; bottom: 0; right: 0; width: 5px; background: linear-gradient(180deg, var(--metal, #c99c52) 12%, transparent 17% 72%, var(--metal, #c99c52) 80%); }
+.arena-gate .gate-leaf:nth-of-type(2)::after { right: auto; left: 0; }
+@keyframes gate-left { 0%, 38% { transform: none; } 100% { transform: translateX(-102%); } }
+@keyframes gate-right { 0%, 38% { transform: none; } 100% { transform: translateX(102%); } }
+.arena-gate > :not(.gate-leaf) { position: relative; z-index: 1; }
+.arena-gate .battle-emblem { width: clamp(70px, 9cqw, 120px); aspect-ratio: 1; box-sizing: border-box; padding: 18px; margin-bottom: 10px; color: var(--metal-light); border: 3px solid var(--metal); border-radius: 50%; background: radial-gradient(circle at 50% 35%, var(--cloth-light), var(--cloth-deep)); box-shadow: 0 6px 20px rgba(0, 0, 0, .6); animation: gate-title 1.25s ease-out both; }
+.arena-gate p { text-shadow: 0 2px 8px #000; }
+.arena-gate small { color: var(--metal-light); text-shadow: 0 1px 4px #000; }
+
+/* --- the ending ------------------------------------------------------------------------------------------------- */
+.end-screen {
+  grid-template-columns: minmax(280px, 390px) minmax(400px, 600px); place-content: center; align-items: center; justify-items: stretch; gap: clamp(26px, 4cqw, 64px); padding: 0 24px; box-sizing: border-box;
+  background: radial-gradient(ellipse at 32% 30%, color-mix(in srgb, var(--metal-light) 26%, transparent), transparent 46%), linear-gradient(180deg, rgba(14, 10, 8, .62), rgba(12, 8, 6, .9));
+}
+.end-screen > * { width: auto; }
+.end-standard { position: relative; isolation: isolate; align-self: start; display: grid; justify-items: center; align-content: start; min-height: min(500px, 72cqh); box-sizing: border-box; padding: 62px 40px 96px; color: var(--heraldry-cream); }
+.end-standard > * { grid-column: 1; }
+/* the rod, and the cloth on it */
+.end-standard::after { content: ""; position: absolute; left: -16px; right: -16px; top: 0; height: 10px; border-radius: 5px; background: linear-gradient(var(--metal-light), var(--metal) 55%, #5a4120); box-shadow: 0 3px 7px rgba(0, 0, 0, .5); }
+.end-standard::before {
+  content: ""; position: absolute; z-index: -1; inset: 5px 0 0; transform-origin: 50% 0; animation: end-unfurl .6s cubic-bezier(.2, .85, .25, 1) both;
+  background: linear-gradient(90deg, rgba(0, 0, 0, .3), transparent 12%, rgba(255, 255, 255, .06) 34%, transparent 52%, rgba(0, 0, 0, .1) 68%, transparent 84%, rgba(0, 0, 0, .32)), repeating-linear-gradient(0deg, rgba(0, 0, 0, .06) 0 1px, transparent 1px 4px),
+    linear-gradient(90deg, transparent 12px, var(--metal) 12px 14px, transparent 14px calc(100% - 14px), var(--metal) calc(100% - 14px) calc(100% - 12px), transparent calc(100% - 12px)), linear-gradient(180deg, var(--cloth-light), var(--cloth) 35%, var(--cloth-deep));
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 62px), 0 100%);
+}
+@keyframes end-unfurl { from { clip-path: polygon(0 0, 100% 0, 100% 2%, 50% 2%, 0 2%); } }
+.end-screen .end-medallion { width: 112px !important; height: 112px; box-sizing: border-box; padding: 21px; margin: 0 0 18px; transform: none; color: var(--metal-light); border: 3px solid var(--metal); border-radius: 50%; background: radial-gradient(circle at 50% 32%, var(--cloth-light), var(--cloth-deep)); box-shadow: 0 0 0 5px rgba(18, 11, 8, .45), 0 6px 16px rgba(0, 0, 0, .45); }
+.end-screen .end-standard .eyebrow { margin: 0 0 10px; font-size: 14px; line-height: 1.25; letter-spacing: .14em; white-space: pre-line; color: var(--metal-light); text-shadow: 0 1px 2px rgba(0, 0, 0, .7); text-wrap: balance; }
+.end-screen h2 { margin: 0; font-size: clamp(30px, 3.7cqw, 52px); line-height: 1; letter-spacing: .02em; color: #fff0cd; text-shadow: 0 3px 5px rgba(0, 0, 0, .55); text-wrap: balance; }
+/* (a match that paid nothing only says again what the figures say) */
+.end-standard #renown-reward[data-only-deeds] { display: none; }
+.end-figures { display: flex; justify-content: center; gap: 0; margin: 20px 0 0; }
+.end-figures div { display: flex; flex-direction: column; padding: 0 15px; border-left: 1px solid color-mix(in srgb, var(--metal) 60%, transparent); }
+.end-figures div:first-child { border-left: 0; }
+.end-figures dd { margin: 0; font: 900 27px/1 var(--font-script); font-variant-numeric: lining-nums tabular-nums; color: #fff0cd; text-shadow: 0 2px 2px rgba(0, 0, 0, .5); }
+.end-figures dt { margin-top: 5px; font: 800 10px/1 var(--font-script); letter-spacing: .12em; color: var(--metal-light); }
+.end-standard :is(#renown-reward, #challenges-reward, .march-note) { margin: 14px 0 0; max-width: 100%; font-size: 14px; color: #ffe9b8; text-shadow: 0 1px 2px rgba(0, 0, 0, .6); }
+/* the roll of who did what, on iron, with what to do next under it */
+.end-ledger { min-width: 0; padding: 18px 22px 16px; border: 1px solid #8a6c3c; border-radius: 4px; background: linear-gradient(180deg, rgba(58, 49, 41, .96), rgba(26, 21, 17, .97)); box-shadow: 0 0 0 1px #17120e, 0 12px 34px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(236, 201, 127, .3); }
+.end-ledger .final-scoreboard { margin: 0 0 14px; border-top: 0; }
+.end-ledger .bt-end-summary { padding: 0 0 12px; margin: 0; background: none; border: 0; border-bottom: 1px solid rgba(201, 156, 82, .5); gap: 5px; }
+.end-ledger .bt-end-summary strong { font: 400 17px/1.15 var(--font-inscription); letter-spacing: .04em; }
+.end-ledger .bt-end-summary small { font: 500 14px/1.3 var(--font-script); color: rgba(234, 220, 182, .86); }
+.end-ledger .final-row { font-family: var(--font-script); font-variant-numeric: lining-nums tabular-nums; min-height: 38px; padding: 0 8px; border-bottom-color: rgba(201, 156, 82, .2); }
+.end-ledger .final-row.you { background: linear-gradient(90deg, color-mix(in srgb, var(--cloth) 75%, transparent), transparent); box-shadow: inset 3px 0 var(--metal-light); }
+.end-ledger .final-row { grid-template-columns: 30px minmax(0, 1fr) 46px 78px 74px; }
+.end-ledger .final-row:has(> .bt-side-tag) { grid-template-columns: 44px minmax(0, 1fr) 46px 78px 74px; }
+.end-ledger .final-row > :is(span, em, small) { font: 700 13px/1 var(--font-script); color: #cdbd97; }
+.end-ledger .final-row > strong { font: 800 16px/1 var(--font-script); }
+.end-ledger .final-row > .bt-side-tag { font-size: 11px; }
+.end-ledger .final-row.att, .end-ledger .bt-side-tag.att { color: #8ec0ff; } .end-ledger .bt-side-tag.def { color: #ff9c94; }
+.end-ledger .small-copy { margin: 10px 0 0; font: 500 13px/1.3 var(--font-script); color: #cdbd97; }
+.end-screen .end-follow { display: flex; width: max-content; min-height: 34px; margin: 10px auto 0; }
+.end-ledger .panel-copy { margin: 10px 0; font: 500 14px/1.35 var(--font-script); }
+.end-standard .subtitle.end-caption { align-self: center; max-width: 100%; font-size: 16px; }
+
+/* won: light behind the standard. Lost: the cloth is torn and drained, and hangs from one side of its rod */
+.end-screen[data-result="won"] .end-medallion { animation: medal-shine 2.6s ease-in-out .5s infinite alternate; }
+@keyframes medal-shine { to { box-shadow: 0 0 0 5px rgba(18, 11, 8, .45), 0 0 34px color-mix(in srgb, var(--metal-light) 75%, transparent); } }
+.end-screen[data-result="lost"] { background: radial-gradient(ellipse at 32% 20%, rgba(90, 96, 104, .22), transparent 50%), linear-gradient(180deg, rgba(12, 12, 14, .72), rgba(7, 6, 7, .94)); }
+.end-screen[data-result="lost"] .end-standard::before { filter: saturate(.5) brightness(.66); transform: rotate(-1.6deg); clip-path: polygon(0 0, 100% 0, 99% 34%, 94% 37%, 100% 41%, 99% 78%, 91% 74%, 87% 91%, 79% 83%, 73% 97%, 66% 86%, 58% 92%, 52% 81%, 43% 95%, 37% 84%, 29% 100%, 21% 87%, 13% 94%, 7% 80%, 0 86%, 1% 57%, 6% 54%, 0 50%); }
+.end-screen[data-result="lost"] .end-standard::after { filter: brightness(.7) saturate(.6); }
+.end-screen[data-result="lost"] .end-medallion { filter: saturate(.35) brightness(.8); }
+.end-screen[data-result="lost"] h2 { color: #d9d0c0; }
+/* sundown takes the whole sky with it */
+.end-screen[data-finish="sundown"] { background: radial-gradient(ellipse at 32% 92%, rgba(255, 150, 60, .4), transparent 52%), linear-gradient(180deg, rgba(30, 20, 58, .8), rgba(74, 30, 40, .7) 60%, rgba(26, 12, 12, .9)); }
+
+/* a low window: everything closer, still one screen */
+@container app (max-height: 780px) and (min-height: 501px) {
+  #breakthrough-menu .breakthrough-inner .eyebrow { display: none; }
+  #breakthrough-menu .banner-topbar { margin-bottom: 4px; }
+  #breakthrough-menu .mode-filters [data-mettle-mode] { grid-template-rows: 26px auto 1fr; padding: 5px 3px 5px; gap: 2px; }
+  #breakthrough-menu .mode-emblem { width: 26px; height: 26px; }
+  #breakthrough-menu .mettle-mode-catalog { gap: 6px; margin-bottom: 8px; }
+  #breakthrough-menu #breakthrough-panel-copy { margin-bottom: 8px; font-size: 13px; line-height: 1.3; }
+  .final-scoreboard:has(> .final-row:nth-child(9)) .final-row { min-height: 25px !important; }
+}
+@container app (max-height: 760px) {
+  .end-standard { padding: 40px 34px 84px; min-height: 0; }
+  .end-screen .end-medallion { width: 88px !important; height: 88px; padding: 16px; margin-bottom: 12px; }
+  .end-ledger { padding: 14px 18px 12px; } .end-ledger .final-row { min-height: 32px; }
+}
+@container app (max-height: 500px) {
+  .end-screen { grid-template-columns: minmax(200px, 30cqw) minmax(0, 1fr); align-content: start; gap: 18px; padding: 12px max(14px, env(safe-area-inset-right)) 12px max(18px, env(safe-area-inset-left)); }
+  .end-standard { padding: 24px 22px 54px; position: sticky; top: 0; }
+  .end-screen .end-medallion { display: grid !important; width: 54px !important; height: 54px; padding: 10px; margin-bottom: 8px; }
+  .end-screen .end-standard .eyebrow { font-size: 11px; margin-bottom: 5px; }
+  .end-screen h2 { font-size: 23px; margin: 0; }
+  .end-figures { margin-top: 10px; } .end-figures div { padding: 0 8px; } .end-figures dd { font-size: 18px; } .end-figures dt { font-size: 8.5px; margin-top: 3px; }
+  .end-standard :is(#renown-reward, #challenges-reward, .march-note) { font-size: 12px; margin-top: 8px; }
+  .end-ledger { display: flex; flex-direction: column; padding: 10px 14px; }
+  .end-ledger > :is(.final-scoreboard, #rematch-copy, .end-follow) { order: 1; margin-top: 10px; }
+  .challenge-inner .battle-emblem { width: 40px; margin-bottom: 4px; }
+  .arena-gate .battle-emblem { width: 56px; padding: 9px; margin-bottom: 4px; }
+  #breakthrough-menu .mode-filters { gap: 5px; }
+  #breakthrough-menu .mode-filters [data-mettle-mode] { grid-template: auto / 22px minmax(0, 1fr); padding: 6px; min-height: 40px; }
+  #breakthrough-menu .mode-emblem { width: 22px; height: 22px; } #breakthrough-menu .mode-filters small { display: none; } #breakthrough-menu .mode-filters b { font-size: 11.5px; text-align: left; }
+}
+@container app (max-width: 720px) {
+  .end-screen { grid-template-columns: minmax(0, 1fr); align-content: start; overflow-y: auto; padding: 16px; }
+  .end-standard { min-height: 0; padding: 30px 28px 76px; position: relative; justify-self: center; width: min(100%, 360px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .end-standard::before, .challenge-inner::before, .end-screen .end-medallion, .arena-gate .gate-leaf { animation: none !important; }
+}
