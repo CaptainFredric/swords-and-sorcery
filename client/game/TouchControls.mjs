@@ -1,4 +1,5 @@
 import { ladderReach, restlessWallForPlacement, throwableLadder, RESTLESS_DAY_RULES } from '../../shared/sim/restlessDayMode.mjs';
+import { nearestMachine } from '../ui/nearestMachine.mjs';
 import { galeSwipeMode } from '../../shared/src/galeModes.mjs';
 import {soFistOperator,soFistEntry} from '../../shared/sim/soFistication.mjs';
 import {flightMountReach,ramMountReach,ballistaMountReach} from '../../shared/src/siegeMountReach.mjs';
@@ -705,14 +706,10 @@ export class TouchControls {
     if (!this.prepared.visible) this.#cancelPreparedTouch();
     this.layer.classList.toggle('chivalry-prepared', this.prepared.visible);
 
-    const snapMachine = (opId, legacy, predicate) => {
-      if (opId) return snapshot?.machines?.find(m => m?.id === opId) ?? legacy;
-      if (legacy && !legacy.operatorId && legacy.mode !== 'DESTROYED' && !legacy.retired) return legacy;
-      return snapshot?.machines?.find(m => m && predicate(m) && !m.operatorId && m.mode !== 'DESTROYED' && !m.retired) ?? legacy;
-    };
-    const bl = snapMachine(local.alive ? local.operatingBallistaId : null, snapshot?.bibyeBallista, m => m.kind === 'ballista' || m.weaponFocus !== undefined);
-    const fb = snapMachine(local.alive ? local.operatingFightFlightId : null, snapshot?.fightFlight, m => m.kind === 'flight' || m.rotorHP !== undefined);
-    const rb = snapMachine(local.alive ? local.operatingRamId : null, snapshot?.soFistication, m => m.kind === 'ram' || m.components?.Fist !== undefined);
+    // (each the one he is on, or the nearest free one)
+    const bl = nearestMachine(local, snapshot, 'ballista', local.alive ? local.operatingBallistaId : null, snapshot?.bibyeBallista);
+    const fb = nearestMachine(local, snapshot, 'flight', local.alive ? local.operatingFightFlightId : null, snapshot?.fightFlight);
+    const rb = nearestMachine(local, snapshot, 'ram', local.alive ? local.operatingRamId : null, snapshot?.soFistication);
     const dragOp = Boolean(local.alive && local.operatingDragOonId);
     const dragPax = Boolean(local.alive && !dragOp && local.aboardDragOonId);
     const drag = dragOp || dragPax;
@@ -844,12 +841,6 @@ export class TouchControls {
 
     // Ballista touch controls (Mount / Dismount / Deploy / Pack)
     if (this.buttons.interact || this.buttons.deploy) {
-      const findMountedOrFree = (opId, legacy, predicate) => {
-        if (opId) return snapshot?.machines?.find(m => m?.id === opId) ?? legacy;
-        if (legacy && !legacy.operatorId && legacy.mode !== 'DESTROYED' && !legacy.retired) return legacy;
-        return snapshot?.machines?.find(m => m && predicate(m) && !m.operatorId && m.mode !== 'DESTROYED' && !m.retired) ?? legacy;
-      };
-      const bl = findMountedOrFree(local.alive ? local.operatingBallistaId : null, snapshot?.bibyeBallista, m => m.kind === 'ballista' || m.weaponFocus !== undefined);
       const bx = bl?.position?.x ?? bl?.x;
       const bz = bl?.position?.z ?? bl?.z;
       const dragOp=Boolean(local.alive&&local.operatingDragOonId),
@@ -864,8 +855,6 @@ export class TouchControls {
         ballista=Boolean(local.alive&&local.operatingBallistaId),
         med=Boolean(local.alive&&local.operatingMedescisionId),
         ms=med?[snapshot?.medescision,...(snapshot?.medescisions??[])].find(c=>c?.id===local.operatingMedescisionId)??null:null,
-        fb=findMountedOrFree(flight?local.operatingFightFlightId:null,snapshot?.fightFlight,m=>m.kind==='flight'||m.rotorHP!==undefined),
-        rb=findMountedOrFree(ram?local.operatingRamId:null,snapshot?.soFistication,m=>m.kind==='ram'||m.components?.Fist!==undefined),
         station=rb?soFistOperator(rb):null;
       // The same world-space boarding envelope drives the touch affordance
       // AND authoritative mounting. High Grounds has elevated decks sharing

@@ -294,15 +294,17 @@ const MEDESCISION_MACHINE = Object.freeze({
   subtitle: 'THIS MAY STING.',
   overview: 'A fast, lightly armored medical carriage with a retractable harpoon. Retrieve and treat wounded allies, drag enemies across the battlefield, and grapple onto terrain and other siege machines.',
   preview: 'A fast, lightly armored medical carriage with a harpoon on a winch. It fetches the wounded, and anyone else in reach.',
-  line: `Castleward's field surgeons had one complaint about the battlefield: the patients would not come to them.
+  line: `Having patience for prospective patients can be difficult. First, you need to reach them in time, which is annoying. Second, sometimes the patients don't even want your help, so you're forced to poke them in the back about it so they can finally get the point and come to their walk-in appointment. Don't let them off the hook.
 
-They tried asking nicely. They tried waving. One of them tried a white flag with a red cross on it, and the other side found it very easy to aim at.
+Or they will be late. For good.
 
-So they built a carriage. A bed in the middle, a seat at the back, and at the front, a harpoon.
+Third, and likely most important of all, you have to go and get off your bed in the first place! And beds are very Comfortable!
 
-The harpoon fetches the wounded. It is very good at it. It is just as good at fetching people who were not wounded yet, and the surgeons agree that this keeps the work steady.
+So, to perform your tiresome duty, you will likely need some sort of motivation. Some sort of drive. An ability to get all over the place at break-neck speeds and get your soon-to-be-patient hooked on whatever you're dishing out.
 
-Consent forms are being drafted.`,
+Against stabborn patients who keep refusing your care, you can keep trying to inject them with the sorceringe, but they might fall over after the bad news.
+
+Hey, just because your patients are not having fun whenever you mal-practice, doesn't mean you shouldn't.`,
   facts: '600 hull · 22 m harpoon · cradle for one',
   attacks: [
     {

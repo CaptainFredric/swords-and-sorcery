@@ -22,9 +22,9 @@ test('machine ammunition, swords, gauntlets and physical rotor have distinct kil
   'bibye-conditioning':['chilled with','calm down'],
   'so-fist':['handshake','broke','ahold','convinced','touched by'],
   'so-fist-flick':['showed','fainted','finger'],
-  'knock-on-steel':['ran through','battering ram','battery'],
+  'knock-on-steel':['battering ram','battery'],
   'bibye-sharp-turn':['decoration','sharp turn','admired'],
-  'ram':['knocked Enemy down','misremembered','convinced'],
+  'ram':['knocked Enemy down','knocked Enemy out','misremembered','convinced'],
  };
  for(const [source,verbs] of Object.entries(cases)){
    let seen=new Set();
@@ -67,7 +67,7 @@ test('Sunder Rupture, Vortex and Renown Trial finishers have meaningful contexts
  assert.ok(/withstand|stand on|ruptured|staggering/.test(sunder.text));
  const vortex=killFeedDeath(death('vortexFire'),'Aden','Enemy');
  assert.equal(vortex.streak,'vortex');
- assert.ok(/hotter than|classic blender|spun through|standing close/.test(vortex.text));
+ assert.ok(/hotter than|classic blender|standing close/.test(vortex.text));
  const projectile=killFeedDeath(death('vortexFire'),'Aden','Enemy');
  assert.equal(projectile.streak,'vortex');
  assert.ok(/blazing balls from the blade battered|hotter than/.test(projectile.text));

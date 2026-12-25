@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { ASIDES, ASIDES_MOST, CONDITIONS, LINES_BY_ID } from './killFeedLines.mjs';
 import { allowsSharedHeroEpitaph, campfireFeed, killFeedChoice, killFeedDeath } from './killFeedText.mjs';
 import { feedDigests } from './killFeedScenarios.mjs';
+import { oddsAgainst } from './killFeedOdds.mjs';
 
 const death = (source, facts = {}) => ({ type: 'death', source, killerId: 'A', victimId: 'B', ...facts });
 const med = (...facts) => ({ medescision: { operatorId: 'O', facts } });
@@ -22,7 +23,8 @@ test('declared as data, the feed says exactly what it said before: every cause, 
   // then ram, the repeater, both burning grounds, the Disaster's slam, Flight's collapse, and DRAG-OON's abort, pasture, campfire and
   // radiant heat, for the author's new words; then the sword, Burn, the rotor and the Vortex, for one more each;
   // then SO-FIST-ICATION's punch, for 'was touched by', and Frostfire on a burning knight, who cools off half the time;
-  // then the sword again, for 'close enough')
+  // then the sword again, for 'close enough';
+  // then every one of them, 2026-12-25: what is said of a fall with nobody to credit changed, and so did a good many others)
   const before = JSON.parse(readFileSync(new URL('./killFeedBaseline.json', import.meta.url)));
   assert.deepEqual(feedDigests(killFeedDeath, { asides: false }), before);
 });
@@ -84,7 +86,7 @@ test('the campfire, the pasture and the gas leak, in the author’s words', () =
   const said = (source, n = 900) => new Set(Array.from({ length: n }, (_, i) => killFeedDeath({ ...death(source), at: i / 30 }, 'Rowan', 'Perry', { asides: false }).text));
   assert.deepEqual([...said('dragoon-camp-fire')], ['Perry wasn\'t invited to Rowan\'s campfire']);
   assert.deepEqual([...said('dragoon-raze-dot')], ['The grass isn\'t greener here, it\'s roasted, Perry']);
-  assert.deepEqual([...said('dragoon-all-abort')].sort(), ['Perry caught Rowan\'s flak', 'Perry stopped to smell the gas leak', 'Rowan left the stove on...']);
+  assert.deepEqual([...said('dragoon-all-abort')].sort(), ['Perry stopped to smell the gas leak', 'Rowan left the stove on...', 'Rowan would\'ve caught flak, but Perry caught it instead!']);
   assert.equal(campfireFeed('Rowan', ['Perry']), null);
   assert.equal(campfireFeed('Rowan', ['Perry', 'Basil', 'Perry']).text, 'Perry and Basil weren\'t invited to Rowan\'s campfire');
   assert.equal(campfireFeed('Rowan', ['Perry', 'Basil', 'Bram']).text, 'Perry, Basil, and Bram weren\'t invited to Rowan\'s campfire');
@@ -165,10 +167,10 @@ test('rare lines stay rare, and an ordinary death has none of them', () => {
   assert.equal(CONDITIONS.fifth.test({ sameKillerDeaths: 4 }), false);
 });
 
-test('a crush under DRAG-OON keeps its plain line commonest, and its callback for one who lately left a circle', () => {
+test('a crush under DRAG-OON is mostly said in its own lines, and its callback for one who lately left a circle', () => {
   for (const source of ['dragoon-landing-crush', 'dragoon-undercarriage-crush']) {
     const said = sample(death(source)), after = sample(death(source), { recentCircle: true });
-    assert.ok(said('dragoon.crushed.line') > 0.4);
+    assert.ok(['line', 'sasquashed', 'pressedOn', 'shed'].reduce((sum, id) => sum + said(`dragoon.crushed.${id}`), 0) > 0.4);
     for (const id of ['pressing', 'grounded', 'sleep', 'move']) assert.ok(said(`dragoon.${id}.line`) > 0, id);
     assert.ok(after('dragoon.move.line') > said('dragoon.move.line') * 3);
     assert.equal(said('remarkable.skull.line'), 0, 'no skull without the overkill to show for it');
@@ -185,4 +187,18 @@ test('DRAG-OON’s fires each have their own lines', () => {
     assert.equal(said('dragoon.cookout.line') > 0, ['dragoon-raze', 'dragoon-raze-dot', 'dragoon-camp-fire'].includes(source), source);
     assert.equal(said('dragoon.simmer.line') > 0, ['dragoon-raze-dot', 'dragoon-camp-fire', 'dragoon-radiant-heat', 'dragoon-flame-dot'].includes(source), source);
   }
+});
+
+test('a paragon of sheer stabbornness has earned it: two felled, or won hurt, or won alone against more than one', () => {
+  const id = 'remarkable.stabbornness.line', knight = (name, x, more = {}) => ({ id: name, alive: true, health: 90, maxHealth: 100, position: { x, y: 0, z: 0 }, ...more });
+  const said = (players, felled = 1, event = death('sword')) => sample(event, { against: oddsAgainst(event, players, felled) })(id);
+  const fallen = knight('B', 1, { alive: false });
+  assert.equal(said([knight('A', 0), fallen]), 0, 'one knight, well, one to one');
+  assert.equal(said([knight('A', 0), fallen, knight('C', 40)]), 0, 'somebody else, the far side of the field');
+  assert.equal(said([knight('A', 0, { team: 'RED' }), fallen, knight('C', 3, { team: 'BLUE' }), knight('D', 2, { team: 'RED' })]), 0, 'a friend beside him');
+  near(said([knight('A', 0), fallen], 2), 0.15, 'the second he has felled');
+  near(said([knight('A', 0, { health: 20 }), fallen]), 0.15, 'badly hurt');
+  near(said([knight('A', 0), fallen, knight('C', 3)]), 0.15, 'another still on him');
+  assert.equal(said([knight('A', 0), fallen], 5, death('so-fist')), 0, 'not from inside a machine');
+  assert.equal(oddsAgainst({ ...death('sword'), killerId: 'B' }, [fallen], 4), null);
 });

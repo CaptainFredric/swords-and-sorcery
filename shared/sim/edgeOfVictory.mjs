@@ -26,6 +26,8 @@ export const EDGE_CONFIG = Object.freeze({
   playerClearance: MOVEMENT.playerRadius,
   pickupRange: 1.35,
   refusalCooldownSec: 9,
+  // how far from the ring he is heard about it: walking at it, for a moment, not only once he is stopped by it
+  nears: Object.freeze({ reach: 6.5, ofRadius: .4, heading: .5, forSec: .2 }),
   defaultCompetitors: 4,
   // how far a rival with nothing better to do looks for a fight, and goes for a spell (null: anywhere; and 12 m)
   sight: null,
@@ -216,7 +218,18 @@ export function edgeConstrainActor(room, actor, oldPosition, nowSec, world = roo
   const yaw = actor.input?.yaw ?? actor.yaw ?? 0;
   const intendedX = -Math.sin(yaw) * f + Math.cos(yaw) * r;
   const intendedZ = -Math.cos(yaw) * f - Math.sin(yaw) * r;
-  const attemptedRetreat = (intendedX * dx + intendedZ * dz) / norm > 0.18;
+  const outward = (intendedX * dx + intendedZ * dz) / norm;
+  const attemptedRetreat = outward > 0.18;
+  const { nears } = state.config;
+  const approaching = Boolean(nears) && actor.actorKind !== 'bot' && outward > nears.heading && norm < radius
+    && radius - norm <= Math.min(nears.reach, radius * nears.ofRadius)
+    && nowSec - (actor.lastKnockbackAt ?? -Infinity) > .6;
+  actor.edgeHeadingAt = approaching ? actor.edgeHeadingAt ?? nowSec : null;
+  if (approaching && nowSec - actor.edgeHeadingAt >= nears.forSec
+      && nowSec - (actor.edgeLastNearsAt ?? -Infinity) >= state.config.refusalCooldownSec) {
+    actor.edgeLastNearsAt = nowSec;
+    room.events.push({ type: 'edgeNears', playerId: actor.id, at: nowSec });
+  }
   const forcedOutside = !edgeInside(before, center, radius, clearance);
   // Shared movePlayer may already have projected the motion inside the circle.
   // Detect the *input* against the edge, not merely an illegal end position.
@@ -226,7 +239,9 @@ export function edgeConstrainActor(room, actor, oldPosition, nowSec, world = roo
     actor.edgeLastRefusalAt = nowSec;
     // (what he says about it is the voice's business: voiceLines.mjs, `edgeRefusal`; the ring brightens where he is)
     room.events.push({ type: 'edgeRefusal', playerId: actor.id,
-      x: actor.position.x, y: actor.position.y, z: actor.position.z, at: nowSec });
+      x: actor.position.x, y: actor.position.y, z: actor.position.z, at: nowSec,
+      // (he has had his say about it on the way here)
+      ...(nowSec - (actor.edgeLastNearsAt ?? -Infinity) < state.config.refusalCooldownSec ? { spoken: true } : {}) });
   }
   if (edgeInside(actor.position, center, radius, clearance)) { actor.edgePinnedAt = actor.edgeLeft = null; return false; }
   if (actor.edgeLeft) return false;

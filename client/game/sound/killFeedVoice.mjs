@@ -12,6 +12,7 @@ const PAIRS = Object.freeze({
   'fist.punch.handshake': ['handshakePayoff', 'killer', .30, ['so-fist']],
   'sword.putDown': ['briefNap', 'victim', .25, ['sword']],
   'dragoon.burnout.line': ['dismissed', 'killer', .25, ['dragoon-flame-dot','dragoon-radiant-heat','dragoon-raze-dot','dragoon-camp-fire']],
+  'abyss.credited.sent': ['underworld', 'victim', .5, ['abyss']],
   'burn.stopped': ['choseNotSurvive', 'killer', .25, ['burn']],
 });
 

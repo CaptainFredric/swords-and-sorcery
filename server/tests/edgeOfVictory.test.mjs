@@ -92,6 +92,22 @@ test('departing an active human counts as forfeit without indefinite waiting', (
   assert.equal(room.edgeOfVictory.eliminated.some(e=>e.id==='two'&&e.reason==='forfeit'),true);
 });
 
+test('he is heard about the boundary on the way to it, not only once it has stopped him', () => {
+  const room=makeMatch(),p=room.players.get('knight'),center=room.edgeOfVictory.center;
+  room.edgeOfVictory.radius=18;
+  const heard=()=>room.events.filter(e=>e.type==='edgeNears'&&e.playerId===p.id).length;
+  const go=(from,till,x,forward)=>{for(let t=from;t<till;t+=.1){p.position={x:center.x+x,y:0,z:center.z};p.input={...p.input,forward,right:0,yaw:Math.PI/2};edgeConstrainActor(room,p,p.position,t);}};
+  go(5,6,6,-1); assert.equal(heard(),0,'the middle of the field');
+  go(6,7,14,0); assert.equal(heard(),0,'standing near it');
+  go(7,8,14,1); assert.equal(heard(),0,'walking back in');
+  go(8,9,14,-1); assert.equal(heard(),1,'four metres off, walking at it');
+  assert.equal(room.events.filter(e=>e.type==='edgeRefusal'&&e.playerId===p.id).length,0,'and not at the ring yet');
+  go(9,10,17.5,-1); assert.equal(heard(),1);
+  const refused=room.events.filter(e=>e.type==='edgeRefusal'&&e.playerId===p.id);
+  assert.equal(refused.length,1); assert.equal(refused[0].spoken,true,'the ring brightens; he does not say it twice');
+  p.actorKind='bot'; go(30,31,14,-1); assert.equal(heard(),1,'a bot only when it is stopped');
+});
+
 test('outward refusal respects dialogue cooldown and contracts silently when stationary', () => {
   const room=makeMatch(),p=room.players.get('knight');
   const center=room.edgeOfVictory.center;

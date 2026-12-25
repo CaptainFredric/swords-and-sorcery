@@ -360,7 +360,7 @@ const rupture = sheet({
   cues: [{ at: RUPTURED.lands, type: 'field' }, ...RUPTURED.blows.flatMap((b) => [{ at: b - 0.15, type: 'swing', by: 0 }, { at: b, type: 'clash', rival: 0 }])],
 });
 
-// Over Treatment: laid up in Medescision's bed, mending. The physician has a second instrument, and it is pointed at him.
+// Turning Over: laid up in Medescision's bed, mending. The physician has a second instrument, and it is pointed at him.
 const TREAT = Object.freeze({ turns: 1.7, sees: 2.6, away: 4.3, seconds: 7.0 });
 const underTreatment = sheet({
   id: 'underTreatment', seconds: TREAT.seconds, points: [[-1.7, 0.5], [1.8, 0.5]], carriage: true, shot: { aim: 1.05, rise: 3.5, fov: 44 },

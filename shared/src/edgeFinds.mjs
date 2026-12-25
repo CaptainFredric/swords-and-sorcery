@@ -24,7 +24,7 @@ export const EDGE_FINDS = Object.freeze({
   // ultimates are things that bring one back to mind
   vortex: find('ultimate', 'vortex', 'candle', 'The Unsnufferable Candle', 'Blister Ballet', 'It has been asked to stop.'),
   sunder: find('ultimate', 'sunder', 'scales', 'A Pound of Feathers', 'Sunder All That Rusts', 'The sword disagrees.'),
-  one_hit_of_wonders: find('ultimate', 'one_hit_of_wonders', 'painting', 'Self-Portrait with Weather', 'All-Natural Disaster', 'Oil, frost and lightning on canvas.'),
+  one_hit_of_wonders: find('ultimate', 'one_hit_of_wonders', 'painting', 'One Hit of Wonders', 'All-Natural Disaster', 'You get hit with a sense of wonder.'),
   chivalry: find('ultimate', 'chivalry', 'chalkboard', 'An Unfinished Sum', 'Spells & Chivalry', 'Nobody has checked the working.'),
   // and one is for lying down
   pillow: find('rest', 'pillow', 'pillow', 'A Pillow', 'Heals while you lie on it', 'Just for a moment.'),

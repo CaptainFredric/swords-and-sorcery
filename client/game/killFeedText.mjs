@@ -57,7 +57,7 @@ function chooseAside(event, context) {
  * else tells it. context: { mode, operator (the name of Medescision's operator, when one is involved), recentCircle
  * (this knight was lately said not to know how to stand in a circle), recentDoor (or was shown the door), victimRun
  * (how many they had felled since their own last fall), victimSpell, whiteFlag (their body will wave one), mayRemember
- * (nobody has been remembered this match), asides: false to leave those out }.
+ * (nobody has been remembered this match), against (what the victor was up against: killFeedOdds.mjs), asides: false to leave those out }.
  */
 export function killFeedChoice(event, killerName = null, victimName = 'someone', { mode = null, operator = null, asides = true, ...seen } = {}) {
   event = event ?? {};

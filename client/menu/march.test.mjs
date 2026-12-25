@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MARCH_BATTLES, battleOrders, marchAfter, marchNote, nextBattle, readMarch, saveMarch } from './march.mjs';
+import { MARCH_BATTLES, battleOrders, marchAfter, marchNote, nextBattle, readMarch, saveMarch, marchPast } from './march.mjs';
 import { arenasForMode } from '../../shared/src/modes.mjs';
 
 const store = () => { const kept = new Map(); return { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v) }; };
@@ -63,4 +63,13 @@ test('the march is remembered, and a spoiled record begins another instead of fa
 test('every battle on the march says what it is for, to each side that fights it', () => {
   for (const mode of MARCH_BATTLES) for (const team of ['ATTACKERS', 'DEFENDERS']) assert.ok(battleOrders(mode, team).length > 20, `${mode} ${team}`);
   assert.equal(battleOrders('PRACTICE'), '');
+});
+
+test('after a battle chosen by hand, the march offers neither that one again nor the duel meant for a first visit', () => {
+  const fresh = readMarch(null);
+  for (const mode of ['EDGE_OF_VICTORY', 'SIEGE_BLADES', 'HIGH_GROUNDS', 'RENOWN_TRIALS']) for (const random of [() => 0, () => 0.5, () => 0.99]) {
+    const next = nextBattle(marchPast(fresh, mode), random).mode;
+    assert.notEqual(next, mode); assert.notEqual(next, 'BOT_DUEL', mode);
+  }
+  assert.equal(nextBattle(fresh).mode, 'BOT_DUEL', 'PLAY itself still begins with it');
 });
